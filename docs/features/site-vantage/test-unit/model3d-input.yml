@@ -301,6 +301,19 @@ cases:
     input: "カメラから 2 m と 50 m のモデルにギズモを付け、ハンドルの中心と外れの画素で当たりを問う。原文の IVION・touch-action の語を探す"
     expected: "1. 両方の距離でハンドルの画面の大きさが同じ(1 px 以内)。2. 中心は当たり、外れは当たらない。3. 原文に IVION のビュー・カメラの抑止・touch-action が無い"
 
+  - id: UT-1494
+    type: blackbox
+    title: "平行投影ではドラッグの光線を視線の向きに平行に作り、モデルがカーソルの移動と同じ量だけ動く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/gizmo.ts の begin・drag(ドラッグの平面との交点)"
+    design_ref: "detailed-design.md §53.9"
+    spec_file: site-vantage/test/renderer/view/model3d/gizmo.test.ts
+    implemented: true
+    input: "createOrthoViewCamera と writeOrthoCamera(視点 (0, 0, 0)・+Y 向き・見える高さ 20 m・200 px 四方)のカメラで、画面の中心から外れた (3, 10, 1) のモデルの移動のギズモを、a. x 軸で右へ 50 px b. z 軸で上へ 30 px ドラッグする"
+    expected: "a. x が 5 m 増え、y・z は変わらない b. z が 3 m 増え、x・y は変わらない(1 px = 0.1 m。修正前はどちらも半分)"
+
   - id: UT-1493
     type: blackbox
     title: "ヘッダの検査は形式ごとの規則で読めないファイルを拒む"

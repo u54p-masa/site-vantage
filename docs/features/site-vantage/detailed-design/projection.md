@@ -140,6 +140,7 @@ export function pickDepth(query: Pick<PickQuery, 'viewProjection' | 'ray' | 'ort
 - `PanoDiscs` の画面への写し: 平行投影は x・y をビューの座標 ÷ 半幅・半高で求め、半径の px を同じ 1 px の長さで求める。奥行きはビューの z の符号を替えたもの。`PanoViewController.screenMarkers`・`screenSubs` は `activeCamera` で写す。
 - `plate-markers.ts` の頂点シェーダ: 最小の大きさは平行投影(`projectionMatrix[3][3] == 1.0`)では `PLATE_MARKER_MIN_PX × uPxToWorld`、透視は今までどおり奥行きを掛ける。
 - `Gizmo.update(camera)`: 平行投影(`isOrthographicCamera`)は大きさを `(top − bottom) ÷ zoom × GIZMO_ORTHO_SIZE_FACTOR`(0.2。mmview2 `cad-transform-gizmo.ts` の `ORTHO_SIZE_FACTOR` と同じ。スペースクリアのギズモと同じ部品なので両方に効く。§62.17.1)とする。
+- `Gizmo.begin`・`Gizmo.drag` のドラッグの平面との交点: 平行投影の光線は、画面の点の近い面(NDC の z = −1 を `unproject`)を起点に、カメラの視線の向きへ平行に作る。平面の向きを決める視線もカメラの向きから採る(画面のどこでも同じ)。透視は今までどおりカメラの位置から画面の点の遠い面へ向ける。透視の形の光線を平行投影に使うと、カメラを視点の `ORTHO_DEPTH_M` 後ろ・遠い面を `2 × ORTHO_DEPTH_M` に置くため(§53.5)、視点の深さでずれが半分になり、ドラッグ量の半分しか動かない。
 
 ### 53.10. 設定と画面
 

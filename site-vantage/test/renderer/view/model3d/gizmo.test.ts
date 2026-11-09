@@ -5,7 +5,7 @@ import { Group, type Mesh, type MeshStandardMaterial, OrthographicCamera, Vector
 import { describe, expect, it } from 'vitest';
 import { writeCloudCamera } from '../../../../src/renderer/view/cloud-navigator.ts';
 import { GIZMO_ORTHO_SIZE_FACTOR, GIZMO_RENDER_ORDER, type GizmoAxis, TransformGizmo, createSelfOccludingOverlayMaterial, gizmoProbeHandles } from '../../../../src/renderer/view/model3d/gizmo.ts';
-import { createViewCamera } from '../../../../src/renderer/view/view-engine.ts';
+import { createOrthoViewCamera, createViewCamera, writeOrthoCamera } from '../../../../src/renderer/view/view-engine.ts';
 import { SIZE, cameraAt } from './input-fakes.ts';
 
 function camera() {
@@ -243,6 +243,38 @@ describe('UT-7463 平行投影の大きさの係数', () => {
     cam.updateProjectionMatrix();
     g.update(cam);
     expect(g.root.scale.x).toBeCloseTo(2, 9);
+    g.dispose();
+  });
+});
+
+// ---- 平行投影のドラッグの光線(詳細設計 §53.9。不具合 20261109-site-vantage-ortho-gizmo-drag)----
+describe('UT-1494 平行投影ではドラッグの光線を視線の向きに平行に作り、モデルがカーソルの移動と同じ量だけ動く', () => {
+  function orthoCamera(): OrthographicCamera {
+    const c = createOrthoViewCamera();
+    writeOrthoCamera({ ...cameraAt(), orthoHeight: 20 }, c, 1);
+    return c;
+  }
+  const px = 20 / SIZE; // 1 px のサイト座標の長さ(m)
+
+  it.each([
+    ['x', 50, 0, [5, 0, 0]],
+    ['z', 0, -30, [0, 0, 3]],
+  ] as const)('軸 %s を (%d, %d) px ドラッグすると %j m 動く(画面の中心から外れた位置でも)', (axis, dx, dy, moved) => {
+    const cam = orthoCamera();
+    const target = new Group();
+    target.position.set(3, 10, 1);
+    target.updateMatrixWorld(true);
+    const g = new TransformGizmo();
+    g.attach(target, 'translate');
+    g.update(cam);
+    const at = screen(target.position.clone(), cam as unknown as ReturnType<typeof camera>);
+    expect(g.begin(axis as GizmoAxis, { x: at.x, y: at.y, width: SIZE, height: SIZE }, cam)).toBe(true);
+    g.drag(at.x + dx, at.y + dy);
+    g.end();
+    expect(target.position.x - 3).toBeCloseTo(moved[0], 6);
+    expect(target.position.y - 10).toBeCloseTo(moved[1], 6);
+    expect(target.position.z - 1).toBeCloseTo(moved[2], 6);
+    expect(px).toBeCloseTo(0.1, 9);
     g.dispose();
   });
 });

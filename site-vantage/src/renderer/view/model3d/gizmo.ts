@@ -41,6 +41,9 @@ export const GIZMO_SCREEN_SIZE_FACTOR = 0.3;
 /** 平行投影の大きさの係数(見える高さに掛ける。mmview2 cad-transform-gizmo.ts の ORTHO_SIZE_FACTOR と同じ。詳細設計 §53.9・§62.17.1)。 */
 export const GIZMO_ORTHO_SIZE_FACTOR = 0.2;
 
+/** 平行投影のカメラか(three の OrthographicCamera)。 */
+const isOrtho = (camera: Camera): boolean => (camera as Partial<OrthographicCamera>).isOrthographicCamera === true;
+
 const AXIS_VECTORS: Record<'x' | 'y' | 'z', Vector3> = {
   x: new Vector3(1, 0, 0),
   y: new Vector3(0, 1, 0),
@@ -369,7 +372,10 @@ export class TransformGizmo {
       if (this.#mode === 'scale' || this.space === 'local') this.#dragAxisDir.applyQuaternion(this.#startQuaternion).normalize();
     }
     camera.updateMatrixWorld();
-    const eye = new Vector3().setFromMatrixPosition(camera.matrixWorld).sub(this.#dragPlaneOrigin).normalize();
+    // ギズモへ向かう視線の逆向き。平行投影は画面のどこでも視線の向きが同じなので、カメラの向きから採る(詳細設計 §53.9)。
+    const eye = isOrtho(camera)
+      ? new Vector3(0, 0, 1).transformDirection(camera.matrixWorld)
+      : new Vector3().setFromMatrixPosition(camera.matrixWorld).sub(this.#dragPlaneOrigin).normalize();
     if (axis === 'xyz') {
       this.#dragPlaneNormal.copy(eye);
     } else if (axis === 'xy') {
@@ -477,8 +483,16 @@ export class TransformGizmo {
     const camera = this.#camera;
     const { width, height } = this.#size;
     if (camera === null || width <= 0 || height <= 0) return null;
-    const origin = new Vector3().setFromMatrixPosition(camera.matrixWorld);
-    const direction = new Vector3((x / width) * 2 - 1, -(y / height) * 2 + 1, 1).unproject(camera).sub(origin).normalize();
+    const ndcX = (x / width) * 2 - 1;
+    const ndcY = -(y / height) * 2 + 1;
+    // 平行投影の光線は画面の点の近い面から視線の向きへ平行に出る。透視の形(カメラの位置から遠い面の点へ)で作ると、
+    // 視点の深さ(カメラから ORTHO_DEPTH_M、遠い面の半分)ではずれが半分になり、ドラッグ量の半分しか動かない(詳細設計 §53.9)。
+    const origin = isOrtho(camera)
+      ? new Vector3(ndcX, ndcY, -1).unproject(camera)
+      : new Vector3().setFromMatrixPosition(camera.matrixWorld);
+    const direction = isOrtho(camera)
+      ? new Vector3(0, 0, -1).transformDirection(camera.matrixWorld)
+      : new Vector3(ndcX, ndcY, 1).unproject(camera).sub(origin).normalize();
     const denominator = direction.dot(this.#dragPlaneNormal);
     if (Math.abs(denominator) < 1e-6) return null;
     const t = new Vector3().subVectors(this.#dragPlaneOrigin, origin).dot(this.#dragPlaneNormal) / denominator;
