@@ -714,3 +714,87 @@ describe('UT-7460 gizmoHitAt と gizmoOnly', () => {
     expect(h.scene.selectedId()).toBe('M');
   });
 });
+
+describe('パノラマの表示のギズモの持ち手(詳細設計 §14.7.1・§21.4.3・§21.4.4、機能設計 §20.3.5)', () => {
+  const left = { button: 0, shift: false, ctrl: false, alt: false, pointerId: 7 } as const;
+
+  it('UT-1535 gizmoClaim はギズモのハンドルに当たる左の押下だけを受けてドラッグを確定し、他の押下は調停を動かさず、Escape と cancel は押した時の変形へ戻す', () => {
+    const h = model3dHarness();
+    const t = targets();
+    h.controller.attach(t.canvas, t.win);
+    h.addModel('M', [0, 10, 0]);
+    h.addModel('N', [3, 10, 0]);
+    h.scene.select('N');
+    const claim = h.controller.gizmoClaim;
+    const handle = zHandle(h);
+    const start = h.layer.get('N')!.outer.position.clone();
+    // a. ハンドルの外の左・ハンドルの上の右は受けず、調停は idle のまま(選択・メニュー・再配置にしない)。
+    expect(claim.down(100, 100, 0, left)).toBe(false);
+    expect(claim.down(handle.x, handle.y, 0, { ...left, button: 2 })).toBe(false);
+    claim.click(100, 100, 0, left);
+    expect(h.controller.state.mode).toBe('idle');
+    expect(h.scene.selectedId()).toBe('N');
+    expect(claim.lookDelayPx()).toBe(0);
+    // b. ハンドルの上の左はギズモが受け、動かして離すと確定する(捕まえて離す)。
+    expect(claim.down(handle.x, handle.y, 0, left)).toBe(true);
+    expect(h.controller.state.mode).toBe('gizmo');
+    expect(claim.dragging).toBe(true);
+    expect(t.captured.has(7)).toBe(true);
+    claim.move(handle.x, handle.y - 20);
+    const moved = h.layer.get('N')!.outer.position.clone();
+    expect(moved.z).toBeGreaterThan(start.z);
+    claim.up(handle.x, handle.y - 20, 0);
+    expect(h.controller.state.mode).toBe('idle');
+    expect(claim.dragging).toBe(false);
+    expect(t.captured.size).toBe(0);
+    expect(h.scene.row('N')!.dirty).toBe(true);
+    expect(h.scene.row('N')!.working.position.z).toBeCloseTo(moved.z, 9);
+    // c. ドラッグ中の Escape は取り消して押した時へ戻し(真を返す)、ドラッグでない間のキーは受けない。
+    expect(claim.key('Escape')).toBe(false);
+    const handle2 = zHandle(h);
+    expect(claim.down(handle2.x, handle2.y, 0, left)).toBe(true);
+    claim.move(handle2.x, handle2.y - 20);
+    expect(h.layer.get('N')!.outer.position.equals(moved)).toBe(false);
+    expect(claim.key('Escape')).toBe(true);
+    expect(h.controller.state.mode).toBe('idle');
+    expect(h.layer.get('N')!.outer.position.equals(moved)).toBe(true);
+    // d. cancel も押した時へ戻す。
+    const handle3 = zHandle(h);
+    expect(claim.down(handle3.x, handle3.y, 0, left)).toBe(true);
+    claim.move(handle3.x, handle3.y - 20);
+    claim.cancel();
+    expect(h.controller.state.mode).toBe('idle');
+    expect(h.layer.get('N')!.outer.position.equals(moved)).toBe(true);
+    // e. 計測の道具の間は受けない。
+    h.settings.measureTool = true;
+    expect(claim.down(handle3.x, handle3.y, 0, left)).toBe(false);
+    expect(h.controller.state.mode).toBe('idle');
+  });
+
+  it('UT-1536 SiteViewController.panoClaim は 3D モデルの層を載せている間だけギズモの持ち手を渡し、パノラマの表示でもそのハンドルのドラッグでモデルが動き、ナビゲータの持ち手の列には入れない', () => {
+    const h = model3dHarness();
+    h.addModel('N', [3, 10, 0]);
+    h.scene.select('N');
+    const claim = h.site.panoClaim;
+    expect(claim).not.toBeNull();
+    expect(h.site.pointerClaims).not.toContain(claim);
+    h.site.setPanoMode(true);
+    const handle = zHandle(h);
+    const start = h.layer.get('N')!.outer.position.clone();
+    // ハンドルの上のホバーで軸を強調し、押して動かすとモデルが動く。
+    claim!.hover(handle.x, handle.y);
+    expect(h.controller.gizmo.hoveredAxis).not.toBeNull();
+    expect(claim!.down(handle.x, handle.y, 0, left)).toBe(true);
+    expect(claim!.dragging).toBe(true);
+    claim!.move(handle.x, handle.y - 20);
+    claim!.up(handle.x, handle.y - 20, 0);
+    expect(h.layer.get('N')!.outer.position.z).toBeGreaterThan(start.z);
+    expect(h.scene.row('N')!.dirty).toBe(true);
+    // 外の押下は受けない(パノラマの見回しのまま)。
+    expect(claim!.down(1, 1, 0, left)).toBe(false);
+    h.site.setPanoMode(false);
+    // 層を外すと null。
+    h.offModel3d();
+    expect(h.site.panoClaim).toBeNull();
+  });
+});

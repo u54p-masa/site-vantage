@@ -204,3 +204,26 @@ cases:
       - "箱の面の画素のうち ON で地と同じ(円盤が描かれない)画素が 80% 以上、OFF で地と同じ画素が 0。床の点の画素のうち ON で地と違う(円盤が描かれた)画素が 90% 以上(床の点には隠れない)。80% は、円盤が床の 0.01 m 上にあるので箱の面の下端のすぐ上に円盤の手前の半分(箱の外)が見える細い帯を見込んだ値(直す前は 13%)。"
       - "箱の面に隠れた画素の hover が null、円盤が描かれた画素の hover が 2。"
     cleanup: "§2.6"
+
+  - id: FT-2211
+    title: パノラマの表示で、選んだ 3D モデルのギズモの Z のハンドルを上へドラッグするとモデルが +z へ動いてその間は見回さず、ハンドルの外のドラッグは今までどおり見回す
+    origin: agent
+    status: active
+    priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    req_ref: "AC-646, AC-203"
+    design_ref: "functional-design.md §20.3.5、detailed-design.md §21.4.3, §21.4.4, §14.7.1"
+    precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "3D 表示を右クリックし、「3D モデルを追加」(view-menu-load)で辺 2 m の直方体の GLB(FT-2210 と同じ)を選び、中心を部屋の (7, 4, 1) にして置く。"
+      - "区画 models を開き、その行を選び、ロックを外し(model3d-ops-lock)、移動のモード(model3d-mode-move)にする。"
+      - "markers のパノラマ 1 をクリックして撮影位置へ動き、view-kind-pano で入って +x のやや下を向く。口 V の look と、3D モデルの口の gizmoHandles と行の position を読み、画面を残す。"
+      - "gizmoHandles の z の位置で左ボタンを押し、5 px ずつ 8 回上へ動かし(途中で口 V の look を読む)、離す。行の position と口 V を読み、画面を残す。"
+      - "3D 表示の左下の隅の近く(左 30 px・下 30 px)で左ボタンを押し、10 px ずつ 5 回右へ動かして離し、口 V の look を読む。"
+    expected:
+      - "パノラマの表示で gizmoHandles が空でなく、z が 3D 表示の中にある。"
+      - "離した後の position.z が押す前より 0.05 m を超えて大きい(今回の実測は 1 → 1.26)。kind は pano、currentId は 1 のまま。"
+      - "ドラッグの途中と離した後の look の yaw・pitch が押す前と同じ(見回さない)。"
+      - "ハンドルの外のドラッグの後の yaw が押す前から 1° を超えて変わる(見回しは今までどおり)。"
+    cleanup: "§2.6"

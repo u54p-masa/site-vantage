@@ -229,7 +229,7 @@ export interface PanoViewDeps {
   readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'activeCamera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'afterEachRender' | 'pixelRatio' | 'onResize'>;
   /** 印を描く重ねの canvas(§21.4.14)。 */
   readonly overlay: HTMLCanvasElement;
-  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setViewMode' | 'setLook' | 'viewMode'>;
+  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setViewMode' | 'setLook' | 'viewMode'> & { readonly panoClaim?: PointerClaim | null };  // panoClaim は §21.4.4
   readonly events: {
     pick(imageId: number): void; back(): void; visit(imageId: number): void;
     /** 右ボタンを 3 px 以内で離した(メニューを開く。hit は奥行きの画像の面 §21.4.18。無ければ null)。 */
@@ -268,6 +268,7 @@ export class PanoViewController {
 - 描くたび(`beforeEachRender`): 球を視点の位置へ、半径を `(near + far) / 2` に置く。
 - 入力(`attach`。window の捕捉の段で受け、canvas の上のものだけを見る):
   - パノラマの表示の間: `pointerdown`・`pointermove`・`pointerup`・`wheel`・`dblclick`・`contextmenu` を止める(`stopImmediatePropagation`、wheel と contextmenu は `preventDefault`)。右ボタンの押下は `menuPress` に取り、3 px 以内で離したら `events.menu(x, y, hit)`(hit は `surfaceAt` の面。§21.4.18)。メニューが開いている間(`menuOpen()`)の押下・Escape・ホイールは `events.closeMenu()` を呼ぶだけ(Escape で `back` しない)。メニューが閉じていれば Escape は `events.escape()` を呼び、真なら `back` しない。canvas の上の押下を止める直前(パノラマの表示の押下と点群の表示の印の押下)に `events.pressed()` を呼ぶ(止めた押下はポップオーバーの外クリックの受けへ届かないため。§68.10)。canvas の上の `pointermove` は押していない間もドラッグの間もカーソルの円盤を置き直し(`PanoCursor.set(surfaceAt(x, y))`。変われば `MarkOverlay.requestRender()`)、canvas の外では消す。左の押下からのドラッグで `dragLook`、ホイールで `wheelLook` して `site.setLook`。押していない間の `pointermove` は点群の表示と同じくホバーを当てる。3 px 以内で離したら `markerAt` で印を探し、当たって今のパノラマでなければ `events.pick(id)`。`keydown` は対象が入力の欄でなければ止め、Escape なら `events.back()`。
+  - パノラマの表示の 3D モデルのギズモ(機能設計 §20.3.5): canvas の上の押下は、`pressed()` と止めた後・メニューが開いていれば閉じるだけにした後、見回し・右ボタンの `menuPress` より先に `site.panoClaim.down(x, y, performance.now(), press)`(press はボタン・Shift・Ctrl(Meta を含む)・Alt・ポインタの番号)を問う。真なら押下を `claimed` に持ち、以後の `pointermove` は止めて `claimed.move(x, y)`、`pointerup` は `claimed.up(x, y, performance.now())`、`pointercancel` は `claimed.cancel()` へ渡し(どれもパノラマの表示を出た後でも先に見る)、見回し・印のクリック・POI のクリックにしない。Escape は `claimed.dragging` が真なら `claimed.cancel()` だけで、メニューを閉じず `back` もしない。押していない間の `pointermove` は canvas の上なら `panoClaim.hover(x, y)`、外なら `hover(null, null)`。`panoClaim` が null・偽を返した押下は今までどおり。
   - 点群の表示の間: 左の押下を 3 px 以内で離したとき(`pointerup`)と `dblclick` で `markerAt` が当たれば、その事象を止めて `events.visit(id)` を呼ぶ(押下は止めない。点群の操作のドラッグを妨げない)。`pointermove` は止めずに `pickMark(screenSubs(), screenMarkers(), x, y)` を `PanoDiscs.setHover` へ渡し、変われば `MarkOverlay.requestRender()`(点群は描き直さない)。計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置の間(`deps.blocked()`)は印を受けない。
 - 印: `setMarkers(panos, floors, show, drawCloud)` で `buildPanoGroups(panos)` を持ち、`show`(「ロケーションマーカー」の切り替え)が偽なら空、他は点群の表示でもパノラマの表示でも §21.4.15 で選んだグループを `PanoDiscs.setGroups` へ渡す(§21.4.13)。AI のラベル付けの層(§15.10.4)は表示するパノラマを同じ位置に描くので、その層が印を描いている間は `drawCloud` を偽にして描かず、ダブルクリックとメニューの当たりだけに使う。Viewport は `PanoViewService.marks()`(表示するパノラマ全部の `markOf`)を渡す。
 - AI のラベル付けの層の印は、状態を見せる間(AI のラベル付けで印を選ぶ間・実行の間)だけ出し、他の間は床の円盤(§21.4.12)だけを描く。パノラマの表示の間は出さず、「ロケーションマーカー」で隠した間も出さない(AI のラベル付けで印を選ぶ間は出す)。「ロケーションマーカー」で隠した間は点群の表示とパノラマの表示の印を空にして当たりにも使わない(ボタン `pano-markers-toggle` はパノラマの表示の間も出す)。
@@ -276,6 +277,7 @@ export class PanoViewController {
 
 - `setPanoMode(on)`: 入ると `navigator.cancel()`・`blur()`・`crop.cancel()`・`measure?.stop()` の後、点群の根(`view.root`)を隠す。戻ると点群を出し、`reselectNow()`。
 - `panoOn` の間: ナビゲータの `active` を偽にし、`reselectNow` は点群を選び直さない(POI の並べ直しは行う)。`#pointer` は何もしない。
+- `get panoClaim(): PointerClaim | null`: パノラマの表示で押下を先に問う持ち手(§21.4.3)。`useModel3d(model3d)` で `model3d.gizmoClaim`(`SiteModel3d` の任意の口。`Model3dController` が満たす。§14.7.1)をカーソルを当て直す包み(`#cursorAfter`)で持ち、外すと null。ナビゲータの持ち手の列(`pointerClaims`)には入れない。
 - `setLook(cam)`: `navigator.set(cam)` と `#userMoved = true`。
 
 #### 21.4.5. `PanoViewService`

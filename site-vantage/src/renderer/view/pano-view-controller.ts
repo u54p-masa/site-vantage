@@ -1,7 +1,7 @@
 // 3D 表示の中のパノラマの表示(詳細設計 §21.4.3、機能設計 §20.3)。写真の球・パノラマの位置の印・見回しの入力を持ち、
 // SiteViewController に点群を隠させ、視点(CloudNavigator の一人称の視点)を撮影位置へ置く。
 // 入力は window の捕捉の段で受け、canvas の上のものだけを見る。パノラマの表示の間は 3D 表示のポインタ・ホイール・キーを止め
-// (選択・編集・計測の点の追加を起こさない。右クリックのメニューだけは奥行きの画像の面を当たりにして開く。機能設計 §20.3.9)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
+// (選択・編集・計測の点の追加を起こさない。右クリックのメニューだけは奥行きの画像の面を当たりにして開き、3D モデルのギズモのハンドルの上の押下は site.panoClaim へ渡す。機能設計 §20.3.5・§20.3.9)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
 // (印のクリックは点群の表示のまま撮影位置へ動く。機能設計 §20.3.7)。印は mmview2 の高さ別表示のグループとサブマーカー(pano-discs.ts)で、
 // 点群と別の重ねの canvas(mark-overlay.ts)に描き、ホバーでは印だけを描き直す(機能設計 §20.5.9・§20.5.10)。パノラマの表示でも同じ印を出す。
 // パノラマの表示ではカーソルの位置の面に法線の向きの円盤(pano-cursor.ts。面は pano-surface.ts)を出す(機能設計 §20.3.8)。
@@ -28,6 +28,7 @@ import { type PanoLook, dragLook, panoCamera, wheelLook } from './pano-look.ts';
 import { PanoSphere } from './pano-sphere.ts';
 import { PANO_WIPE_MS, wipeCircle, wipeProgress } from './pano-wipe.ts';
 import type { SiteViewController } from './site-view-controller.ts';
+import type { PointerClaim } from './cloud-navigator.ts';
 import type { CropController } from './crop-controller.ts';
 import { cropHasPano } from './crop-box.ts';
 import type { ViewEngine } from './view-engine.ts';
@@ -36,7 +37,8 @@ export interface PanoViewDeps {
   readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'activeCamera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'afterEachRender' | 'onBeforeRender' | 'pixelRatio' | 'onResize' | 'setMarkLayer' | 'renderMarks' | 'pickMarks'>;
   /** 印を描く重ねの canvas(3D 表示の canvas と同じ大きさで上に重ね、入力を受けない)。 */
   readonly overlay: HTMLCanvasElement;
-  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind'> & { readonly crop?: Pick<CropController, 'box'> };
+  /** panoClaim はパノラマの表示で押下を先に問う持ち手(3D モデルのギズモ。詳細設計 §21.4.3)。 */
+  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind'> & { readonly crop?: Pick<CropController, 'box'>; readonly panoClaim?: PointerClaim | null };
   readonly events: {
     /** パノラマの表示で隣の印を押した。 */
     pick(imageId: number): void;
@@ -521,6 +523,8 @@ export class PanoViewController {
     let menuPress: { x: number; y: number; moved: number } | null = null;
     /** 点群の表示で印の上を押した(印へ動く。点群の操作へ渡さない)。 */
     let visit: { x: number; y: number; id: number; moved: number } | null = null;
+    /** パノラマの表示で持ち手(3D モデルのギズモ)が取った押下(離すまで、以後の移動・離す・取り消しを渡す)。 */
+    let claimed: PointerClaim | null = null;
     const hoverAt = (e: PointerEvent): void => {
       const [x, y] = local(e);
       const t = onCanvas(e) && (this.#current !== null || !this.#deps.blocked()) ? this.#targetAt(x, y) : null;
@@ -555,6 +559,15 @@ export class PanoViewController {
         this.#deps.events.closeMenu?.();
         return;
       }
+      // 3D モデルのギズモのハンドルの上の押下は持ち手へ渡し、見回し・メニュー・クリックにしない(機能設計 §20.3.5、詳細設計 §21.4.3)。
+      const claim = this.#deps.site.panoClaim ?? null;
+      if (claim !== null) {
+        const [cx, cy] = local(e);
+        if (claim.down(cx, cy, performance.now(), { button: e.button, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, pointerId: e.pointerId })) {
+          claimed = claim;
+          return;
+        }
+      }
       if (e.button === 2) {
         const [mx, my] = local(e);
         menuPress = { x: mx, y: my, moved: 0 };
@@ -570,6 +583,12 @@ export class PanoViewController {
       }
     };
     const move = (e: PointerEvent): void => {
+      if (claimed !== null) {
+        stop(e);
+        const [x, y] = local(e);
+        claimed.move(x, y);
+        return;
+      }
       if (visit !== null) {
         stop(e);
         const [x, y] = local(e);
@@ -591,6 +610,10 @@ export class PanoViewController {
       if (press === null) {
         if (onCanvas(e)) stop(e);
         hoverAt(e);
+        // ギズモのハンドルのホバー(軸の強調と grab のカーソル)。canvas の外では外す。
+        const [hx, hy] = local(e);
+        if (onCanvas(e)) this.#deps.site.panoClaim?.hover(hx, hy);
+        else this.#deps.site.panoClaim?.hover(null, null);
         // 印の外なら POI のホバー(印が POI より手前の当たり)。
         if (onCanvas(e) && this.#markers.expanded === null) {
           const [x, y] = local(e);
@@ -607,6 +630,14 @@ export class PanoViewController {
       press.lastY = y;
     };
     const up = (e: PointerEvent): void => {
+      if (claimed !== null) {
+        const c = claimed;
+        claimed = null;
+        stop(e);
+        const [x, y] = local(e);
+        c.up(x, y, performance.now());
+        return;
+      }
       if (visit !== null) {
         const v = visit;
         visit = null;
@@ -640,6 +671,13 @@ export class PanoViewController {
     const cancel = (e: Event): void => {
       visit = null;
       menuPress = null;
+      if (claimed !== null) {
+        const c = claimed;
+        claimed = null;
+        c.cancel();
+        if (onCanvas(e)) stop(e);
+        return;
+      }
       if (this.#current === null) return;
       press = null;
       if (onCanvas(e)) stop(e);
@@ -677,8 +715,12 @@ export class PanoViewController {
       stop(e);
       if (e.key === 'Escape') {
         e.preventDefault();
-        // メニューが開いていれば閉じるだけ(点群の表示へは戻らない)。ポップオーバーが開いていても閉じるだけ(詳細設計 §68.10)。
-        if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();
+        // ギズモのドラッグ中は取り消して押した時の変形へ戻すだけ(機能設計 §13.11.3)。メニューが開いていれば閉じるだけ(点群の表示へは戻らない)。ポップオーバーが開いていても閉じるだけ(詳細設計 §68.10)。
+        if (claimed !== null && claimed.dragging === true) {
+          const c = claimed;
+          claimed = null;
+          c.cancel();
+        } else if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();
         else if (this.#deps.events.escape?.() !== true) this.#deps.events.back();
       }
     };
