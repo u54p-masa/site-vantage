@@ -417,3 +417,42 @@ cases:
     implemented: true
     input: "選んだモデルのギズモの Z のハンドルを押して動かし、setInputEnabled(false) を呼び、続けて動かして離す"
     expected: "1. 止めた時点で idle に戻り、外側の行列は押した時へ戻り、未保存にならず、捕まえを外す。2. その後の移動と離しは変形も確定もしない"
+
+  - id: UT-1535
+    type: blackbox
+    title: "gizmoClaim はギズモのハンドルに当たる左の押下だけを受けてドラッグを確定し、他の押下は調停を動かさず、Escape と cancel は押した時の変形へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/model3d-controller.ts の gizmoClaim"
+    design_ref: "detailed-design.md §14.7.1、functional-design.md §20.3.5"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "モデル M・N を置いて N を選び、a. ハンドルの外の左・ハンドルの上の右の押下とクリック b. Z のハンドルの左を押して 20 px 動かして離す c. もう一度押して動かして Escape d. 押して動かして cancel e. 計測の道具の間にハンドルを押す"
+    expected: "a. どれも受けず idle のまま、選択は N のまま、lookDelayPx は 0 b. 受けて gizmo・dragging 真・捕まえ、モデルが +z へ動き、離すと idle・捕まえを外し・未保存で場面の位置が層と同じ c. ドラッグでない間の Escape は偽、ドラッグ中の Escape は真で押した時の位置へ戻る d. 押した時の位置へ戻る e. 受けない"
+
+  - id: UT-1536
+    type: blackbox
+    title: "SiteViewController.panoClaim は 3D モデルの層を載せている間だけギズモの持ち手を渡し、パノラマの表示でもそのハンドルのドラッグでモデルが動き、ナビゲータの持ち手の列には入れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の panoClaim・useModel3d"
+    design_ref: "detailed-design.md §21.4.4、functional-design.md §20.3.5"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "モデル N を選び、setPanoMode(true) の後に Z のハンドルへホバー・押して 20 px 動かして離す、ハンドルの外を押す、層を外す"
+    expected: "panoClaim は null でなく pointerClaims に無い。ホバーで軸を強調し、押下を受けて dragging 真、離すとモデルが +z へ動いて未保存。外の押下は偽。層を外すと null"
+
+  - id: UT-1537
+    type: whitebox
+    title: "パノラマの表示は canvas の押下を見回し・メニューより先に site.panoClaim へ問い、取った押下の移動・離す・取り消し・Escape を渡し、押していない移動をホバーとして渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-view-controller.ts の attach、src/renderer/view/site-view-controller.ts の useModel3d の原文"
+    design_ref: "detailed-design.md §21.4.3、functional-design.md §20.3.5"
+    spec_file: site-vantage/test/renderer/view/pano-cursor.test.ts
+    implemented: true
+    input: "原文"
+    expected: "押下はメニューを閉じる分岐の後・右ボタンの menuPress の前に panoClaim.down(ボタン・Shift・Ctrl か Meta・Alt・ポインタの番号)を問い、真なら claimed に持って返る。claimed の間は移動・離す・取り消しを先に渡し、Escape はドラッグ中なら cancel だけで back しない。押していない移動は canvas の上で hover(x, y)、外で hover(null, null)。SiteViewController は gizmoClaim を #cursorAfter で包んで持つ"

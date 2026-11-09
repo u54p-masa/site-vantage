@@ -2,13 +2,13 @@
 // 足したサイト(パノラマ 3(x = 9)は仕切りの向こう、パノラマ 2(x = 6)は手前)で、(1) 点群の表示でパノラマ 1 の撮影位置から +x を見ると、
 // 遮蔽 ON で 3 の円盤の内側の仕切りの点の画素が点群の深度で印より手前に出て(仕切りの色のまま)2 は床の点に隠れず、OFF で 3 も仕切りの点の上に描かれる(FT-2206)、(2) パノラマの表示でパノラマ 1 に入ると奥行きの画像が届き、ON で印の重ねの
 // canvas の 3 の円盤の中心の画素が透明(画素ごとに隠れる)で 2 の中心には色があり、OFF で両方に色がある(FT-2207)、(3) パノラマの表示で POI にカーソルを載せると名札、クリックで選んで名札が残り、仕切りの向こうの visibility_check の POI は
-// 描かず当たりにも使わない(FT-2209)、(4) 仕切りの無いサイトで印 2 の円盤へ半分かかる箱を置くと、遮蔽 ON で箱の面の上の円盤の画素は寄せ無しで隠れ当たらず、床の上は描かれる(FT-2210)、を見る。
+// 描かず当たりにも使わない(FT-2209)、(4) 仕切りの無いサイトで印 2 の円盤へ半分かかる箱を置くと、遮蔽 ON で箱の面の上の円盤の画素は寄せ無しで隠れ当たらず、床の上は描かれる(FT-2210)、(5) パノラマの表示で選んだ 3D モデルのギズモをドラッグするとモデルが動き見回さない(FT-2211。2026-11-09 の不具合)、を見る。
 import { expect, test } from '@playwright/test';
 import type { PanoViewProbe } from '../src/shared/test-probe.ts';
 import { MAP_COLORS, MAP_SHIFT, MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
 import type { PoiCatalog } from './fake-ivion/poi.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
-import { boxGlb, chooseFile, probe as model3dProbe } from './physics-helpers.ts';
+import { boxGlb, chooseFile, probe as model3dProbe, readyGizmo } from './physics-helpers.ts';
 import { AppHandle } from './support/app.ts';
 import { findCloudPixel, setPlacePosition } from './support/misc.ts';
 
@@ -378,4 +378,47 @@ test('FT-2210 点群の表示 遮蔽 ON で、置いた箱へ半分入った印�
   expect((await panoProbe(a)).hover, '箱の面に隠れた画素にホバーが当たる').toBeNull();
   await a.page.mouse.move(view.x + shownAt!.x, view.y + shownAt!.y, { steps: 3 });
   await expect.poll(async () => (await panoProbe(a)).hover, { message: '円盤の描かれた画素にホバーが当たらない' }).toBe(2);
+});
+
+test('FT-2211 パノラマの表示 選んだ 3D モデルのギズモの Z のハンドルを上へドラッグするとモデルが +z へ動き、その間は見回さず、ハンドルの外のドラッグは今までどおり見回す', async () => {
+  test.setTimeout(6 * 60_000);
+  const a = await openPartition('ft-2211', undefined, undefined);
+  await placeOrangeBox(a, 'box2', 7, 4);
+  await a.openSection('models');
+  await a.testId('model3d-list').waitFor();
+  await readyGizmo(a, 'box2');
+  await enterPano1(a);
+  await expect.poll(async () => (await panoProbe(a)).kind).toBe('pano');
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  // パノラマの表示でもギズモを描き、Z のハンドルが画面の中にある。
+  await expect.poll(async () => (await model3dProbe(a)).gizmoHandles.length, { message: 'パノラマの表示でギズモを描かない' }).toBeGreaterThan(0);
+  const z = (await model3dProbe(a)).gizmoHandles.find((h) => h.name === 'z')!;
+  expect(z.x > 0 && z.x < view.width && z.y > 0 && z.y < view.height, 'Z のハンドルが画面の外').toBe(true);
+  const z0 = (await model3dProbe(a)).rows.find((r) => r.title === 'box2')!.position.z;
+  const look0 = (await panoProbe(a)).look!;
+  await a.shot('pano-gizmo-before');
+  // Z のハンドルを押して上へ 40 px 動かして離す。
+  await a.page.mouse.move(view.x + z.x, view.y + z.y);
+  await a.page.mouse.down();
+  for (let i = 1; i <= 8; i++) await a.page.mouse.move(view.x + z.x, view.y + z.y - 5 * i);
+  const look1 = (await panoProbe(a)).look!;
+  await a.page.mouse.up();
+  await expect.poll(async () => (await model3dProbe(a)).rows.find((r) => r.title === 'box2')!.position.z, { message: 'ギズモのドラッグでモデルが動かない' }).toBeGreaterThan(z0 + 0.05);
+  const p = await panoProbe(a);
+  console.log(`FT-2211: z0=${z0} z1=${(await model3dProbe(a)).rows.find((r) => r.title === 'box2')!.position.z} look0=${JSON.stringify(look0)} look1=${JSON.stringify(look1)} after=${JSON.stringify(p.look)}`);
+  expect(p.kind).toBe('pano');
+  expect(p.currentId).toBe(1);
+  // ドラッグの間に見回さない。
+  expect(look1.yaw).toBeCloseTo(look0.yaw, 6);
+  expect(look1.pitch).toBeCloseTo(look0.pitch, 6);
+  expect(p.look!.yaw).toBeCloseTo(look0.yaw, 6);
+  await a.shot('pano-gizmo-after');
+  // ハンドルの外(左下の隅の近く)のドラッグは見回す。
+  const x = view.x + 30;
+  const y = view.y + view.height - 30;
+  await a.page.mouse.move(x, y);
+  await a.page.mouse.down();
+  for (let i = 1; i <= 5; i++) await a.page.mouse.move(x + 10 * i, y);
+  await a.page.mouse.up();
+  await expect.poll(async () => Math.abs((await panoProbe(a)).look!.yaw - look0.yaw), { message: 'ハンドルの外のドラッグで見回さない' }).toBeGreaterThan(1);
 });

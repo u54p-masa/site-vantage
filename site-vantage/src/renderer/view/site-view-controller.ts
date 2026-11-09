@@ -134,6 +134,8 @@ export interface SiteModel3d {
   readonly before: PointerClaim;
   /** 選択とメニューの持ち手(計測の後に問う)。 */
   readonly after: PointerClaim;
+  /** パノラマの表示で押下を先に問う持ち手(ギズモのハンドルの左の押下だけを受ける。詳細設計 §21.4.4)。無ければパノラマの表示はギズモを受けない。 */
+  readonly gizmoClaim?: PointerClaim;
   /** メッシュの拾う源。 */
   readonly pickable: Pickable;
   /** 表示中のモデルの世界の箱の和(無ければ null)。 */
@@ -208,6 +210,8 @@ export class SiteViewController {
   /** 持ち手の列(3D モデルの先・クロップの取っ手・計測・3D モデルの後)。navigator が呼ぶたびに読む。 */
   readonly #claims: PointerClaim[];
   #model3d: SiteModel3d | null = null;
+  /** パノラマの表示の持ち手(3D モデルのギズモをカーソルを当て直す包みで。詳細設計 §21.4.4)。 */
+  #panoClaim: PointerClaim | null = null;
   /** 描画の持ち手(詳細設計 §69.9)。 */
   #draw: (PointerClaim & { cursor(): string }) | null = null;
   /** スペースクリアのセッションの持ち手(詳細設計 §62.18)。 */
@@ -410,6 +414,14 @@ export class SiteViewController {
     this.#off.push(this.navigator.attach(canvas, win));
   }
 
+  /**
+   * パノラマの表示で押下を先に問う持ち手(詳細設計 §21.4.4)。3D モデルの層を載せていればそのギズモの持ち手(カーソルを当て直す包み)、無ければ null。
+   * パノラマの表示の間はナビゲータが入力を受けないので、PanoViewController が押下を見回し・クリックにする前にこれへ渡す(§21.4.3)。
+   */
+  get panoClaim(): PointerClaim | null {
+    return this.#panoClaim;
+  }
+
   /** 持ち手の列(試験で並びを確かめる)。 */
   get pointerClaims(): readonly PointerClaim[] {
     return this.#claims;
@@ -448,10 +460,12 @@ export class SiteViewController {
     const before = this.#cursorAfter(model3d.before);
     this.#claims.unshift(before);
     this.#claims.push(model3d.after);
+    this.#panoClaim = model3d.gizmoClaim === undefined ? null : this.#cursorAfter(model3d.gizmoClaim);
     this.refreshFar();
     return () => {
       if (this.#model3d !== model3d) return;
       this.#model3d = null;
+      this.#panoClaim = null;
       for (const c of [before, model3d.after]) {
         const i = this.#claims.indexOf(c);
         if (i >= 0) this.#claims.splice(i, 1);

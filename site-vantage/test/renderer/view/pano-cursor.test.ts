@@ -71,3 +71,27 @@ describe('UT-4349 パノラマの表示は右ボタンを 3 px 以内で離す�
     expect(v).toContain("const normal = hit.source === 'cloud' ? fitPlaneAt(controller.view.drawnNodes(), query, hit.point).normal : (hit.normal ?? null);");
   });
 });
+
+describe('UT-1537 パノラマの表示は canvas の押下を見回し・メニューより先に site.panoClaim へ問い、取った押下の移動・離す・取り消し・Escape を渡し、押していない移動をホバーとして渡す(詳細設計 §21.4.3、機能設計 §20.3.5)', () => {
+  it('PanoViewController と SiteViewController の原文', () => {
+    const c = read('view/pano-view-controller.ts');
+    const down = c.slice(c.indexOf('const down = (e: PointerEvent): void => {'), c.indexOf('const move = (e: PointerEvent): void => {'));
+    // メニューを閉じる分岐の後、右ボタンの menuPress より先に持ち手へ問う。
+    const ask = down.indexOf('if (claim.down(cx, cy, performance.now(), { button: e.button, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, pointerId: e.pointerId })) {');
+    expect(ask).toBeGreaterThan(down.indexOf('this.#deps.events.closeMenu?.();'));
+    expect(ask).toBeLessThan(down.indexOf('if (e.button === 2) {'));
+    expect(down).toContain('const claim = this.#deps.site.panoClaim ?? null;');
+    expect(down).toContain('claimed = claim;\n          return;');
+    // 取った押下は移動・離す・取り消しを先に渡す(見回し・印・POI のクリックにしない)。
+    expect(c).toContain('if (claimed !== null) {\n        stop(e);\n        const [x, y] = local(e);\n        claimed.move(x, y);\n        return;\n      }');
+    expect(c).toContain('c.up(x, y, performance.now());\n        return;');
+    expect(c).toContain('c.cancel();\n        if (onCanvas(e)) stop(e);\n        return;');
+    // Escape はドラッグ中なら取り消しだけ(back しない)。
+    expect(c).toContain('if (claimed !== null && claimed.dragging === true) {\n          const c = claimed;\n          claimed = null;\n          c.cancel();\n        } else if (this.#deps.menuOpen?.() === true)');
+    // 押していない間の移動はホバー(canvas の外は null)。
+    expect(c).toContain('if (onCanvas(e)) this.#deps.site.panoClaim?.hover(hx, hy);\n        else this.#deps.site.panoClaim?.hover(null, null);');
+    // SiteViewController は 3D モデルのギズモの持ち手をカーソルを当て直す包みで持つ。
+    const s = read('view/site-view-controller.ts');
+    expect(s).toContain('this.#panoClaim = model3d.gizmoClaim === undefined ? null : this.#cursorAfter(model3d.gizmoClaim);');
+  });
+});

@@ -105,6 +105,8 @@ interface Snapshot {
 export class Model3dController implements SiteModel3d {
   readonly before: PointerClaim;
   readonly after: PointerClaim;
+  /** パノラマの表示の持ち手: ギズモのハンドルに当たる左の押下だけを受け、以後を先の持ち手へ渡す(再配置・選択・メニューは受けない。詳細設計 §14.7.1・§21.4.3)。 */
+  readonly gizmoClaim: PointerClaim;
   readonly pickable: Pickable;
   readonly gizmo = new TransformGizmo();
   readonly #deps: Model3dControllerDeps;
@@ -156,6 +158,21 @@ export class Model3dController implements SiteModel3d {
       key: (code) => this.#dispatch({ type: 'key', code }).some((c) => c.type === 'claim'),
       lookDelayPx: () => this.#state.lookDelayPx,
       // ギズモのドラッグ中は、視点(オービット)や入力欄のフォーカスによらず Escape を取り消しに使う(navigator が cancel を呼ぶ。機能設計 §13.11.3)。
+      get dragging() {
+        return self.#state.mode === 'gizmo';
+      },
+    };
+    const before = this.before;
+    this.gizmoClaim = {
+      down: (x, y, time, press) => press.button === 0 && this.gizmoHitAt(x, y) && before.down(x, y, time, press),
+      move: (x, y) => before.move(x, y),
+      up: (x, y, time) => before.up(x, y, time),
+      cancel: () => before.cancel(),
+      hover: (x, y) => before.hover(x, y),
+      click: () => undefined,
+      // キーはギズモのドラッグ中の Escape(取り消し)だけ。メニューはパノラマの表示が自分で閉じる。
+      key: (code) => self.#state.mode === 'gizmo' && before.key(code),
+      lookDelayPx: () => 0,
       get dragging() {
         return self.#state.mode === 'gizmo';
       },
