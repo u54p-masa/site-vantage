@@ -78,3 +78,22 @@ cases:
       - "title と aria-label が一致し、ja「平行投影(オルソ)。押している間は距離で縮尺が変わらない」、en「Orthographic projection. While pressed, the scale does not change with distance」。"
     cleanup: "§2.6"
     note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、平行投影・オービット・向きを帯の「視点の操作」のパネルの選択肢、クロップを帯の view-crop と手順 CB の手順へ改めた。"
+
+  - id: FT-3704
+    title: 平行投影のオービットで 2D マップのパノラマの印を押すと、注視点が撮影位置へ動き、距離・方位・仰角と見える高さを保つ
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-640"
+    design_ref: "functional-design.md §20.3.7、functional-design.md §53.4"
+    spec_file: site-vantage/e2e/projection.spec.ts
+    implemented: true
+    precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。2D マップが出ている。"
+    steps:
+      - "帯の「視点の操作」のパネルで view-projection を押し、口 D の orbit が null なら view-orbit も押す。口 D の orbit と orthoHeight を読む。"
+      - "地図の口 floorMap() の drawn.panos からパノラマ 1 の印の位置を読み、2D マップのその位置を押す。動きが止まるまで待ち、口 D の orbit・orthoHeight・projection と、パノラマの口の kind を読む。"
+    expected:
+      - "projection が ortho で、orbit が null でない。"
+      - "orbit の注視点がパノラマ 1 の撮影位置と 0.01 m 以内で同じになり、距離・方位・仰角と orthoHeight は押す前と同じ。projection は ortho のまま、表示は点群(kind が cloud)のまま。"
+    note: "2026-11-09 の不具合(平行投影のときに 2D マップのパノラマの印を押しても動かない。CloudNavigator.flyTo が pitchMax の無いオービットで何もしなかった)の再発防止。"
+    cleanup: "§2.6"

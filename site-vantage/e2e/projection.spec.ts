@@ -1,11 +1,11 @@
-// 機能試験 FT-3700〜FT-3703(test-functional/projection.yml。点群の表示の透視と平行投影の切り替え。詳細設計 §53)。
+// 機能試験 FT-3700〜FT-3704(test-functional/projection.yml。点群の表示の透視と平行投影の切り替え。詳細設計 §53)。
 // 一人称で平行投影を押すと画面が動かずに一人称のまま平行投影になること、ホイールで見える高さが変わり平行投影の間もオービットを入切できること、動かさずに戻すと元の一人称へ戻ること、
 // 平行投影の間のクロップと向きのボタン、開き直しても平行投影で始まること・パノラマの表示の間に出ないこと・ja/en の名前を見る。視点は試験の口 dollhouse() で読む。
 // 2026-11-07 から平行投影・オービット・向きは帯の「視点の操作」のパネルの選択肢、クロップは帯の主ボタン view-crop(support/crop.ts)。
 import { rmSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import type { PanoViewProbe, ProbeDollhouse } from '../src/shared/test-probe.ts';
-import { MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
+import type { FloorMapProbe, PanoViewProbe, ProbeDollhouse } from '../src/shared/test-probe.ts';
+import { MAP_SITE_ID, MAP_SITE_NAME, mapPanoSite, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { AppHandle } from './support/app.ts';
 import { ALPHA_SITE_BOX, chooseViewOp, closeViewMenu, openViewMenu, placeSiteCrop, toggleCrop, viewOpState } from './support/crop.ts';
@@ -219,4 +219,36 @@ test('FT-3703 平行投影を選んで開き直すと平行投影で始まり、
   expect.soft(ja.aria).toBe(ja.title);
   expect.soft(en.title).toBe('Orthographic projection. While pressed, the scale does not change with distance');
   expect.soft(en.aria).toBe(en.title);
+});
+
+test('FT-3704 平行投影のオービットで 2D マップのパノラマの印を押すと、注視点が撮影位置へ動き、距離・方位・仰角と見える高さを保つ', async () => {
+  const a = await launch('FT-3704', true);
+  await expect(a.testId('floor-map-canvas')).toBeVisible();
+  await chooseViewOp(a.page, 'view-projection');
+  await waitStill(a);
+  if ((await doll(a)).orbit === null) await chooseViewOp(a.page, 'view-orbit');
+  await waitStill(a);
+  const before = await doll(a);
+  expect(before.projection).toBe('ortho');
+  expect(before.orbit).not.toBeNull();
+  const map = (): Promise<FloorMapProbe> => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { floorMap(): FloorMapProbe | null } }).__siteVantageTestRenderer.floorMap()!);
+  await expect.poll(async () => (await map()).drawn?.panos.length ?? 0).toBeGreaterThan(0);
+  const p1 = (await map()).drawn!.panos.find((x) => x.imageId === 1)!;
+  const canvas = (await a.testId('floor-map-canvas').boundingBox())!;
+  await a.page.mouse.click(canvas.x + p1.x, canvas.y + p1.y);
+  const site = mapPanoSite(1);
+  await expect.poll(async () => {
+    const t = (await doll(a)).orbit?.target;
+    return t === undefined ? Infinity : Math.hypot(t[0] - site[0], t[1] - site[1], t[2] - site[2]);
+  }, { message: '地図の印のクリックで注視点が撮影位置へ動かない' }).toBeLessThan(0.01);
+  await waitStill(a);
+  const after = await doll(a);
+  log('FT-3704', { before: before.orbit, after: after.orbit, h0: before.orthoHeight, h1: after.orthoHeight, site });
+  expect(after.projection).toBe('ortho');
+  expect(after.orbit!.distance).toBeCloseTo(before.orbit!.distance, 6);
+  expect(after.orbit!.yaw).toBeCloseTo(before.orbit!.yaw, 6);
+  expect(after.orbit!.pitch).toBeCloseTo(before.orbit!.pitch, 6);
+  expect(after.orthoHeight!).toBeCloseTo(before.orthoHeight!, 6);
+  expect((await pano(a)).kind).toBe('cloud');
+  await a.shot('ortho-map-visited');
 });

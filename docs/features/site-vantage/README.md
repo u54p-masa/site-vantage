@@ -53,3 +53,4 @@ IVION の点群・パノラマ・POI(将来は 3DGS)をデータソースにし�
 | [20261109-site-vantage-ortho-gizmo-drag](../../tasks/done/20261109-site-vantage-ortho-gizmo-drag.md) | 平行投影で 3D モデルの移動のギズモをドラッグすると半分しか動かない件の是正(ドラッグの光線を視線の向きに平行に作る。詳細設計 §53.9、UT-1494) | 無し | 有り(タスク §4) |
 | [20261109-site-vantage-ortho-collision-points-size](../../tasks/done/20261109-site-vantage-ortho-collision-points-size.md) | 平行投影で干渉チェックの干渉点が小さくなって見えない件の是正(点の大きさを描くたびに見える高さあたりの px へ換える。詳細設計 §61.7、UT-6830) | 無し | 有り(タスク §4) |
 | [20261109-site-vantage-ortho-flat-shading-stripes](../../tasks/done/20261109-site-vantage-ortho-flat-shading-stripes.md) | 平行投影でモデルの面に縞が出る件の是正(平行投影のカメラを IVION 12.1.6 と同じく視点の 300 m 後ろ・近い面 0.1・遠い面 20,000 に置く。機能設計・詳細設計 §53) | 有り(§53) | 有り(タスク §4) |
+| [20261109-site-vantage-orbit-map-pano-fly](../../tasks/done/20261109-site-vantage-orbit-map-pano-fly.md) | 平行投影(オービット)で 2D マップのパノラマの印を押しても動かない件の是正(オービットの間は注視点を行き先へ動かす。機能設計 §20.3.7、詳細設計 §45.5、UT-5710、FT-3704) | 有り(§20.3.7) | 有り(タスク §4) |

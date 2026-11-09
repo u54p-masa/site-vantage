@@ -74,7 +74,7 @@ orient(button: OrientButton): boolean;
 
 ### 45.5. `CloudNavigator.flyTo`
 
-ナビゲータの状態が `pitchMax` を持つオービットなら、`setOrbit(orbitThrough(target, 今の距離, pitchMax), true)` で行き先の視点を通るオービットへ動かす(`VIEW_TRANSITION_MS` の補間)。`pitchMax` の無いオービットでは従来どおり何もしない。
+ナビゲータの状態が `pitchMax` を持つオービットなら、`setOrbit(orbitThrough(target, 今の距離, pitchMax), true)` で行き先の視点を通るオービットへ動かす(`VIEW_TRANSITION_MS` の補間)。`pitchMax` の無いオービットでは `setOrbit({ ...今のオービット, target: 行き先の位置 }, true)` で注視点を行き先の位置へ動かし、距離・方位・仰角・画角は保つ(2026-11-09。以前は何もせず、平行投影のオービットで 2D マップから動けなかった。機能設計 §20.3.7)。
 
 ### 45.6. `PanoViewController#select`
 

@@ -499,8 +499,13 @@ export class CloudNavigator {
       this.setOrbit(orbitThrough(target, state.orbit.distance, state.orbit.pitchMax), true);
       return;
     }
-    // 他のオービットの間は一人称の視点へ移さない(状態とカメラがずれるため)。
-    if (from === null || state?.kind === 'orbit') return;
+    // 他のオービットの間は一人称の視点へ移さず(状態とカメラがずれるため)、注視点を行き先の位置へ動かす(距離・方位・仰角・画角は保つ)。
+    // 平行投影の間はオービットで見ることが多く、何もしないと 2D マップの押下で動けない(詳細設計 §45.5)。
+    if (from !== null && state?.kind === 'orbit') {
+      this.setOrbit({ ...state.orbit, target: [target.position[0], target.position[1], target.position[2]] }, true);
+      return;
+    }
+    if (from === null) return;
     const token = {};
     this.#motion = token;
     const generation = this.#generation;

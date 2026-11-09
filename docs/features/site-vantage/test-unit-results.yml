@@ -1281,7 +1281,7 @@ results:
   UT-5707: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
   UT-5708: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
   UT-5709: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
-  UT-5710: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
+  UT-5710: {status: pass, date: '2026-11-09', note: "vitest(cloud-navigator.test.ts)で pass。pitchMax の無いオービットの flyTo は注視点を行き先へ動かし、距離・方位・仰角・画角を保つ形に改めた(旧い動きでは注視点が動かず b が落ちる)。cloud-navigator.test.ts の 53 件 pass。"}
   UT-5720: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
   UT-5721: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
   UT-5722: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}

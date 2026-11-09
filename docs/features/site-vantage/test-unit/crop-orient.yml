@@ -148,7 +148,7 @@ cases:
 
   - id: UT-5710
     type: blackbox
-    title: "CloudNavigator.flyTo は pitchMax を持つオービットの間は行き先の視点を通るオービットへ動かし、持たないオービットでは動かさない"
+    title: "CloudNavigator.flyTo は pitchMax を持つオービットの間は行き先の視点を通るオービットへ動かし、持たないオービットでは注視点を行き先へ動かす"
     origin: agent
     status: active
     priority: high
@@ -157,7 +157,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "pitchMax 89.9 / 無しのオービットで flyTo し、動きの時間を進める"
-    expected: "前者は終わった後のカメラの位置・方位・仰角が行き先と ±1e−6 で同じで、状態がオービットのまま距離を保つ。後者は状態が変わらない"
+    expected: "前者は終わった後のカメラの位置・方位・仰角が行き先と ±1e−6 で同じで、状態がオービットのまま距離を保つ。後者は状態がオービットのまま注視点が行き先の位置と ±1e−6 で同じで、距離 10・方位 30・仰角 −20・画角 60 を保ち pitchMax を持たない"
 
   - id: UT-5720
     type: blackbox

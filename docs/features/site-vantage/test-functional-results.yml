@@ -184,6 +184,7 @@ results:
   FT-3701: {status: pass, date: '2026-11-08', note: "e2e/projection.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3702: {status: pass, date: '2026-11-08', note: "e2e/projection.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3703: {status: pass, date: '2026-11-08', note: "e2e/projection.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-3704: {status: pass, date: '2026-11-09', note: "e2e/projection.spec.ts で pass(偽 IVION の地図棟、SwiftShader、単独)。平行投影のオービットで地図のパノラマ 1 の印を押すと、注視点が (56, 65.4, 0.1) から撮影位置 (53, 64, 1.5) へ動き、距離 16.71・方位 90・仰角 −45・見える高さ 19.30 は同じ。projection の 5 件と crop-view の 5 件も pass。"}
   FT-424: {status: pass, date: '2026-11-08', note: "e2e/map-crop.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-425: {status: pass, date: '2026-11-08', note: "e2e/map-crop.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-426: {status: pass, date: '2026-11-08', note: "e2e/map-crop.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
