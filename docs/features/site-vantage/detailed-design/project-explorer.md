@@ -41,14 +41,14 @@ export const PROJECT_CHANNELS = { get: 'project:get', put: 'project:put', peek: 
 export const PROJECT_ITEM_KINDS = ['poi', 'model3d', 'hideVolume', 'viewpoint', 'measure', 'volume', 'related'] as const;
 export const REF_ITEM_KINDS = ['poi', 'model3d', 'hideVolume', 'measure', 'volume'] as const;
 export interface ProjectNode { readonly id: string; readonly parentId: string | null; readonly name: string; readonly createdAt: number }
-export interface SavedView { readonly position: readonly [number, number, number]; readonly yaw: number; readonly pitch: number; readonly fov: number; readonly orthoHeight?: number; readonly projection: CloudProjection; readonly nav: CameraKind }
+export interface SavedView { readonly position: readonly [number, number, number]; readonly yaw: number; readonly pitch: number; readonly fov: number; readonly orthoMpp?: number; readonly orthoHeight?: number; readonly projection: CloudProjection; readonly nav: CameraKind }
 export interface RelatedLink { readonly instanceId: string; readonly siteId: number; readonly projectId: string }
 export type ProjectItem = RefItem | ViewpointItem | RelatedItem; // 共通は id・nodeId・name・createdAt と kind
 export interface ProjectDoc { readonly nodes: readonly ProjectNode[]; readonly items: readonly ProjectItem[]; readonly selectedProjectId: string | null; readonly intakeId: string | null; readonly expanded: readonly string[] }
 ```
 
 - `parentId` が null のノードがプロジェクト、それ以外がフォルダ。並び順は列の順(同じ親の中で列に現れた順)。
-- 上限 `PROJECT_LIMITS`: ノード 2,000 件、アイテム 10,000 件、名前 100 字(コードポイント)、ID 64 字(`[0-9A-Za-z-]`)、`ref` 128 字、深さ 16 段、`expanded` 2,000 件、ファイル 16 MiB、座標の絶対値 1e8、`orthoHeight` は正。
+- 上限 `PROJECT_LIMITS`: ノード 2,000 件、アイテム 10,000 件、名前 100 字(コードポイント)、ID 64 字(`[0-9A-Za-z-]`)、`ref` 128 字、深さ 16 段、`expanded` 2,000 件、ファイル 16 MiB、座標の絶対値 1e8、`orthoMpp`(平行投影の縮尺 m/px)と `orthoHeight` は正。`orthoHeight` は縮尺を持つ前の版が書いた見える高さ(m)で、読むだけで書かない(§63.6 で縮尺へ直す)。
 - `parseProjectDoc(v)`: 形・上限のどれかが合わなければ null。加えて、ID の重複、無い親・無いノードを指すアイテム、親の輪、16 段を超える深さ、同じ鍵(§63.4 の `itemKey`)のアイテムの重複、`selectedProjectId` がプロジェクトでない、`intakeId`・`expanded` が無いノードを指す、のどれかでも null。名前は前後の空白を除いて 1 字以上。
 - `projectSummaries(doc)`: プロジェクトの `{ id, name }` の列(列の順)。
 - `ProjectBridge`: `projectGet(handle): Promise<Result<ProjectLoaded>>`(`{ doc, loadFailed }`)、`projectPut(handle, doc): Promise<Result<ProjectSaved>>`(`{ saved }`)、`projectPeek(siteId): Promise<Result<readonly ProjectSummary[]>>`。
@@ -123,10 +123,10 @@ export interface ProjectServiceDeps {
 
 - `ProjectSources` は、POI(`PoiService.rows` と `state`・表示の木で出しているもの `shownPois`)、3D モデル(`Model3dSceneService.rows`・表示中の行・`PlacementCatalogService.listState`)、計測(`MeasureService.measurements`・`visible`・`loaded`)、体積(`VolumeService.records`)、領域削除(`HideVolumeService.volumes`。画面から拾うは入っている立体だけ。§62.13)から候補・名前・既知の集合を返す。`known` は POI は `state` が `ready`、3D モデルは `listState` が `ready`、計測は `loaded` が真のときだけ集合を返し、他の種類は null。
 - `ProjectActions.open(kind, ref)`: POI は `PoiService.open(id)`。3D モデルは `Model3dSceneService.select(id)` と右パネルの `models`。計測は `MeasureService.select(id)`・`fit(id)` と右パネルの `measure`。体積は右パネルの `volume` を出し、`records` に無ければ `loadList()` の後に探して `openRecord(item)`。領域削除は右パネルの `hideVolume` を出して `HideVolumeService.focus(id)`(除去を入りにして立体を見る視点へ移る。選んだ状態は作らない。§62.7)。右パネルは `SettingsService.patch({ panels: { right: { open: true, section } } })`。
-- `currentView()`: パノラマの表示の間、または `SiteService.lookPort` の `navigator.camera` が無いときは null。位置・方位・仰角・画角・(平行投影なら)見える高さと、設定の `projection`、`DollhouseService.camera().value`。
-- `goToView(view)`: パノラマの表示なら `PanoViewService.back()`、設定の `projection` が違えば `patch`、`DollhouseService.setCamera(view.nav)`、2 フレーム待ってから `lookPort.setLook(cam)`(投影とカメラの種類の切り替えが視点を置き直した後に当てるため)。
+- `currentView()`: パノラマの表示の間、または `SiteService.lookPort` の `navigator.camera` が無いときは null。位置・方位・仰角・画角・(平行投影なら)縮尺 `orthoMpp` と、設定の `projection`、`DollhouseService.camera().value`。
+- `goToView(view)`: パノラマの表示なら `PanoViewService.back()`、設定の `projection` が違えば `patch`、`DollhouseService.setCamera(view.nav)`、2 フレーム待ってから `lookPort.setLook(cam)`(投影とカメラの種類の切り替えが視点を置き直した後に当てるため)。cam の縮尺は `savedViewMpp(view, lookPort.viewSize?.().height ?? null)`: `orthoMpp` があればその値、`orthoHeight` だけならその時の描く面の高さ(px)で割った値、どちらも無い・高さが分からなければ持たせない。`SiteViewController.setLook` は平行投影の間はその縮尺で一人称を置く(詳細設計 §53.6)。
 - `openSite(link)`: 選択中のインスタンス ID が違う、またはサイトの一覧に無ければ偽。あれば `ProjectService` に開いた後に選ぶプロジェクトを控え、`SiteService.openSite(site)`。
-- `SiteService.attachView(view)` の引数を `SiteViewPort & Partial<LookPort>` にし、`setLook` と `navigator` があれば `lookPort` として持つ(`detachView` で捨てる)。`LookPort` は `{ readonly navigator: { readonly camera: CloudCamera | null }; setLook(cam: CloudCamera): void }`。
+- `SiteService.attachView(view)` の引数を `SiteViewPort & Partial<LookPort>` にし、`setLook` と `navigator` があれば `lookPort` として持つ(`detachView` で捨てる)。`LookPort` は `{ readonly navigator: { readonly camera: CloudCamera | null }; setLook(cam: CloudCamera): void; viewSize?(): { width; height } }`(`viewSize` は `SiteViewController.viewSize`)。
 - `app.config.ts`: `ProjectService` を作り、`effect` で `SiteService.openHandle` の変化を `siteChanged`、各機能の `created` を `notifyCreated`、`PoiService.list` を `poisChanged` へ渡す。
 
 ### 63.7. 部品

@@ -31,7 +31,7 @@ function perspQuery(): PickQuery {
 
 /** 平行投影で同じ向きの問い(画面の中心)。 */
 function orthoQuery(): PickQuery {
-  const cam: CloudCamera = { ...DOWN, orthoHeight: 20 };
+  const cam: CloudCamera = { ...DOWN, orthoMpp: 20 / H };
   const c = new ViewCameras();
   c.resize(W, H);
   c.setCloudOrtho(cam);

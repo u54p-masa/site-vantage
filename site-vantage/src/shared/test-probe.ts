@@ -107,9 +107,9 @@ export interface ProbeDollhouse {
   readonly floors: number;
   /** 今の視点(ナビゲータの今のカメラ。視点が無ければ null。詳細設計 §45.8)。 */
   readonly view: { readonly position: readonly [number, number, number]; readonly yaw: number; readonly pitch: number } | null;
-  /** ナビゲータの投影(perspective・ortho)と、今のカメラの平行投影の見える高さ(透視・視点が無ければ null。詳細設計 §53.10)。 */
+  /** ナビゲータの投影(perspective・ortho)と、今のカメラの平行投影の縮尺(m/px。透視・視点が無ければ null。詳細設計 §53.10)。 */
   readonly projection: string;
-  readonly orthoHeight: number | null;
+  readonly orthoMpp: number | null;
   /** ビューの固定の種類(none・top・bottom・side。詳細設計 §60.6)。 */
   readonly viewLock: string;
 }
@@ -849,7 +849,7 @@ export interface Pane3dProbe {
   /** 開いているパノラマ(点群の表示なら null)。 */
   readonly panoId: number | null;
   /** ペインの視点。 */
-  readonly camera: { readonly position: readonly number[]; readonly yaw: number; readonly pitch: number; readonly fov: number; readonly orthoHeight: number | null } | null;
+  readonly camera: { readonly position: readonly number[]; readonly yaw: number; readonly pitch: number; readonly fov: number; readonly orthoMpp: number | null } | null;
   /** サイドの固定の中心(効いているクロップの箱の中心か、サイトの箱の中心)。 */
   readonly center: readonly number[] | null;
   /** 切り取りに当てている箱(切り取らなければ null)。 */
@@ -932,7 +932,7 @@ export function createRendererProbe(view: () => RendererBudgetSource | null, cro
       const cam = d.navigator.camera;
       const view = cam === null ? null : { position: cam.position, yaw: cam.yaw, pitch: cam.pitch };
       const counts = eye === null ? { withNormals: 0, backfacing: 0 } : countBackfacing(d.view.cullNodes(), eye);
-      return { mode: d.service.mode(), camera: d.service.camera().value, orbit, floors: d.service.floors()?.length ?? 0, ...counts, view, projection: d.navigator.ortho === true ? 'ortho' : 'perspective', orthoHeight: cam?.orthoHeight ?? null, viewLock: d.navigator.viewLock ?? 'none' };
+      return { mode: d.service.mode(), camera: d.service.camera().value, orbit, floors: d.service.floors()?.length ?? 0, ...counts, view, projection: d.navigator.ortho === true ? 'ortho' : 'perspective', orthoMpp: cam?.orthoMpp ?? null, viewLock: d.navigator.viewLock ?? 'none' };
     },
     measure: () => {
       const m = measure();

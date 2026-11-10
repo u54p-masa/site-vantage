@@ -93,7 +93,7 @@ describe('UT-7504 奥行きのスラブはカメラの位置と視線で、視�
     expect(down.dir[2]).toBeCloseTo(-1, 9);
     expect(slabContains(down, [10, 0, 1.5])).toBe(true);
     expect(slabContains(down, [10, 0, 2.5])).toBe(false);
-    expect(depthSlab({ ...cam, orthoHeight: 30 }, { near: 0, far: 1 }).origin).toEqual([10, 0, 2]);
+    expect(depthSlab({ ...cam, orthoMpp: 0.03 }, { near: 0, far: 1 }).origin).toEqual([10, 0, 2]);
   });
 });
 

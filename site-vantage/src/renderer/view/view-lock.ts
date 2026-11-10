@@ -25,7 +25,7 @@ export function flatAxes(yaw: number, lock: FlatLock): { readonly right: Vec3; r
   return { right: rightAxis(yaw), up: [k * Math.cos(yaw * RAD), k * Math.sin(yaw * RAD), 0] };
 }
 
-/** トップ・ボトムへ入る視点: 焦点の真上(真下)の水平の位置、今の高さ・方位・画角。見える高さは持たせない(ナビゲータが持つ)。 */
+/** トップ・ボトムへ入る視点: 焦点の真上(真下)の水平の位置、今の高さ・方位・画角。縮尺は持たせない(ナビゲータが持つ)。 */
 export function flatLockCamera(cam: CloudCamera, lock: FlatLock, focus: Vec3): CloudCamera {
   return { position: [focus[0], focus[1], cam.position[2]], yaw: wrapYaw(cam.yaw), pitch: LOCK_PITCH[lock], fov: cam.fov };
 }

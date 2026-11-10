@@ -99,6 +99,16 @@ export function projectSources(d: ProjectPortDeps): ProjectSources {
 }
 
 /** 右パネルを開いて区画を出す。 */
+/**
+ * 視点のアイテムの平行投影の縮尺(m/px。詳細設計 §63.6)。縮尺を持てばその値、縮尺を持つ前の版の見える高さ(m)だけを持てば
+ * 開く時の描く面の高さ heightPx で割った値。どちらも無い・高さが分からなければ null。
+ */
+export function savedViewMpp(view: Pick<SavedView, 'orthoMpp' | 'orthoHeight'>, heightPx: number | null): number | null {
+  if (view.orthoMpp !== undefined) return view.orthoMpp;
+  if (view.orthoHeight === undefined || heightPx === null || !(heightPx > 0)) return null;
+  return view.orthoHeight / heightPx;
+}
+
 const showRight = (d: ProjectPortDeps, section: RightSectionId): void => void d.settings.patch({ panels: { right: { open: true, section } } });
 
 export function projectActions(d: ProjectPortDeps): ProjectActions {
@@ -144,7 +154,7 @@ export function projectActions(d: ProjectPortDeps): ProjectActions {
         yaw: cam.yaw,
         pitch: cam.pitch,
         fov: cam.fov,
-        ...(projection === 'ortho' && cam.orthoHeight !== undefined && cam.orthoHeight > 0 ? { orthoHeight: cam.orthoHeight } : {}),
+        ...(projection === 'ortho' && cam.orthoMpp !== undefined && cam.orthoMpp > 0 ? { orthoMpp: cam.orthoMpp } : {}),
         projection,
         nav: d.dollhouse.camera().value,
       };
@@ -156,7 +166,8 @@ export function projectActions(d: ProjectPortDeps): ProjectActions {
       await d.settle();
       const look = d.site.lookPort;
       if (look === null) return;
-      const cam: CloudCamera = { position: [view.position[0], view.position[1], view.position[2]], yaw: view.yaw, pitch: view.pitch, fov: view.fov, ...(view.orthoHeight === undefined ? {} : { orthoHeight: view.orthoHeight }) };
+      const orthoMpp = savedViewMpp(view, look.viewSize?.().height ?? null);
+      const cam: CloudCamera = { position: [view.position[0], view.position[1], view.position[2]], yaw: view.yaw, pitch: view.pitch, fov: view.fov, ...(orthoMpp === null ? {} : { orthoMpp }) };
       look.setLook(cam);
     },
     openSite: async (link: RelatedLink) => {

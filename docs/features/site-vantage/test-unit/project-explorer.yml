@@ -365,7 +365,7 @@ cases:
     spec_file: site-vantage/test/renderer/services/project-ports.test.ts
     implemented: true
     input: "偽の lookPort・設定(ortho)・ドールハウス(orbit)・パノラマ(kind pano / cloud)と、待ちの関数"
-    expected: "currentView が位置・方位・仰角・画角・見える高さ・ortho・orbit。pano と camera null で null。goToView は back・patch(projection)・setCamera の後に setLook(控えた視点)"
+    expected: "currentView が位置・方位・仰角・画角・縮尺 orthoMpp・ortho・orbit。pano と camera null で null。goToView は back・patch(projection)・setCamera の後に setLook(控えた視点)"
 
   - id: UT-6938
     type: blackbox

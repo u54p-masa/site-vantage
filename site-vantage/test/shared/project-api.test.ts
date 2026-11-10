@@ -37,6 +37,16 @@ describe('プロジェクトの文書の検証', () => {
     expect(projectSummaries(sampleDoc())).toEqual([{ id: 'p1', name: '本館' }, { id: 'p2', name: '別棟' }]);
   });
 
+  it('UT-6322 視点の縮尺 orthoMpp を受けて返し、縮尺を持つ前の版の見える高さ orthoHeight も読み、どちらも 0 以下は null', () => {
+    const withMpp = with_((d) => (d.items[3].view.orthoMpp = 0.05)) as ProjectDoc;
+    expect((parseProjectDoc(withMpp)?.items[3] as { view?: { orthoMpp?: number } }).view?.orthoMpp).toBe(0.05);
+    const legacy = with_((d) => (d.items[3].view.orthoHeight = 20)) as ProjectDoc;
+    expect((parseProjectDoc(legacy)?.items[3] as { view?: { orthoHeight?: number } }).view?.orthoHeight).toBe(20);
+    expect(parseProjectDoc(with_((d) => (d.items[3].view.orthoMpp = 0)))).toBeNull();
+    expect(parseProjectDoc(with_((d) => (d.items[3].view.orthoMpp = 'x')))).toBeNull();
+    expect(parseProjectDoc(with_((d) => (d.items[3].view.orthoHeight = -1)))).toBeNull();
+  });
+
   it('UT-6901 形・上限の違反は null', () => {
     const bad: unknown[] = [
       [],

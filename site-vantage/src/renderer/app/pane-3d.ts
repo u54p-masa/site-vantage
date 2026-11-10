@@ -17,7 +17,7 @@ import { I18nService } from '../services/i18n.service.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
 import { PanoAdjustService } from '../services/pano-adjust.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
-import type { Vec3 } from '../view/cloud-camera.ts';
+import { type Vec3, orthoViewHeight } from '../view/cloud-camera.ts';
 import { cropBoxAt, cropOriented, CROP_EDGE_COLOR } from '../view/crop-box.ts';
 import { depthSlab } from '../view/crop-mode.ts';
 import type { CropDepthSetting } from '../../shared/crop-mode.ts';
@@ -351,7 +351,7 @@ export class Pane3d implements OnDestroy {
   #paneRangeFar(c: SiteViewController): number | null {
     const cam = this.#view?.cloudCamera ?? null;
     const site = c.view.bounds();
-    if (cam === null || cam.orthoHeight !== undefined || site === null) return null;
+    if (cam === null || cam.orthoMpp !== undefined || site === null) return null;
     return rangeFar(cam.position, site, this.setting().view.display.cloudQuality.range);
   }
 
@@ -360,12 +360,12 @@ export class Pane3d implements OnDestroy {
     const v = this.#view;
     const cam = v?.cloudCamera ?? null;
     const s = this.setting().view;
-    if (v === null || cam === null || v.panoOn || s.projection !== 'ortho' || s.viewLock !== 'side' || cam.orthoHeight === undefined || Math.abs(cam.pitch) > 0.5) return null;
+    if (v === null || cam === null || v.panoOn || s.projection !== 'ortho' || s.viewLock !== 'side' || cam.orthoMpp === undefined || Math.abs(cam.pitch) > 0.5) return null;
     const yaw = cam.yaw;
     // 画面の右の向き = 視線 × +z。平行投影の画面の中央の点を右の向きと高さで表す(位置は視線の上にあるので右の成分は同じ)。
     const r: Vec3 = [Math.sin((yaw * Math.PI) / 180), -Math.cos((yaw * Math.PI) / 180), 0];
     const p = cam.position;
-    return { view: { cu: p[0] * r[0] + p[1] * r[1], cz: p[2], height: cam.orthoHeight }, yaw };
+    return { view: { cu: p[0] * r[0] + p[1] * r[1], cz: p[2], height: orthoViewHeight(cam.orthoMpp, this.#size[1]) }, yaw };
   }
 
   #prepare(c: SiteViewController): SubViewFrame | null {
@@ -425,7 +425,7 @@ export class Pane3d implements OnDestroy {
     const primary = c.navigator.camera;
     this.#frustumPx = null;
     if (primary !== null && this.#frustum !== null && !(view.panoOn && view.panoId !== null && samePos(primary.position, cam.position))) {
-      const viewHeight = cam.orthoHeight ?? 2 * dist(primary.position, cam.position) * Math.tan((cam.fov * Math.PI) / 360);
+      const viewHeight = cam.orthoMpp !== undefined ? orthoViewHeight(cam.orthoMpp, this.#size[1]) : 2 * dist(primary.position, cam.position) * Math.tan((cam.fov * Math.PI) / 360);
       const f = sightFrustum(primary, this.host().aspect(), frustumDepth(viewHeight));
       this.#frustum.update(f);
       only.push(this.#frustum.group);
@@ -703,7 +703,7 @@ export class Pane3d implements OnDestroy {
       size: [this.#size[0], this.#size[1]],
       renders: this.#renders,
       panoId: view?.panoId ?? null,
-      camera: cam === null ? null : { position: [...cam.position], yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov, orthoHeight: cam.orthoHeight ?? null },
+      camera: cam === null ? null : { position: [...cam.position], yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov, orthoMpp: cam.orthoMpp ?? null },
       center: this.#center === null ? null : [...this.#center],
       box: box === null || box === undefined ? null : { center: [...box.center], size: [...box.size], yaw: box.yaw },
       handles: this.#handles.map((h) => ({ id: h.handle, x: h.x, y: h.y })),

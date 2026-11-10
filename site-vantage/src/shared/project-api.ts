@@ -39,6 +39,9 @@ export interface SavedView {
   readonly yaw: number;
   readonly pitch: number;
   readonly fov: number;
+  /** 平行投影の縮尺(m/px。平行投影で控えたときだけ。詳細設計 §63.2)。 */
+  readonly orthoMpp?: number;
+  /** 縮尺を持つ前の版が書いた平行投影の見える高さ(m)。読むだけで書かない。開くときにその時の描く面の高さで縮尺へ直す(詳細設計 §63.6)。 */
   readonly orthoHeight?: number;
   readonly projection: CloudProjection;
   readonly nav: CameraKind;
@@ -121,12 +124,13 @@ function parseView(v: unknown): SavedView | null {
   if (!isRecord(v)) return null;
   const p = v['position'];
   if (!Array.isArray(p) || p.length !== 3 || !p.every(isCoord)) return null;
-  const { yaw, pitch, fov, orthoHeight, projection, nav } = v;
+  const { yaw, pitch, fov, orthoMpp, orthoHeight, projection, nav } = v;
   if (!isCoord(yaw) || !isCoord(pitch) || !isCoord(fov) || fov <= 0) return null;
+  if (orthoMpp !== undefined && (!isCoord(orthoMpp) || orthoMpp <= 0)) return null;
   if (orthoHeight !== undefined && (!isCoord(orthoHeight) || orthoHeight <= 0)) return null;
   if (projection !== 'perspective' && projection !== 'ortho') return null;
   if (nav !== 'firstPerson' && nav !== 'orbit') return null;
-  return { position: [p[0] as number, p[1] as number, p[2] as number], yaw, pitch, fov, ...(orthoHeight === undefined ? {} : { orthoHeight }), projection, nav };
+  return { position: [p[0] as number, p[1] as number, p[2] as number], yaw, pitch, fov, ...(orthoMpp === undefined ? {} : { orthoMpp }), ...(orthoHeight === undefined ? {} : { orthoHeight }), projection, nav };
 }
 
 function parseNode(v: unknown): ProjectNode | null {

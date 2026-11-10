@@ -436,9 +436,9 @@ describe('UT-7288 hideViewpoint は箱の中心を注視点に、今の視点の
     close(v.camera.position, [1, 1 - d * c45, 1 + d * c45]);
     expect(v.camera.yaw).toBeCloseTo(90, 9);
   });
-  it('UT-7288 e. 平行投影のカメラでも orthoHeight を持たせない', () => {
-    const v = hideViewpoint(B, { ...cam, orthoHeight: 20 }, 2);
-    expect(v.camera).not.toHaveProperty('orthoHeight');
+  it('UT-7288 e. 平行投影のカメラでも orthoMpp を持たせない', () => {
+    const v = hideViewpoint(B, { ...cam, orthoMpp: 0.2 }, 2);
+    expect(v.camera).not.toHaveProperty('orthoMpp');
     close(v.camera.position, hideViewpoint(B, cam, 2).camera.position);
   });
 });

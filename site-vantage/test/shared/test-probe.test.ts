@@ -124,11 +124,11 @@ describe('UT-1059 レンダラの試験の口が表示の種類・切り取る�
   });
   it('a. 一人称・天井 null・階 0 件', () => {
     const s = source('normal', null, null, { kind: 'firstPerson', cam: { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 } });
-    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'normal', camera: 'firstPerson', orbit: null, floors: 0, withNormals: 0, backfacing: 0, view: null, projection: 'perspective', orthoHeight: null, viewLock: 'none' });
+    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'normal', camera: 'firstPerson', orbit: null, floors: 0, withNormals: 0, backfacing: 0, view: null, projection: 'perspective', orthoMpp: null, viewLock: 'none' });
   });
   it('b. ドールハウス・天井 5・オービット・階 3 件', () => {
     const s = source('dollhouse', 5, [floor, floor, floor], { kind: 'orbit', orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -35, fov: 60 } });
-    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'dollhouse', camera: 'orbit', orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -35 }, floors: 3, withNormals: 0, backfacing: 0, view: null, projection: 'perspective', orthoHeight: null, viewLock: 'none' });
+    expect(createRendererProbe(() => null, () => null, () => s).dollhouse()).toEqual({ mode: 'dollhouse', camera: 'orbit', orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -35 }, floors: 3, withNormals: 0, backfacing: 0, view: null, projection: 'perspective', orthoMpp: null, viewLock: 'none' });
   });
 });
 

@@ -250,7 +250,7 @@ updated: 2026-11-08
 - 屋根つき棟(同じファイルの `dollhouseRoofSite`、ID 151・データセット 83): ドールハウス棟と同じ部屋に、z = 3 m の屋根(紫、法線は部屋の内側の −z)を足した点群。上から見ると屋根は裏側で、ドールハウスの間は描かれず拾われない(FT-1609)。
 - 斜め仕切り棟(同じファイルに足す見本、ID 152・データセット 84。簡易物理の FT-4706〜FT-4709): ドールハウス棟と同じ部屋に、サイト座標で (54, 68) から (62, 60) を結ぶ全高(z 0〜3 m)の仕切り(線 x + y = 122。サイト座標の軸から 45° 回った壁)を足した点群。仕切りの点は線に沿う向きと高さの向きの両方で 2 cm 間隔、色はシアン (40, 200, 220)、法線は部屋の広い側(−x −y の向き)を向く。サイト座標は同じくデータセット座標に (50, 60, 0) を足した位置で、手順 CB の箱はドールハウス棟と同じ。
 - 口 measurePick: レンダラの evaluate で `__siteVantageTestRenderer.measurePick(x, y)`(計測のクリックと同じ拾い方の当たり。サイト座標の `point`)を読む。
-- 口 D: レンダラの evaluate で `__siteVantageTestRenderer.dollhouse()`(表示の種類 `mode`・カメラの種類 `camera`・階の切り取り `cut`・切り取る高さ `ceiling`・オービットの状態 `orbit`・階の数 `floors`・描いている点のうち法線を持つ点 `withNormals` と今の視点で裏側の点 `backfacing`・今の視点 `view`(位置 `position`・方位 `yaw`・仰角 `pitch`。詳細設計 §45.8)・ビューの固定の種類 `viewLock`(`none`・`top`・`bottom`・`side`。詳細設計 §60.6))を読む。
+- 口 D: レンダラの evaluate で `__siteVantageTestRenderer.dollhouse()`(表示の種類 `mode`・カメラの種類 `camera`・階の切り取り `cut`・切り取る高さ `ceiling`・オービットの状態 `orbit`・階の数 `floors`・描いている点のうち法線を持つ点 `withNormals` と今の視点で裏側の点 `backfacing`・今の視点 `view`(位置 `position`・方位 `yaw`・仰角 `pitch`。詳細設計 §45.8)・投影 `projection` と平行投影の縮尺 `orthoMpp`(m/px。透視は null。詳細設計 §53.10)・ビューの固定の種類 `viewLock`(`none`・`top`・`bottom`・`side`。詳細設計 §60.6))を読む。
 - 壁の画素: 口 `project` でサイト座標の点を画面の位置へ移し、`view-canvas` のスクリーンショットのその位置の 5 × 5 画素の平均の色を読む。
 - 点の大きさ: 体積の見本と同じ口 `project` と画素で、近い点と遠い点の描かれた幅(同じ色の画素の連なり)を比べる。
 

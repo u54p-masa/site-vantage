@@ -1,7 +1,7 @@
 // 「全体を表示」で箱を今の視線の向きのまま画面にちょうど収める視点の計算(機能設計 §2.5.1、詳細設計 §5.6.1)。
 // 箱は 8 頂点で受ける(クロップの有向の箱は cropCorners、サイトの軸に沿う箱は boxCorners)。外接球ではなく頂点を写して収めるので、余白は FIT_MARGIN だけになる。
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
-import { type CloudCamera, direction, dot, rightAxis, scale, sub, upAxis } from './cloud-camera.ts';
+import { type CloudCamera, clampOrthoMpp, direction, dot, orthoDistanceOf, rightAxis, scale, sub, upAxis } from './cloud-camera.ts';
 import { ORBIT_PITCH_MAX, type OrbitState } from './orbit-camera.ts';
 import { FIT_NEAR_M } from './site-fit.ts';
 
@@ -62,21 +62,24 @@ export function fitBoxOrthoHeight(corners: readonly Vec3[], cam: Orientation, as
 export interface FitBoxView {
   /** 注視点(頂点の重心)。 */
   readonly center: Vec3;
-  /** 注視点から視点までの距離(m)。平行投影は 見える高さ ÷ (2 tan(画角 ÷ 2))(オービットの見える高さの式で同じ高さになる距離)。 */
+  /** 注視点から視点までの距離(m)。平行投影は 縮尺 × 300(オービットの縮尺の式 距離 ÷ 300 で同じ縮尺になる距離)。 */
   readonly distance: number;
-  /** 置く視点(向きと画角は cam のまま、位置は 注視点 − 視線 × distance。見える高さは持たない)。 */
+  /** 置く視点(向きと画角は cam のまま、位置は 注視点 − 視線 × distance。縮尺は持たない)。 */
   readonly camera: CloudCamera;
-  /** 平行投影の見える高さ(透視なら null)。 */
-  readonly orthoHeight: number | null;
+  /** 平行投影の縮尺(m/px。透視なら null)。 */
+  readonly orthoMpp: number | null;
 }
 
-/** 今の向きのまま箱の頂点を収める視点(透視は fitBoxDistance、平行投影は fitBoxOrthoHeight)。 */
-export function fitBoxView(corners: readonly Vec3[], cam: CloudCamera, aspect: number, ortho: boolean): FitBoxView {
+/**
+ * 今の向きのまま箱の頂点を収める視点(透視は fitBoxDistance、平行投影は fitBoxOrthoHeight)。orthoHeightPx は平行投影なら描く面の高さ(px)、透視なら null。
+ * 平行投影の縮尺は 見える高さ ÷ orthoHeightPx を縮尺の範囲に挟んだもの。
+ */
+export function fitBoxView(corners: readonly Vec3[], cam: CloudCamera, aspect: number, orthoHeightPx: number | null): FitBoxView {
   const center = cornersCenter(corners);
-  const orthoHeight = ortho ? fitBoxOrthoHeight(corners, cam, aspect) : null;
-  const distance = orthoHeight !== null ? orthoHeight / (2 * Math.tan((cam.fov * Math.PI) / 360)) : fitBoxDistance(corners, cam, aspect, cam.fov);
+  const orthoMpp = orthoHeightPx !== null ? clampOrthoMpp(fitBoxOrthoHeight(corners, cam, aspect) / Math.max(1, orthoHeightPx)) : null;
+  const distance = orthoMpp !== null ? orthoDistanceOf(orthoMpp) : fitBoxDistance(corners, cam, aspect, cam.fov);
   const camera: CloudCamera = { position: sub(center, scale(direction(cam.yaw, cam.pitch), distance)), yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov };
-  return { center, distance, camera, orthoHeight };
+  return { center, distance, camera, orthoMpp };
 }
 
 /**

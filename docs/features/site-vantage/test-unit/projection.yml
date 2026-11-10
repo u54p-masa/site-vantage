@@ -5,16 +5,16 @@
 cases:
   - id: UT-6300
     type: blackbox
-    title: "cameraMetersPerPx は平行投影で見える高さ ÷ 高さ、透視で metersPerPx。orthoHeightAt は 2 × 距離 × tan(画角 ÷ 2)"
+    title: "cameraMetersPerPx は平行投影で縮尺、透視で metersPerPx。縮尺は距離 ÷ 300 で、範囲・初めの値・見かけを合わせる換算は IVION と同じ"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/cloud-camera.ts の cameraMetersPerPx・orthoHeightAt"
-    design_ref: "detailed-design.md §53.2"
+    target: "src/renderer/view/cloud-camera.ts の cameraMetersPerPx・clampOrthoMpp・orthoMppAt・orthoDistanceOf・orthoViewHeight・orthoMppMatching・depthMatchingMpp と縮尺の定数、src/renderer/view/orbit-camera.ts の clampOrthoDistance"
+    design_ref: "detailed-design.md §53.2、detailed-design.md §53.12"
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
-    input: "見える高さ 10 m・高さ 100 px の平行投影と奥行き 123、画角 60° の透視と奥行き 10、orthoHeightAt(60, 10)"
-    expected: "平行投影は 0.1(奥行きによらない)、透視は metersPerPx(60, 10, 100) と同じ、orthoHeightAt は 20 × tan 30°"
+    input: "縮尺 0.1 m/px の平行投影を高さ 100 px と 400 px で、画角 60° の透視と奥行き 10。orthoMppAt(30)・orthoDistanceOf(0.1)・orthoViewHeight(0.1, 100)。clampOrthoMpp(1e−6・10)・clampOrthoDistance(0.01・5000)。orthoMppMatching(60, 10, 100) と、その値の depthMatchingMpp"
+    expected: "平行投影はどちらの高さでも 0.1(奥行き・高さによらない)、透視は metersPerPx(60, 10, 100) と同じ。0.1・30・10。範囲は 0.00025 と 1000 ÷ 300、挟んだ値は下限・上限、距離は 0.075 と 1000。ORTHO_INITIAL_MPP は 1/15。orthoMppMatching は metersPerPx(60, 10, 100) と同じで、depthMatchingMpp で 10 に戻る"
 
   - id: UT-6301
     type: blackbox
@@ -26,7 +26,7 @@ cases:
     design_ref: "detailed-design.md §53.2"
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
-    input: "+x を向く見える高さ 10 m の平行投影(200 × 100 px)の右上の隅と中央、同じ向きの透視の (30, 70)"
+    input: "+x を向く縮尺 0.1 m/px の平行投影(200 × 100 px。見える高さ 10 m)の右上の隅と中央、同じ向きの透視の (30, 70)"
     expected: "平行投影の向きはどちらも (1, 0, 0)、右上の起点は (−300, −10, 5)、中央の起点は (−300, 0, 0)(−ORTHO_DEPTH_M)。screenRayDir も (1, 0, 0)。透視は起点が視点で向きが screenRayDir と同じ"
 
   - id: UT-6302
@@ -44,7 +44,7 @@ cases:
 
   - id: UT-6303
     type: blackbox
-    title: "orbitToCamera は ortho で見える高さを持たせ、interpolateCamera は b が持つときだけ見える高さを補間する"
+    title: "orbitToCamera は ortho で縮尺 距離 ÷ 300 を持たせ、interpolateCamera は b が持つときだけ縮尺を補間する"
     origin: agent
     status: active
     priority: high
@@ -52,8 +52,8 @@ cases:
     design_ref: "detailed-design.md §53.3"
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
-    input: "注視点 (10, 0, 0)・距離 10・画角 60° のオービット。補間は a. 持たない → 10 b. 4 → 10 c. 4 → 持たない(t = 0.5)"
-    expected: "ortho の写しは orthoHeightAt(60, 10) で位置は原点、ortho でなければ orthoHeight を持たない。補間は a 10 b 7 c 持たない"
+    input: "注視点 (10, 0, 0)・距離 10・画角 60° と 30° のオービット。補間は a. 持たない → 0.1 b. 0.04 → 0.1 c. 0.04 → 持たない(t = 0.5)"
+    expected: "ortho の写しは画角によらず 10 ÷ 300 で位置は原点、ortho でなければ orthoMpp を持たない。補間は a 0.1 b 0.07 c 持たない"
 
   - id: UT-6304
     type: whitebox
@@ -70,20 +70,20 @@ cases:
 
   - id: UT-6305
     type: blackbox
-    title: "CloudNavigator.setOrtho はオービットと一人称を平行投影で写し直して projected を呼び、ホイールはオービットで距離、一人称で見える高さをカーソルを保って替える"
+    title: "CloudNavigator.setOrtho はオービットと一人称を平行投影で写し直して projected を呼び、ホイールはオービットで距離、一人称で縮尺を IVION の倍率でカーソルを保って替える"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/cloud-navigator.ts の setOrtho・ortho・projected"
-    design_ref: "detailed-design.md §53.4"
+    target: "src/renderer/view/cloud-navigator.ts の setOrtho・ortho・projected・wheel、src/renderer/view/orbit-camera.ts の orthoWheelFactor・orthoOrbitWheel・orthoZoomAt"
+    design_ref: "detailed-design.md §53.3、detailed-design.md §53.4"
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
-    input: "距離 10 のオービットで a. setOrtho(真) b. ホイール deltaY 100 c. 一人称を set し、setOrtho(真, 4) d. setOrtho(真) をもう一度 e. 一人称で (900, 100) のホイール deltaY −100、clear、透視へ"
-    expected: "a は orthoHeight が orthoHeightAt(60, 10) で、projected の最後が今のカメラ。b は見える高さの比が距離の比と同じ。c は set の後の orthoHeight が orthoHeightAt(60, 5)、setOrtho(真, 4) の後は 4 で firstPersonOrthoHeight も 4、状態の cam は orthoHeight を持たない。d は projected を呼ばない。e は見える高さが 3.6、カーソルの screenRay の起点が同じ、向きが同じ。clear の後も ortho は真、透視へ戻すと orthoHeight を持たない"
+    input: "距離 10 のオービットで a. setOrtho(真) b. ホイール deltaY 100 c. 一人称を set し、setOrtho(真, 0.04) d. setOrtho(真) をもう一度 e. 一人称で (900, 100) のホイール deltaY −100 f. 画面の中央で deltaY −400 を 40 回、orthoOrbitWheel(距離 10, ±100000)、clear、透視へ"
+    expected: "a は orthoMpp が 10 ÷ 300 で、projected の最後が今のカメラ。b は距離が 10 × 1.1 ^ 2.5 で、縮尺が 距離 ÷ 300。c は set の後の orthoMpp が ORTHO_INITIAL_MPP、setOrtho(真, 0.04) の後は 0.04 で firstPersonOrthoMpp も 0.04、状態の cam は orthoMpp を持たない。d は projected を呼ばない。e は縮尺が 0.04 × 1.1 ^ (−2.5)、カーソルの screenRay の起点が同じ、向きが同じ。f は縮尺が下限 0.00025、距離が 1000 と 0.075。clear の後も ortho は真、透視へ戻すと orthoMpp を持たない"
 
   - id: UT-6306
     type: blackbox
-    title: "ViewCameras.activeCamera は平面図 > 点群の平行投影 > 透視で、writeOrthoCamera は視点の後ろ ORTHO_DEPTH_M に置いて見える高さで範囲を決める"
+    title: "ViewCameras.activeCamera は平面図 > 点群の平行投影 > 透視で、writeOrthoCamera は視点の後ろ ORTHO_DEPTH_M に置いて縮尺 × 描く面の px で範囲を決める"
     origin: agent
     status: active
     priority: high
@@ -91,7 +91,7 @@ cases:
     design_ref: "detailed-design.md §53.5"
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
-    input: "setCloudOrtho(平行投影)・setPlan(平面図)・setPlan(null)・setCloudOrtho(透視の CloudCamera)・setCloudOrtho(null) の順。視点 (1, 2, 3)・見える高さ 10・aspect 2 の写し"
+    input: "setCloudOrtho(平行投影)・setPlan(平面図)・setPlan(null)・setCloudOrtho(透視の CloudCamera)・setCloudOrtho(null) の順。視点 (1, 2, 3)・縮尺 0.1・200 × 100 px の写し"
     expected: "activeCamera は 平行投影 → 平面図 → 平行投影 → 透視 → 透視。写しは位置 (1 − 300, 2, 3)、top 5・bottom −5・right 10・left −10・near 0.1・far 20000、視点は NDC の中央、右上の隅の点は (1, 1)"
 
   - id: UT-6307
@@ -117,12 +117,12 @@ cases:
     design_ref: "detailed-design.md §53.8"
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
-    input: "UT-6301 の平行投影で a. frustumCorners(aspect 2、−20〜20) b. 視点の後ろの箱を近い面 −ORTHO_DEPTH_M(−300)と 0.1 で置く c. cursorRay(10, 20)"
+    input: "UT-6301 の平行投影で a. frustumCorners(200 × 100 px、−20〜20) b. 視点の後ろの箱を近い面 −ORTHO_DEPTH_M(−300)と 0.1 で置く c. cursorRay(10, 20)"
     expected: "a は近い面の (−,−) が (−20, 10, −5)、遠い面の (+,+) が (20, −10, 5)。b は −300 で角の四角が 8 つ出て面の丸の px が projectToScreen と同じ、0.1 では点の取っ手が出ない。c は screenRay と同じ"
 
   - id: UT-6309
     type: blackbox
-    title: "setProjection(ortho) は一人称のまま視点を動かさず、見える高さを画面の中央の物の奥行きから決め、平行投影のカメラで描く"
+    title: "setProjection(ortho) は一人称のまま視点を動かさず IVION と同じ初めの縮尺 1/15 m/px にし、オービットは注視点と向きを保って距離 20 m(クロップのオービットは距離のまま)にして、平行投影のカメラで描く"
     origin: agent
     status: active
     priority: high
@@ -130,8 +130,8 @@ cases:
     design_ref: "detailed-design.md §53.6、functional-design.md §53.2"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "controllerHarness でサイトの箱 0〜8 の一人称の視点から a. setProjection('ortho') b. オービットの種類から setProjection('ortho')"
-    expected: "a は状態が一人称のままで種類も firstPerson、描く視点の位置と向きが同じ、見える高さが 2 × (同じ視点でオービットへ入ったときの距離) × tan 30° で firstPersonOrthoHeight と同じ、activeCamera と camera が平行投影のカメラ。b は状態をそのまま使い見える高さを持つ"
+    input: "controllerHarness でサイトの箱 0〜8 の一人称の視点から a. setProjection('ortho') b. オービットの種類から setProjection('ortho') c. オービットの種類でクロップを入れてから setProjection('ortho')"
+    expected: "a は状態が一人称のままで種類も firstPerson、描く視点の位置と向きが同じ、縮尺が ORTHO_INITIAL_MPP で firstPersonOrthoMpp も同じ、activeCamera と camera が平行投影のカメラ。b は注視点・向き・画角が同じで距離が 20、縮尺が 1/15。c はクロップのオービットのまま(距離も同じ)で、縮尺が 距離 ÷ 300"
 
   - id: UT-6310
     type: blackbox
@@ -144,11 +144,11 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "a. 平行投影にしてすぐ戻す b. 平行投影の一人称で画面の中央 (100, 50) のホイール deltaY 100 の後に戻す c. オービットの種類で平行投影にしてホイールしてから戻す"
-    expected: "a は切り替える前の一人称の状態と同じで、透視のカメラで描く。b はホイールで見える高さが 1 ÷ 0.9 倍になり位置は動かず、戻すと一人称で見える高さを持たず、向きと画角は同じ、位置は視線に沿ってだけ後ろへ動く(横のずれ 1e−6 未満)。c はオービットのまま見える高さを持たない"
+    expected: "a は切り替える前の一人称の状態と同じで、透視のカメラで描く。b はホイールで縮尺が 1.1 ^ 2.5 倍になり位置は動かず、戻すと一人称で縮尺を持たず、向きと画角は同じ、位置は視線に沿ってだけ動き(横のずれ 1e−6 未満)、その量が 画面の中央の点の奥行き − depthMatchingMpp(縮尺, 60, 100)。c はオービットのまま縮尺を持たない"
 
   - id: UT-6311
     type: blackbox
-    title: "平行投影の間も setCamera で一人称とオービットを見える高さを保って行き来でき、クロップを切ると種類へ戻り、全体を表示・fitSphere は種類のまま置く"
+    title: "平行投影の間も setCamera で一人称とオービットを縮尺を保って行き来でき、クロップを切ると種類へ戻り、全体を表示・fitSphere は種類のまま置く"
     origin: agent
     status: active
     priority: high
@@ -157,7 +157,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "平行投影の間に a. setCamera(orbit)・setCamera(firstPerson) b. クロップを入れて切る c. fitSite d. fitSphere([4, 4, 4], 1)"
-    expected: "a は setCamera(orbit) でオービットになり見える高さと向きが同じ、setCamera(firstPerson) で一人称に戻り見える高さが同じ。b は入れるとオービット、切ると一人称でクロップの見える高さのまま。c は一人称で見える高さを持つ。d は一人称で、見える高さが 2 × (4, 4, 4) までの視線の向きの奥行き × tan 30°"
+    expected: "a は setCamera(orbit) でオービットになり縮尺と向きが同じ、setCamera(firstPerson) で一人称に戻り縮尺が同じ。b はクロップを入れても切っても一人称のまま縮尺が同じ。c は一人称で縮尺を持つ。d は一人称で、縮尺が 2 × (4, 4, 4) までの視線の向きの奥行き × tan 30° ÷ 100(その奥行きで透視と同じ見かけ)"
 
   - id: UT-6312
     type: blackbox
@@ -170,7 +170,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "平行投影の間に a. setLook(一人称)・setPanoMode(真)・setPanoMode(偽) b. beginMeasure・endMeasure"
-    expected: "a はパノラマの間は透視のカメラで見える高さを持たず、戻ると setLook の視点のままの一人称で見える高さを持ち平行投影のカメラ。b は平面図の間は平面図のカメラ、終えると平行投影のカメラで一人称のまま"
+    expected: "a はパノラマの間は透視のカメラで縮尺を持たず、戻ると setLook の視点のままの一人称で縮尺を持ち平行投影のカメラ。b は平面図の間は平面図のカメラ、終えると平行投影のカメラで一人称のまま"
 
   - id: UT-6313
     type: blackbox
@@ -209,7 +209,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "平行投影の一人称で a. pickQuery(150, 30) b. 視点から視線に沿って 7 m 先の点の projectPoint c. 透視へ戻して pickQuery"
-    expected: "a は ortho の 1 px の長さが見える高さ ÷ 100、near 0、向きが視線、起点が視点から視線に沿って −300(ORTHO_DEPTH_M)。b は画面の中央 (100, 50)。c は ortho を持たない"
+    expected: "a は ortho の 1 px の長さが縮尺と同じ、near 0、向きが視線、起点が視点から視線に沿って −300(ORTHO_DEPTH_M)。b は画面の中央 (100, 50)。c は ortho を持たない"
 
   - id: UT-6316
     type: blackbox
@@ -225,7 +225,7 @@ cases:
     expected: "始めは perspective、patch の後はファイルにも ortho が書かれ、読み直しても ortho。iso のファイルは perspective"
   - id: UT-6317
     type: blackbox
-    title: "平行投影でクロップ中にパノラマから点群へ戻ると、箱の中心が視点の近くでも直前の見える高さを保ち、視点は動かない"
+    title: "平行投影でクロップ中にパノラマから点群へ戻ると、箱の中心が視点の近くでも直前の縮尺を保ち、視点は動かない"
     origin: agent
     status: active
     priority: high
@@ -233,8 +233,8 @@ cases:
     design_ref: "detailed-design.md §53.6、functional-design.md §53.2"
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
-    input: "平行投影でクロップを入れ(見える高さ h0)、撮影位置を箱の中心にした setLook・setPanoMode(真)・setPanoMode(偽)。透視で同じ手順"
-    expected: "平行投影は戻った後もオービットで、視点は撮影位置と向きのまま、見える高さが h0 と同じで距離は 1 m より大きい(0.5 m に縮まない)。透視も視点はそのままで、注視点までの距離は 0.5 m より長い(画面の中央の点・見せる範囲の中心より手前にしない)"
+    input: "平行投影でクロップを入れ(縮尺 m0)、撮影位置を箱の中心にした setLook・setPanoMode(真)・setPanoMode(偽)。透視で同じ手順"
+    expected: "平行投影は戻った後もオービットで、視点は撮影位置と向きのまま、縮尺が m0 と同じ(0.01 m/px より大きい)で距離は 0.6 m より大きい(0.5 m に縮まない)。透視も視点はそのままで、注視点までの距離は 0.5 m より長い(画面の中央の点・見せる範囲の中心より手前にしない)"
 
   - id: UT-6318
     type: blackbox
@@ -248,3 +248,68 @@ cases:
     implemented: true
     input: "大きさ 0.7・高さ 800 px で見える高さ a. 20 m b. 4 m c. 0.1 m d. 画素比 2 で 4 m e. 0 f. 透視の式で奥行き 1・P11 = 2 ÷ 4 にしたもの"
     expected: "a. 2(下限) b. 0.7 ÷ 23 × 200 ≒ 6.09 c. 50 d. b の 2 倍 e. 50 f. b と同じ"
+
+  - id: UT-6319
+    type: blackbox
+    title: "窓の大きさを変えても平行投影の縮尺は変わらず、見える範囲が描く面の px に比例して変わる(IVION の updateOrthographicCameraParameters と同じ)"
+    origin: user
+    status: active
+    priority: high
+    target: "src/renderer/view/view-engine.ts の ViewCameras.resize・writeOrthoCamera、src/renderer/view/cloud-camera.ts の cameraMetersPerPx・screenRay"
+    design_ref: "detailed-design.md §53.2、detailed-design.md §53.5"
+    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    implemented: true
+    input: "縮尺 0.1 の平行投影を 200 × 100 px で setCloudOrtho し、a. 200 × 200 px へ resize b. 600 × 200 px へ resize c. 高さ 100 と 200 の cameraMetersPerPx、200 × 100 px と 400 × 300 px で画面の中央から右へ 100 px の screenRay"
+    expected: "始めは top 5・right 10。a は top 10・bottom −10・right 10・left −10 で、縦の 1 px の長さ (top − bottom) ÷ 200 が 0.1 のまま。b は top 10・right 30。c は同じ値で、起点はどちらも横へ 10 m(−300, −10, 0)"
+
+  - id: UT-6320
+    type: blackbox
+    title: "setLook は縮尺を持つ視点を平行投影の間はその縮尺で置き、透視の間は縮尺を使わない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の setLook"
+    design_ref: "detailed-design.md §53.6"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "a. 平行投影の一人称で縮尺 0.2 を持つ視点を setLook b. 透視で同じ視点を setLook"
+    expected: "a は描く縮尺と firstPersonOrthoMpp が 0.2 で、状態の cam は縮尺を持たない。b は縮尺を持たず firstPersonOrthoMpp は null"
+
+  - id: UT-6323
+    type: blackbox
+    title: "平行投影のオービットで視点を寄せると、注視点は寄せる先に最も近い視線の上の点で、距離はその奥行きの物が透視と同じ見かけになる縮尺の距離"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/site-view-controller.ts の fitSphere・#placeView、src/renderer/view/cloud-camera.ts の orthoDistanceMatching"
+    design_ref: "detailed-design.md §53.6"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "オービットの種類で平行投影にし、fitSphere([4, 4, 4], 1)。fitSphereView の視点から (4, 4, 4) までの視線の向きの奥行きを先に求めておく"
+    expected: "注視点の視線の向きの (4, 4, 4) からのずれが 1e−6 未満、距離が orthoDistanceMatching(60, 奥行き, 100)、縮尺が 距離 ÷ 300"
+
+  - id: UT-6321
+    type: blackbox
+    title: "視点のアイテムの縮尺: 縮尺を持てばその値、縮尺を持つ前の版の見える高さだけなら開く時の描く面の高さで割った値を setLook へ渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project-ports.ts の savedViewMpp・projectActions の goToView"
+    design_ref: "detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/services/project-ports.test.ts
+    implemented: true
+    input: "savedViewMpp に a. orthoMpp 0.05 と orthoHeight 20・高さ 400 b. orthoHeight 20・高さ 400 c. 高さ null d. 高さ 0 e. どちらも無い。描く面 800 × 400 px の lookPort で goToView(orthoHeight 20 の視点)と goToView(orthoMpp 0.2 も持つ視点)"
+    expected: "a. 0.05 b. 0.05 c〜e. null。goToView は setLook の視点に orthoMpp 0.05、次は 0.2 を持たせる(orthoHeight は渡さない)"
+
+  - id: UT-6322
+    type: blackbox
+    title: "視点の縮尺 orthoMpp を受けて返し、縮尺を持つ前の版の見える高さ orthoHeight も読み、どちらも 0 以下は null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/project-api.ts の parseProjectDoc(parseView)"
+    design_ref: "detailed-design.md §63.2"
+    spec_file: site-vantage/test/shared/project-api.test.ts
+    implemented: true
+    input: "見本の文書の視点に a. orthoMpp 0.05 b. orthoHeight 20 c. orthoMpp 0 d. orthoMpp が文字列 e. orthoHeight −1"
+    expected: "a は orthoMpp 0.05、b は orthoHeight 20 を返す。c〜e は null"

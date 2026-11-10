@@ -27,7 +27,7 @@ describe('UT-6700 固定の種類と仰角、flatAxes の右と上、flatLockCam
   });
   it('c. flatLockCamera', () => {
     expect(flatLockCamera(CAM, 'top', [7, 8, 9])).toEqual({ position: [7, 8, 3], yaw: 30, pitch: -89.9, fov: 60 });
-    expect(flatLockCamera({ ...CAM, orthoHeight: 12, yaw: 370 }, 'bottom', [7, 8, 9])).toEqual({ position: [7, 8, 3], yaw: 10, pitch: 89.9, fov: 60 });
+    expect(flatLockCamera({ ...CAM, orthoMpp: 0.012, yaw: 370 }, 'bottom', [7, 8, 9])).toEqual({ position: [7, 8, 3], yaw: 10, pitch: 89.9, fov: 60 });
   });
 });
 

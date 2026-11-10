@@ -8,6 +8,7 @@ import { FrameScheduler } from '../../../src/renderer/view/view-engine.ts';
 import { fitView } from '../../../src/renderer/view/site-fit.ts';
 import { boxCorners, fitBoxView } from '../../../src/renderer/view/fit-box.ts';
 import { cropCorners } from '../../../src/renderer/view/crop-box.ts';
+import { orthoDistanceMatching } from '../../../src/renderer/view/cloud-camera.ts';
 
 const SITE: Box3 = { min: [0, 0, 0], max: [20, 10, 4] };
 
@@ -48,12 +49,12 @@ describe('UT-6532 PaneView.setState のサイドの固定と setLockCenter', () 
     expect(o.pitch).toBe(0);
     expect(o.yaw).toBe(90);
     expect(o.target).toEqual([10, 5, 2]);
-    // 距離はサイトの箱を収める距離(ペインの aspect 2)。
-    expect(o.distance).toBeCloseTo(fitView(SITE, 2, o.fov).distance, 6);
+    // 距離はサイトの箱を収める距離(ペインの aspect 2)の物が透視と同じ見かけになる縮尺の距離(ペインの高さ 200 px)。
+    expect(o.distance).toBeCloseTo(orthoDistanceMatching(o.fov, fitView(SITE, 2, o.fov).distance, 200), 6);
     expect(pane.navigator.viewLock).toBe('side');
     expect(pane.activeCamera).toBe(pane.orthoCamera);
     expect(pane.activeCamera).toBeInstanceOf(OrthographicCamera);
-    expect(pane.cloudCamera?.orthoHeight).toBeGreaterThan(0);
+    expect(pane.cloudCamera?.orthoMpp).toBeGreaterThan(0);
   });
 
   it('setLockCenter((5, 5, 1)) は距離と方位と仰角を保って注視点だけを移し、null でサイトの箱の中心へ戻す', () => {
@@ -117,7 +118,7 @@ describe('UT-6533 PaneView.setState の透視・一人称・固定なし', () =>
     expect(pane.activeCamera).toBeInstanceOf(PerspectiveCamera);
     expect(pane.navigator.state?.kind).toBe('firstPerson');
     expect(pane.navigator.viewLock).toBe('none');
-    expect(pane.cloudCamera?.orthoHeight).toBeUndefined();
+    expect(pane.cloudCamera?.orthoMpp).toBeUndefined();
     expect(pane.cloudCamera?.yaw).toBe(yaw);
     expect(pane.cloudCamera?.pitch).toBe(0);
   });
@@ -131,7 +132,10 @@ describe('UT-6533 PaneView.setState の透視・一人称・固定なし', () =>
     for (let i = 0; i < 3; i++) expect(pane.cloudCamera!.position[i]).toBeCloseTo(pos[i]!, 6);
     pane.setState({ ...PERSPECTIVE_FREE, nav: 'orbit', projection: 'ortho' }, 'north');
     expect(pane.activeCamera).toBe(pane.orthoCamera);
-    expect(pane.orthoCamera.top - pane.orthoCamera.bottom).toBeCloseTo(pane.cloudCamera!.orthoHeight!, 6);
+    expect(pane.orthoCamera.top - pane.orthoCamera.bottom).toBeCloseTo(pane.cloudCamera!.orthoMpp! * 200, 6);
+    // 固定の無いオービットは IVION と同じ初めの縮尺(距離 20 m ÷ 300)で平行投影へ入る
+    expect(orbitOf(pane).distance).toBeCloseTo(20, 9);
+    expect(pane.cloudCamera!.orthoMpp).toBeCloseTo(1 / 15, 12);
     expect((pane.orthoCamera.right - pane.orthoCamera.left) / (pane.orthoCamera.top - pane.orthoCamera.bottom)).toBeCloseTo(2, 6);
   });
 });
@@ -161,7 +165,7 @@ describe('UT-6534 PaneView.fit と orient', () => {
     const o = orbitOf(pane);
     expect(o.yaw).toBe(30);
     expect(o.pitch).toBe(0);
-    expect(o.distance).toBeCloseTo(fitView(SITE, 2, o.fov).distance, 6);
+    expect(o.distance).toBeCloseTo(orthoDistanceMatching(o.fov, fitView(SITE, 2, o.fov).distance, 200), 6);
   });
 
   it('固定なしの一人称の fit はサイトの箱を収める初期の視点、サイトの箱が無ければ偽', () => {
@@ -250,11 +254,11 @@ describe('UT-6541 PaneView.fitBox は今の向きのまま箱(クロップの箱
     a.pane.navigator.set(cam);
     expect(a.pane.fitBox(null)).toBe(true);
     expect(a.pane.navigator.state?.kind).toBe('firstPerson');
-    expect(a.pane.cloudCamera?.position).toEqual(fitBoxView(boxCorners(SITE), cam, 2, false).camera.position);
+    expect(a.pane.cloudCamera?.position).toEqual(fitBoxView(boxCorners(SITE), cam, 2, null).camera.position);
 
     const crop = { center: [5, 5, 1] as Vec3, size: [2, 2, 2] as Vec3, yaw: 0.3 };
     expect(a.pane.fitBox(crop)).toBe(true);
-    expect(a.pane.cloudCamera?.position).toEqual(fitBoxView(cropCorners(crop), cam, 2, false).camera.position);
+    expect(a.pane.cloudCamera?.position).toEqual(fitBoxView(cropCorners(crop), cam, 2, null).camera.position);
 
     const c = harness();
     c.pane.setState({ ...DEFAULT_PANE_VIEW, viewLock: 'none' }, 'north');
@@ -263,7 +267,7 @@ describe('UT-6541 PaneView.fitBox は今の向きのまま箱(クロップの箱
     const o = orbitOf(c.pane);
     expect(o.target).toEqual([10, 5, 2]);
     expect([o.yaw, o.pitch]).toEqual([25, -30]);
-    expect(c.pane.cloudCamera?.orthoHeight).toBeCloseTo(fitBoxView(boxCorners(SITE), cam, 2, true).orthoHeight!, 9);
+    expect(c.pane.cloudCamera?.orthoMpp).toBeCloseTo(fitBoxView(boxCorners(SITE), cam, 2, 200).orthoMpp!, 9);
 
     const d = harness();
     d.pane.setState(DEFAULT_PANE_VIEW, 'north');
@@ -271,7 +275,7 @@ describe('UT-6541 PaneView.fitBox は今の向きのまま箱(クロップの箱
     const side = orbitOf(d.pane);
     expect(side.pitch).toBe(0);
     expect(side.target).toEqual([10, 5, 2]);
-    expect(d.pane.cloudCamera?.orthoHeight).toBeCloseTo(fitBoxView(boxCorners(SITE), { ...cam, yaw: side.yaw, pitch: 0 }, 2, true).orthoHeight!, 9);
+    expect(d.pane.cloudCamera?.orthoMpp).toBeCloseTo(fitBoxView(boxCorners(SITE), { ...cam, yaw: side.yaw, pitch: 0 }, 2, 200).orthoMpp!, 9);
 
     const e = harness();
     expect(e.pane.fitBox(null)).toBe(false);
