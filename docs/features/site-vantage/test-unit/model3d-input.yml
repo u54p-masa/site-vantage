@@ -456,3 +456,55 @@ cases:
     implemented: true
     input: "原文"
     expected: "押下はメニューを閉じる分岐の後・右ボタンの menuPress の前に panoClaim.down(ボタン・Shift・Ctrl か Meta・Alt・ポインタの番号)を問い、真なら claimed に持って返る。claimed の間は移動・離す・取り消しを先に渡し、Escape はドラッグ中なら cancel だけで back しない。押していない移動は canvas の上で hover(x, y)、外で hover(null, null)。SiteViewController は gizmoClaim を #cursorAfter で包んで持つ"
+
+  - id: UT-1538
+    type: blackbox
+    title: "panoClick は点群の表示のクリックと同じく調停で選び、奥行きの画像で隠れる当たり・当たり無し・POI の印の上・計測の道具・スペースクリアのセッションの間は選択を変えず、部材を拾わない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/model3d-controller.ts の panoClick・#selectAt"
+    design_ref: "detailed-design.md §14.7.1、functional-design.md §20.3.5"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "モデル M(視線の正面)・N を置いて N を選び、部材を選んでいる部材の口を渡し、setPanoMode(true) の後、a. setPanoHidden(常に隠れる)で M の上を b. 隠れの判定を外して当たりの無い所を c. 計測の道具の間とスペースクリアのセッションの間に M の上を d. POI の印がある(poiAt が真)として M の上を e. M の上を、panoClick する"
+    expected: "a. 選択は N のまま、隠れの判定に箱の手前の面(y = 9.5)の点が渡り、調停は idle b. N のまま(外さない) c. N のまま d. N のまま e. M を選び、部材の pickAt を呼ばずに select(null) で部材の選択を外し、描き直しを頼み、調停は idle"
+
+  - id: UT-1539
+    type: blackbox
+    title: "SiteViewController はパノラマの表示の間だけ panoClick を 3D モデルの層へ渡し、panoHides は奥行きの隠れを、groundPickable は奥行きの画像の面(種類 pano・視線の向きの奥行き・面の法線)を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の panoClick・panoHides・setPanoSurface・groundPickable"
+    design_ref: "detailed-design.md §21.4.4、functional-design.md §20.3.5"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "モデル M を視線の正面に置き、setPanoHidden(常に隠れる)・setPanoSurface(視線 (0, 1, -0.5) の上の y = 4 の点・法線 +z)とし、a. 点群の表示で panoClick・panoHides・groundPickable b. setPanoMode(true) の後の panoHides と、画素 (100, 150) の問いの groundPickable c. 面の関数が null を返すとき d. 隠れの判定を外して M の上を panoClick e. 選択を外して層を外してから panoClick"
+    expected: "a. 選ばない、panoHides は偽、groundPickable は cloudPickable b. panoHides は真、当たりは種類 pano・点は面の点・法線 +z・奥行き 4 c. 当たり無し d. M を選ぶ e. 選ばない(何もしない)"
+
+  - id: UT-1540
+    type: whitebox
+    title: "パノラマの表示の印に当たらない左クリックは、面のクリック・POI のクリックより先に site.panoClick へ渡し、その後も面のクリック・POI のクリックを今までどおり渡し、再配置のモードの間は印を当たりにしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-view-controller.ts の attach、src/renderer/app/viewport.ts の #startPano の原文"
+    design_ref: "detailed-design.md §21.4.3、functional-design.md §20.3.5"
+    spec_file: site-vantage/test/renderer/view/pano-cursor.test.ts
+    implemented: true
+    input: "原文"
+    expected: "離す処理で、3 px を超えた離しを返す分岐と、relocating() なら null・他は markerAt の印の当たりの後に、印が null のときだけ site.panoClick(x, y, performance.now()) を呼び、続けて surfaceClick が真でなければ poiPointer の click を呼ぶ。印のホバーもパノラマの表示の間は relocating() で外す。site の口は SiteViewController の Pick に panoClick を含める。Viewport は relocating に scene.mode() === 'relocate' を、setPanoSurface に pano.surfaceAt を渡す"
+
+  - id: UT-1541
+    type: blackbox
+    title: "パノラマの表示の再配置のモードでは、Ctrl + 左のクリックとダブルクリックで選んだモデルを奥行きの画像の面へ動かし、1 回のクリックは時間切れで選び、面の無い方向と再配置のモードの外では動かさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/model3d-controller.ts の gizmoClaim・panoClick・#relocateAt"
+    design_ref: "detailed-design.md §14.7.1、detailed-design.md §21.4.4、functional-design.md §20.3.5"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "モデル M(選ぶ)・N を置き、setPanoMode(true)・setPanoSurface(視線 (0, 1, -0.5) の上の点・法線 +z)とし、a. 再配置のモードの外で panoClaim に Ctrl + 左を押す b. 再配置のモードで Ctrl + 左を (100, 150) で押して離す c. 面を y = 6 の点にして 200 ms・1 px 違いの 2 回の panoClick d. 面を null にして 2 回の panoClick e. N の上を 1 回 panoClick して時計を進める"
+    expected: "a. 受けず idle b. 受けて relocateHold、離すと idle で M が (0, 4) へ動いて未保存 c. 1 回目の後は clickWait、2 回目で idle になり M の y が 6、選択は M のまま d. 動かない e. 時計の前は M、時間切れで N を選ぶ"

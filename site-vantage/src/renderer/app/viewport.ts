@@ -1523,11 +1523,15 @@ export class Viewport implements OnDestroy {
       menuOpen: () => this.menu() !== null,
       // 計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選びの間は、点群の表示の印を受けない(機能設計 §20.3.7)。
       blocked: () => this.panoView.blocked() || this.measure.tool() !== null || (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable),
+      // 3D モデルの再配置のモードの間は、パノラマの表示の印も当たりにしない(機能設計 §20.3.5)。
+      relocating: () => this.#scene.mode() === 'relocate',
       // パノラマの奥行きが届いたら POI(visibility_check)の隠れを並べ直す(詳細設計 §21.4.16)。
       poisChanged: () => controller.refreshPois(),
     });
     this.#panoController = pano;
     controller.setPanoHidden((p) => pano.panoHidden(p));
+    // パノラマの表示の再配置は奥行きの画像の面を拾う(詳細設計 §21.4.4)。
+    controller.setPanoSurface((x, y) => pano.surfaceAt(x, y));
     // ロケーションマーカーの遮蔽の入切(設定 markerOcclusion。詳細設計 §21.4.16)。
     const ref = effect(
       () => {

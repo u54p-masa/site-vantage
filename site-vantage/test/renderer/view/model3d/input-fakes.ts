@@ -139,6 +139,14 @@ export function model3dHarness(o: { pointerClaims?: readonly PointerClaim[]; cam
       : {
           pickQuery: (x, y) => site.pickQuery(x, y),
           cloudPickable: cloudPickable({ drawnNodes: () => [...drawn()] }),
+          // 点群の表示の地は点群の偽、パノラマの表示は実物の奥行きの画像の面。
+          get groundPickable() {
+            return site.panoOn ? site.groundPickable : this.cloudPickable;
+          },
+          get panoOn() {
+            return site.panoOn;
+          },
+          panoHides: (p) => site.panoHides(p),
           fitSphere: (c, r) => site.fitSphere(c, r),
           refreshFar: () => site.refreshFar(),
           get camera() {

@@ -95,3 +95,23 @@ describe('UT-1537 パノラマの表示は canvas の押下を見回し・メニ
     expect(s).toContain('this.#panoClaim = model3d.gizmoClaim === undefined ? null : this.#cursorAfter(model3d.gizmoClaim);');
   });
 });
+
+describe('UT-1540 パノラマの表示の印に当たらない左クリックは、面のクリック・POI のクリックより先に site.panoClick へ渡し、その後も面のクリック・POI のクリックを今までどおり渡し、再配置のモードの間は印を当たりにしない(詳細設計 §21.4.3、機能設計 §20.3.5)', () => {
+  it('PanoViewController と Viewport の原文', () => {
+    const c = read('view/pano-view-controller.ts');
+    const up = c.slice(c.indexOf('const up = (e: PointerEvent): void => {'), c.indexOf('const cancel = (e: Event): void => {'));
+    // 3 px を超えたドラッグ(見回し)は先に返し、印の当たり(再配置のモードの間は無し)の後で印に当たらないときだけ渡す。
+    const click = up.indexOf('this.#deps.site.panoClick(x, y, performance.now());');
+    expect(click).toBeGreaterThan(up.indexOf('if (p.moved > CLICK_MOVE_PX) return;'));
+    expect(click).toBeGreaterThan(up.indexOf('const id = this.#deps.relocating() ? null : this.markerAt(x, y);'));
+    expect(up).toContain("else if (id === null) {\n        this.#deps.site.panoClick(x, y, performance.now());\n        if (this.#deps.events.surfaceClick?.(x, y, this.#hitAt(x, y)) !== true) this.#deps.events.poiPointer?.({ kind: 'click', x, y });\n      }");
+    // パノラマの表示の印のホバーも再配置のモードの間は当てない。
+    expect(c).toContain('(this.#current !== null ? !this.#deps.relocating() : !this.#deps.blocked()) ? this.#targetAt(x, y) : null;');
+    // site の口は SiteViewController の実物の panoClick から取る(任意の口にしない)。
+    expect(c).toContain("'cameraKind' | 'panoClick'>");
+    // Viewport は再配置のモードと、奥行きの画像の面を渡す。
+    const v = read('app/viewport.ts');
+    expect(v).toContain("relocating: () => this.#scene.mode() === 'relocate',");
+    expect(v).toContain('controller.setPanoSurface((x, y) => pano.surfaceAt(x, y));');
+  });
+});

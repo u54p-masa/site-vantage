@@ -11,6 +11,8 @@ import URDFLoader from 'urdf-loader';
 import { orbitKeeping } from '../../../../src/renderer/view/orbit-camera.ts';
 import { model3dHarness, nodeOf, record } from './input-fakes.ts';
 import { installDomParser } from './model3d-fakes.ts';
+import type { BimSelectionPort } from '../../../../src/renderer/view/bim/bim-controller.ts';
+import type { Vec3 } from '../../../../src/shared/node-box.ts';
 
 /** 計測の持ち手の形の記録係(claim を返すかを試験が決める)。 */
 function measureClaim() {
@@ -796,5 +798,137 @@ describe('パノラマの表示のギズモの持ち手(詳細設計 §14.7.1・
     // 層を外すと null。
     h.offModel3d();
     expect(h.site.panoClaim).toBeNull();
+  });
+});
+
+describe('パノラマの表示のクリックの選択と再配置(詳細設計 §14.7.1・§21.4.4、機能設計 §20.3.5)', () => {
+  const left = { button: 0, shift: false, ctrl: false, alt: false, pointerId: 7 } as const;
+  /** 視線 (0, 1, -0.5) の画素 (100, 150) の上の、視点から y 進んだ点。 */
+  const below = (y: number): Vec3 => [0, y, -y / 2];
+
+  it('UT-1538 panoClick は点群の表示のクリックと同じく調停で選び、奥行きの画像で隠れる当たり・当たり無し・POI の印の上・計測の道具・スペースクリアのセッションの間は選択を変えず、部材を拾わない', () => {
+    const session = { on: false };
+    const bim: BimSelectionPort = {
+      pickable: { pick: () => null },
+      pickAt: vi.fn<BimSelectionPort['pickAt']>(() => ({ id: 'B', depth: 0.1 })),
+      select: vi.fn<BimSelectionPort['select']>(),
+      selected: vi.fn<BimSelectionPort['selected']>(() => 'B'),
+      gizmoTarget: () => null,
+      gizmoAttached: vi.fn(),
+      gizmoDrag: vi.fn(),
+      gizmoEnd: vi.fn(),
+    };
+    const h = model3dHarness({ over: { gizmoOnly: () => session.on, bim } });
+    h.addModel('M', [0, 10, 0]);
+    h.addModel('N', [3, 10, 0]);
+    h.scene.select('N');
+    h.site.setPanoMode(true);
+    const seen: Vec3[] = [];
+    // a. 奥行きの画像で隠れる当たりは選ばない(当たりの点は箱の手前の面 y = 9.5)。
+    h.site.setPanoHidden((p) => (seen.push(p), true));
+    h.controller.panoClick(100, 100, 0);
+    expect(h.scene.selectedId()).toBe('N');
+    expect(seen.some((p) => Math.abs(p[1] - 9.5) < 1e-6)).toBe(true);
+    expect(h.controller.state.mode).toBe('idle');
+    h.site.setPanoHidden(null);
+    // b. 当たりの無い所は選択を変えない(外さない)。
+    h.controller.panoClick(10, 10, 0);
+    expect(h.scene.selectedId()).toBe('N');
+    // c. 計測の道具・スペースクリアのセッションの間は選ばない。
+    h.settings.measureTool = true;
+    h.controller.panoClick(100, 100, 0);
+    h.settings.measureTool = false;
+    session.on = true;
+    h.controller.panoClick(100, 100, 0);
+    session.on = false;
+    expect(h.scene.selectedId()).toBe('N');
+    // d. POI の印の上は POI を選ぶので、モデルを選ばない。
+    const poi = vi.spyOn(h.site, 'poiAt').mockReturnValue(true);
+    h.controller.panoClick(100, 100, 0);
+    expect(h.scene.selectedId()).toBe('N');
+    poi.mockRestore();
+    // e. 見えている当たりはそのモデルを選び、部材は拾わずに部材の選択を外し、描き直す。
+    const renders = (h.engine.requestRender as Mock).mock.calls.length;
+    h.controller.panoClick(100, 100, 0);
+    expect(h.scene.selectedId()).toBe('M');
+    expect(bim.pickAt).not.toHaveBeenCalled();
+    expect(bim.select).toHaveBeenCalledWith(null);
+    expect((h.engine.requestRender as Mock).mock.calls.length).toBeGreaterThan(renders);
+    expect(h.controller.state.mode).toBe('idle');
+  });
+
+  it('UT-1539 SiteViewController はパノラマの表示の間だけ panoClick を 3D モデルの層へ渡し、panoHides は奥行きの隠れを、groundPickable は奥行きの画像の面(種類 pano・視線の向きの奥行き・面の法線)を返す', () => {
+    const h = model3dHarness();
+    h.addModel('M', [0, 10, 0]);
+    h.site.setPanoHidden(() => true);
+    h.site.setPanoSurface(() => ({ point: below(4), normal: [0, 0, 1] }));
+    // a. 点群の表示の間は何もせず、隠れも偽、地は点群。
+    h.site.panoClick(100, 100, 0);
+    expect(h.scene.selectedId()).toBeNull();
+    expect(h.site.panoHides([0, 9.5, 0])).toBe(false);
+    expect(h.site.groundPickable).toBe(h.site.cloudPickable);
+    h.site.setPanoMode(true);
+    // b. パノラマの表示の間は隠れを返し、地は奥行きの画像の面。
+    expect(h.site.panoHides([0, 9.5, 0])).toBe(true);
+    const hit = h.site.groundPickable.pick(h.site.pickQuery(100, 150)!);
+    expect(hit?.source).toBe('pano');
+    expect(hit?.point).toEqual(below(4));
+    expect(hit?.normal).toEqual([0, 0, 1]);
+    expect(hit?.depth).toBeCloseTo(4, 6);
+    // c. 奥行きの値が無い方向は当たり無し。
+    h.site.setPanoSurface(() => null);
+    expect(h.site.groundPickable.pick(h.site.pickQuery(100, 150)!)).toBeNull();
+    // d. 隠れない当たりを選ぶ。
+    h.site.setPanoHidden(null);
+    h.site.panoClick(100, 100, 0);
+    expect(h.scene.selectedId()).toBe('M');
+    // e. 層を外すと何もしない。
+    h.scene.select(null);
+    h.offModel3d();
+    h.site.panoClick(100, 100, 0);
+    expect(h.scene.selectedId()).toBeNull();
+  });
+
+  it('UT-1541 パノラマの表示の再配置のモードでは、Ctrl + 左のクリックとダブルクリックで選んだモデルを奥行きの画像の面へ動かし、1 回のクリックは時間切れで選び、面の無い方向と再配置のモードの外では動かさない', () => {
+    const h = model3dHarness();
+    h.addModel('M', [0, 10, 0]);
+    h.addModel('N', [3, 10, 0]);
+    h.scene.select('M');
+    h.site.setPanoMode(true);
+    let surface: Vec3 | null = below(4);
+    h.site.setPanoSurface(() => (surface === null ? null : { point: surface, normal: [0, 0, 1] }));
+    const claim = h.site.panoClaim!;
+    const pos = () => h.scene.row('M')!.working.position;
+    // a. 再配置のモードの外の Ctrl + 左は受けない。
+    expect(claim.down(100, 150, 0, { ...left, ctrl: true })).toBe(false);
+    expect(h.controller.state.mode).toBe('idle');
+    h.scene.setMode('relocate');
+    // b. Ctrl + 左は押した時点で受け(見回さない)、3 px 以内で離すと面の点へ動かす。
+    expect(claim.down(100, 150, 0, { ...left, ctrl: true })).toBe(true);
+    expect(h.controller.state.mode).toBe('relocateHold');
+    claim.up(100, 150, 10);
+    expect(h.controller.state.mode).toBe('idle');
+    expect(pos().x).toBeCloseTo(0, 6);
+    expect(pos().y).toBeCloseTo(4, 6);
+    expect(h.scene.row('M')!.dirty).toBe(true);
+    // c. ダブルクリック(400 ms 以内・3 px 以内の 2 回のクリック)は面の点へ動かし、選択を変えない。
+    surface = below(6);
+    h.controller.panoClick(100, 150, 1000);
+    expect(h.controller.state.mode).toBe('clickWait');
+    h.controller.panoClick(101, 150, 1200);
+    expect(h.controller.state.mode).toBe('idle');
+    expect(pos().y).toBeCloseTo(6, 6);
+    expect(h.scene.selectedId()).toBe('M');
+    // d. 面の無い方向(空)のダブルクリックは動かさない。
+    surface = null;
+    h.controller.panoClick(100, 150, 3000);
+    h.controller.panoClick(100, 150, 3100);
+    expect(pos().y).toBeCloseTo(6, 6);
+    // e. 1 回のクリックは時間切れで選ぶ(点群の表示と同じ)。
+    const n = h.site.projectPoint([3, 9.5, 0])!;
+    h.controller.panoClick(n.x, n.y, 5000);
+    expect(h.scene.selectedId()).toBe('M');
+    h.fireTimers();
+    expect(h.scene.selectedId()).toBe('N');
   });
 });

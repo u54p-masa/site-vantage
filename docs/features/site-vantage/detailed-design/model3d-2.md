@@ -96,7 +96,9 @@
 
 `CloudNavigator` の持ち手の口(計測の詳細設計 §13.9.2 の `pointerClaim`)を、ボタン・修飾キー・時刻を運ぶ形に広げる。形は計測の口に寄せ、`down(x, y, time, press)` と `click(x, y, time, press)` の後ろに押下の中身 `press`(ボタン・Shift・Ctrl・Alt・ポインタの番号)を足した(プレビュー版の取り込み。2026-11-03)。`down` が真なら以後の移動・離す・取り消しを持ち手へ渡して視点を動かさない。偽の押下は視点の操作に進み、離した位置が 3 px 以内なら `click` が持ち手へ届く。3 px は押した位置からのユークリッド距離で、ちょうど 3 px は「動いていない」に含める(本節と §14.7.2・§14.7.3 の 3 px はすべてこの意味)。計測とクロップの取っ手の持ち手は左ボタンの修飾キー無し以外に偽を返す(クリックも中身を見て受けない)。取らなかった押下の `pointercancel`(`CloudNavigator.cancel`)は、任意の `passCancel()` を列の全部の持ち手へ知らせる(クリックにはしない)。3D モデルの先は `passCancel` を調停の `cancel` として受け、`pending` を `idle` へ戻す。
 
-パノラマの表示(§21.4.3)はナビゲータが入力を受けないので、`Model3dController.gizmoClaim` を別に持つ。`down` は左ボタンで `gizmoHitAt(x, y)` が真のときだけ 3D モデルの先の `down` へ渡し(調停は順 1 のギズモへ進む)、他の押下は偽で調停の状態を変えない。`move`・`up`・`cancel`・`hover` は 3D モデルの先へ渡し、`key` はギズモのドラッグ中だけ先へ渡し(Escape で取り消す)、`click` は何もせず、`lookDelayPx` は 0、`dragging` はギズモのドラッグ中に真。再配置・選択・メニューは受けない(機能設計 §20.3.5)。`SiteViewController.panoClaim` がこれを渡す(§21.4.4)。
+パノラマの表示(§21.4.3)はナビゲータが入力を受けないので `gizmoClaim` を別に持つ。`down` は左ボタンで `gizmoHitAt(x, y)` が真か、再配置の Ctrl + 左(調停の順 2 の条件)のときだけ 3D モデルの先の `down` へ渡し、他は偽。`move`・`up`・`cancel`・`hover` は先へ、`key` はギズモのドラッグ中だけ先へ渡し、`dragging` はギズモのドラッグ中に真。`SiteViewController.panoClaim` が渡す(§21.4.4)。
+
+印に当たらないクリックは `panoClick(x, y, time)` で受け、左・修飾キー無しの `down` と `click` を調停へ続けて渡す(点群の表示と同じ)。`site.panoOn` の間、`#selectAt` は `site.panoHides` の当たりを外して部材を問わず、`#relocateAt` は `site.groundPickable` を拾う(§21.4.4)。
 
 `SiteViewController.useModel3d` は持ち手を [3D モデルの先、クロップの取っ手、計測、他、3D モデルの後] の順に並べる。3D モデルの先はギズモと再配置、後は選択とメニューで、どちらも `Model3dController` の `input-arbiter.ts` が判断する。この並びが機能設計 §13.11.3 の順 1〜6(クロップの取っ手は順 2 と 3 の間)になる。先の持ち手は各操作の後にカーソルを当て直す包みで列に入れ、ギズモのホバーは `grab`、ドラッグは `grabbing` をクロップの取っ手と同じ段で当てる(§13.9.2)。
 

@@ -1,7 +1,7 @@
 // 3D 表示の中のパノラマの表示(詳細設計 §21.4.3、機能設計 §20.3)。写真の球・パノラマの位置の印・見回しの入力を持ち、
 // SiteViewController に点群を隠させ、視点(CloudNavigator の一人称の視点)を撮影位置へ置く。
 // 入力は window の捕捉の段で受け、canvas の上のものだけを見る。パノラマの表示の間は 3D 表示のポインタ・ホイール・キーを止め
-// (選択・編集・計測の点の追加を起こさない。右クリックのメニューだけは奥行きの画像の面を当たりにして開き、3D モデルのギズモのハンドルの上の押下は site.panoClaim へ渡す。機能設計 §20.3.5・§20.3.9)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
+// (選択・編集・計測の点の追加を起こさない。右クリックのメニューだけは奥行きの画像の面を当たりにして開き、3D モデルのギズモのハンドルの上の押下と再配置の Ctrl + 左の押下は site.panoClaim へ渡し、印の外の左クリックは site.panoClick で 3D モデルの選択・ダブルクリックの再配置にする。機能設計 §20.3.5・§20.3.9)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
 // (印のクリックは点群の表示のまま撮影位置へ動く。機能設計 §20.3.7)。印は mmview2 の高さ別表示のグループとサブマーカー(pano-discs.ts)で、
 // 点群と別の重ねの canvas(mark-overlay.ts)に描き、ホバーでは印だけを描き直す(機能設計 §20.5.9・§20.5.10)。パノラマの表示でも同じ印を出す。
 // パノラマの表示ではカーソルの位置の面に法線の向きの円盤(pano-cursor.ts。面は pano-surface.ts)を出す(機能設計 §20.3.8)。
@@ -38,7 +38,7 @@ export interface PanoViewDeps {
   /** 印を描く重ねの canvas(3D 表示の canvas と同じ大きさで上に重ね、入力を受けない)。 */
   readonly overlay: HTMLCanvasElement;
   /** panoClaim はパノラマの表示で押下を先に問う持ち手(3D モデルのギズモ。詳細設計 §21.4.3)。 */
-  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind'> & { readonly crop?: Pick<CropController, 'box'>; readonly panoClaim?: PointerClaim | null };
+  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind' | 'panoClick'> & { readonly crop?: Pick<CropController, 'box'>; readonly panoClaim?: PointerClaim | null };
   readonly events: {
     /** パノラマの表示で隣の印を押した。 */
     pick(imageId: number): void;
@@ -70,6 +70,8 @@ export interface PanoViewDeps {
   readonly poisChanged?: () => void;
   /** 点群の表示の印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選び)。 */
   readonly blocked: () => boolean;
+  /** 3D モデルの再配置のモードの間(パノラマの表示の印をホバー・クリックの当たりにしない。機能設計 §20.3.5)。 */
+  readonly relocating: () => boolean;
 }
 
 /**
@@ -527,7 +529,7 @@ export class PanoViewController {
     let claimed: PointerClaim | null = null;
     const hoverAt = (e: PointerEvent): void => {
       const [x, y] = local(e);
-      const t = onCanvas(e) && (this.#current !== null || !this.#deps.blocked()) ? this.#targetAt(x, y) : null;
+      const t = onCanvas(e) && (this.#current !== null ? !this.#deps.relocating() : !this.#deps.blocked()) ? this.#targetAt(x, y) : null;
       if (this.#markers.setHover(t)) {
         this.#hoverAt = e.timeStamp;
         this.#hoverHandled = performance.now() - e.timeStamp;
@@ -663,10 +665,14 @@ export class PanoViewController {
       stop(e);
       if (p.moved > CLICK_MOVE_PX) return;
       const [x, y] = local(e);
-      const id = this.markerAt(x, y);
-      // 今のパノラマの印(同じグループの今の高さ)は移らない。印の外は POI のクリック(選ぶ)。
+      // 3D モデルの再配置のモードの間は印を当たりにしない(点群の表示の印と同じ。ダブルクリックの再配置を印の移動にしない。機能設計 §20.3.5)。
+      const id = this.#deps.relocating() ? null : this.markerAt(x, y);
+      // 今のパノラマの印(同じグループの今の高さ)は移らない。印の外は 3D モデルのクリック(選択・ダブルクリックの再配置。機能設計 §20.3.5)の後、面のクリック・POI のクリック(選ぶ)。
       if (id !== null && id !== this.#current.imageId) this.#deps.events.pick(id);
-      else if (id === null && this.#deps.events.surfaceClick?.(x, y, this.#hitAt(x, y)) !== true) this.#deps.events.poiPointer?.({ kind: 'click', x, y });
+      else if (id === null) {
+        this.#deps.site.panoClick(x, y, performance.now());
+        if (this.#deps.events.surfaceClick?.(x, y, this.#hitAt(x, y)) !== true) this.#deps.events.poiPointer?.({ kind: 'click', x, y });
+      }
     };
     const cancel = (e: Event): void => {
       visit = null;

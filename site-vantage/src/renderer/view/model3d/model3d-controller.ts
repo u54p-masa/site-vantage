@@ -26,7 +26,7 @@ import { type UrdfJointInfo, applyUrdfPose, attributeMap, findUrdfRobot, setUrdf
 export const FOCUS_FALLBACK_RADIUS_M = 2;
 
 /** コントローラが使う 3D 表示の口。 */
-export type Model3dSitePort = Pick<SiteViewController, 'pickQuery' | 'cloudPickable' | 'fitSphere' | 'refreshFar' | 'camera' | 'viewSize' | 'requestRender' | 'poiAt'>;
+export type Model3dSitePort = Pick<SiteViewController, 'pickQuery' | 'cloudPickable' | 'groundPickable' | 'panoOn' | 'panoHides' | 'fitSphere' | 'refreshFar' | 'camera' | 'viewSize' | 'requestRender' | 'poiAt'>;
 /** コントローラが使う層の口。 */
 export type Model3dLayerPort = Pick<
   Model3dLayer,
@@ -105,7 +105,7 @@ interface Snapshot {
 export class Model3dController implements SiteModel3d {
   readonly before: PointerClaim;
   readonly after: PointerClaim;
-  /** パノラマの表示の持ち手: ギズモのハンドルに当たる左の押下だけを受け、以後を先の持ち手へ渡す(再配置・選択・メニューは受けない。詳細設計 §14.7.1・§21.4.3)。 */
+  /** パノラマの表示の持ち手: ギズモのハンドルに当たる左の押下と再配置の Ctrl + 左の押下だけを受け、以後を先の持ち手へ渡す(選択・メニューは受けない。詳細設計 §14.7.1・§21.4.3)。 */
   readonly gizmoClaim: PointerClaim;
   readonly pickable: Pickable;
   readonly gizmo = new TransformGizmo();
@@ -164,7 +164,8 @@ export class Model3dController implements SiteModel3d {
     };
     const before = this.before;
     this.gizmoClaim = {
-      down: (x, y, time, press) => press.button === 0 && this.gizmoHitAt(x, y) && before.down(x, y, time, press),
+      // ギズモのハンドルと、再配置のモードの Ctrl + 左(押した時点。点群の表示と同じ順 1・2)だけを受ける。
+      down: (x, y, time, press) => press.button === 0 && (this.gizmoHitAt(x, y) || this.#relocateCtrl(press)) && before.down(x, y, time, press),
       move: (x, y) => before.move(x, y),
       up: (x, y, time) => before.up(x, y, time),
       cancel: () => before.cancel(),
@@ -408,6 +409,21 @@ export class Model3dController implements SiteModel3d {
     this.#syncGizmo();
     const { width, height } = this.#deps.site.viewSize();
     return this.gizmo.hitTest({ x, y, width, height }, this.#deps.site.camera) !== null;
+  }
+
+  /** 再配置のモードの Ctrl + 左の押下か(計測の道具・スペースクリアのセッションの間は偽。調停の順 2 と同じ条件)。 */
+  #relocateCtrl(press: ClaimPress): boolean {
+    return press.button === 0 && press.ctrl && this.#deps.scene.mode() === 'relocate' && !this.#deps.measureTool() && this.#deps.gizmoOnly?.() !== true;
+  }
+
+  /**
+   * パノラマの表示の、印に当たらない 3 px 以内の左クリック(詳細設計 §14.7.1、機能設計 §20.3.5)。ギズモ・Ctrl の再配置に当たらない押下とそのクリックとして
+   * 調停へ渡す(点群の表示と同じく、再配置のモードでなければ選び、再配置のモードならダブルクリックの再配置か時間切れの選択)。修飾キーは見ない。
+   */
+  panoClick(x: number, y: number, time: number): void {
+    this.#hitAxis = null;
+    this.#dispatch({ type: 'down', x, y, button: 0, ctrl: false, shift: false, alt: false, time });
+    this.#dispatch({ type: 'click', x, y, button: 0, time });
   }
 
   #down(x: number, y: number, time: number, press: ClaimPress): boolean {
@@ -703,17 +719,22 @@ export class Model3dController implements SiteModel3d {
 
   // ---- 拾う口 ----
 
-  /** 選択はメッシュの源だけに問い、点群に隠れていても当たる。当たらなければ選択を変えない(機能設計 §13.11.2)。 */
+  /**
+   * 選択はメッシュの源だけに問い、点群に隠れていても当たる。当たらなければ選択を変えない(機能設計 §13.11.2)。
+   * パノラマの表示の間は、今のパノラマの奥行きの画像で隠れる当たりを外し、部材を拾わない(機能設計 §20.3.5)。
+   */
   #selectAt(x: number, y: number): void {
+    const site = this.#deps.site;
     // POI の印に当たるクリックは POI を選ぶ(印はモデルより上に描く)。モデルの選択は変えない(機能設計 §13.11.3)。
-    if (this.#deps.site.poiAt(x, y)) return;
-    const query = this.#deps.site.pickQuery(x, y);
+    if (site.poiAt(x, y)) return;
+    const query = site.pickQuery(x, y);
     if (query === null) return;
-    const hit = pickMesh(this.#deps.layer, query);
+    const mesh = pickMesh(this.#deps.layer, query);
+    const hit = mesh !== null && site.panoHides(mesh.point) ? null : mesh;
     const bim = this.#deps.bim;
     if (bim !== undefined) {
       // 部材の拾う口を加え、最も手前の側を選ぶ。選択はモデルと部材で 1 つ(詳細設計 §18.5.6)。
-      const member = bim.pickAt(query);
+      const member = site.panoOn ? null : bim.pickAt(query);
       if (member !== null && (hit === null || member.depth < hit.depth)) {
         if (this.#deps.scene.selectedId() !== null) this.#deps.scene.select(null);
         bim.select(member.id);
@@ -727,12 +748,15 @@ export class Model3dController implements SiteModel3d {
     this.#deps.site.requestRender();
   }
 
-  /** 再配置(機能設計 §13.19.3): 点群とメッシュから拾い、移動制限・基準点・姿勢補正に従って動かす。拾えなければ動かさない。 */
+  /**
+   * 再配置(機能設計 §13.19.3): 点群(パノラマの表示の間は今のパノラマの奥行きの画像の面。site.groundPickable)とメッシュから拾い、
+   * 移動制限・基準点・姿勢補正に従って動かす。拾えなければ動かさない。
+   */
   #relocateAt(x: number, y: number): void {
     const { site, layer } = this.#deps;
     const query = site.pickQuery(x, y);
     if (query === null) return;
-    const hit = pickNearest([site.cloudPickable, this.pickable], query);
+    const hit = pickNearest([site.groundPickable, this.pickable], query);
     if (hit === null) return;
     const targets = this.#targets();
     if (targets === null) return;
