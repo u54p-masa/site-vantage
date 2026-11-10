@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(スペースクリアを mmview2 のコードへ揃えた分 2: ハンドルの層の足し分、区画・操作パネル・埋め込み・窓の原文と振る舞い、ツールチップの部品 SvTooltip、まとめての削除の確認の見た目、辞書、試験の口、2D フロアマップが立体を持たないこと)。帯は UT-7466〜UT-7499(UT-7493〜UT-7499 は予備)。前半は hide-volume-5.yml。
+# test-unit.yml の分割パーツ(スペースクリアを mmview2 のコードへ揃えた分 2: ハンドルの層の足し分、区画・操作パネル・埋め込み・窓の原文と振る舞い、ツールチップの部品 SvTooltip、まとめての削除の確認の見た目、辞書、試験の口、2D フロアマップが立体を持たないこと)。帯は UT-7466〜UT-7499(UT-7493〜UT-7496 はパノラマの表示のセッションの操作。UT-7497〜UT-7499 は予備)。前半は hide-volume-5.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 層は WebGL を持たない three の Scene の上で直接作る。部品と配線はテンプレート・styles の原文と辞書(SiteVantage と mmview2)を照合し、振る舞いは偽のサービスを Injector.create で与えて部品のクラスを作る(UT-7273 と同じ形)。ツールチップの時間は vi.useFakeTimers で進める。
 # 除外: 吹き出し・パネルの見え方とドラッグの操作感は単体試験で数えず、E2E の見本(e2e/hide-volume.spec.ts)で見る。
@@ -272,3 +272,57 @@ cases:
     implemented: true
     input: "原文とファイルの有無"
     expected: "1. src/renderer/view/map-hide-volume.ts が無い 2. floor-map.ts と floor-map.service.ts に HideVolumeService・hideVolume・drawMapHide・mapMove・layoutMapHide・MapHideInput が無い 3. FloorMapDrawn と FloorMapProbe に hides が無い 4. HideVolumeService に mapMove・mapCancel が無い"
+
+  # ---- パノラマの表示のセッションの操作(詳細設計 §62.18・§21.4.3・§21.4.4) ----
+
+  - id: UT-7493
+    type: blackbox
+    title: "HideSessionInput は再配置・dblclick・置く前のクリックで呼んだ時点の groundPickable() から拾い、法線を持つパノラマの面の当たりは選択面に合わせるにその法線を使って点群の面の当てはめをせず、法線が無ければ帯を出さずに移動だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInputDeps.groundPickable・#relocateAt・click"
+    design_ref: "detailed-design.md §62.17.3, §62.18"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "幅 4・奥行 2・底面 1・上面 3 の矩形の再配置のモードで、地の源を点群からパノラマの面の偽(Pickable の形)へ替えて a. 水平のみ・基準点 +X 面・選択面に合わせるで当たり (10, 5, 2)・法線 (0, 1, 0) の Ctrl + 左 b. 水平のみ・選択面に合わせるで法線の無い当たりの Ctrl + 左 c. 基準点 上面で dblclick、当たり無しの面で dblclick と Ctrl + 左 d. 置く前のセッションで当たり (1, 2, 0.5) の左 click"
+    expected: "a. 真。pickNearest へ渡す源がパノラマの面の 1 つだけで点群の源は呼ばれず、fitPlaneAt・planeFitFailed を呼ばない。向きが ±90°、+X 面の中心が (10, 5) b. 真。fitPlaneAt・planeFitFailed を呼ばず、中心が (10, 5)・向き 0 c. 上面が 2(底面 0)。当たり無しはどちらも偽で setShape を呼ばない d. place が (1, 2, 0.5) で呼ばれ、点群の源は呼ばれない"
+
+  - id: UT-7494
+    type: blackbox
+    title: "SiteViewController.panoClaim はスペースクリアのセッションの持ち手を 3D モデルのギズモの持ち手より先に問う列で、どちらかを載せている間だけ渡し、ナビゲータの持ち手の列には入れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の panoClaim・useHideSession・useModel3d"
+    design_ref: "detailed-design.md §21.4.4, §62.18"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "クロップの試験の束の SiteViewController に、実物の口(SiteModel3d・SiteHideSession)から型を取った偽の層と持ち手を a. 何も載せない・セッションだけ載せる・外す b. 3D モデル → セッションの順に載せ、セッションの down が真・偽、3D モデルのギズモの down が真・偽の組で押して動かして離す c. hover・key('Delete')(セッションが真)・dblclick(セッションが真)、セッションを外して down"
+    expected: "a. null → null でない持ち手(pointerClaims に含まれない)→ null b. セッションが取れば hide.down・hide.move・hide.up、取らなければ hide.down の後に gizmo.down(取れば gizmo.move・gizmo.up)、どちらも取らなければ hide.down・gizmo.down だけ c. hover は hide.hover・gizmo.hover の順で両方、key・dblclick はセッションで止めて真、外した後の down は gizmo.down だけ"
+
+  - id: UT-7495
+    type: blackbox
+    title: "パノラマの視点(撮影位置 (0, −3, 1.6)・やや見下ろす向き)でも、HideSessionInput のギズモの移動(Z・X)と回転の輪、形状編集の角と高さのハンドルの当たりとドラッグが効き、ドラッグに沿って動いて飛ばない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の down・move・up・prepareFrame(実物の TransformGizmo)"
+    design_ref: "detailed-design.md §62.18, §62.17.1"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "撮影位置 (0, −3, 1.6)・yaw 90°・pitch −20°・画角 60° のカメラで原点の 2 m 角・高さ 1 m の矩形の a. 移動のモード(サイト)の Z のハンドルを押して上へ 40 px b. X のハンドルを右へ 40 px c. 回転のモードの輪を押して (+60, +10) px d. 形状編集で角 (1, 1, 0) を床の (1.5, 1.4) の画面の位置へ、続けて高さのハンドルを上へ 30 px e. 角を床の (1.3, 1.2) の画面の位置へ動かした後、画面の上端(水平より 10° 上)へ動かして離す"
+    expected: "a. 押下を取りドラッグの種類が gizmo、底面が 0.05 m を超えて上がり高さは変わらず、離すとドラッグが終わる b. 中心の x が 0.05 m を超えて増える c. 向きが 1° を超えて変わる d. 角が (1.5, 1.4) から 0.01 m 以内、高さのハンドルの押下を取ってドラッグの種類が height、上面が 1.05 を超え、底面 0 と角 (−1, −1) は動かない e. (1.3, 1.2) へ動いた形のまま変わらない(床と交わらない視線では動かさない)"
+
+  - id: UT-7496
+    type: whitebox
+    title: "PanoViewController はパノラマの表示の dblclick を POI への移動の前に site.panoClaim の dblclick へ渡し、入力の欄でない Delete・Backspace を panoClaim の key が受けたら既定の動作を止め、Viewport はスペースクリアの持ち手へ groundPickable を読む口を渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/pano-view-controller.ts の attach(dbl・key)、src/renderer/app/viewport.ts の #startHideSession"
+    design_ref: "detailed-design.md §21.4.3, §62.18"
+    spec_file: site-vantage/test/renderer/view/pano-cursor.test.ts
+    implemented: true
+    input: "pano-view-controller.ts と viewport.ts の原文"
+    expected: "1. dbl はパノラマの表示の間、止めて位置を取った後に panoClaim?.dblclick?.(px, py) を呼び、その後に events.poiDouble 2. key は ownsKey で入力の欄を除いた後、Escape の分岐の後に Delete・Backspace を panoClaim?.key(e.code) へ問い、真なら preventDefault 3. viewport.ts は groundPickable: () => controller.groundPickable を渡し、cloudPickable を渡さない"

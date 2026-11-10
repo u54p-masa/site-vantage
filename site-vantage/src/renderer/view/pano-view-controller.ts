@@ -1,7 +1,7 @@
 // 3D 表示の中のパノラマの表示(詳細設計 §21.4.3、機能設計 §20.3)。写真の球・パノラマの位置の印・見回しの入力を持ち、
 // SiteViewController に点群を隠させ、視点(CloudNavigator の一人称の視点)を撮影位置へ置く。
 // 入力は window の捕捉の段で受け、canvas の上のものだけを見る。パノラマの表示の間は 3D 表示のポインタ・ホイール・キーを止め
-// (選択・編集・計測の点の追加を起こさない。右クリックのメニューだけは奥行きの画像の面を当たりにして開き、3D モデルのギズモのハンドルの上の押下と再配置の Ctrl + 左の押下は site.panoClaim へ渡し、印の外の左クリックは site.panoClick で 3D モデルの選択・ダブルクリックの再配置にする。機能設計 §20.3.5・§20.3.9)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
+// (選択・編集・計測の点の追加を起こさない。右クリックのメニューだけは奥行きの画像の面を当たりにして開き、3D モデルとスペースクリアのギズモのハンドル・再配置の Ctrl + 左・スペースクリアの形状編集のハンドルの押下と頂点の削除のキー・ダブルクリックは site.panoClaim へ渡し、印の外の左クリックは site.panoClick で 3D モデルの選択・ダブルクリックの再配置にする。機能設計 §20.3.5・§20.3.9)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
 // (印のクリックは点群の表示のまま撮影位置へ動く。機能設計 §20.3.7)。印は mmview2 の高さ別表示のグループとサブマーカー(pano-discs.ts)で、
 // 点群と別の重ねの canvas(mark-overlay.ts)に描き、ホバーでは印だけを描き直す(機能設計 §20.5.9・§20.5.10)。パノラマの表示でも同じ印を出す。
 // パノラマの表示ではカーソルの位置の面に法線の向きの円盤(pano-cursor.ts。面は pano-surface.ts)を出す(機能設計 §20.3.8)。
@@ -37,7 +37,7 @@ export interface PanoViewDeps {
   readonly engine: Pick<ViewEngine, 'scene' | 'camera' | 'activeCamera' | 'width' | 'height' | 'requestRender' | 'beforeEachRender' | 'afterEachRender' | 'onBeforeRender' | 'pixelRatio' | 'onResize' | 'setMarkLayer' | 'renderMarks' | 'pickMarks'>;
   /** 印を描く重ねの canvas(3D 表示の canvas と同じ大きさで上に重ね、入力を受けない)。 */
   readonly overlay: HTMLCanvasElement;
-  /** panoClaim はパノラマの表示で押下を先に問う持ち手(3D モデルのギズモ。詳細設計 §21.4.3)。 */
+  /** panoClaim はパノラマの表示で押下を先に問う持ち手(スペースクリアのセッションと 3D モデルのギズモ。詳細設計 §21.4.3)。 */
   readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind' | 'panoClick'> & { readonly crop?: Pick<CropController, 'box'>; readonly panoClaim?: PointerClaim | null };
   readonly events: {
     /** パノラマの表示で隣の印を押した。 */
@@ -585,7 +585,7 @@ export class PanoViewController {
         this.#deps.events.closeMenu?.();
         return;
       }
-      // 3D モデルのギズモのハンドルの上の押下は持ち手へ渡し、見回し・メニュー・クリックにしない(機能設計 §20.3.5、詳細設計 §21.4.3)。
+      // スペースクリアのセッション・3D モデルのギズモの持ち手が取る押下は持ち手へ渡し、見回し・メニュー・クリックにしない(機能設計 §20.3.5、詳細設計 §21.4.3)。
       const claim = this.#deps.site.panoClaim ?? null;
       if (claim !== null) {
         const [cx, cy] = local(e);
@@ -730,6 +730,8 @@ export class PanoViewController {
       if (this.#current !== null) {
         stop(e);
         const [px, py] = local(e);
+        // スペースクリアの再配置のモードのダブルクリックは持ち手が受ける(点群の表示と同じく POI への移動も行う。機能設計 §20.3.5)。
+        this.#deps.site.panoClaim?.dblclick?.(px, py);
         this.#deps.events.poiDouble?.(px, py);
         return;
       }
@@ -752,6 +754,9 @@ export class PanoViewController {
           c.cancel();
         } else if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();
         else if (this.#deps.events.escape?.() !== true) this.#deps.events.back();
+      } else if ((e.code === 'Delete' || e.code === 'Backspace') && this.#deps.site.panoClaim?.key(e.code) === true) {
+        // スペースクリアの形状編集で選んだ頂点の削除は持ち手へ渡す(点群の表示と同じ。機能設計 §20.3.5)。
+        e.preventDefault();
       }
     };
     const opts = { capture: true } as const;

@@ -6,9 +6,9 @@
 
 | ファイル | § | サイズ | 要約 |
 |---|---|---|---|
-| [README.md](README.md) | (全体) | 13.6KB | feature: site-vantage |
+| [README.md](README.md) | (全体) | 14.8KB | feature: site-vantage |
 | | 1. ドキュメント (L12) | 0.7KB | V字 | ドキュメント | |
-| | 2. 関連タスク (L26) | 12.5KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
+| | 2. 関連タスク (L26) | 13.7KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
 | [detailed-design/ai-label-provider.md](detailed-design/ai-label-provider.md) | (全体) | 11.9KB | 上位は機能設計 §14.16(functional-design/ai-label-provider… |
 | | 　15.17. 推論の口 (L3) | 11.6KB |  |
 | [detailed-design/ai-label-run.md](detailed-design/ai-label-run.md) | (全体) | 49.7KB | 一覧: GET {instance}/api/site/{siteId}/images を認証付きで… |
@@ -197,17 +197,17 @@
 | | 　12.14. 背景色 (L301) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
 | [detailed-design/hide-volume-fill.md](detailed-design/hide-volume-fill.md) | (全体) | 19.6KB | 機能設計 §62.14.10〜§62.14.12(塗りの見え方)・§62.3(トグル hide-vo… |
 | | 　62.24. 塗り(縞の面と塗る範囲) (L3) | 19.3KB |  |
-| [detailed-design/hide-volume-session.md](detailed-design/hide-volume-session.md) | (全体) | 33.6KB | 機能設計 §62.4(パーツ hide-volume-session.md)。移植元は mmview… |
+| [detailed-design/hide-volume-session.md](detailed-design/hide-volume-session.md) | (全体) | 34.5KB | 機能設計 §62.4(パーツ hide-volume-session.md)。移植元は mmview… |
 | | 　62.15. セッションの状態と遷移(`view/hide-volume-session.ts`) (L3) | 4.9KB |  |
 | | 　62.16. 形状編集の幾何(`hide-volume-session.ts`) (L61) | 3.7KB | 関数 | 中身 | |
-| | 　62.17. 移動・回転・再配置 (L83) | 6.2KB | ギズモは 3D モデルの TransformGizmo(view/model3d/gizmo.ts)… |
-| | 　62.18. 入力の持ち手(`view/hide-volume-handles.ts` の `HideSessionInput`) (L120) | 4.1KB | PointerClaim を実装し、SiteViewController.useHideSessio… |
+| | 　62.17. 移動・回転・再配置 (L83) | 6.5KB | ギズモは 3D モデルの TransformGizmo(view/model3d/gizmo.ts)… |
+| | 　62.18. 入力の持ち手(`view/hide-volume-handles.ts` の `HideSessionInput`) (L120) | 4.7KB | PointerClaim を実装し、SiteViewController.useHideSessio… |
 | | 　62.19. ハンドルの層(`view/hide-volume-handles.ts` の `HideHandleLayer`) (L149) | 1.8KB | 描くもの | 見た目(HIDE_HANDLE_STYLE。mmview2 pc-hide-volum… |
 | | 　62.20. 操作パネル(`app/hide-volume-ops-panel.ts`) (L167) | 4.5KB | 部品 sv-hide-volume-ops-panel(入力なし)。中身・class・CSS の値は… |
 | | 　62.21. 浮く窓と埋め込み (L208) | 3.5KB | HideVolumePanelSettings = dock('embed' \| 'float')… |
 | | 　62.22. メニュー・入口・排他 (L230) | 2.7KB | ViewMenu: ViewMenuItem に 'hideVolume'、入力 clearSpac… |
 | | 　62.23. 試験の口(セッション) (L244) | 1.5KB | HideVolumeProbe のキー: outlines・preview(§62.14.8)・se… |
-| [detailed-design/hide-volume.md](detailed-design/hide-volume.md) | (全体) | 46.4KB | 機能設計は functional-design.md §62(パーツ hide-volume.md・… |
+| [detailed-design/hide-volume.md](detailed-design/hide-volume.md) | (全体) | 46.9KB | 機能設計は functional-design.md §62(パーツ hide-volume.md・… |
 | | 62. スペースクリア(立体の中の点群を描かない) (L3) | 0.7KB |  |
 | | 　62.1. ファイル構成 (L7) | 4.4KB | ファイル | 区分 | 中身 | |
 | | 　62.2. データ(`src/shared/hide-volume.ts`) (L42) | 3.0KB | 型・関数 | 中身 | |
@@ -220,9 +220,9 @@
 | | 　62.9. 2D フロアマップ (L156) | 0.4KB | 2D フロアマップの部品(floor-map.ts・FloorMapService)はスペースクリア… |
 | | 　62.10. 区画(`hide-volume-panel.ts`・`hide-volume-ui.ts`) (L161) | 8.6KB | sv-hide-volume-panel を RightPanel の区画 hideVolume の… |
 | | 　62.11. 辞書 (L205) | 2.3KB | 名前空間 hideVolume(ja / en)。mmview2 の辞書(pc-hide-volum… |
-| | 　62.12. 対応関係と単体試験の分け方 (L222) | 3.6KB | 機能設計 | 詳細設計 | |
-| | 　62.13. プロジェクトエクスプローラーとの結合 (L260) | 0.7KB | 機能設計 §62.13・§63.4〜§63.6。project-ports.ts の Project… |
-| | 　62.14. 3D 表示の枠線の層(`hide-volume-layer.ts`) (L268) | 9.3KB | 機能設計 §62.14。描き方と値の元は mmview2 の pc-hide-volume-scen… |
+| | 　62.12. 対応関係と単体試験の分け方 (L222) | 4.1KB | 機能設計 | 詳細設計 | |
+| | 　62.13. プロジェクトエクスプローラーとの結合 (L261) | 0.7KB | 機能設計 §62.13・§63.4〜§63.6。project-ports.ts の Project… |
+| | 　62.14. 3D 表示の枠線の層(`hide-volume-layer.ts`) (L269) | 9.3KB | 機能設計 §62.14。描き方と値の元は mmview2 の pc-hide-volume-scen… |
 | [detailed-design/left-select.md](detailed-design/left-select.md) | (全体) | 16.1KB | 機能設計 §57 を実装の単位へ落とす。要件は §3.57(REQ-940〜REQ-946)。サービ… |
 | | 57. 左パネルの選択と開く・情報のサブパネル (L3) | 0.4KB |  |
 | | 　57.1. ファイル構成 (L7) | 2.4KB | ファイル | 新規 / 変更 | 中身 | |
@@ -429,12 +429,12 @@
 | | 　43.7. 単体試験の方針 (L151) | 0.9KB | pano-nvr-index.ts の純関数は値を直接渡して分岐 100%(test/main/vi… |
 | | 　43.8. E2E の見本 (L160) | 1.2KB | e2e/pano-fast.spec.ts(偽 IVION の地図棟を panoMapSite({ … |
 | | 　43.9. 計測の結果 (L168) | 1.2KB | 機能設計 §43.8 の表の「後」。計測の手順は §43.8(2026-11-05)。 |
-| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 104.7KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
+| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 105.8KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
 | | 21. パノラマの表示と 2D フロアマップ (L3) | 0.1KB |  |
 | | 　21.1. ファイル構成 (L7) | 6.5KB | ファイル | 新規 / 変更 | 中身 | |
 | | 　21.2. 共有の型(`src/shared/viewer-api.ts`) (L60) | 3.7KB | export const VIEWER_CHANNELS = { panoramas: 'viewe… |
 | | 　21.3. main (L107) | 10.5KB | export interface ViewerPinStore { |
-| | 　21.4. renderer (L201) | 77.1KB | export const PANO_FOV_MIN = 30; export const PANO_… |
+| | 　21.4. renderer (L201) | 78.2KB | export const PANO_FOV_MIN = 30; export const PANO_… |
 | | 　21.5. 定数 (L737) | 2.2KB | 名前 | 値 | 場所 | |
 | | 　21.6. 単体試験の方針 (L771) | 1.8KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
 | | 　21.7. E2E の見本 (L781) | 2.3KB | 見本のサイト e2e/fake-ivion/pano-map-site.ts(ID 140、「地図棟… |
@@ -814,9 +814,9 @@
 | | 　11.12. 既知の制約 (L183) | 1.5KB | 法線の無いデータセット: 法線を推定しない。属性 normal_oct16 を持たない点群(古い I… |
 | [functional-design/hide-volume-3d.md](functional-design/hide-volume-3d.md) | (全体) | 13.5KB | REQ-1033・REQ-1101〜REQ-1104 と §62.4 の見え方を実現する。3D 表示… |
 | | 　62.14. 3D 表示の枠線・プレビュー・ハンドル (L3) | 13.2KB |  |
-| [functional-design/hide-volume-session.md](functional-design/hide-volume-session.md) | (全体) | 25.3KB | 立体の追加と編集は、1 回の「セッション」として始めて終える。セッションは同時に 1 つで、操作パネ… |
-| | 　62.4. 置く・整える・保存する(3D 表示) (L3) | 25.0KB |  |
-| [functional-design/hide-volume.md](functional-design/hide-volume.md) | (全体) | 35.2KB | 要件 §3.62(REQ-990〜REQ-996・REQ-1033・REQ-1099〜REQ-110… |
+| [functional-design/hide-volume-session.md](functional-design/hide-volume-session.md) | (全体) | 25.6KB | 立体の追加と編集は、1 回の「セッション」として始めて終える。セッションは同時に 1 つで、操作パネ… |
+| | 　62.4. 置く・整える・保存する(3D 表示) (L3) | 25.3KB |  |
+| [functional-design/hide-volume.md](functional-design/hide-volume.md) | (全体) | 35.3KB | 要件 §3.62(REQ-990〜REQ-996・REQ-1033・REQ-1099〜REQ-110… |
 | | 62. スペースクリア(立体の中の点群を描かない) (L3) | 0.9KB |  |
 | | 　62.1. 構成と方式 (L7) | 6.6KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　62.2. UI イメージ (L28) | 1.0KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
@@ -828,7 +828,7 @@
 | | 　62.9. 試験の口 (L110) | 2.1KB | 立体の一覧・除去の入切・形状の表示は UI(行の aria-pressed)と設定のファイル(hid… |
 | | 　62.10. 移植元との対応 (L118) | 6.1KB | 区分は、揃えた(mmview2 のコードと同じ挙動・見え方)・意図した差(SiteVantage の… |
 | | 　62.11. 対応関係 (L152) | 0.9KB | 要件 | 機能設計 | |
-| | 　62.12. 既知の制約 (L177) | 1.1KB | パノラマの表示では 3D 表示の入力が止まる(§20.3)ので、セッションのハンドル・ギズモ・再配置… |
+| | 　62.12. 既知の制約 (L177) | 1.1KB | パノラマの表示では、セッションのギズモ・再配置・形状編集のハンドルと頂点の削除を点群の表示と同じく受… |
 | | 　62.13. 他の機能との関係 (L186) | 1.7KB | ドールハウス(§11.6): 点を拾う側の描かない点の条件は 1 つの純関数にまとめ、スペースクリア… |
 | [functional-design/left-select.md](functional-design/left-select.md) | (全体) | 11.3KB | 要件 §3.57(REQ-940〜REQ-946)を実現する。左パネルの「接続先とサイト」の節(§2… |
 | | 57. 左パネルの選択と開く・情報のサブパネル (L3) | 0.5KB |  |
@@ -1026,19 +1026,19 @@
 | | 　43.8. 計測 (L98) | 1.5KB | 計測は e2e/pano-fast.spec.ts(偽 IVION の地図棟の .nvr を kke… |
 | | 　43.9. 試験の口 (L115) | 0.3KB | 口 V(panoView())の stage に medium を足し、先に読んだ絵の画像 ID の… |
 | | 　43.10. 既知の制約 (L120) | 0.9KB | 押してから最も粗い段が届くまでの間(先に読んでいないとき)は、今までどおり前のパノラマを出したまま待… |
-| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 75.7KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
+| [functional-design/pano-map.md](functional-design/pano-map.md) | (全体) | 78.2KB | 要件 §3.20(REQ-310〜REQ-323・REQ-560〜REQ-565)・§4.20・§5… |
 | | 20. パノラマの表示と 2D フロアマップ (L3) | 0.4KB |  |
 | | 　20.1. 構成 (L7) | 2.2KB | 側 | 部品 | 役割 | |
 | | 　20.2. 画面 (L24) | 5.2KB | !パノラマの表示とフロアマップの UI イメージ |
-| | 　20.3. パノラマの表示の処理方式 (L41) | 19.8KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択の間で… |
-| | 　20.4. 写真の取り寄せ(main) (L120) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
-| | 　20.5. フロアマップの処理方式 (L128) | 41.4KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
-| | 　20.6. キャッシュ(PIN)へ足すもの (L287) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
-| | 　20.7. プレートとの結合 (L294) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
-| | 　20.8. IPC (L299) | 1.0KB | チャネル | 引数 | 値 | |
-| | 　20.9. 処理のシーケンス (L311) | 0.6KB | sequenceDiagram |
-| | 　20.10. i18n とテーマ (L335) | 0.5KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左下の札・知らせ・理由)と floorM… |
-| | 　20.11. 既知の制約 (L340) | 0.8KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは kke の実物で確かめた(2… |
+| | 　20.3. パノラマの表示の処理方式 (L41) | 22.4KB | 1. 入れる条件(REQ-310): 表示するパノラマがあり、体積の計測・メッシュ化の面の選択の間で… |
+| | 　20.4. 写真の取り寄せ(main) (L125) | 1.5KB | 一覧: 接続中は GET /api/site/{id}/images を AI のラベル付けの li… |
+| | 　20.5. フロアマップの処理方式 (L133) | 41.4KB | 素材: 表示しているデータセットごとの gridmap_filename の画像と、同じ名前で拡張子… |
+| | 　20.6. キャッシュ(PIN)へ足すもの (L292) | 1.2KB | PIN の取得で、サイトの images の本文を API の応答の記録として残し、サイトの控えに … |
+| | 　20.7. プレートとの結合 (L299) | 0.5KB | プレートの一覧で記録を選び詳細が届いたとき(§16.11.4 の「飛ぶ」の時)、代表の読み(無ければ… |
+| | 　20.8. IPC (L304) | 1.0KB | チャネル | 引数 | 値 | |
+| | 　20.9. 処理のシーケンス (L316) | 0.6KB | sequenceDiagram |
+| | 　20.10. i18n とテーマ (L340) | 0.5KB | 辞書の名前空間は panoView(切り替え・印・メニュー・左下の札・知らせ・理由)と floorM… |
+| | 　20.11. 既知の制約 (L345) | 0.8KB | グリッドマップの置き方のファイルが IVION の同じ場所にあることは kke の実物で確かめた(2… |
 | [functional-design/pano-wipe.md](functional-design/pano-wipe.md) | (全体) | 3.4KB | 要件 §3.31(REQ-520〜REQ-524)・§4.31・§5.31(AC-960〜AC-96… |
 | | 31. パノラマの切り替わりの演出 (L3) | 0.2KB |  |
 | | 　31.1. 構成 (L7) | 0.5KB | 演出は renderer の中だけで閉じる。main・IPC・PanoViewService(写真の… |
@@ -1261,11 +1261,11 @@
 | | 　4.45. クロップ中の視点と向きのボタンの非機能要件 (L43) | 0.3KB | 向きのボタンは押した次の描画で視点が替わること(1 フレーム以内)。 |
 | | 　5.45. クロップ中の視点と向きのボタンの受入基準 (L48) | 1.5KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.45. クロップ中の視点と向きのボタンの制約・前提 (L59) | 0.5KB | bundle-editor の視点の欄のうち、サイド・バードの後に出す回り込みの行は持たない(回り込… |
-| [requirements/hide-volume.md](requirements/hide-volume.md) | (全体) | 27.4KB | 利用者は、3D 表示の中で点群を押した点に矩形の立体(スペースクリア)を置き、操作パネルのモードで形… |
-| | 　3.62. スペースクリア(立体の中の点群を描かない) (L3) | 17.2KB |  |
-| | 　4.62. スペースクリアの非機能要件 (L151) | 0.8KB | 入っている立体が 64 個(各 64 頂点)あっても、3D 表示の視点の操作が目に見えて重くならない… |
-| | 　5.62. スペースクリアの受入基準 (L158) | 7.5KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.62. スペースクリアの制約・前提 (L199) | 1.5KB | 描かないのは見た目とピックだけで、点群のデータは変えない。LOD の点の上限には描かない点も数える(… |
+| [requirements/hide-volume.md](requirements/hide-volume.md) | (全体) | 29.1KB | 利用者は、3D 表示の中で点群を押した点に矩形の立体(スペースクリア)を置き、操作パネルのモードで形… |
+| | 　3.62. スペースクリア(立体の中の点群を描かない) (L3) | 18.2KB |  |
+| | 　4.62. スペースクリアの非機能要件 (L153) | 0.8KB | 入っている立体が 64 個(各 64 頂点)あっても、3D 表示の視点の操作が目に見えて重くならない… |
+| | 　5.62. スペースクリアの受入基準 (L160) | 8.2KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.62. スペースクリアの制約・前提 (L204) | 1.5KB | 描かないのは見た目とピックだけで、点群のデータは変えない。LOD の点の上限には描かない点も数える(… |
 | [requirements/left-select.md](requirements/left-select.md) | (全体) | 9.4KB | 利用者は、左パネルのインスタンスとサイトの一覧で、行を押して「選ぶ」ことと、接続する・開くことを分け… |
 | | 　3.57. 左パネルの選択と開く・情報のサブパネル (L3) | 6.0KB |  |
 | | 　4.57. 左パネルの選択と開く・情報のサブパネルの非機能要件 (L60) | 0.3KB | 開いている行の文字と地のコントラスト比は、ライト・ダークの両テーマで 4.5 以上とする。 |
@@ -1342,11 +1342,11 @@
 | | 　4.43. パノラマの速い移動の非機能要件 (L17) | 0.6KB | 本物の kke で、先に読んでいない隣のパノラマの印を押してから演出が始まるまでを、今の作り(202… |
 | | 　5.43. パノラマの速い移動の受入基準 (L23) | 0.9KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.43. パノラマの速い移動の制約・前提 (L32) | 1.3KB | 本物の kke の .nvr(2026-11-05 に確かめた)は正距円筒の型(160 エントリ)で… |
-| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 40.4KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
-| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 26.4KB |  |
-| | 　4.20. パノラマの表示と 2D フロアマップの非機能要件 (L211) | 1.5KB | パノラマを開く操作から粗い写真が出るまで: PIN したサイトで 1 秒以内、接続中のサイトで写真の… |
-| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L233) | 9.2KB | ID | 受入基準 | 対応する総合試験 | |
-| | 　6.20. パノラマの表示と 2D フロアマップの制約・前提 (L274) | 2.7KB | パノラマの一覧・撮影位置と向き・.nvr の取り寄せと復号は、AI のラベル付け(§3.14)の部品… |
+| [requirements/pano-map.md](requirements/pano-map.md) | (全体) | 40.8KB | 利用者は、3D 表示を点群の表示とパノラマの表示で切り替えて、IVION のパノラマ写真をその撮影位… |
+| | 　3.20. パノラマの表示と 2D フロアマップ (L3) | 26.7KB |  |
+| | 　4.20. パノラマの表示と 2D フロアマップの非機能要件 (L212) | 1.5KB | パノラマを開く操作から粗い写真が出るまで: PIN したサイトで 1 秒以内、接続中のサイトで写真の… |
+| | 　5.20. パノラマの表示と 2D フロアマップの受入基準 (L234) | 9.3KB | ID | 受入基準 | 対応する総合試験 | |
+| | 　6.20. パノラマの表示と 2D フロアマップの制約・前提 (L275) | 2.7KB | パノラマの一覧・撮影位置と向き・.nvr の取り寄せと復号は、AI のラベル付け(§3.14)の部品… |
 | [requirements/pano-wipe.md](requirements/pano-wipe.md) | (全体) | 3.3KB | 利用者は、パノラマの表示で別のパノラマへ移るとき、画面の中央から円が広がって次のパノラマが現れる演出… |
 | | 　3.31. パノラマの切り替わりの演出 (L3) | 1.6KB |  |
 | | 　4.31. パノラマの切り替わりの演出の非機能要件 (L15) | 0.3KB | 演出の間も、描く速さが演出の無いパノラマの表示と大きく変わらないこと(前後の 2 枚の写真を 1 回… |
@@ -1519,7 +1519,7 @@
 | [test-functional/package-linux.yml](test-functional/package-linux.yml) | 定義 | 5 | FT-1980 〜 FT-1984 |
 | [test-functional/pano-fast.yml](test-functional/pano-fast.yml) | 定義 | 4 | FT-2800 〜 FT-2803 |
 | [test-functional/pano-map.yml](test-functional/pano-map.yml) | 定義 | 15 | FT-1500 〜 FT-1514 |
-| [test-functional/pano-marks.yml](test-functional/pano-marks.yml) | 定義 | 15 | FT-2200 〜 FT-2214 |
+| [test-functional/pano-marks.yml](test-functional/pano-marks.yml) | 定義 | 18 | FT-2200 〜 FT-2217 |
 | [test-functional/pano-wipe.yml](test-functional/pano-wipe.yml) | 定義 | 4 | FT-2100 〜 FT-2103 |
 | [test-functional/poi-jump.yml](test-functional/poi-jump.yml) | 定義 | 3 | FT-2500 〜 FT-2502 |
 | [test-functional/poi-tools.yml](test-functional/poi-tools.yml) | 定義 | 12 | FT-1900 〜 FT-1911 |
@@ -1533,7 +1533,7 @@
 | [test-functional/top-bar.yml](test-functional/top-bar.yml) | 定義 | 2 | FT-4000 〜 FT-4001 |
 | [test-functional/view-lock.yml](test-functional/view-lock.yml) | 定義 | 5 | FT-4100 〜 FT-4104 |
 | [test-functional/view.yml](test-functional/view.yml) | 定義 | 20 | FT-52 〜 FT-91 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 422 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 426 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義(索引) | 0 | (meta.parts を参照) |
 | [test-system/cache-nonfunctional.yml](test-system/cache-nonfunctional.yml) | 定義 | 16 | ST-250 〜 ST-S205 |
 | [test-system/cache-offline.yml](test-system/cache-offline.yml) | 定義 | 12 | ST-230 〜 ST-240 |
@@ -1595,7 +1595,7 @@
 | [test-unit/hide-volume-3.yml](test-unit/hide-volume-3.yml) | 定義 | 22 | UT-7228 〜 UT-7249 |
 | [test-unit/hide-volume-4.yml](test-unit/hide-volume-4.yml) | 定義 | 30 | UT-7250 〜 UT-7279 |
 | [test-unit/hide-volume-5.yml](test-unit/hide-volume-5.yml) | 定義 | 31 | UT-7280 〜 UT-7465 |
-| [test-unit/hide-volume-6.yml](test-unit/hide-volume-6.yml) | 定義 | 20 | UT-7466 〜 UT-7489 |
+| [test-unit/hide-volume-6.yml](test-unit/hide-volume-6.yml) | 定義 | 24 | UT-7466 〜 UT-7496 |
 | [test-unit/hide-volume.yml](test-unit/hide-volume.yml) | 定義 | 35 | UT-6850 〜 UT-6884 |
 | [test-unit/left-select.yml](test-unit/left-select.yml) | 定義 | 13 | UT-6400 〜 UT-6412 |
 | [test-unit/left-toolbar.yml](test-unit/left-toolbar.yml) | 定義 | 13 | UT-3200 〜 UT-3223 |
@@ -1669,5 +1669,5 @@
 | [test-unit/volume-reader.yml](test-unit/volume-reader.yml) | 定義 | 15 | UT-931 〜 UT-995 |
 | [test-unit/volume-store.yml](test-unit/volume-store.yml) | 定義 | 17 | UT-950 〜 UT-996 |
 | [test-unit/volume.yml](test-unit/volume.yml) | 定義 | 37 | UT-900 〜 UT-W504 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1778 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1787 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

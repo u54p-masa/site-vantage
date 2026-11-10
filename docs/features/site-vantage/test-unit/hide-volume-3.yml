@@ -43,8 +43,8 @@ cases:
     design_ref: "detailed-design.md §62.18"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "a. session null の down b. 右ボタンの down c. 形状編集の矩形で角 2 の上の左 down を、修飾キーなし・Shift・Ctrl・Alt で d. 形状編集でハンドルの外の左 down e. 置く前の左 click で cloudPickable が (1, 2, 3) を返す / 当たらない f. 置いた後の左 click g. 置く前の右 click"
-    expected: "a・b. 偽 c. どれも真・dragging 真 d. 偽 e. place([1, 2, 3]) を 1 回 / place を呼ばない f. place を呼ばない g. place を呼ばない。拾う源は cloudPickable だけ(3D モデルと枠線を問わない)"
+    input: "a. session null の down b. 右ボタンの down c. 形状編集の矩形で角 2 の上の左 down を、修飾キーなし・Shift・Ctrl・Alt で d. 形状編集でハンドルの外の左 down e. 置く前の左 click で地の源(groundPickable() の点群)が (1, 2, 3) を返す / 当たらない f. 置いた後の左 click g. 置く前の右 click"
+    expected: "a・b. 偽 c. どれも真・dragging 真 d. 偽 e. place([1, 2, 3]) を 1 回 / place を呼ばない f. place を呼ばない g. place を呼ばない。拾う源は groundPickable() の 1 つだけ(3D モデルと枠線を問わない)"
     note: "2026-11-09: ハンドルの押下で修飾キーを見なくした(詳細設計 §62.18 の順 4)"
 
   - id: UT-7231

@@ -2,13 +2,14 @@
 // 足したサイト(パノラマ 3(x = 9)は仕切りの向こう、パノラマ 2(x = 6)は手前)で、(1) 点群の表示でパノラマ 1 の撮影位置から +x を見ると、
 // 遮蔽 ON で 3 の円盤の内側の仕切りの点の画素が点群の深度で印より手前に出て(仕切りの色のまま)2 は床の点に隠れず、OFF で 3 も仕切りの点の上に描かれる(FT-2206)、(2) パノラマの表示でパノラマ 1 に入ると奥行きの画像が届き、ON で印の重ねの
 // canvas の 3 の円盤の中心の画素が透明(画素ごとに隠れる)で 2 の中心には色があり、OFF で両方に色がある(FT-2207)、(3) パノラマの表示で POI にカーソルを載せると名札、クリックで選んで名札が残り、仕切りの向こうの visibility_check の POI は
-// 描かず当たりにも使わない(FT-2209)、(4) 仕切りの無いサイトで印 2 の円盤へ半分かかる箱を置くと、遮蔽 ON で箱の面の上の円盤の画素は寄せ無しで隠れ当たらず、床の上は描かれる(FT-2210)、(5) パノラマの表示で選んだ 3D モデルのギズモをドラッグするとモデルが動き見回さない(FT-2211。2026-11-09 の不具合)、(6) パノラマの表示で写真の手前の 3D モデルをクリックで選び、仕切りの向こうのモデルは選ばない(FT-2212)、(7) パノラマの表示の再配置のモードでダブルクリック・Ctrl + 左クリックした床へモデルが移る(FT-2213)、(8) 再配置のモードのままパノラマの表示へ入れ、モードと印を当たりにしない扱いが入る前後で続く(FT-2214)、を見る。
+// 描かず当たりにも使わない(FT-2209)、(4) 仕切りの無いサイトで印 2 の円盤へ半分かかる箱を置くと、遮蔽 ON で箱の面の上の円盤の画素は寄せ無しで隠れ当たらず、床の上は描かれる(FT-2210)、(5) パノラマの表示で選んだ 3D モデルのギズモをドラッグするとモデルが動き見回さない(FT-2211。2026-11-09 の不具合)、(6) パノラマの表示で写真の手前の 3D モデルをクリックで選び、仕切りの向こうのモデルは選ばない(FT-2212)、(7) パノラマの表示の再配置のモードでダブルクリック・Ctrl + 左クリックした床へモデルが移る(FT-2213)、(8) 再配置のモードのままパノラマの表示へ入れ、モードと印を当たりにしない扱いが入る前後で続く(FT-2214)、(9) パノラマの表示で置いたスペースクリアの、移動・回転のギズモのドラッグ(FT-2215)・再配置のモードの Ctrl + 左クリックとダブルクリック(FT-2216)・形状編集の角・高さ・中点のハンドルのドラッグと Delete による頂点の削除(FT-2217)が点群の表示と同じく効き、その間は見回さない(2026-11-10 の不具合)、を見る。
 import { expect, test } from '@playwright/test';
 import type { PanoViewProbe } from '../src/shared/test-probe.ts';
 import { MAP_COLORS, MAP_SHIFT, MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
 import type { PoiCatalog } from './fake-ivion/poi.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
-import { boxGlb, chooseFile, probe as model3dProbe, project, readyGizmo } from './physics-helpers.ts';
+import { boxGlb, chooseFile, drag, probe as model3dProbe, project, readyGizmo } from './physics-helpers.ts';
+import { CORNER, HEIGHT, centerOf as hideCenter, ctrlClick, dragRingZ, handlePx, hv, mode as hideMode, mustSession, op, rectOf, session as hideSession } from './support/hide-volume.ts';
 import { AppHandle } from './support/app.ts';
 import { findCloudPixel, setPlacePosition } from './support/misc.ts';
 
@@ -618,4 +619,169 @@ test('FT-2214 再配置のモードのままパノラマの表示へ入れ、パ
   expect(Math.hypot(p.position![0]! - before[0]!, p.position![1]! - before[1]!), '再配置のモードの間に点群の表示の印のクリックで動く').toBeLessThan(0.01);
   expect((await model3dProbe(a)).mode).toBe('relocate');
   await a.shot('relocate-back-cloud');
+});
+
+/**
+ * パノラマの表示で床の点 p を右クリックし、「スペースクリアを追加」で置く(奥行きの画像の面の点。機能設計 §20.3.9)。置いた底面の中心を返す。
+ * 置いた直後は形状編集のモード。
+ */
+async function addClearInPano(a: AppHandle, p: [number, number, number]): Promise<readonly [number, number, number]> {
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  const at = await project(a, siteAt(...p));
+  expect(inside(at, view), `床の点 ${JSON.stringify(p)} が画面の外`).toBe(true);
+  await a.page.mouse.click(view.x + at!.x, view.y + at!.y, { button: 'right' });
+  await a.testId('view-menu-hide-volume').click();
+  await expect.poll(async () => (await hideSession(a))?.placed ?? null, { timeout: 15_000, message: 'パノラマの表示で置けない' }).toBe(true);
+  await a.page.waitForTimeout(300);
+  return hideCenter(a);
+}
+
+/** パノラマ 1 に入り、+x のやや下を向いて奥行きの画像が届くまで待つ(仕切りの無い地図棟)。 */
+async function openPanoForClear(caseId: string): Promise<AppHandle> {
+  const a = await openPartition(caseId, undefined, undefined);
+  await enterPano1(a);
+  await expect.poll(async () => (await panoProbe(a)).depthImageId, { message: '奥行きの画像が届かない' }).toBe(1);
+  return a;
+}
+
+/** パノラマの表示のまま 1 枚目のパノラマで向きが変わっていないこと。 */
+async function stillPano(a: AppHandle, look0: { yaw: number; pitch: number }, label: string): Promise<void> {
+  const p = await panoProbe(a);
+  expect(p.kind, `${label}: パノラマの表示を出た`).toBe('pano');
+  expect(p.currentId, `${label}: 別のパノラマへ移った`).toBe(1);
+  expect(p.look!.yaw, `${label}: 見回した(yaw)`).toBeCloseTo(look0.yaw, 6);
+  expect(p.look!.pitch, `${label}: 見回した(pitch)`).toBeCloseTo(look0.pitch, 6);
+}
+
+test('FT-2215 パノラマの表示 スペースクリアの移動のモードのギズモの Z・Y のハンドルのドラッグで立体が動き、回転のモードの輪のドラッグで回り、その間は見回さない', async () => {
+  test.setTimeout(6 * 60_000);
+  const a = await openPanoForClear('ft-2215');
+  await addClearInPano(a, [5.5, 4, 0]);
+  await hideMode(a, 'move');
+  await op(a, 'hide-volume-space-site').click();
+  await expect.poll(async () => (await hv(a)).gizmoHandles.length, { message: 'パノラマの表示でギズモの口が空' }).toBeGreaterThan(0);
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  const look0 = (await panoProbe(a)).look!;
+  const s0 = await mustSession(a);
+  const g0 = (await hv(a)).gizmoHandles;
+  console.log(`FT-2215: gizmo=${JSON.stringify(g0)} s0=${JSON.stringify(s0)} look0=${JSON.stringify(look0)}`);
+  const z = g0.find((h) => h.name === 'z')!;
+  expect(inside(z, view), 'Z のハンドルが画面の外').toBe(true);
+  await a.shot('pano-clear-gizmo-before');
+  // a. Z のハンドルを上へ 40 px。
+  await drag(a, z, { x: z.x, y: z.y - 40 }, 8);
+  await expect.poll(async () => (await mustSession(a)).bottom!, { message: 'Z のハンドルのドラッグで立体が上がらない' }).toBeGreaterThan(s0.bottom! + 0.05);
+  const s1 = await mustSession(a);
+  expect(s1.top! - s1.bottom!, '高さが変わった').toBeCloseTo(s0.top! - s0.bottom!, 3);
+  // 40 px の上へのドラッグで立体が飛ばない(底面の上がりは 1 m 未満で、xy は動かない)。
+  expect(s1.bottom! - s0.bottom!, 'Z のハンドルのドラッグで立体が飛んだ').toBeLessThan(1);
+  expect(Math.hypot(s1.vertices[0]![0]! - s0.vertices[0]![0]!, s1.vertices[0]![1]! - s0.vertices[0]![1]!), 'Z のハンドルのドラッグで xy が動いた').toBeLessThan(0.01);
+  await stillPano(a, look0, 'Z');
+  // b. Y のハンドル(+x を向いているので画面の左右に出る)を Y 軸の画面の向きへ 40 px。視線に沿う X 軸は画面でほとんど縮むので使わない。
+  const c1 = await hideCenter(a);
+  const g1 = (await hv(a)).gizmoHandles;
+  const yh = g1.find((h) => h.name === 'y')!;
+  const yc = g1.find((h) => h.name === 'center') ?? (await project(a, c1))!;
+  const len = Math.hypot(yh.x - yc.x, yh.y - yc.y);
+  expect(len, 'Y のハンドルが画面で中心に重なる').toBeGreaterThan(20);
+  await drag(a, yh, { x: yh.x + ((yh.x - yc.x) / len) * 40, y: yh.y + ((yh.y - yc.y) / len) * 40 }, 8);
+  await expect.poll(async () => (await hideCenter(a))[1] - c1[1], { message: 'Y のハンドルのドラッグで +y へ動かない' }).toBeGreaterThan(0.05);
+  const c2 = await hideCenter(a);
+  expect(Math.abs(c2[0] - c1[0]), 'Y のハンドルのドラッグで x が動いた').toBeLessThan(0.01);
+  expect(c2[1] - c1[1], 'Y のハンドルのドラッグで立体が飛んだ').toBeLessThan(1.5);
+  await stillPano(a, look0, 'Y');
+  await a.shot('pano-clear-gizmo-moved');
+  // c. 回転のモードで輪を 30° 分ドラッグする。
+  await hideMode(a, 'rotate');
+  await expect.poll(async () => (await hv(a)).gizmoHandles.some((h) => h.name === 'rz'), { message: '回転の輪の口が無い' }).toBe(true);
+  const t0 = rectOf((await mustSession(a)).vertices).theta;
+  await dragRingZ(a, 30);
+  const t1 = rectOf((await mustSession(a)).vertices).theta;
+  console.log(`FT-2215: s1=${JSON.stringify(s1)} c1=${JSON.stringify(c1)} c2=${JSON.stringify(c2)} c3=${JSON.stringify(await hideCenter(a))} theta ${t0} → ${t1}`);
+  expect(Math.abs(((t1 - t0 + 540) % 360) - 180), '輪のドラッグで回らない').toBeGreaterThan(10);
+  await stillPano(a, look0, 'rz');
+  await a.shot('pano-clear-gizmo-rotated');
+});
+
+test('FT-2216 パノラマの表示 スペースクリアの再配置のモードで写真の床を Ctrl + 左クリック・ダブルクリックすると立体がその位置へ移り、見回さない', async () => {
+  test.setTimeout(6 * 60_000);
+  const a = await openPanoForClear('ft-2216');
+  await addClearInPano(a, [5.5, 4, 0]);
+  await hideMode(a, 'relocate');
+  await op(a, 'hide-volume-reloc-limit-horizontal').click();
+  await expect(op(a, 'hide-volume-reloc-limit-horizontal')).toHaveAttribute('aria-pressed', 'true');
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  const look0 = (await panoProbe(a)).look!;
+  const t1 = await project(a, siteAt(5, 5.5, 0));
+  const t2 = await project(a, siteAt(5.5, 3, 0));
+  console.log(`FT-2216: t1=${JSON.stringify(t1)} t2=${JSON.stringify(t2)} c0=${JSON.stringify(await hideCenter(a))}`);
+  expect(inside(t1, view), '床の点 1 が画面の外').toBe(true);
+  expect(inside(t2, view), '床の点 2 が画面の外').toBe(true);
+  await a.shot('pano-clear-relocate-before');
+  // a. 床の (5, 5.5) を Ctrl + 左クリックする。
+  await ctrlClick(a, t1!);
+  await expect.poll(async () => Math.hypot((await hideCenter(a))[0] - (MAP_SHIFT[0] + 5), (await hideCenter(a))[1] - (MAP_SHIFT[1] + 5.5)), { message: 'Ctrl + 左クリックで床の位置へ移らない' }).toBeLessThan(0.1);
+  await stillPano(a, look0, 'Ctrl');
+  await a.shot('pano-clear-relocate-ctrl');
+  // b. 床の (5.5, 3) をダブルクリックする。
+  await a.page.mouse.dblclick(view.x + t2!.x, view.y + t2!.y);
+  await expect.poll(async () => Math.hypot((await hideCenter(a))[0] - (MAP_SHIFT[0] + 5.5), (await hideCenter(a))[1] - (MAP_SHIFT[1] + 3)), { message: 'ダブルクリックで床の位置へ移らない' }).toBeLessThan(0.1);
+  await stillPano(a, look0, 'dblclick');
+  console.log(`FT-2216: c2=${JSON.stringify(await hideCenter(a))}`);
+  await a.shot('pano-clear-relocate-double');
+});
+
+test('FT-2217 パノラマの表示 スペースクリアの形状編集で角・高さ・辺の中点のハンドルをドラッグして形が変わり、選んだ頂点を Delete で消せ、その間は見回さない', async () => {
+  test.setTimeout(6 * 60_000);
+  const a = await openPanoForClear('ft-2217');
+  const q = await addClearInPano(a, [5.5, 4, 0]);
+  expect((await mustSession(a)).mode).toBe('shape');
+  await expect.poll(async () => (await hv(a)).handles.length, { message: 'パノラマの表示でハンドルの口が空' }).toBeGreaterThan(0);
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  const look0 = (await panoProbe(a)).look!;
+  console.log(`FT-2217: q=${JSON.stringify(q)} handles=${JSON.stringify((await hv(a)).handles)}`);
+  await a.shot('pano-clear-shape-before');
+  // a. 角 (+,+) を (q.x + 1.5, q.y + 1.4) の床へ。
+  const corner = await handlePx(a, CORNER.pp);
+  const to = await project(a, [q[0] + 1.5, q[1] + 1.4, q[2]]);
+  expect(inside(to, view), '角の目標が画面の外').toBe(true);
+  await drag(a, corner, to!, 10);
+  await a.page.waitForTimeout(300);
+  const v1 = (await mustSession(a)).vertices;
+  console.log(`FT-2217: v1=${JSON.stringify(v1)}`);
+  expect(Math.hypot(v1[2]![0]! - (q[0] + 1.5), v1[2]![1]! - (q[1] + 1.4)), '角のドラッグで角が目標へ動かない').toBeLessThan(0.05);
+  expect(Math.hypot(v1[0]![0]! - (q[0] - 1), v1[0]![1]! - (q[1] - 1)), '対角の角が動いた').toBeLessThan(0.01);
+  await stillPano(a, look0, '角');
+  // b. 高さのハンドルを上へ 30 px。
+  const top0 = (await mustSession(a)).top!;
+  const h = await handlePx(a, HEIGHT);
+  await drag(a, h, { x: h.x, y: h.y - 30 }, 8);
+  await expect.poll(async () => (await mustSession(a)).top!, { message: '高さのハンドルのドラッグで上面が上がらない' }).toBeGreaterThan(top0 + 0.05);
+  const sh = await mustSession(a);
+  // 30 px の上へのドラッグで立体が飛ばない(上面の上がりは 1 m 未満で、底面と頂点は動かない)。
+  expect(sh.top! - top0, '高さのハンドルのドラッグで上面が飛んだ').toBeLessThan(1);
+  expect(sh.bottom, '高さのハンドルのドラッグで底面が動いた').toBeCloseTo(q[2], 6);
+  expect(sh.vertices, '高さのハンドルのドラッグで頂点が動いた').toEqual(v1);
+  await stillPano(a, look0, '高さ');
+  await a.shot('pano-clear-shape-rect');
+  // c. 多角形にして辺の中点 0 を外へドラッグすると頂点が 5 個になり、その頂点を選んだまま Delete で 4 個に戻る。
+  await op(a, 'hide-volume-convert-polygon').click();
+  await expect.poll(async () => (await mustSession(a)).shape).toBe('polygon');
+  await expect.poll(async () => (await hv(a)).handles.filter((x) => x.kind === 'mid').length, { message: '中点のハンドルの口が空' }).toBeGreaterThan(0);
+  const mid = await handlePx(a, { kind: 'mid', index: 0 });
+  const s2 = await mustSession(a);
+  const out = await project(a, [(s2.vertices[0]![0]! + s2.vertices[1]![0]!) / 2, (s2.vertices[0]![1]! + s2.vertices[1]![1]!) / 2 - 0.5, q[2]]);
+  expect(inside(out, view), '中点の目標が画面の外').toBe(true);
+  await drag(a, mid, out!, 10);
+  await expect.poll(async () => (await mustSession(a)).vertices.length, { message: '中点のドラッグで頂点が増えない' }).toBe(5);
+  const s3 = await mustSession(a);
+  expect(s3.selected, '足した頂点が選ばれない').not.toBeNull();
+  await stillPano(a, look0, '中点');
+  await a.shot('pano-clear-shape-mid');
+  await a.page.keyboard.press('Delete');
+  await expect.poll(async () => (await mustSession(a)).vertices.length, { message: 'Delete で選んだ頂点が消えない' }).toBe(4);
+  const p = await panoProbe(a);
+  console.log(`FT-2217: s3=${JSON.stringify(s3)} s4=${JSON.stringify(await mustSession(a))} active=${await a.page.evaluate(() => document.activeElement?.tagName ?? null)}`);
+  expect(p.kind, 'Delete でパノラマの表示を出た').toBe('pano');
+  await a.shot('pano-clear-shape-delete');
 });

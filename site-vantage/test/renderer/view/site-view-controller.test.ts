@@ -21,7 +21,7 @@ import { boxCorners, fitBoxDistance, fitBoxView } from '../../../src/renderer/vi
 import { orbitKeeping, orbitView, orbitToCamera } from '../../../src/renderer/view/orbit-camera.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
 import { ORTHO_INITIAL_MPP, depthMatchingMpp, orthoDistanceMatching, viewDirection } from '../../../src/renderer/view/cloud-camera.ts';
-import { SiteViewController, type PoiPointerEvent, type SiteViewDeps, type ViewEnginePort, combineClaims } from '../../../src/renderer/view/site-view-controller.ts';
+import { SiteViewController, type PoiPointerEvent, type SiteHideSession, type SiteModel3d, type SiteViewDeps, type ViewEnginePort, combineClaims } from '../../../src/renderer/view/site-view-controller.ts';
 import { POI_RENDER_ORDER, PoiLayer } from '../../../src/renderer/view/poi-layer.ts';
 import { PANO_MODEL_OCCLUDE_BIAS_M } from '../../../src/renderer/view/mark-occlusion.ts';
 import type { PointerClaim } from '../../../src/renderer/view/cloud-navigator.ts';
@@ -1915,5 +1915,70 @@ describe('UT-7465 dblclick の列・包み・useHideSession・placeViewAt', () =
     g.c.fitSphere(target, 1);
     expect(re2).toHaveBeenCalledTimes(re.mock.calls.length);
     expect(g.c.userMoved).toBe(true);
+  });
+});
+
+describe('UT-7494 panoClaim はスペースクリアのセッションの持ち手を 3D モデルのギズモの持ち手より先に問う列で、どちらかを載せている間だけ渡し、ナビゲータの列には入れない(詳細設計 §21.4.4・§62.18)', () => {
+  /** 実物の口(SiteModel3d)から型を取った 3D モデルの層の偽。gizmoClaim だけを記録する。 */
+  const model3dOf = (gizmo: PointerClaim): SiteModel3d => ({
+    before: claimOf('before', false, []),
+    after: claimOf('after', false, []),
+    gizmoClaim: gizmo,
+    panoClick: () => undefined,
+    pickable: { pick: () => null },
+    bounds: () => null,
+    beforeRender: () => undefined,
+    viewChanged: () => undefined,
+    cursor: () => '',
+  });
+  const hideOf = (claim: PointerClaim): SiteHideSession => ({ ...claim, active: () => true, placing: () => false, cursor: () => '' });
+  it('a. どちらも無ければ null、セッションだけでも渡し、外すと null に戻る', () => {
+    const h = cropHarness();
+    expect(h.c.panoClaim).toBeNull();
+    const off = h.c.useHideSession(hideOf(claimOf('hide', true, [])));
+    const claim = h.c.panoClaim;
+    expect(claim).not.toBeNull();
+    expect(h.c.pointerClaims).not.toContain(claim);
+    off();
+    expect(h.c.panoClaim).toBeNull();
+  });
+  it('b. 押下はセッション → 3D モデルのギズモの順に問い、取った持ち手へ移動・離す・取り消しを渡す', () => {
+    for (const [hideTakes, modelTakes, expected] of [
+      [true, true, ['hide.down', 'hide.move', 'hide.up']],
+      [false, true, ['hide.down', 'gizmo.down', 'gizmo.move', 'gizmo.up']],
+      [false, false, ['hide.down', 'gizmo.down']],
+    ] as const) {
+      const log: string[] = [];
+      const h = cropHarness();
+      // 載せる順はアプリ(viewport.ts)と同じく 3D モデルが先、セッションが後。
+      h.c.useModel3d(model3dOf(claimOf('gizmo', modelTakes, log)));
+      h.c.useHideSession(hideOf(claimOf('hide', hideTakes, log)));
+      const claim = h.c.panoClaim!;
+      if (claim.down(1, 2, 0, LEFT)) {
+        claim.move(3, 4);
+        claim.up(3, 4, 1);
+      }
+      expect(log).toEqual(expected);
+    }
+  });
+  it('c. ホバーは両方へ、キー・dblclick は先から問い、セッションを外すと 3D モデルのギズモだけが残る', () => {
+    const log: string[] = [];
+    const h = cropHarness();
+    h.c.useModel3d(model3dOf(claimOf('gizmo', false, log)));
+    const hide = { ...claimOf('hide', false, log), key: (code: string) => (log.push(`hide.key ${code}`), code === 'Delete'), dblclick: () => (log.push('hide.dblclick'), true) };
+    const off = h.c.useHideSession(hideOf(hide));
+    const claim = h.c.panoClaim!;
+    claim.hover(5, 6);
+    expect(log).toEqual(['hide.hover', 'gizmo.hover']);
+    log.length = 0;
+    expect(claim.key('Delete')).toBe(true);
+    expect(log).toEqual(['hide.key Delete']);
+    expect(claim.dblclick!(5, 6)).toBe(true);
+    off();
+    log.length = 0;
+    const rest = h.c.panoClaim!;
+    expect(rest).not.toBeNull();
+    rest.down(1, 2, 0, LEFT);
+    expect(log).toEqual(['gizmo.down']);
   });
 });

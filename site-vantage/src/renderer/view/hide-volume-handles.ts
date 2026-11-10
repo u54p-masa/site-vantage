@@ -393,7 +393,8 @@ export interface HideSessionInputDeps {
   size(): { readonly width: number; readonly height: number };
   pickQuery(x: number, y: number): PickQuery | null;
   project(p: Vec3): { readonly x: number; readonly y: number } | null;
-  readonly cloudPickable: Pickable;
+  /** 拾う地の源(SiteViewController.groundPickable: 点群の表示は点群、パノラマの表示は今のパノラマの奥行きの画像の面)。呼ぶたびに読む。 */
+  groundPickable(): Pickable;
   drawnNodes(): readonly DrawnNode[];
   readonly gizmo: TransformGizmo;
   readonly layer: Pick<HideHandleLayer, 'update'>;
@@ -574,7 +575,7 @@ export class HideSessionInput implements PointerClaim {
     const s = this.#deps.session();
     if (s === null || s.shape !== null || press.button !== 0) return;
     const query = this.#deps.pickQuery(x, y);
-    const hit = query === null ? null : pickNearest([this.#deps.cloudPickable], query);
+    const hit = query === null ? null : pickNearest([this.#deps.groundPickable()], query);
     if (hit !== null) this.#deps.place(hit.point);
   }
 
@@ -781,14 +782,14 @@ export class HideSessionInput implements PointerClaim {
 
   // ---- 再配置(§62.17.3)----
 
-  /** 再配置: 点群の拾えた点へ基準点を合わせる。拾えたら真(形が変わらなくても)。 */
+  /** 再配置: 地の源(点群か、パノラマの表示は奥行きの画像の面)の拾えた点へ基準点を合わせる。拾えたら真(形が変わらなくても)。 */
   #relocateAt(x: number, y: number): boolean {
     const s = this.#deps.session();
     const shape = s?.shape ?? null;
     if (s === null || shape === null) return false;
     const query = this.#deps.pickQuery(x, y);
     if (query === null) return false;
-    const hit = pickNearest([this.#deps.cloudPickable], query);
+    const hit = pickNearest([this.#deps.groundPickable()], query);
     if (hit === null) return false;
     // 平行投影の光線の起点は視点の後ろへ下げてあるので、距離の上限は透視のときだけ見る。
     const ray = query.ray;
@@ -796,8 +797,12 @@ export class HideSessionInput implements PointerClaim {
     const settings = { ...s.relocation, levelHorizontal: false };
     let normal: Vec3 | null = null;
     if (settings.limit === 'horizontal' && settings.alignToFace) {
-      normal = fitPlaneAt(this.#deps.drawnNodes(), query, hit.point).normal;
-      if (normal === null) this.#deps.planeFitFailed();
+      // パノラマの奥行きの画像の面は法線を持つのでそれを使い、点群の当たりだけ面を当てはめる(3D モデルの再配置と同じ)。
+      if (hit.source !== 'cloud') normal = hit.normal ?? null;
+      else {
+        normal = fitPlaneAt(this.#deps.drawnNodes(), query, hit.point).normal;
+        if (normal === null) this.#deps.planeFitFailed();
+      }
     }
     const point = { x: hit.point[0], y: hit.point[1], z: hit.point[2] };
     const plan = relocationPlan(relocationTarget(shape), point, settings, normal === null ? null : { x: normal[0], y: normal[1], z: normal[2] });

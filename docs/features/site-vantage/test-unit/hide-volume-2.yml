@@ -322,7 +322,7 @@ cases:
     design_ref: "detailed-design.md §62.17.3"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "矩形 中心 (0, 0)・幅 4・奥行 2・角 0・底面 1・上面 3 の再配置のモード。偽の cloudPickable が当たり (10, 5, 2)・法線 (0, 0, 1) を返す a. pivot 'origin' で Ctrl + 左の down を、limit 既定(垂直のみ)と 'horizontal'(水平のみ)で b. limit 既定・pivot 'top' で dblclick c. limit 'horizontal'・pivot 'pos-x'・alignToFace 真で法線 (0, 1, 0) の当たり d. 当たりなし e. limit 'horizontal'・fitPlaneAt が null で alignToFace 真"
+    input: "矩形 中心 (0, 0)・幅 4・奥行 2・角 0・底面 1・上面 3 の再配置のモード。偽の地の源(groundPickable() が返す点群の Pickable)が当たり (10, 5, 2)・法線 (0, 0, 1) を返す a. pivot 'origin' で Ctrl + 左の down を、limit 既定(垂直のみ)と 'horizontal'(水平のみ)で b. limit 既定・pivot 'top' で dblclick c. limit 'horizontal'・pivot 'pos-x'・alignToFace 真で法線 (0, 1, 0) の当たり d. 当たりなし e. limit 'horizontal'・fitPlaneAt が null で alignToFace 真"
     expected: "a. 既定は Z だけ(中心 (0, 0) のまま・底面 2・上面 4)、水平のみは X・Y だけ(中心 (10, 5)・底面 1・上面 3) b. 底面 0・上面 2 c. 向きが Z 軸まわりだけ変わり(relocationPlan の角を rotateHideShape で当てた値)、回した後の +X の面の中心が (10, 5, 2)、高さ 2・isHideRect 真 d. setShape を呼ばず偽 e. planeFitFailed を 1 回、向きを変えずに移動だけを当てる(中心 (10, 5))。どれも levelHorizontal は偽で渡る"
     note: "2026-11-09: 拾う源を点群だけにし、回してから基準点を求め直す mmview2 の手順に揃えた(詳細設計 §62.17.3)。押下の時点と dblclick の受けは UT-7454・UT-7455"
 

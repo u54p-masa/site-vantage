@@ -213,8 +213,9 @@ export class SiteViewController {
   /** 持ち手の列(3D モデルの先・クロップの取っ手・計測・3D モデルの後)。navigator が呼ぶたびに読む。 */
   readonly #claims: PointerClaim[];
   #model3d: SiteModel3d | null = null;
-  /** パノラマの表示の持ち手(3D モデルのギズモをカーソルを当て直す包みで。詳細設計 §21.4.4)。 */
-  #panoClaim: PointerClaim | null = null;
+  /** パノラマの表示の持ち手の列(スペースクリアのセッション > 3D モデルのギズモ。どれもカーソルを当て直す包みで。詳細設計 §21.4.4)と、それを先から問う 1 つの持ち手。 */
+  readonly #panoClaims: PointerClaim[] = [];
+  readonly #panoClaim: PointerClaim = combineClaims(this.#panoClaims);
   /** 描画の持ち手(詳細設計 §69.9)。 */
   #draw: (PointerClaim & { cursor(): string }) | null = null;
   /** スペースクリアのセッションの持ち手(詳細設計 §62.18)。 */
@@ -426,11 +427,12 @@ export class SiteViewController {
   }
 
   /**
-   * パノラマの表示で押下を先に問う持ち手(詳細設計 §21.4.4)。3D モデルの層を載せていればそのギズモの持ち手(カーソルを当て直す包み)、無ければ null。
+   * パノラマの表示で押下を先に問う持ち手(詳細設計 §21.4.4)。スペースクリアのセッションの持ち手と 3D モデルのギズモの持ち手(どれもカーソルを当て直す包み)を
+   * 点群の表示と同じ順(セッションが先。§62.18)で問う列で、どちらも載せていなければ null。
    * パノラマの表示の間はナビゲータが入力を受けないので、PanoViewController が押下を見回し・クリックにする前にこれへ渡す(§21.4.3)。
    */
   get panoClaim(): PointerClaim | null {
-    return this.#panoClaim;
+    return this.#panoClaims.length === 0 ? null : this.#panoClaim;
   }
 
   /**
@@ -501,12 +503,14 @@ export class SiteViewController {
     const before = this.#cursorAfter(model3d.before);
     this.#claims.unshift(before);
     this.#claims.push(model3d.after);
-    this.#panoClaim = model3d.gizmoClaim === undefined ? null : this.#cursorAfter(model3d.gizmoClaim);
+    const gizmo = model3d.gizmoClaim === undefined ? null : this.#cursorAfter(model3d.gizmoClaim);
+    if (gizmo !== null) this.#panoClaims.push(gizmo);
     this.refreshFar();
     return () => {
       if (this.#model3d !== model3d) return;
       this.#model3d = null;
-      this.#panoClaim = null;
+      const gi = gizmo === null ? -1 : this.#panoClaims.indexOf(gizmo);
+      if (gi >= 0) this.#panoClaims.splice(gi, 1);
       for (const c of [before, model3d.after]) {
         const i = this.#claims.indexOf(c);
         if (i >= 0) this.#claims.splice(i, 1);
@@ -533,12 +537,14 @@ export class SiteViewController {
 
   /**
    * スペースクリアのセッションの持ち手を載せる(詳細設計 §62.18): 持ち手の列の先頭に置き(描画とセッションは同時に無い)、カーソルを当て直すよう包む。
-   * セッションの間はクロップの取っ手を問わない(列のクロップを、active() が真の間は down で偽を返す包みに替える)。外す関数を返す。
+   * セッションの間はクロップの取っ手を問わない(列のクロップを、active() が真の間は down で偽を返す包みに替える)。
+   * 同じ包みをパノラマの表示の持ち手の列(panoClaim)の先頭にも入れる(3D モデルのギズモより先。§21.4.4)。外す関数を返す。
    */
   useHideSession(hide: SiteHideSession): () => void {
     this.#hide = hide;
     const claim = this.#cursorAfter(hide);
     this.#claims.unshift(claim);
+    this.#panoClaims.unshift(claim);
     const crop: PointerClaim = this.crop;
     const quiet: PointerClaim = {
       down: (x, y, time, press) => !hide.active() && crop.down(x, y, time, press),
@@ -560,6 +566,8 @@ export class SiteViewController {
     return () => {
       const i = this.#claims.indexOf(claim);
       if (i >= 0) this.#claims.splice(i, 1);
+      const pi = this.#panoClaims.indexOf(claim);
+      if (pi >= 0) this.#panoClaims.splice(pi, 1);
       const qi = this.#claims.indexOf(quiet);
       if (qi >= 0) this.#claims[qi] = crop;
       if (this.#hide === hide) this.#hide = null;

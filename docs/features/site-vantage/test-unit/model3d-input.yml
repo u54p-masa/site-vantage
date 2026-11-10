@@ -455,7 +455,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/pano-cursor.test.ts
     implemented: true
     input: "原文"
-    expected: "押下はメニューを閉じる分岐の後・右ボタンの menuPress の前に panoClaim.down(ボタン・Shift・Ctrl か Meta・Alt・ポインタの番号)を問い、真なら claimed に持って返る。claimed の間は移動・離す・取り消しを先に渡し、Escape はドラッグ中なら cancel だけで back しない。押していない移動は canvas の上で hover(x, y)、外で hover(null, null)。SiteViewController は gizmoClaim を #cursorAfter で包んで持つ"
+    expected: "押下はメニューを閉じる分岐の後・右ボタンの menuPress の前に panoClaim.down(ボタン・Shift・Ctrl か Meta・Alt・ポインタの番号)を問い、真なら claimed に持って返る。claimed の間は移動・離す・取り消しを先に渡し、Escape はドラッグ中なら cancel だけで back しない。押していない移動は canvas の上で hover(x, y)、外で hover(null, null)。SiteViewController は gizmoClaim を #cursorAfter で包んでパノラマの表示の持ち手の列 #panoClaims へ入れる(スペースクリアのセッションとの順は UT-7494)"
 
   - id: UT-1538
     type: blackbox
