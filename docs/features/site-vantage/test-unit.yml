@@ -143,7 +143,7 @@ meta:
     - test-unit/measure-tool.yml        # 計測の操作: 状態機械・ポインタとキー・視点を当てる(帯は UT-1125〜UT-1149 / UT-W703・UT-W705〜UT-W709。UT-1180〜UT-1184 を受ける)
     - test-unit/measure-data.yml        # 計測の検証・保存・IPC・サービス・断面・コントローラ・試験の口(帯は UT-1150〜UT-1199 / UT-W710〜UT-W719)
     - test-unit/poi.yml                 # POI の表示(帯は UT-600〜UT-799 / UT-W300〜UT-W349)
-    # 3D モデルの配置とライブラリ(詳細設計 §14)の帯は UT-1200〜UT-1599 / UT-W800〜UT-W899。UT-1530(model3d-ipc.yml)・UT-1531〜UT-1537(model3d-input.yml)・UT-1570〜UT-1590(model3d-ui.yml)は使用済み。UT-1538〜UT-1569・UT-1591〜UT-1599・UT-W890〜UT-W899 は予備
+    # 3D モデルの配置とライブラリ(詳細設計 §14)の帯は UT-1200〜UT-1599 / UT-W800〜UT-W899。UT-1530(model3d-ipc.yml)・UT-1531〜UT-1541(model3d-input.yml)・UT-1570〜UT-1590(model3d-ui.yml)は使用済み。UT-1542〜UT-1569・UT-1591〜UT-1599・UT-W890〜UT-W899 は予備
     - test-unit/model3d-contract.yml    # 保存先の口の共通の試験(帯は UT-1200〜UT-1239 / UT-W800〜UT-W809)
     - test-unit/model3d-local.yml       # ローカルの保存先の書き込み・版・パスの守り・準備と公開と回収(帯は UT-1240〜UT-1258 / UT-W810〜UT-W819)
     - test-unit/model3d-local-2.yml     # ローカルの記録と目録・監視・状態と容量、保存先の表・資格情報・設定(帯は UT-1259〜UT-1299 / UT-W820〜UT-W829)

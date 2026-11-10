@@ -436,7 +436,7 @@ describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の j
     expect(svc).toMatch(/useHideSession\(hide: SiteHideSession\): \(\) => void \{[\s\S]*?this\.#claims\.unshift\(claim\);[\s\S]*?down: \(x, y, time, press\) => !hide\.active\(\) && crop\.down\(x, y, time, press\),/);
     expect(svc).toContain('if (this.#hide?.placing() === true) return;');
     const pano = read('view/pano-view-controller.ts');
-    expect(pano).toContain("else if (id === null && this.#deps.events.surfaceClick?.(x, y, this.#hitAt(x, y)) !== true) this.#deps.events.poiPointer?.({ kind: 'click', x, y });");
+    expect(pano).toContain("if (this.#deps.events.surfaceClick?.(x, y, this.#hitAt(x, y)) !== true) this.#deps.events.poiPointer?.({ kind: 'click', x, y });");
   });
 });
 

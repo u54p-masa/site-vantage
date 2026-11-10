@@ -136,6 +136,8 @@ export interface SiteModel3d {
   readonly after: PointerClaim;
   /** パノラマの表示で押下を先に問う持ち手(ギズモのハンドルの左の押下だけを受ける。詳細設計 §21.4.4)。無ければパノラマの表示はギズモを受けない。 */
   readonly gizmoClaim?: PointerClaim;
+  /** パノラマの表示の、印に当たらない左クリック(選択・ダブルクリックの再配置。詳細設計 §14.7.1)。 */
+  panoClick(x: number, y: number, time: number): void;
   /** メッシュの拾う源。 */
   readonly pickable: Pickable;
   /** 表示中のモデルの世界の箱の和(無ければ null)。 */
@@ -264,6 +266,14 @@ export class SiteViewController {
   #poiKeyStale = true;
   /** パノラマの表示の間の POI の隠れ(今のパノラマの奥行き。visibility_check の印だけに当てる。詳細設計 §21.4.16)。 */
   #panoHidden: ((p: Vec3) => boolean) | null = null;
+  /** パノラマの表示の画面の点の奥行きの画像の面(setPanoSurface)。 */
+  #panoSurface: ((x: number, y: number) => { readonly point: Vec3; readonly normal: Vec3 } | null) | null = null;
+  readonly #panoGround: Pickable = {
+    pick: (query) => {
+      const s = this.#panoSurface?.(query.x, query.y) ?? null;
+      return s === null ? null : { point: s.point, depth: pickDepth(query, s.point), source: 'pano', normal: s.normal };
+    },
+  };
   #poiListener: (event: PoiPointerEvent) => void = () => undefined;
   readonly #panoMarkers: PanoMarkers;
   #panos: readonly PanoMarkerDraw[] = [];
@@ -420,6 +430,33 @@ export class SiteViewController {
    */
   get panoClaim(): PointerClaim | null {
     return this.#panoClaim;
+  }
+
+  /**
+   * パノラマの表示の、印に当たらない 3 px 以内の左クリック(詳細設計 §21.4.4)。PanoViewController が面のクリック・POI のクリックより先に呼ぶ(§21.4.3)。
+   * パノラマの表示でない・3D モデルの層が無ければ何もしない。
+   */
+  panoClick(x: number, y: number, time: number): void {
+    if (!this.#panoOn) return;
+    this.#model3d?.panoClick(x, y, time);
+  }
+
+  /** 点がパノラマの表示の今のパノラマの奥行きの画像で隠れるか(パノラマの表示でない・奥行きが無ければ偽。3D モデルのクリックの選択の当たり。§21.4.4)。 */
+  panoHides(p: Vec3): boolean {
+    return this.#panoOn && this.#panoHidden?.(p) === true;
+  }
+
+  /** パノラマの表示の画面の点の奥行きの画像の面(PanoViewController.surfaceAt。null で無し。§21.4.4)。 */
+  setPanoSurface(fn: ((x: number, y: number) => { readonly point: Vec3; readonly normal: Vec3 } | null) | null): void {
+    this.#panoSurface = fn;
+  }
+
+  /**
+   * 再配置が拾う地の源(§21.4.4): 点群の表示は点群(cloudPickable)、パノラマの表示は今のパノラマの奥行きの画像の面(当たりの種類は pano、法線はその面の法線、
+   * 奥行きは視線の向きの奥行きで、メッシュの当たりと比べられる)。奥行きの値が無い方向は当たり無し。
+   */
+  get groundPickable(): Pickable {
+    return this.#panoOn ? this.#panoGround : this.cloudPickable;
   }
 
   /** 持ち手の列(試験で並びを確かめる)。 */

@@ -227,3 +227,49 @@ cases:
       - "ドラッグの途中と離した後の look の yaw・pitch が押す前と同じ(見回さない)。"
       - "ハンドルの外のドラッグの後の yaw が押す前から 1° を超えて変わる(見回しは今までどおり)。"
     cleanup: "§2.6"
+
+  - id: FT-2212
+    title: パノラマの表示で、写真の手前に見える 3D モデルを左クリックすると選ばれて操作パネルとギズモが出て向きが変わらず、仕切りの向こうのモデルと何も無い所のクリックでは選択が変わらない
+    origin: agent
+    status: active
+    priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    req_ref: "AC-1610, AC-646"
+    design_ref: "functional-design.md §20.3.5, §13.11.2、detailed-design.md §21.4.3, §21.4.4, §14.7.1"
+    precondition: "接続先: 偽。仕切りの地図棟(§2.12。仕切りは x = 7.5)を開き、落ち着くまで待つ。"
+    steps:
+      - "3D 表示を右クリックし、「3D モデルを追加」(view-menu-load)で辺 2 m の直方体の GLB(FT-2210 と同じ)を選び、題 front で中心を部屋の (6, 2.5, 1)(仕切りの手前)に置く。同じく題 back で中心を (9.5, 6, 1)(仕切りの向こう)に置く。"
+      - "区画 models を開き、front の行を選んでロックを外し(model3d-ops-lock)、移動のモード(model3d-mode-move)にし、back の行を選ぶ。"
+      - "markers のパノラマ 1 をクリックして撮影位置へ動き、view-kind-pano で入り、ドラッグで向きを yaw -10°・pitch -10° にして、口 V の depthImageId が 1 になるまで待つ。front の手前の面の点 (5, 2.5, 1.2)・back の手前の面の点 (8.5, 6, 1.2)・仕切りの上の方の点 (7.5, 4.5, 2.6) の画面の位置を読み、口 V の look を読み、画面を残す。"
+      - "front の面の点を左クリックし、3D モデルの口の selectedId と gizmoHandles、model3d-ops-title、口 V を読み、画面を残す。"
+      - "back の面の点を左クリックし、selectedId を読む。続けて仕切りの上の方の点を左クリックし、selectedId と口 V を読み、画面を残す。"
+    expected:
+      - "3 つの点が 3D 表示の中にある。"
+      - "front のクリックの後、selectedId が front、model3d-ops-title に front、gizmoHandles が空でない。kind は pano、currentId は 1、look の yaw・pitch はクリックの前と同じ。"
+      - "back の面(写真の上に描かれている)のクリックの後も selectedId は front のまま(奥行きの画像で仕切りの向こうになる所は当たりにしない)。"
+      - "何も無い所のクリックの後も selectedId は front のまま(外さない)。kind は pano、look の yaw は前と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-2213
+    title: パノラマの表示の再配置のモードで、写真の床をダブルクリック・Ctrl + 左クリックすると選んだモデルがその床の位置へ移り、向きが変わらない
+    origin: agent
+    status: active
+    priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    req_ref: "AC-1611, AC-205"
+    design_ref: "functional-design.md §20.3.5, §13.19.3、detailed-design.md §21.4.3, §21.4.4, §14.7.1"
+    precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "3D 表示を右クリックし、「3D モデルを追加」(view-menu-load)で辺 2 m の直方体の GLB(FT-2210 と同じ)を選び、題 box2 で中心を部屋の (7, 4, 1) に置く。"
+      - "区画 models を開き、その行を選んでロックを外し、移動のモードにする。"
+      - "markers のパノラマ 1 をクリックして撮影位置へ動き、view-kind-pano で入って +x のやや下を向く(再配置のモードの間はパノラマの表示へ入れないため、入ってから再配置にする)。"
+      - "再配置のモード(model3d-mode-relocate)にし、移動制限を水平のみ(model3d-reloc-limit-horizontal)にし、口 V の depthImageId が 1 になるまで待つ。床の点 (5.5, 3, 0)・(5, 5.5, 0) の画面の位置と口 V の look を読み、画面を残す。"
+      - "床の点 (5.5, 3, 0) をダブルクリックし、行の position と口 V を読み、画面を残す。"
+      - "Ctrl を押したまま床の点 (5, 5.5, 0) を左クリックし、行の position・unsaved と口 V を読み、画面を残す。"
+    expected:
+      - "2 つの床の点が 3D 表示の中にある。"
+      - "ダブルクリックの後、position の xy が床の点 (5.5, 3) から 0.1 m 以内。kind は pano、currentId は 1、look の yaw・pitch は前と同じ。"
+      - "Ctrl + 左クリックの後、position の xy が床の点 (5, 5.5) から 0.1 m 以内で unsaved が真。kind は pano、currentId は 1、look の yaw・pitch は前と同じ(押して離すまで見回さない)。"
+    cleanup: "§2.6"
