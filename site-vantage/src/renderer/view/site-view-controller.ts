@@ -636,6 +636,15 @@ export class SiteViewController {
     return query === null ? null : pickNearest(this.pickables(), query);
   }
 
+  /**
+   * 置き場所を拾う(地の源 groundPickable と、載せていれば 3D モデルのメッシュのうち奥行きの最も小さいもの。ライブラリのドロップ。詳細設計 §14.6.3)。
+   * パノラマの表示の間は隠した点群ではなく今のパノラマの奥行きの画像の面で拾い、その方向に値が無ければ当たり無し(§21.4.4)。
+   */
+  groundPickAt(x: number, y: number): PickHit | null {
+    const query = this.pickQuery(x, y);
+    return query === null ? null : pickNearest(this.#model3d === null ? [this.groundPickable] : [this.groundPickable, this.#model3d.pickable], query);
+  }
+
   /** サイト座標の点の画面の px(視点が無い・近平面より手前なら null。試験の口 project に使う)。 */
   projectPoint(p: Vec3): { readonly x: number; readonly y: number } | null {
     if (this.navigator.camera === null) return null;

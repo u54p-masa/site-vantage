@@ -288,7 +288,8 @@ export class PanoViewController {
 - `panoClick(x, y, time): void`: パノラマの表示の、印に当たらない 3 px 以内の左クリック(§21.4.3 が呼ぶ)。`panoOn` でなければ何もせず、3D モデルの層を載せていればその `panoClick(x, y, time)`(`SiteModel3d` の口。§14.7.1)へ渡す。
 - `panoHides(p: Vec3): boolean`: `panoOn` の間だけ `#panoHidden?.(p, PANO_MODEL_OCCLUDE_BIAS_M) === true`(`setPanoHidden` で受けた今のパノラマの奥行きの隠れ。POI の visibility_check と同じ `PanoViewController.panoHidden` に、3D モデルを描く側の奥行きの球と同じ寄せ 0.1 m を渡す。§21.4.19)。奥行きが届いていない・その方向に値が無いときは偽。3D モデルのクリックの選択の当たりを外すのに使う(§14.7.1)。
 - `setPanoSurface(fn)`: 画面の点の奥行きの画像の面(`{ point, normal } | null`)を返す関数。Viewport が `(x, y) => pano.surfaceAt(x, y)` を渡す(§21.4.18)。
-- `get groundPickable(): Pickable`: 再配置が拾う地の源。点群の表示の間は `cloudPickable`、`panoOn` の間は `setPanoSurface` の面を `{ point, depth: pickDepth(query, point), source: 'pano', normal }` で返す口(問いの `x`・`y` の面。奥行きは視線の向きの奥行きでメッシュの当たりと比べられる。面が無ければ null)。
+- `groundPickAt(x, y): PickHit | null`: ライブラリのドロップの置き場所(§14.6.3)。`pickQuery(x, y)` の問いを `pickNearest([groundPickable, model3d.pickable])`(3D モデルの層が無ければ `[groundPickable]`)に問う。視点が無ければ null。`pickAt` は今までどおり点群とメッシュに問う(計測などはパノラマの表示の間に使わない)。
+- `get groundPickable(): Pickable`: 再配置とライブラリのドロップが拾う地の源。点群の表示の間は `cloudPickable`、`panoOn` の間は `setPanoSurface` の面を `{ point, depth: pickDepth(query, point), source: 'pano', normal }` で返す口(問いの `x`・`y` の面。奥行きは視線の向きの奥行きでメッシュの当たりと比べられる。面が無ければ null)。
 - `setLook(cam)`: `navigator.set(cam)` と `#userMoved = true`。
 
 #### 21.4.5. `PanoViewService`

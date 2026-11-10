@@ -508,3 +508,29 @@ cases:
     implemented: true
     input: "モデル M(選ぶ)・N を置き、setPanoMode(true)・setPanoSurface(視線 (0, 1, -0.5) の上の点・法線 +z)とし、a. 再配置のモードの外で panoClaim に Ctrl + 左を押す b. 再配置のモードで Ctrl + 左を (100, 150) で押して離す c. 面を y = 6 の点にして 200 ms・1 px 違いの 2 回の panoClick d. 面を null にして 2 回の panoClick e. N の上を 1 回 panoClick して時計を進める"
     expected: "a. 受けず idle b. 受けて relocateHold、離すと idle で M が (0, 4) へ動いて未保存 c. 1 回目の後は clickWait、2 回目で idle になり M の y が 6、選択は M のまま d. 動かない e. 時計の前は M、時間切れで N を選ぶ"
+
+  - id: UT-1565
+    type: blackbox
+    title: "groundPickAt は地の源(点群の表示は点群、パノラマの表示は奥行きの画像の面)と 3D モデルのメッシュのうち奥行きの小さいものを返し、パノラマの表示では隠した点群を拾わず、面が無ければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の groundPickAt"
+    design_ref: "detailed-design.md §21.4.4、detailed-design.md §14.6.3、functional-design.md §20.3.5"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "視点を置き、cloudPickable.pick を点群の当たり(奥行き 3)に差し替え、setPanoSurface に (6, 7, 0)・法線 +z を返す関数を渡して、a. 点群の表示で (120, 60) を問う b. setPanoMode(true) で同じ点を問う c. 面を null にする d. 面より 1 m 手前のメッシュの当たりを返す 3D モデルの層を載せる e. メッシュを面より 1 m 奥にする"
+    expected: "a. 点群の当たり(pickAt と同じ)で面を問わない b. 面を (120, 60) で問い、source pano・点 (6, 7, 0)・法線 +z・奥行きは pickDepth の値。pickAt は点群の当たりのまま c. null d. メッシュの当たり e. pano の当たり"
+
+  - id: UT-1566
+    type: whitebox
+    title: "Viewport のドロップは置き場所を controller.groundPickAt で拾い、当たりが無ければ点を渡さず、手がかりを同じ当たりから作り、受ける条件は canPlace だけ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/viewport.ts の dragOver・drop の原文"
+    design_ref: "detailed-design.md §14.6.3、functional-design.md §13.11.2"
+    spec_file: site-vantage/test/renderer/app/pano-library-drop-sources.test.ts
+    implemented: true
+    input: "原文"
+    expected: "drop は controller()?.groundPickAt(x, y) で拾い、pickAt(x, y) を呼ばず、#placeFromLibrary へ当たりの点(無ければ null)と #dropHint の手がかりを渡す。dragOver・drop の受ける条件は canPlace() とドラッグの型・ID だけで、パノラマの表示で弾かない"

@@ -299,3 +299,24 @@ cases:
       - "ダブルクリックの後、position の xy が床の点 (5.5, 3) から 0.1 m 以内。kind は pano、currentId は 1。"
       - "点群の表示へ戻った後も mode は relocate。印 2 のクリックの後も kind は cloud、視点の xy の動きは 0.01 m 未満(再配置のモードの間は点群の表示の印を受けない)、mode は relocate のまま。"
     cleanup: "§2.6"
+
+  - id: FT-2240
+    title: パノラマの表示で、3D モデルのライブラリのアイテムを点群の無い写真の床へドラッグ&ドロップすると、その床の点を初期位置に配置ダイアログが開き、置くとパノラマの表示のままその点にモデルが載る
+    origin: agent
+    status: active
+    priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/pano-library-drop.spec.ts
+    req_ref: "AC-1630, AC-263"
+    design_ref: "functional-design.md §20.3.5, §13.11.2、detailed-design.md §21.4.4, §14.6.3"
+    precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)の点群を部屋の x ≥ 6 の床(0.1 m の格子)だけにしたサイト(写真と奥行きの画像は地図棟のまま。パノラマの表示で見回した先に点群が無い形)を開き、落ち着くまで待つ。"
+    steps:
+      - "区画 library で 0.5 m の立方体の GLB を題 valve.glb・カテゴリ「設備」で登録する。"
+      - "markers のパノラマ 1 をクリックして撮影位置へ動き、view-kind-pano で入って −x の下(yaw 180°・pitch −30°)を向き、口 V の depthImageId が 1 になるまで待ち、look を読む。"
+      - "床の点 (1.5, 4.5, 0) の画面の位置へ、library-item の dragstart と view-canvas の dragover・drop を送り、画面を残す。"
+      - "配置ダイアログの place-title と配置座標(place-pos-x・y・z)を読み、place-submit を押す。読み込みが済むまで待ち、3D モデルの口の行と口 V を読み、画面を残す。"
+    expected:
+      - "床の点が 3D 表示の中にある。"
+      - "ドロップで配置ダイアログが開き(点もモデルも無い旨の知らせは出ない)、place-title は valve、配置座標の xy は床の点 (1.5, 4.5) から 0.1 m 以内で z は床から 0.1 m 以内。"
+      - "置いた行 valve は loaded で、position は配置座標と同じ、unsaved は偽。口 V の kind は pano、currentId は 1、look の yaw・pitch は前と同じ。"
+    cleanup: "§2.6"

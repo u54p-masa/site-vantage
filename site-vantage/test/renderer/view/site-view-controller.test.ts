@@ -24,6 +24,7 @@ import { ORTHO_INITIAL_MPP, depthMatchingMpp, orthoDistanceMatching, viewDirecti
 import { SiteViewController, type PoiPointerEvent, type SiteViewDeps, type ViewEnginePort, combineClaims } from '../../../src/renderer/view/site-view-controller.ts';
 import { POI_RENDER_ORDER, PoiLayer } from '../../../src/renderer/view/poi-layer.ts';
 import { PANO_MODEL_OCCLUDE_BIAS_M } from '../../../src/renderer/view/mark-occlusion.ts';
+import { pickDepth } from '../../../src/renderer/view/pick.ts';
 import type { PointerClaim } from '../../../src/renderer/view/cloud-navigator.ts';
 import { FrameScheduler, ViewCameras, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
@@ -1583,6 +1584,44 @@ describe('UT-6315 平行投影の間の pickQuery は光線を視線に平行に
     close3([p!.x, p!.y], [100, 50], 1e-6);
     h.c.setProjection('perspective');
     expect(h.c.pickQuery(150, 30)!.ortho).toBeUndefined();
+  });
+});
+
+describe('UT-1565 groundPickAt は地の源(点群の表示は点群、パノラマの表示は奥行きの画像の面)と 3D モデルのメッシュのうち奥行きの小さいものを返し、パノラマの表示では隠した点群を拾わず、面が無ければ null', () => {
+  it('a 点群の表示 b パノラマの表示の面 c 面が無い d メッシュが手前 e メッシュが奥', () => {
+    const h = cropHarness();
+    const cloudHit = { point: [4, 5, 1] as const, depth: 3, source: 'cloud' as const };
+    vi.spyOn(h.c.cloudPickable, 'pick').mockReturnValue(cloudHit);
+    const asked: [number, number][] = [];
+    let surface: { point: readonly [number, number, number]; normal: readonly [number, number, number] } | null = { point: [6, 7, 0], normal: [0, 0, 1] };
+    h.c.setPanoSurface((x, y) => (asked.push([x, y]), surface));
+    // a: 点群の表示は pickAt と同じ点群の当たりで、面を問わない。
+    expect(h.c.groundPickAt(120, 60)).toEqual(cloudHit);
+    expect(h.c.pickAt(120, 60)).toEqual(cloudHit);
+    expect(asked).toEqual([]);
+    // b: パノラマの表示は隠した点群ではなく、その点の面を pano の当たり(法線付き・視線の向きの奥行き)で返す。pickAt は今までどおり。
+    h.c.setPanoMode(true);
+    const q = h.c.pickQuery(120, 60)!;
+    const hit = h.c.groundPickAt(120, 60)!;
+    expect(asked).toEqual([[120, 60]]);
+    expect(hit.source).toBe('pano');
+    expect(hit.point).toEqual([6, 7, 0]);
+    expect(hit.normal).toEqual([0, 0, 1]);
+    expect(hit.depth).toBeCloseTo(pickDepth(q, [6, 7, 0]), 9);
+    expect(h.c.pickAt(120, 60)).toEqual(cloudHit);
+    // c: 奥行きの値が無い方向は当たり無し(点群へ落ちない)。
+    surface = null;
+    expect(h.c.groundPickAt(120, 60)).toBeNull();
+    // d・e: 3D モデルを載せると、メッシュの当たりと奥行きで比べる。
+    surface = { point: [6, 7, 0], normal: [0, 0, 1] };
+    let mesh = { point: [2, 3, 2] as const, depth: hit.depth - 1, source: 'mesh' as const, normal: [1, 0, 0] as const };
+    const idle: PointerClaim = { down: () => false, move: () => undefined, up: () => undefined, cancel: () => undefined, hover: () => undefined, click: () => undefined, key: () => false, lookDelayPx: () => 0 };
+    const off = h.c.useModel3d({ before: idle, after: idle, panoClick: () => undefined, pickable: { pick: () => mesh }, bounds: () => null, beforeRender: () => undefined, viewChanged: () => undefined, cursor: () => '' });
+    expect(h.c.groundPickAt(120, 60)).toEqual(mesh);
+    mesh = { ...mesh, depth: hit.depth + 1 };
+    expect(h.c.groundPickAt(120, 60)!.source).toBe('pano');
+    off();
+    h.c.setPanoMode(false);
   });
 });
 

@@ -1951,7 +1951,8 @@ export class Viewport implements OnDestroy {
     const rect = this.canvas().nativeElement.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
-    const hit = this.controller()?.pickAt(x, y) ?? null;
+    // 置き場所は地の源とメッシュで拾う(パノラマの表示では今のパノラマの奥行きの画像の面。機能設計 §20.3.5)。
+    const hit = this.controller()?.groundPickAt(x, y) ?? null;
     this.#placeFromLibrary(id, hit === null ? null : { x: hit.point[0], y: hit.point[1], z: hit.point[2] }, hit === null ? undefined : this.#dropHint(x, y, hit));
   }
 

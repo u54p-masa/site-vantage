@@ -1842,3 +1842,5 @@ results:
   UT-1539: {status: pass, date: '2026-11-10', note: "vitest で pass(SiteViewController の panoClick などの口)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
   UT-1540: {status: pass, date: '2026-11-10', note: "vitest で pass(パノラマ側の配線の原文)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
   UT-1541: {status: pass, date: '2026-11-10', note: "vitest で pass(パノラマの表示での再配置)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
+  UT-1565: {status: pass, date: '2026-11-10', note: "vitest で pass(groundPickAt)。直す前の版では groundPickAt is not a function で落ちた。test/renderer 268 ファイル 3,212 件 pass。"}
+  UT-1566: {status: pass, date: '2026-11-10', note: "vitest で pass(drop の原文)。直す前の版では groundPickAt の呼び出しが無く落ちた。"}
