@@ -2454,7 +2454,7 @@
       "noPanos": "There are no panoramas to show.",
       "notPinned": "The PIN of this site has no panorama list. Pin the site again.",
       "failed": "Could not read the panorama list.",
-      "blocked": "The panorama view is not available while measuring a volume, selecting faces, or relocating."
+      "blocked": "The panorama view is not available while measuring a volume or selecting faces."
     }
   },
   "panoAdjust": {

@@ -899,7 +899,8 @@ export class Viewport implements OnDestroy {
     });
     // パノラマの表示(詳細設計 §21.4.8): 入れない操作の間、点群の表示の印(AI のラベル付けの印を出している間は出さない)と隣の印。
     effect(() => {
-      const blocked = this.volume.measuring() || this.mesh.selecting() || this.#scene.mode() === 'relocate';
+      // 3D モデルの再配置のモードの間も入れる(2026-11-10 ユーザー指示「再配置のモードの間は、パノラマの表示へ入れません。この制約は外してください」。機能設計 §20.3.1)。
+      const blocked = this.volume.measuring() || this.mesh.selecting();
       untracked(() => this.panoView.blocked.set(blocked));
     });
     // オービットの間に入ったら、カメラの種類の状態も一人称へ戻す(3D 表示は PanoViewController が入る前に一人称へ戻している)。
@@ -1304,7 +1305,7 @@ export class Viewport implements OnDestroy {
         panoView: () => {
           const pc = this.#panoController;
           const cam = controller.navigator.camera;
-          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), shown: pc === null ? [] : [...pc.shownGroups], occluded: pc === null ? [] : [...pc.occludedGroups], depthImageId: pc?.depthImageId ?? null, depthSphere: pc?.depthSphere ?? false, cloudDepth: pc?.cloudDepth ?? false, hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
+          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), shown: pc === null ? [] : [...pc.shownGroups], occluded: pc === null ? [] : [...pc.occludedGroups], depthImageId: pc?.depthImageId ?? null, depthSphere: pc?.depthSphere ?? false, modelDepth: pc?.modelDepth ?? false, cloudDepth: pc?.cloudDepth ?? false, hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
         },
         setPanoWipeMs: (ms) => {
           if (this.#panoController !== null && Number.isFinite(ms)) this.#panoController.wipeMs = ms;
@@ -1522,14 +1523,14 @@ export class Viewport implements OnDestroy {
       },
       menuOpen: () => this.menu() !== null,
       // 計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置・AI のラベル付けの印の選びの間は、点群の表示の印を受けない(機能設計 §20.3.7)。
-      blocked: () => this.panoView.blocked() || this.measure.tool() !== null || (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable),
+      blocked: () => this.panoView.blocked() || this.measure.tool() !== null || this.#scene.mode() === 'relocate' || (this.#aiLabel.targetMode() === 'selected' && this.#aiLabel.section().editable),
       // 3D モデルの再配置のモードの間は、パノラマの表示の印も当たりにしない(機能設計 §20.3.5)。
       relocating: () => this.#scene.mode() === 'relocate',
       // パノラマの奥行きが届いたら POI(visibility_check)の隠れを並べ直す(詳細設計 §21.4.16)。
       poisChanged: () => controller.refreshPois(),
     });
     this.#panoController = pano;
-    controller.setPanoHidden((p) => pano.panoHidden(p));
+    controller.setPanoHidden((p, bias) => pano.panoHidden(p, bias));
     // パノラマの表示の再配置は奥行きの画像の面を拾う(詳細設計 §21.4.4)。
     controller.setPanoSurface((x, y) => pano.surfaceAt(x, y));
     // ロケーションマーカーの遮蔽の入切(設定 markerOcclusion。詳細設計 §21.4.16)。

@@ -8,6 +8,12 @@ import type { Vec3 } from './cloud-camera.ts';
 /** 隠れの判定で印の側へ寄せる距離(m。POI_OCCLUDE_BIAS_M と同じ)。 */
 export const MARK_OCCLUDE_BIAS_M = 0.3;
 
+/**
+ * パノラマの表示で 3D モデルなどを奥行きの画像で隠すときの寄せ(m)。IVION 12.1.6 の写真の球が奥行きに足す safety margin(0.1 m)と同じ。
+ * 描く側(3D 表示のシーンの奥行きの球)とクリックの当たり(SiteViewController.panoHides)が同じ値を使う(詳細設計 §21.4.19)。
+ */
+export const PANO_MODEL_OCCLUDE_BIAS_M = 0.1;
+
 /** 四元数 [w, x, y, z]。 */
 export type QuatW = readonly [number, number, number, number];
 

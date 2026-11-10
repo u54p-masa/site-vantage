@@ -48,3 +48,21 @@ describe('UT-685・UT-4040 PoiLayer は箱の最小の角を原点にした Floa
     expect(new PoiLayer(new Scene()).slotOf(5)).toBe(-1);
   });
 });
+
+describe('UT-4356 PoiLayer.setDepthTest は材質の深度の比較を入れ切りし、変わったときだけ材質を作り直させる', () => {
+  it('既定は比べる・切る・同じ値・入れ直す', () => {
+    const layer = new PoiLayer(new Scene());
+    const material = layer.points.material as ShaderMaterial;
+    expect(material.depthTest).toBe(true);
+    const v0 = material.version;
+    layer.setDepthTest(false);
+    expect(material.depthTest).toBe(false);
+    expect(material.version).toBe(v0 + 1);
+    layer.setDepthTest(false);
+    expect(material.version).toBe(v0 + 1);
+    layer.setDepthTest(true);
+    expect(material.depthTest).toBe(true);
+    expect(material.version).toBe(v0 + 2);
+    expect(material.depthWrite).toBe(false);
+  });
+});

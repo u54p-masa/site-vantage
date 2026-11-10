@@ -19,7 +19,7 @@ import { PanoDepthSphere } from './pano-depth-sphere.ts';
 import { PanoCursor } from './pano-cursor.ts';
 import { type PanoSurface, panoSurfaceAlong } from './pano-surface.ts';
 import type { PickHit } from './pick.ts';
-import { hiddenByDepth } from './mark-occlusion.ts';
+import { MARK_OCCLUDE_BIAS_M, PANO_MODEL_OCCLUDE_BIAS_M, hiddenByDepth } from './mark-occlusion.ts';
 import { PanoDiscs } from './pano-discs.ts';
 import type { FloorRegion, FloorView } from '../../shared/bridge-api.ts';
 import { floorIndexOf } from './floor-map-geom.ts';
@@ -93,6 +93,11 @@ export class PanoViewController {
   readonly #markers: PanoDiscs;
   /** パノラマの表示で遮蔽 ON の間、印の重ねに深度だけを描く奥行きの球(機能設計 §20.5.12)。 */
   readonly #depthSphere: PanoDepthSphere;
+  /**
+   * パノラマの表示の間、3D 表示のシーンに写真の球の後・3D モデルより先に深度だけを描く奥行きの球(寄せ PANO_MODEL_OCCLUDE_BIAS_M)。
+   * 深度を比べる 3D モデル・メッシュ化の結果・部材などが、写真の奥行きより奥の所で隠れる(遮蔽の設定に関わらない。機能設計 §20.3.5、詳細設計 §21.4.19)。
+   */
+  readonly #modelDepth: PanoDepthSphere;
   /** カーソルの位置の面に置く円盤(機能設計 §20.3.8)。 */
   readonly #cursor: PanoCursor;
   #current: ViewPano | null = null;
@@ -129,6 +134,7 @@ export class PanoViewController {
   constructor(deps: PanoViewDeps) {
     this.#deps = deps;
     this.#sphere = new PanoSphere(deps.engine.scene);
+    this.#modelDepth = new PanoDepthSphere(deps.engine.scene, { bias: PANO_MODEL_OCCLUDE_BIAS_M, name: 'pano-model-depth-sphere' });
     this.#overlay = new MarkOverlay(deps.overlay, deps.engine);
     this.#depthSphere = new PanoDepthSphere(this.#overlay.scene);
     this.#markers = new PanoDiscs(this.#overlay.scene);
@@ -142,10 +148,14 @@ export class PanoViewController {
       }),
       deps.engine.beforeEachRender(() => {
         this.#renderStart = performance.now();
+        const current = this.#current;
+        const d = this.#depth;
+        this.#modelDepth.visible = current !== null && d !== null && d.imageId === current.imageId;
         if (!this.#sphere.visible) return;
         const camera = deps.engine.camera;
         const p = camera.position;
         this.#sphere.place([p.x, p.y, p.z], (camera.near + camera.far) / 2);
+        if (this.#modelDepth.visible) this.#modelDepth.place([p.x, p.y, p.z], (camera.near + camera.far) / 2);
       }),
       deps.engine.afterEachRender(() => {
         this.renderTimes.push(performance.now() - this.#renderStart);
@@ -226,9 +236,11 @@ export class PanoViewController {
     this.#sphere.setQuaternion(pano.quaternion);
     this.#sphere.visible = true;
     this.#depthSphere.setPano(pano.position, pano.quaternion);
+    this.#modelDepth.setPano(pano.position, pano.quaternion);
     if (this.#depth !== null && this.#depth.imageId !== pano.imageId) {
       this.#depth = null;
       this.#depthSphere.setDepth(null);
+      this.#modelDepth.setDepth(null);
     }
     if (wipe) this.#startWipe();
     this.#updateComposite();
@@ -300,6 +312,7 @@ export class PanoViewController {
     this.#look = null;
     this.#endWipe();
     this.#sphere.visible = false;
+    this.#modelDepth.visible = false;
     this.#deps.site.setPanoMode(false);
     this.#updateComposite();
     this.#drawMarkers();
@@ -365,16 +378,22 @@ export class PanoViewController {
     if (this.#current?.imageId !== imageId) return;
     this.#depth = depth === null ? null : { imageId, depth };
     this.#depthSphere.setDepth(depth);
+    this.#modelDepth.setDepth(depth);
+    this.#modelDepth.visible = true;
+    this.#deps.engine.requestRender();
     this.#drawMarkers();
     this.#deps.poisChanged?.();
   }
 
-  /** 今のパノラマの奥行きで point が隠れるか(パノラマの表示で奥行きがあるときだけ。POI の visibility_check に使う)。 */
-  panoHidden(point: Vec3): boolean {
+  /**
+   * 今のパノラマの奥行きで point が隠れるか(パノラマの表示で奥行きがあるときだけ)。寄せの既定は印・POI の visibility_check の MARK_OCCLUDE_BIAS_M、
+   * 3D モデルのクリックの当たりは描く側と同じ PANO_MODEL_OCCLUDE_BIAS_M を渡す(詳細設計 §21.4.19)。
+   */
+  panoHidden(point: Vec3, bias: number = MARK_OCCLUDE_BIAS_M): boolean {
     const current = this.#current;
     const d = this.#depth;
     if (current === null || d === null || d.imageId !== current.imageId) return false;
-    return hiddenByDepth(d.depth, current.quaternion, current.position, point);
+    return hiddenByDepth(d.depth, current.quaternion, current.position, point, bias);
   }
 
   /** 副ペインが描くロケーションマーカー(詳細設計 §58.7)。 */
@@ -416,6 +435,11 @@ export class PanoViewController {
   /** パノラマの表示で奥行きの球を描いているか(試験の口)。 */
   get depthSphere(): boolean {
     return this.#depthSphere.visible;
+  }
+
+  /** パノラマの表示で 3D 表示のシーンに奥行きの球を描いているか(3D モデルを奥行きで隠しているか。試験の口)。 */
+  get modelDepth(): boolean {
+    return this.#modelDepth.visible;
   }
 
   /** 奥行きの画像を持っているパノラマ(試験の口)。 */
@@ -759,6 +783,7 @@ export class PanoViewController {
     this.#markers.dispose();
     this.#cursor.dispose();
     this.#depthSphere.dispose();
+    this.#modelDepth.dispose();
     this.#overlay.dispose();
   }
 }

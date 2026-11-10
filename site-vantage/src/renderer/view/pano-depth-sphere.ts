@@ -1,7 +1,9 @@
 // パノラマの表示の奥行きの球(詳細設計 §21.4.16、機能設計 §20.5.12)。印の重ね(mark-overlay.ts)の描画の最初に、今のパノラマの奥行きの画像から
 // 深度だけを書く(色は書かない)。IVION がパノラマを奥行き付きで描く深度バッファの代わりで、遮蔽 ON の印の材質(depthTest)が画素ごとに隠れる
 // (mmview2 の height-viz.service.ts の depthCheck と同じ隠れ方)。視線の向きを撮影の向きの逆で局所へ戻し、写真の球(pano-sphere.ts)と同じ
-// 正距円筒の式で奥行き(m)を引き、撮影位置からその方向へ 奥行き + MARK_OCCLUDE_BIAS_M 進んだ点の深度を gl_FragDepth に書く。値なし(0)は書かない。
+// 正距円筒の式で奥行き(m)を引き、撮影位置からその方向へ 奥行き + 寄せ(既定 MARK_OCCLUDE_BIAS_M)進んだ点の深度を gl_FragDepth に書く。値なし(0)は書かない。
+// 3D 表示のシーンにも、寄せ PANO_MODEL_OCCLUDE_BIAS_M の別の 1 つを写真の球の後・3D モデルより先に置き、深度を比べる物(3D モデル・メッシュ化の結果・部材など)を
+// 奥行きの画像で隠す(IVION 12.1.6 の写真の球が奥行き + 0.1 m の深度を書くのと同じ。詳細設計 §21.4.19、機能設計 §20.3.5)。
 // three と WebGL の配線なので単体試験のカバレッジに数えない(mm → m の並べ替えは mark-occlusion.ts の depthMeters)。
 import { AlwaysDepth, BackSide, DataTexture, FloatType, Matrix4, Mesh, NearestFilter, RedFormat, type Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4 } from 'three';
 import type { QuatTuple, Vec3Tuple } from '../../shared/ai-api.ts';
@@ -45,13 +47,19 @@ void main() {
 /** 奥行きの球の描く順(印の MARK_ORDER より先。不透明なので印の半透明の列より先にも描かれる)。 */
 export const PANO_DEPTH_SPHERE_RENDER_ORDER = -10;
 
+/** 奥行きの球の作り方(寄せ m と名前。省けば印の重ねの球: MARK_OCCLUDE_BIAS_M・'pano-depth-sphere')。 */
+export interface PanoDepthSphereOptions {
+  readonly bias?: number;
+  readonly name?: string;
+}
+
 export class PanoDepthSphere {
   readonly mesh: Mesh<SphereGeometry, ShaderMaterial>;
   readonly #material: ShaderMaterial;
   #texture: DataTexture | null = null;
   #on = false;
 
-  constructor(scene: Pick<Scene, 'add'>) {
+  constructor(scene: Pick<Scene, 'add'>, options: PanoDepthSphereOptions = {}) {
     this.#material = new ShaderMaterial({
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
@@ -60,7 +68,7 @@ export class PanoDepthSphere {
         uQuatInv: { value: new Vector4(0, 0, 0, 1) },
         uOrigin: { value: new Vector3() },
         uViewProj: { value: new Matrix4() },
-        uBias: { value: MARK_OCCLUDE_BIAS_M },
+        uBias: { value: options.bias ?? MARK_OCCLUDE_BIAS_M },
       },
       side: BackSide,
       colorWrite: false,
@@ -73,7 +81,7 @@ export class PanoDepthSphere {
     this.mesh.renderOrder = PANO_DEPTH_SPHERE_RENDER_ORDER;
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
-    this.mesh.name = 'pano-depth-sphere';
+    this.mesh.name = options.name ?? 'pano-depth-sphere';
     this.mesh.onBeforeRender = (_r, _s, camera) => {
       (this.#material.uniforms['uViewProj']!.value as Matrix4).multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       this.#material.uniformsNeedUpdate = true;

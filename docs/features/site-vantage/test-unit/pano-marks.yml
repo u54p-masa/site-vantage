@@ -431,3 +431,69 @@ cases:
     implemented: true
     input: "a. registerOccluder を持つ偽のエンジンで作り、dispose b. registerOccluder の無いエンジンで作り、dispose"
     expected: "a. 根で 1 回呼ばれ、根はシーンの直下。dispose で外す関数が 1 回呼ばれる b. 例外なし"
+
+  - id: UT-4353
+    type: blackbox
+    title: "3D モデルの寄せ PANO_MODEL_OCCLUDE_BIAS_M は 0.1 m で、hiddenByDepth に渡すと物が 0.1 m を超えて手前なら隠れ、ちょうどは隠れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/mark-occlusion.ts の PANO_MODEL_OCCLUDE_BIAS_M・hiddenByDepth"
+    design_ref: "detailed-design.md §21.4.19、functional-design.md §20.3.5"
+    spec_file: site-vantage/test/renderer/view/mark-occlusion.test.ts
+    implemented: true
+    input: "8 × 4 の奥行きの画像(全画素同じ値)、向きなし、撮影位置 (0, 0, 0)、点 (3, 0, 0)。寄せ PANO_MODEL_OCCLUDE_BIAS_M で奥行き 2.9・2.899・2.8 m・値なし、既定の寄せで 2.8 m"
+    expected: "定数は 0.1。2.9 m は隠れない、2.899 m と 2.8 m は隠れる、値なしは隠れない。既定の寄せ(0.3 m)では 2.8 m は隠れない"
+
+  - id: UT-4354
+    type: whitebox
+    title: "PanoDepthSphere は寄せと名前を受け(省けば印の重ねの 0.3 m と pano-depth-sphere)、写真の球と同じ順で 3D モデル(順 0)より先に描き、奥行きが無い間は描かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-depth-sphere.ts の PanoDepthSphere の constructor・setDepth・visible・dispose"
+    design_ref: "detailed-design.md §21.4.19, §21.4.16"
+    spec_file: site-vantage/test/renderer/view/pano-model-depth.test.ts
+    implemented: true
+    input: "WebGL を持たない Scene に、既定の球と { bias: PANO_MODEL_OCCLUDE_BIAS_M, name: 'pano-model-depth-sphere' } の球を作る。a. 既定の球の名前と uBias b. 3D モデル用の球の名前・uBias・材質・描く順 c. 奥行きの無いまま visible を真、2 × 1 の奥行きを渡す、visible を偽・真、null を渡す、両方を dispose"
+    expected: "a. pano-depth-sphere・0.3 b. pano-model-depth-sphere・0.1、colorWrite 偽・depthWrite 真、描く順は PANO_DEPTH_SPHERE_RENDER_ORDER(= 写真の球の順、負)、シーンの子 c. 奥行きが無い間は偽、渡すと真、偽にすると偽、null で偽。dispose でシーンから外れる"
+
+  - id: UT-4355
+    type: blackbox
+    title: "パノラマの表示の間は POI の印の深度を比べず(戻ると比べる)、panoHides は隠れの判定へ 3D モデルの寄せ PANO_MODEL_OCCLUDE_BIAS_M を渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の setPanoMode・panoHides・setPanoHidden"
+    design_ref: "detailed-design.md §21.4.19, §21.4.4"
+    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "setPanoHidden に寄せを記録して真を返す関数を渡し、a. 点群の表示で POI の材質の depthTest と panoHides b. setPanoMode(true) の後 c. setPanoMode(false) の後"
+    expected: "a. depthTest 真、panoHides 偽で判定を呼ばない b. depthTest 偽、panoHides 真で判定へ渡った寄せは 0.1 c. depthTest 真"
+
+  - id: UT-4356
+    type: blackbox
+    title: "PoiLayer.setDepthTest は材質の深度の比較を入れ切りし、変わったときだけ材質を作り直させる"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/poi-layer.ts の PoiLayer.setDepthTest"
+    design_ref: "detailed-design.md §21.4.19"
+    spec_file: site-vantage/test/renderer/view/poi-layer.test.ts
+    implemented: true
+    input: "既定の材質、setDepthTest(false) を 2 回、setDepthTest(true)"
+    expected: "既定は depthTest 真。偽にすると depthTest 偽で材質の版が 1 上がり、同じ値では上がらず、真に戻すと depthTest 真で版がもう 1 上がる。depthWrite は偽のまま"
+
+  - id: UT-4357
+    type: whitebox
+    title: "PanoViewController は 3D 表示のシーンに 3D モデル用の奥行きの球を置いて今のパノラマの奥行きがある間だけ描き、Viewport は再配置のモードをパノラマへ入れない条件から外し点群の表示の印の当たりからは外したままにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-view-controller.ts の constructor・enter・exit・setDepth・panoHidden・dispose、src/renderer/app/viewport.ts のパノラマの表示の配線、src/renderer/view/site-view-controller.ts の setPanoMode"
+    design_ref: "detailed-design.md §21.4.19, §21.4.8、functional-design.md §20.3.1"
+    spec_file: site-vantage/test/renderer/view/pano-model-depth.test.ts
+    implemented: true
+    input: "a. pano-view-controller.ts の原文 b. viewport.ts の原文 c. site-view-controller.ts の原文"
+    expected: "a. engine.scene に寄せ PANO_MODEL_OCCLUDE_BIAS_M・名前 pano-model-depth-sphere の球を作り、描く前に今のパノラマと同じ画像 ID の奥行きがあるときだけ見せて写真の球と同じ置き方をし、enter で撮影位置と向き、setDepth で奥行き、違うパノラマで null を渡し、exit で隠し、dispose で捨てる。panoHidden は寄せを受けて hiddenByDepth へ渡す(既定 MARK_OCCLUDE_BIAS_M) b. パノラマへ入れない条件は体積の計測とメッシュ化の面の選択だけ、PanoViewDeps.blocked は再配置のモードを含み、relocating は再配置のモード、setPanoHidden は寄せを通し、口 V に modelDepth がある c. setPanoMode で POI の印の深度の比較を !on にする"
+

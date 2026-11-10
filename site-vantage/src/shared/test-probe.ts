@@ -733,6 +733,8 @@ export interface PanoViewProbe {
   readonly depthImageId: number | null;
   /** パノラマの表示で奥行きの球(画素ごとの遮蔽の深度)を描いているか。 */
   readonly depthSphere: boolean;
+  /** パノラマの表示で、3D 表示のシーンに奥行きの球を描いて 3D モデルなどを奥行きの画像で隠しているか(詳細設計 §21.4.19)。 */
+  readonly modelDepth: boolean;
   /** 点群の表示で、印を点群の深度で画素ごとに隠しているか(3D 表示の canvas へ合成して描く)。 */
   readonly cloudDepth: boolean;
   /** ホバーしているサブマーカーの画像 ID。 */

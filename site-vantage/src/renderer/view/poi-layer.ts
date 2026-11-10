@@ -199,6 +199,16 @@ export class PoiLayer {
     this.points.visible = visible && this.#count > 0;
   }
 
+  /**
+   * 深度を比べるか(既定は比べる)。パノラマの表示の間は比べない: 隠れは印ごとに奥行きの画像で丸ごと決め(SiteViewController.#drawPois)、
+   * 3D 表示のシーンの奥行きの球(3D モデルを隠す深度)で印の一部が欠けないようにする(IVION 12.1.6 も POI を深度を消した重ねに描く。詳細設計 §21.4.19)。
+   */
+  setDepthTest(on: boolean): void {
+    if (this.#material.depthTest === on) return;
+    this.#material.depthTest = on;
+    this.#material.needsUpdate = true;
+  }
+
   setPixelRatio(ratio: number): void {
     this.#material.uniforms['uPixelRatio']!.value = ratio;
   }

@@ -23,6 +23,7 @@ import type { CropBox } from '../../../src/shared/crop.ts';
 import { ORTHO_INITIAL_MPP, depthMatchingMpp, orthoDistanceMatching, viewDirection } from '../../../src/renderer/view/cloud-camera.ts';
 import { SiteViewController, type PoiPointerEvent, type SiteViewDeps, type ViewEnginePort, combineClaims } from '../../../src/renderer/view/site-view-controller.ts';
 import { POI_RENDER_ORDER, PoiLayer } from '../../../src/renderer/view/poi-layer.ts';
+import { PANO_MODEL_OCCLUDE_BIAS_M } from '../../../src/renderer/view/mark-occlusion.ts';
 import type { PointerClaim } from '../../../src/renderer/view/cloud-navigator.ts';
 import { FrameScheduler, ViewCameras, createViewCamera } from '../../../src/renderer/view/view-engine.ts';
 
@@ -914,6 +915,29 @@ describe('UT-4340 パノラマの表示の間は、visibility_check の POI を�
     h.c.setPois([{ ...marker(1, [5, 5, 5]), occlude: true }]);
     h.c.setPanoHidden(null);
     expect(h.c.poiIdAt(p!.x, p!.y)).toBe(1);
+  });
+});
+
+describe('UT-4355 パノラマの表示の間は POI の印の深度を比べず(戻ると比べる)、panoHides は隠れの判定へ 3D モデルの寄せ PANO_MODEL_OCCLUDE_BIAS_M を渡す', () => {
+  it('a 点群の表示・b パノラマの表示・c 点群の表示へ戻る', () => {
+    const h = controllerHarness();
+    const material = poiPoints(h.engine.scene).material as import('three').ShaderMaterial;
+    const seen: (number | undefined)[] = [];
+    h.c.setPanoHidden((_p, bias) => (seen.push(bias), true));
+    // a: 点群の表示は深度を比べ、panoHides は偽(判定を呼ばない)。
+    expect(material.depthTest).toBe(true);
+    expect(h.c.panoHides([1, 2, 3])).toBe(false);
+    expect(seen).toEqual([]);
+    // b: パノラマの表示は比べず、panoHides は 0.1 m の寄せで問う。
+    h.c.setPanoMode(true);
+    expect(material.depthTest).toBe(false);
+    expect(h.c.panoHides([1, 2, 3])).toBe(true);
+    expect(seen.at(-1)).toBe(PANO_MODEL_OCCLUDE_BIAS_M);
+    expect(PANO_MODEL_OCCLUDE_BIAS_M).toBe(0.1);
+    // c: 戻ると比べる。
+    h.c.setPanoMode(false);
+    expect(material.depthTest).toBe(true);
+    h.c.setPanoHidden(null);
   });
 });
 

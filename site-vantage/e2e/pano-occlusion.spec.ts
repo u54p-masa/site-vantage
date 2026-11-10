@@ -2,7 +2,7 @@
 // 足したサイト(パノラマ 3(x = 9)は仕切りの向こう、パノラマ 2(x = 6)は手前)で、(1) 点群の表示でパノラマ 1 の撮影位置から +x を見ると、
 // 遮蔽 ON で 3 の円盤の内側の仕切りの点の画素が点群の深度で印より手前に出て(仕切りの色のまま)2 は床の点に隠れず、OFF で 3 も仕切りの点の上に描かれる(FT-2206)、(2) パノラマの表示でパノラマ 1 に入ると奥行きの画像が届き、ON で印の重ねの
 // canvas の 3 の円盤の中心の画素が透明(画素ごとに隠れる)で 2 の中心には色があり、OFF で両方に色がある(FT-2207)、(3) パノラマの表示で POI にカーソルを載せると名札、クリックで選んで名札が残り、仕切りの向こうの visibility_check の POI は
-// 描かず当たりにも使わない(FT-2209)、(4) 仕切りの無いサイトで印 2 の円盤へ半分かかる箱を置くと、遮蔽 ON で箱の面の上の円盤の画素は寄せ無しで隠れ当たらず、床の上は描かれる(FT-2210)、(5) パノラマの表示で選んだ 3D モデルのギズモをドラッグするとモデルが動き見回さない(FT-2211。2026-11-09 の不具合)、(6) パノラマの表示で写真の手前の 3D モデルをクリックで選び、仕切りの向こうのモデルは選ばない(FT-2212)、(7) パノラマの表示の再配置のモードでダブルクリック・Ctrl + 左クリックした床へモデルが移る(FT-2213)、を見る。
+// 描かず当たりにも使わない(FT-2209)、(4) 仕切りの無いサイトで印 2 の円盤へ半分かかる箱を置くと、遮蔽 ON で箱の面の上の円盤の画素は寄せ無しで隠れ当たらず、床の上は描かれる(FT-2210)、(5) パノラマの表示で選んだ 3D モデルのギズモをドラッグするとモデルが動き見回さない(FT-2211。2026-11-09 の不具合)、(6) パノラマの表示で写真の手前の 3D モデルをクリックで選び、仕切りの向こうのモデルは選ばない(FT-2212)、(7) パノラマの表示の再配置のモードでダブルクリック・Ctrl + 左クリックした床へモデルが移る(FT-2213)、(8) 再配置のモードのままパノラマの表示へ入れ、モードと印を当たりにしない扱いが入る前後で続く(FT-2214)、を見る。
 import { expect, test } from '@playwright/test';
 import type { PanoViewProbe } from '../src/shared/test-probe.ts';
 import { MAP_COLORS, MAP_SHIFT, MAP_SITE_ID, MAP_SITE_NAME, mapSiteModel, panoMapSite } from './fake-ivion/pano-map-site.ts';
@@ -427,7 +427,30 @@ test('FT-2211 パノラマの表示 選んだ 3D モデルのギズモの Z の�
 const inside = (p: { x: number; y: number } | null, view: { width: number; height: number }): p is { x: number; y: number } => p !== null && p.x > 10 && p.x < view.width - 10 && p.y > 10 && p.y < view.height - 10;
 const siteAt = (x: number, y: number, z: number): [number, number, number] => [MAP_SHIFT[0] + x, MAP_SHIFT[1] + y, MAP_SHIFT[2] + z];
 
-test('FT-2212 パノラマの表示 写真の手前の 3D モデルを左クリックすると選ばれて操作パネルとギズモが出て向きが変わらず、仕切りの向こうのモデルと何も無い所のクリックでは選択が変わらない', async () => {
+/** 3D 表示の canvas の、CSS の px の点を中心にした (2 × half + 1) 四方の画素の色(preserveDrawingBuffer の toDataURL を 2D の canvas で読む)。 */
+const viewRgb = (a: AppHandle, p: { x: number; y: number }, half: number): Promise<number[][]> =>
+  a.page.evaluate(
+    async ({ p, half }) => {
+      const c = document.querySelector<HTMLCanvasElement>('[data-testid="view-canvas"]')!;
+      const img = new Image();
+      img.src = c.toDataURL('image/png');
+      await img.decode();
+      const k = c.width / c.getBoundingClientRect().width;
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.canvas.width = c.width;
+      ctx.canvas.height = c.height;
+      ctx.drawImage(img, 0, 0);
+      const d = ctx.getImageData(Math.round(p.x * k) - half, Math.round(p.y * k) - half, 2 * half + 1, 2 * half + 1).data;
+      const out: number[][] = [];
+      for (let i = 0; i < d.length; i += 4) out.push([d[i]!, d[i + 1]!, d[i + 2]!]);
+      return out;
+    },
+    { p, half },
+  );
+/** 橙の箱の面の色か(箱は赤 > 緑 > 青で緑と青の差が大きい。写真の赤い目印(緑 ≒ 青)と分ける)。 */
+const isOrange = (c: readonly number[]): boolean => c[0]! > 120 && c[0]! > c[1]! + 50 && c[1]! > c[2]! + 30;
+
+test('FT-2212 パノラマの表示 写真の手前の 3D モデルは描かれて左クリックで選ばれ操作パネルとギズモが出て向きが変わらず、仕切りの向こうのモデルは描かれずクリックでも選ばれず、何も無い所のクリックでは選択が変わらない', async () => {
   test.setTimeout(6 * 60_000);
   // 仕切り(x = 7.5)の手前に front、向こうに back を置く。
   const a = await openPartition('ft-2212');
@@ -453,13 +476,22 @@ test('FT-2212 パノラマの表示 写真の手前の 3D モデルを左クリ�
   expect(inside(frontAt, view), 'front の面が画面の外').toBe(true);
   expect(inside(backAt, view), 'back の面が画面の外').toBe(true);
   expect(inside(emptyAt, view), '仕切りの上の方が画面の外').toBe(true);
+  // 仕切りの向こうの back は奥行きの画像に隠れて描かれず(写真のまま)、手前の front は描かれる(2026-11-10。機能設計 §20.3.5)。
+  await expect.poll(async () => (await panoProbe(a)).modelDepth, { message: '3D モデルを奥行きで隠さない' }).toBe(true);
+  await a.waitSettled();
+  const frontPx = await viewRgb(a, frontAt!, 3);
+  const backPx = await viewRgb(a, backAt!, 3);
+  const drawn = { front: frontPx.filter(isOrange).length, back: backPx.filter(isOrange).length, of: frontPx.length, sampleFront: frontPx.slice(0, 2), sampleBack: backPx.slice(0, 2) };
+  console.log(`FT-2212: drawn=${JSON.stringify(drawn)}`);
+  expect(drawn.front, '手前の front が描かれない').toBe(drawn.of);
+  expect(drawn.back, '仕切りの向こうの back が写真の上に描かれる').toBe(0);
   const look0 = (await panoProbe(a)).look!;
   await a.shot('pano-select-before');
   const click = async (p: { x: number; y: number }): Promise<void> => {
     await a.page.mouse.click(view.x + p.x, view.y + p.y);
     await a.page.waitForTimeout(600);
   };
-  // front の面 → 仕切りの向こうの back の面(写真の上に描かれている)→ 何も無い所の順にクリックする。
+  // front の面 → 仕切りの向こうの back の面(描かれていない)→ 何も無い所の順にクリックする。
   await click(frontAt!);
   await expect.poll(async () => (await model3dProbe(a)).selectedId, { message: '手前のモデルのクリックで選ばない' }).toBe(frontId);
   await expect(a.testId('model3d-ops-title')).toContainText('front');
@@ -487,7 +519,7 @@ test('FT-2213 パノラマの表示 再配置のモードで写真の床をダ�
   await a.openSection('models');
   await a.testId('model3d-list').waitFor();
   await readyGizmo(a, 'box2');
-  // 再配置のモードの間はパノラマの表示へ入れないので、入ってから再配置のモードにする。
+  // パノラマの表示へ入ってから再配置のモードにする(再配置のモードのまま入る形は FT-2214)。
   await enterPano1(a);
   await a.testId('model3d-mode-relocate').click();
   await expect.poll(async () => (await model3dProbe(a)).mode).toBe('relocate');
@@ -526,4 +558,64 @@ test('FT-2213 パノラマの表示 再配置のモードで写真の床をダ�
   expect(p.look!.pitch).toBeCloseTo(look0.pitch, 6);
   expect((await model3dProbe(a)).rows.find((r) => r.title === 'box2')!.unsaved).toBe(true);
   await a.shot('pano-relocate-ctrl');
+});
+
+test('FT-2214 再配置のモードのままパノラマの表示へ入れ、パノラマの表示でも点群の表示へ戻っても再配置のモードが続き、印はホバー・クリックの当たりにならず、ダブルクリックで床へ移る', async () => {
+  test.setTimeout(6 * 60_000);
+  const a = await openPartition('ft-2214', undefined, undefined);
+  await placeOrangeBox(a, 'box2', 7, 4);
+  await a.openSection('models');
+  await a.testId('model3d-list').waitFor();
+  await readyGizmo(a, 'box2');
+  // 点群の表示で印 1 の撮影位置へ動き、再配置のモードにする。
+  const view = (await a.testId('view-canvas').boundingBox())!;
+  const m1 = (await panoProbe(a)).markers.find((m) => m.imageId === 1)!;
+  await a.page.mouse.click(view.x + m1.x, view.y + m1.y);
+  await expect.poll(async () => (await panoProbe(a)).position![2]!, { message: '撮影位置へ動かない' }).toBeLessThan(2);
+  await a.testId('model3d-mode-relocate').click();
+  await expect.poll(async () => (await model3dProbe(a)).mode).toBe('relocate');
+  await a.testId('model3d-reloc-limit-horizontal').click();
+  await expect(a.testId('model3d-reloc-limit-horizontal')).toHaveAttribute('aria-pressed', 'true');
+  // a. 再配置のモードのまま、上部の切り替えでパノラマの表示へ入れる。
+  const toggle = a.testId('view-kind-pano');
+  await expect(toggle, '再配置のモードの間にパノラマへ入れない').toBeEnabled();
+  await toggle.click();
+  await expect.poll(async () => (await panoProbe(a)).currentId).toBe(1);
+  expect((await model3dProbe(a)).mode, 'パノラマの表示へ入ると再配置のモードが外れる').toBe('relocate');
+  await turnTo(a, 0, -15);
+  await expect.poll(async () => (await panoProbe(a)).depthImageId, { message: '奥行きの画像が届かない' }).toBe(1);
+  await a.shot('relocate-enter-pano');
+  // b. パノラマの表示の印 2 はホバーの当たりにならない。
+  const m2 = (await panoProbe(a)).markers.find((m) => m.imageId === 2);
+  expect(m2, '印 2 が画面に無い').toBeDefined();
+  await a.page.mouse.move(view.x + 5, view.y + view.height - 5);
+  await a.page.mouse.move(view.x + m2!.x, view.y + m2!.y, { steps: 3 });
+  await a.page.waitForTimeout(500);
+  expect((await panoProbe(a)).hover, '再配置のモードの間にパノラマの印にホバーが当たる').toBeNull();
+  // c. 床の (5.5, 3) をダブルクリックすると box2 が移り、パノラマ 1 のまま。
+  const pos = async () => (await model3dProbe(a)).rows.find((r) => r.title === 'box2')!.position;
+  const t1 = await project(a, siteAt(5.5, 3, 0));
+  expect(inside(t1, view), '床の点が画面の外').toBe(true);
+  await a.page.mouse.dblclick(view.x + t1!.x, view.y + t1!.y);
+  await expect.poll(async () => Math.hypot((await pos()).x - (MAP_SHIFT[0] + 5.5), (await pos()).y - (MAP_SHIFT[1] + 3)), { message: 'ダブルクリックで床の位置へ移らない' }).toBeLessThan(0.1);
+  let p = await panoProbe(a);
+  expect(p.kind).toBe('pano');
+  expect(p.currentId).toBe(1);
+  await a.shot('relocate-in-pano');
+  // d. Escape で点群の表示へ戻っても再配置のモードが続き、点群の表示の印 2 のクリックで視点が動かない。
+  await a.page.mouse.move(view.x + 5, view.y + view.height - 5);
+  await a.page.keyboard.press('Escape');
+  await expect.poll(async () => (await panoProbe(a)).kind).toBe('cloud');
+  expect((await model3dProbe(a)).mode, '点群の表示へ戻ると再配置のモードが外れる').toBe('relocate');
+  await a.waitSettled();
+  const before = (await panoProbe(a)).position!;
+  const c2 = (await panoProbe(a)).markers.find((m) => m.imageId === 2);
+  expect(c2, '点群の表示の印 2 が画面に無い').toBeDefined();
+  await a.page.mouse.click(view.x + c2!.x, view.y + c2!.y);
+  await a.page.waitForTimeout(1_500);
+  p = await panoProbe(a);
+  expect(p.kind).toBe('cloud');
+  expect(Math.hypot(p.position![0]! - before[0]!, p.position![1]! - before[1]!), '再配置のモードの間に点群の表示の印のクリックで動く').toBeLessThan(0.01);
+  expect((await model3dProbe(a)).mode).toBe('relocate');
+  await a.shot('relocate-back-cloud');
 });

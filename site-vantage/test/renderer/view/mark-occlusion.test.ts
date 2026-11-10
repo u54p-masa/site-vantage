@@ -1,6 +1,6 @@
 // mark-occlusion.ts(詳細設計 §21.4.16、機能設計 §20.5.12。単体試験仕様 test-unit/pano-marks.yml)。
 import { describe, expect, it } from 'vitest';
-import { MARK_OCCLUDE_BIAS_M, depthMeters, depthToward, hiddenByDepth } from '../../../src/renderer/view/mark-occlusion.ts';
+import { MARK_OCCLUDE_BIAS_M, PANO_MODEL_OCCLUDE_BIAS_M, depthMeters, depthToward, hiddenByDepth } from '../../../src/renderer/view/mark-occlusion.ts';
 import { equirectPosition } from '../../../src/shared/pano-geometry.ts';
 
 /** 8 × 4 の奥行きの画像。全部 v mm、(x, y) の 1 画素だけ w mm。 */
@@ -42,5 +42,18 @@ describe('UT-4341 depthMeters は奥行きの画像の mm を同じ並びの m �
     expect(out).toBeInstanceOf(Float32Array);
     expect(out.length).toBe(6);
     expect(Array.from(out)).toEqual([0, Math.fround(0.001), 1, 2.5, Math.fround(65.535), 0]);
+  });
+});
+
+describe('UT-4353 3D モデルの寄せ PANO_MODEL_OCCLUDE_BIAS_M は 0.1 m で、hiddenByDepth に渡すと物が 0.1 m を超えて手前なら隠れ、ちょうどは隠れない', () => {
+  it('奥行き 2.9・2.899・2.8 m(点は 3 m)と値なし、既定の寄せとの違い', () => {
+    expect(PANO_MODEL_OCCLUDE_BIAS_M).toBe(0.1);
+    const d = (mm: number) => depth(mm);
+    expect(hiddenByDepth(d(2900), I, [0, 0, 0], [3, 0, 0], PANO_MODEL_OCCLUDE_BIAS_M)).toBe(false);
+    expect(hiddenByDepth(d(2899), I, [0, 0, 0], [3, 0, 0], PANO_MODEL_OCCLUDE_BIAS_M)).toBe(true);
+    expect(hiddenByDepth(d(2800), I, [0, 0, 0], [3, 0, 0], PANO_MODEL_OCCLUDE_BIAS_M)).toBe(true);
+    expect(hiddenByDepth(d(0), I, [0, 0, 0], [3, 0, 0], PANO_MODEL_OCCLUDE_BIAS_M)).toBe(false);
+    // 既定の寄せ(0.3 m)では 2.8 m の物は隠さない。
+    expect(hiddenByDepth(d(2800), I, [0, 0, 0], [3, 0, 0])).toBe(false);
   });
 });

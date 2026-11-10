@@ -33,6 +33,7 @@ import { PlateMarkers, type PlateMarkerDraw } from './plate-markers.ts';
 import { pickPlate, type ScreenPlate } from './plate-pick.ts';
 import { flyCamera, type FlyTarget } from './plate-fly.ts';
 import { POI_OCCLUDE_BIAS_M, POI_STATE, PoiLayer } from './poi-layer.ts';
+import { PANO_MODEL_OCCLUDE_BIAS_M } from './mark-occlusion.ts';
 import { pickPoi, poiBox, poiFocusView, projectPois, type ScreenPoi } from './poi-pick.ts';
 import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitSphereView, fitView, moveSpeed, panDepth, rangeFar, unionBoxes } from './site-fit.ts';
 import { type ViewLock, boxCenter, flatLockCamera, isFlatLock, sideLockOrbit } from './view-lock.ts';
@@ -265,7 +266,7 @@ export class SiteViewController {
   #poiDrawKey = '';
   #poiKeyStale = true;
   /** パノラマの表示の間の POI の隠れ(今のパノラマの奥行き。visibility_check の印だけに当てる。詳細設計 §21.4.16)。 */
-  #panoHidden: ((p: Vec3) => boolean) | null = null;
+  #panoHidden: ((p: Vec3, bias?: number) => boolean) | null = null;
   /** パノラマの表示の画面の点の奥行きの画像の面(setPanoSurface)。 */
   #panoSurface: ((x: number, y: number) => { readonly point: Vec3; readonly normal: Vec3 } | null) | null = null;
   readonly #panoGround: Pickable = {
@@ -441,9 +442,12 @@ export class SiteViewController {
     this.#model3d?.panoClick(x, y, time);
   }
 
-  /** 点がパノラマの表示の今のパノラマの奥行きの画像で隠れるか(パノラマの表示でない・奥行きが無ければ偽。3D モデルのクリックの選択の当たり。§21.4.4)。 */
+  /**
+   * 点がパノラマの表示の今のパノラマの奥行きの画像で隠れるか(パノラマの表示でない・奥行きが無ければ偽。3D モデルのクリックの選択の当たり。§21.4.4)。
+   * 寄せは 3D モデルを描く側の奥行きの球と同じ PANO_MODEL_OCCLUDE_BIAS_M(見えている所だけが当たる。§21.4.19)。
+   */
   panoHides(p: Vec3): boolean {
-    return this.#panoOn && this.#panoHidden?.(p) === true;
+    return this.#panoOn && this.#panoHidden?.(p, PANO_MODEL_OCCLUDE_BIAS_M) === true;
   }
 
   /** パノラマの表示の画面の点の奥行きの画像の面(PanoViewController.surfaceAt。null で無し。§21.4.4)。 */
@@ -1526,6 +1530,8 @@ export class SiteViewController {
     // パノラマの表示へ入ると固定を解く(視点は入る側が撮影位置へ置く。詳細設計 §60.4)。
     if (on) this.#dropLock();
     this.#panoOn = on;
+    // パノラマの表示の間は POI の印の深度を比べない(隠れは奥行きの画像で印ごとに決める。§21.4.19)。
+    this.#poiLayer.setDepthTest(!on);
     // パノラマの表示は透視で描く(一人称も平行投影で描くようになったので、入るときに外す。詳細設計 §53.6)。
     if (on) this.navigator.setOrtho(false);
     this.view.root.visible = !on;
@@ -1805,8 +1811,8 @@ export class SiteViewController {
     return this.#pick(x, y);
   }
 
-  /** パノラマの表示の間の POI の隠れの判定(今のパノラマの奥行き。null で隠さない。詳細設計 §21.4.16)。 */
-  setPanoHidden(fn: ((p: Vec3) => boolean) | null): void {
+  /** パノラマの表示の間の POI の隠れと 3D モデルの当たりの判定(今のパノラマの奥行き。bias を省けば印の寄せ。null で隠さない。詳細設計 §21.4.16・§21.4.19)。 */
+  setPanoHidden(fn: ((p: Vec3, bias?: number) => boolean) | null): void {
     this.#panoHidden = fn;
     this.refreshPois();
   }

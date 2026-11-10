@@ -38,6 +38,8 @@
 | `src/renderer/view/mark-pick.ts` | 新規 | `MarkIdPass`(遮蔽 ON の見えている画素の当たり)と ID の色の式(§21.4.17) |
 | `src/renderer/view/pano-surface.ts` | 新規 | 奥行きの画像から視線の方向の面の位置と法線を求める純関数 `panoSurfaceAlong`(§21.4.18) |
 | `src/renderer/view/pano-cursor.ts` | 新規 | カーソルの面に置く円盤 `PanoCursor`(IVION の PickedPoint と同じ作り。§21.4.18) |
+| `src/renderer/view/pano-depth-sphere.ts`・`mark-occlusion.ts`・`poi-layer.ts` | 変更 | 奥行きの球の寄せと名前の引数、3D モデルの寄せ `PANO_MODEL_OCCLUDE_BIAS_M`、POI の印の深度の比較の入切(§21.4.19) |
+| `test/renderer/view/pano-model-depth.test.ts` | 新規 | 3D モデルの奥行きの遮蔽の奥行きの球と配線の原文(§21.4.19) |
 | `src/renderer/view/height-band.ts` | 新規 | 撮影の高さの帯と色・床の高さ・円盤の画面の半径と当たりの純関数(§21.4.12) |
 | `src/main/ai/pano-source.ts`・`src/main/cache/pin-job.ts` | 変更 | images の行の `scs_floor_location` を読み(`PanoImage.floorZ`)、PIN の削った本文にも残す |
 | `src/renderer/view/site-view-controller.ts` | 変更 | POI のホバー(`pointer`)と計測の道具(`crosshair`)でカーソルの形を変えない(計測の制御は `crosshair` を出したままで、当てる側で捨てる。§21.4.11) |
@@ -219,6 +221,7 @@ export function footprint(p: Pick<ViewPano, 'position'>, floors: readonly FloorV
 #### 21.4.2. `PanoSphere`
 
 - `SphereGeometry(1, 64, 32)` の `BackSide` の `ShaderMaterial`(`depthTest: false`・`depthWrite: false`・`transparent: false`)、`renderOrder = -10`・`frustumCulled = false`。
+- 深度は書かない。3D 表示のシーンの深度は、同じ描く順の 3D モデル用の奥行きの球(§21.4.19)が書く(写真の球は深度を比べず書かないので、2 つの球の間の順は問わない)。
 - uniform: `uTex`(写真)・`uQuatInv`(撮影の向きの逆 [x, y, z, w])・`uHasTex`。頂点の位置をそのまま方向 d とし、断片で `rot(uQuatInv, d)` → 経度 λ = atan(d.y, d.x)・緯度 φ = asin(d.z) → `uv = (fract(0.5 − λ / 2π), 0.5 − φ / π)`。色は変換しない(`NoColorSpace`。シェーダは出力の色空間の変換を持たないので JPEG の値のまま描く)。
 - `setImage(bitmap)`(`Texture`、`flipY = false`・`generateMipmaps = true`・`minFilter = LinearMipmapLinearFilter`(画質調整の明暗の差が段を引く。色は `textureLod(uTex, uv, 0.0)` で最も細かい段から引く。2026-11-07。§68.7)・`magFilter = LinearFilter`・`NoColorSpace`。前の写真は dispose)、`setQuaternion(q)`、`place(position, radius)`、`visible`、`dispose()`。
 
@@ -241,7 +244,7 @@ export interface PanoViewDeps {
     /** パノラマの表示の Escape(メニューは閉じている)。真ならポップオーバーを閉じたので back しない(§68.10)。 */
     escape?(): boolean;
   };
-  /** 印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置)。 */
+  /** 印を受けない間(計測の道具・体積の計測・メッシュ化の面の選択・3D モデルの再配置。Viewport は panoView.blocked() に計測の道具・再配置のモード・AI のラベル付けの印の選びを足す)。 */
   readonly blocked: () => boolean;
   /** 3D モデルの再配置のモードの間(パノラマの表示の印を当たりにしない。機能設計 §20.3.5)。 */
   readonly relocating: () => boolean;
@@ -283,7 +286,7 @@ export class PanoViewController {
 - `panoOn` の間: ナビゲータの `active` を偽にし、`reselectNow` は点群を選び直さない(POI の並べ直しは行う)。`#pointer` は何もしない。
 - `get panoClaim(): PointerClaim | null`: パノラマの表示で押下を先に問う持ち手(§21.4.3)。`useModel3d(model3d)` で `model3d.gizmoClaim`(`SiteModel3d` の任意の口。`Model3dController` が満たす。§14.7.1)をカーソルを当て直す包み(`#cursorAfter`)で持ち、外すと null。ナビゲータの持ち手の列(`pointerClaims`)には入れない。
 - `panoClick(x, y, time): void`: パノラマの表示の、印に当たらない 3 px 以内の左クリック(§21.4.3 が呼ぶ)。`panoOn` でなければ何もせず、3D モデルの層を載せていればその `panoClick(x, y, time)`(`SiteModel3d` の口。§14.7.1)へ渡す。
-- `panoHides(p: Vec3): boolean`: `panoOn` の間だけ `#panoHidden?.(p) === true`(`setPanoHidden` で受けた今のパノラマの奥行きの隠れ。POI の visibility_check と同じ `PanoViewController.panoHidden`、寄せ `MARK_OCCLUDE_BIAS_M` = 0.3 m。§21.4.16)。奥行きが届いていない・その方向に値が無いときは偽。3D モデルのクリックの選択の当たりを外すのに使う(§14.7.1)。
+- `panoHides(p: Vec3): boolean`: `panoOn` の間だけ `#panoHidden?.(p, PANO_MODEL_OCCLUDE_BIAS_M) === true`(`setPanoHidden` で受けた今のパノラマの奥行きの隠れ。POI の visibility_check と同じ `PanoViewController.panoHidden` に、3D モデルを描く側の奥行きの球と同じ寄せ 0.1 m を渡す。§21.4.19)。奥行きが届いていない・その方向に値が無いときは偽。3D モデルのクリックの選択の当たりを外すのに使う(§14.7.1)。
 - `setPanoSurface(fn)`: 画面の点の奥行きの画像の面(`{ point, normal } | null`)を返す関数。Viewport が `(x, y) => pano.surfaceAt(x, y)` を渡す(§21.4.18)。
 - `get groundPickable(): Pickable`: 再配置が拾う地の源。点群の表示の間は `cloudPickable`、`panoOn` の間は `setPanoSurface` の面を `{ point, depth: pickDepth(query, point), source: 'pano', normal }` で返す口(問いの `x`・`y` の面。奥行きは視線の向きの奥行きでメッシュの当たりと比べられる。面が無ければ null)。
 - `setLook(cam)`: `navigator.set(cam)` と `#userMoved = true`。
@@ -413,7 +416,7 @@ export function fitMapRect(rect: { x0: number; y0: number; x1: number; y1: numbe
 
 #### 21.4.8. Viewport とメニューとプレート
 
-- 上部の道具: `.tools` は上部の左右 8 px の間に広げ(`left: 8px; right: 8px`。隙間はクリックを 3D 表示へ通す `pointer-events: none`、子は `auto`)、先頭の `.lead`(`margin-right: auto`)に `view-kind-pano`・`view-kind-cloud`(`[disabled]` は表示するパノラマが無い・入れない間)・`pano-markers-toggle` を置いて左端に寄せ、残りは右寄せにする。点群の表示の道具の組 `view-cloud-tools`(`view-dollhouse-toggle`・`view-orbit`・`view-projection`・`view-crop`。`view-crop` はクロップの入切で `CropService.setEnabled(!active())`、条件は `canToggle()`。crop 機能設計 §9.3)・向きのボタンの組・`view-fit` は、それぞれ `@if (panoView.kind() === 'cloud')` で囲んで点群の表示の間だけ出す(パノラマの表示の条件を `disabled` に持たない。2026-11-06)。`view-fit` の押下は念のため `back()` の後に全体を収めるままにする。パノラマの表示へ入ったとき `DollhouseService` がオービットなら `setCamera('firstPerson')` を呼ぶ。左上の札 `pano-label`(パノラマの表示の間)。`blocked` は `volume.measuring() || mesh.selecting() || scene.mode() === 'relocate'`。
+- 上部の道具: `.tools` は上部の左右 8 px の間に広げ(`left: 8px; right: 8px`。隙間はクリックを 3D 表示へ通す `pointer-events: none`、子は `auto`)、先頭の `.lead`(`margin-right: auto`)に `view-kind-pano`・`view-kind-cloud`(`[disabled]` は表示するパノラマが無い・入れない間)・`pano-markers-toggle` を置いて左端に寄せ、残りは右寄せにする。点群の表示の道具の組 `view-cloud-tools`(`view-dollhouse-toggle`・`view-orbit`・`view-projection`・`view-crop`。`view-crop` はクロップの入切で `CropService.setEnabled(!active())`、条件は `canToggle()`。crop 機能設計 §9.3)・向きのボタンの組・`view-fit` は、それぞれ `@if (panoView.kind() === 'cloud')` で囲んで点群の表示の間だけ出す(パノラマの表示の条件を `disabled` に持たない。2026-11-06)。`view-fit` の押下は念のため `back()` の後に全体を収めるままにする。パノラマの表示へ入ったとき `DollhouseService` がオービットなら `setCamera('firstPerson')` を呼ぶ。左上の札 `pano-label`(パノラマの表示の間)。`blocked`(入れない間)は `volume.measuring() || mesh.selecting()`(3D モデルの再配置のモードは含めない。2026-11-10 ユーザー指示「再配置のモードの間は、パノラマの表示へ入れません。この制約は外してください」)。i18n `panoView.reason.blocked` も体積の計測と面の選択だけを挙げる。`PanoViewController` の `deps.blocked` は `panoView.blocked() || measure.tool() !== null || scene.mode() === 'relocate' || AI のラベル付けの印の選び` で、再配置のモードの間は点群の表示の印を受けない形を続ける。パノラマの表示へ入る・戻るで `scene.mode()` を変えない(再配置のモードのまま入り、そのまま戻る)。
 - メニュー: `ViewMenu` の「パノラマで見る」(入力 `pano`・`ViewMenuItem` の `'pano'`・`nearestPano` での最寄りのパノラマ)は 2026-11-07 に除いた。`place`(偽で 3D モデルの項目を出さない)は残す。パノラマの表示では `PanoViewController` の `events.menu(x, y, hit)` を受け、`canPlace()` のときだけ `menu.set({ x, y, hit, place: true })` で開く(§21.4.18)。`events.closeMenu` は `closeMenu()`、`menuOpen` は `menu() !== null`。Viewport の `openMenu` は `canPlace()` か「表示するパノラマがあり入れる」のときに開く。選ぶと、開いた位置の点群の印(`PanoViewController.markerAt`)か、当たりの点に最も近いパノラマを開く(当たりが無ければ何もしない)。
 - プレート: `PlateFlyRequest` に `pano: { readonly imageId: number } | null` を足す(代表の読み、無ければ最初の読み)。Viewport の飛ぶの effect は、`pano` があり `PanoViewService.has(id)` で入れるなら `open(id, { target: center })`、開けなければ(`false`)飛ぶ。
 - 試験の口 `panoView()`: `{ kind, currentId, stage, loading, look, position, markers: [{ imageId, x, y }], panos }`。
@@ -641,7 +644,7 @@ export class PanoDepthSphere {
   - 試験の口: `occludedGroups`(いつも空。丸ごと隠すグループは無い)・`depthImageId`・`depthSphere`(奥行きの球を描いているか)・`cloudDepth`(点群の表示で点群の深度で隠しているか = `MarkOverlay.composite`)。口 V の `occluded`・`depthImageId`・`depthSphere`・`cloudDepth`。
   - 奥行きが届いた・入ったときに `deps.poisChanged()`(Viewport は `SiteViewController.refreshPois()`)。
 - `PanoViewController` の入力: パノラマの表示の間、押していない `pointermove` で印を広げていなければ `events.poiPointer({ kind: 'hover', x, y })`(広げていれば `leave`)、印の外のクリックで `events.poiPointer({ kind: 'click', x, y })`。Viewport は `SiteViewController.panoPoiPointer(note)` へ渡す(パノラマの表示の間だけ `#pick` の当たりで POI の聞き手へ hover / click / leave を出す)。
-- `SiteViewController`: `setPanoHidden(fn)`(Viewport が `PanoViewController.panoHidden` を渡す)・`refreshPois()`。パノラマの表示の間は、`occlude` の POI のうち `fn(location)` が真のものを `#drawPois` の列から除き、`#poiHidden` も同じ判定で当たりから外す(点群の表示はこれまでどおり点群の拾い)。
+- `SiteViewController`: `setPanoHidden(fn)`(Viewport が `(p, bias) => PanoViewController.panoHidden(p, bias)` を渡す。`bias` を省けば印の寄せ)・`refreshPois()`。パノラマの表示の間は、`occlude` の POI のうち `fn(location)` が真のものを `#drawPois` の列から除き、`#poiHidden` も同じ判定で当たりから外す(点群の表示はこれまでどおり点群の拾い)。
 - 偽 IVION: `pano-map-site.ts` の `panoNvr` はエントリ 128〜159 に、部屋の面(と `panoMapSite({ partitionX })` の仕切り)までの距離を kke と同じ形(128 px の RGB の PNG、R + 256 × G の mm)で置く。`partitionX` は点群にも x = partitionX の全面の点を足す(写真には描かない)。
 - 撮影の高さの帯(§21.4.12 の `heightBand`)は高さを mm に丸めてから比べる(5.1 − 3.6 = 1.4999… が低に入らないため)。
 
@@ -698,6 +701,39 @@ export class PanoCursor {
 - `PanoViewController.surfaceAt(x, y)`: 今のパノラマと、その imageId の奥行きの画像と、視点(`site.navigator.camera`)が揃っているときだけ、`screenRayDir(camera, x, y, width, height)` の方向で `panoSurfaceAlong(depth, pano.quaternion, pano.position, dir)`。右クリックの当たりは `{ point, depth: distance, source: 'pano', normal }`(`PickSource` に `'pano'` を足した。§14.6.3)。
 - Viewport の配置の手がかり(`#dropHint`)と再配置の面合わせ(`Model3dController`)は、当たりの `source` が `cloud` のときだけ `fitPlaneAt` で法線を求め、`mesh`・`pano` は当たりの `normal` を使う。`DropHint.source` は `pano` を `cloud` に写す(点群と同じ扱いで落とす)。
 
+#### 21.4.19. 3D モデルの奥行きの遮蔽(`pano-depth-sphere.ts`・`mark-occlusion.ts`・`poi-layer.ts`)
+
+機能設計 §20.3.5。IVION 12.1.6 の写真の球(`ImageMaterial` の `imageFS`)が奥行き + 0.1 m の深度を書き、モデルを同じ深度バッファで比べるのと同じ形を、3D 表示のシーンにもう 1 つの奥行きの球を置いて作る。
+
+```ts
+// src/renderer/view/mark-occlusion.ts
+export const PANO_MODEL_OCCLUDE_BIAS_M = 0.1;   // 3D モデルの寄せ(IVION の safety margin)。描く側とクリックの当たりが同じ値を使う
+
+// src/renderer/view/pano-depth-sphere.ts
+export interface PanoDepthSphereOptions { readonly bias?: number; readonly name?: string }  // 省けば MARK_OCCLUDE_BIAS_M・'pano-depth-sphere'
+export class PanoDepthSphere {
+  constructor(scene: Pick<Scene, 'add'>, options?: PanoDepthSphereOptions);
+  // 他は §21.4.16 と同じ
+}
+
+// src/renderer/view/poi-layer.ts
+class PoiLayer { setDepthTest(on: boolean): void }  // 材質の depthTest。変わったときだけ needsUpdate
+
+// src/renderer/view/pano-view-controller.ts
+class PanoViewController {
+  panoHidden(point: Vec3, bias?: number): boolean;  // 既定 MARK_OCCLUDE_BIAS_M
+  get modelDepth(): boolean;                        // 3D 表示のシーンの奥行きの球を描いているか(試験の口)
+}
+```
+
+- `PanoViewController` の constructor で `new PanoDepthSphere(engine.scene, { bias: PANO_MODEL_OCCLUDE_BIAS_M, name: 'pano-model-depth-sphere' })` を作る(印の重ねの奥行きの球 §21.4.16 とは別の物。シェーダ・材質・描く順 `PANO_DEPTH_SPHERE_RENDER_ORDER` は同じ)。
+- `engine.beforeEachRender` で、今のパノラマがあり、持っている奥行きの画像の ID が今のパノラマと同じときだけ `visible` を真にし、写真の球が見えていれば同じく `place(視点の位置, (near + far) / 2)`。遮蔽の設定 `markerOcclusion` は見ない。`enter` で `setPano(position, quaternion)`、別のパノラマへ移って奥行きを捨てるときは `setDepth(null)`、`setDepth(imageId, depth)`(今のパノラマの ID だけ)で `setDepth(depth)` して描き直しを求め、`exit` で `visible` を偽、`dispose` で捨てる。
+- 描く順: three は不透明の列を renderOrder の順に描くので、写真の球(−10。深度を比べず書かない)と奥行きの球(−10)が 3D モデル(0)・メッシュ化の結果・部材より先に描かれ、深度を比べる物は奥行きの画像の深度と比べられる。透明の列(半透明のモデル・選択の枠 `FRAME_RENDER_ORDER`・スペースクリアの箱の面)は不透明の列の後なので、同じく比べられる。`depthTest` 偽の物(ギズモ `OVERLAY_RENDER_ORDER`・下書きの線・衝突の印・プレートの記録の印・視野の錐など)は隠れない。計測の線とラベルは DOM、パノラマの印とカーソルの円盤は印の重ねの canvas なので関わらない。パノラマの表示の間は点群の根が見えないので、`CloudEdlPass.render` はシーンを 1 回描くだけになり、深度は消されずに続く。副ペイン(§58.7)は `only` に入れた根だけを描くので、奥行きの球は描かない。
+- 精度: 深度は `gl_FragDepth = ndc.z × 0.5 + 0.5` で、3D モデルの断片と同じカメラ(`engine.activeCamera`。パノラマの表示は透視の一人称で、反転・対数の深度は使わない)の深度バッファの値になる。奥行きの画像は撮影位置からの距離で、視点は撮影位置にあるので、球の断片の方向 = 視線の方向。遠平面より奥は 1 に収め、値の無い方向は `discard` して消した深度(1)のまま隠さない。
+- `SiteViewController.setPanoMode(on)` は `PoiLayer.setDepthTest(!on)` を呼ぶ: パノラマの表示の間は POI の印の深度を比べない(隠れは `#drawPois` の visibility_check の印ごとの判定だけ。奥行きの球の深度で印の一部が欠けず、3D モデルの後ろでも隠れない。IVION の POI の重ねと同じ)。点群の表示へ戻ると比べる(点群・3D モデルで隠す今までの形)。
+- クリックの当たり(§21.4.4 の `panoHides`)は `panoHidden(point, PANO_MODEL_OCCLUDE_BIAS_M)`。当たりの点は `pickMesh` の視線の上で最も手前のモデルの面で、描く側もその画素の最も手前の面の深度を奥行き + 0.1 m と比べるので、同じ画素の向きなら判定が一致する(どちらも奥行きの画像の最近傍の画素を引く)。
+- 試験の口 V に `modelDepth`(`PanoViewController.modelDepth`)を足す(`PanoViewProbe.modelDepth`)。
+
 ### 21.5. 定数
 
 | 名前 | 値 | 場所 |
@@ -722,6 +758,7 @@ export class PanoCursor {
 | `MARK_ORDER` | 垂線 0.3・球 0.5・アイコン 0.6・グループ 1・サブ 100 | pano-discs.ts |
 | `LOAD_RENDER_INTERVAL_MS` | 150(ms) | constants.ts |
 | `MARK_OCCLUDE_BIAS_M` | 0.3(m) | mark-occlusion.ts |
+| `PANO_MODEL_OCCLUDE_BIAS_M` | 0.1(m) | mark-occlusion.ts |
 | `PANO_NORMAL_STEP_PX` / `PANO_NORMAL_MAX_RATIO` / `PANO_NORMAL_MIN_DIFF_M` | 2(px)/ 0.2 / 0.05(m) | pano-surface.ts |
 | `PANO_CURSOR_RADIUS_M` / `PANO_CURSOR_HEIGHT_M` / `PANO_CURSOR_SEGMENTS` / `PANO_CURSOR_OPACITY` / `PANO_CURSOR_MAX_PX` | 0.15(m)/ 0.05(m)/ 24 / 0.5 / 50(px) | pano-cursor.ts |
 | `PANO_DEPTH_SPHERE_RENDER_ORDER` | −10 | pano-depth-sphere.ts |
@@ -739,6 +776,7 @@ export class PanoCursor {
 - PIN の足した項目は、古い記録を読めること・`images` と置き方の記録を足すこと・`viewerStore` の 4 つの引き方を見る。
 - `PanoViewService` は偽の bridge と偽の `PanoViewPort` で、粗い → 細かいの順・古い世代の捨て方・失敗・向きの決め方・サイトの替わりを見る。`PanoSphere`・`PanoViewController`・`<sv-floor-map>` の DOM と WebGL の配線はカバレッジに数えない(E2E で見る)。
 - カーソルの円盤(§21.4.18)は、面の式 `panoSurfaceAlong` を平面の奥行きの画像で分岐 100%、`PanoCursor` は拡大率と側面の模様の純関数と定数、コントローラと Viewport の配線は原文で見る。
+- 3D モデルの奥行きの遮蔽(§21.4.19)は、寄せの定数と `hiddenByDepth` の境目、`PanoDepthSphere` の引数と見え方(WebGL を持たない Scene)、`PoiLayer.setDepthTest`、`SiteViewController` の `setPanoMode`・`panoHides` を値で、コントローラと Viewport の配線を原文で見る。隠れの見え方は E2E(FT-2212 の画素)で見る。
 
 ### 21.7. E2E の見本
 
