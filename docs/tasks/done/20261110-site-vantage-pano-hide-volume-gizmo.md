@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — パノラマの表示でスペースクリアの移動・回転・スケールのギズモを操作できるようにする
 feature: site-vantage
 target: site-vantage/src/renderer/view/site-view-controller.ts、site-vantage/src/renderer/view/hide-volume-handles.ts、site-vantage/src/renderer/view/pano-view-controller.ts、site-vantage/src/renderer/app/viewport.ts
-status: doing
+status: done
 created: 2026-11-10
 flow: impl-first
 interactive: false
@@ -65,3 +65,7 @@ issue: "2026-11-10 ユーザー指示「パノラマ表示のときに、スペ�
 - hide-volume-3.spec.ts の参考の手順(判定なし)は、保存した直後の行の除去の入切の前提が今の振る舞いと合っていない。
 - functional-design/pano-map.md・detailed-design/pano-map.md の大きさ(E001)は別のタスクで削る。
 
+
+### 4.5. 取り込み後の確認
+
+- 調整役が site-vantage へ取り込んだ(並行のライブラリのドロップのタスクと文書の末尾・REQ-316 の除外・`groundPickable` の説明が重なり、両方を残して解いた)。取り込んだ後に `tsc`(test)・`test/renderer` 268 ファイル 3,225 件 pass、本番ビルド(`--test-hooks`)で E2E pano-occlusion 11 件・pano-library-drop 1 件 pass、文書の検査 8 本 exit 0。
