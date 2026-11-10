@@ -376,6 +376,8 @@ results:
   FT-2209: {status: pass, date: '2026-11-08', note: "e2e/pano-occlusion.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2210: {status: pass, date: '2026-11-08', note: "e2e/pano-occlusion.spec.ts で pass(遮蔽 ON で置いた物に隠れない件の是正 20261108-site-vantage-marker-hidden-by-solids の再発防止。箱の面の上の円盤の画素 3,206 のうち 87% が隠れ、OFF では 0。偽 IVION、SwiftShader、ローカルの devcontainer)。"}
   FT-2211: {status: pass, date: '2026-11-09', note: "e2e/pano-occlusion.spec.ts で pass(取り込んだ後の ca364efee、偽 IVION、SwiftShader、単独)。パノラマの表示で Z のハンドルを上へドラッグすると z 1 → 1.26、見回しの向きは変わらない。pano-occlusion 5 件・pano-map 7 件も pass。"}
+  FT-2212: {status: pass, date: '2026-11-10', note: "e2e/pano-occlusion.spec.ts で pass(取り込んだ後の ba9365c9d、偽 IVION、SwiftShader、単独)。仕切りの手前のモデルのクリックで選ばれて操作パネルとギズモが出て、向きは変わらない。仕切りの向こうのモデルと何も無い所のクリックでは選択が変わらない。pano-occlusion・pano-map の 14 件も pass。"}
+  FT-2213: {status: pass, date: '2026-11-10', note: "e2e/pano-occlusion.spec.ts で pass(取り込んだ後の ba9365c9d、偽 IVION、SwiftShader、単独)。再配置のモード・水平のみで床をダブルクリック・Ctrl + 左クリックするとモデルがその xy から 0.1 m 以内へ移り、向きは変わらない。"}
   FT-2302: {status: pass, date: '2026-11-08', note: "e2e/cache-delete.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2500: {status: pass, date: '2026-11-08', note: "e2e/poi-jump.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2501: {status: pass, date: '2026-11-08', note: "e2e/poi-jump.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}

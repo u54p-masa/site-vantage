@@ -1,5 +1,5 @@
 // collision-points.ts の点の大きさ(詳細設計 §61.7)。平行投影では three が点の大きさを距離で割らずに px とするので、直径を見える高さあたりの px へ換える。
-import { OrthographicCamera, PerspectiveCamera, type PointsMaterial, Scene, Vector2, type WebGLRenderer } from 'three';
+import { Group, OrthographicCamera, PerspectiveCamera, type PointsMaterial, Scene, Vector2, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
 import { COLLISION_DIAMETER_KEY, collisionPointSize, createCollisionHighlight, createCollisionPoints } from '../../../../src/renderer/view/model3d/collision-points.ts';
 
@@ -22,12 +22,12 @@ describe('UT-6830 干渉点の大きさは平行投影で直径を見える高�
       const material = points.material as PointsMaterial;
       const diameter = points.userData[COLLISION_DIAMETER_KEY] as number;
       const ortho = new OrthographicCamera(-5, 5, 5, -5, 1, 100);
-      points.onBeforeRender(renderer(500), new Scene(), ortho, points.geometry, material, null);
+      points.onBeforeRender(renderer(500), new Scene(), ortho, points.geometry, material, new Group());
       expect(material.size).toBeCloseTo((diameter * 500) / 10, 9);
-      points.onBeforeRender(renderer(500), new Scene(), new PerspectiveCamera(), points.geometry, material, null);
+      points.onBeforeRender(renderer(500), new Scene(), new PerspectiveCamera(), points.geometry, material, new Group());
       expect(material.size).toBe(diameter);
       points.userData[COLLISION_DIAMETER_KEY] = 0.1;
-      points.onBeforeRender(renderer(500), new Scene(), ortho, points.geometry, material, null);
+      points.onBeforeRender(renderer(500), new Scene(), ortho, points.geometry, material, new Group());
       expect(material.size).toBeCloseTo(5, 9);
     }
   });
