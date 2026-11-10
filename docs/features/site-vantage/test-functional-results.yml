@@ -180,11 +180,12 @@ results:
   FT-3002: {status: pass, date: '2026-11-08', note: "e2e/cloud-settings.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3003: {status: pass, date: '2026-11-08', note: "e2e/cloud-settings.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-3004: {status: pass, date: '2026-11-08', note: "e2e/kke.spec.ts で pass(site-vantage e5bf73944、実 IVION kke(umeda_test を 2026-11-08 に再作成)、SwiftShader、単独)。データセットの色 8 個で替わった画素 36.4%、エッジの強調 31.2%、透明度 50 で 15.4%。表示の設定は帯の ▾ のポップオーバーで、値を変えるときだけ開いて閉じる形に改めた。"}
-  FT-3700: {status: pass, date: '2026-11-08', note: "e2e/projection.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-3701: {status: pass, date: '2026-11-08', note: "e2e/projection.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-3700: {status: pass, date: '2026-11-10', note: "e2e/projection.spec.ts で pass(取り込んだ後の 7354cd801、偽 IVION、SwiftShader、単独)。縮尺を m/px で持つ形に改めた後。初めの縮尺 1/15 m/px、ホイールの倍率 1.1^-2.5。"}
+  FT-3701: {status: pass, date: '2026-11-10', note: "e2e/projection.spec.ts で pass(取り込んだ後の 7354cd801、偽 IVION、SwiftShader、単独)。縮尺を m/px で持つ形に改めた後。"}
   FT-3702: {status: pass, date: '2026-11-08', note: "e2e/projection.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-3703: {status: pass, date: '2026-11-08', note: "e2e/projection.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-3704: {status: pass, date: '2026-11-09', note: "e2e/projection.spec.ts で pass(偽 IVION の地図棟、SwiftShader、単独)。平行投影のオービットで地図のパノラマ 1 の印を押すと、注視点が (56, 65.4, 0.1) から撮影位置 (53, 64, 1.5) へ動き、距離 16.71・方位 90・仰角 −45・見える高さ 19.30 は同じ。projection の 5 件と crop-view の 5 件も pass。"}
+  FT-3703: {status: pass, date: '2026-11-10', note: "e2e/projection.spec.ts で pass(取り込んだ後の 7354cd801、偽 IVION、SwiftShader、単独)。縮尺を m/px で持つ形に改めた後。"}
+  FT-3704: {status: pass, date: '2026-11-10', note: "e2e/projection.spec.ts で pass(取り込んだ後の 7354cd801、偽 IVION、SwiftShader、単独)。縮尺を m/px で持つ形に改めた後。"}
+  FT-3705: {status: pass, date: '2026-11-10', note: "e2e/projection.spec.ts で pass(取り込んだ後の 7354cd801、偽 IVION、SwiftShader、単独)。窓の高さを 1000 → 800 px にしても orthoMpp・赤の箱の高さの px・中央からの px が変わらない。担当が直す前の版で落ちることを確かめた(箱の高さ 205 → 163 px)。"}
   FT-424: {status: pass, date: '2026-11-08', note: "e2e/map-crop.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-425: {status: pass, date: '2026-11-08', note: "e2e/map-crop.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-426: {status: pass, date: '2026-11-08', note: "e2e/map-crop.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -420,11 +421,11 @@ results:
   FT-3912: {status: pass, date: '2026-11-08', note: "e2e/center-layout.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4000: {status: pass, date: '2026-11-08', note: "e2e/top-bar.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4001: {status: pass, date: '2026-11-08', note: "e2e/top-bar.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4100: {status: pass, date: '2026-11-08', note: "e2e/view-lock.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-4100: {status: pass, date: '2026-11-10', note: "e2e/view-lock.spec.ts で pass(取り込んだ後の 7354cd801、偽 IVION、SwiftShader、単独)。縮尺を m/px で持つ形に改めた後。"}
   FT-4101: {status: pass, date: '2026-11-08', note: "e2e/view-lock.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4102: {status: pass, date: '2026-11-08', note: "e2e/view-lock.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4103: {status: pass, date: '2026-11-08', note: "e2e/view-lock.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4104: {status: pass, date: '2026-11-08', note: "e2e/view-lock.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
+  FT-4104: {status: pass, date: '2026-11-10', note: "e2e/view-lock.spec.ts で pass(取り込んだ後の 7354cd801、偽 IVION、SwiftShader、単独)。縮尺を m/px で持つ形に改めた後。"}
   FT-4404: {status: obsolete, date: '2026-11-09', note: "2026-11-09 に定義を obsolete にした(2D フロアマップにスペースクリアを描かず当たりも持たない。機能設計 §62.7。後継 FT-4446)。e2e/hide-volume.spec.ts の test も外した。前回 pass(2026-11-09)。"}
   FT-4406: {status: pass, date: '2026-11-09', note: "e2e/hide-volume.spec.ts で pass(行の hover を条件なしにした後。--repeat-each 2 で 2 回とも)。12 本・水色・1.5 px・V0、底辺の pick は cloud、除去の入切で不変、編集で +1 m に付いて動き保存後も水色、切る・削除で 0 本。spec の補正: 編集に入った直後に handles が空のことがあり、出るまで待つ → common_causes[19]。"}
   FT-4400: {status: pass, date: '2026-11-09', note: "e2e/hide-volume.spec.ts で pass(行のホバーの変更の後の回帰)。前 緑 43173・赤 43162・87845 点、HM の保存後の行は除去・形状の表示とも切り、除去を入れると緑 0・赤 43162・87845 点、行 1・「スペースクリア 1」・rect。"}
