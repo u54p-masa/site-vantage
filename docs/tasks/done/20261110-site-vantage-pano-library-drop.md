@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — パノラマの表示で 3D モデルのライブラリからドラッグ・ドロップで配置できるようにする
 feature: site-vantage
 target: site-vantage/src/renderer/app/viewport.ts、site-vantage/src/renderer/view/site-view-controller.ts
-status: doing
+status: done
 created: 2026-11-10
 flow: impl-first
 interactive: false
