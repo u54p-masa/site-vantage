@@ -1,11 +1,11 @@
 # test-functional.yml の分割パーツ(点群の表示の透視と平行投影の切り替え。FT-3700〜FT-3709)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通の手順は ../test-functional.md §2。口 C・手順 C は §2.8、口 D は §2.13(projection・orthoHeight を足した。詳細設計 §53.10)、地図棟と口 V は §2.12。cleanup はすべて §2.6。
-# 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/projection.spec.ts。見える高さ・光線・取っ手の置き方の細部は単体試験(test-unit/projection.yml)が持つ。
+# 共通の手順は ../test-functional.md §2。口 C・手順 C は §2.8、口 D は §2.13(projection・orthoMpp。詳細設計 §53.10)、地図棟と口 V は §2.12。cleanup はすべて §2.6。
+# 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/projection.spec.ts。縮尺・光線・取っ手の置き方の細部は単体試験(test-unit/projection.yml)が持つ。
 
 cases:
   - id: FT-3700
-    title: 一人称で平行投影を押すと、一人称のまま押した見た目になり、画面の中央の物の位置と大きさが変わらず、ホイールで見える高さが変わり、オービットを入切できる
+    title: 一人称で平行投影を押すと、一人称のまま押した見た目になり、視点が動かず縮尺が 1/15 m/px で始まり、ホイールで縮尺が変わり、オービットを入切できる
     origin: user
     status: active
     priority: high
@@ -15,13 +15,13 @@ cases:
     steps:
       - "口 D の orbit・view・projection を読み、canvas の赤の画素の外接矩形を採る。"
       - "パネルで view-projection を押す。パネルを開いて view-projection の aria-pressed と、view-orbit の有効と aria-pressed を読み、口 D を読み、赤の外接矩形を採る。平行投影の canvas を撮って残す。"
-      - "canvas の中央でホイールを奥へ 1 段(deltaY −100)。口 D の orthoHeight・orbit・view を読む。"
+      - "canvas の中央でホイールを奥へ 1 段(deltaY −100)。口 D の orthoMpp・orbit・view を読む。"
       - "パネルで view-orbit を押して口 D を読み、もう一度押して口 D を読む。"
     expected:
       - "押す前は orbit が null、projection が perspective。"
-      - "押した後は aria-pressed が true、view-orbit が有効で aria-pressed が false、orbit が null(一人称のまま)、camera が firstPerson、projection が ortho、orthoHeight が 0 より大きい。view の位置・方位・仰角が押す前と同じ(位置 ±0.01 m・角 ±0.01°)。赤の外接矩形の縦の中心が ±3px、高さが ±5% の内に収まる(赤の箱の縦は画面の中央の物と同じ奥行きにある。横は透視の遠近で手前の面が広がるので見ない)。"
-      - "ホイールの後は orthoHeight が押した後の 0.9 倍(±1%)で、orbit が null のまま、view の位置が同じ(±0.01 m)。"
-      - "1 回目の後は orbit が null でなく orthoHeight がホイールの後と同じ(±1%)。2 回目の後は orbit が null で orthoHeight が同じ(±1%)、projection が ortho のまま。"
+      - "押した後は aria-pressed が true、view-orbit が有効で aria-pressed が false、orbit が null(一人称のまま)、camera が firstPerson、projection が ortho、orthoMpp が 1/15(IVION 12.1.6 の初めの縮尺。±1e−9)。view の位置・方位・仰角が押す前と同じ(位置 ±0.01 m・角 ±0.01°)。押す前と後の赤の外接矩形が採れる。"
+      - "ホイールの後は orthoMpp が押した後の 1.1 ^ (−100 ÷ 40) 倍(約 0.788 倍。±1%)で、orbit が null のまま、view の位置が同じ(±0.01 m)。"
+      - "1 回目の後は orbit が null でなく orthoMpp がホイールの後と同じ(±1%)。2 回目の後は orbit が null で orthoMpp が同じ(±1%)、projection が ortho のまま。"
     cleanup: "§2.6"
     note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、平行投影・オービット・向きを帯の「視点の操作」のパネルの選択肢、クロップを帯の view-crop と手順 CB の手順へ改めた。"
 
@@ -37,7 +37,7 @@ cases:
       - "口 D の view を読む。"
       - "帯の「視点の操作」のパネルで view-projection を押し、もう一度押す。口 D と、パネルを開いて view-projection の aria-pressed を読む。"
     expected:
-      - "戻した後は aria-pressed が false、orbit が null(一人称)、projection が perspective、orthoHeight が null、view が最初と同じ(位置 ±0.01 m・角 ±0.01°)。"
+      - "戻した後は aria-pressed が false、orbit が null(一人称)、projection が perspective、orthoMpp が null、view が最初と同じ(位置 ±0.01 m・角 ±0.01°)。"
     cleanup: "§2.6"
     note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、平行投影・オービット・向きを帯の「視点の操作」のパネルの選択肢、クロップを帯の view-crop と手順 CB の手順へ改めた。"
 
@@ -70,17 +70,17 @@ cases:
     precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。"
     steps:
       - "帯の「視点の操作」のパネルで view-projection を押す。アプリを閉じて同じ user-data で手順 L をやり直し、地図棟を開いて落ち着くのを待つ。口 D の projection と、パネルを開いて view-projection の aria-pressed を読む。"
-      - "view-kind-pano を押してパノラマの表示へ入り、view-projection・view-cloud-tools・「視点の操作」のボタン(view-ops)・view-fit・view-kind-cloud の数を読む。view-kind-cloud で点群の表示へ戻り、口 D の projection と orthoHeight を読む。"
+      - "view-kind-pano を押してパノラマの表示へ入り、view-projection・view-cloud-tools・「視点の操作」のボタン(view-ops)・view-fit・view-kind-cloud の数を読む。view-kind-cloud で点群の表示へ戻り、口 D の projection と orthoMpp を読む。"
       - "ja と en で、パネルを開いて view-projection の title と aria-label を読む。"
     expected:
       - "開き直した後も projection が ortho で aria-pressed が true。カメラの種類は保存した一人称のままで orbit が null。"
-      - "パノラマの表示の間は view-projection・「視点の操作」のボタン・view-fit が 0 個で、view-cloud-tools(ロケーションマーカーの組。パノラマの表示の間も出す。機能設計 §20.3.4)と view-kind-cloud は 1 個(切り替えは残る)。戻った後は projection が ortho で orthoHeight が null でない。"
+      - "パノラマの表示の間は view-projection・「視点の操作」のボタン・view-fit が 0 個で、view-cloud-tools(ロケーションマーカーの組。パノラマの表示の間も出す。機能設計 §20.3.4)と view-kind-cloud は 1 個(切り替えは残る)。戻った後は projection が ortho で orthoMpp が null でない。"
       - "title と aria-label が一致し、ja「平行投影(オルソ)。押している間は距離で縮尺が変わらない」、en「Orthographic projection. While pressed, the scale does not change with distance」。"
     cleanup: "§2.6"
     note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、平行投影・オービット・向きを帯の「視点の操作」のパネルの選択肢、クロップを帯の view-crop と手順 CB の手順へ改めた。"
 
   - id: FT-3704
-    title: 平行投影のオービットで 2D マップのパノラマの印を押すと、注視点が撮影位置へ動き、距離・方位・仰角と見える高さを保つ
+    title: 平行投影のオービットで 2D マップのパノラマの印を押すと、注視点が撮影位置へ動き、距離・方位・仰角と縮尺を保つ
     origin: agent
     status: active
     priority: high
@@ -90,10 +90,29 @@ cases:
     implemented: true
     precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。2D マップが出ている。"
     steps:
-      - "帯の「視点の操作」のパネルで view-projection を押し、口 D の orbit が null なら view-orbit も押す。口 D の orbit と orthoHeight を読む。"
-      - "地図の口 floorMap() の drawn.panos からパノラマ 1 の印の位置を読み、2D マップのその位置を押す。動きが止まるまで待ち、口 D の orbit・orthoHeight・projection と、パノラマの口の kind を読む。"
+      - "帯の「視点の操作」のパネルで view-projection を押し、口 D の orbit が null なら view-orbit も押す。口 D の orbit と orthoMpp を読む。"
+      - "地図の口 floorMap() の drawn.panos からパノラマ 1 の印の位置を読み、2D マップのその位置を押す。動きが止まるまで待ち、口 D の orbit・orthoMpp・projection と、パノラマの口の kind を読む。"
     expected:
       - "projection が ortho で、orbit が null でない。"
-      - "orbit の注視点がパノラマ 1 の撮影位置と 0.01 m 以内で同じになり、距離・方位・仰角と orthoHeight は押す前と同じ。projection は ortho のまま、表示は点群(kind が cloud)のまま。"
+      - "orbit の注視点がパノラマ 1 の撮影位置と 0.01 m 以内で同じになり、距離・方位・仰角と orthoMpp は押す前と同じ。projection は ortho のまま、表示は点群(kind が cloud)のまま。"
     note: "2026-11-09 の不具合(平行投影のときに 2D マップのパノラマの印を押しても動かない。CloudNavigator.flyTo が pitchMax の無いオービットで何もしなかった)の再発防止。"
+    cleanup: "§2.6"
+
+  - id: FT-3705
+    title: 平行投影の間に窓の大きさを変えても縮尺(1 px あたりの m)は変わらず、物の画面の大きさと画面の中央からの px が保たれ、見える範囲だけが変わる
+    origin: user
+    status: active
+    priority: high
+    req_ref: "AC-1344"
+    design_ref: "functional-design.md §53.2"
+    spec_file: site-vantage/e2e/projection.spec.ts
+    implemented: true
+    precondition: "接続先: 偽。FT-3700 と同じ(窓の中身の大きさは 1600 × 1000 px)。"
+    steps:
+      - "帯の「視点の操作」のパネルで view-projection を押す。口 D の orthoMpp・view と、view-canvas の大きさ、canvas の赤の画素の外接矩形を採る。"
+      - "窓の中身の大きさを 1600 × 800 px にし(Electron の setContentSize)、動きが止まるまで待つ。口 D の orthoMpp・view と、view-canvas の大きさ、赤の外接矩形を採る。"
+    expected:
+      - "view-canvas の高さが 100 px より多く縮む。"
+      - "orthoMpp が変える前と同じで、view の位置が同じ(±1e−6 m)。"
+      - "赤の外接矩形の高さが変える前と ±2 px で同じで、外接矩形の中心の view-canvas の中央からの px(横・縦)も ±2 px で同じ(見える高さを保つ作りなら縦の大きさが描く面の高さの比で縮む)。"
     cleanup: "§2.6"

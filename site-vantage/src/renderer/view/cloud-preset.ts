@@ -68,8 +68,8 @@ export interface ProjectionEntry {
   readonly after: NavState;
   /** 切り替えた時のクロップの箱(無ければ null)。 */
   readonly box: CropBox | null;
-  /** 切り替えた直後の一人称の平行投影の見える高さ(一人称でなければ null。詳細設計 §53.3)。 */
-  readonly height: number | null;
+  /** 切り替えた直後の一人称の平行投影の縮尺(m/px。一人称でなければ null。詳細設計 §53.3)。 */
+  readonly mpp: number | null;
 }
 
 const sameVec = (a: readonly number[], b: readonly number[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
@@ -78,7 +78,7 @@ const sameVec = (a: readonly number[], b: readonly number[]): boolean => a.lengt
 export function sameNavState(a: NavState | null, b: NavState | null): boolean {
   if (a === null || b === null || a.kind !== b.kind) return false;
   if (a.kind === 'firstPerson' && b.kind === 'firstPerson') {
-    return sameVec(a.cam.position, b.cam.position) && a.cam.yaw === b.cam.yaw && a.cam.pitch === b.cam.pitch && a.cam.fov === b.cam.fov && a.cam.orthoHeight === b.cam.orthoHeight;
+    return sameVec(a.cam.position, b.cam.position) && a.cam.yaw === b.cam.yaw && a.cam.pitch === b.cam.pitch && a.cam.fov === b.cam.fov && a.cam.orthoMpp === b.cam.orthoMpp;
   }
   if (a.kind === 'orbit' && b.kind === 'orbit') {
     const p = a.orbit;

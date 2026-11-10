@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { ORTHO_DEPTH_M, ORTHO_FAR_M, cameraMetersPerPx, metersPerPx, orthoHeightAt, projectToScreen, screenRay, screenRayDir, type CloudCamera, type Vec3 } from '../../../src/renderer/view/cloud-camera.ts';
-import { FIRST_PERSON_ORTHO_DISTANCE, interpolateCamera, orbitToCamera, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
+import { ORTHO_DEPTH_M, ORTHO_FAR_M, ORTHO_INITIAL_MPP, ORTHO_MPP_MAX, ORTHO_MPP_MIN, cameraMetersPerPx, clampOrthoMpp, depthMatchingMpp, metersPerPx, orthoDistanceOf, orthoMppAt, orthoMppMatching, orthoViewHeight, projectToScreen, screenRay, screenRayDir, type CloudCamera, type Vec3 } from '../../../src/renderer/view/cloud-camera.ts';
+import { clampOrthoDistance, interpolateCamera, orbitToCamera, orthoOrbitWheel, orthoWheelFactor, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
 import { sameNavState } from '../../../src/renderer/view/cloud-preset.ts';
 import { CloudNavigator } from '../../../src/renderer/view/cloud-navigator.ts';
 import { FrameScheduler, ORTHO_NEAR_M, ViewCameras, createViewCamera, writeOrthoCamera } from '../../../src/renderer/view/view-engine.ts';
@@ -13,18 +13,29 @@ import { cropBoxFromBounds, cursorRay, frustumCorners, placeCropHandles } from '
 import { DEFAULT_SETTINGS, parseSettingsPatch } from '../../../src/shared/bridge-api.ts';
 import { mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 
-/** +x を向く平行投影(右は −y、上は +z)。画面は 200 × 100 px で、見える高さ 10 m(1 px は 0.1 m)。 */
-const ORTHO: CloudCamera = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60, orthoHeight: 10 };
+/** +x を向く平行投影(右は −y、上は +z)。画面は 200 × 100 px で、縮尺 0.1 m/px(見える高さ 10 m)。 */
+const ORTHO: CloudCamera = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60, orthoMpp: 0.1 };
 const PERSP: CloudCamera = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 };
 const W = 200;
 const H = 100;
 const close = (a: readonly number[], b: readonly number[], eps = 1e-9): void => a.forEach((v, i) => expect(v, `[${i}]`).toBeCloseTo(b[i]!, -Math.log10(eps)));
 
-describe('UT-6300 cameraMetersPerPx は平行投影で見える高さ ÷ 高さ、透視で metersPerPx。orthoHeightAt は 2 × 距離 × tan(画角 ÷ 2)', () => {
-  it('a. 平行投影 b. 透視 c. orthoHeightAt', () => {
-    expect(cameraMetersPerPx(ORTHO, 123, H)).toBeCloseTo(0.1, 12);
+describe('UT-6300 cameraMetersPerPx は平行投影で縮尺、透視で metersPerPx。縮尺は距離 ÷ 300 で、範囲・初めの値・見かけを合わせる換算は IVION と同じ', () => {
+  it('a. 平行投影 b. 透視 c. 距離と縮尺 d. 範囲 e. 初めの縮尺 f. 見かけを合わせる換算', () => {
+    expect(cameraMetersPerPx(ORTHO, 123, H)).toBe(0.1);
+    expect(cameraMetersPerPx(ORTHO, 123, 4 * H)).toBe(0.1);
     expect(cameraMetersPerPx(PERSP, 10, H)).toBe(metersPerPx(60, 10, H));
-    expect(orthoHeightAt(60, 10)).toBeCloseTo(20 * Math.tan(Math.PI / 6), 12);
+    expect(orthoMppAt(30)).toBeCloseTo(0.1, 12);
+    expect(orthoDistanceOf(0.1)).toBeCloseTo(30, 12);
+    expect(orthoViewHeight(0.1, H)).toBeCloseTo(10, 12);
+    expect([ORTHO_MPP_MIN, ORTHO_MPP_MAX]).toEqual([0.00025, 1000 / 300]);
+    expect(clampOrthoMpp(1e-6)).toBe(ORTHO_MPP_MIN);
+    expect(clampOrthoMpp(10)).toBe(ORTHO_MPP_MAX);
+    expect(clampOrthoDistance(0.01)).toBeCloseTo(0.075, 12);
+    expect(clampOrthoDistance(5000)).toBeCloseTo(1000, 9);
+    expect(ORTHO_INITIAL_MPP).toBeCloseTo(1 / 15, 12);
+    expect(orthoMppMatching(60, 10, H)).toBeCloseTo(metersPerPx(60, 10, H), 12);
+    expect(depthMatchingMpp(orthoMppMatching(60, 10, H), 60, H)).toBeCloseTo(10, 9);
   });
 });
 
@@ -50,17 +61,18 @@ describe('UT-6302 projectToScreen は平行投影で右・上の成分を半幅�
   });
 });
 
-describe('UT-6303 orbitToCamera は ortho で見える高さを持たせ、interpolateCamera は b が持つときだけ見える高さを補間する', () => {
+describe('UT-6303 orbitToCamera は ortho で縮尺 距離 ÷ 300 を持たせ、interpolateCamera は b が持つときだけ縮尺を補間する', () => {
   const o: OrbitState = { target: [10, 0, 0], distance: 10, yaw: 0, pitch: 0, fov: 60 };
   it('a. orbitToCamera', () => {
-    expect(orbitToCamera(o, true).orthoHeight).toBeCloseTo(orthoHeightAt(60, 10), 12);
-    expect('orthoHeight' in orbitToCamera(o)).toBe(false);
+    expect(orbitToCamera(o, true).orthoMpp).toBeCloseTo(10 / 300, 12);
+    expect(orbitToCamera({ ...o, fov: 30 }, true).orthoMpp).toBeCloseTo(10 / 300, 12);
+    expect('orthoMpp' in orbitToCamera(o)).toBe(false);
     close(orbitToCamera(o, true).position, [0, 0, 0]);
   });
   it('b. interpolateCamera', () => {
-    expect(interpolateCamera(PERSP, { ...PERSP, orthoHeight: 10 }, 0.5).orthoHeight).toBe(10);
-    expect(interpolateCamera({ ...PERSP, orthoHeight: 4 }, { ...PERSP, orthoHeight: 10 }, 0.5).orthoHeight).toBeCloseTo(7, 12);
-    expect('orthoHeight' in interpolateCamera({ ...PERSP, orthoHeight: 4 }, { ...PERSP, position: [1, 0, 0] }, 0.5)).toBe(false);
+    expect(interpolateCamera(PERSP, { ...PERSP, orthoMpp: 0.1 }, 0.5).orthoMpp).toBe(0.1);
+    expect(interpolateCamera({ ...PERSP, orthoMpp: 0.04 }, { ...PERSP, orthoMpp: 0.1 }, 0.5).orthoMpp).toBeCloseTo(0.07, 12);
+    expect('orthoMpp' in interpolateCamera({ ...PERSP, orthoMpp: 0.04 }, { ...PERSP, position: [1, 0, 0] }, 0.5)).toBe(false);
   });
 });
 
@@ -94,29 +106,30 @@ function navHarness() {
   return { nav, projected };
 }
 
-describe('UT-6305 CloudNavigator.setOrtho はオービットと一人称を平行投影で写し直して projected を呼び、ホイールはオービットで距離、一人称で見える高さをカーソルを保って替える', () => {
+describe('UT-6305 CloudNavigator.setOrtho はオービットと一人称を平行投影で写し直して projected を呼び、ホイールはオービットで距離、一人称で縮尺を IVION の倍率でカーソルを保って替える', () => {
   const o: OrbitState = { target: [10, 0, 0], distance: 10, yaw: 0, pitch: -20, fov: 60 };
-  it('a. 入切 b. オービットのホイール c. 一人称 d. 同じ値 e. 一人称のホイール', () => {
+  it('a. 入切 b. オービットのホイール c. 一人称 d. 同じ値 e. 一人称のホイール f. 範囲', () => {
     const { nav, projected } = navHarness();
     nav.setOrbit(o, false);
-    expect(nav.camera?.orthoHeight).toBeUndefined();
+    expect(nav.camera?.orthoMpp).toBeUndefined();
     nav.setOrtho(true);
     expect(nav.ortho).toBe(true);
-    expect(nav.camera?.orthoHeight).toBeCloseTo(orthoHeightAt(60, 10), 12);
+    expect(nav.camera?.orthoMpp).toBeCloseTo(10 / 300, 12);
     expect(projected.at(-1)).toBe(nav.camera);
-    const h0 = nav.camera!.orthoHeight!;
+    // オービットのホイール: 距離(と縮尺)に 1.1 ^ (deltaY ÷ 40) を掛ける
     nav.wheel(500, 250, 100);
     const s = nav.state;
     const d1 = s?.kind === 'orbit' ? s.orbit.distance : NaN;
-    expect(nav.camera!.orthoHeight! / h0).toBeCloseTo(d1 / 10, 12);
-    // 一人称も平行投影で描く。高さを決めていなければ 5 m 先の高さ、決めれば その高さ。状態は見える高さを持たない
+    expect(d1).toBeCloseTo(10 * 1.1 ** 2.5, 9);
+    expect(nav.camera!.orthoMpp!).toBeCloseTo(d1 / 300, 12);
+    // 一人称も平行投影で描く。縮尺を決めていなければ ORTHO_INITIAL_MPP、決めれば その縮尺。状態は縮尺を持たない
     nav.set(PERSP);
-    expect(nav.camera?.orthoHeight).toBeCloseTo(orthoHeightAt(PERSP.fov, FIRST_PERSON_ORTHO_DISTANCE), 12);
-    nav.setOrtho(true, 4);
-    expect(nav.camera?.orthoHeight).toBe(4);
-    expect(nav.firstPersonOrthoHeight).toBe(4);
+    expect(nav.camera?.orthoMpp).toBe(ORTHO_INITIAL_MPP);
+    nav.setOrtho(true, 0.04);
+    expect(nav.camera?.orthoMpp).toBe(0.04);
+    expect(nav.firstPersonOrthoMpp).toBe(0.04);
     const st = nav.state;
-    expect(st?.kind === 'firstPerson' ? st.cam.orthoHeight : 0).toBeUndefined();
+    expect(st?.kind === 'firstPerson' ? st.cam.orthoMpp : 0).toBeUndefined();
     const n = projected.length;
     nav.setOrtho(true);
     expect(projected.length).toBe(n);
@@ -125,19 +138,25 @@ describe('UT-6305 CloudNavigator.setOrtho はオービットと一人称を平�
     const r0 = screenRay(cam0, 900, 100, 1000, 500);
     nav.wheel(900, 100, -100);
     const cam1 = nav.camera!;
-    expect(cam1.orthoHeight).toBeCloseTo(4 * 0.9, 12);
-    expect(nav.firstPersonOrthoHeight).toBeCloseTo(4 * 0.9, 12);
+    expect(cam1.orthoMpp).toBeCloseTo(0.04 * orthoWheelFactor(-100), 12);
+    expect(orthoWheelFactor(-100)).toBeCloseTo(1.1 ** -2.5, 12);
+    expect(nav.firstPersonOrthoMpp).toBeCloseTo(0.04 * 1.1 ** -2.5, 12);
     close(screenRay(cam1, 900, 100, 1000, 500).origin, r0.origin, 1e-9);
     expect([cam1.yaw, cam1.pitch]).toEqual([cam0.yaw, cam0.pitch]);
+    // 範囲: 縮尺は 0.00025〜3.33 m/px、オービットの距離は 0.075〜1,000 m に挟む
+    for (let i = 0; i < 40; i++) nav.wheel(500, 250, -400);
+    expect(nav.camera!.orthoMpp).toBe(ORTHO_MPP_MIN);
+    expect(orthoOrbitWheel(o, 100_000).distance).toBeCloseTo(1000, 9);
+    expect(orthoOrbitWheel(o, -100_000).distance).toBeCloseTo(0.075, 12);
     nav.clear();
     expect(nav.ortho).toBe(true);
     nav.set(PERSP);
     nav.setOrtho(false);
-    expect(nav.camera?.orthoHeight).toBeUndefined();
+    expect(nav.camera?.orthoMpp).toBeUndefined();
   });
 });
 
-describe('UT-6306 ViewCameras.activeCamera は平面図 > 点群の平行投影 > 透視で、writeOrthoCamera は視点の後ろ ORTHO_DEPTH_M に置いて見える高さで範囲を決める', () => {
+describe('UT-6306 ViewCameras.activeCamera は平面図 > 点群の平行投影 > 透視で、writeOrthoCamera は視点の後ろ ORTHO_DEPTH_M に置いて縮尺 × 描く面の px で範囲を決める', () => {
   it('a. 切り替えの順 b. 写し', () => {
     const c = new ViewCameras();
     c.resize(200, 100);
@@ -154,13 +173,33 @@ describe('UT-6306 ViewCameras.activeCamera は平面図 > 点群の平行投影 
     c.setCloudOrtho(null);
     expect(c.activeCamera).toBe(c.camera);
     const cam = c.orthoCamera;
-    writeOrthoCamera({ ...ORTHO, position: [1, 2, 3] }, cam, 2);
+    writeOrthoCamera({ ...ORTHO, position: [1, 2, 3] }, cam, W, H);
     close(cam.position.toArray(), [1 - ORTHO_DEPTH_M, 2, 3]);
     expect([cam.top, cam.bottom, cam.right, cam.left, cam.near, cam.far]).toEqual([5, -5, 10, -10, ORTHO_NEAR_M, ORTHO_FAR_M]);
     const ndc = new Vector3(1, 2, 3).project(cam);
     close([ndc.x, ndc.y], [0, 0], 1e-6);
     const corner = new Vector3(-50, 2 - 10, 3 + 5).project(cam);
     close([corner.x, corner.y], [1, 1], 1e-6);
+  });
+});
+
+describe('UT-6319 窓の大きさを変えても平行投影の縮尺は変わらず、見える範囲が描く面の px に比例して変わる(IVION の updateOrthographicCameraParameters と同じ)', () => {
+  it('a. 高さを 2 倍 b. 幅だけ変える c. 拾う 1 px の長さ', () => {
+    const c = new ViewCameras();
+    c.resize(W, H);
+    c.setCloudOrtho(ORTHO);
+    const cam = c.orthoCamera;
+    expect([cam.top, cam.right]).toEqual([5, 10]);
+    c.resize(W, 2 * H);
+    expect([cam.top, cam.bottom, cam.right, cam.left]).toEqual([10, -10, 10, -10]);
+    // 1 px が同じ長さ: 縦の 1 px の世界の長さ (top − bottom) ÷ 高さ は縮尺のまま
+    expect((cam.top - cam.bottom) / (2 * H)).toBeCloseTo(0.1, 12);
+    c.resize(3 * W, 2 * H);
+    expect([cam.top, cam.right]).toEqual([10, 30]);
+    expect(cameraMetersPerPx(ORTHO, 1, 2 * H)).toBe(cameraMetersPerPx(ORTHO, 1, H));
+    // 画面の中央から右へ 100 px の視線の起点は、どの大きさでも横へ 10 m
+    close(screenRay(ORTHO, W / 2 + 100, H / 2, W, H).origin, [-ORTHO_DEPTH_M, -10, 0]);
+    close(screenRay(ORTHO, 2 * W / 2 + 100, 3 * H / 2, 2 * W, 3 * H).origin, [-ORTHO_DEPTH_M, -10, 0]);
   });
 });
 
@@ -203,7 +242,7 @@ describe('UT-6307 pickCloudPoint は平行投影で視線に平行な線の近�
 
 describe('UT-6308 取っ手は平行投影で視点の後ろも出し、大きさを 1 px の長さで決め、入れたときの箱の直方体と光線を平行にする', () => {
   it('a. frustumCorners b. placeCropHandles c. cursorRay', () => {
-    const f = frustumCorners(ORTHO, 2, -20, 20);
+    const f = frustumCorners(ORTHO, W, H, -20, 20);
     close(f[0]!, [-20, 10, -5]);
     close(f[6]!, [20, -10, 5]);
     const box = cropBoxFromBounds({ min: [-4, -1, -1], max: [-2, 1, 1] });

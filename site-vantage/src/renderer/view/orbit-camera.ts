@@ -1,7 +1,7 @@
 // オービットの状態と量(詳細設計 §12.4、機能設計 §11.4)。移植元は BE の cloud-camera.ts の orbit・wheelOrbit・panMetersPerPx。
 // 一人称の CloudCamera と別の組 {target, distance, yaw, pitch, fov} で持ち、描くときに orbitToCamera で CloudCamera へ写す。角の定義は cloud-camera.ts と同じ。
 import type { Box3 } from '../../shared/node-box.ts';
-import { type CloudCamera, type Vec3, add, direction, dot, metersPerPx, orthoHeightAt, rightAxis, scale, sub, upAxis, wrapYaw } from './cloud-camera.ts';
+import { type CloudCamera, ORTHO_WHEEL_BASE, ORTHO_WHEEL_DIVISOR, type Vec3, add, clampOrthoMpp, direction, dot, metersPerPx, orthoDistanceOf, orthoMppAt, rightAxis, scale, sub, upAxis, wrapYaw } from './cloud-camera.ts';
 import { FIT_FOV_DEG, fitView } from './site-fit.ts';
 
 export interface OrbitState {
@@ -38,10 +38,10 @@ export const VIEW_TRANSITION_MS = 500;
 
 const clampPitch = (deg: number, max: number = ORBIT_PITCH_MAX): number => Math.max(ORBIT_PITCH_MIN, Math.min(max, deg));
 
-/** カメラ: 位置は 注視点 − 向き × 距離 で、注視点を向く。ortho なら見える高さ 2 × 距離 × tan(fov / 2) の平行投影にする(詳細設計 §53.3)。 */
+/** カメラ: 位置は 注視点 − 向き × 距離 で、注視点を向く。ortho なら縮尺 距離 ÷ 300(m/px。IVION と同じ)の平行投影にする(詳細設計 §53.3)。 */
 export function orbitToCamera(o: OrbitState, ortho = false): CloudCamera {
   const cam: CloudCamera = { position: sub(o.target, scale(direction(o.yaw, o.pitch), o.distance)), yaw: o.yaw, pitch: o.pitch, fov: o.fov };
-  return ortho ? { ...cam, orthoHeight: orthoHeightAt(o.fov, o.distance) } : cam;
+  return ortho ? { ...cam, orthoMpp: orthoMppAt(o.distance) } : cam;
 }
 
 /** 回す: 押した時の状態 start から求め直す。物を掴んで回す向きで、画面の幅のドラッグで 1 周する。 */
@@ -82,23 +82,35 @@ export function orbitWheel(o: OrbitState, deltaY: number, maxDistance: number): 
   return { ...o, distance: Math.max(ORBIT_MIN_DISTANCE, Math.min(maxDistance, d)) };
 }
 
-/** 一人称の平行投影の見える高さを替えたときの、位置を決めない既定の距離(m。一人称の向きのボタンの回転の中心と同じ 5 m 先。詳細設計 §53.3)。 */
-export const FIRST_PERSON_ORTHO_DISTANCE = 5;
+/** 平行投影のホイールの倍率: 1.1 ^ (deltaY ÷ 40)(IVION の OrbitCameraController.zoomTo の平行投影と同じ。奥へ回すと縮尺が大きく = 縮小)。 */
+export function orthoWheelFactor(deltaY: number): number {
+  return ORTHO_WHEEL_BASE ** (deltaY / ORTHO_WHEEL_DIVISOR);
+}
+
+/** 平行投影のオービットのホイール: 距離に orthoWheelFactor を掛け、縮尺の範囲になる距離(0.075〜1,000 m)に挟む(詳細設計 §53.3)。注視点は動かさない。 */
+export function orthoOrbitWheel(o: OrbitState, deltaY: number): OrbitState {
+  return { ...o, distance: clampOrthoDistance(o.distance * orthoWheelFactor(deltaY)) };
+}
+
+/** 距離を平行投影の縮尺の範囲になる距離(0.075〜1,000 m)に挟む。 */
+export function clampOrthoDistance(distance: number): number {
+  return orthoDistanceOf(clampOrthoMpp(orthoMppAt(distance)));
+}
 
 /**
- * 一人称の平行投影のホイール(機能設計 §53.3、詳細設計 §53.3)。見える高さにオービットのホイールと同じ倍率(0.9 の (−deltaY ÷ 100) 乗)を掛けて
- * [minHeight, maxHeight] に挟み、カーソルの指す所を画面の同じ位置に保つように位置を横へずらす(向き・画角は変えない)。cam は orthoHeight を持つこと。
+ * 一人称の平行投影のホイール(機能設計 §53.3、詳細設計 §53.3)。縮尺 mpp に orthoWheelFactor を掛けて範囲に挟み、
+ * カーソルの指す所を画面の同じ位置に保つように位置を横へずらす(向き・画角は変えない)。返す CloudCamera は新しい縮尺を持つ。
  */
-export function orthoZoomAt(cam: CloudCamera, x: number, y: number, width: number, height: number, deltaY: number, minHeight: number, maxHeight: number): CloudCamera {
-  const h0 = cam.orthoHeight ?? orthoHeightAt(cam.fov, FIRST_PERSON_ORTHO_DISTANCE);
-  const h1 = Math.max(minHeight, Math.min(maxHeight, h0 * ORBIT_WHEEL_BASE ** (-deltaY / ORBIT_WHEEL_DIVISOR)));
+export function orthoZoomAt(cam: CloudCamera, mpp: number, x: number, y: number, width: number, height: number, deltaY: number): CloudCamera {
+  const m1 = clampOrthoMpp(mpp * orthoWheelFactor(deltaY));
   const w = Math.max(1, width);
   const hp = Math.max(1, height);
-  const nx = (x / w) * 2 - 1;
-  const ny = 1 - (y / hp) * 2;
-  const k = (h0 - h1) / 2;
-  const shift = add(scale(rightAxis(cam.yaw), nx * k * (w / hp)), scale(upAxis(cam.yaw, cam.pitch), ny * k));
-  return { ...cam, position: add(cam.position, shift), orthoHeight: h1 };
+  // カーソルの画面の中央からの px(右・上が正)に縮尺の差を掛けた分だけ動かす。
+  const dx = x - w / 2;
+  const dy = hp / 2 - y;
+  const k = mpp - m1;
+  const shift = add(scale(rightAxis(cam.yaw), dx * k), scale(upAxis(cam.yaw, cam.pitch), dy * k));
+  return { ...cam, position: add(cam.position, shift), orthoMpp: m1 };
 }
 
 /** オービットの視点: 箱の中心を注視点に、仰角 −35° で、外接球が縦横の画角の狭いほうに収まる距離(site-fit.ts の fitView と同じ式)。 */
@@ -114,7 +126,7 @@ export function orbitMaxDistance(box: Box3, aspect: number, fov: number = FIT_FO
 
 const smoothstep = (t: number): number => t * t * (3 - 2 * t);
 
-/** 視点の補間: 位置・仰角・画角は線形、方位は短い側へ。t(0〜1)に smoothstep を掛ける。見える高さは b が持つときだけ持たせ、a も持てば線形(詳細設計 §53.3)。 */
+/** 視点の補間: 位置・仰角・画角は線形、方位は短い側へ。t(0〜1)に smoothstep を掛ける。平行投影の縮尺は b が持つときだけ持たせ、a も持てば線形(詳細設計 §53.3)。 */
 export function interpolateCamera(a: CloudCamera, b: CloudCamera, t: number): CloudCamera {
   if (t <= 0) return a;
   if (t >= 1) return b;
@@ -126,6 +138,6 @@ export function interpolateCamera(a: CloudCamera, b: CloudCamera, t: number): Cl
     pitch: a.pitch + (b.pitch - a.pitch) * s,
     fov: a.fov + (b.fov - a.fov) * s,
   };
-  if (b.orthoHeight === undefined) return cam;
-  return { ...cam, orthoHeight: a.orthoHeight === undefined ? b.orthoHeight : a.orthoHeight + (b.orthoHeight - a.orthoHeight) * s };
+  if (b.orthoMpp === undefined) return cam;
+  return { ...cam, orthoMpp: a.orthoMpp === undefined ? b.orthoMpp : a.orthoMpp + (b.orthoMpp - a.orthoMpp) * s };
 }

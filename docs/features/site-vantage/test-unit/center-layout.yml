@@ -421,7 +421,7 @@ cases:
 
   - id: UT-6532
     type: blackbox
-    title: "PaneView.setState はサイドの固定を中心の周りの仰角 0 のオービットにし、平行投影の見える高さを持ち、setLockCenter は距離と方位を保って注視点だけ移す"
+    title: "PaneView.setState はサイドの固定を中心の周りの仰角 0 のオービットにし、平行投影の縮尺を持ち、setLockCenter は距離と方位を保って注視点だけ移す"
     origin: agent
     status: active
     priority: high
@@ -548,7 +548,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/pane-view.test.ts
     implemented: true
     input: "サイトの箱 [0, 20]×[0, 10]×[0, 4]・縦横比 2。a. 透視・一人称で位置 (50, 50, 50)・方位 25・仰角 −30 から fitBox(null) b. 続けて中心 (5, 5, 1)・辺 2・yaw 0.3 の箱で fitBox c. 平行投影のオービット(方位 25・仰角 −30)で fitBox(null) d. 既定(平行投影・サイドの固定)で fitBox(null) e. 視点が無い・パノラマの表示の間"
-    expected: "a. 一人称のまま fitBoxView(サイトの箱の 8 頂点) の位置 b. クロップの箱の 8 頂点の fitBoxView の位置 c. オービットのまま注視点 (10, 5, 2)・向きを保ち、見える高さが fitBoxView の ortho の高さ d. 仰角 0・注視点 (10, 5, 2) で、見える高さが仰角 0 の向きの fitBoxView の高さ e. 偽"
+    expected: "a. 一人称のまま fitBoxView(サイトの箱の 8 頂点) の位置 b. クロップの箱の 8 頂点の fitBoxView の位置 c. オービットのまま注視点 (10, 5, 2)・向きを保ち、縮尺がペインの高さ 200 px の fitBoxView の縮尺 d. 仰角 0・注視点 (10, 5, 2) で、縮尺が仰角 0 の向きの fitBoxView の縮尺 e. 偽"
 
   - id: UT-6542
     type: blackbox

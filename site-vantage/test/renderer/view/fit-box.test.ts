@@ -36,7 +36,7 @@ describe('UT-271 fitBoxDistance は 8 頂点の立方体を正面・斜め・真
     for (const aspect of [W / H, 0.5]) {
       it(`${v.name}・縦横比 ${aspect.toFixed(2)}`, () => {
         const cam: CloudCamera = { position: [0, 0, 0], yaw: v.yaw, pitch: v.pitch, fov: 60 };
-        const f = fitBoxView(CUBE, cam, aspect, false);
+        const f = fitBoxView(CUBE, cam, aspect, null);
         expect(f.distance).toBeCloseTo(fitBoxDistance(CUBE, cam, aspect, 60), 12);
         const s = spread(CUBE, f.camera, 1000 * aspect, 1000);
         // どれも画面の中で、縦か横のどちらかがちょうど 1 − 2 %。
@@ -60,11 +60,11 @@ describe('UT-272 fitBoxOrthoHeight は注視点を箱の中心にして、写し
     for (const aspect of [W / H, 0.5]) {
       it(`${v.name}・縦横比 ${aspect.toFixed(2)}`, () => {
         const cam: CloudCamera = { position: [5, 5, 5], yaw: v.yaw, pitch: v.pitch, fov: 60 };
-        const f = fitBoxView(CUBE, cam, aspect, true);
-        expect(f.orthoHeight).toBeCloseTo(fitBoxOrthoHeight(CUBE, cam, aspect), 12);
-        // 見える高さはオービットの式 2 × 距離 × tan(画角 ÷ 2) と同じになる距離。
-        expect(2 * f.distance * Math.tan(Math.PI / 6)).toBeCloseTo(f.orthoHeight!, 9);
-        const s = spread(CUBE, { ...f.camera, orthoHeight: f.orthoHeight! }, 1000 * aspect, 1000);
+        const f = fitBoxView(CUBE, cam, aspect, 1000);
+        // 縮尺は見える高さ ÷ 描く面の高さ(1000 px)。距離はオービットの縮尺の式 距離 ÷ 300 で同じ縮尺になる距離。
+        expect(f.orthoMpp).toBeCloseTo(fitBoxOrthoHeight(CUBE, cam, aspect) / 1000, 12);
+        expect(f.distance / 300).toBeCloseTo(f.orthoMpp!, 12);
+        const s = spread(CUBE, { ...f.camera, orthoMpp: f.orthoMpp! }, 1000 * aspect, 1000);
         expect(Math.max(s.x, s.y)).toBeCloseTo(1 - FIT_MARGIN, 9);
         expect(s.x).toBeLessThanOrEqual(1 - FIT_MARGIN + 1e-9);
         expect(s.y).toBeLessThanOrEqual(1 - FIT_MARGIN + 1e-9);
@@ -81,7 +81,7 @@ describe('UT-273 箱が潰れていても近平面より手前にせず、見え
     expect(fitBoxDistance([], cam, 2, 60)).toBe(FIT_NEAR_M);
     expect(fitBoxOrthoHeight(point, cam, 2)).toBe(FIT_BOX_MIN_HEIGHT_M);
     const crop = cropCorners({ center: [10, 20, 1.5], size: [8, 2, 3], yaw: 0.7 });
-    const f = fitBoxView(crop, cam, 2, false);
+    const f = fitBoxView(crop, cam, 2, null);
     expect(f.center.map((v) => +v.toFixed(9))).toEqual([10, 20, 1.5]);
     const s = spread(crop, f.camera, 800, 400);
     expect(Math.max(s.x, s.y)).toBeCloseTo(1 - FIT_MARGIN, 9);
@@ -97,7 +97,7 @@ describe('UT-273 箱が潰れていても近平面より手前にせず、見え
 
 describe('UT-274 fitOrbitState は注視点と距離だけを替え、普段のオービットへ戻すのは見下ろす下からも見られるオービットだけ', () => {
   const base: OrbitState = { target: [0, 0, 0], distance: 3, yaw: 120, pitch: -35, fov: 60 };
-  const f = fitBoxView(CUBE, { position: [0, 0, 0], yaw: 120, pitch: -35, fov: 60 }, 2, false);
+  const f = fitBoxView(CUBE, { position: [0, 0, 0], yaw: 120, pitch: -35, fov: 60 }, 2, null);
   it('a. 普段のオービット b. 見下ろす下からも見られるオービット c. 見上げる d. クロップのオービット', () => {
     expect(fitOrbitState(base, f, false)).toEqual({ ...base, target: f.center, distance: f.distance });
     expect(fitOrbitState({ ...base, pitchMax: ORBIT_FREE_PITCH_MAX }, f, false)).toEqual({ ...base, target: f.center, distance: f.distance });
@@ -112,9 +112,9 @@ describe('UT-275 boxCorners は軸に沿う箱の 8 頂点、cornersCenter は�
     expect(c).toHaveLength(8);
     expect(new Set(c.map((p) => p.join(','))).size).toBe(8);
     expect(cornersCenter(c)).toEqual([2, 3, 4]);
-    const f = fitBoxView(c, { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60, orthoHeight: 5 }, 1, false);
+    const f = fitBoxView(c, { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60, orthoMpp: 0.05 }, 1, null);
     expect(f.camera.position.map((v) => +v.toFixed(9))).toEqual([2 - f.distance, 3, 4].map((v) => +v.toFixed(9)));
-    expect(f.camera.orthoHeight).toBeUndefined();
-    expect(f.orthoHeight).toBeNull();
+    expect(f.camera.orthoMpp).toBeUndefined();
+    expect(f.orthoMpp).toBeNull();
   });
 });

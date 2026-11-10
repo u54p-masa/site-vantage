@@ -13,7 +13,7 @@ cases:
     design_ref: "detailed-design.md §60.2"
     spec_file: site-vantage/test/renderer/view/view-lock.test.ts
     implemented: true
-    input: "a. 種類と仰角 b. 方位 30° と 0° のトップ・ボトムの flatAxes c. flatLockCamera(位置 [1, 2, 3]・方位 30°、焦点 [7, 8, 9])と、見える高さと方位 370° を持つカメラのボトム"
+    input: "a. 種類と仰角 b. 方位 30° と 0° のトップ・ボトムの flatAxes c. flatLockCamera(位置 [1, 2, 3]・方位 30°、焦点 [7, 8, 9])と、縮尺と方位 370° を持つカメラのボトム"
     expected: "a. ['none', 'top', 'bottom', 'side']、{ top: −89.9, bottom: 89.9 }、top・bottom だけが真 b. 上は仰角 ±89.9° の upAxis の水平成分の向きで長さ 1、右は高さ 0。方位 0° でトップの上は [1, 0, 0]、ボトムは [−1, 0, 0] c. { position: [7, 8, 3], yaw: 30, pitch: −89.9, fov: 60 }、ボトムは方位 10°・仰角 89.9° で見える高さを持たない"
 
   - id: UT-6701
@@ -57,7 +57,7 @@ cases:
 
   - id: UT-6704
     type: blackbox
-    title: "トップの固定の間は左・右・Shift + 左のドラッグが水平の平行移動で向きを変えず慣性も無く、ホイールは透視で鉛直・平行投影で見える高さ、移動のキーは水平だけ"
+    title: "トップの固定の間は左・右・Shift + 左のドラッグが水平の平行移動で向きを変えず慣性も無く、ホイールは透視で鉛直・平行投影で縮尺、移動のキーは水平だけ"
     origin: agent
     status: active
     priority: high
@@ -66,7 +66,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "位置 [0, 0, 10]・方位 0°・仰角 −89.9° で setViewLock('top')。a. 左・Shift + 左・右で (500, 250) から (600, 290) までドラッグして離し、フレームを進める b. 透視で deltaY −80、平行投影(見える高さ 20)で deltaY −100 c. W と E を 1/60 秒"
-    expected: "a. どれも方位 0・仰角 −89.9・高さ 10 のまま水平に動き、離した後のフレームで動かない b. 透視は [0, 0, 8]、平行投影は見える高さ 18 で高さ 8 のまま、firstPersonOrthoHeight も 18 c. [0.12, 0, 10](E で高さが変わらない)"
+    expected: "a. どれも方位 0・仰角 −89.9・高さ 10 のまま水平に動き、離した後のフレームで動かない b. 透視は [0, 0, 8]、平行投影は縮尺 0.02 × 1.1 ^ (−100 ÷ 40) で高さ 8 のまま、firstPersonOrthoMpp も同じ c. [0.12, 0, 10](E で高さが変わらない)"
 
   - id: UT-6705
     type: blackbox
@@ -83,7 +83,7 @@ cases:
 
   - id: UT-6706
     type: blackbox
-    title: "setViewLock(top・bottom) は今の高さ・方位を保って焦点の真上(真下)へアニメーションなしで置き、平行投影の見える高さを保ち、知らせを呼ぶ。同じ種類は何もしない"
+    title: "setViewLock(top・bottom) は今の高さ・方位を保って焦点の真上(真下)へアニメーションなしで置き、平行投影の縮尺を保ち、知らせを呼ぶ。同じ種類は何もしない"
     origin: agent
     status: active
     priority: high
@@ -174,7 +174,7 @@ cases:
 
   - id: UT-6713
     type: whitebox
-    title: "透視・平行投影 × 一人称・オービット × クロップの有無でサイド・トップの固定を解いても、視点・見える高さ・サイドの注視点までの距離が変わらない"
+    title: "透視・平行投影 × 一人称・オービット × クロップの有無でサイド・トップの固定を解いても、視点・縮尺・サイドの注視点までの距離が変わらない"
     origin: agent
     status: active
     priority: high
@@ -183,5 +183,5 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "UT-6706 と同じ 2 つのデータセット。投影(透視・平行投影)× カメラの種類(一人称・オービット)× クロップ(無し・中心 [2, 2, 2] の箱)× 固定(side・top)の 16 通りで、固定に入ってから setViewLock('none')"
-    expected: "どれも解く前後でカメラの位置・方位・仰角が同じ(1e−6 以内)、見える高さが同じ(透視は持たない)、side から戻ってオービットならその距離が固定の間と同じ"
+    expected: "どれも解く前後でカメラの位置・方位・仰角が同じ(1e−6 以内)、縮尺が同じ(透視は持たない)、side から戻ってオービットならその距離が固定の間と同じ"
     note: "2026-11-06 の不具合(サイドの固定を解くとクロップのオービットの距離で置き直されて遠く・小さくなる)の再発を防ぐ"

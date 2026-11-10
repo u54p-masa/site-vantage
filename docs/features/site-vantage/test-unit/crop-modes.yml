@@ -65,7 +65,7 @@ cases:
     design_ref: "detailed-design.md §10.15.2、functional-design.md §9.14.5"
     spec_file: site-vantage/test/renderer/view/crop-mode.test.ts
     implemented: true
-    input: "カメラ (10, 0, 2)・yaw 90・pitch 0 でニア 2・ファー 5。視線上の距離 1.9・2・3・5・5.1 の点、距離 3 の点を視線に直交する向きへ 100 m・上へ 50 m ずらした点。b. pitch −90 でニア 0・ファー 1、点 (10, 0, 1.5)・(10, 0, 2.5) c. 平行投影(orthoHeight 30)"
+    input: "カメラ (10, 0, 2)・yaw 90・pitch 0 でニア 2・ファー 5。視線上の距離 1.9・2・3・5・5.1 の点、距離 3 の点を視線に直交する向きへ 100 m・上へ 50 m ずらした点。b. pitch −90 でニア 0・ファー 1、点 (10, 0, 1.5)・(10, 0, 2.5) c. 平行投影(縮尺 0.03 m/px)"
     expected: "origin はカメラの位置、距離 3 の点の slabDistance は 3。内側は 2・3・5 だけ(1.9・5.1 は外)、ずらした点は内側。b. 視線の z は −1 で、下の点が内側・上の点が外 c. origin はカメラの位置のまま"
 
   - id: UT-7505

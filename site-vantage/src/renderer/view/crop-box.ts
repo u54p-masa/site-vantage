@@ -213,16 +213,20 @@ export function boxesIntersect(a: OrientedBox, b: OrientedBox): boolean {
 
 // ---- 視錐台(平行投影の LOD の判定と試験が使う。詳細設計 §53.8) ----
 
-/** 視錐台の 8 頂点(近平面の 4 つ、遠平面の 4 つ。どちらも (右, 上) の符号が (−,−)(+,−)(+,+)(−,+) の順)。aspect は幅 ÷ 高さ。平行投影は半高を見える高さ ÷ 2 にした直方体(詳細設計 §53.8)。 */
-export function frustumCorners(cam: CloudCamera, aspect: number, near: number, far: number): Vec3[] {
+/**
+ * 視錐台の 8 頂点(近平面の 4 つ、遠平面の 4 つ。どちらも (右, 上) の符号が (−,−)(+,−)(+,+)(−,+) の順)。width・height は描く面の px。
+ * 平行投影は半高・半幅を縮尺 × 高さ・幅 ÷ 2 にした直方体(詳細設計 §53.8)。
+ */
+export function frustumCorners(cam: CloudCamera, width: number, height: number, near: number, far: number): Vec3[] {
   const f = viewDirection(cam);
   const r = rightAxis(cam.yaw);
   const u = upAxis(cam.yaw, cam.pitch);
   const tanV = Math.tan((cam.fov * Math.PI) / 360);
+  const aspect = Math.max(1, width) / Math.max(1, height);
   const out: Vec3[] = [];
   for (const d of [near, far]) {
     const c = add(cam.position, scale(f, d));
-    const hv = cam.orthoHeight !== undefined ? cam.orthoHeight / 2 : d * tanV;
+    const hv = cam.orthoMpp !== undefined ? (cam.orthoMpp * Math.max(1, height)) / 2 : d * tanV;
     const hh = hv * aspect;
     for (const [sx, sy] of [
       [-1, -1],
@@ -395,7 +399,7 @@ export function placeCropHandles(box: CropBox, v: CropViewport): PlacedCropHandl
   }
   // 円弧は箱の中心の高さの水平面に置く。平行投影は視点の向きを視線の逆にする(詳細設計 §53.8)。
   const arcCenter: Vec3 = box.center;
-  const eye = cam.orthoHeight !== undefined ? scale(forward, -1) : sub(cam.position, arcCenter);
+  const eye = cam.orthoMpp !== undefined ? scale(forward, -1) : sub(cam.position, arcCenter);
   const eyeLength = length(eye);
   const arcDepth = depthOf(arcCenter);
   if (eyeLength > 0 && Math.abs(eye[2]) / eyeLength >= EDGE_ON_COS && arcDepth >= near) {

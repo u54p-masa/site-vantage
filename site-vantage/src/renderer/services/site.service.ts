@@ -44,6 +44,8 @@ export type SiteViewPort = Pick<SiteViewController, 'setDatasets' | 'addPrepared
 export interface LookPort {
   readonly navigator: { readonly camera: CloudCamera | null };
   setLook(cam: CloudCamera): void;
+  /** 描く面の大きさ(CSS px)。古い視点のアイテムの見える高さを縮尺へ直すときに使う(詳細設計 §63.6)。 */
+  viewSize?(): { readonly width: number; readonly height: number };
 }
 
 export interface SiteServiceDeps {

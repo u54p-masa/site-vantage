@@ -121,8 +121,8 @@ cases:
     design_ref: "detailed-design.md §62.4"
     spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
     implemented: true
-    input: "箱 B = (0, 0, 0)〜(2, 2, 2)(c = (1, 1, 1)、r = √3) で a. カメラ (11, 1, 1)・縦の視野角 60°・aspect 2 b. a のカメラで aspect 0.5 c. 1 点の箱 (5, 5, 5)〜(5, 5, 5) と a のカメラ d. カメラ (1.005, 1, 9)(水平の距離 0.005 m)で今の yaw が +y を向く e. 平行投影のカメラ(orthoHeight 20)で a の位置"
-    expected: "a. target (1, 1, 1)、位置 (1 + 2√3 cos45°, 1, 1 + 2√3 sin45°)、pitch −45、yaw が c を向く向き(−x)、fov 60 b. 距離が √3 ÷ sin(16.102°) c. 距離 1(0.25 ÷ sin30° = 0.5 を下限で 1 に) d. 水平の向きが yaw の逆(−y)で位置の y が 1 − d cos45° e. 返すカメラに orthoHeight を持たせない"
+    input: "箱 B = (0, 0, 0)〜(2, 2, 2)(c = (1, 1, 1)、r = √3) で a. カメラ (11, 1, 1)・縦の視野角 60°・aspect 2 b. a のカメラで aspect 0.5 c. 1 点の箱 (5, 5, 5)〜(5, 5, 5) と a のカメラ d. カメラ (1.005, 1, 9)(水平の距離 0.005 m)で今の yaw が +y を向く e. 平行投影のカメラ(縮尺 orthoMpp 0.2)で a の位置"
+    expected: "a. target (1, 1, 1)、位置 (1 + 2√3 cos45°, 1, 1 + 2√3 sin45°)、pitch −45、yaw が c を向く向き(−x)、fov 60 b. 距離が √3 ÷ sin(16.102°) c. 距離 1(0.25 ÷ sin30° = 0.5 を下限で 1 に) d. 水平の向きが yaw の逆(−y)で位置の y が 1 − d cos45° e. 返すカメラに orthoMpp を持たせない"
 
   - id: UT-7289
     type: blackbox

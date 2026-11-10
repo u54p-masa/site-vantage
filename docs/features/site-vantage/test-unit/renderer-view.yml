@@ -754,8 +754,8 @@ cases:
     design_ref: "detailed-design.md §5.6.1、functional-design.md §53.3"
     spec_file: site-vantage/test/renderer/view/fit-box.test.ts
     implemented: true
-    input: "UT-271 と同じ立方体・向き・縦横比で ortho 真の fitBoxView を求め、見える高さを持たせた視点で projectToScreen で写す"
-    expected: "見える高さが fitBoxOrthoHeight と同じで、2 × 距離 × tan(30°) と等しい(オービットの見える高さの式で同じ高さ)。8 頂点の |x|・|y| の最大がちょうど 0.98 で、どれも 0.98 以下"
+    input: "UT-271 と同じ立方体・向き・縦横比で、描く面の高さ 1000 px の平行投影の fitBoxView を求め、縮尺を持たせた視点で projectToScreen で写す"
+    expected: "縮尺が fitBoxOrthoHeight ÷ 1000 と同じで、距離 ÷ 300 と等しい(オービットの縮尺の式で同じ縮尺)。8 頂点の |x|・|y| の最大がちょうど 0.98 で、どれも 0.98 以下"
 
   - id: UT-273
     type: whitebox
@@ -793,8 +793,8 @@ cases:
     design_ref: "detailed-design.md §5.6.1"
     spec_file: site-vantage/test/renderer/view/fit-box.test.ts
     implemented: true
-    input: "箱 min (0, 1, 2)・max (4, 5, 6)、見える高さ 5 を持つ方位 0・仰角 0 の視点で透視の fitBoxView"
-    expected: "頂点が 8 つで互いに違い、重心が (2, 3, 4)。視点の位置が (2 − 距離, 3, 4) で見える高さを持たず、結果の見える高さは null"
+    input: "箱 min (0, 1, 2)・max (4, 5, 6)、縮尺 0.05 を持つ方位 0・仰角 0 の視点で透視の fitBoxView"
+    expected: "頂点が 8 つで互いに違い、重心が (2, 3, 4)。視点の位置が (2 − 距離, 3, 4) で縮尺を持たず、結果の縮尺は null"
 
   - id: UT-276
     type: blackbox
@@ -807,4 +807,4 @@ cases:
     spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "サイトの箱 [0, 8]³・縦横比 2 で、位置 (1, 2, 3)・方位 40・仰角 −10 の視点から a. 一人称 b. オービット c. 平行投影の一人称 d. 平行投影のオービット で fitSite。e. 一人称で fitSite の後、操作なしで 2 つ目のデータセット [0, 80]³ が届く f. その後 setDatasets で開き直し、2 つの箱が届く"
-    expected: "a. 一人称のまま fitBoxView(boxCorners(箱), 視点, 2, 偽) の視点 b. オービットのまま注視点 (4, 4, 4)・方位 40・仰角 −10・距離 fitBoxDistance c. 一人称のまま向きを保ち、見える高さが fitBoxView の ortho の高さ d. オービットのまま注視点 (4, 4, 4)、見える高さが c と同じ e. userMoved は偽のまま、視点が fitBoxView(boxCorners([0, 80]³), 視点, 2, 偽) の視点(外接球の初期の向きへ戻さない) f. 外接球の初期の視点 fitView([0, 80]³, 2) へ当てる"
+    expected: "a. 一人称のまま fitBoxView(boxCorners(箱), 視点, 2, null) の視点 b. オービットのまま注視点 (4, 4, 4)・方位 40・仰角 −10・距離 fitBoxDistance c. 一人称のまま向きを保ち、縮尺が描く面の高さ 100 px の fitBoxView の縮尺 d. オービットのまま注視点 (4, 4, 4)、縮尺が c と同じ e. userMoved は偽のまま、視点が fitBoxView(boxCorners([0, 80]³), 視点, 2, null) の視点(外接球の初期の向きへ戻さない) f. 外接球の初期の視点 fitView([0, 80]³, 2) へ当てる"

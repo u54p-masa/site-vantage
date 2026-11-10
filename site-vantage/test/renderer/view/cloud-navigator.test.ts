@@ -1158,13 +1158,13 @@ describe('UT-6704 トップの固定の間は左・右・Shift + 左のドラッ
     h.nav.setViewLock('top');
     h.nav.wheel(100, 100, -80);
     expect(h.nav.camera!.position).toEqual([0, 0, 8]);
-    h.nav.setOrtho(true, 20);
+    h.nav.setOrtho(true, 0.02);
     h.nav.wheel(100, 100, -100);
     const c = h.nav.camera!;
-    expect(c.orthoHeight).toBeCloseTo(18, 9);
+    expect(c.orthoMpp).toBeCloseTo(0.02 * 1.1 ** -2.5, 12);
     expect(c.position[2]).toBe(8);
     expect([c.yaw, c.pitch]).toEqual([0, -89.9]);
-    expect(h.nav.firstPersonOrthoHeight).toBeCloseTo(18, 9);
+    expect(h.nav.firstPersonOrthoMpp).toBeCloseTo(0.02 * 1.1 ** -2.5, 12);
     h.nav.setOrtho(false);
     h.nav.set(TOP);
     h.tick(0);

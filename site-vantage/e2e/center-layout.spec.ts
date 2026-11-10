@@ -153,11 +153,11 @@ test('FT-3900・FT-3902〜FT-3905 既定のレイアウト、閉じるボタン�
   await dragPane(a, 'bottom-right', 80, 0);
   await expect.poll(async () => Math.abs((await elevation(a)).camera!.yaw - yaw0), { message: '横ドラッグで回り込まない' }).toBeGreaterThan(1);
   expect((await elevation(a)).center).toEqual(c0);
-  const h0 = (await elevation(a)).camera!.orthoHeight!;
+  const h0 = (await elevation(a)).camera!.orthoMpp!;
   const pb = (await a.testId('layout-pane-bottom-right').getByTestId('pane-3d-canvas').boundingBox())!;
   await a.page.mouse.move(pb.x + pb.width / 2, pb.y + pb.height * 0.6);
   await a.page.mouse.wheel(0, 300);
-  await expect.poll(async () => (await elevation(a)).camera!.orthoHeight!, { message: 'ホイールで見える高さが変わらない' }).not.toBeCloseTo(h0, 3);
+  await expect.poll(async () => (await elevation(a)).camera!.orthoMpp!, { message: 'ホイールで見える高さが変わらない' }).not.toBeCloseTo(h0, 3);
   // 2D マップの扇と、プライマリの視点の四角錐(視点を部屋の中へ移すと四角錐が出て、中心は動かない)。
   await enterRoom(a);
   expect((await mapProbe(a)).drawn?.camera).not.toBeNull();
@@ -360,7 +360,7 @@ test('FT-3908・FT-3911 3D 表示のペインのパノラマとロケーショ�
   await chooseViewOp(a.page, 'view-projection', P);
   await setDollhouse(a.page, true, P);
   await expect.poll(async () => (await elevation(a)).view).toMatchObject({ source: 'cloud', viewLock: 'none', projection: 'perspective', dollhouse: true });
-  await expect.poll(async () => (await elevation(a)).camera?.orthoHeight ?? null).toBeNull();
+  await expect.poll(async () => (await elevation(a)).camera?.orthoMpp ?? null).toBeNull();
 
   // FT-3911: 下の段の右を閉じると左だけ(左には閉じるボタンが無い)、トップバーで下の段を隠すと上が全高。
   await a.testId('pane-close-bottom-right').click();

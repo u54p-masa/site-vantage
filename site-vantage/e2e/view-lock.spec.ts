@@ -63,7 +63,7 @@ async function launch(caseId: string, extra: boolean): Promise<AppHandle> {
   return a;
 }
 
-test('FT-4100 トップに固定すると真下を向いて方位と高さを保ち、ドラッグで水平に動いて方位・仰角が変わらず、ホイールで高さ(平行投影は見える高さ)が変わり、向き・ドールハウス・オービットが押せない', async () => {
+test('FT-4100 トップに固定すると真下を向いて方位と高さを保ち、ドラッグで水平に動いて方位・仰角が変わらず、ホイールで高さ(平行投影は縮尺)が変わり、向き・ドールハウス・オービットが押せない', async () => {
   const a = await launch('FT-4100', false);
   const before = await doll(a);
   await chooseViewOp(a.page, 'view-lock-top');
@@ -87,7 +87,7 @@ test('FT-4100 トップに固定すると真下を向いて方位と高さを保
   await wheel(a, 1);
   await waitStill(a);
   const orthoWheeled = await doll(a);
-  log('FT-4100', { before: before.view, on: on.view, lock: on.viewLock, top, enabled, dragged: dragged.view, right: right.view, wheeled: wheeled.view, ortho: { lock: ortho.viewLock, view: ortho.view, h: ortho.orthoHeight }, orthoWheeled: { view: orthoWheeled.view, h: orthoWheeled.orthoHeight } });
+  log('FT-4100', { before: before.view, on: on.view, lock: on.viewLock, top, enabled, dragged: dragged.view, right: right.view, wheeled: wheeled.view, ortho: { lock: ortho.viewLock, view: ortho.view, h: ortho.orthoMpp }, orthoWheeled: { view: orthoWheeled.view, h: orthoWheeled.orthoMpp } });
   expect.soft(on.viewLock).toBe('top');
   expect.soft(top).toBe('true');
   expect.soft(Math.abs(on.view!.pitch + 89.9)).toBeLessThanOrEqual(0.01);
@@ -107,11 +107,11 @@ test('FT-4100 トップに固定すると真下を向いて方位と高さを保
   expect.soft(near(wheeled.view!.position.slice(0, 2), right.view!.position.slice(0, 2), 0.01)).toBe(true);
   expect.soft(wheeled.view!.position[2]).toBeLessThan(right.view!.position[2] - 0.1);
   expect.soft(Math.abs(wheeled.view!.pitch + 89.9)).toBeLessThanOrEqual(0.01);
-  // 平行投影でも固定を保ち、ホイールで見える高さが 0.9 倍になり、高さは変わらない。
+  // 平行投影でも固定を保ち、ホイールで縮尺が 1.1 ^ (−100 ÷ 40) 倍になり、高さは変わらない。
   expect.soft(ortho.viewLock).toBe('top');
   expect.soft(ortho.projection).toBe('ortho');
   expect.soft(Math.abs(ortho.view!.pitch + 89.9)).toBeLessThanOrEqual(0.01);
-  expect.soft(Math.abs(orthoWheeled.orthoHeight! / ortho.orthoHeight! - 0.9)).toBeLessThanOrEqual(0.01);
+  expect.soft(Math.abs(orthoWheeled.orthoMpp! / ortho.orthoMpp! - 1.1 ** -2.5)).toBeLessThanOrEqual(0.01);
   expect.soft(Math.abs(orthoWheeled.view!.position[2] - ortho.view!.position[2])).toBeLessThanOrEqual(0.01);
 });
 
@@ -269,13 +269,13 @@ test('FT-4104 透視・平行投影 × 一人称・オービット × クロッ�
   }
   for (const r of rows) {
     const { before: b, after: f } = r;
-    log('FT-4104', { combo: r.combo, before: { view: b.view, h: b.orthoHeight, d: b.orbit?.distance ?? null, lock: b.viewLock }, after: { view: f.view, h: f.orthoHeight, d: f.orbit?.distance ?? null, lock: f.viewLock } });
+    log('FT-4104', { combo: r.combo, before: { view: b.view, h: b.orthoMpp, d: b.orbit?.distance ?? null, lock: b.viewLock }, after: { view: f.view, h: f.orthoMpp, d: f.orbit?.distance ?? null, lock: f.viewLock } });
     expect.soft(f.viewLock, r.combo).toBe('none');
     expect.soft(near(f.view!.position, b.view!.position, 0.01), `${r.combo} position`).toBe(true);
     expect.soft(Math.abs(f.view!.yaw - b.view!.yaw), `${r.combo} yaw`).toBeLessThanOrEqual(0.01);
     expect.soft(Math.abs(f.view!.pitch - b.view!.pitch), `${r.combo} pitch`).toBeLessThanOrEqual(0.01);
-    if (b.orthoHeight !== null) expect.soft(Math.abs(f.orthoHeight! / b.orthoHeight - 1), `${r.combo} orthoHeight`).toBeLessThanOrEqual(0.001);
-    else expect.soft(f.orthoHeight, `${r.combo} orthoHeight`).toBeNull();
+    if (b.orthoMpp !== null) expect.soft(Math.abs(f.orthoMpp! / b.orthoMpp - 1), `${r.combo} orthoMpp`).toBeLessThanOrEqual(0.001);
+    else expect.soft(f.orthoMpp, `${r.combo} orthoMpp`).toBeNull();
     // オービットのまま戻るときは、固定の間の注視点までの距離を保つ(サイドの固定の距離)。
     if (b.orbit !== null && f.orbit !== null && r.combo.includes('/side')) expect.soft(Math.abs(f.orbit.distance - b.orbit.distance), `${r.combo} distance`).toBeLessThanOrEqual(0.01);
   }

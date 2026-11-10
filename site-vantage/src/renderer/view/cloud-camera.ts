@@ -10,10 +10,13 @@ export interface CloudCamera {
   readonly position: Vec3;
   readonly yaw: number;
   readonly pitch: number;
-  /** 縦の FOV(度)。平行投影の間も保つ(透視へ戻すときと見える高さの計算に使う)。 */
+  /** 縦の FOV(度)。平行投影の間も保つ(透視へ戻すときに使う)。 */
   readonly fov: number;
-  /** 平行投影の見える高さ(m。画面の縦に入るサイトの長さ)。在れば平行投影で、position は視点(注視点 − 視線 × 距離)。無ければ透視(詳細設計 §53.2)。 */
-  readonly orthoHeight?: number;
+  /**
+   * 平行投影の縮尺(画面の 1 px あたりの m。IVION 12.1.6 の resolution と同じ)。在れば平行投影で、position は視点(注視点 − 視線 × 距離)。無ければ透視。
+   * 見える範囲は縮尺 × 描く面の px で決まり、窓の大きさを変えても縮尺は変わらない(詳細設計 §53.2)。
+   */
+  readonly orthoMpp?: number;
 }
 
 /**
@@ -22,6 +25,20 @@ export interface CloudCamera {
  * float32 の刻みで面の向きを画素の差分から求める材質(flatShading)に縞が出る。
  */
 export const ORTHO_DEPTH_M = 300;
+/** オービットの距離から平行投影の縮尺への係数(1 ÷ ORTHO_DEPTH_M。IVION の DISTANCE_TO_RESOLUTION_FACTOR)。縮尺 = 距離 × この値。 */
+export const ORTHO_MPP_PER_DISTANCE = 1 / ORTHO_DEPTH_M;
+/** 平行投影の縮尺の下限(m/px。IVION の ORTHOGRAPHIC_MIN_ZOOM_PROXY 0.075 m ÷ 300)。 */
+export const ORTHO_MPP_MIN = 0.00025;
+/** 平行投影の縮尺の上限(m/px。IVION の MIN_ZOOM 1,000 m ÷ 300)。 */
+export const ORTHO_MPP_MAX = 1000 / ORTHO_DEPTH_M;
+/**
+ * 透視から平行投影へ切り替えたときの縮尺(m/px)。IVION の enableOrthographicMode はオービットの距離を ORBITING_DISTANCE_FOR_ORTHOGRAPHIC_CAMERA(10 m)にしてから
+ * applyPositionFromFirstPersonCameraController で 10 m 足すので、距離 20 m ÷ 300 = 1/15(約 0.0667)になる。
+ */
+export const ORTHO_INITIAL_MPP = 20 / ORTHO_DEPTH_M;
+/** 平行投影のホイールの底と割り(縮尺に 1.1 ^ (deltaY ÷ 40) を掛ける。IVION の ORTHOGRAPHIC_WHEEL_STEP 0.1 と getMouseWheelDelta の 40)。 */
+export const ORTHO_WHEEL_BASE = 1.1;
+export const ORTHO_WHEEL_DIVISOR = 40;
 /** 平行投影のカメラの近い面(m。IVION と同じ 0.1)。 */
 export const ORTHO_NEAR_M = 0.1;
 /** 平行投影のカメラの遠い面(m。IVION と同じ 20,000)。 */
@@ -106,28 +123,58 @@ export function metersPerPx(fov: number, depth: number, heightPx: number): numbe
   return (2 * depth * Math.tan((fov * RAD) / 2)) / Math.max(1, heightPx);
 }
 
-/** 平行投影の見える高さ: 2 × 距離 × tan(fov / 2)(距離の奥行きで透視と同じ見かけになる)。 */
-export function orthoHeightAt(fov: number, distance: number): number {
-  return 2 * distance * Math.tan((fov * RAD) / 2);
+/** 平行投影の縮尺を範囲 [ORTHO_MPP_MIN, ORTHO_MPP_MAX] に挟む。 */
+export function clampOrthoMpp(mpp: number): number {
+  return Math.max(ORTHO_MPP_MIN, Math.min(ORTHO_MPP_MAX, mpp));
 }
 
-/** 画面の 1 px の長さ(m)。平行投影は見える高さ ÷ 高さ(奥行きを使わない)、透視は metersPerPx。 */
-export function cameraMetersPerPx(cam: Pick<CloudCamera, 'fov' | 'orthoHeight'>, depth: number, heightPx: number): number {
-  return cam.orthoHeight !== undefined ? cam.orthoHeight / Math.max(1, heightPx) : metersPerPx(cam.fov, depth, heightPx);
+/** オービットの距離の平行投影の縮尺: 距離 ÷ 300(IVION の OrbitCameraController.updateCamera と同じ)。 */
+export function orthoMppAt(distance: number): number {
+  return distance * ORTHO_MPP_PER_DISTANCE;
+}
+
+/** 縮尺 mpp になるオービットの距離(orthoMppAt の逆。縮尺 × 300)。 */
+export function orthoDistanceOf(mpp: number): number {
+  return mpp / ORTHO_MPP_PER_DISTANCE;
+}
+
+/** 奥行き depth の物が透視と同じ見かけになる平行投影の縮尺(metersPerPx を範囲に挟む。全体を表示・寄せる操作の一人称の縮尺)。 */
+export function orthoMppMatching(fov: number, depth: number, heightPx: number): number {
+  return clampOrthoMpp(metersPerPx(fov, depth, heightPx));
+}
+
+/** 縮尺 mpp と同じ見かけになる透視の奥行き(m): 縮尺 × 高さ ÷ (2 tan(fov ÷ 2))(orthoMppMatching の逆。透視へ戻すときの一人称の位置)。 */
+export function depthMatchingMpp(mpp: number, fov: number, heightPx: number): number {
+  return (mpp * Math.max(1, heightPx)) / (2 * Math.tan((fov * RAD) / 2));
+}
+
+/** 奥行き depth の物が透視と同じ見かけになる縮尺のオービットの距離(縮尺 × 300)。透視の式で求めた収める・寄せる距離を平行投影のオービットへ写す。 */
+export function orthoDistanceMatching(fov: number, depth: number, heightPx: number): number {
+  return orthoDistanceOf(orthoMppMatching(fov, depth, heightPx));
+}
+
+/** 平行投影の見える高さ(m): 縮尺 × 描く面の高さ(px)。 */
+export function orthoViewHeight(mpp: number, heightPx: number): number {
+  return mpp * Math.max(1, heightPx);
+}
+
+/** 画面の 1 px の長さ(m)。平行投影は縮尺(奥行きを使わない)、透視は metersPerPx。 */
+export function cameraMetersPerPx(cam: Pick<CloudCamera, 'fov' | 'orthoMpp'>, depth: number, heightPx: number): number {
+  return cam.orthoMpp !== undefined ? cam.orthoMpp : metersPerPx(cam.fov, depth, heightPx);
 }
 
 /**
- * 画面の px の視線(起点と単位の向き)。透視は起点が視点。平行投影は向きが視線で、起点は画面の位置に合わせて横へずらし、
+ * 画面の px の視線(起点と単位の向き)。透視は起点が視点。平行投影は向きが視線で、起点は画面の位置に合わせて横へ(縮尺 × px)ずらし、
  * 視線に沿って ORTHO_DEPTH_M だけ戻す(描く平行投影のカメラの面。視点の後ろの物にも届く。詳細設計 §53.2)。
  */
 export function screenRay(cam: CloudCamera, x: number, y: number, width: number, height: number): { readonly origin: Vec3; readonly dir: Vec3 } {
-  if (cam.orthoHeight === undefined) return { origin: cam.position, dir: screenRayDir(cam, x, y, width, height) };
+  if (cam.orthoMpp === undefined) return { origin: cam.position, dir: screenRayDir(cam, x, y, width, height) };
   const w = Math.max(1, width);
   const h = Math.max(1, height);
   const nx = (x / w) * 2 - 1;
   const ny = 1 - (y / h) * 2;
-  const halfH = cam.orthoHeight / 2;
-  const halfW = (halfH * w) / h;
+  const halfH = (cam.orthoMpp * h) / 2;
+  const halfW = (cam.orthoMpp * w) / 2;
   const f = viewDirection(cam);
   const lateral = add(scale(rightAxis(cam.yaw), nx * halfW), scale(upAxis(cam.yaw, cam.pitch), ny * halfH));
   return { origin: add(cam.position, add(lateral, scale(f, -ORTHO_DEPTH_M))), dir: f };
@@ -135,7 +182,7 @@ export function screenRay(cam: CloudCamera, x: number, y: number, width: number,
 
 /** 画面の px の視線の単位の向き(平行投影は視線)。 */
 export function screenRayDir(cam: CloudCamera, x: number, y: number, width: number, height: number): Vec3 {
-  if (cam.orthoHeight !== undefined) return viewDirection(cam);
+  if (cam.orthoMpp !== undefined) return viewDirection(cam);
   const w = Math.max(1, width);
   const h = Math.max(1, height);
   const nx = (x / w) * 2 - 1;
@@ -159,10 +206,10 @@ export function projectToScreen(cam: CloudCamera, p: Vec3, width: number, height
   const h = Math.max(1, height);
   const rel = sub(p, cam.position);
   const depth = dot(rel, viewDirection(cam));
-  if (cam.orthoHeight !== undefined) {
-    // 平行投影: 右・上の成分を半幅・半高で割る。depth は視点からの奥行き(負にもなる)。
-    const halfH = cam.orthoHeight / 2;
-    const halfW = (halfH * w) / h;
+  if (cam.orthoMpp !== undefined) {
+    // 平行投影: 右・上の成分を半幅・半高(縮尺 × px ÷ 2)で割る。depth は視点からの奥行き(負にもなる)。
+    const halfH = (cam.orthoMpp * h) / 2;
+    const halfW = (cam.orthoMpp * w) / 2;
     const ox = dot(rel, rightAxis(cam.yaw)) / halfW;
     const oy = dot(rel, upAxis(cam.yaw, cam.pitch)) / halfH;
     return { x: ((ox + 1) / 2) * w, y: ((1 - oy) / 2) * h, depth };

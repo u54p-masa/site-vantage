@@ -93,18 +93,23 @@ export function createOrthoViewCamera(): OrthographicCamera {
   return camera;
 }
 
-/** 平行投影の CloudCamera を three のカメラへ写す: 位置は視点 − 視線 × ORTHO_DEPTH_M、範囲は見える高さ × aspect(詳細設計 §53.5)。 */
-export function writeOrthoCamera(cam: CloudCamera, camera: OrthographicCamera, aspect: number): void {
+/**
+ * 平行投影の CloudCamera を three のカメラへ写す: 位置は視点 − 視線 × ORTHO_DEPTH_M、範囲は ±描く面の幅・高さ(px) ÷ 2 × 縮尺
+ * (IVION の updateOrthographicCameraParameters と同じ。窓の大きさを変えても縮尺は変わらず、見える範囲が変わる。詳細設計 §53.5)。
+ */
+export function writeOrthoCamera(cam: CloudCamera, camera: OrthographicCamera, widthPx: number, heightPx: number): void {
   const d = viewDirection(cam);
   const up = upAxis(cam.yaw, cam.pitch);
-  const half = (cam.orthoHeight ?? 1) / 2;
+  const mpp = cam.orthoMpp ?? 1;
+  const half = (Math.max(1, heightPx) * mpp) / 2;
+  const halfW = (Math.max(1, widthPx) * mpp) / 2;
   const p = cam.position;
   camera.position.set(p[0] - d[0] * ORTHO_DEPTH_M, p[1] - d[1] * ORTHO_DEPTH_M, p[2] - d[2] * ORTHO_DEPTH_M);
   camera.up.set(up[0], up[1], up[2]);
   camera.lookAt(p[0], p[1], p[2]);
   camera.up.set(0, 0, 1);
-  camera.left = -half * aspect;
-  camera.right = half * aspect;
+  camera.left = -halfW;
+  camera.right = halfW;
   camera.top = half;
   camera.bottom = -half;
   camera.zoom = 1;
@@ -125,16 +130,18 @@ export class ViewCameras {
   #plan: { view: PlanView; box: Box3 | null } | null = null;
   #cloudOrtho: CloudCamera | null = null;
   #aspect = 1;
+  #width = 1;
+  #height = 1;
 
   get activeCamera(): PerspectiveCamera | OrthographicCamera {
     if (this.#plan !== null) return this.planCamera;
     return this.#cloudOrtho === null ? this.camera : this.orthoCamera;
   }
 
-  /** 点群の平行投影の視点を当てる(null か見える高さの無い CloudCamera で透視へ戻す)。 */
+  /** 点群の平行投影の視点を当てる(null か縮尺の無い CloudCamera で透視へ戻す)。 */
   setCloudOrtho(cam: CloudCamera | null): void {
-    this.#cloudOrtho = cam === null || cam.orthoHeight === undefined ? null : cam;
-    if (this.#cloudOrtho !== null) writeOrthoCamera(this.#cloudOrtho, this.orthoCamera, this.#aspect);
+    this.#cloudOrtho = cam === null || cam.orthoMpp === undefined ? null : cam;
+    if (this.#cloudOrtho !== null) writeOrthoCamera(this.#cloudOrtho, this.orthoCamera, this.#width, this.#height);
   }
 
   get planView(): PlanView | null {
@@ -149,10 +156,13 @@ export class ViewCameras {
 
   resize(width: number, height: number): void {
     this.#aspect = width / Math.max(1, height);
+    this.#width = width;
+    this.#height = height;
     this.camera.aspect = this.#aspect;
     this.camera.updateProjectionMatrix();
     if (this.#plan !== null) writePlanCamera(this.#plan.view, this.planCamera, this.#plan.box, this.#aspect);
-    if (this.#cloudOrtho !== null) writeOrthoCamera(this.#cloudOrtho, this.orthoCamera, this.#aspect);
+    // 平行投影は縮尺を保って範囲を描く面の px から決め直す(詳細設計 §53.5)。
+    if (this.#cloudOrtho !== null) writeOrthoCamera(this.#cloudOrtho, this.orthoCamera, this.#width, this.#height);
   }
 }
 

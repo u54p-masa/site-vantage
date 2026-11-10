@@ -251,7 +251,7 @@ describe('UT-7463 平行投影の大きさの係数', () => {
 describe('UT-1494 平行投影ではドラッグの光線を視線の向きに平行に作り、モデルがカーソルの移動と同じ量だけ動く', () => {
   function orthoCamera(): OrthographicCamera {
     const c = createOrthoViewCamera();
-    writeOrthoCamera({ ...cameraAt(), orthoHeight: 20 }, c, 1);
+    writeOrthoCamera({ ...cameraAt(), orthoMpp: 20 / SIZE }, c, SIZE, SIZE);
     return c;
   }
   const px = 20 / SIZE; // 1 px のサイト座標の長さ(m)
