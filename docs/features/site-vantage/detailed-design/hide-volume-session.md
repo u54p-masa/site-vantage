@@ -107,9 +107,9 @@ stateDiagram-v2
 #### 62.17.3. 再配置
 
 - 受ける: 再配置のモードで、Ctrl(Meta)+ 左ボタンの押下の時点と、`dblclick` の時点(§62.18)。どちらも `relocateHide(s, hit, normal)` を呼ぶ口 `#relocateAt(x, y)` で、拾えたら真を返す。
-- 拾う源: `cloudPickable` だけ(点群の点。3D モデルの面と立体の枠線は入れない)。当たりが無い・カメラから 1000 m を超えるなら偽。パノラマの表示では受けない(§62.18)。
+- 拾う源: `groundPickable()` だけ(呼ぶたびに読む `SiteViewController.groundPickable`。点群の表示は点群の点、パノラマの表示は今のパノラマの奥行きの画像の面。§21.4.4。3D モデルの面と立体の枠線は入れない)。当たりが無い・カメラから 1000 m を超えるなら偽。
 - 平行投影のときは 1000 m の上限を見ない(光線の起点を視点の後ろ `ORTHO_DEPTH_M`(300 m)に下げるため、起点からの距離が上限の意味を持たない)。
-- 選択面に合わせるの法線: `fitPlaneAt(drawnNodes, query, point)`。求まらなければ 3D モデルと同じ帯(`planeFitFailed`)を出し、回さずに移動だけを当てる。
+- 選択面に合わせるの法線: 当たりの種類が `cloud` なら `fitPlaneAt(drawnNodes, query, point)` で、求まらなければ 3D モデルと同じ帯(`planeFitFailed`)を出し、回さずに移動だけを当てる。ほか(パノラマの面 `pano`)は当たりの `normal`(無ければ null で、帯を出さずに移動だけ)。3D モデルの再配置(§14.7.1)と同じ。
 - 当て方: 代理の物を形から置き、`relocationPlan`(relocation.ts)へ `RelocationTarget` = 代理の位置・向き・尺度 1・局所の箱 `hideLocalBox(shape)`・`axisPoint: { x: 0, y: 0 }` を渡す。`plan.rotation` があれば Z 軸まわりの角にして `rotateHideShape` を先に当て(多角形で null なら回転を捨てる)、回した後の形で `relocationPivotPoint` を求め直し、押した点までの差に `relocationOffset`(移動制限のマスクと不感帯)を当てて `translateHideShape` を当てる。形が変わらなくても、拾えたら受けたとする。
 - relocation.ts の変更: `RelocationTarget.axisPoint?`(上面中心・下面中心の局所の x・y)を足し、`pivotLocalPoint(box, pivot, axisPoint?)` は `'top'`・`'bottom'` でそれを使う(無ければ箱の中心。3D モデルは渡さない)。スペースクリアは局所の原点が面積の重心なので (0, 0) を渡す。
 - 局所の箱: 矩形は (±幅/2, ±奥行/2, 0〜高さ)。多角形は頂点 − 重心のサイトの軸に沿った外接箱 × (0〜高さ)。±X・±Y の面の中心はこの箱で決まる(機能設計 §62.4.6)。
@@ -120,7 +120,7 @@ stateDiagram-v2
 ### 62.18. 入力の持ち手(`view/hide-volume-handles.ts` の `HideSessionInput`)
 
 - `PointerClaim` を実装し、`SiteViewController.useHideSession(claim)` で持ち手の列の先頭へ入れる(描画とセッションは同時に無い)。セッションの間は列のクロップの持ち手を `down` で偽を返す包みに替える。
-- 口 `HideSessionInputDeps`: `session()`・`setShape(shape, notice)`・`reject(notice)`・`selectVertex(i)`・`place(p)`・`removeSelected()`・`camera()`・`size()`・`pickQuery(x, y)`・`project(p)`・`cloudPickable`・`drawnNodes()`・`gizmo`・`layer`(§62.19)・`otherGizmoHit(x, y)`・`planeFitFailed()`・`requestRender()`。
+- 口 `HideSessionInputDeps`: `session()`・`setShape(shape, notice)`・`reject(notice)`・`selectVertex(i)`・`place(p)`・`removeSelected()`・`camera()`・`size()`・`pickQuery(x, y)`・`project(p)`・`groundPickable()`・`drawnNodes()`・`gizmo`・`layer`(§62.19)・`otherGizmoHit(x, y)`・`planeFitFailed()`・`requestRender()`。
 - `down(x, y, time, press)`: 左でなければ偽。次の順に先に当てはまったものが取る。
   1. セッションのギズモ(移動・回転のモードで付いている)に当たれば、そのドラッグを始めて真。
   2. `otherGizmoHit(x, y)`(選んでいる 3D モデルのギズモ)が真なら偽を返し、列の後ろの 3D モデルの持ち手に渡す。
@@ -129,14 +129,14 @@ stateDiagram-v2
   5. どれでもなければ偽。
 - `#grabbed`: 押下のたびに偽にし、4 で取ったときだけ真にする。
 - `dblclick(x, y)`: `#grabbed` なら真(ほかへ渡さない)。再配置のモードなら `#relocateAt(x, y)` の結果。ほかは偽。
-- `click`: 置く前で左のときだけ、`pickNearest([cloudPickable], query)` で拾えたら `place(点)`。
+- `click`: 置く前で左のときだけ、`pickNearest([groundPickable()], query)` で拾えたら `place(点)`。
 - `move`: ドラッグの移動を控え、描く前(`prepareFrame`)に高々 1 回当てる。`up`: 控えた移動を当ててからドラッグを終える(ギズモは `gizmo.end()`、ハンドルは何もしない)。
 - `key`: ドラッグ中の Escape はそのドラッグを押した時の形へ戻して真。形状編集で多角形の頂点を選んでいるときの Delete・Backspace は `removeSelected()` で真。`dragging` はハンドル・ギズモのドラッグの間だけ真。
 - `cancel`・`passCancel`: ドラッグを押した時の形へ戻す。`lookDelayPx` は 0。
 - `hover`: セッションのギズモのハイライトだけを替える。`cursor()` はいつも空(カーソルの形は変えない)。
 - `prepareFrame()`: 控えた移動を当て、代理の物とギズモの付け外し(移動・回転のモードで置いた後だけ `attach`)と `gizmo.update(camera)`、`placeHideHandles` の結果・頂点の印・基準面の板・`hideRelocationAxes` を層へ渡す。
 - 3D モデルの調停の `step` は使わない: 押下の時点で受ける再配置と `dblclick` の再配置は、離すまで待つ `relocateHold` とクリックの間隔で見るダブルクリックの判定と合わないため。
-- パノラマの表示: SiteViewController の持ち手は 3D 表示の入力を止める(§20.3)ので届かない。置く前のクリックだけは `PanoViewController` の口 `surfaceClick?(x, y, hit): boolean` で受け、viewport.ts が置く前なら当たりの面の点で `place` して真を返す。
+- パノラマの表示: ナビゲータは入力を受けないので、`SiteViewController.useHideSession` が同じ包みをパノラマの表示の持ち手の列 `panoClaim` の先頭(3D モデルのギズモより先)にも入れ、`PanoViewController` が押下・移動・離す・取り消し・ホバー・`dblclick`・Delete / Backspace のキーをそれへ渡す(§21.4.3・§21.4.4)。拾う源は `groundPickable()` が奥行きの画像の面を返す。置く前のクリックは `PanoViewController` の口 `surfaceClick?(x, y, hit): boolean` で受け、viewport.ts が置く前なら当たりの面の点で `place` して真を返す(`click` は呼ばれない)。ハンドルのドラッグの視線は `pickQuery`(パノラマの表示ではナビゲータの視点 = 撮影位置と見回しの向き)から取るので、点群の表示と同じ式で決まる。
 
 #### 62.18.1. ハンドルの置き場と当たり
 

@@ -1758,7 +1758,8 @@ export class Viewport implements OnDestroy {
       size: () => controller.viewSize(),
       pickQuery: (x, y) => controller.pickQuery(x, y),
       project: (p) => controller.projectPoint(p),
-      cloudPickable: controller.cloudPickable,
+      // パノラマの表示の間は今のパノラマの奥行きの画像の面で拾う(詳細設計 §62.18・§21.4.4)。
+      groundPickable: () => controller.groundPickable,
       drawnNodes: () => controller.view.drawnNodes(),
       gizmo,
       layer,

@@ -90,9 +90,30 @@ describe('UT-1537 パノラマの表示は canvas の押下を見回し・メニ
     expect(c).toContain('if (claimed !== null && claimed.dragging === true) {\n          const c = claimed;\n          claimed = null;\n          c.cancel();\n        } else if (this.#deps.menuOpen?.() === true)');
     // 押していない間の移動はホバー(canvas の外は null)。
     expect(c).toContain('if (onCanvas(e)) this.#deps.site.panoClaim?.hover(hx, hy);\n        else this.#deps.site.panoClaim?.hover(null, null);');
-    // SiteViewController は 3D モデルのギズモの持ち手をカーソルを当て直す包みで持つ。
+    // SiteViewController は 3D モデルのギズモの持ち手をカーソルを当て直す包みでパノラマの表示の持ち手の列へ入れる(スペースクリアのセッションは UT-7494)。
     const s = read('view/site-view-controller.ts');
-    expect(s).toContain('this.#panoClaim = model3d.gizmoClaim === undefined ? null : this.#cursorAfter(model3d.gizmoClaim);');
+    expect(s).toContain('const gizmo = model3d.gizmoClaim === undefined ? null : this.#cursorAfter(model3d.gizmoClaim);\n    if (gizmo !== null) this.#panoClaims.push(gizmo);');
+  });
+});
+
+describe('UT-7496 パノラマの表示の dblclick は POI への移動の前に site.panoClaim の dblclick へ渡し、入力の欄でない Delete・Backspace は panoClaim の key が受けたら既定の動作を止め、Viewport はスペースクリアの持ち手へ地の源 groundPickable を渡す(詳細設計 §21.4.3・§62.18、機能設計 §20.3.5)', () => {
+  it('PanoViewController と Viewport の原文', () => {
+    const c = read('view/pano-view-controller.ts');
+    const dbl = c.slice(c.indexOf('const dbl = (e: MouseEvent): void => {'), c.indexOf('const key = (e: KeyboardEvent): void => {'));
+    // パノラマの表示の間だけ(止めた後)、持ち手の dblclick の後に今までどおり POI への移動を呼ぶ(点群の表示も両方行う)。
+    const ask = dbl.indexOf('this.#deps.site.panoClaim?.dblclick?.(px, py);');
+    expect(ask).toBeGreaterThan(dbl.indexOf('stop(e);\n        const [px, py] = local(e);'));
+    expect(ask).toBeLessThan(dbl.indexOf('this.#deps.events.poiDouble?.(px, py);'));
+    const key = c.slice(c.indexOf('const key = (e: KeyboardEvent): void => {'), c.indexOf('const opts = { capture: true } as const;'));
+    // 入力の欄の上のキーは見ない(ownsKey)。Escape の分岐の後で、Delete・Backspace だけを持ち手へ問う。
+    expect(key).toContain('if (this.#current === null || !ownsKey(e.target)) return;');
+    expect(key).toContain("} else if ((e.code === 'Delete' || e.code === 'Backspace') && this.#deps.site.panoClaim?.key(e.code) === true) {");
+    expect(key.indexOf("e.code === 'Delete'")).toBeGreaterThan(key.indexOf("if (e.key === 'Escape') {"));
+    expect(key).toContain('e.preventDefault();\n      }');
+    // スペースクリアの持ち手は呼ぶたびに SiteViewController.groundPickable を読む(パノラマの表示の間は奥行きの画像の面)。
+    const v = read('app/viewport.ts');
+    expect(v).toContain('groundPickable: () => controller.groundPickable,');
+    expect(v).not.toContain('cloudPickable: controller.cloudPickable,');
   });
 });
 

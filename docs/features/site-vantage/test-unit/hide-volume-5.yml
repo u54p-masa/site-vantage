@@ -270,7 +270,7 @@ cases:
     design_ref: "detailed-design.md §62.17.3、detailed-design.md §62.18"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "再配置のモードの矩形で cloudPickable が (10, 5, 2) を返す口と返さない口 a. Ctrl + 左 down b. Meta + 左 down c. a の後に 20 px の move と up(時間を 6 秒進める) d. 当たりなしの Ctrl + 左 down e. Ctrl なしの左 down"
+    input: "再配置のモードの矩形で地の源(groundPickable() の点群)が (10, 5, 2) を返す口と返さない口 a. Ctrl + 左 down b. Meta + 左 down c. a の後に 20 px の move と up(時間を 6 秒進める) d. 当たりなしの Ctrl + 左 down e. Ctrl なしの左 down"
     expected: "a. down の中で setShape を 1 回・真 b. a と同じ c. setShape を増やさず、視点の操作も起きない(動いた量・時間切れを見ない) d. 偽・setShape を呼ばない e. 偽"
 
   - id: UT-7455
@@ -288,7 +288,7 @@ cases:
 
   - id: UT-7456
     type: blackbox
-    title: "再配置の拾う源は cloudPickable だけで、カメラから 1000 m を超える当たりは受けず、relocationPlan へ axisPoint (0, 0) と局所の箱 hideLocalBox を渡し、levelHorizontal は偽で渡す"
+    title: "再配置の拾う源は groundPickable() の 1 つだけ(点群の表示では点群)で、カメラから 1000 m を超える当たりは受けず、relocationPlan へ axisPoint (0, 0) と局所の箱 hideLocalBox を渡し、levelHorizontal は偽で渡す"
     origin: agent
     status: active
     priority: normal
@@ -297,7 +297,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "再配置のモードで a. pickQuery を記録する口で Ctrl + 左 down b. カメラから 1000.5 m の当たり c. relocationPlan を spy して矩形(幅 4・奥行 2・高さ 2)と L(高さ 2)で当てる d. 設定で levelHorizontal を真にした relocation"
-    expected: "a. pickNearest へ渡す源が [cloudPickable] だけ(3D モデルの源を含まない) b. 偽・setShape を呼ばない c. RelocationTarget の axisPoint が { x: 0, y: 0 }・尺度 1、箱が矩形で (±2, ±1, 0〜2)、L で x −1.5〜2.5・y −1〜2・z 0〜2 d. 渡る levelHorizontal が偽"
+    expected: "a. pickNearest へ渡す源が groundPickable() の返す点群の源 1 つだけ(3D モデルの源を含まない) b. 偽・setShape を呼ばない c. RelocationTarget の axisPoint が { x: 0, y: 0 }・尺度 1、箱が矩形で (±2, ±1, 0〜2)、L で x −1.5〜2.5・y −1〜2・z 0〜2 d. 渡る levelHorizontal が偽"
 
   - id: UT-7457
     type: blackbox

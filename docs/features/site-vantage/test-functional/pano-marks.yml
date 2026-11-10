@@ -300,6 +300,77 @@ cases:
       - "点群の表示へ戻った後も mode は relocate。印 2 のクリックの後も kind は cloud、視点の xy の動きは 0.01 m 未満(再配置のモードの間は点群の表示の印を受けない)、mode は relocate のまま。"
     cleanup: "§2.6"
 
+  - id: FT-2215
+    title: パノラマの表示で置いたスペースクリアを、移動のモードのギズモの Z・Y のハンドルのドラッグで動かし、回転のモードの輪のドラッグで回せ、その間は見回さない
+    origin: agent
+    status: active
+    priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    req_ref: "AC-1612, AC-646"
+    design_ref: "functional-design.md §20.3.5, §62.4.5, §62.4.8、detailed-design.md §21.4.3, §21.4.4, §62.18"
+    precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "markers のパノラマ 1 をクリックして撮影位置へ動き、view-kind-pano で入って +x のやや下を向き、口 V の depthImageId が 1 になるまで待つ。"
+      - "床の点 (5.5, 4, 0) の画面の位置を右クリックし、「スペースクリアを追加」(view-menu-hide-volume)を選び、スペースクリアの口の session.placed が真になるまで待つ。"
+      - "操作パネルで移動のモード(hide-volume-mode-move)と座標系 サイト(hide-volume-space-site)にし、口の gizmoHandles・session と口 V の look を読み、画面を残す。"
+      - "gizmoHandles の z の位置で左ボタンを押し、上へ 40 px を 8 回に分けて動かして離し、session と口 V を読む。"
+      - "gizmoHandles の y の位置で左ボタンを押し、center から y へ向かう画面の向きへ 40 px を 8 回に分けて動かして離し、底面の中心と口 V を読み、画面を残す。"
+      - "回転のモード(hide-volume-mode-rotate)にし、輪(rz)を掴んで中心のまわりに 30° 分の弧に沿って動かして離し、矩形の向きと口 V を読み、画面を残す。"
+    expected:
+      - "パノラマの表示で gizmoHandles が空でなく、z が 3D 表示の中にある。"
+      - "Z のドラッグの後、底面が 0.05 m を超えて 1 m 未満だけ上がり、高さ(上面 − 底面)と頂点の xy は変わらない(今回の実測は底面 0.006 → 0.21)。"
+      - "Y のドラッグの後、底面の中心の y が 0.05 m を超えて 1.5 m 未満だけ増え、x は 0.01 m 未満しか動かない(今回の実測は 64 → 64.198)。"
+      - "輪のドラッグの後、矩形の向きが 10° を超えて変わる(今回の実測は 0° → 27.2°)。"
+      - "どの操作の後も kind は pano、currentId は 1、look の yaw・pitch は押す前と同じ(見回さない)。"
+    cleanup: "§2.6"
+
+  - id: FT-2216
+    title: パノラマの表示で、スペースクリアの再配置のモードで写真の床を Ctrl + 左クリック・ダブルクリックすると立体がその位置へ移り、見回さない
+    origin: agent
+    status: active
+    priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    req_ref: "AC-1613, AC-646"
+    design_ref: "functional-design.md §20.3.5, §62.4.6、detailed-design.md §21.4.3, §21.4.4, §62.17.3, §62.18"
+    precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "FT-2215 の 1・2 と同じくパノラマ 1 に入り、床の点 (5.5, 4, 0) にスペースクリアを置く。"
+      - "再配置のモード(hide-volume-mode-relocate)にし、移動制限を水平のみ(hide-volume-reloc-limit-horizontal)にする。床の点 (5, 5.5, 0)・(5.5, 3, 0) の画面の位置と口 V の look を読み、画面を残す。"
+      - "Ctrl を押したまま床の点 (5, 5.5, 0) を左クリックし、底面の中心と口 V を読み、画面を残す。"
+      - "床の点 (5.5, 3, 0) をダブルクリックし、底面の中心と口 V を読み、画面を残す。"
+    expected:
+      - "2 つの床の点が 3D 表示の中にある。"
+      - "Ctrl + 左クリックの後、底面の中心の xy が床の点 (5, 5.5) から 0.1 m 以内。"
+      - "ダブルクリックの後、底面の中心の xy が床の点 (5.5, 3) から 0.1 m 以内(今回の実測は (55.512, 62.999)。地図棟は部屋の原点が (50, 60))。"
+      - "どの操作の後も kind は pano、currentId は 1、look の yaw・pitch は押す前と同じ(見回さない)。"
+    cleanup: "§2.6"
+
+  - id: FT-2217
+    title: パノラマの表示で、スペースクリアの形状編集の角・高さ・辺の中点のハンドルのドラッグで形がドラッグに沿って変わって飛ばず、選んだ頂点を Delete で消せ、その間は見回さない
+    origin: agent
+    status: active
+    priority: high
+    implemented: true
+    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    req_ref: "AC-1614, AC-646"
+    design_ref: "functional-design.md §20.3.5, §62.4.3, §62.4.8、detailed-design.md §21.4.3, §21.4.4, §62.18"
+    precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
+    steps:
+      - "FT-2215 の 1・2 と同じくパノラマ 1 に入り、床の点 (5.5, 4, 0) にスペースクリアを置く(置いた点を q とする。形状編集のモード)。口の handles と口 V の look を読み、画面を残す。"
+      - "角 (+,+)(corner 2)のハンドルを押し、床の点 (q.x + 1.5, q.y + 1.4, q.z) の画面の位置まで 10 回に分けて動かして離し、session の vertices を読む。"
+      - "高さのハンドルを押し、上へ 30 px を 8 回に分けて動かして離し、session を読み、画面を残す。"
+      - "「領域をポリゴンにする」(hide-volume-convert-polygon)を押し、辺の中点 0 のハンドルを押して、その辺の中点から −y へ 0.5 m の床の点の画面の位置まで動かして離し、session を読み、画面を残す。"
+      - "Delete を押し、session と口 V を読み、画面を残す。"
+    expected:
+      - "角のドラッグの後、角 2 が (q.x + 1.5, q.y + 1.4) から 0.05 m 以内で、対角の角 0 は (q.x − 1, q.y − 1) から 0.01 m 以内(動かない)。"
+      - "高さのドラッグの後、上面が 0.05 m を超えて 1 m 未満だけ上がり、底面と頂点は変わらない。"
+      - "中点のドラッグの後、頂点が 5 個で、足した頂点が選ばれている(selected が null でない)。"
+      - "Delete の後、頂点が 4 個に戻り、kind は pano のまま。"
+      - "角・高さ・中点のドラッグの後、kind は pano、currentId は 1、look の yaw・pitch は押す前と同じ(見回さない)。"
+    cleanup: "§2.6"
+
   - id: FT-2240
     title: パノラマの表示で、3D モデルのライブラリのアイテムを点群の無い写真の床へドラッグ&ドロップすると、その床の点を初期位置に配置ダイアログが開き、置くとパノラマの表示のままその点にモデルが載る
     origin: agent

@@ -255,7 +255,8 @@
 | UT-7469〜UT-7479 | 区画(並び・行の目・知らせの行・見出しの CSS)、操作パネル(並び・案内文・ポリゴンのボタン・文字のボタン・量の欄・▲▼・保存の行・閉じる・必須の印・知らせ)、埋め込みの見出しと分割ハンドル、窓の既定の位置 | 部品の原文と CSS の照合、偽のサービス |
 | UT-7480〜UT-7485 | `SvTooltip`(待ち・猶予・吹き出しの CSS・`placeSvTooltip`・`svTooltipTextOf`・`aria-hidden`)、確認の `layout: 'framed'` | 偽の時計と DOM、純関数 |
 | UT-7486〜UT-7492 | 辞書の ja / en(足したキー・持たないキー)、試験の口の形、2D フロアマップの部品がスペースクリアを持たないこと | 辞書と原文の照合、`parseHideVolumeProbe` |
-| UT-7493〜UT-7499 | 予備 | — |
+| UT-7493〜UT-7496 | パノラマの表示のセッションの操作: `HideSessionInput` の拾う地の源 `groundPickable()` と面の法線、`SiteViewController.panoClaim` の列(セッションが 3D モデルのギズモより先)、パノラマの視点のギズモ・ハンドルのドラッグ、`PanoViewController` の `dblclick`・Delete / Backspace と Viewport の配線 | 実物の持ち手と偽の拾う口・偽の持ち手、原文の照合 |
+| UT-7497〜UT-7499 | 予備 | — |
 
 ### 62.13. プロジェクトエクスプローラーとの結合
 

@@ -222,7 +222,7 @@ meta:
     - test-unit/hide-volume-3.yml       # スペースクリアのセッション 2: 持ち手 HideSessionInput と層 HideHandleLayer・HideVolumeService のセッション・データと設定 panels.hideVolume・操作パネルと窓と埋め込みとメニューの原文と辞書・試験の口(UT-7228〜UT-7249)
     - test-unit/hide-volume-4.yml       # スペースクリアの塗り: 縞の定数と描き方・面の幾何(hide-volume-fill.ts)・層の塗りの子の群・高さのドラッグ中の上面・設定 panels.hideVolume.fill・トグルと絵柄と辞書・試験の口 fill(帯は UT-7250〜UT-7279。区分は詳細設計 §62.24.11)
     - test-unit/hide-volume-5.yml       # スペースクリアを mmview2 に揃えた分 1: 形状の表示・除去 ON の上限・視点(hideViewpoint)・区画の純関数・層の足し分・丸めない幾何と書き戻し・入力の持ち手・3D モデルのギズモとの同居(UT-7280〜UT-7299・UT-7450〜UT-7465。区分は詳細設計 §62.12)
-    - test-unit/hide-volume-6.yml       # スペースクリアを mmview2 に揃えた分 2: ハンドルの層・区画と操作パネルと埋め込みと窓・ツールチップ SvTooltip・確認の framed・辞書・試験の口・2D フロアマップが持たないこと(UT-7466〜UT-7499。UT-7493〜UT-7499 は予備)
+    - test-unit/hide-volume-6.yml       # スペースクリアを mmview2 に揃えた分 2: ハンドルの層・区画と操作パネルと埋め込みと窓・ツールチップ SvTooltip・確認の framed・辞書・試験の口・2D フロアマップが持たないこと(UT-7466〜UT-7499。UT-7493〜UT-7496 はパノラマの表示のセッションの操作、UT-7497〜UT-7499 は予備)
     - test-unit/project-explorer.yml    # プロジェクトエクスプローラー: 文書の検証とツリーの純関数・main の保存と口・ProjectService と配線・各機能の created・区画の原文と辞書(帯は UT-6900〜UT-6949)
     - test-unit/model3d-floating.yml    # 3D モデルの操作パネルの切り離し: 窓の位置の純関数・設定の panels.model3d・宿と窓の原文と辞書(帯は UT-6950〜UT-6999)
     - test-unit/model-physics.yml      # 3D モデルの簡易物理: 設定と鍵・索引の純関数と worker・実行・キャッシュと main の置き場と IPC・形・高さマップ・面の向き・当たり(帯は UT-7000〜UT-7099 を model-physics*.yml の 4 パーツで分ける。このパーツは UT-7000〜UT-7024)

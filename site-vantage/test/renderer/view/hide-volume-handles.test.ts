@@ -73,6 +73,8 @@ function harness(session0: HideSession | null, o: { cloud?: CloudCamera; hit?: P
   const hit = o.hit === undefined ? null : o.hit;
   const cloudHit = o.cloudHit === undefined ? hit : o.cloudHit;
   const cloudPickable: Pickable = { pick: vi.fn(() => cloudHit) };
+  /** 拾う地の源(点群の表示は点群、パノラマの表示は奥行きの画像の面。呼ぶたびに読む)。 */
+  let ground: Pickable = cloudPickable;
   const gizmo = new TransformGizmo();
   const layer = { update: vi.fn<HideHandleLayer['update']>() };
   const deps: HideSessionInputDeps = {
@@ -105,7 +107,7 @@ function harness(session0: HideSession | null, o: { cloud?: CloudCamera; hit?: P
       const v = new Vector3(p[0], p[1], p[2]).project(camera);
       return v.z > 1 ? null : { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H };
     },
-    cloudPickable,
+    groundPickable: () => ground,
     drawnNodes: () => [],
     gizmo,
     layer,
@@ -130,6 +132,13 @@ function harness(session0: HideSession | null, o: { cloud?: CloudCamera; hit?: P
     },
     set s(v: HideSession | null) {
       s = v;
+    },
+    cloudPickable,
+    get ground(): Pickable {
+      return ground;
+    },
+    set ground(v: Pickable) {
+      ground = v;
     },
     px: (p: Vec3) => deps.project(p)!,
     drag,
@@ -765,12 +774,12 @@ describe('UT-7455 dblclick', () => {
 describe('UT-7456 再配置の拾う源・距離の上限・relocationPlan へ渡す値', () => {
   const rect42: HideSessionShape = { kind: 'rect', vertices: hideRectVertices([0, 0], 4, 2, 0), bottom: 0, top: 2 };
   const L: HideSessionShape = { kind: 'polygon', vertices: [[0, 0], [4, 0], [4, 1], [1, 1], [1, 3], [0, 3]], bottom: 0, top: 2 };
-  it('a. 拾う源は cloudPickable だけ', () => {
+  it('a. 拾う源は groundPickable() の 1 つだけ(点群の表示では点群)', () => {
     const h = harness(setMode(rectSession(), 'relocate'), { hit: { point: [1, 1, 1], depth: 1, source: 'cloud' } });
     vi.mocked(pickNearest).mockClear();
     h.input.down(100, 100, 0, CTRL);
     expect(vi.mocked(pickNearest).mock.calls).toHaveLength(1);
-    expect(vi.mocked(pickNearest).mock.calls[0]![0]).toEqual([h.deps.cloudPickable]);
+    expect(vi.mocked(pickNearest).mock.calls[0]![0]).toEqual([h.cloudPickable]);
   });
   it('b. カメラから 1000 m を超える当たりは受けない', () => {
     const h = harness(setMode(rectSession(), 'relocate'), { hit: { point: [0, -6 + 1000.5, 6], depth: 1, source: 'cloud' } });
@@ -1000,5 +1009,126 @@ describe('UT-7467 再配置の XYZ 軸と描く段', () => {
     expect(layer.axes.visible).toBe(false);
     expect(layer.probe().axes).toBe(false);
     layer.dispose();
+  });
+});
+
+describe('UT-7493 拾う地の源は groundPickable()(パノラマの表示は奥行きの画像の面)で、面の法線を持つ当たりは選択面に合わせるにその法線を使う(詳細設計 §62.17.3・§62.18)', () => {
+  const base: HideSessionShape = { kind: 'rect', vertices: hideRectVertices([0, 0], 4, 2, 0), bottom: 1, top: 3 };
+  const session = (over: Parameters<typeof setRelocation>[1][] = []): HideSession => over.reduce((s, a) => setRelocation(s, a), setMode({ ...rectSession(), shape: base }, 'relocate'));
+  const center = (s: HideSession) => hideRectFrame(s.shape!.vertices)!.center;
+  const pano = (hit: PickHit | null): Pickable => ({ pick: vi.fn(() => hit) });
+  it('a. Ctrl + 左は呼んだ時点の groundPickable() から拾い、パノラマの面の法線で回して +X の面の中心を合わせ、点群の面の当てはめをしない', () => {
+    const h = harness(session([{ limit: 'horizontal' }, { pivot: 'pos-x' }, { toggle: 'align' }]), { hit: { point: [99, 99, 99], depth: 1, source: 'cloud' } });
+    h.ground = pano({ point: [10, 5, 2], depth: 1, source: 'pano', normal: [0, 1, 0] });
+    vi.mocked(pickNearest).mockClear();
+    vi.mocked(fitPlaneAt).mockClear();
+    expect(h.input.down(100, 100, 0, CTRL)).toBe(true);
+    expect(vi.mocked(pickNearest).mock.calls[0]![0]).toEqual([h.ground]);
+    expect(h.cloudPickable.pick).not.toHaveBeenCalled();
+    expect(fitPlaneAt).not.toHaveBeenCalled();
+    expect(h.deps.planeFitFailed).not.toHaveBeenCalled();
+    const out = h.s!.shape!;
+    expect(Math.abs(Math.abs(hideRectFrame(out.vertices)!.deg) - 90)).toBeLessThan(1e-6);
+    const plate = hidePivotPlate(out, 'pos-x')!;
+    expect(plate.reduce((a, p) => a + p[0], 0) / 4).toBeCloseTo(10, 6);
+    expect(plate.reduce((a, p) => a + p[1], 0) / 4).toBeCloseTo(5, 6);
+  });
+  it('b. 法線の無い面の当たりは帯を出さず、向きを変えずに移動だけ', () => {
+    const h = harness(session([{ limit: 'horizontal' }, { toggle: 'align' }]));
+    h.ground = pano({ point: [10, 5, 2], depth: 1, source: 'pano' });
+    vi.mocked(fitPlaneAt).mockClear();
+    expect(h.input.down(100, 100, 0, CTRL)).toBe(true);
+    expect(fitPlaneAt).not.toHaveBeenCalled();
+    expect(h.deps.planeFitFailed).not.toHaveBeenCalled();
+    expect(center(h.s!).map((x) => Math.round(x * 1e9) / 1e9)).toEqual([10, 5]);
+    expect(hideRectFrame(h.s!.shape!.vertices)!.deg).toBeCloseTo(0, 9);
+  });
+  it('c. dblclick の再配置もパノラマの面で拾い、面に当たらなければ偽で形を変えない', () => {
+    const h = harness(session([{ pivot: 'top' }]));
+    h.ground = pano({ point: [10, 5, 2], depth: 1, source: 'pano', normal: [0, 0, 1] });
+    expect(h.input.dblclick(100, 100)).toBe(true);
+    expect([h.s!.shape!.bottom, h.s!.shape!.top]).toEqual([0, 2]);
+    const none = harness(session());
+    none.ground = pano(null);
+    expect(none.input.dblclick(100, 100)).toBe(false);
+    expect(none.input.down(100, 100, 0, CTRL)).toBe(false);
+    expect(none.deps.setShape).not.toHaveBeenCalled();
+  });
+  it('d. 置く前のクリックも groundPickable() の当たりの点で置く', () => {
+    const h = harness(startCreateSession('N', null), { hit: { point: [99, 99, 99], depth: 1, source: 'cloud' } });
+    h.ground = pano({ point: [1, 2, 0.5], depth: 1, source: 'pano', normal: [0, 0, 1] });
+    h.input.click(100, 100, 0, LEFT);
+    expect(h.deps.place).toHaveBeenCalledWith([1, 2, 0.5]);
+    expect(h.cloudPickable.pick).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-7495 パノラマのカメラ(視点が室内の撮影位置・水平に近い視線)でも、ギズモの移動・回転と形状編集のハンドルの当たりとドラッグが効く(詳細設計 §62.18、機能設計 §20.3.5)', () => {
+  /** 撮影位置 (0, −3, 1.6) から +Y をやや見下ろすパノラマの視点。 */
+  const PANO: CloudCamera = { position: [0, -3, 1.6], yaw: 90, pitch: -20, fov: 60 };
+  const grab = (s: HideSession, axis: string) => {
+    const h = harness(s, { cloud: PANO });
+    h.input.prepareFrame();
+    const g = gizmoProbeHandles(h.gizmo, (p) => h.deps.project(p)).find((x) => x.name === axis)!;
+    expect(g).toBeDefined();
+    expect(h.input.down(g.x, g.y, 0, LEFT)).toBe(true);
+    expect(h.input.dragKind).toBe('gizmo');
+    return { h, g };
+  };
+  it('a. 移動の Z 軸を上へドラッグすると底面・上面が同じだけ上がり、離すと終わる', () => {
+    const { h, g } = grab(setSpace(setMode(rectSession(), 'move'), 'site'), 'z');
+    const b0 = h.s!.shape!;
+    h.drag(g.x, g.y - 40);
+    h.input.up(g.x, g.y - 40, 1);
+    const out = h.s!.shape!;
+    expect(out.bottom).toBeGreaterThan(b0.bottom + 0.05);
+    expect(out.top - out.bottom).toBeCloseTo(b0.top - b0.bottom, 9);
+    expect(h.input.dragging).toBe(false);
+  });
+  it('b. 移動の X 軸を右へドラッグすると +X へ動く', () => {
+    const { h, g } = grab(setSpace(setMode(rectSession(), 'move'), 'site'), 'x');
+    h.drag(g.x + 40, g.y);
+    h.input.up(g.x + 40, g.y, 1);
+    expect(hideRectFrame(h.s!.shape!.vertices)!.center[0]).toBeGreaterThan(0.05);
+  });
+  it('c. 回転の輪をドラッグすると Z 軸まわりに回る', () => {
+    const { h, g } = grab(setMode(rectSession(), 'rotate'), 'rz');
+    h.drag(g.x + 60, g.y + 10);
+    h.input.up(g.x + 60, g.y + 10, 1);
+    expect(Math.abs(hideRectFrame(h.s!.shape!.vertices)!.deg)).toBeGreaterThan(1);
+  });
+  it('d. 形状編集の角を床の上でドラッグし、高さのハンドルを上へドラッグする', () => {
+    const h = harness(rectSession(), { cloud: PANO });
+    const c = h.px([1, 1, 0]);
+    expect(h.input.down(c.x, c.y, 0, LEFT)).toBe(true);
+    const t = h.px([1.5, 1.4, 0]);
+    h.drag(t.x, t.y);
+    h.input.up(t.x, t.y, 1);
+    const v = h.s!.shape!.vertices[2]!;
+    expect(v[0]).toBeCloseTo(1.5, 2);
+    expect(v[1]).toBeCloseTo(1.4, 2);
+    const f = hideRectFrame(h.s!.shape!.vertices)!;
+    const top = h.px([f.center[0], f.center[1], 1]);
+    expect(h.input.down(top.x, top.y, 0, LEFT)).toBe(true);
+    expect(h.input.dragKind).toBe('height');
+    h.drag(top.x, top.y - 30);
+    h.input.up(top.x, top.y - 30, 1);
+    expect(h.s!.shape!.top).toBeGreaterThan(1.05);
+    // 角・高さのドラッグで底面と他の角は動かない(立体が飛ばない)。
+    expect(h.s!.shape!.bottom).toBe(0);
+    expect(h.s!.shape!.vertices[0]).toEqual([-1, -1]);
+  });
+  it('e. 角を地平線より上へドラッグしても形は最後に受け付けた位置のまま(床と交わらない視線で遠くへ飛ばない)', () => {
+    const h = harness(rectSession(), { cloud: PANO });
+    const c = h.px([1, 1, 0]);
+    expect(h.input.down(c.x, c.y, 0, LEFT)).toBe(true);
+    const t = h.px([1.3, 1.2, 0]);
+    h.drag(t.x, t.y);
+    const kept = h.s!.shape!;
+    expect(kept.vertices[2]![0]).toBeCloseTo(1.3, 2);
+    // 画面の上端(pitch −20° で画角 60° なので水平より 10° 上)。
+    h.drag(t.x, 2);
+    h.input.up(t.x, 2, 1);
+    expect(h.s!.shape).toEqual(kept);
   });
 });
