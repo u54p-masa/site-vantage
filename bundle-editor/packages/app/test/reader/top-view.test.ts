@@ -1,4 +1,5 @@
-// reader/top-view.ts(詳細設計 §2.34.5・§4.75.6。test-unit/nvd.yml の UT-2011〜UT-2018・UT-2040〜UT-2045・UT-W350・UT-W351)。
+// reader/top-view.ts(詳細設計 §2.34.5・§4.75.6。test-unit/nvd-top-view.yml の UT-2011〜UT-2018・UT-2040〜UT-2045・UT-2067〜UT-2071・UT-W350・UT-W351)。
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
@@ -160,8 +161,10 @@ describe('UT-2040 scalePositions は整数の座標の軸ごとに scale と off
   });
 });
 
-function source(over: Partial<TopViewSource> & Pick<TopViewSource, 'nodes' | 'readPositions'>): TopViewSource {
-  return { spacing: 1, scale: [1, 1, 1], offset: [0, 0, 0], floorZ: 0, stopping: () => false, ...over };
+/** 位置だけを読む口を持つ材料(色の属性が無い点群)。 */
+function source(over: Partial<TopViewSource> & Pick<TopViewSource, 'nodes'> & { readPositions(name: string, pointCount: number): Promise<ArrayLike<number>> }): TopViewSource {
+  const { readPositions, ...rest } = over;
+  return { spacing: 1, scale: [1, 1, 1], offset: [0, 0, 0], floorZ: 0, colorDivisor: null, stopping: () => false, readNode: async (name, pointCount) => ({ positions: await readPositions(name, pointCount), colors: null }), ...rest };
 }
 
 describe('UT-2041 buildTopView は選んだノードだけを順に読み、高さの範囲の点で図を作って done を返す', () => {
@@ -241,5 +244,91 @@ describe('UT-W350 TopViewCanvas の枝: 幅 0 の範囲・確保の上限ちょ�
     const d = image([[3, 3], [3, 3]], 2 / 3, 0);
     expect([d.width, d.height]).toEqual([1, 1]);
     expect(sumAlpha(d)).toBeGreaterThan(0);
+  });
+});
+
+/** 色付きの点(x, y, r, g, b)を床の高さ 0 の範囲に入れて図にする。 */
+function colored(points: readonly (readonly [number, number, number, number, number])[], divisor = 1): TopViewImage {
+  const canvas = new TopViewCanvas(points.length, 0, divisor);
+  canvas.add(points.flatMap(([x, y]) => [x, y, 0]), points.flatMap(([, , r, g, b]) => [r, g, b]));
+  return canvas.finish(2 / 3, 0)!;
+}
+const rgbaAt = (img: TopViewImage, rgba: Uint8Array, i: number, j: number): number[] => [...rgba.subarray((j * img.width + i) * 4, (j * img.width + i) * 4 + 4)];
+
+describe('UT-2067 実物の色の RGB は画素に入った点の色の平均の四捨五入で、点の入った画素は不透明', () => {
+  it('UT-2067 a. 平均と四捨五入', () => {
+    const img = colored([[0, 0, 10, 20, 30], [0, 0, 11, 21, 33], [3, 0, 200, 100, 50]]);
+    const c = img.colorRgba!;
+    // (10+11)/2 = 10.5 → 11、(20+21)/2 = 20.5 → 21、(30+33)/2 = 31.5 → 32。
+    expect(rgbaAt(img, c, 0, 0).slice(0, 3)).toEqual([11, 21, 32]);
+    expect(rgbaAt(img, c, 2, 0).slice(0, 3)).toEqual([200, 100, 50]);
+  });
+  it('UT-2067 b. 点の入った画素の α が 255 で、空の画素は RGBA すべて 0', () => {
+    const img = colored([[0, 0, 1, 2, 3], [0, 0, 1, 2, 3], [0, 0, 1, 2, 3], [3, 0, 4, 5, 6]]);
+    const c = img.colorRgba!;
+    expect(c.length).toBe(img.rgba.length);
+    expect([rgbaAt(img, c, 0, 0)[3], rgbaAt(img, c, 2, 0)[3]]).toEqual([255, 255]);
+    expect(rgbaAt(img, img.rgba, 2, 0)[3]).toBeLessThan(255);
+    expect(rgbaAt(img, c, 1, 0)).toEqual([0, 0, 0, 0]);
+    expect(rgbaAt(img, img.rgba, 1, 0)).toEqual([255, 255, 255, 0]);
+  });
+  it('UT-2067 c. 高さの範囲の外の点の色は平均に入らない', () => {
+    const canvas = new TopViewCanvas(2, 0, 1);
+    canvas.add([0, 0, 0, 0, 0, 50], [10, 10, 10, 250, 250, 250]);
+    expect([...canvas.finish(1, 0)!.colorRgba!.subarray(0, 3)]).toEqual([10, 10, 10]);
+  });
+});
+
+describe('UT-2068 色の 8 ビットへの直し方は点群表示と同じ(min(255, floor(元の値 ÷ 割る数)))', () => {
+  it('UT-2068 割る数 256 と 1', () => {
+    expect([...colored([[0, 0, 65535, 256, 255]], 256).colorRgba!.subarray(0, 3)]).toEqual([255, 1, 0]);
+    expect([...colored([[0, 0, 300, 255, 7]], 1).colorRgba!.subarray(0, 3)]).toEqual([255, 255, 7]);
+  });
+});
+
+describe('UT-2069 白黒の PNG は色の有無によらず、これまでとバイト単位で同じ', () => {
+  const NODES = [node('r', 4)];
+  const POS = [0, 0, 0, 3, 0, 0, 0, 3, 0, 3, 3, 0];
+  const COLORS = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000];
+  const sha = (png: Uint8Array): string => createHash('sha256').update(png).digest('hex');
+  it('UT-2069 固定の入力の sha256 と、色ありとの一致', async () => {
+    const gray = await buildTopView(source({ nodes: NODES, spacing: 2 / 3, readPositions: async () => POS }));
+    const both = await buildTopView({ ...source({ nodes: NODES, spacing: 2 / 3, readPositions: async () => POS }), colorDivisor: 256, readNode: async () => ({ positions: POS, colors: COLORS }) });
+    if (gray?.t !== 'done' || both?.t !== 'done') throw new Error('done でない');
+    expect(sha(gray.png)).toBe('1737492c7bd660182e37f86a6c8d2f8c2b90565794a865491510020c254ef670');
+    expect(sha(both.png)).toBe(sha(gray.png));
+  });
+});
+
+describe('UT-2070 buildTopView は色があれば実物の色の PNG を添え、色の属性が無ければ colorPng は null', () => {
+  it('UT-2070 a. 色あり: 2 枚の大きさが同じで、色は読んだノードの色', async () => {
+    const read = vi.fn(async () => ({ positions: [0, 0, 0, 3, 0, 0], colors: [25600, 0, 0, 0, 25600, 0] }));
+    const result = await buildTopView({ ...source({ nodes: [node('r', 2)], spacing: 2 / 3, readPositions: async () => [] }), colorDivisor: 256, readNode: read });
+    if (result?.t !== 'done' || result.colorPng === null) throw new Error('色の図が無い');
+    const [g, c] = [decode(result.png), decode(result.colorPng)];
+    expect([c.width, c.height, c.channels, c.depth]).toEqual([g.width, g.height, 4, 8]);
+    expect([...c.data.subarray(0, 3)]).toEqual([100, 0, 0]);
+    expect([...c.data.subarray(c.data.length - 4, c.data.length - 1)]).toEqual([0, 100, 0]);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+  it('UT-2070 b. 色の属性なし', async () => {
+    const result = await buildTopView(source({ nodes: [node('r', 1)], readPositions: async () => [0, 0, 0] }));
+    expect(result).toMatchObject({ t: 'done', colorPng: null });
+  });
+  it('UT-2070 c. TopViewCanvas の既定は色を溜めず、割る数があって色が渡らない点は 0 のまま', () => {
+    const none = new TopViewCanvas(1, 0);
+    none.add([0, 0, 0], [1, 2, 3]);
+    expect(none.finish(1, 0)!.colorRgba).toBeNull();
+    const missing = new TopViewCanvas(1, 0, 1);
+    missing.add([0, 0, 0]);
+    expect([...missing.finish(1, 0)!.colorRgba!.subarray(0, 3)]).toEqual([0, 0, 0]);
+  });
+});
+
+describe('UT-2071 worker の入口は rgb の属性の有無で割る数を渡し、2 つの PNG の所有権を移す', () => {
+  it('UT-2071 原文', () => {
+    const src = readFileSync(join(process.cwd(), 'packages/app/src/reader/top-view-worker.ts'), 'utf8');
+    expect(src).toMatch(/attributes\.some\(\(a\) => a\.name === 'rgb'\) \? extras\.colorDivisor : null/);
+    expect(src).toContain('result.colorPng === null ? [result.png.buffer as ArrayBuffer] : [result.png.buffer as ArrayBuffer, result.colorPng.buffer as ArrayBuffer]');
   });
 });

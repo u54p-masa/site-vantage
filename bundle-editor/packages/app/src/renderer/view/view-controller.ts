@@ -2107,7 +2107,7 @@ export class ViewController {
   /**
    * プレビューのタイルの差し替え口(詳細設計 §5.24)。最上段の区画へ貼り、戻すときは最上段を読み直す。
    * 最上段を読んでいない区画は、貼っていた段の最大を読み直して外す。差し替え中の区画は段の読み込みが上書きせず、
-   * 読み直しが届いた時にその区画がまた差し替えられていれば捨てる。
+   * 読み直しが届いた時にその区画がまた差し替えられているか、より上の段を貼っていれば捨てる(§5.35)。
    */
   previewSink(): PreviewTileSink {
     const top = LEVEL_COUNT - 1;
@@ -2127,7 +2127,8 @@ export class ViewController {
         .then((tiles) => decodeTiles(tiles))
         .then((bitmaps) => {
           for (const b of bitmaps) {
-            if (this.#node?.key === key && !this.#previewed.has(b.region)) this.#node.setTile(b.region, b.bitmap);
+            // 届く前にまた差し替えられた区画と、より上の段を貼った区画(remove のあとに最上段が届いた)には貼らない(下の段へ戻さない)。
+            if (this.#node?.key === key && !this.#previewed.has(b.region) && this.#tiles.levelOf(b.region) <= level) this.#node.setTile(b.region, b.bitmap);
             else b.bitmap.close();
           }
           this.#engine.requestRender();

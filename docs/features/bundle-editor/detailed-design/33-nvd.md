@@ -15,7 +15,7 @@
 | core | `index.ts` | 型 `BundleKind` を出す |
 | cli | `commands/export.ts`・`i18n/ja.json` | `renderExport` の末尾の注記、注記と引数の説明の文言 |
 | shared | `summary.ts` | `SummaryBundleInfo.kind`、`SummaryDataset.mapFloor` の意味 |
-| shared | `protocol.ts` | op `topViewMap`、アプリの警告 `TOP_VIEW_UNAVAILABLE` |
+| shared | `protocol.ts` | op `topViewMap`・型 `TopViewAssets`、アプリの警告 `TOP_VIEW_UNAVAILABLE` |
 | shared・preload・main | `bridge-api.ts`・`preload/preload.ts`・`main/ipc.ts`・`main/main.ts`・`main/dialogs.ts` | 開くダイアログのフィルタ、`exportOutputDialog` の入力の種類 |
 | reader | `summary-builder.ts` | `kind` と `mapFloor` |
 | reader | `top-view.ts`(新規) | 段の選択・床の高さ・座標の変換・ノードの順次読み・画素・PNG の純関数 |
@@ -25,7 +25,8 @@
 | renderer | `edit/export-form.ts`・`app/export-dialog.ts` | 既定の出力先と保存のダイアログの種類 |
 | renderer | `services/export-session.service.ts`・`app/status-panel.ts` | 書き出した入力の種類、注記とボタンの文言 |
 | renderer | `services/cloud-settings.service.ts`・`view/view-controller.ts` | データセットごとの点群の準備の結果 |
-| renderer | `map/map-model.ts`・`app/map-panel.ts` | 上面図の対象の決定、要求、表示中の文言 |
+| renderer | `map/map-model.ts`・`app/map-panel.ts` | 上面図の対象の決定、要求、表示中の文言、白黒と実物の色の切り替え |
+| renderer | `services/top-view-color.service.ts`(新規)・`app.config.ts` | 上面図の色の選択を覚える |
 | renderer | `i18n/ja.json` | 文言(§2.34.3) |
 | scripts | `scripts/build.ts`・`scripts/package/verify.ts` | `dist/reader/top-view-worker.mjs` の作成と配布物の検査 |
 
@@ -63,6 +64,8 @@
 | アプリ | `export.nvdNote` | 機能設計 §2.34.5 の文言 |
 | アプリ | `export.openExportedNvd` | 書き出した NVD を開く |
 | アプリ | `map.topViewBuilding` | 上面図を作っています… |
+| アプリ | `map.topViewColorGray` | 上面図: 白黒(押すと実物の色に切り替え) |
+| アプリ | `map.topViewColorReal` | 上面図: 実物の色(押すと白黒に切り替え) |
 | アプリ | `appWarning.TOP_VIEW_UNAVAILABLE` | 上面図を作れませんでした: {dataset} |
 
 `app.bundleFilter`(NavVis bundle)は bundle の保存のダイアログに残す。
@@ -73,10 +76,12 @@
 
 #### 2.34.5. 上面図の素材
 
-- 形は `MapAssets`(`png`・`resolution`・`origin`)そのもので、`origin` の回転は 0。
+- 形は `TopViewAssets`: `MapAssets`(`png`・`resolution`・`origin`)に実物の色の PNG `colorPng`(色の属性が無い点群は `null`)を足した型。`png` は白黒で、`origin` の回転は 0。
 - PNG は 8 ビット RGBA・インターレース無し。画素の置き方は `mapPlacement` の式に従う。`(x, y)` の点は `i = floor((x − xmin) ÷ res)`、`j = H − 1 − floor((y − ymin) ÷ res)` に入れる。
 - `W`・`H` は外接矩形の辺 ÷ `res` の切り上げ(最小 1)。上限の 4096 は `res` を広げて守り、丸めの分は添字を端へ寄せる。
 - 不透明度は機能設計 §2.34.9 の式で、点の入った画素の α は 1 以上にする(濃淡の下限で点が消えないように)。95 パーセンタイルは、点の入った画素を点の数の順に並べて 95% 目を含む画素の値(nearest-rank)とする。
+- 実物の色の画素: RGB は点の 8 ビットの色(`min(255, floor(元の値 ÷ colorDivisor))`。`CloudStore.node` と同じ式で、`colorDivisor` は `readCloudExtras` の値)の画素ごとの平均の四捨五入。点の入った画素の α は 255。点の入らない画素は RGBA すべて 0(白黒の空の画素の RGB は 255 のまま)。
+- 上面図の色の選択: `TopViewColorMode` は `'gray' | 'color'`。localStorage のキー `TOP_VIEW_COLOR_STORAGE_KEY`(`bundle-editor:top-view-color`)へ、`color` のときだけ文字列 `color` を書き、`gray` ではキーを消す。読めない値は `gray`。
 
 ### 3.21. NVD の I/F
 
@@ -89,7 +94,7 @@
 
 | op | 引数 | 値 | 誤り |
 |---|---|---|---|
-| `topViewMap` | `dataset`(データセットの位置) | `MapAssets`、作れなければ `null` | 開いていなければ `NOT_OPEN`。範囲外の位置と点群の無いデータセットは呼び手の誤りで `INTERNAL` |
+| `topViewMap` | `dataset`(データセットの位置) | `TopViewAssets`、作れなければ `null` | 開いていなければ `NOT_OPEN`。範囲外の位置と点群の無いデータセットは呼び手の誤りで `INTERNAL` |
 
 - 要求の優先度は `map` を付けて送るが、読み取りプロセスは `Scheduler` に入れない(§4.75.7)。
 - 作れないときの応答は `null` で、警告の有無は §5.58.3 のとおり。
@@ -100,7 +105,7 @@
 
 - `TopViewWorkerData`: `metadataText`・`hierarchyBytes`・`octreePath`・`floorZ`。材料は `CloudStore.source` がそのまま出す。
 - worker へ: `{ t: 'stop' }`。
-- worker から: `done`(`png`・`resolution`・`origin`。`png` は所有権を移す)、`empty`(範囲に点が無い)、`failed`。`exit`・`error` が先に来たら `failed` と同じに扱う。
+- worker から: `done`(`png`・`colorPng`・`resolution`・`origin`。2 つの PNG は所有権を移す)、`empty`(範囲に点が無い)、`failed`。`exit`・`error` が先に来たら `failed` と同じに扱う。
 
 #### 3.21.4. ダイアログの口
 
@@ -161,18 +166,20 @@
 
 - `pickTopViewNodes(nodes)`: `HierarchyNode` の名前の長さ − 1 を段とし、機能設計 §2.34.8 の累計で最も深い段を決めて、段とノード名(点の数 0 を除く)を返す。読む前に決まる。
 - `topViewFloorZ(panoramas)`: `PanoramaInfo.footprint` の z、無ければ `position` の z − 1.7 の中央値(偶数個は中の 2 つの平均)。空なら `null`。どちらもデータセット座標で、八分木の点と同じ座標系。
-- `TopViewCanvas`: 選んだノードの点の数の和で xy の `Float64Array` を確保し、`add(positions)` が高さの範囲(両端を含む)の点だけ溜める。`finish(spacing, level)` が外接矩形・`res`・画素の数え・不透明度を求めて RGBA を返す。点が無ければ `null`。
+- `TopViewCanvas`: 選んだノードの点の数の和で xy の `Float64Array` を確保し、`add(positions, colors)` が高さの範囲(両端を含む)の点だけ溜める。コンストラクタの `colorDivisor` が数のときだけ、同じ容量の 8 ビットの色の `Uint8Array` も確保して溜める。`finish(spacing, level)` が外接矩形・`res`・画素の数え・不透明度を求めて白黒の `rgba` と実物の色の `colorRgba`(色を溜めないなら `null`)を返す。点が無ければ `null`。
 - `encodeRgbaPng(width, height, rgba)`: `node:zlib` の `deflateSync` と `crc32` で書く。
 - `scalePositions(ints, scale, offset)`: 整数の座標に `scale`・`offset` を当てたデータセット座標を返す。
-- `buildTopView(source)`: 選んだノードを順に読み(読む口は `source` で受ける)、`TopViewCanvas` へ渡して worker の応答の形(`done`・`empty`・`failed`)で返す。1 ノードでも例外なら `failed`。ノードの間で `stopping` を見て、止めるなら `null`。
+- `buildTopView(source)`: 選んだノードを順に読み(読む口 `readNode` は `source` で受け、位置と色を返す)、`TopViewCanvas` へ渡して worker の応答の形(`done`・`empty`・`failed`)で返す。`source.colorDivisor` が `null` なら色を溜めず `colorPng` は `null`。1 ノードでも例外なら `failed`。ノードの間で `stopping` を見て、止めるなら `null`。
 
 `res` は外接矩形の後でしか上限を判定できず、外接矩形は高さで絞った後でしか決まらないので、点を溜めてから画素を数える 2 段にする。溜める量は機能設計 §2.34.8 の点の数が上限で、画素の配列も上限の辺で頭打ちになる。
+
+色の増分を抑えるため、色は 16 ビットのまま溜めず 8 ビットで 1 点 3 バイトにする。平均は `Uint32Array` 1 本(1 画素 4 バイト)を R・G・B の 3 回使い回して求め、3 チャネル分を同時に持たない。点の色の和は 8 ビットなので、1 画素に 1,600 万点入っても桁あふれしない。
 
 読み取りプロセスでは sharp を読み込まない(ネイティブのライブラリを持ち込むのはマスクのヘルパーと書き出しの worker だけに留める)。PNG の書き出しに要る機能はこれだけなので自前で書く。
 
 #### 4.75.7. worker と読み取りプロセス(`top-view-host.ts`・`top-view-worker.ts`・`reader-service.ts`)
 
-- `top-view-worker.ts`: 配線だけ。`PotreeCloud.open` で開き、`readCloudExtras` で `spacing` を得て、`readDecompressed`・`decodeNode` を読む口と `stop` の印を `buildTopView` へ渡す。開けないときは `failed`。
+- `top-view-worker.ts`: 配線だけ。`PotreeCloud.open` で開き、`readCloudExtras` で `spacing`・`colorDivisor` を得て、`readDecompressed`・`decodeNode` を読む口と `stop` の印を `buildTopView` へ渡す。`metadata.attributes` に `rgb` が無ければ `colorDivisor` を `null` で渡す。開けないときは `failed`。
 - `TopViewHost`: `OverlapHost` と同じく起こす口を差し替えられる(`ReaderServiceOptions.topViewSpawn`)。`build` は worker を 1 つ起こして結果を返し、`shutdown` は走っている worker に `stop` を送って待ち、返らなければ打ち切る。
 - `ReaderService`: `topViewMap` は `#dispatch` で受け、`#topViewQueue`(`SerialQueue`)で 1 つずつ走らせる。`shutdown` は `#overlap` の後、`clouds.close` と作業領域の削除の前に `TopViewHost.shutdown` を呼ぶ(Windows で開いたままのファイルを消さないため)。
 - 床の高さの対象: `summary.panoramas` の `floor` が `mapFloor` と同じ地点。`mapFloor` が `null` か、同じ階の地点が無いとき(`datasetMapFloor` は階に入る地点が無くても 0 を返す)は全地点。
@@ -200,6 +207,13 @@
 - `topViewBuilding`: 集合が空でない間だけ真の signal で、`map.topViewBuilding` を出す。文言の要素は `pointer-events: none`。
 - `#loadOccupancy` の復号から `addImage`・`fit`・`ensureVisible`・`#redraw` までを `#placeMap` に切り出し、占有図と上面図で共用する。違いは復号の失敗の警告コードだけ。
 - 不変条件: 同じデータセットを占有図と上面図の両方で求めない(`hasMap` で排他)。`#bitmaps` の鍵はデータセットの位置のまま。応答は `#loadToken` で古いものを捨てる。
+- `#topViews`: データセットの位置 → 上面図の版の状態(2 つの PNG・今 `#bitmaps` にある版 `shown`・復号に失敗した版・復号中の印)。応答が届いた所で入れ、`#onSummary` で空にする。占有図は入らないので切り替えの対象にならない。
+- `#settleTopView`: 今の選択と状態から出すべき版を決め、`shown` と違う間だけ復号する。最初の 1 枚は `#placeMap` を通し(`addImage`・`fit`・`ensureVisible`)、以後は `#swapTopView` が `#bitmaps` の画像を差し替えて前の画像を閉じ、`#redraw` だけを呼ぶ。1 データセットにつき同時に 1 つで、復号の間に選択が変わったら終わった後に決め直す。実物の色の復号に失敗した版は `TOP_VIEW_UNAVAILABLE` を足して以後選ばない。
+- `TopViewColorService.mode` の effect が全データセットへ `#settleTopView` を呼ぶ。`#placeMap` は復号の成否を真偽で返す。
+- `topViewColorShown`: `MapModel.images` のうち、`#topViews` にあって実物の色を使え(`colorPng` があり復号に失敗していない)、`MapModel.isImageShown` が真のものがあるかを持つ signal。表示中の階が変わる `#applyFloors` と `#settleTopView` の後に更新する(`#updateTopViewColorShown`)。
+- ボタン `map-top-view-color`: `be-background-color-button` の右に置き、歯車(`cloud-display-toggle`)と同じ作り(半透明の地・`on` でアクセントの色)のアイコンのボタンにする。`data-mode`(`gray`・`color`)と `aria-pressed`(実物の色のとき真)を持ち、押すと `TopViewColorService.toggle`。
+
+`TopViewColorService`(`services/top-view-color.service.ts`)は `ViewBackgroundService` と同じく `app.config.ts` で localStorage を渡して作る。読むのは作るときの 1 回で、`getItem` が投げたら `gray` で始め、`setItem`・`removeItem` が投げたら無視する。`ProjectStore`・`EditHistory`・書き出しへ渡さない。
 
 図を読み取りプロセスに残さない。レンダラの `ImageBitmap` だけが持ち、`#onSummary` で閉じる。プロジェクト・編集の状態に触らないので未保存の印と書き出しに関わらない。
 
@@ -235,6 +249,7 @@
 | 床の高さが決まらない | `null`、警告なし | 外す |
 | 範囲に点が無い・`failed`・worker の異常終了 | `TOP_VIEW_UNAVAILABLE` を送って `null` | 外す |
 | PNG の復号に失敗した | — | `TOP_VIEW_UNAVAILABLE` を足して外す |
+| 実物の色の PNG の復号に失敗した | — | `TOP_VIEW_UNAVAILABLE` を足し、白黒を出す(出ていればそのまま残す) |
 | 要求そのものが拒否された(読み取りプロセスの終了など) | — | 外す。警告は今の読み取りプロセスの終了の知らせに任せる |
 
 作り直しは行わない。外した対象は同じ入力の間に再び求めない。

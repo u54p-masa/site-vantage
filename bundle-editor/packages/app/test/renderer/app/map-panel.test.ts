@@ -18,6 +18,7 @@ import { CloudViewService } from '../../../src/renderer/services/cloud-view.serv
 import { DatasetStyleService } from '../../../src/renderer/services/dataset-style.service.ts';
 import { EditStore } from '../../../src/renderer/services/edit-store.service.ts';
 import { ViewBackgroundService } from '../../../src/renderer/services/view-background.service.ts';
+import { TopViewColorService } from '../../../src/renderer/services/top-view-color.service.ts';
 import { FloorService } from '../../../src/renderer/services/floor.service.ts';
 import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
 import { NavigationService } from '../../../src/renderer/services/navigation.service.ts';
@@ -134,6 +135,7 @@ async function make(first: BundleSummary, options: { current?: string | null; vo
       { provide: FloorService, useValue: floors },
       { provide: DatasetStyleService, useValue: style },
       { provide: ViewBackgroundService, useValue: background },
+      { provide: TopViewColorService, useValue: new TopViewColorService({ storage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined } }) },
       { provide: EditStore, useValue: edit },
       { provide: I18nService, useValue: { t: (key: string) => key } },
     ],
@@ -418,7 +420,7 @@ describe('回転の操作', () => {
   describe('UT-1710 羅針盤の testid と辞書の文言がそろう', () => {
     it('UT-1710 testid と文言', () => {
       const src = readFileSync(join(process.cwd(), 'packages/app/src/renderer/app/map-panel.ts'), 'utf8');
-      expect(new Set([...src.matchAll(/data-testid="(map-[^"]+)"/g)].map((m) => m[1]))).toEqual(new Set(['map-canvas', 'map-compass', 'map-top-view-building', 'map-loading']));
+      expect(new Set([...src.matchAll(/data-testid="(map-[^"]+)"/g)].map((m) => m[1]))).toEqual(new Set(['map-canvas', 'map-compass', 'map-top-view-building', 'map-top-view-color', 'map-loading']));
       const ja = JSON.parse(readFileSync(join(process.cwd(), 'packages/app/src/renderer/i18n/ja.json'), 'utf8')) as { map: Record<string, string> };
       expect(ja.map['compass']).toBe('ドラッグで地図を回す。クリックで北を上に戻す');
     });

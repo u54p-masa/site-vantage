@@ -151,14 +151,14 @@
 | | 　4.36. 色と番号の判定(dataset-style.ts)と DatasetStyleService (L39) | 2.8KB | 純関数(dataset-style.ts): |
 | | 　4.37. 番号の描き方と色を選ぶ枠 (L57) | 5.8KB | 番号(number-labels.ts): |
 | | 　5.33. 色と番号の流れ (L87) | 2.3KB | bundle が開けた: DatasetStyleService が新しい要約で覚えた色を読み、色の… |
-| [detailed-design/12-pano-equirect.md](detailed-design/12-pano-equirect.md) | (全体) | 23.4KB | 機能設計 §2.28・§4.28 の、パノラマ表示の中の見せ方の切り替え(通常 / 正距円筒)を受け… |
+| [detailed-design/12-pano-equirect.md](detailed-design/12-pano-equirect.md) | (全体) | 23.6KB | 機能設計 §2.28・§4.28 の、パノラマ表示の中の見せ方の切り替え(通常 / 正距円筒)を受け… |
 | | 　1.15. 正距円筒の表示で足すファイル (L3) | 2.6KB |  |
 | | 　2.18. 正距円筒の表示の状態 (L32) | 4.0KB | 見せ方: |
 | | 　4.38. 平面の純関数(equirect-plane.ts)と区画の範囲 (L60) | 2.9KB | 名前の群 | 受け持ち | |
 | | 　4.39. 平面の描き方(EquirectView・pano-plane.ts・層の共有) (L78) | 5.2KB | シーンとカメラ: |
 | | 　4.40. 入力と 2D マスク(写しの口) (L111) | 2.4KB | ViewController の 2D マスクの経路(カーソルの緯度経度・ハンドルと最初の頂点の画面… |
 | | 　5.34. 見せ方の切り替えと地点の移動 (L121) | 2.7KB | 1. 切り替え(通常 → 正距円筒): 置いている途中の形とドラッグを捨て(EditStore.ca… |
-| | 　5.35. 段の読み込み(段の目標) (L131) | 2.0KB | 段の目標: 通常の表示は最上段(今の流れ)。正距円筒の表示は §4.38 の読む段。 |
+| | 　5.35. 段の読み込み(段の目標) (L131) | 2.1KB | 段の目標: 通常の表示は最上段(今の流れ)。正距円筒の表示は §4.38 の読む段。 |
 | | 　5.36. 誤りと境界 (L142) | 1.0KB | 表示できない地点: ビューの理由の表示は今のまま(見せ方によらない)。平面の PanoNode が無… |
 | [detailed-design/13-blur-settings.md](detailed-design/13-blur-settings.md) | (全体) | 10.5KB | 機能設計 §2.21.1・§2.22・§2.23・§2.26・§3.8.1 の、選択中のマスクのパノ… |
 | | 　1.16. 道具の行のパノラマへの処理で足す・変えるファイル (L3) | 2.9KB |  |
@@ -259,12 +259,12 @@
 | | 　2.33. サムネイルのデータ (L20) | 0.7KB | ThumbEntry: { id, key, bytes }。bytes は JPEG。key は形… |
 | | 　4.74. プログラム (L28) | 4.5KB | mask2dBounds(mask): 矩形は lonMin  lonMax のとき lonMax … |
 | | 　5.57. 処理フロー (L61) | 0.6KB | 1. プロジェクトの値・対象の地点・表示の変化で MaskListPanel の effect が … |
-| [detailed-design/33-nvd.md](detailed-design/33-nvd.md) | (全体) | 21.2KB | 機能設計 §2.34 と REQ-48〜REQ-51 を受け持つ。§2.2・§3.3・§3.5・§3… |
-| | 　1.36. NVD で変えるファイル (L3) | 3.4KB |  |
-| | 　2.34. NVD のデータ (L39) | 3.0KB | BundleKind: 'bundle' | 'nvd'。持ち主は SiteInfo.kind で、… |
-| | 　3.21. NVD の I/F (L81) | 2.0KB | Bundle.kind と BundleKind を足す。inspect・roundtrip・exp… |
-| | 　4.75. NVD のプログラム (L111) | 10.2KB | SITE_JSON_RE の候補が 2 つ以上なら今の誤り、1 つなら今の読み。0 件のときに、#t… |
-| | 　5.58. NVD の処理フロー (L206) | 2.2KB | 1. Bundle.open が readSite で種類を決め(§4.75.1)、データセットを読… |
+| [detailed-design/33-nvd.md](detailed-design/33-nvd.md) | (全体) | 25.3KB | 機能設計 §2.34 と REQ-48〜REQ-51 を受け持つ。§2.2・§3.3・§3.5・§3… |
+| | 　1.36. NVD で変えるファイル (L3) | 3.6KB |  |
+| | 　2.34. NVD のデータ (L40) | 3.9KB | BundleKind: 'bundle' | 'nvd'。持ち主は SiteInfo.kind で、… |
+| | 　3.21. NVD の I/F (L86) | 2.1KB | Bundle.kind と BundleKind を足す。inspect・roundtrip・exp… |
+| | 　4.75. NVD のプログラム (L116) | 12.9KB | SITE_JSON_RE の候補が 2 つ以上なら今の誤り、1 つなら今の読み。0 件のときに、#t… |
+| | 　5.58. NVD の処理フロー (L220) | 2.3KB | 1. Bundle.open が readSite で種類を決め(§4.75.1)、データセットを読… |
 | [detailed-design.md](detailed-design.md) | (全体) | 8.6KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 8.0KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
 | [functional-design/01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) | (全体) | 28.5KB | リポジトリ最上位の bundle-editor/ を npm workspaces にし、ライブラリ… |
@@ -376,11 +376,11 @@
 | | 　2.32. 点群の重なりの整理 (L3) | 9.6KB |  |
 | [functional-design/21-mask-thumbnails.md](functional-design/21-mask-thumbnails.md) | (全体) | 3.0KB | マスクの一覧(§2.22)の各行の左に、そのマスクの領域が分かる小さな画像を出す(REQ-47)。表… |
 | | 　2.33. マスクのサムネイル (L3) | 2.8KB |  |
-| [functional-design/22-nvd.md](functional-design/22-nvd.md) | (全体) | 13.5KB | IVION Processing が生成する NVD(1 データセット分の zip)を、bundle… |
-| | 　2.34. NVD (L3) | 13.3KB |  |
+| [functional-design/22-nvd.md](functional-design/22-nvd.md) | (全体) | 15.7KB | IVION Processing が生成する NVD(1 データセット分の zip)を、bundle… |
+| | 　2.34. NVD (L3) | 15.5KB |  |
 | [functional-design.md](functional-design.md) | (全体) | 4.7KB | feature: bundle-editor |
 | | 本文の分割(目次) (L11) | 4.3KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
-| [requirements/s01-s03-core.md](requirements/s01-s03-core.md) | (全体) | 17.0KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
+| [requirements/s01-s03-core.md](requirements/s01-s03-core.md) | (全体) | 17.2KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
 | | 1. 目的・背景 (L3) | 0.0KB |  |
 | | 　1.1. 目的 (L5) | 0.6KB |  |
 | | 　1.2. 利用の流れ (L12) | 0.6KB | 担当者は現地で計測した bundle を事務所に持ち帰り、事務所の PC(主に Windows)でこ… |
@@ -388,14 +388,14 @@
 | | 　2.1. 対象に含むもの (L21) | 1.5KB | bundle・パノラマ(nvr)・点群(Potree 2.0 の八分木と pointcloud-pc… |
 | | 　2.2. 後続タスクで追記するもの (L32) | 0.1KB | macOS・Linux 向けの配布物と、それらでの確認は、後続のタスクで扱う。 |
 | | 　2.3. 対象に含まないもの (L36) | 0.5KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
-| | 3. 機能要件 (L46) | 13.3KB | REQ-1 bundle のストリームでの読み書き |
-| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 43.6KB | REQ-15 デスクトップアプリの器 |
-| [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 28.2KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
+| | 3. 機能要件 (L46) | 13.5KB | REQ-1 bundle のストリームでの読み書き |
+| [requirements/s03-app.md](requirements/s03-app.md) | (全体) | 44.3KB | REQ-15 デスクトップアプリの器 |
+| [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 28.7KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
 | | 4. 非機能要件 (L3) | 2.8KB |  |
-| | 5. 受入基準 (L19) | 21.6KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
-| | 6. 制約・前提 (L97) | 0.0KB |  |
-| | 　6.1. 実装上の制約 (L99) | 2.9KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
-| | 　6.2. 既知の制約 (L115) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
+| | 5. 受入基準 (L19) | 22.0KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
+| | 6. 制約・前提 (L98) | 0.0KB |  |
+| | 　6.1. 実装上の制約 (L100) | 2.9KB | 置き場所は本リポジトリの最上位 bundle-editor/ とし、独自の package.json… |
+| | 　6.2. 既知の制約 (L116) | 0.6KB | metadata.json の hash は NavVis 独自の値で、算出法は分かっていない。元の… |
 | [requirements.md](requirements.md) | (全体) | 1.5KB | feature: bundle-editor |
 | | 本文の分割(目次) (L13) | 1.1KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
 | [test-functional/cloud-list-volume.md](test-functional/cloud-list-volume.md) | (全体) | 9.8KB | 要素の指し方(data-testid): データセットの位置 k は上の枠の並び(bundle_<s… |
@@ -431,8 +431,8 @@
 | | 4. 最新の実施状況 (L248) | 0.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system/known-objects.md](test-system/known-objects.md) | (全体) | 10.6KB | 既知の物の選び方(ST-17・ST-18): 物は、点群の上からの投影図とパノラマの画像のどちらでも… |
 | [test-system/overlay-match.md](test-system/overlay-match.md) | (全体) | 6.0KB | test-system.md §2.14 の本文。 |
-| [test-system/topview-background.md](test-system/topview-background.md) | (全体) | 3.3KB | 照合 M(上面図と点群の照合。test-system.md §2.23) |
-| [test-system.md](test-system.md) | (全体) | 49.0KB | feature: bundle-editor |
+| [test-system/topview-background.md](test-system/topview-background.md) | (全体) | 5.5KB | 照合 M(上面図と点群の照合。test-system.md §2.23) |
+| [test-system.md](test-system.md) | (全体) | 49.3KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 0.4KB | ケースの正は test-system.yml(このファイルには書かない)。 |
 | | 2. 前提環境 (L19) | 0.0KB |  |
 | | 　2.1. 実行環境 (L21) | 0.8KB | devcontainer(Linux)の Node で、bundle-editor/ を機能設計の手… |
@@ -459,8 +459,9 @@
 | | 　2.22. 重なりの整理の独立の計算(照合 L) (L211) | 1.9KB | 狙い: 勝者を画面と別に求め、画面の点の色と比べる。§2.1 の手段で書き、製品の表を読まない。 |
 | | 　2.23. 上面図と点群の照合(照合 M) (L220) | 0.1KB | 本文は test-system/topview-background.md にある。 |
 | | 　2.24. 背景の割合(計測 B) (L224) | 0.1KB | 本文は test-system/topview-background.md にある。 |
-| | 3. 方針 (L228) | 6.4KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
-| | 4. 最新の実施状況 (L248) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
+| | 　2.25. 上面図の実物の色の照合(照合 C)と覚えた設定の分け方(手順 U) (L228) | 0.1KB | 本文は test-system/topview-background.md にある。 |
+| | 3. 方針 (L232) | 6.4KB | マスクの適用は、受入基準ごとに判定を分ける: 当たる範囲(ST-12・ST-13)、点群(ST-14… |
+| | 4. 最新の実施状況 (L252) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
 | [test-unit.md](test-unit.md) | (全体) | 15.9KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 2.2KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
 | | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
@@ -485,9 +486,9 @@
 | [test-functional/app-viewer.yml](test-functional/app-viewer.yml) | 定義 | 16 | FT-52 〜 FT-193 |
 | [test-functional/mask-apply.yml](test-functional/mask-apply.yml) | 定義 | 19 | FT-33 〜 FT-51 |
 | [test-functional/mask-per-volume.yml](test-functional/mask-per-volume.yml) | 定義 | 6 | FT-156 〜 FT-191 |
-| [test-functional/nvd.yml](test-functional/nvd.yml) | 定義 | 13 | FT-223 〜 FT-235 |
+| [test-functional/nvd.yml](test-functional/nvd.yml) | 定義 | 20 | FT-223 〜 FT-250 |
 | [test-functional/package.yml](test-functional/package.yml) | 定義 | 14 | FT-117 〜 FT-243 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 233 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 240 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義 | 32 | FT-1 〜 FT-32 |
 | [test-system/app-edit-nfr.yml](test-system/app-edit-nfr.yml) | 定義 | 15 | ST-P10 〜 ST-O14 |
 | [test-system/app-edit-settings.yml](test-system/app-edit-settings.yml) | 定義 | 11 | ST-65 〜 ST-100 |
@@ -498,10 +499,10 @@
 | [test-system/app-viewer-cloud.yml](test-system/app-viewer-cloud.yml) | 定義 | 13 | ST-28 〜 ST-P20 |
 | [test-system/app-viewer.yml](test-system/app-viewer.yml) | 定義 | 22 | ST-23 〜 ST-O9 |
 | [test-system/mask-apply.yml](test-system/mask-apply.yml) | 定義 | 18 | ST-12 〜 ST-O7 |
-| [test-system/nvd.yml](test-system/nvd.yml) | 定義 | 13 | ST-114 〜 ST-S10 |
+| [test-system/nvd.yml](test-system/nvd.yml) | 定義 | 17 | ST-114 〜 ST-P29 |
 | [test-system/overlap-large.yml](test-system/overlap-large.yml) | 定義 | 7 | ST-124 〜 ST-P28 |
 | [test-system/package.yml](test-system/package.yml) | 定義 | 9 | ST-51 〜 ST-O16 |
-| [test-system-results.yml](test-system-results.yml) | 結果 | 166 | 実行結果(最新: meta.last_run) |
+| [test-system-results.yml](test-system-results.yml) | 結果 | 170 | 実行結果(最新: meta.last_run) |
 | [test-system.yml](test-system.yml) | 定義 | 18 | ST-1 〜 ST-O4 |
 | [test-unit/app-blur-settings.yml](test-unit/app-blur-settings.yml) | 定義 | 23 | UT-902 〜 UT-W329 |
 | [test-unit/app-cloud-camera.yml](test-unit/app-cloud-camera.yml) | 定義 | 29 | UT-780 〜 UT-1603 |
@@ -516,7 +517,7 @@
 | [test-unit/app-core.yml](test-unit/app-core.yml) | 定義 | 6 | UT-400 〜 UT-W100 |
 | [test-unit/app-dataset-list.yml](test-unit/app-dataset-list.yml) | 定義 | 10 | UT-1010 〜 UT-1018 |
 | [test-unit/app-dataset-style.yml](test-unit/app-dataset-style.yml) | 定義 | 24 | UT-830 〜 UT-W293 |
-| [test-unit/app-edit-branches.yml](test-unit/app-edit-branches.yml) | 定義 | 29 | UT-W170 〜 UT-W191 |
+| [test-unit/app-edit-branches.yml](test-unit/app-edit-branches.yml) | 定義 | 30 | UT-W170 〜 UT-W191 |
 | [test-unit/app-edit-core.yml](test-unit/app-edit-core.yml) | 定義 | 14 | UT-550 〜 UT-W203 |
 | [test-unit/app-edit-draft.yml](test-unit/app-edit-draft.yml) | 定義 | 17 | UT-706 〜 UT-1262 |
 | [test-unit/app-edit-helper.yml](test-unit/app-edit-helper.yml) | 定義 | 9 | UT-660 〜 UT-W185 |
@@ -555,7 +556,7 @@
 | [test-unit/mask-pano.yml](test-unit/mask-pano.yml) | 定義 | 31 | UT-250 〜 UT-1946 |
 | [test-unit/mask-plan.yml](test-unit/mask-plan.yml) | 定義 | 14 | UT-230 〜 UT-W71 |
 | [test-unit/mask2d-process.yml](test-unit/mask2d-process.yml) | 定義 | 15 | UT-1650 〜 UT-1664 |
-| [test-unit/nvd-top-view.yml](test-unit/nvd-top-view.yml) | 定義 | 26 | UT-2011 〜 UT-W352 |
+| [test-unit/nvd-top-view.yml](test-unit/nvd-top-view.yml) | 定義 | 38 | UT-2011 〜 UT-2078 |
 | [test-unit/nvd.yml](test-unit/nvd.yml) | 定義 | 40 | UT-1968 〜 UT-W353 |
 | [test-unit/nvr.yml](test-unit/nvr.yml) | 定義 | 14 | UT-50 〜 UT-747 |
 | [test-unit/per-volume-settings.yml](test-unit/per-volume-settings.yml) | 定義 | 12 | UT-1100 〜 UT-1112 |
@@ -564,5 +565,5 @@
 | [test-unit/potree.yml](test-unit/potree.yml) | 定義 | 23 | UT-70 〜 UT-W27 |
 | [test-unit/project.yml](test-unit/project.yml) | 定義 | 16 | UT-110 〜 UT-W320 |
 | [test-unit/zip.yml](test-unit/zip.yml) | 定義 | 19 | UT-1 〜 UT-W5 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1036 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1262 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

@@ -21,7 +21,7 @@
 meta:
   feature: bundle-editor
   kind: functional
-  updated: 2026-11-02
+  updated: 2026-11-03
   parts:                            # このファイルの cases の後に、この順で連結して読む(規約: writing-conventions.md §4)
     - test-functional/mask-apply.yml  # マスクの適用(export --project のマスク。FT-33〜FT-51)
     - test-functional/app-viewer.yml  # デスクトップアプリの閲覧の画面と操作(FT-52〜FT-65・FT-181・FT-193)
@@ -37,7 +37,7 @@ meta:
     - test-functional/mask-per-volume.yml  # CLI のボリュームごとの処理と重なり・前の版の読み替え・垂直(FT-156〜FT-159・FT-190・FT-191)
     - test-functional/app-layout-display.yml  # 画面の列・点群の表示設定・地図の羅針盤・点群の重なりの整理(FT-194〜FT-209)
     - test-functional/app-mask-panel.yml  # 自由の点群マスク・Panoマスクの名前・サムネイル・全周の枠・深度の隠れ(FT-210〜FT-221)
-    - test-functional/nvd.yml  # NVD(FT-223〜FT-235)
+    - test-functional/nvd.yml  # NVD(FT-223〜FT-235・FT-244〜FT-250)
     - test-functional/app-status-marks.yml  # 地図の読み込みの表示・重なりの札とキャッシュ・歯車の形(FT-236〜FT-239・FT-241)
 
 cases:

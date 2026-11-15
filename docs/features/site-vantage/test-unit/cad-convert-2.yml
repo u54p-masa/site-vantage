@@ -347,7 +347,7 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "node_modules/occt-import-js/dist/occt-import-js.js(私家版 4gb.2。-sDYNAMIC_EXECUTION=0)"
+    target: "node_modules/occt-import-js/dist/occt-import-js.js(私家版 4gb.3。-sDYNAMIC_EXECUTION=0)"
     design_ref: "functional-design.md §13.17.2、detailed-design.md §14.5.2"
     spec_file: site-vantage/test/renderer/view/model3d/occt-glue-csp.test.ts
     implemented: true

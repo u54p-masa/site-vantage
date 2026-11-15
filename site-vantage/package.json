@@ -31,7 +31,7 @@
     "@jsquash/webp": "1.5.0",
     "@jsverse/transloco": "8.4.0",
     "fflate": "0.8.3",
-    "occt-import-js": "file:../ng-apps/occt-import-js-0.0.23-4gb.2.tgz",
+    "occt-import-js": "file:../ng-apps/occt-import-js-0.0.23-4gb.3.tgz",
     "rxjs": "7.8.2",
     "three": "0.186.1",
     "three-mesh-bvh": "0.9.18",

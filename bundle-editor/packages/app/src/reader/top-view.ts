@@ -48,7 +48,10 @@ export function topViewFloorZ(panoramas: readonly { readonly footprint: readonly
 export interface TopViewImage {
   readonly width: number;
   readonly height: number;
+  /** 白黒の画素。 */
   readonly rgba: Uint8Array;
+  /** 実物の色の画素(色を溜めないなら null)。 */
+  readonly colorRgba: Uint8Array | null;
   readonly resolution: number;
   /** [x の最小, y の最小, 0]。 */
   readonly origin: readonly [number, number, number];
@@ -57,24 +60,33 @@ export interface TopViewImage {
 /** 高さの範囲の点の xy を溜め、外接矩形が決まった後で画素を数える(§4.75.6)。溜める量は選んだノードの点の数の和が上限。 */
 export class TopViewCanvas {
   readonly #xy: Float64Array;
+  /** 8 ビットの色(r, g, b の並び)。色を溜めないなら null。 */
+  readonly #rgb: Uint8Array | null;
+  readonly #colorDivisor: number;
   readonly #zMin: number;
   readonly #zMax: number;
   #count = 0;
 
-  /** capacity は選んだノードの点の数の和。floorZ は床の高さ。 */
-  constructor(capacity: number, floorZ: number) {
+  /** capacity は選んだノードの点の数の和。floorZ は床の高さ。colorDivisor は色を 8 ビットへ直す割る数(null なら色を溜めない)。 */
+  constructor(capacity: number, floorZ: number, colorDivisor: number | null = null) {
     this.#xy = new Float64Array(capacity * 2);
+    this.#rgb = colorDivisor === null ? null : new Uint8Array(capacity * 3);
+    this.#colorDivisor = colorDivisor ?? 1;
     this.#zMin = floorZ - TOP_VIEW_BELOW_M;
     this.#zMax = floorZ + TOP_VIEW_ABOVE_M;
   }
 
-  /** データセット座標の点(x, y, z の並び)のうち、高さの範囲(両端を含む)のものだけ溜める。 */
-  add(positions: ArrayLike<number>): void {
+  /** データセット座標の点(x, y, z の並び)のうち、高さの範囲(両端を含む)のものだけ溜める。色を溜めるなら colors は同じ順の r, g, b の並び。 */
+  add(positions: ArrayLike<number>, colors: ArrayLike<number> | null = null): void {
+    const rgb = this.#rgb;
     for (let i = 0; i + 2 < positions.length; i += 3) {
       const z = positions[i + 2]!;
       if (z < this.#zMin || z > this.#zMax) continue;
       this.#xy[this.#count * 2] = positions[i]!;
       this.#xy[this.#count * 2 + 1] = positions[i + 1]!;
+      if (rgb !== null && colors !== null) {
+        for (let c = 0; c < 3; c++) rgb[this.#count * 3 + c] = Math.min(255, Math.floor(colors[i + c]! / this.#colorDivisor));
+      }
       this.#count++;
     }
   }
@@ -98,13 +110,16 @@ export class TopViewCanvas {
     const width = sideOf(xMax - xMin, resolution);
     const height = sideOf(yMax - yMin, resolution);
     const counts = new Uint32Array(width * height);
-    for (let k = 0; k < n; k++) {
+    // 点の入る画素(色の平均でも使う。点ごとの配列を増やさないよう都度求める)。
+    const pixelOf = (k: number): number => {
       // 丸めの分は添字を端へ寄せる(§2.34.5)。
       const i = Math.min(width - 1, Math.floor((xy[k * 2]! - xMin) / resolution));
       const j = Math.max(0, height - 1 - Math.floor((xy[k * 2 + 1]! - yMin) / resolution));
-      counts[j * width + i]!++;
-    }
-    return { width, height, rgba: opacityImage(counts), resolution, origin: [xMin, yMin, 0] };
+      return j * width + i;
+    };
+    for (let k = 0; k < n; k++) counts[pixelOf(k)]!++;
+    const rgba = opacityImage(counts);
+    return { width, height, rgba, colorRgba: this.#rgb === null ? null : colorImage(this.#rgb, n, pixelOf, counts), resolution, origin: [xMin, yMin, 0] };
   }
 }
 
@@ -123,6 +138,19 @@ function opacityImage(counts: Uint32Array): Uint8Array {
     rgba[k * 4 + 3] = c === 0 ? 0 : Math.max(1, Math.round(Math.min(1, Math.sqrt(c / p95)) * 255));
   }
   return rgba;
+}
+
+/** 実物の色の RGBA: RGB は画素に入った点の色の平均(四捨五入)、点の入った画素は不透明。和の配列は 1 本を R・G・B で使い回す(§4.75.6)。 */
+function colorImage(rgb: Uint8Array, n: number, pixelOf: (k: number) => number, counts: Uint32Array): Uint8Array {
+  const out = new Uint8Array(counts.length * 4);
+  const sums = new Uint32Array(counts.length);
+  for (let c = 0; c < 3; c++) {
+    sums.fill(0);
+    for (let k = 0; k < n; k++) sums[pixelOf(k)]! += rgb[k * 3 + c]!;
+    for (let p = 0; p < counts.length; p++) if (counts[p]! > 0) out[p * 4 + c] = Math.round(sums[p]! / counts[p]!);
+  }
+  for (let p = 0; p < counts.length; p++) if (counts[p]! > 0) out[p * 4 + 3] = 255;
+  return out;
 }
 
 /** PNG の 1 つのチャンク。 */
@@ -164,7 +192,7 @@ export function scalePositions(ints: ArrayLike<number>, scale: readonly number[]
 
 /** 図を作った結果(worker の応答の形)。 */
 export type TopViewOutcome =
-  | { readonly t: 'done'; readonly png: Uint8Array; readonly resolution: number; readonly origin: readonly [number, number, number] }
+  | { readonly t: 'done'; readonly png: Uint8Array; readonly colorPng: Uint8Array | null; readonly resolution: number; readonly origin: readonly [number, number, number] }
   | { readonly t: 'empty' }
   | { readonly t: 'failed' };
 
@@ -175,8 +203,10 @@ export interface TopViewSource {
   readonly scale: readonly number[];
   readonly offset: readonly number[];
   readonly floorZ: number;
-  /** ノードの整数の座標を読む。 */
-  readPositions(name: string, pointCount: number): Promise<ArrayLike<number>>;
+  /** 色を 8 ビットへ直す割る数(色の属性が無ければ null)。 */
+  readonly colorDivisor: number | null;
+  /** ノードの整数の座標と色を読む。 */
+  readNode(name: string, pointCount: number): Promise<{ readonly positions: ArrayLike<number>; readonly colors: ArrayLike<number> | null }>;
   /** 止めるか(ノードの間で見る)。 */
   stopping(): boolean;
 }
@@ -189,14 +219,16 @@ export async function buildTopView(source: TopViewSource): Promise<TopViewOutcom
     const canvas = new TopViewCanvas(
       names.reduce((sum, name) => sum + counts.get(name)!, 0),
       source.floorZ,
+      source.colorDivisor,
     );
     for (const name of names) {
       if (source.stopping()) return null;
-      canvas.add(scalePositions(await source.readPositions(name, counts.get(name)!), source.scale, source.offset));
+      const node = await source.readNode(name, counts.get(name)!);
+      canvas.add(scalePositions(node.positions, source.scale, source.offset), node.colors);
     }
     const image = canvas.finish(source.spacing, level);
     if (image === null) return { t: 'empty' };
-    return { t: 'done', png: encodeRgbaPng(image.width, image.height, image.rgba), resolution: image.resolution, origin: image.origin };
+    return { t: 'done', png: encodeRgbaPng(image.width, image.height, image.rgba), colorPng: image.colorRgba === null ? null : encodeRgbaPng(image.width, image.height, image.colorRgba), resolution: image.resolution, origin: image.origin };
   } catch {
     return { t: 'failed' };
   }

@@ -25,7 +25,7 @@ class FakeWorker extends EventEmitter {
 }
 
 const DATA: TopViewWorkerData = { metadataText: '{}', hierarchyBytes: new Uint8Array([1]), octreePath: '/w/o', floorZ: 1.5 };
-const DONE: TopViewFromWorker = { t: 'done', png: new Uint8Array([9]), resolution: 0.1, origin: [1, 2, 0] };
+const DONE: TopViewFromWorker = { t: 'done', png: new Uint8Array([9]), colorPng: null, resolution: 0.1, origin: [1, 2, 0] };
 
 function make(exitOnStop = true) {
   const worker = new FakeWorker(exitOnStop);

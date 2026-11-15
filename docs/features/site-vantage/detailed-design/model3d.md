@@ -75,7 +75,7 @@
 
 #### 14.1.4. ビルドと依存
 
-- `package.json` の dependencies に `fflate`・`urdf-loader`・`web-ifc`・`occt-import-js` を足す。版は mmview2 の `package-lock.json` の解決済みの値に固定し、`occt-import-js` は `file:../ng-apps/occt-import-js-0.0.23-4gb.2.tgz` を指す(私家版を 2 つ持たない)。`three` は既に同じ版である。
+- `package.json` の dependencies に `fflate`・`urdf-loader`・`web-ifc`・`occt-import-js` を足す。版は mmview2 の `package-lock.json` の解決済みの値に固定し、`occt-import-js` は `file:../ng-apps/occt-import-js-0.0.23-4gb.3.tgz` を指す(私家版を 2 つ持たない)。`three` は既に同じ版である。
 - `angular.json` の assets に `web-ifc.wasm` を `wasm/web-ifc/`、`occt-import-js.wasm` を `wasm/occt/` へ写す 2 行を足す。
 - `angular.json` の `externalDependencies` に `fs`・`path` を足す(occt-import-js の `require` を束に入れない。mmview2 と同じ設定)。
 - 試験の DAE・URDF の解析に Node に無い DOMParser の代わりとして `@xmldom/xmldom` を devDependencies に固定する(試験だけが使う)。

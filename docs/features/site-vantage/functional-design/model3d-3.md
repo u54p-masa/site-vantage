@@ -22,7 +22,7 @@
 
 - web-ifc と occt-import-js の `.wasm` はビルドでアプリの資産に写し、`app://site-vantage/` の下から配る。`app://` の配信は `.wasm` に `application/wasm` の型を付ける(ストリームでのコンパイルに要る)。
 - CSP(§1.4)の `script-src` に `'wasm-unsafe-eval'` を足す。文字列の `eval` は許さないが、CSP では WebAssembly のコンパイルの許可がページ全体(と worker)に効き、「同梱のローダだけ」を CSP だけでは表せない。同梱のコードだけが動くことは、レンダラが `app://` の外のスクリプトを読めない配信(§1.4 の通信先の遮断と `script-src 'self'`)で保証する。
-- 同梱する wasm の glue は Emscripten の `-sDYNAMIC_EXECUTION=0` で作ったものに限る(embind は既定で関数の呼び出し口を文字列の eval で作り、`'unsafe-eval'` の無い CSP では初期化で落ちるため)。occt-import-js は `occt-import-js-0.0.23-4gb.2.tgz` を使う。
+- 同梱する wasm の glue は Emscripten の `-sDYNAMIC_EXECUTION=0` で作ったものに限る(embind は既定で関数の呼び出し口を文字列の eval で作り、`'unsafe-eval'` の無い CSP では初期化で落ちるため)。occt-import-js は `occt-import-js-0.0.23-4gb.3.tgz` を使う。
 - `connect-src` に `blob:` を足すのは、GLB の埋め込み画像を three の `GLTFLoader` が `ImageBitmapLoader`(`fetch` で blob の URL を読む)で読む経路があるときだけとする。足すかどうかは実装の段で、埋め込み画像を持つ GLB を読ませて CSP の違反が出るかを E2E で確かめて決め、決めた結果を詳細設計 §14.5.3 に置く。`img-src blob: data:` と `worker-src 'self' blob:` はそのまま使う。
 - worker は module worker としてビルドに含め、`app://` から読む。worker の応答にも同じ CSP が付く。worker は Node.js の機能を持たない(§1.4 の `nodeIntegrationInWorker` の無効)。
 - 実行するのはアプリに同梱したローダだけである(§7.11.3)。レンダラは `app://` の外のスクリプトを読めず(§1.4 の通信先の遮断)、モデルのバイト列は解析の入力として渡すだけで WebAssembly として読み込まない。

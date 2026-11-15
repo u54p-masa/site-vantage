@@ -1,11 +1,11 @@
-// ReaderService の op topViewMap(詳細設計 §3.21.2・§4.75.7・§5.58.3。test-unit/nvd.yml の UT-2022〜UT-2027)。worker は偽物で、点群と地点は合成の bundle。
+// ReaderService の op topViewMap(詳細設計 §3.21.2・§4.75.7・§5.58.3。test-unit/nvd-top-view.yml の UT-2022〜UT-2027)。worker は偽物で、点群と地点は合成の bundle。
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CloudStore } from '../../src/reader/cloud-store.ts';
 import { OverlapHost } from '../../src/reader/overlap-host.ts';
 import type { TopViewFromWorker, TopViewToWorker, TopViewWorkerData, TopViewWorkerLike } from '../../src/reader/top-view-host.ts';
 import { WorkDir } from '../../src/reader/work-dir.ts';
-import type { MapAssets } from '../../src/shared/protocol.ts';
+import type { TopViewAssets } from '../../src/shared/protocol.ts';
 import { makeSiteModel, type ViewerDataset } from '../synth/viewer.ts';
 import { connectReader } from '../synth/viewer.ts';
 import { errorOf, openViewer, valueOf, type Opened } from './helpers.ts';
@@ -36,7 +36,7 @@ class FakeWorker extends EventEmitter {
   }
 }
 
-const DONE: TopViewFromWorker = { t: 'done', png: new Uint8Array([1, 2]), resolution: 0.5, origin: [1, 2, 0] };
+const DONE: TopViewFromWorker = { t: 'done', png: new Uint8Array([1, 2]), colorPng: new Uint8Array([3]), resolution: 0.5, origin: [1, 2, 0] };
 const atZ = (name: string, z: number) => ({ name, camHead: [0, 0, z + 1.5] as const, footprint: [0, 0, z] as const });
 const DS = (over: Partial<ViewerDataset> = {}): ViewerDataset => ({ folder: 'ds', cloud: {}, panoramas: [atZ('00000', 0), atZ('00001', 10), atZ('00002', 10)], ...over });
 const topViewWarnings = (o: Opened) => o.reader.received.filter((m) => m.t === 'warning' && m.code === 'TOP_VIEW_UNAVAILABLE');
@@ -69,7 +69,7 @@ async function open(datasets: readonly ViewerDataset[], siteModel: string | null
   return { o: opened, workers, worker };
 }
 
-describe('UT-2022 op topViewMap は CloudStore.source と床の高さから図を作り、MapAssets で返す', () => {
+describe('UT-2022 op topViewMap は CloudStore.source と床の高さから図を作り、TopViewAssets で返す', () => {
   it('UT-2022 材料と応答', async () => {
     const source = vi.spyOn(CloudStore.prototype, 'source');
     const { o, worker } = await open([DS()]);
@@ -82,8 +82,8 @@ describe('UT-2022 op topViewMap は CloudStore.source と床の高さから図�
     expect(w.data.octreePath).toBe(src.octreePath);
     expect(w.data.floorZ).toBe(10);
     w.receive(DONE);
-    const assets = await valueOf<MapAssets>(res);
-    expect({ ...assets, png: [...assets.png] }).toEqual({ png: [1, 2], resolution: 0.5, origin: [1, 2, 0] });
+    const assets = await valueOf<TopViewAssets>(res);
+    expect({ ...assets, png: [...assets.png], colorPng: [...assets.colorPng!] }).toEqual({ png: [1, 2], colorPng: [3], resolution: 0.5, origin: [1, 2, 0] });
     expect(topViewWarnings(o)).toEqual([]);
     expect(await valueOf(o.reader.request('mapAssets', { dataset: 0 }, 'map').response)).toBeNull();
     expect(o.summary).toBe(before);

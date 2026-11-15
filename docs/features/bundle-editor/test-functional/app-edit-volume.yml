@@ -163,7 +163,7 @@ cases:
       - "手順 J で保存して読む。パノラマを押し、道具の列の tool-* の並びを読む。"
     expected:
       - "道具が順に tool-select・tool-volumeRect・tool-volumeVertical・tool-volumeFree で、tool-volumeVertical の aria-label が「垂直」、title が機能設計書 §2.30.1 の表のツールチップと一致する。"
-      - "手順 2 で「ボリューム 1」が選ばれ、種類の印の title が「垂直の点群マスク」。属性の向きが「垂直」、形が「矩形」で「多角形にする」があり、手前・奥の厚みが 0.1 のスライダと数値の入力で出て、底面・上面の高さの入力(attr-z-bottom・attr-z-top)が無い。"
+      - "手順 2 で「点群マスク 1」が選ばれ、種類の印の title が「垂直の点群マスク」。属性の向きが「垂直」、形が「矩形」で「多角形にする」があり、手前・奥の厚みが 0.1 のスライダと数値の入力で出て、底面・上面の高さの入力(attr-z-bottom・attr-z-top)が無い。"
       - "手順 3 で項目が 2。"
       - "volumes の 2 件とも orientation が vertical、plane が origin(数 2 つ)と headingDeg(数)を持ち、shape が rect で rotationDeg が 0、width が 0.1 以上、depth が 0.05 以上、zBottom が −0.1・zTop が 0.1(± 0.001)。pointCloud の method が cut、panorama の method が gaussian。"
       - "パノラマ表示の道具の列に tool-volumeVertical が無い。"

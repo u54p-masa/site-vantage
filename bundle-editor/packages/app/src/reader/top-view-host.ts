@@ -12,7 +12,7 @@ export interface TopViewWorkerData {
 
 export type TopViewToWorker = { readonly t: 'stop' };
 
-/** worker から届く結果(png は所有権を移す)。 */
+/** worker から届く結果(2 つの png は所有権を移す)。 */
 export type TopViewFromWorker = TopViewOutcome;
 
 /** worker の使う部分(実物の Worker と試験の同じスレッドの代役)。 */

@@ -128,6 +128,8 @@
     "empty": "地図はありません",
     "compass": "ドラッグで地図を回す。クリックで北を上に戻す",
     "topViewBuilding": "上面図を作っています…",
+    "topViewColorGray": "上面図: 白黒(押すと実物の色に切り替え)",
+    "topViewColorReal": "上面図: 実物の色(押すと白黒に切り替え)",
     "loading": "地図を読み込んでいます…"
   },
   "panoThumb": {

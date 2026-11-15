@@ -1,6 +1,6 @@
-# test-system.yml の分割パーツ(NVD と地図の代わりの上面図。ST-114〜ST-123 / ST-P25・ST-P26 / ST-S10。requirements.md REQ-48〜REQ-51・AC-66〜AC-75・§4 NVD・§4 操作の応答(上面図))。
+# test-system.yml の分割パーツ(NVD と地図の代わりの上面図。ST-114〜ST-123・ST-127〜ST-129 / ST-P25・ST-P26・ST-P29 / ST-S10。requirements.md REQ-48〜REQ-51・AC-66〜AC-76・§4 NVD・§4 操作の応答(上面図))。
 # ケースの正の一部(インデックスは ../test-system.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: NVD のサンプルとサイトの扱いは test-system.md §2.2、標準形は §2.5、照合 T は §2.6、判定 D は §2.7、照合 P は §2.8、アプリの起こし方は §2.9・§2.13、照合 M は §2.23。各アプリのケースの precondition の先頭に実施環境を書く。
+# 共通: NVD のサンプルとサイトの扱いは test-system.md §2.2、標準形は §2.5、照合 T は §2.6、判定 D は §2.7、照合 P は §2.8、アプリの起こし方は §2.9・§2.13、照合 M は §2.23、照合 C と手順 U は §2.25。各アプリのケースの precondition の先頭に実施環境を書く。
 
 cases:
   # ── 受入シナリオ(category: acceptance)──
@@ -258,3 +258,90 @@ cases:
       - "手順 2 の記録に ST-S3 の除外を除いて loopback 以外への接続・送信が無く、NetLog に loopback と app:// 以外の URL が無い。"
       - "手順 3 で全部の操作が終わり、上面図が出て、通信の失敗を示す表示が出ない。"
     cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-S10/ をフォルダごと消す。"
+
+  # ── 上面図の白黒と実物の色の切り替え ──
+  - id: ST-127
+    category: acceptance
+    title: 上面図の出る NVD で白黒と実物の色を切り替えられ、色が独立に復号した点の色と合い、位置が照合 M の基準で白黒と同じで、マーカー・扇・視点が動かず、点群を読み直さない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-76, REQ-51"
+    precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.9)。作業フォルダ temp/bundle-editor-st/ST-127/ を作り、NVD をコピーする。§2.11 の P・P2 を決める。§2.23 の A・C と §2.25 の独立の色を出す。BUNDLE_EDITOR_TEST_HOOKS=1 と §2.25 の手順 U でウィンドウを 1600 × 1000 に固定して起こす。"
+    steps:
+      - "コピーを開き、一覧で P を選ぶ。「上面図を作っています…」の間と消えた後でボタン map-top-view-color の有無を読む。"
+      - "地図の背景色を #000000 にする。読み取りプロセスの rchar を読み、地図を撮り(G)、ビューを撮る(V0)。"
+      - "ボタンを押して data-mode・aria-pressed・題を読み、地図を撮り(R)、ビューを撮る(V1)。文言と進み具合の有無を読む。"
+      - "ボタンをさらに 9 回押して白黒へ戻し、地図を撮り(G2)、rchar を読む。"
+      - "G と R に §2.23 の判定を当て、R に §2.25 の判定を当てる(色のあるセルの判定には G も使う)。"
+      - "地図をドラッグとホイールで動かして撮り、ボタンを押して撮る。この実物の色の状態で P2 のマーカーをクリックし、左ドラッグで約 90° 見回して前後の扇を撮る。"
+    expected:
+      - "ボタンは文言の間は無く、図が出ると現れる。"
+      - "押すたびに data-mode が gray と color で替わり、aria-pressed が実物の色のときだけ真で、題が今の版を示す。文言と進み具合が出ない。"
+      - "G と R がそれぞれ §2.23 の判定(位置のずれ・重なり・天井のセル)に合格し、最大になるずらし量の差がセルの一辺以下。"
+      - "R が §2.25 の判定に合格する。"
+      - "G と R でマーカーの中心と扇の中心・向きの差が 1 px 以内。V0 と V1、G と G2 の差の画素がそれぞれ枠の 0.5 % 以下。"
+      - "切り替え 10 回の前後で rchar の増分が 1 MB 以下。"
+      - "地図を動かした状態でも押した前後で図の外接矩形の差が 1 px 以内。P2 のマーカーのクリックで P2 へ移り、扇が見回しに追従する。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-127/ をフォルダごと消す。"
+    note: "§2.25 のしきい値は実測が無いための仮の値。初回の実測で確かめる。"
+
+  - id: ST-128
+    category: acceptance
+    title: 上面図の既定は白黒で、選択が起動をまたいで残り、切り替えが書き出し・プロジェクトファイル・未保存の印に影響しない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-76, REQ-51"
+    precondition: "実施環境: devcontainer(SwiftShader と CLI。test-system.md §2.13)。作業フォルダ temp/bundle-editor-st/ST-128/ を作り、NVD をコピーして n.nvd とする。init で n.mask.json を作って SHA-256 を記録し、export --project で cli.nvd を作る。§2.25 の手順 U で起こす。"
+    steps:
+      - "n.nvd を開き(n.mask.json が開く)、文言が消えたら data-mode を読み、地図を撮る。作業フォルダの一覧を控える。"
+      - "ボタンを押して実物の色にし、未保存の印を読む。「保存」を押して n.mask.json の SHA-256 を取る。出力を app.nvd にして書き出す。"
+      - "app.nvd と cli.nvd を照合 A で比べる。作業フォルダの一覧を控えと比べる(§2.21 の数えないものを除く)。"
+      - "アプリを閉じ、閉じる前の確認の有無を記録する。同じ手順 U のフォルダで起こし直して n.nvd を開き、文言が消えたら data-mode を読み、地図を撮る。"
+      - "ボタンを押して白黒にしてアプリを閉じ、起こし直して同じように読む。n.mask.json の SHA-256 を取る。"
+      - "§2.5 の VA を置いて印を読み、ボタンを押して印を読む。取り消しを 1 回押して、一覧・印・data-mode を読む。"
+    expected:
+      - "手順 1 の data-mode が gray で、図が透明の地に白の濃淡(色の無い図)。印が立たない。"
+      - "切り替えの後も印が立たず、保存の後の SHA-256 が記録と同じ。"
+      - "app.nvd と cli.nvd が照合 A で不一致 0 件で、一覧の増減が app.nvd とそのレポートだけ(上面図の画像のファイルが無い)。"
+      - "閉じる前の確認が出ない。起こし直すと data-mode が color で、最初に出る図から実物の色。白黒に戻した後は gray で白黒の図が出る。手順 5 の SHA-256 が記録と同じ。"
+      - "VA を置いて立った印が切り替えの後も立ったまま。取り消しで VA が消えて印が下り、data-mode は切り替えた後の値のまま(切り替えは取り消しの対象でない)。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-128/ をフォルダごと消す。"
+
+  - id: ST-129
+    category: acceptance
+    title: ボタンは色を持つ上面図が表示されているときだけ出て、複数の上面図が全部切り替わり、占有図とサイト地図は変わらず、色の属性が無い点群は白黒だけになる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-76, REQ-51, REQ-23"
+    precondition: "実施環境: devcontainer(SwiftShader。test-system.md §2.9)。作業フォルダ temp/bundle-editor-st/ST-129/ を作り、VLX と M6 をコピーする。Python の zipfile で写しを作る: multi.bundle(M6 から maps/building_ で始まるエントリと全部の maps/map.2cm.* を除く)、mix.bundle・nocloud.bundle(ST-122 と同じ)、nocolor.bundle(VLX から maps/building_ で始まるエントリを除き、§2.8 の復号で全ノードを解凍して rgb を除き、Brotli で圧縮し直し、hierarchy.bin の offset・size と metadata.json の attributes を直す)。§2.25 の手順 U で起こす。"
+    steps:
+      - "M6 のコピーを開いて 20 秒待ち、ボタンの有無を読み、地図を撮る(S0)。"
+      - "multi.bundle を開く。名前の違う階 F1・F2 を選び、F1 を表示して文言が消えたらボタンを押す。F1 を撮り、続けて F2 を選んで撮る。ボタンを押して白黒にし F2 を撮り、もう一度押して実物の色にする。"
+      - "mix.bundle を開く。D の階で文言が消えたら背景色を #000000 にして D と他のデータセットの範囲を撮る。ボタンを押して同じ所を撮り、また押す。D の無い階があれば選んでボタンの有無を読む。"
+      - "実物の色の選択のまま、M6 のコピーを開いて手順 1 と同じように撮り(S1)、nocloud.bundle を開いて 20 秒待ち、nocolor.bundle を開いて文言が消えるまで待つ。それぞれボタンの有無を読み、知らせの行を読み、地図を撮る。"
+      - "nocolor.bundle の図に §2.23 の判定を当てる。§2.25 の色のあるセルの読み方で F1・F2 と D の図を読む。"
+    expected:
+      - "M6 と nocloud.bundle でボタンが無い。S0 と S1 の差の画素が枠の 0.5 % 以下。"
+      - "multi.bundle の F1 で押すと F2 も実物の色で出て、白黒へ戻すと F2 も白黒で出る。切り替えた後に初めて表示した階も選択どおりで、各図の色のあるセルが §2.25 の実物の色の判定に合格する。"
+      - "mix.bundle で D の範囲だけ色が替わり、他のデータセットの範囲の差の画素がその範囲の 0.5 % 以下で、占有図のまま。D の無い階ではボタンが無い。"
+      - "nocolor.bundle でボタンが無く、図が §2.23 の判定に合格し、図の画素の 95 % 以上で 3 色の最大と最小の差が 8 以下(選択が実物の色でも白黒)。上面図を作れない旨の警告が出ない。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-129/ をフォルダごと消す。"
+
+  - id: ST-P29
+    category: performance
+    title: 実物の色を足した上面図の作成の時間と使用メモリが上限に入り、切り替えを繰り返してもメモリが増え続けない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-51, requirements.md §4 NVD, requirements.md §4 メモリ, requirements.md §4 操作の応答(上面図)"
+    precondition: "実施環境: devcontainer(GPU。test-system.md §2.20)。作業フォルダ temp/bundle-editor-st/ST-P29/ を作り、NVD と VLX をコピーする。VLX のコピーからは Python の zipfile で maps/building_ で始まるエントリを除く(サイト地図があると上面図を作らないため)。BUNDLE_EDITOR_TEST_HOOKS=1 と §2.25 の手順 U で起こす。他の重い処理を走らせていないこと。"
+    steps:
+      - "NVD のコピーを開き、開いてから「上面図を作っています…」が消えるまでの時間を計る。読み取りプロセスとその子の RSS の和とレンダラの JS ヒープを 1 秒ごとに採る。これを開き直して 3 回行う。"
+      - "文言が消えた後、ボタンを 2 秒おきに 20 回押す間も同じ値を採る。前半 10 回と後半 10 回の最大を出す。"
+      - "VLX のコピーで手順 1・2 を行う。"
+    target: "NVD・VLX とも、上面図の作成が全回 60 秒以内。RSS の和の最大が 1 GB 以下、JS ヒープの最大が 1 GB 以下。切り替えの後半の最大が前半の最大の 1.5 倍以下。"
+    cleanup: "アプリを閉じ、作業フォルダ temp/bundle-editor-st/ST-P29/ をフォルダごと消す。"
+    note: "60 秒・1 GB は実測が無いための仮の値。初回の実測で確かめる。"
