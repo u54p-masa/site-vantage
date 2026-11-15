@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-08
+updated: 2026-11-15
 ---
 
 # 機能試験仕様書(E2E)— SiteVantage — IVION のサイトの点群表示
@@ -45,12 +45,13 @@ updated: 2026-11-08
 | [`test-functional/projection.yml`](test-functional/projection.yml) | 点群の表示の透視と平行投影の切り替え(正常系の主なケース) | FT-3700〜FT-3709 |
 | [`test-functional/left-select.yml`](test-functional/left-select.yml) | 左パネルの選択と開く・情報のサブパネル(正常系の主なケース) | FT-3800〜FT-3809 |
 | [`test-functional/top-bar.yml`](test-functional/top-bar.yml) | トップバーの利用者名とユーザーメニュー(正常系の主なケース) | FT-4000〜FT-4009 |
-| [`test-functional/view-lock.yml`](test-functional/view-lock.yml) | ビューの固定(正常系の主なケース) | FT-4100〜FT-4109 |
+| [`test-functional/view-lock.yml`](test-functional/view-lock.yml) | ビューの固定と視点の操作のフローティング(正常系の主なケース) | FT-4100〜FT-4109・FT-4800〜FT-4819 |
 | [`test-functional/hide-volume.yml`](test-functional/hide-volume.yml) | スペースクリアの効き目・入切・保存・2D フロアマップ・枠線(正常系の主なケース) | FT-4400〜FT-4409 |
 | [`test-functional/hide-volume-2.yml`](test-functional/hide-volume-2.yml) | スペースクリアを 3D 表示で置いて整える操作(主なケース) | FT-4410〜FT-4429 |
 | [`test-functional/project-explorer.yml`](test-functional/project-explorer.yml) | プロジェクトエクスプローラー(正常系の基本) | FT-4500〜FT-4509 |
 | [`test-functional/cad-convert.yml`](test-functional/cad-convert.yml) | CAD 変換の部品: 導入・点検・中止・取り除き、ネイティブと wasm の変換、変換結果の再利用、配置 1 回 1 変換、モーダルの上の札の中止、属性編集のプレビュー、部品の木の節名、閉じるときの子の停止(主なケース) | FT-4712〜FT-4725 |
 | [`test-functional/model-physics-mode.yml`](test-functional/model-physics-mode.yml) | 簡易物理の索引の方式(代表点・ビットマップ)の切替、ビットマップでの止まる・置く・滑る・乗り越える(正常系の主なケース)、タイル単位の構築とキャッシュの塊の読み書き | FT-4781〜FT-4794 |
+| [`test-functional/model-physics-support.yml`](test-functional/model-physics-support.yml) | 簡易物理の支持面の走査(箱の底面まで落ちない・柱の数の下限)、足元の点を数えない置き方、当たったまま始まるドラッグ(主なケース) | FT-4795〜FT-4799 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -249,8 +250,9 @@ updated: 2026-11-08
 - ドールハウス棟(偽 IVION の追加のサイト。`e2e/fake-ivion/dollhouse-room.ts`、ID 150): 地図棟と同じ 12 m × 8 m × 3 m の部屋(+x 赤・−x 緑・+y 青・−y 黄・床 灰)の点群で、点に本物の kke と同じ形の `normal_oct16`(部屋の内側を向く)を持たせる(データセット 82。サイト座標はデータセット座標に (50, 60, 0) を足した位置)。法線を持たない Alpha 現場(既定のカタログ)と比べる。
 - 屋根つき棟(同じファイルの `dollhouseRoofSite`、ID 151・データセット 83): ドールハウス棟と同じ部屋に、z = 3 m の屋根(紫、法線は部屋の内側の −z)を足した点群。上から見ると屋根は裏側で、ドールハウスの間は描かれず拾われない(FT-1609)。
 - 斜め仕切り棟(同じファイルに足す見本、ID 152・データセット 84。簡易物理の FT-4706〜FT-4709): ドールハウス棟と同じ部屋に、サイト座標で (54, 68) から (62, 60) を結ぶ全高(z 0〜3 m)の仕切り(線 x + y = 122。サイト座標の軸から 45° 回った壁)を足した点群。仕切りの点は線に沿う向きと高さの向きの両方で 2 cm 間隔、色はシアン (40, 200, 220)、法線は部屋の広い側(−x −y の向き)を向く。サイト座標は同じくデータセット座標に (50, 60, 0) を足した位置で、手順 CB の箱はドールハウス棟と同じ。
+- 足元棟(同じファイルに足す見本、ID 153・データセット 85。簡易物理の FT-4796・FT-4797。要追加): ドールハウス棟と同じ部屋に、次の点を足した点群(サイト座標。色は橙 (240, 150, 40)、法線は +z。足す点の間隔は 2 cm)。床のばらつき = 中心 (53, 62)・1.4 m 四方の床の点のうち格子の番号の和が奇数のものを z 0.01 に上げる。ケーブル = y 62.2・x 52.4〜53.6・z 0.02 の 1 列。段差より高い出っ張り = (56.3, 62.3) の z 0〜0.10 の縦の 1 列。細いダクト = y 66.3・x 52.4〜53.6・z 0.4 の 1 列。柱 = z 0〜0.4 の縦の 1 列を (58.75, 66.25)・(59.25, 66.75) の 2 本と、(58.75, 62.25)・(59.25, 62.25)・(59, 62.75) の 3 本。手順 CB の箱はドールハウス棟と同じ。
 - 口 measurePick: レンダラの evaluate で `__siteVantageTestRenderer.measurePick(x, y)`(計測のクリックと同じ拾い方の当たり。サイト座標の `point`)を読む。
-- 口 D: レンダラの evaluate で `__siteVantageTestRenderer.dollhouse()`(表示の種類 `mode`・カメラの種類 `camera`・階の切り取り `cut`・切り取る高さ `ceiling`・オービットの状態 `orbit`・階の数 `floors`・描いている点のうち法線を持つ点 `withNormals` と今の視点で裏側の点 `backfacing`・今の視点 `view`(位置 `position`・方位 `yaw`・仰角 `pitch`。詳細設計 §45.8)・投影 `projection` と平行投影の縮尺 `orthoMpp`(m/px。透視は null。詳細設計 §53.10)・ビューの固定の種類 `viewLock`(`none`・`top`・`bottom`・`side`。詳細設計 §60.6))を読む。
+- 口 D: レンダラの evaluate で `__siteVantageTestRenderer.dollhouse()`(表示の種類 `mode`・カメラの種類 `camera`・階の切り取り `cut`・切り取る高さ `ceiling`・オービットの状態 `orbit`・階の数 `floors`・描いている点のうち法線を持つ点 `withNormals` と今の視点で裏側の点 `backfacing`・今の視点 `view`(位置 `position`・方位 `yaw`・仰角 `pitch`。詳細設計 §45.8)・投影 `projection` と平行投影の縮尺 `orthoMpp`(m/px。透視は null。詳細設計 §53.10)・ビューの固定の種類 `viewLock`(`none`・`top`・`bottom`・`side`・`bird`。詳細設計 §60.7))を読む。
 - 壁の画素: 口 `project` でサイト座標の点を画面の位置へ移し、`view-canvas` のスクリーンショットのその位置の 5 × 5 画素の平均の色を読む。
 - 点の大きさ: 体積の見本と同じ口 `project` と画素で、近い点と遠い点の描かれた幅(同じ色の画素の連なり)を比べる。
 
@@ -262,7 +264,10 @@ updated: 2026-11-08
 - 他の機能のケースで「右パネルの○○の節」を操作する手順は、先に手順 RT でその区画を開いてから行う(区画の ID は機能設計 §21.3)。トップバーの右パネルの開閉(`toggle-right`)は無くなったので、右パネルを開く・閉じる手順は手順 RT と `closeRightPanel` で読み替える。
 - 2026-11-05 に区画を機能ごとに分けた(機能設計 §21.11)。他の機能のケースの「表示の設定」の操作は、推論の部品の画面なら区画 `aiLabel`、部材の当てはめの厚みとオブジェクト化の条件なら `bim` で行う。点の上限・点の大きさ・背景色の区画 `display` と、クロップと階の切り取りの区画 `clip` は 2026-11-07 に除いた(読み替えは次の 2 項)。「POI を表示」は 2026-11-05 に除いた(§2.16)。何も開いていない作業フォルダで起動したときの既定の区画は `poi`(2026-11-07 に表示の区画を除くまでは `display`)。
 - 表示の設定の読み替え(2026-11-08): 右パネルの「表示」の区画(`right-tool-display` → `right-section-display`)は 2026-11-07 に除き、3D 表示の帯の「点群」のトグル `view-kind-cloud` の隣の ▾ `view-kind-cloud-settings`(点群の表示が ON のときだけ押せる)で開くポップオーバー `view-display-panel` へ移した(機能設計 §47.2)。点の上限 `point-budget` は「点群品質の設定」の詳細(`cloud-quality-more` → `cloud-quality-panel`)、点の大きさ `point-size-mode`・`point-size` は「点群表示の設定」の詳細(`display-more` → `display-detail-panel`)、背景色 `background-color`・ドールハウス `view-dollhouse-toggle` はポップオーバーの下の段にある(`e2e/support/display.ts` の `openDisplaySettings`・`openQualityDetail`・`openDisplayDetail`)。ポップオーバーは外を押す・▾ をもう一度押す・Escape で閉じるので、値を変えた後に別の操作へ移る前に閉じる(`closeDisplaySettings`)。ロケーションマーカーの遮蔽 `marker-occlusion` は帯のボタン `pano-markers-occlusion`(印のトグル `pano-markers-toggle` が ON のときだけ押せる。状態は `aria-pressed`)。副ペインの帯は同じ名前に接頭辞 `pane-<位置>-` が付く。キャッシュの区画は §2.7。
-- 断面の設定の読み替え(2026-11-08): 右パネルの「断面(クリップ)」の区画(`right-tool-clip` → `right-section-clip`)は 2026-11-07 に除いた。クロップの入切(`crop-toggle`)は 3D 表示の帯のクロップの主ボタン `view-crop`(状態は `aria-pressed`)、クロップの設定は主ボタンが入っている間だけ押せる ▾ `view-crop-settings` で開くポップオーバー `crop-popover`(§2.8。機能設計 §9.3・§9.14)、階の切り取り(`floor-cut-*`)はクロップのモード「フロア」(`crop-mode-floor`・`crop-floor`・`crop-floor-height`)、矩形の「箱をリセット」(`crop-reset`)は除いた。全体を表示 `view-fit` は帯の独立のボタン、オービット `view-orbit`・平行投影 `view-projection`・固定(`view-lock-*`)・向き(`view-orient-*`)は帯の「視点の操作」のボタン `view-ops` で開くパネル `view-ops-panel` の選択肢(機能設計 §58.15)、ドールハウスは表示設定のポップオーバーの `view-dollhouse-toggle`。副ペインのクロップはペインのメニューの `pane-menu-crop-*` から、副ペインの帯の `view-crop` と ▾ の 2 択(独自 / プライマリ連動。`crop-apply-own`・`crop-apply-linked`)へ移した(いずれも接頭辞 `pane-<位置>-` が付く)。
+- 断面の設定の読み替え(2026-11-08): 右パネルの「断面(クリップ)」の区画(`right-tool-clip` → `right-section-clip`)は 2026-11-07 に除いた。クロップの入切(`crop-toggle`)は 3D 表示の帯のクロップの主ボタン `view-crop`(状態は `aria-pressed`)、クロップの設定は主ボタンが入っている間だけ押せる ▾ `view-crop-settings` で開くポップオーバー `crop-popover`(§2.8。機能設計 §9.3・§9.14)、階の切り取り(`floor-cut-*`)はクロップのモード「フロア」(`crop-mode-floor`・`crop-floor`・`crop-floor-height`)、矩形の「箱をリセット」(`crop-reset`)は除いた。全体を表示 `view-fit` は帯の独立のボタン、オービット `view-orbit`・平行投影 `view-projection`・固定(`view-lock-*`)・向き(`view-orient-*`)は「視点の操作」の選択肢で、プライマリは手順 VO で出すフローティング `view-ops-floating`、副ペインは帯の `pane-<位置>-view-ops` で開くポップオーバーの中にある(下の項。機能設計 §58.15)、ドールハウスは表示設定のポップオーバーの `view-dollhouse-toggle`。副ペインのクロップはペインのメニューの `pane-menu-crop-*` から、副ペインの帯の `view-crop` と ▾ の 2 択(独自 / プライマリ連動。`crop-apply-own`・`crop-apply-linked`)へ移した(いずれも接頭辞 `pane-<位置>-` が付く)。
+- 手順 VO(プライマリの視点の操作を出す): 帯の「視点の操作」のボタン `view-ops` を押してフローティング `view-ops-floating` を出し(既定は出ていない。押すたびに出し入れし、ホバーでは開かない)、ケースの終わりまで出したままにする。すでに出ていれば押さない。プライマリの選択肢を押す・読む手順は、出したフローティングの中で行う(機能設計 §58.15.3)。名前: 窓の中のパネル `view-ops-panel`、移動ハンドル `view-ops-floating-head`、閉じる `view-ops-floating-close`、窓の位置は窓の属性 `data-x`・`data-y`(`center-panel` の左上からの px。ドラッグの間も追う)、プライマリの帯は `view-tools`、副ペインのポップオーバーは `pane-<位置>-view-ops-panel`。副ペインはこれまでどおり `pane-<位置>-view-ops` のポップオーバー(ホバーか押下で開き、押して開いたときは Escape・外を押す・もう一度押すで閉じる。§58.15.4)。
+- 地図の印へ動く(ビューの固定の試験。`test-functional/view-lock.yml`): `floor-map-canvas` で口 F(§2.12)の `drawn` のパノラマ n の印の位置を押し、口 D(§2.13)の `view` が 1 秒変わらなくなるまで待つ。パノラマ n の撮影位置 Pn は、固定の無い一人称で同じ操作をした後の口 D の `view.position` として控える。
+- 副ペインの口: 口 Y は試験の口 `layout()`、口 P は `panes3d()`(詳細設計 §58.12)。副ペインを使うケースは新しい既定のレイアウトで流す(子の環境に `SITE_VANTAGE_TEST_CENTER_LAYOUT=default` を渡す)。
 
 ### 2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849)
 
@@ -296,13 +301,13 @@ updated: 2026-11-08
 
 ### 2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799)
 
-ケースは `test-functional/model-physics-ops.yml`。見本の部屋は §2.13 のドールハウス棟・屋根つき棟・斜め仕切り棟で、面はサイト座標で −x 50・+x 62・−y 60・+y 68・床 0(屋根つき棟の屋根 3、斜め仕切り棟の仕切り x + y = 122)。簡易物理の設定は、ケースが示さなければ既定(機能設計 §65.9.1。クリアランス 2 cm・v 1 cm・段差 3 cm)。
+ケースは `test-functional/model-physics-ops.yml`・`model-physics-ops-2.yml`・`model-physics-mode.yml`・`model-physics-support.yml`。見本の部屋は §2.13 のドールハウス棟・屋根つき棟・斜め仕切り棟で、面はサイト座標で −x 50・+x 62・−y 60・+y 68・床 0(屋根つき棟の屋根 3、斜め仕切り棟の仕切り x + y = 122)。簡易物理の設定は、ケースが示さなければ既定(機能設計 §65.9.1。クリアランス 2 cm・v 1 cm・段差 3 cm)。
 
 - 手順 PH(サイト[, 箱]): 手順 L の後、F1 に手順 G。サイトを開いて落ち着くのを待ち、手順 C(手順 CB の箱は、ケースが示さなければ中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0。ギズモも入れる)。3D モデルの区画を開き、`model-physics-toggle` を入れて `model-physics-status` が構築済みになるまで待つ(上限 60 秒)。視点の向きを上から(`view-orient-top`)にする。
 - 形(GLB は `e2e/model-physics.spec.ts` の `cubeGlb` と同じ作り): c1 = 辺 1 m の立方体(原点が中心)、c2 = 辺 2 m の立方体、s2 = 1 m × 1 m × 0.02 m の板(原点が中心)、s5 = 1 m × 1 m × 0.05 m の板、k1 = 辺 1 m の立方体で原点が底面の −x −y の角(頂点の局所の座標が 0〜1)。
 - 手順 PC(名前, 形, x, y): 上からの向きで口 `project` が返す床 (x, y, 0) の px を `pickAt` し(kind cloud・z 0.05 未満)、右クリックの「3D モデルを追加」で形の GLB を名前.glb として置き、rows の loaded を待つ。続けてその行を選んでロックを外し、移動のモード・座標系サイト(`model3d-space-site`)・`model3d-move-step` 10(1 cm)にして、`model3d-move-x-plus`・`-minus`・`model3d-move-y-plus`・`-minus` で position の x・y を (x, y) ± 0.01 m に合わせる(± のボタンは止めず落とし直さない。機能設計 §65.7.2)。k1 の (x, y) は原点の位置。
 - 手順 PD(ハンドル, 目標[, 回数]): ハンドルの px から、口 `project` で求めた目標の中心の px と今の中心の px の差だけ、回数(既定 20)に分けて動かす。離すかはケースが書く。ハンドルは `gizmoHandles` の `x`・`y`・`z`(軸)、`xy`(XY の面。`model-physics.spec.ts` の `xyHandle` の近似)、`center`(自由移動)、回転の輪の `rx`・`ry`・`rz`(口に足す。要追加)と、尺度のモードの `x`・`y`・`z`。回転の輪は、目標の代わりに「中心のまわりに角 θ 分の弧に沿って」と書く。
-- 手順 PS(項目 = 値): `model-physics-settings` を開き、機能設計 §65.9.1 の欄(`model-physics-slide`・`-stack`・`-target-cloud`・`-target-models`・`-outside`・`-fallback`・`-clearance`・`-step`・`-voxel`・`-mode`)を変える。v・方式を変えたら構築済みまで待つ(上限 60 秒)。
+- 手順 PS(項目 = 値): `model-physics-settings` を開き、機能設計 §65.9.1 の欄(`model-physics-slide`・`-stack`・`-target-cloud`・`-target-models`・`-outside`・`-fallback`・`-clearance`・`-step`・`-grid`(底面の格子の間隔)・`-support`(支持に要る格子の割合)・`-voxel`・`-mode`)を変える。v・方式を変えたら構築済みまで待つ(上限 60 秒)。
 - 方式(`test-functional/model-physics-mode.yml`): 手順 PS(方式 = ビットマップ / 代表点)は v の隣の選択欄 `model-physics-mode` の値を `bitmap` / `points` に選ぶ。状態行の構築済みは、代表点が「索引: 構築済み({count} 点・v {v} cm)」、ビットマップが「索引: 構築済み({count} ボクセル・v {v} cm・ビットマップ)」(機能設計 §65.4)で、count は `model-physics-status` の `data-points` でも読める。口 PHY の `index`(`{ kind, count }`。索引が無ければ null。詳細設計 §65.14)で方式と数を確かめる。
 - 手順 PR(制限, 基準点[, 合わせる], 点): 操作のモードを再配置(`model3d-mode-relocate`)にし、`model3d-reloc-limit-horizontal` か `-vertical` を押し、`model3d-reloc-pivot` の `data-pivot`(`origin`・`top`・`bottom`・`pos-x`・`neg-x`・`pos-y`・`neg-y`)を選び、合わせるなら `model3d-reloc-align` を入れ、点の px(口 `project` か `pickAt` で決める)を Ctrl + 左クリックする。移動制限は水平と垂直の 2 つだけで、「なし」は無い。
 - 判定 J: `model-physics-judgement` の `data-kind`(`hit`・`edge`・`outside`、出ていなければ空)と `data-contacts`。
@@ -313,36 +318,45 @@ updated: 2026-11-08
 - 階(落下先の Z): 偽 IVION の `setSiteModel(150, …)` でドールハウス棟に階 1 つ(`scs_z_min` 0・`scs_z_max` 3)を置く。
 - ライブラリ: アイテムの登録は `e2e/model3d.spec.ts` と同じ(`library-add`・`library-add-file`)。ドロップは `library-item` を `view-canvas` の点の px へドラッグする。
 
-### 2.20. スペースクリアの試験(FT-4400〜FT-4449)
+### 2.20. スペースクリアの試験(FT-4400〜FT-4449・FT-4820〜FT-4839)
 
-ケースは `test-functional/hide-volume.yml`(効き目・入切・保存・枠線)と `test-functional/hide-volume-2.yml`(3D 表示で置いて整える操作)と `test-functional/hide-volume-3.yml`(縞の塗りと塗る範囲)と `test-functional/hide-volume-4.yml`(形状の表示・除去の上限・視点・3D モデルとの同居・2D フロアマップ・確認・ツールチップ)。見本は `site-vantage/e2e/hide-volume.spec.ts`。形の表・判定の式・保存の検証・幾何の細部(自己交差の判定・高さの換算・頂点の上限・既定の名前の N)は単体試験(`test-unit/hide-volume.yml`)が持つ。
+ケースは `test-functional/hide-volume.yml`(効き目・入切・保存・枠線)と `test-functional/hide-volume-2.yml`(3D 表示で置いて整える操作)と `test-functional/hide-volume-3.yml`(縞の塗りと塗る範囲)と `test-functional/hide-volume-4.yml`(形状の表示・除去の上限・視点・3D モデルとの同居・2D フロアマップ・確認・ツールチップ)と `test-functional/hide-volume-5.yml`(立体の向き。FT-4820〜FT-4839)。見本は `site-vantage/e2e/hide-volume.spec.ts`。形の表・判定の式・保存の検証・幾何の細部(自己交差の判定・高さの換算・頂点の上限・既定の名前の N)は単体試験(`test-unit/hide-volume.yml`)が持つ。
 
 - 部屋: ドールハウス棟(§2.13。ID 150)と、2D フロアマップを使うケース(FT-4446)の地図棟(§2.12。ID 140)。どちらも部屋はサイト座標 x 50〜62・y 60〜68・z 0〜3 で、−x の壁(x 50)が緑、+x の壁(x 62)が赤、床(z 0)が灰。偽 IVION は `extraSites` に `dollhouseRoomSite()`(足場は `e2e/dollhouse.spec.ts`)か `panoMapSite()`(足場は `e2e/map-crop.spec.ts` の launch。`setSiteModel(140, mapSiteModel())` も呼ぶ)を足して立てる。地図棟の 2D フロアマップは口 F の open が真で maps + tiles が 1 以上になるまで待つ。
 - 手順 HR(部屋): 手順 L の後、F1 に手順 G。部屋のサイトを開いて落ち着くのを待ち、手順 RT で `hideVolume` を開く。`view-fit` を押し、視点の向きを上から(`view-orient-top`)にして落ち着くのを待つ。
 - 手順 HF(数える視点): `view-fit` を押して落ち着くのを待ってから数える。数え終えたら視点の向きを上からへ戻して落ち着くのを待つ。
 - 緑・赤の画素(§2.2 の色の画素の読み替え): 枠線の水色 (0, 229, 255)・マゼンタを壁の色に数えないよう、赤は R が G・B の 4 倍を超える画素、緑は G が R・B の 4 倍を超える画素で数える。
 - 口 HO・HS・HH・HG: レンダラの evaluate で `__siteVantageTestRenderer.hideVolume()` を読む(機能設計 §62.9)。
-  - 口 HO(枠線): `outlines`(描く順に立体ごとの id・segments(線分の数)・points(サイト座標)・color(水色かマゼンタ)・widthPx)と `preview`(`{id, segments, points, color, widthPx: {bottom, rest}}`。セッションの形を出していなければ null)。
-  - 口 HS(セッション): `session`(無ければ null)。`kind`(`create` / `edit`)・`targetId`・`placed`・`mode`(`move` / `rotate` / `relocate` / `shape` / `attributes`)・`space`(`site` / `object`)・`shape`(`rect` / `polygon` / 置く前は null)・`vertices`(サイト座標)・`bottom`・`top`・`name`・`selected`(選んだ頂点の番号か null)・`saveBlock`([保存]を押せない理由の名前 `notPlaced` / `invalidShape` / `nameEmpty` / `nameTooLong`。押せれば null)・`notice`(`intersect` / `vertexLimit` / `minVertices` か null)・`shortcutsEnabled`・`topFill`(上面を塗っているか)・`dragging`(`corner` / `vertex` / `mid` / `height` / `gizmo` か null)。矩形の中心は `vertices` の平均、幅・奥行は頂点 0→1・1→2 の長さ、向き θ は頂点 0 から頂点 1 への向きの角(+ は上から見て反時計回り)。
+  - 口 HO(枠線): `outlines`(描く順に立体ごとの id・segments(線分の数)・points(向きを掛けた底面の頂点、続いて上面の頂点のサイト座標 [x, y, z])・origin・orientationDeg・color(水色かマゼンタ)・widthPx)と `preview`(`{id, segments, points, origin, orientationDeg, color, widthPx: {bottom, rest}}`。セッションの形を出していなければ null)。
+  - 口 HS(セッション): `session`(無ければ null)。`kind`(`create` / `edit`)・`targetId`・`placed`・`mode`(`move` / `rotate` / `relocate` / `shape` / `attributes`)・`space`(`site` / `object`)・`shape`(`rect` / `polygon` / 置く前は null)・`origin`・`orientationDeg`・`vertices`・`bottom`・`top`(局所座標)・`points`(底面の頂点に続けて上面の頂点の、向きを掛けたサイト座標 [x, y, z])・`modelOrigin`・`boxCenter`(サイト座標)・`level`(「水平にする」の入切)・`name`・`selected`(選んだ頂点の番号か null)・`saveBlock`([保存]を押せない理由の名前 `notPlaced` / `invalidShape` / `nameEmpty` / `nameTooLong`。押せれば null)・`notice`(`intersect` / `vertexLimit` / `minVertices` か null)・`shortcutsEnabled`・`topFill`(上面を塗っているか)・`dragging`(`corner` / `vertex` / `mid` / `height` / `gizmo` か null)。底面が水平な立体(向きの X・Y の角が 0)では、サイト座標の頂点 sv = `points` の底面の頂点の x・y、底面 sb・上面 st = `points` の底面・上面の z と読む。矩形の中心は sv の平均、幅・奥行は頂点 0→1・1→2 の長さ、向き θ は頂点 0 から頂点 1 への向きの角(+ は上から見て反時計回り)。
   - 口 HH(ハンドル): `handles`(`[{kind, index, x, y, selected}]`。`kind` は `corner` / `vertex` / `mid` / `height`、x・y は `view-canvas` の左上からの px。形状編集でなければ空)。ケースの書き方は、矩形の角 `(−,−)`・`(+,−)`・`(+,+)`・`(−,+)` が corner の index 0〜3、「頂点 i」が vertex の index i、「中点 i」が mid の index i(頂点 i と i + 1 の間)、「高さ」が height。
-  - 口 HG(ギズモと姿): `gizmoHandles`(口 `model3d()` と同じ形。ケースの「ギズモの x」などは §2.19 の手順 PD の名前)・`plate`(基準面の板を出しているか)・`axes`(再配置の XYZ 軸を出しているか)・`hoverId`(ホバーの立体の ID)・`panel`(`{dock, x, y, width, embedHeight, shown}`。ケースの「姿」は `shown`(`float` / `embed` / 出していなければ null)、「窓の位置」は x・y(3D 表示の左上からの px))。
+  - 口 HG(ギズモと姿): `gizmoHandles`(口 `model3d()` と同じ形。ケースの「ギズモの x」などは §2.19 の手順 PD の名前)・`plate`(基準面の板を出しているか)・`axes`(再配置の XYZ 軸を出しているか)・`hoverId`(ホバーの立体の ID)・`proxy`(ギズモの代理の `{position, orientationDeg}` か null)・`panel`(`{dock, x, y, width, embedHeight, shown}`。ケースの「姿」は `shown`(`float` / `embed` / 出していなければ null)、「窓の位置」は x・y(3D 表示の左上からの px))。
 - 区画: data-testid は機能設計 §62.3 の表(行の除去 `hide-volume-toggle`・形状の表示 `hide-volume-outline-toggle`・知らせの行 `hide-volume-notice` など。押した状態は `aria-pressed`)。行の中の部品は `hide-volume-row` の中で引く。
 - ツールチップ: 引き金にポインタを載せて 1200 ms 待ち、`document.body` の `sv-tooltip-bubble` の文を読む(1 つずつ。読んだらポインタを外す)。押した直後のボタンはポインタが載ったままで pointerenter が来ないので、読む前にいったんポインタを外してから載せ直す。`title` 属性は使わない。
-- 判定 HW(立体を見る視点。機能設計 §62.3): 立体の箱(頂点の外接矩形 × 底面〜上面)の中心 C について、口 D の view の仰角が 45° の見下ろし(±0.5°)、C の project の px が view-canvas の中央(±2 px)、C と position の距離が 1 m 以上、箱の 8 隅の px がどれも view-canvas の中。「(向き)」とあれば、C から position への水平の向きが移る前と同じ(±0.5°)ことも見る。
+- 判定 HW(立体を見る視点。機能設計 §62.3): 立体の箱(立体の隅(下記)を全部包む、サイトの軸に沿った箱。回していない立体では頂点の外接矩形 × 底面〜上面)の中心 C について、口 D の view の仰角が 45° の見下ろし(±0.5°)、C の project の px が view-canvas の中央(±2 px)、C と position の距離が 1 m 以上、立体の隅の px がどれも view-canvas の中。「(向き)」とあれば、C から position への水平の向きが移る前と同じ(±0.5°)ことも見る。
 - 操作パネルの宿: 埋め込み `hide-volume-embed`(分割ハンドル `hide-volume-embed-split`。見出しの題 `hide-volume-ops-title`・フローティングにする `hide-volume-panel-float`・閉じる `hide-volume-ops-close`)と、窓 `hide-volume-floating`(`data-x`・`data-y` に位置。移動ハンドル `hide-volume-floating-head`・右パネルへ埋め込む `hide-volume-panel-dock`・閉じる `hide-volume-floating-close`)。ケースの「×」は出ている宿の閉じるボタン。
 - 操作パネルの中(宿の中で引く): ショートカット `hide-volume-mode-{move|rotate|relocate|shape|attributes}`(送り `hide-volume-mode-prev`・`-next`・`-expand`)、案内文 `hide-volume-guide`、座標系 `hide-volume-space-site`・`hide-volume-space-object`、移動 `hide-volume-move-step`(mm。10 cm は 100)・`hide-volume-move-preset`・`hide-volume-move-{x|y|z}-{plus|minus}`、回転 `hide-volume-rotate-step`(°)・`hide-volume-rotate-preset`・`hide-volume-rotate-{x|y|z}-{plus|minus}`、再配置 `hide-volume-reloc-limit-{vertical|horizontal}`・基準点 `hide-volume-reloc-pivot`(値は §2.19 の手順 PR と同じ `origin`・`top`・`bottom`・`pos-x`・`neg-x`・`pos-y`・`neg-y`)・水平にする `hide-volume-reloc-level`・選択面に合わせる `hide-volume-reloc-align`、選んだ点を削除 `hide-volume-delete-point`、領域をポリゴンにする `hide-volume-convert-polygon`、名前の欄 `hide-volume-name-input` と欄の下の文 `hide-volume-name-error`、知らせ `hide-volume-ops-notice`、下端 `hide-volume-cancel`・`hide-volume-save`。押せるかは `aria-disabled`、理由はツールチップで読む。
 - 手順 HA(p): 口 P の `project` で p を画面へ写し、その px で `pickAt` を読む(kind が cloud で p から 0.05 m 以内であること)。当たった点を q と控え、同じ px を右クリックして `view-menu-hide-volume` を押し、`session.placed` が真になるまで待つ。
 - 手順 HB(p): `hide-volume-add` を押して `session.placed` が偽になるまで待ち、p の px の `pickAt` で q を控え、同じ px を左クリック(押して動かさずに離す)して `session.placed` が真になるまで待つ。
-- q の矩形: `shape` が `rect` で、`vertices` が (qx − 1, qy − 1)・(qx + 1, qy − 1)・(qx + 1, qy + 1)・(qx − 1, qy + 1) の順、`bottom` qz、`top` qz + 1(±0.01 m)。
+- q の矩形: `shape` が `rect` で、sv が (qx − 1, qy − 1)・(qx + 1, qy − 1)・(qx + 1, qy + 1)・(qx − 1, qy + 1) の順、sb qz、st qz + 1(±0.01 m)。
 - 手順 HD(h, t[, 離さずに]): 口 HH の h(「ギズモの x」などは `gizmoHandles`)の px で左ボタンを押し、口 P の `project` で求めた t の px まで 10 回に分けて動かして離す。「離さずに」とあれば離さない。
-- 手順 HM(緑の壁を囲む): 手順 HA((50.5, 64, 0))、手順 HD((−,−), (qx − 1, 59.5, qz))、手順 HD((+,+), (qx + 1, 68.5, qz))。視点の向きを鳥瞰(`view-orient-bird`)にして落ち着くのを待ち、手順 HD(高さ, (qx, 64, 3.5))。口 HS の `vertices`・`bottom`・`top` を V0 と控えて `hide-volume-save` を押し、視点の向きを上からへ戻して落ち着くのを待つ。保存した行は除去・形状の表示とも切り。
+- 手順 HM(緑の壁を囲む): 手順 HA((50.5, 64, 0))、手順 HD((−,−), (qx − 1, 59.5, qz))、手順 HD((+,+), (qx + 1, 68.5, qz))。視点の向きを鳥瞰(`view-orient-bird`)にして落ち着くのを待ち、手順 HD(高さ, (qx, 64, 3.5))。口 HS の sv・sb・st を V0 と控えて `hide-volume-save` を押し、視点の向きを上からへ戻して落ち着くのを待つ。保存した行は除去・形状の表示とも切り。
 - 手順 HV(n, m): 手順 L の後に F1 に手順 G を行ってアプリを閉じ、settings.json の `hideVolumes` に F1・ドールハウス棟の行を置く。立体 i(0〜n − 1)は id `hv-e2e-<i>`・name `V<i>`・shape `rect`・vertices (51 + 0.15i, 61)・(51.1 + 0.15i, 61)・(51.1 + 0.15i, 61.1)・(51 + 0.15i, 61.1)・bottom 5・top 5.1・enabled は i < m。手順 L をやり直して手順 HR の残りを行う。
-- hideVolumes: `user-data` の settings.json の `hideVolumes`(インスタンスの ID・サイトの ID・立体の列の行。機能設計 §62.8)。「F1・ドールハウス棟の行」は `instances` の F1 の ID と ID 150 の行。
+- hideVolumes: `user-data` の settings.json の `hideVolumes`(インスタンスの ID・サイトの ID・立体の列の行。機能設計 §62.8)。「F1・ドールハウス棟の行」は `instances` の F1 の ID と ID 150 の行。立体の頂点・底面・上面をサイト座標の値(V0・q の矩形など)と比べるときは、隅(下記)で写した sv・sb・st で読む。
 - 手順 MW: 撤去した FT-4404 だけが使う(地図の立体の px。口 F の `drawn.hides` は今は無い)。
 - 塗り(FT-4430〜): トグル `hide-volume-fill`(`aria-pressed` が真 = 全面)。設定は settings.json の `panels.hideVolume.fill`。口 HL は `hideVolume().fill` の `mode`(`bottom` / `all`)と `faces`(項目ごとに `{id, preview, bottom, top, sides}`。`top` は `none` / `stripe` / `plain`(水色の面))。
 - 黄の画素は R と G がともに B より 40 以上大きい画素(枠線の赤・壁の緑・床の灰を数えない)、黒の縞の画素は黄でなく R・G・B の差が 30 以内で、輝度が手順 HY の外側の床の平均の 0.85 倍未満の画素。
 - 手順 HY(範囲): 範囲を口 P の `project` で px の多角形に写し、その中の `view-canvas` の画素を数える。「底面の内側」は底面の多角形を 0.1 m 内側へ縮めた範囲、「底面の外側」は 0.1〜0.4 m 外側の帯、「箱」は立体の 8 隅の px の凸包、「p の 0.4 m 角」は p を中心とする水平な 0.4 m 四方。
 - 手順 HU(p): 手順 HA(p) の後、`hide-volume-mode-move` で `hide-volume-move-step` を 100 にして `hide-volume-move-z-plus` を 1 回押し(底面 qz + 0.1)、`hide-volume-save` を押して行の `hide-volume-toggle` と `hide-volume-outline-toggle` を入れる。
+- 向きの語(FT-4820〜。機能設計 §62.15):
+  - R(a): `orientationDeg` a = [ax, ay, az] の回転 Rz(az)·Ry(ay)·Rx(ax)。Rx(θ) などは軸の正の側から見て反時計回りに θ 回す回転。「R が M」は 9 要素が ±0.001 で一致すること。
+  - 隅: 局所の点 p のサイト座標 origin + R(a)·p。底面の隅は局所の頂点 (x, y, bottom)、上面の隅は (x, y, top)。「立体の隅」は両方の全部。
+  - q の箱: 手順 HA の後の形。`origin` が q、`orientationDeg` が [0, 0, 0]、`vertices` が (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・`bottom` 0・`top` 1(±0.001)、`boxCenter` が q + (0, 0, 0.5)。
+  - 手順 HQ(ボタン, n[, site]): `hide-volume-mode-rotate` を押し、座標系(既定は `hide-volume-space-object`、site とあれば `hide-volume-space-site`)を押して、`hide-volume-rotate-<ボタン>`(`x-plus` など)を n 回押す。回転量は既定の 15°。
+  - 手順 HT(立体…): 手順 L の後に F1 に手順 G を行ってアプリを閉じ、settings.json の `hideVolumes` に F1・ドールハウス棟の行を置く(ほかの行は書かない)。立体は id `hv-t-<名前>`・name <名前>・`version` 2・`origin`・`orientationDeg`・shape・vertices(局所)・bottom・top・enabled をケースの値で書く。ケースが「版なし」と書いた立体は `version`・`origin`・`orientationDeg` を書かず、vertices・bottom・top をサイト座標で書く。手順 L をやり直して手順 HR の残りを行う。
+  - 丸めの確かめ: 「1e-6 の倍数」は値 × 10⁶ と最も近い整数の差が 0.001 以内(「1e-4 の倍数」は × 10⁴ で同じ)。
+  - 当たる / 当たらない(床の点 F): F の px の `pickAt` が kind cloud で F から 0.05 m 以内なら当たる、それ以外(null を含む)は当たらない。視点は上から。
+  - 範囲の画の比較: F を中心とする水平な 0.2 m 四方を手順 HY で写した px の多角形の中だけで、§2.2 の画の比較をする。
 
 ## 3. 方針
 

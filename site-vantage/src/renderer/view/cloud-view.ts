@@ -213,11 +213,6 @@ export class CloudView {
     return unionBoxes([...this.#trees.values()].map((t) => siteBox(t.contentBox, t.matrix)));
   }
 
-  /** 準備の済んだデータセットのうち隠していないものの外接箱の和(ビューの固定のサイドの中心。詳細設計 §60.4)。無ければ null。 */
-  visibleBounds(): Box3 | null {
-    return unionBoxes([...this.#trees.values()].filter((t) => !this.#hidden.has(t.dataset)).map((t) => siteBox(t.contentBox, t.matrix)));
-  }
-
   /** 点の大きさ(共有の uniform を書き換えるだけ。選び直さない)。 */
   setPointSize(px: number): void {
     this.#uniforms.uFixedPx.value = px;

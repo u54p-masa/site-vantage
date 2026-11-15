@@ -27,7 +27,7 @@ import { VIEW_TRANSITION_MS, interpolateCamera, orbitPan, orbitPanMetersPerPx, o
 import { CLICK_MOVE_PX, POI_CLICK_SLOP_PX, POI_FOCUS_MS } from './constants.ts';
 import { focusStep } from './poi-pick.ts';
 import type { ViewEngine } from './view-engine.ts';
-import { flatMoveByKeys, flatPan, flatWheel, isFlatLock, lockDragKind, sideRotate, type ViewLock } from './view-lock.ts';
+import { flatPan, flatWheel, isFlatLock, isOrbitLock, lockDragKind, lockRotate, lockTransitKind, type ViewLock } from './view-lock.ts';
 
 /**
  * ドラッグでないポインタの知らせ(詳細設計 §9.4.6)。hover はドラッグでない移動、leave は外れた・ドラッグ・ホイールの間、
@@ -57,6 +57,8 @@ export interface CloudNavigatorDeps {
   readonly pointerClaim?: PointerClaim;
   /** ドラッグでないポインタの移動・クリック・Escape(POI の当たり判定)。 */
   pointer?(note: PointerNote): void;
+  /** 飛ぶ操作でビューの固定が解けた(固定は none にした後)。操作の種類の戻し方と固定の変化の知らせは持ち主が受け持つ(詳細設計 §60.3)。 */
+  lockReleased?(): void;
 }
 
 /** 押下の修飾キー(Ctrl は Ctrl か Meta)。 */
@@ -374,8 +376,8 @@ export class CloudNavigator {
       this.#claimed = true;
       return;
     }
-    // 固定の間はトップ・ボトムが平行移動だけ、サイドが回すだけ(詳細設計 §60.3)。
-    const kind = lockDragKind(dragKind(button, mods, orbit === null ? 'firstPerson' : 'orbit'), this.#lock);
+    // 固定の間はトップ・ボトムが平行移動だけ、サイド・バードが Alt の無い回り込みだけ(詳細設計 §60.3)。
+    const kind = lockDragKind(dragKind(button, mods, orbit === null ? 'firstPerson' : 'orbit'), this.#lock, info.alt);
     if (kind === null) return;
     const now = this.#deps.now();
     this.#drag = {
@@ -419,7 +421,7 @@ export class CloudNavigator {
     // オービットは慣性を持たない。
     if (d.startOrbit !== null) {
       const width = this.#deps.size().width;
-      const orbit = d.kind === 'orbit' ? (this.#lock === 'side' ? sideRotate(d.startOrbit, dx, width) : orbitRotate(d.startOrbit, dx, dy, width)) : orbitPan(d.startOrbit, dx, dy, d.mPerPx);
+      const orbit = d.kind === 'orbit' ? (isOrbitLock(this.#lock) ? lockRotate(d.startOrbit, dx, width) : orbitRotate(d.startOrbit, dx, dy, width)) : orbitPan(d.startOrbit, dx, dy, d.mPerPx);
       this.#applyState({ kind: 'orbit', orbit }, true);
       return;
     }
@@ -487,13 +489,36 @@ export class CloudNavigator {
     });
   }
 
+  /**
+   * 飛ぶ操作の共通の入口(詳細設計 §60.3、機能設計 §60.11)。視点を飛ばす口はどれも先にこれを通す。固定なしは target のまま、
+   * トップ・ボトムは今のカメラの向き・高さ・画角のまま水平だけを target にしたカメラ、サイド・バードは位置の差が 1 mm 以下なら null(何もしない)、
+   * 超えれば固定を解いて lockReleased を呼んでから target を返す。視点が無ければ target のまま。
+   */
+  lockTransit(target: CloudCamera): CloudCamera | null {
+    const cam = this.#cam;
+    if (cam === null) return target;
+    switch (lockTransitKind(this.#lock, cam.position, target.position)) {
+      case 'free':
+        return target;
+      case 'flat':
+        return { ...cam, position: [target.position[0], target.position[1], cam.position[2]] };
+      case 'stay':
+        return null;
+      case 'release':
+        this.setViewLock('none');
+        this.#deps.lockReleased?.();
+        return target;
+    }
+  }
+
   /** 位置だけを 500 ms で移す(緩急は 3 次の ease-out。詳細設計 §9.4.7)。押下・ホイール・移動のキーで止まる。各段は利用者の操作として数える。視点が無ければ何もしない。 */
   flyTo(target: CloudCamera): void {
+    // 固定の扱いは共通の入口で決める(詳細設計 §60.3)。今の位置と状態はその後に読む(解除の口が状態を替えることがあるため)。
+    const next = this.lockTransit(target);
+    if (next === null) return;
+    target = next;
     const from = this.#cam;
     const state = this.#state;
-    // 固定の間(詳細設計 §60.3): サイドは飛ばない。トップ・ボトムは向きと高さを保って行き先の水平の位置へ動く。
-    if (this.#lock === 'side') return;
-    if (isFlatLock(this.#lock) && from !== null) target = { ...from, position: [target.position[0], target.position[1], from.position[2]] };
     // 下からも見られるオービット(クロップのオービット・向きのボタンで置いたもの)は、行き先の視点を通るオービットへ動かす(詳細設計 §45.5)。
     if (from !== null && state?.kind === 'orbit' && state.orbit.pitchMax !== undefined) {
       this.setOrbit(orbitThrough(target, state.orbit.distance, state.orbit.pitchMax), true);
@@ -620,6 +645,8 @@ export class CloudNavigator {
       return false;
     }
     if (!isMoveKey(e.code) || !this.#accepted(e)) return false;
+    // 固定の間は移動のキーを受けない(既定の動作も止めない。詳細設計 §60.3)。
+    if (this.#lock !== 'none') return false;
     e.preventDefault();
     this.#motion = null;
     this.#endTransition();
@@ -652,8 +679,7 @@ export class CloudNavigator {
       }
       const dt = Math.min(MOVE_KEY_MAX_DT, now - this.#lastKeyTime);
       this.#lastKeyTime = now;
-      const lock = this.#lock;
-      this.#applyFirstPerson(isFlatLock(lock) ? flatMoveByKeys(cam, lock, this.#keys, this.#fast, dt, this.#deps.moveSpeed()) : moveByKeys(cam, this.#keys, this.#fast, dt, this.#deps.moveSpeed()), true);
+      this.#applyFirstPerson(moveByKeys(cam, this.#keys, this.#fast, dt, this.#deps.moveSpeed()), true);
       return true;
     });
   }

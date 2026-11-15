@@ -21,6 +21,9 @@ const flush = async (): Promise<void> => {
 const vol = (id: string, name: string, enabled = true, shape: 'rect' | 'polygon' = 'polygon', top = 3): HideVolume => ({
   id,
   name,
+  version: 2,
+  origin: [0, 0, 0],
+  orientationDeg: [0, 0, 0],
   shape,
   vertices: [
     [0, 0],
@@ -101,14 +104,19 @@ describe('UT-6858 follow・startCreate(null) → place → save で除去 OFF・
     h.hide.place([10, 20, 3]);
     expect(h.hide.placing()).toBe(false);
     const shape = h.hide.session()!.shape!;
-    expect(shape.kind).toBe('rect');
-    expect(shape.vertices).toEqual([
-      [9, 19],
-      [11, 19],
-      [11, 21],
-      [9, 21],
-    ]);
-    expect([shape.bottom, shape.top]).toEqual([3, 4]);
+    expect(shape).toEqual({
+      kind: 'rect',
+      origin: [10, 20, 3],
+      orientationDeg: [0, 0, 0],
+      vertices: [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ],
+      bottom: 0,
+      top: 1,
+    });
     h.hide.place([0, 0, 0]);
     expect(h.hide.session()!.shape).toBe(shape);
     // d. 保存(除去 OFF・形状 非表示)
@@ -116,7 +124,7 @@ describe('UT-6858 follow・startCreate(null) → place → save で除去 OFF・
     await flush();
     const list = h.lastVolumes();
     expect(list).toHaveLength(2);
-    expect(list[1]).toMatchObject({ id: 'new1', shape: 'rect', enabled: false, name: 'スペースクリア 2' });
+    expect(list[1]).toMatchObject({ id: 'new1', version: 2, shape: 'rect', enabled: false, name: 'スペースクリア 2' });
     expect(h.hide.outlined().has('new1')).toBe(false);
     expect(h.hide.session()).toBeNull();
     expect(h.hide.editing()).toBe(false);
@@ -133,7 +141,7 @@ describe('UT-6859 startEdit・shapes・save・cancel', () => {
     expect(h.hide.shapes()).toHaveLength(0);
     const s = h.hide.session()!;
     expect(s).toMatchObject({ kind: 'edit', targetId: 'x', mode: 'shape', name: 'X' });
-    expect(s.shape).toEqual({ kind: 'polygon', vertices: vol('x', 'X').vertices, bottom: 0, top: 3 });
+    expect(s.shape).toEqual({ kind: 'polygon', origin: [0, 0, 0], orientationDeg: [0, 0, 0], vertices: vol('x', 'X').vertices, bottom: 0, top: 3 });
     expect(h.beforeStart).toHaveBeenCalledTimes(1);
     // b. 高さを 1〜4 にして保存すると同じ行を置き換えて入切を保つ
     h.hide.setShape({ ...s.shape!, bottom: 1, top: 4 });
@@ -165,7 +173,7 @@ describe('UT-6860 toggle・shapes・enabledCount・保存の失敗', () => {
     await flush();
     expect(h.lastVolumes().map((v) => v.enabled)).toEqual([false, true]);
     expect(h.hide.shapes()).toHaveLength(1);
-    expect(h.hide.shapes()[0]).toEqual({ vertices: vol('y', 'Y').vertices, bottom: 0, top: 3 });
+    expect(h.hide.shapes()[0]).toEqual({ origin: [0, 0, 0], orientationDeg: [0, 0, 0], vertices: vol('y', 'Y').vertices, bottom: 0, top: 3 });
     expect(h.hide.enabledCount()).toBe(1);
     h.hide.toggle('x', true);
     await flush();
@@ -286,13 +294,19 @@ describe('UT-7236 startCreate は beforeStart の後に既定の名前で追加�
     const s = h.hide.session()!;
     expect(s.name).toBe('スペースクリア 1');
     expect(h.hide.placing()).toBe(false);
-    expect(s.shape!.vertices).toEqual([
-      [0, 1],
-      [2, 1],
-      [2, 3],
-      [0, 3],
-    ]);
-    expect([s.shape!.bottom, s.shape!.top]).toEqual([3, 4]);
+    expect(s.shape).toEqual({
+      kind: 'rect',
+      origin: [1, 2, 3],
+      orientationDeg: [0, 0, 0],
+      vertices: [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ],
+      bottom: 0,
+      top: 1,
+    });
     // d. 置いた後の place は形を変えない
     h.hide.place([0, 0, 0]);
     expect(h.hide.session()!.shape).toBe(s.shape);
@@ -434,8 +448,8 @@ describe('UT-7239 サービスの遷移の口は純関数を当て、setShape �
     h.hide.toPolygon();
     h.hide.setMode('move');
     h.hide.nudgeMove('x', 1);
-    h.hide.nudgeRotate(1);
-    const expected = nudgeRotate(nudgeMove(setMode(toPolygon(startCreateSession('スペースクリア 1', [0, 0, 0])), 'move'), 'x', 1), 1);
+    h.hide.nudgeRotate('z', 1);
+    const expected = nudgeRotate(nudgeMove(setMode(toPolygon(startCreateSession('スペースクリア 1', [0, 0, 0])), 'move'), 'x', 1), 'z', 1);
     expect(h.hide.session()).toEqual(expected);
     // b
     const shape = h.hide.session()!.shape!;
@@ -450,7 +464,7 @@ describe('UT-7239 サービスの遷移の口は純関数を当て、setShape �
     expect(h.hide.session()!.shape!.vertices).toHaveLength(3);
     expect(h.hide.session()!.notice).toBe('minVertices');
     // d
-    expect(h.hide.shapes()).toEqual([{ vertices: vol('x', 'X').vertices, bottom: 0, top: 3 }]);
+    expect(h.hide.shapes()).toEqual([{ origin: [0, 0, 0], orientationDeg: [0, 0, 0], vertices: vol('x', 'X').vertices, bottom: 0, top: 3 }]);
     expect(h.hide.editing()).toBe(true);
     // 残りの口(名前・座標系・量・再配置)と知らせだけの reject
     h.hide.setName('名前');
@@ -533,14 +547,14 @@ describe('UT-7241 サービスのセッションの分岐', () => {
     const saves = h.saves();
     h.hide.cancel();
     h.hide.removeSelected();
-    h.hide.setShape({ kind: 'rect', vertices: [], bottom: 0, top: 1 }, null);
+    h.hide.setShape({ kind: 'rect', origin: [0, 0, 0], orientationDeg: [0, 0, 0], vertices: [], bottom: 0, top: 1 }, null);
     h.hide.reject('intersect');
     h.hide.setMode('move');
     expect(h.hide.session()).toBeNull();
     expect(h.saves()).toBe(saves);
     // 置く前の setShape は受けない
     h.hide.startCreate(null);
-    h.hide.setShape({ kind: 'rect', vertices: [], bottom: 0, top: 1 });
+    h.hide.setShape({ kind: 'rect', origin: [0, 0, 0], orientationDeg: [0, 0, 0], vertices: [], bottom: 0, top: 1 });
     expect(h.hide.session()!.shape).toBeNull();
     h.hide.cancel();
     // d. 頂点を選んでいない多角形の removeSelected

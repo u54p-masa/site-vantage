@@ -3,7 +3,8 @@ import { Scene } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type ClaimPress, CloudNavigator, type PointerClaim, type PointerNote, isPlainLeft, writeCloudCamera } from '../../../src/renderer/view/cloud-navigator.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
-import { interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
+import { interpolateCamera, orbitPan, orbitPanMetersPerPx, orbitRotate, orbitToCamera, orthoOrbitWheel, type OrbitState } from '../../../src/renderer/view/orbit-camera.ts';
+import { lockRotate, type ViewLock } from '../../../src/renderer/view/view-lock.ts';
 import { SiteViewController, type ViewEnginePort, combineClaims } from '../../../src/renderer/view/site-view-controller.ts';
 import { type MeasureCamera, MeasureController } from '../../../src/renderer/view/measure-controller.ts';
 import { queryAt } from './measure-fakes.ts';
@@ -11,7 +12,7 @@ import { FrameScheduler, ViewCameras, createViewCamera } from '../../../src/rend
 
 const CAM: CloudCamera = { position: [0, 0, 0], yaw: 0, pitch: 0, fov: 60 };
 
-function harness(claim?: PointerClaim) {
+function harness(claim?: PointerClaim, lockReleased?: () => void) {
   let now = 0;
   const pending: ((t: number) => void)[] = [];
   const frames = new FrameScheduler({ request: (cb) => pending.push(cb), cancel: () => undefined }, () => undefined);
@@ -28,6 +29,7 @@ function harness(claim?: PointerClaim) {
     orbitMaxDistance: () => 1000,
     changed: (_c, byUser) => changes.push(byUser),
     ...(claim === undefined ? {} : { pointerClaim: claim }),
+    ...(lockReleased === undefined ? {} : { lockReleased }),
   });
   const tick = (t: number) => {
     now = t;
@@ -1131,7 +1133,7 @@ describe('UT-5710 CloudNavigator.flyTo は pitchMax を持つオービットの�
 
 const TOP: CloudCamera = { position: [0, 0, 10], yaw: 0, pitch: -89.9, fov: 60 };
 
-describe('UT-6704 トップの固定の間は左・右・Shift + 左のドラッグが水平の平行移動で向きを変えず、ホイールは透視で鉛直・平行投影で見える高さ、移動のキーは水平だけ', () => {
+describe('UT-6704 トップの固定の間は左・右・Shift + 左のドラッグが水平の平行移動で向きを変えず慣性も無く、ホイールは透視で鉛直・平行投影で縮尺、移動のキーは受けない', () => {
   it('a. ドラッグ', () => {
     const h = harness();
     h.nav.set(TOP);
@@ -1168,17 +1170,17 @@ describe('UT-6704 トップの固定の間は左・右・Shift + 左のドラッ
     h.nav.setOrtho(false);
     h.nav.set(TOP);
     h.tick(0);
-    h.nav.keydown(key('KeyW'));
-    h.nav.keydown(key('KeyE'));
+    for (const code of ['KeyW', 'KeyE']) {
+      const prevent = vi.fn();
+      expect(h.nav.keydown(key(code, null, { preventDefault: prevent })), code).toBe(false);
+      expect(prevent).not.toHaveBeenCalled();
+    }
     h.tick(1000 / 60);
-    const k = h.nav.camera!.position;
-    expect(k[0]).toBeCloseTo(0.12, 9);
-    expect(k[1]).toBeCloseTo(0, 9);
-    expect(k[2]).toBe(10);
+    expect(h.nav.camera!.position).toEqual([0, 0, 10]);
   });
 });
 
-describe('UT-6705 サイドの固定の間は左ドラッグが方位だけを回し、平行移動と縦の動きは受けず、ホイールは距離、移動のキーと flyTo は受けない。トップの flyTo は水平だけ。clear で none', () => {
+describe('UT-6705 サイドの固定の間は左ドラッグが方位だけを回し、平行移動と縦の動きは受けず、ホイールは距離、移動のキーは受けない。トップの flyTo は向きと高さを保って水平だけ。clear で none', () => {
   it('a. ドラッグ b. ホイール c. キー', () => {
     const h = harness();
     const o: OrbitState = { target: [1, 2, 3], distance: 10, yaw: 30, pitch: 0, fov: 60 };
@@ -1203,9 +1205,8 @@ describe('UT-6705 サイドの固定の間は左ドラッグが方位だけを�
     h.nav.wheel(500, 250, -100);
     const w = h.nav.state;
     expect(w?.kind === 'orbit' ? w.orbit.distance : null).toBeCloseTo(9, 9);
-    expect(h.nav.keydown(key('KeyW'))).toBe(false);
     const before = h.nav.camera;
-    h.nav.flyTo({ position: [50, 50, 50], yaw: 0, pitch: 0, fov: 60 });
+    expect(h.nav.keydown(key('KeyW'))).toBe(false);
     h.tick(1000);
     expect(h.nav.camera).toBe(before);
   });
@@ -1216,8 +1217,153 @@ describe('UT-6705 サイドの固定の間は左ドラッグが方位だけを�
     h.nav.flyTo({ position: [5, 6, 1], yaw: 90, pitch: 0, fov: 60 });
     h.tick(10_000);
     expect(h.nav.camera).toEqual({ position: [5, 6, 10], yaw: 0, pitch: -89.9, fov: 60 });
+    expect(h.nav.viewLock).toBe('top');
     h.nav.clear();
     expect(h.nav.viewLock).toBe('none');
+  });
+});
+
+describe('UT-8610 4 つの固定の間は移動のキー W・A・S・D・Q・E の keydown が偽で preventDefault せず視点も動かず、入力欄のフォーカスの扱いは変わらず、解けば受ける', () => {
+  const states: Record<Exclude<ViewLock, 'none'>, () => { kind: 'fp'; cam: CloudCamera } | { kind: 'orbit'; orbit: OrbitState }> = {
+    top: () => ({ kind: 'fp', cam: TOP }),
+    bottom: () => ({ kind: 'fp', cam: { position: [0, 0, -10], yaw: 0, pitch: 89.9, fov: 60 } }),
+    side: () => ({ kind: 'orbit', orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: 0, fov: 60 } }),
+    bird: () => ({ kind: 'orbit', orbit: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -45, fov: 60 } }),
+  };
+  it('a. 4 つの固定で W・A・S・D・Q・E と Shift + W', () => {
+    for (const lock of ['top', 'bottom', 'side', 'bird'] as const) {
+      const h = harness();
+      const st = states[lock]();
+      if (st.kind === 'fp') h.nav.set(st.cam);
+      else h.nav.setOrbit(st.orbit, false);
+      h.nav.setViewLock(lock);
+      const cam = h.nav.camera;
+      const state = h.nav.state;
+      h.tick(0);
+      for (const [code, shift] of [['KeyW', false], ['KeyA', false], ['KeyS', false], ['KeyD', false], ['KeyQ', false], ['KeyE', false], ['KeyW', true]] as const) {
+        const prevent = vi.fn();
+        expect(h.nav.keydown(key(code, null, { shiftKey: shift, preventDefault: prevent })), `${lock} ${code}`).toBe(false);
+        expect(prevent, `${lock} ${code}`).not.toHaveBeenCalled();
+      }
+      for (let i = 1; i <= 10; i++) h.tick((i * 1000) / 60);
+      expect(h.nav.camera, lock).toBe(cam);
+      expect(h.nav.state, lock).toBe(state);
+    }
+  });
+  it('b. side の入力欄 c. 固定なしの入力欄 d. 解いた後', () => {
+    const input = { tagName: 'INPUT', type: 'text' };
+    const h = harness();
+    h.nav.set(CAM);
+    h.nav.setViewLock('side');
+    const p1 = vi.fn();
+    expect(h.nav.keydown(key('KeyW', input, { preventDefault: p1 }))).toBe(false);
+    expect(p1).not.toHaveBeenCalled();
+    h.nav.setViewLock('none');
+    const p2 = vi.fn();
+    expect(h.nav.keydown(key('KeyW', input, { preventDefault: p2 }))).toBe(false);
+    expect(p2).not.toHaveBeenCalled();
+    h.nav.setViewLock('side');
+    h.nav.setViewLock('none');
+    h.tick(0);
+    const p3 = vi.fn();
+    expect(h.nav.keydown(key('KeyW', null, { preventDefault: p3 }))).toBe(true);
+    expect(p3).toHaveBeenCalled();
+    h.tick(1000 / 60);
+    expect(h.nav.camera!.position[0]).toBeGreaterThan(0);
+  });
+});
+
+describe('UT-8611 バードの固定の間は Alt の無い左ドラッグの横の動きだけが方位を回して仰角 −45° と注視点を保ち、Alt + 左・Shift + 左・Ctrl + 左・右は受けず、ホイールは仰角を保って距離か縮尺を替える', () => {
+  const BIRD: OrbitState = { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -45, fov: 60 };
+  it('a. 左ドラッグ b. 受けないドラッグ', () => {
+    const h = harness();
+    h.nav.setOrbit(BIRD, false);
+    h.nav.setViewLock('bird');
+    h.nav.down(500, 250, 0, {});
+    h.nav.move(600, 330);
+    h.nav.up(600, 330);
+    expect(h.nav.state).toEqual({ kind: 'orbit', orbit: lockRotate(BIRD, 100, 1000) });
+    const turned = h.nav.state;
+    h.tick(1000);
+    expect(h.nav.state).toBe(turned);
+    for (const [button, mods] of [[0, { alt: true }], [0, { shift: true }], [0, { ctrl: true }], [2, {}]] as const) {
+      h.nav.down(500, 250, button, mods);
+      h.nav.move(600, 330);
+      h.nav.up(600, 330);
+      expect(h.nav.state, JSON.stringify([button, mods])).toBe(turned);
+    }
+  });
+  it('c. 透視のホイール d. 平行投影のホイール', () => {
+    const h = harness();
+    h.nav.setOrbit(BIRD, false);
+    h.nav.setViewLock('bird');
+    h.nav.wheel(500, 250, -100);
+    const w = h.nav.state;
+    expect(w?.kind).toBe('orbit');
+    if (w?.kind !== 'orbit') return;
+    expect(w.orbit.distance).toBeCloseTo(9, 9);
+    expect([w.orbit.pitch, w.orbit.target]).toEqual([-45, [1, 2, 3]]);
+    const o = harness();
+    o.nav.setOrbit(BIRD, false);
+    o.nav.setOrtho(true);
+    o.nav.setViewLock('bird');
+    o.nav.wheel(500, 250, -100);
+    const z = o.nav.state;
+    expect(z).toEqual({ kind: 'orbit', orbit: orthoOrbitWheel(BIRD, -100) });
+    expect(z?.kind === 'orbit' ? [z.orbit.pitch, z.orbit.target] : null).toEqual([-45, [1, 2, 3]]);
+  });
+});
+
+describe('UT-8612 飛ぶ操作の入口: サイド・バードで行き先が 1 mm を超えると固定を解いて lockReleased を 1 回呼んでから飛び、1 mm 以下は解かず動かず、トップ・ボトムは高さと向きを保つ水平のカメラ、固定なしはそのまま', () => {
+  const ORBITS: Record<'side' | 'bird', OrbitState> = {
+    side: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: 0, fov: 60 },
+    bird: { target: [1, 2, 3], distance: 10, yaw: 30, pitch: -45, fov: 60 },
+  };
+  const shifted = (cam: CloudCamera, d: readonly [number, number, number]): CloudCamera => ({ position: [cam.position[0] + d[0], cam.position[1] + d[1], cam.position[2] + d[2]], yaw: 90, pitch: 0, fov: 60 });
+  it('a. side と bird で解いて飛ぶ', () => {
+    for (const lock of ['side', 'bird'] as const) {
+      const seen: ViewLock[] = [];
+      const h = harness(undefined, () => seen.push(h.nav.viewLock));
+      h.nav.setOrbit(ORBITS[lock], false);
+      h.nav.setViewLock(lock);
+      const target = shifted(h.nav.camera!, [5, 0, 0]);
+      h.nav.flyTo(target);
+      h.tick(10_000);
+      expect(seen, lock).toEqual(['none']);
+      expect(h.nav.viewLock).toBe('none');
+      const free = harness();
+      free.nav.setOrbit(ORBITS[lock], false);
+      free.nav.flyTo(target);
+      free.tick(10_000);
+      expect(h.nav.camera, lock).toEqual(free.nav.camera);
+    }
+  });
+  it('b. side で 1 mm と 1.1 mm', () => {
+    let calls = 0;
+    const h = harness(undefined, () => calls++);
+    h.nav.setOrbit(ORBITS.side, false);
+    h.nav.setViewLock('side');
+    const cam = h.nav.camera!;
+    h.nav.flyTo(shifted(cam, [0.001, 0, 0]));
+    h.tick(10_000);
+    expect(calls).toBe(0);
+    expect(h.nav.viewLock).toBe('side');
+    expect(h.nav.camera).toBe(cam);
+    h.nav.flyTo(shifted(cam, [0.0011, 0, 0]));
+    h.tick(20_000);
+    expect(calls).toBe(1);
+    expect(h.nav.viewLock).toBe('none');
+    expect(h.nav.camera).not.toEqual(cam);
+  });
+  it('c. top の lockTransit d. 固定なしの lockTransit', () => {
+    const h = harness();
+    h.nav.set(TOP);
+    h.nav.setViewLock('top');
+    const target: CloudCamera = { position: [5, 6, 1], yaw: 90, pitch: 0, fov: 60 };
+    expect(h.nav.lockTransit(target)).toEqual({ position: [5, 6, 10], yaw: 0, pitch: -89.9, fov: 60 });
+    expect(h.nav.viewLock).toBe('top');
+    h.nav.setViewLock('none');
+    expect(h.nav.lockTransit(target)).toBe(target);
   });
 });
 

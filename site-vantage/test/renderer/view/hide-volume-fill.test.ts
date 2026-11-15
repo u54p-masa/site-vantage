@@ -20,9 +20,11 @@ import type { HideClipPlane } from '../../../src/renderer/view/hide-volume.ts';
 import type { Vec2 } from '../../../src/renderer/volume/polygon.ts';
 
 const T = 0.4 * Math.SQRT2;
-const S = { vertices: [[1, 1], [3, 1], [3, 3], [1, 3]] as Vec2[], bottom: 1, top: 3 };
+/** 姿勢 0(単体試験仕様の各パーツの先頭の注記: 姿勢を書かない形は基準の点 (0, 0, 0)・向き 0)。 */
+const P0 = { origin: [0, 0, 0] as const, orientationDeg: [0, 0, 0] as const };
+const S = { ...P0, vertices: [[1, 1], [3, 1], [3, 3], [1, 3]] as Vec2[], bottom: 1, top: 3 };
 const R: Vec2[] = [[0, 0], [3, 0], [3, 1], [0, 1]];
-const L = { vertices: [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]] as Vec2[], bottom: 0, top: 1 };
+const L = { ...P0, vertices: [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]] as Vec2[], bottom: 0, top: 1 };
 const EPS = 1e-6;
 
 type Call = readonly [string, ...unknown[]];
@@ -170,7 +172,7 @@ describe('UT-7253 縞の描き方と原点の分岐: 区間のループの端・
   });
 });
 
-describe('UT-7254 hideFillFaces は底面のみで、多角形を三角形に分けて底面の高さに置き、UV をサイトの X・Y から位相の原点を引いた m にし、上面と側面を作らない', () => {
+describe('UT-7254 hideFillFaces は底面のみで、多角形を三角形に分けて底面の高さに置き、UV を局所の x・y と基準の点の位相の m にして群の原点によらず、上面と側面を作らない', () => {
   it('UT-7254 a. 原点 (0, 0, 0)', () => {
     const f = hideFillFaces(S, 'bottom', [0, 0, 0]);
     expect(f.bottom!.positions).toHaveLength(18);
@@ -188,9 +190,10 @@ describe('UT-7254 hideFillFaces は底面のみで、多角形を三角形に分
     const f = hideFillFaces(S, 'bottom', [1, 1, 0.5]);
     const ps = triples(f.bottom!.positions);
     expect(new Set(ps.map((p) => `${p[0]},${p[1]},${p[2]}`))).toEqual(new Set(['0,0,0.5', '2,0,0.5', '2,2,0.5', '0,2,0.5']));
+    // UV は局所の x・y と姿勢だけで決まり、群の原点によらない(a と同じ (x, y)。§62.24.3)。
     pairs(f.bottom!.uvs).forEach((uv, i) => {
-      expect(close(uv[0]!, ps[i]![0]! + 1 - T)).toBe(true);
-      expect(close(uv[1]!, ps[i]![1]! + 1 - T)).toBe(true);
+      expect(close(uv[0]!, ps[i]![0]! + 1)).toBe(true);
+      expect(close(uv[1]!, ps[i]![1]! + 1)).toBe(true);
     });
   });
 });
@@ -273,7 +276,7 @@ describe('UT-7258 面の境界: 長さ 0 の辺・3 頂点未満・高さ 0・�
     ]);
   });
   it('UT-7258 b. 2 頂点は全部 null', () => {
-    expect(hideFillFaces({ vertices: [[0, 0], [1, 0]], bottom: 0, top: 1 }, 'all', [0, 0, 0])).toEqual({ bottom: null, top: null, sides: null, sideCount: 0 });
+    expect(hideFillFaces({ ...P0, vertices: [[0, 0], [1, 0]], bottom: 0, top: 1 }, 'all', [0, 0, 0])).toEqual({ bottom: null, top: null, sides: null, sideCount: 0 });
   });
   it('UT-7258 c. 高さ 0 は全面でも上面と側面を作らない', () => {
     const f = hideFillFaces({ ...S, top: 1 }, 'all', [0, 0, 0]);
@@ -284,7 +287,7 @@ describe('UT-7258 面の境界: 長さ 0 の辺・3 頂点未満・高さ 0・�
   });
   it('UT-7258 d. 65 角形は先頭の 64 頂点だけを使う', () => {
     const v = regular(65);
-    const f = hideFillFaces({ vertices: v, bottom: 0, top: 1 }, 'all', [0, 0, 0]);
+    const f = hideFillFaces({ ...P0, vertices: v, bottom: 0, top: 1 }, 'all', [0, 0, 0]);
     expect(f.bottom!.positions.length / 9).toBe(62);
     expect(f.sideCount).toBe(64);
     const [x65, y65] = v[64]!;
@@ -292,7 +295,7 @@ describe('UT-7258 面の境界: 長さ 0 の辺・3 頂点未満・高さ 0・�
     expect(used.some((p) => close(p[0]!, x65) && close(p[1]!, y65))).toBe(false);
   });
   it('UT-7258 e. 自己交差でも例外にしない', () => {
-    expect(() => hideFillFaces({ vertices: [[0, 0], [2, 2], [2, 0], [0, 2]], bottom: 0, top: 1 }, 'all', [0, 0, 0])).not.toThrow();
+    expect(() => hideFillFaces({ ...P0, vertices: [[0, 0], [2, 2], [2, 0], [0, 2]], bottom: 0, top: 1 }, 'all', [0, 0, 0])).not.toThrow();
   });
 });
 
@@ -321,10 +324,10 @@ describe('UT-7259 面の分岐: 範囲 × 高さ・三角形 0 枚・向き・�
     expect(a.uvs).toEqual(b.uvs);
   });
   it('UT-7259 e. 64 頂点ちょうどと 65 頂点', () => {
-    const f64 = hideFillFaces({ vertices: regular(64), bottom: 0, top: 1 }, 'all', [0, 0, 0]);
+    const f64 = hideFillFaces({ ...P0, vertices: regular(64), bottom: 0, top: 1 }, 'all', [0, 0, 0]);
     const v65 = regular(65);
-    const f65 = hideFillFaces({ vertices: v65, bottom: 0, top: 1 }, 'all', [0, 0, 0]);
-    const head = hideFillFaces({ vertices: v65.slice(0, 64), bottom: 0, top: 1 }, 'all', [0, 0, 0]);
+    const f65 = hideFillFaces({ ...P0, vertices: v65, bottom: 0, top: 1 }, 'all', [0, 0, 0]);
+    const head = hideFillFaces({ ...P0, vertices: v65.slice(0, 64), bottom: 0, top: 1 }, 'all', [0, 0, 0]);
     expect(f64.sideCount).toBe(64);
     expect(f64.bottom!.positions.length / 9).toBe(62);
     expect(f65.sideCount).toBe(64);
@@ -332,13 +335,13 @@ describe('UT-7259 面の分岐: 範囲 × 高さ・三角形 0 枚・向き・�
   });
   it('UT-7259 f. hideSideFaces は 3 頂点未満で空、全面でも辺が全部長さ 0 なら側面の配列は null', () => {
     expect(hideSideFaces([[0, 0], [1, 0]], 0, 1)).toEqual({ positions: [], uvs: [], count: 0 });
-    const f = hideFillFaces({ vertices: [[1, 1], [1, 1], [1, 1]], bottom: 0, top: 1 }, 'all', [0, 0, 0]);
+    const f = hideFillFaces({ ...P0, vertices: [[1, 1], [1, 1], [1, 1]], bottom: 0, top: 1 }, 'all', [0, 0, 0]);
     expect(f.sideCount).toBe(0);
     expect(f.sides).toBeNull();
   });
 });
 
-const Q = { vertices: [[0, 0], [2, 0], [2, 2], [0, 2]] as Vec2[], bottom: 0, top: 1 };
+const Q = { ...P0, vertices: [[0, 0], [2, 0], [2, 2], [0, 2]] as Vec2[], bottom: 0, top: 1 };
 const clipped = (planes: HideClipPlane[]): boolean => hideFillClipped(Q, planes);
 
 describe('UT-7276 hideFillClipped はどれか 1 枚の平面の残さない側に底面と上面の頂点が全部入るときだけ真', () => {
@@ -389,6 +392,6 @@ describe('UT-7279 切り取りの数え方の分岐: 平面のループの 1 枚
     expect(clipped([[0, 0, -1, 0.5]])).toBe(false);
   });
   it('UT-7279 f. 頂点が無い項目は数えないことにしない(偽)', () => {
-    expect(hideFillClipped({ vertices: [], bottom: 0, top: 1 }, [[1, 0, 0, -5]])).toBe(false);
+    expect(hideFillClipped({ ...P0, vertices: [], bottom: 0, top: 1 }, [[1, 0, 0, -5]])).toBe(false);
   });
 });

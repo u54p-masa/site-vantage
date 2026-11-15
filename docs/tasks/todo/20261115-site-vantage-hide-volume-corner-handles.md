@@ -18,7 +18,7 @@ flow:
 
 方針(2026-11-15 ユーザー決定): main の mmview2 で行った UI・ロジックの改修を site-vantage にも取り込む。mmview2 と挙動が違うところは **mmview2 に合わせる**。IVION の Web/クラウド・SDK の内部・テナント設定・ビルドプロファイルに依るものは取り込まない。
 
-mmview2 の pchv-ui-02(4267ec61c・e5e4fad20、機能設計 §2.20)。前提: [20261115-site-vantage-hide-volume-orientation](20261115-site-vantage-hide-volume-orientation.md)。
+mmview2 の pchv-ui-02(4267ec61c・e5e4fad20、機能設計 §2.20)。前提: [20261115-site-vantage-hide-volume-orientation](../doing/20261115-site-vantage-hide-volume-orientation.md)。
 
 - ハンドルを水色の丸 16 px にそろえて上の面にも出す。中点は不透明度 0.4。隅に載せると垂直変形(紫、30 px)と回転(橙、58 px)の取っ手が出て、外れても 1 秒は残る。上面の高さの箱のハンドルは無くす。
 - site-vantage の今: 角は四角 12 px で高さの箱がある。

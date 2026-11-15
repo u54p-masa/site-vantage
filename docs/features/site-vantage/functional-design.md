@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-09
+updated: 2026-11-15
 ---
 
 # 機能設計書 — SiteVantage — IVION のサイトの点群表示
@@ -50,9 +50,9 @@ updated: 2026-11-09
 | 57. 左パネルの選択と開く・情報のサブパネル | [functional-design/left-select.md](functional-design/left-select.md) |
 | 58. 中央パネルの分割レイアウトとペインの選択 | [functional-design/center-layout.md](functional-design/center-layout.md) |
 | 59. トップバーの利用者名とユーザーメニュー | [functional-design/top-bar.md](functional-design/top-bar.md) |
-| 60. ビューの固定(トップ・ボトム・サイド) | [functional-design/view-lock.md](functional-design/view-lock.md) |
+| 60. ビューの固定(トップ・ボトム・サイド・バード) | [functional-design/view-lock.md](functional-design/view-lock.md) |
 | 61. 3D モデルと点群の干渉チェック | [functional-design/model-collision.md](functional-design/model-collision.md) |
-| 62. スペースクリア(立体の中の点群を描かない) | [functional-design/hide-volume.md](functional-design/hide-volume.md)・[functional-design/hide-volume-session.md](functional-design/hide-volume-session.md)(§62.4)・[functional-design/hide-volume-3d.md](functional-design/hide-volume-3d.md)(§62.14) |
+| 62. スペースクリア(立体の中の点群を描かない) | [functional-design/hide-volume.md](functional-design/hide-volume.md)・[functional-design/hide-volume-session.md](functional-design/hide-volume-session.md)(§62.4)・[functional-design/hide-volume-3d.md](functional-design/hide-volume-3d.md)(§62.14)・[functional-design/hide-volume-orientation.md](functional-design/hide-volume-orientation.md)(§62.15) |
 | 63. プロジェクトエクスプローラー | [functional-design/project-explorer.md](functional-design/project-explorer.md) |
 | 64. 3D モデルの操作パネルの切り離し | [functional-design/model3d-floating.md](functional-design/model3d-floating.md) |
 | 65. 3D モデルの簡易物理 | [functional-design/model-physics.md](functional-design/model-physics.md) |

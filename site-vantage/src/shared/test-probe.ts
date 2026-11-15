@@ -458,11 +458,13 @@ export function parseCadConvertProbe(value: unknown): CadConvertProbe | null {
 
 export const RENDERER_HIDE_VOLUME_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.hideVolume?.() ?? null';
 
-/** 3D 表示の枠線の項目 1 つ(描く順)。id は新しい下書きなら null、points は底面の多角形の頂点・続いて上面の多角形の頂点のサイト座標。 */
+/** 3D 表示の枠線の項目 1 つ(描く順)。id は新しい下書きなら null、points は底面の多角形の頂点・続いて上面の多角形の頂点の、向きを掛けたサイト座標。origin・orientationDeg は姿勢(§62.25.2)。 */
 export interface HideOutlineProbe {
   readonly id: string | null;
   readonly segments: number;
   readonly points: readonly (readonly [number, number, number])[];
+  readonly origin: readonly [number, number, number];
+  readonly orientationDeg: readonly [number, number, number];
   readonly color: number;
   readonly widthPx: number;
 }
@@ -472,6 +474,8 @@ export interface HidePreviewProbeValue {
   readonly id: string | null;
   readonly segments: number;
   readonly points: readonly (readonly [number, number, number])[];
+  readonly origin: readonly [number, number, number];
+  readonly orientationDeg: readonly [number, number, number];
   readonly color: number;
   readonly widthPx: { readonly bottom: number; readonly rest: number };
 }
@@ -491,10 +495,21 @@ export interface HideSessionProbe {
   readonly mode: (typeof HIDE_PROBE_MODES)[number];
   readonly space: 'site' | 'object';
   readonly shape: 'rect' | 'polygon' | null;
-  /** サイト座標の x・y(置く前は空)。 */
+  /** 姿勢(置く前は null)。 */
+  readonly origin: readonly [number, number, number] | null;
+  readonly orientationDeg: readonly [number, number, number] | null;
+  /** 局所の x・y(置く前は空)。 */
   readonly vertices: readonly (readonly [number, number])[];
+  /** 局所の Z(置く前は null)。 */
   readonly bottom: number | null;
   readonly top: number | null;
+  /** 底面の多角形の頂点、続いて上面の多角形の頂点の、向きを掛けたサイト座標(置く前は空)。 */
+  readonly points: readonly (readonly [number, number, number])[];
+  /** モデル原点・箱の中心のサイト座標(置く前は null)。 */
+  readonly modelOrigin: readonly [number, number, number] | null;
+  readonly boxCenter: readonly [number, number, number] | null;
+  /** 再配置の「水平にする」の入切。 */
+  readonly level: boolean;
   readonly name: string;
   readonly selected: number | null;
   readonly saveBlock: (typeof HIDE_PROBE_SAVE_BLOCKS)[number] | null;
@@ -546,8 +561,8 @@ export interface HideVolumeProbe {
   readonly session: HideSessionProbe | null;
   readonly handles: readonly HideHandleProbeValue[];
   readonly gizmoHandles: readonly { readonly name: string; readonly x: number; readonly y: number }[];
-  /** ギズモを付けている間の代理の姿勢(付けていなければ null)。 */
-  readonly proxy: { readonly position: readonly [number, number, number]; readonly deg: number } | null;
+  /** ギズモを付けている間の代理の姿勢(位置は移動でモデル原点・回転で箱の中心。付けていなければ null)。 */
+  readonly proxy: { readonly position: readonly [number, number, number]; readonly orientationDeg: readonly [number, number, number] } | null;
   readonly plate: boolean;
   /** 再配置の XYZ 軸を出しているか。 */
   readonly axes: boolean;
@@ -561,11 +576,11 @@ export interface HideVolumeRendererProbe {
   hideVolume(): HideVolumeProbe | null;
 }
 
-const OUTLINE_KEYS = ['id', 'segments', 'points', 'color', 'widthPx'] as const;
+const OUTLINE_KEYS = ['id', 'segments', 'points', 'origin', 'orientationDeg', 'color', 'widthPx'] as const;
 const PROBE_KEYS = ['outlines', 'preview', 'session', 'handles', 'gizmoHandles', 'proxy', 'plate', 'axes', 'hoverId', 'panel', 'fill'] as const;
 const FILL_FACE_KEYS = ['id', 'preview', 'bottom', 'top', 'sides'] as const;
-const PREVIEW_KEYS = ['id', 'segments', 'points', 'color', 'widthPx'] as const;
-const SESSION_KEYS = ['kind', 'targetId', 'placed', 'mode', 'space', 'shape', 'vertices', 'bottom', 'top', 'name', 'selected', 'saveBlock', 'notice', 'shortcutsEnabled', 'topFill', 'dragging'] as const;
+const PREVIEW_KEYS = ['id', 'segments', 'points', 'origin', 'orientationDeg', 'color', 'widthPx'] as const;
+const SESSION_KEYS = ['kind', 'targetId', 'placed', 'mode', 'space', 'shape', 'origin', 'orientationDeg', 'vertices', 'bottom', 'top', 'points', 'modelOrigin', 'boxCenter', 'level', 'name', 'selected', 'saveBlock', 'notice', 'shortcutsEnabled', 'topFill', 'dragging'] as const;
 const HANDLE_KEYS = ['kind', 'index', 'x', 'y', 'selected'] as const;
 const PANEL_KEYS = ['dock', 'x', 'y', 'width', 'embedHeight', 'shown'] as const;
 
@@ -578,7 +593,9 @@ const probeRecord = (v: unknown, keys: readonly string[]): Record<string, unknow
 const probeFinite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const probeCount = (n: unknown): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0;
 const probeColor = (n: unknown): n is number => probeCount(n);
-const probePoints3 = (v: unknown): v is number[][] => Array.isArray(v) && v.every((p) => Array.isArray(p) && p.length === 3 && p.every(probeFinite));
+const probePoint3 = (p: unknown): p is [number, number, number] => Array.isArray(p) && p.length === 3 && p.every(probeFinite);
+const probePoints3 = (v: unknown): v is number[][] => Array.isArray(v) && v.every(probePoint3);
+const point3 = (p: readonly number[]): readonly [number, number, number] => [p[0]!, p[1]!, p[2]!];
 const probeOneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v);
 const probeIdOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
 
@@ -586,12 +603,15 @@ function parseHideSessionProbe(v: unknown): HideSessionProbe | null | undefined 
   if (v === null) return null;
   const r = probeRecord(v, SESSION_KEYS);
   if (r === null) return undefined;
-  const { kind, targetId, placed, mode, space, shape, vertices, bottom, top, name, selected, saveBlock, notice, shortcutsEnabled, topFill, dragging } = r;
+  const { kind, targetId, placed, mode, space, shape, origin, orientationDeg, vertices, bottom, top, points, modelOrigin, boxCenter, level, name, selected, saveBlock, notice, shortcutsEnabled, topFill, dragging } = r;
   if (kind !== 'create' && kind !== 'edit') return undefined;
   if (!probeIdOrNull(targetId) || typeof placed !== 'boolean' || !probeOneOf(HIDE_PROBE_MODES, mode) || (space !== 'site' && space !== 'object')) return undefined;
   if (!(shape === null || shape === 'rect' || shape === 'polygon')) return undefined;
   if (!Array.isArray(vertices) || !vertices.every((p) => Array.isArray(p) && p.length === 2 && p.every(probeFinite))) return undefined;
   if (!(bottom === null || probeFinite(bottom)) || !(top === null || probeFinite(top)) || typeof name !== 'string' || !(selected === null || probeCount(selected))) return undefined;
+  // 姿勢・モデル原点・箱の中心は置いた後だけ値を持ち、置く前は null。
+  const poses = [origin, orientationDeg, modelOrigin, boxCenter];
+  if (!poses.every((x) => (placed ? probePoint3(x) : x === null)) || !probePoints3(points) || typeof level !== 'boolean') return undefined;
   if (!(saveBlock === null || probeOneOf(HIDE_PROBE_SAVE_BLOCKS, saveBlock)) || !(notice === null || probeOneOf(HIDE_PROBE_NOTICES, notice))) return undefined;
   if (typeof shortcutsEnabled !== 'boolean' || typeof topFill !== 'boolean' || !(dragging === null || probeOneOf(HIDE_PROBE_DRAGGING, dragging))) return undefined;
   return {
@@ -601,9 +621,15 @@ function parseHideSessionProbe(v: unknown): HideSessionProbe | null | undefined 
     mode,
     space,
     shape,
+    origin: origin === null ? null : point3(origin as number[]),
+    orientationDeg: orientationDeg === null ? null : point3(orientationDeg as number[]),
     vertices: (vertices as number[][]).map((p) => [p[0]!, p[1]!] as const),
     bottom,
     top,
+    points: points.map(point3),
+    modelOrigin: modelOrigin === null ? null : point3(modelOrigin as number[]),
+    boxCenter: boxCenter === null ? null : point3(boxCenter as number[]),
+    level,
     name,
     selected,
     saveBlock,
@@ -622,19 +648,19 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
   for (const o of v['outlines'] as unknown[]) {
     const r = probeRecord(o, OUTLINE_KEYS);
     if (r === null) return null;
-    const { id, segments, points, color, widthPx } = r;
-    if (!probeIdOrNull(id) || !probeCount(segments) || !probePoints3(points)) return null;
+    const { id, segments, points, origin, orientationDeg, color, widthPx } = r;
+    if (!probeIdOrNull(id) || !probeCount(segments) || !probePoints3(points) || !probePoint3(origin) || !probePoint3(orientationDeg)) return null;
     if (!probeColor(color) || !probeFinite(widthPx) || widthPx <= 0) return null;
-    outlines.push({ id, segments, points: points.map((p) => [p[0]!, p[1]!, p[2]!] as const), color, widthPx });
+    outlines.push({ id, segments, points: points.map(point3), origin: point3(origin), orientationDeg: point3(orientationDeg), color, widthPx });
   }
   let preview: HidePreviewProbeValue | null = null;
   if (v['preview'] !== null) {
     const r = probeRecord(v['preview'], PREVIEW_KEYS);
     if (r === null) return null;
-    const { id, segments, points, color, widthPx } = r;
+    const { id, segments, points, origin, orientationDeg, color, widthPx } = r;
     const w = probeRecord(widthPx, ['bottom', 'rest']);
-    if (!probeIdOrNull(id) || !probeCount(segments) || !probePoints3(points) || !probeColor(color) || w === null || !probeFinite(w['bottom']) || !probeFinite(w['rest'])) return null;
-    preview = { id, segments, points: points.map((p) => [p[0]!, p[1]!, p[2]!] as const), color, widthPx: { bottom: w['bottom'], rest: w['rest'] } };
+    if (!probeIdOrNull(id) || !probeCount(segments) || !probePoints3(points) || !probePoint3(origin) || !probePoint3(orientationDeg) || !probeColor(color) || w === null || !probeFinite(w['bottom']) || !probeFinite(w['rest'])) return null;
+    preview = { id, segments, points: points.map(point3), origin: point3(origin), orientationDeg: point3(orientationDeg), color, widthPx: { bottom: w['bottom'], rest: w['rest'] } };
   }
   const session = parseHideSessionProbe(v['session']);
   if (session === undefined) return null;
@@ -655,11 +681,9 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
   if (typeof plate !== 'boolean' || typeof axes !== 'boolean' || !probeIdOrNull(hoverId)) return null;
   let proxy: HideVolumeProbe['proxy'] = null;
   if (v['proxy'] !== null) {
-    const r = probeRecord(v['proxy'], ['position', 'deg']);
-    const pos = r?.['position'];
-    if (r === null || !Array.isArray(pos) || pos.length !== 3 || !pos.every(probeFinite) || !probeFinite(r['deg'])) return null;
-    const [px, py, pz] = pos as number[];
-    proxy = { position: [px!, py!, pz!], deg: r['deg'] };
+    const r = probeRecord(v['proxy'], ['position', 'orientationDeg']);
+    if (r === null || !probePoint3(r['position']) || !probePoint3(r['orientationDeg'])) return null;
+    proxy = { position: point3(r['position']), orientationDeg: point3(r['orientationDeg']) };
   }
   const p = probeRecord(v['panel'], PANEL_KEYS);
   if (p === null) return null;

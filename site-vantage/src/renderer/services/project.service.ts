@@ -29,6 +29,8 @@ export interface ProjectSources {
   nameOf(kind: RefItemKind, ref: string): string | null;
   /** 読み終えた一覧の ID の集合(読み終わる前・判定しない種類は null)。 */
   known(kind: RefItemKind): ReadonlySet<string> | null;
+  /** 選択中の 3D モデルの ID(詳細設計 §63.5.1。正は Model3dSceneService.selectedId)。 */
+  selectedModel(): string | null;
 }
 
 /** 他の機能の操作の口(詳細設計 §63.6)。 */
@@ -40,6 +42,8 @@ export interface ProjectActions {
   openSite(link: RelatedLink): Promise<boolean>;
   /** 選択中のインスタンス ID。 */
   instanceId(): string | null;
+  /** 3D モデルを選ぶ(null で外す)。一覧の pick と同じ口で、右パネルは出さない(詳細設計 §63.6)。 */
+  selectModel(id: string | null): void;
 }
 
 export interface ProjectServiceDeps {
@@ -71,10 +75,14 @@ export class ProjectService {
   #pending: RelatedLink | null = null;
   /** POI の一覧の基準(世代の最初の一覧で置く)。 */
   #poiBase: Set<number> | null = null;
+  /** 直前に見た 3D モデルの選択(選択が外れたときに「外れる前のモデル」を知るため。詳細設計 §63.5.1)。 */
+  #model: string | null = null;
 
   readonly doc = signal<ProjectDoc | null>(null);
   readonly state = signal<ProjectState>('closed');
   readonly selectedRow = signal<string | null>(null);
+  /** 選んだ行を見える位置へ入れる要求の通し番号(詳細設計 §63.5.1)。選んだ行が同じでも、連動で選ばれるたびに進む。 */
+  readonly revealSerial = signal(0);
   /** 直前に自動で入れたアイテム(機能設計 §63.3)。 */
   readonly lastIntake = signal<{ readonly itemId: string; readonly name: string } | null>(null);
   /** 「すでに入っています」の知らせ(区画に出す)。 */
@@ -144,15 +152,40 @@ export class ProjectService {
 
   // ---- 書き ----
 
-  /** 写しを替えて保存する(同じ文書なら何もしない)。 */
-  #apply(next: ProjectDoc): void {
-    if (next === this.doc()) return;
+  /**
+   * 写しを替えて保存する(同じ文書なら何もしない)。選んだプロジェクトが変わったら選択中のモデルの行を選び直し、
+   * 選んだ行が消えたら表示中の選択中のモデルの行へ移す(詳細設計 §63.5.1)。
+   */
+  #apply(input: ProjectDoc): void {
+    const prev = this.doc();
+    if (input === prev) return;
+    let next = input;
+    let reveal: string | null = null;
+    if (prev?.selectedProjectId !== next.selectedProjectId) {
+      // 選んだプロジェクトが変わった: 選択中のモデルの行が新しいプロジェクトにあれば、祖先を開いた文書を 1 回で保存してその行を選ぶ。
+      this.selectedRow.set(null);
+      const model = this.#deps.sources.selectedModel();
+      const item = model === null ? undefined : tree.modelItemIn(next, next.selectedProjectId, model);
+      if (item !== undefined) {
+        next = tree.expandTo(next, item.nodeId);
+        reveal = item.id;
+      }
+    }
     this.doc.set(next);
     const sel = this.selectedRow();
-    if (sel !== null && !next.nodes.some((n) => n.id === sel) && !next.items.some((i) => i.id === sel)) this.selectedRow.set(null);
+    if (sel !== null && !next.nodes.some((n) => n.id === sel) && !next.items.some((i) => i.id === sel)) {
+      // 選んだ行が消えた: 展開を変えず、表示中の選択中のモデルの行があればそれを選ぶ(見せる要求は出さない)。
+      const model = this.#deps.sources.selectedModel();
+      const row = model === null ? undefined : tree.treeRows(next, next.selectedProjectId).find((r) => r.type === 'item' && r.item.kind === 'model3d' && r.item.ref === model);
+      this.selectedRow.set(row?.id ?? null);
+    }
     const last = this.lastIntake();
     if (last !== null && !next.items.some((i) => i.id === last.itemId)) this.lastIntake.set(null);
     this.#save(next);
+    if (reveal !== null) {
+      this.selectedRow.set(reveal);
+      this.revealSerial.update((n) => n + 1);
+    }
   }
 
   #save(doc: ProjectDoc): void {
@@ -257,8 +290,47 @@ export class ProjectService {
     if (d !== null) this.#apply(tree.toggleExpanded(d, id));
   }
 
-  select(rowId: string | null): void {
+  /**
+   * 行のクリック(詳細設計 §63.5.1)。参照切れでない 3D モデルの行は選んだ行を先に置いてからそのモデルを選び、
+   * それ以外の行はモデルを選んでいれば外してから選んだ行を置く。文書に無い ID は無視する。どちらも見せる要求は出さない。
+   */
+  select(rowId: string): void {
+    const d = this.doc();
+    if (d === null) return;
+    const item = d.items.find((i) => i.id === rowId);
+    if (item === undefined && !d.nodes.some((n) => n.id === rowId)) return;
+    if (item !== undefined && item.kind === 'model3d' && !this.isBroken(item)) {
+      // 先に置くので、続いて来る modelSelectionChanged が見つける行は今の選んだ行と同じになり、往復が止まる。
+      this.selectedRow.set(rowId);
+      this.#deps.actions.selectModel(item.ref);
+      return;
+    }
+    if (this.#deps.sources.selectedModel() !== null) this.#deps.actions.selectModel(null);
     this.selectedRow.set(rowId);
+  }
+
+  /**
+   * 3D モデルの選択が変わった(app.config の effect が Model3dSceneService.selectedId を渡す。詳細設計 §63.5.1)。
+   * 選ばれたモデルの行が選んだプロジェクトにあれば祖先を開いてその行を選び、見せる要求を出す。外れたら、選んだ行がそのモデルの行なら外す。
+   */
+  modelSelectionChanged(id: string | null): void {
+    if (id === this.#model) return;
+    const before = this.#model;
+    // 文書が無い(閉じている・読み込み中)間も直前の値は追う(読み終えた後の「外れた」を正しく判断するため)。
+    this.#model = id;
+    const d = this.doc();
+    if (d === null) return;
+    if (id === null) {
+      const sel = this.selectedRow();
+      const item = sel === null ? undefined : d.items.find((i) => i.id === sel);
+      if (item !== undefined && item.kind === 'model3d' && item.ref === before) this.selectedRow.set(null);
+      return;
+    }
+    const item = tree.modelItemIn(d, d.selectedProjectId, id);
+    if (item === undefined) return;
+    this.#apply(tree.expandTo(d, item.nodeId));
+    this.selectedRow.set(item.id);
+    this.revealSerial.update((n) => n + 1);
   }
 
   /** ノードの道筋の文字(プロジェクト / フォルダ / …)。 */

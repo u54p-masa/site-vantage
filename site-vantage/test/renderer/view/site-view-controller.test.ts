@@ -18,9 +18,10 @@ import { FIT_YAW_DEG, farPlane, fitSphereView, fitView, unionBoxes } from '../..
 import { showBox } from '../../../src/renderer/view/ceiling.ts';
 import { depthSlab, slabDistance } from '../../../src/renderer/view/crop-mode.ts';
 import { boxCorners, fitBoxDistance, fitBoxView } from '../../../src/renderer/view/fit-box.ts';
-import { orbitKeeping, orbitView, orbitToCamera } from '../../../src/renderer/view/orbit-camera.ts';
+import { clampOrthoDistance, orbitKeeping, orbitMaxDistance, orbitView, orbitToCamera } from '../../../src/renderer/view/orbit-camera.ts';
+import { lockAheadCenter } from '../../../src/renderer/view/view-lock.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
-import { ORTHO_INITIAL_MPP, depthMatchingMpp, orthoDistanceMatching, viewDirection } from '../../../src/renderer/view/cloud-camera.ts';
+import { ORTHO_INITIAL_MPP, depthMatchingMpp, orthoDistanceMatching, orthoDistanceOf, viewDirection } from '../../../src/renderer/view/cloud-camera.ts';
 import { SiteViewController, type PoiPointerEvent, type SiteHideSession, type SiteModel3d, type SiteViewDeps, type ViewEnginePort, combineClaims } from '../../../src/renderer/view/site-view-controller.ts';
 import { POI_RENDER_ORDER, PoiLayer } from '../../../src/renderer/view/poi-layer.ts';
 import { PANO_MODEL_OCCLUDE_BIAS_M } from '../../../src/renderer/view/mark-occlusion.ts';
@@ -1700,40 +1701,38 @@ describe('UT-6706 setViewLock(top・bottom) は今の高さ・方位を保って
   });
 });
 
-describe('UT-6707 setViewLock(side) は表示しているデータセットの箱(クロップ中は箱)の中心を注視点に仰角 0° のオービットへ置き、箱が動けば中心を追う', () => {
-  it('a. 隠したデータセットを除いた中心 b. 一人称は箱が収まる距離・オービットは今の距離', () => {
+/** 画面の中央の点を差し替える(null は当たりなし)。 */
+const pickCenter = (c: SiteViewController, point: readonly [number, number, number] | null) =>
+  vi.spyOn(c, 'pickAt').mockReturnValue(point === null ? null : ({ point: [...point], depth: 1, source: 'cloud' } as unknown as ReturnType<SiteViewController['pickAt']>));
+const dist3 = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+
+describe('UT-6707 setViewLock(side) はクロップ無しなら画面の中央の点、クロップ中は箱の中心を注視点に仰角 0° のオービットへ置き、データセットの入切では追わず、クロップの箱は追い、切っても中心を残す。トップの固定はクロップを入れてもクロップのオービットへ替えない', () => {
+  it('a. 画面の中央の点とデータセットの入切', () => {
     const h = lockHarness();
-    h.c.setHidden(new Set([1]));
+    pickCenter(h.c, [5, 6, 7]);
     h.c.setViewLock('side');
     const o = orbitOf(h.c)!;
-    expect(o.target).toEqual([4, 4, 4]);
-    expect([o.yaw, o.pitch]).toEqual([40, 0]);
-    expect(o.distance).toBeCloseTo(fitView({ min: [0, 0, 0], max: [8, 8, 8] }, 2, 60).distance, 9);
-    // 隠したデータセットを出すと、和の箱の中心を追う(距離・方位は保つ)。
+    expect(o.target).toEqual([5, 6, 7]);
+    expect([o.yaw, o.pitch, 'pitchMax' in o]).toEqual([40, 0, false]);
+    expect(o.distance).toBeCloseTo(dist3(START.position, [5, 6, 7]), 9);
+    h.c.setHidden(new Set([1]));
     h.c.setHidden(new Set());
-    const all = orbitOf(h.c)!;
-    expect(all.target).toEqual([15, 15, 15]);
-    expect([all.distance, all.yaw]).toEqual([o.distance, o.yaw]);
-
-    const k = lockHarness();
-    k.c.setCamera('orbit', false);
-    const d0 = orbitOf(k.c)!.distance;
-    k.c.setViewLock('side');
-    expect(orbitOf(k.c)!.distance).toBeCloseTo(d0, 9);
+    expect(orbitOf(h.c)).toEqual(o);
   });
-  it('c. クロップの箱の中心と置き換えの追従 d. クロップの入切で替えない種類', () => {
+  it('b. クロップの箱の中心と置き換えの追従・切っても残す c. トップの固定はクロップのオービットへ替えない', () => {
     const h = lockHarness();
+    const pick = pickCenter(h.c, [5, 6, 7]);
     h.c.setCrop(CROP_BOX);
     h.c.setViewLock('side');
-    expect(orbitOf(h.c)!.target).toEqual(CROP_BOX.center);
-    const moved = { ...CROP_BOX, center: [6, 5, 4] as const };
-    h.c.setCrop(moved, true);
-    expect(orbitOf(h.c)!.target).toEqual([6, 5, 4]);
-    expect(orbitOf(h.c)!.pitch).toBe(0);
-    expect('pitchMax' in orbitOf(h.c)!).toBe(false);
+    expect(pick).not.toHaveBeenCalled();
+    const o = orbitOf(h.c)!;
+    expect(o.target).toEqual([4, 4, 4]);
+    h.c.setCrop({ ...CROP_BOX, center: [6, 5, 4] }, true);
+    const m = orbitOf(h.c)!;
+    expect(m.target).toEqual([6, 5, 4]);
+    expect([m.distance, m.yaw, m.pitch, 'pitchMax' in m]).toEqual([o.distance, o.yaw, 0, false]);
     h.c.setCrop(null);
-    expect(orbitOf(h.c)!.target).toEqual([15, 15, 15]);
-    // トップの固定の間はクロップを入れてもクロップのオービットへ替えない。
+    expect(orbitOf(h.c)!.target).toEqual([6, 5, 4]);
     const t = lockHarness();
     t.c.setViewLock('top');
     const cam = t.c.navigator.camera;
@@ -1819,6 +1818,7 @@ describe('UT-6710 固定の間の全体を表示は固定の向きのまま見�
     expect(h.c.navigator.state?.kind).toBe('firstPerson');
 
     const s = lockHarness();
+    pickCenter(s.c, [15, 15, 15]);
     s.c.setViewLock('side');
     s.c.fitSite();
     const o = orbitOf(s.c)!;
@@ -1855,6 +1855,317 @@ describe('UT-6713 透視・平行投影 × 一人称・オービット × クロ
             const d1 = orbitOf(h.c)?.distance;
             if (lock === 'side' && d1 !== undefined) expect(Math.abs(d1 - d0!), tag).toBeLessThanOrEqual(1e-9);
           }
+  });
+});
+
+const SITE30 = { min: [0, 0, 0], max: [30, 30, 30] } as const;
+
+describe('UT-8613 setViewLock(bird) の中心はクロップ中は箱の中心、クロップ無しは画面の中央の点、当たらなければ視線の 10 m 先で、仰角 −45° のオービットへ方位を保って置き、知らせを呼ぶ', () => {
+  it('a. クロップ中 b. 画面の中央の点 c. 当たらない', () => {
+    const cases: [string, (h: ReturnType<typeof lockHarness>) => void, readonly number[] | null][] = [
+      ['a', (h) => h.c.setCrop(CROP_BOX), [4, 4, 4]],
+      ['b', () => undefined, [5, 6, 7]],
+      ['c', () => undefined, null],
+    ];
+    for (const [tag, prep, expected] of cases) {
+      const h = lockHarness();
+      prep(h);
+      const pick = pickCenter(h.c, tag === 'c' ? null : [5, 6, 7]);
+      const before = h.c.navigator.camera!;
+      expect(h.c.setViewLock('bird'), tag).toBe(true);
+      const o = orbitOf(h.c)!;
+      if (tag === 'a') expect(pick, tag).not.toHaveBeenCalled();
+      else expect(pick, tag).toHaveBeenCalledWith(100, 50);
+      close3(o.target, expected ?? lockAheadCenter(before), 1e-9);
+      expect([o.yaw, o.pitch, 'pitchMax' in o], tag).toEqual([40, -45, false]);
+      expect(h.c.viewLock, tag).toBe('bird');
+      expect(h.locks, tag).toEqual(['bird']);
+      expect(h.c.userMoved, tag).toBe(true);
+    }
+  });
+});
+
+describe('UT-8614 サイド・バードに入るときの距離は平行投影なら縮尺 × 300、オービットなら注視点までの距離、一人称でクロップ無しならカメラから中心まで、一人称でクロップ中は箱を収める距離で、透視は 0.5 m〜上限、平行投影は clampOrthoDistance に挟む', () => {
+  const along = (d: number): [number, number, number] => {
+    const v = viewDirection(START);
+    return [START.position[0] + v[0] * d, START.position[1] + v[1] * d, START.position[2] + v[2] * d];
+  };
+  const enter = (lock: 'side' | 'bird', prep: (h: ReturnType<typeof lockHarness>) => void, point: readonly [number, number, number] | null = null) => {
+    const h = lockHarness();
+    prep(h);
+    pickCenter(h.c, point);
+    h.c.setViewLock(lock);
+    return { h, o: orbitOf(h.c)! };
+  };
+  it('a〜d と g(side でも同じ)', () => {
+    for (const lock of ['bird', 'side'] as const) {
+      // a. 平行投影
+      const a = enter(lock, (h) => h.c.setProjection('ortho'));
+      expect(a.o.distance, lock).toBeCloseTo(ORTHO_INITIAL_MPP * 300, 9);
+      expect(a.h.c.navigator.camera!.orthoMpp, lock).toBeCloseTo(ORTHO_INITIAL_MPP, 12);
+      // b. 透視のオービット
+      const b = enter(lock, (h) => {
+        h.c.setCamera('orbit', false);
+        h.c.navigator.setOrbit({ ...orbitOf(h.c)!, distance: 12 }, false);
+      });
+      expect(b.o.distance, lock).toBeCloseTo(12, 9);
+      // c. 一人称・クロップ無し
+      const c = enter(lock, () => undefined, along(7));
+      expect(c.o.distance, lock).toBeCloseTo(7, 9);
+      // d. 一人称・クロップ中
+      const d = enter(lock, (h) => h.c.setCrop(CROP_BOX));
+      expect(d.o.distance, lock).toBeCloseTo(fitView({ min: [0, 0, 0], max: [8, 8, 8] }, 2, 60).distance, 9);
+    }
+  });
+  it('e. 透視の下限と上限 f. 平行投影の範囲', () => {
+    const near = enter('bird', () => undefined, along(0.2));
+    expect(near.o.distance).toBe(0.5);
+    const max = orbitMaxDistance(showBox(SITE30, null), 2);
+    const far = enter('bird', () => undefined, along(max * 2));
+    expect(far.o.distance).toBeCloseTo(max, 9);
+    const f = enter('bird', (h) => {
+      h.c.setProjection('ortho');
+      h.c.navigator.setOrtho(true, 100);
+    });
+    expect(f.o.distance).toBe(clampOrthoDistance(orthoDistanceOf(100)));
+    expect(f.o.distance).not.toBe(orthoDistanceOf(100));
+  });
+});
+
+describe('UT-8615 バードの固定の間にクロップを入れると距離・方位・仰角を保って中心が箱の中心へ移り、箱を動かすと追い、切っても中心を残し、データセットの入切と準備の到着では動かない', () => {
+  it('a〜d', () => {
+    const h = lockHarness();
+    pickCenter(h.c, [5, 6, 7]);
+    h.c.setViewLock('bird');
+    const o = orbitOf(h.c)!;
+    expect(o.target).toEqual([5, 6, 7]);
+    // a. データセットの入切と準備の到着
+    h.c.setHidden(new Set([1]));
+    h.c.setHidden(new Set());
+    h.c.addPrepared(0, h.prepared(0, 8));
+    expect(orbitOf(h.c)).toEqual(o);
+    // b. クロップを入れる
+    h.c.setCrop(CROP_BOX);
+    const b = orbitOf(h.c)!;
+    expect(b.target).toEqual([4, 4, 4]);
+    expect([b.distance, b.yaw, b.pitch, 'pitchMax' in b]).toEqual([o.distance, o.yaw, -45, false]);
+    // c. live の置き換えと、取っ手のドラッグ(離した時だけ追う)
+    h.c.setCrop({ ...CROP_BOX, center: [6, 5, 4] }, true);
+    expect(orbitOf(h.c)!.target).toEqual([6, 5, 4]);
+    h.c.crop.setGizmo(true);
+    const [x, y] = handleAt(h.c, 'face:z+');
+    h.c.navigator.down(x, y, 0, {});
+    for (let i = 1; i <= 5; i++) h.c.navigator.move(x, y - i * 4);
+    expect(orbitOf(h.c)!.target).toEqual([6, 5, 4]);
+    h.c.navigator.up(x, y - 20);
+    const moved = h.c.crop.box!;
+    expect(moved.center).not.toEqual([6, 5, 4]);
+    const c = orbitOf(h.c)!;
+    expect(c.target).toEqual([...moved.center]);
+    expect([c.distance, c.yaw, c.pitch]).toEqual([o.distance, o.yaw, -45]);
+    // d. 切っても残す
+    h.c.setCrop(null);
+    expect(orbitOf(h.c)!.target).toEqual([...moved.center]);
+    expect(h.c.viewLock).toBe('bird');
+  });
+});
+
+/** 頂点 p に、c について点対称な点(2c − p)を足した列(サイド・バードの全体を表示。詳細設計 §60.4)。 */
+const withMirror = (corners: readonly (readonly number[])[], c: readonly [number, number, number]): [number, number, number][] => [
+  ...corners.map((p): [number, number, number] => [p[0]!, p[1]!, p[2]!]),
+  ...corners.map((p): [number, number, number] => [2 * c[0] - p[0]!, 2 * c[1] - p[1]!, 2 * c[2] - p[2]!]),
+];
+
+describe('UT-8616 サイドからバードへ替えると中心を決め直し、バードの間の全体を表示は中心を動かさず仰角 −45° のまま距離だけを決め直し、平行投影の切り替えはバードを保つ', () => {
+  it('a〜d', () => {
+    const h = lockHarness();
+    const pick = pickCenter(h.c, [5, 6, 7]);
+    h.c.setViewLock('side');
+    const side = orbitOf(h.c)!;
+    pick.mockReturnValue({ point: [1, 1, 1], depth: 1, source: 'cloud' } as unknown as ReturnType<SiteViewController['pickAt']>);
+    h.c.setViewLock('bird');
+    const a = orbitOf(h.c)!;
+    expect(a.target).toEqual([1, 1, 1]);
+    expect([a.pitch, a.yaw]).toEqual([-45, side.yaw]);
+    expect(h.locks).toEqual(['side', 'bird']);
+    // b. 全体を表示
+    h.c.fitSite();
+    const b = orbitOf(h.c)!;
+    expect(b.target).toEqual([1, 1, 1]);
+    expect([b.pitch, b.yaw]).toEqual([-45, a.yaw]);
+    expect(b.distance).toBeCloseTo(fitBoxDistance(withMirror(boxCorners(SITE30), [1, 1, 1]), { yaw: a.yaw, pitch: -45 }, 2, 60), 9);
+    // 8 頂点がすべて画面(200 × 100)の中に写る。8 頂点だけで求めた距離では、はみ出す頂点がある。
+    const inside = (): boolean => boxCorners(SITE30).every((p) => {
+      const q = h.c.projectPoint(p);
+      return q !== null && q.x >= 0 && q.x <= 200 && q.y >= 0 && q.y <= 100;
+    });
+    expect(inside()).toBe(true);
+    h.c.navigator.setOrbit({ ...b, distance: fitBoxDistance(boxCorners(SITE30), { yaw: a.yaw, pitch: -45 }, 2, 60) }, false);
+    expect(inside()).toBe(false);
+    h.c.navigator.setOrbit(b, false);
+    // c. クロップを入れて全体を表示
+    h.c.setCrop(CROP_BOX);
+    h.c.fitSite();
+    const c = orbitOf(h.c)!;
+    expect(c.target).toEqual([4, 4, 4]);
+    expect(c.distance).toBeCloseTo(fitBoxDistance(withMirror(cropCorners(CROP_BOX), [4, 4, 4]), { yaw: a.yaw, pitch: -45 }, 2, 60), 9);
+    // d. 平行投影の切り替え
+    h.c.setProjection('ortho');
+    expect(h.c.viewLock).toBe('bird');
+    expect([orbitOf(h.c)?.pitch, orbitOf(h.c)?.target]).toEqual([-45, [4, 4, 4]]);
+    h.c.setProjection('perspective');
+    expect(h.c.viewLock).toBe('bird');
+    expect([orbitOf(h.c)?.pitch, orbitOf(h.c)?.target]).toEqual([-45, [4, 4, 4]]);
+  });
+});
+
+describe('UT-8617 固定の間の「見る」(fitPoints・fitSphere・placeViewAt): サイド・バードは解いて viewLockChanged(none) を知らせて置き、トップ・ボトムは固定を保って高さ・向き・縮尺を保つ水平へ置き、入口が null なら何もしない', () => {
+  const lookCases: [string, 'side' | 'bird', (c: SiteViewController) => void][] = [
+    ['a', 'side', (c) => c.fitPoints([[20, 20, 20], [22, 22, 22]])],
+    ['b', 'bird', (c) => c.fitSphere([25, 25, 25], 2)],
+  ];
+  it('a. side の fitPoints b. bird の fitSphere', () => {
+    for (const [tag, lock, look] of lookCases) {
+      const h = lockHarness();
+      h.c.setViewLock(lock);
+      look(h.c);
+      expect(h.locks.at(-1), tag).toBe('none');
+      expect(h.c.viewLock, tag).toBe('none');
+      expect(h.c.userMoved, tag).toBe(true);
+      // 固定なしで同じ視点から同じ操作をしたとき。
+      const f = lockHarness();
+      f.c.setViewLock(lock);
+      f.c.setViewLock('none');
+      look(f.c);
+      expect(h.c.navigator.state, tag).toEqual(f.c.navigator.state);
+      expect(h.c.navigator.camera, tag).toEqual(f.c.navigator.camera);
+    }
+  });
+  it('c. top の placeViewAt(透視・平行投影)', () => {
+    for (const proj of ['perspective', 'ortho'] as const) {
+      const h = lockHarness();
+      h.c.setProjection(proj);
+      h.c.setViewLock('top');
+      const before = h.c.navigator.camera!;
+      h.c.placeViewAt({ position: [26, 27, 1], yaw: 90, pitch: 0, fov: 60 }, [26, 27, 0]);
+      const cam = h.c.navigator.camera!;
+      expect(h.c.navigator.state?.kind, proj).toBe('firstPerson');
+      expect([cam.position[0], cam.position[1]], proj).toEqual([26, 27]);
+      expect([cam.position[2], cam.yaw, cam.pitch, cam.orthoMpp], proj).toEqual([before.position[2], before.yaw, -89.9, before.orthoMpp]);
+      expect(h.c.viewLock, proj).toBe('top');
+      expect(h.locks, proj).toEqual(['top']);
+    }
+  });
+  it('d. 入口が null', () => {
+    const h = lockHarness();
+    h.c.setViewLock('side');
+    vi.spyOn(h.c.navigator, 'lockTransit').mockReturnValue(null);
+    const cam = h.c.navigator.camera;
+    const moved = h.c.userMoved;
+    h.c.fitPoints([[20, 20, 20], [22, 22, 22]]);
+    expect(h.c.navigator.camera).toBe(cam);
+    expect([h.c.viewLock, h.c.userMoved, h.locks]).toEqual(['side', moved, ['side']]);
+  });
+});
+
+describe('UT-8618 プライマリの飛ぶ口(focusPoi・flyToPlate): サイド・バードは解いて viewLockChanged(none) を知らせ、カメラの種類の設定へ戻して飛び、トップは固定を保って水平に動く', () => {
+  const finish = (h: ReturnType<typeof lockHarness>): void => {
+    for (let i = 0; i < 5; i++) {
+      h.advance(1000);
+      h.runFrame();
+    }
+  };
+  const FAR = { position: [28, 28, 5] as [number, number, number], target: [29, 28, 5] as [number, number, number], up: [0, 0, 1] as [number, number, number] };
+  it('a. 一人称の種類の side で focusPoi', () => {
+    const h = lockHarness();
+    h.c.setPois([marker(1, [28, 28, 10])]);
+    h.c.setViewLock('side');
+    expect(h.c.focusPoi(1)).toBe(true);
+    finish(h);
+    expect(h.locks.at(-1)).toBe('none');
+    expect(h.c.viewLock).toBe('none');
+    expect(h.c.navigator.state?.kind).toBe('firstPerson');
+    const f = lockHarness();
+    f.c.setPois([marker(1, [28, 28, 10])]);
+    f.c.setViewLock('side');
+    f.c.setViewLock('none');
+    f.c.focusPoi(1);
+    finish(f);
+    expect(h.c.navigator.camera).toEqual(f.c.navigator.camera);
+  });
+  it('b. オービットの種類・クロップ中の bird で flyToPlate c. top で flyToPlate', () => {
+    const h = lockHarness();
+    h.c.setCamera('orbit', false);
+    h.c.setCrop(CROP_BOX);
+    h.c.setViewLock('bird');
+    expect(h.c.flyToPlate(FAR)).toBe(true);
+    finish(h);
+    expect(h.locks.at(-1)).toBe('none');
+    expect(h.c.viewLock).toBe('none');
+    expect(orbitOf(h.c)?.pitchMax).toBe(89.9);
+
+    const t = lockHarness();
+    t.c.setViewLock('top');
+    const before = t.c.navigator.camera!;
+    t.c.flyToPlate(FAR);
+    finish(t);
+    const cam = t.c.navigator.camera!;
+    close3(cam.position, [28, 28, before.position[2]], 1e-9);
+    expect([cam.yaw, cam.pitch]).toEqual([before.yaw, before.pitch]);
+    expect(t.c.viewLock).toBe('top');
+    expect(t.locks).toEqual(['top']);
+  });
+});
+
+describe('UT-8619 透視・平行投影 × 一人称・オービット × クロップの有無でバードの固定を解いても、視点・縮尺・注視点までの距離が変わらない', () => {
+  it('8 通り', () => {
+    for (const proj of ['perspective', 'ortho'] as const)
+      for (const kind of ['firstPerson', 'orbit'] as const)
+        for (const crop of [false, true]) {
+          const h = lockHarness();
+          if (kind === 'orbit') h.c.setCamera('orbit', false);
+          if (crop) h.c.setCrop({ ...CROP_BOX, center: [2, 2, 2] });
+          h.c.setProjection(proj);
+          h.c.setViewLock('bird');
+          const a = h.c.navigator.camera!;
+          const d0 = orbitOf(h.c)!.distance;
+          h.c.setViewLock('none');
+          const b = h.c.navigator.camera!;
+          const tag = `${proj} ${kind} ${crop}`;
+          a.position.forEach((v, i) => expect(Math.abs(v - b.position[i]!), tag).toBeLessThanOrEqual(1e-6));
+          expect(Math.abs(a.yaw - b.yaw), tag).toBeLessThanOrEqual(1e-6);
+          expect(Math.abs(a.pitch - b.pitch), tag).toBeLessThanOrEqual(1e-6);
+          if (a.orthoMpp === undefined) expect(b.orthoMpp, tag).toBeUndefined();
+          else expect(Math.abs(b.orthoMpp! / a.orthoMpp - 1), tag).toBeLessThanOrEqual(1e-9);
+          const d1 = orbitOf(h.c)?.distance;
+          if (d1 !== undefined) expect(Math.abs(d1 - d0), tag).toBeLessThanOrEqual(1e-9);
+        }
+  });
+});
+
+describe('UT-8628 サイド・バードの #placeLock: サイトの箱が無い間は入っても視点を置かず、注視点がオービットでない状態の全体を表示はクロップの箱の中心、無ければ見せる範囲の中心を注視点にする', () => {
+  it('a. 箱が無い間に入る b. クロップ無しの全体を表示 c. クロップ中の全体を表示', () => {
+    for (const crop of [false, true]) {
+      const locks: string[] = [];
+      const h = controllerHarness(undefined, { extra: { viewLockChanged: (l) => locks.push(l) } });
+      h.c.setDatasets([0]);
+      h.c.navigator.set(START);
+      const cam = h.c.navigator.camera;
+      // a. サイトの箱がまだ無い: 固定の種類は替わるが視点は置かない。
+      expect(h.c.setViewLock('bird')).toBe(true);
+      expect(h.c.viewLock).toBe('bird');
+      expect(h.c.navigator.state?.kind).toBe('firstPerson');
+      expect(h.c.navigator.camera).toBe(cam);
+      h.c.addPrepared(0, h.prepared(0, 8));
+      if (crop) h.c.setCrop({ ...CROP_BOX, center: [2, 2, 2] });
+      expect(h.c.navigator.state?.kind).toBe('firstPerson');
+      // b・c. 状態が一人称のまま全体を表示: 注視点はクロップの箱の中心、無ければ見せる範囲の中心。
+      h.c.fitSite();
+      const o = orbitOf(h.c)!;
+      expect(o.target, String(crop)).toEqual(crop ? [2, 2, 2] : [4, 4, 4]);
+      expect([o.pitch, 'pitchMax' in o], String(crop)).toEqual([-45, false]);
+      expect(locks).toEqual(['bird']);
+    }
   });
 });
 

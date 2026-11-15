@@ -18,6 +18,7 @@ export interface ProjectPortDeps {
   };
   readonly scene: {
     rows(): readonly { readonly id: string; readonly visible: boolean; readonly working: { readonly title: string } }[];
+    selectedId(): string | null;
     select(id: string | null): void;
   };
   readonly catalog: { listState(): string };
@@ -95,6 +96,7 @@ export function projectSources(d: ProjectPortDeps): ProjectSources {
           return null;
       }
     },
+    selectedModel: () => d.scene.selectedId(),
   };
 }
 
@@ -178,5 +180,7 @@ export function projectActions(d: ProjectPortDeps): ProjectActions {
       return true;
     },
     instanceId: () => d.instance.selected()?.id ?? null,
+    // 3D モデルの一覧の行の押下(pick)と同じ口。open の 3D モデルと違って右パネルを出さない(詳細設計 §63.6)。
+    selectModel: (id) => d.scene.select(id),
   };
 }

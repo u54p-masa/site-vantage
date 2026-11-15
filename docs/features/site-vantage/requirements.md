@@ -3,7 +3,7 @@ feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
 target: site-vantage/(Electron + Angular 22 のデスクトップアプリ)
 status: 計画中
-updated: 2026-11-09
+updated: 2026-11-15
 ---
 
 # 要件定義書 — SiteVantage — IVION のサイトの点群表示
@@ -49,7 +49,7 @@ updated: 2026-11-09
 | 3.57・4.57・5.57・6.57. 左パネルの選択と開く・情報のサブパネル | [left-select.md](requirements/left-select.md) |
 | 3.58・4.58・5.58・6.58. 中央パネルの分割レイアウトとペインの選択 | [center-layout.md](requirements/center-layout.md) |
 | 3.59・4.59・5.59・6.59. トップバーの利用者名とユーザーメニュー | [top-bar.md](requirements/top-bar.md) |
-| 3.60・4.60・5.60・6.60. ビューの固定(トップ・ボトム・サイド) | [view-lock.md](requirements/view-lock.md) |
+| 3.60・4.60・5.60・6.60. ビューの固定(トップ・ボトム・サイド・バード) | [view-lock.md](requirements/view-lock.md) |
 | 3.61・4.61・5.61・6.61. 3D モデルと点群の干渉チェック | [model-collision.md](requirements/model-collision.md) |
 | 3.62・4.62・5.62・6.62. スペースクリア(立体の中の点群を描かない) | [hide-volume.md](requirements/hide-volume.md) |
 | 3.63・4.63・5.63・6.63. プロジェクトエクスプローラー | [project-explorer.md](requirements/project-explorer.md) |

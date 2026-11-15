@@ -5,7 +5,7 @@ import type { CropBox } from '../../../src/shared/crop.ts';
 import type { Box3, Vec3 } from '../../../src/shared/node-box.ts';
 import type { ContactModel, Quat, ShapePort, ShapePose } from '../../../src/renderer/physics/contact.ts';
 import type { SweepSettings } from '../../../src/renderer/physics/sweep.ts';
-import { type OccupancyIndex, indexGrid, indexRange, sortIntoCells } from '../../../src/renderer/physics/occupancy-index.ts';
+import { type BitmapIndex, type OccupancyIndex, indexGrid, indexRange, sortIntoCells } from '../../../src/renderer/physics/occupancy-index.ts';
 import { PHYSICS_CELL_M, PHYSICS_INDEX_MARGIN_M } from '../../../src/renderer/physics/physics-constants.ts';
 
 export const BOX: CropBox = { center: [0, 0, 1], size: [10, 10, 4], yaw: 0 };
@@ -243,4 +243,31 @@ export function table(legBottoms: readonly number[] = [0, 0, 0, 0], hole = false
 /** 相手のモデル(I の位置)。 */
 export function other(id: string, shape: ShapePort | null, positionSite: Vec3, extra: Partial<ContactModel> = {}): ContactModel {
   return { id, shape, pose: { position: toI(positionSite), quaternion: ID }, visible: true, ...extra };
+}
+
+/** 共通の場面の箱で、I の点を含むボクセルを 1 つずつ立てた bitmap の索引(本体の構築を通さず手で組む)。返すのはボクセルの中心(I)も。 */
+export function bitmapOf(pointsI: readonly Vec3[], voxel = 0.05): { readonly index: BitmapIndex; readonly centers: Vec3[] } {
+  const base = makeIndex([]);
+  const cell = 0.25;
+  const grid = { ...base.grid, cell };
+  const m = 5;
+  const cells = grid.nx * grid.ny * grid.nz;
+  const cellBlock = new Int32Array(cells).fill(-1);
+  const blocks = new Map<number, number[]>();
+  const centers: Vec3[] = [];
+  for (const p of pointsI) {
+    const g = [0, 1, 2].map((a) => Math.floor((p[a]! - grid.min[a]!) / voxel));
+    const c = Math.floor(g[0]! / m) + grid.nx * (Math.floor(g[1]! / m) + grid.ny * Math.floor(g[2]! / m));
+    const q = (g[0]! % m) + m * ((g[1]! % m) + m * (g[2]! % m));
+    blocks.set(c, [...(blocks.get(c) ?? []), q]);
+    centers.push([0, 1, 2].map((a) => grid.min[a]! + (g[a]! + 0.5) * voxel) as unknown as Vec3);
+  }
+  const order = [...blocks.keys()].sort((a, b) => a - b);
+  const bits = new Uint32Array(order.length * 4);
+  order.forEach((c, b) => {
+    cellBlock[c] = b;
+    for (const q of blocks.get(c)!) bits[b * 4 + (q >>> 5)]! |= 1 << (q & 31);
+  });
+  const index: BitmapIndex = { kind: 'bitmap', origin: base.origin, box: base.box, margin: base.margin, grid, count: pointsI.length, unreadable: 0, voxel, cellBlock, bits };
+  return { index, centers };
 }

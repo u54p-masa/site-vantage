@@ -61,7 +61,7 @@ describe('UT-7004 構築は点をサイトへ移し、範囲の外とスペー�
     expect(got[0]![1]).toBeCloseTo(1.5, 4);
   });
   it('c. スペースクリアの立体の中の点を捨てる', () => {
-    const hide = [{ vertices: [[O[0] - 0.5, O[1] - 0.5], [O[0] + 0.5, O[1] - 0.5], [O[0] + 0.5, O[1] + 0.5], [O[0] - 0.5, O[1] + 0.5]] as [number, number][], bottom: 1, top: 2 }];
+    const hide = [{ vertices: [[O[0] - 0.5, O[1] - 0.5], [O[0] + 0.5, O[1] - 0.5], [O[0] + 0.5, O[1] + 0.5], [O[0] - 0.5, O[1] + 0.5]] as [number, number][], bottom: 1, top: 2, origin: [0, 0, 0] as const, orientationDeg: [0, 0, 0] as const }];
     const got = pts(build(params({ hide }), local).positions);
     expect(got).toHaveLength(1);
     expect(got[0]![0]).toBeCloseTo(2.15, 4);
@@ -224,7 +224,7 @@ describe('UT-7064 bitmap の構築は occupancyMin 以上のビットだけを�
       return { ...r.index, origin: O, box: BOX, margin: PHYSICS_INDEX_MARGIN_M, voxel: 0.05, unreadable: 0 };
     };
     expect(run(bparams()).count).toBe(2);
-    const hide = [{ vertices: [[O[0] - 0.5, O[1] - 0.5], [O[0] + 0.5, O[1] - 0.5], [O[0] + 0.5, O[1] + 0.5], [O[0] - 0.5, O[1] + 0.5]] as [number, number][], bottom: 1, top: 2 }];
+    const hide = [{ vertices: [[O[0] - 0.5, O[1] - 0.5], [O[0] + 0.5, O[1] - 0.5], [O[0] + 0.5, O[1] + 0.5], [O[0] - 0.5, O[1] + 0.5]] as [number, number][], bottom: 1, top: 2, origin: [0, 0, 0] as const, orientationDeg: [0, 0, 0] as const }];
     const kept = run(bparams({ hide }));
     expect(kept.count).toBe(1);
     const centers: Vec3[] = [];
@@ -572,7 +572,7 @@ function rng(seed: number): () => number {
 describe('UT-7084 同じ点群を 1 タイルと複数タイルで作った索引は等しい(bitmap は cellBlock・bits・count、points は count・cellStart とセルごとの代表点の集まり)', () => {
   const center: Vec3 = [0, 0, 1];
   const box: CropBox = { center, size: [6, 4, 2], yaw: Math.PI / 6 };
-  const hide = [{ vertices: [[0.5, 0.25], [1, 0.25], [1, 0.75], [0.5, 0.75]] as [number, number][], bottom: 1, top: 1.5 }];
+  const hide = [{ vertices: [[0.5, 0.25], [1, 0.25], [1, 0.75], [0.5, 0.75]] as [number, number][], bottom: 1, top: 1.5, origin: [0, 0, 0] as const, orientationDeg: [0, 0, 0] as const }];
   /** 範囲の外接箱より 0.3 m 広く撒いた 50,000 点(うち 2 万点は 2 度ずつ)と、格子の原点から 1・0.3・0.25 m の倍数の面の上の点、範囲の面の上の点(I)。 */
   function cloud(rangeMin: Vec3, rangeMax: Vec3): Vec3[] {
     const r = rng(20261108);

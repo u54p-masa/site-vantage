@@ -236,7 +236,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/crop-modes-sources.test.ts
     implemented: true
     input: "viewport.ts の原文"
-    expected: "view-crop は btn icon-toggle で on と disabled が crop.active()・!crop.canToggle()。view-crop-settings は btn caret・data-crop-toggle・aria-haspopup=\"dialog\"・on が crop.active()・disabled が !crop.active()・aria-expanded が cropOpen() && crop.active()。cropOpen() && crop.active() の間だけ sv-crop-popover。塊は split crop で主ボタンの右の角を丸めない。cropShown は点群の表示で平面図でないとき。塊は sv-view-ops-menu より前"
+    expected: "view-crop は btn icon-toggle で on と disabled が crop.active()・!crop.canToggle()。view-crop-settings は btn caret・data-crop-toggle・aria-haspopup=\"dialog\"・on が crop.active()・disabled が !crop.active()・aria-expanded が cropOpen() && crop.active()。cropOpen() && crop.active() の間だけ sv-crop-popover。塊は split crop で主ボタンの右の角を丸めない。cropShown は点群の表示で平面図でないとき。塊は視点の操作のボタン(data-testid=\"view-ops\")より前"
 
   - id: UT-7541
     type: blackbox

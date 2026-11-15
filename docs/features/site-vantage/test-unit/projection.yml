@@ -196,7 +196,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/projection.test.ts
     implemented: true
     input: "viewport.ts と ja / en の辞書の原文"
-    expected: "view-projection の選択肢・題 view.projectionTitle・切り替えの式・settings.patch・setProjection の effect が在り、view-orbit の選択肢に ortho() が無く、view-projection の disabled が noBox || plan(平面図の条件)。sv-view-ops-menu は @if (panoView.kind() === 'cloud') の中にある。ja / en の view に projectionTitle がある"
+    expected: "view-projection の選択肢・題 view.projectionTitle・切り替えの式・settings.patch・setProjection の effect が在り、view-orbit の選択肢に ortho() が無く、view-projection の disabled が noBox・plan(平面図)・パノラマの表示の条件だけ(固定の条件を含まない)。ja / en の view に projectionTitle がある"
 
   - id: UT-6315
     type: blackbox

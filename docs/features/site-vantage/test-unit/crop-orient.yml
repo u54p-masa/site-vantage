@@ -206,11 +206,11 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/app/viewport.ts, src/renderer/app/view-ops-menu.ts, src/renderer/app/orient-icon.ts, src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
-    design_ref: "detailed-design.md §45.7"
+    target: "src/renderer/app/viewport.ts, src/renderer/app/view-ops-menu.ts, src/renderer/app/view-ops-panel.ts, src/renderer/app/orient-icon.ts, src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
+    design_ref: "detailed-design.md §45.7、detailed-design.md §58.17.1"
     spec_file: site-vantage/test/renderer/app/crop-orient-sources.test.ts
     implemented: true
-    input: "viewport.ts・view-ops-menu.ts・orient-icon.ts の原文と ja / en の辞書"
-    expected: "viewport に controller()?.orient(・orientOps(ORIENT_BUTTONS・orientAt(op.orient) の振り分け・3D に当てる箱がある間(crop.viewBox() が null でない。矩形とフロアのモード)の一人称で dollhouse.setCamera('orbit')、view-orbit の選択肢に crop.active() が無い。view-ops-menu に view-orient- の id・sv-orient-icon・段の題 view.orientLabel・題 view.orientTop / view.orientBird・on: null。orient-icon に 4 つの名前、view.orientLabel・orientTop・orientBottom・orientSide・orientBird が ja / en の双方にある"
+    input: "viewport.ts・view-ops-menu.ts・view-ops-panel.ts・orient-icon.ts の原文と ja / en の辞書"
+    expected: "viewport に controller()?.orient(・orientOps(ORIENT_BUTTONS・orientAt(op.orient) の振り分け・3D に当てる箱がある間(crop.viewBox() が null でない。矩形とフロアのモード)の一人称で dollhouse.setCamera('orbit')、view-orbit の選択肢に crop.active() が無い。view-ops-menu に view-orient- の id・段の題 view.orientLabel・題 view.orientTop / view.orientBird・on: null、view-ops-panel に sv-orient-icon。orient-icon に 4 つの名前、view.orientLabel・orientTop・orientBottom・orientSide・orientBird が ja / en の双方にある"
     note: "2026-11-07: 奥行きのモードは箱が無いときと同じに扱う(詳細設計 §10.15.4)ので crop.active() を crop.viewBox() !== null に改めた"
 

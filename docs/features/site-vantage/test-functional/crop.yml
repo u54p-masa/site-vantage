@@ -438,7 +438,7 @@ cases:
     precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
     steps:
       - "口 D の view(カメラの位置)を P として控え、view-crop を押して入れる。口 C の box と口 D の view を読む。view-crop を押して切る。"
-      - "帯の「視点の操作」のボタンでパネルを開いて view-orbit を押し、パネルを閉じてオービットにし、落ち着くのを待つ。口 D の orbit.target を T として控え、view-crop を押して入れる。口 C の box と口 D の view を読む。view-crop を押して切る。"
+      - "手順 VO(§2.14)でフローティングを出して view-orbit を押し、view-ops を押して消してオービットにし、落ち着くのを待つ。口 D の orbit.target を T として控え、view-crop を押して入れる。口 C の box と口 D の view を読む。view-crop を押して切る。"
     expected:
       - "一人称で入れた box の中心が P と ±0.01 m で一致し、辺が (10, 10, 3)・yaw 0。入れた後の view の位置が P と ±0.01 m で一致する(画面が動かない)。"
       - "オービットで入れた box の中心が T と ±0.01 m で一致し、辺が (10, 10, 3)・yaw 0。入れた後の view の位置が入れる前と ±0.01 m で一致する。"

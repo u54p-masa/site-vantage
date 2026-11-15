@@ -1,7 +1,7 @@
 // スペースクリアの立体の枠線を 3D 表示に描く層(詳細設計 §62.14、機能設計 §62.14)。移植元は mmview2 の pc-hide-volume-scene.ts(PcHideOutlineScene)。
 // three に触るのはこのファイルだけ。状態は HideVolumeLayerState で受け、HideVolumeService も CloudView も知らない。
 // 線は LineSegments2(画面 px の太さ)で、手前の段(LessEqualDepth・実線)と奥の段(GreaterDepth・点線)の 2 回で描き分ける(どちらも不透明度 1)。
-// 群を描く項目の原点に置き、線分は原点からの相対の単精度で作る(CropLayer と同じ桁落ちの避け方)。
+// 群を描く項目の原点に置き、線分は局所の頂点を倍精度で写してから原点を引いた相対の単精度で作る(CropLayer と同じ桁落ちの避け方。§62.25.6)。
 // 縞の塗りと高さのドラッグ中の水色の上面(詳細設計 §62.24)は同じ群の子の群に置き、塗りは項目ごとに使い回す(枠線の作り直しでは触らない)。
 import { BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute, GreaterDepth, Group, LessEqualDepth, Mesh, MeshBasicMaterial, Plane, RepeatWrapping, SRGBColorSpace, Vector3, type DepthModes, type Scene } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
@@ -11,7 +11,7 @@ import type { HideFillMode } from '../../shared/bridge-api.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { HideFillFaceProbe } from '../../shared/test-probe.ts';
 import { HIDE_FILL_OPACITY, HIDE_FILL_TEXTURE_PX, HIDE_FILL_TILE_M, drawHideStripes, hideFillClipped, hideFillFaces, type HideFillArrays } from './hide-volume-fill.ts';
-import { HIDE_MAX_VERTICES, HIDE_OUTLINE_COLOR, HIDE_OUTLINE_DASH_M, HIDE_PREVIEW_PX, hideOrigin, hideOutlineHasTop, hideOutlineItems, hideOutlineSegments, hideOutlineStyle, type HideClipPlane, type HideOutlineItem, type HideVolumeLayerState } from './hide-volume.ts';
+import { HIDE_OUTLINE_COLOR, HIDE_OUTLINE_DASH_M, HIDE_PREVIEW_PX, hideOrigin, hideOutlineItems, hideOutlinePoints, hideOutlineSegments, hideOutlineStyle, type HideClipPlane, type HideOutlineItem, type HideVolumeLayerState } from './hide-volume.ts';
 import { FRAME_RENDER_ORDER } from './model3d/model3d-layer.ts';
 
 export const HIDE_OUTLINE_GROUP_NAME = 'sv-hide-volume-outline';
@@ -26,8 +26,10 @@ export const HIDE_TOP_FACE_OPACITY = 0.3;
 export interface HideOutlineProbeItem {
   readonly id: string | null;
   readonly segments: number;
-  /** 底面の多角形の頂点、続いて上面の多角形の頂点のサイト座標(上面を描かないときは底面だけ)。 */
+  /** 底面の多角形の頂点、続いて上面の多角形の頂点の、向きを掛けたサイト座標(上面を描かないときは底面だけ)。 */
   readonly points: readonly (readonly [number, number, number])[];
+  readonly origin: Vec3;
+  readonly orientationDeg: Vec3;
   readonly color: number;
   readonly widthPx: number;
 }
@@ -37,6 +39,8 @@ export interface HidePreviewProbe {
   readonly id: string | null;
   readonly segments: number;
   readonly points: readonly (readonly [number, number, number])[];
+  readonly origin: Vec3;
+  readonly orientationDeg: Vec3;
   readonly color: number;
   readonly widthPx: { readonly bottom: number; readonly rest: number };
 }
@@ -59,13 +63,9 @@ interface FillEntry {
   readonly sideCount: number;
 }
 
-/** 線分の数と、底面の多角形の頂点・続いて上面の多角形の頂点のサイト座標(上面を描かないときは底面だけ)。 */
-function probeShape(item: HideOutlineItem): { segments: number; points: [number, number, number][] } {
-  const verts = item.vertices.slice(0, HIDE_MAX_VERTICES);
-  const top = hideOutlineHasTop(item);
-  const points: [number, number, number][] = verts.map(([x, y]) => [x, y, item.bottom]);
-  if (top) for (const [x, y] of verts) points.push([x, y, item.top]);
-  return { segments: verts.length * (top ? 3 : 1), points };
+/** 線分の数と、写したサイト座標の点と、姿勢(試験の口)。 */
+function probeShape(item: HideOutlineItem): { segments: number; points: Vec3[]; origin: Vec3; orientationDeg: Vec3 } {
+  return { ...hideOutlinePoints(item), origin: item.origin, orientationDeg: item.orientationDeg };
 }
 
 export class HideVolumeLayer {
@@ -242,7 +242,7 @@ export class HideVolumeLayer {
     }
     const next: FillEntry[] = [];
     for (const item of items) {
-      const key = JSON.stringify([item.vertices, item.bottom, item.top, mode, origin, item.preview]);
+      const key = JSON.stringify([item.origin, item.orientationDeg, item.vertices, item.bottom, item.top, mode, origin, item.preview]);
       const reused = old.get(key)?.shift();
       next.push(reused === undefined ? this.#makeFill(key, item, mode, origin) : { ...reused, item });
     }
@@ -257,7 +257,7 @@ export class HideVolumeLayer {
 
   /** 水色の上面: プレビューの鍵が変わったときだけ作り直す(詳細設計 §62.24.6)。 */
   #updatePlainTop(item: HideOutlineItem | null, origin: Vec3): void {
-    const key = item === null ? '' : JSON.stringify([item.vertices, item.bottom, item.top, origin]);
+    const key = item === null ? '' : JSON.stringify([item.origin, item.orientationDeg, item.vertices, item.bottom, item.top, origin]);
     if (key === this.#plainTopKey) {
       if (this.#plainTop !== null) this.#fillGroup.add(this.#plainTop);
       return;
@@ -265,11 +265,10 @@ export class HideVolumeLayer {
     this.#plainTopKey = key;
     this.#dropPlainTop();
     if (item === null) return;
-    const bottom = hideFillFaces(item, 'bottom', origin).bottom;
-    if (bottom === null) return;
-    const positions = Float32Array.from(bottom.positions);
-    const dz = item.top - item.bottom;
-    for (let i = 2; i < positions.length; i += 3) positions[i] = positions[i]! + dz;
+    // 底面の三角形を局所の上面の高さに置いて写したもの(hideFillFaces の上面と同じ位置。§62.24.6)。
+    const top = hideFillFaces({ ...item, bottom: item.top }, 'bottom', origin).bottom;
+    if (top === null) return;
+    const positions = Float32Array.from(top.positions);
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
     const mesh = new Mesh(geometry, this.#sharedPlainTopMaterial());

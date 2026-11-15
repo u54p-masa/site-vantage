@@ -3,7 +3,7 @@ import { OrthographicCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { ElevationFacing } from '../../../src/shared/bridge-api.ts';
 import { ORTHO_DEPTH_M } from '../../../src/renderer/view/cloud-camera.ts';
-import { sideLockOrbit, sideRotate } from '../../../src/renderer/view/view-lock.ts';
+import { lockOrbit, lockRotate } from '../../../src/renderer/view/view-lock.ts';
 import {
   ELEVATION_HEIGHT,
   ELEVATION_WHEEL_RATE,
@@ -80,9 +80,10 @@ describe('UT-6510 projectElevation と unprojectElevation は互いに逆で、�
   });
 });
 
-describe('UT-6511 rotateElevation は §60 のサイドの固定と同じ量で方位を回し、zoomHeight は中心を動かさず見せる高さを 0.5 m〜50 km に挟む', () => {
+describe('UT-6511 rotateElevation は §60 のサイド・バードの固定(lockRotate)と同じ量で方位を回し、zoomHeight は中心を動かさず見せる高さを 0.5 m〜50 km に挟む', () => {
   it('回り込みとズーム', () => {
-    expect(rotateElevation(90, 100, 400)).toBeCloseTo(sideRotate(sideLockOrbit([0, 0, 0], 90, 1, 60), 100, 400).yaw, 9);
+    expect(rotateElevation(90, 100, 400)).toBeCloseTo(lockRotate(lockOrbit('side', [0, 0, 0], 90, 1, 60), 100, 400).yaw, 9);
+    expect(rotateElevation(90, 100, 400)).toBeCloseTo(lockRotate(lockOrbit('bird', [0, 0, 0], 90, 1, 60), 100, 400).yaw, 9);
     expect(rotateElevation(90, 100, 400)).toBeCloseTo(0, 9);
     expect(rotateElevation(90, 0, 400)).toBe(90);
     expect(zoomHeight(10, -500)).toBeCloseTo(10 * Math.exp(-500 * ELEVATION_WHEEL_RATE), 9);

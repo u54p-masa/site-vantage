@@ -279,10 +279,10 @@ describe('UT-6314 投影の選択肢の原文と辞書: viewport が view-projec
     for (const s of ["id: 'view-projection'", "title: 'view.projectionTitle'", "this.setProjection(this.ortho() ? 'perspective' : 'ortho')", 'void this.#settings.patch({ projection })', 'c?.setProjection(projection)']) expect(vp, s).toContain(s);
     // 平行投影の間もオービットの入切を押せる(機能設計 §53.2。2026-11-06)
     expect(vp).not.toMatch(/id: 'view-orbit'[^}]*ortho\(\)/);
-    expect(vp).toMatch(/id: 'view-projection'[^}]*disabled: noBox \|\| plan \}/);
+    expect(vp).toMatch(/id: 'view-projection'[^}]*disabled: noBox \|\| plan \|\| pano \}/);
+    expect(vp).toContain("const pano = this.panoView.kind() !== 'cloud';");
     expect(vp).toContain('const plan = this.volume.measuring() && this.volume.plan();');
-    // パノラマの表示では無効でなく出さない(視点の操作のボタンごと @if。機能設計 §53.4・§58.15、2026-11-07)。
-    expect(vp).toMatch(/@if \(panoView\.kind\(\) === 'cloud'\) \{\s*<sv-view-ops-menu /);
+    // パノラマの表示の間はフローティングを出したまま押せない見た目にする(詳細設計 §58.17.3)。
   });
   it('辞書', () => {
     for (const lang of ['ja', 'en']) {

@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { buildHeightMap } from '../../../src/renderer/physics/height-map.ts';
 import { settleZ } from '../../../src/renderer/physics/drop.ts';
-import { type SweepResult, type SweepSettings, sweepMove, wallNormal } from '../../../src/renderer/physics/sweep.ts';
+import { type SweepResult, type SweepSettings, startContactRule, sweepMove, wallNormal } from '../../../src/renderer/physics/sweep.ts';
 import { type Quat, type ShapePort, type ShapePose, type WideCollect, judgeContact } from '../../../src/renderer/physics/contact.ts';
 import { PHYSICS_CONTACTS_MAX } from '../../../src/renderer/physics/physics-constants.ts';
 import { FLOOR, FakeShape, ID, SETTINGS, TiltedBox, aboutX, makeIndex, modelM, other, plane, site, toI, wallX, wallY } from './physics-fakes.ts';
 
-const BIG_FLOOR = plane(-5.2, 5.2, -1, 1, 0, 0.1);
+// 床(間隔は v と同じ 0.05。柱(一辺 v)ごとに代表点が 1 つある密度にする。§65.10)。
+const BIG_FLOOR = plane(-5.2, 5.2, -1, 1, 0);
 
 function move(points: readonly Vec3[], p0: Vec3, p1: Vec3, settings: Partial<SweepSettings> = {}, horizontal = true, shape: FakeShape = modelM(), others: Parameters<typeof sweepMove>[0]['others'] = []): SweepResult & { readonly site: Vec3 } {
   const r = sweepMove({ index: makeIndex(points), shape, map: buildHeightMap(shape, ID, 0.05), others, settings: { ...SETTINGS, ...settings } }, { position: toI(p0), quaternion: ID }, { position: toI(p1), quaternion: ID }, horizontal);
@@ -501,5 +502,74 @@ describe('UT-7033 e〜g 外接箱の近道で床の点を形に問わない: 床
     const stopContact = judgeContact(index, shape, at, [], SETTINGS, true);
     expect(stopContact.kind).toBe('cloud');
     expectVec(wallNormal(index, shape, at, stopContact, SETTINGS), [1, 0, 0], 6);
+  });
+});
+
+// ---- 規則 B の使い回し(単体試験仕様 test-unit/model-physics-5.yml) ----
+
+/** 床と、M(z 0.02)の +x の側面から 0.01 の 1 点(z 0.3)。 */
+const NEAR_POINT: Vec3[] = [...FLOOR, [0.26, 0, 0.3]];
+const poseAt = (p: Vec3) => ({ position: toI(p), quaternion: ID });
+
+describe('UT-7708 startContactRule は from の nearest d0 があれば d0 より近づく姿勢だけを当たりとし、無ければ当たりの有無を答え、高さマップを要らない', () => {
+  const shape = modelM();
+  const withMap = { index: makeIndex(NEAR_POINT), shape, map: buildHeightMap(shape, ID, 0.05), others: [], settings: SETTINGS };
+  const answers = (rule: (p: ReturnType<typeof poseAt>) => boolean) => ([[0.005, 0, 0.02], [-0.005, 0, 0.02], [0, 0.1, 0.02], [0, 0, 0.02]] as const).map((p) => rule(poseAt([...p])));
+  it('a. d0 ≈ 0.01 の規則は x へ +0.005 だけ当たり、−0.005・y へ +0.1・from そのものは当たりでない', () => {
+    expect(answers(startContactRule(withMap, poseAt([0, 0, 0.02])))).toEqual([true, false, false, false]);
+  });
+  it('b. 床だけなら from で当たらず、(0, 0, 0.01) は当たり、(0, 0, 0.03) は当たりでない', () => {
+    const rule = startContactRule({ index: makeIndex(FLOOR), shape, others: [], settings: SETTINGS }, poseAt([0, 0, 0.02]));
+    expect([rule(poseAt([0, 0, 0.01])), rule(poseAt([0, 0, 0.03]))]).toEqual([true, false]);
+  });
+  it('c. 高さマップを持たない入力でも a と同じ答え', () => {
+    const noMap = { index: withMap.index, shape, others: [], settings: SETTINGS };
+    expect(answers(startContactRule(noMap, poseAt([0, 0, 0.02])))).toEqual([true, false, false, false]);
+  });
+});
+
+describe('UT-7709 sweepMove に startHits を渡すと from で求め直さず、p0 が進んでも始めの d0 で判定し、水平でない移動では to に当たりがあるときだけ startHits を問う', () => {
+  const shape = modelM();
+  const input = { index: makeIndex(NEAR_POINT), shape, map: buildHeightMap(shape, ID, 0.05), others: [], settings: SETTINGS };
+  const R0 = startContactRule(input, poseAt([0, 0, 0.02]));
+  const go = (from: Vec3, to: Vec3, horizontal: boolean, rule?: (p: ReturnType<typeof poseAt>) => boolean) => {
+    const r = sweepMove(input, poseAt(from), poseAt(to), horizontal, rule);
+    return { ...r, site: site(r.position) };
+  };
+  const near = (v: Vec3, e: Vec3) => e.forEach((x, a) => expect(v[a]).toBeCloseTo(x, 6));
+  it('a. X の軸で (−0.04, 0) → (−0.005, 0) は、R0 ありは free・(−0.005, 0, 0.02)、なしは x ≈ −0.01 で止まる', () => {
+    const w = go([-0.04, 0, 0.02], [-0.005, 0, 0.02], true, R0);
+    expect(w.kind).toBe('free');
+    near(w.site, [-0.005, 0, 0.02]);
+    const wo = go([-0.04, 0, 0.02], [-0.005, 0, 0.02], true);
+    expect(wo.kind).not.toBe('free');
+    expect(wo.site[0]).toBeCloseTo(-0.01, 3);
+  });
+  it('b. X の軸で当たったままの (−0.005, 0) → (−0.002, 0) は、R0 ありは free・(−0.002, 0, 0.02)、なしは stopped・from のまま', () => {
+    const w = go([-0.005, 0, 0.02], [-0.002, 0, 0.02], true, R0);
+    expect(w.kind).toBe('free');
+    near(w.site, [-0.002, 0, 0.02]);
+    const wo = go([-0.005, 0, 0.02], [-0.002, 0, 0.02], true);
+    expect(wo.kind).toBe('stopped');
+    near(wo.site, [-0.005, 0, 0.02]);
+  });
+  it('c. 自由移動で b と同じ from・to は、R0 ありは free・to、なしは stopped・from', () => {
+    const w = go([-0.005, 0, 0.02], [-0.002, 0, 0.02], false, R0);
+    expect(w.kind).toBe('free');
+    near(w.site, [-0.002, 0, 0.02]);
+    const wo = go([-0.005, 0, 0.02], [-0.002, 0, 0.02], false);
+    expect(wo.kind).toBe('stopped');
+    near(wo.site, [-0.005, 0, 0.02]);
+  });
+  it('d. 自由移動で to (−0.5, 0, 0.02) に当たりが無ければ規則を問わず free・to', () => {
+    let calls = 0;
+    const counted = (p: ReturnType<typeof poseAt>): boolean => {
+      calls++;
+      return R0(p);
+    };
+    const r = go([0, 0, 0.02], [-0.5, 0, 0.02], false, counted);
+    expect(r.kind).toBe('free');
+    near(r.site, [-0.5, 0, 0.02]);
+    expect(calls).toBe(0);
   });
 });

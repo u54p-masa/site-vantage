@@ -110,7 +110,7 @@ cases:
 
   - id: UT-7069
     type: blackbox
-    title: "encodeIndex と decodeIndex は bitmap と points のどちらの索引も往復で同じ索引に戻し、本体の版の欄は 2・方式の欄は points 0・bitmap 1"
+    title: "encodeIndex と decodeIndex は bitmap と points のどちらの索引も往復で同じ索引に戻し、本体の版の欄は PHYSICS_INDEX_FORMAT・方式の欄は points 0・bitmap 1"
     origin: agent
     status: active
     priority: high
@@ -119,7 +119,7 @@ cases:
     spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
     implemented: true
     input: "a. 索引 B1(読めないノード 1)を encodeIndex して、mode bitmap の鍵で decodeIndex b. cellBlock がすべて −1・bits が空・count 0 の bitmap の索引 c. UT-7009 の a の points の索引を mode points の鍵で d. a と c のバイト列の版と方式の欄"
-    expected: "a. kind bitmap で、格子の原点・cell・nx・ny・nz・読めないノード・count・cellBlock・bits が一致し、o・箱・広げた幅が鍵の値 b. 同じく一致 c. kind points で UT-7009 の a と同じく一致 d. 版 2、方式 1 と 0"
+    expected: "a. kind bitmap で、格子の原点・cell・nx・ny・nz・読めないノード・count・cellBlock・bits が一致し、o・箱・広げた幅が鍵の値 b. 同じく一致 c. kind points で UT-7009 の a と同じく一致 d. 版はどちらも 3(PHYSICS_INDEX_FORMAT)、方式 1 と 0"
 
   - id: UT-7070
     type: whitebox
@@ -131,12 +131,12 @@ cases:
     design_ref: "詳細設計 §65.5.1、§65.5.5"
     spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
     implemented: true
-    input: "UT-7069 の a のバイト列を元に a. 版の欄を 1(版 1 の控え) b. 識別を替える c. mode points の鍵で復号する、UT-7069 の c のバイト列を mode bitmap の鍵で復号する d. 末尾を 4 バイト切る・4 バイト足す e. cellBlock を [1, −1, 0]・[0, −1, 2] にする f. count を 5 にする(立つビット 4) g. bits の要素の数の欄と本体を 1 語減らす h. v 0.03 の鍵で復号する(0.25 / 0.03 が整数でない)"
+    input: "UT-7069 の a のバイト列を元に a. 版の欄を 1(今の版 3 より古い版の控え) b. 識別を替える c. mode points の鍵で復号する、UT-7069 の c のバイト列を mode bitmap の鍵で復号する d. 末尾を 4 バイト切る・4 バイト足す e. cellBlock を [1, −1, 0]・[0, −1, 2] にする f. count を 5 にする(立つビット 4) g. bits の要素の数の欄と本体を 1 語減らす h. v 0.03 の鍵で復号する(0.25 / 0.03 が整数でない)"
     expected: "a〜h. どれも null で例外を出さない"
 
   - id: UT-7071
     type: blackbox
-    title: "鍵の検証は mode が points・bitmap の鍵だけを受け、mode の欠け・不正な値と版 1 の形の鍵を拒む"
+    title: "鍵の検証は mode が points・bitmap の鍵だけを受け、mode の欠け・不正な値と版 1・版 2 の形の鍵を拒む"
     origin: agent
     status: active
     priority: normal
@@ -144,8 +144,8 @@ cases:
     design_ref: "詳細設計 §65.2.2、§65.5.1"
     spec_file: site-vantage/test/shared/model-physics.test.ts
     implemented: true
-    input: "UT-7001 の a の鍵(版 2)で a. mode 'points' と 'bitmap' b. mode を欠かす c. mode 'x'・1・null d. 版 1 の形の鍵(版 1・mode 無し) e. PHYSICS_INDEX_FORMAT の値"
-    expected: "a. 受ける b・c・d. どれも null e. 2"
+    input: "UT-7001 の a の鍵(版 3)で a. mode 'points' と 'bitmap' b. mode を欠かす c. mode 'x'・1・null d. 版 1 の形の鍵(版 1・mode 無し)と版 2 の形の鍵(版 2・立体に基準の点と向きが無い) e. PHYSICS_INDEX_FORMAT の値"
+    expected: "a. 受ける b・c・d. どれも null e. 3"
 
   - id: UT-7072
     type: blackbox

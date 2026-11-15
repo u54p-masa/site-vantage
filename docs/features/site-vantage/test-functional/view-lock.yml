@@ -1,7 +1,8 @@
-# test-functional.yml の分割パーツ(ビューの固定。FT-4100〜FT-4109)。
+# test-functional.yml の分割パーツ(ビューの固定と視点の操作のフローティング。FT-4100〜FT-4109・FT-4800〜FT-4819)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通の手順は ../test-functional.md §2。口 D は §2.13(viewLock を足した。詳細設計 §60.6)、地図棟と口 V は §2.12。cleanup はすべて §2.6。
-# 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/view-lock.spec.ts。量の式・中心を追う規則・守りの細部は単体試験(test-unit/view-lock.yml)が持つ。
+# 共通の手順は ../test-functional.md §2。口 D・口 measurePick・口 project は §2.13(viewLock は bird も返す。機能設計 §60.8)、地図棟と口 V・口 F は §2.12、口 C・口 M・手順 C・手順 CB は §2.8、言語は §2.18、手順 LT は §2.15。cleanup はすべて §2.6。
+# 手順 VO・地図の印へ動く(Pn の控え方)・副ペインの口 Y / 口 P と新しい既定のレイアウトは §2.14。
+# 正常系の主なケースだけを置く。見本は site-vantage/e2e/view-lock.spec.ts。量の式・中心を追う規則・守りの細部は単体試験(test-unit/view-lock.yml)が持つ。
 
 cases:
   - id: FT-4100
@@ -11,42 +12,40 @@ cases:
     priority: high
     req_ref: "AC-1390、AC-1393"
     design_ref: "functional-design.md §60.3、functional-design.md §60.4、functional-design.md §60.7、functional-design.md §58.15"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。(view-lock-*・view-orient-*・view-orbit・view-projection は帯の「視点の操作」のボタンで開くパネルの選択肢で、押す・読むときはパネルを開き、済んだら閉じる。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバー view-display-panel の中のスイッチ。view-crop は帯の主ボタン。2026-11-07)"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、手順 VO(帯の view-ops でフローティングを出したままにする。§2.14)。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバーのスイッチ、view-crop と view-fit は帯のボタン。"
     steps:
-      - "口 D の view を読み、パネルで view-lock-top を押す。口 D と view-lock-top の aria-pressed を読み、パネルの view-orient-top・view-orient-bird・view-orbit・view-projection、表示設定のポップオーバーの view-dollhouse-toggle、帯の view-crop が押せるかを読む。"
+      - "口 D の view を読み、view-lock-top を押す。口 D と view-lock-top の aria-pressed を読み、view-orient-top・view-orient-bird・view-orbit・view-projection、表示設定のポップオーバーの view-dollhouse-toggle、帯の view-crop・view-fit が押せるかを読む。"
       - "canvas の中央から左で (120, 60) px ドラッグし、口 D を読む。続けて右で (−80, 40) px ドラッグし、口 D を読む。"
       - "canvas の中央でホイールを奥へ 2 段。口 D を読む。"
-      - "パネルで view-projection を押して口 D を読み、ホイールを奥へ 1 段して口 D を読む。"
+      - "view-projection を押して口 D を読み、ホイールを奥へ 1 段して口 D を読む。"
     expected:
-      - "viewLock が top、aria-pressed が true、仰角 −89.9°・方位と高さが押す前と同じ(±0.01)で orbit が null。向き・ドールハウス・オービットは押せず、平行投影とクロップは押せる。"
+      - "viewLock が top、aria-pressed が true、仰角 −89.9°・方位と高さが押す前と同じ(±0.01)で orbit が null。向き・ドールハウス・オービットは押せず、平行投影・クロップ・全体を表示は押せる。"
       - "どちらのドラッグも方位・仰角・高さが変わらず(±0.01)、水平の位置が 0.1 m を超えて動く。"
       - "水平の位置が変わらず、高さが 0.1 m を超えて下がり、仰角が −89.9°。"
       - "平行投影でも viewLock が top で仰角 −89.9°。ホイールで縮尺 orthoMpp が 1.1 ^ (−100 ÷ 40) 倍(約 0.788 倍。±0.01)になり、高さは変わらない。"
     cleanup: "§2.6"
-    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、固定・向き・オービット・平行投影を帯の「視点の操作」のパネルの選択肢、ドールハウスを表示設定のポップオーバーのスイッチ、クロップを帯の view-crop の手順へ改めた。"
 
   - id: FT-4101
-    title: サイドに固定すると注視点が表示している箱の中心で仰角 0° になり、横・縦のドラッグで方位だけが変わり、ホイールで距離が変わり、クロップ中は箱の中心を注視点にする
+    title: クロップ中にサイドに固定すると箱の中心を注視点に仰角 0° になり、横のドラッグで方位だけが変わり、縦のドラッグでは動かず、ホイールで距離が変わり、箱を動かし終えると新しい中心へ移り、クロップを切っても中心は変わらない
     origin: user
     status: active
     priority: high
     req_ref: "AC-1391"
     design_ref: "functional-design.md §60.5、functional-design.md §60.7"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。(view-lock-*・view-orient-*・view-orbit・view-projection は帯の「視点の操作」のボタンで開くパネルの選択肢で、押す・読むときはパネルを開き、済んだら閉じる。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバー view-display-panel の中のスイッチ。view-crop は帯の主ボタン。2026-11-07)"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場で手順 C(箱はサイトの箱 BS。中心 (28, 8, 8))。手順 VO(帯の view-ops でフローティングを出したままにする。§2.14)。"
     steps:
-      - "パネルで view-orbit を押して view-fit を押し、口 D の orbit の target を基準の中心として読む(データセットを隠さず階の切り取りも無いので、表示している箱の中心と同じ)。パネルで view-orbit を押して一人称へ戻し、口 D の view を読む。"
-      - "パネルで view-lock-side を押し、口 D と view-lock-side の aria-pressed を読む。"
+      - "口 D の view を読み、view-lock-side を押す。口 D と view-lock-side の aria-pressed を読む。"
       - "canvas の中央から左で (150, 80) px ドラッグして口 D を読み、続けて (0, 100) px ドラッグして口 D を読む。"
       - "canvas の中央でホイールを奥へ 1 段して口 D を読む。"
-      - "帯の view-crop を押してクロップを入れ、口 D と口 C の箱を読む。"
+      - "floor-map-canvas で口 M の corners の重心から右へ 40 px、10 回に分けてドラッグして離す。口 C の box と口 D を読む。"
+      - "帯の view-crop を押してクロップを切り、口 D を読む。"
     expected:
-      - "基準の中心が読める。"
-      - "viewLock が side、aria-pressed が true、orbit の target が基準の中心(±0.01)、仰角 0°、方位が押す前の一人称の方位と同じ。"
-      - "斜めのドラッグで方位が 1° を超えて変わり、仰角 0°・target・距離が同じ。縦のドラッグでは方位も仰角も変わらない。"
+      - "viewLock が side、aria-pressed が true、orbit の target が (28, 8, 8)(±0.01)、仰角 0°、方位が押す前と同じ(±0.01)。"
+      - "斜めのドラッグで方位が 1° を超えて変わり、仰角 0°・target・距離が同じ。縦のドラッグでは view が変わらない(±0.001)。"
       - "距離が 0.9 倍(±0.01)。"
-      - "viewLock が side のまま、target が口 C の箱の中心(±0.01)で仰角 0°。"
+      - "box の中心が動き、target が新しい box の中心(±0.01)。距離・方位・仰角は手順 3 の後と同じ。"
+      - "viewLock が side のまま、target が手順 4 の後と同じ(±0.01)。"
     cleanup: "§2.6"
-    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、固定・向き・オービット・平行投影を帯の「視点の操作」のパネルの選択肢、ドールハウスを表示設定のポップオーバーのスイッチ、クロップを帯の view-crop の手順へ改めた。"
 
   - id: FT-4102
     title: 押している固定のボタンをもう一度押すと解け、視点が動かず、ドラッグで向きが変わる元の操作に戻る
@@ -55,38 +54,36 @@ cases:
     priority: high
     req_ref: "AC-1392"
     design_ref: "functional-design.md §60.3、functional-design.md §60.6"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。(view-lock-*・view-orient-*・view-orbit・view-projection は帯の「視点の操作」のボタンで開くパネルの選択肢で、押す・読むときはパネルを開き、済んだら閉じる。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバー view-display-panel の中のスイッチ。view-crop は帯の主ボタン。2026-11-07)"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、手順 VO(帯の view-ops でフローティングを出したままにする。§2.14)。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバーのスイッチ。"
     steps:
-      - "パネルで view-lock-top を押し、続けて view-lock-side を押す。口 D と view-lock-top の aria-pressed を読む。"
-      - "パネルで view-lock-side をもう一度押す。口 D と view-lock-side の aria-pressed、パネルの view-orient-top・view-orbit と表示設定のポップオーバーの view-dollhouse-toggle が押せるかを読む。"
+      - "view-lock-top を押し、続けて view-lock-side を押す。口 D と view-lock-top の aria-pressed を読む。"
+      - "view-lock-side をもう一度押す。口 D と view-lock-side の aria-pressed、view-orient-top・view-orbit と表示設定のポップオーバーの view-dollhouse-toggle が押せるかを読む。"
       - "canvas の中央から左で (100, 60) px ドラッグし、口 D を読む。"
     expected:
       - "viewLock が side で、view-lock-top の aria-pressed が false(排他)。"
       - "viewLock が none、aria-pressed が false、view の位置・方位・仰角が解く前と同じ(±0.01)、orbit が null で camera が firstPerson。3 つのボタンが押せる。"
       - "位置が変わらず、方位と仰角の変化の和が 1° を超える(一人称の見回し)。"
     cleanup: "§2.6"
-    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、固定・向き・オービット・平行投影を帯の「視点の操作」のパネルの選択肢、ドールハウスを表示設定のポップオーバーのスイッチ、クロップを帯の view-crop の手順へ改めた。"
 
   - id: FT-4103
-    title: パノラマの表示へ入ると固定が解け、パノラマの表示の間は固定のボタンの組が出ず、名前が ja/en で替わる
+    title: 固定の段の名前と短い名前が ja/en で替わり、パノラマの表示へ入ると固定が解けて、フローティングは出たまま全部の選択肢が押せない見た目になる
     origin: user
     status: active
     priority: normal
     req_ref: "AC-1394"
-    design_ref: "functional-design.md §60.1、functional-design.md §60.3、functional-design.md §58.15"
-    precondition: "接続先: 偽(地図棟)。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待つ。(view-lock-*・view-orient-*・view-orbit・view-projection は帯の「視点の操作」のボタンで開くパネルの選択肢で、押す・読むときはパネルを開き、済んだら閉じる。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバー view-display-panel の中のスイッチ。view-crop は帯の主ボタン。2026-11-07)"
+    design_ref: "functional-design.md §60.1、functional-design.md §60.3、functional-design.md §58.15.1、functional-design.md §58.15.2"
+    precondition: "接続先: 偽(地図棟)。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待ち、手順 VO(帯の view-ops でフローティングを出したままにする。§2.14)。"
     steps:
-      - "パネルを開き、固定の段(view-lock-top の親の群)の aria-label と、view-lock-top・view-lock-bottom・view-lock-side の title と aria-label を読む。"
-      - "パネルで view-lock-bottom を押して口 D の viewLock を読む。view-kind-pano を押し、口 V の kind が pano になったら 3 つの選択肢と「視点の操作」のボタン(view-ops)の数と口 D の viewLock を読む。"
-      - "view-kind-cloud を押し、口 V の kind が cloud になったら口 D の viewLock と、パネルを開いて view-lock-bottom の aria-pressed を読む。"
-      - "言語を英語へ替え(§2.18)、パネルを開いて 3 つの選択肢の title と aria-label を読む。"
+      - "固定の段(view-lock-top の親の群)の題と aria-label、4 つの view-lock-*(top・bottom・side・bird)の title・aria-label・innerText を読む。"
+      - "view-lock-bottom を押して口 D の viewLock を読む。view-kind-pano を押し、口 V の kind が pano になったら、口 D の viewLock、view-ops と view-ops-floating の数、フローティングの中の全部の選択肢が押せるか(disabled か aria-disabled が真なら押せない)を読む。"
+      - "view-kind-cloud を押し、口 V の kind が cloud になったら口 D の viewLock、view-lock-bottom の aria-pressed、選択肢が押せるかを読む。"
+      - "言語を英語へ替え(§2.18)、手順 1 と同じものを読む。"
     expected:
-      - "組の名前が「ビューの固定」、title が順に「トップビューに固定」「ボトムビューに固定」「サイドビューに固定(Z 軸の周りに回る)」で aria-label と同じ。"
-      - "押した後は bottom。パノラマの表示の間は 3 つの選択肢と「視点の操作」のボタンが 0 件で viewLock が none。"
-      - "点群の表示へ戻っても none で aria-pressed が false。"
-      - "title が順に Lock to top view・Lock to bottom view・Lock to side view (orbit around Z) で aria-label と同じ。"
+      - "段の題と名前が「ビューの固定」。title が順に「トップビューに固定」「ボトムビューに固定」「サイドビューに固定(Z 軸の周りに回る)」「バードビューに固定(Z 軸の周りに回る)」で aria-label と同じ。innerText が順に「トップ固定」「ボトム固定」「サイド固定」「バード固定」。"
+      - "押した後は bottom。パノラマの表示の間は viewLock が none、view-ops と view-ops-floating が 1 個ずつで、オービット・平行投影・向き・固定の選択肢がすべて押せない。"
+      - "点群の表示へ戻っても none で aria-pressed が false、選択肢は押せる。"
+      - "段の題が View lock。title が順に Lock to top view・Lock to bottom view・Lock to side view (orbit around Z)・Lock to bird's-eye view (orbit around Z) で aria-label と同じ。innerText が順に Lock top・Lock bottom・Lock side・Lock bird。"
     cleanup: "§2.6"
-    note: "2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、固定・向き・オービット・平行投影を帯の「視点の操作」のパネルの選択肢、ドールハウスを表示設定のポップオーバーのスイッチ、クロップを帯の view-crop の手順へ改めた。"
 
   - id: FT-4104
     title: 透視・平行投影 × 一人称・オービット × クロップの有無でサイド・トップの固定を解いても、視点と見える高さ・オービットの距離が変わらない
@@ -95,12 +92,278 @@ cases:
     priority: high
     req_ref: "AC-1392"
     design_ref: "functional-design.md §60.6"
-    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。(view-lock-*・view-orient-*・view-orbit・view-projection は帯の「視点の操作」のボタンで開くパネルの選択肢で、押す・読むときはパネルを開き、済んだら閉じる。view-dollhouse-toggle は点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバー view-display-panel の中のスイッチ。view-crop は帯の主ボタン。2026-11-07)"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、手順 VO(帯の view-ops でフローティングを出したままにする。§2.14)。view-crop・view-fit は帯のボタン。"
     steps:
-      - "投影(透視・平行投影)× カメラの種類(一人称・オービット)× クロップ(切・入)× 固定(view-lock-side・view-lock-top)の 16 通りそれぞれで、帯の view-crop でクロップを切ってパネルの view-orbit・view-projection を合わせ、view-fit を押してから view-crop でクロップを合わせ、パネルで固定の選択肢を押す。canvas の左上寄りから右へ 80 px ドラッグしてから口 D を読む。"
-      - "パネルで同じ固定の選択肢をもう一度押して口 D を読む。"
+      - "投影(透視・平行投影)× カメラの種類(一人称・オービット)× クロップ(切・入)× 固定(view-lock-side・view-lock-top)の 16 通りそれぞれで、帯の view-crop でクロップを切って view-orbit・view-projection を合わせ、view-fit を押してから view-crop でクロップを合わせ、固定の選択肢を押す。canvas の左上寄りから右へ 80 px ドラッグしてから口 D を読む。"
+      - "同じ固定の選択肢をもう一度押して口 D を読む。"
     expected:
       - "固定の種類が押したものになる。"
       - "どれも viewLock が none で、view の位置(±0.01 m)・方位・仰角(±0.01°)が解く前と同じ。orthoMpp が同じ(比 ±0.001。透視は null のまま)。サイドから戻ってオービットなら orbit の distance が同じ(±0.01)。"
     cleanup: "§2.6"
-    note: "2026-11-06 の不具合「サイドの固定を解くと小さくなる」(本物の kke で報告)の再現と確かめ。2026-11-08: 右パネルの断面の区画の廃止(2026-11-07)に合わせ、固定・向き・オービット・平行投影を帯の「視点の操作」のパネルの選択肢、ドールハウスを表示設定のポップオーバーのスイッチ、クロップを帯の view-crop の手順へ改めた。"
+    note: "2026-11-06 の不具合「サイドの固定を解くと小さくなる」(本物の kke で報告)の再現と確かめ。"
+
+  - id: FT-4800
+    title: バードに固定すると画面の中央の点を中心に仰角 −45° になり、横のドラッグでだけ回り込み、縦・修飾キーつき・右のドラッグでは動かず、ホイールで距離(平行投影は縮尺)が変わり、押し直すと視点が動かずに解ける
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1635、AC-1392"
+    design_ref: "functional-design.md §60.3、functional-design.md §60.5、functional-design.md §60.6、functional-design.md §60.7"
+    precondition: "接続先: 偽(地図棟)。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待ち、手順 VO(帯の view-ops でフローティングを出したままにする。§2.14)。口 D の camera が firstPerson でなければ view-orbit で一人称にする。地図の印のパノラマ 2 へ動く(§2.14)。"
+    steps:
+      - "口 D の view と、canvas の中央の口 measurePick を W として読む。view-lock-bird を押し、口 D と view-lock-bird の aria-pressed を読む。"
+      - "canvas の中央から左で (150, 0) px ドラッグして口 D を読む。続けて (0, 100) px のドラッグ、Shift・Ctrl・Alt をそれぞれ押しながらの (100, 0) px の左ドラッグ、(100, 0) px の右ドラッグを順に行い、そのつど口 D を読む。"
+      - "canvas の中央でホイールを奥へ 1 段して口 D を読む。"
+      - "view-projection を押して口 D を読み、ホイールを奥へ 1 段して口 D を読む。"
+      - "view-lock-bird をもう一度押し、口 D と aria-pressed を読む。"
+    expected:
+      - "W が null でない。viewLock が bird、aria-pressed が true、orbit の target が W(±0.01)、仰角 −45°(±0.01)、方位が押す前と同じ(±0.01)、distance が押す前のカメラの位置と W の距離(±0.01)。"
+      - "横のドラッグで方位が 1° を超えて変わり、仰角 −45°・target・distance が同じ。縦・修飾キーつき・右のドラッグでは view と target が変わらない(±0.001)。"
+      - "distance が 0.9 倍(±0.01)で、仰角 −45°・target が同じ。"
+      - "平行投影でも viewLock が bird で orthoMpp が distance ÷ 300(±0.001)。ホイールで orthoMpp が約 0.788 倍(±0.01)になり、仰角 −45°・target が同じ。"
+      - "viewLock が none、aria-pressed が false、view の位置・方位・仰角と orthoMpp が解く前と同じ(±0.01)。"
+    cleanup: "§2.6"
+
+  - id: FT-4801
+    title: サイドの固定では縦のドラッグ・Shift・Ctrl・Alt つきの左ドラッグ・右ドラッグを受けず、横のドラッグでだけ回り込む
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1391"
+    design_ref: "functional-design.md §60.5"
+    precondition: "接続先: 偽(地図棟)。FT-4800 と同じ。"
+    steps:
+      - "view-lock-side を押し、口 D を読む。"
+      - "canvas の中央から左で (0, 100) px のドラッグ、Shift・Ctrl・Alt をそれぞれ押しながらの (100, 0) px の左ドラッグ、(100, 0) px の右ドラッグを順に行い、そのつど口 D を読む。"
+      - "(150, 0) px ドラッグして口 D を読む。"
+    expected:
+      - "viewLock が side で仰角 0°。"
+      - "どの操作でも view と orbit の target・distance が変わらない(±0.001)。"
+      - "方位が 1° を超えて変わり、仰角 0°・target・distance が同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-4802
+    title: クロップ無しでサイド・バードに固定すると、入った時点で画面の中央に当たる点群の点が中心になり、当たらない向きでは視線の 10 m 先が中心になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1636"
+    design_ref: "functional-design.md §60.5"
+    precondition: "接続先: 偽(地図棟)。FT-4800 と同じ。"
+    steps:
+      - "口 D の view と、canvas の中央の口 measurePick を W として読む。view-lock-side を押して口 D を読み、もう一度押して解く。"
+      - "canvas の中央から縦にドラッグして、口 D の仰角を +45° 以上にする(足りなければ同じ向きに繰り返す)。口 D の view と、canvas の中央の口 measurePick を読む。"
+      - "view-lock-bird を押して口 D を読む。"
+    expected:
+      - "W が null でない。サイドで orbit の target が W(±0.01)、仰角 0°、方位が押す前と同じ、distance が押す前のカメラの位置と W の距離(±0.01)。"
+      - "仰角が +45° 以上で、measurePick が null(部屋に天井が無い)。"
+      - "viewLock が bird、仰角 −45°。target と押す前のカメラの位置の距離が 10 m(±0.01)で、カメラの位置から target への向きが押す前の方位・仰角と同じ(±0.1°)。distance が 10 m(±0.01)。"
+    cleanup: "§2.6"
+
+  - id: FT-4803
+    title: クロップ無しのサイドの固定の中心はデータセットの入切で動かず、固定の間にクロップを入れると箱の中心へ移り、切るとその時点の中心のまま
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1636、AC-1391"
+    design_ref: "functional-design.md §60.5、functional-design.md §60.7"
+    precondition: "接続先: 偽(地図棟)。FT-4800 と同じ。"
+    steps:
+      - "view-lock-side を押し、口 D を読む。"
+      - "手順 LT で dataset を開き、データセット 81 の dataset-toggle を外して落ち着くのを待ち、口 D を読む。dataset-toggle を入れ直して落ち着くのを待ち、口 D を読む。"
+      - "帯の view-crop を押してクロップを入れ、view-cropping が出て落ち着くのを待つ。口 C の box と口 D を読む。"
+      - "帯の view-crop を押して切り、口 D を読む。"
+    expected:
+      - "viewLock が side。"
+      - "どちらの後も viewLock が side で、orbit の target・distance・方位・仰角が手順 1 と同じ(±0.01)。"
+      - "viewLock が side のまま、target が box の中心(±0.01)、distance・方位・仰角 0° が手順 2 の後と同じ(±0.01)。"
+      - "viewLock が side のまま、target が手順 3 の後と同じ(±0.01)。"
+    cleanup: "§2.6"
+
+  - id: FT-4804
+    title: プライマリで 4 つの固定のどれでも W・A・S・D・Q・E を押しても視点が動かず、入力欄にフォーカスがあればその文字が入る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1637"
+    design_ref: "functional-design.md §60.4、functional-design.md §60.5、functional-design.md §60.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、帯の pano-markers-toggle を切って印を隠す。手順 VO(帯の view-ops でフローティングを出したままにする。§2.14)。"
+    steps:
+      - "view-lock-top・view-lock-bottom・view-lock-side・view-lock-bird のそれぞれについて、押してから canvas の中央を一度押してフォーカスし、口 D を読む。W・A・S・D・Q・E を 1 つずつ 1 秒押して離し、そのつど口 D を読む。"
+      - "view-lock-side を押す。site-filter にフォーカスして wasdqe と打ち、site-filter の値と口 D を読む。site-filter の文字を空に戻す。"
+    expected:
+      - "どの固定でも、どのキーの後も viewLock が押した固定のまま、view(位置・方位・仰角)と orbit が押す前と同じ(±0.001)。"
+      - "site-filter の値が wasdqe で、口 D の view が変わらない(±0.001)。"
+    cleanup: "§2.6"
+
+  - id: FT-4805
+    title: 副ペインで 4 つの固定のどれでも W・A・S・D・Q・E を押してもペインの視点が動かない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1637"
+    design_ref: "functional-design.md §60.7、functional-design.md §58.14"
+    precondition: "接続先: 偽。新しい既定のレイアウトで手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待つ。ペインの帯の pane-bottom-right-pano-markers-toggle を切る。"
+    steps:
+      - "pane-bottom-right-view-ops を押してポップオーバーを開き、pane-bottom-right-view-lock-top・-bottom・-side・-bird のそれぞれを押す。押すたびにポップオーバーを Escape で閉じ、pane-3d-canvas の中央を一度押してフォーカスして口 P の bottom-right を読み、W・A・S・D・Q・E を 1 つずつ 1 秒押して離して、そのつど口 P の bottom-right を読む。"
+    expected:
+      - "どの固定でも、どのキーの後も view.viewLock が押した固定のまま、camera・yaw・center が押す前と同じ(±0.001)。"
+    cleanup: "§2.6"
+
+  - id: FT-4806
+    title: トップ・ボトムの固定で 2D フロアマップの印を押すと、固定を保って向きと高さを変えずに行き先の水平の位置へ動く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1638"
+    design_ref: "functional-design.md §60.7、functional-design.md §60.11"
+    precondition: "接続先: 偽(地図棟)。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待ち、手順 VO(帯の view-ops でフローティングを出したままにする。§2.14)。口 D の camera が firstPerson でなければ view-orbit で一人称にする。地図の印のパノラマ 3 へ動いて P3、パノラマ 1 へ動いて P1 を控える(§2.14)。"
+    steps:
+      - "view-lock-top を押して口 D を読む。地図の印のパノラマ 3 へ動き、口 D と view-lock-top の aria-pressed を読む。"
+      - "view-lock-bottom を押して口 D を読む。地図の印のパノラマ 1 へ動き、口 D を読む。"
+    expected:
+      - "動いた後も viewLock が top で aria-pressed が true。仰角 −89.9°、方位と高さが押す前と同じ(±0.01)、水平の位置が P3 の (x, y)(±0.01)。"
+      - "動いた後も viewLock が bottom。仰角 +89.9°、方位と高さが押す前と同じ(±0.01)、水平の位置が P1 の (x, y)(±0.01)。"
+    cleanup: "§2.6"
+
+  - id: FT-4807
+    title: サイド・バードの固定で 2D フロアマップの印を押すと、固定が解けて行き先の撮影位置へ動き、ボタンの絵が視点の操作の絵に戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1638"
+    design_ref: "functional-design.md §60.7、functional-design.md §60.11、functional-design.md §58.15.1"
+    precondition: "接続先: 偽(地図棟)。FT-4806 と同じ(P3 と P1 を控え、パノラマ 1 に立っている)。固定の無い間の view-ops の svg の innerHTML を S0 と控える。"
+    steps:
+      - "view-lock-side を押す。地図の印のパノラマ 3 へ動き、口 D、view-lock-side の aria-pressed、view-ops の svg の innerHTML を読む。"
+      - "view-lock-bird を押す。地図の印のパノラマ 1 へ動き、口 D、view-lock-bird の aria-pressed、view-ops の svg の innerHTML を読む。"
+    expected:
+      - "viewLock が none、aria-pressed が false、camera が firstPerson、view の位置が P3(±0.01)、svg が S0。"
+      - "viewLock が none、aria-pressed が false、camera が firstPerson、view の位置が P1(±0.01)、svg が S0。"
+    cleanup: "§2.6"
+
+  - id: FT-4808
+    title: サイドの固定で行き先が今のカメラの位置から 1 mm 以内の印を押すと、固定が解けず視点も動かない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1638"
+    design_ref: "functional-design.md §60.7、functional-design.md §60.11"
+    precondition: "接続先: 偽(地図棟)。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待ち、手順 VO(帯の view-ops でフローティングを出したままにする。§2.14)。口 D の camera が firstPerson でなければ view-orbit で一人称にする。"
+    steps:
+      - "view-orient-side を押す。地図の印のパノラマ 2 へ動き、口 D を P2 の視点として読む。"
+      - "view-lock-side を押し、口 D を読む。"
+      - "地図の印のパノラマ 2 を押して 2 秒待ち、口 D と view-lock-side の aria-pressed を読む。"
+    expected:
+      - "仰角 0°。"
+      - "viewLock が side で、view の位置・方位・仰角が手順 1 と同じ(±0.001)。"
+      - "viewLock が side のまま、aria-pressed が true、view と orbit の target・distance が手順 2 と同じ(±0.001)。"
+    cleanup: "§2.6"
+
+  - id: FT-4809
+    title: サイド・バードの固定で全体を表示を押すと、中心と向きを保ったまま見せる範囲の 8 頂点が画面に収まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-974"
+    design_ref: "functional-design.md §60.5、functional-design.md §60.7"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、手順 VO(帯の view-ops でフローティングを出したままにする。§2.14)。"
+    steps:
+      - "view-lock-side を押して口 D を読む。ホイールを奥へ 5 段してから帯の view-fit を押し、落ち着くのを待つ。口 D と、サイトの箱 BS(§2.8。(0, 0, 0)〜(56, 16, 16))の 8 頂点の口 project を読む。"
+      - "view-lock-bird を押して口 D を読む。手順 1 と同じくホイールの後に view-fit を押し、口 D と 8 頂点の口 project を読む。"
+    expected:
+      - "viewLock が side のまま、orbit の target・方位・仰角 0° が押す前と同じ(±0.01)。8 頂点がどれも view-canvas の中に写る。"
+      - "viewLock が bird のまま、target・方位・仰角 −45° が押す前と同じ(±0.01)。8 頂点がどれも view-canvas の中に写る。"
+    cleanup: "§2.6"
+
+  - id: FT-4810
+    title: プライマリの「視点の操作」のボタンは既定で OFF でホバーで開かず、押すと既定の位置に 3 段のフローティングが出て ON の見た目になり、もう一度押すか × で消える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1639"
+    design_ref: "functional-design.md §58.15.1、functional-design.md §58.15.2、functional-design.md §58.15.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "view-ops の aria-pressed・title・aria-label と view-ops-floating の数を読む。view-ops にマウスを載せて 500 ms 待ち、view-ops-panel と view-lock-top の数を読む。"
+      - "view-ops を押す。view-ops-floating の数・矩形・data-x・data-y、view-ops の aria-pressed、view-canvas・view-tools・center-panel の矩形、view-ops-floating-head の題、view-ops-floating-close の数、view-ops-panel の中の段の題の並びと各選択肢の数を読む。"
+      - "view-lock-top を押して view-ops-floating の数を読み、view-lock-top をもう一度押す。"
+      - "view-ops を押して view-ops-floating の数と aria-pressed を読む。もう一度 view-ops を押して出し、view-ops-floating-close を押して同じものを読む。"
+    expected:
+      - "aria-pressed が false、title と aria-label が「視点の操作」、view-ops-floating が 0 個。ホバーの後も view-ops-panel と view-lock-top は 0 個。"
+      - "view-ops-floating が 1 個、aria-pressed が true。窓の幅 280 px(±1)、右端が view-canvas の右端 − 12 px(±1)、上端が view-tools の下端 + 12 px(±1)、data-x・data-y が窓の左上から center-panel の左上を引いた値(±1)。題が「視点の操作」、閉じるボタンが 1 個。段の題が上から「カメラ」「視点の向き」「ビューの固定」で、view-orbit・view-projection・view-orient-*(4 つ)・view-lock-*(4 つ)が 1 個ずつ。"
+      - "選択肢を押しても view-ops-floating が 1 個のまま。"
+      - "どちらも view-ops-floating が 0 個で aria-pressed が false。"
+    cleanup: "§2.6"
+
+  - id: FT-4811
+    title: フローティングを動かして ON のままアプリを開き直すと同じ位置に出たまま始まり、プライマリの固定は解けて始まり、OFF で開き直すと出ずに始まり、中央パネルの外へは出ず、位置はドラッグの間も追う
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1639"
+    design_ref: "functional-design.md §58.15.3、functional-design.md §60.1"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、view-ops を押してフローティングを出す。"
+    steps:
+      - "view-ops-floating の data-x・data-y を R0 と読む。view-ops-floating-head を左ボタンで押し、(−300, 200) px を 10 回に分けて動かし、5 回目の後に data-x・data-y を読んでから離す。data-x・data-y を R1 と読む。view-lock-top を押す。"
+      - "アプリを閉じ、settings.json の panels.viewOps を読む。同じ user-data で手順 L をやり直し、Alpha 現場を開いて落ち着くのを待つ。view-ops-floating の数と data-x・data-y、口 D の viewLock、view-lock-top の aria-pressed を読む。"
+      - "view-ops を押して消し、アプリを閉じて同じ user-data で起動し直し、Alpha 現場を開く。view-ops-floating の数と view-ops の aria-pressed を読む。view-ops を押して data-x・data-y を読む。"
+      - "view-ops-floating-head を (3000, 3000) px 先へ 10 回に分けてドラッグして離す。view-ops-floating と view-ops-floating-head と center-panel の矩形を読む。"
+    expected:
+      - "ドラッグの途中で data-x・data-y が R0 から (−150, 100) px(±2)ずれ、離した後の R1 が R0 から (−300, 200) px(±2)ずれる。"
+      - "panels.viewOps が ON と位置を持つ。開き直した後、view-ops-floating が 1 個で data-x・data-y が R1(±2)、viewLock が none、aria-pressed が false。"
+      - "OFF で開き直すと view-ops-floating が 0 個で aria-pressed が false。押すと data-x・data-y が R1(±2)。"
+      - "view-ops-floating の左右の端と view-ops-floating-head の下端が center-panel の矩形の中にある。"
+    cleanup: "§2.6"
+
+  - id: FT-4812
+    title: 固定の間は帯の「視点の操作」のボタンの絵がその固定のアイコンになり、ON の見た目は出し入れだけで変わり、フローティングを閉じても固定は解けない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1639"
+    design_ref: "functional-design.md §58.15.1、functional-design.md §58.15.3、functional-design.md §60.1、functional-design.md §60.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、手順 VO(帯の view-ops でフローティングを出したままにする。§2.14)。view-ops の svg の innerHTML を S0 と控える。"
+    steps:
+      - "view-lock-top・view-lock-bottom・view-lock-side・view-lock-bird を順に押し、そのつど view-ops の svg の innerHTML と、押した選択肢の svg の innerHTML、view-ops の aria-pressed を読む。"
+      - "view-ops-floating-close を押す。view-ops-floating の数、口 D の viewLock、view-ops の aria-pressed と svg の innerHTML を読む。"
+      - "view-ops を押して出し、view-lock-bird の aria-pressed を読む。view-lock-bird を押して解き、view-ops の svg の innerHTML を読む。"
+    expected:
+      - "どの固定でも view-ops の svg が押した選択肢の svg と同じで S0 と違い、aria-pressed は true のまま。"
+      - "view-ops-floating が 0 個、viewLock が bird のまま、aria-pressed が false、svg がバード固定の svg のまま。"
+      - "view-lock-bird の aria-pressed が true。解いた後の svg が S0。"
+    cleanup: "§2.6"
+
+  - id: FT-4813
+    title: 副ペインの「視点の操作」はホバーと押下で開くポップオーバーのままで、バードに固定でき、ボタンが押した見た目になり、その固定はアプリを開き直しても残る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-970、REQ-1111"
+    design_ref: "functional-design.md §58.15.1、functional-design.md §58.15.4、functional-design.md §60.1、functional-design.md §60.5"
+    precondition: "接続先: 偽。新しい既定のレイアウトで手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待つ。"
+    steps:
+      - "pane-bottom-right-view-ops にマウスを載せて 300 ms 待ち、pane-bottom-right-view-ops-panel と、その中の pane-bottom-right-view-lock-bird の数と、view-ops-floating の数を読む。pane-3d-canvas の空いた所へマウスを移して 500 ms 待ち、同じものを読む。"
+      - "pane-bottom-right-view-ops を押してポップオーバーを開き、マウスを外へ移して 500 ms 待ち、pane-bottom-right-view-ops-panel の数を読む。pane-bottom-right-view-lock-bird を押し、口 P の bottom-right、pane-bottom-right-view-ops の aria-pressed と svg の innerHTML、pane-bottom-right-view-lock-bird の svg の innerHTML を読む。Escape を押して pane-bottom-right-view-ops-panel の数を読む。"
+      - "アプリを閉じ、同じ user-data で手順 L をやり直して地図棟を開き、落ち着くのを待つ。口 P の bottom-right と口 D の viewLock を読む。"
+    expected:
+      - "載せると pane-bottom-right-view-ops-panel と pane-bottom-right-view-lock-bird が 1 個ずつ出て、view-ops-floating は 0 個。外へ移すとパネルと選択肢が 0 個になる。"
+      - "押して開いたときは外へ移しても pane-bottom-right-view-ops-panel が 1 個のまま。view.viewLock が bird、camera.pitch が −45°(±0.01)、aria-pressed が true、2 つの svg が同じ。Escape の後は pane-bottom-right-view-ops-panel が 0 個。"
+      - "view.viewLock が bird のまま、口 D の viewLock は none。"
+    cleanup: "§2.6"
+
+  - id: FT-4814
+    title: フローティングの窓の上のドラッグとホイールは 3D 表示へ渡らず、視点が動かない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1112"
+    design_ref: "functional-design.md §58.15.3"
+    precondition: "接続先: 偽。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待ち、view-ops を押してフローティングを出す。"
+    steps:
+      - "口 D の view と view-ops-floating の data-x・data-y を読む。view-ops-panel の中の段の題「ビューの固定」の上から (100, 50) px ドラッグして離し、口 D と data-x・data-y を読む。"
+      - "同じ題の上でホイールを奥へ 3 段回し、口 D を読む。"
+    expected:
+      - "view が変わらず(±0.001)、data-x・data-y も変わらない(±1)。"
+      - "view と orthoMpp が変わらない(±0.001)。"
+    cleanup: "§2.6"

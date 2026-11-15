@@ -1,14 +1,16 @@
-<!-- detailed-design.md のパーツ(§62 スペースクリア)。節番号(§)は通し番号。§62.15〜§62.23 はパーツ hide-volume-session.md、§62.24〜 はパーツ hide-volume-fill.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§62 スペースクリア)。節番号(§)は通し番号。§62.15〜§62.23 はパーツ hide-volume-session.md、§62.24 はパーツ hide-volume-fill.md、§62.25 はパーツ hide-volume-orientation.md。目次: ../detailed-design.md -->
 
 ## 62. スペースクリア(立体の中の点群を描かない)
 
-機能設計は functional-design.md §62(パーツ hide-volume.md・hide-volume-session.md・hide-volume-3d.md)。移植元は mmview2 の pointcloud-hide-volume で、操作と見え方の正は mmview2 のコード(`pc-hide-volume-*`・`cad/cad-transform-gizmo.ts`・lib の `LibTooltip`)とする。判定の式・形の表の詰め方・上限は移植元と同じにし、差し込み(IVION の素材への `onBeforeCompile`)は自前の材質の原文に置き換える。立体を置いて整えるセッション(状態・幾何・持ち手・ハンドル・操作パネル・窓)はパーツ hide-volume-session.md の §62.15〜§62.23、縞の塗りと塗る範囲はパーツ hide-volume-fill.md の §62.24 に置く。
+機能設計は functional-design.md §62(パーツ hide-volume.md・hide-volume-session.md・hide-volume-3d.md)。移植元は mmview2 の pointcloud-hide-volume で、操作と見え方の正は mmview2 のコード(`pc-hide-volume-*`・`cad/cad-transform-gizmo.ts`・lib の `LibTooltip`)とする。判定の式・形の表の詰め方・上限は移植元と同じにし、差し込み(IVION の素材への `onBeforeCompile`)は自前の材質の原文に置き換える。立体を置いて整えるセッション(状態・幾何・持ち手・ハンドル・操作パネル・窓)はパーツ hide-volume-session.md の §62.15〜§62.23、縞の塗りと塗る範囲はパーツ hide-volume-fill.md の §62.24、立体の向き(基準の点・向き・局所座標の形と写像)はパーツ hide-volume-orientation.md の §62.25 に置く。
 
 ### 62.1. ファイル構成
 
 | ファイル | 区分 | 中身 |
 |---|---|---|
-| `src/shared/hide-volume.ts` | 新規 | 立体・保存の行・書き込みの操作の型、検証、矩形の判定と分解、行の列へ操作を当てる純関数(§62.2) |
+| `src/shared/hide-volume.ts` | 新規 | 立体・保存の行・書き込みの操作の型、検証と版の読み分け、矩形の判定と分解、行の列へ操作を当てる純関数(§62.2・§62.25.3) |
+| `src/shared/hide-volume-pose.ts` | 新規 | 向きの換算と写像(§62.25.2) |
+| `src/shared/model-physics.ts`・`src/renderer/physics/index-cache.ts` | 変更 | 簡易物理の索引の鍵の立体の姿勢と形式の版(§62.25.7) |
 | `src/shared/bridge-api.ts` | 変更 | `Settings.hideVolumes`・`SettingsPatch.hideVolume`・`panels.hideVolume`(塗る範囲 `fill` を含む)・既定値・`parseSettingsPatch` の受け(§62.3・§62.21.1・§62.24.7) |
 | `src/main/settings-store.ts`・`src/main/ipc.ts` | 変更 | 読み・当て・インスタンスの削除での除き、`readHideVolumePanel`、インスタンスの確かめ(§62.3) |
 | `src/renderer/services/settings.service.ts` | 変更 | 写しへの当てと `panels.hideVolume` の重ね(§62.3) |
@@ -43,22 +45,22 @@
 
 | 型・関数 | 中身 |
 |---|---|
-| `HideVolume` | `id`(1〜64 文字の文字列)・`name`(前後の空白を除いて 1〜100 文字のコードポイント)・`shape`(`'rect' \| 'polygon'`)・`vertices`(3〜64 個の有限の `[x, y]`。矩形は 4 個)・`bottom`・`top`(有限で `top − bottom ≥ 0.01`。読みでは 1e-6 m の許しを置く)・`enabled`(除去の入切) |
+| `HideVolume` | `id`(1〜64 文字の文字列)・`name`(前後の空白を除いて 1〜100 文字のコードポイント)・`version`(2)・`origin`・`orientationDeg`(§62.25.2)・`shape`(`'rect' \| 'polygon'`)・`vertices`(3〜64 個の有限の局所の `[x, y]`。矩形は 4 個)・`bottom`・`top`(局所の Z。有限で `top − bottom ≥ 0.01`。読みでは 1e-6 m の許しを置く)・`enabled`(除去の入切) |
 | `HideVolumeRow` | `instanceId`・`siteId`・`volumes`(1 個以上の `HideVolume`。ID は重ならない。数の上限は置かない) |
 | `HideVolumePatch` | `instanceId`・`siteId`・`volumes`(0 個以上。空はその組の行を消す) |
 | `HIDE_VOLUME_LIMITS` | `maxEnabled: 64`(除去 ON の上限。シェーダの上限)・`minVertices: 3`・`maxVertices: 64`・`maxName: 100`・`maxId: 64`・`minHeight: 0.01` |
-| `parseHideVolume(v)` | 形と範囲が合えば `HideVolume`、合わなければ null。知らないキーは拒む。名前は前後の空白を除いた値にする。`shape` が無ければ `'polygon'`、`'rect'` でも `isHideRect` が偽なら `'polygon'` にする |
+| `parseHideVolume(v)`・`readHideVolume(v)` | 版 2 の形と範囲が合えば `HideVolume`、合わなければ null。知らないキーは拒む。名前は前後の空白を除いた値にする。`shape` が無ければ `'polygon'`、`'rect'` でも局所の矩形でなければ `'polygon'` にする。`readHideVolume` は版を持たない形も読み替える(§62.25.3) |
 | `isHideRect(vertices)` | 4 頂点で、向かい合う辺のベクトルの和がどちらも 0、隣の辺が直交し、反時計回り(どれも 1e-6 m の許し)。辺の長さが 0 なら偽 |
 | `hideRectFrame(vertices)` | 矩形の中心(4 頂点の平均)・幅の向き u(頂点 0 → 1)・幅・奥行(頂点 0 → 3)・角(u の atan2、度)。`isHideRect` が偽なら null |
 | `hideRectVertices(center, width, depth, deg)` | (−幅/2, −奥行/2) の隅から反時計回りの 4 頂点(`hideRectFrame` の逆) |
-| `parseHideVolumePatch(v)` | settings:update の `hideVolume`。どれか 1 つでも立体が合わない・ID が重なるなら null |
+| `parseHideVolumePatch(v)` | settings:update の `hideVolume`。どれか 1 つでも立体が合わない(版を持たない形を含む)・ID が重なるなら null |
 | `applyHideVolumePatch(rows, patch)` | 同じ組の行を除き、空でなければ末尾へ足す(site-rows.ts の `putSiteRow`・`removeSiteRow`。500 行の上限も同じ) |
-| `readHideVolumeRows(v, instanceIds)` | 読んだ値を確かめる。行の中の合わない立体だけを捨て、残りが空の行は捨てる。他は `readSiteRows` の規則 |
+| `readHideVolumeRows(v, instanceIds)` | 読んだ値を `readHideVolume` で確かめる。行の中の合わない立体だけを捨て、残りが空の行は捨てる。他は `readSiteRows` の規則 |
 | `findHideVolumes(rows, instanceId, siteId)`・`isHideVolumeName(name)` | その組の立体の列(無ければ空)・名前の長さの判定 |
 
 - 立体の数に上限を置かない(機能設計 §62.3)。除去 ON が 64 個を超えて読めた行も受け、描かない判定は一覧の順に先頭の 64 個だけを当てる(§62.7 の `shapes`)。上限の判定は書き手(`HideVolumeService`)だけが持ち、検証では見ない。
 - 矩形を中心・幅・奥行・角で別に持たない理由は機能設計 §62.1 の「形の持ち方」。描かない判定・枠線は形の種類を見ずに頂点だけを使う。
-- 矩形の判定に許しを置くのは、JSON で往復したときの丸めのため。セッションの移動・回転は矩形を `hideRectVertices` で作り直す(§62.17.1)ので、矩形は矩形のまま保たれる。
+- 矩形の判定に許しを置くのは、JSON で往復したときの丸めのため。移動・回転は局所の形を変えない(§62.25.5)ので、矩形は矩形のまま保たれる。
 - 形状の表示は設定の型に持たない(画面の状態。§62.7)。
 
 ### 62.3. 設定の保存
@@ -73,15 +75,15 @@
 | 関数・定数 | 中身 |
 |---|---|
 | `HIDE_MAX_VOLUMES`・`HIDE_MAX_VERTICES` | 64(`HIDE_VOLUME_LIMITS.maxEnabled`)・64。シェーダの定数にも使う |
-| `HIDE_TABLE_WIDTH`・`HIDE_TABLE_HEIGHT` | 幅 `HIDE_MAX_VERTICES + 2`・高さ `HIDE_MAX_VOLUMES` |
-| `HideShape` | `vertices`・`bottom`・`top`(`HideVolume` の部分) |
-| `hideOrigin(shapes)` | 全立体の頂点の x・y の最小と底面の最小を、それぞれ 1 m に切り下げた `[x, y, z]`。空なら `[0, 0, 0]` |
-| `packHideTable(shapes, origin, out?)` | 行 i の列 j < n に (x − ox, y − oy, 0, 0)、列 `HIDE_MAX_VERTICES` に外接矩形、列 `HIDE_MAX_VERTICES + 1` に (bottom − oz, top − oz, n, 0)。上限を超える立体・頂点は先頭だけを詰める |
+| `HIDE_TABLE_WIDTH`・`HIDE_TABLE_HEIGHT` | 幅 `HIDE_MAX_VERTICES + 5`・高さ `HIDE_MAX_VOLUMES`(列は §62.25.4) |
+| `HideShape` | 姿勢・`vertices`・`bottom`・`top`(`HideVolume` の部分) |
+| `hideOrigin(shapes)` | 全立体の底面と上面の頂点を写したサイト座標の最小を、それぞれ 1 m に切り下げた `[x, y, z]`。空なら `[0, 0, 0]` |
+| `packHideTable(shapes, origin, out?)` | 行 i に局所の頂点・外接矩形・(下, 上, n, 0)・写像の 3 列(§62.25.4)。上限を超える立体・頂点は先頭だけを詰める |
 | `createHideTexture()` | 寸法を固定した RGBA・浮動小数・最近傍・ミップマップなしの `DataTexture`(作り直さない) |
 | `hideNodeMatrix(origin, m, nodeMin)` | ノードの座標 l → (M · (l + nodeMin)) − origin の行優先 12 項目。倍精度で合成する |
-| `shapeContains(shape, p, origin)`・`hiddenByShapes(shapes, p)` | §62.5 のシェーダと同じ順と式の判定、先頭の上限の立体のどれかの中か |
+| `shapeContains(shape, p)`・`hiddenByShapes(shapes, p)` | 局所へ戻してから §62.5 のシェーダと同じ順と式の判定、先頭の上限の立体のどれかの中か(§62.25.4) |
 | `nextHideName(names, format)` | 前後の空白を除いた名前のどれとも一致しない `format(N)` の最小の正の整数 N |
-| `hideVolumeBox(shape)` | 頂点の x・y の外接矩形 × 底面〜上面の箱 `{ min, max }` |
+| `hideVolumeBox(shape)` | 底面と上面の頂点を写した点を包むサイトの軸の箱 `{ min, max }` |
 | `HIDE_VIEWPOINT` | `elevationDeg: 45`・`minRadius: 0.25`・`minDistance: 1`・`overheadEps: 0.01`(mmview2 `computePcHideViewpoint` の定数) |
 | `effectiveFovDeg(fovV, aspect)` | 縦の視野角と横の視野角(縦と縦横比から)の小さいほう。縦が有限の正でなければ 90、縦横比が有限の正でなければ 1 として求める |
 | `hideViewpoint(box, camera, aspect)` | 立体を見る視点 `{ camera: CloudCamera, target }`(式は下記) |
@@ -93,7 +95,7 @@
 
 - 共有の uniform に `uHideCount`(int、既定 0)と `uHideTable`(`createHideTexture()`)、ノードの uniform に `uHideMatrix`(mat4、既定は単位)を足す。`setHideMatrix(material, k)` で行優先 12 項目を書く(`setCropMatrix` と同じ形)。
 - 頂点シェーダ: 定数 `HIDE_MAX_VOLUMES`・`HIDE_MAX_VERTICES`・表の寸法を原文へ埋め、`uniform sampler2D uHideTable` を宣言する。画素は `texture2D(uHideTable, (vec2(列, 行) + 0.5) / 寸法)` で読む(three が WebGL2 で `texture` に置き換える)。
-- 判定の関数 `svHidden(vec3 q)`: 立体のループ(上限 64、`i >= uHideCount` で打ち切り)で、高さの外・外接矩形の外なら次、頂点のループ(上限 64、`j >= n` で打ち切り)で前の頂点 a と今の頂点 c の辺について `(c.y > q.y) != (a.y > q.y) && q.x < (a.x − c.x) · (q.y − c.y) / (a.y − c.y) + c.x` で内外を反転し、中なら真。
+- 判定の関数 `svHidden(vec3 p)`: 立体のループ(上限 64、`i >= uHideCount` で打ち切り)で、写像の 3 列で p を局所の q へ戻し(§62.25.4)、高さの外・外接矩形の外なら次、頂点のループ(上限 64、`j >= n` で打ち切り)で前の頂点 a と今の頂点 c の辺について `(c.y > q.y) != (a.y > q.y) && q.x < (a.x − c.x) · (q.y − c.y) / (a.y − c.y) + c.x` で内外を反転し、中なら真。
 - `main` の中の置き場: クロップの判定の後、範囲の判定の前に `if (uHideCount > 0 && svHidden((uHideMatrix * vec4(position, 1.0)).xyz))` で切り取りの空間の外へ置いて戻る。
 
 ### 62.6. `CloudView` と `SiteViewController`
@@ -211,13 +213,13 @@
 | 一覧・区画 | `hideVolume.vertices`・`hideVolume.defaultName`・`hideVolume.panel.*`(`nameFilterPlaceholder`・`empty`・`noMatch`)・`hideVolume.command.*`(`selectAll`・`clearSelection`・`sortDefault`・`sortAsc`・`sortDesc`・`hideSelected`・`unhideSelected`・`showOutlines`・`hideOutlines`・`fillAllFaces`・`deleteSelected`・`add`)・`hideVolume.row.*`(`select`・`hideOn`・`hideOff`・`showOutline`・`hideOutline`・`edit`・`editing`)・`hideVolume.notice.hideLimit` |
 | 確認 | `hideVolume.dialog.*`(`deleteTitle`・`deleteConfirm`・`bulkDeleteMessage`・`bulkDeleteExcluded`) |
 | メニュー | `hideVolume.menu.add` |
-| 操作パネル | `hideVolume.editor.*`(`titleCreate`・`titleEdit`・`close`・`nameLabel`・`cancel`・`save`・`shapeEditMode`・`attributesMode`・`convertPolygon`・`convertPolygonTip`・`deleteSelected`)、`hideVolume.editor.guide.*`(`beforePlace`・`placed`)、`hideVolume.editor.reason.*`(`notPlaced`・`horizontalOnly`・`alwaysLevel`・`selectPoint`・`minVertices`・`invalidShape`)、`hideVolume.editor.name.*`(`empty`・`tooLong`)、`hideVolume.editor.reject.*`(`intersect`・`vertexLimit`・`minVertices`) |
+| 操作パネル | `hideVolume.editor.*`(`titleCreate`・`titleEdit`・`close`・`nameLabel`・`cancel`・`save`・`shapeEditMode`・`attributesMode`・`convertPolygon`・`convertPolygonTip`・`deleteSelected`)、`hideVolume.editor.guide.*`(`beforePlace`・`placed`)、`hideVolume.editor.reason.*`(`notPlaced`・`selectPoint`・`minVertices`・`invalidShape`)、`hideVolume.editor.name.*`(`empty`・`tooLong`)、`hideVolume.editor.reject.*`(`intersect`・`vertexLimit`・`minVertices`) |
 | 帯・区画の名前 | `notice.hideVolumeSaveFailed`・`rightToolbar.section.hideVolume` |
 
 - キーの名前は mmview2 に合わせる。違うのは自己交差の `reject.intersect`(mmview2 は `selfIntersection`。§10.4.4 の理由の名前と揃える)と、閉じるの `editor.close`(mmview2 は共有の辞書のキー)。
 - `reason.invalidShape` は「形が条件を満たしていません」、`reject.vertexLimit` は「頂点は 64 個までです。」(機能設計 §62.4.10)。
 - ショートカットの移動・回転・再配置、座標系、移動量・回転量・再配置の欄、窓の「右パネルへ埋め込む」「フローティング表示にする」・移動ハンドルは 3D モデルのキー(`model3d.ops.*`・`model3d.dock.*`)を引く。
-- 持たないキー: 1 件ずつの削除の確認の文、案内文のモード別の文、近すぎる頂点の拒否の文(近すぎる頂点も自己交差の知らせにまとめる。§62.16)。辞書は上の表のキーだけを持つ。
+- 持たないキー: 1 件ずつの削除の確認の文、案内文のモード別の文、回転と水平にするを押せない理由の文(どちらも押せる)、近すぎる頂点の拒否の文(近すぎる頂点も自己交差の知らせにまとめる。§62.16)。辞書は上の表のキーだけを持つ。
 
 ### 62.12. 対応関係と単体試験の分け方
 
@@ -240,15 +242,16 @@
 | §62.8 | §62.2・§62.3・§62.7・§62.24.7 |
 | §62.9 | §62.14.8・§62.23・§62.24.9 |
 | §62.13 | §62.6・§62.7・§62.13・§62.22 |
-| §62.14 | §62.14・§62.19・§62.24 |
+| §62.14 | §62.14・§62.19・§62.24・§62.25.6 |
+| §62.15 | §62.25 |
 
-単体試験は test-unit/hide-volume.yml(UT-6850〜UT-6899)・hide-volume-2.yml・hide-volume-3.yml(UT-7200〜UT-7249)・hide-volume-4.yml(塗り。UT-7250〜UT-7279、区分は §62.24.11)と、mmview2 のコードへ揃えた分の UT-7280〜UT-7299・UT-7450〜UT-7499(UT-7300〜UT-7399 は画質調整の帯)に置く。揃えた分の帯の区分:
+単体試験は test-unit/hide-volume.yml(UT-6850〜UT-6899)・hide-volume-2.yml・hide-volume-3.yml(UT-7200〜UT-7249)・hide-volume-4.yml(塗り。UT-7250〜UT-7279、区分は §62.24.11)と、mmview2 のコードへ揃えた分の UT-7280〜UT-7299・UT-7450〜UT-7499(UT-7300〜UT-7399 は画質調整の帯)、立体の向きの UT-8630〜UT-8649(区分は §62.25.10)に置く。揃えた分の帯の区分:
 
 | 帯 | 対象 | 試し方 |
 |---|---|---|
 | UT-7280〜UT-7289 | `HideVolumeService` の形状の表示・除去 ON の上限と知らせ・`follow` の片付け・`#put` の引き継ぎ・保存の既定(除去 OFF)・`removeMany` のセッション中・`viewVolume`・`viewSession`・`focus`、`hideVolumeBox`・`effectiveFovDeg`・`hideViewpoint`、`bulkDeleteTargets` | 偽の設定・帯・視点の口、値を直接渡す |
 | UT-7290〜UT-7294 | `hideOutlineItems`(形状の表示とホバーを最後)・見た目の定数・`hideOutlineStyle`・層の奥の段の点線・水色の上面の面と `setTopFill` | WebGL なしの Scene の上の実物の層 |
-| UT-7295〜UT-7299 | 丸めない幾何(置く矩形・角・頂点)・`tryMoveVertex`・`insertVertex` の検査・`hideShapeIssue` の理由のまとめ・`translateHideShape`・`rotateHideShape`・`shapeFromProxy` の書き戻しと拒否 | 純関数の値と境界 |
+| UT-7295〜UT-7299 | 丸めない幾何(置く矩形・角・頂点)・`tryMoveVertex`・`insertVertex` の検査・`hideShapeIssue` の理由のまとめ・`translateHideShape`・`rotateHideAbout`・`rotateHideBy`・`hideProxyPose`(§62.25.5) | 純関数の値と境界 |
 | UT-7450〜UT-7458 | `HideSessionInput`(当たりの順・修飾キー・カメラの後ろ・高さの換算が無いとき・移動ごとの拒否・中点の最初の移動・離したときに戻さない・カーソル・Ctrl の押下の時点の再配置・点群だけ・`dblclick`)、`hideRelocationAxes`・重心の基準点・選択面に合わせるの拒否 | 偽のカメラ・拾う口・サービスの口 |
 | UT-7459〜UT-7465 | 3D モデルのギズモとの同居(`gizmoOnly`・`gizmoHitAt`・`otherGizmoHit`・片付けと排他の effect)、`TransformGizmo` の回転の輪の素材と平行投影の係数、`dblclick` の配線(`CloudNavigator`・`combineClaims`・包み) | 実物の調停・ギズモ、偽の canvas |
 | UT-7466〜UT-7468 | `HideHandleLayer`(角の四角・高さのハンドルの縁と色・再配置の XYZ 軸) | WebGL なしの Scene |
@@ -283,12 +286,12 @@
 
 #### 62.14.2. 状態と描く項目
 
-- `HideVolumeLayerState`: `volumes`・`outlined`(形状の表示の ID の集合)・`hoverId`・`session`(置いた後のセッションの `{ id: string | null, vertices, bottom, top }` か null。`id` は直している立体の ID、追加は null)・`fill?`(§62.24.5)。
-- `hideOutlineItems(state)` → `HideOutlineItem[]`(`id`・`vertices`・`bottom`・`top`・`hover`・`preview`):
+- `HideVolumeLayerState`: `volumes`・`outlined`(形状の表示の ID の集合)・`hoverId`・`session`(置いた後のセッションの `{ id: string | null, origin, orientationDeg, vertices, bottom, top }` か null。`id` は直している立体の ID、追加は null)・`fill?`(§62.24.5)。
+- `hideOutlineItems(state)` → `HideOutlineItem[]`(`id`・姿勢・`vertices`・`bottom`・`top`・`hover`・`preview`):
   - 一覧の順に、`outlined` に入っている立体と `hoverId` の立体を並べ、ホバーの立体を最後へ回す。除去の入切は見ない。
   - `session.id` と同じ ID の立体は、`outlined` によらずその位置でセッションの形に置き換え、`preview` 真・`hover` 偽にする(並びはホバーの後ろへ回さない)。
   - 追加のセッション(`id` が null)は末尾に `preview` 真で足す。置く前は `session` が null なので描かない。
-- `hideOutlineSegments(item, origin, part = 'all')` → 線分の端点の `Float32Array`(origin からの相対 m)。底面・上面の閉じた多角形と頂点ごとの縦の辺。`'bottom'` は底面だけ、`'rest'` は上面と縦の辺だけ(プレビューは太さが 2 つあるため)。`top > bottom` でなければ底面だけ。頂点の上限を超える分は捨てる。
+- `hideOutlineSegments(item, origin, part = 'all')` → 線分の端点の `Float32Array`(局所の頂点を写したサイト座標の origin からの相対 m。§62.25.6)。底面・上面の閉じた多角形と頂点ごとの縦の辺。`'bottom'` は底面だけ、`'rest'` は上面と縦の辺だけ(プレビューは太さが 2 つあるため)。`top > bottom` でなければ底面だけ。頂点の上限を超える分は捨てる。
 - 原点は描く項目の形に `hideOrigin` を当てた値。群をその原点に置き、線分は相対の単精度で作る(サイト座標を Float32 にそのまま入れない)。
 
 #### 62.14.3. 見た目の定数(`hide-volume.ts`)
@@ -339,7 +342,7 @@
 
 #### 62.14.8. 試験の口
 
-- `HideVolumeProbe.outlines`: プレビューでない項目ごとに `id`・`segments`・`points`(底面の多角形の頂点、続いて上面の多角形の頂点のサイト座標。上面を描かないときは底面だけ)・`color`(`HIDE_OUTLINE_COLOR` か `HIDE_OUTLINE_HOVER_COLOR`)・`widthPx`。並びは描く順。`preview` はプレビューの `{ id, segments, points, color, widthPx: { bottom, rest } }` か null。セッションの口は §62.23。
+- `HideVolumeProbe.outlines`: プレビューでない項目ごとに `id`・`segments`・`points`(底面の多角形の頂点、続いて上面の多角形の頂点の、向きを掛けたサイト座標。上面を描かないときは底面だけ)・`origin`・`orientationDeg`・`color`(`HIDE_OUTLINE_COLOR` か `HIDE_OUTLINE_HOVER_COLOR`)・`widthPx`。並びは描く順。`preview` はプレビューの `{ id, segments, points, origin, orientationDeg, color, widthPx: { bottom, rest } }` か null。セッションの口は §62.23。
 - 口は `HideVolumeRendererProbe.hideVolume()`(層が無ければ null)、式は `RENDERER_HIDE_VOLUME_EXPRESSION`、確かめは `parseHideVolumeProbe`(形が合わない・未知のキーは null)。main の `test-hooks.ts` は部材の重ねの口と同じ形で読む。
 - 除去の入切と形状の表示そのものは口に出さない(行の `aria-pressed` と設定のファイルで読む。機能設計 §62.9)。
 

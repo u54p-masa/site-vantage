@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(簡易物理の索引の方式。FT-4781〜FT-4799)。
+# test-functional.yml の分割パーツ(簡易物理の索引の方式。FT-4781〜FT-4794)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順(手順 PH・PC・PD・PS、判定 J、口 PHY、形 c1・s2・s5、止まった位置の許容、状態行と方式の読み方)は ../test-functional.md §2.19。ドールハウス棟・斜め仕切り棟は §2.13。cleanup はすべて §2.6。
 # タイル単位の構築と塊の読み書き(FT-4791〜FT-4794)は口 PT でタイルの一辺・塊の大きさを小さくして通す(§2.19)。

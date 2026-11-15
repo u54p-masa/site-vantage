@@ -132,6 +132,7 @@
     "lockTop": "Lock to top view",
     "lockBottom": "Lock to bottom view",
     "lockSide": "Lock to side view (orbit around Z)",
+    "lockBird": "Lock to bird's-eye view (orbit around Z)",
     "orientTop": "Top view",
     "orientBottom": "Bottom view",
     "orientSide": "Side view",
@@ -148,7 +149,8 @@
       "bird": "Bird",
       "lockTop": "Lock top",
       "lockBottom": "Lock bottom",
-      "lockSide": "Lock side"
+      "lockSide": "Lock side",
+      "lockBird": "Lock bird"
     },
     "orbitMode": "Orbit",
     "separator": "· "
@@ -2743,8 +2745,6 @@
       },
       "reason": {
         "notPlaced": "Available after the shape is placed",
-        "horizontalOnly": "Only horizontal rotation is available",
-        "alwaysLevel": "A Clear Space is always level",
         "selectPoint": "Select a point",
         "minVertices": "A polygon needs at least three vertices",
         "invalidShape": "The shape does not meet the conditions"

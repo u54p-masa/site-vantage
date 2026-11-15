@@ -72,7 +72,7 @@ cases:
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。視点の向きを鳥瞰にし、canvas の中央でホイールを手前へ 10 段回して引き、落ち着くのを待つ。"
     steps:
       - "hide-volume-add を押して session.placed が偽になるまで待つ。口 D の view を読み、hide-volume-ops-title をダブルクリックして view と口 HS を読む。"
-      - "(56, 64, 0) の px で手順 HB の残りを行う(引いた視点なので q は p から 0.5 m 以内でよい)。口 D の view を読み、hide-volume-ops-title をダブルクリックする。落ち着いてから口 HS の vertices・bottom・top の箱で判定 HW(向き)を行い、口 HS の kind・placed・mode を読む。"
+      - "(56, 64, 0) の px で手順 HB の残りを行う(引いた視点なので q は p から 0.5 m 以内でよい)。口 D の view を読み、hide-volume-ops-title をダブルクリックする。落ち着いてから口 HS の points を立体の隅として判定 HW(向き)を行い、口 HS の kind・placed・mode を読む。"
     expected:
       - "view の位置・方位・仰角が変わらない(±0.01 m・±0.1°)。口 HS は kind create・placed 偽のまま。"
       - "判定 HW(向き)を満たす。kind create・placed 真・mode shape のまま。"
@@ -112,11 +112,11 @@ cases:
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 RT で models を開いて手順 PC(m1, c1, 60, 66)(§2.19。移動のモードで選んだまま)、手順 RT で hideVolume に戻す。"
     steps:
       - "口 model3d() の gizmoHandles と m1 の position (x1, y1, z1) を読む。手順 HA((53, 64, 0))。口 model3d() の gizmoHandles、口 HS の mode、口 HG の gizmoHandles を読む。"
-      - "3D モデルのギズモで手順 PD(x, (x1 + 1, y1, z1))を行って離す。m1 の position と口 HS の vertices を読む。"
+      - "3D モデルのギズモで手順 PD(x, (x1 + 1, y1, z1))を行って離す。m1 の position と口 HS の sv を読む。"
       - "hide-volume-mode-move を押し、手順 HD(ギズモの x, (qx + 1, qy, qz))。口 HS の中心と m1 の position を読む。"
     expected:
       - "前後とも 3D モデルの gizmoHandles が空でない。mode が shape で、口 HG の gizmoHandles は空。"
-      - "position が (x1 + 1, y1, z1)(±0.05 m)。vertices は q の矩形のまま(±0.001 m)。"
+      - "position が (x1 + 1, y1, z1)(±0.05 m)。sv は q の矩形のまま(±0.001 m)。"
       - "中心が (qx + 1, qy)(±0.05 m)。m1 の position は手順 2 のまま(±0.001 m)。"
     cleanup: "§2.6"
 

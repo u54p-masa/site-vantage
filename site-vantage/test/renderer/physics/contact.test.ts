@@ -1,9 +1,9 @@
 // 1 つの姿勢の当たりの判定(詳細設計 §65.9。単体試験仕様 test-unit/model-physics.yml)。偽の ShapePort と手で並べた代表点の索引で試す。
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
-import { judgeContact, type ContactSettings } from '../../../src/renderer/physics/contact.ts';
-import { type BitmapIndex, columnTop, rangeOutwardNormal } from '../../../src/renderer/physics/occupancy-index.ts';
-import { FLOOR, FakeShape, ID, SETTINGS, makeIndex, modelM, other, plane, toI, wallX } from './physics-fakes.ts';
+import { type CloudSkip, type ContactCollect, judgeContact, type ContactSettings } from '../../../src/renderer/physics/contact.ts';
+import { columnTop, rangeOutwardNormal } from '../../../src/renderer/physics/occupancy-index.ts';
+import { FLOOR, FakeShape, ID, SETTINGS, bitmapOf, makeIndex, modelM, other, plane, toI, wallX } from './physics-fakes.ts';
 
 const S: ContactSettings = { clearance: SETTINGS.clearance, targets: SETTINGS.targets, outside: SETTINGS.outside };
 const at = (p: Vec3) => ({ position: toI(p), quaternion: ID });
@@ -186,32 +186,6 @@ describe('UT-7055 当たりの nearest は当たった代表点・相手の中�
 
 // ---- 索引の方式 bitmap の当たりの球化(単体試験仕様 test-unit/model-physics-3.yml) ----
 
-/** 共通の場面の箱で、I の点を含むボクセルを 1 つずつ立てた bitmap の索引(本体の構築を通さず手で組む)。返すのはボクセルの中心(I)も。 */
-function bitmapOf(pointsI: readonly Vec3[], voxel = 0.05): { readonly index: BitmapIndex; readonly centers: Vec3[] } {
-  const base = makeIndex([]);
-  const cell = 0.25;
-  const grid = { ...base.grid, cell };
-  const m = 5;
-  const cells = grid.nx * grid.ny * grid.nz;
-  const cellBlock = new Int32Array(cells).fill(-1);
-  const blocks = new Map<number, number[]>();
-  const centers: Vec3[] = [];
-  for (const p of pointsI) {
-    const g = [0, 1, 2].map((a) => Math.floor((p[a]! - grid.min[a]!) / voxel));
-    const c = Math.floor(g[0]! / m) + grid.nx * (Math.floor(g[1]! / m) + grid.ny * Math.floor(g[2]! / m));
-    const q = (g[0]! % m) + m * ((g[1]! % m) + m * (g[2]! % m));
-    blocks.set(c, [...(blocks.get(c) ?? []), q]);
-    centers.push([0, 1, 2].map((a) => grid.min[a]! + (g[a]! + 0.5) * voxel) as unknown as Vec3);
-  }
-  const order = [...blocks.keys()].sort((a, b) => a - b);
-  const bits = new Uint32Array(order.length * 4);
-  order.forEach((c, b) => {
-    cellBlock[c] = b;
-    for (const q of blocks.get(c)!) bits[b * 4 + (q >>> 5)]! |= 1 << (q & 31);
-  });
-  const index: BitmapIndex = { kind: 'bitmap', origin: base.origin, box: base.box, margin: base.margin, grid, count: pointsI.length, unreadable: 0, voxel, cellBlock, bits };
-  return { index, centers };
-}
 /** 受けた問いの上限を控える M。 */
 function spyM(): { readonly shape: ReturnType<typeof modelM>; readonly limits: number[] } {
   const shape = modelM();
@@ -319,5 +293,68 @@ describe('UT-7022 f・g 問い合わせの打ち切りと外接箱の近道: col
     shape.intersectAnswer = false;
     expect(judgeContact(makeIndex([]), shape, at([0, 0, 0.02]), [other('B', modelM(), [0.4, 0, 0])], S, { below: 0.01 }).hit).toBe(false);
     expect(shape.calls.intersects).toBe(1);
+  });
+});
+
+// ---- 足元の除く領域(単体試験仕様 test-unit/model-physics-5.yml) ----
+
+describe('UT-7706 judgeContact は skip の中の代表点を collect のどの段でも数えず、z は下の境を含めず上を含み、側面・段差より上の点・範囲の縁・モデルには効かない', () => {
+  /** xy [−0.25, 0.25]²・z (0.01, 0.12](サイト)。 */
+  const skipTo = (top: number): CloudSkip => ({ min: toI([-0.25, -0.25, 0.01]), max: toI([0.25, 0.25, top]) });
+  const SKIP = skipTo(0.12);
+  const M = at([0, 0, 0.02]);
+  // 当たりは表面までの距離で見て内外を見ない(§65.9)ので、xy の中の点は側面から 0.01 の x 0.24 に置き、skip が無ければ当たる位置にする。
+  const one = (p: Vec3, collect: ContactCollect = true, skip: CloudSkip | null = SKIP) => judgeContact(makeIndex([p]), modelM(), M, [], S, collect, undefined, undefined, skip ?? undefined);
+  it('a. (0.24, 0, 0.05) は collect 真・偽・hit・{below: 1} のどれでも当たり無し・nearest null', () => {
+    for (const collect of [true, false, 'hit', { below: 1 }] as const) {
+      const r = one([0.24, 0, 0.05], collect);
+      expect(r.hit).toBe(false);
+      expect(r.nearest).toBeNull();
+    }
+  });
+  it('b. (0, 0, 0.01) は下の境なので当たり', () => {
+    expect(one([0, 0, 0.01]).hit).toBe(true);
+  });
+  it('c. (0.24, 0, 0.12) は上の境なので当たり無し', () => {
+    expect(one([0.24, 0, 0.12]).hit).toBe(false);
+  });
+  it('d. (0.24, 0, 0.1201) は上の境より上なので当たり', () => {
+    expect(one([0.24, 0, 0.1201]).hit).toBe(true);
+  });
+  it('e. (0.26, 0, 0.05) は xy の外なので当たり', () => {
+    expect(one([0.26, 0, 0.05]).hit).toBe(true);
+  });
+  it('f. bitmap は球の頂で見て、上の境を球の頂ちょうどにすると当たり無し', () => {
+    const { index, centers } = bitmapOf([toI([0.025, 0.025, 0.075])]);
+    const c = centers[0]!;
+    const skip: CloudSkip = { min: SKIP.min, max: [SKIP.max[0], SKIP.max[1], c[2] + 0.025 * Math.sqrt(3)] };
+    expect(judgeContact(index, modelM(), M, [], S, true).hit).toBe(true);
+    expect(judgeContact(index, modelM(), M, [], S, true, undefined, undefined, skip).hit).toBe(false);
+  });
+  it('g. 範囲の縁には効かず edge', () => {
+    expect(judgeContact(makeIndex([[5, 0, 0.05]]), modelM(), at([5, 0, 0.02]), [], S, true, undefined, undefined, SKIP).kind).toBe('edge');
+  });
+  it('h. モデルには効かず種類 model', () => {
+    const r = judgeContact(makeIndex([]), modelM(), M, [other('B', modelM(), [0.1, 0, 0.02])], S, true, undefined, undefined, SKIP);
+    expect(r).toMatchObject({ hit: true, kind: 'model', models: ['B'] });
+  });
+  it('i. skip を渡さなければ a の点は当たり', () => {
+    expect(one([0.24, 0, 0.05], true, null).hit).toBe(true);
+  });
+});
+
+describe('UT-7715 judgeContact の collect {below} で below より近い点が無くモデルも問うとき、点群の当たりの有無の確かめでも skip の中の点を数えない', () => {
+  const SKIP: CloudSkip = { min: toI([-0.25, -0.25, 0.01]), max: toI([0.25, 0.25, 0.12]) };
+  const BOTH: ContactSettings = { ...S, targets: { cloud: true, models: true } };
+  const B = () => [other('B', modelM(), [1, 0, 0.02])];
+  const one = (p: Vec3, skip?: CloudSkip) => judgeContact(makeIndex([p]), modelM(), at([0, 0, 0.02]), B(), BOTH, { below: 0.005 }, undefined, undefined, skip);
+  it('a. (0.24, 0, 0.05)・skip ありは当たり無し', () => {
+    expect(one([0.24, 0, 0.05], SKIP).hit).toBe(false);
+  });
+  it('b. a を skip なしは当たり・種類 cloud・nearest 0.005', () => {
+    expect(one([0.24, 0, 0.05])).toMatchObject({ hit: true, kind: 'cloud', nearest: 0.005 });
+  });
+  it('c. (0.26, 0, 0.05)・skip ありは当たり・種類 cloud・nearest 0.005', () => {
+    expect(one([0.26, 0, 0.05], SKIP)).toMatchObject({ hit: true, kind: 'cloud', nearest: 0.005 });
   });
 });

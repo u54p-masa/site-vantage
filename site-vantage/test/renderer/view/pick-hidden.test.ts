@@ -177,7 +177,7 @@ describe('UT-1082 pickCloudPoint はドールハウスの間、上から見て�
 
 describe('UT-6866 描かない点の条件はスペースクリアの立体の中を最初に見て、pickCloudPoint と cloudPickable が立体の中の点を飛ばして奥の点を拾う', () => {
   // 画面の中心の光線が通る屋根(手前)を囲む立体。底面・上面は屋根の高さの ±0.5 m で、床は外。
-  const shapeAround = (p: Vec3): HideShape => ({ vertices: [[p[0] - 1, p[1] - 1], [p[0] + 1, p[1] - 1], [p[0] + 1, p[1] + 1], [p[0] - 1, p[1] + 1]], bottom: p[2] - 0.5, top: p[2] + 0.5 });
+  const shapeAround = (p: Vec3): HideShape => ({ origin: [0, 0, 0], orientationDeg: [0, 0, 0], vertices: [[p[0] - 1, p[1] - 1], [p[0] + 1, p[1] - 1], [p[0] + 1, p[1] + 1], [p[0] - 1, p[1] + 1]], bottom: p[2] - 0.5, top: p[2] + 0.5 });
   it('a. isPointHiddenFixed と isPointHidden・hidesNothing・hideViewOf', () => {
     const shape = shapeAround([0, 0, 3]);
     expect(isPointHiddenFixed([0, 0, 3], [shape])).toBe(true);

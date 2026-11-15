@@ -18,7 +18,7 @@ flow:
 
 方針(2026-11-15 ユーザー決定): main の mmview2 で行った UI・ロジックの改修を site-vantage にも取り込む。mmview2 と挙動が違うところは **mmview2 に合わせる**。IVION の Web/クラウド・SDK の内部・テナント設定・ビルドプロファイルに依るものは取り込まない。
 
-mmview2 の pchv-ui-04(37cafc789、機能設計 §2.21)。前提: [20261115-site-vantage-hide-volume-orientation](20261115-site-vantage-hide-volume-orientation.md)。
+mmview2 の pchv-ui-04(37cafc789、機能設計 §2.21)。前提: [20261115-site-vantage-hide-volume-orientation](../doing/20261115-site-vantage-hide-volume-orientation.md)。
 
 - 操作パネルの下段に「点群の表示」の区画を付け、チェックボックス 2 つで「クリア領域内の点群のみ描画」「マゼンタでハイライト」を選べる。入れた状態は覚えておく。パノラマ表示のときは押せない(site-vantage のパノラマに点群が描かれるかで決める)。
 - 変える所: `view/cloud-material.ts`(編集中の 1 つを別の uniform で渡す)、`cloud-view.ts`、`app/hide-volume-ops-panel.ts`、`services/hide-volume.service.ts`(覚える先は `settings.service.ts`)、機能設計 §62.4・§62.5 と対の試験仕様。試験の口と単体試験も足す。

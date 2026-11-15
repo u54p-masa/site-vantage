@@ -2,6 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 区分は詳細設計 §62.12 の表の 7 つ(持ち手と層 UT-7228〜7235・サービス UT-7236〜7241・データと設定 UT-7242〜7246・部品と口 UT-7247〜7249)。
 # 共通: 持ち手は偽の口(HideSessionInputDeps)・偽のカメラ・実物の TransformGizmo で、層は WebGL を持たない three の Scene の上で直接作る。HideVolumeService は実物の SettingsService と NoticeService を偽の bridge の上で作る(UT-6858 と同じ形)。部品と配線はテンプレートの原文と辞書を照合する。
+# 立体・形は、姿勢を書かなければ版 2・基準の点 (0, 0, 0)・向き [0, 0, 0] で、頂点・底面・上面は局所の値(この姿勢では局所 = サイト)。R0 は hide-volume-2.yml の R0。向きを持つ形は hide-volume-7.yml。
 # 除外: ハンドルの見た目・ドラッグの操作感・窓と埋め込みの見え方は単体試験で数えず、E2E の見本(e2e/hide-volume.spec.ts)で見る。
 cases:
   # ---- 持ち手と層(詳細設計 §62.18・§62.19) ----
@@ -76,16 +77,16 @@ cases:
 
   - id: UT-7233
     type: blackbox
-    title: "prepareFrame は置いた後の移動・回転のモードだけ代理の物にギズモを付け(回転は軸 { z })、代理を底面の高さの shapeCenter と矩形の角に置き、形状編集のハンドルと再配置の軸を層へ渡し、cursor はいつも空"
+    title: "prepareFrame は置いた後の移動・回転のモードだけ代理の物にギズモを付け(axes はどちらも null)、代理を移動でモデル原点・回転で箱の中心と向き R に置き、形状編集のハンドルと再配置の軸を層へ渡し、cursor はいつも空"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の prepareFrame・hover・cursor"
-    design_ref: "detailed-design.md §62.17.1、detailed-design.md §62.18"
+    design_ref: "detailed-design.md §62.17.1、detailed-design.md §62.18、detailed-design.md §62.25.6"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "角 30° の矩形(中心 (5, 5)・底面 1)で a. 'move' b. 'rotate' c. 'shape'・'relocate'・'attributes'・置く前 d. 'shape' と 'relocate' の層の update の引数 e. 'shape' で角の上の hover・角のドラッグ中・外の hover、'move' でギズモの上の hover"
-    expected: "a. ギズモが attach(代理, 'translate')・axes null、代理の位置 (5, 5, 1)・Z 軸まわりの角 30° b. attach(代理, 'rotate')・axes が z だけ c. detach d. 'shape' はハンドルの数が placeHideHandles と同じで axes null、'relocate' は axes が hideRelocationAxes の値 e. cursor() がどれも ''。ギズモの上の hover はギズモのハイライトだけを替える"
+    input: "基準の点 (5, 5, 1)・向き [0, 0, 30]・局所の頂点 (±2, ±1)・底面 0・上面 2 の矩形で a. 'move' b. 'rotate' c. 'shape'・'relocate'・'attributes'・置く前 d. 'shape' と 'relocate' の層の update の引数 e. 'shape' で角の上の hover・角のドラッグ中・外の hover、'move' でギズモの上の hover"
+    expected: "a. ギズモが attach(代理, 'translate')・axes null、代理の位置 (5, 5, 1)・四元数が向き [0, 0, 30] の回転 b. attach(代理, 'rotate')・axes null(3 つのリング)、代理の位置 (5, 5, 2)・向きは a と同じ c. detach d. 'shape' はハンドルの数が placeHideHandles と同じで axes null、'relocate' は axes が hideRelocationAxes の値 e. cursor() がどれも ''。ギズモの上の hover はギズモのハイライトだけを替える"
     note: "2026-11-09: カーソルの形を変えなくした(詳細設計 §62.18)"
 
   - id: UT-7234
@@ -128,7 +129,7 @@ cases:
     spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "a. 空の一覧で startCreate([1, 2, 3]) b. 名前 'スペースクリア 1'・' スペースクリア 2 ' の一覧で startCreate(null) c. nameFor が n → 'Clear n' の口で startCreate(null) d. a の後の place([0, 0, 0]) e. セッションが無いときの place f. 70 個の立体(入り 64 個)の一覧で startCreate(null)"
-    expected: "a. beforeStart を 1 回、placing 偽、shape が中心 (1, 2)・bottom 3・top 4 の矩形、名前 'スペースクリア 1' b. 名前 'スペースクリア 3'・placing 真 c. 名前 'Clear 1' d. 形が変わらない e. session null のまま f. canStart 真でセッションが始まる(立体の数で止めない)"
+    expected: "a. beforeStart を 1 回、placing 偽、shape が基準の点 (1, 2, 3)・向き [0, 0, 0]・R0 の頂点・bottom 0・top 1 の矩形、名前 'スペースクリア 1' b. 名前 'スペースクリア 3'・placing 真 c. 名前 'Clear 1' d. 形が変わらない e. session null のまま f. canStart 真でセッションが始まる(立体の数で止めない)"
 
   - id: UT-7237
     type: blackbox
@@ -166,7 +167,7 @@ cases:
     design_ref: "detailed-design.md §62.7"
     spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
     implemented: true
-    input: "入りの立体 X・Y(Y は 3 頂点の多角形)で a. startCreate([0, 0, 0]) → toPolygon → setMode('move') → nudgeMove('x', +1) → nudgeRotate(+1) b. setShape(形, 'intersect') c. Y を startEdit して selectVertex(0) → removeSelected() d. c の間の shapes と editing"
+    input: "入りの立体 X・Y(Y は 3 頂点の多角形)で a. startCreate([0, 0, 0]) → toPolygon → setMode('move') → nudgeMove('x', +1) → nudgeRotate('z', +1) b. setShape(形, 'intersect') c. Y を startEdit して selectVertex(0) → removeSelected() d. c の間の shapes と editing"
     expected: "a. session が純関数を同じ順に当てた値と等しい b. session の shape が形・notice 'intersect' c. 頂点 3 個のまま・notice 'minVertices' d. shapes が X だけ、editing 真"
 
   - id: UT-7240
@@ -201,7 +202,7 @@ cases:
 
   - id: UT-7242
     type: blackbox
-    title: "parseHideVolume は shape が無ければ polygon、rect でも矩形でない頂点なら polygon にし、知らない shape を拒み、高さの差 0.01 m を受けて 0.01 m 未満を拒む"
+    title: "parseHideVolume は shape が無ければ polygon、rect でも局所の軸に沿う矩形でない頂点なら polygon にし、知らない shape を拒み、高さの差 0.01 m を受けて 0.01 m 未満を拒む"
     origin: agent
     status: active
     priority: high
@@ -209,8 +210,8 @@ cases:
     design_ref: "detailed-design.md §62.2"
     spec_file: site-vantage/test/shared/hide-volume.test.ts
     implemented: true
-    input: "a. shape の無い 4 頂点の正方形 b. shape 'rect' で hideRectVertices([0, 0], 4, 2, 30) c. shape 'rect' で平行四辺形の 4 頂点 d. shape 'rect' で 5 頂点 e. shape 'circle' f. 底面 1・上面 1.01 と上面 1.0099 g. HIDE_VOLUME_LIMITS h. readHideVolumeRows に b と e の立体を持つ行"
-    expected: "a. shape 'polygon' b. shape 'rect' c. 'polygon' d. 'polygon' e. null f. 立体・null g. minHeight 0.01 を持つ h. b だけの行で shape 'rect'"
+    input: "a. shape の無い 4 頂点の正方形 b. shape 'rect' で hideRectVertices([0, 0], 4, 2, 0) と hideRectVertices([0, 0], 4, 2, 30) c. shape 'rect' で平行四辺形の 4 頂点 d. shape 'rect' で 5 頂点 e. shape 'circle' f. 底面 1・上面 1.01 と上面 1.0099 g. HIDE_VOLUME_LIMITS h. readHideVolumeRows に b の 1 つ目と e の立体を持つ行"
+    expected: "a. shape 'polygon' b. shape 'rect' と 'polygon' c. 'polygon' d. 'polygon' e. null f. 立体・null g. minHeight 0.01 を持つ h. b の 1 つ目だけの行で shape 'rect'"
 
   - id: UT-7243
     type: blackbox
@@ -261,7 +262,7 @@ cases:
     design_ref: "detailed-design.md §62.2、detailed-design.md §62.21.1"
     spec_file: site-vantage/test/shared/hide-volume.test.ts
     implemented: true
-    input: "a. isHideRect に 3 頂点・台形 (0, 0)・(4, 0)・(3, 2)・(1, 2)(向かい合う辺の和が 0 でない)・平行四辺形 (0, 0)・(2, 0)・(3, 1)・(1, 1)(和は 0 で直交しない)・時計回りの矩形・反時計回りの矩形 b. parseHideVolume の shape なし・'polygon'・'rect'(矩形) c. readHideVolumePanel に null・数・配列・{ x: 'a' }・{ width: 20001 }・{ y: 20000 }"
+    input: "a. isHideRect に 3 頂点・台形 (0, 0)・(4, 0)・(3, 2)・(1, 2)(向かい合う辺の和が 0 でない)・平行四辺形 (0, 0)・(2, 0)・(3, 1)・(1, 1)(和は 0 で直交しない)・時計回りの矩形・反時計回りの矩形 b. parseHideVolume の shape なし・'polygon'・'rect'(局所の軸に沿う矩形) c. readHideVolumePanel に null・数・配列・{ x: 'a' }・{ width: 20001 }・{ y: 20000 }"
     expected: "a. 偽・偽・偽・偽・真 b. 'polygon'・'polygon'・'rect' c. null・数・配列は既定、x 12、width 280、y 20000"
 
   # ---- 部品と配線・辞書・試験の口(詳細設計 §62.20〜§62.23) ----
@@ -291,12 +292,12 @@ cases:
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文と辞書"
-    expected: "1. view-menu の 'hideVolume' の項目 view-menu-hide-volume・アイコン clearSpace・文言 hideVolume.menu.add・入力 clearSpace が矩形を追加の後 2. viewport の MenuState に clear、開く条件 place || (clear !== null && hide.canStart())、menuChosen の startCreate(clear.point) と panels.right の section 'hideVolume'、gizmoOnly に hide.editing()(measureTool の述語に hide.editing() が無い)、#startHideSession に HideHandleLayer・TransformGizmo・useHideSession・beforeEachRender の prepareFrame、otherGizmoHit に gizmoHitAt、surfaceClick の place、gizmoProbeHandles を 3D モデルとスペースクリアの口が使う 3. app.config の排他は UT-7461 4. model3d-row の model3d-row-draw-edit がセッションの間 aria-disabled 5. 辞書の §62.11 の操作パネルとメニューのキー(editor の題・欄・close・guide 2・reason 6・name 2・reject 3)が ja / en で空でなく、guide.beforePlace の ja が §62.20.3 の文、reason.invalidShape と reject.vertexLimit が詳細設計 §62.11 の文 6. hideVolume の guideDraw・guideEdit・bottom・top・heightInvalid・tooMany・unit・command.addPolygon が ja / en に無い"
+    expected: "1. view-menu の 'hideVolume' の項目 view-menu-hide-volume・アイコン clearSpace・文言 hideVolume.menu.add・入力 clearSpace が矩形を追加の後 2. viewport の MenuState に clear、開く条件 place || (clear !== null && hide.canStart())、menuChosen の startCreate(clear.point) と panels.right の section 'hideVolume'、gizmoOnly に hide.editing()(measureTool の述語に hide.editing() が無い)、#startHideSession に HideHandleLayer・TransformGizmo・useHideSession・beforeEachRender の prepareFrame、otherGizmoHit に gizmoHitAt、surfaceClick の place、gizmoProbeHandles を 3D モデルとスペースクリアの口が使う 3. app.config の排他は UT-7461 4. model3d-row の model3d-row-draw-edit がセッションの間 aria-disabled 5. 辞書の §62.11 の操作パネルとメニューのキー(editor の題・欄・close・guide 2・reason 4・name 2・reject 3)が ja / en で空でなく、guide.beforePlace の ja が §62.20.3 の文、reason.invalidShape と reject.vertexLimit が詳細設計 §62.11 の文 6. hideVolume の guideDraw・guideEdit・bottom・top・heightInvalid・tooMany・unit・command.addPolygon が ja / en に無い"
     note: "2026-11-09: 3D モデルの持ち手の退き方を gizmoOnly に替え、案内文 2 種・拒否 3 種に揃えた(詳細設計 §62.11・§62.22)"
 
   - id: UT-7249
     type: blackbox
-    title: "試験の口: parseHideVolumeProbe はセッション・ハンドル・ギズモ・代理・板・軸・ホバー・パネルを含む全部のキーを確かめ、形の合う値だけを受け、キーが欠ける・名前の列にない値で null"
+    title: "試験の口: parseHideVolumeProbe はセッション(姿勢・写した点・モデル原点・箱の中心を含む)・ハンドル・ギズモ・代理・板・軸・ホバー・パネルを含む全部のキーを確かめ、形の合う値だけを受け、キーが欠ける・名前の列にない値で null"
     origin: agent
     status: active
     priority: normal
@@ -304,5 +305,5 @@ cases:
     design_ref: "detailed-design.md §62.23"
     spec_file: site-vantage/test/shared/test-probe.test.ts
     implemented: true
-    input: "P = { outlines: [], preview: null, session: null, handles: [], gizmoHandles: [], proxy: null, plate: false, axes: false, hoverId: null, panel: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, shown: null }, fill: { mode: 'bottom', faces: [] } } で a. P b. session を { kind: 'create', targetId: null, placed: true, mode: 'shape', space: 'object', shape: 'rect', vertices: [[9, 19], [11, 19], [11, 21], [9, 21]], bottom: 3, top: 4, name: 'スペースクリア 1', selected: null, saveBlock: null, notice: null, shortcutsEnabled: true, topFill: false, dragging: null }、handles を [{ kind: 'corner', index: 0, x: 10, y: 20, selected: false }]、plate 真、hoverId 'a'、panel.shown 'float' にした値 c. P から 1 つのキーを除いた値(キーごと) d. session の mode 'scale'・saveBlock 'other'・notice 'x'・notice 'tooClose'・shape 'circle'、handles の kind 'edge'、panel の dock 'side'・shown 'side'・embedHeight '300'"
+    input: "P = { outlines: [], preview: null, session: null, handles: [], gizmoHandles: [], proxy: null, plate: false, axes: false, hoverId: null, panel: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, shown: null }, fill: { mode: 'bottom', faces: [] } } で a. P b. session を { kind: 'create', targetId: null, placed: true, mode: 'shape', space: 'object', shape: 'rect', origin: [10, 20, 3], orientationDeg: [0, 0, 0], vertices: [[−1, −1], [1, −1], [1, 1], [−1, 1]], bottom: 0, top: 1, points: [[9, 19, 3], [11, 19, 3], [11, 21, 3], [9, 21, 3], [9, 19, 4], [11, 19, 4], [11, 21, 4], [9, 21, 4]], modelOrigin: [10, 20, 3], boxCenter: [10, 20, 3.5], level: false, name: 'スペースクリア 1', selected: null, saveBlock: null, notice: null, shortcutsEnabled: true, topFill: false, dragging: null }、handles を [{ kind: 'corner', index: 0, x: 10, y: 20, selected: false }]、plate 真、hoverId 'a'、panel.shown 'float' にした値 c. P から 1 つのキーを除いた値(キーごと) d. session の mode 'scale'・saveBlock 'other'・notice 'x'・notice 'tooClose'・shape 'circle'、handles の kind 'edge'、panel の dock 'side'・shown 'side'・embedHeight '300'"
     expected: "a. 同じ値 b. 同じ値 c. どれも null d. どれも null"

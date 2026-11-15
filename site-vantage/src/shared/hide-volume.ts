@@ -1,22 +1,34 @@
-// スペースクリアの立体の保存と IPC の形(詳細設計 §62.2)。立体・保存の行・書き込みの操作の型、その検証、行の列へ操作を当てる純関数。
+// スペースクリアの立体の保存と IPC の形(詳細設計 §62.2・§62.25.3)。立体・保存の行・書き込みの操作の型、その検証、行の列へ操作を当てる純関数。
 // main(settings-store.ts)と renderer(settings.service.ts)の両方が同じ関数で当てる。shared は Node も electron も import しない。
+// 立体は基準の点・向き・局所座標の形で持ち(版 2)、版を持たない古い形は読むときに読み替える(詳細設計 §62.25.3)。
+import { canonicalHideOrientation, hideOrientationMatrix, roundHideOrigin } from './hide-volume-pose.ts';
+import type { Vec3 } from './node-box.ts';
 import { findSiteRow, putSiteRow, readSiteRows, removeSiteRow } from './site-rows.ts';
 
-/** サイト座標の水平の位置(m)。 */
+/** 局所座標の水平の位置(m)。版を持たない古い形ではサイト座標。 */
 export type HideVertex = readonly [number, number];
 
 /** 立体の形の種類(詳細設計 §62.2)。 */
 export type HideVolumeShape = 'rect' | 'polygon';
 
-/** スペースクリアの立体 1 つ(詳細設計 §62.2)。 */
+/** 保存の形の版(詳細設計 §62.25.3)。 */
+export const HIDE_VOLUME_VERSION = 2;
+
+/** スペースクリアの立体 1 つ(詳細設計 §62.2・§62.25.3)。 */
 export interface HideVolume {
   readonly id: string;
   readonly name: string;
-  /** 形の種類(古い記録で無ければ 'polygon'。'rect' は isHideRect が真の 4 頂点)。 */
+  /** 保存の形の版(main が設定の値をそのまま書くのでメモリの値に持つ)。 */
+  readonly version: typeof HIDE_VOLUME_VERSION;
+  /** 基準の点(サイト座標。1e-6 m に丸めた値)。 */
+  readonly origin: Vec3;
+  /** 向き(サイトの X・Y・Z 軸まわりの角、度。canonicalHideOrientation で寄せた値)。 */
+  readonly orientationDeg: Vec3;
+  /** 形の種類(無ければ 'polygon'。'rect' は isHideLocalRect が真の 4 頂点)。 */
   readonly shape: HideVolumeShape;
-  /** 多角形の頂点(サイト座標の x・y。3〜64 個。矩形は 4 個)。 */
+  /** 多角形の頂点(局所の x・y。3〜64 個。矩形は 4 個)。 */
   readonly vertices: readonly HideVertex[];
-  /** 底面・上面の高さ(サイト座標の m。top − bottom ≥ 0.01)。 */
+  /** 底面・上面の高さ(局所の Z の m。top − bottom ≥ 0.01)。 */
   readonly bottom: number;
   readonly top: number;
   readonly enabled: boolean;
@@ -53,9 +65,14 @@ export function isHideVolumeName(name: string): boolean {
   return n >= 1 && n <= HIDE_VOLUME_LIMITS.maxName;
 }
 
-/** 立体の形と範囲。合わなければ null。名前は前後の空白を除いた値にする。 */
-export function parseHideVolume(v: unknown): HideVolume | null {
-  if (!isRecord(v) || !hasOnly(v, ['id', 'name', 'shape', 'vertices', 'bottom', 'top', 'enabled'])) return null;
+/** 版を持たない形の知るキー。版 2 はこれに version・origin・orientationDeg を足す。 */
+const BODY_KEYS = ['id', 'name', 'shape', 'vertices', 'bottom', 'top', 'enabled'] as const;
+const V2_KEYS = [...BODY_KEYS, 'version', 'origin', 'orientationDeg'] as const;
+
+type HideBody = Omit<HideVolume, 'version' | 'origin' | 'orientationDeg' | 'shape'> & { readonly rect: boolean };
+
+/** 姿勢を除いた本体の形と範囲(ID・名前・頂点の数・高さ・入切)。合わなければ null。rect は shape が 'rect' だったか。 */
+function parseBody(v: Record<string, unknown>): HideBody | null {
   const { id, name, shape, vertices, bottom, top, enabled } = v;
   if (shape !== undefined && shape !== 'rect' && shape !== 'polygon') return null;
   if (typeof id !== 'string' || id.length === 0 || id.length > HIDE_VOLUME_LIMITS.maxId) return null;
@@ -68,7 +85,100 @@ export function parseHideVolume(v: unknown): HideVolume | null {
   }
   // 高さの下限は浮動小数の引き算の誤差を許して比べる(0.01 ちょうどを受ける)。
   if (!finite(bottom) || !finite(top) || !(top - bottom >= HIDE_VOLUME_LIMITS.minHeight - RECT_EPS) || typeof enabled !== 'boolean') return null;
-  return { id, name: name.trim(), shape: shape === 'rect' && isHideRect(out) ? 'rect' : 'polygon', vertices: out, bottom, top, enabled };
+  return { id, name: name.trim(), rect: shape === 'rect', vertices: out, bottom, top, enabled };
+}
+
+/** 有限の数 3 つの配列。 */
+const finite3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every(finite);
+
+/** 版 2 の立体の形と範囲。合わなければ null(版を持たない形も null)。名前は前後の空白を除き、基準の点と向きを丸めて寄せる。 */
+export function parseHideVolume(v: unknown): HideVolume | null {
+  if (!isRecord(v) || !hasOnly(v, V2_KEYS) || v['version'] !== HIDE_VOLUME_VERSION) return null;
+  const { origin, orientationDeg } = v;
+  if (!finite3(origin) || !finite3(orientationDeg)) return null;
+  const body = parseBody(v);
+  if (body === null) return null;
+  const { rect, ...rest } = body;
+  return {
+    id: rest.id,
+    name: rest.name,
+    version: HIDE_VOLUME_VERSION,
+    origin: roundHideOrigin(origin),
+    orientationDeg: canonicalHideOrientation(hideOrientationMatrix(orientationDeg)),
+    shape: rect && isHideLocalRect(rest.vertices) ? 'rect' : 'polygon',
+    vertices: rest.vertices,
+    bottom: rest.bottom,
+    top: rest.top,
+    enabled: rest.enabled,
+  };
+}
+
+/** 設定のファイルの立体: version のキーがあれば parseHideVolume、無ければ fromLegacyHideVolume(詳細設計 §62.25.3)。 */
+export function readHideVolume(v: unknown): HideVolume | null {
+  return isRecord(v) && 'version' in v ? parseHideVolume(v) : fromLegacyHideVolume(v);
+}
+
+/**
+ * 版を持たない形(サイト座標の多角形と bottom・top)を版 2 へ読み替える。姿勢のキーを持てば null。サイト座標のまま今までの検証を通してから、
+ * 基準の点 = 丸めた (中心か面積の重心, bottom)、向き = 矩形は (0, 0, 矩形の角)・多角形は 0。局所の形は丸めた基準の点との差で求め、丸めない。
+ */
+export function fromLegacyHideVolume(v: unknown): HideVolume | null {
+  if (!isRecord(v) || !hasOnly(v, BODY_KEYS)) return null;
+  const body = parseBody(v);
+  if (body === null) return null;
+  const frame = body.rect ? hideRectFrame(body.vertices) : null;
+  const center = frame !== null ? frame.center : hidePolygonCentroid(body.vertices);
+  const origin = roundHideOrigin([center[0], center[1], body.bottom]);
+  const vertices =
+    frame !== null ? hideRectVertices([center[0] - origin[0], center[1] - origin[1]], frame.width, frame.depth, 0) : body.vertices.map(([x, y]): HideVertex => [x - origin[0], y - origin[1]]);
+  return {
+    id: body.id,
+    name: body.name,
+    version: HIDE_VOLUME_VERSION,
+    origin,
+    orientationDeg: frame !== null ? canonicalHideOrientation(hideOrientationMatrix([0, 0, frame.deg])) : [0, 0, 0],
+    shape: frame !== null ? 'rect' : 'polygon',
+    vertices,
+    bottom: body.bottom - origin[2],
+    top: body.top - origin[2],
+    enabled: body.enabled,
+  };
+}
+
+/** 面積の重心(面積 0 なら平均)。先頭の頂点からの相対で求める(桁落ちを避ける)。読み替えとセッションの shapeCenter が共有する。 */
+export function hidePolygonCentroid(vertices: readonly HideVertex[]): HideVertex {
+  const n = vertices.length;
+  if (n === 0) return [0, 0];
+  const o = vertices[0]!;
+  let mx = 0;
+  let my = 0;
+  let a2 = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < n; i++) {
+    const [x0, y0] = vertices[i]!;
+    const [x1, y1] = vertices[(i + 1) % n]!;
+    const ax = x0 - o[0];
+    const ay = y0 - o[1];
+    const bx = x1 - o[0];
+    const by = y1 - o[1];
+    mx += ax;
+    my += ay;
+    const cross = ax * by - bx * ay;
+    a2 += cross;
+    cx += (ax + bx) * cross;
+    cy += (ay + by) * cross;
+  }
+  if (Math.abs(a2) < 1e-12) return [o[0] + mx / n, o[1] + my / n];
+  return [o[0] + cx / (3 * a2), o[1] + cy / (3 * a2)];
+}
+
+/** 局所の矩形か: isHideRect が真で、頂点 0 → 1 の単位ベクトルの y 成分が 1e-6 以下・x 成分が正(局所の軸に沿い、(−幅/2, −奥行/2) の隅から反時計回り)。 */
+export function isHideLocalRect(vertices: readonly HideVertex[]): boolean {
+  if (!isHideRect(vertices)) return false;
+  const [a, b] = vertices as readonly [HideVertex, HideVertex];
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return Math.abs((b[1] - a[1]) / len) <= RECT_EPS && b[0] - a[0] > 0;
 }
 
 /** 4 頂点で、向かい合う辺のベクトルの和がどちらも 0、隣の辺が直交し、反時計回りか(どれも 1e-6 m の許し)。辺の長さが 0 なら偽。 */
@@ -119,7 +229,7 @@ export function hideRectVertices(center: HideVertex, width: number, depth: numbe
   return [at(-w, -h), at(w, -h), at(w, h), at(-w, h)];
 }
 
-/** 立体の列(0 個以上、ID は重ならない)。どれかが合わなければ null。 */
+/** 立体の列(0 個以上、ID は重ならない)。どれかが合わなければ null(版を持たない形も合わないとする)。 */
 function parseVolumes(v: unknown): HideVolume[] | null {
   if (!Array.isArray(v)) return null;
   const out: HideVolume[] = [];
@@ -148,7 +258,7 @@ export function applyHideVolumePatch(rows: readonly HideVolumeRow[], patch: Hide
   return putSiteRow(rows, { instanceId: patch.instanceId, siteId: patch.siteId, volumes: patch.volumes });
 }
 
-/** 読んだ値を確かめる: 行の中の合わない立体・重なる ID だけを捨て、残りが空の行は捨てる。他は readSiteRows の規則。 */
+/** 読んだ値を readHideVolume で確かめる(版を持たない形は読み替える): 行の中の合わない立体・重なる ID だけを捨て、残りが空の行は捨てる。他は readSiteRows の規則。 */
 export function readHideVolumeRows(v: unknown, instanceIds: ReadonlySet<string>): HideVolumeRow[] {
   return readSiteRows(v, instanceIds, (key, row) => {
     const list = row['volumes'];
@@ -156,7 +266,7 @@ export function readHideVolumeRows(v: unknown, instanceIds: ReadonlySet<string>)
     const volumes: HideVolume[] = [];
     const ids = new Set<string>();
     for (const item of list) {
-      const volume = parseHideVolume(item);
+      const volume = readHideVolume(item);
       if (volume === null || ids.has(volume.id)) continue;
       ids.add(volume.id);
       volumes.push(volume);

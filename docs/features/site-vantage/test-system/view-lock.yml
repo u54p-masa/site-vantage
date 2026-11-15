@@ -1,0 +1,321 @@
+# ビューの固定(トップ・ボトム・サイド・バード)と視点の操作のフローティングの受入シナリオ(ST-425〜ST-434・ST-480〜ST-484。要件 §3.60 の REQ-970〜REQ-974・REQ-1111・REQ-1112、§5.60 の AC-1390〜AC-1394・AC-1635〜AC-1639、§4.60・§6.60、§3.58 の REQ-959 の固定の保存)。振る舞いの正は機能設計 §60・§58.15。
+# 始め方・データ・口 D・用語(注視点・距離・中央の当たり・副ペインを出す・フローティングを出す など)・視点を飛ばす操作の判定・描画フレームの読み方は test-system.md §2.15。全体の前提は §2。
+
+cases:
+  - id: ST-425
+    category: acceptance
+    title: 固定の段の 4 つは向きの段の下に並んで互いに排他で、押すと固定の向きになり、もう一度押すと視点が動かずに固定の前の操作へ戻り、帯のボタンの絵が固定のアイコンに替わる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-970, REQ-973, AC-1392"
+    precondition: "§2.15 の始め方の後、透視・一人称のまま D1 が画面の中央に入る向きにし、フローティングを出す。"
+    steps:
+      - "1: フローティングの向きの段と固定の段の選択肢の矩形と aria-pressed、口 D の viewLock、帯の view-ops の絵柄を読む。"
+      - "2: view-lock-top を押して 1 秒待ち、口 D の viewLock と視点、固定の段の aria-pressed、view-ops の絵柄を読む。"
+      - "3: view-lock-side を押し、次に view-lock-bird を押す。そのつど 1 秒待って viewLock・固定の段の aria-pressed・view-ops の絵柄を読む。"
+      - "4: 視点を控え(V)、view-lock-bird を押す。viewLock・視点・カメラの種類・view-ops の絵柄を読む。3D 表示の中央から左ドラッグで 100 px 右へ動かし、視点を読む。"
+      - "5: view-orbit を押してオービットにする。view-lock-side を押して注視点を控え(T)、view-lock-side を押す。カメラの種類・注視点・視点を読み、左ドラッグで 100 px 右へ動かして注視点と方位を読む。"
+      - "6: 帯の view-crop でクロップを入れ、orbit の種類を控える。view-lock-top を押してから、もう一度 view-lock-top を押し、orbit の種類を読む。"
+    expected:
+      - "1: 固定の段の 4 つが左から view-lock-top・view-lock-bottom・view-lock-side・view-lock-bird の順に同じ高さで並び、向きの段の選択肢より下にある。どれも aria-pressed が偽で、viewLock が none、view-ops の絵柄が固定のアイコンのどれとも違う。"
+      - "2: viewLock が top、仰角が −89.9°。view-lock-top だけが aria-pressed 真で、view-ops の絵柄が view-lock-top の絵柄と同じ。"
+      - "3: viewLock がそれぞれ side・bird に替わり、押した 1 つだけが aria-pressed 真で、view-ops の絵柄がその固定の絵柄と同じ。"
+      - "4: viewLock が none で、どの固定も aria-pressed が偽、視点が V と同じ、カメラの種類が一人称、view-ops の絵柄が手順 1 と同じ。ドラッグの後は方位が変わり、位置が変わらない。"
+      - "5: 解いた後のカメラの種類がオービットで、注視点が T と同じ、視点が解く前と同じ。ドラッグで注視点が変わらず、方位が変わる。"
+      - "6: 解いた後の orbit の種類が控えた種類(クロップのオービット)と同じ。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-483
+    category: acceptance
+    title: 固定のボタンを押した後の最初の描画フレームで、3D 表示が固定の向きの視点になっている
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4.60 描画, REQ-973"
+    precondition: "§2.15 の始め方の後、透視・一人称で、視点の水平の位置を D1 のデータの箱の上面の内側、高さを上面より 5 m 以上上にし、仰角 −30° 程度で D1 を見る向きにする。フローティングを出す。memoryBudget() の inFlightBytes が 0 になるまで待つ。"
+    steps:
+      - "1: 3D 表示を撮る(I0)。§2.15.2 のトレースを始め、view-lock-top を押して 1 秒待ち、トレースを止めて 3D 表示を撮る(I1)。押した後の最初の描画フレームのスクリーンショット(F1)を取る(§2.15.2)。"
+      - "2: view-lock-top を押して解く。inFlightBytes が 0 になるまで待って 3D 表示を撮る(J0)。トレースを始め、view-lock-bird を押して 1 秒待ち、トレースを止めて撮る(J1)。押した後の最初の描画フレームのスクリーンショット(G1)を取る。"
+    expected:
+      - "1: I0 と I1 の赤の外接矩形に 10% 以上違う辺がある(無ければ開始の向きを変えてやり直す)。F1 の赤の外接矩形の 4 辺が I1 と 3% 以内で同じ(§2.15.2 の比べ方)。"
+      - "2: J0 と J1 に 10% 以上違う辺がある。G1 の 4 辺が J1 と 3% 以内で同じ。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-426
+    category: acceptance
+    title: トップ・ボトムに固定すると方位と高さを保って真下・真上を向き、ドラッグは方位と仰角を変えない水平の平行移動、ホイールは透視で高さ・平行投影で縮尺を変える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-971, REQ-973, AC-1390"
+    precondition: "§2.15 の始め方の後、透視・一人称で D1 を斜め上から見下ろす向き(仰角 −20° 程度)にし、フローティングを出す。"
+    steps:
+      - "1: 口 D の視点を控え(V0)、view-lock-top を押して viewLock と視点を読む。"
+      - "2: 3D 表示の中央から、左ドラッグで 100 px 右へ、Shift + 左ドラッグで 100 px 上へ、右ドラッグで 100 px 左へを順に行い、そのつど視点を読む。"
+      - "3: 3D 表示の中央でホイールを奥へ 3 目盛り回し、視点を読む。"
+      - "4: view-projection を押して平行投影にし、viewLock・orthoMpp・視点を読む。ホイールを奥へ 3 目盛り回して orthoMpp と視点を読み、左ドラッグで 100 px 右へ動かして視点を読む。"
+      - "5: view-lock-top を押して解き、orthoMpp を控える(m1)。view-lock-top を押して viewLock と orthoMpp を読む。view-projection を押して透視に戻し、view-lock-top を押して解く。"
+      - "6: 見回して方位を 30° 以上変え、視点を控える(V1)。view-lock-bottom を押して viewLock と視点を読む。手順 2・3 と同じ操作をして、そのつど視点を読む。"
+    expected:
+      - "1: viewLock が top、仰角が −89.9°、方位と高さ(z)が V0 と同じ。"
+      - "2: 各操作の後、方位・仰角・高さが手順 1 の値と同じで、水平の位置が操作の前と違う。左右のドラッグで動いた向きは視線の水平の向きと直交し、上下のドラッグで動いた向きは視線の水平の向きと平行(差 1° 以内)。"
+      - "3: 高さが変わり、水平の位置・方位・仰角が変わらない。"
+      - "4: 平行投影でも viewLock が top のまま。ホイールで orthoMpp が変わり、方位・仰角・高さが変わらない。ドラッグで水平の位置だけが変わる。"
+      - "5: 解いた直後の orthoMpp が解く前と 1% 以内で同じ。入り直した後の viewLock が top で、orthoMpp が m1 と 1% 以内で同じ。"
+      - "6: viewLock が bottom、仰角が +89.9°、方位と高さが V1 と同じ。ドラッグは方位・仰角・高さを変えずに水平の位置だけを変え、ホイールは高さだけを変える。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-427
+    category: acceptance
+    title: クロップ中にサイドに固定すると方位と距離を保って箱の中心を仰角 0° で見て、横のドラッグだけで回り込み、箱を動かし終えると中心が追い、固定の間のクロップの入切で中心が移る・留まり、副ペインの中心は効いている箱かサイトの箱の中心
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-972, REQ-973, AC-1391"
+    precondition: "§2.15 の始め方の後、透視で view-orbit を押してオービットにし、D1 を見る向きで帯の view-crop でクロップを入れる(クロップのオービット)。フローティングを出し、副ペインを出す(クロップは連動)。"
+    steps:
+      - "1: 口 D の方位と距離(d0)、crop() の箱を控え、view-lock-side を押す。viewLock・視点・注視点・距離を読む。"
+      - "2: 3D 表示の中央から左ドラッグで 200 px 右へ動かし、視点と注視点を読む。続けて、左ドラッグで 100 px 上へ、Shift・Ctrl・Alt のそれぞれを押しながら左ドラッグで 100 px 右へ、右ドラッグで 100 px 右へを順に行い、そのつど視点を読む。"
+      - "3: ホイールを奥へ 3 目盛り回して視点と注視点を読む。view-projection を押して平行投影にし、viewLock・orthoMpp・仰角を読む。ホイールを奥へ 3 目盛り回して orthoMpp と仰角を読み、view-projection を押して透視に戻す。"
+      - "4: crop() の面の取っ手を 1 つ掴んで 80 px 動かし、離す前に注視点を読む。離した後に crop() の箱と注視点・距離・方位・仰角を読む。"
+      - "5: 帯の view-crop でクロップを切り、注視点を読む。左ドラッグで 100 px 右へ動かして注視点を読む。クロップを入れ、crop() の箱と注視点を読む。"
+      - "6: pane-bottom-right-view-ops を押してパネルを開き、pane-bottom-right-view-lock-side を押す。panes3d() の bottom-right の view.viewLock と camera を読む。プライマリのクロップを切り、camera を読む。"
+    expected:
+      - "1: viewLock が side、仰角が 0°、方位が控えた方位と同じ、注視点が箱の中心と同じ、距離が d0 と同じ。"
+      - "2: 横のドラッグで方位だけが変わり、仰角 0°・注視点・距離が変わらない。縦のドラッグ・修飾キーつきの左ドラッグ・右ドラッグの後は、視点が直前と同じ。"
+      - "3: 透視のホイールで距離が変わり、注視点・方位・仰角が変わらない。平行投影でも viewLock が side のままで、ホイールで orthoMpp が変わり、仰角が 0° のまま。"
+      - "4: 離す前の注視点が手順 3 の後と同じ。離した後の注視点が新しい箱の中心と同じで、距離・方位・仰角が離す前と同じ。"
+      - "5: 切った後の注視点が切る前と同じで、ドラッグの後も同じ。入れた後の注視点が新しい箱の中心と同じ。"
+      - "6: 副ペインの viewLock が side、仰角が 0°。プライマリがクロップ中の間は camera の視線の線から箱の中心までが 1 cm 以内、切った後はサイトの箱の中心までが 1 cm 以内。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-428
+    category: acceptance
+    title: クロップ無しでサイド・バードに固定すると、入った時点で画面の中央に当たった点群の点、当たらなければ視線の 10 m 先が中心になり、回り込みとデータセットの入切では中心が変わらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-972, REQ-1111, REQ-973, AC-1636, requirements.md §6.60 視線の 10 m 先"
+    precondition: "§2.15 の始め方の後、透視・一人称で、D1 の外から D1 を水平に見て canvas の中央の画素が赤になる向きにする。フローティングを出す。"
+    steps:
+      - "1: 中央の当たり(K0)と口 D の視点(V0)を読み、K0 が点群の点(kind が cloud)であることを確かめる。view-lock-side を押し、viewLock・視点・注視点・距離を読む。"
+      - "2: 左ドラッグで 150 px 右へ動かして注視点を読む。右パネルのデータセットの一覧で D1 の表示を切って注視点を読み、D1 の表示を入れる。"
+      - "3: view-lock-side を押して解く。左ドラッグで見回して、中央の当たり(K1)が点群の点で K0 から 1 m 以上離れる向きにし、視点を控える(V1)。view-lock-bird を押し、viewLock・仰角・注視点を読む。D2 の表示を切って入れ、注視点を読む。view-lock-bird を押して解く。"
+      - "4: サイトに背を向け、中央の当たりが無い向きにする。視点を控えて view-lock-bird を押し、注視点と距離を読む。view-lock-bird を押して解き、中央の当たりが無いことを確かめ、視点を控えて view-lock-side を押し、注視点と距離を読む。view-lock-side を押して解く。"
+      - "5: view-projection を押して平行投影にし、orthoMpp を控える。view-lock-side を押して orthoMpp を読む。"
+    expected:
+      - "1: viewLock が side。注視点が K0 の点と 1 cm 以内で同じ。距離が V0 の位置から注視点までの距離と同じで、方位が V0 と同じ。"
+      - "2: ドラッグの後も D1 を切った後も、注視点が手順 1 と同じ。"
+      - "3: viewLock が bird、仰角が −45°。注視点が K1 の点と 1 cm 以内で同じで、方位が V1 と同じ。D2 の入切の後も注視点が同じ。"
+      - "4: どちらも、注視点が押す直前に控えた位置から視線の向きへ 10 m(±1 mm)の点で、距離が 10 m(±1 mm)。"
+      - "5: 入った後の orthoMpp が控えた値と 1% 以内で同じ。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-429
+    category: acceptance
+    title: バードに固定すると方位と距離を保って仰角 −45° で中心を見下ろし、横のドラッグだけで回り込み、ホイールは仰角を保って距離(平行投影は縮尺)を変え、名前とアイコンが決まりどおり
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1111, REQ-973, AC-1635"
+    precondition: "§2.15 の始め方の後、透視で view-orbit を押してオービットにし、D1 を画面の中央に置く。フローティングを出す。"
+    steps:
+      - "1: 口 D の方位と距離(d0)を控え、view-lock-bird を押す。viewLock・視点・注視点・距離を読む。"
+      - "2: 3D 表示の中央から左ドラッグで 200 px 右へ動かし、視点と注視点を読む。"
+      - "3: 左ドラッグで 100 px 上へ、Shift・Ctrl・Alt のそれぞれを押しながら左ドラッグで 100 px 右へ、右ドラッグで 100 px 上へを順に行い、そのつど視点を読む。"
+      - "4: ホイールを奥へ 3 目盛り、次に手前へ 1 目盛り回し、そのつど視点・注視点・距離を読む。"
+      - "5: view-projection を押して平行投影にし、viewLock と orthoMpp を読む。ホイールを奥へ 3 目盛り回して orthoMpp と仰角を読む。"
+      - "6: view-lock-bird の title・aria-label・下の名前を読み、選択肢を拡大して撮る。"
+    expected:
+      - "1: viewLock が bird、仰角が −45°、方位が控えた方位と同じ、距離が d0 と同じ。"
+      - "2: 方位が変わり、仰角 −45°・注視点・距離が変わらない。"
+      - "3: どの操作の後も視点が直前と同じ。"
+      - "4: どちらも距離が変わり、仰角 −45°・方位・注視点が変わらない。"
+      - "5: 平行投影でも viewLock が bird のまま。ホイールで orthoMpp が変わり、仰角が −45° のまま。"
+      - "6: title と aria-label が「バードビューに固定(Z 軸の周りに回る)」、下の名前が「バード固定」。絵柄が、上面と右の側面を塗った立方体と、水平の弧と、錠前(目視)。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-430
+    category: acceptance
+    title: 4 つの固定のどれでも、プライマリと副ペインで W・A・S・D・Q・E と矢印キーを押しても視点が動かず、入力欄にフォーカスがあるときはその文字が入る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-974, AC-1637, requirements.md §6.60 矢印キー, requirements.md §6.60 ペインごと"
+    precondition: "§2.15 の始め方の後、透視・一人称にし、フローティングを出し、副ペインを出す。P1 を作る。"
+    steps:
+      - "1: プライマリで view-lock-top・view-lock-bottom・view-lock-side・view-lock-bird の順に押す。押すごとに、ポインタを 3D 表示の上に置いて口 D の視点を控え、W・A・S・D・Q・E・↑・↓・←・→ をそれぞれ 500 ms 押し続けて離し、viewLock と視点を読む。"
+      - "2: 押している view-lock-bird を押して解き、ポインタを 3D 表示の上に置いて W を 500 ms 押し、視点を読む。"
+      - "3: 副ペインの pane-bottom-right-view-ops を押してパネルを開き、固定の 4 つ(pane-bottom-right-view-lock-<種類>)を手順 1 と同じ順に押す。押すごとに、ポインタを副ペインの上に置いて panes3d() の bottom-right の camera を控え、手順 1 と同じキーを押して camera を読む。"
+      - "4: プライマリの view-lock-side を押す。P1 の「⋮」の「アイテムを足す」を開き、名前の絞り込みの欄を押して wasdqe と打つ。欄の値と口 D の視点を読み、ダイアログを閉じる。"
+    expected:
+      - "1: 4 つのどれでも、キーの後の視点が控えた視点と同じで、viewLock が押した固定のまま。"
+      - "2: 視点の位置が変わる。"
+      - "3: 4 つのどれでも、camera の位置と向きが控えた値と同じ。"
+      - "4: 欄の値が wasdqe で、視点が打つ前と同じ。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-431
+    category: acceptance
+    title: トップに固定して視点を飛ばす操作(2D フロアマップ・ロケーションマーカー・計測の「見る」・POI)をすると、固定と向きと高さを保って行き先の水平の位置へ動く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-971, AC-1638, requirements.md §6.60 視点を飛ばす操作"
+    precondition: "§2.15 の始め方の後、透視・一人称で、下の段の 2D フロアマップとロケーションマーカーを出す。P1 を作り、計測 me1 を作る。フローティングを出す。D1 の外で D1 を斜めに見下ろす向きから、view-lock-top を押してホイールを手前へ回して高さを 3 m 以上上げてから解いた視点を、基準の視点 Vtop とする(§2.15.1)。"
+    steps:
+      - "1: X1 について、Pd(X1) を読み、トップに固定して X1 をする(§2.15.1)。"
+      - "2: X2 について、同じく行う。"
+      - "3: X3 について、同じく行う。"
+      - "4: X4 について、同じく行う。"
+    expected:
+      - "1: 保って動く(§2.15.1)。仰角は −89.9°。"
+      - "2: 手順 1 の期待と同じ。"
+      - "3: 手順 1 の期待と同じ。"
+      - "4: 手順 1 の期待と同じ。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-480
+    category: acceptance
+    title: ボトムに固定して視点を飛ばす操作(2D フロアマップ・3D モデルの「見る」)をすると、固定と真上の向きと高さを保って行き先の水平の位置へ動く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-971, AC-1638, requirements.md §6.60 視点を飛ばす操作"
+    precondition: "§2.15 の始め方の後、透視・一人称で、下の段の 2D フロアマップを出す。P1 を作り、見本 m を置いて選択を外す(§2.13)。フローティングを出す。D1 の外で D1 を見る向きから、基準の視点 Vbottom を作る(§2.15.1)。"
+    steps:
+      - "1: X1 について、Pd(X1) を読み、ボトムに固定して X1 をする(§2.15.1)。"
+      - "2: X5 について、同じく行う。"
+    expected:
+      - "1: 保って動く(§2.15.1)。仰角は +89.9°。"
+      - "2: 手順 1 の期待と同じ。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-481
+    category: acceptance
+    title: サイド・バードに固定して視点を飛ばす操作(2D フロアマップ・計測と 3D モデルの「見る」・ロケーションマーカー・POI)をすると、固定が解けて固定なしと同じ行き先に着く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-972, REQ-1111, AC-1638, requirements.md §6.60 視点を飛ばす操作"
+    precondition: "§2.15 の始め方の後、透視・一人称で、下の段の 2D フロアマップとロケーションマーカーを出す。P1 を作り、計測 me1 を作り、見本 m を置いて選択を外す(§2.13)。フローティングを出す。D1 の外で D1 を見る向きから基準の視点 Vside を、D1 を斜めに見下ろす向きから Vbird を作る(§2.15.1)。"
+    steps:
+      - "1: X1・X3・X5 のそれぞれについて、Pd(X) を読み、サイドに固定して X をする(§2.15.1)。"
+      - "2: X2・X4 のそれぞれについて、Pd(X) を読み、バードに固定して X をする。"
+    expected:
+      - "1: どの X でも解けて着く(§2.15.1)。"
+      - "2: どの X でも解けて着く。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-482
+    category: acceptance
+    title: サイド・バードの固定で、行き先と今のカメラの位置の差が 0 より大きく 1 mm 以下なら固定が解けず視点も動かず、1 mm を超えれば解けて行き先に着く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-972, REQ-1111, AC-1638"
+    precondition: "§2.15 の始め方の後、透視・一人称で、下の段の 2D フロアマップを出し、P1 を作り、フローティングを出す。行き先の視点の行 s1・s2・b1・b2 と pA を作る(§2.15.3)。"
+    steps:
+      - "1: 固定の無い間に s1 の行を押して 1 秒待ち、中央の当たりが無いことを確かめる。view-lock-side を押して口 D の view を読み(Pc)、e = |pA − Pc| を求める。地図のパノラマ a の印を押して 1 秒待ち、viewLock・view・view-lock-side の aria-pressed を読む。固定が残っていれば押して解く。"
+      - "2: s2 で手順 1 と同じことをする。"
+      - "3: b1 で、view-lock-bird を使って手順 1 と同じことをする。"
+      - "4: b2 で、view-lock-bird を使って手順 1 と同じことをする。"
+    expected:
+      - "1: 0 < e ≤ 0.001 m(外れたら blocked)。viewLock が side のままで aria-pressed が真、view の位置が Pc と 0.0001 m 以内、方位・仰角が押す前と同じ。"
+      - "2: e > 0.001 m(外れたら blocked)。viewLock が none で aria-pressed が偽、view の位置が pA と 0.0001 m 以内。"
+      - "3: 手順 1 の期待と同じ(固定は bird)。"
+      - "4: 手順 2 の期待と同じ(固定は bird)。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-432
+    category: acceptance
+    title: 固定の間は向き・ドールハウス・オービットを押せず、平行投影とクロップは切り替えられて固定が保たれ、全体を表示は固定の向きのまま収め、体積の計測の平面図の間は固定を押せず、2D フロアマップの視点の印は追う
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-974, AC-1393"
+    precondition: "§2.15 の始め方の後、透視・一人称で、下の段の 2D フロアマップを出す。フローティングを出す。"
+    steps:
+      - "1: view-lock-top を押す。フローティングの view-orient-<向き> の 4 つ・view-orbit・view-projection・固定の 4 つが押せるかを読む。帯の view-kind-cloud-settings で表示設定のパネルを開き、ドールハウスの行が押せるかを読んで閉じる。view-orient-side と view-orbit を押し、口 D の viewLock と視点を読む。"
+      - "2: view-projection を押して口 D の projection・viewLock・仰角を読み、もう一度押して同じく読む。"
+      - "3: 帯の view-crop を押して crop() の箱と viewLock を読み、もう一度押して同じく読む。"
+      - "4: floorMap() の視点の印の位置を読み、3D 表示で左ドラッグを 100 px 右へ動かして、もう一度読む。"
+      - "5: 帯の view-fit を押し、viewLock・方位・仰角を読んで撮る。view-lock-side を押し、view-fit を押して同じく読んで撮る。"
+      - "6: view-lock-side を押して解く。右パネルの体積の計測で計測を始め、平面図に替わった後に固定の 4 つが押せるかを読み、view-lock-top を押して viewLock を読む。計測を終える。"
+    expected:
+      - "1: 向きの 4 つ・view-orbit・ドールハウスの行が押せない。view-projection と固定の 4 つは押せる。押した後も viewLock が top で、視点が変わらない。"
+      - "2: projection が平行投影・透視に替わり、どちらでも viewLock が top・仰角 −89.9°。"
+      - "3: 1 回目で箱が出て、2 回目で箱が null になり、どちらでも viewLock が top。"
+      - "4: 視点の印の位置がドラッグの前と 2 px 以上違う。"
+      - "5: どちらも viewLock・方位・仰角が押す前と同じ。赤・緑・青の画素の外接矩形が 3D 表示の内側にあり、横か縦の広がりが 3D 表示の大きさの 90% 以上。"
+      - "6: 平面図の間は固定の 4 つが押せず、viewLock が none のまま。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-433
+    category: acceptance
+    title: パノラマへ入ると固定が解けてフローティングの段が押せない見た目になり、サイトを替えるとプライマリは解けて副ペインは固定のまま次のサイトで効き、開き直すとプライマリは固定無しで副ペインは保存した固定で始まる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-970, REQ-959, REQ-1112, AC-1394, requirements.md §6.60 ペインごと"
+    precondition: "§2.15 の始め方の後、フローティングを出し、副ペインを出す。"
+    steps:
+      - "1: view-lock-side を押し、帯の view-kind-pano を押してパノラマの表示が出るまで待つ。口 D の viewLock、view-ops-floating の有無、3 つの段の選択肢が押せるか、view-ops の絵柄を読む。"
+      - "2: 帯の view-kind-cloud を押して点群へ戻り、viewLock と固定の段が押せるかを読む。"
+      - "3: pane-bottom-right-view-ops を押してパネルを開き、固定の段の有無を読む。pane-bottom-right-view-lock-bird を押して pane-bottom-right-view-ops の見た目と絵柄を読み、ポインタをパネルの外へ離して閉じる。"
+      - "4: プライマリの view-lock-top を押す。サイトの一覧で S-B を選んで読み込み中が消えるまで待ち、口 D の viewLock と、panes3d() の bottom-right の view.viewLock・camera を読む。"
+      - "5: S-A を選び直し、プライマリの view-lock-side を押す。起こし直して S-A を開き、口 D の viewLock と、bottom-right の view.viewLock・camera の仰角を読む。"
+      - "6: pane-bottom-right-view-kind-pano を押し、パノラマの表示が出たら pane-bottom-right-view-ops の有無を読む。pane-bottom-right-view-kind-cloud を押して戻り、bottom-right の view.viewLock を読む。"
+    expected:
+      - "1: viewLock が none。view-ops-floating が出たままで、カメラ・視点の向き・ビューの固定の段の選択肢がすべて押せない見た目。view-ops の絵柄が固定のアイコンでない。"
+      - "2: viewLock が none のままで、固定の段が押せる。"
+      - "3: 副ペインのパネルに固定の段がある。押した後、pane-bottom-right-view-ops が押した見た目で、絵柄が view-lock-bird の絵柄と同じ。"
+      - "4: プライマリの viewLock が none。bottom-right の viewLock が bird で、camera の仰角が −45°、camera の視線の線から S-B のサイトの箱(D4 のデータの箱)の中心までが 1 cm 以内。"
+      - "5: プライマリの viewLock が none、bottom-right の viewLock が bird で仰角が −45°。"
+      - "6: パノラマの表示の間は pane-bottom-right-view-ops が無い。戻った後の bottom-right の viewLock が none。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-484
+    category: acceptance
+    title: 固定の 4 つ・帯の視点の操作のボタン・フローティングの題の名前が title と aria-label に付き、言語とテーマの切り替えに追従する
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "requirements.md §4.60 名前, AC-1394, REQ-1111, REQ-1112"
+    precondition: "§2.15 の始め方の後、言語は日本語・テーマはライトにし、フローティングを出す。"
+    steps:
+      - "1: 固定の 4 つ・view-ops・view-ops-floating の題の、title・aria-label・下の名前を読む。view-ops-floating の地の色と固定の段の文字の色を読む。"
+      - "2: 言語を英語に替えて、手順 1 の名前を同じく読む。"
+      - "3: テーマをダークに替え、view-ops-floating の地の色と固定の段の文字の色を読む。日本語・ライトに戻す。"
+    expected:
+      - "1: 固定の 4 つの title が「トップビューに固定」「ボトムビューに固定」「サイドビューに固定(Z 軸の周りに回る)」「バードビューに固定(Z 軸の周りに回る)」、下の名前が「トップ固定」「ボトム固定」「サイド固定」「バード固定」、view-ops とフローティングの題が「視点の操作」。どれも aria-label が title と同じ。"
+      - "2: 順に「Lock to top view」「Lock to bottom view」「Lock to side view (orbit around Z)」「Lock to bird's-eye view (orbit around Z)」、「Lock top」「Lock bottom」「Lock side」「Lock bird」、「View controls」。どれも aria-label が title と同じ。"
+      - "3: 地と文字の色がライトの値と違う。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"
+
+  - id: ST-434
+    category: acceptance
+    title: プライマリの帯の視点の操作のボタンでフローティングが既定の位置に出入りし、× でも閉じ、閉じても固定は解けず、ツールによらず使え、動かしても幅と題の行が中央パネルの中に残り、位置と ON / OFF が開き直しても残り、副ペインはポップオーバーのまま
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1112, REQ-970, AC-1639"
+    precondition: "§2.15 の始め方(用意 A は新しい userData)の後、副ペインを出す。"
+    steps:
+      - "1: view-ops-floating の有無と view-ops の aria-pressed を読む。view-ops にポインタを乗せて 500 ms 待ち、view-ops-panel と view-ops-floating の有無を読む。"
+      - "2: view-ops を押す。view-ops-floating の矩形・題・段の題、view-ops の aria-pressed と見た目、view-canvas の矩形、プライマリの帯の下端を読む。"
+      - "3: view-lock-side を押してから view-ops を押し、view-ops-floating の有無・aria-pressed・口 D の viewLock を読む。view-ops を押して出し、view-ops-floating-close を押して同じく読む。"
+      - "4: view-ops を押して出す。右パネルに 3D モデルの区画を出して view-lock-top を、計測の区画を出して view-lock-bottom を、左パネルに区画「プロジェクト」を出して view-lock-bird を押し、そのつど view-ops-floating の有無と viewLock を読む。"
+      - "5: 移動ハンドル(題の行)を左ボタンで掴み、左へ 200 px・下へ 100 px ドラッグして離し、矩形を読む。移動ハンドルを右へ 2000 px・下へ 2000 px ドラッグして離し、view-ops-floating の矩形と中央パネルの矩形を読む。左へ 300 px・上へ 300 px ドラッグして離し、矩形を控える(R)。"
+      - "6: 起こし直して S-A を開き、view-ops-floating の矩形と view-ops の aria-pressed を読む。view-ops を押して OFF にし、起こし直して S-A を開き、view-ops-floating の有無を読む。"
+      - "7: pane-bottom-right-view-ops にポインタを乗せて 500 ms 待ち、pane-bottom-right-view-ops-panel の有無と段の題を読む。ポインタを副ペインとパネルの外へ離して 500 ms 待ち、パネルの有無を読む。"
+    expected:
+      - "1: view-ops-floating が無く、aria-pressed が偽。ホバーの後も view-ops-panel と view-ops-floating が無い。"
+      - "2: view-ops-floating が出て、右端が view-canvas の右端 − 12 px(±1)、上端が帯の下端 + 12 px(±1)。題が「視点の操作」で、段がカメラ・視点の向き・ビューの固定の 3 つ。aria-pressed が真で、ボタンに背景と枠が付く。"
+      - "3: どちらの閉じ方でも view-ops-floating が消え、aria-pressed が偽、viewLock が side のまま。"
+      - "4: どの区画を出している間も view-ops-floating が出たままで、viewLock が押した固定になる。"
+      - "5: 1 回目で矩形が左へ 200 px・下へ 100 px 動く。2 回目の後、view-ops-floating の矩形の左端・右端と、view-ops-floating-head の矩形の上端・下端が中央パネルの矩形の内側(±1 px)にある(窓の幅と題の行を中に残す。REQ-1112。題の行より下は中央パネルで切れてよい)。"
+      - "6: 1 回目の起こし直しの後、R の位置(±1 px)に出ていて aria-pressed が真。OFF で起こし直すと出ない。"
+      - "7: ホバーで副ペインのパネルが開き、カメラ・視点の向き・ビューの固定の段がある。離すと閉じる。"
+    cleanup: "偽 IVION を止め、作業フォルダを消す。"

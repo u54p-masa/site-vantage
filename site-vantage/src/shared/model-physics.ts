@@ -202,14 +202,16 @@ export function findPhysicsMode(rows: readonly PhysicsVoxelRow[], instanceId: st
 
 // ---- 索引のキャッシュの鍵(詳細設計 §65.5.1) ----
 
-/** 索引の形式の版。本体の並びや鍵の項目を変えたら上げる。 */
-export const PHYSICS_INDEX_FORMAT = 2;
+/** 索引の形式の版。本体の並びや鍵の項目を変えたら上げる(3: スペースクリアの立体の基準の点と向きを足した。詳細設計 §62.25.7)。 */
+export const PHYSICS_INDEX_FORMAT = 3;
 
-/** 鍵のスペースクリアの立体の形(サイト座標)。 */
+/** 鍵のスペースクリアの立体の形(局所座標の頂点・下・上と、基準の点・向き)。 */
 export interface PhysicsKeyHide {
   readonly vertices: readonly (readonly [number, number])[];
   readonly bottom: number;
   readonly top: number;
+  readonly origin: readonly [number, number, number];
+  readonly orientationDeg: readonly [number, number, number];
 }
 
 /** 点群の補助の指紋(データセットごと。手元の値だけで作る)。 */
@@ -246,15 +248,15 @@ const hasOnly = (o: Record<string, unknown>, keys: readonly string[]): boolean =
 const vec3 = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every(finite);
 
 function parseKeyHide(v: unknown): PhysicsKeyHide | null {
-  if (!isRecord(v) || !hasOnly(v, ['vertices', 'bottom', 'top'])) return null;
-  const { vertices, bottom, top } = v;
-  if (!Array.isArray(vertices) || vertices.length < 3 || vertices.length > PHYSICS_KEY_LIMITS.vertices || !finite(bottom) || !finite(top)) return null;
+  if (!isRecord(v) || !hasOnly(v, ['vertices', 'bottom', 'top', 'origin', 'orientationDeg'])) return null;
+  const { vertices, bottom, top, origin, orientationDeg } = v;
+  if (!Array.isArray(vertices) || vertices.length < 3 || vertices.length > PHYSICS_KEY_LIMITS.vertices || !finite(bottom) || !finite(top) || !vec3(origin) || !vec3(orientationDeg)) return null;
   const out: [number, number][] = [];
   for (const p of vertices) {
     if (!Array.isArray(p) || p.length !== 2 || !finite(p[0]) || !finite(p[1])) return null;
     out.push([p[0], p[1]]);
   }
-  return { vertices: out, bottom, top };
+  return { vertices: out, bottom, top, origin: [origin[0], origin[1], origin[2]], orientationDeg: [orientationDeg[0], orientationDeg[1], orientationDeg[2]] };
 }
 
 function parseKeyCloud(v: unknown): PhysicsKeyCloud | null {

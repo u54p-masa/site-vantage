@@ -27,6 +27,7 @@ meta:
     physics_slide_ts_branch: "分岐 100 目標: contact 100(52/52)・sweep 100(104/104)・drop 100(68/68)・occupancy-index 100(60/60)・height-map 100(18/18)の 5 ファイルとも達成(2026-11-08、角の取りこぼし edgeDrop・垂直の再配置と同時変形の judge・Escape の取り消しの後、4 対象 14 ファイル 306 件 pass で計測)。参考 index-build・surface-normal・index-cache 100、index-run 97.05(33/34)、model-shape 94.11(32/34)、physics-protocol 91.3(21/23)(今回の対象外)。"
     physics_bitmap_ts_branch: "索引の方式(代表点 / 疎ビットマップ、20261108-site-vantage-physics-index-bitmap、2026-11-08)。簡易物理 scoped 25 ファイル 790 件で簡易物理の 16 ファイルだけを計測。分岐 100 目標: occupancy-index 100(101/101)・index-build 100(57/57)・contact 100(56/56)・shared/model-physics 100(156/156)達成、physics-protocol 92.00(23/25、未達。100・130 行目)。90 以上目標: index-run 97.37(37/38)・index-cache 100(42/42)・model-physics.service 97.51(196/201)・physics-index-store 100(36/36)・settings-store 98.94(187/189)達成。参考 sweep・drop・height-map・surface-normal 100、model-shape 94.12"
     physics_ts_branch: "分岐 100 目標: contact 100 / occupancy-index 97.8(45/46)/ drop 95.0(57/60)/ height-map 93.8(15/16)/ index-build 93.1(27/29)/ surface-normal 90.0(9/10)/ sweep 89.5(51/57)/ physics-protocol 82.6(19/23)/ shared/model-physics 91.7(133/145)は未達(contact 以外)。90 以上目標: index-cache 91.3 達成 / index-run 82.3(28/34)・model-shape 73.1(19/26)・physics-index-store 83.3(30/36)・model-physics.service 62.8(118/188)は未達。対象合計 83.5(614/735)、行 96.1"
+    physics_support_ts_branch: "支え・sweep の移植(20261115-site-vantage-physics-support-sweep-port、2026-11-15)。test/renderer/physics + services/model-physics.service の 12 ファイル 485 件の --coverage で計測。12 ファイル 503 件の --coverage(UT-7712〜7716 を足した後の再計測)で drop.ts・contact.ts・sweep.ts の分岐が 3 ファイルとも 100 を達成(全体 409/409。drop.ts は文 99.58 で行・分岐・関数は 100)。先の計測(485 件)の未達 contact.ts 99.23・drop.ts 94.47 は解消"
     physics_tiled_ts_branch: "タイル単位の構築と塊の読み書き(20261108-site-vantage-physics-index-tiled-build、2026-11-08)。簡易物理 scoped 27 ファイル 934 件で簡易物理の 16 ファイルだけを計測。分岐 100 目標: occupancy-index 100(101/101)・index-build 100(128/128)・physics-protocol 100(26/26)・contact・drop・sweep・height-map・surface-normal 100・shared/model-physics 100(159/159)達成。90 以上目標: index-run 100(69/69)・index-cache 100(71/71)・physics-index-store 96.90(94/97。115・156・187 行目の if の片側が未到達)・model-physics.service 97.63(206/211。150・497・537・544 行目の ?? / || の右側と 293 行目の if)・settings-store 98.94(187/189)達成。model-shape 94.11(32/34、90 以上目標で達成)。対象合計 99.1(1329/1341)・行 99.35"
     physics_drag_ts_branch: "ドラッグ高速化(20261108-site-vantage-physics-drag-slow、2026-11-08)。test/renderer/physics で計測: 1 回目は contact 分岐 95.37(未到達 183-188 行目)・sweep 99.1(183 行目)・drop 100。デバッグ者が「補」の it を足した後の 2 回目(415 件)は contact・sweep・drop とも分岐 100(行・関数・文も 100)"
     hide_outline_scope: "スペースクリアの 3D 枠線 UT-6869〜6882(2026-11-06)。vitest v8 は hide-volume.ts と hide-volume-layer.ts だけを回した値"
@@ -36,15 +37,16 @@ meta:
     pyenv_scope: "Python の環境をアプリに閉じる UT-7100〜7115・W3020〜3024(2026-11-07)。vitest v8 は対象 3 ディレクトリだけを回した値"
     hide_parity_ts_branch: "スペースクリアの操作と表示を mmview2 に合わせる(20261109-site-vantage-hide-volume-mmview2-parity、2026-11-09)。スペースクリアの scoped 27 ファイル 731 件の --coverage(reportOnFailure)で計測(全件の --coverage はタイムアウト 10 件で fail のため報告が出なかった → last_run.common_causes[8])。分岐 100 目標: view/hide-volume 100(70/70)・hide-volume-session 100(178/178)・hide-volume-fill 100(22/22)達成、shared/hide-volume 98.91(91/92、未達 → last_run.common_causes[9])。90 以上目標: hide-volume-handles 94.81(256/270)・hide-volume-layer 91.25(73/80)・hide-volume.service 97.38(149/153)達成。参考 app/tooltip.ts の placeSvTooltip は tooltip.test.ts 単独で 100(14/14。ファイル全体は 76.05、54/71) 2026-11-09 に UT-6851 a へ「volumes が配列でない」を足し、shared/hide-volume.ts は 100(92/92)。"
     pyenv_ts_branch: "分岐 100 目標: pyenv-paths 100(12/12)/ pyenv-builder 100(6/6)/ pyenv-check 100(6/6)達成。90 以上目標: fetch-uv.ts 93.33(42/45)/ uv-bundle.ts 92(23/25)達成"
+    hide_orientation_ts_branch: "スペースクリアの全方向の向き(20261115-site-vantage-hide-volume-orientation、2026-11-16)。scoped 19 ファイル 891 件の --coverage(reportOnFailure)で対象 6 ファイルだけを計測。分岐 100 目標: shared/hide-volume 100(130/130)・shared/hide-volume-pose 100(8/8)・view/hide-volume 100(77/77)・hide-volume-session 100(143/143)・hide-volume-fill 100(22/22)達成。90 以上目標: hide-volume-handles 96.0(264/275)達成。参考 hide-volume-layer 93.42(71/76)。このタスクの差分内の未到達は handles の 853 行 if (offset !== null) の偽(再配置の offset は常に非 null)だけ(他の未到達は差分外)"
   last_run:
-    date: '2026-11-09'
+    date: '2026-11-16'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/doing/20261109-site-vantage-hide-volume-mmview2-parity.md
-    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest 5.0.4・v8 カバレッジ(Node 22)。作業ツリーは未コミットのスペースクリアを mmview2 に合わせる変更(map-hide-volume.ts の撤去・tooltip.ts の新設・hide-volume-*.ts・ギズモと調停の変更等)を含む"
-    command: "npm run typecheck(exit 0)→ スペースクリアの scoped(meta.command_scoped のスペースクリアの行)27 ファイル 731 件 pass → 全件 npx vitest run --coverage 496 ファイル 7,353 件中 7,343 件 pass・10 件 fail(すべて既定 5 秒のタイムアウト、対象外 → common_causes[8])→ 落ちた 4 ファイルの単独の再実行 64 件 pass。カバレッジは scoped の --coverage(reportOnFailure、731 件 pass)で取得"
-    command_scoped: "npx vitest run(meta.command_scoped のスペースクリアの行の 27 対象をそのまま)"
-    summary: {pass: 110, fail: 0, blocked: 0, untested: 0, obsolete: 5}   # 範囲: 20261109-site-vantage-hide-volume-mmview2-parity の新規 hide-volume-5.yml・hide-volume-6.yml の 51 件、hide-volume〜hide-volume-4.yml で期待を直した 47 件(うち obsolete 5 件: UT-6861・6862・6865・6868・7235)、テストコードの原文照合・期待を直した UT-6853・6857・6863・6882・7244・7245・7260・7273・7274・7275・7277・7652・UT-130 の 13 件、ほか(計 115 件)。他の ID は触れていない
-    not_executed: "(1) obsolete の 5 件(UT-6861・6862・6865・6868・7235)は対応する it が無く実行していない(定義側の obsolete に合わせて結果も obsolete)。(2) meta.command のうち npm ci・npm run build・pytest(inference・ocr・cad)・check_* の一部はオーケストレータの指示(scoped と vitest 全件)の範囲外で流していない(npm ci は共有の node_modules を入れ替えるため)。(3) カバレッジの目標は shared/hide-volume.ts が分岐 98.91(91/92)で 100 未達 → common_causes[9]"
+    task: ../../tasks/doing/20261115-site-vantage-hide-volume-orientation.md
+    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest 5.0.4・v8 カバレッジ(Node 22)。作業ツリーは未コミットの変更を含む。"
+    command: "cd /workspace/site-vantage && npx vitest run test/renderer/view/hide-volume test/shared/hide-volume test/renderer/app/hide-volume test/renderer/services/hide-volume test/shared/model-physics.test.ts test/shared/test-probe.test.ts test/renderer/physics/index- test/renderer/view/pick-hidden.test.ts test/main/settings-store.test.ts test/main/ipc.test.ts test/main/test-hooks.test.ts --coverage --coverage.reportOnFailure(対象 6 ファイルに絞って計測)。加えて npx vitest run test/main/physics-index-store.test.ts(31 件 pass)"
+    command_scoped: "上の command(19 ファイル 891 件 + physics-index-store 31 件)"
+    summary: {pass: 96, fail: 2, blocked: 0, untested: 0}   # 範囲: hide-volume-orientation の untested 97 件(UT-8630〜8649 の 20 件を含む)中 pass 96 / fail 1(UT-7486)と、既存の UT-6864 を pass→fail に戻した 1 件。891 件中 889 pass・2 fail(UT-6864・UT-7486、同じ原因)。
+    not_executed: "(1) 絞り込みの回のため meta.command の全体の手順(全件の vitest・typecheck・build・pytest・check_*)は流していない。(2) 対象外のテストファイルは流していない。(3) UT-6864・UT-7486 は本タスク外の原因(mmview2 の editor.guide.beforePlace・placed の文が置く面の向きの機能で変わった)で fail。place-by-normal のタスクで取り込む。(4) UT-7486 は最初の不一致で止まるため、同 it の後半(invalidShape・vertexLimit の ja)は it 内では未評価(辞書の値は別途 JSON で設計の文どおりを確認)。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "[0] 2026-11-07 CAD の絞った実行に --coverage を付けた回で、テストは 437 件 pass のまま Unhandled Rejection『EnvironmentTeardownError: [vitest-worker]: Closing rpc while \"onUserConsoleLog\" was pending』(test/main/test-hooks.test.ts 由来)が出て vitest が exit 1(--coverage を付けたもう 1 回も 437 件 pass で exit 1。json 出力のため原因の文は未取得)。--coverage なしの同じ対象と、test-hooks 単独(--coverage あり 2 回・なし 1 回)では出ない。負荷の高いときに後片付けと console 出力が競る間欠の事象とみられる(未修正)"
       - "[1] 2026-11-08 全件の npx vitest run --coverage(inference の pytest 46 分の直後・E2E の並行実行の下)で、今回の変更と無関係の 6 件が落ちた: test/main/ivion-client の UT-18 c は一時フォルダの片付けで ENOTEMPTY(/tmp/sv-main-*)、test/main/mesh/mesh-pano の UT-2046 b と test/renderer/ai/label-candidates の UT-1745 ×2・UT-1747・UT-W951 は 5 秒のタイムアウト。3 ファイルの単独の再実行では 148 件すべて pass。負荷による間欠と見ているが、根拠は再実行の 1 回だけ"
@@ -337,6 +339,8 @@ results:
   UT-275: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-fit、ブランチ site-vantage-fit)の test/renderer/view の全件 866 件で pass。全体では worktree で必ず落ちる UT-2784 と、負荷で落ちる時間の試験(UT-1902・UT-2046・UT-2047・UT-2475)だけが落ち、どれも視点と無関係。"}
   UT-276: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-fit、ブランチ site-vantage-fit)の test/renderer の全件 2,061 件で pass(e・f の当て直しを足した後)。"}
   UT-6541: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-fit、ブランチ site-vantage-fit)の test/renderer/view の全件 866 件で pass。全体では worktree で必ず落ちる UT-2784 と、負荷で落ちる時間の試験(UT-1902・UT-2046・UT-2047・UT-2475)だけが落ち、どれも視点と無関係。"}
+  UT-6548: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6549: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-330: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-331: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-332: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
@@ -1285,7 +1289,7 @@ results:
   UT-5720: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
   UT-5721: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
   UT-5722: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
-  UT-5730: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
+  UT-5730: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-5100: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-poiicon、コミット be039eb0d)で pass。全体 360 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-18 だけ。"}
   UT-5101: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-poiicon、コミット be039eb0d)で pass。全体 360 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-18 だけ。"}
   UT-5102: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-poiicon、コミット be039eb0d)で pass。全体 360 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-18 だけ。"}
@@ -1321,7 +1325,7 @@ results:
   UT-6311: {status: pass, date: '2026-11-10', note: "vitest で pass(縮尺を m/px で持つ形に改めた後)。取り込んだ後の test/renderer 266 ファイル 3,205 件 pass。"}
   UT-6312: {status: pass, date: '2026-11-10', note: "vitest で pass(縮尺を m/px で持つ形に改めた後)。取り込んだ後の test/renderer 266 ファイル 3,205 件 pass。"}
   UT-6313: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
-  UT-6314: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
+  UT-6314: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-6315: {status: pass, date: '2026-11-10', note: "vitest で pass(縮尺を m/px で持つ形に改めた後)。取り込んだ後の test/renderer 266 ファイル 3,205 件 pass。"}
   UT-6316: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-ortho、ブランチ site-vantage-ortho)で pass。全体 384 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-2475 だけ。"}
   UT-6317: {status: pass, date: '2026-11-10', note: "vitest で pass(縮尺を m/px で持つ形に改めた後)。取り込んだ後の test/renderer 266 ファイル 3,205 件 pass。"}
@@ -1330,6 +1334,7 @@ results:
   UT-6321: {status: pass, date: '2026-11-10', note: "vitest で pass(縮尺を m/px で持つ形に改めた後)。取り込んだ後の test/renderer 266 ファイル 3,205 件 pass。"}
   UT-6322: {status: pass, date: '2026-11-10', note: "vitest で pass(縮尺を m/px で持つ形に改めた後)。取り込んだ後の test/renderer 266 ファイル 3,205 件 pass。"}
   UT-6323: {status: pass, date: '2026-11-10', note: "vitest で pass(縮尺を m/px で持つ形に改めた後)。取り込んだ後の test/renderer 266 ファイル 3,205 件 pass。"}
+  UT-6511: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-828: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
   UT-845: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-fit、ブランチ site-vantage-fit)の test/renderer/view の全件 866 件で pass。全体では worktree で必ず落ちる UT-2784 と、負荷で落ちる時間の試験(UT-1902・UT-2046・UT-2047・UT-2475)だけが落ち、どれも視点と無関係。"}
   UT-854: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
@@ -1346,13 +1351,21 @@ results:
   UT-W420: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
   UT-W421: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-mapcrop、ブランチ site-vantage-mapcrop)で pass。全体 385 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-41・UT-477 だけ。"}
   UT-6609: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-logo、ブランチ site-vantage-logo)で pass。test/renderer/app・test/main/app-protocol・test/scripts/build の 29 ファイル 186 件がすべて pass。"}
-  UT-6863: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-6866: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-hvlink、ブランチ site-vantage-hvlink)で pass。全体の流しは 420 ファイル中 418 が pass(落ちた bim-ifc-webifc は作業ツリーに inference/tests/out の生成物が無いため、tiled-service UT-2475 は負荷で落ちて単独の再実行で pass。どちらも本タスクと無関係)。pick-hidden.test.ts。"}
+  UT-6700: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6702: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6703: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6704: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6705: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6707: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6710: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6711: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6863: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-6866: {status: pass, date: '2026-11-16', note: "vitest(pick-hidden.test.ts)で該当 it 2 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-6855: {status: pass, date: '2026-11-08', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass。view/hide-volume の分岐 100。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-6858: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-6858: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-6859: {status: pass, date: '2026-11-08', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
   UT-6861: {status: obsolete, date: '2026-11-09', note: "定義側を obsolete にした(20261109-site-vantage-hide-volume-mmview2-parity。後継は hide-volume-5.yml の UT-7280〜(2D フロアマップでの立体の移動を撤去))。対応する it は無く実行の対象外。全体回帰は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-6864: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 5 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-6864: {status: fail, date: '2026-11-16', note: "hide-volume-sources.test.ts の 5. 辞書の it 1 件が fail: ja editor.guide.beforePlace が mmview2 と違う(同 it 内の MM_SAME 照合。placed も違う見込み)。本タスク外。mmview2 の beforePlace の文が置く面の向きの機能で変わったため。place-by-normal のタスクで取り込む。消した 2 キー(horizontalOnly・alwaysLevel)は辞書に無く、同ファイルの not.toContain も pass"}
   UT-6867: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.service.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-6868: {status: obsolete, date: '2026-11-09', note: "定義側を obsolete にした(20261109-site-vantage-hide-volume-mmview2-parity。hideVolumeSphere を撤去(視点は UT-7287・7288 側))。対応する it は無く実行の対象外。全体回帰は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-6900: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
@@ -1374,7 +1387,7 @@ results:
   UT-6920: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
   UT-6925: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
   UT-6926: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
-  UT-6927: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
+  UT-6927: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
   UT-6928: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
   UT-6929: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
   UT-6930: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
@@ -1396,21 +1409,21 @@ results:
   UT-3222: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 左パネルの節に project(§63)を足した期待値で流した。"}
   UT-3223: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 左パネルの節に project(§63)を足した期待値で流した。"}
   UT-4030: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 左パネルの節に project(§63)を足した期待値で流した。"}
-  UT-7000: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 7 件すべて pass。"}
-  UT-7001: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 28 件すべて pass。全件の vitest でも pass。"}
+  UT-7000: {status: pass, date: '2026-11-16', note: "vitest(model-physics.test.ts)で該当 it 7 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7001: {status: pass, date: '2026-11-16', note: "vitest(model-physics.test.ts)で該当 it 28 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7002: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 6 件すべて pass。"}
   UT-7003: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
-  UT-7004: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 6 件すべて pass。"}
+  UT-7004: {status: pass, date: '2026-11-16', note: "vitest(index-build.test.ts)で該当 it 7 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7005: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 6 件すべて pass。全件の vitest でも pass。"}
   UT-7006: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 7 件すべて pass。全件の vitest でも pass。"}
   UT-7007: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 1 件すべて pass。全件の vitest でも pass。"}
   UT-7008: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 13 件すべて pass。全件の vitest でも pass。"}
-  UT-7009: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 6 件すべて pass。"}
-  UT-7010: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 15 件すべて pass。全件の vitest でも pass。"}
-  UT-7011: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 4 件すべて pass。全件の vitest でも pass。"}
-  UT-7012: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 7 件すべて pass。全件の vitest でも pass。"}
-  UT-7013: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
-  UT-7014: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 8 件すべて pass。全件の vitest でも pass。"}
+  UT-7009: {status: pass, date: '2026-11-16', note: "vitest(index-cache.test.ts)で該当 it 6 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7010: {status: pass, date: '2026-11-16', note: "vitest(index-cache.test.ts)で該当 it 15 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7011: {status: pass, date: '2026-11-16', note: "vitest(physics-index-store.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7012: {status: pass, date: '2026-11-16', note: "vitest(physics-index-store.test.ts)で該当 it 2 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7013: {status: pass, date: '2026-11-16', note: "vitest(physics-index-store.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7014: {status: pass, date: '2026-11-16', note: "vitest(ipc.test.ts)で該当 it 8 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7015: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
   UT-7016: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 5 件すべて pass。"}
   UT-7017: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 6 件すべて pass。"}
@@ -1423,11 +1436,11 @@ results:
   UT-7024: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
   UT-7025: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 2 件すべて pass。"}
   UT-7026: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 9 件すべて pass。"}
-  UT-7027: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
-  UT-7028: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 6 件すべて pass。"}
-  UT-7029: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 7 件すべて pass。"}
+  UT-7027: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
+  UT-7028: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
+  UT-7029: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
   UT-7030: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 4 件すべて pass。"}
-  UT-7031: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 8 件すべて pass。"}
+  UT-7031: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
   UT-7032: {status: pass, date: '2026-11-08', note: "vitest(sweep.test.ts)で該当 it 4 件(a・b の 2 件 + c・d の 2 件)すべて pass。sweep の分岐は 99.1 で 100 未達 → common_causes[3]。"}
   UT-7033: {status: pass, date: '2026-11-08', note: "vitest(sweep.test.ts)で該当 it 7 件(a〜d の 4 件 + e〜g の 3 件)すべて pass。"}
   UT-7034: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
@@ -1460,15 +1473,15 @@ results:
   UT-7061: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 9 件すべて pass。"}
   UT-7062: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 11 件すべて pass。"}
   UT-7063: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 8 件すべて pass。"}
-  UT-7064: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 4 件すべて pass。"}
+  UT-7064: {status: pass, date: '2026-11-16', note: "vitest(index-build.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7065: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 4 件すべて pass。"}
   UT-7066: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 5 件すべて pass。全件の vitest でも pass。"}
   UT-7067: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 5 件すべて pass。全件の vitest でも pass。"}
   UT-7068: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 4 件すべて pass。全件の vitest でも pass。"}
-  UT-7069: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 4 件すべて pass。"}
-  UT-7070: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 10 件すべて pass。"}
-  UT-7071: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 7 件すべて pass。"}
-  UT-7072: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 4 件すべて pass。"}
+  UT-7069: {status: pass, date: '2026-11-16', note: "vitest(index-cache.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7070: {status: pass, date: '2026-11-16', note: "vitest(index-cache.test.ts)で該当 it 10 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7071: {status: pass, date: '2026-11-16', note: "vitest(model-physics.test.ts)で該当 it 7 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7072: {status: pass, date: '2026-11-16', note: "vitest(model-physics.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7073: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 3 件すべて pass。"}
   UT-7074: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 6 件すべて pass。"}
   UT-7075: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 4 件すべて pass。"}
@@ -1480,75 +1493,134 @@ results:
   UT-7081: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 8 件すべて pass。全件の vitest でも pass。"}
   UT-7082: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 2 件すべて pass。全件の vitest でも pass。"}
   UT-7083: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 16 件すべて pass。全件の vitest でも pass。"}
-  UT-7084: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 2 件すべて pass。全件の vitest でも pass。"}
+  UT-7084: {status: pass, date: '2026-11-16', note: "vitest(index-build.test.ts)で該当 it 2 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7085: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 3 件すべて pass。全件の vitest でも pass。"}
   UT-7086: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 3 件すべて pass。全件の vitest でも pass。"}
   UT-7087: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 1 件すべて pass。全件の vitest でも pass。"}
   UT-7088: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 9 件すべて pass。全件の vitest でも pass。"}
   UT-7089: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 1 件すべて pass。全件の vitest でも pass。"}
-  UT-7090: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 5 件すべて pass。全件の vitest でも pass。"}
-  UT-7091: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 7 件すべて pass。全件の vitest でも pass。"}
-  UT-7092: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 10 件すべて pass。全件の vitest でも pass。"}
+  UT-7090: {status: pass, date: '2026-11-16', note: "vitest(ipc.test.ts)で該当 it 5 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7091: {status: pass, date: '2026-11-16', note: "vitest(physics-index-store.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7092: {status: pass, date: '2026-11-16', note: "vitest(physics-index-store.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7093: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 9 件すべて pass。全件の vitest でも pass。"}
   UT-7094: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 8 件すべて pass。全件の vitest でも pass。"}
   UT-7095: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 4 件すべて pass。全件の vitest でも pass。"}
   UT-7096: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 5 件すべて pass。全件の vitest でも pass。"}
   UT-7097: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 4 件すべて pass。全件の vitest でも pass。"}
   UT-7098: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 2 件すべて pass。全件の vitest でも pass。"}
+  UT-7700: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
+  UT-7701: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
+  UT-7702: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
+  UT-7703: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
+  UT-7704: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
+  UT-7705: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
+  UT-7706: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で contact.test.ts の該当 it がすべて pass。"}
+  UT-7707: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
+  UT-7708: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で sweep.test.ts の該当 it がすべて pass。"}
+  UT-7709: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で sweep.test.ts の該当 it がすべて pass。"}
+  UT-7710: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で model-physics.service.test.ts の該当 it がすべて pass。"}
+  UT-7711: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で model-physics.service.test.ts の該当 it がすべて pass。"}
+  UT-7712: {status: pass, date: '2026-11-15', note: "vitest(drop.test.ts)で該当 it がすべて pass(簡易物理 scoped 12 ファイル 503 件 pass)。drop・contact・sweep の分岐は 3 ファイルとも 100。"}
+  UT-7713: {status: pass, date: '2026-11-15', note: "vitest(drop.test.ts)で該当 it がすべて pass(簡易物理 scoped 12 ファイル 503 件 pass)。drop・contact・sweep の分岐は 3 ファイルとも 100。"}
+  UT-7714: {status: pass, date: '2026-11-15', note: "vitest(drop.test.ts)で該当 it がすべて pass(簡易物理 scoped 12 ファイル 503 件 pass)。drop・contact・sweep の分岐は 3 ファイルとも 100。"}
+  UT-7715: {status: pass, date: '2026-11-15', note: "vitest(contact.test.ts)で該当 it がすべて pass(簡易物理 scoped 12 ファイル 503 件 pass)。drop・contact・sweep の分岐は 3 ファイルとも 100。"}
+  UT-7716: {status: pass, date: '2026-11-15', note: "vitest(drop.test.ts)で該当 it がすべて pass(簡易物理 scoped 12 ファイル 503 件 pass)。drop・contact・sweep の分岐は 3 ファイルとも 100。"}
+  UT-8608: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8609: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8610: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8611: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8612: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8613: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8614: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8615: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8616: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8617: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8618: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8619: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8620: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8621: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8622: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8623: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8624: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8625: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8626: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8627: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8628: {status: pass, date: '2026-11-15', note: "vitest(site-view-controller・pane-view の 2 ファイル 115 件)で pass。差分内の未到達分岐を通すため 2026-11-15 に新設した WhiteBox(オーケストレータが再実行して確認)"}
+  UT-8629: {status: pass, date: '2026-11-15', note: "vitest(site-view-controller・pane-view の 2 ファイル 115 件)で pass。差分内の未到達分岐を通すため 2026-11-15 に新設した WhiteBox(オーケストレータが再実行して確認)"}
+  UT-8630: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-pose.test.ts)で該当 it 5 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8631: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-pose.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8632: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-pose.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8633: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-pose.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8634: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8635: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8636: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 5 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8637: {status: pass, date: '2026-11-16', note: "vitest(settings-store.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8638: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8639: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8640: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8641: {status: pass, date: '2026-11-16', note: "vitest(model-physics.test.ts)で該当 it 6 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8642: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8643: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 5 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8644: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 7 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8645: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 5 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8646: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8647: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-layer.test.ts)で該当 it 6 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8648: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-sources.test.ts)で該当 it 5 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-8649: {status: pass, date: '2026-11-16', note: "vitest(test-probe.test.ts)で該当 it 2 件すべて pass(hide-volume-orientation の絞り込みの回)"}
 
-  UT-7200: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 2 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7201: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-7202: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-7203: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
+  UT-7200: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 2 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7201: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7202: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7203: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7204: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-7205: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
+  UT-7205: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7206: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7207: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-7208: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7210: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7211: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
+  UT-7207: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7208: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7210: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7211: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7212: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7213: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
   UT-7214: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7215: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-7216: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-7217: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-7218: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 3 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-7220: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7221: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7222: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7223: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-session.test.ts)で該当 it 2 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
+  UT-7215: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7216: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7217: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7218: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7220: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7221: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7222: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7223: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7224: {status: pass, date: '2026-11-08', note: "vitest(gizmo.test.ts)で該当 it 5 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-7225: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 5 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7226: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 5 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7228: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-handles.test.ts)で該当 it 2 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
+  UT-7225: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 5 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7226: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 5 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7228: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 2 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7229: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7230: {status: pass, date: '2026-11-10', note: "vitest(hide-volume-handles.test.ts)で該当 it 3 件 pass。拾う源を groundPickable() に改めた後(期待の文言だけ直した)。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
-  UT-7231: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 7 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7231: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 7 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7232: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-7233: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7233: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7234: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7235: {status: obsolete, date: '2026-11-09', note: "定義側を obsolete にした(20261109-site-vantage-hide-volume-mmview2-parity。HideSessionInput の再配置の調停を撤去(3D モデルのギズモとの同居は UT-7459〜7463 側))。対応する it は無く実行の対象外。全体回帰は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7236: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7236: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7237: {status: pass, date: '2026-11-08', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
   UT-7238: {status: pass, date: '2026-11-08', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
-  UT-7239: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7239: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7240: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7241: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7242: {status: pass, date: '2026-11-08', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass。shared/hide-volume の分岐 100。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
+  UT-7242: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7243: {status: pass, date: '2026-11-08', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
   UT-7244: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-panel-settings.test.ts)で該当 it 7 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7245: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-ui.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7246: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7247: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7248: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7249: {status: pass, date: '2026-11-09', note: "vitest(test-probe.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7246: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7247: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-sources.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7248: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-sources.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7249: {status: pass, date: '2026-11-16', note: "vitest(test-probe.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7250: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-fill.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。hide-volume-fill.ts の分岐は 86.36 で目標 100 未達 → common_causes[7]。"}
   UT-7251: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-fill.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。hide-volume-fill.ts の分岐は 86.36 で目標 100 未達 → common_causes[7]。"}
-  UT-7252: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-fill.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。hide-volume-fill.ts の分岐は 86.36 で目標 100 未達 → common_causes[7]。"}
-  UT-7253: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-fill.test.ts)で該当 it 3 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。hide-volume-fill.ts の分岐は 86.36 で目標 100 未達 → common_causes[7]。"}
-  UT-7254: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-fill.test.ts)で該当 it 2 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。hide-volume-fill.ts の分岐は 86.36 で目標 100 未達 → common_causes[7]。"}
-  UT-7255: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-fill.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。hide-volume-fill.ts の分岐は 86.36 で目標 100 未達 → common_causes[7]。"}
+  UT-7252: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-fill.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7253: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-fill.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7254: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-fill.test.ts)で該当 it 2 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7255: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-fill.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7256: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-fill.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。hide-volume-fill.ts の分岐は 86.36 で目標 100 未達 → common_causes[7]。"}
   UT-7257: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-fill.test.ts)で該当 it 2 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。hide-volume-fill.ts の分岐は 86.36 で目標 100 未達 → common_causes[7]。"}
   UT-7258: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-fill.test.ts)で該当 it 5 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。hide-volume-fill.ts の分岐は 86.36 で目標 100 未達 → common_causes[7]。"}
@@ -1559,8 +1631,8 @@ results:
   UT-7263: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 2 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。"}
   UT-7264: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 4 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。"}
   UT-7265: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 4 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。"}
-  UT-7266: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 2 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7267: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7266: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-layer.test.ts)で該当 it 2 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7267: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7268: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-panel-settings.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。"}
   UT-7269: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-panel-settings.test.ts)で該当 it 2 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。"}
   UT-7270: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-panel-settings.test.ts)で該当 it 4 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。"}
@@ -1576,19 +1648,19 @@ results:
   UT-1405: {status: pass, date: '2026-11-06', note: "vitest(test/renderer/services/model3d-scene.service と test/renderer/view/model3d、19 ファイル 139 件)で該当 it 1 件 pass(test/renderer 全体 225 ファイル 2394 件も pass)。"}
 
   UT-6869: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-6870: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 3 件すべて pass。"}
+  UT-6870: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-6871: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 2 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-6872: {status: pass, date: '2026-11-06', note: "vitest(スペースクリア枠線の scoped コマンド、6 ファイル 129 件)で該当 it 5 件すべて pass。"}
-  UT-6873: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 6 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-6873: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 6 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-6874: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-6875: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-6875: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-layer.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-6876: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-6877: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。"}
   UT-6878: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-6879: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 5 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-6880: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-6881: {status: pass, date: '2026-11-09', note: "vitest(test-probe.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-6882: {status: pass, date: '2026-11-09', note: "vitest(test-hooks.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-6881: {status: pass, date: '2026-11-16', note: "vitest(test-probe.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-6882: {status: pass, date: '2026-11-16', note: "vitest(test-hooks.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-2815: {status: pass, date: '2026-11-07', note: "vitest(inference-dialog.test.ts)で該当 it が pass。"}
   UT-1705: {status: pass, date: '2026-11-07', note: "vitest(image-decode.test.ts)が pass。"}
   UT-2800: {status: pass, date: '2026-11-07', note: "ai-api.test.ts が pass(2026-11-07 の実行で該当 it / ok 行が全て合格)。"}
@@ -1773,7 +1845,7 @@ results:
   UT-7652: {status: pass, date: '2026-11-09', note: "vitest(draw-sources.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-1572: {status: pass, date: '2026-11-08', note: "vitest(model3d-ui.test.ts)で該当 it 2 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。結果未記録だったものを記録。"}
   UT-7650: {status: pass, date: '2026-11-08', note: "vitest(draw-sources.test.ts)で該当 it 2 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。結果未記録だったものを記録。"}
-  UT-6851: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-6851: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-6860: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.service.test.ts)で該当 it 2 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-6862: {status: obsolete, date: '2026-11-09', note: "定義側を obsolete にした(20261109-site-vantage-hide-volume-mmview2-parity。map-hide-volume.ts を撤去)。対応する it は無く実行の対象外。全体回帰は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-6865: {status: obsolete, date: '2026-11-09', note: "定義側を obsolete にした(20261109-site-vantage-hide-volume-mmview2-parity。map-hide-volume.ts の MapHideInput を撤去)。対応する it は無く実行の対象外。全体回帰は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
@@ -1786,23 +1858,23 @@ results:
   UT-7284: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7285: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.service.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7286: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7287: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7287: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7288: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 5 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7289: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-ui.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7290: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 2 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7292: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-layer.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7295: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7296: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7297: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7295: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7296: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7297: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7450: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7451: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7452: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7453: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7454: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7455: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7456: {status: pass, date: '2026-11-10', note: "vitest(hide-volume-handles.test.ts)で該当 it 3 件 pass。a の拾う源を groundPickable() の 1 つに改めた。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
+  UT-7456: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7457: {status: pass, date: '2026-11-09', note: "vitest(relocation.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7458: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7458: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-session.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7459: {status: pass, date: '2026-11-09', note: "vitest(input-arbiter.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7460: {status: pass, date: '2026-11-09', note: "vitest(model3d-controller.test.ts)で該当 it 2 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7461: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 2 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
@@ -1811,13 +1883,13 @@ results:
   UT-7464: {status: pass, date: '2026-11-09', note: "vitest(cloud-navigator.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7465: {status: pass, date: '2026-11-09', note: "vitest(site-view-controller.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7466: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7467: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7467: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7469: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7470: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7471: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7472: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7473: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 2 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7474: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7474: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7475: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7476: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7480: {status: pass, date: '2026-11-09', note: "vitest(tooltip.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
@@ -1826,15 +1898,16 @@ results:
   UT-7483: {status: pass, date: '2026-11-09', note: "vitest(tooltip.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7484: {status: pass, date: '2026-11-09', note: "vitest(confirm-dialog.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7485: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7486: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7487: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7488: {status: pass, date: '2026-11-09', note: "vitest(test-probe.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-7486: {status: fail, date: '2026-11-16', note: "hide-volume-sources.test.ts の it 1 件が fail: ja editor.guide.beforePlace が mmview2 の文(置く面の向きに合わせる機能の後)と違う(placed も同様の見込み)。本タスク外。mmview2 の beforePlace の文が置く面の向きの機能で変わったため。place-by-normal のタスクで取り込む。消した 2 キー(horizontalOnly・alwaysLevel)は辞書に無く、reason は 4 キーだけ。invalidShape・vertexLimit の ja は設計の文どおりを別途確認"}
+  UT-7487: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7488: {status: pass, date: '2026-11-16', note: "vitest(test-probe.test.ts)で該当 it 3 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7489: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-6853: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 2 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-6857: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
+  UT-6853: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 2 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-6857: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-1494: {status: pass, date: '2026-11-09', note: "vitest(gizmo.test.ts)で 2 件 pass。修正前は x・z とも 2.5025 / 1.5015 m(期待の約半分)で落ちることを確かめた。test/renderer/view/model3d の 24 ファイル 234 件 pass。"}
   UT-6830: {status: pass, date: '2026-11-09', note: "vitest(collision-points.test.ts)で 3 件 pass。test/renderer/view/model3d の 25 ファイル 237 件 pass。"}
   UT-6514: {status: pass, date: '2026-11-09', note: "vitest で pass(平行投影のカメラを IVION 12.1.6 と同じく視点の 300 m 後ろ・近い面 0.1・遠い面 20,000 に改めた後。test/renderer の 266 ファイル 3,194 件 pass)。"}
+  UT-6537: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-1535: {status: pass, date: '2026-11-09', note: "vitest で pass(gizmoClaim はハンドルの左だけを受ける)。取り込んだ後の test/renderer 266 ファイル 3,197 件 pass。"}
   UT-1536: {status: pass, date: '2026-11-09', note: "vitest で pass(panoClaim の配線とパノラマの表示のドラッグ)。取り込んだ後の test/renderer 266 ファイル 3,197 件 pass。"}
   UT-1537: {status: pass, date: '2026-11-10', note: "vitest(pano-cursor.test.ts)で pass。SiteViewController の原文の照合を #panoClaims の列へ入れる形に改めた。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
@@ -1844,7 +1917,31 @@ results:
   UT-1541: {status: pass, date: '2026-11-10', note: "vitest で pass(パノラマの表示での再配置)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
   UT-1565: {status: pass, date: '2026-11-10', note: "vitest で pass(groundPickAt)。直す前の版では groundPickAt is not a function で落ちた。test/renderer 268 ファイル 3,212 件 pass。"}
   UT-1566: {status: pass, date: '2026-11-10', note: "vitest で pass(drop の原文)。直す前の版では groundPickAt の呼び出しが無く落ちた。"}
-  UT-7493: {status: pass, date: '2026-11-10', note: "vitest(hide-volume-handles.test.ts)で it 4 件 pass。直す前の版(06febe0ef の src)では 4 件とも落ちた(deps.cloudPickable を読むため groundPickable の口から拾わない)。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
+  UT-6947: {status: pass, date: '2026-11-15', note: "vitest(project-tree.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-6948: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-6949: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-7493: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7494: {status: pass, date: '2026-11-10', note: "vitest(site-view-controller.test.ts)で it 3 件 pass。直す前の版では 3 件とも落ちた(panoClaim がセッションだけのとき null、押下・ホバーをセッションへ問わない)。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
-  UT-7495: {status: pass, date: '2026-11-10', note: "vitest(hide-volume-handles.test.ts)で it 5 件 pass。持ち手の幾何の確認で、直す前の版でも a〜d は通る(不具合は持ち手へ届かない配線の側。e の地平線より上で飛ばないことは後から足した)。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
+  UT-7495: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 5 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7496: {status: pass, date: '2026-11-10', note: "vitest(pano-cursor.test.ts)で pass。直す前の版では落ちた(dblclick・Delete を panoClaim へ渡さず、viewport.ts が cloudPickable を渡す)。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
+  UT-7540: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8650: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8651: {status: pass, date: '2026-11-15', note: "vitest(project-tree・project.service・project-ports・project-reveal・project-explorer-sources の 5 ファイル 50 件)で pass。2026-11-15 に分岐を埋める項目を足した後の再実行(オーケストレータ)"}
+  UT-8652: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8653: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8654: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8655: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8656: {status: pass, date: '2026-11-15', note: "vitest(project-tree・project.service・project-ports・project-reveal・project-explorer-sources の 5 ファイル 50 件)で pass。2026-11-15 に分岐を埋める項目を足した後の再実行(オーケストレータ)"}
+  UT-8657: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8658: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8659: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8660: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8661: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8662: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8663: {status: pass, date: '2026-11-15', note: "vitest(project-ports.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8664: {status: pass, date: '2026-11-15', note: "vitest(project-reveal.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8665: {status: pass, date: '2026-11-15', note: "vitest(project-tree・project.service・project-ports・project-reveal・project-explorer-sources の 5 ファイル 50 件)で pass。2026-11-15 に分岐を埋める項目を足した後の再実行(オーケストレータ)"}
+  UT-8666: {status: pass, date: '2026-11-15', note: "vitest(project-reveal.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8667: {status: pass, date: '2026-11-15', note: "vitest(project-reveal.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8668: {status: pass, date: '2026-11-15', note: "vitest(project-explorer-sources.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8669: {status: pass, date: '2026-11-15', note: "vitest(project-explorer-sources.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}

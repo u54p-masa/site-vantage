@@ -18,7 +18,7 @@ flow:
 
 方針(2026-11-15 ユーザー決定): main の mmview2 で行った UI・ロジックの改修を site-vantage にも取り込む。mmview2 と挙動が違うところは **mmview2 に合わせる**。IVION の Web/クラウド・SDK の内部・テナント設定・ビルドプロファイルに依るものは取り込まない。
 
-mmview2 の pexp-rework-03(0e3df5fb2、直し 46759afaf)と 04(6fd7561ab)、aria の直し 62aa08ea3。前提: [20261115-site-vantage-project-explorer-selection-sync](20261115-site-vantage-project-explorer-selection-sync.md)。
+mmview2 の pexp-rework-03(0e3df5fb2、直し 46759afaf)と 04(6fd7561ab)、aria の直し 62aa08ea3。前提: [20261115-site-vantage-project-explorer-selection-sync](../doing/20261115-site-vantage-project-explorer-selection-sync.md)。
 
 - 行にアイコンボタン(22 px)を付ける。3D モデルは表示・ロック・ジャンプと ⋯ に属性編集。スペースクリアは除去 ON/OFF・形状の表示・ジャンプと ⋯ に編集。視点(ビュープリセット相当)は再現・編集。書けない人にはロックと編集を出さない(site-vantage に権限の別が無ければ常に出す)。計測は表示。
 - ⋯ の全項目の先頭に 16 px のアイコン(`aria-hidden`)。削除と外すは赤。

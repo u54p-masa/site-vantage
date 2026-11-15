@@ -1,7 +1,7 @@
 // ドラッグの 1 回の移動の拘束(詳細設計 §65.11)。three も Angular も知らない。座標はすべて I。
 // 水平の移動は、試す位置 q ごとに、p0 の底の高さで当たらなければふだんの落とし直し、当たれば段差の乗り越え(底を段差だけ上げて割合なしで落とし直す)を試し、
 // p0 → p1 を刻み、止まったら二分で詰め、壁ずりで残りの移動を壁の接線へ投影して試す(法線が取れない・進めなければ向きを回して探す)。
-// 自由移動・Z の軸・回転は to の姿勢を 1 回だけ判定し、当たれば from の姿勢に留める。from で当たっていれば、それより悪くなる姿勢だけを当たりとみなす。
+// 自由移動・Z の軸・回転は to の姿勢を 1 回だけ判定し、当たれば from の姿勢に留める。from で当たっていれば、それより悪くなる姿勢だけを当たりとみなす(startContactRule)。
 import type { Vec3 } from '../../shared/node-box.ts';
 import { type ContactModel, type ContactResult, type Quat, type ShapePort, type ShapePose, type WideCollect, forEachCloudHit, insideRange, judgeContact } from './contact.ts';
 import { type DropSettings, settleZ } from './drop.ts';
@@ -23,6 +23,9 @@ export interface SweepInput {
   readonly settings: SweepSettings;
   readonly floorBelow?: (x: number, y: number, h: number) => number | null;
 }
+
+/** 当たったまま始まる移動の規則が読む分(高さマップは要らない)。 */
+export type StartContactInput = Pick<SweepInput, 'index' | 'shape' | 'others' | 'settings'>;
 
 export type SweepKind = 'free' | 'stopped' | 'slid' | 'outside';
 
@@ -52,30 +55,56 @@ interface Leg {
 /** 当たったまま始まる移動で、from の最短距離 d0 より近づいたとみなす幅(m)。 */
 const START_HIT_EPS_M = 1e-6;
 
+/** 当たったまま始まる移動の規則の中身(sweepMove は collect 真の結果にも同じ読みを当てる)。 */
+interface StartRule {
+  /** 試す姿勢が当たりとみなされるか(問い合わせは最初の当たり・below より近い点で打ち切る)。 */
+  readonly hits: (pose: ShapePose) => boolean;
+  /** 判定の結果を、from の当たりより悪くなるときだけ当たりとみなす。 */
+  readonly worse: (r: ContactResult) => boolean;
+}
+
+function startRule(input: StartContactInput, from: ShapePose): StartRule {
+  const { index, shape, others, settings } = input;
+  const start = judgeContact(index, shape, from, others, settings, false);
+  const d0 = start.hit ? start.nearest : null;
+  const worse = (r: ContactResult): boolean => r.hit && (d0 === null || r.nearest === null || r.nearest < d0 - START_HIT_EPS_M);
+  // ふだんは最初の当たりで打ち切る。from で当たっているとき(規則 B)は d0 − 幅より近い点を見つけた時点で打ち切る(最短を厳密に求めない)。
+  const hits = (pose: ShapePose): boolean => worse(judgeContact(index, shape, pose, others, settings, d0 === null ? 'hit' : { below: d0 - START_HIT_EPS_M }));
+  return { hits, worse };
+}
+
+/**
+ * 当たったまま始まる移動の規則(規則 B。§65.11)。from の当たり(collect 偽)の最短の距離 d0 を求め、「試す姿勢が当たりとみなされるか」を答える関数を返す。
+ * d0 が無ければ(from で当たっていなければ)当たりの有無、あれば d0 − 1 μm より近づくときだけ当たり。ドラッグの間はサービスが始めの姿勢で 1 回作って使い回す(§65.12.2)。
+ */
+export function startContactRule(input: StartContactInput, from: ShapePose): (pose: ShapePose) => boolean {
+  return startRule(input, from).hits;
+}
+
 /**
  * 1 回の移動を拘束する(§65.11)。from は最後に通れた姿勢、to はギズモが求めた姿勢。
  * horizontal が真(X・Y の軸と XY の面)なら刻み・二分・壁ずり・落とし直しで通れる位置を求める(四元数は from のまま)。
  * 偽(自由移動・Z の軸・回転)なら to の姿勢を 1 回だけ判定し、当たれば from の姿勢で stopped(二分で詰めない)、当たらなければ to で free。
  * from の姿勢で当たっていれば、その最短距離 d0 より近づく姿勢だけを当たりとみなす(当たったまま置かれたモデルが悪くならない向きへ動ける)。
+ * startHits(任意。startContactRule の戻り)を渡せば、この規則を from で求め直さずそれを使う(ドラッグの間は始めの姿勢の規則。§65.12.2)。渡さなければ from で求める。
  */
-export function sweepMove(input: SweepInput, from: ShapePose, to: ShapePose, horizontal = true): SweepResult {
+export function sweepMove(input: SweepInput, from: ShapePose, to: ShapePose, horizontal = true, startHits?: (pose: ShapePose) => boolean): SweepResult {
   const { index, shape, others, settings, map } = input;
-  const start = judgeContact(index, shape, from, others, settings, false);
-  const d0 = start.hit ? start.nearest : null;
-  /** 当たりの結果を、from の当たりより悪くなるときだけ当たりとみなす。 */
-  const worse = (r: ContactResult): boolean => r.hit && (d0 === null || r.nearest === null || r.nearest < d0 - START_HIT_EPS_M);
+  const own = startHits === undefined ? startRule(input, from) : null;
+  const hitsAt = startHits ?? own!.hits;
   if (!horizontal) {
     if (settings.outside === 'free' && !insideRange(index, shape.bounds(to))) return { position: to.position, quaternion: to.quaternion, kind: 'outside', contact: null };
     const r = judgeContact(index, shape, to, others, settings, true);
-    return worse(r) ? { position: from.position, quaternion: from.quaternion, kind: 'stopped', contact: r } : { position: to.position, quaternion: to.quaternion, kind: 'free', contact: r };
+    // 渡された規則は、to に当たりがあるときだけ問う(当たりが無ければ規則によらず通れる)。
+    const worse = own !== null ? own.worse(r) : r.hit && hitsAt(to);
+    return worse ? { position: from.position, quaternion: from.quaternion, kind: 'stopped', contact: r } : { position: to.position, quaternion: to.quaternion, kind: 'free', contact: r };
   }
   const p0 = from.position;
   const p1 = to.position;
   const quaternion = from.quaternion;
   const h = p0[2] + map.lowest + settings.stepHeight;
   const pose = (p: Vec3): ShapePose => ({ position: p, quaternion });
-  // ふだんは最初の当たりで打ち切る。from で当たっているとき(規則 B)は d0 − 幅より近い点を見つけた時点で打ち切る(最短を厳密に求めない)。
-  const hits = (q: Vec3): boolean => worse(judgeContact(index, shape, pose(q), others, settings, d0 === null ? 'hit' : { below: d0 - START_HIT_EPS_M }));
+  const hits = (q: Vec3): boolean => hitsAt(pose(q));
   const trial = (x: number, y: number): Trial => {
     const level: Vec3 = [x, y, p0[2]];
     if (settings.outside === 'free' && !insideRange(index, shape.bounds(pose(level)))) return { kind: 'outside', position: [x, y, p0[2]] };

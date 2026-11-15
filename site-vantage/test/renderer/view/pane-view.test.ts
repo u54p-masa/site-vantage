@@ -8,11 +8,13 @@ import { FrameScheduler } from '../../../src/renderer/view/view-engine.ts';
 import { fitView } from '../../../src/renderer/view/site-fit.ts';
 import { boxCorners, fitBoxView } from '../../../src/renderer/view/fit-box.ts';
 import { cropCorners } from '../../../src/renderer/view/crop-box.ts';
-import { orthoDistanceMatching } from '../../../src/renderer/view/cloud-camera.ts';
+import { type CloudCamera, orthoDistanceMatching } from '../../../src/renderer/view/cloud-camera.ts';
+import { orbitMaxDistance } from '../../../src/renderer/view/orbit-camera.ts';
+import type { ViewLock } from '../../../src/renderer/view/view-lock.ts';
 
 const SITE: Box3 = { min: [0, 0, 0], max: [20, 10, 4] };
 
-function harness(over: { bounds?: Box3 | null } = {}) {
+function harness(over: { bounds?: Box3 | null; lockChanged?: (lock: ViewLock) => void } = {}) {
   const pending: ((t: number) => void)[] = [];
   const frames = new FrameScheduler({ request: (cb) => pending.push(cb), cancel: () => undefined }, () => undefined);
   const changed = vi.fn();
@@ -23,6 +25,7 @@ function harness(over: { bounds?: Box3 | null } = {}) {
     now: () => 1000,
     bounds: () => bounds,
     changed,
+    ...(over.lockChanged === undefined ? {} : { lockChanged: over.lockChanged }),
   });
   return {
     pane,
@@ -281,5 +284,86 @@ describe('UT-6541 PaneView.fitBox は今の向きのまま箱(クロップの箱
     expect(e.pane.fitBox(null)).toBe(false);
     a.pane.openPano({ imageId: 1, position: [1, 1, 1] });
     expect(a.pane.fitBox(null)).toBe(false);
+  });
+});
+
+describe('UT-8620 副ペイン: バードは渡した中心で仰角 −45° に置き、飛ぶ操作で解けると lockChanged(none) を 1 回知らせて設定の nav へ戻り、1 mm 以下は解かず、固定なしの flyTo はカメラの種類と投影を変えず、移動のキーは固定の間に受けない', () => {
+  const lockHarness = () => {
+    const locks: ViewLock[] = [];
+    return { ...harness({ lockChanged: (l) => locks.push(l) }), locks };
+  };
+  const shifted = (cam: CloudCamera, d: readonly [number, number, number]): CloudCamera => ({ ...cam, position: [cam.position[0] + d[0], cam.position[1] + d[1], cam.position[2] + d[2]] });
+  it('a. バードと setLockCenter', () => {
+    const { pane } = lockHarness();
+    pane.setState({ ...DEFAULT_PANE_VIEW, viewLock: 'bird' }, 'north');
+    pane.setLockCenter([4, 4, 4]);
+    const o = orbitOf(pane);
+    expect(o.target).toEqual([4, 4, 4]);
+    expect(o.pitch).toBe(-45);
+    expect('pitchMax' in o).toBe(false);
+  });
+  it('b. 一人称の種類の side c. オービットの種類の bird で解ける', () => {
+    for (const [nav, lock, kind] of [['firstPerson', 'side', 'firstPerson'], ['orbit', 'bird', 'orbit']] as const) {
+      const { pane, locks } = lockHarness();
+      pane.setState({ ...DEFAULT_PANE_VIEW, nav, viewLock: lock }, 'north');
+      pane.navigator.flyTo(shifted(pane.cloudCamera!, [5, 0, 0]));
+      expect(locks, lock).toEqual(['none']);
+      expect(pane.navigator.viewLock, lock).toBe('none');
+      expect(pane.navigator.state?.kind, lock).toBe(kind);
+      expect(pane.activeCamera, lock).toBe(pane.orthoCamera);
+    }
+  });
+  it('d. 1 mm 以下 e. 固定なしの flyTo f. 移動のキー', () => {
+    const d = lockHarness();
+    d.pane.setState({ ...DEFAULT_PANE_VIEW, viewLock: 'side' }, 'north');
+    const cam = d.pane.cloudCamera!;
+    d.pane.navigator.flyTo(shifted(cam, [0.001, 0, 0]));
+    expect(d.locks).toEqual([]);
+    expect(d.pane.navigator.viewLock).toBe('side');
+    expect(d.pane.cloudCamera).toBe(cam);
+
+    const e = lockHarness();
+    e.pane.setState({ ...DEFAULT_PANE_VIEW, viewLock: 'none', nav: 'orbit', projection: 'ortho' }, 'north');
+    e.pane.navigator.flyTo(shifted(e.pane.cloudCamera!, [5, 0, 0]));
+    expect(e.locks).toEqual([]);
+    expect(e.pane.navigator.state?.kind).toBe('orbit');
+    expect(e.pane.activeCamera).toBe(e.pane.orthoCamera);
+
+    const f = lockHarness();
+    f.pane.setState({ ...DEFAULT_PANE_VIEW, viewLock: 'bird' }, 'north');
+    const before = f.pane.cloudCamera;
+    expect(f.pane.navigator.keydown({ code: 'KeyW', shiftKey: false, altKey: false, ctrlKey: false, metaKey: false, preventDefault: () => undefined, target: null })).toBe(false);
+    expect(f.pane.cloudCamera).toBe(before);
+  });
+});
+
+describe('UT-8629 副ペインの setLockCenter はサイド・バードの固定でない間・パノラマの表示の間は中心を覚えるだけで視点を動かさず、透視のサイド・バードは距離を 0.5 m〜オービットの距離の上限に挟む', () => {
+  it('a. 固定なし b. パノラマの表示の間 c. 透視のバード', () => {
+    const a = harness();
+    a.pane.setState(PERSPECTIVE_FREE, 'north');
+    const cam = a.pane.cloudCamera;
+    a.pane.setLockCenter([1, 1, 1]);
+    expect(a.pane.cloudCamera).toBe(cam);
+    // 中心は覚えていて、固定に入ると使う。
+    a.pane.setState({ ...PERSPECTIVE_FREE, viewLock: 'bird', nav: 'orbit' }, 'north');
+    expect(orbitOf(a.pane).target).toEqual([1, 1, 1]);
+
+    const b = harness();
+    b.pane.setState({ ...DEFAULT_PANE_VIEW, viewLock: 'bird' }, 'north');
+    b.pane.openPano({ imageId: 7, position: [2, 2, 1.5] });
+    // パノラマの表示の間はナビゲータの固定が none になるので、口から直に固定を置いても setLockCenter は視点を動かさない。
+    b.pane.navigator.setViewLock('bird');
+    const pcam = b.pane.cloudCamera;
+    b.pane.setLockCenter([3, 3, 3]);
+    expect(b.pane.cloudCamera).toBe(pcam);
+
+    const c = harness();
+    c.pane.setState({ ...PERSPECTIVE_FREE, viewLock: 'bird', nav: 'orbit' }, 'north');
+    const o = orbitOf(c.pane);
+    expect(c.pane.activeCamera).toBe(c.pane.camera);
+    expect(o.pitch).toBe(-45);
+    expect(o.distance).toBeGreaterThanOrEqual(0.5);
+    expect(o.distance).toBeLessThanOrEqual(orbitMaxDistance(SITE, 2));
+    expect(c.pane.cloudCamera?.orthoMpp).toBeUndefined();
   });
 });

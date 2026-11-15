@@ -33,7 +33,7 @@ export function physicsIndexKey(input: PhysicsKeyInput): PhysicsIndexKey {
     margin: input.margin,
     cell: input.cell,
     datasets: input.clouds.map((c) => c.datasetId),
-    hide: input.hide.map((h) => ({ vertices: h.vertices.map((v) => [v[0], v[1]] as const), bottom: h.bottom, top: h.top })),
+    hide: input.hide.map((h) => ({ vertices: h.vertices.map((v) => [v[0], v[1]] as const), bottom: h.bottom, top: h.top, origin: [...h.origin], orientationDeg: [...h.orientationDeg] })),
     clouds: input.clouds.map((c) => ({ ...c, boundingBox: { min: [...c.boundingBox.min], max: [...c.boundingBox.max] }, matrix: [...c.matrix] })),
   };
 }

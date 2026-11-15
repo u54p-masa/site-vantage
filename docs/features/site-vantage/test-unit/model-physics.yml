@@ -28,7 +28,7 @@ cases:
     design_ref: "詳細設計 §65.2.2、§65.5.1、§65.5.2"
     spec_file: site-vantage/test/shared/model-physics.test.ts
     implemented: true
-    input: "a. §65.5.1 の鍵の項目(形式の版 2・方式 points・箱・v・occupancyMin・幅・セルの一辺・データセットの ID の列・立体の形の列・補助の指紋)がそろった鍵 b. 項目を 1 つずつ欠かした鍵 c. 各項目の型を違えた鍵(数に文字列・列にオブジェクト) d. 知らないキーを足した鍵 e. 全体の長さ 0・1・1 GiB・1 GiB + 1・1.5・NaN を acceptsPhysicsIndexBytes へ f. 塊の長さ 0・1・32 MiB・32 MiB + 1・1.5 を塊の長さの受け方へ g. 2 つの定数の値"
+    input: "a. §65.5.1 の鍵の項目(形式の版 3・方式 points・箱・v・occupancyMin・幅・セルの一辺・データセットの ID の列・立体の形(局所)・基準の点・向きの列・補助の指紋)がそろった鍵 b. 項目を 1 つずつ欠かした鍵 c. 各項目の型を違えた鍵(数に文字列・列にオブジェクト) d. 知らないキーを足した鍵 e. 全体の長さ 0・1・1 GiB・1 GiB + 1・1.5・NaN を acceptsPhysicsIndexBytes へ f. 塊の長さ 0・1・32 MiB・32 MiB + 1・1.5 を塊の長さの受け方へ g. 2 つの定数の値"
     expected: "a. 受ける b・c・d. どれも拒む e. 1 と 1 GiB だけ受ける f. 1 と 32 MiB だけ受ける g. PHYSICS_INDEX_MAX_BYTES 1073741824・PHYSICS_INDEX_CHUNK_BYTES 33554432"
 
   - id: UT-7002
@@ -146,7 +146,7 @@ cases:
     spec_file: site-vantage/test/renderer/physics/index-cache.test.ts
     implemented: true
     input: "a. 基の条件(方式 points)で鍵 K を組む b. 1 つだけ替えて組む: 方式 bitmap・箱の中心・3 辺・yaw・v・occupancyMin・データセットの ID の列・立体の形・指紋の points・boundingBox・firstChunkSize・サイトへの行列・可視性の firstChunkSize(null と数) c. 偽の bridge で、塊の大きさ 1 MiB と 32 MiB の K の read と write"
-    expected: "a. K が shared の鍵の検証を通り、形式の版 2・mode points で点群の版を含まない b. どれも K と違う c. どちらも -open と -put-begin に K が渡る(塊の大きさで鍵が替わらない)"
+    expected: "a. K が shared の鍵の検証を通り、形式の版 3(PHYSICS_INDEX_FORMAT)・mode points で点群の版を含まない b. どれも K と違う c. どちらも -open と -put-begin に K が渡る(塊の大きさで鍵が替わらない)"
 
   - id: UT-7011
     type: blackbox

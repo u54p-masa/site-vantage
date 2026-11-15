@@ -11,6 +11,7 @@ import {
   type MapPanelSettings,
   type Model3dPanelSettings,
   type HideVolumePanelSettings,
+  type ViewOpsPanelSettings,
   isHideFillMode,
   isHideVolumeEmbedHeight,
   isModel3dPanelCoord,
@@ -104,6 +105,15 @@ export function readHideVolumePanel(v: unknown): HideVolumePanelSettings {
   };
 }
 
+/** プライマリの「視点の操作」のフローティングの ON / OFF と位置(詳細設計 §58.17.4)。open は真偽でなければ偽、x・y は片方でも範囲の数でなければ両方 null。 */
+export function readViewOpsPanel(v: unknown): ViewOpsPanelSettings {
+  const o = isRecord(v) ? v : {};
+  const x = o['x'];
+  const y = o['y'];
+  const pos = isModel3dPanelCoord(x) && isModel3dPanelCoord(y);
+  return { open: typeof o['open'] === 'boolean' ? o['open'] : DEFAULT_SETTINGS.panels.viewOps.open, x: pos ? x : null, y: pos ? y : null };
+}
+
 function readPanel(v: unknown, limit: { readonly min: number; readonly max: number; readonly default: number }): PanelSettings {
   const o = isRecord(v) ? v : {};
   const width = o['width'];
@@ -162,7 +172,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
   return {
     language: language === 'ja' || language === 'en' ? language : null,
     theme: theme === 'light' || theme === 'dark' ? theme : null,
-    panels: { left: readLeftPanel(panels['left']), right: readRightPanel(panels['right']), map: readMapPanel(panels['map']), model3d: readModel3dPanel(panels['model3d']), hideVolume: readHideVolumePanel(panels['hideVolume']) },
+    panels: { left: readLeftPanel(panels['left']), right: readRightPanel(panels['right']), map: readMapPanel(panels['map']), model3d: readModel3dPanel(panels['model3d']), hideVolume: readHideVolumePanel(panels['hideVolume']), viewOps: readViewOpsPanel(panels['viewOps']) },
     pointBudget: (SETTINGS_LIMITS.pointBudget.options as readonly unknown[]).includes(budget) ? (budget as number) : SETTINGS_LIMITS.pointBudget.default,
     pointSize: isPointSize(size) ? size : SETTINGS_LIMITS.pointSize.default,
     pointSizeMode: isPointSizeMode(o['pointSizeMode']) ? o['pointSizeMode'] : DEFAULT_SETTINGS.pointSizeMode,
@@ -316,7 +326,7 @@ export class SettingsStore {
     this.#settings = {
       language: patch.language === undefined ? cur.language : patch.language,
       theme: patch.theme === undefined ? cur.theme : patch.theme,
-      panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right }, map: { ...cur.panels.map, ...patch.panels?.map }, model3d: { ...cur.panels.model3d, ...patch.panels?.model3d }, hideVolume: { ...cur.panels.hideVolume, ...patch.panels?.hideVolume } },
+      panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right }, map: { ...cur.panels.map, ...patch.panels?.map }, model3d: { ...cur.panels.model3d, ...patch.panels?.model3d }, hideVolume: { ...cur.panels.hideVolume, ...patch.panels?.hideVolume }, viewOps: { ...cur.panels.viewOps, ...patch.panels?.viewOps } },
       pointBudget: patch.pointBudget ?? cur.pointBudget,
       pointSize: patch.pointSize ?? cur.pointSize,
       pointSizeMode: patch.pointSizeMode ?? cur.pointSizeMode,

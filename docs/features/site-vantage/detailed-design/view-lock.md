@@ -1,100 +1,137 @@
 <!-- detailed-design.md のパーツ(§60 ビューの固定)。節番号(§)は通し番号。目次: ../detailed-design.md -->
 
-## 60. ビューの固定(トップ・ボトム・サイド)
+## 60. ビューの固定(トップ・ボトム・サイド・バード)
 
-機能設計は functional-design.md §60。移植元は無い(BE の視点の欄は向きを一度置くだけ)。
+機能設計は functional-design.md §60。移植元は無い(BE の視点の欄は向きを一度置くだけ)。動きの手本は mmview2 のビューの固定(view-preset 詳細設計 §4.20)だが、IVION の操作の部品への差し込みは持たず、site-vantage の `CloudNavigator` に固定を持たせる。「視点の操作」のパネルとプライマリのフローティングは center-layout 詳細設計 §58.17。
 
 ### 60.1. ファイル構成
 
 | ファイル | 区分 | 中身 |
 |---|---|---|
-| `src/renderer/view/view-lock.ts` | 新規 | 固定の種類の型と、固定の間の量の純関数(§60.2) |
-| `src/renderer/view/cloud-navigator.ts` | 変更 | 固定の種類 `viewLock` と入力の制限(§60.3) |
-| `src/renderer/view/cloud-view.ts` | 変更 | 表示しているデータセットの箱 `visibleBounds()`(§60.4) |
-| `src/renderer/view/site-view-controller.ts` | 変更 | 固定に入る・解く・中心を追う・他の機能の守り(§60.4) |
-| `src/renderer/app/view-lock-icon.ts` | 新規 | 固定のボタンのアイコン(§60.5) |
-| `src/renderer/app/viewport.ts` | 変更 | 固定のボタンの組・他のボタンの無効の条件・固定の状態の写し(§60.5) |
-| `src/shared/test-probe.ts` | 変更 | `dollhouse()` の `viewLock`(§60.6) |
-| `src/renderer/i18n/{ja,en}.json` | 変更 | `view.lockLabel`・`view.lockTop`・`view.lockBottom`・`view.lockSide` |
+| `src/renderer/view/view-lock.ts` | 変更 | 固定の種類と、固定の間の量・飛ぶ操作の扱いの純関数(§60.2) |
+| `src/renderer/view/cloud-navigator.ts` | 変更 | 固定の種類 `viewLock`、入力の制限、飛ぶ操作の共通の入口 `lockTransit`(§60.3) |
+| `src/renderer/view/site-view-controller.ts` | 変更 | プライマリの固定に入る・解く・中心 C・クロップの箱を追う・「見る」の入口・他の機能の守り(§60.4) |
+| `src/renderer/view/cloud-view.ts` | 変更 | `visibleBounds()` を除く(中心をデータセットの箱から決めなくなったため) |
+| `src/renderer/view/pane-view.ts`・`src/renderer/app/pane-3d.ts` | 変更 | 副ペインの固定の解除と保存、ロケーションマーカーの押下の入口(§60.5) |
+| `src/renderer/view/elevation-camera.ts` | 変更 | 回り込みの量を `lockRotate` から取る(名前の追随だけ) |
+| `src/shared/bridge-api.ts`・`src/shared/center-layout.ts` | 変更 | 副ペインの設定の固定の値 `PANE_VIEW_LOCKS` と、その写し `VIEW_LOCKS`(`VIEW_CHECK` が使う)に `bird` を足す |
+| `src/renderer/app/view-lock-icon.ts` | 変更 | `LockIconName` に `bird`、バードの絵(§60.6) |
+| `src/renderer/app/view-ops-menu.ts` | 変更 | 固定の段の並び `VIEW_LOCK_OPS` に `bird`、題と短い名前の表(§60.6) |
+| `src/renderer/app/viewport.ts` | 変更 | 固定の状態の写しと、パネルの段の押せる条件(§60.6。帯のボタンとフローティングは §58.17) |
+| `src/shared/test-probe.ts` | 変えない | `dollhouse()` の `viewLock` は文字列のまま `bird` も返る(§60.7) |
+| `src/renderer/i18n/{ja,en}.json` | 変更 | 名前空間 `view` の `lockBird`(名前)と、その下の `ops` の `lockBird`(短い名前)(§60.6) |
 
 ### 60.2. `view-lock.ts`(純関数)
 
-```ts
-export const VIEW_LOCKS = ['none', 'top', 'bottom', 'side'] as const;
-export type ViewLock = (typeof VIEW_LOCKS)[number];
-export type FlatLock = 'top' | 'bottom';
-```
+固定の種類は `VIEW_LOCKS = none / top / bottom / side / bird`。トップ・ボトムを `FlatLock`(一人称で真下・真上を向いたまま水平に動く)、サイド・バードを `OrbitLock`(仰角を決めたオービットを鉛直の軸の周りにだけ回す)の 2 つの組に分け、組ごとに同じ関数を通す。
 
-| 名前 | 中身 |
+| 名前 | 契約 |
 |---|---|
-| `LOCK_PITCH` | `{ top: -89.9, bottom: 89.9 }`(向きのボタンの `ORIENT_PITCH` と同じ値) |
-| `isFlatLock(lock)` | `top` か `bottom` か |
-| `flatAxes(yaw, lock)` | 画面の右と上のサイトの水平の向き。右は `rightAxis(yaw)`、上はトップで `[cos yaw, sin yaw, 0]`、ボトムでその逆(仰角 ±89.9° の `upAxis` の水平成分の向きと同じ) |
-| `flatLockCamera(cam, lock, focus)` | `{ position: [focus.x, focus.y, cam.position.z], yaw: cam.yaw, pitch: LOCK_PITCH[lock], fov: cam.fov }`(縮尺は持たせない。ナビゲータが持つ) |
-| `flatPan(cam, lock, dx, dy, mPerPx)` | 位置に `(−dx × 右 + dy × 上) × mPerPx` を足す(`pan` と同じ向き)。高さと向きは変えない |
-| `flatWheel(cam, lock, deltaY, speed)` | 透視のホイール。高さに `(−deltaY ÷ WHEEL_DIVISOR) × speed × (トップ −1、ボトム +1)` を足す |
-| `flatMoveByKeys(cam, lock, keys, fast, dtMs, speed)` | `v = 上 × (W − S) + 右 × (D − A)`(Q・E は足さない)。量は `moveByKeys` と同じ(1/60 秒あたり `MOVE_KEY_M_PER_FRAME`、経過の上限 `MOVE_KEY_MAX_DT`、Shift で `MOVE_KEY_FAST` 倍) |
-| `sideLockOrbit(center, yaw, distance, fov)` | `{ target: center, distance, yaw: wrapYaw(yaw), pitch: 0, fov }`(`pitchMax` を持たない) |
-| `sideRotate(start, dx, widthPx)` | `orbitRotate(start, dx, 0, widthPx)`(縦の動きを 0 にする) |
-| `lockDragKind(kind, lock)` | 固定の間のドラッグの種類。`none` は `kind` のまま、トップ・ボトムは `kind` が null でなければ `pan`、サイドは `orbit` のときだけ `orbit`(`pan` は null) |
+| `LOCK_PITCH` | 固定ごとの仰角(度)。トップ −89.9・ボトム 89.9・サイド 0・バード −45。向きのボタンの `ORIENT_PITCH`(`cloud-preset.ts`)と同じ値を保つ |
+| `isFlatLock`・`isOrbitLock` | 組の判定 |
+| `flatAxes`・`flatLockCamera`・`flatPan`・`flatWheel` | トップ・ボトムの画面の右と上の水平の向き、入る視点(焦点の真上 / 真下・今の高さと方位)、水平の平行移動、透視のホイールの鉛直の移動 |
+| `lockOrbit(lock, center, yaw, distance, fov)` | サイド・バードの視点。center を注視点、仰角 `LOCK_PITCH[lock]`、方位は丸めて保つ。`pitchMax` を持たない(下からも見られるオービットにしない) |
+| `lockRotate(start, dx, widthPx)` | 横の動きだけで方位を回す(縦の動きは 0 にするので仰角は保つ)。立面の回り込み(§58.8)もこの量を使う |
+| `lockDragKind(kind, lock, alt)` | 固定の間のドラッグの種類。`none` は `kind` のまま。トップ・ボトムは `kind` が null でなければ平行移動。サイド・バードは `kind` が回り込みで Alt を押していないときだけ回り込み、他は null(Shift の平行移動・Ctrl・右ドラッグも null) |
+| `LOCK_AHEAD_M` / `lockAheadCenter(cam)` | 10 m。クロップ無しで画面の中央に点が当たらないときの中心(視線の 10 m 先)。向きのボタンの 5 m(`ORIENT_FALLBACK_M`)とは別の値 |
+| `LOCK_STAY_M` / `lockTransitKind(lock, from, to)` | 0.001 m。飛ぶ操作の扱いを返す: `none` は `free`、トップ・ボトムは `flat`、サイド・バードは位置の差(3 次元の距離)が `LOCK_STAY_M` 以下なら `stay`、超えれば `release` |
 | `boxCenter(box)` | 箱の中心 |
+
+トップ・ボトムの移動のキーの量(以前の `flatMoveByKeys`)は持たない。固定の間は移動のキーを受けないため(§60.3)。
 
 ### 60.3. `CloudNavigator`
 
-- `#lock: ViewLock = 'none'`。読みは `get viewLock`、書きは `setViewLock(lock)`(押している途中のドラッグ・慣性・押しているキーを止めるだけで、視点は置かない。視点は呼び手が置く)。`clear()` で `none` に戻す。
-- `down`: 持ち手(クロップの取っ手など)を先に問うのは今のまま。ドラッグの種類は `lockDragKind(dragKind(...), lock)`。トップ・ボトムの `pan` の `mPerPx` は今の一人称の式(平行投影は縮尺 `orthoMpp`、透視は `panMetersPerPx`)。
-- `move`: サイドはオービットの状態で `sideRotate(startOrbit, dx, width)`。トップ・ボトムは `flatPan(start, lock, dx, dy, mPerPx)` を一人称の状態へ当てる(見回しの速さを数えない)。
-- `wheel`: サイドは今のオービットのホイール(透視は `orbitWheel`、平行投影は `orthoOrbitWheel`)。トップ・ボトムの平行投影は `orthoZoomAt` の結果の高さ(z)を押す前の値に戻して当て、縮尺を `#fpOrthoMpp` へ覚える。透視は `flatWheel`。
-- `#runKeys`: トップ・ボトムは `flatMoveByKeys`。サイドはオービットなので今のとおりキーを受けない(`keyAccepted` の `view` が `orbit`)。
-- `flyTo(target)`: サイドは何もしない。トップ・ボトムは行き先を `{ ...今のカメラ, position: [target.x, target.y, 今の z] }` に替えて今の動き(`focusStep`)で移す。
-- 慣性は左の見回しだけなので、固定の間は起きない。
+プライマリと副ペインが同じクラスを使い、固定の入力の規則はここで一度だけ決める。
 
-### 60.4. `SiteViewController`
+- 状態: `#lock`(既定 `none`)。`setViewLock(lock)` は種類と、押している途中のドラッグ・慣性・押しているキーを止めるだけで、視点は置かない(視点は呼び手が置く)。`clear()` で `none`。
+- ドラッグ: `down` は持ち手を先に問い、種類を `lockDragKind(dragKind(...), lock, alt)` で絞る。`move` はサイド・バードで `lockRotate`、トップ・ボトムで `flatPan` を一人称の状態へ当てる。慣性は左の見回しだけなので固定の間は起きない。
+- ホイール: サイド・バードは今のオービットのホイール(透視は距離、平行投影は縮尺)で仰角を保つ。トップ・ボトムの平行投影は `orthoZoomAt` の結果の高さを押す前の値へ戻して当て、透視は `flatWheel`。
+- 移動のキー: 固定が `none` でない間は、移動のキー(W・A・S・D・Q・E)の `keydown` に偽を返し、`preventDefault` もしない。入力欄にフォーカスがある場合は今の `keyAccepted` の判定のまま入力欄へ届く。キーの移動の毎フレームの処理は固定を見ない(固定の間は始まらないため)。
+- 飛ぶ操作の共通の入口 `lockTransit(target: CloudCamera): CloudCamera | null`: 視点を飛ばす操作は、どの口もこの関数を先に通す(機能設計 §60.11)。`lockTransitKind(lock, 今のカメラの位置, target の位置)` が
+  - `free`: target をそのまま返す。
+  - `flat`: 今のカメラの向き・高さ・画角のまま、位置の水平だけを target にしたカメラを返す。
+  - `stay`: null を返す(呼び手は何もしない)。
+  - `release`: `setViewLock('none')` の後に `deps.lockReleased?.()` を呼んでから target を返す。
+- `flyTo(target)`: 最初に `lockTransit` を通し、null なら何もしない。返ったカメラを行き先にして、今の飛び方(下からも見られるオービットは視点を通るオービット、他のオービットは注視点を動かす、一人称は `focusStep` の補間)で動かす。今の位置と状態は `lockTransit` の後に読む(解除の口が状態をオービットから一人称へ替えることがあるため)。
+- `CloudNavigatorDeps.lockReleased?()`: 飛ぶ操作で固定が解けたときに呼ぶ。持ち主(§60.4・§60.5)が、操作の種類を固定の前の規則へ戻すことと、固定の変化の通知を受け持つ。ナビゲータはカメラの種類の設定・クロップを知らないので、戻し方を持たない。
 
-- `visibleBounds()`(`CloudView`): 準備の済んだデータセットのうち隠していないものの箱の和。無ければ null。
-- `#lockCenter()`: クロップ中は箱の中心、そうでなければ `boxCenter(view.visibleBounds() ?? view.bounds())`。サイトの箱が無ければ null。
-- `setViewLock(lock): boolean`: 視点が無い・パノラマの表示・平面図・入力を止めている間は偽(`none` はいつでも受けて種類だけを戻す)。今と同じ種類なら何もせず真。押している途中の操作を止め(`cancel`・`blur`)、`none` なら `#unlock()`、そうでなければ `navigator.setViewLock(lock)` の後に `#placeLock(lock, false)`。`#projectionEntry` を捨て、`#userMoved` を真にし、すぐ選び直し、`deps.viewLockChanged?.(lock)` を呼ぶ。
-- `#placeLock(lock, fit)`:
-  - トップ・ボトム: 平行投影の間は縮尺 m を決めて `navigator.setOrtho(true, m)`(fit なら `fitBoxView` の `orthoMpp`、そうでなければ今のカメラの `orthoMpp`)。fit なら見せる範囲(`#showBox()`)の中心 c と `fitView(box, aspect).distance` の d から位置 `[c.x, c.y, c.z + d]`(ボトムは `c.z − d`)。そうでなければ焦点 `orientCenter(cam, クロップの箱の中心, 画面の中央の点(クロップ中は拾わない), オービットの注視点)` で `flatLockCamera(cam, lock, focus)`。`navigator.setFirstPerson(…, false)`。
-  - サイド: 中心 C = `#lockCenter()`。距離は、fit なら `fitView(box, aspect).distance`(box はクロップ中はクロップの箱を囲む箱、そうでなければ表示しているデータセットの箱)、平行投影の間は今の縮尺 m から `orthoDistanceOf(m)`(m × 300)、オービットの間は今の距離、一人称の間は fit と同じ。透視は `[ORBIT_MIN_DISTANCE, orbitMaxDistance]`、平行投影は `clampOrthoDistance`(0.075〜1,000 m)に挟み、`navigator.setOrbit(sideLockOrbit(C, cam.yaw, d, cam.fov), false)`。
-- `#unlock()`: `navigator.setViewLock('none')` の後に、次の順で戻す(視点・縮尺・サイドの距離を変えない。2026-11-06 の不具合の修正)。
-  - 状態がオービット(サイド)で、オービットの種類: そのオービットのまま。クロップ中は `pitchMax` を `ORBIT_FREE_PITCH_MAX` にするだけ(`#cropOrbit` は注視点を画面の中央の点より手前にしないので、中央の点が箱の中心より奥にあると距離が延び、平行投影の縮尺が大きくなっていた)。
-  - 状態が一人称(トップ・ボトム)で、オービットの種類で、平行投影: `orbitThrough(cam, orthoDistanceOf(m), pitchMax)`(m は今の縮尺。pitchMax はクロップ中は `ORBIT_FREE_PITCH_MAX`、そうでなければ `orbitKeeping` の値)。視点の位置を保つ(`#matchCameraKind` の注視点を保つ置き方は位置が視線に沿って動く)。
-  - 他: `#matchCameraKind()`(クロップ中のオービットへはクロップのオービット。2026-11-06 にクロップとカメラの種類を独立にした)。
-- `#matchCameraKind()`: `setCamera` の視点の付け替えを切り出したもの。種類がオービットで状態が一人称なら `orbitKeeping`(平行投影の間は縮尺を保つ距離 `orthoDistanceOf(m)`)、種類が一人称で状態がオービットなら `orbitToCamera` の一人称(平行投影の間は縮尺 `orthoMppAt(距離)` を `setOrtho` で渡す)。
-- `#followLockCenter()`: サイドの固定の間だけ、状態のオービットの注視点を `#lockCenter()` に替える(距離・方位・仰角は保つ)。呼ぶ所: `setCrop`(箱の置き換え・入切。live も)、`cropChanged` の `done` が真のとき、`setHidden`、`addPrepared`(当て直さないとき)、`#syncCropCamera`。
+### 60.4. `SiteViewController`(プライマリ)
+
+- 入る `setViewLock(lock): boolean`: 視点が無い・パノラマの表示・平面図・入力を止めている間は偽(`none` はいつでも受ける)。同じ種類なら何もせず真。押している途中の操作を止め(`cancel`・`blur`)、`#projectionEntry` を捨て、`navigator.setViewLock(lock)` の後に、`none` なら `#unlock()`、そうでなければ `#placeLock(lock, 'enter')`。選び直し、`deps.viewLockChanged?.(lock)` を呼ぶ。
+- `#placeLock(lock, mode)`: mode は `enter`(入る・替える)と `fit`(全体を表示・準備で箱が広がったときの当て直し)。
+  - トップ・ボトム: `enter` は焦点 `orientCenter(cam, クロップの箱の中心, 画面の中央の点(クロップ中は拾わない), オービットの注視点)` で `flatLockCamera`、平行投影の間は今の縮尺を保つ。`fit` は見せる範囲(`#showBox()`)の 8 頂点を固定の向きで収める `fitBoxView`(§5.6.1)。
+  - サイド・バード `enter`: 中心 C = クロップの箱の中心、クロップ無しは `pickAt(画面の中央)` の点、当たらなければ `lockAheadCenter(cam)`。距離は、平行投影の間は今の縮尺を保つ距離(縮尺 × 300)、オービットの間は今の注視点までの距離、一人称でクロップ無しはカメラの位置から C まで、一人称でクロップ中はクロップの箱を囲む箱を収める `fitView` の距離。透視は 0.5 m〜オービットの距離の上限、平行投影は `clampOrthoDistance` に挟み、`navigator.setOrbit(lockOrbit(lock, C, cam.yaw, d, cam.fov), false)`。
+  - サイド・バード `fit`: 注視点は今の状態のオービットの注視点(= C)のまま動かさない。収める点は、クロップ中はクロップの箱、そうでなければ見せる範囲の 8 頂点 p に、C について点対称な 8 点(2C − p)を足した 16 点とし、`fitBoxView` で距離(平行投影は縮尺)を求める。`fitBoxView` は点の重心を注視点とみなすので、C が箱の重心からずれていても 16 点の重心が C になり、箱が画面に収まる(透視・平行投影とも)。
+- 中心 C の持ち方: サイド・バードの間の C は、状態のオービットの注視点そのものとし、別の欄に持たない。C を動かすのは `#followCropCenter()` だけで、サイド・バードの間にクロップの箱があれば、距離・方位・仰角を保って注視点を箱の中心へ移す。呼ぶ所は `setCrop`(箱の置き換え・入れたとき。live も)、クロップの取っ手の `changed` で `done` が真のとき、`#syncCropCamera`。クロップを切ったとき・`setHidden`・`addPrepared` では呼ばない(機能設計 §60.5 のデータセットの入切・準備では追わない)。
+- 解く `#unlock()`: `navigator.setViewLock('none')` の後に呼ぶ。視点・縮尺・サイドとバードの注視点までの距離を変えずに種類を戻す。
+  - 状態がオービット(サイド・バード)でカメラの種類がオービット: そのオービットのまま。クロップ中は `pitchMax` を `ORBIT_FREE_PITCH_MAX` にするだけで、`#cropOrbit` で置き直さない(画面の中央の点が奥にあると距離が延び、平行投影の縮尺が変わるため)。
+  - 状態が一人称(トップ・ボトム)でカメラの種類がオービットで平行投影: `orbitThrough(cam, orthoDistanceOf(縮尺), pitchMax)` で視点の位置と向きを保つ。
+  - 他: `#matchCameraKind()`。
+- 飛ぶ操作で解けたとき(ナビゲータの `lockReleased`): `#projectionEntry` を捨て、`#unlock()`、`deps.viewLockChanged?.('none')`。
+- 「見る」の入口 `#lookAt(next, center)`: `fitPoints`(計測の「見る」)・`fitSphere`(3D モデル・BIM・干渉のクラスター)・`placeViewAt`(スペースクリアの形)は、行き先の視点 `next` を求めた後にこれを通す。`navigator.lockTransit(next)` が null なら何もしない。トップ・ボトムの間は返ったカメラを `navigator.setFirstPerson(…, false)` で置く(平行投影の縮尺は保つ)。それ以外(固定なし・解けた後)は今までどおり `#placeView(next, center)` と `#syncCropCamera(false)`。最後に `#userMoved` を真にして選び直す。固定の向きへ入り直す処理(以前の `#relock`)は持たない。
+- 飛ぶ操作の口: `focusPoi`・`flyToPlate`・2D フロアマップの押下(`viewport.ts` の `floorHost.flyTo`)・ロケーションマーカーの押下(`PanoViewController.visit`)は `navigator.flyTo` を呼ぶので、固定の扱いは §60.3 の入口で決まる。口を足すときも `navigator.flyTo` か `#lookAt` を通す。
 - 守り:
-  - `#syncCropCamera`: 固定の間はクロップのオービットへ替えず、`#followLockCenter()` だけ行う。
-  - `orient`: 固定の間は偽。
-  - `setCamera`: 固定の間は種類を覚えるだけ(`#updateFar` の後に戻る)。
-  - `#syncProjection`: 透視へ戻すときのオービットから一人称への付け替え(最後の分岐)を固定の間は行わない。
-  - `#fit`・`#fitBox`: 固定の間は `#placeLock(lock, true)` で置く。fit の真の距離と縮尺は、固定の向きで箱の 8 頂点を収める `fitBoxView`(§5.6.1。2026-11-06。以前は `fitView` の外接球の距離)。
-  - `fitPoints`・`fitSphere`: 視点を置いた後、固定の間は `#placeLock(lock, false)` で入り直す。
-  - `setLook`・`setPanoMode(true)`: 固定を `none` にして `deps.viewLockChanged?.('none')`(パノラマの表示へ入る)。
-  - `setDatasets`: `navigator.clear()` で `none` に戻り、`deps.viewLockChanged?.('none')`。
-- `SiteViewDeps.viewLockChanged?(lock)`: 固定の種類が替わったときに呼ぶ(画面のボタンの押した見た目の写し)。
-- 読み: `get viewLock`(`navigator.viewLock`)。
+  - `#syncCropCamera`: 固定の間はクロップのオービットへ替えず、`#followCropCenter()` だけ行う。
+  - `orient`: 固定の間は偽。`setCamera`: 固定の間は種類を覚えるだけ。
+  - `#syncProjection`: 透視へ戻すときのオービットから一人称への付け替えを固定の間は行わない。
+  - `#fit`・`#fitBox`: 固定の間は `#placeLock(lock, 'fit')`。
+  - `setLook`・`setPanoMode(true)`: 視点を置かずに固定を `none` にして知らせる(`#dropLock`)。
+  - `setDatasets`: `navigator.clear()` で `none` に戻り、固定していたら知らせる(サイトを替える・閉じる)。
+- `SiteViewDeps.viewLockChanged?(lock)`: 固定の種類が替わったときに呼ぶ(帯のボタンの絵柄とパネルの押した見た目の写し)。読みは `get viewLock`。
 
-### 60.5. 上部の帯(`viewport.ts`)とアイコン(`view-lock-icon.ts`)
+### 60.5. 副ペイン(`PaneView`・`Pane3d`)
 
-- `viewLock = signal<ViewLock>('none')`。`SiteViewController` の `viewLockChanged` で写す。
-- (2026-11-07 に改めた)固定の選択肢は帯の「視点の操作」のパネルの固定の段(center-layout 詳細設計 §58.17 の `lockOps(lock, disabled)`。`view-lock-<種類>`、`on: lock === 種類`、題は `view.lockTop`・`view.lockBottom`・`view.lockSide`、下の名前は `view.ops.lockTop` など)で、押すと `viewOp` から `toggleViewLock(種類)` を呼ぶ。`disabled` は `!dollhouse.canToggle() || (volume.measuring() && volume.plan())`(スペースクリアのセッションの間も押せる)。ボタン `view-menu` は固定の間 `<sv-view-lock-icon [name]>` を絵柄にして `.on`。帯の組 `view-lock`・`lockButtons`・`lockKey` は除いた。次の 2 項は 2026-11-07 より前の形。
-- (2026-11-07 より前)組: `<div class="modes view-lock" data-testid="view-lock" role="group" [attr.aria-label]="i18n.t('view.lockLabel')">` を向きのボタンの組の直後に、同じ `@if (panoView.kind() === 'cloud')` で置く。中に `top`・`bottom`・`side` の順に `button.btn.icon-toggle.lock-btn`(`data-testid="view-lock-<種類>"`、`[class.on]`・`[attr.aria-pressed]` は `viewLock() === 種類`、`[disabled]` は向きのボタンと同じ条件、title と aria-label は `view.lockTop`・`view.lockBottom`・`view.lockSide`)。押すと `toggleViewLock(種類)`: `controller()?.setViewLock(viewLock() === 種類 ? 'none' : 種類)`。
-- 無効の条件に `viewLock() !== 'none'` を足す選択肢: `view-orient-*`・`view-orbit`(「視点の操作」のパネル)と、表示設定のパネルの `view-dollhouse-toggle`(`dollhouseRow`)。
-- (2026-11-07 より前)組の並びの見た目は `.orient`・`.cloud-tools` と同じ規則(隣り合う枠を 1 px 重ね、両端だけ角を丸める)に `.view-lock` を足す。
-- `ViewLockIcon`(`sv-view-lock-icon`、入力 `name: 'top' | 'bottom' | 'side'`): 20 × 20 の線画で色は文字の色。向きのボタンの立方体(`ORIENT_ICONS`)を 0.78 倍にして左上に置き、右下に錠前(本体の角丸の四角と弧)を描く。サイドは立方体の腰に水平の楕円の弧(回り込み)を足す。
+- 固定の値は副ペインの設定 `PaneView3dSetting.viewLock`(§58.16)が正で、`PaneView.setState` がナビゲータへ当てる。入る・替える・全体を表示の置き方は `PaneView.#placeLock`(`SiteViewController` の `#placeLock` と同じ式。サイド・バードは `lockOrbit`、方位は向きのメニューの `FACING_YAW`)。
+- 中心: 副ペインのサイド・バードの中心は、呼び手 `Pane3d.#syncCenter` が求める「効いているクロップの箱の中心、無ければサイトの箱の中心」を `setLockCenter` で渡す(機能設計 §60.5 の表の副ペインの行)。プライマリの「入った時点の画面の中央の点」の規則は副ペインに持ち込まない。`setLockCenter` はサイド・バードの間だけ、距離・方位・仰角を保って注視点を移す。
+- 固定が設定の外で解ける時機と保存: 解けたら `Pane3d` が `viewChange({ viewLock: 'none' })` を出し、`Viewport.savePaneView` が `center` に保存する(`SettingsService.patch` は写しをすぐ替えるので、次の `setState` は `none` を当てて何もしない)。
+  - 飛ぶ操作で解けた: `PaneView` はナビゲータの `lockReleased` で `#matchCameraKind()` を行い、`PaneViewDeps.lockChanged?.('none')` を呼ぶ。`Pane3d` はこれを受けて保存する。
+  - パノラマの表示へ入る: `Pane3d` の帯の操作 `source` で `pano` を選ぶとき、固定していれば `viewLock: 'none'` を同じ `viewChange` に入れる(点群の表示へ戻ったとき `closePano` の当て直しで固定し直さないため)。
+- ロケーションマーカーの押下(点群の表示の間): `PaneView.navigator.flyTo`(向きと画角を保って撮影位置へ。プライマリの `PanoViewController.visit` と同じ動き)を呼ぶ。カメラの種類・投影は変えない。固定の扱いは §60.3 の入口で決まる。
+- サイトを替える: 副ペインの `Pane3d` と `PaneView` は作り直さず、設定の固定もそのまま新しいサイトで効く(固定を解く処理を持たない)。サイトを閉じると `Pane3d` ごと消え、開き直すと保存した固定で始まる。
+- 移動のキーは §60.3 のナビゲータの規則で、副ペインでも固定の間は受けない。
+- 帯の状態 `ViewToolbarState.orbit`(オービットの押した見た目)は `nav === 'orbit' || isOrbitLock(viewLock)`(サイド・バードの間はオービットとして見せる)。
 
-### 60.6. 試験の口
+### 60.6. 帯・パネルの固定の段・アイコン
 
-- `ProbeDollhouse.viewLock: string`。`RendererDollhouseSource.navigator` に `Partial<Pick<CloudNavigator, 'viewLock'>>` を足し、無ければ `none`。
+- プライマリ(`viewport.ts`): `viewLock = signal<ViewLock>('none')` を `viewLockChanged` で写す。固定の段は `lockOps(lock, disabled)`(§58.17)で、押すと `toggleViewLock(種類)`(押している種類なら `none`)。押せない条件は、サイトの箱が無い(`!dollhouse.canToggle()`)・体積の計測の平面図・パノラマの表示の間(フローティングが出たまま押せない見た目になる。§58.17)。スペースクリアのセッションの間も押せる。
+- 固定の間に押せない選択肢: 向きの段・カメラの段のオービット・表示設定のパネルのドールハウスの行(`dollhouseRow`)。平行投影・クロップ・全体を表示は押せる。副ペインの `ViewToolbar` も同じ条件(§58.16)。
+- 段の並び `VIEW_LOCK_OPS` はトップ・ボトム・サイド・バードの順で、パネルの 4 列の格子に 1 段で収まる。選択肢の題・短い名前の表(`LOCK_KEYS`)と `parseViewOp` は同じ表を見るので、種類を足すときは表に 1 行足す。
+- `ViewLockIcon`(`sv-view-lock-icon`、`LockIconName` は 4 つ): 向きのボタンの立方体(`ORIENT_ICONS` の同じ名前)を 0.78 倍にして左上に置き、右下に錠前を描く。サイドとバードには腰を回る水平の弧(`SIDE_ARC`)を足す。バードの立方体は向きのボタンのバードの絵(上面と右の側面を塗る)。
+- 辞書: 名前(題・aria-label)は名前空間 `view` の `lockTop` 等に `lockBird` を、短い名前は同じ名前空間の `ops` の下の `lockTop` 等に `lockBird` を足す(文言は機能設計 §60.3 の表)。
 
-### 60.7. 対応関係
+### 60.7. 試験の口
 
-| 機能設計 | 詳細設計 |
-|---|---|
-| §60.1・§60.6 | §60.3・§60.4 |
-| §60.3 | §60.5 |
-| §60.4 | §60.2・§60.3・§60.4 |
-| §60.5 | §60.2・§60.3・§60.4 |
-| §60.7 | §60.4 |
-| §60.8 | §60.6 |
+- `ProbeDollhouse.viewLock: string` は `navigator.viewLock` をそのまま返す(無ければ `none`)。副ペインは `panes3d()` の `view.viewLock`(設定の値)で読む。
+- プライマリのフローティングの出し入れと位置は §58.17 の DOM(テスト ID と `data-x`・`data-y`)で読み、試験の口を足さない。
+
+### 60.8. なぜその構造か
+
+- 飛ぶ操作の扱いをナビゲータの 1 つの入口(`lockTransit`)に置き、操作ごとに固定を見て分岐する形にしないのは、飛ぶ口が 6 つ(POI・記録・2D フロアマップ・ロケーションマーカー・計測と 3D モデルの「見る」)あり、副ペインにもあるため。口を足したときに固定の扱いが抜けないよう、口は `flyTo` か `#lookAt` のどちらかを通る形に限った。
+- 解いた後の戻し方をナビゲータに持たせず `lockReleased` で持ち主へ返すのは、戻し方がカメラの種類の設定とクロップ(プライマリ)・ペインの設定(副ペイン)に依り、ナビゲータの知らない状態だから。
+- サイド・バードの C を別の欄に持たず、状態のオービットの注視点とするのは、C が動く契機(入る・クロップの箱)以外で注視点が動く操作が固定の間に無い(平行移動を受けない)ため。別の欄に持つと、全体を表示・平行投影の切り替えで注視点と欄がずれうる。
+- バードをサイドと同じ組(`OrbitLock`)にし、仰角だけを表で分けたのは、中心・距離・操作・追い方・解き方が機能設計 §60.5 で共通だから。
+- 移動のキーを固定の間に受けないことは、キーの処理の入口(`keydown`)で偽を返すだけにした。トップ・ボトムの水平の移動(`flatMoveByKeys`)を残して無効にする案は、使われない量の関数と試験が残るので採らない。
+
+### 60.9. 単体試験の方針
+
+新しいケースは帯 UT-8608〜UT-8629 に置く。純関数は値を直接渡し、`CloudNavigator` は `cloud-navigator.test.ts` の harness、`SiteViewController` は `site-view-controller.test.ts` の `controllerHarness`、`PaneView` はその単体の試験の組み立てで試す。
+
+- `view-lock.ts`: 4 つの仰角と組の判定、`lockOrbit` のバードの仰角と `pitchMax` が無いこと、`lockRotate` が仰角を保つこと、`lockDragKind` の Alt・Shift・右・Ctrl の扱い、`lockAheadCenter` の 10 m、`lockTransitKind` の境界(差がちょうど 1 mm は `stay`、それを超えると `release`、トップ・ボトムは差によらず `flat`、`none` は `free`)。
+- `CloudNavigator`: 4 つの固定で移動のキーの `keydown` が偽で `preventDefault` されず視点が動かないこと(入力欄のフォーカスの扱いは変わらない)、バードのドラッグとホイールが仰角を保つこと、`flyTo` の 4 つの扱い(解けたときに `lockReleased` が 1 回呼ばれ、その後に飛ぶ・1 mm 以下は動かず解けない・トップ・ボトムは高さと向きを保つ)。
+- `SiteViewController`: バードに入る(クロップ中は箱の中心、クロップ無しは画面の中央の点、当たらなければ 10 m 先、距離の 4 つの決め方と挟み方)、固定の間にクロップを入れると箱の中心へ移り、切っても C が残り、データセットの表示の入切と準備の到着では動かないこと、サイドからバードへ替えると C を決め直すこと、全体を表示が C を動かさず、C が箱の重心からずれていても 8 頂点が画面に収まること(16 点の距離)、「見る」(`fitPoints`・`fitSphere`・`placeViewAt`)とプライマリの飛ぶ口が §60.3 の扱いになり解けたときに `viewLockChanged('none')` を知らせること、解くときに視点と縮尺と距離が変わらないこと(バードを含む)。
+- 副ペイン: 飛ぶ操作で解けると `lockChanged('none')` を知らせ種類を設定の `nav` に戻すこと、パノラマへ入る操作が `viewLock: 'none'` を一緒に出すこと、ロケーションマーカーの押下がカメラの種類と投影を変えないこと、`center-layout.ts` の読み・検証が `bird` を受けること。
+- 部品と辞書: 固定の段が 4 つの選択肢を `bird` まで並べること、`LockIconName` と辞書の 2 つの鍵が ja・en にあること(原文と辞書の照合)。
+- 除外: アイコンの見た目、ドラッグとホイールの実機の手触りは E2E(`e2e/view-lock.spec.ts`)で見る。
+
+### 60.10. 対応関係
+
+| 機能設計 | 詳細設計 | 単体試験 |
+|---|---|---|
+| §60.1(保存・解く時機) | §60.4・§60.5 | §60.9 の `SiteViewController`・副ペイン |
+| §60.3(ボタン) | §60.6・§58.17 | §60.9 の部品と辞書 |
+| §60.4(トップ・ボトム) | §60.2・§60.3・§60.4 | §60.9 の `view-lock.ts`・`CloudNavigator` |
+| §60.5(サイド・バード) | §60.2・§60.3・§60.4・§60.5 | §60.9 の `view-lock.ts`・`SiteViewController` |
+| §60.6(解く・替える) | §60.4 | §60.9 の `SiteViewController` |
+| §60.7(他の機能との関係) | §60.3・§60.4・§60.5 | §60.9 の `CloudNavigator`・`SiteViewController`・副ペイン |
+| §60.8(試験の口) | §60.7 | — |
+| §60.11(飛ぶ操作の方式) | §60.3・§60.4・§60.8 | §60.9 の `CloudNavigator`・`SiteViewController` |

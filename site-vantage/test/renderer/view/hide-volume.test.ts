@@ -1,4 +1,4 @@
-// スペースクリアの純関数・材質・CloudView・ピックの条件(詳細設計 §62.4〜§62.6。単体試験仕様 test-unit/hide-volume.yml の UT-6853〜UT-6857・UT-6863)。立体を見る視点(§62.4。hide-volume-5.yml の UT-7287・UT-7288)。3D 表示の枠線の純関数(詳細設計 §62.14。UT-6869〜UT-6873)。
+// スペースクリアの純関数・材質・CloudView・ピックの条件(詳細設計 §62.4〜§62.6。単体試験仕様 test-unit/hide-volume.yml の UT-6853〜UT-6857・UT-6863)。立体を見る視点(§62.4。hide-volume-5.yml の UT-7287・UT-7288)。3D 表示の枠線の純関数(詳細設計 §62.14。UT-6869〜UT-6873)。立体の向きの形の表と判定(§62.25.4。hide-volume-7.yml の UT-8638〜UT-8640)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FloatType, Matrix4, NearestFilter, PerspectiveCamera, Scene, type BufferGeometry, type Points, type ShaderMaterial } from 'three';
@@ -34,10 +34,15 @@ import {
   type HideShape,
 } from '../../../src/renderer/view/hide-volume.ts';
 import type { LodSelector } from '../../../src/renderer/view/lod-selector.ts';
+import { isPointHiddenFixed } from '../../../src/renderer/view/pick-hidden.ts';
 import type { DecodedNode } from '../../../src/renderer/view/node-decode.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 
+/** 姿勢を書かない形は基準の点 (0, 0, 0)・向き 0(単体試験仕様の各パーツの先頭の注記)。 */
+const P0 = { origin: [0, 0, 0] as Vec3, orientationDeg: [0, 0, 0] as Vec3 };
+
 const sq = (x0: number, y0: number, x1: number, y1: number, bottom = 0, top = 2): HideShape => ({
+  ...P0,
   vertices: [
     [x0, y0],
     [x1, y0],
@@ -49,39 +54,38 @@ const sq = (x0: number, y0: number, x1: number, y1: number, bottom = 0, top = 2)
 });
 
 describe('UT-6853 hideOrigin と packHideTable', () => {
+  const a: HideShape = { origin: [1000.5, 2000.2, 50.7], orientationDeg: [0, 0, 0], vertices: [[0, 0], [2, 0], [2, 3], [0, 3]], bottom: 0, top: 3 };
+  const b = sq(1001, 2001, 1002, 2002, 51, 53);
   it('a. 原点', () => {
     expect(hideOrigin([])).toEqual([0, 0, 0]);
-    const a: HideShape = { vertices: [[1000.5, 2000.2], [1003, 2000.2], [1003, 2004]], bottom: 50.7, top: 52 };
-    const b = sq(1001, 2001, 1002, 2002, 51, 53);
     expect(hideOrigin([a, b])).toEqual([1000, 2000, 50]);
   });
   it('b. 詰め方 c. 上限', () => {
-    const a: HideShape = { vertices: [[1000.5, 2000.2], [1003, 2000.2], [1003, 2004]], bottom: 50.7, top: 52 };
-    const b = sq(1001, 2001, 1002, 2002, 51, 53);
     const t = packHideTable([a, b], [1000, 2000, 50]);
-    expect(t.length).toBe(66 * 64 * 4);
-    expect(HIDE_TABLE_WIDTH).toBe(66);
+    expect(t.length).toBe(69 * 64 * 4);
+    expect(HIDE_TABLE_WIDTH).toBe(69);
     expect(HIDE_TABLE_HEIGHT).toBe(64);
-    const px = (row: number, col: number) => Array.from(t.slice((row * 66 + col) * 4, (row * 66 + col) * 4 + 4));
-    expect(px(0, 0)[0]).toBeCloseTo(0.5, 5);
-    expect(px(0, 0)[1]).toBeCloseTo(0.2, 4);
-    expect(px(0, 64).map((v) => Math.round(v * 1000) / 1000)).toEqual([0.5, 0.2, 3, 4]);
-    expect(px(0, 65)[0]).toBeCloseTo(0.7, 4);
-    expect(px(0, 65).slice(1)).toEqual([2, 3, 0]);
-    expect(px(1, 65)).toEqual([1, 3, 4, 0]);
-    expect(px(2, 0)).toEqual([0, 0, 0, 0]);
+    const px = (row: number, col: number) => Array.from(t.slice((row * 69 + col) * 4, (row * 69 + col) * 4 + 4));
+    expect(px(0, 0)).toEqual([0, 0, 0, 0]);
+    expect(px(0, 64)).toEqual([0, 0, 2, 3]);
+    expect(px(0, 65)).toEqual([0, 3, 4, 0]);
+    const close = (got: number[], want: number[]): void => got.forEach((v, i) => expect(Math.abs(v - want[i]!)).toBeLessThanOrEqual(1e-5));
+    close(px(0, 66), [1, 0, 0, 0.5]);
+    close(px(0, 67), [0, 1, 0, 0.2]);
+    close(px(0, 68), [0, 0, 1, 0.7]);
+    for (let col = 0; col < 69; col++) expect(px(2, col)).toEqual([0, 0, 0, 0]);
     // c
     const many = Array.from({ length: 70 }, () => sq(0, 0, 1, 1));
-    const big: HideShape = { vertices: Array.from({ length: 70 }, (_, i) => [Math.cos(i / 10), Math.sin(i / 10)] as const), bottom: 0, top: 1 };
+    const big: HideShape = { ...P0, vertices: Array.from({ length: 70 }, (_, i) => [Math.cos(i / 10), Math.sin(i / 10)] as const), bottom: 0, top: 1 };
     const t2 = packHideTable([big, ...many], [0, 0, 0]);
-    expect(t2.length).toBe(66 * 64 * 4);
-    expect(t2[(0 * 66 + 65) * 4 + 2]).toBe(64);
+    expect(t2.length).toBe(69 * 64 * 4);
+    expect(t2[(0 * 69 + 65) * 4 + 2]).toBe(64);
   });
 });
 
 describe('UT-6854 shapeContains・hiddenByShapes・hideNodeMatrix', () => {
   // コの字(へこみは x 1〜2・y 1〜3)。
-  const u: HideShape = { vertices: [[0, 0], [3, 0], [3, 3], [2, 3], [2, 1], [1, 1], [1, 3], [0, 3]], bottom: 0, top: 2 };
+  const u: HideShape = { ...P0, vertices: [[0, 0], [3, 0], [3, 3], [2, 3], [2, 1], [1, 1], [1, 3], [0, 3]], bottom: 0, top: 2 };
   it('a. 凹形', () => {
     expect(shapeContains(u, [0.5, 0.5, 1])).toBe(true);
     expect(shapeContains(u, [1.5, 2, 1])).toBe(false);
@@ -125,7 +129,7 @@ describe('UT-6856 材質の uHideCount・uHideTable・uHideMatrix と頂点シ�
     const shared = createSharedUniforms();
     expect(shared.uHideCount.value).toBe(0);
     const t = shared.uHideTable.value;
-    expect(t.image.width).toBe(66);
+    expect(t.image.width).toBe(69);
     expect(t.image.height).toBe(64);
     expect(t.image.data).toBeInstanceOf(Float32Array);
     expect(t.type).toBe(FloatType);
@@ -138,10 +142,10 @@ describe('UT-6856 材質の uHideCount・uHideTable・uHideMatrix と頂点シ�
     expect(mat.uniforms.uHideMatrix.value.equals(new Matrix4().set(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0, 0, 1))).toBe(true);
     const src = CLOUD_VERTEX_SHADER;
     expect(src).toContain('uniform sampler2D uHideTable;');
-    expect(src).toContain('bool svHidden(vec3 q)');
+    expect(src).toContain('bool svHidden(vec3 p)');
     expect(src).toContain('for (int i = 0; i < 64; i++)');
     expect(src).toContain('for (int j = 0; j < 64; j++)');
-    expect(src).toContain('vec2(66.0, 64.0)');
+    expect(src).toContain('vec2(69.0, 64.0)');
     const call = src.indexOf('uHideCount > 0 && svHidden((uHideMatrix * vec4(position, 1.0)).xyz)');
     expect(call).toBeGreaterThan(src.indexOf('if (uCrop)'));
     expect(call).toBeLessThan(src.indexOf('if (uRangeFar'));
@@ -229,7 +233,7 @@ describe('UT-6863 ピックの accept はクロップと天井だけで、計測
 
 // ---- 3D 表示の枠線(詳細設計 §62.14)----
 
-const vol = (id: string, enabled: boolean, x0 = 0, bottom = 0, top = 3): HideVolume => ({ id, name: id, shape: 'polygon', enabled, vertices: [[x0, 0], [x0 + 2, 0], [x0 + 2, 2], [x0, 2]], bottom, top });
+const vol = (id: string, enabled: boolean, x0 = 0, bottom = 0, top = 3): HideVolume => ({ id, name: id, version: 2, ...P0, shape: 'polygon', enabled, vertices: [[x0, 0], [x0 + 2, 0], [x0 + 2, 2], [x0, 2]], bottom, top });
 const tri: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [0, 1]];
 
 describe('UT-6869 hideOutlineItems は形状の表示とホバーの立体を一覧の順に並べてホバーを最後へ回し、直している立体をセッションの形の preview に置き換え、追加のセッションを末尾に足す', () => {
@@ -249,19 +253,19 @@ describe('UT-6869 hideOutlineItems は形状の表示とホバーの立体を一
   });
   it('UT-6869 c. b を直しているセッションは outlined によらずその位置の preview', () => {
     const verts = [[5, 5], [6, 5], [6, 6], [5, 6]] as const;
-    const items = hideOutlineItems({ volumes: list, outlined: new Set(['a', 'c']), hoverId: 'b', session: { id: 'b', vertices: verts, bottom: 1, top: 4 } });
+    const items = hideOutlineItems({ volumes: list, outlined: new Set(['a', 'c']), hoverId: 'b', session: { id: 'b', ...P0, vertices: verts, bottom: 1, top: 4 } });
     expect(items.map((i) => i.id)).toEqual(['a', 'b', 'c']);
-    expect(items[1]).toEqual({ id: 'b', vertices: verts, bottom: 1, top: 4, hover: false, preview: true });
+    expect(items[1]).toEqual({ id: 'b', ...P0, vertices: verts, bottom: 1, top: 4, hover: false, preview: true });
   });
   it('UT-6869 d. 追加のセッションは末尾に preview', () => {
-    const items = hideOutlineItems({ volumes: list, outlined: new Set(['a']), hoverId: null, session: { id: null, vertices: tri, bottom: 0, top: 1 } });
+    const items = hideOutlineItems({ volumes: list, outlined: new Set(['a']), hoverId: null, session: { id: null, ...P0, vertices: tri, bottom: 0, top: 1 } });
     expect(items.map((i) => i.id)).toEqual(['a', null]);
     expect(items[1]!.preview).toBe(true);
   });
 });
 
 describe('UT-6870 hideOutlineSegments は底面・上面の閉じた多角形と縦の辺を原点からの相対で返す', () => {
-  const item = { vertices: [[1000.5, 2000.2], [1002.5, 2000.2], [1002.5, 2003.2], [1000.5, 2003.2]] as const, bottom: 50.7, top: 53.7 };
+  const item = { ...P0, vertices: [[1000.5, 2000.2], [1002.5, 2000.2], [1002.5, 2003.2], [1000.5, 2003.2]] as const, bottom: 50.7, top: 53.7 };
   it('UT-6870 a. 12 本で、底面 4・上面 4・縦 4 の順、値はサイト座標の桁を持たない', () => {
     const origin = hideOrigin([item]);
     expect(origin).toEqual([1000, 2000, 50]);
@@ -289,7 +293,7 @@ describe('UT-6870 hideOutlineSegments は底面・上面の閉じた多角形と
   });
   it('UT-6870 c. 65 頂点は上限の 64 頂点で切る', () => {
     const vertices = Array.from({ length: 65 }, (_, i) => [Math.cos((i / 65) * 2 * Math.PI), Math.sin((i / 65) * 2 * Math.PI)] as const);
-    expect(hideOutlineSegments({ vertices, bottom: 0, top: 1 }, [0, 0, 0])).toHaveLength(1152);
+    expect(hideOutlineSegments({ ...P0, vertices, bottom: 0, top: 1 }, [0, 0, 0])).toHaveLength(1152);
   });
 });
 
@@ -351,7 +355,7 @@ describe('UT-6872 hideClipPlanes はクロップの箱の 6 枚と天井の 1 �
 describe('UT-6873 hideOutlineItems と hideOutlineSegments の分岐', () => {
   const list = [vol('a', true), vol('b', true, 5)];
   it('UT-6873 a. 直している立体のホバーを無視する', () => {
-    const items = hideOutlineItems({ volumes: list, outlined: new Set(['b']), hoverId: 'a', session: { id: 'a', vertices: tri, bottom: 0, top: 1 } });
+    const items = hideOutlineItems({ volumes: list, outlined: new Set(['b']), hoverId: 'a', session: { id: 'a', ...P0, vertices: tri, bottom: 0, top: 1 } });
     expect(items.map((i) => i.id)).toEqual(['a', 'b']);
     expect(items[0]).toMatchObject({ id: 'a', preview: true, hover: false });
     expect(items[1]!.preview).toBe(false);
@@ -368,16 +372,16 @@ describe('UT-6873 hideOutlineItems と hideOutlineSegments の分岐', () => {
     expect(hideOutlineItems({ volumes: [], outlined: new Set(), hoverId: null, session: null })).toEqual([]);
   });
   it('UT-6873 e. 空の一覧への追加のセッションは preview の 1 項目だけ', () => {
-    const items = hideOutlineItems({ volumes: [], outlined: new Set(), hoverId: null, session: { id: null, vertices: tri, bottom: 0, top: 1 } });
+    const items = hideOutlineItems({ volumes: [], outlined: new Set(), hoverId: null, session: { id: null, ...P0, vertices: tri, bottom: 0, top: 1 } });
     expect(items).toHaveLength(1);
     expect(items[0]!.preview).toBe(true);
   });
   it('UT-6873 f. 上面 = 底面 + 1e-9 は 9 本、上面 = 底面は 3 本。part で底面だけ・残りだけ', () => {
-    expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 1 + 1e-9 }, [0, 0, 0]).length / 6).toBe(9);
-    expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 1 }, [0, 0, 0]).length / 6).toBe(3);
-    expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 2 }, [0, 0, 0], 'bottom').length / 6).toBe(3);
-    expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 2 }, [0, 0, 0], 'rest').length / 6).toBe(6);
-    expect(hideOutlineSegments({ vertices: tri, bottom: 1, top: 1 }, [0, 0, 0], 'rest')).toHaveLength(0);
+    expect(hideOutlineSegments({ ...P0, vertices: tri, bottom: 1, top: 1 + 1e-9 }, [0, 0, 0]).length / 6).toBe(9);
+    expect(hideOutlineSegments({ ...P0, vertices: tri, bottom: 1, top: 1 }, [0, 0, 0]).length / 6).toBe(3);
+    expect(hideOutlineSegments({ ...P0, vertices: tri, bottom: 1, top: 2 }, [0, 0, 0], 'bottom').length / 6).toBe(3);
+    expect(hideOutlineSegments({ ...P0, vertices: tri, bottom: 1, top: 2 }, [0, 0, 0], 'rest').length / 6).toBe(6);
+    expect(hideOutlineSegments({ ...P0, vertices: tri, bottom: 1, top: 1 }, [0, 0, 0], 'rest')).toHaveLength(0);
   });
 });
 
@@ -385,7 +389,7 @@ describe('UT-6873 hideOutlineItems と hideOutlineSegments の分岐', () => {
 
 describe('UT-7287 hideVolumeBox は外接矩形 × 底面〜上面の箱、effectiveFovDeg は縦と横の小さいほうを返し不正な値を 90°・縦横比 1 として扱う', () => {
   it('UT-7287 a. hideVolumeBox', () => {
-    expect(hideVolumeBox({ vertices: [[0, 0], [4, 0], [4, 2], [1, 3]], bottom: -1, top: 5 })).toEqual({ min: [0, 0, -1], max: [4, 3, 5] });
+    expect(hideVolumeBox({ ...P0, vertices: [[0, 0], [4, 0], [4, 2], [1, 3]], bottom: -1, top: 5 })).toEqual({ min: [0, 0, -1], max: [4, 3, 5] });
   });
   it('UT-7287 b. 縦と横の小さいほう', () => {
     expect(effectiveFovDeg(60, 2)).toBeCloseTo(60, 9);
@@ -440,5 +444,103 @@ describe('UT-7288 hideViewpoint は箱の中心を注視点に、今の視点の
     const v = hideViewpoint(B, { ...cam, orthoMpp: 0.2 }, 2);
     expect(v.camera).not.toHaveProperty('orthoMpp');
     close(v.camera.position, hideViewpoint(B, cam, 2).camera.position);
+  });
+});
+
+// ---- 形の表と判定・視点の箱(詳細設計 §62.25.4。hide-volume-7.yml の UT-8638〜UT-8640) ----
+
+const LOCAL_A: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [2, 0],
+  [2, 1],
+  [0, 1],
+];
+const A: HideShape = { origin: [1000.5, 2000.25, 50.75], orientationDeg: [0, 0, 90], vertices: LOCAL_A, bottom: 0, top: 3 };
+const B: HideShape = { origin: [10, 20, 5], orientationDeg: [90, 0, 0], vertices: LOCAL_A, bottom: 0, top: 3 };
+const A0: HideShape = { ...A, orientationDeg: [0, 0, 0] };
+
+describe('UT-8638 HIDE_TABLE_WIDTH・packHideTable の写像の列・hideOrigin は写した頂点の最小を切り下げる', () => {
+  it('a〜d', () => {
+    expect(HIDE_TABLE_WIDTH).toBe(69);
+    expect(hideOrigin([A])).toEqual([999, 2000, 50]);
+    expect(hideOrigin([B])).toEqual([10, 17, 5]);
+    const t = packHideTable([A], [999, 2000, 50]);
+    const px = (col: number) => Array.from(t.slice(col * 4, col * 4 + 4));
+    expect([px(0), px(1), px(2), px(3)]).toEqual([
+      [0, 0, 0, 0],
+      [2, 0, 0, 0],
+      [2, 1, 0, 0],
+      [0, 1, 0, 0],
+    ]);
+    expect(px(64)).toEqual([0, 0, 2, 1]);
+    expect(px(65)).toEqual([0, 3, 4, 0]);
+    const close = (got: number[], want: number[]): void => got.forEach((v, i) => expect(Math.abs(v - want[i]!)).toBeLessThanOrEqual(1e-6));
+    close(px(66), [0, 1, 0, 1.5]);
+    close(px(67), [-1, 0, 0, 0.25]);
+    close(px(68), [0, 0, 1, 0.75]);
+    expect(hideOrigin([A0])).toEqual([1000, 2000, 50]);
+  });
+});
+
+describe('UT-8639 shapeContains は局所へ戻して傾けた形の内外を決め、遠い基準の点でも 1e-4 m を分け、svHidden は写像の 3 列で差を戻してから判定する', () => {
+  it('a. 傾けた形', () => {
+    const pts: Vec3[] = [
+      [11, 18.5, 5.5],
+      [11, 18.5, 6.5],
+      [11, 16.5, 5.5],
+      [11, 20.5, 5.5],
+      [10.5, 18.5, 5.5],
+    ];
+    expect(pts.map((p) => shapeContains(B, p))).toEqual([true, false, false, false, true]);
+  });
+  it('b. 遠い基準の点', () => {
+    const far: HideShape = { origin: [123456.7, 765432.1, 80], orientationDeg: [0, 0, 30], vertices: [[0, 0], [2, 0], [2, 2], [0, 2]], bottom: 0, top: 1 };
+    const site = (q: Vec3): Vec3 => {
+      const c = Math.cos(Math.PI / 6);
+      const sn = Math.sin(Math.PI / 6);
+      return [123456.7 + c * q[0] - sn * q[1], 765432.1 + sn * q[0] + c * q[1], 80 + q[2]];
+    };
+    expect(shapeContains(far, site([1, 1.9999, 0.5]))).toBe(true);
+    expect(shapeContains(far, site([1, 2.0001, 0.5]))).toBe(false);
+  });
+  it('c. 頂点シェーダの原文', () => {
+    const src = CLOUD_VERTEX_SHADER;
+    const body = /bool svHidden\(vec3 p\) \{[\s\S]*?\n\}/.exec(src)![0];
+    const order = ['svHideTexel(66, i)', 'svHideTexel(67, i)', 'svHideTexel(68, i)', 'vec3 d = p - vec3(m0.w, m1.w, m2.w);', 'dot(m0.xyz, d), dot(m1.xyz, d), dot(m2.xyz, d)', 'q.z < h.x || q.z > h.y', 'q.x < b.x || q.y < b.y', 'inside = !inside'];
+    const at = order.map((t) => body.indexOf(t));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((x, y) => x - y)).toEqual(at);
+    expect(body).not.toMatch(/dot\(m\d\.xyz, p\)/);
+  });
+});
+
+describe('UT-8640 hiddenByShapes は列ごとに前処理を控え、isPointHiddenFixed は傾けた立体に効き、hideVolumeBox は写した頂点を包む', () => {
+  it('a. 2 点目以降で三角関数を求めない', () => {
+    const list = [B];
+    const sin = vi.spyOn(Math, 'sin');
+    const cos = vi.spyOn(Math, 'cos');
+    hiddenByShapes(list, [11, 18.5, 5.5]);
+    const n = sin.mock.calls.length + cos.mock.calls.length;
+    for (let i = 0; i < 999; i++) hiddenByShapes(list, [11, 18 + i / 1000, 5.5]);
+    expect(sin.mock.calls.length + cos.mock.calls.length).toBe(n);
+    sin.mockRestore();
+    cos.mockRestore();
+  });
+  it('b. 別の列では求め直す', () => {
+    const B0: HideShape = { ...B, orientationDeg: [0, 0, 0] };
+    expect(hiddenByShapes([B], [11, 20.5, 5.5])).toBe(false);
+    expect(hiddenByShapes([B0], [11, 20.5, 5.5])).toBe(true);
+  });
+  it('c. isPointHiddenFixed', () => {
+    expect(isPointHiddenFixed([11, 18.5, 5.5], [B])).toBe(true);
+  });
+  it('d. hideVolumeBox', () => {
+    const close = (got: readonly number[], want: readonly number[]): void => got.forEach((v, i) => expect(Math.abs(v - want[i]!)).toBeLessThanOrEqual(1e-9));
+    const b = hideVolumeBox(B);
+    close(b.min, [10, 17, 5]);
+    close(b.max, [12, 20, 6]);
+    const a = hideVolumeBox(A0);
+    close(a.min, [1000.5, 2000.25, 50.75]);
+    close(a.max, [1002.5, 2001.25, 53.75]);
   });
 });

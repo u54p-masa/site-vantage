@@ -9,8 +9,15 @@ import type { IndexRunInput, IndexRunOutcome, IndexRunProgress } from '../../../
 import type { OccupancyIndex } from '../../../src/renderer/physics/occupancy-index.ts';
 import { ModelPhysicsService, type PhysicsLayerPort, type PhysicsRow } from '../../../src/renderer/services/model-physics.service.ts';
 import { mergeSettings } from '../../../src/renderer/services/settings.service.ts';
+import { startContactRule } from '../../../src/renderer/physics/sweep.ts';
 import type { HideShape } from '../../../src/renderer/view/hide-volume.ts';
 import { BOX, FLOOR, FakeShape, ID, makeIndex, modelM, wallX } from '../physics/physics-fakes.ts';
+
+// 規則 B を作った回数を数えるため、startContactRule を本物へ素通しする spy に包む(UT-7710・UT-7711)。
+vi.mock('../../../src/renderer/physics/sweep.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/renderer/physics/sweep.ts')>();
+  return { ...actual, startContactRule: vi.fn(actual.startContactRule) };
+});
 
 const CLOUD: PhysicsKeyCloud = { datasetId: 1, points: 10, boundingBox: { min: [0, 0, 0], max: [1, 1, 1] }, firstChunkSize: 22, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], visibilityFirstChunkSize: null };
 
@@ -319,7 +326,7 @@ describe('UT-7039 箱・サイト・点群・スペースクリア・場面の�
     await flush();
     expect(h.run).toHaveBeenCalledTimes(2);
     await h.finish();
-    h.hide.set([{ vertices: [[0, 0], [1, 0], [1, 1]], bottom: 0, top: 1 }]);
+    h.hide.set([{ origin: [0, 0, 0], orientationDeg: [0, 0, 0], vertices: [[0, 0], [1, 0], [1, 1]], bottom: 0, top: 1 }]);
     h.service.refresh();
     await flush();
     expect(h.run).toHaveBeenCalledTimes(3);
@@ -794,5 +801,113 @@ describe('UT-7096 setTuning はタイルの一辺と塊の大きさを項目ご�
     h.site.set({ handle: 3, instanceId: 'i1', siteId: 7 });
     await h.ready();
     expect(h.pending[0]!.input.tileM).toBe(2);
+  });
+});
+
+// ---- 規則 B の持ち方(単体試験仕様 test-unit/model-physics-5.yml) ----
+
+describe('UT-7710 移動・回転の dragBegin で規則 B を 1 回作って dragMove に渡し、作れなかった・索引の入れ替え・設定の変更ではその回の from で作り直し、尺度では作らず、dragEnd で捨てる', () => {
+  /** 床と、A(z 0.02)の +x の側面から 0.01 の 1 点(z 0.3)。 */
+  const NEAR: Vec3[] = [...FLOOR, [0.26, 0, 0.3]];
+  const rules = vi.mocked(startContactRule);
+  const setup = async () => {
+    const h = harness({ points: NEAR });
+    await h.ready();
+    rules.mockClear();
+    return h;
+  };
+  it('a. dragBegin(X) で 1 回作り、2 回目の dragMove も始めの d0 で (−0.002, 0, 0.02) へ通る', async () => {
+    const h = await setup();
+    h.service.dragBegin('A', 'x');
+    expect(rules).toHaveBeenCalledTimes(1);
+    h.service.dragMove('A', at([0, 0, 0.02]), at([-0.005, 0, 0.02]));
+    const r = h.service.dragMove('A', at([-0.005, 0, 0.02]), at([-0.002, 0, 0.02]))!;
+    expect(rules).toHaveBeenCalledTimes(1);
+    r.position!.forEach((v, a) => expect(v).toBeCloseTo([-0.002, 0, 0.02][a]!, 6));
+  });
+  it('b. dragBegin(rotate) → dragMove 2 回でも 1 回', async () => {
+    const h = await setup();
+    h.service.dragBegin('A', null, 'rotate');
+    h.service.dragMove('A', at([0, 0, 0.02]), at([0, 0, 0.02]));
+    h.service.dragMove('A', at([0, 0, 0.02]), at([0, 0, 0.02]));
+    expect(rules).toHaveBeenCalledTimes(1);
+  });
+  it('c. 形がまだ無い間の dragBegin では作らず、最初の dragMove で 1 回、2 回目は増えない', async () => {
+    const h = await setup();
+    h.flags.buildNull = true;
+    h.service.shapeChanged('A');
+    h.service.dragBegin('A', 'x');
+    expect(rules).toHaveBeenCalledTimes(0);
+    h.flags.buildNull = false;
+    h.service.shapeChanged('A');
+    h.service.dragMove('A', at([0, 0, 0.02]), at([-0.005, 0, 0.02]));
+    expect(rules).toHaveBeenCalledTimes(1);
+    h.service.dragMove('A', at([-0.005, 0, 0.02]), at([-0.002, 0, 0.02]));
+    expect(rules).toHaveBeenCalledTimes(1);
+  });
+  it('d. 途中で新しい索引へ入れ替えると次の dragMove で 1 回増える', async () => {
+    const h = await setup();
+    h.service.dragBegin('A', 'x');
+    h.service.dragMove('A', at([0, 0, 0.02]), at([-0.005, 0, 0.02]));
+    h.service.rebuild();
+    await flush();
+    await h.finish();
+    expect(rules).toHaveBeenCalledTimes(1);
+    h.service.dragMove('A', at([-0.005, 0, 0.02]), at([-0.002, 0, 0.02]));
+    expect(rules).toHaveBeenCalledTimes(2);
+  });
+  it('e. 途中で setSetting({ clearance: 0.03 }) すると次の dragMove で 1 回増える', async () => {
+    const h = await setup();
+    h.service.dragBegin('A', 'x');
+    h.service.dragMove('A', at([0, 0, 0.02]), at([-0.005, 0, 0.02]));
+    h.service.setSetting({ clearance: 0.03 });
+    h.service.dragMove('A', at([-0.005, 0, 0.02]), at([-0.002, 0, 0.02]));
+    expect(rules).toHaveBeenCalledTimes(2);
+  });
+  it('f. dragBegin(scale) と尺度の dragMove では作らない', async () => {
+    const h = await setup();
+    h.service.dragBegin('A', null, 'scale');
+    h.service.dragMove('A', at([0, 0, 0.02]), at([0, 0, 0.02]));
+    expect(rules).toHaveBeenCalledTimes(0);
+  });
+  it('g. dragEnd の後の dragBegin(X) は前の規則を使わず 1 回増える', async () => {
+    const h = await setup();
+    h.service.dragBegin('A', 'x');
+    h.service.dragMove('A', at([0, 0, 0.02]), at([-0.005, 0, 0.02]));
+    h.service.dragEnd('A', false);
+    h.service.dragBegin('A', 'x');
+    expect(rules).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('UT-7711 規則 B を作り直すかの分岐: 持っていない・索引が違う・設定の値が違う・どれも同じ', () => {
+  const NEAR: Vec3[] = [...FLOOR, [0.26, 0, 0.3]];
+  const rules = vi.mocked(startContactRule);
+  const begin = async () => {
+    const h = harness({ points: NEAR });
+    await h.ready();
+    h.service.dragBegin('A', 'x');
+    rules.mockClear();
+    return h;
+  };
+  const step = (h: ReturnType<typeof harness>) => h.service.dragMove('A', at([0, 0, 0.02]), at([-0.005, 0, 0.02]));
+  it('a. 何も替えなければ作り直さない', async () => {
+    const h = await begin();
+    step(h);
+    expect(rules).toHaveBeenCalledTimes(0);
+  });
+  it('b. clearance を同じ値 0.02 にしても作り直さない', async () => {
+    const h = await begin();
+    h.service.setSetting({ clearance: 0.02 });
+    step(h);
+    expect(rules).toHaveBeenCalledTimes(0);
+  });
+  it('c. targets を { cloud: true, models: false } にすると作り直し、d. その直後の dragMove では作り直さない', async () => {
+    const h = await begin();
+    h.service.setSetting({ targets: { cloud: true, models: false } });
+    step(h);
+    expect(rules).toHaveBeenCalledTimes(1);
+    step(h);
+    expect(rules).toHaveBeenCalledTimes(1);
   });
 });

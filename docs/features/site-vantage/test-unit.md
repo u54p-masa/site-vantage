@@ -1,7 +1,7 @@
 ---
 feature: site-vantage
 title: SiteVantage — IVION のサイトの点群表示
-updated: 2026-11-07
+updated: 2026-11-15
 ---
 
 # 単体試験仕様書 — SiteVantage — IVION のサイトの点群表示
@@ -44,11 +44,12 @@ updated: 2026-11-07
 - タイル化メッシュ(パーツ `mesh-tiled-*.yml`): 分け方は詳細設計 §19.11 に従う。格子の式(`shared/tile-grid.ts` と `tests/tile_grid.py`)は `tests/vectors/tile-grid.json` を両側で読む。待ち行列は IO の無い `TileScheduler` に出来事の列を渡して試す。精度(継ぎ目の隙間と重なり・芯の外の頂点・粗さの段・範囲全体の距離と膜と表裏)は合成の大きな部屋(§19.8)を 4 タイルで面張りし、要件 §4.18.5 の合格線と比べる。
 - 部材の残りの点群のオブジェクト化(パーツ `bim-residual*.yml`): 分け方は詳細設計 §20.11 に従う。TS と Python に 2 つある GLB と印のファイルの読み(`inspectGlb`・`parseMarks` と `objfiles.py`)は `inference/tests/vectors/bim-object-files.json` を、点群の奥行きの格子(メッシュ化の `mesh-depth.ts` と `objview.py`)は `bim-object-depth.json` を両側で読んでずれを見る。精度(外接箱 ±2 cm・接触面 5 mm・体積 ±5%)は箱 A・B・C を足した間隔 5 mm の合成の部屋(§20.8)を、真の要素を部材として渡してラベルありとなしで流し、`score_objects` で数える。孫の時間切れは上限を短くした条件で見る。
 - CAD 変換の部品(パーツ `cad-convert*.yml`。UT-7120〜7176・UT-7177〜7186・UT-W3025〜3040): 分け方は詳細設計 §67.13 に従う。main は偽の spawn と実際の一時フォルダ、アプリの終了(UT-7182〜7184・UT-W3036・W3037・W3040)は終わらない偽の子と `killCadChild` の記録、`main.ts` の `before-quit` は原文の照合で見る。配置 1 回につき変換 1 回と属性編集のプレビュー(UT-7177〜7180・UT-W3038・W3039)は偽の `ModelLoader`・偽のカタログ・偽の置き場で、札の層(UT-7181)は `viewport.ts` の原文で、変換を始めた回数(UT-7186)は `CadStatusService` を直に作って見る。`place-dialog.ts`・`model-preview.ts` は `renderer/app/**` の除外どおり分母に数えない。ノードとメッシュの名前(UT-7185)は pytest で製品名を付けた STEP を変換して見る。
-- 3D モデルの簡易物理(パーツ `model-physics*.yml`。UT-7000〜UT-7099): 分け方は詳細設計 §65.19 に従う。索引の方式 `bitmap` の追加分(パーツ `model-physics-3.yml`。UT-7061〜)は、`cellBlock`・`bits` を手で組んだ索引(パーツ冒頭の B1・B2)で問い合わせを見て、期待のボクセルの中心と上面は格子の原点とボクセルの番号から手計算し本体の式を通さない。`points` の振る舞いは既存のケース(UT-7000〜UT-7060)が固定する。
+- 3D モデルの簡易物理(パーツ `model-physics*.yml`。UT-7000〜UT-7099・UT-7700〜UT-7749): 分け方は詳細設計 §65.19 に従う。支持面の走査・足元の除く領域・規則 B の使い回し(パーツ `model-physics-5.yml`。UT-7700〜)は、柱と鍵を手で組んだ入力で境(柱の境・窓の幅・除く領域の z の境)を値で見て、積み重ねの絞りは試験の中に置く絞らない参照の実装との一致で見る。索引の方式 `bitmap` の追加分(パーツ `model-physics-3.yml`。UT-7061〜)は、`cellBlock`・`bits` を手で組んだ索引(パーツ冒頭の B1・B2)で問い合わせを見て、期待のボクセルの中心と上面は格子の原点とボクセルの番号から手計算し本体の式を通さない。`points` の振る舞いは既存のケース(UT-7000〜UT-7060)が固定する。
 - 簡易物理のタイル単位の構築と塊の読み書き(パーツ `model-physics-4.yml`。UT-7078〜UT-7099): タイルの経路は共通のタイル T(パーツ冒頭)と小さな tileM で通し、1 タイルと複数タイルで作った索引の一致で固定する。1 GiB の上限は長さの数だけで確かめ(置き場の 1 GiB 超は疎なファイル)、1 GiB のバイト列を作らない。既存の構築のケースは外接箱全体を覆う 1 タイルで流す。
 - スペースクリアのセッション(パーツ `hide-volume-2.yml`・`hide-volume-3.yml`。UT-7200〜UT-7249): 分け方は詳細設計 §62.12 の 7 区分に従う。幾何(角・頂点・高さ・ポリゴン化・移動と回転)の期待の座標は手計算の小さな矩形と多角形で決め、本体の式を通さない。持ち手は偽の口・偽のカメラ・実物の `TransformGizmo` で、ハンドルの層は WebGL を持たない Scene の上で試す。再配置の期待の値は回してから基準点を求め直す手順(詳細設計 §62.17.3)を手計算で当てる(3D モデルの再配置の式はその機能のケースが固定する)。
 - スペースクリアを mmview2 に揃えた分(パーツ `hide-volume-5.yml`・`hide-volume-6.yml`。UT-7280〜UT-7299・UT-7450〜UT-7499): 分け方は詳細設計 §62.12 の帯の表に従う。振る舞いが変わった既存のケースは同じ ID のまま期待を直し、撤去した口(2D フロアマップの立体・選んだ立体・球の寄せ方・調停の `step` の流用)のケースは obsolete にする。ツールチップの部品は偽の時計と DOM で待ちと猶予を見て、置き方は純関数 `placeSvTooltip` で見る。吹き出しの見え方は E2E に任せる。
 - スペースクリアの塗り(パーツ `hide-volume-4.yml`。UT-7250〜UT-7279): 分け方は詳細設計 §62.24.11 に従う。面の頂点・UV・面積は手計算の正方形・長方形・L 字で決め、本体の式を通さない。縞の描き方は偽の描く口で呼んだ順を見て、画素の色・継ぎ目・隠れの見え方は E2E に任せる。層の塗りは WebGL を持たない Scene の上の実物の層で、メッシュの参照と `dispose` の呼び出しで使い回しを見る。
+- スペースクリアの立体の向き(パーツ `hide-volume-7.yml`。UT-8630〜UT-8649): 分け方は詳細設計 §62.25.10 に従う。角・写像・回転の期待の値は、軸まわりの 90° と 30° のように手で書ける行列から求め、本体の換算を通さない。基準の点を遠くに置いた点(10 万 m 台)で写像の往復と内外の判定の桁を見る。他のスペースクリアのパーツは、姿勢を書かない形を基準の点 (0, 0, 0)・向き 0(局所 = サイト)として読み、向きを持つ前の期待の値をそのまま使う。
 - 層の分担: 単体試験は画面を持たない判定を持つ。実 IVION との接続、OS の暗号化、実際の描画と操作感、部品の見た目、性能は機能試験と総合試験が持つ。
 
 対象から除くモジュールと理由は次のとおり。
@@ -78,6 +79,6 @@ updated: 2026-11-07
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-09(タスク [20261109-site-vantage-hide-volume-mmview2-parity](../../tasks/done/20261109-site-vantage-hide-volume-mmview2-parity.md))。新規 hide-volume-5.yml・hide-volume-6.yml の 51 件・hide-volume〜4.yml で期待を直したケース・原文照合を直した UT-7652・UT-130 ほか計 115 件を実施
-- 合否集計: pass 110 / fail 0 / blocked 0 / obsolete 5(UT-6861・6862・6865・6868・7235)。scoped 27 ファイル 731 件 pass。全件 7,353 件中 7,343 件 pass、落ちた 10 件は対象外のタイムアウトで単独の再実行で pass
-- 注記: カバレッジは shared/hide-volume.ts の分岐 98.91(91/92、parseVolumes の配列でない入力の枝)が 100 未達(results の common_causes[9])。他の目標は達成。npm ci・build・pytest は対象外
+- 最終実施: 2026-11-16(タスク [20261115-site-vantage-hide-volume-orientation](../../tasks/doing/20261115-site-vantage-hide-volume-orientation.md))。UT-8630〜8649 ほか計 97 件を実施(絞り込みの回)
+- 合否集計: pass 96 / fail 1(UT-7486)/ blocked 0。既存 UT-6864 も fail に戻した(両方 mmview2 の beforePlace・placed の文の差で本タスク外)。全体の実行は未実施
+- 注記: hide-volume・hide-volume-pose・session・fill は分岐 100、handles 96.0(264/275)。このタスクの差分内の未到達は handles の `if (offset !== null)` の偽 1 か所

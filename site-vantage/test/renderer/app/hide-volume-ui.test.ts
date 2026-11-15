@@ -10,6 +10,9 @@ import { M3D_ICONS, circlePath } from '../../../src/renderer/app/model3d/model3d
 const vol = (id: string, name: string): HideVolume => ({
   id,
   name,
+  version: 2,
+  origin: [0, 0, 0],
+  orientationDeg: [0, 0, 0],
   shape: 'polygon',
   vertices: [
     [0, 0],

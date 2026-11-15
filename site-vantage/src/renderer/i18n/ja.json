@@ -132,6 +132,7 @@
     "lockTop": "トップビューに固定",
     "lockBottom": "ボトムビューに固定",
     "lockSide": "サイドビューに固定(Z 軸の周りに回る)",
+    "lockBird": "バードビューに固定(Z 軸の周りに回る)",
     "orientTop": "トップビュー",
     "orientBottom": "ボトムビュー",
     "orientSide": "サイドビュー",
@@ -148,7 +149,8 @@
       "bird": "バード",
       "lockTop": "トップ固定",
       "lockBottom": "ボトム固定",
-      "lockSide": "サイド固定"
+      "lockSide": "サイド固定",
+      "lockBird": "バード固定"
     },
     "orbitMode": "オービット",
     "separator": "・"
@@ -2743,8 +2745,6 @@
       },
       "reason": {
         "notPlaced": "形を置くと選べます",
-        "horizontalOnly": "水平の回転だけができます",
-        "alwaysLevel": "スペースクリアはいつも水平です",
         "selectPoint": "点を選んでください",
         "minVertices": "頂点は 3 個より少なくできません",
         "invalidShape": "形が条件を満たしていません"

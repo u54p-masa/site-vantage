@@ -1,4 +1,4 @@
-<!-- detailed-design.md のパーツ(§62.24〜 スペースクリアの塗り)。節番号(§)は通し番号。§62.1〜§62.14 は hide-volume.md、§62.15〜§62.23 は hide-volume-session.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§62.24〜 スペースクリアの塗り)。節番号(§)は通し番号。§62.1〜§62.14 は hide-volume.md、§62.15〜§62.23 は hide-volume-session.md、§62.25 は hide-volume-orientation.md。目次: ../detailed-design.md -->
 
 ### 62.24. 塗り(縞の面と塗る範囲)
 
@@ -38,21 +38,21 @@
 
 #### 62.24.3. 面の幾何(`hide-volume-fill.ts`)
 
-`hideFillFaces(item, mode, origin)` は描く項目(§62.14.2 の `HideOutlineItem`)1 つから、底面・上面・側面ごとの三角形の頂点(原点からの相対 m の xyz)と UV の配列 `HideFillArrays`(`positions`・`uvs` の `Float32Array`。添字なし)を返す。返す形は `HideFillFaces` = `{ bottom, top, sides }`(どれも `HideFillArrays` か null)と側面の枚数 `sideCount`。
+`hideFillFaces(item, mode, origin)` は描く項目(§62.14.2 の `HideOutlineItem`)1 つから、底面・上面・側面ごとの三角形の頂点(原点からの相対 m の xyz)と UV の配列 `HideFillArrays`(`positions`・`uvs` の `Float32Array`。添字なし)を返す。返す形は `HideFillFaces` = `{ bottom, top, sides }`(どれも `HideFillArrays` か null)と側面の枚数 `sideCount`。面は局所の値で作り、頂点だけを `hideLocalToSite` で倍精度に写してから原点を引く(§62.25.6)。UV は局所の値から求めるので、傾けた面でも縞の幅は変わらない。
 
 | 面 | 作る条件 | 頂点 | UV |
 |---|---|---|---|
-| 底面 | 頂点が 3 個以上 | 多角形を `ShapeUtils.triangulateShape` で三角形に分け、z = `bottom` に置く(凹形はへこみを塗らない) | サイトの X・Y から `hideStripeAnchor(origin)` を引いた m |
-| 上面 | 底面の条件に加えて `mode` が `'all'` で `top > bottom`(`hideOutlineHasTop`) | 底面と同じ三角形を z = `top` に置く | 底面と同じ(縞が底面の真上にそろう) |
-| 側面 | 上面と同じ | `hideSideFaces` の長方形(辺ごとに三角形 2 枚)を 1 つの配列にまとめる | u = 周に沿った長さ、v = 底面からの高さ(m) |
+| 底面 | 頂点が 3 個以上 | 局所の多角形を `ShapeUtils.triangulateShape` で三角形に分け、局所の z = `bottom` に置く(凹形はへこみを塗らない) | 局所の x・y に、基準の点の x・y から `hideStripeAnchor(基準の点)` を引いた値を足した m |
+| 上面 | 底面の条件に加えて `mode` が `'all'` で `top > bottom`(`hideOutlineHasTop`) | 底面と同じ三角形を局所の z = `top` に置く | 底面と同じ(縞が底面の真上にそろう) |
+| 側面 | 上面と同じ | `hideSideFaces` の長方形(辺ごとに三角形 2 枚)を 1 つの配列にまとめる | u = 周に沿った長さ、v = 底面からの局所 Z の高さ(m) |
 
 - 頂点が `HIDE_MAX_VERTICES` を超える分は捨てる(`hideOutlineSegments`・`packHideTable` と同じ)。自己交差・面積 0 の多角形は分割の結果に任せ、例外にしない。三角形が 0 枚なら底面と上面は null。
-- `hideStripeAnchor(origin)` は原点の X・Y をそれぞれ `HIDE_FILL_TILE_M` の倍数へ切り下げた点。UV は倍精度で `(x − anchor)` を求めてから単精度に入れる。縞の位相がサイト座標だけで決まるので、遠くに立体を足して群の原点が変わっても縞は動かず、隣り合う立体の縞も同じ格子に乗る。サイト座標をそのまま UV にしない理由は §62.14.2 の原点と同じ(単精度の桁落ち)。
-- `hideSideFaces(vertices, bottom, top)` → `{ positions, uvs, count }`(xyz はサイト座標。`hideFillFaces` が原点を引く):
+- `hideStripeAnchor(p)` は点の X・Y をそれぞれ `HIDE_FILL_TILE_M` の倍数へ切り下げた点。底面と上面の UV は倍精度で `(基準の点 − anchor) + 局所の値` を求めてから単精度に入れる。縞の位相は立体の姿勢と形だけで決まるので、群の原点が変わっても縞は動かない。回していない立体ではサイトの X・Y を `HIDE_FILL_TILE_M` で割った余りと同じ位相になり、隣り合う立体の縞も同じ格子に乗る。サイト座標をそのまま UV にしない理由は §62.14.2 の原点と同じ(単精度の桁落ち)。
+- `hideSideFaces(vertices, bottom, top)` → `{ positions, uvs, count }`(xyz は局所の値。`hideFillFaces` が写して原点を引く):
   - 閉じた多角形の辺 i → i + 1 ごとに縦の長方形を立てる。辺の始点の u は前の辺の長さの和、終点は始点に辺の長さを足した値。最後の辺の終点は周の長さになり、最初の頂点の縦の辺だけで縞が食い違う(機能設計 §62.14.12 の継ぎ目)。
-  - 上から見て時計回り(`ShapeUtils.isClockWise`)なら u の符号を反転する。外から見て u がいつも右へ増え、頂点の巡る向きによらず縞が同じ向きに傾く。
+  - 局所 Z の正の側から見て時計回り(`ShapeUtils.isClockWise`)なら u の符号を反転する。外から見て u がいつも右へ増え、頂点の巡る向きによらず縞が同じ向きに傾く。
   - 長さ 0 の辺は面を作らず u も進めない。`count` は面を立てた辺の数で、検証を通った立体(§62.2)では頂点の数と同じ。凹形はへこみの辺にも面が立つ。
-- 縞の角度: テクスチャの帯は u + v が一定の向きで、u・v とも m に同じ `repeat` を当てるので、どの面の上でも 45 度・底面と同じ幅になる。側面の縞をサイトの X・Y に貼らない理由は機能設計 §62.14.12。
+- 縞の角度: テクスチャの帯は u + v が一定の向きで、u・v とも m に同じ `repeat` を当てるので、どの面の上でも 45 度・底面と同じ幅になる。側面の縞を底面と同じ局所の X・Y に貼らない理由は機能設計 §62.14.12。
 
 #### 62.24.4. 材質・描く順・深度
 
@@ -66,7 +66,7 @@
 
 - 状態: `HideVolumeLayerState` に `fill?: HideFillMode` を足す(無ければ `'bottom'`)。`hideOutlineItems` はこれを見ない。塗る対象は `hideOutlineItems` の項目全部(形状の表示が入っている立体・ホバーの立体・プレビュー。直している立体の保存した形は項目に入らないので塗られない)で、除去の入切とホバーでは塗りを変えない。
 - 置き場: 層の `group` の下に子の群(名前 `HIDE_FILL_GROUP_NAME` = `sv-hide-volume-fill`)を置き、塗りのメッシュはそこへ足す。枠線の作り直し(`update` の中の解放)は子の群に触らない。
-- 使い回し: 項目ごとに鍵 `[vertices, bottom, top, mode, origin, preview]` を作り、前の `update` と同じ鍵の項目はメッシュをそのまま使う。鍵が無くなった項目のメッシュは geometry を解放して外す(材質とテクスチャは残す)。ホバー・除去の入切の変化は鍵を変えないので面を作り直さない。原点が変わると全部の鍵が変わり、全部作り直す。
+- 使い回し: 項目ごとに鍵 `[基準の点, 向き, vertices, bottom, top, mode, origin, preview]` を作り、前の `update` と同じ鍵の項目はメッシュをそのまま使う。鍵が無くなった項目のメッシュは geometry を解放して外す(材質とテクスチャは残す)。ホバー・除去の入切の変化は鍵を変えないので面を作り直さない。原点が変わると全部の鍵が変わり、全部作り直す。
 - 1 項目のメッシュは底面・上面・側面の最大 3 つ(`hideFillFaces` が null の面は作らない)。側面を辺ごとのメッシュにしないのは、64 頂点の立体を多く塗ると描画の呼び出しが数千に増えるため。3 面を 1 つの geometry にしないのは、プレビューの上面だけを差し替える(§62.24.6)ため。
 - `update` の早い戻り(§62.14.6 の鍵が同じなら何もしない)の鍵に `mode` を足す。塗る範囲を替えると次の描画で描き直す(セッション中・ドラッグ中も)。
 - 群の `visible` は今どおり項目があるかで決める。項目が 0 個なら塗りのメッシュも持たない。
@@ -75,7 +75,7 @@
 #### 62.24.6. 高さのドラッグ中の上面
 
 - 水色の上面(機能設計 §62.14.10)は塗りの子の群に置く 1 つのメッシュ `#plainTop` で描く。材質は層に 1 つの `MeshBasicMaterial`(色 `HIDE_OUTLINE_COLOR`・不透明度 `HIDE_TOP_FACE_OPACITY` 0.3・`transparent` 真・`DoubleSide`・`depthTest` 真(`LessEqualDepth`)・`depthWrite` 偽・縞なし・`clippingPlanes` は枠線と同じ配列)で、`renderOrder` は `HIDE_FILL_RENDER_ORDER`。mmview2 の `createTopFace` と同じく点群・3D モデル・パノラマに隠れる。
-- geometry はプレビューの項目の底面の三角形(`hideFillFaces` の `bottom`)を上面の高さに置いたもので、プレビューの鍵が変わったときだけ作り直す。プレビューが無ければ持たない。
+- geometry はプレビューの項目の底面の三角形を局所の上面の高さに置いて写したもの(`hideFillFaces` の上面と同じ位置)で、プレビューの鍵が変わったときだけ作り直す。プレビューが無ければ持たない。
 - 口 `setTopFill(on)`: 高さのドラッグ中かを受け、`#plainTop` の `visible` を `on`、プレビューの縞の上面の `visible` を `!on` にする(全面のときに縞の上面の代わりに描く)。geometry は作り直さない。値は試験の口(§62.24.9)にも使う。
 - `viewport.ts` は描く前の同期(§62.14.7)で `setTopFill(input.topFill)` を呼ぶ。ドラッグの状態 `HideSessionInput.topFill` は signal でなく持ち手のフィールドなので、effect でなく描く直前に読む。
 - 水色の上面をハンドルの層に置かない: ハンドルの層は深度を比べずいつも手前に描くので、点群に隠れる見え方(機能設計 §62.14.10)にならない。塗りの層は同じ隠れ方・切り取り・描く順をすでに持つ。
@@ -100,7 +100,7 @@
 
 - `HideVolumeProbe.fill` = `HideFillProbe`(`shared/test-probe.ts`): `mode`(`HideFillMode`)と `faces` の列。`faces` は描く順の項目ごとに `{ id, preview, bottom, top, sides }`: `bottom` は底面の枚数(0 か 1)、`top` は `'none' \| 'stripe' \| 'plain'`(`'plain'` は高さのドラッグ中の水色の面)、`sides` は側面の枚数(`sideCount`)。
 - プレビューの `top`: `setTopFill` の値が真なら塗る範囲によらず `'plain'`(水色の上面を描くので)、偽なら縞の上面があれば `'stripe'`、無ければ `'none'`。プレビューでない項目は `'stripe'` か `'none'`。
-- 描かない立体を数えない: `hideFillClipped(item, planes)` がプライマリの切り取りの平面(`setView` の値)のどれか 1 枚の残さない側に、項目の底面と上面の頂点が全部入るときに真で、その項目を `faces` から除く。平面ごとに見るだけなので、角の外にかかる立体のように平面の交わりの外にあってどの 1 枚の外にも収まらない場合は数えたままになる(試験で使う切り取りは箱か奥行きの片側で、この差は出ない)。
+- 描かない立体を数えない: `hideFillClipped(item, planes)` がプライマリの切り取りの平面(`setView` の値)のどれか 1 枚の残さない側に、項目の底面と上面の頂点(写したサイト座標)が全部入るときに真で、その項目を `faces` から除く。平面ごとに見るだけなので、角の外にかかる立体のように平面の交わりの外にあってどの 1 枚の外にも収まらない場合は数えたままになる(試験で使う切り取りは箱か奥行きの片側で、この差は出ない)。
 - 口は層の `probeFill()` で、`viewport.ts` の `#probeHideVolume` が `fill` に入れる。`parseHideVolumeProbe` は `fill` の形・`mode` と `top` の名前・数の型を確かめ、合わなければ全体を null にする。縞の色そのものは口に出さず、E2E が描いた画素で見る(機能設計 §62.9)。
 
 #### 62.24.10. 境界と既知の制約

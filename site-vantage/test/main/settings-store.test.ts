@@ -31,7 +31,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320, rotation: 0 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 }, hideVolume: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom' } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, cropGizmo: false, cropMode: 'box', cropFloor: { floor: null, height: null }, cropDepth: { near: 0, far: 20 }, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT, modelPhysics: DEFAULT_MODEL_PHYSICS, physicsVoxels: [], panoAdjust: DEFAULT_PANO_ADJUST });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320, rotation: 0 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 }, hideVolume: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom' }, viewOps: { open: false, x: null, y: null } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, cropGizmo: false, cropMode: 'box', cropFloor: { floor: null, height: null }, cropDepth: { near: 0, far: 20 }, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT, modelPhysics: DEFAULT_MODEL_PHYSICS, physicsVoxels: [], panoAdjust: DEFAULT_PANO_ADJUST });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -958,5 +958,52 @@ describe('UT-7073 SettingsStore.patch の physicsVoxel は方式を行に書き�
     expect(s.settings.physicsVoxels).toEqual([{ instanceId: 'A', siteId: 1, voxel: 0.03 }]);
     expect(findPhysicsMode(s.settings.physicsVoxels, 'A', 1)).toBe('points');
     expect(findPhysicsVoxel(s.settings.physicsVoxels, 'A', 1)).toBe(0.03);
+  });
+});
+
+describe('UT-8637 SettingsStore は版の無い立体を読み替えた値で持って読んだだけでは書かず、設定を書いた時に全部の組の立体を version 2 で書く(詳細設計 §62.25.3)', () => {
+  const legacyRect = { id: 'r', name: '矩形', shape: 'rect', vertices: [[9, 19], [11, 19], [11, 21], [9, 21]], bottom: 3, top: 5, enabled: true };
+  const legacyPoly = { id: 'p', name: '多角形', shape: 'polygon', vertices: [[100, 200], [104, 200], [104, 201], [101, 201], [101, 203], [100, 203]], bottom: 1, top: 3, enabled: false };
+  const v2 = { id: 'v', name: '版2', version: 2, origin: [1, 2, 3], orientationDeg: [0, 0, 30], shape: 'rect', vertices: [[-1, -1], [1, -1], [1, 1], [-1, 1]], bottom: 0, top: 1, enabled: true };
+  const instances = [
+    { id: 'A', url: 'https://a.example', name: 'A' },
+    { id: 'B', url: 'https://b.example', name: 'B' },
+  ];
+  const seed = () =>
+    withFile({
+      version: SETTINGS_VERSION,
+      instances,
+      hideVolumes: [
+        { instanceId: 'A', siteId: 1, volumes: [legacyRect, legacyPoly] },
+        { instanceId: 'B', siteId: 2, volumes: [v2] },
+      ],
+    });
+  const expected = [
+    { instanceId: 'A', siteId: 1, volumes: [{ ...legacyRect, version: 2, origin: [10, 20, 3], orientationDeg: [0, 0, 0], vertices: [[-1, -1], [1, -1], [1, 1], [-1, 1]], bottom: 0, top: 2 }, { ...legacyPoly, version: 2, origin: [101.5, 201, 1], orientationDeg: [0, 0, 0], vertices: legacyPoly.vertices.map(([x, y]) => [x! - 101.5, y! - 201]), bottom: 0, top: 2 }] },
+    { instanceId: 'B', siteId: 2, volumes: [v2] },
+  ];
+  it('a・b. 読んだ値は版 2 で、ファイルは書かない', () => {
+    const d = seed();
+    const before = readFileSync(join(d, SETTINGS_FILE));
+    const s = new SettingsStore(d);
+    expect(s.settings.hideVolumes).toEqual(expected);
+    for (const row of s.settings.hideVolumes) for (const v of row.volumes) expect(v.version).toBe(2);
+    expect(readFileSync(join(d, SETTINGS_FILE)).equals(before)).toBe(true);
+  });
+  it('c. 立体と関係ない設定を書くと全部の組の立体が version 2 になり、ファイルの版は SETTINGS_VERSION', () => {
+    const d = seed();
+    new SettingsStore(d).patch({ pointSize: 3 });
+    const f = fileOf(d);
+    expect(f['hideVolumes']).toEqual(expected);
+    expect(f['version']).toBe(SETTINGS_VERSION);
+  });
+  it('d. 片方の組へ当てても両方の組が version 2', () => {
+    const d = seed();
+    new SettingsStore(d).patch({ hideVolume: { instanceId: 'B', siteId: 2, volumes: [{ ...v2, name: '改' } as never] } });
+    const rows = fileOf(d)['hideVolumes'] as { volumes: { version: number }[] }[];
+    expect(rows.flatMap((r) => r.volumes.map((v) => v.version))).toEqual([2, 2, 2]);
+  });
+  it('e. 版の無い立体を含む hideVolume を parseSettingsPatch は拒む', () => {
+    expect(parseSettingsPatch({ hideVolume: { instanceId: 'A', siteId: 1, volumes: [legacyRect] } })).toBeNull();
   });
 });

@@ -5,7 +5,7 @@
 // ドールハウス(詳細設計 §12.12.2)は、ノードごとの uNormals が真のとき視点の座標の法線とカメラから点への向き(平行投影は視線の向き)の内積が uBackfaceDot を超える点を描かない(IVION の camera normal filtering と同じ式)。拾う側も同じ条件を当てる(§12.12.3)。
 // 点の大きさ(詳細設計 §12.13)は固定 px か減衰(IVION の attenuated。幅 uAttenuatedSize m を 2〜50 px に挟む)。平行投影の減衰は奥行きで割らず、画面の 1 px の長さで点の画素数を求める(§53.11)。
 // 点の色と不透明度(詳細設計 §47.4。bundle-editor の cloud-material.ts と同じ): 共有の uColorMode が 1 ならノードの uDatasetColor の単色、2 なら共有の uMonoColor の単色(X-Ray)、0 なら頂点の色。uOpacity が 1 未満なら混ぜて描き深度を書かない。
-// スペースクリア(詳細設計 §62.5): 共有の形の表 uHideTable と個数 uHideCount、ノードの uHideMatrix(ノードの座標 → 表の原点からの相対のサイト座標)で、立体の中の点を描かない。
+// スペースクリア(詳細設計 §62.5・§62.25.4): 共有の形の表 uHideTable と個数 uHideCount、ノードの uHideMatrix(ノードの座標 → 表の原点からの相対のサイト座標)で、立体の中の点を描かない。
 import { Color, Matrix4, ShaderMaterial, Vector2, Vector4, type DataTexture, type IUniform } from 'three';
 import { DOLLHOUSE_BACKFACE_DOT } from './dollhouse-cull.ts';
 import { HIDE_MAX_VERTICES, HIDE_MAX_VOLUMES, HIDE_TABLE_HEIGHT, HIDE_TABLE_WIDTH, createHideTexture } from './hide-volume.ts';
@@ -114,10 +114,16 @@ varying vec3 vColor;
 vec4 svHideTexel(int col, int row) {
   return texture2D(uHideTable, (vec2(float(col), float(row)) + 0.5) / vec2(${HIDE_TABLE_WIDTH.toFixed(1)}, ${HIDE_TABLE_HEIGHT.toFixed(1)}));
 }
-// スペースクリア: 高さ → 外接矩形 → 偶奇の交差の数(hide-volume.ts の shapeContains と同じ順と式)。
-bool svHidden(vec3 q) {
+// スペースクリア: 写像の 3 行で p(表の原点からの相対)を局所の q へ戻してから、高さ → 外接矩形 → 偶奇の交差の数(hide-volume.ts の shapeContains と同じ順と式。詳細設計 §62.25.4)。
+// 基準の点との差を先に取ってから Rᵀ の行と内積を取る(大きな値に掛けてから引くと単精度の桁が落ちる)。
+bool svHidden(vec3 p) {
   for (int i = 0; i < ${HIDE_MAX_VOLUMES}; i++) {
     if (i >= uHideCount) break;
+    vec4 m0 = svHideTexel(${HIDE_MAX_VERTICES + 2}, i);
+    vec4 m1 = svHideTexel(${HIDE_MAX_VERTICES + 3}, i);
+    vec4 m2 = svHideTexel(${HIDE_MAX_VERTICES + 4}, i);
+    vec3 d = p - vec3(m0.w, m1.w, m2.w);
+    vec3 q = vec3(dot(m0.xyz, d), dot(m1.xyz, d), dot(m2.xyz, d));
     vec4 h = svHideTexel(${HIDE_MAX_VERTICES + 1}, i);
     if (q.z < h.x || q.z > h.y) continue;
     vec4 b = svHideTexel(${HIDE_MAX_VERTICES}, i);

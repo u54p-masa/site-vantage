@@ -1,10 +1,11 @@
 // 落とす(詳細設計 §65.10)。three も Angular も知らない。座標はすべて I(索引の原点 o からの相対・サイトの軸)。
-// 1. 始点(xy と走査の始まりの高さ H) 2. 足元の格子ごとの支持 3. 落差と接している格子の割合 4. 割合が足りなければ H を下げて探し直す 5. 落下先 6. 置いて確かめる(持ち上げ)。
+// 1. 始点(xy と走査の始まりの高さ H) 2. 足元の格子を柱に束ねる 3. 柱ごとの支持の鍵 4. 鍵を高い順に掃き、接している柱が要る数に届く最も高い支持 5. 落下先
+// 6. 置いて確かめる(足元の支持より上のまばらな点を数えずに、持ち上げ)。
 import type { Vec3 } from '../../shared/node-box.ts';
-import { type ContactCollect, type ContactModel, type ContactResult, type ContactSettings, type Quat, type ShapePort, isCounterpart, judgeContact } from './contact.ts';
-import { type FootCell, type HeightMap, baseCells, footCells } from './height-map.ts';
-import { type OccupancyIndex, columnTop, insideOrientedBox } from './occupancy-index.ts';
-import { PHYSICS_BISECT_STEPS, PHYSICS_DROP_ITER_MAX } from './physics-constants.ts';
+import { type CloudSkip, type ContactCollect, type ContactModel, type ContactResult, type ContactSettings, type Quat, type ShapePort, counterpartsInRange, judgeContact } from './contact.ts';
+import type { HeightMap } from './height-map.ts';
+import { type OccupancyIndex, forEachPointInBox, insideOrientedBox } from './occupancy-index.ts';
+import { PHYSICS_BISECT_STEPS, PHYSICS_SUPPORT_MIN_COLUMNS } from './physics-constants.ts';
 import type { FaceKind } from './surface-normal.ts';
 
 /** 落とすが読む設定(§65.2.1 の値。v は開いているサイトの値)。 */
@@ -48,7 +49,7 @@ export type DropKind = 'support' | 'fallback' | 'outside' | 'unsupported';
 export interface DropResult {
   readonly position: Vec3;
   readonly kind: DropKind;
-  /** 支持の割合(接している格子 ÷ 足元の下面の格子。support のときだけ。他は null)。 */
+  /** 支持の割合(窓に鍵を持つ下面の柱 ÷ 足元の下面の柱。support のときだけ。他は null)。 */
   readonly ratio: number | null;
   /** 置いた位置の当たり(接触点つき)。outside・unsupported では null。 */
   readonly contact: ContactResult | null;
@@ -95,62 +96,271 @@ export function dropStart(input: DropInput): { readonly x: number; readonly y: n
   }
 }
 
-/**
- * 足元の格子の柱の支持(§65.10 の 2)。H より下の最も高い代表点と、積み重ねなら相手のモデルへの真下のレイの、高いほう。
- * 代表点は離散なので、柱は格子の中心を囲む格子 1 つ分の矩形とする。
- */
-function supportAt(input: SettleInput, x: number, y: number, h: number): number | null {
-  const { index, settings, others, map } = input;
-  const half = map.spacing / 2;
-  let best: number | null = null;
-  if (settings.targets.cloud) best = columnTop(index, x - half, y - half, x + half, y + half, h);
-  if (settings.stack && settings.targets.models) {
-    for (const o of others) {
-      if (!isCounterpart(o)) continue;
-      const z = o.shape.raycastDown(o.pose, [x, y, h]);
-      if (z !== null && z < h && (best === null || z > best)) best = z;
-    }
-  }
-  return best;
+/** 支持の柱(足元の格子を一辺 max(格子の間隔, v) に束ねたもの。§65.10 の 2)。 */
+export interface SupportColumn {
+  /** 柱の番号(柱の格子の左下からの x・y の番号)。 */
+  readonly i: number;
+  readonly j: number;
+  /** 柱の中心(位置からの相対の xy)。 */
+  readonly x: number;
+  readonly y: number;
+  /** 柱の中の足元の格子の最も低い底の、最も低い格子からの高さ(0 以上)。柱の鍵 = 支持の高さ − off。 */
+  readonly off: number;
+  /** 足元の下面の格子を含むか(接している数に数える柱)。 */
+  readonly base: boolean;
+}
+
+/** 支持の柱の並び。 */
+export interface SupportColumns {
+  /** 柱の一辺 = max(底面の格子の間隔, v)。 */
+  readonly size: number;
+  /** 柱の格子の左下の角(位置からの相対の xy。高さマップの格子と同じ)と柱の格子の数。 */
+  readonly minX: number;
+  readonly minY: number;
+  readonly nx: number;
+  readonly ny: number;
+  /** 高さマップの格子の幅と奥行き(柱の格子の右端・上端はここで切る。足元の外の点を柱に入れない)。 */
+  readonly width: number;
+  readonly depth: number;
+  readonly columns: readonly SupportColumn[];
+  /** 足元の下面の柱の数。 */
+  readonly baseCount: number;
 }
 
 /**
- * 落とし直し(§65.10 の 2〜5)。xy と H から位置の z を決める。支持が無い・回数で決まらなければ落下先。
- * 足元の格子の柱は、底の最も低い格子を H に置いたときのその格子の底より下を探す。requireRatio が偽なら支持に要る割合を見ない。
+ * 足元の格子を一辺 max(格子の間隔, v) の重ならない柱に束ねる(§65.10 の 2。高さマップと同じ左下の角から切り、格子は中心の入る柱へ)。
+ * 代表点は v のボクセルに 1 つなので、柱を v より細くすると支持の無い柱が増えて接している割合が薄まる。格子の間隔が v 以上なら柱は格子そのもの。
+ */
+export function supportColumns(map: HeightMap, settings: Pick<DropSettings, 'voxel' | 'stepHeight'>): SupportColumns {
+  const size = Math.max(map.spacing, settings.voxel > 0 ? settings.voxel : 0);
+  const width = map.nx * map.spacing;
+  const depth = map.ny * map.spacing;
+  const ncx = Math.max(1, Math.ceil(width / size - 1e-9));
+  const ncy = Math.max(1, Math.ceil(depth / size - 1e-9));
+  const groups = new Map<number, { off: number; base: boolean; readonly i: number; readonly j: number }>();
+  for (let j = 0; j < map.ny; j++) {
+    for (let i = 0; i < map.nx; i++) {
+      const h = map.heights[i + map.nx * j]!;
+      if (Number.isNaN(h)) continue;
+      const ci = size === map.spacing ? i : Math.floor(((i + 0.5) * map.spacing) / size);
+      const cj = size === map.spacing ? j : Math.floor(((j + 0.5) * map.spacing) / size);
+      const key = ci + ncx * cj;
+      const off = h - map.lowest;
+      const base = h <= map.lowest + settings.stepHeight;
+      const g = groups.get(key);
+      if (g === undefined) groups.set(key, { off, base, i: ci, j: cj });
+      else {
+        g.off = Math.min(g.off, off);
+        g.base ||= base;
+      }
+    }
+  }
+  const columns: SupportColumn[] = [];
+  let baseCount = 0;
+  for (const g of [...groups.values()].sort((a, b) => a.j - b.j || a.i - b.i)) {
+    const x0 = g.i * size;
+    const y0 = g.j * size;
+    const x1 = Math.min((g.i + 1) * size, width);
+    const y1 = Math.min((g.j + 1) * size, depth);
+    columns.push({ i: g.i, j: g.j, x: map.minX + (x0 + x1) / 2, y: map.minY + (y0 + y1) / 2, off: g.off, base: g.base });
+    if (g.base) baseCount++;
+  }
+  return { size, minX: map.minX, minY: map.minY, nx: ncx, ny: ncy, width, depth, columns, baseCount };
+}
+
+/**
+ * 支持に要る柱の数(§65.10 の 4)。min(下面の柱の数, max(ceil(下面の柱の数 × 割合), PHYSICS_SUPPORT_MIN_COLUMNS))。
+ * 足元の下面の柱が下限より少なければその数(1・2 点の浮いた点で支えない。足元が 1 柱ならその 1 柱で乗る)。
+ */
+export function requiredColumns(baseCount: number, supportRatio: number): number {
+  if (baseCount <= 0) return 1;
+  let t = Math.ceil(baseCount * supportRatio);
+  // 割合 × 数の丸めで 1 つ多くならないように、t − 1 でも割合を満たすなら下げる(100 × 0.3 = 30.000000000000004 は 30 で足りる)。
+  while (t > 1 && (t - 1) / baseCount >= supportRatio) t--;
+  t = Math.max(1, t);
+  return Math.min(baseCount, Math.max(t, PHYSICS_SUPPORT_MIN_COLUMNS));
+}
+
+/** 積み重ねの相手を外接箱で絞るときの丸めの幅(m)。外接箱の境にちょうど載る面を外さない。 */
+const STACK_BOUNDS_EPS_M = 1e-6;
+/** bitmap の重なりの境の許し(m。occupancy-index.ts の columnTop と同じ値)。 */
+const BITMAP_BOUND_EPS = 1e-9;
+
+/**
+ * 柱ごとの支持の鍵(支持の高さ − 柱の off)と持ち主の柱を集める(§65.10 の 3)。柱の底は H + off で、それより下(未満)の支持だけを鍵にする。
+ * 点群は足元の矩形・柱の底の最大までの箱を 1 回だけ走査する。支持の高さは columnTop と同じく points は z、bitmap は球の頂(中心 + h√3)。
+ * 柱は点(bitmap は中心)の xy を足元の矩形へ寄せた位置で決め(左・下の境を含み右・上を含まない。最も外の線は端の柱)、寄せた量が h を超える点は捨てる。
+ * points は単精度の代表点と比べるので境と柱の底を単精度へ丸め、bitmap は columnTop と同じく倍精度で xy の箱(中心 ± h)が足元に掛かるボクセルを拾う。
+ * 積み重ねなら相手のモデルへ柱の中心から真下のレイを柱ごとに 1 本(答えの変わらない相手・柱には打たない)。
+ */
+export function supportKeys(input: SettleInput, cols: SupportColumns, x: number, y: number, hStart: number): { readonly keys: Float64Array; readonly owner: Int32Array } {
+  const { index, settings, others } = input;
+  const keys: number[] = [];
+  const owner: number[] = [];
+  const columns = cols.columns;
+  if (columns.length === 0) return { keys: new Float64Array(0), owner: new Int32Array(0) };
+  let topZ = -Infinity;
+  for (const c of columns) topZ = Math.max(topZ, hStart + c.off);
+  if (settings.targets.cloud) {
+    const { size, nx, ny } = cols;
+    const points = index.kind === 'points';
+    // points は単精度の代表点と比べるので、柱の格子の線と柱の底を単精度へ丸める(隣り合う柱で同じ値を使うので重なりも隙間も無い)。
+    const round = points ? Math.fround : (v: number): number => v;
+    const ox = x + cols.minX;
+    const oy = y + cols.minY;
+    const bx = Float64Array.from({ length: nx + 1 }, (_, i) => round(ox + Math.min(i * size, cols.width)));
+    const by = Float64Array.from({ length: ny + 1 }, (_, j) => round(oy + Math.min(j * size, cols.depth)));
+    const at = new Int32Array(nx * ny).fill(-1);
+    columns.forEach((c, k) => {
+      at[c.i + nx * c.j] = k;
+    });
+    const bottom = columns.map((c) => round(hStart + c.off));
+    const lineOf = (lines: Float64Array, n: number, o: number, v: number): number => {
+      let i = Math.floor((v - o) / size);
+      if (i < 0) i = 0;
+      if (i > n - 1) i = n - 1;
+      while (i > 0 && v < lines[i]!) i--;
+      while (i < n - 1 && v >= lines[i + 1]!) i++;
+      // 呼び手が v を [lines[0], lines[n]] に寄せてから呼ぶので、-1 には来ない(mmview2 と同じ形のまま残す)。
+      return v >= lines[i]! && (v < lines[i + 1]! || (i === n - 1 && v === lines[n]!)) ? i : /* v8 ignore next -- v は [lines[0], lines[n]] に寄せてある */ -1;
+    };
+    const x0 = bx[0]!;
+    const x1 = bx[nx]!;
+    const y0 = by[0]!;
+    const y1 = by[ny]!;
+    forEachPointInBox(index, { min: [x0, y0, index.grid.min[2]], max: [x1, y1, topZ] }, (px, py, pz, h) => {
+      // 足元の矩形へ寄せる。寄せた量が h を超える点は足元に掛からない(points は h 0 で、走査の箱の外の点は来ない)。
+      const e = h === 0 ? 0 : h + BITMAP_BOUND_EPS;
+      if (px + e < x0 || px - e > x1 || py + e < y0 || py - e > y1) return true;
+      const cx = px < x0 ? x0 : px > x1 ? x1 : px;
+      const cy = py < y0 ? y0 : py > y1 ? y1 : py;
+      const i = lineOf(bx, nx, ox, cx);
+      const j = i < 0 ? /* v8 ignore next -- cx は [x0, x1] に寄せてあり lineOf は -1 を返さない */ -1 : lineOf(by, ny, oy, cy);
+      /* v8 ignore next -- cy は [y0, y1] に寄せてあり lineOf は -1 を返さない */
+      if (j < 0) return true;
+      const k = at[i + nx * j]!;
+      if (k < 0) return true;
+      const support = h === 0 ? pz : pz + h * Math.sqrt(3);
+      if (support >= bottom[k]!) return true;
+      keys.push(support - columns[k]!.off);
+      owner.push(k);
+      return true;
+    });
+  }
+  if (settings.stack && settings.targets.models) {
+    // 当たり判定のモデルの相手と同じ絞り方(範囲と交わる相手)に、外接箱の xy が足元と重なり、底が柱の底の最大より下のものに限る。
+    // 柱ごとにも、柱の中心が外接箱の xy の外・外接箱の底が柱の底以上の相手には打たない(真下のレイは当たらないか、柱の底より下にならない。答えは同じ)。
+    const fx0 = x + cols.minX;
+    const fy0 = y + cols.minY;
+    const fx1 = fx0 + cols.width;
+    const fy1 = fy0 + cols.depth;
+    const E = STACK_BOUNDS_EPS_M;
+    const counterparts = counterpartsInRange(index, others).filter(({ bounds: b }) => b.min[0] - E <= fx1 && b.max[0] + E >= fx0 && b.min[1] - E <= fy1 && b.max[1] + E >= fy0 && b.min[2] - E < topZ);
+    columns.forEach((c, k) => {
+      const bottom = hStart + c.off;
+      const px = x + c.x;
+      const py = y + c.y;
+      let best: number | null = null;
+      for (const o of counterparts) {
+        const b = o.bounds;
+        if (px < b.min[0] - E || px > b.max[0] + E || py < b.min[1] - E || py > b.max[1] + E || b.min[2] - E >= bottom) continue;
+        const z = o.shape.raycastDown(o.pose, [px, py, bottom]);
+        if (z !== null && z < bottom && (best === null || z > best)) best = z;
+      }
+      if (best !== null) {
+        keys.push(best - c.off);
+        owner.push(k);
+      }
+    });
+  }
+  return { keys: Float64Array.from(keys), owner: Int32Array.from(owner) };
+}
+
+/** 支持の走査の答え: 底の最も低い格子の底を置く高さ(鍵)と、窓に鍵を持つ下面の柱の数。 */
+export interface SupportFound {
+  readonly anchor: number;
+  readonly touching: number;
+}
+
+/**
+ * 支持の高さを 1 回の走査で求める(§65.10 の 4。規則 ratio)。鍵を高い順に掃き、窓 [k − band, k] に鍵を持つ下面の柱(柱ごとに 1 と数える)が
+ * need 以上になる最も高い k を返す。無ければ null。「接している柱が足りなければその支持を飛ばして下を探す」を回数の上限なしで最後まで行ったのと同じ答え。
+ */
+export function sweepSupport(keys: Float64Array, owner: Int32Array, cols: Pick<SupportColumns, 'columns'>, band: number, need: number): SupportFound | null {
+  const n = keys.length;
+  if (n === 0) return null;
+  const order = new Uint32Array(n);
+  for (let i = 0; i < n; i++) order[i] = i;
+  order.sort((a, b) => keys[b]! - keys[a]! || a - b);
+  const inBand = new Int32Array(cols.columns.length);
+  let touching = 0;
+  let tail = 0;
+  for (let head = 0; head < n; head++) {
+    const a = keys[order[head]!]!;
+    // 窓 [a − band, a] に入る鍵を足す(差で比べる: a − k ≤ band)。
+    while (tail < n && a - keys[order[tail]!]! <= band) {
+      const k = owner[order[tail]!]!;
+      if (cols.columns[k]!.base && inBand[k]!++ === 0) touching++;
+      tail++;
+    }
+    if (touching >= need) return { anchor: a, touching };
+    // a の支持を飛ばす(同じ高さの別の柱の鍵は次の head で外れる)。
+    const k = owner[order[head]!]!;
+    if (cols.columns[k]!.base && --inBand[k]! === 0) touching--;
+  }
+  return null;
+}
+
+/** 規則 any(§65.10・§65.11 の段差の乗り越え): 全部の柱の鍵の最大(下面の柱かどうかを見ない)。接している柱の数は割合の報告のためだけに数える。鍵が無ければ null。 */
+export function highestSupport(keys: Float64Array, owner: Int32Array, cols: Pick<SupportColumns, 'columns'>, band: number): SupportFound | null {
+  if (keys.length === 0) return null;
+  let anchor = -Infinity;
+  for (let i = 0; i < keys.length; i++) if (keys[i]! > anchor) anchor = keys[i]!;
+  const seen = new Uint8Array(cols.columns.length);
+  let touching = 0;
+  for (let i = 0; i < keys.length; i++) {
+    const k = owner[i]!;
+    if (anchor - keys[i]! <= band && cols.columns[k]!.base && seen[k] === 0) {
+      seen[k] = 1;
+      touching++;
+    }
+  }
+  return { anchor, touching };
+}
+
+/**
+ * 落とし直し(§65.10 の 2〜5)。xy と H から位置の z を決める。どの高さでも支持に要る柱の数に届かなければ落下先。
+ * 足元の柱は、底の最も低い格子を H に置いたときのその柱の底より下を探す。requireRatio が偽(規則 any)なら要る数を使わず、鍵の最大を採る。
  */
 export function settleZ(input: SettleInput, x: number, y: number, hStart: number, options: SettleOptions = {}): Settled {
   const { map, settings, index } = input;
   const requireRatio = options.requireRatio ?? true;
   const floor = (z: number): number => (options.minZ === undefined ? z : Math.max(z, options.minZ));
-  const foot = footCells(map);
-  const base = baseCells(map, settings.stepHeight);
-  let h = hStart;
-  if (foot.length > 0 && base.length > 0) {
-    for (let iter = 0; iter < PHYSICS_DROP_ITER_MAX; iter++) {
-      const gaps: { readonly cell: FootCell; readonly gap: number; readonly support: number }[] = [];
-      for (const c of foot) {
-        const bottom = h + (c.h - map.lowest);
-        const s = supportAt(input, x + c.x, y + c.y, bottom);
-        if (s === null) continue;
-        gaps.push({ cell: c, gap: bottom - s, support: s });
-      }
-      if (gaps.length === 0) break;
-      const d = Math.min(...gaps.map((g) => g.gap));
-      const touching = gaps.filter((g) => g.gap - d <= settings.voxel / 2 && g.cell.h <= map.lowest + settings.stepHeight).length;
-      // requireRatio が偽(段差の乗り越え。§65.11)なら、足元の格子のどれか 1 つでも接する最も高い支持を採る。
-      const ratio = touching / base.length;
-      if (!requireRatio || ratio >= settings.supportRatio) {
-        // 底 = 支持 + クリアランス(落差の最も小さい格子で釣り合う)。標本の間に落ちる最も低い角の分(edgeDrop)だけ上げる。
-        return { z: floor(h - map.lowest - d + settings.clearance + map.edgeDrop), kind: 'support', ratio };
-      }
-      // 壁の一列・ノイズ・細いダクトを飛ばす: H を落差だけ下げ、最も高かった支持をちょうど底の高さにする(支持は底の未満を探すので次は外れる)。
-      h -= d;
+  const cols = supportColumns(map, settings);
+  if (cols.columns.length > 0 && cols.baseCount > 0) {
+    const { keys, owner } = supportKeys(input, cols, x, y, hStart);
+    const band = settings.voxel / 2;
+    const found = requireRatio ? sweepSupport(keys, owner, cols, band, requiredColumns(cols.baseCount, settings.supportRatio)) : highestSupport(keys, owner, cols, band);
+    if (found !== null) {
+      // 底 = 支持 + クリアランス。標本の間に落ちる最も低い角の分(edgeDrop)だけ上げる。
+      return { z: floor(found.anchor - map.lowest + settings.clearance + map.edgeDrop), kind: 'support', ratio: found.touching / cols.baseCount };
     }
   }
   const boxBottom = -index.box.size[2] / 2;
   let target = boxBottom;
   if (settings.fallback === 'floorZ' && input.floorBelow !== undefined) target = input.floorBelow(x, y, hStart) ?? boxBottom;
   return { z: floor(target - (Number.isNaN(map.lowest) ? 0 : map.lowest)), kind: 'fallback', ratio: null };
+}
+
+/**
+ * 足元の除く領域(§65.10 の 6): xy は置いた外接箱の xy、z は支持の高さ(置いた底 − クリアランス − edgeDrop)より上、置いた外接箱の底 + stepHeight まで。
+ * 支持は要る数を満たす最も高い支持なので、それより上のまばらな点(小物・雑音)が底の近くに残る。それを置いた直後と持ち上げの当たりに数えない。
+ */
+function footSkip(input: DropInput, position: Vec3): CloudSkip {
+  const { shape, quaternion, map, settings } = input;
+  const b = shape.bounds({ position, quaternion });
+  const support = position[2] + map.lowest - map.edgeDrop - settings.clearance;
+  return { min: [b.min[0], b.min[1], support], max: [b.max[0], b.max[1], b.min[2] + settings.stepHeight] };
 }
 
 /** 落とす(§65.10)。 */
@@ -161,7 +371,9 @@ export function drop(input: DropInput): DropResult {
   const start = dropStart(input);
   const settled = settleZ(input, start.x, start.y, start.h);
   const at = (z: number): Vec3 => [start.x, start.y, z];
-  const judge = (z: number, collect: ContactCollect): ContactResult => judgeContact(index, shape, { position: at(z), quaternion }, others, settings, collect);
+  // 支持に置いたときは、置いた直後と持ち上げの全部で足元の除く領域を渡す(持ち上げても領域は動かさない)。
+  const skip = settled.kind === 'support' ? footSkip(input, at(settled.z)) : undefined;
+  const judge = (z: number, collect: ContactCollect): ContactResult => judgeContact(index, shape, { position: at(z), quaternion }, others, settings, collect, undefined, undefined, skip);
   const first = judge(settled.z, true);
   const { kind, ratio } = settled;
   if (!first.hit) return { position: at(settled.z), kind, ratio, contact: first };

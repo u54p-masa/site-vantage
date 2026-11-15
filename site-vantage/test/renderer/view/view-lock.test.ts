@@ -1,17 +1,36 @@
 // ビューの固定の純関数(詳細設計 §60.2。単体試験仕様 test-unit/view-lock.yml)。
 import { describe, expect, it } from 'vitest';
-import { type CloudCamera, MOVE_KEY_M_PER_FRAME, pan, upAxis } from '../../../src/renderer/view/cloud-camera.ts';
+import { type CloudCamera, pan, upAxis } from '../../../src/renderer/view/cloud-camera.ts';
 import { orbitRotate } from '../../../src/renderer/view/orbit-camera.ts';
-import { LOCK_PITCH, VIEW_LOCKS, boxCenter, flatAxes, flatLockCamera, flatMoveByKeys, flatPan, flatWheel, isFlatLock, lockDragKind, sideLockOrbit, sideRotate } from '../../../src/renderer/view/view-lock.ts';
+import {
+  LOCK_AHEAD_M,
+  LOCK_PITCH,
+  LOCK_STAY_M,
+  VIEW_LOCKS,
+  boxCenter,
+  flatAxes,
+  flatLockCamera,
+  flatPan,
+  flatWheel,
+  isFlatLock,
+  isOrbitLock,
+  lockAheadCenter,
+  lockDragKind,
+  lockOrbit,
+  lockRotate,
+  lockTransitKind,
+  type ViewLock,
+} from '../../../src/renderer/view/view-lock.ts';
 
 const CAM: CloudCamera = { position: [1, 2, 3], yaw: 30, pitch: -10, fov: 60 };
 const close = (a: readonly number[], b: readonly number[], eps = 1e-9): void => a.forEach((v, i) => expect(Math.abs(v - b[i]!)).toBeLessThanOrEqual(eps));
 
-describe('UT-6700 固定の種類と仰角、flatAxes の右と上、flatLockCamera の焦点の真上・今の高さ・方位', () => {
-  it('a. 種類と仰角', () => {
-    expect(VIEW_LOCKS).toEqual(['none', 'top', 'bottom', 'side']);
-    expect(LOCK_PITCH).toEqual({ top: -89.9, bottom: 89.9 });
-    expect(['none', 'top', 'bottom', 'side'].map((l) => isFlatLock(l as never))).toEqual([false, true, true, false]);
+describe('UT-6700 固定の種類と仰角と組の判定、flatAxes の右と上、flatLockCamera の焦点の真上・今の高さ・方位', () => {
+  it('a. 種類と仰角と組の判定', () => {
+    expect(VIEW_LOCKS).toEqual(['none', 'top', 'bottom', 'side', 'bird']);
+    expect(LOCK_PITCH).toEqual({ top: -89.9, bottom: 89.9, side: 0, bird: -45 });
+    expect(VIEW_LOCKS.map((l) => isFlatLock(l))).toEqual([false, true, true, false, false]);
+    expect(VIEW_LOCKS.map((l) => isOrbitLock(l))).toEqual([false, false, false, true, true]);
   });
   it('b. flatAxes は仰角 ±89.9° の upAxis の水平成分と同じ向き', () => {
     for (const lock of ['top', 'bottom'] as const) {
@@ -50,38 +69,79 @@ describe('UT-6701 flatPan は高さと向きを変えずに水平に動かし、
   });
 });
 
-describe('UT-6702 flatWheel は鉛直だけに動き、flatMoveByKeys は W・S・A・D を水平に動かし Q・E を動かさない', () => {
-  it('a. ホイール', () => {
+describe('UT-6702 flatWheel は鉛直だけに動く', () => {
+  it('ホイール', () => {
     const top = flatLockCamera(CAM, 'top', [0, 0, 0]);
     close(flatWheel(top, 'top', -80, 2).position, [0, 0, 1]);
     close(flatWheel(top, 'bottom', -80, 2).position, [0, 0, 5]);
   });
-  it('b. キー', () => {
-    const top = flatLockCamera({ ...CAM, yaw: 0 }, 'top', [0, 0, 0]);
-    const step = MOVE_KEY_M_PER_FRAME;
-    close(flatMoveByKeys(top, 'top', new Set(['KeyW']), false, 1000 / 60).position, [step, 0, 3]);
-    close(flatMoveByKeys(top, 'top', new Set(['KeyD']), false, 1000 / 60).position, [0, -step, 3]);
-    close(flatMoveByKeys(top, 'top', new Set(['KeyQ', 'KeyE']), false, 1000 / 60).position, [0, 0, 3]);
-    close(flatMoveByKeys(top, 'top', new Set(['KeyW']), true, 1000, 2).position, [step * 6 * 5 * 2, 0, 3]);
-  });
 });
 
-describe('UT-6703 sideLockOrbit は仰角 0° で pitchMax を持たず、sideRotate は縦の動きを捨て、lockDragKind が固定ごとにドラッグを絞り、boxCenter が箱の中心', () => {
-  it('a. sideLockOrbit b. sideRotate', () => {
-    const o = sideLockOrbit([1, 2, 3], 400, 12, 60);
+describe('UT-6703 lockOrbit(side) は仰角 0° で pitchMax を持たず、lockRotate は縦の動きを捨て、lockDragKind が固定ごとにドラッグを絞り、boxCenter が箱の中心', () => {
+  it('a. lockOrbit b. lockRotate', () => {
+    const o = lockOrbit('side', [1, 2, 3], 400, 12, 60);
     expect(o).toEqual({ target: [1, 2, 3], distance: 12, yaw: 40, pitch: 0, fov: 60 });
     expect('pitchMax' in o).toBe(false);
-    const r = sideRotate(o, 50, 1000);
+    const r = lockRotate(o, 50, 1000);
     expect(r).toEqual(orbitRotate(o, 50, 0, 1000));
     expect(r.pitch).toBe(0);
     expect(r.yaw).not.toBe(40);
   });
   it('c. lockDragKind d. boxCenter', () => {
     const kinds = ['look', 'pan', 'orbit', null] as const;
-    expect(kinds.map((k) => lockDragKind(k, 'none'))).toEqual(['look', 'pan', 'orbit', null]);
-    expect(kinds.map((k) => lockDragKind(k, 'top'))).toEqual(['pan', 'pan', 'pan', null]);
-    expect(kinds.map((k) => lockDragKind(k, 'bottom'))).toEqual(['pan', 'pan', 'pan', null]);
-    expect(kinds.map((k) => lockDragKind(k, 'side'))).toEqual([null, null, 'orbit', null]);
+    expect(kinds.map((k) => lockDragKind(k, 'none', false))).toEqual(['look', 'pan', 'orbit', null]);
+    expect(kinds.map((k) => lockDragKind(k, 'top', false))).toEqual(['pan', 'pan', 'pan', null]);
+    expect(kinds.map((k) => lockDragKind(k, 'bottom', false))).toEqual(['pan', 'pan', 'pan', null]);
+    expect(kinds.map((k) => lockDragKind(k, 'side', false))).toEqual([null, null, 'orbit', null]);
     expect(boxCenter({ min: [0, 2, -4], max: [10, 4, 4] })).toEqual([5, 3, 0]);
+  });
+});
+
+describe('UT-8608 lockOrbit(bird) は仰角 −45° で pitchMax を持たず、lockRotate が仰角を保ち、lockDragKind はバードで Alt の無い回り込みだけを通し、lockAheadCenter は視線の 10 m 先', () => {
+  it('a. lockOrbit b. lockRotate', () => {
+    const o = lockOrbit('bird', [1, 2, 3], 400, 12, 60);
+    expect(o).toEqual({ target: [1, 2, 3], distance: 12, yaw: 40, pitch: -45, fov: 60 });
+    expect('pitchMax' in o).toBe(false);
+    const r = lockRotate(o, 50, 1000);
+    // 方位は UT-6703 b(サイド)と同じだけ回る。
+    expect(r.yaw).toBe(lockRotate(lockOrbit('side', [1, 2, 3], 400, 12, 60), 50, 1000).yaw);
+    expect(r.yaw).not.toBe(40);
+    expect([r.pitch, r.target, r.distance]).toEqual([-45, [1, 2, 3], 12]);
+    expect(lockRotate(o, 0, 1000)).toEqual(o);
+  });
+  it('c. lockDragKind', () => {
+    const kinds = ['look', 'pan', 'orbit', null] as const;
+    for (const lock of ['side', 'bird'] as const) {
+      expect(kinds.map((k) => lockDragKind(k, lock, false)), lock).toEqual([null, null, 'orbit', null]);
+      expect(kinds.map((k) => lockDragKind(k, lock, true)), lock).toEqual([null, null, null, null]);
+    }
+  });
+  it('d. lockAheadCenter', () => {
+    expect(LOCK_AHEAD_M).toBe(10);
+    close(lockAheadCenter({ position: [1, 2, 3], yaw: 0, pitch: 0, fov: 60 }), [11, 2, 3]);
+    close(lockAheadCenter({ position: [1, 2, 3], yaw: 0, pitch: -30, fov: 60 }), [1 + 10 * Math.cos((30 * Math.PI) / 180), 2, -2]);
+  });
+});
+
+describe('UT-8609 lockTransitKind はサイド・バードで位置の差が 1 mm 以下なら stay・超えれば release、トップ・ボトムは差によらず flat、none は free', () => {
+  it('a〜d', () => {
+    const from = [0, 0, 0] as const;
+    for (const lock of ['side', 'bird'] as const) {
+      const tos = [
+        [0, 0, 0],
+        [0.001, 0, 0],
+        [0, 0, -0.001],
+        [0.0010001, 0, 0],
+        [0.0006, 0.0006, 0.0006],
+        [100, 0, 0],
+      ] as const;
+      expect(tos.map((t) => lockTransitKind(lock, from, t)), lock).toEqual(['stay', 'stay', 'stay', 'release', 'release', 'release']);
+    }
+    for (const lock of ['top', 'bottom'] as const) {
+      expect([lockTransitKind(lock, from, [0, 0, 0]), lockTransitKind(lock, from, [100, 50, -3])], lock).toEqual(['flat', 'flat']);
+    }
+    const none: ViewLock = 'none';
+    expect([lockTransitKind(none, from, [0, 0, 0]), lockTransitKind(none, from, [100, 0, 0])]).toEqual(['free', 'free']);
+    expect(LOCK_STAY_M).toBe(0.001);
   });
 });

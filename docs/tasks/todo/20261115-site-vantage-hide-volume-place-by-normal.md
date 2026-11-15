@@ -18,7 +18,7 @@ flow:
 
 方針(2026-11-15 ユーザー決定): main の mmview2 で行った UI・ロジックの改修を site-vantage にも取り込む。mmview2 と挙動が違うところは **mmview2 に合わせる**。IVION の Web/クラウド・SDK の内部・テナント設定・ビルドプロファイルに依るものは取り込まない。
 
-mmview2 の pchv-ui-03(1837c779f、機能設計 §2.22)。前提: [20261115-site-vantage-hide-volume-orientation](20261115-site-vantage-hide-volume-orientation.md)。
+mmview2 の pchv-ui-03(1837c779f、機能設計 §2.22)。前提: [20261115-site-vantage-hide-volume-orientation](../doing/20261115-site-vantage-hide-volume-orientation.md)。
 
 - 押した面が 45° 未満なら水平、45° 以上(壁)なら垂直に置く。天井を押したときは下へ置く。案内文も変わる。
 - site-vantage の今: 水平だけ(`defaultHideRect`)。
@@ -72,3 +72,5 @@ mmview2 の pchv-ui-03(1837c779f、機能設計 §2.22)。前提: [20261115-site
   - 実施しなかった範囲(対象外・blocked の原因別内訳)とその理由(無ければ「なし」):
 - ドキュメント量: `lint_docs.py` の結果(error 0)/ 機能フォルダの増分(KB)と、増えた理由:
 - 積み残し・派生タスク:
+
+- 申し送り(2026-11-16、20261115-site-vantage-hide-volume-orientation から): site-vantage の辞書 `hideVolume.editor.guide.beforePlace` と `editor.guide.placed`(ja・en)が mmview2 の今の文(置く面の向きに合わせる)と違い、UT-6864・UT-7486 が fail している。このタスクで文を取り込めば通る。

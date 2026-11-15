@@ -1,4 +1,4 @@
-// 帯の「視点の操作」のパネルの開閉(hover-menu.ts)と段の組み立て(view-ops-menu.ts。詳細設計 §58.17。単体試験仕様 test-unit/center-layout.yml)。
+// 副ペインの「視点の操作」のポップオーバーの開閉(hover-menu.ts)と段の組み立て(view-ops-menu.ts。詳細設計 §58.17.2・§58.17.5。単体試験仕様 test-unit/center-layout.yml)。
 import { describe, expect, it } from 'vitest';
 import { HOVER_CLOSE_MS, HOVER_OPEN_MS, HoverMenu, type HoverTimers } from '../../../src/renderer/app/hover-menu.ts';
 import { VIEW_OPS_TITLES, lockOps, orientOps, parseViewOp } from '../../../src/renderer/app/view-ops-menu.ts';
@@ -29,7 +29,7 @@ function fakeTimers(): HoverTimers & { advance(ms: number): void; pending(): num
   };
 }
 
-describe('UT-6548 視点の操作のパネルの開閉(HoverMenu)と段の組み立て(orientOps・lockOps・parseViewOp)', () => {
+describe('UT-6548 副ペインの視点の操作のポップオーバーの開閉(HoverMenu)と段の組み立て(orientOps・lockOps・parseViewOp)', () => {
   it('ホバーで 100 ms 経つと開き、離れて 200 ms 経つと閉じる。100 ms 前に離れれば開かず、閉じる前に戻れば閉じない', () => {
     expect(HOVER_OPEN_MS).toBe(100);
     expect(HOVER_CLOSE_MS).toBe(200);
@@ -99,7 +99,7 @@ describe('UT-6548 視点の操作のパネルの開閉(HoverMenu)と段の組み
     expect(t.pending()).toBe(0);
   });
 
-  it('orientOps は押すだけの 4 つ、lockOps は今の固定を押した見た目の 3 つを並べ、parseViewOp が id を振り分ける', () => {
+  it('orientOps は押すだけの 4 つ、lockOps は今の固定を押した見た目の 4 つを並べ、parseViewOp が id を振り分ける', () => {
     const o = orientOps(['top', 'bottom', 'side', 'bird'], true);
     expect(o.title).toBe(VIEW_OPS_TITLES.orient);
     expect(o.items.map((i) => i.id)).toEqual(['view-orient-top', 'view-orient-bottom', 'view-orient-side', 'view-orient-bird']);
@@ -111,11 +111,15 @@ describe('UT-6548 視点の操作のパネルの開閉(HoverMenu)と段の組み
       ['view-lock-top', false, false],
       ['view-lock-bottom', false, false],
       ['view-lock-side', true, false],
+      ['view-lock-bird', false, false],
     ]);
+    expect(lockOps('bird', false).items.map((i) => i.on)).toEqual([false, false, false, true]);
     expect(l.items[0]).toMatchObject({ title: 'view.lockTop', label: 'view.ops.lockTop', icon: { lock: 'top' } });
+    expect(l.items[3]).toMatchObject({ title: 'view.lockBird', label: 'view.ops.lockBird', icon: { lock: 'bird' } });
     expect(lockOps('none', false).items.some((i) => i.on)).toBe(false);
     expect(parseViewOp('view-orient-bird')).toEqual({ kind: 'orient', orient: 'bird' });
     expect(parseViewOp('view-lock-bottom')).toEqual({ kind: 'lock', lock: 'bottom' });
+    expect(parseViewOp('view-lock-bird')).toEqual({ kind: 'lock', lock: 'bird' });
     expect(parseViewOp('view-orbit')).toEqual({ kind: 'other', id: 'view-orbit' });
     expect(parseViewOp('view-lock-none')).toEqual({ kind: 'other', id: 'view-lock-none' });
     expect(parseViewOp('view-orient-north')).toEqual({ kind: 'other', id: 'view-orient-north' });

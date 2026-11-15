@@ -1,6 +1,6 @@
 // shared/center-layout.ts(詳細設計 §58.3)。中央パネルの分割レイアウトの既定・読み・検証・操作・表示の大きさ。
 import { describe, expect, it } from 'vitest';
-import { type CenterLayout, DEFAULT_PANE_DISPLAY, DEFAULT_PANE_VIEW } from '../../src/shared/bridge-api.ts';
+import { type CenterLayout, DEFAULT_PANE_DISPLAY, DEFAULT_PANE_VIEW, PANE_VIEW_LOCKS } from '../../src/shared/bridge-api.ts';
 import {
   CENTER_RATIO,
   DEFAULT_CENTER_LAYOUT,
@@ -315,5 +315,18 @@ describe('UT-6547 lowerPaneBudgets は 3D 表示の副ペインの上限をそ�
     expect(paneAt(again, 'bottom-right').kind === 'view3d' && paneAt(again, 'bottom-right').view.display.pointBudget).toBe(4_000_000);
     const bothMin = setPaneView(oneMin, 'bottom-right', { display: { ...DEFAULT_PANE_DISPLAY, pointBudget: 2_000_000 } });
     expect(lowerPaneBudgets(bothMin)).toBe(bothMin);
+  });
+});
+
+describe('UT-8621 副ペインの設定の固定の値に bird があり、center の読み直しと検証が bird を受け、知らない値は読みで既定 side・検証で拒む', () => {
+  it('a〜c', () => {
+    expect(PANE_VIEW_LOCKS).toEqual(['none', 'top', 'bottom', 'side', 'bird']);
+    const withLock = (viewLock: unknown): unknown => ({ ...D, bottom: { ...D.bottom, right: { ...D.bottom.right, view: { ...D.bottom.right.view, viewLock } } } });
+    expect(['bird', 'Bird', 'free'].map((v) => readCenterLayout(withLock(v), D).bottom.right.view.viewLock)).toEqual(['bird', 'side', 'side']);
+    const read = readCenterLayout(withLock('free'), D).bottom.right.view;
+    expect({ ...read, viewLock: D.bottom.right.view.viewLock }).toEqual(D.bottom.right.view);
+    expect(parseCenterLayout(withLock('bird'))?.bottom.right.view.viewLock).toBe('bird');
+    expect(parseCenterLayout(withLock('Bird'))).toBeNull();
+    expect(parseCenterLayout(withLock('free'))).toBeNull();
   });
 });

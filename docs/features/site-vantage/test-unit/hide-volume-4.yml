@@ -2,6 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: T = HIDE_FILL_TILE_M(0.4√2 ≈ 0.565685 m)。正方形 S = (1, 1)・(3, 1)・(3, 3)・(1, 3)・底面 1・上面 3、長方形 R = (0, 0)・(3, 0)・(3, 1)・(0, 1)(反時計回り)、L 字 L = (0, 0)・(2, 0)・(2, 1)・(1, 1)・(1, 2)・(0, 2)・底面 0・上面 1。期待の座標・UV・面積は手計算(本体の式を通さない)。比較は 1e-6(単精度)。
 # 層は WebGL を持たない three の Scene の上で HideVolumeLayer を直接作る(UT-6874 と同じ形)。2026-11-09 から層の状態は outlined を持ち、特に断らなければ立体は outlined に入れて描く(selectedId は無い)。dispose は vi.spyOn で見る。部品と配線は原文と辞書の照合。
+# 立体・描く項目は、姿勢を書かなければ版 2・基準の点 (0, 0, 0)・向き [0, 0, 0] で、頂点・底面・上面は局所の値(この姿勢では局所 = サイト、縞の位相の差 基準の点 − hideStripeAnchor(基準の点) は 0)。向きを持つ形の面と UV は hide-volume-7.yml。
 # 除外: 縞の画素の色・継ぎ目・隠れの見え方は単体試験で数えず、E2E の見本(e2e/hide-volume.spec.ts)で描いた画素を見る。
 cases:
   # ---- 縞の定数・描き方・位相の原点(詳細設計 §62.24.2・§62.24.3) ----
@@ -34,7 +35,7 @@ cases:
 
   - id: UT-7252
     type: blackbox
-    title: "hideStripeAnchor は原点の X・Y を T の倍数へ切り下げ、Z を見ない"
+    title: "hideStripeAnchor は点(立体の基準の点)の X・Y を T の倍数へ切り下げ、Z を見ない"
     origin: agent
     status: active
     priority: normal
@@ -62,7 +63,7 @@ cases:
 
   - id: UT-7254
     type: blackbox
-    title: "hideFillFaces は底面のみで、多角形を三角形に分けて底面の高さに置き、UV をサイトの X・Y から位相の原点を引いた m にし、上面と側面を作らない"
+    title: "hideFillFaces は底面のみで、多角形を三角形に分けて底面の高さに置き、UV を局所の x・y に基準の点と位相の差を足した m にして群の原点によらず、上面と側面を作らない"
     origin: agent
     status: active
     priority: high
@@ -71,7 +72,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-fill.test.ts
     implemented: true
     input: "S の項目で a. hideFillFaces(S, 'bottom', 原点 (0, 0, 0)) b. hideFillFaces(S, 'bottom', 原点 (1, 1, 0.5))"
-    expected: "a. bottom の positions が 18 個(三角形 2 枚・添字なし)・uvs が 12 個、全頂点の z が 1、xy の集合が S の 4 頂点、三角形の面積の和が 4、各頂点の uv が (x, y)。top・sides が null、sideCount 0 b. 全頂点が (x − 1, y − 1, 0.5)、uv が (x − T, y − T)"
+    expected: "a. bottom の positions が 18 個(三角形 2 枚・添字なし)・uvs が 12 個、全頂点の z が 1、xy の集合が S の 4 頂点、三角形の面積の和が 4、各頂点の uv が (x, y)。top・sides が null、sideCount 0 b. 全頂点が (x − 1, y − 1, 0.5)、uv が a と同じ (x, y)"
 
   - id: UT-7255
     type: blackbox

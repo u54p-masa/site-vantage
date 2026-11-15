@@ -80,6 +80,21 @@ const corners = (b: Box3): Vec3[] => Array.from({ length: 8 }, (_, c) => [c & 4 
 /** 2 つの箱が重なるか(境を含む)。 */
 export const boxesOverlap = (a: Box3, b: Box3): boolean => [0, 1, 2].every((i) => a.min[i]! <= b.max[i]! && b.min[i]! <= a.max[i]!);
 
+/**
+ * 範囲と交わる相手(相手にするモデルのうち、I の外接箱が索引の範囲と交わるもの)と、その外接箱。
+ * 積み重ねの支持(drop.ts の supportKeys)が当たり判定のモデルの相手と同じ絞り方を使う(§65.9・§65.10)。
+ */
+export function counterpartsInRange(index: OccupancyIndex, others: readonly ContactModel[]): (ContactModel & { readonly shape: ShapePort; readonly bounds: Box3 })[] {
+  const range = indexRange(index.box, index.margin);
+  const out: (ContactModel & { readonly shape: ShapePort; readonly bounds: Box3 })[] = [];
+  for (const o of others) {
+    if (!isCounterpart(o)) continue;
+    const bounds = o.shape.bounds(o.pose);
+    if (boxesOverlap(bounds, range)) out.push({ ...o, bounds });
+  }
+  return out;
+}
+
 /** I の外接箱の 8 隅がどれも索引の範囲の中か。 */
 export function insideRange(index: OccupancyIndex, b: Box3): boolean {
   return corners(b).every((c) => insideOrientedBox(index.box, index.margin, c[0], c[1], c[2]));
@@ -134,10 +149,11 @@ export interface CloudAbove {
 
 /**
  * 点群の当たりの走査(§65.9)。外接箱 + 半径の箱(z の下限は zMin)の代表点のうち、当たり(距離 < 半径 − 1 nm)になるものを visit に渡す(visit が偽を返せば止める)。
+ * visit の h はボクセルの半幅(points は 0、bitmap は v/2。足元の除く領域を支持の高さで見るのに使う)。
  * 半径はふだん clr、above があれば z が above.z より上の代表点だけ max(clr, above.clearance)。
  * 外接箱までの距離が半径より遠い代表点は形に問わない(表面までの距離 ≥ 箱までの距離なので当たりにならない)。
  */
-export function forEachCloudHit(index: OccupancyIndex, shape: ShapePort, pose: ShapePose, bounds: Box3, clr: number, zMin: number, visit: (x: number, y: number, z: number, c: { readonly point: Vec3; readonly distance: number }) => boolean, above?: CloudAbove): void {
+export function forEachCloudHit(index: OccupancyIndex, shape: ShapePort, pose: ShapePose, bounds: Box3, clr: number, zMin: number, visit: (x: number, y: number, z: number, c: { readonly point: Vec3; readonly distance: number }, h: number) => boolean, above?: CloudAbove): void {
   const big = above === undefined ? clr : Math.max(clr, above.clearance);
   const wide: Box3 = { min: [bounds.min[0] - big, bounds.min[1] - big, zMin], max: [bounds.max[0] + big, bounds.max[1] + big, bounds.max[2] + big] };
   forEachPointInBox(index, wide, (x, y, z, h) => {
@@ -148,7 +164,7 @@ export function forEachCloudHit(index: OccupancyIndex, shape: ShapePort, pose: S
     const c = hitDistance(shape, pose, [x, y, z], r, h);
     // 接地の高さ(支持 + クリアランス)で単精度の丸めが当たりにしないよう、未満を 1 nm の幅で見る。
     if (c === null || !(c.distance < r - CONTACT_EPS_M)) return true;
-    return visit(x, y, z, c);
+    return visit(x, y, z, c, h);
   });
 }
 
@@ -157,8 +173,25 @@ export interface WideCollect extends CloudAbove {
   readonly found: { readonly point: Vec3; readonly distance: number }[];
 }
 
-/** 1 つの姿勢の当たり(詳細設計 §65.9)。 */
-export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: ShapePose, others: readonly ContactModel[], settings: ContactSettings, collectMode: ContactCollect, contactsMax: number = PHYSICS_CONTACTS_MAX, wide?: WideCollect): ContactResult {
+/**
+ * 点群の当たりに数えない足元の領域(I の軸に沿った箱。§65.9 の skip)。xy は代表点(bitmap は中心)、z は支持の高さ(points は z、bitmap は球の頂。§65.10 の鍵と同じ)で見て、
+ * z は下の境を含めず上を含む。支持に選ばなかった足元のまばらな点(支持より上で、置いた底 + 段差の高さ以内)を、置いた直後と持ち上げの当たりにしないために使う(§65.10 の 6)。
+ */
+export interface CloudSkip {
+  readonly min: Vec3;
+  readonly max: Vec3;
+}
+
+const skipped = (skip: CloudSkip | undefined, x: number, y: number, z: number, h: number): boolean => {
+  if (skip === undefined) return false;
+  // points(h 0)は単精度の代表点と比べるので境を単精度へ丸め(forEachPointInBox と同じ)、bitmap は球の頂(中心 + h√3)を倍精度で比べる。
+  const r = h === 0 ? Math.fround : (v: number): number => v;
+  const top = h === 0 ? z : z + h * Math.sqrt(3);
+  return x >= r(skip.min[0]) && x <= r(skip.max[0]) && y >= r(skip.min[1]) && y <= r(skip.max[1]) && top > r(skip.min[2]) && top <= r(skip.max[2]);
+};
+
+/** 1 つの姿勢の当たり(詳細設計 §65.9)。skip があれば、その領域の点群の代表点を当たりに数えない(縁とモデルには効かない)。 */
+export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: ShapePose, others: readonly ContactModel[], settings: ContactSettings, collectMode: ContactCollect, contactsMax: number = PHYSICS_CONTACTS_MAX, wide?: WideCollect, skip?: CloudSkip): ContactResult {
   const collect = collectMode === true;
   const firstOnly = collectMode === 'hit';
   const below = typeof collectMode === 'object' ? collectMode.below : null;
@@ -172,7 +205,8 @@ export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: Shap
     // below より近い点だけを形に問う(判定の半径を below + 1 nm にすると、forEachCloudHit の「距離 < 半径 − 1 nm」が「距離 < below」になる)。below < d0 < clr なので半径は clr より小さい。
     let near: number | null = null;
     if (below > 0) {
-      forEachCloudHit(index, shape, pose, bounds, below + CONTACT_EPS_M, bounds.min[2] - below - CONTACT_EPS_M, (_x, _y, _z, c) => {
+      forEachCloudHit(index, shape, pose, bounds, below + CONTACT_EPS_M, bounds.min[2] - below - CONTACT_EPS_M, (x, y, z, c, h) => {
+        if (skipped(skip, x, y, z, h)) return true;
         near = c.distance;
         return false;
       });
@@ -181,17 +215,18 @@ export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: Shap
     // below より近い点は無い。collect 偽は点群の当たりがあればモデルを問わずに返すので、モデルを問うときだけ点群の当たりの有無を確かめる。
     if (!settings.targets.models || !others.some(isCounterpart)) return NO_CONTACT;
     let any = false;
-    forEachCloudHit(index, shape, pose, bounds, clr, bounds.min[2] - clr, () => {
+    forEachCloudHit(index, shape, pose, bounds, clr, bounds.min[2] - clr, (x, y, z, _c, h) => {
+      if (skipped(skip, x, y, z, h)) return true;
       any = true;
       return false;
     });
     if (any) return { hit: true, kind: 'cloud', contacts: [], models: [], normal: null, nearest: Math.max(below, 0) };
   } else if (settings.targets.cloud && clr > 0) {
     const above = collect && wide !== undefined ? wide : undefined;
-    forEachCloudHit(index, shape, pose, bounds, clr, bounds.min[2] - clr, (x, y, z, c) => {
+    forEachCloudHit(index, shape, pose, bounds, clr, bounds.min[2] - clr, (x, y, z, c, h) => {
       if (above !== undefined && z > above.z && c.distance < above.clearance - CONTACT_EPS_M) above.found.push({ point: [x, y, z], distance: c.distance });
-      // 広げた半径でだけ当たる点は、この判定の当たりにしない。
-      if (!(c.distance < clr - CONTACT_EPS_M)) return true;
+      // 広げた半径でだけ当たる点と、数えない領域の点は、この判定の当たりにしない。
+      if (!(c.distance < clr - CONTACT_EPS_M) || skipped(skip, x, y, z, h)) return true;
       kind = 'cloud';
       if (nearest === null || c.distance < nearest) nearest = c.distance;
       if (collect) found.push({ point: [x, y, z], surface: c.point, distance: c.distance });

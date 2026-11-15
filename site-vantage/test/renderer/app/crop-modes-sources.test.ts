@@ -33,8 +33,9 @@ describe('UT-7540 プライマリの帯: クロップの主ボタンと副ボタ
     expect(vp).toContain("protected readonly cropShown = computed(() => this.panoView.kind() === 'cloud' && !(this.volume.measuring() && this.volume.plan()));");
     const at = vp.indexOf('@if (cropShown()) {');
     expect(at).toBeGreaterThan(0);
-    expect(vp.indexOf('<sv-view-ops-menu [lock]="viewLock()"')).toBeGreaterThan(at);
-    expect(vp.indexOf('<sv-view-ops-menu [lock]="viewLock()"')).toBeGreaterThan(vp.indexOf('data-testid="view-crop-settings"'));
+    // 塊は視点の操作のボタン(data-testid="view-ops")より前。
+    expect(vp.indexOf('data-testid="view-ops"')).toBeGreaterThan(at);
+    expect(vp.indexOf('data-testid="view-ops"')).toBeGreaterThan(vp.indexOf('data-testid="view-crop-settings"'));
   });
 });
 

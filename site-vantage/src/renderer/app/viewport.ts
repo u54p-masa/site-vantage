@@ -26,14 +26,15 @@ import { flyTarget } from '../view/plate-fly.ts';
 import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
-import { hideClipPlanes } from '../view/hide-volume.ts';
+import { hideClipPlanes, hideOutlinePoints } from '../view/hide-volume.ts';
 import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.ts';
-import { saveBlock as hideSaveBlock, shortcutBlock as hideShortcutBlock } from '../view/hide-volume-session.ts';
+import { hideBoxCenter, hideModelOrigin, saveBlock as hideSaveBlock, shortcutBlock as hideShortcutBlock } from '../view/hide-volume-session.ts';
 import { HideVolumeLayer } from '../view/hide-volume-layer.ts';
 import { TransformGizmo, gizmoProbeHandles } from '../view/model3d/gizmo.ts';
 import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
-import { VIEW_OPS_TITLES, ViewOpsMenu, lockOps, orientOps, parseViewOp, type ViewOpsGroup } from './view-ops-menu.ts';
+import { VIEW_OPS_TITLES, ViewOpsGlyph, lockOps, orientOps, parseViewOp, type ViewOpsGroup } from './view-ops-menu.ts';
+import { ViewOpsFloating, viewOpsDefaultPos } from './view-ops-floating.ts';
 import { AppLogo } from './app-logo.ts';
 import type { ViewLock } from '../view/view-lock.ts';
 import { DollhouseService } from '../services/dollhouse.service.ts';
@@ -264,8 +265,8 @@ interface MenuState {
 @Component({
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, CadConvertBadge, MeshCompare, BimLegend, FloorMap, ViewOpsMenu, AppLogo, PaneMenu, Pane3d, DisplayPopover, PanoAdjustPopover, CropPopover, NgTemplateOutlet, DrawPanel],
-  host: { '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
+  imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, CadConvertBadge, MeshCompare, BimLegend, FloorMap, ViewOpsGlyph, ViewOpsFloating, AppLogo, PaneMenu, Pane3d, DisplayPopover, PanoAdjustPopover, CropPopover, NgTemplateOutlet, DrawPanel],
+  host: { 'data-testid': 'center-panel', '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
   template: `
     <!-- 中央パネルの分割レイアウト(詳細設計 §58.5)。プライマリビュー(上の段の左)は @if で包まず、WebGL の canvas を作り直さない。 -->
     <div class="row top" [class.fill]="!bottomShown()" [style.height.px]="bottomShown() ? topPx() : null">
@@ -291,7 +292,7 @@ interface MenuState {
         <div class="poi-label" data-testid="poi-label" [attr.data-poi-id]="l.id" [attr.data-state]="l.state" [style.left.px]="l.x + 16" [style.top.px]="l.y">{{ l.title }}</div>
       }
       @if (site.selectedSite() !== null) {
-        <div class="tools">
+        <div #tools class="tools" data-testid="view-tools">
           <!-- 点群 / パノラマの切り替えとロケーションマーカーは上部の左端、残りは右寄せ(機能設計 §20.2。2026-11-06)。 -->
           <div class="lead">
             <!-- パノラマ / 点群の切り替え(アイコン。パノラマが先。2026-11-07 ユーザー指示)と、それぞれの右隣の設定の副ボタン(▾)。点群の ▾ は表示設定のパネル(§47.2)、パノラマの ▾ は画質調整のパネル(§68.2)を開く(2026-11-07 ユーザー指示。帯の「⋯」は点群の ▾ に置き換えた)。その右にロケーションマーカーの組(機能設計 §20.2。オービット・平行投影は右寄せの「視点の操作」§58.15 へ、クロップは右寄せの独立したボタン §9.14.1 へ、ドールハウスは表示設定のパネルへ移した)。 -->
@@ -337,7 +338,6 @@ interface MenuState {
             }
             </div>
           </div>
-          <!-- 視点の操作(機能設計 §58.15。2026-11-07 ユーザー指示): オービット・平行投影、向き(§45.3)、ビューの固定(§60.3)を 1 つのアイコンボタンのパネルにまとめる。ボタンの絵柄は固定の間はその固定のアイコン。点群の表示の間だけ出す。 -->
           <!-- クロップの入切と設定の副ボタン(▾)の塊(機能設計 §9.14.1。2026-11-07 ユーザー指示で視点の操作のパネルから独立させた)。点群の塊と同じ作法で、副ボタンは主ボタンが ON のときだけ押せ、色も主ボタンと同じ。点群の表示の間で平面図でないときだけ出す。 -->
           @if (cropShown()) {
             <div class="split crop" role="group" [attr.aria-label]="i18n.t('settings.crop')">
@@ -348,9 +348,8 @@ interface MenuState {
               }
             </div>
           }
-          @if (panoView.kind() === 'cloud') {
-            <sv-view-ops-menu [lock]="viewLock()" [groups]="viewOps()" (chosen)="viewOp($event)" />
-          }
+          <!-- 視点の操作(機能設計 §58.15): オービット・平行投影、向き(§45.3)、ビューの固定(§60.3)をまとめたパネルのフローティングの ON / OFF。押した見た目は ON / OFF だけを写し、絵柄は固定の間はその固定のアイコン。パノラマの表示の間も出す(詳細設計 §58.17.3)。 -->
+          <button type="button" class="btn icon-btn view-ops-btn" data-testid="view-ops" [class.on]="viewOpsOpen()" [attr.aria-pressed]="viewOpsOpen()" [title]="i18n.t('view.ops.menu')" [attr.aria-label]="i18n.t('view.ops.menu')" (click)="toggleViewOps()"><sv-view-ops-glyph [lock]="viewLock()" /></button>
           @if (volume.measuring()) {
             <div class="seg" role="group">
               <button type="button" class="btn" data-testid="view-plan" [class.btn-primary]="volume.plan()" [attr.aria-pressed]="volume.plan()" (click)="volume.setPlan(true)">{{ i18n.t('volume.plan') }}</button>
@@ -427,6 +426,10 @@ interface MenuState {
           <ng-container [ngTemplateOutlet]="paneTpl" [ngTemplateOutletContext]="{ $implicit: 'bottom-right' }" />
         }
       </div>
+    }
+    <!-- プライマリの「視点の操作」のフローティング(ペインの並びの後に 1 つ。詳細設計 §58.17.3)。ON で、サイトを開いている間だけ出す。 -->
+    @if (viewOpsShown()) {
+      <sv-view-ops-floating [groups]="viewOps()" [defaultPos]="viewOpsDefault()" (chosen)="viewOp($event)" />
     }
     <ng-template #paneTpl let-slot>
       @let p = paneOf(slot);
@@ -506,6 +509,8 @@ interface MenuState {
     .icon-toggle.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
     /* 押した見た目の入切は、ホバーでも地を替えない(汎用の .btn:hover が地を薄い灰にして白の前景が読めなくなるため。2026-11-06)。 */
     .stage .tools .btn.on:hover:not([aria-disabled='true']) { background: var(--accent); }
+    /* 視点の操作のボタンの ON は背景と枠(他の入切のボタンと同じ)。 */
+    .view-ops-btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
     .seg { display: flex; }
     .seg .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .seg .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: -1px; }
@@ -562,25 +567,30 @@ export class Viewport implements OnDestroy {
   /** スペースクリア(詳細設計 §62.8)と、下書きの平面図の重ね。 */
   protected readonly hide = inject(HideVolumeService);
   /**
-   * 帯の「視点の操作」のパネルの段(詳細設計 §58.17)。押せる条件は今までの帯のボタンと同じ:
-   * オービットは固定の間に押せず、平行投影は平面図の間に押せず、向きは固定・スペースクリアの編集の間に押せず、固定はスペースクリアの編集の間に押せない。
+   * 「視点の操作」のフローティングの段(詳細設計 §58.17.3)。押せない条件: サイトの箱が無い、体積の計測の平面図(平行投影・向き・固定)、
+   * 固定の間(オービット・向き)、パノラマの表示の間(3 段のすべて。窓は出したまま押せない見た目にする)。スペースクリアのセッションの間も押せる。
    */
   protected readonly viewOps = computed<readonly ViewOpsGroup[]>(() => {
     const noBox = !this.dollhouse.canToggle();
     const plan = this.volume.measuring() && this.volume.plan();
+    const pano = this.panoView.kind() !== 'cloud';
     const lock = this.viewLock();
     return [
       {
         title: VIEW_OPS_TITLES.camera,
         items: [
-          { id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: this.dollhouse.isOrbit(), disabled: noBox || lock !== 'none' },
-          { id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: this.ortho(), disabled: noBox || plan },
+          { id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: this.dollhouse.isOrbit(), disabled: noBox || lock !== 'none' || pano },
+          { id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: this.ortho(), disabled: noBox || plan || pano },
         ],
       },
-      orientOps(ORIENT_BUTTONS, noBox || plan || lock !== 'none'),
-      lockOps(lock, noBox || plan),
+      orientOps(ORIENT_BUTTONS, noBox || plan || lock !== 'none' || pano),
+      lockOps(lock, noBox || plan || pano),
     ];
   });
+  /** 「視点の操作」のフローティングの ON / OFF(設定 panels.viewOps.open。詳細設計 §58.17.4)。 */
+  protected readonly viewOpsOpen = computed(() => this.#settings.settings().panels.viewOps.open);
+  /** フローティングを出すか(ON で、サイトを開いている。詳細設計 §58.17.3)。 */
+  protected readonly viewOpsShown = computed(() => this.viewOpsOpen() && this.site.openHandle() !== null);
   /** 帯のクロップの塊を出すか(点群の表示の間で、体積の計測の平面図でない。機能設計 §9.14.1)。 */
   protected readonly cropShown = computed(() => this.panoView.kind() === 'cloud' && !(this.volume.measuring() && this.volume.plan()));
   /** 表示設定のパネルのドールハウスの行(プライマリの DollhouseService の状態。固定の間とサイトの箱が無い間は押せない。機能設計 §11.3)。 */
@@ -620,6 +630,11 @@ export class Viewport implements OnDestroy {
   protected readonly bottomShown = computed(() => this.layout().split && this.layout().bottomVisible);
   protected readonly topPx = computed(() => splitPx(this.#hostHeight(), this.layout().ratio));
   protected readonly topLeftPx = computed(() => splitPx(this.#hostWidth(), this.layout().top.ratio));
+  /** プライマリの帯(.tools)の下端の、中央パネルの上端からの px(フローティングの既定の位置。詳細設計 §58.17.3)。 */
+  readonly #bandBottom = signal(0);
+  private readonly tools = viewChild<ElementRef<HTMLElement>>('tools');
+  /** フローティングの既定の位置: プライマリの描画面の右端(上の段を分けていれば topLeftPx()、そうでなければ中央パネルの幅)と帯の下端から求める。 */
+  protected readonly viewOpsDefault = computed(() => viewOpsDefaultPos(this.layout().top.split ? this.topLeftPx() : this.#hostWidth(), this.#bandBottom(), { width: this.#hostWidth(), height: this.#hostHeight() }));
   /** プライマリ以外の 3D 表示のペインの口(詳細設計 §58.16)。 */
   protected readonly pane3dHost: Pane3dHost = {
     engine: () => this.#engine,
@@ -789,6 +804,7 @@ export class Viewport implements OnDestroy {
       const ro = new ResizeObserver(() => {
         this.#hostHeight.set(el.clientHeight);
         this.#hostWidth.set(el.clientWidth);
+        this.#measureBand();
       });
       ro.observe(el);
       this.#hostHeight.set(el.clientHeight);
@@ -796,6 +812,13 @@ export class Viewport implements OnDestroy {
       this.#off.push(() => ro.disconnect());
     });
     afterNextRender(() => this.#start());
+    // 帯はサイトを開いてから出るので、帯の要素が替わったら下端を読み直す(詳細設計 §58.17.3)。
+    effect(() => {
+      const el = this.tools()?.nativeElement ?? null;
+      untracked(() => {
+        if (el !== null) this.#measureBand();
+      });
+    });
     // クロップを切ったら設定のポップオーバーも閉じる(詳細設計 §10.15.5)。
     effect(() => {
       if (!this.crop.active()) untracked(() => this.cropOpen.set(false));
@@ -982,7 +1005,7 @@ export class Viewport implements OnDestroy {
       const fill = this.#hideFill();
       untracked(() => {
         const shape = session?.shape ?? null;
-        const s = session === null || shape === null ? null : { id: session.targetId, vertices: shape.vertices, bottom: shape.bottom, top: shape.top };
+        const s = session === null || shape === null ? null : { id: session.targetId, origin: shape.origin, orientationDeg: shape.orientationDeg, vertices: shape.vertices, bottom: shape.bottom, top: shape.top };
         this.#hideOutline.update(c === null ? null : { volumes, outlined, hoverId, session: s, fill });
         this.#engine?.requestRender();
       });
@@ -1809,9 +1832,16 @@ export class Viewport implements OnDestroy {
               mode: s.mode,
               space: s.space,
               shape: shape?.kind ?? null,
+              // 頂点・下・上は局所、points・modelOrigin・boxCenter は向きを掛けたサイト座標(詳細設計 §62.23)。
+              origin: shape?.origin ?? null,
+              orientationDeg: shape?.orientationDeg ?? null,
               vertices: shape === null ? [] : shape.vertices.map(([x, y]) => [x, y] as const),
               bottom: shape?.bottom ?? null,
               top: shape?.top ?? null,
+              points: shape === null ? [] : hideOutlinePoints(shape).points,
+              modelOrigin: shape === null ? null : hideModelOrigin(shape).site,
+              boxCenter: shape === null ? null : hideBoxCenter(shape).site,
+              level: s.relocation.levelHorizontal,
               name: s.name,
               selected: s.selected,
               saveBlock: hideSaveBlock(s),
@@ -1824,7 +1854,7 @@ export class Viewport implements OnDestroy {
       gizmoHandles: gizmo === null ? [] : gizmoProbeHandles(gizmo, (q) => controller.projectPoint(q)),
       proxy: (() => {
         const pose = input?.proxyPose() ?? null;
-        return pose === null ? null : { position: [pose.position[0], pose.position[1], pose.position[2]] as const, deg: pose.deg };
+        return pose === null ? null : { position: pose.position, orientationDeg: pose.orientationDeg };
       })(),
       plate: this.#hideHandles?.probe().plate ?? false,
       axes: this.#hideHandles?.probe().axes ?? false,
@@ -1846,6 +1876,19 @@ export class Viewport implements OnDestroy {
   /** 固定のボタン: 押している 1 つなら解き、そうでなければその固定へ入る(機能設計 §60.3)。 */
   protected toggleViewLock(lock: Exclude<ViewLock, 'none'>): void {
     this.controller()?.setViewLock(this.viewLock() === lock ? 'none' : lock);
+  }
+
+  /** 帯の「視点の操作」のボタン: フローティングの ON / OFF を反転して保存する(詳細設計 §58.17.3)。 */
+  protected toggleViewOps(): void {
+    void this.#settings.patch({ panels: { viewOps: { open: !this.viewOpsOpen() } } });
+  }
+
+  /** プライマリの帯の下端を読む(中央パネルの上端からの px)。帯が無ければ何もしない。 */
+  #measureBand(): void {
+    const tools = this.tools()?.nativeElement;
+    if (tools === undefined) return;
+    const bottom = Math.round(tools.getBoundingClientRect().bottom - (this.#hostEl.nativeElement as HTMLElement).getBoundingClientRect().top);
+    if (bottom !== this.#bandBottom()) this.#bandBottom.set(bottom);
   }
 
   /** 「視点の操作」のパネルの選択肢を押した(今までの帯のボタンと同じ処理。詳細設計 §58.17)。 */

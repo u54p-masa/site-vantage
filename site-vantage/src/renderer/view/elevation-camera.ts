@@ -6,7 +6,7 @@ import type { OrthographicCamera } from 'three';
 import type { ElevationFacing } from '../../shared/bridge-api.ts';
 import type { Box3 } from '../../shared/node-box.ts';
 import { cross, direction, dot, ORTHO_DEPTH_M, ORTHO_FAR_M, ORTHO_NEAR_M, type Vec3 } from './cloud-camera.ts';
-import { sideLockOrbit, sideRotate } from './view-lock.ts';
+import { lockOrbit, lockRotate } from './view-lock.ts';
 
 /** 向きの名前か方位(度。direction(yaw, 0) が視線。東 0・北 90)。 */
 export type ElevationYaw = ElevationFacing | number;
@@ -87,9 +87,9 @@ export function sideView(center: Vec3, yaw: number, height: number): ElevationVi
   return { cu: dot(center, facingRight(yaw)), cz: center[2], cd: dot(center, facingDir(yaw)), height: clampHeight(height) };
 }
 
-/** 横ドラッグの回り込み: §60 のサイドの固定(view-lock.ts の sideRotate)と同じ量で方位を回す。縦の動きは受けない。 */
+/** 横ドラッグの回り込み: §60 のサイド・バードの固定(view-lock.ts の lockRotate)と同じ量で方位を回す。縦の動きは受けない。 */
 export function rotateElevation(yaw: number, dx: number, widthPx: number): number {
-  return sideRotate(sideLockOrbit([0, 0, 0], yaw, 1, 60), dx, widthPx).yaw;
+  return lockRotate(lockOrbit('side', [0, 0, 0], yaw, 1, 60), dx, widthPx).yaw;
 }
 
 /** ホイールのズーム(中心は動かさない): 見せる高さ × exp(deltaY × rate) を 0.5 m〜50 km に挟む。 */

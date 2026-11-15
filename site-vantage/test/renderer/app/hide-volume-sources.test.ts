@@ -57,8 +57,6 @@ const KEYS = [
   'editor.guide.beforePlace',
   'editor.guide.placed',
   'editor.reason.notPlaced',
-  'editor.reason.horizontalOnly',
-  'editor.reason.alwaysLevel',
   'editor.reason.selectPoint',
   'editor.reason.minVertices',
   'editor.reason.invalidShape',
@@ -113,8 +111,6 @@ const MM_SAME: Readonly<Record<string, string>> = {
   'editor.guide.placed': 'pcHideVolume.editor.guide.placed',
   'editor.reason.invalidShape': 'pcHideVolume.editor.reason.invalidShape',
   'editor.reason.notPlaced': 'pcHideVolume.editor.reason.notPlaced',
-  'editor.reason.horizontalOnly': 'pcHideVolume.editor.reason.horizontalOnly',
-  'editor.reason.alwaysLevel': 'pcHideVolume.editor.reason.alwaysLevel',
   'editor.reason.selectPoint': 'pcHideVolume.editor.reason.selectPoint',
   'editor.reason.minVertices': 'pcHideVolume.editor.reason.minVertices',
   'editor.name.empty': 'pcHideVolume.editor.name.empty',
@@ -306,7 +302,7 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
     expect(s).toContain('.deform-block .delete-selected span { font-size: 13px; color: var(--app-fg); }');
     expect(s).toMatch(/class="reloc-btn delete-selected"[^\n]*>\s*<span>\{\{ i18n\.t\('hideVolume\.editor\.deleteSelected'\) \}\}<\/span>\s*<\/button>/);
   });
-  it('2. 押せる条件: 置く前のショートカット・回転の X/Y・水平にする・保存は aria-disabled と理由のツールチップで、ハンドラの先頭で捨てる', () => {
+  it('2. 押せる条件: 置く前のショートカット・保存は aria-disabled と理由のツールチップで、ハンドラの先頭で捨てる(回転の 6 つと水平にするは押せる。§62.20.2)', () => {
     const s = read('app/hide-volume-ops-panel.ts');
     expect(s).toContain(`[attr.aria-disabled]="!placed || null"`);
     expect(s).toContain('[svTooltip]="shortcutReason()"');
@@ -314,15 +310,15 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
     // ▲▼・すべて表示は置く前も押せる。
     expect(s).toContain(`data-testid="hide-volume-mode-prev" [attr.aria-label]="i18n.t('model3d.ops.shortcutPrev')" [attr.aria-disabled]="shortcutRow() === 0 || null" (click)="moveShortcutRow(-1)"`);
     expect(s).toContain(`data-testid="hide-volume-mode-expand" [attr.aria-expanded]="shortcutsExpanded()" (click)="shortcutsExpanded.set(!shortcutsExpanded())"`);
-    expect(s).toContain(`[attr.aria-disabled]="a !== 'z' || null" [svTooltip]="a !== 'z' ? i18n.t('hideVolume.editor.reason.horizontalOnly') : null" [attr.aria-describedby]="a !== 'z' ? reasonId('rotate') : null"`);
-    expect(s).toMatch(/data-testid="hide-volume-reloc-level" aria-disabled="true" \[svTooltip\]="i18n\.t\('hideVolume\.editor\.reason\.alwaysLevel'\)" \[attr\.aria-describedby\]="reasonId\('level'\)"/);
+    expect(s).not.toContain('horizontalOnly');
+    expect(s).not.toContain('alwaysLevel');
     expect(s).toContain(`data-testid="hide-volume-save" [attr.aria-disabled]="hide.saveBlock() !== null || null" [svTooltip]="saveReason()" svTooltipPosition="above" [attr.aria-describedby]="saveReason() === null ? null : reasonId('save')" (click)="save()"`);
     expect(s).toContain('<span class="float-btn-reason" [id]="reasonId(\'save\')">{{ reason }}</span>');
     expect(s).toContain('.float-btn-reason { display: none; }');
     expect(s).not.toMatch(/\[title\]=/);
     expect(s).toMatch(/protected save\(\): void \{\s*if \(this\.hide\.saveBlock\(\) !== null\) return;\s*this\.hide\.save\(\);/);
     expect(s).toMatch(/protected pickMode\(mode: HideOpMode\): void \{\s*const s = this\.hide\.session\(\);\s*if \(s === null \|\| shortcutBlock\(s\) !== null\) return;/);
-    expect(s).toMatch(/protected rotate\(axis: Axis, sign: 1 \| -1\): void \{\s*if \(axis !== 'z'\) return;\s*this\.hide\.nudgeRotate\(sign\);/);
+    expect(s).toContain(`(click)="hide.nudgeRotate(a, 1)"`);
     expect(s).toMatch(/protected deletePoint\(\): void \{\s*if \(this\.deleteReason\(\) !== null\) return;\s*this\.hide\.removeSelected\(\);/);
     // 座標系は spaceShown のとき、知らせは session.notice のとき、案内文は hideSessionGuideKey。
     expect(s).toContain('@if (showSpace()) {');
@@ -589,7 +585,7 @@ describe('UT-7275 辞書 hideVolume.command.fillAllFaces が ja / en にあり�
   });
 });
 
-const hv = (id: string): HideVolume => ({ id, name: id.toUpperCase(), shape: 'polygon', vertices: [[0, 0], [1, 0], [0, 1]], bottom: 0, top: 1, enabled: false });
+const hv = (id: string): HideVolume => ({ id, name: id.toUpperCase(), version: 2, origin: [0, 0, 0], orientationDeg: [0, 0, 0], shape: 'polygon', vertices: [[0, 0], [1, 0], [0, 1]], bottom: 0, top: 1, enabled: false });
 /** 部品の原文のテンプレートの部分。 */
 const template = (src: string): string => /template: `([\s\S]*?)`,\n  styles:/.exec(src)![1]!;
 
@@ -756,7 +752,7 @@ describe('UT-7474 押せないボタンは aria-disabled で描いてクリッ�
     const s = read('app/hide-volume-ops-panel.ts');
     const tpl = template(s);
     expect(tpl).toContain(`data-testid="hide-volume-save" [attr.aria-disabled]="hide.saveBlock() !== null || null" [svTooltip]="saveReason()" svTooltipPosition="above" [attr.aria-describedby]="saveReason() === null ? null : reasonId('save')"`);
-    for (const id of ['rotate', 'level', 'deleteSelected', 'save']) {
+    for (const id of ['deleteSelected', 'save']) {
       expect(tpl, id).toContain(`<span class="float-btn-reason" [id]="reasonId('${id}')">`);
       expect(tpl, id).toContain(`reasonId('${id}')`);
     }
@@ -854,5 +850,61 @@ describe('UT-7489 2D フロアマップはスペースクリアを読まず、�
     const fm = /export interface FloorMapProbe \{[\s\S]*?\n\}/.exec(probe)![0];
     expect(fm).not.toMatch(/\bhides\b/);
     expect(read('services/hide-volume.service.ts')).not.toMatch(/mapMove|mapCancel/);
+  });
+});
+
+// ---- 立体の向きの操作パネル・辞書・試験の口(詳細設計 §62.20.2・§62.11・§62.23。hide-volume-7.yml の UT-8648) ----
+
+describe('UT-8648 操作パネルは座標系を多角形にも出し、回転の 6 つと水平にするを押せ、辞書は回転と水平にするの理由を持たず、口がセッションの姿勢を出す', () => {
+  const tpl = (): string => template(read('app/hide-volume-ops-panel.ts'));
+  it('a. 座標系のラジオは spaceShown(多角形の移動・回転でも出し、形状編集では出さない)', async () => {
+    const { setMode, startCreateSession, spaceShown, toPolygon } = await import('../../../src/renderer/view/hide-volume-session.ts');
+    const poly = toPolygon(startCreateSession('N', [0, 0, 0]));
+    expect((['move', 'rotate', 'shape'] as const).map((m) => spaceShown(setMode(poly, m)))).toEqual([true, true, false]);
+    const s = read('app/hide-volume-ops-panel.ts');
+    expect(s).toMatch(/showSpace = computed\(\(\) => \{\s*const s = this\.hide\.session\(\);\s*return s !== null && spaceShown\(s\);/);
+    const t = tpl();
+    const at = t.indexOf('@if (showSpace())');
+    expect(t.indexOf('data-testid="hide-volume-space-site"')).toBeGreaterThan(at);
+    expect(t.indexOf('data-testid="hide-volume-space-object"')).toBeGreaterThan(at);
+  });
+  it('b. 回転の ±X・±Y・±Z の 6 つは aria-disabled を持たず nudgeRotate(軸, 符号) を呼ぶ', () => {
+    const t = tpl();
+    const block = t.slice(t.indexOf("@case ('rotate')"), t.indexOf("@case ('relocate')"));
+    expect(block).toContain(`[attr.data-testid]="'hide-volume-rotate-' + a + '-plus'" (click)="hide.nudgeRotate(a, 1)"`);
+    expect(block).toContain(`[attr.data-testid]="'hide-volume-rotate-' + a + '-minus'" (click)="hide.nudgeRotate(a, -1)"`);
+    expect(block).not.toContain('aria-disabled');
+    expect(read('app/hide-volume-ops-panel.ts')).toContain("const AXES: readonly Axis[] = ['x', 'y', 'z'];");
+    // 押下はサービスの nudgeRotate(軸, 符号) へそのまま渡り、セッションの nudgeRotate を当てる(UT-7239 で値を見る)。
+    expect(read('services/hide-volume.service.ts')).toMatch(/nudgeRotate\(axis: 'x' \| 'y' \| 'z', sign: 1 \| -1\): void \{\s*this\.#apply\(\(s\) => nudgeRotate\(s, axis, sign\)\);/);
+  });
+  it('c. 水平にするは押すたびに入切し、[class.active] と aria-pressed が levelHorizontal', () => {
+    const t = tpl();
+    expect(t).toContain(`data-testid="hide-volume-reloc-level" [class.active]="reloc.levelHorizontal" [attr.aria-pressed]="reloc.levelHorizontal" (click)="relocate({ toggle: 'level' })"`);
+    const level = t.slice(t.indexOf('data-testid="hide-volume-reloc-level"') - 60, t.indexOf('data-testid="hide-volume-reloc-level"') + 200);
+    expect(level).not.toContain('aria-disabled');
+    const calls: unknown[] = [];
+    opsProto['relocate']!.call({ hide: { setRelocation: (a: unknown) => calls.push(a) } }, { toggle: 'level' });
+    expect(calls).toEqual([{ toggle: 'level' }]);
+  });
+  it('d. 辞書の editor.reason は notPlaced・selectPoint・minVertices・invalidShape だけ', () => {
+    for (const lang of ['ja', 'en']) {
+      const d = JSON.parse(read(`i18n/${lang}.json`)) as { hideVolume: { editor: { reason: Record<string, string> } } };
+      expect(Object.keys(d.hideVolume.editor.reason).sort(), lang).toEqual(['invalidShape', 'minVertices', 'notPlaced', 'selectPoint']);
+    }
+  });
+  it('e. viewport.ts の口はセッションの姿勢・サイト座標の点・モデル原点・箱の中心・水平にする、代理の position・orientationDeg を出す', () => {
+    const v = read('app/viewport.ts');
+    const body = /#probeHideVolume\(\): HideVolumeProbe \| null \{[\s\S]*?\n {2}\}/.exec(v)![0];
+    for (const t of [
+      'origin: shape?.origin ?? null,',
+      'orientationDeg: shape?.orientationDeg ?? null,',
+      'points: shape === null ? [] : hideOutlinePoints(shape).points,',
+      'modelOrigin: shape === null ? null : hideModelOrigin(shape).site,',
+      'boxCenter: shape === null ? null : hideBoxCenter(shape).site,',
+      'level: s.relocation.levelHorizontal,',
+      '{ position: pose.position, orientationDeg: pose.orientationDeg }',
+    ])
+      expect(body, t).toContain(t);
   });
 });

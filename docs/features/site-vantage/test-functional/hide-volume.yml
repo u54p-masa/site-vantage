@@ -55,7 +55,7 @@ cases:
     expected:
       - "開ける。"
       - "行が 1 つで名前「スペースクリア 1」・4 頂点・入り。緑が 0 で赤が 0 より多い。"
-      - "F1・ドールハウス棟の行が 1 つで、立体の形の種類が矩形、頂点・底面・上面が FT-4400 の手順 HM で控えた V0(±0.01 m)、入切が入り。"
+      - "F1・ドールハウス棟の行が 1 つで、立体の形の種類が矩形・version 2、sv・sb・st が FT-4400 の手順 HM で控えた V0(±0.01 m)、入切が入り。"
     cleanup: "§2.6"
 
   - id: FT-4403
@@ -70,7 +70,7 @@ cases:
       - "hide-volume-add を押して session.placed が偽になるまで待ち、hide-volume-save と hide-volume-mode-move の aria-disabled とツールチップ、口 HS の saveBlock・shortcutsEnabled を読む。"
       - "(56, 64, 0) の px の pickAt で q を控え、同じ px を左クリックして session.placed が真になるまで待ち、hide-volume-save の aria-disabled と saveBlock を読む。"
       - "hide-volume-mode-attributes を押し、操作パネルの hide-volume-name-input を空にして hide-volume-save のツールチップ・hide-volume-name-error・saveBlock を読む。101 文字を入れて同じものを読み、「HV-A」を入れて hide-volume-save の aria-disabled を読む。"
-      - "hide-volume-mode-shape を押して手順 HD((+,+), (qx − 0.99, qy − 0.99, qz))。口 HS の vertices・saveBlock と hide-volume-save のツールチップを読む。"
+      - "hide-volume-mode-shape を押して手順 HD((+,+), (qx − 0.99, qy − 0.99, qz))。口 HS の sv・saveBlock と hide-volume-save のツールチップを読む。"
       - "hide-volume-mode-attributes で操作パネルの hide-volume-name-input を空にし、saveBlock と hide-volume-save のツールチップを読む。hide-volume-cancel を押して hide-volume-row の数を読む。"
     expected:
       - "どちらも押せず理由「形を置くと選べます」。saveBlock が notPlaced、shortcutsEnabled が偽。"
@@ -113,8 +113,8 @@ cases:
       - "hide-volume-cancel を押し、手順 HF で緑の画素の数を読み、hide-volume-toggle と hideVolumes の頂点を読む。"
       - "hide-volume-row-check を入れて hide-volume-delete-selected を押し、確認のダイアログの題と本文を読んで確定する。行の数と区画の文、手順 HF で緑の画素の数を読む。"
     expected:
-      - "口 HS の kind が edit、targetId がその立体、vertices が V0(±0.01 m)。題「スペースクリアを編集」、編集中の印が出て、トグルと編集は押せない。緑が 0 より多い。"
-      - "緑が 0、トグルは入り、頂点は V0(±0.01 m)。"
+      - "口 HS の kind が edit、targetId がその立体、sv・sb・st が V0(±0.01 m)。題「スペースクリアを編集」、編集中の印が出て、トグルと編集は押せない。緑が 0 より多い。"
+      - "緑が 0、トグルは入り、立体の sv・sb・st は V0(±0.01 m)。"
       - "題「スペースクリアを削除」、本文「選んだ 1 件のスペースクリアを削除します。よろしいですか?」。行が 0 で「スペースクリアはありません」、緑が 0 より多い。"
     cleanup: "§2.6"
 
@@ -133,7 +133,7 @@ cases:
       - "hide-volume-edit を押して手順 HD((+,+), (qx + 2, 68.5, qz))、hide-volume-save を押して口 HO を読む。"
       - "hide-volume-outline-toggle を切って口 HO を読む。入れ直し、hide-volume-row-check を入れて hide-volume-delete-selected を押し、確認のダイアログで確定して口 HO を読む。"
     expected:
-      - "作る前も保存の直後も 0 本。入れた後は 1 本で segments が 12(底面 4・上面 4・縦 4)。points・底面・上面が V0(±0.01 m)。color が水色 (0, 229, 255)、widthPx 1.5。"
+      - "作る前も保存の直後も 0 本。入れた後は 1 本で segments が 12(底面 4・上面 4・縦 4)。points の底面・上面の頂点が V0 の sv と sb・st(±0.01 m)。color が水色 (0, 229, 255)、widthPx 1.5。"
       - "当たりの kind が cloud(枠線には当たらず奥の点群の点に当たる)。"
       - "どちらも 1 本のまま segments 12・水色・widthPx 1.5・points は手順 1 のまま。"
       - "1 本で、x の大きい側の点の x が V0 の +1 m(±0.05 m)、ほかは V0 のまま。color は水色。"

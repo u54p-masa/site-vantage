@@ -109,7 +109,7 @@ export class HideVolumeService {
     return this.volumes()
       .filter((v) => v.enabled && v.id !== editingId)
       .slice(0, HIDE_VOLUME_LIMITS.maxEnabled)
-      .map((v) => ({ vertices: v.vertices, bottom: v.bottom, top: v.top }));
+      .map((v) => ({ origin: v.origin, orientationDeg: v.orientationDeg, vertices: v.vertices, bottom: v.bottom, top: v.top }));
   });
 
   constructor(deps: HideVolumeServiceDeps) {
@@ -190,8 +190,8 @@ export class HideVolumeService {
     this.#apply((s) => nudgeMove(s, axis, sign));
   }
 
-  nudgeRotate(sign: 1 | -1): void {
-    this.#apply((s) => nudgeRotate(s, sign));
+  nudgeRotate(axis: 'x' | 'y' | 'z', sign: 1 | -1): void {
+    this.#apply((s) => nudgeRotate(s, axis, sign));
   }
 
   selectVertex(index: number | null): void {

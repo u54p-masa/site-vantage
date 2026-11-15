@@ -106,4 +106,36 @@ describe('プロジェクトエクスプローラーの区画', () => {
     s.attachView(port);
     expect(s.lookPort).toBeNull();
   });
+  it('UT-8668 区画の行は字下げを padding-left でなく先頭の .indent の幅で作り、種類の文字・名前・字下げを縮められ、矢印・絵柄・札・「⋮」は縮めない', () => {
+    const src = read('app/project-explorer.ts');
+    expect(src).not.toContain('padding-left.px');
+    expect(src).not.toMatch(/padding-left\s*:/);
+    const row = src.slice(src.indexOf('data-testid="project-row"'));
+    const first = row.slice(row.indexOf('>') + 1).trimStart();
+    expect(first.startsWith('<span class="indent"')).toBe(true);
+    expect(first.slice(0, first.indexOf('</span>'))).toContain('[style.width.px]="8 + r.depth * 16"');
+    const rule = (sel: string): string => {
+      const m = src.match(new RegExp(`\\n\\s*${sel.replace('.', '\\.')}(?:,[^{]*)? \\{([^}]*)\\}`));
+      expect(m, sel).not.toBeNull();
+      return m![1]!;
+    };
+    for (const sel of ['.kind', '.name', '.indent']) {
+      expect(rule(sel), sel).toContain('min-width: 0');
+      expect(rule(sel), sel).not.toContain('flex: none');
+    }
+    for (const sel of ['.toggle', '.glyph', '.tag', '.more']) expect(rule(sel), sel).toContain('flex: none');
+  });
+
+  it('UT-8669 区画の部品は行の押下を ProjectService.select へ、見せる要求・ツリーの高さ・利用者の操作を ProjectReveal へ渡し、app.config は selectedId を modelSelectionChanged へ渡す effect を持つ', () => {
+    const src = read('app/project-explorer.ts');
+    expect(src).toContain('(click)="projects.select(r.id)"');
+    expect(src).toContain(`data-testid="project-toggle" [attr.aria-label]="i18n.t(r.expanded ? 'project.collapse' : 'project.expand')" (click)="$event.stopPropagation();`);
+    expect(src).toMatch(/data-testid="project-row-menu"[^>]*\(pointerdown\)="\$event\.stopPropagation\(\)" \(click\)="\$event\.stopPropagation\(\);/);
+    for (const word of ['new ProjectReveal(', 'this.projects.revealSerial()', 'new ResizeObserver(', "'wheel'", "'pointerdown'", "'touchstart'", "'keydown'", 'scrollIntoView({ block: \'nearest\' })', 'afterNextRender(', '.reveal(', '.resized(', '.userActed()', '.selectionChanged(']) expect(src, word).toContain(word);
+    const cfg = read('app.config.ts');
+    const start = cfg.indexOf('provide: ProjectService');
+    const factory = cfg.slice(start, cfg.indexOf('provideAppInitializer(', start));
+    expect(factory).toMatch(/effect\(\(\) => \{\s*const id = scene\.selectedId\(\);\s*untracked\(\(\) => service\.modelSelectionChanged\(id\)\);\s*\}\);/);
+    expect(factory).toContain('const scene = inject(Model3dSceneService);');
+  });
 });

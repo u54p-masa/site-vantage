@@ -1,7 +1,8 @@
 // プライマリ以外の 3D 表示のペインの視点(詳細設計 §58.16、機能設計 §58.14)。WebGL を持たない。
 // 透視と平行投影のカメラと CloudNavigator を持ち、ペインの設定(投影・カメラの種類・ビューの固定・向き)を当てる。動かし方は SiteViewController の
 // 視点の置き方(#placeLock・#matchCameraKind・#syncProjection・orient・#fit)を写したもので、計測・平面図・POI・プレート・3D モデル・クロップの取っ手は持たない。
-// サイドの固定の中心は呼び手(Pane3d)が §58.13 の規則で求めて setLockCenter で渡す(null ならサイトの箱の中心)。
+// サイド・バードの固定の中心は呼び手(Pane3d)が §58.13 の規則で求めて setLockCenter で渡す(null ならサイトの箱の中心)。
+// 飛ぶ操作で固定が解けたら操作の種類を設定の nav へ戻し、lockChanged('none') で呼び手へ知らせる(保存は呼び手。view-lock 詳細設計 §60.5)。
 // パノラマの表示の間はナビゲータを止め、カメラを撮影位置に置いて見回し(look)と画角(zoomFov)だけを受ける。球と写真は呼び手が持つ。
 import type { OrthographicCamera, PerspectiveCamera } from 'three';
 import type { ElevationFacing, PaneView3dSetting } from '../../shared/bridge-api.ts';
@@ -16,7 +17,7 @@ import type { LodCamera, LodLimits } from './lod-selector.ts';
 import { ORBIT_MIN_DISTANCE, clampOrthoDistance, orbitKeeping, orbitMaxDistance, orbitToCamera, orbitView } from './orbit-camera.ts';
 import { PANO_PITCH_LIMIT, PANO_WHEEL_DEG } from './pano-look.ts';
 import { DEFAULT_FAR_M, FIT_FOV_DEG, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitView, moveSpeed, panDepth } from './site-fit.ts';
-import { type ViewLock, boxCenter, flatLockCamera, isFlatLock, sideLockOrbit } from './view-lock.ts';
+import { type ViewLock, boxCenter, flatLockCamera, isFlatLock, isOrbitLock, lockOrbit } from './view-lock.ts';
 import { type ViewEngine, createOrthoViewCamera, createViewCamera, writeOrthoCamera } from './view-engine.ts';
 
 /** パノラマの表示の画角の範囲(度。zoomFov で挟む)。 */
@@ -31,6 +32,8 @@ export interface PaneViewDeps {
   bounds(): Box3 | null;
   /** 視点が変わった(選び直しを求めるなど)。byUser は利用者の操作か。 */
   changed?(cam: CloudCamera, byUser: boolean): void;
+  /** 設定の外で固定が変わった(飛ぶ操作で解けた。view-lock 詳細設計 §60.5)。呼び手が設定へ保存する。 */
+  lockChanged?(lock: ViewLock): void;
 }
 
 export class PaneView {
@@ -41,7 +44,7 @@ export class PaneView {
   /** 当てる設定と向き(パノラマの表示の間も覚え、閉じたら当て直す)。 */
   #view: PaneView3dSetting | null = null;
   #facing: ElevationFacing = 'north';
-  /** 呼び手が渡したサイドの固定の中心(null ならサイトの箱の中心)。 */
+  /** 呼び手が渡したサイド・バードの固定の中心(null ならサイトの箱の中心)。 */
   #center: Vec3 | null = null;
   /** 直前に写した平行投影の CloudCamera(透視なら null。大きさの変更で範囲を当て直す)。 */
   #orthoCam: CloudCamera | null = null;
@@ -82,6 +85,11 @@ export class PaneView {
         this.#orthoCam = cam.orthoMpp === undefined ? null : cam;
         const s = deps.size();
         if (this.#orthoCam !== null) writeOrthoCamera(this.#orthoCam, this.orthoCamera, s.width, s.height);
+      },
+      // 飛ぶ操作で固定が解けた: 操作の種類を設定の nav へ戻して知らせる(view-lock 詳細設計 §60.5)。
+      lockReleased: () => {
+        this.#matchCameraKind();
+        deps.lockChanged?.('none');
       },
     });
   }
@@ -133,7 +141,7 @@ export class PaneView {
 
   /**
    * 設定を当てる(詳細設計 §58.16)。投影 → ビューの固定 → カメラの種類の順に、今のナビゲータの状態と違うものだけを当てる。
-   * サイドの固定へ入るとき・向きが変わったときは方位を向き(FACING_YAW)にする。視点がまだ無ければ fit で置く。パノラマの表示の間は覚えるだけ。
+   * サイド・バードの固定へ入るとき・向きが変わったときは方位を向き(FACING_YAW)にする。視点がまだ無ければ fit で置く。パノラマの表示の間は覚えるだけ。
    */
   setState(view: PaneView3dSetting, facing: ElevationFacing): void {
     const facingChanged = facing !== this.#facing;
@@ -160,14 +168,14 @@ export class PaneView {
       this.navigator.setViewLock(lock);
       if (lock === 'none') this.#matchCameraKind();
       else this.#placeLock(lock, false, FACING_YAW[this.#facing]);
-    } else if (lock === 'side' && facingChanged) this.#placeLock('side', false, FACING_YAW[this.#facing]);
+    } else if (isOrbitLock(lock) && facingChanged) this.#placeLock(lock, false, FACING_YAW[this.#facing]);
     if (lock === 'none' && this.navigator.state?.kind !== view.nav) this.#matchCameraKind();
   }
 
-  /** サイドの固定の中心(null ならサイトの箱の中心)。サイドの固定の間は距離・方位・仰角を保って注視点だけを移す。 */
+  /** サイド・バードの固定の中心(null ならサイトの箱の中心)。サイド・バードの固定の間は距離・方位・仰角を保って注視点だけを移す。 */
   setLockCenter(center: Vec3 | null): void {
     this.#center = center;
-    if (this.navigator.viewLock !== 'side' || this.#panoOn) return;
+    if (!isOrbitLock(this.navigator.viewLock) || this.#panoOn) return;
     const state = this.navigator.state;
     const c = this.#lockCenter();
     if (state?.kind !== 'orbit' || c === null) return;
@@ -318,7 +326,7 @@ export class PaneView {
     return this.#view?.projection === 'ortho' && !this.#panoOn;
   }
 
-  /** サイドの固定と向きのボタンの中心: 渡された中心、無ければサイトの箱の中心。 */
+  /** サイド・バードの固定と向きのボタンの中心: 渡された中心、無ければサイトの箱の中心。 */
   #lockCenter(): Vec3 | null {
     if (this.#center !== null) return this.#center;
     const box = this.#deps.bounds();
@@ -326,8 +334,8 @@ export class PaneView {
   }
 
   /**
-   * 固定の視点を置く(SiteViewController の #placeLock と同じ。fit なら箱を収める)。サイドの方位は yaw(省けば今の方位)。
-   * トップ・ボトムは中心の真上(真下)の一人称、サイドは中心の周りの仰角 0 のオービット(距離は平行投影なら縮尺 × 300、オービットなら今の距離、それ以外は収める距離)。
+   * 固定の視点を置く(SiteViewController の #placeLock と同じ式。fit なら箱を収める)。サイド・バードの方位は yaw(省けば今の方位)。
+   * トップ・ボトムは中心の真上(真下)の一人称、サイド・バードは中心の周りの固定の仰角のオービット(距離は平行投影なら縮尺 × 300、オービットなら今の距離、それ以外は収める距離)。
    */
   #placeLock(lock: Exclude<ViewLock, 'none'>, fit: boolean, yaw?: number, corners?: readonly Vec3[]): void {
     const cam = this.navigator.camera;
@@ -362,11 +370,11 @@ export class PaneView {
     const fitView0 = fitView(box, aspect, cam.fov).distance;
     // 平行投影は、収める距離の物が透視と同じ見かけになる縮尺の距離にする(SiteViewController の #placeLock と同じ)。
     const fitDistance = ortho ? orthoDistanceMatching(cam.fov, fitView0, this.#heightPx()) : fitView0;
-    const tight = fit && corners !== undefined ? fitBoxView(corners, orbitToCamera(sideLockOrbit(center, yaw ?? cam.yaw, 1, cam.fov)), aspect, orthoPx).distance : fitDistance;
+    const tight = fit && corners !== undefined ? fitBoxView(corners, orbitToCamera(lockOrbit(lock, center, yaw ?? cam.yaw, 1, cam.fov)), aspect, orthoPx).distance : fitDistance;
     const d = fit ? tight : ortho && cam.orthoMpp !== undefined ? orthoDistanceOf(cam.orthoMpp) : state.kind === 'orbit' ? state.orbit.distance : fitDistance;
     const max = Math.max(ORBIT_MIN_DISTANCE, orbitMaxDistance(box, aspect));
     // 平行投影の間は縮尺の範囲になる距離、透視は 0.5 m〜オービットの距離の上限に挟む(SiteViewController の #placeLock と同じ)。
-    this.navigator.setOrbit(sideLockOrbit(center, yaw ?? cam.yaw, ortho ? clampOrthoDistance(d) : Math.max(ORBIT_MIN_DISTANCE, Math.min(max, d)), cam.fov), false);
+    this.navigator.setOrbit(lockOrbit(lock, center, yaw ?? cam.yaw, ortho ? clampOrthoDistance(d) : Math.max(ORBIT_MIN_DISTANCE, Math.min(max, d)), cam.fov), false);
   }
 
   /** 視点を動かさずに操作をカメラの種類へ合わせる(SiteViewController の #matchCameraKind と同じ。平行投影の間は縮尺を保つ)。 */
@@ -389,7 +397,7 @@ export class PaneView {
 
   /**
    * 投影を替える(SiteViewController の #syncProjection の控えを持たない版)。平行投影へは IVION と同じ縮尺で始める: 一人称は ORTHO_INITIAL_MPP、
-   * 固定の無いオービットは注視点と向きを保って距離をその縮尺の距離にし、サイドの固定は距離のまま。
+   * 固定の無いオービットは注視点と向きを保って距離をその縮尺の距離にし、サイド・バードの固定は距離のまま。
    * 透視へは、一人称なら中心の見かけを保つ位置へ視線に沿って動かし、固定なしのオービットで一人称の種類なら今の視点の一人称へ戻す。
    */
   #syncProjection(ortho: boolean): void {

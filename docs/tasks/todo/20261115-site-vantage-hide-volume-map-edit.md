@@ -18,7 +18,7 @@ flow:
 
 方針(2026-11-15 ユーザー決定): main の mmview2 で行った UI・ロジックの改修を site-vantage にも取り込む。mmview2 と挙動が違うところは **mmview2 に合わせる**。IVION の Web/クラウド・SDK の内部・テナント設定・ビルドプロファイルに依るものは取り込まない。
 
-mmview2 の pchv-ui-05(ffbfa7972・2f9296897、機能設計 §2.23)。前提: [20261115-site-vantage-hide-volume-orientation](20261115-site-vantage-hide-volume-orientation.md)。
+mmview2 の pchv-ui-05(ffbfa7972・2f9296897、機能設計 §2.23)。前提: [20261115-site-vantage-hide-volume-orientation](../doing/20261115-site-vantage-hide-volume-orientation.md)。
 
 - 編集中の 1 つを地図に描き(水色の線 2 px・塗り 0.12)、隅の変形・内側のドラッグの移動・橙の回転の取っ手を使える。垂直や傾けた形は輪郭だけを描き、移動と回転だけできる。移動・回転のギズモも地図に出す。
 - site-vantage の今: 機能設計 §62.7 で「描かない」としている。

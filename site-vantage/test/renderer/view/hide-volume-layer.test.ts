@@ -1,20 +1,23 @@
 // スペースクリアの 3D 表示の枠線とプレビューの層 hide-volume-layer.ts(詳細設計 §62.14。単体試験仕様 test-unit/hide-volume.yml の UT-6874〜UT-6879、hide-volume-5.yml の UT-7290)。
 // 縞の塗りの子の群(詳細設計 §62.24.4〜§62.24.6・§62.24.9。test-unit/hide-volume-4.yml の UT-7260〜UT-7266・UT-7277)。高さのドラッグ中の水色の上面(§62.24.6。hide-volume-5.yml の UT-7292)。
 // WebGL を持たない three の Scene の上で HideVolumeLayer を直接作り、子の数・材質・probe の値を見る(crop-layer.test.ts と同じ形)。
+// 立体の向きの写像を掛けた線分・面・縞の位相・鍵・口(§62.25.6。hide-volume-7.yml の UT-8647)。
 import { CanvasTexture, DoubleSide, GreaterDepth, Group, LessEqualDepth, Mesh, MeshBasicMaterial, Raycaster, RepeatWrapping, SRGBColorSpace, Scene, Vector3, type Object3D } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HideVolume } from '../../../src/shared/hide-volume.ts';
-import { hideClipPlanes, type HideVolumeLayerState } from '../../../src/renderer/view/hide-volume.ts';
+import { hideClipPlanes, hideOutlinePoints, hideOutlineSegments, type HideOutlineItem, type HideVolumeLayerState } from '../../../src/renderer/view/hide-volume.ts';
 import { HIDE_FILL_GROUP_NAME, HIDE_FILL_RENDER_ORDER, HIDE_OUTLINE_GROUP_NAME, HIDE_TOP_FACE_OPACITY, HideVolumeLayer } from '../../../src/renderer/view/hide-volume-layer.ts';
-import { HIDE_FILL_TILE_M } from '../../../src/renderer/view/hide-volume-fill.ts';
+import { HIDE_FILL_TILE_M, hideFillClipped, hideFillFaces } from '../../../src/renderer/view/hide-volume-fill.ts';
 import { FRAME_RENDER_ORDER } from '../../../src/renderer/view/model3d/model3d-layer.ts';
 
 /** UT-6870 a の立体。 */
-const A: HideVolume = { id: 'a', name: 'a', shape: 'polygon', enabled: true, vertices: [[1000.5, 2000.2], [1002.5, 2000.2], [1002.5, 2003.2], [1000.5, 2003.2]], bottom: 50.7, top: 53.7 };
-const B: HideVolume = { id: 'b', name: 'b', shape: 'polygon', enabled: true, vertices: [[1005, 2005], [1007, 2005], [1007, 2007], [1005, 2007]], bottom: 51, top: 52 };
-const sq = (id: string, enabled: boolean, x0: number): HideVolume => ({ id, name: id, shape: 'polygon', enabled, vertices: [[x0, 0], [x0 + 2, 0], [x0 + 2, 2], [x0, 2]], bottom: 0, top: 3 });
+/** 姿勢 0(単体試験仕様の各パーツの先頭の注記: 姿勢を書かない形は版 2・基準の点 (0, 0, 0)・向き 0)。 */
+const P0 = { origin: [0, 0, 0] as const, orientationDeg: [0, 0, 0] as const };
+const A: HideVolume = { id: 'a', name: 'a', version: 2, ...P0, shape: 'polygon', enabled: true, vertices: [[1000.5, 2000.2], [1002.5, 2000.2], [1002.5, 2003.2], [1000.5, 2003.2]], bottom: 50.7, top: 53.7 };
+const B: HideVolume = { id: 'b', name: 'b', version: 2, ...P0, shape: 'polygon', enabled: true, vertices: [[1005, 2005], [1007, 2005], [1007, 2007], [1005, 2007]], bottom: 51, top: 52 };
+const sq = (id: string, enabled: boolean, x0: number): HideVolume => ({ id, name: id, version: 2, ...P0, shape: 'polygon', enabled, vertices: [[x0, 0], [x0 + 2, 0], [x0 + 2, 2], [x0, 2]], bottom: 0, top: 3 });
 /** 層の状態。outlined が null なら一覧の全部の形状の表示を入れる。 */
 const state = (volumes: readonly HideVolume[], outlined: readonly string[] | null = null, session: HideVolumeLayerState['session'] = null, hoverId: string | null = null): HideVolumeLayerState => ({
   volumes,
@@ -84,6 +87,7 @@ describe('UT-6875 層はホバーの立体をマゼンタ、セッションの�
       id: 'c',
       segments: 12,
       points: [[10, 0, 0], [12, 0, 0], [12, 2, 0], [10, 2, 0], [10, 0, 3], [12, 0, 3], [12, 2, 3], [10, 2, 3]],
+      ...P0,
       color: 0x00e5ff,
       widthPx: 1.5,
     });
@@ -102,7 +106,7 @@ describe('UT-6875 層はホバーの立体をマゼンタ、セッションの�
   });
   it('UT-6875 c. a を直しているセッションは水色の底面 4 px と残り 1.5 px、奥の段は点線', () => {
     const layer = new HideVolumeLayer(new Scene());
-    layer.update(state([a, b, c], null, { id: 'a', vertices: [[0, 0], [1, 0], [0, 1]], bottom: 1, top: 2 }));
+    layer.update(state([a, b, c], null, { id: 'a', ...P0, vertices: [[0, 0], [1, 0], [0, 1]], bottom: 1, top: 2 }));
     const first = lines(layer).slice(0, 4);
     expect(first.map((o) => mat(o).color.getHex())).toEqual([0x00e5ff, 0x00e5ff, 0x00e5ff, 0x00e5ff]);
     expect(first.map((o) => mat(o).linewidth)).toEqual([4, 4, 1.5, 1.5]);
@@ -116,6 +120,7 @@ describe('UT-6875 層はホバーの立体をマゼンタ、セッションの�
       id: 'a',
       segments: 9,
       points: [[0, 0, 1], [1, 0, 1], [0, 1, 1], [0, 0, 2], [1, 0, 2], [0, 1, 2]],
+      ...P0,
       color: 0x00e5ff,
       widthPx: { bottom: 4, rest: 1.5 },
     });
@@ -123,7 +128,7 @@ describe('UT-6875 層はホバーの立体をマゼンタ、セッションの�
   });
   it('UT-6875 d. 追加のセッションは末尾に水色で描く', () => {
     const layer = new HideVolumeLayer(new Scene());
-    layer.update(state([a, b, c], null, { id: null, vertices: [[20, 0], [21, 0], [21, 1], [20, 1]], bottom: 0, top: 1 }));
+    layer.update(state([a, b, c], null, { id: null, ...P0, vertices: [[20, 0], [21, 0], [21, 1], [20, 1]], bottom: 0, top: 1 }));
     const last = lines(layer).slice(-4);
     expect(last.map((o) => mat(o).color.getHex())).toEqual([0x00e5ff, 0x00e5ff, 0x00e5ff, 0x00e5ff]);
     expect(layer.probe().map((o) => o.id)).toEqual(['a', 'b', 'c']);
@@ -259,9 +264,9 @@ describe('UT-6879 update の鍵の分岐: 形状の表示・ホバー・セッ�
   });
   it('UT-6879 c. セッションの上面だけの変化で作り直す', () => {
     const l = fresh();
-    l.update(state([a, b, c], ['a', 'b'], { id: 'a', vertices: a.vertices, bottom: 0, top: 3 }));
+    l.update(state([a, b, c], ['a', 'b'], { id: 'a', ...P0, vertices: a.vertices, bottom: 0, top: 3 }));
     const c0 = lines(l)[0];
-    l.update(state([a, b, c], ['a', 'b'], { id: 'a', vertices: a.vertices, bottom: 0, top: 4 }));
+    l.update(state([a, b, c], ['a', 'b'], { id: 'a', ...P0, vertices: a.vertices, bottom: 0, top: 4 }));
     expect(lines(l)[0]).not.toBe(c0);
     l.dispose();
   });
@@ -287,7 +292,7 @@ describe('UT-6879 update の鍵の分岐: 形状の表示・ホバー・セッ�
 /** 縞の塗りのメッシュ(水色の上面は除く)。 */
 const fills = (l: HideVolumeLayer): Mesh[] => l.fillGroup.children.filter((o): o is Mesh => o instanceof Mesh && o !== l.plainTop());
 const withFill = (st: HideVolumeLayerState, fill: 'bottom' | 'all' | undefined): HideVolumeLayerState => (fill === undefined ? st : { ...st, fill });
-const PREVIEW = { id: null, vertices: [[20, 0], [22, 0], [22, 2], [20, 2]] as [number, number][], bottom: 0, top: 1 };
+const PREVIEW = { id: null, ...P0, vertices: [[20, 0], [22, 0], [22, 2], [20, 2]] as [number, number][], bottom: 0, top: 1 };
 
 describe('UT-7260 層は子の群 sv-hide-volume-fill に塗りのメッシュを置き、全ての面で 1 つの縞の材質を共有し、枠線の 1 つ前の段で描く', () => {
   it('UT-7260 1〜4', () => {
@@ -348,7 +353,7 @@ describe('UT-7261 塗る対象は描く項目の全部(形状の表示・ホバ�
     expect(fills(layer)).toHaveLength(3);
     layer.update(withFill(state([a, b, c, d], ['a', 'b'], null, 'c'), 'all'));
     expect(fills(layer)).toHaveLength(9);
-    layer.update(withFill(state([a, b, c, d], ['a', 'b', 'c'], { id: 'a', vertices: [[0, 0], [2, 0], [2, 2], [0, 2]], bottom: 1, top: 2 }), 'all'));
+    layer.update(withFill(state([a, b, c, d], ['a', 'b', 'c'], { id: 'a', ...P0, vertices: [[0, 0], [2, 0], [2, 2], [0, 2]], bottom: 1, top: 2 }), 'all'));
     expect(fills(layer)).toHaveLength(9);
     expect(layer.probeFill().faces.map((f) => [f.id, f.preview])).toEqual([
       ['a', true],
@@ -520,7 +525,7 @@ describe('UT-7265 層の塗りの分岐: 鍵の各要素の変化・同じ形の
   });
   it('UT-7265 b. 同じ形の一覧とプレビューは別の Mesh', () => {
     const layer = new HideVolumeLayer(new Scene());
-    layer.update(withFill(state([a], null, { id: null, vertices: a.vertices as [number, number][], bottom: a.bottom, top: a.top }), 'all'));
+    layer.update(withFill(state([a], null, { id: null, ...P0, vertices: a.vertices as [number, number][], bottom: a.bottom, top: a.top }), 'all'));
     const ms = fills(layer);
     expect(ms).toHaveLength(6);
     expect(new Set(ms).size).toBe(6);
@@ -528,7 +533,7 @@ describe('UT-7265 層の塗りの分岐: 鍵の各要素の変化・同じ形の
   });
   it('UT-7265 c. 2 頂点のプレビューは Mesh を作らない', () => {
     const layer = new HideVolumeLayer(new Scene());
-    layer.update(withFill(state([a], null, { id: null, vertices: [[20, 0], [21, 0]], bottom: 0, top: 1 }), 'all'));
+    layer.update(withFill(state([a], null, { id: null, ...P0, vertices: [[20, 0], [21, 0]], bottom: 0, top: 1 }), 'all'));
     expect(fills(layer)).toHaveLength(3);
     expect(layer.probeFill().faces.at(-1)).toEqual({ id: null, preview: true, bottom: 0, top: 'none', sides: 0 });
     layer.dispose();
@@ -614,7 +619,7 @@ describe('UT-7277 probeFill は塗る範囲と項目ごとの底面・上面・�
     layer.setView([[-1, 0, 0, 4]], 800, 600);
     expect(layer.probeFill().faces.map((f) => f.id)).toEqual(['a']);
     layer.setView([], 800, 600);
-    layer.update(withFill(state([a, b], null, { id: null, vertices: [[20, 0], [21, 0]], bottom: 0, top: 1 }), 'all'));
+    layer.update(withFill(state([a, b], null, { id: null, ...P0, vertices: [[20, 0], [21, 0]], bottom: 0, top: 1 }), 'all'));
     expect(layer.probeFill().faces.at(-1)).toEqual({ id: null, preview: true, bottom: 0, top: 'none', sides: 0 });
     layer.update(withFill(state([]), 'all'));
     expect(layer.probeFill().faces).toEqual([]);
@@ -653,7 +658,7 @@ describe('UT-7290 プレビューは底面と残りの 2 つの geometry のそ�
 describe('UT-7292 高さのドラッグ中の水色の上面は塗りの子の群の 1 つのメッシュで、水色・不透明度 0.3・深度を比べて書かず、枠線と同じ切り取りの配列で描き、プレビューの鍵が変わったときだけ作り直す', () => {
   it('UT-7292 a〜d', () => {
     const layer = new HideVolumeLayer(new Scene());
-    const session = { id: null, vertices: [[0, 0], [2, 0], [2, 2], [0, 2]] as [number, number][], bottom: 0, top: 1 };
+    const session = { id: null, ...P0, vertices: [[0, 0], [2, 0], [2, 2], [0, 2]] as [number, number][], bottom: 0, top: 1 };
     // a.
     layer.update(state([], null, session));
     layer.setTopFill(true);
@@ -695,6 +700,75 @@ describe('UT-7292 高さのドラッグ中の水色の上面は塗りの子の�
     layer.update(state([], null, null));
     expect(layer.plainTop()).toBeNull();
     expect(layer.fillGroup.children.some((o) => o instanceof Mesh && (o.material as MeshBasicMaterial).color.getHex() === 0x00e5ff)).toBe(false);
+    layer.dispose();
+  });
+});
+
+describe('UT-8647 枠線の線分・口の点は局所の頂点を写してから原点を引き、縞の UV は群の原点によらず、枠線と塗りの鍵は姿勢を含み、hideFillClipped は写した頂点で見る', () => {
+  const Bv: HideVolume = { id: 'b', name: 'b', version: 2, origin: [10, 20, 5], orientationDeg: [90, 0, 0], shape: 'polygon', enabled: true, vertices: [[0, 0], [2, 0], [2, 1], [0, 1]], bottom: 0, top: 3 };
+  const item = (v: HideVolume): HideOutlineItem => ({ id: v.id, origin: v.origin, orientationDeg: v.orientationDeg, vertices: v.vertices, bottom: v.bottom, top: v.top, hover: false, preview: false });
+  const near = (a: readonly number[], b: readonly number[], eps = 1e-6): void => a.forEach((v, i) => expect(Math.abs(v - b[i]!)).toBeLessThanOrEqual(eps));
+  it('a. 線分の最初の端点', () => {
+    near([...hideOutlineSegments(item(Bv), [10, 17, 5]).slice(0, 3)], [0, 3, 0]);
+    // 上面を描かない形の口の点は底面だけ
+    const flat = hideOutlinePoints({ ...item(Bv), top: 0 });
+    expect([flat.segments, flat.points.length]).toEqual([4, 4]);
+  });
+  const T = HIDE_FILL_TILE_M;
+  const unit: HideVolume = { ...Bv, origin: [10.3, 20.7, 0], orientationDeg: [0, 0, 0], vertices: [[0, 0], [1, 0], [1, 1], [0, 1]], bottom: 0, top: 1 };
+  /** 底面の三角形の頂点ごとの (局所の x, y) と UV。局所は写した位置から姿勢を戻して求める。 */
+  const uvByLocal = (v: HideVolume, origin: [number, number, number]): number[][] => {
+    const f = hideFillFaces(item(v), 'bottom', origin).bottom!;
+    const out: number[][] = [];
+    for (let k = 0; k < f.uvs.length / 2; k++) out.push([f.uvs[k * 2]!, f.uvs[k * 2 + 1]!]);
+    return out;
+  };
+  it('b. 回していない立体の UV は局所 + 基準の点 − 縞の原点で、群の原点によらない', () => {
+    const a = uvByLocal(unit, [0, 0, 0]);
+    const b = uvByLocal(unit, [10, 20, 0]);
+    expect(b).toEqual(a);
+    const f = hideFillFaces(item(unit), 'bottom', [0, 0, 0]).bottom!;
+    for (let k = 0; k < a.length; k++) {
+      const x = f.positions[k * 3]! - 10.3;
+      const y = f.positions[k * 3 + 1]! - 20.7;
+      near(a[k]!, [x + 10.3 - 18 * T, y + 20.7 - 36 * T], 1e-5);
+    }
+  });
+  it('c. 回した立体の UV は局所の値ごとに b と同じ(縞が立体に貼り付く)', () => {
+    const turned = { ...unit, orientationDeg: [0, 0, 90] as const };
+    expect(uvByLocal(turned, [0, 0, 0])).toEqual(uvByLocal(unit, [0, 0, 0]));
+  });
+  it('d. 向きの X だけ・基準の点の x だけを変えても枠線と塗りを作り直す', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    const st = (v: HideVolume): HideVolumeLayerState => ({ volumes: [v], outlined: new Set([v.id]), hoverId: null, session: null, fill: 'bottom' });
+    layer.update(st(Bv));
+    const line0 = lines(layer)[0]!;
+    const fill0 = layer.fillGroup.children[0];
+    const turned: HideVolume = { ...Bv, orientationDeg: [91, 0, 0] };
+    layer.update(st(turned));
+    expect(lines(layer)[0]).not.toBe(line0);
+    expect(layer.fillGroup.children[0]).not.toBe(fill0);
+    const line1 = lines(layer)[0]!;
+    const fill1 = layer.fillGroup.children[0];
+    layer.update(st({ ...turned, origin: [10.5, 20, 5] }));
+    expect(lines(layer)[0]).not.toBe(line1);
+    expect(layer.fillGroup.children[0]).not.toBe(fill1);
+    layer.dispose();
+  });
+  it('e. hideFillClipped は写した頂点で見る', () => {
+    expect(hideFillClipped(item(Bv), [[0, 1, 0, -20.5]])).toBe(true);
+    expect(hideFillClipped(item(Bv), [[0, 1, 0, -19]])).toBe(false);
+  });
+  it('f. 口の outlines の点と姿勢', () => {
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update({ volumes: [Bv], outlined: new Set(['b']), hoverId: null, session: null });
+    const o = layer.probe()[0]!;
+    expect(o.origin).toEqual([10, 20, 5]);
+    expect(o.orientationDeg).toEqual([90, 0, 0]);
+    near(o.points[0]!, [10, 20, 5], 1e-9);
+    near(o.points[1]!, [12, 20, 5], 1e-9);
+    expect(o.points).toHaveLength(8);
+    near(o.points[4]!, [10, 17, 5], 1e-9);
     layer.dispose();
   });
 });

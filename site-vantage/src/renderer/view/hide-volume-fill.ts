@@ -5,7 +5,8 @@ import { ShapeUtils, Vector2 } from 'three';
 import type { HideFillMode } from '../../shared/bridge-api.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { Vec2 } from '../volume/polygon.ts';
-import { HIDE_MAX_VERTICES, hideOutlineHasTop, type HideClipPlane, type HideOutlineItem } from './hide-volume.ts';
+import { hideOrientationMatrix } from '../../shared/hide-volume-pose.ts';
+import { HIDE_MAX_VERTICES, hideOutlineHasTop, hideSitePoints, type HideClipPlane, type HideOutlineItem } from './hide-volume.ts';
 
 /** 縞の 2 色(黄・黒。mmview2 PC_HIDE_FILL_STRIPE_COLORS)。 */
 export const HIDE_FILL_STRIPE_COLORS = [0xffd600, 0x000000] as const;
@@ -44,7 +45,7 @@ export function drawHideStripes(ctx: HideStripeContext, size: number): void {
   }
 }
 
-/** 縞の位相の原点: 原点の X・Y を 1 枚の長さの倍数へ切り下げた点(縞をサイト座標の格子に乗せる)。 */
+/** 縞の位相の原点: 点の X・Y を 1 枚の長さの倍数へ切り下げた点(縞をサイト座標の格子に乗せる。§62.24.3 は立体の基準の点に当てる)。 */
 export function hideStripeAnchor(origin: Vec3): Vec2 {
   return [Math.floor(origin[0] / HIDE_FILL_TILE_M) * HIDE_FILL_TILE_M, Math.floor(origin[1] / HIDE_FILL_TILE_M) * HIDE_FILL_TILE_M];
 }
@@ -63,7 +64,7 @@ export interface HideFillFaces {
   readonly sideCount: number;
 }
 
-/** 側面の長方形(辺ごとに三角形 2 枚)。xyz はサイト座標、u は周に沿った長さ、v は底面からの高さ(m)。count は面を立てた辺の数。 */
+/** 側面の長方形(辺ごとに三角形 2 枚)。xyz は局所の値、u は周に沿った長さ、v は底面からの局所 Z の高さ(m)。count は面を立てた辺の数。 */
 export interface HideSideFaces {
   readonly positions: number[];
   readonly uvs: number[];
@@ -72,7 +73,7 @@ export interface HideSideFaces {
 
 const SIDE_EPSILON = 1e-9;
 
-/** 閉じた多角形の辺ごとに縦の長方形を立てる。上から見て時計回りなら u の符号を反転する(外から見て u がいつも右へ増える)。長さ 0 の辺は面を作らない。 */
+/** 閉じた多角形の辺ごとに縦の長方形を立てる。局所 Z の正の側から見て時計回りなら u の符号を反転する(外から見て u がいつも右へ増える)。長さ 0 の辺は面を作らない。 */
 export function hideSideFaces(vertices: readonly Vec2[], bottom: number, top: number): HideSideFaces {
   const n = vertices.length;
   const positions: number[] = [];
@@ -115,30 +116,40 @@ function triangulate(vertices: readonly Vec2[]): number[] {
   return out;
 }
 
-/** 水平の面(三角形の添字の列を高さ z に置く)。UV はサイトの X・Y から縞の原点を引いた m(倍精度で引いてから単精度へ)。 */
-function flatFace(vertices: readonly Vec2[], indices: readonly number[], z: number, origin: Vec3, anchor: Vec2): HideFillArrays {
+/** 局所の点 (x, y, z) を写してから原点を引く写像(倍精度で写して原点を引き、呼び手が単精度へ入れる。§62.25.6)。 */
+type LocalToRelative = (x: number, y: number, z: number) => Vec3;
+
+function localToRelative(item: Pick<HideOutlineItem, 'origin' | 'orientationDeg'>, origin: Vec3): LocalToRelative {
+  const r = hideOrientationMatrix(item.orientationDeg);
+  const o = item.origin;
+  return (x, y, z) => [o[0] + r[0] * x + r[1] * y + r[2] * z - origin[0], o[1] + r[3] * x + r[4] * y + r[5] * z - origin[1], o[2] + r[6] * x + r[7] * y + r[8] * z - origin[2]];
+}
+
+/** 局所の平らな面(三角形の添字の列を局所の高さ z に置く)。UV は局所の x・y に、基準の点と縞の原点の差を足した m(倍精度で求めてから単精度へ)。 */
+function flatFace(vertices: readonly Vec2[], indices: readonly number[], z: number, map: LocalToRelative, phase: Vec2): HideFillArrays {
   const positions = new Float32Array(indices.length * 3);
   const uvs = new Float32Array(indices.length * 2);
   indices.forEach((idx, k) => {
     const [x, y] = vertices[idx]!;
-    positions[k * 3] = x - origin[0];
-    positions[k * 3 + 1] = y - origin[1];
-    positions[k * 3 + 2] = z - origin[2];
-    uvs[k * 2] = x - anchor[0];
-    uvs[k * 2 + 1] = y - anchor[1];
+    positions.set(map(x, y, z), k * 3);
+    uvs[k * 2] = x + phase[0];
+    uvs[k * 2 + 1] = y + phase[1];
   });
   return { positions, uvs };
 }
 
-/** 描く項目 1 つの底面・上面・側面の三角形(原点からの相対 m)と UV(詳細設計 §62.24.3)。 */
-export function hideFillFaces(item: Pick<HideOutlineItem, 'vertices' | 'bottom' | 'top'>, mode: HideFillMode, origin: Vec3): HideFillFaces {
+/** 描く項目 1 つの底面・上面・側面の三角形(局所の値で作って写し、原点からの相対 m)と UV(詳細設計 §62.24.3)。 */
+export function hideFillFaces(item: Pick<HideOutlineItem, 'origin' | 'orientationDeg' | 'vertices' | 'bottom' | 'top'>, mode: HideFillMode, origin: Vec3): HideFillFaces {
   const verts = item.vertices.slice(0, HIDE_MAX_VERTICES);
   if (verts.length < 3) return { bottom: null, top: null, sides: null, sideCount: 0 };
-  const anchor = hideStripeAnchor(origin);
+  // 縞の位相は立体の姿勢と形だけで決める(群の原点によらない。回していない立体はサイトの格子にそろう)。
+  const anchor = hideStripeAnchor(item.origin);
+  const phase: Vec2 = [item.origin[0] - anchor[0], item.origin[1] - anchor[1]];
+  const map = localToRelative(item, origin);
   const indices = triangulate(verts);
-  const bottom = indices.length === 0 ? null : flatFace(verts, indices, item.bottom, origin, anchor);
+  const bottom = indices.length === 0 ? null : flatFace(verts, indices, item.bottom, map, phase);
   const all = mode === 'all' && hideOutlineHasTop(item);
-  const top = all && indices.length > 0 ? flatFace(verts, indices, item.top, origin, anchor) : null;
+  const top = all && indices.length > 0 ? flatFace(verts, indices, item.top, map, phase) : null;
   let sides: HideFillArrays | null = null;
   let sideCount = 0;
   if (all) {
@@ -146,21 +157,16 @@ export function hideFillFaces(item: Pick<HideOutlineItem, 'vertices' | 'bottom' 
     sideCount = s.count;
     if (s.count > 0) {
       const positions = new Float32Array(s.positions.length);
-      for (let i = 0; i < s.positions.length; i += 3) {
-        positions[i] = s.positions[i]! - origin[0];
-        positions[i + 1] = s.positions[i + 1]! - origin[1];
-        positions[i + 2] = s.positions[i + 2]! - origin[2];
-      }
+      for (let i = 0; i < s.positions.length; i += 3) positions.set(map(s.positions[i]!, s.positions[i + 1]!, s.positions[i + 2]!), i);
       sides = { positions, uvs: new Float32Array(s.uvs) };
     }
   }
   return { bottom, top, sides, sideCount };
 }
 
-/** 項目の底面と上面の頂点が、どれか 1 枚の平面の残さない側(n·p + c < 0)に全部入るか(試験の口で描かない立体を数えない。詳細設計 §62.24.9)。 */
-export function hideFillClipped(item: Pick<HideOutlineItem, 'vertices' | 'bottom' | 'top'>, planes: readonly HideClipPlane[]): boolean {
-  const verts = item.vertices.slice(0, HIDE_MAX_VERTICES);
-  if (verts.length === 0) return false;
-  const zs = [item.bottom, item.top];
-  return planes.some(([nx, ny, nz, c]) => verts.every(([x, y]) => zs.every((z) => nx * x + ny * y + nz * z + c < 0)));
+/** 項目の底面と上面の頂点(写したサイト座標)が、どれか 1 枚の平面の残さない側(n·p + c < 0)に全部入るか(試験の口で描かない立体を数えない。詳細設計 §62.24.9)。 */
+export function hideFillClipped(item: Pick<HideOutlineItem, 'origin' | 'orientationDeg' | 'vertices' | 'bottom' | 'top'>, planes: readonly HideClipPlane[]): boolean {
+  const points = [...hideSitePoints(item, item.bottom), ...hideSitePoints(item, item.top)];
+  if (points.length === 0) return false;
+  return planes.some(([nx, ny, nz, c]) => points.every(([x, y, z]) => nx * x + ny * y + nz * z + c < 0));
 }

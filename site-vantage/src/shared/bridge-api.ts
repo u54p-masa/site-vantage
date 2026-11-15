@@ -140,6 +140,16 @@ export interface HideVolumePanelSettings {
   readonly fill: HideFillMode;
 }
 
+/**
+ * プライマリの「視点の操作」のフローティングの ON / OFF と位置(詳細設計 §58.17.4)。x・y は中央パネルの左上からの CSS の px で、
+ * どちらも数(isModel3dPanelCoord の範囲)か、どちらも null(覚えた位置が無い = 既定の位置)。
+ */
+export interface ViewOpsPanelSettings {
+  readonly open: boolean;
+  readonly x: number | null;
+  readonly y: number | null;
+}
+
 /** 中央パネルのペインの種類(プライマリビュー・地図・点群の立面。詳細設計 §58.2)。 */
 export const PANE_KINDS = ['view3d', 'map'] as const;
 export type PaneKind = (typeof PANE_KINDS)[number];
@@ -151,7 +161,7 @@ export type ElevationFacing = (typeof ELEVATION_FACINGS)[number];
 export const PANE_CROPS = ['linked', 'own', 'off'] as const;
 export type PaneCrop = (typeof PANE_CROPS)[number];
 /** プライマリ以外の 3D 表示のペインの選択肢(詳細設計 §58.16)。viewLock は view-lock.ts の ViewLock と同じ値。 */
-export const PANE_VIEW_LOCKS = ['none', 'top', 'bottom', 'side'] as const;
+export const PANE_VIEW_LOCKS = ['none', 'top', 'bottom', 'side', 'bird'] as const;
 export type PaneViewLock = (typeof PANE_VIEW_LOCKS)[number];
 export const PANE_SOURCES = ['cloud', 'pano'] as const;
 export type PaneSource = (typeof PANE_SOURCES)[number];
@@ -197,7 +207,7 @@ export interface AppSettings {
   readonly language: Language | null;
   /** null は OS の設定。切り替えて初めて値を持つ。 */
   readonly theme: Theme | null;
-  readonly panels: { readonly left: LeftPanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings; readonly model3d: Model3dPanelSettings; readonly hideVolume: HideVolumePanelSettings };
+  readonly panels: { readonly left: LeftPanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings; readonly model3d: Model3dPanelSettings; readonly hideVolume: HideVolumePanelSettings; readonly viewOps: ViewOpsPanelSettings };
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
@@ -274,7 +284,7 @@ export interface Model3dSettingsPatch {
 export interface SettingsPatch {
   readonly language?: Language | null;
   readonly theme?: Theme | null;
-  readonly panels?: { readonly left?: Partial<LeftPanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings>; readonly model3d?: Partial<Model3dPanelSettings>; readonly hideVolume?: Partial<HideVolumePanelSettings> };
+  readonly panels?: { readonly left?: Partial<LeftPanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings>; readonly model3d?: Partial<Model3dPanelSettings>; readonly hideVolume?: Partial<HideVolumePanelSettings>; readonly viewOps?: Partial<ViewOpsPanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
   readonly pointSizeMode?: PointSizeModeSetting;
@@ -372,6 +382,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     map: { open: true, height: SETTINGS_LIMITS.mapPanel.default, rotation: 0 },
     model3d: { dock: 'embed', x: 16, y: 16, width: 280 },
     hideVolume: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom' },
+    viewOps: { open: false, x: null, y: null },
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
@@ -1029,6 +1040,27 @@ export function parseHideVolumePanelPatch(v: unknown): Partial<HideVolumePanelSe
   };
 }
 
+/**
+ * panels.viewOps の変更(詳細設計 §58.17.4)。知るキーは open・x・y。x・y は範囲の数か null で、片方だけの変更・数と null の混在は拒む。
+ * 知らないキー・型や範囲の違いは null(引数全体を拒む)。
+ */
+export function parseViewOpsPanelPatch(v: unknown): Partial<ViewOpsPanelSettings> | null {
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => k !== 'open' && k !== 'x' && k !== 'y')) return null;
+  if (v['open'] !== undefined && typeof v['open'] !== 'boolean') return null;
+  const x = v['x'];
+  const y = v['y'];
+  if ((x === undefined) !== (y === undefined)) return null;
+  if (x !== undefined) {
+    if ((x === null) !== (y === null)) return null;
+    if (x !== null && (!isModel3dPanelCoord(x) || !isModel3dPanelCoord(y))) return null;
+  }
+  return {
+    ...(v['open'] === undefined ? {} : { open: v['open'] as boolean }),
+    ...(x === undefined ? {} : { x: x as number | null, y: y as number | null }),
+  };
+}
+
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
@@ -1126,19 +1158,21 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   }
   if (v['panels'] !== undefined) {
     const p = v['panels'];
-    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map' && k !== 'model3d' && k !== 'hideVolume')) return null;
+    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map' && k !== 'model3d' && k !== 'hideVolume' && k !== 'viewOps')) return null;
     const left = p['left'] === undefined ? undefined : parseLeftPanelPatch(p['left']);
     const right = p['right'] === undefined ? undefined : parseRightPanelPatch(p['right']);
     const map = p['map'] === undefined ? undefined : parseMapPanelPatch(p['map']);
     const model3d = p['model3d'] === undefined ? undefined : parseModel3dPanelPatch(p['model3d']);
     const hideVolume = p['hideVolume'] === undefined ? undefined : parseHideVolumePanelPatch(p['hideVolume']);
-    if (left === null || right === null || map === null || model3d === null || hideVolume === null) return null;
+    const viewOps = p['viewOps'] === undefined ? undefined : parseViewOpsPanelPatch(p['viewOps']);
+    if (left === null || right === null || map === null || model3d === null || hideVolume === null || viewOps === null) return null;
     out.panels = {
       ...(left === undefined ? {} : { left }),
       ...(right === undefined ? {} : { right }),
       ...(map === undefined ? {} : { map }),
       ...(model3d === undefined ? {} : { model3d }),
       ...(hideVolume === undefined ? {} : { hideVolume }),
+      ...(viewOps === undefined ? {} : { viewOps }),
     };
   }
   if (v['crop'] !== undefined) {

@@ -1,0 +1,323 @@
+# test-functional.yml の分割パーツ(スペースクリアの立体の向き。FT-4820〜FT-4839)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順(部屋・手順 HR / HA / HD / HQ / HT / HY・口 HO / HS / HH / HG / HL・R(a)・隅・q の箱・当たる / 当たらない・範囲の画の比較・判定 HW)は ../test-functional.md §2.20、簡易物理の手順 PH / PC / PD は §2.19。cleanup はすべて §2.6。
+# 写像と変形の式・丸め・角の寄せ方・版の読み替えの細部・索引の鍵と形式の版は単体試験(test-unit/hide-volume*.yml)が持つ。
+
+cases:
+  - id: FT-4820
+    title: 回転のモードの ±X・±Y で矩形が傾き、箱の中心のまわりに回って形(局所座標)は変わらず、+ と − で逆に回り、保存は版 2 で基準の点と向きが入る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1640、REQ-1114、REQ-1116"
+    design_ref: "機能設計 §62.15.3、機能設計 §62.15.2、機能設計 §62.4.5、機能設計 §62.8"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0))。"
+    steps:
+      - "口 HS の origin・orientationDeg・vertices・bottom・top・boxCenter を読む。手順 HQ(x-plus, 2)。口 HS の origin・orientationDeg・vertices・bottom・top・boxCenter・points・notice と口 HO の preview の points を読む。"
+      - "hide-volume-rotate-y-minus を 1 回押し、orientationDeg・vertices・bottom・top・boxCenter を読む。hide-volume-rotate-y-plus を 1 回押し、orientationDeg を読む。"
+      - "hide-volume-save を押し、hideVolumes の立体を読む。"
+    expected:
+      - "押す前は q の箱。押した後は orientationDeg が [30, 0, 0]、origin が q + (0, 0.25, 0.0670)、boxCenter が q + (0, 0, 0.5) のまま(±0.001)。vertices・bottom・top は q の箱のまま(±0.000001)、notice は null。points と preview の points が立体の隅(±0.001)。"
+      - "−Y の後は R が Rx(30)·Ry(−15)、+Y の後は orientationDeg が [30, 0, 0] (±0.001)。どちらも vertices・bottom・top と boxCenter は変わらない(±0.001)。"
+      - "version 2・shape rect。origin・orientationDeg が手順 2 の後の口 HS と同じ(±0.000001)、vertices・bottom・top が q の箱の値。"
+    cleanup: "§2.6"
+
+  - id: FT-4821
+    title: 回転と移動のボタンは、サイト座標ではサイトの軸、OBJECT 座標では立体の局所座標の軸に効き、回転はどちらも箱の中心を動かさない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1640、REQ-1114、REQ-1100"
+    design_ref: "機能設計 §62.4.5、機能設計 §62.15.3、機能設計 §62.14.9"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0))。"
+    steps:
+      - "手順 HQ(x-plus, 2)。口 HG の gizmoHandles の rx・ry・rz の px と proxy を読む。hide-volume-space-site を押し、rx・ry・rz の px を読む。"
+      - "site のまま hide-volume-rotate-z-plus を 1 回押し、orientationDeg・boxCenter を読む。"
+      - "hide-volume-space-object を押して hide-volume-rotate-z-plus を 1 回押し、orientationDeg・boxCenter を読む。"
+      - "hide-volume-mode-move で hide-volume-move-step を 100 にする。origin を控え、object のまま hide-volume-move-z-plus を押して origin を読む。hide-volume-space-site を押して hide-volume-move-z-plus を押し、origin・orientationDeg・vertices・bottom・top を読む。"
+    expected:
+      - "object では rx・ry・rz があり、proxy の position が boxCenter、orientationDeg が [30, 0, 0] (±0.001)。site では ry・rz の少なくとも一方の px が object のときから 3 px 以上ずれる。"
+      - "orientationDeg が [30, 0, 15]、boxCenter が q + (0, 0, 0.5) のまま(±0.001)。"
+      - "R が Rz(15)·Rx(30)·Rz(15)。boxCenter は変わらない(±0.001)。"
+      - "object の後は origin が控えから R·(0, 0, 0.1)(R は手順 3 の後の向き)、site の後はさらに (0, 0, 0.1) 動く(±0.001)。orientationDeg と vertices・bottom・top は手順 3 のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-4822
+    title: 凹形の多角形も 3 軸に回せて拒まれず、回転の中心は底面の面積の重心を厚みの中央へ上げた点で、回して戻すと元の位置と向きに戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1646、REQ-1113、REQ-1114"
+    design_ref: "機能設計 §62.15.1、機能設計 §62.15.3、機能設計 §62.15.4、機能設計 §62.4.5"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-convert-polygon を押して手順 HD(中点 0, (qx, qy + 0.5, qz))。"
+    steps:
+      - "vertices・bottom・top を L0 と控え、modelOrigin・boxCenter を読む。hide-volume-mode-move を押して proxy の position を読み、hide-volume-mode-rotate を押して proxy の position を読む。"
+      - "手順 HQ(x-plus, 6)。notice、hide-volume-ops-notice の有無、vertices・bottom・top・origin・orientationDeg・boxCenter・saveBlock を読む。"
+      - "手順 HQ(x-minus, 6)。origin・orientationDeg・vertices・bottom・top を読む。"
+      - "手順 HQ(y-plus, 2) の後 hide-volume-save を押し、hideVolumes の立体を読む。"
+    expected:
+      - "L0 は 5 頂点で頂点 1 が (0, 0.5)(±0.05)。g を L0 の面積の重心として、modelOrigin が origin + (g, 0)、boxCenter が origin + (g, 0.5)(±0.001)。g は (0, 0.3) に近い(±0.05。外接箱の中心 (0, 0) ではない)。移動の proxy が modelOrigin、回転の proxy が boxCenter(±0.001)。"
+      - "notice は null で知らせの行は無い。vertices・bottom・top は L0 のまま(±0.000001)、orientationDeg が [90, 0, 0]、boxCenter は手順 1 のまま、origin が boxCenter + (−g の x, 0.5, −g の y)(±0.001)。saveBlock は null。"
+      - "origin が q、orientationDeg が [0, 0, 0] (±0.0001 m・±0.001°)。vertices・bottom・top は L0 のまま(±0.000001)。"
+      - "version 2・shape polygon・vertices が L0(±0.000001)・orientationDeg が [0, 30, 0] (±0.001)。"
+    cleanup: "§2.6"
+
+  - id: FT-4823
+    title: 回転のギズモは箱の中心に X・Y・Z の 3 つのリングで出て、X・Y のリングのドラッグで傾き、ドラッグ中の Esc でそのドラッグだけ戻る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1590、AC-1640、REQ-1114"
+    design_ref: "機能設計 §62.4.5、機能設計 §62.14.9、機能設計 §62.15.3"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。"
+    steps:
+      - "hide-volume-mode-rotate を押し(object)、口 HG の gizmoHandles と proxy を読む。"
+      - "gizmoHandles の rx の px を押し、proxy の position の px のまわりに 30° 分の弧に沿って 20 回に分けて動かし、離す前に dragging を読んで離す。orientationDeg・boxCenter・vertices・bottom・top を読む。"
+      - "ry で手順 2 と同じに動かして離し、orientationDeg・boxCenter を読む。"
+      - "rz で同じに動かし、離さずに Escape を押して orientationDeg を読んでから離す。"
+    expected:
+      - "rx・ry・rz の 3 つがあり、尺度のハンドルは無い。proxy の position が q + (0, 0, 0.5)(±0.001)。"
+      - "dragging が gizmo。orientationDeg が [a, 0, 0](|a| ≥ 1° で a は 0.1 の倍数(±0.001)、0 は ±0.001)。boxCenter は変わらず(±0.01)、vertices・bottom・top は q の箱のまま。"
+      - "R が Rx(a)·Ry(b)(|b| ≥ 1° で b は 0.1 の倍数)。boxCenter は変わらない(±0.01)。"
+      - "手順 3 の後の値のまま(±0.001)。"
+    cleanup: "§2.6"
+
+  - id: FT-4824
+    title: 傾けた立体の移動のギズモの X-Y の面は、OBJECT 座標では局所座標の X-Y の面の上で、サイト座標では水平面の上で動かす
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1100、REQ-1114"
+    design_ref: "機能設計 §62.4.5、機能設計 §62.15.3"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、手順 HQ(x-plus, 2)。視点の向きを鳥瞰にして落ち着くのを待つ。"
+    steps:
+      - "hide-volume-mode-move を押し(object)、gizmoHandles と proxy を読む。R を orientationDeg の回転、n = R·(0, 0, 1) とする。"
+      - "gizmoHandles の xy の px を押し、口 P の project で求めた modelOrigin + R·(1, 0.5, 0) の px と modelOrigin の px の差だけ 10 回に分けて動かして離す。origin の変化 d、orientationDeg・vertices・bottom・top を読む。"
+      - "hide-volume-space-site を押し、xy の px から modelOrigin + (1, 0.5, 0) の px と modelOrigin の px の差だけ同じく動かして離す。origin の変化 d2 を読む。"
+    expected:
+      - "x・y・z の矢印と xy がある。proxy の position が modelOrigin、orientationDeg が [30, 0, 0] (±0.001)。"
+      - "d と n の内積が 0(±0.002)で、d の長さが 0.3 m 以上。orientationDeg・vertices・bottom・top は変わらない。"
+      - "d2 の z が 0(±0.001)で、長さが 0.3 m 以上。"
+    cleanup: "§2.6"
+
+  - id: FT-4825
+    title: 再配置の「水平にする」は押すたびに入切し、入りで傾けた立体を置くと底面が水平に戻って Z の向きは残り、回していない立体・水平な立体・切りでは向きが変わらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1645、REQ-1114"
+    design_ref: "機能設計 §62.4.6、機能設計 §62.15.3"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0))。"
+    steps:
+      - "hide-volume-mode-relocate を押し、hide-volume-reloc-level の aria-disabled・aria-pressed と session.level を読む。押して aria-pressed と level を読み、もう一度押して読む。"
+      - "hide-volume-reloc-level を押して入れる。(59, 66, 0) の px の pickAt で r1 を控えて Ctrl + 左クリックし、orientationDeg・vertices・bottom・top・modelOrigin を読む。"
+      - "手順 HQ(x-plus, 2) と手順 HQ(z-plus, 3, site) の後、boxCenter を c1 と控える。hide-volume-mode-relocate に戻し、level が偽なら hide-volume-reloc-level を押して入れる。(53, 62, 0) の px の pickAt で r2 を控えて Ctrl + 左クリックし、orientationDeg・modelOrigin・vertices・bottom・top を読む。"
+      - "(57, 63, 0) の px を Ctrl + 左クリックし、orientationDeg を読む。"
+      - "手順 HQ(x-plus, 2) の後、orientationDeg を A と控える。hide-volume-mode-relocate で hide-volume-reloc-level を押して切り、(55, 65, 0) の px の pickAt で r3 を控えて Ctrl + 左クリックし、orientationDeg・modelOrigin を読む。"
+    expected:
+      - "押せる(aria-disabled が真でない)。aria-pressed と level が 偽 → 真 → 偽。"
+      - "orientationDeg は [0, 0, 0] のまま(±0.0001)、vertices・bottom・top は q の箱のまま。modelOrigin が (qx, qy, r1.z)(±0.01)。"
+      - "orientationDeg が [0, 0, 45] (±0.01)。modelOrigin の x・y が c1 の x・y、z が r2.z(±0.01)。vertices・bottom・top は q の箱のまま。"
+      - "[0, 0, 45] のまま(±0.001)。"
+      - "orientationDeg が A のまま(±0.0001)、modelOrigin の z が r3.z(±0.01)。"
+    cleanup: "§2.6"
+
+  - id: FT-4826
+    title: 傾けた立体の「選択面に合わせる」はサイトの Z 軸まわりにだけ回し、傾きは変えない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1114"
+    design_ref: "機能設計 §62.4.6、機能設計 §62.12、機能設計 §62.14.9"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、手順 HQ(x-plus, 2)。"
+    steps:
+      - "hide-volume-mode-relocate で hide-volume-reloc-limit-horizontal を押し、hide-volume-reloc-pivot を pos-y にする。hide-volume-reloc-align を押して aria-pressed を読み、plate を読む(最大 5 秒 poll)。"
+      - "視点の向きを鳥瞰にし、緑の壁の点 (50, 64, 1.5) の px の pickAt が x 50(±0.05)の点に当たる向きまで、view-canvas の上の左ドラッグで方位を変える。その px を Ctrl + 左クリックし、orientationDeg と vertices・bottom・top を読む。"
+    expected:
+      - "aria-pressed が真。plate が真。"
+      - "orientationDeg の X が 30・Y が 0(±0.01)のまま、Z が 90 か −90(±0.5)。vertices・bottom・top は q の箱のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-4827
+    title: 傾けた矩形と多角形の除去を入れると傾けた形の中の床の点だけが消えてピックも当たらず、傾ける前は中で傾けた後に外の点は残り、切ると戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1641、REQ-1115"
+    design_ref: "機能設計 §62.5、機能設計 §62.6、機能設計 §62.15.2"
+    precondition: "接続先: 偽。手順 HT(T: origin (56, 64, −0.3)・orientationDeg [30, 0, 0]・shape rect、P: origin (53, 64, −0.3)・[−30, 0, 0]・shape polygon、B: origin (60, 64, −0.3)・[0, 0, 0]・shape rect。どれも vertices (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・bottom 0・top 1・enabled 偽)。"
+    steps:
+      - "床の点 F1 (56, 64.8, 0)・F2 (56, 63.2, 0)・F3 (56, 62.9, 0)・G1 (53, 63.2, 0)・G2 (53, 64.8, 0)・G3 (53, 65.1, 0)・F4 (60, 64, 0) で当たるかを読み、view-canvas の画を S0 と撮る。"
+      - "hide-volume-select-all と hide-volume-hide-selected を押す。落ち着いてから同じ 7 点で当たるかを読み、画 S1 を撮って F2・F3・G2・G3・F4 の範囲の画を S0 と比べる。"
+      - "T の行の hide-volume-toggle を切り、落ち着いてから F1〜F3 で当たるかを読む。"
+    expected:
+      - "7 点とも当たる。"
+      - "F1・G1 だけが当たり、F2・F3・G2・G3・F4 は当たらない。5 点の範囲の画はどれも変わる。"
+      - "F1〜F3 とも当たる。"
+    cleanup: "§2.6"
+
+  - id: FT-4828
+    title: 傾けた立体の枠線・底面の縞・ホバーの枠線・プレビュー・ハンドル・高さのドラッグ中の上面の塗りは、向きを掛けた形の位置に出る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1642、REQ-1115"
+    design_ref: "機能設計 §62.14.1、機能設計 §62.14.4、機能設計 §62.14.8、機能設計 §62.14.10、機能設計 §62.14.11、機能設計 §62.15.2"
+    precondition: "接続先: 偽。手順 HT(T: origin (56, 64, 1.5)・orientationDeg [0, 60, 0]・shape rect・vertices (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・bottom 0・top 1・enabled 偽)。視点の向きを鳥瞰にして落ち着くのを待つ。"
+    steps:
+      - "行の hide-volume-outline-toggle を入れ、口 HO の outlines と口 HL の faces を読む。局所の底面の上で決めた「底面の内側」と「底面の外側」(手順 HY の幅)を隅と同じ写像でサイト座標へ移し、手順 HY で黄の画素を数える。"
+      - "hide-volume-outline-toggle を切り、行の hide-volume-name にマウスを載せて outlines を読む。マウスを view-canvas の上へ動かす。"
+      - "hide-volume-edit を押し、口 HO の preview・outlines と口 HH の handles を読む。"
+      - "手順 HD(高さ, 局所 (0, 0, 2) の隅の点, 離さずに)。session.topFill と口 HL の preview の項目を読み、Escape を押して離す。hide-volume-cancel を押す。"
+    expected:
+      - "outlines が 1 本で、points が T の立体の隅(底面 4・上面 4。±0.01)、origin・orientationDeg が書いた値、segments 12、水色。faces が 1 項目で bottom 1。内側の黄は 0 より多く、外側の黄は 0。"
+      - "outlines が 1 本でマゼンタ、points は手順 1 と同じ(±0.001)。"
+      - "preview の points が手順 1 の points と同じ(±0.001)で、outlines に T が無い。corner の (−,−)・(+,−)・(+,+)・(−,+) の px が底面の隅を口 P の project で写した px(±2 px)、height の px が局所 (0, 0, 1) の隅の px(±12 px)。"
+      - "topFill が真で、preview の項目の top が plain。"
+    cleanup: "§2.6"
+
+  - id: FT-4829
+    title: 傾けた立体の行の名前と操作パネルの題のダブルクリックで、向きを掛けた形の全部の角を包む箱の中心を見る視点へ移る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1643、REQ-1115、REQ-1106"
+    design_ref: "機能設計 §62.3、機能設計 §62.4.2、機能設計 §62.15.2"
+    precondition: "接続先: 偽。手順 HT(T: origin (56, 64, 0.5)・orientationDeg [90, 0, 0]・shape rect・vertices (−2, 0)・(2, 0)・(2, 2)・(−2, 2)・bottom 0・top 0.2・enabled 偽)。視点の向きを鳥瞰にし、canvas の中央でホイールを手前へ 10 段回して引き、落ち着くのを待つ。"
+    steps:
+      - "行の hide-volume-name をダブルクリックし、落ち着いてから T の立体の隅で判定 HW を行う。"
+      - "視点の向きを鳥瞰に戻して同じく引き、hide-volume-edit を押して hide-volume-ops-title をダブルクリックする。落ち着いてから口 HS の points で判定 HW を行い、hide-volume-cancel を押す。"
+    expected:
+      - "判定 HW を満たし、C が (56, 63.9, 1.5)(±0.01。回していない形の箱の中心 (56, 65, 0.6) ではない)。"
+      - "判定 HW を満たし、C が (56, 63.9, 1.5)(±0.01)。"
+    cleanup: "§2.6"
+
+  - id: FT-4830
+    title: 傾けた立体の形状編集で、角と頂点のドラッグは傾けた底面の平面の上で局所座標の形を変え、高さのハンドルは局所 Z の向きに上面を動かし、基準の点と向きは変わらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1644、REQ-1115"
+    design_ref: "機能設計 §62.4.3、機能設計 §62.15.3、機能設計 §62.14.8、機能設計 §62.14.10"
+    precondition: "接続先: 偽。手順 HT(T: origin (56, 64, 1)・orientationDeg [30, 0, 0]・shape rect・vertices (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・bottom 0・top 1・enabled 偽)。視点の向きを鳥瞰にして落ち着くのを待ち、行の hide-volume-edit を押す。ケースの「局所 p」は T の写像 origin + R·p のサイト座標の点。"
+    steps:
+      - "手順 HD((+,+), 局所 (2, 1.5, 0))。vertices・bottom・top・origin・orientationDeg を読む。"
+      - "手順 HD(高さ, 局所 (0.5, 0.25, 2), 離さずに)。dragging・topFill を読んで離し、vertices・bottom・top・points を読む。"
+      - "hide-volume-convert-polygon を押し、手順 HD(頂点 2, 局所 (1.5, 1.5, 0))。vertices・bottom・top・origin・orientationDeg を読む。"
+    expected:
+      - "vertices の (+,+) が (2, 1.5)(±0.05)、(−,−) が (−1, −1)(±0.001)、bottom・top は 0・1 のまま。origin・orientationDeg は書いた値のまま(±0.000001)。"
+      - "dragging が height、topFill が真。離した後は top が 2(±0.05)、bottom は 0 のまま、points の上面の頂点が局所の上面の隅(±0.001)。"
+      - "vertices の頂点 2 が (1.5, 1.5)(±0.05)で、ほかの頂点は手順 2 のまま(±0.001)。origin・orientationDeg は書いた値のまま(±0.000001)。"
+    cleanup: "§2.6"
+
+  - id: FT-4831
+    title: 回した矩形を「領域をポリゴンにする」で多角形にすると基準の点・向き・位置を引き継ぎ、OBJECT のギズモの軸が同じ向きに出て、多角形でも OBJECT の移動と回転が効く
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1646、REQ-1113、REQ-1100"
+    design_ref: "機能設計 §62.4.4、機能設計 §62.4.2、機能設計 §62.15.1、機能設計 §62.4.5"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、手順 HQ(x-plus, 2) と手順 HQ(z-plus, 3, site)。"
+    steps:
+      - "hide-volume-mode-move を押して hide-volume-space-object を押す。gizmoHandles の x・y・z の px、origin・orientationDeg・points を控える。"
+      - "hide-volume-mode-shape で hide-volume-convert-polygon を押し、shape・vertices・bottom・top・origin・orientationDeg・points を読む。"
+      - "hide-volume-mode-move を押し、座標系のラジオの有無・space・gizmoHandles の x・y・z の px を読む。hide-volume-move-step を 100 にして hide-volume-move-x-plus を押し、origin の変化を読む。"
+      - "手順 HQ(y-plus, 1)。notice・vertices・bottom・top・orientationDeg を読む。"
+    expected:
+      - "gizmoHandles に x・y・z がある。orientationDeg が [30, 0, 45] (±0.001)。"
+      - "shape が polygon で、vertices が (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・bottom 0・top 1(±0.000001)。origin・orientationDeg は控えと同じ(±0.000001)、points は控えと同じ(±0.001)。"
+      - "ラジオが出て space は object。x・y・z の px が控えと同じ(±2 px)。origin の変化が (0.0707, 0.0707, 0)(±0.001)。"
+      - "notice は null。vertices・bottom・top は手順 2 のまま、R が Rz(45)·Rx(30)·Ry(15)。"
+    cleanup: "§2.6"
+
+  - id: FT-4832
+    title: 3 軸に回した矩形と多角形は版 2 で丸めた値で保存され、開き直すと読んだだけでは書かず、同じ位置・形・向きの枠線と同じ当たりで戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1647、REQ-1116、REQ-996"
+    design_ref: "機能設計 §62.8、機能設計 §62.15.2、機能設計 §62.4.7"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
+    steps:
+      - "手順 HA((53, 64, 0)) の後、手順 HQ(x-plus, 1)・HQ(y-plus, 1)・HQ(z-plus, 1) をこの順に行って hide-volume-save を押す。手順 HA((59, 64, 0)) の後 hide-volume-convert-polygon を押し、同じく回して hide-volume-save を押す。hide-volume-row の数を読む。"
+      - "hideVolumes の 2 つの立体を読む。両方の行の hide-volume-outline-toggle と hide-volume-toggle を入れ、口 HO の outlines を P1 と控え、床の点 (53, 64, 0)・(59, 64, 0) で当たるかを読む。hideVolumes の F1・ドールハウス棟の行を J1 と控える。"
+      - "§2.1 の再起動をして F1 を選び、ドールハウス棟を開いて手順 HR の残りを行う。hideVolumes の行を読む。両方の行の hide-volume-outline-toggle を入れて outlines を読み、同じ 2 点で当たるかを読む。"
+      - "1 行目の hide-volume-edit を押して hide-volume-mode-move を押し、口 HS の origin・orientationDeg と proxy を読む。hide-volume-cancel を押す。"
+    expected:
+      - "行が 2 つ。"
+      - "どちらも version 2 で、R が Rx(15)·Ry(15)·Rz(15)。origin の各値が 1e-6 の倍数、orientationDeg の各値が 1e-4 の倍数。2 つ目は shape polygon で vertices が (−1, −1)・(1, −1)・(1, 1)・(−1, 1)(±0.000001)。"
+      - "行が J1 と同じ(読んだだけでは書かない)。outlines が P1 と同じ(±0.001)。2 点の当たりが手順 2 と同じ。"
+      - "origin・orientationDeg が J1 の 1 つ目の立体と同じ(±0.000001)。proxy の orientationDeg が口 HS の orientationDeg と同じ(±0.001)。"
+    cleanup: "§2.6"
+
+  - id: FT-4833
+    title: 版を持たない形で保存された矩形と多角形は同じ位置・形で読めて同じ点を消し、読んだだけ・キャンセルでは書かず、保存すると版 2 になって形と当たりが変わらず、削除できる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1648、REQ-1116"
+    design_ref: "機能設計 §62.8、機能設計 §62.15.2、機能設計 §62.12、機能設計 §62.3.1"
+    precondition: "接続先: 偽。手順 HT(A1: 版なし・shape rect・vertices (55.633975, 62.633975)・(57.366025, 63.633975)・(56.366025, 65.366025)・(54.633975, 64.366025)(中心 (56, 64) の 2 m 角を 30° 回した形)、G1: 版なし・shape polygon・vertices (58.5, 62)・(60.5, 62)・(58.5, 64)。どちらも bottom −0.5・top 1・enabled 真)。"
+    steps:
+      - "hideVolumes の F1・ドールハウス棟の行を J0 と控える。hide-volume-row の数・頂点の数・hide-volume-toggle を読み、床の点 (56, 64, 0)・(59.17, 62.67, 0)・(56, 66.5, 0) で当たるかを読む。"
+      - "両方の hide-volume-outline-toggle を入れて outlines を読む。A1 の hide-volume-edit を押して口 HS の origin・orientationDeg・vertices・bottom・top を読み、hide-volume-cancel を押す。hideVolumes の行を読む。"
+      - "A1 の hide-volume-edit を押して hide-volume-mode-attributes を押し、hide-volume-save を押す。hideVolumes の行と outlines を読み、手順 1 の 3 点で当たるかを読む。"
+      - "G1 の hide-volume-row-check を入れて hide-volume-delete-selected を押し、確認で[削除]を押す。hideVolumes の行を読む。"
+    expected:
+      - "J0 は書いたまま。行が 2 つ(4 頂点・3 頂点)で除去は入り。(56, 64, 0)・(59.17, 62.67, 0) は当たらず、(56, 66.5, 0) は当たる。"
+      - "outlines の points の底面が書いた頂点で z −0.5、上面が同じ x・y で z 1(±0.001)。A1 の origin が (56, 64, −0.5)、orientationDeg が [0, 0, 30]、vertices が (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・bottom 0・top 1.5(±0.0001)。行は J0 と同じ。"
+      - "2 つの立体とも version 2。A1 は手順 2 と同じ origin・orientationDeg・vertices・bottom・top。G1 は origin (59.166667, 62.666667, −0.5)・orientationDeg [0, 0, 0]、vertices が書いた頂点から origin の x・y を引いた値(±0.000001)、bottom 0・top 1.5。outlines は手順 2 と同じ(±0.001)、3 点の当たりは手順 1 と同じ。"
+      - "行に A1 だけが version 2 で残る。"
+    cleanup: "§2.6"
+
+  - id: FT-4834
+    title: 版が 2 でない立体・版 2 なのに基準の点か向きを欠く立体・版を持たないのに基準の点を持つ立体は、一覧に出ず点を消さない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1116"
+    design_ref: "機能設計 §62.8"
+    precondition: "接続先: 偽。手順 HT(V: origin (56, 64, −0.5)・orientationDeg [0, 0, 0]、U3: version を 3 にして origin (53, 64, −0.5)・[0, 0, 0]、U4: origin (53, 61.5, −0.5) で orientationDeg を書かない、U5: origin を [59, 64](数 2 つ)・[0, 0, 0]。この 4 つは shape rect・vertices (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・bottom 0・top 1.5。U6: 版なし・shape rect・vertices (58, 60.5)・(60, 60.5)・(60, 62.5)・(58, 62.5)・bottom −0.5・top 1 に origin [59, 61.5, −0.5] を足す。どれも enabled 真)。"
+    steps:
+      - "hide-volume-row の数と名前を読む。床の点 (56, 64, 0)・(53, 64, 0)・(53, 61.5, 0)・(59, 64, 0)・(59, 61.5, 0) で当たるかを読む。"
+    expected:
+      - "行は V の 1 つだけ。(56, 64, 0) だけが当たらず、ほかの 4 点は当たる。"
+    cleanup: "§2.6"
+
+  - id: FT-4835
+    title: 簡易物理は傾けた立体が覆う床の点に当たらずモデルが落ち、立体の向きを変えると索引を作り直して、覆わなくなった床に乗る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1649、REQ-1115"
+    design_ref: "機能設計 §62.13、機能設計 §62.6、機能設計 §62.15.3"
+    precondition: "接続先: 偽。手順 HT(T: origin (55, 64, 0)・orientationDeg [0, 90, 0]・shape rect・vertices (−0.5, −1)・(0.5, −1)・(0.5, 1)・(−0.5, 1)・bottom 0・top 4・enabled 真。床の x 55〜59・y 63〜65 を覆う)の後、手順 PH(ドールハウス棟, 箱 中心 (56, 64, 1)・辺 (12, 8, 4)・yaw 0)のサイトを開いてからの部分を行う(§2.19)。"
+    steps:
+      - "model-physics-status の data-points を N1 と控える。手順 PC(m1, c1, 60.5, 64)。model3d-move-step を 2250 にして model3d-move-x-minus を 1 回押し、position を読む。"
+      - "視点の向きを鳥瞰にし、手順 PD(z, (58.25, 64, 1.0))で離して落ち着くのを待ち、position を読む。"
+      - "手順 RT で hideVolume を開き、T の hide-volume-edit を押して手順 HQ(y-minus, 6) の後 hide-volume-save を押す。hideVolumes の T の origin・orientationDeg を読む。model-physics-status が構築済みになるまで待ち(上限 60 秒)、data-points を N2 と読む。"
+      - "手順 RT で models を開き、視点の向きを上からにして手順 PC(m2, c1, 60.5, 64)。model3d-move-step を 2250 にして model3d-move-x-minus を 1 回押す。視点の向きを鳥瞰にし、手順 PD(z, (58.25, 64, 1.0))で離して落ち着くのを待ち、position を読む。"
+    expected:
+      - "position の x が 58.25(±0.01)。"
+      - "底(z − 0.5)が −0.9 より低い(床の点に当たらず箱の底面の側へ落ちる)。"
+      - "origin が (57, 64, −2)、orientationDeg が [0, 0, 0] (±0.001)。構築済みになり、N2 が N1 より大きい。"
+      - "m2 の底(z − 0.5)が 0.02 ± 0.005。"
+    cleanup: "§2.6"
+
+  - id: FT-4836
+    title: 向きの角は Y が ±90° のとき X を 0 にして Z へまとめ、X・Z は −180° より大きく 180° 以下に寄せる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1113"
+    design_ref: "機能設計 §62.15.2"
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0))。"
+    steps:
+      - "手順 HQ(y-plus, 6)。orientationDeg を読む。hide-volume-rotate-x-plus を 1 回押し、orientationDeg を読む。"
+      - "hide-volume-cancel を押す。手順 HA((56, 64, 0)) の後、手順 HQ(z-plus, 13, site) を行って orientationDeg を読む。"
+      - "hide-volume-cancel を押す。手順 HA((56, 64, 0)) の後、手順 HQ(x-plus, 13, site) を行って orientationDeg を読む。"
+    expected:
+      - "[0, 90, 0] (±0.001)。+X の後は Y が 90・X が 0(±0.001)で、R が Ry(90)·Rx(15)。"
+      - "[0, 0, −165] (±0.001)。"
+      - "[−165, 0, 0] (±0.001)。"
+    cleanup: "§2.6"

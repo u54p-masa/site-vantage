@@ -205,7 +205,7 @@ cases:
     precondition: "接続先: 偽。FT-3900 と同じ。地図の部屋の中(印の外)をクリックして視点を床 + 1.6 m へ移しておく。"
     steps:
       - "口 P の bottom-right の frustum(頂点と底面の 4 隅の px)を読み、ペインの canvas を撮る。"
-      - "プライマリの帯の「視点の操作」のパネルで view-orient-top を押して向きを替え、口 P の frustum を読む。"
+      - "手順 VO(§2.14)で出したプライマリのフローティングで view-orient-top を押して向きを替え、口 P の frustum を読む。"
       - "pane-close-bottom-right を押す。口 Y を読み、pane-close-bottom-left の有無を読む。toggle-bottom-pane を押す。口 Y を読む。"
     expected:
       - "frustum が null でなく、底面の 4 隅が頂点と違う位置にあり、水色(#4dd0e1 に近い)の画素が 20 以上ある。"

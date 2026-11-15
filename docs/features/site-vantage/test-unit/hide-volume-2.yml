@@ -1,13 +1,14 @@
 # test-unit.yml の分割パーツ(スペースクリアのセッション 1: view/hide-volume-session.ts の状態と遷移・保存の条件、形状編集の幾何、移動・回転・再配置の式、TransformGizmo.axes)。帯は UT-7200〜UT-7227(UT-7227 は予備)。続きは hide-volume-3.yml(UT-7228〜UT-7249)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 区分は詳細設計 §62.12 の表の 7 つ(状態と遷移 UT-7200〜7209・幾何 UT-7210〜7219・移動回転再配置 UT-7220〜7227)。
-# 共通: 純関数は値を直接渡し、期待の座標は手計算(本体の式を通さない)。矩形 R0 = 中心 (0, 0)・幅 2・奥行 2・角 0・底面 0・上面 1 の頂点 (−1, −1)・(1, −1)・(1, 1)・(−1, 1)。比較は 1e-9(丸めた値は 0.001 の格子で一致)。
+# 共通: 純関数は値を直接渡し、期待の座標は手計算(本体の式を通さない)。矩形 R0 = 基準の点 (0, 0, 0)・向き [0, 0, 0]・局所の頂点 (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・底面 0・上面 1。比較は 1e-9(丸めた値は 0.001 の格子で一致)。
+# 姿勢を書かない形は基準の点 (0, 0, 0)・向き [0, 0, 0] で、頂点・底面・上面は局所の値(この姿勢では局所 = サイト)。形状編集の幾何(UT-7210〜UT-7218)は局所の値で受けて返す純関数なので、渡す頂点はどれも局所の値。向きの写像は hide-volume-7.yml。
 cases:
   # ---- 状態と遷移(詳細設計 §62.15) ----
 
   - id: UT-7200
     type: blackbox
-    title: "HIDE_SESSION は mmview2 と同じ値を持ち、placeRect は置く前のときだけ点を丸めずに中心にしてサイトの軸に沿った 2 m × 2 m・高さ 1 m の矩形を (−,−) の隅から反時計回りで置き、置いた後は同じ物を返す"
+    title: "HIDE_SESSION は mmview2 と同じ値を持ち、placeRect は置く前のときだけ点を基準の点(1e-6 m に丸める)・向き 0 にして局所の中心 (0, 0) の 2 m × 2 m・下 0・上 1 の矩形を (−,−) の隅から反時計回りで置き、置いた後は同じ物を返す"
     origin: agent
     status: active
     priority: high
@@ -16,11 +17,11 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
     implemented: true
     input: "a. HIDE_SESSION b. startCreateSession('スペースクリア 1', null) に placeRect([10, 20, 3]) c. b の結果にもう一度 placeRect([0, 0, 0]) d. 置く前のセッションに placeRect([10.0004, 20.0006, 3.0004])"
-    expected: "a. 置く矩形の辺 2・高さ 1、辺の下限 0.05、高さの下限 0.01、面積の下限 0.01、移動の座標の丸め 0.001、角度の丸め 0.1、移動量 10、回転量 15、拾う距離の上限 1000 b. shape の kind 'rect'・頂点 [9, 19]・[11, 19]・[11, 21]・[9, 21](この順)・bottom 3・top 4、isHideRect が真、mode 'shape'・selected null・notice null c. b と同じ物(参照が同じ) d. 先頭の頂点 [9.0004, 19.0006]・bottom 3.0004・top 4.0004(0.001 m に丸めない)"
+    expected: "a. 置く矩形の辺 2・高さ 1、辺の下限 0.05、高さの下限 0.01、面積の下限 0.01、移動の座標の丸め 0.001、角度の丸め 0.1、移動量 10、回転量 15、拾う距離の上限 1000 b. shape の kind 'rect'・基準の点 [10, 20, 3]・向き [0, 0, 0]・頂点 [−1, −1]・[1, −1]・[1, 1]・[−1, 1](この順)・bottom 0・top 1、isHideLocalRect が真、mode 'shape'・selected null・notice null c. b と同じ物(参照が同じ) d. 基準の点 [10.0004, 20.0006, 3.0004](0.001 m に丸めない)・頂点と高さは b と同じ"
 
   - id: UT-7201
     type: blackbox
-    title: "startCreateSession は点が無ければ置く前、点があれば置いた後の追加の状態を作り、startEditSession は立体の形の種類・頂点・高さ・名前で置いた後の編集の状態を作る"
+    title: "startCreateSession は点が無ければ置く前、点があれば置いた後の追加の状態を作り、startEditSession は立体の形の種類・姿勢・頂点・高さ・名前で置いた後の編集の状態を作る"
     origin: agent
     status: active
     priority: high
@@ -28,8 +29,8 @@ cases:
     design_ref: "detailed-design.md §62.15.1、detailed-design.md §62.15.2"
     spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
     implemented: true
-    input: "a. startCreateSession('A', null) b. startCreateSession('A', [1, 2, 0.5]) c. startEditSession(矩形の立体 R: id 'r'・頂点は R0・底面 0・上面 2・名前 '足場'・切り) d. startEditSession(5 頂点の多角形の立体 P)"
-    expected: "a. kind 'create'・targetId null・shape null・mode 'shape'・space 'object'・name 'A'・selected null・notice null・moveStepMm 10・rotateStepDeg 15・relocation が DEFAULT_RELOCATION と等しい・before null b. a と同じで shape が中心 (1, 2)・bottom 0.5・top 1.5 の矩形 c. kind 'edit'・targetId 'r'・shape { kind 'rect', R0 の頂点, bottom 0, top 2 }・name '足場'・mode 'shape'・before が R d. shape.kind 'polygon' で頂点 5 個が P と同じ順"
+    input: "a. startCreateSession('A', null) b. startCreateSession('A', [1, 2, 0.5]) c. startEditSession(矩形の立体 R: id 'r'・基準の点 [5, 6, 1]・向き [10, 0, 30]・頂点は R0・底面 0・上面 2・名前 '足場'・切り) d. startEditSession(5 頂点の多角形の立体 P)"
+    expected: "a. kind 'create'・targetId null・shape null・mode 'shape'・space 'object'・name 'A'・selected null・notice null・moveStepMm 10・rotateStepDeg 15・relocation が DEFAULT_RELOCATION と等しい・before null b. a と同じで shape が基準の点 [1, 2, 0.5]・向き [0, 0, 0]・R0 の頂点・bottom 0・top 1 の矩形 c. kind 'edit'・targetId 'r'・shape { kind 'rect', 基準の点 [5, 6, 1], 向き [10, 0, 30], R0 の頂点, bottom 0, top 2 }・name '足場'・mode 'shape'・before が R d. shape.kind 'polygon' で姿勢と頂点 5 個が P と同じ"
 
   - id: UT-7202
     type: blackbox
@@ -41,12 +42,12 @@ cases:
     design_ref: "detailed-design.md §62.15.1、detailed-design.md §62.15.2"
     spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
     implemented: true
-    input: "置いた後の 4 頂点の多角形のセッション s(selected 2・notice 'intersect')で a. setMode(s, 'move') → setMode(…, 'shape') b. 置く前のセッションに setMode(…, 'move') c. setSpace(s, 'site')・setName(s, ' 足場 ')・setMoveStep(s, 50)・setRotateStep(s, 5) d. setRelocation を { limit: 'horizontal' } → { pivot: 'pos-x' } → { toggle: 'align' } の順 e. 遷移の後の元の s"
-    expected: "a. mode 'move' → 'shape'、selected は 2 のまま、notice は最初の遷移で null b. 同じ物(参照が同じ) c. space 'site'・name ' 足場 '(空白を残す)・moveStepMm 50・rotateStepDeg 5 d. relocation が limit 'horizontal'・pivot 'origin' → pivot 'pos-x' → alignToFace 真(nextRelocation と同じ値) e. 変わらない"
+    input: "置いた後の 4 頂点の多角形のセッション s(selected 2・notice 'intersect')で a. setMode(s, 'move') → setMode(…, 'shape') b. 置く前のセッションに setMode(…, 'move') c. setSpace(s, 'site')・setName(s, ' 足場 ')・setMoveStep(s, 50)・setRotateStep(s, 5) d. setRelocation(s, { limit: 'horizontal' }) の結果 r に { toggle: 'align' }・{ pivot: 'pos-x' }・{ toggle: 'level' } をそれぞれ当てる e. 遷移の後の元の s"
+    expected: "a. mode 'move' → 'shape'、selected は 2 のまま、notice は最初の遷移で null b. 同じ物(参照が同じ) c. space 'site'・name ' 足場 '(空白を残す)・moveStepMm 50・rotateStepDeg 5 d. r の relocation が DEFAULT_RELOCATION の limit だけを 'horizontal' にした値、続く 3 つで alignToFace 真・pivot 'pos-x'・levelHorizontal 真 e. 変わらない"
 
   - id: UT-7203
     type: blackbox
-    title: "shortcutBlock は置く前だけ notPlaced を返し、spaceShown は置いた後の矩形の移動と回転のときだけ真で、多角形では space を保ったまま偽"
+    title: "shortcutBlock は置く前だけ notPlaced を返し、spaceShown は置いた後の移動と回転のときだけ矩形・多角形とも真"
     origin: agent
     status: active
     priority: normal
@@ -54,8 +55,8 @@ cases:
     design_ref: "detailed-design.md §62.15.2"
     spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
     implemented: true
-    input: "a. 置く前 b. 置いた後の矩形で mode 'move'・'rotate'・'relocate'・'shape'・'attributes' c. 置いた後の多角形で space 'object' の 'move'・'rotate'"
-    expected: "a. shortcutBlock 'notPlaced'・spaceShown 偽 b. shortcutBlock はどれも null、spaceShown は move・rotate だけ真 c. spaceShown 偽、space は 'object' のまま"
+    input: "a. 置く前 b. 置いた後の矩形で mode 'move'・'rotate'・'relocate'・'shape'・'attributes' c. 置いた後の多角形で b と同じ 5 つ"
+    expected: "a. shortcutBlock 'notPlaced'・spaceShown 偽 b. shortcutBlock はどれも null、spaceShown は move・rotate だけ真 c. b と同じ"
 
   - id: UT-7204
     type: blackbox
@@ -72,7 +73,7 @@ cases:
 
   - id: UT-7205
     type: blackbox
-    title: "toSavedVolume は ID と入切を受け、名前の前後の空白を除き、shape を形の種類にした HideVolume を返し、その値は parseHideVolume を通る"
+    title: "toSavedVolume は ID と入切を受け、名前の前後の空白を除き、shape を形の種類にした版 2 の HideVolume(姿勢と局所の形)を返し、その値は parseHideVolume を通る"
     origin: agent
     status: active
     priority: high
@@ -81,7 +82,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
     implemented: true
     input: "a. placeRect([10, 20, 3]) の後に setName('  足場 ') したセッションで toSavedVolume(s, 'n1', true) b. a を toPolygon して toSavedVolume(s, 'n1', false) c. a・b の結果を parseHideVolume に通す"
-    expected: "a. { id 'n1', name '足場', shape 'rect', vertices [9, 19]・[11, 19]・[11, 21]・[9, 21], bottom 3, top 4, enabled 真 } b. shape 'polygon'・同じ頂点・enabled 偽 c. どちらも同じ値"
+    expected: "a. { id 'n1', name '足場', version 2, origin [10, 20, 3], orientationDeg [0, 0, 0], shape 'rect', vertices [−1, −1]・[1, −1]・[1, 1]・[−1, 1], bottom 0, top 1, enabled 真 } b. shape 'polygon'・同じ姿勢と頂点・enabled 偽 c. どちらも同じ値"
 
   - id: UT-7206
     type: blackbox
@@ -99,7 +100,7 @@ cases:
 
   - id: UT-7207
     type: blackbox
-    title: "toPolygon は矩形で形状編集のときだけ頂点を変えずに種類を多角形にし、ほかのモード・多角形・置く前は同じ物を返す"
+    title: "toPolygon は矩形で形状編集のときだけ姿勢と局所の頂点を変えずに種類を多角形にし、ほかのモード・多角形・置く前は同じ物を返す"
     origin: agent
     status: active
     priority: high
@@ -107,8 +108,8 @@ cases:
     design_ref: "detailed-design.md §62.15.2"
     spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
     implemented: true
-    input: "a. 矩形 R0(底面 0・上面 1・名前 'A')・'shape' の toPolygon b. 矩形・'move' の toPolygon c. 多角形・'shape' の toPolygon d. 置く前の toPolygon"
-    expected: "a. shape.kind 'polygon'・頂点が R0 と同じ順の同じ値・bottom 0・top 1・name 'A'・mode 'shape'・selected null b〜d. 同じ物(参照が同じ)"
+    input: "a. R0 の頂点・基準の点 [3, 4, 5]・向き [0, 20, 30]・底面 0・上面 1・名前 'A' の矩形・'shape' の toPolygon b. 矩形・'move' の toPolygon c. 多角形・'shape' の toPolygon d. 置く前の toPolygon"
+    expected: "a. shape.kind 'polygon'・基準の点 [3, 4, 5]・向き [0, 20, 30]・頂点が R0 と同じ順の同じ値・bottom 0・top 1・name 'A'・mode 'shape'・selected null b〜d. 同じ物(参照が同じ)"
 
   - id: UT-7208
     type: whitebox
@@ -248,55 +249,55 @@ cases:
 
   - id: UT-7220
     type: blackbox
-    title: "translateHideShape は矩形の中心を動かして 0.001 m に丸めて作り直し、底面と上面に Z を足して丸め、rotateHideShape は矩形の向きを round(今の角 + 量, 0.1°) にして中心・幅・奥行を保ち、矩形は矩形のまま"
+    title: "translateHideShape は移動量の成分を 0.001 m に丸めて基準の点に足し、rotateHideAbout は角を 0.1° に丸めて箱の中心のまわりに基準の点と向きを回し、どちらも局所の頂点・底面・上面を変えず、矩形は矩形のまま"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/hide-volume-session.ts の translateHideShape・rotateHideShape"
-    design_ref: "detailed-design.md §62.17.1"
+    target: "src/renderer/view/hide-volume-session.ts の translateHideShape・rotateHideAbout"
+    design_ref: "detailed-design.md §62.17.1、detailed-design.md §62.25.5"
     spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
     implemented: true
-    input: "矩形 (0, 0)・(2, 0)・(2, 2)・(0, 2)・底面 0・上面 1 で a. translateHideShape(形, [10.0004, 0, 2.0006]) b. rotateHideShape(形, 90) c. rotateHideShape(形, 30.04) d. rotateHideShape(形, 0)"
-    expected: "a. 頂点 (10, 0)・(12, 0)・(12, 2)・(10, 2)、底面 2.001・上面 3.001、isHideRect 真 b. 頂点 (2, 0)・(2, 2)・(0, 2)・(0, 0)、hideRectFrame の角 90 c. isHideRect 真・角 30・中心 (1, 1)・幅 2・奥行 2 d. 同じ値"
-    note: "2026-11-09: transformShape を mmview2 の移動と回転の 2 関数に分けた(詳細設計 §62.17.1)。多角形の回転は UT-7295"
+    input: "R0 で a. translateHideShape(R0, [10.0004, 0, 2.0006], 'site') b. rotateHideAbout(R0, [0, 0, 1], 90) c. rotateHideAbout(R0, [0, 0, 1], 30.04) d. rotateHideAbout(R0, [0, 0, 1], 0)"
+    expected: "a. 基準の点 (10, 0, 2.001)、向き・頂点・底面・上面は R0 のまま、isHideLocalRect 真 b. 向き [0, 0, 90]・基準の点 (0, 0, 0)(箱の中心 (0, 0, 0.5) は Z 軸の上)、頂点は R0 のまま c. 向き [0, 0, 30]・isHideLocalRect 真 d. 同じ物(参照が同じ)"
+    note: "多角形の回転は UT-7295、傾ける回転と箱の中心は UT-8643"
 
   - id: UT-7221
     type: blackbox
-    title: "nudgeMove は移動量を矩形の OBJECT 座標なら矩形の軸、ほかはサイトの軸に沿って translateHideShape で足し(Z はいつもサイトの Z)、結果の座標を 0.001 m に丸める"
+    title: "nudgeMove は押した軸の成分だけの移動量を、OBJECT 座標なら局所の軸(矩形・多角形とも)、サイト座標ならサイトの軸に沿って translateHideShape で基準の点に足し、移動量を 0.001 m に丸める"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/view/hide-volume-session.ts の nudgeMove"
-    design_ref: "detailed-design.md §62.17.2"
+    design_ref: "detailed-design.md §62.17.2、detailed-design.md §62.25.5"
     spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
     implemented: true
-    input: "角 90° の矩形(u = (0, 1)・v = (−1, 0))・移動量 10 mm で a. space 'object' の nudgeMove(s, 'x', +1)・('y', +1)・('z', −1) b. space 'site' の ('x', +1) c. 多角形・space 'object' の ('x', +1) d. 移動量 0.4 mm と 1.6 mm の ('x', +1)"
-    expected: "a. 全頂点 + (0, 0.01)、全頂点 + (−0.01, 0)、底面と上面 − 0.01 b. 全頂点 + (0.01, 0) c. 全頂点 + (0.01, 0) d. 変わらない、+ 0.002"
+    input: "向き [0, 0, 90] の R0・移動量 10 mm で a. space 'object' の nudgeMove(s, 'x', +1)・('y', +1)・('z', −1) b. space 'site' の ('x', +1) c. 向き [0, 0, 90] の多角形・space 'object' の ('x', +1) d. 移動量 0.4 mm と 1.6 mm の ('x', +1)"
+    expected: "a. 基準の点 + (0, 0.01, 0)、+ (−0.01, 0, 0)、+ (0, 0, −0.01) b. + (0.01, 0, 0) c. + (0, 0.01, 0) d. 変わらない、+ (0, 0.002, 0)。どれも局所の頂点・底面・上面は変わらない"
 
   - id: UT-7222
     type: blackbox
-    title: "nudgeRotate は rotateHideShape(回転量 × 符号)を当て、矩形は角を、多角形は shapeCenter のまわりの頂点を回し、拒まれたら同じ物を返す"
+    title: "nudgeRotate は回転量 × 符号で rotateHideAbout を当て、矩形・多角形とも向きだけを回して局所の頂点を変えず、箱の中心を動かさず、多角形も拒まない"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/view/hide-volume-session.ts の nudgeRotate"
-    design_ref: "detailed-design.md §62.17.2"
+    design_ref: "detailed-design.md §62.17.2、detailed-design.md §62.25.5"
     spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
     implemented: true
-    input: "a. R0・回転量 15° の nudgeRotate(s, +1) と (s, −1) b. 回転量 0.04° の (s, +1) c. L 字の多角形(UT-7215 c)・回転量 90° の (s, +1) d. rotateHideShape が null になる多角形(UT-7295 b)の (s, +1)"
-    expected: "a. hideRectFrame の角 15 と −15、中心 (0, 0)・幅・奥行・高さは同じ b. 変わらない c. 頂点 (0, 0) が (2.5, −0.5) へ、shapeCenter は (1.5, 1) のまま d. 同じ物(参照が同じ)"
+    input: "space 'site' で a. R0・回転量 15° の nudgeRotate(s, 'z', +1) と (s, 'z', −1) b. 回転量 0.04° の (s, 'z', +1) c. L 字の多角形(UT-7215 c)・底面 0・上面 2・回転量 90° の (s, 'z', +1) d. 三角形 (0, 0)・(0.1, 0)・(0, 0.1)(面積 0.005)の (s, 'z', +1)"
+    expected: "a. 向き [0, 0, 15] と [0, 0, −15]、頂点・底面・上面は同じ b. 形が変わらない c. 向き [0, 0, 90]・頂点は元のまま、箱の中心のサイト座標が回す前と同じ d. 向き [0, 0, 15] の形(拒まない)"
 
   - id: UT-7223
     type: blackbox
-    title: "hidePivotPlate は基準点が origin なら null、ほかは局所の箱(矩形は ±幅/2・±奥行/2、多角形は重心からのサイトの軸の外接箱)のその面の 4 隅のサイト座標を返す"
+    title: "hidePivotPlate は基準点が origin なら null、ほかは局所の箱(矩形は ±幅/2・±奥行/2、多角形は重心からの局所の軸の外接箱)のその面の 4 隅を写したサイト座標を返す"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/view/hide-volume-session.ts の hidePivotPlate"
-    design_ref: "detailed-design.md §62.17.3"
+    design_ref: "detailed-design.md §62.17.3、detailed-design.md §62.25.5"
     spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
     implemented: true
-    input: "矩形 中心 (0, 0)・幅 4・奥行 2・角 0・底面 1・上面 3 で a. 'origin' b. 'top' c. 'bottom' d. 'pos-x' e. 'neg-y' f. 同じ矩形を角 90° にして 'pos-x' g. L 字の多角形(UT-7215 c)・底面 0・上面 2 で 'pos-x'"
+    input: "基準の点 (0, 0, 1)・向き 0・局所の頂点 (±2, ±1)・底面 0・上面 2 の矩形で a. 'origin' b. 'top' c. 'bottom' d. 'pos-x' e. 'neg-y' f. 同じ矩形を向き [0, 0, 90] にして 'pos-x' g. L 字の多角形(UT-7215 c)・底面 0・上面 2 で 'pos-x'"
     expected: "a. null b. (±2, ±1, 3) の 4 点 c. (±2, ±1, 1) の 4 点 d. (2, ±1, 1)・(2, ±1, 3) の 4 点 e. (±2, −1, 1)・(±2, −1, 3) の 4 点 f. (±1, 2, 1)・(±1, 2, 3) の 4 点 g. (4, 0, 0)・(4, 3, 0)・(4, 0, 2)・(4, 3, 2)(順不同)"
 
   - id: UT-7224
@@ -314,28 +315,28 @@ cases:
 
   - id: UT-7225
     type: blackbox
-    title: "再配置は点群の当たりへ基準点を合わせ、回転があれば rotateHideShape を先に当てて基準点を求め直してから relocationOffset の差で translateHideShape を当て、当たりが無ければ動かさず、面が求まらなければ planeFitFailed を出して移動だけを当てる"
+    title: "再配置は点群の当たりへ基準点を合わせ、回転があれば先に当てて基準点を求め直してから relocationOffset の差で translateHideShape(サイト)を当て、当たりが無ければ動かさず、面が求まらなければ planeFitFailed を出して移動だけを当てる"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の再配置(#relocateAt)"
-    design_ref: "detailed-design.md §62.17.3"
+    design_ref: "detailed-design.md §62.17.3、detailed-design.md §62.25.5"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "矩形 中心 (0, 0)・幅 4・奥行 2・角 0・底面 1・上面 3 の再配置のモード。偽の地の源(groundPickable() が返す点群の Pickable)が当たり (10, 5, 2)・法線 (0, 0, 1) を返す a. pivot 'origin' で Ctrl + 左の down を、limit 既定(垂直のみ)と 'horizontal'(水平のみ)で b. limit 既定・pivot 'top' で dblclick c. limit 'horizontal'・pivot 'pos-x'・alignToFace 真で法線 (0, 1, 0) の当たり d. 当たりなし e. limit 'horizontal'・fitPlaneAt が null で alignToFace 真"
-    expected: "a. 既定は Z だけ(中心 (0, 0) のまま・底面 2・上面 4)、水平のみは X・Y だけ(中心 (10, 5)・底面 1・上面 3) b. 底面 0・上面 2 c. 向きが Z 軸まわりだけ変わり(relocationPlan の角を rotateHideShape で当てた値)、回した後の +X の面の中心が (10, 5, 2)、高さ 2・isHideRect 真 d. setShape を呼ばず偽 e. planeFitFailed を 1 回、向きを変えずに移動だけを当てる(中心 (10, 5))。どれも levelHorizontal は偽で渡る"
+    input: "基準の点 (0, 0, 1)・向き 0・局所の頂点 (±2, ±1)・底面 0・上面 2 の矩形の再配置のモード。偽の地の源(groundPickable() が返す点群の Pickable)が当たり (10, 5, 2)・法線 (0, 0, 1) を返す a. pivot 'origin' で Ctrl + 左の down を、limit 既定(垂直のみ)と 'horizontal'(水平のみ)で b. limit 既定・pivot 'top' で dblclick c. limit 'horizontal'・pivot 'pos-x'・alignToFace 真で法線 (0, 1, 0) の当たり d. 当たりなし e. limit 'horizontal'・fitPlaneAt が null で alignToFace 真"
+    expected: "a. 既定は Z だけ(基準の点 (0, 0, 2))、水平のみは X・Y だけ(基準の点 (10, 5, 1)) b. 基準の点 (0, 0, 0) c. 向きの Z だけが変わり(relocationPlan の角を 0.1° に丸めて rotateHideAbout で当てた値)、回した後の +X の面の中心のサイト座標が (10, 5, 2)、局所の形は同じ d. setShape を呼ばず偽 e. planeFitFailed を 1 回、向きを変えずに移動だけを当てる(基準の点 (10, 5, 1))"
     note: "2026-11-09: 拾う源を点群だけにし、回してから基準点を求め直す mmview2 の手順に揃えた(詳細設計 §62.17.3)。押下の時点と dblclick の受けは UT-7454・UT-7455"
 
   - id: UT-7226
     type: blackbox
-    title: "ギズモのドラッグは押した時の形に shapeFromProxy を当てて丸めた形を置き、代理を丸めた姿勢へ書き戻し、矩形の OBJECT 座標は local・ほかは world で、Esc で gizmo.cancel と押した時の形へ戻す"
+    title: "ギズモのドラッグは押した時の形から丸めた形を求め直して置き、代理を結果の形の hideProxyPose へ書き戻し、OBJECT 座標は矩形・多角形とも local・サイト座標は world で、Esc で gizmo.cancel と押した時の形へ戻し、多角形の回転も拒まない"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput のギズモのドラッグ(onChange)・key・prepareFrame"
-    design_ref: "detailed-design.md §62.17.1"
+    design_ref: "detailed-design.md §62.17.1、detailed-design.md §62.25.5"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "偽のカメラと実物の TransformGizmo で a. 移動のモードで代理を (0.12345, 0, 0) 動かした onChange b. 回転のモードで Z を 12.34° 回した onChange c. a の途中の Escape d. 矩形の space 'object'・'site'、多角形の 'object' の prepareFrame e. 多角形の回転で rotateHideShape が null になる角の onChange"
-    expected: "a. setShape の形が押した時の形 + (0.123, 0, 0)、代理の位置の x が 0.123 に書き戻る b. 矩形の角が 12.3° で、代理の Z 軸まわりの角も 12.3° c. 真を返し、gizmo.cancel を 1 回、setShape(押した時の形) d. ギズモの space が 'local'・'world'・'world' e. setShape を呼ばず知らせも出さず、代理が直前に受け付けた姿勢へ戻る"
-    note: "2026-11-09: 丸めた値を代理へ書き戻す mmview2 の形に揃えた(詳細設計 §62.17.1)"
+    input: "偽のカメラと実物の TransformGizmo で、R0 の a. space 'site' の移動のモードで代理を (0.12345, 0, 0) 動かした onChange b. 回転のモードで Z を 12.34° 回した onChange c. a の途中の Escape d. 矩形の space 'object'・'site'、多角形の 'object' の prepareFrame e. 三角形 (0, 0)・(0.1, 0)・(0, 0.1) の多角形の回転で Z を 10° 回した onChange"
+    expected: "a. setShape の形の基準の点が (0.123, 0, 0)、代理の位置の x が 0.123 に書き戻る b. 向き [0, 0, 12.3] で、代理の四元数が向き [0, 0, 12.3] の回転 c. 真を返し、gizmo.cancel を 1 回、setShape(押した時の形) d. ギズモの space が 'local'・'world'・'local' e. setShape を向き [0, 0, 10] の形で呼び、知らせを出さない"
+    note: "傾ける回転・OBJECT 座標の移動の取り出しは UT-8644"

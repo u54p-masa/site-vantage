@@ -1,6 +1,7 @@
 # test-unit.yml の分割パーツ(スペースクリアを mmview2 のコードへ揃えた分 2: ハンドルの層の足し分、区画・操作パネル・埋め込み・窓の原文と振る舞い、ツールチップの部品 SvTooltip、まとめての削除の確認の見た目、辞書、試験の口、2D フロアマップが立体を持たないこと)。帯は UT-7466〜UT-7499(UT-7493〜UT-7496 はパノラマの表示のセッションの操作。UT-7497〜UT-7499 は予備)。前半は hide-volume-5.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 層は WebGL を持たない three の Scene の上で直接作る。部品と配線はテンプレート・styles の原文と辞書(SiteVantage と mmview2)を照合し、振る舞いは偽のサービスを Injector.create で与えて部品のクラスを作る(UT-7273 と同じ形)。ツールチップの時間は vi.useFakeTimers で進める。
+# 立体・形は、姿勢を書かなければ版 2・基準の点 (0, 0, 0)・向き [0, 0, 0] で、頂点・底面・上面は局所の値(この姿勢では局所 = サイト)。向きを持つ形は hide-volume-7.yml。
 # 除外: 吹き出し・パネルの見え方とドラッグの操作感は単体試験で数えず、E2E の見本(e2e/hide-volume.spec.ts)で見る。
 cases:
   # ---- ハンドルの層(詳細設計 §62.19) ----
@@ -20,7 +21,7 @@ cases:
 
   - id: UT-7467
     type: blackbox
-    title: "再配置の XYZ 軸は createAxesHelper('sv-hide-volume-axes') を hideRelocationAxes の位置と Z 軸まわりの角に置いて relocationAxisLength の長さにし、描く段は板と軸 +0・ハンドルと印 +1・重ねる内側 +2"
+    title: "再配置の XYZ 軸は createAxesHelper('sv-hide-volume-axes') を hideRelocationAxes の位置と向きに置いて relocationAxisLength の長さにし、描く段は板と軸 +0・ハンドルと印 +1・重ねる内側 +2"
     origin: agent
     status: active
     priority: normal
@@ -28,8 +29,8 @@ cases:
     design_ref: "detailed-design.md §62.19、detailed-design.md §62.17.3"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "a. axes { origin (5, 5, 1), deg 30, size (4, 2, 2) } の HideHandleView b. a に板・頂点 1(選択)・高さ 1 を足したもの c. axes null"
-    expected: "a. 名前 sv-hide-volume-axes の軸が位置 (5, 5, 1)・Z 軸まわり 30°、長さが relocationAxisLength((4, 2, 2)) の値、probe の axes 真 b. renderOrder が板と軸 OVERLAY_RENDER_ORDER、頂点と高さの箱 +1、選んだ頂点の 30 px と高さの縁の線 +2 c. 軸を持たず probe の axes 偽"
+    input: "a. axes { origin (5, 5, 1), orientationDeg [0, 0, 30], size (4, 2, 2) } の HideHandleView と、orientationDeg を [90, 0, 0] にしたもの b. a の 1 つ目に板・頂点 1(選択)・高さ 1 を足したもの c. axes null"
+    expected: "a. 名前 sv-hide-volume-axes の軸が位置 (5, 5, 1)・Z 軸まわり 30°(2 つ目は X 軸まわり 90°)、長さが relocationAxisLength((4, 2, 2)) の値、probe の axes 真 b. renderOrder が板と軸 OVERLAY_RENDER_ORDER、頂点と高さの箱 +1、選んだ頂点の 30 px と高さの縁の線 +2 c. 軸を持たず probe の axes 偽"
 
   # ---- 区画(詳細設計 §62.10) ----
 
@@ -110,8 +111,8 @@ cases:
     design_ref: "detailed-design.md §62.20.2、detailed-design.md §62.10.2"
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
-    input: "原文と、偽の HideVolumeService で saveBlock を notPlaced・invalidShape・nameEmpty・nameTooLong、session の notice を intersect・vertexLimit・minVertices にした部品"
-    expected: "1. 保存の理由の文が hideVolume.editor.reason.notPlaced・reason.invalidShape・name.empty・name.tooLong、知らせが reject.intersect・reject.vertexLimit・reject.minVertices 2. 保存が aria-disabled で、押しても save を呼ばない 3. 理由の要素が class float-btn-reason でボタンの aria-describedby がその id を指す 4. 押せないボタンに disabled 属性が無い"
+    input: "部品は作らず、原文(テンプレートとスタイル)と理由・知らせのキーの対応(HIDE_SAVE_BLOCK_KEYS・HIDE_NOTICE_KEYS)の照合と、部品の save を偽の hide(saveBlock が notPlaced・invalidShape・nameEmpty・nameTooLong・null、save を記録)で呼ぶ"
+    expected: "1. 保存の理由のキーが hideVolume.editor.reason.notPlaced・reason.invalidShape・name.empty・name.tooLong、知らせが reject.intersect・reject.vertexLimit・reject.minVertices 2. 保存のボタンが aria-disabled を saveBlock から描き、save は saveBlock が 4 つの理由のときは呼ばず null のときだけ 1 回 3. 理由の要素は deleteSelected・save の 2 つで、どちらも class float-btn-reason・id が reasonId(…)、保存のボタンの aria-describedby が reasonId('save')、.float-btn-reason が display: none 4. テンプレートに disabled 属性が無い"
 
   - id: UT-7475
     type: blackbox
@@ -249,7 +250,7 @@ cases:
 
   - id: UT-7488
     type: blackbox
-    title: "parseHideVolumeProbe は session.dragging の 5 つの名前と null、proxy の { position, deg } と null、axes の真偽を受け、ほかの値で全体を null にする"
+    title: "parseHideVolumeProbe は session.dragging の 5 つの名前と null、proxy の { position, orientationDeg } と null、axes の真偽を受け、ほかの値で全体を null にする"
     origin: agent
     status: active
     priority: normal
@@ -257,7 +258,7 @@ cases:
     design_ref: "detailed-design.md §62.23"
     spec_file: site-vantage/test/shared/test-probe.test.ts
     implemented: true
-    input: "UT-7249 の b の値で a. session.dragging を 'corner'・'vertex'・'mid'・'height'・'gizmo'・null b. proxy を { position: [1, 2, 3], deg: 30 }、axes を true c. dragging 'edge'・'scale'、proxy の deg が無い・position が 2 要素・未知のキー、axes 'true'"
+    input: "UT-7249 の b の値で a. session.dragging を 'corner'・'vertex'・'mid'・'height'・'gizmo'・null b. proxy を { position: [1, 2, 3], orientationDeg: [0, 0, 30] }、axes を true c. dragging 'edge'・'scale'、proxy の orientationDeg が無い・position が 2 要素・未知のキー、axes 'true'"
     expected: "a. どれも同じ値 b. 同じ値 c. どれも null"
 
   - id: UT-7489
@@ -285,8 +286,8 @@ cases:
     design_ref: "detailed-design.md §62.17.3, §62.18"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "幅 4・奥行 2・底面 1・上面 3 の矩形の再配置のモードで、地の源を点群からパノラマの面の偽(Pickable の形)へ替えて a. 水平のみ・基準点 +X 面・選択面に合わせるで当たり (10, 5, 2)・法線 (0, 1, 0) の Ctrl + 左 b. 水平のみ・選択面に合わせるで法線の無い当たりの Ctrl + 左 c. 基準点 上面で dblclick、当たり無しの面で dblclick と Ctrl + 左 d. 置く前のセッションで当たり (1, 2, 0.5) の左 click"
-    expected: "a. 真。pickNearest へ渡す源がパノラマの面の 1 つだけで点群の源は呼ばれず、fitPlaneAt・planeFitFailed を呼ばない。向きが ±90°、+X 面の中心が (10, 5) b. 真。fitPlaneAt・planeFitFailed を呼ばず、中心が (10, 5)・向き 0 c. 上面が 2(底面 0)。当たり無しはどちらも偽で setShape を呼ばない d. place が (1, 2, 0.5) で呼ばれ、点群の源は呼ばれない"
+    input: "基準の点 (0, 0, 1)・局所の頂点 (±2, ±1)・底面 0・上面 2 の矩形の再配置のモードで、地の源を点群からパノラマの面の偽(Pickable の形)へ替えて a. 水平のみ・基準点 +X 面・選択面に合わせるで当たり (10, 5, 2)・法線 (0, 1, 0) の Ctrl + 左 b. 水平のみ・選択面に合わせるで法線の無い当たりの Ctrl + 左 c. 基準点 上面で dblclick、当たり無しの面で dblclick と Ctrl + 左 d. 置く前のセッションで当たり (1, 2, 0.5) の左 click"
+    expected: "a. 真。pickNearest へ渡す源がパノラマの面の 1 つだけで点群の源は呼ばれず、fitPlaneAt・planeFitFailed を呼ばない。向きが [0, 0, ±90]、+X 面の中心のサイト座標の x・y が (10, 5) b. 真。fitPlaneAt・planeFitFailed を呼ばず、基準の点の x・y が (10, 5)・向き [0, 0, 0] c. 基準の点の z が 0(局所の底面 0・上面 2 のまま)。当たり無しはどちらも偽で setShape を呼ばない d. place が (1, 2, 0.5) で呼ばれ、点群の源は呼ばれない"
 
   - id: UT-7494
     type: blackbox
@@ -312,7 +313,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "撮影位置 (0, −3, 1.6)・yaw 90°・pitch −20°・画角 60° のカメラで原点の 2 m 角・高さ 1 m の矩形の a. 移動のモード(サイト)の Z のハンドルを押して上へ 40 px b. X のハンドルを右へ 40 px c. 回転のモードの輪を押して (+60, +10) px d. 形状編集で角 (1, 1, 0) を床の (1.5, 1.4) の画面の位置へ、続けて高さのハンドルを上へ 30 px e. 角を床の (1.3, 1.2) の画面の位置へ動かした後、画面の上端(水平より 10° 上)へ動かして離す"
-    expected: "a. 押下を取りドラッグの種類が gizmo、底面が 0.05 m を超えて上がり高さは変わらず、離すとドラッグが終わる b. 中心の x が 0.05 m を超えて増える c. 向きが 1° を超えて変わる d. 角が (1.5, 1.4) から 0.01 m 以内、高さのハンドルの押下を取ってドラッグの種類が height、上面が 1.05 を超え、底面 0 と角 (−1, −1) は動かない e. (1.3, 1.2) へ動いた形のまま変わらない(床と交わらない視線では動かさない)"
+    expected: "a. 押下を取りドラッグの種類が gizmo、基準の点の z が 0.05 m を超えて上がり局所の形は変わらず、離すとドラッグが終わる b. 基準の点の x が 0.05 m を超えて増える c. 向きが 1° を超えて変わる d. 角が (1.5, 1.4) から 0.01 m 以内、高さのハンドルの押下を取ってドラッグの種類が height、上面が 1.05 を超え、底面 0 と角 (−1, −1) は動かない e. (1.3, 1.2) へ動いた形のまま変わらない(床と交わらない視線では動かさない)"
 
   - id: UT-7496
     type: whitebox

@@ -13,7 +13,7 @@ const BASE: PhysicsKeyInput = {
   occupancyMin: 1,
   margin: 0.2,
   cell: 0.25,
-  hide: [{ vertices: [[0, 0], [1, 0], [1, 1]], bottom: 0, top: 2 }],
+  hide: [{ vertices: [[0, 0], [1, 0], [1, 1]], bottom: 0, top: 2, origin: [0, 0, 0], orientationDeg: [0, 0, 0] }],
   clouds: [CLOUD],
 };
 const KEY = physicsIndexKey(BASE);
@@ -60,7 +60,7 @@ describe('UT-7010 鍵は条件から組み、どれか 1 つ違えば違う鍵�
     ['v', { voxel: 0.06 }],
     ['occupancyMin', { occupancyMin: 2 }],
     ['データセットの ID の列', { clouds: [{ ...CLOUD, datasetId: 4 }] }],
-    ['立体の形', { hide: [{ vertices: [[0, 0], [1, 0], [1, 2]], bottom: 0, top: 2 }] }],
+    ['立体の形', { hide: [{ vertices: [[0, 0], [1, 0], [1, 2]], bottom: 0, top: 2, origin: [0, 0, 0], orientationDeg: [0, 0, 0] }] }],
     ['points', { clouds: [{ ...CLOUD, points: 101 }] }],
     ['boundingBox', { clouds: [{ ...CLOUD, boundingBox: { min: [0, 0, 0], max: [8, 8, 9] } }] }],
     ['firstChunkSize', { clouds: [{ ...CLOUD, firstChunkSize: 23 }] }],
@@ -152,10 +152,10 @@ describe('UT-7069 encodeIndex と decodeIndex は bitmap と points のどちら
   it('c. UT-7009 の a の points の索引を mode points の鍵で戻すと一致', () => {
     expect(decodeIndex(encodeIndex(INDEX), KEY)).toEqual(INDEX);
   });
-  it('d. 版の欄は 2、方式の欄は bitmap 1・points 0', () => {
+  it('d. 版の欄は PHYSICS_INDEX_FORMAT(3。スペースクリアの立体の姿勢を鍵に足して上げた。詳細設計 §62.25.7)、方式の欄は bitmap 1・points 0', () => {
     const b = new DataView(encodeIndex(B1));
     const p = new DataView(encodeIndex(INDEX));
-    expect([b.getUint32(4, true), p.getUint32(4, true)]).toEqual([2, 2]);
+    expect([b.getUint32(4, true), p.getUint32(4, true)]).toEqual([3, 3]);
     expect([b.getUint32(56, true), p.getUint32(56, true)]).toEqual([1, 0]);
   });
 });

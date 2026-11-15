@@ -148,7 +148,7 @@ cases:
 
   - id: UT-6511
     type: blackbox
-    title: "rotateElevation は §60 のサイドの固定(sideRotate)と同じ量で方位を回し、zoomHeight は見せる高さを 0.5 m〜50 km に挟む"
+    title: "rotateElevation は §60 のサイド・バードの固定(lockRotate)と同じ量で方位を回し、zoomHeight は見せる高さを 0.5 m〜50 km に挟む"
     origin: agent
     status: active
     priority: high
@@ -157,7 +157,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
     implemented: true
     input: "方位 90 で幅 400 px の横 100 px と 0 px、高さ 10 でホイール −500・+1e6・−1e6"
-    expected: "100 px は sideRotate と同じ 0、0 px は 90。高さは 10 × exp(−0.5)・50000・0.5"
+    expected: "100 px は lockRotate と同じ 0、0 px は 90。高さは 10 × exp(−0.5)・50000・0.5"
 
   - id: UT-6512
     type: blackbox
@@ -486,17 +486,16 @@ cases:
 
   - id: UT-6537
     type: whitebox
-    title: "ViewToolbar とペインの部品の原文が pane-<位置>- の testid とプライマリと同じ部品を持ち、帯の並び(testid と部品の順)がプライマリの帯と同じで、視点の操作・ドールハウスを帯のボタンに置かず、クロップの塊を視点の操作のすぐ左に置く"
+    title: "ViewToolbar とペインの部品の原文が pane-<位置>- の testid とプライマリと同じ部品を持ち、帯の並び(testid と部品の順)がプライマリの帯と同じ(視点の操作はプライマリがフローティングの入切のボタン、副ペインがポップオーバー)で、向き・固定・ドールハウスを帯のボタンに置かず、クロップの塊を視点の操作のすぐ左に置く"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/app/view-toolbar.ts・pane-3d.ts・viewport.ts の帯"
-    design_ref: "detailed-design.md §58.16、detailed-design.md §58.17、detailed-design.md §10.15.5"
+    design_ref: "detailed-design.md §58.16、detailed-design.md §58.17.3、detailed-design.md §58.17.5、detailed-design.md §10.15.5"
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "view-toolbar.ts に view-kind-pano・view-kind-pano-settings・view-kind-cloud・view-kind-cloud-settings(この順)・表示設定と画質調整のポップオーバー(prefix)・pano-markers-toggle・pano-markers-occlusion・view-crop・view-crop-settings・クロップのポップオーバー(prefix)・sv-view-ops-menu(prefix と s().viewLock)・view-orbit・view-projection・orientOps・lockOps・view-fit・表示設定のポップオーバーへの dollhouseRow があり、帯のドールハウス・向き・固定のボタン(modes orient・modes view-lock)と視点の操作の view-crop-(own・linked)が無い。pane-3d.ts が sv-view-toolbar と 'pane-' + slot() + '-' を持つ。帯の並びはプライマリと副ペインで同じ view-kind-pano・view-kind-pano-settings・view-kind-cloud・view-kind-cloud-settings・view-cloud-tools・pano-markers-toggle・pano-markers-occlusion・view-crop・view-crop-settings・sv-view-ops-menu・view-fit で、view-display-menu・帯のドールハウス・向き・固定のボタンが無い"
-    note: "2026-11-07: 視点の操作のパネルからクロップを除き、帯にクロップの独立した塊(主ボタン + ▾)を置いた(詳細設計 §10.15.5)"
+    expected: "view-toolbar.ts に view-kind-pano・view-kind-pano-settings・view-kind-cloud・view-kind-cloud-settings(この順)・表示設定と画質調整のポップオーバー(prefix)・pano-markers-toggle・pano-markers-occlusion・view-crop・view-crop-settings・クロップのポップオーバー(prefix)・sv-view-ops-menu(prefix と s().viewLock)・view-orbit・view-projection・orientOps・lockOps・view-fit・表示設定のポップオーバーへの dollhouseRow があり、帯のドールハウス・向き・固定のボタン(modes orient・modes view-lock)と視点の操作の view-crop-(own・linked)が無い。pane-3d.ts が sv-view-toolbar と 'pane-' + slot() + '-' を持つ。帯の並びはプライマリと副ペインで同じ view-kind-pano・view-kind-pano-settings・view-kind-cloud・view-kind-cloud-settings・view-cloud-tools・pano-markers-toggle・pano-markers-occlusion・view-crop・view-crop-settings・視点の操作(プライマリは data-testid=\"view-ops\" のボタン、副ペインは sv-view-ops-menu)・view-fit で、view-display-menu・帯のドールハウス・向き・固定のボタンが無い"
 
   - id: UT-6538
     type: blackbox
@@ -631,28 +630,27 @@ cases:
 
   - id: UT-6548
     type: blackbox
-    title: "視点の操作のパネルの開閉(HoverMenu)はホバー 100 ms で開き離れて 200 ms で閉じ、クリックで固定して開き、close は待ちも止める。orientOps・lockOps・parseViewOp が段を組み id を振り分ける"
+    title: "副ペインの視点の操作のポップオーバーの開閉(HoverMenu)はホバー 100 ms で開き離れて 200 ms で閉じ、クリックで固定して開き、close は待ちも止める。orientOps・lockOps・parseViewOp が段を組み id を振り分ける"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/app/hover-menu.ts の HoverMenu、src/renderer/app/view-ops-menu.ts の orientOps・lockOps・parseViewOp"
-    design_ref: "detailed-design.md §58.17"
+    design_ref: "detailed-design.md §58.17.2、detailed-design.md §58.17.5"
     spec_file: site-vantage/test/renderer/app/view-ops-menu.test.ts
     implemented: true
-    input: "手で進める時計を渡した HoverMenu への enter・leave・click・close の列。orientOps(4 つの向き, true)・lockOps('side' / 'none', false)・parseViewOp(view-orient-bird・view-lock-bottom・view-orbit・view-lock-none・view-orient-north)"
-    expected: "定数は 100 と 200。enter の 99 ms 後は閉じ、100 ms で開く(pinned 偽)。leave の 150 ms 後に enter すれば閉じず、leave の 199 ms 後は開き 200 ms で閉じる。100 ms 前に leave すれば開かない。click で pinned 真に開き leave しても閉じず、もう一度 click で閉じる。開く待ちの間の click はすぐ固定で開く。ホバーで開いた後の click は閉じずに固定する。close は固定でも閉じ、enter の直後の close の後も開かず、待ちが残らない。orientOps は view-orient-top・bottom・side・bird の on null・disabled 真で題 view.orientLabel、bird の題と名前が view.orientBird・view.ops.bird。lockOps('side') は view-lock-top・bottom・side の on が偽・偽・真、'none' はどれも偽。parseViewOp は orient bird・lock bottom・other(view-orbit・view-lock-none・view-orient-north)"
+    input: "手で進める時計を渡した HoverMenu への enter・leave・click・close の列。orientOps(4 つの向き, true)・lockOps('side' / 'bird' / 'none', false)・parseViewOp(view-orient-bird・view-lock-bottom・view-lock-bird・view-orbit・view-lock-none・view-orient-north)"
+    expected: "定数は 100 と 200。enter の 99 ms 後は閉じ、100 ms で開く(pinned 偽)。leave の 150 ms 後に enter すれば閉じず、leave の 199 ms 後は開き 200 ms で閉じる。100 ms 前に leave すれば開かない。click で pinned 真に開き leave しても閉じず、もう一度 click で閉じる。開く待ちの間の click はすぐ固定で開く。ホバーで開いた後の click は閉じずに固定する。close は固定でも閉じ、enter の直後の close の後も開かず、待ちが残らない。orientOps は view-orient-top・bottom・side・bird の on null・disabled 真で題 view.orientLabel、bird の題と名前が view.orientBird・view.ops.bird。lockOps('side') は view-lock-top・bottom・side・bird の on が偽・偽・真・偽、'bird' は偽・偽・偽・真、'none' はどれも偽。bird の題と名前が view.lockBird・view.ops.lockBird。parseViewOp は orient bird・lock bottom・lock bird・other(view-orbit・view-lock-none・view-orient-north)"
 
   - id: UT-6549
     type: whitebox
-    title: "視点の操作のボタンとパネルの原文と辞書: プライマリが 3 つの段(カメラ・向き・固定。カメラはオービット・平行投影の 2 つ)を今までの帯のボタンと同じ条件で組み、パネルは選択肢をアイコン + 下に文字の格子で並べ、ボタンは固定の間その固定のアイコンで押した見た目"
+    title: "視点の操作の段とパネルの原文と辞書: プライマリが 3 つの段(カメラ・向き・固定。カメラはオービット・平行投影の 2 つ)を今までの帯のボタンと同じ条件にパノラマの表示を足して組み、ViewOpsPanel は選択肢をアイコン + 下に文字の 4 列の格子で並べ、副ペインのボタンは固定の間その固定のアイコンで押した見た目"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/app/viewport.ts の viewOps・viewOp・帯、src/renderer/app/view-ops-menu.ts の ViewOpsMenu、src/renderer/i18n/{ja,en}.json"
-    design_ref: "detailed-design.md §58.17"
+    target: "src/renderer/app/viewport.ts の viewOps・viewOp、src/renderer/app/view-ops-panel.ts の ViewOpsPanel、src/renderer/app/view-ops-menu.ts の ViewOpsMenu・ViewOpsGlyph、src/renderer/i18n/{ja,en}.json"
+    design_ref: "detailed-design.md §58.17.1、detailed-design.md §58.17.3、detailed-design.md §58.17.5"
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
-    input: "viewport.ts・view-ops-menu.ts・ja.json・en.json の原文"
-    expected: "viewport.ts に sv-view-ops-menu の配線(lock・groups・chosen)、view-orbit(disabled: noBox || lock !== 'none')・view-projection(disabled: noBox || plan)の 2 つの選択肢(view-crop は無く、view-ops-menu に crop の絵柄が無い)、orientOps(…plan || lock !== 'none')・lockOps(lock, noBox || plan)(hide.editing() を含まない)、setCamera の振り分けがあり、sv-view-ops-menu は @if (panoView.kind() === 'cloud') の中。view-ops-menu.ts に prefix + view-ops・view-ops-panel・it.id の testid、lock() !== 'none' の .on、sv-view-lock-icon・sv-orient-icon の絵柄、下の文字 it.label、aria-pressed・disabled、pointerenter・pointerleave・Escape の配線、44 px の段がある。ja / en の view.ops に menu・camera・ortho・top・bottom・side・bird・lockTop・lockBottom・lockSide、view に dollhouseDisplay がある"
-    note: "2026-11-07: 視点の操作のパネルからクロップを除き、帯にクロップの独立した塊(主ボタン + ▾)を置いた(詳細設計 §10.15.5)。2026-11-08: ボタンとパネルの testid を view-menu・view-menu-panel から view-ops・view-ops-panel へ改めた(右クリックのメニューの view-menu と重なっていたため)"
+    input: "viewport.ts・view-ops-panel.ts・view-ops-menu.ts・ja.json・en.json の原文"
+    expected: "viewport.ts に view-orbit(disabled に noBox・固定・パノラマの表示の条件)・view-projection(disabled に noBox・plan・パノラマの表示の条件。固定の条件は無い)の 2 つの選択肢(view-crop は無い)、orientOps(disabled に plan・固定・パノラマの表示の条件)・lockOps(disabled に noBox・plan・パノラマの表示の条件。hide.editing() を含まない)、setCamera の振り分けがある。view-ops-panel.ts に it.id の testid、sv-view-lock-icon・sv-orient-icon の絵柄、下の文字 it.label、aria-pressed・disabled、4 列・44 px の段がある(crop の絵柄が無い)。view-ops-menu.ts の ViewOpsMenu に prefix + view-ops・prefix + view-ops-panel の testid、lock() !== 'none' の .on、sv-view-ops-glyph、pointerenter・pointerleave・Escape の配線があり、ViewOpsGlyph は固定の間 sv-view-lock-icon を描く。ja / en の view.ops に menu・camera・ortho・top・bottom・side・bird・lockTop・lockBottom・lockSide・lockBird、view に dollhouseDisplay がある"
 

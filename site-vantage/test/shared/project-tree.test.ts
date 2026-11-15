@@ -108,4 +108,14 @@ describe('プロジェクトのツリーの純関数', () => {
     expect(t.expandTo(deep, 'g').expanded).toEqual(['f', 'p', 'g']);
     expect(t.expandTo(t.expandTo(deep, 'g'), 'g').expanded).toEqual(['f', 'p', 'g']);
   });
+  it('UT-6947 modelItemIn はそのプロジェクトの下(深さを問わない)にあるモデルのアイテムを返し、別のプロジェクト・無い・projectId が null なら undefined', () => {
+    const d = doc([node('P', null), node('f1', 'P'), node('f2', 'f1'), node('f3', 'f2'), node('Q', null)], [ref('ia', 'P', 'model3d', 'a'), ref('ib', 'f3', 'model3d', 'b'), ref('ic', 'Q', 'model3d', 'c')], { expanded: ['P'] });
+    const before = structuredClone(d);
+    expect(t.modelItemIn(d, 'P', 'a')?.id).toBe('ia');
+    expect(t.modelItemIn(d, 'P', 'b')?.id).toBe('ib');
+    expect(t.modelItemIn(d, 'P', 'c')).toBeUndefined();
+    expect(t.modelItemIn(d, 'P', 'z')).toBeUndefined();
+    expect(t.modelItemIn(d, null, 'a')).toBeUndefined();
+    expect(d).toEqual(before);
+  });
 });

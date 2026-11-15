@@ -6,13 +6,13 @@ import { type ProjectPortDeps, projectActions, projectSources, savedViewMpp } fr
 
 function make() {
   const calls: string[] = [];
-  const state = { poi: 'loading', list: 'loading', loaded: false, pano: 'cloud', projection: 'perspective' as 'perspective' | 'ortho', nav: 'firstPerson' as 'firstPerson' | 'orbit', instance: 'i' as string | null };
+  const state = { selectedId: null as string | null, poi: 'loading', list: 'loading', loaded: false, pano: 'cloud', projection: 'perspective' as 'perspective' | 'ortho', nav: 'firstPerson' as 'firstPerson' | 'orbit', instance: 'i' as string | null };
   let records = [{ id: 'v1', name: '体積 A' }];
   const look = { navigator: { camera: { position: [1, 2, 3] as const, yaw: 30, pitch: -10, fov: 60, orthoMpp: 0.05 } as { position: readonly [number, number, number]; yaw: number; pitch: number; fov: number; orthoMpp?: number } | null }, viewSize: () => ({ width: 800, height: 400 }), setLook: vi.fn((cam: unknown) => void calls.push(`setLook:${JSON.stringify(cam)}`)) };
   const sites: SiteView[] = [{ id: 7, name: 'S7', description: null } as unknown as SiteView, { id: 8, name: 'S8', description: null } as unknown as SiteView];
   const d: ProjectPortDeps = {
     poi: { state: () => state.poi, rows: () => [{ id: 2, title: 'b' }, { id: 1, title: 'a' }], shownPois: () => [{ id: 1 }], open: (id) => void calls.push(`poi:${id}`) },
-    scene: { rows: () => [{ id: 'm1', visible: true, working: { title: 'モデル' } }, { id: 'm2', visible: false, working: { title: '隠す' } }], select: (id) => void calls.push(`scene:${id}`) },
+    scene: { rows: () => [{ id: 'm1', visible: true, working: { title: 'モデル' } }, { id: 'm2', visible: false, working: { title: '隠す' } }], selectedId: () => state.selectedId, select: (id) => void calls.push(`scene:${id}`) },
     catalog: { listState: () => state.list },
     measure: { measurements: () => [{ id: 'x', name: '距離', visible: true }, { id: 'y', name: '高さ', visible: false }], loaded: () => state.loaded, select: (id) => void calls.push(`measure.select:${id}`), fit: (id) => void calls.push(`measure.fit:${id}`) },
     volume: {
@@ -129,5 +129,16 @@ describe('project-ports', () => {
     expect(await a.openSite({ instanceId: 'i', siteId: 8, projectId: 'p' })).toBe(true);
     expect(calls).toEqual(['openSite:8']);
     expect(a.instanceId()).toBe('i');
+  });
+  it('UT-8663 projectSources.selectedModel は scene.selectedId をそのまま返し、projectActions.selectModel は scene.select だけを呼んで右パネルを出さない', () => {
+    const { d, calls, state } = make();
+    const s = projectSources(d);
+    const a = projectActions(d);
+    expect(s.selectedModel()).toBeNull();
+    state.selectedId = 'a';
+    expect(s.selectedModel()).toBe('a');
+    a.selectModel('a');
+    a.selectModel(null);
+    expect(calls).toEqual(['scene:a', 'scene:null']);
   });
 });

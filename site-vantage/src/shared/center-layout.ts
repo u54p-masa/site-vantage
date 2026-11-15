@@ -25,7 +25,7 @@ const CROPS: readonly PaneCrop[] = ['linked', 'own', 'off'];
 const SOURCES: readonly PaneView3dSetting['source'][] = ['cloud', 'pano'];
 const PROJECTIONS: readonly PaneView3dSetting['projection'][] = ['perspective', 'ortho'];
 const NAVS: readonly PaneView3dSetting['nav'][] = ['firstPerson', 'orbit'];
-const VIEW_LOCKS: readonly PaneView3dSetting['viewLock'][] = ['none', 'top', 'bottom', 'side'];
+const VIEW_LOCKS: readonly PaneView3dSetting['viewLock'][] = ['none', 'top', 'bottom', 'side', 'bird'];
 /** 既定の 3D 表示(bridge-api.ts の DEFAULT_PANE_VIEW と同じ値。§58.16)。 */
 const DEFAULT_VIEW: PaneView3dSetting = { source: 'cloud', projection: 'ortho', nav: 'orbit', dollhouse: false, viewLock: 'side', markers: true, display: DEFAULT_PANE_DISPLAY };
 const VIEW_KEYS = ['source', 'projection', 'nav', 'dollhouse', 'viewLock', 'markers', 'display'] as const;

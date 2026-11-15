@@ -11,7 +11,7 @@ cases:
     priority: high
     req_ref: "AC-140, AC-141"
     design_ref: "functional-design.md §11.3, §11.6, §11.10.1, §47.2"
-    precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。オービットを入れ(帯の「視点の操作」のパネルの view-orbit)、手前の壁が −y(黄)になる方位へ回す。"
+    precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。オービットを入れ(手順 VO(§2.14)で出したフローティングの view-orbit を押し、view-ops を押してフローティングを消す)、手前の壁が −y(黄)になる方位へ回す。"
     steps:
       - "口 D と、壁の画素で −y の壁の中央 (56, 60, 1.5) の色を読む。"
       - "点群の ▾ view-kind-cloud-settings で表示設定のポップオーバー view-display-panel を開き、スイッチ view-dollhouse-toggle を入れてポップオーバーを閉じ、落ち着くまで待って同じ位置の色と口 D と、ポップオーバーを開いて view-dollhouse-toggle の checked を読む。"
@@ -49,8 +49,8 @@ cases:
     design_ref: "functional-design.md §11.4, §58.15"
     precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。"
     steps:
-      - "口 D の camera と、口 V の position を控え、帯の「視点の操作」のパネルを開いて view-orbit を押し、パネルを閉じる。続けて view-fit を押す。"
-      - "パネルで view-orbit をもう一度押す。"
+      - "口 D の camera と、口 V の position を控え、手順 VO(§2.14)で出したフローティングで view-orbit を押し、view-ops を押してフローティングを消す。続けて view-fit を押す。"
+      - "手順 VO でフローティングを出し、view-orbit をもう一度押す。"
     expected:
       - "camera が orbit で、口 V の position は控えた値と同じ(視点が動かない)。view-fit の後は orbit の方位・仰角が押す前と同じ(仰角は負。機能設計 §11.4・§2.5.1。2026-11-06 に「pitch が −35」から改めた)、mode は normal のまま。view-orbit-mode に「オービット」が出る。"
       - "camera が firstPerson に戻り、口 V の position は切る前と同じ。"
@@ -89,8 +89,8 @@ cases:
     design_ref: "functional-design.md §11.7, §9.14.4"
     precondition: "接続先: 偽。ドールハウス棟を開き、落ち着くまで待つ。"
     steps:
-      - "点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバーのスイッチ view-dollhouse-toggle を入れ、帯の「視点の操作」のパネルで view-orbit を押し、帯の view-crop を押してクロップを入れて ▾ view-crop-settings のポップオーバーで crop-mode-floor を押す(ポップオーバーとパネルはそのつど閉じる)。口 D と view-cropping を読む。"
-      - "パネルで view-orbit を押して切り、口 D と view-cropping と口 V の position を読む。view-crop を押してクロップを切り、口 D と view-cropping を読む。"
+      - "点群の ▾ view-kind-cloud-settings で開く表示設定のポップオーバーのスイッチ view-dollhouse-toggle を入れ、手順 VO(§2.14)で出したフローティングで view-orbit を押し、帯の view-crop を押してクロップを入れて ▾ view-crop-settings のポップオーバーで crop-mode-floor を押す(ポップオーバーはそのつど閉じ、フローティングは出したままにする)。口 D と view-cropping を読む。"
+      - "フローティングで view-orbit を押して切り、口 D と view-cropping と口 V の position を読む。view-crop を押してクロップを切り、口 D と view-cropping を読む。"
     expected:
       - "mode dollhouse・camera orbit で、view-cropping が出ている。"
       - "オービットを切ると camera だけが firstPerson に替わり、mode dollhouse のままで view-cropping が出たまま、視点が動かない。クロップを切ると view-cropping が無くなり、mode dollhouse・camera firstPerson のまま。"
@@ -174,7 +174,7 @@ cases:
     priority: high
     req_ref: "AC-159"
     design_ref: "functional-design.md §11.6, §12.6"
-    precondition: "接続先: 偽。屋根つき棟を開き、落ち着くまで待つ。手順 RT で区画 measure を開く。オービットを入れ(帯の「視点の操作」のパネルの view-orbit)、全体を表示を押して落ち着くまで待つ。"
+    precondition: "接続先: 偽。屋根つき棟を開き、落ち着くまで待つ。手順 RT で区画 measure を開く。オービットを入れ(手順 VO(§2.14)で出したフローティングの view-orbit を押し、view-ops を押してフローティングを消す)、全体を表示を押して落ち着くまで待つ。"
     steps:
       - "口 D の orbit の仰角を読む。屋根の中央 (56, 64, 3) を口 project で画面の位置へ移し、その位置で口 measurePick を読む。"
       - "点群の ▾ view-kind-cloud-settings で表示設定のポップオーバー view-display-panel を開き、スイッチ view-dollhouse-toggle を入れてポップオーバーを閉じ、落ち着くまで待って同じ位置で口 measurePick を読む。"

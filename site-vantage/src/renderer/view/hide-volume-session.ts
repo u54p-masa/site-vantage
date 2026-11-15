@@ -1,8 +1,20 @@
 // スペースクリアを置いて整えるセッションの状態・遷移・保存の条件と理由、形状編集と高さの幾何、ポリゴン化、移動回転と再配置の式(詳細設計 §62.15〜§62.17)。
 // 移植元は mmview2 の pc-hide-volume-session.service.ts・pc-hide-volume-session-model.ts(状態と遷移)・pc-hide-volume-geometry.ts・pc-hide-volume-transform.ts(幾何)・pc-hide-volume-model.ts(定数)。
 // 状態は不変の値 HideSession で持ち、遷移は全部このファイルの純関数にする(signal に載せるのは HideVolumeService、入力を遷移へ替えるのは hide-volume-handles.ts)。
-// three のオブジェクトには触らない(回転・移動は角と位置の数で受ける)。
-import { HIDE_VOLUME_LIMITS, hideRectFrame, hideRectVertices, isHideVolumeName, type HideVertex, type HideVolume, type HideVolumeShape } from '../../shared/hide-volume.ts';
+// 形は姿勢(基準の点・向き)と局所の形で持ち、移動・回転・再配置は姿勢だけを変える(詳細設計 §62.25.5。手本は mmview2 pc-hide-volume-transform.ts)。
+// three のオブジェクトには触らない(回転は角と 3×3 の行列で受ける)。
+import { HIDE_VOLUME_LIMITS, HIDE_VOLUME_VERSION, hidePolygonCentroid, hideRectFrame, hideRectVertices, isHideVolumeName, type HideVertex, type HideVolume, type HideVolumeShape } from '../../shared/hide-volume.ts';
+import {
+  applyHideMat3,
+  canonicalHideOrientation,
+  hideAxisAngleMatrix,
+  hideLocalToSite,
+  hideOrientationMatrix,
+  multiplyHideMat3,
+  roundHideOrigin,
+  type HideMat3,
+  type HidePose,
+} from '../../shared/hide-volume-pose.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import { DEFAULT_RELOCATION, nextRelocation, type RelocationAction } from '../app/model3d/model3d-ui.ts';
 import { polygonArea, validatePolygon, type Vec2 } from '../volume/polygon.ts';
@@ -34,7 +46,7 @@ export const HIDE_SESSION = {
 
 /** 操作のモード。 */
 export type HideOpMode = 'move' | 'rotate' | 'relocate' | 'shape' | 'attributes';
-/** 座標系(効くのは矩形の移動・回転だけ)。 */
+/** 座標系(効くのは移動・回転。矩形・多角形とも)。 */
 export type HideSpace = 'site' | 'object';
 /** 知らせの行の理由(近すぎる頂点も自己交差にまとめる。§62.16)。 */
 export type HideNotice = 'intersect' | 'vertexLimit' | 'minVertices';
@@ -43,9 +55,10 @@ export type HideSaveBlock = 'notPlaced' | 'invalidShape' | 'nameEmpty' | 'nameTo
 /** ショートカットを押せない理由。 */
 export type HideShortcutBlock = 'notPlaced';
 
-/** 置いた後の形(サイト座標)。 */
-export interface HideSessionShape {
+/** 置いた後の形: 姿勢(基準の点・向き)と局所の頂点・下・上(§62.25.2)。 */
+export interface HideSessionShape extends HidePose {
   readonly kind: HideVolumeShape;
+  /** 局所の x・y。 */
   readonly vertices: readonly HideVertex[];
   readonly bottom: number;
   readonly top: number;
@@ -92,22 +105,21 @@ const base = (kind: HideSession['kind'], name: string, shape: HideSessionShape |
   before,
 });
 
-/** 置く矩形: p を中心にサイトの軸に沿った 2 m × 2 m、底面 p.z・上面 p.z + 1(p は丸めない)。 */
+/** 置く矩形: 基準の点 roundHideOrigin(p)・向き 0、局所の中心 (0, 0) の 2 m × 2 m・下 0・上 1(p は 0.001 m に丸めない)。 */
 export function defaultHideRect(p: Vec3): HideSessionShape {
-  const cx = p[0];
-  const cy = p[1];
-  const bottom = p[2];
   const h = HIDE_SESSION.rectSide / 2;
   return {
     kind: 'rect',
+    origin: roundHideOrigin(p),
+    orientationDeg: [0, 0, 0],
     vertices: [
-      [cx - h, cy - h],
-      [cx + h, cy - h],
-      [cx + h, cy + h],
-      [cx - h, cy + h],
+      [-h, -h],
+      [h, -h],
+      [h, h],
+      [-h, h],
     ],
-    bottom,
-    top: bottom + HIDE_SESSION.rectHeight,
+    bottom: 0,
+    top: HIDE_SESSION.rectHeight,
   };
 }
 
@@ -117,9 +129,9 @@ export function startCreateSession(name: string, at: Vec3 | null): HideSession {
   return at === null ? s : placeRect(s, at);
 }
 
-/** 編集のセッション: 立体の形の種類・頂点・高さ・名前で置いた後。 */
+/** 編集のセッション: 立体の形の種類・姿勢・頂点・高さ・名前で置いた後。 */
 export function startEditSession(volume: HideVolume): HideSession {
-  return base('edit', volume.name, { kind: volume.shape, vertices: volume.vertices, bottom: volume.bottom, top: volume.top }, volume.id, volume);
+  return base('edit', volume.name, { kind: volume.shape, origin: volume.origin, orientationDeg: volume.orientationDeg, vertices: volume.vertices, bottom: volume.bottom, top: volume.top }, volume.id, volume);
 }
 
 /** 置く前のときだけ p を中心に矩形を置く。 */
@@ -153,9 +165,8 @@ export function setRotateStep(s: HideSession, deg: number): HideSession {
   return Number.isFinite(deg) && deg > 0 ? { ...s, rotateStepDeg: deg, notice: null } : s;
 }
 
-/** 再配置の選択肢を 1 つの操作で進める(3D モデルの nextRelocation)。「水平にする」は受けない(いつも水平)。 */
+/** 再配置の選択肢を 1 つの操作で進める(3D モデルの nextRelocation。「水平にする」の入切 { toggle: 'level' } も受ける)。 */
 export function setRelocation(s: HideSession, action: RelocationAction): HideSession {
-  if ('toggle' in action && action.toggle === 'level') return s;
   return { ...s, relocation: nextRelocation(s.relocation, action), notice: null };
 }
 
@@ -166,7 +177,7 @@ export function selectVertex(s: HideSession, index: number | null): HideSession 
   return { ...s, selected, notice: null };
 }
 
-/** 領域をポリゴンにする: 矩形で形状編集のときだけ、頂点を変えずに多角形にする(戻せない)。 */
+/** 領域をポリゴンにする: 矩形で形状編集のときだけ、姿勢と局所の頂点を変えずに多角形にする(戻せない)。 */
 export function toPolygon(s: HideSession): HideSession {
   if (s.shape === null || s.shape.kind !== 'rect' || s.mode !== 'shape') return s;
   return { ...s, shape: { ...s.shape, kind: 'polygon' }, selected: null, notice: null };
@@ -188,9 +199,9 @@ export function shortcutBlock(s: HideSession): HideShortcutBlock | null {
   return s.shape === null ? 'notPlaced' : null;
 }
 
-/** 座標系のラジオを出すか: 置いた後の矩形で、移動か回転のとき。 */
+/** 座標系のラジオを出すか: 置いた後で、移動か回転のとき(形の種類によらない)。 */
 export function spaceShown(s: HideSession): boolean {
-  return s.shape !== null && s.shape.kind === 'rect' && (s.mode === 'move' || s.mode === 'rotate');
+  return s.shape !== null && (s.mode === 'move' || s.mode === 'rotate');
 }
 
 /** 名前の誤り(属性編集の欄の下)。 */
@@ -212,11 +223,11 @@ export function saveBlock(s: HideSession): HideSaveBlock | null {
   return nameIssue(s.name);
 }
 
-/** 保存する立体(名前は前後の空白を除く)。置く前は null。 */
+/** 保存する版 2 の立体(姿勢と局所の形。名前は前後の空白を除く)。置く前は null。 */
 export function toSavedVolume(s: HideSession, id: string, enabled: boolean): HideVolume | null {
   if (s.shape === null || !isHideVolumeName(s.name)) return null;
-  const { kind, vertices, bottom, top } = s.shape;
-  return { id, name: s.name.trim(), shape: kind, vertices, bottom, top, enabled };
+  const { kind, origin, orientationDeg, vertices, bottom, top } = s.shape;
+  return { id, name: s.name.trim(), version: HIDE_VOLUME_VERSION, origin, orientationDeg, shape: kind, vertices, bottom, top, enabled };
 }
 
 /** 案内文のキー(詳細設計 §62.20.3): 置く前と置いた後の 2 種(モードによらない)。 */
@@ -224,7 +235,7 @@ export function hideSessionGuideKey(s: HideSession): string {
   return s.shape === null ? 'hideVolume.editor.guide.beforePlace' : 'hideVolume.editor.guide.placed';
 }
 
-// ---- 形状編集の幾何(詳細設計 §62.16)----
+// ---- 形状編集の幾何(詳細設計 §62.16。どの関数も局所の値で受けて返す)----
 
 /** 先頭の頂点からの相対の座標(面積と自己交差の判定の桁落ちを避ける)。 */
 function relative(vertices: readonly HideVertex[]): Vec2[] {
@@ -232,7 +243,7 @@ function relative(vertices: readonly HideVertex[]): Vec2[] {
   return vertices.map(([x, y]) => [x - o[0], y - o[1]] as const);
 }
 
-/** 視線と水平面 z の交点の x・y。平行・後ろ・1000 m より遠いなら null。 */
+/** 視線と局所の平面 z の交点の x・y(視線は局所へ戻したもの)。平行・後ろ・1000 m より遠いなら null。 */
 export function rayToFloor(origin: Vec3, dir: Vec3, z: number): Vec2 | null {
   if (Math.abs(dir[2]) < 1e-9) return null;
   const t = (z - origin[2]) / dir[2];
@@ -299,11 +310,12 @@ export function hideShapeIssue(vertices: readonly HideVertex[]): HideNotice | nu
   return issue === 'intersect' || issue === 'tooClose' ? 'intersect' : null;
 }
 
-/** 形の中心: 矩形は 4 頂点の平均、多角形は面積の重心(面積 0 なら平均)。 */
+/** 形の局所の中心 (cx, cy): 矩形は 4 頂点の平均、多角形は面積の重心(面積 0 なら平均)。 */
 export function shapeCenter(shape: Pick<HideSessionShape, 'kind' | 'vertices'>): Vec2 {
   const vs = shape.vertices;
   const n = vs.length;
   if (n === 0) return [0, 0];
+  if (shape.kind !== 'rect') return hidePolygonCentroid(vs);
   const o = vs[0]!;
   let mx = 0;
   let my = 0;
@@ -311,28 +323,10 @@ export function shapeCenter(shape: Pick<HideSessionShape, 'kind' | 'vertices'>):
     mx += x - o[0];
     my += y - o[1];
   }
-  const mean: Vec2 = [o[0] + mx / n, o[1] + my / n];
-  if (shape.kind === 'rect') return mean;
-  let a2 = 0;
-  let cx = 0;
-  let cy = 0;
-  for (let i = 0; i < n; i++) {
-    const [x0, y0] = vs[i]!;
-    const [x1, y1] = vs[(i + 1) % n]!;
-    const ax = x0 - o[0];
-    const ay = y0 - o[1];
-    const bx = x1 - o[0];
-    const by = y1 - o[1];
-    const cross = ax * by - bx * ay;
-    a2 += cross;
-    cx += (ax + bx) * cross;
-    cy += (ay + by) * cross;
-  }
-  if (Math.abs(a2) < 1e-12) return mean;
-  return [o[0] + cx / (3 * a2), o[1] + cy / (3 * a2)];
+  return [o[0] + mx / n, o[1] + my / n];
 }
 
-/** c を通る鉛直線と視線の最近接点の Z。視線の水平の成分が sin 15° 未満・最近接点がカメラの後ろなら null(mmview2 closestZOnVerticalLine)。 */
+/** c を通る局所 Z の線と視線(局所へ戻したもの)の最近接点の局所 Z。視線の局所 Z に直交する成分が sin 15° 未満・最近接点がカメラの後ろなら null(mmview2 closestZOnVerticalLine)。 */
 export function closestZOnVertical(c: Vec2, origin: Vec3, dir: Vec3): number | null {
   const len = Math.hypot(dir[0], dir[1], dir[2]);
   if (!(len > 0)) return null;
@@ -363,100 +357,99 @@ export function topFromDrag(shape: HideSessionShape, top0: number, delta: number
   return { ...shape, top: roundMm(shape.bottom + h) };
 }
 
-// ---- 移動・回転・再配置(詳細設計 §62.17)----
+// ---- 移動・回転・再配置(詳細設計 §62.17・§62.25.5)----
 
-/** 代理の物の姿勢: 位置は底面の高さの中心、向きは矩形なら Z 軸まわりの角(度)、多角形は 0。 */
+/** 局所とサイトの点の組。 */
+export interface HideLocalSitePoint {
+  readonly local: Vec3;
+  readonly site: Vec3;
+}
+
+/** モデル原点: 局所の (cx, cy, 下)(mmview2 modelOriginOf)。局所で決まるので、回しても形の中の同じ所にある。 */
+export function hideModelOrigin(shape: HideSessionShape): HideLocalSitePoint {
+  const [cx, cy] = shapeCenter(shape);
+  const local: Vec3 = [cx, cy, shape.bottom];
+  return { local, site: hideLocalToSite(shape, local) };
+}
+
+/** 箱の中心: 局所の (cx, cy, (下 + 上) / 2)(mmview2 boxCenterOf)。回転の中心。 */
+export function hideBoxCenter(shape: HideSessionShape): HideLocalSitePoint {
+  const [cx, cy] = shapeCenter(shape);
+  const local: Vec3 = [cx, cy, (shape.bottom + shape.top) / 2];
+  return { local, site: hideLocalToSite(shape, local) };
+}
+
+/** 代理の物の姿勢: 位置(移動はモデル原点・回転は箱の中心のサイト座標)と向き(形の向き)。 */
 export interface HideProxyPose {
   readonly position: Vec3;
-  readonly deg: number;
+  readonly orientationDeg: Vec3;
 }
 
-export function hideProxyPose(shape: HideSessionShape): HideProxyPose {
-  const c = shapeCenter(shape);
-  const frame = shape.kind === 'rect' ? hideRectFrame(shape.vertices) : null;
-  return { position: [c[0], c[1], shape.bottom], deg: frame?.deg ?? 0 };
-}
-
-/** 移動(mmview2 translateShape): 矩形は中心、多角形は各頂点に (d.x, d.y) を足して 0.001 m に丸め、底面・上面に d.z を足して丸める。矩形は作り直す。 */
-export function translateHideShape(shape: HideSessionShape, d: Vec3): HideSessionShape {
-  const bottom = roundMm(shape.bottom + d[2]);
-  const top = roundMm(shape.top + d[2]);
-  const frame = shape.kind === 'rect' ? hideRectFrame(shape.vertices) : null;
-  if (frame !== null) {
-    const center: Vec2 = [roundMm(frame.center[0] + d[0]), roundMm(frame.center[1] + d[1])];
-    return { ...shape, vertices: hideRectVertices(center, frame.width, frame.depth, frame.deg), bottom, top };
-  }
-  const vertices = shape.vertices.map(([x, y]) => [roundMm(x + d[0]), roundMm(y + d[1])] as const);
-  return { ...shape, vertices, bottom, top };
-}
-
-/** (-180, 180] へ寄せる。 */
-const wrapDeg = (deg: number): number => {
-  const w = ((((deg + 180) % 360) + 360) % 360) - 180;
-  return w === -180 ? 180 : w;
-};
-
-/**
- * 回転(度。上から見て反時計回りが正。mmview2 rotateShape): 矩形は向きを round(今の角 + deg, 0.1°) にして中心・幅・奥行を保って作り直す。
- * 多角形は重心のまわりに round(deg, 0.1°) 回した頂点を 0.001 m に丸め、自己交差か面積の下限割れなら null。
- */
-export function rotateHideShape(shape: HideSessionShape, deg: number): HideSessionShape | null {
-  const frame = shape.kind === 'rect' ? hideRectFrame(shape.vertices) : null;
-  if (frame !== null) return { ...shape, vertices: hideRectVertices(frame.center, frame.width, frame.depth, wrapDeg(roundDeg(frame.deg + deg))) };
-  const c = shapeCenter(shape);
-  const r = (roundDeg(deg) * Math.PI) / 180;
-  const cos = Math.cos(r);
-  const sin = Math.sin(r);
-  const vertices = shape.vertices.map(([x, y]) => {
-    const lx = x - c[0];
-    const ly = y - c[1];
-    return [roundMm(c[0] + lx * cos - ly * sin), roundMm(c[1] + lx * sin + ly * cos)] as const;
-  });
-  if (hideShapeIssue(vertices) !== null || polygonArea(relative(vertices)) < HIDE_SESSION.minArea - EPS) return null;
-  return { ...shape, vertices };
+export function hideProxyPose(shape: HideSessionShape, mode: 'move' | 'rotate'): HideProxyPose {
+  return { position: (mode === 'move' ? hideModelOrigin(shape) : hideBoxCenter(shape)).site, orientationDeg: shape.orientationDeg };
 }
 
 /**
- * 押した時の形 s0 と代理の姿勢 p0 から、今の姿勢 p の結果(§62.17.1)。移動は translateHideShape(s0, p − p0)、回転は ±180° に収めた角で rotateHideShape。
- * pose は代理へ書き戻す姿勢: 位置は結果の形の hideProxyPose、角は矩形なら結果の向き、多角形なら p0.deg + 丸めた角。多角形の回転を拒めば null。
+ * 移動(mmview2 translateVolume): d は選んだ座標系の軸の成分で、成分ごとに 0.001 m に丸め、'object' なら R を掛けてサイトの差にし、
+ * 基準の点に足して 1e-6 m に丸める。向きと局所の形は変えない。
  */
-export function shapeFromProxy(s0: HideSessionShape, p0: HideProxyPose, p: HideProxyPose, mode: 'move' | 'rotate'): { readonly shape: HideSessionShape; readonly pose: HideProxyPose } | null {
-  if (mode === 'move') {
-    const shape = translateHideShape(s0, [p.position[0] - p0.position[0], p.position[1] - p0.position[1], p.position[2] - p0.position[2]]);
-    return { shape, pose: { position: hideProxyPose(shape).position, deg: p0.deg } };
-  }
-  const deg = roundDeg(wrapDeg(p.deg - p0.deg));
-  const shape = rotateHideShape(s0, deg);
-  if (shape === null) return null;
-  const pose = hideProxyPose(shape);
-  return { shape, pose: { position: pose.position, deg: shape.kind === 'rect' ? pose.deg : p0.deg + deg } };
+export function translateHideShape(shape: HideSessionShape, d: Vec3, space: HideSpace): HideSessionShape {
+  const r: Vec3 = [roundMm(d[0]), roundMm(d[1]), roundMm(d[2])];
+  const delta = space === 'object' ? applyHideMat3(hideOrientationMatrix(shape.orientationDeg), r) : r;
+  const o = shape.origin;
+  return { ...shape, origin: roundHideOrigin([o[0] + delta[0], o[1] + delta[1], o[2] + delta[2]]) };
 }
 
-/** 欄の移動の ±: 移動量 × sign を、矩形の OBJECT 座標なら矩形の軸、ほかはサイトの軸に沿って足す(Z はいつもサイトの Z)。 */
+/** 回転(mmview2 rotateVolumeAbout): サイト座標の単位の軸と角(度)。角を 0.1° に丸め(0 なら同じ物を返す)、箱の中心のまわりに回す。拒まない。 */
+export function rotateHideAbout(shape: HideSessionShape, axis: Vec3, deg: number): HideSessionShape {
+  const rounded = roundDeg(deg);
+  if (rounded === 0) return shape;
+  return rotateHideBy(shape, hideAxisAngleMatrix(axis, rounded));
+}
+
+/**
+ * 回転 S を掛ける(mmview2 rotateVolumeBy): 回す前の箱の中心 c で o′ = c + S (o − c)、R′ = S R。o′ を 1e-6 m に丸め、R′ を角へ戻す。
+ * S の角は丸めない(「水平にする」の回転は 0.1° の刻みに乗らない)。局所の形は変えない。
+ */
+export function rotateHideBy(shape: HideSessionShape, rotation: HideMat3): HideSessionShape {
+  const c = hideBoxCenter(shape).site;
+  const o = shape.origin;
+  const r = applyHideMat3(rotation, [o[0] - c[0], o[1] - c[1], o[2] - c[2]]);
+  return {
+    ...shape,
+    origin: roundHideOrigin([c[0] + r[0], c[1] + r[1], c[2] + r[2]]),
+    orientationDeg: canonicalHideOrientation(multiplyHideMat3(rotation, hideOrientationMatrix(shape.orientationDeg))),
+  };
+}
+
+const AXIS_INDEX = { x: 0, y: 1, z: 2 } as const;
+
+/** 欄の移動の ±: 押した軸の成分だけの移動量(mm ÷ 1000 × sign)を、選んだ座標系の軸に沿って translateHideShape で当てる(Z も選んだ座標系の Z)。 */
 export function nudgeMove(s: HideSession, axis: 'x' | 'y' | 'z', sign: 1 | -1): HideSession {
   const shape = s.shape;
   if (shape === null) return s;
-  const amount = (s.moveStepMm / 1000) * sign;
-  if (axis === 'z') return withShape(s, translateHideShape(shape, [0, 0, amount]));
-  const frame = shape.kind === 'rect' && s.space === 'object' ? hideRectFrame(shape.vertices) : null;
-  let dir: Vec2 = axis === 'x' ? [1, 0] : [0, 1];
-  if (frame !== null) dir = axis === 'x' ? frame.u : [-frame.u[1], frame.u[0]];
-  return withShape(s, translateHideShape(shape, [dir[0] * amount, dir[1] * amount, 0]));
+  const d: [number, number, number] = [0, 0, 0];
+  d[AXIS_INDEX[axis]] = (s.moveStepMm / 1000) * sign;
+  return withShape(s, translateHideShape(shape, d, s.space));
 }
 
-/** 欄の回転の ±(Z 軸だけ): rotateHideShape(回転量 × sign)。多角形で拒めば s のまま。 */
-export function nudgeRotate(s: HideSession, sign: 1 | -1): HideSession {
+/** 欄の回転の ±: 軸はサイト座標ならサイトの軸、OBJECT 座標なら R の列(局所の軸のサイトでの向き)。回転量 × sign で rotateHideAbout(拒まない)。 */
+export function nudgeRotate(s: HideSession, axis: 'x' | 'y' | 'z', sign: 1 | -1): HideSession {
   const shape = s.shape;
   if (shape === null) return s;
-  const next = rotateHideShape(shape, s.rotateStepDeg * sign);
-  return next === null ? s : withShape(s, next);
+  const k = AXIS_INDEX[axis];
+  let v: Vec3 = k === 0 ? [1, 0, 0] : k === 1 ? [0, 1, 0] : [0, 0, 1];
+  if (s.space === 'object') {
+    const r = hideOrientationMatrix(shape.orientationDeg);
+    v = [r[k]!, r[3 + k]!, r[6 + k]!];
+  }
+  const next = rotateHideAbout(shape, v, s.rotateStepDeg * sign);
+  return next === shape ? s : withShape(s, next);
 }
 
-/** 再配置の局所の箱(代理の物の座標。底面の中心が原点): 矩形は (±幅/2, ±奥行/2, 0〜高さ)、多角形は頂点 − 重心の外接箱 × (0〜高さ)。 */
+/** 局所の箱: モデル原点からの、局所の軸に沿った箱(矩形は ±幅/2・±奥行/2、多角形は頂点 − 重心の外接箱、z は 0〜高さ)。 */
 export function hideLocalBox(shape: HideSessionShape): { readonly min: Vec3; readonly max: Vec3 } {
   const h = shape.top - shape.bottom;
-  const frame = shape.kind === 'rect' ? hideRectFrame(shape.vertices) : null;
-  if (frame !== null) return { min: [-frame.width / 2, -frame.depth / 2, 0], max: [frame.width / 2, frame.depth / 2, h] };
   const c = shapeCenter(shape);
   let minX = Infinity;
   let minY = Infinity;
@@ -471,7 +464,7 @@ export function hideLocalBox(shape: HideSessionShape): { readonly min: Vec3; rea
   return { min: [minX, minY, 0], max: [maxX, maxY, h] };
 }
 
-/** 基準面の板: 基準点が origin 以外のとき、局所の箱のその面の 4 隅のサイト座標。origin なら null。 */
+/** 基準面の板: 基準点が origin 以外のとき、局所の箱のその面の 4 隅を写したサイト座標。origin なら null。 */
 export function hidePivotPlate(shape: HideSessionShape, pivot: RelocationPivot): readonly Vec3[] | null {
   if (pivot === 'origin') return null;
   const { min, max } = hideLocalBox(shape);
@@ -515,24 +508,20 @@ export function hidePivotPlate(shape: HideSessionShape, pivot: RelocationPivot):
       [x0, y0, z1],
     ],
   };
-  const pose = hideProxyPose(shape);
-  const r = (pose.deg * Math.PI) / 180;
-  const cos = Math.cos(r);
-  const sin = Math.sin(r);
-  return faces[pivot].map(([x, y, z]) => [pose.position[0] + x * cos - y * sin, pose.position[1] + x * sin + y * cos, pose.position[2] + z] as const);
+  const m = hideModelOrigin(shape).local;
+  return faces[pivot].map(([x, y, z]) => hideLocalToSite(shape, [m[0] + x, m[1] + y, m[2] + z]));
 }
 
-/** 多角形で形状編集以外のモードのときの頂点の印の位置(底面の高さ。掴めない)。 */
+/** 多角形で形状編集以外のモードのときの頂点の印の位置(局所の底面の頂点を写したサイト座標。掴めない)。 */
 export function hideMarkerPoints(s: HideSession): readonly Vec3[] {
   if (s.shape === null || s.shape.kind !== 'polygon' || s.mode === 'shape') return [];
-  const z = s.shape.bottom;
-  return s.shape.vertices.map(([x, y]) => [x, y, z] as const);
+  const shape = s.shape;
+  return shape.vertices.map(([x, y]) => hideLocalToSite(shape, [x, y, shape.bottom]));
 }
 
-/** 再配置の XYZ 軸(§62.17.3): 再配置のモードで置いた後なら原点(底面の高さの中心)・Z 軸まわりの角・寸法、ほかは null。 */
-export function hideRelocationAxes(s: HideSession): { readonly origin: Vec3; readonly deg: number; readonly size: Vec3 } | null {
+/** 再配置の XYZ 軸(§62.17.3): 再配置のモードで置いた後なら、位置がモデル原点のサイト座標・向きが形の向き・寸法が局所の箱の大きさ。ほかは null。 */
+export function hideRelocationAxes(s: HideSession): { readonly origin: Vec3; readonly orientationDeg: Vec3; readonly size: Vec3 } | null {
   if (s.shape === null || s.mode !== 'relocate') return null;
-  const pose = hideProxyPose(s.shape);
   const box = hideLocalBox(s.shape);
-  return { origin: pose.position, deg: pose.deg, size: [box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]] };
+  return { origin: hideModelOrigin(s.shape).site, orientationDeg: s.shape.orientationDeg, size: [box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]] };
 }

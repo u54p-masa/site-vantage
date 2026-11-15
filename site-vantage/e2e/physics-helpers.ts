@@ -475,6 +475,10 @@ export interface PhysicsSettingsPatch {
   readonly fallback?: 'boxBottom' | 'floorZ';
   readonly clearanceCm?: number;
   readonly stepCm?: number;
+  /** 底面の格子の間隔(cm。model-physics-grid)。 */
+  readonly gridCm?: number;
+  /** 支持に要る格子の割合(%。model-physics-support)。 */
+  readonly supportPercent?: number;
   readonly voxelCm?: number;
   /** 索引の方式(model-physics-mode。機能設計 §65.9.1)。 */
   readonly mode?: IndexMode;
@@ -522,6 +526,8 @@ export async function setPhysics(a: AppHandle, s: PhysicsSettingsPatch): Promise
   if (s.fallback !== undefined) await a.testId('model-physics-fallback').selectOption(s.fallback);
   if (s.clearanceCm !== undefined) await a.testId('model-physics-clearance').fill(String(s.clearanceCm));
   if (s.stepCm !== undefined) await a.testId('model-physics-step').fill(String(s.stepCm));
+  if (s.gridCm !== undefined) await a.testId('model-physics-grid').fill(String(s.gridCm));
+  if (s.supportPercent !== undefined) await a.testId('model-physics-support').fill(String(s.supportPercent));
   if (s.voxelCm !== undefined) {
     await a.testId('model-physics-voxel').fill(String(s.voxelCm));
     // 方式は今の選択欄の値(既定は代表点)。

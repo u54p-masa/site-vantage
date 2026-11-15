@@ -1,6 +1,10 @@
-// hide-volume-session.ts(詳細設計 §62.15〜§62.17。単体試験仕様 test-unit/hide-volume-2.yml の UT-7200〜UT-7208・UT-7210〜UT-7218・UT-7220〜UT-7223)。純関数を値で確かめる。
+// hide-volume-session.ts(詳細設計 §62.15〜§62.17・§62.25.5。単体試験仕様 test-unit/hide-volume-2.yml の UT-7200〜UT-7208・UT-7210〜UT-7218・UT-7220〜UT-7223、
+// hide-volume-5.yml の UT-7295〜UT-7297・UT-7458、hide-volume-7.yml の UT-8642・UT-8643)。純関数を値で確かめる。
+// 姿勢を書かない形は基準の点 (0, 0, 0)・向き 0(単体試験仕様の各パーツの先頭の注記)。
 import { describe, expect, it } from 'vitest';
-import { hideRectFrame, hideRectVertices, isHideRect, parseHideVolume, type HideVertex, type HideVolume } from '../../../src/shared/hide-volume.ts';
+import { hideRectFrame, hideRectVertices, isHideLocalRect, isHideRect, parseHideVolume, type HideVertex, type HideVolume } from '../../../src/shared/hide-volume.ts';
+import { hideAxisAngleMatrix, hideOrientationMatrix } from '../../../src/shared/hide-volume-pose.ts';
+import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { DEFAULT_RELOCATION } from '../../../src/renderer/app/model3d/model3d-ui.ts';
 import {
   HIDE_SESSION,
@@ -10,6 +14,8 @@ import {
   hideLocalBox,
   hideMarkerPoints,
   hidePivotPlate,
+  hideBoxCenter,
+  hideModelOrigin,
   hideProxyPose,
   hideSessionGuideKey,
   hideShapeIssue,
@@ -30,7 +36,6 @@ import {
   setRotateStep,
   setSpace,
   shapeCenter,
-  shapeFromProxy,
   shapeSavable,
   shortcutBlock,
   spaceShown,
@@ -40,7 +45,8 @@ import {
   toSavedVolume,
   topFromDrag,
   translateHideShape,
-  rotateHideShape,
+  rotateHideAbout,
+  rotateHideBy,
   tryMoveVertex,
   rejectWith,
   hideRelocationAxes,
@@ -49,6 +55,8 @@ import {
   type HideSessionShape,
 } from '../../../src/renderer/view/hide-volume-session.ts';
 
+/** 姿勢 0(基準の点 (0, 0, 0)・向き 0)。 */
+const P0 = { origin: [0, 0, 0] as Vec3, orientationDeg: [0, 0, 0] as Vec3 };
 const close = (a: readonly HideVertex[], b: readonly HideVertex[], d = 9): void => {
   expect(a).toHaveLength(b.length);
   a.forEach((p, i) => {
@@ -57,7 +65,7 @@ const close = (a: readonly HideVertex[], b: readonly HideVertex[], d = 9): void 
   });
 };
 const rect = (cx = 0, cy = 0): HideSessionShape => defaultHideRect([cx, cy, 0]);
-const poly = (vertices: HideVertex[], bottom = 0, top = 1): HideSessionShape => ({ kind: 'polygon', vertices, bottom, top });
+const poly = (vertices: HideVertex[], bottom = 0, top = 1): HideSessionShape => ({ kind: 'polygon', ...P0, vertices, bottom, top });
 const SQUARE: HideVertex[] = [
   [0, 0],
   [2, 0],
@@ -66,9 +74,11 @@ const SQUARE: HideVertex[] = [
 ];
 const placed = (shape: HideSessionShape, extra: Partial<HideSession> = {}): HideSession => ({ ...startCreateSession('N', null), shape, ...extra });
 /** 中心 (cx, cy)・幅 w・奥行 d・角 deg の矩形を回して作る。 */
-const rotatedRect = (deg: number, w = 2, d = 1, cx = 5, cy = 7): HideSessionShape => ({ kind: 'rect', vertices: hideRectVertices([cx, cy], w, d, deg), bottom: 0, top: 1 });
-/** 矩形 R0(中心 (0, 0)・幅 2・奥行 2・角 0・底面 0・上面 1)と L 字 L(重心 (1.5, 1))。 */
-const R0 = (): HideSessionShape => ({ kind: 'rect', vertices: hideRectVertices([0, 0], 2, 2, 0), bottom: 0, top: 1 });
+const rotatedRect = (deg: number, w = 2, d = 1, cx = 5, cy = 7): HideSessionShape => ({ kind: 'rect', ...P0, vertices: hideRectVertices([cx, cy], w, d, deg), bottom: 0, top: 1 });
+/** 矩形 R0(局所の中心 (0, 0)・幅 2・奥行 2・角 0・底面 0・上面 1・姿勢 0)と L 字 L(重心 (1.5, 1))。 */
+const R0 = (): HideSessionShape => ({ kind: 'rect', ...P0, vertices: hideRectVertices([0, 0], 2, 2, 0), bottom: 0, top: 1 });
+/** 姿勢を替えた形。 */
+const posed = (shape: HideSessionShape, origin: Vec3, orientationDeg: Vec3): HideSessionShape => ({ ...shape, origin, orientationDeg });
 const L: HideVertex[] = [
   [0, 0],
   [4, 0],
@@ -96,43 +106,61 @@ const CLOSE: HideVertex[] = [
   [0, 2],
 ];
 const ring = (n: number, r = 10): HideVertex[] => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * 2 * Math.PI) * r, Math.sin((i / n) * 2 * Math.PI) * r] as const);
-const vol = (over: Partial<HideVolume> = {}): HideVolume => ({ id: 'v', name: 'V', shape: 'polygon', vertices: SQUARE, bottom: 1, top: 3, enabled: false, ...over });
+const vol = (over: Partial<HideVolume> = {}): HideVolume => ({ id: 'v', name: 'V', version: 2, ...P0, shape: 'polygon', vertices: SQUARE, bottom: 1, top: 3, enabled: false, ...over });
+const near = (a: readonly number[], b: readonly number[], eps = 1e-9): void => {
+  expect(a).toHaveLength(b.length);
+  a.forEach((v, i) => expect(Math.abs(v - b[i]!)).toBeLessThanOrEqual(eps));
+};
 
 describe('UT-7200 HIDE_SESSION と placeRect', () => {
   it('a. 定数は mmview2 と同じ値', () => {
     expect(HIDE_SESSION).toMatchObject({ rectSide: 2, rectHeight: 1, minRectSide: 0.05, minHeight: 0.01, minArea: 0.01, coordStep: 0.001, angleStep: 0.1, moveStepMm: 10, rotateStepDeg: 15, pickMaxM: 1000, maxVertices: 64, minVertices: 3 });
   });
-  it('b〜d. 置く前のときだけ点を丸めずに中心にして 2 m × 2 m・高さ 1 m を (−,−) の隅から反時計回りで置く', () => {
+  it('b〜d. 置く前のときだけ点を基準の点・向き 0 にし、局所の中心 (0, 0) の 2 m × 2 m・高さ 1 m を (−,−) の隅から反時計回りで置く', () => {
     const s = startCreateSession('スペースクリア 1', null);
     const p = placeRect(s, [10, 20, 3]);
-    expect(p.shape!.kind).toBe('rect');
-    close(p.shape!.vertices, [
-      [9, 19],
-      [11, 19],
-      [11, 21],
-      [9, 21],
-    ]);
-    expect([p.shape!.bottom, p.shape!.top]).toEqual([3, 4]);
-    expect(isHideRect(p.shape!.vertices)).toBe(true);
+    expect(p.shape).toEqual({
+      kind: 'rect',
+      origin: [10, 20, 3],
+      orientationDeg: [0, 0, 0],
+      vertices: [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ],
+      bottom: 0,
+      top: 1,
+    });
+    expect(isHideLocalRect(p.shape!.vertices)).toBe(true);
     expect(p).toMatchObject({ mode: 'shape', selected: null, notice: null });
     expect(placeRect(p, [0, 0, 0])).toBe(p);
     const d = placeRect(s, [10.0004, 20.0006, 3.0004]);
-    close([d.shape!.vertices[0]!], [[9.0004, 19.0006]]);
-    expect(d.shape!.bottom).toBeCloseTo(3.0004, 9);
-    expect(d.shape!.top).toBeCloseTo(4.0004, 9);
+    expect(d.shape!.origin).toEqual([10.0004, 20.0006, 3.0004]);
+    expect([d.shape!.vertices, d.shape!.bottom, d.shape!.top]).toEqual([p.shape!.vertices, 0, 1]);
   });
 });
 describe('UT-7201 startCreateSession・startEditSession', () => {
-  it('a〜c', () => {
-    const a = startCreateSession('スペースクリア 3', null);
-    expect(a).toMatchObject({ kind: 'create', targetId: null, shape: null, mode: 'shape', space: 'object', name: 'スペースクリア 3', selected: null, notice: null, moveStepMm: 10, rotateStepDeg: 15, before: null });
-    expect(a.relocation).toBe(DEFAULT_RELOCATION);
-    const b = startCreateSession('N', [0, 0, 0]);
-    expect(b.shape!.kind).toBe('rect');
-    const v = vol();
-    const c = startEditSession(v);
-    expect(c).toMatchObject({ kind: 'edit', targetId: 'v', name: 'V', mode: 'shape', before: v });
-    expect(c.shape).toEqual({ kind: 'polygon', vertices: SQUARE, bottom: 1, top: 3 });
+  it('a〜d', () => {
+    const a = startCreateSession('A', null);
+    expect(a).toMatchObject({ kind: 'create', targetId: null, shape: null, mode: 'shape', space: 'object', name: 'A', selected: null, notice: null, moveStepMm: 10, rotateStepDeg: 15, before: null });
+    expect(a.relocation).toEqual(DEFAULT_RELOCATION);
+    const b = startCreateSession('A', [1, 2, 0.5]);
+    expect(b.shape).toEqual({ kind: 'rect', origin: [1, 2, 0.5], orientationDeg: [0, 0, 0], vertices: R0().vertices, bottom: 0, top: 1 });
+    const R = vol({ id: 'r', name: '足場', shape: 'rect', origin: [5, 6, 1], orientationDeg: [10, 0, 30], vertices: R0().vertices, bottom: 0, top: 2 });
+    const c = startEditSession(R);
+    expect(c).toMatchObject({ kind: 'edit', targetId: 'r', name: '足場', mode: 'shape', before: R });
+    expect(c.shape).toEqual({ kind: 'rect', origin: [5, 6, 1], orientationDeg: [10, 0, 30], vertices: R0().vertices, bottom: 0, top: 2 });
+    const five: HideVertex[] = [
+      [0, 0],
+      [4, 0],
+      [4, 4],
+      [2, 5],
+      [0, 4],
+    ];
+    const P = vol({ origin: [1, 2, 3], orientationDeg: [0, 5, 0], vertices: five });
+    const d = startEditSession(P);
+    expect(d.shape).toMatchObject({ kind: 'polygon', origin: [1, 2, 3], orientationDeg: [0, 5, 0], vertices: five });
   });
 });
 
@@ -141,6 +169,9 @@ describe('UT-7202 setMode・setSpace・setName・setMoveStep・setRotateStep・s
     const before = startCreateSession('N', null);
     expect(setMode(before, 'move')).toBe(before);
     const s = { ...placed(poly(SQUARE)), selected: 2, notice: 'intersect' as const };
+    // e のための控え: 遷移の前の中身と、持っている物の参照。
+    const snapshot = structuredClone(s);
+    const refs = { shape: s.shape, relocation: s.relocation };
     const m = setMode(s, 'move');
     expect(m.mode).toBe('move');
     expect(m.selected).toBe(2);
@@ -158,24 +189,31 @@ describe('UT-7202 setMode・setSpace・setName・setMoveStep・setRotateStep・s
     expect(r.relocation).toEqual({ ...DEFAULT_RELOCATION, limit: 'horizontal' });
     expect(setRelocation(r, { toggle: 'align' }).relocation.alignToFace).toBe(true);
     expect(setRelocation(r, { pivot: 'pos-x' }).relocation.pivot).toBe('pos-x');
-    // 「水平にする」は受けない(いつも水平)
-    expect(setRelocation(r, { toggle: 'level' })).toBe(r);
+    // 「水平にする」の入切も受ける(§62.15.2)
+    expect(setRelocation(r, { toggle: 'level' }).relocation.levelHorizontal).toBe(true);
+    // e. 遷移の後も元の s は変わらない(中身と、持っている物の参照)。setRelocation の前後の r も同じ。
+    const rSnapshot = structuredClone(r);
+    const rRelocation = r.relocation;
+    setRelocation(r, { pivot: 'pos-x' });
+    setRelocation(r, { toggle: 'align' });
+    expect(r).toEqual(rSnapshot);
+    expect(r.relocation).toBe(rRelocation);
+    expect(s).toEqual(snapshot);
+    expect(s.shape).toBe(refs.shape);
+    expect(s.relocation).toBe(refs.relocation);
   });
 });
 
 describe('UT-7203 shortcutBlock・spaceShown', () => {
-  it('a〜c', () => {
-    expect(shortcutBlock(startCreateSession('N', null))).toBe('notPlaced');
-    const r = placed(rect());
-    expect(shortcutBlock(r)).toBeNull();
-    expect(spaceShown(startCreateSession('N', null))).toBe(false);
-    expect(spaceShown(setMode(r, 'move'))).toBe(true);
-    expect(spaceShown(setMode(r, 'rotate'))).toBe(true);
-    expect(spaceShown(r)).toBe(false);
-    expect(spaceShown(setMode(r, 'relocate'))).toBe(false);
-    const p = setMode(placed(poly(SQUARE), { space: 'object' }), 'move');
-    expect(spaceShown(p)).toBe(false);
-    expect(p.space).toBe('object');
+  it('a〜c. spaceShown は置いた後の移動と回転のときだけ、矩形・多角形とも真', () => {
+    const before = startCreateSession('N', null);
+    expect(shortcutBlock(before)).toBe('notPlaced');
+    expect(spaceShown(before)).toBe(false);
+    for (const shape of [rect(), poly(SQUARE)]) {
+      const s = placed(shape);
+      expect(shortcutBlock(s)).toBeNull();
+      expect((['move', 'rotate', 'relocate', 'shape', 'attributes'] as const).map((m) => spaceShown(setMode(s, m)))).toEqual([true, true, false, false, false]);
+    }
   });
 });
 
@@ -196,12 +234,16 @@ describe('UT-7204 saveBlock・nameIssue', () => {
 });
 
 describe('UT-7205 toSavedVolume', () => {
-  it('a〜c', () => {
+  it('a〜c. 版 2 の立体(姿勢と局所の形)', () => {
     expect(toSavedVolume(startCreateSession('N', null), 'id', true)).toBeNull();
     expect(toSavedVolume(placed(rect(), { name: ' ' }), 'id', true)).toBeNull();
-    const v = toSavedVolume(placed(rect(3, 4), { name: '  名前 ' }), 'id1', false)!;
-    expect(v).toMatchObject({ id: 'id1', name: '名前', shape: 'rect', enabled: false, bottom: 0, top: 1 });
-    expect(parseHideVolume(v)).toEqual(v);
+    const s = setName(placeRect(startCreateSession('N', null), [10, 20, 3]), '  足場 ');
+    const a = toSavedVolume(s, 'n1', true)!;
+    expect(a).toEqual({ id: 'n1', name: '足場', version: 2, origin: [10, 20, 3], orientationDeg: [0, 0, 0], shape: 'rect', vertices: R0().vertices, bottom: 0, top: 1, enabled: true });
+    const b = toSavedVolume(toPolygon(s), 'n1', false)!;
+    expect(b).toEqual({ ...a, shape: 'polygon', enabled: false });
+    expect(parseHideVolume(a)).toEqual(a);
+    expect(parseHideVolume(b)).toEqual(b);
   });
 });
 
@@ -216,12 +258,13 @@ describe('UT-7206 hideSessionGuideKey', () => {
   });
 });
 describe('UT-7207 toPolygon', () => {
-  it('矩形で形状編集のときだけ頂点を変えずに多角形にする', () => {
-    const r = placed(rect());
+  it('a〜d. 矩形で形状編集のときだけ姿勢と局所の頂点を変えずに多角形にする', () => {
+    const r = placed(posed(R0(), [3, 4, 5], [0, 20, 30]), { name: 'A' });
     const p = toPolygon(r);
-    expect(p.shape!.kind).toBe('polygon');
-    expect(p.shape!.vertices).toBe(r.shape!.vertices);
-    expect(toPolygon(setMode(r, 'move')).shape!.kind).toBe('rect');
+    expect(p.shape).toEqual({ kind: 'polygon', origin: [3, 4, 5], orientationDeg: [0, 20, 30], vertices: R0().vertices, bottom: 0, top: 1 });
+    expect(p).toMatchObject({ name: 'A', mode: 'shape', selected: null });
+    const moving = setMode(r, 'move');
+    expect(toPolygon(moving)).toBe(moving);
     expect(toPolygon(p)).toBe(p);
     const b = startCreateSession('N', null);
     expect(toPolygon(b)).toBe(b);
@@ -265,7 +308,7 @@ describe('UT-7208 遷移の分岐', () => {
     expect(selectVertex(before, 0)).toBe(before);
     expect(hideMarkerPoints(before)).toEqual([]);
     expect(nudgeMove(before, 'x', 1)).toBe(before);
-    expect(nudgeRotate(before, 1)).toBe(before);
+    expect(nudgeRotate(before, 'z', 1)).toBe(before);
   });
 });
 describe('UT-7210 dragCorner は対角を固定して辺を求め、辺を丸めず、回した矩形でも角の番号が同じ隅を指す', () => {
@@ -282,7 +325,7 @@ describe('UT-7210 dragCorner は対角を固定して辺を求め、辺を丸め
     expect(dragCorner(R0(), 2, [2.0004, 3]).vertices[2]![0]).toBeCloseTo(2.0004, 9);
     expect(dragCorner(R0(), 2, [2.0006, 3]).vertices[2]![0]).toBeCloseTo(2.0006, 9);
     // c. 角 90° の矩形の角 1 を [2, 3] へ
-    const r90: HideSessionShape = { kind: 'rect', vertices: hideRectVertices([0, 0], 2, 2, 90), bottom: 0, top: 1 };
+    const r90: HideSessionShape = { kind: 'rect', ...P0, vertices: hideRectVertices([0, 0], 2, 2, 90), bottom: 0, top: 1 };
     close(r90.vertices, [
       [1, -1],
       [1, 1],
@@ -439,6 +482,7 @@ describe('UT-7215 ポリゴン化の頂点の順と shapeCenter', () => {
       [[1, 0]],
     );
     expect(shapeCenter({ kind: 'polygon', vertices: [] })).toEqual([0, 0]);
+    expect(shapeCenter({ kind: 'rect', vertices: [] })).toEqual([0, 0]);
   });
 });
 
@@ -495,245 +539,238 @@ describe('UT-7218 幾何の分岐', () => {
   });
 });
 
-describe('UT-7220 translateHideShape・rotateHideShape(矩形)', () => {
-  it('a〜d', () => {
-    const r: HideSessionShape = { kind: 'rect', vertices: [[0, 0], [2, 0], [2, 2], [0, 2]], bottom: 0, top: 1 };
-    const a = translateHideShape(r, [10.0004, 0, 2.0006]);
-    close(a.vertices, [
-      [10, 0],
-      [12, 0],
-      [12, 2],
-      [10, 2],
-    ]);
-    expect(a.bottom).toBeCloseTo(2.001, 9);
-    expect(a.top).toBeCloseTo(3.001, 9);
-    expect(isHideRect(a.vertices)).toBe(true);
-    const b = rotateHideShape(r, 90)!;
-    close(b.vertices, [
-      [2, 0],
-      [2, 2],
-      [0, 2],
-      [0, 0],
-    ]);
-    expect(hideRectFrame(b.vertices)!.deg).toBeCloseTo(90, 9);
-    const c = rotateHideShape(r, 30.04)!;
-    expect(isHideRect(c.vertices)).toBe(true);
-    const fc = hideRectFrame(c.vertices)!;
-    expect(fc.deg).toBeCloseTo(30, 9);
-    close([fc.center], [[1, 1]]);
-    expect(fc.width).toBeCloseTo(2, 9);
-    expect(fc.depth).toBeCloseTo(2, 9);
-    close(rotateHideShape(r, 0)!.vertices, r.vertices);
-    expect(b.kind).toBe('rect');
+describe('UT-7220 translateHideShape・rotateHideAbout(矩形)', () => {
+  it('a〜d. 姿勢だけを変え、局所の形を変えない', () => {
+    const r = R0();
+    const a = translateHideShape(r, [10.0004, 0, 2.0006], 'site');
+    expect(a.origin).toEqual([10, 0, 2.001]);
+    expect([a.orientationDeg, a.vertices, a.bottom, a.top]).toEqual([r.orientationDeg, r.vertices, r.bottom, r.top]);
+    expect(isHideLocalRect(a.vertices)).toBe(true);
+    const b = rotateHideAbout(r, [0, 0, 1], 90);
+    expect(b.orientationDeg).toEqual([0, 0, 90]);
+    expect(b.origin).toEqual([0, 0, 0]);
+    expect(b.vertices).toBe(r.vertices);
+    const c = rotateHideAbout(r, [0, 0, 1], 30.04);
+    expect(c.orientationDeg).toEqual([0, 0, 30]);
+    expect(isHideLocalRect(c.vertices)).toBe(true);
+    expect(rotateHideAbout(r, [0, 0, 1], 0)).toBe(r);
   });
 });
+
 describe('UT-7221 nudgeMove', () => {
-  it('a〜d', () => {
-    const r90: HideSessionShape = { kind: 'rect', vertices: hideRectVertices([0, 0], 2, 2, 90), bottom: 0, top: 1 };
-    const s = setMode(placed(r90, { moveStepMm: 10 }), 'move');
-    const diff = (a: HideSessionShape, b: HideSessionShape): [number, number][] => a.vertices.map(([x, y], i) => [x - b.vertices[i]![0], y - b.vertices[i]![1]]);
-    // a. OBJECT 座標の X は u = (0, 1)、Y は v = (−1, 0)、Z はサイトの Z
-    for (const [dx, dy] of diff(nudgeMove(s, 'x', 1).shape!, r90)) {
-      expect(dx).toBeCloseTo(0, 9);
-      expect(dy).toBeCloseTo(0.01, 9);
-    }
-    for (const [dx, dy] of diff(nudgeMove(s, 'y', 1).shape!, r90)) {
-      expect(dx).toBeCloseTo(-0.01, 9);
-      expect(dy).toBeCloseTo(0, 9);
-    }
-    const z = nudgeMove(s, 'z', -1).shape!;
-    expect(z.bottom).toBeCloseTo(-0.01, 9);
-    expect(z.top).toBeCloseTo(0.99, 9);
-    // b. サイトの座標
-    for (const [dx, dy] of diff(nudgeMove(setSpace(s, 'site'), 'x', 1).shape!, r90)) {
-      expect(dx).toBeCloseTo(0.01, 9);
-      expect(dy).toBeCloseTo(0, 9);
-    }
-    // c. 多角形は space によらずサイトの軸
-    const p = poly(SQUARE);
-    for (const [dx, dy] of diff(nudgeMove(setMode(placed(p, { space: 'object' }), 'move'), 'x', 1).shape!, p)) {
-      expect(dx).toBeCloseTo(0.01, 9);
-      expect(dy).toBeCloseTo(0, 9);
-    }
-    // d. 結果の座標を 0.001 m に丸める
-    close(nudgeMove(setSpace({ ...s, moveStepMm: 0.4 }, 'site'), 'x', 1).shape!.vertices, r90.vertices);
-    for (const [dx] of diff(nudgeMove(setSpace({ ...s, moveStepMm: 1.6 }, 'site'), 'x', 1).shape!, r90)) expect(dx).toBeCloseTo(0.002, 9);
+  const s0 = (shape: HideSessionShape, space: 'site' | 'object', mm = 10): HideSession => placed(shape, { space, moveStepMm: mm, mode: 'move' });
+  const r90 = posed(R0(), [0, 0, 0], [0, 0, 90]);
+  const unchanged = (a: HideSession, b: HideSessionShape): void => expect([a.shape!.vertices, a.shape!.bottom, a.shape!.top]).toEqual([b.vertices, b.bottom, b.top]);
+  it('a. OBJECT 座標は局所の軸', () => {
+    const s = s0(r90, 'object');
+    near(nudgeMove(s, 'x', 1).shape!.origin, [0, 0.01, 0]);
+    near(nudgeMove(s, 'y', 1).shape!.origin, [-0.01, 0, 0]);
+    near(nudgeMove(s, 'z', -1).shape!.origin, [0, 0, -0.01]);
+    unchanged(nudgeMove(s, 'x', 1), r90);
+  });
+  it('b. サイト座標はサイトの軸', () => {
+    near(nudgeMove(s0(r90, 'site'), 'x', 1).shape!.origin, [0.01, 0, 0]);
+  });
+  it('c. 多角形も OBJECT 座標は局所の軸', () => {
+    near(nudgeMove(s0(posed(poly(SQUARE), [0, 0, 0], [0, 0, 90]), 'object'), 'x', 1).shape!.origin, [0, 0.01, 0]);
+  });
+  it('d. 移動量を 0.001 m に丸める', () => {
+    expect(nudgeMove(s0(r90, 'object', 0.4), 'x', 1).shape!.origin).toEqual([0, 0, 0]);
+    near(nudgeMove(s0(r90, 'object', 1.6), 'x', 1).shape!.origin, [0, 0.002, 0]);
+    unchanged(nudgeMove(s0(r90, 'object', 1.6), 'x', 1), r90);
   });
 });
+
 describe('UT-7222 nudgeRotate', () => {
-  it('a〜d', () => {
-    const s = placed(R0(), { rotateStepDeg: 15 });
-    for (const [sign, deg] of [[1, 15], [-1, -15]] as const) {
-      const out = nudgeRotate(s, sign).shape!;
-      const f = hideRectFrame(out.vertices)!;
-      expect(f.deg).toBeCloseTo(deg, 9);
-      close([f.center], [[0, 0]]);
-      expect([f.width, f.depth, out.top - out.bottom].map((v) => Math.round(v * 1e9) / 1e9)).toEqual([2, 2, 1]);
-    }
-    // b. 0.04° は 0.1° に丸めて 0
-    close(nudgeRotate({ ...s, rotateStepDeg: 0.04 }, 1).shape!.vertices, R0().vertices);
-    // c. L 字の多角形を重心 (1.5, 1) のまわりに 90°
-    const l = nudgeRotate(placed(poly(L), { rotateStepDeg: 90 }), 1).shape!;
-    close([l.vertices[0]!], [[2.5, -0.5]]);
-    close([shapeCenter(l)], [[1.5, 1]]);
-    // d. 拒まれたら同じ物
-    const t = placed(poly(TINY), { rotateStepDeg: 10 });
-    expect(nudgeRotate(t, 1)).toBe(t);
+  it('a〜d. 向きだけを回し、局所の頂点と箱の中心を変えず、多角形も拒まない', () => {
+    const s = (shape: HideSessionShape, deg: number): HideSession => placed(shape, { space: 'site', rotateStepDeg: deg, mode: 'rotate' });
+    const a = s(R0(), 15);
+    expect(nudgeRotate(a, 'z', 1).shape!.orientationDeg).toEqual([0, 0, 15]);
+    expect(nudgeRotate(a, 'z', -1).shape!.orientationDeg).toEqual([0, 0, -15]);
+    const turned = nudgeRotate(a, 'z', 1).shape!;
+    expect([turned.vertices, turned.bottom, turned.top]).toEqual([a.shape!.vertices, a.shape!.bottom, a.shape!.top]);
+    const b = s(R0(), 0.04);
+    expect(nudgeRotate(b, 'z', 1)).toBe(b);
+    const l = poly(L, 0, 2);
+    const c = nudgeRotate(s(l, 90), 'z', 1).shape!;
+    expect(c.orientationDeg).toEqual([0, 0, 90]);
+    expect(c.vertices).toBe(l.vertices);
+    near(hideBoxCenter(c).site, hideBoxCenter(l).site, 1e-6);
+    expect(nudgeRotate(s(poly(TINY), 15), 'z', 1).shape!.orientationDeg).toEqual([0, 0, 15]);
   });
 });
+
 describe('UT-7223 hidePivotPlate・hideLocalBox', () => {
-  it('a〜d', () => {
-    const r = { ...rect(10, 20), bottom: 1, top: 3 };
-    expect(hidePivotPlate(r, 'origin')).toBeNull();
-    expect(hideLocalBox(r)).toEqual({ min: [-1, -1, 0], max: [1, 1, 2] });
-    const top = hidePivotPlate(r, 'top')!;
-    expect(top.map((p) => p[2])).toEqual([3, 3, 3, 3]);
-    close(
-      top.map(([x, y]) => [x, y] as const),
-      [
-        [9, 19],
-        [11, 19],
-        [11, 21],
-        [9, 21],
-      ],
-    );
-    expect(hidePivotPlate(r, 'bottom')!.every((p) => p[2] === 1)).toBe(true);
-    for (const [pivot, axis, value] of [
-      ['pos-x', 0, 11],
-      ['neg-x', 0, 9],
-      ['pos-y', 1, 21],
-      ['neg-y', 1, 19],
-    ] as const) {
-      const plate = hidePivotPlate(r, pivot)!;
-      expect(plate).toHaveLength(4);
-      for (const p of plate) expect(p[axis]).toBeCloseTo(value, 9);
-    }
-    // 回した矩形は矩形の軸で、多角形は重心からのサイトの軸の外接箱
-    const rr = rotatedRect(90, 2, 1, 0, 0);
-    const px = hidePivotPlate(rr, 'pos-x')!;
-    for (const p of px) expect(p[1]).toBeCloseTo(1, 9);
-    const l = poly([
-      [0, 0],
-      [3, 0],
-      [0, 3],
-    ]);
-    const box = hideLocalBox(l);
-    expect(box.min[0]).toBeCloseTo(-1, 9);
-    expect(box.max[0]).toBeCloseTo(2, 9);
-    expect(hidePivotPlate(l, 'neg-x')!.every((p) => Math.abs(p[0]) < 1e-9)).toBe(true);
+  const base: HideSessionShape = { kind: 'rect', origin: [0, 0, 1], orientationDeg: [0, 0, 0], vertices: hideRectVertices([0, 0], 4, 2, 0), bottom: 0, top: 2 };
+  const sorted = (ps: readonly Vec3[]): number[][] => ps.map((p) => p.map((v) => Math.round(v * 1e6) / 1e6 + 0)).sort((x, y) => x[0]! - y[0]! || x[1]! - y[1]! || x[2]! - y[2]!);
+  const box = (xs: number[], ys: number[], zs: number[]): number[][] => sorted(xs.flatMap((x) => ys.flatMap((y) => zs.map((z): Vec3 => [x, y, z]))));
+  it('a〜e. 矩形の各面', () => {
+    expect(hidePivotPlate(base, 'origin')).toBeNull();
+    expect(sorted(hidePivotPlate(base, 'top')!)).toEqual(box([-2, 2], [-1, 1], [3]));
+    expect(sorted(hidePivotPlate(base, 'bottom')!)).toEqual(box([-2, 2], [-1, 1], [1]));
+    expect(sorted(hidePivotPlate(base, 'pos-x')!)).toEqual(box([2], [-1, 1], [1, 3]));
+    expect(sorted(hidePivotPlate(base, 'neg-y')!)).toEqual(box([-2, 2], [-1], [1, 3]));
+    expect(sorted(hidePivotPlate(base, 'neg-x')!)).toEqual(box([-2], [-1, 1], [1, 3]));
+    expect(sorted(hidePivotPlate(base, 'pos-y')!)).toEqual(box([-2, 2], [1], [1, 3]));
   });
-  it('e. 代理の姿勢と形の往復(shapeFromProxy)・頂点の印', () => {
-    const rr = rotatedRect(30);
-    const pose = hideProxyPose(rr);
-    close([[pose.position[0], pose.position[1]]], [[5, 7]]);
-    expect(pose.deg).toBeCloseTo(30, 9);
-    const moved = shapeFromProxy(rr, pose, { position: [pose.position[0] + 1.00049, pose.position[1], pose.position[2] + 2], deg: pose.deg }, 'move')!;
-    expect(hideProxyPose(moved.shape).position[0]).toBeCloseTo(6, 9);
-    expect(moved.shape.bottom).toBe(2);
-    expect(moved.pose.position[0]).toBeCloseTo(6, 9);
-    const turned = shapeFromProxy(rr, pose, { ...pose, deg: pose.deg + 360 + 10.04 }, 'rotate')!;
-    expect(hideProxyPose(turned.shape).deg).toBeCloseTo(40, 9);
-    expect(turned.pose.deg).toBeCloseTo(40, 9);
-    expect(hideProxyPose(poly(SQUARE)).deg).toBe(0);
-    const p = setMode(placed(poly(SQUARE, 1, 2)), 'move');
-    expect(hideMarkerPoints(p)).toEqual(SQUARE.map(([x, y]) => [x, y, 1]));
-    expect(hideMarkerPoints(placed(poly(SQUARE)))).toEqual([]);
-    expect(hideMarkerPoints(setMode(placed(rect()), 'move'))).toEqual([]);
+  it('f. 向き [0, 0, 90] の pos-x', () => {
+    expect(sorted(hidePivotPlate({ ...base, orientationDeg: [0, 0, 90] }, 'pos-x')!)).toEqual(box([-1, 1], [2], [1, 3]));
+  });
+  it('g. L 字の多角形の pos-x と局所の箱', () => {
+    const l = poly(L, 0, 2);
+    expect(sorted(hidePivotPlate(l, 'pos-x')!)).toEqual(box([4], [0, 3], [0, 2]));
+    const b = hideLocalBox(l);
+    near(b.min, [-1.5, -1, 0]);
+    near(b.max, [2.5, 2, 2]);
   });
 });
 
-describe('UT-7295 rotateHideShape(多角形)', () => {
-  it('a〜d', () => {
-    const a = rotateHideShape(poly(Q, 0, 1), 45.04)!;
-    expect(a.kind).toBe('polygon');
-    close(a.vertices, [
-      [2, -0.828],
-      [4.828, 2],
-      [2, 4.828],
-      [-0.828, 2],
-    ]);
-    expect([a.bottom, a.top]).toEqual([0, 1]);
-    expect(rotateHideShape(poly(TINY), 10)).toBeNull();
-    expect(rotateHideShape(poly(CLOSE), 10)).toBeNull();
-    close(rotateHideShape(poly(L), 0)!.vertices, L);
+describe('UT-7295 rotateHideAbout(多角形)', () => {
+  it('a〜d. 箱の中心のまわりに向きと基準の点だけを回し、拒まない', () => {
+    const q = poly(Q, 0, 1);
+    const a = rotateHideAbout(q, [0, 0, 1], 45.04);
+    expect(a.orientationDeg).toEqual([0, 0, 45]);
+    near(a.origin, [2, -0.828427, 0], 1e-12);
+    expect([a.vertices, a.bottom, a.top, a.kind]).toEqual([q.vertices, 0, 1, 'polygon']);
+    expect(rotateHideAbout(poly(TINY), [0, 0, 1], 10).orientationDeg).toEqual([0, 0, 10]);
+    expect(rotateHideAbout(poly(CLOSE), [0, 0, 1], 10).orientationDeg).toEqual([0, 0, 10]);
+    const l = poly(L);
+    expect(rotateHideAbout(l, [0, 0, 1], 0)).toBe(l);
   });
 });
 
-describe('UT-7296 shapeFromProxy', () => {
-  it('a〜e', () => {
-    const r0 = R0();
-    const p0 = hideProxyPose(r0);
-    const a = shapeFromProxy(r0, p0, { position: [p0.position[0] + 1.23456, p0.position[1], p0.position[2] + 0.5], deg: p0.deg }, 'move')!;
-    close([hideRectFrame(a.shape.vertices)!.center], [[1.235, 0]]);
-    expect(a.shape.bottom).toBeCloseTo(0.5, 9);
-    expect(a.shape.top).toBeCloseTo(1.5, 9);
-    expect(a.pose.position[0]).toBeCloseTo(1.235, 9);
-    expect(a.pose.position[1]).toBeCloseTo(0, 9);
-    expect(a.pose.position[2]).toBeCloseTo(0.5, 9);
-    expect(a.pose.deg).toBe(0);
-    const b = shapeFromProxy(r0, p0, { ...p0, deg: 190 }, 'rotate')!;
-    expect(hideRectFrame(b.shape.vertices)!.deg).toBeCloseTo(-170, 9);
-    expect(b.pose.deg).toBeCloseTo(-170, 9);
-    const l = poly(L, 0, 1);
-    const pl = hideProxyPose(l);
-    const c = shapeFromProxy(l, pl, { ...pl, deg: 12.34 }, 'rotate')!;
-    expect(c.shape.vertices).toEqual(rotateHideShape(l, 12.3)!.vertices);
-    expect(c.pose.deg).toBeCloseTo(12.3, 9);
-    const t = poly(TINY);
-    const pt = hideProxyPose(t);
-    expect(shapeFromProxy(t, pt, { ...pt, deg: 10 }, 'rotate')).toBeNull();
-    // e
-    expect(pl.position[0]).toBeCloseTo(1.5, 9);
-    expect(pl.position[1]).toBeCloseTo(1, 9);
-    expect(pl.position[2]).toBe(0);
-    expect(pl.deg).toBe(0);
-    const r30: HideSessionShape = { kind: 'rect', vertices: hideRectVertices([5, 5], 4, 2, 30), bottom: 1, top: 3 };
-    const p30 = hideProxyPose(r30);
-    close([[p30.position[0], p30.position[1]]], [[5, 5]]);
-    expect(p30.position[2]).toBe(1);
-    expect(p30.deg).toBeCloseTo(30, 9);
+describe('UT-7296 hideProxyPose・hideModelOrigin・hideBoxCenter', () => {
+  it('a. R0', () => {
+    expect(hideProxyPose(R0(), 'move')).toEqual({ position: [0, 0, 0], orientationDeg: [0, 0, 0] });
+    expect(hideProxyPose(R0(), 'rotate')).toEqual({ position: [0, 0, 0.5], orientationDeg: [0, 0, 0] });
+  });
+  it('b. L', () => {
+    const l = poly(L, 0, 2);
+    near(hideProxyPose(l, 'move').position, [1.5, 1, 0]);
+    near(hideProxyPose(l, 'rotate').position, [1.5, 1, 1]);
+  });
+  it('c・d. 向き [90, 0, 0]', () => {
+    const c = posed({ ...R0(), top: 2 }, [5, 5, 1], [90, 0, 0]);
+    expect(hideProxyPose(c, 'move').orientationDeg).toEqual([90, 0, 0]);
+    near(hideProxyPose(c, 'move').position, [5, 5, 1]);
+    near(hideProxyPose(c, 'rotate').position, [5, 4, 1]);
+    const m = hideModelOrigin(c);
+    const b = hideBoxCenter(c);
+    near(m.local, [0, 0, 0]);
+    near(m.site, [5, 5, 1]);
+    near(b.local, [0, 0, 1]);
+    near(b.site, [5, 4, 1]);
   });
 });
 
 describe('UT-7297 移動・回転の分岐', () => {
-  it('a〜d', () => {
-    const a = translateHideShape(poly(L), [0.0004, 0.0006, 0]);
-    expect(a.kind).toBe('polygon');
-    close(a.vertices, L.map(([x, y]) => [x, y + 0.001] as const));
-    const r170: HideSessionShape = { kind: 'rect', vertices: hideRectVertices([0, 0], 2, 1, 170), bottom: 0, top: 1 };
-    const b = rotateHideShape(r170, 20)!;
-    expect(hideRectFrame(b.vertices)!.deg).toBeCloseTo(-170, 9);
-    expect(isHideRect(b.vertices)).toBe(true);
-    // c. ±180° に収める
-    const r0 = R0();
-    const p0 = hideProxyPose(r0);
-    const at = (deg: number) => shapeFromProxy(r0, p0, { ...p0, deg }, 'rotate')!.shape;
-    close(at(-190).vertices, rotateHideShape(r0, 170)!.vertices);
-    close(at(180).vertices, at(-180).vertices);
-    // d
-    for (const v of [TINY, CLOSE]) {
-      const sh = poly(v);
-      const pp = hideProxyPose(sh);
-      expect(shapeFromProxy(sh, pp, { ...pp, deg: 10 }, 'rotate')).toBeNull();
-    }
+  it('a〜e', () => {
+    const l = poly(L);
+    const a = translateHideShape(l, [0.0004, 0.0006, 0], 'site');
+    expect(a.origin).toEqual([0, 0.001, 0]);
+    expect([a.kind, a.vertices]).toEqual(['polygon', l.vertices]);
+    const b = translateHideShape(posed(l, [0, 0, 0], [0, 0, 90]), [0.0004, 0.0006, 0], 'object');
+    near(b.origin, [-0.001, 0, 0]);
+    const r170 = posed(R0(), [0, 0, 0], [0, 0, 170]);
+    const c = rotateHideAbout(r170, [0, 0, 1], 20);
+    expect(c.orientationDeg).toEqual([0, 0, -170]);
+    expect(isHideLocalRect(c.vertices)).toBe(true);
+    expect(rotateHideAbout(r170, [0, 0, 1], 0.04)).toBe(r170);
+    // 仕様の d の後者の期待 [0.1, 0, 170] は、サイトの X 軸まわりを向き [0, 0, 170] に前から掛けると成り立たない(局所の X 軸まわりなら成り立つ)。
+    // 向き 0 の形で 0.05 → 0.1° に丸めることと、局所の X 軸(R の列)まわりで [0.1, 0, 170] になることを確かめる(設計へのフィードバックに挙げた)。
+    expect(rotateHideAbout(R0(), [1, 0, 0], 0.05).orientationDeg).toEqual([0.1, 0, 0]);
+    const r = hideOrientationMatrix([0, 0, 170]);
+    expect(rotateHideAbout(r170, [r[0], r[3], r[6]], 0.05).orientationDeg).toEqual([0.1, 0, 170]);
+    expect(rotateHideBy(r170, hideAxisAngleMatrix([0, 0, 1], 10)).orientationDeg).toEqual([0, 0, 180]);
+    expect(rotateHideBy(poly(TINY), hideAxisAngleMatrix([0, 0, 1], 10)).orientationDeg).toEqual([0, 0, 10]);
   });
 });
 
 describe('UT-7458 hideRelocationAxes', () => {
   it('a〜d', () => {
-    const r: HideSessionShape = { kind: 'rect', vertices: hideRectVertices([5, 5], 4, 2, 30), bottom: 1, top: 3 };
+    const r: HideSessionShape = { kind: 'rect', origin: [5, 5, 1], orientationDeg: [0, 0, 30], vertices: hideRectVertices([0, 0], 4, 2, 0), bottom: 0, top: 2 };
     const a = hideRelocationAxes(setMode(placed(r), 'relocate'))!;
-    close([[a.origin[0], a.origin[1]]], [[5, 5]]);
-    expect(a.origin[2]).toBe(1);
-    expect(a.deg).toBeCloseTo(30, 9);
-    a.size.forEach((v, i) => expect(v).toBeCloseTo([4, 2, 2][i]!, 9));
+    near(a.origin, [5, 5, 1]);
+    expect(a.orientationDeg).toEqual([0, 0, 30]);
+    near(a.size, [4, 2, 2]);
     const b = hideRelocationAxes(setMode(placed(poly(L, 0, 2)), 'relocate'))!;
-    b.origin.forEach((v, i) => expect(v).toBeCloseTo([1.5, 1, 0][i]!, 9));
-    expect(b.deg).toBe(0);
-    b.size.forEach((v, i) => expect(v).toBeCloseTo([4, 3, 2][i]!, 9));
+    near(b.origin, [1.5, 1, 0]);
+    expect(b.orientationDeg).toEqual([0, 0, 0]);
+    near(b.size, [4, 3, 2]);
     expect(hideRelocationAxes(setMode(placed(r), 'move'))).toBeNull();
     expect(hideRelocationAxes(placed(r))).toBeNull();
-    expect(hideRelocationAxes(setMode(startCreateSession('N', null), 'relocate'))).toBeNull();
-    expect(hideRelocationAxes({ ...startCreateSession('N', null), mode: 'relocate' })).toBeNull();
+    expect(hideRelocationAxes(startCreateSession('N', null))).toBeNull();
+    // 多角形で形状編集以外のモードの頂点の印は、局所の底面の頂点を写したサイト座標
+    const m = hideMarkerPoints(setMode(placed(posed(poly(SQUARE, 1, 2), [10, 0, 0], [0, 0, 90])), 'move'));
+    near(m[1]!, [10, 2, 1]);
+  });
+});
+
+// ---- 立体の向きの変形(詳細設計 §62.25.5。hide-volume-7.yml) ----
+
+describe('UT-8642 translateHideShape は d を 0.001 m に丸め、OBJECT 座標なら R を掛けて基準の点に足して 1e-6 m に丸め、nudgeMove は Z も選んだ座標系の軸', () => {
+  it('a. 向き [0, 0, 90] の object と site', () => {
+    const r = posed(R0(), [0, 0, 0], [0, 0, 90]);
+    const o = translateHideShape(r, [0.0104, 0, 0], 'object');
+    near(o.origin, [0, 0.01, 0], 1e-12);
+    near(translateHideShape(r, [0.0104, 0, 0], 'site').origin, [0.01, 0, 0], 1e-12);
+    expect([o.orientationDeg, o.vertices, o.bottom, o.top]).toEqual([r.orientationDeg, r.vertices, r.bottom, r.top]);
+  });
+  it('b. 向き [90, 0, 0] の Z', () => {
+    const r = posed(R0(), [0, 0, 0], [90, 0, 0]);
+    near(translateHideShape(r, [0, 0, 0.01], 'object').origin, [0, -0.01, 0], 1e-12);
+    near(translateHideShape(r, [0, 0, 0.01], 'site').origin, [0, 0, 0.01], 1e-12);
+  });
+  it('c. 向き [0, 0, 30] で 3 回続ける', () => {
+    let shape = posed(R0(), [0, 0, 0], [0, 0, 30]);
+    for (let i = 0; i < 3; i++) {
+      shape = translateHideShape(shape, [0.01, 0, 0], 'object');
+      for (const v of shape.origin) expect(Math.abs(v * 1e6 - Math.round(v * 1e6))).toBeLessThan(1e-6);
+    }
+    near(shape.origin, [0.025981, 0.015, 0], 2e-6);
+  });
+  it('d. 多角形の nudgeMove の Z', () => {
+    const s = (space: 'site' | 'object'): HideSession => placed(posed(poly(SQUARE), [0, 0, 0], [90, 0, 0]), { space, moveStepMm: 10, mode: 'move' });
+    near(nudgeMove(s('object'), 'z', 1).shape!.origin, [0, -0.01, 0], 1e-12);
+    near(nudgeMove(s('site'), 'z', 1).shape!.origin, [0, 0, 0.01], 1e-12);
+  });
+});
+
+describe('UT-8643 rotateHideAbout・rotateHideBy・hideBoxCenter・hideModelOrigin・nudgeRotate', () => {
+  const Qs: HideSessionShape = { ...R0(), top: 2, origin: [10, 20, 3] };
+  it('a・b. X 軸まわり 90°', () => {
+    const a = rotateHideAbout(Qs, [1, 0, 0], 90);
+    near(a.origin, [10, 21, 4], 1e-12);
+    expect(a.orientationDeg).toEqual([90, 0, 0]);
+    expect([a.vertices, a.bottom, a.top]).toEqual([Qs.vertices, Qs.bottom, Qs.top]);
+    near(hideBoxCenter(a).site, [10, 20, 4]);
+    near(hideBoxCenter(Qs).site, [10, 20, 4]);
+    near(hideModelOrigin(a).site, [10, 21, 4]);
+    near(hideModelOrigin(Qs).site, [10, 20, 3]);
+  });
+  it('c. 0.1° に丸め、0 は同じ物', () => {
+    expect(rotateHideAbout(Qs, [0, 0, 1], 30.04).orientationDeg).toEqual([0, 0, 30]);
+    expect(rotateHideAbout(Qs, [0, 0, 1], 0.04)).toBe(Qs);
+  });
+  it('d. 三角形と L 字も拒まず、箱の中心を動かさない', () => {
+    for (const v of [TINY, L]) {
+      const shape = poly(v);
+      const r = rotateHideAbout(shape, [0, 0, 1], 45);
+      expect(r.orientationDeg).toEqual([0, 0, 45]);
+      expect(r.vertices).toBe(shape.vertices);
+      near(hideBoxCenter(r).site, hideBoxCenter(shape).site, 1e-6);
+    }
+  });
+  it('e. rotateHideBy は S を丸めない', () => {
+    expect(rotateHideBy(Qs, hideAxisAngleMatrix([0, 0, 1], 12.345678)).orientationDeg).toEqual([0, 0, 12.3457]);
+  });
+  it('f. nudgeRotate の軸は OBJECT 座標で R の列', () => {
+    const s = (space: 'site' | 'object'): HideSession => placed(posed(R0(), [0, 0, 0], [0, 0, 90]), { space, rotateStepDeg: 90, mode: 'rotate' });
+    expect(nudgeRotate(s('object'), 'x', 1).shape!.orientationDeg).toEqual([90, 0, 90]);
+    expect(nudgeRotate(s('site'), 'x', 1).shape!.orientationDeg).toEqual([0, -90, 90]);
+    // サイトの Y 軸まわり 90°: Ry(90)・Rz(90) の行列 [[0, 0, 1], [1, 0, 0], [0, 1, 0]] の角
+    expect(nudgeRotate(s('site'), 'y', 1).shape!.orientationDeg).toEqual([90, 0, 90]);
+    const r = hideOrientationMatrix([0, 0, 90]);
+    near([r[0], r[3], r[6]], [0, 1, 0], 1e-12);
   });
 });

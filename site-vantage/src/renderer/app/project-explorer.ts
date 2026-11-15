@@ -1,12 +1,14 @@
 // 左パネルの区画「プロジェクト」(詳細設計 §63.7、機能設計 §63.3)。プロジェクトの選択・取り込み先の帯・ツリー・行の「⋮」のメニュー・名前の入力のダイアログ。
 // 状態は ProjectService が持ち、部品は押下を渡して描くだけ。メニューは節のスクロール枠に切られないよう rowMenuAnchor で画面に固定して置く。
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+// 選んだ行を見える位置へ入れるかの判断は ProjectReveal に置き、ここは見せる要求・ツリーの箱の高さ・利用者の操作を渡してスクロールするだけ(詳細設計 §63.7.2)。
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import type { ProjectItemKind } from '../../shared/project-api.ts';
 import { type TreeRow, subtree } from '../../shared/project-tree.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { ProjectService } from '../services/project.service.ts';
 import { ConfirmRequests } from './confirm-dialog.ts';
 import { ProjectAddDialog } from './project-add-dialog.ts';
+import { ProjectReveal } from './project-reveal.ts';
 import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
 
 /** 種類の印(文字の絵柄)。 */
@@ -84,7 +86,7 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
           @if (projects.rows().length === 0) {
             <p class="status-text" data-testid="project-tree-empty">{{ i18n.t('project.treeEmpty') }}</p>
           } @else {
-            <ul class="rows" role="tree" [attr.aria-label]="i18n.t('project.title')">
+            <ul #rowsBox class="rows" role="tree" [attr.aria-label]="i18n.t('project.title')">
               @for (r of projects.rows(); track r.id) {
                 <li
                   class="row"
@@ -95,10 +97,10 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
                   [attr.aria-selected]="projects.selectedRow() === r.id"
                   [attr.aria-expanded]="r.type === 'node' ? r.expanded : null"
                   [class.selected]="projects.selectedRow() === r.id"
-                  [style.padding-left.px]="8 + r.depth * 16"
                   (click)="projects.select(r.id)"
                   (dblclick)="onDouble(r)"
                 >
+                  <span class="indent" aria-hidden="true" [style.width.px]="8 + r.depth * 16"></span>
                   @if (r.type === 'node') {
                     <button type="button" class="toggle" data-testid="project-toggle" [attr.aria-label]="i18n.t(r.expanded ? 'project.collapse' : 'project.expand')" (click)="$event.stopPropagation(); projects.toggle(r.id)">{{ r.expanded ? '▾' : '▸' }}</button>
                     <span class="glyph" aria-hidden="true">{{ glyphs.folder }}</span>
@@ -180,12 +182,14 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
     .icon-btn:hover { color: var(--app-fg); }
     .rows { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 4px 0; }
     .row { display: flex; align-items: center; gap: 6px; height: 28px; padding-right: 4px; font-size: 13px; cursor: default; user-select: none; }
+    /* 字下げは padding-left でなく縮められる空き要素で作る(詳細設計 §63.7.1)。縮む順は種類の文字 → 名前 → 字下げで、flex-shrink の重みで作る。 */
+    .indent { flex: 0 0.001 auto; min-width: 0; }
     .row:hover { background: var(--hover-bg); }
     .row.selected { background: var(--active-bg); }
     .toggle, .toggle-space { flex: none; width: 16px; height: 20px; margin: 0; padding: 0; border: none; background: none; color: var(--muted); font-size: 11px; line-height: 20px; cursor: pointer; }
     .glyph { flex: none; width: 14px; text-align: center; font-size: 11px; color: var(--accent); }
-    .name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .kind { flex: none; font-size: 11px; color: var(--muted); }
+    .name { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .kind { flex: 0 1000 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--muted); }
     .tag { flex: none; padding: 0 4px; font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; }
     .tag.broken { color: var(--danger, #cf222e); border-color: var(--danger, #cf222e); }
     .more { flex: none; width: 20px; height: 20px; padding: 0; color: var(--muted); background: none; border: none; cursor: pointer; }
@@ -214,6 +218,44 @@ export class ProjectExplorer {
   protected readonly addDialog = signal<{ readonly nodeId: string; readonly pick: boolean } | null>(null);
   /** 今の視点を足せる(点群の表示で視点がある)。 */
   protected readonly canAddView = computed(() => this.projects.state() === 'ready');
+  readonly #injector = inject(Injector);
+  /** ツリーの箱(スクロールする要素)。行が 1 つ以上ある間だけ在る。 */
+  private readonly rowsBox = viewChild<ElementRef<HTMLElement>>('rowsBox');
+  readonly #reveal = new ProjectReveal((id) => this.#scrollTo(id));
+
+  constructor() {
+    // 見せる要求(revealSerial が進んだ・部品を作ったときの最初の実行)。描いた後にその行を探す。
+    effect(() => {
+      this.projects.revealSerial();
+      untracked(() => afterNextRender(() => this.#reveal.reveal(this.projects.selectedRow()), { injector: this.#injector }));
+    });
+    effect(() => {
+      const selected = this.projects.selectedRow();
+      untracked(() => this.#reveal.selectionChanged(selected));
+    });
+    // ツリーの箱が替わるたびに、高さの見張りと利用者の操作の受け手を付け替える。
+    effect((onCleanup) => {
+      const box = this.rowsBox()?.nativeElement;
+      if (box === undefined) return;
+      const observer = new ResizeObserver((entries) => {
+        const height = entries.at(-1)?.contentRect.height ?? box.clientHeight;
+        this.#reveal.resized(height, untracked(this.projects.selectedRow));
+      });
+      observer.observe(box);
+      const forget = (): void => this.#reveal.userActed();
+      const userEvents = ['wheel', 'pointerdown', 'touchstart', 'keydown'] as const;
+      for (const type of userEvents) box.addEventListener(type, forget, { passive: true });
+      onCleanup(() => {
+        observer.disconnect();
+        for (const type of userEvents) box.removeEventListener(type, forget);
+      });
+    });
+  }
+
+  /** その ID の行を、ツリーの見える範囲へ最小のスクロールで入れる(行が描かれていなければ何もしない)。 */
+  #scrollTo(id: string): void {
+    this.rowsBox()?.nativeElement.querySelector(`[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
+  }
 
   protected onSelect(e: Event): void {
     this.projects.selectProject((e.target as HTMLSelectElement).value);

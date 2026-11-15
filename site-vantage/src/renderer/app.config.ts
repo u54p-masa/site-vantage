@@ -874,7 +874,7 @@ export const appConfig: ApplicationConfig = {
           clouds: () => site.physicsClouds(),
           ready: () => site.volumeReady(),
           // 保存した形で作る(立体のドラッグの間は替えない。詳細設計 §65.12.3)。
-          hide: () => hide.volumes().filter((v) => v.enabled).map((v) => ({ vertices: v.vertices, bottom: v.bottom, top: v.top })),
+          hide: () => hide.volumes().filter((v) => v.enabled).map((v) => ({ origin: v.origin, orientationDeg: v.orientationDeg, vertices: v.vertices, bottom: v.bottom, top: v.top })),
           layer: () => adapter.layer,
           rows: () => scene.rows().map((r) => ({ id: r.id, visible: r.visible, ready: r.load === 'ready' })),
           floors: () => dollhouse.floors() ?? [],
@@ -980,7 +980,7 @@ export const appConfig: ApplicationConfig = {
           bim: inject(BimService),
         }),
     },
-    // プロジェクトエクスプローラー(詳細設計 §63.6)。サイトの切り替えで読み直し、各機能の created と POI の一覧の差を取り込み先へ渡す。
+    // プロジェクトエクスプローラー(詳細設計 §63.6)。サイトの切り替えで読み直し、各機能の created と POI の一覧の差を取り込み先へ渡し、3D モデルの選択をツリーの選んだ行へ連動させる。
     {
       provide: ProjectService,
       useFactory: () => {
@@ -990,11 +990,12 @@ export const appConfig: ApplicationConfig = {
         const volume = inject(VolumeService);
         const catalog = inject(PlacementCatalogService);
         const hide = inject(HideVolumeService);
+        const scene = inject(Model3dSceneService);
         const i18n = inject(I18nService);
         const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
         const deps: ProjectPortDeps = {
           poi: { state: () => poi.state(), rows: () => poi.rows(), shownPois: () => poi.shownPois(), open: (id) => poi.open(id) },
-          scene: inject(Model3dSceneService),
+          scene,
           catalog,
           measure,
           volume: volume as unknown as ProjectPortDeps['volume'],
@@ -1041,6 +1042,11 @@ export const appConfig: ApplicationConfig = {
         effect(() => {
           const list = poi.list();
           untracked(() => service.poisChanged(list === null ? null : list.pois.map((p) => ({ id: p.id, title: poi.rows().find((r) => r.id === p.id)?.title ?? String(p.id) }))));
+        });
+        // 3D モデルの選択とツリーの選んだ行の連動(詳細設計 §63.5.1)。
+        effect(() => {
+          const id = scene.selectedId();
+          untracked(() => service.modelSelectionChanged(id));
         });
         return service;
       },

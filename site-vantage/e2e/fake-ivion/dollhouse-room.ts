@@ -34,8 +34,33 @@ export const DOLLHOUSE_SLANT_ENDS: readonly [Vec3, Vec3] = [[4, 8, 0], [12, 0, 0
 /** 仕切りの点の間隔(m。線に沿う向きと高さの向きの両方)。 */
 const SLANT_STEP = 0.02;
 
-/** 部屋の点・色・法線(データセット座標)。roof で z = 高さの屋根を、slant で斜めの仕切り(DOLLHOUSE_SLANT_ENDS を結ぶ全高の面。法線は部屋の広い側の −x −y)を足す。 */
-function roomScene(roof = false, slant = false): { readonly points: Vec3[]; readonly colors: Rgb[]; readonly normals: Vec3[] } {
+/**
+ * 足元棟(簡易物理の支持面の走査と足元の点の見本。FT-4796・FT-4797)。部屋は同じで、床のばらつき・ケーブル・段差より高い出っ張り・細いダクト・柱を足す
+ * (機能試験仕様 §2.13。足した点は橙・法線 +z・間隔 2 cm。床のばらつきは床の点(5 cm 格子)のうち格子の番号の和が奇数のものを上げる)。
+ */
+export const DOLLHOUSE_FOOT_SITE_ID = 153;
+export const DOLLHOUSE_FOOT_SITE_NAME = '足元棟';
+export const DOLLHOUSE_FOOT_DATASET_ID = 85;
+/** 足した点の色(壁・床・屋根・仕切りのどれとも違う橙)。 */
+export const DOLLHOUSE_FOOT_COLOR: Rgb = [240, 150, 40];
+/** 足した点の間隔(m)。 */
+const FOOT_STEP = 0.02;
+/** 足元棟の足すもの(サイト座標。データセット座標はここから (50, 60, 0) を引く)。 */
+export const DOLLHOUSE_FOOT = {
+  /** 床のばらつき: 中心と一辺(m)と上げる高さ(m)。 */
+  rough: { center: [53, 62], size: 1.4, z: 0.01 },
+  /** ケーブル: y・x の範囲・z。 */
+  cable: { y: 62.2, x: [52.4, 53.6], z: 0.02 },
+  /** 段差より高い出っ張り: xy・z の上端(z 0 から)。 */
+  bump: { at: [56.3, 62.3], top: 0.1 },
+  /** 細いダクト: y・x の範囲・z。 */
+  duct: { y: 66.3, x: [52.4, 53.6], z: 0.4 },
+  /** 柱(z 0 から top までの縦の 1 列): 2 本と 3 本。 */
+  pillars: { two: [[58.75, 66.25], [59.25, 66.75]], three: [[58.75, 62.25], [59.25, 62.25], [59, 62.75]], top: 0.4 },
+} as const;
+
+/** 部屋の点・色・法線(データセット座標)。roof で z = 高さの屋根を、slant で斜めの仕切り(DOLLHOUSE_SLANT_ENDS を結ぶ全高の面。法線は部屋の広い側の −x −y)を、foot で足元棟の足すもの(DOLLHOUSE_FOOT)を足す。 */
+function roomScene(roof = false, slant = false, foot = false): { readonly points: Vec3[]; readonly colors: Rgb[]; readonly normals: Vec3[] } {
   const points: Vec3[] = [];
   const colors: Rgb[] = [];
   const normals: Vec3[] = [];
@@ -52,9 +77,19 @@ function roomScene(roof = false, slant = false): { readonly points: Vec3[]; read
     colors.push(to16(DOLLHOUSE_COLORS.py), to16(DOLLHOUSE_COLORS.ny));
     normals.push([0, -1, 0], [0, 1, 0]);
   }
+  const F = DOLLHOUSE_FOOT;
+  const [sx, sy] = [DOLLHOUSE_SHIFT[0], DOLLHOUSE_SHIFT[1]];
+  /** 床のばらつきで上げる点か(データセット座標の床の点。格子の番号は x / STEP・y / STEP)。 */
+  const raised = (x: number, y: number): boolean => {
+    if (!foot) return false;
+    const h = F.rough.size / 2 + 1e-9;
+    if (Math.abs(x + sx - F.rough.center[0]) > h || Math.abs(y + sy - F.rough.center[1]) > h) return false;
+    return (Math.round(x / STEP) + Math.round(y / STEP)) % 2 === 1;
+  };
   for (const x of range(R.x)) for (const y of range(R.y)) {
-    points.push([x, y, 0]);
-    colors.push(to16(DOLLHOUSE_COLORS.floor));
+    const up = raised(x, y);
+    points.push([x, y, up ? F.rough.z : 0]);
+    colors.push(to16(up ? DOLLHOUSE_FOOT_COLOR : DOLLHOUSE_COLORS.floor));
     normals.push([0, 0, 1]);
     if (roof) {
       points.push([x, y, R.z]);
@@ -74,6 +109,19 @@ function roomScene(roof = false, slant = false): { readonly points: Vec3[]; read
       colors.push(to16(DOLLHOUSE_SLANT_COLOR));
       normals.push(n);
     }
+  }
+  if (foot) {
+    const add = (p: Vec3): void => {
+      points.push([p[0] - sx, p[1] - sy, p[2]]);
+      colors.push(to16(DOLLHOUSE_FOOT_COLOR));
+      normals.push([0, 0, 1]);
+    };
+    /** a から b まで FOOT_STEP おき(両端を含む)。 */
+    const span = (a: number, b: number): number[] => Array.from({ length: Math.floor((b - a) / FOOT_STEP + 1e-9) + 1 }, (_, i) => Math.round((a + i * FOOT_STEP) * 1e6) / 1e6);
+    for (const x of span(F.cable.x[0], F.cable.x[1])) add([x, F.cable.y, F.cable.z]);
+    for (const z of span(0, F.bump.top)) add([F.bump.at[0], F.bump.at[1], z]);
+    for (const x of span(F.duct.x[0], F.duct.x[1])) add([x, F.duct.y, F.duct.z]);
+    for (const [x, y] of [...F.pillars.two, ...F.pillars.three]) for (const z of span(0, F.pillars.top)) add([x, y, z]);
   }
   return { points, colors, normals };
 }
@@ -99,14 +147,19 @@ export function dollhouseSlantSite(): SiteDef {
   return roomSite(false, true);
 }
 
-function roomSite(roof: boolean, slant = false): SiteDef {
+/** 足元棟の見本のサイト(FT-4796・FT-4797。サイト座標は同じく (50, 60, 0) を足した位置)。 */
+export function dollhouseFootSite(): SiteDef {
+  return roomSite(false, false, true);
+}
+
+function roomSite(roof: boolean, slant = false, foot = false): SiteDef {
   const box = { min: [0, 0, 0] as Vec3, max: [DOLLHOUSE_ROOM.x, DOLLHOUSE_ROOM.y, DOLLHOUSE_ROOM.z] as Vec3 };
-  const scene = roomScene(roof, slant);
-  const name = slant ? 'dollhouse-slant' : roof ? 'dollhouse-roof' : 'dollhouse-room';
+  const scene = roomScene(roof, slant, foot);
+  const name = foot ? 'dollhouse-foot' : slant ? 'dollhouse-slant' : roof ? 'dollhouse-roof' : 'dollhouse-room';
   let cloud: MaterializedCloud | null = null;
   const dataset: DatasetDef = {
-    key: slant ? 'DH3' : roof ? 'DH2' : 'DH1',
-    id: slant ? DOLLHOUSE_SLANT_DATASET_ID : roof ? DOLLHOUSE_ROOF_DATASET_ID : DOLLHOUSE_DATASET_ID,
+    key: foot ? 'DH4' : slant ? 'DH3' : roof ? 'DH2' : 'DH1',
+    id: foot ? DOLLHOUSE_FOOT_DATASET_ID : slant ? DOLLHOUSE_SLANT_DATASET_ID : roof ? DOLLHOUSE_ROOF_DATASET_ID : DOLLHOUSE_DATASET_ID,
     name,
     box,
     transform: translate(DOLLHOUSE_SHIFT[0], DOLLHOUSE_SHIFT[1], DOLLHOUSE_SHIFT[2]),
@@ -120,6 +173,7 @@ function roomSite(roof: boolean, slant = false): SiteDef {
         nodes: [{ name: 'r', count: scene.points.length, color: (i) => scene.colors[i]!, position: (i) => scene.points[i]!, normal: (i) => scene.normals[i]! }],
       })),
   };
+  if (foot) return { id: DOLLHOUSE_FOOT_SITE_ID, name: DOLLHOUSE_FOOT_SITE_NAME, datasets: [dataset], panoramas: [] };
   if (slant) return { id: DOLLHOUSE_SLANT_SITE_ID, name: DOLLHOUSE_SLANT_SITE_NAME, datasets: [dataset], panoramas: [] };
   return roof ? { id: DOLLHOUSE_ROOF_SITE_ID, name: DOLLHOUSE_ROOF_SITE_NAME, datasets: [dataset], panoramas: [] } : { id: DOLLHOUSE_SITE_ID, name: DOLLHOUSE_SITE_NAME, datasets: [dataset], panoramas: [] };
 }

@@ -193,6 +193,16 @@ export function expandTo(doc: ProjectDoc, nodeId: string): ProjectDoc {
   return ids.length === 0 ? doc : { ...doc, expanded: [...doc.expanded, ...ids.reverse()] };
 }
 
+/**
+ * そのモデルを指す 3D モデルのアイテムが、そのプロジェクトの下(深さを問わない)にあればそれ(詳細設計 §63.4、機能設計 §63.3.3)。
+ * 鍵 model3d#<modelId> で引くので見つかるのは多くても 1 件。別のプロジェクトにある・無い・projectId が null なら undefined。
+ */
+export function modelItemIn(doc: ProjectDoc, projectId: string | null, modelId: string): ProjectItem | undefined {
+  if (projectId === null) return undefined;
+  const item = findItemByKey(doc, refKey('model3d', modelId));
+  return item !== undefined && projectOf(doc, item.nodeId) === projectId ? item : undefined;
+}
+
 export type TreeRow =
   | { readonly type: 'node'; readonly id: string; readonly depth: number; readonly node: ProjectNode; readonly expanded: boolean; readonly hasChildren: boolean }
   | { readonly type: 'item'; readonly id: string; readonly depth: number; readonly item: ProjectItem };

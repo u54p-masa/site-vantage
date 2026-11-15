@@ -90,7 +90,7 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
         }
         <hr class="mode-shortcut-divider" />
 
-        <!-- 座標系(置いた後の矩形で、移動・回転のときだけ) -->
+        <!-- 座標系(置いた後で、移動・回転のときだけ。矩形・多角形とも) -->
         @if (showSpace()) {
           <div class="row coord-row">
             <span class="coord-label">{{ i18n.t(mode === 'rotate' ? 'model3d.ops.coordAxisRotate' : 'model3d.ops.coordAxis') }}</span>
@@ -139,13 +139,13 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
                     }
                   </div>
                 </div>
-                <!-- 回転は Z 軸まわりだけ(X・Y は押せない。理由はボタンのツールチップ) -->
+                <!-- 回転は X・Y・Z の 3 軸(6 つとも押せる。§62.20.2) -->
                 <div class="axis-grid">
                   @for (a of axes; track a) {
-                    <button type="button" [class]="'axis-btn axis-' + a" [attr.data-testid]="'hide-volume-rotate-' + a + '-plus'" [attr.aria-disabled]="a !== 'z' || null" [svTooltip]="a !== 'z' ? i18n.t('hideVolume.editor.reason.horizontalOnly') : null" [attr.aria-describedby]="a !== 'z' ? reasonId('rotate') : null" (click)="rotate(a, 1)">+{{ a.toUpperCase() }}</button>
+                    <button type="button" [class]="'axis-btn axis-' + a" [attr.data-testid]="'hide-volume-rotate-' + a + '-plus'" (click)="hide.nudgeRotate(a, 1)">+{{ a.toUpperCase() }}</button>
                   }
                   @for (a of axes; track a) {
-                    <button type="button" [class]="'axis-btn axis-' + a" [attr.data-testid]="'hide-volume-rotate-' + a + '-minus'" [attr.aria-disabled]="a !== 'z' || null" [svTooltip]="a !== 'z' ? i18n.t('hideVolume.editor.reason.horizontalOnly') : null" [attr.aria-describedby]="a !== 'z' ? reasonId('rotate') : null" (click)="rotate(a, -1)">-{{ a.toUpperCase() }}</button>
+                    <button type="button" [class]="'axis-btn axis-' + a" [attr.data-testid]="'hide-volume-rotate-' + a + '-minus'" (click)="hide.nudgeRotate(a, -1)">-{{ a.toUpperCase() }}</button>
                   }
                 </div>
               </div>
@@ -171,8 +171,8 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
                 </div>
                 <div class="reloc-row">
                   @if (reloc.limit === 'vertical') {
-                    <!-- スペースクリアはいつも水平なので「水平にする」は押せない -->
-                    <button type="button" class="reloc-btn" data-testid="hide-volume-reloc-level" aria-disabled="true" [svTooltip]="i18n.t('hideVolume.editor.reason.alwaysLevel')" [attr.aria-describedby]="reasonId('level')">
+                    <!-- 「水平にする」は押すたびに入切する(選択面に合わせると同じ形。§62.20.2) -->
+                    <button type="button" class="reloc-btn" data-testid="hide-volume-reloc-level" [class.active]="reloc.levelHorizontal" [attr.aria-pressed]="reloc.levelHorizontal" (click)="relocate({ toggle: 'level' })">
                       <sv-m3d-icon class="reloc-icon" name="level" /><span>{{ i18n.t('model3d.ops.level') }}</span>
                     </button>
                   } @else {
@@ -234,12 +234,6 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
         </div>
 
         <!-- 押せない理由の説明の要素(aria-describedby の指す先。画面には出さない。MM と同じ) -->
-        @if (placed && mode === 'rotate') {
-          <span class="float-btn-reason" [id]="reasonId('rotate')">{{ i18n.t('hideVolume.editor.reason.horizontalOnly') }}</span>
-        }
-        @if (placed && mode === 'relocate' && s.relocation.limit === 'vertical') {
-          <span class="float-btn-reason" [id]="reasonId('level')">{{ i18n.t('hideVolume.editor.reason.alwaysLevel') }}</span>
-        }
         @if (placed && mode === 'shape' && s.shape!.kind === 'polygon' && deleteReason(); as reason) {
           <span class="float-btn-reason" [id]="reasonId('deleteSelected')">{{ i18n.t(reason) }}</span>
         }
@@ -448,12 +442,6 @@ export class HideVolumeOpsPanel {
     this.hide.setMode(mode);
   }
 
-  /** 回転の ±: Z だけ受ける。 */
-  protected rotate(axis: Axis, sign: 1 | -1): void {
-    if (axis !== 'z') return;
-    this.hide.nudgeRotate(sign);
-  }
-
   protected relocate(action: RelocationAction): void {
     this.hide.setRelocation(action);
   }
@@ -475,7 +463,7 @@ export class HideVolumeOpsPanel {
   }
 
   /** 押せない理由の要素の ID。 */
-  protected reasonId(name: 'rotate' | 'level' | 'deleteSelected' | 'save'): string {
+  protected reasonId(name: 'deleteSelected' | 'save'): string {
     return `${this.#reasonPrefix}-${name}`;
   }
 

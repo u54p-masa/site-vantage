@@ -30,8 +30,8 @@ function make(initial: ProjectDoc = EMPTY_PROJECT_DOC, over: { sources?: Partial
     projectPeek: vi.fn(async () => ({ ok: true as const, value: [] })),
   };
   const notices = { report: vi.fn(), clear: vi.fn() };
-  const sources: ProjectSources = { candidates: () => [], nameOf: () => null, known: () => null, ...over.sources };
-  const actions: ProjectActions = { open: vi.fn(), currentView: () => view, goToView: vi.fn(async () => undefined), openSite: vi.fn(async () => true), instanceId: () => 'inst', ...over.actions };
+  const sources: ProjectSources = { candidates: () => [], nameOf: () => null, known: () => null, selectedModel: () => null, ...over.sources };
+  const actions: ProjectActions = { open: vi.fn(), currentView: () => view, goToView: vi.fn(async () => undefined), openSite: vi.fn(async () => true), instanceId: () => 'inst', selectModel: vi.fn(), ...over.actions };
   const s = new ProjectService({ bridge, notices, sources, actions, newId: () => `id${++n}`, now: () => 100, t: (k) => ({ 'project.defaultProject': 'プロジェクト', 'project.defaultFolder': 'フォルダ', 'project.defaultView': '視点' })[k] ?? k });
   return { s, bridge, notices, actions, docs, puts };
 }
@@ -200,5 +200,324 @@ describe('ProjectService', () => {
     expect(s.isBroken(item)).toBe(false);
     known = new Set(['m2']);
     expect(s.isBroken(item)).toBe(true);
+  });
+});
+
+// 選んだ行と 3D モデルの選択の連動(詳細設計 §63.5.1)。偽の sources.selectedModel と、呼ばれた actions.selectModel を控える偽で試す。
+const node = (id: string, parentId: string | null): ProjectDoc['nodes'][number] => ({ id, parentId, name: id.toUpperCase(), createdAt: 0 });
+const modelItem = (id: string, nodeId: string, ref: string): ProjectItem => ({ id, nodeId, kind: 'model3d', ref, name: ref, createdAt: 0 });
+const poiItem = (id: string, nodeId: string, ref: string): ProjectItem => ({ id, nodeId, kind: 'poi', ref, name: ref, createdAt: 0 });
+const docOf = (nodes: ProjectDoc['nodes'], items: ProjectItem[], over: Partial<ProjectDoc> = {}): ProjectDoc => ({ ...EMPTY_PROJECT_DOC, nodes, items, selectedProjectId: 'p', expanded: ['p'], ...over });
+
+/** 選択中のモデルを差し替えられる偽(model.current)。 */
+function makeLinked(initial: ProjectDoc, over: { known?: ReadonlySet<string> | null; actions?: Partial<ProjectActions> } = {}) {
+  const model = { current: null as string | null };
+  const known = over.known ?? null;
+  const m = make(initial, { sources: { selectedModel: () => model.current, known: (k) => (k === 'model3d' ? known : null) }, actions: over.actions });
+  return { ...m, model, selectModel: m.actions.selectModel as ReturnType<typeof vi.fn> };
+}
+
+describe('ProjectService の選んだ行と 3D モデルの選択', () => {
+  it('UT-6948 modelSelectionChanged はモデルの行が選んだプロジェクトの直下にあればその行を選んで revealSerial を進め、展開が変わらなければ保存しない', async () => {
+    const { s, bridge, selectModel } = makeLinked(docOf([node('p', null)], [modelItem('ia', 'p', 'a')]));
+    await s.siteChanged(1, 7);
+    s.modelSelectionChanged('a');
+    expect(s.selectedRow()).toBe('ia');
+    expect(s.revealSerial()).toBe(1);
+    expect(s.doc()!.expanded).toEqual(['p']);
+    await flush();
+    expect(bridge.projectPut).not.toHaveBeenCalled();
+    expect(selectModel).not.toHaveBeenCalled();
+  });
+
+  it('UT-6949 modelSelectionChanged は深いフォルダの中のモデルなら畳んだ祖先を全部開いて 1 回だけ保存し、その行を選ぶ', async () => {
+    const { s, puts } = makeLinked(docOf([node('p', null), node('f1', 'p'), node('f2', 'f1'), node('f3', 'f2')], [modelItem('ib', 'f3', 'b')]));
+    await s.siteChanged(1, 7);
+    s.modelSelectionChanged('b');
+    expect(s.doc()!.expanded).toEqual(expect.arrayContaining(['f1', 'f2', 'f3']));
+    await flush();
+    expect(puts).toHaveLength(1);
+    expect(puts[0]).toEqual(s.doc());
+    expect(s.selectedRow()).toBe('ib');
+    expect(s.revealSerial()).toBe(1);
+    expect(s.rows().some((r) => r.id === 'ib')).toBe(true);
+  });
+
+  it('UT-8650 modelSelectionChanged は直前と同じ値と、文書が null の間は何もしない', async () => {
+    const d = docOf([node('p', null), node('f', 'p')], [modelItem('ia', 'p', 'a')]);
+    // a. 同じ値の 2 回目
+    const a = makeLinked(d);
+    await a.s.siteChanged(1, 7);
+    a.s.modelSelectionChanged('a');
+    a.s.select('f');
+    a.s.modelSelectionChanged('a');
+    expect(a.s.selectedRow()).toBe('f');
+    expect(a.s.revealSerial()).toBe(1);
+    // b. null の 2 回目
+    const b = makeLinked(d);
+    await b.s.siteChanged(1, 7);
+    b.s.modelSelectionChanged('a');
+    b.s.modelSelectionChanged(null);
+    const after = { row: b.s.selectedRow(), serial: b.s.revealSerial(), doc: b.s.doc() };
+    b.s.modelSelectionChanged(null);
+    expect({ row: b.s.selectedRow(), serial: b.s.revealSerial(), doc: b.s.doc() }).toEqual(after);
+    // c. 文書が null(siteChanged の前)
+    const c = makeLinked(d);
+    expect(() => c.s.modelSelectionChanged('a')).not.toThrow();
+    expect(c.s.selectedRow()).toBeNull();
+    expect(c.s.revealSerial()).toBe(0);
+    await flush();
+    expect(c.bridge.projectPut).not.toHaveBeenCalled();
+  });
+
+  it('UT-8651 モデルの選択が null になったら、選んだ行が直前のモデルの行なら外し、別の行なら残す', async () => {
+    const d = docOf([node('p', null), node('f', 'p')], [modelItem('ia', 'p', 'a')]);
+    const a = makeLinked(d);
+    await a.s.siteChanged(1, 7);
+    a.s.modelSelectionChanged('a');
+    a.s.modelSelectionChanged(null);
+    expect(a.s.selectedRow()).toBeNull();
+    expect(a.s.revealSerial()).toBe(1);
+    const b = makeLinked(d);
+    await b.s.siteChanged(1, 7);
+    b.s.modelSelectionChanged('a');
+    b.s.select('f');
+    b.s.modelSelectionChanged(null);
+    expect(b.s.selectedRow()).toBe('f');
+    expect(b.s.revealSerial()).toBe(1);
+    // c. 選んだ行が無いままモデルの選択が外れる(ツリーに無いモデル z を選んでから null)
+    const c = makeLinked(d);
+    await c.s.siteChanged(1, 7);
+    c.s.modelSelectionChanged('z');
+    c.s.modelSelectionChanged(null);
+    expect(c.s.selectedRow()).toBeNull();
+    expect(c.s.revealSerial()).toBe(0);
+    await flush();
+    for (const m of [a, b, c]) expect(m.bridge.projectPut).not.toHaveBeenCalled();
+  });
+
+  it('UT-8652 modelSelectionChanged はモデルの行が別のプロジェクトにある・どこにも無いとき、選んだ行も展開も変えない', async () => {
+    const { s, bridge } = makeLinked(docOf([node('p', null), node('f', 'p'), node('q', null), node('qg', 'q')], [modelItem('ic', 'qg', 'c')]));
+    await s.siteChanged(1, 7);
+    s.select('f');
+    s.modelSelectionChanged('c');
+    expect(s.selectedRow()).toBe('f');
+    expect(s.doc()!.expanded).toEqual(['p']);
+    s.modelSelectionChanged('z');
+    expect(s.selectedRow()).toBe('f');
+    expect(s.doc()!.expanded).toEqual(['p']);
+    expect(s.revealSerial()).toBe(0);
+    await flush();
+    expect(bridge.projectPut).not.toHaveBeenCalled();
+  });
+
+  it('UT-8653 modelSelectionChanged はモデルの行が既に選んだ行のときも revealSerial を進め、選んだ行は変えず selectModel を呼び返さない', async () => {
+    const { s, selectModel } = makeLinked(docOf([node('p', null)], [modelItem('ia', 'p', 'a')]));
+    await s.siteChanged(1, 7);
+    s.select('ia');
+    s.modelSelectionChanged('a');
+    expect(s.selectedRow()).toBe('ia');
+    expect(s.revealSerial()).toBe(1);
+    expect(selectModel.mock.calls).toEqual([['a']]);
+  });
+
+  it('UT-8654 select は 3D モデルの行なら選んだ行を先に置いてから selectModel(ref) を呼び、revealSerial を進めない', async () => {
+    const seen: (string | null)[] = [];
+    let svc: ProjectService | null = null;
+    const m = makeLinked(docOf([node('p', null)], [modelItem('ia', 'p', 'a')]), { known: new Set(['a']), actions: { selectModel: vi.fn(() => void seen.push(svc!.selectedRow())) } });
+    svc = m.s;
+    await m.s.siteChanged(1, 7);
+    m.s.select('ia');
+    expect(m.selectModel.mock.calls).toEqual([['a']]);
+    expect(seen).toEqual(['ia']);
+    expect(m.s.selectedRow()).toBe('ia');
+    expect(m.s.revealSerial()).toBe(0);
+  });
+
+  it('UT-8655 select は参照切れのモデルの行をモデル以外の行と同じに扱い、known が null のモデルの行は参照切れでないとしてモデルを選ぶ', async () => {
+    const d = docOf([node('p', null)], [modelItem('ix', 'p', 'x')]);
+    const a = makeLinked(d, { known: new Set(['a']) });
+    a.model.current = 'a';
+    await a.s.siteChanged(1, 7);
+    a.s.select('ix');
+    expect(a.selectModel.mock.calls).toEqual([[null]]);
+    expect(a.s.selectedRow()).toBe('ix');
+    expect(a.s.revealSerial()).toBe(0);
+    const b = makeLinked(d, { known: null });
+    await b.s.siteChanged(1, 7);
+    b.s.select('ix');
+    expect(b.selectModel.mock.calls).toEqual([['x']]);
+    expect(b.s.selectedRow()).toBe('ix');
+    expect(b.s.revealSerial()).toBe(0);
+  });
+
+  it('UT-8656 select はモデル以外の行ではモデルを選んでいれば selectModel(null) の後に選んだ行を置き、いなければ呼ばず、文書に無い ID は無視する', async () => {
+    const d = docOf([node('p', null), node('f', 'p')], [poiItem('ip', 'p', '12'), measureItem('im', 'p', 'm1')]);
+    // a. モデルを選んでいる
+    const seen: (string | null)[] = [];
+    let svc: ProjectService | null = null;
+    const a = makeLinked(d, { actions: { selectModel: vi.fn(() => void seen.push(svc!.selectedRow())) } });
+    svc = a.s;
+    a.model.current = 'a';
+    await a.s.siteChanged(1, 7);
+    a.s.select('f');
+    expect(a.selectModel.mock.calls).toEqual([[null]]);
+    expect(seen).toEqual([null]);
+    expect(a.s.selectedRow()).toBe('f');
+    // b. モデルを選んでいない
+    const b = makeLinked(d);
+    await b.s.siteChanged(1, 7);
+    const rows: (string | null)[] = [];
+    b.s.select('ip');
+    rows.push(b.s.selectedRow());
+    b.s.select('im');
+    rows.push(b.s.selectedRow());
+    expect(rows).toEqual(['ip', 'im']);
+    // c. 文書に無い ID と、文書が無い間(siteChanged の前)の select
+    const none = makeLinked(d);
+    none.model.current = 'a';
+    none.s.select('f');
+    expect(none.s.selectedRow()).toBeNull();
+    expect(none.selectModel).not.toHaveBeenCalled();
+    b.s.select('nope');
+    expect(b.s.selectedRow()).toBe('im');
+    expect(b.selectModel).not.toHaveBeenCalled();
+    expect(a.s.revealSerial()).toBe(0);
+    expect(b.s.revealSerial()).toBe(0);
+  });
+
+  it('UT-8657 行のクリックからモデルの選択が返ってきても往復は止まり、選んだ行は変わらず revealSerial だけが進む', async () => {
+    let svc: ProjectService | null = null;
+    const current = { id: null as string | null };
+    const selectModel = vi.fn((id: string | null) => {
+      current.id = id;
+      svc!.modelSelectionChanged(id);
+    });
+    const m = make(docOf([node('p', null)], [modelItem('ia', 'p', 'a'), modelItem('ib', 'p', 'b')]), { sources: { selectedModel: () => current.id }, actions: { selectModel } });
+    svc = m.s;
+    await m.s.siteChanged(1, 7);
+    m.s.select('ia');
+    expect(m.s.selectedRow()).toBe('ia');
+    const before = m.s.revealSerial();
+    selectModel.mockClear();
+    m.s.select('ib');
+    expect(selectModel.mock.calls).toEqual([['b']]);
+    expect(m.s.selectedRow()).toBe('ib');
+    expect(m.s.revealSerial()).toBe(before + 1);
+  });
+
+  it('UT-8658 選んだプロジェクトを替えたとき、新しいプロジェクトに選択中のモデルの行があれば祖先を開いて 1 回で保存してその行を選び、無ければ選んだ行を null にする', async () => {
+    const d = docOf([node('p', null), node('pf', 'p'), node('q', null), node('g', 'q'), node('r', null), node('rf', 'r')], [modelItem('ia', 'g', 'a')]);
+    const start = async (model: string | null) => {
+      const m = makeLinked(d);
+      await m.s.siteChanged(1, 7);
+      m.s.select('pf');
+      m.model.current = model;
+      return m;
+    };
+    // a. Q に a の行がある
+    const a = await start('a');
+    a.s.selectProject('q');
+    await flush();
+    expect(a.puts).toHaveLength(1);
+    expect(a.puts[0]!.selectedProjectId).toBe('q');
+    expect(a.puts[0]!.expanded).toEqual(expect.arrayContaining(['q', 'g']));
+    expect(a.s.selectedRow()).toBe('ia');
+    expect(a.s.revealSerial()).toBe(1);
+    // b. R に a の行が無い
+    const b = await start('a');
+    b.s.selectProject('r');
+    expect(b.s.selectedRow()).toBeNull();
+    expect(b.s.revealSerial()).toBe(0);
+    // c. モデルを選んでいない
+    const c = await start(null);
+    c.s.selectProject('q');
+    expect(c.s.selectedRow()).toBeNull();
+    expect(c.s.revealSerial()).toBe(0);
+    for (const m of [a, b, c]) expect(m.selectModel).not.toHaveBeenCalled();
+  });
+
+  it('UT-8659 createProject・選んだプロジェクトの removeNode も選んだプロジェクトの変化として扱う', async () => {
+    const d = docOf([node('p', null), node('f', 'p'), node('q', null)], [modelItem('ia', 'q', 'a')]);
+    const a = makeLinked(d);
+    await a.s.siteChanged(1, 7);
+    a.s.select('f');
+    a.model.current = 'a';
+    const created = a.s.createProject('新');
+    expect(a.s.selectedProject()?.id).toBe(created);
+    expect(a.s.selectedRow()).toBeNull();
+    expect(a.s.revealSerial()).toBe(0);
+    expect(a.selectModel).not.toHaveBeenCalled();
+    const b = makeLinked(d);
+    await b.s.siteChanged(1, 7);
+    b.s.select('f');
+    b.model.current = 'a';
+    b.s.removeNode('p');
+    expect(b.s.selectedProject()?.id).toBe('q');
+    expect(b.s.selectedRow()).toBe('ia');
+    expect(b.s.revealSerial()).toBe(1);
+  });
+
+  it('UT-8660 関連プロジェクトから開いた先ではそのプロジェクトのモデルの行を選び、ふつうの siteChanged の読み込みでは選ばない', async () => {
+    const link = { instanceId: 'inst', siteId: 8, projectId: 't' };
+    const here = docOf([node('p', null)], [{ id: 'rel', nodeId: 'p', kind: 'related', link, name: 'r', createdAt: 0 }]);
+    const there = docOf([node('s', null), node('t', null)], [modelItem('ia', 't', 'a')], { selectedProjectId: 's', expanded: [] });
+    // a. 関連から開く
+    const a = makeLinked(here);
+    a.model.current = 'a';
+    a.docs.set(2, there);
+    await a.s.siteChanged(1, 7);
+    await a.s.open('rel');
+    await a.s.siteChanged(2, 8);
+    expect(a.s.selectedProject()?.id).toBe('t');
+    expect(a.s.selectedRow()).toBe('ia');
+    expect(a.s.revealSerial()).toBe(1);
+    // b. ふつうに開く
+    const b = makeLinked(here);
+    b.model.current = 'a';
+    b.docs.set(2, there);
+    await b.s.siteChanged(2, 8);
+    expect(b.s.selectedProject()?.id).toBe('s');
+    expect(b.s.selectedRow()).toBeNull();
+    expect(b.s.revealSerial()).toBe(0);
+  });
+
+  it('UT-8661 removeItem・removeNode で選んだ行が消えたら、展開を変えずに表示中の選択中のモデルの行を選び、revealSerial は進めない', async () => {
+    const d = docOf([node('p', null), node('f', 'p')], [modelItem('ia', 'p', 'a'), measureItem('im', 'p', 'm1')]);
+    for (const [row, remove] of [['im', (s: ProjectService) => s.removeItem('im')], ['f', (s: ProjectService) => s.removeNode('f')]] as const) {
+      const m = makeLinked(d);
+      m.model.current = 'a';
+      await m.s.siteChanged(1, 7);
+      m.s.select(row);
+      const serial = m.s.revealSerial();
+      remove(m.s);
+      expect(m.s.selectedRow(), row).toBe('ia');
+      expect(m.s.doc()!.expanded, row).toEqual(['p']);
+      expect(m.s.revealSerial(), row).toBe(serial);
+    }
+  });
+
+  it('UT-8662 undoIntake で選んだ行が消えたときも同じに扱い、選択中のモデルの行が畳んだフォルダの中・モデルの選択が無いときは選んだ行を null にする', async () => {
+    // a. P の直下に a、取り込んだ計測の行を選んで undoIntake
+    const a = makeLinked(docOf([node('p', null)], [modelItem('ia', 'p', 'a')], { intakeId: 'p' }));
+    await a.s.siteChanged(1, 7);
+    a.s.notifyCreated('measure', 'm1', '距離');
+    a.s.select(a.s.lastIntake()!.itemId);
+    a.model.current = 'a';
+    a.s.undoIntake();
+    expect(a.s.selectedRow()).toBe('ia');
+    expect(a.s.revealSerial()).toBe(0);
+    // b・c. a が畳んだフォルダ g の中 / モデルの選択が無い
+    for (const model of ['a', null]) {
+      const m = makeLinked(docOf([node('p', null), node('g', 'p')], [modelItem('ia', 'g', 'a')], { intakeId: 'p' }));
+      await m.s.siteChanged(1, 7);
+      m.s.notifyCreated('measure', 'm1', '距離');
+      m.s.select(m.s.lastIntake()!.itemId);
+      m.model.current = model;
+      m.s.removeItem(m.s.lastIntake()!.itemId);
+      expect(m.s.selectedRow(), String(model)).toBeNull();
+      expect(m.s.doc()!.expanded, String(model)).not.toContain('g');
+      expect(m.s.revealSerial(), String(model)).toBe(0);
+    }
   });
 });

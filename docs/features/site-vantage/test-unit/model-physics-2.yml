@@ -32,7 +32,7 @@ cases:
 
   - id: UT-7027
     type: blackbox
-    title: "接している格子が足元の下面の 30% に満たない面(壁の一列・細い出っ張り)は飛ばして下を探し直し、30% ちょうどなら支持にする"
+    title: "接している柱が下面の柱の 30% に満たない面(壁の一列・細い出っ張り)は飛ばして下の支持を採り、30% ちょうどなら支持にする"
     origin: agent
     status: active
     priority: high
@@ -40,34 +40,34 @@ cases:
     design_ref: "詳細設計 §65.10"
     spec_file: site-vantage/test/renderer/physics/drop.test.ts
     implemented: true
-    input: "床と、M の足元の端の 1 列(10 格子)・3 列(30 格子)・4 列(40 格子)の下にだけ z 0.4 の点の帯を置いた 3 つの索引で、法線 null・点 (0, 0, 1)"
+    input: "床と、M の足元の端の 1 列(10 柱)・3 列(30 柱)・4 列(40 柱)の下にだけ z 0.4 の点の帯を置いた 3 つの索引で、法線 null・点 (0, 0, 1)(柱 = 格子の 100 柱、要る数 30)"
     expected: "1 列は support・z 0.02(割合 1)、3 列は support・z 0.42(割合 0.3)、4 列は support・z 0.42(割合 0.4)"
 
   - id: UT-7028
     type: blackbox
-    title: "積み重ねが入なら下のモデルの上面に、切なら点群だけを支持面にして下の床に置き、脚だけの机は脚の格子を分母に、点群とモデルの支持は高いほうを採る"
+    title: "積み重ねが入なら下のモデルの上面に、切なら点群だけを支持面にして下の床に置き、脚だけの机は脚の柱を分母に、点群とモデルの支持は高いほうを採る"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/physics/drop.ts の格子ごとの支持"
+    target: "src/renderer/physics/drop.ts の柱ごとの支持"
     design_ref: "詳細設計 §65.10"
     spec_file: site-vantage/test/renderer/physics/drop.test.ts
     implemented: true
-    input: "a. 床の索引と、床の上の相手 B(上面 z 0.5、真下へのレイが 0.5 を返す偽)に当たり (0, 0, 0.5)・上向きで stack 真 b. 同じく stack 偽 c. UT-7019 の机を、脚の下だけに点がある床へ d. 同じ格子の真下に点群 z 0.2 と相手のモデル z 0.3(stack 真) e. X まわり 30° に傾けた 1 m の立方体を、0.01 間隔の床の点へ法線 null で落とす"
-    expected: "a. support・z 0.52 b. B へ真下のレイを問わず、z 0.02 で置いた位置の当たりが種類 model・相手 B c. support・割合 1(分母は下面の 16 格子) d. 支持 0.3 で z 0.32 e. 外接箱の底(最も低い角)が 0.02 ± 0.001・当たり無し(高さマップの edgeDrop を足す。標本の最も低い高さだけでは 0.0165)"
+    input: "a. 床の索引と、床の上の相手 B(上面 z 0.5、真下へのレイが 0.5 を返す偽)に当たり (0, 0, 0.5)・上向きで stack 真 b. 同じく stack 偽 c. UT-7019 の机を、脚の下だけに点がある床へ d. 同じ柱の真下に点群 z 0.2 と相手のモデル z 0.3(stack 真) e. X まわり 30° に傾けた 1 m の立方体を、0.01 間隔の床の点へ法線 null で落とす"
+    expected: "a. support・z 0.52 b. B へ真下のレイを問わず、z 0.02 で置いた位置の当たりが種類 model・相手 B c. support・割合 1(分母は下面の 16 柱) d. 支持 0.3 で z 0.32 e. 外接箱の底(最も低い角)が 0.02 ± 0.001・当たり無し(高さマップの edgeDrop を足す。標本の最も低い高さだけでは 0.0165)"
 
   - id: UT-7029
     type: blackbox
-    title: "支持が無い・16 回で決まらないときは fallback で boxBottom は箱の底面、floorZ は H 以下で最も高い階の床、手がかりが範囲の外なら outside、direction が down でなければ unsupported"
+    title: "支持が無い・どの高さでも要る柱の数に届かないときは fallback で boxBottom は箱の底面、floorZ は H 以下で最も高い階の床、段の数に上限なく床まで下り、手がかりが範囲の外なら outside、direction が down でなければ unsupported"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/physics/drop.ts の落下先・探し直しの上限・始点の検査"
+    target: "src/renderer/physics/drop.ts の落下先・走査の回数・始点の検査"
     design_ref: "詳細設計 §65.2.2、§65.10"
     spec_file: site-vantage/test/renderer/physics/drop.test.ts
     implemented: true
     input: "法線 null・点 (0, 0, 1)(H 1.1)で a. 点の無い索引・boxBottom b. 同じで floorZ、階 z −0.5・0.5・3 c. b に区画が xy を含まない階 z 0.8 を足す d. floorZ・階なし e. 床の上に高さの違う 1 列の帯を 17 段(z 0.05〜0.85)置く f. 点 (0, 0, 3.5) の手がかり g. direction up と face"
-    expected: "a. fallback・z −1 b. fallback・z 0.5 c. z 0.5 のまま d. z −1 e. fallback(床に届く前に 16 回で打ち切る) f. outside で位置を変えない g. unsupported"
+    expected: "a. fallback・z −1 b. fallback・z 0.5 c. z 0.5 のまま d. z −1 e. support・z 0.02・割合 1(17 段を越えて床に置く)・置いた位置の当たり無し(帯の列は側面から 0.025 でクリアランスより遠い。§65.9) f. outside で位置を変えない g. unsupported"
 
   - id: UT-7030
     type: blackbox
@@ -84,7 +84,7 @@ cases:
 
   - id: UT-7031
     type: whitebox
-    title: "落とすの分岐: v/2 の内外の格子・targets.cloud 偽・手がかり無しの落とし直しの始め・支持のある格子が無い・割合を使わない落とし直し"
+    title: "落とすの分岐: v/2 の内外の柱・targets.cloud 偽・手がかり無しの落とし直しの始め・支持のある柱が無い・割合を使わない落とし直し"
     origin: agent
     status: active
     priority: normal
@@ -92,8 +92,8 @@ cases:
     design_ref: "詳細設計 §65.10、§65.11"
     spec_file: site-vantage/test/renderer/physics/drop.test.ts
     implemented: true
-    input: "a. 足元の半分の下に z 0.3、残りの半分の下に z 0.28 の点 b. a の残りの半分を z 0.27 に c. targets.cloud 偽・stack 真で、点群の床と相手のモデル z 0.3 d. z 0.02 の M を手がかり無しで落とし直す(足元の全部の下に上面 z 0.08 の台の点、H 0.12) e. d の台を z 0.15 にする(H より上で、その下に点が無い) f. 足元の端の 1 格子だけの下に z 0.08 の点・残りは床で、底 0.12 から下限 0.02 で割合を使わない落とし直しと、割合ありの落とし直し g. voxel 0 以下で UT-7030 の a"
-    expected: "a. support・z 0.32・割合 1 b. support・z 0.32・割合 0.5 c. 支持はモデルの 0.3 だけで z 0.32 d. support・z 0.10 e. fallback f. 割合なしは z 0.10(1 格子でも接する最も高い支持)、割合ありは z 0.02 g. 持ち上げの刻みが stepHeight の 1 段で、0.12 と 0.02 の間を二分で詰め、z が 0.0473 以上 0.0477 以下・当たり無し"
+    input: "a. 足元の半分の下に z 0.3、残りの半分の下に z 0.28 の点 b. a の残りの半分を z 0.27 に c. targets.cloud 偽・stack 真で、点群の床と相手のモデル z 0.3 d. z 0.02 の M を手がかり無しで落とし直す(足元の全部の下に上面 z 0.08 の台の点、H 0.12) e. d の台を z 0.15 にする(H より上で、その下に点が無い) f. 足元の端の 1 柱だけの下に z 0.08 の点・残りは床で、底 0.12 から下限 0.02 で割合を使わない落とし直しと、割合ありの落とし直し g. voxel 0 以下で UT-7030 の a"
+    expected: "a. support・z 0.32・割合 1 b. support・z 0.32・割合 0.5 c. 支持はモデルの 0.3 だけで z 0.32 d. support・z 0.10 e. fallback f. 割合なしは z 0.10(1 柱でも接する最も高い支持)、割合ありは z 0.02 g. 持ち上げの刻みが stepHeight の 1 段で、0.12 と 0.02 の間を二分で詰め、z が 0.0473 以上 0.0477 以下・当たり無し"
 
   - id: UT-7032
     type: blackbox

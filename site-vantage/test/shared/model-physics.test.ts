@@ -1,4 +1,4 @@
-// 簡易物理の設定とキャッシュの鍵(詳細設計 §65.2.1・§65.5.1・§65.12.4。単体試験仕様 test-unit/model-physics.yml)。
+// 簡易物理の設定とキャッシュの鍵(詳細設計 §65.2.1・§65.5.1・§65.12.4。単体試験仕様 test-unit/model-physics.yml)。鍵の立体の姿勢(§62.25.7。hide-volume-7.yml の UT-8641)。
 import { describe, expect, it } from 'vitest';
 import { parseSettingsPatch } from '../../src/shared/bridge-api.ts';
 import { MAX_SITE_ROWS, filterSiteRows } from '../../src/shared/site-rows.ts';
@@ -19,6 +19,7 @@ import {
   readModelPhysics,
   readPhysicsVoxelRows,
 } from '../../src/shared/model-physics.ts';
+import { physicsIndexKey } from '../../src/renderer/physics/index-cache.ts';
 
 describe('UT-7000 設定の既定と範囲、patch の拒み、読み込みの正規化、サイトごとの v の行', () => {
   it('a. 既定値', () => {
@@ -69,7 +70,7 @@ const KEY = {
   margin: 0.2,
   cell: 0.25,
   datasets: [3],
-  hide: [{ vertices: [[0, 0], [1, 0], [1, 1]], bottom: 0, top: 1 }],
+  hide: [{ vertices: [[0, 0], [1, 0], [1, 1]], bottom: 0, top: 1, origin: [10, 20, 3], orientationDeg: [0, 0, 30] }],
   clouds: [{ datasetId: 3, points: 10, boundingBox: { min: [0, 0, 0], max: [1, 1, 1] }, firstChunkSize: 22, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], visibilityFirstChunkSize: null }],
 } as const;
 
@@ -143,7 +144,7 @@ describe('UT-7001 の分岐: 立体と指紋の中の形', () => {
   });
 });
 
-describe('UT-7071 鍵の検証は mode が points・bitmap の鍵だけを受け、mode の欠け・不正な値と版 1 の形の鍵を拒む(詳細設計 §65.2.2・§65.5.1)', () => {
+describe('UT-7071 鍵の検証は mode が points・bitmap の鍵だけを受け、mode の欠け・不正な値と版 1・版 2 の形の鍵を拒む(詳細設計 §65.2.2・§65.5.1・§62.25.7)', () => {
   it("a. mode 'points' と 'bitmap' を受ける", () => {
     expect(parsePhysicsIndexKey(KEY)).toEqual(KEY);
     expect(parsePhysicsIndexKey({ ...KEY, mode: 'bitmap' })).toEqual({ ...KEY, mode: 'bitmap' });
@@ -155,13 +156,14 @@ describe('UT-7071 鍵の検証は mode が points・bitmap の鍵だけを受け
   it.each([['x'], [1], [null]])('c. mode %j は null', (mode) => {
     expect(parsePhysicsIndexKey({ ...KEY, mode })).toBeNull();
   });
-  it('d. 版 1 の形の鍵(版 1・mode 無し)は null', () => {
+  it('d. 版 1 の形の鍵(版 1・mode 無し)と版 2 の形の鍵(版 2・立体に基準の点と向きが無い)は null', () => {
     const { mode: _mode, ...rest } = KEY;
     expect(parsePhysicsIndexKey({ ...rest, format: 1 })).toBeNull();
     expect(parsePhysicsIndexKey({ ...KEY, format: 1 })).toBeNull();
+    expect(parsePhysicsIndexKey({ ...KEY, format: 2, hide: [{ vertices: KEY.hide[0].vertices, bottom: 0, top: 1 }] })).toBeNull();
   });
-  it('e. PHYSICS_INDEX_FORMAT は 2', () => {
-    expect(PHYSICS_INDEX_FORMAT).toBe(2);
+  it('e. PHYSICS_INDEX_FORMAT は 3', () => {
+    expect(PHYSICS_INDEX_FORMAT).toBe(3);
   });
 });
 
@@ -193,5 +195,39 @@ describe('UT-7072 サイトごとの行の mode は無い・不正なら points 
     const next = applyPhysicsVoxelPatch(rows, { instanceId: 'i1', siteId: 1, voxel: 0.02, mode: 'bitmap' });
     expect(next.filter((r) => r.siteId === 1)).toEqual([{ instanceId: 'i1', siteId: 1, voxel: 0.02, mode: 'bitmap' }]);
     expect(findPhysicsMode(next, 'i1', 1)).toBe('bitmap');
+  });
+});
+
+describe('UT-8641 簡易物理の索引の鍵の立体は局所の形と origin・orientationDeg を持ち、姿勢だけが違っても鍵が別になり、PHYSICS_INDEX_FORMAT は 3', () => {
+  const K = { ...KEY, format: 3 };
+  it('a. 版 3 の鍵を受ける', () => {
+    expect(parsePhysicsIndexKey(K)).toEqual(K);
+  });
+  it('b. 立体の姿勢の欠け・2 要素・文字列・知らないキーは null', () => {
+    const h = K.hide[0];
+    for (const key of ['origin', 'orientationDeg'] as const) {
+      const { [key]: _k, ...rest } = h;
+      expect(parsePhysicsIndexKey({ ...K, hide: [rest] })).toBeNull();
+      expect(parsePhysicsIndexKey({ ...K, hide: [{ ...h, [key]: [1, 2] }] })).toBeNull();
+      expect(parsePhysicsIndexKey({ ...K, hide: [{ ...h, [key]: 'x' }] })).toBeNull();
+    }
+    expect(parsePhysicsIndexKey({ ...K, hide: [{ ...h, extra: 1 }] })).toBeNull();
+  });
+  it('c. 版 2 の鍵は null', () => {
+    expect(parsePhysicsIndexKey({ ...K, format: 2 })).toBeNull();
+  });
+  type Hide = { readonly origin: readonly [number, number, number]; readonly orientationDeg: readonly [number, number, number]; readonly vertices: readonly (readonly [number, number])[]; readonly bottom: number; readonly top: number };
+  const B: Hide = { origin: [10, 20, 5], orientationDeg: [90, 0, 0], vertices: [[0, 0], [2, 0], [2, 1], [0, 1]], bottom: 0, top: 3 };
+  const keyOf = (hide: Hide) => physicsIndexKey({ mode: 'points', box: { center: [0, 0, 1], size: [10, 10, 4], yaw: 0 }, voxel: 0.05, occupancyMin: 1, margin: 0.2, cell: 0.25, hide: [hide], clouds: [] });
+  it('d. physicsIndexKey は姿勢を写す', () => {
+    expect(keyOf(B).hide).toEqual([{ vertices: B.vertices, bottom: 0, top: 3, origin: [10, 20, 5], orientationDeg: [90, 0, 0] }]);
+  });
+  it('e. 基準の点の x だけ・向きの X だけが違えば鍵が別', () => {
+    const d = JSON.stringify(keyOf(B));
+    expect(JSON.stringify(keyOf({ ...B, origin: [10.5, 20, 5] }))).not.toBe(d);
+    expect(JSON.stringify(keyOf({ ...B, orientationDeg: [91, 0, 0] }))).not.toBe(d);
+  });
+  it('f. PHYSICS_INDEX_FORMAT', () => {
+    expect(PHYSICS_INDEX_FORMAT).toBe(3);
   });
 });

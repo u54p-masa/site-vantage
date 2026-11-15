@@ -5,6 +5,9 @@
 # 計測は偽 IVION の計測の棟(FakeIvion.start({ catalog: 'measure' }) の「Measure 棟」)で置く。口 E はレンダラの evaluate の __siteVantageTestRenderer.measure()(計測の列と選んだ ID)と measurePick(x, y)(view-canvas の左上からの px の当たり)。点の位置は見本 e2e/measure.spec.ts と同じく measurePick で画面を走査して決める。
 # 口 D はレンダラの evaluate の __siteVantageTestRenderer.dollhouse() の view(位置・方位・仰角。詳細設計 §45.8)。
 # 木の操作の後の保存は userData/projects/<インスタンス ID>/<サイト ID>.json を読んで確かめる。
+# FT-4506〜FT-4509(選んだ行と 3D モデルの選択・狭い幅)の読み方。口 M はレンダラの evaluate の __siteVantageTestRenderer.model3d()(rows の ID・題・原点の画面の px と、選択)。T はツリーの行(project-row)を縦にスクロールする最も近い祖先の要素。「見える」は行の矩形の上端と下端が T の上端から T.clientHeight の範囲に収まること。「強調の行」は aria-selected が真の project-row。
+# 手順 3D(m): 口 M の rows の題が m の行の原点の px を view-canvas で左クリックする(押して動かさずに離す)。
+# 手順 PX(準備): 接続先は偽。窓の内側を 1600 × 600 にし、手順 L の後、F1 に手順 G、Alpha 現場を開いて落ち着くのを待つ。手順 RT で 3D モデルの区画を出し、FT-3500 の前提と同じ形(pickAt が kind cloud になる px を右クリックして view-menu-load)で立方体の GLB を m1.glb・m2.glb・m3.glb として位置 (8, 8, 18)・(4, 4, 18)・(12, 12, 18) に置き、保存を済ませる。手順 LT(project)で区画を出し、プロジェクト P1 を作る。project-menu の project-cmd-addFolder で既定の名前のフォルダを 12 個作り、続けて P1 の直下に A1、A1 の中に A2、…、A9 の中に A10 を作る(A10 は深さ 9)。A10 の project-cmd-addItems の project-add-tab-model3d で m1・m3 を入れる。3D モデルの区画で m3 を消して保存し、m3 の行に project-broken が出るのを待つ。プロジェクト P2 を作り、P2 の直下に m2 を入れる。project-select で P1 を選び、A1 の project-toggle で畳む。視点の向きを上から(view-orient-top)にして view-fit を押し、落ち着くのを待つ。
 
 cases:
   - id: FT-4500
@@ -114,4 +117,88 @@ cases:
     expected:
       - "data-kind が hideVolume の行が 1 件で、名前が保存した立体の名前(hide-volume-name と同じ)。project-intaken にその名前が出る。"
       - "スペースクリアの区画が出て、チェックは無く、除去が入り(保存の直後は切り)、形状の表示は切りのまま、口 HS は null(編集を始めない)。判定 HW を満たす。"
+    cleanup: "§2.6"
+
+  - id: FT-4506
+    title: 3D 表示で畳んだフォルダの中のモデルを選ぶと祖先が開いてその行が強調され見える位置へスクロールし、ほかのプロジェクトにあるモデルでは変わらず、選択を外すとそのモデルの行の強調だけが消える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1631、AC-1632"
+    design_ref: "functional-design.md §63.3.3、functional-design.md §63.2"
+    precondition: "手順 PX(本パーツの冒頭)。"
+    steps:
+      - "A1 が ▸ で m1 の行が出ていないことを確かめ、T の上でホイールを回して一番上まで動かす。手順 3D(m1)。落ち着いてから A1〜A10 の project-toggle の文字、強調の行、m1 の行が見えるかを読む。userData/projects/<インスタンス ID>/101.json の P1 の展開の状態を読む。"
+      - "手順 3D(m2)。強調の行、A1〜A10 の project-toggle の文字、T.scrollTop を読む(直前の値と比べる)。"
+      - "m2 を選んだまま、操作パネルの model3d-ops-close を押す。口 M の選択と強調の行を読む。"
+      - "手順 3D(m1)。model3d-ops-close を押す。口 M の選択と強調の行を読む。"
+    expected:
+      - "A1〜A10 がどれも ▾ で、強調の行は m1 の行の 1 行だけ、m1 の行が見える。ファイルの展開の状態で A1〜A10 が開いている。"
+      - "強調の行は m1 の行のまま、A1〜A10 は ▾ のまま、T.scrollTop は変わらない。"
+      - "選択が無く、強調の行は m1 の行のまま(外したモデルの行ではないため)。"
+      - "選択が無く、強調の行が 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-4507
+    title: 区画を出していないあいだに選んだモデルの行は区画を出したときに見える位置へ入り、プロジェクトを切り替えた先に選択中のモデルの行があれば選び、無ければどの行も選ばず、選んだ行を外すと強調が消えて選択は残る
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1631、AC-1632"
+    design_ref: "functional-design.md §63.3.3、functional-design.md §63.1"
+    precondition: "FT-4506 の後(同じ起動のまま)。"
+    steps:
+      - "A1 の project-toggle で畳み、T を一番上まで動かす。closeLeftPanel で左パネルを閉じ、手順 3D(m1)。手順 LT(project)で区画を出し、落ち着いてから A1〜A10 の project-toggle の文字、強調の行、m1 の行が見えるかを読む。"
+      - "project-select で P2 を選ぶ。強調の行と口 M の選択を読む。"
+      - "project-select で P1 に戻して手順 3D(m2)。project-select で P2 を選び、強調の行と、m2 の行が見えるかを読む。"
+      - "project-select で P1 を選ぶ。強調の行と口 M の選択を読む。"
+      - "project-select で P2 を選ぶ。m2 の行の project-row-menu を押して project-cmd-unlink を押す。project-row・強調の行・口 M の選択を読む。"
+    expected:
+      - "A1〜A10 がどれも ▾ で、強調の行は m1 の行の 1 行だけ、m1 の行が見える。"
+      - "強調の行が 0 件で、選択は m1 のまま。"
+      - "強調の行は m2 の行の 1 行だけで、m2 の行が見える。"
+      - "強調の行が 0 件で、選択は m2 のまま。"
+      - "m2 の行が無くなり、強調の行が 0 件で、選択は m2 のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-4508
+    title: ツリーの 3D モデルの行の 1 回クリックでそのモデルが選ばれて右パネルは開かず、「⋮」と開閉の矢印では選ばれず、フォルダや参照切れの行のクリックではモデルの選択が外れてその行だけが強調される
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1633、AC-1634"
+    design_ref: "functional-design.md §63.3.3、functional-design.md §63.3.1"
+    precondition: "FT-4507 の後(同じ起動のまま)。"
+    steps:
+      - "project-select で P1 を選び、closeRightPanel で右パネルを閉じる。m1 の行を 1 回クリックし、口 M の選択・強調の行・right-panel の有無を読む。"
+      - "A10 の行(フォルダ)を 1 回クリックし、口 M の選択と強調の行を読む。"
+      - "m1 の行の project-row-menu を押してメニューが出たら Escape で閉じる。A10 の project-toggle を押して畳み、もう一度押して開く。それぞれの後に口 M の選択と強調の行を読む。"
+      - "m1 の行を 1 回クリックし、口 M の選択を読む。続けて m3 の行(参照切れ)を 1 回クリックし、口 M の選択と強調の行を読む。"
+    expected:
+      - "選択が m1 になり、強調の行は m1 の行の 1 行だけで、right-panel が無い。"
+      - "選択が無く、強調の行は A10 の行の 1 行だけ。"
+      - "どの後も選択は無く、強調の行は A10 の行の 1 行だけ。"
+      - "クリックの後は選択が m1。m3 の行のクリックの後は選択が無く、強調の行は m3 の行の 1 行だけ。"
+    cleanup: "§2.6"
+
+  - id: FT-4509
+    title: 選んだ行はツリーの高さが変わると見える位置へ入れ直り、利用者がホイールで動かした後と同じモデルを選び直したときは入れ直さず、左パネル 220 px でも深い参照切れの行の「⋮」が区画の中に出て押せる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1109、REQ-1002"
+    design_ref: "functional-design.md §63.3.3、functional-design.md §63.3.1、functional-design.md §63.12"
+    precondition: "FT-4508 の後(同じ起動のまま。左パネルは 280 px)。"
+    steps:
+      - "T を一番上まで動かし、手順 3D(m1)。落ち着いてから m1 の行が見えるかを読む。"
+      - "メインの evaluate で窓の内側を 1600 × 500 にし、落ち着いてから m1 の行が見えるかを読む。"
+      - "T の上でホイールを上へ 200 px 回し、T.scrollTop を S と控える。窓の内側を 1600 × 550 にし、落ち着いてから T.scrollTop と m1 の行が見えるかを読む。"
+      - "手順 3D(m1)(選んだままのモデルを選び直す)。T.scrollTop と m1 の行が見えるかを読む。"
+      - "left-splitter を左へ 300 px ドラッグする。左パネルの幅、T の矩形・clientWidth・scrollHeight・scrollWidth、m3 の行の project-broken と project-row-menu の矩形を読む。m3 の行の project-row-menu を押し、出た項目を読んで Escape で閉じる。"
+    expected:
+      - "m1 の行が見える。"
+      - "m1 の行が見える(高さが変わった後に入れ直る)。"
+      - "T.scrollTop が S のままで、m1 の行が見えない。"
+      - "T.scrollTop が S のままで、m1 の行が見えない。"
+      - "左パネルは 220 px。T.scrollHeight が T.clientHeight を超える(縦のスクロールバーが出ている)。project-broken が出ていて、project-row-menu の矩形の左端が T の左端以上、右端が T の左端 + clientWidth 以下(スクロールバーに重ならない)。scrollWidth が clientWidth 以下。メニューに project-cmd-open と project-cmd-unlink が出る。"
     cleanup: "§2.6"

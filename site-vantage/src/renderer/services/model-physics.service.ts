@@ -13,7 +13,7 @@ import { ShapeCache } from '../physics/model-shape.ts';
 import { type OccupancyIndex, indexCellSize, indexCount } from '../physics/occupancy-index.ts';
 import { PHYSICS_CELL_M, PHYSICS_INDEX_MARGIN_M, PHYSICS_TILE_M } from '../physics/physics-constants.ts';
 import { classifyFace, type DropHint } from '../physics/surface-normal.ts';
-import { type SweepSettings, sweepMove } from '../physics/sweep.ts';
+import { type SweepSettings, startContactRule, sweepMove } from '../physics/sweep.ts';
 import type { HideShape } from '../view/hide-volume.ts';
 import type { GizmoAxis } from '../view/model3d/gizmo.ts';
 import type { PhysicsTint } from '../view/model3d/physics-marks.ts';
@@ -132,6 +132,16 @@ const sameBox = (a: CropBox | null, b: CropBox | null): boolean => JSON.stringif
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
+/** ドラッグの間の規則 B(§65.11)と、作った時の索引と設定の値(§65.12.2)。 */
+interface DragRule {
+  readonly hits: (pose: ShapePose) => boolean;
+  readonly index: OccupancyIndex;
+  readonly settingsKey: string;
+}
+
+/** 設定の値の比べの鍵(signal が同じ値の新しい写しを出しても作り直さない)。 */
+const settingsKey = (s: SweepSettings): string => JSON.stringify(s);
+
 export class ModelPhysicsService {
   readonly #deps: ModelPhysicsDeps;
   readonly indexState = signal<PhysicsIndexState>('off');
@@ -162,7 +172,11 @@ export class ModelPhysicsService {
   readonly #shapes = new ShapeCache();
   readonly #maps = new HeightMapCache();
   readonly #queued = new Map<string, DropHint>();
-  #drag: { readonly id: string; readonly horizontal: boolean } | null = null;
+  /**
+   * ドラッグの間に持つもの。rule は当たったまま始まる移動の規則 B(§65.11。移動・回転だけ。尺度では作らず null)と、作った時の索引と設定の値。
+   * 始めに作れなかった・索引か設定の値が替わったときは、その回の from で作り直す(§65.12.2)。
+   */
+  #drag: { readonly id: string; readonly horizontal: boolean; readonly wantsRule: boolean; rule: DragRule | null } | null = null;
   /** タイルの一辺と塊の大きさ(試験の口だけが替える。再起動で既定に戻る)。 */
   #tileM = PHYSICS_TILE_M;
   #chunkBytes = PHYSICS_INDEX_CHUNK_BYTES;
@@ -325,7 +339,13 @@ export class ModelPhysicsService {
   // ---- コントローラの口(§65.12.2) ----
 
   dragBegin(id: string, axis: GizmoAxis | null, mode: 'translate' | 'rotate' | 'scale' = 'translate'): void {
-    this.#drag = { id, horizontal: mode === 'translate' && HORIZONTAL.has(axis) };
+    const wantsRule = mode !== 'scale';
+    this.#drag = { id, horizontal: mode === 'translate' && HORIZONTAL.has(axis), wantsRule, rule: null };
+    // 移動・回転では、押した時の姿勢で規則 B を 1 回作って持つ(判定できない間は作らず、最初の dragMove で作る)。
+    if (wantsRule) {
+      const ctx = this.#context(id);
+      if (ctx !== null) this.#drag.rule = this.#makeRule(ctx, ctx.pose);
+    }
     this.#clearPaint();
   }
 
@@ -338,7 +358,15 @@ export class ModelPhysicsService {
     if (ctx === null || this.#drag?.id !== id) return null;
     const o = ctx.index.origin;
     const local = (p: ShapePose): ShapePose => ({ position: sub(p.position, o), quaternion: p.quaternion });
-    const r = sweepMove({ ...ctx.base, settings: ctx.settings }, local(from), local(to), this.#drag.horizontal);
+    const drag = this.#drag;
+    let startHits: ((pose: ShapePose) => boolean) | undefined;
+    if (drag.wantsRule) {
+      const rule = drag.rule;
+      // 始めに作れなかった・索引か設定の値が替わったら、その回の from で作り直す。
+      if (rule === null || rule.index !== ctx.index || rule.settingsKey !== settingsKey(ctx.settings)) drag.rule = this.#makeRule(ctx, local(from));
+      startHits = drag.rule!.hits;
+    }
+    const r = sweepMove({ ...ctx.base, settings: ctx.settings }, local(from), local(to), drag.horizontal, startHits);
     return this.#outcome(id, add(r.position, o), r.kind === 'outside' ? 'outside' : r.contact, r.quaternion);
   }
 
@@ -475,6 +503,12 @@ export class ModelPhysicsService {
     const revision = layer?.shapeRevision(id) ?? null;
     if (pose === null || revision === null) return null;
     return this.#shapes.get(id, revision, pose.scale, () => this.#deps.buildShape(id, pose.scale));
+  }
+
+  /** 規則 B を from(I)の姿勢で作り、作った時の索引と設定の値を添える。 */
+  #makeRule(ctx: { readonly index: OccupancyIndex; readonly shape: ShapePort; readonly settings: SweepSettings; readonly base: { readonly others: readonly ContactModel[] } }, from: ShapePose): DragRule {
+    const hits = startContactRule({ index: ctx.index, shape: ctx.shape, others: ctx.base.others, settings: ctx.settings }, from);
+    return { hits, index: ctx.index, settingsKey: settingsKey(ctx.settings) };
   }
 
   /** そのモデルの判定の材料(判定しないなら null)。 */

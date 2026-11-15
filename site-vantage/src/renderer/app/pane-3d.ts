@@ -34,7 +34,7 @@ import { rangeFar } from '../view/site-fit.ts';
 import { frustumDepth, sightFrustum, SightFrustumLayer } from '../view/sight-frustum.ts';
 import type { SiteViewController } from '../view/site-view-controller.ts';
 import type { SubViewMarks } from '../view/pano-view-controller.ts';
-import { boxCenter } from '../view/view-lock.ts';
+import { boxCenter, isOrbitLock } from '../view/view-lock.ts';
 import type { SubView, SubViewFrame, ViewEngine } from '../view/view-engine.ts';
 import { ViewToolbar, type ViewToolbarAction, type ViewToolbarState } from './view-toolbar.ts';
 
@@ -121,7 +121,7 @@ export class Pane3d implements OnDestroy {
       hasPanos: this.#pano.panos().length > 0,
       markers: v.markers,
       dollhouse: v.dollhouse,
-      orbit: v.nav === 'orbit' || v.viewLock === 'side',
+      orbit: v.nav === 'orbit' || isOrbitLock(v.viewLock),
       orbitDisabled: false,
       projection: v.projection,
       crop: this.setting().crop,
@@ -210,6 +210,8 @@ export class Pane3d implements OnDestroy {
         c.requestReselect();
         engine.requestRender();
       },
+      // 飛ぶ操作で解けた固定を設定へ保存する(次の setState は none を当てて何もしない。view-lock 詳細設計 §60.5)。
+      lockChanged: () => this.viewChange.emit({ viewLock: 'none' }),
     });
     this.#view = view;
     this.#sphere = new PanoSphere(engine.scene);
@@ -619,13 +621,13 @@ export class Pane3d implements OnDestroy {
     const pano = this.#pano.panos().find((p) => p.imageId === id);
     const view = this.#view;
     if (pano === undefined || view === null) return;
-    // パノラマの表示ならそのパノラマへ移り、点群の表示ならその撮影位置の一人称へ視点を置く(プライマリの §20.3.7 と同じ)。
+    // パノラマの表示ならそのパノラマへ移り、点群の表示なら向きと画角を保って撮影位置へ飛ぶ(プライマリの PanoViewController.visit と同じ動き)。
+    // カメラの種類と投影は変えない。固定の扱いはナビゲータの飛ぶ操作の入口で決まる(view-lock 詳細設計 §60.5)。
     if (view.panoOn) void this.#openPano(pano);
     else {
       const cam = view.cloudCamera;
       if (cam !== null) {
-        if (this.setting().view.viewLock !== 'none' || this.setting().view.nav !== 'firstPerson') this.viewChange.emit({ viewLock: 'none', nav: 'firstPerson', projection: 'perspective' });
-        view.navigator.set({ position: [pano.position[0], pano.position[1], pano.position[2]], yaw: cam.yaw, pitch: 0, fov: cam.fov });
+        view.navigator.flyTo({ ...cam, position: [pano.position[0], pano.position[1], pano.position[2]] });
         this.#refresh(true);
       }
     }
@@ -647,7 +649,8 @@ export class Pane3d implements OnDestroy {
     const view = this.#view;
     switch (a.kind) {
       case 'source':
-        if (a.source !== v.source) this.viewChange.emit({ source: a.source });
+        // パノラマの表示へ入るときは固定を解いて一緒に保存する(点群の表示へ戻ったときに固定し直さない。view-lock 詳細設計 §60.5)。
+        if (a.source !== v.source) this.viewChange.emit(a.source === 'pano' && v.viewLock !== 'none' ? { source: a.source, viewLock: 'none' } : { source: a.source });
         return;
       case 'markers':
         this.viewChange.emit({ markers: !v.markers });

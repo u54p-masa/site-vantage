@@ -15,7 +15,7 @@ import { depthSlab, sameSlab, slabContains } from './crop-mode.ts';
 import type { CropDepthSetting } from '../../shared/crop-mode.ts';
 import { CloudNavigator, type NavState, type PointerClaim, type PointerNote } from './cloud-navigator.ts';
 import { CloudView, type CloudPreparedTree, type CloudStats, type NodeLoader } from './cloud-view.ts';
-import { type CloudCamera, ORTHO_DEPTH_M, ORTHO_INITIAL_MPP, add, cameraMetersPerPx, depthMatchingMpp, orthoDistanceMatching, orthoDistanceOf, orthoMppAt, orthoMppMatching, scale, screenRay, screenRayDir, viewDirection } from './cloud-camera.ts';
+import { type CloudCamera, ORTHO_DEPTH_M, ORTHO_INITIAL_MPP, add, cameraMetersPerPx, depthMatchingMpp, length, orthoDistanceMatching, orthoDistanceOf, orthoMppAt, orthoMppMatching, scale, screenRay, screenRayDir, sub, viewDirection } from './cloud-camera.ts';
 import { LOAD_RENDER_INTERVAL_MS, RESELECT_INTERVAL_MS } from './constants.ts';
 import { cropBoxAt, cropBoxFromBounds, cropContains, cropCorners, type CropBox } from './crop-box.ts';
 import { CropController, type CropCursor } from './crop-controller.ts';
@@ -36,7 +36,7 @@ import { POI_OCCLUDE_BIAS_M, POI_STATE, PoiLayer } from './poi-layer.ts';
 import { PANO_MODEL_OCCLUDE_BIAS_M } from './mark-occlusion.ts';
 import { pickPoi, poiBox, poiFocusView, projectPois, type ScreenPoi } from './poi-pick.ts';
 import { DEFAULT_FAR_M, FIT_NEAR_M, FIT_YAW_DEG, farPlane, fitPointsView, fitSphereView, fitView, moveSpeed, panDepth, rangeFar, unionBoxes } from './site-fit.ts';
-import { type ViewLock, boxCenter, flatLockCamera, isFlatLock, sideLockOrbit } from './view-lock.ts';
+import { type ViewLock, boxCenter, flatLockCamera, isFlatLock, isOrbitLock, lockAheadCenter, lockOrbit } from './view-lock.ts';
 import { DEFAULT_CLOUD_QUALITY, MONO_POINT_COLORS, POINT_COLOR_MODE_DEFAULT, type CloudQualitySettings, type PointColorMode } from '../../shared/cloud-display.ts';
 import type { CloudDisplayProbe } from '../../shared/test-probe.ts';
 import type { ViewEngine } from './view-engine.ts';
@@ -316,8 +316,8 @@ export class SiteViewController {
       // 平行投影の間は視点の後ろの取っ手も出す(詳細設計 §53.6)。
       near: () => (this.navigator.camera?.orthoMpp !== undefined ? -ORTHO_DEPTH_M : this.#engine.camera.near),
       changed: (box, done) => {
-        // サイドの固定は離した時だけ中心を追う(ドラッグの途中に視点が動くと取っ手がずれる。詳細設計 §60.4)。
-        if (done) this.#followLockCenter();
+        // サイド・バードの固定は離した時だけ箱の中心を追う(ドラッグの途中に視点が動くと取っ手がずれる。詳細設計 §60.4)。
+        if (done) this.#followCropCenter();
         deps.cropChanged?.(box, done);
       },
       reselectNow: () => this.reselectNow(),
@@ -382,6 +382,7 @@ export class SiteViewController {
       },
       pointerClaim: combineClaims(this.#claims),
       pointer: (note) => this.#pointer(note),
+      lockReleased: () => this.#lockReleased(),
     });
     this.#poiLayer = new PoiLayer(this.#engine.scene);
     this.#panoMarkers = new PanoMarkers(this.#engine.scene);
@@ -666,21 +667,13 @@ export class SiteViewController {
     if (cam === null) return;
     const next = fitSphereView(cam, center, radius, this.#engine.width / Math.max(1, this.#engine.height));
     if (next === null) return;
-    this.#placeView(next, center);
-    this.#syncCropCamera(false);
-    this.#relock();
-    this.#userMoved = true;
-    this.reselectNow();
+    this.#lookAt(next, center);
   }
 
-  /** 求めた視点を置く(スペースクリアの立体を見る視点。詳細設計 §62.7)。後処理は fitSphere と同じ(クロップのカメラの同期・ビューの固定の当て直し・userMoved・選び直し)。 */
+  /** 求めた視点を置く(スペースクリアの立体を見る視点。詳細設計 §62.7)。後処理は fitSphere と同じ「見る」の入口(#lookAt)。 */
   placeViewAt(camera: CloudCamera, target: Vec3): void {
     if (this.navigator.camera === null) return;
-    this.#placeView(camera, target);
-    this.#syncCropCamera(false);
-    this.#relock();
-    this.#userMoved = true;
-    this.reselectNow();
+    this.#lookAt(camera, target);
   }
 
   /** 遠平面を求め直す(モデルの表示の切り替え・変形の確定・読み込みの完了。詳細設計 §14.6.4)。 */
@@ -737,9 +730,21 @@ export class SiteViewController {
     if (next === null) return;
     const n = Math.max(1, points.length);
     const centroid: Vec3 = [0, 1, 2].map((k) => points.reduce((a, q) => a + q[k]!, 0) / n) as unknown as Vec3;
-    this.#placeView(next, centroid);
-    this.#syncCropCamera(false);
-    this.#relock();
+    this.#lookAt(next, centroid);
+  }
+
+  /**
+   * 「見る」の入口(詳細設計 §60.4): 行き先の視点を飛ぶ操作の入口(navigator.lockTransit)に通す。null なら何もしない。
+   * トップ・ボトムの間は返ったカメラを一人称で置き(平行投影の縮尺は保つ)、それ以外(固定なし・解けた後)は今までどおり置いてクロップのカメラを合わせる。
+   */
+  #lookAt(next: CloudCamera, center: Vec3): void {
+    const placed = this.navigator.lockTransit(next);
+    if (placed === null) return;
+    if (isFlatLock(this.navigator.viewLock)) this.navigator.setFirstPerson(placed, false);
+    else {
+      this.#placeView(placed, center);
+      this.#syncCropCamera(false);
+    }
     this.#userMoved = true;
     this.reselectNow();
   }
@@ -801,9 +806,9 @@ export class SiteViewController {
   setCrop(box: CropBox | null, live = false): void {
     const was = this.crop.box !== null;
     this.crop.setCrop(box, live);
-    // 入れた・切った時だけカメラを替える。箱の置き換え(リセット・別の箱)では視点を動かさない(機能設計 §45.2)。サイドの固定は箱の中心を追う(§60.4)。
+    // 入れた・切った時だけカメラを替える。箱の置き換え(リセット・別の箱)では視点を動かさない(機能設計 §45.2)。サイド・バードの固定は箱の中心を追う(§60.4)。
     if (was !== (box !== null)) this.#syncCropCamera(true);
-    else this.#followLockCenter();
+    else this.#followCropCenter();
   }
 
   /**
@@ -814,9 +819,9 @@ export class SiteViewController {
     const state = this.navigator.state;
     const cam = this.navigator.camera;
     if (state === null || cam === null || this.#panoOn || this.#planOn) return;
-    // ビューの固定の間はクロップのオービットへ替えない。サイドは中心を追う(詳細設計 §60.4)。
+    // ビューの固定の間はクロップのオービットへ替えない。サイド・バードは箱の中心を追う(詳細設計 §60.4)。
     if (this.navigator.viewLock !== 'none') {
-      this.#followLockCenter();
+      this.#followCropCenter();
       return;
     }
     const box = this.crop.box;
@@ -949,7 +954,7 @@ export class SiteViewController {
     this.navigator.setViewLock(lock);
     if (lock === 'none') this.#unlock();
     else {
-      this.#placeLock(lock, false);
+      this.#placeLock(lock, 'enter');
       this.#userMoved = true;
     }
     this.reselectNow();
@@ -963,7 +968,7 @@ export class SiteViewController {
     const cam = this.navigator.camera;
     if (state === null || cam === null || this.#panoOn || this.#planOn) return;
     const crop = this.crop.box !== null;
-    // サイドの固定のオービットは注視点と距離(平行投影の縮尺)をそのまま保つ。クロップ中は下からも見られるオービットにするだけ
+    // サイド・バードの固定のオービットは注視点と距離(平行投影の縮尺)をそのまま保つ。クロップ中は下からも見られるオービットにするだけ
     // (クロップのオービットの距離の決め方で置き直すと、画面の中央の点が奥にあるとき遠く・平行投影では小さくなるため。2026-11-06 の不具合)。
     if (state.kind === 'orbit' && this.#cameraKind === 'orbit') {
       if (crop) this.navigator.setOrbit({ ...state.orbit, pitchMax: ORBIT_FREE_PITCH_MAX }, false);
@@ -987,32 +992,27 @@ export class SiteViewController {
     this.#viewLockChanged('none');
   }
 
-  /** 視点を置いた後(計測・3D モデルの「見る」)、固定の間は固定の向きへ入り直す。 */
-  #relock(): void {
-    const lock = this.navigator.viewLock;
-    if (lock !== 'none') this.#placeLock(lock, false);
+  /** 飛ぶ操作で固定が解けた(ナビゲータの lockReleased。固定は none になった後): 控えを捨て、操作の種類を固定の前の規則へ戻して知らせる(詳細設計 §60.4)。 */
+  #lockReleased(): void {
+    this.#projectionEntry = null;
+    this.#unlock();
+    this.#viewLockChanged('none');
   }
 
-  /** サイドの中心: クロップ中は箱の中心、そうでなければ表示しているデータセットの箱(全部を隠していればサイトの箱)の中心。 */
-  #lockCenter(): Vec3 | null {
-    const crop = this.crop.box;
-    if (crop !== null) return crop.center;
-    const box = this.view.visibleBounds() ?? this.view.bounds();
-    return box === null ? null : boxCenter(box);
-  }
-
-  /** サイドの収める箱: クロップ中はクロップの箱を囲む軸に沿った箱、そうでなければ表示しているデータセットの箱。 */
-  #lockBox(): Box3 | null {
-    const crop = this.crop.box;
-    if (crop === null) return this.view.visibleBounds() ?? this.view.bounds();
+  /** クロップの箱を囲む軸に沿った箱。 */
+  #cropBounds(crop: CropBox): Box3 {
     const corners = cropCorners(crop);
     const min = [0, 1, 2].map((i) => Math.min(...corners.map((c) => c[i]!))) as unknown as Vec3;
     const max = [0, 1, 2].map((i) => Math.max(...corners.map((c) => c[i]!))) as unknown as Vec3;
     return { min, max };
   }
 
-  /** 固定の視点を置く(fit なら見せる範囲を収める。詳細設計 §60.4)。 */
-  #placeLock(lock: Exclude<ViewLock, 'none'>, fit: boolean): void {
+  /**
+   * 固定の視点を置く(詳細設計 §60.4)。mode は enter(入る・替える)と fit(全体を表示・準備で箱が広がったときの当て直し)。
+   * サイド・バードの中心 C は状態のオービットの注視点そのもので、enter で決め(クロップ中は箱の中心、無ければ画面の中央の点、当たらなければ視線の 10 m 先)、
+   * fit では動かさない(距離だけを決め直す)。
+   */
+  #placeLock(lock: Exclude<ViewLock, 'none'>, mode: 'enter' | 'fit'): void {
     const cam = this.navigator.camera;
     const state = this.navigator.state;
     if (cam === null || state === null) return;
@@ -1020,7 +1020,7 @@ export class SiteViewController {
     const orthoPx = ortho ? this.#engine.height : null;
     if (isFlatLock(lock)) {
       const show = this.#showBox();
-      if (fit && show !== null) {
+      if (mode === 'fit' && show !== null) {
         // 固定の向きのまま箱の頂点を画面にちょうど収める(詳細設計 §5.6.1)。
         const f = fitBoxView(this.#fitCorners(show), flatLockCamera(cam, lock, boxCenter(show)), this.#aspect(), orthoPx);
         if (f.orthoMpp !== null) this.navigator.setOrtho(true, f.orthoMpp);
@@ -1034,29 +1034,44 @@ export class SiteViewController {
       this.navigator.setFirstPerson(flatLockCamera(cam, lock, focus), false);
       return;
     }
-    const center = this.#lockCenter();
-    const box = this.#lockBox();
-    if (center === null || box === null) return;
-    const fitView0 = fitView(box, this.#aspect(), cam.fov).distance;
-    // 平行投影は、収める距離の物が透視と同じ見かけになる縮尺の距離にする(詳細設計 §53.6)。
-    const fitDistance = ortho ? orthoDistanceMatching(cam.fov, fitView0, this.#engine.height) : fitView0;
-    const d = fit ? fitBoxView(this.#fitCorners(box), orbitToCamera(sideLockOrbit(center, cam.yaw, 1, cam.fov)), this.#aspect(), orthoPx).distance : ortho && cam.orthoMpp !== undefined ? orthoDistanceOf(cam.orthoMpp) : state.kind === 'orbit' ? state.orbit.distance : fitDistance;
-    const site = this.#showBox() ?? box;
-    const max = orbitMaxDistance(site, this.#aspect());
+    const show = this.#showBox();
+    if (show === null) return;
+    const crop = this.crop.box;
+    const max = orbitMaxDistance(show, this.#aspect());
     // 平行投影の間は縮尺の範囲になる距離(0.075〜1,000 m)、透視は 0.5 m〜オービットの距離の上限に挟む。
-    const distance = ortho ? clampOrthoDistance(d) : Math.max(ORBIT_MIN_DISTANCE, Math.min(Math.max(ORBIT_MIN_DISTANCE, max), d));
-    this.navigator.setOrbit(sideLockOrbit(center, cam.yaw, distance, cam.fov), false);
+    const clampDistance = (d: number): number => (ortho ? clampOrthoDistance(d) : Math.max(ORBIT_MIN_DISTANCE, Math.min(Math.max(ORBIT_MIN_DISTANCE, max), d)));
+    if (mode === 'fit') {
+      // 注視点(= C)は動かさず、クロップ中はクロップの箱、そうでなければ見せる範囲の 8 頂点 p に、C について点対称な 8 点(2C − p)を足した 16 点を
+      // 固定の向きで収める距離にする(fitBoxView は点の重心を注視点とみなすので、16 点の重心を C にして箱を画面に収める)。
+      const center: Vec3 = state.kind === 'orbit' ? state.orbit.target : (crop?.center ?? boxCenter(show));
+      const corners = this.#fitCorners(show);
+      const points = [...corners, ...corners.map((p): Vec3 => [2 * center[0] - p[0], 2 * center[1] - p[1], 2 * center[2] - p[2]])];
+      const d = fitBoxView(points, orbitToCamera(lockOrbit(lock, center, cam.yaw, 1, cam.fov)), this.#aspect(), orthoPx).distance;
+      this.navigator.setOrbit(lockOrbit(lock, center, cam.yaw, clampDistance(d), cam.fov), false);
+      return;
+    }
+    const center: Vec3 = crop?.center ?? this.pickAt(this.#engine.width / 2, this.#engine.height / 2)?.point ?? lockAheadCenter(cam);
+    // 距離: 平行投影は今の縮尺を保つ距離、オービットは今の注視点までの距離、一人称でクロップ無しはカメラから C まで、一人称でクロップ中は箱を収める距離。
+    const d =
+      ortho && cam.orthoMpp !== undefined
+        ? orthoDistanceOf(cam.orthoMpp)
+        : state.kind === 'orbit'
+          ? state.orbit.distance
+          : crop === null
+            ? length(sub(center, cam.position))
+            : fitView(this.#cropBounds(crop), this.#aspect(), cam.fov).distance;
+    this.navigator.setOrbit(lockOrbit(lock, center, cam.yaw, clampDistance(d), cam.fov), false);
   }
 
-  /** サイドの固定の間だけ、距離・方位・仰角を保って注視点を今の中心へ移す。 */
-  #followLockCenter(): void {
-    if (this.navigator.viewLock !== 'side') return;
+  /** サイド・バードの固定の間にクロップの箱があれば、距離・方位・仰角を保って注視点(C)を箱の中心へ移す(詳細設計 §60.4)。 */
+  #followCropCenter(): void {
+    if (!isOrbitLock(this.navigator.viewLock)) return;
     const state = this.navigator.state;
-    const center = this.#lockCenter();
+    const center = this.crop.box?.center ?? null;
     if (state?.kind !== 'orbit' || center === null) return;
     const t = state.orbit.target;
     if (t[0] === center[0] && t[1] === center[1] && t[2] === center[2]) return;
-    this.navigator.setOrbit({ ...state.orbit, target: center }, false);
+    this.navigator.setOrbit({ ...state.orbit, target: [center[0], center[1], center[2]] }, false);
   }
 
   // ---- 投影(詳細設計 §53.6) ----
@@ -1202,10 +1217,7 @@ export class SiteViewController {
     if (!this.#userMoved) {
       if (this.#fitKept) this.#fitBox();
       else this.#fit();
-    } else {
-      this.#updateFar();
-      this.#followLockCenter();
-    }
+    } else this.#updateFar();
     this.reselectNow();
   }
 
@@ -1244,7 +1256,7 @@ export class SiteViewController {
     if (state === null || show === null) return this.#fit();
     const lock = this.navigator.viewLock;
     if (lock !== 'none') {
-      this.#placeLock(lock, true);
+      this.#placeLock(lock, 'fit');
       return true;
     }
     const crop = this.crop.box;
@@ -1350,7 +1362,7 @@ export class SiteViewController {
     // ビューの固定の間は固定の向きのまま見せる範囲を収める(詳細設計 §60.4)。
     const lock = this.navigator.viewLock;
     if (lock !== 'none' && this.navigator.camera !== null) {
-      this.#placeLock(lock, true);
+      this.#placeLock(lock, 'fit');
       return true;
     }
     const crop = this.crop.box;
@@ -1377,7 +1389,6 @@ export class SiteViewController {
     this.#hidden = new Set(hidden);
     if (changed) this.measure?.stop();
     this.view.setHidden(hidden);
-    this.#followLockCenter();
     this.reselectNow();
   }
 

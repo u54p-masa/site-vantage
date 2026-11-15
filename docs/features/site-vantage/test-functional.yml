@@ -19,7 +19,7 @@
 meta:
   feature: site-vantage
   kind: functional
-  updated: 2026-11-09
+  updated: 2026-11-15
   parts:                            # この順で連結して読む(規約: writing-conventions.md §4)
     - test-functional/shell.yml     # 3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存(FT-1〜FT-16)、起動直後のロゴ(FT-4200〜FT-4209)
     - test-functional/instance-login.yml  # インスタンス、ログイン、トークンの更新と復元(FT-17〜FT-41)
@@ -62,12 +62,14 @@ meta:
     - test-functional/hide-volume-2.yml  # スペースクリアを 3D 表示で置いて整える(右クリック・追加・形状編集・ポリゴン化・高さ・ギズモ・再配置・属性編集と保存・編集・キャンセル・ダブルクリック・ホバー・操作パネルの姿)、主なケース(FT-4410〜FT-4429)
     - test-functional/hide-volume-3.yml  # スペースクリアの縞の塗りと塗る範囲のトグル(底面のみ / 全面・設定に覚える・高さのドラッグ中の上面・隠れ)、主なケース(FT-4430〜FT-4439)
     - test-functional/hide-volume-4.yml  # スペースクリアの形状の表示・除去 ON の上限・立体を見る視点・3D モデルのギズモとの同居・2D フロアマップに描かない・まとめての削除の確認・ツールチップ、主なケース(FT-4440〜FT-4449)
+    - test-functional/hide-volume-5.yml  # スペースクリアの立体の向き(3 軸の回転・水平にする・傾けた形の除去と描画・形状編集・版 2 の保存と読み替え・簡易物理)(FT-4820〜FT-4839)
     - test-functional/project-explorer.yml  # プロジェクトエクスプローラー、正常系の基本(FT-4500〜FT-4509)
     - test-functional/model3d-floating.yml  # 3D モデルの操作パネルの切り離し、正常系の主なケース(FT-4600〜FT-4609)
     - test-functional/model-physics.yml  # 3D モデルの簡易物理、正常系の主なケース(FT-4700〜FT-4709)
     - test-functional/model-physics-ops.yml  # 簡易物理と 3D モデルの操作(移動・回転・尺度・再配置・同時変形・配置・保存)の組み合わせ(FT-4730〜FT-4755)
     - test-functional/model-physics-ops-2.yml  # 簡易物理と 3D モデルの操作の共存の組み合わせの後半(FT-4756〜FT-4780)
-    - test-functional/model-physics-mode.yml  # 簡易物理の索引の方式(代表点・ビットマップ)の切替と、ビットマップでの止まる・置く・滑る・乗り越える(FT-4781〜FT-4799)
+    - test-functional/model-physics-mode.yml  # 簡易物理の索引の方式(代表点・ビットマップ)の切替と、ビットマップでの止まる・置く・滑る・乗り越える(FT-4781〜FT-4794)
+    - test-functional/model-physics-support.yml  # 簡易物理の支持面の走査(柱の数の下限)・足元の点を数えない置き方・当たったまま始まるドラッグ(FT-4795〜FT-4799)
     - test-functional/python-env.yml  # Python の環境の共通の作り方(同梱の uv・導入先の中の Python とキャッシュ)、主なケース(FT-4710〜FT-4711)
     - test-functional/cad-convert.yml  # CAD 変換の部品(STEP・IGES・BREP のネイティブ変換)、主なケースと中止・点検・配置 1 回 1 変換・閉じるときの子の停止(FT-4712〜FT-4725)
 
