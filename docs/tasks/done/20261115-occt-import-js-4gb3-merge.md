@@ -33,3 +33,4 @@ interactive: false
 ## 3. 記録
 
 - 2026-11-15: site-vantage へ origin/main を取り込むマージの中で行った。
+- 2026-11-15: 次の main の取り込みで、main の d3ad2dd97(UT-W157 (a') の同じ失敗を「ツールの `--build` の既定を参照中の番号にそろえる」形で直したもの。[20261115-occt-4gb-tool-default-build](20261115-occt-4gb-tool-default-build.md))と競合した。こちらの直し方(試験が `package.json` から番号を読む)は捨てて main の設計に乗せ、既定の番号を 3 に上げた(`build_occt_import_js_4gb.sh`・試験・詳細設計 §4.31.2・UT-W157・手順書)。
