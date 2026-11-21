@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — ビューの固定にバード固定を足し、固定中の挙動を mmview2 にそろえ、視点操作をフローティングでも出す(mmview2 の pexp-rework-07・08)
 feature: site-vantage
 target: site-vantage
-status: doing
+status: done
 created: 2026-11-15
 issue: "2026-11-15 ユーザー依頼: main で行われた UI やロジックの改修・改善を site-vantage にも取り込む(特にプロジェクトエクスプローラ・スペースクリア・ビュープリセット・簡易物理)。計測は IVION がサポートしているものをすべてサポートし、操作は IVION とほぼ同じにする"
 interactive: true
@@ -45,8 +45,8 @@ flow: spec-first
 - [x] 3. 対になる試験仕様を修正
 - [x] 4. 総合試験仕様レビュー(Codex・1 回)+ 指摘反映 ※**要件層を変更した場合のみ**(機能試験仕様はレビューしない)
 - [x] 5. 実装 → 単体試験(詳細設計層を変えた場合)
-- [ ] 6. 【対話】実物レビュー: 動くものと設計書を並べて人間が確認 → 変更があれば該当層へ差し戻し(試験仕様も差分で追随)→ 確定
-- [ ] 7. 該当層の試験を再実施・デバッグ(修正した層の試験は必ず、影響範囲も確認)
+- [x] 6. 【対話】実物レビュー: 動くものと設計書を並べて人間が確認 → 変更があれば該当層へ差し戻し(試験仕様も差分で追随)→ 確定
+- [x] 7. 該当層の試験を再実施・デバッグ(修正した層の試験は必ず、影響範囲も確認)
 
 ## 4. 記録
 
@@ -63,12 +63,12 @@ flow: spec-first
 - **レビュー記録**(機能文書には書かない。規約 §6)
   - 総合試験仕様レビュー(Codex・要件層を変更した場合のみ): 判定 / 指摘と対応 / **不対応の理由** / カバレッジの穴(該当しない場合は「対象外」): 2026-11-16 Codex(gpt-6-sol / medium)で ST-425〜ST-434 を 1 回(1 回目は対象を取り違えたので破棄して再実行)。判定 REVISE(major 6・minor 3)。全件反映: 視点を飛ばす操作を §6.60 の全操作とボトムへ広げ ST-480(ボトムで保つ)・ST-481(解けて着く)に分けた(記録へ飛ぶは環境 F で用意できないので機能試験側。今は UT-8618 だけ)/ 1 mm の境界を 0<差≤1 mm と差>1 mm の両方で判定する ST-482 / ST-428 は固定前の中央のピックを控えて注視点と比べる / ST-433 に副ペインを固定したまま S-B へ替える手順(副ペインは保ち、プライマリは解ける。REQ-970)/ 「次の描画」を §2.8 のトレースの最初の DrawFrame で判定する ST-483 / ST-427 の 8 頂点が画面内の条件は要件に無いので外した / 共通の定義を test-system.md §2.15 へ寄せ、名前とテーマを ST-484 に分けた / REQ-959 の「対応する総合試験」を ST-433 にした。ST-434 の「中央パネルの中」は、指摘どおり四辺で判定すると部品(§64.5 の挟む規則。mmview2 と同じく幅と題の行だけを中に残す)と食い違うので、ユーザー委任の下で推奨で確定: REQ-1112 を「窓の幅と題の行は中央パネルの中に残す(§3.64 の窓と同じ挟み方。mmview2 と同じ)」と書き直し、ST-434 も幅と題の行で判定する。要件の「対応する総合試験」に ST-480〜484 を足した。カバレッジの穴: なし。要確認: 記録へ飛ぶの固定の下での機能試験が無い(FT を足すか判断待ち)
   - 人間の指示による追加の Codex レビュー(無ければ「なし」):
-- 実物レビュー: 確認した内容 / 指摘と対応 / 確定日:
+- 実物レビュー: 確認した内容 / 指摘と対応 / 確定日: 2026-11-21 ユーザーが合格とした(指摘なし。設計への差し戻しなし)。
 - 主な実装(ファイル・コミット): 未コミット。`site-vantage/src/renderer/view/{view-lock,cloud-navigator,site-view-controller,cloud-view,pane-view,elevation-camera}.ts`、`src/renderer/app/{pane-3d,view-lock-icon,view-ops-menu,viewport}.ts`・新規 `view-ops-panel.ts`・`view-ops-floating.ts`、`src/shared/{bridge-api,center-layout}.ts`、`src/main/settings-store.ts`・`services/settings.service.ts`(`panels.viewOps`)、辞書 2 行、テスト 14 ファイル + 新規 2。typecheck・build 可、触ったテスト 17 ファイル 430 件 pass。実装者が決めた細部(推奨で採用): × の題は `model3d.ops.close`、フローティングはペインの並びの後、副ペインの帯の orbit の見た目は `isOrbitLock`、UT-8614 e の上限は `orbitMaxDistance`。設計の誤り(実装者の報告): サイド・バードの全体を表示で C が頂点の重心とずれると箱が収まらない → 16 点(頂点と C について点対称な頂点)で距離を求める形に直す(詳細設計 → UT-8616 b → 実装)。機能試験のフェーズで直す E2E: `e2e/view-lock.spec.ts` FT-4101・FT-4103、`e2e/projection.spec.ts` の hiddenInPano、`e2e/center-layout.spec.ts` FT-3908、`e2e/support/crop.ts`・`display.ts` のプライマリの視点の操作の開閉の口(フローティングの出し入れとして書き直す)
 - 詳細設計からの申し送り(落ちる既存ケース・再実施が要るケース等。設計書には書かない):
 - **実施記録**(結果の正は `test-*-results.yml`)
-  - 再試験の結果(レベル別: 実施日 / 環境 / 実効レンダラ / pass・fail・blocked 件数): 単体(絞り込み)2026-11-15 / ローカル vitest / — / 対象 37 件 pass・0 fail・0 blocked(15 ファイル 385 件 pass。差分内の未到達分岐 4 か所は WhiteBox UT-8628・UT-8629 を足して通した。view-lock.ts 分岐 100)。typecheck は向きのタスクの実装中の変更で落ちる(このタスクの箇所は無い)。全件回帰・機能試験・Codex の総合試験仕様レビューは未実施
-  - 実施しなかった範囲(対象外・blocked の原因別内訳)とその理由(無ければ「なし」):
+  - 再試験の結果(レベル別: 実施日 / 環境 / 実効レンダラ / pass・fail・blocked 件数): 単体(絞り込み)2026-11-15 / ローカル vitest / — / 対象 37 件 pass・0 fail・0 blocked(15 ファイル 385 件 pass。差分内の未到達分岐 4 か所は WhiteBox UT-8628・UT-8629 を足して通した。view-lock.ts 分岐 100)。typecheck は向きのタスクの実装中の変更で落ちる(このタスクの箇所は無い)。全件回帰・機能試験・Codex の総合試験仕様レビューは未実施 / 単体(全件回帰)2026-11-21 / ローカル vitest(three 0.187.0、main の取り込み後)/ — / 503 ファイル 7,628 件: pass 7,624・fail 4・blocked 0。fail の内訳: UT-6864・UT-7486(スペースクリアの案内文が mmview2 の置く面の向きの機能の後の文と違う。todo の 20261115-site-vantage-hide-volume-place-by-normal で取り込む)、UT-2394・UT-2784(`npm run test:inference` が作る `inference/tests/out/*.ifc` が手元に無い。このタスクと無関係)。typecheck 通過。
+  - 実施しなかった範囲(対象外・blocked の原因別内訳)とその理由(無ければ「なし」): 機能試験(E2E)はこのタスクでは流していない(実物レビューの合格で代えた。2026-11-21 ユーザー判断。SiteVantage は主なケースの E2E を後でまとめて流す方針)。
 - ドキュメント量: `lint_docs.py` の結果(error 0)/ 機能フォルダの増分(KB)と、増えた理由:
-- 積み残し・派生タスク:
+- 積み残し・派生タスク: このタスクの機能試験(E2E)の実施。案内文の 2 件(UT-6864・UT-7486)は place-by-normal のタスクで取り込む。
 - **中断と再開のメモ(2026-11-15、コンテナのリビルドのため中断)**: フェーズ 1 の壁打ちは合意済み(上の合意)。要件(REQ-1111〜1112)と機能設計(view-lock.md・center-layout.md・UI 図)の清書を委譲した直後に止めたため、文書はまだ何も変わっていない。再開時は requirements-author と functional-designer(どちらも opus)へ委譲し直す。

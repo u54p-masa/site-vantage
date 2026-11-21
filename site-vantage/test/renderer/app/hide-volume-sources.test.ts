@@ -101,7 +101,7 @@ const MM_SAME: Readonly<Record<string, string>> = {
   'editor.nameLabel': 'pcHideVolume.editor.nameLabel',
   'editor.cancel': 'pcHideVolume.editor.cancel',
   'editor.save': 'pcHideVolume.editor.save',
-  'menu.add': 'pcHideVolume.menu.add',
+  // menu.add は照合しない: mmview2 は試行版の印 (Beta) を付けるが、SiteVantage は付けない(2026-11-21 ユーザー決定。詳細設計 §62.11)。
   'editor.shapeEditMode': 'pcHideVolume.editor.shapeEditMode',
   'editor.attributesMode': 'pcHideVolume.editor.attributesMode',
   'editor.convertPolygon': 'pcHideVolume.editor.convertPolygon',

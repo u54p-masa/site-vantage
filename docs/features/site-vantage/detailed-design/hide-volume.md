@@ -206,7 +206,7 @@
 
 ### 62.11. 辞書
 
-名前空間 `hideVolume`(ja / en)。mmview2 の辞書(`pc-hide-volume/i18n/{ja,en}.json`)に同じものがある文言は値を写す(`{{x}}` は `{x}`)。
+名前空間 `hideVolume`(ja / en)。mmview2 の辞書(`pc-hide-volume/i18n/{ja,en}.json`)に同じものがある文言は値を写す(`{{x}}` は `{x}`)。ただしメニューの `hideVolume.menu.add` は写さない —— mmview2 は試行版の項目に「(Beta)」を付けた(2026-11-21 に main から取り込み)が、SiteVantage は付けず「スペースクリアを追加」「Add Clear Space here」のままにする(2026-11-21 ユーザー決定)。
 
 | 用途 | キー |
 |---|---|

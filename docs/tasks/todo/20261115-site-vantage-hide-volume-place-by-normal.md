@@ -18,7 +18,7 @@ flow:
 
 方針(2026-11-15 ユーザー決定): main の mmview2 で行った UI・ロジックの改修を site-vantage にも取り込む。mmview2 と挙動が違うところは **mmview2 に合わせる**。IVION の Web/クラウド・SDK の内部・テナント設定・ビルドプロファイルに依るものは取り込まない。
 
-mmview2 の pchv-ui-03(1837c779f、機能設計 §2.22)。前提: [20261115-site-vantage-hide-volume-orientation](../doing/20261115-site-vantage-hide-volume-orientation.md)。
+mmview2 の pchv-ui-03(1837c779f、機能設計 §2.22)。前提: [20261115-site-vantage-hide-volume-orientation](../done/20261115-site-vantage-hide-volume-orientation.md)。
 
 - 押した面が 45° 未満なら水平、45° 以上(壁)なら垂直に置く。天井を押したときは下へ置く。案内文も変わる。
 - site-vantage の今: 水平だけ(`defaultHideRect`)。

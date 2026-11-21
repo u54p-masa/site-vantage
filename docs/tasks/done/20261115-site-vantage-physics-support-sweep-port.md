@@ -4,7 +4,7 @@ type: feature-modify
 title: SiteVantage — 簡易物理の計算の層に mmview2 の改修(支持面の探し方・足元のまばらな点・ドラッグ中の規則の使い回し)を取り込む
 feature: site-vantage
 target: site-vantage
-status: doing
+status: done
 created: 2026-11-15
 issue: "2026-11-15 ユーザー依頼: main で行われた UI やロジックの改修・改善を site-vantage にも取り込む(特にプロジェクトエクスプローラ・スペースクリア・ビュープリセット・簡易物理)。計測は IVION がサポートしているものをすべてサポートし、操作は IVION とほぼ同じにする"
 interactive: true
@@ -43,8 +43,8 @@ site-vantage の `src/renderer/physics/` は 1fe8e6e97(2026-11-08)の状態で m
 - [x] 3. 対になる試験仕様を修正
 - [x] 4. 総合試験仕様レビュー(Codex・1 回)+ 指摘反映 ※**要件層を変更した場合のみ**(機能試験仕様はレビューしない)
 - [x] 5. 実装 → 単体試験(詳細設計層を変えた場合)
-- [ ] 6. 【対話】実物レビュー: 動くものと設計書を並べて人間が確認 → 変更があれば該当層へ差し戻し(試験仕様も差分で追随)→ 確定
-- [ ] 7. 該当層の試験を再実施・デバッグ(修正した層の試験は必ず、影響範囲も確認)
+- [x] 6. 【対話】実物レビュー: 動くものと設計書を並べて人間が確認 → 変更があれば該当層へ差し戻し(試験仕様も差分で追随)→ 確定
+- [x] 7. 該当層の試験を再実施・デバッグ(修正した層の試験は必ず、影響範囲も確認)
 
 ## 4. 記録
 
@@ -58,13 +58,13 @@ site-vantage の `src/renderer/physics/` は 1fe8e6e97(2026-11-08)の状態で m
 - **レビュー記録**(機能文書には書かない。規約 §6)
   - 総合試験仕様レビュー(Codex・要件層を変更した場合のみ): 判定 / 指摘と対応 / **不対応の理由** / カバレッジの穴(該当しない場合は「対象外」): 対象外(要件層を変えていない)
   - 人間の指示による追加の Codex レビュー(無ければ「なし」): なし
-- 実物レビュー: 確認した内容 / 指摘と対応 / 確定日:
+- 実物レビュー: 確認した内容 / 指摘と対応 / 確定日: 2026-11-21 ユーザーが合格とした(指摘なし。設計への差し戻しなし)。
 - 主な実装(ファイル・コミット): 未コミット。`site-vantage/src/renderer/physics/{physics-constants,drop,contact,sweep}.ts`(`supportColumns`・`requiredColumns`・`supportKeys`・`sweepSupport`・`CloudSkip`・`counterpartsInRange`・`startContactRule`・`sweepMove` の `startHits`)、`services/model-physics.service.ts`(ドラッグの始めに規則 B を 1 回作り、索引か設定が変わったらその回の位置で作り直す)、テスト `test/renderer/physics/{drop,contact,sweep}.test.ts`・`physics-fakes.ts`(`bitmapOf` を移した)・`services/model-physics.service.test.ts`、偽 IVION の見本「足元棟」(`e2e/fake-ivion/dollhouse-room.ts`、サイト 153・データセット 85)と `e2e/physics-helpers.ts`。実装者(再開後)の確認: typecheck・build 可、物理と model-physics.service のテスト 485 件 pass。全件では物理の外の 2 ファイル(web-ifc・hide-volume-sources の辞書)で 4 件 fail(回によって件数が変わる。本タスク外)。単体試験仕様の UT-7029 e・UT-7707 d・UT-7706 a/c/d の入力が設計(面までの距離で判定)と合わず、テストは入力を直してあった → 仕様をテストに合わせて直す(unit-test-spec-author へ委譲)。UT-7709 e は a〜c と UT-7056 で代えている。仕様をテストに合わせて直した(UT-7709 e は a〜c に統合)。単体試験(絞り込み)2026-11-15: 16 件 pass・回帰 0 fail。分岐カバレッジ sweep.ts 100・contact.ts 99.23・drop.ts 94.47 で未達 → WhiteBox UT-7712〜UT-7716 を足した。オーケストレータが推奨で確定(ユーザー委任): `requiredColumns` の柱 0 本 → 1 は mmview2 と同じなのでコードを変えず詳細設計 §65.10 に書き足した(このため `detailed-design/model-physics.md` が 50KB を超え、§65.10 の 6 の注記を縮めた)。`supportKeys` の `lineOf` の -1 側は到達しない(cx/cy を寄せた後に呼ぶ。mmview2 も同じ)ので `/* v8 ignore next */` で除外する
 - 詳細設計からの申し送り(落ちる既存ケース・再実施が要るケース等。設計書には書かない): UT-7029 e は 16 回の打ち切りを期待していたので落ちる(仕様は直した)。`test/renderer/physics/drop.test.ts` が `PHYSICS_DROP_ITER_MAX` を参照している。積み重ねの相手を索引の範囲で絞るようになり、範囲の外のモデルは支持にならない(機能設計どおり)。ドラッグ中に索引の入れ替え・設定の変更があったら、その回の位置で規則を作り直す(オーケストレータ判断で採用)。詳細設計 `model-physics.md` は 51,187 B で上限 50KB の間際。
 - **実施記録**(結果の正は `test-*-results.yml`)
-  - 再試験の結果(レベル別: 実施日 / 環境 / 実効レンダラ / pass・fail・blocked 件数): 単体(絞り込み)2026-11-15 / ローカル vitest / — / 対象 21 件 pass・0 fail・0 blocked(物理と model-physics.service の 12 ファイル 503 件 pass。drop・contact・sweep の分岐 100)。全件回帰・機能試験は未実施(フェーズ 7)
-  - 実施しなかった範囲(対象外・blocked の原因別内訳)とその理由(無ければ「なし」):
+  - 再試験の結果(レベル別: 実施日 / 環境 / 実効レンダラ / pass・fail・blocked 件数): 単体(絞り込み)2026-11-15 / ローカル vitest / — / 対象 21 件 pass・0 fail・0 blocked(物理と model-physics.service の 12 ファイル 503 件 pass。drop・contact・sweep の分岐 100)。全件回帰・機能試験は未実施(フェーズ 7) / 単体(全件回帰)2026-11-21 / ローカル vitest(three 0.187.0、main の取り込み後)/ — / 503 ファイル 7,628 件: pass 7,624・fail 4・blocked 0。fail の内訳: UT-6864・UT-7486(スペースクリアの案内文が mmview2 の置く面の向きの機能の後の文と違う。todo の 20261115-site-vantage-hide-volume-place-by-normal で取り込む)、UT-2394・UT-2784(`npm run test:inference` が作る `inference/tests/out/*.ifc` が手元に無い。このタスクと無関係)。typecheck 通過。
+  - 実施しなかった範囲(対象外・blocked の原因別内訳)とその理由(無ければ「なし」): 機能試験(E2E)はこのタスクでは流していない(実物レビューの合格で代えた。2026-11-21 ユーザー判断。SiteVantage は主なケースの E2E を後でまとめて流す方針)。
 - ドキュメント量: `lint_docs.py` の結果(error 0)/ 機能フォルダの増分(KB)と、増えた理由:
-- 積み残し・派生タスク:
+- 積み残し・派生タスク: このタスクの機能試験(E2E)の実施。案内文の 2 件(UT-6864・UT-7486)は place-by-normal のタスクで取り込む。
 - **中断と再開のメモ(2026-11-15、コンテナのリビルドのため中断)**: フェーズ 1〜4 は済み(機能設計・詳細設計・機能試験 FT-4795〜FT-4799・単体試験 UT-7027〜7031 の修正と UT-7700〜UT-7711 の新設、結果ファイルの untested 化まで)。フェーズ 5 の実装の途中で実装者を止めた。作業ツリーに途中の変更がある: `site-vantage/src/renderer/physics/{contact,drop,physics-constants,sweep}.ts`・`services/model-physics.service.ts`、`site-vantage/test/renderer/physics/{contact,drop,physics-fakes,sweep}.test.ts`・`services/model-physics.service.test.ts`、`site-vantage/e2e/fake-ivion/dollhouse-room.ts`(見本「足元棟」)・`e2e/physics-helpers.ts`。E2E の spec(FT-4795〜FT-4799)は未着手と見られる。再開時は実装者に「途中の差分(`git diff -- site-vantage`)を読み、詳細設計どおりか確かめてから続きを実装する」として委譲し直す(UT-7700〜UT-7711 の `implemented` はまだ false)。
 - **並行で進めていたタスク(同じ日)**: 20261115-site-vantage-project-explorer-selection-sync・20261115-site-vantage-view-lock-mmview2-parity・20261115-site-vantage-hide-volume-orientation も doing。ID の割り当ては各タスクの「壁打ちで合意したこと」にある(重ならないよう帯を分けた)。共有のファイル(結果 yml・`test-*.yml` の meta.parts・INDEX.md)はオーケストレータだけが書く。

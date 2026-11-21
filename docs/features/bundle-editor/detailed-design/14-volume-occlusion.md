@@ -85,6 +85,6 @@ ON / OFF は `CloudSettings.edl`(signal。既定 `EDL_DEFAULT` = OFF、`setEdl(o
 - エッジの強調が OFF の間、写す段の材質は色をそのまま写すもの(`COPY_FRAGMENT_SHADER`。`depthTest`・`depthWrite` 偽)。ON でも、問いが偽か層が無ければ 1 で描くだけで、陰は掛からない(点群表示の間だけ掛かる)。アプリは起動時に必ず編集をつなぐので、点群表示では層がある。
 - 正距円筒の表示は差し替え口の描き方のままで、ここを通らない。パノラマ表示と正距円筒の表示の描き方は変わらない。
 - 点群表示では、編集の層はクロップの箱とマーカーより後に描く(2 で描いたものの上に 5 で重ねる)。
-- WebGL2 の深度テクスチャを使う(three 0.186 は WebGL2 だけで動く)。devcontainer の SwiftShader でも動く。
+- WebGL2 の深度テクスチャを使う(three 0.187 は WebGL2 だけで動く)。devcontainer の SwiftShader でも動く。
 - `Viewport` は `CloudSettings.edl` が変わるたびに `ViewController.refreshEdl` を呼ぶ(点群の選び直しはしない)。
 - `ViewController` は編集をつなぐとき(`attachEdit`)に透視の `EditLayer` と `() => nav.mode() === 'cloud'` を渡し、片付けで null を渡す。表示の切り替えのたびに渡し直さない(問いを描くたびに見るので、点群 → パノラマのフェードの間も、モードが変わった次の描画から 1 に移る)。

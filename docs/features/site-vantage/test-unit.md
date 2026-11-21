@@ -79,6 +79,6 @@ updated: 2026-11-15
 
 結果の正は [`test-unit-results.yml`](test-unit-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-16(タスク [20261115-site-vantage-hide-volume-orientation](../../tasks/doing/20261115-site-vantage-hide-volume-orientation.md))。UT-8630〜8649 ほか計 97 件を実施(絞り込みの回)
+- 最終実施: 2026-11-16(タスク [20261115-site-vantage-hide-volume-orientation](../../tasks/done/20261115-site-vantage-hide-volume-orientation.md))。UT-8630〜8649 ほか計 97 件を実施(絞り込みの回)
 - 合否集計: pass 96 / fail 1(UT-7486)/ blocked 0。既存 UT-6864 も fail に戻した(両方 mmview2 の beforePlace・placed の文の差で本タスク外)。全体の実行は未実施
 - 注記: hide-volume・hide-volume-pose・session・fill は分岐 100、handles 96.0(264/275)。このタスクの差分内の未到達は handles の `if (offset !== null)` の偽 1 か所

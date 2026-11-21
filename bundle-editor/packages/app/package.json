@@ -23,7 +23,7 @@
     "@bundle-editor/core": "0.1.0",
     "@jsverse/transloco": "8.4.0",
     "rxjs": "7.8.2",
-    "three": "0.186.1",
+    "three": "0.187.0",
     "tslib": "2.8.1"
   },
   "devDependencies": {
@@ -31,7 +31,7 @@
     "@angular/cli": "22.2.1",
     "@angular/compiler-cli": "22.2.1",
     "@playwright/test": "1.64.1",
-    "@types/three": "0.186.0",
+    "@types/three": "0.187.0",
     "7zip-bin": "5.2.0",
     "electron": "44.7.2",
     "electron-builder": "26.17.0",
