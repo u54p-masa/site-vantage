@@ -174,21 +174,58 @@ export interface WideCollect extends CloudAbove {
 }
 
 /**
- * 点群の当たりに数えない足元の領域(I の軸に沿った箱。§65.9 の skip)。xy は代表点(bitmap は中心)、z は支持の高さ(points は z、bitmap は球の頂。§65.10 の鍵と同じ)で見て、
- * z は下の境を含めず上を含む。支持に選ばなかった足元のまばらな点(支持より上で、置いた底 + 段差の高さ以内)を、置いた直後と持ち上げの当たりにしないために使う(§65.10 の 6)。
+ * 当たりが残る水平の移動の相手の層の帯(§65.21.1)。箱の中にあり、かつ深さ (点の xy − origin)·dir が (min, max] の点だけを数えない。
+ * 深さは倍精度で比べ、bitmap はボクセルの中心の xy で測る。
+ */
+export interface CloudSkipBand {
+  readonly origin: readonly [number, number];
+  readonly dir: readonly [number, number];
+  readonly min: number;
+  readonly max: number;
+}
+
+/**
+ * 点群の当たりに数えない領域(I の軸に沿った箱。§65.9 の skip)。xy は代表点(bitmap は中心)、z は支持の高さ(points は z、bitmap は球の頂。§65.10 の鍵と同じ)で見て、
+ * z は下の境を含めず上を含む。xy の境は含み、±Infinity でもよい。支持に置かれた位置の判定で接地の除外範囲(作り方は groundSkip。§65.20)を当たりにしないために使う。
+ * band があれば、箱の中のうち深さがその帯にある点だけを数えない(§65.21)。
  */
 export interface CloudSkip {
   readonly min: Vec3;
   readonly max: Vec3;
+  readonly band?: CloudSkipBand;
 }
+
+const inBand = (b: CloudSkipBand | undefined, x: number, y: number): boolean => {
+  if (b === undefined) return true;
+  const depth = (x - b.origin[0]) * b.dir[0] + (y - b.origin[1]) * b.dir[1];
+  return depth > b.min && depth <= b.max;
+};
 
 const skipped = (skip: CloudSkip | undefined, x: number, y: number, z: number, h: number): boolean => {
   if (skip === undefined) return false;
   // points(h 0)は単精度の代表点と比べるので境を単精度へ丸め(forEachPointInBox と同じ)、bitmap は球の頂(中心 + h√3)を倍精度で比べる。
   const r = h === 0 ? Math.fround : (v: number): number => v;
   const top = h === 0 ? z : z + h * Math.sqrt(3);
-  return x >= r(skip.min[0]) && x <= r(skip.max[0]) && y >= r(skip.min[1]) && y <= r(skip.max[1]) && top > r(skip.min[2]) && top <= r(skip.max[2]);
+  return x >= r(skip.min[0]) && x <= r(skip.max[0]) && y >= r(skip.min[1]) && y <= r(skip.max[1]) && top > r(skip.min[2]) && top <= r(skip.max[2]) && inBand(skip.band, x, y);
 };
+
+/** 今の位置を決めた支持(§65.20.1)。支持に置かれていない位置は null で表す。 */
+export interface GroundRef {
+  /** 支持の高さ(I の z。supportKeys の鍵と同じ物差し)。 */
+  readonly support: number;
+}
+
+/**
+ * 接地の除外範囲(§65.20.1)。判定する姿勢の外接箱 bounds の xy を各辺クリアランスだけ広げた範囲で、z は支持の高さより上(ちょうどを含まない)から
+ * 支持の高さ + 段差の高さまで(ちょうどを含む)。底を読まないので、範囲の高さは判定する姿勢に依らない。境は倍精度のまま作り、単精度への丸めは judgeContact の比べに任せる。
+ */
+export function groundSkip(ground: GroundRef, bounds: Box3, settings: { readonly clearance: number; readonly stepHeight: number }): CloudSkip {
+  const c = settings.clearance;
+  return {
+    min: [bounds.min[0] - c, bounds.min[1] - c, ground.support],
+    max: [bounds.max[0] + c, bounds.max[1] + c, ground.support + settings.stepHeight],
+  };
+}
 
 /** 1 つの姿勢の当たり(詳細設計 §65.9)。skip があれば、その領域の点群の代表点を当たりに数えない(縁とモデルには効かない)。 */
 export function judgeContact(index: OccupancyIndex, shape: ShapePort, pose: ShapePose, others: readonly ContactModel[], settings: ContactSettings, collectMode: ContactCollect, contactsMax: number = PHYSICS_CONTACTS_MAX, wide?: WideCollect, skip?: CloudSkip): ContactResult {

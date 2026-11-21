@@ -35,22 +35,29 @@ export const DOLLHOUSE_SLANT_ENDS: readonly [Vec3, Vec3] = [[4, 8, 0], [12, 0, 0
 const SLANT_STEP = 0.02;
 
 /**
- * 足元棟(簡易物理の支持面の走査と足元の点の見本。FT-4796・FT-4797)。部屋は同じで、床のばらつき・ケーブル・段差より高い出っ張り・細いダクト・柱を足す
- * (機能試験仕様 §2.13。足した点は橙・法線 +z・間隔 2 cm。床のばらつきは床の点(5 cm 格子)のうち格子の番号の和が奇数のものを上げる)。
+ * 足元棟(簡易物理の支持面の走査と足元の点の見本。FT-4796・FT-4797・FT-4841・FT-4842)。部屋は同じで、床のばらつき・ケーブル・壁際のケーブル・段差より高い出っ張り・細いダクト・柱を足す
+ * (機能試験仕様 §2.13。足した点は橙・法線 +z。横の 1 列(ケーブル・壁際のケーブル・ダクト)は間隔 5 cm、縦の 1 列(出っ張り・柱)は間隔 2 cm。床のばらつきは床の点(5 cm 格子)のうち格子の番号の和が奇数のものを上げる)。
  */
 export const DOLLHOUSE_FOOT_SITE_ID = 153;
 export const DOLLHOUSE_FOOT_SITE_NAME = '足元棟';
 export const DOLLHOUSE_FOOT_DATASET_ID = 85;
 /** 足した点の色(壁・床・屋根・仕切りのどれとも違う橙)。 */
 export const DOLLHOUSE_FOOT_COLOR: Rgb = [240, 150, 40];
-/** 足した点の間隔(m)。 */
+/** 縦の 1 列(出っ張り・柱)の点の間隔(m)。 */
 const FOOT_STEP = 0.02;
+/**
+ * 横の 1 列(ケーブル・壁際のケーブル・ダクト)の点の間隔(m)。1 m の立方体の足元は高さマップの格子の数の上限 4096 で 64 × 64 の柱になり、支持に要る柱は既定の割合 1 % で 41 本。
+ * 2 cm おきでは 1 m に 51 本の柱が鍵を持って 1 列だけで支持になるので、5 cm おき(21 本)にして 1 列では支持にならないようにする(FT-4796・FT-4797・FT-4841・FT-4842 の前提)。
+ */
+const FOOT_LINE_STEP = 0.05;
 /** 足元棟の足すもの(サイト座標。データセット座標はここから (50, 60, 0) を引く)。 */
 export const DOLLHOUSE_FOOT = {
   /** 床のばらつき: 中心と一辺(m)と上げる高さ(m)。 */
   rough: { center: [53, 62], size: 1.4, z: 0.01 },
   /** ケーブル: y・x の範囲・z。 */
   cable: { y: 62.2, x: [52.4, 53.6], z: 0.02 },
+  /** 壁際のケーブル(−y の壁に沿う): y・x の範囲・z。 */
+  wallCable: { y: 60.2, x: [56.4, 57.6], z: 0.02 },
   /** 段差より高い出っ張り: xy・z の上端(z 0 から)。 */
   bump: { at: [56.3, 62.3], top: 0.1 },
   /** 細いダクト: y・x の範囲・z。 */
@@ -116,11 +123,12 @@ function roomScene(roof = false, slant = false, foot = false): { readonly points
       colors.push(to16(DOLLHOUSE_FOOT_COLOR));
       normals.push([0, 0, 1]);
     };
-    /** a から b まで FOOT_STEP おき(両端を含む)。 */
-    const span = (a: number, b: number): number[] => Array.from({ length: Math.floor((b - a) / FOOT_STEP + 1e-9) + 1 }, (_, i) => Math.round((a + i * FOOT_STEP) * 1e6) / 1e6);
-    for (const x of span(F.cable.x[0], F.cable.x[1])) add([x, F.cable.y, F.cable.z]);
+    /** a から b まで step(既定 FOOT_STEP)おき(両端を含む)。 */
+    const span = (a: number, b: number, step = FOOT_STEP): number[] => Array.from({ length: Math.floor((b - a) / step + 1e-9) + 1 }, (_, i) => Math.round((a + i * step) * 1e6) / 1e6);
+    for (const x of span(F.cable.x[0], F.cable.x[1], FOOT_LINE_STEP)) add([x, F.cable.y, F.cable.z]);
+    for (const x of span(F.wallCable.x[0], F.wallCable.x[1], FOOT_LINE_STEP)) add([x, F.wallCable.y, F.wallCable.z]);
     for (const z of span(0, F.bump.top)) add([F.bump.at[0], F.bump.at[1], z]);
-    for (const x of span(F.duct.x[0], F.duct.x[1])) add([x, F.duct.y, F.duct.z]);
+    for (const x of span(F.duct.x[0], F.duct.x[1], FOOT_LINE_STEP)) add([x, F.duct.y, F.duct.z]);
     for (const [x, y] of [...F.pillars.two, ...F.pillars.three]) for (const z of span(0, F.pillars.top)) add([x, y, z]);
   }
   return { points, colors, normals };
@@ -147,7 +155,7 @@ export function dollhouseSlantSite(): SiteDef {
   return roomSite(false, true);
 }
 
-/** 足元棟の見本のサイト(FT-4796・FT-4797。サイト座標は同じく (50, 60, 0) を足した位置)。 */
+/** 足元棟の見本のサイト(FT-4796・FT-4797・FT-4841・FT-4842。サイト座標は同じく (50, 60, 0) を足した位置)。 */
 export function dollhouseFootSite(): SiteDef {
   return roomSite(false, false, true);
 }

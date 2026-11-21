@@ -89,16 +89,19 @@ export async function setCropGizmo(page: Page, on: boolean, prefix = ''): Promis
 
 /** 帯の「視点の操作」のボタン(view-ops。副ペインは pane-<位置>-view-ops。右クリックのメニュー view-menu とは別の名前。2026-11-08 に改名)。 */
 export const viewMenuButton = (page: Page, prefix = ''): Locator => page.getByTestId(`${prefix}view-ops`);
-const viewOpsPanel = (page: Page, prefix: string): Locator => page.getByTestId(`${prefix}view-ops-panel`);
+/** パネル: プライマリはフローティング(view-ops-floating。2026-11-15 のビューの固定で移設)、副ペインはポップオーバー(pane-<位置>-view-ops-panel)。 */
+const viewOpsPanel = (page: Page, prefix: string): Locator => page.getByTestId(prefix === '' ? 'view-ops-floating' : `${prefix}view-ops-panel`);
+/** 開いているかの属性: プライマリのボタンは aria-pressed、副ペインのボタンは aria-expanded。 */
+const openAttr = (prefix: string): string => (prefix === '' ? 'aria-pressed' : 'aria-expanded');
 
-/** 「視点の操作」のパネルを開く(クリックで固定して開く)。開いていれば何もしない。パネルを返す。 */
+/** 「視点の操作」のパネルを開く(プライマリはフローティングを出し、副ペインはクリックで固定して開く)。開いていれば何もしない。パネルを返す。 */
 export async function openViewMenu(page: Page, prefix = ''): Promise<Locator> {
   const button = viewMenuButton(page, prefix);
   await expect(button).toBeVisible({ timeout: WAIT_MS });
   const panel = viewOpsPanel(page, prefix);
   // クリックで固定して開く(ホバーで開いていたら固定に替わるだけ)。描き直しを待ってから読み、閉じていれば押し直す。
   await expect(async () => {
-    if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+    if ((await button.getAttribute(openAttr(prefix))) !== 'true') await button.click();
     await expect(panel).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: WAIT_MS });
   return panel;
@@ -108,7 +111,7 @@ export async function openViewMenu(page: Page, prefix = ''): Promise<Locator> {
 export async function closeViewMenu(page: Page, prefix = ''): Promise<void> {
   const panel = viewOpsPanel(page, prefix);
   if ((await panel.count()) === 0) return;
-  // クリックで固定して開いたパネルは、ボタンをもう一度押すと閉じる(Escape は計測などの道具にも届くので使わない)。
+  // ボタンをもう一度押すと閉じる(プライマリはフローティングを引っ込め、副ペインは固定を解く。Escape は計測などの道具にも届くので使わない)。
   await viewMenuButton(page, prefix).click();
   await expect(panel).toHaveCount(0, { timeout: WAIT_MS });
 }

@@ -1,7 +1,8 @@
 // 1 つの姿勢の当たりの判定(詳細設計 §65.9。単体試験仕様 test-unit/model-physics.yml)。偽の ShapePort と手で並べた代表点の索引で試す。
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
-import { type CloudSkip, type ContactCollect, judgeContact, type ContactSettings } from '../../../src/renderer/physics/contact.ts';
+import { type CloudSkip, type ContactCollect, groundSkip, judgeContact, type ContactSettings } from '../../../src/renderer/physics/contact.ts';
+import type { CropBox } from '../../../src/shared/crop.ts';
 import { columnTop, rangeOutwardNormal } from '../../../src/renderer/physics/occupancy-index.ts';
 import { FLOOR, FakeShape, ID, SETTINGS, bitmapOf, makeIndex, modelM, other, plane, toI, wallX } from './physics-fakes.ts';
 
@@ -357,4 +358,113 @@ describe('UT-7715 judgeContact の collect {below} で below より近い点が�
   it('c. (0.26, 0, 0.05)・skip ありは当たり・種類 cloud・nearest 0.005', () => {
     expect(one([0.26, 0, 0.05], SKIP)).toMatchObject({ hit: true, kind: 'cloud', nearest: 0.005 });
   });
+});
+
+// ---- 接地の除外範囲と帯(単体試験仕様 test-unit/model-physics-6.yml) ----
+
+/** 中心 z 0 の箱(I とサイトの座標が同じになる)。 */
+const BOX0: CropBox = { center: [0, 0, 0], size: [10, 10, 4], yaw: 0 };
+const atI = (p: Vec3) => ({ position: p, quaternion: ID });
+const STEP = { clearance: SETTINGS.clearance, stepHeight: SETTINGS.stepHeight };
+
+describe('UT-7717 groundSkip は xy を外接箱の各辺 clearance 広げ、z を (support, support + stepHeight] にし、範囲の高さは判定する姿勢に依らず、境を倍精度のまま返す', () => {
+  const M = modelM();
+  const b02 = M.bounds(atI([0, 0, 0.02]));
+  const near = (v: Vec3, e: Vec3) => e.forEach((x, a) => expect(v[a]).toBeCloseTo(x, 12));
+  it('a. {support: 0} と z 0.02 の M は xy [−0.27, 0.27]²・z の下 0・上 0.10', () => {
+    const k = groundSkip({ support: 0 }, b02, STEP);
+    near(k.min, [-0.27, -0.27, 0]);
+    near(k.max, [0.27, 0.27, 0.1]);
+  });
+  it('b. z 0.3 の M でも z は a と同じ', () => {
+    const k = groundSkip({ support: 0 }, M.bounds(atI([0, 0, 0.3])), STEP);
+    expect([k.min[2], k.max[2]]).toEqual([0, 0.1]);
+  });
+  it('c. clearance 0.05 は xy [−0.30, 0.30]²・z は a のまま', () => {
+    const k = groundSkip({ support: 0 }, b02, { ...STEP, clearance: 0.05 });
+    near(k.min, [-0.3, -0.3, 0]);
+    near(k.max, [0.3, 0.3, 0.1]);
+  });
+  it('d. stepHeight 0 は z の下と上がどちらも 0', () => {
+    const k = groundSkip({ support: 0 }, b02, { ...STEP, stepHeight: 0 });
+    expect([k.min[2], k.max[2]]).toEqual([0, 0]);
+  });
+  it('e. {support: 0.1} の上は倍精度の 0.1 + 0.1(単精度へ丸めない)', () => {
+    const k = groundSkip({ support: 0.1 }, b02, STEP);
+    expect(k.min[2]).toBe(0.1);
+    expect(k.max[2]).toBe(0.1 + 0.1);
+    expect(k.max[2]).not.toBe(Math.fround(0.2));
+  });
+});
+
+describe('UT-7718 接地の除外範囲を渡した judgeContact(points)は、支持ちょうどの点を数え、支持より上〜支持 + stepHeight ちょうどの点を数えず、上の境は単精度へ丸めて比べる', () => {
+  const M = atI([0, 0, 0.005]);
+  const one = (p: Vec3, step = STEP, support = 0, pose = M) => {
+    const shape = modelM();
+    return judgeContact(makeIndex([p], BOX0), shape, pose, [], S, true, undefined, undefined, groundSkip({ support }, shape.bounds(pose), step)).hit;
+  };
+  it('a. (0.26, 0, 0) は当たり(支持ちょうどは数える)', () => expect(one([0.26, 0, 0])).toBe(true));
+  it('b. (0.26, 0, 0.0001) は当たり無し', () => expect(one([0.26, 0, 0.0001])).toBe(false));
+  it('c. (0.26, 0, 0.10) は当たり無し(上の境を含む)', () => expect(one([0.26, 0, 0.1])).toBe(false));
+  it('d. (0.26, 0, 0.1001) は当たり', () => expect(one([0.26, 0, 0.1001])).toBe(true));
+  it('e. b を stepHeight 0 の範囲では当たり(範囲が空)', () => expect(one([0.26, 0, 0.0001], { ...STEP, stepHeight: 0 })).toBe(true));
+  it('f. 支持 fround(0.1)・M (0, 0, fround(0.1) + 0.02) の (0.26, 0, fround(0.2)) は当たり無し(上の境 fround(0.1) + 0.1 を単精度へ丸めると fround(0.2))', () => {
+    const s1 = Math.fround(0.1);
+    expect(s1 + 0.1).not.toBe(Math.fround(0.2));
+    expect(Math.fround(s1 + 0.1)).toBe(Math.fround(0.2));
+    const pose = atI([0, 0, s1 + 0.02]);
+    expect(judgeContact(makeIndex([[0.26, 0, Math.fround(0.2)]], BOX0), modelM(), pose, [], S, true).hit).toBe(true);
+    expect(one([0.26, 0, Math.fround(0.2)], STEP, s1, pose)).toBe(false);
+  });
+});
+
+describe('UT-7719 接地の除外範囲を渡した judgeContact(bitmap)は、ボクセルの z を中心でなく球の頂で比べる', () => {
+  const h = 0.025;
+  const M = atI([0, 0, 0.005]);
+  const { index, centers } = bitmapOf([[0.225, 0, 0.025]]);
+  const c = centers[0]!;
+  const t = c[2] + h * Math.sqrt(3);
+  const hit = (support: number, idx = index) => {
+    const shape = modelM();
+    return judgeContact(idx, shape, M, [], S, true, undefined, undefined, groundSkip({ support }, shape.bounds(M), STEP)).hit;
+  };
+  /** 上の境 support + 0.1 がちょうど t になる support。 */
+  let topT = t - 0.1;
+  while (topT + 0.1 > t) topT -= Number.EPSILON;
+  while (topT + 0.1 < t) topT += Number.EPSILON / 4;
+  it('ボクセルの中心は (0.225, 0.025, 0.025)(範囲の xy の中)で、範囲が無ければ当たり', () => {
+    c.forEach((v, a) => expect(v).toBeCloseTo([0.225, 0.025, 0.025][a]!, 9));
+    expect(judgeContact(index, modelM(), M, [], S, true).hit).toBe(true);
+    expect(topT + 0.1).toBe(t);
+  });
+  it('a. 支持 t は当たり(支持ちょうど)', () => expect(hit(t)).toBe(true));
+  it('b. 支持 t − 1e-6 は当たり無し', () => expect(hit(t - 1e-6)).toBe(false));
+  it('c. 上の境が t ちょうどは当たり無し', () => expect(hit(topT)).toBe(false));
+  it('d. c − 1e-6 は当たり', () => expect(hit(topT - 1e-6)).toBe(true));
+  it('e. 支持 0 で、中心 (0.225, 0.025, 0.075)(中心は範囲の中、頂は 0.10 の上)のボクセルは当たり', () => {
+    const other = bitmapOf([[0.225, 0, 0.07]]);
+    const cz = other.centers[0]![2];
+    expect(cz).toBeLessThanOrEqual(0.1);
+    expect(cz + h * Math.sqrt(3)).toBeGreaterThan(0.1);
+    expect(hit(0, other.index)).toBe(true);
+  });
+});
+
+describe('UT-7720 CloudSkip.band は箱の中で深さ (点の xy − origin)·dir が (min, max] の点だけを数えず、bitmap は中心の xy で測り、band の無い skip は箱だけで除く', () => {
+  const M = atI([0, 0, 0.02]);
+  const band = (origin: number) => ({ origin: [origin, 0] as const, dir: [1, 0] as const, min: -1 / 256, max: 1 / 256 });
+  const skipOf = (z0 = -1, withBand = true, origin = 0.2578125): CloudSkip => ({ min: [-Infinity, -Infinity, z0], max: [Infinity, Infinity, 1], ...(withBand ? { band: band(origin) } : {}) });
+  const one = (x: number, skip: CloudSkip = skipOf()) => judgeContact(makeIndex([[x, 0, 0.3]], BOX0), modelM(), M, [], S, true, undefined, undefined, skip).hit;
+  it('a. 深さ min ちょうどの x 0.25390625 は当たり', () => expect(one(0.25390625)).toBe(true));
+  it('b. x 0.2548828125 は当たり無し', () => expect(one(0.2548828125)).toBe(false));
+  it('c. 深さ max ちょうどの x 0.26171875 は当たり無し', () => expect(one(0.26171875)).toBe(false));
+  it('d. x 0.2626953125 は当たり', () => expect(one(0.2626953125)).toBe(true));
+  it('e. c を skip の z (0.5, 1] にすると当たり(箱の外)', () => expect(one(0.26171875, skipOf(0.5))).toBe(true));
+  it('f. bitmap は中心の xy で測るので、球が帯から出ても中心が帯の中なら当たり無し', () => {
+    const { index, centers } = bitmapOf([[0.275, 0, 0.3]]);
+    const c = centers[0]!;
+    expect(judgeContact(index, modelM(), M, [], S, true).hit).toBe(true);
+    expect(judgeContact(index, modelM(), M, [], S, true, undefined, undefined, skipOf(-1, true, c[0])).hit).toBe(false);
+  });
+  it('g. band を外した skip では a の点も当たり無し(箱だけで除く)', () => expect(one(0.25390625, skipOf(-1, false))).toBe(false));
 });

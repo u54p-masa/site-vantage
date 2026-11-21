@@ -3,20 +3,20 @@ import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../../src/shared/crop.ts';
-import { DEFAULT_PHYSICS_VOXEL, type PhysicsIndexKey, type PhysicsKeyCloud } from '../../../src/shared/model-physics.ts';
+import { DEFAULT_MODEL_PHYSICS, DEFAULT_PHYSICS_VOXEL, type PhysicsIndexKey, type PhysicsKeyCloud } from '../../../src/shared/model-physics.ts';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import type { IndexRunInput, IndexRunOutcome, IndexRunProgress } from '../../../src/renderer/physics/index-run.ts';
 import type { OccupancyIndex } from '../../../src/renderer/physics/occupancy-index.ts';
 import { ModelPhysicsService, type PhysicsLayerPort, type PhysicsRow } from '../../../src/renderer/services/model-physics.service.ts';
 import { mergeSettings } from '../../../src/renderer/services/settings.service.ts';
-import { startContactRule } from '../../../src/renderer/physics/sweep.ts';
+import { startContactRule, sweepMove } from '../../../src/renderer/physics/sweep.ts';
 import type { HideShape } from '../../../src/renderer/view/hide-volume.ts';
-import { BOX, FLOOR, FakeShape, ID, makeIndex, modelM, wallX } from '../physics/physics-fakes.ts';
+import { BOX, FLOOR, FakeShape, ID, makeIndex, modelM, plane, wallX } from '../physics/physics-fakes.ts';
 
-// 規則 B を作った回数を数えるため、startContactRule を本物へ素通しする spy に包む(UT-7710・UT-7711)。
+// 規則 B を作った回数と、startContactRule・sweepMove に渡る接地を見るため、本物へ素通しする spy に包む(UT-7710・UT-7711・UT-7733〜UT-7739)。
 vi.mock('../../../src/renderer/physics/sweep.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../src/renderer/physics/sweep.ts')>();
-  return { ...actual, startContactRule: vi.fn(actual.startContactRule) };
+  return { ...actual, startContactRule: vi.fn(actual.startContactRule), sweepMove: vi.fn(actual.sweepMove) };
 });
 
 const CLOUD: PhysicsKeyCloud = { datasetId: 1, points: 10, boundingBox: { min: [0, 0, 0], max: [1, 1, 1] }, firstChunkSize: 22, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], visibilityFirstChunkSize: null };
@@ -71,9 +71,10 @@ function harness(options: { settled?: CropBox | null; cached?: OccupancyIndex | 
     setPhysicsContacts: (_o, p) => void contacts.push(p),
   };
   const shapes = new Map<string, FakeShape>();
-  const buildShape = vi.fn((id: string): FakeShape | null => {
+  const buildShape = vi.fn((id: string, scale: Vec3 = [1, 1, 1]): FakeShape | null => {
     if (flags.buildNull) return null;
-    const s = modelM();
+    // M(x・y [−0.25, 0.25]・z [0, 0.5])に尺度を当てた形(尺度 1 なら modelM と同じ)。
+    const s = scale.every((v) => v === 1) ? modelM() : new FakeShape([{ min: [-0.25 * scale[0], -0.25 * scale[1], 0], max: [0.25 * scale[0], 0.25 * scale[1], 0.5 * scale[2]] }]);
     shapes.set(id, s);
     return s;
   });
@@ -909,5 +910,363 @@ describe('UT-7711 規則 B を作り直すかの分岐: 持っていない・索
     expect(rules).toHaveBeenCalledTimes(1);
     step(h);
     expect(rules).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ---- 接地の控え(単体試験仕様 test-unit/model-physics-6.yml) ----
+
+const rulesG = vi.mocked(startContactRule);
+const sweepsG = vi.mocked(sweepMove);
+/** 床の上向きの手がかり。 */
+const FLOOR_HINT = { point: [0, 0, 0] as Vec3, source: 'cloud' as const, normal: [0, 0, 1] as Vec3, view: [0, 0, -1] as Vec3 };
+/** 床と x 0.5 より先の上面 0.08 の段(上面と縦の面の点)。 */
+const STEP_PTS: Vec3[] = [...FLOOR.filter((p) => p[0] < 0.5), ...plane(0.5, 3, -2, 2, 0.08), ...wallX(0.5, -2, 2, 0, 0.08 - 1e-9, 0.04)];
+/** 床と、A の側面の外 0.01・支持 + stepHeight 以下の低い点。 */
+const LOW_PTS: Vec3[] = [...FLOOR, [0.26, 0, 0.05]];
+
+type H = ReturnType<typeof harness>;
+/** 返した姿勢を外側へ set する(コントローラの代わり)。 */
+const apply = (h: H, id: string, r: { readonly position: Vec3 | null; readonly quaternion: readonly [number, number, number, number] | null } | null): void => {
+  const p = h.poses.get(id)!;
+  h.poses.set(id, { position: r?.position ?? p.position, quaternion: r?.quaternion ?? p.quaternion, scale: p.scale });
+};
+/** 最後の startContactRule の接地のサイトの z(null は接地なし)。 */
+const lastRuleGround = (origin = 1): number | null => {
+  const g = rulesG.mock.calls.at(-1)![2];
+  return g === undefined || g === null ? null : g.support + origin;
+};
+/** dragBegin(X) して、startContactRule に渡った接地のサイトの z を読む。 */
+const beginGround = (h: H, origin = 1): number | null => {
+  rulesG.mockClear();
+  h.service.dragBegin('A', 'x');
+  expect(rulesG).toHaveBeenCalledTimes(1);
+  const g = lastRuleGround(origin);
+  h.service.dragEnd('A', false);
+  return g;
+};
+/** 共通の場面の設定(v 0.05・クリアランス 0.02・stepHeight 0.10・bottomSpacing 0.05・supportRatio 0.30)で ready にし、A を start に置く。 */
+const setup = async (points: readonly Vec3[], start: Vec3 = [0, 0, 0.5]) => {
+  const h = harness({ points });
+  h.settings.update((s) => ({ ...s, modelPhysics: { ...DEFAULT_MODEL_PHYSICS, stepHeight: 0.1, bottomSpacing: 0.05, supportRatio: 0.3 }, physicsVoxels: [{ instanceId: 'i1', siteId: 7, voxel: 0.05 }] }));
+  await h.ready();
+  h.poses.set('A', { position: start, quaternion: ID, scale: [1, 1, 1] });
+  return h;
+};
+/** 床の手がかりで dropAt して返した姿勢を set する。 */
+const dropped = async (points: readonly Vec3[]) => {
+  const h = await setup(points);
+  apply(h, 'A', h.service.dropAt('A', FLOOR_HINT));
+  return h;
+};
+/** 箱を z だけ 0.5 上げて作り直す(索引の原点の z が 1.5 になる)。 */
+const raiseBox = async (h: H) => {
+  const raised: CropBox = { ...BOX, center: [0, 0, 1.5] };
+  h.settled.set(raised);
+  h.box.set(raised);
+  h.service.refresh();
+  await flush();
+  await h.finish();
+};
+
+describe('UT-7733 サービスの #drop は support なら返す位置と ctx.pose の四元数で接地を控え、fallback・outside なら控えを捨てる', () => {
+  const FLOOR2 = plane(-3, 2, -3, 3, 0);
+  it('a. 床の手がかりで dropAt すると {support: 0}', async () => {
+    const h = await dropped(FLOOR2);
+    expect(beginGround(h)).toBeCloseTo(0, 9);
+  });
+  it('b. a の後に M を (3, 0, 0.5) へ set して settle(fallback)すると null', async () => {
+    const h = await dropped(FLOOR2);
+    // 相手 B(3, 0)を避けて、床の無い (3, 1) へ置く。
+    h.poses.set('A', { position: [3, 1, 0.5], quaternion: ID, scale: [1, 1, 1] });
+    const r = h.service.settle('A');
+    expect(r?.kind).toBeNull();
+    apply(h, 'A', r);
+    expect(beginGround(h)).toBeNull();
+  });
+  it('c. a の後に範囲の外の手がかりで dropAt すると null', async () => {
+    const h = await dropped(FLOOR2);
+    apply(h, 'A', h.service.dropAt('A', { ...FLOOR_HINT, point: [0, 0, 3.5] }));
+    expect(beginGround(h)).toBeNull();
+  });
+  it('d. Z まわりに回した M を settle すると {support: 0}', async () => {
+    const h = await setup(FLOOR2);
+    h.poses.set('A', { position: [0, 0, 0.5], quaternion: [0, 0, Math.sin(Math.PI / 12), Math.cos(Math.PI / 12)], scale: [1, 1, 1] });
+    apply(h, 'A', h.service.settle('A'));
+    expect(beginGround(h)).toBeCloseTo(0, 9);
+  });
+  it('UT-7733 分岐: direction が down でない settle(unsupported)も控えを捨てる', async () => {
+    const h = await dropped(FLOOR2);
+    h.service.setSetting({ direction: 'up' });
+    apply(h, 'A', h.service.settle('A'));
+    h.service.setSetting({ direction: 'down' });
+    expect(beginGround(h)).toBeNull();
+  });
+});
+
+describe('UT-7734 接地の控えは外側の位置か四元数が完全一致でなければ捨てて null を返し、尺度は比べず、I へは今の索引の原点で直す', () => {
+  it('a. 何も変えなければ {support: 0}', async () => {
+    const h = await dropped(FLOOR);
+    expect(beginGround(h)).toBeCloseTo(0, 9);
+  });
+  it('b. x を +1e-9 だけ set すると null、続けて元の位置へ戻しても null(一度捨てた控えは戻らない)', async () => {
+    const h = await dropped(FLOOR);
+    const p = h.poses.get('A')!;
+    h.poses.set('A', { ...p, position: [p.position[0] + 1e-9, p.position[1], p.position[2]] });
+    expect(beginGround(h)).toBeNull();
+    h.poses.set('A', p);
+    expect(beginGround(h)).toBeNull();
+  });
+  it('c. 四元数を Z まわり 1e-6 rad 回すと null', async () => {
+    const h = await dropped(FLOOR);
+    const p = h.poses.get('A')!;
+    h.poses.set('A', { ...p, quaternion: [0, 0, Math.sin(5e-7), Math.cos(5e-7)] });
+    expect(beginGround(h)).toBeNull();
+  });
+  it('d. 尺度だけを 2 にしても {support: 0}', async () => {
+    const h = await dropped(FLOOR);
+    const p = h.poses.get('A')!;
+    h.poses.set('A', { ...p, scale: [2, 2, 2] });
+    expect(beginGround(h)).toBeCloseTo(0, 9);
+  });
+  it('e. 索引を z を 0.5 上げた箱で作り直すと、サイトの支持 0 から新しい原点の z を引いた値', async () => {
+    const h = await dropped(FLOOR);
+    await raiseBox(h);
+    rulesG.mockClear();
+    h.service.dragBegin('A', 'x');
+    expect(rulesG.mock.calls.at(-1)![2]!.support).toBeCloseTo(0 - 1.5, 9);
+  });
+  it('UT-7734 分岐: 層が無い間に読むと控えを捨てる', async () => {
+    const h = await dropped(FLOOR);
+    h.flags.layerOn = false;
+    h.service.dragBegin('A', 'x');
+    h.service.dragEnd('A', false);
+    h.flags.layerOn = true;
+    expect(beginGround(h)).toBeNull();
+  });
+});
+
+describe('UT-7735 dragMove は戻りの ground があれば返す姿勢で接地を控え、無ければ捨て、そのドラッグの今の接地を更新して次の dragMove の sweepMove へ I で渡す', () => {
+  const groundOfSweep = (i: number, origin = 1): number | null => {
+    const g = sweepsG.mock.calls[i]![5];
+    return g === undefined || g === null ? null : g.support + origin;
+  };
+  it('a. 段の上へ dragMove → 続けて dragMove は、1 回目の sweepMove の ground {support: 0}、2 回目は {support: 0.08}', async () => {
+    const h = await dropped(STEP_PTS);
+    h.service.dragBegin('A', 'x');
+    sweepsG.mockClear();
+    const from = h.poses.get('A')!.position;
+    const r1 = h.service.dragMove('A', at(from), at([1.5, 0, from[2]]))!;
+    expect(r1.position![2]).toBeCloseTo(0.1, 6);
+    h.service.dragMove('A', at(r1.position!), at([1.6, 0, r1.position![2]]));
+    expect(groundOfSweep(0)).toBeCloseTo(0, 9);
+    expect(groundOfSweep(1)).toBeCloseTo(0.08, 6);
+  });
+  it('b. 2 回目の前に索引を z を 0.5 上げた箱で作り直すと、2 回目の ground は 0.08 から新しい原点の z を引いた値', async () => {
+    const h = await dropped(STEP_PTS);
+    h.service.dragBegin('A', 'x');
+    const from = h.poses.get('A')!.position;
+    const r1 = h.service.dragMove('A', at(from), at([1.5, 0, from[2]]))!;
+    await raiseBox(h);
+    sweepsG.mockClear();
+    h.service.dragMove('A', at(r1.position!), at([1.6, 0, r1.position![2]]));
+    expect(sweepsG.mock.calls[0]![5]!.support).toBeCloseTo(0.08 - 1.5, 6);
+  });
+  it('c. a の後に dragEnd(false) → dragBegin(X) は {support: 0.08}', async () => {
+    const h = await dropped(STEP_PTS);
+    h.service.dragBegin('A', 'x');
+    const from = h.poses.get('A')!.position;
+    const r1 = h.service.dragMove('A', at(from), at([1.5, 0, from[2]]))!;
+    apply(h, 'A', r1);
+    const r2 = h.service.dragMove('A', at(r1.position!), at([1.6, 0, r1.position![2]]))!;
+    apply(h, 'A', r2);
+    h.service.dragEnd('A', false);
+    expect(beginGround(h)).toBeCloseTo(0.08, 6);
+  });
+  it('d. outside free で範囲の外へ dragMove → dragEnd(false) → dragBegin(X) は null', async () => {
+    const h = await dropped(STEP_PTS);
+    h.service.setSetting({ outside: 'free' });
+    h.service.dragBegin('A', 'x');
+    const from = h.poses.get('A')!.position;
+    const r = h.service.dragMove('A', at(from), at([-6, 0, from[2]]))!;
+    expect(r.kind).toBe('outside');
+    apply(h, 'A', r);
+    h.service.dragEnd('A', false);
+    expect(beginGround(h)).toBeNull();
+  });
+  it('e. dragBegin(rotate) → 当たらない回転の dragMove → dragEnd(false) → dragBegin(X) は {support: 0}', async () => {
+    const h = await dropped(STEP_PTS);
+    h.service.dragBegin('A', null, 'rotate');
+    const p = h.poses.get('A')!.position;
+    const r = h.service.dragMove('A', at(p), { position: p, quaternion: [0, 0, Math.sin(Math.PI / 36), Math.cos(Math.PI / 36)] })!;
+    expect(r.kind).toBeNull();
+    apply(h, 'A', r);
+    h.service.dragEnd('A', false);
+    expect(beginGround(h)).toBeCloseTo(0, 9);
+  });
+});
+
+describe('UT-7736 dragEnd(id, true) は dragBegin で読んだ始めの控えを書き戻し、始めに無ければ捨て、dragEnd(id, false) は最後の控えを残す', () => {
+  const climb = (h: H, cancelled: boolean) => {
+    const pressed = h.poses.get('A')!;
+    h.service.dragBegin('A', 'x');
+    const r = h.service.dragMove('A', at(pressed.position), at([1.5, 0, pressed.position[2]]))!;
+    apply(h, 'A', r);
+    h.service.dragEnd('A', cancelled);
+    // 取り消しは gizmo.cancel が押した時の姿勢へ戻す。
+    if (cancelled) h.poses.set('A', pressed);
+  };
+  it('a. dropAt した M を段の上へ動かして dragEnd(true) し、押した時の姿勢へ戻すと {support: 0}', async () => {
+    const h = await dropped(STEP_PTS);
+    climb(h, true);
+    expect(beginGround(h)).toBeCloseTo(0, 9);
+  });
+  it('b. 控えの無い M で同じ手順は null', async () => {
+    const h = await setup(STEP_PTS, [0, 0, 0.02]);
+    climb(h, true);
+    expect(beginGround(h)).toBeNull();
+  });
+  it('c. a を dragEnd(false) にし、返した姿勢のままなら {support: 0.08}', async () => {
+    const h = await dropped(STEP_PTS);
+    climb(h, false);
+    expect(beginGround(h)).toBeCloseTo(0.08, 6);
+  });
+});
+
+describe('UT-7737 接地の控えは shapeChanged・rowsChanged で消えた行・簡易物理を切る・サイトの切り替え・確定した箱が無くなるで捨てる', () => {
+  it('a. shapeChanged(M) で null', async () => {
+    const h = await dropped(FLOOR);
+    h.service.shapeChanged('A');
+    expect(beginGround(h)).toBeNull();
+  });
+  it('b. M の無い行を渡した rowsChanged → 同じ ID・姿勢の行を戻すと null', async () => {
+    const h = await dropped(FLOOR);
+    const rows = h.rows();
+    h.rows.set(rows.filter((r) => r.id !== 'A'));
+    h.service.rowsChanged();
+    h.rows.set(rows);
+    h.service.rowsChanged();
+    expect(beginGround(h)).toBeNull();
+  });
+  it('c. setEnabled(false) → setEnabled(true) で null', async () => {
+    const h = await dropped(FLOOR);
+    h.service.setEnabled(false);
+    h.service.setEnabled(true);
+    await flush();
+    await h.finish();
+    expect(beginGround(h)).toBeNull();
+  });
+  it('d. サイトを切り替えて戻すと null', async () => {
+    const h = await dropped(FLOOR);
+    const site = h.site();
+    h.site.set({ handle: 4, instanceId: 'i1', siteId: 8 });
+    h.service.refresh();
+    h.site.set(site);
+    h.service.refresh();
+    await flush();
+    await h.finish();
+    expect(beginGround(h)).toBeNull();
+  });
+  it('e. settled を null にして戻すと null', async () => {
+    const h = await dropped(FLOOR);
+    h.settled.set(null);
+    h.service.refresh();
+    h.settled.set(BOX);
+    h.service.refresh();
+    await flush();
+    await h.finish();
+    expect(beginGround(h)).toBeNull();
+  });
+  it('UT-7737 分岐: 残っている行の控えは rowsChanged で捨てない', async () => {
+    const h = await dropped(FLOOR);
+    h.service.rowsChanged();
+    expect(beginGround(h)).toBeCloseTo(0, 9);
+  });
+});
+
+describe('UT-7738 #makeRule は水平のドラッグでは horizontalBase の姿勢と今の接地で horizontal 真、回転・Z の軸だけ・自由移動では押した時の姿勢で偽、作り直しではその回の from と今の接地で作り、尺度では作らない', () => {
+  const ruleCall = () => {
+    const c = rulesG.mock.calls.at(-1)!;
+    return { fromZ: c[1].position[2] + 1, ground: c[2] === undefined || c[2] === null ? null : c[2].support + 1, horizontal: c[3] };
+  };
+  const prepared = async () => {
+    const h = await dropped(STEP_PTS);
+    h.service.setSetting({ clearance: 0.05 });
+    rulesG.mockClear();
+    return h;
+  };
+  it('a. dragBegin(X) は from の z 0.05(底を支持 + 今のクリアランスへ上げた姿勢)・ground {support: 0}・horizontal 真', async () => {
+    const h = await prepared();
+    h.service.dragBegin('A', 'x');
+    const c = ruleCall();
+    expect(c.fromZ).toBeCloseTo(0.05, 9);
+    expect(c.ground).toBeCloseTo(0, 9);
+    expect(c.horizontal).toBe(true);
+  });
+  it('b. dragBegin(rotate)・dragBegin(Z)・dragBegin(free) は押した時の姿勢(z 0.02)・horizontal 偽', async () => {
+    const h = await prepared();
+    for (const [axis, mode] of [[null, 'rotate'], ['z', 'translate'], [null, 'translate']] as const) {
+      rulesG.mockClear();
+      h.service.dragBegin('A', axis, mode);
+      const c = ruleCall();
+      expect(c.fromZ).toBeCloseTo(0.02, 9);
+      expect(c.horizontal).toBe(false);
+      h.service.dragEnd('A', false);
+    }
+  });
+  it('c. 段の上へ dragMove した後の作り直しはどちらも ground {support: 0.08}・horizontal 真で、from の z は返した姿勢からなら 0.13 のまま、clearance 0.035 で z 0.10 からなら 0.115', async () => {
+    const h = await prepared();
+    h.service.dragBegin('A', 'x');
+    const r1 = h.service.dragMove('A', at([0, 0, 0.02]), at([1.5, 0, 0.02]))!;
+    h.service.setSetting({ clearance: 0.03 });
+    rulesG.mockClear();
+    // 返した姿勢(クリアランス 0.05 で段に置いた z 0.13)からは上げない。
+    h.service.dragMove('A', at(r1.position!), at([1.6, 0, r1.position![2]]));
+    expect(rulesG).toHaveBeenCalledTimes(1);
+    expect(ruleCall()).toMatchObject({ horizontal: true });
+    expect(ruleCall().ground).toBeCloseTo(0.08, 6);
+    expect(ruleCall().fromZ).toBeCloseTo(Math.max(r1.position![2], 0.11), 6);
+    // その回の from が段の支持 + 今のクリアランスより低ければ上げる(クリアランス 0.035 で作り直すと 0.08 + 0.035)。
+    h.service.setSetting({ clearance: 0.035 });
+    h.service.dragMove('A', at([1.6, 0, 0.1]), at([1.7, 0, 0.1]));
+    expect(ruleCall().fromZ).toBeCloseTo(0.115, 6);
+    expect(ruleCall().ground).toBeCloseTo(0.08, 6);
+  });
+  it('d. dragBegin(scale) は startContactRule を呼ばない', async () => {
+    const h = await prepared();
+    h.service.dragBegin('A', null, 'scale');
+    expect(rulesG).toHaveBeenCalledTimes(0);
+  });
+});
+
+describe('UT-7739 judge は接地の控えが合うときだけ、その支持と今の姿勢の外接箱で作った範囲を当てて側面の低い物を数えず、控えを書かない', () => {
+  it('a. judge は judgement の種類 null(低い点を数えない)', async () => {
+    const h = await dropped(LOW_PTS);
+    h.service.judge('A');
+    expect(h.service.judgement()).toBeNull();
+  });
+  it('b. x を +0.001 だけ set して judge すると種類 hit', async () => {
+    const h = await dropped(LOW_PTS);
+    const p = h.poses.get('A')!;
+    h.poses.set('A', { ...p, position: [p.position[0] + 0.001, p.position[1], p.position[2]] });
+    h.service.judge('A');
+    expect(h.service.judgement()?.kind).toBe('hit');
+  });
+  it('c. dragBegin(scale) し、外接箱の底を変えず xy を 1.1 倍にする尺度を set して judge すると種類 null(範囲は尺度を変えた後の外接箱で作る)', async () => {
+    const h = await dropped(LOW_PTS);
+    h.service.dragBegin('A', null, 'scale');
+    const p = h.poses.get('A')!;
+    h.poses.set('A', { ...p, scale: [1.1, 1.1, 1] });
+    h.service.judge('A');
+    expect(h.service.judgement()).toBeNull();
+    h.service.dragEnd('A', false);
+    // 尺度を離して形の控えを捨てると接地の控えも捨てるので、尺度を変えた形は低い点に当たる。
+    h.service.shapeChanged('A');
+    h.service.judge('A');
+    expect(h.service.judgement()?.kind).toBe('hit');
+  });
+  it('d. judge の後の dragBegin(X) は {support: 0}(judge が控えを変えない)', async () => {
+    const h = await dropped(LOW_PTS);
+    h.service.judge('A');
+    expect(beginGround(h)).toBeCloseTo(0, 9);
   });
 });

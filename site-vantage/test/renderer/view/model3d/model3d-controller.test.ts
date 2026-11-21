@@ -586,6 +586,25 @@ describe('UT-7045 コントローラは単体のドラッグに簡易物理を�
     expect(tint).toHaveBeenCalledWith('M', 'hit');
     expect(h.layer.get('M')!.outer.position.x).toBeCloseTo(0.5, 9);
   });
+  it('f(同じ位置). Z の軸を離して元と同じ位置へ落とし直した(変形の変わらない確定の)後でも、次の数値の入力・± のボタンは judge の結果を当てる', () => {
+    const physics = fakePhysics();
+    physics.dragMove.mockImplementation((_id, from) => outcome([from.position[0], from.position[1], 0.25], null, [], from.quaternion));
+    physics.settle.mockImplementation(() => (physics.calls.push('settle'), outcome([0, 10, 0], null)));
+    const { h, tint } = setup(physics);
+    h.controller.syncLayer();
+    const p = handleOf(h, [0, 0, 1]);
+    h.site.navigator.down(p.x, p.y, 0, {}, 1);
+    h.site.navigator.move(p.x, p.y - 20);
+    h.site.navigator.up(p.x, p.y - 20);
+    h.controller.syncLayer();
+    expect(h.scene.row('M')!.working.position.z).toBeCloseTo(0, 9);
+    expect(physics.judge).not.toHaveBeenCalled();
+    const row = h.scene.row('M')!;
+    h.scene.commit([{ id: 'M', transform: { ...transformOf(row.working), position: { x: 0.01, y: 10, z: 0 } } }]);
+    h.controller.syncLayer();
+    expect(physics.judge).toHaveBeenCalledTimes(1);
+    expect(tint).toHaveBeenCalledWith('M', 'hit');
+  });
   it('g. 垂直のみの再配置は dropAt を呼ばず、水平の 1 件の再配置は xy を保つ指定で dropAt を呼び、再配置の xy のまま z を当てて commit', () => {
     const physics = fakePhysics();
     const { h } = setup(physics);

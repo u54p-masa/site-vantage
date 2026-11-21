@@ -27,6 +27,8 @@ mmview2 の簡易物理の表示の直しのうち、site-vantage に入って�
 
 文書: site-vantage 機能設計・詳細設計 `model-physics*.md`、試験仕様 `test-*/model-physics*.yml`。
 
+追記(2026-11-21、main の取り込みで見つかった後発の改修 2a3236ada): 簡易物理の節の見た目もそろえる。取り込むのは「設定」→「詳細設定」の改名、チェックボックス 4 つ(slide・stack・targets.cloud・targets.models)を左にラベル・右にスイッチの行にすること、節を既定で畳むことの 3 点。手本は model3d-physics 機能設計 `functional-design/s01-s03.md` §2.2・§2.6・§2.7。(Beta) は付けない(2026-11-21 ユーザー決定)。mmview2 の「下に落とす」のスイッチは、site-vantage に「重力無し」が無い(機能設計 §65.13)ので要否を壁打ちで決める。変える所に `site-vantage/src/renderer/app/model3d/model-physics-panel.ts` と機能設計 §65.4・§65.9.1 を足す。
+
 ## 2. 影響する層(変更がある層だけチェックして更新する)
 
 - [ ] 要件が変わる → `requirements.md` + `test-system.md` を修正

@@ -260,6 +260,9 @@ export class Model3dController implements SiteModel3d {
     const style = this.#deps.selectionBox();
     const seen = new Set<string>();
     for (const row of scene.rows()) {
+      // 自分の確定(#commit)の印は、変形が変わらなかった確定(Z の軸を上げて同じ位置へ落とし直した等)でも、その確定の後の最初の同期で消す。
+      // 残すと次の外からの変形(数値の入力・± のボタン)を自分の確定と取り違え、当たりを示さない。
+      const own = this.#ownCommits.delete(row.id);
       if (layer.get(row.id) === null) continue;
       seen.add(row.id);
       const prev = this.#applied.get(row.id);
@@ -288,7 +291,7 @@ export class Model3dController implements SiteModel3d {
         // 外から確定した変形(数値の入力・キャンセル)は遠平面と座標軸を合わせ直す。
         if (prev !== undefined) layer.commitTransform(row.id);
         // 数値の入力・± のボタンの後は、位置を変えずに当たりだけを表示する(詳細設計 §65.15.2)。
-        if (prev !== undefined && !this.#ownCommits.delete(row.id) && this.#deps.physics?.active() === true) this.#physicsPaint(row.id, this.#deps.physics.judge(row.id));
+        if (prev !== undefined && !own && this.#deps.physics?.active() === true) this.#physicsPaint(row.id, this.#deps.physics.judge(row.id));
       }
       // 関節の値と寸法は属性が正。変わったとき・中身が替わったときに当て直し、箱と枠を求め直す。
       if (prev === undefined || prev.urdf !== next.urdf || prev.content !== next.content) {

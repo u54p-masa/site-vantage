@@ -1,12 +1,23 @@
 // ドラッグの 1 回の移動の拘束(詳細設計 §65.11。単体試験仕様 test-unit/model-physics-2.yml)。偽の ShapePort と手で並べた代表点の索引で、入力と期待はサイト座標で書く。
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { buildHeightMap } from '../../../src/renderer/physics/height-map.ts';
-import { settleZ } from '../../../src/renderer/physics/drop.ts';
-import { type SweepResult, type SweepSettings, startContactRule, sweepMove, wallNormal } from '../../../src/renderer/physics/sweep.ts';
-import { type Quat, type ShapePort, type ShapePose, type WideCollect, judgeContact } from '../../../src/renderer/physics/contact.ts';
-import { PHYSICS_CONTACTS_MAX } from '../../../src/renderer/physics/physics-constants.ts';
-import { FLOOR, FakeShape, ID, SETTINGS, TiltedBox, aboutX, makeIndex, modelM, other, plane, site, toI, wallX, wallY } from './physics-fakes.ts';
+import { type Settled, settleZ } from '../../../src/renderer/physics/drop.ts';
+import { type StartContactRule, type SweepResult, type SweepSettings, horizontalBase, startContactRule, sweepMove, wallNormal } from '../../../src/renderer/physics/sweep.ts';
+import { type ContactModel, type GroundRef, type Quat, type ShapePort, type ShapePose, type WideCollect, judgeContact } from '../../../src/renderer/physics/contact.ts';
+import { PHYSICS_CONTACTS_MAX, PHYSICS_TOWARDS_CENTROID_MIN_M } from '../../../src/renderer/physics/physics-constants.ts';
+import { FLOOR, FakeShape, ID, O, SETTINGS, TiltedBox, aboutX, makeIndex, modelM, other, plane, site, toI, wallX, wallY } from './physics-fakes.ts';
+
+// 落とし直しの引数と答えを見るため、drop.ts の settleZ を本物へ素通しする spy に包む(UT-7740・UT-7741)。
+// 判定に渡る除外範囲を見るため、contact.ts の judgeContact も本物へ素通しする spy に包む(UT-7729 c)。
+vi.mock('../../../src/renderer/physics/contact.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/renderer/physics/contact.ts')>();
+  return { ...actual, judgeContact: vi.fn(actual.judgeContact) };
+});
+vi.mock('../../../src/renderer/physics/drop.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/renderer/physics/drop.ts')>();
+  return { ...actual, settleZ: vi.fn(actual.settleZ) };
+});
 
 // 床(間隔は v と同じ 0.05。柱(一辺 v)ごとに代表点が 1 つある密度にする。§65.10)。
 const BIG_FLOOR = plane(-5.2, 5.2, -1, 1, 0);
@@ -84,6 +95,18 @@ describe('UT-7034 段差より低い段は持ち上げて割合なしで落と�
     expect(r.site[2]).toBeCloseTo(0.02, 6);
     expect(r.contact?.kind).toBe('cloud');
   });
+  it('d. 落ちた穴の底(支持 −0.3)の範囲より上の穴の壁の点に当たれば段差の乗り越えへ進み、free・z 0.02', () => {
+    const pit = [...plane(-0.2, 0.3, -0.2, 0.3, -0.3), [0.31, 0, -0.15] as Vec3];
+    const r = move(pit, [0, 0, 0.02], [0.05, 0, 0.02]);
+    expect(r.kind).toBe('free');
+    expect(r.site[2]).toBeCloseTo(0.02, 6);
+  });
+  it('e. 底 0.12 では通れても、割合なしで落とし直した z 0.07 で相手 B に当たれば x < 0.05 で止まり当たりを返す', () => {
+    const B = other('B', new FakeShape([{ min: [0.285, -0.05, 0], max: [0.4, 0.05, 0.1] }]), [0, 0, 0]);
+    const r = move([[0.075, 0.025, 0.05]], [0, 0, 0.02], [0.05, 0, 0.02], {}, true, modelM(), [B]);
+    expect(r.site[0]).toBeLessThan(0.05);
+    expect(r.contact?.hit).toBe(true);
+  });
 });
 
 describe('UT-7035 大きな移動を刻んで途中の壁をすり抜けず、自由移動・Z の軸は to の姿勢が当たれば from の姿勢で stopped、当たらなければ to で free にし、壁ずり・落とし直しをしない', () => {
@@ -144,23 +167,6 @@ describe('UT-7035 の分岐: 拘束しない移動の範囲の外', () => {
     const r = move(BIG_FLOOR, [4, 0, 0.02], [6, 0, 0.02], { outside: 'free' }, false);
     expect(r.kind).toBe('outside');
     expect(r.contact).toBeNull();
-  });
-});
-
-describe('UT-7034 の分岐: 落とし直した位置で当たる', () => {
-  it('p0 の底では通れても、落とした先の穴の中で当たるなら段差の乗り越えへ進み、底を保って通る', () => {
-    // 試す位置 x 0.05 の下は穴(床 −0.3)で、穴の壁の点が側面の近くにある。
-    const pit = [...plane(-0.2, 0.3, -0.2, 0.2, -0.3), [0.31, 0, -0.2] as Vec3];
-    const r = move(pit, [0, 0, 0.02], [0.05, 0, 0.02]);
-    expect(r.site[2]).toBeCloseTo(0.02, 6);
-    expect(r.kind).toBe('free');
-  });
-  it('持ち上げた底で通れても、割合なしで落とし直した先で当たれば止まる', () => {
-    // 支持の点 z 0.05(落とし直しの先 0.07)と、その高さで側面に近い点 z 0.06。
-    const pts: Vec3[] = [[0.075, 0.025, 0.05], [0.31, 0, 0.06]];
-    const r = move(pts, [0, 0, 0.02], [0.05, 0, 0.02]);
-    expect(r.site[0]).toBeLessThan(0.05);
-    expect(r.contact?.hit).toBe(true);
   });
 });
 
@@ -278,6 +284,13 @@ describe('UT-7053 投影の長さが PHYSICS_SLIDE_MIN_ADVANCE_M に満たず、
     expect(r.kind).toBe('stopped');
     r.site.forEach((v, a) => expect(v).toBeCloseTo([0.73, 0, 0.02][a]!, 9));
     expectVec(r.contact?.normal, [1, 0, 0]);
+  });
+  it('UT-7053 分岐: 接線が PHYSICS_SLIDE_MIN_ADVANCE_M に満たず押し出さない k = 0 の 1 本も +y の相手 B で進めず、向きの探索でも進めなければ stopped', () => {
+    const B = other('B', new FakeShape([{ min: [-1, 0.2525, 0], max: [0.9, 0.6, 1] }]), [0, 0, 0]);
+    const r = move(WALL, [0, 0, 0.02], [2, 0.005, 0.02], {}, true, modelM(), [B]);
+    expect(r.kind).toBe('stopped');
+    expect(r.site[0]).toBeCloseTo(0.73, 2);
+    expect(r.site[1]).toBeLessThan(0.0025);
   });
   it('UT-7053 分岐: 残りの移動が 0(p0 と p1 の xy が同じ)で通れなければ、壁ずりを試さず stopped・p0 のまま', () => {
     // 段差 0 で、落とし直した床の高さでは側面の外 0.01 の点に当たる(p0 の高さ z 0.5 では当たらない)。
@@ -482,7 +495,8 @@ describe('UT-7033 e〜g 外接箱の近道で床の点を形に問わない: 床
     expect(merged).not.toBeNull();
     expect(merged).toEqual(wallNormal(index, cube, at, stopContact, SETTINGS));
   });
-  it('g. 壁へ 5e-8 入って当たったまま始まる (0.78 + 5e-8, 0) から斜め (+0.05, +0.03) の 1 回の移動は、形への最短の問い合わせが床と壁の代表点の数の 1/10 未満', () => {
+  // 当たりが残る水平の移動は壁ずりしない(詳細設計 §65.21.2)ので、相手の側へ進む斜めの移動は stopped・from のまま(mmview2 の同じ試験と同じ)。
+  it('g. 壁へ 5e-8 入って当たったまま始まる (0.78 + 5e-8, 0) から斜め (+0.05, +0.03) の 1 回の移動は、相手の側へ進むので stopped・from のままで、形への最短の問い合わせが床と壁の代表点の数の 1/10 未満', () => {
     const points = [...FLOOR, ...wallX(1.3, -2, 2, 0, 1.5)];
     const p0: Vec3 = [1.3 - 0.5 - 0.02 + 5e-8, 0, 0.02];
     const start = judgeContact(makeIndex(points), new FakeShape([{ min: [-0.5, -0.5, 0], max: [0.5, 0.5, 1] }]), { position: toI(p0), quaternion: ID }, [], SETTINGS, false);
@@ -490,8 +504,8 @@ describe('UT-7033 e〜g 外接箱の近道で床の点を形に問わない: 床
     expect(start.nearest!).toBeCloseTo(0.02, 6);
     const cube = new FakeShape([{ min: [-0.5, -0.5, 0], max: [0.5, 0.5, 1] }]);
     const r = move(points, p0, [p0[0] + 0.05, 0.03, 0.02], {}, true, cube);
-    expect(r.kind).toBe('slid');
-    expect(r.site[1]).toBeGreaterThan(0.01);
+    expect(r.kind).toBe('stopped');
+    r.site.forEach((v, a) => expect(Math.abs(v - p0[a]!)).toBeLessThanOrEqual(1e-9));
     expect(cube.calls.closest).toBeLessThan(points.length / 10);
   });
   it('補. wallNormal を単体で呼ぶ(collected なし)と、底と同じ高さの床の点は走査に入っても壁の線に入れない', () => {
@@ -511,16 +525,16 @@ describe('UT-7033 e〜g 外接箱の近道で床の点を形に問わない: 床
 const NEAR_POINT: Vec3[] = [...FLOOR, [0.26, 0, 0.3]];
 const poseAt = (p: Vec3) => ({ position: toI(p), quaternion: ID });
 
-describe('UT-7708 startContactRule は from の nearest d0 があれば d0 より近づく姿勢だけを当たりとし、無ければ当たりの有無を答え、高さマップを要らない', () => {
+describe('UT-7708 startContactRule の値の hits は、from の nearest d0 があれば d0 より近づく姿勢だけを当たりとし、無ければ当たりの有無を答え、高さマップを要らない', () => {
   const shape = modelM();
   const withMap = { index: makeIndex(NEAR_POINT), shape, map: buildHeightMap(shape, ID, 0.05), others: [], settings: SETTINGS };
-  const answers = (rule: (p: ReturnType<typeof poseAt>) => boolean) => ([[0.005, 0, 0.02], [-0.005, 0, 0.02], [0, 0.1, 0.02], [0, 0, 0.02]] as const).map((p) => rule(poseAt([...p])));
+  const answers = (rule: StartContactRule) => ([[0.005, 0, 0.02], [-0.005, 0, 0.02], [0, 0.1, 0.02], [0, 0, 0.02]] as const).map((p) => rule.hits(poseAt([...p])));
   it('a. d0 ≈ 0.01 の規則は x へ +0.005 だけ当たり、−0.005・y へ +0.1・from そのものは当たりでない', () => {
     expect(answers(startContactRule(withMap, poseAt([0, 0, 0.02])))).toEqual([true, false, false, false]);
   });
   it('b. 床だけなら from で当たらず、(0, 0, 0.01) は当たり、(0, 0, 0.03) は当たりでない', () => {
     const rule = startContactRule({ index: makeIndex(FLOOR), shape, others: [], settings: SETTINGS }, poseAt([0, 0, 0.02]));
-    expect([rule(poseAt([0, 0, 0.01])), rule(poseAt([0, 0, 0.03]))]).toEqual([true, false]);
+    expect([rule.hits(poseAt([0, 0, 0.01])), rule.hits(poseAt([0, 0, 0.03]))]).toEqual([true, false]);
   });
   it('c. 高さマップを持たない入力でも a と同じ答え', () => {
     const noMap = { index: withMap.index, shape, others: [], settings: SETTINGS };
@@ -528,11 +542,11 @@ describe('UT-7708 startContactRule は from の nearest d0 があれば d0 よ�
   });
 });
 
-describe('UT-7709 sweepMove に startHits を渡すと from で求め直さず、p0 が進んでも始めの d0 で判定し、水平でない移動では to に当たりがあるときだけ startHits を問う', () => {
+describe('UT-7709 sweepMove に startRule を渡すと from で求め直さず、p0 が進んでも始めの d0 で判定し、水平でない移動では to の当たりを規則の worse で読む', () => {
   const shape = modelM();
   const input = { index: makeIndex(NEAR_POINT), shape, map: buildHeightMap(shape, ID, 0.05), others: [], settings: SETTINGS };
   const R0 = startContactRule(input, poseAt([0, 0, 0.02]));
-  const go = (from: Vec3, to: Vec3, horizontal: boolean, rule?: (p: ReturnType<typeof poseAt>) => boolean) => {
+  const go = (from: Vec3, to: Vec3, horizontal: boolean, rule?: StartContactRule) => {
     const r = sweepMove(input, poseAt(from), poseAt(to), horizontal, rule);
     return { ...r, site: site(r.position) };
   };
@@ -561,15 +575,411 @@ describe('UT-7709 sweepMove に startHits を渡すと from で求め直さず�
     expect(wo.kind).toBe('stopped');
     near(wo.site, [-0.005, 0, 0.02]);
   });
-  it('d. 自由移動で to (−0.5, 0, 0.02) に当たりが無ければ規則を問わず free・to', () => {
+  it('d. 自由移動で to (−0.5, 0, 0.02) に当たりが無ければ規則の hits を問わず free・to', () => {
     let calls = 0;
-    const counted = (p: ReturnType<typeof poseAt>): boolean => {
-      calls++;
-      return R0(p);
+    const counted: StartContactRule = {
+      ...R0,
+      hits: (p, g) => {
+        calls++;
+        return R0.hits(p, g);
+      },
     };
     const r = go([0, 0, 0.02], [-0.5, 0, 0.02], false, counted);
     expect(r.kind).toBe('free');
     near(r.site, [-0.5, 0, 0.02]);
     expect(calls).toBe(0);
+  });
+});
+
+// ---- 接地の除外範囲・当たりが残る水平の移動(単体試験仕様 test-unit/model-physics-6.yml) ----
+
+/** サイトの z の支持の接地(I)。 */
+const G = (z: number): GroundRef => ({ support: z - O[2] });
+/** 戻りの接地のサイトの z(無ければ null)。 */
+const groundSite = (r: { readonly ground: GroundRef | null }): number | null => (r.ground === null ? null : r.ground.support + O[2]);
+/** M の側面の外 0.01・支持 + stepHeight 以下の低い点と、より上の高い点。 */
+const LOW: Vec3 = [0.26, 0, 0.05];
+const HIGH: Vec3 = [0.26, 0, 0.3];
+const zRotQ = (deg: number): Quat => [0, 0, Math.sin((deg * Math.PI) / 360), Math.cos((deg * Math.PI) / 360)];
+
+interface MoveOptions {
+  readonly ground?: GroundRef | null;
+  readonly settings?: Partial<SweepSettings>;
+  readonly horizontal?: boolean;
+  readonly shape?: FakeShape;
+  readonly others?: readonly ContactModel[];
+  readonly rule?: StartContactRule;
+  /** to の四元数(省けば ID)。 */
+  readonly toQuat?: Quat;
+}
+
+function moveG(points: readonly Vec3[], p0: Vec3, p1: Vec3, o: MoveOptions = {}): SweepResult & { readonly site: Vec3 } {
+  const shape = o.shape ?? modelM();
+  const toQuat = o.toQuat ?? ID;
+  const input = { index: makeIndex(points), shape, map: buildHeightMap(shape, toQuat, 0.05), others: o.others ?? [], settings: { ...SETTINGS, ...o.settings } };
+  const r = sweepMove(input, { position: toI(p0), quaternion: ID }, { position: toI(p1), quaternion: toQuat }, o.horizontal ?? true, o.rule, o.ground);
+  return { ...r, site: site(r.position) };
+}
+
+const ruleOf = (points: readonly Vec3[], from: Vec3, ground: GroundRef | null | undefined, horizontal: boolean, extra: { readonly shape?: FakeShape; readonly others?: readonly ContactModel[]; readonly settings?: Partial<SweepSettings> } = {}): StartContactRule =>
+  startContactRule({ index: makeIndex(points), shape: extra.shape ?? modelM(), others: extra.others ?? [], settings: { ...SETTINGS, ...extra.settings } }, poseAt(from), ground, horizontal);
+
+const contactsSite = (r: SweepResult): Vec3[] => (r.contact?.contacts ?? []).map(site);
+
+describe('UT-7723 startContactRule の excludes・embedded・towards・maxSupport と hits の接地の読み方は、接地の有無・範囲を当てた始めの判定・horizontal で決まる', () => {
+  const P0: Vec3 = [0, 0, 0.02];
+  it('a. 床・接地なし・horizontal 真は excludes 真・embedded 偽・towards null・maxSupport null', () => {
+    expect(ruleOf(FLOOR, P0, null, true)).toMatchObject({ excludes: true, embedded: false, towards: null, maxSupport: null });
+  });
+  it('b. 床と低い点・{support: 0}・horizontal 真は excludes 真・embedded 偽で、接地ありの hits は当たり無し、接地なしは当たり', () => {
+    const rule = ruleOf([...FLOOR, LOW], P0, G(0), true);
+    expect(rule).toMatchObject({ excludes: true, embedded: false });
+    expect(rule.hits(poseAt([0.005, 0, 0.02]), G(0))).toBe(false);
+    expect(rule.hits(poseAt([0.005, 0, 0.02]))).toBe(true);
+  });
+  it('c. 床と高い点・{support: 0}・horizontal 偽は excludes 偽・embedded 偽・towards null・maxSupport null で、hits は接地を読まない', () => {
+    const rule = ruleOf([...FLOOR, HIGH], P0, G(0), false);
+    expect(rule).toMatchObject({ excludes: false, embedded: false, towards: null, maxSupport: null });
+    expect(rule.hits(poseAt([0.005, 0, 0.02]), G(0))).toBe(true);
+    expect(rule.hits(poseAt([-0.005, 0, 0.02]))).toBe(false);
+  });
+  it('d. c を horizontal 真にすると embedded 真・towards (1, 0, 0)・maxSupport 0 + 1e-6', () => {
+    const rule = ruleOf([...FLOOR, HIGH], P0, G(0), true);
+    expect(rule.embedded).toBe(true);
+    rule.towards!.forEach((v, a) => expect(v).toBeCloseTo([1, 0, 0][a]!, 12));
+    expect(rule.maxSupport! + O[2]).toBeCloseTo(1e-6, 12);
+  });
+  it('e. 床・接地なし・from (0, 0, 0.005)・horizontal 真は excludes 偽(接地が null で当たる)・embedded 真・towards null・maxSupport (0.005 − 0.02) + 1e-6', () => {
+    const rule = ruleOf(FLOOR, [0, 0, 0.005], null, true);
+    expect(rule).toMatchObject({ excludes: false, embedded: true, towards: null });
+    expect(rule.maxSupport! + O[2]).toBeCloseTo(0.005 - 0.02 + 1e-6, 12);
+  });
+});
+
+describe('UT-7724 startContactRule の d0 は範囲を当てて当たれば範囲なし・collect 偽で求め直し、点群とモデルの両方に当たっても collect 偽の最短にそろえ、worse は r.hit かつ d0 無し・nearest 無し・nearest < d0 − 1 μm のどれかで真', () => {
+  const P0: Vec3 = [0, 0, 0.02];
+  const FAR_HIGH: Vec3 = [0.265, 0, 0.3];
+  const B = (): ContactModel => other('B', new FakeShape([{ min: [0.24, -0.1, 0], max: [0.5, 0.1, 1] }]), [0, 0, 0]);
+  it('a. 床と低い点と (0.265, 0, 0.3)・horizontal 偽で、hits((0.003, 0, 0.02)) は当たり、hits((−0.003, 0, 0.02)) は当たり無し(d0 は低い点の 0.01)', () => {
+    const rule = ruleOf([...FLOOR, LOW, FAR_HIGH], P0, G(0), false);
+    expect(rule.hits(poseAt([0.003, 0, 0.02]))).toBe(true);
+    expect(rule.hits(poseAt([-0.003, 0, 0.02]))).toBe(false);
+  });
+  const points = [...FLOOR, FAR_HIGH];
+  const d0 = judgeContact(makeIndex(points), modelM(), poseAt(P0), [B()], SETTINGS, false).nearest!;
+  const rule = ruleOf(points, P0, G(0), true, { others: [B()] });
+  const res = (hit: boolean, nearest: number | null) => ({ hit, kind: null, contacts: [], models: [], normal: null, nearest });
+  it('b. 床と (0.265, 0, 0.3) と M に重なる相手 B・horizontal 真は excludes 偽', () => {
+    expect(rule.excludes).toBe(false);
+    expect(d0).toBeCloseTo(0.015, 6);
+  });
+  it('c〜f. b の規則の worse は hit 偽で偽、nearest null で真、d0 − 1e-6 で偽、d0 − 1.1e-6 で真', () => {
+    expect(rule.worse(res(false, null))).toBe(false);
+    expect(rule.worse(res(true, null))).toBe(true);
+    expect(rule.worse(res(true, d0 - 1e-6))).toBe(false);
+    expect(rule.worse(res(true, d0 - 1.1e-6))).toBe(true);
+  });
+  it('g. 床だけで作った規則(d0 無し)の worse は {hit 真, nearest 0.5} で真', () => {
+    expect(ruleOf(FLOOR, P0, null, true).worse(res(true, 0.5))).toBe(true);
+  });
+  it('UT-7724 分岐: 接地なしで点群とモデルの両方に当たる水平の規則も、d0 を collect 偽の点群の最短にそろえる(d0 − 1e-6 は悪化でない)', () => {
+    const r = ruleOf(points, P0, null, true, { others: [B()] });
+    expect(r.worse(res(true, d0 - 1e-6))).toBe(false);
+    expect(r.worse(res(true, d0 - 1.1e-6))).toBe(true);
+  });
+});
+
+describe('UT-7725 当たりが残る水平の移動の向き n_c は、直線なら法線を重心の側へ、直線でなければ中心から重心へ、重心が中心から 1 mm 以内・接触点なしなら無しで、モデルだけの接触点からも求め、帯の下限は中心の深さで切る', () => {
+  const P0: Vec3 = [0, 0, 0.02];
+  const at3 = (pts: readonly Vec3[]) => pts.map((p): Vec3 => [p[0], p[1], 0.3]);
+  const embedded = (pts: readonly Vec3[], extra: Parameters<typeof ruleOf>[4] = {}, from: Vec3 = P0) => ruleOf([...FLOOR, ...pts], from, G(0), true, extra);
+  it('a. x 0.26・y [−0.4, 0.4] の壁は (1, 0, 0)', () => {
+    const t = embedded(at3(wallX(0.26, -0.4, 0.4, 0, 0))).towards!;
+    t.forEach((v, a) => expect(v).toBeCloseTo([1, 0, 0][a]!, 12));
+  });
+  it('b. x [0.255, 0.265]・y [0.095, 0.105] の塊は (0.26, 0.1) を正規化した向き', () => {
+    const blob: Vec3[] = [];
+    for (let i = 0; i <= 5; i++) for (let j = 0; j <= 5; j++) blob.push([0.255 + 0.002 * i, 0.095 + 0.002 * j, 0.3]);
+    const t = embedded(blob).towards!;
+    const l = Math.hypot(0.26, 0.1);
+    t.forEach((v, a) => expect(v).toBeCloseTo([0.26 / l, 0.1 / l, 0][a]!, 6));
+  });
+  it('c. (±0.26, y0, 0.3) の重心が中心から 2⁻¹⁰ なら null、0.0011 なら (0, 1, 0)', () => {
+    expect(embedded([[0.26, 2 ** -10, 0.3], [-0.26, 2 ** -10, 0.3]]).towards).toBeNull();
+    const t = embedded([[0.26, 0.0011, 0.3], [-0.26, 0.0011, 0.3]]).towards!;
+    t.forEach((v, a) => expect(v).toBeCloseTo([0, 1, 0][a]!, 12));
+  });
+  it('d. 点なしで UT-7724 b の B に重なれば、モデルの重なりの中心から (1, 0, 0)', () => {
+    const B = other('B', new FakeShape([{ min: [0.24, -0.1, 0], max: [0.5, 0.1, 1] }]), [0, 0, 0]);
+    const rule = embedded([], { others: [B] });
+    expect(rule.embedded).toBe(true);
+    rule.towards!.forEach((v, a) => expect(v).toBeCloseTo([1, 0, 0][a]!, 12));
+  });
+  it('e. 外接箱が索引の範囲から出た M(outside stop)は towards null・embedded 真・maxSupport あり', () => {
+    const rule = embedded([], {}, [0, 5.1, 0.02]);
+    expect(rule).toMatchObject({ embedded: true, towards: null });
+    expect(rule.maxSupport).not.toBeNull();
+  });
+  it('f. x [−0.005, 0.005] の板で壁 x 0.015 と、(−0.0001, 0.4, 0.3) は当たり(中心の深さより深い)、(0.0001, 0.4, 0.3) は当たり無し', () => {
+    const plate = (): FakeShape => new FakeShape([{ min: [-0.005, -0.25, 0], max: [0.005, 0.25, 0.5] }]);
+    const wall = wallX(0.015, -1, 1, 0, 0.6);
+    for (const [x, hit] of [[-0.0001, true], [0.0001, false]] as const) {
+      const rule = embedded([...wall, [x, 0.4, 0.3]], { shape: plate() });
+      expect(rule.embedded).toBe(true);
+      expect(rule.hits(poseAt([0, 0.3, 0.02]))).toBe(hit);
+    }
+  });
+  it('g. PHYSICS_TOWARDS_CENTROID_MIN_M は 0.001', () => {
+    expect(PHYSICS_TOWARDS_CENTROID_MIN_M).toBe(0.001);
+  });
+});
+
+describe('UT-7726 当たりが残る水平の移動の hits は、towards への変位が 1 μm ちょうどなら進んでいないとして帯つきの距離の規則で読み、超えれば当たり、towards が無ければ距離の規則だけで読む', () => {
+  const wall = ruleOf([...FLOOR, ...wallX(0.26, -0.4, 0.4, 0.3, 0.3)], [0, 0, 0.02], G(0), true);
+  const none = ruleOf([...FLOOR, [0.26, 2 ** -10, 0.3], [-0.26, 2 ** -10, 0.3]], [0, 0, 0.02], G(0), true);
+  it('a〜d. 壁の規則は x +1e-6 で当たり無し、+1.5e-6 で当たり、x −0.1・y +0.1 は当たり無し', () => {
+    expect(wall.towards).not.toBeNull();
+    expect(wall.hits(poseAt([1e-6, 0, 0.02]))).toBe(false);
+    expect(wall.hits(poseAt([1.5e-6, 0, 0.02]))).toBe(true);
+    expect(wall.hits(poseAt([-0.1, 0, 0.02]))).toBe(false);
+    expect(wall.hits(poseAt([0, 0.1, 0.02]))).toBe(false);
+  });
+  it('e・f. 向き無しの規則は x +0.005 で当たり(d0 0.01 より近い)、y +0.1 で当たり無し', () => {
+    expect(none).toMatchObject({ embedded: true, towards: null });
+    expect(none.hits(poseAt([0.005, 0, 0.02]))).toBe(true);
+    expect(none.hits(poseAt([0, 0.1, 0.02]))).toBe(false);
+  });
+});
+
+describe('UT-7727 horizontalBase は接地があれば from の z と supportedZ の大きいほう、無ければ from のままで、四元数は変えない', () => {
+  const q = zRotQ(30);
+  const shape = modelM();
+  const map = buildHeightMap(shape, q, 0.05);
+  const base = (z: number, ground: GroundRef | null, settings: Partial<SweepSettings> = {}) => horizontalBase({ map, settings: { ...SETTINGS, ...settings } }, { position: toI([0.3, -0.2, z]), quaternion: q }, ground);
+  const check = (r: ShapePose, z: number) => {
+    const p = site(r.position);
+    expect(p[0]).toBe(0.3);
+    expect(p[1]).toBe(-0.2);
+    expect(p[2]).toBeCloseTo(z, 9);
+    expect(r.quaternion).toBe(q);
+  };
+  it('a. 接地なし・from z 0.005 は z 0.005', () => check(base(0.005, null), 0.005));
+  it('b. {support: 0}・from z 0.02 は z 0.02', () => check(base(0.02, G(0)), 0.02));
+  it('c. {support: 0}・from z 0.005 は z 0.02(上げる)', () => check(base(0.005, G(0)), 0.02));
+  it('d. {support: 0}・from z 0.05 は z 0.05(上げない)', () => check(base(0.05, G(0)), 0.05));
+  it('e. clearance 0.05・{support: 0}・from z 0.02 は z 0.05', () => check(base(0.02, G(0), { clearance: 0.05 }), 0.05));
+  it('UT-7727 分岐: 接地を渡さなければ from のまま', () => {
+    const from = { position: toI([0, 0, 0.005]), quaternion: q };
+    expect(horizontalBase({ map, settings: SETTINGS }, from)).toBe(from);
+  });
+});
+
+describe('UT-7728 水平の sweepMove は側面の低い物を当たりに数えずに進み、戻りの ground に採った位置の接地を返し、留まれば from の接地、outside なら null、水平でない移動はいつも from の接地', () => {
+  const LOWS = [...FLOOR, LOW];
+  it('a. to (−0.5, 0) は free・ground {support: 0}', () => {
+    const r = moveG(LOWS, [0, 0, 0.02], [-0.5, 0, 0.02], { ground: G(0) });
+    expect(r.kind).toBe('free');
+    expect(groundSite(r)).toBeCloseTo(0, 9);
+  });
+  it('b. 低い点をまたぐ to (1, 0) は free・(1, 0, 0.02)・当たり無し・ground {support: 0}', () => {
+    const r = moveG(LOWS, [0, 0, 0.02], [1, 0, 0.02], { ground: G(0) });
+    expect(r.kind).toBe('free');
+    r.site.forEach((v, a) => expect(v).toBeCloseTo([1, 0, 0.02][a]!, 6));
+    expect(r.contact?.hit).toBe(false);
+    expect(groundSite(r)).toBeCloseTo(0, 9);
+  });
+  it('c. from (0, 0, 0.005) から to (0.1, 0) は free・z 0.02・ground {support: 0}(底を上げて読む)', () => {
+    const r = moveG(LOWS, [0, 0, 0.005], [0.1, 0, 0.005], { ground: G(0) });
+    expect(r.kind).toBe('free');
+    expect(r.site[2]).toBeCloseTo(0.02, 6);
+    expect(groundSite(r)).toBeCloseTo(0, 9);
+  });
+  const WALL1 = [...FLOOR, ...wallX(1, -2, 2, 0, 2)];
+  it('d. 床と壁で (0.73, 0, 0.02)・{support: −0.001} から to (0.8, 0) は stopped・from のまま・ground {support: −0.001}', () => {
+    const r = moveG(WALL1, [0.73, 0, 0.02], [0.8, 0, 0.02], { ground: G(-0.001) });
+    expect(r.kind).toBe('stopped');
+    r.site.forEach((v, a) => expect(v).toBeCloseTo([0.73, 0, 0.02][a]!, 9));
+    expect(groundSite(r)).toBeCloseTo(-0.001, 9);
+  });
+  it('e. outside free で範囲の外の to (−6, 0) は outside・ground null', () => {
+    const r = moveG([...plane(-5.2, 5.2, -1, 1, 0), ...wallX(1, -2, 2, 0, 2)], [0.73, 0, 0.02], [-6, 0, 0.02], { ground: G(-0.001), settings: { outside: 'free' } });
+    expect(r.kind).toBe('outside');
+    expect(r.ground).toBeNull();
+  });
+  it('f. Z の軸の to (0.73, 0, 0.3) は free、回転で壁へ食い込む to は stopped で、どちらも ground {support: −0.001}', () => {
+    const up = moveG(WALL1, [0.73, 0, 0.02], [0.73, 0, 0.3], { ground: G(-0.001), horizontal: false });
+    expect(up.kind).toBe('free');
+    expect(groundSite(up)).toBeCloseTo(-0.001, 9);
+    const rot = moveG(WALL1, [0.73, 0, 0.02], [0.73, 0, 0.02], { ground: G(-0.001), horizontal: false, toQuat: zRotQ(20) });
+    expect(rot.kind).toBe('stopped');
+    expect(groundSite(rot)).toBeCloseTo(-0.001, 9);
+  });
+  it('UT-7728 分岐: 水平でない移動で outside free の範囲の外の to は outside・ground null', () => {
+    const r = moveG(BIG_FLOOR, [4, 0, 0.02], [6, 0, 0.3], { ground: G(0), horizontal: false, settings: { outside: 'free' } });
+    expect(r.kind).toBe('outside');
+    expect(r.ground).toBeNull();
+  });
+});
+
+describe('UT-7729 水平の移動の範囲の当て方: 落とす前は from の接地、落ちた位置はその落とし直しの支持で from の接地に依らず、fallback に落ちた位置には当てない', () => {
+  const PTS = [...FLOOR, [0.76, 0, 0.05] as Vec3];
+  for (const [label, ground] of [['a. 接地なし', null], ['b. {support: 0}', G(0)]] as const) {
+    it(`${label} は free・(0.5, 0, 0.02)・当たり無し・ground {support: 0}`, () => {
+      const r = moveG(PTS, [0.45, 0, 0.02], [0.5, 0, 0.02], { ground });
+      expect(r.kind).toBe('free');
+      r.site.forEach((v, a) => expect(v).toBeCloseTo([0.5, 0, 0.02][a]!, 6));
+      expect(r.contact?.hit).toBe(false);
+      expect(groundSite(r)).toBeCloseTo(0, 9);
+    });
+  }
+  it('c. 床が x ≤ 0.2 だけで、落下先の側面の外の点 (0.81, 0, −0.95) があっても、段差の乗り越えが下限 p0 の底で留めて通すので止まらず free で、落下先の位置には範囲を当てない', () => {
+    const judge = vi.mocked(judgeContact);
+    judge.mockClear();
+    const pts = [...plane(-3, 0.2, -3, 3, 0), [0.81, 0, -0.95] as Vec3];
+    const r = moveG(pts, [0, 0, 0.02], [0.6, 0, 0.02], { ground: G(0) });
+    expect(r.kind).toBe('free');
+    // 仕様の期待は z 0.02 だが、x 0.6 の M では点 (0.81, 0, −0.95) が足元の内側(側面から 0.04)に入り、1 の落とし直しの落下先(z −1)が当たらずに通るので z −1 になる(報告で仕様へ差し戻す)。
+    // 点が側面のすぐ外にある x 0.55 付近の刻みでは、2 が下限 p0 の底 0.02 で留めて通す(z 0.02 の位置を通る)。
+    expect(r.site[2]).toBeCloseTo(-1, 6);
+    const edge = moveG(pts, [0, 0, 0.02], [0.555, 0, 0.02], { ground: G(0) });
+    expect(edge.kind).toBe('free');
+    expect(edge.site[2]).toBeCloseTo(0.02, 6);
+    // 落下先(箱の底 z −1)の位置の判定には除外範囲を渡さない。
+    const atFallback = judge.mock.calls.filter((c) => Math.abs(c[2].position[2] - toI([0, 0, -1])[2]) < 1e-9);
+    expect(atFallback.length).toBeGreaterThan(0);
+    for (const c of atFallback) expect(c[8]).toBeUndefined();
+  });
+});
+
+describe('UT-7730 当たりが残る水平の移動は相手の側へ進まず、沿う・離れる向きへは動き、slide が真でも壁ずりせず、支持を上げないので段に登らない', () => {
+  const W = wallX(0.26, -5, 5, 0, 0.6);
+  const PTS = [...plane(-1, 1, -5.2, 5.2, 0), ...W];
+  const P0: Vec3 = [0, 0, 0.02];
+  it('a. X の軸で to (0.1, 0) は stopped・x ≤ 1e-6', () => {
+    const r = moveG(PTS, P0, [0.1, 0, 0.02], { ground: G(0) });
+    expect(r.kind).toBe('stopped');
+    expect(r.site[0]).toBeLessThanOrEqual(1e-6);
+  });
+  it('b. Y の軸で to (0, 0.5) は free・(0, 0.5, 0.02)・当たり種類 cloud・ground {support: 0}', () => {
+    const r = moveG(PTS, P0, [0, 0.5, 0.02], { ground: G(0) });
+    expect(r.kind).toBe('free');
+    r.site.forEach((v, a) => expect(v).toBeCloseTo([0, 0.5, 0.02][a]!, 6));
+    expect(r.contact?.kind).toBe('cloud');
+    expect(groundSite(r)).toBeCloseTo(0, 9);
+  });
+  it('c. to (−0.3, 0) は free・当たり無し', () => {
+    const r = moveG(PTS, P0, [-0.3, 0, 0.02], { ground: G(0) });
+    expect(r.kind).toBe('free');
+    expect(r.contact?.hit).toBe(false);
+  });
+  it('d. XY の面で to (0.1, 0.5) は stopped(slid でない)', () => {
+    expect(moveG(PTS, P0, [0.1, 0.5, 0.02], { ground: G(0) }).kind).toBe('stopped');
+  });
+  const stepY = (): Vec3[] => [...plane(-1, 1, -5.2, 0.39, 0), ...plane(-1, 1, 0.4, 5.2, 0.08), ...wallY(0.4, -1, 1, 0, 0.08 - 1e-9, 0.04)];
+  it('e. y 0.4 より先の上面 0.08 の段へ to (0, 0.5) は stopped・z 0.02・y < 0.15', () => {
+    const r = moveG([...stepY(), ...W], P0, [0, 0.5, 0.02], { ground: G(0) });
+    expect(r.kind).toBe('stopped');
+    expect(r.site[2]).toBeCloseTo(0.02, 6);
+    expect(r.site[1]).toBeLessThan(0.15);
+  });
+  it('f. e の壁を外すと段に登り z 0.10・ground {support: 0.08}', () => {
+    const r = moveG(stepY(), P0, [0, 0.5, 0.02], { ground: G(0) });
+    expect(r.site[2]).toBeCloseTo(0.1, 6);
+    expect(groundSite(r)).toBeCloseTo(0.08, 6);
+  });
+  it('g. outside stop で (0, 4.8, 0.02) から範囲の外の to (0, 5.5) は stopped(slid でない)', () => {
+    expect(moveG(PTS, [0, 4.8, 0.02], [0, 5.5, 0.02], { ground: G(0) }).kind).toBe('stopped');
+  });
+});
+
+describe('UT-7731 止めた・滑った・段に乗った結果の当たりは、その位置を判定した接地の範囲で求め、通れなかった試しはその判定に当てた接地を持つ', () => {
+  const WALL2 = [...FLOOR, ...wallX(1, -2, 2, 0, 2)];
+  const above = (r: SweepResult, z: number) => {
+    const pts = contactsSite(r);
+    expect(pts.length).toBeGreaterThan(0);
+    for (const p of pts) expect(p[2]).toBeGreaterThan(z + 1e-6);
+  };
+  it('a. X の軸で to (2, 0)・slide 偽は stopped・x ≈ 0.73・ground {support: 0}・接触点がどれも z 0.10 より上', () => {
+    const r = moveG(WALL2, [0, 0, 0.02], [2, 0, 0.02], { ground: G(0), settings: { slide: false } });
+    expect(r.kind).toBe('stopped');
+    expect(r.site[0]).toBeCloseTo(0.73, 2);
+    expect(groundSite(r)).toBeCloseTo(0, 9);
+    above(r, 0.1);
+  });
+  it('b. XY の面で to (2, 1)・slide 真は slid・ground {support: 0}・接触点がどれも z 0.10 より上', () => {
+    const r = moveG(WALL2, [0, 0, 0.02], [2, 1, 0.02], { ground: G(0) });
+    expect(r.kind).toBe('slid');
+    expect(groundSite(r)).toBeCloseTo(0, 9);
+    above(r, 0.1);
+  });
+  it('c. 上面 0.08 の段の上の壁(x 1.2)へ X の軸で to (2, 0) は stopped・x ≈ 0.93・z 0.10・ground {support: 0.08}、接触点は z 0.13 の壁の点を含み、どれも z 0.10 より上', () => {
+    const pts = [...FLOOR.filter((p) => p[0] < 0.5), ...plane(0.5, 3, -2, 2, 0.08), ...wallX(0.5, -2, 2, 0, 0.08 - 1e-9, 0.04), ...wallX(1.2, -2, 2, 0.08, 2)];
+    const r = moveG(pts, [0, 0, 0.02], [2, 0, 0.02], { ground: G(0), settings: { slide: false } });
+    expect(r.kind).toBe('stopped');
+    expect(r.site[0]).toBeCloseTo(0.93, 2);
+    expect(r.site[2]).toBeCloseTo(0.1, 6);
+    expect(groundSite(r)).toBeCloseTo(0.08, 6);
+    // 止めた当たりは通れなかった試しの位置と from の接地 {support: 0} で求めるので、z 0.13 の壁の点を含み、どれも z 0.10 より上。
+    expect(contactsSite(r).some((p) => Math.abs(p[0] - 1.2) < 1e-6 && Math.abs(p[2] - 0.13) < 1e-6)).toBe(true);
+    above(r, 0.1);
+  });
+});
+
+describe('UT-7732 水平でない移動は from の接地で試す姿勢の範囲を作るので、床の上で側面の低い物に寄せたまま回せ、接地が無ければ低い物に近づく回転で止まる', () => {
+  const LOWS = [...FLOOR, LOW];
+  it('a. {support: 0} は free・to の四元数・ground {support: 0}', () => {
+    const r = moveG(LOWS, [0, 0, 0.02], [0, 0, 0.02], { ground: G(0), horizontal: false, toQuat: zRotQ(10) });
+    expect(r.kind).toBe('free');
+    expect(r.quaternion).toEqual(zRotQ(10));
+    expect(groundSite(r)).toBeCloseTo(0, 9);
+  });
+  it('b. 接地なしは stopped・from の四元数', () => {
+    const r = moveG(LOWS, [0, 0, 0.02], [0, 0, 0.02], { horizontal: false, toQuat: zRotQ(10) });
+    expect(r.kind).toBe('stopped');
+    expect(r.quaternion).toEqual(ID);
+  });
+});
+
+describe('UT-7740 当たりが残る水平の移動の落とし直しは settleZ に maxSupport を渡し、1 は割合あり、2 は割合なし・下限 minZ で落とす', () => {
+  const settle = vi.mocked(settleZ);
+  const W = wallX(0.26, -5, 5, 0, 0.6);
+  const calls = () => settle.mock.calls.map((c, i) => ({ options: c[4] ?? {}, result: settle.mock.results[i]!.value as Settled }));
+  it('a. UT-7730 b の移動の 1 の落とし直しは maxSupport 1e-6 で割合あり', () => {
+    settle.mockClear();
+    moveG([...plane(-1, 1, -5.2, 5.2, 0), ...W], [0, 0, 0.02], [0, 0.5, 0.02], { ground: G(0) });
+    const cs = calls();
+    expect(cs.length).toBeGreaterThan(0);
+    for (const c of cs) {
+      expect(c.options.maxSupport! + O[2]).toBeCloseTo(1e-6, 12);
+      expect(c.options.requireRatio).toBeUndefined();
+    }
+  });
+  it('b. UT-7730 e の段の縁の 2 の落とし直しは maxSupport 1e-6・requireRatio 偽・minZ = from の z で、段の鍵 0.08 を選ばない', () => {
+    settle.mockClear();
+    const pts = [...plane(-1, 1, -5.2, 0.39, 0), ...plane(-1, 1, 0.4, 5.2, 0.08), ...wallY(0.4, -1, 1, 0, 0.08 - 1e-9, 0.04), ...W];
+    moveG(pts, [0, 0, 0.02], [0, 0.5, 0.02], { ground: G(0) });
+    const second = calls().filter((c) => c.options.requireRatio === false);
+    expect(second.length).toBeGreaterThan(0);
+    for (const c of second) {
+      expect(c.options.maxSupport! + O[2]).toBeCloseTo(1e-6, 12);
+      expect(c.options.minZ).toBe(toI([0, 0, 0.02])[2]);
+      expect(c.result.support === null ? null : c.result.support + O[2]).not.toBeCloseTo(0.08, 6);
+    }
+  });
+});
+
+describe('UT-7741 接地の控えが無く床にめり込んだ所から水平にドラッグすると、支持の上限が始めの底 − クリアランスなので床を支持に選ばず、床の上へ戻らずに落下先へ落ちる', () => {
+  it('落とし直しの maxSupport が (0.005 − 0.02) + 1e-6 で、床の鍵 0 を選ばず(support null)、返す位置は落下先(既定の箱の底 z −1)', () => {
+    const settle = vi.mocked(settleZ);
+    settle.mockClear();
+    const r = moveG(FLOOR, [0, 0, 0.005], [0.1, 0, 0.005]);
+    const cs = settle.mock.calls.map((c, i) => ({ options: c[4] ?? {}, result: settle.mock.results[i]!.value as Settled }));
+    expect(cs.length).toBeGreaterThan(0);
+    for (const c of cs) {
+      expect(c.options.maxSupport! + O[2]).toBeCloseTo(0.005 - 0.02 + 1e-6, 12);
+      expect(c.result.support).toBeNull();
+    }
+    expect(r.kind).toBe('free');
+    expect(r.site[2]).toBeCloseTo(-1, 6);
   });
 });

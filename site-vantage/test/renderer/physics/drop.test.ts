@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { type ContactModel, type Quat, type ShapePort, boxesOverlap } from '../../../src/renderer/physics/contact.ts';
-import { type DropResult, type SettleInput, type SupportColumn, drop, highestSupport, requiredColumns, settleZ, supportColumns, supportKeys, sweepSupport } from '../../../src/renderer/physics/drop.ts';
+import { type DropResult, type SettleInput, type SupportColumn, drop, highestSupport, requiredColumns, settleZ, supportColumns, supportKeys, supportedZ, sweepSupport } from '../../../src/renderer/physics/drop.ts';
 import { type HeightMap, buildHeightMap } from '../../../src/renderer/physics/height-map.ts';
 import { type OccupancyIndex, forEachPointInBox, indexRange } from '../../../src/renderer/physics/occupancy-index.ts';
 import { PHYSICS_INDEX_MARGIN_M, PHYSICS_SUPPORT_MIN_COLUMNS } from '../../../src/renderer/physics/physics-constants.ts';
@@ -241,11 +241,13 @@ describe('UT-7029 支持が無い・どの高さでも要る柱の数に届か�
 
 describe('UT-7030 置いた位置で当たれば置いた高さから stepHeight までを v の刻みで上へ探して当たらない最も低い刻みと 1 つ下の間を二分で詰め、どの刻みでも当たれば置いたまま当たりを返す', () => {
   const hint = { point: [0, 0, 0] as Vec3, normal: UP };
-  it('a. 側面の外の 1 点は当たらない最も低い高さへ持ち上げる', () => {
-    const r = run({ points: [...FLOOR, [0.26, 0, 0.03]], hint });
+  /** M の側面に食い込み、柱の中心に掛からない相手 B(上面 0.03)。 */
+  const B = (): ReturnType<typeof other> => other('B', new FakeShape([{ min: [0.24, -0.05, 0], max: [0.3, 0.05, 0.03] }]), [0, 0, 0]);
+  it('a. 側面に食い込む相手 B は B の上面 0.03 より上の当たらない最も低い高さへ持ち上げる', () => {
+    const r = run({ points: FLOOR, hint, others: [B()] });
     expect(r.kind).toBe('support');
-    expect(r.site[2]).toBeGreaterThanOrEqual(0.0473);
-    expect(r.site[2]).toBeLessThanOrEqual(0.0477);
+    expect(r.site[2]).toBeGreaterThanOrEqual(0.03);
+    expect(r.site[2]).toBeLessThanOrEqual(0.0302);
     expect(r.contact?.hit).toBe(false);
   });
   it('b. 天井 z 0.4 の部屋に入らない M は置いたまま当たりを返す', () => {
@@ -256,12 +258,12 @@ describe('UT-7030 置いた位置で当たれば置いた高さから stepHeight
     expect(r.contact?.kind).toBe('cloud');
     expect(r.contact!.contacts.length).toBeGreaterThanOrEqual(1);
   });
-  it('c. a に M の真上を覆う相手 B(底 z 0.58)を足しても a と同じ z で当たり無し(stepHeight の高さで B に当たっても持ち上げる)', () => {
-    const B = other('B', new FakeShape([{ min: [-0.5, -0.5, 0.58], max: [0.5, 0.5, 0.7] }]), [0, 0, 0]);
-    const r = run({ points: [...FLOOR, [0.26, 0, 0.03]], hint, others: [B] });
+  it('c. a に M の真上を覆う相手 C(底 z 0.58)を足しても a と同じ z で当たり無し(stepHeight の高さで C に当たっても持ち上げる)', () => {
+    const C = other('C', new FakeShape([{ min: [-0.5, -0.5, 0.58], max: [0.5, 0.5, 0.7] }]), [0, 0, 0]);
+    const r = run({ points: FLOOR, hint, others: [B(), C] });
     expect(r.kind).toBe('support');
-    expect(r.site[2]).toBeGreaterThanOrEqual(0.0473);
-    expect(r.site[2]).toBeLessThanOrEqual(0.0477);
+    expect(r.site[2]).toBeGreaterThanOrEqual(0.03);
+    expect(r.site[2]).toBeLessThanOrEqual(0.0302);
     expect(r.contact?.hit).toBe(false);
   });
 });
@@ -298,10 +300,11 @@ describe('UT-7031 落とすの分岐: v/2 の内外・targets.cloud 偽・手が
     expect(site([0, 0, settleZ(input, 0, 0, h, { requireRatio: false, minZ: toI([0, 0, 0.02])[2] }).z])[2]).toBeCloseTo(0.1, 6);
     expect(site([0, 0, settleZ(input, 0, 0, h).z])[2]).toBeCloseTo(0.02, 6);
   });
-  it('UT-7031 分岐: v が 0 なら持ち上げの刻みは stepHeight 1 つで、二分で UT-7030 a と同じ高さへ詰める', () => {
-    const r = run({ points: [...FLOOR, [0.26, 0, 0.03]], hint: { point: [0, 0, 0], normal: UP }, settings: { voxel: 0 } });
-    expect(r.site[2]).toBeGreaterThanOrEqual(0.0473);
-    expect(r.site[2]).toBeLessThanOrEqual(0.0477);
+  it('UT-7031 g. v が 0 なら持ち上げの刻みは stepHeight 1 つで、0.12 と 0.02 の間を二分で詰め、UT-7030 a の相手 B の上面 0.03 より上へ', () => {
+    const B = other('B', new FakeShape([{ min: [0.24, -0.05, 0], max: [0.3, 0.05, 0.03] }]), [0, 0, 0]);
+    const r = run({ points: FLOOR, hint: { point: [0, 0, 0], normal: UP }, settings: { voxel: 0 }, others: [B] });
+    expect(r.site[2]).toBeGreaterThanOrEqual(0.03);
+    expect(r.site[2]).toBeLessThanOrEqual(0.0304);
     expect(r.contact?.hit).toBe(false);
   });
 });
@@ -615,7 +618,7 @@ describe('UT-7705 落とすの支持は柱で数えるので、格子を v よ�
   });
 });
 
-describe('UT-7707 支持に置いた直後と持ち上げは、足元の支持〜置いた底 + stepHeight の点を当たりに数えず、それより上の点と側面の点は当たり、fallback では除かない', () => {
+describe('UT-7707 支持に置いた直後と持ち上げは、外接箱を各辺クリアランス広げた xy の、支持より上〜支持 + stepHeight の点を当たりに数えず、それより上の点は側面でも当たり、fallback では除かない', () => {
   const hint = { point: [0, 0, 1] as Vec3, normal: null };
   /** 別々の 20 柱(j 0・2 の行の 10 柱ずつ)の中心の z 0.03 の点。 */
   const sparse: Vec3[] = [0, 2].flatMap((j) => Array.from({ length: 10 }, (_, i): Vec3 => [...colCenter(i, j), 0.03]));
@@ -632,11 +635,13 @@ describe('UT-7707 支持に置いた直後と持ち上げは、足元の支持�
     expect(r.contact?.kind).toBe('cloud');
     expect(contactsSite(r).some((p) => Math.abs(p[0] - 0.24) < 1e-6 && Math.abs(p[1]) < 1e-6 && Math.abs(p[2] - 0.13) < 1e-6)).toBe(true);
   });
-  it('c. a に側面の 0.01 外の壁(x 0.26)を足すと z 0.02 で当たり、接触点に z 0.12 より上の点を含む', () => {
+  it('c. a に側面の 0.01 外の壁(x 0.26)を足すと z 0.02 で当たり、接触点は z 0.15 以上の壁の点を含み z 0.05・0.10 の点を含まない', () => {
     const r = run({ points: [...FLOOR, ...sparse, ...wallX(0.26, -0.2, 0.2, 0, 0.3)], hint });
     expect(r.site[2]).toBeCloseTo(0.02, 6);
     expect(r.contact?.hit).toBe(true);
-    expect(contactsSite(r).some((p) => p[2] > 0.12)).toBe(true);
+    const pts = contactsSite(r);
+    expect(pts.some((p) => p[2] >= 0.15 - 1e-6)).toBe(true);
+    expect(pts.some((p) => Math.abs(p[2] - 0.05) < 1e-6 || Math.abs(p[2] - 0.1) < 1e-6)).toBe(false);
   });
   it('d. (0, 0, −0.99) の 1 点だけの索引は fallback で、足元の点を数えて持ち上げ、当たり無し', () => {
     // 当たりは表面までの距離で見て内外を見ない(§65.9)ので、足元の点は置いた底 −1 からクリアランスより近い 0.01 上に置く(持ち上げの先は −0.97)。
@@ -732,5 +737,84 @@ describe('UT-7716 requiredColumns は下面の柱が 0 本のとき 1 を返す'
     ['c', 0, 1],
   ])('%s. (%d, %d) は 1', (_n, base, ratio) => {
     expect(requiredColumns(base, ratio)).toBe(1);
+  });
+});
+
+// ---- 接地の除外範囲(単体試験仕様 test-unit/model-physics-6.yml) ----
+
+describe('UT-7721 settleZ の maxSupport は点群・積み重ねの鍵のうち上限を超えるものだけを外し、上限ちょうどは残し、全部外れれば落下先、Settled.support は採った鍵で下限で上げても変えない', () => {
+  const k = Math.fround(toI([0, 0, 0.08])[2]);
+  const H = toI([0, 0, 0.18])[2];
+  const raised = settleInput(makeIndex([...FLOOR, ...under(0.08)]));
+  const zSite = (z: number) => z + O[2];
+  it('a・b. maxSupport なしと k は z 0.10・support k', () => {
+    for (const options of [{}, { maxSupport: k }]) {
+      const r = settleZ(raised, 0, 0, H, options);
+      expect(zSite(r.z)).toBeCloseTo(0.1, 6);
+      expect(r.support).toBe(k);
+    }
+  });
+  it('c. k − 1e-9 は z 0.02・support 0', () => {
+    const r = settleZ(raised, 0, 0, H, { maxSupport: k - 1e-9 });
+    expect(zSite(r.z)).toBeCloseTo(0.02, 6);
+    expect(zSite(r.support!)).toBeCloseTo(0, 9);
+  });
+  it('d. −0.001 は落下先・support null', () => {
+    const r = settleZ(raised, 0, 0, H, { maxSupport: toI([0, 0, -0.001])[2] });
+    expect(r).toMatchObject({ kind: 'fallback', support: null });
+  });
+  it('e. 足元を覆う上面 0.3 の相手(stack 真)・H 0.5 は maxSupport 0.3 で z 0.32・support 0.3、0.3 − 1e-9 で落下先', () => {
+    const input = settleInput(makeIndex([]), [other('P', slab(0.3), [0, 0, 0])]);
+    const h = toI([0, 0, 0.5])[2];
+    const top = toI([0, 0, 0.3])[2];
+    const r = settleZ(input, 0, 0, h, { maxSupport: top });
+    expect(zSite(r.z)).toBeCloseTo(0.32, 6);
+    expect(zSite(r.support!)).toBeCloseTo(0.3, 9);
+    expect(settleZ(input, 0, 0, h, { maxSupport: top - 1e-9 })).toMatchObject({ kind: 'fallback', support: null });
+  });
+  it('f. 床だけ・requireRatio 偽・minZ 0.05 は z 0.05・support 0', () => {
+    const r = settleZ(settleInput(makeIndex(FLOOR)), 0, 0, H, { requireRatio: false, minZ: toI([0, 0, 0.05])[2] });
+    expect(zSite(r.z)).toBeCloseTo(0.05, 9);
+    expect(zSite(r.support!)).toBeCloseTo(0, 9);
+  });
+  it('g. supportedZ(map, settings, k) は a の z と等しい', () => {
+    expect(supportedZ(M_MAP, SETTINGS, k)).toBe(settleZ(raised, 0, 0, H).z);
+  });
+});
+
+describe('UT-7722 drop の ground は support のときだけ {support} で持ち上げても変えず、他の種類は null。置いた位置の判定は側面の低い点を数えず、支持 + stepHeight より上の点は数える', () => {
+  const hint = { point: [0, 0, 0] as Vec3, normal: UP };
+  const groundSite = (r: DropResult) => (r.ground === null ? null : r.ground.support + O[2]);
+  it('a. 床は support・ground {support: 0}', () => {
+    const r = run({ points: FLOOR, hint });
+    expect(r.kind).toBe('support');
+    expect(groundSite(r)).toBeCloseTo(0, 9);
+  });
+  it('b〜d. 点の無い索引(boxBottom)・範囲の外の手がかり・direction up は ground null', () => {
+    expect(run({ points: [], hint })).toMatchObject({ kind: 'fallback', ground: null });
+    expect(run({ points: FLOOR, hint: { point: [0, 0, 3.5], normal: UP } })).toMatchObject({ kind: 'outside', ground: null });
+    expect(run({ points: FLOOR, hint, settings: { direction: 'up' } })).toMatchObject({ kind: 'unsupported', ground: null });
+  });
+  it('e. UT-7030 a の床と相手 B は持ち上げた z で ground {support: 0}', () => {
+    const B = other('B', new FakeShape([{ min: [0.24, -0.05, 0], max: [0.3, 0.05, 0.03] }]), [0, 0, 0]);
+    const r = run({ points: FLOOR, hint, others: [B] });
+    expect(r.site[2]).toBeGreaterThanOrEqual(0.03);
+    expect(groundSite(r)).toBeCloseTo(0, 9);
+  });
+  it('f. 床と低い点は z 0.02・当たり無し', () => {
+    const r = run({ points: [...FLOOR, [0.26, 0, 0.05]], hint });
+    expect(r.site[2]).toBeCloseTo(0.02, 6);
+    expect(r.contact?.hit).toBe(false);
+  });
+  it('g. 床と (0.26, 0, 0.11) は z 0.02・当たり・接触点に (0.26, 0, 0.11)', () => {
+    const r = run({ points: [...FLOOR, [0.26, 0, 0.11]], hint });
+    expect(r.site[2]).toBeCloseTo(0.02, 6);
+    expect(r.contact?.hit).toBe(true);
+    expect((r.contact?.contacts ?? []).map(site).some((p) => Math.abs(p[0] - 0.26) < 1e-6 && Math.abs(p[2] - 0.11) < 1e-6)).toBe(true);
+  });
+  it('h. clearance 0.05 で床と (0.26, 0, 0.12) は z 0.05・当たり(範囲は支持から測り、底から測らない)', () => {
+    const r = run({ points: [...FLOOR, [0.26, 0, 0.12]], hint, settings: { clearance: 0.05 } });
+    expect(r.site[2]).toBeCloseTo(0.05, 6);
+    expect(r.contact?.hit).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-<!-- detailed-design.md のパーツ(§65.14〜§65.15 3D モデルの簡易物理の区画と処理の流れ)。節番号(§)は通し番号。§65〜§65.13・§65.16〜§65.19 は model-physics.md、§65.3〜§65.5 は model-physics-index.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§65.14〜§65.15 3D モデルの簡易物理の区画と処理の流れ)。節番号(§)は通し番号。§65〜§65.13・§65.16〜§65.19 は model-physics.md、§65.3〜§65.5 は model-physics-index.md、§65.20〜§65.23 は model-physics-ground.md。目次: ../detailed-design.md -->
 
 §65 の区画と処理の流れの部分。全体は [detailed-design/model-physics.md](model-physics.md)。
 

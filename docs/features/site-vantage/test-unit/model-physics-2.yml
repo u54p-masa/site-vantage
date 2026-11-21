@@ -76,11 +76,11 @@ cases:
     status: active
     priority: normal
     target: "src/renderer/physics/drop.ts の確かめ"
-    design_ref: "詳細設計 §65.2.2、§65.10"
+    design_ref: "詳細設計 §65.2.2、§65.10、§65.20"
     spec_file: site-vantage/test/renderer/physics/drop.test.ts
     implemented: true
-    input: "当たり (0, 0, 0)・上向きで a. 床と、M の側面の外 (0.26, 0, 0.03) の 1 点 b. 床と、天井 z 0.4 の面(M の高さ 0.5 が入らない) c. a に、底 z 0.58 で M の真上を覆う相手 B(棚。z 0.12 の M とは交わり、z 0.05 の M とは交わらない)を足す"
-    expected: "a. support・z が 0.0473 以上 0.0477 以下(+1 刻みの 0.07 で解け、√(0.01² + (z − 0.03)²) ≥ 0.02 の最も低い値を v/256 の幅で)、当たり無し b. support・z が 0.02 以上 0.12 以下で、置いた位置の当たりが種類 cloud・接触点 1 以上 c. a と同じ z で当たり無し(stepHeight の高さで B に当たっても持ち上げる)"
+    input: "当たり (0, 0, 0)・上向きで a. 床と、相手 B(x [0.24, 0.30]・y [−0.05, 0.05]・z [0, 0.03]。M の側面に食い込み、柱の中心に掛からない) b. 床と、天井 z 0.4 の面(M の高さ 0.5 が入らない) c. a に、底 z 0.58 で M の真上を覆う相手 C(棚。z 0.12 の M とは交わり、z 0.0302 の M とは交わらない)を足す"
+    expected: "a. support・z が 0.03 以上 0.0302 以下(+1 刻みの 0.07 で解け、B の上面 0.03 より上の最も低い値を v/256 の幅で)、当たり無し b. support・z が 0.02 以上 0.12 以下で、置いた位置の当たりが種類 cloud・接触点 1 以上 c. a と同じ z で当たり無し(stepHeight の高さで C に当たっても持ち上げる)"
 
   - id: UT-7031
     type: whitebox
@@ -93,7 +93,7 @@ cases:
     spec_file: site-vantage/test/renderer/physics/drop.test.ts
     implemented: true
     input: "a. 足元の半分の下に z 0.3、残りの半分の下に z 0.28 の点 b. a の残りの半分を z 0.27 に c. targets.cloud 偽・stack 真で、点群の床と相手のモデル z 0.3 d. z 0.02 の M を手がかり無しで落とし直す(足元の全部の下に上面 z 0.08 の台の点、H 0.12) e. d の台を z 0.15 にする(H より上で、その下に点が無い) f. 足元の端の 1 柱だけの下に z 0.08 の点・残りは床で、底 0.12 から下限 0.02 で割合を使わない落とし直しと、割合ありの落とし直し g. voxel 0 以下で UT-7030 の a"
-    expected: "a. support・z 0.32・割合 1 b. support・z 0.32・割合 0.5 c. 支持はモデルの 0.3 だけで z 0.32 d. support・z 0.10 e. fallback f. 割合なしは z 0.10(1 柱でも接する最も高い支持)、割合ありは z 0.02 g. 持ち上げの刻みが stepHeight の 1 段で、0.12 と 0.02 の間を二分で詰め、z が 0.0473 以上 0.0477 以下・当たり無し"
+    expected: "a. support・z 0.32・割合 1 b. support・z 0.32・割合 0.5 c. 支持はモデルの 0.3 だけで z 0.32 d. support・z 0.10 e. fallback f. 割合なしは z 0.10(1 柱でも接する最も高い支持)、割合ありは z 0.02 g. 持ち上げの刻みが stepHeight の 1 段で、0.12 と 0.02 の間を二分で詰め、z が 0.03 以上 0.0304 以下・当たり無し"
 
   - id: UT-7032
     type: blackbox
@@ -115,11 +115,11 @@ cases:
     status: active
     priority: high
     target: "src/renderer/physics/sweep.ts の壁ずり"
-    design_ref: "詳細設計 §65.9、§65.11"
+    design_ref: "詳細設計 §65.9、§65.11、§65.21.2"
     spec_file: site-vantage/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "UT-7032 の索引で XY の面のハンドルにより p0 (0, 0) から p1 (2, 1) へ a. slide 真 b. slide 偽 c. y 0.6 の壁を足し p1 (2, 2)・slide 真 d. x 1 と y 1 の角で、p0 (0.73, 0.73) から p1 (2, 2)・slide 真。UT-7032 c の床と立方体で e. x 1.3 の壁を足し (0.77, 0) から (0.82, 0.03)・slide 真 f. 壁 x = 1.2 + 0.3y を足し (0.69, 0) の止めた当たりの判定に WideCollect(z の下限は底、半径はクリアランス + v)を渡す g. 床と x 1.3 の壁(v 5 cm)に 1 m の立方体を壁へ 5e-8 m 入った姿勢(d0 ≈ 0.02)で置き、斜め (+5 cm, +3 cm) へ 1 回動かす(当たったまま始まる移動の閾の打ち切り)"
-    expected: "a. slid・x ≈ 0.73・y 1(n ≈ (1, 0) の接線は y の向き) b. stopped・x ≈ 0.73・y ≈ 0.365(斜めの線の上) c. slid・x ≈ 0.73・y ≈ 0.33(y の壁で止まり n ≈ (0, 1) の接線の x の向きへ進んで x の壁で止まる) d. stopped・p0 のまま。a〜d は当たりを返す e. slid・x 0.78 以下・y 0.01 超・形への最短の問い合わせが床の点 14,641 の 1/10 未満 f. 止めた当たりは渡さない判定と同じ cloud、集めた点による wallNormal は null でなく走査し直したものと同じ g. slid で y が 0.01 を超えて進み、形への問い合わせが床と壁の代表点の数(17,152)の 1/10 未満(閾の打ち切りが無いと約 1 万回で落ちる)"
+    expected: "a. slid・x ≈ 0.73・y 1(n ≈ (1, 0) の接線は y の向き) b. stopped・x ≈ 0.73・y ≈ 0.365(斜めの線の上) c. slid・x ≈ 0.73・y ≈ 0.33(y の壁で止まり n ≈ (0, 1) の接線の x の向きへ進んで x の壁で止まる) d. stopped・p0 のまま。a〜d は当たりを返す e. slid・x 0.78 以下・y 0.01 超・形への最短の問い合わせが床の点 14,641 の 1/10 未満 f. 止めた当たりは渡さない判定と同じ cloud、集めた点による wallNormal は null でなく走査し直したものと同じ g. stopped・p0 のまま(当たったまま始まる水平の移動は壁ずりしない。§65.21.2)、形への問い合わせが床と壁の代表点の数(17,152)の 1/10 未満"
 
   - id: UT-7034
     type: blackbox
@@ -128,11 +128,11 @@ cases:
     status: active
     priority: high
     target: "src/renderer/physics/sweep.ts の移動の 1 回(p0 の底での判定・段差まで持ち上げた判定・割合を使わない落とし直し)"
-    design_ref: "詳細設計 §65.10、§65.11"
+    design_ref: "詳細設計 §65.10、§65.11、§65.20"
     spec_file: site-vantage/test/renderer/physics/sweep.test.ts
     implemented: true
-    input: "床と、x 0.5 より先の y [−2, 2] に上面 z h の段(上面と縦の面の点)を置いた索引、または壁(x 1 の面・z 0〜2)の索引。p0 (0, 0, 0.02) の M を X の軸で p1 (1.5, 0) へ a. h 0.08 b. h 0.15 c. 壁"
-    expected: "a. 段の縁では p0 の底のままでは当たり、底 0.12 では当たらず、段の上へ乗って (1.5, 0, 0.10)・当たり無し b. 底 0.12 でも当たり、段の手前 x ≈ 0.23・z 0.02 で止まり種類 cloud c. 登らず x ≈ 0.73・z 0.02 で止まり種類 cloud"
+    input: "床と、x 0.5 より先の y [−2, 2] に上面 z h の段(上面と縦の面の点)を置いた索引、または壁(x 1 の面・z 0〜2)の索引。p0 (0, 0, 0.02) の M を X の軸で p1 (1.5, 0) へ a. h 0.08 b. h 0.15 c. 壁。接地を渡さずに p0 (0, 0, 0.02) → p1 (0.05, 0) で d. 穴の底 z −0.3(xy [−0.2, 0.3])と穴の壁の点 (0.31, 0, −0.15)(支持 −0.3 + stepHeight より上)の索引 e. 支持の点 (0.075, 0.025, 0.05) だけの索引と相手 B(x [0.285, 0.4]・y [−0.05, 0.05]・z [0, 0.1]。柱の中心に掛からない)"
+    expected: "a. 段の縁では p0 の底のままでは当たり、底 0.12 では当たらず、段の上へ乗って (1.5, 0, 0.10)・当たり無し b. 底 0.12 でも当たり、段の手前 x ≈ 0.23・z 0.02 で止まり種類 cloud c. 登らず x ≈ 0.73・z 0.02 で止まり種類 cloud d. 落ちた位置で穴の壁の点に当たり、段差の乗り越えへ進んで free・z 0.02 e. 底 0.12 では通れるが、割合なしで落とし直した z 0.07 で B に当たるので x < 0.05 で止まり、当たりを返す"
 
   - id: UT-7035
     type: blackbox
@@ -270,12 +270,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/view/model3d/model3d-controller.ts の gizmoBegin・gizmoChanged・gizmoEnd・relocateAt・takeQueued・数値入力の挟み込み"
+    target: "src/renderer/view/model3d/model3d-controller.ts の syncLayer・gizmoBegin・gizmoChanged・gizmoEnd・relocateAt・takeQueued・数値入力の挟み込み"
     design_ref: "詳細設計 §65.15.1、§65.15.2"
     spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
     implemented: true
-    input: "偽の physics(active 真、dragMove が x を 1 で頭打ちにし from の四元数・種類 hit・相手 B を返す)で a. 1 件を X の軸で x 2 へ b. Z の軸で動かして離す c. 尺度を替えて離す d. 2 件の同時変形 e. a の後に取り消す e′. オービットの視点で X の軸のドラッグ中に navigator.keydown へ Escape(target BODY)を、簡易物理あり・なしで f. 数値の入力で位置を替える g. 移動制限が垂直のみの再配置と、それ以外の 1 件の再配置 h. queueDrop した行の読み込みが ready i. dropAt が outside を返す j. physics を渡さずに a k. Z まわりに回す"
-    expected: "a. dragBegin(id, X)、外側の位置 x 1、m と B に setPhysicsTint(hit)・接触点 b. 返った姿勢を当て、離すと settle の位置を当ててから commit c. ドラッグ中は当たりだけ、形を作り直してから settle → commit d. dragBegin を呼ばず、離した後に選んだモデルといっしょに動かしたモデルの全部に judge を呼んでそれぞれを塗る e. 上掛けと接触点を消し押した時の位置へ戻す e′. どちらも keydown が真で取り消して押した時の位置へ戻り、ありなら上掛けも消える f. judge の結果を当て位置は替えない g. 前者は dropAt を呼ばず、位置を当てた後に judge の結果を塗り、後者は xy を保つ指定で dropAt を呼び、再配置の xy のまま z を当ててから commit h. takeQueued → dropAt → commit i. 位置を変えず outside の上掛け j. x 2 で今までどおり k. 外側の四元数が返った四元数"
+    input: "偽の physics(active 真、dragMove が x を 1 で頭打ちにし from の四元数・種類 hit・相手 B を返す)で a. 1 件を X の軸で x 2 へ b. Z の軸で動かして離す c. 尺度を替えて離す d. 2 件の同時変形 e. a の後に取り消す e′. オービットの視点で X の軸のドラッグ中に navigator.keydown へ Escape(target BODY)を、簡易物理あり・なしで f. 数値の入力で位置を替える f′. b で元と同じ位置へ落とし直した(変形の変わらない確定の)後に数値の入力で位置を替える g. 移動制限が垂直のみの再配置と、それ以外の 1 件の再配置 h. queueDrop した行の読み込みが ready i. dropAt が outside を返す j. physics を渡さずに a k. Z まわりに回す"
+    expected: "a. dragBegin(id, X)、外側の位置 x 1、m と B に setPhysicsTint(hit)・接触点 b. 返った姿勢を当て、離すと settle の位置を当ててから commit c. ドラッグ中は当たりだけ、形を作り直してから settle → commit d. dragBegin を呼ばず、離した後に選んだモデルといっしょに動かしたモデルの全部に judge を呼んでそれぞれを塗る e. 上掛けと接触点を消し押した時の位置へ戻す e′. どちらも keydown が真で取り消して押した時の位置へ戻り、ありなら上掛けも消える f. judge の結果を当て位置は替えない f′. 自分の確定の印が残らず、judge を 1 回呼んで当たりを塗る g. 前者は dropAt を呼ばず、位置を当てた後に judge の結果を塗り、後者は xy を保つ指定で dropAt を呼び、再配置の xy のまま z を当ててから commit h. takeQueued → dropAt → commit i. 位置を変えず outside の上掛け j. x 2 で今までどおり k. 外側の四元数が返った四元数"
 
   - id: UT-7046
     type: blackbox
@@ -415,7 +415,7 @@ cases:
     status: active
     priority: high
     target: "src/renderer/physics/sweep.ts の当たったまま始まる移動"
-    design_ref: "詳細設計 §65.9、§65.11"
+    design_ref: "詳細設計 §65.9、§65.11、§65.21"
     spec_file: site-vantage/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と、M の側面の外 (0.26, 0, 0.3) の 1 点(from (0, 0, 0.02) の M で当たり・nearest d0 ≈ 0.01)の索引で、X・Y の軸や XY の面のハンドルにより a. to (−0.5, 0) b. to (0, 0.5) c. to (0.5, 0) d. a の点が無い索引で c"

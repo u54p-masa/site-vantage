@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(簡易物理の支持面の走査・置いて確かめる・当たったまま始まるドラッグ。FT-4795〜FT-4799)。
+# test-functional.yml の分割パーツ(簡易物理の支持面の走査・置いて確かめる・接地の除外範囲と控え・当たったまま始まるドラッグ。FT-4795〜FT-4799・FT-4840〜FT-4843)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順(手順 PH・PC・PD・PS・PR、判定 J、口 PHY、形 c1・c2)は ../test-functional.md §2.19。ドールハウス棟・足元棟は §2.13。cleanup はすべて §2.6。
 # 各ケースは手順 PH から始めて自己完結させる(前のケースのモデルを使わない)。簡易物理の設定は、ケースが示さなければ既定(機能設計 §65.9.1)。方式は代表点。
@@ -45,11 +45,11 @@ cases:
     origin: agent
     status: active
     priority: normal
-    req_ref: "AC-1446"
-    design_ref: "機能設計 §65.6.4、機能設計 §65.6.5"
+    req_ref: "AC-1446、AC-1652"
+    design_ref: "機能設計 §65.6.4、機能設計 §65.6.5、機能設計 §65.6.6"
     precondition: "手順 PH(足元棟)。"
     steps:
-      - "手順 PC(box-g, c1, 53, 62)。position・判定 J・口 PHY を読む。"
+      - "手順 PC(box-g, c1, 53, 62)。視点の向きを鳥瞰(view-orient-bird)に替え、手順 PD(z, (x, y, z + 0.1))で離して position・判定 J・口 PHY を読み、視点の向きを上からに戻す。"
       - "手順 PC(box-h, c1, 56, 62)。position・判定 J・口 PHY を読む。"
     expected:
       - "box-g の底(z − 0.5)が 0.03 ± 0.005(ばらつきの高い側 0.01 + クリアランス。ケーブル 0.02 の点で持ち上がらない)、data-contacts が 0、overlays が空。"
@@ -61,7 +61,7 @@ cases:
     origin: agent
     status: active
     priority: high
-    req_ref: "AC-1449"
+    req_ref: "AC-1449、AC-1650"
     design_ref: "機能設計 §65.7.1、機能設計 §65.7.2"
     precondition: "手順 PH(ドールハウス棟)。"
     steps:
@@ -77,17 +77,92 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-4799
-    title: 床にクリアランスより近く当たったまま置かれた立方体を水平にドラッグすると、止まらずに動き、落とし直しで床の上へ浮く
+    title: 床にクリアランスより近く当たったまま置かれた立方体を水平にドラッグすると、止まらずに動き、床の上へ戻らず落下先(箱の底)まで落ち、再配置のクリックで床の上へ戻る
     origin: agent
     status: active
     priority: normal
-    req_ref: "AC-1449、AC-1446"
-    design_ref: "機能設計 §65.7.2、機能設計 §65.6.5"
-    precondition: "手順 PH(ドールハウス棟)。"
+    req_ref: "AC-1449、REQ-1029"
+    design_ref: "機能設計 §65.7.2、機能設計 §65.6.6、機能設計 §65.6.1、機能設計 §65.13"
+    precondition: "手順 PH(ドールハウス棟, 箱 中心 (56, 64, 0.95)・辺 (12, 8, 4.1)・yaw 0)。箱の底面は z −1.1(床 0 の 1.1 m 下。落下先に置いた c1 の上面 −0.1 が床からクリアランスより離れ、落ちた位置で床の点に当たらない深さ)。落下先は既定(箱の底面)。"
     steps:
       - "手順 PC(box-a, c1, 56, 64)。model3d-move-step を 10(1 cm)にして model3d-move-z-minus を 1 回押し、position を (xa, ya, za) と控え、判定 J を読む。"
       - "手順 PD(x, (54, ya, za))で、離す前に position を読み、離して position と判定 J を読む。"
+      - "手順 PR(水平, origin, 床 (58.5, 65.5, 0) の pickAt の点 Q)。position と判定 J を読む。"
     expected:
       - "底(za − 0.5)が 0.01 ± 0.005、data-kind が hit。"
-      - "離す前・離した後とも x が 54 ± 0.05(途中で止まらない)。離した後の底が 0.02 ± 0.005(床 + クリアランスへ浮く)、判定 J が空。"
+      - "離す前・離した後とも x が 54 ± 0.05(途中で止まらない)、底が −1.1 ± 0.003(床を支持に選ばず床 + クリアランス 0.02 へ戻らず、箱の底まで落ちる)。離した後の判定 J が空。"
+      - "x・y が Q と ± 0.01、底が 0.02 ± 0.005、判定 J が空。"
+    cleanup: "§2.6"
+
+  - id: FT-4840
+    title: 壁にめり込んだ立方体は、壁へ押してもめり込みが深くならず、底が上がらず、壁に沿って滑らず、沿う軸と離れる向きへは動いて壁の外へ抜け出せる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1651、AC-1650"
+    design_ref: "機能設計 §65.7.2、機能設計 §65.6.6、機能設計 §65.13"
+    precondition: "手順 PH(ドールハウス棟)。壁ずりは既定(入)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 67.3)。model3d-move-step を 10(1 cm)にし、model3d-move-y-plus を 1 回押すごとに position を読み、+y の面(y + 0.5)が 68.005 を超えた所で止める。position を (xa, ya, za) と控え、判定 J を読む。"
+      - "手順 PD(xy, (xa + 0.3, 69, za))で、離す前に position を読み、離して position を読む。"
+      - "手順 PD(x, (xa − 1, ya, za))で離して position を読む。"
+      - "手順 PD(y, (x, 66.5, za))で離して position と判定 J を読む。"
+    expected:
+      - "+y の面が 68.005 を超え 68.016 以下(壁 68 へめり込む)、data-kind が hit。"
+      - "離す前・離した後とも y が ya + 0.001 以下(深くならない)、x が xa ± 0.002(滑らない)、z が za + 0.002 以下(底が上がらない)。"
+      - "x が xa − 1 ± 0.05、y が ya + 0.001 以下、z が za + 0.002 以下。"
+      - "y が 66.5 ± 0.05(壁の外へ抜け出す)、底(z − 0.5)が 0.02 ± 0.005、判定 J が空。"
+    cleanup: "§2.6"
+
+  - id: FT-4841
+    title: 壁際の段差より低いケーブルのすぐ横に置き直した立方体は当たりにならず、壁へ向けたドラッグでケーブルの手前で止まらずに壁の手前まで近づける
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1652、REQ-1027"
+    design_ref: "機能設計 §65.6.5、機能設計 §65.6.6、機能設計 §65.7.2"
+    precondition: "手順 PH(足元棟)。壁際のケーブルは §2.13 の足元棟(y 60.2・x 56.4〜57.6・z 0.02)。"
+    steps:
+      - "手順 PC(box-m, c1, 57, 61)。model3d-move-step を 10(1 cm)にし、model3d-move-y-minus を 1 回押すごとに position を読み、−y の面(y − 0.5)が 60.215 以下になった所で止める。判定 J を読む。"
+      - "視点の向きを鳥瞰(view-orient-bird)に替え、手順 PD(z, (x, y, z + 0.1))で離して position と判定 J を読む。"
+      - "視点の向きを上からに戻し、手順 PD(y, (x, 59.5, z))で離して position を読む。"
+    expected:
+      - "−y の面が 60.205 を超え 60.215 以下、data-kind が hit(ケーブルの点に当たる)。"
+      - "底(z − 0.5)が 0.02 ± 0.005、−y の面が 1 段目と ± 0.002、判定 J が空。"
+      - "−y の面が 60.02 以上 60.07 以下(ケーブルを越えて壁 60 の手前まで)、底が 0.02 ± 0.005。"
+    cleanup: "§2.6"
+
+  - id: FT-4842
+    title: 置き直した直後に数えない足元の低い物の点は、± のボタンで動かすと数え、元の位置へ戻しても数えたままで、落とし直すと再び数えない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1027"
+    design_ref: "機能設計 §65.6.6、機能設計 §65.6.5、機能設計 §65.7.2"
+    precondition: "手順 PH(足元棟)。"
+    steps:
+      - "手順 PC(box-g, c1, 53, 62)。視点の向きを鳥瞰(view-orient-bird)に替え、手順 PD(z, (x, y, z + 0.1))で離して position を P1 と控え、判定 J を読む。"
+      - "model3d-move-step を 10(1 cm)にして model3d-move-x-plus を 1 回押し、判定 J を読む。model3d-move-x-minus を 1 回押し、position と判定 J を読む。"
+      - "手順 PD(z, (x, y, z + 0.1))で離して position と判定 J を読む。"
+    expected:
+      - "底(z − 0.5)が 0.03 ± 0.005、判定 J が空。"
+      - "どちらの後も data-kind が hit・data-contacts が 1 以上(ケーブル 0.02 の点)。戻した position が P1 と ± 0.001。"
+      - "底が 0.03 ± 0.005、判定 J が空。"
+    cleanup: "§2.6"
+
+  - id: FT-4843
+    title: 壁にクリアランスより近く当たったまま置かれた立方体は、Z まわりの輪で回すと始めの角度に留まり、Z の軸では壁に沿って上へ動ける
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-1650"
+    design_ref: "機能設計 §65.7.2"
+    precondition: "手順 PH(ドールハウス棟)。"
+    steps:
+      - "手順 PC(box-a, c1, 56, 67.3)。model3d-move-step を 10(1 cm)にし、model3d-move-y-plus を 1 回押すごとに判定 J を読み、data-kind が hit になった所で止める。position を (xa, ya, za) と控える。"
+      - "回転のモードで手順 PD(rz, 中心のまわりに 30° 分の弧に沿って)で、離す前に quaternion と判定 J を読み、離して quaternion を読む。"
+      - "視点の向きを鳥瞰(view-orient-bird)に替え、移動のモードで手順 PD(z, (xa, ya, za + 0.3))で、離す前に position を読み、離して position を読む。"
+    expected:
+      - "離す前・離した後とも Z まわりの角の大きさが 1° 未満(壁へ角が近づく向きへ回らない)、離す前の data-kind が hit。"
+      - "離す前の z が za + 0.1 以上、x・y が (xa, ya) ± 0.003。離した後の底(z − 0.5)が 0.02 ± 0.005。"
     cleanup: "§2.6"

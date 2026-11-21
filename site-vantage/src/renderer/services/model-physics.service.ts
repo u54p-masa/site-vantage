@@ -1,10 +1,10 @@
 // 3D モデルの簡易物理の状態と操作(詳細設計 §65.12、機能設計 §65.4・§65.9・§65.10)。three を直に使わず、IPC は索引のキャッシュの口だけを呼ぶ。
-// 入切・設定・索引の状態・形の持ち主・判定の結果・契機を持ち、Model3dController へは位置と判定を計算して返すだけの口を出す(層と場面への書き込みはコントローラが行う)。
+// 入切・設定・索引の状態・形の持ち主・判定の結果・契機・接地の控え(§65.22)を持ち、Model3dController へは位置と判定を計算して返すだけの口を出す(層と場面への書き込みはコントローラが行う)。
 import { computed, signal } from '@angular/core';
 import type { CropBox } from '../../shared/crop.ts';
 import { DEFAULT_MODEL_PHYSICS, PHYSICS_INDEX_CHUNK_BYTES, findPhysicsMode, findPhysicsVoxel, type ModelPhysicsPatch, type ModelPhysicsSettings, type PhysicsIndexMode, type PhysicsKeyCloud, type PhysicsIndexKey } from '../../shared/model-physics.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
-import { type ContactModel, type ContactResult, type Quat, type ShapePort, type ShapePose, insideRange, judgeContact } from '../physics/contact.ts';
+import { type ContactModel, type ContactResult, type GroundRef, type Quat, type ShapePort, type ShapePose, groundSkip, insideRange, judgeContact } from '../physics/contact.ts';
 import { type DropInput, type DropStart, drop } from '../physics/drop.ts';
 import { HeightMapCache } from '../physics/height-map.ts';
 import { physicsIndexKey } from '../physics/index-cache.ts';
@@ -13,7 +13,7 @@ import { ShapeCache } from '../physics/model-shape.ts';
 import { type OccupancyIndex, indexCellSize, indexCount } from '../physics/occupancy-index.ts';
 import { PHYSICS_CELL_M, PHYSICS_INDEX_MARGIN_M, PHYSICS_TILE_M } from '../physics/physics-constants.ts';
 import { classifyFace, type DropHint } from '../physics/surface-normal.ts';
-import { type SweepSettings, startContactRule, sweepMove } from '../physics/sweep.ts';
+import { type StartContactRule, type SweepSettings, horizontalBase, startContactRule, sweepMove } from '../physics/sweep.ts';
 import type { HideShape } from '../view/hide-volume.ts';
 import type { GizmoAxis } from '../view/model3d/gizmo.ts';
 import type { PhysicsTint } from '../view/model3d/physics-marks.ts';
@@ -132,11 +132,34 @@ const sameBox = (a: CropBox | null, b: CropBox | null): boolean => JSON.stringif
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 
-/** ドラッグの間の規則 B(§65.11)と、作った時の索引と設定の値(§65.12.2)。 */
+/** ドラッグの間の規則 B(§65.11・§65.21)と、作った時の索引と設定の値(§65.12.2)。 */
 interface DragRule {
-  readonly hits: (pose: ShapePose) => boolean;
+  readonly rule: StartContactRule;
   readonly index: OccupancyIndex;
   readonly settingsKey: string;
+}
+
+/** 接地の控え(§65.22。どれもサイト座標)。 */
+interface GroundNote {
+  /** 支持の高さ(サイト座標の z)。 */
+  readonly support: number;
+  /** 控えた時点の外側の位置。 */
+  readonly position: Vec3;
+  /** 控えた時点の外側の四元数。 */
+  readonly quaternion: Quat;
+}
+
+/** ドラッグの間に持つもの(§65.12.2・§65.22)。 */
+interface DragState {
+  readonly id: string;
+  readonly horizontal: boolean;
+  readonly wantsRule: boolean;
+  /** 当たったまま始まる移動の規則 B(移動・回転だけ。尺度では作らず null)と、作った時の索引と設定の値。 */
+  rule: DragRule | null;
+  /** dragBegin で読んだ始めの接地の控え(取り消しの書き戻し用。無ければ null)。 */
+  readonly start: GroundNote | null;
+  /** そのドラッグの今の接地(サイト座標の z。支持に置かれていなければ null)。 */
+  ground: number | null;
 }
 
 /** 設定の値の比べの鍵(signal が同じ値の新しい写しを出しても作り直さない)。 */
@@ -172,11 +195,10 @@ export class ModelPhysicsService {
   readonly #shapes = new ShapeCache();
   readonly #maps = new HeightMapCache();
   readonly #queued = new Map<string, DropHint>();
-  /**
-   * ドラッグの間に持つもの。rule は当たったまま始まる移動の規則 B(§65.11。移動・回転だけ。尺度では作らず null)と、作った時の索引と設定の値。
-   * 始めに作れなかった・索引か設定の値が替わったときは、その回の from で作り直す(§65.12.2)。
-   */
-  #drag: { readonly id: string; readonly horizontal: boolean; readonly wantsRule: boolean; rule: DragRule | null } | null = null;
+  /** ドラッグの間に持つもの。規則は始めに作れなかった・索引か設定の値が替わったときは、その回の from で作り直す(§65.12.2)。 */
+  #drag: DragState | null = null;
+  /** モデルの ID ごとの接地の控え(§65.22)。止めない操作の当たりとドラッグの始めの「今の位置を決めた支持」の正はこれだけ。保存も signal にもしない。 */
+  readonly #grounds = new Map<string, GroundNote>();
   /** タイルの一辺と塊の大きさ(試験の口だけが替える。再起動で既定に戻る)。 */
   #tileM = PHYSICS_TILE_M;
   #chunkBytes = PHYSICS_INDEX_CHUNK_BYTES;
@@ -325,12 +347,14 @@ export class ModelPhysicsService {
       this.#maps.delete(id);
     }
     for (const id of [...this.#queued.keys()]) if (!ids.has(id)) this.#queued.delete(id);
+    for (const id of [...this.#grounds.keys()]) if (!ids.has(id)) this.#grounds.delete(id);
     if (!this.settings().enabled) return;
     for (const r of rows) if (r.ready) this.#shape(r.id);
   }
 
   /** 尺度・補正が替わった(形を作り直す。尺度のドラッグを離した時点)。 */
   shapeChanged(id: string): void {
+    this.#grounds.delete(id);
     this.#shapes.delete(id);
     this.#maps.delete(id);
     if (this.settings().enabled) this.#shape(id);
@@ -340,11 +364,12 @@ export class ModelPhysicsService {
 
   dragBegin(id: string, axis: GizmoAxis | null, mode: 'translate' | 'rotate' | 'scale' = 'translate'): void {
     const wantsRule = mode !== 'scale';
-    this.#drag = { id, horizontal: mode === 'translate' && HORIZONTAL.has(axis), wantsRule, rule: null };
-    // 移動・回転では、押した時の姿勢で規則 B を 1 回作って持つ(判定できない間は作らず、最初の dragMove で作る)。
+    const start = this.#ground(id);
+    this.#drag = { id, horizontal: mode === 'translate' && HORIZONTAL.has(axis), wantsRule, rule: null, start, ground: start?.support ?? null };
+    // 移動・回転では、押した時の姿勢と今の接地で規則 B を 1 回作って持つ(判定できない間は作らず、最初の dragMove で作る)。
     if (wantsRule) {
       const ctx = this.#context(id);
-      if (ctx !== null) this.#drag.rule = this.#makeRule(ctx, ctx.pose);
+      if (ctx !== null) this.#drag.rule = this.#makeRule(ctx, ctx.pose, this.#drag);
     }
     this.#clearPaint();
   }
@@ -359,19 +384,31 @@ export class ModelPhysicsService {
     const o = ctx.index.origin;
     const local = (p: ShapePose): ShapePose => ({ position: sub(p.position, o), quaternion: p.quaternion });
     const drag = this.#drag;
-    let startHits: ((pose: ShapePose) => boolean) | undefined;
+    let startRule: StartContactRule | undefined;
     if (drag.wantsRule) {
       const rule = drag.rule;
-      // 始めに作れなかった・索引か設定の値が替わったら、その回の from で作り直す。
-      if (rule === null || rule.index !== ctx.index || rule.settingsKey !== settingsKey(ctx.settings)) drag.rule = this.#makeRule(ctx, local(from));
-      startHits = drag.rule!.hits;
+      // 始めに作れなかった・索引か設定の値が替わったら、その回の from と今の接地で作り直す。
+      if (rule === null || rule.index !== ctx.index || rule.settingsKey !== settingsKey(ctx.settings)) drag.rule = this.#makeRule(ctx, local(from), drag);
+      startRule = drag.rule!.rule;
     }
-    const r = sweepMove({ ...ctx.base, settings: ctx.settings }, local(from), local(to), drag.horizontal, startHits);
-    return this.#outcome(id, add(r.position, o), r.kind === 'outside' ? 'outside' : r.contact, r.quaternion);
+    const r = sweepMove({ ...ctx.base, settings: ctx.settings }, local(from), local(to), drag.horizontal, startRule, this.#groundI(drag.ground, o));
+    const position = add(r.position, o);
+    // 戻りの接地があれば返す姿勢で控え、無ければ捨てる。そのドラッグの今の接地も替える(§65.22)。
+    drag.ground = r.ground === null ? null : r.ground.support + o[2];
+    this.#note(id, drag.ground, position, r.quaternion);
+    return this.#outcome(id, position, r.kind === 'outside' ? 'outside' : r.contact, r.quaternion);
   }
 
   dragEnd(id: string, cancelled: boolean): void {
-    if (this.#drag?.id === id) this.#drag = null;
+    if (this.#drag?.id === id) {
+      // 取り消しは、押した時の姿勢へ戻るので dragBegin で読んだ始めの控えを書き戻す(始めに無ければ捨てる)。
+      if (cancelled) {
+        const start = this.#drag.start;
+        if (start === null) this.#grounds.delete(id);
+        else this.#grounds.set(id, start);
+      }
+      this.#drag = null;
+    }
     if (cancelled) this.#clearPaint();
   }
 
@@ -386,7 +423,10 @@ export class ModelPhysicsService {
     if (ctx === null) return null;
     // 箱の外へ出す(outside が free)なら、外接箱が範囲から出ている間は判定なしの表示にする(機能設計 §65.7.4)。
     if (ctx.settings.outside === 'free' && !insideRange(ctx.index, ctx.shape.bounds(ctx.pose))) return this.#outcome(id, null, 'outside');
-    return this.#outcome(id, null, judgeContact(ctx.index, ctx.shape, ctx.pose, ctx.base.others, ctx.settings, true));
+    // 接地の控えが合えば、その支持と今の姿勢の外接箱で作った範囲を当てる(控えは書かない。§65.22)。
+    const ground = this.#groundI(this.#ground(id)?.support ?? null, ctx.index.origin);
+    const skip = ground === null ? undefined : groundSkip(ground, ctx.shape.bounds(ctx.pose), ctx.settings);
+    return this.#outcome(id, null, judgeContact(ctx.index, ctx.shape, ctx.pose, ctx.base.others, ctx.settings, true, undefined, undefined, skip));
   }
 
   /** 再配置と置いた直後に落とす(手がかりはサイト座標)。範囲の外の手がかりは outside で位置を変えない。keepXY(再配置)は今の xy を保ち、横向きの面のずらしだけを足す。 */
@@ -484,6 +524,7 @@ export class ModelPhysicsService {
     this.failure.set(null);
     this.#shapes.clear();
     this.#maps.clear();
+    this.#grounds.clear();
     this.#drag = null;
     this.#clearPaint();
   }
@@ -505,10 +546,37 @@ export class ModelPhysicsService {
     return this.#shapes.get(id, revision, pose.scale, () => this.#deps.buildShape(id, pose.scale));
   }
 
-  /** 規則 B を from(I)の姿勢で作り、作った時の索引と設定の値を添える。 */
-  #makeRule(ctx: { readonly index: OccupancyIndex; readonly shape: ShapePort; readonly settings: SweepSettings; readonly base: { readonly others: readonly ContactModel[] } }, from: ShapePose): DragRule {
-    const hits = startContactRule({ index: ctx.index, shape: ctx.shape, others: ctx.base.others, settings: ctx.settings }, from);
-    return { hits, index: ctx.index, settingsKey: settingsKey(ctx.settings) };
+  /**
+   * 規則 B を from(I)の姿勢とそのドラッグの今の接地で作り、作った時の索引と設定の値を添える(§65.22)。
+   * 水平のドラッグは horizontalBase で底を上げた姿勢で horizontal 真、回転・Z の軸だけ・自由移動は from のまま偽。
+   */
+  #makeRule(ctx: { readonly index: OccupancyIndex; readonly shape: ShapePort; readonly settings: SweepSettings; readonly base: { readonly others: readonly ContactModel[]; readonly map: DropInput['map'] } }, from: ShapePose, drag: DragState): DragRule {
+    const ground = this.#groundI(drag.ground, ctx.index.origin);
+    const input = { index: ctx.index, shape: ctx.shape, others: ctx.base.others, settings: ctx.settings };
+    const rule = drag.horizontal ? startContactRule(input, horizontalBase({ map: ctx.base.map, settings: ctx.settings }, from, ground), ground, true) : startContactRule(input, from, ground, false);
+    return { rule, index: ctx.index, settingsKey: settingsKey(ctx.settings) };
+  }
+
+  /** 接地の控えを読む(§65.22)。層の外側の位置と四元数が控えと完全一致でなければ控えを捨てて null。尺度は比べない。 */
+  #ground(id: string): GroundNote | null {
+    const note = this.#grounds.get(id);
+    if (note === undefined) return null;
+    const outer = this.#deps.layer()?.pose(id) ?? null;
+    const same = outer !== null && note.position.every((v, a) => v === outer.position[a]) && note.quaternion.every((v, a) => v === outer.quaternion[a]);
+    if (same) return note;
+    this.#grounds.delete(id);
+    return null;
+  }
+
+  /** サイト座標の支持の高さを今の索引の I の接地へ直す(無ければ null)。 */
+  #groundI(support: number | null, origin: Vec3): GroundRef | null {
+    return support === null ? null : { support: support - origin[2] };
+  }
+
+  /** 接地の控えを書く(support がサイト座標の z。null なら捨てる)。 */
+  #note(id: string, support: number | null, position: Vec3, quaternion: Quat): void {
+    if (support === null) this.#grounds.delete(id);
+    else this.#grounds.set(id, { support, position, quaternion });
   }
 
   /** そのモデルの判定の材料(判定しないなら null)。 */
@@ -561,9 +629,12 @@ export class ModelPhysicsService {
     const o = ctx.index.origin;
     const start: DropStart | null = hint === null ? null : { point: sub(hint.point, o), face: classifyFace(hint.normal) };
     const r = drop({ ...ctx.base, settings: ctx.settings, position: ctx.pose.position, hint: start, keepXY });
+    const position = add(r.position, o);
+    // 支持に置いたときは返す位置と今の四元数で接地を控え、他の種類では捨てる(§65.22)。
+    this.#note(id, r.ground === null ? null : r.ground.support + o[2], position, ctx.pose.quaternion);
     if (r.kind === 'outside') return this.#outcome(id, null, 'outside');
     if (r.kind === 'unsupported') return this.#outcome(id, null, null);
-    return this.#outcome(id, add(r.position, o), r.contact);
+    return this.#outcome(id, position, r.contact);
   }
 
   /** 判定を上掛けと接触点の形にし、judgement を当てる。 */

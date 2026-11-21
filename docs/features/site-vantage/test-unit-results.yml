@@ -39,14 +39,14 @@ meta:
     pyenv_ts_branch: "分岐 100 目標: pyenv-paths 100(12/12)/ pyenv-builder 100(6/6)/ pyenv-check 100(6/6)達成。90 以上目標: fetch-uv.ts 93.33(42/45)/ uv-bundle.ts 92(23/25)達成"
     hide_orientation_ts_branch: "スペースクリアの全方向の向き(20261115-site-vantage-hide-volume-orientation、2026-11-16)。scoped 19 ファイル 891 件の --coverage(reportOnFailure)で対象 6 ファイルだけを計測。分岐 100 目標: shared/hide-volume 100(130/130)・shared/hide-volume-pose 100(8/8)・view/hide-volume 100(77/77)・hide-volume-session 100(143/143)・hide-volume-fill 100(22/22)達成。90 以上目標: hide-volume-handles 96.0(264/275)達成。参考 hide-volume-layer 93.42(71/76)。このタスクの差分内の未到達は handles の 853 行 if (offset !== null) の偽(再配置の offset は常に非 null)だけ(他の未到達は差分外)"
   last_run:
-    date: '2026-11-16'
+    date: '2026-11-21'
     by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/doing/20261115-site-vantage-hide-volume-orientation.md
-    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest 5.0.4・v8 カバレッジ(Node 22)。作業ツリーは未コミットの変更を含む。"
-    command: "cd /workspace/site-vantage && npx vitest run test/renderer/view/hide-volume test/shared/hide-volume test/renderer/app/hide-volume test/renderer/services/hide-volume test/shared/model-physics.test.ts test/shared/test-probe.test.ts test/renderer/physics/index- test/renderer/view/pick-hidden.test.ts test/main/settings-store.test.ts test/main/ipc.test.ts test/main/test-hooks.test.ts --coverage --coverage.reportOnFailure(対象 6 ファイルに絞って計測)。加えて npx vitest run test/main/physics-index-store.test.ts(31 件 pass)"
-    command_scoped: "上の command(19 ファイル 891 件 + physics-index-store 31 件)"
-    summary: {pass: 96, fail: 2, blocked: 0, untested: 0}   # 範囲: hide-volume-orientation の untested 97 件(UT-8630〜8649 の 20 件を含む)中 pass 96 / fail 1(UT-7486)と、既存の UT-6864 を pass→fail に戻した 1 件。891 件中 889 pass・2 fail(UT-6864・UT-7486、同じ原因)。
-    not_executed: "(1) 絞り込みの回のため meta.command の全体の手順(全件の vitest・typecheck・build・pytest・check_*)は流していない。(2) 対象外のテストファイルは流していない。(3) UT-6864・UT-7486 は本タスク外の原因(mmview2 の editor.guide.beforePlace・placed の文が置く面の向きの機能で変わった)で fail。place-by-normal のタスクで取り込む。(4) UT-7486 は最初の不一致で止まるため、同 it の後半(invalidShape・vertexLimit の ja)は it 内では未評価(辞書の値は別途 JSON で設計の文どおりを確認)。"
+    task: ../../tasks/done/20261121-site-vantage-physics-ground-skip-embedded-move.md
+    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest 5.0.4・v8 カバレッジ。作業ツリーは未コミットの変更を含む。"
+    command: "cd /workspace/site-vantage && npx vitest run test/renderer/physics test/renderer/services/model-physics.service test/shared/model-physics --coverage(13 ファイル 675 件 pass)。続けて全件 npx vitest run(503 ファイル 7,748 件)と npm run typecheck(エラー 0)"
+    command_scoped: "上の絞った実行(13 ファイル 675 件)"
+    summary: {pass: 39, fail: 0, blocked: 0, untested: 0}   # 範囲: ground-skip-embedded-move の 39 件(UT-7030・7031・7033・7034・7040・7053・7056・7706〜7711・7715・7717〜7741)すべて pass。全件回帰は 7,748 件中 7,744 pass・4 fail(既知)。
+    not_executed: "(1) E2E(機能試験)は流していない。(2) 全件回帰の既知の fail 4 件: UT-6864・UT-7486(スペースクリアの案内文 editor.guide.beforePlace が mmview2 と違う。place-by-normal のタスクで取り込む)、UT-2394・UT-2784(npm run test:inference が作る inference/tests/out/*.ifc が手元に無い)。(3) 全件の 1 回目は 4 件、2 回目は ivion-client の UT-18 c も落ちたが、単独の再実行で 112 件 pass(既知の揺れ)。(4) カバレッジ: contact・sweep は 100、drop.ts 分岐 100(文 99.58)、model-physics.service.ts 分岐 98.02(未到達 599・642・649 行目ほか。目標 90 以上は達成)。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "[0] 2026-11-07 CAD の絞った実行に --coverage を付けた回で、テストは 437 件 pass のまま Unhandled Rejection『EnvironmentTeardownError: [vitest-worker]: Closing rpc while \"onUserConsoleLog\" was pending』(test/main/test-hooks.test.ts 由来)が出て vitest が exit 1(--coverage を付けたもう 1 回も 437 件 pass で exit 1。json 出力のため原因の文は未取得)。--coverage なしの同じ対象と、test-hooks 単独(--coverage あり 2 回・なし 1 回)では出ない。負荷の高いときに後片付けと console 出力が競る間欠の事象とみられる(未修正)"
       - "[1] 2026-11-08 全件の npx vitest run --coverage(inference の pytest 46 分の直後・E2E の並行実行の下)で、今回の変更と無関係の 6 件が落ちた: test/main/ivion-client の UT-18 c は一時フォルダの片付けで ENOTEMPTY(/tmp/sv-main-*)、test/main/mesh/mesh-pano の UT-2046 b と test/renderer/ai/label-candidates の UT-1745 ×2・UT-1747・UT-W951 は 5 秒のタイムアウト。3 ファイルの単独の再実行では 148 件すべて pass。負荷による間欠と見ているが、根拠は再実行の 1 回だけ"
@@ -1439,22 +1439,22 @@ results:
   UT-7027: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
   UT-7028: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
   UT-7029: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
-  UT-7030: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 4 件すべて pass。"}
-  UT-7031: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
+  UT-7030: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7031: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
   UT-7032: {status: pass, date: '2026-11-08', note: "vitest(sweep.test.ts)で該当 it 4 件(a・b の 2 件 + c・d の 2 件)すべて pass。sweep の分岐は 99.1 で 100 未達 → common_causes[3]。"}
-  UT-7033: {status: pass, date: '2026-11-08', note: "vitest(sweep.test.ts)で該当 it 7 件(a〜d の 4 件 + e〜g の 3 件)すべて pass。"}
-  UT-7034: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
+  UT-7033: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7034: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
   UT-7035: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 7 件すべて pass。"}
   UT-7036: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
   UT-7037: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 10 件すべて pass。"}
   UT-7038: {status: pass, date: '2026-11-08', note: "vitest(索引の方式の対象 10 ファイル 383 件と、簡易物理 scoped 25 ファイル 790 件)で該当 it 15 件すべて pass。"}
   UT-7039: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 7 件すべて pass。"}
-  UT-7040: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)と、UT-7040 h の追加後の test/renderer/services/model-physics.service 単独の再実行(50 件 pass)で該当 it 16 件すべて pass。"}
+  UT-7040: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
   UT-7041: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
   UT-7042: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
   UT-7043: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
   UT-7044: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
-  UT-7045: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 15 件すべて pass。"}
+  UT-7045: {status: pass, date: '2026-11-22', note: "vitest(physics・model-physics.service・view/model3d、37 ファイル 866 件)で pass。f′(同じ位置へ落とし直した後の数値入力で judge を呼ぶ)を足した。"}
   UT-7046: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
   UT-7047: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
   UT-7048: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
@@ -1462,10 +1462,10 @@ results:
   UT-7050: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 2 件すべて pass。"}
   UT-7051: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 2 件すべて pass。"}
   UT-7052: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 1 件すべて pass。"}
-  UT-7053: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 3 件すべて pass。"}
+  UT-7053: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
   UT-7054: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 1 件すべて pass。"}
   UT-7055: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 4 件すべて pass。"}
-  UT-7056: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 4 件すべて pass。"}
+  UT-7056: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
   UT-7057: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 2 件すべて pass。"}
   UT-7058: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 2 件すべて pass。"}
   UT-7059: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 2 件すべて pass。"}
@@ -1514,17 +1514,42 @@ results:
   UT-7703: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
   UT-7704: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
   UT-7705: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
-  UT-7706: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で contact.test.ts の該当 it がすべて pass。"}
-  UT-7707: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で drop.test.ts の該当 it がすべて pass。"}
-  UT-7708: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で sweep.test.ts の該当 it がすべて pass。"}
-  UT-7709: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で sweep.test.ts の該当 it がすべて pass。"}
-  UT-7710: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で model-physics.service.test.ts の該当 it がすべて pass。"}
-  UT-7711: {status: pass, date: '2026-11-15', note: "vitest(簡易物理 scoped の絞り込み: test/renderer/physics + services/model-physics.service、12 ファイル 503 件 pass)で model-physics.service.test.ts の該当 it がすべて pass。"}
+  UT-7706: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7707: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7708: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7709: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7710: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7711: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
   UT-7712: {status: pass, date: '2026-11-15', note: "vitest(drop.test.ts)で該当 it がすべて pass(簡易物理 scoped 12 ファイル 503 件 pass)。drop・contact・sweep の分岐は 3 ファイルとも 100。"}
   UT-7713: {status: pass, date: '2026-11-15', note: "vitest(drop.test.ts)で該当 it がすべて pass(簡易物理 scoped 12 ファイル 503 件 pass)。drop・contact・sweep の分岐は 3 ファイルとも 100。"}
   UT-7714: {status: pass, date: '2026-11-15', note: "vitest(drop.test.ts)で該当 it がすべて pass(簡易物理 scoped 12 ファイル 503 件 pass)。drop・contact・sweep の分岐は 3 ファイルとも 100。"}
-  UT-7715: {status: pass, date: '2026-11-15', note: "vitest(contact.test.ts)で該当 it がすべて pass(簡易物理 scoped 12 ファイル 503 件 pass)。drop・contact・sweep の分岐は 3 ファイルとも 100。"}
+  UT-7715: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
   UT-7716: {status: pass, date: '2026-11-15', note: "vitest(drop.test.ts)で該当 it がすべて pass(簡易物理 scoped 12 ファイル 503 件 pass)。drop・contact・sweep の分岐は 3 ファイルとも 100。"}
+  UT-7717: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7718: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7719: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7720: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7721: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7722: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7723: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7724: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7725: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7726: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7727: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7728: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7729: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7730: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7731: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7732: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7733: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7734: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7735: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7736: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7737: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7738: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7739: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7740: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
+  UT-7741: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
   UT-8608: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-8609: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-8610: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}

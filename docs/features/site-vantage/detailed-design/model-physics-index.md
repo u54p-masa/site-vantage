@@ -1,4 +1,4 @@
-<!-- detailed-design.md のパーツ(§65.3〜§65.5 3D モデルの簡易物理の占有の索引 — 形・構築・キャッシュ)。節番号(§)は通し番号。§65〜§65.2・§65.6〜§65.13・§65.16〜§65.19 は model-physics.md、§65.14〜§65.15 は model-physics-ui.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§65.3〜§65.5 3D モデルの簡易物理の占有の索引 — 形・構築・キャッシュ)。節番号(§)は通し番号。§65〜§65.2・§65.6〜§65.13・§65.16〜§65.19 は model-physics.md、§65.14〜§65.15 は model-physics-ui.md、§65.20〜§65.23 は model-physics-ground.md。目次: ../detailed-design.md -->
 
 §65 の索引の部分。全体は [detailed-design/model-physics.md](model-physics.md)。
 

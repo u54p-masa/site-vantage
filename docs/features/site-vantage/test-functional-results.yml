@@ -8,12 +8,12 @@ meta:
   kind: functional
   updated: '2026-11-08'
   last_run:
-    date: '2026-11-09'
-    by: "機能試験実行者(Claude Opus 5.5、サブエージェント 1 体)"
-    task: "../../tasks/doing/20261109-site-vantage-hide-volume-mmview2-parity.md"
-    environment: "スペースクリアの改修の fail 3 件(FT-4406・FT-4425・FT-4448)の製品修正後の再実施と、ホバーの変更の回帰(FT-4400・FT-4405・FT-4421)の 6 件。e2e/hide-volume-2.spec.ts の FT-4425 の手順 3 の hoverId の期待を 1 行目の ID へ、e2e/hide-volume.spec.ts の FT-4406 に編集直後のハンドルの待ちを足した。npm run test:e2e -- e2e/hide-volume.spec.ts e2e/hide-volume-2.spec.ts e2e/hide-volume-4.spec.ts -g <6 件> --reporter=line(--production --test-hooks のビルド + xvfb-run、workers 1)で 4 pass・2 fail(3.6 分)、FT-4406 は待ちを足して --repeat-each 2 で 2 pass。偽 IVION のドールハウス棟、ローカルの devcontainer、Xvfb。site-vantage e26a0d00a + 未コミットの実装。"
-    renderer: "Electron: ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定)。参考: bash .devcontainer/gpu/check-gpu.sh の実効レンダラ(2026-11-09 本実施の前に実測)は ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1) で、Electron の E2E には使っていない。今回の 6 件の判定は口 hideVolume の値と画素の単色の色の数(→ common_causes[0])。"
-    summary: {pass: 5, fail: 1, blocked: 0}   # 今回の範囲の 6 件
+    date: '2026-11-22'
+    by: "オーケストレータとデバッグ者(Claude Opus 5.5)"
+    task: "../../tasks/done/20261121-site-vantage-physics-ground-skip-embedded-move.md"
+    environment: "簡易物理の接地の除外範囲と当たったまま始まる移動の 6 件(FT-4797・FT-4799・FT-4840〜FT-4843)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/model-physics-support.spec.ts(workers 1)で 6 pass(5.9 分)。偽 IVION のドールハウス棟、ローカルの devcontainer、Xvfb。site-vantage d096f939c + 未コミットの実装。"
+    renderer: "Electron: ANGLE (SwiftShader)(e2e/support/app.ts の --use-angle=swiftshader 固定)。判定は簡易物理の試験フックの位置・判定 J の値で、画素は見ていない。"
+    summary: {pass: 6, fail: 0, blocked: 0}   # 今回の範囲の 6 件
     not_executed: "対象外: 今回の 6 件(FT-4400・FT-4405・FT-4406・FT-4421・FT-4425・FT-4448)以外のすべて(結果は各エントリの日付を参照。スペースクリアの残りの 37 件は同日の前回の実施の結果のまま)。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
@@ -350,9 +350,13 @@ results:
   FT-4794: {status: pass, date: '2026-11-08', note: "e2e/model-physics-mode.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
   FT-4795: {status: untested, note: "20261115-site-vantage-physics-support-sweep-port で仕様を変えた・新設した。未実施"}
   FT-4796: {status: untested, note: "20261115-site-vantage-physics-support-sweep-port で仕様を変えた・新設した。未実施"}
-  FT-4797: {status: untested, note: "20261115-site-vantage-physics-support-sweep-port で仕様を変えた・新設した。未実施"}
+  FT-4797: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。偽 IVION の横の 1 列(ケーブル・ダクト)を 5 cm おきにして 1 列だけで支持にならないようにした後(1 m の足元は 4096 柱・要る数 41)。"}
   FT-4798: {status: untested, note: "20261115-site-vantage-physics-support-sweep-port で仕様を変えた・新設した。未実施"}
-  FT-4799: {status: untested, note: "20261115-site-vantage-physics-support-sweep-port で仕様を変えた・新設した。未実施"}
+  FT-4799: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。箱の底 −1.1 へ改めた仕様で、床にめり込ませた立方体の水平ドラッグで底 −1.1 まで落ち、再配置で床の上(底 0.02)へ戻る。"}
+  FT-4840: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。"}
+  FT-4841: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass(ケーブルの点を 5 cm おきにした後)。"}
+  FT-4842: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。同じ位置へ落とし直した後の ± で judge を呼ばない不具合(model3d-controller.ts の syncLayer の #ownCommits)を直した後。"}
+  FT-4843: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。"}
   FT-4800: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
   FT-4801: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
   FT-4802: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}

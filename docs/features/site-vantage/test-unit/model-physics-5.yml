@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(3D モデルの簡易物理の支持面の走査・足元の除く領域・ドラッグの間の規則 B の使い回し: drop.ts の supportColumns・requiredColumns・supportKeys・sweepSupport・footSkip、contact.ts の judgeContact の skip、sweep.ts の startContactRule・sweepMove の startHits、サービスの dragBegin〜dragEnd の規則の持ち方)。帯は UT-7700〜UT-7749(UT-7000〜UT-7099 が埋まったため。UT-7717 以降は予備)。
+# test-unit.yml の分割パーツ(3D モデルの簡易物理の支持面の走査・接地の除外範囲の当て方・ドラッグの間の規則 B の使い回し: drop.ts の supportColumns・requiredColumns・supportKeys・sweepSupport と置いた直後の範囲、contact.ts の judgeContact の skip、sweep.ts の startContactRule・sweepMove の startRule、サービスの dragBegin〜dragEnd の規則の持ち方)。帯は UT-7700〜UT-7749(UT-7000〜UT-7099 が埋まったため)のうち UT-7700〜UT-7716。UT-7717 以降は model-physics-6.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 区分と試し方は詳細設計 §65.19 の「支持面の走査・足元の除く領域・規則 B の使い回し」。共通の場面は model-physics.yml の冒頭と同じ(v 0.05・クリアランス 0.02・stepHeight 0.10・bottomSpacing 0.05・supportRatio 0.30、M は x・y [−0.25, 0.25]・z [0, 0.5])。
 # 共通の柱: 共通の場面の M を xy (0, 0) に置くと、柱は一辺 0.05 の 10 × 10 = 100 柱(格子と同じ)で全部が下面、要る数は 30。柱 (i, j) は x [−0.25 + 0.05i, −0.2 + 0.05i)・y も同じ。
@@ -96,42 +96,42 @@ cases:
 
   - id: UT-7707
     type: blackbox
-    title: "支持に置いた直後と持ち上げは、足元の支持〜置いた底 + stepHeight の点を当たりに数えず、それより上の点と側面の点は当たり、fallback では除かない"
+    title: "支持に置いた直後と持ち上げは、外接箱を各辺クリアランス広げた xy の、支持より上〜支持 + stepHeight の点を当たりに数えず、それより上の点は側面でも当たり、fallback では除かない"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/physics/drop.ts の drop の確かめ(footSkip)"
-    design_ref: "詳細設計 §65.9、§65.10"
+    target: "src/renderer/physics/drop.ts の drop の確かめ(groundSkip)"
+    design_ref: "詳細設計 §65.9、§65.10、§65.20"
     spec_file: site-vantage/test/renderer/physics/drop.test.ts
     implemented: true
     input: "法線 null・点 (0, 0, 1)(H 1.1)で a. 床と、別々の 20 柱の中心の z 0.03 の点 b. a に (0.24, 0, 0.13) を足す c. a に側面の 0.01 外の壁(x 0.26・y [−0.2, 0.2]・z 0〜0.3 を 0.05 おき)を足す d. 点の無い索引に (0, 0, −0.99) の 1 点だけ(boxBottom。置いた底 −1 から 0.01 上)"
-    expected: "a. support・z 0.02・当たり無し b. z 0.02・当たりが種類 cloud で接触点に (0.24, 0, 0.13) を含む c. z 0.02・当たりで接触点に z 0.12 より上の点を含む d. fallback・z が −0.97 − 1e-9 以上 −0.97 + v/256 以下(足元の点を数えて持ち上げる)・当たり無し"
+    expected: "a. support・z 0.02・当たり無し b. z 0.02・当たりが種類 cloud で接触点に (0.24, 0, 0.13) を含む c. z 0.02・当たりで、接触点は z 0.15 以上の壁の点を含み z 0.05・0.10 の点を含まない d. fallback・z が −0.97 − 1e-9 以上 −0.97 + v/256 以下(足元の点を数えて持ち上げる)・当たり無し"
 
   - id: UT-7708
     type: blackbox
-    title: "startContactRule は from の nearest d0 があれば d0 より近づく姿勢だけを当たりとし、無ければ当たりの有無を答え、高さマップを要らない"
+    title: "startContactRule の値の hits は、from の nearest d0 があれば d0 より近づく姿勢だけを当たりとし、無ければ当たりの有無を答え、高さマップを要らない"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/physics/sweep.ts の startContactRule"
-    design_ref: "詳細設計 §65.9、§65.11"
+    target: "src/renderer/physics/sweep.ts の startContactRule(StartContactRule.hits)"
+    design_ref: "詳細設計 §65.9、§65.11、§65.21"
     spec_file: site-vantage/test/renderer/physics/sweep.test.ts
     implemented: true
-    input: "a. 床と (0.26, 0, 0.3) の 1 点の索引で、from (0, 0, 0.02)(d0 ≈ 0.01)の規則に、from を x へ +0.005・−0.005、y へ +0.1 ずらした姿勢と from そのもの b. 床だけの索引で from (0, 0, 0.02) の規則に (0, 0, 0.01) と (0, 0, 0.03) c. a を高さマップを持たない入力で作る"
+    input: "接地と horizontal を渡さずに作った規則の hits へ a. 床と (0.26, 0, 0.3) の 1 点の索引で、from (0, 0, 0.02)(d0 ≈ 0.01)の規則に、from を x へ +0.005・−0.005、y へ +0.1 ずらした姿勢と from そのもの b. 床だけの索引で from (0, 0, 0.02) の規則に (0, 0, 0.01) と (0, 0, 0.03) c. a を高さマップを持たない入力で作る"
     expected: "a. 当たり・当たりでない・当たりでない・当たりでない b. 当たり・当たりでない c. a と同じ答え"
 
   - id: UT-7709
     type: blackbox
-    title: "sweepMove に startHits を渡すと from で求め直さず、p0 が進んでも始めの d0 で判定し、水平でない移動では to に当たりがあるときだけ startHits を問う"
+    title: "sweepMove に startRule を渡すと from で求め直さず、p0 が進んでも始めの d0 で判定し、水平でない移動では to の当たりを規則の worse で読む"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/physics/sweep.ts の sweepMove(startHits)"
-    design_ref: "詳細設計 §65.11"
+    target: "src/renderer/physics/sweep.ts の sweepMove(startRule)"
+    design_ref: "詳細設計 §65.11、§65.21"
     spec_file: site-vantage/test/renderer/physics/sweep.test.ts
     implemented: true
-    input: "床と (0.26, 0, 0.3) の 1 点の索引、R0 = startContactRule(入力, (0, 0, 0.02) の姿勢)。「なし」は startHits を渡さない呼び出し(引数なしの従来の振る舞いは a〜c のなしの側と UT-7056 で見る)。X の軸で a. from (−0.04, 0, 0.02) → to (−0.005, 0) を R0 あり・なし b. from (−0.005, 0, 0.02)(当たり・d 0.015)→ to (−0.002, 0) を R0 あり・なし。自由移動で c. b と同じ from・to を R0 あり・なし d. from (0, 0, 0.02) → to (−0.5, 0, 0.02) を、R0 を包んで呼び出しを数える規則で"
-    expected: "a. ありは free・(−0.005, 0, 0.02)、なしは x ≈ −0.01 で止まる b. ありは free・(−0.002, 0, 0.02)、なしは stopped・from のまま c. ありは free・to、なしは stopped・from d. free・to で、規則の呼び出し 0 回"
+    input: "床と (0.26, 0, 0.3) の 1 点の索引、R0 = startContactRule(入力, (0, 0, 0.02) の姿勢)(接地なし・horizontal 偽)。「なし」は startRule を渡さない呼び出し(引数なしの従来の振る舞いは a〜c のなしの側と UT-7056 で見る)。X の軸で a. from (−0.04, 0, 0.02) → to (−0.005, 0) を R0 あり・なし b. from (−0.005, 0, 0.02)(当たり・d 0.015)→ to (−0.002, 0) を R0 あり・なし。自由移動で c. b と同じ from・to を R0 あり・なし d. from (0, 0, 0.02) → to (−0.5, 0, 0.02) を、R0 の hits を包んで呼び出しを数える規則で"
+    expected: "a. ありは free・(−0.005, 0, 0.02)、なしは x ≈ −0.01 で止まる b. ありは free・(−0.002, 0, 0.02)、なしは stopped・from のまま c. ありは free・to、なしは stopped・from d. free・to で、hits の呼び出し 0 回"
 
   - id: UT-7710
     type: blackbox
