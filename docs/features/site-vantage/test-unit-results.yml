@@ -1988,6 +1988,14 @@ results:
   UT-8695: {status: pass, date: '2026-11-22', note: "vitest(hide-volume.service.test.ts)で該当 it 4 件すべて pass(20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
   UT-8696: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-point-display.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
   UT-8697: {status: pass, date: '2026-11-22', note: "vitest(test-probe.test.ts と hide-volume-point-display.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
+  UT-8698: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate.test.ts)で pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8699: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8700: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8701: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate.test.ts)で pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8702: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8703: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate-sources.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8704: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate-sources.test.ts)で該当 it 4 件すべて pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-1275: {status: pass, date: '2026-11-22', note: "vitest(settings-store.test.ts)で該当 it 11 件すべて pass(移動のギズモに水平の回転の項目を足した期待で。20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
   UT-6856: {status: pass, date: '2026-11-22', note: "vitest(hide-volume.test.ts)で pass(高さ 65・hideP の期待で。20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
   UT-8711: {status: pass, date: '2026-11-22', note: "vitest(measure-export.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-measure-export の回)"}
   UT-8712: {status: pass, date: '2026-11-22', note: "vitest(renderer/view/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}

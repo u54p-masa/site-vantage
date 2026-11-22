@@ -532,12 +532,13 @@ export async function centerOf(a: AppHandle): Promise<Vec3> {
 }
 
 /**
- * 回転の輪(rz)を掴み、中心のまわりに上から見て反時計回りに deg 度分の弧に沿って steps 回に分けて動かす。
+ * 回転の輪(rz。o.handle が 'arc' なら移動のギズモの円弧)を掴み、中心のまわりに上から見て反時計回りに deg 度分の弧に沿って steps 回に分けて動かす。
  * 弧は、掴む点の水平面 z = 底面 の上の中心からのずれを世界の座標で deg 回した点を画面へ写して求める(視点の向きに依らない)。
  */
-export async function dragRingZ(a: AppHandle, deg: number, o: { steps?: number; beforeUp?: () => Promise<void> } = {}): Promise<void> {
+export async function dragRingZ(a: AppHandle, deg: number, o: { steps?: number; beforeUp?: () => Promise<void>; handle?: 'rz' | 'arc' } = {}): Promise<void> {
   const c = await centerOf(a);
-  const g = await handlePx(a, { gizmo: 'rz' });
+  // handle 'arc' は移動のモードのギズモに添えた水平の回転の円弧の真ん中(機能試験仕様 §2.20 の口 HH)。
+  const g = await handlePx(a, { gizmo: o.handle ?? 'rz' });
   const cs = (await project(a, c))!;
   const xs = (await project(a, [c[0] + 1, c[1], c[2]]))!;
   const ys = (await project(a, [c[0], c[1] + 1, c[2]]))!;

@@ -66,6 +66,8 @@ export interface Model3dControllerDeps {
   scaleLocked(): boolean;
   /** 同時変形モード(設定)。 */
   simultaneous(): boolean;
+  /** 移動のギズモに水平の回転を添える(設定。詳細設計 §14.14.11)。省けば偽。部材のギズモには添えない。 */
+  moveWithRotate?(): boolean;
   /** 選択の枠の見た目(出さないなら null)。 */
   selectionBox(): SelectionBoxStyle | null;
   /** 部材の当てはめの選択とギズモ(詳細設計 §18.5.6)。省けば部材を拾わない。 */
@@ -545,6 +547,7 @@ export class Model3dController implements SiteModel3d {
       this.#gizmoId = BIM_GIZMO;
       this.gizmo.space = 'world';
       this.gizmo.uniformScale = false;
+      this.gizmo.moveWithRotate = false;
       this.gizmo.attach(bim.object, bim.mode);
       if (fresh) this.#deps.bim?.gizmoAttached();
       this.gizmo.update(this.#deps.site.camera);
@@ -561,6 +564,7 @@ export class Model3dController implements SiteModel3d {
     this.#gizmoId = refEntry === null ? row.id : ref!.id;
     this.gizmo.space = scene.space() === 'object' ? 'local' : 'world';
     this.gizmo.uniformScale = this.#deps.scaleLocked();
+    this.gizmo.moveWithRotate = this.#deps.moveWithRotate?.() ?? false;
     this.gizmo.attach((refEntry ?? entry).outer, mode);
     this.gizmo.update(this.#deps.site.camera);
   }
@@ -605,7 +609,8 @@ export class Model3dController implements SiteModel3d {
     this.#physicsDrag = null;
     if (physics !== undefined && others.length === 0 && physics.active()) {
       this.#physicsClear();
-      physics.dragBegin(selected, axis, this.gizmo.mode);
+      // 移動に添えた水平の回転の円弧は回転のドラッグとして渡す(§14.14.11)。
+      physics.dragBegin(selected, axis, axis === 'rz' ? 'rotate' : this.gizmo.mode);
       const q = reference.quaternion;
       this.#physicsDrag = {
         id: selected,

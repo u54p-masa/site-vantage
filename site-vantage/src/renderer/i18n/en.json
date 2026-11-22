@@ -798,6 +798,7 @@
       "hide": "Hide",
       "coordAxis": "Axes",
       "coordAxisRotate": "Rotation axes",
+      "horizontalRotate": "Horizontal rotation",
       "scaleFactor": "Factor",
       "shrink": "Shrink",
       "enlarge": "Enlarge",
@@ -819,7 +820,8 @@
       "selectionBox": "Show the selection box",
       "color": "Color",
       "opacity": "Opacity",
-      "simultaneous": "Transform unlocked models together"
+      "simultaneous": "Transform unlocked models together",
+      "gizmoMoveWithRotate": "Show horizontal rotation on the move gizmo"
     },
     "menu": {
       "load": "Add 3D model",

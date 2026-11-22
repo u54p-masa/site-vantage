@@ -49,6 +49,7 @@ updated: 2026-11-15
 | [`test-functional/hide-volume.yml`](test-functional/hide-volume.yml) | スペースクリアの効き目・入切・保存・2D フロアマップ・枠線(正常系の主なケース) | FT-4400〜FT-4409 |
 | [`test-functional/hide-volume-2.yml`](test-functional/hide-volume-2.yml) | スペースクリアを 3D 表示で置いて整える操作(主なケース) | FT-4410〜FT-4429 |
 | [`test-functional/hide-volume-6.yml`](test-functional/hide-volume-6.yml) | スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手と、作成・編集中の点群の見せ方(主なケース) | FT-4844〜FT-4852 |
+| [`test-functional/model3d-gizmo-rotate.yml`](test-functional/model3d-gizmo-rotate.yml) | 移動のギズモに添える水平の回転(3D モデルとスペースクリア。主なケース) | FT-4853〜FT-4854 |
 | [`test-functional/project-explorer.yml`](test-functional/project-explorer.yml) | プロジェクトエクスプローラー(正常系の基本) | FT-4500〜FT-4509 |
 | [`test-functional/cad-convert.yml`](test-functional/cad-convert.yml) | CAD 変換の部品: 導入・点検・中止・取り除き、ネイティブと wasm の変換、変換結果の再利用、配置 1 回 1 変換、モーダルの上の札の中止、属性編集のプレビュー、部品の木の節名、閉じるときの子の停止(主なケース) | FT-4712〜FT-4725 |
 | [`test-functional/model-physics-mode.yml`](test-functional/model-physics-mode.yml) | 簡易物理の索引の方式(代表点・ビットマップ)の切替、ビットマップでの止まる・置く・滑る・乗り越える(正常系の主なケース)、タイル単位の構築とキャッシュの塊の読み書き | FT-4781〜FT-4794 |
@@ -380,9 +381,9 @@ updated: 2026-11-15
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-22(スペースクリアの形状編集の隅のハンドルと取っ手の 9 件: 新設 FT-4844〜FT-4846、変更 FT-4400・FT-4412・FT-4413・FT-4417・FT-4435・FT-2217。ローカルの Electron + 偽 IVION のドールハウス棟・地図棟。描画は SwiftShader)
-- 合否: 9 件中 pass 9 / fail 0 / blocked 0(FT-4413・FT-4845・FT-4400 は spec の誤りを直した 2 回目で pass)
-- タスク: [20261115-site-vantage-hide-volume-corner-handles](../../tasks/done/20261115-site-vantage-hide-volume-corner-handles.md)
+- 最終実施: 2026-11-22(移動のギズモに添える水平の回転の 2 件: 新設 FT-4853・FT-4854、既定 ON の回帰 FT-4734・FT-4739・FT-4840。ローカルの Electron + 偽 IVION の Alpha 現場・ドールハウス棟・簡易物理の部屋。描画は SwiftShader)
+- 合否: 5 件中 pass 5 / fail 0 / blocked 0(どれも 1 回目で pass)
+- タスク: [20261115-site-vantage-hide-volume-gizmo-horizontal-rotate](../../tasks/done/20261115-site-vantage-hide-volume-gizmo-horizontal-rotate.md)
 - 最終実施(簡易物理の索引の方式): 2026-11-08(新規 FT-4781〜FT-4790 と回帰 FT-4700〜FT-4709 の 20 件。ローカルの Electron + 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader)。合否は 20 件中 pass 20 / fail 0 / blocked 0(e2e/model-physics-mode.spec.ts・model-physics.spec.ts。FT-4788 の底の下限を 0.366 v へ補正)。タスク: [20261108-site-vantage-physics-index-bitmap](../../tasks/done/20261108-site-vantage-physics-index-bitmap.md)
 - 最終実施(簡易物理の索引のタイル単位の構築と塊の読み書き): 2026-11-08(新規 FT-4791〜FT-4794 と回帰 FT-4781〜FT-4790・FT-4700〜FT-4709 の 24 件。ローカルの Electron + 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader)。合否は 24 件中 pass 24 / fail 0 / blocked 0(e2e/model-physics-mode.spec.ts・model-physics.spec.ts。FT-4783・FT-4792・FT-4794 は、キャッシュを読む間の段階の無い「構築中 0%」を作り直しと区別する判定へ補正して流し直した)。タスク: [20261108-site-vantage-physics-index-tiled-build](../../tasks/done/20261108-site-vantage-physics-index-tiled-build.md)
 - 最終実施(簡易物理のドラッグが重い不具合の修正の回帰): 2026-11-08(FT-4700〜FT-4709・FT-4730〜FT-4794 の 75 件を e2e/model-physics.spec.ts・model-physics-mode.spec.ts・model-physics-ops.spec.ts・model-physics-ops-2.spec.ts そのままで。ローカルの Electron + 偽 IVION。描画は SwiftShader)。合否は 75 件中 pass 75 / fail 0 / blocked 0(FT-4749 は通しの 1 回目で落ち、単独の流し直し 2 回で pass の間欠)。タスク: [20261108-site-vantage-physics-drag-slow](../../tasks/done/20261108-site-vantage-physics-drag-slow.md)

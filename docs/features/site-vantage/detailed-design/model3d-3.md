@@ -167,3 +167,23 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 #### 14.14.9. 単体試験の対象
 
 `model3d-ui.ts`・`mode-shortcut-layout.ts` は分岐 100%(`test/renderer/app/model3d/model3d-ui.test.ts`・`mode-shortcut-layout.test.ts`)。部品は TestBed を使わず、原文と辞書の照合(`test/renderer/app/model3d/model3d-clone-sources.test.ts`)で構成・テスト ID・辞書のキーと値を確かめる(test-unit の方針 6)。
+
+#### 14.14.11. 移動のギズモに添える水平の回転
+
+機能設計 §13.19.5。移植元は mmview2 `cad/cad-transform-gizmo.ts` の `moveWithRotate`・`nearestQuadrant`・`quadrantAngle`・`moveRotateArcParts`(model3d-cad 詳細設計 §4.48)。
+
+| 置き場 | 中身 |
+|---|---|
+| `gizmo.ts` | `GizmoAxis` に `'rz'`(円弧)。`GizmoQuadrant {sx, sy}`、`MOVE_ROTATE_ARC_RADIUS` 0.68・当たりの管の半径 0.06・`QUADRANT_HYSTERESIS` 0.1・`QUADRANT_VERTICAL_RATIO` 0.05、純関数 `nearestQuadrant(toCamera, previous)`・`quadrantAngle(quadrant)`(第一象限 0、(−,+) π/2、(−,−) π、(+,−) −π/2) |
+| `TransformGizmo` | `moveWithRotate`(既定 偽。setter は作った形が食い違えばその場で作り直す。ドラッグ中は `end`・`cancel` の後に作り直す)・`buildsMoveWithRotate`(移動の形を添えて作ったか)・`quadrant` |
+| `model3d-controller.ts` | 口 `moveWithRotate?()`(省けば偽)。`#syncGizmo` が付ける前にギズモへ渡す(部材のギズモは偽)。円弧で始めたドラッグは `physics.dragBegin(id, 'rz', 'rotate')`、`horizontal` は偽 |
+| `model3d-ops-panel.ts` | `moveWithRotate = settings().model3d.gizmoMoveWithRotate`。移動の欄の後ろに `.row.coord-row.horizontal-rotate-heading`(`model3d-horizontal-rotate`。`model3d.ops.horizontalRotate`)と `.op-block.horizontal-rotate-block`(回転量 `model3d-hrotate-step`・`model3d-hrotate-preset` は `scene.rotateStepDeg` を共有、`.axis-grid.axis-grid-single` の `model3d-hrotate-z-{plus,minus}` が `rotate('z', ±1)`。押せない条件は移動の ±ボタンと同じ `!canEdit()`) |
+| `model3d-settings.ts` | 「アンロックを同時変形する」の次の行にチェックボックス `model3d-settings-gizmo-move-rotate`(`model3d.settings.gizmoMoveWithRotate`)。変えた時点で `setModel3d({ gizmoMoveWithRotate })` |
+| 設定 | `Model3dSettings.gizmoMoveWithRotate`(既定 真)。`readModel3d` は真偽でなければ既定、`parseModel3dPatch` は真偽でなければ拒む、`mergeModel3d` と `SettingsStore.patch` は項目ごとに重ねる |
+| `viewport.ts` | 3D モデルの口とスペースクリアの持ち手の口(§62.17.4)へ同じ値を渡し、選択の枠の effect で値も読んで `scene.requestRender()`(描く前の同期でギズモを作り直す) |
+| 辞書 | `model3d.ops.horizontalRotate`・`model3d.settings.gizmoMoveWithRotate`(値は mmview2 の `cadFloat.horizontalRotate`・`settingsDialog.cadGizmoMoveWithRotate` と同じ) |
+
+- 形(移動のモードで `moveWithRotate` が真のとき): 見た目に `rz` の 1/4 のトーラス(半径 0.68・管 0.01、色 0x0000ff)と真ん中の矢印(底の半径 0.035・長さ 0.09)、当たりに `rz` の 1/4 のトーラス(管 0.06)、XY 平面の当たりを見た目と同じ 0.35 角((0.25, 0.25) 中心)、補助線に回転のリングと同じ半円を足す。偽のときと回転・尺度のモードは今の形のまま。
+- 象限: `update` が root の向きを決めた後に、カメラへの向き(透視はカメラの位置 − root の位置、平行投影は視線の逆向き)を root の向きの逆で回して `nearestQuadrant` に渡し、変わったら XY 平面と `rz` の見た目・当たりの子の `rotation.z` を `quadrantAngle` にする(補助線は回さない)。作り直しのたびにも当て直す。添えていないとき・ドラッグ中は決め直さない。
+- ドラッグ: `begin('rz')` は軸を Z(`space` が `'local'` なら対象の向きで回す)とし、面の法線をその軸にする。`drag` は回転のモードと同じ式(押した点と今の点の角の差を軸のまわりに前から掛ける)で、位置は変えない。
+- 試験の口 `gizmoProbeHandles`: 添えた移動では `center`・`x`・`y`・`z` に続けて、今の象限の `xy`(局所 (0.25, 0.25, 0) を象限の角で回した点)と `arc`(半径 0.68 の 45° の点を同じく回した点)を返す。回転のモードの `rz`(輪の 45° の点)と名前を分ける。

@@ -798,6 +798,7 @@
       "hide": "非表示",
       "coordAxis": "移動軸",
       "coordAxisRotate": "回転軸",
+      "horizontalRotate": "水平の回転",
       "scaleFactor": "倍率",
       "shrink": "縮小",
       "enlarge": "拡大",
@@ -819,7 +820,8 @@
       "selectionBox": "選択の枠を表示する",
       "color": "色",
       "opacity": "不透明度",
-      "simultaneous": "アンロックを同時変形する"
+      "simultaneous": "アンロックを同時変形する",
+      "gizmoMoveWithRotate": "移動のギズモに水平の回転を出す"
     },
     "menu": {
       "load": "3Dモデルを追加",
