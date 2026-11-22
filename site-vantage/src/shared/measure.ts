@@ -2,8 +2,77 @@
 // shared は Node も electron も import しない。
 import { type Result, err, ok } from './result.ts';
 
-export const MEASURE_KINDS = ['point', 'distance', 'height', 'angle', 'area', 'circle', 'azimuth', 'section'] as const;
+/** 種類(機能設計 §12.5)。IVION の 13 種をキーの順に並べ、後ろに IVION に無い 4 種(角度・方位角・断面・3 点の円)を置く。並びは種類のボタンの順。 */
+export const MEASURE_KINDS = [
+  'distanceFree',
+  'distanceHorizontal',
+  'distanceVertical',
+  'areaFree',
+  'areaHorizontal',
+  'areaVertical',
+  'rectangleHorizontal',
+  'rectangleVertical',
+  'orthogonal',
+  'circleHorizontal',
+  'circleVertical',
+  'point',
+  'polyline',
+  'angle',
+  'azimuth',
+  'section',
+  'circle',
+] as const;
 export type MeasureKind = (typeof MEASURE_KINDS)[number];
+
+/** IVION の種類(キーを割り当てる)。後ろの 4 種は IVION に無い。 */
+export const IVION_MEASURE_KINDS: readonly MeasureKind[] = MEASURE_KINDS.slice(0, 13);
+
+/** 前の版で保存した種類の読み替え(詳細設計 §13.16.1)。距離(2〜200 点)はポリライン、高さは直交、面積は多角形(自由)にする。 */
+export const LEGACY_MEASURE_KINDS: Readonly<Record<string, MeasureKind>> = { distance: 'polyline', height: 'orthogonal', area: 'areaFree' };
+
+/** 形の組(値・描き方・書き出しの分け方。詳細設計 §13.16.1)。disc は中心と円周の 1 点で決める円。 */
+export type MeasureShape = 'point' | 'distance' | 'polyline' | 'orthogonal' | 'angle' | 'area' | 'rectangle' | 'circle' | 'disc' | 'azimuth' | 'section';
+
+export function shapeOf(kind: MeasureKind): MeasureShape {
+  switch (kind) {
+    case 'distanceFree':
+    case 'distanceHorizontal':
+    case 'distanceVertical':
+      return 'distance';
+    case 'areaFree':
+    case 'areaHorizontal':
+    case 'areaVertical':
+      return 'area';
+    case 'rectangleHorizontal':
+    case 'rectangleVertical':
+      return 'rectangle';
+    case 'circleHorizontal':
+    case 'circleVertical':
+      return 'disc';
+    default:
+      return kind;
+  }
+}
+
+/** 点を置く面(機能設計 §12.16.1)。horizontal は 1 点目の高さの水平面、vertical は種類ごとの鉛直の線か面。 */
+export type MeasurePlane = 'free' | 'horizontal' | 'vertical';
+
+export function planeOf(kind: MeasureKind): MeasurePlane {
+  switch (kind) {
+    case 'distanceHorizontal':
+    case 'areaHorizontal':
+    case 'rectangleHorizontal':
+    case 'circleHorizontal':
+      return 'horizontal';
+    case 'distanceVertical':
+    case 'areaVertical':
+    case 'rectangleVertical':
+    case 'circleVertical':
+      return 'vertical';
+    default:
+      return 'free';
+  }
+}
 
 /** サイト座標(m)の 1 点。 */
 export type MeasurePoint = readonly [number, number, number];
@@ -38,15 +107,16 @@ export const MEASURE_LIMITS = {
 
 /** 種類ごとの点の数の範囲(機能設計 §12.5)。 */
 export function pointCountRange(kind: MeasureKind): { readonly min: number; readonly max: number } {
-  switch (kind) {
+  switch (shapeOf(kind)) {
     case 'point':
       return { min: 1, max: 1 };
-    case 'distance':
+    case 'polyline':
       return { min: 2, max: MEASURE_LIMITS.maxPoints };
     case 'area':
       return { min: 3, max: MEASURE_LIMITS.maxPoints };
     case 'angle':
     case 'circle':
+    case 'rectangle':
       return { min: 3, max: 3 };
     default:
       return { min: 2, max: 2 };
@@ -101,14 +171,20 @@ function parsePoint(v: unknown): MeasurePoint | null {
   return [v[0] as number, v[1] as number, v[2] as number];
 }
 
-/** 計測 1 件の検証。形・種類・種類ごとの点の数・有限の数・名前の長さ・帯の幅の範囲が合わなければ null。知らないキーも拒む。 */
+/** 種類の文字列を今の種類へ(前の版の種類は読み替える)。知らない文字列は null。 */
+export function parseMeasureKind(v: unknown): MeasureKind | null {
+  if ((MEASURE_KINDS as readonly unknown[]).includes(v)) return v as MeasureKind;
+  return typeof v === 'string' && Object.hasOwn(LEGACY_MEASURE_KINDS, v) ? LEGACY_MEASURE_KINDS[v]! : null;
+}
+
+/** 計測 1 件の検証。形・種類・種類ごとの点の数・有限の数・名前の長さ・帯の幅の範囲が合わなければ null。知らないキーも拒む。前の版の種類は読み替える。 */
 export function parseMeasurement(v: unknown): Measurement | null {
   if (!isRecord(v)) return null;
   if (Object.keys(v).some((k) => !KEYS.has(k))) return null;
   const { id, kind, name, visible, points, width, createdAt } = v;
   if (typeof id !== 'string' || id === '' || id.length > MEASURE_LIMITS.idLength) return null;
-  if (!(MEASURE_KINDS as readonly unknown[]).includes(kind)) return null;
-  const k = kind as MeasureKind;
+  const k = parseMeasureKind(kind);
+  if (k === null) return null;
   if (typeof name !== 'string' || name === '' || nameLength(name) > MEASURE_LIMITS.nameLength) return null;
   if (typeof visible !== 'boolean') return null;
   if (typeof createdAt !== 'number' || !Number.isSafeInteger(createdAt) || createdAt < 0) return null;

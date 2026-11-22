@@ -15,7 +15,8 @@
 | `renderer/view/measure-format.ts` | 新規。桁と単位での文字列化の純関数 |
 | `renderer/view/measure-draw.ts` | 新規。計測の列とカメラから、画面の px の線・面・印・ラベルの描画の列を作る純関数。近平面での切り取りを持つ(§13.8) |
 | `renderer/view/measure-overlay.ts` | 新規。描画の列を SVG とラベルの要素へ書くだけの DOM の層 |
-| `renderer/view/measure-tool.ts` | 新規。操作の状態機械の純関数(§13.9) |
+| `renderer/view/measure-tool.ts` | 新規。操作の状態機械の純関数(§13.9)と数字のキーの割り当て(§13.16.4) |
+| `renderer/view/measure-plane.ts` | 新規。横・縦の種類の点の寄せ方、長方形の 4 隅、円形の面の純関数(§13.16.2) |
 | `renderer/view/measure-controller.ts` | 新規。状態機械・ピック・描画・断面の走査の配線と、ポインタとキーの受け口。Angular を知らない |
 | `renderer/view/measure-section.ts` | 新規。断面の走査と図の割り付けの純関数(§13.7) |
 | `renderer/services/measure.service.ts` | 新規。今のサイトの計測の列・選択・道具の signal、読み込みと保存、知らせ(§13.10) |
@@ -44,14 +45,14 @@
 | 項目 | 内容 |
 |---|---|
 | `id` | レンダラが `crypto.randomUUID()` で発番する文字列 |
-| `kind` | `point`・`distance`・`height`・`angle`・`area`・`circle`・`azimuth`・`section` |
+| `kind` | 17 の種類のキー(§13.16.1)。前の版の `distance`・`height`・`area` は読むときに読み替える |
 | `name` | 1〜100 字(コードポイントで数える。`Array.from` の長さ)。作ったときの言語の既定の名前を文字列で持ち、言語を替えても変えない |
 | `visible` | 表示の入切 |
 | `points` | サイト座標(m)の倍精度の 3 つの有限の数の列。絶対値は 10⁸ 以下 |
 | `width` | `section` だけ。帯の全幅(m)、0.05〜50。`section` 以外の種類が持つ行は不正として拒む |
 | `createdAt` | 作った時刻(UNIX ミリ秒の 0 以上の整数)。負の行は不正として拒む |
 
-点の数は機能設計 §12.5(`distance` 2〜200、`area` 3〜200、他は固定)。数が種類に合わない計測と知らないキーを持つ計測は検証で拒み、置いている途中の計測は保存しない。`id` は 1〜64 字の文字列。列への書き・消しの純関数(`putMeasurement`・`removeMeasurement`)は元の列を書き換えずに新しい列を `Result` で返し、上限を超える新しい `id` と無い `id` は `invalidArgument` とする。値は保存せず、点からいつも求め直す。座標はデータセットに結び付けないので、データセットの表示を切っても計測は残る。
+点の数は機能設計 §12.5(`polyline` 2〜200、多角形の 3 種 3〜200、他は固定)。数が種類に合わない計測と知らないキーを持つ計測は検証で拒み、置いている途中の計測は保存しない。`id` は 1〜64 字の文字列。列への書き・消しの純関数(`putMeasurement`・`removeMeasurement`)は元の列を書き換えずに新しい列を `Result` で返し、上限を超える新しい `id` と無い `id` は `invalidArgument` とする。値は保存せず、点からいつも求め直す。座標はデータセットに結び付けないので、データセットの表示を切っても計測は残る。
 
 ### 13.3. 保存
 
@@ -119,7 +120,7 @@
 
 ### 13.6. 値の計算
 
-`measure-math.ts` の `measureValues(measurement)` が、種類ごとの値(機能設計 §12.5 の表)か、値ごとの理由(`overlap`・`selfIntersecting`・`collinear`・`notHorizontal`)を返す。パネル・ラベル・試験の口が同じ結果を使う。計測は不変のオブジェクトで、結果は参照ごとに `WeakMap` で覚える。
+`measure-math.ts` の `measureValues(measurement)` が、形の組(§13.16.1)ごとの値(機能設計 §12.5 の表)か、値ごとの理由(`overlap`・`selfIntersecting`・`collinear`・`notHorizontal`)を返す。パネル・ラベル・試験の口が同じ結果を使う。計測は不変のオブジェクトで、結果は参照ごとに `WeakMap` で覚える。
 
 - 式と求められない条件の正は機能設計 §12.5。すべて倍精度で、最初の点を引いた相対の座標で計算する。サイト座標は原点から数百 km になり得て、外積・面積の式で絶対の座標どうしを掛けると、桁落ちが 0.01 m² の桁へ届くためである。
 - 辺の交差: Newell のベクトル `N` に垂直な平面の 2 軸を作り(`N` が 0 なら x・y)、投影した 2D で辺の組をすべて調べる。隣り合う辺は共有する端の他で重なる(折り返す)ときだけ、隣り合わない辺は端の接触と一直線上の重なりも交差とする。判定は向きの符号の積で行い、符号の 0 の許しは辺の長さの積 × 10⁻¹² とする。
@@ -170,7 +171,7 @@
 - `dragging` は戻り先(`idle`・`armed`・`placing`)を持つ。離したら更新を 1 回出し、`placing` の中の点のドラッグは置いている計測を変えるだけで保存しない。Escape は押した時の点へ戻す。押したまま 3 px を超えて動かさずに離したとき、戻り先が `armed`・`placing` なら離した位置のクリックとして扱い(離す事象がクリックの座標・時刻・当たり・新しい id と名前を運ぶ。ダブルクリックの判定もクリックと同じ)、選んだ計測の印の上でも点を置く。戻り先が `idle` なら何もしない。持ち手の `up` は離した時刻も受ける。
 - ドラッグ中のピックが外れたら直前の点に留める(押した時の点へ跳ばない)。
 - ラベルの当たりで選ぶのは `idle` のクリックだけで、当たりも無ければ選びを解く。`armed`・`placing` のクリックはラベルの上でも点を置く(ラベルは点群の上に重なるので、選びに取ると置けない位置ができる)。
-- 止める事象は置いている計測とドラッグを捨て、道具を外す。
+- 止める事象は置いている計測とドラッグを捨て、道具を外す。Escape も `placing`・`armed` から 1 回で `idle` へ戻す(§13.16.3)。
 - `armed` に入るのは、そのサイトの件数が上限未満のときだけ。
 
 #### 13.9.2. ポインタとキーの振り分け
@@ -228,7 +229,7 @@
 
 ### 13.12. 対応関係
 
-単体試験のケースは単体試験仕様のパーツ `test-unit/measure.yml`・`test-unit/measure-tool.yml`・`test-unit/measure-data.yml` の `design_ref` から引く。
+単体試験のケースは単体試験仕様のパーツ `test-unit/measure.yml`・`test-unit/measure-tool.yml`・`test-unit/measure-data.yml`・`test-unit/measure-ivion.yml` の `design_ref` から引く。
 
 | 機能設計 § | 実装対象 |
 |---|---|
@@ -242,6 +243,7 @@
 | §12.11 | `measure-store.ts`・`measure.service.ts` |
 | §12.14 | `measure-export.ts`(renderer・main)・`measure-export.service.ts`・`measure-export-api.ts`・`measure-panel.ts`・`main.ts`・`preload.ts` |
 | §12.15 | `site-view-controller.ts`・`measure-controller.ts`・`pano-view-controller.ts`・`pano-magnifier.ts`・`viewport.ts`・`test-probe.ts` |
+| §12.16 | `shared/measure.ts`・`measure-plane.ts`・`measure-tool.ts`・`measure-controller.ts`・`measure-draw.ts`・`measure-panel.ts`・`measure.service.ts`・`viewport.ts`(§13.16) |
 
 ### 13.13. 既知の制約
 
@@ -257,19 +259,19 @@
 
 - `exportTargets(list)`: `visible` が真の計測を一覧の順で返す。
 - `exportFileName(now, extension)`: `measurements_<YYYYMMDD>-<HHmmss>.<extension>`。年月日と時刻は `Date` の現地時刻の値で 0 埋めする。
-- `mainNumber(values)`: 主な値の数と単位。`distance` は `total`(`m`)、`height` は `|dz|`(`m`)、`angle`・`azimuth` は度(`deg`)、`area` は `area`(`m2`)、`circle` は `radius`(`m`)、`section` は `horizontal`(`m`)。`point` と、値を求められない形(値が null・`reason` を持つ)は null。
+- `mainNumber(values)`: 主な値の数と単位(値の形の組で分ける)。`distance` は `total`(`m`)、`orthogonal` は `slope`(`m`)、`angle`・`azimuth` は度(`deg`)、`area`・`rectangle` は `area`(`m2`)、`circle` は `radius`(`m`)、`section` は `horizontal`(`m`)。`point` と、値を求められない形(値が null・`reason` を持つ)は null。
 - `valueText(m, digits, t)`: 一覧と同じ主な値の文字(`mainValue`)。理由を持てば `measure.reason.<理由>` の文言。
 
 #### 13.14.2. CSV と DXF
 
 - `measureCsv(list)`: 先頭に BOM(`EF BB BF`)、行は CRLF で区切り末尾にも CRLF。見出しは `CSV_HEADER`。計測ごとに点の数だけ行を出し、数は `formatNumber(値, 4)`(`CSV_DIGITS`。−0 は 0)。`csvField(value, text)` は、`text` が真で値が `=`・`+`・`-`・`@`・タブ・CR で始まれば `'` を前に付け、`"`・`,`・CR・LF を含めば `"` で囲んで `"` を二重にする。名前だけを `text` で通し、数とキーはそのまま書く。
-- `measureDxf(list, label)`: 組(グループコードを 3 桁の右寄せ、値)を CRLF で並べる。順は HEADER(`$ACADVER` = `AC1009`)、TABLES(LTYPE の `CONTINUOUS`、LAYER は `list` に現れる種類だけを現れた順に `dxfLayer(kind)`・色 `DXF_LAYER_COLORS`)、ENTITIES、`EOF`。座標は `formatNumber(値, 6)`(`DXF_DIGITS`)。
-- `dxfShapes(m, values)`: `point` は POINT、`distance`・`angle` は POLYLINE(`66`=1、`70`=8)と点ごとの VERTEX(`70`=32)と SEQEND、`area` は `70`=9 の閉じた POLYLINE、`circle` は中心が求まれば `circlePoints`(128 分割)の閉じた POLYLINE と中心の POINT、求まらなければ 3 点の開いた POLYLINE、`height`・`azimuth`・`section` は 1 点目から 2 点目への LINE。
+- `measureDxf(list, label)`: 組(グループコードを 3 桁の右寄せ、値)を CRLF で並べる。順は HEADER(`$ACADVER` = `AC1009`)、TABLES(LTYPE の `CONTINUOUS`、LAYER は `list` に現れる種類だけを現れた順に `dxfLayer(kind)`(`SV_` と、キーの大文字の前に `_` を入れて大文字にしたもの)・色 `DXF_LAYER_COLORS[shapeOf(kind)]`)、ENTITIES、`EOF`。座標は `formatNumber(値, 6)`(`DXF_DIGITS`)。
+- `dxfShapes(m, values)`(形の組で分ける): `point` は POINT、`polyline`・`angle` は POLYLINE(`66`=1、`70`=8)と点ごとの VERTEX(`70`=32)と SEQEND、`area` は `70`=9 の閉じた POLYLINE、`rectangle` は値の 4 隅の閉じた POLYLINE、`circle` は中心が求まれば `circlePoints`(128 分割)の閉じた POLYLINE と中心の POINT、求まらなければ 3 点の開いた POLYLINE、`disc` は `ringPoints`(128 分割)の閉じた POLYLINE と中心の POINT(面が決まらなければ LINE)、`distance`・`orthogonal`・`azimuth`・`section` は 1 点目から 2 点目への LINE。
 - 文字: 計測ごとに 1 点目へ TEXT(`40` = `DXF_TEXT_HEIGHT` 0.1、`1` = `dxfText(label(m))`)を置く。`label` は `dxfLabel`(名前 + 空白 + `valueText`)。`dxfText` は U+0020 未満と U+007F を空白、U+0080〜U+FFFF を `\U+` と 4 桁の大文字の 16 進、それより上を `?` にする。
 
 #### 13.14.3. PDF の表と HTML
 
-- `measurePdfRows(list, digits, t)`: 計測ごとに `[名前, measure.kind.<種類>, valueText, 点]`。点は `<1 から>: X, Y, Z` を長さの桁の `formatNumber` で作り、`\n` でつなぐ。
+- `measurePdfRows(list, digits, t)`: 計測ごとに `[名前, measure.kind.<種類のキー>, valueText, 点]`。点は `<1 から>: X, Y, Z` を長さの桁の `formatNumber` で作り、`\n` でつなぐ。
 - 題は `measure.export.pdfTitle`(`site`)、副題は `measure.export.pdfSubtitle`(`date` は `localStamp` の `YYYY-MM-DD HH:mm`、`count` は件数)、見出しは `measure.export.column.{name,kind,value,points}`。
 - `measurePdfHtml(request, image)`(メイン): 題・見出し・欄・言語を `escapeHtml`(`&`・`<`・`>`・`"`・`'`)で通し、欄の改行を `<br>` にする。CSP は `default-src 'none'; img-src data:; style-src 'unsafe-inline'`。`@page` は A4 縦・余白 12 mm、行は `break-inside: avoid`。`image` があれば JPEG を `data:` の URL で表の前に置き、幅は版面、高さは 120 mm まで。
 
@@ -307,7 +309,7 @@
 | `CSV_DIGITS` | 4 | `renderer/view/measure-export.ts` |
 | `DXF_DIGITS` | 6 | 同上 |
 | `DXF_TEXT_HEIGHT` | 0.1 m | 同上 |
-| `DXF_LAYER_COLORS` | point 7・distance 30・height 3・angle 5・area 4・circle 6・azimuth 2・section 1 | 同上 |
+| `DXF_LAYER_COLORS` | 形の組ごと: point 7・distance と polyline 30・orthogonal 3・angle 5・area と rectangle 4・circle と disc 6・azimuth 2・section 1 | 同上 |
 | `MEASURE_EXPORT_LIMITS` | 名前 200 字・バイト列 64 MiB・行 1,000・列 4・欄 20,000 字・範囲の辺 16,384 | `shared/measure-export-api.ts` |
 
 ### 13.15. パノラマの表示での計測

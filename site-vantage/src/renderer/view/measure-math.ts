@@ -1,6 +1,7 @@
 // 種類ごとの値か理由(詳細設計 §13.6、式の正は機能設計 §12.5)。すべて倍精度で、最初の点を引いた相対の座標で計算する。
 // 計測は不変のオブジェクトなので、結果は参照ごとに WeakMap で覚える。
-import type { MeasureKind, MeasurePoint, Measurement } from '../../shared/measure.ts';
+import { type MeasureKind, type MeasurePoint, type Measurement, shapeOf } from '../../shared/measure.ts';
+import { discAxes, rectCorners } from './measure-plane.ts';
 
 export type MeasureReason = 'overlap' | 'selfIntersecting' | 'collinear' | 'notHorizontal';
 
@@ -19,13 +20,15 @@ export interface SegmentValues {
   readonly dz: number;
 }
 
+/** 値の形(kind は種類でなく形の組。距離の 3 種とポリラインは distance、多角形の 3 種は area、円の 2 種と 3 点の円は circle)。 */
 export type MeasureValues =
   | { readonly kind: 'point'; readonly x: number; readonly y: number; readonly z: number }
   | { readonly kind: 'distance'; readonly total: number; readonly horizontal: number; readonly dz: number; readonly segments: readonly SegmentValues[] }
-  | { readonly kind: 'height'; readonly dz: number; readonly horizontal: number; readonly slope: number }
+  | { readonly kind: 'orthogonal'; readonly slope: number; readonly horizontal: number; readonly dz: number }
   | { readonly kind: 'angle'; readonly angle: number | null; readonly reason?: MeasureReason }
   | { readonly kind: 'area'; readonly area: number | null; readonly horizontalArea: number | null; readonly perimeter: number; readonly reason?: MeasureReason }
-  | { readonly kind: 'circle'; readonly radius: number | null; readonly center: MeasurePoint | null; readonly reason?: MeasureReason }
+  | { readonly kind: 'rectangle'; readonly area: number; readonly width: number; readonly depth: number; readonly perimeter: number; readonly corners: readonly MeasurePoint[] }
+  | { readonly kind: 'circle'; readonly radius: number | null; readonly center: MeasurePoint | null; readonly area: number | null; readonly circumference: number | null; readonly reason?: MeasureReason }
   | { readonly kind: 'azimuth'; readonly azimuth: number | null; readonly horizontal: number; readonly reason?: MeasureReason }
   | { readonly kind: 'section'; readonly horizontal: number; readonly width: number; readonly reason?: MeasureReason };
 
@@ -174,36 +177,53 @@ export function azimuthOf(p1: MeasurePoint, p2: MeasurePoint): number {
   return w >= 360 ? 0 : w;
 }
 
+/** 円の値(半径・中心から面積と周長)。 */
+function circleValues(c: { readonly radius: number; readonly center: MeasurePoint } | null): Extract<MeasureValues, { kind: 'circle' }> {
+  if (c === null) return { kind: 'circle', radius: null, center: null, area: null, circumference: null, reason: 'collinear' };
+  return { kind: 'circle', radius: c.radius, center: c.center, area: Math.PI * c.radius * c.radius, circumference: 2 * Math.PI * c.radius };
+}
+
 /** 種類と点の列から値か理由を求める(覚えない)。 */
 export function computeValues(kind: MeasureKind, points: readonly MeasurePoint[], width = 0): MeasureValues {
   const p = points;
-  switch (kind) {
+  switch (shapeOf(kind)) {
     case 'point':
-      return { kind, x: p[0]![0], y: p[0]![1], z: p[0]![2] };
-    case 'distance': {
+      return { kind: 'point', x: p[0]![0], y: p[0]![1], z: p[0]![2] };
+    case 'distance':
+    case 'polyline': {
       const segments: SegmentValues[] = [];
       for (let i = 0; i + 1 < p.length; i++) segments.push(segment(p[i]!, p[i + 1]!));
-      return { kind, total: segments.reduce((s, x) => s + x.length, 0), horizontal: segments.reduce((s, x) => s + x.horizontal, 0), dz: p[p.length - 1]![2] - p[0]![2], segments };
+      return { kind: 'distance', total: segments.reduce((s, x) => s + x.length, 0), horizontal: segments.reduce((s, x) => s + x.horizontal, 0), dz: p[p.length - 1]![2] - p[0]![2], segments };
     }
-    case 'height': {
+    case 'orthogonal': {
       const s = segment(p[0]!, p[1]!);
-      return { kind, dz: s.dz, horizontal: s.horizontal, slope: s.length };
+      return { kind: 'orthogonal', slope: s.length, horizontal: s.horizontal, dz: s.dz };
     }
     case 'angle':
-      return { kind, ...angleAt(p[0]!, p[1]!, p[2]!) };
+      return { kind: 'angle', ...angleAt(p[0]!, p[1]!, p[2]!) };
     case 'area':
       return areaValues(p);
-    case 'circle': {
-      const c = circleThrough(p[0]!, p[1]!, p[2]!);
-      return c === null ? { kind, radius: null, center: null, reason: 'collinear' } : { kind, radius: c.radius, center: c.center };
+    case 'rectangle': {
+      const corners = rectCorners(p[0]!, p[1]!, p[2]!);
+      const w = len(sub(corners[1], corners[0]));
+      const d = len(sub(corners[2], corners[1]));
+      return { kind: 'rectangle', area: w * d, width: w, depth: d, perimeter: 2 * (w + d), corners };
+    }
+    case 'circle':
+      return circleValues(circleThrough(p[0]!, p[1]!, p[2]!));
+    case 'disc': {
+      // 中心と円周の 1 点。半径が 0 か鉛直の円の面が決まらない(置く操作では起きず、点を外から直したときだけ)ときは、点が重なっている理由にする。
+      const axes = discAxes(kind, p[0]!, p[1]!);
+      if (axes === null) return { kind: 'circle', radius: null, center: null, area: null, circumference: null, reason: 'overlap' };
+      return circleValues({ radius: axes.radius, center: p[0]! });
     }
     case 'azimuth': {
       const h = segment(p[0]!, p[1]!).horizontal;
-      return h < MIN_ARM_M ? { kind, azimuth: null, horizontal: h, reason: 'notHorizontal' } : { kind, azimuth: azimuthOf(p[0]!, p[1]!), horizontal: h };
+      return h < MIN_ARM_M ? { kind: 'azimuth', azimuth: null, horizontal: h, reason: 'notHorizontal' } : { kind: 'azimuth', azimuth: azimuthOf(p[0]!, p[1]!), horizontal: h };
     }
     case 'section': {
       const h = segment(p[0]!, p[1]!).horizontal;
-      return h < MIN_SECTION_M ? { kind, horizontal: h, width, reason: 'notHorizontal' } : { kind, horizontal: h, width };
+      return h < MIN_SECTION_M ? { kind: 'section', horizontal: h, width, reason: 'notHorizontal' } : { kind: 'section', horizontal: h, width };
     }
   }
 }

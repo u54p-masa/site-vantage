@@ -1405,7 +1405,7 @@ describe('体積の記録の口(詳細設計 §11.10)', () => {
 });
 
 describe('計測の口(詳細設計 §13.4)', () => {
-  const pm = (id: string, over: Record<string, unknown> = {}) => ({ id, kind: 'distance', name: `n-${id}`, visible: true, points: [[0, 0, 0], [3, 4, 0]], createdAt: 5, ...over });
+  const pm = (id: string, over: Record<string, unknown> = {}) => ({ id, kind: 'polyline', name: `n-${id}`, visible: true, points: [[0, 0, 0], [3, 4, 0]], createdAt: 5, ...over });
   /** ログイン済みでサイト 7 を開き、受け口を通して呼ぶ。 */
   const opened = async (dir = tmp()) => {
     const m = backend({}, dir);

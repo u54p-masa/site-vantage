@@ -38,7 +38,7 @@ export const RIGHT_SECTION_LABEL_KEYS: Readonly<Record<RightSectionId, string>> 
 /** 区画の絵柄(16 × 16 の viewBox の線画の path。計測の種類のアイコンと同じ描き方)。 */
 export const RIGHT_SECTION_ICONS: Readonly<Record<RightSectionId, string>> = {
   poi: 'M8 14.5s-4.5-4.6-4.5-8a4.5 4.5 0 0 1 9 0c0 3.4-4.5 8-4.5 8zM8 6.5m-1.5 0a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0',
-  // 計測の種類の「距離」の絵柄(measure-panel.ts の KIND_ICONS.distance)と同じ値。部品を import しないので写す(単体試験が一致を見る)。
+  // 計測の種類の「距離」の絵柄(measure-panel.ts の KIND_ICONS.polyline)と同じ値。部品を import しないので写す(単体試験が一致を見る)。
   measure: 'M2 12l5-5 7-3M2 12m-1 0h2M7 7m-1 0h2M14 4m-1 0h2',
   volume: 'M1.5 13.5h13M2.5 13.5l3.5-7 2.5 3 2-4.5 3 8.5',
   models: 'M8 1.5l5.5 3v7L8 14.5l-5.5-3v-7zM2.5 4.5L8 7.5l5.5-3M8 7.5v7',

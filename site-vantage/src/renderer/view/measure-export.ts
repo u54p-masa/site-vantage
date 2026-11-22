@@ -1,6 +1,7 @@
 // 計測の書き出しの中身(詳細設計 §13.14、様式の正は機能設計 §12.14)。CSV・DXF のバイト列と PDF の表の文字列を作る純関数。
-import type { MeasureDigits, MeasureKind, MeasurePoint, Measurement } from '../../shared/measure.ts';
-import { circlePoints } from './measure-draw.ts';
+import { type MeasureDigits, type MeasureKind, type MeasurePoint, type Measurement, type MeasureShape, shapeOf } from '../../shared/measure.ts';
+import { circlePoints, ringPoints } from './measure-draw.ts';
+import { discAxes } from './measure-plane.ts';
 import { formatNumber, mainValue, reasonOf, type Translate } from './measure-format.ts';
 import { type MeasureValues, measureValues } from './measure-math.ts';
 
@@ -13,14 +14,17 @@ export const DXF_TEXT_HEIGHT = 0.1;
 /** CSV の見出し(言語で変えない)。 */
 export const CSV_HEADER = ['name', 'kind', 'value', 'unit', 'point', 'x', 'y', 'z'] as const;
 
-/** 種類ごとの DXF の画層の色(AutoCAD の色番号)。 */
-export const DXF_LAYER_COLORS: Readonly<Record<MeasureKind, number>> = {
+/** 形の組ごとの DXF の画層の色(AutoCAD の色番号)。同じ組の種類は同じ色にする。 */
+export const DXF_LAYER_COLORS: Readonly<Record<MeasureShape, number>> = {
   point: 7,
   distance: 30,
-  height: 3,
+  polyline: 30,
+  orthogonal: 3,
   angle: 5,
   area: 4,
+  rectangle: 4,
   circle: 6,
+  disc: 6,
   azimuth: 2,
   section: 1,
 };
@@ -44,12 +48,14 @@ export function mainNumber(v: MeasureValues): { readonly value: number; readonly
       return null;
     case 'distance':
       return { value: v.total, unit: 'm' };
-    case 'height':
-      return { value: Math.abs(v.dz), unit: 'm' };
+    case 'orthogonal':
+      return { value: v.slope, unit: 'm' };
     case 'angle':
       return v.angle === null ? null : { value: v.angle, unit: 'deg' };
     case 'area':
       return v.area === null ? null : { value: v.area, unit: 'm2' };
+    case 'rectangle':
+      return { value: v.area, unit: 'm2' };
     case 'circle':
       return v.radius === null ? null : { value: v.radius, unit: 'm' };
     case 'azimuth':
@@ -99,7 +105,7 @@ export function dxfText(s: string): string {
 }
 
 /** 画層の名前。 */
-export const dxfLayer = (kind: MeasureKind): string => `SV_${kind.toUpperCase()}`;
+export const dxfLayer = (kind: MeasureKind): string => `SV_${kind.replace(/[A-Z]/g, '_$&').toUpperCase()}`;
 
 type Pair = readonly [number, string];
 
@@ -123,17 +129,24 @@ const point = (layer: string, p: MeasurePoint): Pair[] => [[0, 'POINT'], [8, lay
 export function dxfShapes(m: Measurement, v: MeasureValues): Pair[] {
   const layer = dxfLayer(m.kind);
   const p = m.points;
-  switch (m.kind) {
+  switch (shapeOf(m.kind)) {
     case 'point':
       return point(layer, p[0]!);
-    case 'distance':
+    case 'polyline':
     case 'angle':
       return polyline(layer, p, false);
     case 'area':
       return polyline(layer, p, true);
+    case 'rectangle':
+      return polyline(layer, v.kind === 'rectangle' ? v.corners : p, true);
     case 'circle':
       if (v.kind === 'circle' && v.center !== null) return [...polyline(layer, circlePoints(v.center, p[0]!, p[1]!, p[2]!), true), ...point(layer, v.center)];
       return polyline(layer, p, false);
+    case 'disc': {
+      const axes = discAxes(m.kind, p[0]!, p[1]!);
+      if (axes === null) return line(layer, p[0]!, p[1]!);
+      return [...polyline(layer, ringPoints(p[0]!, axes.e1, axes.e2, axes.radius), true), ...point(layer, p[0]!)];
+    }
     default:
       return line(layer, p[0]!, p[1]!);
   }
@@ -150,7 +163,7 @@ export function measureDxf(list: readonly Measurement[], label: (m: Measurement)
     [0, 'ENDTAB'],
     [0, 'TABLE'], [2, 'LAYER'], [70, String(kinds.length)],
   ];
-  for (const k of kinds) pairs.push([0, 'LAYER'], [2, dxfLayer(k)], [70, '0'], [62, String(DXF_LAYER_COLORS[k])], [6, 'CONTINUOUS']);
+  for (const k of kinds) pairs.push([0, 'LAYER'], [2, dxfLayer(k)], [70, '0'], [62, String(DXF_LAYER_COLORS[shapeOf(k)])], [6, 'CONTINUOUS']);
   pairs.push([0, 'ENDTAB'], [0, 'ENDSEC'], [0, 'SECTION'], [2, 'ENTITIES']);
   for (const m of list) {
     pairs.push(...dxfShapes(m, measureValues(m)));

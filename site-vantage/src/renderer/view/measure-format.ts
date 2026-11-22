@@ -27,12 +27,14 @@ export function mainValue(v: MeasureValues, d: MeasureDigits): string | null {
       return [v.x, v.y, v.z].map((c) => formatNumber(c, d.length)).join(', ');
     case 'distance':
       return formatLength(v.total, d.length);
-    case 'height':
-      return formatLength(Math.abs(v.dz), d.length);
+    case 'orthogonal':
+      return formatLength(v.slope, d.length);
     case 'angle':
       return v.angle === null ? null : formatAngle(v.angle, d.angle);
     case 'area':
       return v.area === null ? null : formatArea(v.area, d.area);
+    case 'rectangle':
+      return formatArea(v.area, d.area);
     case 'circle':
       return v.radius === null ? null : formatLength(v.radius, d.length);
     case 'azimuth':
@@ -58,8 +60,6 @@ export function createLabelFormatter(d: MeasureDigits, t: Translate): LabelForma
       if (reason !== null) return t(`measure.reason.${reason}`);
       const value = mainValue(v, d) ?? '';
       switch (v.kind) {
-        case 'height':
-          return t('measure.label.height', { value });
         case 'circle':
           return t('measure.label.radius', { value });
         case 'azimuth':
@@ -71,6 +71,7 @@ export function createLabelFormatter(d: MeasureDigits, t: Translate): LabelForma
       }
     },
     segment: (length) => formatLength(length, d.length),
+    leg: (leg, length) => t(`measure.label.${leg}`, { value: formatLength(length, d.length) }),
     total: (length) => t('measure.label.total', { value: formatLength(length, d.length) }),
   };
 }

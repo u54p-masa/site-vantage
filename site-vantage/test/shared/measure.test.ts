@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { MEASURE_KINDS, type MeasureKind, type Measurement, parseMeasurement, putMeasurement, removeMeasurement } from '../../src/shared/measure.ts';
 
 const pts = (n: number) => Array.from({ length: n }, (_, i) => [i, i * 2, -i] as const);
-const COUNTS: Record<MeasureKind, number> = { point: 1, distance: 2, height: 2, angle: 3, area: 3, circle: 3, azimuth: 2, section: 2 };
+const COUNTS: Record<MeasureKind, number> = {
+  distanceFree: 2, distanceHorizontal: 2, distanceVertical: 2, areaFree: 3, areaHorizontal: 3, areaVertical: 3, rectangleHorizontal: 3, rectangleVertical: 3,
+  orthogonal: 2, circleHorizontal: 2, circleVertical: 2, point: 1, polyline: 2, angle: 3, azimuth: 2, section: 2, circle: 3,
+};
 const make = (kind: MeasureKind, n = COUNTS[kind], over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: `id-${kind}`,
   kind,
@@ -17,7 +20,7 @@ const make = (kind: MeasureKind, n = COUNTS[kind], over: Record<string, unknown>
 const m = (id: string, name = id): Measurement => ({ id, kind: 'point', name, visible: true, points: [[0, 0, 0]], createdAt: 0 });
 
 describe('parseMeasurement', () => {
-  it('UT-1150 parseMeasurement は 8 種類の正しい計測を通す', () => {
+  it('UT-1150 parseMeasurement は 17 種類の正しい計測を通す', () => {
     for (const kind of MEASURE_KINDS) {
       const v = make(kind);
       expect(parseMeasurement(v), kind).toEqual(v);
@@ -26,10 +29,10 @@ describe('parseMeasurement', () => {
 
   it('UT-1151 点の数が種類に合わない計測を拒む', () => {
     const cases: [MeasureKind, number, boolean][] = [
-      ['distance', 1, false], ['distance', 2, true], ['distance', 200, true], ['distance', 201, false],
-      ['area', 2, false], ['area', 3, true], ['area', 200, true], ['area', 201, false],
+      ['polyline', 1, false], ['polyline', 2, true], ['polyline', 200, true], ['polyline', 201, false],
+      ['areaFree', 2, false], ['areaFree', 3, true], ['areaFree', 200, true], ['areaFree', 201, false],
       ['point', 0, false], ['point', 2, false],
-      ['height', 1, false], ['height', 3, false], ['azimuth', 1, false], ['azimuth', 3, false], ['section', 1, false], ['section', 3, false],
+      ['orthogonal', 1, false], ['orthogonal', 3, false], ['azimuth', 1, false], ['azimuth', 3, false], ['section', 1, false], ['section', 3, false],
       ['angle', 2, false], ['angle', 4, false], ['circle', 2, false], ['circle', 4, false],
     ];
     for (const [kind, n, pass] of cases) expect(parseMeasurement(make(kind, n)) !== null, `${kind} ${n}`).toBe(pass);

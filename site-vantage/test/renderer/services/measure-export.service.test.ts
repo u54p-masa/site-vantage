@@ -5,7 +5,7 @@ import type { MeasureExportBridge } from '../../../src/shared/measure-export-api
 import type { Result } from '../../../src/shared/result.ts';
 import { type MeasureExportDeps, MeasureExportService, localStamp } from '../../../src/renderer/services/measure-export.service.ts';
 
-const dist: Measurement = { id: 'a', kind: 'distance', name: '距離 1', visible: true, points: [[0, 0, 0], [3, 4, 0]], createdAt: 0 };
+const dist: Measurement = { id: 'a', kind: 'polyline', name: '距離 1', visible: true, points: [[0, 0, 0], [3, 4, 0]], createdAt: 0 };
 const hidden: Measurement = { ...dist, id: 'b', name: '距離 2', visible: false };
 
 function setup(over: Partial<MeasureExportDeps> = {}, bridge: Partial<MeasureExportBridge> = {}) {
@@ -49,7 +49,7 @@ describe('UT-8720 書き出しは表示中の計測を形式ごとに作って�
       title: 'measure.export.pdfTitle{"site":"Measure 棟"}',
       subtitle: 'measure.export.pdfSubtitle{"date":"2026-11-22 10:15","count":1}',
       columns: ['measure.export.column.name', 'measure.export.column.kind', 'measure.export.column.value', 'measure.export.column.points'],
-      rows: [['距離 1', 'measure.kind.distance', '5.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, 0.000']],
+      rows: [['距離 1', 'measure.kind.polyline', '5.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, 0.000']],
       capture: { x: 1, y: 2, width: 30, height: 40 },
     });
     expect(s.status()).toEqual({ kind: 'done', file: 'out.pdf' });

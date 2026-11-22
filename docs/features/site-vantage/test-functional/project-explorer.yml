@@ -47,7 +47,7 @@ cases:
     steps:
       - "フォルダ「2F 機械室」の project-row-menu を押して project-cmd-setIntake を押す。project-intake-path を読む。"
       - "右パネルの計測の区画を出し、measure-kind-point を押して既知の点 A の上を押す。口 E の列を読み、project-row と project-intaken を読む。"
-      - "measure-kind-distance を押して点 A・点 B を置き Enter で終える。project-row を読み、project-intake-undo を押す。project-row と口 E の列を読む。"
+      - "measure-kind-polyline を押して点 A・点 B を置き Enter で終える。project-row を読み、project-intake-undo を押す。project-row と口 E の列を読む。"
       - "手順 RT で右パネルの区画を POIツール(poi)へ替え、measure-panel が隠れているのを確かめる。data-kind が measure の行をダブルクリックし、口 E の selectedId と、右パネルの計測の区画が出ているかを読む。"
     expected:
       - "道筋が「本館 空調改修 / 2F 機械室」。"

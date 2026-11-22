@@ -123,8 +123,8 @@ test('プロジェクトエクスプローラー 作る・取り込み先・開�
   // 字下げは行の先頭の空き要素の幅 8 + 深さ × 16 px(詳細設計 §63.7.1。深さ 1 で 24 px)。
   await expect(row(app, 'measure').locator('.indent')).toHaveAttribute('style', /width: 24px/);
   await expect(app.testId('project-intaken')).toContainText(first.name);
-  // 2 件目(距離)は取り消す(計測は残る)。点の位置は視点を動かす前に決める。
-  await app.testId('measure-kind-distance').click();
+  // 2 件目(ポリライン)は取り消す(計測は残る)。点の位置は視点を動かす前に決める。
+  await app.testId('measure-kind-polyline').click();
   const b = await locate(app, 'B');
   await app.page.mouse.click(a.x, a.y);
   await app.page.mouse.click(b.x, b.y);

@@ -50,6 +50,8 @@ import { MeasureService } from '../services/measure.service.ts';
 import { createLabelFormatter } from '../view/measure-format.ts';
 import { measureValues } from '../view/measure-math.ts';
 import { MeasureOverlay } from '../view/measure-overlay.ts';
+import { shortcutKind } from '../view/measure-tool.ts';
+import { focusKind } from '../view/cloud-gesture.ts';
 import { MeasureSectionBand } from './measure-section-band.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
@@ -268,7 +270,7 @@ interface MenuState {
   selector: 'sv-viewport',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [StatusLine, MeasureSectionBand, ViewMenu, PlaceDialog, BusyCard, LoadBadge, CadConvertBadge, MeshCompare, BimLegend, FloorMap, ViewOpsGlyph, ViewOpsFloating, AppLogo, PaneMenu, Pane3d, DisplayPopover, PanoAdjustPopover, CropPopover, NgTemplateOutlet, DrawPanel],
-  host: { 'data-testid': 'center-panel', '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)' },
+  host: { 'data-testid': 'center-panel', '(dragover)': 'dragOver($event)', '(drop)': 'drop($event)', '(window:keydown)': 'measureShortcut($event)' },
   template: `
     <!-- 中央パネルの分割レイアウト(詳細設計 §58.5)。プライマリビュー(上の段の左)は @if で包まず、WebGL の canvas を作り直さない。 -->
     <div class="row top" [class.fill]="!bottomShown()" [style.height.px]="bottomShown() ? topPx() : null">
@@ -2035,6 +2037,22 @@ export class Viewport implements OnDestroy {
   }
 
   // ---- ドロップ(機能設計 §13.11.2) ----
+
+  /**
+   * 計測の種類を数字のキーで選ぶ(機能設計 §12.16.2)。サイトを開いていて、ダイアログ・確認が出ておらず、体積の計測の間でなく、入力欄・選択欄・スライダにフォーカスが無いときだけ受ける。
+   * 押したままのくり返しは受けない(巡る種類が飛ばないように)。
+   */
+  protected measureShortcut(e: KeyboardEvent): void {
+    if (e.repeat || !this.measure.open() || this.volume.measuring()) return;
+    if (this.#instances.dialog() !== null || this.volume.confirm() !== null || this.measure.confirm() !== null || this.placeRequest() !== null) return;
+    const el = e.target as { tagName?: unknown; type?: unknown; isContentEditable?: unknown } | null;
+    const focus = el !== null && typeof el === 'object' && typeof el.tagName === 'string' ? focusKind({ tagName: el.tagName, type: typeof el.type === 'string' ? el.type : undefined, isContentEditable: el.isContentEditable === true }) : 'none';
+    if (focus === 'text' || focus === 'select' || focus === 'slider') return;
+    const kind = shortcutKind(e, this.measure.tool());
+    if (kind === null) return;
+    e.preventDefault();
+    this.measure.selectTool(kind);
+  }
 
   protected dragOver(e: DragEvent): void {
     if (!this.canPlace() || !(e.dataTransfer?.types.includes(LIBRARY_ITEM_DRAG_TYPE) ?? false)) return;

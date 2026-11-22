@@ -6,24 +6,24 @@ import { type MeasureValues, computeValues, measureValues } from '../../../src/r
 type P = MeasurePoint;
 const v = (kind: MeasureKind, points: P[], width?: number): MeasureValues => computeValues(kind, points, width);
 const deg = (r: number) => (r * 180) / Math.PI;
-const area = (points: P[]) => v('area', points) as Extract<MeasureValues, { kind: 'area' }>;
+const area = (points: P[]) => v('areaFree', points) as Extract<MeasureValues, { kind: 'area' }>;
 
 describe('measureValues', () => {
   it('UT-1100 点と距離の値(区間ごとと合計、水平距離、高さの差)', () => {
     expect(v('point', [[1.5, -2.25, 3]])).toEqual({ kind: 'point', x: 1.5, y: -2.25, z: 3 });
-    expect(v('distance', [[0, 0, 0], [3, 4, 0], [3, 4, 12]])).toEqual({
+    expect(v('polyline', [[0, 0, 0], [3, 4, 0], [3, 4, 12]])).toEqual({
       kind: 'distance',
       total: 17,
       horizontal: 5,
       dz: 12,
       segments: [{ length: 5, horizontal: 5, dz: 0 }, { length: 12, horizontal: 0, dz: 12 }],
     });
-    expect(v('distance', [[1, 1, 5], [1, 1, 2]])).toMatchObject({ total: 3, horizontal: 0, dz: -3 });
+    expect(v('polyline', [[1, 1, 5], [1, 1, 2]])).toMatchObject({ total: 3, horizontal: 0, dz: -3 });
   });
 
   it('UT-1101 高さは符号付きの差と絶対値、水平距離、斜めの距離', () => {
-    expect(v('height', [[1, 2, 3], [4, 6, -9]])).toEqual({ kind: 'height', dz: -12, horizontal: 5, slope: 13 });
-    expect(v('height', [[4, 6, -9], [1, 2, 3]])).toEqual({ kind: 'height', dz: 12, horizontal: 5, slope: 13 });
+    expect(v('orthogonal', [[1, 2, 3], [4, 6, -9]])).toEqual({ kind: 'orthogonal', dz: -12, horizontal: 5, slope: 13 });
+    expect(v('orthogonal', [[4, 6, -9], [1, 2, 3]])).toEqual({ kind: 'orthogonal', dz: 12, horizontal: 5, slope: 13 });
   });
 
   it('UT-1102 角度は 2 点目の角を 0〜180° で返す', () => {
@@ -87,10 +87,10 @@ describe('measureValues', () => {
 
   it('UT-1107 原点から遠い座標でも原点の近くと同じ値になる', () => {
     const cases: [MeasureKind, P[]][] = [
-      ['distance', [[0, 0, 0], [3, 4, 0], [3, 4, 12]]],
+      ['polyline', [[0, 0, 0], [3, 4, 0], [3, 4, 12]]],
       ['angle', [[1, 0, 0], [0, 0, 0], [1, 1, 0]]],
-      ['area', [[0, 0, 0], [2, 0, 0], [2, 3, 0], [0, 3, 0]]],
-      ['area', [[0, 0, 0], [1, 0, 0], [1, 1, 1], [0, 1, 0]]],
+      ['areaFree', [[0, 0, 0], [2, 0, 0], [2, 3, 0], [0, 3, 0]]],
+      ['areaFree', [[0, 0, 0], [1, 0, 0], [1, 1, 1], [0, 1, 0]]],
       ['circle', [[0, 0, 0], [6, 0, 0], [0, 8, 0]]],
       ['azimuth', [[0, 0, 0], [3, 4, 10]]],
     ];
@@ -126,7 +126,7 @@ describe('measureValues', () => {
     const t = (d: number) => Math.tan((d * Math.PI) / 180);
     expect(circle([[1, 0, 0], [1, t(0.09), 0], [0, 0, 0]]).reason).toBe('collinear');
     expect(circle([[1, 0, 0], [1, t(0.11), 0], [0, 0, 0]]).radius).not.toBeNull();
-    expect(circle([[1, 0, 0], [2, 0, 0], [3, 0, 0]])).toEqual({ kind: 'circle', radius: null, center: null, reason: 'collinear' });
+    expect(circle([[1, 0, 0], [2, 0, 0], [3, 0, 0]])).toEqual({ kind: 'circle', radius: null, center: null, area: null, circumference: null, reason: 'collinear' });
     expect(circle([[1, 0, 0], [1, 0, 0], [0, 0, 0]]).reason).toBe('collinear');
   });
 
@@ -150,7 +150,7 @@ describe('measureValues', () => {
   });
 
   it('UT-W700 measureValues は同じ参照の計測で覚えた結果を返す', () => {
-    const m: Measurement = { id: 'a', kind: 'distance', name: 'a', visible: true, points: [[0, 0, 0], [3, 4, 0]], createdAt: 0 };
+    const m: Measurement = { id: 'a', kind: 'polyline', name: 'a', visible: true, points: [[0, 0, 0], [3, 4, 0]], createdAt: 0 };
     const first = measureValues(m);
     expect(measureValues(m)).toBe(first);
     const other = measureValues({ ...m });

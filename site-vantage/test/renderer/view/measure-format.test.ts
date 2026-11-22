@@ -22,11 +22,11 @@ describe('measure-format', () => {
   it('主な値と理由、ラベルの文字列', () => {
     const d = { length: 2, area: 1, angle: 0 };
     expect(mainValue(computeValues('point', [[1, 2, 3]]), d)).toBe('1.00, 2.00, 3.00');
-    expect(mainValue(computeValues('height', [[0, 0, 3], [0, 0, 1]]), d)).toBe('2.00 m');
+    expect(mainValue(computeValues('orthogonal', [[0, 0, 3], [0, 0, 1]]), d)).toBe('2.00 m');
     expect(mainValue(computeValues('circle', [[1, 0, 0], [2, 0, 0], [3, 0, 0]]), d)).toBeNull();
     expect(mainValue(computeValues('azimuth', [[0, 0, 0], [0, 0, 1]]), d)).toBeNull();
     expect(mainValue(computeValues('angle', [[0, 0, 0], [0, 0, 0], [1, 0, 0]]), d)).toBeNull();
-    expect(mainValue(computeValues('area', [[0, 0, 0], [2, 0, 0], [0, 2, 0], [2, 2, 0]]), d)).toBeNull();
+    expect(mainValue(computeValues('areaFree', [[0, 0, 0], [2, 0, 0], [0, 2, 0], [2, 2, 0]]), d)).toBeNull();
     expect(mainValue(computeValues('section', [[0, 0, 0], [0, 0, 1]], 0.5), d)).toBeNull();
     expect(reasonOf(computeValues('point', [[0, 0, 0]]))).toBeNull();
     const t = (key: string, p: Readonly<Record<string, unknown>> = {}) => `${key}${JSON.stringify(p)}`;

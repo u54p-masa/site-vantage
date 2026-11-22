@@ -106,6 +106,11 @@ export class MeasureService {
     else if (!this.full() && this.open()) this.tool.set(kind);
   }
 
+  /** 数字のキーで種類を選ぶ(機能設計 §12.16.2)。選んでいる種類でも外さない。上限に達している間とサイトを開いていない間は選ばない。 */
+  selectTool(kind: MeasureKind): void {
+    if (this.tool() !== kind && !this.full() && this.open()) this.tool.set(kind);
+  }
+
   /** コントローラが道具を変えた(止める事象を含む)。 */
   toolChanged(kind: MeasureKind | null): void {
     this.tool.set(kind);

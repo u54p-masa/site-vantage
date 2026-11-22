@@ -5,7 +5,7 @@
 cases:
   - id: UT-1150
     type: blackbox
-    title: "parseMeasurement は 8 種類の正しい計測を通す"
+    title: "parseMeasurement は 17 種類の正しい計測を通す"
     origin: agent
     status: active
     priority: high
@@ -13,7 +13,7 @@ cases:
     design_ref: "detailed-design.md §13.2、functional-design.md §12.10"
     spec_file: site-vantage/test/shared/measure.test.ts
     implemented: true
-    input: "point 1 点・distance 2 点・height 2 点・angle 3 点・area 3 点・circle 3 点・azimuth 2 点・section 2 点で width 0.5 の計測"
+    input: "17 の種類をそれぞれ点の数の下限で(point 1 点、距離の 3 種・orthogonal・円形の 2 種・azimuth・section・polyline 2 点、多角形の 3 種・長方形の 2 種・angle・circle 3 点。section は width 0.5)持つ計測"
     expected: "どれも同じ値の計測を返す"
 
   - id: UT-1151

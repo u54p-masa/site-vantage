@@ -1,6 +1,6 @@
 // 右パネルの「計測」の節(機能設計 §12.4)。種類のボタン・案内・一覧・詳細・桁。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
-import { MEASURE_DIGITS_LIMITS, MEASURE_KINDS, type MeasureDigits, type MeasureKind, type Measurement } from '../../shared/measure.ts';
+import { IVION_MEASURE_KINDS, MEASURE_DIGITS_LIMITS, MEASURE_KINDS, type MeasureDigits, type MeasureKind, type Measurement } from '../../shared/measure.ts';
 import { MEASURE_EXPORT_FORMATS, type MeasureExportFormat } from '../../shared/measure-export-api.ts';
 import { MeasureExportService } from '../services/measure-export.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
@@ -8,17 +8,27 @@ import { MeasureService } from '../services/measure.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { formatAngle, formatArea, formatLength, formatNumber, formatSignedLength, mainValue, reasonOf } from '../view/measure-format.ts';
 import { measureValues } from '../view/measure-math.ts';
+import { KIND_SHORTCUTS } from '../view/measure-tool.ts';
 
 /** 種類の線画(16 × 16 の viewBox の path)。 */
 export const KIND_ICONS: Readonly<Record<MeasureKind, string>> = {
+  distanceFree: 'M3 13L13 3M2 12l2 2M12 2l2 2',
+  distanceHorizontal: 'M2 9h12M2 6v6M14 6v6',
+  distanceVertical: 'M8 2v12M5 2h6M5 14h6',
+  areaFree: 'M2 12l3-9 9 2-2 8z',
+  areaHorizontal: 'M1 11l3-5h9l2 5z',
+  areaVertical: 'M4 2l8 3v9l-8-3z',
+  rectangleHorizontal: 'M2 6h12v5H2z',
+  rectangleVertical: 'M5 2h6v12H5z',
+  orthogonal: 'M4 13V3M4 3h9M4 13l9-10',
+  circleHorizontal: 'M2 8a6 3 0 1 0 12 0a6 3 0 1 0-12 0M8 8h.01',
+  circleVertical: 'M5 8a3 6 0 1 0 6 0a3 6 0 1 0-6 0M8 8h.01',
   point: 'M8 3v10M3 8h10M8 8m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
-  distance: 'M2 12l5-5 7-3M2 12m-1 0h2M7 7m-1 0h2M14 4m-1 0h2',
-  height: 'M4 13V3M4 3h9M4 13l9-10',
+  polyline: 'M2 12l5-5 7-3M2 12m-1 0h2M7 7m-1 0h2M14 4m-1 0h2',
   angle: 'M13 4L3 13h11M7 13a4 4 0 0 0-1-3',
-  area: 'M2 12l3-9 9 2-2 8z',
-  circle: 'M8 8m-6 0a6 6 0 1 0 12 0a6 6 0 1 0-12 0M8 8h.01',
   azimuth: 'M5 13V2M5 13l8-6M5 8a5 5 0 0 1 3 1',
   section: 'M2 11l12-6M2 8v6M14 2v6',
+  circle: 'M8 8m-6 0a6 6 0 1 0 12 0a6 6 0 1 0-12 0M8 8h.01',
 };
 
 interface Row {
@@ -41,23 +51,25 @@ interface DetailRow {
       <p class="status-text" data-testid="measure-none">{{ i18n.t('measure.none') }}</p>
     } @else {
       <div class="body" data-testid="measure-panel">
-        <div class="kinds" role="toolbar">
-          @for (k of kinds; track k) {
-            <button
-              type="button"
-              class="kind"
-              [class.on]="measure.tool() === k"
-              [attr.aria-pressed]="measure.tool() === k"
-              [attr.data-testid]="'measure-kind-' + k"
-              [disabled]="measure.full() && measure.tool() !== k"
-              [title]="measure.full() ? i18n.t('measure.full') : i18n.t('measure.kind.' + k)"
-              [attr.aria-label]="i18n.t('measure.kind.' + k)"
-              (click)="measure.toggleTool(k)"
-            >
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons[k]" /></svg>
-            </button>
-          }
-        </div>
+        @for (group of kindGroups; track $index) {
+          <div class="kinds" role="toolbar" [attr.data-testid]="$index === 0 ? 'measure-kinds-ivion' : 'measure-kinds-own'">
+            @for (k of group; track k) {
+              <button
+                type="button"
+                class="kind"
+                [class.on]="measure.tool() === k"
+                [attr.aria-pressed]="measure.tool() === k"
+                [attr.data-testid]="'measure-kind-' + k"
+                [disabled]="measure.full() && measure.tool() !== k"
+                [title]="measure.full() ? i18n.t('measure.full') : kindTitle(k)"
+                [attr.aria-label]="i18n.t('measure.kind.' + k)"
+                (click)="measure.toggleTool(k)"
+              >
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons[k]" /></svg>
+              </button>
+            }
+          </div>
+        }
         @if (measure.tool(); as k) {
           <p class="guide" data-testid="measure-guide">{{ i18n.t('measure.guide.' + k) }}</p>
         }
@@ -147,8 +159,9 @@ interface DetailRow {
   `,
   styles: `
     .body { padding: 8px; font-size: 12px; }
-    .kinds { display: flex; gap: 4px; }
-    .kind { flex: 1; min-width: 0; height: 28px; padding: 0; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; cursor: pointer; }
+    .kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(28px, 1fr)); gap: 4px; }
+    .kinds + .kinds { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .kind { min-width: 0; height: 28px; padding: 0; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; cursor: pointer; }
     .kind:hover:not(:disabled) { border-color: var(--accent); }
     .kind.on { color: var(--on-emphasis); background: var(--accent-emphasis); border-color: var(--accent-emphasis); }
     .kind:disabled { opacity: 0.45; cursor: default; }
@@ -184,7 +197,8 @@ export class MeasurePanel {
   protected readonly i18n = inject(I18nService);
   protected readonly measure = inject(MeasureService);
   readonly #settings = inject(SettingsService);
-  protected readonly kinds = MEASURE_KINDS;
+  /** IVION の 13 種と、その後ろの IVION に無い 4 種(機能設計 §12.4)。 */
+  protected readonly kindGroups: readonly (readonly MeasureKind[])[] = [IVION_MEASURE_KINDS, MEASURE_KINDS.filter((k) => !IVION_MEASURE_KINDS.includes(k))];
   protected readonly icons = KIND_ICONS;
   protected readonly editing = signal<string | null>(null);
   protected readonly digits = computed(() => this.#settings.settings().measureDigits);
@@ -218,6 +232,13 @@ export class MeasurePanel {
     this.i18n.language();
     return m === null ? [] : detailRows(m, this.digits(), (key, params) => this.i18n.t(key, params));
   });
+
+  /** ボタンのツールチップ: 種類の名前とキー(IVION の種類だけ)。 */
+  protected kindTitle(k: MeasureKind): string {
+    const name = this.i18n.t(`measure.kind.${k}`);
+    const key = KIND_SHORTCUTS[k];
+    return key === undefined ? name : this.i18n.t('measure.kindKey', { name, key });
+  }
 
   protected runExport(format: MeasureExportFormat): void {
     this.exportMenu.set(false);
@@ -262,15 +283,22 @@ export function detailRows(m: Measurement, d: MeasureDigits, t: (key: string, pa
       add('z', formatNumber(v.z, d.length));
       return rows;
     case 'distance':
+      if (v.segments.length <= 1) {
+        // 2 点の距離: 長さ・水平距離・高さの差。
+        add('length', len(v.total));
+        add('horizontal', len(v.horizontal));
+        add('dz', formatSignedLength(v.dz, d.length));
+        break;
+      }
       add('total', len(v.total));
       add('totalHorizontal', len(v.horizontal));
       add('dz', formatSignedLength(v.dz, d.length));
       v.segments.forEach((s, i) => add('segment', t('measure.value.segmentValue', { length: len(s.length), horizontal: len(s.horizontal), dz: formatSignedLength(s.dz, d.length) }), { n: i + 1 }));
       break;
-    case 'height':
-      add('dz', formatSignedLength(v.dz, d.length));
-      add('horizontal', len(v.horizontal));
+    case 'orthogonal':
       add('slope', len(v.slope));
+      add('horizontal', len(v.horizontal));
+      add('dz', formatSignedLength(v.dz, d.length));
       break;
     case 'angle':
       if (v.angle !== null) add('angle', formatAngle(v.angle, d.angle));
@@ -280,10 +308,18 @@ export function detailRows(m: Measurement, d: MeasureDigits, t: (key: string, pa
       if (v.horizontalArea !== null) add('horizontalArea', formatArea(v.horizontalArea, d.area));
       add('perimeter', len(v.perimeter));
       break;
+    case 'rectangle':
+      add('area', formatArea(v.area, d.area));
+      add('sideA', len(v.width));
+      add('sideB', len(v.depth));
+      add('perimeter', len(v.perimeter));
+      break;
     case 'circle':
       if (v.radius !== null && v.center !== null) {
         add('radius', len(v.radius));
         add('diameter', len(v.radius * 2));
+        if (v.area !== null) add('area', formatArea(v.area, d.area));
+        if (v.circumference !== null) add('circumference', len(v.circumference));
         add('center', v.center.map((c) => formatNumber(c, d.length)).join(', '));
       }
       break;
