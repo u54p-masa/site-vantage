@@ -11,7 +11,7 @@ function make() {
   const look = { navigator: { camera: { position: [1, 2, 3] as const, yaw: 30, pitch: -10, fov: 60, orthoMpp: 0.05 } as { position: readonly [number, number, number]; yaw: number; pitch: number; fov: number; orthoMpp?: number } | null }, viewSize: () => ({ width: 800, height: 400 }), setLook: vi.fn((cam: unknown) => void calls.push(`setLook:${JSON.stringify(cam)}`)) };
   const sites: SiteView[] = [{ id: 7, name: 'S7', description: null } as unknown as SiteView, { id: 8, name: 'S8', description: null } as unknown as SiteView];
   const d: ProjectPortDeps = {
-    poi: { state: () => state.poi, rows: () => [{ id: 2, title: 'b' }, { id: 1, title: 'a' }], shownPois: () => [{ id: 1 }], open: (id) => void calls.push(`poi:${id}`) },
+    poi: { state: () => state.poi, rows: () => [{ id: 2, title: 'b' }, { id: 1, title: 'a' }], open: (id) => void calls.push(`poi:${id}`) },
     scene: { rows: () => [{ id: 'm1', visible: true, working: { title: 'モデル' } }, { id: 'm2', visible: false, working: { title: '隠す' } }], selectedId: () => state.selectedId, select: (id) => void calls.push(`scene:${id}`) },
     catalog: { listState: () => state.list },
     measure: { measurements: () => [{ id: 'x', name: '距離', visible: true }, { id: 'y', name: '高さ', visible: false }], loaded: () => state.loaded, select: (id) => void calls.push(`measure.select:${id}`), fit: (id) => void calls.push(`measure.fit:${id}`) },
@@ -42,15 +42,13 @@ function make() {
 }
 
 describe('project-ports', () => {
-  it('UT-6935 projectSources は候補・名前・既知の集合を返し、表示中だけと読み終わる前を守る', () => {
+  it('UT-6935 projectSources は候補・名前・既知の集合を返し、読み終わる前を守る', () => {
     const { d, state } = make();
     const s = projectSources(d);
-    expect(s.candidates('poi', false)).toEqual([{ ref: '1', name: 'a' }, { ref: '2', name: 'b' }]);
-    expect(s.candidates('poi', true)).toEqual([{ ref: '1', name: 'a' }]);
-    expect(s.candidates('model3d', true)).toEqual([{ ref: 'm1', name: 'モデル' }]);
-    expect(s.candidates('measure', true)).toEqual([{ ref: 'x', name: '距離' }]);
-    expect(s.candidates('volume', false)).toEqual([{ ref: 'v1', name: '体積 A' }]);
-    expect(s.candidates('volume', true)).toEqual([]);
+    expect(s.candidates('poi')).toEqual([{ ref: '1', name: 'a' }, { ref: '2', name: 'b' }]);
+    expect(s.candidates('model3d')).toEqual([{ ref: 'm1', name: 'モデル' }, { ref: 'm2', name: '隠す' }]);
+    expect(s.candidates('measure')).toEqual([{ ref: 'x', name: '距離' }, { ref: 'y', name: '高さ' }]);
+    expect(s.candidates('volume')).toEqual([{ ref: 'v1', name: '体積 A' }]);
     expect(s.nameOf('poi', '2')).toBe('b');
     expect(s.nameOf('model3d', 'm2')).toBe('隠す');
     expect(s.nameOf('measure', 'none')).toBeNull();
@@ -77,11 +75,10 @@ describe('project-ports', () => {
     expect(calls).toEqual(['poi:12', right('models'), 'scene:m1', right('measure'), 'measure.select:x', 'measure.fit:x', right('volume'), 'volume.loadList', 'volume.open:v2']);
   });
 
-  it('UT-6945 領域削除の候補はサイトの立体(画面から拾うは入っている立体だけ)で、開くと右パネルのスペースクリアの区画を出して focus する', async () => {
+  it('UT-6945 領域削除の候補はサイトの立体(除去の入切によらない)で、開くと右パネルのスペースクリアの区画を出して focus する', async () => {
     const { d, calls } = make();
     const s = projectSources(d);
-    expect(s.candidates('hideVolume', false)).toEqual([{ ref: 'h1', name: 'い' }, { ref: 'h2', name: 'ろ' }]);
-    expect(s.candidates('hideVolume', true)).toEqual([{ ref: 'h1', name: 'い' }]);
+    expect(s.candidates('hideVolume')).toEqual([{ ref: 'h1', name: 'い' }, { ref: 'h2', name: 'ろ' }]);
     expect(s.known('hideVolume')).toBeNull();
     await projectActions(d).open('hideVolume', 'h2');
     expect(calls).toEqual([`patch:${JSON.stringify({ panels: { right: { open: true, section: 'hideVolume' } } })}`, 'hide.focus:h2']);

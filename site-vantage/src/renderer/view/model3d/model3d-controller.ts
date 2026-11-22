@@ -33,7 +33,7 @@ export type Model3dLayerPort = Pick<
   'pickTargets' | 'get' | 'localBox' | 'worldBox' | 'bounds' | 'commitTransform' | 'overlay' | 'onBoundsChanged' | 'setPose' | 'setVisible' | 'setEdges' | 'setTransparent' | 'setBoundingBox' | 'setSelectionBox' | 'setAxes' | 'setCorrections' | 'setPhysicsTint' | 'setPhysicsContacts'
 >;
 /** コントローラが使う場面の口。 */
-export type Model3dScenePort = Pick<Model3dSceneService, 'rows' | 'row' | 'selected' | 'selectedId' | 'mode' | 'space' | 'busyTargets' | 'simultaneousRef' | 'select' | 'commit' | 'setRenderListener'>;
+export type Model3dScenePort = Pick<Model3dSceneService, 'rows' | 'row' | 'selected' | 'selectedId' | 'mode' | 'space' | 'busyTargets' | 'simultaneousRef' | 'select' | 'commit' | 'setRenderListener' | 'offerPickClick'>;
 
 /** ポインタの捕まえと、取り消しの事象を受ける canvas と window。 */
 export type Model3dCanvas = Pick<HTMLElement, 'setPointerCapture' | 'releasePointerCapture' | 'hasPointerCapture' | 'addEventListener' | 'removeEventListener'>;
@@ -734,6 +734,11 @@ export class Model3dController implements SiteModel3d {
     if (query === null) return;
     const mesh = pickMesh(this.#deps.layer, query);
     const hit = mesh !== null && site.panoHides(mesh.point) ? null : mesh;
+    // 画面から拾うモードの受け手が引き取れば、モデルも部材も選ばない(詳細設計 §63.5.2。移植元の handleSelectionClick と同じく選択より先)。
+    if (hit !== null && this.#deps.scene.offerPickClick(hit.id)) {
+      this.#deps.site.requestRender();
+      return;
+    }
     const bim = this.#deps.bim;
     if (bim !== undefined) {
       // 部材の拾う口を加え、最も手前の側を選ぶ。選択はモデルと部材で 1 つ(詳細設計 §18.5.6)。

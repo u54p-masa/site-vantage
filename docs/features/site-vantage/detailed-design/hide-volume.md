@@ -268,7 +268,7 @@
 ### 62.13. プロジェクトエクスプローラーとの結合
 
 - 機能設計 §62.13・§63.4〜§63.6。`project-ports.ts` の `ProjectPortDeps.hide` は `HideVolumeService` の `volumes`・`focus` だけを受ける。
-- 候補(`candidates('hideVolume', shownOnly)`): `volumes()` の ID と名前。`shownOnly`(画面から拾う)は除去が入っている立体だけ。
+- 候補(`candidates('hideVolume')`): `volumes()` の ID と名前。
 - 名前(`nameOf`): 同じ ID の名前か null。既知の集合(`known`)は null(参照切れを示さない)。
 - 開く(`open('hideVolume', ref)`): 右パネルの `hideVolume` を出して `focus(ref)`(除去を入りにして立体を見る視点へ移る。選んだ状態は作らない。§62.7)。
 - `CANDIDATE_KINDS` は `['poi', 'model3d', 'hideVolume', 'measure', 'volume']`。

@@ -59,6 +59,7 @@ import { Model3dSceneService, attributeOf, transformOf } from '../services/model
 import { Model3dStorageService } from '../services/model3d-storage.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from '../services/notice.service.ts';
 import { PoiService } from '../services/poi.service.ts';
+import { ProjectService } from '../services/project.service.ts';
 import { PoiFilterService } from '../services/poi-filter.service.ts';
 import { PoiToolsService } from '../services/poi-tools.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
@@ -399,6 +400,13 @@ interface MenuState {
       }
       <sv-pane-menu slot="top-left" [layout]="layout()" (changed)="saveLayout($event)" />
       <div class="cards">
+        @if (projects.picking()) {
+          <!-- 画面から拾うモードの案内(機能設計 §63.6.1)。 -->
+          <div class="pick-banner" data-testid="project-pick-banner" role="status">
+            <span class="pick-text">{{ i18n.t('project.pickBanner', { path: projects.intakePath() ?? '' }) }}</span>
+            <button type="button" class="btn btn-sm" data-testid="project-pick-end" (click)="projects.setPicking(false)">{{ i18n.t('project.pickEnd') }}</button>
+          </div>
+        }
         <sv-busy-card />
         <sv-load-badge />
         <sv-cad-convert-badge />
@@ -534,6 +542,10 @@ interface MenuState {
     .poi-label { position: absolute; transform: translateY(-50%); max-width: 320px; height: 32px; box-sizing: border-box; display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: #ffffff; background: rgba(32, 33, 36, 0.82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
     .mesh-rect { position: absolute; border: 1px dashed var(--accent); background: rgba(51, 204, 255, 0.12); pointer-events: none; }
     .cards { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: calc(var(--z-modal) + 3); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+    /* 画面から拾うモードの案内(機能設計 §63.6.1)。案内の帯だけは押せる。 */
+    .pick-banner { display: flex; align-items: center; gap: 8px; max-width: min(640px, 90vw); padding: 6px 10px; font-size: 12px; color: var(--app-fg); background: var(--panel-bg); border: 1px solid var(--accent); border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); pointer-events: auto; }
+    .pick-text { min-width: 0; }
+    .pick-banner .btn { flex: none; }
   `,
 })
 export class Viewport implements OnDestroy {
@@ -595,6 +607,8 @@ export class Viewport implements OnDestroy {
   readonly #hideOutline = new HideVolumeLayer();
   protected readonly measure = inject(MeasureService);
   protected readonly poi = inject(PoiService);
+  /** 画面から拾うモードの案内と、POI の印・計測のラベルのクリックの受け(機能設計 §63.6.1)。 */
+  protected readonly projects = inject(ProjectService);
   /** 表示の木の入切を印へ効かせる(作るだけで追従の effect が動く。詳細設計 §33.4)。 */
   readonly #poiFilter = inject(PoiFilterService);
   protected readonly poiTools = inject(PoiToolsService);
@@ -1204,6 +1218,8 @@ export class Viewport implements OnDestroy {
           add: (m) => measure.add(m),
           update: (m) => measure.update(m),
           select: (id) => measure.select(id),
+          // 画面から拾うモードのあいだ、ラベルのクリックは計測を選ばずに取り込み先へ入れる(機能設計 §63.6.1)。
+          labelClick: (id) => this.projects.pickClick('measure', id),
           confirmRemove: (id) => measure.requestRemove(id),
           tool: (kind) => measure.toolChanged(kind),
           section: (state) => measure.sectionChanged(state),
@@ -2081,6 +2097,8 @@ export class Viewport implements OnDestroy {
         this.poi.setHover(e.id);
         return;
       case 'click':
+        // 画面から拾うモードのあいだ、印のクリックは POI を選ばずに取り込み先へ入れる(機能設計 §63.6.1)。
+        if (e.id !== null && this.projects.pickClick('poi', String(e.id))) return;
         this.poi.select(e.id);
         return;
       case 'leave':

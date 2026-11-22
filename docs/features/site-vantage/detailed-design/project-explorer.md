@@ -2,7 +2,7 @@
 
 ## 63. プロジェクトエクスプローラー
 
-機能設計は functional-design.md §63。移植元は mmview2 の `ng-apps/projects/mmview2/src/app/features/project-explorer/` で、写すのはツリーの組み立て(`project-explorer-tree.ts` の考え方)、同じアイテムは 1 か所だけの規則(`itemKey`)、3D モデルの選択との連動と見せる要求の通し番号(`project-explorer-model-selection.service.ts`・`revealSerial`)、高さの変化での入れ直しと字下げの空き要素(`project-explorer-panel.ts`)。IVION の POI の customData・ゲート・ポート・SDK の口は写さない(機能設計 §63.10)。
+機能設計は functional-design.md §63。移植元は mmview2 の `ng-apps/projects/mmview2/src/app/features/project-explorer/` で、写すのはツリーの組み立て(`project-explorer-tree.ts` の考え方)、同じアイテムは 1 か所だけの規則(`itemKey`)、3D モデルの選択との連動と見せる要求の通し番号(`project-explorer-model-selection.service.ts`・`revealSerial`)、画面から拾うの形のクリックの受け手(`CadSceneService.registerPickClickReceiver`・`project-explorer-pin-click.service.ts`)、高さの変化での入れ直しと字下げの空き要素(`project-explorer-panel.ts`)。IVION の POI の customData・ゲート・ポート・SDK の口は写さない(機能設計 §63.10)。
 
 ### 63.1. ファイル構成
 
@@ -18,20 +18,26 @@
 | `src/main/safe-log.ts` | 変更 | ログの事象 `projectReset`・`projectWriteFailed` |
 | `src/main/main.ts` | 変更 | `ProjectStore` を作って `Backend` と `registerProjectIpc` へ渡す |
 | `src/preload/preload.ts` | 変更 | `projectGet`・`projectPut`・`projectPeek` |
-| `src/renderer/services/project.service.ts` | 新規 | `ProjectService`(§63.5)。選んだ行と 3D モデルの選択の連動と見せる要求の通し番号(§63.5.1)もここに持つ |
+| `src/renderer/services/project.service.ts` | 新規 | `ProjectService`(§63.5)。選んだ行と 3D モデルの選択の連動と見せる要求の通し番号(§63.5.1)、拾うモード(§63.5.2)もここに持つ |
 | `src/renderer/services/project-ports.ts` | 新規 | 他の機能のサービスから `ProjectSources`・`ProjectActions` を組む関数(§63.6)。3D モデルの選択を読む口と選ぶ口もここで組む |
 | `src/renderer/services/site.service.ts` | 変更 | `attachView` で受けた controller の視点の口 `lookPort`(§63.6) |
 | `src/renderer/services/measure.service.ts` | 変更 | `created`(`add` で置き終えた計測)と `loaded`(列を読み終えた) |
 | `src/renderer/services/placement-catalog.service.ts` | 変更 | `created`(`place` で置いた配置) |
 | `src/renderer/services/volume.service.ts` | 変更 | `created`(新しく保存した記録) |
-| `src/renderer/app.config.ts` | 変更 | `ProjectService` の提供と、サイト・各機能の `created`・POI の一覧・3D モデルの選択の配線(§63.6) |
+| `src/renderer/services/model3d-scene.service.ts` | 変更 | 形のクリックの受け手 `registerPickClickReceiver`・`offerPickClick`(§63.5.2) |
+| `src/renderer/view/model3d/model3d-controller.ts` | 変更 | `#selectAt` が選ぶ前に `offerPickClick` へ渡す(§63.5.2) |
+| `src/renderer/view/measure-controller.ts` | 変更 | `MeasureControllerEvents.labelClick`(ラベルのクリックの受け手。§63.5.2) |
+| `src/renderer/app/viewport.ts` | 変更 | 拾うモードの案内の帯、POI の印と計測のラベルのクリックを `pickClick` へ(§63.6・§63.7) |
+| `src/renderer/app/floor-map.ts` | 変更 | 2D フロアマップの POI の印のクリックを `pickClick` へ(§63.6) |
+| `src/renderer/app.config.ts` | 変更 | `ProjectService` の提供と、サイト・各機能の `created`・POI の一覧・3D モデルの選択・拾うモードの形のクリックの受け手の配線(§63.6) |
 | `src/renderer/app/left-toolbar-layout.ts` | 変更 | 節の名前のキーと絵柄、`project` を押せない条件(サイトを開いていない間) |
-| `src/renderer/app/left-panel.ts` | 変更 | 区画 `left-section-project` に `<sv-project-explorer>` |
+| `src/renderer/app/left-panel.ts` | 変更 | 区画 `left-section-project` に `<sv-project-explorer>`。区画を出さなくなる・部品が消えると拾うモードを抜ける(§63.6) |
 | `src/renderer/app/project-explorer.ts` | 新規 | 区画の部品(§63.7)。行の字下げの空き要素と、見せる要求・ツリーの高さ・利用者の操作を `ProjectReveal` へ渡す配線 |
 | `src/renderer/app/project-reveal.ts` | 新規 | `ProjectReveal`: 選んだ行を見える位置へ入れる・入れ直すかの判断(DOM を持たない。§63.7.2) |
 | `src/renderer/app/project-add-dialog.ts` | 新規 | アイテムを足すダイアログ(§63.7) |
 | `src/renderer/i18n/{ja,en}.json` | 変更 | `leftToolbar.section.project`・`project.*`・`notice.project*`(§63.8) |
 | `e2e/project-explorer.spec.ts` | 新規 | 正常系の E2E(FT-4500〜FT-4504) |
+| `e2e/project-explorer-pick.spec.ts` | 新規 | 画面から拾うの E2E(FT-4865・FT-4866) |
 | `e2e/support/app.ts` | 変更 | 左パネルの節の名前に `project` |
 | `test/main/backend-harness.ts` | 変更 | `makeBackend` の `projects` の依存 |
 
@@ -111,10 +117,10 @@ export interface ProjectServiceDeps {
 }
 ```
 
-- 状態: `doc`(null は開いていない・読み込み中)、`state`(`closed`・`loading`・`ready`)、`selectedRow`(行の ID。ノードかアイテムの ID)、`revealSerial`(見せる要求の通し番号。§63.5.1)、`lastIntake`(`{ itemId, name }`)。計算: `projects`・`selectedProject`・`rows`(`treeRows`)・`intakePath`。
+- 状態: `doc`(null は開いていない・読み込み中)、`state`(`closed`・`loading`・`ready`)、`selectedRow`(行の ID。ノードかアイテムの ID)、`revealSerial`(見せる要求の通し番号。§63.5.1)、`lastIntake`(`{ itemId, name }`)、`picking`(拾うモード。§63.5.2)。計算: `projects`・`selectedProject`・`rows`(`treeRows`)・`intakePath`。
 - `siteChanged(handle, siteId)`: 世代を進めて写しと控えを捨て、`projectGet` を読む。違う世代の応答は捨てる。`loadFailed` なら `notice.projectLoadFailed`。関連プロジェクトから開いた先のサイトなら、読んだ後にそのプロジェクトを選ぶ(無ければ `notice.projectRelatedMissing`)。
 - 書き: 文書を替える操作はどれも写しを先に替えてから `#save()`。送っている間は最新の文書だけを控えて応答の後に送る。失敗は `notice.projectSaveFailed`(`app:` の対象)、成功で消す。`aborted` は知らせない。
-- 操作: `createProject(name)`・`createFolder(parentId, name)`・`rename(id, name)`・`removeNode(id)`・`removeItem(id)`・`move(id, dir)`・`setIntake(id)`・`selectProject(id)`・`toggle(id)`・`select(rowId)`(行のクリック。§63.5.1)・`addRefs(nodeId, kind, refs)`・`addViewpoint(nodeId)`・`addRelated(nodeId, link, name)`・`undoIntake()`・`open(itemId)`。`addRefs` の戻りは足した数と、入らなかった最初の 1 件の道筋(区画が「すでに入っています」を出す)。
+- 操作: `createProject(name)`・`createFolder(parentId, name)`・`rename(id, name)`・`removeNode(id)`・`removeItem(id)`・`move(id, dir)`・`setIntake(id)`・`selectProject(id)`・`toggle(id)`・`select(rowId)`(行のクリック。§63.5.1)・`addRefs(nodeId, kind, refs)`・`addViewpoint(nodeId)`・`addRelated(nodeId, link, name)`・`undoIntake()`・`open(itemId)`・`setPicking(on)`・`pickClick(kind, ref)`(§63.5.2)。`addRefs` の戻りは足した数と、入らなかった最初の 1 件の道筋(区画が「すでに入っています」を出す)。
 - `notifyCreated(kind, ref, name)`: 取り込み先があり、その鍵がどこにも無ければ取り込み先へ足して `lastIntake` を置く。各機能の `created`(スペースクリアの `HideVolumeService.created` を含む。§62.7)が呼ぶ。
 - `poisChanged(pois)`: POI の一覧(ID とタイトル)の写し。世代の最初の一覧は基準にするだけ、以後は基準に無い ID を `notifyCreated('poi', …)` に回して基準を替える。
 - 名前の表示 `displayName(item)`: `sources.nameOf(kind, ref)` があればそれ、無ければ控えた名前。参照切れ `isBroken(item)`: `sources.known(kind)` が null でなく、その中に `ref` が無い。
@@ -144,21 +150,42 @@ export interface ProjectServiceDeps {
 - 選択の見張りを `ProjectService` の中の `effect` にすること: `ProjectService` は Angular の DI に依らない(試験で直接作る)ので、`poisChanged` と同じく `app.config.ts` の `effect` から呼ぶ。
 - 選んだ行が変わったことを見せる合図にすること: 3D モデル以外の行のクリックでもツリーが動き、同じ行への見せる要求(連動で同じ行が選ばれたとき)では動かない。合図を通し番号に分けたのは mmview2 の `revealSerial` と同じ理由。
 
+#### 63.5.2. 画面から拾う
+
+```ts
+export type PickKind = 'poi' | 'measure' | 'model3d';
+export const PICK_ORDER: readonly PickKind[] = ['poi', 'measure', 'model3d'];
+setPicking(on: boolean): void;
+pickClick(kind: PickKind, ref: string): boolean;
+```
+
+- `setPicking(on)`: `picking` を「`on` で、文書があり取り込み先がある」にする。偽になったら、まだ決めていない拾い(`#pickBatch`)を捨てる。
+- `picking` を偽にする契機: `siteChanged`、`#apply` で取り込み先が null になった文書(`setIntake(null)`・取り込み先のノードの `removeNode`)、部品からの `setPicking(false)`(§63.6・§63.7)。別のノードを取り込み先にしても偽にしない。
+- `pickClick(kind, ref)`: `picking` が偽なら偽を返して何もしない(呼び手は今の動作を続ける)。真なら `{ kind, ref }` を `#pickBatch` に足して真を返す(呼び手は選ばない)。`#pickBatch` が空から始まったときだけ `queueMicrotask` で決める処理を 1 回予約する。1 回のクリックの POI の印・計測のラベル・形の通知は同じ同期の処理の中で来るので、同じ組にまとまる。
+- 決める処理: 組を空にし、`picking` が偽・取り込み先が無ければ何もしない。組のうち `PICK_ORDER` で先の 1 件(同じ種類なら先に来たもの)を、名前 `sources.nameOf(kind, ref)`(無ければ種類の名前。`#name`)のアイテムとして `#items(intakeId, [item])` で取り込み先へ足す。足せたら `lastIntake` を置き(区画の「入れました」と「取り消す」)、すでに入っていれば `#items` が `already` を置く(足さない)。
+- 移植元(mmview2)の 250 ms の保留(`stepPickClick`)は写さない。移植元はピンの通知と形のクリックが IVION の別々の口から順も間隔も約束されずに来るためで、SiteVantage では同じクリックの当たりが同じ同期の処理の中で来る(機能設計 §63.10)。
+- 形のクリックの受け手(`Model3dSceneService`): `registerPickClickReceiver(receiver: (id: string) => boolean): () => void` は受け手を 1 つ持ち(後の登録が前を置き換える)、外す関数は自分が登録中のときだけ外す。`offerPickClick(id)` は受け手が無ければ偽、あれば呼んで戻り値を返し、例外は `console.warn` して偽とする。
+- `Model3dController.#selectAt`: POI の印の上(`poiAt`)は今までどおり何もしない。メッシュの当たり(パノラマの表示で隠れるものを除いた `hit`)があれば、部材の判定と `scene.select` より先に `scene.offerPickClick(hit.id)` を呼び、真なら選ばずに描き直しを頼んで終える(移植元の `handleSelectionClick` と同じく受け手を選択と選択クリックの委譲より先に置く)。再配置のモードの普通のクリックも調停の時間切れの後に `#selectAt` へ来るので拾う。
+- ラベルのクリックの受け手(`MeasureController`): `MeasureControllerEvents.labelClick?(id): boolean`。`click` で道具を選んでいない(ラベルを見る)ときに `labelAt` が ID を返し、`labelClick` が真を返したら状態機械へ渡さずに終える(計測を選ばない)。
+
 ### 63.6. 配線(`project-ports.ts`・`app.config.ts`)
 
-- `ProjectSources` は、POI(`PoiService.rows` と `state`・表示の木で出しているもの `shownPois`)、3D モデル(`Model3dSceneService.rows`・表示中の行・`PlacementCatalogService.listState`)、計測(`MeasureService.measurements`・`visible`・`loaded`)、体積(`VolumeService.records`)、領域削除(`HideVolumeService.volumes`。画面から拾うは入っている立体だけ。§62.13)から候補・名前・既知の集合を返す。`known` は POI は `state` が `ready`、3D モデルは `listState` が `ready`、計測は `loaded` が真のときだけ集合を返し、他の種類は null。`selectedModel()` は `ProjectPortDeps.scene.selectedId()`(`Model3dSceneService.selectedId`)をそのまま返す。
+- `ProjectSources` は、POI(`PoiService.rows` と `state`)、3D モデル(`Model3dSceneService.rows`・`PlacementCatalogService.listState`)、計測(`MeasureService.measurements`・`loaded`)、体積(`VolumeService.records`)、領域削除(`HideVolumeService.volumes`。§62.13)から候補(`candidates(kind)`。表示の入切によらず全部を名前で並べる)・名前・既知の集合を返す。`known` は POI は `state` が `ready`、3D モデルは `listState` が `ready`、計測は `loaded` が真のときだけ集合を返し、他の種類は null。`selectedModel()` は `ProjectPortDeps.scene.selectedId()`(`Model3dSceneService.selectedId`)をそのまま返す。
 - `ProjectActions.open(kind, ref)`: POI は `PoiService.open(id)`。3D モデルは `Model3dSceneService.select(id)` と右パネルの `models`。計測は `MeasureService.select(id)`・`fit(id)` と右パネルの `measure`。体積は右パネルの `volume` を出し、`records` に無ければ `loadList()` の後に探して `openRecord(item)`。領域削除は右パネルの `hideVolume` を出して `HideVolumeService.focus(id)`(除去を入りにして立体を見る視点へ移る。選んだ状態は作らない。§62.7)。右パネルは `SettingsService.patch({ panels: { right: { open: true, section } } })`。
 - `ProjectActions.selectModel(id)`: `scene.select(id)` だけを呼ぶ。3D モデルの一覧の行の押下(`Model3dPanel` の `pick`)と同じ口で、表示していない・ロック中のモデルも区別しない。`open` の 3D モデルと違って右パネルを出さない(機能設計 §63.3.3)。
 - `currentView()`: パノラマの表示の間、または `SiteService.lookPort` の `navigator.camera` が無いときは null。位置・方位・仰角・画角・(平行投影なら)縮尺 `orthoMpp` と、設定の `projection`、`DollhouseService.camera().value`。
 - `goToView(view)`: パノラマの表示なら `PanoViewService.back()`、設定の `projection` が違えば `patch`、`DollhouseService.setCamera(view.nav)`、2 フレーム待ってから `lookPort.setLook(cam)`(投影とカメラの種類の切り替えが視点を置き直した後に当てるため)。cam の縮尺は `savedViewMpp(view, lookPort.viewSize?.().height ?? null)`: `orthoMpp` があればその値、`orthoHeight` だけならその時の描く面の高さ(px)で割った値、どちらも無い・高さが分からなければ持たせない。`SiteViewController.setLook` は平行投影の間はその縮尺で一人称を置く(詳細設計 §53.6)。
 - `openSite(link)`: 選択中のインスタンス ID が違う、またはサイトの一覧に無ければ偽。あれば `ProjectService` に開いた後に選ぶプロジェクトを控え、`SiteService.openSite(site)`。
 - `SiteService.attachView(view)` の引数を `SiteViewPort & Partial<LookPort>` にし、`setLook` と `navigator` があれば `lookPort` として持つ(`detachView` で捨てる)。`LookPort` は `{ readonly navigator: { readonly camera: CloudCamera | null }; setLook(cam: CloudCamera): void; viewSize?(): { width; height } }`(`viewSize` は `SiteViewController.viewSize`)。
-- `app.config.ts`: `ProjectService` を作り、`effect` で `SiteService.openHandle` の変化を `siteChanged`、各機能の `created` を `notifyCreated`、`PoiService.list` を `poisChanged` へ、`Model3dSceneService.selectedId` を `modelSelectionChanged` へ渡す(`untracked` で呼ぶ)。
+- `app.config.ts`: `ProjectService` を作り、`effect` で `SiteService.openHandle` の変化を `siteChanged`、各機能の `created` を `notifyCreated`、`PoiService.list` を `poisChanged` へ、`Model3dSceneService.selectedId` を `modelSelectionChanged` へ渡す(`untracked` で呼ぶ)。もう 1 つの `effect` で、`picking` が真のあいだだけ `Model3dSceneService.registerPickClickReceiver((id) => service.pickClick('model3d', id))` を登録し、`onCleanup` で外す。
+- 画面のクリックの口(§63.5.2): `Viewport` の `#poiPointer` の `click` は、ID があり `pickClick('poi', String(id))` が真なら `PoiService.select` を呼ばない(点群の表示とパノラマの表示の両方がこの口を通る)。`SiteViewController` へ渡す計測の `events.labelClick` は `pickClick('measure', id)`。`FloorMap` の `#click` の POI の印は、`pickClick('poi', String(id))` が偽のときだけ `PoiService.select`。
+- 拾うモードを抜ける部品の口: `LeftPanel` の `effect` が出している節(`shown`)が `project` でなくなったら、`DestroyRef.onDestroy`(左パネルを閉じた)でも `setPicking(false)`。
 
 ### 63.7. 部品
 
-- `<sv-project-explorer>`(`data-testid="project-explorer"`): 見出しの `project-add`、ドロップダウン `project-select`、プロジェクトの「⋮」`project-menu`、取り込み先の帯 `project-intake`(道筋の文字 `project-intake-path`・`project-pick`・`project-intake-clear`)、知らせ `project-intaken` と `project-intake-undo`、行 `project-row`(`data-kind` は `folder` かアイテムの種類、`data-id`、`aria-selected`)、行の矢印 `project-toggle`、参照切れの札 `project-broken`、行の「⋮」`project-row-menu`、メニューの項目 `project-cmd-<名前>`(`addFolder`・`addItems`・`addView`・`setIntake`・`rename`・`up`・`down`・`remove`・`open`・`unlink`)、名前のダイアログ `project-name-dialog`(入力 `project-name-input`・`project-name-ok`)、すでに入っているの知らせ `project-already`。メニューは `row-menu.ts` の `rowMenuAnchor` で置く。削除の確認は `ConfirmRequests.ask`。行の押下は `ProjectService.select`、ダブルクリックは従来どおり(フォルダは `toggle`、アイテムは `open`)。開閉の矢印と「⋮」は押下を行へ伝えない(`stopPropagation`)。
-- `<sv-project-add-dialog>`(`data-testid="project-add-dialog"`): 種類のタブ `project-add-tab-<kind>`、絞り込み `project-add-filter`、未所属だけ `project-add-unassigned`、候補の行 `project-add-row`(チェック `project-add-check`)、関連プロジェクトのサイト `project-add-site`、入れる `project-add-ok`、キャンセル `project-add-cancel`。
+- `<sv-project-explorer>`(`data-testid="project-explorer"`): 見出しの `project-add`、ドロップダウン `project-select`、プロジェクトの「⋮」`project-menu`、取り込み先の帯 `project-intake`(道筋の文字 `project-intake-path`・`project-pick`(`setPicking(!picking)`。拾うモードのあいだ `class.on` と `aria-pressed`)・`project-intake-clear`)、知らせ `project-intaken` と `project-intake-undo`、行 `project-row`(`data-kind` は `folder` かアイテムの種類、`data-id`、`aria-selected`)、行の矢印 `project-toggle`、参照切れの札 `project-broken`、行の「⋮」`project-row-menu`、メニューの項目 `project-cmd-<名前>`(`addFolder`・`addItems`・`addView`・`setIntake`・`rename`・`up`・`down`・`remove`・`open`・`unlink`)、名前のダイアログ `project-name-dialog`(入力 `project-name-input`・`project-name-ok`)、すでに入っているの知らせ `project-already`。メニューは `row-menu.ts` の `rowMenuAnchor` で置く。削除の確認は `ConfirmRequests.ask`。行の押下は `ProjectService.select`、ダブルクリックは従来どおり(フォルダは `toggle`、アイテムは `open`)。開閉の矢印と「⋮」は押下を行へ伝えない(`stopPropagation`)。document の Escape はメニューと名前のダイアログを閉じ、拾うモードなら、対象が文字の入力欄(`isTextEntry`: 文字の種類の `input`・`textarea`・`select`・contenteditable)でなければ `setPicking(false)`。
+- 拾うモードの案内(`Viewport` の `.cards` の先頭): `picking` のあいだ `project-pick-banner`(`role="status"`。文言 `project.pickBanner` の `path` は `intakePath`)と `project-pick-end`(`setPicking(false)`)。`.cards` は押せないので帯だけ `pointer-events: auto` にする。
+- `<sv-project-add-dialog>`(`data-testid="project-add-dialog"`): 種類のタブ `project-add-tab-<kind>`、絞り込み `project-add-filter`、未所属だけ `project-add-unassigned`、候補の行 `project-add-row`(チェック `project-add-check`)、関連プロジェクトのサイト `project-add-site`、入れる `project-add-ok`、キャンセル `project-add-cancel`。題は `project.dialog.addTitle` だけで、拾う口(表示中だけの候補)は持たない。
 
 #### 63.7.1. 行の幅と字下げ
 
@@ -185,7 +212,7 @@ export interface ProjectServiceDeps {
 
 ### 63.8. 辞書
 
-`leftToolbar.section.project` と、名前空間 `project` の `title`・`add`・`menu`・`empty`・`treeEmpty`・`noSite`・`loading`・`intakeNone`・`intakeLabel`・`intakeTag`・`intakeClear`・`pick`・`intaken`・`undo`・`broken`・`already`・`defaultProject`・`defaultFolder`・`defaultView`・`ok`・`nameNewProject`・`nameNewFolder`・`nameRename`・`removeTitle`・`removeBody`・`cmd.*`(10 個)・`kind.*`(7 個)・`dialog.*`(`addTitle`・`pickTitle`・`filter`・`unassigned`・`add`・`none`・`site`・`noProjects`・`relatedName`)。知らせは `notice.projectSaveFailed`・`notice.projectLoadFailed`・`notice.projectSiteUnavailable`・`notice.projectRelatedMissing`(領域削除を開けないことの知らせは 2026-11-06 にスペースクリアと結んで除いた)。
+`leftToolbar.section.project` と、名前空間 `project` の `title`・`add`・`menu`・`empty`・`treeEmpty`・`noSite`・`loading`・`intakeNone`・`intakeLabel`・`intakeTag`・`intakeClear`・`pick`・`pickBanner`・`pickEnd`・`intaken`・`undo`・`broken`・`already`・`defaultProject`・`defaultFolder`・`defaultView`・`ok`・`nameNewProject`・`nameNewFolder`・`nameRename`・`removeTitle`・`removeBody`・`cmd.*`(10 個)・`kind.*`(7 個)・`dialog.*`(`addTitle`・`filter`・`unassigned`・`add`・`none`・`site`・`noProjects`・`relatedName`)。知らせは `notice.projectSaveFailed`・`notice.projectLoadFailed`・`notice.projectSiteUnavailable`・`notice.projectRelatedMissing`(領域削除を開けないことの知らせは 2026-11-06 にスペースクリアと結んで除いた)。
 
 ### 63.9. 単体試験の方針
 
@@ -195,6 +222,7 @@ export interface ProjectServiceDeps {
 - `ProjectReveal` は偽のスクロールの関数で、§63.7.2 の表の出来事を順に渡し、スクロールした行と回数を見る。
 - 部品は原文と辞書の照合(テストの ID と辞書キーが ja / en にあること、行が `padding-left` で字下げしないこと、`ProjectReveal` と `select` への配線)だけを見て、振る舞い(実際のスクロール・狭い幅の見え方)は E2E(`e2e/project-explorer.spec.ts`)で見る。
 - `app.config.ts` は原文の照合で、`Model3dSceneService.selectedId` を `modelSelectionChanged` へ渡す `effect` があることを見る。
+- 拾うモード(§63.5.2)は、`ProjectService` を偽の `sources.nameOf` で作り `pickClick` の後に待ってから文書・`lastIntake`・`already` を見る。同じクリックの組は種類を混ぜて採る順を見る。`registerPickClickReceiver` は実物の `Model3dSceneService`、`#selectAt` は実物の `SiteViewController` と組んだ `Model3dController`(印の上・当たり無し・引き取らない受け手)、`labelClick` は偽の書き手の `labelAt` で試す。`Viewport`・`FloorMap`・`LeftPanel`・区画の部品の配線と辞書は原文の照合で見る。
 
 ### 63.10. 対応関係
 
@@ -207,6 +235,7 @@ export interface ProjectServiceDeps {
 | §63.4 | §63.5・§63.6 |
 | §63.5 | §63.5・§63.6 |
 | §63.6 | §63.6・§63.7 |
+| §63.6.1 | §63.5.2・§63.6・§63.7・§63.8 |
 | §63.7 | §63.5・§63.6 |
 | §63.8 | §63.2・§63.3 |
 | §63.9 | §63.8 |

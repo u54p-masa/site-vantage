@@ -2782,6 +2782,8 @@
     "intakeTag": "取り込み先",
     "intakeClear": "取り込み先を解除",
     "pick": "画面から拾う",
+    "pickBanner": "画面から拾っています — 取り込み先: {path}。POI・3D モデル・計測をクリックすると入れます",
+    "pickEnd": "終了(Esc)",
     "intaken": "「{name}」を入れました",
     "undo": "取り消す",
     "broken": "参照切れ",
@@ -2822,7 +2824,6 @@
     },
     "dialog": {
       "addTitle": "アイテムを足す — {path}",
-      "pickTitle": "画面から拾う — {path}",
       "filter": "名前で絞る",
       "unassigned": "未所属だけ",
       "add": "入れる({count} 件)",

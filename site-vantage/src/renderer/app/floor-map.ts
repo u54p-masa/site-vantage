@@ -16,6 +16,7 @@ import { type FloorMapDrawn, FloorMapService } from '../services/floor-map.servi
 import { I18nService } from '../services/i18n.service.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
 import { PoiService } from '../services/poi.service.ts';
+import { ProjectService } from '../services/project.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { ThemeService } from '../services/theme.service.ts';
 import { CLICK_MOVE_PX } from '../view/constants.ts';
@@ -233,6 +234,7 @@ export class FloorMap implements OnDestroy {
   protected readonly map = inject(FloorMapService);
   readonly #pano = inject(PanoViewService);
   readonly #poi = inject(PoiService);
+  readonly #projects = inject(ProjectService);
   readonly #site = inject(SiteService);
   readonly #theme = inject(ThemeService);
   readonly #crop = inject(CropService);
@@ -816,10 +818,10 @@ export class FloorMap implements OnDestroy {
   }
 
   #click(x: number, y: number): void {
-    // POI の印は選ぶだけ(視点は動かさない。§41.4)。
+    // POI の印は選ぶだけ(視点は動かさない。§41.4)。画面から拾うモードなら選ばずに取り込み先へ入れる(機能設計 §63.6.1)。
     const poi = hitMapPoi(this.drawn.pois, x, y);
     if (poi !== null) {
-      this.#poi.select(poi);
+      if (!this.#projects.pickClick('poi', String(poi))) this.#poi.select(poi);
       return;
     }
     const hit = this.#hit(x, y);

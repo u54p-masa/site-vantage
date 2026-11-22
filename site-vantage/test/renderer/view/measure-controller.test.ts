@@ -14,7 +14,7 @@ const CAMERA: MeasureCamera = { viewProjection: BASE.viewProjection, width: 200,
 /** サイト座標の点の画面の px(+Y を向くカメラ)。 */
 const px = (p: Vec3): [number, number] => [100 + (p[0] / p[1]) * 100, 100 - (p[2] / p[1]) * 100];
 
-function harness(o: { pick?: (q: PickQuery) => PickHit | null; label?: string | null; nodes?: () => readonly DrawnNode[] } = {}) {
+function harness(o: { pick?: (q: PickQuery) => PickHit | null; label?: string | null; nodes?: () => readonly DrawnNode[]; labelClick?: (id: string) => boolean } = {}) {
   const pending: ((t: number) => void)[] = [];
   const frames = new FrameScheduler({ request: (cb) => pending.push(cb), cancel: () => undefined }, () => undefined);
   const requestRender = vi.spyOn(frames, 'requestRender');
@@ -36,6 +36,7 @@ function harness(o: { pick?: (q: PickQuery) => PickHit | null; label?: string | 
     tool: (k) => void log.push(['tool', k]),
     section: (s) => void log.push(['section', s]),
     cursor: (c) => void log.push(['cursor', c]),
+    ...(o.labelClick === undefined ? {} : { labelClick: o.labelClick }),
   };
   let moving = false;
   let version = 5;
@@ -136,6 +137,32 @@ describe('MeasureController', () => {
     h.c.click(70, 70, 5000);
     expect(h.of('select').at(-1)).toBe('L');
     expect(h.picks).toHaveLength(before);
+  });
+
+  it('UT-8734 ラベルのクリックの受け手が真を返すと計測を選ばず、偽なら選び、道具を選んでいる間とラベルの無いクリックでは受け手を呼ばない', () => {
+    let claim = true;
+    const seen: string[] = [];
+    const h = harness({ pick: () => ({ point: [1, 2, 3], depth: 5, source: 'cloud' }), label: 'L', labelClick: (id) => (seen.push(id), claim) });
+    // a. 受け手が引き取る: 選ばない。
+    h.c.click(70, 70, 1000);
+    expect(seen).toEqual(['L']);
+    expect(h.of('select')).toEqual([]);
+    // b. 受け手が引き取らない: 今までどおり選ぶ。
+    claim = false;
+    h.c.click(70, 70, 2000);
+    expect(seen).toEqual(['L', 'L']);
+    expect(h.of('select')).toEqual(['L']);
+    // c. 道具を選んでいる間はラベルを見ないので受け手を呼ばず、点を置く。
+    claim = true;
+    h.c.setTool('point');
+    h.c.click(50, 60, 3000);
+    expect(seen).toEqual(['L', 'L']);
+    expect(h.of('add')).toHaveLength(1);
+    // d. ラベルの無いクリックは受け手を呼ばない(選択を外す)。
+    const g = harness({ label: null, labelClick: (id) => (seen.push(id), true) });
+    g.c.click(70, 70, 1000);
+    expect(seen).toEqual(['L', 'L']);
+    expect(g.of('select')).toEqual([null]);
   });
 
   it('UT-1182 印の当たりは選んだ計測と置いている計測の点を 8 px で見て近い方を取る', () => {
