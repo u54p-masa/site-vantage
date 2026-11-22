@@ -230,6 +230,7 @@ meta:
     - test-unit/hide-volume-8.yml       # スペースクリアの形状編集の上面のハンドルと取っ手: hide-volume-grips.ts の純関数・底面の垂直変形・持ち手の出し入れとドラッグ・層の取っ手(UT-8680〜UT-8689。UT-8687〜UT-8689 は予備)と、作成・編集中の点群の見せ方(UT-8690〜UT-8697)
     - test-unit/hide-volume-9.yml       # スペースクリアの 2D フロアマップでの表示と操作: map-hide-volume.ts の純関数・floor-map.ts の配線・持ち手の mapDragging(UT-8821〜UT-8850。UT-8828〜UT-8850 は予備)
     - test-unit/hide-volume-10.yml      # スペースクリアを追加で置く向きを押した面の法線で決める: hide-volume-session.ts の純関数・置く口・持ち手と viewport の配線(UT-8881〜UT-8910。UT-8887〜UT-8910 は予備)
+    - test-unit/hide-volume-11.yml      # スペースクリアの深度のずらしと一覧の場所: 縞の面・水色の上面の polygonOffset・枠線の深度の手前寄せ・区画の .list-area(UT-8971〜UT-9000。UT-8974〜UT-9000 は予備)
     - test-unit/model3d-gizmo-rotate.yml  # 移動のギズモに添える水平の回転: gizmo.ts の象限と形・ドラッグ・試験の口、3D モデルとスペースクリアへの渡し方、操作パネル・設定・辞書・配線(UT-8698〜UT-8704)
     - test-unit/project-explorer.yml    # プロジェクトエクスプローラー: 文書の検証とツリーの純関数・main の保存と口・ProjectService と配線・各機能の created・区画の原文と辞書(帯は UT-6900〜UT-6949・UT-8650〜UT-8669)
     - test-unit/project-explorer-pick.yml  # プロジェクトエクスプローラーの画面から拾う(帯は UT-8731〜UT-8737)

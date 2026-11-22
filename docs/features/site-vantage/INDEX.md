@@ -6,9 +6,9 @@
 
 | ファイル | § | サイズ | 要約 |
 |---|---|---|---|
-| [README.md](README.md) | (全体) | 24.4KB | feature: site-vantage |
+| [README.md](README.md) | (全体) | 25.1KB | feature: site-vantage |
 | | 1. ドキュメント (L12) | 0.7KB | V字 | ドキュメント | |
-| | 2. 関連タスク (L26) | 23.3KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
+| | 2. 関連タスク (L26) | 24.0KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
 | [detailed-design/ai-label-provider.md](detailed-design/ai-label-provider.md) | (全体) | 11.9KB | 上位は機能設計 §14.16(functional-design/ai-label-provider… |
 | | 　15.17. 推論の口 (L3) | 11.6KB |  |
 | [detailed-design/ai-label-run.md](detailed-design/ai-label-run.md) | (全体) | 49.7KB | 一覧: GET {instance}/api/site/{siteId}/images を認証付きで… |
@@ -195,25 +195,25 @@
 | | 　12.12. ドールハウスの判定と法線 (L242) | 8.4KB | NodeDecodeInput.normals が真のとき、attributes の名前を小文字で比… |
 | | 　12.13. 点の大きさの方式 (L291) | 2.3KB | 設定 pointSizeMode は 'fixed'・'attenuated'(既定 'attenu… |
 | | 　12.14. 背景色 (L301) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
-| [detailed-design/hide-volume-fill.md](detailed-design/hide-volume-fill.md) | (全体) | 20.2KB | 機能設計 §62.14.10〜§62.14.12(塗りの見え方)・§62.3(トグル hide-vo… |
-| | 　62.24. 塗り(縞の面と塗る範囲) (L3) | 19.9KB |  |
+| [detailed-design/hide-volume-fill.md](detailed-design/hide-volume-fill.md) | (全体) | 23.4KB | 機能設計 §62.14.10〜§62.14.12(塗りの見え方)・§62.3(トグル hide-vo… |
+| | 　62.24. 塗り(縞の面と塗る範囲) (L3) | 23.0KB |  |
 | [detailed-design/hide-volume-map.md](detailed-design/hide-volume-map.md) | (全体) | 8.7KB | 機能設計 §62.7(パーツ hide-volume.md)と、そこから直した §62.4.3・§6… |
 | | 　62.27. 2D フロアマップでの表示と操作 (L3) | 8.3KB |  |
 | [detailed-design/hide-volume-orientation.md](detailed-design/hide-volume-orientation.md) | (全体) | 23.8KB | 機能設計 §62.15(パーツ hide-volume-orientation.md)と、そこから直… |
 | | 　62.25. 立体の向き(基準の点・向き・局所座標の形) (L3) | 23.5KB |  |
 | [detailed-design/hide-volume-point-display.md](detailed-design/hide-volume-point-display.md) | (全体) | 11.4KB | 機能設計 §62.4.11(パーツ hide-volume-session.md)と、そこから直した… |
 | | 　62.26. 作成・編集中の点群の見せ方 (L3) | 11.1KB |  |
-| [detailed-design/hide-volume-session.md](detailed-design/hide-volume-session.md) | (全体) | 44.0KB | 機能設計 §62.4(パーツ hide-volume-session.md)。移植元は mmview… |
+| [detailed-design/hide-volume-session.md](detailed-design/hide-volume-session.md) | (全体) | 44.4KB | 機能設計 §62.4(パーツ hide-volume-session.md)。移植元は mmview… |
 | | 　62.15. セッションの状態と遷移(`view/hide-volume-session.ts`) (L3) | 5.2KB |  |
 | | 　62.16. 形状編集の幾何(`hide-volume-session.ts`) (L62) | 5.4KB | どの関数も局所の値で受けて返す。ハンドルの持ち手は視線を hideRayToLocal で局所へ戻し… |
 | | 　62.17. 移動・回転・再配置 (L90) | 5.3KB | ギズモは 3D モデルの TransformGizmo(view/model3d/gizmo.ts)… |
 | | 　62.18. 入力の持ち手(`view/hide-volume-handles.ts` の `HideSessionInput`) (L126) | 10.6KB | PointerClaim を実装し、SiteViewController.useHideSessio… |
 | | 　62.19. ハンドルの層(`view/hide-volume-handles.ts` の `HideHandleLayer`) (L178) | 2.4KB | 描くもの | 見た目(HIDE_HANDLE_STYLE。mmview2 pc-hide-volum… |
 | | 　62.20. 操作パネル(`app/hide-volume-ops-panel.ts`) (L195) | 5.6KB | 部品 sv-hide-volume-ops-panel(入力なし)。中身・class・CSS の値は… |
-| | 　62.21. 浮く窓と埋め込み (L238) | 3.5KB | HideVolumePanelSettings = dock('embed' \| 'float')… |
-| | 　62.22. メニュー・入口・排他 (L260) | 3.0KB | ViewMenu: ViewMenuItem に 'hideVolume'、入力 clearSpac… |
-| | 　62.23. 試験の口(セッション) (L274) | 2.2KB | HideVolumeProbe のキー: outlines・preview(§62.14.8)・se… |
-| [detailed-design/hide-volume.md](detailed-design/hide-volume.md) | (全体) | 49.3KB | 機能設計は functional-design.md §62(パーツ hide-volume.md・… |
+| | 　62.21. 浮く窓と埋め込み (L238) | 3.9KB | HideVolumePanelSettings = dock('embed' \| 'float')… |
+| | 　62.22. メニュー・入口・排他 (L261) | 3.0KB | ViewMenu: ViewMenuItem に 'hideVolume'、入力 clearSpac… |
+| | 　62.23. 試験の口(セッション) (L275) | 2.2KB | HideVolumeProbe のキー: outlines・preview(§62.14.8)・se… |
+| [detailed-design/hide-volume.md](detailed-design/hide-volume.md) | (全体) | 49.5KB | 機能設計は functional-design.md §62(パーツ hide-volume.md・… |
 | | 62. スペースクリア(立体の中の点群を描かない) (L3) | 0.9KB |  |
 | | 　62.1. ファイル構成 (L7) | 5.4KB | ファイル | 区分 | 中身 | |
 | | 　62.2. データ(`src/shared/hide-volume.ts`) (L47) | 3.2KB | 型・関数 | 中身 | |
@@ -228,7 +228,7 @@
 | | 　62.11. 辞書 (L210) | 2.7KB | 名前空間 hideVolume(ja / en)。mmview2 の辞書(pc-hide-volum… |
 | | 　62.12. 対応関係と単体試験の分け方 (L227) | 4.3KB | 機能設計 | 詳細設計 | |
 | | 　62.13. プロジェクトエクスプローラーとの結合 (L268) | 0.6KB | 機能設計 §62.13・§63.4〜§63.6。project-ports.ts の Project… |
-| | 　62.14. 3D 表示の枠線の層(`hide-volume-layer.ts`) (L276) | 9.5KB | 機能設計 §62.14。描き方と値の元は mmview2 の pc-hide-volume-scen… |
+| | 　62.14. 3D 表示の枠線の層(`hide-volume-layer.ts`) (L276) | 9.6KB | 機能設計 §62.14。描き方と値の元は mmview2 の pc-hide-volume-scen… |
 | [detailed-design/left-select.md](detailed-design/left-select.md) | (全体) | 16.1KB | 機能設計 §57 を実装の単位へ落とす。要件は §3.57(REQ-940〜REQ-946)。サービ… |
 | | 57. 左パネルの選択と開く・情報のサブパネル (L3) | 0.4KB |  |
 | | 　57.1. ファイル構成 (L7) | 2.4KB | ファイル | 新規 / 変更 | 中身 | |
@@ -843,12 +843,12 @@
 | | 　11.10. IVION との対応 (L145) | 3.4KB | 本物の kke(インスタンス kke.navvis-enterprise.com/iv)のサイト「R… |
 | | 　11.11. 対応関係 (L172) | 0.5KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　11.12. 既知の制約 (L183) | 1.5KB | 法線の無いデータセット: 法線を推定しない。属性 normal_oct16 を持たない点群(古い I… |
-| [functional-design/hide-volume-3d.md](functional-design/hide-volume-3d.md) | (全体) | 16.2KB | REQ-990・REQ-1033・REQ-1101〜REQ-1104・REQ-1115 と §62.… |
-| | 　62.14. 3D 表示の枠線・プレビュー・ハンドル (L3) | 15.9KB |  |
+| [functional-design/hide-volume-3d.md](functional-design/hide-volume-3d.md) | (全体) | 17.0KB | REQ-990・REQ-1033・REQ-1101〜REQ-1104・REQ-1115 と §62.… |
+| | 　62.14. 3D 表示の枠線・プレビュー・ハンドル (L3) | 16.6KB |  |
 | [functional-design/hide-volume-orientation.md](functional-design/hide-volume-orientation.md) | (全体) | 12.1KB | REQ-1113〜REQ-1116 の土台を決める。立体は矩形・多角形とも、基準の点・向き・局所座標… |
 | | 　62.15. 立体の向き (L3) | 11.8KB |  |
-| [functional-design/hide-volume-session.md](functional-design/hide-volume-session.md) | (全体) | 44.5KB | 立体の追加と編集は、1 回の「セッション」として始めて終える。セッションは同時に 1 つで、操作パネ… |
-| | 　62.4. 置く・整える・保存する(3D 表示) (L3) | 44.2KB |  |
+| [functional-design/hide-volume-session.md](functional-design/hide-volume-session.md) | (全体) | 44.7KB | 立体の追加と編集は、1 回の「セッション」として始めて終える。セッションは同時に 1 つで、操作パネ… |
+| | 　62.4. 置く・整える・保存する(3D 表示) (L3) | 44.4KB |  |
 | [functional-design/hide-volume.md](functional-design/hide-volume.md) | (全体) | 49.1KB | 要件 §3.62(REQ-990〜REQ-996・REQ-1033・REQ-1099〜REQ-110… |
 | | 62. スペースクリア(立体の中の点群を描かない) (L3) | 1.0KB |  |
 | | 　62.1. 構成と方式 (L7) | 7.1KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
@@ -1485,31 +1485,31 @@
 | | 　6.2. 実装の前提 (L370) | 1.6KB | 置き場はリポジトリ直下の site-vantage/、構成は Electron + Angular … |
 | | 　6.3. 既知の制約 (L383) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
 | | 　6.4. 本書で補った値 (L391) | 4.2KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
-| [test-functional.md](test-functional.md) | (全体) | 90.6KB | feature: site-vantage |
-| | 1. テストケース (L11) | 8.2KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
-| | 2. 前提環境 (L64) | 0.0KB |  |
-| | 　2.1. 起動(手順 L) (L66) | 2.5KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
-| | 　2.2. 画面の読み方と共通の判定 (L79) | 1.7KB | 領域・行・ボタンは data-testid(site-vantage/src/renderer/ap… |
-| | 　2.3. 偽 IVION(接続先: 偽) (L91) | 6.5KB | ログイン・失敗・拒否・Range の 200・期限切れなど、実機で作れない状況に使う。Playwri… |
-| | 　2.4. 実 IVION kke(接続先: kke) (L138) | 1.5KB | 実データでの読み取りの確認に使う。接続先・サイト・アカウントは docs/testing/test-… |
-| | 　2.5. mmview2 の比較(手順 M) (L146) | 0.8KB | 環境 dev-default の mmview2 に docs/testing/README.md … |
-| | 　2.6. 作業フォルダと後片付け (L152) | 0.4KB | 各ケースは temp/site-vantage-ft/<ケース ID/ を作り、user-data … |
-| | 　2.7. キャッシュとオフライン(FT-200〜FT-253) (L158) | 3.5KB | 口 C: メインの evaluate で __siteVantageTest.cacheStats(… |
-| | 　2.8. クロップの試験(FT-400〜FT-428) (L173) | 5.2KB | 見本は site-vantage/e2e/crop.spec.ts。 |
-| | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L188) | 3.6KB | 見本は site-vantage/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
-| | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L205) | 1.3KB | 見本は site-vantage/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
-| | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L216) | 6.5KB | 部屋の点: site-vantage/inference で python -m tests.bim… |
-| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L236) | 4.5KB | 見本は site-vantage/e2e/pano-map.spec.ts。 |
-| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L249) | 4.0KB | 見本は site-vantage/e2e/dollhouse.spec.ts(偽)と site-va… |
-| | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L262) | 5.9KB | 見本は site-vantage/e2e/right-toolbar.spec.ts。 |
-| | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L275) | 1.0KB | 見本は site-vantage/e2e/left-toolbar.spec.ts。 |
-| | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L283) | 0.8KB | 見本は site-vantage/e2e/poi-tree.spec.ts(FT-2003 は e2… |
-| | 　2.17. 左パネルの選択と開くの読み替え(2026-11-06) (L291) | 1.0KB | 見本は site-vantage/e2e/left-select.spec.ts(FT-3800〜F… |
-| | 　2.18. 言語とテーマの切り替えの読み替え(2026-11-06) (L298) | 0.9KB | 見本は site-vantage/e2e/top-bar.spec.ts(FT-4000〜FT-40… |
-| | 　2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799・FT-4840〜FT-4843・FT-4885・FT-4886) (L305) | 6.2KB | ケースは test-functional/model-physics-ops.yml・model-p… |
-| | 　2.20. スペースクリアの試験(FT-4400〜FT-4449・FT-4820〜FT-4839・FT-4844〜FT-4852・FT-4915〜FT-4917) (L324) | 16.8KB | ケースは test-functional/hide-volume.yml(効き目・入切・保存・枠線)… |
-| | 3. 方針 (L372) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
-| | 4. 最新の実施状況 (L383) | 3.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| [test-functional.md](test-functional.md) | (全体) | 91.1KB | feature: site-vantage |
+| | 1. テストケース (L11) | 8.5KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
+| | 2. 前提環境 (L65) | 0.0KB |  |
+| | 　2.1. 起動(手順 L) (L67) | 2.5KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
+| | 　2.2. 画面の読み方と共通の判定 (L80) | 1.7KB | 領域・行・ボタンは data-testid(site-vantage/src/renderer/ap… |
+| | 　2.3. 偽 IVION(接続先: 偽) (L92) | 6.5KB | ログイン・失敗・拒否・Range の 200・期限切れなど、実機で作れない状況に使う。Playwri… |
+| | 　2.4. 実 IVION kke(接続先: kke) (L139) | 1.5KB | 実データでの読み取りの確認に使う。接続先・サイト・アカウントは docs/testing/test-… |
+| | 　2.5. mmview2 の比較(手順 M) (L147) | 0.8KB | 環境 dev-default の mmview2 に docs/testing/README.md … |
+| | 　2.6. 作業フォルダと後片付け (L153) | 0.4KB | 各ケースは temp/site-vantage-ft/<ケース ID/ を作り、user-data … |
+| | 　2.7. キャッシュとオフライン(FT-200〜FT-253) (L159) | 3.5KB | 口 C: メインの evaluate で __siteVantageTest.cacheStats(… |
+| | 　2.8. クロップの試験(FT-400〜FT-428) (L174) | 5.2KB | 見本は site-vantage/e2e/crop.spec.ts。 |
+| | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L189) | 3.6KB | 見本は site-vantage/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
+| | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L206) | 1.3KB | 見本は site-vantage/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
+| | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L217) | 6.5KB | 部屋の点: site-vantage/inference で python -m tests.bim… |
+| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L237) | 4.5KB | 見本は site-vantage/e2e/pano-map.spec.ts。 |
+| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L250) | 4.0KB | 見本は site-vantage/e2e/dollhouse.spec.ts(偽)と site-va… |
+| | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L263) | 5.9KB | 見本は site-vantage/e2e/right-toolbar.spec.ts。 |
+| | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L276) | 1.0KB | 見本は site-vantage/e2e/left-toolbar.spec.ts。 |
+| | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L284) | 0.8KB | 見本は site-vantage/e2e/poi-tree.spec.ts(FT-2003 は e2… |
+| | 　2.17. 左パネルの選択と開くの読み替え(2026-11-06) (L292) | 1.0KB | 見本は site-vantage/e2e/left-select.spec.ts(FT-3800〜F… |
+| | 　2.18. 言語とテーマの切り替えの読み替え(2026-11-06) (L299) | 0.9KB | 見本は site-vantage/e2e/top-bar.spec.ts(FT-4000〜FT-40… |
+| | 　2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799・FT-4840〜FT-4843・FT-4885・FT-4886) (L306) | 6.2KB | ケースは test-functional/model-physics-ops.yml・model-p… |
+| | 　2.20. スペースクリアの試験(FT-4400〜FT-4449・FT-4820〜FT-4839・FT-4844〜FT-4852・FT-4915〜FT-4917) (L325) | 17.0KB | ケースは test-functional/hide-volume.yml(効き目・入切・保存・枠線)… |
+| | 3. 方針 (L373) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
+| | 4. 最新の実施状況 (L384) | 3.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system.md](test-system.md) | (全体) | 49.5KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml と、その meta.parts のパーツ(このファイル… |
 | | 2. 前提環境 (L20) | 0.0KB |  |
@@ -1560,6 +1560,7 @@
 | [test-functional/hide-volume-5.yml](test-functional/hide-volume-5.yml) | 定義 | 17 | FT-4820 〜 FT-4836 |
 | [test-functional/hide-volume-6.yml](test-functional/hide-volume-6.yml) | 定義 | 9 | FT-4844 〜 FT-4897 |
 | [test-functional/hide-volume-7.yml](test-functional/hide-volume-7.yml) | 定義 | 3 | FT-4915 〜 FT-4917 |
+| [test-functional/hide-volume-8.yml](test-functional/hide-volume-8.yml) | 定義 | 3 | FT-4945 〜 FT-4947 |
 | [test-functional/hide-volume.yml](test-functional/hide-volume.yml) | 定義 | 7 | FT-4400 〜 FT-4406 |
 | [test-functional/instance-login.yml](test-functional/instance-login.yml) | 定義 | 25 | FT-17 〜 FT-41 |
 | [test-functional/left-select.yml](test-functional/left-select.yml) | 定義 | 6 | FT-3800 〜 FT-3805 |
@@ -1597,7 +1598,7 @@
 | [test-functional/view-lock.yml](test-functional/view-lock.yml) | 定義 | 20 | FT-4100 〜 FT-4814 |
 | [test-functional/view-preset.yml](test-functional/view-preset.yml) | 定義 | 4 | FT-4875 〜 FT-4878 |
 | [test-functional/view.yml](test-functional/view.yml) | 定義 | 20 | FT-52 〜 FT-91 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 502 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 505 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義(索引) | 0 | (meta.parts を参照) |
 | [test-system/cache-nonfunctional.yml](test-system/cache-nonfunctional.yml) | 定義 | 16 | ST-250 〜 ST-S205 |
 | [test-system/cache-offline.yml](test-system/cache-offline.yml) | 定義 | 12 | ST-230 〜 ST-240 |
@@ -1659,6 +1660,7 @@
 | [test-unit/dollhouse.yml](test-unit/dollhouse.yml) | 定義 | 38 | UT-1000 〜 UT-1077 |
 | [test-unit/floor-map-rotate.yml](test-unit/floor-map-rotate.yml) | 定義 | 15 | UT-7800 〜 UT-7814 |
 | [test-unit/hide-volume-10.yml](test-unit/hide-volume-10.yml) | 定義 | 6 | UT-8881 〜 UT-8886 |
+| [test-unit/hide-volume-11.yml](test-unit/hide-volume-11.yml) | 定義 | 3 | UT-8971 〜 UT-8973 |
 | [test-unit/hide-volume-2.yml](test-unit/hide-volume-2.yml) | 定義 | 25 | UT-7200 〜 UT-7226 |
 | [test-unit/hide-volume-3.yml](test-unit/hide-volume-3.yml) | 定義 | 22 | UT-7228 〜 UT-7249 |
 | [test-unit/hide-volume-4.yml](test-unit/hide-volume-4.yml) | 定義 | 30 | UT-7250 〜 UT-7279 |
@@ -1748,5 +1750,5 @@
 | [test-unit/volume-reader.yml](test-unit/volume-reader.yml) | 定義 | 15 | UT-931 〜 UT-995 |
 | [test-unit/volume-store.yml](test-unit/volume-store.yml) | 定義 | 17 | UT-950 〜 UT-996 |
 | [test-unit/volume.yml](test-unit/volume.yml) | 定義 | 37 | UT-900 〜 UT-W504 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 2004 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 2007 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

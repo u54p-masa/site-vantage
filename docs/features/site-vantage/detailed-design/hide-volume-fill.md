@@ -59,7 +59,7 @@
 - 材質は層に 1 つの `MeshBasicMaterial` を全ての面で共有する: 色は白・`map` は縞のテクスチャ・`opacity` は `HIDE_FILL_OPACITY`・`transparent` 真・`side` は `DoubleSide`・`depthTest` 真(`LessEqualDepth`)・`depthWrite` 偽・`clippingPlanes` は枠線の材質と同じ配列(§62.14.5)。面ごとに違うのは geometry だけなので、色・不透明度・縞の幅・隠れが面で食い違わない。光を使わないので geometry に法線を持たせない。
 - 描く順: 全ての面のメッシュの `renderOrder` を `HIDE_FILL_RENDER_ORDER`(`hide-volume-layer.ts`。`FRAME_RENDER_ORDER` − 1)にする。three の透過の列は群の順 → `renderOrder` → 奥行きで並ぶので、塗りは透過の 3D モデル(0 の段)・メッシュ(`MESH_RENDER_ORDER`)の後、枠線とバウンディングボックス・選択の枠(`FRAME_RENDER_ORDER`)の前に描かれる。線の上に塗りの色が乗らない。
 - 深度を比べて書かない: 点群(エッジの強調の段が書く深度)・3D モデル・パノラマの深度の球の手前だけ塗り、奥は描かない。書かないので、面同士は隠し合わず重なった枚数ぶん濃く見え、枠線の奥の段(`GreaterDepth`。§62.14.4)の判定も変えない。除去で描かない点は深度を書かないので塗りを隠さない(§62.5)。
-- 床と同じ高さの底面: 底面の高さは置いた点の高さなので、同じ高さの床の点と深度がほぼ等しく、塗りが点状に欠けうる。高さを浮かせる・深度をずらす手当てはしない(移植元と同じ)。
+- 床と同じ高さの底面: 材質に `polygonOffset` を付けて深度を手前へずらす(§62.24.12)。深度の判定は切らず、底面の高さ(保存値)も変えない。
 - ピックに掛けない: メッシュの `raycast` を空にし、`frustumCulled` を偽にする(§62.14.6 の線と同じ)。
 
 #### 62.24.5. `HideVolumeLayer` への組み込み
@@ -74,7 +74,7 @@
 
 #### 62.24.6. 上面の垂直変形のドラッグ中の上面
 
-- 水色の上面(機能設計 §62.14.10)は塗りの子の群に置く 1 つのメッシュ `#plainTop` で描く。材質は層に 1 つの `MeshBasicMaterial`(色 `HIDE_OUTLINE_COLOR`・不透明度 `HIDE_TOP_FACE_OPACITY` 0.3・`transparent` 真・`DoubleSide`・`depthTest` 真(`LessEqualDepth`)・`depthWrite` 偽・縞なし・`clippingPlanes` は枠線と同じ配列)で、`renderOrder` は `HIDE_FILL_RENDER_ORDER`。mmview2 の `createTopFace` と同じく点群・3D モデル・パノラマに隠れる。
+- 水色の上面(機能設計 §62.14.10)は塗りの子の群に置く 1 つのメッシュ `#plainTop` で描く。材質は層に 1 つの `MeshBasicMaterial`(色 `HIDE_OUTLINE_COLOR`・不透明度 `HIDE_TOP_FACE_OPACITY` 0.3・`transparent` 真・`DoubleSide`・`depthTest` 真(`LessEqualDepth`)・`depthWrite` 偽・縞なし・縞と同じ `polygonOffset`(§62.24.12)・`clippingPlanes` は枠線と同じ配列)で、`renderOrder` は `HIDE_FILL_RENDER_ORDER`。mmview2 の `createTopFace` と同じく点群・3D モデル・パノラマに隠れる。
 - geometry はプレビューの項目の底面の三角形を局所の上面の高さに置いて写したもの(`hideFillFaces` の上面と同じ位置)で、プレビューの鍵が変わったときだけ作り直す。プレビューが無ければ持たない。
 - 口 `setTopFill(on)`: 上面の垂直変形のドラッグ中かを受け、`#plainTop` の `visible` を `on`、プレビューの縞の上面の `visible` を `!on` にする(全面のときに縞の上面の代わりに描く)。geometry は作り直さない。値は試験の口(§62.24.9)にも使う。
 - `viewport.ts` は描く前の同期(§62.14.7)で `setTopFill(input.topFill)` を呼ぶ。ドラッグの状態 `HideSessionInput.topFill` は signal でなく持ち手のフィールドなので、effect でなく描く直前に読む。
@@ -120,6 +120,7 @@
 | §62.8 | §62.24.7 | UT-7268〜UT-7271 |
 | §62.3 | §62.24.8 | UT-7272〜UT-7275 |
 | §62.9 | §62.24.9 | UT-7276〜UT-7279 |
+| §62.14.3・§62.14.11 | §62.24.12 | UT-8971〜UT-8972 |
 
 単体試験は UT-7250〜UT-7279 の帯に置く(置き場のファイルは単体試験仕様で決める)。
 
@@ -132,3 +133,14 @@
 | UT-7268〜UT-7271 | `isHideFillMode`・`parseHideVolumePanelPatch` の `fill`・`readHideVolumePanel` の落とし方・既定値・重ね | 値を直接渡す |
 | UT-7272〜UT-7275 | トグルの並び・`aria-pressed`・アクセントの class・押下の patch・絵柄・辞書の ja / en | 部品の原文と辞書の照合、偽の設定 |
 | UT-7276〜UT-7279 | `probeFill` の `faces`(切り取りで除く・プレビューの `top`)、`parseHideVolumeProbe` の `fill` | 実物の層、値を直接渡す |
+| UT-8971〜UT-8972 | 深度のずらし(縞の面・水色の上面の `polygonOffset`、枠線の手前寄せの頂点シェーダ)。置き場は test-unit/hide-volume-11.yml | 実物の層と素の `LineMaterial` |
+
+#### 62.24.12. 深度のずらし(縞の面・水色の上面・枠線)
+
+機能設計 §62.14.3・§62.14.11 の「床と同じ高さでも遠く・浅い角度まで出る」を実現する。値と仕組みは mmview2 の `pc-hide-volume-scene.ts`(`FILL_DEPTH_OFFSET`・`applyLineDepthPull`。pointcloud-hide-volume 詳細設計 §4.4.5)と同じにする。
+
+- 縞の面と水色の上面: 共有の材質に `polygonOffset` 真・`polygonOffsetFactor` `HIDE_FILL_POLYGON_OFFSET_FACTOR`・`polygonOffsetUnits` `HIDE_FILL_POLYGON_OFFSET_UNITS`(どちらも −3。`hide-volume-layer.ts`)を足す。ずれは面の深度の傾き(浅い角度ほど大きい)に比例するので、同一平面の床の点・パノラマの深度に浅い角度でも勝ち、カメラを向いた面(壁・家具)の裏は units の分しかずれず透けない。
+- 枠線の実線・点線: 両方の `LineMaterial` に `applyHideLineDepthPull` を掛ける。頂点シェーダ(`vertexShader`)の、線の幅を足した `gl_Position` を決めた後の `vec4 mvPosition = …` の行(`HIDE_LINE_PULL_ANCHOR`)の後に、視点の空間の位置 `mvPosition` を視点へ向けて `HIDE_OUTLINE_DEPTH_PULL`(0.01 = 距離の 1%)だけ寄せた点を投影し、その深度で `gl_Position.z` だけを置き換える文を差し込む。割合は uniform `svHideDepthPull` で渡す。xy と w は変えないので画面上の位置・太さ・破線は変わらない。実線と点線に同じ値を入れるので比較の排他(§62.14.4)は保つ。`vertexShader` を直に書き換えるので `customProgramCacheKey` は要らない。
+- 理由: SiteVantage の点群は点の中心の深さで画面を向いた四角(`gl_PointSize`)を描き、エッジの強調の段がその深度を書く(`cloud-edl.ts`)ので、点が密な所では深度の面が床より手前に来る。パノラマの表示の深度の球(`pano-depth-sphere.ts`)は奥行きの画像(NearestFilter)の距離 + `PANO_MODEL_OCCLUDE_BIAS_M` を書くので、浅い角度では 1 画素の中の距離の変化が余裕を食う。どちらも IVION と同じ仕組みで、床と同じ高さの縞と辺が点群・パノラマに負けて欠ける。
+- 試験の値: 偽 IVION の部屋の床(SwiftShader)で、床にじかに置いた底面の縞と底辺の水色が、0.1 m 浮かせたときの 8 割以上出ることと、5 cm 下の縞が隠れたままであることを E2E で見る。距離ごとの割合(mmview2 の実機の測定)は偽の部屋の大きさでは再現しない。
+- 縞の `polygonOffset`(角度で変わる)と線の手前寄せ(距離で変わる)は仕組みが違うので、縞と底辺の境目が 1 画素も食い違わないことまでは保証しない。`LineMaterial` の `polygonOffset` は採らない(線は画面を向いた帯で深度の傾きが小さく、factor がほとんど効かない。mmview2 と同じ)。
