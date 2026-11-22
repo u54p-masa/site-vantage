@@ -505,8 +505,8 @@ results:
   FT-4418: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4419: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4420: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
-  FT-4421: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
-  FT-4422: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
+  FT-4421: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-2.spec.ts で pass。保存した値・口の局所の値を版 2 のままサイト座標と比べていた spec を nearSiteBounds・siteSession で比べる形に直して流した。"}
+  FT-4422: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-2.spec.ts で pass。保存した値・口の局所の値を版 2 のままサイト座標と比べていた spec を nearSiteBounds・siteSession で比べる形に直して流した。"}
   FT-4423: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4424: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-2.spec.ts で pass(20261115-site-vantage-hide-volume-small-fixes の回。ローカルの devcontainer・偽 IVION・SwiftShader)。judgeHW を版 2 の頂点をサイト座標へ写す形に直した後、判定 HW(向き)を満たす(C (55.9, 63.9, 0.5)・距離 3 m・方位差 0°)。"}
   FT-4425: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-2.spec.ts で pass(行の hover を条件なしにした後。spec の手順 3 の hoverId の期待を 1 行目の ID へ)。ホバーで 2 行目水色・最後に 1 行目マゼンタ(1.5 px)・hoverId 1 行目、外すと水色 1 本・null、直している行のホバーでマゼンタ無し・preview の id と hoverId は 1 行目。"}
