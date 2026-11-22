@@ -71,6 +71,8 @@ import { UrdfLoader } from './view/model3d/urdf-loader.ts';
 import { PoiToolsService } from './services/poi-tools.service.ts';
 import { ProjectService } from './services/project.service.ts';
 import { projectActions, projectSources, type ProjectPortDeps } from './services/project-ports.ts';
+import { ViewPresetService } from './services/view-preset.service.ts';
+import { viewPresetPort } from './services/view-preset-ports.ts';
 import type { Object3D } from 'three';
 
 export const appConfig: ApplicationConfig = {
@@ -1015,6 +1017,48 @@ export const appConfig: ApplicationConfig = {
           bim: inject(BimService),
         }),
     },
+    // ビュープリセット(詳細設計 §70.7)。サイトの切り替えで読み直す。
+    {
+      provide: ViewPresetService,
+      useFactory: () => {
+        const site = inject(SiteService);
+        const pano = inject(PanoViewService);
+        const i18n = inject(I18nService);
+        const confirm = inject(ConfirmRequests);
+        const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        const service = new ViewPresetService({
+          bridge: inject(BridgeService).api,
+          notices: inject(NoticeService),
+          view: viewPresetPort({
+            site,
+            pano: { kind: () => pano.kind(), current: () => pano.current(), currentLook: () => pano.currentLook(), has: (id) => pano.has(id), open: (id, opts) => pano.open(id, opts), back: () => pano.back() },
+            settings: inject(SettingsService),
+            dollhouse: inject(DollhouseService),
+            crop: inject(CropService),
+            canvas: () => document.querySelector<HTMLCanvasElement>('canvas[data-testid="view-canvas"]'),
+            createCanvas: (width, height) => {
+              const c = document.createElement('canvas');
+              c.width = width;
+              c.height = height;
+              return c;
+            },
+            settle: async () => {
+              await frame();
+              await frame();
+            },
+          }),
+          confirm: (title, body, confirmLabel) => confirm.ask({ title, body, confirmLabel, layout: 'framed' }),
+          newId: () => crypto.randomUUID(),
+          now: () => Date.now(),
+          t: (key, params) => i18n.t(key, params),
+        });
+        effect(() => {
+          const handle = site.openHandle();
+          untracked(() => void service.siteChanged(handle));
+        });
+        return service;
+      },
+    },
     // プロジェクトエクスプローラー(詳細設計 §63.6)。サイトの切り替えで読み直し、各機能の created と POI の一覧の差を取り込み先へ渡し、3D モデルの選択をツリーの選んだ行へ連動させる。
     {
       provide: ProjectService,
@@ -1026,15 +1070,17 @@ export const appConfig: ApplicationConfig = {
         const catalog = inject(PlacementCatalogService);
         const hide = inject(HideVolumeService);
         const scene = inject(Model3dSceneService);
+        const viewPresets = inject(ViewPresetService);
         const i18n = inject(I18nService);
         const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
         const deps: ProjectPortDeps = {
-          poi: { state: () => poi.state(), rows: () => poi.rows(), shownPois: () => poi.shownPois(), open: (id) => poi.open(id) },
+          poi: { state: () => poi.state(), rows: () => poi.rows(), open: (id) => poi.open(id) },
           scene,
           catalog,
           measure,
           volume: volume as unknown as ProjectPortDeps['volume'],
           hide,
+          viewPreset: { presets: () => viewPresets.presets(), state: () => viewPresets.state(), restore: (id) => viewPresets.restore(id), saveQuick: () => viewPresets.saveQuick() },
           settings: inject(SettingsService),
           dollhouse: inject(DollhouseService),
           pano: inject(PanoViewService),
@@ -1075,6 +1121,10 @@ export const appConfig: ApplicationConfig = {
           if (c !== null) untracked(() => service.notifyCreated('hideVolume', c.id, c.name));
         });
         effect(() => {
+          const c = viewPresets.created();
+          if (c !== null) untracked(() => service.notifyCreated('viewPreset', c.id, c.name));
+        });
+        effect(() => {
           const list = poi.list();
           untracked(() => service.poisChanged(list === null ? null : list.pois.map((p) => ({ id: p.id, title: poi.rows().find((r) => r.id === p.id)?.title ?? String(p.id) }))));
         });
@@ -1082,6 +1132,11 @@ export const appConfig: ApplicationConfig = {
         effect(() => {
           const id = scene.selectedId();
           untracked(() => service.modelSelectionChanged(id));
+        });
+        // 画面から拾うモードのあいだだけ 3D モデルの形のクリックを受ける(詳細設計 §63.5.2)。
+        effect((onCleanup) => {
+          if (!service.picking()) return;
+          onCleanup(untracked(() => scene.registerPickClickReceiver((id) => service.pickClick('model3d', id))));
         });
         return service;
       },
@@ -1098,6 +1153,7 @@ export const appConfig: ApplicationConfig = {
       inject(DollhouseService);
       inject(VolumeService);
       inject(MeasureService);
+      inject(ViewPresetService);
       inject(ProjectService);
       inject(AiLabelService);
       inject(MeshService);

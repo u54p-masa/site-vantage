@@ -26,6 +26,7 @@ import { flyTarget } from '../view/plate-fly.ts';
 import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
+import { ViewPresetService } from '../services/view-preset.service.ts';
 import { hideClipPlanes, hideOutlinePoints } from '../view/hide-volume.ts';
 import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.ts';
 import { hideBoxCenter, hideModelOrigin, saveBlock as hideSaveBlock, pointDisplayBlock, shortcutBlock as hideShortcutBlock } from '../view/hide-volume-session.ts';
@@ -59,6 +60,7 @@ import { Model3dSceneService, attributeOf, transformOf } from '../services/model
 import { Model3dStorageService } from '../services/model3d-storage.service.ts';
 import { APP_TARGET_PREFIX, NoticeService } from '../services/notice.service.ts';
 import { PoiService } from '../services/poi.service.ts';
+import { ProjectService } from '../services/project.service.ts';
 import { PoiFilterService } from '../services/poi-filter.service.ts';
 import { PoiToolsService } from '../services/poi-tools.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
@@ -400,12 +402,19 @@ interface MenuState {
       }
       <sv-pane-menu slot="top-left" [layout]="layout()" (changed)="saveLayout($event)" />
       <div class="cards">
+        @if (projects.picking()) {
+          <!-- 画面から拾うモードの案内(機能設計 §63.6.1)。 -->
+          <div class="pick-banner" data-testid="project-pick-banner" role="status">
+            <span class="pick-text">{{ i18n.t('project.pickBanner', { path: projects.intakePath() ?? '' }) }}</span>
+            <button type="button" class="btn btn-sm" data-testid="project-pick-end" (click)="projects.setPicking(false)">{{ i18n.t('project.pickEnd') }}</button>
+          </div>
+        }
         <sv-busy-card />
         <sv-load-badge />
         <sv-cad-convert-badge />
       </div>
       @if (menu(); as m) {
-        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [place]="m.place" [draw]="panoView.kind() === 'cloud'" [clearSpace]="m.clear !== null" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
+        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [place]="m.place" [draw]="panoView.kind() === 'cloud'" [clearSpace]="m.clear !== null" [savePreset]="true" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
       }
       <sv-model3d-draw-panel />
     </div>
@@ -537,6 +546,10 @@ interface MenuState {
     .poi-label { position: absolute; transform: translateY(-50%); max-width: 320px; height: 32px; box-sizing: border-box; display: flex; align-items: center; padding: 0 8px; font-size: 12px; color: #ffffff; background: rgba(32, 33, 36, 0.82); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
     .mesh-rect { position: absolute; border: 1px dashed var(--accent); background: rgba(51, 204, 255, 0.12); pointer-events: none; }
     .cards { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: calc(var(--z-modal) + 3); display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+    /* 画面から拾うモードの案内(機能設計 §63.6.1)。案内の帯だけは押せる。 */
+    .pick-banner { display: flex; align-items: center; gap: 8px; max-width: min(640px, 90vw); padding: 6px 10px; font-size: 12px; color: var(--app-fg); background: var(--panel-bg); border: 1px solid var(--accent); border-radius: 6px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); pointer-events: auto; }
+    .pick-text { min-width: 0; }
+    .pick-banner .btn { flex: none; }
   `,
 })
 export class Viewport implements OnDestroy {
@@ -569,6 +582,8 @@ export class Viewport implements OnDestroy {
   readonly #volumeLayer = new VolumeLayer();
   /** スペースクリア(詳細設計 §62.8)と、下書きの平面図の重ね。 */
   protected readonly hide = inject(HideVolumeService);
+  /** ビュープリセット(右クリックの「現在のビューを保存」と、向きのボタン・固定で進んでいる再現を打ち切る。詳細設計 §70.10)。 */
+  readonly #presets = inject(ViewPresetService);
   /**
    * 「視点の操作」のフローティングの中身(カメラの段と、向きと鍵の組。詳細設計 §58.17.3)。押せない条件: サイトの箱が無い、体積の計測の平面図(平行投影・向き・鍵)、
    * 固定の間(オービット・向き。鍵は固定先の切り替えと解除に押せる)、パノラマの表示の間(すべて。窓は出したまま押せない見た目にする)。スペースクリアのセッションの間も押せる。
@@ -598,6 +613,8 @@ export class Viewport implements OnDestroy {
   readonly #hideOutline = new HideVolumeLayer();
   protected readonly measure = inject(MeasureService);
   protected readonly poi = inject(PoiService);
+  /** 画面から拾うモードの案内と、POI の印・計測のラベルのクリックの受け(機能設計 §63.6.1)。 */
+  protected readonly projects = inject(ProjectService);
   /** 表示の木の入切を印へ効かせる(作るだけで追従の effect が動く。詳細設計 §33.4)。 */
   readonly #poiFilter = inject(PoiFilterService);
   protected readonly poiTools = inject(PoiToolsService);
@@ -1020,6 +1037,10 @@ export class Viewport implements OnDestroy {
         this.#engine?.requestRender();
       });
     });
+    // 2D フロアマップでドラッグを始めたら描き直し、3D 表示の隅の取っ手を消す(描く前に持ち手が mapDragging を見る。詳細設計 §62.27.4)。
+    effect(() => {
+      if (this.hide.mapDrag() !== null) untracked(() => this.#engine?.requestRender());
+    });
     // 箱の編集の入切を 3D 表示へ渡す(切ると枠と取っ手を描かず当たりを取らない。詳細設計 §10.13.2)。矩形のモードのときだけ入れる(詳細設計 §10.15.3)。
     effect(() => {
       const c = this.controller();
@@ -1209,6 +1230,8 @@ export class Viewport implements OnDestroy {
           add: (m) => measure.add(m),
           update: (m) => measure.update(m),
           select: (id) => measure.select(id),
+          // 画面から拾うモードのあいだ、ラベルのクリックは計測を選ばずに取り込み先へ入れる(機能設計 §63.6.1)。
+          labelClick: (id) => this.projects.pickClick('measure', id),
           confirmRemove: (id) => measure.requestRemove(id),
           tool: (kind) => measure.toolChanged(kind),
           section: (state) => measure.sectionChanged(state),
@@ -1535,7 +1558,8 @@ export class Viewport implements OnDestroy {
           if (this.hide.editing()) return;
           const place = this.canPlace();
           const clear = hit !== null && this.hide.canStart() ? hit : null;
-          if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });
+          // 「現在のビューを保存」はいつも出すので、サイトを開いていればメニューを開く(詳細設計 §70.10)。
+          this.menu.set({ x, y, hit, place, clear });
         },
         // スペースクリアを置く前のクリックは当たりの面の点で置く(詳細設計 §62.18)。
         surfaceClick: (_x, _y, hit) => {
@@ -1719,7 +1743,8 @@ export class Viewport implements OnDestroy {
           const query = controller.pickQuery(x, y);
           const cloud = query === null ? null : pickNearest([controller.cloudPickable], query);
           const clear = cloud !== null && this.hide.canStart() ? cloud : null;
-          if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });
+          // 「現在のビューを保存」はいつも出すので、サイトを開いていればメニューを開く(詳細設計 §70.10)。
+          this.menu.set({ x, y, hit, place, clear });
         },
         closeMenu: () => this.menu.set(null),
         planeFitFailed: () => this.#notices.report(NOTICE_VIEW, 'planeFitFailed', 1),
@@ -1798,6 +1823,8 @@ export class Viewport implements OnDestroy {
       groundPickable: () => controller.groundPickable,
       drawnNodes: () => controller.view.drawnNodes(),
       gizmo,
+      // 2D フロアマップのドラッグの間は押下を取らず隅の取っ手を消す(詳細設計 §62.27.4)。
+      mapDragging: () => hide.mapDrag() !== null,
       // 3D モデルと同じ設定「移動のギズモに水平の回転を出す」(詳細設計 §62.17.4)。
       moveWithRotate: () => this.#settings.settings().model3d.gizmoMoveWithRotate,
       layer,
@@ -1889,12 +1916,14 @@ export class Viewport implements OnDestroy {
   /** 投影を切り替えて保存する(機能設計 §53.5)。 */
   /** 向きのボタン: クロップ中に一人称なら、箱の周りを回れるようカメラの種類もオービットへ替える(機能設計 §45.3。2026-11-06)。 */
   protected orientAt(b: OrientButton): void {
+    this.#presets.interrupt();
     if (this.crop.viewBox() !== null && !this.dollhouse.isOrbit()) this.dollhouse.setCamera('orbit');
     this.controller()?.orient(b);
   }
 
   /** 固定のボタン: 押している 1 つなら解き、そうでなければその固定へ入る(機能設計 §60.3)。 */
   protected toggleViewLock(lock: Exclude<ViewLock, 'none'>): void {
+    this.#presets.interrupt();
     this.controller()?.setViewLock(this.viewLock() === lock ? 'none' : lock);
   }
 
@@ -1937,7 +1966,10 @@ export class Viewport implements OnDestroy {
     const point = m.hit === null ? null : { x: m.hit.point[0], y: m.hit.point[1], z: m.hit.point[2] };
     // 簡易物理の手がかり(当たりの点・源・法線・視線の向き。詳細設計 §65.15.1)。
     const hint = m.hit === null ? undefined : this.#dropHint(m.x, m.y, m.hit);
-    if (item === 'hideVolume') {
+    if (item === 'savePreset') {
+      // 現在のビューを保存: 保存パネルを開き、埋め込みなら右パネルのビュープリセットの区画を出す(詳細設計 §70.10)。
+      if (this.#presets.openCreate() && this.#settings.settings().panels.viewPreset.dock === 'embed') void this.#settings.patch({ panels: { right: { open: true, section: 'viewPreset' } } });
+    } else if (item === 'hideVolume') {
       // スペースクリアを追加: 点群の当たりを中心に矩形を置いて始め、埋め込みなら右パネルの区画を出す(詳細設計 §62.22)。
       if (m.clear === null) return;
       this.hide.startCreate(m.clear.point);
@@ -2090,6 +2122,8 @@ export class Viewport implements OnDestroy {
         this.poi.setHover(e.id);
         return;
       case 'click':
+        // 画面から拾うモードのあいだ、印のクリックは POI を選ばずに取り込み先へ入れる(機能設計 §63.6.1)。
+        if (e.id !== null && this.projects.pickClick('poi', String(e.id))) return;
         this.poi.select(e.id);
         return;
       case 'leave':

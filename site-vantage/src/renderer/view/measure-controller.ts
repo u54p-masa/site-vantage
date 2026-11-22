@@ -44,6 +44,8 @@ export interface MeasureControllerEvents {
   section(state: SectionState | null): void;
   /** カーソルの形('' は既定)。 */
   cursor(cursor: string): void;
+  /** ラベルのクリックの受け手(画面から拾うモード。詳細設計 §63.5.2)。真を返すと引き取り、計測を選ばない。 */
+  labelClick?(id: string): boolean;
 }
 
 export interface MeasureControllerDeps {
@@ -301,6 +303,7 @@ export class MeasureController implements PointerClaim {
     const hit = armed ? (this.pickAt(x, y)?.point ?? null) : null;
     // ラベルで選ぶのは道具を選んでいないときだけ(§13.9.1)。
     const label = armed ? null : this.#deps.writer.labelAt(x, y);
+    if (label !== null && this.#deps.events.labelClick?.(label) === true) return;
     const kind = s.kind;
     const fresh = armed && kind !== null ? { id: this.#deps.newId(), name: this.#deps.nameFor(kind) } : { id: '', name: '' };
     this.#apply({ type: 'click', x, y, time, hit, label, fresh });

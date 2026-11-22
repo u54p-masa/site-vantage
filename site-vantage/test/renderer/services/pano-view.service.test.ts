@@ -334,3 +334,16 @@ describe('UT-4332 パノラマを開くと奥行きの画像を求めて 3D 表�
     expect(t.depths.every(([id]) => id !== 1)).toBe(true);
   });
 });
+
+describe('UT-8782 open は look を渡せばその向きと画角で入り、currentLook はパノラマの表示の間だけ今の向きを返す(ビュープリセット。詳細設計 §70.6)', () => {
+  it('look・currentLook', async () => {
+    const h = harness();
+    const p = await opened(h);
+    expect(h.service.currentLook()).toBeNull();
+    expect(await h.service.open(2, { look: { yaw: 120, pitch: 15, fov: 50 } })).toBe(true);
+    expect(p.entered[0]!.look).toEqual({ yaw: 120, pitch: 15, fov: 50 });
+    expect(h.service.currentLook()).toEqual({ yaw: 120, pitch: 15, fov: 50 });
+    h.service.back();
+    expect(h.service.currentLook()).toBeNull();
+  });
+});

@@ -115,7 +115,7 @@ test('FT-4700〜FT-4705 簡易物理: 索引・クロップなし・床への接
     const deadline = Date.now() + 30_000;
     let st = { state: null as string | null, points: 0, text: '' };
     for (;;) {
-      if ((await app!.testId('model-physics-status').count()) > 0) {
+      if ((await app!.testId('model-physics-collapse').count()) > 0) {
         st = await statusOf(app!);
         seen.add(st.text);
         if (st.state === 'ready') break;

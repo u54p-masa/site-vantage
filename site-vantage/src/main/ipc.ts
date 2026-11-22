@@ -437,6 +437,8 @@ export interface BackendDeps {
   readonly measures: Pick<MeasureStore, 'list' | 'put' | 'remove' | 'removeInstance'>;
   /** プロジェクトエクスプローラーの保存(詳細設計 §63.3)。インスタンスの削除で消す。 */
   readonly projects?: { removeInstance(instanceId: string): void };
+  /** ビュープリセットの保存(詳細設計 §70.3)。インスタンスの削除で消す。 */
+  readonly viewPresets?: { removeInstance(instanceId: string): void };
   readonly tokens: RefreshTokenStore & { readonly encryptionAvailable: boolean };
   readonly allowlist: Pick<OriginAllowlist, 'setInstances' | 'addSigned' | 'clearSigned'>;
   readonly fetch: FetchFn;
@@ -668,6 +670,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#deps.tokens.remove(instanceId);
     this.#deps.measures.removeInstance(instanceId);
     this.#deps.projects?.removeInstance(instanceId);
+    this.#deps.viewPresets?.removeInstance(instanceId);
     this.#deps.instances.remove(instanceId);
     this.#deps.volumes.removeInstance(instanceId);
     this.#deps.physicsIndex?.removeInstance(instanceId);

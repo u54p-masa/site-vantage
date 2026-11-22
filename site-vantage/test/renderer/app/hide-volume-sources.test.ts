@@ -212,9 +212,9 @@ describe('UT-6864 区画・配線の原文と辞書', () => {
     expect(vp).not.toContain('controller.planOn && controller.inputEnabled && hide.editing()');
     expect(vp).not.toContain('hideDraftOverlay');
     expect(vp).toMatch(/hide\.attachView\(\{\s*camera: \(\) => controller\.navigator\.camera,[\s\S]*?placeViewAt: \(camera, target\) => controller\.placeViewAt\(camera, target\),/);
-    const map = read('app/floor-map.ts');
-    expect(map).not.toMatch(/HideVolume|hideInput|drawMapHide|layoutMapHide/);
-    expect(existsSync(join(ROOT, 'view/map-hide-volume.ts'))).toBe(false);
+    // 2D フロアマップは作成・編集中の 1 つを描いて操作する(§62.27。配線は UT-8826)。
+    expect(read('app/floor-map.ts')).toContain('readonly #hide = inject(HideVolumeService);');
+    expect(existsSync(join(ROOT, 'view/map-hide-volume.ts'))).toBe(true);
     const config = read('app.config.ts');
     expect(config).toMatch(/hide\.follow\(instanceId === null \|\| opened === null \? null : \{ instanceId, siteId: opened\.id \}\)/);
     // まとめての削除の確認は件数・外した数の行・layout 'framed'。1 件ずつの削除の確認は持たない。
@@ -370,7 +370,7 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
 describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の ja / en', () => {
   it('1. メニューは項目 hideVolume を clearSpace のとき place によらず最後に出す', () => {
     const s = read('app/model3d/view-menu.ts');
-    expect(s).toContain("export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect' | 'hideVolume';");
+    expect(s).toContain("export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect' | 'hideVolume' | 'savePreset';");
     expect(s).toContain('readonly clearSpace = input(false);');
     expect(s).toContain(`<button type="button" role="menuitem" data-testid="view-menu-hide-volume" (click)="chosen.emit('hideVolume')"><sv-m3d-icon name="clearSpace" /><span>{{ i18n.t('hideVolume.menu.add') }}</span></button>`);
     // place の @if の外で、描画の項目より後。
@@ -416,7 +416,7 @@ describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の j
     expect(vp).toContain('pickNearest([controller.cloudPickable], query)');
     expect(vp).toContain('[clearSpace]="m.clear !== null"');
     expect(vp).toContain('const clear = cloud !== null && this.hide.canStart() ? cloud : null;');
-    expect(vp).toContain('if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });');
+    expect(vp).toContain('this.menu.set({ x, y, hit, place, clear });');
     expect(vp).toMatch(/surfaceClick: \(_x, _y, hit\) => \{\s*if \(!this\.hide\.placing\(\) \|\| hit === null\) return false;\s*this\.hide\.place\(hit\.point\);/);
     expect(vp).toMatch(/menu: \(x, y, hit\) => \{\s*\/\/[^\n]*\n\s*if \(this\.hide\.editing\(\)\) return;/);
     // 3D モデルの持ち手は計測の道具・描画の間だけ退き、スペースクリアのセッションの間は gizmoOnly で譲る。
@@ -841,15 +841,33 @@ describe('UT-7487 辞書は案内文 2・拒否 3・確認 4 だけを持ち、1
   });
 });
 
-describe('UT-7489 2D フロアマップはスペースクリアを読まず、描画・当たり・ドラッグ・試験の口の項目を持たず、map-hide-volume.ts が無い', () => {
-  it('UT-7489 1〜4', () => {
-    expect(existsSync(join(ROOT, 'view/map-hide-volume.ts'))).toBe(false);
-    for (const f of ['app/floor-map.ts', 'services/floor-map.service.ts']) expect(read(f), f).not.toMatch(/HideVolumeService|hideVolume|drawMapHide|mapMove|layoutMapHide|MapHideInput/);
-    expect(read('services/floor-map.service.ts')).not.toMatch(/\bhides\b/);
+describe('UT-8826 2D フロアマップの配線: 作成・編集中の 1 つを最も上に描き、形状編集の当たりをクロップの箱より先に見て、地図のドラッグを mapDrag に置き、Esc で押した時の形へ戻し、口 drawn.hide を出す', () => {
+  const map = read('app/floor-map.ts');
+  it('1. 描くのはクロップの箱の取っ手の後で、描き直しはセッション・地図のドラッグ・取っ手のホバーを追う', () => {
+    expect(map.indexOf('drawHideVolume(ctx, hideLayout, gripStrong)')).toBeGreaterThan(map.indexOf('drawCropHandles(ctx, cropLayout, cropHover);'));
+    expect(map).toMatch(/this\.#hide\.session\(\);\s*this\.#hide\.mapDrag\(\);\s*this\.#hideGripHover\(\);/);
+    expect(map).toContain('const hideLayout = layoutMapHide(this.#hide.session(), (x, y) => applyAffine(toScreen, x, y));');
+  });
+  it('2. 押下は地図を回すドラッグの後、クロップの箱より先にスペースクリアの当たり(形状編集のときだけ)を見る', () => {
+    const down = map.slice(map.indexOf('protected down(e: PointerEvent)'), map.indexOf('/** クロップの箱のドラッグの移動'));
+    expect(down.indexOf('e.button === 2 || (e.button === 0 && e.shiftKey)')).toBeLessThan(down.indexOf('this.#hideHit(x, y)'));
+    expect(down.indexOf('this.#hideHit(x, y)')).toBeLessThan(down.indexOf('this.#cropHit(x, y)'));
+    expect(map).toContain("return s === null || s.shape === null || s.mode !== 'shape' ? null : pickMapHide(this.#hideLayout, x, y);");
+  });
+  it('3. 押した時点の見え方で換算を控え、mapDrag を置き、離す・取り消しで外す。内側は動かさず 1 秒未満ならクリック', () => {
+    expect(map).toContain('const toSite = (px: number, py: number): readonly [number, number] => screenToSite(view, px, py, w, h, rotation);');
+    expect(map).toContain('this.#hide.mapDrag.set(target.kind);');
+    expect(map).toContain('this.#hide.mapDrag.set(null);');
+    expect(map).toContain("if (hd.kind === 'inside' && !hd.moved && isMapHideClick(hd.px, [x, y], performance.now() - hd.time)) this.#click(x, y);");
+    expect(map).toContain('if (d.moved) this.#hide.setShape(d.start);');
+    expect(map).toContain('this.#hideDrag === null && this.#cropDrag === null && this.#rotateDrag === null');
+  });
+  it('4. 口 FloorMapProbe と FloorMapDrawn に hide、viewport は mapDragging を持ち手へ渡す', () => {
     const probe = readFileSync(join(process.cwd(), 'src/shared/test-probe.ts'), 'utf8');
     const fm = /export interface FloorMapProbe \{[\s\S]*?\n\}/.exec(probe)![0];
-    expect(fm).not.toMatch(/\bhides\b/);
-    expect(read('services/hide-volume.service.ts')).not.toMatch(/mapMove|mapCancel/);
+    expect(fm).toMatch(/readonly hide: \{/);
+    expect(read('services/floor-map.service.ts')).toContain('readonly hide: FloorMapHideDrawn | null;');
+    expect(read('app/viewport.ts')).toContain('mapDragging: () => hide.mapDrag() !== null,');
   });
 });
 

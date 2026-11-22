@@ -157,7 +157,7 @@ test('FT-4783 ビットマップの索引を作ったサイトを再起動して
   const deadline = Date.now() + 30_000;
   let st = { state: null as string | null, points: 0, text: '' };
   for (;;) {
-    if ((await a.testId('model-physics-status').count()) > 0) {
+    if ((await a.testId('model-physics-collapse').count()) > 0) {
       st = await statusOf(a);
       seen.add(st.text);
       if (st.state === 'ready') break;
@@ -390,7 +390,7 @@ async function openAndWatch(a: AppHandle, name: string): Promise<{ seen: string[
   const deadline = Date.now() + 30_000;
   let st = { state: null as string | null, points: 0, text: '' };
   for (;;) {
-    if ((await a.testId('model-physics-status').count()) > 0) {
+    if ((await a.testId('model-physics-collapse').count()) > 0) {
       st = await statusOf(a);
       seen.add(st.text);
       if (st.state === 'ready') break;

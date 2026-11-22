@@ -477,6 +477,8 @@ export interface HideSessionInputDeps {
   groundPickable(): Pickable;
   drawnNodes(): readonly DrawnNode[];
   readonly gizmo: TransformGizmo;
+  /** 2D フロアマップでドラッグしている間か(押下を取らず、隅の取っ手を消す。§62.27.4)。省けば偽。 */
+  mapDragging?(): boolean;
   /** 移動のギズモに水平の回転を添える(3D モデルと同じ設定。§62.17.4)。省けば偽。 */
   moveWithRotate?(): boolean;
   readonly layer: Pick<HideHandleLayer, 'update'>;
@@ -624,7 +626,8 @@ export class HideSessionInput implements PointerClaim {
     this.#relocPress = false;
     this.#pending = null;
     const s = this.#deps.session();
-    if (press.button !== 0 || s === null || s.shape === null) return false;
+    // 2D フロアマップでドラッグしている間は取らない(ドラッグは同時に 1 つ)。
+    if (press.button !== 0 || s === null || s.shape === null || this.#deps.mapDragging?.() === true) return false;
     // 1. セッションのギズモ
     if ((s.mode === 'move' || s.mode === 'rotate') && this.#deps.gizmo.target !== null) {
       const { width, height } = this.#deps.size();
@@ -766,8 +769,8 @@ export class HideSessionInput implements PointerClaim {
       gizmo.attach(this.proxy, s.mode === 'rotate' ? 'rotate' : 'translate');
       gizmo.update(this.#deps.camera());
     } else if (gizmo.target !== null) gizmo.detach();
-    // すぐ消す契機: 形状編集以外のモード・形の種類か頂点の数が変わった(領域をポリゴンにする・頂点を消す)。
-    if (this.#drag === null && (s.mode !== 'shape' || this.#gripShape !== shapeKey(shape))) this.#setGrip(HIDE_GRIP_IDLE);
+    // すぐ消す契機: 形状編集以外のモード・形の種類か頂点の数が変わった(領域をポリゴンにする・頂点を消す)・2D フロアマップでドラッグを始めた。
+    if (this.#drag === null && (s.mode !== 'shape' || this.#gripShape !== shapeKey(shape) || this.#deps.mapDragging?.() === true)) this.#setGrip(HIDE_GRIP_IDLE);
     const handles = this.#placeHandles(s);
     this.#deps.layer.update({
       camera: this.#deps.camera(),

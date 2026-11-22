@@ -57,6 +57,7 @@ updated: 2026-11-21
 | 3.65・4.65・5.65・6.65. 3D モデルの簡易物理 | [model-physics.md](requirements/model-physics.md) |
 | 3.67・4.67・5.67・6.67. CAD 変換の部品(STEP・IGES・BREP のネイティブ変換) | [cad-convert.md](requirements/cad-convert.md) |
 | 3.69・4.69・5.69・6.69. 3D 表示で描く多角形・矩形の立体 | [model3d-draw.md](requirements/model3d-draw.md) |
+| 3.70・4.70・5.70・6.70. ビュープリセット | [view-preset.md](requirements/view-preset.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |

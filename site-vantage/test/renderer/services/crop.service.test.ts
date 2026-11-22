@@ -337,3 +337,19 @@ describe('UT-7048 CropService.settled は離した時・入切・サイトの切
     expect(h.crop.settled()).toEqual(X);
   });
 });
+
+describe('UT-8783 restore はクロップ中でなくても箱を置いて保存し、サイトを開いていなければ偽(ビュープリセット。詳細設計 §70.6)', () => {
+  it('restore', async () => {
+    const h = harness();
+    expect(h.crop.restore(Y)).toBe(false);
+    h.crop.follow({ instanceId: 'A', siteId: 2 });
+    expect(h.crop.active()).toBe(false);
+    expect(h.crop.restore(Y)).toBe(true);
+    expect(h.crop.box()).toEqual(Y);
+    expect(h.crop.edit()).toBe(true);
+    await flush();
+    expect(h.crops().at(-1)).toEqual({ instanceId: 'A', siteId: 2, box: Y });
+    expect(h.crop.restore(Z)).toBe(true);
+    expect(h.crop.settled()).toEqual(Z);
+  });
+});

@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(プロジェクトエクスプローラー。shared の project-api.ts・project-tree.ts、main の project-store.ts・project-ipc.ts と ipc.ts の足し分、renderer の ProjectService・project-ports.ts・各機能の created・SiteService の lookPort・区画の部品の原文と辞書・ProjectReveal)。帯は UT-6900〜UT-6949 と UT-8650〜UT-8669。
+# test-unit.yml の分割パーツ(プロジェクトエクスプローラー。shared の project-api.ts・project-tree.ts、main の project-store.ts・project-ipc.ts と ipc.ts の足し分、renderer の ProjectService・project-ports.ts・各機能の created・SiteService の lookPort・区画の部品の原文と辞書・ProjectReveal)。帯は UT-6900〜UT-6949 と UT-8650〜UT-8669(画面から拾うの UT-8731〜UT-8737 は project-explorer-pick.yml)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 純関数は値を直接渡す。ProjectStore は一時フォルダ、口は fakeIpcMain、ProjectService と project-ports.ts は偽の依存で試す。部品はテンプレートの原文と辞書を照合する(詳細設計 §63.9)。
 # 除外: 区画とダイアログの描画と押下の振る舞いは単体試験で数えず、E2E(e2e/project-explorer.spec.ts)で見る。
@@ -304,16 +304,16 @@ cases:
 
   - id: UT-6930
     type: blackbox
-    title: "addRefs は入らなかった最初の 1 件の道筋を返し、addViewpoint は今の視点を「視点 N」で足し、視点が無ければ足さず、addRelated は鍵で重ねない"
+    title: "addRefs は入らなかった最初の 1 件の道筋を返し、addViewpoint は今のビューをビュープリセットとして保存してそのアイテムを足し(保存できなければ足さず)、addRelated は鍵で重ねない"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/services/project.service.ts の addRefs・addViewpoint・addRelated"
-    design_ref: "detailed-design.md §63.5"
+    design_ref: "detailed-design.md §63.5、detailed-design.md §63.6"
     spec_file: site-vantage/test/renderer/services/project.service.test.ts
     implemented: true
-    input: "a. 入っている計測を別のフォルダへ b. currentView が値・null c. 同じ関連を 2 回"
-    expected: "a. added 0 と道筋 b. 「視点 1」が view を持って入り、null なら何もしない c. 2 回目は足さない"
+    input: "a. 入っている計測を別のフォルダへ b. saveView が { id, name }・null c. 同じ関連を 2 回"
+    expected: "a. added 0 と道筋 b. 種類 viewPreset・ref が id・名前が name のアイテムがそのノードに入り、null なら何もしない c. 2 回目は足さない"
 
   - id: UT-6931
     type: blackbox
@@ -343,7 +343,7 @@ cases:
 
   - id: UT-6935
     type: blackbox
-    title: "projectSources は各サービスの一覧から候補・名前・既知の集合を返し、表示中だけの候補と読み終わる前の null を守る"
+    title: "projectSources は各サービスの一覧から候補・名前・既知の集合を返し、読み終わる前の null を守る"
     origin: agent
     status: active
     priority: high
@@ -351,12 +351,12 @@ cases:
     design_ref: "detailed-design.md §63.6"
     spec_file: site-vantage/test/renderer/services/project-ports.test.ts
     implemented: true
-    input: "偽の PoiService・Model3dSceneService・PlacementCatalogService・MeasureService・VolumeService。POI の state loading / ready、listState、loaded、shownOnly 真 / 偽"
-    expected: "candidates が種類ごとの { ref, name } で、shownOnly は出している POI・表示中のモデル・表示中の計測だけ。nameOf は領域削除も今の立体の名前(無い ID は null)。known は読み終わる前 null、後は ID の集合。体積と領域削除と関連は null"
+    input: "偽の PoiService・Model3dSceneService・PlacementCatalogService・MeasureService・VolumeService(表示していないモデル・計測を含む)。POI の state loading / ready、listState、loaded"
+    expected: "candidates が種類ごとの { ref, name } を名前で並べ、表示していないモデル・計測も含む。nameOf は領域削除も今の立体の名前(無い ID は null)。known は読み終わる前 null、後は ID の集合。体積と領域削除と関連は null"
 
   - id: UT-6936
     type: blackbox
-    title: "projectActions.open は POI を開き、3D モデル・計測・体積は右パネルの区画を出して選び、体積が一覧に無ければ読み直してから開く"
+    title: "projectActions.open は POI を開き、3D モデル・計測・体積は右パネルの区画を出して選び、体積が一覧に無ければ読み直してから開き、ビュープリセットは右パネルを替えずに再現する"
     origin: agent
     status: active
     priority: high
@@ -364,21 +364,21 @@ cases:
     design_ref: "detailed-design.md §63.6"
     spec_file: site-vantage/test/renderer/services/project-ports.test.ts
     implemented: true
-    input: "POI 12・モデル a・計測 m・体積 v(records に無く loadList の後にある)"
-    expected: "PoiService.open(12)、scene.select(a) と右パネル models、measure.select(m)・fit(m) と measure、volume は loadList → openRecord(v) と volume を patch"
+    input: "POI 12・モデル a・計測 m・体積 v(records に無く loadList の後にある)・ビュープリセット vp1"
+    expected: "PoiService.open(12)、scene.select(a) と右パネル models、measure.select(m)・fit(m) と measure、volume は loadList → openRecord(v) と volume を patch、viewPreset.restore(vp1) だけ(patch しない)"
 
   - id: UT-6937
     type: blackbox
-    title: "currentView は lookPort の視点と投影とカメラの種類を返し、パノラマの表示と視点が無い間は null。goToView はパノラマを抜けて投影と種類を替えてから視点を置く"
+    title: "saveView はビュープリセットの saveQuick の ID と名前だけを返し(保存できなければ null)、goToView はパノラマを抜けて投影と種類を替えてから視点を置く"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/project-ports.ts の projectActions.currentView・goToView"
+    target: "src/renderer/services/project-ports.ts の projectActions.saveView・goToView"
     design_ref: "detailed-design.md §63.6"
     spec_file: site-vantage/test/renderer/services/project-ports.test.ts
     implemented: true
-    input: "偽の lookPort・設定(ortho)・ドールハウス(orbit)・パノラマ(kind pano / cloud)と、待ちの関数"
-    expected: "currentView が位置・方位・仰角・画角・縮尺 orthoMpp・ortho・orbit。pano と camera null で null。goToView は back・patch(projection)・setCamera の後に setLook(控えた視点)"
+    input: "偽の viewPreset(saveQuick が { id, name, 余分な項目 }・null)・lookPort・設定(ortho)・パノラマ(kind pano)と、待ちの関数"
+    expected: "saveView が { id, name } だけ・null。goToView は back・patch(projection)・setCamera の後に setLook(控えた視点)"
 
   - id: UT-6938
     type: blackbox
@@ -462,7 +462,7 @@ cases:
 
   - id: UT-6945
     type: blackbox
-    title: "領域削除の候補はサイトのスペースクリアの立体を名前で並べ(画面から拾うは入っている立体だけ)、開くと右パネルのスペースクリアの区画を出して HideVolumeService.focus を呼ぶ"
+    title: "領域削除の候補はサイトのスペースクリアの立体を名前で並べ(除去の入切によらない)、開くと右パネルのスペースクリアの区画を出して HideVolumeService.focus を呼ぶ"
     origin: agent
     status: active
     priority: high
@@ -470,8 +470,8 @@ cases:
     design_ref: "detailed-design.md §62.13、detailed-design.md §63.6"
     spec_file: site-vantage/test/renderer/services/project-ports.test.ts
     implemented: true
-    input: "偽の HideVolumeService(h2「ろ」切・h1「い」入)。candidates の shownOnly 偽 / 真、known、open(hideVolume, h2)"
-    expected: "[h1 い, h2 ろ]・[h1 い]、known は null、右パネルの hideVolume の patch の後に focus(h2)"
+    input: "偽の HideVolumeService(h2「ろ」切・h1「い」入)。candidates、known、open(hideVolume, h2)"
+    expected: "[h1 い, h2 ろ]、known は null、右パネルの hideVolume の patch の後に focus(h2)"
 
   - id: UT-6946
     type: blackbox

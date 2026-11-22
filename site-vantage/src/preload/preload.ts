@@ -14,6 +14,7 @@ import { VIEWER_CHANNELS as V } from '../shared/viewer-api.ts';
 import { POI_CHANNELS as PT } from '../shared/poi-api.ts';
 import { MEASURE_EXPORT_CHANNELS as ME } from '../shared/measure-export-api.ts';
 import { PROJECT_CHANNELS as PJ } from '../shared/project-api.ts';
+import { VIEW_PRESET_CHANNELS as VP } from '../shared/view-preset-api.ts';
 
 /** 形を確かめて渡し、event(sender を含む)を渡さない購読。戻りの関数で解除する。 */
 function subscribe<T>(channel: string, accept: (v: unknown) => v is T, listener: (event: T) => void): () => void {
@@ -72,6 +73,9 @@ const bridge: SiteVantageBridge = {
   projectGet: (handle) => ipcRenderer.invoke(PJ.get, handle),
   projectPut: (handle, doc) => ipcRenderer.invoke(PJ.put, handle, doc),
   projectPeek: (siteId) => ipcRenderer.invoke(PJ.peek, siteId),
+  viewPresetList: (handle) => ipcRenderer.invoke(VP.list, handle),
+  viewPresetPut: (handle, preset) => ipcRenderer.invoke(VP.put, handle, preset),
+  viewPresetRemove: (handle, ids) => ipcRenderer.invoke(VP.remove, handle, ids),
   onAuthChanged: (listener) => subscribe(CHANNELS.authChanged, isAuthChanged, listener),
   cacheGet: () => ipcRenderer.invoke(CHANNELS.cacheGet),
   cacheClear: (kind) => ipcRenderer.invoke(CHANNELS.cacheClear, kind),

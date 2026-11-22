@@ -31,7 +31,7 @@ function make(initial: ProjectDoc = EMPTY_PROJECT_DOC, over: { sources?: Partial
   };
   const notices = { report: vi.fn(), clear: vi.fn() };
   const sources: ProjectSources = { candidates: () => [], nameOf: () => null, known: () => null, selectedModel: () => null, ...over.sources };
-  const actions: ProjectActions = { open: vi.fn(), currentView: () => view, goToView: vi.fn(async () => undefined), openSite: vi.fn(async () => true), instanceId: () => 'inst', selectModel: vi.fn(), ...over.actions };
+  const actions: ProjectActions = { open: vi.fn(), saveView: vi.fn(async () => ({ id: 'vp1', name: 'ビュー 1' })), goToView: vi.fn(async () => undefined), openSite: vi.fn(async () => true), instanceId: () => 'inst', selectModel: vi.fn(), ...over.actions };
   const s = new ProjectService({ bridge, notices, sources, actions, newId: () => `id${++n}`, now: () => 100, t: (k) => ({ 'project.defaultProject': 'プロジェクト', 'project.defaultFolder': 'フォルダ', 'project.defaultView': '視点' })[k] ?? k });
   return { s, bridge, notices, actions, docs, puts };
 }
@@ -137,16 +137,16 @@ describe('ProjectService', () => {
     expect(s.doc()!.items.map((i) => (i.kind === 'poi' ? i.ref : ''))).toEqual(['5']);
   });
 
-  it('UT-6930 addRefs は入らなかった最初の道筋を返し、addViewpoint は「視点 N」で足し、addRelated は鍵で重ねない', async () => {
-    let current: SavedView | null = view;
-    const { s } = make({ ...base(), items: [measureItem('a', 'f', 'm1')] }, { actions: { currentView: () => current } });
+  it('UT-6930 addRefs は入らなかった最初の道筋を返し、addViewpoint は今のビューをビュープリセットとして保存してそのアイテムを足し(保存できなければ足さない)、addRelated は鍵で重ねない', async () => {
+    let saved: { id: string; name: string } | null = { id: 'vp1', name: 'ビュー 2026-11-22 10:00' };
+    const { s } = make({ ...base(), items: [measureItem('a', 'f', 'm1')] }, { actions: { saveView: async () => saved } });
     await s.siteChanged(1, 7);
     expect(s.addRefs('g', 'measure', [{ ref: 'm1', name: '距離 1' }])).toEqual({ added: 0, already: { name: '距離 1', path: 'P / F' } });
     expect(s.already()).toEqual({ name: '距離 1', path: 'P / F' });
-    expect(s.addViewpoint('g')).toBe(true);
-    expect(s.doc()!.items.at(-1)).toMatchObject({ kind: 'viewpoint', name: '視点 1', view, nodeId: 'g' });
-    current = null;
-    expect(s.addViewpoint('g')).toBe(false);
+    expect(await s.addViewpoint('g')).toBe(true);
+    expect(s.doc()!.items.at(-1)).toMatchObject({ kind: 'viewPreset', ref: 'vp1', name: 'ビュー 2026-11-22 10:00', nodeId: 'g' });
+    saved = null;
+    expect(await s.addViewpoint('g')).toBe(false);
     const link = { instanceId: 'inst', siteId: 8, projectId: 'px' };
     expect(s.addRelated('g', link, 'S / X').added).toBe(1);
     expect(s.addRelated('g', link, 'S / X').added).toBe(0);
@@ -519,5 +519,83 @@ describe('ProjectService の選んだ行と 3D モデルの選択', () => {
       expect(m.s.doc()!.expanded, String(model)).not.toContain('g');
       expect(m.s.revealSerial(), String(model)).toBe(0);
     }
+  });
+
+  it('UT-8731 pickClick は拾うモードでなければ偽で何もせず、モードなら真を返して次のマイクロタスクで取り込み先へ入れ、入れた知らせを置き、すでに入っていれば道筋を示す', async () => {
+    const names: Record<string, string> = { 'poi:7': 'ポンプ', 'measure:x': '距離 X' };
+    const { s } = make({ ...base(), items: [measureItem('i1', 'g', 'x')] }, { sources: { nameOf: (k, r) => names[`${k}:${r}`] ?? null } });
+    await s.siteChanged(1, 7);
+    // a. 取り込み先が無ければモードに入らず、pickClick は偽。
+    s.setPicking(true);
+    expect(s.picking()).toBe(false);
+    expect(s.pickClick('poi', '7')).toBe(false);
+    s.setIntake('f');
+    s.setPicking(true);
+    expect(s.picking()).toBe(true);
+    // b. 拾うと真を返し、決めるのはマイクロタスクの後。
+    expect(s.pickClick('poi', '7')).toBe(true);
+    expect(s.doc()!.items).toHaveLength(1);
+    await flush();
+    expect(s.doc()!.items.at(-1)).toMatchObject({ nodeId: 'f', kind: 'poi', ref: '7', name: 'ポンプ' });
+    expect(s.lastIntake()?.name).toBe('ポンプ');
+    expect(s.doc()!.expanded).toContain('f');
+    // c. 名前が分からなければ種類の名前で入れる。
+    s.pickClick('measure', 'y');
+    await flush();
+    expect(s.doc()!.items.at(-1)).toMatchObject({ kind: 'measure', ref: 'y', name: 'project.kind.measure' });
+    // d. すでに入っているものは入れず、入っている道筋を示し、入れた知らせは前のまま。
+    const last = s.lastIntake();
+    s.pickClick('measure', 'x');
+    await flush();
+    expect(s.doc()!.items.filter((i) => 'ref' in i && i.ref === 'x')).toHaveLength(1);
+    expect(s.already()).toEqual({ name: '距離 X', path: 'P / G' });
+    expect(s.lastIntake()).toEqual(last);
+    expect(s.picking()).toBe(true);
+  });
+
+  it('UT-8732 同じクリックで来た拾いは 1 件だけ入れ、POI → 計測 → 3D モデルの順に採る', async () => {
+    const { s } = make(base());
+    await s.siteChanged(1, 7);
+    s.setIntake('f');
+    s.setPicking(true);
+    s.pickClick('model3d', 'm1');
+    s.pickClick('measure', 'x');
+    s.pickClick('poi', '7');
+    await flush();
+    expect(s.doc()!.items.map((i) => `${i.kind}:${'ref' in i ? i.ref : ''}`)).toEqual(['poi:7']);
+    s.pickClick('model3d', 'm1');
+    s.pickClick('measure', 'x');
+    await flush();
+    expect(s.doc()!.items.map((i) => `${i.kind}:${'ref' in i ? i.ref : ''}`)).toEqual(['poi:7', 'measure:x']);
+    s.pickClick('model3d', 'm1');
+    await flush();
+    expect(s.doc()!.items.map((i) => `${i.kind}:${'ref' in i ? i.ref : ''}`)).toEqual(['poi:7', 'measure:x', 'model3d:m1']);
+  });
+
+  it('UT-8733 拾うモードは取り込み先の解除・取り込み先のノードの削除・サイトの切り替え・setPicking(false) で抜け、抜けるとまだ決めていない拾いを捨てる', async () => {
+    const { s } = make(base());
+    await s.siteChanged(1, 7);
+    const enter = (node: string) => {
+      s.setIntake(node);
+      s.setPicking(true);
+      expect(s.picking()).toBe(true);
+    };
+    enter('f');
+    s.setIntake(null);
+    expect(s.picking()).toBe(false);
+    enter('f');
+    s.removeNode('f');
+    expect(s.picking()).toBe(false);
+    enter('g');
+    // 別のノードを取り込み先にしてもモードは続く。
+    s.setIntake('p');
+    expect(s.picking()).toBe(true);
+    s.pickClick('poi', '7');
+    s.setPicking(false);
+    await flush();
+    expect(s.doc()!.items).toHaveLength(0);
+    enter('g');
+    await s.siteChanged(1, 7);
+    expect(s.picking()).toBe(false);
   });
 });

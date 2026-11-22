@@ -1,4 +1,4 @@
-// 簡易物理の接地の除外範囲と控え・当たったまま始まるドラッグ(機能試験 FT-4797・FT-4799・FT-4840〜FT-4843、test-functional/model-physics-support.yml。共通の手順は test-functional.md §2.19)。
+// 簡易物理の接地の除外範囲と控え・当たったまま始まるドラッグ・離した後の箱の縁の判定(機能試験 FT-4797・FT-4799・FT-4840〜FT-4843・FT-4886、test-functional/model-physics-support.yml。共通の手順は test-functional.md §2.19)。
 // 各ケースは手順 PH から始めて自己完結させる(1 ケース 1 test、題に ID を名乗る)。
 // 見本の部屋はドールハウス棟(面はサイト座標で −x 50・+x 62・−y 60・+y 68・床 0)と足元棟(同じ部屋に床のばらつき・ケーブル・壁際のケーブル・出っ張りなどを足す。§2.13)。補助は physics-helpers.ts。
 import { expect, test } from '@playwright/test';
@@ -134,16 +134,29 @@ test('FT-4840 壁にめり込んだ立方体は、壁へ押してもめり込み
   await expectKind(a, 'hit');
   await selectMove(a, 'box-a');
   let before: P3 | null = null;
-  await dragHandleTo(a, 'box-a', 'xy', [pa.x + 0.3, 69, pa.z], { beforeUp: async () => void (before = await positionOf(a, 'box-a')) });
+  let jPush = '';
+  await dragHandleTo(a, 'box-a', 'xy', [pa.x + 0.3, 69, pa.z], {
+    beforeUp: async () => {
+      before = await positionOf(a, 'box-a');
+      jPush = (await judgeJ(a)).kind;
+    },
+  });
   const after = await positionOf(a, 'box-a');
-  console.log(`FT-4840 壁へ押す 離す前 ${JSON.stringify(before)} 離した後 ${JSON.stringify(after)}`);
+  console.log(`FT-4840 壁へ押す 離す前 ${JSON.stringify(before)} J=${jPush} 離した後 ${JSON.stringify(after)}`);
+  // 止めた移動は当たりを出す(機能設計 §65.8)。
+  expect(jPush).toBe('hit');
   for (const [label, p] of [['離す前', before!], ['離した後', after]] as const) {
     atMost(p.y, pa.y + 0.001, `${label} y`);
     near(p.x, pa.x, 0.002, `${label} x`);
     atMost(p.z, pa.z + 0.002, `${label} z`);
   }
-  await dragHandleTo(a, 'box-a', 'x', [pa.x - 1, pa.y, pa.z]);
+  let jAlong = '';
+  await dragHandleTo(a, 'box-a', 'x', [pa.x - 1, pa.y, pa.z], { beforeUp: async () => void (jAlong = (await judgeJ(a)).kind) });
   const along = await positionOf(a, 'box-a');
+  // 当たったまま始まった移動で、当たりが悪くならない向きへ動けたときは当たりを出さない(離す前・離した後とも。機能設計 §65.8)。
+  console.log(`FT-4840 沿う 離す前 J=${jAlong} 離した後 ${JSON.stringify(along)} J=${JSON.stringify(await judgeJ(a))}`);
+  expect(jAlong).toBe('');
+  await expectKind(a, '');
   near(along.x, pa.x - 1, 0.05, '沿う x');
   atMost(along.y, pa.y + 0.001, '沿う y');
   atMost(along.z, pa.z + 0.002, '沿う z');
@@ -227,4 +240,30 @@ test('FT-4843 壁にクリアランスより近く当たったまま置かれた
   near(before!.x, pa.x, 0.003, '離す前 x');
   near(before!.y, pa.y, 0.003, '離す前 y');
   near(bottom(after), 0.02, 0.005, '離した後の底');
+});
+
+/** x 53〜59 の箱(索引の範囲はその 0.2 m 外の 59.2 まで)。範囲の縁の近くの床に立方体を置ける。 */
+const EDGE_BOX: CropBox3 = { center: [56, 64, 1.5], size: [6, 8, 3], yaw: 0 };
+
+test('FT-4886 箱の縁の近くで回して縁で止めた立方体は、離した後も落とし直しで位置が変わらなければ「箱の縁で止めました」のまま', async () => {
+  const a = await start('FT-4886', ROOM, EDGE_BOX);
+  await placeShape(a, 'box-e', 'c1', 58.6, 64);
+  const p0 = await positionOf(a, 'box-e');
+  console.log(`FT-4886 置いた位置 ${JSON.stringify(p0)} J=${JSON.stringify(await judgeJ(a))}`);
+  near(bottom(p0), 0.02, 0.005, '置いた底');
+  await expectKind(a, '');
+  await rotateMode(a, 'box-e');
+  let jBefore = '';
+  await dragRing(a, 'rz', 30, { beforeUp: async () => void (jBefore = (await judgeJ(a)).kind) });
+  const q = await quaternionOf(a, 'box-e');
+  const p1 = await positionOf(a, 'box-e');
+  console.log(`FT-4886 回した 離す前 J=${jBefore} 離した後 q=${JSON.stringify(q)} p=${JSON.stringify(p1)} 角 ${zAngleDeg(q)}° J=${JSON.stringify(await judgeJ(a))}`);
+  expect(jBefore).toBe('edge');
+  expect(zAngleDeg(q)).toBeLessThan(29);
+  near(p1.x, p0.x, 0.002, '離した後 x');
+  near(p1.y, p0.y, 0.002, '離した後 y');
+  near(bottom(p1), 0.02, 0.005, '離した後の底');
+  // 離した後の落とし直しで位置が変わらないので、縁の判定を保つ(機能設計 §65.8)。
+  await a.page.waitForTimeout(500);
+  expect((await judgeJ(a)).kind).toBe('edge');
 });

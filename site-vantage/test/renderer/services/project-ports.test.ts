@@ -6,12 +6,12 @@ import { type ProjectPortDeps, projectActions, projectSources, savedViewMpp } fr
 
 function make() {
   const calls: string[] = [];
-  const state = { selectedId: null as string | null, poi: 'loading', list: 'loading', loaded: false, pano: 'cloud', projection: 'perspective' as 'perspective' | 'ortho', nav: 'firstPerson' as 'firstPerson' | 'orbit', instance: 'i' as string | null };
+  const state = { selectedId: null as string | null, poi: 'loading', list: 'loading', loaded: false, pano: 'cloud', projection: 'perspective' as 'perspective' | 'ortho', nav: 'firstPerson' as 'firstPerson' | 'orbit', instance: 'i' as string | null, presets: 'loading', quick: true };
   let records = [{ id: 'v1', name: '体積 A' }];
   const look = { navigator: { camera: { position: [1, 2, 3] as const, yaw: 30, pitch: -10, fov: 60, orthoMpp: 0.05 } as { position: readonly [number, number, number]; yaw: number; pitch: number; fov: number; orthoMpp?: number } | null }, viewSize: () => ({ width: 800, height: 400 }), setLook: vi.fn((cam: unknown) => void calls.push(`setLook:${JSON.stringify(cam)}`)) };
   const sites: SiteView[] = [{ id: 7, name: 'S7', description: null } as unknown as SiteView, { id: 8, name: 'S8', description: null } as unknown as SiteView];
   const d: ProjectPortDeps = {
-    poi: { state: () => state.poi, rows: () => [{ id: 2, title: 'b' }, { id: 1, title: 'a' }], shownPois: () => [{ id: 1 }], open: (id) => void calls.push(`poi:${id}`) },
+    poi: { state: () => state.poi, rows: () => [{ id: 2, title: 'b' }, { id: 1, title: 'a' }], open: (id) => void calls.push(`poi:${id}`) },
     scene: { rows: () => [{ id: 'm1', visible: true, working: { title: 'モデル' } }, { id: 'm2', visible: false, working: { title: '隠す' } }], selectedId: () => state.selectedId, select: (id) => void calls.push(`scene:${id}`) },
     catalog: { listState: () => state.list },
     measure: { measurements: () => [{ id: 'x', name: '距離', visible: true }, { id: 'y', name: '高さ', visible: false }], loaded: () => state.loaded, select: (id) => void calls.push(`measure.select:${id}`), fit: (id) => void calls.push(`measure.fit:${id}`) },
@@ -24,6 +24,12 @@ function make() {
       openRecord: async (item: never) => void calls.push(`volume.open:${(item as { id: string }).id}`),
     },
     hide: { volumes: () => [{ id: 'h2', name: 'ろ', enabled: false }, { id: 'h1', name: 'い', enabled: true }], focus: (id) => void calls.push(`hide.focus:${id}`) },
+    viewPreset: {
+      presets: () => [{ id: 'vp2', name: 'ビュー B' }, { id: 'vp1', name: 'ビュー A' }],
+      state: () => state.presets,
+      restore: async (id) => void calls.push(`preset.restore:${id}`),
+      saveQuick: async () => (state.quick ? { id: 'vp9', name: 'ビュー Q', extra: 1 } : null),
+    },
     settings: {
       settings: () => ({ projection: state.projection }),
       patch: async (p) => {
@@ -42,15 +48,13 @@ function make() {
 }
 
 describe('project-ports', () => {
-  it('UT-6935 projectSources は候補・名前・既知の集合を返し、表示中だけと読み終わる前を守る', () => {
+  it('UT-6935 projectSources は候補・名前・既知の集合を返し、読み終わる前を守る', () => {
     const { d, state } = make();
     const s = projectSources(d);
-    expect(s.candidates('poi', false)).toEqual([{ ref: '1', name: 'a' }, { ref: '2', name: 'b' }]);
-    expect(s.candidates('poi', true)).toEqual([{ ref: '1', name: 'a' }]);
-    expect(s.candidates('model3d', true)).toEqual([{ ref: 'm1', name: 'モデル' }]);
-    expect(s.candidates('measure', true)).toEqual([{ ref: 'x', name: '距離' }]);
-    expect(s.candidates('volume', false)).toEqual([{ ref: 'v1', name: '体積 A' }]);
-    expect(s.candidates('volume', true)).toEqual([]);
+    expect(s.candidates('poi')).toEqual([{ ref: '1', name: 'a' }, { ref: '2', name: 'b' }]);
+    expect(s.candidates('model3d')).toEqual([{ ref: 'm1', name: 'モデル' }, { ref: 'm2', name: '隠す' }]);
+    expect(s.candidates('measure')).toEqual([{ ref: 'x', name: '距離' }, { ref: 'y', name: '高さ' }]);
+    expect(s.candidates('volume')).toEqual([{ ref: 'v1', name: '体積 A' }]);
     expect(s.nameOf('poi', '2')).toBe('b');
     expect(s.nameOf('model3d', 'm2')).toBe('隠す');
     expect(s.nameOf('measure', 'none')).toBeNull();
@@ -66,39 +70,34 @@ describe('project-ports', () => {
     expect(s.known('volume')).toBeNull();
   });
 
-  it('UT-6936 projectActions.open は POI を開き、モデル・計測・体積は右パネルの区画を出して選び、体積は無ければ読み直す', async () => {
+  it('UT-6936 projectActions.open は POI を開き、モデル・計測・体積は右パネルの区画を出して選び、体積は無ければ読み直し、ビュープリセットは右パネルを替えずに再現する', async () => {
     const { d, calls } = make();
     const a = projectActions(d);
     await a.open('poi', '12');
     await a.open('model3d', 'm1');
     await a.open('measure', 'x');
     await a.open('volume', 'v2');
+    await a.open('viewPreset', 'vp1');
     const right = (section: string) => `patch:${JSON.stringify({ panels: { right: { open: true, section } } })}`;
-    expect(calls).toEqual(['poi:12', right('models'), 'scene:m1', right('measure'), 'measure.select:x', 'measure.fit:x', right('volume'), 'volume.loadList', 'volume.open:v2']);
+    expect(calls).toEqual(['poi:12', right('models'), 'scene:m1', right('measure'), 'measure.select:x', 'measure.fit:x', right('volume'), 'volume.loadList', 'volume.open:v2', 'preset.restore:vp1']);
   });
 
-  it('UT-6945 領域削除の候補はサイトの立体(画面から拾うは入っている立体だけ)で、開くと右パネルのスペースクリアの区画を出して focus する', async () => {
+  it('UT-6945 領域削除の候補はサイトの立体(除去の入切によらない)で、開くと右パネルのスペースクリアの区画を出して focus する', async () => {
     const { d, calls } = make();
     const s = projectSources(d);
-    expect(s.candidates('hideVolume', false)).toEqual([{ ref: 'h1', name: 'い' }, { ref: 'h2', name: 'ろ' }]);
-    expect(s.candidates('hideVolume', true)).toEqual([{ ref: 'h1', name: 'い' }]);
+    expect(s.candidates('hideVolume')).toEqual([{ ref: 'h1', name: 'い' }, { ref: 'h2', name: 'ろ' }]);
     expect(s.known('hideVolume')).toBeNull();
     await projectActions(d).open('hideVolume', 'h2');
     expect(calls).toEqual([`patch:${JSON.stringify({ panels: { right: { open: true, section: 'hideVolume' } } })}`, 'hide.focus:h2']);
   });
 
-  it('UT-6937 currentView と goToView', async () => {
-    const { d, calls, state, look } = make();
+  it('UT-6937 saveView はビュープリセットの saveQuick の ID と名前だけを返し(保存できなければ null)、goToView は前の版の視点のアイテムを開く', async () => {
+    const { d, calls, state } = make();
     const a = projectActions(d);
-    expect(a.currentView()).toEqual({ position: [1, 2, 3], yaw: 30, pitch: -10, fov: 60, projection: 'perspective', nav: 'firstPerson' });
+    expect(await a.saveView()).toEqual({ id: 'vp9', name: 'ビュー Q' });
+    state.quick = false;
+    expect(await a.saveView()).toBeNull();
     state.projection = 'ortho';
-    state.nav = 'orbit';
-    expect(a.currentView()).toEqual({ position: [1, 2, 3], yaw: 30, pitch: -10, fov: 60, orthoMpp: 0.05, projection: 'ortho', nav: 'orbit' });
-    state.pano = 'pano';
-    expect(a.currentView()).toBeNull();
-    state.pano = 'cloud';
-    look.navigator.camera = null;
-    expect(a.currentView()).toBeNull();
     const v: SavedView = { position: [4, 5, 6], yaw: 1, pitch: 2, fov: 50, projection: 'perspective', nav: 'firstPerson' };
     state.pano = 'pano';
     calls.length = 0;

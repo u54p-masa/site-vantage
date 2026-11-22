@@ -41,8 +41,8 @@ export const PHYSICS_CONTACTS_MAX = 64;
 /** 当たっているモデルの上掛け(色の正は機能設計 §65.8)。 */
 export const PHYSICS_HIT_COLOR = 0xff0000;
 export const PHYSICS_HIT_OPACITY = 0.35;
-/** 判定なしのモデルの上掛け。 */
-export const PHYSICS_OUTSIDE_COLOR = 0x808080;
+/** 判定なしのモデルの上掛け(明るい灰。#808080 では周りの点群と明度が離れない)。 */
+export const PHYSICS_OUTSIDE_COLOR = 0xe0e0e0;
 export const PHYSICS_OUTSIDE_OPACITY = 0.35;
 /** 接触点(§61.7 の赤い点と見分ける)。 */
 export const PHYSICS_CONTACT_COLOR = 0xff8c00;

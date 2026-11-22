@@ -12,10 +12,11 @@ export const NOTICE_PROJECT_LOAD = `${APP_TARGET_PREFIX}project-load`;
 export const NOTICE_PROJECT_OPEN = `${APP_TARGET_PREFIX}project-open`;
 
 /** アイテムを足すダイアログの候補の種類(関連プロジェクトは別に引く)。 */
-export type CandidateKind = 'poi' | 'model3d' | 'hideVolume' | 'measure' | 'volume';
-export const CANDIDATE_KINDS: readonly CandidateKind[] = ['poi', 'model3d', 'hideVolume', 'measure', 'volume'];
-/** 画面から拾うの候補の種類(機能設計 §63.6)。 */
-export const PICK_KINDS: readonly CandidateKind[] = ['poi', 'model3d', 'measure'];
+export type CandidateKind = 'poi' | 'model3d' | 'hideVolume' | 'viewPreset' | 'measure' | 'volume';
+export const CANDIDATE_KINDS: readonly CandidateKind[] = ['poi', 'model3d', 'hideVolume', 'viewPreset', 'measure', 'volume'];
+/** 画面から拾う種類。並びは 1 回のクリックで重なったときに採る順(機能設計 §63.6.1・詳細設計 §63.5.2)。 */
+export type PickKind = 'poi' | 'measure' | 'model3d';
+export const PICK_ORDER: readonly PickKind[] = ['poi', 'measure', 'model3d'];
 
 export interface Candidate {
   readonly ref: string;
@@ -24,7 +25,7 @@ export interface Candidate {
 
 /** 他の機能の一覧の口(詳細設計 §63.6)。signal を読むので computed から呼べる。 */
 export interface ProjectSources {
-  candidates(kind: CandidateKind, shownOnly: boolean): readonly Candidate[];
+  candidates(kind: CandidateKind): readonly Candidate[];
   /** 今の実体の名前(無い・分からなければ null)。 */
   nameOf(kind: RefItemKind, ref: string): string | null;
   /** 読み終えた一覧の ID の集合(読み終わる前・判定しない種類は null)。 */
@@ -36,7 +37,9 @@ export interface ProjectSources {
 /** 他の機能の操作の口(詳細設計 §63.6)。 */
 export interface ProjectActions {
   open(kind: RefItemKind, ref: string): void | Promise<void>;
-  currentView(): SavedView | null;
+  /** 今のビューをビュープリセットとして保存する(「今の視点を足す」。機能設計 §63.3.2)。保存できなければ null。 */
+  saveView(): Promise<{ readonly id: string; readonly name: string } | null>;
+  /** 前の版の視点のアイテムを開く(機能設計 §63.4)。 */
   goToView(view: SavedView): Promise<void>;
   /** そのサイトを開き始める。開けないなら偽。 */
   openSite(link: RelatedLink): Promise<boolean>;
@@ -77,6 +80,8 @@ export class ProjectService {
   #poiBase: Set<number> | null = null;
   /** 直前に見た 3D モデルの選択(選択が外れたときに「外れる前のモデル」を知るため。詳細設計 §63.5.1)。 */
   #model: string | null = null;
+  /** 同じクリックで来た拾い(まだ決めていない。詳細設計 §63.5.2)。 */
+  #pickBatch: { readonly kind: PickKind; readonly ref: string }[] | null = null;
 
   readonly doc = signal<ProjectDoc | null>(null);
   readonly state = signal<ProjectState>('closed');
@@ -87,6 +92,8 @@ export class ProjectService {
   readonly lastIntake = signal<{ readonly itemId: string; readonly name: string } | null>(null);
   /** 「すでに入っています」の知らせ(区画に出す)。 */
   readonly already = signal<{ readonly name: string; readonly path: string } | null>(null);
+  /** 画面から拾うモード(機能設計 §63.6.1)。取り込み先があるあいだだけ真になる。 */
+  readonly picking = signal(false);
 
   readonly projects = computed(() => {
     const d = this.doc();
@@ -120,6 +127,7 @@ export class ProjectService {
     this.selectedRow.set(null);
     this.lastIntake.set(null);
     this.already.set(null);
+    this.setPicking(false);
     if (handle === null) {
       this.state.set('closed');
       return;
@@ -172,6 +180,7 @@ export class ProjectService {
       }
     }
     this.doc.set(next);
+    if (next.intakeId === null) this.setPicking(false);
     const sel = this.selectedRow();
     if (sel !== null && !next.nodes.some((n) => n.id === sel) && !next.items.some((i) => i.id === sel)) {
       // 選んだ行が消えた: 展開を変えず、表示中の選択中のモデルの行があればそれを選ぶ(見せる要求は出さない)。
@@ -357,19 +366,19 @@ export class ProjectService {
     return { added: r.added.length, already };
   }
 
-  /** 実体の ID で指すアイテムを足す(アイテムを足すダイアログ・画面から拾う)。 */
+  /** 実体の ID で指すアイテムを足す(アイテムを足すダイアログ)。 */
   addRefs(nodeId: string, kind: RefItemKind, refs: readonly Candidate[]): AddOutcome {
     const now = this.#deps.now();
     return this.#items(nodeId, refs.map((c) => ({ id: this.#deps.newId(), nodeId, kind, ref: c.ref, name: this.#name(c.name, kind), createdAt: now })));
   }
 
-  /** 今の視点を「視点 N」で足す(視点が無ければ何もしない)。 */
-  addViewpoint(nodeId: string): boolean {
-    const d = this.doc();
-    const view = this.#deps.actions.currentView();
-    if (d === null || view === null) return false;
-    const name = tree.defaultName(this.#deps.t('project.defaultView'), d.items.filter((i) => i.kind === 'viewpoint').length);
-    return this.#items(nodeId, [{ id: this.#deps.newId(), nodeId, kind: 'viewpoint', name, view, createdAt: this.#deps.now() }]).added > 0;
+  /** 今のビューをビュープリセットとして保存し、そのビュープリセットのアイテムを足す(機能設計 §63.3.2)。保存できない・その間にサイトが替わったら偽。 */
+  async addViewpoint(nodeId: string): Promise<boolean> {
+    const generation = this.#generation;
+    if (this.doc() === null) return false;
+    const saved = await this.#deps.actions.saveView();
+    if (saved === null || generation !== this.#generation || this.doc() === null) return false;
+    return this.addRefs(nodeId, 'viewPreset', [{ ref: saved.id, name: saved.name }]).added > 0;
   }
 
   addRelated(nodeId: string, link: RelatedLink, name: string): AddOutcome {
@@ -392,6 +401,40 @@ export class ProjectService {
     if (r.added.length === 0) return;
     this.#apply(tree.expandTo(r.doc, d.intakeId));
     this.lastIntake.set({ itemId: item.id, name: item.name });
+  }
+
+  // ---- 画面から拾う(機能設計 §63.6.1・詳細設計 §63.5.2) ----
+
+  /** 拾うモードに入る・抜ける。取り込み先が無ければ入らない。抜けるとまだ決めていない拾いを捨てる。 */
+  setPicking(on: boolean): void {
+    const d = this.doc();
+    this.picking.set(on && d !== null && d.intakeId !== null);
+    if (!this.picking()) this.#pickBatch = null;
+  }
+
+  /**
+   * 画面のクリックで当たったものを拾う。拾うモードでなければ偽を返し、呼び手は今の動作を続ける。拾うモードなら真を返し(呼び手は選ばない)、
+   * 同じクリックで来た拾いをマイクロタスクの後にまとめて、PICK_ORDER の先の 1 件だけを取り込み先へ入れる。
+   */
+  pickClick(kind: PickKind, ref: string): boolean {
+    if (!this.picking()) return false;
+    if (this.#pickBatch === null) {
+      this.#pickBatch = [];
+      queueMicrotask(() => this.#resolvePick());
+    }
+    this.#pickBatch.push({ kind, ref });
+    return true;
+  }
+
+  #resolvePick(): void {
+    const batch = this.#pickBatch;
+    this.#pickBatch = null;
+    const d = this.doc();
+    if (batch === null || batch.length === 0 || !this.picking() || d === null || d.intakeId === null) return;
+    const rank = (k: PickKind): number => PICK_ORDER.indexOf(k);
+    const pick = batch.reduce((a, b) => (rank(b.kind) < rank(a.kind) ? b : a));
+    const item: ProjectItem = { id: this.#deps.newId(), nodeId: d.intakeId, kind: pick.kind, ref: pick.ref, name: this.#name(this.#deps.sources.nameOf(pick.kind, pick.ref) ?? '', pick.kind), createdAt: this.#deps.now() };
+    if (this.#items(d.intakeId, [item]).added > 0) this.lastIntake.set({ itemId: item.id, name: item.name });
   }
 
   /** POI の一覧の写し: 世代の最初は基準にするだけ、後は増えた ID を取り込む。 */
@@ -459,8 +502,8 @@ export class ProjectService {
   }
 
   /** アイテムを足すダイアログの候補(機能設計 §63.6)。 */
-  candidates(kind: CandidateKind, shownOnly: boolean): readonly Candidate[] {
-    return this.#deps.sources.candidates(kind, shownOnly);
+  candidates(kind: CandidateKind): readonly Candidate[] {
+    return this.#deps.sources.candidates(kind);
   }
 
   /** 選択中のインスタンス ID(関連プロジェクトのリンクに使う)。 */

@@ -5,7 +5,7 @@
 cases:
   - id: UT-3000
     type: blackbox
-    title: "isRightSection は 10 の区画の ID だけを受け、既定の区画は poi"
+    title: "isRightSection は 11 の区画の ID だけを受け、既定の区画は poi"
     origin: agent
     status: active
     priority: high
@@ -14,7 +14,7 @@ cases:
     spec_file: site-vantage/test/shared/right-sections.test.ts
     implemented: true
     input: "RIGHT_SECTIONS の各値・'view'・'tabs'・''・'Settings'・'site'・'display'・'clip'・1・null・undefined・{}"
-    expected: "RIGHT_SECTIONS の 10 個だけ真(settings は 2026-11-05 に、site は 2026-11-06 に、display と clip は 2026-11-07 に除き、hideVolume を 2026-11-07 に足した。detailed-design.md §57.1・§22.2・§62.10)。RIGHT_SECTIONS は詳細設計 §22.2 の順で、DEFAULT_RIGHT_SECTION は上段の先頭の poi"
+    expected: "RIGHT_SECTIONS の 11 個だけ真(hideVolume の後ろに viewPreset。detailed-design.md §57.1・§22.2・§62.10・§70.1)。RIGHT_SECTIONS は詳細設計 §22.2 の順で、DEFAULT_RIGHT_SECTION は上段の先頭の poi"
     note: "2026-11-07: 断面の区画(clip)を除いて 10 区画・4 つのまとまりにした(詳細設計 §22.2・§22.3)"
 
   - id: UT-3001
@@ -85,7 +85,7 @@ cases:
 
   - id: UT-3012
     type: blackbox
-    title: "topItems は上段の 10 区画を 4 つのまとまりの順に並べ、2 つ目以降のまとまりの先頭に区切りを付ける"
+    title: "topItems は上段の 11 区画を 4 つのまとまりの順に並べ、2 つ目以降のまとまりの先頭に区切りを付ける"
     origin: agent
     status: active
     priority: high
@@ -94,7 +94,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "topItems(空の集合)"
-    expected: "ID の列が poi・measure・volume・models・library・hideVolume・aiLabel・plate・mesh・bim で、divider が真なのは measure・models・aiLabel だけ"
+    expected: "ID の列が poi・measure・volume・models・library・hideVolume・viewPreset・aiLabel・plate・mesh・bim で、divider が真なのは measure・models・aiLabel だけ"
     note: "2026-11-07: 断面の区画(clip)を除いて 10 区画・4 つのまとまりにした(詳細設計 §22.2・§22.3)"
 
   - id: UT-3013
@@ -108,7 +108,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "a. {plate, mesh} b. {poi} c. {aiLabel, plate, mesh, bim}"
-    expected: "a. 8 件で区切りは measure・models・aiLabel、bim は偽 b. 9 件で先頭の measure の divider が偽、models・aiLabel が真 c. 6 件で区切りは measure・models の 2 本"
+    expected: "a. 9 件で区切りは measure・models・aiLabel、bim は偽 b. 10 件で先頭の measure の divider が偽、models・aiLabel が真 c. 7 件で区切りは measure・models の 2 本"
     note: "2026-11-07: 断面の区画(clip)を除いて 10 区画・4 つのまとまりにした(詳細設計 §22.2・§22.3)"
 
   - id: UT-3014
@@ -121,8 +121,8 @@ cases:
     design_ref: "detailed-design.md §22.3、functional-design.md §21.8"
     spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
-    input: "既定の 10 件(高さの和 427 px)で available を 427・426・80・79・0・−5・NaN・Infinity"
-    expected: "描く数 / 畳む数が 427: 10 / 0、426: 8 / 2(「⋯」40 + 先頭 8 件 347 = 387 ≤ 426、9 件目で 427 > 426)、80: 1 / 9、79: 0 / 10、0・−5・NaN: 0 / 10、Infinity: 10 / 0"
+    input: "既定の 11 件(高さの和 467 px)で available を 467・466・80・79・0・−5・NaN・Infinity"
+    expected: "描く数 / 畳む数が 467: 11 / 0、466: 9 / 2(「⋯」40 + 先頭 9 件 387 = 427 ≤ 466、10 件目で 467 > 466)、80: 1 / 10、79: 0 / 11、0・−5・NaN: 0 / 11、Infinity: 11 / 0"
     note: "2026-11-07: 断面の区画(clip)を除いて 10 区画・4 つのまとまりにした(詳細設計 §22.2・§22.3)"
 
   - id: UT-3015

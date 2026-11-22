@@ -379,6 +379,14 @@ export class CropService {
     this.#put(this.#view?.initialCropBox() ?? cropBoxFromBounds(bounds));
   }
 
+  /** 箱を置いて保存する(ビュープリセットの再現。詳細設計 §70.6)。クロップ中でなければ入れる。サイトを開いていなければ偽。 */
+  restore(box: CropBox): boolean {
+    if (this.#site() === null) return false;
+    if (!this.active()) this.#edit.set(true);
+    this.#put(box);
+    return true;
+  }
+
   /** 箱の編集の入切。クロップ中でなければ何もしない。保存しない。 */
   setEdit(on: boolean): void {
     if (!this.active()) return;

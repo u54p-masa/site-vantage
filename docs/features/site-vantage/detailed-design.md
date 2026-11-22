@@ -55,14 +55,15 @@ updated: 2026-11-22
 | 59. トップバーの利用者名とユーザーメニュー | [detailed-design/top-bar.md](detailed-design/top-bar.md) |
 | 60. ビューの固定(トップ・ボトム・サイド・バード) | [detailed-design/view-lock.md](detailed-design/view-lock.md) |
 | 61. 3D モデルと点群の干渉チェック | [detailed-design/model-collision.md](detailed-design/model-collision.md) |
-| 62. スペースクリア(立体の中の点群を描かない) | [detailed-design/hide-volume.md](detailed-design/hide-volume.md)(〜§62.14)・[detailed-design/hide-volume-session.md](detailed-design/hide-volume-session.md)(§62.15〜§62.23)・[detailed-design/hide-volume-fill.md](detailed-design/hide-volume-fill.md)(§62.24)・[detailed-design/hide-volume-orientation.md](detailed-design/hide-volume-orientation.md)(§62.25)・[detailed-design/hide-volume-point-display.md](detailed-design/hide-volume-point-display.md)(§62.26) |
+| 62. スペースクリア(立体の中の点群を描かない) | [detailed-design/hide-volume.md](detailed-design/hide-volume.md)(〜§62.14)・[detailed-design/hide-volume-session.md](detailed-design/hide-volume-session.md)(§62.15〜§62.23)・[detailed-design/hide-volume-fill.md](detailed-design/hide-volume-fill.md)(§62.24)・[detailed-design/hide-volume-orientation.md](detailed-design/hide-volume-orientation.md)(§62.25)・[detailed-design/hide-volume-point-display.md](detailed-design/hide-volume-point-display.md)(§62.26)・[detailed-design/hide-volume-map.md](detailed-design/hide-volume-map.md)(§62.27) |
 | 63. プロジェクトエクスプローラー | [detailed-design/project-explorer.md](detailed-design/project-explorer.md) |
 | 64. 3D モデルの操作パネルの切り離し | [detailed-design/model3d-floating.md](detailed-design/model3d-floating.md) |
-| 65. 3D モデルの簡易物理 | [detailed-design/model-physics.md](detailed-design/model-physics.md)(§65〜§65.2・§65.6〜§65.13・§65.16〜§65.19)・[detailed-design/model-physics-index.md](detailed-design/model-physics-index.md)(§65.3〜§65.5)・[detailed-design/model-physics-ui.md](detailed-design/model-physics-ui.md)(§65.14〜§65.15)・[detailed-design/model-physics-ground.md](detailed-design/model-physics-ground.md)(§65.20〜§65.23) |
+| 65. 3D モデルの簡易物理 | [detailed-design/model-physics.md](detailed-design/model-physics.md)(§65〜§65.2・§65.6〜§65.13・§65.16〜§65.19)・[detailed-design/model-physics-index.md](detailed-design/model-physics-index.md)(§65.3〜§65.5)・[detailed-design/model-physics-ui.md](detailed-design/model-physics-ui.md)(§65.14〜§65.15・§65.24)・[detailed-design/model-physics-ground.md](detailed-design/model-physics-ground.md)(§65.20〜§65.23) |
 | 66. Python の環境(共通の作り方) | [detailed-design/python-env.md](detailed-design/python-env.md) |
 | 67. CAD 変換の部品(STEP・IGES・BREP のネイティブ変換) | [detailed-design/cad-convert.md](detailed-design/cad-convert.md) |
 | 68. パノラマの画質調整と切り替えの設定の副ボタン | [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) |
 | 69. 3D 表示で描く多角形・矩形の立体 | [detailed-design/model3d-draw.md](detailed-design/model3d-draw.md) |
+| 70. ビュープリセット | [detailed-design/view-preset.md](detailed-design/view-preset.md) |
 
 ## 1. ファイル構成設計
 

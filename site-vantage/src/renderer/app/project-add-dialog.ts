@@ -1,10 +1,10 @@
-// アイテムを足すダイアログと画面から拾う(詳細設計 §63.7、機能設計 §63.6・§63.7)。種類のタブ・名前の絞り込み・未所属だけ・候補のチェックで、選んだものをまとめて入れる。
-// 画面から拾うは表示中の POI・3D モデル・計測だけを候補にする。関連プロジェクトは同じインスタンスの他のサイトの保存から選ぶ。
+// アイテムを足すダイアログ(詳細設計 §63.7、機能設計 §63.6・§63.7)。種類のタブ・名前の絞り込み・未所属だけ・候補のチェックで、選んだものをまとめて入れる。
+// 関連プロジェクトは同じインスタンスの他のサイトの保存から選ぶ。画面から拾うはダイアログを使わず、拾うモードで入れる(機能設計 §63.6.1)。
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import type { RefItemKind } from '../../shared/project-api.ts';
 import { refKey } from '../../shared/project-tree.ts';
 import { I18nService } from '../services/i18n.service.ts';
-import { CANDIDATE_KINDS, type CandidateKind, PICK_KINDS, ProjectService } from '../services/project.service.ts';
+import { CANDIDATE_KINDS, type CandidateKind, ProjectService } from '../services/project.service.ts';
 import { SiteService } from '../services/site.service.ts';
 
 type Tab = CandidateKind | 'related';
@@ -90,11 +90,9 @@ export class ProjectAddDialog {
   readonly #projects = inject(ProjectService);
   readonly #site = inject(SiteService);
   readonly nodeId = input.required<string>();
-  /** 画面から拾う(表示中の候補だけ)。 */
-  readonly pick = input(false);
   readonly closed = output<void>();
 
-  protected readonly tabs = computed<readonly Tab[]>(() => (this.pick() ? PICK_KINDS : [...CANDIDATE_KINDS, 'related']));
+  protected readonly tabs = computed<readonly Tab[]>(() => [...CANDIDATE_KINDS, 'related']);
   protected readonly tab = signal<Tab>('poi');
   protected readonly filter = signal('');
   protected readonly unassigned = signal(true);
@@ -102,7 +100,7 @@ export class ProjectAddDialog {
   protected readonly relatedSite = signal<number | null>(null);
   readonly #relatedProjects = signal<readonly { readonly id: string; readonly name: string }[]>([]);
 
-  protected readonly title = computed(() => this.i18n.t(this.pick() ? 'project.dialog.pickTitle' : 'project.dialog.addTitle', { path: this.#projects.pathOf(this.nodeId()) }));
+  protected readonly title = computed(() => this.i18n.t('project.dialog.addTitle', { path: this.#projects.pathOf(this.nodeId()) }));
   protected readonly otherSites = computed(() => this.#site.sites().filter((s) => s.id !== this.#projects.siteId));
 
   readonly #rows = computed<readonly Row[]>(() => {
@@ -118,7 +116,7 @@ export class ProjectAddDialog {
         return { key, ref: p.id, projectId: p.id, name: this.i18n.t('project.dialog.relatedName', { site: siteName, project: p.name }), place: this.#projects.placeOf(key) };
       });
     }
-    return this.#projects.candidates(tab, this.pick()).map((c) => {
+    return this.#projects.candidates(tab).map((c) => {
       const key = refKey(tab, c.ref);
       return { key, ref: c.ref, name: c.name, place: this.#projects.placeOf(key) };
     });

@@ -1390,19 +1390,19 @@ results:
   UT-6927: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
   UT-6928: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
   UT-6929: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
-  UT-6930: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
+  UT-6930: {status: pass, date: '2026-11-22', note: "vitest(project.service.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)"}
   UT-6931: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-hvlink、ブランチ site-vantage-hvlink)で pass。全体の流しは 420 ファイル中 418 が pass(落ちた bim-ifc-webifc は作業ツリーに inference/tests/out の生成物が無いため、tiled-service UT-2475 は負荷で落ちて単独の再実行で pass。どちらも本タスクと無関係)。領域削除は actions.open へ渡り知らせを出さないことを見た。"}
   UT-6932: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
-  UT-6935: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-hvlink、ブランチ site-vantage-hvlink)で pass。全体の流しは 420 ファイル中 418 が pass(落ちた bim-ifc-webifc は作業ツリーに inference/tests/out の生成物が無いため、tiled-service UT-2475 は負荷で落ちて単独の再実行で pass。どちらも本タスクと無関係)。領域削除の nameOf を足して見た。"}
-  UT-6936: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
-  UT-6937: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
+  UT-6935: {status: pass, date: '2026-11-22', note: "vitest(project-ports.test.ts)で pass(候補から表示中だけの引数を除いた期待で。20261115-site-vantage-project-explorer-click-pick の回)"}
+  UT-6936: {status: pass, date: '2026-11-22', note: "vitest(project-ports.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)"}
+  UT-6937: {status: pass, date: '2026-11-22', note: "vitest(project-ports.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)"}
   UT-6938: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
   UT-6940: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
   UT-6941: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-hvlink、ブランチ site-vantage-hvlink)で pass。全体の流しは 420 ファイル中 418 が pass(落ちた bim-ifc-webifc は作業ツリーに inference/tests/out の生成物が無いため、tiled-service UT-2475 は負荷で落ちて単独の再実行で pass。どちらも本タスクと無関係)。notice の照合から未対応の文言を除いた。"}
   UT-6942: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
   UT-6943: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
   UT-6944: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
-  UT-6945: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-hvlink、ブランチ site-vantage-hvlink)で pass。全体の流しは 420 ファイル中 418 が pass(落ちた bim-ifc-webifc は作業ツリーに inference/tests/out の生成物が無いため、tiled-service UT-2475 は負荷で落ちて単独の再実行で pass。どちらも本タスクと無関係)。"}
+  UT-6945: {status: pass, date: '2026-11-22', note: "vitest(project-ports.test.ts)で pass(領域削除の候補を入切によらず全部にした期待で。20261115-site-vantage-project-explorer-click-pick の回)"}
   UT-6946: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-hvlink、ブランチ site-vantage-hvlink)で pass。全体の流しは 420 ファイル中 418 が pass(落ちた bim-ifc-webifc は作業ツリーに inference/tests/out の生成物が無いため、tiled-service UT-2475 は負荷で落ちて単独の再実行で pass。どちらも本タスクと無関係)。"}
   UT-3200: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 左パネルの節に project(§63)を足した期待値で流した。"}
   UT-3214: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 左パネルの節に project(§63)を足した期待値で流した。"}
@@ -1452,10 +1452,10 @@ results:
   UT-7040: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
   UT-7041: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
   UT-7042: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
-  UT-7043: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
-  UT-7044: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7043: {status: pass, date: '2026-11-22', note: "vitest(model3d-layer.test.ts)で該当 it 5 件すべて pass。b は灰 #e0e0e0 を r・g・b の値で見る(20261115-site-vantage-physics-marks-port の回)"}
+  UT-7044: {status: pass, date: '2026-11-22', note: "vitest(model3d-layer.test.ts)で該当 it 4 件すべて pass。a の色は r・g・b の値で見る(値のまま持つ)(20261115-site-vantage-physics-marks-port の回)"}
   UT-7045: {status: pass, date: '2026-11-22', note: "vitest(physics・model-physics.service・view/model3d、37 ファイル 866 件)で pass。f′(同じ位置へ落とし直した後の数値入力で judge を呼ぶ)を足した。"}
-  UT-7046: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
+  UT-7046: {status: pass, date: '2026-11-22', note: "vitest(model-physics-panel.test.ts)で該当 it 3 件すべて pass。テスト ID に model-physics-collapse・model-physics-drop-down を足し model-physics-direction を外した(20261115-site-vantage-physics-marks-port の回)"}
   UT-7047: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
   UT-7048: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
   UT-7049: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 8 件すべて pass。"}
@@ -1861,7 +1861,7 @@ results:
   UT-W922: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
   UT-W924: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
   UT-7176: {status: pass, date: '2026-11-07', note: "npx vitest run test/renderer/view/model3d/occt-glue-csp.test.ts。4gb.2(-sDYNAMIC_EXECUTION=0)の glue を --disallow-code-generation-from-strings の子の Node で初期化し cube-1m.step の ReadStepFile が通る。4gb.1 では EvalError(20261107-site-vantage-occt-wasm-csp-eval)。"}
-  UT-4349: {status: pass, date: '2026-11-22', note: "vitest(pano-cursor.test.ts)で pass。Escape の分岐の原文の期待に、メニューの次・escape の前に計測の key('Escape') を問う行を足した(20261115-site-vantage-measure-in-panorama の回)。"}
+  UT-4349: {status: pass, date: '2026-11-22', note: "vitest(pano-cursor.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)。vitest(pano-cursor.test.ts)で pass。Escape の分岐の原文の期待に、メニューの次・escape の前に計測の key('Escape') を問う行を足した(20261115-site-vantage-measure-in-panorama の回)。"}
   UT-4353: {status: pass, date: '2026-11-10', note: "vitest で pass(担当の作業ツリーの 17413123b(取り込みは 2a0bd4e2a。site-vantage の HEAD から始めた枝で、取り込みで中身は変わらない)、偽 IVION、SwiftShader、単独。test/renderer 267 ファイル 3,210 件 pass)。"}
   UT-4354: {status: pass, date: '2026-11-10', note: "vitest で pass(担当の作業ツリーの 17413123b(取り込みは 2a0bd4e2a。site-vantage の HEAD から始めた枝で、取り込みで中身は変わらない)、偽 IVION、SwiftShader、単独。test/renderer 267 ファイル 3,210 件 pass)。"}
   UT-4355: {status: pass, date: '2026-11-10', note: "vitest で pass(担当の作業ツリーの 17413123b(取り込みは 2a0bd4e2a。site-vantage の HEAD から始めた枝で、取り込みで中身は変わらない)、偽 IVION、SwiftShader、単独。test/renderer 267 ファイル 3,210 件 pass)。"}
@@ -2013,3 +2013,49 @@ results:
   UT-8853: {status: pass, date: '2026-11-22', note: "vitest(site-view-controller.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-in-panorama の回)"}
   UT-8854: {status: pass, date: '2026-11-22', note: "vitest(site-view-controller.test.ts)で該当 it 1 件すべて pass(1 回目は setInputEnabled の stop を取り違えて cancel に替えていた実装の誤りで fail、直して pass。20261115-site-vantage-measure-in-panorama の回)"}
   UT-7332: {status: pass, date: '2026-11-22', note: "vitest(pano-adjust-sources.test.ts)で pass。Escape の分岐の原文の期待に、メニューの次・escape の前に計測の key('Escape') を問う行を足した(20261115-site-vantage-measure-in-panorama の回)。"}
+  UT-8791: {status: pass, date: '2026-11-22', note: "vitest(physics-marks.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-physics-marks-port の回)"}
+  UT-8792: {status: pass, date: '2026-11-22', note: "vitest(model-physics.service.test.ts)で該当 it 3 件すべて pass。c は sweepMove の戻りを差し替えて見る(今の規則では縁は止めるので free の edge は届かない)(20261115-site-vantage-physics-marks-port の回)"}
+  UT-8793: {status: pass, date: '2026-11-22', note: "vitest(model-physics.service.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-physics-marks-port の回)"}
+  UT-8794: {status: pass, date: '2026-11-22', note: "vitest(model-physics-panel.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-physics-marks-port の回)"}
+  UT-8731: {status: pass, date: '2026-11-22', note: "vitest で pass(20261115-site-vantage-project-explorer-click-pick の回)"}
+  UT-8732: {status: pass, date: '2026-11-22', note: "vitest で pass(20261115-site-vantage-project-explorer-click-pick の回)"}
+  UT-8733: {status: pass, date: '2026-11-22', note: "vitest で pass(20261115-site-vantage-project-explorer-click-pick の回)"}
+  UT-8734: {status: pass, date: '2026-11-22', note: "vitest で pass(20261115-site-vantage-project-explorer-click-pick の回)"}
+  UT-8735: {status: pass, date: '2026-11-22', note: "vitest で pass(20261115-site-vantage-project-explorer-click-pick の回)"}
+  UT-8736: {status: pass, date: '2026-11-22', note: "vitest で pass(20261115-site-vantage-project-explorer-click-pick の回)"}
+  UT-8737: {status: pass, date: '2026-11-22', note: "vitest で pass(20261115-site-vantage-project-explorer-click-pick の回)"}
+  UT-8821: {status: pass, date: '2026-11-22', note: "vitest(map-hide-volume.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
+  UT-8822: {status: pass, date: '2026-11-22', note: "vitest(map-hide-volume.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
+  UT-8823: {status: pass, date: '2026-11-22', note: "vitest(map-hide-volume.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
+  UT-8824: {status: pass, date: '2026-11-22', note: "vitest(map-hide-volume.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
+  UT-8825: {status: pass, date: '2026-11-22', note: "vitest(map-hide-volume.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
+  UT-8826: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 4 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
+  UT-8827: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
+  UT-3000: {status: pass, date: '2026-11-22', note: "vitest(right-sections.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)"}
+  UT-3012: {status: pass, date: '2026-11-22', note: "vitest(right-toolbar-layout.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)"}
+  UT-3013: {status: pass, date: '2026-11-22', note: "vitest(right-toolbar-layout.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)"}
+  UT-3014: {status: pass, date: '2026-11-22', note: "vitest(right-toolbar-layout.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)"}
+  UT-8761: {status: pass, date: '2026-11-22', note: "vitest(view-preset-api.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8762: {status: pass, date: '2026-11-22', note: "vitest(view-preset-api.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8763: {status: pass, date: '2026-11-22', note: "vitest(view-preset-api.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8764: {status: pass, date: '2026-11-22', note: "vitest(view-preset-api.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8765: {status: pass, date: '2026-11-22', note: "vitest(view-preset-store.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8766: {status: pass, date: '2026-11-22', note: "vitest(view-preset-store.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8767: {status: pass, date: '2026-11-22', note: "vitest(view-preset-store.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8784: {status: pass, date: '2026-11-22', note: "vitest(view-preset-store.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8768: {status: pass, date: '2026-11-22', note: "vitest(view-preset.service.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8769: {status: pass, date: '2026-11-22', note: "vitest(view-preset.service.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8770: {status: pass, date: '2026-11-22', note: "vitest(view-preset.service.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8771: {status: pass, date: '2026-11-22', note: "vitest(view-preset.service.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8772: {status: pass, date: '2026-11-22', note: "vitest(view-preset.service.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8773: {status: pass, date: '2026-11-22', note: "vitest(view-preset.service.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8774: {status: pass, date: '2026-11-22', note: "vitest(view-preset.service.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8775: {status: pass, date: '2026-11-22', note: "vitest(view-preset.service.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8776: {status: pass, date: '2026-11-22', note: "vitest(view-preset-ports.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8777: {status: pass, date: '2026-11-22', note: "vitest(view-preset-ports.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8778: {status: pass, date: '2026-11-22', note: "vitest(view-preset-ports.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8779: {status: pass, date: '2026-11-22', note: "vitest(view-preset-ui.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8780: {status: pass, date: '2026-11-22', note: "vitest(view-preset-ui.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8781: {status: pass, date: '2026-11-22', note: "vitest(view-preset-ui.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8782: {status: pass, date: '2026-11-22', note: "vitest(pano-view.service.test.ts)で pass(20261115-site-vantage-view-preset の回)"}
+  UT-8783: {status: pass, date: '2026-11-22', note: "vitest(crop.service.test.ts)で pass(20261115-site-vantage-view-preset の回)"}

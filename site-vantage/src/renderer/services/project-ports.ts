@@ -13,7 +13,6 @@ export interface ProjectPortDeps {
   readonly poi: {
     state(): string;
     rows(): readonly { readonly id: number; readonly title: string }[];
-    shownPois(): readonly { readonly id: number }[];
     open(id: number): void;
   };
   readonly scene: {
@@ -37,6 +36,12 @@ export interface ProjectPortDeps {
     volumes(): readonly { readonly id: string; readonly name: string; readonly enabled: boolean }[];
     focus(id: string): void;
   };
+  readonly viewPreset: {
+    presets(): readonly { readonly id: string; readonly name: string }[];
+    state(): string;
+    restore(id: string): Promise<unknown>;
+    saveQuick(): Promise<{ readonly id: string; readonly name: string } | null>;
+  };
   readonly settings: {
     settings(): { readonly projection: CloudProjection };
     patch(patch: { readonly projection?: CloudProjection; readonly panels?: { readonly right?: { readonly open?: boolean; readonly section?: RightSectionId } } }): Promise<boolean>;
@@ -50,24 +55,24 @@ export interface ProjectPortDeps {
 }
 
 export function projectSources(d: ProjectPortDeps): ProjectSources {
-  const list = (kind: CandidateKind, shownOnly: boolean): Candidate[] => {
+  const list = (kind: CandidateKind): Candidate[] => {
     switch (kind) {
-      case 'poi': {
-        const shown = shownOnly ? new Set(d.poi.shownPois().map((p) => p.id)) : null;
-        return d.poi.rows().filter((r) => shown === null || shown.has(r.id)).map((r) => ({ ref: String(r.id), name: r.title }));
-      }
+      case 'poi':
+        return d.poi.rows().map((r) => ({ ref: String(r.id), name: r.title }));
       case 'model3d':
-        return d.scene.rows().filter((r) => !shownOnly || r.visible).map((r) => ({ ref: r.id, name: r.working.title }));
+        return d.scene.rows().map((r) => ({ ref: r.id, name: r.working.title }));
       case 'measure':
-        return d.measure.measurements().filter((m) => !shownOnly || m.visible).map((m) => ({ ref: m.id, name: m.name }));
+        return d.measure.measurements().map((m) => ({ ref: m.id, name: m.name }));
       case 'hideVolume':
-        return d.hide.volumes().filter((v) => !shownOnly || v.enabled).map((v) => ({ ref: v.id, name: v.name }));
+        return d.hide.volumes().map((v) => ({ ref: v.id, name: v.name }));
       case 'volume':
-        return shownOnly ? [] : d.volume.records().map((r) => ({ ref: r.id, name: r.name }));
+        return d.volume.records().map((r) => ({ ref: r.id, name: r.name }));
+      case 'viewPreset':
+        return d.viewPreset.presets().map((p) => ({ ref: p.id, name: p.name }));
     }
   };
   return {
-    candidates: (kind, shownOnly) => list(kind, shownOnly).sort((a, b) => a.name.localeCompare(b.name)),
+    candidates: (kind) => list(kind).sort((a, b) => a.name.localeCompare(b.name)),
     nameOf: (kind: RefItemKind, ref: string): string | null => {
       switch (kind) {
         case 'poi':
@@ -80,6 +85,8 @@ export function projectSources(d: ProjectPortDeps): ProjectSources {
           return d.volume.records().find((r) => r.id === ref)?.name ?? null;
         case 'hideVolume':
           return d.hide.volumes().find((v) => v.id === ref)?.name ?? null;
+        case 'viewPreset':
+          return d.viewPreset.presets().find((p) => p.id === ref)?.name ?? null;
         default:
           return null;
       }
@@ -92,6 +99,8 @@ export function projectSources(d: ProjectPortDeps): ProjectSources {
           return d.catalog.listState() === 'ready' ? new Set(d.scene.rows().map((r) => r.id)) : null;
         case 'measure':
           return d.measure.loaded() ? new Set(d.measure.measurements().map((m) => m.id)) : null;
+        case 'viewPreset':
+          return d.viewPreset.state() === 'ready' ? new Set(d.viewPreset.presets().map((p) => p.id)) : null;
         default:
           return null;
       }
@@ -145,21 +154,15 @@ export function projectActions(d: ProjectPortDeps): ProjectActions {
           showRight(d, 'hideVolume');
           d.hide.focus(ref);
           return;
+        case 'viewPreset':
+          // 再現する(右パネルは替えない。再現の結果の知らせはビュープリセットの側が出す。機能設計 §63.4)。
+          await d.viewPreset.restore(ref);
+          return;
       }
     },
-    currentView: (): SavedView | null => {
-      const cam = d.site.lookPort?.navigator.camera ?? null;
-      if (cam === null || d.pano.kind() === 'pano') return null;
-      const projection = d.settings.settings().projection;
-      return {
-        position: [cam.position[0], cam.position[1], cam.position[2]],
-        yaw: cam.yaw,
-        pitch: cam.pitch,
-        fov: cam.fov,
-        ...(projection === 'ortho' && cam.orthoMpp !== undefined && cam.orthoMpp > 0 ? { orthoMpp: cam.orthoMpp } : {}),
-        projection,
-        nav: d.dollhouse.camera().value,
-      };
+    saveView: async () => {
+      const p = await d.viewPreset.saveQuick();
+      return p === null ? null : { id: p.id, name: p.name };
     },
     goToView: async (view) => {
       if (d.pano.kind() === 'pano') d.pano.back();
