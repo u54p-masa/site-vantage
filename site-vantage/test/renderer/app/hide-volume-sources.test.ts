@@ -875,7 +875,7 @@ describe('UT-8826 2D フロアマップの配線: 作成・編集中の 1 つを
     expect(map).toContain('this.#hide.mapDrag.set(null);');
     expect(map).toContain("if (hd.kind === 'inside' && !hd.moved && isMapHideClick(hd.px, [x, y], performance.now() - hd.time)) this.#click(x, y);");
     expect(map).toContain('if (d.moved) this.#hide.setShape(d.start);');
-    expect(map).toContain('this.#hideDrag === null && this.#cropDrag === null && this.#rotateDrag === null');
+    expect(map).toContain('this.#hideDrag === null && this.#gizmoDrag === null && this.#cropDrag === null && this.#rotateDrag === null');
   });
   it('4. 口 FloorMapProbe と FloorMapDrawn に hide、viewport は mapDragging を持ち手へ渡す', () => {
     const probe = readFileSync(join(process.cwd(), 'src/shared/test-probe.ts'), 'utf8');

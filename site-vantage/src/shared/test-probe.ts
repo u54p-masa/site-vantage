@@ -882,7 +882,7 @@ export interface FloorMapProbe {
       readonly handles: readonly { readonly kind: 'corner' | 'vertex' | 'mid'; readonly index: number; readonly x: number; readonly y: number; readonly selected: boolean }[];
       readonly rotate: { readonly x: number; readonly y: number; readonly base: readonly [number, number] } | null;
       readonly gripHover: boolean;
-      readonly drag: 'corner' | 'vertex' | 'mid' | 'rotate' | 'inside' | null;
+      readonly drag: 'corner' | 'vertex' | 'mid' | 'rotate' | 'inside' | 'gizmo' | null;
     } | null;
     /** 地図に描いた計測(ids は描いた計測、markers は点の印、labels はラベルの中心と文字列、candidate は候補の輪、placeable は選んでいる種類を地図で置けるか。詳細設計 §13.17.5)。 */
     readonly measure: {
@@ -892,6 +892,15 @@ export interface FloorMapProbe {
       readonly candidate: readonly [number, number] | null;
       readonly placeable: boolean;
     };
+    /** 地図に描いたギズモ(target は対象の種類、id は対象の ID、origin は原点の px、parts は部品の掴む点の px、hover・drag は載せている・ドラッグ中の部品。詳細設計 §71.5)。 */
+    readonly gizmos: readonly {
+      readonly target: 'model3d' | 'hide';
+      readonly id: string | null;
+      readonly origin: readonly [number, number];
+      readonly parts: readonly { readonly part: 'x' | 'y' | 'rz'; readonly x: number; readonly y: number }[];
+      readonly hover: 'x' | 'y' | 'rz' | null;
+      readonly drag: 'x' | 'y' | 'rz' | null;
+    }[];
   } | null;
 }
 

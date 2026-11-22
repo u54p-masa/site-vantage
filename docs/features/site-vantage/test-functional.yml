@@ -67,6 +67,7 @@ meta:
     - test-functional/hide-volume-6.yml  # スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手(FT-4844〜FT-4849)と、作成・編集中の点群の見せ方(FT-4850〜FT-4852)
     - test-functional/hide-volume-7.yml  # スペースクリアを追加で置く向き(押した面の法線で水平か垂直)と案内文(FT-4915〜FT-4924。FT-4918〜FT-4924 は予備)
     - test-functional/hide-volume-8.yml  # スペースクリアの床と同じ高さの縞と底辺の見え方・一覧が空・該当なしのときの埋め込みの位置(FT-4945〜FT-4954。FT-4948〜FT-4954 は予備)
+    - test-functional/map-gizmo.yml  # 2D フロアマップのギズモ: 3D モデルの移動・回転・モードと設定、スペースクリアの移動・回転とギズモの外のパン(FT-5015〜FT-5017)
     - test-functional/model3d-gizmo-rotate.yml  # 移動のギズモに添える水平の回転: 3D モデルとスペースクリア(FT-4853〜FT-4854)
     - test-functional/project-explorer.yml  # プロジェクトエクスプローラー、正常系の基本(FT-4500〜FT-4509・FT-4865〜FT-4866・FT-4925〜FT-4927・FT-4955〜FT-4957)
     - test-functional/measure-export.yml  # 計測の書き出し(CSV・DXF・PDF)、主なケースとやめる・押せない(FT-4855〜FT-4858)

@@ -23,7 +23,7 @@ flow:                            # 試験仕様の順序: spec-first(実装前�
 2D フロアマップでの計測(done の [20261115-site-vantage-measure-on-2d-map](../done/20261115-site-vantage-measure-on-2d-map.md)、§12.17)は表示と点を置くことだけで、点のドラッグを受けない。計測の編集の操作(done の [20261115-site-vantage-measure-ivion-edit-ops](../done/20261115-site-vantage-measure-ivion-edit-ops.md)、§12.18)のギズモ・ホバーの道具(色を変える・非表示・削除)・複製は、並行で進めたため地図の側に入っていない。
 
 - 地図の上で、計測の点のドラッグ(横・縦の種類の寄せた面を保つ)、選んだ計測の移動(と水平の回転)、ラベルのホバーの道具を使えるようにする。mmview2 の地図での計測の編集に合わせる。
-- 地図の上のギズモは、同時に起票した [20261122-site-vantage-map-gizmo](20261122-site-vantage-map-gizmo.md)(3D モデル・スペースクリアの地図のギズモ)と同じ部品に寄せられるなら寄せる。
+- 地図の上のギズモは、同時に起票した [20261122-site-vantage-map-gizmo](../done/20261122-site-vantage-map-gizmo.md)(3D モデル・スペースクリアの地図のギズモ)と同じ部品に寄せられるなら寄せる。
 - 変える所: `site-vantage/src/renderer/app/floor-map.ts`・`view/map-measure.ts`・`measure.service.ts`、文書は §12.17・§12.18 と対の詳細設計・試験仕様。
 
 ## 2. 影響する層(変更がある層だけチェックして更新する)

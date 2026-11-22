@@ -1,8 +1,8 @@
-// map-hide-volume.ts(詳細設計 §62.27。単体試験仕様 test-unit/hide-volume-9.yml の UT-8821〜UT-8826)。
+// map-hide-volume.ts(詳細設計 §62.27・§71.3。単体試験仕様 test-unit/hide-volume-9.yml の UT-8821〜UT-8826、test-unit/map-gizmo.yml の UT-9188・UT-9189)。
 // 写しは 1 m = 40 px で y を反す(地図と同じく y が下向き)素朴な写像を渡す。
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
-import { type HideSession, type HideSessionShape, hideBoxCenter, selectVertex, setMode, startCreateSession, toPolygon, withShape } from '../../../src/renderer/view/hide-volume-session.ts';
+import { type HideSession, type HideSessionShape, hideBoxCenter, hideModelOrigin, selectVertex, setMode, setSpace, startCreateSession, toPolygon, withShape } from '../../../src/renderer/view/hide-volume-session.ts';
 import {
   MAP_HIDE_ROTATE_OFFSET_PX,
   convexHull,
@@ -10,7 +10,10 @@ import {
   isLevelHide,
   isMapHideClick,
   layoutMapHide,
+  mapGizmoMovedHide,
+  mapGizmoTurnedHide,
   mapHandleDrag,
+  mapHideGizmoSpec,
   mapHideOutline,
   mapMovedHide,
   mapRotatedHide,
@@ -157,5 +160,60 @@ describe('UT-8825 内側の押下: 5 px を超えて移動、超えずに 1 秒�
     expect(isMapHideClick([0, 0], [3, 4], 999)).toBe(true);
     expect(isMapHideClick([0, 0], [3, 4], 1000)).toBe(false);
     expect(isMapHideClick([0, 0], [6, 0], 10)).toBe(false);
+  });
+});
+
+// ---- 移動・回転のモードの地図のギズモ(詳細設計 §71.3。単体試験仕様 test-unit/map-gizmo.yml の UT-9188・UT-9189)----
+
+describe('UT-9188 ギズモの置き方: 移動はモデル原点に矢印と(設定 ON なら)円弧、回転は箱の中心に円弧だけ、軸は座標系に従う', () => {
+  it('a. セッションが無い・置く前・形状編集・再配置・属性編集は null', () => {
+    expect(mapHideGizmoSpec(null, true)).toBeNull();
+    expect(mapHideGizmoSpec(setMode(startCreateSession('N', null), 'move'), true)).toBeNull();
+    expect(mapHideGizmoSpec(rect(), true)).toBeNull();
+    for (const m of ['relocate', 'attributes'] as const) expect(mapHideGizmoSpec(setMode(rect(), m), true)).toBeNull();
+  });
+  it('b. 移動: 原点はモデル原点の x・y、translate は真、rotate は設定のまま', () => {
+    const s = withShape(setMode(rect(), 'move'), { ...rect().shape!, origin: [3, 4, 1] });
+    const on = mapHideGizmoSpec(s, true)!;
+    const o = hideModelOrigin(s.shape!).site;
+    expect(on.origin).toEqual([o[0], o[1]]);
+    expect(on.translate).toBe(true);
+    expect(on.rotate).toBe(true);
+    expect(mapHideGizmoSpec(s, false)!.rotate).toBe(false);
+  });
+  it('c. 回転: 原点は箱の中心の x・y で円弧だけ(設定 OFF でも)', () => {
+    const s = setMode(tilted(rect(), [90, 0, 0]), 'rotate');
+    const g = mapHideGizmoSpec(s, false)!;
+    const c = hideBoxCenter(s.shape!).site;
+    close(g.origin, [c[0], c[1]]);
+    expect(g.translate).toBe(false);
+    expect(g.rotate).toBe(true);
+  });
+  it('d. OBJECT 座標は向きの X・Y を上から見た向き(立てた軸は null)、サイト座標はサイトの軸', () => {
+    const z30 = setMode(tilted(rect(), [0, 0, 30]), 'move');
+    const a = mapHideGizmoSpec(z30, true)!.axes;
+    close(a.x!, [Math.cos(Math.PI / 6), Math.sin(Math.PI / 6)]);
+    close(a.y!, [-Math.sin(Math.PI / 6), Math.cos(Math.PI / 6)]);
+    expect(mapHideGizmoSpec(setSpace(z30, 'site'), true)!.axes).toEqual({ x: [1, 0], y: [0, 1] });
+    const up = mapHideGizmoSpec(setMode(tilted(rect(), [90, 0, 0]), 'move'), true)!.axes;
+    close(up.x!, [1, 0]);
+    expect(up.y).toBeNull();
+  });
+});
+
+describe('UT-9189 ギズモのドラッグの形: 矢印は軸へ射影した水平の差だけ 0.001 m に丸めて動かし、円弧はサイトの +Z まわりに 0.1° に丸めて回す', () => {
+  const start = rect().shape!;
+  it('a. 斜めの軸の矢印は射影した差だけ動き、高さ・向き・局所の形は変わらない', () => {
+    const next = mapGizmoMovedHide(start, [Math.SQRT1_2, Math.SQRT1_2], [0, 0], [2, 0.00041]);
+    close(next.origin, [1, 1, 0], 3);
+    expect(next.vertices).toEqual(start.vertices);
+    expect(next.orientationDeg).toEqual(start.orientationDeg);
+    expect(mapGizmoMovedHide(start, [1, 0], [0, 0], [0.12345, 9]).origin).toEqual([0.123, 0, 0]);
+  });
+  it('b. 円弧は原点から見た方位の差を 0.1° に丸め、箱の中心のまわりに回す。中心に重なれば null', () => {
+    const turned = mapGizmoTurnedHide(start, [0, 0], [1, 0], [Math.cos(0.5236), Math.sin(0.5236)])!;
+    expect(turned.orientationDeg[2]).toBeCloseTo(30, 9);
+    close(hideBoxCenter(turned).site, hideBoxCenter(start).site, 9);
+    expect(mapGizmoTurnedHide(start, [0, 0], [0, 0], [1, 0])).toBeNull();
   });
 });

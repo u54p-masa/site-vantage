@@ -11,12 +11,14 @@ import {
   type HideSessionShape,
   dragCorner,
   hideBoxCenter,
+  hideProxyPose,
   insertVertex,
   rotateHideAbout,
   translateHideShape,
   tryMoveVertex,
 } from './hide-volume-session.ts';
 import { ROTATE_HANDLE_HIT_PX, ROTATE_HANDLE_OFFSET_PX } from './crop-box.ts';
+import { MAP_GIZMO_SITE_AXES, type MapGizmoSpec, type MapGizmoVec, mapGizmoAxes, mapGizmoMove, mapGizmoTurnDeg } from './map-gizmo.ts';
 
 // ---- 定数(mmview2 pc-hide-volume-map.ts と同じ値。詳細設計 §62.27.1)----
 
@@ -251,4 +253,31 @@ export function exceedsMapHideMove(from: MapPx, to: MapPx): boolean {
 /** 内側を離したのがクリックか: 5 px を超えて動いていない ∧ 押してから 1000 ms 未満。 */
 export function isMapHideClick(from: MapPx, to: MapPx, ms: number): boolean {
   return !exceedsMapHideMove(from, to) && ms < MAP_HIDE_HOLD_MS;
+}
+
+// ---- 移動・回転のモードの地図のギズモ(詳細設計 §71.3、機能設計 §71.3)----
+
+/**
+ * 地図のギズモの置き方: 置いた後で操作のモードが移動か回転のときだけ。原点は 3D 表示のギズモと同じ(移動はモデル原点、回転は箱の中心)を上から見た点、
+ * 軸はサイト座標ならサイトの +X・+Y、OBJECT 座標なら向きの X・Y の列を上から見た向き。移動は矢印と(設定 ON なら)円弧、回転は円弧だけ。
+ */
+export function mapHideGizmoSpec(session: HideSession | null, moveWithRotate: boolean): MapGizmoSpec | null {
+  const shape = session?.shape ?? null;
+  if (session === null || shape === null || (session.mode !== 'move' && session.mode !== 'rotate')) return null;
+  const pose = hideProxyPose(shape, session.mode);
+  const m = hideOrientationMatrix(shape.orientationDeg);
+  const axes = session.space === 'site' ? MAP_GIZMO_SITE_AXES : mapGizmoAxes([m[0], m[3], m[6]], [m[1], m[4], m[7]]);
+  return { origin: [pose.position[0], pose.position[1]], axes, translate: session.mode === 'move', rotate: session.mode === 'rotate' || moveWithRotate };
+}
+
+/** 矢印のドラッグ: 押した時の形を、軸の向き dir へ射影した水平の差だけサイト座標で動かす(0.001 m に丸め。高さは変えない)。 */
+export function mapGizmoMovedHide(start: HideSessionShape, dir: MapGizmoVec, from: Vec2, to: Vec2): HideSessionShape {
+  const [dx, dy] = mapGizmoMove(dir, from, to);
+  return translateHideShape(start, [dx, dy, 0], 'site');
+}
+
+/** 円弧のドラッグ: ギズモの原点 center から見た方位の差だけ、箱の中心を通るサイトの +Z 軸のまわりに回す(0.1° に丸め)。定まらなければ null。 */
+export function mapGizmoTurnedHide(start: HideSessionShape, center: Vec2, from: Vec2, to: Vec2): HideSessionShape | null {
+  const deg = mapGizmoTurnDeg(center, from, to);
+  return deg === null ? null : rotateHideAbout(start, [0, 0, 1], deg);
 }
