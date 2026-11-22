@@ -2332,3 +2332,84 @@ describe('UT-7494 panoClaim はスペースクリアのセッションの持ち�
     expect(log).toEqual(['gizmo.down']);
   });
 });
+
+/** 計測を載せた harness(UT-8853・UT-8854)。 */
+function measuredHarness() {
+  const writer = { render: () => undefined, labelAt: () => null };
+  const events = { add: vi.fn(), update: vi.fn(), select: vi.fn(), confirmRemove: vi.fn(), tool: vi.fn(), section: vi.fn(), cursor: vi.fn() };
+  const h = controllerHarness(undefined, { extra: { measure: { writer, events, nameFor: () => 'n', newId: () => 'i' } } });
+  h.c.setDatasets([0]);
+  h.c.addPrepared(0, h.prepared(0, 8));
+  return { ...h, events, m: h.c.measure! };
+}
+
+describe('UT-8853 パノラマの表示の間の計測の拾う源は今のパノラマの奥行きの画像の面と 3D モデルのメッシュで、隠した点群を拾わず、面が無ければ当たり無し(詳細設計 §13.15.1)', () => {
+  it('a 点群の表示は点群 b パノラマの表示は面 c 面が無い d メッシュが手前 e 戻ると点群', () => {
+    const h = measuredHarness();
+    const m = h.m;
+    const cloudHit = { point: [4, 5, 1] as const, depth: 3, source: 'cloud' as const };
+    vi.spyOn(h.c.cloudPickable, 'pick').mockReturnValue(cloudHit);
+    let surface: { point: readonly [number, number, number]; normal: readonly [number, number, number] } | null = { point: [6, 7, 0], normal: [0, 0, 1] };
+    h.c.setPanoSurface(() => surface);
+    // a: 点群の表示は点群の当たり。
+    expect(m.pickAt(120, 60)).toEqual(cloudHit);
+    // b: パノラマの表示は奥行きの画像の面(pano の当たり)。
+    h.c.setPanoMode(true);
+    const hit = m.pickAt(120, 60)!;
+    expect(hit.source).toBe('pano');
+    expect(hit.point).toEqual([6, 7, 0]);
+    // c: 面が無ければ当たり無し(点群へ落ちない)。
+    surface = null;
+    expect(m.pickAt(120, 60)).toBeNull();
+    // d: 3D モデルのメッシュが手前ならメッシュ。
+    surface = { point: [6, 7, 0], normal: [0, 0, 1] };
+    const mesh = { point: [2, 3, 2] as const, depth: hit.depth - 1, source: 'mesh' as const, normal: [1, 0, 0] as const };
+    const idle: PointerClaim = { down: () => false, move: () => undefined, up: () => undefined, cancel: () => undefined, hover: () => undefined, click: () => undefined, key: () => false, lookDelayPx: () => 0 };
+    const off = h.c.useModel3d({ before: idle, after: idle, panoClick: () => undefined, pickable: { pick: () => mesh }, bounds: () => null, beforeRender: () => undefined, viewChanged: () => undefined, cursor: () => '' });
+    expect(m.pickAt(120, 60)).toEqual(mesh);
+    off();
+    // e: 点群の表示へ戻ると点群。
+    h.c.setPanoMode(false);
+    expect(m.pickAt(120, 60)).toEqual(cloudHit);
+  });
+});
+
+describe('UT-8854 パノラマの表示へ入っても計測の道具と置いている途中の点を保ち、点のドラッグだけを押した時の点へ戻して取りやめる(詳細設計 §13.15.1)', () => {
+  it('a 道具を選んだまま入る b 置いている途中で入る c ドラッグ中に入る', () => {
+    const h = measuredHarness();
+    const m = h.m;
+    let at: readonly [number, number, number] = [1, 1, 1];
+    vi.spyOn(h.c.cloudPickable, 'pick').mockImplementation(() => ({ point: at, depth: 3, source: 'cloud' }));
+    // a
+    m.setTool('distance');
+    h.events.tool.mockClear();
+    h.c.setPanoMode(true);
+    expect(m.snapshot().mode).toBe('armed');
+    expect(m.snapshot().kind).toBe('distance');
+    expect(m.active).toBe(true);
+    expect(h.events.tool).not.toHaveBeenCalled();
+    h.c.setPanoMode(false);
+    // b
+    m.click(10, 10, 0);
+    expect(m.snapshot().mode).toBe('placing');
+    h.c.setPanoMode(true);
+    expect(m.snapshot().mode).toBe('placing');
+    expect(m.snapshot().placing!.points).toEqual([[1, 1, 1]]);
+    h.c.setPanoMode(false);
+    // c: 置いている途中の点を掴んで動かし、入るとドラッグを取りやめて押した時の点へ戻す(置いている計測は残る)。
+    const s = m.screenOf([[1, 1, 1]])[0]!;
+    expect(m.down(s.x, s.y, 1000)).toBe(true);
+    at = [2, 2, 2];
+    m.move(s.x + 20, s.y);
+    expect(m.snapshot().mode).toBe('dragging');
+    expect(m.snapshot().placing!.points).toEqual([[2, 2, 2]]);
+    h.c.setPanoMode(true);
+    expect(m.snapshot().mode).toBe('placing');
+    expect(m.snapshot().placing!.points).toEqual([[1, 1, 1]]);
+    expect(h.events.add).not.toHaveBeenCalled();
+    h.c.setPanoMode(false);
+    // 道具を外すと active は偽。
+    m.setTool(null);
+    expect(m.active).toBe(false);
+  });
+});

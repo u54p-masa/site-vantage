@@ -100,6 +100,11 @@ export class MeasureController implements PointerClaim {
     return this.#state;
   }
 
+  /** 道具を選んでいる(置いている途中・点のドラッグ中を含む。待機でない)。パノラマの表示の入力の振り分けが読む(詳細設計 §13.15.2)。 */
+  get active(): boolean {
+    return this.#state.mode !== 'idle';
+  }
+
   get candidate(): MeasurePoint | null {
     return this.#candidate;
   }

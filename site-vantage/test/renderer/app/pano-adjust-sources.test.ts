@@ -108,7 +108,7 @@ describe('UT-7332 パノラマの表示の canvas の押下と Escape は止め�
     // 印の押下・パノラマの表示の押下のどちらも、stop(e) の直前に pressed
     expect(c).toContain('if (id !== null) {\n          this.#deps.events.pressed?.();\n          stop(e);');
     expect(c).toMatch(/if \(this\.#current === null \|\| !onCanvas\(e\)\) return;\n(?:\s*\/\/[^\n]*\n)?\s*this\.#deps\.events\.pressed\?\.\(\);\n\s*stop\(e\);/);
-    expect(c).toContain('if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();\n        else if (this.#deps.events.escape?.() !== true) this.#deps.events.back();');
+    expect(c).toContain("if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();\n        // 計測(点のドラッグの取りやめ・置いている計測をやめる・道具を外す)を先に受ける(詳細設計 §13.15.2)。\n        else if (this.#deps.site.measure?.key('Escape') === true) return;\n        else if (this.#deps.events.escape?.() !== true) this.#deps.events.back();");
   });
   it('Viewport: pressed で画質調整と表示設定を閉じ、escape は画質調整が開いていれば閉じて真', () => {
     const vp = read('app/viewport.ts');

@@ -403,8 +403,8 @@ describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の j
     expect(lookup(ja, 'hideVolume.editor.reject.vertexLimit')).toBe('頂点は 64 個までです。');
     expect(lookup(en, 'hideVolume.editor.reject.vertexLimit')).toBe('Up to 64 vertices.');
     expect(lookup(ja, 'hideVolume.editor.name.tooLong')).toBe('名前は 100 文字までです。');
-    expect(lookup(ja, 'hideVolume.editor.guide.beforePlace')).toBe('点群をクリックすると、その位置に 2 m × 2 m の矩形のスペースクリアを置きます。');
-    expect(lookup(ja, 'hideVolume.editor.guide.placed')).toBe('ギズモ・数値の欄・形状編集のモードのハンドルで形を整えます。隅に載せると出る取っ手で高さを変え、回せます。形状編集のモードの「領域をポリゴンにする」で多角形にできます。');
+    expect(lookup(ja, 'hideVolume.editor.guide.beforePlace')).toBe('点群をクリックすると、その位置に 2 m × 2 m の矩形のスペースクリアを置きます。押した面の向きに合わせて、床・天井では水平に、壁では垂直に置きます。');
+    expect(lookup(ja, 'hideVolume.editor.guide.placed')).toBe('ギズモ・数値の欄・形状編集のモードのハンドルで形を整えます。隅に載せると出る取っ手で高さを変え、回せます。向きは「回転」のモードで変えられます。形状編集のモードの「領域をポリゴンにする」で多角形にできます。');
     // 持たないキー(モード別の案内文・近すぎる頂点・1 件ずつの削除の確認)。
     for (const d of dicts) for (const gone of ['editor.guide.transform', 'editor.guide.relocate', 'editor.guide.shapeRect', 'editor.guide.shapePolygon', 'editor.guide.attributes', 'editor.reject.tooClose', 'deleteConfirmTitle', 'deleteConfirmBody', 'deleteConfirmOk', 'guideDraw', 'guideEdit', 'bottom', 'top', 'heightInvalid', 'tooMany', 'unit', 'command.addPolygon']) expect(lookup(d, `hideVolume.${gone}`), gone).toBeUndefined();
     expect(lookup(ja, 'hideVolume.editor.convertPolygonTip')).toBe('矩形には戻せません');
@@ -415,14 +415,14 @@ describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の j
     expect(vp).toMatch(/#startHideSession\(engine: ViewEngine, controller: SiteViewController\): void \{[\s\S]*?new HideHandleLayer\(engine\.scene\)[\s\S]*?new TransformGizmo\(\)[\s\S]*?this\.#modelLayer\?\.overlay\.add\(gizmo\.root\)[\s\S]*?new HideSessionInput\(\{[\s\S]*?controller\.useHideSession\(input\), engine\.beforeEachRender\(\(\) => input\.prepareFrame\(\)\)/);
     expect(vp).toContain('pickNearest([controller.cloudPickable], query)');
     expect(vp).toContain('[clearSpace]="m.clear !== null"');
-    expect(vp).toContain('const clear = cloud !== null && this.hide.canStart() ? cloud : null;');
+    expect(vp).toContain('const clear = cloud !== null && this.hide.canStart() ? { ...cloud, ...(fit === null ? {} : { normal: fit }) } : null;');
     expect(vp).toContain('this.menu.set({ x, y, hit, place, clear });');
-    expect(vp).toMatch(/surfaceClick: \(_x, _y, hit\) => \{\s*if \(!this\.hide\.placing\(\) \|\| hit === null\) return false;\s*this\.hide\.place\(hit\.point\);/);
+    expect(vp).toMatch(/surfaceClick: \(_x, _y, hit\) => \{\s*if \(!this\.hide\.placing\(\) \|\| hit === null\) return false;\s*this\.hide\.place\(hit\.point, hit\.normal \?\? null\);/);
     expect(vp).toMatch(/menu: \(x, y, hit\) => \{\s*\/\/[^\n]*\n\s*if \(this\.hide\.editing\(\)\) return;/);
     // 3D モデルの持ち手は計測の道具・描画の間だけ退き、スペースクリアのセッションの間は gizmoOnly で譲る。
     expect(vp).toContain('measureTool: () => this.measure.tool() !== null || this.#draw.active(),');
     expect(vp).toContain('gizmoOnly: () => this.hide.editing(),');
-    expect(vp).toMatch(/if \(item === 'hideVolume'\) \{[\s\S]*?this\.hide\.startCreate\(m\.clear\.point\);[\s\S]*?panels: \{ right: \{ open: true, section: 'hideVolume' \} \}/);
+    expect(vp).toMatch(/if \(item === 'hideVolume'\) \{[\s\S]*?this\.hide\.startCreate\(m\.clear\.point, m\.clear\.normal \?\? null\);[\s\S]*?panels: \{ right: \{ open: true, section: 'hideVolume' \} \}/);
     // ギズモの試験の口は 3D モデルとスペースクリアで gizmoProbeHandles を共有する。
     expect(vp).toContain('gizmoHandles: gizmo === null ? [] : gizmoProbeHandles(gizmo, (q) => controller.projectPoint(q)),');
     expect(vp).toContain('const handles = gizmoProbeHandles(m3d.gizmo, px);');
@@ -803,6 +803,21 @@ describe('UT-7485 まとめての削除の確認は題・本文・外した件�
     const factory = /provide: HideVolumeService,[\s\S]*?return hide;/.exec(cfg)![0];
     expect(factory).not.toMatch(/confirmRemove:|\bremove:/);
     expect(read('services/hide-volume.service.ts')).not.toMatch(/confirmRemove\(|async remove\(/);
+  });
+});
+
+describe('UT-8886 置く向きの配線: メニューは開いた時点で点群の面を当てはめて法線を控え、選ぶとその法線で始め、パノラマの置く前のクリックと持ち手の place は法線を渡す(詳細設計 §62.18・§62.22・§62.25.11)', () => {
+  it('a〜c', () => {
+    const vp = read('app/viewport.ts');
+    // a. 点群の表示の openMenu: 拾い直した当たりの点で fitPlaneAt を呼び、法線を当たりに載せて控える
+    expect(vp).toMatch(/const cloud = query === null \? null : pickNearest\(\[controller\.cloudPickable\], query\);\s*\/\/[^\n]*\n\s*const fit = query === null \|\| cloud === null \? null : fitPlaneAt\(controller\.view\.drawnNodes\(\), query, cloud\.point\)\.normal;/);
+    expect(vp).toContain('this.hide.startCreate(m.clear.point, m.clear.normal ?? null);');
+    // b. パノラマの表示の置く前のクリックは面の法線を渡す
+    expect(vp).toContain('this.hide.place(hit.point, hit.normal ?? null);');
+    // c. 持ち手の口 place は法線をそのまま渡す
+    expect(vp).toContain('place: (p, normal) => hide.place(p, normal),');
+    const handles = read('view/hide-volume-handles.ts');
+    expect(handles).toContain("this.#deps.place(hit.point, hit.source === 'cloud' ? fitPlaneAt(this.#deps.drawnNodes(), query, hit.point).normal : (hit.normal ?? null));");
   });
 });
 

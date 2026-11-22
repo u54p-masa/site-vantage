@@ -2758,8 +2758,8 @@
       "convertPolygonTip": "Cannot be changed back to a rectangle",
       "deleteSelected": "Delete selected point",
       "guide": {
-        "beforePlace": "Click the point cloud to place a 2 m × 2 m rectangular Clear Space at that point.",
-        "placed": "Adjust the shape with the gizmo, the fields, or the handles in Edit shape mode. Hover over a corner to show grips for changing the height and rotating. Use \"Convert area to polygon\" in Edit shape mode to make it a polygon."
+        "beforePlace": "Click the point cloud to place a 2 m × 2 m rectangular Clear Space at that point. It is placed horizontally on a floor or ceiling and vertically on a wall, to match the surface you click.",
+        "placed": "Adjust the shape with the gizmo, the fields, or the handles in Edit shape mode. Hover over a corner to show grips for changing the height and rotating. Use Rotate mode to change the orientation. Use \"Convert area to polygon\" in Edit shape mode to make it a polygon."
       },
       "reason": {
         "notPlaced": "Available after the shape is placed",

@@ -277,6 +277,7 @@ interface MenuState {
       <canvas #canvas data-testid="view-canvas" (contextmenu)="$event.preventDefault()"></canvas>
       <canvas #markCanvas class="mark-layer" data-testid="mark-canvas"></canvas>
       <div #layer class="measure-layer" data-testid="measure-layer"></div>
+      <canvas #magnifier class="pano-magnifier" data-testid="pano-magnifier"></canvas>
       @if (meshRect(); as r) {
         <div class="mesh-rect" [style.left.px]="r.x" [style.top.px]="r.y" [style.width.px]="r.w" [style.height.px]="r.h"></div>
       }
@@ -533,6 +534,8 @@ interface MenuState {
     .vertex-menu { position: absolute; z-index: var(--z-menu); padding: 4px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; }
     .measure-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
     .mark-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    /* パノラマの表示の計測の拡大鏡(詳細設計 §13.15.3)。置き場と大きさは PanoMagnifier が style で当てる。 */
+    .pano-magnifier { position: absolute; display: none; pointer-events: none; border-radius: 50%; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
     .guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 14px; color: var(--muted); text-align: center; pointer-events: none; }
     /* 起動直後のロゴ(機能設計 §2.5)。ペインの幅の 50 %、最大 520px で案内の文の上に置く。 */
     .splash { flex-direction: column; gap: 20px; }
@@ -693,6 +696,7 @@ export class Viewport implements OnDestroy {
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private readonly markCanvas = viewChild.required<ElementRef<HTMLCanvasElement>>('markCanvas');
+  private readonly magnifierCanvas = viewChild.required<ElementRef<HTMLCanvasElement>>('magnifier');
   #overlay: MeasureOverlay | null = null;
   readonly #scene = inject(Model3dSceneService);
   /** 3D モデルの簡易物理(詳細設計 §65.15)。 */
@@ -1358,7 +1362,7 @@ export class Viewport implements OnDestroy {
         panoView: () => {
           const pc = this.#panoController;
           const cam = controller.navigator.camera;
-          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), shown: pc === null ? [] : [...pc.shownGroups], occluded: pc === null ? [] : [...pc.occludedGroups], depthImageId: pc?.depthImageId ?? null, depthSphere: pc?.depthSphere ?? false, modelDepth: pc?.modelDepth ?? false, cloudDepth: pc?.cloudDepth ?? false, hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
+          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), shown: pc === null ? [] : [...pc.shownGroups], occluded: pc === null ? [] : [...pc.occludedGroups], depthImageId: pc?.depthImageId ?? null, depthSphere: pc?.depthSphere ?? false, modelDepth: pc?.modelDepth ?? false, cloudDepth: pc?.cloudDepth ?? false, hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0, magnifier: pc?.magnifier ?? null };
         },
         setPanoWipeMs: (ms) => {
           if (this.#panoController !== null && Number.isFinite(ms)) this.#panoController.wipeMs = ms;
@@ -1537,6 +1541,7 @@ export class Viewport implements OnDestroy {
     const pano = new PanoViewController({
       engine,
       overlay: this.markCanvas().nativeElement,
+      magnifier: this.magnifierCanvas().nativeElement,
       site: controller,
       events: {
         pick: (id) => void this.panoView.open(id),
@@ -1559,7 +1564,7 @@ export class Viewport implements OnDestroy {
         // スペースクリアを置く前のクリックは当たりの面の点で置く(詳細設計 §62.18)。
         surfaceClick: (_x, _y, hit) => {
           if (!this.hide.placing() || hit === null) return false;
-          this.hide.place(hit.point);
+          this.hide.place(hit.point, hit.normal ?? null);
           return true;
         },
         closeMenu: () => this.closeMenu(),
@@ -1737,7 +1742,9 @@ export class Viewport implements OnDestroy {
           // スペースクリアの項目は点群の源だけで拾う(3D モデルの面には置かない。詳細設計 §62.22)。
           const query = controller.pickQuery(x, y);
           const cloud = query === null ? null : pickNearest([controller.cloudPickable], query);
-          const clear = cloud !== null && this.hide.canStart() ? cloud : null;
+          // 置く向きの面の法線はメニューを開いた時点で当てはめて控える(選ぶまでにカーソルはメニューへ動く。詳細設計 §62.22)。
+          const fit = query === null || cloud === null ? null : fitPlaneAt(controller.view.drawnNodes(), query, cloud.point).normal;
+          const clear = cloud !== null && this.hide.canStart() ? { ...cloud, ...(fit === null ? {} : { normal: fit }) } : null;
           // 「現在のビューを保存」はいつも出すので、サイトを開いていればメニューを開く(詳細設計 §70.10)。
           this.menu.set({ x, y, hit, place, clear });
         },
@@ -1808,7 +1815,7 @@ export class Viewport implements OnDestroy {
       setShape: (shape, notice) => hide.setShape(shape, notice),
       reject: (notice) => hide.reject(notice),
       selectVertex: (i) => hide.selectVertex(i),
-      place: (p) => hide.place(p),
+      place: (p, normal) => hide.place(p, normal),
       removeSelected: () => hide.removeSelected(),
       camera: () => controller.camera,
       size: () => controller.viewSize(),
@@ -1967,7 +1974,7 @@ export class Viewport implements OnDestroy {
     } else if (item === 'hideVolume') {
       // スペースクリアを追加: 点群の当たりを中心に矩形を置いて始め、埋め込みなら右パネルの区画を出す(詳細設計 §62.22)。
       if (m.clear === null) return;
-      this.hide.startCreate(m.clear.point);
+      this.hide.startCreate(m.clear.point, m.clear.normal ?? null);
       if (this.hide.editing() && this.#settings.settings().panels.hideVolume.dock === 'embed') void this.#settings.patch({ panels: { right: { open: true, section: 'hideVolume' } } });
     } else if (item === 'drawPolygon' || item === 'drawRect') {
       // 描画を始める(詳細設計 §69.9)。計測の道具を選んでいれば外す。

@@ -1,7 +1,7 @@
 // 3D 表示の中のパノラマの表示(詳細設計 §21.4.3、機能設計 §20.3)。写真の球・パノラマの位置の印・見回しの入力を持ち、
 // SiteViewController に点群を隠させ、視点(CloudNavigator の一人称の視点)を撮影位置へ置く。
 // 入力は window の捕捉の段で受け、canvas の上のものだけを見る。パノラマの表示の間は 3D 表示のポインタ・ホイール・キーを止め
-// (選択・編集・計測の点の追加を起こさない。右クリックのメニューだけは奥行きの画像の面を当たりにして開き、3D モデルとスペースクリアのギズモのハンドル・再配置の Ctrl + 左・スペースクリアの形状編集のハンドルの押下と頂点の削除のキー・ダブルクリックは site.panoClaim へ渡し、印の外の左クリックは site.panoClick で 3D モデルの選択・ダブルクリックの再配置にする。機能設計 §20.3.5・§20.3.9)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
+// (選択・編集を起こさない。計測は点群の表示と同じく site.measure へ渡し、道具を選んでいる間は拡大鏡を出す。詳細設計 §13.15。右クリックのメニューだけは奥行きの画像の面を当たりにして開き、3D モデルとスペースクリアのギズモのハンドル・再配置の Ctrl + 左・スペースクリアの形状編集のハンドルの押下と頂点の削除のキー・ダブルクリックは site.panoClaim へ渡し、印の外の左クリックは site.panoClick で 3D モデルの選択・ダブルクリックの再配置にする。機能設計 §20.3.5・§20.3.9)、点群の表示の間は印の上の押下・クリック・ダブルクリックとホバーだけを見る
 // (印のクリックは点群の表示のまま撮影位置へ動く。機能設計 §20.3.7)。印は mmview2 の高さ別表示のグループとサブマーカー(pano-discs.ts)で、
 // 点群と別の重ねの canvas(mark-overlay.ts)に描き、ホバーでは印だけを描き直す(機能設計 §20.5.9・§20.5.10)。パノラマの表示でも同じ印を出す。
 // パノラマの表示ではカーソルの位置の面に法線の向きの円盤(pano-cursor.ts。面は pano-surface.ts)を出す(機能設計 §20.3.8)。
@@ -21,6 +21,9 @@ import { type PanoSurface, panoSurfaceAlong } from './pano-surface.ts';
 import type { PickHit } from './pick.ts';
 import { MARK_OCCLUDE_BIAS_M, PANO_MODEL_OCCLUDE_BIAS_M, hiddenByDepth } from './mark-occlusion.ts';
 import { PanoDiscs } from './pano-discs.ts';
+import { PanoMagnifier, magnifierLayout } from './pano-magnifier.ts';
+import type { MeasureController } from './measure-controller.ts';
+import { isPlainLeft } from './cloud-navigator.ts';
 import type { FloorRegion, FloorView } from '../../shared/bridge-api.ts';
 import { floorIndexOf } from './floor-map-geom.ts';
 import { type MarkPano, type PanoGroup, buildPanoGroups, cameraFloor, floorAreas, groupHas, groupsKey, pickMark, priorityPano, selectGroups } from './pano-groups.ts';
@@ -38,7 +41,14 @@ export interface PanoViewDeps {
   /** 印を描く重ねの canvas(3D 表示の canvas と同じ大きさで上に重ね、入力を受けない)。 */
   readonly overlay: HTMLCanvasElement;
   /** panoClaim はパノラマの表示で押下を先に問う持ち手(スペースクリアのセッションと 3D モデルのギズモ。詳細設計 §21.4.3)。 */
-  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind' | 'panoClick'> & { readonly crop?: Pick<CropController, 'box'>; readonly panoClaim?: PointerClaim | null };
+  readonly site: Pick<SiteViewController, 'navigator' | 'setPanoMode' | 'panoOn' | 'setCamera' | 'setLook' | 'cameraKind' | 'panoClick'> & {
+    readonly crop?: Pick<CropController, 'box'>;
+    readonly panoClaim?: PointerClaim | null;
+    /** 計測(パノラマの表示でも点群の表示と同じく受ける。詳細設計 §13.15.2)。 */
+    readonly measure?: Pick<MeasureController, 'active' | 'down' | 'move' | 'up' | 'cancel' | 'hover' | 'click' | 'key' | 'lookDelayPx'> | null;
+  };
+  /** 計測の拡大鏡の canvas(3D 表示の上に重ね、入力を受けない。無ければ出さない。詳細設計 §13.15.3)。 */
+  readonly magnifier?: HTMLCanvasElement;
   readonly events: {
     /** パノラマの表示で隣の印を押した。 */
     pick(imageId: number): void;
@@ -100,6 +110,10 @@ export class PanoViewController {
   readonly #modelDepth: PanoDepthSphere;
   /** カーソルの位置の面に置く円盤(機能設計 §20.3.8)。 */
   readonly #cursor: PanoCursor;
+  /** 計測の拡大鏡と、それが写す 3D 表示の canvas(attach で受ける)・canvas の上の最新のカーソル(詳細設計 §13.15.3)。 */
+  readonly #magnifier: PanoMagnifier | null;
+  #canvas: HTMLCanvasElement | null = null;
+  #magnifierAt: readonly [number, number] | null = null;
   #current: ViewPano | null = null;
   #look: PanoLook | null = null;
   /** 表示するパノラマのグループ(点群の表示は全部、パノラマの表示は今のパノラマから 100 m 以内)。 */
@@ -139,6 +153,7 @@ export class PanoViewController {
     this.#depthSphere = new PanoDepthSphere(this.#overlay.scene);
     this.#markers = new PanoDiscs(this.#overlay.scene);
     this.#cursor = new PanoCursor(this.#overlay.scene);
+    this.#magnifier = deps.magnifier === undefined ? null : new PanoMagnifier(deps.magnifier);
     this.#off.push(
       this.#overlay.beforeRender(() => {
         this.#select();
@@ -158,6 +173,7 @@ export class PanoViewController {
         if (this.#modelDepth.visible) this.#modelDepth.place([p.x, p.y, p.z], (camera.near + camera.far) / 2);
       }),
       deps.engine.afterEachRender(() => {
+        this.#drawMagnifier();
         this.renderTimes.push(performance.now() - this.#renderStart);
         if (this.renderTimes.length > 400) this.renderTimes.shift();
       }),
@@ -307,6 +323,8 @@ export class PanoViewController {
   /** 点群の表示へ戻る(視点は撮影位置・向き・画角のまま)。 */
   exit(): void {
     this.#cursor.set(null);
+    this.#magnifierAt = null;
+    this.#magnifier?.hide();
     if (this.#current === null) return;
     this.#current = null;
     this.#look = null;
@@ -535,7 +553,33 @@ export class PanoViewController {
     if (this.#cursor.set(at === null ? null : this.surfaceAt(at[0], at[1]))) this.#overlay.requestRender();
   }
 
+  /** 計測の道具を選んでいる(パノラマの表示の入力を計測へ振り分ける。詳細設計 §13.15.2)。 */
+  #measuring(): boolean {
+    return this.#deps.site.measure?.active === true;
+  }
+
+  /** 拡大鏡を描き直す(パノラマの表示で道具を選び、カーソルが canvas の上にある間だけ。他は消す。詳細設計 §13.15.3)。 */
+  #drawMagnifier(): void {
+    const mag = this.#magnifier;
+    if (mag === null) return;
+    const at = this.#magnifierAt;
+    const canvas = this.#canvas;
+    if (this.#current === null || at === null || canvas === null || !this.#measuring()) {
+      mag.hide();
+      return;
+    }
+    const { width, height, pixelRatio } = this.#deps.engine;
+    mag.draw(canvas, magnifierLayout(at[0], at[1], width, height), pixelRatio);
+  }
+
+  /** 拡大鏡の置き場(試験の口。出していなければ null)。 */
+  get magnifier(): { readonly x: number; readonly y: number } | null {
+    const m = this.#magnifier?.shown ?? null;
+    return m === null ? null : { x: m.cx, y: m.cy };
+  }
+
   attach(canvas: HTMLCanvasElement, win: Window): () => void {
+    this.#canvas = canvas;
     const onCanvas = (e: Event): boolean => e.target === canvas;
     // キーは 3D 表示が受ける所(canvas・本文・何も選んでいない)だけを止め、パネルの欄とボタンへの入力は止めない。
     const doc = canvas.ownerDocument;
@@ -553,7 +597,7 @@ export class PanoViewController {
     let claimed: PointerClaim | null = null;
     const hoverAt = (e: PointerEvent): void => {
       const [x, y] = local(e);
-      const t = onCanvas(e) && (this.#current !== null ? !this.#deps.relocating() : !this.#deps.blocked()) ? this.#targetAt(x, y) : null;
+      const t = onCanvas(e) && (this.#current !== null ? !this.#deps.relocating() && !this.#measuring() : !this.#deps.blocked()) ? this.#targetAt(x, y) : null;
       if (this.#markers.setHover(t)) {
         this.#hoverAt = e.timeStamp;
         this.#hoverHandled = performance.now() - e.timeStamp;
@@ -594,6 +638,15 @@ export class PanoViewController {
           return;
         }
       }
+      // 選んだ計測の点の印の押下は計測が取る(点のドラッグ。詳細設計 §13.15.2)。
+      const measure = this.#deps.site.measure ?? null;
+      if (measure !== null) {
+        const [mx, my] = local(e);
+        if (measure.down(mx, my, performance.now(), { button: e.button, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, pointerId: e.pointerId })) {
+          claimed = measure;
+          return;
+        }
+      }
       if (e.button === 2) {
         const [mx, my] = local(e);
         menuPress = { x: mx, y: my, moved: 0 };
@@ -627,6 +680,9 @@ export class PanoViewController {
       }
       // カーソルの円盤(機能設計 §20.3.8): canvas の上なら視線の方向の面へ置き、外れたら消す(ドラッグの間も追う)。
       this.#updateCursor(onCanvas(e) ? local(e) : null);
+      // 拡大鏡はカーソルを追って描き直す(道具を選んでいる間。詳細設計 §13.15.3)。
+      this.#magnifierAt = onCanvas(e) ? local(e) : null;
+      if (this.#magnifier !== null && (this.#measuring() || this.#magnifier.shown !== null)) this.#deps.engine.requestRender();
       if (menuPress !== null) {
         stop(e);
         const [mx, my] = local(e);
@@ -640,6 +696,9 @@ export class PanoViewController {
         const [hx, hy] = local(e);
         if (onCanvas(e)) this.#deps.site.panoClaim?.hover(hx, hy);
         else this.#deps.site.panoClaim?.hover(null, null);
+        // 計測の候補の輪・点の印の掴む形(詳細設計 §13.15.2)。
+        if (onCanvas(e)) this.#deps.site.measure?.hover(hx, hy);
+        else this.#deps.site.measure?.hover(null, null);
         // 印の外なら POI のホバー(印が POI より手前の当たり)。
         if (onCanvas(e) && this.#markers.expanded === null) {
           const [x, y] = local(e);
@@ -689,12 +748,21 @@ export class PanoViewController {
       stop(e);
       if (p.moved > CLICK_MOVE_PX) return;
       const [x, y] = local(e);
+      const measure = this.#deps.site.measure ?? null;
+      const how = { button: e.button, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, pointerId: e.pointerId };
+      // 計測の道具を選んでいる間のクリックは点を置くだけ(印・3D モデル・面・POI のクリックにしない。詳細設計 §13.15.2)。
+      if (measure !== null && measure.active) {
+        if (isPlainLeft(how)) measure.click(x, y, performance.now(), how);
+        return;
+      }
       // 3D モデルの再配置のモードの間は印を当たりにしない(点群の表示の印と同じ。ダブルクリックの再配置を印の移動にしない。機能設計 §20.3.5)。
       const id = this.#deps.relocating() ? null : this.markerAt(x, y);
       // 今のパノラマの印(同じグループの今の高さ)は移らない。印の外は 3D モデルのクリック(選択・ダブルクリックの再配置。機能設計 §20.3.5)の後、面のクリック・POI のクリック(選ぶ)。
       if (id !== null && id !== this.#current.imageId) this.#deps.events.pick(id);
       else if (id === null) {
         this.#deps.site.panoClick(x, y, performance.now());
+        // 道具を選んでいないクリックはラベルでの計測の選び・選びの解除(点群の表示と同じ。詳細設計 §13.15.2)。
+        measure?.click(x, y, performance.now(), how);
         if (this.#deps.events.surfaceClick?.(x, y, this.#hitAt(x, y)) !== true) this.#deps.events.poiPointer?.({ kind: 'click', x, y });
       }
     };
@@ -729,6 +797,8 @@ export class PanoViewController {
       if (!onCanvas(e)) return;
       if (this.#current !== null) {
         stop(e);
+        // 計測の道具を選んでいる間のダブルクリックは計測を終えるだけ(終える判定はクリックの時刻で行う。詳細設計 §13.15.2)。
+        if (this.#measuring()) return;
         const [px, py] = local(e);
         // スペースクリアの再配置のモードのダブルクリックは持ち手が受ける(点群の表示と同じく POI への移動も行う。機能設計 §20.3.5)。
         this.#deps.site.panoClaim?.dblclick?.(px, py);
@@ -753,9 +823,14 @@ export class PanoViewController {
           claimed = null;
           c.cancel();
         } else if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();
+        // 計測(点のドラッグの取りやめ・置いている計測をやめる・道具を外す)を先に受ける(詳細設計 §13.15.2)。
+        else if (this.#deps.site.measure?.key('Escape') === true) return;
         else if (this.#deps.events.escape?.() !== true) this.#deps.events.back();
       } else if ((e.code === 'Delete' || e.code === 'Backspace') && this.#deps.site.panoClaim?.key(e.code) === true) {
         // スペースクリアの形状編集で選んだ頂点の削除は持ち手へ渡す(点群の表示と同じ。機能設計 §20.3.5)。
+        e.preventDefault();
+      } else if ((e.code === 'Delete' || e.code === 'Backspace' || e.code === 'Enter') && this.#deps.site.measure?.key(e.code) === true) {
+        // 計測の Enter・Backspace・Delete(点群の表示と同じ。詳細設計 §13.15.2)。
         e.preventDefault();
       }
     };

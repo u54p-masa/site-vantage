@@ -39,14 +39,14 @@ meta:
     pyenv_ts_branch: "分岐 100 目標: pyenv-paths 100(12/12)/ pyenv-builder 100(6/6)/ pyenv-check 100(6/6)達成。90 以上目標: fetch-uv.ts 93.33(42/45)/ uv-bundle.ts 92(23/25)達成"
     hide_orientation_ts_branch: "スペースクリアの全方向の向き(20261115-site-vantage-hide-volume-orientation、2026-11-16)。scoped 19 ファイル 891 件の --coverage(reportOnFailure)で対象 6 ファイルだけを計測。分岐 100 目標: shared/hide-volume 100(130/130)・shared/hide-volume-pose 100(8/8)・view/hide-volume 100(77/77)・hide-volume-session 100(143/143)・hide-volume-fill 100(22/22)達成。90 以上目標: hide-volume-handles 96.0(264/275)達成。参考 hide-volume-layer 93.42(71/76)。このタスクの差分内の未到達は handles の 853 行 if (offset !== null) の偽(再配置の offset は常に非 null)だけ(他の未到達は差分外)"
   last_run:
-    date: '2026-11-21'
-    by: 単体試験実行者(unit-test-runner)
-    task: ../../tasks/done/20261121-site-vantage-physics-ground-skip-embedded-move.md
-    environment: "ローカル(/workspace/site-vantage、ブランチ site-vantage)。vitest 5.0.4・v8 カバレッジ。作業ツリーは未コミットの変更を含む。"
-    command: "cd /workspace/site-vantage && npx vitest run test/renderer/physics test/renderer/services/model-physics.service test/shared/model-physics --coverage(13 ファイル 675 件 pass)。続けて全件 npx vitest run(503 ファイル 7,748 件)と npm run typecheck(エラー 0)"
-    command_scoped: "上の絞った実行(13 ファイル 675 件)"
-    summary: {pass: 39, fail: 0, blocked: 0, untested: 0}   # 範囲: ground-skip-embedded-move の 39 件(UT-7030・7031・7033・7034・7040・7053・7056・7706〜7711・7715・7717〜7741)すべて pass。全件回帰は 7,748 件中 7,744 pass・4 fail(既知)。
-    not_executed: "(1) E2E(機能試験)は流していない。(2) 全件回帰の既知の fail 4 件: UT-6864・UT-7486(スペースクリアの案内文 editor.guide.beforePlace が mmview2 と違う。place-by-normal のタスクで取り込む)、UT-2394・UT-2784(npm run test:inference が作る inference/tests/out/*.ifc が手元に無い)。(3) 全件の 1 回目は 4 件、2 回目は ivion-client の UT-18 c も落ちたが、単独の再実行で 112 件 pass(既知の揺れ)。(4) カバレッジ: contact・sweep は 100、drop.ts 分岐 100(文 99.58)、model-physics.service.ts 分岐 98.02(未到達 599・642・649 行目ほか。目標 90 以上は達成)。"
+    date: '2026-11-22'
+    by: "dev-task の担当(Claude Opus 5.5)"
+    task: ../../tasks/done/20261115-site-vantage-hide-volume-place-by-normal.md
+    environment: "worktree(/workspace/.claude/worktrees/agent-a194e219d4b35009e、site-vantage の 6575d28f8 の上)。vitest 5.0.4。node_modules は /workspace/site-vantage/node_modules への symlink。"
+    command: "cd site-vantage && npx vitest run test/renderer/view/hide-volume-placement.test.ts test/renderer/view/hide-volume-handles.test.ts test/renderer/view/hide-volume-session.test.ts test/renderer/services/hide-volume.service.test.ts test/renderer/app/hide-volume-sources.test.ts(5 ファイル 213 件 pass)。続けて全件 npx vitest run(513 ファイル 7,891 件)と npm run typecheck(エラー 0)"
+    command_scoped: "上の絞った実行(5 ファイル 213 件)"
+    summary: {pass: 11, fail: 0, blocked: 0, untested: 0}   # 範囲: 新設 UT-8881〜UT-8886 と、期待を改めた・前回 fail の UT-6864・UT-7230・UT-7248・UT-7486・UT-7493。全件回帰は 7,891 件中 7,889 pass・2 fail(既知)。
+    not_executed: "(1) カバレッジは測っていない。(2) 全件回帰の既知の fail 2 件: UT-2394・UT-2784(npm run test:inference が作る inference/tests/out/*.ifc が手元に無い)。前回まで既知だった UT-6864・UT-7486 はこのタスクで解消した。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "[0] 2026-11-07 CAD の絞った実行に --coverage を付けた回で、テストは 437 件 pass のまま Unhandled Rejection『EnvironmentTeardownError: [vitest-worker]: Closing rpc while \"onUserConsoleLog\" was pending』(test/main/test-hooks.test.ts 由来)が出て vitest が exit 1(--coverage を付けたもう 1 回も 437 件 pass で exit 1。json 出力のため原因の文は未取得)。--coverage なしの同じ対象と、test-hooks 単独(--coverage あり 2 回・なし 1 回)では出ない。負荷の高いときに後片付けと console 出力が競る間欠の事象とみられる(未修正)"
       - "[1] 2026-11-08 全件の npx vitest run --coverage(inference の pytest 46 分の直後・E2E の並行実行の下)で、今回の変更と無関係の 6 件が落ちた: test/main/ivion-client の UT-18 c は一時フォルダの片付けで ENOTEMPTY(/tmp/sv-main-*)、test/main/mesh/mesh-pano の UT-2046 b と test/renderer/ai/label-candidates の UT-1745 ×2・UT-1747・UT-W951 は 5 秒のタイムアウト。3 ファイルの単独の再実行では 148 件すべて pass。負荷による間欠と見ているが、根拠は再実行の 1 回だけ"
@@ -1365,7 +1365,7 @@ results:
   UT-6858: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-6859: {status: pass, date: '2026-11-08', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
   UT-6861: {status: obsolete, date: '2026-11-09', note: "定義側を obsolete にした(20261109-site-vantage-hide-volume-mmview2-parity。後継は hide-volume-5.yml の UT-7280〜(2D フロアマップでの立体の移動を撤去))。対応する it は無く実行の対象外。全体回帰は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-6864: {status: fail, date: '2026-11-16', note: "hide-volume-sources.test.ts の 5. 辞書の it 1 件が fail: ja editor.guide.beforePlace が mmview2 と違う(同 it 内の MM_SAME 照合。placed も違う見込み)。本タスク外。mmview2 の beforePlace の文が置く面の向きの機能で変わったため。place-by-normal のタスクで取り込む。消した 2 キー(horizontalOnly・alwaysLevel)は辞書に無く、同ファイルの not.toContain も pass"}
+  UT-6864: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it すべて pass。辞書の案内文 2 つを mmview2 の今の文(置く面の向きに合わせる)へ取り込み、前回の fail を解消(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-6867: {status: pass, date: '2026-11-09', note: "vitest(hide-volume.service.test.ts)で該当 it 3 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-6868: {status: obsolete, date: '2026-11-09', note: "定義側を obsolete にした(20261109-site-vantage-hide-volume-mmview2-parity。hideVolumeSphere を撤去(視点は UT-7287・7288 側))。対応する it は無く実行の対象外。全体回帰は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-6900: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。"}
@@ -1620,7 +1620,7 @@ results:
   UT-7226: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 5 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7228: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-hide-volume-corner-handles の回)"}
   UT-7229: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-hide-volume-corner-handles の回)"}
-  UT-7230: {status: pass, date: '2026-11-10', note: "vitest(hide-volume-handles.test.ts)で該当 it 3 件 pass。拾う源を groundPickable() に改めた後(期待の文言だけ直した)。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
+  UT-7230: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it すべて pass。置く前の click が place(点, 法線) を呼ぶ形になったので期待を (3, 4, 5)・null に改めた(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-7231: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 7 件すべて pass(20261115-site-vantage-hide-volume-corner-handles の回)"}
   UT-7232: {status: pass, date: '2026-11-08', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
   UT-7233: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-hide-volume-corner-handles の回)"}
@@ -1638,7 +1638,7 @@ results:
   UT-7245: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-ui.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7246: {status: pass, date: '2026-11-22', note: "vitest(shared/hide-volume.test.ts)で pass(読み直しの値に 2 つの真偽を足した期待で。20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
   UT-7247: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-sources.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
-  UT-7248: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 4 件すべて pass(20261115-site-vantage-hide-volume-corner-handles の回)"}
+  UT-7248: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 4 件すべて pass。メニューの法線の控え・startCreate と surfaceClick の place に法線を渡す原文へ期待を改めた(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-7249: {status: pass, date: '2026-11-22', note: "vitest(test-probe.test.ts)で pass(口に points を足した値で。20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
   UT-7250: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-fill.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。hide-volume-fill.ts の分岐は 86.36 で目標 100 未達 → common_causes[7]。"}
   UT-7251: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-fill.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 22 ファイル 557 件 pass、全件 --coverage は 7,266 件中 7,255 件 pass(落ちた 11 件は対象外のタイムアウトで単独の再実行で pass → common_causes[6])。hide-volume-fill.ts の分岐は 86.36 で目標 100 未達 → common_causes[7]。"}
@@ -1861,7 +1861,7 @@ results:
   UT-W922: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
   UT-W924: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
   UT-7176: {status: pass, date: '2026-11-07', note: "npx vitest run test/renderer/view/model3d/occt-glue-csp.test.ts。4gb.2(-sDYNAMIC_EXECUTION=0)の glue を --disallow-code-generation-from-strings の子の Node で初期化し cube-1m.step の ReadStepFile が通る。4gb.1 では EvalError(20261107-site-vantage-occt-wasm-csp-eval)。"}
-  UT-4349: {status: pass, date: '2026-11-22', note: "vitest(pano-cursor.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)"}
+  UT-4349: {status: pass, date: '2026-11-22', note: "vitest(pano-cursor.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)。vitest(pano-cursor.test.ts)で pass。Escape の分岐の原文の期待に、メニューの次・escape の前に計測の key('Escape') を問う行を足した(20261115-site-vantage-measure-in-panorama の回)。"}
   UT-4353: {status: pass, date: '2026-11-10', note: "vitest で pass(担当の作業ツリーの 17413123b(取り込みは 2a0bd4e2a。site-vantage の HEAD から始めた枝で、取り込みで中身は変わらない)、偽 IVION、SwiftShader、単独。test/renderer 267 ファイル 3,210 件 pass)。"}
   UT-4354: {status: pass, date: '2026-11-10', note: "vitest で pass(担当の作業ツリーの 17413123b(取り込みは 2a0bd4e2a。site-vantage の HEAD から始めた枝で、取り込みで中身は変わらない)、偽 IVION、SwiftShader、単独。test/renderer 267 ファイル 3,210 件 pass)。"}
   UT-4355: {status: pass, date: '2026-11-10', note: "vitest で pass(担当の作業ツリーの 17413123b(取り込みは 2a0bd4e2a。site-vantage の HEAD から始めた枝で、取り込みで中身は変わらない)、偽 IVION、SwiftShader、単独。test/renderer 267 ファイル 3,210 件 pass)。"}
@@ -1923,7 +1923,7 @@ results:
   UT-7483: {status: pass, date: '2026-11-09', note: "vitest(tooltip.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7484: {status: pass, date: '2026-11-09', note: "vitest(confirm-dialog.test.ts)で該当 it 4 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
   UT-7485: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
-  UT-7486: {status: fail, date: '2026-11-16', note: "hide-volume-sources.test.ts の it 1 件が fail: ja editor.guide.beforePlace が mmview2 の文(置く面の向きに合わせる機能の後)と違う(placed も同様の見込み)。本タスク外。mmview2 の beforePlace の文が置く面の向きの機能で変わったため。place-by-normal のタスクで取り込む。消した 2 キー(horizontalOnly・alwaysLevel)は辞書に無く、reason は 4 キーだけ。invalidShape・vertexLimit の ja は設計の文どおりを別途確認"}
+  UT-7486: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件 pass。editor.guide の beforePlace・placed が ja / en とも mmview2 と同じ値になり、前回の fail を解消(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-7487: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-7488: {status: pass, date: '2026-11-22', note: "vitest(test-probe.test.ts)で pass(20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
   UT-7489: {status: pass, date: '2026-11-09', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件すべて pass(scoped・全件の両方)。スペースクリアの scoped 27 ファイル 731 件 pass、全件 --coverage は 496 ファイル 7,353 件中 7,343 件 pass(落ちた 10 件は対象外のタイムアウトで単独の再実行で pass → common_causes[8])。"}
@@ -1938,14 +1938,14 @@ results:
   UT-1537: {status: pass, date: '2026-11-10', note: "vitest(pano-cursor.test.ts)で pass。SiteViewController の原文の照合を #panoClaims の列へ入れる形に改めた。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
   UT-1538: {status: pass, date: '2026-11-10', note: "vitest で pass(パノラマの表示のクリックの選択)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
   UT-1539: {status: pass, date: '2026-11-10', note: "vitest で pass(SiteViewController の panoClick などの口)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
-  UT-1540: {status: pass, date: '2026-11-10', note: "vitest で pass(パノラマ側の配線の原文)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
+  UT-1540: {status: pass, date: '2026-11-22', note: "vitest(pano-cursor.test.ts)で pass。印の外のクリックの原文の期待に panoClick の後の measure?.click を、印のホバーの期待に道具を選んでいる間は外す条件を足した(20261115-site-vantage-measure-in-panorama の回)。"}
   UT-1541: {status: pass, date: '2026-11-10', note: "vitest で pass(パノラマの表示での再配置)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
   UT-1565: {status: pass, date: '2026-11-10', note: "vitest で pass(groundPickAt)。直す前の版では groundPickAt is not a function で落ちた。test/renderer 268 ファイル 3,212 件 pass。"}
   UT-1566: {status: pass, date: '2026-11-10', note: "vitest で pass(drop の原文)。直す前の版では groundPickAt の呼び出しが無く落ちた。"}
   UT-6947: {status: pass, date: '2026-11-15', note: "vitest(project-tree.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
   UT-6948: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
   UT-6949: {status: pass, date: '2026-11-15', note: "vitest(project.service.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
-  UT-7493: {status: pass, date: '2026-11-16', note: "vitest(hide-volume-handles.test.ts)で該当 it 4 件すべて pass(hide-volume-orientation の絞り込みの回)"}
+  UT-7493: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 4 件すべて pass。d の place の期待にパノラマの面の法線 (0, 0, 1) を足した(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-7494: {status: pass, date: '2026-11-10', note: "vitest(site-view-controller.test.ts)で it 3 件 pass。直す前の版では 3 件とも落ちた(panoClaim がセッションだけのとき null、押下・ホバーをセッションへ問わない)。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
   UT-7495: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-hide-volume-corner-handles の回)"}
   UT-7496: {status: pass, date: '2026-11-10', note: "vitest(pano-cursor.test.ts)で pass。直す前の版では落ちた(dblclick・Delete を panoClaim へ渡さず、viewport.ts が cloudPickable を渡す)。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
@@ -2008,6 +2008,11 @@ results:
   UT-8719: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
   UT-8720: {status: pass, date: '2026-11-22', note: "vitest(measure-export.service.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-measure-export の回)"}
   UT-8721: {status: pass, date: '2026-11-22', note: "vitest(preload.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8851: {status: pass, date: '2026-11-22', note: "vitest(pano-magnifier.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-in-panorama の回)"}
+  UT-8852: {status: pass, date: '2026-11-22', note: "vitest(pano-magnifier.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-in-panorama の回)"}
+  UT-8853: {status: pass, date: '2026-11-22', note: "vitest(site-view-controller.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-in-panorama の回)"}
+  UT-8854: {status: pass, date: '2026-11-22', note: "vitest(site-view-controller.test.ts)で該当 it 1 件すべて pass(1 回目は setInputEnabled の stop を取り違えて cancel に替えていた実装の誤りで fail、直して pass。20261115-site-vantage-measure-in-panorama の回)"}
+  UT-7332: {status: pass, date: '2026-11-22', note: "vitest(pano-adjust-sources.test.ts)で pass。Escape の分岐の原文の期待に、メニューの次・escape の前に計測の key('Escape') を問う行を足した(20261115-site-vantage-measure-in-panorama の回)。"}
   UT-8791: {status: pass, date: '2026-11-22', note: "vitest(physics-marks.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-physics-marks-port の回)"}
   UT-8792: {status: pass, date: '2026-11-22', note: "vitest(model-physics.service.test.ts)で該当 it 3 件すべて pass。c は sweepMove の戻りを差し替えて見る(今の規則では縁は止めるので free の edge は届かない)(20261115-site-vantage-physics-marks-port の回)"}
   UT-8793: {status: pass, date: '2026-11-22', note: "vitest(model-physics.service.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-physics-marks-port の回)"}
@@ -2068,3 +2073,9 @@ results:
   UT-8922: {status: pass, date: '2026-11-22', note: "vitest(project-row-ops.test.ts)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
   UT-8923: {status: pass, date: '2026-11-22', note: "vitest(project-row-ops.test.ts)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
   UT-8924: {status: pass, date: '2026-11-22', note: "vitest(project-row-ops.test.ts)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
+  UT-8881: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-placement.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  UT-8882: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-placement.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  UT-8883: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-placement.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  UT-8884: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  UT-8885: {status: pass, date: '2026-11-22', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  UT-8886: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}

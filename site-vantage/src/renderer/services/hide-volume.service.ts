@@ -154,11 +154,11 @@ export class HideVolumeService {
 
   // ---- セッション ----
 
-  /** 追加のセッションを始める(at が null なら置く前、点ならその点を中心に矩形を置いた状態)。 */
-  startCreate(at: Vec3 | null): void {
+  /** 追加のセッションを始める(at が null なら置く前、点ならその点と面の法線 normal で矩形を置いた状態。§62.25.11)。 */
+  startCreate(at: Vec3 | null, normal: Vec3 | null = null): void {
     if (!this.canStart()) return;
     this.#deps.beforeStart();
-    this.session.set(startCreateSession(nextHideName(this.volumes().map((v) => v.name), this.#deps.nameFor), at));
+    this.session.set(startCreateSession(nextHideName(this.volumes().map((v) => v.name), this.#deps.nameFor), at, normal));
   }
 
   /** 編集のセッションを始める。 */
@@ -169,9 +169,9 @@ export class HideVolumeService {
     this.session.set(startEditSession(v));
   }
 
-  /** 置く前のときだけ p を中心に矩形を置く。 */
-  place(p: Vec3): void {
-    this.#apply((s) => placeRect(s, p));
+  /** 置く前のときだけ、p と面の法線 normal で矩形を置く(§62.25.11)。 */
+  place(p: Vec3, normal: Vec3 | null = null): void {
+    this.#apply((s) => placeRect(s, p, normal));
   }
 
   setMode(mode: HideOpMode): void {

@@ -287,7 +287,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "基準の点 (0, 0, 1)・局所の頂点 (±2, ±1)・底面 0・上面 2 の矩形の再配置のモードで、地の源を点群からパノラマの面の偽(Pickable の形)へ替えて a. 水平のみ・基準点 +X 面・選択面に合わせるで当たり (10, 5, 2)・法線 (0, 1, 0) の Ctrl + 左 b. 水平のみ・選択面に合わせるで法線の無い当たりの Ctrl + 左 c. 基準点 上面で dblclick、当たり無しの面で dblclick と Ctrl + 左 d. 置く前のセッションで当たり (1, 2, 0.5) の左 click"
-    expected: "a. 真。pickNearest へ渡す源がパノラマの面の 1 つだけで点群の源は呼ばれず、fitPlaneAt・planeFitFailed を呼ばない。向きが [0, 0, ±90]、+X 面の中心のサイト座標の x・y が (10, 5) b. 真。fitPlaneAt・planeFitFailed を呼ばず、基準の点の x・y が (10, 5)・向き [0, 0, 0] c. 基準の点の z が 0(局所の底面 0・上面 2 のまま)。当たり無しはどちらも偽で setShape を呼ばない d. place が (1, 2, 0.5) で呼ばれ、点群の源は呼ばれない"
+    expected: "a. 真。pickNearest へ渡す源がパノラマの面の 1 つだけで点群の源は呼ばれず、fitPlaneAt・planeFitFailed を呼ばない。向きが [0, 0, ±90]、+X 面の中心のサイト座標の x・y が (10, 5) b. 真。fitPlaneAt・planeFitFailed を呼ばず、基準の点の x・y が (10, 5)・向き [0, 0, 0] c. 基準の点の z が 0(局所の底面 0・上面 2 のまま)。当たり無しはどちらも偽で setShape を呼ばない d. place が (1, 2, 0.5) とその面の法線 (0, 0, 1) で呼ばれ、点群の源は呼ばれない"
 
   - id: UT-7494
     type: blackbox

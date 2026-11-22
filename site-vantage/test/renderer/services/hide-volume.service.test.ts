@@ -343,6 +343,26 @@ describe('UT-7236 startCreate は beforeStart の後に既定の名前で追加�
   });
 });
 
+describe('UT-8885 startCreate と place は面の法線を受けて置く向きを決め、法線を省けば床の置き方(詳細設計 §62.25.11)', () => {
+  it('a〜c', () => {
+    const h = harness({ volumes: [] });
+    h.hide.follow({ instanceId: 'A', siteId: 1 });
+    // a. メニューの入口: 壁の法線で垂直に置いた後で始まる
+    h.hide.startCreate([50, 64, 1.5], [1, 0, 0]);
+    expect(h.hide.session()!.shape).toMatchObject({ origin: [50, 64, 1.5], orientationDeg: [90, 0, 90], bottom: 0, top: 1 });
+    h.hide.cancel();
+    // b. 追加 → 置く: 天井の法線で上面を押した点にして置く
+    h.hide.startCreate(null);
+    h.hide.place([4.25, 3.1, 2.7], [0, 0, -1]);
+    expect(h.hide.session()!.shape).toMatchObject({ origin: [4.25, 3.1, 1.7], orientationDeg: [0, 0, 0] });
+    h.hide.cancel();
+    // c. 法線を省くと床の置き方
+    h.hide.startCreate(null);
+    h.hide.place([1, 2, 3]);
+    expect(h.hide.session()!.shape).toMatchObject({ origin: [1, 2, 3], orientationDeg: [0, 0, 0] });
+  });
+});
+
 describe('UT-7237 canStart の偽の条件と、そのとき startCreate・startEdit は beforeStart も呼ばない', () => {
   it('a〜e', () => {
     const h = harness();

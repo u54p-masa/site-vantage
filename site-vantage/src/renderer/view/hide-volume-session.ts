@@ -11,6 +11,7 @@ import {
   hideLocalToSite,
   hideOrientationMatrix,
   multiplyHideMat3,
+  roundHideAngle,
   roundHideOrigin,
   type HideMat3,
   type HidePose,
@@ -105,28 +106,67 @@ const base = (kind: HideSession['kind'], name: string, shape: HideSessionShape |
   before,
 });
 
-/** 置く矩形: 基準の点 roundHideOrigin(p)・向き 0、局所の中心 (0, 0) の 2 m × 2 m・下 0・上 1(p は 0.001 m に丸めない)。 */
-export function defaultHideRect(p: Vec3): HideSessionShape {
+/** 追加で置く向きの種類(単体試験と呼び手の読みやすさのためだけに返す。状態にも保存にも載せない。詳細設計 §62.25.11)。 */
+export type HidePlacementKind = 'floor' | 'ceiling' | 'wall';
+
+/** 水平と垂直の境目の幅(|nz| − hypot(nx, ny) がこれより大きいときだけ水平。mmview2 PC_HIDE_PLACEMENT_EPSILON)。 */
+export const HIDE_PLACEMENT_EPSILON = 1e-9;
+/** 法線の長さの下限(これ未満は法線なし。mmview2 PC_HIDE_NORMAL_MIN_LENGTH)。 */
+export const HIDE_NORMAL_MIN_LENGTH = 1e-6;
+
+/** 面の法線を長さ 1 にする。null・成分が有限の数でない・長さが下限未満なら null(法線なし)。 */
+export function hidePlacementNormal(n: Vec3 | null | undefined): Vec3 | null {
+  if (n === null || n === undefined) return null;
+  const [x, y, z] = n;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return null;
+  const len = Math.hypot(x, y, z);
+  return len < HIDE_NORMAL_MIN_LENGTH ? null : [x / len, y / len, z / len];
+}
+
+/**
+ * 置き方(mmview2 pc-hide-volume-placement.ts の placementOf。§62.25.11): 法線 n(カメラの側を向く。呼び手がそろえる)を長さ 1 にし、
+ * 無いか |nz| − hypot(nx, ny) > 幅なら水平(nz > 0 か無いは床、nz < 0 は天井)、それ以外は垂直。
+ * 床・垂直は基準の点 = p、天井は p の高さ 1 m 下(引いてから丸める)。向きは水平が 0、垂直が (90, 0, γ)、γ = atan2(hx, −hy) を度にして丸め・寄せた値。
+ * 局所の形はどれも中心 (0, 0) の 2 m × 2 m・下 0・上 1。
+ */
+export function hidePlacementOf(p: Vec3, normal: Vec3 | null = null): { readonly kind: HidePlacementKind; readonly shape: HideSessionShape } {
+  const n = hidePlacementNormal(normal);
+  if (n === null) return placed('floor', p, p[2], 0);
+  const h = Math.hypot(n[0], n[1]);
+  if (Math.abs(n[2]) - h > HIDE_PLACEMENT_EPSILON) return n[2] > 0 ? placed('floor', p, p[2], 0) : placed('ceiling', p, p[2] - HIDE_SESSION.rectHeight, 0);
+  // 垂直と決まれば h は約 0.707 以上(0 に近い数で割らない)。
+  return placed('wall', p, p[2], roundHideAngle((Math.atan2(n[0] / h, -n[1] / h) * 180) / Math.PI));
+}
+
+function placed(kind: HidePlacementKind, p: Vec3, originZ: number, gamma: number): { readonly kind: HidePlacementKind; readonly shape: HideSessionShape } {
   const h = HIDE_SESSION.rectSide / 2;
   return {
-    kind: 'rect',
-    origin: roundHideOrigin(p),
-    orientationDeg: [0, 0, 0],
-    vertices: [
-      [-h, -h],
-      [h, -h],
-      [h, h],
-      [-h, h],
-    ],
-    bottom: 0,
-    top: HIDE_SESSION.rectHeight,
+    kind,
+    shape: {
+      kind: 'rect',
+      origin: roundHideOrigin([p[0], p[1], originZ]),
+      orientationDeg: [kind === 'wall' ? 90 : 0, 0, gamma],
+      vertices: [
+        [-h, -h],
+        [h, -h],
+        [h, h],
+        [-h, h],
+      ],
+      bottom: 0,
+      top: HIDE_SESSION.rectHeight,
+    },
   };
 }
 
-/** 追加のセッション: at が null なら置く前、点なら置いた後。 */
-export function startCreateSession(name: string, at: Vec3 | null): HideSession {
+/** 置く矩形: 押した点 p と面の法線(null は法線なし = 床と同じ)から hidePlacementOf が返す形(p は 0.001 m に丸めない)。 */
+export function defaultHideRect(p: Vec3, normal: Vec3 | null = null): HideSessionShape {
+  return hidePlacementOf(p, normal).shape;
+}
+
+/** 追加のセッション: at が null なら置く前、点なら置いた後(normal はその点の面の法線)。 */
+export function startCreateSession(name: string, at: Vec3 | null, normal: Vec3 | null = null): HideSession {
   const s = base('create', name, null, null, null);
-  return at === null ? s : placeRect(s, at);
+  return at === null ? s : placeRect(s, at, normal);
 }
 
 /** 編集のセッション: 立体の形の種類・姿勢・頂点・高さ・名前で置いた後。 */
@@ -134,9 +174,9 @@ export function startEditSession(volume: HideVolume): HideSession {
   return base('edit', volume.name, { kind: volume.shape, origin: volume.origin, orientationDeg: volume.orientationDeg, vertices: volume.vertices, bottom: volume.bottom, top: volume.top }, volume.id, volume);
 }
 
-/** 置く前のときだけ p を中心に矩形を置く。 */
-export function placeRect(s: HideSession, p: Vec3): HideSession {
-  return s.shape !== null ? s : { ...s, shape: defaultHideRect(p), notice: null };
+/** 置く前のときだけ、p と面の法線で矩形を置く(§62.25.11)。 */
+export function placeRect(s: HideSession, p: Vec3, normal: Vec3 | null = null): HideSession {
+  return s.shape !== null ? s : { ...s, shape: defaultHideRect(p, normal), notice: null };
 }
 
 /** モードを替える(置く前は替えない。選んだ頂点は保つ)。 */

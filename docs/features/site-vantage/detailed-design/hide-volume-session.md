@@ -45,8 +45,8 @@ stateDiagram-v2
 
 | 関数 | 中身 |
 |---|---|
-| `startCreateSession(name, at)`・`startEditSession(volume)` | at が null なら置く前、点なら `placeRect` まで済ませた状態。編集は立体の形の種類・姿勢・頂点・底面・上面・名前で置いた後 |
-| `defaultHideRect(p)`・`placeRect(s, p)` | 基準の点 `roundHideOrigin(p)`・向き 0、局所の中心 (0, 0) の 2 m × 2 m・下 0・上 1 の矩形。置いた後は s を返す |
+| `startCreateSession(name, at, normal?)`・`startEditSession(volume)` | at が null なら置く前、点なら `placeRect(s, at, normal)` まで済ませた状態。編集は立体の形の種類・姿勢・頂点・底面・上面・名前で置いた後 |
+| `defaultHideRect(p, normal?)`・`placeRect(s, p, normal?)` | 押した点 p と面の法線(省くか null は法線なし)から `hidePlacementOf`(§62.25.11)が返す矩形。置いた後は s を返す |
 | `setMode(s, m)` | 置く前は s のまま。`selected` は保つ。同じモードへの遷移でも知らせを消す(知らせが無ければ同じ物を返す) |
 | `setSpace`・`setName`・`setMoveStep`・`setRotateStep`・`setRelocation(s, action)` | 値を替える。`setRelocation` は `nextRelocation` を当てる(「水平にする」の入切 `{ toggle: 'level' }` も受ける) |
 | `toPolygon(s)` | 矩形で形状編集のときだけ、姿勢と局所の頂点を変えずに `kind` を `'polygon'` にする |
@@ -135,14 +135,14 @@ stateDiagram-v2
   5. どれでもなければ偽。
 - `#grabbed`: 押下のたびに偽にし、4 で取ったときだけ真にする。
 - `dblclick(x, y)`: `#grabbed` なら真(ほかへ渡さない)。再配置のモードなら `#relocateAt(x, y)` の結果。ほかは偽。
-- `click`: 置く前で左のときだけ、`pickNearest([groundPickable()], query)` で拾えたら `place(点)`。
+- `click`: 置く前で左のときだけ、`pickNearest([groundPickable()], query)` で拾えたら `place(点, 法線)`。法線は当たりの源が `cloud` なら `fitPlaneAt(drawnNodes(), query, 点).normal`(当てはまらなければ null。`planeFitFailed` は呼ばない)、ほかは当たりの `normal`(無ければ null)。再配置の選択面に合わせる(§62.17.3)と同じ取り方。
 - `move`: ドラッグの移動を控え、描く前(`prepareFrame`)に高々 1 回当てる。`up`: 控えた移動を当ててからドラッグを終える(ギズモは `gizmo.end()`、ハンドルは何もしない)。
 - `key`: ドラッグ中の Escape はそのドラッグを押した時の形へ戻して真。形状編集で多角形の頂点を選んでいるときの Delete・Backspace は取っ手を消してから `removeSelected()` で真。`dragging` はハンドル・取っ手・ギズモのドラッグの間だけ真。`topFill` は上面の垂直変形のドラッグの間だけ真。
 - `cancel`・`passCancel`: ドラッグを押した時の形へ戻す(ハンドル・取っ手のドラッグは最後に受けた位置で取っ手を見直す)。`lookDelayPx` は 0。
 - `hover`: セッションのギズモのハイライトを替え、ドラッグ中でなければ取っ手の出し入れを進める(§62.18.2)。`cursor()` はいつも空(カーソルの形は変えない)。
 - `prepareFrame()`: 控えた移動を当て、代理の物とギズモの付け外し(移動・回転のモードで置いた後だけ `attach`)と `gizmo.update(camera)`、すぐ消す契機の見直し(§62.18.2)、`placeHideHandles` の結果・頂点の印・取っ手・基準面の板・`hideRelocationAxes` を層へ渡す。
 - 3D モデルの調停の `step` は使わない: 押下の時点で受ける再配置と `dblclick` の再配置は、離すまで待つ `relocateHold` とクリックの間隔で見るダブルクリックの判定と合わないため。
-- パノラマの表示: ナビゲータは入力を受けないので、`SiteViewController.useHideSession` が同じ包みをパノラマの表示の持ち手の列 `panoClaim` の先頭(3D モデルのギズモより先)にも入れ、`PanoViewController` が押下・移動・離す・取り消し・ホバー・`dblclick`・Delete / Backspace のキーをそれへ渡す(§21.4.3・§21.4.4)。拾う源は `groundPickable()` が奥行きの画像の面を返す。置く前のクリックは `PanoViewController` の口 `surfaceClick?(x, y, hit): boolean` で受け、viewport.ts が置く前なら当たりの面の点で `place` して真を返す(`click` は呼ばれない)。ハンドルのドラッグの視線は `pickQuery`(パノラマの表示ではナビゲータの視点 = 撮影位置と見回しの向き)から取るので、点群の表示と同じ式で決まる。
+- パノラマの表示: ナビゲータは入力を受けないので、`SiteViewController.useHideSession` が同じ包みをパノラマの表示の持ち手の列 `panoClaim` の先頭(3D モデルのギズモより先)にも入れ、`PanoViewController` が押下・移動・離す・取り消し・ホバー・`dblclick`・Delete / Backspace のキーをそれへ渡す(§21.4.3・§21.4.4)。拾う源は `groundPickable()` が奥行きの画像の面を返す。置く前のクリックは `PanoViewController` の口 `surfaceClick?(x, y, hit): boolean` で受け、viewport.ts が置く前なら当たりの面の点と法線で `place(hit.point, hit.normal ?? null)` して真を返す(`click` は呼ばれない)。ハンドルのドラッグの視線は `pickQuery`(パノラマの表示ではナビゲータの視点 = 撮影位置と見回しの向き)から取るので、点群の表示と同じ式で決まる。
 
 #### 62.18.1. ハンドルの置き場と当たり
 
@@ -230,8 +230,8 @@ stateDiagram-v2
 
 | 状態 | キー | ja |
 |---|---|---|
-| 置く前 | `hideVolume.editor.guide.beforePlace` | 点群をクリックすると、その位置に 2 m × 2 m の矩形のスペースクリアを置きます。 |
-| 置いた後(モードによらない) | `hideVolume.editor.guide.placed` | ギズモ・数値の欄・形状編集のモードのハンドルで形を整えます。隅に載せると出る取っ手で高さを変え、回せます。形状編集のモードの「領域をポリゴンにする」で多角形にできます。 |
+| 置く前 | `hideVolume.editor.guide.beforePlace` | 点群をクリックすると、その位置に 2 m × 2 m の矩形のスペースクリアを置きます。押した面の向きに合わせて、床・天井では水平に、壁では垂直に置きます。 |
+| 置いた後(モードによらない) | `hideVolume.editor.guide.placed` | ギズモ・数値の欄・形状編集のモードのハンドルで形を整えます。隅に載せると出る取っ手で高さを変え、回せます。向きは「回転」のモードで変えられます。形状編集のモードの「領域をポリゴンにする」で多角形にできます。 |
 
 - en は mmview2 の辞書の `editor.guide.beforePlace`・`editor.guide.placed` の値を写す。
 
@@ -260,8 +260,8 @@ stateDiagram-v2
 ### 62.22. メニュー・入口・排他
 
 - `ViewMenu`: `ViewMenuItem` に `'hideVolume'`、入力 `clearSpace`。項目 `view-menu-hide-volume`・アイコン `clearSpace`・文言 `hideVolume.menu.add`。`place` が偽でも `clearSpace` が真なら開く。順は「矩形を追加」の後。
-- viewport.ts の `MenuState.clear`: 点群の表示は `openMenu` で `pickNearest([controller.cloudPickable], query)` を拾い直し、パノラマの表示は当たりの面をそのまま使う。`hide.canStart()` のときだけ置く。セッションの間はどちらの表示でもメニューを開かない。
-- `menuChosen('hideVolume')`: `hide.startCreate(clear.point)`。姿が埋め込みなら `panels.right` を `{ open: true, section: 'hideVolume' }` にする。
+- viewport.ts の `MenuState.clear`: 点群の表示は `openMenu` で `pickNearest([controller.cloudPickable], query)` を拾い直し、同じ時点で `fitPlaneAt(controller.view.drawnNodes(), query, 点).normal` を求めて当てはまれば当たりの `normal` に載せて控える(選ぶまでにカーソルはメニューへ動く)。パノラマの表示は当たりの面(法線を持つ)をそのまま使う。`hide.canStart()` のときだけ置く。セッションの間はどちらの表示でもメニューを開かない。
+- `menuChosen('hideVolume')`: `hide.startCreate(clear.point, clear.normal ?? null)`。姿が埋め込みなら `panels.right` を `{ open: true, section: 'hideVolume' }` にする。
 - 3D モデルの持ち手の退き方: `Model3dControllerDeps.gizmoOnly?()` を足し、viewport.ts は `() => hide.editing()` を渡す。`ArbiterContext.gizmoOnly?: boolean` が真の間、`step` はギズモの当たりの押下だけを受け、Ctrl の再配置・クリックの選択・メニューを出さない(`measureTool` と違い、ギズモを隠さず当たりも取る)。`measureTool` の述語は「計測の道具・描画の間」。
 - `Model3dController.gizmoHitAt(x, y)`: 計測の道具の間でなければ、ギズモを同期して `hitTest` に当たるか。スペースクリアの持ち手が順 2 に使う。
 - `HideVolumeService` の口 `beforeStart()`(app.config.ts): `MeasureService.tool.set(null)` だけ(3D モデルの選択は外さない)。

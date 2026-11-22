@@ -43,6 +43,9 @@ function wrap180(deg: number): number {
 /** X・Z の角: 1e-4° に丸めてから (−180, 180] へ寄せ、もう一度丸める(−179.99996 → −180 → 180)。 */
 const roundWrapped = (deg: number): number => roundTo(wrap180(roundTo(deg, HIDE_POSE_ROUND.deg)), HIDE_POSE_ROUND.deg);
 
+/** X・Z の角の丸めと寄せ(追加で置く向きの Z の角に使う。詳細設計 §62.25.11)。 */
+export const roundHideAngle = roundWrapped;
+
 /** 角 → R = Rz(z)・Ry(y)・Rx(x)。 */
 export function hideOrientationMatrix(deg: Vec3): HideMat3 {
   const a = toRad(deg[0]);
