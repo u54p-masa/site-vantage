@@ -19,6 +19,7 @@ import { type MeshTiledBridge, type MeshTiledConditions, DEFAULT_TILED_CONDITION
 import type { Model3dBridge } from './model3d-api.ts';
 import type { PoiBridge } from './poi-api.ts';
 import type { ProjectBridge } from './project-api.ts';
+import type { ViewPresetBridge } from './view-preset-api.ts';
 import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
@@ -145,6 +146,15 @@ export interface HideVolumePanelSettings {
   readonly pointsHighlight: boolean;
 }
 
+/** ビュープリセットの保存・編集のパネルの姿と浮いた窓の位置・幅・埋め込みの高さ(HideVolumePanelSettings と同じ範囲と意味。詳細設計 §70.4)。 */
+export interface ViewPresetPanelSettings {
+  readonly dock: Model3dPanelDock;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly embedHeight: number | null;
+}
+
 /**
  * プライマリの「視点の操作」のフローティングの ON / OFF と位置(詳細設計 §58.17.4)。x・y は中央パネルの左上からの CSS の px で、
  * どちらも数(isModel3dPanelCoord の範囲)か、どちらも null(覚えた位置が無い = 既定の位置)。
@@ -214,7 +224,7 @@ export interface AppSettings {
   readonly language: Language | null;
   /** null は OS の設定。切り替えて初めて値を持つ。 */
   readonly theme: Theme | null;
-  readonly panels: { readonly left: LeftPanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings; readonly model3d: Model3dPanelSettings; readonly hideVolume: HideVolumePanelSettings; readonly viewOps: ViewOpsPanelSettings };
+  readonly panels: { readonly left: LeftPanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings; readonly model3d: Model3dPanelSettings; readonly hideVolume: HideVolumePanelSettings; readonly viewOps: ViewOpsPanelSettings; readonly viewPreset: ViewPresetPanelSettings };
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
@@ -292,7 +302,7 @@ export interface Model3dSettingsPatch {
 export interface SettingsPatch {
   readonly language?: Language | null;
   readonly theme?: Theme | null;
-  readonly panels?: { readonly left?: Partial<LeftPanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings>; readonly model3d?: Partial<Model3dPanelSettings>; readonly hideVolume?: Partial<HideVolumePanelSettings>; readonly viewOps?: Partial<ViewOpsPanelSettings> };
+  readonly panels?: { readonly left?: Partial<LeftPanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings>; readonly model3d?: Partial<Model3dPanelSettings>; readonly hideVolume?: Partial<HideVolumePanelSettings>; readonly viewOps?: Partial<ViewOpsPanelSettings>; readonly viewPreset?: Partial<ViewPresetPanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
   readonly pointSizeMode?: PointSizeModeSetting;
@@ -393,6 +403,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     model3d: { dock: 'embed', x: 16, y: 16, width: 280 },
     hideVolume: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom', pointsInsideOnly: false, pointsHighlight: false },
     viewOps: { open: false, x: null, y: null },
+    viewPreset: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null },
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
@@ -848,7 +859,7 @@ export type VolumeSaved = { readonly saved: string } | { readonly exists: true }
 // ---- 口 ----
 
 /** 対象のインスタンスはメインが持つ選択中のもの(auth:*・sites:list)。 */
-export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge, ViewerBridge, PoiBridge, ProjectBridge, CadBridge, MeasureExportBridge {
+export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge, ViewerBridge, PoiBridge, ProjectBridge, ViewPresetBridge, CadBridge, MeasureExportBridge {
   settingsGet(): Promise<Result<SettingsInfo>>;
   settingsUpdate(patch: SettingsPatch): Promise<Result<SettingsUpdated>>;
   instancesList(): Promise<Result<InstanceList>>;
@@ -1055,6 +1066,23 @@ export function parseHideVolumePanelPatch(v: unknown): Partial<HideVolumePanelSe
   };
 }
 
+/** panels.viewPreset の変更(詳細設計 §70.4)。知らないキー・範囲の外は null。 */
+export function parseViewPresetPanelPatch(v: unknown): Partial<ViewPresetPanelSettings> | null {
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => k !== 'dock' && k !== 'x' && k !== 'y' && k !== 'width' && k !== 'embedHeight')) return null;
+  if (v['dock'] !== undefined && v['dock'] !== 'embed' && v['dock'] !== 'float') return null;
+  for (const k of ['x', 'y'] as const) if (v[k] !== undefined && !isModel3dPanelCoord(v[k])) return null;
+  if (v['width'] !== undefined && !isModel3dPanelWidth(v['width'])) return null;
+  if (v['embedHeight'] !== undefined && !isHideVolumeEmbedHeight(v['embedHeight'])) return null;
+  return {
+    ...(v['dock'] === undefined ? {} : { dock: v['dock'] as Model3dPanelDock }),
+    ...(v['x'] === undefined ? {} : { x: v['x'] as number }),
+    ...(v['y'] === undefined ? {} : { y: v['y'] as number }),
+    ...(v['width'] === undefined ? {} : { width: v['width'] as number }),
+    ...(v['embedHeight'] === undefined ? {} : { embedHeight: v['embedHeight'] as number | null }),
+  };
+}
+
 /**
  * panels.viewOps の変更(詳細設計 §58.17.4)。知るキーは open・x・y。x・y は範囲の数か null で、片方だけの変更・数と null の混在は拒む。
  * 知らないキー・型や範囲の違いは null(引数全体を拒む)。
@@ -1173,14 +1201,15 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   }
   if (v['panels'] !== undefined) {
     const p = v['panels'];
-    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map' && k !== 'model3d' && k !== 'hideVolume' && k !== 'viewOps')) return null;
+    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map' && k !== 'model3d' && k !== 'hideVolume' && k !== 'viewOps' && k !== 'viewPreset')) return null;
     const left = p['left'] === undefined ? undefined : parseLeftPanelPatch(p['left']);
     const right = p['right'] === undefined ? undefined : parseRightPanelPatch(p['right']);
     const map = p['map'] === undefined ? undefined : parseMapPanelPatch(p['map']);
     const model3d = p['model3d'] === undefined ? undefined : parseModel3dPanelPatch(p['model3d']);
     const hideVolume = p['hideVolume'] === undefined ? undefined : parseHideVolumePanelPatch(p['hideVolume']);
     const viewOps = p['viewOps'] === undefined ? undefined : parseViewOpsPanelPatch(p['viewOps']);
-    if (left === null || right === null || map === null || model3d === null || hideVolume === null || viewOps === null) return null;
+    const viewPreset = p['viewPreset'] === undefined ? undefined : parseViewPresetPanelPatch(p['viewPreset']);
+    if (left === null || right === null || map === null || model3d === null || hideVolume === null || viewOps === null || viewPreset === null) return null;
     out.panels = {
       ...(left === undefined ? {} : { left }),
       ...(right === undefined ? {} : { right }),
@@ -1188,6 +1217,7 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
       ...(model3d === undefined ? {} : { model3d }),
       ...(hideVolume === undefined ? {} : { hideVolume }),
       ...(viewOps === undefined ? {} : { viewOps }),
+      ...(viewPreset === undefined ? {} : { viewPreset }),
     };
   }
   if (v['crop'] !== undefined) {

@@ -120,7 +120,8 @@ test('プロジェクトエクスプローラー 作る・取り込み先・開�
   const first = (await measureState(app)).items[0]!;
   await expect(row(app, 'measure')).toHaveCount(1);
   await expect(row(app, 'measure').getByTestId('project-row-name')).toHaveText(first.name);
-  await expect(row(app, 'measure')).toHaveAttribute('style', /padding-left: 24px/);
+  // 字下げは行の先頭の空き要素の幅 8 + 深さ × 16 px(詳細設計 §63.7.1。深さ 1 で 24 px)。
+  await expect(row(app, 'measure').locator('.indent')).toHaveAttribute('style', /width: 24px/);
   await expect(app.testId('project-intaken')).toContainText(first.name);
   // 2 件目(距離)は取り消す(計測は残る)。点の位置は視点を動かす前に決める。
   await app.testId('measure-kind-distance').click();
@@ -173,14 +174,15 @@ test('プロジェクトエクスプローラー 作る・取り込み先・開�
   // FT-4503: 視点のアイテム。
   await waitStill(app);
   const saved = await view(app);
+  // 今の視点を足すは、今のビューをビュープリセットとして保存し、そのアイテムを足す(機能設計 §63.3.2)。
   await rowMenu(app, 'folder', 'addView');
-  await expect(row(app, 'viewpoint')).toHaveCount(1);
-  await expect(row(app, 'viewpoint').getByTestId('project-row-name')).toHaveText('視点 1');
+  await expect(row(app, 'viewPreset')).toHaveCount(1);
+  await expect(row(app, 'viewPreset').getByTestId('project-row-name')).toHaveText(/^ビュー \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   await dragCanvas(app, -150, 60);
   await waitStill(app);
   const moved = await view(app);
   expect(Math.abs(moved.yaw - saved.yaw) + Math.abs(moved.pitch - saved.pitch)).toBeGreaterThan(1);
-  await row(app, 'viewpoint').dblclick();
+  await row(app, 'viewPreset').dblclick();
   await expect.poll(async () => {
     const v = await view(app!);
     return Math.max(...v.position.map((c, i) => Math.abs(c - saved.position[i]!)), Math.abs(v.yaw - saved.yaw), Math.abs(v.pitch - saved.pitch));

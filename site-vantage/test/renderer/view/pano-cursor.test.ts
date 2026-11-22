@@ -44,7 +44,7 @@ describe('UT-4348 円盤は IVION の PickedPoint と同じ寸法・色・側面
   });
 });
 
-describe('UT-4349 パノラマの表示は右ボタンを 3 px 以内で離すと奥行きの面を当たりにメニューを開き、押下・Escape・ホイールはメニューを閉じるだけにし、Viewport は 3D モデルを置けるときだけ開く', () => {
+describe('UT-4349 パノラマの表示は右ボタンを 3 px 以内で離すと奥行きの面を当たりにメニューを開き、押下・Escape・ホイールはメニューを閉じるだけにし、Viewport はサイトを開いていればいつも開く(「現在のビューを保存」をいつも出す)', () => {
   it('PanoViewController と Viewport の原文', () => {
     const c = read('view/pano-view-controller.ts');
     // 右ボタンの押下は menuPress に取り、離したときに 3 px 以内なら events.menu(奥行きの面の当たり)。
@@ -53,7 +53,7 @@ describe('UT-4349 パノラマの表示は右ボタンを 3 px 以内で離す�
     expect(c).toContain("return s === null ? null : { point: s.point, depth: s.distance, source: 'pano', normal: s.normal };");
     // メニューが開いている間は、押下・Escape・ホイールで閉じるだけ(Escape で点群の表示へ戻らない)。
     expect(c.split('if (this.#deps.menuOpen?.() === true)').length - 1).toBe(3);
-    expect(c).toContain('if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();\n        else if (this.#deps.events.escape?.() !== true) this.#deps.events.back();');
+    expect(c).toContain("if (this.#deps.menuOpen?.() === true) this.#deps.events.closeMenu?.();\n        // 計測(点のドラッグの取りやめ・置いている計測をやめる・道具を外す)を先に受ける(詳細設計 §13.15.2)。\n        else if (this.#deps.site.measure?.key('Escape') === true) return;\n        else if (this.#deps.events.escape?.() !== true) this.#deps.events.back();");
     // カーソルの円盤は canvas の上で面へ置き、外れたら消し、パノラマの表示を出るときも消す。描き直しは印の重ねだけ。
     expect(c).toContain('this.#updateCursor(onCanvas(e) ? local(e) : null);');
     expect(c).toContain('if (this.#cursor.set(at === null ? null : this.surfaceAt(at[0], at[1]))) this.#overlay.requestRender();');
@@ -63,8 +63,8 @@ describe('UT-4349 パノラマの表示は右ボタンを 3 px 以内で離す�
     expect(c).toContain('if (pano === null || depth === null || depth.imageId !== pano.imageId || cam === null) return null;');
     expect(c).toContain('return panoSurfaceAlong(depth.depth, pano.quaternion, pano.position, dir);');
     const v = read('app/viewport.ts');
-    // スペースクリアの項目(clear)を足した後も、3D モデルを置けるとき(place)か点群の当たりで追加を始められるときだけ開く(hide-volume 詳細設計 §62.22)。
-    expect(v).toContain('if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });');
+    // 「現在のビューを保存」をいつも出すので、サイトを開いていればいつも開く(詳細設計 §70.10)。
+    expect(v).toContain('this.menu.set({ x, y, hit, place, clear });');
     expect(v).toContain('closeMenu: () => this.closeMenu(),');
     expect(v).toContain('menuOpen: () => this.menu() !== null,');
     // 配置の手がかりの法線は、点群の当たりだけ fitPlaneAt で、メッシュとパノラマの面は持っている法線。
@@ -125,9 +125,9 @@ describe('UT-1540 パノラマの表示の印に当たらない左クリック�
     const click = up.indexOf('this.#deps.site.panoClick(x, y, performance.now());');
     expect(click).toBeGreaterThan(up.indexOf('if (p.moved > CLICK_MOVE_PX) return;'));
     expect(click).toBeGreaterThan(up.indexOf('const id = this.#deps.relocating() ? null : this.markerAt(x, y);'));
-    expect(up).toContain("else if (id === null) {\n        this.#deps.site.panoClick(x, y, performance.now());\n        if (this.#deps.events.surfaceClick?.(x, y, this.#hitAt(x, y)) !== true) this.#deps.events.poiPointer?.({ kind: 'click', x, y });\n      }");
+    expect(up).toContain("else if (id === null) {\n        this.#deps.site.panoClick(x, y, performance.now());\n        // 道具を選んでいないクリックはラベルでの計測の選び・選びの解除(点群の表示と同じ。詳細設計 §13.15.2)。\n        measure?.click(x, y, performance.now(), how);\n        if (this.#deps.events.surfaceClick?.(x, y, this.#hitAt(x, y)) !== true) this.#deps.events.poiPointer?.({ kind: 'click', x, y });\n      }");
     // パノラマの表示の印のホバーも再配置のモードの間は当てない。
-    expect(c).toContain('(this.#current !== null ? !this.#deps.relocating() : !this.#deps.blocked()) ? this.#targetAt(x, y) : null;');
+    expect(c).toContain('(this.#current !== null ? !this.#deps.relocating() && !this.#measuring() : !this.#deps.blocked()) ? this.#targetAt(x, y) : null;');
     // site の口は SiteViewController の実物の panoClick から取る(任意の口にしない)。
     expect(c).toContain("'cameraKind' | 'panoClick'>");
     // Viewport は再配置のモードと、奥行きの画像の面を渡す。

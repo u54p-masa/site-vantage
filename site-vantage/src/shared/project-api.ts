@@ -6,10 +6,10 @@ import type { Result } from './result.ts';
 
 export const PROJECT_CHANNELS = { get: 'project:get', put: 'project:put', peek: 'project:peek' } as const;
 
-export const PROJECT_ITEM_KINDS = ['poi', 'model3d', 'hideVolume', 'viewpoint', 'measure', 'volume', 'related'] as const;
+export const PROJECT_ITEM_KINDS = ['poi', 'model3d', 'hideVolume', 'viewPreset', 'viewpoint', 'measure', 'volume', 'related'] as const;
 export type ProjectItemKind = (typeof PROJECT_ITEM_KINDS)[number];
 /** 実体の ID(ref)で指す種類。 */
-export const REF_ITEM_KINDS = ['poi', 'model3d', 'hideVolume', 'measure', 'volume'] as const;
+export const REF_ITEM_KINDS = ['poi', 'model3d', 'hideVolume', 'viewPreset', 'measure', 'volume'] as const;
 export type RefItemKind = (typeof REF_ITEM_KINDS)[number];
 
 /** 上限(詳細設計 §63.2)。 */
@@ -120,7 +120,8 @@ const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isSa
 const isCoord = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= PROJECT_LIMITS.coordinate;
 const isRef = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= PROJECT_LIMITS.refLength;
 
-function parseView(v: unknown): SavedView | null {
+/** 視点の形を確かめる(ビュープリセットの状態も同じ形を使う。詳細設計 §70.2)。合わなければ null。 */
+export function parseSavedView(v: unknown): SavedView | null {
   if (!isRecord(v)) return null;
   const p = v['position'];
   if (!Array.isArray(p) || p.length !== 3 || !p.every(isCoord)) return null;
@@ -149,7 +150,7 @@ function parseItem(v: unknown): ProjectItem | null {
   const base = { id: v['id'], nodeId: v['nodeId'], name, createdAt: v['createdAt'] };
   const kind = v['kind'];
   if (kind === 'viewpoint') {
-    const view = parseView(v['view']);
+    const view = parseSavedView(v['view']);
     return view === null ? null : { ...base, kind, view };
   }
   if (kind === 'related') {

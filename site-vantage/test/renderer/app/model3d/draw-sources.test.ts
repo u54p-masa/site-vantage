@@ -14,7 +14,7 @@ const leaves = (d: unknown, prefix = ''): string[] =>
 describe('UT-7650 メニューの 2 項目(点群の表示のときだけ・アイコン付き)と、一覧の行の「描画を編集」(描画モデルで書ける行・表示中で読み込み済みのときだけ押せる)', () => {
   it('3D 表示のメニュー', () => {
     const menu = read('app/model3d/view-menu.ts');
-    expect(menu).toContain("export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect' | 'hideVolume';");
+    expect(menu).toContain("export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect' | 'hideVolume' | 'savePreset';");
     expect(menu).toContain('readonly draw = input(false);');
     expect(menu).toMatch(/@if \(place\(\)\) \{[\s\S]*@if \(draw\(\)\) \{[\s\S]*data-testid="view-menu-draw-polygon"[\s\S]*data-testid="view-menu-draw-rect"/);
     expect(menu).toContain(`<sv-m3d-icon name="drawPolygon" /><span>{{ i18n.t('model3d.menu.drawPolygon') }}</span>`);

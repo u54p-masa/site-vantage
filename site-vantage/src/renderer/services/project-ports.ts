@@ -36,6 +36,12 @@ export interface ProjectPortDeps {
     volumes(): readonly { readonly id: string; readonly name: string; readonly enabled: boolean }[];
     focus(id: string): void;
   };
+  readonly viewPreset: {
+    presets(): readonly { readonly id: string; readonly name: string }[];
+    state(): string;
+    restore(id: string): Promise<unknown>;
+    saveQuick(): Promise<{ readonly id: string; readonly name: string } | null>;
+  };
   readonly settings: {
     settings(): { readonly projection: CloudProjection };
     patch(patch: { readonly projection?: CloudProjection; readonly panels?: { readonly right?: { readonly open?: boolean; readonly section?: RightSectionId } } }): Promise<boolean>;
@@ -61,6 +67,8 @@ export function projectSources(d: ProjectPortDeps): ProjectSources {
         return d.hide.volumes().map((v) => ({ ref: v.id, name: v.name }));
       case 'volume':
         return d.volume.records().map((r) => ({ ref: r.id, name: r.name }));
+      case 'viewPreset':
+        return d.viewPreset.presets().map((p) => ({ ref: p.id, name: p.name }));
     }
   };
   return {
@@ -77,6 +85,8 @@ export function projectSources(d: ProjectPortDeps): ProjectSources {
           return d.volume.records().find((r) => r.id === ref)?.name ?? null;
         case 'hideVolume':
           return d.hide.volumes().find((v) => v.id === ref)?.name ?? null;
+        case 'viewPreset':
+          return d.viewPreset.presets().find((p) => p.id === ref)?.name ?? null;
         default:
           return null;
       }
@@ -89,6 +99,8 @@ export function projectSources(d: ProjectPortDeps): ProjectSources {
           return d.catalog.listState() === 'ready' ? new Set(d.scene.rows().map((r) => r.id)) : null;
         case 'measure':
           return d.measure.loaded() ? new Set(d.measure.measurements().map((m) => m.id)) : null;
+        case 'viewPreset':
+          return d.viewPreset.state() === 'ready' ? new Set(d.viewPreset.presets().map((p) => p.id)) : null;
         default:
           return null;
       }
@@ -142,21 +154,15 @@ export function projectActions(d: ProjectPortDeps): ProjectActions {
           showRight(d, 'hideVolume');
           d.hide.focus(ref);
           return;
+        case 'viewPreset':
+          // 再現する(右パネルは替えない。再現の結果の知らせはビュープリセットの側が出す。機能設計 §63.4)。
+          await d.viewPreset.restore(ref);
+          return;
       }
     },
-    currentView: (): SavedView | null => {
-      const cam = d.site.lookPort?.navigator.camera ?? null;
-      if (cam === null || d.pano.kind() === 'pano') return null;
-      const projection = d.settings.settings().projection;
-      return {
-        position: [cam.position[0], cam.position[1], cam.position[2]],
-        yaw: cam.yaw,
-        pitch: cam.pitch,
-        fov: cam.fov,
-        ...(projection === 'ortho' && cam.orthoMpp !== undefined && cam.orthoMpp > 0 ? { orthoMpp: cam.orthoMpp } : {}),
-        projection,
-        nav: d.dollhouse.camera().value,
-      };
+    saveView: async () => {
+      const p = await d.viewPreset.saveQuick();
+      return p === null ? null : { id: p.id, name: p.name };
     },
     goToView: async (view) => {
       if (d.pano.kind() === 'pano') d.pano.back();

@@ -17,6 +17,7 @@ export const PROJECT_KIND_GLYPHS: Readonly<Record<ProjectItemKind | 'folder', st
   poi: '●',
   model3d: '◆',
   hideVolume: '▧',
+  viewPreset: '◈',
   viewpoint: '◎',
   measure: '△',
   volume: '▲',
@@ -218,7 +219,7 @@ export class ProjectExplorer {
     return v !== '' && Array.from(v).length <= 100;
   });
   protected readonly addDialog = signal<{ readonly nodeId: string } | null>(null);
-  /** 今の視点を足せる(点群の表示で視点がある)。 */
+  /** 今の視点を足せる(サイトの文書を読み終えている。パノラマの表示でも足せる。機能設計 §63.3.2)。 */
   protected readonly canAddView = computed(() => this.projects.state() === 'ready');
   readonly #injector = inject(Injector);
   /** ツリーの箱(スクロールする要素)。行が 1 つ以上ある間だけ在る。 */
@@ -329,7 +330,7 @@ export class ProjectExplorer {
         this.openAdd(m.id);
         return;
       case 'addView':
-        this.projects.addViewpoint(m.id);
+        void this.projects.addViewpoint(m.id);
         return;
       case 'setIntake':
         this.projects.setIntake(m.id);

@@ -6,7 +6,7 @@ import { type ProjectPortDeps, projectActions, projectSources, savedViewMpp } fr
 
 function make() {
   const calls: string[] = [];
-  const state = { selectedId: null as string | null, poi: 'loading', list: 'loading', loaded: false, pano: 'cloud', projection: 'perspective' as 'perspective' | 'ortho', nav: 'firstPerson' as 'firstPerson' | 'orbit', instance: 'i' as string | null };
+  const state = { selectedId: null as string | null, poi: 'loading', list: 'loading', loaded: false, pano: 'cloud', projection: 'perspective' as 'perspective' | 'ortho', nav: 'firstPerson' as 'firstPerson' | 'orbit', instance: 'i' as string | null, presets: 'loading', quick: true };
   let records = [{ id: 'v1', name: '体積 A' }];
   const look = { navigator: { camera: { position: [1, 2, 3] as const, yaw: 30, pitch: -10, fov: 60, orthoMpp: 0.05 } as { position: readonly [number, number, number]; yaw: number; pitch: number; fov: number; orthoMpp?: number } | null }, viewSize: () => ({ width: 800, height: 400 }), setLook: vi.fn((cam: unknown) => void calls.push(`setLook:${JSON.stringify(cam)}`)) };
   const sites: SiteView[] = [{ id: 7, name: 'S7', description: null } as unknown as SiteView, { id: 8, name: 'S8', description: null } as unknown as SiteView];
@@ -24,6 +24,12 @@ function make() {
       openRecord: async (item: never) => void calls.push(`volume.open:${(item as { id: string }).id}`),
     },
     hide: { volumes: () => [{ id: 'h2', name: 'ろ', enabled: false }, { id: 'h1', name: 'い', enabled: true }], focus: (id) => void calls.push(`hide.focus:${id}`) },
+    viewPreset: {
+      presets: () => [{ id: 'vp2', name: 'ビュー B' }, { id: 'vp1', name: 'ビュー A' }],
+      state: () => state.presets,
+      restore: async (id) => void calls.push(`preset.restore:${id}`),
+      saveQuick: async () => (state.quick ? { id: 'vp9', name: 'ビュー Q', extra: 1 } : null),
+    },
     settings: {
       settings: () => ({ projection: state.projection }),
       patch: async (p) => {
@@ -64,15 +70,16 @@ describe('project-ports', () => {
     expect(s.known('volume')).toBeNull();
   });
 
-  it('UT-6936 projectActions.open は POI を開き、モデル・計測・体積は右パネルの区画を出して選び、体積は無ければ読み直す', async () => {
+  it('UT-6936 projectActions.open は POI を開き、モデル・計測・体積は右パネルの区画を出して選び、体積は無ければ読み直し、ビュープリセットは右パネルを替えずに再現する', async () => {
     const { d, calls } = make();
     const a = projectActions(d);
     await a.open('poi', '12');
     await a.open('model3d', 'm1');
     await a.open('measure', 'x');
     await a.open('volume', 'v2');
+    await a.open('viewPreset', 'vp1');
     const right = (section: string) => `patch:${JSON.stringify({ panels: { right: { open: true, section } } })}`;
-    expect(calls).toEqual(['poi:12', right('models'), 'scene:m1', right('measure'), 'measure.select:x', 'measure.fit:x', right('volume'), 'volume.loadList', 'volume.open:v2']);
+    expect(calls).toEqual(['poi:12', right('models'), 'scene:m1', right('measure'), 'measure.select:x', 'measure.fit:x', right('volume'), 'volume.loadList', 'volume.open:v2', 'preset.restore:vp1']);
   });
 
   it('UT-6945 領域削除の候補はサイトの立体(除去の入切によらない)で、開くと右パネルのスペースクリアの区画を出して focus する', async () => {
@@ -84,18 +91,13 @@ describe('project-ports', () => {
     expect(calls).toEqual([`patch:${JSON.stringify({ panels: { right: { open: true, section: 'hideVolume' } } })}`, 'hide.focus:h2']);
   });
 
-  it('UT-6937 currentView と goToView', async () => {
-    const { d, calls, state, look } = make();
+  it('UT-6937 saveView はビュープリセットの saveQuick の ID と名前だけを返し(保存できなければ null)、goToView は前の版の視点のアイテムを開く', async () => {
+    const { d, calls, state } = make();
     const a = projectActions(d);
-    expect(a.currentView()).toEqual({ position: [1, 2, 3], yaw: 30, pitch: -10, fov: 60, projection: 'perspective', nav: 'firstPerson' });
+    expect(await a.saveView()).toEqual({ id: 'vp9', name: 'ビュー Q' });
+    state.quick = false;
+    expect(await a.saveView()).toBeNull();
     state.projection = 'ortho';
-    state.nav = 'orbit';
-    expect(a.currentView()).toEqual({ position: [1, 2, 3], yaw: 30, pitch: -10, fov: 60, orthoMpp: 0.05, projection: 'ortho', nav: 'orbit' });
-    state.pano = 'pano';
-    expect(a.currentView()).toBeNull();
-    state.pano = 'cloud';
-    look.navigator.camera = null;
-    expect(a.currentView()).toBeNull();
     const v: SavedView = { position: [4, 5, 6], yaw: 1, pitch: 2, fov: 50, projection: 'perspective', nav: 'firstPerson' };
     state.pano = 'pano';
     calls.length = 0;

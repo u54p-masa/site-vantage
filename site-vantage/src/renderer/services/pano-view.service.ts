@@ -143,9 +143,10 @@ export class PanoViewService {
   /**
    * そのパノラマを開く。target があれば撮影位置からそこを向き、パノラマの表示から移るときは今の向きを保ち、点群から入るときは点群の向きを引き継ぐ。
    * 先読みの棚にあればその絵で待たずに入り、無ければ粗い段を求めて入る。続けて中くらい・細かい段を順に求め、深い段のときだけ差し替える(詳細設計 §43.5.3)。
+   * look があればその向きと画角で入る(ビュープリセットの再現。詳細設計 §70.6)。
    * 粗い写真を読めなければ入らずに知らせて偽。古い世代になれば偽。
    */
-  async open(imageId: number, opts: { readonly target?: Vec3 } = {}): Promise<boolean> {
+  async open(imageId: number, opts: { readonly target?: Vec3; readonly look?: PanoLook } = {}): Promise<boolean> {
     const handle = this.#handle;
     const port = this.#port;
     if (handle === null || port === null || this.blocked()) return false;
@@ -168,7 +169,7 @@ export class PanoViewService {
     }
     const camera = port.cloudCamera();
     const fov = port.look?.fov ?? enterLook(camera).fov;
-    const look = opts.target !== undefined ? lookToward(pano.position, opts.target, fov) : this.kind() === 'pano' && port.look !== null ? port.look : enterLook(camera);
+    const look = opts.look !== undefined ? opts.look : opts.target !== undefined ? lookToward(pano.position, opts.target, fov) : this.kind() === 'pano' && port.look !== null ? port.look : enterLook(camera);
     port.enter(pano, look, first.bitmap);
     let shown = first.level;
     this.kind.set('pano');
@@ -287,6 +288,11 @@ export class PanoViewService {
     this.kind.set('cloud');
     this.current.set(null);
     this.stage.set(null);
+  }
+
+  /** パノラマの表示の今の向きと画角(点群の表示・口が無いときは null。ビュープリセットの読み取り。詳細設計 §70.6)。 */
+  currentLook(): PanoLook | null {
+    return this.kind() === 'pano' ? (this.#port?.look ?? null) : null;
   }
 
   /** 試験の口の一部。 */

@@ -304,16 +304,16 @@ cases:
 
   - id: UT-6930
     type: blackbox
-    title: "addRefs は入らなかった最初の 1 件の道筋を返し、addViewpoint は今の視点を「視点 N」で足し、視点が無ければ足さず、addRelated は鍵で重ねない"
+    title: "addRefs は入らなかった最初の 1 件の道筋を返し、addViewpoint は今のビューをビュープリセットとして保存してそのアイテムを足し(保存できなければ足さず)、addRelated は鍵で重ねない"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/services/project.service.ts の addRefs・addViewpoint・addRelated"
-    design_ref: "detailed-design.md §63.5"
+    design_ref: "detailed-design.md §63.5、detailed-design.md §63.6"
     spec_file: site-vantage/test/renderer/services/project.service.test.ts
     implemented: true
-    input: "a. 入っている計測を別のフォルダへ b. currentView が値・null c. 同じ関連を 2 回"
-    expected: "a. added 0 と道筋 b. 「視点 1」が view を持って入り、null なら何もしない c. 2 回目は足さない"
+    input: "a. 入っている計測を別のフォルダへ b. saveView が { id, name }・null c. 同じ関連を 2 回"
+    expected: "a. added 0 と道筋 b. 種類 viewPreset・ref が id・名前が name のアイテムがそのノードに入り、null なら何もしない c. 2 回目は足さない"
 
   - id: UT-6931
     type: blackbox
@@ -356,7 +356,7 @@ cases:
 
   - id: UT-6936
     type: blackbox
-    title: "projectActions.open は POI を開き、3D モデル・計測・体積は右パネルの区画を出して選び、体積が一覧に無ければ読み直してから開く"
+    title: "projectActions.open は POI を開き、3D モデル・計測・体積は右パネルの区画を出して選び、体積が一覧に無ければ読み直してから開き、ビュープリセットは右パネルを替えずに再現する"
     origin: agent
     status: active
     priority: high
@@ -364,21 +364,21 @@ cases:
     design_ref: "detailed-design.md §63.6"
     spec_file: site-vantage/test/renderer/services/project-ports.test.ts
     implemented: true
-    input: "POI 12・モデル a・計測 m・体積 v(records に無く loadList の後にある)"
-    expected: "PoiService.open(12)、scene.select(a) と右パネル models、measure.select(m)・fit(m) と measure、volume は loadList → openRecord(v) と volume を patch"
+    input: "POI 12・モデル a・計測 m・体積 v(records に無く loadList の後にある)・ビュープリセット vp1"
+    expected: "PoiService.open(12)、scene.select(a) と右パネル models、measure.select(m)・fit(m) と measure、volume は loadList → openRecord(v) と volume を patch、viewPreset.restore(vp1) だけ(patch しない)"
 
   - id: UT-6937
     type: blackbox
-    title: "currentView は lookPort の視点と投影とカメラの種類を返し、パノラマの表示と視点が無い間は null。goToView はパノラマを抜けて投影と種類を替えてから視点を置く"
+    title: "saveView はビュープリセットの saveQuick の ID と名前だけを返し(保存できなければ null)、goToView はパノラマを抜けて投影と種類を替えてから視点を置く"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/project-ports.ts の projectActions.currentView・goToView"
+    target: "src/renderer/services/project-ports.ts の projectActions.saveView・goToView"
     design_ref: "detailed-design.md §63.6"
     spec_file: site-vantage/test/renderer/services/project-ports.test.ts
     implemented: true
-    input: "偽の lookPort・設定(ortho)・ドールハウス(orbit)・パノラマ(kind pano / cloud)と、待ちの関数"
-    expected: "currentView が位置・方位・仰角・画角・縮尺 orthoMpp・ortho・orbit。pano と camera null で null。goToView は back・patch(projection)・setCamera の後に setLook(控えた視点)"
+    input: "偽の viewPreset(saveQuick が { id, name, 余分な項目 }・null)・lookPort・設定(ortho)・パノラマ(kind pano)と、待ちの関数"
+    expected: "saveView が { id, name } だけ・null。goToView は back・patch(projection)・setCamera の後に setLook(控えた視点)"
 
   - id: UT-6938
     type: blackbox

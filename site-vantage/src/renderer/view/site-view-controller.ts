@@ -333,7 +333,8 @@ export class SiteViewController {
             frames: this.#engine,
             camera: () => this.#measureCamera(),
             // 3D モデルを載せていればメッシュも拾う(要件 REQ-118。メッシュはクロップで隠さないので accept を当てない)。
-            pickables: () => this.pickables(),
+            // パノラマの表示の間は点群の代わりに今のパノラマの奥行きの画像の面を拾う(groundPickAt と同じ列。詳細設計 §13.15.1)。
+            pickables: () => (this.#panoOn ? this.#groundPickables() : this.pickables()),
             drawnNodes: () => this.view.drawnNodes(),
             drawnVersion: () => this.view.drawnVersion,
             moving: () => this.navigator.moving,
@@ -651,7 +652,12 @@ export class SiteViewController {
    */
   groundPickAt(x: number, y: number): PickHit | null {
     const query = this.pickQuery(x, y);
-    return query === null ? null : pickNearest(this.#model3d === null ? [this.groundPickable] : [this.groundPickable, this.#model3d.pickable], query);
+    return query === null ? null : pickNearest(this.#groundPickables(), query);
+  }
+
+  /** 地の源と、載せていれば 3D モデルのメッシュ(groundPickAt とパノラマの表示の計測の拾う列。§13.15.1)。 */
+  #groundPickables(): Pickable[] {
+    return this.#model3d === null ? [this.groundPickable] : [this.groundPickable, this.#model3d.pickable];
   }
 
   /** サイト座標の点の画面の px(視点が無い・近平面より手前なら null。試験の口 project に使う)。 */
@@ -1544,7 +1550,8 @@ export class SiteViewController {
   }
 
   /**
-   * パノラマの表示へ入る・戻る。入ると押している途中の操作・クロップの取っ手のドラッグ・計測の置きかけを取り消して点群を隠す。
+   * パノラマの表示へ入る・戻る。入ると押している途中の操作・クロップの取っ手のドラッグ・計測の点のドラッグを取り消して点群を隠す
+   * (計測の道具と置いている途中の点は保つ。詳細設計 §13.15.1)。
    * 戻ると点群を出してすぐ選び直す。視点は動かさない(入る側が setLook で撮影位置へ置く)。
    */
   setPanoMode(on: boolean): void {
@@ -1553,7 +1560,7 @@ export class SiteViewController {
       this.navigator.cancel();
       this.navigator.blur();
       this.crop.cancel();
-      this.measure?.stop();
+      this.measure?.cancel();
     }
     // パノラマの表示へ入ると固定を解く(視点は入る側が撮影位置へ置く。詳細設計 §60.4)。
     if (on) this.#dropLock();

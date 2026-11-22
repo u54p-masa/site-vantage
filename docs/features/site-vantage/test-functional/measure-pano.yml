@@ -1,0 +1,85 @@
+# test-functional.yml の分割パーツ(パノラマの表示での計測。FT-4905〜FT-4908。見本は site-vantage/e2e/measure-pano.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
+# 手順 MP(準備): 接続先は偽(地図棟 pano-map-site.ts の点群を部屋の x ≥ 6 の床だけにしたサイト。FT-2240 と同じ)。手順 L の後、F1 に手順 G、言語を日本語にし、地図棟を開いて落ち着くのを待つ。右パネルの計測の区画を出し、印が 3 つ出るのを待ち、印 1 のクリックで撮影位置へ動く。
+# 手順 PE(yaw, pitch): 上部の切り替え view-kind-pano を押してパノラマ 1 に入り、ドラッグで向きを yaw・pitch にし、奥行きの画像(画像 ID 1)が届くのを待つ。
+# 点を置く位置は口 project で床の点(サイト座標 = 部屋の座標 + MAP_SHIFT)を画面へ写して決める。種類のボタンを押して口 measure() の tool.kind がその種類になるのを待ってから点を置く。
+
+cases:
+  - id: FT-4905
+    title: パノラマの表示で点群の無い写真の床に距離を置き、点のドラッグで直し、点群の表示へ戻っても同じ計測が見える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1140"
+    design_ref: "機能設計 §12.15.1、機能設計 §12.15.2"
+    spec_file: site-vantage/e2e/measure-pano.spec.ts
+    precondition: "接続先: 偽(地図棟の半分の点群)。手順 MP。手順 PE(180, −30)。"
+    steps:
+      - "measure-kind-distance を押す。床の点 (1, 3.5, 0) と (1, 5, 0) をクリックし、Enter を押す。口 measure() と panoView() を読む。"
+      - "2 点目の画面の位置から床の点 (1.5, 5.5, 0) の画面の位置まで左ドラッグする。口 measure() と look を読む。"
+      - "Escape を押して口を読み、もう一度 Escape を押して口を読む。"
+    expected:
+      - "計測が 1 件(距離)できる。点はそれぞれ床の点から 0.1 m 以内。パノラマの表示のまま(currentId 1)。"
+      - "2 点目が (1.5, 5.5, 0) から 0.1 m 以内へ動き、1 点目は動かない。向き(yaw・pitch)は変わらない。"
+      - "1 回目で道具が外れてパノラマの表示のまま。2 回目で点群の表示へ戻り、計測は同じ点のまま 1 件で、どの点も画面に写る。"
+    cleanup: "§2.6"
+
+  - id: FT-4906
+    title: パノラマの表示で道具を選んでいる間は印のクリックで移らず点が置かれ、ダブルクリックで終わり、Escape は計測をやめる・道具を外す・点群へ戻るの順
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1140"
+    design_ref: "機能設計 §12.15.2"
+    spec_file: site-vantage/e2e/measure-pano.spec.ts
+    precondition: "接続先: 偽(地図棟の半分の点群)。手順 MP。手順 PE(0, −30)。"
+    steps:
+      - "measure-kind-distance を押す。パノラマ 2 の印(口 panoView() の markers)をクリックする。"
+      - "床の点 (4.5, 3, 0) をダブルクリックする。"
+      - "床の点 (4.5, 5, 0) をクリックし、Escape を 3 回押す(押すたびに口を読む)。"
+    expected:
+      - "置いている途中の点が 1 つになり、パノラマは 1 のまま。"
+      - "2 点の距離の計測が 1 件でき、道具は armed のまま、パノラマは 1 のまま。"
+      - "クリックで placing。1 回目の Escape で armed に戻り計測は 1 件のまま、2 回目で道具が外れ(パノラマの表示のまま)、3 回目で点群の表示へ戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-4907
+    title: 点群の表示で距離を置いている途中にパノラマの表示へ入っても道具と点が残り、パノラマの表示で点を足して終えられる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1140"
+    design_ref: "機能設計 §12.15.2、機能設計 §20.3.1"
+    spec_file: site-vantage/e2e/measure-pano.spec.ts
+    precondition: "接続先: 偽(地図棟の半分の点群)。手順 MP。"
+    steps:
+      - "手順 PE(0, −30) の後に Escape で点群の表示へ戻り、落ち着くのを待つ。measure-kind-distance を押す。点群の表示で、口 measurePick が点群の点を返す画面の位置(上から探す)をクリックする。"
+      - "手順 PE(180, −30)。口 measure() の tool を読む。"
+      - "床の点 (1, 4, 0) をクリックし、Enter を押す。"
+    expected:
+      - "置いている途中の点が 1 つになる。"
+      - "道具は distance・placing のままで、置いた点が変わらない。"
+      - "2 点の距離の計測が 1 件でき、1 点目は点群の表示で置いた点、2 点目は (1, 4, 0) から 0.1 m 以内。"
+    cleanup: "§2.6"
+
+  - id: FT-4908
+    title: パノラマの表示で道具を選んでいる間はカーソルの右上に中央の赤い拡大鏡が出て、右上の隅では左下へ回り、道具を外すと消える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1141"
+    design_ref: "機能設計 §12.15.3"
+    spec_file: site-vantage/e2e/measure-pano.spec.ts
+    precondition: "接続先: 偽(地図棟の半分の点群)。手順 MP。手順 PE(180, −30)。"
+    steps:
+      - "3D 表示の中央へカーソルを動かし、口 panoView() の magnifier を読む。"
+      - "measure-kind-point を押し、中央から 2 px 右へカーソルを動かす。magnifier と pano-magnifier の中央の画素を読む。画面を残す。"
+      - "3D 表示の右上の隅(右端から 30 px・上端から 60 px。上端の帯の道具の下で canvas が受ける所)へカーソルを動かす。magnifier と pano-magnifier の外形を読む。"
+      - "measure-kind-point をもう一度押し、3D 表示の中央へカーソルを戻す。"
+    expected:
+      - "null(道具を選ぶ前は出ない)。"
+      - "中心がカーソルの右へ 100 px・上へ 100 px。pano-magnifier が見え、中央の画素の赤が 200 を超え緑が 60 未満。"
+      - "中心がカーソルの左へ 100 px・下へ 100 px で、外形が 3D 表示の内側。"
+      - "magnifier が null で、pano-magnifier が見えない。"
+    cleanup: "§2.6"

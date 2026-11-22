@@ -24,17 +24,19 @@ import { Model3dSettingsPanel } from './model3d/model3d-settings.ts';
 import { PlateSection } from './plate-section.ts';
 import { PoiTools } from './poi-tools.ts';
 import { hiddenSections, shownSection } from './right-toolbar-layout.ts';
+import { ViewPresetPanel } from './view-preset-panel.ts';
 import { VolumePanel } from './volume-panel.ts';
 
 @Component({
   selector: 'sv-right-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PoiTools, HideVolumePanel, InferenceDialog, CadConvertDialog, VolumePanel, MeasurePanel, AiLabelSection, PlateSection, MeshSection, BimSection, Model3dPanel, LibraryPanel, Model3dIcon, Model3dSettingsPanel],
+  imports: [PoiTools, HideVolumePanel, ViewPresetPanel, InferenceDialog, CadConvertDialog, VolumePanel, MeasurePanel, AiLabelSection, PlateSection, MeshSection, BimSection, Model3dPanel, LibraryPanel, Model3dIcon, Model3dSettingsPanel],
   template: `
     <div class="section fill" data-testid="right-section-poi" [hidden]="shown() !== 'poi'"><sv-poi-tools class="grow" /></div>
     <div class="section" data-testid="right-section-measure" [hidden]="shown() !== 'measure'"><sv-measure-panel /></div>
     <div class="section" data-testid="right-section-volume" [hidden]="shown() !== 'volume'"><sv-volume-panel /></div>
     <div class="section fill" data-testid="right-section-hideVolume" [hidden]="shown() !== 'hideVolume'"><sv-hide-volume-panel class="grow" /></div>
+    <div class="section fill" data-testid="right-section-viewPreset" [hidden]="shown() !== 'viewPreset'"><sv-view-preset-panel class="grow" /></div>
     <div class="section" data-testid="right-section-aiLabel" [hidden]="shown() !== 'aiLabel'"><sv-ai-label-section /></div>
     <div class="section" data-testid="right-section-plate" [hidden]="shown() !== 'plate'"><sv-plate-section /></div>
     <div class="section" data-testid="right-section-mesh" [hidden]="shown() !== 'mesh'"><sv-mesh-section /></div>

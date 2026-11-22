@@ -57,6 +57,8 @@ import { IvionError } from './ivion-client.ts';
 import { MeasureStore } from './measure-store.ts';
 import { ProjectStore } from './project-store.ts';
 import { ProjectBackend, registerProjectIpc } from './project-ipc.ts';
+import { ViewPresetStore } from './view-preset-store.ts';
+import { ViewPresetBackend, registerViewPresetIpc } from './view-preset-ipc.ts';
 import { Model3dBackend } from './model3d/model3d-backend.ts';
 import { createStorage } from './model3d/storage-registry.ts';
 import type { StorageProvider } from './model3d/storage-provider.ts';
@@ -402,6 +404,7 @@ async function start(): Promise<void> {
   void bimWork.cleanup().catch(() => undefined);
 
   const projects = new ProjectStore(userData);
+  const viewPresets = new ViewPresetStore(userData);
   const backend = new Backend({
     cache,
     sendConnectivity: (event) => {
@@ -412,6 +415,7 @@ async function start(): Promise<void> {
     instances,
     measures: new MeasureStore(userData),
     projects,
+    viewPresets,
     tokens,
     allowlist,
     fetch: (url, init) => ivionSession.fetch(url, init),
@@ -458,6 +462,8 @@ async function start(): Promise<void> {
   registerPlateIpc(ipcMain, appContents, plates, record);
   // プロジェクトエクスプローラー(詳細設計 §63.3.2)。
   registerProjectIpc(ipcMain, appContents, new ProjectBackend({ store: projects, site: backend }), record);
+  // ビュープリセット(詳細設計 §70.3.2)。
+  registerViewPresetIpc(ipcMain, appContents, new ViewPresetBackend({ store: viewPresets, site: backend }), record);
   // POIツールの表のファイル(詳細設計 §26.2)。選んだファイルだけを読み書きする。
   registerPoiFileIpc(
     ipcMain,

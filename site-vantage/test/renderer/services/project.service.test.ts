@@ -31,7 +31,7 @@ function make(initial: ProjectDoc = EMPTY_PROJECT_DOC, over: { sources?: Partial
   };
   const notices = { report: vi.fn(), clear: vi.fn() };
   const sources: ProjectSources = { candidates: () => [], nameOf: () => null, known: () => null, selectedModel: () => null, ...over.sources };
-  const actions: ProjectActions = { open: vi.fn(), currentView: () => view, goToView: vi.fn(async () => undefined), openSite: vi.fn(async () => true), instanceId: () => 'inst', selectModel: vi.fn(), ...over.actions };
+  const actions: ProjectActions = { open: vi.fn(), saveView: vi.fn(async () => ({ id: 'vp1', name: 'ビュー 1' })), goToView: vi.fn(async () => undefined), openSite: vi.fn(async () => true), instanceId: () => 'inst', selectModel: vi.fn(), ...over.actions };
   const s = new ProjectService({ bridge, notices, sources, actions, newId: () => `id${++n}`, now: () => 100, t: (k) => ({ 'project.defaultProject': 'プロジェクト', 'project.defaultFolder': 'フォルダ', 'project.defaultView': '視点' })[k] ?? k });
   return { s, bridge, notices, actions, docs, puts };
 }
@@ -137,16 +137,16 @@ describe('ProjectService', () => {
     expect(s.doc()!.items.map((i) => (i.kind === 'poi' ? i.ref : ''))).toEqual(['5']);
   });
 
-  it('UT-6930 addRefs は入らなかった最初の道筋を返し、addViewpoint は「視点 N」で足し、addRelated は鍵で重ねない', async () => {
-    let current: SavedView | null = view;
-    const { s } = make({ ...base(), items: [measureItem('a', 'f', 'm1')] }, { actions: { currentView: () => current } });
+  it('UT-6930 addRefs は入らなかった最初の道筋を返し、addViewpoint は今のビューをビュープリセットとして保存してそのアイテムを足し(保存できなければ足さない)、addRelated は鍵で重ねない', async () => {
+    let saved: { id: string; name: string } | null = { id: 'vp1', name: 'ビュー 2026-11-22 10:00' };
+    const { s } = make({ ...base(), items: [measureItem('a', 'f', 'm1')] }, { actions: { saveView: async () => saved } });
     await s.siteChanged(1, 7);
     expect(s.addRefs('g', 'measure', [{ ref: 'm1', name: '距離 1' }])).toEqual({ added: 0, already: { name: '距離 1', path: 'P / F' } });
     expect(s.already()).toEqual({ name: '距離 1', path: 'P / F' });
-    expect(s.addViewpoint('g')).toBe(true);
-    expect(s.doc()!.items.at(-1)).toMatchObject({ kind: 'viewpoint', name: '視点 1', view, nodeId: 'g' });
-    current = null;
-    expect(s.addViewpoint('g')).toBe(false);
+    expect(await s.addViewpoint('g')).toBe(true);
+    expect(s.doc()!.items.at(-1)).toMatchObject({ kind: 'viewPreset', ref: 'vp1', name: 'ビュー 2026-11-22 10:00', nodeId: 'g' });
+    saved = null;
+    expect(await s.addViewpoint('g')).toBe(false);
     const link = { instanceId: 'inst', siteId: 8, projectId: 'px' };
     expect(s.addRelated('g', link, 'S / X').added).toBe(1);
     expect(s.addRelated('g', link, 'S / X').added).toBe(0);

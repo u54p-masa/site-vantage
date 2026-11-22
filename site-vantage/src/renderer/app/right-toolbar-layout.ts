@@ -6,7 +6,7 @@ import { DEFAULT_RIGHT_SECTION, type RightSectionId } from '../../shared/right-s
 export const RIGHT_TOOLBAR_GROUPS: readonly (readonly RightSectionId[])[] = [
   ['poi'],
   ['measure', 'volume'],
-  ['models', 'library', 'hideVolume'],
+  ['models', 'library', 'hideVolume', 'viewPreset'],
   ['aiLabel', 'plate', 'mesh', 'bim'],
 ];
 
@@ -28,6 +28,7 @@ export const RIGHT_SECTION_LABEL_KEYS: Readonly<Record<RightSectionId, string>> 
   models: 'rightToolbar.section.models',
   library: 'rightToolbar.section.library',
   hideVolume: 'rightToolbar.section.hideVolume',
+  viewPreset: 'rightToolbar.section.viewPreset',
   aiLabel: 'rightToolbar.section.aiLabel',
   plate: 'rightToolbar.section.plate',
   mesh: 'rightToolbar.section.mesh',
@@ -45,6 +46,8 @@ export const RIGHT_SECTION_ICONS: Readonly<Record<RightSectionId, string>> = {
   // スペースクリア: mmview2 の右ツールの絵(pointcloud-hide-volume.gate.ts の rightTools の icon。24 × 24)を 2/3 にして 16 × 16 へ写す(点の入った箱に斜線)。
   hideVolume:
     'M3.33 6l2.67-2h6.67v6l-2.67 2H3.33ZM3.33 6h6.67v6M10 6l2.67-2M5.33 8.67m-.6 0a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0M7.33 9.33m-.6 0a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0M6.33 10.67m-.6 0a.6.6 0 1 0 1.2 0a.6.6 0 1 0-1.2 0M2 2l12 12',
+  // ビュープリセット: mmview2 の右ツールの絵(2 枚重ねの栞 bookmarks)を 16 × 16 の線画で描く。
+  viewPreset: 'M5.5 3.5h6.5v11l-3.25-2.5-3.25 2.5zM3.5 12V1.5h6.5',
   aiLabel: 'M2 2.5h5.5L14 9l-5 5-6.5-6.5zM5 5.5h.01',
   plate: 'M1.5 4h13v8h-13zM4 7h8M4 9.5h5',
   mesh: 'M2 13.5L8 2.5l6 11zM5 8h6M8 13.5L5 8M8 13.5L11 8',
