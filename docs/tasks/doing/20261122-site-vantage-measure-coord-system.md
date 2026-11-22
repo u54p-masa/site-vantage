@@ -91,3 +91,11 @@ mmview2(IVION)は計測の座標の表示をサイト座標と地理座標で切
   - 実施しなかった範囲(対象外・blocked の原因別内訳)とその理由(無ければ「なし」): 全範囲。変換の情報を持てる根拠が無いため(4.1)
 - ドキュメント量: 機能フォルダの増分 0 KB
 - 積み残し・派生タスク: 4.2 の A の kke での読み取りの確かめ(地図の北の向きの課題と同じ根)。依頼の帯(REQ-1200〜REQ-1204・AC-1830〜AC-1839・UT-9211〜UT-9240・FT-5025〜FT-5034、要件 §3.77・機能設計 §12.22・詳細設計 §13.22)は使っていない。
+
+### 4.3. 追加の調べ(2026-11-22。IVION の SDK の本体を読んだ結果)
+
+- ユーザー指摘「IVION の FrontEnd API で取れているなら REST(非公開を含む)で必ず取れる」を受けて、kke の index.html が読む SDK の本体(`frontend.iv-cdn.navvis.com/12.1.8/1/main.js` と chunk。公開の CDN で認証なし)を読んだ。
+- `AffineRefSysRepository` が `GET /api/site/{site}/affine_ref_sys` の一覧を読み、各行の `name`・`parent_id`・`type`(`SITE` ほか)・`spatial_reference`(例 `EPSG:6677`)・`spatial_reference_string`(WKT)・`rx`・`ry`・`tx`・`ty`・`tz` から、`parent_id` をたどる平面のアフィンの連なりを組む。`spatial_reference` を持つ根で地理に結ぶ。`type` が `SITE` の行がサイト座標(`NAVVIS:LOCAL`)になる。
+- 根の投影の定義は `ReferenceSystemRepository.getProj4Definition` が `GET /api/transform/proj4?srid=<番号>` で取り(応答 `proj4text`、要るなら `nadgridname`・`nadgridcontent`(base64))、proj4 に登録する。ほかに `GET /api/transform/reference_system/{name}`(`geodetic`・`name`・`description`・`proj4def`・`srtext`)と `GET /api/[site/{site}/]transform/reference_systems?query=&type=` がある。
+- 代案 A は、この 2 つの口(affine_ref_sys の全行と proj4)を取り込みで読んで手元に持ち、main で proj4 を使って変換する形になる。
+- kke での確かめ: `POST /api/auth/generate_tokens`(パスワードでのトークンの発行)を 1 回だけ試し、403 で断られたので再試行せずに止めた(ロックアウトの恐れのため)。応答の実物はまだ見ていない。
