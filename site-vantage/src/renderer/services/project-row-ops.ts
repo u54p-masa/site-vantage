@@ -25,10 +25,12 @@ export type ProjectRowState =
       readonly canStart: boolean;
     }
   | { readonly kind: 'viewPreset'; readonly saving: boolean }
-  | { readonly kind: 'measure'; readonly visible: boolean };
+  | { readonly kind: 'measure'; readonly visible: boolean }
+  /** POI のピンを出しているか(利用者が隠していない。詳細設計 §63.5.4)。 */
+  | { readonly kind: 'poi'; readonly shown: boolean };
 
 /** 行のボタンの ID(テスト ID は project-op-<ID>)。 */
-export type ProjectOpId = 'visible' | 'lock' | 'jump' | 'hide' | 'outline' | 'restore' | 'edit';
+export type ProjectOpId = 'visible' | 'lock' | 'jump' | 'hide' | 'outline' | 'restore' | 'edit' | 'pin';
 
 /** 行のボタンの絵の名前(project-icons.ts の PROJECT_ICONS の鍵)。 */
 export type ProjectIconName =
@@ -94,11 +96,14 @@ export function projectRowOps(s: ProjectRowState | null): readonly ProjectRowOp[
       return [op('restore', 'restore', 'project.op.restore'), op('edit', 'edit', 'viewPreset.edit', { enabled: !s.saving })];
     case 'measure':
       return [op('visible', s.visible ? 'eye' : 'eyeOff', 'project.op.show', { pressed: s.visible }), op('jump', 'jump', 'project.op.jump')];
+    case 'poi':
+      // ピンの表示のトグル(表示中が押している状態。mmview2 の POI の行の目)。
+      return [op('pin', s.shown ? 'eye' : 'eyeOff', s.shown ? 'project.op.hidePin' : 'project.op.showPin', { pressed: s.shown })];
   }
 }
 
 /** 「⋮」のメニューの項目の ID(テスト ID は project-cmd-<ID>)。 */
-export type ProjectMenuId = 'attributes' | 'edit' | 'open' | 'rename' | 'addFolder' | 'addItems' | 'addView' | 'setIntake' | 'up' | 'down' | 'unlink' | 'remove';
+export type ProjectMenuId = 'attributes' | 'edit' | 'open' | 'rename' | 'addFolder' | 'addItems' | 'addView' | 'setIntake' | 'up' | 'down' | 'showAll' | 'hideAll' | 'unlink' | 'remove';
 
 /** 「⋮」のメニューの項目 1 つ。 */
 export interface ProjectMenuEntry {
@@ -122,6 +127,8 @@ export const PROJECT_MENU_ITEMS: Readonly<Record<ProjectMenuId, { readonly label
   setIntake: { labelKey: 'project.cmd.setIntake', icon: 'setIntake', danger: false },
   up: { labelKey: 'project.cmd.up', icon: 'up', danger: false },
   down: { labelKey: 'project.cmd.down', icon: 'down', danger: false },
+  showAll: { labelKey: 'project.showAll', icon: 'eye', danger: false },
+  hideAll: { labelKey: 'project.hideAll', icon: 'eyeOff', danger: false },
   unlink: { labelKey: 'project.cmd.unlink', icon: 'unlink', danger: true },
   remove: { labelKey: 'project.cmd.remove', icon: 'remove', danger: true },
 };
@@ -140,10 +147,13 @@ export function itemMenuEntries(head: ProjectMenuEntry | null, o: { readonly ren
   return [...(head === null ? [] : [head]), entry('open'), entry('rename', o.rename), entry('up', o.up), entry('down', o.down), entry('unlink')];
 }
 
-/** プロジェクトの「⋮」とフォルダの「⋮」の並び(上へ・下へはフォルダだけ)。 */
-export function nodeMenuEntries(kind: 'project' | 'folder', o: { readonly addFolder: boolean; readonly addView: boolean; readonly up: boolean; readonly down: boolean }): readonly ProjectMenuEntry[] {
+/**
+ * プロジェクトの「⋮」とフォルダの「⋮」の並び。上へ・下へと、すべて表示・すべて非表示(削除の前。bulk は押せるか)はフォルダだけ
+ * (プロジェクトのまとめての切り替えはプロジェクトの行のボタン。機能設計 §63.3.5)。
+ */
+export function nodeMenuEntries(kind: 'project' | 'folder', o: { readonly addFolder: boolean; readonly addView: boolean; readonly up: boolean; readonly down: boolean; readonly bulk: boolean }): readonly ProjectMenuEntry[] {
   const head = [entry('addFolder', o.addFolder), entry('addItems'), entry('addView', o.addView), entry('setIntake'), entry('rename')];
-  return kind === 'project' ? [...head, entry('remove')] : [...head, entry('up', o.up), entry('down', o.down), entry('remove')];
+  return kind === 'project' ? [...head, entry('remove')] : [...head, entry('up', o.up), entry('down', o.down), entry('showAll', o.bulk), entry('hideAll', o.bulk), entry('remove')];
 }
 
 /** 行のダブルクリックを受けないか: 発生元が行のボタンの欄(.ops)か「⋮」(.more)とその内側なら真(mmview2 isRowDblclickIgnored)。 */

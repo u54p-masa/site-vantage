@@ -2850,6 +2850,10 @@
     "removeTitle": "Delete \"{name}\"",
     "removeBody": "The {folders} folders and {items} items inside are also removed from the tree. The items themselves are not deleted.",
     "removeConfirm": "Delete",
+    "showAll": "Show all",
+    "hideAll": "Hide all",
+    "bulkProgress": "Switching items ({n} / {total})",
+    "bulkFailed": "Could not switch {n} item(s)",
     "cmd": {
       "addFolder": "Create folder",
       "addItems": "Add items",
@@ -2866,7 +2870,9 @@
     "op": {
       "show": "Show",
       "jump": "Jump",
-      "restore": "Restore"
+      "restore": "Restore",
+      "hidePin": "Hide pin",
+      "showPin": "Show pin"
     },
     "kind": {
       "poi": "POI",

@@ -70,7 +70,7 @@ import { OcctLoader } from './view/model3d/occt-loader.ts';
 import { UrdfLoader } from './view/model3d/urdf-loader.ts';
 import { PoiToolsService } from './services/poi-tools.service.ts';
 import { ProjectService } from './services/project.service.ts';
-import { projectActions, projectRowPort, projectSources, type ProjectPortDeps } from './services/project-ports.ts';
+import { projectActions, projectBulkPort, projectRowPort, projectSources, type ProjectPortDeps } from './services/project-ports.ts';
 import { Model3dUiState } from './app/model3d/model3d-ops-panel.ts';
 import { ViewPresetService } from './services/view-preset.service.ts';
 import { viewPresetPort } from './services/view-preset-ports.ts';
@@ -1074,6 +1074,8 @@ export const appConfig: ApplicationConfig = {
         const viewPresets = inject(ViewPresetService);
         const i18n = inject(I18nService);
         const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+        // 利用者が隠した POI のピン(行の目とまとめての切り替え。詳細設計 §63.5.4)。
+        const pins = { rows: () => poi.rows(), hiddenIds: () => poi.hiddenIds(), setHidden: (ids: ReadonlySet<number>) => poi.setHidden(ids) };
         const deps: ProjectPortDeps = {
           poi: { state: () => poi.state(), rows: () => poi.rows(), open: (id) => poi.open(id) },
           scene,
@@ -1108,7 +1110,10 @@ export const appConfig: ApplicationConfig = {
             viewPreset: viewPresets,
             measure,
             settings: deps.settings,
+            poi: pins,
           }),
+          // まとめての表示の切り替え(詳細設計 §63.5.4)。
+          bulk: projectBulkPort({ scene, catalog, hide, measure, poi: pins }),
           newId: () => crypto.randomUUID(),
           now: () => Date.now(),
           t: (key, params) => i18n.t(key, params),

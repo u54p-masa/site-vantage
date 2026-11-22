@@ -7,6 +7,7 @@ import type { RelatedLink, RefItemKind, SavedView } from '../../shared/project-a
 import type { RightSectionId } from '../../shared/right-sections.ts';
 import type { CloudCamera } from '../view/cloud-camera.ts';
 import type { Candidate, CandidateKind, ProjectActions, ProjectSources } from './project.service.ts';
+import type { BulkKind } from './project-bulk.ts';
 import type { ProjectOpId, ProjectRowState } from './project-row-ops.ts';
 import type { LookPort } from './site.service.ts';
 
@@ -223,6 +224,12 @@ export interface ProjectRowDeps {
     fit(id: string): void;
   };
   readonly settings: Pick<ProjectPortDeps['settings'], 'patch'>;
+  /** POI の一覧と、利用者が隠した POI の ID(PoiService.hiddenIds・setHidden。詳細設計 §63.5.4)。 */
+  readonly poi: {
+    rows(): readonly { readonly id: number }[];
+    hiddenIds(): ReadonlySet<number>;
+    setHidden(ids: ReadonlySet<number>): void;
+  };
 }
 
 /** 行の操作の口(詳細設計 §63.5.3・§63.6)。state は各機能の signal を読むので、テンプレートから呼べば変化に追従する。 */
@@ -257,6 +264,10 @@ export function projectRowPort(d: ProjectRowDeps): ProjectRowPort {
         case 'measure': {
           const m = measurement(ref);
           return m === undefined ? null : { kind, visible: m.visible };
+        }
+        case 'poi': {
+          const id = Number(ref);
+          return d.poi.rows().some((r) => r.id === id) ? { kind, shown: !d.poi.hiddenIds().has(id) } : null;
         }
         default:
           return null;
@@ -302,7 +313,90 @@ export function projectRowPort(d: ProjectRowDeps): ProjectRowPort {
           else if (op === 'jump') d.measure.fit(ref);
           return;
         }
+        case 'poi': {
+          // ピンの表示のトグル: 利用者が隠した POI の集合へ足す・除く(描画だけを変える)。
+          const id = Number(ref);
+          if (op !== 'pin' || !d.poi.rows().some((r) => r.id === id)) return;
+          const next = new Set(d.poi.hiddenIds());
+          if (next.has(id)) next.delete(id);
+          else next.add(id);
+          d.poi.setHidden(next);
+          return;
+        }
       }
     },
+  };
+}
+
+/** まとめての表示の切り替えが読む・呼ぶ各機能の口(詳細設計 §63.5.4・§63.6)。 */
+export interface ProjectBulkDeps {
+  readonly scene: { rows(): readonly { readonly id: string; readonly visible: boolean; readonly load: string; readonly conflict: unknown }[] };
+  readonly catalog: { setVisible(id: string, visible: boolean): Promise<void> };
+  readonly hide: {
+    volumes(): readonly { readonly id: string; readonly enabled: boolean }[];
+    session(): { readonly targetId: string | null } | null;
+    enabledCount(): number;
+    setEnabled(ids: readonly string[], on: boolean): void;
+  };
+  readonly measure: {
+    measurements(): readonly { readonly id: string; readonly visible: boolean }[];
+    setVisible(id: string, visible: boolean): void;
+  };
+  readonly poi: ProjectRowDeps['poi'];
+}
+
+/** まとめての表示の切り替えの 1 件の今の状態(一覧に無ければ ProjectBulkPort.itemState は null)。 */
+export interface BulkItemState {
+  /** 表示中(領域削除は除去が有効)か。 */
+  readonly on: boolean;
+  /** 押せない状態(3D モデルの読み込み中・競合、直している立体)。 */
+  readonly blocked: boolean;
+}
+
+/** まとめての表示の切り替えの口(詳細設計 §63.5.4)。 */
+export interface ProjectBulkPort {
+  itemState(kind: BulkKind, ref: string): BulkItemState | null;
+  hiddenPois(): ReadonlySet<number>;
+  setHiddenPois(ids: ReadonlySet<number>): void;
+  /** 今、除去が有効な立体の数。 */
+  hideEnabledCount(): number;
+  /** 領域削除の除去を、渡した立体だけ有効 / 無効にする(1 回の保存)。 */
+  setHideEnabled(refs: readonly string[], on: boolean): void;
+  /** 3D モデルを表示 / 非表示へ合わせ(表示は読み込みを待つ)、合ったかを返す。 */
+  setModelVisible(ref: string, on: boolean): Promise<boolean>;
+  setMeasureVisible(ref: string, on: boolean): void;
+}
+
+export function projectBulkPort(d: ProjectBulkDeps): ProjectBulkPort {
+  const model = (ref: string) => d.scene.rows().find((r) => r.id === ref);
+  return {
+    itemState: (kind, ref) => {
+      switch (kind) {
+        case 'model3d': {
+          const r = model(ref);
+          return r === undefined ? null : { on: r.visible, blocked: r.load === 'loading' || r.conflict !== null };
+        }
+        case 'hideVolume': {
+          const v = d.hide.volumes().find((x) => x.id === ref);
+          return v === undefined ? null : { on: v.enabled, blocked: d.hide.session()?.targetId === ref };
+        }
+        case 'measure': {
+          const m = d.measure.measurements().find((x) => x.id === ref);
+          return m === undefined ? null : { on: m.visible, blocked: false };
+        }
+      }
+    },
+    hiddenPois: () => d.poi.hiddenIds(),
+    setHiddenPois: (ids) => d.poi.setHidden(ids),
+    hideEnabledCount: () => d.hide.enabledCount(),
+    setHideEnabled: (refs, on) => {
+      if (refs.length > 0) d.hide.setEnabled(refs, on);
+    },
+    setModelVisible: async (ref, on) => {
+      await d.catalog.setVisible(ref, on);
+      const r = model(ref);
+      return r !== undefined && r.visible === on && r.load !== 'failed';
+    },
+    setMeasureVisible: (ref, on) => d.measure.setVisible(ref, on),
   };
 }

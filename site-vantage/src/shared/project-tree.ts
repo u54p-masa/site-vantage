@@ -55,6 +55,24 @@ export function subtree(doc: ProjectDoc, nodeId: string): { readonly nodes: Read
   return { nodes, items: doc.items.filter((i) => nodes.has(i.nodeId)).length };
 }
 
+/**
+ * そのノードの下(深さを問わない)のアイテムを、ツリーの表示の順(各ノードの直下はフォルダの下を先、アイテムを後)で返す。展開の状態によらない。
+ * 無いノードは空(まとめての表示の切り替えの対象を集める。詳細設計 §63.5.4)。
+ */
+export function subtreeItems(doc: ProjectDoc, nodeId: string): ProjectItem[] {
+  const out: ProjectItem[] = [];
+  if (nodeOf(doc, nodeId) === undefined) return out;
+  const seen = new Set<string>();
+  const walk = (id: string): void => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    for (const node of childNodes(doc, id)) walk(node.id);
+    out.push(...childItems(doc, id));
+  };
+  walk(nodeId);
+  return out;
+}
+
 /** 既定の名前 `<base> <count + 1>`(100 字で切る)。 */
 export function defaultName(base: string, count: number): string {
   return Array.from(`${base} ${count + 1}`).slice(0, PROJECT_LIMITS.nameLength).join('');
