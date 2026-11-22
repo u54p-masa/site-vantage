@@ -471,6 +471,14 @@ export function siteBounds(vol: { vertices: readonly (readonly number[])[]; bott
   return { min: [at(0, Math.min), at(1, Math.min), at(2, Math.min)], max: [at(0, Math.max), at(1, Math.max), at(2, Math.max)] };
 }
 
+/** 2 つの立体(版 2 の保存形式でも口 session の siteSession でもよい)のサイト座標の範囲(siteBounds)が、各軸 tol 以内で一致する(got が無ければ false)。 */
+export function nearSiteBounds(got: Parameters<typeof siteBounds>[0] | null | undefined, want: Parameters<typeof siteBounds>[0], tol: number): boolean {
+  if (got == null || got.vertices.length === 0) return false;
+  const g = siteBounds(got);
+  const w = siteBounds(want);
+  return [0, 1, 2].every((i) => Math.abs(g.min[i]! - w.min[i]!) <= tol && Math.abs(g.max[i]! - w.max[i]!) <= tol);
+}
+
 /**
  * 判定 HW(立体を見る視点。§2.20): 箱の中心 C について、仰角 45° の見下ろし(±0.5°)、C の px が view-canvas の中央(±2 px)、C と position の距離 1 m 以上、8 隅の px が view-canvas の中。
  * before を渡すと「(向き)」も見る: C から position への水平の向きが、移る前の view の position への向きと同じ(±0.5°)。

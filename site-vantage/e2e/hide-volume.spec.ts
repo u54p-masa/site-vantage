@@ -9,7 +9,7 @@ import { pickAt, project } from './physics-helpers.ts';
 import type { AppHandle } from './support/app.ts';
 import { waitStill } from './support/ft.ts';
 import {
-  CORNER, ariaDisabled, dollhouseVolumes, hfAll, hfColors, hv, log, mode, mustSession, nearXY, op, pagePx, pickNear, pressed, rectOf, reopen, rowPart, rowVertexCount, session, setRowToggle,
+  CORNER, ariaDisabled, dollhouseVolumes, hfAll, hfColors, hv, log, mode, mustSession, nearSiteBounds, nearXY, op, pagePx, pickNear, pressed, rectOf, reopen, rowPart, rowVertexCount, session, setRowToggle,
   startDollhouse, stepHD, stepHM, stepHR, tooltip, topView,
 } from './support/hide-volume.ts';
 
@@ -108,9 +108,8 @@ test.describe.serial('ドールハウス棟の直列', () => {
     expect.soft(c.red).toBeGreaterThan(0);
     expect.soft(vols).toHaveLength(1);
     expect.soft(vols?.[0]?.shape).toBe('rect');
-    expect.soft(nearXY(vols?.[0]?.vertices ?? [], V0!.vertices, 0.01)).toBe(true);
-    expect.soft(Math.abs((vols?.[0]?.bottom ?? NaN) - V0!.bottom)).toBeLessThanOrEqual(0.01);
-    expect.soft(Math.abs((vols?.[0]?.top ?? NaN) - V0!.top)).toBeLessThanOrEqual(0.01);
+    // 版 2 の保存形式は vertices・bottom・top が origin からの局所の値なので、サイト座標へ写した範囲で V0(サイト座標)と比べる。
+    expect.soft(nearSiteBounds(vols?.[0], V0!, 0.01)).toBe(true);
     expect.soft(vols?.[0]?.enabled).toBe(true);
   });
 
@@ -131,7 +130,7 @@ test.describe.serial('ドールハウス棟の直列', () => {
     await expect.poll(async () => await session(a)).toBeNull();
     const g2 = (await hfColors(a)).green;
     const tog2 = await a.testId('hide-volume-toggle').getAttribute('aria-pressed');
-    const v2 = dollhouseVolumes(a)?.[0]?.vertices ?? [];
+    const v2 = dollhouseVolumes(a)?.[0];
     await a.testId('hide-volume-row-check').check();
     await a.testId('hide-volume-delete-selected').click();
     await a.testId('dialog').waitFor();
@@ -152,7 +151,7 @@ test.describe.serial('ドールハウス棟の直列', () => {
     expect.soft(g1).toBeGreaterThan(0);
     expect.soft(g2).toBe(0);
     expect.soft(tog2).toBe('true');
-    expect.soft(nearXY(v2, V0!.vertices, 0.01)).toBe(true);
+    expect.soft(nearSiteBounds(v2, V0!, 0.01)).toBe(true);
     expect.soft(dTitle).toBe('スペースクリアを削除');
     expect.soft(dBody).toBe('選んだ 1 件のスペースクリアを削除します。よろしいですか?');
     expect.soft(emptyText).toBe('スペースクリアはありません');
