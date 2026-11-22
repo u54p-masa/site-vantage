@@ -1,0 +1,73 @@
+# test-functional.yml の分割パーツ(2D フロアマップでの計測の編集。FT-5005〜FT-5014 の帯。見本は site-vantage/e2e/measure-map-edit.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
+# 手順 ME(準備): measure-map.yml の手順 MM と同じ(偽の地図棟を開き、地図が描けて回転が 0 になるのを待ち、右パネルの計測の区画を出す)。
+# 地図の位置は、サイト座標(部屋の座標 + MAP_SHIFT)の x・y を口 F の drawn.view と size で地図の canvas の px へ写して決める(回転 0)。距離は measure-kind-distanceFree を押して地図の 2 点のクリックで置く(クリックは 400 ms を超えて空ける)。道具を外すときは同じ種類のボタンをもう一度押し、口 measure() の tool.mode が idle になるのを待つ。ドラッグは左ボタンを押してから 4 段ずつカーソルを動かす。
+
+cases:
+  - id: FT-5005
+    title: 地図で計測の点の印をドラッグすると、高さを保ったまま点が動いて 3D 表示と地図が追従し、離すと保存され、Escape で押した時へ戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1190"
+    design_ref: "機能設計 §12.21.2"
+    spec_file: site-vantage/e2e/measure-map-edit.spec.ts
+    precondition: "接続先: 偽(地図棟)。手順 ME。"
+    steps:
+      - "距離(自由)を部屋の (2, 2)・(7, 2) に置く(道具は選んだまま)。"
+      - "2 点目の印を押し、(7, 3.5) を通って (7, 5) まで動かす。離す前に口 F の drawn.measure、floor-map-canvas のカーソル、口 measure() を読み、離した後に measure() と drawn.measure を読む。"
+      - "道具を外し、1 点目の印を押して (2, 6) まで動かし、離す前に drawn.measure を読む。Escape を押してから離し、measure() と drawn.measure を読む。"
+    expected:
+      - "距離が 1 件でき、選ばれている。"
+      - "離す前は地図の 2 点目の印がカーソルの px から 2 px 以内で、カーソルは grabbing、一覧の点は (7, 2) のまま。離した後は 2 点目が (7, 5) から地図の 2 px 以内、1 点目は (2, 2) のままで、どちらの高さも置いた時のまま。長さは約 5.831 m で、地図の 2 点目の印も (7, 5) の px にある。"
+      - "離す前は地図の 1 点目の印が (2, 6) の px から 2 px 以内に動いている。Escape の後は点が 2 の後の値のままで、地図の 1 点目の印は (2, 2) の px に戻っている。"
+    cleanup: "§2.6"
+
+  - id: FT-5006
+    title: 道具を選んでいない間、選んだ計測の重心に地図のギズモが出て、X・Y の矢印で動き、円弧で回り、Escape で戻り、道具を選ぶと消える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1191"
+    design_ref: "機能設計 §12.21.3"
+    spec_file: site-vantage/e2e/measure-map-edit.spec.ts
+    precondition: "接続先: 偽(地図棟)。手順 ME。"
+    steps:
+      - "距離(自由)を部屋の (2, 2)・(6, 2) に置き、道具を選んだまま口 F の drawn.measure.gizmo を読む。道具を外し、gizmo を読む。"
+      - "gizmo の原点から +X へ 40 px の位置にカーソルを載せ、gizmo.active と floor-map-canvas のカーソルを読む。そこを押して +X へ 30 px 動かして離し、口 measure() を読む。"
+      - "原点から +Y へ 40 px の位置を押して +Y へ 20 px 動かして離し、measure() を読む。"
+      - "原点から半径 38 px・45° の円弧の上を押し、円弧に沿って 135° まで動かして離し、measure() を読む。"
+      - "+X の矢印を押して 40 px 動かし、離す前に gizmo を読む。Escape を押してから離し、measure() と gizmo を読む。"
+      - "measure-kind-distanceFree を押し、gizmo を読む。"
+    expected:
+      - "道具を選んでいる間は null。外すと、その距離の id で、原点が (4, 2) の px から 1.5 px 以内、ax が (1, 0)・ay が (0, −1)。"
+      - "active は x、カーソルは grab。離すと 2 点とも x だけが 30 px 分(地図の 2 px 以内)増え、y と高さは変わらない。"
+      - "2 点とも y だけが 20 px 分(地図の 2 px 以内)増え、x と高さは変わらない。"
+      - "距離は重心のまわりに +90° 回り、1 点目が重心より 1.5 m を超えて下(−Y)にあり、2 点の x がそろう。長さは 4 m のままで、高さは変わらない。"
+      - "離す前は原点が 20 px を超えて +X へ動いている。Escape の後は点が 4 の後のままで、原点が押す前の位置(0.5 px 以内)にある。"
+      - "null。"
+    cleanup: "§2.6"
+
+  - id: FT-5007
+    title: 道具を選んでいない間、地図の計測のラベルの上にホバーの道具が出て、色を変える・非表示・削除(確認の後)が効く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1192"
+    design_ref: "機能設計 §12.21.4、機能設計 §12.21.1"
+    spec_file: site-vantage/e2e/measure-map-edit.spec.ts
+    precondition: "接続先: 偽(地図棟)。手順 ME。"
+    steps:
+      - "距離(自由)を (2, 2)・(6, 2)(1 つ目)と (2, 6)・(6, 6)(2 つ目。選ばれる)に置く。道具を選んだまま 1 つ目のラベルの上へカーソルを載せ、floor-map-measure-tools の数を読む。"
+      - "道具を外し、1 つ目のラベルの上(中心から右 1 px・下 4 px)へカーソルを載せる。floor-map-measure-tools の data-id と口 F の drawn.measure.tools を読む。"
+      - "floor-map-measure-color を押し、口 measure() の 1 つ目の color と floor-map-measure-tools の数を読む。"
+      - "ラベルの上へ載せ直し、floor-map-measure-hide を押す。measure() と drawn.measure.ids を読む。"
+      - "2 つ目のラベルの上(中心から右 12 px・下 9 px。ギズモのハンドルの外)へ載せ、floor-map-measure-tools の data-id を読む。floor-map-measure-remove を押し、確認のダイアログの dialog-remove を押す。"
+    expected:
+      - "0(道具を選んでいる間は出ない)。"
+      - "どちらも 1 つ目の id。"
+      - "color が #rrggbb になり、道具は消えて 0。"
+      - "1 つ目の表示が切れ、地図に描く計測は 2 つ目だけ。"
+      - "data-id は 2 つ目の id。確認のダイアログが出て、削除の後は計測が 1 つ目だけになる。"
+    cleanup: "§2.6"

@@ -23,7 +23,7 @@ flow:                            # 試験仕様の順序: spec-first(実装前�
 mmview2 は 2D マップの上に 3D モデルとスペースクリアの移動・回転のギズモを持つ(2D マップのギズモは水平の回転の象限を第一象限に固定する)。SiteVantage の 2D フロアマップにはギズモの仕組みが無く、スペースクリアの地図での編集(done の [20261115-site-vantage-hide-volume-map-edit](../done/20261115-site-vantage-hide-volume-map-edit.md))は形の変形・移動・回転の取っ手だけで、移動・回転のモードのギズモを出さない。ギズモの水平の回転(done の [20261115-site-vantage-hide-volume-gizmo-horizontal-rotate](../done/20261115-site-vantage-hide-volume-gizmo-horizontal-rotate.md))でも地図の第一象限の固定は持たなかった。
 
 - 地図用のギズモ(XY の移動・水平の回転)を作り、3D モデルとスペースクリアの両方で使う。mmview2 の 2D マップのギズモに合わせる。
-- 同時に起票した [20261122-site-vantage-measure-map-edit](20261122-site-vantage-measure-map-edit.md) が地図の計測のギズモを足すので、部品を共有できるようにする。
+- 同時に起票した [20261122-site-vantage-measure-map-edit](../done/20261122-site-vantage-measure-map-edit.md) が地図の計測のギズモを足すので、部品を共有できるようにする。
 - 変える所: `site-vantage/src/renderer/app/floor-map.ts`、3D モデル(model3d)とスペースクリア(hide-volume)の地図の配線、文書は model3d・hide-volume の機能設計・詳細設計と対の試験仕様。
 
 ## 2. 影響する層(変更がある層だけチェックして更新する)

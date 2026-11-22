@@ -27,7 +27,7 @@ describe('UT-9070 地図は計測を扇の後・クロップの取っ手とス�
     const effects = between(fm, 'this.#hideGripHover();\n      this.#measure.measurements();', 'untracked(() => this.#draw(canvas));');
     for (const s of ['this.#measure.selectedId();', 'this.#measure.placing();', 'this.#measurePlaceable();', 'this.#measureHover();', 'this.#settings.settings();']) expect(effects, s).toContain(s);
     const dm = between(fm, '  #drawMeasure(', '  #measurePointAt(');
-    for (const s of ['mapMeasures(this.#measure.measurements(), this.map.floors(), this.map.shownFloor())', 'mapMeasureCamera(toScreen, w, h)', 'drawMapMeasure(ctx, items)', 'this.#measureLabels = rects']) expect(dm, s).toContain(s);
+    for (const s of ['mapMeasures(withPreview(this.#measure.measurements(), this.#measure.preview()), this.map.floors(), this.map.shownFloor())', 'mapMeasureCamera(toScreen, w, h)', 'drawMapMeasure(ctx, items)', 'this.#measureLabels = rects']) expect(dm, s).toContain(s);
   });
   it('b. クリックの順・ダブルクリック・ホバー・カーソル', () => {
     const fm = source('src/renderer/app/floor-map.ts');
@@ -47,7 +47,7 @@ describe('UT-9070 地図は計測を扇の後・クロップの取っ手とス�
     const dbl = between(fm, '  protected double(e: MouseEvent): void {', '  protected up(');
     expect(dbl.indexOf('if (this.#measurePlaceable()) {')).toBeLessThan(dbl.indexOf('this.#poi.jump(id)'));
     expect(fm).toContain("this.#measureHover.set(this.#measurePlaceable() ? [x, y] : null);");
-    expect(between(fm, '  protected leave(): void {', '  /** ダブルクリック')).toContain('this.#measureHover.set(null);');
+    expect(between(fm, '  protected leave(e?: PointerEvent): void {', '  /** ダブルクリック')).toContain('this.#measureHover.set(null);');
     expect(fm).toContain("hit === null ? (this.#measurePlaceable() ? 'crosshair' : '')");
   });
   it('c. Viewport の配線', () => {

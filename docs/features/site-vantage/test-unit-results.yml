@@ -2166,3 +2166,15 @@ results:
   UT-9104: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
   UT-9105: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
   UT-9106: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9151: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9152: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9153: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9154: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9155: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9156: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9157: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9158: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9159: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9160: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9161: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9162: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit-sources.test.ts)で該当 it pass(20261122-site-vantage-measure-map-edit の回)"}

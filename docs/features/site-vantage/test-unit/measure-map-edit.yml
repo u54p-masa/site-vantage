@@ -1,0 +1,159 @@
+# test-unit.yml の分割パーツ(2D フロアマップでの計測の編集: 地図のギズモの置き方・当たり・描き方・ドラッグの量、動かせる点・拾う点・ギズモを出す計測・ギズモのドラッグ・ホバーの道具の置き場・写しの差し替え、計測の色、コントローラの地図の口、サービスの写し、配線)。帯は UT-9151〜UT-9180。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 期待値は手計算で持ち、本体の式を通さない。地図の換算は 1 m = 40 px で y を反し、サイトの (0, 0) を px (100, 100) に置く affine [40, 0, 0, −40, 100, 100](回転 0)と、反時計回りに 90° 回した [0, −40, −40, 0, 100, 100]。
+cases:
+  - id: UT-9151
+    type: blackbox
+    title: "地図のギズモの置き方は原点の px とサイトの +X・+Y の画面の単位の向きで、向きが決まらない換算と有限でない原点は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-gizmo.ts の layoutMapGizmo"
+    design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.3"
+    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    implemented: true
+    input: "a. 原点 (1, 2) を回転 0 と 90° の affine で b. 列 (a, b) が 0 の affine、原点 (NaN, 0)"
+    expected: "a. 回転 0 は center (140, 20)・ax (1, 0)・ay (0, −1)、90° は center が applyAffine の値・ax (0, −1)・ay (−1, 0) b. どちらも null"
+
+  - id: UT-9152
+    type: blackbox
+    title: "ハンドルの当たりは X・Y の両向きの矢印の線から 6 px と第一象限の円弧で最も近いもの。原点の 9 px の中と矢印の先 + 6 px の外は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-gizmo.ts の pickMapGizmo"
+    design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.3"
+    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    implemented: true
+    input: "原点 (0, 0)(px (100, 100))の回転 0 の置き方で、a. 矢印の上と横に 5 px・6.5 px ずれた位置 b. 半径 38 px の 45°(右上)・右上の 4 px 外・左下・左上 c. 原点から 5 px、矢印の先 + 7 px、円弧の端 (138, 100) と (138, 96) d. 90° の置き方で上・左・左上・右上"
+    expected: "a. 右 30 px は x、左 50 px・下 5 px は x、上 30 px は y、下 50 px・右 5 px は y、右 30 px・下 6.5 px は null b. 右上の 2 つは rz、左下・左上は null c. 原点の近くと先の外は null、(138, 100) は x、(138, 96) は rz d. 上は x、左は y、左上は rz、右上は null"
+
+  - id: UT-9153
+    type: blackbox
+    title: "ギズモは円弧 → Y → X の順に青・緑・赤で描き、円弧は第一象限の 90°、active のハンドルだけ白へ 0.45 寄せた色にする"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/map-gizmo.ts の drawMapGizmo・lighten"
+    design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.3"
+    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    implemented: true
+    input: "a. lighten('#ff0000', 0)・(…, 1)・('#0000ff', 0.45) b. 回転 0 の置き方を active 無しで、偽の 2D の口に描く c. active を y にして描く"
+    expected: "a. #ff0000・#ffffff・#7373ff b. arc は 2 回(縁と色)で半径 38、角は 0 から −π/2 へ anticlockwise。塗り(矢じり)は #0000ff・#00ff00 × 2・#ff0000 × 2 の順で、線は青 → 緑 → 赤の順 c. 塗りの Y の 2 つだけ lighten('#00ff00', 0.45)"
+
+  - id: UT-9154
+    type: blackbox
+    title: "ドラッグの量は X・Y がその軸の成分、円弧が原点から見た角の差を (−π, π] に収めたもので、原点に重なる位置では 0"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-gizmo.ts の mapGizmoDelta"
+    design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.3"
+    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    implemented: true
+    input: "a. from (1, 1)・to (3, 5) の x と y b. 原点 (0, 0) で (1, 0) → (0, 1)、(−1, 0.01) → (−1, −0.01)、(0, 0) → (1, 1)"
+    expected: "a. x は dx 2・dy 0、y は dx 0・dy 4 b. π/2、約 0.02(−2π 近くへ飛ばない)、0"
+
+  - id: UT-9155
+    type: blackbox
+    title: "地図で動かせる点は地図に描いた選んだ計測と置いている途中の計測の点で、8 px ちょうどを含む中の最も近いもの"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-measure-edit.ts の mapHandleTargets・mapHandleAt"
+    design_ref: "detailed-design.md §13.21.2、functional-design.md §12.21.2"
+    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    implemented: true
+    input: "a. 描く計測 a・b、置いている途中 p で、選択 b・選択 x と p・選択 a と p・描く列に無い a の選択・選択も置いている途中も無し b. a((0, 0)・(1, 0))と p((0.1, 0))を回転 0 で、(100, 100)・(104.5, 100)・(148, 100)・(100, 108.01) と、対象が空"
+    expected: "a. [b]・[p]・[a, p]・[]・[] b. a の 0 番、p の 0 番(近い方)、a の 1 番(8 px ちょうど)、null、null"
+
+  - id: UT-9156
+    type: blackbox
+    title: "拾う点はカーソルの x・y と押した時の高さで、ギズモを出すのは選んだ計測が地図に在り、道具を選んでおらず動かし中でもないときだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-measure-edit.ts の mapDragPoint・mapGizmoTarget"
+    design_ref: "detailed-design.md §13.21.2、functional-design.md §12.21.2、functional-design.md §12.21.3"
+    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    implemented: true
+    input: "a. 押した時の点 (1, 2, 3.5) とサイト座標 (7, 8) b. 描く列 [a] で、選択 a・道具あり・動かし中・選択 b・選択無し"
+    expected: "a. (7, 8, 3.5) b. a の時だけ a、他は null"
+
+  - id: UT-9157
+    type: blackbox
+    title: "ギズモのドラッグは 3 px を超えてから形を変え、矢印は押した位置からのその軸の成分、円弧は重心のまわりに角を積み、上限の外へは動かさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-measure-edit.ts の beginMapGizmoDrag・moveMapGizmoDrag"
+    design_ref: "detailed-design.md §13.21.2、functional-design.md §12.21.3"
+    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    implemented: true
+    input: "距離(横)(0, 0, 2)・(2, 0, 2) で a. x を (1.5, 0)・px (160, 100) で押し、px 2 px の (1.55, 0.5) へ、px 44 px の (2.5, 0.5) へ b. y を (1, 0.5) で押し (3, 1.5) へ c. rz を (2, 0) で押し、重心 (1, 0) のまわりに 10° ずつ 270° まで d. x を (1, 0) で押し (1e9, 0) へ"
+    expected: "a. 原点は (1, 0)。2 px では null で moved は偽、44 px では点が (1, 0, 2)・(3, 0, 2) の写しで current もそれ b. (0, 1, 2)・(2, 1, 2) c. 積んだ角は 3π/2 で、点は (1, 1, 2)・(1, −1, 2) d. null で current は元のまま"
+
+  - id: UT-9158
+    type: blackbox
+    title: "ホバーの道具は主な値のラベルの右端から 2 px 重ねてラベルの真ん中の高さに置き、動かしている写しは列の同じ id を差し替える"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/map-measure-edit.ts の mapToolsAnchor・withPreview"
+    design_ref: "detailed-design.md §13.21.2、functional-design.md §12.21.4"
+    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    implemented: true
+    input: "a. a の矩形 2 つ(区間 (0, 0)〜(20, 10)、主な値 (30, 40)〜(70, 62))で a、主な値の無い列で a、b b. 列 [a, b] に写し無し、b の写し b2"
+    expected: "a. (68, 51)、null、null b. 写し無しは同じ列、b2 では [a, b2]"
+
+  - id: UT-9159
+    type: blackbox
+    title: "地図の計測は計測の色で線・塗り・印を描き(選んだ計測は青のまま)、主な値のラベルの矩形に main を付ける"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/map-measure.ts の drawMapMeasure"
+    design_ref: "detailed-design.md §13.21.2、functional-design.md §12.21.1"
+    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    implemented: true
+    input: "tint #43a047 の normal の塗り・線・印と、selected の線、main のラベルと main でないラベルを偽の 2D の口に描く"
+    expected: "塗りは rgba(67, 160, 71, 0.15)、normal の線と印の塗りは #43a047、selected の線は #1a73e8。矩形の main は [真, 偽]"
+
+  - id: UT-9160
+    type: blackbox
+    title: "MeasureController の地図の口は状態機械の点のドラッグを使い、保存済みの計測の動かしている写しを preview で知らせ、置いている途中の計測は placing で知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-controller.ts の mapDown・mapMove・mapUp・dragging・知らせ preview"
+    design_ref: "detailed-design.md §13.21.3、functional-design.md §12.21.2"
+    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    implemented: true
+    input: "保存済みの距離(横)s(0, 0, 2)・(3, 0, 2)を選んで、a. 1 番を押し、1 px 動かして (9, 9, 7)、20 px 動かして (4, 1, 7) を渡して離す b. 0 番を押し、もう一度押す・点の無い計測を押す、動かして cancel c. ポリラインの 1 点目を置いて、その点を押して動かさずに (5, 5, 0) の click で離し、2 点目を押して (6, 5, 0) へ動かして離す d. ドラッグでない間の mapMove・mapUp、0 番を押して動かさずに click 付きで離す"
+    expected: "a. 押下は真で dragging。preview は押した時に s、1 px では増えず、20 px で (0, 0, 2)・(4, 1, 2)(1 点目の高さへ寄せる)。離すと同じ点で update、preview の最後は null、placing は出ない b. 2 度目の押下と点の無い計測は偽。update は出ず、preview の最後は null で idle c. 点が (0, 0, 0)・(5, 5, 0) になり、2 点目のドラッグは placing で (6, 5, 0) を知らせ、離した後も置いている途中は (0, 0, 0)・(6, 5, 0)。preview は出ない d. 前半は何も出ない。後半は preview の s と null だけで、update も点の置きも無く idle"
+
+  - id: UT-9161
+    type: blackbox
+    title: "MeasureService.preview は previewChanged で置き、サイトを替えると消す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/measure.service.ts の preview・previewChanged・siteChanged"
+    design_ref: "detailed-design.md §13.21.3"
+    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    implemented: true
+    input: "既定、previewChanged(m)、siteChanged(1) の後"
+    expected: "null、m、null"
+
+  - id: UT-9162
+    type: whitebox
+    title: "地図はクロップの箱の後・パンの前にギズモ → 点の印の押下を受け、離して保存し、Escape で戻し、ホバーの道具を出す。Viewport が写しと地図の口を配線する"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/floor-map.ts の down・#beginMeasureDrag・move・up・#endMeasureDrag・#onKey・cancelPointer・#cancelMeasureDrag・#drawMeasure・runTool、src/renderer/app/viewport.ts の floorHost・measure の events・#startMeasureGizmo"
+    design_ref: "detailed-design.md §13.21.3、detailed-design.md §13.21.4"
+    spec_file: site-vantage/test/renderer/app/map-measure-edit-sources.test.ts
+    implemented: true
+    input: "原文(join(process.cwd(), …))で、down の押下の順、#beginMeasureDrag のギズモと点の印の順、move・#endMeasureDrag・up・#onKey・cancelPointer・#cancelMeasureDrag の呼び出し、#drawMeasure の写し・ギズモ・ホバーの道具と描く effect の追う signal、runTool、viewport の地図の口・知らせ preview・3D のギズモの写しを照合する"
+    expected: "押下は 回転 → スペースクリア → クロップ → 計測 → パン、ギズモが点の印より先。動かすと measurePreview・measureMove、離すとギズモは moved で update、点は置ける間クリックとして measureUp。Escape と取り消しは #cancelMeasureDrag で measureCancel・measurePreview(null)。描くのは計測の後にギズモ、effect は tool・ギズモのホバー・カーソルを追い、道具は recolor・setVisible・requestRemove。viewport は mapDown・mapMove・mapUp・cancel・setPreview と previewChanged へつなぐ"

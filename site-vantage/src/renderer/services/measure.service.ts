@@ -59,6 +59,8 @@ export class MeasureService {
   readonly tool = signal<MeasureKind | null>(null);
   /** 置いている途中の計測(コントローラの写し。2D フロアマップが描き、続けて置く。詳細設計 §13.17.3)。 */
   readonly placing = signal<Measurement | null>(null);
+  /** 動かしている保存済みの計測の写し(点のドラッグ・ギズモの間。3D 表示と地図の両方が描く。null で無し。詳細設計 §13.21.3)。 */
+  readonly preview = signal<Measurement | null>(null);
   /** 件数の上限に達している。 */
   readonly full = computed(() => this.measurements().length >= MEASURE_LIMITS.perSite);
   /** 削除の確認待ちの計測。 */
@@ -95,6 +97,7 @@ export class MeasureService {
     this.confirm.set(null);
     this.tool.set(null);
     this.placing.set(null);
+    this.preview.set(null);
     this.closeSection();
     this.loaded.set(false);
     this.open.set(handle !== null);
@@ -126,6 +129,11 @@ export class MeasureService {
   /** コントローラの置いている途中の計測が変わった。 */
   placingChanged(m: Measurement | null): void {
     this.placing.set(m);
+  }
+
+  /** 動かしている計測の写しが変わった(null で動かし終えた・戻した)。 */
+  previewChanged(m: Measurement | null): void {
+    this.preview.set(m);
   }
 
   /** コントローラが道具を変えた(止める事象を含む)。 */

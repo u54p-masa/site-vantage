@@ -679,6 +679,15 @@ export class Viewport implements OnDestroy {
     },
     // 地図のクリックで計測の点を置く(詳細設計 §13.17.3)。
     measureClick: (point, x, y, time, onFirst) => this.controller()?.measure?.placeAt(point, x, y, time, onFirst),
+    // 地図での計測の点のドラッグとギズモの写し(詳細設計 §13.21.3)。
+    measureDown: (m, index, x, y) => this.controller()?.measure?.mapDown(m, index, x, y) ?? false,
+    measureMove: (x, y, hit) => this.controller()?.measure?.mapMove(x, y, hit),
+    measureUp: (click) => this.controller()?.measure?.mapUp(click),
+    measureCancel: () => this.controller()?.measure?.cancel(),
+    measurePreview: (m) => {
+      this.controller()?.measure?.setPreview(m);
+      this.measure.previewChanged(m);
+    },
   };
   /** パノラマの切り替えの題(使えない理由)。 */
   protected readonly panoTitle = computed(() => {
@@ -1255,6 +1264,7 @@ export class Viewport implements OnDestroy {
           confirmRemove: (id) => measure.requestRemove(id),
           tool: (kind) => measure.toolChanged(kind),
           placing: (m) => measure.placingChanged(m),
+          preview: (m) => measure.previewChanged(m),
           section: (state) => measure.sectionChanged(state),
           // カーソルは SiteViewController がクロップ・計測・POI の順にまとめて当てる。
           cursor: () => undefined,
@@ -1899,7 +1909,11 @@ export class Viewport implements OnDestroy {
       },
       camera: () => controller.camera,
       size: () => controller.viewSize(),
-      preview: (x) => m.setPreview(x),
+      // 地図も動かしている写しを描く(詳細設計 §13.21.3)。
+      preview: (x) => {
+        m.setPreview(x);
+        this.measure.previewChanged(x);
+      },
       commit: (x) => this.measure.update(x),
       requestRender: () => controller.requestRender(),
     });

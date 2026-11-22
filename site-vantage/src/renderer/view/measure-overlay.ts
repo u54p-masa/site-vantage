@@ -16,7 +16,7 @@ export interface MeasureOverlayActions {
 }
 
 /** ボタンの線画(16 × 16)。色はスポイト、非表示は目に斜線、削除はごみ箱。 */
-const TOOL_ICONS: Readonly<Record<MeasureToolAction, string>> = {
+export const MEASURE_TOOL_ICONS: Readonly<Record<MeasureToolAction, string>> = {
   color: 'M11 2l3 3-2 2-3-3zM9 4l-6 6v3h3l6-6',
   hide: 'M1 8s3-5 7-5 7 5 7 5-3 5-7 5-7-5-7-5zM8 6a2 2 0 1 0 0 4a2 2 0 1 0 0-4M2 14L14 2',
   remove: 'M3 4h10M6 4V2h4v2M4 4l1 10h6l1-10',
@@ -147,7 +147,7 @@ export class MeasureOverlay implements MeasureWriter {
         svg.setAttribute('viewBox', '0 0 16 16');
         svg.setAttribute('aria-hidden', 'true');
         const path = document.createElementNS(SVG_NS, 'path');
-        path.setAttribute('d', TOOL_ICONS[action]);
+        path.setAttribute('d', MEASURE_TOOL_ICONS[action]);
         svg.append(path);
         b.append(svg);
         b.addEventListener('click', (e) => {

@@ -11,7 +11,7 @@
 // DOM と canvas の配線なので単体試験のカバレッジに数えない(式は view/floor-map-geom.ts・floor-map-tiles.ts・map-marker.ts)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import type { AffineMatrix12, FloorView } from '../../shared/bridge-api.ts';
-import type { MeasurePoint } from '../../shared/measure.ts';
+import type { MeasurePoint, Measurement } from '../../shared/measure.ts';
 import type { CropBox } from '../../shared/crop.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
 import { CropService } from '../services/crop.service.ts';
@@ -36,6 +36,10 @@ import { chooseTileLevel, tileDrawPlan, tilePlacement, tiledBounds, tiledMapForF
 import { HEIGHT_COLORS, type HeightBand, bandOf, floorZOf } from '../view/height-band.ts';
 import { type MapMeasureLabelRect, drawMapMeasure, hitMapMeasureLabel, mapMeasureCamera, mapMeasures, mapPoint, mapPointHeight, onFirstMarker, placeableOnMap } from '../view/map-measure.ts';
 import { drawList } from '../view/measure-draw.ts';
+import { type MapGizmoHandle, type MapGizmoLayout, drawMapGizmo, layoutMapGizmo, pickMapGizmo } from '../view/map-gizmo.ts';
+import { type MapGizmoDrag, beginMapGizmoDrag, mapDragPoint, mapGizmoTarget, mapHandleAt, mapHandleTargets, mapToolsAnchor, moveMapGizmoDrag, withPreview } from '../view/map-measure-edit.ts';
+import { MEASURE_TOOL_ICONS, type MeasureToolAction } from '../view/measure-overlay.ts';
+import { measureCenter } from '../view/measure-edit.ts';
 import { createLabelFormatter, measureFormatOf } from '../view/measure-format.ts';
 import { MAP_POI_PX, type MapPoiPlaced, floorPois, hitMapPoi, layoutMapPois } from '../view/map-poi.ts';
 import { MAP_MARKER_HOVER_OPACITY, MAP_MARKER_MIN_PX, MAP_MARKER_OPACITY, MARKER_THIN_RATIO, drawRing, mapMarkerRadius, thinMarkers } from '../view/map-marker.ts';
@@ -52,6 +56,13 @@ export interface FloorMapHost {
   flyTo(x: number, y: number, z: number | null): void;
   /** 計測の点を置く(地図で決めた点、地図の canvas の px、時刻、始点の印の上か。詳細設計 §13.17.3)。 */
   measureClick(point: MeasurePoint, x: number, y: number, time: number, onFirst: boolean): void;
+  /** 地図の点の印の押下・移動・離し・取り消し(計測の状態機械へ渡す。詳細設計 §13.21.3)。受けたら真。 */
+  measureDown(measurement: Measurement, index: number, x: number, y: number): boolean;
+  measureMove(x: number, y: number, hit: MeasurePoint | null): void;
+  measureUp(click: { readonly point: MeasurePoint; readonly x: number; readonly y: number; readonly time: number; readonly onFirst: boolean } | null): void;
+  measureCancel(): void;
+  /** 地図のギズモで動かしている計測の写し(null で戻す。3D 表示にも描かせる)。 */
+  measurePreview(measurement: Measurement | null): void;
 }
 
 /** 地図の POI の名札(Viewport の .poi-label と同じ見た目)。 */
@@ -273,7 +284,7 @@ const floorLabel = (floors: readonly FloorView[], f: FloorView): string => {
               (pointermove)="move($event)"
               (pointerup)="up($event)"
               (pointercancel)="cancelPointer()"
-              (pointerleave)="leave()"
+              (pointerleave)="leave($event)"
               (wheel)="wheel($event)"
               (dblclick)="double($event)"
               (contextmenu)="$event.preventDefault()"
@@ -281,6 +292,15 @@ const floorLabel = (floors: readonly FloorView[], f: FloorView): string => {
             ></canvas>
             @for (l of poiLabels(); track l.id) {
               <div class="poi-label" data-testid="floor-map-poi-label" [attr.data-poi-id]="l.id" [attr.data-state]="l.state" [style.left.px]="l.x + poiHalf" [style.top.px]="l.y">{{ l.title }}</div>
+            }
+            @if (measureTools(); as t) {
+              <div class="measure-tools" data-testid="floor-map-measure-tools" [attr.data-id]="t.id" [style.left.px]="t.x" [style.top.px]="t.y" (pointerenter)="toolsEnter()" (pointerleave)="toolsLeave()" (pointerdown)="$event.stopPropagation()">
+                @for (a of toolActions; track a) {
+                  <button type="button" [attr.data-testid]="'floor-map-measure-' + a" [attr.data-action]="a" [title]="i18n.t('measure.hover.' + a)" [attr.aria-label]="i18n.t('measure.hover.' + a)" (click)="runTool(a, t.id, $event)">
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="toolIcons[a]" /></svg>
+                  </button>
+                }
+              </div>
             }
           }
         </div>
@@ -371,6 +391,19 @@ export class FloorMap implements OnDestroy {
   readonly #measureHover = signal<readonly [number, number] | null>(null, { equal: (a, b) => a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1]) });
   /** 最後に描いた計測のラベルの矩形(当たりに使う)。 */
   #measureLabels: readonly MapMeasureLabelRect[] = [];
+  /** 地図での計測の点のドラッグ(押した px・押した時の点・3 px を超えて動いたか。状態は計測の状態機械が持つ。§13.21.4)。 */
+  #measureDrag: { readonly px: readonly [number, number]; readonly original: MeasurePoint; moved: boolean } | null = null;
+  /** 地図のギズモのドラッグと、最後に描いたギズモの置き方・載せているハンドル(§13.21.4)。 */
+  #gizmoDrag: MapGizmoDrag | null = null;
+  #gizmoLayout: MapGizmoLayout | null = null;
+  readonly #gizmoHover = signal<MapGizmoHandle | null>(null);
+  /** 道具を選んでいない間のカーソルの位置(ホバーの道具の判定)。 */
+  readonly #measureCursor = signal<readonly [number, number] | null>(null, { equal: (a, b) => a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1]) });
+  /** ホバーの道具(色を変える・非表示・削除。§12.21.4)と、カーソルが道具の上にいるか。 */
+  protected readonly measureTools = signal<{ readonly id: string; readonly x: number; readonly y: number } | null>(null, { equal: (a, b) => a === b || (a !== null && b !== null && a.id === b.id && a.x === b.x && a.y === b.y) });
+  #toolsHovered = false;
+  protected readonly toolActions: readonly MeasureToolAction[] = ['color', 'hide', 'remove'];
+  protected readonly toolIcons = MEASURE_TOOL_ICONS;
   /** 選んでいる計測の種類を地図で置けるか(§12.17.2)。 */
   readonly #measurePlaceable = computed(() => {
     const kind = this.#measure.tool();
@@ -387,6 +420,13 @@ export class FloorMap implements OnDestroy {
   protected readonly northArrow = computed(() => arrowCssDeg(this.map.north() ?? 90, this.map.rotation()));
   protected readonly siteArrow = computed(() => arrowCssDeg(90, this.map.rotation()));
   readonly #onKey = (e: KeyboardEvent): void => {
+    // 地図での計測の点・ギズモのドラッグは押した時へ戻す(§12.21.2・§12.21.3)。
+    if (e.key === 'Escape' && (this.#measureDrag !== null || this.#gizmoDrag !== null)) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.#cancelMeasureDrag();
+      return;
+    }
     if (e.key !== 'Escape' || (this.#hideDrag === null && this.#cropDrag === null && this.#rotateDrag === null)) return;
     e.preventDefault();
     e.stopPropagation();
@@ -395,7 +435,7 @@ export class FloorMap implements OnDestroy {
     this.#cancelRotate();
   };
   /** 描いたもの(試験の口)。 */
-  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null, crop: null, hide: null, measure: { ids: [], markers: [], labels: [], candidate: null, placeable: false } };
+  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null, crop: null, hide: null, measure: { ids: [], markers: [], labels: [], candidate: null, placeable: false, gizmo: null, tools: null } };
 
   /** データセット → 置く階(パノラマの最も多い階。パノラマの無いデータセットは無い)。 */
   readonly #datasetFloors = computed(() => datasetFloors(this.#pano.panos(), this.map.floors()));
@@ -487,6 +527,10 @@ export class FloorMap implements OnDestroy {
       this.#measure.placing();
       this.#measurePlaceable();
       this.#measureHover();
+      this.#measure.preview();
+      this.#measure.tool();
+      this.#gizmoHover();
+      this.#measureCursor();
       this.#settings.settings();
       this.i18n.language();
       untracked(() => this.#draw(canvas));
@@ -538,12 +582,14 @@ export class FloorMap implements OnDestroy {
   #draw(canvas: HTMLCanvasElement | null): void {
     const view = this.#view();
     const [w, h] = this.size();
-    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHover: null, crop: null, hide: null, measure: { ids: [], markers: [], labels: [], candidate: null, placeable: this.#measurePlaceable() } });
+    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHover: null, crop: null, hide: null, measure: { ids: [], markers: [], labels: [], candidate: null, placeable: this.#measurePlaceable(), gizmo: null, tools: null } });
     if (canvas === null) {
       this.drawn = empty();
       this.#cropLayout = null;
       this.#hideLayout = null;
       this.#measureLabels = [];
+      this.#gizmoLayout = null;
+      this.#setTools(null);
       this.poiLabels.set([]);
       return;
     }
@@ -563,6 +609,8 @@ export class FloorMap implements OnDestroy {
       this.#cropLayout = null;
       this.#hideLayout = null;
       this.#measureLabels = [];
+      this.#gizmoLayout = null;
+      this.#setTools(null);
       this.poiLabels.set([]);
       return;
     }
@@ -747,7 +795,7 @@ export class FloorMap implements OnDestroy {
   #drawMeasure(ctx: CanvasRenderingContext2D, toScreen: ReturnType<typeof siteToScreenAffine>, w: number, h: number): FloorMapDrawn['measure'] {
     const placing = this.#measure.placing();
     const placeable = this.#measurePlaceable();
-    const list = mapMeasures(this.#measure.measurements(), this.map.floors(), this.map.shownFloor());
+    const list = mapMeasures(withPreview(this.#measure.measurements(), this.#measure.preview()), this.map.floors(), this.map.shownFloor());
     const hover = placeable ? this.#measureHover() : null;
     const candidate = hover === null ? null : this.#measurePointAt(hover[0], hover[1]);
     const labels = createLabelFormatter(measureFormatOf(this.#settings.settings()), (key, params) => this.i18n.t(key, params));
@@ -761,7 +809,92 @@ export class FloorMap implements OnDestroy {
       if (it.type === 'marker' && it.index >= 0) markers.push({ id: it.id, index: it.index, x: it.x, y: it.y });
       else if (it.type === 'candidate') at = [it.x, it.y];
     }
-    return { ids, markers, labels: rects.map((r) => ({ id: r.id, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, text: r.text })), candidate: at, placeable };
+    // 選んだ計測のギズモ(道具を選んでいない間。§12.21.3)を計測の上に描く。
+    const target = mapGizmoTarget(list, this.#measure.selectedId(), this.#measure.tool() !== null, this.#measureDrag !== null || this.#hide.session() !== null);
+    const center = target === null ? null : measureCenter(target.points);
+    const layout = center === null ? null : layoutMapGizmo([center[0], center[1]], toScreen);
+    this.#gizmoLayout = layout;
+    const active = this.#gizmoDrag?.handle ?? this.#gizmoHover();
+    if (layout !== null) drawMapGizmo(ctx, layout, active);
+    // ホバーの道具: 道具を選んでいない間、ラベルの上(ギズモのハンドルと点の印の上を除く)か、道具の上にいる間(§12.21.4)。
+    const cursor = this.#measureCursor();
+    const busy = this.#measure.tool() !== null || this.#measureDrag !== null || this.#gizmoDrag !== null;
+    let toolsId = this.#toolsHovered ? (untracked(() => this.measureTools())?.id ?? null) : null;
+    if (toolsId === null && !busy && cursor !== null && this.#gizmoHover() === null && !this.#overMeasureHandle(cursor[0], cursor[1], toScreen)) toolsId = hitMapMeasureLabel(rects, cursor[0], cursor[1]);
+    const anchor = toolsId === null || busy ? null : mapToolsAnchor(rects, toolsId);
+    this.#setTools(anchor === null || toolsId === null ? null : { id: toolsId, x: anchor[0], y: anchor[1] });
+    const gizmo = layout === null || target === null ? null : { id: target.id, x: layout.center[0], y: layout.center[1], ax: layout.ax, ay: layout.ay, active };
+    return { ids, markers, labels: rects.map((r) => ({ id: r.id, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, text: r.text })), candidate: at, placeable, gizmo, tools: untracked(() => this.measureTools())?.id ?? null };
+  }
+
+  #setTools(t: { readonly id: string; readonly x: number; readonly y: number } | null): void {
+    if (t === null) this.#toolsHovered = false;
+    this.measureTools.set(t);
+  }
+
+  /** px が地図で動かせる点の印の上か。 */
+  #overMeasureHandle(x: number, y: number, toScreen: ReturnType<typeof siteToScreenAffine>): boolean {
+    return mapHandleAt(this.#handleTargets(), (sx, sy) => applyAffine(toScreen, sx, sy), x, y) !== null;
+  }
+
+  /** 地図で点を動かせる計測(地図に描いている選んだ計測と、置いている途中の計測)。 */
+  #handleTargets(): Measurement[] {
+    const list = mapMeasures(withPreview(this.#measure.measurements(), this.#measure.preview()), this.map.floors(), this.map.shownFloor());
+    return mapHandleTargets(list, this.#measure.selectedId(), this.#measure.placing());
+  }
+
+  /** 今の見え方の換算(見え方が無ければ null)。 */
+  #toScreen(): ReturnType<typeof siteToScreenAffine> | null {
+    const view = this.#view();
+    if (view === null) return null;
+    const [w, h] = this.size();
+    return siteToScreenAffine(view, w, h, this.map.rotation());
+  }
+
+  protected toolsEnter(): void {
+    this.#toolsHovered = true;
+  }
+
+  protected toolsLeave(): void {
+    this.#setTools(null);
+  }
+
+  /** ホバーの道具のボタン(3D 表示の道具と同じ働き。§12.18.3)。押した後は道具を消す。 */
+  protected runTool(action: MeasureToolAction, id: string, e: Event): void {
+    e.stopPropagation();
+    this.#setTools(null);
+    if (action === 'color') this.#measure.recolor(id);
+    else if (action === 'hide') this.#measure.setVisible(id, false);
+    else this.#measure.requestRemove(id);
+  }
+
+  /** 地図での計測の点のドラッグとギズモのドラッグをやめ、押した時へ戻す(保存しない)。 */
+  #cancelMeasureDrag(): void {
+    if (this.#measureDrag !== null) {
+      this.#measureDrag = null;
+      this.host()?.measureCancel();
+      this.cursor.set('');
+    }
+    if (this.#gizmoDrag !== null) {
+      this.#gizmoDrag = null;
+      this.host()?.measurePreview(null);
+      this.cursor.set('');
+    }
+  }
+
+  /** 計測のカーソルの形(ドラッグ中は掴んだ手、ギズモのハンドル・点の印の上は手)。当てたら真。 */
+  #measureCursorUpdate(at: readonly [number, number] | null): boolean {
+    if (this.#gizmoDrag !== null || this.#measureDrag?.moved === true) {
+      this.cursor.set('grabbing');
+      return true;
+    }
+    if (at === null) return false;
+    const t = this.#toScreen();
+    if (this.#gizmoHover() !== null || (t !== null && this.#overMeasureHandle(at[0], at[1], t))) {
+      this.cursor.set('grab');
+      return true;
+    }
+    return false;
   }
 
   /** canvas の px で置く計測の点(高さと面への寄せを含む。§12.17.2)。見え方が無い・面へ寄せられなければ null。 */
@@ -916,7 +1049,31 @@ export class FloorMap implements OnDestroy {
       if (hit.kind !== 'inside') this.#cropHover.set(mapCropHandleId(hit));
       return;
     }
+    // 計測のギズモのハンドル、次に点の印(クロップの箱の後、地図のパンより先。§12.21.2・§12.21.3)。
+    if (this.#beginMeasureDrag(x, y)) {
+      this.press = null;
+      return;
+    }
     this.press = { x, y, lastX: x, lastY: y, moved: 0 };
+  }
+
+  /** 計測のギズモか点の印の押下なら、そのドラッグを始めて真を返す。 */
+  #beginMeasureDrag(x: number, y: number): boolean {
+    const layout = this.#gizmoLayout;
+    const handle = layout === null ? null : pickMapGizmo(layout, x, y);
+    const from = this.#siteAt(x, y);
+    const target = this.#measure.selected();
+    if (handle !== null && from !== null && target !== null) {
+      this.#gizmoDrag = beginMapGizmoDrag(handle, withPreview([target], this.#measure.preview())[0]!, from, [x, y]);
+      this.#setTools(null);
+      return true;
+    }
+    const t = this.#toScreen();
+    const hit = t === null ? null : mapHandleAt(this.#handleTargets(), (sx, sy) => applyAffine(t, sx, sy), x, y);
+    if (hit === null || this.host()?.measureDown(hit.measurement, hit.index, x, y) !== true) return false;
+    this.#measureDrag = { px: [x, y], original: hit.measurement.points[hit.index]!, moved: false };
+    this.#setTools(null);
+    return true;
   }
 
   /** クロップの箱のドラッグの移動。押した時の箱から求め直す。 */
@@ -957,6 +1114,7 @@ export class FloorMap implements OnDestroy {
 
   protected cancelPointer(): void {
     this.press = null;
+    this.#cancelMeasureDrag();
     this.#cancelHideDrag();
     this.#cancelCropDrag();
     this.#cancelRotate();
@@ -1022,12 +1180,33 @@ export class FloorMap implements OnDestroy {
       this.#moveCrop(d, x, y);
       return;
     }
+    const gd = this.#gizmoDrag;
+    if (gd !== null) {
+      const to = this.#siteAt(x, y);
+      const next = to === null ? null : moveMapGizmoDrag(gd, to, [x, y], CLICK_MOVE_PX);
+      if (next !== null) this.host()?.measurePreview(next);
+      this.#measureCursorUpdate(null);
+      return;
+    }
+    const md = this.#measureDrag;
+    if (md !== null) {
+      if (!md.moved && Math.hypot(x - md.px[0], y - md.px[1]) > CLICK_MOVE_PX) md.moved = true;
+      const to = this.#siteAt(x, y);
+      this.host()?.measureMove(x, y, to === null ? null : mapDragPoint(md.original, to));
+      this.#measureCursorUpdate(null);
+      return;
+    }
     if (p === null) {
       this.#hideGripHover.set(this.#hideHit(x, y)?.kind === 'rotate');
       const crop = this.#cropHit(x, y);
       this.#cropHover.set(crop === null || crop.kind === 'inside' ? null : mapCropHandleId(crop));
       this.#setCropCursor(crop);
       this.#measureHover.set(this.#measurePlaceable() ? [x, y] : null);
+      // 計測のギズモ・点の印の上のカーソルと、ホバーの道具の判定の位置(§12.21)。クロップの取っ手の上はクロップを優先する。
+      const layout = this.#gizmoLayout;
+      this.#gizmoHover.set(crop === null && layout !== null ? pickMapGizmo(layout, x, y) : null);
+      this.#measureCursor.set(this.#measure.tool() === null ? [x, y] : null);
+      if (crop === null) this.#measureCursorUpdate([x, y]);
       // POI の印の当たりをパノラマの印より先に見る(§41.4)。
       const poi = hitMapPoi(this.drawn.pois, x, y);
       this.#poiHover.set(poi);
@@ -1042,9 +1221,14 @@ export class FloorMap implements OnDestroy {
     p.lastY = y;
   }
 
-  protected leave(): void {
+  protected leave(e?: PointerEvent): void {
     this.#hover.set(null);
     this.#measureHover.set(null);
+    this.#gizmoHover.set(null);
+    this.#measureCursor.set(null);
+    // ホバーの道具の上へ移ったときは道具を残す(道具から離れたときに消す)。
+    const to = e?.relatedTarget as { closest?: (sel: string) => unknown } | null | undefined;
+    if (to?.closest?.('.measure-tools') == null) this.#setTools(null);
     this.#poiHover.set(null);
     if (this.#hideDrag === null) this.#hideGripHover.set(false);
     if (this.#cropDrag === null) {
@@ -1084,6 +1268,7 @@ export class FloorMap implements OnDestroy {
       if (hd.kind === 'inside' && !hd.moved && isMapHideClick(hd.px, [x, y], performance.now() - hd.time)) this.#click(x, y);
       return;
     }
+    if (this.#endMeasureDrag(e)) return;
     const d = this.#cropDrag;
     if (d !== null && !this.#crop.edit()) {
       this.#cancelCropDrag();
@@ -1103,6 +1288,38 @@ export class FloorMap implements OnDestroy {
     if (p === null || p.moved > CLICK_MOVE_PX) return;
     const [x, y] = this.#local(e);
     this.#click(x, y);
+  }
+
+  /** 計測のギズモ・点のドラッグを離す。どちらかのドラッグだったら真。 */
+  #endMeasureDrag(e: PointerEvent): boolean {
+    const [x, y] = this.#local(e);
+    const g = this.#gizmoDrag;
+    if (g !== null) {
+      // 動かしていれば離した時に 1 回だけ保存する(§12.21.3)。
+      this.#gizmoDrag = null;
+      this.host()?.measurePreview(null);
+      if (g.moved && g.current !== g.start) this.#measure.update(g.current);
+      this.cursor.set('');
+      this.#measureCursorUpdate([x, y]);
+      return true;
+    }
+    const md = this.#measureDrag;
+    if (md === null) return false;
+    this.#measureDrag = null;
+    // 動かさずに離したら、地図で置ける間はその位置のクリック(点を置く。パノラマの印なら移る)として扱う(§12.21.2)。
+    if (!md.moved && this.#measurePlaceable()) {
+      if (this.#hit(x, y) !== null) {
+        this.host()?.measureUp(null);
+        this.#click(x, y);
+        return true;
+      }
+      const point = this.#measurePointAt(x, y);
+      const t = this.#toScreen();
+      this.host()?.measureUp(point === null ? null : { point, x, y, time: performance.now(), onFirst: t !== null && onFirstMarker(this.#measure.placing(), (sx, sy) => applyAffine(t, sx, sy), x, y) });
+    } else this.host()?.measureUp(null);
+    this.cursor.set('');
+    if (!this.#measureCursorUpdate([x, y])) this.#setCropCursor(null);
+    return true;
   }
 
   #click(x: number, y: number): void {

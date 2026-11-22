@@ -42,6 +42,8 @@ export interface MapMeasureLabelRect {
   readonly x1: number;
   readonly y1: number;
   readonly text: string;
+  /** 主な値のラベル(ホバーの道具の置き場。詳細設計 §13.21.2)。 */
+  readonly main?: boolean;
 }
 
 /** 地図で点を置ける種類: 高さの差を測る種類(縦の 4 種と直交)の他(機能設計 §12.17.2)。 */
@@ -97,7 +99,13 @@ export function onFirstMarker(placing: Measurement | null, toScreen: (x: number,
   return Math.hypot(px - x, py - y) <= HANDLE_HIT_PX * (1 + 1e-9);
 }
 
-const strokeColor = (c: DrawColor): string => (c === 'normal' ? MAP_MEASURE_STYLE.normal : MAP_MEASURE_STYLE.selected);
+const strokeColor = (c: DrawColor, tint?: string): string => (c === 'normal' ? (tint ?? MAP_MEASURE_STYLE.normal) : MAP_MEASURE_STYLE.selected);
+
+/** 計測の色の面(#rrggbb を 3D 表示の面と同じ 0.15 の不透明度に)。 */
+const tintFill = (hex: string): string => {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, 0.15)`;
+};
 
 /** 計測の描き物を描く先(CanvasRenderingContext2D のうち使うもの)。 */
 export type MapMeasureContext = Pick<
@@ -134,14 +142,14 @@ export function drawMapMeasure(ctx: MapMeasureContext, items: readonly DrawItem[
     switch (item.type) {
       case 'fill':
         trace(ctx, item.points, true);
-        ctx.fillStyle = item.color === 'normal' ? st.fillNormal : st.fillSelected;
+        ctx.fillStyle = item.color === 'normal' ? (item.tint === undefined ? st.fillNormal : tintFill(item.tint)) : st.fillSelected;
         ctx.fill();
         break;
       case 'path': {
         trace(ctx, item.points, item.closed);
         const guide = item.color === 'guide';
         ctx.lineWidth = guide ? st.guidePx : item.thin ? st.thinPx : st.linePx;
-        ctx.strokeStyle = strokeColor(item.color);
+        ctx.strokeStyle = strokeColor(item.color, item.tint);
         ctx.setLineDash(guide ? [...st.guideDash] : item.dash ? [...st.dash] : []);
         ctx.stroke();
         ctx.setLineDash([]);
@@ -150,7 +158,7 @@ export function drawMapMeasure(ctx: MapMeasureContext, items: readonly DrawItem[
       case 'marker':
         ctx.beginPath();
         ctx.arc(item.x, item.y, item.size / 2, 0, Math.PI * 2);
-        ctx.fillStyle = strokeColor(item.color);
+        ctx.fillStyle = strokeColor(item.color, item.tint);
         ctx.fill();
         ctx.lineWidth = st.markerBorderPx;
         ctx.strokeStyle = st.markerBorder;
@@ -182,7 +190,7 @@ export function drawMapMeasure(ctx: MapMeasureContext, items: readonly DrawItem[
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(item.text, item.x, (y0 + y1) / 2);
-        rects.push({ id: item.id, x0, y0, x1, y1, text: item.text });
+        rects.push({ id: item.id, x0, y0, x1, y1, text: item.text, ...(item.main === true ? { main: true } : {}) });
         break;
       }
     }

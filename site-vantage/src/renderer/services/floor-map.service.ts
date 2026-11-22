@@ -126,6 +126,10 @@ export interface FloorMapMeasureDrawn {
   readonly labels: readonly { readonly id: string; readonly x: number; readonly y: number; readonly text: string }[];
   readonly candidate: readonly [number, number] | null;
   readonly placeable: boolean;
+  /** 地図のギズモ(選んだ計測の重心の px、サイトの +X・+Y の画面の単位の向き、載せている・動かしているハンドル。出していなければ null。詳細設計 §13.21.5)。 */
+  readonly gizmo: { readonly id: string; readonly x: number; readonly y: number; readonly ax: readonly [number, number]; readonly ay: readonly [number, number]; readonly active: 'x' | 'y' | 'rz' | null } | null;
+  /** ホバーの道具を出している計測(出していなければ null)。 */
+  readonly tools: string | null;
 }
 
 /** 地図に描いたスペースクリア(outline は輪郭の px、handles は隅・頂点・中点、rotate は回転の取っ手の中心と付け根の px、drag は地図のドラッグの種類)。 */

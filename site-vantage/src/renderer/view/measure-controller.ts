@@ -49,6 +49,8 @@ export interface MeasureControllerEvents {
   labelClick?(id: string): boolean;
   /** 置いている途中の計測が変わった(点のドラッグ中は動かしている写し。2D フロアマップが描く。詳細設計 §13.17.2)。 */
   placing?(measurement: Measurement | null): void;
+  /** 点を動かしている保存済みの計測の写しが変わった(離す・戻すと null。2D フロアマップが描く。詳細設計 §13.21.3)。 */
+  preview?(measurement: Measurement | null): void;
 }
 
 export interface MeasureControllerDeps {
@@ -180,17 +182,26 @@ export class MeasureController implements PointerClaim {
   #apply(event: ToolEvent): boolean {
     const before = this.#state;
     const placingBefore = this.snapshot().placing;
+    const previewBefore = this.#dragPreview();
     const r = step(before, event);
     this.#state = r.state;
     for (const c of r.commands) this.#command(c);
     if (before.kind !== r.state.kind || (before.mode === 'idle') !== (r.state.mode === 'idle')) this.#deps.events.tool(r.state.mode === 'idle' ? null : r.state.kind);
     const placingAfter = this.snapshot().placing;
     if (placingAfter !== placingBefore) this.#deps.events.placing?.(placingAfter);
+    const previewAfter = this.#dragPreview();
+    if (previewAfter !== previewBefore) this.#deps.events.preview?.(previewAfter);
     if (r.state.mode === 'idle' || r.state.mode === 'dragging') this.#setCandidate(null);
     this.#hoverDirty = true;
     this.#updateCursor();
     this.#deps.frames.requestRender();
     return r.handled;
+  }
+
+  /** 点を動かしている保存済みの計測の写し(置いている途中の計測のドラッグは placing で知らせるので含めない)。 */
+  #dragPreview(): Measurement | null {
+    const s = this.#state;
+    return s.mode === 'dragging' && s.drag.back.mode !== 'placing' ? s.drag.measurement : null;
   }
 
   #command(c: ToolCommand): void {
@@ -382,6 +393,39 @@ export class MeasureController implements PointerClaim {
     const s = this.#state;
     if ((s.mode !== 'armed' && s.mode !== 'placing') || s.kind === null) return;
     this.#apply({ type: 'click', x, y, time, hit, label: null, fresh: { id: this.#deps.newId(), name: this.#deps.nameFor(s.kind) }, onFirst });
+  }
+
+  /**
+   * 2D フロアマップの点の印の押下(詳細設計 §13.21.3)。measurement・index は地図で当てた点、x・y は地図の canvas の px(3 px の動きの判定に使う)。
+   * ドラッグ中は受けない。受けたら真。
+   */
+  mapDown(measurement: Measurement, index: number, x: number, y: number): boolean {
+    if (this.#state.mode === 'dragging' || measurement.points[index] === undefined) return false;
+    this.#apply({ type: 'handleDown', x, y, measurement, index });
+    return true;
+  }
+
+  /** 地図のドラッグの移動(hit は地図で拾った点。面へ寄せるのは状態機械)。 */
+  mapMove(x: number, y: number, hit: MeasurePoint | null): void {
+    if (this.#state.mode !== 'dragging') return;
+    this.#apply({ type: 'dragMove', x, y, hit });
+  }
+
+  /** 地図のドラッグを離す。click は動かさずに離したときの置きの点(armed・placing なら状態機械が点を置く。null なら置かない)。 */
+  mapUp(click: { readonly point: MeasurePoint; readonly x: number; readonly y: number; readonly time: number; readonly onFirst: boolean } | null): void {
+    const s = this.#state;
+    if (s.mode !== 'dragging') return;
+    const back = !s.drag.moved ? s.drag.back : null;
+    if (click === null || back === null || back.mode === 'idle' || back.kind === null) {
+      this.#apply({ type: 'up' });
+      return;
+    }
+    this.#apply({ type: 'up', click: { x: click.x, y: click.y, time: click.time, hit: click.point, label: null, fresh: { id: this.#deps.newId(), name: this.#deps.nameFor(back.kind) }, onFirst: click.onFirst } });
+  }
+
+  /** 点のドラッグ中か(地図が Escape と押下の振り分けに読む)。 */
+  get dragging(): boolean {
+    return this.#state.mode === 'dragging';
   }
 
   key(code: string): boolean {
