@@ -1,4 +1,4 @@
-// スペースクリアの縞の塗りと塗る範囲(機能試験仕様 test-functional/hide-volume-3.yml の FT-4430〜FT-4436。共通の手順は §2.20 の手順 HA・HD・HY・HU、口 HS・HL)。
+// スペースクリアの縞の塗りと塗る範囲(機能試験仕様 test-functional/hide-volume-3.yml の FT-4430〜FT-4436。床と同じ高さの縞と底辺・0 件の埋め込みの位置は hide-volume-8.yml の FT-4945〜FT-4947。共通の手順は §2.20 の手順 HA・HD・HY・HU、口 HS・HL)。
 // 偽 IVION のドールハウス棟(ID 150。部屋 x 50〜62・y 60〜68・z 0〜3、床 z 0 が灰)で、手順 HR の後に置いて塗りを数える。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import { project, type Px, type Vec3 } from './physics-helpers.ts';
 import type { AppHandle } from './support/app.ts';
 import { wheel, waitStill } from './support/ft.ts';
 import {
-  HEIGHT, birdView, dollhouseVolumes, hv, log, mode, mustSession, op, pagePx, pickNear, pressN, reopen, session, setRowToggle, setStep, startDollhouse, stepHA, stepHD, stepHR, tooltip,
+  HEIGHT, birdView, dollhouseVolumes, topView, hv, log, mode, mustSession, op, pagePx, pickNear, pressN, reopen, session, setRowToggle, setStep, startDollhouse, stepHA, stepHD, stepHR, tooltip,
 } from './support/hide-volume.ts';
 
 let fake: FakeIvion | null = null;
@@ -188,12 +188,14 @@ async function outlineCyanNearBottom(a: AppHandle, s: Shot, c: { cx: number; cy:
   return n;
 }
 
-/** 保存した立体(1 つ目)の中心・半幅・底・上。 */
+/** 保存した立体(1 つ目)のサイト座標の中心・半幅・底・上。 */
 function savedBox(a: AppHandle, idx = 0): { id: string; cx: number; cy: number; hx: number; hy: number; z: number; top: number } {
   const v = dollhouseVolumes(a)![idx]!;
-  const xs = v.vertices.map((p) => p[0]);
-  const ys = v.vertices.map((p) => p[1]);
-  return { id: v.id, cx: (Math.min(...xs) + Math.max(...xs)) / 2, cy: (Math.min(...ys) + Math.max(...ys)) / 2, hx: (Math.max(...xs) - Math.min(...xs)) / 2, hy: (Math.max(...ys) - Math.min(...ys)) / 2, z: v.bottom, top: v.top };
+  // 版 2 の立体は基準の点からの局所の値(向き 0 の立体だけを使うので、基準の点を足せばサイト座標)。
+  const [ox, oy, oz] = v.origin ?? [0, 0, 0];
+  const xs = v.vertices.map((p) => p[0] + ox);
+  const ys = v.vertices.map((p) => p[1] + oy);
+  return { id: v.id, cx: (Math.min(...xs) + Math.max(...xs)) / 2, cy: (Math.min(...ys) + Math.max(...ys)) / 2, hx: (Math.max(...xs) - Math.min(...xs)) / 2, hy: (Math.max(...ys) - Math.min(...ys)) / 2, z: v.bottom + oz, top: v.top + oz };
 }
 
 async function save(a: AppHandle): Promise<void> {
@@ -526,4 +528,132 @@ test('参考(判定なし): 底面を床にじかに置いたときの縞の画�
   await save(a);
   const lifted = await bottomInner(a, savedBox(a));
   log('ref', { q, b, enabled: on, disabled: off, lifted });
+});
+
+/** 底面の内側の黄・黒と、底辺の 2 px 以内の水色(1 枚の画面で数える)。 */
+async function floorCounts(a: AppHandle, b: ReturnType<typeof savedBox>): Promise<{ yellow: number; black: number; band: number; cyan: number }> {
+  // 行にマウスが載ったままだと枠線がホバーのマゼンタになるので、左端の帯へ外してから撮る。
+  await a.page.mouse.move(4, 600);
+  await a.page.waitForTimeout(300);
+  const s = await shot(a);
+  const c = await bottomInner(a, b, s);
+  return { yellow: c.inner.yellow, black: c.inner.black, band: c.band.yellow, cyan: await outlineCyanNearBottom(a, s, b) };
+}
+
+/** 1 行目を編集にして、刻み 50 mm で n 回(正で上、負で下)動かして保存する。 */
+async function editMoveZ(a: AppHandle, n: number): Promise<void> {
+  await a.testId('hide-volume-row').first().getByTestId('hide-volume-edit').click();
+  await expect.poll(async () => (await session(a))?.kind ?? null, { timeout: 15_000 }).toBe('edit');
+  await mode(a, 'move');
+  await setStep(a, 'hide-volume-move-step', 50);
+  await pressN(a, n > 0 ? 'hide-volume-move-z-plus' : 'hide-volume-move-z-minus', Math.abs(n));
+  await save(a);
+}
+
+test('FT-4945 床にじかに置いた底面の縞と底辺の水色は、除去を切っても床の点に負けず、上からも鳥瞰でも床から 0.1 m 浮かせたときの 8 割以上が出る', async () => {
+  test.setTimeout(6 * 60_000);
+  const a = await setup('FT-4945');
+  const q = await stepHA(a, [56, 64, 0], 'FT-4945');
+  await save(a);
+  await setRowToggle(a, 0, 'hide-volume-toggle', false);
+  await setRowToggle(a, 0, 'hide-volume-outline-toggle', true);
+  const b0 = savedBox(a);
+  // 1. 床の高さ(上から → 鳥瞰)
+  const topFloor = await floorCounts(a, b0);
+  await a.shot('floor-top');
+  await birdView(a, 'FT-4945');
+  const birdFloor = await floorCounts(a, b0);
+  await a.shot('floor-bird');
+  // 2. 0.1 m 浮かせる(鳥瞰 → 上から)
+  await editMoveZ(a, 2);
+  const b1 = savedBox(a);
+  const birdLift = await floorCounts(a, b1);
+  await a.shot('lifted-bird');
+  await topView(a, 'FT-4945');
+  const topLift = await floorCounts(a, b1);
+  await a.shot('lifted-top');
+  const t = await a.testId('hide-volume-toggle').first().getAttribute('aria-pressed');
+  log('FT-4945', { renderer: await a.webglRenderer(), q, b0, b1, topFloor, birdFloor, birdLift, topLift, t });
+  expect.soft(b0.z).toBeCloseTo(q[2], 3);
+  expect.soft(b1.z).toBeCloseTo(q[2] + 0.1, 3);
+  expect.soft(t).toBe('false');
+  for (const [floor, lift] of [[topFloor, topLift], [birdFloor, birdLift]] as const) {
+    expect.soft(lift.yellow).toBeGreaterThan(0);
+    expect.soft(lift.cyan).toBeGreaterThan(0);
+    expect.soft(floor.yellow).toBeGreaterThanOrEqual(0.8 * lift.yellow);
+    expect.soft(floor.black).toBeGreaterThan(0);
+    expect.soft(floor.cyan).toBeGreaterThanOrEqual(0.8 * lift.cyan);
+    expect.soft(floor.band).toBe(0);
+  }
+});
+
+test('FT-4946 床より 5 cm 下に置いた底面の縞は、鳥瞰でも床の点に隠れて描かれない', async () => {
+  test.setTimeout(6 * 60_000);
+  const a = await setup('FT-4946');
+  await stepHA(a, [56, 64, 0], 'FT-4946');
+  await save(a);
+  await setRowToggle(a, 0, 'hide-volume-toggle', false);
+  await setRowToggle(a, 0, 'hide-volume-outline-toggle', true);
+  await birdView(a, 'FT-4946');
+  await editMoveZ(a, -1);
+  const b1 = savedBox(a);
+  const under = await floorCounts(a, b1);
+  await a.shot('under-5cm');
+  await editMoveZ(a, 3);
+  const b2 = savedBox(a);
+  const lift = await floorCounts(a, b2);
+  await a.shot('lifted-10cm');
+  log('FT-4946', { b1, under, b2, lift });
+  expect.soft(lift.yellow).toBeGreaterThan(0);
+  expect.soft(under.yellow).toBeLessThanOrEqual(0.05 * lift.yellow);
+});
+
+/** 区画の host と埋め込みの箱と分割ハンドルの矩形。 */
+async function embedBoxes(a: AppHandle): Promise<{ host: { top: number; bottom: number }; embed: { top: number; bottom: number }; split: { x: number; y: number } }> {
+  const h = (await a.page.locator('sv-hide-volume-panel').boundingBox())!;
+  const e = (await a.testId('hide-volume-embed').boundingBox())!;
+  const sp = (await a.testId('hide-volume-embed-split').boundingBox())!;
+  return { host: { top: h.y, bottom: h.y + h.height }, embed: { top: e.y, bottom: e.y + e.height }, split: { x: sp.x + sp.width / 2, y: sp.y + sp.height / 2 } };
+}
+
+/** 分割ハンドルを dy だけ縦にドラッグする。 */
+async function dragSplit(a: AppHandle, from: { x: number; y: number }, dy: number): Promise<void> {
+  await a.page.mouse.move(from.x, from.y);
+  await a.page.mouse.down();
+  await a.page.mouse.move(from.x, from.y + dy / 2, { steps: 4 });
+  await a.page.mouse.move(from.x, from.y + dy, { steps: 4 });
+  await a.page.mouse.up();
+  await a.page.waitForTimeout(300);
+}
+
+test('FT-4947 一覧が空・該当なしでも、埋め込みの操作パネルは区画の下端に付き、分割ハンドルを上へ動かすと上端だけが動く', async () => {
+  test.setTimeout(5 * 60_000);
+  const a = await setup('FT-4947');
+  // 1. 空
+  await expect(a.testId('hide-volume-empty')).toBeVisible();
+  await a.testId('hide-volume-add').click();
+  await expect(a.testId('hide-volume-embed')).toBeVisible();
+  const e1 = await embedBoxes(a);
+  await dragSplit(a, e1.split, -80);
+  const e1b = await embedBoxes(a);
+  await a.shot('empty-embed');
+  await op(a, 'hide-volume-cancel').click();
+  await expect.poll(async () => await session(a), { timeout: 15_000 }).toBeNull();
+  // 2. 該当なし
+  await stepHA(a, [56, 64, 0], 'FT-4947');
+  await save(a);
+  await a.testId('hide-volume-search').fill('zzz-no-match');
+  await expect(a.testId('hide-volume-no-match')).toBeVisible();
+  await a.testId('hide-volume-add').click();
+  await expect(a.testId('hide-volume-embed')).toBeVisible();
+  const e2 = await embedBoxes(a);
+  await dragSplit(a, e2.split, -60);
+  const e2b = await embedBoxes(a);
+  await a.shot('no-match-embed');
+  log('FT-4947', { e1, e1b, e2, e2b });
+  for (const e of [e1, e1b, e2, e2b]) expect.soft(Math.abs(e.embed.bottom - e.host.bottom)).toBeLessThanOrEqual(1);
+  expect.soft(e1b.embed.top - e1.embed.top).toBeGreaterThanOrEqual(-83);
+  expect.soft(e1b.embed.top - e1.embed.top).toBeLessThanOrEqual(-77);
+  expect.soft(e2b.embed.top - e2.embed.top).toBeGreaterThanOrEqual(-63);
+  expect.soft(e2b.embed.top - e2.embed.top).toBeLessThanOrEqual(-57);
 });

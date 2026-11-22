@@ -79,49 +79,53 @@ import { HIDE_EMBED_SPLIT, HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_IC
         </button>
       </div>
 
-      @if (hide.volumes().length === 0) {
-        <p class="empty" data-testid="hide-volume-empty">{{ i18n.t('hideVolume.panel.empty') }}</p>
-      } @else if (rows().length === 0) {
-        <p class="empty no-match" data-testid="hide-volume-no-match">{{ i18n.t('hideVolume.panel.noMatch') }}</p>
-      } @else {
-        <ul class="volume-list" data-testid="hide-volume-list">
-          @for (v of rows(); track v.id) {
-            @let editing = editingId() === v.id;
-            @let outlined = hide.outlined().has(v.id);
-            <!-- 行のダブルクリックでその立体を見る視点へ移る(チェックボックス・行のボタンの上は除く。選んだ状態は作らない)。除去 ON の行は背景で強調する(MM と同じ)。
-                 ホバーで 3D 表示の枠線をマゼンタにする(直している行は除く) -->
-            <li class="volume-row" data-testid="hide-volume-row" [attr.data-id]="v.id" [class.editing]="editing" [class.selected]="checked().has(v.id)" [class.removing]="v.enabled" (dblclick)="onRowDblclick(v, $event)" (mouseenter)="hide.setHover(v.id)" (mouseleave)="hide.setHover(null)">
-              <div class="volume-row-top">
-                <input type="checkbox" class="row-check" data-testid="hide-volume-row-check" [checked]="checked().has(v.id)" [attr.aria-label]="i18n.t('hideVolume.row.select')" (change)="checked.set(toggle(checked(), v.id))" />
-                <!-- 先頭のアイコン(MM は POI のアイコン。SiteVantage の立体はアイコンを持たないので、MM の代わりの四角を描く) -->
-                <span class="poi-icon poi-icon-fallback"></span>
-                <div class="volume-info">
-                  <div class="volume-title-line">
-                    <span class="volume-name" data-testid="hide-volume-name" [class.shown]="v.enabled">{{ v.name }}</span>
-                    @if (editing) {
-                      <span class="editing-mark" data-testid="hide-volume-editing">{{ i18n.t('hideVolume.row.editing') }}</span>
-                    }
+      <!-- 一覧の場所(MM .list-area: 行・空・該当なしのどれでも残りの高さを取る)。行が 0 件でも埋め込みの宿を区画の下端に置き、
+           分割ハンドルを動かしたとき埋め込みの上端が動くようにする(§62.21.3) -->
+      <div class="list-area" data-testid="hide-volume-list-area">
+        @if (hide.volumes().length === 0) {
+          <p class="empty" data-testid="hide-volume-empty">{{ i18n.t('hideVolume.panel.empty') }}</p>
+        } @else if (rows().length === 0) {
+          <p class="empty no-match" data-testid="hide-volume-no-match">{{ i18n.t('hideVolume.panel.noMatch') }}</p>
+        } @else {
+          <ul class="volume-list" data-testid="hide-volume-list">
+            @for (v of rows(); track v.id) {
+              @let editing = editingId() === v.id;
+              @let outlined = hide.outlined().has(v.id);
+              <!-- 行のダブルクリックでその立体を見る視点へ移る(チェックボックス・行のボタンの上は除く。選んだ状態は作らない)。除去 ON の行は背景で強調する(MM と同じ)。
+                   ホバーで 3D 表示の枠線をマゼンタにする(直している行は除く) -->
+              <li class="volume-row" data-testid="hide-volume-row" [attr.data-id]="v.id" [class.editing]="editing" [class.selected]="checked().has(v.id)" [class.removing]="v.enabled" (dblclick)="onRowDblclick(v, $event)" (mouseenter)="hide.setHover(v.id)" (mouseleave)="hide.setHover(null)">
+                <div class="volume-row-top">
+                  <input type="checkbox" class="row-check" data-testid="hide-volume-row-check" [checked]="checked().has(v.id)" [attr.aria-label]="i18n.t('hideVolume.row.select')" (change)="checked.set(toggle(checked(), v.id))" />
+                  <!-- 先頭のアイコン(MM は POI のアイコン。SiteVantage の立体はアイコンを持たないので、MM の代わりの四角を描く) -->
+                  <span class="poi-icon poi-icon-fallback"></span>
+                  <div class="volume-info">
+                    <div class="volume-title-line">
+                      <span class="volume-name" data-testid="hide-volume-name" [class.shown]="v.enabled">{{ v.name }}</span>
+                      @if (editing) {
+                        <span class="editing-mark" data-testid="hide-volume-editing">{{ i18n.t('hideVolume.row.editing') }}</span>
+                      }
+                    </div>
+                    <!-- 2 行目(MM は POI タイプと場所の階層。SiteVantage は頂点の数) -->
+                    <span class="volume-meta">{{ i18n.t('hideVolume.vertices', { count: v.vertices.length }) }}</span>
                   </div>
-                  <!-- 2 行目(MM は POI タイプと場所の階層。SiteVantage は頂点の数) -->
-                  <span class="volume-meta">{{ i18n.t('hideVolume.vertices', { count: v.vertices.length }) }}</span>
+                  <!-- 行のボタン: 除去の入切・形状の表示・編集(MM と同じ並び) -->
+                  <div class="row-actions">
+                    <button type="button" class="status-icon hide-toggle" data-testid="hide-volume-toggle" [class.on]="v.enabled" [attr.aria-pressed]="v.enabled" [attr.aria-disabled]="editing || null" [svTooltip]="i18n.t(v.enabled ? 'hideVolume.row.hideOff' : 'hideVolume.row.hideOn')" svTooltipPosition="left" [attr.aria-label]="i18n.t(v.enabled ? 'hideVolume.row.hideOff' : 'hideVolume.row.hideOn')" (click)="!editing && hide.toggle(v.id, !v.enabled)">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of v.enabled ? icons.hideOn : icons.hideOff; track $index) {<path [attr.d]="d" />}</svg>
+                    </button>
+                    <button type="button" class="status-icon outline-toggle" data-testid="hide-volume-outline-toggle" [class.on]="outlined" [attr.aria-pressed]="outlined" [attr.aria-disabled]="editing || null" [svTooltip]="i18n.t(outlined ? 'hideVolume.row.hideOutline' : 'hideVolume.row.showOutline')" svTooltipPosition="left" [attr.aria-label]="i18n.t(outlined ? 'hideVolume.row.hideOutline' : 'hideVolume.row.showOutline')" (click)="!editing && hide.setOutlined(v.id, !outlined)">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of outlined ? icons.eye : icons.eyeOff; track $index) {<path [attr.d]="d" />}</svg>
+                    </button>
+                    <button type="button" class="status-icon edit" data-testid="hide-volume-edit" [attr.aria-disabled]="!hide.canStart() || editing || null" [svTooltip]="i18n.t('hideVolume.row.edit')" svTooltipPosition="left" [attr.aria-label]="i18n.t('hideVolume.row.edit')" (click)="edit(v.id, editing)">
+                      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of icons.edit; track $index) {<path [attr.d]="d" />}</svg>
+                    </button>
+                  </div>
                 </div>
-                <!-- 行のボタン: 除去の入切・形状の表示・編集(MM と同じ並び) -->
-                <div class="row-actions">
-                  <button type="button" class="status-icon hide-toggle" data-testid="hide-volume-toggle" [class.on]="v.enabled" [attr.aria-pressed]="v.enabled" [attr.aria-disabled]="editing || null" [svTooltip]="i18n.t(v.enabled ? 'hideVolume.row.hideOff' : 'hideVolume.row.hideOn')" svTooltipPosition="left" [attr.aria-label]="i18n.t(v.enabled ? 'hideVolume.row.hideOff' : 'hideVolume.row.hideOn')" (click)="!editing && hide.toggle(v.id, !v.enabled)">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of v.enabled ? icons.hideOn : icons.hideOff; track $index) {<path [attr.d]="d" />}</svg>
-                  </button>
-                  <button type="button" class="status-icon outline-toggle" data-testid="hide-volume-outline-toggle" [class.on]="outlined" [attr.aria-pressed]="outlined" [attr.aria-disabled]="editing || null" [svTooltip]="i18n.t(outlined ? 'hideVolume.row.hideOutline' : 'hideVolume.row.showOutline')" svTooltipPosition="left" [attr.aria-label]="i18n.t(outlined ? 'hideVolume.row.hideOutline' : 'hideVolume.row.showOutline')" (click)="!editing && hide.setOutlined(v.id, !outlined)">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of outlined ? icons.eye : icons.eyeOff; track $index) {<path [attr.d]="d" />}</svg>
-                  </button>
-                  <button type="button" class="status-icon edit" data-testid="hide-volume-edit" [attr.aria-disabled]="!hide.canStart() || editing || null" [svTooltip]="i18n.t('hideVolume.row.edit')" svTooltipPosition="left" [attr.aria-label]="i18n.t('hideVolume.row.edit')" (click)="edit(v.id, editing)">
-                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of icons.edit; track $index) {<path [attr.d]="d" />}</svg>
-                  </button>
-                </div>
-              </div>
-            </li>
-          }
-        </ul>
-      }
+              </li>
+            }
+          </ul>
+        }
+      </div>
 
       <!-- 埋め込みの操作パネル(MM panel-embed-split: 一覧の下に分割ハンドルと箱。見出しの行はスクロールの外。セッションがあり埋め込みの姿のとき。§62.21.3) -->
       @if (embedShown()) {
@@ -172,6 +176,8 @@ import { HIDE_EMBED_SPLIT, HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_IC
     .group-gap { flex: none; width: 4px; }
     .spacer { flex: 1; }
     .empty { margin: 8px; font-size: 12px; color: var(--muted); }
+    /* 一覧の場所(MM pc-hide-volume-panel.scss の .list-area)。行が 0 件(空・該当なし)でも残りの高さを取り、埋め込みの宿を区画の下端へ押し下げる */
+    .list-area { display: flex; flex-direction: column; flex: 1; min-height: 0; }
     /* 一覧(MM .volume-list・.volume-row) */
     .volume-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); overflow-y: auto; overflow-anchor: none; flex: 1; min-height: 0; }
     .volume-row { display: flex; flex-direction: column; gap: 4px; padding: 7px 8px; border-bottom: 1px solid var(--border); user-select: none; }

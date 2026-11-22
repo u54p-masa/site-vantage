@@ -407,7 +407,8 @@ export function savedPointDisplay(a: AppHandle): { pointsInsideOnly?: unknown; p
 }
 
 /** settings.json の hideVolumes。 */
-export interface SavedVolume { id: string; name: string; shape?: string; vertices: [number, number][]; bottom: number; top: number; enabled: boolean }
+/** 保存した立体(版 2 は vertices・bottom・top が基準の点 origin からの局所の値)。 */
+export interface SavedVolume { id: string; name: string; shape?: string; origin?: [number, number, number]; orientationDeg?: [number, number, number]; vertices: [number, number][]; bottom: number; top: number; enabled: boolean }
 export function hideRows(a: AppHandle): { instanceId: string; siteId: string | number; volumes: SavedVolume[] }[] {
   try {
     const s = JSON.parse(readFileSync(join(a.userData, 'settings.json'), 'utf8')) as { hideVolumes?: { instanceId: string; siteId: string | number; volumes: SavedVolume[] }[] };
@@ -459,18 +460,27 @@ export async function setRowToggle(a: AppHandle, n: number, id: 'hide-volume-tog
 }
 
 /**
+ * 立体のサイト座標の範囲(軸に沿う箱)。版 2 の保存形式(origin・orientationDeg を持つ)は vertices・bottom・top が局所の値なので、
+ * 底面と上面の頂点を hideLocalToSite で写してから範囲を取る。origin が無い形(口 session の siteSession など)はそのままサイト座標として読む。
+ */
+export function siteBounds(vol: { vertices: readonly (readonly number[])[]; bottom: number; top: number; origin?: readonly number[]; orientationDeg?: readonly number[] }): { min: Vec3; max: Vec3 } {
+  const pose = vol.origin === undefined ? null : { origin: vol.origin as unknown as Vec3, orientationDeg: (vol.orientationDeg ?? [0, 0, 0]) as unknown as Vec3 };
+  const pts: Vec3[] = [];
+  for (const z of [vol.bottom, vol.top]) for (const v of vol.vertices) pts.push(pose === null ? [v[0]!, v[1]!, z] : (hideLocalToSite(pose, [v[0]!, v[1]!, z]) as unknown as Vec3));
+  const at = (i: 0 | 1 | 2, f: (...n: number[]) => number): number => f(...pts.map((p) => p[i]));
+  return { min: [at(0, Math.min), at(1, Math.min), at(2, Math.min)], max: [at(0, Math.max), at(1, Math.max), at(2, Math.max)] };
+}
+
+/**
  * 判定 HW(立体を見る視点。§2.20): 箱の中心 C について、仰角 45° の見下ろし(±0.5°)、C の px が view-canvas の中央(±2 px)、C と position の距離 1 m 以上、8 隅の px が view-canvas の中。
  * before を渡すと「(向き)」も見る: C から position への水平の向きが、移る前の view の position への向きと同じ(±0.5°)。
  */
 export async function judgeHW(
   a: AppHandle,
-  vol: { vertices: readonly (readonly number[])[]; bottom: number; top: number },
+  vol: { vertices: readonly (readonly number[])[]; bottom: number; top: number; origin?: readonly number[]; orientationDeg?: readonly number[] },
   before?: { position: readonly number[] } | null,
 ): Promise<{ ok: boolean; detail: Record<string, unknown> }> {
-  const xs = vol.vertices.map((p) => p[0]!);
-  const ys = vol.vertices.map((p) => p[1]!);
-  const min: Vec3 = [Math.min(...xs), Math.min(...ys), vol.bottom];
-  const max: Vec3 = [Math.max(...xs), Math.max(...ys), vol.top];
+  const { min, max } = siteBounds(vol);
   const C: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
   const v = (await viewOf(a))!;
   const box = (await a.testId('view-canvas').boundingBox())!;
@@ -510,6 +520,8 @@ export async function pressN(a: AppHandle, id: string, n: number): Promise<void>
 /** モードを選ぶ。 */
 export async function mode(a: AppHandle, m: 'move' | 'rotate' | 'relocate' | 'shape' | 'attributes'): Promise<void> {
   const b = op(a, `hide-volume-mode-${m}`);
+  // セッションを始めた直後は宿がまだ描かれていないことがある(宿が出る前に数えると、無い折り畳みの口を押しに行く)。
+  await expect(a.page.locator('[data-testid="hide-volume-embed"], [data-testid="hide-volume-floating"]').getByTestId('hide-volume-ops-title').or(a.page.getByTestId('hide-volume-floating-head')).first()).toBeVisible({ timeout: 15_000 });
   if ((await b.count()) === 0 || !(await b.isVisible())) await op(a, 'hide-volume-mode-expand').click();
   await b.click();
   await expect.poll(async () => (await session(a))?.mode ?? null, { timeout: 10_000 }).toBe(m);

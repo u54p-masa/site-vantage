@@ -2105,3 +2105,6 @@ results:
   UT-8884: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-8885: {status: pass, date: '2026-11-22', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-8886: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  UT-8971: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-layer.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-small-fixes の回)"}
+  UT-8972: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-layer.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-small-fixes の回)"}
+  UT-8973: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-small-fixes の回)"}
