@@ -11,9 +11,9 @@ meta:
     date: '2026-11-22'
     by: "機能試験実行者(Claude Opus 5.5)"
     task: "../../tasks/done/20261115-site-vantage-measure-export.md"
-    environment: "計測の書き出しの 4 件(新設 FT-4853〜FT-4856)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/measure-export.spec.ts(FT-4855・FT-4856 は spec を直して --grep で流し直し)。ローカルの devcontainer の worktree・偽 IVION(計測の棟)"
+    environment: "計測の書き出しの 4 件(新設 FT-4855〜FT-4858)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/measure-export.spec.ts(FT-4857・FT-4858 は spec を直して --grep で流し直し)。ローカルの devcontainer の worktree・偽 IVION(計測の棟)"
     renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は書き出したファイルの中身)"
-    summary: {pass: 4, fail: 0, blocked: 0}   # 今回の範囲の 4 件(FT-4855・FT-4856 は spec の誤りを直した 2 回目で pass)
+    summary: {pass: 4, fail: 0, blocked: 0}   # 今回の範囲の 4 件(FT-4857・FT-4858 は spec の誤りを直した 2 回目で pass)
     not_executed: "対象外: 今回の 4 件以外のすべて(全件の回帰は行わない方針。計測の既存の見本 measure.spec.ts も流していない。結果は各エントリの日付を参照)。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
@@ -525,7 +525,7 @@ results:
   FT-4446: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-4.spec.ts で pass(地図棟)。drawn のキーにスペースクリアの項目は無く緑・赤 0。地図の (475,164.5) のクリックでチェック無し・両トグル入りのまま・口 HS null・hideVolumes 不変、+80 px のドラッグで view.cx 56 → 53.3、hideVolumes 不変・緑・赤 0。"}
   FT-4447: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-4.spec.ts で pass(2 回目)。セッション中も押せ、題・本文「選んだ 1 件…」と「(隠れている・編集できない 1 件は削除しません)」、幅 576 px、確定は文字 rgb(185,28,28)・枠 rgb(220,38,38)・背景 白、Esc と背景の押下で閉じず、キャンセルで 2 行、確定で「スペースクリア 2」だけ・edit 続く。spec の補正: 添え書きは dialog-body の外の行なので本文を .framed-body で読む、仕様の「背景は透明」は mmview2 の .confirm-run.danger(background: var(--panel-bg))と食い違うので「背景が赤の塗りでない」で見た(仕様の文言の直しを要す)。"}
   FT-4448: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-4.spec.ts で pass。1000 ms の待ち(500 ms で見えず 1200 ms で見える)・吹き出しの見た目(rgba(31,35,40,0.92)・白・11px・4px 8px・角丸 4px・aria-hidden)・離れて 50 ms は見え 400 ms で消える・title 属性なし・aria-label。行の形状の表示のトグルは左・右が隣のボタンに 6 点で掛かるので下に出る(吹き出し y 141.5 ≧ ボタン下端 135.5。mmview2 の LibTooltip と同じ判定。仕様の期待を「左に出る」から改めた)。保存・閉じるの文と aria-describedby。"}
-  FT-4853: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(計測の棟)。メニューは CSV・DXF・PDF、状態「書き出しました: out.csv」。BOM・CRLF、見出しの後に距離 1 の 2 行(10.0000 m)と面積 1 の 4 行(80.0000 m2)だけで、表示を切った高さの行は無い。座標は A〜D のサイト座標の小数 4 桁。"}
-  FT-4854: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass。plan.dxf は全バイト 0x80 未満、AC1009 で始まり EOF で終わる。画層 SV_DISTANCE・SV_AREA(SV_HEIGHT 無し)、POLYLINE 2・VERTEX 6、距離の 1 点目が A の小数 6 桁、文字 \\U+8DDD\\U+96E2 1 10.000 m と \\U+9762\\U+7A4D 1 80.00 m\\U+00B2。"}
-  FT-4855: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(2 回目)。report.pdf は %PDF-・10 KB 超・/Subtype /Image あり・1 ページ・MediaBox が A4 縦(±2 pt)。1 回目は spec の MediaBox の正規表現が 594.96 のような小数を読めず fail(spec の誤り。数を読んで差で見る形に直した)。"}
-  FT-4856: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(2 回目)。キャンセルでファイル・状態なし、外の押下と Escape でメニューが閉じ、全部の表示を切ると押せず title「表示している計測がありません」。1 回目は外の押下を measure-list の左上にして開いたメニューに当たった(spec の誤り。節の左下の隅に直した)。"}
+  FT-4855: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(計測の棟)。メニューは CSV・DXF・PDF、状態「書き出しました: out.csv」。BOM・CRLF、見出しの後に距離 1 の 2 行(10.0000 m)と面積 1 の 4 行(80.0000 m2)だけで、表示を切った高さの行は無い。座標は A〜D のサイト座標の小数 4 桁。"}
+  FT-4856: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass。plan.dxf は全バイト 0x80 未満、AC1009 で始まり EOF で終わる。画層 SV_DISTANCE・SV_AREA(SV_HEIGHT 無し)、POLYLINE 2・VERTEX 6、距離の 1 点目が A の小数 6 桁、文字 \\U+8DDD\\U+96E2 1 10.000 m と \\U+9762\\U+7A4D 1 80.00 m\\U+00B2。"}
+  FT-4857: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(2 回目)。report.pdf は %PDF-・10 KB 超・/Subtype /Image あり・1 ページ・MediaBox が A4 縦(±2 pt)。1 回目は spec の MediaBox の正規表現が 594.96 のような小数を読めず fail(spec の誤り。数を読んで差で見る形に直した)。"}
+  FT-4858: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(2 回目)。キャンセルでファイル・状態なし、外の押下と Escape でメニューが閉じ、全部の表示を切ると押せず title「表示している計測がありません」。1 回目は外の押下を measure-list の左上にして開いたメニューに当たった(spec の誤り。節の左下の隅に直した)。"}

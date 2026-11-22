@@ -42,7 +42,7 @@ const hidden = m('distance', [[0, 0, 0], [1, 0, 0]], { visible: false });
 
 const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
-describe('UT-8700 書き出す計測は表示を入れているもの、既定のファイル名は現地時刻', () => {
+describe('UT-8712 書き出す計測は表示を入れているもの、既定のファイル名は現地時刻', () => {
   it('対象と名前', () => {
     expect(exportTargets([point, hidden, distance]).map((x) => x.id)).toEqual([point.id, distance.id]);
     expect(exportTargets([hidden])).toEqual([]);
@@ -51,7 +51,7 @@ describe('UT-8700 書き出す計測は表示を入れているもの、既定�
   });
 });
 
-describe('UT-8701 CSV は BOM・CRLF・見出しの後に計測の点ごとに 1 行、数は小数 4 桁', () => {
+describe('UT-8713 CSV は BOM・CRLF・見出しの後に計測の点ごとに 1 行、数は小数 4 桁', () => {
   it('全種類の行', () => {
     const bytes = measureCsv([point, distance, height, area, circle, angle, azimuth, section]);
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
@@ -104,7 +104,7 @@ const entities = (p: [string, string][]): string[] => {
   return p.slice(start + 1).filter(([c]) => c === '0').map(([, v]) => v);
 };
 
-describe('UT-8702 DXF は R12 の ASCII で、種類ごとの画層に図形と名前・値の文字を置く', () => {
+describe('UT-8714 DXF は R12 の ASCII で、種類ごとの画層に図形と名前・値の文字を置く', () => {
   it('ヘッダ・画層・終わり', () => {
     const bytes = measureDxf([distance, area], (x) => x.name);
     for (const b of bytes) expect(b).toBeLessThan(0x80);
@@ -152,7 +152,7 @@ describe('UT-8702 DXF は R12 の ASCII で、種類ごとの画層に図形と�
   });
 });
 
-describe('UT-8704 PDF の表の行と、文字の主な値は表示の桁で丸め、求められなければ理由', () => {
+describe('UT-8715 PDF の表の行と、文字の主な値は表示の桁で丸め、求められなければ理由', () => {
   it('行・値・理由', () => {
     expect(valueText(distance, D, t)).toBe('17.000 m');
     expect(valueText(area, { ...D, area: 1 }, t)).toBe('8.0 m²');

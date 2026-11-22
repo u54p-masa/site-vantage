@@ -1,4 +1,4 @@
-// 計測の書き出し(機能設計 §12.14。FT-4853〜FT-4856)。偽 IVION の計測の棟で距離・面積・高さを測り、高さの表示を切ってから CSV・DXF・PDF に書き出し、ファイルの中身を見る。
+// 計測の書き出し(機能設計 §12.14。FT-4855〜FT-4858)。偽 IVION の計測の棟で距離・面積・高さを測り、高さの表示を切ってから CSV・DXF・PDF に書き出し、ファイルの中身を見る。
 // 保存の画面は dialog.showSaveDialog を差し替えて作業の置き場のパスを返す。点の位置は見本 e2e/measure.spec.ts と同じく口の measurePick で画面を走査して決める。
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -109,7 +109,7 @@ async function exportAs(a: AppHandle, format: 'csv' | 'dxf' | 'pdf'): Promise<vo
   await expect(a.testId('measure-export-menu')).toHaveCount(0);
 }
 
-test('FT-4853 CSV に表示中の計測の点を 1 行ずつ書き出す', async () => {
+test('FT-4855 CSV に表示中の計測の点を 1 行ずつ書き出す', async () => {
   app = await launchApp({ caseId: 'measure-export-csv' });
   await measureThree(app);
   await stubSave(app, join(app.workDir, 'out'));
@@ -132,7 +132,7 @@ test('FT-4853 CSV に表示中の計測の点を 1 行ずつ書き出す', async
   await app.shot('csv');
 });
 
-test('FT-4854 DXF に表示中の計測を種類ごとの画層の図形と文字で書き出す', async () => {
+test('FT-4856 DXF に表示中の計測を種類ごとの画層の図形と文字で書き出す', async () => {
   app = await launchApp({ caseId: 'measure-export-dxf' });
   await measureThree(app);
   await stubSave(app, join(app.workDir, 'plan.dxf'));
@@ -153,7 +153,7 @@ test('FT-4854 DXF に表示中の計測を種類ごとの画層の図形と文�
   expect(text).toContain('  1\r\n\\U+9762\\U+7A4D 1 80.00 m\\U+00B2\r\n');
 });
 
-test('FT-4855 PDF に 3D 表示の図と表示中の計測の表を書き出す', async () => {
+test('FT-4857 PDF に 3D 表示の図と表示中の計測の表を書き出す', async () => {
   app = await launchApp({ caseId: 'measure-export-pdf' });
   await measureThree(app);
   await stubSave(app, join(app.workDir, 'report'));
@@ -172,7 +172,7 @@ test('FT-4855 PDF に 3D 表示の図と表示中の計測の表を書き出す'
   await app.shot('pdf');
 });
 
-test('FT-4856 表示中の計測が無ければ押せず、保存の画面でやめたら何も書かない', async () => {
+test('FT-4858 表示中の計測が無ければ押せず、保存の画面でやめたら何も書かない', async () => {
   app = await launchApp({ caseId: 'measure-export-none' });
   await measureThree(app);
   // キャンセル: ファイルも結果の行も出さない。

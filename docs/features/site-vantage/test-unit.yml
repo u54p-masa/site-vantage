@@ -142,7 +142,7 @@ meta:
     - test-unit/measure.yml             # 計測の値・桁・ピック・描いているノード・描き方(帯は UT-1100〜UT-1124 / UT-W700〜UT-W702・UT-W704)
     - test-unit/measure-tool.yml        # 計測の操作: 状態機械・ポインタとキー・視点を当てる(帯は UT-1125〜UT-1149 / UT-W703・UT-W705〜UT-W709。UT-1180〜UT-1184 を受ける)
     - test-unit/measure-data.yml        # 計測の検証・保存・IPC・サービス・断面・コントローラ・試験の口(帯は UT-1150〜UT-1199 / UT-W710〜UT-W719)
-    - test-unit/measure-export.yml      # 計測の書き出し: 口の検証・CSV・DXF・PDF の表・メインの保存と PDF の HTML・口の登録・流れ・preload(帯は UT-8698〜UT-8710。UT-8699・UT-8703 は予備)
+    - test-unit/measure-export.yml      # 計測の書き出し: 口の検証・CSV・DXF・PDF の表・メインの保存と PDF の HTML・口の登録・流れ・preload(帯は UT-8711〜UT-8721)
     - test-unit/poi.yml                 # POI の表示(帯は UT-600〜UT-799 / UT-W300〜UT-W349)
     # 3D モデルの配置とライブラリ(詳細設計 §14)の帯は UT-1200〜UT-1599 / UT-W800〜UT-W899。UT-1530(model3d-ipc.yml)・UT-1531〜UT-1541(model3d-input.yml)・UT-1565〜UT-1566(model3d-input.yml)・UT-1570〜UT-1590(model3d-ui.yml)は使用済み。UT-1542〜UT-1564・UT-1567〜UT-1569・UT-1591〜UT-1599・UT-W890〜UT-W899 は予備
     - test-unit/model3d-contract.yml    # 保存先の口の共通の試験(帯は UT-1200〜UT-1239 / UT-W800〜UT-W809)

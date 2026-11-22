@@ -1,10 +1,10 @@
-# test-unit.yml の分割パーツ(計測の書き出し: 口の検証・CSV・DXF・PDF の表の純関数・メインの保存と PDF の HTML・口の登録・書き出しの流れ・preload)。帯は UT-8698〜UT-8710(UT-8699・UT-8703 は予備)。
+# test-unit.yml の分割パーツ(計測の書き出し: 口の検証・CSV・DXF・PDF の表の純関数・メインの保存と PDF の HTML・口の登録・書き出しの流れ・preload)。帯は UT-8711〜UT-8721。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 期待値は手計算で持ち、本体の式を通さない。文言の関数 t は鍵と引数の JSON をつないだ文字を返す偽。桁は長さ 3・面積 2・角度 1。
 # 共通の計測(サイト座標 m): point (1.5, −2.25, 3)(名前「=cmd」)・distance (0,0,0)→(3,4,0)→(3,4,12)(名前「a,"b"」)・height (0,0,0)→(3,4,−12)・area (0,0,0)(4,0,0)(4,2,0)(0,2,0)・circle (1,0,0)(0,1,0)(−1,0,0)・angle (0,0,0)(0,0,0)(1,0,0)・azimuth (0,0,0)→(1,1,0)・section (0,0,0)→(10,0,0) 幅 0.5。名前の指定の無いものは「<種類のキー> 1」。
 # 除外: 計測の節のボタンとメニュー(renderer/app/**)と main.ts の Electron の配線は単体試験で数えず、E2E(e2e/measure-export.spec.ts)で見る。
 cases:
-  - id: UT-8698
+  - id: UT-8711
     type: blackbox
     title: "measure:export-file と measure:export-pdf の引数は、名前・拡張子・バイト列・言語・題・4 列・行数・欄の長さ・写す範囲の形と上限を外れると null"
     origin: agent
@@ -17,7 +17,7 @@ cases:
     input: "a. file の csv・dxf の正しい形 b. file の null・配列・空の名前・201 字・/ と \\ を含む名前・pdf の拡張子・配列のバイト列・バイト列でない物・64 MiB + 1 バイト c. pdf の正しい形・capture null・lang en-US・1,000 行 d. pdf の名前に /・lang の記号と数・題 20,001 字・副題の数・3 列の見出しと行・欄 20,001 字・欄の数・行が文字列・1,001 行・capture の負・幅 0・小数・16,385・文字列"
     expected: "a と c はそのまま受ける。b と d はどれも null"
 
-  - id: UT-8700
+  - id: UT-8712
     type: blackbox
     title: "書き出す計測は表示を入れているものを一覧の順で選び、既定のファイル名は measurements_<現地の年月日>-<時分秒>.<拡張子>"
     origin: agent
@@ -30,7 +30,7 @@ cases:
     input: "a. point・表示を切った distance・distance b. 表示を切った 1 件だけ c. 2026-01-02 03:04:05 と csv d. 2026-11-22 23:59:09 と pdf"
     expected: "a は point と表示中の distance の 2 件 b は空 c は measurements_20260102-030405.csv d は measurements_20261122-235909.pdf"
 
-  - id: UT-8701
+  - id: UT-8713
     type: blackbox
     title: "CSV は BOM と CRLF で、見出しの後に計測の点ごとに 1 行を出し、主な値と単位をくり返し、点と求められない形は値を空にし、名前は RFC 4180 で囲み数式の先頭に ' を付ける"
     origin: agent
@@ -43,7 +43,7 @@ cases:
     input: "a. 共通の 8 件 b. csvField の plain・数の −1・文字の =1・+1・−1・@a・タブで始まる値・改行を含む値・CR で始まる値 c. 空の列"
     expected: "a は EF BB BF の後に見出しと 20 行。'=cmd,point,,,1,1.5000,-2.2500,3.0000、\"a,\"\"b\"\"\",distance,17.0000,m,<1〜3>,…、height 1,height,12.0000,m,…(差の絶対値)、area 1,area,8.0000,m2,…、circle 1,circle,1.0000,m,…、angle 1,angle,,,…(点が重なる)、azimuth 1,azimuth,45.0000,deg,…、section 1,section,10.0000,m,…。末尾も CRLF b. plain と数はそのまま、数式の先頭は ' を前に付け、改行・CR を含むものは \" で囲む c. 見出しの 1 行だけ"
 
-  - id: UT-8702
+  - id: UT-8714
     type: blackbox
     title: "DXF は R12 の ASCII で、ヘッダ・現れた種類だけの画層・種類ごとの図形(POINT・開いた/閉じた POLYLINE・128 分割の円と中心・LINE)・1 点目の名前と値の文字を書き、ASCII の外の文字を \\U+XXXX にする"
     origin: agent
@@ -56,7 +56,7 @@ cases:
     input: "a. distance と area(文字は名前) b. 共通の 8 件(文字は x) c. 3 点が一直線の circle d. dxfText の「距離 1 10.000 m²」・改行と U+007F と絵文字を含む文字、dxfLayer(azimuth)"
     expected: "a は全バイトが 0x80 未満、先頭が SECTION・HEADER・$ACADVER・AC1009・ENDSEC、終わりが EOF、画層は SV_DISTANCE・SV_AREA の 2 つ b. 図形は順に POINT・POLYLINE(VERTEX 3)・LINE・POLYLINE(VERTEX 4)・POLYLINE(VERTEX 128)と POINT・POLYLINE(VERTEX 3)・LINE・LINE で、各計測の後に TEXT。POLYLINE の 70 は 8・9・9・8。POINT は SV_POINT の 1.500000・−2.250000・3.000000、height の LINE は 0,0,0 → 3,4,−12、TEXT は 40 が 0.100・1 が x c. 3 点の開いた POLYLINE と TEXT d. \\U+8DDD\\U+96E2 1 10.000 m\\U+00B2、「a b ?」、SV_AZIMUTH"
 
-  - id: UT-8704
+  - id: UT-8715
     type: blackbox
     title: "PDF の表の行と DXF の文字の主な値は表示の桁で丸めた単位付きの文字で、求められない形は理由の文言、点は番号付きで 1 行ずつ"
     origin: agent
@@ -69,7 +69,7 @@ cases:
     input: "a. distance の valueText b. area を面積の桁 1 で c. 点が重なる angle d. azimuth の dxfLabel e. point と distance の measurePdfRows"
     expected: "a は 17.000 m b は 8.0 m² c は measure.reason.overlap d は azimuth 1 45.0° e は [=cmd, measure.kind.point, 1.500, -2.250, 3.000, 1: 1.500, -2.250, 3.000] と [a,\"b\", measure.kind.distance, 17.000 m, 1: 0.000, 0.000, 0.000 / 2: 3.000, 4.000, 0.000 / 3: 3.000, 4.000, 12.000 を改行でつないだもの]"
 
-  - id: UT-8705
+  - id: UT-8716
     type: blackbox
     title: "CSV・DXF の保存は、保存の画面でやめたら書かずに null、拡張子が違えば足し、選んだファイルの名前を返し、書けなければ storage"
     origin: agent
@@ -82,7 +82,7 @@ cases:
     input: "a. pickSave が null と空 b. pickSave が /tmp/x/out で csv c. withExtension の m.DXF と dxf、m.csv と dxf d. write が拒む"
     expected: "a は null で write を呼ばない b は out.csv を返し、pickSave に (a.csv, csv)、write に /tmp/x/out.csv c は m.DXF のまま、m.csv.dxf d は storage"
 
-  - id: UT-8706
+  - id: UT-8717
     type: blackbox
     title: "PDF の保存は写す・保存の画面・PDF を作る・書くの順で、写せない・範囲が無いときは図なし、やめたら作らずに null、作れない・書けないは storage"
     origin: agent
@@ -95,7 +95,7 @@ cases:
     input: "a. 全部成功(写しは 01 02) b. capture が拒む・null c. capture が null の要求 d. pickSave が null e. renderPdf が拒む f. write が拒む"
     expected: "a は呼び順が capture・pick・render・write、capture に要求の範囲、HTML に data:image/jpeg;base64,AQI=、r.pdf を返す b と c は HTML に img が無い(c は capture を呼ばない) d は null で render と write を呼ばない e と f は storage"
 
-  - id: UT-8707
+  - id: UT-8718
     type: blackbox
     title: "PDF の HTML は題・見出し・欄・言語をすべてエスケープし、欄の改行を <br> にし、CSP で外の読み込みを止め、A4 縦の用紙を指定し、写しがあれば JPEG の data URL で置く"
     origin: agent
@@ -108,7 +108,7 @@ cases:
     input: "a. escapeHtml の <a href=\"x\">'&'</a> b. 欄に <script>alert(1)</script> と改行を含む点・題「計測 — <棟>」の要求を図なしで c. 図(FF)あり"
     expected: "a は &lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt; b は <script> を含まず &lt;script&gt; を含み、<td>1: 0, 0, 0<br>2: 10, 0, 0</td>、<h1>計測 — &lt;棟&gt;</h1>、<html lang=\"ja\">、CSP の default-src 'none'; img-src data:; style-src 'unsafe-inline'、size: A4 portrait、4 つの th、img なし c は <img class=\"view\" alt=\"\" src=\"data:image/jpeg;base64,/w==\">"
 
-  - id: UT-8708
+  - id: UT-8719
     type: blackbox
     title: "書き出しの 2 つの口を登録し、正しい引数は保存へ渡して名前を返し、形の違う引数は保存の画面を出さずに invalidArgument"
     origin: agent
@@ -121,7 +121,7 @@ cases:
     input: "偽の ipcMain に登録し、信頼できる送り手から a. 正しい csv b. 正しい pdf c. 拡張子 exe d. 見出しが空の pdf"
     expected: "登録したチャネルは measure:export-file・measure:export-pdf。a は ok の out.csv、b は ok の out.pdf、c と d は invalidArgument で pickSave を呼ばない"
 
-  - id: UT-8709
+  - id: UT-8720
     type: blackbox
     title: "書き出しの流れは、表示中の計測を CSV・DXF はバイト列、PDF は題・副題・見出し・行・写す範囲にしてメインへ渡し、名前なら done、null なら出さず、失敗と例外は failed、対象が無い・書き出し中は渡さない"
     origin: agent
@@ -134,7 +134,7 @@ cases:
     input: "計測は表示中の distance「距離 1」(0,0,0)→(3,4,0) と表示を切った「距離 2」、時刻 2026-11-22 10:15:30、サイト名 Measure 棟、範囲 (1, 2, 30, 40)。a. csv・dxf・pdf の順に run、その後 reset b. 応答が null・失敗・例外 c. 表示を切った計測だけ d. 1 回目の応答を待つ間に 2 回目の run e. localStamp(2026-01-02 03:04:05)"
     expected: "a. csv は名前 measurements_20261122-101530.csv で「距離 2」を含まず status が done(out.csv)。dxf は文字 \\U+8DDD\\U+96E2 1 5.000 m を含む。pdf は lang ja・題 pdfTitle(site)・副題 pdfSubtitle(date 2026-11-22 10:15・count 1)・見出し 4 つ・行 [距離 1, measure.kind.distance, 5.000 m, 点 2 行]・範囲をそのまま渡し done(out.pdf)。reset で null b. null は status null、失敗と例外は failed で busy は偽 c. canExport が偽で渡さない d. 2 回目は渡さず、busy は 1 回目の間だけ真 e. 2026-01-02 03:04"
 
-  - id: UT-8710
+  - id: UT-8721
     type: blackbox
     title: "preload の measureExportFile・measureExportPdf は measure:export-file・measure:export-pdf へ要求だけを渡し、window.siteVantage の口の一覧に入る"
     origin: agent

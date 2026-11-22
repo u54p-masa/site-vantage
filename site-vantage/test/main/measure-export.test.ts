@@ -24,7 +24,7 @@ const pdfReq = (over: Partial<MeasurePdfSave> = {}): MeasurePdfSave => ({
   ...over,
 });
 
-describe('UT-8698 measure:export-file・measure:export-pdf の引数の検証', () => {
+describe('UT-8711 measure:export-file・measure:export-pdf の引数の検証', () => {
   it('file: 名前・拡張子・バイト列の形と上限', () => {
     const bytes = new Uint8Array([1]);
     expect(parseMeasureFileSave({ name: 'a.csv', extension: 'csv', bytes })).toEqual({ name: 'a.csv', extension: 'csv', bytes });
@@ -76,7 +76,7 @@ describe('UT-8698 measure:export-file・measure:export-pdf の引数の検証', 
   });
 });
 
-describe('UT-8705 CSV・DXF の保存は選んだパスへ書き、拡張子を足し、名前を返す', () => {
+describe('UT-8716 CSV・DXF の保存は選んだパスへ書き、拡張子を足し、名前を返す', () => {
   const bytes = new Uint8Array([7]);
   it('キャンセル(null・空)は書かずに null', async () => {
     for (const picked of [null, '']) {
@@ -97,7 +97,7 @@ describe('UT-8705 CSV・DXF の保存は選んだパスへ書き、拡張子を�
   });
 });
 
-describe('UT-8706 PDF の保存は保存の画面の前に写し、画面の後に PDF を作って書く', () => {
+describe('UT-8717 PDF の保存は保存の画面の前に写し、画面の後に PDF を作って書く', () => {
   it('順序・図あり', async () => {
     const order: string[] = [];
     const d = deps({
@@ -132,7 +132,7 @@ describe('UT-8706 PDF の保存は保存の画面の前に写し、画面の後�
   });
 });
 
-describe('UT-8707 PDF の HTML は値をすべてエスケープし、外の読み込みを CSP で止める', () => {
+describe('UT-8718 PDF の HTML は値をすべてエスケープし、外の読み込みを CSP で止める', () => {
   it('エスケープ・改行・言語・CSP・A4', () => {
     expect(escapeHtml(`<a href="x">'&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
     const html = measurePdfHtml(pdfReq({ rows: [['<script>alert(1)</script>', '距離', '10.000 m', '1: 0, 0, 0\n2: 10, 0, 0']] }), null);
@@ -149,7 +149,7 @@ describe('UT-8707 PDF の HTML は値をすべてエスケープし、外の読�
   });
 });
 
-describe('UT-8708 書き出しの 2 つの口を登録し、形の違う引数は invalidArgument', () => {
+describe('UT-8719 書き出しの 2 つの口を登録し、形の違う引数は invalidArgument', () => {
   it('登録・成功・違反', async () => {
     const { ipcMain, routes } = fakeIpcMain();
     const mainFrame = { url: 'app://site-vantage/index.html' };

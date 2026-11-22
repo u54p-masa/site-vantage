@@ -28,7 +28,7 @@ function setup(over: Partial<MeasureExportDeps> = {}, bridge: Partial<MeasureExp
   return { s, api };
 }
 
-describe('UT-8709 書き出しは表示中の計測を形式ごとに作ってメインへ渡し、結果を 1 行に出す', () => {
+describe('UT-8720 書き出しは表示中の計測を形式ごとに作ってメインへ渡し、結果を 1 行に出す', () => {
   it('CSV・DXF はバイト列、PDF は表と写す範囲', async () => {
     const { s, api } = setup();
     expect(s.canExport()).toBe(true);
