@@ -117,6 +117,12 @@ stateDiagram-v2
 - relocation.ts の変更: `RelocationTarget.axisPoint?`(上面中心・下面中心の局所の x・y)を足し、`pivotLocalPoint(box, pivot, axisPoint?)` は `'top'`・`'bottom'` でそれを使う(無ければ箱の中心。3D モデルは渡さない)。スペースクリアは局所の原点が面積の重心なので (0, 0) を渡す。
 - 局所の箱 `hideLocalBox`・基準面の板 `hidePivotPlate`(基準点が `origin` なら null)・再配置の XYZ 軸 `hideRelocationAxes`(再配置のモードで置いた後だけ。ほかは null)は §62.25.5。軸の長さは層が `relocationAxisLength(size)`(model3d-layer.ts)で決める。
 
+#### 62.17.4. 移動のギズモに添える水平の回転
+
+- 持ち手の口 `moveWithRotate?()`(省けば偽)。viewport は 3D モデルの設定 `settings().model3d.gizmoMoveWithRotate` を渡す。`prepareFrame` は移動・回転のモードで付ける前に `gizmo.moveWithRotate` へ写す(ギズモの形・象限・当たり・作り直しの時機は §14.14.11)。
+- `GizmoDrag.rotate` = 回転のモード ∨ 掴んだ軸が `'rz'`。`#gizmoChanged` は `rotate` で分け、真なら回転のモードと同じく S = q_now・q_start⁻¹ の軸と角を `rotateHideAbout(shape0, 軸, 角)`(箱の中心のまわり・0.1° に丸め)で写す。代理は `hideProxyPose(shape, g.mode)` で置き直すので、移動のモードではモデル原点のまま。試験の口の `dragging` は `'gizmo'` のまま。
+- 操作パネル(§62.20.2)の水平の回転の入力は `nudgeRotate('z', ±1)`・`setRotateStep` を呼び、新しい口を持たない。
+
 ### 62.18. 入力の持ち手(`view/hide-volume-handles.ts` の `HideSessionInput`)
 
 - `PointerClaim` を実装し、`SiteViewController.useHideSession(claim)` で持ち手の列の先頭へ入れる(描画とセッションは同時に無い)。セッションの間は列のクロップの持ち手を `down` で偽を返す包みに替える。
@@ -206,6 +212,7 @@ stateDiagram-v2
 | 座標系 `hide-volume-space-site`・`-object` | `spaceShown` のときだけ(矩形・多角形とも) |
 | 移動の欄 `hide-volume-move-step`・`-move-preset`・`hide-volume-move-<x\|y\|z>-<plus\|minus>` | 移動のモード |
 | 回転の欄 `hide-volume-rotate-step`・`-rotate-preset`・`hide-volume-rotate-<x\|y\|z>-<plus\|minus>` | 回転のモード。6 つとも押せ、`nudgeRotate(軸, 符号)` を呼ぶ |
+| 水平の回転 `hide-volume-horizontal-rotate`(見出し `model3d.ops.horizontalRotate`)・`hide-volume-hrotate-step`・`-hrotate-preset`・`hide-volume-hrotate-z-<plus\|minus>` | 移動のモードで、設定 `settings().model3d.gizmoMoveWithRotate` が真のときだけ移動の欄の後ろに描く。回転量は `rotateStepDeg` を共有し、+Z / −Z は `.axis-grid.axis-grid-single` の 1 列でいつも押せ、`nudgeRotate('z', 符号)` を呼ぶ(§62.17.4) |
 | 再配置の欄 `hide-volume-reloc-limit-<vertical\|horizontal>`・`-reloc-pivot`・`-reloc-level`・`-reloc-align` | 再配置のモード。level は align と同じ押すたびに入切するボタン(`[class.active]`・`aria-pressed` が `levelHorizontal`、押下は `setRelocation({ toggle: 'level' })`)。案内は `model3d.ops.relocateGuide` |
 | 選んだ点を削除 `hide-volume-delete-point` | 多角形で形状編集。`.reloc-btn.delete-selected` の絵なしの文字(13 px)。未選択は `reason.selectPoint`、3 頂点は `reason.minVertices` で押せない |
 | 名前 `hide-volume-name-input`・誤り `hide-volume-name-error` | 属性編集。ラベル `hideVolume.editor.nameLabel` の後に `<span class="required">*</span>`。`maxlength` を付けない。誤りは `nameIssue` |
@@ -270,6 +277,6 @@ stateDiagram-v2
 - `session`: null か、`kind`・`targetId`・`placed`・`mode`・`space`・`shape`(`'rect' \| 'polygon' \| null`)・`origin`・`orientationDeg`・`vertices`・`bottom`・`top`(局所)・`points`(底面の多角形の頂点、続いて上面の多角形の頂点の、向きを掛けたサイト座標)・`modelOrigin`・`boxCenter`(サイト座標)・`level`(再配置の「水平にする」の入切)・`name`・`selected`・`saveBlock`・`notice`(`HIDE_PROBE_NOTICES` = `intersect`・`vertexLimit`・`minVertices` か null)・`shortcutsEnabled`・`topFill`(上面の垂直変形のドラッグの間だけ真)・`dragging`(`'corner' \| 'vertex' \| 'mid' \| 'vertical' \| 'rotate' \| 'gizmo' \| null`)。置く前は `origin`・`orientationDeg`・`bottom`・`top`・`modelOrigin`・`boxCenter` が null、`vertices`・`points` が空。
 - `handles`: `{ kind, face, index, x, y, selected }` の列(`view-canvas` の左上からの画面の px。`placeHideHandles` の最後の結果)。`kind` は `'corner' \| 'vertex' \| 'mid'`、`face` は `'bottom' \| 'top'`。矩形の隅の `index` 0〜3 は局所の符号 (−,−)・(+,−)・(+,+)・(−,+)。中点 i は頂点 i と i + 1 の間。
 - `grip`: 最後に描いた取っ手の `{ face, index, hovered, vertical: {x, y}, rotate: {x, y} }`(`hovered` は `'vertical' \| 'rotate' \| null`)か null。
-- `gizmoHandles`: 3D モデルの口 `model3d()` の `gizmoHandles` と同じ形(`gizmoProbeHandles(gizmo, px)` を共有)。`proxy`: ギズモを付けている間の代理の `{ position, orientationDeg }`(位置は移動でモデル原点・回転で箱の中心)、付けていなければ null。
+- `gizmoHandles`: 3D モデルの口 `model3d()` の `gizmoHandles` と同じ形(`gizmoProbeHandles(gizmo, px)` を共有。水平の回転を添えた移動では `xy`・`arc` も。§14.14.11)。`proxy`: ギズモを付けている間の代理の `{ position, orientationDeg }`(位置は移動でモデル原点・回転で箱の中心)、付けていなければ null。
 - `plate`・`axes`: 基準面の板・再配置の XYZ 軸を出しているか。`hoverId`: 枠線をマゼンタにしている立体の ID か null。
 - `panel`: `dock`・`x`・`y`・`width`・`embedHeight`(設定の値)と `shown`(`'float' \| 'embed' \| null`)。

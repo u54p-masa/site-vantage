@@ -10,11 +10,11 @@ meta:
   last_run:
     date: '2026-11-22'
     by: "機能試験実行者(Claude Opus 5.5)"
-    task: "../../tasks/done/20261115-site-vantage-hide-volume-edit-cloud-view.md"
-    environment: "スペースクリアの作成・編集中の点群の見せ方の 3 件(新設 FT-4850〜FT-4852)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/hide-volume-point-display.spec.ts(FT-4852 は spec を直して --grep で流し直し)。ローカルの devcontainer・偽 IVION(ドールハウス棟・地図棟)"
-    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は口 hideVolume の points と画素の緑・赤・マゼンタ)"
-    summary: {pass: 3, fail: 0, blocked: 0}   # 今回の範囲の 3 件(FT-4852 は spec の誤り 2 つを直した後の 3 回目で pass)
-    not_executed: "対象外: 今回の 3 件以外のすべて(全件の回帰は行わない方針。手順 HM を手順 HE + 保存に分けたので、手順 HM を使う既存の FT-4400 などは次に流すときに確かめる。結果は各エントリの日付を参照)。blocked は無し。"
+    task: "../../tasks/done/20261115-site-vantage-hide-volume-gizmo-horizontal-rotate.md"
+    environment: "移動のギズモに添える水平の回転の 2 件(新設 FT-4853・FT-4854)と、既定 ON で X-Y の面の位置が変わる回帰の 3 件(FT-4734・FT-4739・FT-4840)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/gizmo-move-rotate.spec.ts と e2e/model-physics-ops.spec.ts・model-physics-support.spec.ts(--grep で 3 件)。ローカルの devcontainer・偽 IVION(Alpha 現場・ドールハウス棟・簡易物理の部屋)"
+    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は口 model3d・hideVolume の gizmoHandles・行・session)"
+    summary: {pass: 5, fail: 0, blocked: 0}   # 今回の範囲の 5 件(どれも 1 回目で pass)
+    not_executed: "対象外: 今回の 5 件以外のすべて(全件の回帰は行わない方針。既定 ON で移動のギズモに円弧が添わるので、矢印の先を掴む既存のケースは次に流すときに確かめる。結果は各エントリの日付を参照)。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -288,12 +288,12 @@ results:
   FT-4731: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
   FT-4732: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
   FT-4733: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
-  FT-4734: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
+  FT-4734: {status: pass, date: '2026-11-22', note: "e2e/model-physics-ops.spec.ts で pass(回帰。20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回。移動のギズモに水平の回転を添える設定の既定 ON で X-Y の面が視点の側の象限へ移るので、xyHandle を口の xy を使う形に直して流した)。"}
   FT-4735: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
   FT-4736: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
   FT-4737: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
   FT-4738: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
-  FT-4739: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
+  FT-4739: {status: pass, date: '2026-11-22', note: "e2e/model-physics-ops.spec.ts で pass(回帰。20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回。移動のギズモに水平の回転を添える設定の既定 ON で X-Y の面が視点の側の象限へ移るので、xyHandle を口の xy を使う形に直して流した)。"}
   FT-4740: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
   FT-4741: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
   FT-4742: {status: pass, date: '2026-11-08', note: "e2e/model-physics-ops.spec.ts で pass(回帰。タスク 20261108-site-vantage-physics-drag-slow の当たり判定の打ち切りと外接箱の近道(contact.ts・sweep.ts・drop.ts)の後に --production --test-hooks でビルドし直し、4 本 67 test を 1 回で流した。偽 IVION、SwiftShader、ローカルの devcontainer)。", evidence: "temp/site-vantage-ft-shots/model-physics-mode/run-dragslow-20261108.log"}
@@ -354,7 +354,7 @@ results:
   FT-4797: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。偽 IVION の横の 1 列(ケーブル・ダクト)を 5 cm おきにして 1 列だけで支持にならないようにした後(1 m の足元は 4096 柱・要る数 41)。"}
   FT-4798: {status: untested, note: "20261115-site-vantage-physics-support-sweep-port で仕様を変えた・新設した。未実施"}
   FT-4799: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。箱の底 −1.1 へ改めた仕様で、床にめり込ませた立方体の水平ドラッグで底 −1.1 まで落ち、再配置で床の上(底 0.02)へ戻る。"}
-  FT-4840: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。"}
+  FT-4840: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass(回帰。20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回。既定 ON の X-Y の面を口の xy で掴んだ)。"}
   FT-4841: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass(ケーブルの点を 5 cm おきにした後)。"}
   FT-4842: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。同じ位置へ落とし直した後の ± で judge を呼ばない不具合(model3d-controller.ts の syncLayer の #ownCommits)を直した後。"}
   FT-4843: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。"}
@@ -364,6 +364,8 @@ results:
   FT-4850: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-point-display.spec.ts で pass(20261115-site-vantage-hide-volume-edit-cloud-view の回)。C0 緑 23395・赤 24861・マゼンタ 0 → ハイライトで緑 0・マゼンタ 44328・赤 24861 → 2 つとも ON で赤 0 → 領域内のみで緑が戻りマゼンタ 0 → 2 つとも OFF で赤が戻る。settings.json の 2 つの値も押した側だけ変わる。画面を見て確認。"}
   FT-4851: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-point-display.spec.ts で pass(20261115-site-vantage-hide-volume-edit-cloud-view の回)。キャンセルで applied が 2 つとも偽・赤 24861 が戻り、値は真のまま settings.json に残る。開き直した後は置く前のチェックが 2 つとも入り applied 偽、手順 HA の後に applied 2 つとも真・赤 0・マゼンタ 4189。"}
   FT-4852: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-point-display.spec.ts で pass(20261115-site-vantage-hide-volume-edit-cloud-view の回。1 回目はパノラマの無い Alpha 現場で view-kind-pano が押せず spec の誤りで落ち、地図棟に替えた。口 HN は signal を直に読むので、aria-disabled は描き直しを待って読む)。パノラマで 2 つとも aria-disabled・理由のツールチップ、押しても値は変わらない。"}
+  FT-4853: {status: pass, date: '2026-11-22', note: "e2e/gizmo-move-rotate.spec.ts で 1 回目で pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)。口は center・x・y・z・xy・arc、円弧の 30° のドラッグで Z 軸まわり 29.8°・位置 (0, 0, 0)・mode move・未保存、回転量 15 で +Z が +15°、設定を外すと center・x・y・z に戻り入力が消える。"}
+  FT-4854: {status: pass, date: '2026-11-22', note: "e2e/gizmo-move-rotate.spec.ts で 1 回目で pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)。円弧の 30° のドラッグで orientationDeg [0, 0, 29.3]・boxCenter 不変・mode move、+Z で 44.3。"}
   FT-4800: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
   FT-4801: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
   FT-4802: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}

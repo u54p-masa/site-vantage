@@ -477,6 +477,8 @@ export interface HideSessionInputDeps {
   groundPickable(): Pickable;
   drawnNodes(): readonly DrawnNode[];
   readonly gizmo: TransformGizmo;
+  /** 移動のギズモに水平の回転を添える(3D モデルと同じ設定。§62.17.4)。省けば偽。 */
+  moveWithRotate?(): boolean;
   readonly layer: Pick<HideHandleLayer, 'update'>;
   /** 選んでいる 3D モデルのギズモに当たるか(当たれば押下を 3D モデルへ渡す)。 */
   otherGizmoHit(x: number, y: number): boolean;
@@ -503,10 +505,11 @@ type HandleDrag =
 /** 当たったもの: 出している隅の取っ手か、ハンドル。 */
 type HideHit = { readonly kind: 'grip'; readonly grip: HideGripKind; readonly face: HideFace; readonly index: number } | HideHandle;
 
-/** ギズモのドラッグ(押した時の形・座標系と代理の位置・四元数)。 */
+/** ギズモのドラッグ(押した時の形・座標系と代理の位置・四元数)。rotate は回転のドラッグ(回転のモードの輪か、移動のモードの水平の回転の円弧)。 */
 interface GizmoDrag {
   readonly shape0: HideSessionShape;
   readonly mode: 'move' | 'rotate';
+  readonly rotate: boolean;
   readonly space: HideSpace;
   readonly position0: Vector3;
   readonly quaternion0: Quaternion;
@@ -759,6 +762,7 @@ export class HideSessionInput implements PointerClaim {
       gizmo.space = s.space === 'object' ? 'local' : 'world';
       // 3 つのリングと全部の矢印・面を出す(軸を絞らない。§62.25.6)。
       if (gizmo.axes !== null) gizmo.axes = null;
+      gizmo.moveWithRotate = this.#deps.moveWithRotate?.() ?? false;
       gizmo.attach(this.proxy, s.mode === 'rotate' ? 'rotate' : 'translate');
       gizmo.update(this.#deps.camera());
     } else if (gizmo.target !== null) gizmo.detach();
@@ -1051,7 +1055,7 @@ export class HideSessionInput implements PointerClaim {
     this.#placeProxy(hideProxyPose(shape, mode));
     const { width, height } = this.#deps.size();
     if (!this.#deps.gizmo.begin(axis, { x, y, width, height }, this.#deps.camera())) return false;
-    this.#gizmoDrag = { shape0: shape, mode, space, position0: this.proxy.position.clone(), quaternion0: this.proxy.quaternion.clone() };
+    this.#gizmoDrag = { shape0: shape, mode, rotate: mode === 'rotate' || axis === 'rz', space, position0: this.proxy.position.clone(), quaternion0: this.proxy.quaternion.clone() };
     this.#deps.requestRender();
     return true;
   }
@@ -1059,12 +1063,13 @@ export class HideSessionInput implements PointerClaim {
   /**
    * ギズモが代理を動かした: 押した時の形から求め直して形へ写し、結果の形の hideProxyPose を代理へ書き戻す(§62.25.5)。
    * 移動は代理の位置の差(OBJECT 座標なら押した時の Rᵀ で局所の成分)、回転は S = q_now・q_start⁻¹ の軸と角(ギズモは回転を前から掛けるので、どちらの座標系でもサイト座標の回転)。
+   * 移動のモードの水平の回転の円弧も回転として写し、箱の中心のまわりに回す(代理はモデル原点のまま。§62.17.4)。
    */
   #gizmoChanged(): void {
     const g = this.#gizmoDrag;
     if (g === null) return;
     let shape: HideSessionShape;
-    if (g.mode === 'move') {
+    if (!g.rotate) {
       const p = this.proxy.position;
       const d: Vec3 = [p.x - g.position0.x, p.y - g.position0.y, p.z - g.position0.z];
       shape = g.space === 'object' ? translateHideShape(g.shape0, applyHideMat3(transposeHideMat3(hideOrientationMatrix(g.shape0.orientationDeg)), d), 'object') : translateHideShape(g.shape0, d, 'site');

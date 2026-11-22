@@ -203,6 +203,8 @@ export interface Model3dSettings {
   /** アンロックを同時変形する。 */
   readonly simultaneous: boolean;
   readonly libraryView: LibraryView;
+  /** 移動のギズモに水平の回転を出す(機能設計 §13.19.5)。 */
+  readonly gizmoMoveWithRotate: boolean;
 }
 
 /** 設定(instances を除く)。 */
@@ -282,6 +284,7 @@ export interface Model3dSettingsPatch {
   readonly selectionBox?: Partial<Model3dSettings['selectionBox']>;
   readonly simultaneous?: boolean;
   readonly libraryView?: LibraryView;
+  readonly gizmoMoveWithRotate?: boolean;
 }
 
 /** settings:update の引数。パネルは片方・片方の項目だけでもよい。 */
@@ -375,6 +378,8 @@ export const DEFAULT_MODEL3D_SETTINGS: Model3dSettings = {
   selectionBox: { visible: true, color: '#1a73e8', opacity: 0.5 },
   simultaneous: false,
   libraryView: 'icon-l',
+  // mmview2 の既定のビルドと kke・kke-demo のプロファイルの既定(cadGizmoMoveWithRotateDefault)と同じ ON。
+  gizmoMoveWithRotate: true,
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -933,10 +938,11 @@ export const isLibraryView = (v: unknown): v is LibraryView => (LIBRARY_VIEWS as
 /** 3D モデルの設定の変更。型・範囲の違い・知らないキーがあれば null。 */
 function parseModel3dPatch(v: unknown): Model3dSettingsPatch | null {
   if (!isRecord(v)) return null;
-  if (Object.keys(v).some((k) => !['autoPreview', 'selectionBox', 'simultaneous', 'libraryView'].includes(k))) return null;
-  const { autoPreview, selectionBox, simultaneous, libraryView } = v;
+  if (Object.keys(v).some((k) => !['autoPreview', 'selectionBox', 'simultaneous', 'libraryView', 'gizmoMoveWithRotate'].includes(k))) return null;
+  const { autoPreview, selectionBox, simultaneous, libraryView, gizmoMoveWithRotate } = v;
   if (autoPreview !== undefined && typeof autoPreview !== 'boolean') return null;
   if (simultaneous !== undefined && typeof simultaneous !== 'boolean') return null;
+  if (gizmoMoveWithRotate !== undefined && typeof gizmoMoveWithRotate !== 'boolean') return null;
   if (libraryView !== undefined && !isLibraryView(libraryView)) return null;
   let box: Partial<Model3dSettings['selectionBox']> | undefined;
   if (selectionBox !== undefined) {
@@ -952,6 +958,7 @@ function parseModel3dPatch(v: unknown): Model3dSettingsPatch | null {
     ...(box === undefined ? {} : { selectionBox: box }),
     ...(simultaneous === undefined ? {} : { simultaneous }),
     ...(libraryView === undefined ? {} : { libraryView }),
+    ...(gizmoMoveWithRotate === undefined ? {} : { gizmoMoveWithRotate }),
   };
 }
 
