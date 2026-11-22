@@ -176,6 +176,7 @@ function readModel3d(v: unknown): Model3dSettings {
     },
     simultaneous: typeof o['simultaneous'] === 'boolean' ? o['simultaneous'] : d.simultaneous,
     libraryView: isLibraryView(o['libraryView']) ? o['libraryView'] : d.libraryView,
+    gizmoMoveWithRotate: typeof o['gizmoMoveWithRotate'] === 'boolean' ? o['gizmoMoveWithRotate'] : d.gizmoMoveWithRotate,
   };
 }
 
@@ -371,6 +372,7 @@ export class SettingsStore {
         ...(patch.model3d?.autoPreview === undefined ? {} : { autoPreview: patch.model3d.autoPreview }),
         ...(patch.model3d?.simultaneous === undefined ? {} : { simultaneous: patch.model3d.simultaneous }),
         ...(patch.model3d?.libraryView === undefined ? {} : { libraryView: patch.model3d.libraryView }),
+        ...(patch.model3d?.gizmoMoveWithRotate === undefined ? {} : { gizmoMoveWithRotate: patch.model3d.gizmoMoveWithRotate }),
         selectionBox: { ...cur.model3d.selectionBox, ...patch.model3d?.selectionBox },
       },
       aiLabel: { ...cur.aiLabel, ...patch.aiLabel },

@@ -76,6 +76,7 @@ export function mergeModel3d(base: Model3dSettings, patch: Model3dSettingsPatch 
     selectionBox: { ...base.selectionBox, ...patch.selectionBox },
     simultaneous: patch.simultaneous ?? base.simultaneous,
     libraryView: patch.libraryView ?? base.libraryView,
+    gizmoMoveWithRotate: patch.gizmoMoveWithRotate ?? base.gizmoMoveWithRotate,
   };
 }
 

@@ -189,7 +189,7 @@ stateDiagram-v2
 
 #### 14.8.5. 設定
 
-- `AppSettings` に `model3d: {autoPreview, selectionBox: {visible, color, opacity}, simultaneous, libraryView}` を足す。既定は機能設計 §13.16.1 と MM `cad-preview-settings.service.ts` の値、範囲の外は項目ごとに既定へ戻し、`settings:update` では拒む。`version` は 1 のまま。
+- `AppSettings` に `model3d`(`Model3dSettings`。項目は機能設計 §13.16.1。水平の回転は §14.14.11)を足す。既定は機能設計 §13.16.1 と MM `cad-preview-settings.service.ts` の値、範囲の外は項目ごとに既定へ戻し、`settings:update` では拒む。`version` は 1 のまま。
 - 保存先の項目 `storage: {type, options}` は `settings.json` の最上位に置き、`AppSettings` に入れない(レンダラへ出さず、`settings:update` で受けない)。`SettingsStore` は読んだ値を形を見ずに持ち、書くときにそのまま戻す(知らない種類を直して消さないため)。
 
 #### 14.8.6. 可動モデルの変形(関節と寸法)

@@ -1109,9 +1109,10 @@ export class Viewport implements OnDestroy {
         this.#scene.requestRender();
       });
     });
-    // 選択の枠の設定が変われば当て直す。
+    // 選択の枠の設定と、移動のギズモに水平の回転を出す設定が変われば当て直す(ギズモは描く前に作り直す。詳細設計 §14.14.11)。
     effect(() => {
       this.#settings.settings().model3d.selectionBox;
+      this.#settings.settings().model3d.gizmoMoveWithRotate;
       untracked(() => this.#scene.requestRender());
     });
     // サイトを閉じたらメニューを閉じる。
@@ -1733,6 +1734,7 @@ export class Viewport implements OnDestroy {
       relocation: () => this.#ui.relocation(),
       scaleLocked: () => this.#ui.scaleLocked(),
       simultaneous: () => settings().simultaneous,
+      moveWithRotate: () => settings().gizmoMoveWithRotate,
       selectionBox: () => (settings().selectionBox.visible ? { color: settings().selectionBox.color, opacity: settings().selectionBox.opacity } : null),
     });
     this.#model3d = m3d;
@@ -1796,6 +1798,8 @@ export class Viewport implements OnDestroy {
       groundPickable: () => controller.groundPickable,
       drawnNodes: () => controller.view.drawnNodes(),
       gizmo,
+      // 3D モデルと同じ設定「移動のギズモに水平の回転を出す」(詳細設計 §62.17.4)。
+      moveWithRotate: () => this.#settings.settings().model3d.gizmoMoveWithRotate,
       layer,
       // 選んでいる 3D モデルのギズモに当たれば押下を 3D モデルへ渡す(詳細設計 §62.18 の順 2)。
       otherGizmoHit: (x, y) => this.#model3d?.gizmoHitAt(x, y) ?? false,

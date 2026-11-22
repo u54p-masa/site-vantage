@@ -9,6 +9,7 @@ import { MeshPanoPreparer } from './mesh/mesh-pano.ts';
 import { registerMeshIpc } from './mesh/mesh-ipc.ts';
 import { registerViewerIpc } from './viewer/viewer-ipc.ts';
 import { registerPoiFileIpc } from './poi-file.ts';
+import { registerMeasureExportIpc } from './measure-export.ts';
 import { ViewerService } from './viewer/viewer-service.ts';
 import { MeshRepository } from './mesh/mesh-repository.ts';
 import { MeshService } from './mesh/mesh-service.ts';
@@ -479,6 +480,33 @@ async function start(): Promise<void> {
       size: async (path) => (await stat(path)).size,
       read: async (path) => new Uint8Array(await readFile(path)),
       write: (path, bytes) => writeFile(path, bytes),
+    },
+    record,
+  );
+  // 計測の書き出し(詳細設計 §13.14.5)。PDF は表示しない窓で印刷する(JavaScript なし・外への要求は §4.3 の遮断のまま)。
+  registerMeasureExportIpc(
+    ipcMain,
+    appContents,
+    {
+      pickSave: async (defaultName, format) => {
+        const r = await dialog.showSaveDialog(win, { defaultPath: defaultName, filters: [{ name: format.toUpperCase(), extensions: [format] }] });
+        return r.canceled || r.filePath === undefined || r.filePath === '' ? null : r.filePath;
+      },
+      write: (path, bytes) => writeFile(path, bytes),
+      capture: async (rect) => {
+        if (win.isDestroyed()) return null;
+        const image = await win.webContents.capturePage(rect);
+        return image.isEmpty() ? null : new Uint8Array(image.toJPEG(85));
+      },
+      renderPdf: async (html) => {
+        const printer = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true, nodeIntegration: false, offscreen: false } });
+        try {
+          await printer.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(html, 'utf8').toString('base64')}`);
+          return new Uint8Array(await printer.webContents.printToPDF({ pageSize: 'A4', printBackground: true, preferCSSPageSize: true }));
+        } finally {
+          printer.destroy();
+        }
+      },
     },
     record,
   );

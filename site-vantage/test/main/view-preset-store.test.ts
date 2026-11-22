@@ -54,9 +54,11 @@ describe('ViewPresetStore', () => {
       expect(s.list('i', 7).loadFailed).toBe(false);
       expect(existsSync(`${file}.broken`)).toBe(true);
     }
+    // 上限: 500 件のファイルを読んだ写しへ新しい ID は null(1 件ずつ書くと遅いのでファイルで作る)。
     const dir = tmp();
+    mkdirSync(join(dir, 'view-presets', 'i'), { recursive: true });
+    writeFileSync(join(dir, 'view-presets', 'i', '1.json'), JSON.stringify({ version: 1, presets: Array.from({ length: VIEW_PRESET_LIMITS.presets }, (_, i) => preset(`p${i}`)) }));
     const s = new ViewPresetStore(dir);
-    for (let i = 0; i < VIEW_PRESET_LIMITS.presets; i++) s.put('i', 1, preset(`p${i}`));
     expect(s.put('i', 1, preset('over'))).toBeNull();
     const d2 = tmp();
     mkdirSync(join(d2, 'view-presets'), { recursive: true });

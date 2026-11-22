@@ -220,8 +220,8 @@ cases:
     design_ref: "detailed-design.md §14.8.5、functional-design.md §13.16.1"
     spec_file: site-vantage/test/main/settings-store.test.ts
     implemented: true
-    input: "a. model3d なし b. 各項目に型の違う値・範囲の外の値(透明度 −0.1 と 1.1、知らない表示形式)c. settings:update で範囲の外の値"
-    expected: "1. a は機能設計 §13.16.1 の既定(自動プレビュー ON・枠を表示・同時変形 OFF・大きいアイコン)。2. b はその項目だけ既定で loadFailed 偽。3. c は invalidArgument でファイルが変わらない。4. version は 1"
+    input: "a. model3d なし b. 各項目に型の違う値・範囲の外の値(透明度 −0.1 と 1.1、知らない表示形式、移動のギズモに水平の回転が文字列)c. settings:update で範囲の外の値(水平の回転が数値を含む)"
+    expected: "1. a は機能設計 §13.16.1 の既定(自動プレビュー ON・枠を表示・同時変形 OFF・大きいアイコン・移動のギズモに水平の回転 ON)。2. b はその項目だけ既定で loadFailed 偽。3. c は invalidArgument でファイルが変わらない。4. version は 1"
 
   - id: UT-1276
     type: blackbox

@@ -1723,3 +1723,42 @@ describe('UT-8686 上面のハンドルは上面の平面の上で形を変え�
     expect(h.input.dragKind).toBe('vertical');
   });
 });
+
+describe('UT-8702 移動のモードのギズモに添える水平の回転(§62.17.4)', () => {
+  it('1. 口 moveWithRotate が真なら移動のモードのギズモに円弧を添え、回転のモードと口を省いたときは添えない', () => {
+    const h = harness(setMode(rectSession(), 'move'));
+    h.input.prepareFrame();
+    expect(h.gizmo.moveWithRotate).toBe(false);
+    Object.assign(h.deps, { moveWithRotate: () => true });
+    h.input.prepareFrame();
+    expect(h.gizmo.moveWithRotate).toBe(true);
+    expect(h.gizmo.buildsMoveWithRotate).toBe(true);
+    expect(gizmoProbeHandles(h.gizmo, (p) => h.deps.project(p)).map((g) => g.name)).toContain('arc');
+    h.s = setMode(h.s!, 'rotate');
+    h.input.prepareFrame();
+    expect(h.gizmo.mode).toBe('rotate');
+    expect(h.gizmo.buildsMoveWithRotate).toBe(false);
+  });
+
+  it('2. 円弧のドラッグは移動のモードのまま回転として写し、箱の中心を通る軸のまわりに 0.1° に丸めて回し、代理はモデル原点に置き直す', () => {
+    const base = setSpace(setMode(rectSession(), 'move'), 'site');
+    const tilted = withShape(base, { ...base.shape!, orientationDeg: [90, 0, 0] }, null);
+    const h = harness(tilted);
+    Object.assign(h.deps, { moveWithRotate: () => true });
+    h.input.prepareFrame();
+    const shape0 = h.s!.shape!;
+    const arc = gizmoProbeHandles(h.gizmo, (p) => h.deps.project(p)).find((g) => g.name === 'arc')!;
+    expect(h.input.down(arc.x, arc.y, 0, LEFT)).toBe(true);
+    expect(h.input.dragKind).toBe('gizmo');
+    h.input.proxy.quaternion.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), (12.34 * Math.PI) / 180));
+    h.gizmo.onChange!();
+    const expected = rotateHideAbout(shape0, [0, 0, 1], 12.34);
+    expect(h.s!.shape).toEqual(expected);
+    nearAll(hideBoxCenter(h.s!.shape!).site, hideBoxCenter(shape0).site, 1e-6);
+    nearAll(h.input.proxy.position.toArray(), hideModelOrigin(expected).site, 1e-9);
+    expect(h.s!.mode).toBe('move');
+    // Esc で押した時の形へ戻る。
+    expect(h.input.key('Escape')).toBe(true);
+    expect(h.deps.setShape).toHaveBeenLastCalledWith(shape0, null);
+  });
+});

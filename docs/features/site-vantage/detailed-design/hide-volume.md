@@ -20,7 +20,7 @@
 | `src/renderer/view/hide-volume-grips.ts` | 新規 | 形状編集の取っ手(垂直変形・回転)の置き場・出し入れの状態・回転の角の純関数(§62.18.2) |
 | `src/renderer/view/crop-layer.ts` | 変更 | 頂点のホバーの取っ手の絵(`verticalIcon`・`arrowHead`)と輪・線の太さを書き出し、スペースクリアの取っ手と共有する(§62.19) |
 | `src/renderer/view/hide-volume-layer.ts`・`hide-volume-fill.ts` | 新規 | 3D 表示の枠線・プレビュー・塗りの層 `HideVolumeLayer` と縞の純関数(§62.14・§62.24) |
-| `src/renderer/view/model3d/gizmo.ts` | 変更 | `TransformGizmo.axes`・`gizmoProbeHandles`・回転の輪の素材・平行投影の大きさの係数(§62.17.1) |
+| `src/renderer/view/model3d/gizmo.ts` | 変更 | `TransformGizmo.axes`・`gizmoProbeHandles`・回転の輪の素材・平行投影の大きさの係数(§62.17.1)、移動に添える水平の回転(§14.14.11・§62.17.4) |
 | `src/renderer/view/model3d/relocation.ts` | 変更 | 上面中心・下面中心の局所の x・y を渡す口(§62.17.3) |
 | `src/renderer/view/model3d/input-arbiter.ts`・`model3d-controller.ts` | 変更 | 文脈 `gizmoOnly` と口 `gizmoHitAt`(§62.22) |
 | `src/renderer/view/cloud-navigator.ts`・`site-view-controller.ts` | 変更 | 持ち手の `dblclick`、`useHideSession`、視点を置く口 `placeViewAt`(§62.18・§62.7) |

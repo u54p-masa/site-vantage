@@ -115,7 +115,19 @@ export async function drag(a: AppHandle, from: Px, to: Px, steps: number, before
   await a.page.mouse.up();
 }
 
+/**
+ * 簡易物理の節の本文を開く(既定は畳む。機能設計 §65.4)。節が出ていなければ何もしない(区画を閉じている間に待たない)。開いていれば何もしない。
+ * 状態行・判定の行・詳細設定を読む補助はどれも先にこれを呼ぶ(区画を開き直すと畳んだ状態に戻るため)。
+ */
+export async function openPhysicsSection(a: AppHandle): Promise<void> {
+  const c = a.testId('model-physics-collapse');
+  if ((await c.count()) === 0) return;
+  if ((await c.getAttribute('aria-expanded')) !== 'true') await c.click();
+  await expect(c).toHaveAttribute('aria-expanded', 'true');
+}
+
 export const statusOf = async (a: AppHandle): Promise<{ state: string | null; points: number; text: string }> => {
+  await openPhysicsSection(a);
   const s = a.testId('model-physics-status');
   return { state: await s.getAttribute('data-state'), points: Number(await s.getAttribute('data-points')), text: (await s.locator('p.line').first().innerText()).trim() };
 };
@@ -142,6 +154,8 @@ export const row = (p: Model3dProbe, title: string): Model3dProbe['rows'][number
 };
 
 export const judgement = async (a: AppHandle): Promise<{ kind: string | null; contacts: number } | null> => {
+  // 節を畳んだままだと判定の行が無く、当たっていても「出ていない」と読んでしまうので、先に開く。
+  await openPhysicsSection(a);
   const j = a.testId('model-physics-judgement');
   if ((await j.count()) === 0) return null;
   return { kind: await j.getAttribute('data-kind'), contacts: Number(await j.getAttribute('data-contacts')) };
@@ -246,8 +260,13 @@ export const handle = async (a: AppHandle, name: string): Promise<Px> => {
   return { x: h.x, y: h.y };
 };
 
-/** XY の面のハンドル(局所 (0.3, 0.3, 0)。口は中央と軸の先 (0.5) だけを返すので、その差の 6 割ずつを足して近似する)。 */
+/**
+ * XY の面のハンドル。移動のギズモに水平の回転を添えているときは口の xy(今の象限の面の中心)、
+ * 添えていないときは局所 (0.3, 0.3, 0)(口は中央と軸の先 (0.5) だけを返すので、その差の 6 割ずつを足して近似する)。
+ */
 export async function xyHandle(a: AppHandle): Promise<Px> {
+  const xy = (await probe(a)).gizmoHandles.find((g) => g.name === 'xy');
+  if (xy !== undefined) return { x: xy.x, y: xy.y };
   const c = await handle(a, 'center');
   const x = await handle(a, 'x');
   const y = await handle(a, 'y');
@@ -351,7 +370,7 @@ export async function judgeJ(a: AppHandle): Promise<{ kind: string; contacts: nu
  * 手順 PH(サイト[, 箱]): ログイン(手順 L・G)の後、サイトを開いてクロップを入れ、手順 CB で箱(既定は (56, 64, 1.5)・(12, 8, 3)・yaw 0、ギズモも入れる)を置いて開き直し、
  * 3D モデルの区画で簡易物理を入れて構築済みまで待ち(上限 60 秒)、上からの向きにする。構築済みの点の数を返す。launchApp は呼び手が済ませる。
  */
-export async function openPhysicsSite(a: AppHandle, fake: FakeIvion, site: PhysicsSite, box: CropBox3 = MAP_SITE_BOX, o: { readonly enable?: boolean; readonly alsoCrop?: readonly number[] } = {}): Promise<number> {
+export async function openPhysicsSite(a: AppHandle, fake: FakeIvion, site: PhysicsSite, box: CropBox3 = MAP_SITE_BOX, o: { readonly enable?: boolean; readonly open?: boolean; readonly alsoCrop?: readonly number[] } = {}): Promise<number> {
   await a.loginWithMandate(fake, fake.F1, 'inst1');
   // 文言は ja で判定する(既定の言語は OS の言語に従うため)。
   await a.setLanguage('ja');
@@ -367,6 +386,7 @@ export async function openPhysicsSite(a: AppHandle, fake: FakeIvion, site: Physi
   await a.waitSettled();
   await a.openSection('models');
   await a.testId('model3d-list').waitFor();
+  if (o.open !== false) await openPhysicsSection(a);
   let n = 0;
   if (o.enable !== false) {
     await a.testId('model-physics-toggle').check();
@@ -505,6 +525,7 @@ export async function waitReadyMode(a: AppHandle, timeout: number, v: number, mo
 
 /** model-physics-settings を開く(開いていれば何もしない)。 */
 export async function openPhysicsSettings(a: AppHandle): Promise<void> {
+  await openPhysicsSection(a);
   const toggle = a.testId('model-physics-settings');
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -512,6 +533,7 @@ export async function openPhysicsSettings(a: AppHandle): Promise<void> {
 
 /** 手順 PS: model-physics-settings を開いて欄を変える。v・方式を変えたら構築済み(v <v> cm・その方式の形)まで待つ(上限 60 秒)。v と方式を両方変えるときは v を先に変えて待ってから方式を変える。 */
 export async function setPhysics(a: AppHandle, s: PhysicsSettingsPatch): Promise<void> {
+  await openPhysicsSection(a);
   const toggle = a.testId('model-physics-settings');
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -613,6 +635,7 @@ export async function physicsTuning(a: AppHandle, t: { readonly tile?: number; r
 
 /** model-physics-status の状態行(p.line)の文字が変わるたびにレンダラ側で集め始める(MutationObserver。100 ms の読み取りでは拾えない速い構築の途中の行を逃さない)。 */
 export async function startStatusRecorder(a: AppHandle): Promise<void> {
+  await openPhysicsSection(a);
   await a.page.evaluate(() => {
     const g = globalThis as unknown as { __svStatusLog?: string[]; __svStatusObs?: MutationObserver };
     g.__svStatusObs?.disconnect();

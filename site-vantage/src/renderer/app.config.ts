@@ -23,6 +23,7 @@ import { CacheService } from './services/cache.service.ts';
 import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18n.service.ts';
 import { InstanceService } from './services/instance.service.ts';
 import { MeasureService } from './services/measure.service.ts';
+import { MeasureExportService } from './services/measure-export.service.ts';
 import { LibraryCatalogService } from './services/library-catalog.service.ts';
 import { ModelLoadService } from './services/model-load.service.ts';
 import { Model3dBusyService } from './services/model3d-busy.service.ts';
@@ -364,6 +365,40 @@ export const appConfig: ApplicationConfig = {
         const measure = new MeasureService({ bridge: inject(BridgeService).api, notices: inject(NoticeService), kindName: (kind) => i18n.t(`measure.kind.${kind}`) });
         inject(SiteService).setHandleListener((handle) => void measure.siteChanged(handle));
         return measure;
+      },
+    },
+    // 計測の書き出し(詳細設計 §13.14.6)。対象は表示を入れている計測、写すのは中央パネルの 3D 表示の描く面。
+    {
+      provide: MeasureExportService,
+      useFactory: () => {
+        const i18n = inject(I18nService);
+        const settings = inject(SettingsService);
+        const site = inject(SiteService);
+        const measure = inject(MeasureService);
+        const exporter = new MeasureExportService({
+          bridge: inject(BridgeService).api,
+          measurements: () => measure.measurements(),
+          digits: () => settings.settings().measureDigits,
+          t: (key, params) => i18n.t(key, params),
+          lang: () => i18n.language(),
+          siteName: () => site.selectedSite()?.name ?? '',
+          captureRect: () => {
+            const canvas = document.querySelector('[data-testid="view-canvas"]');
+            if (canvas === null) return null;
+            const r = canvas.getBoundingClientRect();
+            const x = Math.max(0, Math.round(r.left));
+            const y = Math.max(0, Math.round(r.top));
+            const width = Math.round(r.right) - x;
+            const height = Math.round(r.bottom) - y;
+            return width < 1 || height < 1 ? null : { x, y, width, height };
+          },
+          now: () => new Date(),
+        });
+        effect(() => {
+          measure.stops();
+          untracked(() => exporter.reset());
+        });
+        return exporter;
       },
     },
     // AI のラベル付け(詳細設計 §15.10)。導入の状態は ai:changed の写し、ラベルの一覧と色はサイトごと、実行は AiRun の 1 個。

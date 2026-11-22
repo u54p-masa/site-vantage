@@ -182,12 +182,21 @@ describe('preload', () => {
     expect(invoke.mock.calls).toEqual([['project:get', 3], ['project:put', 3, doc], ['project:peek', 8]]);
   });
 
+  it('UT-8721 measureExportFile・measureExportPdf は measure:export-file・measure:export-pdf へ要求だけを渡す(詳細設計 §13.14.4)', async () => {
+    const { bridge, invoke } = await load();
+    const file = { name: 'a.csv', extension: 'csv', bytes: new Uint8Array([1]) } as const;
+    const pdf = { name: 'a.pdf', lang: 'ja', title: 't', subtitle: 's', columns: ['a', 'b', 'c', 'd'], rows: [], capture: null };
+    await bridge.measureExportFile(file);
+    await bridge.measureExportPdf(pdf);
+    expect(invoke.mock.calls).toEqual([['measure:export-file', file], ['measure:export-pdf', pdf]]);
+  });
+
   it('UT-182 window.siteVantage だけを公開する(3D モデルの口と知らせを含む)', async () => {
     const { bridge, exposed, invoke, emitter, ipcRenderer } = await load();
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
     const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged'], BIM_METHODS.map(([k]) => k), ['onBimProgress', 'onBimChanged'], ['viewerPanoramas', 'viewerPanoImage', 'viewerPanoDepth', 'viewerFloorMaps', 'viewerTiledMaps', 'viewerTiledMap'], ['poisCreate', 'poisUpdate', 'poisDelete', 'poisGroups', 'poiFileOpen', 'poiFileSave'], ['projectGet', 'projectPut', 'projectPeek'], ['viewPresetList', 'viewPresetPut', 'viewPresetRemove'], CAD_METHODS.map(([k]) => k), ['onCadChanged', 'onCadInstallProgress']);
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged'], BIM_METHODS.map(([k]) => k), ['onBimProgress', 'onBimChanged'], ['viewerPanoramas', 'viewerPanoImage', 'viewerPanoDepth', 'viewerFloorMaps', 'viewerTiledMaps', 'viewerTiledMap'], ['poisCreate', 'poisUpdate', 'poisDelete', 'poisGroups', 'poiFileOpen', 'poiFileSave'], ['measureExportFile', 'measureExportPdf'], ['projectGet', 'projectPut', 'projectPeek'], ['viewPresetList', 'viewPresetPut', 'viewPresetRemove'], CAD_METHODS.map(([k]) => k), ['onCadChanged', 'onCadInstallProgress']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);

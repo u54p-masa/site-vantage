@@ -31,8 +31,49 @@ import {
 export type GizmoMode = 'translate' | 'rotate' | 'scale';
 /** 座標系('world' はサイト座標、'local' は OBJECT 座標)。 */
 export type GizmoSpace = 'world' | 'local';
-/** 操作の軸('xy' は XY 平面のハンドル、'xyz' は中央のハンドルの等倍スケール)。 */
-export type GizmoAxis = 'x' | 'y' | 'z' | 'xy' | 'xyz';
+/** 操作の軸('xy' は XY 平面のハンドル、'xyz' は中央のハンドルの等倍スケール、'rz' は移動のギズモに添える水平の回転の円弧)。 */
+export type GizmoAxis = 'x' | 'y' | 'z' | 'xy' | 'xyz' | 'rz';
+
+/** 象限の符号(X・Y の向き。移動に添える水平の回転。詳細設計 §14.14.11)。 */
+export interface GizmoQuadrant {
+  readonly sx: 1 | -1;
+  readonly sy: 1 | -1;
+}
+
+/** 移動に添える水平の回転の円弧の半径(mmview2 MOVE_ROTATE_ARC_RADIUS と同じ。XY 平面のハンドルの角 ≒ 0.60 と当たりが重ならない値)。 */
+export const MOVE_ROTATE_ARC_RADIUS = 0.68;
+/** 円弧の当たりの管の半径(内側 0.62 で XY 平面のハンドルの当たりの角 0.60 に届かない)。 */
+const MOVE_ROTATE_ARC_PICKER_TUBE = 0.06;
+/** 象限の切り替えのヒステリシス(水平の成分に対する反対側の割合がこれを超えたら切り替える。mmview2 と同じ)。 */
+export const QUADRANT_HYSTERESIS = 0.1;
+/** 真上・真下とみなす割合(視線の水平の成分 / 全体がこれ未満なら直前の象限を保つ)。 */
+export const QUADRANT_VERTICAL_RATIO = 0.05;
+const FIRST_QUADRANT: GizmoQuadrant = { sx: 1, sy: 1 };
+
+/**
+ * 視点にいちばん近い象限(mmview2 nearestQuadrant の写し)。toCamera はギズモの座標系での原点からカメラへの向き。
+ * 境目(水平の成分に対する割合が ±QUADRANT_HYSTERESIS の内側)と、真上・真下(水平の成分が全体の QUADRANT_VERTICAL_RATIO 未満)では直前を保つ。
+ */
+export function nearestQuadrant(toCamera: Vector3, previous: GizmoQuadrant): GizmoQuadrant {
+  const horizontal = Math.hypot(toCamera.x, toCamera.y);
+  const length = toCamera.length();
+  if (length < 1e-9 || horizontal < length * QUADRANT_VERTICAL_RATIO) return previous;
+  const pick = (component: number, prev: 1 | -1): 1 | -1 => {
+    const ratio = component / horizontal;
+    if (ratio > QUADRANT_HYSTERESIS) return 1;
+    if (ratio < -QUADRANT_HYSTERESIS) return -1;
+    return prev;
+  };
+  const sx = pick(toCamera.x, previous.sx);
+  const sy = pick(toCamera.y, previous.sy);
+  return sx === previous.sx && sy === previous.sy ? previous : { sx, sy };
+}
+
+/** 第一象限から Z 軸まわりに回す角(回すだけなので円弧の矢印の向き = 回転のプラスは保たれる)。 */
+export function quadrantAngle(quadrant: GizmoQuadrant): number {
+  if (quadrant.sx === 1) return quadrant.sy === 1 ? 0 : -Math.PI / 2;
+  return quadrant.sy === 1 ? Math.PI / 2 : Math.PI;
+}
 
 /** 描く順(詳細設計 §14.6.2。透過の列の最後)。 */
 export const GIZMO_RENDER_ORDER = 1000;
@@ -169,6 +210,22 @@ function disposeTree(root: Object3D): void {
   });
 }
 
+/**
+ * 移動に添える水平の回転の円弧(第一象限の 1/4)と、真ん中(45°)に置くプラスの向き(X→Y)の矢印(mmview2 moveRotateArcParts の写し)。
+ * 太さと矢印の大きさは回転のリングの半分(管の半径 0.01、矢印は底の半径 0.035・長さ 0.09)。象限へは #applyQuadrant が Z 軸まわりに回して合わせる。
+ */
+function moveRotateArcParts(): Record<string, GizmoPart[]> {
+  const arrow = new CylinderGeometry(0, 0.035, 0.09, 14);
+  arrow.translate(0, 0.045, 0);
+  const r = (MOVE_ROTATE_ARC_RADIUS * Math.SQRT2) / 2;
+  return {
+    rz: [
+      [new Mesh(new TorusGeometry(MOVE_ROTATE_ARC_RADIUS, 0.01, 12, 32, Math.PI / 2), createColorMaterial(0x0000ff))],
+      [new Mesh(bakeDirectionalCone(arrow, [r, r, 0], [-r, r, 0]), createColorMaterial(0x0000ff))],
+    ],
+  };
+}
+
 /** [部品, 位置?, 回転?, 拡大?](移植元の gizmoMap の 1 要素と同じ形)。 */
 type GizmoPart = [Mesh | Line, number[]?, number[]?, number[]?];
 
@@ -216,6 +273,13 @@ export class TransformGizmo {
   space: GizmoSpace = 'world';
   /** スケールの軸のハンドルを全軸へ同じ倍率で掛ける(比の固定)。 */
   uniformScale = false;
+  /** 移動のギズモに水平の回転(手前の象限の XY 平面のハンドルと 1/4 の円弧)を添えるか(既定 偽)。 */
+  #moveWithRotate = false;
+  /** 作ったときの移動に添えた水平の回転(作り直しが要るかの判定)。 */
+  #builtMoveWithRotate = false;
+  #quadrant: GizmoQuadrant = FIRST_QUADRANT;
+  /** 象限に合わせて回す部品(XY 平面のハンドルと円弧の見た目・当たり)。 */
+  #quadrantParts: Object3D[] = [];
 
   #target: Object3D | null = null;
   #axes: ReadonlySet<GizmoAxis> | null = null;
@@ -274,11 +338,41 @@ export class TransformGizmo {
     return this.#hoveredAxis;
   }
 
+  /**
+   * 移動のギズモに水平の回転を添えるか(詳細設計 §14.14.11)。移動のギズモを出しているときに変えたらその場で作り直し、
+   * ドラッグ中ならドラッグの確定・取り消しの後に作り直す。
+   */
+  get moveWithRotate(): boolean {
+    return this.#moveWithRotate;
+  }
+
+  set moveWithRotate(value: boolean) {
+    if (this.#moveWithRotate === value) return;
+    this.#moveWithRotate = value;
+    this.#rebuildIfStale();
+  }
+
+  /** 水平の回転を添えた移動のギズモを作っているか。 */
+  get buildsMoveWithRotate(): boolean {
+    return this.#builtMode === 'translate' && this.#builtMoveWithRotate;
+  }
+
+  /** 今の象限(水平の回転を添えた移動のギズモのときだけ動く)。 */
+  get quadrant(): GizmoQuadrant {
+    return this.#quadrant;
+  }
+
+  /** 作った形が今の設定と食い違っていれば作り直す(ドラッグ中・作る前は何もしない)。 */
+  #rebuildIfStale(): void {
+    if (this.#dragging || this.#builtMode !== 'translate') return;
+    if (this.#builtMoveWithRotate !== this.#moveWithRotate) this.#rebuild();
+  }
+
   /** 対象にギズモを出す。ドラッグ中の付け替えは前のドラッグを取り消してから。 */
   attach(target: Object3D, mode: GizmoMode): void {
     if (this.#target !== target && this.#dragging) this.cancel();
     this.#target = target;
-    if (this.#mode !== mode || this.#builtMode !== mode) {
+    if (this.#mode !== mode || this.#builtMode !== mode || (mode === 'translate' && this.#builtMoveWithRotate !== this.#moveWithRotate)) {
       this.#mode = mode;
       this.#rebuild();
     }
@@ -303,6 +397,7 @@ export class TransformGizmo {
     this.#handleMaterials.clear();
     this.#helperGroup = null;
     this.#pickerGroup = null;
+    this.#quadrantParts = [];
     this.#builtMode = null;
   }
 
@@ -315,6 +410,7 @@ export class TransformGizmo {
     target.getWorldPosition(this.root.position);
     if (this.#mode === 'scale' || this.space === 'local') target.getWorldQuaternion(this.root.quaternion);
     else this.root.quaternion.identity();
+    this.#updateQuadrant(camera);
     if (this.#dragging && this.#helperGroup !== null) {
       // ガイドはドラッグを始めた位置に留める(root の追従を打ち消す)。
       const guide = this.#helperGroup.children.find((c) => c.name === this.#dragAxis);
@@ -367,8 +463,8 @@ export class TransformGizmo {
     this.#startPosition.copy(target.position);
     this.#startQuaternion.copy(target.quaternion);
     this.#startScale.copy(target.scale);
-    if (axis === 'x' || axis === 'y' || axis === 'z') {
-      this.#dragAxisDir.copy(AXIS_VECTORS[axis]);
+    if (axis === 'x' || axis === 'y' || axis === 'z' || axis === 'rz') {
+      this.#dragAxisDir.copy(AXIS_VECTORS[axis === 'rz' ? 'z' : axis]);
       if (this.#mode === 'scale' || this.space === 'local') this.#dragAxisDir.applyQuaternion(this.#startQuaternion).normalize();
     }
     camera.updateMatrixWorld();
@@ -381,7 +477,8 @@ export class TransformGizmo {
     } else if (axis === 'xy') {
       this.#dragPlaneNormal.copy(AXIS_VECTORS.z);
       if (this.space === 'local') this.#dragPlaneNormal.applyQuaternion(this.#startQuaternion).normalize();
-    } else if (this.#mode === 'rotate') {
+    } else if (this.#mode === 'rotate' || axis === 'rz') {
+      // 回転(移動に添えた水平の回転の円弧も): 回転の軸に垂直な面。
       this.#dragPlaneNormal.copy(this.#dragAxisDir);
     } else {
       this.#dragPlaneNormal.copy(this.#dragAxisDir).cross(new Vector3().copy(eye).cross(this.#dragAxisDir));
@@ -405,11 +502,7 @@ export class TransformGizmo {
     if (!this.#dragging || target === null) return false;
     const point = this.#intersectDragPlane(x, y);
     if (point === null) return false;
-    if (this.#mode === 'translate') {
-      const offset = new Vector3().subVectors(point, this.#dragStartPoint);
-      if (this.#dragAxis === 'xy') target.position.copy(this.#startPosition).add(offset);
-      else target.position.copy(this.#startPosition).addScaledVector(this.#dragAxisDir, offset.dot(this.#dragAxisDir));
-    } else if (this.#mode === 'rotate') {
+    if (this.#mode === 'rotate' || this.#dragAxis === 'rz') {
       const from = new Vector3().subVectors(this.#dragStartPoint, this.#dragPlaneOrigin);
       const to = new Vector3().subVectors(point, this.#dragPlaneOrigin);
       from.addScaledVector(this.#dragAxisDir, -from.dot(this.#dragAxisDir));
@@ -417,6 +510,10 @@ export class TransformGizmo {
       if (from.lengthSq() < 1e-10 || to.lengthSq() < 1e-10) return false;
       const angle = Math.atan2(new Vector3().crossVectors(from, to).dot(this.#dragAxisDir), from.dot(to));
       target.quaternion.copy(new Quaternion().setFromAxisAngle(this.#dragAxisDir, angle)).multiply(this.#startQuaternion);
+    } else if (this.#mode === 'translate') {
+      const offset = new Vector3().subVectors(point, this.#dragStartPoint);
+      if (this.#dragAxis === 'xy') target.position.copy(this.#startPosition).add(offset);
+      else target.position.copy(this.#startPosition).addScaledVector(this.#dragAxisDir, offset.dot(this.#dragAxisDir));
     } else if (this.#dragAxis === 'xyz') {
       const startDistance = this.#dragStartPoint.distanceTo(this.#dragPlaneOrigin);
       if (startDistance < 1e-10) return false;
@@ -442,6 +539,7 @@ export class TransformGizmo {
     this.#dragging = false;
     this.#hideHelpers();
     this.#refreshHighlights();
+    this.#rebuildIfStale();
     return this.#dragMoved;
   }
 
@@ -458,6 +556,32 @@ export class TransformGizmo {
       this.onChange?.();
     }
     this.#refreshHighlights();
+    this.#rebuildIfStale();
+  }
+
+  /**
+   * 視点にいちばん近い象限を決め直す(水平の回転を添えた移動のギズモのときだけ。ドラッグ中は固定)。root の向きを決めた後に呼ぶ。
+   * 透視はギズモからカメラへの向き、平行投影は視線の逆向きで見る。
+   */
+  #updateQuadrant(camera: Camera): void {
+    if (!this.buildsMoveWithRotate || this.#dragging) return;
+    camera.updateMatrixWorld();
+    const toCamera = isOrtho(camera) ? new Vector3(0, 0, 1).transformDirection(camera.matrixWorld) : new Vector3().setFromMatrixPosition(camera.matrixWorld).sub(this.root.position);
+    toCamera.applyQuaternion(this.root.quaternion.clone().invert());
+    const next = nearestQuadrant(toCamera, this.#quadrant);
+    if (next !== this.#quadrant) {
+      this.#quadrant = next;
+      this.#applyQuadrant();
+    }
+  }
+
+  /** 象限に合わせて XY 平面のハンドルと円弧(見た目・当たり)を Z 軸まわりに回す(補助線は回さない)。 */
+  #applyQuadrant(): void {
+    const angle = quadrantAngle(this.#quadrant);
+    for (const part of this.#quadrantParts) {
+      part.rotation.set(0, 0, angle);
+      part.updateMatrix();
+    }
   }
 
   #setHovered(axis: GizmoAxis | null): void {
@@ -504,6 +628,9 @@ export class TransformGizmo {
     disposeTree(this.root);
     this.root.clear();
     this.#builtMode = this.#mode;
+    this.#builtMoveWithRotate = this.#mode === 'translate' && this.#moveWithRotate;
+    this.#quadrantParts = [];
+    const withRotate = this.#builtMoveWithRotate;
     const matRed = (): MeshStandardMaterial => createColorMaterial(0xff0000);
     const matGreen = (): MeshStandardMaterial => createColorMaterial(0x00ff00);
     const matBlue = (): MeshStandardMaterial => createColorMaterial(0x0000ff);
@@ -533,6 +660,7 @@ export class TransformGizmo {
           [new Mesh(lineGeometry2(), matBlue()), undefined, [Math.PI / 2, 0, 0]],
         ],
         xy: [[new Mesh(new BoxGeometry(0.35, 0.35, 0.01), createColorMaterial(0x0000ff, 0.5)), [0.25, 0.25, 0]]],
+        ...(withRotate ? moveRotateArcParts() : {}),
       });
       const cone = (): CylinderGeometry => new CylinderGeometry(0.2, 0, 0.6, 4);
       picker = setupGizmo({
@@ -548,9 +676,16 @@ export class TransformGizmo {
           [new Mesh(cone(), createPickerMaterial()), [0, 0, 0.3], [Math.PI / 2, 0, 0]],
           [new Mesh(cone(), createPickerMaterial()), [0, 0, -0.3], [-Math.PI / 2, 0, 0]],
         ],
-        xy: [[new Mesh(new BoxGeometry(0.4, 0.4, 0.01), createPickerMaterial()), [0.3, 0.3, 0]]],
+        // 水平の回転を添えるときは、円弧の当たり(内側 0.62)と重ならないよう見た目と同じ 0.35 角(角は原点から約 0.60)にする。
+        xy: [withRotate ? [new Mesh(new BoxGeometry(0.35, 0.35, 0.01), createPickerMaterial()), [0.25, 0.25, 0]] : [new Mesh(new BoxGeometry(0.4, 0.4, 0.01), createPickerMaterial()), [0.3, 0.3, 0]]],
+        ...(withRotate ? { rz: [[new Mesh(new TorusGeometry(MOVE_ROTATE_ARC_RADIUS, MOVE_ROTATE_ARC_PICKER_TUBE, 4, 12, Math.PI / 2), createPickerMaterial())] as GizmoPart] } : {}),
       });
-      helper = setupGizmo({ ...axisLines(), xy: [[new Mesh(new PlaneGeometry(20, 20, 60, 60), createHelperPlaneMaterial())]] });
+      helper = setupGizmo({
+        ...axisLines(),
+        xy: [[new Mesh(new PlaneGeometry(20, 20, 60, 60), createHelperPlaneMaterial())]],
+        // 回転のモードの Z のリングと同じ補助線(半円)。
+        ...(withRotate ? { rz: [[new Line(new TorusGeometry(0.6, 0.008, 8, 32, Math.PI), createHelperLineMaterial())] as GizmoPart] } : {}),
+      });
     } else if (this.#mode === 'rotate') {
       const ringGeometry = (): TorusGeometry => new TorusGeometry(0.5, 0.02, 16, 64);
       const ringPickerGeometry = (): TorusGeometry => new TorusGeometry(0.5, 0.08, 4, 16);
@@ -629,6 +764,8 @@ export class TransformGizmo {
       this.#handleMaterials.set(axis, list);
     }
     for (const child of helper.children) child.visible = false;
+    if (withRotate) this.#quadrantParts = [...gizmo.children, ...picker.children].filter((c) => c.name === 'xy' || c.name === 'rz');
+    this.#applyQuadrant();
     picker.name = 'picker';
     this.#helperGroup = helper;
     this.#pickerGroup = picker;
@@ -638,7 +775,8 @@ export class TransformGizmo {
 
 /**
  * 試験の口のギズモの点(詳細設計 §62.23): 中心と各軸の先(移動・回転は 0.5、尺度は 0.8)の画面の px。回転は輪の上の 45° の点 rx・ry・rz も返す
- * (x・y・z の点は 2 つの輪の交わりに乗るので掴むとどちらの輪かが定まらない)。axes が null でなければ出していない軸の点を除く。出していなければ空。
+ * (x・y・z の点は 2 つの輪の交わりに乗るので掴むとどちらの輪かが定まらない)。水平の回転を添えた移動は今の象限の xy(面のハンドルの中心)と arc(円弧の真ん中)も返す(§14.14.11)。
+ * axes が null でなければ出していない軸の点を除く。出していなければ空。
  */
 export function gizmoProbeHandles(gizmo: TransformGizmo, px: (p: readonly [number, number, number]) => { x: number; y: number } | null): { name: string; x: number; y: number }[] {
   const handles: { name: string; x: number; y: number }[] = [];
@@ -658,6 +796,14 @@ export function gizmoProbeHandles(gizmo: TransformGizmo, px: (p: readonly [numbe
   if (gizmo.mode === 'rotate') {
     const r = 0.5 * Math.SQRT1_2;
     for (const [name, axis, local] of [['rx', 'x', [0, r, r]], ['ry', 'y', [r, 0, r]], ['rz', 'z', [r, r, 0]]] as const) if (shown(axis)) put(name, local);
+  }
+  if (gizmo.mode === 'translate' && gizmo.buildsMoveWithRotate) {
+    // 水平の回転を添えた移動: 今の象限の XY 平面のハンドルの中心 xy と、円弧の真ん中(矢印の位置)arc。
+    const a = quadrantAngle(gizmo.quadrant);
+    const rot = (x: number, y: number): readonly [number, number, number] => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), 0];
+    const m = MOVE_ROTATE_ARC_RADIUS * Math.SQRT1_2;
+    if (shown('xy')) put('xy', rot(0.25, 0.25));
+    if (shown('rz')) put('arc', rot(m, m));
   }
   return handles;
 }

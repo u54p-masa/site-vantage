@@ -178,6 +178,27 @@ interface ModeShortcut {
               }
             </div>
           </div>
+          <!-- 設定「移動のギズモに水平の回転を出す」が ON のときだけ、移動の欄の下に水平の回転の入力(回転量は回転の欄と同じ値、軸は +Z / −Z だけ。詳細設計 §14.14.11) -->
+          @if (moveWithRotate()) {
+            <div class="row coord-row horizontal-rotate-heading" data-testid="model3d-horizontal-rotate">
+              <span class="coord-label">{{ i18n.t('model3d.ops.horizontalRotate') }}</span>
+            </div>
+            <div class="op-block horizontal-rotate-block">
+              <div class="op-input">
+                <label for="sv-m3d-hrotate-amount">{{ i18n.t('model3d.ops.rotateStep') }}</label>
+                <input id="sv-m3d-hrotate-amount" type="number" min="0.1" step="1" data-testid="model3d-hrotate-step" [value]="scene.rotateStepDeg()" (change)="setRotateStep($event)" />
+                <div class="amount-presets">
+                  @for (preset of rotatePresets; track preset) {
+                    <button type="button" data-testid="model3d-hrotate-preset" [class.active]="scene.rotateStepDeg() === preset" (click)="scene.rotateStepDeg.set(preset)">{{ preset.toFixed(1) }}</button>
+                  }
+                </div>
+              </div>
+              <div class="axis-grid axis-grid-single" [title]="editReason() ?? ''">
+                <button type="button" class="axis-btn axis-z" data-testid="model3d-hrotate-z-plus" [attr.aria-disabled]="!canEdit() || null" (click)="rotate('z', 1)">+Z</button>
+                <button type="button" class="axis-btn axis-z" data-testid="model3d-hrotate-z-minus" [attr.aria-disabled]="!canEdit() || null" (click)="rotate('z', -1)">-Z</button>
+              </div>
+            </div>
+          }
         }
         @case ('rotate') {
           <div class="op-block">
@@ -409,6 +430,8 @@ interface ModeShortcut {
     .amount-presets button:active { transform: scale(0.92); }
     .amount-presets button.active { background: var(--accent-emphasis); border-color: var(--accent-emphasis); color: #fff; }
     .axis-grid { flex: 1; min-width: 0; align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(32px, 1fr)); grid-template-rows: repeat(2, 1fr); gap: 4px; }
+    /* 水平の回転の +Z / −Z は 1 列(mmview2 の .axis-grid.axis-grid-single の写し) */
+    .axis-grid.axis-grid-single { grid-template-columns: minmax(32px, 1fr); }
     .scale-block { flex-direction: column; align-items: stretch; gap: 6px; }
     .scale-row { display: flex; align-items: center; gap: 6px; }
     .factor-row { align-items: stretch; }
@@ -523,6 +546,8 @@ export class Model3dOpsPanel {
   protected readonly writable = computed(() => (this.#storage.status()?.placementsWritable ?? false) && this.row().writable);
   protected readonly movable = computed(() => isUrdfMovableModel(attrMap(this.row())));
   protected readonly simultaneous = computed(() => this.#settings.settings().model3d.simultaneous);
+  /** 移動のギズモに水平の回転を出す設定(移動の欄の下に水平の回転の入力を出す)。 */
+  protected readonly moveWithRotate = computed(() => this.#settings.settings().model3d.gizmoMoveWithRotate);
   /** ショートカット・座標系・モードごとの入力を描くか(MM `canEdit() || canMoveRotate()`: 変形できる、または同時変形で動かせる行がある)。 */
   protected readonly showOps = computed(() => this.canEdit() || (this.simultaneous() && this.multiCount() > 0));
   /** 「干渉チェック」を選べるか(MM `ModelCollisionModeOps.canToggle`: 判定の実行中でない ∧ 同時変形が OFF ∧ 選んでいるモデルを変形できる)。 */

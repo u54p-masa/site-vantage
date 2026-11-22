@@ -432,9 +432,9 @@ describe('キャッシュの上限(詳細設計 §8.3)', () => {
 describe('3D モデルの設定と保存先の項目', () => {
   const D = DEFAULT_MODEL3D_SETTINGS;
 
-  it('UT-1275 a. model3d なしは既定(自動プレビュー ON・枠を表示・同時変形 OFF・大きいアイコン)', () => {
+  it('UT-1275 a. model3d なしは既定(自動プレビュー ON・枠を表示・同時変形 OFF・大きいアイコン・移動のギズモに水平の回転 ON)', () => {
     const s = new SettingsStore(withFile({ version: 1 }));
-    expect(s.settings.model3d).toEqual({ autoPreview: true, selectionBox: { visible: true, color: '#1a73e8', opacity: 0.5 }, simultaneous: false, libraryView: 'icon-l' });
+    expect(s.settings.model3d).toEqual({ autoPreview: true, selectionBox: { visible: true, color: '#1a73e8', opacity: 0.5 }, simultaneous: false, libraryView: 'icon-l', gizmoMoveWithRotate: true });
     expect(s.loadFailed).toBe(false);
     expect(SETTINGS_VERSION).toBe(1);
   });
@@ -443,20 +443,21 @@ describe('3D モデルの設定と保存先の項目', () => {
     ['autoPreview が文字列', { autoPreview: 'yes' }, 'autoPreview'],
     ['simultaneous が数値', { simultaneous: 1 }, 'simultaneous'],
     ['libraryView が知らない表示形式', { libraryView: 'huge' }, 'libraryView'],
+    ['gizmoMoveWithRotate が文字列', { gizmoMoveWithRotate: 'on' }, 'gizmoMoveWithRotate'],
     ['selectionBox.visible が文字列', { selectionBox: { visible: 'no' } }, 'selectionBox.visible'],
     ['selectionBox.color が名前', { selectionBox: { color: 'blue' } }, 'selectionBox.color'],
     ['透明度 −0.1', { selectionBox: { opacity: -0.1 } }, 'selectionBox.opacity'],
     ['透明度 1.1', { selectionBox: { opacity: 1.1 } }, 'selectionBox.opacity'],
   ] as const)('UT-1275 b. %s はその項目だけ既定で loadFailed 偽', (_label, bad, key) => {
-    const good = { autoPreview: false, selectionBox: { visible: false, color: '#FF0000', opacity: 0.25 }, simultaneous: true, libraryView: 'list' };
+    const good = { autoPreview: false, selectionBox: { visible: false, color: '#FF0000', opacity: 0.25 }, simultaneous: true, libraryView: 'list', gizmoMoveWithRotate: false };
     const value = { ...good, ...bad, selectionBox: { ...good.selectionBox, ...('selectionBox' in bad ? bad.selectionBox : {}) } };
     const s = new SettingsStore(withFile({ version: 1, model3d: value }));
     expect(s.loadFailed).toBe(false);
-    const expected = { autoPreview: false, selectionBox: { visible: false, color: '#ff0000', opacity: 0.25 }, simultaneous: true, libraryView: 'list' } as Record<string, unknown> & { selectionBox: Record<string, unknown> };
+    const expected = { autoPreview: false, selectionBox: { visible: false, color: '#ff0000', opacity: 0.25 }, simultaneous: true, libraryView: 'list', gizmoMoveWithRotate: false } as Record<string, unknown> & { selectionBox: Record<string, unknown> };
     if (key.startsWith('selectionBox.')) {
       const k = key.slice('selectionBox.'.length) as keyof typeof D.selectionBox;
       expected.selectionBox[k] = D.selectionBox[k];
-    } else expected[key] = D[key as 'autoPreview' | 'simultaneous' | 'libraryView'];
+    } else expected[key] = D[key as 'autoPreview' | 'simultaneous' | 'libraryView' | 'gizmoMoveWithRotate'];
     expect(s.settings.model3d).toEqual(expected);
     // 他の設定の項目は既定のまま。
     expect(s.settings.pointSize).toBe(DEFAULT_SETTINGS.pointSize);
@@ -483,6 +484,7 @@ describe('3D モデルの設定と保存先の項目', () => {
       { libraryView: 'huge' },
       { autoPreview: 1 },
       { simultaneous: 'x' },
+      { gizmoMoveWithRotate: 1 },
       { unknown: true },
       null,
     ]) {
@@ -493,8 +495,8 @@ describe('3D モデルの設定と保存先の項目', () => {
     expect(r.value.settings.model3d).toEqual({ ...D, selectionBox: { visible: true, color: '#abcdef', opacity: 1 }, libraryView: 'icon-s' });
     expect(fileOf(d)['model3d']).toEqual(r.value.settings.model3d);
     expect(fileOf(d)['version']).toBe(1);
-    const again = (await call(CHANNELS.settingsUpdate, { model3d: { autoPreview: false, simultaneous: true, selectionBox: { visible: false, opacity: 0 } } })) as { ok: true; value: { settings: { model3d: unknown } } };
-    expect(again.value.settings.model3d).toEqual({ autoPreview: false, selectionBox: { visible: false, color: '#abcdef', opacity: 0 }, simultaneous: true, libraryView: 'icon-s' });
+    const again = (await call(CHANNELS.settingsUpdate, { model3d: { autoPreview: false, simultaneous: true, gizmoMoveWithRotate: false, selectionBox: { visible: false, opacity: 0 } } })) as { ok: true; value: { settings: { model3d: unknown } } };
+    expect(again.value.settings.model3d).toEqual({ autoPreview: false, selectionBox: { visible: false, color: '#abcdef', opacity: 0 }, simultaneous: true, libraryView: 'icon-s', gizmoMoveWithRotate: false });
   });
 
   it('UT-1276 settings.json の storage は形を見ずに持って書き戻し、レンダラへ出さず更新で受けない', async () => {
