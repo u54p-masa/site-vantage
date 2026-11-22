@@ -2826,6 +2826,10 @@
     "removeTitle": "「{name}」を削除",
     "removeBody": "中のフォルダ {folders} 件とアイテム {items} 件もツリーから外します。アイテムの実体は消しません。",
     "removeConfirm": "削除",
+    "showAll": "すべて表示",
+    "hideAll": "すべて非表示",
+    "bulkProgress": "まとめて切り替えています({n} / {total})",
+    "bulkFailed": "{n} 件のアイテムを切り替えられませんでした",
     "cmd": {
       "addFolder": "フォルダを作る",
       "addItems": "アイテムを足す",
@@ -2842,7 +2846,9 @@
     "op": {
       "show": "表示",
       "jump": "ジャンプ",
-      "restore": "再現"
+      "restore": "再現",
+      "hidePin": "ピンを隠す",
+      "showPin": "ピンを表示"
     },
     "kind": {
       "poi": "POI",

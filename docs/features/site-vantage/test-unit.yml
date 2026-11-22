@@ -234,6 +234,7 @@ meta:
     - test-unit/project-explorer.yml    # プロジェクトエクスプローラー: 文書の検証とツリーの純関数・main の保存と口・ProjectService と配線・各機能の created・区画の原文と辞書(帯は UT-6900〜UT-6949・UT-8650〜UT-8669)
     - test-unit/project-explorer-pick.yml  # プロジェクトエクスプローラーの画面から拾う(帯は UT-8731〜UT-8737)
     - test-unit/project-explorer-row-actions.yml  # プロジェクトエクスプローラーの行の操作と「⋮」のメニューの絵(帯は UT-8911〜UT-8940。UT-8925 以降は予備)
+    - test-unit/project-explorer-bulk.yml  # プロジェクトエクスプローラーのすべて表示 / すべて非表示と POI のピン(帯は UT-9001〜UT-9030。UT-9017 以降は予備)
     - test-unit/model3d-floating.yml    # 3D モデルの操作パネルの切り離し: 窓の位置の純関数・設定の panels.model3d・宿と窓の原文と辞書(帯は UT-6950〜UT-6999)
     - test-unit/model-physics.yml      # 3D モデルの簡易物理: 設定と鍵・索引の純関数と worker・実行・キャッシュと main の置き場と IPC・形・高さマップ・面の向き・当たり(帯は UT-7000〜UT-7099 を model-physics.yml〜model-physics-4.yml の 4 パーツで分け、続きの帯 UT-7700〜UT-7749 は model-physics-5.yml。このパーツは UT-7000〜UT-7024)
     - test-unit/model-physics-2.yml    # 3D モデルの簡易物理の続き: 落とす・滑る・状態のサービス・設定の保存・層の上掛けと接触点・コントローラ・区画の原文と辞書・mesh-voxel・CropService.settled(UT-7025〜UT-7060)

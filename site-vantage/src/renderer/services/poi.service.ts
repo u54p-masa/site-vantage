@@ -75,6 +75,8 @@ export class PoiService {
   #advanceListener: () => void = () => undefined;
   readonly filter = signal('');
   readonly selectedId = signal<number | null>(null);
+  /** 利用者が隠した POI の ID(プロジェクトエクスプローラーのピンの表示。描画だけを変え、サイトの切り替えで空に戻す。詳細設計 §63.5.4)。 */
+  readonly hiddenIds = signal<ReadonlySet<number>>(new Set());
   readonly hoverId = signal<number | null>(null);
   /** 選んだ POI の位置(フロアマップが描く。詳細設計 §21.4.7)。 */
   readonly selectedLocation = computed(() => {
@@ -88,10 +90,11 @@ export class PoiService {
   readonly shownPois = computed<readonly MapPoiSource[]>(() => {
     const list = this.#list();
     const shown = this.#shown();
+    const hidden = this.hiddenIds();
     const urls = this.iconUrls();
     if (list === null) return [];
     return list.pois
-      .filter((poi) => shown(poi) && !isUnregistered(poi.location))
+      .filter((poi) => shown(poi) && !hidden.has(poi.id) && !isUnregistered(poi.location))
       .map((poi) => ({ id: poi.id, location: poi.location, importance: poi.importance, iconId: chooseIcon(iconCandidates(poi, typeOf(list, poi)), (i) => urls.has(i)) }));
   });
   readonly rows = computed<readonly PoiRow[]>(() => {
@@ -161,6 +164,14 @@ export class PoiService {
     this.#syncView();
   }
 
+  /** 利用者が隠した POI の集合を置き換える(表示の木の判定と重ね、どちらか一方でも隠していれば印を描かない)。中身が同じなら何もしない。 */
+  setHidden(ids: ReadonlySet<number>): void {
+    const cur = this.hiddenIds();
+    if (cur.size === ids.size && [...ids].every((id) => cur.has(id))) return;
+    this.hiddenIds.set(new Set(ids));
+    this.#syncView();
+  }
+
   /** 世代が進んだときの聞き手を置く(POIツール。詳細設計 §26.5)。 */
   setAdvanceListener(listener: () => void): void {
     this.#advanceListener = listener;
@@ -174,6 +185,7 @@ export class PoiService {
     this.selectedId.set(null);
     this.hoverId.set(null);
     this.filter.set('');
+    this.hiddenIds.set(new Set());
     for (const image of this.#images.values()) this.#deps.releaseIcon(image);
     this.#images.clear();
     this.#failed.clear();
@@ -308,10 +320,11 @@ export class PoiService {
     const list = this.#list();
     // 呼び手の反応の文脈に判定を結び付けない。
     const shown = untracked(() => this.#shown());
+    const hidden = untracked(() => this.hiddenIds());
     view.setPois(
       list === null
         ? []
-        : list.pois.filter((poi) => shown(poi)).map((poi) => ({ id: poi.id, location: poi.location, importance: poi.importance, occlude: poi.visibilityCheck === true, iconId: chooseIcon(iconCandidates(poi, typeOf(list, poi)), (i) => this.#images.has(i)) })),
+        : list.pois.filter((poi) => shown(poi) && !hidden.has(poi.id)).map((poi) => ({ id: poi.id, location: poi.location, importance: poi.importance, occlude: poi.visibilityCheck === true, iconId: chooseIcon(iconCandidates(poi, typeOf(list, poi)), (i) => this.#images.has(i)) })),
     );
     this.#syncState();
   }

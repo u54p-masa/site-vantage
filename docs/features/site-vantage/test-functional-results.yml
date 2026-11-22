@@ -10,11 +10,11 @@ meta:
   last_run:
     date: '2026-11-22'
     by: "機能試験実行者(Claude Opus 5.5)"
-    task: "../../tasks/done/20261115-site-vantage-project-explorer-row-actions.md"
-    environment: "プロジェクトエクスプローラーの行の操作の 3 件(新設 FT-4925〜FT-4927)と、メニューの描き方を変えたので確かめに流した e2e/project-explorer.spec.ts(FT-4500〜FT-4505)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/project-explorer-row-actions.spec.ts e2e/project-explorer.spec.ts(worktree、ローカルの Electron + 偽 IVION の Alpha 現場・Measure 棟)"
-    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は DOM の属性と口 model3d・measure・hide-volume のセッション)"
-    summary: {pass: 8, fail: 1, blocked: 0}   # FT-4925〜FT-4927 と FT-4500〜FT-4504 が pass(FT-4927 は spec の押せないボタンの押し方を直した流し直しで pass)。FT-4505 は判定の補助の古さで fail(共通原因の末尾)
-    not_executed: "対象外: 今回の 9 件以外のすべて(全件の回帰は行わない方針。結果は各エントリの日付を参照)。blocked は無し。"
+    task: "../../tasks/done/20261115-site-vantage-project-explorer-show-hide-all.md"
+    environment: "プロジェクトエクスプローラーのすべて表示 / すべて非表示と POI のピンの 3 件(新設 FT-4955〜FT-4957)と、「⋮」の並びを変えたので確かめに流した e2e/project-explorer-row-actions.spec.ts(FT-4925〜FT-4927)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/project-explorer-show-hide-all.spec.ts、続けて e2e/project-explorer-row-actions.spec.ts(worktree、ローカルの Electron + 偽 IVION の Alpha 現場・Measure 棟)"
+    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は DOM の属性と口 model3d・measure・poiMarkers・hide-volume のセッション)"
+    summary: {pass: 6, fail: 0, blocked: 0}   # FT-4955〜FT-4957 と FT-4925〜FT-4927 がすべて 1 回目で pass
+    not_executed: "対象外: 今回の 6 件以外のすべて(全件の回帰は行わない方針。結果は各エントリの日付を参照)。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -548,9 +548,12 @@ results:
   FT-4876: {status: pass, date: '2026-11-22', note: "e2e/view-preset.spec.ts で pass(FT-4875 と同じ本)。視点 ±0.01 とクロップの箱が戻り restored。"}
   FT-4877: {status: pass, date: '2026-11-22', note: "e2e/view-preset.spec.ts で pass(Alpha 現場)。spec の内訳の比べ方を innerText に直した 2 回目。"}
   FT-4878: {status: pass, date: '2026-11-22', note: "e2e/view-preset.spec.ts で pass(地図棟)。パノラマの look が同じ(yaw 90・pitch −45・fov 60)、プロジェクトのアイテムの再現も戻る。"}
-  FT-4925: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Alpha 現場)。並び visible・lock・jump、目の aria-pressed の切り替えと口 M の visible、ロックの切り替えと一覧の aria-label、ジャンプで選択、メニューの絵と外すの赤、属性編集のダイアログ"}
-  FT-4926: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Alpha 現場)。計測の目と measure-visible が連動、ジャンプで選ばない、プロジェクトのメニューの絵と削除の赤、ビュープリセットの編集で右パネルに編集パネル(data-kind edit)"}
-  FT-4927: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Measure 棟)。除去・形状が一覧と連動、「⋮」の編集でスペースクリアの区画と edit のセッション、直している間は aria-disabled。1 回目は spec が aria-disabled のボタンを click で押して時間切れ(spec を dispatchEvent に直して流し直し)"}
+  FT-4925: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Alpha 現場)。並び visible・lock・jump、目の aria-pressed の切り替えと口 M の visible、ロックの切り替えと一覧の aria-label、ジャンプで選択、メニューの絵と外すの赤、属性編集のダイアログ。20261115-site-vantage-project-explorer-show-hide-all の回でも確かめに流して pass(メニューの並びに項目を足したため)"}
+  FT-4926: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Alpha 現場)。計測の目と measure-visible が連動、ジャンプで選ばない、プロジェクトのメニューの絵と削除の赤、ビュープリセットの編集で右パネルに編集パネル(data-kind edit)。20261115-site-vantage-project-explorer-show-hide-all の回でも確かめに流して pass(メニューの並びに項目を足したため)"}
+  FT-4927: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Measure 棟)。除去・形状が一覧と連動、「⋮」の編集でスペースクリアの区画と edit のセッション、直している間は aria-disabled。1 回目は spec が aria-disabled のボタンを click で押して時間切れ(spec を dispatchEvent に直して流し直し)。20261115-site-vantage-project-explorer-show-hide-all の回でも確かめに流して pass(メニューの並びに項目を足したため)"}
   FT-4915: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass(ドールハウス棟・鳥瞰)。緑の壁の q (50, 63.85, 1.65) を右クリックの「スペースクリアを追加」で origin が q・向き [90, 0, 90]・局所 B・mode shape、boxCenter (50.5, 63.85, 1.65)(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   FT-4916: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass(ドールハウス棟)。赤の壁の q1 (62, 63.85, 1.65) を「追加」の後に左クリックで向き [90, 0, −90]・boxCenter (61.5, 63.85, 1.65)。床 (55.9, 63.9, 0) は向き [0, 0, 0]・boxCenter が q2 + (0, 0, 0.5)(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   FT-4917: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass。置く前・置いた後の hide-volume-guide が機能設計 §62.4.2 の 2 文と一致(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  FT-4955: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-show-hide-all.spec.ts で pass(Alpha 現場)。すべて非表示で 3D モデル・計測・POI 502 のピンが隠れ、すべて表示で戻り、知らせは終わると消え、行は選ばれない"}
+  FT-4956: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-show-hide-all.spec.ts で pass(Alpha 現場)。POI の行の目で 502 だけが隠れて 501 は残り、行は選ばれない。隠したまま外すとピンが戻る"}
+  FT-4957: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-show-hide-all.spec.ts で pass(Measure 棟)。フォルダの「⋮」の並び(showAll・hideAll が down と remove のあいだ、絵あり、赤は remove だけ)と、除去の入切がスペースクリアの一覧と連動、形状の表示は変わらない"}

@@ -9,6 +9,7 @@ import { type TreeRow, subtree } from '../../shared/project-tree.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { Model3dSceneService } from '../services/model3d-scene.service.ts';
 import { ProjectService } from '../services/project.service.ts';
+import type { BulkDirection, BulkNotice } from '../services/project-bulk.ts';
 import { type ProjectMenuEntry, type ProjectMenuId, type ProjectRowOp, isRowDblclickIgnored, itemMenuEntries, nodeMenuEntries } from '../services/project-row-ops.ts';
 import { SiteService } from '../services/site.service.ts';
 import { ConfirmRequests } from './confirm-dialog.ts';
@@ -64,6 +65,13 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
               }
             </select>
             @if (projects.selectedProject(); as p) {
+              <!-- すべて表示 / すべて非表示(選んだプロジェクトの下すべて。実行中は押せない。機能設計 §63.3.5) -->
+              <button type="button" class="op" data-testid="project-show-all" [attr.aria-disabled]="projects.bulkRunning() || null" [title]="i18n.t('project.showAll')" [attr.aria-label]="i18n.t('project.showAll')" (click)="runBulk(p.id, 'show')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false">@for (d of icons.eye; track $index) {<path [attr.d]="d" />}</svg>
+              </button>
+              <button type="button" class="op" data-testid="project-hide-all" [attr.aria-disabled]="projects.bulkRunning() || null" [title]="i18n.t('project.hideAll')" [attr.aria-label]="i18n.t('project.hideAll')" (click)="runBulk(p.id, 'hide')">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false">@for (d of icons.eyeOff; track $index) {<path [attr.d]="d" />}</svg>
+              </button>
               <button type="button" class="more" data-testid="project-menu" [title]="i18n.t('project.menu')" [attr.aria-label]="i18n.t('project.menu')" (pointerdown)="$event.stopPropagation()" (click)="toggleMenu($event, { id: p.id, kind: 'project' })">⋮</button>
             }
           </div>
@@ -82,6 +90,13 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
           <div class="note" data-testid="project-intaken">
             <span class="path">{{ i18n.t('project.intaken', { name: last.name }) }}</span>
             <button type="button" class="btn btn-sm" data-testid="project-intake-undo" (click)="projects.undoIntake()">{{ i18n.t('project.undo') }}</button>
+          </div>
+        }
+        @if (projects.bulkNotice(); as b) {
+          <!-- まとめての切り替えの知らせ(処理中・失敗・上限。2 つ目があれば続ける。機能設計 §63.3.5) -->
+          <div class="note warn" role="status" data-testid="project-bulk-notice">
+            <span class="path" [title]="bulkText(b)">{{ bulkText(b) }}</span>
+            <button type="button" class="icon-btn" (click)="projects.bulkNotice.set(null)">×</button>
           </div>
         }
         @if (projects.already(); as a) {
@@ -254,7 +269,7 @@ export class ProjectExplorer {
       if (item === undefined) return [];
       return itemMenuEntries(this.projects.menuHead(item), { rename: item.kind === 'viewpoint', up: this.projects.canMove(m.id, -1), down: this.projects.canMove(m.id, 1) });
     }
-    return nodeMenuEntries(m.kind, { addFolder: this.projects.canAddFolder(m.id), addView: this.canAddView(), up: this.projects.canMove(m.id, -1), down: this.projects.canMove(m.id, 1) });
+    return nodeMenuEntries(m.kind, { addFolder: this.projects.canAddFolder(m.id), addView: this.canAddView(), up: this.projects.canMove(m.id, -1), down: this.projects.canMove(m.id, 1), bulk: !this.projects.bulkRunning() });
   });
   readonly #injector = inject(Injector);
   /** ツリーの箱(スクロールする要素)。行が 1 つ以上ある間だけ在る。 */
@@ -313,6 +328,17 @@ export class ProjectExplorer {
     this.nameDialog.set(null);
     // 拾うモードは Esc で抜ける。文字の入力欄にフォーカスがあるときは抜けない(機能設計 §63.6.1)。
     if (this.projects.picking() && !isTextEntry(e?.target ?? null)) this.projects.setPicking(false);
+  }
+
+  /** すべて表示 / すべて非表示(実行中は捨てる。機能設計 §63.3.5)。 */
+  protected runBulk(nodeId: string, direction: BulkDirection): void {
+    if (!this.projects.bulkRunning()) void this.projects.runBulk(nodeId, direction);
+  }
+
+  /** まとめての切り替えの知らせの文(2 つ目があれば空白を挟んで続ける)。 */
+  protected bulkText(b: BulkNotice): string {
+    const head = this.i18n.t(b.key, b.params);
+    return b.next === undefined ? head : `${head} ${this.bulkText(b.next)}`;
   }
 
   /** 行のボタンの押下(押せないボタンは捨てる)。 */
@@ -391,6 +417,10 @@ export class ProjectExplorer {
       case 'up':
       case 'down':
         this.projects.move(m.id, cmd === 'up' ? -1 : 1);
+        return;
+      case 'showAll':
+      case 'hideAll':
+        this.runBulk(m.id, cmd === 'showAll' ? 'show' : 'hide');
         return;
       case 'unlink':
         this.projects.removeItem(m.id);

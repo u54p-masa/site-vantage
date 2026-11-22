@@ -51,7 +51,7 @@ updated: 2026-11-15
 | [`test-functional/hide-volume-6.yml`](test-functional/hide-volume-6.yml) | スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手と、作成・編集中の点群の見せ方(主なケース) | FT-4844〜FT-4852 |
 | [`test-functional/hide-volume-7.yml`](test-functional/hide-volume-7.yml) | スペースクリアを追加で置く向き(押した面の法線で水平か垂直)と案内文(主なケース) | FT-4915〜FT-4924 |
 | [`test-functional/model3d-gizmo-rotate.yml`](test-functional/model3d-gizmo-rotate.yml) | 移動のギズモに添える水平の回転(3D モデルとスペースクリア。主なケース) | FT-4853〜FT-4854 |
-| [`test-functional/project-explorer.yml`](test-functional/project-explorer.yml) | プロジェクトエクスプローラー(正常系の基本・画面から拾う・行の操作) | FT-4500〜FT-4509・FT-4865〜FT-4866・FT-4925〜FT-4927 |
+| [`test-functional/project-explorer.yml`](test-functional/project-explorer.yml) | プロジェクトエクスプローラー(正常系の基本・画面から拾う・行の操作・すべて表示 / すべて非表示) | FT-4500〜FT-4509・FT-4865〜FT-4866・FT-4925〜FT-4927・FT-4955〜FT-4957 |
 | [`test-functional/cad-convert.yml`](test-functional/cad-convert.yml) | CAD 変換の部品: 導入・点検・中止・取り除き、ネイティブと wasm の変換、変換結果の再利用、配置 1 回 1 変換、モーダルの上の札の中止、属性編集のプレビュー、部品の木の節名、閉じるときの子の停止(主なケース) | FT-4712〜FT-4725 |
 | [`test-functional/model-physics-mode.yml`](test-functional/model-physics-mode.yml) | 簡易物理の索引の方式(代表点・ビットマップ)の切替、ビットマップでの止まる・置く・滑る・乗り越える(正常系の主なケース)、タイル単位の構築とキャッシュの塊の読み書き | FT-4781〜FT-4794 |
 | [`test-functional/model-physics-support.yml`](test-functional/model-physics-support.yml) | 簡易物理の支持面の走査(箱の底面まで落ちない・柱の数の下限)、足元の点を数えない置き方と接地の控え、当たったまま始まるドラッグ、離した後の箱の縁の判定(主なケース) | FT-4795〜FT-4799・FT-4840〜FT-4843・FT-4886 |

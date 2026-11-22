@@ -2,7 +2,7 @@
 
 ## 63. プロジェクトエクスプローラー
 
-機能設計は functional-design.md §63。移植元は mmview2 の `ng-apps/projects/mmview2/src/app/features/project-explorer/` で、写すのはツリーの組み立て(`project-explorer-tree.ts` の考え方)、同じアイテムは 1 か所だけの規則(`itemKey`)、3D モデルの選択との連動と見せる要求の通し番号(`project-explorer-model-selection.service.ts`・`revealSerial`)、画面から拾うの形のクリックの受け手(`CadSceneService.registerPickClickReceiver`・`project-explorer-pin-click.service.ts`)、高さの変化での入れ直しと字下げの空き要素(`project-explorer-panel.ts`)、行の操作と「⋮」の並びの純関数とメニューの絵(`project-explorer-row-ops.ts`・`project-explorer-icons.ts`)。IVION の POI の customData・ゲート・ポート・SDK の口は写さない(機能設計 §63.10)。
+機能設計は functional-design.md §63。移植元は mmview2 の `ng-apps/projects/mmview2/src/app/features/project-explorer/` で、写すのはツリーの組み立て(`project-explorer-tree.ts` の考え方)、同じアイテムは 1 か所だけの規則(`itemKey`)、3D モデルの選択との連動と見せる要求の通し番号(`project-explorer-model-selection.service.ts`・`revealSerial`)、画面から拾うの形のクリックの受け手(`CadSceneService.registerPickClickReceiver`・`project-explorer-pin-click.service.ts`)、高さの変化での入れ直しと字下げの空き要素(`project-explorer-panel.ts`)、行の操作と「⋮」の並びの純関数とメニューの絵(`project-explorer-row-ops.ts`・`project-explorer-icons.ts`)、まとめての表示の切り替えの純関数(`project-explorer-bulk-visibility.ts`)。IVION の POI の customData・ゲート・ポート・SDK の口は写さない(機能設計 §63.10)。
 
 ### 63.1. ファイル構成
 
@@ -21,6 +21,8 @@
 | `src/renderer/services/project.service.ts` | 新規 | `ProjectService`(§63.5)。選んだ行と 3D モデルの選択の連動と見せる要求の通し番号(§63.5.1)、拾うモード(§63.5.2)もここに持つ |
 | `src/renderer/services/project-ports.ts` | 新規 | 他の機能のサービスから `ProjectSources`・`ProjectActions` を組む関数(§63.6)。3D モデルの選択を読む口と選ぶ口、行の操作の口 `projectRowPort` もここで組む |
 | `src/renderer/services/project-row-ops.ts` | 新規 | 行の操作のボタンと「⋮」のメニューの並びの純関数と型(§63.5.3) |
+| `src/renderer/services/project-bulk.ts` | 新規 | まとめての表示の切り替えと隠した POI の純関数(§63.5.4) |
+| `src/renderer/services/poi.service.ts` | 変更 | 利用者が隠した POI の集合 `hiddenIds`・`setHidden`(§63.5.4) |
 | `src/renderer/services/site.service.ts` | 変更 | `attachView` で受けた controller の視点の口 `lookPort`(§63.6) |
 | `src/renderer/services/measure.service.ts` | 変更 | `created`(`add` で置き終えた計測)と `loaded`(列を読み終えた) |
 | `src/renderer/services/placement-catalog.service.ts` | 変更 | `created`(`place` で置いた配置) |
@@ -41,6 +43,7 @@
 | `e2e/project-explorer.spec.ts` | 新規 | 正常系の E2E(FT-4500〜FT-4504) |
 | `e2e/project-explorer-pick.spec.ts` | 新規 | 画面から拾うの E2E(FT-4865・FT-4866) |
 | `e2e/project-explorer-row-actions.spec.ts` | 新規 | 行の操作と「⋮」のメニューの絵の E2E(FT-4925〜FT-4927) |
+| `e2e/project-explorer-show-hide-all.spec.ts` | 新規 | すべて表示 / すべて非表示と POI のピンの E2E(FT-4955〜FT-4957) |
 | `e2e/support/app.ts` | 変更 | 左パネルの節の名前に `project` |
 | `test/main/backend-harness.ts` | 変更 | `makeBackend` の `projects` の依存 |
 
@@ -93,6 +96,7 @@ export interface ProjectDoc { readonly nodes: readonly ProjectNode[]; readonly i
 | `depthOf(doc, nodeId)` | プロジェクトを 1 とする深さ |
 | `nodePath(doc, nodeId)` | プロジェクトからそのノードまでの名前の列 |
 | `subtree(doc, nodeId)` | そのノードと下のノードの ID の集合と、その中のアイテムの数 |
+| `subtreeItems(doc, nodeId)` | そのノードの下(深さを問わない)のアイテムを、展開によらず `treeRows` と同じ順(各ノードの直下はフォルダの下を先、アイテムを後)で。無いノードは空 |
 | `defaultName(base, count)` | `<base> <count + 1>`(100 字で切る) |
 | `addNode(doc, node)` | 親が無い・17 段目・件数の上限なら `err('invalidArgument')`。プロジェクトを足したらそれを選ぶ。親のフォルダを展開する |
 | `renameNode(doc, id, name)`・`renameItem(doc, id, name)` | 名前を替える(空・100 字超は替えない) |
@@ -126,7 +130,7 @@ export interface ProjectServiceDeps {
 - 状態: `doc`(null は開いていない・読み込み中)、`state`(`closed`・`loading`・`ready`)、`selectedRow`(行の ID。ノードかアイテムの ID)、`revealSerial`(見せる要求の通し番号。§63.5.1)、`lastIntake`(`{ itemId, name }`)、`picking`(拾うモード。§63.5.2)。計算: `projects`・`selectedProject`・`rows`(`treeRows`)・`intakePath`。
 - `siteChanged(handle, siteId)`: 世代を進めて写しと控えを捨て、`projectGet` を読む。違う世代の応答は捨てる。`loadFailed` なら `notice.projectLoadFailed`。関連プロジェクトから開いた先のサイトなら、読んだ後にそのプロジェクトを選ぶ(無ければ `notice.projectRelatedMissing`)。
 - 書き: 文書を替える操作はどれも写しを先に替えてから `#save()`。送っている間は最新の文書だけを控えて応答の後に送る。失敗は `notice.projectSaveFailed`(`app:` の対象)、成功で消す。`aborted` は知らせない。
-- 操作: `createProject(name)`・`createFolder(parentId, name)`・`rename(id, name)`・`removeNode(id)`・`removeItem(id)`・`move(id, dir)`・`setIntake(id)`・`selectProject(id)`・`toggle(id)`・`select(rowId)`(行のクリック。§63.5.1)・`addRefs(nodeId, kind, refs)`・`addViewpoint(nodeId)`・`addRelated(nodeId, link, name)`・`undoIntake()`・`open(itemId)`・`setPicking(on)`・`pickClick(kind, ref)`(§63.5.2)・`rowState(item)`・`rowOps(item)`・`menuHead(item)`・`runOp(item, op)`(§63.5.3)。`addRefs` の戻りは足した数と、入らなかった最初の 1 件の道筋(区画が「すでに入っています」を出す)。
+- 操作: `createProject(name)`・`createFolder(parentId, name)`・`rename(id, name)`・`removeNode(id)`・`removeItem(id)`・`move(id, dir)`・`setIntake(id)`・`selectProject(id)`・`toggle(id)`・`select(rowId)`(行のクリック。§63.5.1)・`addRefs(nodeId, kind, refs)`・`addViewpoint(nodeId)`・`addRelated(nodeId, link, name)`・`undoIntake()`・`open(itemId)`・`setPicking(on)`・`pickClick(kind, ref)`(§63.5.2)・`rowState(item)`・`rowOps(item)`・`menuHead(item)`・`runOp(item, op)`(§63.5.3)・`runBulk(nodeId, direction)`(§63.5.4)。`addRefs` の戻りは足した数と、入らなかった最初の 1 件の道筋(区画が「すでに入っています」を出す)。
 - `notifyCreated(kind, ref, name)`: 取り込み先があり、その鍵がどこにも無ければ取り込み先へ足して `lastIntake` を置く。各機能の `created`(スペースクリアの `HideVolumeService.created` を含む。§62.7)が呼ぶ。
 - `poisChanged(pois)`: POI の一覧(ID とタイトル)の写し。世代の最初の一覧は基準にするだけ、以後は基準に無い ID を `notifyCreated('poi', …)` に回して基準を替える。
 - 名前の表示 `displayName(item)`: `sources.nameOf(kind, ref)` があればそれ、無ければ控えた名前。参照切れ `isBroken(item)`: `sources.known(kind)` が null でなく、その中に `ref` が無い。
@@ -183,19 +187,20 @@ export type ProjectRowState =
   | { kind: 'model3d'; visible: boolean; locked: boolean; writable: boolean; blocked: boolean; canWrite: boolean }
   | { kind: 'hideVolume'; enabled: boolean; outlined: boolean; editing: boolean; canStart: boolean }
   | { kind: 'viewPreset'; saving: boolean }
-  | { kind: 'measure'; visible: boolean };
-export type ProjectOpId = 'visible' | 'lock' | 'jump' | 'hide' | 'outline' | 'restore' | 'edit';
+  | { kind: 'measure'; visible: boolean }
+  | { kind: 'poi'; shown: boolean };
+export type ProjectOpId = 'visible' | 'lock' | 'jump' | 'hide' | 'outline' | 'restore' | 'edit' | 'pin';
 export interface ProjectRowOp { id: ProjectOpId; icon: ProjectIconName; labelKey: string; pressed: boolean | null; on: boolean; enabled: boolean }
-export type ProjectMenuId = 'attributes' | 'edit' | 'open' | 'rename' | 'addFolder' | 'addItems' | 'addView' | 'setIntake' | 'up' | 'down' | 'unlink' | 'remove';
+export type ProjectMenuId = 'attributes' | 'edit' | 'open' | 'rename' | 'addFolder' | 'addItems' | 'addView' | 'setIntake' | 'up' | 'down' | 'showAll' | 'hideAll' | 'unlink' | 'remove';
 export interface ProjectMenuEntry { id: ProjectMenuId; labelKey: string; icon: ProjectIconName; danger: boolean; enabled: boolean }
 ```
 
 | 関数 | 中身 |
 |---|---|
-| `projectRowOps(state)` | null なら空。3D モデルは `visible`(`pressed` = 表示中、押せるのは `blocked` でないとき)・`lock`(表示中で `writable` のときだけ。`on` = アンロック中、押せるのは `blocked` でないとき)・`jump`。領域削除は `hide`(`pressed` = 除去中)・`outline`(`pressed` = 形状を表示中)・`jump`(`hide`・`outline` は `editing` のあいだ押せない)。ビュープリセットは `restore`・`edit`(`saving` のあいだ押せない)。計測は `visible`・`jump` |
+| `projectRowOps(state)` | null なら空。3D モデルは `visible`(`pressed` = 表示中、押せるのは `blocked` でないとき)・`lock`(表示中で `writable` のときだけ。`on` = アンロック中、押せるのは `blocked` でないとき)・`jump`。領域削除は `hide`(`pressed` = 除去中)・`outline`(`pressed` = 形状を表示中)・`jump`(`hide`・`outline` は `editing` のあいだ押せない)。ビュープリセットは `restore`・`edit`(`saving` のあいだ押せない)。計測は `visible`・`jump`。POI は `pin`(`pressed` = 出している。絵と文言は出しているあいだ `eye`・`project.op.hidePin`、隠しているあいだ `eyeOff`・`project.op.showPin`) |
 | `projectMenuHead(state)` | 3D モデルは `writable` のときだけ `attributes`(押せるのは `canWrite` で `blocked` でないとき)。領域削除は `edit`(押せるのは `canStart` で `editing` でないとき)。ほかは null |
 | `itemMenuEntries(head, { rename, up, down })` | 先頭の項目(あれば)・`open`・`rename`・`up`・`down`・`unlink` |
-| `nodeMenuEntries(kind, { addFolder, addView, up, down })` | `addFolder`・`addItems`・`addView`・`setIntake`・`rename`、フォルダだけ `up`・`down`、末尾に `remove` |
+| `nodeMenuEntries(kind, { addFolder, addView, up, down, bulk })` | `addFolder`・`addItems`・`addView`・`setIntake`・`rename`、フォルダだけ `up`・`down`・`showAll`・`hideAll`(押せるのは `bulk` のとき)、末尾に `remove` |
 | `isRowDblclickIgnored(target)` | 発生元が `.ops` か `.more` とその内側なら真(mmview2 と同じ) |
 
 - 文言のキー・絵・赤かは表 `PROJECT_MENU_ITEMS`(項目の ID ごと)で持つ。赤は `unlink` と `remove` だけ。
@@ -203,6 +208,23 @@ export interface ProjectMenuEntry { id: ProjectMenuId; labelKey: string; icon: P
 - `ProjectService.rowState(item)`: 視点・関連プロジェクト・`rows` が無い・参照切れ(`isBroken`)なら null、それ以外は `rows.state(kind, ref)`。`rowOps`・`menuHead` はこれを純関数へ渡す。
 - `ProjectService.runOp(item, op)`: 今の状態から並びを求め直し、`op` が並びにあって押せるとき(領域削除の `edit` は先頭の項目が押せるとき)だけ `rows.run(kind, ref, op)`。`selectedRow` は変えない。属性編集…(`attributes`)はダイアログを開く部品が受け持つので渡さない(§63.7.3)。
 - mmview2 の権限の判定(POI を書けるか・編集の役割)は写さない。SiteVantage は権限を持たず、3D モデルは保存先に書けるかを一覧の行と同じに見る(機能設計 §63.10)。
+
+#### 63.5.4. まとめての表示の切り替えと POI のピン
+
+機能設計 §63.3.5 を、純関数(`project-bulk.ts`)・口(`ProjectBulkPort`。§63.6)・`ProjectService.runBulk` に分ける。隠した POI の集合の正は `PoiService.hiddenIds`。
+
+| 関数(`project-bulk.ts`) | 中身 |
+|---|---|
+| `collectBulkTargets(doc, nodeId, isBroken)` | `subtreeItems` の順に、参照切れでない POI の ID を `poiIds`、3D モデル・領域削除・計測を `items` へ |
+| `judgeBulkItem(...)` | 上から: 目的と同じなら `keep`、押せなければ `blocked`、領域削除の `show` で上限なら `limited`、ほかは `switch` |
+| `nextHiddenPois`・`pruneHiddenPois(hidden, doc)` | 集合の次の値。刈り込みは文書の POI のアイテムに無い ID を外し、外すものが無ければ同じ値 |
+| `bulkEndNotice(...)` | 失敗は `project.bulkFailed`、上限は `hideVolume.notice.hideLimit`、両方なら前者の `next` に後者、どちらも無ければ null |
+
+- `runBulk(nodeId, direction)`: 実行中・文書や `bulk` が無い・無いノードなら何もしない。POI の集合を置き換え、`items` が空なら終わる。1 巡目で `itemState` を判定し(null は 3D モデルと計測だけ失敗)、計測は `setMeasureVisible`、有効にする領域削除は数えながら控えて最後に `setHideEnabled` 1 回、3D モデルは 2 巡目で順に `await setModelVisible`(偽か例外で失敗)。待つたびに世代を比べ、違えば知らせを置かずに抜ける。`bulkProgress` は済むごとに書き直し、最後に `bulkEndNotice`、`finally` で `bulkRunning` を偽にする。
+- `siteChanged` は `bulkNotice` を消す。`#apply` は文書を替えた後に `pruneHiddenPois` が違う値を返せば `setHiddenPois` する。
+- `projectBulkPort(d)`: `itemState` の `blocked` は 3D モデルの読み込み中か競合、直している立体。`setModelVisible` は `setVisible` を待った後の行が目的の `visible` で `load` が `failed` でなければ真。`setHideEnabled` は上限に収まる分だけを `HideVolumeService.setEnabled` へ渡す(断られない)。
+- 行の目: `projectRowPort` の `state('poi', ref)` は一覧にある POI なら `{ kind: 'poi', shown }`、`run(…, 'pin')` は集合へ足す・除く。
+- `PoiService.setHidden(ids)` は中身が同じなら何もせず、違えば置いて `#syncView()`。`shownPois`(2D フロアマップ)と 3D 表示の印は、表示の木の判定が真で `hiddenIds` に無い POI だけ。`#advance` で空に戻す。
 
 ### 63.6. 配線(`project-ports.ts`・`app.config.ts`)
 
@@ -215,13 +237,14 @@ export interface ProjectMenuEntry { id: ProjectMenuId; labelKey: string; icon: P
 - `openSite(link)`: 選択中のインスタンス ID が違う、またはサイトの一覧に無ければ偽。あれば `ProjectService` に開いた後に選ぶプロジェクトを控え、`SiteService.openSite(site)`。
 - `SiteService.attachView(view)` の引数を `SiteViewPort & Partial<LookPort>` にし、`setLook` と `navigator` があれば `lookPort` として持つ(`detachView` で捨てる)。`LookPort` は `{ readonly navigator: { readonly camera: CloudCamera | null }; setLook(cam: CloudCamera): void; viewSize?(): { width; height } }`(`viewSize` は `SiteViewController.viewSize`)。
 - `projectRowPort(d: ProjectRowDeps): ProjectRowPort`(§63.5.3): `state(kind, ref)` は 3D モデル(`Model3dSceneService.rows`・`Model3dStorageService.status`・`Model3dBusyService.canWrite`)、領域削除(`HideVolumeService.volumes`・`outlined`・`session`・`canStart`)、ビュープリセット(`ViewPresetService.presets`・`session`)、計測(`MeasureService.measurements`)から状態を組み、一覧に無い実体と他の種類は null。`run(kind, ref, op)` は各機能の一覧の行と同じ口を呼ぶ: 3D モデルの `visible` は `PlacementCatalogService.setVisible(ref, !visible)`、`lock` は `Model3dSceneService.setLocked(ref, !locked)`、`jump` は `select(ref)` と `Model3dUiState.focus(ref)`(一覧の行のダブルクリック)。領域削除の `hide` は `toggle(ref, !enabled)`、`outline` は `setOutlined(ref, !outlined)`、`jump` は `viewVolume(ref)`、`edit` は右パネルの `hideVolume` を出して `startEdit(ref)`。ビュープリセットの `restore` は `restore(ref)`、`edit` は右パネルの `viewPreset` を出して `openEdit(ref)`。計測の `visible` は `setVisible(ref, !visible)`、`jump` は `fit(ref)`(選ばない)。一覧に無い実体では何もしない。
-- `app.config.ts`: `ProjectService` を作り(`rows` に `projectRowPort` を渡す)、`effect` で `SiteService.openHandle` の変化を `siteChanged`、各機能の `created` を `notifyCreated`、`PoiService.list` を `poisChanged` へ、`Model3dSceneService.selectedId` を `modelSelectionChanged` へ渡す(`untracked` で呼ぶ)。もう 1 つの `effect` で、`picking` が真のあいだだけ `Model3dSceneService.registerPickClickReceiver((id) => service.pickClick('model3d', id))` を登録し、`onCleanup` で外す。
+- `projectBulkPort(d)`(§63.5.4)は 3D モデル・スペースクリア・計測・POI のサービスの口を `ProjectBulkDeps` で Pick して受ける。
+- `app.config.ts`: `ProjectService` を作り(`rows` に POI の口を足した `projectRowPort`、`bulk` に `projectBulkPort` を渡す)、`effect` で `SiteService.openHandle` の変化を `siteChanged`、各機能の `created` を `notifyCreated`、`PoiService.list` を `poisChanged` へ、`Model3dSceneService.selectedId` を `modelSelectionChanged` へ渡す(`untracked` で呼ぶ)。もう 1 つの `effect` で、`picking` が真のあいだだけ `Model3dSceneService.registerPickClickReceiver((id) => service.pickClick('model3d', id))` を登録し、`onCleanup` で外す。
 - 画面のクリックの口(§63.5.2): `Viewport` の `#poiPointer` の `click` は、ID があり `pickClick('poi', String(id))` が真なら `PoiService.select` を呼ばない(点群の表示とパノラマの表示の両方がこの口を通る)。`SiteViewController` へ渡す計測の `events.labelClick` は `pickClick('measure', id)`。`FloorMap` の `#click` の POI の印は、`pickClick('poi', String(id))` が偽のときだけ `PoiService.select`。
 - 拾うモードを抜ける部品の口: `LeftPanel` の `effect` が出している節(`shown`)が `project` でなくなったら、`DestroyRef.onDestroy`(左パネルを閉じた)でも `setPicking(false)`。
 
 ### 63.7. 部品
 
-- `<sv-project-explorer>`(`data-testid="project-explorer"`): 見出しの `project-add`、ドロップダウン `project-select`、プロジェクトの「⋮」`project-menu`、取り込み先の帯 `project-intake`(道筋の文字 `project-intake-path`・`project-pick`(`setPicking(!picking)`。拾うモードのあいだ `class.on` と `aria-pressed`)・`project-intake-clear`)、知らせ `project-intaken` と `project-intake-undo`、行 `project-row`(`data-kind` は `folder` かアイテムの種類、`data-id`、`aria-selected`)、行の矢印 `project-toggle`、参照切れの札 `project-broken`、行の「⋮」`project-row-menu`、行のボタン `project-op-<ID>`(§63.7.3)、メニューの項目 `project-cmd-<ID>`(`ProjectMenuId` の 12 個)、名前のダイアログ `project-name-dialog`(入力 `project-name-input`・`project-name-ok`)、すでに入っているの知らせ `project-already`。メニューは `row-menu.ts` の `rowMenuAnchor` で置く。削除の確認は `ConfirmRequests.ask`。行の押下は `ProjectService.select`、ダブルクリックは従来どおり(フォルダは `toggle`、アイテムは `open`。発生元が行のボタンか「⋮」なら `isRowDblclickIgnored` で捨てる)。開閉の矢印・行のボタンの欄・「⋮」は押下を行へ伝えない(`stopPropagation`)。document の Escape はメニューと名前のダイアログを閉じ、拾うモードなら、対象が文字の入力欄(`isTextEntry`: 文字の種類の `input`・`textarea`・`select`・contenteditable)でなければ `setPicking(false)`。
+- `<sv-project-explorer>`(`data-testid="project-explorer"`): 見出しの `project-add`、ドロップダウン `project-select`、すべて表示 / すべて非表示 `project-show-all`・`project-hide-all`(`class="op"` の絵のボタン。`bulkRunning` のあいだ `aria-disabled`。押下は `runBulk(p.id, …)`)、プロジェクトの「⋮」`project-menu`、取り込み先の帯 `project-intake`(道筋の文字 `project-intake-path`・`project-pick`(`setPicking(!picking)`。拾うモードのあいだ `class.on` と `aria-pressed`)・`project-intake-clear`)、知らせ `project-intaken` と `project-intake-undo`、まとめての切り替えの知らせ `project-bulk-notice`(`role="status"`。`bulkNotice` の文に `next` の文を空白で続け、「×」で null)、行 `project-row`(`data-kind` は `folder` かアイテムの種類、`data-id`、`aria-selected`)、行の矢印 `project-toggle`、参照切れの札 `project-broken`、行の「⋮」`project-row-menu`、行のボタン `project-op-<ID>`(§63.7.3)、メニューの項目 `project-cmd-<ID>`(`ProjectMenuId` の 14 個。`showAll`・`hideAll` は `runBulk(m.id, …)`。部品の `runBulk` は `bulkRunning` のあいだ捨てる)、名前のダイアログ `project-name-dialog`(入力 `project-name-input`・`project-name-ok`)、すでに入っているの知らせ `project-already`。メニューは `row-menu.ts` の `rowMenuAnchor` で置く。削除の確認は `ConfirmRequests.ask`。行の押下は `ProjectService.select`、ダブルクリックは従来どおり(フォルダは `toggle`、アイテムは `open`。発生元が行のボタンか「⋮」なら `isRowDblclickIgnored` で捨てる)。開閉の矢印・行のボタンの欄・「⋮」は押下を行へ伝えない(`stopPropagation`)。document の Escape はメニューと名前のダイアログを閉じ、拾うモードなら、対象が文字の入力欄(`isTextEntry`: 文字の種類の `input`・`textarea`・`select`・contenteditable)でなければ `setPicking(false)`。
 - 拾うモードの案内(`Viewport` の `.cards` の先頭): `picking` のあいだ `project-pick-banner`(`role="status"`。文言 `project.pickBanner` の `path` は `intakePath`)と `project-pick-end`(`setPicking(false)`)。`.cards` は押せないので帯だけ `pointer-events: auto` にする。
 - `<sv-project-add-dialog>`(`data-testid="project-add-dialog"`): 種類のタブ `project-add-tab-<kind>`、絞り込み `project-add-filter`、未所属だけ `project-add-unassigned`、候補の行 `project-add-row`(チェック `project-add-check`)、関連プロジェクトのサイト `project-add-site`、入れる `project-add-ok`、キャンセル `project-add-cancel`。題は `project.dialog.addTitle` だけで、拾う口(表示中だけの候補)は持たない。
 
@@ -251,13 +274,13 @@ export interface ProjectMenuEntry { id: ProjectMenuId; labelKey: string; icon: P
 #### 63.7.3. 行のボタンとメニューの絵
 
 - アイテムの行は、札の後・「⋮」の前に `projects.rowOps(r.item)` が空でなければ `<span class="ops">`(`flex: none`・`gap: 2px`。`click` と `dblclick` を `stopPropagation`)を置き、並びの順に `<button class="op">` を描く: `data-testid="project-op-<ID>"`・`data-op`・`class.on`(`on`)・`aria-pressed`(`pressed`。null なら付けない)・`aria-disabled`(押せないとき)・`title` と `aria-label`(`labelKey`)。22 × 22 px、絵は 15 px の `<svg aria-hidden="true">`。押下は押せるときだけ `ProjectService.runOp(item, id)`。
-- 「⋮」のメニューは開いた対象から並びを求める `computed`(アイテムは `itemMenuEntries(projects.menuHead(item), { rename: 視点のとき, up, down: canMove })`、ノードは `nodeMenuEntries(kind, { addFolder: canAddFolder, addView: canAddView, up, down })`)を 1 つの `@for` で描く。項目は `data-testid="project-cmd-<ID>"`・`class.danger`・`disabled`(押せないとき)で、先頭に 16 px の `<svg class="menu-icon" aria-hidden="true">`、文字との間は 8 px(`display: flex; gap: 8px`)。`.danger` は文字も絵も `--danger` の赤。
+- 「⋮」のメニューは開いた対象から並びを求める `computed`(アイテムは `itemMenuEntries(projects.menuHead(item), { rename: 視点のとき, up, down: canMove })`、ノードは `nodeMenuEntries(kind, { addFolder: canAddFolder, addView: canAddView, up, down, bulk: !bulkRunning })`)を 1 つの `@for` で描く。項目は `data-testid="project-cmd-<ID>"`・`class.danger`・`disabled`(押せないとき)で、先頭に 16 px の `<svg class="menu-icon" aria-hidden="true">`、文字との間は 8 px(`display: flex; gap: 8px`)。`.danger` は文字も絵も `--danger` の赤。
 - 押下(`run(m, id)`): `attributes` は、先頭の項目が押せるときに `Model3dSceneService.row(ref)` と `SiteService.openContext.handle` から `{ type: 'edit', row, handle }` を作り、部品の中の `<sv-place-dialog>` で開く(3D モデルの一覧の `openEdit` と同じ要求。右パネルは替えない)。`edit` は `ProjectService.runOp(item, 'edit')`。ほかは従来どおり。
-- 絵は `PROJECT_ICONS`(`project-icons.ts`。名前ごとの path の d の列)。目・斜線の目・除去 ON / OFF・鉛筆・ごみ箱・+ はスペースクリアの区画の `HIDE_VOLUME_ICONS` の同じ値を使い、ロック / アンロックは 3D モデルの区画の `M3D_ICONS` の `lock`・`unlock` と同じ形を写す。ジャンプの標的・再現・開く・フォルダを作る・取り込み先にする・外すは mmview2 の `project-explorer-icons.ts` の図形を写し(円は `circlePath` で path にする)、今の視点を足す(しおりに +)・上へ・下へは本機能で描く。
+- 絵は `PROJECT_ICONS`(`project-icons.ts`)。各機能の区画と同じ絵はその表の値を使い、本機能だけの絵は mmview2 の `project-explorer-icons.ts` の図形を写す(無いものは本機能で描く)。
 
 ### 63.8. 辞書
 
-`leftToolbar.section.project` と、名前空間 `project` の `title`・`add`・`menu`・`empty`・`treeEmpty`・`noSite`・`loading`・`intakeNone`・`intakeLabel`・`intakeTag`・`intakeClear`・`pick`・`pickBanner`・`pickEnd`・`intaken`・`undo`・`broken`・`already`・`defaultProject`・`defaultFolder`・`defaultView`・`ok`・`nameNewProject`・`nameNewFolder`・`nameRename`・`removeTitle`・`removeBody`・`cmd.*`(11 個。`attributes` を含む)・`op.*`(`show`・`jump`・`restore`)・`kind.*`(8 個)・`dialog.*`(`addTitle`・`filter`・`unassigned`・`add`・`none`・`site`・`noProjects`・`relatedName`)。行のボタンとメニューの先頭の項目は、各機能の一覧の行の同じボタンの文言(`model3d.row.show`・`hide`・`lock`・`unlock`、`hideVolume.row.hideOn`・`hideOff`・`showOutline`・`hideOutline`・`edit`、`viewPreset.edit`)も使う。知らせは `notice.projectSaveFailed`・`notice.projectLoadFailed`・`notice.projectSiteUnavailable`・`notice.projectRelatedMissing`(領域削除を開けないことの知らせは 2026-11-06 にスペースクリアと結んで除いた)。
+`leftToolbar.section.project` と、名前空間 `project` の `title`・`add`・`menu`・`empty`・`treeEmpty`・`noSite`・`loading`・`intakeNone`・`intakeLabel`・`intakeTag`・`intakeClear`・`pick`・`pickBanner`・`pickEnd`・`intaken`・`undo`・`broken`・`already`・`defaultProject`・`defaultFolder`・`defaultView`・`ok`・`nameNewProject`・`nameNewFolder`・`nameRename`・`removeTitle`・`removeBody`・`cmd.*`(11 個。`attributes` を含む)・`op.*`(`show`・`jump`・`restore`・`hidePin`・`showPin`)・`showAll`・`hideAll`・`bulkProgress`・`bulkFailed`・`kind.*`(8 個)・`dialog.*`(`addTitle`・`filter`・`unassigned`・`add`・`none`・`site`・`noProjects`・`relatedName`)。行のボタンとメニューの先頭の項目は、各機能の一覧の行の同じボタンの文言(`model3d.row.show`・`hide`・`lock`・`unlock`、`hideVolume.row.hideOn`・`hideOff`・`showOutline`・`hideOutline`・`edit`、`viewPreset.edit`)も使う。知らせは `notice.projectSaveFailed`・`notice.projectLoadFailed`・`notice.projectSiteUnavailable`・`notice.projectRelatedMissing`(領域削除を開けないことの知らせは 2026-11-06 にスペースクリアと結んで除いた)。
 
 ### 63.9. 単体試験の方針
 
@@ -268,6 +291,7 @@ export interface ProjectMenuEntry { id: ProjectMenuId; labelKey: string; icon: P
 - 部品は原文と辞書の照合(テストの ID と辞書キーが ja / en にあること、行が `padding-left` で字下げしないこと、`ProjectReveal` と `select` への配線)だけを見て、振る舞い(実際のスクロール・狭い幅の見え方)は E2E(`e2e/project-explorer.spec.ts`)で見る。
 - `app.config.ts` は原文の照合で、`Model3dSceneService.selectedId` を `modelSelectionChanged` へ渡す `effect` があることを見る。
 - 行の操作(§63.5.3)は、純関数を状態の値で直接試し、`projectRowPort` は偽の各機能の口で `state` の組み立てと `run` が呼ぶ口を、`ProjectService.rowOps`・`menuHead`・`runOp` は偽の `rows` で試す。部品の描画・絵の表・辞書・配線は原文の照合と値の比較で見て、押下の結果は E2E(`e2e/project-explorer-row-actions.spec.ts`)で見る。
+- まとめての切り替え(§63.5.4)の `runBulk` は偽の `bulk` で、呼ばれた口の順・知らせ・実行中・世代での打ち切りを見る。
 - 拾うモード(§63.5.2)は、`ProjectService` を偽の `sources.nameOf` で作り `pickClick` の後に待ってから文書・`lastIntake`・`already` を見る。同じクリックの組は種類を混ぜて採る順を見る。`registerPickClickReceiver` は実物の `Model3dSceneService`、`#selectAt` は実物の `SiteViewController` と組んだ `Model3dController`(印の上・当たり無し・引き取らない受け手)、`labelClick` は偽の書き手の `labelAt` で試す。`Viewport`・`FloorMap`・`LeftPanel`・区画の部品の配線と辞書は原文の照合で見る。
 
 ### 63.10. 対応関係
@@ -284,6 +308,7 @@ export interface ProjectMenuEntry { id: ProjectMenuId; labelKey: string; icon: P
 | §63.6.1 | §63.5.2・§63.6・§63.7・§63.8 |
 | §63.3.2 | §63.5.3・§63.7・§63.7.3・§63.8 |
 | §63.3.4 | §63.5.3・§63.6・§63.7.3・§63.8 |
+| §63.3.5 | §63.4・§63.5.4・§63.6・§63.7・§63.8 |
 | §63.7 | §63.5・§63.6 |
 | §63.8 | §63.2・§63.3 |
 | §63.9 | §63.8 |

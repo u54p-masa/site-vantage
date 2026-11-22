@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(プロジェクトエクスプローラー。FT-4500〜FT-4509・FT-4865〜FT-4866・FT-4925〜FT-4927。FT-4505 はスペースクリアとの結合)。
+# test-functional.yml の分割パーツ(プロジェクトエクスプローラー。FT-4500〜FT-4509・FT-4865〜FT-4866・FT-4925〜FT-4927・FT-4955〜FT-4957。FT-4505 はスペースクリアとの結合)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
 # 正常系の基本だけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/project-explorer.spec.ts。
@@ -12,6 +12,7 @@
 # FT-4865・FT-4866(画面から拾う)の読み方。見本は site-vantage/e2e/project-explorer-pick.spec.ts。接続先は偽の既定のカタログ(Alpha 現場。POI は ALPHA_POIS)。口 M は FT-4506 と同じ __siteVantageTestRenderer.model3d()、口 E は計測の列と選んだ ID、口 PM は __siteVantageTestRenderer.poiMarkers()(3D 表示の印の ID と px)。
 # 手順 PK(準備): 手順 L の後、F1 に手順 G、Alpha 現場を開いて落ち着くのを待つ。POI を全部出す(e2e/support/app.ts の showAllPois)。手順 RT で 3D モデルの区画を出し、view-canvas の 9 × 9 の格子で pickAt が kind cloud になり口 PM のどの印からも 40 px より離れた px の列を作り、その真ん中の px に辺 1 m の立方体 m1.glb を FT-3500 の前提と同じ形で置き、model3d-ops-close で選択を外す。(計測を使うケースだけ)立方体から 60 px・印から 40 px より離れて measurePick が当たる px に、手順 RT で計測の区画を出して measure-kind-point で点の計測を 1 つ置き(点にならなければ押し直す)、Escape を 2 回押して道具を外す。手順 LT(project)で区画を出し、プロジェクト P1 と既定の名前のフォルダ「フォルダ 1」を作り、フォルダの project-cmd-setIntake で取り込み先にする(置いた m1 と計測は取り込み先を作る前なので未所属)。m1 の原点の px(口 M の originPx)で pickAt が kind mesh になるのを待つ。
 # 手順 PI(準備。FT-4925〜FT-4927): 手順 L の後、F1 に手順 G、サイトを開いて落ち着くのを待つ。手順 LT(project)で区画を出し、プロジェクト P1 を作って project-menu の project-cmd-setIntake で取り込み先にする(以後に置いたものはプロジェクトの直下に入る)。「ボタンの並び」は行の中の project-op-* の data-op の列、「メニューの項目」は project-menu-list の menuitem の project-cmd-<ID> の ID の列・先頭の svg が aria-hidden で幅 16 px か・class danger か。
+# FT-4955〜FT-4957(すべて表示 / すべて非表示と POI のピン)の見本は site-vantage/e2e/project-explorer-show-hide-all.spec.ts。口 PM は FT-4865 と同じ __siteVantageTestRenderer.poiMarkers()。手順 PP: project-menu の project-cmd-addItems を押し、project-add-tab-poi で project-add-filter に「非常口」を入れ、1 件の project-add-row の project-add-check を付けて project-add-ok を押す。
 cases:
   - id: FT-4500
     title: サイトを開くと左ツールバーの「プロジェクト」が押せ、区画でプロジェクトとその下のフォルダを作り、フォルダの名前を変えられる
@@ -313,4 +314,61 @@ cases:
       - "どちらも押した後はツリーと一覧の aria-pressed が true。行の aria-selected は false。"
       - "項目の ID は edit・open・rename・up・down・unlink で、先頭の文字が「編集」。押した後はスペースクリアの区画が出て、セッションの kind が edit。"
       - "hide と outline は aria-disabled が true、jump は true でない。押しても aria-pressed は true のまま。閉じた後はセッションが無く、hide の aria-disabled が true でない。"
+    cleanup: "§2.6"
+
+  - id: FT-4955
+    title: プロジェクトの行の「すべて非表示」で下の 3D モデル・計測・POI のピンがまとめて隠れ、「すべて表示」で戻り、終わると知らせが消える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1165、REQ-1166、AC-1760"
+    design_ref: "functional-design.md §63.3、functional-design.md §63.3.5"
+    spec_file: site-vantage/e2e/project-explorer-show-hide-all.spec.ts
+    precondition: "手順 PI(Alpha 現場)。POI を全部出す(showAllPois)。FT-4925 と同じく立方体 m1 を置き、FT-4926 と同じく点の計測を 1 つ置く(どちらも取り込み先に入る)。手順 PP で POI「非常口」(ID 502)を P1 に入れ、口 PM に 502 が出るのを待つ。"
+    steps:
+      - "プロジェクトの行(.proj-row)の子の data-testid の列、project-show-all・project-hide-all の aria-label、POI の行の project-op-pin の aria-pressed と aria-label を読む。"
+      - "project-hide-all を押す。口 M の m1 の visible、3D モデルと計測の行の project-op-visible の aria-pressed、measure-visible のチェック、project-op-pin の aria-pressed と aria-label、口 PM の ID、project-bulk-notice の数を読む。"
+      - "project-show-all を押す。口 M の m1 の visible、計測の行の project-op-visible の aria-pressed、measure-visible のチェック、project-op-pin の aria-pressed、口 PM の ID、project-bulk-notice の数、aria-selected が真の project-row の数を読む。"
+    expected:
+      - "列は project-select・project-show-all・project-hide-all・project-menu。aria-label は「すべて表示」「すべて非表示」。ピンは aria-pressed が true で「ピンを隠す」。"
+      - "m1 の visible が false、2 つの行の aria-pressed が false、measure-visible が外れ、ピンは aria-pressed が false で「ピンを表示」、口 PM に 502 が無く、知らせは 0 件(終わると消える)。"
+      - "m1 の visible が true(読み込みを待って表示)、計測の aria-pressed が true、measure-visible が付き、ピンの aria-pressed が true、口 PM に 502 があり、知らせは 0 件、選んだ行は 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-4956
+    title: POI の行の目でそのピンだけが隠れて行は選ばれず、もう一度で戻り、隠したままツリーから外すとピンが戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1166、AC-1762、AC-1763"
+    design_ref: "functional-design.md §63.3.4、functional-design.md §63.3.5"
+    spec_file: site-vantage/e2e/project-explorer-show-hide-all.spec.ts
+    precondition: "手順 L の後、F1 に手順 G、Alpha 現場を開いて落ち着くのを待ち、POI を全部出す(showAllPois)。手順 LT(project)でプロジェクト P1 を作る(取り込み先にしない)。手順 PP で POI「非常口」(ID 502)を入れ、口 PM に 501 と 502 が出るのを待つ。"
+    steps:
+      - "POI の行の project-op-pin を押す。その aria-pressed、口 PM の ID、行の aria-selected を読む。"
+      - "もう一度押す。aria-pressed と口 PM の ID を読む。"
+      - "もう一度押して口 PM から 502 が消えるのを待ち、行の project-row-menu の project-cmd-unlink を押す。POI の行の数と口 PM の ID を読む。"
+    expected:
+      - "aria-pressed が false、口 PM に 502 が無く 501 はある、行の aria-selected が false。"
+      - "aria-pressed が true、口 PM に 502 がある。"
+      - "POI の行が 0 件、口 PM に 502 がある(隠した集合から外れる)。"
+    cleanup: "§2.6"
+
+  - id: FT-4957
+    title: フォルダの「⋮」に絵のある「すべて表示」「すべて非表示」が下へと削除のあいだにあり、押すとそのフォルダの下のスペースクリアの除去がスペースクリアの一覧の行と同じく入切される
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1165、AC-1761"
+    design_ref: "functional-design.md §63.3.2、functional-design.md §63.3.5"
+    spec_file: site-vantage/e2e/project-explorer-show-hide-all.spec.ts
+    precondition: "計測の棟の偽 IVION(FakeIvion.start({ catalog: 'measure' }))。手順 L の後、F1 に手順 G、Measure 棟を開いて落ち着くのを待つ。手順 LT(project)でプロジェクト P1 と、その直下のフォルダ F を作り、F の project-cmd-setIntake で取り込み先にする。FT-4927 と同じく矩形のスペースクリアを置いて保存する(F に入る)。"
+    steps:
+      - "フォルダの行の project-row-menu を押し、メニューの項目(手順 PI の読み方)と、project-cmd-showAll・project-cmd-hideAll の文字を読む。"
+      - "project-cmd-showAll を押す。領域削除の行の project-op-hide とスペースクリアの一覧の hide-volume-toggle の aria-pressed、project-bulk-notice の数を読む。"
+      - "フォルダの project-row-menu の project-cmd-hideAll を押す。project-op-hide・hide-volume-toggle・project-op-outline の aria-pressed を読む。"
+    expected:
+      - "項目の ID は addFolder・addItems・addView・setIntake・rename・up・down・showAll・hideAll・remove で、全項目に 16 px の飾りの絵があり、赤は remove だけ。文字は「すべて表示」「すべて非表示」。"
+      - "どちらも aria-pressed が true、知らせは 0 件。"
+      - "project-op-hide と hide-volume-toggle が false、project-op-outline は false のまま(形状の表示は変えない)。"
     cleanup: "§2.6"
