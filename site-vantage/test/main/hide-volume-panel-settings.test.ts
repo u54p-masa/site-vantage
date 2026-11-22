@@ -1,4 +1,4 @@
-// 設定の panels.hideVolume(詳細設計 §62.21.1・§62.24.7。単体試験仕様 test-unit/hide-volume-3.yml の UT-7244、hide-volume-4.yml の UT-7268〜UT-7270)。スペースクリアの操作パネルの姿・窓の位置と幅・埋め込みの高さ・塗る範囲。
+// 設定の panels.hideVolume(詳細設計 §62.21.1・§62.24.7・§62.26.1。単体試験仕様 test-unit/hide-volume-3.yml の UT-7244、hide-volume-4.yml の UT-7268〜UT-7270、hide-volume-8.yml の UT-8690)。スペースクリアの操作パネルの姿・窓の位置と幅・埋め込みの高さ・塗る範囲・作成・編集中の点群の見せ方。
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,7 +7,7 @@ import { SETTINGS_FILE, SettingsStore, normalizeSettings, readHideVolumePanel } 
 import { mergeSettings } from '../../src/renderer/services/settings.service.ts';
 import { DEFAULT_SETTINGS, HIDE_FILL_MODES, SETTINGS_LIMITS, isHideFillMode, isHideVolumeEmbedHeight, parseHideVolumePanelPatch, parseSettingsPatch } from '../../src/shared/bridge-api.ts';
 
-const DEFAULT = { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom' };
+const DEFAULT = { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom', pointsInsideOnly: false, pointsHighlight: false };
 
 describe('UT-7244 parseHideVolumePanelPatch と parseSettingsPatch の panels.hideVolume', () => {
   it('a 既定の値と埋め込みの高さの範囲', () => {
@@ -48,7 +48,7 @@ describe('UT-7244 readHideVolumePanel の読み直しと settings-store・settin
   it('a 読み直し: 合う値は採り、合わない値は鍵ごとに既定へ戻す', () => {
     expect(readHideVolumePanel(undefined)).toEqual(DEFAULT);
     expect(readHideVolumePanel('float')).toEqual(DEFAULT);
-    expect(readHideVolumePanel({ dock: 'float', x: 120, y: 40, width: 420, embedHeight: 333 })).toEqual({ dock: 'float', x: 120, y: 40, width: 420, embedHeight: 333, fill: 'bottom' });
+    expect(readHideVolumePanel({ dock: 'float', x: 120, y: 40, width: 420, embedHeight: 333 })).toEqual({ ...DEFAULT, dock: 'float', x: 120, y: 40, width: 420, embedHeight: 333 });
     expect(readHideVolumePanel({ dock: 'embed', embedHeight: null })).toEqual(DEFAULT);
     expect(readHideVolumePanel({ dock: 'Float', x: -1, y: 'a', width: 100, embedHeight: 99 })).toEqual(DEFAULT);
     expect(readHideVolumePanel({ x: 20001, embedHeight: 20001 })).toEqual(DEFAULT);
@@ -139,5 +139,46 @@ describe('UT-7270 読み直しは fill が all か bottom ならその値、ほ�
     const r = s.patch({ panels: { hideVolume: { fill: 'all' } } });
     expect(r.saved).toBe(false);
     expect(r.settings.panels.hideVolume.fill).toBe('all');
+  });
+});
+
+describe('UT-8690 panels.hideVolume の pointsInsideOnly・pointsHighlight は既定 偽、変更は真偽だけを受け、読み直しは真偽でなければ偽に落として書き戻さず、当てた値は残る(詳細設計 §62.26.1)', () => {
+  const dirs: string[] = [];
+  afterEach(() => {
+    for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+  it('UT-8690 a. 既定は 2 つとも偽', () => {
+    expect(DEFAULT_SETTINGS.panels.hideVolume.pointsInsideOnly).toBe(false);
+    expect(DEFAULT_SETTINGS.panels.hideVolume.pointsHighlight).toBe(false);
+  });
+  it('UT-8690 b. 変更は真偽を鍵ごとに受け、真偽でない値は変更の全体を拒む', () => {
+    for (const v of [{ pointsInsideOnly: true }, { pointsHighlight: false }, { pointsInsideOnly: false, pointsHighlight: true, fill: 'all' }]) {
+      expect(parseHideVolumePanelPatch(v)).toEqual(v);
+      expect(parseSettingsPatch({ panels: { hideVolume: v } })).toEqual({ panels: { hideVolume: v } });
+    }
+    for (const v of [{ pointsInsideOnly: 'on' }, { pointsHighlight: 1 }, { pointsHighlight: null }, { pointsInsideOnly: true, width: 279 }]) expect(parseSettingsPatch({ panels: { hideVolume: v } }), JSON.stringify(v)).toBeNull();
+  });
+  it('UT-8690 c. 読み直しは真偽ならその値、ほかは偽(ほかの鍵は保つ)', () => {
+    expect(readHideVolumePanel({ pointsInsideOnly: true, pointsHighlight: true })).toEqual({ ...DEFAULT, pointsInsideOnly: true, pointsHighlight: true });
+    for (const v of [{}, { pointsInsideOnly: 'on' }, { pointsHighlight: 1 }, { pointsInsideOnly: null }]) expect(readHideVolumePanel(v), JSON.stringify(v)).toEqual(DEFAULT);
+    expect(readHideVolumePanel({ fill: 'all', pointsHighlight: 'on' })).toEqual({ ...DEFAULT, fill: 'all' });
+  });
+  it('UT-8690 d. 当てた値は保存と読み直しで残り、片方だけの変更はもう片方を変えない。真偽でない値は読んだだけでは書き戻さない', () => {
+    const d = mkdtempSync(join(tmpdir(), 'sv-hide-points-'));
+    dirs.push(d);
+    const s = new SettingsStore(d);
+    s.patch({ panels: { hideVolume: { pointsHighlight: true } } });
+    s.patch({ panels: { hideVolume: { pointsInsideOnly: true } } });
+    s.patch({ panels: { hideVolume: { pointsHighlight: false } } });
+    expect(new SettingsStore(d).settings.panels.hideVolume).toEqual({ ...DEFAULT, pointsInsideOnly: true });
+    const d2 = mkdtempSync(join(tmpdir(), 'sv-hide-points-'));
+    dirs.push(d2);
+    const body = JSON.stringify({ version: 1, panels: { hideVolume: { pointsInsideOnly: 'on' } } });
+    writeFileSync(join(d2, SETTINGS_FILE), body);
+    expect(new SettingsStore(d2).settings.panels.hideVolume.pointsInsideOnly).toBe(false);
+    expect(readFileSync(join(d2, SETTINGS_FILE), 'utf8')).toBe(body);
+  });
+  it('UT-8690 e. settings.service の楽観の重ね', () => {
+    expect(mergeSettings(DEFAULT_SETTINGS, { panels: { hideVolume: { pointsHighlight: true } } }).panels.hideVolume).toEqual({ ...DEFAULT, pointsHighlight: true });
   });
 });

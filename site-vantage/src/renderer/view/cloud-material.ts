@@ -6,9 +6,10 @@
 // 点の大きさ(詳細設計 §12.13)は固定 px か減衰(IVION の attenuated。幅 uAttenuatedSize m を 2〜50 px に挟む)。平行投影の減衰は奥行きで割らず、画面の 1 px の長さで点の画素数を求める(§53.11)。
 // 点の色と不透明度(詳細設計 §47.4。bundle-editor の cloud-material.ts と同じ): 共有の uColorMode が 1 ならノードの uDatasetColor の単色、2 なら共有の uMonoColor の単色(X-Ray)、0 なら頂点の色。uOpacity が 1 未満なら混ぜて描き深度を書かない。
 // スペースクリア(詳細設計 §62.5・§62.25.4): 共有の形の表 uHideTable と個数 uHideCount、ノードの uHideMatrix(ノードの座標 → 表の原点からの相対のサイト座標)で、立体の中の点を描かない。
+// 作成・編集中の点群の見せ方(詳細設計 §62.26.2): 表の HIDE_EDIT_ROW の立体について、共有の uHideEditInside が真なら外の点を描かず、uHideEditHighlight が真なら中の点をマゼンタにする(除去の判定の後)。
 import { Color, Matrix4, ShaderMaterial, Vector2, Vector4, type DataTexture, type IUniform } from 'three';
 import { DOLLHOUSE_BACKFACE_DOT } from './dollhouse-cull.ts';
-import { HIDE_MAX_VERTICES, HIDE_MAX_VOLUMES, HIDE_TABLE_HEIGHT, HIDE_TABLE_WIDTH, createHideTexture } from './hide-volume.ts';
+import { HIDE_EDIT_ROW, HIDE_HIGHLIGHT_RGB, HIDE_MAX_VERTICES, HIDE_MAX_VOLUMES, HIDE_TABLE_HEIGHT, HIDE_TABLE_WIDTH, createHideTexture } from './hide-volume.ts';
 import { ATTENUATED_MAX_PX, ATTENUATED_MIN_PX, attenuatedWorldSize } from './point-size.ts';
 
 /** 減衰の大きさの既定(IVION の透視の既定と同じ)。 */
@@ -49,6 +50,10 @@ export interface SharedCloudUniforms {
   readonly uHideCount: IUniform<number>;
   /** スペースクリアの形の表(hide-volume.ts の packHideTable)。 */
   readonly uHideTable: IUniform<DataTexture>;
+  /** 作成・編集中の立体の外の点を描かない(表の HIDE_EDIT_ROW に立体があるときだけ真にする。詳細設計 §62.26.2)。 */
+  readonly uHideEditInside: IUniform<boolean>;
+  /** 作成・編集中の立体の中の点をマゼンタにする(同上)。 */
+  readonly uHideEditHighlight: IUniform<boolean>;
 }
 
 /** 点の色の選び方 → uColorMode の値。 */
@@ -86,6 +91,8 @@ export function createSharedUniforms(): SharedCloudUniforms {
     uRangeFar: { value: 0 },
     uHideCount: { value: 0 },
     uHideTable: { value: createHideTexture() },
+    uHideEditInside: { value: false },
+    uHideEditHighlight: { value: false },
   };
 }
 
@@ -110,34 +117,39 @@ uniform float uRangeFar;
 uniform int uHideCount;
 uniform sampler2D uHideTable;
 uniform mat4 uHideMatrix;
+uniform bool uHideEditInside;
+uniform bool uHideEditHighlight;
 varying vec3 vColor;
 vec4 svHideTexel(int col, int row) {
   return texture2D(uHideTable, (vec2(float(col), float(row)) + 0.5) / vec2(${HIDE_TABLE_WIDTH.toFixed(1)}, ${HIDE_TABLE_HEIGHT.toFixed(1)}));
 }
 // スペースクリア: 写像の 3 行で p(表の原点からの相対)を局所の q へ戻してから、高さ → 外接矩形 → 偶奇の交差の数(hide-volume.ts の shapeContains と同じ順と式。詳細設計 §62.25.4)。
 // 基準の点との差を先に取ってから Rᵀ の行と内積を取る(大きな値に掛けてから引くと単精度の桁が落ちる)。
+bool svInside(vec3 p, int i) {
+  vec4 m0 = svHideTexel(${HIDE_MAX_VERTICES + 2}, i);
+  vec4 m1 = svHideTexel(${HIDE_MAX_VERTICES + 3}, i);
+  vec4 m2 = svHideTexel(${HIDE_MAX_VERTICES + 4}, i);
+  vec3 d = p - vec3(m0.w, m1.w, m2.w);
+  vec3 q = vec3(dot(m0.xyz, d), dot(m1.xyz, d), dot(m2.xyz, d));
+  vec4 h = svHideTexel(${HIDE_MAX_VERTICES + 1}, i);
+  if (q.z < h.x || q.z > h.y) return false;
+  vec4 b = svHideTexel(${HIDE_MAX_VERTICES}, i);
+  if (q.x < b.x || q.y < b.y || q.x > b.z || q.y > b.w) return false;
+  int n = int(h.z + 0.5);
+  bool inside = false;
+  vec2 a = svHideTexel(n - 1, i).xy;
+  for (int j = 0; j < ${HIDE_MAX_VERTICES}; j++) {
+    if (j >= n) break;
+    vec2 c = svHideTexel(j, i).xy;
+    if ((c.y > q.y) != (a.y > q.y) && q.x < (a.x - c.x) * (q.y - c.y) / (a.y - c.y) + c.x) inside = !inside;
+    a = c;
+  }
+  return inside;
+}
 bool svHidden(vec3 p) {
   for (int i = 0; i < ${HIDE_MAX_VOLUMES}; i++) {
     if (i >= uHideCount) break;
-    vec4 m0 = svHideTexel(${HIDE_MAX_VERTICES + 2}, i);
-    vec4 m1 = svHideTexel(${HIDE_MAX_VERTICES + 3}, i);
-    vec4 m2 = svHideTexel(${HIDE_MAX_VERTICES + 4}, i);
-    vec3 d = p - vec3(m0.w, m1.w, m2.w);
-    vec3 q = vec3(dot(m0.xyz, d), dot(m1.xyz, d), dot(m2.xyz, d));
-    vec4 h = svHideTexel(${HIDE_MAX_VERTICES + 1}, i);
-    if (q.z < h.x || q.z > h.y) continue;
-    vec4 b = svHideTexel(${HIDE_MAX_VERTICES}, i);
-    if (q.x < b.x || q.y < b.y || q.x > b.z || q.y > b.w) continue;
-    int n = int(h.z + 0.5);
-    bool inside = false;
-    vec2 a = svHideTexel(n - 1, i).xy;
-    for (int j = 0; j < ${HIDE_MAX_VERTICES}; j++) {
-      if (j >= n) break;
-      vec2 c = svHideTexel(j, i).xy;
-      if ((c.y > q.y) != (a.y > q.y) && q.x < (a.x - c.x) * (q.y - c.y) / (a.y - c.y) + c.x) inside = !inside;
-      a = c;
-    }
-    if (inside) return true;
+    if (svInside(p, i)) return true;
   }
   return false;
 }
@@ -167,11 +179,22 @@ void main() {
       return;
     }
   }
-  if (uHideCount > 0 && svHidden((uHideMatrix * vec4(position, 1.0)).xyz)) {
+  vec3 hideP = (uHideMatrix * vec4(position, 1.0)).xyz;
+  if (uHideCount > 0 && svHidden(hideP)) {
     // スペースクリアの立体の中: クロップの外と同じく描かない。
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     gl_PointSize = 0.0;
     return;
+  }
+  if (uHideEditInside || uHideEditHighlight) {
+    // 作成・編集中の立体(除去の判定の後): 外の点は描かず、中の点はマゼンタにする(詳細設計 §62.26.2)。
+    bool inEdit = svInside(hideP, ${HIDE_EDIT_ROW});
+    if (uHideEditInside && !inEdit) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 0.0;
+      return;
+    }
+    if (uHideEditHighlight && inEdit) vColor = vec3(${HIDE_HIGHLIGHT_RGB.map((v) => v.toFixed(1)).join(', ')});
   }
   if (uRangeFar > 0.0 && projectionMatrix[3][3] != 1.0 && -mvPosition.z > uRangeFar) {
     // 範囲より奥(一人称の透視だけ): クロップの外と同じく描かない。

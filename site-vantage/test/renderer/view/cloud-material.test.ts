@@ -17,10 +17,11 @@ describe('cloud-material', () => {
     expect(vs).not.toMatch(/\bmodelMatrix\b/);
     expect(vs).not.toMatch(/\bviewMatrix\b/);
     expect(material.vertexColors).toBe(true);
-    // uniform は点の大きさ(固定・減衰)と画素比とクロップ・クロップの奥行き・ドールハウスと点群の表示の設定(点の色・単色の色・範囲・不透明度。詳細設計 §47.4)とスペースクリア(詳細設計 §62.5)だけで、プレビュー・強調を持たない(詳細設計 §10.5・§10.15.4・§12.12・§12.13)。
-    expect([...(vs + CLOUD_FRAGMENT_SHADER).matchAll(/uniform\s+\w+\s+(\w+)/g)].map((m) => m[1])).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCropMatrix', 'uDepth', 'uDepthRange', 'uDepthPlane', 'uDollhouse', 'uBackfaceDot', 'uNormals', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uDatasetColor', 'uMonoColor', 'uRangeFar', 'uHideCount', 'uHideTable', 'uHideMatrix', 'uOpacity']);
-    expect(Object.keys(material.uniforms)).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uDepth', 'uDepthRange', 'uDollhouse', 'uBackfaceDot', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uMonoColor', 'uOpacity', 'uRangeFar', 'uHideCount', 'uHideTable', 'uCropMatrix', 'uDepthPlane', 'uNormals', 'uDatasetColor', 'uHideMatrix']);
-    expect(vs + CLOUD_FRAGMENT_SHADER).not.toMatch(/preview|highlight/i);
+    // uniform は点の大きさ(固定・減衰)と画素比とクロップ・クロップの奥行き・ドールハウスと点群の表示の設定(点の色・単色の色・範囲・不透明度。詳細設計 §47.4)とスペースクリア(詳細設計 §62.5・§62.26.2)だけで、プレビュー・強調を持たない(詳細設計 §10.5・§10.15.4・§12.12・§12.13)。
+    expect([...(vs + CLOUD_FRAGMENT_SHADER).matchAll(/uniform\s+\w+\s+(\w+)/g)].map((m) => m[1])).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uCropMatrix', 'uDepth', 'uDepthRange', 'uDepthPlane', 'uDollhouse', 'uBackfaceDot', 'uNormals', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uDatasetColor', 'uMonoColor', 'uRangeFar', 'uHideCount', 'uHideTable', 'uHideMatrix', 'uHideEditInside', 'uHideEditHighlight', 'uOpacity']);
+    expect(Object.keys(material.uniforms)).toEqual(['uFixedPx', 'uPixelRatio', 'uCrop', 'uDepth', 'uDepthRange', 'uDollhouse', 'uBackfaceDot', 'uAttenuated', 'uAttenuatedSize', 'uViewportHeight', 'uColorMode', 'uMonoColor', 'uOpacity', 'uRangeFar', 'uHideCount', 'uHideTable', 'uHideEditInside', 'uHideEditHighlight', 'uCropMatrix', 'uDepthPlane', 'uNormals', 'uDatasetColor', 'uHideMatrix']);
+    // 作成・編集中の点群の見せ方の uniform(詳細設計 §62.26.2)のほかに、プレビュー・強調を持たない。
+    expect((vs + CLOUD_FRAGMENT_SHADER).replaceAll('uHideEditHighlight', '')).not.toMatch(/preview|highlight/i);
     // 共有の uniform は全ノードで同じ物で、設定で変えられる。
     for (const name of ['uFixedPx', 'uPixelRatio', 'uCrop']) expect(material.uniforms[name]).toBe(shared[name]);
     const view = new CloudView(new Scene(), { loadNode: () => new Promise(() => undefined), loadProxy: () => new Promise(() => undefined) }, { stats: () => undefined, changed: () => undefined });

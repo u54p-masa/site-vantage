@@ -28,7 +28,7 @@ import { CropService } from '../services/crop.service.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { hideClipPlanes, hideOutlinePoints } from '../view/hide-volume.ts';
 import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.ts';
-import { hideBoxCenter, hideModelOrigin, saveBlock as hideSaveBlock, shortcutBlock as hideShortcutBlock } from '../view/hide-volume-session.ts';
+import { hideBoxCenter, hideModelOrigin, saveBlock as hideSaveBlock, pointDisplayBlock, shortcutBlock as hideShortcutBlock } from '../view/hide-volume-session.ts';
 import { HideVolumeLayer } from '../view/hide-volume-layer.ts';
 import { TransformGizmo, gizmoProbeHandles } from '../view/model3d/gizmo.ts';
 import type { OrientButton } from '../view/cloud-preset.ts';
@@ -990,6 +990,16 @@ export class Viewport implements OnDestroy {
         this.#engine?.requestRender();
       });
     });
+    // 作成・編集中の立体と点群の見せ方を 3D 表示へ渡す(詳細設計 §62.26.5。形が変わるたび・チェックを替えるたびに次の描画で効く)。
+    effect(() => {
+      const c = this.controller();
+      const edit = this.hide.editShape();
+      const display = this.hide.pointDisplay();
+      untracked(() => {
+        c?.view.setHideEdit(edit, display);
+        this.#engine?.requestRender();
+      });
+    });
     // 立体の枠線と塗りを描き直す(足す・消す・保存・形状の表示・ホバー・セッションの形の変化は全部この signal を通る。詳細設計 §62.14.7)。
     // 塗る範囲は設定の panels.hideVolume.fill(詳細設計 §62.24.5)。
     effect(() => {
@@ -1861,6 +1871,7 @@ export class Viewport implements OnDestroy {
       hoverId: this.hide.hoverId(),
       panel: { dock: p.dock, x: p.x, y: p.y, width: p.width, embedHeight: p.embedHeight, shown },
       fill: this.#hideOutline.probeFill(),
+      points: { ...this.hide.pointDisplay(), blocked: pointDisplayBlock(this.panoView.kind()), applied: controller.view.hideEditApplied },
     };
   }
 

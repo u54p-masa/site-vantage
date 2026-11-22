@@ -9,7 +9,7 @@ import { nodeBox, type Box3, type Vec3 } from '../../shared/node-box.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
 import { depthNodePlane, sameSlab, type DepthSlab } from './crop-mode.ts';
 import { CLOUD_COLOR_MODE, createCloudMaterial, createSharedUniforms, setCropMatrix, setDepthPlane, setHideMatrix, setMaterialDatasetColor, setMaterialTranslucent, type SharedCloudUniforms } from './cloud-material.ts';
-import { HIDE_MAX_VOLUMES, hideNodeMatrix, hideOrigin, packHideTable, type HideShape } from './hide-volume.ts';
+import { HIDE_MAX_VOLUMES, hideNodeMatrix, hideOrigin, packHideTable, type HideShape, type HidePointDisplay } from './hide-volume.ts';
 import { isPointHiddenFixed } from './pick-hidden.ts';
 import { datasetColorOf, datasetColorRgb, type PointColorMode } from '../../shared/cloud-display.ts';
 import type { CullNode } from './dollhouse-cull.ts';
@@ -151,6 +151,8 @@ export class CloudView {
   readonly #depthStack: (DepthSlab | null)[] = [];
   /** スペースクリアの立体と形の表の原点(詳細設計 §62.6)。 */
   #hideShapes: readonly HideShape[] = [];
+  #hideEdit: HideShape | null = null;
+  #hideDisplay: HidePointDisplay = { insideOnly: false, highlight: false };
   #hideOrigin: Vec3 = [0, 0, 0];
   /** 見せているノードの鍵の組と、その組の版(詳細設計 §13.5.2)。 */
   #drawnKeys: ReadonlySet<string> = new Set();
@@ -387,12 +389,36 @@ export class CloudView {
   /** スペースクリアの立体を替える: 形の表と個数を書き、原点が変わったら載っているノードの行列を書き直す(選び直さない。詳細設計 §62.6)。 */
   setHideShapes(shapes: readonly HideShape[]): void {
     this.#hideShapes = shapes.slice(0, HIDE_MAX_VOLUMES);
+    this.#applyHide();
+  }
+
+  /**
+   * 作成・編集中の立体と点群の見せ方を替える(詳細設計 §62.26.3): 立体があり見せ方のどちらかが真なら、立体を表の HIDE_EDIT_ROW に詰めて見せ方の uniform を立てる。
+   * 原点は除去の立体と合わせて求め直す(選び直さない)。
+   */
+  setHideEdit(edit: HideShape | null, display: HidePointDisplay): void {
+    this.#hideEdit = edit;
+    this.#hideDisplay = display;
+    this.#applyHide();
+  }
+
+  /** 今当てている見せ方(作成・編集中の立体が無ければ 2 つとも偽。試験の口)。 */
+  get hideEditApplied(): HidePointDisplay {
+    return { insideOnly: this.#uniforms.uHideEditInside.value, highlight: this.#uniforms.uHideEditHighlight.value };
+  }
+
+  /** 表・個数・見せ方の uniform を書く。見せ方が 2 つとも偽なら作成・編集中の立体は表に入れない(原点を動かさない)。 */
+  #applyHide(): void {
+    const { insideOnly, highlight } = this.#hideDisplay;
+    const edit = this.#hideEdit !== null && (insideOnly || highlight) ? this.#hideEdit : null;
     const table = this.#uniforms.uHideTable.value;
-    const origin = hideOrigin(this.#hideShapes);
-    packHideTable(this.#hideShapes, origin, table.image.data as Float32Array);
+    const origin = hideOrigin(this.#hideShapes, edit);
+    packHideTable(this.#hideShapes, origin, table.image.data as Float32Array, edit);
     table.needsUpdate = true;
     this.#uniforms.uHideCount.value = this.#hideShapes.length;
-    if (this.#hideShapes.length > 0 && origin.some((v, i) => v !== this.#hideOrigin[i])) {
+    this.#uniforms.uHideEditInside.value = edit !== null && insideOnly;
+    this.#uniforms.uHideEditHighlight.value = edit !== null && highlight;
+    if ((this.#hideShapes.length > 0 || edit !== null) && origin.some((v, i) => v !== this.#hideOrigin[i])) {
       this.#hideOrigin = origin;
       for (const n of this.#cache.values()) this.#writeHideMatrix(n.key, n.value);
     }

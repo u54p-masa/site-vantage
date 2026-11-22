@@ -2740,11 +2740,17 @@
         "notPlaced": "Available after the shape is placed",
         "selectPoint": "Select a point",
         "minVertices": "A polygon needs at least three vertices",
-        "invalidShape": "The shape does not meet the conditions"
+        "invalidShape": "The shape does not meet the conditions",
+        "pointDisplayPanorama": "Not available in panorama view because the point cloud is not drawn"
       },
       "name": {
         "empty": "Enter a name.",
         "tooLong": "The name can be up to 100 characters."
+      },
+      "pointDisplay": {
+        "title": "Point cloud display",
+        "insideOnly": "Draw only the points inside the Clear Space",
+        "highlight": "Highlight the points inside the Clear Space"
       },
       "reject": {
         "intersect": "The operation was rejected because edges would intersect.",

@@ -5,8 +5,9 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
+import { PanoViewService } from '../services/pano-view.service.ts';
 import type { RelocationAxisLimit } from '../view/model3d/relocation.ts';
-import { hideSessionGuideKey, nameIssue, shortcutBlock, spaceShown, type HideNotice, type HideOpMode, type HideSaveBlock } from '../view/hide-volume-session.ts';
+import { hideSessionGuideKey, nameIssue, pointDisplayBlock, shortcutBlock, spaceShown, type HideNotice, type HideOpMode, type HideSaveBlock } from '../view/hide-volume-session.ts';
 import { FitTextDirective } from './model3d/fit-text.ts';
 import { MODE_SHORTCUT_ROW_STEP, modeShortcutRowFor, modeShortcutVisible, modeShortcutWheel, modeShortcutsPerRow } from './model3d/mode-shortcut-layout.ts';
 import { Model3dIcon } from './model3d/model3d-icon.ts';
@@ -227,6 +228,22 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
           <p class="notice" role="status" data-testid="hide-volume-ops-notice">{{ i18n.t(noticeKeys[n]) }}</p>
         }
 
+        <!-- 区画「点群の表示」(詳細設計 §62.26.6。MM pc-hide-volume-op-body.html の .point-display)。どのモードでも・置く前でも、下段の区切り線のすぐ上に置く。
+             押せないチェックは aria-disabled で描いて変更のハンドラの先頭で捨て、理由は 2 つを包む要素のツールチップと、float-btn-reason を aria-describedby で指す -->
+        <div class="point-display" role="group" data-testid="hide-volume-point-display" [attr.aria-labelledby]="reasonId('pointDisplayLabel')">
+          <span class="point-display-label" [id]="reasonId('pointDisplayLabel')">{{ i18n.t('hideVolume.editor.pointDisplay.title') }}</span>
+          <div class="point-display-checks" data-testid="hide-volume-point-display-checks" [svTooltip]="pointDisplayReason()">
+            <label class="point-display-row" [class.disabled]="pointDisplayReason() !== null">
+              <input type="checkbox" class="point-display-check" data-testid="hide-volume-points-inside-only" [checked]="hide.pointDisplay().insideOnly" [attr.aria-disabled]="pointDisplayReason() !== null || null" [attr.aria-describedby]="pointDisplayReason() === null ? null : reasonId('pointDisplay')" (change)="toggleInsideOnly($event)" />
+              <span class="point-display-text">{{ i18n.t('hideVolume.editor.pointDisplay.insideOnly') }}</span>
+            </label>
+            <label class="point-display-row" [class.disabled]="pointDisplayReason() !== null">
+              <input type="checkbox" class="point-display-check" data-testid="hide-volume-points-highlight" [checked]="hide.pointDisplay().highlight" [attr.aria-disabled]="pointDisplayReason() !== null || null" [attr.aria-describedby]="pointDisplayReason() === null ? null : reasonId('pointDisplay')" (change)="toggleHighlight($event)" />
+              <span class="point-display-text">{{ i18n.t('hideVolume.editor.pointDisplay.highlight') }}</span>
+            </label>
+          </div>
+        </div>
+
         <!-- 保存とキャンセル(3D モデルの .save-row の写し。上に線。いつも出す) -->
         <div class="save-row">
           <button type="button" class="save-btn cancel-btn" data-testid="hide-volume-cancel" (click)="hide.cancel()">{{ i18n.t('hideVolume.editor.cancel') }}</button>
@@ -239,6 +256,9 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
         }
         @if (saveReason(); as reason) {
           <span class="float-btn-reason" [id]="reasonId('save')">{{ reason }}</span>
+        }
+        @if (pointDisplayReason(); as reason) {
+          <span class="float-btn-reason" [id]="reasonId('pointDisplay')">{{ reason }}</span>
         }
       </div>
     }
@@ -317,6 +337,14 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
     .deform-block .delete-selected { flex: 1; }
     .deform-block .delete-selected span { font-size: 13px; color: var(--app-fg); }
     .notice { margin: 0; font-size: 12px; padding: 4px 6px; background: var(--hover-bg); border-radius: 4px; }
+    /* 区画「点群の表示」(MM pc-hide-volume-op-body.scss の .point-display と同じ値。上に線を引かない。見出しは座標系のラベルと同じ 13px・var(--muted)) */
+    .point-display { display: flex; flex-direction: column; gap: 5px; }
+    .point-display-label { font-size: 13px; line-height: 19px; color: var(--muted); }
+    .point-display-checks { display: flex; flex-direction: column; }
+    .point-display-row { display: flex; align-items: center; gap: 6px; min-height: 23px; font-size: 13px; cursor: pointer; }
+    .point-display-row.disabled { opacity: 0.4; cursor: default; }
+    .point-display-check { flex: none; margin: 0; cursor: inherit; }
+    .point-display-text { min-width: 0; }
     /* 保存の行(3D モデルの .save-row・.save-btn と同じ値) */
     .save-row { display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); margin-top: -3px; }
     .save-row .save-btn { flex: 1; min-width: 0; }
@@ -333,6 +361,7 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
 export class HideVolumeOpsPanel {
   protected readonly i18n = inject(I18nService);
   protected readonly hide = inject(HideVolumeService);
+  readonly #pano = inject(PanoViewService);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** 押せない理由の要素の ID の接頭(部品ごとに別。窓と埋め込みが同時に在っても重ならない)。 */
   readonly #reasonPrefix = `sv-hide-reason-${++reasonSeq}`;
@@ -376,6 +405,9 @@ export class HideVolumeOpsPanel {
     const b = this.hide.saveBlock();
     return b === null ? null : this.i18n.t(HIDE_SAVE_BLOCK_KEYS[b]);
   });
+
+  /** 区画「点群の表示」の 2 つのチェックを押せない理由の文(押せれば null。詳細設計 §62.26.6)。 */
+  protected readonly pointDisplayReason = computed(() => (pointDisplayBlock(this.#pano.kind()) === null ? null : this.i18n.t('hideVolume.editor.reason.pointDisplayPanorama')));
 
   /** 1 行に並ぶ数(並べる箱の幅から求める。測れないあいだは 4)。 */
   protected readonly shortcutsPerRow = signal(4);
@@ -463,8 +495,20 @@ export class HideVolumeOpsPanel {
   }
 
   /** 押せない理由の要素の ID。 */
-  protected reasonId(name: 'deleteSelected' | 'save'): string {
+  protected reasonId(name: 'deleteSelected' | 'save' | 'pointDisplay' | 'pointDisplayLabel'): string {
     return `${this.#reasonPrefix}-${name}`;
+  }
+
+  /** 「クリア領域内の点群のみ描画」: 押せないときは捨てる(チェックの見た目は設定の値で描き直す)。 */
+  protected toggleInsideOnly(e: Event): void {
+    if (this.pointDisplayReason() === null) this.hide.togglePointsInsideOnly();
+    (e.target as HTMLInputElement).checked = this.hide.pointDisplay().insideOnly;
+  }
+
+  /** 「クリア領域の点群をハイライト表示」: 押せないときは捨てる。 */
+  protected toggleHighlight(e: Event): void {
+    if (this.pointDisplayReason() === null) this.hide.togglePointsHighlight();
+    (e.target as HTMLInputElement).checked = this.hide.pointDisplay().highlight;
   }
 
   /** [保存]: 押せないときは捨てる。 */

@@ -1,7 +1,7 @@
-# test-functional.yml の分割パーツ(スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手。FT-4844〜FT-4849。FT-4847〜FT-4849 は予備)。
+# test-functional.yml の分割パーツ(スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手。FT-4844〜FT-4849。FT-4847〜FT-4849 は予備。作成・編集中の点群の見せ方は FT-4850〜FT-4852(見本は site-vantage/e2e/hide-volume-point-display.spec.ts))。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順(部屋・手順 HR / HA / HD / HK・口 HS / HH・隅・q の矩形)は ../test-functional.md §2.20。cleanup はすべて §2.6。
-# 取っ手の出し入れの状態の移り変わり・換算の式・浅い角度の足切り・当たりの順の細部は単体試験(test-unit/hide-volume-8.yml)が持つ。
+# 取っ手の出し入れの状態の移り変わり・換算の式・浅い角度の足切り・当たりの順の細部と、点群の見せ方の判定の順・表の詰め方・設定の検証は単体試験(test-unit/hide-volume-8.yml)が持つ。
 cases:
   - id: FT-4844
     title: 矩形の形状編集では底面と上面の隅の 8 つに丸のハンドルが出て、上面の隅に載せると垂直変形と回転の取っ手が外側へ 30 px・58 px に出て、外して 1 秒で消える
@@ -56,4 +56,69 @@ cases:
     expected:
       - "離す前は dragging が vertical、topFill が偽。離した後は sb が qz − 0.5(±0.05 m)、st が qz + 1(±0.001 m)。"
       - "sv の (+,+) が (qx + 1.5, qy + 1.4)(x・y の差の和が 0.1 m 以内)、(−,−) が (qx − 1, qy − 1)(±0.002 m)、sb・st は手順 1 のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-4850
+    title: 区画「点群の表示」の 2 つのチェックで、作成中の立体の中の点をマゼンタにし・外の点を描かないようにでき、2 つとも外すと元の見え方に戻り、押した値を設定に覚える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1655、REQ-1117、REQ-1099"
+    design_ref: "機能設計 §62.4.11、機能設計 §62.4.2、機能設計 §62.8"
+    spec_file: site-vantage/e2e/hide-volume-point-display.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HE(緑の壁を囲んで止める)。"
+    steps:
+      - "操作パネルの `hide-volume-point-display` の文字、`hide-volume-points-inside-only`・`hide-volume-points-highlight` のチェックの状態と aria-disabled、口 HN、settings.json の panels.hideVolume を読み、区画と `hide-volume-save` の DOM の前後を見る。"
+      - "手順 HP で緑・赤・マゼンタの画素を数える(C0)。"
+      - "`hide-volume-points-highlight` を押して口 HN の highlight が真になるのを待ち、口 HN を読んで手順 HP で数え(C1)、口 HO の preview を読む。"
+      - "`hide-volume-points-inside-only` を押して insideOnly が真になるのを待ち、口 HN を読んで手順 HP で数える(C2)。"
+      - "`hide-volume-points-highlight` を押して highlight が偽になるのを待ち、口 HN を読んで手順 HP で数え(C3)、settings.json を読む。"
+      - "`hide-volume-points-inside-only` を押して insideOnly が偽になるのを待ち、手順 HP で数え(C4)、settings.json と口 HS を読む。"
+    expected:
+      - "文字が上から「点群の表示」「クリア領域内の点群のみ描画」「クリア領域の点群をハイライト表示」。区画が `hide-volume-save` より前。チェックは 2 つとも外れていて押せる。口 HN が insideOnly 偽・highlight 偽・blocked null・applied 2 つとも偽。"
+      - "C0 の緑・赤がどちらも 1000 を超え、マゼンタが 50 未満。"
+      - "applied が highlight だけ真。C1 のマゼンタが C0 の緑の 0.5 倍を超え、緑が C0 の緑の 0.05 倍未満、赤が C0 の赤の 0.8 倍を超える。preview が null でない。"
+      - "applied が 2 つとも真。C2 の赤が C0 の赤の 0.01 倍未満、マゼンタが C0 の緑の 0.5 倍を超える。"
+      - "applied が insideOnly だけ真。C3 の緑が C0 の緑の 0.5 倍を超え、赤が C0 の赤の 0.01 倍未満、マゼンタが 50 未満。settings.json の pointsInsideOnly 真・pointsHighlight 偽。"
+      - "C4 の赤が C0 の赤の 0.8 倍を超え、緑が C0 の緑の 0.5 倍を超える。settings.json が 2 つとも偽。セッションは置いた後のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-4851
+    title: 入れた見せ方はキャンセルで元の見え方に戻るがチェックの値は残り、アプリを開き直して始めたセッションでは置く前は効かず、置いた時点から効く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1656、REQ-1117"
+    design_ref: "機能設計 §62.4.11、機能設計 §62.8"
+    spec_file: site-vantage/e2e/hide-volume-point-display.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HE の後、`hide-volume-points-highlight` と `hide-volume-points-inside-only` を押して口 HN の 2 つが真になるのを待つ。"
+    steps:
+      - "手順 HP で数える(C1)。`hide-volume-cancel` を押してセッションが null になるのを待ち、口 HN を読んで手順 HP で数え(C2)、settings.json を読む。"
+      - "§2.1 の再起動(手順 HR の残りまで)。`hide-volume-add` を押して session.placed が偽になるのを待ち、2 つのチェックの状態と口 HN を読んで `hide-volume-cancel` を押す。"
+      - "視点の向きを上からにして手順 HA((50.5, 64, 0))。口 HN を読み、手順 HP で数える(C3)。"
+    expected:
+      - "C1 の赤が 50 未満。キャンセルの後は口 HN が insideOnly 真・highlight 真・blocked null・applied 2 つとも偽で、C2 の赤・緑がどちらも 1000 を超え、マゼンタが 50 未満。settings.json の pointsInsideOnly・pointsHighlight が真。"
+      - "置く前のチェックが 2 つとも入っていて、applied は 2 つとも偽。"
+      - "applied が 2 つとも真。C3 の赤が 50 未満、マゼンタが 50 を超える。"
+    cleanup: "§2.6"
+
+  - id: FT-4852
+    title: パノラマの表示の間は 2 つのチェックが押せず、理由がツールチップに出て、押しても値が変わらず、点群の表示へ戻ると押せる。置く前に押した値は覚え、見せ方は当てない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1657、REQ-1117"
+    design_ref: "機能設計 §62.4.11"
+    spec_file: site-vantage/e2e/hide-volume-point-display.spec.ts
+    precondition: "接続先: 偽(地図棟。§2.20 の部屋の立て方)。手順 L の後、F1 に手順 G。言語を ja にして地図棟を開いて落ち着くのを待ち、手順 RT で `hideVolume` を開いて `hide-volume-add` を押し、session.placed が偽になるのを待つ。"
+    steps:
+      - "2 つのチェックの aria-disabled、`hide-volume-point-display-checks` のツールチップ、口 HN を読む。"
+      - "`view-kind-pano` を押して口 HN の blocked が panorama になるのを待ち、2 つのチェックの aria-disabled、`hide-volume-point-display-checks` のツールチップ、`hide-volume-points-inside-only` の aria-describedby を読む。"
+      - "`hide-volume-points-highlight` を押し(force)、0.5 秒後に口 HN・そのチェックの状態・settings.json を読み、画面を残す。"
+      - "`view-kind-cloud` を押して blocked が null になるのを待ち、2 つのチェックの aria-disabled を読む。`hide-volume-points-highlight` を押して口 HN の highlight が真になるのを待ち、口 HS の placed と口 HN を読む。"
+    expected:
+      - "2 つとも押せ(aria-disabled なし)、ツールチップが出ない。口 HN が insideOnly 偽・highlight 偽・blocked null・applied 2 つとも偽。"
+      - "2 つとも aria-disabled が true、ツールチップが「パノラマ表示では点群が描かれないため選べません」、aria-describedby がある。"
+      - "口 HN の highlight が偽、チェックが外れたまま、settings.json の pointsHighlight が真でない。"
+      - "2 つとも押せる。placed が偽のまま、口 HN の highlight が真で applied は 2 つとも偽。"
     cleanup: "§2.6"

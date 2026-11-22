@@ -138,6 +138,10 @@ export interface HideVolumePanelSettings {
   readonly width: number;
   readonly embedHeight: number | null;
   readonly fill: HideFillMode;
+  /** セッションのあいだ、作成・編集中の立体の外の点を描かない(詳細設計 §62.26.1。既定 偽)。 */
+  readonly pointsInsideOnly: boolean;
+  /** セッションのあいだ、作成・編集中の立体の中の点をマゼンタで描く(詳細設計 §62.26.1。既定 偽)。 */
+  readonly pointsHighlight: boolean;
 }
 
 /**
@@ -381,7 +385,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     right: { open: true, width: SETTINGS_LIMITS.rightPanel.default, section: DEFAULT_RIGHT_SECTION },
     map: { open: true, height: SETTINGS_LIMITS.mapPanel.default, rotation: 0 },
     model3d: { dock: 'embed', x: 16, y: 16, width: 280 },
-    hideVolume: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom' },
+    hideVolume: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom', pointsInsideOnly: false, pointsHighlight: false },
     viewOps: { open: false, x: null, y: null },
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
@@ -1024,12 +1028,13 @@ export function isHideVolumeEmbedHeight(v: unknown): v is number | null {
 /** panels.hideVolume の変更(詳細設計 §62.21.1)。知らないキー・範囲の外は null。 */
 export function parseHideVolumePanelPatch(v: unknown): Partial<HideVolumePanelSettings> | null {
   if (!isRecord(v)) return null;
-  if (Object.keys(v).some((k) => k !== 'dock' && k !== 'x' && k !== 'y' && k !== 'width' && k !== 'embedHeight' && k !== 'fill')) return null;
+  if (Object.keys(v).some((k) => k !== 'dock' && k !== 'x' && k !== 'y' && k !== 'width' && k !== 'embedHeight' && k !== 'fill' && k !== 'pointsInsideOnly' && k !== 'pointsHighlight')) return null;
   if (v['dock'] !== undefined && v['dock'] !== 'embed' && v['dock'] !== 'float') return null;
   for (const k of ['x', 'y'] as const) if (v[k] !== undefined && !isModel3dPanelCoord(v[k])) return null;
   if (v['width'] !== undefined && !isModel3dPanelWidth(v['width'])) return null;
   if (v['embedHeight'] !== undefined && !isHideVolumeEmbedHeight(v['embedHeight'])) return null;
   if (v['fill'] !== undefined && !isHideFillMode(v['fill'])) return null;
+  for (const k of ['pointsInsideOnly', 'pointsHighlight'] as const) if (v[k] !== undefined && typeof v[k] !== 'boolean') return null;
   return {
     ...(v['dock'] === undefined ? {} : { dock: v['dock'] as Model3dPanelDock }),
     ...(v['x'] === undefined ? {} : { x: v['x'] as number }),
@@ -1037,6 +1042,8 @@ export function parseHideVolumePanelPatch(v: unknown): Partial<HideVolumePanelSe
     ...(v['width'] === undefined ? {} : { width: v['width'] as number }),
     ...(v['embedHeight'] === undefined ? {} : { embedHeight: v['embedHeight'] as number | null }),
     ...(v['fill'] === undefined ? {} : { fill: v['fill'] as HideFillMode }),
+    ...(v['pointsInsideOnly'] === undefined ? {} : { pointsInsideOnly: v['pointsInsideOnly'] as boolean }),
+    ...(v['pointsHighlight'] === undefined ? {} : { pointsHighlight: v['pointsHighlight'] as boolean }),
   };
 }
 

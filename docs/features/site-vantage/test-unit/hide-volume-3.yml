@@ -237,7 +237,7 @@ cases:
     spec_file: site-vantage/test/main/hide-volume-panel-settings.test.ts
     implemented: true
     input: "a. DEFAULT_SETTINGS.panels.hideVolume と SETTINGS_LIMITS.hideVolumeEmbed b. panels.hideVolume の変更 { dock: 'float' }・{ embedHeight: 100 }・{ embedHeight: 20000 }・{ embedHeight: null }・{ width: 280 } と、embedHeight 99・20001・'300'、dock 'side'、width 279、知らないキー c. 読み直しに { dock: 'float', x: 120, y: 40, width: 420, embedHeight: 300 }・{ dock: 'Float', x: −1, embedHeight: 50 }・値なし d. 既定に { hideVolume: { embedHeight: 240 } } を重ねる、{ model3d: { x: 50 } } を重ねる"
-    expected: "a. { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom' }、100〜20000 b. 前の 5 つは受け、後ろはどれも parseSettingsPatch が null c. そのまま(fill は 'bottom')、dock 'embed'・x 12・embedHeight null(ほかは既定)、既定 d. hideVolume の embedHeight 240 で model3d は既定のまま、model3d の x 50 で hideVolume は既定のまま"
+    expected: "a. { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom', pointsInsideOnly: false, pointsHighlight: false }、100〜20000 b. 前の 5 つは受け、後ろはどれも parseSettingsPatch が null c. そのまま(fill は 'bottom'、pointsInsideOnly・pointsHighlight は偽)、dock 'embed'・x 12・embedHeight null(ほかは既定)、既定 d. hideVolume の embedHeight 240 で model3d は既定のまま、model3d の x 50 で hideVolume は既定のまま"
 
   - id: UT-7245
     type: blackbox

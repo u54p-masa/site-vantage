@@ -887,10 +887,10 @@ describe('UT-8648 操作パネルは座標系を多角形にも出し、回転�
     opsProto['relocate']!.call({ hide: { setRelocation: (a: unknown) => calls.push(a) } }, { toggle: 'level' });
     expect(calls).toEqual([{ toggle: 'level' }]);
   });
-  it('d. 辞書の editor.reason は notPlaced・selectPoint・minVertices・invalidShape だけ', () => {
+  it('d. 辞書の editor.reason は notPlaced・selectPoint・minVertices・invalidShape と、点群の表示の pointDisplayPanorama(詳細設計 §62.26.6)だけ', () => {
     for (const lang of ['ja', 'en']) {
       const d = JSON.parse(read(`i18n/${lang}.json`)) as { hideVolume: { editor: { reason: Record<string, string> } } };
-      expect(Object.keys(d.hideVolume.editor.reason).sort(), lang).toEqual(['invalidShape', 'minVertices', 'notPlaced', 'selectPoint']);
+      expect(Object.keys(d.hideVolume.editor.reason).sort(), lang).toEqual(['invalidShape', 'minVertices', 'notPlaced', 'pointDisplayPanorama', 'selectPoint']);
     }
   });
   it('e. viewport.ts の口はセッションの姿勢・サイト座標の点・モデル原点・箱の中心・水平にする、代理の position・orientationDeg を出す', () => {

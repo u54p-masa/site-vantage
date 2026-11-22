@@ -212,6 +212,7 @@ stateDiagram-v2
 | 案内文 `hide-volume-guide` | モードの欄の下。`hideSessionGuideKey` の文 |
 | 領域をポリゴンにする `hide-volume-convert-polygon` | 案内文の下。矩形で形状編集のときだけ。`.btn.convert-polygon`(`display: inline-flex`・`align-self: flex-start`・間 4 px、絵 14 px・文字 10 px)。ツールチップ `convertPolygonTip` |
 | 知らせ `hide-volume-ops-notice` | `session.notice` があるときだけ。`role="status"` |
+| 点群の表示 `hide-volume-point-display`・`hide-volume-points-inside-only`・`hide-volume-points-highlight` | いつも出す。主の 3D 表示がパノラマの表示の間は 2 つとも `aria-disabled`、理由 `reason.pointDisplayPanorama`(§62.26.6) |
 | キャンセル `hide-volume-cancel`・保存 `hide-volume-save` | `.save-row`(`padding-top: 6px`・`border-top: 1px solid var(--border)`・`margin-top: -3px`)。保存は `saveBlock` が null のときだけ押せ、そうでなければ理由 |
 
 - 押せないボタンは `aria-disabled` で描き、クリックのハンドラの先頭で捨てる。名前と理由の吹き出しは `svTooltip`、理由の文は `.float-btn-reason` の見えない要素に置いて `aria-describedby` で指す(§62.10.2)。
@@ -265,7 +266,7 @@ stateDiagram-v2
 
 ### 62.23. 試験の口(セッション)
 
-- `HideVolumeProbe` のキー: `outlines`・`preview`(§62.14.8)・`session`・`handles`・`grip`・`gizmoHandles`・`proxy`・`plate`・`axes`・`hoverId`・`panel`・`fill`(§62.24.9)。`parseHideVolumeProbe` は全部のキーを確かめる。
+- `HideVolumeProbe` のキー: `outlines`・`preview`(§62.14.8)・`session`・`handles`・`grip`・`gizmoHandles`・`proxy`・`plate`・`axes`・`hoverId`・`panel`・`fill`(§62.24.9)・`points`(§62.26.7)。`parseHideVolumeProbe` は全部のキーを確かめる。
 - `session`: null か、`kind`・`targetId`・`placed`・`mode`・`space`・`shape`(`'rect' \| 'polygon' \| null`)・`origin`・`orientationDeg`・`vertices`・`bottom`・`top`(局所)・`points`(底面の多角形の頂点、続いて上面の多角形の頂点の、向きを掛けたサイト座標)・`modelOrigin`・`boxCenter`(サイト座標)・`level`(再配置の「水平にする」の入切)・`name`・`selected`・`saveBlock`・`notice`(`HIDE_PROBE_NOTICES` = `intersect`・`vertexLimit`・`minVertices` か null)・`shortcutsEnabled`・`topFill`(上面の垂直変形のドラッグの間だけ真)・`dragging`(`'corner' \| 'vertex' \| 'mid' \| 'vertical' \| 'rotate' \| 'gizmo' \| null`)。置く前は `origin`・`orientationDeg`・`bottom`・`top`・`modelOrigin`・`boxCenter` が null、`vertices`・`points` が空。
 - `handles`: `{ kind, face, index, x, y, selected }` の列(`view-canvas` の左上からの画面の px。`placeHideHandles` の最後の結果)。`kind` は `'corner' \| 'vertex' \| 'mid'`、`face` は `'bottom' \| 'top'`。矩形の隅の `index` 0〜3 は局所の符号 (−,−)・(+,−)・(+,+)・(−,+)。中点 i は頂点 i と i + 1 の間。
 - `grip`: 最後に描いた取っ手の `{ face, index, hovered, vertical: {x, y}, rotate: {x, y} }`(`hovered` は `'vertical' \| 'rotate' \| null`)か null。

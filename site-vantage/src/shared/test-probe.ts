@@ -583,6 +583,16 @@ export interface HideVolumeProbe {
   readonly hoverId: string | null;
   readonly panel: HidePanelProbe;
   readonly fill: HideFillProbe;
+  /** 作成・編集中の点群の見せ方(設定の 2 つのチェック・押せない理由・3D 表示が今当てている見せ方。詳細設計 §62.26.7)。 */
+  readonly points: HidePointsProbe;
+}
+
+/** 口 HV(作成・編集中の点群の見せ方)。applied は作成・編集中の立体を置いていないあいだ 2 つとも偽。 */
+export interface HidePointsProbe {
+  readonly insideOnly: boolean;
+  readonly highlight: boolean;
+  readonly blocked: 'panorama' | null;
+  readonly applied: { readonly insideOnly: boolean; readonly highlight: boolean };
 }
 
 /** renderer のスペースクリアの口(層が無ければ null)。 */
@@ -591,7 +601,7 @@ export interface HideVolumeRendererProbe {
 }
 
 const OUTLINE_KEYS = ['id', 'segments', 'points', 'origin', 'orientationDeg', 'color', 'widthPx'] as const;
-const PROBE_KEYS = ['outlines', 'preview', 'session', 'handles', 'grip', 'gizmoHandles', 'proxy', 'plate', 'axes', 'hoverId', 'panel', 'fill'] as const;
+const PROBE_KEYS = ['outlines', 'preview', 'session', 'handles', 'grip', 'gizmoHandles', 'proxy', 'plate', 'axes', 'hoverId', 'panel', 'fill', 'points'] as const;
 const FILL_FACE_KEYS = ['id', 'preview', 'bottom', 'top', 'sides'] as const;
 const PREVIEW_KEYS = ['id', 'segments', 'points', 'origin', 'orientationDeg', 'color', 'widthPx'] as const;
 const SESSION_KEYS = ['kind', 'targetId', 'placed', 'mode', 'space', 'shape', 'origin', 'orientationDeg', 'vertices', 'bottom', 'top', 'points', 'modelOrigin', 'boxCenter', 'level', 'name', 'selected', 'saveBlock', 'notice', 'shortcutsEnabled', 'topFill', 'dragging'] as const;
@@ -719,7 +729,18 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
   if (!(shown === null || shown === 'float' || shown === 'embed')) return null;
   const fill = parseHideFillProbe(v['fill']);
   if (fill === null) return null;
-  return { outlines, preview, session, handles, grip, gizmoHandles, proxy, plate, axes, hoverId, panel: { dock, x, y, width, embedHeight, shown }, fill };
+  const points = parseHidePointsProbe(v['points']);
+  if (points === null) return null;
+  return { outlines, preview, session, handles, grip, gizmoHandles, proxy, plate, axes, hoverId, panel: { dock, x, y, width, embedHeight, shown }, fill, points };
+}
+
+/** hideVolume().points を確かめる(詳細設計 §62.26.7)。キーの過不足・真偽でない値・知らない理由は null。 */
+function parseHidePointsProbe(v: unknown): HidePointsProbe | null {
+  const r = probeRecord(v, ['insideOnly', 'highlight', 'blocked', 'applied']);
+  if (r === null || typeof r['insideOnly'] !== 'boolean' || typeof r['highlight'] !== 'boolean' || !(r['blocked'] === null || r['blocked'] === 'panorama')) return null;
+  const a = probeRecord(r['applied'], ['insideOnly', 'highlight']);
+  if (a === null || typeof a['insideOnly'] !== 'boolean' || typeof a['highlight'] !== 'boolean') return null;
+  return { insideOnly: r['insideOnly'], highlight: r['highlight'], blocked: r['blocked'], applied: { insideOnly: a['insideOnly'], highlight: a['highlight'] } };
 }
 
 /** hideVolume().fill を確かめる(詳細設計 §62.24.9)。形・名前・数の型が合わなければ null。 */

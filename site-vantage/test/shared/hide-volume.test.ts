@@ -224,7 +224,7 @@ describe('UT-7246 データと設定の分岐', () => {
     const d = DEFAULT_SETTINGS.panels.hideVolume;
     expect(readHideVolumePanel(null)).toEqual(d);
     expect(readHideVolumePanel([1])).toEqual(d);
-    expect(readHideVolumePanel({ dock: 'float', x: 40, y: 50, width: 300, embedHeight: 220 })).toEqual({ dock: 'float', x: 40, y: 50, width: 300, embedHeight: 220, fill: 'bottom' });
+    expect(readHideVolumePanel({ dock: 'float', x: 40, y: 50, width: 300, embedHeight: 220 })).toEqual({ dock: 'float', x: 40, y: 50, width: 300, embedHeight: 220, fill: 'bottom', pointsInsideOnly: false, pointsHighlight: false });
     expect(readHideVolumePanel({ dock: 'side', x: -1, y: 'a', width: 10, embedHeight: 50 })).toEqual(d);
     expect(readHideVolumePanel({ embedHeight: null })).toEqual(d);
     expect(readHideVolumePanel(3)).toEqual(d);

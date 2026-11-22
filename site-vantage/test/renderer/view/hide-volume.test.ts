@@ -62,9 +62,9 @@ describe('UT-6853 hideOrigin と packHideTable', () => {
   });
   it('b. 詰め方 c. 上限', () => {
     const t = packHideTable([a, b], [1000, 2000, 50]);
-    expect(t.length).toBe(69 * 64 * 4);
+    expect(t.length).toBe(69 * 65 * 4);
     expect(HIDE_TABLE_WIDTH).toBe(69);
-    expect(HIDE_TABLE_HEIGHT).toBe(64);
+    expect(HIDE_TABLE_HEIGHT).toBe(65);
     const px = (row: number, col: number) => Array.from(t.slice((row * 69 + col) * 4, (row * 69 + col) * 4 + 4));
     expect(px(0, 0)).toEqual([0, 0, 0, 0]);
     expect(px(0, 64)).toEqual([0, 0, 2, 3]);
@@ -78,8 +78,10 @@ describe('UT-6853 hideOrigin と packHideTable', () => {
     const many = Array.from({ length: 70 }, () => sq(0, 0, 1, 1));
     const big: HideShape = { ...P0, vertices: Array.from({ length: 70 }, (_, i) => [Math.cos(i / 10), Math.sin(i / 10)] as const), bottom: 0, top: 1 };
     const t2 = packHideTable([big, ...many], [0, 0, 0]);
-    expect(t2.length).toBe(69 * 64 * 4);
+    expect(t2.length).toBe(69 * 65 * 4);
     expect(t2[(0 * 69 + 65) * 4 + 2]).toBe(64);
+    // 65 個目以降は詰めず、作成・編集中の立体の行(64)は空のまま。
+    expect(Array.from(t2.slice(64 * 69 * 4)).every((v) => v === 0)).toBe(true);
   });
 });
 
@@ -130,7 +132,7 @@ describe('UT-6856 材質の uHideCount・uHideTable・uHideMatrix と頂点シ�
     expect(shared.uHideCount.value).toBe(0);
     const t = shared.uHideTable.value;
     expect(t.image.width).toBe(69);
-    expect(t.image.height).toBe(64);
+    expect(t.image.height).toBe(65);
     expect(t.image.data).toBeInstanceOf(Float32Array);
     expect(t.type).toBe(FloatType);
     expect(t.minFilter).toBe(NearestFilter);
@@ -145,8 +147,9 @@ describe('UT-6856 材質の uHideCount・uHideTable・uHideMatrix と頂点シ�
     expect(src).toContain('bool svHidden(vec3 p)');
     expect(src).toContain('for (int i = 0; i < 64; i++)');
     expect(src).toContain('for (int j = 0; j < 64; j++)');
-    expect(src).toContain('vec2(69.0, 64.0)');
-    const call = src.indexOf('uHideCount > 0 && svHidden((uHideMatrix * vec4(position, 1.0)).xyz)');
+    expect(src).toContain('vec2(69.0, 65.0)');
+    expect(src).toContain('vec3 hideP = (uHideMatrix * vec4(position, 1.0)).xyz;');
+    const call = src.indexOf('uHideCount > 0 && svHidden(hideP)');
     expect(call).toBeGreaterThan(src.indexOf('if (uCrop)'));
     expect(call).toBeLessThan(src.indexOf('if (uRangeFar'));
   });
@@ -505,7 +508,7 @@ describe('UT-8639 shapeContains は局所へ戻して傾けた形の内外を決
   });
   it('c. 頂点シェーダの原文', () => {
     const src = CLOUD_VERTEX_SHADER;
-    const body = /bool svHidden\(vec3 p\) \{[\s\S]*?\n\}/.exec(src)![0];
+    const body = /bool svInside\(vec3 p, int i\) \{[\s\S]*?\n\}/.exec(src)![0];
     const order = ['svHideTexel(66, i)', 'svHideTexel(67, i)', 'svHideTexel(68, i)', 'vec3 d = p - vec3(m0.w, m1.w, m2.w);', 'dot(m0.xyz, d), dot(m1.xyz, d), dot(m2.xyz, d)', 'q.z < h.x || q.z > h.y', 'q.x < b.x || q.y < b.y', 'inside = !inside'];
     const at = order.map((t) => body.indexOf(t));
     expect(at.every((i) => i >= 0)).toBe(true);

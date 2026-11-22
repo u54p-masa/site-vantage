@@ -129,16 +129,16 @@ cases:
 
   - id: UT-8639
     type: blackbox
-    title: "shapeContains は点を局所へ戻してから高さ → 外接矩形 → 交差数で傾けた形の内外を決め、遠い基準の点でも境界の 1e-4 m の内外を分け、シェーダの svHidden は写像の 3 列で基準の点を引いた差を局所へ戻してから同じ順に判定する"
+    title: "shapeContains は点を局所へ戻してから高さ → 外接矩形 → 交差数で傾けた形の内外を決め、遠い基準の点でも境界の 1e-4 m の内外を分け、シェーダの立体 1 行の判定 svInside は写像の 3 列で基準の点を引いた差を局所へ戻してから同じ順に判定する"
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/view/hide-volume.ts の shapeContains、src/renderer/view/cloud-material.ts の CLOUD_VERTEX_SHADER の svHidden"
+    target: "src/renderer/view/hide-volume.ts の shapeContains、src/renderer/view/cloud-material.ts の CLOUD_VERTEX_SHADER の svInside"
     design_ref: "detailed-design.md §62.25.4、detailed-design.md §62.5"
     spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. UT-8638 の B で点 (11, 18.5, 5.5)・(11, 18.5, 6.5)・(11, 16.5, 5.5)・(11, 20.5, 5.5)・(10.5, 18.5, 5.5) b. 基準の点 (123456.7, 765432.1, 80)・向き [0, 0, 30]・局所 (0, 0)・(2, 0)・(2, 2)・(0, 2)・下 0・上 1 で、局所 (1, 1.9999, 0.5) と (1, 2.0001, 0.5) を写したサイト座標の点 c. 頂点シェーダの原文"
-    expected: "a. 真・偽・偽・偽・真 b. 真・偽 c. svHidden の中が、写像の 3 列(列 頂点の上限 + 2〜+ 4)の読み → 基準の点との差 → 3 つの内積 → 高さ → 外接矩形 → 交差数の順に並び、行列を p と基準の点に別々に掛けて引く形を持たない"
+    expected: "a. 真・偽・偽・偽・真 b. 真・偽 c. svInside(vec3 p, int i) の中が、写像の 3 列(列 頂点の上限 + 2〜+ 4)の読み → 基準の点との差 → 3 つの内積 → 高さ → 外接矩形 → 交差数の順に並び、行列を p と基準の点に別々に掛けて引く形を持たない"
 
   - id: UT-8640
     type: blackbox
@@ -261,7 +261,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "部品は作らず、原文(hide-volume-ops-panel.ts のテンプレートと部品・hide-volume.service.ts・viewport.ts)と辞書の照合と、部品の relocate を setRelocation を記録する偽の hide で呼んで a. 置いた後の多角形で mode 'move'・'rotate'・'shape' の spaceShown と、showSpace・座標系のラジオの原文 b. テンプレートの回転のモードの区間と AXES、サービスの nudgeRotate c. hide-volume-reloc-level の原文と、relocate({ toggle: 'level' }) d. 辞書 ja / en e. viewport.ts の #probeHideVolume"
-    expected: "a. 真・真・偽、showSpace が spaceShown(session) を返し、hide-volume-space-site・-object が @if (showSpace()) の内側 b. AXES が x・y・z で、hide-volume-rotate-<軸>-plus・-minus が hide.nudgeRotate(a, 1)・(a, −1) を呼び、区間に aria-disabled が無い。サービスの nudgeRotate(axis, sign) がセッションの nudgeRotate(s, axis, sign) を当てる c. aria-disabled が無く、[class.active] と aria-pressed が reloc.levelHorizontal、クリックが relocate({ toggle: 'level' })、relocate が setRelocation({ toggle: 'level' }) を 1 回 d. hideVolume.editor.reason のキーが notPlaced・selectPoint・minVertices・invalidShape だけ(horizontalOnly・alwaysLevel が無い) e. 口の session に origin・orientationDeg・points・modelOrigin(hideModelOrigin)・boxCenter(hideBoxCenter)・level、proxy に position・orientationDeg"
+    expected: "a. 真・真・偽、showSpace が spaceShown(session) を返し、hide-volume-space-site・-object が @if (showSpace()) の内側 b. AXES が x・y・z で、hide-volume-rotate-<軸>-plus・-minus が hide.nudgeRotate(a, 1)・(a, −1) を呼び、区間に aria-disabled が無い。サービスの nudgeRotate(axis, sign) がセッションの nudgeRotate(s, axis, sign) を当てる c. aria-disabled が無く、[class.active] と aria-pressed が reloc.levelHorizontal、クリックが relocate({ toggle: 'level' })、relocate が setRelocation({ toggle: 'level' }) を 1 回 d. hideVolume.editor.reason のキーが notPlaced・selectPoint・minVertices・invalidShape と点群の表示の pointDisplayPanorama(詳細設計 §62.26.6)だけ(horizontalOnly・alwaysLevel が無い) e. 口の session に origin・orientationDeg・points・modelOrigin(hideModelOrigin)・boxCenter(hideBoxCenter)・level、proxy に position・orientationDeg"
 
   - id: UT-8649
     type: blackbox

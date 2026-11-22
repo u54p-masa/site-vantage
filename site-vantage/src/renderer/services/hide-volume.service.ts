@@ -6,7 +6,7 @@ import { HIDE_VOLUME_LIMITS, findHideVolumes, type HideVolume } from '../../shar
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import type { RelocationAction } from '../app/model3d/model3d-ui.ts';
 import type { CloudCamera } from '../view/cloud-camera.ts';
-import { hideViewpoint, hideVolumeBox, nextHideName, type HideShape } from '../view/hide-volume.ts';
+import { hideViewpoint, hideVolumeBox, nextHideName, type HidePointDisplay, type HideShape } from '../view/hide-volume.ts';
 import {
   type HideNotice,
   type HideOpMode,
@@ -110,6 +110,20 @@ export class HideVolumeService {
       .filter((v) => v.enabled && v.id !== editingId)
       .slice(0, HIDE_VOLUME_LIMITS.maxEnabled)
       .map((v) => ({ origin: v.origin, orientationDeg: v.orientationDeg, vertices: v.vertices, bottom: v.bottom, top: v.top }));
+  });
+
+  /** 作成・編集中の点群の見せ方(設定の panels.hideVolume の 2 つの真偽。詳細設計 §62.26.4)。 */
+  readonly pointDisplay = computed<HidePointDisplay>(
+    () => {
+      const p = this.#deps.settings.settings().panels.hideVolume;
+      return { insideOnly: p.pointsInsideOnly, highlight: p.pointsHighlight };
+    },
+    { equal: (a, b) => a.insideOnly === b.insideOnly && a.highlight === b.highlight },
+  );
+  /** 見せ方の基準にする作成・編集中の立体(セッションの形。置く前・セッションが無ければ null)。 */
+  readonly editShape = computed<HideShape | null>(() => {
+    const shape = this.session()?.shape ?? null;
+    return shape === null ? null : { origin: shape.origin, orientationDeg: shape.orientationDeg, vertices: shape.vertices, bottom: shape.bottom, top: shape.top };
   });
 
   constructor(deps: HideVolumeServiceDeps) {
@@ -238,6 +252,16 @@ export class HideVolumeService {
     this.session.set(null);
     this.#put(next);
     if (s.targetId === null) this.created.update((c) => ({ id, name: volume.name, seq: (c?.seq ?? 0) + 1 }));
+  }
+
+  /** 「クリア領域内の点群のみ描画」を反転し、そのキーだけを設定へ書く(セッションの有無によらない。詳細設計 §62.26.4)。 */
+  togglePointsInsideOnly(): void {
+    void this.#deps.settings.patch({ panels: { hideVolume: { pointsInsideOnly: !this.pointDisplay().insideOnly } } });
+  }
+
+  /** 「クリア領域の点群をハイライト表示」を反転し、そのキーだけを設定へ書く。 */
+  togglePointsHighlight(): void {
+    void this.#deps.settings.patch({ panels: { hideVolume: { pointsHighlight: !this.pointDisplay().highlight } } });
   }
 
   /** やめる(保存しない)。 */

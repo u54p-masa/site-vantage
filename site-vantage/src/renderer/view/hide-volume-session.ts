@@ -199,6 +199,11 @@ export function shortcutBlock(s: HideSession): HideShortcutBlock | null {
   return s.shape === null ? 'notPlaced' : null;
 }
 
+/** 区画「点群の表示」の 2 つのチェックを押せない理由(詳細設計 §62.26.6): 主の 3D 表示がパノラマの表示なら 'panorama'、点群の表示なら null(セッションの状態・置く前かによらない)。 */
+export function pointDisplayBlock(kind: 'cloud' | 'pano'): 'panorama' | null {
+  return kind === 'pano' ? 'panorama' : null;
+}
+
 /** 座標系のラジオを出すか: 置いた後で、移動か回転のとき(形の種類によらない)。 */
 export function spaceShown(s: HideSession): boolean {
   return s.shape !== null && (s.mode === 'move' || s.mode === 'rotate');

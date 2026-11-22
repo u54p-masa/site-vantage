@@ -102,6 +102,9 @@ export function readHideVolumePanel(v: unknown): HideVolumePanelSettings {
     embedHeight: isHideVolumeEmbedHeight(o['embedHeight']) ? o['embedHeight'] : d.embedHeight,
     // 塗る範囲(詳細設計 §62.24.7)。無い・知らない値は既定へ落とし、書き戻さない。
     fill: isHideFillMode(o['fill']) ? o['fill'] : d.fill,
+    // 作成・編集中の点群の見せ方(詳細設計 §62.26.1)。真偽でなければ既定へ落とし、書き戻さない。
+    pointsInsideOnly: typeof o['pointsInsideOnly'] === 'boolean' ? o['pointsInsideOnly'] : d.pointsInsideOnly,
+    pointsHighlight: typeof o['pointsHighlight'] === 'boolean' ? o['pointsHighlight'] : d.pointsHighlight,
   };
 }
 

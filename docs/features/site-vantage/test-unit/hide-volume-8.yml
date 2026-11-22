@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手: hide-volume-grips.ts の純関数、底面の垂直変形、持ち手の出し入れとドラッグ、層の取っ手)。帯は UT-8680〜UT-8689(UT-8687〜UT-8689 は予備)。
+# test-unit.yml の分割パーツ(スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手: hide-volume-grips.ts の純関数、底面の垂直変形、持ち手の出し入れとドラッグ、層の取っ手)。帯は UT-8680〜UT-8689(UT-8687〜UT-8689 は予備)と、作成・編集中の点群の見せ方(詳細設計 §62.26)の UT-8690〜UT-8697。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 持ち手は偽の口(HideSessionInputDeps。時計 now・schedule・unschedule も偽)・斜め上 (0, −6, 6) から原点を見下ろす偽のカメラ(縦の画角 60°・画面 400 × 300)・実物の TransformGizmo で、層は WebGL を持たない three の Scene の上で直接作る(hide-volume-3.yml と同じ形)。形は姿勢を書かなければ基準の点 (0, 0, 0)・向き [0, 0, 0] の矩形 R0(局所 (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・下 0・上 1)。
 # 「隅に載せる」は、その隅・頂点の画面の位置で hover を呼んでから prepareFrame を呼ぶこと。取っ手の px は持ち手の口 grip の vertical・rotate。
@@ -98,3 +98,109 @@ cases:
     implemented: true
     input: "a. R0 の上面の隅 (1, 1, 1) を押して上面の (1.5, 1.4, 1) の画面の位置へ動かす b. 多角形の上面の頂点 (−1, 1, 1) を押して (−1.4, 1.3, 1) へ動かして離し、上面の辺 0 の中点 (0, −1, 1) を押して (0, −1.5, 1) へ動かす c. 上面の隅 0 の取っ手を出し、上面の隅 1 をその垂直変形の取っ手と同じ px に写す project で、その px を押す"
     expected: "a. ドラッグの種類 corner、頂点 2 が (1.5, 1.4)(1e-3)、下 0・上 1 のまま b. 頂点 3 を選び、頂点 3 の x が −1.4、中点のドラッグで頂点が 5 個になり頂点 1 の y が −1.5 c. ドラッグの種類 vertical"
+
+  # ---- 作成・編集中の点群の見せ方(詳細設計 §62.26) ----
+
+  - id: UT-8690
+    type: blackbox
+    title: "panels.hideVolume の pointsInsideOnly・pointsHighlight は既定 偽、変更は真偽だけを受け、読み直しは真偽でなければ偽に落として書き戻さず、当てた値は保存と読み直しで残り、片方の変更はもう片方を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts の DEFAULT_SETTINGS・parseHideVolumePanelPatch、src/main/settings-store.ts の readHideVolumePanel・SettingsStore.patch、src/renderer/services/settings.service.ts の mergeSettings"
+    design_ref: "detailed-design.md §62.26.1"
+    spec_file: site-vantage/test/main/hide-volume-panel-settings.test.ts
+    implemented: true
+    input: "a. DEFAULT_SETTINGS.panels.hideVolume b. 変更 { pointsInsideOnly: true }・{ pointsHighlight: false }・{ pointsInsideOnly: false, pointsHighlight: true, fill: 'all' } と、{ pointsInsideOnly: 'on' }・{ pointsHighlight: 1 }・{ pointsHighlight: null }・{ pointsInsideOnly: true, width: 279 } c. 読み直しに { pointsInsideOnly: true, pointsHighlight: true }・{}・{ pointsInsideOnly: 'on' }・{ pointsHighlight: 1 }・{ pointsInsideOnly: null }・{ fill: 'all', pointsHighlight: 'on' } d. 一時フォルダの SettingsStore で pointsHighlight 真 → pointsInsideOnly 真 → pointsHighlight 偽と重ねて読み直す。{ pointsInsideOnly: 'on' } を書いたファイルを読む e. 既定に { pointsHighlight: true } を mergeSettings"
+    expected: "a. どちらも false b. 前の 3 つは parseHideVolumePanelPatch・parseSettingsPatch がそのまま受け、後ろはどれも parseSettingsPatch が null c. 2 つとも真、ほかはどれも既定、最後は fill 'all' で 2 つとも偽 d. 読み直すと pointsInsideOnly 真・pointsHighlight 偽(ほかは既定)。'on' は偽で読み、ファイルは書き換わらない e. pointsHighlight だけ真"
+
+  - id: UT-8691
+    type: blackbox
+    title: "形の表は除去の立体の 64 行の後に作成・編集中の立体の 1 行を持ち、packHideTable はその立体を行 64 に除去の行と同じ形で詰め、hideOrigin はその立体の隅も含めて原点を求める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume.ts の HIDE_TABLE_HEIGHT・HIDE_EDIT_ROW・packHideTable・hideOrigin"
+    design_ref: "detailed-design.md §62.26.2"
+    spec_file: site-vantage/test/renderer/view/hide-volume-point-display.test.ts
+    implemented: true
+    input: "a. HIDE_TABLE_HEIGHT・HIDE_EDIT_ROW・共有の uHideTable の高さ b. 除去 A(局所 (1001, 2001)〜(1002, 2002)・下 51・上 53)と作成・編集中 E(基準の点 (1000.5, 2000.2, 50.7)・局所 (0, 0)・(2, 0)・(2, 3)・(0, 3)・下 0・上 3)を原点 (1000, 2000, 50) で詰める。E なしで詰める。除去なしで E だけ詰める c. hideOrigin([A])・([A], E2)(E2 は局所 (990.4, 2005)〜(991, 2006)・下 40.2・上 41)・([], E2)・([], null)"
+    expected: "a. 65・64・65 b. 行 0 は A だけを詰めた表の行 0、行 64 は E だけを詰めた表の行 0 と同じで 0 でない値を持ち、行 1 は 0。E なしでは行 64 が全部 0。除去なしでも行 64 が同じ c. [1001, 2001, 51]・[990, 2001, 40]・[990, 2005, 40]・[0, 0, 0]"
+
+  - id: UT-8692
+    type: blackbox
+    title: "hidePointOutcome は除去 → 外 → 中の順で、2 つのチェックの 4 通りの中と外の見え方を返し、ほかの立体の除去で消えた点はどの組み合わせでも removed、作成・編集中の立体が無ければ normal"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume.ts の hidePointOutcome"
+    design_ref: "detailed-design.md §62.26.2"
+    spec_file: site-vantage/test/renderer/view/hide-volume-point-display.test.ts
+    implemented: true
+    input: "除去 (0, 0)〜(1, 1)・作成・編集中 (0, 0)〜(4, 4)(どちらも下 0・上 2)で a. 中 (2, 2, 1) と外 (6, 2, 1) を 4 通りの見せ方で b. 除去の中 (0.5, 0.5, 1) を 4 通りで c. 作成・編集中なしで外を 2 つとも真、作成・編集中の真下 (2, 2, −0.1) を 2 つとも真、真上 (2, 2, 2.1) をハイライトだけ真"
+    expected: "a. OFF/OFF は normal・normal、ON/OFF は normal・outside、OFF/ON は highlight・normal、ON/ON は highlight・outside b. どれも removed c. normal・outside・normal"
+
+  - id: UT-8693
+    type: whitebox
+    title: "頂点シェーダは立体 1 行の判定 svInside を除去のループと作成・編集中の行 64 で共有し、除去の判定の後に 2 つのどちらかが真のときだけ判定して外の点を切り取りの空間の外へ置き、中の点の色をマゼンタに置き換え、その後に範囲を判定する。2 つの uniform は既定 偽で全ノードが共有する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-material.ts の CLOUD_VERTEX_SHADER・createSharedUniforms・createCloudMaterial、src/renderer/view/hide-volume.ts の HIDE_HIGHLIGHT_RGB"
+    design_ref: "detailed-design.md §62.26.2"
+    spec_file: site-vantage/test/renderer/view/hide-volume-point-display.test.ts
+    implemented: true
+    input: "a. 頂点シェーダの原文の宣言と svHidden・行 64 の呼び出し b. 原文の main の並び c. createSharedUniforms() と、それから作った 2 つの材質"
+    expected: "a. 'uniform bool uHideEditInside;'・'uniform bool uHideEditHighlight;' を持ち、svHidden の中が svInside(p, i) を呼び、'bool inEdit = svInside(hideP, 64);' を持つ b. 'uHideCount > 0 && svHidden(hideP)' → 'if (uHideEditInside || uHideEditHighlight)' → 'if (uHideEditInside && !inEdit)' → 'if (uHideEditHighlight && inEdit) vColor = vec3(1.0, 0.0, 1.0);' → 'if (uRangeFar' の順で、vColor を色の選び方で決める行が置き換えより前。HIDE_HIGHLIGHT_RGB が [1, 0, 1] c. 2 つとも偽、2 つの材質の uHideEditInside が同じ物、uHideEditHighlight が共有と同じ物"
+
+  - id: UT-8694
+    type: blackbox
+    title: "CloudView.setHideEdit は作成・編集中の立体があり見せ方のどちらかが真のときだけ表の行 64 と 2 つの uniform を立て、原点をその立体も含めて求め直して載っているノードの行列を書き直し、2 つとも偽・立体なしでは行 64 を 0 にして原点を動かさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の setHideEdit・setHideShapes・hideEditApplied"
+    design_ref: "detailed-design.md §62.26.3"
+    spec_file: site-vantage/test/renderer/view/hide-volume-point-display.test.ts
+    implemented: true
+    input: "ノード r を載せた CloudView(行列は UT-6857 と同じ)で、除去 A((1001.5, 2001.5)〜(1003, 2003)・下 50・上 52)を当ててから a. setHideEdit(E((1200.2, 2200.2)〜(1201, 2201)・下 60・上 61), 2 つとも偽) b. setHideEdit(E, ハイライトだけ真)、続いて setHideEdit(E3((990.5, 2005)〜(991, 2006)・下 40・上 41), 2 つとも真) c. setHideShapes([]) d. setHideEdit(null, 2 つとも真)"
+    expected: "a. 2 つの uniform と hideEditApplied が偽、行 64 が 0、r の行列は原点 [1001, 2001, 50] の値 b. 前は uHideEditHighlight だけ真で表が packHideTable([A], [1001, 2001, 50], 既定, E) と同じで版が上がり、uHideCount 1。後は 2 つとも真で r の行列が原点 [990, 2001, 40] の値 c. uHideCount 0、2 つは真のまま、r の行列が原点 [990, 2005, 40] の値 d. hideEditApplied が 2 つとも偽、行 64 が 0"
+
+  - id: UT-8695
+    type: blackbox
+    title: "HideVolumeService の pointDisplay は設定の 2 つの真偽、editShape はセッションの置いた形(置く前・セッションなしは null、形の変化に追随)、toggle* は押した側の鍵だけを 1 回設定へ書いて楽観の重ねですぐ変わり、セッションの開始・置く・終わりでは書かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の pointDisplay・editShape・togglePointsInsideOnly・togglePointsHighlight"
+    design_ref: "detailed-design.md §62.26.4"
+    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    implemented: true
+    input: "偽の bridge の上の実物の SettingsService で a. 既定の pointDisplay b. follow の後、セッションなし → startCreate(null) → place((10, 20, 3)) → nudgeMove('x', 1) → cancel → startEdit('x') の各時点の editShape c. togglePointsHighlight → togglePointsInsideOnly → togglePointsHighlight の各回の settingsUpdate の引数と pointDisplay d. startCreate・place・cancel の後の保存の回数"
+    expected: "a. 2 つとも偽 b. null・null・セッションの形(基準の点・向き・頂点・下・上)・動かした後の基準の点(前と違う)・null・立体 x の形(基準の点 (0, 0, 0)・下 0・上 3) c. { panels: { hideVolume: { pointsHighlight: true } } }・{ pointsInsideOnly: true }・{ pointsHighlight: false } の 3 回だけで、pointDisplay はハイライトだけ真 → 2 つとも真 → 領域内のみ真 d. 0 回"
+
+  - id: UT-8696
+    type: whitebox
+    title: "区画「点群の表示」は知らせの行の後・保存の行の前に @if の外で見出しと 2 つのチェックを置き、パノラマの表示のときだけ aria-disabled で押せず包む要素のツールチップと aria-describedby に理由を出し、ハンドラは押せるときだけ toggle を呼んで四角を設定の値へ戻し、CSS と辞書は mmview2 と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-session.ts の pointDisplayBlock、src/renderer/app/hide-volume-ops-panel.ts の点群の表示の区画・pointDisplayReason・toggleInsideOnly・toggleHighlight、src/renderer/i18n/{ja,en}.json の hideVolume.editor.pointDisplay・hideVolume.editor.reason.pointDisplayPanorama"
+    design_ref: "detailed-design.md §62.26.6"
+    spec_file: site-vantage/test/renderer/view/hide-volume-point-display.test.ts
+    implemented: true
+    input: "a. pointDisplayBlock('pano')・('cloud') b. 操作パネルの原文の並びと区画の部分 c. pointDisplayReason と 2 つのハンドラの原文 d. CSS e. 辞書 ja / en"
+    expected: "a. 'panorama'・null b. 知らせの行 → hide-volume-point-display → 見出しのキー → hide-volume-points-inside-only → hide-volume-points-highlight → save-row の順。区画の部分に @if・@switch が無く、role=\"group\"、label の中に checkbox、[checked] が hide.pointDisplay() の値、[attr.aria-disabled] が 2 つでネイティブの [disabled] が無く、包む要素が [svTooltip]=\"pointDisplayReason()\"、aria-describedby が reasonId('pointDisplay') を 2 つ、理由の float-btn-reason を持つ c. 理由は pointDisplayBlock(kind()) が null でなければ reason.pointDisplayPanorama の文。ハンドラは pointDisplayReason() が null のときだけ togglePoints* を呼び、checked を pointDisplay() の値へ戻す d. .point-display の gap 5px、見出し 13px・行の高さ 19px・var(--muted)、行の min-height 23px・13px、押せない行の不透明度 0.4、区画に border が無い e. ja: 点群の表示・クリア領域内の点群のみ描画・クリア領域の点群をハイライト表示・パノラマ表示では点群が描かれないため選べません。en: Point cloud display・Draw only the points inside the Clear Space・Highlight the points inside the Clear Space・Not available in panorama view because the point cloud is not drawn"
+
+  - id: UT-8697
+    type: blackbox
+    title: "試験の口の points はキーの過不足・真偽でない値・知らない理由で全体を null にし、viewport は editShape と pointDisplay を setHideEdit へ渡して描き直しを頼み、口に設定の値・押せない理由・当てている見せ方を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の parseHideVolumeProbe・HidePointsProbe、src/renderer/app/viewport.ts の点群の見せ方の effect と #probeHideVolume"
+    design_ref: "detailed-design.md §62.26.5、detailed-design.md §62.26.7"
+    spec_file: site-vantage/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. points が { insideOnly: true, highlight: false, blocked: 'panorama', applied: { insideOnly: true, highlight: false } } の口 b. points の欠け・null・insideOnly 'true'・highlight 1・blocked 'saving'・applied のキーの欠けと余り・applied の highlight 'no'・余分なキー c. viewport.ts の原文(test/renderer/view/hide-volume-point-display.test.ts)"
+    expected: "a. そのまま受ける b. どれも null c. effect が editShape()・pointDisplay() を読み、untracked の中で setHideEdit(edit, display) と requestRender を呼ぶ。#probeHideVolume が points に pointDisplay() の値・pointDisplayBlock(panoView.kind())・hideEditApplied を返す"

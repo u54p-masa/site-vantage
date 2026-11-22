@@ -68,7 +68,7 @@
 | + 2 〜 + 4 | `hideLocalMap` の行 i = (Rᵀ の i 行目の 3 値, 基準の点の i 成分 − 表の原点の i 成分)。i = 0, 1, 2。相対は倍精度で引いてから単精度に入れる |
 
 - `hideOrigin(shapes)`: 先頭の上限の立体の、局所の底面と上面の頂点を `hideLocalToSite` で写した点の x・y・z の最小を、それぞれ 1 m に切り下げる。回していない立体では向きを持つ前と同じ値になる。
-- シェーダ `bool svHidden(vec3 p)`: 立体ごとに写像の 3 列を読み、d = p − o、q = (r₀・d, r₁・d, r₂・d) を求めてから、今の 3 段(高さ → 外接矩形 → 交差数)を q で見る。回していない立体も同じ式を通す。R p − R o の形(大きな値に掛けてから引く)にしない。
+- シェーダの立体 1 行の判定 `bool svInside(vec3 p, int i)`(`svHidden` と作成・編集中の行が共有する。§62.26.2): 立体ごとに写像の 3 列を読み、d = p − o、q = (r₀・d, r₁・d, r₂・d) を求めてから、今の 3 段(高さ → 外接矩形 → 交差数)を q で見る。回していない立体も同じ式を通す。R p − R o の形(大きな値に掛けてから引く)にしない。
 - `shapeContains(shape, p)`: `applyHideLocalMap` で局所へ戻してから同じ 3 段を倍精度で見る。表の原点は引数に取らない(局所の値は原点によらない)。
 - `hiddenByShapes(shapes, p)`: 立体の列(配列の同一性)ごとに、写像の 12 値・局所の外接矩形・頂点を前もって求めた形を `WeakMap` に控え、点ごとには三角関数を求めない。呼び手は列を作り直して渡し、同じ配列の中身を書き換えない(`CloudView.hideShapes`・`HideVolumeService.shapes`・簡易物理の `hide` はどれも新しい readonly の列)。ピック(`isPointHiddenFixed`)・断面の走査・簡易物理の索引(`index-build.ts`)は呼び方を変えずに向きが効く。
 - `hideVolumeBox(shape)`: 局所の底面と上面の頂点を写した点を包むサイトの軸の箱。`hideViewpoint` は変えない。

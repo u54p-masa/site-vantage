@@ -1,4 +1,4 @@
-// スペースクリアの機能試験の共通の手順(機能試験仕様 §2.20 の手順 HR / HF / HA / HB / HD / HM・口 HO / HS / HH / HG)。
+// スペースクリアの機能試験の共通の手順(機能試験仕様 §2.20 の手順 HR / HF / HA / HB / HD / HE / HM・口 HO / HS / HH / HG / HN)。
 // 見本は e2e/hide-volume.spec.ts(FT-4400〜FT-4406)と e2e/hide-volume-2.spec.ts(FT-4410〜FT-4428)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -345,10 +345,10 @@ export async function tap(a: AppHandle, at: Px): Promise<void> {
 }
 
 /**
- * 手順 HM(緑の壁を囲む)。V0(vertices・bottom・top)と q と保存前の name・shape を返す。
+ * 手順 HE(緑の壁を囲んで止める): 手順 HM の保存の前まで(セッションは置いた後のまま、視点は鳥瞰)。V0(vertices・bottom・top)と q と name・shape を返す。
  * 角の HD の後、セッションのまま鳥瞰にしてから高さ(上面の隅 0 の垂直変形の取っ手)の HD を行う。
  */
-export async function stepHM(a: AppHandle): Promise<{ q: Vec3; v0: { vertices: [number, number][]; bottom: number; top: number }; name: string; shape: string | null }> {
+export async function stepHE(a: AppHandle): Promise<{ q: Vec3; v0: { vertices: [number, number][]; bottom: number; top: number }; name: string; shape: string | null }> {
   const q = await stepHA(a, [50.5, 64, 0], 'HM');
   await stepHD(a, CORNER.mm, [q[0] - 1, 59.5, q[2]]);
   await stepHD(a, CORNER.pp, [q[0] + 1, 68.5, q[2]]);
@@ -357,10 +357,53 @@ export async function stepHM(a: AppHandle): Promise<{ q: Vec3; v0: { vertices: [
   const s = await mustSession(a);
   const v0 = { vertices: s.vertices.map((v) => [v[0], v[1]] as [number, number]), bottom: s.bottom!, top: s.top! };
   console.log(`HM V0=${JSON.stringify(v0)} name=${s.name} shape=${s.shape}`);
+  return { q, v0, name: s.name, shape: s.shape };
+}
+
+/** 手順 HM(緑の壁を囲む): 手順 HE の後に保存し、視点の向きを上からへ戻す。 */
+export async function stepHM(a: AppHandle): Promise<{ q: Vec3; v0: { vertices: [number, number][]; bottom: number; top: number }; name: string; shape: string | null }> {
+  const r = await stepHE(a);
   await op(a, 'hide-volume-save').click();
   await expect.poll(async () => await session(a), { timeout: 15_000 }).toBeNull();
   await topView(a, 'HM の後');
-  return { q, v0, name: s.name, shape: s.shape };
+  return r;
+}
+
+/**
+ * 緑・赤・マゼンタの画素(§2.20)。緑・赤は wallColors と同じ数え方、マゼンタは R・B が 150 を超え G が 80 未満の画素(壁・床・枠線の水色はどれも入らない)。
+ */
+export async function wallAndMagenta(a: AppHandle): Promise<{ green: number; red: number; magenta: number }> {
+  await a.waitSettled();
+  await waitStill(a);
+  const { image, exclude } = await a.canvasShot();
+  let green = 0;
+  let red = 0;
+  let magenta = 0;
+  for (let y = 0; y < image.height; y++) {
+    for (let x = 0; x < image.width; x++) {
+      if (exclude.some((r) => x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height)) continue;
+      const i = (y * image.width + x) * 3;
+      const [r, g, b] = [image.rgb[i]!, image.rgb[i + 1]!, image.rgb[i + 2]!];
+      if (r > 150 && b > 150 && g < 80) magenta++;
+      else if (g > 80 && g > 2.5 * r && g > 2.5 * b) green++;
+      else if (r > 80 && r > 4 * g && r > 4 * b) red++;
+    }
+  }
+  return { green, red, magenta };
+}
+
+/** 口 HN(作成・編集中の点群の見せ方。hideVolume().points)。 */
+export const pointsProbe = async (a: AppHandle): Promise<HideVolumeProbe['points']> => (await hv(a)).points;
+
+/** settings.json の panels.hideVolume の pointsInsideOnly・pointsHighlight(無ければ undefined)。 */
+export function savedPointDisplay(a: AppHandle): { pointsInsideOnly?: unknown; pointsHighlight?: unknown } {
+  try {
+    const s = JSON.parse(readFileSync(join(a.userData, 'settings.json'), 'utf8')) as { panels?: { hideVolume?: { pointsInsideOnly?: unknown; pointsHighlight?: unknown } } };
+    const p = s.panels?.hideVolume ?? {};
+    return { pointsInsideOnly: p.pointsInsideOnly, pointsHighlight: p.pointsHighlight };
+  } catch {
+    return {};
+  }
 }
 
 /** settings.json の hideVolumes。 */

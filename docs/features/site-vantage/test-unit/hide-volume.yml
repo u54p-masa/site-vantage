@@ -56,7 +56,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. 空と、基準の点 (1000.5, 2000.2, 50.7)・向き 0・局所 (0, 0)・(2, 0)・(2, 3)・(0, 3)・下 0・上 3 の立体を含む 2 個 b. a の 2 個の表 c. 70 個の立体と 70 頂点の立体"
-    expected: "a. [0, 0, 0]・[1000, 2000, 50] b. 長さ 69 × 64 × 4、行 0 の列 0 が (0, 0, 0, 0)、列 64 が局所の外接矩形 (0, 0, 2, 3)、列 65 が (0, 3, 4, 0)、列 66〜68 が (1, 0, 0, 0.5)・(0, 1, 0, 0.2)・(0, 0, 1, 0.7)、行 2 以降は 0 c. 行 64 以降は書かず、70 頂点の立体は n = 64"
+    expected: "a. [0, 0, 0]・[1000, 2000, 50] b. 長さ 69 × 65 × 4(最後の行は作成・編集中の立体の行。詳細設計 §62.26.2)、行 0 の列 0 が (0, 0, 0, 0)、列 64 が局所の外接矩形 (0, 0, 2, 3)、列 65 が (0, 3, 4, 0)、列 66〜68 が (1, 0, 0, 0.5)・(0, 1, 0, 0.2)・(0, 0, 1, 0.7)、行 2 以降は 0 c. 65 個目以降の立体は書かず(行 64 は 0 のまま)、70 頂点の立体は n = 64"
 
   - id: UT-6854
     type: blackbox
@@ -95,7 +95,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. createSharedUniforms() b. createCloudMaterial と setHideMatrix に 12 項目 c. 頂点シェーダの原文"
-    expected: "a. uHideCount 0、uHideTable の画像が 69 × 64 の Float32Array で FloatType・NearestFilter・ミップマップなし b. 材質の uHideTable が共有と同じ参照、uHideMatrix の要素が書いた値 c. 'uniform sampler2D uHideTable'・'bool svHidden(vec3 p)'・'uHideCount > 0 && svHidden((uHideMatrix * vec4(position, 1.0)).xyz)' を含み、定数 64 と表の寸法を埋め、判定がクロップの判定の後にある"
+    expected: "a. uHideCount 0、uHideTable の画像が 69 × 65 の Float32Array で FloatType・NearestFilter・ミップマップなし b. 材質の uHideTable が共有と同じ参照、uHideMatrix の要素が書いた値 c. 'uniform sampler2D uHideTable'・'bool svHidden(vec3 p)'・'vec3 hideP = (uHideMatrix * vec4(position, 1.0)).xyz;'・'uHideCount > 0 && svHidden(hideP)' を含み、定数 64 と表の寸法を埋め、判定がクロップの判定の後にある"
 
   - id: UT-6857
     type: blackbox

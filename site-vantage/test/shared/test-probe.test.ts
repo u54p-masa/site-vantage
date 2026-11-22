@@ -250,6 +250,7 @@ const HIDE_PROBE_REST = {
   hoverId: null,
   panel: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, shown: null },
   fill: { mode: 'bottom', faces: [] },
+  points: { insideOnly: false, highlight: false, blocked: null, applied: { insideOnly: false, highlight: false } },
 } as const;
 
 describe('UT-6881 試験の口: parseHideVolumeProbe は outlines と preview の形が合う値だけを受け、撤去した項目(dashed・halo)を持つ値で null', () => {
@@ -447,6 +448,30 @@ describe('UT-7488 試験の口: parseHideVolumeProbe は session.dragging・prox
       { axes: 'true' },
     ];
     for (const b of bad) expect(parseHideVolumeProbe({ ...B, ...b }), JSON.stringify(b)).toBeNull();
+  });
+});
+
+describe('UT-8697 試験の口: parseHideVolumeProbe は points(2 つのチェック・押せない理由・当てている見せ方)の形を確かめ、合わなければ全体を null にする(詳細設計 §62.26.7)', () => {
+  const P = { ...HIDE_PROBE_REST, outlines: [] } as const;
+  it('UT-8697 a. 形の合う値(押せない理由 panorama・当てている見せ方の真)はそのまま受ける', () => {
+    const v = { ...P, points: { insideOnly: true, highlight: false, blocked: 'panorama', applied: { insideOnly: true, highlight: false } } };
+    expect(parseHideVolumeProbe(JSON.parse(JSON.stringify(v)))).toEqual(v);
+  });
+  it('UT-8697 b. points の欠け・真偽でない値・知らない理由・applied のキーの過不足は null', () => {
+    const { points: _p, ...noPoints } = P;
+    expect(parseHideVolumeProbe(noPoints)).toBeNull();
+    const pt = P.points;
+    const bad: unknown[] = [
+      null,
+      { ...pt, insideOnly: 'true' },
+      { ...pt, highlight: 1 },
+      { ...pt, blocked: 'saving' },
+      { ...pt, applied: { insideOnly: false } },
+      { ...pt, applied: { insideOnly: false, highlight: false, extra: 1 } },
+      { ...pt, applied: { insideOnly: false, highlight: 'no' } },
+      { ...pt, extra: 1 },
+    ];
+    for (const b of bad) expect(parseHideVolumeProbe({ ...P, points: b }), JSON.stringify(b)).toBeNull();
   });
 });
 

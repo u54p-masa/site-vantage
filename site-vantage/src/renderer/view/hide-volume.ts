@@ -15,7 +15,23 @@ export const HIDE_MAX_VOLUMES = HIDE_VOLUME_LIMITS.maxEnabled;
 export const HIDE_MAX_VERTICES = HIDE_VOLUME_LIMITS.maxVertices;
 /** 形の表の寸法(列 0〜上限−1 が局所の頂点、上限が局所の外接矩形、上限+1 が高さと頂点の数、上限+2〜+4 が写像の 3 行。詳細設計 §62.25.4)。 */
 export const HIDE_TABLE_WIDTH = HIDE_MAX_VERTICES + 5;
-export const HIDE_TABLE_HEIGHT = HIDE_MAX_VOLUMES;
+/** 形の表の行の数: 除去の立体の上限の行と、作成・編集中の立体の 1 行(詳細設計 §62.26.2)。 */
+export const HIDE_TABLE_HEIGHT = HIDE_MAX_VOLUMES + 1;
+/** 作成・編集中の立体の行(除去の行の後。詳細設計 §62.26.2)。 */
+export const HIDE_EDIT_ROW = HIDE_MAX_VOLUMES;
+/** ハイライトの色(マゼンタ #ff00ff の各成分 0〜1。mmview2 と同じ。詳細設計 §62.26.2)。 */
+export const HIDE_HIGHLIGHT_RGB: readonly [number, number, number] = [1, 0, 1];
+
+/** 作成・編集中の点群の見せ方(機能設計 §62.4.11)。 */
+export interface HidePointDisplay {
+  /** 中の点だけを描く(外の点を描かない)。 */
+  readonly insideOnly: boolean;
+  /** 中の点をマゼンタで描く。 */
+  readonly highlight: boolean;
+}
+
+/** 点の見せ方の結果: 除去で描かない・外なので描かない・マゼンタで描く・元の色で描く(詳細設計 §62.26.2。頂点シェーダと同じ順)。 */
+export type HidePointOutcome = 'removed' | 'outside' | 'highlight' | 'normal';
 
 /** 描かない判定に使う形: 姿勢と局所の形(頂点・下・上)。HideVolume は構造で当てはまる。 */
 export interface HideShape extends HidePose {
@@ -34,13 +50,14 @@ export function hideSitePoints(shape: HidePose & { readonly vertices: readonly V
 /** 底面と上面の頂点を写したサイト座標(底面、続いて上面)。 */
 const cornerPoints = (s: HideShape): Vec3[] => [...hideSitePoints(s, s.bottom), ...hideSitePoints(s, s.top)];
 
-/** 形の表の原点: 先頭の上限の立体の底面と上面の頂点を写した点の x・y・z の最小を 1 m に切り下げた値。空なら原点。 */
-export function hideOrigin(shapes: readonly HideShape[]): Vec3 {
-  if (shapes.length === 0) return [0, 0, 0];
+/** 形の表の原点: 先頭の上限の立体と作成・編集中の立体(あれば)の底面と上面の頂点を写した点の x・y・z の最小を 1 m に切り下げた値。どちらも無ければ原点。 */
+export function hideOrigin(shapes: readonly HideShape[], edit: HideShape | null = null): Vec3 {
+  const all = edit === null ? shapes.slice(0, HIDE_MAX_VOLUMES) : [...shapes.slice(0, HIDE_MAX_VOLUMES), edit];
+  if (all.length === 0) return [0, 0, 0];
   let x = Infinity;
   let y = Infinity;
   let z = Infinity;
-  for (const s of shapes.slice(0, HIDE_MAX_VOLUMES)) {
+  for (const s of all) {
     for (const p of cornerPoints(s)) {
       x = Math.min(x, p[0]);
       y = Math.min(y, p[1]);
@@ -68,10 +85,13 @@ function localBounds(verts: readonly Vec2[]): [number, number, number, number] {
 /**
  * 形の表を詰める(RGBA × 幅 × 高さ。使わない画素は 0。詳細設計 §62.25.4)。行ごとに局所の頂点 (x, y, 0, 0)・局所の外接矩形・(下, 上, n, 0)・
  * 写像の 3 行(Rᵀ の i 行目, 基準の点の i 成分 − 表の原点の i 成分)。相対は倍精度で引いてから単精度に入れる。上限を超える立体と頂点は切る。
+ * 作成・編集中の立体(edit)は除去の行の後の HIDE_EDIT_ROW に同じ形で詰める(詳細設計 §62.26.2)。
  */
-export function packHideTable(shapes: readonly HideShape[], origin: Vec3, out: Float32Array = new Float32Array(HIDE_TABLE_WIDTH * HIDE_TABLE_HEIGHT * 4)): Float32Array {
+export function packHideTable(shapes: readonly HideShape[], origin: Vec3, out: Float32Array = new Float32Array(HIDE_TABLE_WIDTH * HIDE_TABLE_HEIGHT * 4), edit: HideShape | null = null): Float32Array {
   out.fill(0);
-  shapes.slice(0, HIDE_MAX_VOLUMES).forEach((s, row) => {
+  const rows: [HideShape, number][] = shapes.slice(0, HIDE_MAX_VOLUMES).map((s, row) => [s, row]);
+  if (edit !== null) rows.push([edit, HIDE_EDIT_ROW]);
+  rows.forEach(([s, row]) => {
     const verts = s.vertices.slice(0, HIDE_MAX_VERTICES);
     verts.forEach(([x, y], col) => {
       const i = (row * HIDE_TABLE_WIDTH + col) * 4;
@@ -155,6 +175,18 @@ export function hiddenByShapes(shapes: readonly HideShape[], p: Vec3): boolean {
     prepared.set(shapes, list);
   }
   return list.some((s) => preparedContains(s, p));
+}
+
+/**
+ * 作成・編集中の点群の見せ方での点の結果(サイト座標。頂点シェーダの main と同じ順。詳細設計 §62.26.2): 除去の立体のどれかの中なら removed(見せ方によらない)、
+ * 作成・編集中の立体が無いか見せ方が 2 つとも偽なら normal、外で insideOnly なら outside、中で highlight なら highlight、ほかは normal。
+ */
+export function hidePointOutcome(p: Vec3, shapes: readonly HideShape[], edit: HideShape | null, display: HidePointDisplay): HidePointOutcome {
+  if (hiddenByShapes(shapes, p)) return 'removed';
+  if (edit === null || (!display.insideOnly && !display.highlight)) return 'normal';
+  const inside = shapeContains(edit, p);
+  if (!inside && display.insideOnly) return 'outside';
+  return inside && display.highlight ? 'highlight' : 'normal';
 }
 
 /** 前後の空白を除いた名前のどれとも一致しない format(N) の最小の正の整数 N の名前。 */

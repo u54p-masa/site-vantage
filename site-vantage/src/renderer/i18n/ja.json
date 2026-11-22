@@ -2740,11 +2740,17 @@
         "notPlaced": "形を置くと選べます",
         "selectPoint": "点を選んでください",
         "minVertices": "頂点は 3 個より少なくできません",
-        "invalidShape": "形が条件を満たしていません"
+        "invalidShape": "形が条件を満たしていません",
+        "pointDisplayPanorama": "パノラマ表示では点群が描かれないため選べません"
       },
       "name": {
         "empty": "名前を入力してください。",
         "tooLong": "名前は 100 文字までです。"
+      },
+      "pointDisplay": {
+        "title": "点群の表示",
+        "insideOnly": "クリア領域内の点群のみ描画",
+        "highlight": "クリア領域の点群をハイライト表示"
       },
       "reject": {
         "intersect": "辺が交差するため、その操作はできません。",

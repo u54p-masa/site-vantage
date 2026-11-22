@@ -1,8 +1,8 @@
-<!-- detailed-design.md のパーツ(§62 スペースクリア)。節番号(§)は通し番号。§62.15〜§62.23 はパーツ hide-volume-session.md、§62.24 はパーツ hide-volume-fill.md、§62.25 はパーツ hide-volume-orientation.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§62 スペースクリア)。節番号(§)は通し番号。§62.15〜§62.23 はパーツ hide-volume-session.md、§62.24 はパーツ hide-volume-fill.md、§62.25 はパーツ hide-volume-orientation.md、§62.26 はパーツ hide-volume-point-display.md。目次: ../detailed-design.md -->
 
 ## 62. スペースクリア(立体の中の点群を描かない)
 
-機能設計は functional-design.md §62(パーツ hide-volume.md・hide-volume-session.md・hide-volume-3d.md)。移植元は mmview2 の pointcloud-hide-volume で、操作と見え方の正は mmview2 のコード(`pc-hide-volume-*`・`cad/cad-transform-gizmo.ts`・lib の `LibTooltip`)とする。判定の式・形の表の詰め方・上限は移植元と同じにし、差し込み(IVION の素材への `onBeforeCompile`)は自前の材質の原文に置き換える。立体を置いて整えるセッション(状態・幾何・持ち手・ハンドル・操作パネル・窓)はパーツ hide-volume-session.md の §62.15〜§62.23、縞の塗りと塗る範囲はパーツ hide-volume-fill.md の §62.24、立体の向き(基準の点・向き・局所座標の形と写像)はパーツ hide-volume-orientation.md の §62.25 に置く。
+機能設計は functional-design.md §62(パーツ hide-volume.md・hide-volume-session.md・hide-volume-3d.md)。移植元は mmview2 の pointcloud-hide-volume で、操作と見え方の正は mmview2 のコード(`pc-hide-volume-*`・`cad/cad-transform-gizmo.ts`・lib の `LibTooltip`)とする。判定の式・形の表の詰め方・上限は移植元と同じにし、差し込み(IVION の素材への `onBeforeCompile`)は自前の材質の原文に置き換える。立体を置いて整えるセッション(状態・幾何・持ち手・ハンドル・操作パネル・窓)はパーツ hide-volume-session.md の §62.15〜§62.23、縞の塗りと塗る範囲はパーツ hide-volume-fill.md の §62.24、立体の向き(基準の点・向き・局所座標の形と写像)はパーツ hide-volume-orientation.md の §62.25、作成・編集中の点群の見せ方はパーツ hide-volume-point-display.md の §62.26 に置く。
 
 ### 62.1. ファイル構成
 
@@ -11,7 +11,7 @@
 | `src/shared/hide-volume.ts` | 新規 | 立体・保存の行・書き込みの操作の型、検証と版の読み分け、矩形の判定と分解、行の列へ操作を当てる純関数(§62.2・§62.25.3) |
 | `src/shared/hide-volume-pose.ts` | 新規 | 向きの換算と写像(§62.25.2) |
 | `src/shared/model-physics.ts`・`src/renderer/physics/index-cache.ts` | 変更 | 簡易物理の索引の鍵の立体の姿勢と形式の版(§62.25.7) |
-| `src/shared/bridge-api.ts` | 変更 | `Settings.hideVolumes`・`SettingsPatch.hideVolume`・`panels.hideVolume`(塗る範囲 `fill` を含む)・既定値・`parseSettingsPatch` の受け(§62.3・§62.21.1・§62.24.7) |
+| `src/shared/bridge-api.ts` | 変更 | `Settings.hideVolumes`・`SettingsPatch.hideVolume`・`panels.hideVolume`(塗る範囲 `fill`、点群の見せ方 `pointsInsideOnly`・`pointsHighlight` を含む)・既定値・`parseSettingsPatch` の受け(§62.3・§62.21.1・§62.24.7) |
 | `src/main/settings-store.ts`・`src/main/ipc.ts` | 変更 | 読み・当て・インスタンスの削除での除き、`readHideVolumePanel`、インスタンスの確かめ(§62.3) |
 | `src/renderer/services/settings.service.ts` | 変更 | 写しへの当てと `panels.hideVolume` の重ね(§62.3) |
 | `src/renderer/view/hide-volume.ts` | 新規 | 上限、形の表、テクスチャ、ノードの行列、内外の判定、既定の名前、立体を見る視点(§62.4)。3D の枠線の描く項目・線分・見た目(§62.14) |
@@ -24,7 +24,7 @@
 | `src/renderer/view/model3d/relocation.ts` | 変更 | 上面中心・下面中心の局所の x・y を渡す口(§62.17.3) |
 | `src/renderer/view/model3d/input-arbiter.ts`・`model3d-controller.ts` | 変更 | 文脈 `gizmoOnly` と口 `gizmoHitAt`(§62.22) |
 | `src/renderer/view/cloud-navigator.ts`・`site-view-controller.ts` | 変更 | 持ち手の `dblclick`、`useHideSession`、視点を置く口 `placeViewAt`(§62.18・§62.7) |
-| `src/renderer/view/pick-hidden.ts`・`pick.ts`・`cloud-material.ts`・`cloud-view.ts` | 変更 | 描かない判定とピック(§62.5・§62.6、§12.12.3) |
+| `src/renderer/view/pick-hidden.ts`・`pick.ts`・`cloud-material.ts`・`cloud-view.ts` | 変更 | 描かない判定とピック(§62.5・§62.6、§12.12.3)、作成・編集中の点群の見せ方(§62.26.2・§62.26.3) |
 | `src/renderer/view/pano-view-controller.ts` | 変更 | 口 `surfaceClick`(§62.18) |
 | `src/renderer/services/hide-volume.service.ts` | 新規 | 一覧・除去の入切・形状の表示・知らせ・セッション・保存・ホバー・視点(§62.7) |
 | `src/renderer/services/project-ports.ts` | 変更 | 領域削除の候補・名前・開く(§62.13、§63.6) |
@@ -38,7 +38,7 @@
 | `src/renderer/app/right-panel.ts`・`right-toolbar-layout.ts`・`src/shared/right-sections.ts` | 変更 | 区画 `hideVolume` の置き場・絵柄・名前(§62.10、§22.2・§22.3) |
 | `src/renderer/app/viewport.ts`・`pane-3d.ts` | 変更 | 3D 表示への配線、層とギズモと持ち手、メニュー、試験の口、副ペイン(§62.8・§62.14.7) |
 | `src/renderer/view/view-engine.ts` | 変更 | `renderer.localClippingEnabled` を真にする(§62.14.5) |
-| `src/shared/test-probe.ts`・`src/main/test-hooks.ts` | 変更 | `hideVolume()` の口(§62.14.8・§62.23・§62.24.9) |
+| `src/shared/test-probe.ts`・`src/main/test-hooks.ts` | 変更 | `hideVolume()` の口(§62.14.8・§62.23・§62.24.9・§62.26.7) |
 | `src/renderer/i18n/{ja,en}.json` | 変更 | 名前空間 `hideVolume`(§62.11) |
 
 - 2D フロアマップ(`floor-map.ts`・`FloorMapService`)はスペースクリアを読まない(§62.9)。
@@ -77,10 +77,10 @@
 | 関数・定数 | 中身 |
 |---|---|
 | `HIDE_MAX_VOLUMES`・`HIDE_MAX_VERTICES` | 64(`HIDE_VOLUME_LIMITS.maxEnabled`)・64。シェーダの定数にも使う |
-| `HIDE_TABLE_WIDTH`・`HIDE_TABLE_HEIGHT` | 幅 `HIDE_MAX_VERTICES + 5`・高さ `HIDE_MAX_VOLUMES`(列は §62.25.4) |
+| `HIDE_TABLE_WIDTH`・`HIDE_TABLE_HEIGHT` | 幅 `HIDE_MAX_VERTICES + 5`・高さ `HIDE_MAX_VOLUMES + 1`(列は §62.25.4、最後の行は作成・編集中の立体。§62.26.2) |
 | `HideShape` | 姿勢・`vertices`・`bottom`・`top`(`HideVolume` の部分) |
-| `hideOrigin(shapes)` | 全立体の底面と上面の頂点を写したサイト座標の最小を、それぞれ 1 m に切り下げた `[x, y, z]`。空なら `[0, 0, 0]` |
-| `packHideTable(shapes, origin, out?)` | 行 i に局所の頂点・外接矩形・(下, 上, n, 0)・写像の 3 列(§62.25.4)。上限を超える立体・頂点は先頭だけを詰める |
+| `hideOrigin(shapes, edit?)` | 全立体(と作成・編集中の立体。§62.26.2)の底面と上面の頂点を写したサイト座標の最小を、それぞれ 1 m に切り下げた `[x, y, z]`。空なら `[0, 0, 0]` |
+| `packHideTable(shapes, origin, out?, edit?)` | 行 i に局所の頂点・外接矩形・(下, 上, n, 0)・写像の 3 列(§62.25.4)。上限を超える立体・頂点は先頭だけを詰める。作成・編集中の立体は最後の行(§62.26.2) |
 | `createHideTexture()` | 寸法を固定した RGBA・浮動小数・最近傍・ミップマップなしの `DataTexture`(作り直さない) |
 | `hideNodeMatrix(origin, m, nodeMin)` | ノードの座標 l → (M · (l + nodeMin)) − origin の行優先 12 項目。倍精度で合成する |
 | `shapeContains(shape, p)`・`hiddenByShapes(shapes, p)` | 局所へ戻してから §62.5 のシェーダと同じ順と式の判定、先頭の上限の立体のどれかの中か(§62.25.4) |
@@ -98,7 +98,8 @@
 - 共有の uniform に `uHideCount`(int、既定 0)と `uHideTable`(`createHideTexture()`)、ノードの uniform に `uHideMatrix`(mat4、既定は単位)を足す。`setHideMatrix(material, k)` で行優先 12 項目を書く(`setCropMatrix` と同じ形)。
 - 頂点シェーダ: 定数 `HIDE_MAX_VOLUMES`・`HIDE_MAX_VERTICES`・表の寸法を原文へ埋め、`uniform sampler2D uHideTable` を宣言する。画素は `texture2D(uHideTable, (vec2(列, 行) + 0.5) / 寸法)` で読む(three が WebGL2 で `texture` に置き換える)。
 - 判定の関数 `svHidden(vec3 p)`: 立体のループ(上限 64、`i >= uHideCount` で打ち切り)で、写像の 3 列で p を局所の q へ戻し(§62.25.4)、高さの外・外接矩形の外なら次、頂点のループ(上限 64、`j >= n` で打ち切り)で前の頂点 a と今の頂点 c の辺について `(c.y > q.y) != (a.y > q.y) && q.x < (a.x − c.x) · (q.y − c.y) / (a.y − c.y) + c.x` で内外を反転し、中なら真。
-- `main` の中の置き場: クロップの判定の後、範囲の判定の前に `if (uHideCount > 0 && svHidden((uHideMatrix * vec4(position, 1.0)).xyz))` で切り取りの空間の外へ置いて戻る。
+- 立体 1 行の判定は `svInside(vec3 p, int i)` に切り出し、`svHidden` は除去の行のループでそれを呼ぶ(作成・編集中の行と共有する。§62.26.2)。
+- `main` の中の置き場: クロップの判定の後、範囲の判定の前に `hideP = (uHideMatrix * vec4(position, 1.0)).xyz` を求め、`if (uHideCount > 0 && svHidden(hideP))` で切り取りの空間の外へ置いて戻る。その後に作成・編集中の点群の見せ方の判定(§62.26.2)。
 
 ### 62.6. `CloudView` と `SiteViewController`
 
@@ -237,17 +238,18 @@
 | §62.4.7 | §62.15.2・§62.7 |
 | §62.4.8 | §62.18 |
 | §62.4.9 | §62.22 |
-| §62.4.10 | §62.11・§62.20 |
-| §62.5 | §62.4・§62.5・§62.6 |
+| §62.4.10 | §62.11・§62.20・§62.26.6 |
+| §62.4.11 | §62.26 |
+| §62.5 | §62.4・§62.5・§62.6・§62.26.2・§62.26.3 |
 | §62.6 | §62.6 |
 | §62.7 | §62.9 |
-| §62.8 | §62.2・§62.3・§62.7・§62.24.7 |
-| §62.9 | §62.14.8・§62.23・§62.24.9 |
+| §62.8 | §62.2・§62.3・§62.7・§62.24.7・§62.26.1 |
+| §62.9 | §62.14.8・§62.23・§62.24.9・§62.26.7 |
 | §62.13 | §62.6・§62.7・§62.13・§62.22 |
 | §62.14 | §62.14・§62.19・§62.24・§62.25.6 |
 | §62.15 | §62.25 |
 
-単体試験は test-unit/hide-volume.yml(UT-6850〜UT-6899)・hide-volume-2.yml・hide-volume-3.yml(UT-7200〜UT-7249)・hide-volume-4.yml(塗り。UT-7250〜UT-7279、区分は §62.24.11)と、mmview2 のコードへ揃えた分の UT-7280〜UT-7299・UT-7450〜UT-7499(UT-7300〜UT-7399 は画質調整の帯)、立体の向きの UT-8630〜UT-8649(区分は §62.25.10)に置く。揃えた分の帯の区分:
+単体試験は test-unit/hide-volume.yml(UT-6850〜UT-6899)・hide-volume-2.yml・hide-volume-3.yml(UT-7200〜UT-7249)・hide-volume-4.yml(塗り。UT-7250〜UT-7279、区分は §62.24.11)と、mmview2 のコードへ揃えた分の UT-7280〜UT-7299・UT-7450〜UT-7499(UT-7300〜UT-7399 は画質調整の帯)、立体の向きの UT-8630〜UT-8649(区分は §62.25.10)、作成・編集中の点群の見せ方の UT-8690〜UT-8697(区分は §62.26.8)に置く。揃えた分の帯の区分:
 
 | 帯 | 対象 | 試し方 |
 |---|---|---|

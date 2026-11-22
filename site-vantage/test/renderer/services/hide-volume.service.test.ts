@@ -1,4 +1,4 @@
-// hide-volume.service.ts(詳細設計 §62.7。単体試験仕様 test-unit/hide-volume.yml の UT-6858〜UT-6860・UT-6867・UT-6883、hide-volume-3.yml の UT-7236〜UT-7241、
+// hide-volume.service.ts(詳細設計 §62.7・§62.26.4。hide-volume-8.yml の UT-8695。単体試験仕様 test-unit/hide-volume.yml の UT-6858〜UT-6860・UT-6867・UT-6883、hide-volume-3.yml の UT-7236〜UT-7241、
 // hide-volume-5.yml の UT-7280〜UT-7286)。
 // TestBed を使わず、実物の SettingsService と NoticeService を偽の bridge の上で作る。視点の口 HideVolumeViewPort は camera・aspect・placeViewAt を記録する偽物。
 import { describe, expect, it, vi } from 'vitest';
@@ -783,5 +783,53 @@ describe('UT-7286 サービスの揃えた分の分岐', () => {
       return true;
     });
     expect(await h.hide.removeMany(['v5'])).toBe(false);
+  });
+});
+
+describe('UT-8695 pointDisplay は設定の 2 つの真偽、editShape はセッションの置いた形、toggle* は押した側の鍵だけを設定へ書く(詳細設計 §62.26.4)', () => {
+  it('UT-8695 a. 既定の pointDisplay は 2 つとも偽', () => {
+    expect(harness().hide.pointDisplay()).toEqual({ insideOnly: false, highlight: false });
+  });
+  it('UT-8695 b. editShape はセッションが無い・置く前で null、置いた後・編集はセッションの形(姿勢・局所の形)で、形が変わると追随する', () => {
+    const h = harness();
+    h.hide.follow({ instanceId: 'A', siteId: 1 });
+    expect(h.hide.editShape()).toBeNull();
+    h.hide.startCreate(null);
+    expect(h.hide.editShape()).toBeNull();
+    h.hide.place([10, 20, 3]);
+    const s = h.hide.session()!.shape!;
+    expect(h.hide.editShape()).toEqual({ origin: s.origin, orientationDeg: s.orientationDeg, vertices: s.vertices, bottom: s.bottom, top: s.top });
+    h.hide.nudgeMove('x', 1);
+    expect(h.hide.editShape()!.origin).toEqual(h.hide.session()!.shape!.origin);
+    expect(h.hide.editShape()!.origin).not.toEqual(s.origin);
+    h.hide.cancel();
+    expect(h.hide.editShape()).toBeNull();
+    h.hide.startEdit('x');
+    expect(h.hide.editShape()).toEqual({ origin: [0, 0, 0], orientationDeg: [0, 0, 0], vertices: vol('x', '').vertices, bottom: 0, top: 3 });
+  });
+  it('UT-8695 c. toggle* は押した側の鍵だけを 1 回書き、楽観の重ねで pointDisplay がすぐ変わる。セッションの有無によらない', async () => {
+    const h = harness();
+    h.hide.togglePointsHighlight();
+    expect(h.settingsUpdate).toHaveBeenCalledTimes(1);
+    expect(h.settingsUpdate.mock.lastCall![0]).toEqual({ panels: { hideVolume: { pointsHighlight: true } } });
+    await flush();
+    expect(h.hide.pointDisplay()).toEqual({ insideOnly: false, highlight: true });
+    h.hide.togglePointsInsideOnly();
+    expect(h.settingsUpdate.mock.lastCall![0]).toEqual({ panels: { hideVolume: { pointsInsideOnly: true } } });
+    await flush();
+    expect(h.hide.pointDisplay()).toEqual({ insideOnly: true, highlight: true });
+    h.hide.togglePointsHighlight();
+    expect(h.settingsUpdate.mock.lastCall![0]).toEqual({ panels: { hideVolume: { pointsHighlight: false } } });
+    await flush();
+    expect(h.hide.pointDisplay()).toEqual({ insideOnly: true, highlight: false });
+    expect(h.settingsUpdate).toHaveBeenCalledTimes(3);
+  });
+  it('UT-8695 d. セッションの開始・置く・終わりでは設定を書かない', () => {
+    const h = harness();
+    h.hide.follow({ instanceId: 'A', siteId: 1 });
+    h.hide.startCreate(null);
+    h.hide.place([10, 20, 3]);
+    h.hide.cancel();
+    expect(h.saves()).toBe(0);
   });
 });

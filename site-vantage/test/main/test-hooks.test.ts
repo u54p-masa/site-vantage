@@ -483,6 +483,7 @@ describe('UT-6882 main の試験の口 hideVolume() はレンダラの式を評�
       hoverId: null,
       panel: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, shown: null },
       fill: { mode: 'bottom', faces: [] },
+      points: { insideOnly: false, highlight: false, blocked: null, applied: { insideOnly: false, highlight: false } },
     };
     exec.mockResolvedValueOnce(value);
     expect(await hooks.hideVolume()).toEqual(value);

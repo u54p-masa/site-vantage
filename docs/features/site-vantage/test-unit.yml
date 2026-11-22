@@ -224,7 +224,7 @@ meta:
     - test-unit/hide-volume-5.yml       # スペースクリアを mmview2 に揃えた分 1: 形状の表示・除去 ON の上限・視点(hideViewpoint)・区画の純関数・層の足し分・丸めない幾何と書き戻し・入力の持ち手・3D モデルのギズモとの同居(UT-7280〜UT-7299・UT-7450〜UT-7465。区分は詳細設計 §62.12)
     - test-unit/hide-volume-6.yml       # スペースクリアを mmview2 に揃えた分 2: ハンドルの層・区画と操作パネルと埋め込みと窓・ツールチップ SvTooltip・確認の framed・辞書・試験の口・2D フロアマップが持たないこと(UT-7466〜UT-7499。UT-7493〜UT-7496 はパノラマの表示のセッションの操作、UT-7497〜UT-7499 は予備)
     - test-unit/hide-volume-7.yml       # スペースクリアの立体の向き: 角と行列・写像・版 2 の読み分けと読み替え・形の表・控え・簡易物理の鍵・OBJECT の丸め・回転・ギズモ・再配置・ハンドル・面と縞・操作パネル・試験の口(UT-8630〜UT-8649)
-    - test-unit/hide-volume-8.yml       # スペースクリアの形状編集の上面のハンドルと取っ手: hide-volume-grips.ts の純関数・底面の垂直変形・持ち手の出し入れとドラッグ・層の取っ手(UT-8680〜UT-8689。UT-8687〜UT-8689 は予備)
+    - test-unit/hide-volume-8.yml       # スペースクリアの形状編集の上面のハンドルと取っ手: hide-volume-grips.ts の純関数・底面の垂直変形・持ち手の出し入れとドラッグ・層の取っ手(UT-8680〜UT-8689。UT-8687〜UT-8689 は予備)と、作成・編集中の点群の見せ方(UT-8690〜UT-8697)
     - test-unit/project-explorer.yml    # プロジェクトエクスプローラー: 文書の検証とツリーの純関数・main の保存と口・ProjectService と配線・各機能の created・区画の原文と辞書(帯は UT-6900〜UT-6949)
     - test-unit/model3d-floating.yml    # 3D モデルの操作パネルの切り離し: 窓の位置の純関数・設定の panels.model3d・宿と窓の原文と辞書(帯は UT-6950〜UT-6999)
     - test-unit/model-physics.yml      # 3D モデルの簡易物理: 設定と鍵・索引の純関数と worker・実行・キャッシュと main の置き場と IPC・形・高さマップ・面の向き・当たり(帯は UT-7000〜UT-7099 を model-physics.yml〜model-physics-4.yml の 4 パーツで分け、続きの帯 UT-7700〜UT-7749 は model-physics-5.yml。このパーツは UT-7000〜UT-7024)
