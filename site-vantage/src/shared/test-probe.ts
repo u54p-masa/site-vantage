@@ -824,6 +824,8 @@ export interface PanoViewProbe {
   readonly wipe: number | null;
   /** 切り替わりの所要(ms)。 */
   readonly wipeMs: number;
+  /** 計測の拡大鏡の中心(3D 表示の左上からの CSS px。出していなければ null。詳細設計 §13.15.3)。 */
+  readonly magnifier: { readonly x: number; readonly y: number } | null;
 }
 
 /** フロアマップの試験の口(詳細設計 §21.4.7)。drawn の座標は地図の canvas の CSS px。 */

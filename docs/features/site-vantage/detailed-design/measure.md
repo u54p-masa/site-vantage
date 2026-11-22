@@ -34,6 +34,8 @@
 | `renderer/view/measure-export.ts` | 新規。CSV・DXF のバイト列と PDF の表の行を作る純関数(§13.14.1〜§13.14.3) |
 | `renderer/services/measure-export.service.ts` | 新規。書き出しの流れと結果の 1 行の signal(§13.14.6) |
 | `main/measure-export.ts` | 新規。保存の画面・写し・PDF の HTML・書き込みと口の登録(§13.14.5)。`main.ts` が Electron の部品を渡す |
+| `renderer/view/pano-magnifier.ts` | 新規。パノラマの表示の拡大鏡の置き場と写す範囲の純関数と、拡大鏡の canvas へ描く DOM の部品(§13.15.3) |
+| `renderer/view/pano-view-controller.ts`・`renderer/view/measure-controller.ts` | パノラマの表示の計測の入力の振り分けと拡大鏡の配線、道具を選んでいるかの読み取り `active`(§13.15.2) |
 
 単体試験しやすい分け方: 値・ピック・描画の列・状態機械・断面・保存の列の操作は DOM と three の無い純関数に置き、カメラは行列と位置の数値で受ける。`MeasureController` は `Pickable`・描画の書き手・フレームの口を差し替えて試す。DOM に触れるのは `measure-overlay.ts` と `app/` の部品だけである。
 
@@ -239,6 +241,7 @@
 | §12.10 | `shared/measure.ts`・`measure-store.ts`・`ipc.ts`・`bridge-api.ts`・`measure.service.ts` |
 | §12.11 | `measure-store.ts`・`measure.service.ts` |
 | §12.14 | `measure-export.ts`(renderer・main)・`measure-export.service.ts`・`measure-export-api.ts`・`measure-panel.ts`・`main.ts`・`preload.ts` |
+| §12.15 | `site-view-controller.ts`・`measure-controller.ts`・`pano-view-controller.ts`・`pano-magnifier.ts`・`viewport.ts`・`test-probe.ts` |
 
 ### 13.13. 既知の制約
 
@@ -306,3 +309,47 @@
 | `DXF_TEXT_HEIGHT` | 0.1 m | 同上 |
 | `DXF_LAYER_COLORS` | point 7・distance 30・height 3・angle 5・area 4・circle 6・azimuth 2・section 1 | 同上 |
 | `MEASURE_EXPORT_LIMITS` | 名前 200 字・バイト列 64 MiB・行 1,000・列 4・欄 20,000 字・範囲の辺 16,384 | `shared/measure-export-api.ts` |
+
+### 13.15. パノラマの表示での計測
+
+上位は機能設計 §12.15。計測の部品(`MeasureController`)は 1 つのまま、拾う源と入力の入口だけをパノラマの表示に合わせて替える。
+
+#### 13.15.1. 拾う源と表示の行き来(`SiteViewController`)
+
+- `MeasureController` の依存 `pickables` は、`panoOn` の間は `[groundPickable]`(3D モデルの層があれば `[groundPickable, model3d.pickable]`。`groundPickAt` と同じ列。§21.4.4)を、他は今までどおり `pickables()` を返す。`groundPickable` はパノラマの表示の間は奥行きの画像の面を `source: 'pano'` で返し、問いの `accept` を見ない(クロップと天井の判定を当てない)。半径を使わず、カーソルの画素の面だけを返す。
+- `setPanoMode(on)` は入るときに `measure?.stop()` ではなく `measure?.cancel()` を呼ぶ(点のドラッグだけを取りやめ、道具と置いている計測を保つ)。戻るときは何もしない。パノラマからパノラマへの移動は `setPanoMode` を通らない(§21.4.3)ので、計測の状態は変わらない。
+- 描く前の `measure.render()`(§13.5.4)は表示によらず呼ぶ。パノラマの表示の視点は `CloudNavigator` の一人称の視点なので、`#measureCamera` はそのまま使える(パノラマの表示は透視で描く。§53.6)。
+
+#### 13.15.2. 入力の振り分け(`PanoViewController`)
+
+`PanoViewDeps.site` に `measure`(`SiteViewController.measure`。無ければ null)を足す。`MeasureController` に読み取り `get active(): boolean`(状態が `idle` でない)を足す。パノラマの表示の間(`current !== null`)の入力を次のとおり振り分ける(点群の表示の間は今までどおり `CloudNavigator` が受ける。§13.9.2)。
+
+- 押下: `site.panoClaim.down` が取らなかった押下を、右ボタンの `menuPress` より先に `measure.down(x, y, time, press)` に問う。真なら押下を `claimed` に持ち、以後の移動・離す・取り消しを渡す(点のドラッグ。§21.4.3 の持ち手と同じ扱い)。
+- ホバー: 押していない間の canvas の上の `pointermove` で `measure.hover(x, y)`、canvas の外では `measure.hover(null, null)` を呼ぶ。`measure.active` の間は印をホバーの当たり(`#targetAt`)にしない。
+- クリック(左の押下を 3 px 以内で離した): `measure.active` なら `measure.click(x, y, performance.now(), press)` だけを呼び、印・`site.panoClick`・`events.surfaceClick`・`events.poiPointer` を呼ばない。`active` でなければ、印のクリックを先に見て、印の外なら `site.panoClick` の後に `measure.click` を呼び(ラベルの選び・選びの解除)、続けて今までどおり `surfaceClick`・`poiPointer` を呼ぶ。`press` は離した事象のボタン・Shift・Ctrl(Meta を含む)・Alt。
+- ダブルクリック: `measure.active` なら事象を止めるだけで、`site.panoClaim.dblclick` と `events.poiDouble` を呼ばない(終える判定はクリックの時刻で `measure-tool.ts` が行う)。
+- キー: Escape は、取った持ち手のドラッグの取り消し > メニューを閉じる > `measure.key('Escape')`(真なら終わり) > `events.escape()` > `events.back()` の順。Delete・Backspace は `site.panoClaim.key` の後に `measure.key`、Enter は `measure.key` に渡し、真なら既定の動作を止める。
+- 押下・離すの時刻は `performance.now()` で、ダブルクリックの判定(400 ms・3 px)は点群の表示と同じ。
+
+#### 13.15.3. 拡大鏡(`pano-magnifier.ts`)
+
+```ts
+export const MAGNIFIER_SIZE_PX = 140;   // 丸の直径(CSS px)
+export const MAGNIFIER_ZOOM = 3;        // 倍率
+export const MAGNIFIER_OFFSET_PX = 100; // カーソルから丸の中心までの右・上のずれ
+export const MAGNIFIER_DOT_PX = 6;      // 中央の赤い点の直径
+export const MAGNIFIER_DOT_COLOR = '#f80945';
+export interface MagnifierLayout { readonly cx: number; readonly cy: number; readonly source: { readonly x: number; readonly y: number; readonly size: number } }
+export function magnifierLayout(x: number, y: number, width: number, height: number): MagnifierLayout;
+export class PanoMagnifier {
+  constructor(canvas: HTMLCanvasElement);
+  draw(source: HTMLCanvasElement, at: MagnifierLayout, pixelRatio: number): void;
+  hide(): void;
+  get shown(): MagnifierLayout | null;    // 試験の口
+}
+```
+
+- `magnifierLayout`: 中心は `cx = x + OFFSET`(`cx + SIZE / 2 > width` なら `x − OFFSET`)、`cy = y − OFFSET`(`cy − SIZE / 2 < 0` なら `y + OFFSET`)。写す範囲はカーソルを中心にした一辺 `SIZE / ZOOM` の正方形(CSS px。左上 `x − size / 2`、`y − size / 2`)。3D 表示の外にかかる分は写さない(描く側で切れる)。
+- `draw`: canvas の大きさを `SIZE × pixelRatio` にそろえ、丸で切り取って `source`(3D 表示の canvas。`preserveDrawingBuffer` なので描いた後いつでも読める)の写す範囲を `pixelRatio` 倍の画素で全体へ描き、白の 2 px の縁と中央の赤い点を描き、style の `left`・`top` を `cx − SIZE / 2`・`cy − SIZE / 2` にして出す。`hide` は `display: none`。
+- 配線: `PanoViewController` はパノラマの表示の canvas の上の最新のカーソルを持ち、`engine.afterEachRender` で `current !== null && measure.active && カーソルが canvas の上` なら `draw`、他は `hide` する。カーソルが動いたら `engine.requestRender()` を求める(道具を選んでいる間の `measure.hover` も求める)。`exit` で `hide`。canvas は `Viewport` のテンプレートに `data-testid="pano-magnifier"`(`position: absolute; pointer-events: none; border-radius: 50%`)で置き、`PanoViewDeps.magnifier` で渡す(無ければ拡大鏡を出さない)。
+- 試験の口: `PanoViewProbe.magnifier` に `{ x: cx, y: cy, size: SIZE, zoom: ZOOM }` か null を返す。

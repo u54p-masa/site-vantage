@@ -275,6 +275,7 @@ interface MenuState {
       <canvas #canvas data-testid="view-canvas" (contextmenu)="$event.preventDefault()"></canvas>
       <canvas #markCanvas class="mark-layer" data-testid="mark-canvas"></canvas>
       <div #layer class="measure-layer" data-testid="measure-layer"></div>
+      <canvas #magnifier class="pano-magnifier" data-testid="pano-magnifier"></canvas>
       @if (meshRect(); as r) {
         <div class="mesh-rect" [style.left.px]="r.x" [style.top.px]="r.y" [style.width.px]="r.w" [style.height.px]="r.h"></div>
       }
@@ -524,6 +525,8 @@ interface MenuState {
     .vertex-menu { position: absolute; z-index: var(--z-menu); padding: 4px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; }
     .measure-layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
     .mark-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    /* パノラマの表示の計測の拡大鏡(詳細設計 §13.15.3)。置き場と大きさは PanoMagnifier が style で当てる。 */
+    .pano-magnifier { position: absolute; display: none; pointer-events: none; border-radius: 50%; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.5); }
     .guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; font-size: 14px; color: var(--muted); text-align: center; pointer-events: none; }
     /* 起動直後のロゴ(機能設計 §2.5)。ペインの幅の 50 %、最大 520px で案内の文の上に置く。 */
     .splash { flex-direction: column; gap: 20px; }
@@ -676,6 +679,7 @@ export class Viewport implements OnDestroy {
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly layer = viewChild.required<ElementRef<HTMLElement>>('layer');
   private readonly markCanvas = viewChild.required<ElementRef<HTMLCanvasElement>>('markCanvas');
+  private readonly magnifierCanvas = viewChild.required<ElementRef<HTMLCanvasElement>>('magnifier');
   #overlay: MeasureOverlay | null = null;
   readonly #scene = inject(Model3dSceneService);
   /** 3D モデルの簡易物理(詳細設計 §65.15)。 */
@@ -1335,7 +1339,7 @@ export class Viewport implements OnDestroy {
         panoView: () => {
           const pc = this.#panoController;
           const cam = controller.navigator.camera;
-          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), shown: pc === null ? [] : [...pc.shownGroups], occluded: pc === null ? [] : [...pc.occludedGroups], depthImageId: pc?.depthImageId ?? null, depthSphere: pc?.depthSphere ?? false, modelDepth: pc?.modelDepth ?? false, cloudDepth: pc?.cloudDepth ?? false, hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0 };
+          return { ...this.panoView.probe(), position: cam === null ? null : [...cam.position], camera: cam === null ? null : { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov }, cloudVisible: controller.view.root.visible, markers: pc === null ? [] : pc.screenMarkers().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), shown: pc === null ? [] : [...pc.shownGroups], occluded: pc === null ? [] : [...pc.occludedGroups], depthImageId: pc?.depthImageId ?? null, depthSphere: pc?.depthSphere ?? false, modelDepth: pc?.modelDepth ?? false, cloudDepth: pc?.cloudDepth ?? false, hover: pc?.hover.id ?? null, hoverSub: pc?.hover.sub ?? null, decor: pc?.hover.decor ?? false, decors: pc?.hover.decors ?? [], subs: pc === null ? [] : pc.screenSubs().map((m) => ({ imageId: m.imageId, x: m.x, y: m.y, r: m.r })), hoverTimes: pc === null ? [] : [...pc.hoverTimes], renderTimes: pc === null ? [] : [...pc.renderTimes], wipe: pc?.wipe ?? null, wipeMs: pc?.wipeMs ?? 0, magnifier: pc?.magnifier ?? null };
         },
         setPanoWipeMs: (ms) => {
           if (this.#panoController !== null && Number.isFinite(ms)) this.#panoController.wipeMs = ms;
@@ -1514,6 +1518,7 @@ export class Viewport implements OnDestroy {
     const pano = new PanoViewController({
       engine,
       overlay: this.markCanvas().nativeElement,
+      magnifier: this.magnifierCanvas().nativeElement,
       site: controller,
       events: {
         pick: (id) => void this.panoView.open(id),

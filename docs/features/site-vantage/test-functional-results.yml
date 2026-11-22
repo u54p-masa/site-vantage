@@ -10,11 +10,11 @@ meta:
   last_run:
     date: '2026-11-22'
     by: "機能試験実行者(Claude Opus 5.5)"
-    task: "../../tasks/done/20261115-site-vantage-measure-export.md"
-    environment: "計測の書き出しの 4 件(新設 FT-4855〜FT-4858)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/measure-export.spec.ts(FT-4857・FT-4858 は spec を直して --grep で流し直し)。ローカルの devcontainer の worktree・偽 IVION(計測の棟)"
-    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は書き出したファイルの中身)"
-    summary: {pass: 4, fail: 0, blocked: 0}   # 今回の範囲の 4 件(FT-4857・FT-4858 は spec の誤りを直した 2 回目で pass)
-    not_executed: "対象外: 今回の 4 件以外のすべて(全件の回帰は行わない方針。計測の既存の見本 measure.spec.ts も流していない。結果は各エントリの日付を参照)。blocked は無し。"
+    task: "../../tasks/done/20261115-site-vantage-measure-in-panorama.md"
+    environment: "パノラマの表示での計測の 4 件(新設 FT-4905〜FT-4908)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/measure-pano.spec.ts(FT-4907・FT-4908 は spec を直して --grep で流し直し)。ローカルの devcontainer の worktree・偽 IVION(地図棟の点群を x ≥ 6 の床だけにしたサイト)"
+    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は口の値と拡大鏡の画素)"
+    summary: {pass: 4, fail: 0, blocked: 0}   # 今回の範囲の 4 件(FT-4907・FT-4908 は spec の誤りを直した 2 回目で pass)
+    not_executed: "対象外: 今回の 4 件以外のすべて(全件の回帰は行わない方針。計測の既存の見本 measure.spec.ts・measure-export.spec.ts とパノラマの表示の見本も流していない。結果は各エントリの日付を参照)。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -531,3 +531,7 @@ results:
   FT-4856: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass。plan.dxf は全バイト 0x80 未満、AC1009 で始まり EOF で終わる。画層 SV_DISTANCE・SV_AREA(SV_HEIGHT 無し)、POLYLINE 2・VERTEX 6、距離の 1 点目が A の小数 6 桁、文字 \\U+8DDD\\U+96E2 1 10.000 m と \\U+9762\\U+7A4D 1 80.00 m\\U+00B2。"}
   FT-4857: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(2 回目)。report.pdf は %PDF-・10 KB 超・/Subtype /Image あり・1 ページ・MediaBox が A4 縦(±2 pt)。1 回目は spec の MediaBox の正規表現が 594.96 のような小数を読めず fail(spec の誤り。数を読んで差で見る形に直した)。"}
   FT-4858: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(2 回目)。キャンセルでファイル・状態なし、外の押下と Escape でメニューが閉じ、全部の表示を切ると押せず title「表示している計測がありません」。1 回目は外の押下を measure-list の左上にして開いたメニューに当たった(spec の誤り。節の左下の隅に直した)。"}
+  FT-4905: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass。点群の無い写真の床に置いた距離の点は床の点から 1 cm 以内(1.498 m)、2 点目のドラッグで (1.5, 5.5, 0) から 0.1 m 以内へ動き向きは変わらない。Escape 1 回目で道具が外れ 2 回目で点群の表示へ戻り、計測は同じ点で画面に写る。"}
+  FT-4906: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass。パノラマ 2 の印のクリックで点が置かれパノラマ 1 のまま、ダブルクリックで 2 点の距離ができ armed のまま。Escape は placing → armed(1 件のまま)→ 道具が外れる(パノラマのまま)→ 点群の表示の順。"}
+  FT-4907: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass(2 回目)。点群の表示で置いた 1 点がパノラマの表示へ入っても distance・placing のまま残り、写真の床に 2 点目を置いて Enter で終えた。1 回目は点群の表示の向きが点群に向いておらず点が見つからなかった(spec の誤り。+x を向いてから戻る手順に直した)。"}
+  FT-4908: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass(2 回目)。道具を選ぶ前は出ず、選ぶとカーソルの右上 100 px に出て中央の画素が (248, 9, 69)、右上の隅では左下へ回って 3D 表示の内側、道具を外すと消える。1 回目は隅を上端から 20 px にして上端の帯の道具の上だった(spec の誤り。60 px に直した)。"}

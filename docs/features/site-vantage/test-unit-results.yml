@@ -1861,7 +1861,7 @@ results:
   UT-W922: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
   UT-W924: {status: pass, date: '2026-11-07', note: "vitest(Python の環境の絞った実行 12 ファイル 100 件)で pass。結果未記録だったものを記録。"}
   UT-7176: {status: pass, date: '2026-11-07', note: "npx vitest run test/renderer/view/model3d/occt-glue-csp.test.ts。4gb.2(-sDYNAMIC_EXECUTION=0)の glue を --disallow-code-generation-from-strings の子の Node で初期化し cube-1m.step の ReadStepFile が通る。4gb.1 では EvalError(20261107-site-vantage-occt-wasm-csp-eval)。"}
-  UT-4349: {status: pass, date: '2026-11-08', note: "vitest(pano-cursor.test.ts)で該当 it 1 件すべて pass。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。結果未記録だったものを記録。"}
+  UT-4349: {status: pass, date: '2026-11-22', note: "vitest(pano-cursor.test.ts)で pass。Escape の分岐の原文の期待に、メニューの次・escape の前に計測の key('Escape') を問う行を足した(20261115-site-vantage-measure-in-panorama の回)。"}
   UT-4353: {status: pass, date: '2026-11-10', note: "vitest で pass(担当の作業ツリーの 17413123b(取り込みは 2a0bd4e2a。site-vantage の HEAD から始めた枝で、取り込みで中身は変わらない)、偽 IVION、SwiftShader、単独。test/renderer 267 ファイル 3,210 件 pass)。"}
   UT-4354: {status: pass, date: '2026-11-10', note: "vitest で pass(担当の作業ツリーの 17413123b(取り込みは 2a0bd4e2a。site-vantage の HEAD から始めた枝で、取り込みで中身は変わらない)、偽 IVION、SwiftShader、単独。test/renderer 267 ファイル 3,210 件 pass)。"}
   UT-4355: {status: pass, date: '2026-11-10', note: "vitest で pass(担当の作業ツリーの 17413123b(取り込みは 2a0bd4e2a。site-vantage の HEAD から始めた枝で、取り込みで中身は変わらない)、偽 IVION、SwiftShader、単独。test/renderer 267 ファイル 3,210 件 pass)。"}
@@ -1938,7 +1938,7 @@ results:
   UT-1537: {status: pass, date: '2026-11-10', note: "vitest(pano-cursor.test.ts)で pass。SiteViewController の原文の照合を #panoClaims の列へ入れる形に改めた。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
   UT-1538: {status: pass, date: '2026-11-10', note: "vitest で pass(パノラマの表示のクリックの選択)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
   UT-1539: {status: pass, date: '2026-11-10', note: "vitest で pass(SiteViewController の panoClick などの口)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
-  UT-1540: {status: pass, date: '2026-11-10', note: "vitest で pass(パノラマ側の配線の原文)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
+  UT-1540: {status: pass, date: '2026-11-22', note: "vitest(pano-cursor.test.ts)で pass。印の外のクリックの原文の期待に panoClick の後の measure?.click を、印のホバーの期待に道具を選んでいる間は外す条件を足した(20261115-site-vantage-measure-in-panorama の回)。"}
   UT-1541: {status: pass, date: '2026-11-10', note: "vitest で pass(パノラマの表示での再配置)。取り込んだ後の test/renderer 266 ファイル 3,201 件 pass。"}
   UT-1565: {status: pass, date: '2026-11-10', note: "vitest で pass(groundPickAt)。直す前の版では groundPickAt is not a function で落ちた。test/renderer 268 ファイル 3,212 件 pass。"}
   UT-1566: {status: pass, date: '2026-11-10', note: "vitest で pass(drop の原文)。直す前の版では groundPickAt の呼び出しが無く落ちた。"}
@@ -2008,3 +2008,8 @@ results:
   UT-8719: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
   UT-8720: {status: pass, date: '2026-11-22', note: "vitest(measure-export.service.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-measure-export の回)"}
   UT-8721: {status: pass, date: '2026-11-22', note: "vitest(preload.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8851: {status: pass, date: '2026-11-22', note: "vitest(pano-magnifier.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-in-panorama の回)"}
+  UT-8852: {status: pass, date: '2026-11-22', note: "vitest(pano-magnifier.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-in-panorama の回)"}
+  UT-8853: {status: pass, date: '2026-11-22', note: "vitest(site-view-controller.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-in-panorama の回)"}
+  UT-8854: {status: pass, date: '2026-11-22', note: "vitest(site-view-controller.test.ts)で該当 it 1 件すべて pass(1 回目は setInputEnabled の stop を取り違えて cancel に替えていた実装の誤りで fail、直して pass。20261115-site-vantage-measure-in-panorama の回)"}
+  UT-7332: {status: pass, date: '2026-11-22', note: "vitest(pano-adjust-sources.test.ts)で pass。Escape の分岐の原文の期待に、メニューの次・escape の前に計測の key('Escape') を問う行を足した(20261115-site-vantage-measure-in-panorama の回)。"}
