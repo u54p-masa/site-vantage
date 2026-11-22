@@ -95,14 +95,14 @@ test('FT-4410 点群の右クリックの「スペースクリアを追加」で
   const iRect = order.indexOf('view-menu-draw-rect');
   expect.soft(iRect >= 0 && order[iRect + 1] === 'view-menu-hide-volume', JSON.stringify(order)).toBe(true);
   expect.soft(p2.session).toMatchObject({ kind: 'create', placed: true, mode: 'shape', name: 'スペースクリア 1' });
-  expect.soft(isQRect(p2.session, q)).toBe(true);
+  expect.soft(isQRect(siteSession(p2.session!), q)).toBe(true);
   expect.soft(title.trim()).toBe('スペースクリアを追加');
   expect.soft(shapePressed).toBe('true');
   expect.soft(p2.panel.shown).toBe('embed');
   expect.soft(below).toBe(true);
   expect.soft(nearXY(xyOf(p2.preview?.points ?? []), qRect(q), 0.01)).toBe(true);
   expect.soft(item3).toBe(0);
-  expect.soft(nearXY(s3.vertices, p2.session!.vertices, 1e-6)).toBe(true);
+  expect.soft(nearXY(s3.vertices, siteSession(p2.session!).vertices, 1e-6)).toBe(true);
 });
 
 test('FT-4411 区画の「追加」の後に点群をクリックするとその点を中心に矩形が置かれ、置く前の左ドラッグは視点を動かし、置いた後のクリックでは矩形が動かない', async () => {
@@ -150,9 +150,9 @@ test('FT-4411 区画の「追加」の後に点群をクリックするとその
   expect.soft(JSON.stringify(v2) !== JSON.stringify(v0)).toBe(true);
   expect.soft(s2.placed).toBe(false);
   expect.soft(p3.session?.placed).toBe(true);
-  expect.soft(isQRect(p3.session, q)).toBe(true);
+  expect.soft(isQRect(siteSession(p3.session!), q)).toBe(true);
   expect.soft(nearXY(xyOf(p3.preview?.points ?? []), qRect(q), 0.01)).toBe(true);
-  expect.soft(nearXY(s4.vertices, p3.session!.vertices, 0.001)).toBe(true);
+  expect.soft(nearXY(s4.vertices, siteSession(p3.session!).vertices, 0.001)).toBe(true);
 });
 
 test('FT-4412 矩形の角のドラッグで対角を固定して大きさが変わり、0.05 m で止まり、Esc で戻り、形状編集ではギズモが出ず点群のクリックで形が変わらない', async () => {

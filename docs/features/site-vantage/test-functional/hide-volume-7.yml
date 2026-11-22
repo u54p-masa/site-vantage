@@ -1,0 +1,53 @@
+# test-functional.yml の分割パーツ(スペースクリアを追加で置く向きを押した面の法線で決める。FT-4915〜FT-4924。FT-4918〜FT-4924 は予備。見本は site-vantage/e2e/hide-volume-placement.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順(部屋・手順 HR / HA / HB・口 HS)は ../test-functional.md §2.20。cleanup はすべて §2.6。
+# 判定の境目(45°)・天井の置き方・面の向きが取れないとき・丸めと 3 つの置き方の値の表は単体試験(test-unit/hide-volume-10.yml)が持つ。壁の点は 0.15 m の格子なので、壁を押すときは手順 HJ(§2.20)で読む。
+cases:
+  - id: FT-4915
+    title: 右クリックの「スペースクリアを追加」で緑の壁を押すと、押した点を壁に付く面の中心にして鉛直に立て、部屋の内側へ 1 m の厚みで置く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1720、REQ-1145、REQ-990"
+    design_ref: "機能設計 §62.15.5、機能設計 §62.4.1"
+    spec_file: site-vantage/e2e/hide-volume-placement.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)の後、視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。"
+    steps:
+      - "手順 HJ(HA, (50, 64, 1.5)) を行い、当たった点 q を控える。口 HS の局所の値(origin・orientationDeg・vertices・bottom・top・boxCenter・mode)を読み、画面を残す。"
+    expected:
+      - "kind create・placed 真・shape rect・mode shape。origin が q(±0.001 m)、orientationDeg が [90, 0, γ] で γ が 90(±3°)、vertices が (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・bottom 0・top 1。boxCenter が q から +x へ 0.5 m(x・y・z とも ±0.05 m)で、箱は壁から部屋の内側へ伸びる。"
+    cleanup: "§2.6"
+
+  - id: FT-4916
+    title: 「追加」の後に赤の壁を押すと向きの Z が −90 の鉛直の矩形を内側(−x)へ置き、床を押すと今までどおり回転なしで置く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1721、REQ-1145、REQ-990"
+    design_ref: "機能設計 §62.15.5、機能設計 §62.4.1"
+    spec_file: site-vantage/e2e/hide-volume-placement.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)の後、視点の向きを鳥瞰にして落ち着くのを待つ。"
+    steps:
+      - "手順 HJ(HB, (62, 64, 1.5)) を行い、q1 を控えて口 HS の origin・orientationDeg・boxCenter を読み、画面を残す。hide-volume-cancel を押してセッションが無くなるのを待つ。"
+      - "視点の向きを上から(view-orient-top)にして落ち着くのを待ち、手順 HB((56, 64, 0)) で q2 を控えて口 HS の origin・orientationDeg・boxCenter を読む。"
+    expected:
+      - "origin が q1(±0.001 m)、orientationDeg が [90, 0, γ] で γ が −90(±3°)。boxCenter の x が q1 の x − 0.5、z が q1 の z(どちらも ±0.05 m)。"
+      - "origin が q2(±0.001 m)、orientationDeg が [0, 0, 0]、boxCenter が q2 + (0, 0, 0.5)(±0.001 m)。"
+    cleanup: "§2.6"
+
+  - id: FT-4917
+    title: 操作パネルの案内文は、置く前は押した面の向きに合わせて水平か垂直に置くことを、置いた後は向きを「回転」のモードで変えられることを伝える
+    origin: agent
+    status: active
+    priority: medium
+    req_ref: "AC-1723、REQ-1145、REQ-1099"
+    design_ref: "機能設計 §62.4.2"
+    spec_file: site-vantage/e2e/hide-volume-placement.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。言語は ja。"
+    steps:
+      - "hide-volume-add を押して session.placed が偽になるまで待ち、hide-volume-guide の文を読む。"
+      - "(56, 64, 0) の px を左クリック(押して動かさずに離す)して session.placed が真になるまで待ち、hide-volume-guide の文を読んで画面を残す。"
+    expected:
+      - "「点群をクリックすると、その位置に 2 m × 2 m の矩形のスペースクリアを置きます。押した面の向きに合わせて、床・天井では水平に、壁では垂直に置きます。」"
+      - "「ギズモ・数値の欄・形状編集のモードのハンドルで形を整えます。隅に載せると出る取っ手で高さを変え、回せます。向きは「回転」のモードで変えられます。形状編集のモードの「領域をポリゴンにする」で多角形にできます。」"
+    cleanup: "§2.6"

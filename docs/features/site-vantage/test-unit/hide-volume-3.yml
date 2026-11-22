@@ -45,7 +45,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "a. session null の down b. 右ボタンの down c. 形状編集の矩形で角 2 の上の左 down を、修飾キーなし・Shift・Ctrl・Alt で d. 形状編集でハンドルの外の左 down e. 置く前の左 click で地の源(groundPickable() の点群)が (1, 2, 3) を返す / 当たらない f. 置いた後の左 click g. 置く前の右 click"
-    expected: "a・b. 偽 c. どれも真・dragging 真 d. 偽 e. place([1, 2, 3]) を 1 回 / place を呼ばない f. place を呼ばない g. place を呼ばない。拾う源は groundPickable() の 1 つだけ(3D モデルと枠線を問わない)"
+    expected: "a・b. 偽 c. どれも真・dragging 真 d. 偽 e. place([1, 2, 3], null) を 1 回(点群の当たりで面が当てはまらない)/ place を呼ばない f. place を呼ばない g. place を呼ばない。拾う源は groundPickable() の 1 つだけ(3D モデルと枠線を問わない)"
     note: "2026-11-09: ハンドルの押下で修飾キーを見なくした(詳細設計 §62.18 の順 4)"
 
   - id: UT-7231
@@ -292,7 +292,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文と辞書"
-    expected: "1. view-menu の 'hideVolume' の項目 view-menu-hide-volume・アイコン clearSpace・文言 hideVolume.menu.add・入力 clearSpace が矩形を追加の後 2. viewport の MenuState に clear、開く条件 place || (clear !== null && hide.canStart())、menuChosen の startCreate(clear.point) と panels.right の section 'hideVolume'、gizmoOnly に hide.editing()(measureTool の述語に hide.editing() が無い)、#startHideSession に HideHandleLayer・TransformGizmo・useHideSession・beforeEachRender の prepareFrame、otherGizmoHit に gizmoHitAt、surfaceClick の place、gizmoProbeHandles を 3D モデルとスペースクリアの口が使う 3. app.config の排他は UT-7461 4. model3d-row の model3d-row-draw-edit がセッションの間 aria-disabled 5. 辞書の §62.11 の操作パネルとメニューのキー(editor の題・欄・close・guide 2・reason 4・name 2・reject 3)が ja / en で空でなく、guide.beforePlace の ja が §62.20.3 の文、reason.invalidShape と reject.vertexLimit が詳細設計 §62.11 の文 6. hideVolume の guideDraw・guideEdit・bottom・top・heightInvalid・tooMany・unit・command.addPolygon が ja / en に無い"
+    expected: "1. view-menu の 'hideVolume' の項目 view-menu-hide-volume・アイコン clearSpace・文言 hideVolume.menu.add・入力 clearSpace が矩形を追加の後 2. viewport の MenuState に clear、開く条件 place || (clear !== null && hide.canStart())、menuChosen の startCreate(clear.point, clear.normal ?? null) と panels.right の section 'hideVolume'、gizmoOnly に hide.editing()(measureTool の述語に hide.editing() が無い)、#startHideSession に HideHandleLayer・TransformGizmo・useHideSession・beforeEachRender の prepareFrame、otherGizmoHit に gizmoHitAt、surfaceClick の place(hit.point, hit.normal ?? null)、gizmoProbeHandles を 3D モデルとスペースクリアの口が使う 3. app.config の排他は UT-7461 4. model3d-row の model3d-row-draw-edit がセッションの間 aria-disabled 5. 辞書の §62.11 の操作パネルとメニューのキー(editor の題・欄・close・guide 2・reason 4・name 2・reject 3)が ja / en で空でなく、guide.beforePlace の ja が §62.20.3 の文、reason.invalidShape と reject.vertexLimit が詳細設計 §62.11 の文 6. hideVolume の guideDraw・guideEdit・bottom・top・heightInvalid・tooMany・unit・command.addPolygon が ja / en に無い"
     note: "2026-11-09: 3D モデルの持ち手の退き方を gizmoOnly に替え、案内文 2 種・拒否 3 種に揃えた(詳細設計 §62.11・§62.22)"
 
   - id: UT-7249

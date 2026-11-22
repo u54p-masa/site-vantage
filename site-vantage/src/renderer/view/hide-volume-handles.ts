@@ -467,7 +467,8 @@ export interface HideSessionInputDeps {
   /** 形を変えずに知らせだけを出す(拒んだ変更)。 */
   reject(notice: HideNotice): void;
   selectVertex(index: number | null): void;
-  place(p: Vec3): void;
+  /** 置く前の矩形を押した点と面の法線(null は法線なし)で置く(§62.25.11)。 */
+  place(p: Vec3, normal: Vec3 | null): void;
   removeSelected(): void;
   camera(): PerspectiveCamera | OrthographicCamera;
   size(): { readonly width: number; readonly height: number };
@@ -724,7 +725,9 @@ export class HideSessionInput implements PointerClaim {
     if (s === null || s.shape !== null || press.button !== 0) return;
     const query = this.#deps.pickQuery(x, y);
     const hit = query === null ? null : pickNearest([this.#deps.groundPickable()], query);
-    if (hit !== null) this.#deps.place(hit.point);
+    if (query === null || hit === null) return;
+    // 置く向きの面の法線: パノラマの奥行きの画像の面は持っている法線、点群の当たりは面を当てはめる(再配置の選択面に合わせると同じ。当てはまらなければ法線なし)。
+    this.#deps.place(hit.point, hit.source === 'cloud' ? fitPlaneAt(this.#deps.drawnNodes(), query, hit.point).normal : (hit.normal ?? null));
   }
 
   key(code: string): boolean {

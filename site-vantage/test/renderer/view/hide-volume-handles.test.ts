@@ -272,7 +272,7 @@ describe('UT-7230 HideSessionInput の down と click', () => {
     h.input.click(10, 10, 0, RIGHT);
     expect(h.deps.place).not.toHaveBeenCalled();
     h.input.click(10, 10, 0, LEFT);
-    expect(h.deps.place).toHaveBeenCalledWith([3, 4, 5]);
+    expect(h.deps.place).toHaveBeenCalledWith([3, 4, 5], null);
     const miss = harness(startCreateSession('N', null), { cloudHit: null });
     miss.input.click(10, 10, 0, LEFT);
     expect(miss.deps.place).not.toHaveBeenCalled();
@@ -1127,7 +1127,7 @@ describe('UT-7493 拾う地の源は groundPickable()(パノラマの表示は�
     const h = harness(startCreateSession('N', null), { hit: { point: [99, 99, 99], depth: 1, source: 'cloud' } });
     h.ground = pano({ point: [1, 2, 0.5], depth: 1, source: 'pano', normal: [0, 0, 1] });
     h.input.click(100, 100, 0, LEFT);
-    expect(h.deps.place).toHaveBeenCalledWith([1, 2, 0.5]);
+    expect(h.deps.place).toHaveBeenCalledWith([1, 2, 0.5], [0, 0, 1]);
     expect(h.cloudPickable.pick).not.toHaveBeenCalled();
   });
 });
@@ -1778,5 +1778,36 @@ describe('UT-8827 2D フロアマップのドラッグの間(mapDragging が真)
     expect(h.input.down(c.x, c.y, 0, LEFT)).toBe(false);
     mapDragging = false;
     expect(h.input.down(c.x, c.y, 0, LEFT)).toBe(true);
+  });
+});
+
+describe('UT-8884 置く前のクリックは押した点と面の法線で place する: 点群は fitPlaneAt の法線(当てはまらなければ null)、パノラマの面は持っている法線(詳細設計 §62.18・§62.25.11)', () => {
+  it('a〜c', () => {
+    // a. 点群の当たりは fitPlaneAt を当たりの点で呼び、その法線で置く
+    const wall: PickHit = { point: [50, 64, 1.5], depth: 1, source: 'cloud' };
+    const h = harness(startCreateSession('N', null), { hit: wall, cloudHit: wall });
+    vi.mocked(fitPlaneAt).mockClear();
+    vi.mocked(fitPlaneAt).mockReturnValueOnce({ normal: [1, 0, 0], used: 20, ratio: 0 });
+    h.input.click(10, 10, 0, LEFT);
+    expect(fitPlaneAt).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(fitPlaneAt).mock.calls[0]![2]).toEqual([50, 64, 1.5]);
+    expect(h.deps.place).toHaveBeenCalledWith([50, 64, 1.5], [1, 0, 0]);
+    // b. 当てはまらなければ法線なし(知らせは出さない)
+    const h2 = harness(startCreateSession('N', null), { hit: wall, cloudHit: wall });
+    vi.mocked(fitPlaneAt).mockReturnValueOnce({ normal: null, used: 3, ratio: null });
+    h2.input.click(10, 10, 0, LEFT);
+    expect(h2.deps.place).toHaveBeenCalledWith([50, 64, 1.5], null);
+    expect(h2.deps.planeFitFailed).not.toHaveBeenCalled();
+    // c. パノラマの面の当たりは持っている法線で置き、fitPlaneAt を呼ばない。法線を持たなければ null
+    const h3 = harness(startCreateSession('N', null));
+    h3.ground = { pick: vi.fn((): PickHit => ({ point: [1, 2, 3], depth: 1, source: 'pano', normal: [0, -1, 0] })) };
+    vi.mocked(fitPlaneAt).mockClear();
+    h3.input.click(10, 10, 0, LEFT);
+    expect(h3.deps.place).toHaveBeenCalledWith([1, 2, 3], [0, -1, 0]);
+    expect(fitPlaneAt).not.toHaveBeenCalled();
+    const h4 = harness(startCreateSession('N', null));
+    h4.ground = { pick: vi.fn((): PickHit => ({ point: [1, 2, 3], depth: 1, source: 'pano' })) };
+    h4.input.click(10, 10, 0, LEFT);
+    expect(h4.deps.place).toHaveBeenCalledWith([1, 2, 3], null);
   });
 });

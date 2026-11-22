@@ -1555,7 +1555,7 @@ export class Viewport implements OnDestroy {
         // スペースクリアを置く前のクリックは当たりの面の点で置く(詳細設計 §62.18)。
         surfaceClick: (_x, _y, hit) => {
           if (!this.hide.placing() || hit === null) return false;
-          this.hide.place(hit.point);
+          this.hide.place(hit.point, hit.normal ?? null);
           return true;
         },
         closeMenu: () => this.closeMenu(),
@@ -1733,7 +1733,9 @@ export class Viewport implements OnDestroy {
           // スペースクリアの項目は点群の源だけで拾う(3D モデルの面には置かない。詳細設計 §62.22)。
           const query = controller.pickQuery(x, y);
           const cloud = query === null ? null : pickNearest([controller.cloudPickable], query);
-          const clear = cloud !== null && this.hide.canStart() ? cloud : null;
+          // 置く向きの面の法線はメニューを開いた時点で当てはめて控える(選ぶまでにカーソルはメニューへ動く。詳細設計 §62.22)。
+          const fit = query === null || cloud === null ? null : fitPlaneAt(controller.view.drawnNodes(), query, cloud.point).normal;
+          const clear = cloud !== null && this.hide.canStart() ? { ...cloud, ...(fit === null ? {} : { normal: fit }) } : null;
           if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });
         },
         closeMenu: () => this.menu.set(null),
@@ -1803,7 +1805,7 @@ export class Viewport implements OnDestroy {
       setShape: (shape, notice) => hide.setShape(shape, notice),
       reject: (notice) => hide.reject(notice),
       selectVertex: (i) => hide.selectVertex(i),
-      place: (p) => hide.place(p),
+      place: (p, normal) => hide.place(p, normal),
       removeSelected: () => hide.removeSelected(),
       camera: () => controller.camera,
       size: () => controller.viewSize(),
@@ -1957,7 +1959,7 @@ export class Viewport implements OnDestroy {
     if (item === 'hideVolume') {
       // スペースクリアを追加: 点群の当たりを中心に矩形を置いて始め、埋め込みなら右パネルの区画を出す(詳細設計 §62.22)。
       if (m.clear === null) return;
-      this.hide.startCreate(m.clear.point);
+      this.hide.startCreate(m.clear.point, m.clear.normal ?? null);
       if (this.hide.editing() && this.#settings.settings().panels.hideVolume.dock === 'embed') void this.#settings.patch({ panels: { right: { open: true, section: 'hideVolume' } } });
     } else if (item === 'drawPolygon' || item === 'drawRect') {
       // 描画を始める(詳細設計 §69.9)。計測の道具を選んでいれば外す。
