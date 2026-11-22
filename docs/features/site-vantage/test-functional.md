@@ -49,8 +49,9 @@ updated: 2026-11-15
 | [`test-functional/hide-volume.yml`](test-functional/hide-volume.yml) | スペースクリアの効き目・入切・保存・2D フロアマップ・枠線(正常系の主なケース) | FT-4400〜FT-4409 |
 | [`test-functional/hide-volume-2.yml`](test-functional/hide-volume-2.yml) | スペースクリアを 3D 表示で置いて整える操作(主なケース) | FT-4410〜FT-4429 |
 | [`test-functional/hide-volume-6.yml`](test-functional/hide-volume-6.yml) | スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手と、作成・編集中の点群の見せ方(主なケース) | FT-4844〜FT-4852 |
+| [`test-functional/hide-volume-7.yml`](test-functional/hide-volume-7.yml) | スペースクリアを追加で置く向き(押した面の法線で水平か垂直)と案内文(主なケース) | FT-4915〜FT-4924 |
 | [`test-functional/model3d-gizmo-rotate.yml`](test-functional/model3d-gizmo-rotate.yml) | 移動のギズモに添える水平の回転(3D モデルとスペースクリア。主なケース) | FT-4853〜FT-4854 |
-| [`test-functional/project-explorer.yml`](test-functional/project-explorer.yml) | プロジェクトエクスプローラー(正常系の基本・画面から拾う) | FT-4500〜FT-4509・FT-4865〜FT-4866 |
+| [`test-functional/project-explorer.yml`](test-functional/project-explorer.yml) | プロジェクトエクスプローラー(正常系の基本・画面から拾う・行の操作) | FT-4500〜FT-4509・FT-4865〜FT-4866・FT-4925〜FT-4927 |
 | [`test-functional/cad-convert.yml`](test-functional/cad-convert.yml) | CAD 変換の部品: 導入・点検・中止・取り除き、ネイティブと wasm の変換、変換結果の再利用、配置 1 回 1 変換、モーダルの上の札の中止、属性編集のプレビュー、部品の木の節名、閉じるときの子の停止(主なケース) | FT-4712〜FT-4725 |
 | [`test-functional/model-physics-mode.yml`](test-functional/model-physics-mode.yml) | 簡易物理の索引の方式(代表点・ビットマップ)の切替、ビットマップでの止まる・置く・滑る・乗り越える(正常系の主なケース)、タイル単位の構築とキャッシュの塊の読み書き | FT-4781〜FT-4794 |
 | [`test-functional/model-physics-support.yml`](test-functional/model-physics-support.yml) | 簡易物理の支持面の走査(箱の底面まで落ちない・柱の数の下限)、足元の点を数えない置き方と接地の控え、当たったまま始まるドラッグ、離した後の箱の縁の判定(主なケース) | FT-4795〜FT-4799・FT-4840〜FT-4843・FT-4886 |
@@ -320,9 +321,9 @@ updated: 2026-11-15
 - 階(落下先の Z): 偽 IVION の `setSiteModel(150, …)` でドールハウス棟に階 1 つ(`scs_z_min` 0・`scs_z_max` 3)を置く。
 - ライブラリ: アイテムの登録は `e2e/model3d.spec.ts` と同じ(`library-add`・`library-add-file`)。ドロップは `library-item` を `view-canvas` の点の px へドラッグする。
 
-### 2.20. スペースクリアの試験(FT-4400〜FT-4449・FT-4820〜FT-4839・FT-4844〜FT-4852)
+### 2.20. スペースクリアの試験(FT-4400〜FT-4449・FT-4820〜FT-4839・FT-4844〜FT-4852・FT-4915〜FT-4917)
 
-ケースは `test-functional/hide-volume.yml`(効き目・入切・保存・枠線)と `test-functional/hide-volume-2.yml`(3D 表示で置いて整える操作)と `test-functional/hide-volume-3.yml`(縞の塗りと塗る範囲)と `test-functional/hide-volume-4.yml`(形状の表示・除去の上限・視点・3D モデルとの同居・2D フロアマップ・確認・ツールチップ)と `test-functional/hide-volume-5.yml`(立体の向き。FT-4820〜FT-4839)と `test-functional/hide-volume-6.yml`(形状編集の上面のハンドルと取っ手。FT-4844〜FT-4849。見本は `site-vantage/e2e/hide-volume-grips.spec.ts`。作成・編集中の点群の見せ方は FT-4850〜FT-4852 で、見本は `site-vantage/e2e/hide-volume-point-display.spec.ts`。2D フロアマップでの表示と編集は FT-4895〜FT-4904 で、見本は `site-vantage/e2e/hide-volume-map.spec.ts`)。見本は `site-vantage/e2e/hide-volume.spec.ts`。形の表・判定の式・保存の検証・幾何の細部(自己交差の判定・高さの換算・頂点の上限・既定の名前の N)は単体試験(`test-unit/hide-volume.yml`)が持つ。
+ケースは `test-functional/hide-volume.yml`(効き目・入切・保存・枠線)と `test-functional/hide-volume-2.yml`(3D 表示で置いて整える操作)と `test-functional/hide-volume-3.yml`(縞の塗りと塗る範囲)と `test-functional/hide-volume-4.yml`(形状の表示・除去の上限・視点・3D モデルとの同居・2D フロアマップ・確認・ツールチップ)と `test-functional/hide-volume-5.yml`(立体の向き。FT-4820〜FT-4839)と `test-functional/hide-volume-6.yml`(形状編集の上面のハンドルと取っ手。FT-4844〜FT-4849。見本は `site-vantage/e2e/hide-volume-grips.spec.ts`。作成・編集中の点群の見せ方は FT-4850〜FT-4852 で、見本は `site-vantage/e2e/hide-volume-point-display.spec.ts`。2D フロアマップでの表示と編集は FT-4895〜FT-4904 で、見本は `site-vantage/e2e/hide-volume-map.spec.ts`)と `test-functional/hide-volume-7.yml`(追加で置く向き。FT-4915〜FT-4917。見本は `site-vantage/e2e/hide-volume-placement.spec.ts`)。見本は `site-vantage/e2e/hide-volume.spec.ts`。形の表・判定の式・保存の検証・幾何の細部(自己交差の判定・高さの換算・頂点の上限・既定の名前の N)は単体試験(`test-unit/hide-volume.yml`)が持つ。
 
 - 部屋: ドールハウス棟(§2.13。ID 150)と、2D フロアマップを使うケース(FT-4446・FT-4895〜FT-4897)の地図棟(§2.12。ID 140)。どちらも部屋はサイト座標 x 50〜62・y 60〜68・z 0〜3 で、−x の壁(x 50)が緑、+x の壁(x 62)が赤、床(z 0)が灰。偽 IVION は `extraSites` に `dollhouseRoomSite()`(足場は `e2e/dollhouse.spec.ts`)か `panoMapSite()`(足場は `e2e/map-crop.spec.ts` の launch。`setSiteModel(140, mapSiteModel())` も呼ぶ)を足して立てる。地図棟の 2D フロアマップは口 F の open が真で maps + tiles が 1 以上になるまで待つ。
 - 手順 HR(部屋): 手順 L の後、F1 に手順 G。部屋のサイトを開いて落ち着くのを待ち、手順 RT で `hideVolume` を開く。`view-fit` を押し、視点の向きを上から(`view-orient-top`)にして落ち着くのを待つ。
@@ -342,6 +343,7 @@ updated: 2026-11-15
 - 操作パネルの中(宿の中で引く): ショートカット `hide-volume-mode-{move|rotate|relocate|shape|attributes}`(送り `hide-volume-mode-prev`・`-next`・`-expand`)、案内文 `hide-volume-guide`、座標系 `hide-volume-space-site`・`hide-volume-space-object`、移動 `hide-volume-move-step`(mm。10 cm は 100)・`hide-volume-move-preset`・`hide-volume-move-{x|y|z}-{plus|minus}`、回転 `hide-volume-rotate-step`(°)・`hide-volume-rotate-preset`・`hide-volume-rotate-{x|y|z}-{plus|minus}`、再配置 `hide-volume-reloc-limit-{vertical|horizontal}`・基準点 `hide-volume-reloc-pivot`(値は §2.19 の手順 PR と同じ `origin`・`top`・`bottom`・`pos-x`・`neg-x`・`pos-y`・`neg-y`)・水平にする `hide-volume-reloc-level`・選択面に合わせる `hide-volume-reloc-align`、選んだ点を削除 `hide-volume-delete-point`、領域をポリゴンにする `hide-volume-convert-polygon`、名前の欄 `hide-volume-name-input` と欄の下の文 `hide-volume-name-error`、知らせ `hide-volume-ops-notice`、下端 `hide-volume-cancel`・`hide-volume-save`。押せるかは `aria-disabled`、理由はツールチップで読む。
 - 手順 HA(p): 口 P の `project` で p を画面へ写し、その px で `pickAt` を読む(kind が cloud で p から 0.05 m 以内であること)。当たった点を q と控え、同じ px を右クリックして `view-menu-hide-volume` を押し、`session.placed` が真になるまで待つ。
 - 手順 HB(p): `hide-volume-add` を押して `session.placed` が偽になるまで待ち、p の px の `pickAt` で q を控え、同じ px を左クリック(押して動かさずに離す)して `session.placed` が真になるまで待つ。
+- 手順 HJ(手順, p): 壁の点は 0.15 m の格子なので、手順 HA か HB の pickAt の当たりを p から 0.3 m 以内として行う(ほかは同じ)。
 - q の矩形: `shape` が `rect` で、sv が (qx − 1, qy − 1)・(qx + 1, qy − 1)・(qx + 1, qy + 1)・(qx − 1, qy + 1) の順、sb qz、st qz + 1(±0.01 m)。
 - 手順 HD(h, t[, 離さずに]): 口 HH の h(「ギズモの x」などは `gizmoHandles`)の px で左ボタンを押し、口 P の `project` で求めた t の px まで 10 回に分けて動かして離す。「離さずに」とあれば離さない。
 - 手順 HK(面, i): 隅・頂点(面, i)のハンドルの px へマウスを動かし(ボタンは押さない)、口 HH の `grip` がその面と番号になるまで待つ(取っ手を出す)。「取っ手(面, i, 垂直変形 / 回転)」は手順 HK の後の `grip.vertical` / `grip.rotate` の px。

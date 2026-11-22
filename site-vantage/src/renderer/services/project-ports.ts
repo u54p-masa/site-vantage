@@ -7,6 +7,7 @@ import type { RelatedLink, RefItemKind, SavedView } from '../../shared/project-a
 import type { RightSectionId } from '../../shared/right-sections.ts';
 import type { CloudCamera } from '../view/cloud-camera.ts';
 import type { Candidate, CandidateKind, ProjectActions, ProjectSources } from './project.service.ts';
+import type { ProjectOpId, ProjectRowState } from './project-row-ops.ts';
 import type { LookPort } from './site.service.ts';
 
 export interface ProjectPortDeps {
@@ -185,5 +186,123 @@ export function projectActions(d: ProjectPortDeps): ProjectActions {
     instanceId: () => d.instance.selected()?.id ?? null,
     // 3D モデルの一覧の行の押下(pick)と同じ口。open の 3D モデルと違って右パネルを出さない(詳細設計 §63.6)。
     selectModel: (id) => d.scene.select(id),
+  };
+}
+
+/** 行の操作の口が読む・呼ぶ各機能の口(詳細設計 §63.6)。各機能の一覧の行と同じ口だけを Pick で受ける。 */
+export interface ProjectRowDeps {
+  readonly scene: {
+    rows(): readonly { readonly id: string; readonly visible: boolean; readonly locked: boolean; readonly writable: boolean; readonly load: string; readonly conflict: unknown }[];
+    select(id: string | null): void;
+    setLocked(id: string, locked: boolean): void;
+  };
+  readonly catalog: { setVisible(id: string, visible: boolean): unknown };
+  readonly storage: { status(): { readonly placementsWritable: boolean } | null };
+  readonly busy: { canWrite(): boolean };
+  /** 視点をモデルへ移す(Model3dUiState.focus。3D 表示が置く)。 */
+  readonly ui: { focus(id: string): void };
+  readonly hide: {
+    volumes(): readonly { readonly id: string; readonly enabled: boolean }[];
+    outlined(): ReadonlySet<string>;
+    session(): { readonly targetId: string | null } | null;
+    canStart(): boolean;
+    toggle(id: string, on: boolean): void;
+    setOutlined(id: string, on: boolean): void;
+    viewVolume(id: string): void;
+    startEdit(id: string): void;
+  };
+  readonly viewPreset: {
+    presets(): readonly { readonly id: string }[];
+    session(): { readonly saving: boolean } | null;
+    restore(id: string): Promise<unknown>;
+    openEdit(id: string): unknown;
+  };
+  readonly measure: {
+    measurements(): readonly { readonly id: string; readonly visible: boolean }[];
+    setVisible(id: string, visible: boolean): void;
+    fit(id: string): void;
+  };
+  readonly settings: Pick<ProjectPortDeps['settings'], 'patch'>;
+}
+
+/** 行の操作の口(詳細設計 §63.5.3・§63.6)。state は各機能の signal を読むので、テンプレートから呼べば変化に追従する。 */
+export interface ProjectRowPort {
+  /** その実体の行の操作の状態。操作を持たない種類・実体が一覧に無ければ null。 */
+  state(kind: RefItemKind, ref: string): ProjectRowState | null;
+  /** 行のボタン・「⋮」の先頭の項目(edit)の押下。押せるかは呼び手(ProjectService.runOp)が確かめる。 */
+  run(kind: RefItemKind, ref: string, op: ProjectOpId): void;
+}
+
+export function projectRowPort(d: ProjectRowDeps): ProjectRowPort {
+  const open = (section: RightSectionId): void => void d.settings.patch({ panels: { right: { open: true, section } } });
+  const model = (ref: string) => d.scene.rows().find((r) => r.id === ref);
+  const volume = (ref: string) => d.hide.volumes().find((v) => v.id === ref);
+  const measurement = (ref: string) => d.measure.measurements().find((m) => m.id === ref);
+  return {
+    state: (kind, ref) => {
+      switch (kind) {
+        case 'model3d': {
+          const r = model(ref);
+          if (r === undefined) return null;
+          const writable = (d.storage.status()?.placementsWritable ?? false) && r.writable;
+          return { kind, visible: r.visible, locked: r.locked, writable, blocked: r.load === 'loading' || r.conflict !== null, canWrite: d.busy.canWrite() };
+        }
+        case 'hideVolume': {
+          const v = volume(ref);
+          if (v === undefined) return null;
+          return { kind, enabled: v.enabled, outlined: d.hide.outlined().has(ref), editing: d.hide.session()?.targetId === ref, canStart: d.hide.canStart() };
+        }
+        case 'viewPreset':
+          return d.viewPreset.presets().some((p) => p.id === ref) ? { kind, saving: d.viewPreset.session()?.saving === true } : null;
+        case 'measure': {
+          const m = measurement(ref);
+          return m === undefined ? null : { kind, visible: m.visible };
+        }
+        default:
+          return null;
+      }
+    },
+    run: (kind, ref, op) => {
+      switch (kind) {
+        case 'model3d': {
+          const r = model(ref);
+          if (r === undefined) return;
+          // 3D モデルの一覧の行と同じ口(表示は PlacementCatalogService.setVisible、ロックは場面、ジャンプは行のダブルクリックの focus)。
+          if (op === 'visible') void d.catalog.setVisible(ref, !r.visible);
+          else if (op === 'lock') d.scene.setLocked(ref, !r.locked);
+          else if (op === 'jump') {
+            d.scene.select(ref);
+            d.ui.focus(ref);
+          }
+          return;
+        }
+        case 'hideVolume': {
+          const v = volume(ref);
+          if (v === undefined) return;
+          if (op === 'hide') d.hide.toggle(ref, !v.enabled);
+          else if (op === 'outline') d.hide.setOutlined(ref, !d.hide.outlined().has(ref));
+          else if (op === 'jump') d.hide.viewVolume(ref);
+          else if (op === 'edit') {
+            open('hideVolume');
+            d.hide.startEdit(ref);
+          }
+          return;
+        }
+        case 'viewPreset':
+          if (op === 'restore') void d.viewPreset.restore(ref);
+          else if (op === 'edit') {
+            open('viewPreset');
+            d.viewPreset.openEdit(ref);
+          }
+          return;
+        case 'measure': {
+          const m = measurement(ref);
+          if (m === undefined) return;
+          if (op === 'visible') d.measure.setVisible(ref, !m.visible);
+          else if (op === 'jump') d.measure.fit(ref);
+          return;
+        }
+      }
+    },
   };
 }

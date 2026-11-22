@@ -1,0 +1,186 @@
+# test-unit.yml の分割パーツ(プロジェクトエクスプローラーの行の操作と「⋮」のメニューの絵。project-row-ops.ts の純関数、project-ports.ts の projectRowPort、ProjectService の rowOps・menuHead・runOp、区画の部品・絵・辞書・配線の原文の照合)。帯は UT-8911〜UT-8940(UT-8925〜UT-8940 は予備)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 純関数は状態の値を直接渡し、projectRowPort は偽の各機能の口、ProjectService は偽の rows で試す。部品の描画は原文の照合で見る(詳細設計 §63.9)。
+# 除外: ボタンとメニューの押下の結果(各機能の一覧の行と同じになること)は単体試験で数えず、E2E(e2e/project-explorer-row-actions.spec.ts)で見る。
+cases:
+  - id: UT-8911
+    type: blackbox
+    title: "3D モデルの行のボタンは表示・ロック・ジャンプで、目は表示中を aria-pressed の真で示し、ロックはアンロック中だけアクセント色、読み込み中・競合のあいだは表示とロックを押せない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project-row-ops.ts の projectRowOps"
+    design_ref: "detailed-design.md §63.5.3"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "表示中・書ける・ロック中の 3D モデルの状態と、アンロック中・blocked の状態"
+    expected: "並びは visible・lock・jump。目は eye で pressed 真、ロック中は lock で on 偽、アンロック中は unlock で on 真。blocked では visible と lock が押せず jump は押せる。文言は model3d.row.hide・model3d.row.unlock(アンロック中は model3d.row.lock)・project.op.jump"
+
+  - id: UT-8912
+    type: blackbox
+    title: "3D モデルのロックは表示中で書ける配置にだけ出し、非表示の目は押していない状態で表示の文言になる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/project-row-ops.ts の projectRowOps"
+    design_ref: "detailed-design.md §63.5.3"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "非表示の 3D モデルの状態と、書けない配置の状態"
+    expected: "非表示は visible(eyeOff・pressed 偽・文言 model3d.row.show)と jump だけ。書けない配置は visible と jump だけ"
+
+  - id: UT-8913
+    type: blackbox
+    title: "領域削除の行のボタンは除去・形状の表示・ジャンプで、除去と形状は入りを aria-pressed に示し、直している立体のあいだは押せない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project-row-ops.ts の projectRowOps"
+    design_ref: "detailed-design.md §63.5.3"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "除去 OFF・形状の非表示、両方入り、直している立体の 3 つの状態"
+    expected: "並びは hide・outline・jump。入りは hideOn・eye で pressed 真・on 真。editing では hide と outline が押せず jump は押せる。文言は入切に応じて hideVolume.row.hideOn / hideOff・showOutline / hideOutline"
+
+  - id: UT-8914
+    type: blackbox
+    title: "ビュープリセットの行は再現・編集(保存中は編集を押せない)、計測の行は表示・ジャンプで、状態が null なら空"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/project-row-ops.ts の projectRowOps"
+    design_ref: "detailed-design.md §63.5.3"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "保存中か否かのビュープリセット、表示中か否かの計測、null"
+    expected: "ビュープリセットは restore・edit(saving で edit が押せない。文言 project.op.restore・viewPreset.edit)。計測は visible(pressed は表示中。文言 project.op.show)・jump。null は空"
+
+  - id: UT-8915
+    type: blackbox
+    title: "「⋮」の先頭の項目は 3D モデルの書ける配置に属性編集…(書き込みの途中・読み込み中・競合は押せない)、領域削除に編集(始められない・直している立体は押せない)で、ほかの種類と null には無い"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project-row-ops.ts の projectMenuHead"
+    design_ref: "detailed-design.md §63.5.3"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "3D モデル(書ける・canWrite 偽・blocked・書けない)、領域削除(始められる・canStart 偽・editing)、ビュープリセット・計測・null"
+    expected: "attributes(文言 project.cmd.attributes・絵 edit)は書けるときだけで canWrite 偽と blocked では押せない。edit(文言 hideVolume.row.edit)は canStart 偽と editing で押せない。ほかは null"
+
+  - id: UT-8916
+    type: blackbox
+    title: "アイテムの「⋮」は先頭の項目・開く・名前を変える・上へ・下へ・外す、ノードは作る・足す・今の視点・取り込み先・名前・(フォルダだけ上へ・下へ)・削除の順で、外すと削除だけが赤"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/project-row-ops.ts の itemMenuEntries・nodeMenuEntries・PROJECT_MENU_ITEMS"
+    design_ref: "detailed-design.md §63.5.3"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "先頭の項目の有無と押せる条件の組、プロジェクトとフォルダ"
+    expected: "並びと押せるかが引数どおり。danger は unlink と remove だけで、絵はそれぞれ unlink と remove"
+
+  - id: UT-8917
+    type: blackbox
+    title: "行のダブルクリックは発生元が行のボタンの欄(.ops)か「⋮」(.more)の内側なら受けず、それ以外と要素でない発生元では受ける"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/project-row-ops.ts の isRowDblclickIgnored"
+    design_ref: "detailed-design.md §63.5.3"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "null、要素でない値、closest が .ops・.more・何も返さない偽の Element"
+    expected: ".ops と .more の内側だけ真、ほかは偽"
+
+  - id: UT-8918
+    type: blackbox
+    title: "projectRowPort の state は各機能の一覧から行の状態を組み、書けるは保存先と記録の両方、読み込み中・競合は blocked、一覧に無い実体と操作を持たない種類は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project-ports.ts の projectRowPort(state)"
+    design_ref: "detailed-design.md §63.5.3、detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "偽の scene・storage・busy・hide・viewPreset・measure と、書ける・読み込み中・競合・セッション・保存中の切り替え"
+    expected: "3D モデルの writable は placementsWritable と行の writable の両方、blocked は load が loading か conflict があるとき、canWrite は busy。領域削除の editing はセッションの targetId、canStart は canStart。ビュープリセットの saving。計測の visible。無い実体・POI・体積は null"
+
+  - id: UT-8919
+    type: blackbox
+    title: "projectRowPort の run は各機能の一覧の行と同じ口を呼び、編集は右パネルのその区画を出してから始め、一覧に無い実体は何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project-ports.ts の projectRowPort(run)"
+    design_ref: "detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "各種類の各操作と、一覧に無い実体への操作"
+    expected: "catalog.setVisible(反転)・scene.setLocked(反転)・select と ui.focus・hide.toggle・setOutlined(反転)・viewVolume・右パネル hideVolume の patch の後に startEdit・restore・右パネル viewPreset の patch の後に openEdit・measure.setVisible(反転)・fit の順に呼ばれ、無い実体では呼ばれない"
+
+  - id: UT-8920
+    type: blackbox
+    title: "ProjectService の rowOps・menuHead は rows の状態から並びを返し、参照切れ・視点・rows が無いときは空と null で、runOp は今の並びで押せる操作だけを rows.run へ渡し選んだ行を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の rowState・rowOps・menuHead・runOp"
+    design_ref: "detailed-design.md §63.5.3"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "3D モデル(blocked)・参照切れの 3D モデル・領域削除・視点のアイテムを持つ文書と偽の rows、rows の無いサービス"
+    expected: "blocked の 3D モデルは visible・lock・jump の並びで属性編集…は押せない。参照切れと視点は空と null。押せない visible・並びに無い restore・editing の edit と hide・参照切れ・視点は渡されず、jump と押せる edit だけが渡る。selectedRow は null のまま。rows が無ければ空と null"
+
+  - id: UT-8921
+    type: blackbox
+    title: "区画の部品は種類ごとの操作を .ops の中に project-op-<ID> の 22 px の絵のボタンで札の後・「⋮」の前に描き、押下とダブルクリックを行へ伝えず、aria-pressed・aria-disabled・on を並びから当て、ダブルクリックは isRowDblclickIgnored で捨てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/project-explorer.ts のテンプレートとスタイル"
+    design_ref: "detailed-design.md §63.7.3、detailed-design.md §63.7"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "join(process.cwd(), 'src/renderer/app/project-explorer.ts') の原文"
+    expected: "@let ops = projects.rowOps(r.item)・.ops の stopPropagation・project-op- のテスト ID・aria-pressed・aria-disabled・class.on・runOp・onDouble(r, $event) と isRowDblclickIgnored・.ops の flex: none と gap 2px・.op の 22 px があり、ボタンは project-broken の後で project-row-menu の前"
+
+  - id: UT-8922
+    type: blackbox
+    title: "「⋮」のメニューは並びを @for で描き、項目の先頭に 16 px の飾りの絵(aria-hidden)を置き、赤の項目に danger を当て、属性編集…は配置ダイアログの edit を開き、編集は runOp へ渡し、app.config は rows に projectRowPort を渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/project-explorer.ts・src/renderer/app.config.ts"
+    design_ref: "detailed-design.md §63.7.3、detailed-design.md §63.6"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "project-explorer.ts と app.config.ts の原文"
+    expected: "menuEntries の @for・class.danger・disabled・menu-icon の aria-hidden と 16 px・gap 8px・.danger の赤・attributesRequest に edit の要求・sv-place-dialog・runOp(item, 'edit') があり、app.config.ts の rows: projectRowPort が Model3dStorageService・Model3dBusyService・Model3dUiState を渡す"
+
+  - id: UT-8923
+    type: blackbox
+    title: "行のボタンとメニューの絵はすべての名前に線を持ち、目・除去・鉛筆・ごみ箱・+ はスペースクリアの区画と同じ値、ロック / アンロックは 3D モデルの区画と同じ形"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/project-icons.ts の PROJECT_ICONS"
+    design_ref: "detailed-design.md §63.7.3"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "PROJECT_ICONS・HIDE_VOLUME_ICONS・M3D_ICONS"
+    expected: "18 の名前すべてに 1 本以上の path があり、eye・eyeOff・hideOn・hideOff・edit・remove(trash)・addItems(add)は HIDE_VOLUME_ICONS の同じ値、lock・unlock は M3D_ICONS の d と等しい"
+
+  - id: UT-8924
+    type: blackbox
+    title: "行のボタンとメニューの項目の文言のキーが ja と en にあり、両者が違う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/project-row-ops.ts の文言のキー、src/renderer/i18n/{ja,en}.json"
+    design_ref: "detailed-design.md §63.8"
+    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    implemented: true
+    input: "projectRowOps の全種類の状態の labelKey と PROJECT_MENU_ITEMS の labelKey"
+    expected: "全キーが ja と en にあり値が異なる。project.op.jump は「ジャンプ」、project.cmd.attributes は「属性編集…」"

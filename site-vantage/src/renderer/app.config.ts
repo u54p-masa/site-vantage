@@ -70,7 +70,8 @@ import { OcctLoader } from './view/model3d/occt-loader.ts';
 import { UrdfLoader } from './view/model3d/urdf-loader.ts';
 import { PoiToolsService } from './services/poi-tools.service.ts';
 import { ProjectService } from './services/project.service.ts';
-import { projectActions, projectSources, type ProjectPortDeps } from './services/project-ports.ts';
+import { projectActions, projectRowPort, projectSources, type ProjectPortDeps } from './services/project-ports.ts';
+import { Model3dUiState } from './app/model3d/model3d-ops-panel.ts';
 import { ViewPresetService } from './services/view-preset.service.ts';
 import { viewPresetPort } from './services/view-preset-ports.ts';
 import type { Object3D } from 'three';
@@ -1096,6 +1097,18 @@ export const appConfig: ApplicationConfig = {
           notices: inject(NoticeService),
           sources: projectSources(deps),
           actions: projectActions(deps),
+          // 行の操作は各機能の一覧の行と同じ口へ(詳細設計 §63.6)。
+          rows: projectRowPort({
+            scene,
+            catalog,
+            storage: inject(Model3dStorageService),
+            busy: inject(Model3dBusyService),
+            ui: inject(Model3dUiState),
+            hide,
+            viewPreset: viewPresets,
+            measure,
+            settings: deps.settings,
+          }),
           newId: () => crypto.randomUUID(),
           now: () => Date.now(),
           t: (key, params) => i18n.t(key, params),

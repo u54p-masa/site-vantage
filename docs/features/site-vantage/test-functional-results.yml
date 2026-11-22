@@ -38,6 +38,7 @@ meta:
       - "スペースクリアの行の「編集」を押してセッションが placed になった直後、口 hideVolume の handles が空のことがある(FT-4406 の手順 4 で 3 回続けて再現。約 1.5 s 待つと 5 本出る)。ハンドルの画面位置は描く前の同期で決まり、編集に入ったときの視点の移動か描き直しの頼みが遅れるためと推定(common_causes[18] の修正の後に初めて出た。未切り分け)。spec は handles が出るまで expect.poll で待つ形に補正した(2026-11-09)。"
       - "プライマリの「視点の操作」のフローティング(view-ops-floating.ts)の窓の中のパネルにテスト ID view-ops-panel が付いていない(副ペインのポップオーバーには pane-<位置>-view-ops-panel がある)。詳細設計 center-layout §58.17「フローティングは窓 view-ops-floating の中に view-ops-panel」と機能試験仕様 §2.14 の手順 VO の名前に合わない製品の不具合(テンプレートの <sv-view-ops-panel> か包む要素に data-testid=\"view-ops-panel\" を足せば直る見込み)。FT-4103・FT-4810 はこの 1 点だけで fail、中身の判定は窓の中の sv-view-ops-panel で読んで期待どおり(2026-11-22)。"
       - "簡易物理の当たりの赤の画素の判定(model-physics.spec.ts の redRatioOnModel。R > B + 10 の画素がモデルの中央の 4 割で 0.5 超)が、FT-4705 で 0.452・FT-4706 で 0.169 となって落ちる(2026-11-08 は 0.598・0.988)。このタスクの前のソース(f42b9f170)に戻して流しても FT-4706 は同じ 0.169 で、このタスクの変更(赤 #ff0000 は色の持ち方を変えても同じ値)とは関係しない。モデルの中央の地の色が 57,106,199 から 52,99,220 へ変わっており、2026-11-08 以降の描画か見本の変更で、0.35 の赤を重ねても青が勝つ画素が増えたと見られる。判定 J の hit・接触点・止まった位置は合っている。閾値か判定の式を見直すのは別のタスク。"
+      - "スペースクリアの保存の形が版 2(origin と向き + 局所の頂点。20261115-site-vantage-hide-volume-orientation)になった後も、e2e/support/hide-volume.ts の judgeHW と hideRows / dollhouseVolumes は settings.json の vertices をサイト座標として読むので、立体の中心を (0, 0, 高さの中央) と誤り、視点の判定が不合格になる(FT-4505。hide-volume-2・hide-volume-4 の judgeHW を使うケースも同じ)。判定の補助を origin と向きで写すよう直すまで、視点の判定は判定できない。"
 results:
   FT-71: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-72: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -192,12 +193,12 @@ results:
   FT-425: {status: pass, date: '2026-11-08', note: "e2e/map-crop.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-426: {status: pass, date: '2026-11-08', note: "e2e/map-crop.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4200: {status: pass, date: '2026-11-08', note: "e2e/ft-shell.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4500: {status: pass, date: '2026-11-08', note: "e2e/project-explorer.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4501: {status: pass, date: '2026-11-08', note: "e2e/project-explorer.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4502: {status: pass, date: '2026-11-08', note: "e2e/project-explorer.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4503: {status: pass, date: '2026-11-22', note: "e2e/project-explorer.spec.ts(FT-4500〜FT-4504 の本)で pass。今の視点を足すがビュープリセットのアイテムを足し、開くと戻る(20261115-site-vantage-view-preset の回。字下げの判定を空き要素の幅へ直した)"}
-  FT-4504: {status: pass, date: '2026-11-08', note: "e2e/project-explorer.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4505: {status: pass, date: '2026-11-09', note: "e2e/project-explorer.spec.ts で pass。保存直後は除去切、取り込み先に hideVolume の行 1 件(名前一致)、POI ツールからのダブルクリックで区画が出てチェック無し・除去入・形状の表示切・口 HS null、判定 HW(向き)を満たす(仰角 45°・C が中央・距離 3 m・方位差 0°)。"}
+  FT-4500: {status: pass, date: '2026-11-22', note: "e2e/project-explorer.spec.ts(FT-4500〜FT-4504 の本)で pass(20261115-site-vantage-project-explorer-row-actions の回。メニューを並びの @for と絵で描くようにした後の確かめ)"}
+  FT-4501: {status: pass, date: '2026-11-22', note: "e2e/project-explorer.spec.ts(FT-4500〜FT-4504 の本)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
+  FT-4502: {status: pass, date: '2026-11-22', note: "e2e/project-explorer.spec.ts(FT-4500〜FT-4504 の本)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
+  FT-4503: {status: pass, date: '2026-11-22', note: "e2e/project-explorer.spec.ts(FT-4500〜FT-4504 の本)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
+  FT-4504: {status: pass, date: '2026-11-22', note: "e2e/project-explorer.spec.ts(FT-4500〜FT-4504 の本)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
+  FT-4505: {status: fail, date: '2026-11-22', note: "e2e/project-explorer.spec.ts で fail(20261115-site-vantage-project-explorer-row-actions の回)。ダブルクリックで区画が出て除去が入り、セッションは始まらない(硬い期待は満たす)が、視点の判定 judgeHW(soft)が中心 C=(0,0,0.5) で不合格。→ 末尾の共通原因(版 2 の局所の頂点を読む)。本タスクの変更とは無関係"}
   FT-4506: {status: untested, note: "20261115-site-vantage-project-explorer-selection-sync で新設した。未実施"}
   FT-4507: {status: untested, note: "20261115-site-vantage-project-explorer-selection-sync で新設した。未実施"}
   FT-4508: {status: untested, note: "20261115-site-vantage-project-explorer-selection-sync で新設した。未実施"}
@@ -493,8 +494,8 @@ results:
   FT-4402: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4403: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4405: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
-  FT-4410: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
-  FT-4411: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
+  FT-4410: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-2.spec.ts で pass(ドールハウス棟)。床 (55.9, 63.9, 0) を右クリックで origin が q・向き [0, 0, 0]・局所 B・mode shape。口 HS の局所の値を q と比べていた期待を、サイトへ写した値(siteSession)で比べる形に直した(向きの導入後の spec の誤り。20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  FT-4411: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-2.spec.ts で pass(ドールハウス棟)。置く前は 5 つのモードが押せず、左ドラッグで視点が動き、(55, 64, 0) のクリックで q の矩形、2 回目のクリックで動かない。局所の値の比べ方を FT-4410 と同じく直した(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   FT-4412: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-2.spec.ts で pass(20261115-site-vantage-hide-volume-corner-handles の回。corner が底面と上面の 8 つ。ローカルの devcontainer・偽 IVION・SwiftShader)。"}
   FT-4413: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-2.spec.ts で pass(20261115-site-vantage-hide-volume-corner-handles の回。handles が vertex 8・mid 8。向きのタスクで古くなっていた spec の sv の読み(サイト座標)と座標系のラジオの期待を仕様に合わせて直した。ローカルの devcontainer・偽 IVION・SwiftShader)。"}
   FT-4414: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
@@ -553,3 +554,9 @@ results:
   FT-4938: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。Backspace で 2 点に戻り、C の後の始点 A のクリックで 3 点の areaFree・area 40。"}
   FT-4939: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。長方形(横) A・B・E で仮の破線が出て area 40・width 10・depth 4。円形(横) A・B は radius 10・area 100π、円形(縦) A・E は radius √66。"}
   FT-4940: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。保存ファイルの kind を distance・height・area に書き換えて起こし直すと polyline・orthogonal・areaFree で、名前と値は同じ。"}
+  FT-4925: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Alpha 現場)。並び visible・lock・jump、目の aria-pressed の切り替えと口 M の visible、ロックの切り替えと一覧の aria-label、ジャンプで選択、メニューの絵と外すの赤、属性編集のダイアログ"}
+  FT-4926: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Alpha 現場)。計測の目と measure-visible が連動、ジャンプで選ばない、プロジェクトのメニューの絵と削除の赤、ビュープリセットの編集で右パネルに編集パネル(data-kind edit)"}
+  FT-4927: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Measure 棟)。除去・形状が一覧と連動、「⋮」の編集でスペースクリアの区画と edit のセッション、直している間は aria-disabled。1 回目は spec が aria-disabled のボタンを click で押して時間切れ(spec を dispatchEvent に直して流し直し)"}
+  FT-4915: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass(ドールハウス棟・鳥瞰)。緑の壁の q (50, 63.85, 1.65) を右クリックの「スペースクリアを追加」で origin が q・向き [90, 0, 90]・局所 B・mode shape、boxCenter (50.5, 63.85, 1.65)(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  FT-4916: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass(ドールハウス棟)。赤の壁の q1 (62, 63.85, 1.65) を「追加」の後に左クリックで向き [90, 0, −90]・boxCenter (61.5, 63.85, 1.65)。床 (55.9, 63.9, 0) は向き [0, 0, 0]・boxCenter が q2 + (0, 0, 0.5)(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  FT-4917: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass。置く前・置いた後の hide-volume-guide が機能設計 §62.4.2 の 2 文と一致(20261115-site-vantage-hide-volume-place-by-normal の回)"}
