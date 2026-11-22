@@ -16,7 +16,7 @@ const KEYS = [
 describe('UT-7046 区画のテンプレートが §65.14 のテスト ID を持ち、辞書に modelPhysics のキーがそろい、区画の最下部に置かれる', () => {
   it('a. テスト ID と data 属性', () => {
     const src = read('src/renderer/app/model3d/model-physics-panel.ts');
-    const ids = ['model-physics', 'model-physics-toggle', 'model-physics-status', 'model-physics-rebuild', 'model-physics-cancel', 'model-physics-settings', 'model-physics-voxel', 'model-physics-occupancy', 'model-physics-clearance', 'model-physics-step', 'model-physics-grid', 'model-physics-support', 'model-physics-fallback', 'model-physics-slide', 'model-physics-stack', 'model-physics-target-cloud', 'model-physics-target-models', 'model-physics-direction', 'model-physics-outside', 'model-physics-judgement'];
+    const ids = ['model-physics', 'model-physics-toggle', 'model-physics-status', 'model-physics-rebuild', 'model-physics-cancel', 'model-physics-settings', 'model-physics-voxel', 'model-physics-occupancy', 'model-physics-clearance', 'model-physics-step', 'model-physics-grid', 'model-physics-support', 'model-physics-fallback', 'model-physics-slide', 'model-physics-stack', 'model-physics-target-cloud', 'model-physics-target-models', 'model-physics-collapse', 'model-physics-drop-down', 'model-physics-outside', 'model-physics-judgement'];
     for (const id of ids) expect(src, id).toContain(`data-testid="${id}"`);
     for (const attr of ['data-state', 'data-points', 'data-kind', 'data-contacts']) expect(src, attr).toContain(`[attr.${attr}]`);
   });
@@ -135,5 +135,45 @@ describe('UT-7098 試験の口 physicsTuning({tile?, chunk?}) は Model3dRendere
     const hooks = src.lastIndexOf('if (__SV_TEST_HOOKS__)', at);
     expect(hooks).toBeGreaterThan(0);
     expect(src.slice(hooks, at)).toContain('physics: () => this.#probePhysics(),');
+  });
+});
+
+describe('UT-8794 節は見出しの帯(畳む矢印と題・入切)と既定で畳む本文からなり、本文に「下に落とす」の押せない ON のスイッチと「詳細設定」を持ち、詳細設定の入切 4 つを左にラベル・右にスイッチの行にし、判定の行の当たりをダークでも読める組で示す', () => {
+  const src = read('src/renderer/app/model3d/model-physics-panel.ts');
+  const tpl = src.slice(src.indexOf('template:'), src.indexOf('styles:'));
+  const css = src.slice(src.indexOf('styles:'), src.indexOf('export class'));
+  it('a. 節の本文は expanded(既定 false)の @if の中で、畳む矢印の aria-expanded と入切・クロップの案内は本文の外', () => {
+    expect(src).toContain('protected readonly expanded = signal(false);');
+    const body = tpl.indexOf('@if (expanded()) {');
+    expect(body).toBeGreaterThan(0);
+    expect(tpl).toContain('data-testid="model-physics-collapse" [attr.aria-expanded]="expanded()" (click)="expanded.set(!expanded())"');
+    for (const id of ['model-physics-collapse', 'model-physics-toggle', 'model-physics-need-crop']) expect(tpl.indexOf(`data-testid="${id}"`), id).toBeLessThan(body);
+    for (const id of ['model-physics-status', 'model-physics-rebuild', 'model-physics-drop-down', 'model-physics-settings']) expect(tpl.indexOf(`data-testid="${id}"`), id).toBeGreaterThan(body);
+  });
+  it('b. 「下に落とす」は作り直すの下・詳細設定の上の role="switch" で、常に checked・disabled・aria-disabled、落とす向きの選択欄は無い', () => {
+    const drop = tpl.indexOf('data-testid="model-physics-drop-down"');
+    expect(drop).toBeGreaterThan(tpl.indexOf('data-testid="model-physics-rebuild"'));
+    expect(drop).toBeLessThan(tpl.indexOf('data-testid="model-physics-settings"'));
+    const input = tpl.slice(tpl.lastIndexOf('<input', drop), tpl.indexOf('/>', drop));
+    for (const a of ['type="checkbox"', 'role="switch"', ' checked', ' disabled', 'aria-disabled="true"', 'aria-labelledby="model-physics-drop-down-label"']) expect(input, a).toContain(a);
+    expect(tpl).toContain(`id="model-physics-drop-down-label">{{ i18n.t('modelPhysics.direction.down') }}`);
+    expect(tpl).not.toContain('model-physics-direction');
+  });
+  it('c. 詳細設定の 4 つの入切は .row の中で、ラベル(.name)の後に .switch の role="switch" の入力と .track を置く', () => {
+    for (const [id, key] of [['model-physics-slide', 'slide'], ['model-physics-stack', 'stack'], ['model-physics-target-cloud', 'targetCloud'], ['model-physics-target-models', 'targetModels']] as const) {
+      const at = tpl.indexOf(`data-testid="${id}"`);
+      const row = tpl.slice(tpl.lastIndexOf('<label class="row">', at), tpl.indexOf('</label>', at));
+      expect(row, id).toContain(`<span class="name">{{ i18n.t('modelPhysics.${key}') }}</span><span class="switch"><input type="checkbox" role="switch" data-testid="${id}"`);
+      expect(row, id).toContain('<span class="track" aria-hidden="true"></span>');
+    }
+    expect(tpl).not.toContain('class="check"');
+  });
+  it('d. 判定の行の hit は本文の色・太字、地は危険の文字色 16 % とパネルの地の混ぜ、左に危険の文字色の帯', () => {
+    expect(tpl).toContain(`[class.hit]="j.kind === 'hit'" data-testid="model-physics-judgement"`);
+    expect(css).toContain('.judgement.hit { color: var(--app-fg); font-weight: 600; background: color-mix(in srgb, var(--state-danger-text) 16%, var(--panel-bg)); box-shadow: inset 3px 0 0 var(--state-danger-text); }');
+  });
+  it('e. 辞書の settings は ja「詳細設定」・en「Advanced settings」、direction.down は ja「下に落とす」・en「Drop down」', () => {
+    expect([at(dict('ja'), 'settings'), at(dict('en'), 'settings')]).toEqual(['詳細設定', 'Advanced settings']);
+    expect([at(dict('ja'), 'direction.down'), at(dict('en'), 'direction.down')]).toEqual(['下に落とす', 'Drop down']);
   });
 });

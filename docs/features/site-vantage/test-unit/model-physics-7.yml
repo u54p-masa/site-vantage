@@ -1,0 +1,55 @@
+# test-unit.yml の分割パーツ(3D モデルの簡易物理の表示を mmview2 にそろえた分: 上掛けと接触点の色の持ち方と灰の値、動けた移動では当たりを出さない、離した後も箱の縁の判定を保つ、節の畳み・「下に落とす」・詳細設定の入切の行・判定の行の色。UT-8791〜UT-8794)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: サービスのケースは model-physics-2.yml の UT-7037 と同じ偽の口(箱 中心 (0, 0, 1)・辺 (10, 10, 4)、床 z 0、M は x・y [−0.25, 0.25]・z [0, 0.5]、床に接した M の z は 0.02)。区画のケースは部品の原文と辞書を読む。
+cases:
+  - id: UT-8791
+    type: blackbox
+    title: "簡易物理の上掛けと接触点の色は 16 進の値を linear のまま持ち(色の管理の入切によらない)、灰の上掛けは #e0e0e0"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/model3d/physics-marks.ts の displayColor・上掛けの材質・createPhysicsContacts、src/renderer/physics/physics-constants.ts の PHYSICS_OUTSIDE_COLOR"
+    design_ref: "詳細設計 §65.24"
+    spec_file: site-vantage/test/renderer/view/model3d/physics-marks.test.ts
+    implemented: true
+    input: "a. 色の管理を入と切にして displayColor(0xff8c00) b. physicsTintMaterial('hit')・physicsTintMaterial('outside') の色と、createTintMesh の材質 c. 色の管理を入にして createPhysicsContacts([0, 0, 0], 1 点) の材質の色"
+    expected: "a. どちらも r・g・b が 1・0x8c/255・0 b. PHYSICS_OUTSIDE_COLOR が 0xe0e0e0、hit の r・g・b が 1・0・0、outside が 0xe0/255 の 3 つ、createTintMesh の材質が physicsTintMaterial('outside') c. r・g・b が 1・0x8c/255・0"
+
+  - id: UT-8792
+    type: whitebox
+    title: "dragMove は sweepMove の戻りが free で当たりがあり種類が edge でなければ当たり無しとして返し、stopped の当たりと free の edge は出す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/model-physics.service.ts の dragMove"
+    design_ref: "詳細設計 §65.24"
+    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    implemented: true
+    input: "壁 x 0.2(y −2〜2・z 0〜2)の点と床の索引で、M を (0, 0, 0.02) に置いて a. dragBegin('A', 'y') の後に dragMove(from (0, 0, 0.02), to (0, 0.5, 0.02)) b. dragBegin('A', 'x') の後に dragMove(from (0, 0, 0.02), to (0.3, 0, 0.02)) c. 床の索引で dragBegin('A', 'y') の後、sweepMove の戻りを 1 回だけ kind free・当たり edge に差し替えて dragMove"
+    expected: "a. y が 0.5、kind・contacts が null、models が空、judgement が null b. x が 0、kind hit、judgement の種類 hit c. kind edge、judgement の種類 edge"
+
+  - id: UT-8793
+    type: whitebox
+    title: "settle は呼んだ時の判定が同じモデルの edge で、落とし直しで位置が変わらない(位置 null を含む)なら edge を保って返し、位置が変われば・別のモデルの edge なら落とし直しの判定に従う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/model-physics.service.ts の settle"
+    design_ref: "詳細設計 §65.24"
+    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    implemented: true
+    input: "A を (5, 0, 0.02) にして judge で edge にした後に A を動かして settle: a. (0, 0, 0.02) b. 床と天井 z 0.53(x・y −0.5〜0.5)の索引で (0, 0, 0.02) c. (0, 0, 0.5) で落とす向きを up にする d. (0, 0, 0.5) e. B を (5, 1, 0.02) で judge して edge にした後に A を settle"
+    expected: "a. 位置 (0, 0, 0.02)、kind edge・contacts null・models 空、judgement が {id A, kind edge, contacts 0} b. kind edge、judgement の種類 edge(天井の hit にしない) c. 位置 null・kind edge、judgement の種類 edge d. z 0.02、kind null、judgement null e. kind null、judgement null"
+
+  - id: UT-8794
+    type: blackbox
+    title: "区画は見出しの帯(畳む矢印と題・入切)と既定で畳む本文からなり、本文に「下に落とす」の押せない入のスイッチと「詳細設定」を持ち、詳細設定の入切 4 つを左にラベル・右にスイッチの行にし、判定の行の当たりを本文の色・太字・危険の色の地と帯で示し、辞書が settings「詳細設定」・direction.down「下に落とす」"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/model3d/model-physics-panel.ts の原文、src/renderer/i18n/{ja,en}.json"
+    design_ref: "詳細設計 §65.14"
+    spec_file: site-vantage/test/renderer/app/model3d/model-physics-panel.test.ts
+    implemented: true
+    input: "a. model-physics-panel.ts の原文の expanded と @if (expanded()) とテスト ID の位置 b. model-physics-drop-down の入力 c. slide・stack・target-cloud・target-models の行 d. 判定の行のクラスと styles e. ja.json と en.json の modelPhysics.settings・direction.down"
+    expected: "a. expanded は signal(false)、model-physics-collapse が aria-expanded と開閉を持ち、collapse・toggle・need-crop は本文の @if より前、status・rebuild・drop-down・settings は後 b. rebuild の後・settings の前の checkbox・role=\"switch\"・checked・disabled・aria-disabled=\"true\"・aria-labelledby で、ラベルが direction.down を引き、model-physics-direction が無い c. どれも <label class=\"row\"> の中で .name のラベルの後に .switch の role=\"switch\" の入力と .track があり、class=\"check\" が無い d. hit のときクラス hit、.judgement.hit が var(--app-fg)・600・color-mix(in srgb, var(--state-danger-text) 16%, var(--panel-bg))・inset 3px 0 0 var(--state-danger-text) e. ja「詳細設定」「下に落とす」、en「Advanced settings」「Drop down」"
