@@ -11,6 +11,7 @@ import {
   parseMeasureFileSave,
   parseMeasurePdfSave,
 } from '../shared/measure-export-api.ts';
+import { isMeasureColor } from '../shared/measure.ts';
 import type { ResultError } from '../shared/result.ts';
 import { type IpcRecord, createRegistrar } from './ipc.ts';
 
@@ -69,11 +70,15 @@ export const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => ES
 /** 欄の改行は <br> にする(点の座標を 1 行ずつ並べる)。 */
 const cell = (s: string): string => escapeHtml(s).replace(/\r?\n/g, '<br>');
 
-/** PDF の HTML(詳細設計 §13.14.3)。image は JPEG のバイト列(無ければ図を載せない)。 */
+/** PDF の HTML(詳細設計 §13.14.3)。image は JPEG のバイト列(無ければ図を載せない)。色の見本は形を確かめた色だけを名前の欄の前に置く。 */
 export function measurePdfHtml(request: MeasurePdfSave, image: Uint8Array | null): string {
   const img = image === null ? '' : `<img class="view" alt="" src="data:image/jpeg;base64,${Buffer.from(image).toString('base64')}">`;
   const head = request.columns.map((c) => `<th>${cell(c)}</th>`).join('');
-  const body = request.rows.map((r) => `<tr>${r.map((c) => `<td>${cell(c)}</td>`).join('')}</tr>`).join('');
+  const swatch = (i: number): string => {
+    const c = request.swatches[i];
+    return isMeasureColor(c) ? `<span class="sw" style="background:${c}"></span>` : '';
+  };
+  const body = request.rows.map((r, i) => `<tr>${r.map((c, j) => `<td>${j === 0 ? swatch(i) : ''}${cell(c)}</td>`).join('')}</tr>`).join('');
   return [
     '<!doctype html>',
     `<html lang="${escapeHtml(request.lang)}"><head><meta charset="utf-8">`,
@@ -90,6 +95,7 @@ export function measurePdfHtml(request: MeasurePdfSave, image: Uint8Array | null
     'th { background: #eee; }',
     'tr { break-inside: avoid; }',
     'td:nth-child(3) { white-space: nowrap; }',
+    '.sw { display: inline-block; width: 3mm; height: 3mm; margin-right: 1.5mm; border: 1px solid #555; vertical-align: -0.4mm; }',
     '</style></head><body>',
     `<h1>${cell(request.title)}</h1>`,
     `<p class="sub">${cell(request.subtitle)}</p>`,
