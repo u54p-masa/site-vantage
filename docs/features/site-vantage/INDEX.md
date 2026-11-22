@@ -6,9 +6,9 @@
 
 | ファイル | § | サイズ | 要約 |
 |---|---|---|---|
-| [README.md](README.md) | (全体) | 19.8KB | feature: site-vantage |
+| [README.md](README.md) | (全体) | 20.5KB | feature: site-vantage |
 | | 1. ドキュメント (L12) | 0.7KB | V字 | ドキュメント | |
-| | 2. 関連タスク (L26) | 18.7KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
+| | 2. 関連タスク (L26) | 19.4KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
 | [detailed-design/ai-label-provider.md](detailed-design/ai-label-provider.md) | (全体) | 11.9KB | 上位は機能設計 §14.16(functional-design/ai-label-provider… |
 | | 　15.17. 推論の口 (L3) | 11.6KB |  |
 | [detailed-design/ai-label-run.md](detailed-design/ai-label-run.md) | (全体) | 49.7KB | 一覧: GET {instance}/api/site/{siteId}/images を認証付きで… |
@@ -201,19 +201,19 @@
 | | 　62.25. 立体の向き(基準の点・向き・局所座標の形) (L3) | 21.1KB |  |
 | [detailed-design/hide-volume-point-display.md](detailed-design/hide-volume-point-display.md) | (全体) | 11.4KB | 機能設計 §62.4.11(パーツ hide-volume-session.md)と、そこから直した… |
 | | 　62.26. 作成・編集中の点群の見せ方 (L3) | 11.1KB |  |
-| [detailed-design/hide-volume-session.md](detailed-design/hide-volume-session.md) | (全体) | 41.6KB | 機能設計 §62.4(パーツ hide-volume-session.md)。移植元は mmview… |
+| [detailed-design/hide-volume-session.md](detailed-design/hide-volume-session.md) | (全体) | 43.1KB | 機能設計 §62.4(パーツ hide-volume-session.md)。移植元は mmview… |
 | | 　62.15. セッションの状態と遷移(`view/hide-volume-session.ts`) (L3) | 5.2KB |  |
 | | 　62.16. 形状編集の幾何(`hide-volume-session.ts`) (L62) | 5.4KB | どの関数も局所の値で受けて返す。ハンドルの持ち手は視線を hideRayToLocal で局所へ戻し… |
-| | 　62.17. 移動・回転・再配置 (L90) | 4.4KB | ギズモは 3D モデルの TransformGizmo(view/model3d/gizmo.ts)… |
-| | 　62.18. 入力の持ち手(`view/hide-volume-handles.ts` の `HideSessionInput`) (L120) | 10.1KB | PointerClaim を実装し、SiteViewController.useHideSessio… |
-| | 　62.19. ハンドルの層(`view/hide-volume-handles.ts` の `HideHandleLayer`) (L172) | 2.4KB | 描くもの | 見た目(HIDE_HANDLE_STYLE。mmview2 pc-hide-volum… |
-| | 　62.20. 操作パネル(`app/hide-volume-ops-panel.ts`) (L189) | 5.0KB | 部品 sv-hide-volume-ops-panel(入力なし)。中身・class・CSS の値は… |
-| | 　62.21. 浮く窓と埋め込み (L231) | 3.5KB | HideVolumePanelSettings = dock('embed' \| 'float')… |
-| | 　62.22. メニュー・入口・排他 (L253) | 2.7KB | ViewMenu: ViewMenuItem に 'hideVolume'、入力 clearSpac… |
-| | 　62.23. 試験の口(セッション) (L267) | 2.1KB | HideVolumeProbe のキー: outlines・preview(§62.14.8)・se… |
-| [detailed-design/hide-volume.md](detailed-design/hide-volume.md) | (全体) | 49.5KB | 機能設計は functional-design.md §62(パーツ hide-volume.md・… |
+| | 　62.17. 移動・回転・再配置 (L90) | 5.3KB | ギズモは 3D モデルの TransformGizmo(view/model3d/gizmo.ts)… |
+| | 　62.18. 入力の持ち手(`view/hide-volume-handles.ts` の `HideSessionInput`) (L126) | 10.1KB | PointerClaim を実装し、SiteViewController.useHideSessio… |
+| | 　62.19. ハンドルの層(`view/hide-volume-handles.ts` の `HideHandleLayer`) (L178) | 2.4KB | 描くもの | 見た目(HIDE_HANDLE_STYLE。mmview2 pc-hide-volum… |
+| | 　62.20. 操作パネル(`app/hide-volume-ops-panel.ts`) (L195) | 5.4KB | 部品 sv-hide-volume-ops-panel(入力なし)。中身・class・CSS の値は… |
+| | 　62.21. 浮く窓と埋め込み (L238) | 3.5KB | HideVolumePanelSettings = dock('embed' \| 'float')… |
+| | 　62.22. メニュー・入口・排他 (L260) | 2.7KB | ViewMenu: ViewMenuItem に 'hideVolume'、入力 clearSpac… |
+| | 　62.23. 試験の口(セッション) (L274) | 2.2KB | HideVolumeProbe のキー: outlines・preview(§62.14.8)・se… |
+| [detailed-design/hide-volume.md](detailed-design/hide-volume.md) | (全体) | 49.6KB | 機能設計は functional-design.md §62(パーツ hide-volume.md・… |
 | | 62. スペースクリア(立体の中の点群を描かない) (L3) | 0.9KB |  |
-| | 　62.1. ファイル構成 (L7) | 5.2KB | ファイル | 区分 | 中身 | |
+| | 　62.1. ファイル構成 (L7) | 5.3KB | ファイル | 区分 | 中身 | |
 | | 　62.2. データ(`src/shared/hide-volume.ts`) (L46) | 3.2KB | 型・関数 | 中身 | |
 | | 　62.3. 設定の保存 (L68) | 0.7KB | Settings.hideVolumes: readonly HideVolumeRow[](既定 … |
 | | 　62.4. 純関数(`src/renderer/view/hide-volume.ts`) (L75) | 2.9KB | 関数・定数 | 中身 | |
@@ -385,8 +385,8 @@
 | | 　14.11. 単体試験の対象とカバレッジの除外 (L314) | 4.1KB | 単体試験しやすい分け方: 保存先は fs を実際の一時フォルダで使い、three を使う部品は We… |
 | | 　14.12. 対応関係 (L352) | 1.6KB | 単体試験のケースは単体試験仕様のパーツ test-unit/model3d.yml の design… |
 | | 　14.13. 既知の制約 (L373) | 1.3KB | 計測との共有: pick.ts・CloudView.drawnNodes・持ち手の口は計測と共有する… |
-| [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 26.8KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
-| | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 26.4KB |  |
+| [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 30.8KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
+| | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 30.4KB |  |
 | [detailed-design/model3d-draw.md](detailed-design/model3d-draw.md) | (全体) | 17.6KB | 機能設計は functional-design.md §69。描き方の作法の参考は bundle-e… |
 | | 69. 3D 表示で描く多角形・矩形の立体 (L3) | 0.4KB |  |
 | | 　69.1. ファイル構成 (L7) | 1.5KB | ファイル | 役割 | |
@@ -829,8 +829,8 @@
 | | 　62.14. 3D 表示の枠線・プレビュー・ハンドル (L3) | 15.9KB |  |
 | [functional-design/hide-volume-orientation.md](functional-design/hide-volume-orientation.md) | (全体) | 8.8KB | REQ-1113〜REQ-1116 の土台を決める。立体は矩形・多角形とも、基準の点・向き・局所座標… |
 | | 　62.15. 立体の向き (L3) | 8.5KB |  |
-| [functional-design/hide-volume-session.md](functional-design/hide-volume-session.md) | (全体) | 42.2KB | 立体の追加と編集は、1 回の「セッション」として始めて終える。セッションは同時に 1 つで、操作パネ… |
-| | 　62.4. 置く・整える・保存する(3D 表示) (L3) | 41.9KB |  |
+| [functional-design/hide-volume-session.md](functional-design/hide-volume-session.md) | (全体) | 44.3KB | 立体の追加と編集は、1 回の「セッション」として始めて終える。セッションは同時に 1 つで、操作パネ… |
+| | 　62.4. 置く・整える・保存する(3D 表示) (L3) | 44.0KB |  |
 | [functional-design/hide-volume.md](functional-design/hide-volume.md) | (全体) | 44.6KB | 要件 §3.62(REQ-990〜REQ-996・REQ-1033・REQ-1099〜REQ-110… |
 | | 62. スペースクリア(立体の中の点群を描かない) (L3) | 1.0KB |  |
 | | 　62.1. 構成と方式 (L7) | 7.1KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
@@ -965,7 +965,7 @@
 | | 　65.11. 他の機能との関係 (L344) | 1.1KB | 3D モデル(§13): 落とした位置・止まった位置は未保存の変形になり、記録の形と保存先は変えない… |
 | | 　65.12. 対応関係 (L353) | 1.0KB | 機能試験のケースは試験仕様のパーツ test-functional/model-physics.ym… |
 | | 　65.13. 既知の制約と後の拡張 (L369) | 4.7KB | 飲み込み: 当たりは表面までの距離で見るので、モデルが点群の塊を内側に丸ごと飲み込んだ状態は当たりに… |
-| [functional-design/model3d-2.md](functional-design/model3d-2.md) | (全体) | 31.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文と §13.27 の差分表とする。 |
+| [functional-design/model3d-2.md](functional-design/model3d-2.md) | (全体) | 31.5KB | 図は見え方を示すものであり、要素と条件の正は各節の本文と §13.27 の差分表とする。 |
 | | 　13.8. UI イメージ (L3) | 2.2KB |  |
 | | 　13.9. 右パネルのタブ (L33) | 1.2KB | 右パネルのタブは右ツールバー(§21)に置き換えた(2026-11-04)。 以下は置き換える前の記… |
 | | 　13.10. 「3D モデル」のタブ (L45) | 5.3KB | 上から次を置く。見た目と細目は mmview2 の右パネル「3Dモデル」(model3d-cad 機… |
@@ -974,18 +974,18 @@
 | | 　13.13. 「ライブラリ」のタブ (L174) | 2.2KB | 上から次を置く。見た目と細目は mmview2 のライブラリのパネル(model3d-library… |
 | | 　13.14. アイテムの追加・編集ダイアログとプレビュー (L194) | 2.6KB | アイテム追加はまず OS のファイルの選択を開き、受け付けるファイル(拡張子と大きさの判定は §13… |
 | | 　13.15. 確認のダイアログ (L226) | 3.7KB | どれも §2.8 と同じ意匠のモーダルで、Escape と枠の外の押下でキャンセルする。 |
-| | 　13.16. 設定と状態の持ち方 (L268) | 2.3KB | 設定のファイル(§3.3)に次を足す。3D モデルの設定は「3D モデル」のタブの道具の行の設定のボ… |
-| [functional-design/model3d-3.md](functional-design/model3d-3.md) | (全体) | 31.9KB | 拡張子とバイト列を受けて three のオブジェクトを返す 1 つの入口を、プレビューと 3D 表示… |
+| | 　13.16. 設定と状態の持ち方 (L268) | 2.4KB | 設定のファイル(§3.3)に次を足す。3D モデルの設定は「3D モデル」のタブの道具の行の設定のボ… |
+| [functional-design/model3d-3.md](functional-design/model3d-3.md) | (全体) | 35.2KB | 拡張子とバイト列を受けて three のオブジェクトを返す 1 つの入口を、プレビューと 3D 表示… |
 | | 　13.17. 形式別のローダ (L3) | 3.9KB |  |
 | | 　13.18. 3D 表示への重畳 (L30) | 5.0KB | 3D モデルの層は点群と同じシーンに 1 つのグループとして置く。モデル 1 つは、記録の位置・姿勢… |
-| | 　13.19. 位置を指す・変形・再配置 (L68) | 3.4KB | 計測の拾う口(§12.6)に、3D モデルの源を足す。源は、カーソルの画素の中心の光線と、表示中のモ… |
-| | 　13.20. 配置・複製・削除の処理と成立点 (L94) | 4.4KB | sequenceDiagram |
-| | 　13.21. 保存・キャンセル・読み直し (L164) | 2.2KB | 一括保存は未保存の全件を、操作パネルの保存は選んでいる 1 件を、1 件ずつ保存する。保存中の状態は… |
-| | 　13.22. ライブラリの処理 (L193) | 3.9KB | sequenceDiagram |
-| | 　13.23. 変換結果の再利用 (L253) | 1.5KB | STEP・IGES・BREP を表示するとき、次の順に読む(REQ-119)。 |
-| | 　13.24. エラー時の表示 (L267) | 2.1KB | 保存先の失敗の文言は §13.3.3 の種別ごとに持ち、文言にパスと保存先の原文を含めない。知らせは… |
-| | 　13.25. 対応関係 (L291) | 2.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
-| | 　13.26. 既知の制約 (L342) | 2.5KB | 強制で閉じるときの未保存: トークンの更新を拒否されて未ログインへ戻るときは確認を出せず、未保存の変… |
+| | 　13.19. 位置を指す・変形・再配置 (L68) | 6.7KB | 計測の拾う口(§12.6)に、3D モデルの源を足す。源は、カーソルの画素の中心の光線と、表示中のモ… |
+| | 　13.20. 配置・複製・削除の処理と成立点 (L109) | 4.4KB | sequenceDiagram |
+| | 　13.21. 保存・キャンセル・読み直し (L179) | 2.2KB | 一括保存は未保存の全件を、操作パネルの保存は選んでいる 1 件を、1 件ずつ保存する。保存中の状態は… |
+| | 　13.22. ライブラリの処理 (L208) | 3.9KB | sequenceDiagram |
+| | 　13.23. 変換結果の再利用 (L268) | 1.5KB | STEP・IGES・BREP を表示するとき、次の順に読む(REQ-119)。 |
+| | 　13.24. エラー時の表示 (L282) | 2.1KB | 保存先の失敗の文言は §13.3.3 の種別ごとに持ち、文言にパスと保存先の原文を含めない。知らせは… |
+| | 　13.25. 対応関係 (L306) | 2.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
+| | 　13.26. 既知の制約 (L358) | 2.5KB | 強制で閉じるときの未保存: トークンの更新を拒否されて未ログインへ戻るときは確認を出せず、未保存の変… |
 | [functional-design/model3d-4.md](functional-design/model3d-4.md) | (全体) | 19.1KB | REQ-880(2026-11-05 ユーザー指示「3D モデルの機能は mmview2 を忠実にク… |
 | | 　13.27. mmview2 の見た目と振る舞いの写し (L3) | 18.7KB |  |
 | [functional-design/model3d-draw.md](functional-design/model3d-draw.md) | (全体) | 13.6KB | 要件 §3.69(REQ-1060〜REQ-1069)を実現する。詳細設計は detailed-de… |
@@ -1227,11 +1227,11 @@
 | | 　3.4. 認証・認可 (L485) | 0.2KB | アクセストークンはメインのメモリにだけ持つ。JWT の exp で期限を読む。 |
 | | 5. 対応関係 (L490) | 2.0KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 6. 既知の制約 (L537) | 1.5KB | 拒否の見分け: 利用ガイドの確認の応答(authorized・exchanged・expired)に… |
-| [model3d-porting.md](model3d-porting.md) | (全体) | 19.3KB | mmview2 の model3d-cad(3Dモデル配置)と model3d-library(3D… |
+| [model3d-porting.md](model3d-porting.md) | (全体) | 20.3KB | mmview2 の model3d-cad(3Dモデル配置)と model3d-library(3D… |
 | | 1. 見方 (L5) | 0.9KB | 扱いは次の 3 つのどれか 1 つにする。 |
-| | 2. 3Dモデル配置(model3d-cad) (L14) | 12.5KB | REQ | 題 | 扱い | SiteVantage での扱い | |
-| | 3. 3Dモデルライブラリ(model3d-library) (L142) | 5.1KB | REQ | 題 | 扱い | SiteVantage での扱い | |
-| | 4. 件数 (L199) | 0.2KB | 機能 | そのまま | 置き換え | 対象外 | 計 | |
+| | 2. 3Dモデル配置(model3d-cad) (L14) | 13.4KB | REQ | 題 | 扱い | SiteVantage での扱い | |
+| | 3. 3Dモデルライブラリ(model3d-library) (L149) | 5.1KB | REQ | 題 | 扱い | SiteVantage での扱い | |
+| | 4. 件数 (L206) | 0.2KB | 機能 | そのまま | 置き換え | 対象外 | 計 | |
 | [requirements/ai-label.md](requirements/ai-label.md) | (全体) | 49.9KB | 利用者は、パノラマ写真に写る物を語か文で指示して切り出し、その物にあたる点群の点に名前(ラベル)を付… |
 | | 　3.14. パノラマの物の切り出しと点群のラベル付け (L3) | 22.4KB |  |
 | | 　4.14. AI のラベル付けの非機能要件 (L198) | 8.7KB | OS: Windows x64(アプリと同じ)。推論の部品は Windows で直接動かし、互換の表… |
@@ -1277,11 +1277,11 @@
 | | 　4.45. クロップ中の視点と向きのボタンの非機能要件 (L43) | 0.3KB | 向きのボタンは押した次の描画で視点が替わること(1 フレーム以内)。 |
 | | 　5.45. クロップ中の視点と向きのボタンの受入基準 (L48) | 1.5KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.45. クロップ中の視点と向きのボタンの制約・前提 (L59) | 0.5KB | bundle-editor の視点の欄のうち、サイド・バードの後に出す回り込みの行は持たない(回り込… |
-| [requirements/hide-volume.md](requirements/hide-volume.md) | (全体) | 42.5KB | 利用者は、3D 表示の中で点群を押した点に矩形の立体(スペースクリア)を置き、操作パネルのモードで形… |
-| | 　3.62. スペースクリア(立体の中の点群を描かない) (L3) | 27.0KB |  |
-| | 　4.62. スペースクリアの非機能要件 (L202) | 1.0KB | 入っている立体が 64 個(各 64 頂点)あっても、3D 表示の視点の操作が目に見えて重くならない… |
-| | 　5.62. スペースクリアの受入基準 (L209) | 12.4KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.62. スペースクリアの制約・前提 (L268) | 1.8KB | 描かないのは見た目とピックだけで、点群のデータは変えない。LOD の点の上限には描かない点も数える(… |
+| [requirements/hide-volume.md](requirements/hide-volume.md) | (全体) | 43.2KB | 利用者は、3D 表示の中で点群を押した点に矩形の立体(スペースクリア)を置き、操作パネルのモードで形… |
+| | 　3.62. スペースクリア(立体の中の点群を描かない) (L3) | 27.3KB |  |
+| | 　4.62. スペースクリアの非機能要件 (L203) | 1.0KB | 入っている立体が 64 個(各 64 頂点)あっても、3D 表示の視点の操作が目に見えて重くならない… |
+| | 　5.62. スペースクリアの受入基準 (L210) | 12.7KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.62. スペースクリアの制約・前提 (L270) | 1.8KB | 描かないのは見た目とピックだけで、点群のデータは変えない。LOD の点の上限には描かない点も数える(… |
 | [requirements/left-select.md](requirements/left-select.md) | (全体) | 9.4KB | 利用者は、左パネルのインスタンスとサイトの一覧で、行を押して「選ぶ」ことと、接続する・開くことを分け… |
 | | 　3.57. 左パネルの選択と開く・情報のサブパネル (L3) | 6.0KB |  |
 | | 　4.57. 左パネルの選択と開く・情報のサブパネルの非機能要件 (L60) | 0.3KB | 開いている行の文字と地のコントラスト比は、ライト・ダークの両テーマで 4.5 以上とする。 |
@@ -1327,11 +1327,11 @@
 | | 　4.65. 3D モデルの簡易物理の非機能要件 (L84) | 1.2KB | 索引の構築は表示とは別のスレッド(worker)で行い、構築の間も 3D 表示の操作を止めない。 |
 | | 　5.65. 3D モデルの簡易物理の受入基準 (L93) | 3.4KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.65. 3D モデルの簡易物理の制約・前提 (L115) | 1.7KB | 方式は物理エンジンを使わない静的な当たり判定だけとする。点群は箱の中の代表点かボクセルの占有のビット… |
-| [requirements/model3d-2.md](requirements/model3d-2.md) | (全体) | 31.3KB | REQ-120 ライブラリの置き場 |
+| [requirements/model3d-2.md](requirements/model3d-2.md) | (全体) | 31.8KB | REQ-120 ライブラリの置き場 |
 | | 　7.10. ライブラリ (L3) | 9.4KB |  |
 | | 　7.11. 非機能要件 (L111) | 2.6KB | ファイルの大きさ: 配置と登録で受け付ける CAD ファイルは 1 つ 1 GB までとし、超えるフ… |
-| | 　7.12. 受入基準 (L139) | 16.4KB | ID | 受入基準 | 対応する総合試験(test-system.yml のケースID) | |
-| | 　7.13. 制約・前提 (L211) | 2.5KB | 形式別の読み込みは mmview2 と同じライブラリ(three.js のローダ、web-ifc、o… |
+| | 　7.12. 受入基準 (L139) | 16.9KB | ID | 受入基準 | 対応する総合試験(test-system.yml のケースID) | |
+| | 　7.13. 制約・前提 (L213) | 2.5KB | 形式別の読み込みは mmview2 と同じライブラリ(three.js のローダ、web-ifc、o… |
 | [requirements/model3d-draw.md](requirements/model3d-draw.md) | (全体) | 12.8KB | 利用者は、3D 表示の右クリックのメニューから多角形か矩形を描き、高さを付けた立体(押し出しの形)を… |
 | | 　3.69. 3D 表示で描く多角形・矩形の立体 (L3) | 9.5KB |  |
 | | 　4.69. 3D 表示で描く多角形・矩形の立体の非機能要件 (L73) | 0.4KB | 操作の応答: 頂点の追加・取っ手のドラッグ・高さの変更は、次の描画のフレームで 3D 表示と操作パネ… |
@@ -1342,17 +1342,17 @@
 | | 　4.64. 3D モデルの操作パネルの切り離しの非機能要件 (L32) | 0.3KB | 切り離す・戻すは次の描画で姿が替わること。ドラッグは押している間ずっと窓が追い、位置の保存は離したと… |
 | | 　5.64. 3D モデルの操作パネルの切り離しの受入基準 (L37) | 0.8KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.64. 3D モデルの操作パネルの切り離しの制約・前提 (L46) | 0.5KB | mmview2 の埋め込み側の高さの分割ハンドル(一覧と埋め込みの境のドラッグ)は写さない。Site… |
-| [requirements/model3d.md](requirements/model3d.md) | (全体) | 25.9KB | 利用者は、サイトの点群に搬入予定の機器などの 3D モデル(CAD ファイル)を重ねて置き、位置・向… |
+| [requirements/model3d.md](requirements/model3d.md) | (全体) | 27.3KB | 利用者は、サイトの点群に搬入予定の機器などの 3D モデル(CAD ファイル)を重ねて置き、位置・向… |
 | | 7. 3D モデルの配置とライブラリ (L3) | 0.0KB |  |
 | | 　7.1. 目的とスコープ (L5) | 1.5KB |  |
 | | 　7.2. 保存先 (L12) | 6.2KB | REQ-90 保存先の口を通して読み書きする |
 | | 　7.3. 一覧と選択 (L65) | 1.8KB | REQ-96 3D モデルの一覧 |
 | | 　7.4. 配置 (L90) | 5.2KB | REQ-99 ローカルのファイルから置く |
 | | 　7.5. 表示 (L142) | 1.2KB | REQ-105 表示と見た目の切り替え |
-| | 　7.6. 変形 (L159) | 3.5KB | REQ-107 移動・回転・スケール |
-| | 　7.7. 可動モデル (L191) | 0.4KB | REQ-111 可動モデル(URDF) |
-| | 　7.8. 保存・複製・削除・属性 (L199) | 3.3KB | REQ-112 保存と未保存 |
-| | 　7.9. 3D 表示との連携 (L233) | 2.2KB | REQ-116 サイトとインスタンスの切り替え |
+| | 　7.6. 変形 (L159) | 4.9KB | REQ-107 移動・回転・スケール |
+| | 　7.7. 可動モデル (L200) | 0.4KB | REQ-111 可動モデル(URDF) |
+| | 　7.8. 保存・複製・削除・属性 (L208) | 3.3KB | REQ-112 保存と未保存 |
+| | 　7.9. 3D 表示との連携 (L242) | 2.2KB | REQ-116 サイトとインスタンスの切り替え |
 | [requirements/pano-fast.md](requirements/pano-fast.md) | (全体) | 5.4KB | 利用者は、パノラマの表示で隣のパノラマの印を押すと、待たずに次のパノラマへ移り始め、写真は粗い絵から… |
 | | 　3.43. パノラマの速い移動と、写真と地図のタイルのキャッシュ (L3) | 2.1KB |  |
 | | 　4.43. パノラマの速い移動の非機能要件 (L17) | 0.6KB | 本物の kke で、先に読んでいない隣のパノラマの印を押してから演出が始まるまでを、今の作り(202… |
@@ -1430,7 +1430,7 @@
 | | 2. スコープ (L76) | 0.0KB |  |
 | | 　2.1. 対象に含むもの (L78) | 2.4KB | 接続先の IVION インスタンスの追加・選択・削除 |
 | | 　2.2. 対象に含まないもの (L102) | 0.9KB | IVION のサイト地図(四分木のタイル)と点群から作る上面図の表示(パノラマの表示と 2D フロア… |
-| | 3. 機能要件 (L114) | 0.4KB | 要件に対応する総合試験のケース ID は「対応する総合試験」に示す。ケースが未作成のものは「未定」と… |
+| | 3. 機能要件 (L114) | 0.5KB | 要件に対応する総合試験のケース ID は「対応する総合試験」に示す。ケースが未作成のものは「未定」と… |
 | | 　3.1. 接続先のインスタンス (L120) | 1.7KB | REQ-1 インスタンスを追加する |
 | | 　3.2. ログイン (L143) | 2.6KB | REQ-4 ブラウザの承認でログインする |
 | | 　3.3. サイトとデータセット (L178) | 1.6KB | REQ-8 サイトを探して選ぶ |
@@ -1448,31 +1448,31 @@
 | | 　6.2. 実装の前提 (L369) | 1.6KB | 置き場はリポジトリ直下の site-vantage/、構成は Electron + Angular … |
 | | 　6.3. 既知の制約 (L382) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
 | | 　6.4. 本書で補った値 (L390) | 3.7KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
-| [test-functional.md](test-functional.md) | (全体) | 89.1KB | feature: site-vantage |
-| | 1. テストケース (L11) | 7.8KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
-| | 2. 前提環境 (L62) | 0.0KB |  |
-| | 　2.1. 起動(手順 L) (L64) | 2.5KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
-| | 　2.2. 画面の読み方と共通の判定 (L77) | 1.7KB | 領域・行・ボタンは data-testid(site-vantage/src/renderer/ap… |
-| | 　2.3. 偽 IVION(接続先: 偽) (L89) | 6.5KB | ログイン・失敗・拒否・Range の 200・期限切れなど、実機で作れない状況に使う。Playwri… |
-| | 　2.4. 実 IVION kke(接続先: kke) (L136) | 1.5KB | 実データでの読み取りの確認に使う。接続先・サイト・アカウントは docs/testing/test-… |
-| | 　2.5. mmview2 の比較(手順 M) (L144) | 0.8KB | 環境 dev-default の mmview2 に docs/testing/README.md … |
-| | 　2.6. 作業フォルダと後片付け (L150) | 0.4KB | 各ケースは temp/site-vantage-ft/<ケース ID/ を作り、user-data … |
-| | 　2.7. キャッシュとオフライン(FT-200〜FT-253) (L156) | 3.5KB | 口 C: メインの evaluate で __siteVantageTest.cacheStats(… |
-| | 　2.8. クロップの試験(FT-400〜FT-428) (L171) | 5.2KB | 見本は site-vantage/e2e/crop.spec.ts。 |
-| | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L186) | 3.6KB | 見本は site-vantage/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
-| | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L203) | 1.3KB | 見本は site-vantage/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
-| | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L214) | 6.5KB | 部屋の点: site-vantage/inference で python -m tests.bim… |
-| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L234) | 4.5KB | 見本は site-vantage/e2e/pano-map.spec.ts。 |
-| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L247) | 4.0KB | 見本は site-vantage/e2e/dollhouse.spec.ts(偽)と site-va… |
-| | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L260) | 5.9KB | 見本は site-vantage/e2e/right-toolbar.spec.ts。 |
-| | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L273) | 1.0KB | 見本は site-vantage/e2e/left-toolbar.spec.ts。 |
-| | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L281) | 0.8KB | 見本は site-vantage/e2e/poi-tree.spec.ts(FT-2003 は e2… |
-| | 　2.17. 左パネルの選択と開くの読み替え(2026-11-06) (L289) | 1.0KB | 見本は site-vantage/e2e/left-select.spec.ts(FT-3800〜F… |
-| | 　2.18. 言語とテーマの切り替えの読み替え(2026-11-06) (L296) | 0.9KB | 見本は site-vantage/e2e/top-bar.spec.ts(FT-4000〜FT-40… |
-| | 　2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799・FT-4840〜FT-4843・FT-4885・FT-4886) (L303) | 6.2KB | ケースは test-functional/model-physics-ops.yml・model-p… |
-| | 　2.20. スペースクリアの試験(FT-4400〜FT-4449・FT-4820〜FT-4839・FT-4844〜FT-4852) (L322) | 15.7KB | ケースは test-functional/hide-volume.yml(効き目・入切・保存・枠線)… |
-| | 3. 方針 (L368) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
-| | 4. 最新の実施状況 (L379) | 3.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
+| [test-functional.md](test-functional.md) | (全体) | 89.3KB | feature: site-vantage |
+| | 1. テストケース (L11) | 8.0KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
+| | 2. 前提環境 (L63) | 0.0KB |  |
+| | 　2.1. 起動(手順 L) (L65) | 2.5KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
+| | 　2.2. 画面の読み方と共通の判定 (L78) | 1.7KB | 領域・行・ボタンは data-testid(site-vantage/src/renderer/ap… |
+| | 　2.3. 偽 IVION(接続先: 偽) (L90) | 6.5KB | ログイン・失敗・拒否・Range の 200・期限切れなど、実機で作れない状況に使う。Playwri… |
+| | 　2.4. 実 IVION kke(接続先: kke) (L137) | 1.5KB | 実データでの読み取りの確認に使う。接続先・サイト・アカウントは docs/testing/test-… |
+| | 　2.5. mmview2 の比較(手順 M) (L145) | 0.8KB | 環境 dev-default の mmview2 に docs/testing/README.md … |
+| | 　2.6. 作業フォルダと後片付け (L151) | 0.4KB | 各ケースは temp/site-vantage-ft/<ケース ID/ を作り、user-data … |
+| | 　2.7. キャッシュとオフライン(FT-200〜FT-253) (L157) | 3.5KB | 口 C: メインの evaluate で __siteVantageTest.cacheStats(… |
+| | 　2.8. クロップの試験(FT-400〜FT-428) (L172) | 5.2KB | 見本は site-vantage/e2e/crop.spec.ts。 |
+| | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L187) | 3.6KB | 見本は site-vantage/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
+| | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L204) | 1.3KB | 見本は site-vantage/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
+| | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L215) | 6.5KB | 部屋の点: site-vantage/inference で python -m tests.bim… |
+| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L235) | 4.5KB | 見本は site-vantage/e2e/pano-map.spec.ts。 |
+| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L248) | 4.0KB | 見本は site-vantage/e2e/dollhouse.spec.ts(偽)と site-va… |
+| | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L261) | 5.9KB | 見本は site-vantage/e2e/right-toolbar.spec.ts。 |
+| | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L274) | 1.0KB | 見本は site-vantage/e2e/left-toolbar.spec.ts。 |
+| | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L282) | 0.8KB | 見本は site-vantage/e2e/poi-tree.spec.ts(FT-2003 は e2… |
+| | 　2.17. 左パネルの選択と開くの読み替え(2026-11-06) (L290) | 1.0KB | 見本は site-vantage/e2e/left-select.spec.ts(FT-3800〜F… |
+| | 　2.18. 言語とテーマの切り替えの読み替え(2026-11-06) (L297) | 0.9KB | 見本は site-vantage/e2e/top-bar.spec.ts(FT-4000〜FT-40… |
+| | 　2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799・FT-4840〜FT-4843・FT-4885・FT-4886) (L304) | 6.2KB | ケースは test-functional/model-physics-ops.yml・model-p… |
+| | 　2.20. スペースクリアの試験(FT-4400〜FT-4449・FT-4820〜FT-4839・FT-4844〜FT-4852) (L323) | 15.7KB | ケースは test-functional/hide-volume.yml(効き目・入切・保存・枠線)… |
+| | 3. 方針 (L369) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
+| | 4. 最新の実施状況 (L380) | 3.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
 | [test-system.md](test-system.md) | (全体) | 49.5KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml と、その meta.parts のパーツ(このファイル… |
 | | 2. 前提環境 (L20) | 0.0KB |  |
@@ -1493,11 +1493,11 @@
 | | 　2.15. ビューの固定の試験の前提 (L310) | 5.1KB | ST-425〜ST-434・ST-480〜ST-484 に共通の定義。 |
 | | 3. 方針 (L346) | 2.9KB | mandate の承認の流れは、応答を作り分ける必要があるものを環境 F で判定し(ST-10〜ST… |
 | | 4. 最新の実施状況 (L360) | 1.3KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
-| [test-unit.md](test-unit.md) | (全体) | 18.4KB | feature: site-vantage |
+| [test-unit.md](test-unit.md) | (全体) | 18.9KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.9KB | ケースの正は test-unit.yml の meta.parts が指すパーツ(test-unit… |
 | | 2. 前提環境 (L21) | 1.6KB | devcontainer(Linux)の Node 22。site-vantage/ で npm c… |
-| | 3. 方針 (L31) | 14.8KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
-| | 4. 最新の実施状況 (L80) | 0.6KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
+| | 3. 方針 (L31) | 15.3KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
+| | 4. 最新の実施状況 (L81) | 0.6KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 
 ## 2. 試験ケース
 
@@ -1538,6 +1538,7 @@
 | [test-functional/model-physics.yml](test-functional/model-physics.yml) | 定義 | 11 | FT-4700 〜 FT-4885 |
 | [test-functional/model3d-clone.yml](test-functional/model3d-clone.yml) | 定義 | 7 | FT-3500 〜 FT-3506 |
 | [test-functional/model3d-floating.yml](test-functional/model3d-floating.yml) | 定義 | 1 | FT-4600 〜 FT-4600 |
+| [test-functional/model3d-gizmo-rotate.yml](test-functional/model3d-gizmo-rotate.yml) | 定義 | 2 | FT-4853 〜 FT-4854 |
 | [test-functional/package-linux.yml](test-functional/package-linux.yml) | 定義 | 5 | FT-1980 〜 FT-1984 |
 | [test-functional/pano-fast.yml](test-functional/pano-fast.yml) | 定義 | 4 | FT-2800 〜 FT-2803 |
 | [test-functional/pano-map.yml](test-functional/pano-map.yml) | 定義 | 15 | FT-1500 〜 FT-1514 |
@@ -1555,7 +1556,7 @@
 | [test-functional/top-bar.yml](test-functional/top-bar.yml) | 定義 | 2 | FT-4000 〜 FT-4001 |
 | [test-functional/view-lock.yml](test-functional/view-lock.yml) | 定義 | 20 | FT-4100 〜 FT-4814 |
 | [test-functional/view.yml](test-functional/view.yml) | 定義 | 20 | FT-52 〜 FT-91 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 480 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 482 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義(索引) | 0 | (meta.parts を参照) |
 | [test-system/cache-nonfunctional.yml](test-system/cache-nonfunctional.yml) | 定義 | 16 | ST-250 〜 ST-S205 |
 | [test-system/cache-offline.yml](test-system/cache-offline.yml) | 定義 | 12 | ST-230 〜 ST-240 |
@@ -1662,6 +1663,7 @@
 | [test-unit/model3d-contract.yml](test-unit/model3d-contract.yml) | 定義 | 30 | UT-1200 〜 UT-W802 |
 | [test-unit/model3d-draw.yml](test-unit/model3d-draw.yml) | 定義 | 33 | UT-7600 〜 UT-7653 |
 | [test-unit/model3d-floating.yml](test-unit/model3d-floating.yml) | 定義 | 5 | UT-6950 〜 UT-6954 |
+| [test-unit/model3d-gizmo-rotate.yml](test-unit/model3d-gizmo-rotate.yml) | 定義 | 7 | UT-8698 〜 UT-8704 |
 | [test-unit/model3d-input.yml](test-unit/model3d-input.yml) | 定義 | 41 | UT-1470 〜 UT-1566 |
 | [test-unit/model3d-ipc.yml](test-unit/model3d-ipc.yml) | 定義 | 30 | UT-1300 〜 UT-1530 |
 | [test-unit/model3d-loader.yml](test-unit/model3d-loader.yml) | 定義 | 20 | UT-1430 〜 UT-W861 |
@@ -1699,5 +1701,5 @@
 | [test-unit/volume-reader.yml](test-unit/volume-reader.yml) | 定義 | 15 | UT-931 〜 UT-995 |
 | [test-unit/volume-store.yml](test-unit/volume-store.yml) | 定義 | 17 | UT-950 〜 UT-996 |
 | [test-unit/volume.yml](test-unit/volume.yml) | 定義 | 37 | UT-900 〜 UT-W504 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1932 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1940 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

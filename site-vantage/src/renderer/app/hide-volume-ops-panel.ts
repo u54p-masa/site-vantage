@@ -6,6 +6,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, e
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
+import { SettingsService } from '../services/settings.service.ts';
 import type { RelocationAxisLimit } from '../view/model3d/relocation.ts';
 import { hideSessionGuideKey, nameIssue, pointDisplayBlock, shortcutBlock, spaceShown, type HideNotice, type HideOpMode, type HideSaveBlock } from '../view/hide-volume-session.ts';
 import { FitTextDirective } from './model3d/fit-text.ts';
@@ -128,6 +129,27 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
                   }
                 </div>
               </div>
+              <!-- 設定「移動のギズモに水平の回転を出す」が ON のときだけ、移動の欄の下に水平の回転の入力(回転量は回転の欄と同じ値、軸は +Z / −Z だけ。§62.20.2) -->
+              @if (moveWithRotate()) {
+                <div class="row coord-row horizontal-rotate-heading" data-testid="hide-volume-horizontal-rotate">
+                  <span class="coord-label">{{ i18n.t('model3d.ops.horizontalRotate') }}</span>
+                </div>
+                <div class="op-block horizontal-rotate-block">
+                  <div class="op-input">
+                    <label for="sv-hide-hrotate-amount">{{ i18n.t('model3d.ops.rotateStep') }}</label>
+                    <input id="sv-hide-hrotate-amount" type="number" data-testid="hide-volume-hrotate-step" [value]="s.rotateStepDeg" (input)="setRotateStep($event)" />
+                    <div class="amount-presets">
+                      @for (preset of rotatePresets; track preset) {
+                        <button type="button" data-testid="hide-volume-hrotate-preset" [class.active]="s.rotateStepDeg === preset" (click)="hide.setRotateStep(preset)">{{ preset.toFixed(1) }}</button>
+                      }
+                    </div>
+                  </div>
+                  <div class="axis-grid axis-grid-single">
+                    <button type="button" class="axis-btn axis-z" data-testid="hide-volume-hrotate-z-plus" (click)="hide.nudgeRotate('z', 1)">+Z</button>
+                    <button type="button" class="axis-btn axis-z" data-testid="hide-volume-hrotate-z-minus" (click)="hide.nudgeRotate('z', -1)">-Z</button>
+                  </div>
+                </div>
+              }
             }
             @case ('rotate') {
               <div class="op-block">
@@ -305,6 +327,8 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
     .amount-presets button:active { transform: scale(0.92); }
     .amount-presets button.active { background: var(--accent-emphasis); border-color: var(--accent-emphasis); color: #fff; }
     .axis-grid { flex: 1; min-width: 0; align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(32px, 1fr)); grid-template-rows: repeat(2, 1fr); gap: 4px; }
+    /* 水平の回転の +Z / −Z は 1 列(mmview2 の .axis-grid.axis-grid-single の写し) */
+    .axis-grid.axis-grid-single { grid-template-columns: minmax(32px, 1fr); }
     .axis-btn { display: flex; align-items: center; justify-content: center; height: 100%; box-sizing: border-box; padding: 3px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--app-fg); cursor: pointer; white-space: nowrap; transition: transform 0.05s ease, border-color 0.1s ease; }
     .axis-btn:hover:not([aria-disabled='true']) { border-color: var(--accent); }
     .axis-btn:active:not([aria-disabled='true']) { transform: scale(0.92); }
@@ -362,6 +386,7 @@ export class HideVolumeOpsPanel {
   protected readonly i18n = inject(I18nService);
   protected readonly hide = inject(HideVolumeService);
   readonly #pano = inject(PanoViewService);
+  readonly #settings = inject(SettingsService);
   readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
   /** 押せない理由の要素の ID の接頭(部品ごとに別。窓と埋め込みが同時に在っても重ならない)。 */
   readonly #reasonPrefix = `sv-hide-reason-${++reasonSeq}`;
@@ -374,6 +399,8 @@ export class HideVolumeOpsPanel {
   protected readonly noticeKeys = HIDE_NOTICE_KEYS;
   protected readonly movePresets = MOVE_PRESETS;
   protected readonly rotatePresets = ROTATE_PRESETS;
+  /** 移動のギズモに水平の回転を出す設定(3D モデルと同じ値。移動の欄の下に水平の回転の入力を出す)。 */
+  protected readonly moveWithRotate = computed(() => this.#settings.settings().model3d.gizmoMoveWithRotate);
   protected readonly pivotIcons = PIVOT_ICONS;
   protected readonly pivotLabelKeys = PIVOT_LABEL_KEYS;
   protected readonly SHORTCUT_ROW_STEP = MODE_SHORTCUT_ROW_STEP;

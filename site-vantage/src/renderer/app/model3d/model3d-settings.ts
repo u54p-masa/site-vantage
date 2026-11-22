@@ -24,6 +24,7 @@ import { SettingsService } from '../../services/settings.service.ts';
         <span>{{ (m.selectionBox.opacity * 100).toFixed(0) }}%</span>
       </label>
       <label class="line"><input type="checkbox" data-testid="model3d-settings-simultaneous" [checked]="m.simultaneous" (change)="patch({ simultaneous: check($event) })" />{{ i18n.t('model3d.settings.simultaneous') }}</label>
+      <label class="line"><input type="checkbox" data-testid="model3d-settings-gizmo-move-rotate" [checked]="m.gizmoMoveWithRotate" (change)="patch({ gizmoMoveWithRotate: check($event) })" />{{ i18n.t('model3d.settings.gizmoMoveWithRotate') }}</label>
       <div class="line cad">
         <span>{{ i18n.t('cadConvert.settingsItem') }}</span>
         <button type="button" class="btn btn-sm" data-testid="model3d-settings-cad" (click)="openCad()">{{ i18n.t('cadConvert.manage') }}</button>

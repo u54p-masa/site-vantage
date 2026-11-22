@@ -260,8 +260,13 @@ export const handle = async (a: AppHandle, name: string): Promise<Px> => {
   return { x: h.x, y: h.y };
 };
 
-/** XY の面のハンドル(局所 (0.3, 0.3, 0)。口は中央と軸の先 (0.5) だけを返すので、その差の 6 割ずつを足して近似する)。 */
+/**
+ * XY の面のハンドル。移動のギズモに水平の回転を添えているときは口の xy(今の象限の面の中心)、
+ * 添えていないときは局所 (0.3, 0.3, 0)(口は中央と軸の先 (0.5) だけを返すので、その差の 6 割ずつを足して近似する)。
+ */
 export async function xyHandle(a: AppHandle): Promise<Px> {
+  const xy = (await probe(a)).gizmoHandles.find((g) => g.name === 'xy');
+  if (xy !== undefined) return { x: xy.x, y: xy.y };
   const c = await handle(a, 'center');
   const x = await handle(a, 'x');
   const y = await handle(a, 'y');
