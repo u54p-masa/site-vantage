@@ -27,14 +27,14 @@ function run(state: ToolState, events: ToolEvent[]) {
 }
 const armed = (kind: MeasureKind) => step(IDLE, arm(kind)).state;
 const placing = (kind: MeasureKind, n: number) => run(armed(kind), Array.from({ length: n }, (_, i) => click(P(i)))).state;
-const sel: Measurement = { id: 'X', kind: 'height', name: 'X', visible: true, points: [P(0), P(1)], createdAt: 0 };
+const sel: Measurement = { id: 'X', kind: 'orthogonal', name: 'X', visible: true, points: [P(0), P(1)], createdAt: 0 };
 
 describe('step', () => {
   it('UT-1125 状態機械: 種類を選ぶ・外す・上限で選べない', () => {
-    expect(step(IDLE, arm('distance')).state).toMatchObject({ mode: 'armed', kind: 'distance' });
-    expect(step(armed('distance'), arm(null)).state).toEqual(IDLE);
-    expect(step(armed('distance'), arm('area')).state).toMatchObject({ mode: 'armed', kind: 'area' });
-    expect(step(armed('distance'), key('Escape')).state).toEqual(IDLE);
+    expect(step(IDLE, arm('polyline')).state).toMatchObject({ mode: 'armed', kind: 'polyline' });
+    expect(step(armed('polyline'), arm(null)).state).toEqual(IDLE);
+    expect(step(armed('polyline'), arm('areaFree')).state).toMatchObject({ mode: 'armed', kind: 'areaFree' });
+    expect(step(armed('polyline'), key('Escape')).state).toEqual(IDLE);
     expect(step(IDLE, arm('point', false)).state.mode).toBe('armed');
     const full = step(IDLE, arm('point', true));
     expect(full.state.mode).toBe('idle');
@@ -42,7 +42,7 @@ describe('step', () => {
   });
 
   it('UT-1126 決まった数で終わる種類は最後の点で追加と選択の命令を出し、armed に留まる', () => {
-    for (const [kind, n] of [['point', 1], ['height', 2], ['azimuth', 2], ['section', 2], ['angle', 3], ['circle', 3]] as const) {
+    for (const [kind, n] of [['point', 1], ['orthogonal', 2], ['azimuth', 2], ['section', 2], ['angle', 3], ['circle', 3]] as const) {
       let s = armed(kind);
       for (let i = 0; i < n; i++) {
         const r = step(s, click(P(i)));
@@ -64,9 +64,9 @@ describe('step', () => {
   });
 
   it('UT-1127 当たりの無いクリックは点を置かない', () => {
-    const a = armed('distance');
+    const a = armed('polyline');
     expect(step(a, click(null))).toEqual({ state: a, commands: [], handled: false });
-    const p = placing('distance', 1);
+    const p = placing('polyline', 1);
     const r = step(p, click(null));
     expect(r.state.placing!.points).toHaveLength(1);
     expect(r.commands).toEqual([]);
@@ -79,9 +79,9 @@ describe('step', () => {
       expect(r.state.placing!.points).toHaveLength(s.placing!.points.length);
       expect(r.commands).toEqual([]);
     };
-    noop(placing('distance', 1), key('Enter'));
-    noop(placing('area', 2), key('Enter'));
-    for (const [kind, n] of [['distance', 3], ['area', 3]] as const) {
+    noop(placing('polyline', 1), key('Enter'));
+    noop(placing('areaFree', 2), key('Enter'));
+    for (const [kind, n] of [['polyline', 3], ['areaFree', 3]] as const) {
       const r = step(placing(kind, n), key('Enter'));
       expect(r.state.mode).toBe('armed');
       expect((r.commands[0] as { measurement: Measurement }).measurement.points).toHaveLength(n);
@@ -89,7 +89,7 @@ describe('step', () => {
     }
     // e〜g: 2 点目のクリックの後の同じ当たりのクリック。
     const second = (dt: number, dx: number) => {
-      const s1 = step(armed('distance'), click(P(0), { x: 0, time: 0 })).state;
+      const s1 = step(armed('polyline'), click(P(0), { x: 0, time: 0 })).state;
       const s2 = step(s1, click(P(1), { x: 50, y: 50, time: 1000 })).state;
       return step(s2, click(P(1), { x: 50 + dx, y: 50, time: 1000 + dt }));
     };
@@ -102,12 +102,12 @@ describe('step', () => {
       expect(r.state.placing!.points).toHaveLength(3);
     }
     // h. 1 点目の後の速いクリック。
-    const h1 = step(armed('distance'), click(P(0), { x: 5, time: 0 })).state;
+    const h1 = step(armed('polyline'), click(P(0), { x: 5, time: 0 })).state;
     noop(h1, click(P(0), { x: 5, time: 100 }));
   });
 
   it('UT-1129 終えた直後のダブルクリックの 2 回目は次の計測を始めない', () => {
-    const s1 = step(armed('height'), click(P(0), { x: 0, time: 0 })).state;
+    const s1 = step(armed('orthogonal'), click(P(0), { x: 0, time: 0 })).state;
     const done = step(s1, click(P(1), { x: 50, time: 1000 })).state;
     expect(done.mode).toBe('armed');
     const a = step(done, click(P(1), { x: 53, time: 1400 }));
@@ -117,7 +117,7 @@ describe('step', () => {
     expect(b.state.mode).toBe('placing');
     expect(b.state.placing!.points).toEqual([P(1)]);
     // c. distance をダブルクリックで終えた後の 3 回目の速いクリック。
-    let s = step(armed('distance'), click(P(0), { x: 0, time: 0 })).state;
+    let s = step(armed('polyline'), click(P(0), { x: 0, time: 0 })).state;
     s = step(s, click(P(1), { x: 80, time: 1000 })).state;
     s = step(s, click(P(1), { x: 80, time: 1200 })).state;
     expect(s.mode).toBe('armed');
@@ -127,7 +127,7 @@ describe('step', () => {
   });
 
   it('UT-1130 点の数が 200 に達したら終える', () => {
-    for (const kind of ['distance', 'area'] as const) {
+    for (const kind of ['polyline', 'areaFree'] as const) {
       const s199 = placing(kind, 199);
       expect(s199.mode).toBe('placing');
       expect(s199.placing!.points).toHaveLength(199);
@@ -137,8 +137,8 @@ describe('step', () => {
     }
   });
 
-  it('UT-1131 Backspace は最後の点を取り消し、Escape は置いている計測をやめる', () => {
-    let s = placing('distance', 3);
+  it('UT-1131 Backspace は最後の点を取り消し、Escape は置いている計測をやめて道具も外す', () => {
+    let s = placing('polyline', 3);
     const seen: (number | string)[] = [];
     for (let i = 0; i < 3; i++) {
       const r = step(s, key('Backspace'));
@@ -147,10 +147,11 @@ describe('step', () => {
       seen.push(s.mode === 'placing' ? s.placing!.points.length : s.mode);
     }
     expect(seen).toEqual([2, 1, 'armed']);
-    const b = step(placing('area', 2), key('Escape'));
-    expect(b.state).toMatchObject({ mode: 'armed', kind: 'area', placing: null });
+    const b = step(placing('areaFree', 2), key('Escape'));
+    expect(b.state).toMatchObject({ mode: 'idle', kind: null, placing: null });
+    expect(b.handled).toBe(true);
     expect(b.commands).toEqual([]);
-    const c = step(armed('distance'), key('Backspace'));
+    const c = step(armed('polyline'), key('Backspace'));
     expect(c.state.mode).toBe('armed');
     expect(c.commands).toEqual([]);
   });
@@ -180,12 +181,12 @@ describe('step', () => {
     const up = (hit: MeasurePoint | null, time = 5000): ToolEvent => ({ type: 'up', click: { x: 0, y: 0, time, hit, label: null, fresh: { id: 'f', name: 'f' } } });
     const press: ToolEvent = { type: 'handleDown', x: 0, y: 0, measurement: sel, index: 1 };
     // a. armed: 選んだ計測の点の上から距離を始める。
-    const a = run(armed('distance'), [press, { type: 'dragMove', x: 3, y: 0, hit: P(9) }, up(P(1))]);
+    const a = run(armed('polyline'), [press, { type: 'dragMove', x: 3, y: 0, hit: P(9) }, up(P(1))]);
     expect(a.state.mode).toBe('placing');
     expect(a.state.placing!.points).toEqual([P(1)]);
     expect(a.commands).toEqual([]);
     // b. placing: 選んだ計測の点を 2 点目に置く。
-    const p = placing('distance', 1);
+    const p = placing('polyline', 1);
     const b = run(p, [press, up(P(1))]);
     expect(b.state.placing!.points).toEqual([P(0), P(1)]);
     // c. 決まった数で終わる種類はそこで終える。
@@ -193,11 +194,11 @@ describe('step', () => {
     expect(c.state.mode).toBe('armed');
     expect(c.commands[0]).toMatchObject({ type: 'add', measurement: { points: [P(1)] } });
     // d. 当たりが無ければ点を置かない。e. idle は何もしない。f. 3 px を超えて動かせばドラッグ(更新)。
-    expect(run(armed('distance'), [press, up(null)]).state.mode).toBe('armed');
+    expect(run(armed('polyline'), [press, up(null)]).state.mode).toBe('armed');
     const e = run(IDLE, [press, up(P(1))]);
     expect(e.state).toEqual(IDLE);
     expect(e.commands).toEqual([]);
-    const f = run(armed('distance'), [press, { type: 'dragMove', x: 3.01, y: 0, hit: P(9) }, up(P(9))]);
+    const f = run(armed('polyline'), [press, { type: 'dragMove', x: 3.01, y: 0, hit: P(9) }, up(P(9))]);
     expect(f.state.mode).toBe('armed');
     expect(f.commands).toEqual([{ type: 'update', measurement: { ...sel, points: [P(0), P(9)] } }]);
   });
@@ -206,7 +207,7 @@ describe('step', () => {
     const a = run(armed('angle'), [{ type: 'handleDown', x: 0, y: 0, measurement: sel, index: 0 }, { type: 'dragMove', x: 10, y: 0, hit: P(7) }, { type: 'up' }]);
     expect(a.state).toMatchObject({ mode: 'armed', kind: 'angle' });
     expect(a.commands).toHaveLength(1);
-    const p = placing('distance', 2);
+    const p = placing('polyline', 2);
     const drag = [{ type: 'handleDown', x: 0, y: 0, measurement: p.placing!, index: 0 }, { type: 'dragMove', x: 10, y: 0, hit: P(8) }] as ToolEvent[];
     const b = run(p, [...drag, { type: 'up' }]);
     expect(b.state.mode).toBe('placing');
@@ -234,7 +235,7 @@ describe('step', () => {
     expect(a.handled).toBe(true);
     expect(step(IDLE, key('Delete')).commands).toEqual([]);
     const stop: ToolEvent = { type: 'stop' };
-    for (const s of [placing('distance', 2), armed('distance')]) {
+    for (const s of [placing('polyline', 2), armed('polyline')]) {
       const r = step(s, stop);
       expect(r.state).toEqual(IDLE);
       expect(r.commands).toEqual([]);
@@ -254,8 +255,8 @@ describe('step', () => {
       [IDLE, key('Escape')],
       [IDLE, { type: 'up' }],
       [IDLE, { type: 'dragMove', x: 1, y: 1, hit: P(1) }],
-      [armed('distance'), key('Enter')],
-      [armed('distance'), { type: 'up' }],
+      [armed('polyline'), key('Enter')],
+      [armed('polyline'), { type: 'up' }],
       [dragging, click(P(1))],
       [dragging, key('Enter')],
       [dragging, key('Backspace')],
@@ -269,6 +270,6 @@ describe('step', () => {
   });
 
   it('lookDelayPx は道具を選んでいる間 3、他は 0', () => {
-    expect([lookDelayPx(IDLE), lookDelayPx(armed('point')), lookDelayPx(placing('distance', 1))]).toEqual([0, 3, 3]);
+    expect([lookDelayPx(IDLE), lookDelayPx(armed('point')), lookDelayPx(placing('polyline', 1))]).toEqual([0, 3, 3]);
   });
 });

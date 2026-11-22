@@ -1,6 +1,7 @@
-// 計測の操作の状態機械(詳細設計 §13.9.1、状態と遷移の正は機能設計 §12.7)。step(state, event) が次の状態と、呼び手が行う命令の列を返す。
+// 計測の操作の状態機械(詳細設計 §13.9.1・§13.16.3、状態と遷移の正は機能設計 §12.7)。step(state, event) が次の状態と、呼び手が行う命令の列を返す。
 // 時刻と座標とピックの結果は事象が運び、内部で時計とカメラを読まない。
-import { MEASURE_LIMITS, type MeasureKind, type MeasurePoint, type Measurement, pointCountRange } from '../../shared/measure.ts';
+import { MEASURE_LIMITS, type MeasureKind, type MeasurePoint, type Measurement, pointCountRange, shapeOf } from '../../shared/measure.ts';
+import { constrainPoint } from './measure-plane.ts';
 
 /** クリックの閾値・見回しを遅らせる量(px)。 */
 export const CLICK_PX = 3;
@@ -53,7 +54,8 @@ export interface Fresh {
 export type ToolEvent =
   /** 種類の選び。null で外す。full はそのサイトの件数が上限に達している。 */
   | { readonly type: 'arm'; readonly kind: MeasureKind | null; readonly full: boolean }
-  | { readonly type: 'click'; readonly x: number; readonly y: number; readonly time: number; readonly hit: MeasurePoint | null; readonly label: string | null; readonly fresh: Fresh }
+  /** onFirst は置いている計測の始点の印(8 px の中)の上のクリック(多角形を閉じる)。 */
+  | { readonly type: 'click'; readonly x: number; readonly y: number; readonly time: number; readonly hit: MeasurePoint | null; readonly label: string | null; readonly fresh: Fresh; readonly onFirst?: boolean }
   | { readonly type: 'hover' }
   | { readonly type: 'handleDown'; readonly x: number; readonly y: number; readonly measurement: Measurement; readonly index: number }
   | { readonly type: 'dragMove'; readonly x: number; readonly y: number; readonly hit: MeasurePoint | null }
@@ -104,6 +106,12 @@ function finish(state: RestState, m: Measurement, last: LastClick | null): StepR
 
 const near = (a: LastClick, x: number, y: number, time: number): boolean => time - a.time <= DOUBLE_CLICK_MS && Math.hypot(x - a.x, y - a.y) <= DOUBLE_CLICK_PX;
 
+/** 点の数の決まらない種類(ポリラインと多角形の 3 種)。Enter とダブルクリックで終える。 */
+export const isOpenEnded = (kind: MeasureKind): boolean => {
+  const shape = shapeOf(kind);
+  return shape === 'polyline' || shape === 'area';
+};
+
 function click(state: RestState, e: Extract<ToolEvent, { type: 'click' }>): StepResult {
   if (state.mode === 'idle') return result(state, [{ type: 'select', id: e.label }]);
   const kind = state.kind!;
@@ -125,8 +133,12 @@ function click(state: RestState, e: Extract<ToolEvent, { type: 'click' }>): Step
     if (placing.points.length < range.min) return result({ ...state, lastClick: null });
     return finish(state, placing, here);
   }
-  if (e.hit === null) return result(state);
-  const next: Measurement = { ...placing, points: [...placing.points, e.hit] };
+  // 多角形は始点の印のクリックで閉じる(点を足さない。下限に満たなければ普通に点を置く)。
+  if (e.onFirst === true && shapeOf(kind) === 'area' && placing.points.length >= range.min) return finish(state, placing, here);
+  // 水平・鉛直の種類は面へ寄せた点を置く(面が決まらなければ置かない)。
+  const hit = e.hit === null ? null : constrainPoint(kind, placing.points, placing.points.length, e.hit);
+  if (hit === null) return result(state);
+  const next: Measurement = { ...placing, points: [...placing.points, hit] };
   if (next.points.length >= range.max) return finish(state, next, here);
   return result({ ...state, placing: next, lastClick: here });
 }
@@ -141,7 +153,7 @@ function key(state: ToolState, e: Extract<ToolEvent, { type: 'key' }>): StepResu
     case 'Enter': {
       if (state.mode !== 'placing') return result(state);
       const m = state.placing!;
-      if (m.kind !== 'distance' && m.kind !== 'area') return result(state, [], true);
+      if (!isOpenEnded(m.kind)) return result(state, [], true);
       if (m.points.length < pointCountRange(m.kind).min) return result(state, [], true);
       return finish(state, m, null);
     }
@@ -152,8 +164,8 @@ function key(state: ToolState, e: Extract<ToolEvent, { type: 'key' }>): StepResu
       return result({ ...state, placing: { ...m, points: m.points.slice(0, -1) }, lastClick: null }, [], true);
     }
     case 'Escape':
-      if (state.mode === 'placing') return result({ mode: 'armed', kind: state.kind, placing: null, lastClick: null }, [], true);
-      if (state.mode === 'armed') return result(IDLE, [], true);
+      // 1 回で置いている計測をやめて道具も外す(IVION と同じ。機能設計 §12.7)。
+      if (state.mode === 'placing' || state.mode === 'armed') return result(IDLE, [], true);
       return result(state);
     case 'Delete':
       if (state.mode === 'placing' || e.selectedId === null) return result(state);
@@ -190,8 +202,9 @@ export function step(state: ToolState, e: ToolEvent): StepResult {
       if (state.mode !== 'dragging') return result(state);
       const d = state.drag;
       if (!d.moved && Math.hypot(e.x - d.startX, e.y - d.startY) <= CLICK_PX) return result(state);
-      // 拾えない位置では直前の点に留める。
-      const measurement = e.hit === null ? d.measurement : withPoint(d.measurement, d.index, e.hit);
+      // 拾えない位置・面へ寄せられない位置では直前の点に留める。水平・鉛直の種類は作った時の面の上で動かす。
+      const hit = e.hit === null ? null : constrainPoint(d.measurement.kind, d.measurement.points, d.index, e.hit);
+      const measurement = hit === null ? d.measurement : withPoint(d.measurement, d.index, hit);
       return result({ ...state, drag: { ...d, measurement, moved: true } });
     }
     case 'up': {
@@ -206,4 +219,48 @@ export function step(state: ToolState, e: ToolEvent): StepResult {
       return result(d.back, [{ type: 'update', measurement: d.measurement }]);
     }
   }
+}
+
+/** キーの割り当ての修飾(機能設計 §12.16.2)。 */
+export type ShortcutModifier = 'none' | 'shift' | 'alt';
+
+/** 数字のキーごとの種類(none は押すたびに組の中を巡る)。 */
+const SHORTCUTS: Readonly<Record<string, Readonly<Record<ShortcutModifier, readonly MeasureKind[]>>>> = {
+  '1': { none: ['distanceFree', 'distanceHorizontal', 'distanceVertical'], shift: ['distanceHorizontal'], alt: ['distanceVertical'] },
+  '2': { none: ['areaFree', 'areaHorizontal', 'areaVertical'], shift: ['areaHorizontal'], alt: ['areaVertical'] },
+  '3': { none: ['rectangleHorizontal', 'rectangleVertical'], shift: ['rectangleHorizontal'], alt: ['rectangleVertical'] },
+  '4': { none: ['orthogonal'], shift: ['circleHorizontal'], alt: ['circleVertical'] },
+  '5': { none: ['point'], shift: [], alt: [] },
+  '6': { none: ['polyline'], shift: [], alt: [] },
+};
+
+/** 種類のボタンのツールチップに添えるキー(IVION の 13 種だけ)。 */
+export const KIND_SHORTCUTS: Readonly<Partial<Record<MeasureKind, string>>> = {
+  distanceFree: '1',
+  distanceHorizontal: 'Shift+1',
+  distanceVertical: 'Alt+1',
+  areaFree: '2',
+  areaHorizontal: 'Shift+2',
+  areaVertical: 'Alt+2',
+  rectangleHorizontal: '3 / Shift+3',
+  rectangleVertical: 'Alt+3',
+  orthogonal: '4',
+  circleHorizontal: 'Shift+4',
+  circleVertical: 'Alt+4',
+  point: '5',
+  polyline: '6',
+};
+
+/**
+ * 数字のキーで選ぶ種類(機能設計 §12.16.2)。割り当ての無いキー・Ctrl(Meta)付き・Shift と Alt の両方は null。
+ * 修飾の無い 1〜3 は、今の種類がその組の中なら次の種類へ巡り(最後の次は最初)、組の外なら組の最初を選ぶ。
+ */
+export function shortcutKind(e: { readonly code: string; readonly shiftKey: boolean; readonly altKey: boolean; readonly ctrlKey: boolean; readonly metaKey: boolean }, current: MeasureKind | null): MeasureKind | null {
+  const m = /^(?:Digit|Numpad)([1-6])$/.exec(e.code);
+  if (m === null || e.ctrlKey || e.metaKey || (e.shiftKey && e.altKey)) return null;
+  const mod: ShortcutModifier = e.shiftKey ? 'shift' : e.altKey ? 'alt' : 'none';
+  const group = SHORTCUTS[m[1]!]![mod];
+  if (group.length === 0) return null;
+  const i = current === null ? -1 : group.indexOf(current);
+  return group[i < 0 ? 0 : (i + 1) % group.length]!;
 }

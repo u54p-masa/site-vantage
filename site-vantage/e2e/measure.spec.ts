@@ -95,7 +95,7 @@ async function login(a: AppHandle): Promise<void> {
 
 const byKind = (items: readonly ProbeItem[], kind: string): ProbeItem => items.find((i) => i.kind === kind)!;
 
-test('計測の見本 既知の点を拾って距離・面積・角度・高さを測り、保存して再起動後に戻る', async () => {
+test('計測の見本 既知の点を拾ってポリライン・多角形・角度・直交を測り、保存して再起動後に戻る', async () => {
   app = await launchApp({ caseId: 'measure-sample' });
   await app.loginWithMandate(fake, fake.F1, 'inst1');
   await app.openSite('Measure 棟');
@@ -104,32 +104,32 @@ test('計測の見本 既知の点を拾って距離・面積・角度・高さ�
   await expect(app.testId('measure-panel')).toBeVisible();
   const at = await locate(app);
 
-  // 距離: A → B を置いて Enter で終える。
-  await pickTool(app, 'distance');
+  // ポリライン: A → B を置いて Enter で終える。
+  await pickTool(app, 'polyline');
   await clickPoint(app, at, 'A');
   await clickPoint(app, at, 'B');
   await app.page.keyboard.press('Enter');
-  // 面積: A → B → C → D を置いて Enter。
-  await pickTool(app, 'area');
+  // 多角形(自由): A → B → C → D を置いて Enter。
+  await pickTool(app, 'areaFree');
   for (const n of ['A', 'B', 'C', 'D'] as const) await clickPoint(app, at, n);
   await app.page.keyboard.press('Enter');
   // 角度: A → B → C(B の角)。3 点目で終わる。
   await pickTool(app, 'angle');
   for (const n of ['A', 'B', 'C'] as const) await clickPoint(app, at, n);
-  // 高さ: A → E。
-  await pickTool(app, 'height');
+  // 直交: A → E。
+  await pickTool(app, 'orthogonal');
   await clickPoint(app, at, 'A');
   await clickPoint(app, at, 'E');
   await app.page.keyboard.press('Escape');
 
   await expect.poll(async () => (await measureState(app!)).items.length).toBe(4);
   const { items } = await measureState(app);
-  const distance = byKind(items, 'distance');
+  const distance = byKind(items, 'polyline');
   expect(distance.points).toEqual([site('A'), site('B')].map((p) => p.map((c) => expect.closeTo(c, 6))));
   expect(Math.abs((distance.value['total'] as number) - 10)).toBeLessThan(TOLERANCE);
-  expect(Math.abs((byKind(items, 'area').value['area'] as number) - 80)).toBeLessThan(TOLERANCE);
+  expect(Math.abs((byKind(items, 'areaFree').value['area'] as number) - 80)).toBeLessThan(TOLERANCE);
   expect(Math.abs((byKind(items, 'angle').value['angle'] as number) - 90)).toBeLessThan(TOLERANCE);
-  expect(Math.abs((byKind(items, 'height').value['dz'] as number) - 5)).toBeLessThan(TOLERANCE);
+  expect(Math.abs((byKind(items, 'orthogonal').value['dz'] as number) - 5)).toBeLessThan(TOLERANCE);
   await expect(app.testId('measure-row')).toHaveCount(4);
   await expect(app.testId('measure-value').first()).toHaveText('10.000 m');
   await expect(app.page.getByTestId('measure-label').filter({ hasText: '80.00 m²' })).toHaveCount(1);

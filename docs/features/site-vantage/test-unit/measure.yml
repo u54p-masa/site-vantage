@@ -312,8 +312,8 @@ cases:
     design_ref: "detailed-design.md §13.8、functional-design.md §12.8"
     spec_file: site-vantage/test/renderer/view/measure-draw.test.ts
     implemented: true
-    input: "桁を長さ 2・面積 1・角度 0 にして、a. distance 3 点 b. height c. angle d. area e. circle f. azimuth g. point h. section i. collinear の circle j. visible が偽の distance を描く"
-    expected: "a は区間の中点に区間の長さ・最後の点に合計。b は鉛直の線の中点、c は 2 点目、d・e は中心、f は 1 点目、g は点、h は線の中点。文字は長さが 0.01 m、面積が 0.1 m²、角度と方位角が 1° の桁。i のラベルの文字は値でなく理由。j は形もラベルも無い"
+    input: "桁を長さ 2・面積 1・角度 0 にして、a. polyline 3 点 b. orthogonal c. angle d. areaFree e. circle f. azimuth g. point h. section i. collinear の circle j. visible が偽の polyline を描く"
+    expected: "a は区間の中点に区間の長さ・最後の点に合計。b は鉛直の辺の中点に「高さ 3.00 m」、水平の辺の中点に「水平 1.00 m」、2 点を結ぶ線の中点に主な値 3.16 m、c は 2 点目、d・e は中心、f は 1 点目、g は点、h は線の中点。文字は長さが 0.01 m、面積が 0.1 m²、角度と方位角が 1° の桁。i のラベルの文字は値でなく理由。j は形もラベルも無い"
 
   - id: UT-1124
     type: blackbox

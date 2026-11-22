@@ -16,17 +16,17 @@ cases:
     spec_file: site-vantage/e2e/measure-pano.spec.ts
     precondition: "接続先: 偽(地図棟の半分の点群)。手順 MP。手順 PE(180, −30)。"
     steps:
-      - "measure-kind-distance を押す。床の点 (1, 3.5, 0) と (1, 5, 0) をクリックし、Enter を押す。口 measure() と panoView() を読む。"
+      - "measure-kind-polyline を押す。床の点 (1, 3.5, 0) と (1, 5, 0) をクリックし、Enter を押す。口 measure() と panoView() を読む。"
       - "2 点目の画面の位置から床の点 (1.5, 5.5, 0) の画面の位置まで左ドラッグする。口 measure() と look を読む。"
       - "Escape を押して口を読み、もう一度 Escape を押して口を読む。"
     expected:
-      - "計測が 1 件(距離)できる。点はそれぞれ床の点から 0.1 m 以内。パノラマの表示のまま(currentId 1)。"
+      - "計測が 1 件(ポリライン)できる。点はそれぞれ床の点から 0.1 m 以内。パノラマの表示のまま(currentId 1)。"
       - "2 点目が (1.5, 5.5, 0) から 0.1 m 以内へ動き、1 点目は動かない。向き(yaw・pitch)は変わらない。"
       - "1 回目で道具が外れてパノラマの表示のまま。2 回目で点群の表示へ戻り、計測は同じ点のまま 1 件で、どの点も画面に写る。"
     cleanup: "§2.6"
 
   - id: FT-4906
-    title: パノラマの表示で道具を選んでいる間は印のクリックで移らず点が置かれ、ダブルクリックで終わり、Escape は計測をやめる・道具を外す・点群へ戻るの順
+    title: パノラマの表示で道具を選んでいる間は印のクリックで移らず点が置かれ、ダブルクリックで終わり、Escape は計測をやめて道具を外す・点群へ戻るの順
     origin: agent
     status: active
     priority: high
@@ -35,13 +35,13 @@ cases:
     spec_file: site-vantage/e2e/measure-pano.spec.ts
     precondition: "接続先: 偽(地図棟の半分の点群)。手順 MP。手順 PE(0, −30)。"
     steps:
-      - "measure-kind-distance を押す。パノラマ 2 の印(口 panoView() の markers)をクリックする。"
+      - "measure-kind-polyline を押す。パノラマ 2 の印(口 panoView() の markers)をクリックする。"
       - "床の点 (4.5, 3, 0) をダブルクリックする。"
-      - "床の点 (4.5, 5, 0) をクリックし、Escape を 3 回押す(押すたびに口を読む)。"
+      - "床の点 (4.5, 5, 0) をクリックし、Escape を 2 回押す(押すたびに口を読む)。"
     expected:
       - "置いている途中の点が 1 つになり、パノラマは 1 のまま。"
-      - "2 点の距離の計測が 1 件でき、道具は armed のまま、パノラマは 1 のまま。"
-      - "クリックで placing。1 回目の Escape で armed に戻り計測は 1 件のまま、2 回目で道具が外れ(パノラマの表示のまま)、3 回目で点群の表示へ戻る。"
+      - "2 点のポリラインの計測が 1 件でき、道具は armed のまま、パノラマは 1 のまま。"
+      - "クリックで placing。1 回目の Escape で置いている計測が消えて道具も外れ(idle。計測は 1 件のまま、パノラマの表示のまま)、2 回目で点群の表示へ戻る。"
     cleanup: "§2.6"
 
   - id: FT-4907
@@ -54,7 +54,7 @@ cases:
     spec_file: site-vantage/e2e/measure-pano.spec.ts
     precondition: "接続先: 偽(地図棟の半分の点群)。手順 MP。"
     steps:
-      - "手順 PE(0, −30) の後に Escape で点群の表示へ戻り、落ち着くのを待つ。measure-kind-distance を押す。点群の表示で、口 measurePick が点群の点を返す画面の位置(上から探す)をクリックする。"
+      - "手順 PE(0, −30) の後に Escape で点群の表示へ戻り、落ち着くのを待つ。measure-kind-polyline を押す。点群の表示で、口 measurePick が点群の点を返す画面の位置(上から探す)をクリックする。"
       - "手順 PE(180, −30)。口 measure() の tool を読む。"
       - "床の点 (1, 4, 0) をクリックし、Enter を押す。"
     expected:

@@ -10,11 +10,11 @@ meta:
   last_run:
     date: '2026-11-22'
     by: "機能試験実行者(Claude Opus 5.5)"
-    task: "../../tasks/done/20261115-site-vantage-measure-in-panorama.md"
-    environment: "パノラマの表示での計測の 4 件(新設 FT-4905〜FT-4908)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/measure-pano.spec.ts(FT-4907・FT-4908 は spec を直して --grep で流し直し)。ローカルの devcontainer の worktree・偽 IVION(地図棟の点群を x ≥ 6 の床だけにしたサイト)"
+    task: "../../tasks/done/20261115-site-vantage-measure-ivion-tools.md"
+    environment: "計測の種類とキー操作の新設 6 件(FT-4935〜FT-4940)と、種類のキー・Escape を改めた spec の再実施 8 件(FT-4855〜FT-4858・FT-4905〜FT-4908)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test(measure-ivion-tools・measure-pano・measure-export・measure・project-explorer の各 spec。measure-ivion-tools は最後の作り直しの後にもう一度流した)。ローカルの devcontainer の worktree・偽 IVION(計測の棟・地図棟の半分の点群)"
     renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は口の値と拡大鏡の画素)"
-    summary: {pass: 4, fail: 0, blocked: 0}   # 今回の範囲の 4 件(FT-4907・FT-4908 は spec の誤りを直した 2 回目で pass)
-    not_executed: "対象外: 今回の 4 件以外のすべて(全件の回帰は行わない方針。計測の既存の見本 measure.spec.ts・measure-export.spec.ts とパノラマの表示の見本も流していない。結果は各エントリの日付を参照)。blocked は無し。"
+    summary: {pass: 14, fail: 0, blocked: 0}   # 今回の範囲の 14 件(新設 6・再実施 8)
+    not_executed: "対象外: 今回の 14 件以外のすべて(全件の回帰は行わない方針)。見本 measure.spec.ts と project-explorer.spec.ts の「作る・取り込み先・開く」は spec を改めたので流して pass(ID 無し・結果は書かない)。同じ回の project-explorer.spec.ts の FT-4505(スペースクリアの立体を見る視点の判定 HW)は計測に触れないケースで fail したが、このタスクの範囲外として結果を書き換えていない。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -528,14 +528,14 @@ results:
   FT-4446: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-4.spec.ts で pass(地図棟)。セッションが無いので drawn.hide が null で緑・赤 0、地図のクリックでチェック・入切・hideVolumes は変わらず、ドラッグで view が動く(20261115-site-vantage-hide-volume-map-edit の回。期待を drawn.hide が null に改めた)"}
   FT-4447: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-4.spec.ts で pass(2 回目)。セッション中も押せ、題・本文「選んだ 1 件…」と「(隠れている・編集できない 1 件は削除しません)」、幅 576 px、確定は文字 rgb(185,28,28)・枠 rgb(220,38,38)・背景 白、Esc と背景の押下で閉じず、キャンセルで 2 行、確定で「スペースクリア 2」だけ・edit 続く。spec の補正: 添え書きは dialog-body の外の行なので本文を .framed-body で読む、仕様の「背景は透明」は mmview2 の .confirm-run.danger(background: var(--panel-bg))と食い違うので「背景が赤の塗りでない」で見た(仕様の文言の直しを要す)。"}
   FT-4448: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-4.spec.ts で pass。1000 ms の待ち(500 ms で見えず 1200 ms で見える)・吹き出しの見た目(rgba(31,35,40,0.92)・白・11px・4px 8px・角丸 4px・aria-hidden)・離れて 50 ms は見え 400 ms で消える・title 属性なし・aria-label。行の形状の表示のトグルは左・右が隣のボタンに 6 点で掛かるので下に出る(吹き出し y 141.5 ≧ ボタン下端 135.5。mmview2 の LibTooltip と同じ判定。仕様の期待を「左に出る」から改めた)。保存・閉じるの文と aria-describedby。"}
-  FT-4855: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(計測の棟)。メニューは CSV・DXF・PDF、状態「書き出しました: out.csv」。BOM・CRLF、見出しの後に距離 1 の 2 行(10.0000 m)と面積 1 の 4 行(80.0000 m2)だけで、表示を切った高さの行は無い。座標は A〜D のサイト座標の小数 4 桁。"}
-  FT-4856: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass。plan.dxf は全バイト 0x80 未満、AC1009 で始まり EOF で終わる。画層 SV_DISTANCE・SV_AREA(SV_HEIGHT 無し)、POLYLINE 2・VERTEX 6、距離の 1 点目が A の小数 6 桁、文字 \\U+8DDD\\U+96E2 1 10.000 m と \\U+9762\\U+7A4D 1 80.00 m\\U+00B2。"}
-  FT-4857: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(2 回目)。report.pdf は %PDF-・10 KB 超・/Subtype /Image あり・1 ページ・MediaBox が A4 縦(±2 pt)。1 回目は spec の MediaBox の正規表現が 594.96 のような小数を読めず fail(spec の誤り。数を読んで差で見る形に直した)。"}
-  FT-4858: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(2 回目)。キャンセルでファイル・状態なし、外の押下と Escape でメニューが閉じ、全部の表示を切ると押せず title「表示している計測がありません」。1 回目は外の押下を measure-list の左上にして開いたメニューに当たった(spec の誤り。節の左下の隅に直した)。"}
-  FT-4905: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass。点群の無い写真の床に置いた距離の点は床の点から 1 cm 以内(1.498 m)、2 点目のドラッグで (1.5, 5.5, 0) から 0.1 m 以内へ動き向きは変わらない。Escape 1 回目で道具が外れ 2 回目で点群の表示へ戻り、計測は同じ点で画面に写る。"}
-  FT-4906: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass。パノラマ 2 の印のクリックで点が置かれパノラマ 1 のまま、ダブルクリックで 2 点の距離ができ armed のまま。Escape は placing → armed(1 件のまま)→ 道具が外れる(パノラマのまま)→ 点群の表示の順。"}
-  FT-4907: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass(2 回目)。点群の表示で置いた 1 点がパノラマの表示へ入っても distance・placing のまま残り、写真の床に 2 点目を置いて Enter で終えた。1 回目は点群の表示の向きが点群に向いておらず点が見つからなかった(spec の誤り。+x を向いてから戻る手順に直した)。"}
-  FT-4908: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass(2 回目)。道具を選ぶ前は出ず、選ぶとカーソルの右上 100 px に出て中央の画素が (248, 9, 69)、右上の隅では左下へ回って 3D 表示の内側、道具を外すと消える。1 回目は隅を上端から 20 px にして上端の帯の道具の上だった(spec の誤り。60 px に直した)。"}
+  FT-4855: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。種類をポリライン・多角形(自由)・直交に改めた spec で、CSV の行は「ポリライン 1,polyline」2 行と「多角形(自由) 1,areaFree」4 行。"}
+  FT-4856: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。画層 SV_POLYLINE・SV_AREA_FREE があり SV_ORTHOGONAL が無い。POLYLINE 2・VERTEX 6、文字は名前の \\U+XXXX と値。"}
+  FT-4857: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。PDF は %PDF-・画像あり・A4 縦 1 ページ。"}
+  FT-4858: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。キャンセルで何も書かず、メニューは外の押下と Escape で閉じ、全部の表示を切ると押せない。"}
+  FT-4905: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。種類をポリラインにした spec で、写真の床の 2 点・ドラッグ・Escape 2 回で点群の表示へ戻る。"}
+  FT-4906: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。Escape の 1 回で置いている計測が消えて道具も外れ(idle・パノラマのまま)、2 回目で点群の表示へ戻る(3 回 → 2 回に改めた)。"}
+  FT-4907: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。点群の表示で置いた 1 点がパノラマの表示へ入っても残り、Enter で 2 点のポリライン。"}
+  FT-4908: {status: pass, date: '2026-11-22', note: "e2e/measure-pano.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。拡大鏡が右上に出て右上の隅では左下へ回り、道具を外すと消える。"}
   FT-4885: {status: pass, date: '2026-11-22', note: "e2e/model-physics-panel.spec.ts で pass(20261115-site-vantage-physics-marks-port の回)。判定の行のコントラスト比はライト 12.04・ダーク 11.41、ラベルの右端 < スイッチの左端、スイッチの右端 = 行の右端。", evidence: "temp/site-vantage-ft-shots/FT-4885"}
   FT-4886: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass(20261115-site-vantage-physics-marks-port の回)。回した角 12.0° で縁に止まり、離した後も位置が変わらず data-kind edge。"}
   FT-4865: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-pick.spec.ts で pass(Alpha 現場)。案内の文言・終了(Esc)・aria-pressed、形のクリックで model3d の行 m1 が入り選択は null、2 回目は「すでに「P1 / フォルダ 1」に入っています」、終了の後のクリックで m1 が選ばれる。"}
@@ -547,3 +547,9 @@ results:
   FT-4876: {status: pass, date: '2026-11-22', note: "e2e/view-preset.spec.ts で pass(FT-4875 と同じ本)。視点 ±0.01 とクロップの箱が戻り restored。"}
   FT-4877: {status: pass, date: '2026-11-22', note: "e2e/view-preset.spec.ts で pass(Alpha 現場)。spec の内訳の比べ方を innerText に直した 2 回目。"}
   FT-4878: {status: pass, date: '2026-11-22', note: "e2e/view-preset.spec.ts で pass(地図棟)。パノラマの look が同じ(yaw 90・pitch −45・fov 60)、プロジェクトのアイテムの再現も戻る。"}
+  FT-4935: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。ボタン 13 + 4、title「距離(自由)(1)」「3 点の円」。キー 1×4・Shift+3・Alt+4・2・2・4・5・6 で distanceFree → distanceHorizontal → distanceVertical → distanceFree → rectangleHorizontal → circleVertical → areaFree → areaHorizontal → orthogonal → point → polyline。選択欄にフォーカスの間の 5 は選ばない。"}
+  FT-4936: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。A・B の 2 クリックで total 10、一覧 10.000 m、armed のまま。C の後の Escape 1 回で idle・道具なし・計測 1 件のまま。"}
+  FT-4937: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。E を指すと .m-line.guide が出て、置いた 2 点目は (E.x, E.y, A.z)・total √41。縦は (A.x, A.y, E.z)・total 5。"}
+  FT-4938: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。Backspace で 2 点に戻り、C の後の始点 A のクリックで 3 点の areaFree・area 40。"}
+  FT-4939: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。長方形(横) A・B・E で仮の破線が出て area 40・width 10・depth 4。円形(横) A・B は radius 10・area 100π、円形(縦) A・E は radius √66。"}
+  FT-4940: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。保存ファイルの kind を distance・height・area に書き換えて起こし直すと polyline・orthogonal・areaFree で、名前と値は同じ。"}

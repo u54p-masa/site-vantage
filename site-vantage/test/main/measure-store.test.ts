@@ -26,7 +26,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const m = (id: string, name = id): Measurement => ({ id, kind: 'distance', name, visible: true, points: [[0, 0, 0], [1, 2, 3]], createdAt: 1 });
+const m = (id: string, name = id): Measurement => ({ id, kind: 'polyline', name, visible: true, points: [[0, 0, 0], [1, 2, 3]], createdAt: 1 });
 const I = '11111111-2222-3333-4444-555555555555';
 const J = '99999999-2222-3333-4444-555555555555';
 const fileOf = (d: string, inst: string, site: number) => join(d, MEASURE_DIR, inst, `${site}.json`);

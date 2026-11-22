@@ -61,7 +61,7 @@ function harness(o: { pick?: (q: PickQuery) => PickHit | null; label?: string | 
   return { c, frames, requestRender, picks, written, log, of, frame, setMoving: (v: boolean) => (moving = v), setVersion: (v: number) => (version = v), pending };
 }
 
-const meas = (id: string, points: MeasurePoint[], over: Partial<Measurement> = {}): Measurement => ({ id, kind: 'distance', name: id, visible: true, points, createdAt: 0, ...over });
+const meas = (id: string, points: MeasurePoint[], over: Partial<Measurement> = {}): Measurement => ({ id, kind: 'polyline', name: id, visible: true, points, createdAt: 0, ...over });
 
 describe('MeasureController', () => {
   it('UT-4312 道具を選んでいない・取っ手の上でない・輪を出していないホバーでは描き直しを求めない', () => {
@@ -72,7 +72,7 @@ describe('MeasureController', () => {
     h.c.hover(null, null);
     expect(h.requestRender).not.toHaveBeenCalled();
     // 道具を選ぶと求める(候補の輪)。
-    h.c.setTool('distance');
+    h.c.setTool('polyline');
     h.c.render();
     h.requestRender.mockClear();
     h.c.hover(30, 40);
@@ -87,7 +87,7 @@ describe('MeasureController', () => {
 
   it('UT-1180 ホバーのピックは描く前に、カーソルが動き視点が止まっているときだけ行う', () => {
     const h = harness();
-    h.c.setTool('distance');
+    h.c.setTool('polyline');
     h.c.render();
     h.picks.length = 0;
     h.requestRender.mockClear();
@@ -185,7 +185,7 @@ describe('MeasureController', () => {
     // c. 置いている計測の点(3 px)が選んだ計測の点(7 px)より近い。
     const h = harness({ pick: () => ({ point: [0, 10, 1], depth: 10, source: 'cloud' }) });
     h.c.setMeasurements([sel], 's');
-    h.c.setTool('distance');
+    h.c.setTool('polyline');
     h.c.click(0, 0, 1000);
     // 選んだ計測の点 (100, 100) から 7 px、置いている計測の点 (100, 90) から 3 px。
     expect(h.c.down(100, 93)).toBe(true);
@@ -211,7 +211,7 @@ describe('MeasureController', () => {
     const sel = meas('s', [[0, 10, 0], [2, 10, 0]]);
     const h = harness({ pick: () => ({ point: [0, 10, 0], depth: 10, source: 'cloud' }) });
     h.c.setMeasurements([sel], 's');
-    h.c.setTool('distance');
+    h.c.setTool('polyline');
     // armed: 印を押して 2 px だけ動かして離すと、離した位置で拾った点を置く(ドラッグにしない)。
     expect(h.c.down(100, 100)).toBe(true);
     h.c.move(102, 100);
@@ -231,7 +231,7 @@ describe('MeasureController', () => {
   it('UT-1184 lookDelayPx は道具を選んでいる間 3、他は 0 で、key は受けたときだけ真', () => {
     const h = harness();
     expect(h.c.lookDelayPx()).toBe(0);
-    h.c.setTool('distance');
+    h.c.setTool('polyline');
     expect(h.c.lookDelayPx()).toBe(3);
     h.c.click(10, 10, 1000);
     expect(h.c.state.mode).toBe('placing');
@@ -299,11 +299,11 @@ describe('MeasureController', () => {
 
   it('道具の変化・止める事象・カーソルの形をイベントで返す', () => {
     const h = harness();
-    h.c.setTool('area');
-    expect(h.of('tool')).toEqual(['area']);
+    h.c.setTool('areaFree');
+    expect(h.of('tool')).toEqual(['areaFree']);
     expect(h.of('cursor')).toEqual(['crosshair']);
     h.c.stop();
-    expect(h.of('tool')).toEqual(['area', null]);
+    expect(h.of('tool')).toEqual(['areaFree', null]);
     h.c.stop();
     expect(h.of('tool')).toHaveLength(2);
     // 上限で選べなければ写しを戻す。
@@ -315,5 +315,48 @@ describe('MeasureController', () => {
     expect(s0!.x).toBeCloseTo(100, 9);
     expect(s0!.y).toBeCloseTo(100, 9);
     expect(s1).toBeNull();
+  });
+});
+
+describe('UT-8960 置いている計測の始点の印のクリックと、面へ寄せた候補と青の点線', () => {
+  /** px をそのまま拾う点へ(px(p) の逆)。 */
+  const exact = (q: PickQuery): PickHit => ({ point: [(q.x - 100) / 10, 10, (100 - q.y) / 10], depth: 10, source: 'cloud' });
+  it('多角形は始点の印(8 px の中)のクリックで閉じ、離れた位置では点を足す', () => {
+    const h = harness({ pick: exact });
+    h.c.setTool('areaFree');
+    h.c.click(50, 50, 1000);
+    h.c.click(150, 50, 2000);
+    h.c.click(150, 150, 3000);
+    h.c.click(57, 50, 4000);
+    expect(h.of('add')).toHaveLength(1);
+    expect((h.of('add')[0] as Measurement).points).toHaveLength(3);
+    // 印を押して動かさずに離したときも同じ。
+    h.c.click(50, 50, 6000);
+    h.c.click(150, 50, 7000);
+    h.c.click(150, 150, 8000);
+    expect(h.c.down(51, 50, 9000, { button: 0, shift: false, ctrl: false, alt: false, pointerId: 1 })).toBe(true);
+    h.c.up(51, 50, 9050);
+    expect(h.of('add')).toHaveLength(2);
+    // ポリラインは始点で閉じない。
+    h.c.setTool('polyline');
+    h.c.click(50, 50, 11000);
+    h.c.click(150, 50, 12000);
+    h.c.click(150, 150, 13000);
+    h.c.click(51, 50, 14000);
+    expect(h.c.snapshot().placing?.points).toHaveLength(4);
+  });
+  it('水平の距離は 2 点目の候補を 1 点目の高さへ寄せ、拾った点から青の点線を描く', () => {
+    const h = harness({ pick: exact });
+    h.c.setTool('distanceHorizontal');
+    h.c.click(100, 100, 1000);
+    h.c.hover(150, 50);
+    h.c.render();
+    expect(h.c.candidate).toEqual([5, 10, 0]);
+    const last = h.written.at(-1)!;
+    expect(last.some((i) => i.type === 'path' && i.key.startsWith('guide:') && i.color === 'guide')).toBe(true);
+    // 同じ高さのホバーでは点線を描かない。
+    h.c.hover(150, 100);
+    h.c.render();
+    expect(h.written.at(-1)!.some((i) => i.type === 'path' && i.key.startsWith('guide:'))).toBe(false);
   });
 });

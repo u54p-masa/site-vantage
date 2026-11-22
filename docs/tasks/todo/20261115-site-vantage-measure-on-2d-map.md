@@ -18,7 +18,7 @@ flow:
 
 方針(2026-11-15 ユーザー決定): 計測は **IVION がサポートするものをすべてサポートし、操作は IVION とほぼ同じにする**。IVION に無い site-vantage 独自の種類(角度・方位角・断面・3 点の円)は**残して IVION の種類の後ろに並べる**(キーは割り当てない)。パノラマ表示・2D マップでの計測、書き出し(CSV・DXF・PDF)、ヤード・ポンド法も範囲に入れる。IVION の文書に書かれていない細部(スナップ・直交の表示・水平/鉛直の射影・円の値)は、**設計の前に実機の IVION(mmview2 の試験環境)で操作して確かめる**。
 
-前提: [20261115-site-vantage-measure-ivion-tools](20261115-site-vantage-measure-ivion-tools.md)。
+前提: [20261115-site-vantage-measure-ivion-tools](../done/20261115-site-vantage-measure-ivion-tools.md)。
 
 - IVION は 3D(パノラマ・点群)と 2D マップの両方で測れ、右下の副ビューか 3D/2D の切り替えで 2D でも見られる。site-vantage の 2D の床マップ(`app/floor-map*.ts`・`view/floor-map-geom.ts`)には計測が無い。
 - 床マップに保存済みの計測を描き、床マップの上で点を置いて測れるようにする(高さの扱いは IVION で確かめる)。

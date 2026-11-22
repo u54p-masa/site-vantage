@@ -10,6 +10,11 @@ import { type AppHandle, launchApp } from './support/app.ts';
 type Vec3 = readonly [number, number, number];
 type PointName = keyof typeof MEASURE_POINTS;
 
+/** 種類の既定の名前(日本語の辞書の値)と、DXF の文字の置き換え(ASCII の外は \\U+XXXX)。 */
+const POLY = 'ポリライン';
+const AREA = '多角形(自由)';
+const dxfEscape = (text: string): string => [...text].map((c) => (c.charCodeAt(0) < 0x80 ? c : `\\U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`)).join('');
+
 let fake: FakeIvion;
 let app: AppHandle | null = null;
 
@@ -63,7 +68,7 @@ async function locate(a: AppHandle): Promise<Record<PointName, { x: number; y: n
   return found as Record<PointName, { x: number; y: number }>;
 }
 
-/** 距離 A→B・面積 A→B→C→D・高さ A→E を測り、高さの表示を切る。 */
+/** ポリライン A→B・多角形(自由) A→B→C→D・直交 A→E を測り、直交の表示を切る。 */
 async function measureThree(a: AppHandle): Promise<void> {
   await a.loginWithMandate(fake, fake.F1, 'inst1');
   await a.setLanguage('ja');
@@ -79,14 +84,14 @@ async function measureThree(a: AppHandle): Promise<void> {
     await a.testId(`measure-kind-${kind}`).click();
     await expect.poll(() => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { measure(): { tool: { kind: string | null } } } }).__siteVantageTestRenderer.measure().tool.kind)).toBe(kind);
   };
-  await pickTool('distance');
+  await pickTool('polyline');
   await click('A');
   await click('B');
   await a.page.keyboard.press('Enter');
-  await pickTool('area');
+  await pickTool('areaFree');
   for (const n of ['A', 'B', 'C', 'D'] as const) await click(n);
   await a.page.keyboard.press('Enter');
-  await pickTool('height');
+  await pickTool('orthogonal');
   await click('A');
   await click('E');
   await a.page.keyboard.press('Escape');
@@ -122,12 +127,12 @@ test('FT-4855 CSV に表示中の計測の点を 1 行ずつ書き出す', async
   const p = (n: PointName): string => site(n).map(f4).join(',');
   expect(lines.slice(0, -1)).toEqual([
     'name,kind,value,unit,point,x,y,z',
-    `距離 1,distance,10.0000,m,1,${p('A')}`,
-    `距離 1,distance,10.0000,m,2,${p('B')}`,
-    `面積 1,area,80.0000,m2,1,${p('A')}`,
-    `面積 1,area,80.0000,m2,2,${p('B')}`,
-    `面積 1,area,80.0000,m2,3,${p('C')}`,
-    `面積 1,area,80.0000,m2,4,${p('D')}`,
+    `${POLY} 1,polyline,10.0000,m,1,${p('A')}`,
+    `${POLY} 1,polyline,10.0000,m,2,${p('B')}`,
+    `${AREA} 1,areaFree,80.0000,m2,1,${p('A')}`,
+    `${AREA} 1,areaFree,80.0000,m2,2,${p('B')}`,
+    `${AREA} 1,areaFree,80.0000,m2,3,${p('C')}`,
+    `${AREA} 1,areaFree,80.0000,m2,4,${p('D')}`,
   ]);
   await app.shot('csv');
 });
@@ -142,15 +147,15 @@ test('FT-4856 DXF に表示中の計測を種類ごとの画層の図形と文�
   expect([...Buffer.from(text, 'latin1')].every((b) => b < 0x80)).toBe(true);
   expect(text.startsWith('  0\r\nSECTION\r\n  2\r\nHEADER\r\n  9\r\n$ACADVER\r\n  1\r\nAC1009\r\n')).toBe(true);
   expect(text.endsWith('  0\r\nEOF\r\n')).toBe(true);
-  expect(text).toContain('  0\r\nLAYER\r\n  2\r\nSV_DISTANCE\r\n');
-  expect(text).toContain('  0\r\nLAYER\r\n  2\r\nSV_AREA\r\n');
-  expect(text).not.toContain('SV_HEIGHT');
+  expect(text).toContain('  0\r\nLAYER\r\n  2\r\nSV_POLYLINE\r\n');
+  expect(text).toContain('  0\r\nLAYER\r\n  2\r\nSV_AREA_FREE\r\n');
+  expect(text).not.toContain('SV_ORTHOGONAL');
   expect(text.match(/\r\nPOLYLINE\r\n/g)).toHaveLength(2);
   expect(text.match(/\r\nVERTEX\r\n/g)).toHaveLength(6);
   const a = site('A');
-  expect(text).toContain(`  8\r\nSV_DISTANCE\r\n 10\r\n${f6(a[0])}\r\n 20\r\n${f6(a[1])}\r\n 30\r\n${f6(a[2])}\r\n`);
-  expect(text).toContain('  1\r\n\\U+8DDD\\U+96E2 1 10.000 m\r\n');
-  expect(text).toContain('  1\r\n\\U+9762\\U+7A4D 1 80.00 m\\U+00B2\r\n');
+  expect(text).toContain(`  8\r\nSV_POLYLINE\r\n 10\r\n${f6(a[0])}\r\n 20\r\n${f6(a[1])}\r\n 30\r\n${f6(a[2])}\r\n`);
+  expect(text).toContain(`  1\r\n${dxfEscape(POLY)} 1 10.000 m\r\n`);
+  expect(text).toContain(`  1\r\n${dxfEscape(AREA)} 1 80.00 m\\U+00B2\r\n`);
 });
 
 test('FT-4857 PDF に 3D 表示の図と表示中の計測の表を書き出す', async () => {

@@ -543,24 +543,43 @@
     "empty": "計測がありません。",
     "full": "計測が上限(1,000 件)に達しています。",
     "kind": {
-      "point": "点",
-      "distance": "距離",
-      "height": "高さ",
+      "distanceFree": "距離(自由)",
+      "distanceHorizontal": "距離(横)",
+      "distanceVertical": "距離(縦)",
+      "areaFree": "多角形(自由)",
+      "areaHorizontal": "多角形(横)",
+      "areaVertical": "多角形(縦)",
+      "rectangleHorizontal": "長方形(横)",
+      "rectangleVertical": "長方形(縦)",
+      "orthogonal": "直交",
+      "circleHorizontal": "円形(横)",
+      "circleVertical": "円形(縦)",
+      "point": "ポイント",
+      "polyline": "ポリライン",
       "angle": "角度",
-      "area": "面積",
-      "circle": "円",
       "azimuth": "方位角",
-      "section": "断面"
+      "section": "断面",
+      "circle": "3 点の円"
     },
+    "kindKey": "{name}({key})",
     "guide": {
-      "point": "点: クリックで点を置く。Esc でやめる",
-      "distance": "距離: クリックで点を置き、ダブルクリックか Enter で終える。Backspace で 1 点戻す・Esc でやめる",
-      "height": "高さ: クリックで 2 点を置く。Esc でやめる",
+      "distanceFree": "距離(自由): 2 点をクリックで置くと終わる。Esc でやめる",
+      "distanceHorizontal": "距離(横): 1 点目の高さの水平面へ 2 点目を寄せて置く(青の点線が寄せた先)。Esc でやめる",
+      "distanceVertical": "距離(縦): 1 点目の真上・真下へ 2 点目を寄せて置く(青の点線が寄せた先)。Esc でやめる",
+      "areaFree": "多角形(自由): クリックで点を置き、始点のクリック・ダブルクリック・Enter で閉じる。Backspace で 1 点戻す・Esc でやめる",
+      "areaHorizontal": "多角形(横): 1 点目の高さの水平面へ点を寄せて置き、始点のクリック・ダブルクリック・Enter で閉じる。Backspace で 1 点戻す・Esc でやめる",
+      "areaVertical": "多角形(縦): 2 点で鉛直の面を決め、その面へ点を寄せて置き、始点のクリック・ダブルクリック・Enter で閉じる。Backspace で 1 点戻す・Esc でやめる",
+      "rectangleHorizontal": "長方形(横): 2 点で 1 辺を置き、3 点目で向かいの辺を決める(1 点目の高さの水平面)。Backspace で 1 点戻す・Esc でやめる",
+      "rectangleVertical": "長方形(縦): 2 点で 1 辺と鉛直の面を置き、3 点目で向かいの辺を決める。Backspace で 1 点戻す・Esc でやめる",
+      "orthogonal": "直交: 2 点を置くと、2 点の距離と鉛直・水平の成分が出る。Esc でやめる",
+      "circleHorizontal": "円形(横): 中心と円周の 1 点を置く(1 点目の高さの水平面)。Esc でやめる",
+      "circleVertical": "円形(縦): 中心と円周の 1 点を置く(2 点を通る鉛直の面)。Esc でやめる",
+      "point": "ポイント: クリックで点を置く。Esc でやめる",
+      "polyline": "ポリライン: クリックで点を置き、ダブルクリックか Enter で終える。Backspace で 1 点戻す・Esc でやめる",
       "angle": "角度: クリックで 3 点を置く(2 点目が角)。Backspace で 1 点戻す・Esc でやめる",
-      "area": "面積: クリックで点を置き、ダブルクリックか Enter で終える。Backspace で 1 点戻す・Esc でやめる",
-      "circle": "円: クリックで円の上の 3 点を置く。Backspace で 1 点戻す・Esc でやめる",
       "azimuth": "方位角: クリックで 2 点を置く(北はサイト座標の +Y)。Esc でやめる",
-      "section": "断面: クリックで線の 2 点を置く。Esc でやめる"
+      "section": "断面: クリックで線の 2 点を置く。Esc でやめる",
+      "circle": "3 点の円: クリックで円の上の 3 点を置く。Backspace で 1 点戻す・Esc でやめる"
     },
     "visible": "表示",
     "fit": "見る",
@@ -588,7 +607,11 @@
       "azimuth": "方位角",
       "lineLength": "線の水平の長さ",
       "width": "帯の幅",
-      "pointN": "{n} 点目"
+      "pointN": "{n} 点目",
+      "length": "長さ",
+      "sideA": "辺 1",
+      "sideB": "辺 2",
+      "circumference": "円周"
     },
     "reason": {
       "overlap": "点が重なっています",
@@ -601,7 +624,8 @@
       "height": "高さ {value}",
       "radius": "半径 {value}",
       "azimuth": "方位 {value}",
-      "section": "{name} 幅 {width}"
+      "section": "{name} 幅 {width}",
+      "horizontal": "水平 {value}"
     },
     "digits": {
       "title": "桁",

@@ -324,7 +324,7 @@ describe('CloudNavigator', () => {
         nameFor: () => 'n',
         newId: () => 'id',
       });
-      m.setMeasurements([{ id: 's', kind: 'distance', name: 's', visible: true, points: [[0, 10, 0], [2, 10, 0]], createdAt: 0 }], 's');
+      m.setMeasurements([{ id: 's', kind: 'polyline', name: 's', visible: true, points: [[0, 10, 0], [2, 10, 0]], createdAt: 0 }], 's');
       return m;
     };
     const press = (button: number, mods: { shift?: boolean; ctrl?: boolean; alt?: boolean } = {}): ClaimPress => ({ button, shift: mods.shift === true, ctrl: mods.ctrl === true, alt: mods.alt === true, pointerId: 1 });

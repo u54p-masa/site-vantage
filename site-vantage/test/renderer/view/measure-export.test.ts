@@ -31,14 +31,14 @@ const m = (kind: MeasureKind, points: MeasurePoint[], over: Partial<Measurement>
 });
 
 const point = m('point', [[1.5, -2.25, 3]], { name: '=cmd' });
-const distance = m('distance', [[0, 0, 0], [3, 4, 0], [3, 4, 12]], { name: 'a,"b"' });
-const height = m('height', [[0, 0, 0], [3, 4, -12]]);
-const area = m('area', [[0, 0, 0], [4, 0, 0], [4, 2, 0], [0, 2, 0]]);
+const distance = m('polyline', [[0, 0, 0], [3, 4, 0], [3, 4, 12]], { name: 'a,"b"' });
+const height = m('orthogonal', [[0, 0, 0], [3, 4, -12]]);
+const area = m('areaFree', [[0, 0, 0], [4, 0, 0], [4, 2, 0], [0, 2, 0]]);
 const circle = m('circle', [[1, 0, 0], [0, 1, 0], [-1, 0, 0]]);
 const angle = m('angle', [[0, 0, 0], [0, 0, 0], [1, 0, 0]]);
 const azimuth = m('azimuth', [[0, 0, 0], [1, 1, 0]]);
 const section = m('section', [[0, 0, 0], [10, 0, 0]]);
-const hidden = m('distance', [[0, 0, 0], [1, 0, 0]], { visible: false });
+const hidden = m('polyline', [[0, 0, 0], [1, 0, 0]], { visible: false });
 
 const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
@@ -61,15 +61,15 @@ describe('UT-8713 CSV は BOM・CRLF・見出しの後に計測の点ごとに 1
     expect(lines[0]).toBe(CSV_HEADER.join(','));
     expect(lines.slice(1)).toEqual([
       `'=cmd,point,,,1,1.5000,-2.2500,3.0000`,
-      `"a,""b""",distance,17.0000,m,1,0.0000,0.0000,0.0000`,
-      `"a,""b""",distance,17.0000,m,2,3.0000,4.0000,0.0000`,
-      `"a,""b""",distance,17.0000,m,3,3.0000,4.0000,12.0000`,
-      'height 1,height,12.0000,m,1,0.0000,0.0000,0.0000',
-      'height 1,height,12.0000,m,2,3.0000,4.0000,-12.0000',
-      'area 1,area,8.0000,m2,1,0.0000,0.0000,0.0000',
-      'area 1,area,8.0000,m2,2,4.0000,0.0000,0.0000',
-      'area 1,area,8.0000,m2,3,4.0000,2.0000,0.0000',
-      'area 1,area,8.0000,m2,4,0.0000,2.0000,0.0000',
+      `"a,""b""",polyline,17.0000,m,1,0.0000,0.0000,0.0000`,
+      `"a,""b""",polyline,17.0000,m,2,3.0000,4.0000,0.0000`,
+      `"a,""b""",polyline,17.0000,m,3,3.0000,4.0000,12.0000`,
+      'orthogonal 1,orthogonal,13.0000,m,1,0.0000,0.0000,0.0000',
+      'orthogonal 1,orthogonal,13.0000,m,2,3.0000,4.0000,-12.0000',
+      'areaFree 1,areaFree,8.0000,m2,1,0.0000,0.0000,0.0000',
+      'areaFree 1,areaFree,8.0000,m2,2,4.0000,0.0000,0.0000',
+      'areaFree 1,areaFree,8.0000,m2,3,4.0000,2.0000,0.0000',
+      'areaFree 1,areaFree,8.0000,m2,4,0.0000,2.0000,0.0000',
       'circle 1,circle,1.0000,m,1,1.0000,0.0000,0.0000',
       'circle 1,circle,1.0000,m,2,0.0000,1.0000,0.0000',
       'circle 1,circle,1.0000,m,3,-1.0000,0.0000,0.0000',
@@ -112,7 +112,7 @@ describe('UT-8714 DXF は R12 の ASCII で、種類ごとの画層に図形と�
     expect(p.slice(0, 5)).toEqual([['0', 'SECTION'], ['2', 'HEADER'], ['9', '$ACADVER'], ['1', 'AC1009'], ['0', 'ENDSEC']]);
     expect(p.at(-1)).toEqual(['0', 'EOF']);
     const layers = p.filter(([c, v], i) => c === '2' && p[i - 1]![1] === 'LAYER').map(([, v]) => v);
-    expect(layers).toEqual(['SV_DISTANCE', 'SV_AREA']);
+    expect(layers).toEqual(['SV_POLYLINE', 'SV_AREA_FREE']);
     expect(decode(bytes)).toContain('  0\r\nPOLYLINE\r\n');
   });
   it('種類ごとの図形', () => {
@@ -137,7 +137,7 @@ describe('UT-8714 DXF は R12 の ASCII で、種類ごとの画層に図形と�
     const pointAt = p.findIndex(([c, x]) => c === '0' && x === 'POINT');
     expect(p.slice(pointAt + 1, pointAt + 5)).toEqual([['8', 'SV_POINT'], ['10', '1.500000'], ['20', '-2.250000'], ['30', '3.000000']]);
     const lineAt = p.findIndex(([c, x]) => c === '0' && x === 'LINE');
-    expect(p.slice(lineAt + 1, lineAt + 8)).toEqual([['8', 'SV_HEIGHT'], ['10', '0.000000'], ['20', '0.000000'], ['30', '0.000000'], ['11', '3.000000'], ['21', '4.000000'], ['31', '-12.000000']]);
+    expect(p.slice(lineAt + 1, lineAt + 8)).toEqual([['8', 'SV_ORTHOGONAL'], ['10', '0.000000'], ['20', '0.000000'], ['30', '0.000000'], ['11', '3.000000'], ['21', '4.000000'], ['31', '-12.000000']]);
     const textAt = p.findIndex(([c, x]) => c === '0' && x === 'TEXT');
     expect(p.slice(textAt + 1, textAt + 7)).toEqual([['8', 'SV_POINT'], ['10', '1.500000'], ['20', '-2.250000'], ['30', '3.000000'], ['40', '0.100'], ['1', 'x']]);
   });
@@ -160,7 +160,7 @@ describe('UT-8715 PDF の表の行と、文字の主な値は表示の桁で丸�
     expect(dxfLabel(azimuth, D, t)).toBe('azimuth 1 45.0°');
     expect(measurePdfRows([point, distance], D, t)).toEqual([
       ['=cmd', 'measure.kind.point', '1.500, -2.250, 3.000', '1: 1.500, -2.250, 3.000'],
-      ['a,"b"', 'measure.kind.distance', '17.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, 0.000\n3: 3.000, 4.000, 12.000'],
+      ['a,"b"', 'measure.kind.polyline', '17.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, 0.000\n3: 3.000, 4.000, 12.000'],
     ]);
   });
 });

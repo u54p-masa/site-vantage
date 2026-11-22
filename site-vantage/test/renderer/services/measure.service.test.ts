@@ -9,7 +9,7 @@ import { flush } from './service-fakes.ts';
 
 type Api = Pick<SiteVantageBridge, 'measureList' | 'measurePut' | 'measureRemove'>;
 
-const m = (id: string, over: Partial<Measurement> = {}): Measurement => ({ id, kind: 'distance', name: id, visible: true, points: [[0, 0, 0], [1, 0, 0]], createdAt: 1, ...over });
+const m = (id: string, over: Partial<Measurement> = {}): Measurement => ({ id, kind: 'polyline', name: id, visible: true, points: [[0, 0, 0], [1, 0, 0]], createdAt: 1, ...over });
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
@@ -45,7 +45,7 @@ describe('MeasureService', () => {
     expect(h.api.measureList).toHaveBeenLastCalledWith(1);
     // b. 他の signal が変わっても読まない。
     h.s.select(null);
-    h.s.toggleTool('distance');
+    h.s.toggleTool('polyline');
     expect(h.api.measureList).toHaveBeenCalledTimes(1);
     // c. 1 を保留して 2 にし、1 → 2 の順に返す。
     const two = h.s.siteChanged(2);
@@ -169,11 +169,11 @@ describe('MeasureService', () => {
 
   it('UT-1170 既定の名前は作った時の言語の種類の名前と通し番号で、件数が上限なら種類を選べない', async () => {
     let lang = 'ja';
-    const h = harness({}, (k) => (lang === 'ja' ? ({ distance: '距離' } as Record<string, string>)[k]! : 'Distance'));
+    const h = harness({}, (k) => (lang === 'ja' ? ({ polyline: '距離' } as Record<string, string>)[k]! : 'Distance'));
     await h.s.siteChanged(1);
-    const a = h.s.nameFor('distance');
+    const a = h.s.nameFor('polyline');
     h.s.add(m('a', { name: a }));
-    const b = h.s.nameFor('distance');
+    const b = h.s.nameFor('polyline');
     h.s.add(m('b', { name: b }));
     expect(a).toMatch(/^距離/);
     expect(b).toMatch(/^距離/);
@@ -181,8 +181,8 @@ describe('MeasureService', () => {
     lang = 'en';
     expect(h.s.measurements().map((x) => x.name)).toEqual([a, b]);
     // 削除しても番号を詰めない(今ある番号の最大 + 1)。
-    expect(defaultName([m('a', { name: '距離 1' }), m('c', { name: '距離 5' })], 'distance', '距離')).toBe('距離 6');
-    expect(defaultName([m('a', { name: '距離 1', kind: 'area' })], 'distance', '距離')).toBe('距離 1');
+    expect(defaultName([m('a', { name: '距離 1' }), m('c', { name: '距離 5' })], 'polyline', '距離')).toBe('距離 6');
+    expect(defaultName([m('a', { name: '距離 1', kind: 'areaFree' })], 'polyline', '距離')).toBe('距離 1');
     // b. 999 件で選べ、1,000 件で選べない。
     const many = (n: number) => Array.from({ length: n }, (_, i) => m(`m${i}`));
     const h2 = harness({ measureList: async () => ok({ measurements: many(999), loadFailed: false }) });
@@ -229,5 +229,23 @@ describe('MeasureService', () => {
     expect(h.s.sectionRequest().measurement).toBeNull();
     h.s.fit('d');
     expect(h.s.fitRequest()?.measurement.id).toBe('d');
+  });
+
+  it('UT-8961 数字のキーの選びは選んでいる種類でも外さず、上限とサイトを開いていない間は選ばない', async () => {
+    const h = harness();
+    h.s.selectTool('point');
+    expect(h.s.tool()).toBeNull();
+    await h.s.siteChanged(1);
+    h.s.selectTool('distanceFree');
+    expect(h.s.tool()).toBe('distanceFree');
+    h.s.selectTool('distanceFree');
+    expect(h.s.tool()).toBe('distanceFree');
+    h.s.selectTool('polyline');
+    expect(h.s.tool()).toBe('polyline');
+    const many = Array.from({ length: 1000 }, (_, i) => m(`m${i}`));
+    const full = harness({ measureList: async () => ok({ measurements: many, loadFailed: false }) });
+    await full.s.siteChanged(1);
+    full.s.selectTool('point');
+    expect(full.s.tool()).toBeNull();
   });
 });

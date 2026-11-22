@@ -18,7 +18,7 @@ flow: spec-first
 
 方針(2026-11-15 ユーザー決定): 計測は **IVION がサポートするものをすべてサポートし、操作は IVION とほぼ同じにする**。IVION に無い site-vantage 独自の種類(角度・方位角・断面・3 点の円)は**残して IVION の種類の後ろに並べる**(キーは割り当てない)。パノラマ表示・2D マップでの計測、書き出し(CSV・DXF・PDF)、ヤード・ポンド法も範囲に入れる。IVION の文書に書かれていない細部(スナップ・直交の表示・水平/鉛直の射影・円の値)は、**設計の前に実機の IVION(mmview2 の試験環境)で操作して確かめる**。
 
-前提: [20261115-site-vantage-measure-ivion-tools](../todo/20261115-site-vantage-measure-ivion-tools.md)。
+前提: [20261115-site-vantage-measure-ivion-tools](../done/20261115-site-vantage-measure-ivion-tools.md)。
 
 - 今は REQ-86 で書き出しを範囲外としている。IVION は PDF・CSV・DXF と共有リンクで出せる。共有リンク・権限はオフラインでは当てはまらないので外す。
 - CSV・DXF・PDF の中身と様式は、実機の IVION で書き出したものに合わせる(項目・単位・座標系)。PDF のレイアウトは壁打ちで決める。

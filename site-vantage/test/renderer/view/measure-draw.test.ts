@@ -29,14 +29,14 @@ const finite = (items: DrawItem[]) => JSON.stringify(items).match(/null|NaN|Infi
 
 describe('drawList', () => {
   it('UT-1120 線分は近平面で切ってから写す', () => {
-    const a = draw({ measurements: [m('distance', [[-1, 10, 0], [1, 10, 0]])] });
+    const a = draw({ measurements: [m('polyline', [[-1, 10, 0], [1, 10, 0]])] });
     near(paths(a)[0]!.points, [[90, 100], [110, 100]]);
-    const b = draw({ measurements: [m('distance', [[1, 10, 0], [1, -10, 0]])] });
+    const b = draw({ measurements: [m('polyline', [[1, 10, 0], [1, -10, 0]])] });
     near(paths(b)[0]!.points, [[110, 100], [1100, 100]]);
     expect(markers(b).map((x) => x.index)).toEqual([0]);
     // 区間の中点(y 0)と最後の点はカメラの後ろなのでラベルを出さない。
     expect(labels(b)).toEqual([]);
-    const c = draw({ measurements: [m('distance', [[0, -5, 0], [1, -5, 0]])] });
+    const c = draw({ measurements: [m('polyline', [[0, -5, 0], [1, -5, 0]])] });
     expect(paths(c)).toEqual([]);
     expect(markers(c)).toEqual([]);
     expect(labels(c)).toEqual([]);
@@ -44,12 +44,12 @@ describe('drawList', () => {
 
   it('UT-1121 多角形は近平面で切り、画面の外の要素も書く', () => {
     const fillOf = (items: DrawItem[]) => items.find((i): i is Extract<DrawItem, { type: 'fill' }> => i.type === 'fill');
-    near(fillOf(draw({ measurements: [m('area', [[-1, 10, -1], [1, 10, -1], [1, 10, 1], [-1, 10, 1]])] }))!.points, [[90, 110], [110, 110], [110, 90], [90, 90]]);
-    const b = fillOf(draw({ measurements: [m('area', [[-1, 10, 0], [1, 10, 0], [1, -10, 0], [-1, -10, 0]])] }))!;
+    near(fillOf(draw({ measurements: [m('areaFree', [[-1, 10, -1], [1, 10, -1], [1, 10, 1], [-1, 10, 1]])] }))!.points, [[90, 110], [110, 110], [110, 90], [90, 90]]);
+    const b = fillOf(draw({ measurements: [m('areaFree', [[-1, 10, 0], [1, 10, 0], [1, -10, 0], [-1, -10, 0]])] }))!;
     expect(b.points).toHaveLength(4);
     // 近平面(y 0.1)の像は x が ±1000 px 先。y が 0.1 未満の頂点は無い。
     expect(b.points.map((p) => Math.round(p[0]))).toEqual([90, 110, 1100, -900]);
-    const c = draw({ measurements: [m('area', [[50, 10, 0], [52, 10, 0], [52, 10, 2]])] });
+    const c = draw({ measurements: [m('areaFree', [[50, 10, 0], [52, 10, 0], [52, 10, 2]])] });
     near(fillOf(c)!.points, [[600, 100], [620, 100], [620, 80]]);
   });
 
@@ -64,7 +64,7 @@ describe('drawList', () => {
     const c = draw({ measurements: [m('azimuth', [[0, 10, 0], [3, 14, 0]])] });
     expect(paths(c)).toHaveLength(3);
     expect(paths(c).some((p) => p.points.length === 33)).toBe(true);
-    const d = paths(draw({ measurements: [m('height', [[0, 10, 0], [1, 12, 3]])] }));
+    const d = paths(draw({ measurements: [m('orthogonal', [[0, 10, 0], [1, 12, 3]])] }));
     near(d[0]!.points, [[100, 100], [100, 70]]);
     near(d[1]!.points, [[100, 70], [100 + 100 / 12, 75]]);
     expect([d[2]!.dash, d[2]!.thin]).toEqual([true, true]);
@@ -80,27 +80,31 @@ describe('drawList', () => {
 
   it('UT-1123 ラベルの位置と文字(桁・理由・表示の切)', () => {
     const at = (items: DrawItem[]) => labels(items).map((l) => [Math.round(l.x * 1000) / 1000, Math.round(l.y * 1000) / 1000, l.text]);
-    expect(at(draw({ measurements: [m('distance', [[-1, 10, 0], [1, 10, 0], [1, 10, 2]])] }))).toEqual([
+    expect(at(draw({ measurements: [m('polyline', [[-1, 10, 0], [1, 10, 0], [1, 10, 2]])] }))).toEqual([
       [100, 100, '2.00 m'],
       [110, 90, '2.00 m'],
       [110, 80, '計 4.00 m'],
     ]);
-    expect(at(draw({ measurements: [m('height', [[0, 10, 0], [1, 10, 3]])] }))).toEqual([[100, 85, '高さ 3.00 m']]);
+    expect(at(draw({ measurements: [m('orthogonal', [[0, 10, 0], [1, 10, 3]])] }))).toEqual([
+      [100, 85, '高さ 3.00 m'],
+      [105, 70, '水平 1.00 m'],
+      [105, 85, '3.16 m'],
+    ]);
     expect(at(draw({ measurements: [m('angle', [[1, 10, 0], [0, 10, 0], [0, 10, 1]])] }))).toEqual([[100, 100, '90°']]);
-    expect(at(draw({ measurements: [m('area', [[0, 10, 0], [2, 10, 0], [2, 10, 2], [0, 10, 2]])] }))).toEqual([[110, 90, '4.0 m²']]);
+    expect(at(draw({ measurements: [m('areaFree', [[0, 10, 0], [2, 10, 0], [2, 10, 2], [0, 10, 2]])] }))).toEqual([[110, 90, '4.0 m²']]);
     expect(at(draw({ measurements: [m('circle', [[1, 10, 0], [0, 10, 1], [-1, 10, 0]])] }))).toEqual([[100, 100, '半径 1.00 m']]);
     expect(at(draw({ measurements: [m('azimuth', [[0, 10, 0], [1, 10, 0]])] }))).toEqual([[100, 100, '方位 90°']]);
     expect(at(draw({ measurements: [m('point', [[0, 10, 0]])] }))).toEqual([[100, 100, '0.00, 10.00, 0.00']]);
     expect(labels(draw({ measurements: [m('point', [[0, 10, 0]])] }))[0]!.anchor).toBe('above');
     expect(at(draw({ measurements: [m('section', [[-1, 10, 0], [1, 10, 2]], { name: '断面 1' })] }))).toEqual([[100, 90, '断面 1 幅 0.40 m']]);
     expect(at(draw({ measurements: [m('circle', [[1, 10, 0], [2, 10, 0], [3, 10, 0]])] }))[0]![2]).toBe('3 点が一直線に並んでいます');
-    expect(draw({ measurements: [m('distance', [[0, 10, 0], [1, 10, 0]], { visible: false })] })).toEqual([]);
+    expect(draw({ measurements: [m('polyline', [[0, 10, 0], [1, 10, 0]], { visible: false })] })).toEqual([]);
   });
 
   it('UT-1124 選んだ計測・置いている計測・候補の描き分け', () => {
-    const a = m('distance', [[0, 10, 0], [1, 10, 0]], { id: 'a' });
-    const b = m('distance', [[0, 10, 1], [1, 10, 1]], { id: 'b' });
-    const placing = m('distance', [[-1, 10, 0]], { id: 'p' });
+    const a = m('polyline', [[0, 10, 0], [1, 10, 0]], { id: 'a' });
+    const b = m('polyline', [[0, 10, 1], [1, 10, 1]], { id: 'b' });
+    const placing = m('polyline', [[-1, 10, 0]], { id: 'p' });
     const items = draw({ measurements: [a, b], selectedId: 'b', placing, candidate: [-2, 10, 0] });
     const ms = markers(items);
     expect(ms.filter((x) => x.id === 'b').every((x) => x.color === 'selected' && x.size === 10)).toBe(true);
@@ -117,12 +121,12 @@ describe('drawList', () => {
   });
 
   it('UT-W704 drawList の切り取りの分岐(片方の端が近平面上・全頂点が後ろ・頂点が 1 つだけ前)', () => {
-    const a = draw({ measurements: [m('distance', [[1, 0.1, 0], [1, 10, 0]])] });
+    const a = draw({ measurements: [m('polyline', [[1, 0.1, 0], [1, 10, 0]])] });
     expect(paths(a)).toHaveLength(1);
     expect(finite(a)).toBe(true);
-    const b = draw({ measurements: [m('area', [[0, -1, 0], [1, -1, 0], [1, -2, 0]])] });
+    const b = draw({ measurements: [m('areaFree', [[0, -1, 0], [1, -1, 0], [1, -2, 0]])] });
     expect(b).toEqual([]);
-    const c = draw({ measurements: [m('area', [[0, 10, 0], [1, -1, 0], [-1, -1, 0]])] });
+    const c = draw({ measurements: [m('areaFree', [[0, 10, 0], [1, -1, 0], [-1, -1, 0]])] });
     const fill = c.find((i) => i.type === 'fill');
     expect(fill).toBeDefined();
     expect(fill!.type === 'fill' && fill!.points.length).toBe(3);

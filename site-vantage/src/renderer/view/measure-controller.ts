@@ -4,6 +4,7 @@ import { MEASURE_LIMITS, type MeasureKind, type MeasurePoint, type Measurement }
 import type { Vec3 } from '../../shared/node-box.ts';
 import { type ClaimPress, type PointerClaim, isPlainLeft } from './cloud-navigator.ts';
 import { type DrawCamera, type DrawItem, type LabelFormatter, drawList, projectPoint } from './measure-draw.ts';
+import { constrainPoint } from './measure-plane.ts';
 import { SECTION_STEP_POINTS, SectionScan, type SectionResult } from './measure-section.ts';
 import { HANDLE_HIT_PX, IDLE, type ToolCommand, type ToolEvent, type ToolMode, type ToolState, lookDelayPx, step } from './measure-tool.ts';
 import { type DrawnNode, PICK_RADIUS_PX, type PickHit, type Pickable, pickNearest } from './pick.ts';
@@ -84,6 +85,8 @@ export class MeasureController implements PointerClaim {
   #hover: readonly [number, number] | null = null;
   #hoverDirty = false;
   #candidate: MeasurePoint | null = null;
+  /** 面へ寄せる前に拾った点(寄せた点と違うときだけ。青の点線)。 */
+  #guide: MeasurePoint | null = null;
   /** 印の上にいる(カーソルの形)。 */
   #overHandle = false;
   #cursor = '';
@@ -148,7 +151,7 @@ export class MeasureController implements PointerClaim {
     this.#state = r.state;
     for (const c of r.commands) this.#command(c);
     if (before.kind !== r.state.kind || (before.mode === 'idle') !== (r.state.mode === 'idle')) this.#deps.events.tool(r.state.mode === 'idle' ? null : r.state.kind);
-    if (r.state.mode === 'idle' || r.state.mode === 'dragging') this.#candidate = null;
+    if (r.state.mode === 'idle' || r.state.mode === 'dragging') this.#setCandidate(null);
     this.#hoverDirty = true;
     this.#updateCursor();
     this.#deps.frames.requestRender();
@@ -188,6 +191,25 @@ export class MeasureController implements PointerClaim {
     const d = s.drag;
     if (d.back.mode === 'placing') return { list: this.#list, placing: d.measurement };
     return { list: this.#list.map((m) => (m.id === d.measurement.id ? d.measurement : m)), placing: s.placing };
+  }
+
+  /** 候補を置く: 置いている計測があれば次の点として面へ寄せ、寄せた点と拾った点が違えば青の点線の起点を控える。 */
+  #setCandidate(raw: MeasurePoint | null): void {
+    const placing = this.#state.mode === 'placing' ? this.#state.placing : null;
+    const q = raw === null || placing === null ? raw : constrainPoint(placing.kind, placing.points, placing.points.length, raw);
+    this.#candidate = q;
+    this.#guide = raw !== null && q !== null && q !== raw && Math.hypot(q[0] - raw[0], q[1] - raw[1], q[2] - raw[2]) > 1e-9 ? raw : null;
+  }
+
+  /** px が置いている計測の始点の印(8 px の中)の上か(多角形を閉じる)。 */
+  #onFirst(x: number, y: number): boolean {
+    const s = this.#state;
+    const placing = s.mode === 'placing' ? s.placing : s.mode === 'dragging' && s.drag.back.mode === 'placing' ? s.drag.back.placing : null;
+    const first = placing?.points[0];
+    const cam = this.#deps.camera();
+    if (first === undefined || cam === null) return false;
+    const q = projectPoint(cam, first);
+    return q !== null && Math.hypot(q.x - x, q.y - y) <= HANDLE_HIT_PX * (1 + 1e-9);
   }
 
   /** 指定した px のピック。カメラが無ければ null。 */
@@ -274,7 +296,7 @@ export class MeasureController implements PointerClaim {
       this.#apply({ type: 'up' });
       return;
     }
-    this.#apply({ type: 'up', click: { x, y, time, hit: this.pickAt(x, y)?.point ?? null, label: null, fresh: { id: this.#deps.newId(), name: this.#deps.nameFor(back.kind) } } });
+    this.#apply({ type: 'up', click: { x, y, time, hit: this.pickAt(x, y)?.point ?? null, label: null, fresh: { id: this.#deps.newId(), name: this.#deps.nameFor(back.kind) }, onFirst: this.#onFirst(x, y) } });
   }
 
   cancel(): void {
@@ -290,7 +312,7 @@ export class MeasureController implements PointerClaim {
       this.#updateCursor();
     }
     const hadCandidate = this.#candidate !== null;
-    if (this.#hover === null) this.#candidate = null;
+    if (this.#hover === null) this.#setCandidate(null);
     // 候補の輪を求める状態(道具を選んでいる・取っ手の上)か、出している輪を消すときだけ描き直す。他のホバーで点群ごと描き直さない(詳細設計 §21.4.14)。
     const mode = this.#state.mode;
     if (mode === 'armed' || mode === 'placing' || over || hadCandidate) this.#deps.frames.requestRender();
@@ -306,7 +328,7 @@ export class MeasureController implements PointerClaim {
     if (label !== null && this.#deps.events.labelClick?.(label) === true) return;
     const kind = s.kind;
     const fresh = armed && kind !== null ? { id: this.#deps.newId(), name: this.#deps.nameFor(kind) } : { id: '', name: '' };
-    this.#apply({ type: 'click', x, y, time, hit, label, fresh });
+    this.#apply({ type: 'click', x, y, time, hit, label, fresh, onFirst: armed && this.#onFirst(x, y) });
   }
 
   key(code: string): boolean {
@@ -325,13 +347,13 @@ export class MeasureController implements PointerClaim {
     const mode = this.#state.mode;
     if (this.#deps.moving()) {
       // 視点が動いている間は輪を消し、止まったら求め直す。
-      this.#candidate = null;
+      this.#setCandidate(null);
       this.#hoverDirty = true;
     } else if (this.#hoverDirty) {
       this.#hoverDirty = false;
       const h = this.#hover;
       const wants = mode === 'armed' || mode === 'placing' || (mode === 'idle' && this.#overHandle);
-      this.#candidate = h !== null && wants ? (this.pickAt(h[0], h[1])?.point ?? null) : null;
+      this.#setCandidate(h !== null && wants ? (this.pickAt(h[0], h[1])?.point ?? null) : null);
     }
     this.#checkStale();
     if (cam === null) {
@@ -339,7 +361,7 @@ export class MeasureController implements PointerClaim {
       return;
     }
     const { list, placing } = this.#shown();
-    this.#deps.writer.render(drawList({ measurements: list, selectedId: this.#selectedId, placing, candidate: this.#candidate, camera: cam, labels: this.#labels }));
+    this.#deps.writer.render(drawList({ measurements: list, selectedId: this.#selectedId, placing, candidate: this.#candidate, guide: this.#guide, camera: cam, labels: this.#labels }));
   }
 
   // ---- 断面 ----

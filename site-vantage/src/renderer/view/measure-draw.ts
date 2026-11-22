@@ -1,7 +1,8 @@
 // 計測の描画の列(詳細設計 §13.8、形の種類は機能設計 §12.8)。計測の列とカメラから、画面の px の線・面・印・ラベルを作る純関数。
 // 写像はピックと同じ視線の行列で倍精度に行い、線分は同次座標で近平面に切ってから写し、多角形は近平面で切る(Sutherland–Hodgman の 1 面)。
-import { type MeasurePoint, type Measurement, pointCountRange } from '../../shared/measure.ts';
+import { type MeasurePoint, type Measurement, pointCountRange, shapeOf } from '../../shared/measure.ts';
 import { type MeasureValues, measureValues } from './measure-math.ts';
+import { discAxes, rectCorners } from './measure-plane.ts';
 import type { Matrix16 } from './pick.ts';
 
 /** 円の折れ線の分割数と、円弧の分割数(詳細設計 §13.8)。 */
@@ -22,7 +23,8 @@ export interface DrawCamera {
   readonly near: number;
 }
 
-export type DrawColor = 'normal' | 'selected';
+/** guide は水平・鉛直の種類で拾った点から面へ寄せた点への青の点線(機能設計 §12.8)。 */
+export type DrawColor = 'normal' | 'selected' | 'guide';
 export type Px = readonly [number, number];
 
 export type DrawItem =
@@ -40,6 +42,8 @@ export interface LabelFormatter {
   segment(length: number): string;
   /** 距離の合計(最後の点)。 */
   total(length: number): string;
+  /** 直交の鉛直の辺(height)と水平の辺(horizontal)の長さ。無ければ segment で書く。 */
+  leg?(leg: 'height' | 'horizontal', length: number): string;
 }
 
 export interface DrawInput {
@@ -47,8 +51,10 @@ export interface DrawInput {
   readonly selectedId: string | null;
   /** 置いている途中の計測。 */
   readonly placing: Measurement | null;
-  /** ホバーの候補の点。 */
+  /** ホバーの候補の点(水平・鉛直の種類では面へ寄せた点)。 */
   readonly candidate: MeasurePoint | null;
+  /** 寄せる前に拾った点(寄せた点と違うときだけ。候補への青の点線を描く)。 */
+  readonly guide?: MeasurePoint | null;
   readonly camera: DrawCamera;
   readonly labels: LabelFormatter;
 }
@@ -157,6 +163,16 @@ export function arcPoints(c: V, u: V, v: V, r: number, segments = ARC_SEGMENTS):
   return out;
 }
 
+/** 中心 c と面の 2 軸(単位)で、半径 r の円の 3D の折れ線。 */
+export function ringPoints(c: V, e1: V, e2: V, r: number, segments = CIRCLE_SEGMENTS): V[] {
+  const out: V[] = [];
+  for (let i = 0; i < segments; i++) {
+    const t = (2 * Math.PI * i) / segments;
+    out.push(add(c, add(scale(e1, r * Math.cos(t)), scale(e2, r * Math.sin(t)))));
+  }
+  return out;
+}
+
 /** 3 点を通る円の 3D の折れ線。 */
 export function circlePoints(center: V, p1: V, p2: V, p3: V, segments = CIRCLE_SEGMENTS): V[] {
   const n = cross(sub(p1, p3), sub(p2, p3));
@@ -189,23 +205,34 @@ function shapes(m: Measurement, f: LabelFormatter, complete: boolean): Shapes {
   let center: V | null = null;
   const values = complete ? measureValues(m) : null;
   const line = (points: readonly V[], o: { closed?: boolean; dash?: boolean; thin?: boolean } = {}): void => void lines.push({ points, closed: o.closed === true, dash: o.dash === true, thin: o.thin === true });
-  switch (m.kind) {
+  switch (shapeOf(m.kind)) {
     case 'point':
       if (values !== null) labels.push({ at: p[0]!, text: f.main(m, values), anchor: 'above' });
       break;
     case 'distance':
+      // 2 点の距離(自由・水平・鉛直): 線と中点の主な値。
+      if (p.length >= 2) line(p.slice(0, 2));
+      if (values !== null && p.length >= 2) labels.push({ at: mid(p[0]!, p[1]!), text: f.main(m, values), anchor: 'center' });
+      break;
+    case 'polyline':
       if (p.length >= 2) line(p);
       for (let i = 0; i + 1 < p.length; i++) labels.push({ at: mid(p[i]!, p[i + 1]!), text: f.segment(len(sub(p[i + 1]!, p[i]!))), anchor: 'center' });
       if (values !== null && values.kind === 'distance') labels.push({ at: p[p.length - 1]!, text: f.total(values.total), anchor: 'above' });
       break;
-    case 'height': {
+    case 'orthogonal': {
+      // 直交: 低い点から高い点の高さまでの鉛直の辺と、そこから高い点への水平の辺、2 点を結ぶ細い破線。ラベルは 3 本の辺の中点。
       if (p.length < 2) break;
       const [lo, hi] = p[0]![2] <= p[1]![2] ? [p[0]!, p[1]!] : [p[1]!, p[0]!];
       const corner: V = [lo[0], lo[1], hi[2]];
       line([lo, corner]);
       line([corner, hi]);
       line([lo, hi], { dash: true, thin: true });
-      if (values !== null) labels.push({ at: mid(lo, corner), text: f.main(m, values), anchor: 'center' });
+      if (values !== null && values.kind === 'orthogonal') {
+        const leg = (k: 'height' | 'horizontal', v: number): string => (f.leg === undefined ? f.segment(v) : f.leg(k, v));
+        labels.push({ at: mid(lo, corner), text: leg('height', Math.abs(values.dz)), anchor: 'center' });
+        labels.push({ at: mid(corner, hi), text: leg('horizontal', values.horizontal), anchor: 'center' });
+        labels.push({ at: mid(lo, hi), text: f.main(m, values), anchor: 'center' });
+      }
       break;
     }
     case 'angle': {
@@ -228,6 +255,28 @@ function shapes(m: Measurement, f: LabelFormatter, complete: boolean): Shapes {
       }
       if (values !== null) labels.push({ at: centroid(p), text: f.main(m, values), anchor: 'center' });
       break;
+    case 'rectangle': {
+      // 矩形: 1 辺(2 点)を置いた後、3 点目で向かいの辺を決める。辺の長さを 2 辺の中点に、面積を中心に出す。
+      if (p.length === 2) line(p);
+      if (p.length >= 3) {
+        const c = rectCorners(p[0]!, p[1]!, p[2]!) as V[];
+        line(c, { closed: true });
+        fill = [...c];
+        labels.push({ at: mid(c[0]!, c[1]!), text: f.segment(len(sub(c[1]!, c[0]!))), anchor: 'center' });
+        labels.push({ at: mid(c[1]!, c[2]!), text: f.segment(len(sub(c[2]!, c[1]!))), anchor: 'center' });
+        if (values !== null) labels.push({ at: centroid(c), text: f.main(m, values), anchor: 'center' });
+      }
+      break;
+    }
+    case 'disc': {
+      // 中心と円周の 1 点の円: 半径の細い破線と円、中心(1 点目)に主な値。
+      if (p.length < 2) break;
+      line(p.slice(0, 2), { dash: true, thin: true });
+      const axes = discAxes(m.kind, p[0]!, p[1]!);
+      if (axes !== null) line(ringPoints(p[0]!, axes.e1, axes.e2, axes.radius), { closed: true });
+      if (values !== null) labels.push({ at: p[0]!, text: f.main(m, values), anchor: 'center' });
+      break;
+    }
     case 'circle': {
       if (p.length >= 2) line(p.slice(0, 2), { dash: true, thin: true });
       if (values !== null && values.kind === 'circle' && values.center !== null) {
@@ -279,6 +328,24 @@ function shapes(m: Measurement, f: LabelFormatter, complete: boolean): Shapes {
   return { lines, fill, labels, center };
 }
 
+/**
+ * 置いている途中の仮の線(機能設計 §12.8): 最後の点から候補への破線。多角形は 2 点目からは候補から始点への細い破線も、矩形は 2 点を置いた後に候補で決まる矩形、
+ * 中心と円周の 1 点の円は中心を置いた後に候補を通る円を描く。
+ */
+function previewLines(placing: Measurement, candidate: MeasurePoint): { readonly points: readonly V[]; readonly closed: boolean; readonly thin: boolean }[] {
+  const p = placing.points as readonly V[];
+  const last = p[p.length - 1]!;
+  const shape = shapeOf(placing.kind);
+  if (shape === 'rectangle' && p.length === 2) return [{ points: rectCorners(p[0]!, p[1]!, candidate) as V[], closed: true, thin: false }];
+  if (shape === 'disc' && p.length === 1) {
+    const axes = discAxes(placing.kind, p[0]!, candidate);
+    return axes === null ? [{ points: [last, candidate], closed: false, thin: false }] : [{ points: ringPoints(p[0]!, axes.e1, axes.e2, axes.radius), closed: true, thin: false }];
+  }
+  const out = [{ points: [last, candidate as V], closed: false, thin: false }];
+  if (shape === 'area' && p.length >= 2) out.push({ points: [candidate as V, p[0]!], closed: false, thin: true });
+  return out;
+}
+
 /** 計測ごとの描画の列(詳細設計 §13.8)。選んだ計測は最後に描いて上に出す。 */
 export function drawList(input: DrawInput): DrawItem[] {
   const cam = input.camera;
@@ -316,10 +383,17 @@ export function drawList(input: DrawInput): DrawItem[] {
     });
   }
   const placing = input.placing;
-  if (placing !== null && input.candidate !== null && placing.points.length > 0) {
-    const last = placing.points[placing.points.length - 1]!;
-    const { runs } = polylinePx(cam, [last, input.candidate], false);
-    runs.forEach((run, ri) => items.push({ type: 'path', key: `preview:${ri}`, id: placing.id, points: run, closed: false, color: 'normal', dash: true, thin: false }));
+  const candidate = input.candidate;
+  if (placing !== null && candidate !== null && placing.points.length > 0) {
+    let ri = 0;
+    for (const l of previewLines(placing, candidate)) {
+      const { runs, whole } = polylinePx(cam, l.points, l.closed);
+      for (const run of runs) if (run.length >= 2) items.push({ type: 'path', key: `preview:${ri++}`, id: placing.id, points: run, closed: whole, color: 'normal', dash: true, thin: l.thin });
+    }
+  }
+  if (candidate !== null && input.guide !== undefined && input.guide !== null) {
+    const { runs } = polylinePx(cam, [input.guide, candidate], false);
+    runs.forEach((run, ri) => items.push({ type: 'path', key: `guide:${ri}`, id: placing?.id ?? '', points: run, closed: false, color: 'guide', dash: true, thin: true }));
   }
   if (input.candidate !== null) {
     const c = projectPoint(cam, input.candidate);

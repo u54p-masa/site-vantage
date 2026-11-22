@@ -771,19 +771,19 @@ describe('持ち手の列(詳細設計 §13.9.2)', () => {
     h.c.setDatasets([0, 1]);
     h.c.addPrepared(0, h.prepared(0, 8));
     const m = h.c.measure!;
-    m.setTool('distance');
+    m.setTool('polyline');
     h.c.setHidden(new Set());
     expect(m.state.mode).toBe('armed');
     h.c.setHidden(new Set([1]));
     expect(m.state.mode).toBe('idle');
-    m.setTool('distance');
+    m.setTool('polyline');
     h.c.setInputEnabled(false);
     expect(m.state.mode).toBe('idle');
     h.c.setInputEnabled(true);
-    m.setTool('area');
+    m.setTool('areaFree');
     h.c.setDatasets([0]);
     expect(m.state.mode).toBe('idle');
-    expect(tool).toEqual(['distance', null, 'distance', null, 'area', null]);
+    expect(tool).toEqual(['polyline', null, 'polyline', null, 'areaFree', null]);
     h.c.addPrepared(0, h.prepared(0, 8));
     const before = h.c.navigator.camera!;
     h.c.fitPoints([[100, 100, 0]]);
@@ -1070,7 +1070,7 @@ describe('機能の間の入力の取り合いと表示の範囲(詳細設計 §
     const h = measured();
     h.c.setPoiState(null, 1);
     expect(h.canvas.style.cursor).toBe('');
-    h.c.measure!.setTool('distance');
+    h.c.measure!.setTool('polyline');
     expect(h.canvas.style.cursor).toBe('');
     h.c.setCrop(cropBoxFromBounds({ min: [0, 0, 0], max: [8, 8, 8] }));
     // 面の丸はギズモ(設定 cropGizmo)を入れている間だけ出す(詳細設計 §10.14.4)。
@@ -2381,11 +2381,11 @@ describe('UT-8854 パノラマの表示へ入っても計測の道具と置い�
     let at: readonly [number, number, number] = [1, 1, 1];
     vi.spyOn(h.c.cloudPickable, 'pick').mockImplementation(() => ({ point: at, depth: 3, source: 'cloud' }));
     // a
-    m.setTool('distance');
+    m.setTool('polyline');
     h.events.tool.mockClear();
     h.c.setPanoMode(true);
     expect(m.snapshot().mode).toBe('armed');
-    expect(m.snapshot().kind).toBe('distance');
+    expect(m.snapshot().kind).toBe('polyline');
     expect(m.active).toBe(true);
     expect(h.events.tool).not.toHaveBeenCalled();
     h.c.setPanoMode(false);

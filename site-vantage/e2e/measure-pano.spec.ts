@@ -103,7 +103,7 @@ test('FT-4905 パノラマの表示で点群の無い写真の床に距離を置
   const a = await openAtPano1('ft-4905');
   // −x の下を向く(点群は x ≥ 6 だけなので、見ている床に点群は無い)。
   await enterPano(a, 180, -30);
-  await pickTool(a, 'distance');
+  await pickTool(a, 'polyline');
   const f1 = siteAt(1, 3.5, 0);
   const f2 = siteAt(1, 5, 0);
   await clickAt(a, f1);
@@ -112,7 +112,7 @@ test('FT-4905 パノラマの表示で点群の無い写真の床に距離を置
   await expect.poll(async () => (await measureProbe(a)).items.length, { message: '計測ができない' }).toBe(1);
   let m = (await measureProbe(a)).items[0]!;
   console.log(`FT-4905: points=${JSON.stringify(m.points)} value=${JSON.stringify(m.value)}`);
-  expect(m.kind).toBe('distance');
+  expect(m.kind).toBe('polyline');
   expect(dist(m.points[0]!, f1), '1 点目が床の点から離れる').toBeLessThan(0.1);
   expect(dist(m.points[1]!, f2), '2 点目が床の点から離れる').toBeLessThan(0.1);
   expect((await panoProbe(a)).kind).toBe('pano');
@@ -146,12 +146,12 @@ test('FT-4905 パノラマの表示で点群の無い写真の床に距離を置
   await a.shot('cloud-distance');
 });
 
-test('FT-4906 パノラマの表示で道具を選んでいる間は印のクリックで移らず点が置かれ、ダブルクリックで終わり、Escape は計測をやめる・道具を外す・点群へ戻るの順', async () => {
+test('FT-4906 パノラマの表示で道具を選んでいる間は印のクリックで移らず点が置かれ、ダブルクリックで終わり、Escape は計測をやめて道具を外す・点群へ戻るの順', async () => {
   test.setTimeout(6 * 60_000);
   const a = await openAtPano1('ft-4906');
   // +x の下を向き、パノラマ 2 の印を見る。
   await enterPano(a, 0, -30);
-  await pickTool(a, 'distance');
+  await pickTool(a, 'polyline');
   const view = (await a.testId('view-canvas').boundingBox())!;
   const m2 = (await panoProbe(a)).markers.find((m) => m.imageId === 2);
   expect(m2, 'パノラマ 2 の印が見えない').toBeDefined();
@@ -167,18 +167,17 @@ test('FT-4906 パノラマの表示で道具を選んでいる間は印のクリ
   expect((await measureProbe(a)).items[0]!.points).toHaveLength(2);
   expect((await measureProbe(a)).tool.mode).toBe('armed');
   expect((await panoProbe(a)).currentId).toBe(1);
-  // 置き始めて Escape → 置いている計測が消える(道具は残る)。
+  // 置き始めて Escape → 置いている計測が消え、道具も外れる(1 回で。IVION と同じ)。
   const g = await screenOf(a, siteAt(4.5, 5, 0));
   await a.page.mouse.move(g.x, g.y);
   await a.page.mouse.click(g.x, g.y);
   await expect.poll(async () => (await measureProbe(a)).tool.mode).toBe('placing');
   await a.page.keyboard.press('Escape');
-  await expect.poll(async () => (await measureProbe(a)).tool.mode).toBe('armed');
+  await expect.poll(async () => (await measureProbe(a)).tool.kind).toBeNull();
+  expect((await measureProbe(a)).tool.mode).toBe('idle');
   expect((await measureProbe(a)).items).toHaveLength(1);
   expect((await panoProbe(a)).kind).toBe('pano');
-  await a.page.keyboard.press('Escape');
-  await expect.poll(async () => (await measureProbe(a)).tool.kind).toBeNull();
-  expect((await panoProbe(a)).kind).toBe('pano');
+  // 次の Escape で点群の表示へ戻る。
   await a.page.keyboard.press('Escape');
   await expect.poll(async () => (await panoProbe(a)).kind).toBe('cloud');
 });
@@ -191,7 +190,7 @@ test('FT-4907 点群の表示で距離を置いている途中にパノラマの
   await a.page.keyboard.press('Escape');
   await expect.poll(async () => (await panoProbe(a)).kind).toBe('cloud');
   await a.waitSettled();
-  await pickTool(a, 'distance');
+  await pickTool(a, 'polyline');
   // 点群の表示で、画面の点群を拾える px を上から探してクリックする。
   const view = (await a.testId('view-canvas').boundingBox())!;
   const hitPx = await a.page.evaluate(
@@ -210,7 +209,7 @@ test('FT-4907 点群の表示で距離を置いている途中にパノラマの
   // パノラマの表示へ入っても、道具と置いた点が残る。
   await enterPano(a, 180, -30);
   const t = (await measureProbe(a)).tool;
-  expect(t.kind).toBe('distance');
+  expect(t.kind).toBe('polyline');
   expect(t.mode).toBe('placing');
   expect(t.placing).toEqual([first]);
   // パノラマの表示で写真の床に 2 点目を置いて Enter で終える。

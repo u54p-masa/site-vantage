@@ -82,7 +82,7 @@ cases:
 
   - id: UT-1131
     type: blackbox
-    title: "Backspace は最後の点を取り消し、Escape は置いている計測をやめる"
+    title: "Backspace は最後の点を取り消し、Escape は置いている計測をやめて道具も外す"
     origin: agent
     status: active
     priority: high
@@ -90,8 +90,8 @@ cases:
     design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
     spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
     implemented: true
-    input: "a. placing(distance、3 点)で Backspace を 3 回 b. placing(area、2 点)で Escape c. armed で Backspace"
-    expected: "a は 2 点・1 点の placing の後に armed。b は armed で命令が無い。c は armed のまま命令が無い"
+    input: "a. placing(polyline、3 点)で Backspace を 3 回 b. placing(areaFree、2 点)で Escape c. armed で Backspace"
+    expected: "a は 2 点・1 点の placing の後に armed。b は idle(道具も外れる)で受けた(handled 真)、命令が無い。c は armed のまま命令が無い"
 
   - id: UT-1132
     type: blackbox

@@ -18,7 +18,7 @@ flow: impl-first
 
 方針(2026-11-15 ユーザー決定): 計測は **IVION がサポートするものをすべてサポートし、操作は IVION とほぼ同じにする**。IVION に無い site-vantage 独自の種類(角度・方位角・断面・3 点の円)は**残して IVION の種類の後ろに並べる**(キーは割り当てない)。パノラマ表示・2D マップでの計測、書き出し(CSV・DXF・PDF)、ヤード・ポンド法も範囲に入れる。IVION の文書に書かれていない細部(スナップ・直交の表示・水平/鉛直の射影・円の値)は、**設計の前に実機の IVION(mmview2 の試験環境)で操作して確かめる**。
 
-前提: [20261115-site-vantage-measure-ivion-tools](../todo/20261115-site-vantage-measure-ivion-tools.md)。
+前提: [20261115-site-vantage-measure-ivion-tools](../done/20261115-site-vantage-measure-ivion-tools.md)。
 
 - site-vantage はパノラマの表示で入力を止めているので点を置けない(`view/pano-view-controller.ts` の冒頭コメント)。IVION はパノラマでも測れ、拡大鏡が出る。
 - 奥行きの画像とカーソルの面(`pano-depth-sphere.ts`・`pano-surface.ts`)は既にあるので、計測の拾う源にパノラマの奥行きを足す。点群の表示とパノラマの表示で同じ計測が見えること。
