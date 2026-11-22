@@ -8,7 +8,7 @@ cases:
 
   - id: UT-7466
     type: blackbox
-    title: "矩形の角は水色の塗りの 12 px の四角 1 枚だけで、高さのハンドルは水色の箱と白の縁の線(EdgesGeometry)を持ち、ドラッグの間は箱を 0xff3d00 にする"
+    title: "矩形の隅は底面と上面の 8 つの水色の 16 px の丸で、四角・高さの箱・縁の線を持たず、中点は同じ大きさで不透明度 0.4、選んだ頂点は 0xff3d00 の 20 px に白の 24 px"
     origin: agent
     status: active
     priority: normal
@@ -16,12 +16,12 @@ cases:
     design_ref: "detailed-design.md §62.19"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "WebGL を持たない Scene の層に a. 角 4・高さ 1 の HideHandleView(heightDragging 偽) b. a を heightDragging 真で c. 続けて heightDragging 偽"
-    expected: "a. 角ごとのメッシュが 1 個で材質の色 0x00e5ff・大きさ 12 × metersPerPx、内側の四角を持たない。高さのハンドルが色 0x00e5ff の箱(画面で幅 22 px・厚さ 0.6 倍)と、EdgesGeometry の LineSegments で色 0xffffff の縁 b. 箱の色が 0xff3d00・縁は白のまま c. 箱の色が 0x00e5ff に戻る"
+    input: "WebGL を持たない Scene の層に a. 矩形の placeHideHandles の HideHandleView b. 多角形(頂点 0 を選択)の placeHideHandles の HideHandleView"
+    expected: "a. CircleGeometry のメッシュが 8 個(z が 0 と 1)で材質の色 0x00e5ff・不透明度 1・大きさ 16 × metersPerPx。PlaneGeometry・BoxGeometry のメッシュと LineSegments が無い b. 不透明度 0.4 の中点の大きさが 16 × metersPerPx、0xff3d00 の円と白の円が 2 個ずつ(底面と上面)で大きさの比が 20 : 24"
 
   - id: UT-7467
     type: blackbox
-    title: "再配置の XYZ 軸は createAxesHelper('sv-hide-volume-axes') を hideRelocationAxes の位置と向きに置いて relocationAxisLength の長さにし、描く段は板と軸 +0・ハンドルと印 +1・重ねる内側 +2"
+    title: "再配置の XYZ 軸は createAxesHelper('sv-hide-volume-axes') を hideRelocationAxes の位置と向きに置いて relocationAxisLength の長さにし、描く段は板と軸 +0・ハンドルと選んだ頂点の白 +2・選んだ頂点の 20 px +3"
     origin: agent
     status: active
     priority: normal
@@ -29,8 +29,8 @@ cases:
     design_ref: "detailed-design.md §62.19、detailed-design.md §62.17.3"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "a. axes { origin (5, 5, 1), orientationDeg [0, 0, 30], size (4, 2, 2) } の HideHandleView と、orientationDeg を [90, 0, 0] にしたもの b. a の 1 つ目に板・頂点 1(選択)・高さ 1 を足したもの c. axes null"
-    expected: "a. 名前 sv-hide-volume-axes の軸が位置 (5, 5, 1)・Z 軸まわり 30°(2 つ目は X 軸まわり 90°)、長さが relocationAxisLength((4, 2, 2)) の値、probe の axes 真 b. renderOrder が板と軸 OVERLAY_RENDER_ORDER、頂点と高さの箱 +1、選んだ頂点の 30 px と高さの縁の線 +2 c. 軸を持たず probe の axes 偽"
+    input: "a. axes { origin (5, 5, 1), orientationDeg [0, 0, 30], size (4, 2, 2) } の HideHandleView と、orientationDeg を [90, 0, 0] にしたもの b. a の 1 つ目に板・底面の頂点 0(選択)を足したもの c. axes null"
+    expected: "a. 名前 sv-hide-volume-axes の軸が位置 (5, 5, 1)・Z 軸まわり 30°(2 つ目は X 軸まわり 90°)、長さが relocationAxisLength((4, 2, 2)) の値、probe の axes 真 b. renderOrder が板と軸 OVERLAY_RENDER_ORDER、選んだ頂点の白の円 +2、0xff3d00 の円 +3 c. 軸を持たず probe の axes 偽"
 
   # ---- 区画(詳細設計 §62.10) ----
 
@@ -250,7 +250,7 @@ cases:
 
   - id: UT-7488
     type: blackbox
-    title: "parseHideVolumeProbe は session.dragging の 5 つの名前と null、proxy の { position, orientationDeg } と null、axes の真偽を受け、ほかの値で全体を null にする"
+    title: "parseHideVolumeProbe は session.dragging の 6 つの名前と null、proxy の { position, orientationDeg } と null、axes の真偽を受け、ほかの値で全体を null にする"
     origin: agent
     status: active
     priority: normal
@@ -258,7 +258,7 @@ cases:
     design_ref: "detailed-design.md §62.23"
     spec_file: site-vantage/test/shared/test-probe.test.ts
     implemented: true
-    input: "UT-7249 の b の値で a. session.dragging を 'corner'・'vertex'・'mid'・'height'・'gizmo'・null b. proxy を { position: [1, 2, 3], orientationDeg: [0, 0, 30] }、axes を true c. dragging 'edge'・'scale'、proxy の orientationDeg が無い・position が 2 要素・未知のキー、axes 'true'"
+    input: "UT-7249 の b の値で a. session.dragging を 'corner'・'vertex'・'mid'・'vertical'・'rotate'・'gizmo'・null b. proxy を { position: [1, 2, 3], orientationDeg: [0, 0, 30] }、axes を true c. dragging 'edge'・'height'・'scale'、proxy の orientationDeg が無い・position が 2 要素・未知のキー、axes 'true'"
     expected: "a. どれも同じ値 b. 同じ値 c. どれも null"
 
   - id: UT-7489
@@ -304,7 +304,7 @@ cases:
 
   - id: UT-7495
     type: blackbox
-    title: "パノラマの視点(撮影位置 (0, −3, 1.6)・やや見下ろす向き)でも、HideSessionInput のギズモの移動(Z・X)と回転の輪、形状編集の角と高さのハンドルの当たりとドラッグが効き、ドラッグに沿って動いて飛ばない"
+    title: "パノラマの視点(撮影位置 (0, −3, 1.6)・やや見下ろす向き)でも、HideSessionInput のギズモの移動(Z・X)と回転の輪、形状編集の角と上面の垂直変形の取っ手の当たりとドラッグが効き、ドラッグに沿って動いて飛ばない"
     origin: agent
     status: active
     priority: normal
@@ -312,8 +312,8 @@ cases:
     design_ref: "detailed-design.md §62.18, §62.17.1"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "撮影位置 (0, −3, 1.6)・yaw 90°・pitch −20°・画角 60° のカメラで原点の 2 m 角・高さ 1 m の矩形の a. 移動のモード(サイト)の Z のハンドルを押して上へ 40 px b. X のハンドルを右へ 40 px c. 回転のモードの輪を押して (+60, +10) px d. 形状編集で角 (1, 1, 0) を床の (1.5, 1.4) の画面の位置へ、続けて高さのハンドルを上へ 30 px e. 角を床の (1.3, 1.2) の画面の位置へ動かした後、画面の上端(水平より 10° 上)へ動かして離す"
-    expected: "a. 押下を取りドラッグの種類が gizmo、基準の点の z が 0.05 m を超えて上がり局所の形は変わらず、離すとドラッグが終わる b. 基準の点の x が 0.05 m を超えて増える c. 向きが 1° を超えて変わる d. 角が (1.5, 1.4) から 0.01 m 以内、高さのハンドルの押下を取ってドラッグの種類が height、上面が 1.05 を超え、底面 0 と角 (−1, −1) は動かない e. (1.3, 1.2) へ動いた形のまま変わらない(床と交わらない視線では動かさない)"
+    input: "撮影位置 (0, −3, 1.6)・yaw 90°・pitch −20°・画角 60° のカメラで原点の 2 m 角・高さ 1 m の矩形の a. 移動のモード(サイト)の Z のハンドルを押して上へ 40 px b. X のハンドルを右へ 40 px c. 回転のモードの輪を押して (+60, +10) px d. 形状編集で角 (1, 1, 0) を床の (1.5, 1.4) の画面の位置へ、続けて上面の隅 0 に載せて出した垂直変形の取っ手を上へ 30 px e. 角を床の (1.3, 1.2) の画面の位置へ動かした後、画面の上端(水平より 10° 上)へ動かして離す"
+    expected: "a. 押下を取りドラッグの種類が gizmo、基準の点の z が 0.05 m を超えて上がり局所の形は変わらず、離すとドラッグが終わる b. 基準の点の x が 0.05 m を超えて増える c. 向きが 1° を超えて変わる d. 角が (1.5, 1.4) から 0.01 m 以内、取っ手の押下を取ってドラッグの種類が vertical、上面が 1.05 を超え、底面 0 と角 (−1, −1) は動かない e. (1.3, 1.2) へ動いた形のまま変わらない(床と交わらない視線では動かさない)"
 
   - id: UT-7496
     type: whitebox

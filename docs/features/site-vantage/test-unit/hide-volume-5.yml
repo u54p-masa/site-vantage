@@ -225,7 +225,7 @@ cases:
 
   - id: UT-7451
     type: blackbox
-    title: "高さのハンドルは 1 px あたりの m が有限の正でなければ掴まず、カメラの後ろのハンドルは当たりに入らない"
+    title: "垂直変形の取っ手は 1 px あたりの m が有限の正でなければ掴まず、カメラの後ろのハンドルは当たりに入らない"
     origin: agent
     status: active
     priority: normal
@@ -233,8 +233,8 @@ cases:
     design_ref: "detailed-design.md §62.18、detailed-design.md §62.18.1、detailed-design.md §62.16"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "形状編集の矩形で a. closestZOnVertical が null で size() の高さが 0 のときの高さのハンドルの上の左 down b. 同じで高さ 600 のとき c. project が角 2 にだけ深度 1.5(カメラの後ろ)を返すとき、角 2 の画面の位置の左 down"
-    expected: "a. 偽・dragging 偽 b. 真・dragging 真 c. placeHideHandles の結果に角 2 が無く、down が偽"
+    input: "形状編集の矩形で a. 高さ 50 m から真下を見るカメラ(画面の式になる)で上面の隅 0 に載せて出した垂直変形の取っ手を、size() の高さが 0 のときに左 down b. 同じで高さ 600 のとき c. project が底面の角 2 にだけ null(カメラの後ろ)を返すとき、その角の画面の位置の左 down"
+    expected: "a. 偽・dragging 偽 b. 真・dragging 真 c. placeHideHandles の結果に底面の角 2 が無く、down が偽"
 
   - id: UT-7452
     type: blackbox

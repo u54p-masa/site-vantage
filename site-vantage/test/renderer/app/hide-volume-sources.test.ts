@@ -404,7 +404,7 @@ describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の j
     expect(lookup(en, 'hideVolume.editor.reject.vertexLimit')).toBe('Up to 64 vertices.');
     expect(lookup(ja, 'hideVolume.editor.name.tooLong')).toBe('名前は 100 文字までです。');
     expect(lookup(ja, 'hideVolume.editor.guide.beforePlace')).toBe('点群をクリックすると、その位置に 2 m × 2 m の矩形のスペースクリアを置きます。');
-    expect(lookup(ja, 'hideVolume.editor.guide.placed')).toBe('ギズモ・数値の欄・角のドラッグで形を整えます。形状編集のモードの「領域をポリゴンにする」で多角形にできます。');
+    expect(lookup(ja, 'hideVolume.editor.guide.placed')).toBe('ギズモ・数値の欄・形状編集のモードのハンドルで形を整えます。隅に載せると出る取っ手で高さを変え、回せます。形状編集のモードの「領域をポリゴンにする」で多角形にできます。');
     // 持たないキー(モード別の案内文・近すぎる頂点・1 件ずつの削除の確認)。
     for (const d of dicts) for (const gone of ['editor.guide.transform', 'editor.guide.relocate', 'editor.guide.shapeRect', 'editor.guide.shapePolygon', 'editor.guide.attributes', 'editor.reject.tooClose', 'deleteConfirmTitle', 'deleteConfirmBody', 'deleteConfirmOk', 'guideDraw', 'guideEdit', 'bottom', 'top', 'heightInvalid', 'tooMany', 'unit', 'command.addPolygon']) expect(lookup(d, `hideVolume.${gone}`), gone).toBeUndefined();
     expect(lookup(ja, 'hideVolume.editor.convertPolygonTip')).toBe('矩形には戻せません');

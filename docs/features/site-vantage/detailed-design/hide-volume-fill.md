@@ -11,7 +11,7 @@
 | `src/shared/bridge-api.ts` | 型 `HideFillMode`(`'bottom' \| 'all'`)と `HIDE_FILL_MODES`・`isHideFillMode`、`HideVolumePanelSettings.fill`、既定値、`parseHideVolumePanelPatch` の受け |
 | `src/main/settings-store.ts` | `readHideVolumePanel` の `fill` の読み |
 | `src/renderer/view/hide-volume-fill.ts`(新規・純関数) | 縞の定数、縞の描き方 `drawHideStripes`、面の頂点と UV の配列 `hideFillFaces`、側面 `hideSideFaces`、縞の位相の原点 `hideStripeAnchor`、試験の口の数え方 `hideFillClipped`。WebGL とオブジェクトに触らない(三角形分割と向きの判定に three の `ShapeUtils` だけを使う) |
-| `src/renderer/view/hide-volume-layer.ts` | 縞のテクスチャと材質の作成・面のメッシュの作り直しと使い回し・高さのドラッグ中の水色の上面・試験の口の値・解放 |
+| `src/renderer/view/hide-volume-layer.ts` | 縞のテクスチャと材質の作成・面のメッシュの作り直しと使い回し・上面の垂直変形のドラッグ中の水色の上面・試験の口の値・解放 |
 | `src/renderer/app/viewport.ts` | 塗る範囲を層の状態へ渡す effect、描く前の `setTopFill`、試験の口 `fill` |
 | `src/renderer/app/hide-volume-panel.ts`・`hide-volume-ui.ts` | トグル `hide-volume-fill` と絵柄 `HIDE_VOLUME_ICONS.fillAll` |
 | `src/shared/test-probe.ts` | `HideVolumeProbe.fill` と `parseHideVolumeProbe` の確かめ |
@@ -72,11 +72,11 @@
 - 群の `visible` は今どおり項目があるかで決める。項目が 0 個なら塗りのメッシュも持たない。
 - `dispose` は塗りのメッシュの geometry・共有の材質・テクスチャを解放する。
 
-#### 62.24.6. 高さのドラッグ中の上面
+#### 62.24.6. 上面の垂直変形のドラッグ中の上面
 
 - 水色の上面(機能設計 §62.14.10)は塗りの子の群に置く 1 つのメッシュ `#plainTop` で描く。材質は層に 1 つの `MeshBasicMaterial`(色 `HIDE_OUTLINE_COLOR`・不透明度 `HIDE_TOP_FACE_OPACITY` 0.3・`transparent` 真・`DoubleSide`・`depthTest` 真(`LessEqualDepth`)・`depthWrite` 偽・縞なし・`clippingPlanes` は枠線と同じ配列)で、`renderOrder` は `HIDE_FILL_RENDER_ORDER`。mmview2 の `createTopFace` と同じく点群・3D モデル・パノラマに隠れる。
 - geometry はプレビューの項目の底面の三角形を局所の上面の高さに置いて写したもの(`hideFillFaces` の上面と同じ位置)で、プレビューの鍵が変わったときだけ作り直す。プレビューが無ければ持たない。
-- 口 `setTopFill(on)`: 高さのドラッグ中かを受け、`#plainTop` の `visible` を `on`、プレビューの縞の上面の `visible` を `!on` にする(全面のときに縞の上面の代わりに描く)。geometry は作り直さない。値は試験の口(§62.24.9)にも使う。
+- 口 `setTopFill(on)`: 上面の垂直変形のドラッグ中かを受け、`#plainTop` の `visible` を `on`、プレビューの縞の上面の `visible` を `!on` にする(全面のときに縞の上面の代わりに描く)。geometry は作り直さない。値は試験の口(§62.24.9)にも使う。
 - `viewport.ts` は描く前の同期(§62.14.7)で `setTopFill(input.topFill)` を呼ぶ。ドラッグの状態 `HideSessionInput.topFill` は signal でなく持ち手のフィールドなので、effect でなく描く直前に読む。
 - 水色の上面をハンドルの層に置かない: ハンドルの層は深度を比べずいつも手前に描くので、点群に隠れる見え方(機能設計 §62.14.10)にならない。塗りの層は同じ隠れ方・切り取り・描く順をすでに持つ。
 

@@ -4,15 +4,11 @@
 // 形は姿勢と局所の形で持つ(§62.25)。three への変換(行列 ↔ 四元数)はこのファイルだけが持ち、ハンドルのドラッグは視線を局所へ戻して局所の幾何の関数を呼ぶ(§62.25.6)。
 import {
   Box3,
-  BoxGeometry,
   BufferGeometry,
   CircleGeometry,
   DoubleSide,
-  EdgesGeometry,
   Float32BufferAttribute,
   Group,
-  LineBasicMaterial,
-  LineSegments,
   type Material,
   Matrix4,
   Mesh,
@@ -22,11 +18,29 @@ import {
   type PerspectiveCamera,
   PlaneGeometry,
   Quaternion,
+  RingGeometry,
   type Scene,
   Vector3,
 } from 'three';
 import { canonicalHideOrientation, hideLocalToSite, hideOrientationMatrix, hideRayToLocal, transposeHideMat3, applyHideMat3, type HideMat3 } from '../../shared/hide-volume-pose.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
+import type { Vec2 } from '../volume/polygon.ts';
+import { ARROW_A1, ROTATE_ARROW_PX, ROTATE_ARROW_RATIO, ROTATE_BORDER_HOVER_PX, ROTATE_BORDER_PX, ROTATE_STALK_PX, arrowHead, verticalIcon } from './crop-layer.ts';
+import {
+  HIDE_GRIP,
+  HIDE_GRIP_IDLE,
+  type HideFace,
+  type HideGripKind,
+  type HideGripPointee,
+  type HideGripState,
+  type HidePx,
+  hideGripDeadline,
+  hideGripLayout,
+  hideGripTarget,
+  hideRayTooShallow,
+  hideRotationAngleDeg,
+  nextHideGripState,
+} from './hide-volume-grips.ts';
 import type { ClaimPress, PointerClaim } from './cloud-navigator.ts';
 import {
   HIDE_SESSION,
@@ -35,8 +49,11 @@ import {
   type HideSession,
   type HideSessionShape,
   type HideSpace,
+  bottomFromDrag,
   closestZOnVertical,
   dragCorner,
+  hideBoxCenter,
+  hideFaceZ,
   hideLocalBox,
   hideMarkerPoints,
   hideModelOrigin,
@@ -61,91 +78,95 @@ import { type DrawnNode, type PickQuery, type Pickable, pickNearest } from './pi
 
 export { hideMarkerPoints };
 
-/** ハンドルの種類。 */
-export type HideHandleKind = 'corner' | 'vertex' | 'mid' | 'height';
+/** ハンドルの種類(矩形の隅は corner、多角形の頂点は vertex、辺の中点は mid)。 */
+export type HideHandleKind = 'corner' | 'vertex' | 'mid';
 
-/** 画面へ写したハンドル(描く面の左上からの CSS の px。p はサイト座標)。 */
+/** 画面へ写したハンドル(描く面の左上からの CSS の px。p はサイト座標、depth はカメラの視線の向きの奥行き)。 */
 export interface HideHandle {
   readonly kind: HideHandleKind;
+  readonly face: HideFace;
   readonly index: number;
   readonly x: number;
   readonly y: number;
   readonly p: Vec3;
+  readonly depth: number;
   readonly selected: boolean;
 }
 
-/** ハンドルの当たりの半径(px。詳細設計 §62.18.1)。 */
-export const HIDE_HANDLE_HIT_PX = { height: 16, point: 14 } as const;
+/** ハンドルの当たりの半径(px。直径 16 px の 0.75 倍。詳細設計 §62.18.1)。 */
+export const HIDE_HANDLE_HIT_PX = 12;
+/** 同じ距離とみなす差(px。真上から見て重なる底面と上面のハンドルは手前を取る)。 */
+const SAME_DISTANCE_PX = 0.01;
 
-/** 形状編集のモードで置いた後だけ、ハンドルを画面へ写す(写せないもの = 視点が無い・カメラの後ろは除く)。位置は局所の位置を写したサイト座標(§62.25.6)。 */
-export function placeHideHandles(s: HideSession | null, project: (p: Vec3) => { readonly x: number; readonly y: number } | null): HideHandle[] {
+/**
+ * 形状編集のモードで置いた後だけ、ハンドルを画面へ写す(写せないもの = 視点が無い・カメラの後ろは除く)。位置は局所の位置を写したサイト座標(§62.25.6)。
+ * 並びは 底面の隅・頂点 → 上面の隅・頂点 → 底面の中点 → 上面の中点(mmview2 shapeHandles)。depthOf は奥行き(省けば 0)。
+ */
+export function placeHideHandles(s: HideSession | null, project: (p: Vec3) => { readonly x: number; readonly y: number } | null, depthOf: (p: Vec3) => number = () => 0): HideHandle[] {
   const shape = s?.shape ?? null;
   if (s === null || shape === null || s.mode !== 'shape') return [];
   const out: HideHandle[] = [];
-  const put = (kind: HideHandleKind, index: number, local: Vec3, selected = false): void => {
+  const put = (kind: HideHandleKind, face: HideFace, index: number, local: Vec3, selected = false): void => {
     const p = hideLocalToSite(shape, local);
     const q = project(p);
-    if (q !== null) out.push({ kind, index, x: q.x, y: q.y, p, selected });
+    if (q !== null) out.push({ kind, face, index, x: q.x, y: q.y, p, depth: depthOf(p), selected });
   };
   const vs = shape.vertices;
-  if (shape.kind === 'rect') {
-    vs.forEach(([x, y], i) => put('corner', i, [x, y, shape.bottom]));
-  } else {
-    vs.forEach(([x, y], i) => put('vertex', i, [x, y, shape.bottom], s.selected === i));
-    vs.forEach(([x, y], i) => {
-      const [nx, ny] = vs[(i + 1) % vs.length]!;
-      put('mid', i, [(x + nx) / 2, (y + ny) / 2, shape.bottom]);
-    });
+  const faces = ['bottom', 'top'] as const;
+  const kind: HideHandleKind = shape.kind === 'rect' ? 'corner' : 'vertex';
+  for (const face of faces) vs.forEach(([x, y], i) => put(kind, face, i, [x, y, hideFaceZ(shape, face)], kind === 'vertex' && s.selected === i));
+  if (shape.kind !== 'rect') {
+    for (const face of faces) {
+      vs.forEach(([x, y], i) => {
+        const [nx, ny] = vs[(i + 1) % vs.length]!;
+        put('mid', face, i, [(x + nx) / 2, (y + ny) / 2, hideFaceZ(shape, face)]);
+      });
+    }
   }
-  const c = shapeCenter(shape);
-  put('height', 0, [c[0], c[1], shape.top]);
   return out;
 }
 
-/** 当たったハンドル: 頂点・角(14 px 以内)→ 高さ(16 px)→ 中点(14 px)の順で、前の種類に当たればそれを採る。同じ種類は近いもの(mmview2 と同じ順)。 */
-export function pickHideHandle(handles: readonly HideHandle[], x: number, y: number): HideHandle | null {
-  const groups: readonly (readonly [readonly HideHandleKind[], number])[] = [
-    [['vertex', 'corner'], HIDE_HANDLE_HIT_PX.point],
-    [['height'], HIDE_HANDLE_HIT_PX.height],
-    [['mid'], HIDE_HANDLE_HIT_PX.point],
-  ];
-  for (const [kinds, r] of groups) {
-    let best: HideHandle | null = null;
-    let bestD = Infinity;
-    for (const h of handles) {
-      if (!kinds.includes(h.kind)) continue;
-      const d = Math.hypot(h.x - x, h.y - y);
-      if (d <= r && d < bestD) {
-        best = h;
-        bestD = d;
-      }
+/** 半径 r 以内で最も近いもの(差が 0.01 px 未満なら奥行きの小さい = カメラに近い方、それも同じなら並びの先)。 */
+function nearestWithin<T extends { readonly x: number; readonly y: number; readonly depth: number }>(items: readonly T[], x: number, y: number, r: number): T | null {
+  let best: T | null = null;
+  let bestD = Infinity;
+  for (const h of items) {
+    const d = Math.hypot(h.x - x, h.y - y);
+    if (d > r) continue;
+    const same = Math.abs(d - bestD) < SAME_DISTANCE_PX;
+    if (best === null || (!same && d < bestD) || (same && h.depth < best.depth)) {
+      best = h;
+      bestD = d;
     }
-    if (best !== null) return best;
   }
-  return null;
+  return best;
+}
+
+/** 当たったハンドル: 隅・頂点(12 px)→ 中点(12 px)の順で、前の種類に当たればそれを採る(mmview2 と同じ順。取っ手は持ち手が先に見る)。 */
+export function pickHideHandle(handles: readonly HideHandle[], x: number, y: number): HideHandle | null {
+  return nearestWithin(handles.filter((h) => h.kind !== 'mid'), x, y, HIDE_HANDLE_HIT_PX) ?? nearestWithin(handles.filter((h) => h.kind === 'mid'), x, y, HIDE_HANDLE_HIT_PX);
 }
 
 // ---- ハンドルの層(詳細設計 §62.19)----
 
 export const HIDE_HANDLE_GROUP_NAME = 'sv-hide-volume-handles';
 export const HIDE_AXES_NAME = 'sv-hide-volume-axes';
-/** ハンドルの色と大きさ(mmview2 pc-hide-volume-scene.ts の値)。 */
+/** ハンドルの色と大きさ(mmview2 pc-hide-volume-scene.ts・pc-hide-volume-handles.ts の値)。取っ手の色はクロップの箱の取っ手と同じ。 */
 export const HIDE_HANDLE_STYLE = {
   color: 0x00e5ff,
   selectedColor: 0xff3d00,
   edgeColor: 0xffffff,
   plateColor: 0xff6600,
-  vertexPx: 24,
+  handlePx: 16,
   midOpacity: 0.4,
-  selectedOuterPx: 36,
-  selectedInnerPx: 30,
-  cornerPx: 12,
+  selectedOuterPx: 24,
+  selectedInnerPx: 20,
   markerPx: 6,
-  heightPx: 22,
-  heightThickness: 0.6,
-  /** 高さのドラッグの間の箱の色。 */
-  heightDragColor: 0xff3d00,
   plateOpacity: 0.6,
+  verticalColor: 0xbb6bd9,
+  rotateColor: 0xf2994a,
+  gripBorderColor: 0x333333,
+  stalkColor: 0xf2c94c,
 } as const;
 
 /** 再配置の XYZ 軸の置き場(hideRelocationAxes の結果)。 */
@@ -167,6 +188,13 @@ export function hideMatrixOfQuaternion(q: Quaternion): HideMat3 {
   return [e[0]!, e[4]!, e[8]!, e[1]!, e[5]!, e[9]!, e[2]!, e[6]!, e[10]!];
 }
 
+/** 層へ渡す取っ手(隅・頂点のサイト座標と、画面の外側の単位の向き。載せている取っ手の縁を白にする)。 */
+export interface HideGripView {
+  readonly corner: Vec3;
+  readonly direction: HidePx;
+  readonly hovered: HideGripKind | null;
+}
+
 /** 層へ渡すもの(null で全部消す)。 */
 export interface HideHandleView {
   readonly camera: PerspectiveCamera | OrthographicCamera;
@@ -175,10 +203,8 @@ export interface HideHandleView {
   readonly handles: readonly HideHandle[];
   /** 頂点の印(形状編集以外のモードの多角形)。 */
   readonly markers: readonly Vec3[];
-  /** 高さのドラッグの間か(箱を 0xff3d00 にする)。 */
-  readonly heightDragging: boolean;
-  /** 形の向き(高さの箱を局所の軸にそろえる)。 */
-  readonly orientationDeg: Vec3;
+  /** 取っ手(出していなければ null)。 */
+  readonly grip: HideGripView | null;
   /** 基準面の板の 4 隅(サイト座標)。 */
   readonly plate: readonly Vec3[] | null;
   /** 再配置の XYZ 軸。 */
@@ -188,24 +214,30 @@ export interface HideHandleView {
 export interface HideHandleProbe {
   readonly handles: number;
   readonly markers: number;
+  readonly grips: number;
   readonly plate: boolean;
   readonly axes: boolean;
 }
 
 const noRaycast = (): void => {};
 
-type Disc = 'vertex' | 'mid' | 'selectedOuter' | 'selectedInner' | 'marker';
-type Pool = Disc | 'corner' | 'height' | 'heightEdge';
-const EMPTY_PROBE: HideHandleProbe = { handles: 0, markers: 0, plate: false, axes: false };
+type Disc = 'handle' | 'mid' | 'selectedOuter' | 'selectedInner' | 'marker';
+type GripPool = 'stalk' | 'vDisc' | 'rDisc' | 'border' | 'borderHover' | 'arrow' | 'head' | 'vIcon';
+type Pool = Disc | GripPool;
+const EMPTY_PROBE: HideHandleProbe = { handles: 0, markers: 0, grips: 0, plate: false, axes: false };
+/** 描く段(OVERLAY_RENDER_ORDER からの差): 結ぶ線 → ハンドル・印 → 選んだ頂点の内側 → 取っ手の丸 → 縁 → 矢印(§62.19)。 */
+const ORDER: Record<Pool, number> = { stalk: 1, handle: 2, mid: 2, selectedOuter: 2, marker: 2, selectedInner: 3, vDisc: 4, rDisc: 4, border: 5, borderHover: 5, arrow: 6, head: 6, vIcon: 6 };
+
+/** 結ぶ線の形(x が 0〜1 の帯。向きと長さはメッシュの回転と尺度で決める)。 */
+function stalkGeometry(): BufferGeometry {
+  return new PlaneGeometry(1, 1).translate(0.5, 0, 0);
+}
 
 export class HideHandleLayer {
   readonly group = new Group();
   readonly #circle = new CircleGeometry(0.5, 32);
-  readonly #square = new PlaneGeometry(1, 1);
-  readonly #box = new BoxGeometry(1, 1, 1);
-  readonly #boxEdges = new EdgesGeometry(this.#box);
-  readonly #materials: Record<Disc | 'corner' | 'height' | 'heightDrag' | 'plate', MeshBasicMaterial>;
-  readonly #edgeMaterial: LineBasicMaterial;
+  readonly #geometries: Record<GripPool, BufferGeometry>;
+  readonly #materials: Record<Pool | 'plate', MeshBasicMaterial>;
   readonly #pools = new Map<Pool, Object3D[]>();
   readonly #used = new Map<Pool, number>();
   readonly #axes: Group;
@@ -216,27 +248,42 @@ export class HideHandleLayer {
     this.group.name = HIDE_HANDLE_GROUP_NAME;
     this.group.visible = false;
     const st = HIDE_HANDLE_STYLE;
+    const r = HIDE_GRIP.radiusPx;
+    this.#geometries = {
+      stalk: stalkGeometry(),
+      vDisc: new CircleGeometry(r, 32),
+      rDisc: new CircleGeometry(r, 32),
+      border: new RingGeometry(r - ROTATE_BORDER_PX / 2, r + ROTATE_BORDER_PX / 2, 32),
+      borderHover: new RingGeometry(r - ROTATE_BORDER_HOVER_PX / 2, r + ROTATE_BORDER_HOVER_PX / 2, 32),
+      arrow: new RingGeometry(r * ROTATE_ARROW_RATIO - ROTATE_ARROW_PX / 2, r * ROTATE_ARROW_RATIO + ROTATE_ARROW_PX / 2, 24, 1, -ARROW_A1, Math.PI * 1.5),
+      head: arrowHead(),
+      vIcon: verticalIcon(),
+    };
     const m = (color: number, opacity = 1, side = false): MeshBasicMaterial =>
       new MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false, ...(side ? { side: DoubleSide } : {}) });
     this.#materials = {
-      vertex: m(st.color),
+      handle: m(st.color),
       mid: m(st.color, st.midOpacity),
       selectedOuter: m(st.edgeColor),
       selectedInner: m(st.selectedColor),
       marker: m(st.color),
-      corner: m(st.color),
-      height: m(st.color),
-      heightDrag: m(st.heightDragColor),
       plate: m(st.plateColor, st.plateOpacity, true),
+      stalk: m(st.stalkColor, 1, true),
+      vDisc: m(st.verticalColor, 1, true),
+      rDisc: m(st.rotateColor, 1, true),
+      border: m(st.gripBorderColor, 1, true),
+      borderHover: m(st.edgeColor, 1, true),
+      arrow: m(st.edgeColor, 1, true),
+      head: m(st.edgeColor, 1, true),
+      vIcon: m(st.edgeColor, 1, true),
     };
-    this.#edgeMaterial = new LineBasicMaterial({ color: st.edgeColor, transparent: true, depthTest: false, depthWrite: false });
     this.#axes = createAxesHelper(HIDE_AXES_NAME);
     this.#axes.traverse((o) => (o.raycast = noRaycast));
     this.group.add(this.#axes);
     scene?.add(this.group);
   }
 
-  /** 描き直す(null で全部消す)。円と四角はカメラへ向け、画面の px の大きさに縮める。 */
+  /** 描き直す(null で全部消す)。円と取っ手はカメラへ向け、画面の px の大きさに縮める。 */
   update(view: HideHandleView | null): void {
     for (const k of this.#pools.keys()) this.#used.set(k, 0);
     if (view === null) {
@@ -252,50 +299,67 @@ export class HideHandleLayer {
     cam.updateMatrixWorld();
     const eye = new Vector3().setFromMatrixPosition(cam.matrixWorld);
     const facing = cam.getWorldQuaternion(new Quaternion());
-    const ortho = (cam as Partial<OrthographicCamera>).isOrthographicCamera === true ? (cam as OrthographicCamera) : null;
-    const camLike = ortho !== null ? { fov: 0, orthoHeight: (ortho.top - ortho.bottom) / ortho.zoom } : { fov: (cam as PerspectiveCamera).fov };
-    const mpp = (p: Vec3): number => metersPerPx(camLike, view.heightPx, eye.distanceTo(new Vector3(p[0], p[1], p[2])));
-    const flat = (pool: Disc | 'corner', p: Vec3, px: number, order: number): void => {
-      const mesh = this.#take(pool, order) as Mesh;
+    const mpp = (p: Vec3): number => metersPerPx(cameraLike(cam), view.heightPx, eye.distanceTo(new Vector3(p[0], p[1], p[2])));
+    const flat = (pool: Disc, p: Vec3, px: number): void => {
+      const mesh = this.#take(pool);
       mesh.position.set(p[0], p[1], p[2]);
       mesh.quaternion.copy(facing);
       mesh.scale.setScalar(Math.max(px * mpp(p), 1e-6));
     };
     for (const h of view.handles) {
-      switch (h.kind) {
-        case 'vertex':
-          if (h.selected) {
-            flat('selectedOuter', h.p, st.selectedOuterPx, 1);
-            flat('selectedInner', h.p, st.selectedInnerPx, 2);
-          } else flat('vertex', h.p, st.vertexPx, 1);
-          break;
-        case 'mid':
-          flat('mid', h.p, st.vertexPx, 1);
-          break;
-        case 'corner':
-          flat('corner', h.p, st.cornerPx, 1);
-          break;
-        default: {
-          const k = mpp(h.p);
-          const box = this.#take('height', 1) as Mesh;
-          box.material = view.heightDragging ? this.#materials.heightDrag : this.#materials.height;
-          const edge = this.#take('heightEdge', 2);
-          const q = hideQuaternion(view.orientationDeg);
-          for (const o of [box, edge]) {
-            o.position.set(h.p[0], h.p[1], h.p[2]);
-            o.quaternion.copy(q);
-            o.scale.set(st.heightPx * k, st.heightPx * k, st.heightPx * st.heightThickness * k);
-          }
-        }
-      }
+      if (h.kind === 'mid') flat('mid', h.p, st.handlePx);
+      else if (h.selected) {
+        flat('selectedOuter', h.p, st.selectedOuterPx);
+        flat('selectedInner', h.p, st.selectedInnerPx);
+      } else flat('handle', h.p, st.handlePx);
     }
-    for (const p of view.markers) flat('marker', p, st.markerPx, 1);
+    for (const p of view.markers) flat('marker', p, st.markerPx);
+    const grips = view.grip === null ? 0 : this.#drawGrip(view.grip, cam, view.heightPx, eye, facing);
     this.#hideUnused();
     this.#setPlate(view.plate);
     this.#setAxes(view.axes);
     this.group.visible = true;
     this.group.updateMatrixWorld(true);
-    this.#probe = { handles: view.handles.length, markers: view.markers.length, plate: view.plate !== null && view.plate.length === 4, axes: view.axes !== null };
+    this.#probe = { handles: view.handles.length, markers: view.markers.length, grips, plate: view.plate !== null && view.plate.length === 4, axes: view.axes !== null };
+  }
+
+  /**
+   * 取っ手(垂直変形・回転)を描く。隅の奥行き(視線の向き)の 1 px の長さ m で、カメラの右・上の軸へ外側の向き × 30 px・58 px ずらした所に置く(画面で隅から 30 px・58 px に写る)。
+   * 結ぶ線は隅から回転の取っ手の中心まで。隅がカメラの後ろなら描かない(0 を返す)。
+   */
+  #drawGrip(g: HideGripView, cam: PerspectiveCamera | OrthographicCamera, heightPx: number, eye: Vector3, facing: Quaternion): number {
+    const forward = new Vector3(0, 0, -1).applyQuaternion(facing);
+    const corner = new Vector3(g.corner[0], g.corner[1], g.corner[2]);
+    const depth = corner.clone().sub(eye).dot(forward);
+    if (!(depth > 0) && !isOrtho(cam)) return 0;
+    const m = metersPerPx(cameraLike(cam), heightPx, depth);
+    const right = new Vector3(1, 0, 0).applyQuaternion(facing);
+    const upAxis = new Vector3(0, 1, 0).applyQuaternion(facing);
+    const at = (offset: number): Vector3 =>
+      corner
+        .clone()
+        .addScaledVector(right, g.direction.x * offset * m)
+        .addScaledVector(upAxis, -g.direction.y * offset * m);
+    const place = (pool: GripPool, p: Vector3): Object3D => {
+      const o = this.#take(pool);
+      o.position.copy(p);
+      o.quaternion.copy(facing);
+      o.scale.setScalar(Math.max(m, 1e-9));
+      return o;
+    };
+    const stalk = place('stalk', corner);
+    stalk.quaternion.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.atan2(-g.direction.y, g.direction.x)));
+    stalk.scale.set(Math.max(HIDE_GRIP.rotateOffsetPx * m, 1e-9), Math.max(ROTATE_STALK_PX * m, 1e-9), 1);
+    const v = at(HIDE_GRIP.verticalOffsetPx);
+    const r = at(HIDE_GRIP.rotateOffsetPx);
+    place('vDisc', v);
+    place('rDisc', r);
+    place(g.hovered === 'vertical' ? 'borderHover' : 'border', v);
+    place(g.hovered === 'rotate' ? 'borderHover' : 'border', r);
+    place('vIcon', v);
+    place('arrow', r);
+    place('head', r);
+    return 2;
   }
 
   probe(): HideHandleProbe {
@@ -303,8 +367,8 @@ export class HideHandleLayer {
   }
 
   /** 群の下の材質(試験で描き方を確かめる)。 */
-  materials(): readonly (MeshBasicMaterial | LineBasicMaterial)[] {
-    return [...Object.values(this.#materials), this.#edgeMaterial];
+  materials(): readonly MeshBasicMaterial[] {
+    return Object.values(this.#materials);
   }
 
   /** 再配置の XYZ 軸の群(試験の口)。 */
@@ -317,22 +381,22 @@ export class HideHandleLayer {
     for (const pool of this.#pools.values()) for (const m of pool) m.removeFromParent();
     this.#pools.clear();
     this.#used.clear();
-    for (const g of [this.#circle, this.#square, this.#box, this.#boxEdges]) g.dispose();
-    for (const m of [...Object.values(this.#materials), this.#edgeMaterial] as Material[]) m.dispose();
+    for (const g of [this.#circle, ...Object.values(this.#geometries)]) g.dispose();
+    for (const m of Object.values(this.#materials) as Material[]) m.dispose();
     disposeThreeResources(this.#axes);
     this.#axes.removeFromParent();
     this.group.removeFromParent();
   }
 
-  #take(pool: Pool, order: number): Object3D {
+  #take(pool: Pool): Object3D {
     const list = this.#pools.get(pool) ?? [];
     this.#pools.set(pool, list);
     const n = this.#used.get(pool) ?? 0;
     this.#used.set(pool, n + 1);
     let obj = list[n];
     if (obj === undefined) {
-      obj = this.#create(pool);
-      obj.renderOrder = OVERLAY_RENDER_ORDER + order;
+      obj = new Mesh(pool in this.#geometries ? this.#geometries[pool as GripPool] : this.#circle, this.#materials[pool]);
+      obj.renderOrder = OVERLAY_RENDER_ORDER + ORDER[pool];
       obj.frustumCulled = false;
       obj.raycast = noRaycast;
       this.group.add(obj);
@@ -340,19 +404,6 @@ export class HideHandleLayer {
     }
     obj.visible = true;
     return obj;
-  }
-
-  #create(pool: Pool): Object3D {
-    switch (pool) {
-      case 'heightEdge':
-        return new LineSegments(this.#boxEdges, this.#edgeMaterial);
-      case 'height':
-        return new Mesh(this.#box, this.#materials.height);
-      case 'corner':
-        return new Mesh(this.#square, this.#materials.corner);
-      default:
-        return new Mesh(this.#circle, this.#materials[pool]);
-    }
   }
 
   #hideUnused(): void {
@@ -398,6 +449,14 @@ export class HideHandleLayer {
   }
 }
 
+const isOrtho = (cam: PerspectiveCamera | OrthographicCamera): cam is OrthographicCamera => (cam as Partial<OrthographicCamera>).isOrthographicCamera === true;
+
+/** metersPerPx へ渡すカメラの値(平行投影は見える高さ)。 */
+function cameraLike(cam: PerspectiveCamera | OrthographicCamera): { readonly fov: number; readonly orthoHeight?: number } {
+  return isOrtho(cam) ? { fov: 0, orthoHeight: (cam.top - cam.bottom) / cam.zoom } : { fov: cam.fov };
+}
+
+
 // ---- 入力の持ち手(詳細設計 §62.18)----
 
 /** 持ち手の口(HideVolumeService・SiteViewController・層とギズモ)。 */
@@ -423,14 +482,26 @@ export interface HideSessionInputDeps {
   otherGizmoHit(x: number, y: number): boolean;
   planeFitFailed(): void;
   requestRender(): void;
+  /** 今の時刻(ms。省けば performance.now。取っ手の猶予を数える。試験で差し替える)。 */
+  now?(): number;
+  /** ms 後に fn を呼ぶ(省けば setTimeout)。返した値を unschedule に渡すと取り消す。 */
+  schedule?(fn: () => void, ms: number): unknown;
+  unschedule?(handle: unknown): void;
 }
 
-/** ハンドルのドラッグの状態。origin は押した時の形(Esc で戻す先。視線を局所へ戻す姿勢もこれ)。 */
+/** 垂直変形の決め方(押した時点で決め、ドラッグの間変えない): 隅の局所 Z の線の最近接点(base は押した時点の値)か、画面の上下の移動量 × 押した時点の 1 px の長さ。 */
+type VerticalMethod = { readonly kind: 'line'; readonly corner: Vec2; readonly base: number } | { readonly kind: 'screen'; readonly y0: number; readonly k: number };
+
+/** ハンドル・取っ手のドラッグの状態。origin は押した時の形(Esc で戻す先。視線を局所へ戻す姿勢もこれ)。moved は最初の移動を当てたか。 */
 type HandleDrag =
-  | { readonly kind: 'corner'; readonly index: number; readonly origin: HideSessionShape }
-  | { readonly kind: 'vertex'; readonly index: number; readonly origin: HideSessionShape; readonly base: HideSessionShape; readonly inserted: boolean }
-  | { readonly kind: 'mid'; readonly index: number; readonly origin: HideSessionShape }
-  | { readonly kind: 'height'; readonly origin: HideSessionShape; readonly y0: number; readonly z0: number | null; readonly k: number };
+  | { readonly kind: 'corner'; readonly face: HideFace; readonly index: number; readonly origin: HideSessionShape; readonly moved: boolean }
+  | { readonly kind: 'vertex'; readonly face: HideFace; readonly index: number; readonly origin: HideSessionShape; readonly base: HideSessionShape; readonly inserted: boolean; readonly moved: boolean }
+  | { readonly kind: 'mid'; readonly face: HideFace; readonly index: number; readonly origin: HideSessionShape; readonly moved: boolean }
+  | { readonly kind: 'vertical'; readonly face: HideFace; readonly index: number; readonly origin: HideSessionShape; readonly method: VerticalMethod }
+  | { readonly kind: 'rotate'; readonly face: HideFace; readonly index: number; readonly origin: HideSessionShape; readonly center: Vec2; readonly anchor: Vec2 | null };
+
+/** 当たったもの: 出している隅の取っ手か、ハンドル。 */
+type HideHit = { readonly kind: 'grip'; readonly grip: HideGripKind; readonly face: HideFace; readonly index: number } | HideHandle;
 
 /** ギズモのドラッグ(押した時の形・座標系と代理の位置・四元数)。 */
 interface GizmoDrag {
@@ -439,6 +510,15 @@ interface GizmoDrag {
   readonly space: HideSpace;
   readonly position0: Vector3;
   readonly quaternion0: Quaternion;
+}
+
+/** 取っ手の試験の口(出している隅・載せている取っ手・2 つの丸の中心の px)。 */
+export interface HideGripProbe {
+  readonly face: HideFace;
+  readonly index: number;
+  readonly hovered: HideGripKind | null;
+  readonly vertical: HidePx;
+  readonly rotate: HidePx;
 }
 
 /** 四元数を軸と角(度。w ≥ 0 にそろえて 0〜180°)に直す。角が 0 なら null。 */
@@ -450,8 +530,15 @@ function axisAngleOf(q: Quaternion): { readonly axis: Vec3; readonly deg: number
   return { axis: [(q.x * sign) / s, (q.y * sign) / s, (q.z * sign) / s], deg: (2 * Math.atan2(s, w) * 180) / Math.PI };
 }
 
+/** 指したもの(取っ手の出し入れ): 隅・頂点のハンドル / 取っ手 / それ以外。 */
+function pointeeOf(hit: HideHit | null): HideGripPointee {
+  if (hit === null || hit.kind === 'mid') return { kind: 'none' };
+  if (hit.kind === 'grip') return { kind: 'grip', grip: hit.grip };
+  return { kind: 'corner', corner: { face: hit.face, index: hit.index } };
+}
+
 /** 試験の口のドラッグの種類。 */
-export type HideDragKind = 'corner' | 'vertex' | 'mid' | 'height' | 'gizmo';
+export type HideDragKind = 'corner' | 'vertex' | 'mid' | 'vertical' | 'rotate' | 'gizmo';
 
 export class HideSessionInput implements PointerClaim {
   readonly #deps: HideSessionInputDeps;
@@ -465,7 +552,15 @@ export class HideSessionInput implements PointerClaim {
   #grabbed = false;
   /** 控えた移動(描く前に高々 1 回当てる)。 */
   #pending: { readonly x: number; readonly y: number } | null = null;
+  /** ドラッグで最後に受けたカーソル(Esc の後の取っ手の見直しに使う)。 */
+  #last: { readonly x: number; readonly y: number } | null = null;
   #handles: HideHandle[] = [];
+  /** 取っ手の出し入れの状態と、猶予が切れる時に描き直すタイマー。 */
+  #grip: HideGripState = HIDE_GRIP_IDLE;
+  #timer: unknown = null;
+  /** 取っ手を出した時の形の種類と頂点の数(変われば消す: 領域をポリゴンにする・頂点を消す)。 */
+  #gripShape: string | null = null;
+  #gripProbe: HideGripProbe | null = null;
 
   constructor(deps: HideSessionInputDeps) {
     this.#deps = deps;
@@ -483,7 +578,7 @@ export class HideSessionInput implements PointerClaim {
     return s !== null && s.shape === null;
   }
 
-  /** ハンドル・ギズモのドラッグの間だけ真(入力欄のフォーカスによらず Escape を受ける)。 */
+  /** ハンドル・取っ手・ギズモのドラッグの間だけ真(入力欄のフォーカスによらず Escape を受ける)。 */
   get dragging(): boolean {
     return this.#drag !== null || this.#gizmoDrag !== null;
   }
@@ -496,14 +591,19 @@ export class HideSessionInput implements PointerClaim {
     return d.kind === 'vertex' && d.inserted ? 'mid' : d.kind;
   }
 
-  /** 高さのドラッグの間か(水色の上面)。 */
+  /** 上面の垂直変形の間か(水色の上面)。 */
   get topFill(): boolean {
-    return this.#drag?.kind === 'height';
+    return this.#drag?.kind === 'vertical' && this.#drag.face === 'top';
   }
 
   /** 最後に置いたハンドル(試験の口)。 */
   get handles(): readonly HideHandle[] {
     return this.#handles;
+  }
+
+  /** 最後に描いた取っ手(出していなければ null。試験の口)。 */
+  get grip(): HideGripProbe | null {
+    return this.#gripProbe;
   }
 
   /** ギズモを付けている間の代理の姿勢(付けていなければ null。試験の口)。 */
@@ -537,10 +637,13 @@ export class HideSessionInput implements PointerClaim {
       this.#relocPress = ok;
       return ok;
     }
-    // 4. 形状編集のハンドル(修飾キーは見ない)
+    // 4. 形状編集の取っ手とハンドル(修飾キーは見ない)
     if (s.mode === 'shape') {
-      const h = pickHideHandle(this.#placeHandles(s), x, y);
-      if (h === null || !this.#beginHandle(s.shape, h, x, y)) return false;
+      const now = this.#now();
+      const hit = this.#hitAt(s, x, y, now);
+      this.#setGrip(nextHideGripState(this.#grip, pointeeOf(hit), now));
+      if (hit === null || !this.#beginHandle(s.shape, hit, x, y)) return false;
+      this.#last = { x, y };
       this.#grabbed = true;
       return true;
     }
@@ -550,10 +653,11 @@ export class HideSessionInput implements PointerClaim {
   move(x: number, y: number): void {
     if (this.#drag === null && this.#gizmoDrag === null) return;
     this.#pending = { x, y };
+    this.#last = { x, y };
     this.#deps.requestRender();
   }
 
-  up(_x: number, _y: number, _time: number): void {
+  up(x: number, y: number, _time: number): void {
     this.#flush();
     this.#relocPress = false;
     if (this.#gizmoDrag !== null) {
@@ -562,8 +666,10 @@ export class HideSessionInput implements PointerClaim {
       this.#deps.requestRender();
       return;
     }
-    if (this.#drag !== null) {
+    const d = this.#drag;
+    if (d !== null) {
       this.#drag = null;
+      this.#reviewGrip(d, x, y);
       this.#deps.requestRender();
     }
   }
@@ -584,6 +690,7 @@ export class HideSessionInput implements PointerClaim {
     return this.#relocateAt(x, y);
   }
 
+  /** ギズモのハイライトと、形状編集の取っ手の出し入れ(ドラッグの間は見直さない。x が null は canvas の外 = 外れた)。 */
   hover(x: number | null, y: number | null): void {
     const gizmo = this.#deps.gizmo;
     let axis: GizmoAxis | null = null;
@@ -595,6 +702,15 @@ export class HideSessionInput implements PointerClaim {
       gizmo.hover(axis);
       this.#deps.requestRender();
     }
+    if (this.dragging) return;
+    const s = this.#deps.session();
+    if (s === null || s.shape === null || s.mode !== 'shape') {
+      this.#setGrip(HIDE_GRIP_IDLE);
+      return;
+    }
+    const now = this.#now();
+    const hit = x === null || y === null ? null : this.#hitAt(s, x, y, now);
+    this.#setGrip(nextHideGripState(this.#grip, pointeeOf(hit), now));
   }
 
   click(x: number, y: number, _time: number, press: ClaimPress): void {
@@ -613,6 +729,7 @@ export class HideSessionInput implements PointerClaim {
     }
     const s = this.#deps.session();
     if ((code === 'Delete' || code === 'Backspace') && s !== null && s.shape?.kind === 'polygon' && s.mode === 'shape' && s.selected !== null) {
+      this.#setGrip(HIDE_GRIP_IDLE);
       this.#deps.removeSelected();
       return true;
     }
@@ -623,7 +740,7 @@ export class HideSessionInput implements PointerClaim {
     return 0;
   }
 
-  /** 描く前: 控えた移動を当て、代理の物とギズモの付け外しと追従、ハンドル・印・板・軸を層へ渡す。 */
+  /** 描く前: 控えた移動を当て、代理の物とギズモの付け外しと追従、ハンドル・取っ手・印・板・軸を層へ渡す。 */
   prepareFrame(): void {
     this.#flush();
     const s = this.#deps.session();
@@ -632,6 +749,8 @@ export class HideSessionInput implements PointerClaim {
     if (s === null || shape === null) {
       if (gizmo.target !== null) gizmo.detach();
       this.#handles = [];
+      this.#setGrip(HIDE_GRIP_IDLE);
+      this.#gripProbe = null;
       this.#deps.layer.update(null);
       return;
     }
@@ -643,22 +762,130 @@ export class HideSessionInput implements PointerClaim {
       gizmo.attach(this.proxy, s.mode === 'rotate' ? 'rotate' : 'translate');
       gizmo.update(this.#deps.camera());
     } else if (gizmo.target !== null) gizmo.detach();
+    // すぐ消す契機: 形状編集以外のモード・形の種類か頂点の数が変わった(領域をポリゴンにする・頂点を消す)。
+    if (this.#drag === null && (s.mode !== 'shape' || this.#gripShape !== shapeKey(shape))) this.#setGrip(HIDE_GRIP_IDLE);
     const handles = this.#placeHandles(s);
     this.#deps.layer.update({
       camera: this.#deps.camera(),
       heightPx: this.#deps.size().height,
       handles,
       markers: hideMarkerPoints(s),
-      heightDragging: this.topFill,
-      orientationDeg: shape.orientationDeg,
+      grip: this.#gripView(shape),
       plate: s.mode === 'relocate' ? hidePivotPlate(shape, s.relocation.pivot) : null,
       axes: hideRelocationAxes(s),
     });
   }
 
+  #now(): number {
+    return this.#deps.now?.() ?? performance.now();
+  }
+
+  /** 視線の向きの奥行き(m)。 */
+  #depthOf(): (p: Vec3) => number {
+    const cam = this.#deps.camera();
+    cam.updateMatrixWorld();
+    const eye = new Vector3().setFromMatrixPosition(cam.matrixWorld);
+    const forward = new Vector3(0, 0, -1).applyQuaternion(cam.getWorldQuaternion(new Quaternion()));
+    return (p) => new Vector3(p[0], p[1], p[2]).sub(eye).dot(forward);
+  }
+
   #placeHandles(s: HideSession): HideHandle[] {
-    this.#handles = placeHideHandles(s, (p) => this.#deps.project(p));
+    this.#handles = placeHideHandles(s, (p) => this.#deps.project(p), this.#depthOf());
     return this.#handles;
+  }
+
+  /** 取っ手の隅・頂点と箱の中心の px(隅が写らなければ null)。 */
+  #gripAnchor(shape: HideSessionShape, face: HideFace, index: number): { readonly site: Vec3; readonly px: HidePx; readonly center: HidePx | null } | null {
+    const v = shape.vertices[index];
+    if (v === undefined) return null;
+    const site = hideLocalToSite(shape, [v[0], v[1], hideFaceZ(shape, face)]);
+    const px = this.#deps.project(site);
+    return px === null ? null : { site, px, center: this.#deps.project(hideBoxCenter(shape).site) };
+  }
+
+  /**
+   * 当たり(押下とホバーで同じ): 形状編集のモードでドラッグ中でないときだけ。出している取っ手(半径 12 px)→ 隅・頂点 → 中点 の順。
+   * 出している隅が写らない(カメラの後ろ)ときは取っ手を消す(すぐ消す契機)。
+   */
+  #hitAt(s: HideSession, x: number, y: number, now: number): HideHit | null {
+    const shape = s.shape;
+    if (shape === null || s.mode !== 'shape' || this.#drag !== null) return null;
+    const target = hideGripTarget(this.#grip, now);
+    if (target !== null) {
+      const a = this.#gripAnchor(shape, target.face, target.index);
+      if (a === null) this.#setGrip(HIDE_GRIP_IDLE);
+      else {
+        const layout = hideGripLayout(a.px, a.center);
+        const dv = Math.hypot(layout.vertical.x - x, layout.vertical.y - y);
+        const dr = Math.hypot(layout.rotate.x - x, layout.rotate.y - y);
+        if (Math.min(dv, dr) <= HIDE_GRIP.hitPx) return { kind: 'grip', grip: dv <= dr ? 'vertical' : 'rotate', face: target.face, index: target.index };
+      }
+    }
+    return pickHideHandle(this.#placeHandles(s), x, y);
+  }
+
+  /** 層へ渡す取っ手と試験の口: 取っ手のドラッグの間はその隅(載せている = つかんでいる取っ手)、ほかは出し入れの状態の隅。 */
+  #gripView(shape: HideSessionShape): HideGripView | null {
+    const d = this.#drag;
+    let ref: { readonly face: HideFace; readonly index: number; readonly hovered: HideGripKind | null } | null = null;
+    if (d !== null && (d.kind === 'vertical' || d.kind === 'rotate')) ref = { face: d.face, index: d.index, hovered: d.kind };
+    else {
+      const t = hideGripTarget(this.#grip, this.#now());
+      if (t !== null) ref = { ...t, hovered: this.#grip.hovered };
+    }
+    const a = ref === null ? null : this.#gripAnchor(shape, ref.face, ref.index);
+    if (ref === null || a === null) {
+      if (ref !== null && d === null) this.#setGrip(HIDE_GRIP_IDLE);
+      this.#gripProbe = null;
+      return null;
+    }
+    const layout = hideGripLayout(a.px, a.center);
+    this.#gripProbe = { face: ref.face, index: ref.index, hovered: ref.hovered, vertical: layout.vertical, rotate: layout.rotate };
+    return { corner: a.site, direction: layout.direction, hovered: ref.hovered };
+  }
+
+  /** 出し入れの状態を替え(同じ物なら何もしない)、猶予が切れる時に描き直すタイマーを掛け直す。 */
+  #setGrip(next: HideGripState): void {
+    if (next === this.#grip) return;
+    this.#grip = next;
+    const shape = this.#deps.session()?.shape ?? null;
+    this.#gripShape = next.corner === null || shape === null ? null : shapeKey(shape);
+    this.#armTimer();
+    this.#deps.requestRender();
+  }
+
+  #armTimer(): void {
+    if (this.#timer !== null) {
+      if (this.#deps.unschedule !== undefined) this.#deps.unschedule(this.#timer);
+      else clearTimeout(this.#timer as ReturnType<typeof setTimeout>);
+      this.#timer = null;
+    }
+    const deadline = hideGripDeadline(this.#grip);
+    if (deadline === null) return;
+    const fire = (): void => {
+      this.#timer = null;
+      if (hideGripTarget(this.#grip, this.#now()) === null) {
+        this.#grip = HIDE_GRIP_IDLE;
+        this.#gripShape = null;
+        this.#deps.requestRender();
+      } else this.#armTimer();
+    };
+    const ms = Math.max(0, deadline - this.#now());
+    this.#timer = this.#deps.schedule !== undefined ? this.#deps.schedule(fire, ms) : setTimeout(fire, ms);
+  }
+
+  /** ドラッグを離した・Esc で取り消した後の見直し: 取っ手のドラッグなら「その隅を出している」から、ハンドルのドラッグなら「出していない」から、その位置の当たりで次の状態を求める。 */
+  #reviewGrip(d: HandleDrag, x: number, y: number): void {
+    const s = this.#deps.session();
+    const now = this.#now();
+    const from: HideGripState = d.kind === 'vertical' || d.kind === 'rotate' ? { corner: { face: d.face, index: d.index }, leftAt: null, hovered: null } : HIDE_GRIP_IDLE;
+    this.#grip = from;
+    const hit = s === null ? null : this.#hitAt(s, x, y, now);
+    this.#grip = nextHideGripState(this.#grip, pointeeOf(hit), now);
+    const shape = s?.shape ?? null;
+    this.#gripShape = this.#grip.corner === null || shape === null ? null : shapeKey(shape);
+    this.#armTimer();
+    this.#deps.requestRender();
   }
 
   #placeProxy(pose: HideProxyPose): void {
@@ -682,7 +909,7 @@ export class HideSessionInput implements PointerClaim {
     else if (this.#drag !== null) this.#moveHandle(p.x, p.y);
   }
 
-  /** 押した時の形へ戻してドラッグを終える(Esc・取り消し)。 */
+  /** 押した時の形へ戻してドラッグを終える(Esc・取り消し)。ハンドル・取っ手のドラッグは最後に受けた位置で取っ手を見直す。 */
   #revert(): void {
     this.#pending = null;
     const g = this.#gizmoDrag;
@@ -700,12 +927,14 @@ export class HideSessionInput implements PointerClaim {
     // 選び直しは知らせを消すので、先に外してから形を戻す。
     if (d.kind === 'vertex' && d.inserted) this.#deps.selectVertex(null);
     this.#deps.setShape(d.origin, null);
+    const last = this.#last;
+    if (last !== null) this.#reviewGrip(d, last.x, last.y);
     this.#deps.requestRender();
   }
 
-  // ---- ハンドル ----
+  // ---- ハンドル・取っ手 ----
 
-  /** 視線を押した時の形の局所へ戻したもの(§62.25.6)。 */
+  /** 視線を形の局所へ戻したもの(§62.25.6)。 */
   #ray(x: number, y: number, shape: HideSessionShape): { readonly origin: Vec3; readonly direction: Vec3 } | null {
     const ray = this.#deps.pickQuery(x, y)?.ray ?? null;
     if (ray === null) return null;
@@ -713,51 +942,83 @@ export class HideSessionInput implements PointerClaim {
     return { origin: local.origin, direction: local.dir };
   }
 
-  /** ハンドルのドラッグを始める。高さのハンドルで換算が求まらなければ偽(掴まない)。 */
-  #beginHandle(shape: HideSessionShape, h: HideHandle, x: number, y: number): boolean {
-    if (h.kind === 'height') {
-      const c = shapeCenter(shape);
-      const ray = this.#ray(x, y, shape);
-      const z0 = ray === null ? null : closestZOnVertical(c, ray.origin, ray.direction);
-      let k = 0;
-      if (z0 === null) {
-        const cam = this.#deps.camera();
-        cam.updateMatrixWorld();
-        const eye = new Vector3().setFromMatrixPosition(cam.matrixWorld);
-        const ortho = (cam as Partial<OrthographicCamera>).isOrthographicCamera === true ? (cam as OrthographicCamera) : null;
-        const camLike = ortho !== null ? { fov: 0, orthoHeight: (ortho.top - ortho.bottom) / ortho.zoom } : { fov: (cam as PerspectiveCamera).fov };
-        k = metersPerPx(camLike, this.#deps.size().height, eye.distanceTo(new Vector3(...hideLocalToSite(shape, [c[0], c[1], shape.top]))));
-        if (!(Number.isFinite(k) && k > 0)) return false;
+  /** 視線と、形の局所の面 z の交点の x・y。minDeg を渡すと、局所の視線と面の成す角がそれ未満のときも null(回転の取っ手の浅い角度の足切り)。 */
+  #faceHit(x: number, y: number, shape: HideSessionShape, z: number, minDeg = 0): Vec2 | null {
+    const ray = this.#ray(x, y, shape);
+    if (ray === null || hideRayTooShallow(ray.direction, minDeg)) return null;
+    return rayToFloor(ray.origin, ray.direction, z);
+  }
+
+  /** ハンドル・取っ手のドラッグを始める。垂直変形で換算が求まらなければ偽(掴まない)。 */
+  #beginHandle(shape: HideSessionShape, h: HideHit, x: number, y: number): boolean {
+    if (h.kind === 'grip') {
+      if (h.grip === 'rotate') {
+        this.#drag = { kind: 'rotate', face: h.face, index: h.index, origin: shape, center: shapeCenter(shape), anchor: this.#faceHit(x, y, shape, hideFaceZ(shape, h.face), HIDE_GRIP.rotateMinAngleDeg) };
+      } else {
+        const method = this.#verticalMethod(shape, h.face, h.index, x, y);
+        if (method === null) return false;
+        this.#drag = { kind: 'vertical', face: h.face, index: h.index, origin: shape, method };
       }
-      this.#drag = { kind: 'height', origin: shape, y0: y, z0, k };
       this.#deps.requestRender();
       return true;
     }
-    if (h.kind === 'corner') this.#drag = { kind: 'corner', index: h.index, origin: shape };
+    if (h.kind === 'corner') this.#drag = { kind: 'corner', face: h.face, index: h.index, origin: shape, moved: false };
     else if (h.kind === 'vertex') {
-      this.#drag = { kind: 'vertex', index: h.index, origin: shape, base: shape, inserted: false };
+      this.#drag = { kind: 'vertex', face: h.face, index: h.index, origin: shape, base: shape, inserted: false, moved: false };
       this.#deps.selectVertex(h.index);
-    } else this.#drag = { kind: 'mid', index: h.index, origin: shape };
+    } else this.#drag = { kind: 'mid', face: h.face, index: h.index, origin: shape, moved: false };
     return true;
+  }
+
+  /** 垂直変形の決め方: 隅の局所 Z の線の最近接点が求まれば線、求まらなければ画面(係数はカメラから隅のサイト座標までの 1 px の長さ。有限の正でなければ null)。 */
+  #verticalMethod(shape: HideSessionShape, face: HideFace, index: number, x: number, y: number): VerticalMethod | null {
+    const v = shape.vertices[index];
+    if (v === undefined) return null;
+    const corner: Vec2 = [v[0], v[1]];
+    const ray = this.#ray(x, y, shape);
+    const base = ray === null ? null : closestZOnVertical(corner, ray.origin, ray.direction);
+    if (base !== null) return { kind: 'line', corner, base };
+    const cam = this.#deps.camera();
+    cam.updateMatrixWorld();
+    const eye = new Vector3().setFromMatrixPosition(cam.matrixWorld);
+    const k = metersPerPx(cameraLike(cam), this.#deps.size().height, eye.distanceTo(new Vector3(...hideLocalToSite(shape, [corner[0], corner[1], hideFaceZ(shape, face)]))));
+    return Number.isFinite(k) && k > 0 ? { kind: 'screen', y0: y, k } : null;
   }
 
   #moveHandle(x: number, y: number): void {
     const d = this.#drag;
     /* v8 ignore next -- 呼び手が #drag を確かめている */
     if (d === null) return;
-    if (d.kind === 'height') {
+    if (d.kind === 'vertical') {
       let delta: number;
-      if (d.z0 !== null) {
+      if (d.method.kind === 'line') {
         const ray = this.#ray(x, y, d.origin);
-        const z = ray === null ? null : closestZOnVertical(shapeCenter(d.origin), ray.origin, ray.direction);
+        const z = ray === null ? null : closestZOnVertical(d.method.corner, ray.origin, ray.direction);
         if (z === null) return;
-        delta = z - d.z0;
-      } else delta = (d.y0 - y) * d.k;
-      this.#deps.setShape(topFromDrag(d.origin, d.origin.top, delta), null);
+        delta = z - d.method.base;
+      } else delta = (d.method.y0 - y) * d.method.k;
+      this.#deps.setShape(d.face === 'top' ? topFromDrag(d.origin, d.origin.top, delta) : bottomFromDrag(d.origin, d.origin.bottom, delta), null);
       return;
     }
-    const ray = this.#ray(x, y, d.origin);
-    const p = ray === null ? null : rayToFloor(ray.origin, ray.direction, d.origin.bottom);
+    if (d.kind === 'rotate') {
+      const p = this.#faceHit(x, y, d.origin, hideFaceZ(d.origin, d.face), HIDE_GRIP.rotateMinAngleDeg);
+      if (p === null) return;
+      if (d.anchor === null) {
+        this.#drag = { ...d, anchor: p };
+        return;
+      }
+      const deg = hideRotationAngleDeg(d.center, d.anchor, p);
+      if (deg === null) return;
+      const r = hideOrientationMatrix(d.origin.orientationDeg);
+      this.#deps.setShape(rotateHideAbout(d.origin, [r[2], r[5], r[8]], deg), null);
+      return;
+    }
+    // ハンドルを動かし始めた時点で取っ手を消す。
+    if (!d.moved) {
+      this.#drag = { ...d, moved: true };
+      this.#setGrip(HIDE_GRIP_IDLE);
+    }
+    const p = this.#faceHit(x, y, d.origin, hideFaceZ(d.origin, d.face));
     if (p === null) return;
     if (d.kind === 'corner') {
       this.#deps.setShape(dragCorner(d.origin, d.index, p), null);
@@ -772,7 +1033,7 @@ export class HideSessionInput implements PointerClaim {
         this.#deps.requestRender();
         return;
       }
-      this.#drag = { kind: 'vertex', index: r.index, origin: d.origin, base: r.shape, inserted: true };
+      this.#drag = { kind: 'vertex', face: d.face, index: r.index, origin: d.origin, base: r.shape, inserted: true, moved: true };
       this.#deps.setShape(r.shape, null);
       this.#deps.selectVertex(r.index);
       return;
@@ -782,6 +1043,7 @@ export class HideSessionInput implements PointerClaim {
     if (typeof r === 'string') this.#deps.reject(r);
     else this.#deps.setShape(r, null);
   }
+
 
   // ---- ギズモ(§62.17.1)----
 
@@ -867,4 +1129,9 @@ function relocationTarget(shape: HideSessionShape): RelocationTarget {
     localBox: new Box3(new Vector3(...box.min), new Vector3(...box.max)),
     axisPoint: { x: 0, y: 0 },
   };
+}
+
+/** 取っ手を出した時の形の見分け(種類と頂点の数)。 */
+function shapeKey(shape: HideSessionShape): string {
+  return `${shape.kind}:${shape.vertices.length}`;
 }

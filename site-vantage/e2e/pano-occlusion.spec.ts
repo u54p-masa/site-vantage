@@ -731,7 +731,7 @@ test('FT-2216 パノラマの表示 スペースクリアの再配置のモー�
   await a.shot('pano-clear-relocate-double');
 });
 
-test('FT-2217 パノラマの表示 スペースクリアの形状編集で角・高さ・辺の中点のハンドルをドラッグして形が変わり、選んだ頂点を Delete で消せ、その間は見回さない', async () => {
+test('FT-2217 パノラマの表示 スペースクリアの形状編集で角・辺の中点のハンドルと上面の垂直変形の取っ手をドラッグして形が変わり、選んだ頂点を Delete で消せ、その間は見回さない', async () => {
   test.setTimeout(6 * 60_000);
   const a = await openPanoForClear('ft-2217');
   const q = await addClearInPano(a, [5.5, 4, 0]);
@@ -752,16 +752,16 @@ test('FT-2217 パノラマの表示 スペースクリアの形状編集で角�
   expect(Math.hypot(v1[2]![0]! - (q[0] + 1.5), v1[2]![1]! - (q[1] + 1.4)), '角のドラッグで角が目標へ動かない').toBeLessThan(0.05);
   expect(Math.hypot(v1[0]![0]! - (q[0] - 1), v1[0]![1]! - (q[1] - 1)), '対角の角が動いた').toBeLessThan(0.01);
   await stillPano(a, look0, '角');
-  // b. 高さのハンドルを上へ 30 px。
+  // b. 上面の隅 0 に載せて出した垂直変形の取っ手を上へ 30 px。
   const top0 = (await mustSession(a)).top!;
   const h = await handlePx(a, HEIGHT);
   await drag(a, h, { x: h.x, y: h.y - 30 }, 8);
-  await expect.poll(async () => (await mustSession(a)).top!, { message: '高さのハンドルのドラッグで上面が上がらない' }).toBeGreaterThan(top0 + 0.05);
+  await expect.poll(async () => (await mustSession(a)).top!, { message: '垂直変形の取っ手のドラッグで上面が上がらない' }).toBeGreaterThan(top0 + 0.05);
   const sh = await mustSession(a);
   // 30 px の上へのドラッグで立体が飛ばない(上面の上がりは 1 m 未満で、底面と頂点は動かない)。
-  expect(sh.top! - top0, '高さのハンドルのドラッグで上面が飛んだ').toBeLessThan(1);
-  expect(sh.bottom, '高さのハンドルのドラッグで底面が動いた').toBeCloseTo(q[2], 6);
-  expect(sh.vertices, '高さのハンドルのドラッグで頂点が動いた').toEqual(v1);
+  expect(sh.top! - top0, '垂直変形の取っ手のドラッグで上面が飛んだ').toBeLessThan(1);
+  expect(sh.bottom, '垂直変形の取っ手のドラッグで底面が動いた').toBeCloseTo(q[2], 6);
+  expect(sh.vertices, '垂直変形の取っ手のドラッグで頂点が動いた').toEqual(v1);
   await stillPano(a, look0, '高さ');
   await a.shot('pano-clear-shape-rect');
   // c. 多角形にして辺の中点 0 を外へドラッグすると頂点が 5 個になり、その頂点を選んだまま Delete で 4 個に戻る。

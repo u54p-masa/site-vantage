@@ -71,15 +71,19 @@ stateDiagram-v2
 | `insertVertex(shape, edge, p)` | 辺 edge の後ろに p(丸めない)を入れた `{ shape, index }`。頂点が 64 個なら `'vertexLimit'`、入れた形が `hideShapeIssue` に当たればその理由 |
 | `removeVertex(shape, i)` | 頂点が 3 個なら `'minVertices'`。消した形が `hideShapeIssue` に当たればその理由。成り立てば消した頂点の前の番号(先頭なら 0)を選ぶ |
 | `hideShapeIssue(vertices)` | §10.4.4 の `validatePolygon`(volume/polygon.ts)を先頭の頂点からの相対の座標で閉じた形として当て、`'intersect'` と `'tooClose'` を `'intersect'` にまとめて返す。`'tooSmall'` は null(面積は保存の条件で見る)。頂点の上限 64 を先に見る |
-| `shapeCenter(shape)` | 局所の (cx, cy)。矩形は 4 頂点の平均、多角形は `hidePolygonCentroid`。高さのハンドル・モデル原点・箱の中心(§62.25.5)に共通 |
+| `shapeCenter(shape)` | 局所の (cx, cy)。矩形は 4 頂点の平均、多角形は `hidePolygonCentroid`。回転の取っ手の中心・モデル原点・箱の中心(§62.25.5)に共通 |
 | `closestZOnVertical(c, origin, dir)` | c を通る局所 Z の線と視線の最近接点の局所 Z。視線の局所 Z に直交する成分が sin 15° 未満・最近接点がカメラの後ろなら null(mmview2 `closestZOnVerticalLine`) |
 | `metersPerPx(camera, heightPx, distance)` | 透視は 2 × distance × tan(縦の画角 / 2) ÷ heightPx、平行投影は見える高さ ÷ heightPx(mmview2 `cameraMetersPerPixel`) |
-| `topFromDrag(shape, top0, delta)` | 高さ h = max(0.01, round(top0 + delta − bottom, 0.001)) として上面 = bottom + h |
+| `topFromDrag(shape, top0, delta)` | 上面の垂直変形: 高さ h = max(0.01, round(top0 + delta − bottom, 0.001)) として上面 = bottom + h |
+| `bottomFromDrag(shape, bottom0, delta)` | 底面の垂直変形: 高さ h = max(0.01, round(top − (bottom0 + delta), 0.001)) として底面 = top − h(上面は動かさない) |
+| `hideFaceZ(shape, face)` | 面の局所 Z(`'bottom'` は下、`'top'` は上)。ハンドル・取っ手の置き場と、ドラッグの平面に共通 |
 
 - 頂点のドラッグ: 移動のたびに押した時の形から `tryMoveVertex` を求め、成り立てば `setShape(形, null)`、拒めば形は最後に受け付けたまま `rejectWith(理由)` で知らせを出す。ドラッグは続け、受け付けられる位置へ戻ると追う。離した時点では何もしない(戻さない)。
 - 中点のドラッグ: 押した後の最初の移動で `insertVertex` を当てる(px のしきい値なし)。成り立てばその頂点を選び、以後は足した後の形を押した時の形とした頂点のドラッグになる。拒めば `rejectWith(理由)` してドラッグを終える(頂点は足さない)。動かさずに離した中点は何もしない。
 - 角のドラッグは検査しない(辺の下限で止めるので自己交差しない)。
-- 高さのドラッグの換算: 押した時点で `closestZOnVertical(上面の中心, 視線)` が値 z0 を返せば線の式に決め、移動のたびに delta = z − z0(null の移動は捨てる)。z0 が null なら画面の式に決め、係数 k = `metersPerPx(カメラ, 画面の高さ, カメラから上面の中心のサイト座標までの距離)` を押した時点で固定して delta = (押した y − 今の y) × k(局所 Z の変化)。k が有限の正でなければ高さのハンドルを掴まない(§62.18)。決め方はドラッグの間変えない。
+- 隅・頂点・中点のドラッグの平面: つかんだハンドルの面の局所 Z(`hideFaceZ`)の平面と、押した時の形の局所へ戻した視線の交点(`rayToFloor`)。底面と上面は同じ局所の頂点を共有するので、どちらの面のハンドルでも同じ関数を呼ぶ。
+- 垂直変形の換算: 押した時点で `closestZOnVertical(つかんだ隅・頂点の局所の x・y, 視線)` が値 base を返せば線の式に決め、移動のたびに delta = z − base(null の移動は捨てる)。base が null なら画面の式に決め、係数 k = `metersPerPx(カメラ, 画面の高さ, カメラから隅・頂点のサイト座標までの距離)` を押した時点で固定して delta = (押した y − 今の y) × k(局所 Z の変化)。k が有限の正でなければ取っ手を掴まない(§62.18)。決め方はドラッグの間変えない。上面は `topFromDrag(押した時の形, 押した時の上, delta)`、底面は `bottomFromDrag(押した時の形, 押した時の下, delta)`。
+- 回転の取っ手: 押した時点の形の局所で、視線とつかんだ面の平面の交点 a を求めて控える(定まらなければ null とし、最初に定まった移動の交点を a にしてその移動では回さない)。移動のたびに同じ形の局所で交点 p を求め、角 θ = `hideRotationAngleDeg(shapeCenter, a, p)` だけ押した時の形を `rotateHideAbout(押した時の形, R の Z の列, θ)`(0.1° に丸め・箱の中心のまわり)で回す。局所の視線と面の成す角が 10° 未満(`hideRayTooShallow`)・交点が無い・θ が null の移動は捨てる。
 - Esc・取り消しは押した時の形へ戻す。中点で足した頂点があれば、先に選択を外してから形を戻す(`selectVertex` が知らせを消すため)。
 - 判定は 64 頂点で O(n²) の辺の組だが、移動は描画のフレームごとに高々 1 回(§62.18)なので負荷にならない。
 
@@ -116,21 +120,21 @@ stateDiagram-v2
 ### 62.18. 入力の持ち手(`view/hide-volume-handles.ts` の `HideSessionInput`)
 
 - `PointerClaim` を実装し、`SiteViewController.useHideSession(claim)` で持ち手の列の先頭へ入れる(描画とセッションは同時に無い)。セッションの間は列のクロップの持ち手を `down` で偽を返す包みに替える。
-- 口 `HideSessionInputDeps`: `session()`・`setShape(shape, notice)`・`reject(notice)`・`selectVertex(i)`・`place(p)`・`removeSelected()`・`camera()`・`size()`・`pickQuery(x, y)`・`project(p)`・`groundPickable()`・`drawnNodes()`・`gizmo`・`layer`(§62.19)・`otherGizmoHit(x, y)`・`planeFitFailed()`・`requestRender()`。
+- 口 `HideSessionInputDeps`: `session()`・`setShape(shape, notice)`・`reject(notice)`・`selectVertex(i)`・`place(p)`・`removeSelected()`・`camera()`・`size()`・`pickQuery(x, y)`・`project(p)`・`groundPickable()`・`drawnNodes()`・`gizmo`・`layer`(§62.19)・`otherGizmoHit(x, y)`・`planeFitFailed()`・`requestRender()`、任意の `now?()`・`schedule?(fn, ms)`・`unschedule?(handle)`(取っ手の猶予の時計とタイマー。省けば `performance.now`・`setTimeout`。`CropControllerDeps` と同じ形)。
 - `down(x, y, time, press)`: 左でなければ偽。次の順に先に当てはまったものが取る。
   1. セッションのギズモ(移動・回転のモードで付いている)に当たれば、そのドラッグを始めて真。
   2. `otherGizmoHit(x, y)`(選んでいる 3D モデルのギズモ)が真なら偽を返し、列の後ろの 3D モデルの持ち手に渡す。
   3. 再配置のモードで `press.ctrl` なら `#relocateAt(x, y)` の結果を返す(真ならその押下の移動・離すは何もしない = 視点を動かさない)。
-  4. 形状編集のモードで `pickHideHandle` が当たれば、そのドラッグを始めて真(修飾キーは見ない)。高さのハンドルで換算の係数が求まらなければ偽。
+  4. 形状編集のモードで `#hitAt`(出している取っ手 → `pickHideHandle`。§62.18.2)が当たれば、取っ手の出し入れを進めてからそのドラッグを始めて真(修飾キーは見ない)。垂直変形の取っ手で換算の係数が求まらなければ偽。
   5. どれでもなければ偽。
 - `#grabbed`: 押下のたびに偽にし、4 で取ったときだけ真にする。
 - `dblclick(x, y)`: `#grabbed` なら真(ほかへ渡さない)。再配置のモードなら `#relocateAt(x, y)` の結果。ほかは偽。
 - `click`: 置く前で左のときだけ、`pickNearest([groundPickable()], query)` で拾えたら `place(点)`。
 - `move`: ドラッグの移動を控え、描く前(`prepareFrame`)に高々 1 回当てる。`up`: 控えた移動を当ててからドラッグを終える(ギズモは `gizmo.end()`、ハンドルは何もしない)。
-- `key`: ドラッグ中の Escape はそのドラッグを押した時の形へ戻して真。形状編集で多角形の頂点を選んでいるときの Delete・Backspace は `removeSelected()` で真。`dragging` はハンドル・ギズモのドラッグの間だけ真。
-- `cancel`・`passCancel`: ドラッグを押した時の形へ戻す。`lookDelayPx` は 0。
-- `hover`: セッションのギズモのハイライトだけを替える。`cursor()` はいつも空(カーソルの形は変えない)。
-- `prepareFrame()`: 控えた移動を当て、代理の物とギズモの付け外し(移動・回転のモードで置いた後だけ `attach`)と `gizmo.update(camera)`、`placeHideHandles` の結果・頂点の印・基準面の板・`hideRelocationAxes` を層へ渡す。
+- `key`: ドラッグ中の Escape はそのドラッグを押した時の形へ戻して真。形状編集で多角形の頂点を選んでいるときの Delete・Backspace は取っ手を消してから `removeSelected()` で真。`dragging` はハンドル・取っ手・ギズモのドラッグの間だけ真。`topFill` は上面の垂直変形のドラッグの間だけ真。
+- `cancel`・`passCancel`: ドラッグを押した時の形へ戻す(ハンドル・取っ手のドラッグは最後に受けた位置で取っ手を見直す)。`lookDelayPx` は 0。
+- `hover`: セッションのギズモのハイライトを替え、ドラッグ中でなければ取っ手の出し入れを進める(§62.18.2)。`cursor()` はいつも空(カーソルの形は変えない)。
+- `prepareFrame()`: 控えた移動を当て、代理の物とギズモの付け外し(移動・回転のモードで置いた後だけ `attach`)と `gizmo.update(camera)`、すぐ消す契機の見直し(§62.18.2)、`placeHideHandles` の結果・頂点の印・取っ手・基準面の板・`hideRelocationAxes` を層へ渡す。
 - 3D モデルの調停の `step` は使わない: 押下の時点で受ける再配置と `dblclick` の再配置は、離すまで待つ `relocateHold` とクリックの間隔で見るダブルクリックの判定と合わないため。
 - パノラマの表示: ナビゲータは入力を受けないので、`SiteViewController.useHideSession` が同じ包みをパノラマの表示の持ち手の列 `panoClaim` の先頭(3D モデルのギズモより先)にも入れ、`PanoViewController` が押下・移動・離す・取り消し・ホバー・`dblclick`・Delete / Backspace のキーをそれへ渡す(§21.4.3・§21.4.4)。拾う源は `groundPickable()` が奥行きの画像の面を返す。置く前のクリックは `PanoViewController` の口 `surfaceClick?(x, y, hit): boolean` で受け、viewport.ts が置く前なら当たりの面の点で `place` して真を返す(`click` は呼ばれない)。ハンドルのドラッグの視線は `pickQuery`(パノラマの表示ではナビゲータの視点 = 撮影位置と見回しの向き)から取るので、点群の表示と同じ式で決まる。
 
@@ -138,26 +142,48 @@ stateDiagram-v2
 
 | 関数 | 中身 |
 |---|---|
-| `placeHideHandles(s, project)` | 形状編集のモードで置いた後だけ。多角形は頂点(`vertex`)と全部の辺の中点(`mid`)、矩形は角(`corner`)、両方に高さ(`height`。局所の上の `shapeCenter`)。位置は写したサイト座標(§62.25.6)。`project(p)` が null(視点が無い・写した深度が −1〜1 の外 = カメラの後ろ)のものは除く |
-| `pickHideHandle(handles, x, y)` | 頂点・角(半径 `HIDE_HANDLE_HIT_PX.point` 14 px)→ 高さ(`height` 16 px)→ 中点(14 px)の順で、前の種類に当たればそれを採る。同じ種類は近いもの |
+| `placeHideHandles(s, project, depthOf?)` | 形状編集のモードで置いた後だけ。並びは 底面の隅・頂点 → 上面の隅・頂点 → 底面の中点 → 上面の中点(mmview2 `shapeHandles`)。矩形の隅は `corner`、多角形の頂点は `vertex`、辺の中点は `mid` で、どれも `face`(`'bottom' \| 'top'`)と、局所の面の Z(`hideFaceZ`)の点を写したサイト座標 `p` と、`depthOf(p)`(持ち手はカメラの視線の向きの奥行きを渡す。省けば 0)の `depth` を持つ。選んだ頂点は両方の面で `selected`。`project(p)` が null(視点が無い・写した深度が −1〜1 の外 = カメラの後ろ)のものは除く |
+| `pickHideHandle(handles, x, y)` | 隅・頂点(半径 `HIDE_HANDLE_HIT_PX` 12 px)→ 中点(12 px)の順で、前の種類に当たればそれを採る。同じ種類は近いもので、距離の差が 0.01 px 未満なら `depth` の小さい(カメラに近い)もの、それも同じなら並びの先(mmview2 `pickNearest`) |
 | `hideMarkerPoints(s)` | 多角形で形状編集以外のモードのときの頂点の印の位置(掴めない)。three に触らないので `hide-volume-session.ts` に置き、`hide-volume-handles.ts` から再 export する |
+
+#### 62.18.2. 取っ手(`view/hide-volume-grips.ts` と持ち手)
+
+移植元は mmview2 の `pc-hide-volume-handles.ts`(純関数)と `pc-hide-volume-session.service.ts`(出し入れとドラッグ)。純関数は DOM・three・タイマーに触らず、時刻は引数で受ける。
+
+| 関数・定数 | 中身 |
+|---|---|
+| `HIDE_GRIP` | 丸の半径 `radiusPx` 10(= クロップの `ROTATE_HANDLE_PX`)・当たり `hitPx` 12(= `ROTATE_HANDLE_HIT_PX`)・垂直変形の離れ `verticalOffsetPx` 30・回転の離れ `rotateOffsetPx` 58・猶予 `graceMs` 1000(= `ROTATE_GRACE_MS`)・回転の浅い角度の足切り `rotateMinAngleDeg` 10 |
+| `HideGripState` | `{ corner: { face, index } \| null, leftAt: number \| null, hovered: 'vertical' \| 'rotate' \| null }`。`HIDE_GRIP_IDLE` は全部 null |
+| `nextHideGripState(state, pointee, now)` | 指したもの(`corner` / `grip` / `none`)で次の状態。隅なら猶予によらずその隅(外れた時刻・載せている取っ手は無し)。取っ手は出している隅があるときだけ載せる(外れた時刻は無し)。それ以外は、出していなければ `HIDE_GRIP_IDLE`、数えていなければ今から数え、数えていればそのまま。変わらなければ同じ物を返す |
+| `hideGripTarget(state, now)`・`hideGripDeadline(state)` | 出している隅(外れた時刻が無いか、今 − 外れた時刻 < 1000 ms)と、切れる時刻(外れた時刻 + 1000) |
+| `hideGripLayout(corner, center)` | 画面の px。箱の中心の px から隅の px へ向かう単位の向き d(中心が無い・1 px 未満なら (0, −1))で、垂直変形を 隅 + 30 d、回転を 隅 + 58 d |
+| `hideRotationAngleDeg(center, from, to)` | 中心から見た from → to の角を atan2(外積, 内積) で (−180, 180] の度。どちらかが中心から 0.001 m 未満なら null |
+| `hideRayTooShallow(dir, minDeg)` | \|dir.z\| < sin(minDeg) × \|dir\| |
+
+持ち手(`HideSessionInput`)の出し入れ:
+
+- `#hitAt(s, x, y, now)`: 形状編集のモードで形があり、ドラッグ中でないときだけ。出している隅(`hideGripTarget`)があれば、その隅・頂点(`hideFaceZ` の面)のサイト座標と箱の中心(`hideBoxCenter`)を `project` で写して `hideGripLayout` を求め、2 つの丸の中心から 12 px 以内なら近い方の取っ手を返す(隅が写らなければ取っ手を消す)。当たらなければ `pickHideHandle(placeHideHandles(…))`。
+- 指したものへの直し: 取っ手は `grip`、隅・頂点のハンドルは `corner`(面と番号)、中点と無しは `none`。押下(`down` の 4)とホバーで `nextHideGripState` へ渡す。`hover(null, null)`(canvas の外)は `none`。形状編集でない・形が無いときのホバーは `HIDE_GRIP_IDLE` にする。
+- `#setGrip(next)`: 同じ物なら何もしない。替えたら、出す隅があれば形の種類と頂点の数を控え、猶予のタイマーを掛け直して(前のタイマーを外し、`hideGripDeadline` があればその時刻 − 今の後に 1 回。来た時にまだ有効なら掛け直す)描き直しを頼む。描画は変化のときだけなので、描くときに時刻を見る形では止まった画面で消えない。
+- 離した後の見直し `#reviewGrip(drag, x, y)`: 取っ手のドラッグなら「その隅・外れた時刻無し」から、ハンドルのドラッグなら `HIDE_GRIP_IDLE` から、その位置の `#hitAt` で次の状態を求める。`up` は離した位置で、Esc・取り消しは最後に受けた移動の位置で呼ぶ。
+- すぐ消す契機: 隅・頂点・中点のハンドルのドラッグの最初の移動を当てる時(`moved` が偽から真になる時)。`prepareFrame` でドラッグ中でなく、形状編集でない・控えた形の種類か頂点の数と今の形が違う(領域をポリゴンにする・頂点を消す)とき。Delete・Backspace で頂点を消す時。セッションが無い・置く前の `prepareFrame`。出している隅が写らない(`#hitAt`・描く取っ手を求める時)。
+- 描く取っ手: 取っ手のドラッグの間はその隅(載せているのはつかんでいる取っ手)、ほかは `hideGripTarget` の隅と `hovered`。隅のサイト座標と `hideGripLayout` の外側の向きを層へ渡し、試験の口の値(面・番号・載せている取っ手・2 つの丸の中心の px)を控える。
 
 ### 62.19. ハンドルの層(`view/hide-volume-handles.ts` の `HideHandleLayer`)
 
 | 描くもの | 見た目(`HIDE_HANDLE_STYLE`。mmview2 `pc-hide-volume-scene.ts` の値) |
 |---|---|
-| 頂点 | 水色 `0x00e5ff` の塗りの円、直径 24 px |
-| 辺の中点 | 頂点と同じ円で不透明度 0.4 |
-| 選んだ頂点 | 白の 36 px の上に `0xff3d00` の 30 px |
-| 矩形の角 | 水色の塗りの四角 12 px(内側に別の四角を重ねない) |
+| 隅・頂点 | 水色 `0x00e5ff` の塗りの円、直径 16 px(`handlePx`) |
+| 辺の中点 | 隅と同じ円で不透明度 0.4 |
+| 選んだ頂点 | 白の 24 px の上に `0xff3d00` の 20 px |
 | 頂点の印(形状編集以外) | 水色の円、6 px |
-| 高さのハンドル | 水色の箱(画面で幅 22 px、厚さはその 0.6 倍。向き R で局所の軸にそろえる)と、箱の辺を白で描く線(`EdgesGeometry`)。ドラッグの間は箱を `0xff3d00` |
+| 取っ手 | 隅の奥行き(視線の向き)の 1 px の長さ m で、隅からカメラの右・上の軸へ外側の向き × 30 px・58 px ずらした所に、紫 `0xbb6bd9` と橙 `0xf2994a` の半径 10 px の円。縁は `0x333333` の 1 px の輪(載せている取っ手は白の 2 px の輪)。中の絵は白で、垂直変形は上下の矢印(`verticalIcon`)、回転は 3/4 周の弧と矢じり(`arrowHead`)。絵と輪の形と太さはクロップの層(`crop-layer.ts`)の書き出しを使う。結ぶ線は隅に置いた x 0〜1 の帯を、外側の向きに回して長さ 58 px・太さ 1.5 px に伸ばした `0xf2c94c` の面。隅がカメラの後ろなら描かない |
 | 基準面の板 | `hidePivotPlate` の 4 隅の面を `0xff6600`・不透明度 0.6、両面 |
 | 再配置の XYZ 軸 | `createAxesHelper('sv-hide-volume-axes')`(model3d-layer.ts)を `hideRelocationAxes` の位置と向きに置き、`applyAxesLength(axes, relocationAxisLength(size))` |
 
-- 口: `group`(名前 `sv-hide-volume-handles`)・`update(view)`(`HideHandleView` = `camera`・`heightPx`・`handles`・`markers`・`heightDragging`・`orientationDeg`・`plate`・`axes`。null で全部消す)・`probe()`・`dispose()`。円と四角はカメラへ向けた面を、`metersPerPx` で画面の px の大きさに縮める。
-- 全部 `depthTest` 偽・`depthWrite` 偽・`renderOrder` は `OVERLAY_RENDER_ORDER` を基に、基準面の板と軸が +0、ハンドルと印が +1、重ねて描く内側(選んだ頂点の 30 px・高さの箱の縁の線)が +2。切り取りの平面は当てない。`raycast` を空にする。
-- 高さのドラッグ中の水色の上面はこの層に置かない(深度を比べて点群に隠れるので、塗りの層が描く。§62.24.6)。
+- 口: `group`(名前 `sv-hide-volume-handles`)・`update(view)`(`HideHandleView` = `camera`・`heightPx`・`handles`・`markers`・`grip`(`{ corner, direction, hovered }` か null)・`plate`・`axes`。null で全部消す)・`probe()`(描いたハンドル・印・取っ手の数と板・軸)・`dispose()`。円と取っ手はカメラへ向けた面を、`metersPerPx` で画面の px の大きさに縮める。
+- 全部 `depthTest` 偽・`depthWrite` 偽・`renderOrder` は `OVERLAY_RENDER_ORDER` を基に、基準面の板と軸が +0、結ぶ線が +1、ハンドルと印(選んだ頂点の白の 24 px を含む)が +2、選んだ頂点の 20 px が +3、取っ手の丸が +4、縁が +5、絵が +6。切り取りの平面は当てない。`raycast` を空にする。
+- 上面の垂直変形のドラッグ中の水色の上面はこの層に置かない(深度を比べて点群に隠れるので、塗りの層が描く。§62.24.6)。
 - 群は `engine.scene` に置く。ギズモの `root` は 3D モデルの層の `overlay` へ足す(光源と描く順を 3D モデルのギズモと共有する)。
 
 ### 62.20. 操作パネル(`app/hide-volume-ops-panel.ts`)
@@ -197,7 +223,7 @@ stateDiagram-v2
 | 状態 | キー | ja |
 |---|---|---|
 | 置く前 | `hideVolume.editor.guide.beforePlace` | 点群をクリックすると、その位置に 2 m × 2 m の矩形のスペースクリアを置きます。 |
-| 置いた後(モードによらない) | `hideVolume.editor.guide.placed` | ギズモ・数値の欄・角のドラッグで形を整えます。形状編集のモードの「領域をポリゴンにする」で多角形にできます。 |
+| 置いた後(モードによらない) | `hideVolume.editor.guide.placed` | ギズモ・数値の欄・形状編集のモードのハンドルで形を整えます。隅に載せると出る取っ手で高さを変え、回せます。形状編集のモードの「領域をポリゴンにする」で多角形にできます。 |
 
 - en は mmview2 の辞書の `editor.guide.beforePlace`・`editor.guide.placed` の値を写す。
 
@@ -239,9 +265,10 @@ stateDiagram-v2
 
 ### 62.23. 試験の口(セッション)
 
-- `HideVolumeProbe` のキー: `outlines`・`preview`(§62.14.8)・`session`・`handles`・`gizmoHandles`・`proxy`・`plate`・`axes`・`hoverId`・`panel`・`fill`(§62.24.9)。`parseHideVolumeProbe` は全部のキーを確かめる。
-- `session`: null か、`kind`・`targetId`・`placed`・`mode`・`space`・`shape`(`'rect' \| 'polygon' \| null`)・`origin`・`orientationDeg`・`vertices`・`bottom`・`top`(局所)・`points`(底面の多角形の頂点、続いて上面の多角形の頂点の、向きを掛けたサイト座標)・`modelOrigin`・`boxCenter`(サイト座標)・`level`(再配置の「水平にする」の入切)・`name`・`selected`・`saveBlock`・`notice`(`HIDE_PROBE_NOTICES` = `intersect`・`vertexLimit`・`minVertices` か null)・`shortcutsEnabled`・`topFill`(高さのドラッグの間だけ真)・`dragging`(`'corner' \| 'vertex' \| 'mid' \| 'height' \| 'gizmo' \| null`)。置く前は `origin`・`orientationDeg`・`bottom`・`top`・`modelOrigin`・`boxCenter` が null、`vertices`・`points` が空。
-- `handles`: `{ kind, index, x, y, selected }` の列(`view-canvas` の左上からの画面の px。`placeHideHandles` の最後の結果)。矩形の角の `index` 0〜3 は局所の符号 (−,−)・(+,−)・(+,+)・(−,+)。中点 i は頂点 i と i + 1 の間。
+- `HideVolumeProbe` のキー: `outlines`・`preview`(§62.14.8)・`session`・`handles`・`grip`・`gizmoHandles`・`proxy`・`plate`・`axes`・`hoverId`・`panel`・`fill`(§62.24.9)。`parseHideVolumeProbe` は全部のキーを確かめる。
+- `session`: null か、`kind`・`targetId`・`placed`・`mode`・`space`・`shape`(`'rect' \| 'polygon' \| null`)・`origin`・`orientationDeg`・`vertices`・`bottom`・`top`(局所)・`points`(底面の多角形の頂点、続いて上面の多角形の頂点の、向きを掛けたサイト座標)・`modelOrigin`・`boxCenter`(サイト座標)・`level`(再配置の「水平にする」の入切)・`name`・`selected`・`saveBlock`・`notice`(`HIDE_PROBE_NOTICES` = `intersect`・`vertexLimit`・`minVertices` か null)・`shortcutsEnabled`・`topFill`(上面の垂直変形のドラッグの間だけ真)・`dragging`(`'corner' \| 'vertex' \| 'mid' \| 'vertical' \| 'rotate' \| 'gizmo' \| null`)。置く前は `origin`・`orientationDeg`・`bottom`・`top`・`modelOrigin`・`boxCenter` が null、`vertices`・`points` が空。
+- `handles`: `{ kind, face, index, x, y, selected }` の列(`view-canvas` の左上からの画面の px。`placeHideHandles` の最後の結果)。`kind` は `'corner' \| 'vertex' \| 'mid'`、`face` は `'bottom' \| 'top'`。矩形の隅の `index` 0〜3 は局所の符号 (−,−)・(+,−)・(+,+)・(−,+)。中点 i は頂点 i と i + 1 の間。
+- `grip`: 最後に描いた取っ手の `{ face, index, hovered, vertical: {x, y}, rotate: {x, y} }`(`hovered` は `'vertical' \| 'rotate' \| null`)か null。
 - `gizmoHandles`: 3D モデルの口 `model3d()` の `gizmoHandles` と同じ形(`gizmoProbeHandles(gizmo, px)` を共有)。`proxy`: ギズモを付けている間の代理の `{ position, orientationDeg }`(位置は移動でモデル原点・回転で箱の中心)、付けていなければ null。
 - `plate`・`axes`: 基準面の板・再配置の XYZ 軸を出しているか。`hoverId`: 枠線をマゼンタにしている立体の ID か null。
 - `panel`: `dock`・`x`・`y`・`width`・`embedHeight`(設定の値)と `shown`(`'float' \| 'embed' \| null`)。

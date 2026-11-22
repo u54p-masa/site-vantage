@@ -483,9 +483,11 @@ export interface HidePreviewProbeValue {
 export const HIDE_PROBE_MODES = ['move', 'rotate', 'relocate', 'shape', 'attributes'] as const;
 export const HIDE_PROBE_SAVE_BLOCKS = ['notPlaced', 'invalidShape', 'nameEmpty', 'nameTooLong'] as const;
 export const HIDE_PROBE_NOTICES = ['intersect', 'vertexLimit', 'minVertices'] as const;
-export const HIDE_PROBE_HANDLE_KINDS = ['corner', 'vertex', 'mid', 'height'] as const;
+export const HIDE_PROBE_HANDLE_KINDS = ['corner', 'vertex', 'mid'] as const;
+export const HIDE_PROBE_FACES = ['bottom', 'top'] as const;
+export const HIDE_PROBE_GRIPS = ['vertical', 'rotate'] as const;
 /** ドラッグしているもの(詳細設計 §62.23)。 */
-export const HIDE_PROBE_DRAGGING = ['corner', 'vertex', 'mid', 'height', 'gizmo'] as const;
+export const HIDE_PROBE_DRAGGING = ['corner', 'vertex', 'mid', 'vertical', 'rotate', 'gizmo'] as const;
 
 /** セッションの口(詳細設計 §62.23)。 */
 export interface HideSessionProbe {
@@ -522,10 +524,20 @@ export interface HideSessionProbe {
 /** 形状編集のハンドル(view-canvas の左上からの画面の px)。 */
 export interface HideHandleProbeValue {
   readonly kind: (typeof HIDE_PROBE_HANDLE_KINDS)[number];
+  readonly face: (typeof HIDE_PROBE_FACES)[number];
   readonly index: number;
   readonly x: number;
   readonly y: number;
   readonly selected: boolean;
+}
+
+/** 形状編集の取っ手(view-canvas の左上からの画面の px)。 */
+export interface HideGripProbeValue {
+  readonly face: (typeof HIDE_PROBE_FACES)[number];
+  readonly index: number;
+  readonly hovered: (typeof HIDE_PROBE_GRIPS)[number] | null;
+  readonly vertical: { readonly x: number; readonly y: number };
+  readonly rotate: { readonly x: number; readonly y: number };
 }
 
 /** 操作パネルの姿と位置(設定の値と、出している姿)。 */
@@ -560,6 +572,8 @@ export interface HideVolumeProbe {
   readonly preview: HidePreviewProbeValue | null;
   readonly session: HideSessionProbe | null;
   readonly handles: readonly HideHandleProbeValue[];
+  /** 出している取っ手(出している隅・頂点、載せている取っ手、2 つの丸の中心の px。出していなければ null。詳細設計 §62.23)。 */
+  readonly grip: HideGripProbeValue | null;
   readonly gizmoHandles: readonly { readonly name: string; readonly x: number; readonly y: number }[];
   /** ギズモを付けている間の代理の姿勢(位置は移動でモデル原点・回転で箱の中心。付けていなければ null)。 */
   readonly proxy: { readonly position: readonly [number, number, number]; readonly orientationDeg: readonly [number, number, number] } | null;
@@ -577,11 +591,11 @@ export interface HideVolumeRendererProbe {
 }
 
 const OUTLINE_KEYS = ['id', 'segments', 'points', 'origin', 'orientationDeg', 'color', 'widthPx'] as const;
-const PROBE_KEYS = ['outlines', 'preview', 'session', 'handles', 'gizmoHandles', 'proxy', 'plate', 'axes', 'hoverId', 'panel', 'fill'] as const;
+const PROBE_KEYS = ['outlines', 'preview', 'session', 'handles', 'grip', 'gizmoHandles', 'proxy', 'plate', 'axes', 'hoverId', 'panel', 'fill'] as const;
 const FILL_FACE_KEYS = ['id', 'preview', 'bottom', 'top', 'sides'] as const;
 const PREVIEW_KEYS = ['id', 'segments', 'points', 'origin', 'orientationDeg', 'color', 'widthPx'] as const;
 const SESSION_KEYS = ['kind', 'targetId', 'placed', 'mode', 'space', 'shape', 'origin', 'orientationDeg', 'vertices', 'bottom', 'top', 'points', 'modelOrigin', 'boxCenter', 'level', 'name', 'selected', 'saveBlock', 'notice', 'shortcutsEnabled', 'topFill', 'dragging'] as const;
-const HANDLE_KEYS = ['kind', 'index', 'x', 'y', 'selected'] as const;
+const HANDLE_KEYS = ['kind', 'face', 'index', 'x', 'y', 'selected'] as const;
 const PANEL_KEYS = ['dock', 'x', 'y', 'width', 'embedHeight', 'shown'] as const;
 
 const probeRecord = (v: unknown, keys: readonly string[]): Record<string, unknown> | null => {
@@ -668,8 +682,21 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
   const handles: HideHandleProbeValue[] = [];
   for (const h of v['handles'] as unknown[]) {
     const r = probeRecord(h, HANDLE_KEYS);
-    if (r === null || !probeOneOf(HIDE_PROBE_HANDLE_KINDS, r['kind']) || !probeCount(r['index']) || !probeFinite(r['x']) || !probeFinite(r['y']) || typeof r['selected'] !== 'boolean') return null;
-    handles.push({ kind: r['kind'], index: r['index'], x: r['x'], y: r['y'], selected: r['selected'] });
+    if (r === null || !probeOneOf(HIDE_PROBE_HANDLE_KINDS, r['kind']) || !probeOneOf(HIDE_PROBE_FACES, r['face']) || !probeCount(r['index']) || !probeFinite(r['x']) || !probeFinite(r['y']) || typeof r['selected'] !== 'boolean') return null;
+    handles.push({ kind: r['kind'], face: r['face'], index: r['index'], x: r['x'], y: r['y'], selected: r['selected'] });
+  }
+  let grip: HideGripProbeValue | null = null;
+  if (v['grip'] !== null) {
+    const r = probeRecord(v['grip'], ['face', 'index', 'hovered', 'vertical', 'rotate']);
+    const px = (q: unknown): { x: number; y: number } | null => {
+      const o = probeRecord(q, ['x', 'y']);
+      return o !== null && probeFinite(o['x']) && probeFinite(o['y']) ? { x: o['x'], y: o['y'] } : null;
+    };
+    if (r === null || !probeOneOf(HIDE_PROBE_FACES, r['face']) || !probeCount(r['index']) || !(r['hovered'] === null || probeOneOf(HIDE_PROBE_GRIPS, r['hovered']))) return null;
+    const vertical = px(r['vertical']);
+    const rotate = px(r['rotate']);
+    if (vertical === null || rotate === null) return null;
+    grip = { face: r['face'], index: r['index'], hovered: r['hovered'], vertical, rotate };
   }
   const gizmoHandles: { name: string; x: number; y: number }[] = [];
   for (const h of v['gizmoHandles'] as unknown[]) {
@@ -692,7 +719,7 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
   if (!(shown === null || shown === 'float' || shown === 'embed')) return null;
   const fill = parseHideFillProbe(v['fill']);
   if (fill === null) return null;
-  return { outlines, preview, session, handles, gizmoHandles, proxy, plate, axes, hoverId, panel: { dock, x, y, width, embedHeight, shown }, fill };
+  return { outlines, preview, session, handles, grip, gizmoHandles, proxy, plate, axes, hoverId, panel: { dock, x, y, width, embedHeight, shown }, fill };
 }
 
 /** hideVolume().fill を確かめる(詳細設計 §62.24.9)。形・名前・数の型が合わなければ null。 */

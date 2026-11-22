@@ -10,11 +10,11 @@ meta:
   last_run:
     date: '2026-11-22'
     by: "機能試験実行者(Claude Opus 5.5)"
-    task: "../../tasks/done/20261121-site-vantage-view-ops-lock-pair-buttons.md"
-    environment: "視点の操作の向きのボタン + 鍵の組の 9 件(FT-4100〜FT-4104・FT-4810・FT-4812〜FT-4814)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/view-lock.spec.ts e2e/view-lock-2.spec.ts(workers 1)で 7 pass / 2 fail(4.7 分)。偽 IVION(Alpha 現場・地図棟。FT-4813 は新しい既定のレイアウト)、ローカルの devcontainer、Xvfb。site-vantage 43da5e197 + 未コミットの実装。"
-    renderer: "実測(FT-4810 の中で WEBGL_debug_renderer_info の UNMASKED_RENDERER_WEBGL): ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定)。判定は口 D・口 P の値と DOM(属性・矩形・svg の innerHTML)で、画素の色・陰影は見ていない。"
-    summary: {pass: 9, fail: 0, blocked: 0}   # 今回の範囲の 9 件(FT-4103・FT-4810 は製品の修正後の 2 回目で pass)
-    not_executed: "対象外: 今回の 9 件以外のすべて(ビューの固定の FT-4800〜FT-4809・FT-4811 を含む。結果は各エントリの日付を参照)。blocked は無し。"
+    task: "../../tasks/done/20261115-site-vantage-hide-volume-corner-handles.md"
+    environment: "スペースクリアの形状編集の隅のハンドルと取っ手の 9 件(新設 FT-4844〜FT-4846、変更 FT-4400・FT-4412・FT-4413・FT-4417・FT-4435・FT-2217)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test(e2e/hide-volume-grips・hide-volume-2・hide-volume-3・hide-volume・pano-occlusion の該当ケースを --grep、workers 1)。1 回目 6 pass / 3 fail(FT-4413・FT-4845・FT-4400 はどれも spec の誤り)、spec を直した 2 回目で 3 件 pass。ローカルの devcontainer・偽 IVION"
+    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は口 hideVolume・口 P の値と画素)"
+    summary: {pass: 9, fail: 0, blocked: 0}   # 今回の範囲の 9 件(FT-4413・FT-4845・FT-4400 は spec を直した後の 2 回目で pass)
+    not_executed: "対象外: 今回の 9 件以外のすべて(仕様を変えたが E2E の見本が無い FT-4828・FT-4830 は untested。結果は各エントリの日付を参照)。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -358,6 +358,9 @@ results:
   FT-4841: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass(ケーブルの点を 5 cm おきにした後)。"}
   FT-4842: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。同じ位置へ落とし直した後の ± で judge を呼ばない不具合(model3d-controller.ts の syncLayer の #ownCommits)を直した後。"}
   FT-4843: {status: pass, date: '2026-11-22', note: "e2e/model-physics-support.spec.ts で pass。"}
+  FT-4844: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-grips.spec.ts で pass(20261115-site-vantage-hide-volume-corner-handles の回。corner 8(底面 4・上面 4)、上面の隅 2 に載せると垂直変形 30 px・回転 58 px に出て、0.4 秒後は残り、回転の取っ手で hovered rotate、1.5 秒後に null。ローカルの devcontainer・偽 IVION・SwiftShader)。"}
+  FT-4845: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-grips.spec.ts で pass(20261115-site-vantage-hide-volume-corner-handles の回。回転の取っ手で orientationDeg [0, 0, 30.0]、頂点・高さ・箱の中心は不変、Esc で戻り取っ手は残る。1 回目は目標の px を隅の動きで近似して 13.8° になり spec を直した(交点を数値で解く)。ローカルの devcontainer・偽 IVION・SwiftShader)。"}
+  FT-4846: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-grips.spec.ts で pass(20261115-site-vantage-hide-volume-corner-handles の回。底面の垂直変形で sb が qz − 0.5・st 不変・topFill 偽、上面の隅のドラッグで sv の (+,+) が目標へ。ローカルの devcontainer・偽 IVION・SwiftShader)。"}
   FT-4800: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
   FT-4801: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
   FT-4802: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
@@ -381,9 +384,9 @@ results:
   FT-4825: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
   FT-4826: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
   FT-4827: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
-  FT-4828: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
+  FT-4828: {status: untested, note: "20261115-site-vantage-hide-volume-corner-handles で仕様を変えた(上面の隅のハンドルの px・垂直変形のドラッグ)。E2E の見本が無く未実施"}
   FT-4829: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
-  FT-4830: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
+  FT-4830: {status: untested, note: "20261115-site-vantage-hide-volume-corner-handles で仕様を変えた(dragging vertical)。E2E の見本が無く未実施"}
   FT-4831: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
   FT-4832: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
   FT-4833: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
@@ -429,7 +432,7 @@ results:
   FT-2240: {status: pass, date: '2026-11-10', note: "e2e/pano-library-drop.spec.ts で pass(担当の作業ツリー(site-vantage の 1d706eb09 から始めた枝)、偽 IVION、SwiftShader、単独)。点群を x ≥ 6 の床だけにしたサイトでパノラマ 1 から −x の床 (1.5, 4.5, 0) へ落とし、初期位置 (51.497, 64.500, −0.0006)。直す前の版では noTarget の知らせが出てダイアログが開かずに落ちた。回帰に pano-occlusion 8・pano-map 7・model3d 12・model-physics-ops 26 件も pass。"}
   FT-2215: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-2216: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
-  FT-2217: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
+  FT-2217: {status: pass, date: '2026-11-22', note: "e2e/pano-occlusion.spec.ts で pass(20261115-site-vantage-hide-volume-corner-handles の回。パノラマの表示で上面の隅に載せて出した垂直変形の取っ手を 30 px 上げて上面が上がり見回さない。ローカルの devcontainer・偽 IVION・SwiftShader)。"}
   FT-2302: {status: pass, date: '2026-11-08', note: "e2e/cache-delete.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2500: {status: pass, date: '2026-11-08', note: "e2e/poi-jump.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-2501: {status: pass, date: '2026-11-08', note: "e2e/poi-jump.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -479,19 +482,19 @@ results:
   FT-4104: {status: pass, date: '2026-11-22', note: "e2e/view-lock.spec.ts で pass。透視・平行投影 × 一人称・オービット × クロップの有無 × サイド・トップの 16 通りすべてで、解く前後の位置・方位・仰角・orthoMpp・サイドからのオービットの距離が同じ。"}
   FT-4404: {status: obsolete, date: '2026-11-09', note: "2026-11-09 に定義を obsolete にした(2D フロアマップにスペースクリアを描かず当たりも持たない。機能設計 §62.7。後継 FT-4446)。e2e/hide-volume.spec.ts の test も外した。前回 pass(2026-11-09)。"}
   FT-4406: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
-  FT-4400: {status: pass, date: '2026-11-09', note: "e2e/hide-volume.spec.ts で pass(行のホバーの変更の後の回帰)。前 緑 43173・赤 43162・87845 点、HM の保存後の行は除去・形状の表示とも切り、除去を入れると緑 0・赤 43162・87845 点、行 1・「スペースクリア 1」・rect。"}
+  FT-4400: {status: pass, date: '2026-11-22', note: "e2e/hide-volume.spec.ts で pass(20261115-site-vantage-hide-volume-corner-handles の回。手順 HM の高さは垂直変形の取っ手で st 3.385。前 緑 43173・赤 43162・87845 点。ローカルの devcontainer・偽 IVION・SwiftShader)。"}
   FT-4401: {status: pass, date: '2026-11-09', note: "e2e/hide-volume.spec.ts で pass(FT-4400 の後の状態)。切 緑 43173 → 入 0 → 選択した除去を OFF 43173・トグル切 → ON 0・トグル入。"}
   FT-4402: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4403: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4405: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4410: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4411: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
-  FT-4412: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
-  FT-4413: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
+  FT-4412: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-2.spec.ts で pass(20261115-site-vantage-hide-volume-corner-handles の回。corner が底面と上面の 8 つ。ローカルの devcontainer・偽 IVION・SwiftShader)。"}
+  FT-4413: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-2.spec.ts で pass(20261115-site-vantage-hide-volume-corner-handles の回。handles が vertex 8・mid 8。向きのタスクで古くなっていた spec の sv の読み(サイト座標)と座標系のラジオの期待を仕様に合わせて直した。ローカルの devcontainer・偽 IVION・SwiftShader)。"}
   FT-4414: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4415: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-2.spec.ts で pass(2 回目)。未選択は「点を選んでください」、Delete → 4・selected 0、「選んだ点を削除」→ 3・「頂点は 3 個より少なくできません」、Backspace で 3 のまま、保存は 3 頂点。spec の補正: 押した直後のボタンはポインタが載ったままで pointerenter が来ないため、ツールチップを読む前にポインタを外す(1 回目は理由が空で fail)。"}
   FT-4416: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
-  FT-4417: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
+  FT-4417: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-2.spec.ts で pass(20261115-site-vantage-hide-volume-corner-handles の回。高さは上面の隅の垂直変形の取っ手で、dragging vertical。ローカルの devcontainer・偽 IVION・SwiftShader)。"}
   FT-4418: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4419: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4420: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
@@ -508,7 +511,7 @@ results:
   FT-4432: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass。Yb 1,965、押すと all(bottom 1・top stripe・sides 4)・fill all・Ya 4,253(2.16 倍)、戻すと bottom(top none・sides 0)・fill bottom。除去入・チェック無しのまま。"}
   FT-4433: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass。全面で再起動すると pressed 真・HL all・faces 空(形状の表示は切りで戻る)、入れると top stripe・sides 4。底面のみで再起動すると pressed 偽・bottom・top none・sides 0。"}
   FT-4434: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass。行 0 件で押せ all・faces 空。置く前は保存した 1 項目(top stripe・sides 4)、置くと preview 真の項目が加わる。押すと 2 項目とも top none・sides 0・create/placed/shape のまま。1 行目の編集で faces はその id・preview 真の 1 項目。"}
-  FT-4435: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass(回帰)。全面で preview は top stripe・sides 4。高さのドラッグ中は top plain・sides 4・topFill 真、離すと stripe。底面のみでドラッグ中は top plain・sides 0、離すと top none。"}
+  FT-4435: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-3.spec.ts で pass(20261115-site-vantage-hide-volume-corner-handles の回。上面の垂直変形の取っ手のドラッグ中に top plain。ローカルの devcontainer・偽 IVION・SwiftShader)。"}
   FT-4436: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-3.spec.ts で pass。底面 −0.5・除去切・形状の表示入で HL bottom 1、内側の黄 Y1 0。編集で +0.6 にして保存すると除去切・形状の表示入のまま、Y2 2,152。"}
   FT-4440: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-4.spec.ts で pass。保存直後は両トグル偽・enabled 偽・outlines/faces 空・緑 43173。目のトグルで outlines 1 本(V0・水色・1.5)・faces 1(bottom 1)・除去偽・緑 40817、もう一度で空・除去偽。"}
   FT-4441: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-4.spec.ts で pass。チェック無しで両ボタン押せない。1 行目だけで表示 → 1 行目だけ入り・outlines 1 行目。全選択で表示 → 2 本・faces 2、非表示 → 空。除去はずっと切り。"}

@@ -7,7 +7,7 @@ import type { AppHandle } from './support/app.ts';
 import { waitStill } from './support/ft.ts';
 import {
   CORNER, HEIGHT, ariaDisabled, birdView, centerOf, ctrlClick, dollhouseVolumes, dragRingZ, handlesOf, hfColors, hv, isQRect, judgeHW, log, mode, mustSession, nearXY, op, pagePx, pickNear,
-  pressed, pressN, qRect, rectOf, reopen, rowPart, rowVertexCount, session, setRowToggle, setStep, signedArea, startDollhouse, stepHA, stepHD, stepHM, stepHR, tap, tooltip, topView, viewOf,
+  pressed, pressN, qRect, rectOf, reopen, rowPart, rowVertexCount, session, setRowToggle, setStep, signedArea, siteSession, startDollhouse, stepHA, stepHD, stepHM, stepHR, tap, tooltip, topView, viewOf,
 } from './support/hide-volume.ts';
 
 let fake: FakeIvion | null = null;
@@ -170,7 +170,7 @@ test('FT-4412 矩形の角のドラッグで対角を固定して大きさが変
   await stepHD(a, CORNER.mm, [q[0] - 2, q[1] - 2, q[2]], { beforeUp: () => a.page.keyboard.press('Escape') });
   const s4 = await mustSession(a);
   log('FT-4412', { q, corners, gizmo: p1.gizmoHandles, v1, v2, v3, v4: s4.vertices, mode: s4.mode });
-  expect.soft(corners).toBe(4);
+  expect.soft(corners).toBe(8);
   expect.soft(p1.gizmoHandles).toHaveLength(0);
   expect.soft(nearXY(v1, qRect(q), 0.01)).toBe(true);
   expect.soft(nearXY([v2[0]!], [[q[0] - 1, q[1] - 1]], 0.01)).toBe(true);
@@ -198,37 +198,28 @@ test('FT-4413 「領域をポリゴンにする」で矩形の 4 隅を頂点に
   await a.page.waitForTimeout(300);
   const dialogs = await a.testId('dialog').count();
   const p2 = await hv(a);
+  const s2 = siteSession(p2.session!);
   const counts = (k: string): number => p2.handles.filter((h) => h.kind === k).length;
   const per: { m: string; convert: number; site: number; object: number; space: string }[] = [];
-  let moveDelta: number[] = [];
   for (const m of ['move', 'rotate', 'relocate', 'attributes', 'shape'] as const) {
     await mode(a, m);
     per.push({ m, convert: await op(a, 'hide-volume-convert-polygon').count(), site: await op(a, 'hide-volume-space-site').count(), object: await op(a, 'hide-volume-space-object').count(), space: (await mustSession(a)).space });
-    if (m === 'move') {
-      // 口 HS の space は保った値(詳細設計 hide-volume-session.md「多角形の移動・回転は space によらずサイト座標で当てる(値は保つ)」)なので、サイト座標で動くかを ±X の欄で見る(30° 回した形で +X が (+0.01, 0))。
-      const c0 = await centerOf(a);
-      await op(a, 'hide-volume-move-x-plus').click();
-      await a.page.waitForTimeout(300);
-      const c1 = await centerOf(a);
-      moveDelta = [c1[0] - c0[0], c1[1] - c0[1]];
-      await op(a, 'hide-volume-move-x-minus').click();
-      await a.page.waitForTimeout(300);
-    }
   }
-  log('FT-4413', { q, V1, tip, dialogs, s2: p2.session, handles: p2.handles.map((h) => h.kind), per, moveDelta });
+  log('FT-4413', { q, V1, tip, dialogs, s2, handles: p2.handles.map((h) => `${h.face}:${h.kind}`), per });
   expect.soft(nearXY(V1, rotAbout(qRect(q), [q[0], q[1]], 30), 0.01)).toBe(true);
   expect.soft(tip).toBe('矩形には戻せません');
   expect.soft(dialogs).toBe(0);
-  expect.soft(p2.session?.shape).toBe('polygon');
-  expect.soft(nearXY(p2.session?.vertices ?? [], V1, 0.001)).toBe(true);
-  expect.soft(signedArea(p2.session?.vertices ?? [])).toBeGreaterThan(0);
-  expect.soft(p2.session).toMatchObject({ bottom: s1.bottom, top: s1.top, name: s1.name, mode: 'shape' });
-  expect.soft([counts('vertex'), counts('mid'), counts('height'), counts('corner')]).toEqual([4, 4, 1, 0]);
+  expect.soft(s2.shape).toBe('polygon');
+  expect.soft(nearXY(s2.vertices, V1, 0.001)).toBe(true);
+  expect.soft(signedArea(s2.vertices)).toBeGreaterThan(0);
+  expect.soft(s2).toMatchObject({ bottom: s1.bottom, top: s1.top, name: s1.name, mode: 'shape' });
+  expect.soft([counts('vertex'), counts('mid'), counts('corner')]).toEqual([8, 8, 0]);
   for (const r of per) {
     expect.soft(r.convert, r.m).toBe(0);
-    expect.soft(r.site + r.object, r.m).toBe(0);
+    // 座標系のラジオは多角形でも移動・回転のときだけ出て、space は object のまま(機能設計 §62.4.2)。
+    expect.soft(r.site + r.object, r.m).toBe(r.m === 'move' || r.m === 'rotate' ? 2 : 0);
+    expect.soft(r.space, r.m).toBe('object');
   }
-  expect.soft(Math.abs(moveDelta[0]! - 0.01) + Math.abs(moveDelta[1]!)).toBeLessThanOrEqual(0.001);
 });
 
 test('FT-4414 多角形の頂点を押すと選ばれてドラッグで動き、辺の中点のドラッグで頂点が足され(押して離すだけでは足されない)、その形のまま保存できる', async () => {
@@ -378,7 +369,7 @@ test('FT-4416 多角形の頂点を自己交差する位置へドラッグする
   expect.soft(s3.notice).toBeNull();
 });
 
-test('FT-4417 高さのハンドルを上下にドラッグすると上面だけが動き、ドラッグ中は上面が塗られ、Esc で戻り、高さは 0.01 m で止まる', async () => {
+test('FT-4417 上面の隅の垂直変形の取っ手を上下にドラッグすると上面だけが動き、ドラッグ中は上面が塗られ、Esc で戻り、高さは 0.01 m で止まる', async () => {
   test.setTimeout(5 * 60_000);
   const a = await setup('FT-4417');
   const q = await stepHA(a, [56, 64, 0]);
@@ -387,13 +378,14 @@ test('FT-4417 高さのハンドルを上下にドラッグすると上面だけ
   let d1: { bottom: number | null; top: number | null; topFill: boolean; dragging: string | null } | null = null;
   await stepHD(a, HEIGHT, [q[0], q[1], q[2] + 2.5], { beforeUp: async () => { const s = await mustSession(a); d1 = { bottom: s.bottom, top: s.top, topFill: s.topFill, dragging: s.dragging }; } });
   const s1 = await mustSession(a);
-  const h1 = (await handlesOf(a, 'height'))[0];
+  const topCorner = async () => (await hv(a)).handles.find((h) => h.kind === 'corner' && h.face === 'top' && h.index === 0);
+  const h1 = await topCorner();
   let d2: { top: number | null; topFill: boolean; mode: string } | null = null;
   await stepHD(a, HEIGHT, [q[0], q[1], q[2] + 0.5], { beforeUp: async () => { await a.page.keyboard.press('Escape'); await a.page.waitForTimeout(200); const s = await mustSession(a); d2 = { top: s.top, topFill: s.topFill, mode: s.mode }; } });
   const s2 = await mustSession(a);
-  // Esc で戻した後、高さのハンドルの画面位置は次の描画で描き直される。戻った位置(Esc 前の s1 のときの位置)に揃うまで待ってから次を掴む。
+  // Esc で戻した後、上面の隅の画面位置は次の描画で描き直される。戻った位置(Esc 前の s1 のときの位置)に揃うまで待ってから次を掴む。
   await a.page.mouse.move(5, 5);
-  await expect.poll(async () => { const h = (await handlesOf(a, 'height'))[0]; return Math.hypot(h!.x - h1!.x, h!.y - h1!.y); }, { timeout: 5_000 }).toBeLessThanOrEqual(2);
+  await expect.poll(async () => { const h = await topCorner(); return Math.hypot(h!.x - h1!.x, h!.y - h1!.y); }, { timeout: 5_000 }).toBeLessThanOrEqual(2);
   await stepHD(a, HEIGHT, [q[0], q[1], q[2] - 1]);
   const s3 = await mustSession(a);
   log('FT-4417', { q, fill0, d1, s1: { b: s1.bottom, t: s1.top, f: s1.topFill }, d2, s2: { b: s2.bottom, t: s2.top }, s3: { b: s3.bottom, t: s3.top } });
@@ -401,7 +393,7 @@ test('FT-4417 高さのハンドルを上下にドラッグすると上面だけ
   expect.soft(Math.abs(d1!.top! - (q[2] + 2.5))).toBeLessThanOrEqual(0.05);
   expect.soft(Math.abs(d1!.bottom! - q[2])).toBeLessThanOrEqual(0.001);
   expect.soft(d1!.topFill).toBe(true);
-  expect.soft(d1!.dragging).toBe('height');
+  expect.soft(d1!.dragging).toBe('vertical');
   expect.soft(s1.topFill).toBe(false);
   expect.soft(Math.abs(s1.top! * 1000 - Math.round(s1.top! * 1000))).toBeLessThan(1e-6);
   expect.soft(d2!.top).toBe(s1.top);

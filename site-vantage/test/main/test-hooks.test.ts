@@ -475,6 +475,7 @@ describe('UT-6882 main の試験の口 hideVolume() はレンダラの式を評�
       preview: null,
       session: null,
       handles: [],
+      grip: null,
       gizmoHandles: [],
       proxy: null,
       plate: false,

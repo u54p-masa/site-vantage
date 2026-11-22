@@ -56,7 +56,7 @@ cases:
       - "手順 HD((+,+), (qx − 3, qy − 3, qz))。sv を読む。"
       - "手順 HD((−,−), (qx − 2, qy − 2, qz), 離さずに)の後 Escape を押して離し、sv と mode を読む。"
     expected:
-      - "corner 4 つ、gizmoHandles は空。sv は q の矩形のまま。"
+      - "corner 8 つ(底面と上面に 4 つずつ)、gizmoHandles は空。sv は q の矩形のまま。"
       - "(−,−) が (qx − 1, qy − 1) のまま、(+,+) が (qx + 2, qy + 1.5)(±0.05 m)。辺は X・Y 軸に沿う。"
       - "(−,−) はそのままで、幅・奥行が 0.05 m(±0.001 m)。"
       - "sv が手順 3 のまま。mode は shape のまま(セッションは続く)。"
@@ -76,7 +76,7 @@ cases:
       - "hide-volume-mode-move・-rotate・-relocate・-attributes・-shape を順に押し、そのたびに hide-volume-convert-polygon と hide-volume-space-site・-object があるかを読む。"
     expected:
       - "V1 は q の矩形を中心のまわりに 30° 回した形(±0.01 m)。ツールチップ「矩形には戻せません」。"
-      - "確認のダイアログは出ない。shape が polygon で、sv が V1 と同じ 4 点・同じ順(符号付きの面積が正)。bottom・top・name は変わらず、mode は shape。handles は vertex 4・mid 4・height 1 で corner は無い。"
+      - "確認のダイアログは出ない。shape が polygon で、sv が V1 と同じ 4 点・同じ順(符号付きの面積が正)。bottom・top・name は変わらず、mode は shape。handles は vertex 8・mid 8(底面と上面に 4 つずつ)で corner は無い。"
       - "どのモードでも hide-volume-convert-polygon は無い。座標系のラジオは move・rotate のときだけ出て、space は object のまま。"
     cleanup: "§2.6"
 
@@ -139,19 +139,19 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-4417
-    title: 高さのハンドルを上下にドラッグすると上面だけが動き、ドラッグ中は上面が塗られ、Esc で戻り、高さは 0.01 m で止まる
+    title: 上面の隅の垂直変形の取っ手を上下にドラッグすると上面だけが動き、ドラッグ中は上面が塗られ、Esc で戻り、高さは 0.01 m で止まる
     origin: agent
     status: active
     priority: normal
     req_ref: "AC-1589、REQ-1101"
-    design_ref: "機能設計 §62.4.3、機能設計 §62.14.10"
+    design_ref: "機能設計 §62.4.3、機能設計 §62.14.8、機能設計 §62.14.10"
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。"
     steps:
       - "session.topFill を読む。手順 HD(高さ, (qx, qy, qz + 2.5), 離さずに)で sb・st・topFill・dragging を読み、離して top(局所)・st・topFill を読む。"
       - "手順 HD(高さ, (qx, qy, qz + 0.5), 離さずに)で Escape を押し、st・topFill・mode を読んでから離す。"
       - "手順 HD(高さ, (qx, qy, qz − 1))。sb・st を読む。"
     expected:
-      - "押す前は topFill が偽。離す前は st が qz + 2.5(±0.05 m)、sb は qz のまま、topFill が真、dragging が height。離した後は topFill が偽で、top は 0.001 m の倍数。"
+      - "押す前は topFill が偽。離す前は st が qz + 2.5(±0.05 m)、sb は qz のまま、topFill が真、dragging が vertical。離した後は topFill が偽で、top は 0.001 m の倍数。"
       - "st が手順 1 の離した後の値、sb はそのまま、topFill が偽、mode は shape のまま。"
       - "st − sb が 0.01 m(±0.0005 m)、sb は qz のまま。"
     cleanup: "§2.6"

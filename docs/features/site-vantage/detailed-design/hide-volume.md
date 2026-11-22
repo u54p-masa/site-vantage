@@ -15,8 +15,10 @@
 | `src/main/settings-store.ts`・`src/main/ipc.ts` | 変更 | 読み・当て・インスタンスの削除での除き、`readHideVolumePanel`、インスタンスの確かめ(§62.3) |
 | `src/renderer/services/settings.service.ts` | 変更 | 写しへの当てと `panels.hideVolume` の重ね(§62.3) |
 | `src/renderer/view/hide-volume.ts` | 新規 | 上限、形の表、テクスチャ、ノードの行列、内外の判定、既定の名前、立体を見る視点(§62.4)。3D の枠線の描く項目・線分・見た目(§62.14) |
-| `src/renderer/view/hide-volume-session.ts` | 新規 | セッションの状態・遷移・保存の条件・形状編集と高さの幾何・移動回転と再配置の式(§62.15〜§62.17)。three に触らない |
-| `src/renderer/view/hide-volume-handles.ts` | 新規 | 入力の持ち手 `HideSessionInput`(§62.18)、ハンドルの置き場と当たり、ハンドルの層 `HideHandleLayer`(§62.19) |
+| `src/renderer/view/hide-volume-session.ts` | 新規 | セッションの状態・遷移・保存の条件・形状編集と垂直変形の幾何・移動回転と再配置の式(§62.15〜§62.17)。three に触らない |
+| `src/renderer/view/hide-volume-handles.ts` | 新規 | 入力の持ち手 `HideSessionInput`(§62.18)、ハンドルの置き場と当たり、ハンドルと取っ手の層 `HideHandleLayer`(§62.19) |
+| `src/renderer/view/hide-volume-grips.ts` | 新規 | 形状編集の取っ手(垂直変形・回転)の置き場・出し入れの状態・回転の角の純関数(§62.18.2) |
+| `src/renderer/view/crop-layer.ts` | 変更 | 頂点のホバーの取っ手の絵(`verticalIcon`・`arrowHead`)と輪・線の太さを書き出し、スペースクリアの取っ手と共有する(§62.19) |
 | `src/renderer/view/hide-volume-layer.ts`・`hide-volume-fill.ts` | 新規 | 3D 表示の枠線・プレビュー・塗りの層 `HideVolumeLayer` と縞の純関数(§62.14・§62.24) |
 | `src/renderer/view/model3d/gizmo.ts` | 変更 | `TransformGizmo.axes`・`gizmoProbeHandles`・回転の輪の素材・平行投影の大きさの係数(§62.17.1) |
 | `src/renderer/view/model3d/relocation.ts` | 変更 | 上面中心・下面中心の局所の x・y を渡す口(§62.17.3) |
@@ -252,9 +254,9 @@
 | UT-7280〜UT-7289 | `HideVolumeService` の形状の表示・除去 ON の上限と知らせ・`follow` の片付け・`#put` の引き継ぎ・保存の既定(除去 OFF)・`removeMany` のセッション中・`viewVolume`・`viewSession`・`focus`、`hideVolumeBox`・`effectiveFovDeg`・`hideViewpoint`、`bulkDeleteTargets` | 偽の設定・帯・視点の口、値を直接渡す |
 | UT-7290〜UT-7294 | `hideOutlineItems`(形状の表示とホバーを最後)・見た目の定数・`hideOutlineStyle`・層の奥の段の点線・水色の上面の面と `setTopFill` | WebGL なしの Scene の上の実物の層 |
 | UT-7295〜UT-7299 | 丸めない幾何(置く矩形・角・頂点)・`tryMoveVertex`・`insertVertex` の検査・`hideShapeIssue` の理由のまとめ・`translateHideShape`・`rotateHideAbout`・`rotateHideBy`・`hideProxyPose`(§62.25.5) | 純関数の値と境界 |
-| UT-7450〜UT-7458 | `HideSessionInput`(当たりの順・修飾キー・カメラの後ろ・高さの換算が無いとき・移動ごとの拒否・中点の最初の移動・離したときに戻さない・カーソル・Ctrl の押下の時点の再配置・点群だけ・`dblclick`)、`hideRelocationAxes`・重心の基準点・選択面に合わせるの拒否 | 偽のカメラ・拾う口・サービスの口 |
+| UT-7450〜UT-7458 | `HideSessionInput`(当たりの順・修飾キー・カメラの後ろ・垂直変形の換算が無いとき・移動ごとの拒否・中点の最初の移動・離したときに戻さない・カーソル・Ctrl の押下の時点の再配置・点群だけ・`dblclick`)、`hideRelocationAxes`・重心の基準点・選択面に合わせるの拒否 | 偽のカメラ・拾う口・サービスの口 |
 | UT-7459〜UT-7465 | 3D モデルのギズモとの同居(`gizmoOnly`・`gizmoHitAt`・`otherGizmoHit`・片付けと排他の effect)、`TransformGizmo` の回転の輪の素材と平行投影の係数、`dblclick` の配線(`CloudNavigator`・`combineClaims`・包み) | 実物の調停・ギズモ、偽の canvas |
-| UT-7466〜UT-7468 | `HideHandleLayer`(角の四角・高さのハンドルの縁と色・再配置の XYZ 軸) | WebGL なしの Scene |
+| UT-7466〜UT-7468 | `HideHandleLayer`(隅の丸・選んだ頂点・中点の見た目・再配置の XYZ 軸) | WebGL なしの Scene |
 | UT-7469〜UT-7479 | 区画(並び・行の目・知らせの行・見出しの CSS)、操作パネル(並び・案内文・ポリゴンのボタン・文字のボタン・量の欄・▲▼・保存の行・閉じる・必須の印・知らせ)、埋め込みの見出しと分割ハンドル、窓の既定の位置 | 部品の原文と CSS の照合、偽のサービス |
 | UT-7480〜UT-7485 | `SvTooltip`(待ち・猶予・吹き出しの CSS・`placeSvTooltip`・`svTooltipTextOf`・`aria-hidden`)、確認の `layout: 'framed'` | 偽の時計と DOM、純関数 |
 | UT-7486〜UT-7492 | 辞書の ja / en(足したキー・持たないキー)、試験の口の形、2D フロアマップの部品がスペースクリアを持たないこと | 辞書と原文の照合、`parseHideVolumeProbe` |
@@ -328,7 +330,7 @@
 | `group` | 名前 `sv-hide-volume-outline` の `Group`。項目が無ければ `visible` 偽。塗りの子の群を持つ(§62.24.5) |
 | `update(state)` | `hideOutlineItems` と原点と塗る範囲から作る鍵が前と同じなら何もしない。違えば枠線を作り直し、塗りは項目ごとに使い回す。null は空と同じ |
 | `setView(planes, width, height)`・`pushView`・`popView` | プライマリの切り取りと線の解像度、副ペインを描く間の差し替え(`CloudView.pushCrop` と同じ形) |
-| `setTopFill(on)`・`probe()`・`probeFill()` | 高さのドラッグ中の上面(§62.24.6)、試験の口(§62.14.8・§62.24.9) |
+| `setTopFill(on)`・`probe()`・`probeFill()` | 上面の垂直変形のドラッグ中の上面(§62.24.6)、試験の口(§62.14.8・§62.24.9) |
 | `dispose()` | geometry と材質を解放し、群をシーンから外す |
 
 - ピックに掛けない: 全オブジェクトの `raycast` を空にし、`frustumCulled` を偽にする。層を拾う源にも 3D モデルの選択にも登録しない。

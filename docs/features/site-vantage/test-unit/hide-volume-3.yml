@@ -9,7 +9,7 @@ cases:
 
   - id: UT-7228
     type: blackbox
-    title: "placeHideHandles は形状編集で置いた後だけ、多角形の頂点と全部の辺の中点、矩形の角、両方に上面の中心の高さのハンドルを画面へ写して返し、写せないものを除き、hideMarkerPoints は多角形で形状編集以外のときだけ頂点の印を返す"
+    title: "placeHideHandles は形状編集で置いた後だけ、底面と上面のそれぞれに矩形の隅・多角形の頂点と全部の辺の中点を、面と奥行きを添えて画面へ写して返し(高さのハンドルは無い)、写せないものを除き、hideMarkerPoints は多角形で形状編集以外のときだけ頂点の印を返す"
     origin: agent
     status: active
     priority: high
@@ -17,12 +17,12 @@ cases:
     design_ref: "detailed-design.md §62.18.1"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "project(p) = { x: 10 p.x, y: 10 p.y, depth: 1 } で a. 4 頂点の多角形(頂点 1 を選択)・'shape' b. 矩形 R0(底面 0・上面 1)・'shape' c. 多角形の 'move' d. 置く前 e. 頂点 2 だけ null を返す project で a f. hideMarkerPoints に多角形の 'move'・多角形の 'shape'・矩形の 'move'"
-    expected: "a. vertex 4(index 1 だけ selected 真)・mid 4(mid i は頂点 i と i + 1 の中点)・height 1 が shapeCenter の上面の高さの点を写した位置 b. corner 4(index 0〜3 が頂点の順)・height 1・mid 0 c. 空 d. 空 e. vertex 3・mid 4・height 1 f. 頂点 4 個の位置・空・空"
+    input: "project(p) = { x: 10 p.x, y: 10 p.y } と depthOf(p) = p.z で a. 矩形 R0(底面 0・上面 1)・'shape' b. 4 頂点の多角形(頂点 2 を選択)・'shape' c. 多角形の 'move' d. 置く前 e. 上面(z > 0)だけ null を返す project で a f. depthOf を省いた a g. hideMarkerPoints に多角形の 'move'・多角形の 'shape'・矩形の 'move'"
+    expected: "a. 底面の corner 0〜3 → 上面の corner 0〜3 の 8 個で、上面の corner 0 の p が (−1, −1, 1)・depth 1、底面の depth 0、mid と height を持たない b. vertex 8(底面と上面の index 2 だけ selected 真)の後に mid 8 で、底面の mid 3 が (−1, 0, 0)・上面の mid 3 が (−1, 0, 1) c. 空 d. 空 e. 底面の corner 4 だけ f. depth 0 g. 頂点 4 個の位置・空・空"
 
   - id: UT-7229
     type: blackbox
-    title: "pickHideHandle は頂点・角(14 px 以内)→ 高さ(16 px)→ 中点(14 px)の順で前の種類に当たればそれを採り、同じ種類は近いものを採る"
+    title: "pickHideHandle は隅・頂点(12 px 以内)→ 中点(12 px)の順で前の種類に当たればそれを採り、同じ種類は近いもの、距離の差が 0.01 px 未満なら奥行きの小さい(カメラに近い)ものを採る"
     origin: agent
     status: active
     priority: high
@@ -30,8 +30,8 @@ cases:
     design_ref: "detailed-design.md §62.18.1"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "ハンドル height (100, 100)・vertex 0 (110, 100)・vertex 1 (130, 100)・mid 0 (100, 120) で a. (105, 100) b. (100, 90) c. (100, 116) d. (100, 116.1) e. (124, 100) f. (96, 100) g. (100, 134.1) h. 空の列"
-    expected: "a. vertex 0(高さと同じ距離でも点が先) b. height(vertex 0 は 14.14 px で外) c. height(ちょうど 16。中点の方が近いが高さが先) d. mid 0 e. vertex 1(同じ種類で近い方) f. vertex 0(ちょうど 14) g. null h. null"
+    input: "底面のハンドル mid 0 (100, 100)・vertex 0 (110, 100)・vertex 1 (130, 100)・mid 1 (100, 120)(奥行きはどれも 1)で a. (105, 100) b. (99, 100) c. (97.9, 100) d. (100, 108) e. (100, 120) f. (124, 100) g. (100, 132.1) h. 空の列 i. 底面の corner 0 (50, 50)・奥行き 5 と上面の corner 0 (50.005, 50)・奥行き 4 で (50, 50) j. 両方 (50, 50)・奥行き 4 で (50, 50)"
+    expected: "a. vertex 0(中点の方が近いが隅・頂点が先) b. vertex 0(11 px) c. mid 0(vertex 0 は 12.1 px で外) d. mid 0(同じ種類で近い方) e. mid 1 f. vertex 1 g. null h. null i. 上面の corner 0(0.005 px の差は同じ距離とみなし手前を採る) j. 底面の corner 0(奥行きも同じなら並びの先)"
     note: "2026-11-09: 当たりの順を mmview2 の 点・角 → 高さ → 中点 に揃えた(詳細設計 §62.18.1)"
 
   - id: UT-7230
@@ -50,7 +50,7 @@ cases:
 
   - id: UT-7231
     type: blackbox
-    title: "ハンドルのドラッグは押した時の形から毎回求め直し、中点は最初の移動で頂点を足し、離しても形を戻さず、高さは押した時に鉛直線の式か画面の式に決めてドラッグの間変えない"
+    title: "ハンドルのドラッグは押した時の形から毎回求め直し、中点は最初の移動で頂点を足し、離しても形を戻さず、上面の隅の垂直変形の取っ手は押した時に隅の局所 Z の線の式か画面の式に決めてドラッグの間変えない"
     origin: agent
     status: active
     priority: high
@@ -58,8 +58,8 @@ cases:
     design_ref: "detailed-design.md §62.16、detailed-design.md §62.18"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "a. 矩形の角 2 を押して 2 回動かす b. 多角形の頂点 1 を押して動かす c. 中点 0 を押して 2 回動かす d. 中点を押して動かさずに離す e. 多角形の頂点を受け付ける位置へ動かして離す f. 視線が水平寄りのカメラで高さのハンドルを上へ動かす g. 真上から見下ろすカメラで y を 100 px 上へ、途中でカメラを寄せる h. f の途中で closestZOnVertical が null の位置"
-    expected: "a. 2 回目の setShape が押した時の形に dragCorner を当てた値(1 回目の結果からでない) b. selectVertex(1)、setShape が tryMoveVertex の値と null の知らせ c. 1 回目に insertVertex(辺 0)の形、2 回目は頂点 1 を動かした形 d. setShape を呼ばない e. 離した時に setShape を呼ばず、形は最後の移動の値のまま f. 上面が topFromDrag(形, top0, z − z0)・底面は変わらない・ドラッグの間 topFill 真で離すと偽 g. delta = 100 × 押した時の metersPerPx で係数は変わらない h. その移動を捨てて形は前の値"
+    input: "a. 矩形の角 2 を押して 2 回動かす b. 多角形の頂点 1 を押して動かす c. 辺 2 の中点(このカメラでは辺 1 の中点が上面の頂点と重なって写るため)を押して 2 回動かす d. 中点を押して動かさずに離す e. 多角形の頂点を受け付ける位置へ動かして離す f. 見下ろす視点 (0, −6, 6) のカメラで上面の隅 0 に載せて出した垂直変形の取っ手を押し、隅を局所 Z 1.5 へ動かした画面の差だけ動かし、続けて画面の上へ 2000 px 動かして離す g. 高さ 50 m から真下を見るカメラで同じ取っ手を 30 px 上へ h. 平行投影のカメラ(見える高さ 15 m)で同じ取っ手を 20 px 上へ i. g のカメラで画面の高さが 0 のとき"
+    expected: "a. 2 回目の setShape が押した時の形に dragCorner を当てた値(1 回目の結果からでない) b. selectVertex(1)、setShape が tryMoveVertex の値と null の知らせ c. 1 回目に insertVertex(辺 2)の形で頂点 3 を選び、2 回目は頂点 3 を動かした形 d. setShape を呼ばない e. 離した時に setShape を呼ばず、形は最後の移動の値のまま f. 押下を取り、ドラッグの種類が vertical・topFill 真・層へ渡す取っ手の hovered が vertical、上面が 1.5 に近く(±0.05)底面 0 のまま、離すと topFill 偽で上面は 1 より上 g. 上面 = 1 + round(30 × k, 0.001)(k は押した時点のカメラから隅 (−1, −1, 1) までの距離の metersPerPx) h. 上面 = 1 + 20 × 15 / 300 i. down が偽"
     note: "2026-11-09: 離した時に戻す方式をやめた。移動のたびの拒否は UT-7452、中点の拒否は UT-7453"
 
   - id: UT-7232
@@ -77,7 +77,7 @@ cases:
 
   - id: UT-7233
     type: blackbox
-    title: "prepareFrame は置いた後の移動・回転のモードだけ代理の物にギズモを付け(axes はどちらも null)、代理を移動でモデル原点・回転で箱の中心と向き R に置き、形状編集のハンドルと再配置の軸を層へ渡し、cursor はいつも空"
+    title: "prepareFrame は置いた後の移動・回転のモードだけ代理の物にギズモを付け(axes はどちらも null)、代理を移動でモデル原点・回転で箱の中心と向き R に置き、形状編集のハンドル・取っ手と再配置の軸を層へ渡し、cursor はいつも空"
     origin: agent
     status: active
     priority: normal
@@ -86,12 +86,12 @@ cases:
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "基準の点 (5, 5, 1)・向き [0, 0, 30]・局所の頂点 (±2, ±1)・底面 0・上面 2 の矩形で a. 'move' b. 'rotate' c. 'shape'・'relocate'・'attributes'・置く前 d. 'shape' と 'relocate' の層の update の引数 e. 'shape' で角の上の hover・角のドラッグ中・外の hover、'move' でギズモの上の hover"
-    expected: "a. ギズモが attach(代理, 'translate')・axes null、代理の位置 (5, 5, 1)・四元数が向き [0, 0, 30] の回転 b. attach(代理, 'rotate')・axes null(3 つのリング)、代理の位置 (5, 5, 2)・向きは a と同じ c. detach d. 'shape' はハンドルの数が placeHideHandles と同じで axes null、'relocate' は axes が hideRelocationAxes の値 e. cursor() がどれも ''。ギズモの上の hover はギズモのハイライトだけを替える"
+    expected: "a. ギズモが attach(代理, 'translate')・axes null、代理の位置 (5, 5, 1)・四元数が向き [0, 0, 30] の回転 b. attach(代理, 'rotate')・axes null(3 つのリング)、代理の位置 (5, 5, 2)・向きは a と同じ c. detach d. 'shape' はハンドルの数が placeHideHandles と同じで axes null・取っ手 null(載せていない)、'relocate' は axes が hideRelocationAxes の値 e. cursor() がどれも ''。ギズモの上の hover はギズモのハイライトを替える"
     note: "2026-11-09: カーソルの形を変えなくした(詳細設計 §62.18)"
 
   - id: UT-7234
     type: blackbox
-    title: "HideHandleLayer は群 sv-hide-volume-handles に深度を見ず書かない OVERLAY_RENDER_ORDER の物で mmview2 の色と px の大きさのハンドル・印・高さの箱・基準面の板を描き(上面の塗りは持たない)、拾う源に入らず、null で全部消し、dispose で外れる"
+    title: "HideHandleLayer は群 sv-hide-volume-handles に深度を見ず書かない OVERLAY_RENDER_ORDER の物で mmview2 の色と px の大きさのハンドル・印・基準面の板を描き(上面の塗りと高さの箱は持たない)、拾う源に入らず、null で全部消し、dispose で外れる"
     origin: agent
     status: active
     priority: high
@@ -99,8 +99,8 @@ cases:
     design_ref: "detailed-design.md §62.19"
     spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
-    input: "WebGL を持たない Scene に層を置き a. update(頂点 2(1 個選択)・中点 1・角 1・高さ 1・印 1・板の HideHandleView、heightDragging 偽) b. Raycaster で頂点の上を通す c. update(null) d. 入れ直して dispose()"
-    expected: "a. 群の名前 sv-hide-volume-handles。全物の材質が depthTest 偽・depthWrite 偽・clippingPlanes なし、renderOrder が OVERLAY_RENDER_ORDER を基にした段(UT-7467)。頂点 0x00e5ff の 24 px の円(大きさ = 24 × metersPerPx)、中点は同じ円で不透明度 0.4、選んだ頂点は白 36 px の上に 0xff3d00 の 30 px、角は UT-7466、印は水色 6 px、板は 0xff6600・0.6・DoubleSide。不透明度 0.3 の水色の面を持たない。probe() が描いた項目を返す b. 当たり 0 件 c. 子 0 個 d. geometry と材質の dispose を呼び、群の parent が null"
+    input: "WebGL を持たない Scene に層を置き a. update(多角形(頂点 1 を選択)の placeHideHandles の結果・印 1・板の HideHandleView) b. Raycaster で頂点の上を通す c. 矩形の placeHideHandles の結果で update d. update(null) e. 平行投影のカメラで多角形 f. 入れ直して dispose()"
+    expected: "a. 群の名前 sv-hide-volume-handles。全物の材質が depthTest 偽・depthWrite 偽・transparent 真、renderOrder が OVERLAY_RENDER_ORDER 以上(段は UT-7467)。見えるメッシュは 20 個(頂点 6・選んだ頂点が 2 面 × 2・中点 8・印 1・板 1)で、線の物を持たない。頂点 0x00e5ff の 16 px の円(大きさ = 16 × metersPerPx)、印は水色 6 px、板は 0xff6600・0.6・DoubleSide。probe() が { handles: 16, markers: 1, grips: 0, plate: 真, axes: 偽 } b. 当たり 0 件 c. 水色の円 8 個 d. 見える子 0 個・probe() が全部 0 か偽 e. 円の大きさ 16 × 15 / 300 f. 群の parent が null"
     note: "2026-11-09: 高さのドラッグ中の上面を塗りの層へ移した(詳細設計 §62.19・§62.24.6)"
 
   - id: UT-7235
@@ -305,5 +305,5 @@ cases:
     design_ref: "detailed-design.md §62.23"
     spec_file: site-vantage/test/shared/test-probe.test.ts
     implemented: true
-    input: "P = { outlines: [], preview: null, session: null, handles: [], gizmoHandles: [], proxy: null, plate: false, axes: false, hoverId: null, panel: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, shown: null }, fill: { mode: 'bottom', faces: [] } } で a. P b. session を { kind: 'create', targetId: null, placed: true, mode: 'shape', space: 'object', shape: 'rect', origin: [10, 20, 3], orientationDeg: [0, 0, 0], vertices: [[−1, −1], [1, −1], [1, 1], [−1, 1]], bottom: 0, top: 1, points: [[9, 19, 3], [11, 19, 3], [11, 21, 3], [9, 21, 3], [9, 19, 4], [11, 19, 4], [11, 21, 4], [9, 21, 4]], modelOrigin: [10, 20, 3], boxCenter: [10, 20, 3.5], level: false, name: 'スペースクリア 1', selected: null, saveBlock: null, notice: null, shortcutsEnabled: true, topFill: false, dragging: null }、handles を [{ kind: 'corner', index: 0, x: 10, y: 20, selected: false }]、plate 真、hoverId 'a'、panel.shown 'float' にした値 c. P から 1 つのキーを除いた値(キーごと) d. session の mode 'scale'・saveBlock 'other'・notice 'x'・notice 'tooClose'・shape 'circle'、handles の kind 'edge'、panel の dock 'side'・shown 'side'・embedHeight '300'"
+    input: "P = { outlines: [], preview: null, session: null, handles: [], grip: null, gizmoHandles: [], proxy: null, plate: false, axes: false, hoverId: null, panel: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, shown: null }, fill: { mode: 'bottom', faces: [] } } で a. P b. session を { kind: 'create', targetId: null, placed: true, mode: 'shape', space: 'object', shape: 'rect', origin: [10, 20, 3], orientationDeg: [0, 0, 0], vertices: [[−1, −1], [1, −1], [1, 1], [−1, 1]], bottom: 0, top: 1, points: [[9, 19, 3], [11, 19, 3], [11, 21, 3], [9, 21, 3], [9, 19, 4], [11, 19, 4], [11, 21, 4], [9, 21, 4]], modelOrigin: [10, 20, 3], boxCenter: [10, 20, 3.5], level: false, name: 'スペースクリア 1', selected: null, saveBlock: null, notice: null, shortcutsEnabled: true, topFill: false, dragging: null }、handles を [{ kind: 'corner', face: 'bottom', index: 0, x: 10, y: 20, selected: false }]、plate 真、hoverId 'a'、panel.shown 'float' にした Pb と、Pb の handles の face を 'top'・grip を { face: 'top', index: 2, hovered: 'rotate', vertical: { x: 1, y: 2 }, rotate: { x: 3, y: 4 } } にしたもの c. Pb からキーを 1 つずつ(grip を含む)除いたもの・余計なキーを足したもの d. Pb の値を 1 つずつ壊したもの(handles の kind が 'edge'・'height'、face が 'side'、grip の hovered が 'scale'・vertical が x だけ・rotate が無い など)"
     expected: "a. 同じ値 b. 同じ値 c. どれも null d. どれも null"

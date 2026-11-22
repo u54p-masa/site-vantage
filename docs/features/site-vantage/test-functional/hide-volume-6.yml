@@ -1,0 +1,59 @@
+# test-functional.yml の分割パーツ(スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手。FT-4844〜FT-4849。FT-4847〜FT-4849 は予備)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順(部屋・手順 HR / HA / HD / HK・口 HS / HH・隅・q の矩形)は ../test-functional.md §2.20。cleanup はすべて §2.6。
+# 取っ手の出し入れの状態の移り変わり・換算の式・浅い角度の足切り・当たりの順の細部は単体試験(test-unit/hide-volume-8.yml)が持つ。
+cases:
+  - id: FT-4844
+    title: 矩形の形状編集では底面と上面の隅の 8 つに丸のハンドルが出て、上面の隅に載せると垂直変形と回転の取っ手が外側へ 30 px・58 px に出て、外して 1 秒で消える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1653、REQ-990、REQ-1101"
+    design_ref: "機能設計 §62.4.3、機能設計 §62.14.8"
+    spec_file: site-vantage/e2e/hide-volume-grips.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。マウスを view-canvas の (20, 20) px へ動かして 1.5 秒待つ。"
+    steps:
+      - "口 HH の handles と grip を読む。"
+      - "手順 HK(上面, 2)。上面の (+,+) の px と grip、口 P の project で写した口 HS の箱の中心の px を読み、画面を残す。"
+      - "マウスを (20, 20) px へ動かし、0.4 秒後に grip を読む。続けて手順 2 の grip.rotate の px へマウスを動かし、0.2 秒後に grip を読む。"
+      - "マウスを (20, 20) px へ動かし、1.5 秒後に grip を読む。"
+    expected:
+      - "handles が corner の 8 つ(face bottom 4・top 4)だけで、grip は null。"
+      - "grip が上面の 2 で hovered null。vertical の中心が上面の (+,+) の px から 30 px(±1 px)、rotate が 58 px(±1 px)の所にあり、どちらも箱の中心から上面の (+,+) へ向かう向き(その向きへの成分が 29 px・57 px を超える)。"
+      - "0.4 秒後も grip が上面の 2 のまま。回転の取っ手に載せた後は hovered が rotate。"
+      - "grip が null。"
+    cleanup: "§2.6"
+
+  - id: FT-4845
+    title: 回転の取っ手のドラッグで立体が局所 Z 軸のまわりに回り、形・高さ・箱の中心は変わらず、ドラッグ中の Esc で押す前の向きへ戻り取っ手は残る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1654、REQ-990"
+    design_ref: "機能設計 §62.4.3、機能設計 §62.14.8"
+    spec_file: site-vantage/e2e/hide-volume-grips.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰にして落ち着くのを待つ。口 HS の orientationDeg・vertices・bottom・top・boxCenter を控える(C は boxCenter)。"
+    steps:
+      - "手順 HK(上面, 2)。取っ手(上面, 2, 回転)の px を押し、その px の視線と上面の高さの水平な面の交点 A を、C を通る鉛直線のまわりに 30° 回した点の px まで 12 回に分けて動かし、離す前に session.dragging を読んで離す。口 HS を読み、画面を残す。"
+      - "手順 HK(上面, 2)。取っ手(上面, 2, 回転)の px を押して (+60, +20) px まで 8 回に分けて動かし、離す前に Escape を押して orientationDeg を読んでから離す。orientationDeg と grip を読む。"
+    expected:
+      - "dragging が rotate。離した後は orientationDeg が [0, 0, 30](Z は ±2°・0.1 の倍数)、vertices・bottom・top が控えた値のまま、boxCenter が C(±0.001 m)。"
+      - "Escape の後も離した後も orientationDeg が手順 1 の値、grip が上面の 2(取っ手は残る)。"
+    cleanup: "§2.6"
+
+  - id: FT-4846
+    title: 底面の隅の垂直変形の取っ手で底面だけが動き、上面の隅のドラッグは上面の平面の上で形を変えて底面の同じ隅も動く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1654、AC-1587、REQ-990"
+    design_ref: "機能設計 §62.4.3、機能設計 §62.14.10"
+    spec_file: site-vantage/e2e/hide-volume-grips.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰にして落ち着くのを待つ。"
+    steps:
+      - "手順 HK(底面, 2)。取っ手(底面, 2, 垂直変形)の px で押し、底面の (+,+) を qz − 0.5 まで下げたときの画面の差だけ 10 回に分けて動かし、離す前に sb・st・topFill・dragging を読んで離す。sv・sb・st を読む。"
+      - "手順 HD(上面の (+,+), (qx + 1.5, qy + 1.4, 手順 1 の st))。sv・sb・st を読み、画面を残す。"
+    expected:
+      - "離す前は dragging が vertical、topFill が偽。離した後は sb が qz − 0.5(±0.05 m)、st が qz + 1(±0.001 m)。"
+      - "sv の (+,+) が (qx + 1.5, qy + 1.4)(x・y の差の和が 0.1 m 以内)、(−,−) が (qx − 1, qy − 1)(±0.002 m)、sb・st は手順 1 のまま。"
+    cleanup: "§2.6"

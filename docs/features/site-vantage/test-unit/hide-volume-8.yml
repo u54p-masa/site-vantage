@@ -1,0 +1,100 @@
+# test-unit.yml の分割パーツ(スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手: hide-volume-grips.ts の純関数、底面の垂直変形、持ち手の出し入れとドラッグ、層の取っ手)。帯は UT-8680〜UT-8689(UT-8687〜UT-8689 は予備)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 持ち手は偽の口(HideSessionInputDeps。時計 now・schedule・unschedule も偽)・斜め上 (0, −6, 6) から原点を見下ろす偽のカメラ(縦の画角 60°・画面 400 × 300)・実物の TransformGizmo で、層は WebGL を持たない three の Scene の上で直接作る(hide-volume-3.yml と同じ形)。形は姿勢を書かなければ基準の点 (0, 0, 0)・向き [0, 0, 0] の矩形 R0(局所 (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・下 0・上 1)。
+# 「隅に載せる」は、その隅・頂点の画面の位置で hover を呼んでから prepareFrame を呼ぶこと。取っ手の px は持ち手の口 grip の vertical・rotate。
+# 除外: 取っ手の見え方と操作感は単体試験で数えず、E2E(e2e/hide-volume-grips.spec.ts)で見る。
+cases:
+  # ---- 取っ手の純関数(詳細設計 §62.18.2)と底面の垂直変形(§62.16) ----
+
+  - id: UT-8680
+    type: blackbox
+    title: "取っ手の出し入れの状態は隅に載せると出し、取っ手に載せると載せている種類を持ち、外れると今から 1 秒数え(始まりを延ばさない)、別の隅へは猶予によらず替え、置き場は外側へ 30 px・58 px、回転の角は (−180, 180] で中心から 1 mm 未満は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-grips.ts の HIDE_GRIP・nextHideGripState・hideGripTarget・hideGripDeadline・hideGripLayout・hideRotationAngleDeg・hideRayTooShallow"
+    design_ref: "detailed-design.md §62.18.2"
+    spec_file: site-vantage/test/renderer/view/hide-volume-grips.test.ts
+    implemented: true
+    input: "a. 出していない状態から上面の隅 0 に載せ(時刻 0)、同じ隅(5)、回転の取っ手(10・11)、外れ(100)、外れ(600)の順で進め、1099 と 1100 の出している隅を読む b. 時刻 100 に外れた状態から 500 に垂直変形の取っ手・同じ隅・底面の隅 2、1100 に外れ、1200 に回転の取っ手 c. hideGripLayout((100, 100), (70, 60))・中心 null・中心 (100.5, 100.5) d. 中心 (0, 0) で (1, 0) → (0, 1)、中心 (1, 1) で (2, 1) → (1, 0)、(1, 0) → (−1, 0)、(1, −0) → (−1, −0)、中心から 0.0009 m の点、面と 9.9° と 10.1° の視線で hideRayTooShallow(…, 10)"
+    expected: "a. 隅 0・外れた時刻なし・載せている取っ手なし → 同じ物 → 載せている取っ手 rotate → 同じ物 → 外れた時刻 100 → 同じ物、期限 1100、1099 は隅 0・1100 は null b. 隅 0・vertical、隅 0・載せていない、底面の隅 2、出していない(HIDE_GRIP_IDLE)、出していない c. 向き (0.6, 0.8)・垂直変形 (118, 124)・回転 (134.8, 146.4)、中心 null と 1 px 未満はどちらも向き (0, −1)・垂直変形 (100, 70)・回転 (100, 42) d. 90・−90・180・180・null・真・偽。HIDE_GRIP が半径 10・当たり 12・30・58・1000 ms・10°"
+
+  - id: UT-8681
+    type: blackbox
+    title: "bottomFromDrag は上面を動かさず底面だけを 0.001 m に丸めて動かし、高さ 0.01 m で止め、hideFaceZ は底面なら下・上面なら上を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-session.ts の bottomFromDrag・hideFaceZ・topFromDrag"
+    design_ref: "detailed-design.md §62.16"
+    spec_file: site-vantage/test/renderer/view/hide-volume-grips.test.ts
+    implemented: true
+    input: "R0 で a. bottomFromDrag(形, 0, −0.5)・(形, 0, 0.30049)・(形, 0, 5) b. topFromDrag(形, 1, −5) c. hideFaceZ({ 下 −2, 上 3 }, 'bottom')・'top'"
+    expected: "a. 下 −0.5・上 1、下 0.3・上 1、下 0.99・上 1(頂点の配列は同じ物) b. 下 0・上 0.01 c. −2・3"
+
+  # ---- 持ち手の出し入れとドラッグ(詳細設計 §62.18・§62.18.2) ----
+
+  - id: UT-8682
+    type: blackbox
+    title: "HideSessionInput は隅に載せると取っ手を出し、取っ手に載せると縁を白にする種類を持ち、外れて 1 秒でタイマーが消して描き直し、ハンドルのドラッグの最初の移動・モードの替え・ポリゴン化・頂点の削除・隅がカメラの後ろ・セッションの終わりですぐ消し、離した・Esc の後はその位置で見直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の hover・down・up・key・prepareFrame・grip"
+    design_ref: "detailed-design.md §62.18、detailed-design.md §62.18.2"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "a. R0 の形状編集で、上面の隅 0 に載せる → 回転の取っ手へ → 底面の隅 2 へ → hover(null, null) の後 999 ms・1000 ms → 上面の隅 1 に載せて外へ外し 500 ms 後に垂直変形の取っ手へ載せ、2000 ms 後に押す b. 多角形の辺 2 の中点に載せる、底面の頂点 3 に載せる c. 上面の隅 0 を出したまま上面の隅 2 を押して動かさずに離す、同じ隅を押して (5, 5) px 動かして離す、上面の隅 0 の垂直変形の取っ手を押して 40 px 動かし 5000 ms 待って外 (5, 5) で離し、さらに 1000 ms d. 上面の隅 0 の回転の取っ手を 2 回動かしてから Escape、続けてドラッグしていない Escape e. 取っ手を出してから、移動のモードへ・領域をポリゴンにする・頂点 1 を選んで Delete・頂点を 3 個に減らした形・底面の隅 0 だけ写らない project・セッションを null・属性編集のモードでの hover"
+    expected: "a. 口 grip が { face: top, index: 0, hovered: null } → hovered rotate(層の grip も) → 底面の隅 2 → タイマー 1 つで 999 ms は出たまま、1000 ms で描き直しを頼んで null(層の grip も null)→ 取っ手に載せるとタイマーが外れ、2000 ms 後も hovered vertical、押下を取ってドラッグの種類が vertical b. 中点では null、頂点では底面の頂点 3 c. 押して離すだけでは上面の隅 2 のまま、最初の移動で null、離した位置が動いた隅の上なので上面の隅 2、ドラッグ中は上面の隅 0・hovered vertical で 5000 ms 後も出たまま、外で離すと hovered null で残り 1000 ms 後に null d. 形が押す前に戻り、取っ手は上面の隅 0 のまま。2 回目の Escape は偽で取っ手は残る e. どれも次の prepareFrame で null(Delete は removeSelected を呼ぶ)、属性編集の hover はタイマーを持たない"
+
+  - id: UT-8683
+    type: blackbox
+    title: "垂直変形の取っ手は、つかんだ隅の面だけを局所 Z の向きに動かし(底面の取っ手は底面だけで上面の水色の面を出さない)、押した位置では跳ばず、高さ 0.01 m で止め、基準の点・向き・形を変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の #verticalMethod・#moveHandle・topFill"
+    design_ref: "detailed-design.md §62.16、detailed-design.md §62.18"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "a. R0 の底面の隅 0 の垂直変形の取っ手を押し、押した位置へ動かし、隅を局所 Z −0.5 へ動かした画面の差だけ動かし、画面の上へ 400 px 動かして離す b. 向き [0, 0, 30] の R0 の上面の隅 1 の取っ手を押し、隅を局所 Z −1 へ動かした画面の差だけ動かす"
+    expected: "a. topFill 偽、押した位置では下 0 のまま(±1e-6)、下が −0.5 に近く(±0.1)上 1 のまま、上へ 400 px で上 − 下 = 0.01、離した後の下は 0.001 m の倍数 b. 上 0.01・下 0、基準の点・向き [0, 0, 30]・頂点が押す前と同じ"
+
+  - id: UT-8684
+    type: blackbox
+    title: "回転の取っ手は箱の中心を通る局所 Z 軸のまわりに、押した時と今の面の交点の角だけ回して 0.1° に丸め、押した時に交点が定まらなければ最初に定まった移動を基準にし、局所の視線と面の成す角が 10° 未満の移動は無視し、傾けた立体でも局所 Z の向きを変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の #beginHandle・#moveHandle・#faceHit"
+    design_ref: "detailed-design.md §62.16、detailed-design.md §62.18"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "a. R0 の上面の隅 0 の回転の取っ手を押し、押した点の視線と上面の交点を原点のまわりに 30° 回した点の画面の位置へ動かして離す b. 押す時だけ pickQuery が null を返し、押した位置へ動かしてから右へ 60 px c. 押した後、局所の視線と上面の成す角が 9° の視線で動かす d. 向き [90, 0, 0] の R0 の上面の隅 0 の回転の取っ手を (+60, +30) px"
+    expected: "a. ドラッグの種類 rotate、向きの Z が 30(±0.05)で 0.1 の倍数、頂点は変わらず、箱の中心は押す前と同じ(1e-6)、離すとドラッグが終わる b. 押した位置への移動では setShape を呼ばず、右への移動で向きが変わる c. setShape を呼ばない d. 向きが [90, 0, 0] から変わり、向きの行列の Z の列(2・5・8 番目)は押す前と同じ(1e-6)"
+
+  - id: UT-8685
+    type: blackbox
+    title: "HideHandleLayer は取っ手を隅から画面で外側へ 30 px・58 px の所に紫と橙の丸で描き、結ぶ線 +1・丸 +4・縁 +5・絵 +6 の段に置き、載せた取っ手の縁を白くし、取っ手が無い・隅がカメラの後ろなら描かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/hide-volume-handles.ts の HideHandleLayer・HIDE_HANDLE_STYLE"
+    design_ref: "detailed-design.md §62.19"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "UT-8682 のカメラの層に a. grip { corner: (−1, −1, 1), direction: (0.6, 0.8), hovered: null } で update b. hovered を rotate にして update c. grip を null、corner をカメラの後ろ (0, −20, 20) にして update"
+    expected: "a. probe の grips 2。色 0xbb6bd9 の丸の位置を写した px が隅の px + (18, 24)、0xf2994a の丸が隅の px + 58 × (0.6, 0.8)(1e-3 px)、丸の段 +4、0x333333 の縁 2 つが +5、0xf2c94c の結ぶ線が隅の位置で +1、白の絵 3 つ(上下の矢印・弧・矢じり)が +6 b. 0x333333 の縁が 1 つ、+5 の白の縁が 1 つで回転の丸の位置 c. probe の grips 0 で見えるメッシュが無い、カメラの後ろも grips 0"
+
+  - id: UT-8686
+    type: blackbox
+    title: "上面の隅・頂点・中点のハンドルは上面の平面の上で形を変えて底面の同じ隅も動き、上面の頂点も同じ頂点を選び、出ている取っ手がほかの隅のハンドルと重なる所では取っ手を先に取る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の #hitAt・#beginHandle・#moveHandle"
+    design_ref: "detailed-design.md §62.16、detailed-design.md §62.18.2"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "a. R0 の上面の隅 (1, 1, 1) を押して上面の (1.5, 1.4, 1) の画面の位置へ動かす b. 多角形の上面の頂点 (−1, 1, 1) を押して (−1.4, 1.3, 1) へ動かして離し、上面の辺 0 の中点 (0, −1, 1) を押して (0, −1.5, 1) へ動かす c. 上面の隅 0 の取っ手を出し、上面の隅 1 をその垂直変形の取っ手と同じ px に写す project で、その px を押す"
+    expected: "a. ドラッグの種類 corner、頂点 2 が (1.5, 1.4)(1e-3)、下 0・上 1 のまま b. 頂点 3 を選び、頂点 3 の x が −1.4、中点のドラッグで頂点が 5 個になり頂点 1 の y が −1.5 c. ドラッグの種類 vertical"

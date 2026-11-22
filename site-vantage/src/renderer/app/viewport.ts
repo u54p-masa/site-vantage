@@ -1846,7 +1846,11 @@ export class Viewport implements OnDestroy {
               topFill: input?.topFill ?? false,
               dragging: input?.dragKind ?? null,
             },
-      handles: (input?.handles ?? []).map((h) => ({ kind: h.kind, index: h.index, x: h.x, y: h.y, selected: h.selected })),
+      handles: (input?.handles ?? []).map((h) => ({ kind: h.kind, face: h.face, index: h.index, x: h.x, y: h.y, selected: h.selected })),
+      grip: (() => {
+        const g = input?.grip ?? null;
+        return g === null ? null : { face: g.face, index: g.index, hovered: g.hovered, vertical: { x: g.vertical.x, y: g.vertical.y }, rotate: { x: g.rotate.x, y: g.rotate.y } };
+      })(),
       gizmoHandles: gizmo === null ? [] : gizmoProbeHandles(gizmo, (q) => controller.projectPoint(q)),
       proxy: (() => {
         const pose = input?.proxyPose() ?? null;

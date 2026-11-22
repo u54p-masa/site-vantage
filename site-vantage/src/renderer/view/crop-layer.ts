@@ -32,21 +32,21 @@ const EDGES: readonly (readonly [number, number])[] = [
 const CORNER_BORDER_PX = 1.5;
 
 /** 回転の取っ手の描き方(px。floor-map.ts の drawCropHandles と同じ値): 結ぶ線の太さ、縁の太さ(載せていない / 載せた)、矢印の円弧の半径の比と太さ。 */
-const ROTATE_STALK_PX = 1.5;
-const ROTATE_BORDER_PX = 1;
-const ROTATE_BORDER_HOVER_PX = 2;
-const ROTATE_ARROW_RATIO = 0.5;
-const ROTATE_ARROW_PX = 1.5;
+export const ROTATE_STALK_PX = 1.5;
+export const ROTATE_BORDER_PX = 1;
+export const ROTATE_BORDER_HOVER_PX = 2;
+export const ROTATE_ARROW_RATIO = 0.5;
+export const ROTATE_ARROW_PX = 1.5;
 /** 縁(載せた時)と矢印の色。載せていない縁は CROP_CORNER_BORDER。 */
-const ROTATE_MARK_COLOR = '#ffffff';
+export const ROTATE_MARK_COLOR = '#ffffff';
 /** 矢印の円弧の終わりの角(canvas の角で −π/4 から 5π/4 の時計回り。three の局所は y が上なので角の符号を反す)。 */
-const ARROW_A1 = Math.PI * 1.25;
+export const ARROW_A1 = Math.PI * 1.25;
 
 /** canvas の座標(y が下)の点を、カメラへ向けた面の局所(y が上)へ。 */
 const up = (x: number, y: number): [number, number, number] => [x, -y, 0];
 
 /** 垂直変形の取っ手の絵(上下の矢印 ↕。px、局所の y が上): 太さ 1.5 px の縦の棒(±3 px)と、上下の矢じり(先が ±6.5 px、幅 6 px)。 */
-function verticalIcon(): BufferGeometry {
+export function verticalIcon(): BufferGeometry {
   const w = ROTATE_ARROW_PX / 2;
   const g = new BufferGeometry();
   g.setAttribute(
@@ -56,8 +56,8 @@ function verticalIcon(): BufferGeometry {
   return g;
 }
 
-/** 矢じりの三角形(canvas の drawCropHandles と同じ 3 点。px)。 */
-function arrowHead(): BufferGeometry {
+/** 矢じりの三角形(canvas の drawCropHandles と同じ 3 点。px)。スペースクリアの取っ手(hide-volume-handles.ts)も使う。 */
+export function arrowHead(): BufferGeometry {
   const ar = ROTATE_HANDLE_PX * ROTATE_ARROW_RATIO;
   const ex = ar * Math.cos(ARROW_A1);
   const ey = ar * Math.sin(ARROW_A1);

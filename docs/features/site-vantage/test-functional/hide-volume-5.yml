@@ -157,7 +157,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-4828
-    title: 傾けた立体の枠線・底面の縞・ホバーの枠線・プレビュー・ハンドル・高さのドラッグ中の上面の塗りは、向きを掛けた形の位置に出る
+    title: 傾けた立体の枠線・底面の縞・ホバーの枠線・プレビュー・ハンドル・上面の垂直変形のドラッグ中の上面の塗りは、向きを掛けた形の位置に出る
     origin: agent
     status: active
     priority: normal
@@ -172,7 +172,7 @@ cases:
     expected:
       - "outlines が 1 本で、points が T の立体の隅(底面 4・上面 4。±0.01)、origin・orientationDeg が書いた値、segments 12、水色。faces が 1 項目で bottom 1。内側の黄は 0 より多く、外側の黄は 0。"
       - "outlines が 1 本でマゼンタ、points は手順 1 と同じ(±0.001)。"
-      - "preview の points が手順 1 の points と同じ(±0.001)で、outlines に T が無い。corner の (−,−)・(+,−)・(+,+)・(−,+) の px が底面の隅を口 P の project で写した px(±2 px)、height の px が局所 (0, 0, 1) の隅の px(±12 px)。"
+      - "preview の points が手順 1 の points と同じ(±0.001)で、outlines に T が無い。底面の corner の (−,−)・(+,−)・(+,+)・(−,+) の px が底面の隅を口 P の project で写した px(±2 px)、上面の corner の px が上面の隅(局所 z 1)の px(±2 px)。"
       - "topFill が真で、preview の項目の top が plain。"
     cleanup: "§2.6"
 
@@ -193,7 +193,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-4830
-    title: 傾けた立体の形状編集で、角と頂点のドラッグは傾けた底面の平面の上で局所座標の形を変え、高さのハンドルは局所 Z の向きに上面を動かし、基準の点と向きは変わらない
+    title: 傾けた立体の形状編集で、角と頂点のドラッグは傾けた底面の平面の上で局所座標の形を変え、上面の垂直変形の取っ手は局所 Z の向きに上面を動かし、基準の点と向きは変わらない
     origin: agent
     status: active
     priority: normal
@@ -206,7 +206,7 @@ cases:
       - "hide-volume-convert-polygon を押し、手順 HD(頂点 2, 局所 (1.5, 1.5, 0))。vertices・bottom・top・origin・orientationDeg を読む。"
     expected:
       - "vertices の (+,+) が (2, 1.5)(±0.05)、(−,−) が (−1, −1)(±0.001)、bottom・top は 0・1 のまま。origin・orientationDeg は書いた値のまま(±0.000001)。"
-      - "dragging が height、topFill が真。離した後は top が 2(±0.05)、bottom は 0 のまま、points の上面の頂点が局所の上面の隅(±0.001)。"
+      - "dragging が vertical、topFill が真。離した後は top が 2(±0.05)、bottom は 0 のまま、points の上面の頂点が局所の上面の隅(±0.001)。"
       - "vertices の頂点 2 が (1.5, 1.5)(±0.05)で、ほかの頂点は手順 2 のまま(±0.001)。origin・orientationDeg は書いた値のまま(±0.000001)。"
     cleanup: "§2.6"
 

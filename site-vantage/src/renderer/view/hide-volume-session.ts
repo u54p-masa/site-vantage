@@ -357,6 +357,17 @@ export function topFromDrag(shape: HideSessionShape, top0: number, delta: number
   return { ...shape, top: roundMm(shape.bottom + h) };
 }
 
+/** 底面の垂直変形: 高さ h = max(0.01, round(top − (bottom0 + delta), 0.001))、底面 = top − h(上面は動かさない)。 */
+export function bottomFromDrag(shape: HideSessionShape, bottom0: number, delta: number): HideSessionShape {
+  const h = Math.max(HIDE_SESSION.minHeight, roundMm(shape.top - (bottom0 + delta)));
+  return { ...shape, bottom: roundMm(shape.top - h) };
+}
+
+/** 面の局所 Z(底面は下、上面は上)。 */
+export function hideFaceZ(shape: Pick<HideSessionShape, 'bottom' | 'top'>, face: 'bottom' | 'top'): number {
+  return face === 'top' ? shape.top : shape.bottom;
+}
+
 // ---- 移動・回転・再配置(詳細設計 §62.17・§62.25.5)----
 
 /** 局所とサイトの点の組。 */

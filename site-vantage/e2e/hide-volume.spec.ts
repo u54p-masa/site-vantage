@@ -28,7 +28,7 @@ test.describe.serial('ドールハウス棟の直列', () => {
     fake = null;
   });
 
-  test('FT-4400 3D 表示で矩形を置き、角と高さのハンドルで緑の壁を囲んで保存すると、緑の点が描かれず赤は残り、描いている点の数は変わらない', async () => {
+  test('FT-4400 3D 表示で矩形を置き、角と上面の垂直変形の取っ手で緑の壁を囲んで保存すると、緑の点が描かれず赤は残り、描いている点の数は変わらない', async () => {
     test.setTimeout(6 * 60_000);
     const s = await startDollhouse('FT-4400');
     fake = s.fake;

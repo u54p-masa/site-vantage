@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Locator, expect } from '@playwright/test';
+import { hideLocalToSite, hideOrientationMatrix } from '../../src/shared/hide-volume-pose.ts';
 import type { HideHandleProbeValue, HideSessionProbe, HideVolumeProbe, PickProbe } from '../../src/shared/test-probe.ts';
 import { DOLLHOUSE_SITE_NAME, dollhouseRoomSite } from '../fake-ivion/dollhouse-room.ts';
 import { FakeIvion } from '../fake-ivion/server.ts';
@@ -20,9 +21,27 @@ export async function hv(a: AppHandle): Promise<HideVolumeProbe> {
   if (p === null) throw new Error('スペースクリアの試験の口がありません');
   return p;
 }
-export const session = async (a: AppHandle): Promise<HideSessionProbe | null> => (await hv(a)).session;
+/**
+ * 口 HS を、§2.20 の sv・sb・st(隅で写したサイト座標)の読みにした値: vertices は底面の隅のサイトの x・y、bottom・top は底面・上面の隅のサイトの z。
+ * 回していない立体(と Z のまわりだけ回した立体)で、口の局所の値をサイト座標と比べるケースのため。局所の値は rawSession で読む。
+ */
+export function siteSession(s: HideSessionProbe): HideSessionProbe {
+  const n = s.vertices.length;
+  if (n === 0 || s.points.length < 2 * n) return s;
+  return { ...s, vertices: s.points.slice(0, n).map((p) => [p[0], p[1]] as const), bottom: s.points[0]![2], top: s.points[n]![2] };
+}
+export const rawSession = async (a: AppHandle): Promise<HideSessionProbe | null> => (await hv(a)).session;
+export const session = async (a: AppHandle): Promise<HideSessionProbe | null> => {
+  const s = await rawSession(a);
+  return s === null ? null : siteSession(s);
+};
 export async function mustSession(a: AppHandle): Promise<HideSessionProbe> {
   const s = await session(a);
+  if (s === null) throw new Error('セッションがありません');
+  return s;
+}
+async function mustRawSession(a: AppHandle): Promise<HideSessionProbe> {
+  const s = await rawSession(a);
   if (s === null) throw new Error('セッションがありません');
   return s;
 }
@@ -203,19 +222,77 @@ export function rectOf(v: readonly (readonly number[])[]): { cx: number; cy: num
 /** 符号付きの面積(反時計回りで正)。 */
 export const signedArea = (v: readonly (readonly number[])[]): number => v.reduce((s, p, i) => { const n = v[(i + 1) % v.length]!; return s + p[0]! * n[1]! - n[0]! * p[1]!; }, 0) / 2;
 
-/** 口 HH のハンドル。corner の index 0〜3 = (−,−)・(+,−)・(+,+)・(−,+)。 */
-export type HandleRef = { kind: 'corner' | 'vertex' | 'mid' | 'height'; index?: number } | { gizmo: string };
+/**
+ * 口 HH のハンドル。corner の index 0〜3 = (−,−)・(+,−)・(+,+)・(−,+)。face を省いたハンドルは底面。
+ * grip は隅・頂点(face・index)に載せて出す取っ手(vertical = 垂直変形・rotate = 回転)。
+ */
+export type HandleRef = { kind: 'corner' | 'vertex' | 'mid'; index?: number; face?: 'bottom' | 'top' } | { gizmo: string } | { grip: 'vertical' | 'rotate'; face: 'bottom' | 'top'; index: number };
 export const CORNER = { mm: { kind: 'corner', index: 0 }, pm: { kind: 'corner', index: 1 }, pp: { kind: 'corner', index: 2 }, mp: { kind: 'corner', index: 3 } } as const satisfies Record<string, HandleRef>;
-export const HEIGHT: HandleRef = { kind: 'height', index: 0 };
+/**
+ * 上面の隅・頂点の垂直変形の取っ手(上面だけを局所 Z の向きに動かす。高さを変える手段)。index −1 は、取っ手まで画面に収まる上面の隅・頂点のうち
+ * view-canvas の中央に最も近いものを使う(視点によって隅が画面の外に出るため)。
+ */
+export const HEIGHT: HandleRef = { grip: 'vertical', face: 'top', index: -1 };
+
+/** 取っ手の参照の index −1 を、画面の中で使える上面の隅・頂点の番号に直す。 */
+async function resolveGrip(a: AppHandle, h: { grip: 'vertical' | 'rotate'; face: 'bottom' | 'top'; index: number }): Promise<{ grip: 'vertical' | 'rotate'; face: 'bottom' | 'top'; index: number }> {
+  if (h.index >= 0) return h;
+  const box = (await a.testId('view-canvas').boundingBox())!;
+  const margin = 70;
+  const cand = (await hv(a)).handles.filter((x) => x.kind !== 'mid' && x.face === h.face && x.x >= margin && x.y >= margin && x.x <= box.width - margin && x.y <= box.height - margin);
+  if (cand.length === 0) throw new Error(`画面の中に ${h.face} の隅・頂点がありません`);
+  cand.sort((p, q) => Math.hypot(p.x - box.width / 2, p.y - box.height / 2) - Math.hypot(q.x - box.width / 2, q.y - box.height / 2));
+  return { ...h, index: cand[0]!.index };
+}
+
+/** 画面の px の、立体の局所の面 z(サイト座標の高さ z の水平な面。回していない立体)の上の点を、project の逆を数値で解いて求める(guess から 8 回)。 */
+export async function planePoint(a: AppHandle, px: Px, z: number, guess: Vec3): Promise<Vec3> {
+  let p: Vec3 = [guess[0], guess[1], z];
+  for (let i = 0; i < 8; i++) {
+    const q = (await project(a, p))!;
+    const qx = (await project(a, [p[0] + 0.01, p[1], z]))!;
+    const qy = (await project(a, [p[0], p[1] + 0.01, z]))!;
+    const j = [[(qx.x - q.x) / 0.01, (qy.x - q.x) / 0.01], [(qx.y - q.y) / 0.01, (qy.y - q.y) / 0.01]];
+    const det = j[0]![0]! * j[1]![1]! - j[0]![1]! * j[1]![0]!;
+    const ex = px.x - q.x;
+    const ey = px.y - q.y;
+    p = [p[0] + (j[1]![1]! * ex - j[0]![1]! * ey) / det, p[1] + (j[0]![0]! * ey - j[1]![0]! * ex) / det, z];
+  }
+  return p;
+}
+
+/** 隅・頂点(face・index)にマウスを載せ、口 grip にその隅の取っ手が出るまで待って返す。 */
+export async function showGrip(a: AppHandle, face: 'bottom' | 'top', index: number): Promise<NonNullable<HideVolumeProbe['grip']>> {
+  const c = await handlePx(a, { kind: (await mustSession(a)).shape === 'rect' ? 'corner' : 'vertex', face, index });
+  const pg = await pagePx(a, c);
+  await a.page.mouse.move(pg.x, pg.y);
+  let g: HideVolumeProbe['grip'] = null;
+  await expect.poll(async () => { g = (await hv(a)).grip; return g !== null && g.face === face && g.index === index; }, { timeout: 5_000 }).toBe(true);
+  return g!;
+}
+
+/** 隅・頂点の局所 (x, y) と面の Z をサイト座標へ(口 session の姿勢で)。 */
+export async function cornerSite(a: AppHandle, face: 'bottom' | 'top', index: number, z?: number): Promise<Vec3> {
+  const s = await mustRawSession(a);
+  const v = s.vertices[index]!;
+  const p = hideLocalToSite({ origin: s.origin! as Vec3, orientationDeg: s.orientationDeg! as Vec3 }, [v[0], v[1], z ?? (face === 'top' ? s.top! : s.bottom!)]);
+  return [p[0], p[1], p[2]];
+}
 
 export async function handlePx(a: AppHandle, h: HandleRef): Promise<Px> {
+  if ('grip' in h) {
+    const r = await resolveGrip(a, h);
+    const g = await showGrip(a, r.face, r.index);
+    return h.grip === 'vertical' ? g.vertical : g.rotate;
+  }
   const p = await hv(a);
   if ('gizmo' in h) {
     const g = p.gizmoHandles.find((x) => x.name === h.gizmo);
     if (g === undefined) throw new Error(`ギズモのハンドル ${h.gizmo} がありません(${JSON.stringify(p.gizmoHandles.map((x) => x.name))})`);
     return { x: g.x, y: g.y };
   }
-  const found = p.handles.find((x) => x.kind === h.kind && (h.index === undefined || x.index === h.index));
+  const face = h.face ?? 'bottom';
+  const found = p.handles.find((x) => x.kind === h.kind && x.face === face && (h.index === undefined || x.index === h.index));
   if (found === undefined) throw new Error(`ハンドル ${h.kind} ${h.index} がありません(${JSON.stringify(p.handles)})`);
   return { x: found.x, y: found.y };
 }
@@ -226,10 +303,22 @@ export const handlesOf = async (a: AppHandle, kind?: HideHandleProbeValue['kind'
  * 手順 HD(h, t[, 離さずに]): h の px で押し、t の px まで 10 回に分けて動かして離す。hold なら beforeUp を呼んでから離す。
  * ギズモのハンドルは、掴む点がモデルの中心から画面でハンドルの長さだけ離れているので、§2.19 の手順 PD と同じく「目標の中心の px と今の中心の px の差」だけ動かす(center は底面の中心)。
  */
-export async function stepHD(a: AppHandle, h: HandleRef, t: Vec3, o: { beforeUp?: () => Promise<void>; steps?: number } = {}): Promise<void> {
+export async function stepHD(a: AppHandle, h0: HandleRef, t: Vec3, o: { beforeUp?: () => Promise<void>; steps?: number } = {}): Promise<void> {
+  const h = 'grip' in h0 ? await resolveGrip(a, h0) : h0;
   const from = await handlePx(a, h);
   let to: Px;
-  if ('gizmo' in h) {
+  if ('grip' in h && h.grip === 'vertical') {
+    // 隅を局所 Z の向きに、目標 t(サイト座標)の局所の Z まで動かしたときの画面の差だけ、取っ手から動かす(局所の x・y は見ない)。
+    const s = await mustRawSession(a);
+    const r = hideOrientationMatrix(s.orientationDeg! as Vec3);
+    const o = s.origin!;
+    const localZ = r[2] * (t[0] - o[0]) + r[5] * (t[1] - o[1]) + r[8] * (t[2] - o[2]);
+    const a0 = (await project(a, await cornerSite(a, h.face, h.index)))!;
+    const a1 = (await project(a, await cornerSite(a, h.face, h.index, localZ)))!;
+    to = { x: from.x + (a1.x - a0.x), y: from.y + (a1.y - a0.y) };
+  } else if ('grip' in h) {
+    throw new Error('回転の取っ手は stepHD でなく dragGripRotate で回す');
+  } else if ('gizmo' in h) {
     const s = await mustSession(a);
     const cx = s.vertices.reduce((x, p) => x + p[0], 0) / s.vertices.length;
     const cy = s.vertices.reduce((x, p) => x + p[1], 0) / s.vertices.length;
@@ -257,7 +346,7 @@ export async function tap(a: AppHandle, at: Px): Promise<void> {
 
 /**
  * 手順 HM(緑の壁を囲む)。V0(vertices・bottom・top)と q と保存前の name・shape を返す。
- * 角の HD の後、セッションのまま鳥瞰にしてから高さの HD を行う。
+ * 角の HD の後、セッションのまま鳥瞰にしてから高さ(上面の隅 0 の垂直変形の取っ手)の HD を行う。
  */
 export async function stepHM(a: AppHandle): Promise<{ q: Vec3; v0: { vertices: [number, number][]; bottom: number; top: number }; name: string; shape: string | null }> {
   const q = await stepHA(a, [50.5, 64, 0], 'HM');
