@@ -370,7 +370,7 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
 describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の ja / en', () => {
   it('1. メニューは項目 hideVolume を clearSpace のとき place によらず最後に出す', () => {
     const s = read('app/model3d/view-menu.ts');
-    expect(s).toContain("export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect' | 'hideVolume';");
+    expect(s).toContain("export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect' | 'hideVolume' | 'savePreset';");
     expect(s).toContain('readonly clearSpace = input(false);');
     expect(s).toContain(`<button type="button" role="menuitem" data-testid="view-menu-hide-volume" (click)="chosen.emit('hideVolume')"><sv-m3d-icon name="clearSpace" /><span>{{ i18n.t('hideVolume.menu.add') }}</span></button>`);
     // place の @if の外で、描画の項目より後。
@@ -416,7 +416,7 @@ describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の j
     expect(vp).toContain('pickNearest([controller.cloudPickable], query)');
     expect(vp).toContain('[clearSpace]="m.clear !== null"');
     expect(vp).toContain('const clear = cloud !== null && this.hide.canStart() ? cloud : null;');
-    expect(vp).toContain('if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });');
+    expect(vp).toContain('this.menu.set({ x, y, hit, place, clear });');
     expect(vp).toMatch(/surfaceClick: \(_x, _y, hit\) => \{\s*if \(!this\.hide\.placing\(\) \|\| hit === null\) return false;\s*this\.hide\.place\(hit\.point\);/);
     expect(vp).toMatch(/menu: \(x, y, hit\) => \{\s*\/\/[^\n]*\n\s*if \(this\.hide\.editing\(\)\) return;/);
     // 3D モデルの持ち手は計測の道具・描画の間だけ退き、スペースクリアのセッションの間は gizmoOnly で譲る。

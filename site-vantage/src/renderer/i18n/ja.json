@@ -267,7 +267,10 @@
     "projectSaveFailed": "プロジェクトの記録を保存できませんでした。次に変えたときにもう一度保存します。",
     "projectLoadFailed": "プロジェクトの記録を読めなかったので、空で始めました。",
     "projectSiteUnavailable": "このサイトを開けません。",
-    "projectRelatedMissing": "関連プロジェクトが見つかりません。"
+    "projectRelatedMissing": "関連プロジェクトが見つかりません。",
+    "viewPresetLoadFailed": "保存したビュープリセットを読めなかったので、空の一覧で始めました。",
+    "viewPresetPanoMissing": "保存したパノラマ画像が見つからないため、再現できません。",
+    "viewPresetRestoreFailed": "ビューを再現できませんでした。"
   },
   "errors": {
     "network": "通信できません。接続を確認してください。",
@@ -2547,6 +2550,7 @@
       "models": "3D モデル",
       "library": "ライブラリ",
       "hideVolume": "スペースクリア",
+      "viewPreset": "ビュープリセット",
       "aiLabel": "AI のラベル付け",
       "plate": "プレートの読み取り",
       "mesh": "メッシュ化",
@@ -2815,6 +2819,7 @@
       "poi": "POI",
       "model3d": "3D モデル",
       "hideVolume": "領域削除",
+      "viewPreset": "ビュープリセット",
       "viewpoint": "視点",
       "measure": "計測",
       "volume": "体積の記録",
@@ -2916,5 +2921,85 @@
     "applyOwn": "クロップ(独自)",
     "applyLinked": "プライマリ連動",
     "linkedNote": "プライマリのクロップの設定に従います(奥行きはこのビューのカメラで測ります)。"
+  },
+  "viewPreset": {
+    "title": "ビュープリセット",
+    "info": "今のビューの状態(点群 / パノラマ・クロップ・投影・カメラ)を名前を付けて保存し、行のクリックで再現します。点群の表示の設定や 3D モデルの表示は保存しません。",
+    "filter": "名前で絞り込み",
+    "selectAll": "全選択",
+    "clearSelection": "選択解除",
+    "sort": {
+      "default": "並べ替え: 元の並び",
+      "asc": "並べ替え: 名前の昇順",
+      "desc": "並べ替え: 名前の降順"
+    },
+    "remove": {
+      "button": "削除",
+      "title": "ビュープリセットの削除",
+      "body": "選んだ {count} 件のビュープリセットを削除します。よろしいですか?",
+      "excluded": "(隠れている {count} 件は削除しません)",
+      "confirm": "削除"
+    },
+    "add": "現在のビューを保存",
+    "empty": "ビュープリセットはありません",
+    "noMatch": "条件に合うビュープリセットはありません",
+    "noSite": "サイトを開くと使えます。",
+    "edit": "編集",
+    "check": "選ぶ",
+    "noThumb": "サムネイルなし",
+    "defaultName": "ビュー {date}",
+    "editor": {
+      "titleCreate": "ビュープリセットを保存",
+      "titleEdit": "ビュープリセットを編集",
+      "name": "名前",
+      "memo": "メモ",
+      "state": "保存する状態",
+      "recapture": "現在のビューで取り直す",
+      "reset": "現在のビューで再設定",
+      "undoReset": "元に戻す",
+      "resetNote": "保存すると、視点・クロップ・サムネイルを今のビューで書き換えます。",
+      "saveCrop": "クロップを保存する",
+      "saveThumb": "ビューのキャプチャをサムネイルに登録する",
+      "noCapture": "ビューのキャプチャを取得できないため、サムネイルに登録できません",
+      "preview": "サムネイルのプレビュー",
+      "unreadable": "ビューを読めないため保存できません",
+      "note": "保存したビュープリセットは、この PC のこのサイトに残ります。行をクリックすると再現します。",
+      "cancel": "キャンセル",
+      "save": "保存",
+      "close": "閉じる",
+      "saveFailed": "ビュープリセットを保存できませんでした",
+      "full": "ビュープリセットの上限(500 件)に達したため保存できません"
+    },
+    "summary": {
+      "display": "表示",
+      "cloud": "点群",
+      "pano": "パノラマ",
+      "position": "位置",
+      "camera": "カメラ {x}, {y}, {z}",
+      "image": "画像 {x}, {y}, {z}",
+      "direction": "方位",
+      "directionValue": "方位角 {yaw}° / 仰角 {pitch}°",
+      "fov": "FOV",
+      "fovValue": "{fov}°",
+      "projection": "投影",
+      "perspective": "パースペクティブ",
+      "ortho": "オルソ",
+      "nav": "操作",
+      "firstPerson": "一人称",
+      "orbit": "オービット",
+      "crop": "クロップ",
+      "cropOn": "あり({w} × {d} × {h} m)",
+      "cropOff": "なし(再現のときに解除)",
+      "cropSkip": "保存しない(再現のときに今のクロップに触らない)"
+    },
+    "message": {
+      "noTarget": "削除できるビュープリセットがありません",
+      "removeFailed": "{count} 件のビュープリセットを削除できませんでした",
+      "writeFailed": "ビュープリセットをファイルへ保存できませんでした。次に保存するときにもう一度書きます。",
+      "gone": "編集していたビュープリセットはもうありません"
+    },
+    "menu": {
+      "save": "現在のビューを保存"
+    }
   }
 }

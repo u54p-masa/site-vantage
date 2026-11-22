@@ -267,7 +267,10 @@
     "projectSaveFailed": "Could not save the project records. They will be saved again on the next change.",
     "projectLoadFailed": "Could not read the project records, so they were started empty.",
     "projectSiteUnavailable": "This site cannot be opened.",
-    "projectRelatedMissing": "The related project was not found."
+    "projectRelatedMissing": "The related project was not found.",
+    "viewPresetLoadFailed": "The saved view presets could not be read, so the list starts empty.",
+    "viewPresetPanoMissing": "The saved panorama image is not found, so the view cannot be restored.",
+    "viewPresetRestoreFailed": "The view could not be restored."
   },
   "errors": {
     "network": "Cannot connect. Check your connection.",
@@ -2547,6 +2550,7 @@
       "models": "3D models",
       "library": "Library",
       "hideVolume": "Clear Space",
+      "viewPreset": "View Presets",
       "aiLabel": "AI labeling",
       "plate": "Plate reading",
       "mesh": "Meshing",
@@ -2815,6 +2819,7 @@
       "poi": "POI",
       "model3d": "3D model",
       "hideVolume": "Clear Space",
+      "viewPreset": "View preset",
       "viewpoint": "Viewpoint",
       "measure": "Measurement",
       "volume": "Volume record",
@@ -2916,5 +2921,85 @@
     "applyOwn": "Crop (own)",
     "applyLinked": "Follow primary",
     "linkedNote": "Follows the crop settings of the primary view (depth is measured from this view's camera)."
+  },
+  "viewPreset": {
+    "title": "View Presets",
+    "info": "Saves the current view (point cloud / panorama, crop, projection, camera) by name and restores it with a click on the row. Point cloud display settings and 3D model visibility are not saved.",
+    "filter": "Filter by name",
+    "selectAll": "Select all",
+    "clearSelection": "Clear selection",
+    "sort": {
+      "default": "Sort: original order",
+      "asc": "Sort: name ascending",
+      "desc": "Sort: name descending"
+    },
+    "remove": {
+      "button": "Delete",
+      "title": "Delete view presets",
+      "body": "Delete the {count} selected view presets?",
+      "excluded": " ({count} hidden presets will not be deleted.)",
+      "confirm": "Delete"
+    },
+    "add": "Save current view",
+    "empty": "No view presets",
+    "noMatch": "No view presets match the filter",
+    "noSite": "Open a site to use this.",
+    "edit": "Edit",
+    "check": "Select",
+    "noThumb": "No thumbnail",
+    "defaultName": "View {date}",
+    "editor": {
+      "titleCreate": "Save view preset",
+      "titleEdit": "Edit view preset",
+      "name": "Name",
+      "memo": "Memo",
+      "state": "State to save",
+      "recapture": "Recapture current view",
+      "reset": "Reset to current view",
+      "undoReset": "Undo reset",
+      "resetNote": "Saving replaces the viewpoint, crop and thumbnail with the current view.",
+      "saveCrop": "Save the crop",
+      "saveThumb": "Register the view capture as the thumbnail",
+      "noCapture": "The view capture is unavailable, so it cannot be registered as the thumbnail.",
+      "preview": "Thumbnail preview",
+      "unreadable": "The view cannot be read, so it cannot be saved.",
+      "note": "Saved view presets stay for this site on this PC. Click a row to restore it.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "close": "Close",
+      "saveFailed": "The view preset could not be saved.",
+      "full": "The view preset could not be saved because the limit (500) is reached."
+    },
+    "summary": {
+      "display": "Display",
+      "cloud": "Point cloud",
+      "pano": "Panorama",
+      "position": "Position",
+      "camera": "Camera {x}, {y}, {z}",
+      "image": "Image {x}, {y}, {z}",
+      "direction": "Direction",
+      "directionValue": "Azimuth {yaw}° / Elevation {pitch}°",
+      "fov": "FOV",
+      "fovValue": "{fov}°",
+      "projection": "Projection",
+      "perspective": "Perspective",
+      "ortho": "Orthographic",
+      "nav": "Navigation",
+      "firstPerson": "First person",
+      "orbit": "Orbit",
+      "crop": "Crop",
+      "cropOn": "On ({w} × {d} × {h} m)",
+      "cropOff": "Off (cleared on restore)",
+      "cropSkip": "Not saved (the current crop is kept on restore)"
+    },
+    "message": {
+      "noTarget": "No view presets can be deleted.",
+      "removeFailed": "{count} view presets could not be deleted.",
+      "writeFailed": "The view preset could not be written to the file. It will be written again on the next save.",
+      "gone": "The view preset being edited no longer exists."
+    },
+    "menu": {
+      "save": "Save current view"
+    }
   }
 }

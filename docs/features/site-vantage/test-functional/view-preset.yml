@@ -1,0 +1,81 @@
+# test-functional.yml の分割パーツ(ビュープリセット、正常系の主なケース)。帯は FT-4875〜FT-4884(FT-4879 以降は予備)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2。口 D(dollhouse)・口 C(crop)・口 P(panoView)、手順 C(帯のクロップの主ボタン)は §2.8・§2.12・§2.14。cleanup はすべて §2.6。
+# 見本は site-vantage/e2e/view-preset.spec.ts。保存のファイルは userData の view-presets/<インスタンス ID>/<サイト ID>.json。型・保存・再現の順と打ち切りの細部は単体試験(test-unit/view-preset.yml)が持つ。
+
+cases:
+  - id: FT-4875
+    title: 現在のビューを保存すると埋め込みの保存パネルが既定の名前・内訳・サムネイルで開き、保存した行にサムネイルとメモが出てファイルに残る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1680"
+    design_ref: "functional-design.md §70.3、functional-design.md §70.5、functional-design.md §70.7"
+    precondition: "接続先: 偽(Alpha 現場)。言語 ja。手順 L の後、F1 に手順 G。Alpha 現場を開いて落ち着くのを待つ。"
+    steps:
+      - "right-tool-viewPreset を押して view-preset-empty を読む。手順 C でクロップを入れ、口 C の box と口 D の view を控える。"
+      - "view-preset-add を押し、view-preset-embed・view-preset-embed-title・view-preset-floating の数・view-preset-name の値・view-preset-summary・view-preset-save-crop・view-preset-save-thumb・view-preset-preview を読む。"
+      - "名前に「本館 2F 東」、メモに「空調機の点検口」を入れて view-preset-save を押す。行・名前・メモ・サムネイルと保存のファイルを読む。"
+    expected:
+      - "「ビュープリセットはありません」。"
+      - "一覧の下に埋め込みが出て題が「ビュープリセットを保存」、浮いた窓は無い。名前が「ビュー yyyy-mm-dd hh:mm」、内訳に「点群」と「あり(W × D × H m)」、2 つのチェックが入、プレビューが JPEG の data URL。"
+      - "埋め込みが消え、行が 1 件で名前・メモが入れた値、サムネイルが 32 px の JPEG。ファイルは版 1 で、1 件の名前・メモ・状態(display が cloud、crop が控えた箱)・JPEG のサムネイル。"
+    cleanup: "§2.6"
+
+  - id: FT-4876
+    title: 視点を動かしクロップを切ってから行を押すと、保存した視点とクロップの箱に戻り、行に再現の印が付く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1681"
+    design_ref: "functional-design.md §70.3.1、functional-design.md §70.6"
+    precondition: "FT-4875 の後(同じ起動のまま)。"
+    steps:
+      - "手順 C でクロップを切り、canvas の中央から (−160, 70) px ドラッグして落ち着くのを待つ。口 D の view と口 C の box を読む。"
+      - "行の名前の位置を押す。口 D の view・口 C の box と行の class を読む。"
+    expected:
+      - "位置・方位・仰角のどれかが控えた値から 1 を超えて変わり、box が null。"
+      - "位置・方位・仰角が控えた値と同じ(±0.01)、box が控えた箱と同じ、行の class に restored。"
+    cleanup: "§2.6"
+
+  - id: FT-4877
+    title: 編集パネルで[現在のビューで再設定]して保存すると行の名前と再現する視点が替わり、[元に戻す]で内訳が戻り、フローティングと埋め込みを行き来でき、削除は確認の後に行を消す
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1682、AC-1683、AC-1685"
+    design_ref: "functional-design.md §70.3.3、functional-design.md §70.5、functional-design.md §70.5.1"
+    precondition: "接続先: 偽(Alpha 現場)。FT-4875 と同じ準備で、区画「ビュープリセット」に名前「A」の 1 件を保存した後、canvas の中央から (150, −40) px ドラッグして口 D の view(V2)を控える。"
+    steps:
+      - "view-preset-edit を押して題と名前を読み、内訳を控える。view-preset-reset を押して view-preset-reset-note と内訳を読む。view-preset-undo-reset を押して内訳を読む。"
+      - "view-preset-reset を押し、view-preset-panel-float を押す。埋め込み・浮いた窓・窓の中の view-preset-reset-note を読む。窓の名前を「B」にして窓の view-preset-save を押す。"
+      - "(−120, 30) px ドラッグしてから行を押し、口 D の view を読む。"
+      - "view-preset-edit を押し、窓の view-preset-panel-dock を押して埋め込みを読み、view-preset-embed-close を押す。"
+      - "view-preset-row-check を入れ、view-preset-delete-selected を押して dialog-body を読み、dialog-confirm を押す。"
+    expected:
+      - "題が「ビュープリセットを編集」、名前が「A」。再設定で注記が出て内訳が替わり、元に戻すで控えた内訳に戻る。"
+      - "埋め込みが消えて浮いた窓に注記が出る。保存で窓が消え、行の名前が「B」。"
+      - "位置・方位・仰角が V2 と同じ(±0.01)。"
+      - "浮いた窓で開き、埋め込むと一覧の下に出て、閉じると消える。"
+      - "本文が「選んだ 1 件のビュープリセットを削除します。」を含み、確定で行が 0 件・view-preset-empty が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-4878
+    title: パノラマの表示で右クリックの「現在のビューを保存」で保存すると内訳がパノラマで、点群の表示へ戻ってから行を押すとそのパノラマが同じ向きで開き、プロジェクトの「今の視点を足す」でビュープリセットのアイテムが入って開くと再現する
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1684、AC-1686"
+    design_ref: "functional-design.md §70.4、functional-design.md §70.6、functional-design.md §63.3.2"
+    precondition: "接続先: 偽(地図棟。パノラマあり)。手順 L の後、F1 に手順 G。地図棟を開いて落ち着くのを待つ。"
+    steps:
+      - "view-kind-pano を押してパノラマの表示へ入り、口 P の currentId と look を控える。canvas の中央で右クリックして view-menu-save-preset を押す。right-section-viewPreset と内訳(クロップの行の数)を読む。"
+      - "名前に「パノラマ 1」を入れて保存し、行を読む。view-kind-cloud を押してから行を押し、口 P の kind・currentId・look と行の class を読む。"
+      - "view-kind-cloud で点群の表示へ戻して口 D の view(V0)を控え、左の区画「プロジェクト」でプロジェクトを作り、project-menu の project-cmd-addView を押す。data-kind が viewPreset の行と一覧の行数を読む。"
+      - "(−150, 60) px ドラッグしてから、その行をダブルクリックして口 D の view を読む。保存のファイルの display の列を読む。"
+    expected:
+      - "右パネルの「ビュープリセット」が開き、内訳に「パノラマ」があってクロップの行が無い。"
+      - "行に「パノラマ」と出る。行を押すと kind が pano・currentId が控えた値・look の差の和が 0.01 未満で、行の class に restored。"
+      - "data-kind が viewPreset の行が 1 件で名前が「ビュー yyyy-mm-dd hh:mm」、一覧が 2 件。"
+      - "位置・方位・仰角が V0 と同じ(±0.01)。ファイルの display が pano・cloud の順。"
+    cleanup: "§2.6"

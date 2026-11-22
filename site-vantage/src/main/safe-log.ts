@@ -10,6 +10,8 @@ export type LogEvent =
   | 'measureWriteFailed'
   | 'projectReset'
   | 'projectWriteFailed'
+  | 'viewPresetReset'
+  | 'viewPresetWriteFailed'
   | 'tokensWriteFailed'
   | 'tokensDecryptFailed'
   | 'ipcFailed'

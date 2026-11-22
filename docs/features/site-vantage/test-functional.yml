@@ -57,6 +57,7 @@ meta:
     - test-functional/center-layout.yml  # 中央パネルの分割レイアウトとペインの選択、正常系の主なケース(FT-3900〜FT-3949)
     - test-functional/top-bar.yml  # トップバーの利用者名とユーザーメニュー、正常系の主なケース(FT-4000〜FT-4009)
     - test-functional/view-lock.yml  # ビューの固定(トップ・ボトム・サイド)、正常系の主なケース(FT-4100〜FT-4109)
+    - test-functional/view-preset.yml  # ビュープリセット、正常系の主なケース(FT-4875〜FT-4884)
     - test-functional/model-collision.yml  # 3D モデルと点群の干渉チェック、正常系の主なケース(FT-4300〜FT-4309)
     - test-functional/hide-volume.yml  # スペースクリア(立体の中の点群を描かない)の効き目・入切・保存・枠線、正常系の主なケース(FT-4400〜FT-4409)
     - test-functional/hide-volume-2.yml  # スペースクリアを 3D 表示で置いて整える(右クリック・追加・形状編集・ポリゴン化・高さ・ギズモ・再配置・属性編集と保存・編集・キャンセル・ダブルクリック・ホバー・操作パネルの姿)、主なケース(FT-4410〜FT-4429)

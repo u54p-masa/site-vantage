@@ -70,19 +70,19 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-4503
-    title: 今の視点を視点のアイテムとして足し、視点を動かしてから開くと控えた位置と向きへ戻る
+    title: 今の視点をビュープリセットとして保存してそのアイテムを足し、視点を動かしてから開くと保存した位置と向きへ戻る
     origin: user
     status: active
     priority: normal
     req_ref: "AC-1426"
-    design_ref: "functional-design.md §63.3.2、functional-design.md §63.4"
+    design_ref: "functional-design.md §63.3.2、functional-design.md §63.4、functional-design.md §70.4"
     precondition: "接続先: 偽(計測の棟)。FT-4502 の後(開き直した起動のまま)。"
     steps:
-      - "口 D の view を控え、フォルダの project-row-menu を押して project-cmd-addView を押す。data-kind が viewpoint の行を読む。"
+      - "口 D の view を控え、フォルダの project-row-menu を押して project-cmd-addView を押す。data-kind が viewPreset の行を読む。"
       - "canvas の中央から左で (150, 60) px ドラッグして口 D の view を読む。"
-      - "data-kind が viewpoint の行をダブルクリックし、口 D の view を読む。"
+      - "data-kind が viewPreset の行をダブルクリックし、口 D の view を読む。"
     expected:
-      - "data-kind が viewpoint の行が 1 件で、名前が「視点 1」。"
+      - "data-kind が viewPreset の行が 1 件で、名前が「ビュー yyyy-mm-dd hh:mm」。"
       - "方位か仰角が 1° を超えて変わる。"
       - "位置・方位・仰角が控えた値と同じ(±0.01)。"
     cleanup: "§2.6"

@@ -56,7 +56,7 @@ describe('チャネル', () => {
     expect(bimBridge.length).toBeGreaterThan(0);
     expect(bimBridge.split('\n').filter((l) => /\burl\b/i.test(l))).toEqual([]);
     const source = readFileSync(join(process.cwd(), 'src/shared/bridge-api.ts'), 'utf8');
-    const bridge = /export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge, ViewerBridge, PoiBridge, ProjectBridge, CadBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
+    const bridge = /export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge, ViewerBridge, PoiBridge, ProjectBridge, ViewPresetBridge, CadBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
     // パノラマの表示と 2D フロアマップの口(詳細設計 §21.2)にも URL を引数に持つものは無い。
     const viewerSource = readFileSync(join(process.cwd(), 'src/shared/viewer-api.ts'), 'utf8');
     const viewerBridge = /export interface ViewerBridge \{([\s\S]*?)\n\}/.exec(viewerSource)?.[1] ?? '';
@@ -171,7 +171,7 @@ describe('parseSettingsPatch', () => {
     expect(DEFAULT_SETTINGS).toEqual({
       language: null,
       theme: null,
-      panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320, rotation: 0 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 }, hideVolume: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom', pointsInsideOnly: false, pointsHighlight: false }, viewOps: { open: false, x: null, y: null } },
+      panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320, rotation: 0 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 }, hideVolume: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom', pointsInsideOnly: false, pointsHighlight: false }, viewOps: { open: false, x: null, y: null }, viewPreset: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null } },
       pointBudget: 8_000_000,
       pointSize: 2,
       pointSizeMode: 'attenuated',

@@ -44,7 +44,7 @@ describe('UT-4348 円盤は IVION の PickedPoint と同じ寸法・色・側面
   });
 });
 
-describe('UT-4349 パノラマの表示は右ボタンを 3 px 以内で離すと奥行きの面を当たりにメニューを開き、押下・Escape・ホイールはメニューを閉じるだけにし、Viewport は 3D モデルを置けるときだけ開く', () => {
+describe('UT-4349 パノラマの表示は右ボタンを 3 px 以内で離すと奥行きの面を当たりにメニューを開き、押下・Escape・ホイールはメニューを閉じるだけにし、Viewport はサイトを開いていればいつも開く(「現在のビューを保存」をいつも出す)', () => {
   it('PanoViewController と Viewport の原文', () => {
     const c = read('view/pano-view-controller.ts');
     // 右ボタンの押下は menuPress に取り、離したときに 3 px 以内なら events.menu(奥行きの面の当たり)。
@@ -63,8 +63,8 @@ describe('UT-4349 パノラマの表示は右ボタンを 3 px 以内で離す�
     expect(c).toContain('if (pano === null || depth === null || depth.imageId !== pano.imageId || cam === null) return null;');
     expect(c).toContain('return panoSurfaceAlong(depth.depth, pano.quaternion, pano.position, dir);');
     const v = read('app/viewport.ts');
-    // スペースクリアの項目(clear)を足した後も、3D モデルを置けるとき(place)か点群の当たりで追加を始められるときだけ開く(hide-volume 詳細設計 §62.22)。
-    expect(v).toContain('if (place || clear !== null) this.menu.set({ x, y, hit, place, clear });');
+    // 「現在のビューを保存」をいつも出すので、サイトを開いていればいつも開く(詳細設計 §70.10)。
+    expect(v).toContain('this.menu.set({ x, y, hit, place, clear });');
     expect(v).toContain('closeMenu: () => this.closeMenu(),');
     expect(v).toContain('menuOpen: () => this.menu() !== null,');
     // 配置の手がかりの法線は、点群の当たりだけ fitPlaneAt で、メッシュとパノラマの面は持っている法線。

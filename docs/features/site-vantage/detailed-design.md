@@ -63,6 +63,7 @@ updated: 2026-11-22
 | 67. CAD 変換の部品(STEP・IGES・BREP のネイティブ変換) | [detailed-design/cad-convert.md](detailed-design/cad-convert.md) |
 | 68. パノラマの画質調整と切り替えの設定の副ボタン | [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) |
 | 69. 3D 表示で描く多角形・矩形の立体 | [detailed-design/model3d-draw.md](detailed-design/model3d-draw.md) |
+| 70. ビュープリセット | [detailed-design/view-preset.md](detailed-design/view-preset.md) |
 
 ## 1. ファイル構成設計
 

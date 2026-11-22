@@ -12,8 +12,8 @@ export const NOTICE_PROJECT_LOAD = `${APP_TARGET_PREFIX}project-load`;
 export const NOTICE_PROJECT_OPEN = `${APP_TARGET_PREFIX}project-open`;
 
 /** アイテムを足すダイアログの候補の種類(関連プロジェクトは別に引く)。 */
-export type CandidateKind = 'poi' | 'model3d' | 'hideVolume' | 'measure' | 'volume';
-export const CANDIDATE_KINDS: readonly CandidateKind[] = ['poi', 'model3d', 'hideVolume', 'measure', 'volume'];
+export type CandidateKind = 'poi' | 'model3d' | 'hideVolume' | 'viewPreset' | 'measure' | 'volume';
+export const CANDIDATE_KINDS: readonly CandidateKind[] = ['poi', 'model3d', 'hideVolume', 'viewPreset', 'measure', 'volume'];
 /** 画面から拾うの候補の種類(機能設計 §63.6)。 */
 export const PICK_KINDS: readonly CandidateKind[] = ['poi', 'model3d', 'measure'];
 
@@ -36,7 +36,9 @@ export interface ProjectSources {
 /** 他の機能の操作の口(詳細設計 §63.6)。 */
 export interface ProjectActions {
   open(kind: RefItemKind, ref: string): void | Promise<void>;
-  currentView(): SavedView | null;
+  /** 今のビューをビュープリセットとして保存する(「今の視点を足す」。機能設計 §63.3.2)。保存できなければ null。 */
+  saveView(): Promise<{ readonly id: string; readonly name: string } | null>;
+  /** 前の版の視点のアイテムを開く(機能設計 §63.4)。 */
   goToView(view: SavedView): Promise<void>;
   /** そのサイトを開き始める。開けないなら偽。 */
   openSite(link: RelatedLink): Promise<boolean>;
@@ -363,13 +365,13 @@ export class ProjectService {
     return this.#items(nodeId, refs.map((c) => ({ id: this.#deps.newId(), nodeId, kind, ref: c.ref, name: this.#name(c.name, kind), createdAt: now })));
   }
 
-  /** 今の視点を「視点 N」で足す(視点が無ければ何もしない)。 */
-  addViewpoint(nodeId: string): boolean {
-    const d = this.doc();
-    const view = this.#deps.actions.currentView();
-    if (d === null || view === null) return false;
-    const name = tree.defaultName(this.#deps.t('project.defaultView'), d.items.filter((i) => i.kind === 'viewpoint').length);
-    return this.#items(nodeId, [{ id: this.#deps.newId(), nodeId, kind: 'viewpoint', name, view, createdAt: this.#deps.now() }]).added > 0;
+  /** 今のビューをビュープリセットとして保存し、そのビュープリセットのアイテムを足す(機能設計 §63.3.2)。保存できない・その間にサイトが替わったら偽。 */
+  async addViewpoint(nodeId: string): Promise<boolean> {
+    const generation = this.#generation;
+    if (this.doc() === null) return false;
+    const saved = await this.#deps.actions.saveView();
+    if (saved === null || generation !== this.#generation || this.doc() === null) return false;
+    return this.addRefs(nodeId, 'viewPreset', [{ ref: saved.id, name: saved.name }]).added > 0;
   }
 
   addRelated(nodeId: string, link: RelatedLink, name: string): AddOutcome {
