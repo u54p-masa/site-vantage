@@ -50,7 +50,7 @@ meta:
     # 配布物: npx vitest run test/scripts
     # ドールハウス: npx vitest run test/renderer/view/node-decode test/renderer/view/dollhouse-cull test/renderer/view/point-size test/renderer/view/orbit-camera test/renderer/view/ceiling test/renderer/view/cloud-gesture test/renderer/view/cloud-navigator test/renderer/view/lod-selector test/renderer/view/cloud-view test/renderer/view/cloud-material test/renderer/view/site-view-controller test/renderer/services/dollhouse.service test/renderer/services/settings.service test/shared test/main/site-model test/main/site-session test/main/ipc test/main/preload test/main/settings-store
     # 体積: npx vitest run test/renderer/volume test/main/volume-store test/renderer/services/volume.service test/renderer/view/plan-camera test/renderer/view/plan-input test/renderer/view/polygon-editor test/renderer/view/volume-overlay test/renderer/view/lod-selector test/fake-ivion
-    # 計測: npx vitest run test/shared/measure test/main/measure-store test/main/ipc test/main/preload test/shared/bridge-api test/shared/test-probe test/main/settings-store test/renderer/view/pick test/renderer/view/measure test/renderer/view/cloud-view test/renderer/view/cloud-navigator test/renderer/view/site-fit test/renderer/view/site-view-controller test/renderer/services/measure.service test/renderer/services/settings.service test/main/measure-export test/renderer/services/measure-export.service test/renderer/view/pano-magnifier test/renderer/app/measure-shortcut-sources
+    # 計測: npx vitest run test/shared/measure test/main/measure-store test/main/ipc test/main/preload test/shared/bridge-api test/shared/test-probe test/main/settings-store test/renderer/view/pick test/renderer/view/measure test/renderer/view/cloud-view test/renderer/view/cloud-navigator test/renderer/view/site-fit test/renderer/view/site-view-controller test/renderer/services/measure.service test/renderer/services/settings.service test/main/measure-export test/renderer/services/measure-export.service test/renderer/view/pano-magnifier test/renderer/app/measure-shortcut-sources test/renderer/view/map-measure test/renderer/app/map-measure-sources
     # POI: npx vitest run test/main/poi-source test/main/site-session test/main/ivion-client test/main/ipc test/main/preload test/main/settings-store test/shared test/renderer/services/poi test/renderer/services/site.service test/renderer/services/settings.service test/renderer/view/poi test/renderer/view/cloud-navigator test/renderer/view/site-view-controller test/renderer/view/constants test/renderer/app/app-sources
     # 3D モデルの保存先(共通の試験とローカル): npx vitest run test/main/model3d test/main/settings-store
     # 3D モデルの IPC と守り: npx vitest run test/shared/model3d-api test/shared/bridge-api test/shared/result test/main/ipc test/main/preload test/main/app-protocol test/main/test-hooks test/scripts/package/verify test/scripts/build
@@ -146,6 +146,7 @@ meta:
     - test-unit/measure-export.yml      # 計測の書き出し: 口の検証・CSV・DXF・PDF の表・メインの保存と PDF の HTML・口の登録・流れ・preload(帯は UT-8711〜UT-8721)
     - test-unit/measure-pano.yml        # パノラマの表示での計測: 拡大鏡・拾う源・表示の行き来で道具を保つ(帯は UT-8851〜UT-8880)
     - test-unit/measure-ivion.yml       # 計測の種類とキー操作を IVION にそろえる: 種類・読み替え・面へ寄せる・値・状態機械・キー・描き方・書き出し・配線(帯は UT-8941〜UT-8970)
+    - test-unit/measure-map.yml         # 2D フロアマップでの計測: 置ける種類・地図のカメラ・描く計測・点の高さ・描き方・ラベルの当たり・placeAt・配線(帯は UT-9061〜UT-9090)
     - test-unit/measure-edit-ops.yml    # 計測の編集と表示の操作を IVION にそろえる: 色・説明・フォルダ・表示の設定・移動と回転・複製・描画の列・サービス・ギズモ・配線(帯は UT-9031〜UT-9060)
     - test-unit/poi.yml                 # POI の表示(帯は UT-600〜UT-799 / UT-W300〜UT-W349)
     # 3D モデルの配置とライブラリ(詳細設計 §14)の帯は UT-1200〜UT-1599 / UT-W800〜UT-W899。UT-1530(model3d-ipc.yml)・UT-1531〜UT-1541(model3d-input.yml)・UT-1565〜UT-1566(model3d-input.yml)・UT-1570〜UT-1590(model3d-ui.yml)は使用済み。UT-1542〜UT-1564・UT-1567〜UT-1569・UT-1591〜UT-1599・UT-W890〜UT-W899 は予備
@@ -232,10 +233,12 @@ meta:
     - test-unit/hide-volume-8.yml       # スペースクリアの形状編集の上面のハンドルと取っ手: hide-volume-grips.ts の純関数・底面の垂直変形・持ち手の出し入れとドラッグ・層の取っ手(UT-8680〜UT-8689。UT-8687〜UT-8689 は予備)と、作成・編集中の点群の見せ方(UT-8690〜UT-8697)
     - test-unit/hide-volume-9.yml       # スペースクリアの 2D フロアマップでの表示と操作: map-hide-volume.ts の純関数・floor-map.ts の配線・持ち手の mapDragging(UT-8821〜UT-8850。UT-8828〜UT-8850 は予備)
     - test-unit/hide-volume-10.yml      # スペースクリアを追加で置く向きを押した面の法線で決める: hide-volume-session.ts の純関数・置く口・持ち手と viewport の配線(UT-8881〜UT-8910。UT-8887〜UT-8910 は予備)
+    - test-unit/hide-volume-11.yml      # スペースクリアの深度のずらしと一覧の場所: 縞の面・水色の上面の polygonOffset・枠線の深度の手前寄せ・区画の .list-area(UT-8971〜UT-9000。UT-8974〜UT-9000 は予備)
     - test-unit/model3d-gizmo-rotate.yml  # 移動のギズモに添える水平の回転: gizmo.ts の象限と形・ドラッグ・試験の口、3D モデルとスペースクリアへの渡し方、操作パネル・設定・辞書・配線(UT-8698〜UT-8704)
     - test-unit/project-explorer.yml    # プロジェクトエクスプローラー: 文書の検証とツリーの純関数・main の保存と口・ProjectService と配線・各機能の created・区画の原文と辞書(帯は UT-6900〜UT-6949・UT-8650〜UT-8669)
     - test-unit/project-explorer-pick.yml  # プロジェクトエクスプローラーの画面から拾う(帯は UT-8731〜UT-8737)
     - test-unit/project-explorer-row-actions.yml  # プロジェクトエクスプローラーの行の操作と「⋮」のメニューの絵(帯は UT-8911〜UT-8940。UT-8925 以降は予備)
+    - test-unit/project-explorer-bulk.yml  # プロジェクトエクスプローラーのすべて表示 / すべて非表示と POI のピン(帯は UT-9001〜UT-9030。UT-9017 以降は予備)
     - test-unit/model3d-floating.yml    # 3D モデルの操作パネルの切り離し: 窓の位置の純関数・設定の panels.model3d・宿と窓の原文と辞書(帯は UT-6950〜UT-6999)
     - test-unit/model-physics.yml      # 3D モデルの簡易物理: 設定と鍵・索引の純関数と worker・実行・キャッシュと main の置き場と IPC・形・高さマップ・面の向き・当たり(帯は UT-7000〜UT-7099 を model-physics.yml〜model-physics-4.yml の 4 パーツで分け、続きの帯 UT-7700〜UT-7749 は model-physics-5.yml。このパーツは UT-7000〜UT-7024)
     - test-unit/model-physics-2.yml    # 3D モデルの簡易物理の続き: 落とす・滑る・状態のサービス・設定の保存・層の上掛けと接触点・コントローラ・区画の原文と辞書・mesh-voxel・CropService.settled(UT-7025〜UT-7060)

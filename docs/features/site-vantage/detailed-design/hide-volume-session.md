@@ -253,6 +253,7 @@ stateDiagram-v2
 #### 62.21.3. 埋め込みと分割ハンドル(`hide-volume-panel.ts`)
 
 - 区画の一覧の下に、`embedShown` = セッションがあり `dock === 'embed'` のとき、分割ハンドル `hide-volume-embed-split` と箱 `hide-volume-embed`(高さを px で当てる)を置く。箱の中は `.embed-header`(スクロールの外。高さ 26 px・`padding: 0 4px 0 6px`・下の線、題 `.embed-title`(`hide-volume-ops-title`。13 px・太さ normal・`margin-right: 56px`・ダブルクリックで `viewSession()`)、`hide-volume-panel-float`、`hide-volume-ops-close`(ツールチップ `hideVolume.editor.close`))と、スクロールする `.embed-body` の中の `<sv-hide-volume-ops-panel />`。
+- 一覧の状態(行・空・該当なし)は一覧の場所の箱 `.list-area`(`hide-volume-list-area`。`display: flex; flex-direction: column; flex: 1; min-height: 0`。mmview2 `pc-hide-volume-panel.scss` と同じ)にまとめ、分割ハンドルはその直後に置く。行が 0 件でも埋め込みが区画の下端に付き、分割ハンドルを動かすと上端だけが動く。
 - 分割ハンドル `.embed-splitter`: 高さ 10 px・`margin: -2px 0`・`cursor: row-resize`、`::before` で中央に 1 px の線、`::after` で 24 × 2 px の握り(`var(--muted)`、ホバーで `var(--accent)`)。値は mmview2 `panel-embed-split.ts`。
 - 高さ: `resolveHideEmbedHeight(candidate, bodyHeight)`(mmview2 `resolveModel3dEmbedHeight` の写し)。ハンドルの高さ 6 px(10 − 2 − 2)・両側の最小 100 px・既定は min(区画の本体の高さ ÷ 3, 500)。本体の高さが足りなければ半々、ハンドルの高さ以下なら null(出さない)。
 - ドラッグ: ハンドルの左ボタンの `pointerdown` で捕捉し、移動の間は暫定値だけを替え、`pointerup`・`pointercancel`・`lostpointercapture` のどれかで 1 回だけ、出ている高さを 100〜20000 に挟んで `panels.hideVolume.embedHeight` へ保存する。本体の高さは区画の host 要素の `ResizeObserver` で読む。

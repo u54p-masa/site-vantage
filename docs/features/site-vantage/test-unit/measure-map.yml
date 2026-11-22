@@ -1,0 +1,133 @@
+# test-unit.yml の分割パーツ(2D フロアマップでの計測: 地図で置ける種類・地図のカメラ・描く計測・点の高さと寄せ・始点の印・canvas への描き方・ラベルの当たり・コントローラの口・配線)。帯は UT-9061〜UT-9090。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 期待値は手計算で持ち、本体の式を通さない。地図の換算は 1 m = 40 px で y を反し、サイトの (0, 0) を px (100, 100) に置く affine [40, 0, 0, −40, 100, 100](回転 0)と、90° 回した [0, −40, −40, 0, 100, 100]。
+cases:
+  - id: UT-9061
+    type: blackbox
+    title: "地図で置ける種類は縦の 4 種と直交の他の 12 種"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-measure.ts の placeableOnMap"
+    design_ref: "detailed-design.md §13.17.1、functional-design.md §12.17.2"
+    spec_file: site-vantage/test/renderer/view/map-measure.test.ts
+    implemented: true
+    input: "17 の種類それぞれ"
+    expected: "distanceVertical・areaVertical・rectangleVertical・circleVertical・orthogonal は偽、ほかの 12 種は真"
+
+  - id: UT-9062
+    type: blackbox
+    title: "地図の換算のカメラは affine と同じ px へ写して高さを写さず、drawList に渡すと距離の線・印・ラベルが地図の px に出る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-measure.ts の mapMeasureCamera(measure-draw.ts の projectPoint・drawList と組む)"
+    design_ref: "detailed-design.md §13.17.1、functional-design.md §12.17.1"
+    spec_file: site-vantage/test/renderer/view/map-measure.test.ts
+    implemented: true
+    input: "a. 回転 0 と 90° の affine、200 × 160 px で (0, 0, 0)・(1.5, −2, 3)・(−3, 0.25, −10) と、それぞれの z に 50 を足した点を写す b. 回転 0・200 × 200 px で距離(自由)(0, 0, 0)・(1, 0, 2) を drawList に渡す"
+    expected: "a は applyAffine の px と 10⁻⁹ で一致し、z を変えても同じ px b は線の端が (100, 100)・(140, 100)、点の印が 2 つ、ラベルが (120, 100)"
+
+  - id: UT-9063
+    type: blackbox
+    title: "地図に出す計測は表示を入れていて点が 1 つでも出している階にあるもので、階の無いサイトは表示を入れている全部"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-measure.ts の mapMeasures"
+    design_ref: "detailed-design.md §13.17.1、functional-design.md §12.17.1"
+    spec_file: site-vantage/test/renderer/view/map-measure.test.ts
+    implemented: true
+    input: "階 1F(−0.5〜3.5)・2F(3.5〜7)。a は z 0 の距離、b は z 5 の距離、c は z 1 と z 5 の直交、d は表示を切った点。出している階 0・1・null(階の無いサイト)"
+    expected: "階 0 は a・c、階 1 は b・c、null は a・b・c(並びは保つ)"
+
+  - id: UT-9064
+    type: blackbox
+    title: "地図で置く点の高さは、置いている途中の最後の点 > パノラマの床 > 階の床 > 0 の順に決まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-measure.ts の mapPointHeight"
+    design_ref: "detailed-design.md §13.17.1、functional-design.md §12.17.2"
+    spec_file: site-vantage/test/renderer/view/map-measure.test.ts
+    implemented: true
+    input: "a. 点 (z 1・2.5) の計測・パノラマの床 0.3・階の床 −0.5 b. 点の無い計測・0.3・−0.5 c. 計測なし・0.3・−0.5 d. 計測なし・null・−0.5 e. すべて無し"
+    expected: "a 2.5 b 0.3 c 0.3 d −0.5 e 0"
+
+  - id: UT-9065
+    type: blackbox
+    title: "地図で置く点は置いている計測の面へ寄せ、寄せられなければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-measure.ts の mapPoint"
+    design_ref: "detailed-design.md §13.17.1、functional-design.md §12.17.2、functional-design.md §12.16.1"
+    spec_file: site-vantage/test/renderer/view/map-measure.test.ts
+    implemented: true
+    input: "a. 置いている計測なしで (2, 3)・高さ 0.5 b. 多角形(横)の 1 点目 (0, 0, 1.2) と多角形(自由)の同じ点の後に (2, 3)・高さ 0 c. 長方形(横)の 1 点目 (2, 3, 0) の後に (2.0005, 3)"
+    expected: "a は (2, 3, 0.5) b は横が (2, 3, 1.2)、自由が (2, 3, 0) c は null"
+
+  - id: UT-9066
+    type: blackbox
+    title: "始点の印の上は 1 点目の地図の px から 8 px の中(ちょうど 8 px を含む)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-measure.ts の onFirstMarker"
+    design_ref: "detailed-design.md §13.17.1、functional-design.md §12.17.2"
+    spec_file: site-vantage/test/renderer/view/map-measure.test.ts
+    implemented: true
+    input: "回転 0 の affine。1 点目 (1, 1, 0)(px (140, 60))の多角形で px (140, 60)・(148, 60)・(148.1, 60)。置いている計測なしと点の無い計測で (140, 60)"
+    expected: "真・真・偽。置いている計測なしと点の無い計測は偽"
+
+  - id: UT-9067
+    type: blackbox
+    title: "描画の列を 3D 表示の層と同じ色・太さ・破線で地図の canvas へ描き、ラベルの札の矩形を書いた順に返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-measure.ts の drawMapMeasure・MAP_MEASURE_STYLE"
+    design_ref: "detailed-design.md §13.17.1、functional-design.md §12.17.1"
+    spec_file: site-vantage/test/renderer/view/map-measure.test.ts
+    implemented: true
+    input: "命令と描く値を控える偽の 2D の口(文字の幅 30 px)に、選んだ塗り・橙の線・橙の細い破線・青の点線・選んだ点の印(10 px、(5, 6))・候補((7, 8))・(50, 40) の center のラベル A(橙)と above のラベル B(選んだ)を渡す"
+    expected: "塗り rgba(26, 115, 232, 0.15)。線は #f57c00・2 px・実線、#f57c00・1 px・[6, 4]、#1a73e8・1.5 px・[2, 3]。印は塗り #1a73e8・白の 1.5 px の縁・半径 5。候補は #fbc02d・2.5 px・半径 7。矩形は A が (27, 29)〜(73, 51)、B が (27, 10)〜(73, 32)。文字は白で B は (50, 21) に書き、青の 1 px の縁は B の札だけ"
+
+  - id: UT-9068
+    type: blackbox
+    title: "ラベルの当たりは後に描いたものが先で、縁を含み、外は null"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/map-measure.ts の hitMapMeasureLabel"
+    design_ref: "detailed-design.md §13.17.1、functional-design.md §12.17.3"
+    spec_file: site-vantage/test/renderer/view/map-measure.test.ts
+    implemented: true
+    input: "a が (0, 0)〜(20, 20)、b が (10, 10)〜(30, 30) の順。(15, 15)・(5, 5)・(30, 30)・(31, 5) と、矩形が無いときの (0, 0)"
+    expected: "b・a・b・null・null"
+
+  - id: UT-9069
+    type: blackbox
+    title: "MeasureController.placeAt は道具を選んでいる間だけ地図のクリックとして点を置き、置いている途中の計測が変わるたびに知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-controller.ts の placeAt と events.placing"
+    design_ref: "detailed-design.md §13.17.2、functional-design.md §12.17.2"
+    spec_file: site-vantage/test/renderer/view/map-measure.test.ts
+    implemented: true
+    input: "カメラ・拾う源の無い部品。a. 道具なしで placeAt b. distanceHorizontal で (0, 0, 1)、(3, 4, 0) c. areaFree で 3 点の後に始点で onFirst、続けて polyline で 2 点目と同じ所を 200 ms 後にもう一度 d. polyline で 1 点の後に Escape"
+    expected: "a は idle のまま何も知らせない b は 1 点目で placing、2 点目で (3, 4, 1) へ寄せて add と select、知らせは 1 点の計測 → null、armed に戻る c は多角形が 3 点で、ポリラインが 2 点で終わる d は最後の知らせが null で idle"
+
+  - id: UT-9070
+    type: whitebox
+    title: "地図は計測を扇の後・クロップの取っ手とスペースクリアの前に描き、クリックは置き → ラベル → POI の順に見て、Viewport が置きと置いている途中を配線する"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/floor-map.ts の #draw・#drawMeasure・#click・double・move・leave・#setCropCursor、src/renderer/app/viewport.ts の floorHost と measure の events"
+    design_ref: "detailed-design.md §13.17.3、detailed-design.md §13.17.4"
+    spec_file: site-vantage/test/renderer/app/map-measure-sources.test.ts
+    implemented: true
+    input: "原文(join(process.cwd(), …))で、#draw の扇・#drawMeasure・drawCropHandles・drawHideVolume の位置、描く effect の追う signal、#click の分岐の位置、double・ホバー・leave・カーソルと、viewport の measureClick・placing を照合する"
+    expected: "扇 < 計測 < クロップの取っ手 < スペースクリア。effect は選択・placing・置けるか・ホバー・設定を追う。#click は置けるか → 印 → measureClick → ラベル → pickClick → POI の順。double は置ける間 POI へ移らない。ホバーと leave が候補の位置を置き・消し、取っ手の外は置ける間 crosshair。viewport は placeAt と placingChanged へつなぐ"

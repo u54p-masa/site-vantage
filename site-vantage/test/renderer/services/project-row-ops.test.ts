@@ -75,13 +75,13 @@ describe('project-row-ops の「⋮」のメニュー', () => {
     expect(projectMenuHead(null)).toBeNull();
   });
 
-  it('UT-8916 アイテムの並びは先頭の項目・開く・名前を変える・上へ・下へ・外す、ノードは作る・足す・今の視点・取り込み先・名前・(フォルダだけ上へ・下へ)・削除で、外すと削除だけが赤', () => {
+  it('UT-8916 アイテムの並びは先頭の項目・開く・名前を変える・上へ・下へ・外す、ノードは作る・足す・今の視点・取り込み先・名前・(フォルダだけ上へ・下へ・すべて表示・すべて非表示)・削除で、外すと削除だけが赤', () => {
     const head = projectMenuHead(model());
     const items = itemMenuEntries(head, { rename: false, up: false, down: true });
     expect(items.map((e) => `${e.id}:${e.enabled}`)).toEqual(['attributes:true', 'open:true', 'rename:false', 'up:false', 'down:true', 'unlink:true']);
     expect(itemMenuEntries(null, { rename: true, up: true, down: true }).map((e) => e.id)).toEqual(['open', 'rename', 'up', 'down', 'unlink']);
-    expect(nodeMenuEntries('project', { addFolder: false, addView: true, up: true, down: true }).map((e) => `${e.id}:${e.enabled}`)).toEqual(['addFolder:false', 'addItems:true', 'addView:true', 'setIntake:true', 'rename:true', 'remove:true']);
-    expect(nodeMenuEntries('folder', { addFolder: true, addView: false, up: false, down: true }).map((e) => `${e.id}:${e.enabled}`)).toEqual(['addFolder:true', 'addItems:true', 'addView:false', 'setIntake:true', 'rename:true', 'up:false', 'down:true', 'remove:true']);
+    expect(nodeMenuEntries('project', { addFolder: false, addView: true, up: true, down: true, bulk: true }).map((e) => `${e.id}:${e.enabled}`)).toEqual(['addFolder:false', 'addItems:true', 'addView:true', 'setIntake:true', 'rename:true', 'remove:true']);
+    expect(nodeMenuEntries('folder', { addFolder: true, addView: false, up: false, down: true, bulk: true }).map((e) => `${e.id}:${e.enabled}`)).toEqual(['addFolder:true', 'addItems:true', 'addView:false', 'setIntake:true', 'rename:true', 'up:false', 'down:true', 'showAll:true', 'hideAll:true', 'remove:true']);
     const danger = Object.entries(PROJECT_MENU_ITEMS).filter(([, v]) => v.danger).map(([k]) => k);
     expect(danger.sort()).toEqual(['remove', 'unlink']);
     expect(PROJECT_MENU_ITEMS.unlink.icon).toBe('unlink');
@@ -160,6 +160,7 @@ function makePort() {
       fit: (id) => void calls.push(`measure.fit:${id}`),
     },
     settings: { patch: async (p) => (calls.push(`patch:${JSON.stringify(p)}`), true) },
+    poi: { rows: () => [], hiddenIds: () => new Set<number>(), setHidden: (ids) => void calls.push(`poi.setHidden:${[...ids].join(',')}`) },
   };
   return { port: projectRowPort(d), calls, st };
 }

@@ -102,7 +102,7 @@ export interface SiteMeasureDeps {
   readonly events: MeasureControllerEvents;
   nameFor(kind: MeasureKind): string;
   newId(): string;
-  /** ホバーの道具を出さない間(計測のギズモのハンドルの上。詳細設計 §13.17.3)。 */
+  /** ホバーの道具を出さない間(計測のギズモのハンドルの上。詳細設計 §13.18.3)。 */
   toolsBlocked?(): boolean;
 }
 
@@ -541,7 +541,7 @@ export class SiteViewController {
   }
 
   /**
-   * 計測のギズモの持ち手を載せる(詳細設計 §13.17.2): 持ち手の列の計測の直前に置き(計測の点の印より先に問う)、パノラマの表示の持ち手の列の先頭にも入れる。
+   * 計測のギズモの持ち手を載せる(詳細設計 §13.18.2): 持ち手の列の計測の直前に置き(計測の点の印より先に問う)、パノラマの表示の持ち手の列の先頭にも入れる。
    * カーソルを当て直すよう包む。外す関数を返す。
    */
   useMeasureGizmo(gizmo: PointerClaim): () => void {

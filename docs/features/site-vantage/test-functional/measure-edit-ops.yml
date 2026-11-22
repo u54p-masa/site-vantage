@@ -10,7 +10,7 @@ cases:
     status: active
     priority: high
     req_ref: "REQ-1170"
-    design_ref: "機能設計 §12.17.1"
+    design_ref: "機能設計 §12.18.1"
     spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。"
     steps:
@@ -31,7 +31,7 @@ cases:
     status: active
     priority: high
     req_ref: "REQ-1170"
-    design_ref: "機能設計 §12.17.1"
+    design_ref: "機能設計 §12.18.1"
     spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。"
     steps:
@@ -46,7 +46,7 @@ cases:
     status: active
     priority: high
     req_ref: "REQ-1171"
-    design_ref: "機能設計 §12.17.2"
+    design_ref: "機能設計 §12.18.2"
     spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。"
     steps:
@@ -63,7 +63,7 @@ cases:
     status: active
     priority: high
     req_ref: "REQ-1172"
-    design_ref: "機能設計 §12.17.3"
+    design_ref: "機能設計 §12.18.3"
     spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。続けて measure-kind-point で C を置いて Escape を押す(ギズモはポイントに付く)。"
     steps:
@@ -84,9 +84,9 @@ cases:
     status: active
     priority: high
     req_ref: "REQ-1173"
-    design_ref: "機能設計 §12.17.4"
+    design_ref: "機能設計 §12.18.4"
     spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
-    precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。続けて measure-kind-point で C を置いて Escape を押し、一覧の 1 行目(距離)を押して選ぶ。"
+    precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。続けて measure-kind-point で C を置いて Escape を押し、一覧の 1 行目(距離)を押して選び、measure-detail が「距離(自由) 1」になるのを待つ。"
     steps:
       - "measure-folder-input に「A棟 2 階」を入れて Enter、measure-note に「  梁の下端まで  」を入れて欄を離れる。口の folder・note を読む。"
       - "一覧の名前とフォルダの名前を上から読み、2 つ目の measure-name の title を読む。画面を残す。"
@@ -107,7 +107,7 @@ cases:
     status: active
     priority: high
     req_ref: "REQ-1174"
-    design_ref: "機能設計 §12.17.5"
+    design_ref: "機能設計 §12.18.5"
     spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI。"
     steps:
@@ -126,7 +126,7 @@ cases:
     status: active
     priority: high
     req_ref: "REQ-1174"
-    design_ref: "機能設計 §12.17.5、機能設計 §12.15.3"
+    design_ref: "機能設計 §12.18.5、機能設計 §12.15.3"
     spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI(点群の表示のまま)。"
     steps:
@@ -145,7 +145,7 @@ cases:
     status: active
     priority: high
     req_ref: "REQ-1174"
-    design_ref: "機能設計 §12.17.5"
+    design_ref: "機能設計 §12.18.5"
     spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI。"
     steps:

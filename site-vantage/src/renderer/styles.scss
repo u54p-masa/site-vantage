@@ -172,7 +172,7 @@ button:focus-visible {
   padding: 2px 8px;
   font-size: 12px;
   line-height: 18px;
-  /* 名前を出すときは名前と値の 2 行(機能設計 §12.17.5)。 */
+  /* 名前を出すときは名前と値の 2 行(機能設計 §12.18.5)。 */
   white-space: pre;
   color: #fff;
   background: rgba(31, 35, 40, 0.88);
@@ -189,13 +189,13 @@ button:focus-visible {
   box-shadow: 0 0 0 1px #1a73e8;
 }
 
-/* カーソルの座標(機能設計 §12.17.5): 候補の輪の右下。 */
+/* カーソルの座標(機能設計 §12.18.5): 候補の輪の右下。 */
 .measure-label.cursor {
   transform: translate(12px, 12px);
   font-variant-numeric: tabular-nums;
 }
 
-/* 補助平面(機能設計 §12.17.5)。 */
+/* 補助平面(機能設計 §12.18.5)。 */
 .measure-svg .m-fill.plane {
   fill: rgba(26, 115, 232, 0.1);
 }
@@ -204,7 +204,7 @@ button:focus-visible {
   stroke: rgba(26, 115, 232, 0.6);
 }
 
-/* ホバーの道具(機能設計 §12.17.3): 主な値のラベルの右に重ねる 3 つのボタン。 */
+/* ホバーの道具(機能設計 §12.18.3): 主な値のラベルの右に重ねる 3 つのボタン。 */
 .measure-tools {
   position: absolute;
   display: flex;

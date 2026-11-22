@@ -23,7 +23,7 @@ updated: 2026-11-22
 | 9. 点群のクロップ表示 | [functional-design/crop.md](functional-design/crop.md) |
 | 10. 体積の計測 | [functional-design/volume.md](functional-design/volume.md) |
 | 11. 点群のドールハウス表示・オービット・階の切り取り | [functional-design/dollhouse.md](functional-design/dollhouse.md) |
-| 12. 計測 | [functional-design/measure.md](functional-design/measure.md)(〜§12.16)・[functional-design/measure-2.md](functional-design/measure-2.md)(§12.17) |
+| 12. 計測 | [functional-design/measure.md](functional-design/measure.md)(〜§12.16)・[functional-design/measure-map.md](functional-design/measure-map.md)(§12.17)・[functional-design/measure-2.md](functional-design/measure-2.md)(§12.18) |
 | 13. 3D モデルの配置とライブラリ | [functional-design/model3d.md](functional-design/model3d.md)(〜§13.7)・[functional-design/model3d-2.md](functional-design/model3d-2.md)(〜§13.16)・[functional-design/model3d-3.md](functional-design/model3d-3.md)(〜§13.26)・[functional-design/model3d-4.md](functional-design/model3d-4.md)(§13.27) |
 | 14. パノラマの物の切り出しと点群のラベル付け | [functional-design/ai-label.md](functional-design/ai-label.md)(§14.1〜§14.3)・[ai-label-run.md](functional-design/ai-label-run.md)(§14.4〜) |
 | 15. プレートの読み取り | [functional-design/plate.md](functional-design/plate.md) |

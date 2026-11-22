@@ -1,4 +1,4 @@
-// 計測の編集と表示の操作を IVION にそろえたことの機能試験(機能設計 §12.17、試験仕様 test-functional/measure-edit-ops.yml の FT-4965〜FT-4972)。
+// 計測の編集と表示の操作を IVION にそろえたことの機能試験(機能設計 §12.18、試験仕様 test-functional/measure-edit-ops.yml の FT-4965〜FT-4972)。
 // 偽 IVION の計測の棟(既知の 5 点 A〜E)で、点の位置は見本 e2e/measure.spec.ts と同じく口 measurePick で画面を走査して決め、値は口 measure() で数値として読む。
 import { expect, test } from '@playwright/test';
 import { MEASURE_POINTS, MEASURE_SHIFT } from './fake-ivion/catalog.ts';
@@ -293,6 +293,8 @@ test('FT-4969 詳細でフォルダと説明を入れると一覧がフォルダ
   await a.page.keyboard.press('Escape');
   await a.testId('measure-row').first().click();
   await expect.poll(async () => (await measureState(a)).selectedId).toBe(m0.id);
+  // 詳細が選んだ距離に描き替わってから入れる(描き替わる前の欄へ入れるとポイントの欄の change になる)。
+  await expect(a.testId('measure-detail')).toContainText('距離(自由) 1');
   await a.testId('measure-folder-input').fill('A棟 2 階');
   await a.testId('measure-folder-input').press('Enter');
   await expect.poll(async () => (await measureState(a)).items[0]!.folder).toBe('A棟 2 階');

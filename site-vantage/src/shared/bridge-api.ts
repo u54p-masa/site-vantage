@@ -266,7 +266,7 @@ export interface AppSettings {
   readonly cacheLimits: { readonly cloud: number; readonly pano: number };
   /** 計測の桁(詳細設計 §13.3.2)。 */
   readonly measureDigits: MeasureDigits;
-  /** 計測の表示の設定(詳細設計 §13.17.5)。 */
+  /** 計測の表示の設定(詳細設計 §13.18.5)。 */
   readonly measureDisplay: MeasureDisplay;
   /** サイトごとの POI の表示の木の入切(書いた順。詳細設計 §33.2)。これまでの showPois は除いた。 */
   readonly poiFilters: readonly PoiFilterRow[];

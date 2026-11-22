@@ -24,11 +24,11 @@ export interface DrawCamera {
   readonly near: number;
 }
 
-/** guide は水平・鉛直の種類で拾った点から面へ寄せた点への青の点線(機能設計 §12.8)、plane は補助平面(機能設計 §12.17.5)。 */
+/** guide は水平・鉛直の種類で拾った点から面へ寄せた点への青の点線(機能設計 §12.8)、plane は補助平面(機能設計 §12.18.5)。 */
 export type DrawColor = 'normal' | 'selected' | 'guide' | 'plane';
 export type Px = readonly [number, number];
 
-/** tint は計測の色(`#rrggbb`。normal の線・面・印だけ。無ければ既定の橙。機能設計 §12.17.3)。 */
+/** tint は計測の色(`#rrggbb`。normal の線・面・印だけ。無ければ既定の橙。機能設計 §12.18.3)。 */
 export type DrawItem =
   | { readonly type: 'path'; readonly key: string; readonly id: string; readonly points: readonly Px[]; readonly closed: boolean; readonly color: DrawColor; readonly dash: boolean; readonly thin: boolean; readonly tint?: string }
   | { readonly type: 'fill'; readonly key: string; readonly id: string; readonly points: readonly Px[]; readonly color: DrawColor; readonly tint?: string }
@@ -36,7 +36,7 @@ export type DrawItem =
   | { readonly type: 'candidate'; readonly key: string; readonly x: number; readonly y: number }
   /** main は主な値のラベル(ホバーの道具の置き場)。anchor の cursor はカーソルの座標(候補の右下)。 */
   | { readonly type: 'label'; readonly key: string; readonly id: string; readonly x: number; readonly y: number; readonly text: string; readonly color: DrawColor; readonly anchor: 'center' | 'above' | 'cursor'; readonly main?: boolean }
-  /** ホバーの道具(色・非表示・削除。機能設計 §12.17.3)。x・y は主な値のラベルの位置。 */
+  /** ホバーの道具(色・非表示・削除。機能設計 §12.18.3)。x・y は主な値のラベルの位置。 */
   | { readonly type: 'tools'; readonly key: string; readonly id: string; readonly x: number; readonly y: number };
 
 /** ラベルの文字列(言語と桁は呼び手が決める)。 */
@@ -49,11 +49,11 @@ export interface LabelFormatter {
   total(length: number): string;
   /** 直交の鉛直の辺(height)と水平の辺(horizontal)の長さ。無ければ segment で書く。 */
   leg?(leg: 'height' | 'horizontal', length: number): string;
-  /** カーソルの座標(機能設計 §12.17.5)。無ければ出さない。 */
+  /** カーソルの座標(機能設計 §12.18.5)。無ければ出さない。 */
   cursor?(p: MeasurePoint): string;
 }
 
-/** 表示の設定のうち描画が見るもの(機能設計 §12.17.5)。省けば既定(区間の長さだけ出す)。 */
+/** 表示の設定のうち描画が見るもの(機能設計 §12.18.5)。省けば既定(区間の長さだけ出す)。 */
 export interface DrawDisplay {
   readonly names: boolean;
   readonly segments: boolean;
@@ -372,7 +372,7 @@ function previewLines(placing: Measurement, candidate: MeasurePoint): { readonly
   return out;
 }
 
-/** 計測ごとの描画の列(詳細設計 §13.8・§13.17.4)。選んだ計測は最後に描いて上に出す。 */
+/** 計測ごとの描画の列(詳細設計 §13.8・§13.18.4)。選んだ計測は最後に描いて上に出す。 */
 export function drawList(input: DrawInput): DrawItem[] {
   const cam = input.camera;
   const display = input.display ?? DEFAULT_DRAW_DISPLAY;
@@ -382,7 +382,7 @@ export function drawList(input: DrawInput): DrawItem[] {
   const ordered = [...shown.filter((m) => m.id !== input.selectedId), ...shown.filter((m) => m.id === input.selectedId)];
   const all = input.placing === null ? ordered : [...ordered, input.placing];
   let tools: DrawItem | null = null;
-  // 補助平面は置いている計測の線より下に描く(機能設計 §12.17.5)。
+  // 補助平面は置いている計測の線より下に描く(機能設計 §12.18.5)。
   const placing = input.placing;
   if (display.plane && placing !== null) {
     const quad = helperPlane(placing.kind, placing.points);
@@ -443,7 +443,7 @@ export function drawList(input: DrawInput): DrawItem[] {
     const c = projectPoint(cam, candidate);
     if (c !== null) {
       items.push({ type: 'candidate', key: 'candidate', x: c.x, y: c.y });
-      // カーソルの座標(機能設計 §12.17.5): 候補の右下に、寄せた後の点のサイト座標を出す。
+      // カーソルの座標(機能設計 §12.18.5): 候補の右下に、寄せた後の点のサイト座標を出す。
       const text = display.cursor ? input.labels.cursor?.(candidate) : undefined;
       if (text !== undefined) labels.push({ type: 'label', key: 'cursor', id: '', x: c.x, y: c.y, text, color: 'normal', anchor: 'cursor' });
     }

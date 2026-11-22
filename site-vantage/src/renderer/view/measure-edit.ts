@@ -1,9 +1,9 @@
-// 計測の編集の純関数(詳細設計 §13.17、規則の正は機能設計 §12.17)。全体の移動・水平の回転、複製、色、フォルダの並び、補助平面の形。
+// 計測の編集の純関数(詳細設計 §13.18、規則の正は機能設計 §12.18)。全体の移動・水平の回転、複製、色、フォルダの並び、補助平面の形。
 // 点はサイト座標(倍精度)のまま動かし、値は持たない(点から求め直す)。
 import { MEASURE_LIMITS, type MeasureKind, type MeasurePoint, type Measurement, nameLength, planeOf, shapeOf } from '../../shared/measure.ts';
 import { verticalNormal } from './measure-plane.ts';
 
-/** 色の候補(機能設計 §12.17.3)。選んだ計測の青(#1a73e8)と既定の橙(#f57c00)に近い色は入れない。 */
+/** 色の候補(機能設計 §12.18.3)。選んだ計測の青(#1a73e8)と既定の橙(#f57c00)に近い色は入れない。 */
 export const MEASURE_COLORS: readonly string[] = ['#e53935', '#8e24aa', '#43a047', '#00897b', '#6d4c41', '#d81b60', '#c0ca33', '#5e35b1'];
 
 /** 補助平面の一辺の半分(m)と、鉛直の面の線の外へ伸ばす長さ(m)。 */
@@ -51,7 +51,7 @@ export function withinLimits(m: Measurement): boolean {
 }
 
 /**
- * 複製(Ctrl+V。機能設計 §12.17.2): 新しい id・名前・時刻で、表示を入れた写しを作る。色・説明・フォルダ・帯の幅は写す。
+ * 複製(Ctrl+V。機能設計 §12.18.2): 新しい id・名前・時刻で、表示を入れた写しを作る。色・説明・フォルダ・帯の幅は写す。
  * at があれば 1 点目がその点に来るよう全体を動かし、無ければ元と同じ位置に置く。
  */
 export function duplicateMeasurement(m: Measurement, fresh: { readonly id: string; readonly name: string; readonly createdAt: number }, at: MeasurePoint | null): Measurement {
@@ -88,7 +88,7 @@ export interface MeasureGroup {
   readonly items: readonly Measurement[];
 }
 
-/** 一覧の並び(機能設計 §12.17.4): フォルダに入れない計測を作った順に先へ、その後にフォルダを名前の順(ロケールの比較)に、中は作った順。 */
+/** 一覧の並び(機能設計 §12.18.4): フォルダに入れない計測を作った順に先へ、その後にフォルダを名前の順(ロケールの比較)に、中は作った順。 */
 export function groupByFolder(list: readonly Measurement[]): MeasureGroup[] {
   const loose: Measurement[] = [];
   const folders = new Map<string, Measurement[]>();
@@ -105,7 +105,7 @@ export function groupByFolder(list: readonly Measurement[]): MeasureGroup[] {
 }
 
 /**
- * 補助平面(機能設計 §12.17.5): 置いている途中の横・縦の種類が点を寄せる面を、4 隅のサイト座標で返す。
+ * 補助平面(機能設計 §12.18.5): 置いている途中の横・縦の種類が点を寄せる面を、4 隅のサイト座標で返す。
  * 横は 1 点目を中心にした一辺 4 m の水平の正方形、縦の多角形・長方形・円形は 1・2 点目を通る鉛直の面の、2 点の外へ 2 m ずつ伸ばし上下 2 m の長方形。
  * 面を決める点がまだ無い・面の無い種類(自由・距離(縦)の線)は null。
  */

@@ -21,6 +21,43 @@ export const HIDE_FILL_GROUP_NAME = 'sv-hide-volume-fill';
 export const HIDE_FILL_RENDER_ORDER = FRAME_RENDER_ORDER - 1;
 /** 高さのドラッグ中の水色の上面の不透明度(mmview2 createTopFace。詳細設計 §62.24.6)。 */
 export const HIDE_TOP_FACE_OPACITY = 0.3;
+/**
+ * 縞の面と水色の上面の深度のずらし(`polygonOffset` の factor・units。詳細設計 §62.24.12。mmview2 PC_HIDE_FILL_POLYGON_OFFSET_*)。
+ * 負で手前へずらし、拾った床の点・パノラマの深度と同じ高さの面でも遠く・浅い角度まで描く。
+ */
+export const HIDE_FILL_POLYGON_OFFSET_FACTOR = -3;
+export const HIDE_FILL_POLYGON_OFFSET_UNITS = -3;
+/**
+ * 枠線の実線・点線の深度の手前寄せ(視点からの距離に対する割合。詳細設計 §62.24.12。mmview2 PC_HIDE_LINE_DEPTH_PULL)。
+ * 深度の比較に使う点だけを視点へ向けてこの割合だけ寄せる(10 m 先で 10 cm)。実線と点線で同じ値にして比較の排他を保つ。
+ */
+export const HIDE_OUTLINE_DEPTH_PULL = 0.01;
+
+/** 縞の面と水色の上面の材質に足す深度のずらし(深度の判定は切らない)。 */
+const FILL_DEPTH_OFFSET = { polygonOffset: true, polygonOffsetFactor: HIDE_FILL_POLYGON_OFFSET_FACTOR, polygonOffsetUnits: HIDE_FILL_POLYGON_OFFSET_UNITS } as const;
+
+/** 手前寄せを差し込む先(three の LineMaterial の頂点シェーダで、線の幅を足した gl_Position の後の行)と uniform の宣言の後。 */
+export const HIDE_LINE_PULL_ANCHOR = 'vec4 mvPosition = ( position.y < 0.5 ) ? start : end; // this is an approximation';
+const HIDE_LINE_PULL_UNIFORM_ANCHOR = 'uniform vec2 resolution;';
+
+/**
+ * 枠線の深度の手前寄せ(詳細設計 §62.24.12。mmview2 applyLineDepthPull の写し): 頂点の視点の空間の位置を視点へ向けて
+ * HIDE_OUTLINE_DEPTH_PULL の割合だけ寄せた点の深度で gl_Position.z を置き換える。xy と w は変えないので画面上の位置・太さ・破線は変わらない。
+ * vertexShader を直に書き換えるので、three のプログラムのキャッシュ(ShaderMaterial は原文で引く)は寄せた版と寄せない版を取り違えない。
+ */
+export function applyHideLineDepthPull(material: LineMaterial): void {
+  material.uniforms['svHideDepthPull'] = { value: HIDE_OUTLINE_DEPTH_PULL };
+  material.vertexShader = material.vertexShader
+    .replace(HIDE_LINE_PULL_UNIFORM_ANCHOR, `${HIDE_LINE_PULL_UNIFORM_ANCHOR}\nuniform float svHideDepthPull;`)
+    .replace(
+      HIDE_LINE_PULL_ANCHOR,
+      `${HIDE_LINE_PULL_ANCHOR}
+{
+  vec4 svHidePulled = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 - svHideDepthPull ), 1.0 );
+  gl_Position.z = svHidePulled.z / svHidePulled.w * gl_Position.w;
+}`,
+    );
+}
 
 /** 試験の口の項目 1 つ(詳細設計 §62.14.8)。 */
 export interface HideOutlineProbeItem {
@@ -287,10 +324,10 @@ export class HideVolumeLayer {
     this.#plainTop = null;
   }
 
-  /** 水色の上面の材質(mmview2 createTopFace と同じ。深度を比べて点群・3D モデル・パノラマに隠れる。縞なし)。 */
+  /** 水色の上面の材質(mmview2 createTopFace と同じ。深度を比べて点群・3D モデル・パノラマに隠れる。縞なし。深度のずらしは縞と同じ)。 */
   #sharedPlainTopMaterial(): MeshBasicMaterial {
     if (this.#plainTopMaterial !== null) return this.#plainTopMaterial;
-    const m = new MeshBasicMaterial({ color: HIDE_OUTLINE_COLOR, opacity: HIDE_TOP_FACE_OPACITY, transparent: true, side: DoubleSide, depthTest: true, depthWrite: false });
+    const m = new MeshBasicMaterial({ color: HIDE_OUTLINE_COLOR, opacity: HIDE_TOP_FACE_OPACITY, transparent: true, side: DoubleSide, depthTest: true, depthWrite: false, ...FILL_DEPTH_OFFSET });
     m.depthFunc = LessEqualDepth;
     m.clippingPlanes = this.#planes;
     this.#plainTopMaterial = m;
@@ -322,10 +359,10 @@ export class HideVolumeLayer {
     }
   }
 
-  /** 全ての面で共有する材質(詳細設計 §62.24.4)。深度を比べて書かず、切り取りの平面は枠線の材質と同じ配列。 */
+  /** 全ての面で共有する材質(詳細設計 §62.24.4)。深度を比べて(§62.24.12 のずらしで手前へ寄せて)書かず、切り取りの平面は枠線の材質と同じ配列。 */
   #sharedFillMaterial(): MeshBasicMaterial {
     if (this.#fillMaterial !== null) return this.#fillMaterial;
-    const m = new MeshBasicMaterial({ color: 0xffffff, map: this.#stripeTexture(), opacity: HIDE_FILL_OPACITY, transparent: true, side: DoubleSide, depthTest: true, depthWrite: false });
+    const m = new MeshBasicMaterial({ color: 0xffffff, map: this.#stripeTexture(), opacity: HIDE_FILL_OPACITY, transparent: true, side: DoubleSide, depthTest: true, depthWrite: false, ...FILL_DEPTH_OFFSET });
     m.depthFunc = LessEqualDepth;
     m.clippingPlanes = this.#planes;
     this.#fillMaterial = m;
@@ -369,6 +406,7 @@ export class HideVolumeLayer {
   #material(color: number, widthPx: number, dashed: boolean, depthFunc: DepthModes): LineMaterial {
     const m = new LineMaterial({ color: new Color(color).getHex(), linewidth: widthPx, transparent: true, opacity: 1, depthTest: true, depthWrite: false, dashed, dashSize: HIDE_OUTLINE_DASH_M.dash, gapSize: HIDE_OUTLINE_DASH_M.gap });
     m.depthFunc = depthFunc;
+    applyHideLineDepthPull(m);
     m.resolution.set(this.#view.width, this.#view.height);
     m.clippingPlanes = this.#planes;
     this.#materials.push(m);

@@ -2,13 +2,14 @@
 // 縞の塗りの子の群(詳細設計 §62.24.4〜§62.24.6・§62.24.9。test-unit/hide-volume-4.yml の UT-7260〜UT-7266・UT-7277)。高さのドラッグ中の水色の上面(§62.24.6。hide-volume-5.yml の UT-7292)。
 // WebGL を持たない three の Scene の上で HideVolumeLayer を直接作り、子の数・材質・probe の値を見る(crop-layer.test.ts と同じ形)。
 // 立体の向きの写像を掛けた線分・面・縞の位相・鍵・口(§62.25.6。hide-volume-7.yml の UT-8647)。
+// 縞の面・水色の上面の polygonOffset と枠線の深度の手前寄せ(§62.24.12。hide-volume-8.yml の UT-8971・UT-8972)。
 import { CanvasTexture, DoubleSide, GreaterDepth, Group, LessEqualDepth, Mesh, MeshBasicMaterial, Raycaster, RepeatWrapping, SRGBColorSpace, Scene, Vector3, type Object3D } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HideVolume } from '../../../src/shared/hide-volume.ts';
 import { hideClipPlanes, hideOutlinePoints, hideOutlineSegments, type HideOutlineItem, type HideVolumeLayerState } from '../../../src/renderer/view/hide-volume.ts';
-import { HIDE_FILL_GROUP_NAME, HIDE_FILL_RENDER_ORDER, HIDE_OUTLINE_GROUP_NAME, HIDE_TOP_FACE_OPACITY, HideVolumeLayer } from '../../../src/renderer/view/hide-volume-layer.ts';
+import { HIDE_FILL_GROUP_NAME, HIDE_FILL_POLYGON_OFFSET_FACTOR, HIDE_FILL_POLYGON_OFFSET_UNITS, HIDE_FILL_RENDER_ORDER, HIDE_LINE_PULL_ANCHOR, HIDE_OUTLINE_DEPTH_PULL, HIDE_OUTLINE_GROUP_NAME, HIDE_TOP_FACE_OPACITY, HideVolumeLayer, applyHideLineDepthPull } from '../../../src/renderer/view/hide-volume-layer.ts';
 import { HIDE_FILL_TILE_M, hideFillClipped, hideFillFaces } from '../../../src/renderer/view/hide-volume-fill.ts';
 import { FRAME_RENDER_ORDER } from '../../../src/renderer/view/model3d/model3d-layer.ts';
 
@@ -770,5 +771,80 @@ describe('UT-8647 枠線の線分・口の点は局所の頂点を写してか�
     expect(o.points).toHaveLength(8);
     near(o.points[4]!, [10, 17, 5], 1e-9);
     layer.dispose();
+  });
+});
+
+describe('UT-8971 縞の面(底面のみ・全面)と水色の上面の材質は polygonOffset が真で、factor・units が負の定数(手前へずらす)、深度の判定は LessEqualDepth で書かないまま', () => {
+  it('UT-8971 1〜3', () => {
+    // 1. 定数
+    expect(HIDE_FILL_POLYGON_OFFSET_FACTOR).toBe(-3);
+    expect(HIDE_FILL_POLYGON_OFFSET_UNITS).toBe(-3);
+    const check = (m: MeshBasicMaterial): void => {
+      expect(m.polygonOffset).toBe(true);
+      expect(m.polygonOffsetFactor).toBe(HIDE_FILL_POLYGON_OFFSET_FACTOR);
+      expect(m.polygonOffsetUnits).toBe(HIDE_FILL_POLYGON_OFFSET_UNITS);
+      expect(m.depthTest).toBe(true);
+      expect(m.depthFunc).toBe(LessEqualDepth);
+      expect(m.depthWrite).toBe(false);
+    };
+    // 2. 底面のみ・全面の縞の面(形状の表示 2 つとホバー)
+    const a = sq('a', true, 0);
+    const b = sq('b', true, 5);
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(withFill(state([a, b], ['a'], null, 'b'), 'bottom'));
+    expect(fills(layer)).toHaveLength(2);
+    for (const m of fills(layer)) check(m.material as MeshBasicMaterial);
+    layer.update(withFill(state([a, b], ['a'], null, 'b'), 'all'));
+    expect(fills(layer)).toHaveLength(6);
+    for (const m of fills(layer)) check(m.material as MeshBasicMaterial);
+    // 3. プレビューの縞と水色の上面
+    const session = { id: null, ...P0, vertices: [[0, 0], [2, 0], [2, 2], [0, 2]] as [number, number][], bottom: 0, top: 1 };
+    layer.update(withFill(state([], null, session), 'bottom'));
+    layer.setTopFill(true);
+    expect(fills(layer)).toHaveLength(1);
+    check(fills(layer)[0]!.material as MeshBasicMaterial);
+    check(layer.plainTop()!.material as MeshBasicMaterial);
+    layer.dispose();
+  });
+});
+
+describe('UT-8972 枠線の実線と点線は同じ深度の手前寄せ(視点からの距離の HIDE_OUTLINE_DEPTH_PULL の割合)を頂点シェーダに持ち、比較の排他を保つ', () => {
+  it('UT-8972 1〜3', () => {
+    // 1. 定数
+    expect(HIDE_OUTLINE_DEPTH_PULL).toBe(0.01);
+    // 2. 形状の表示・ホバー・プレビューの全ての線
+    const a = sq('a', true, 0);
+    const b = sq('b', true, 5);
+    const session = { id: null, ...P0, vertices: [[10, 0], [12, 0], [12, 2], [10, 2]] as [number, number][], bottom: 0, top: 1 };
+    const layer = new HideVolumeLayer(new Scene());
+    layer.update(state([a, b], ['a'], session, 'b'));
+    const ls = lines(layer);
+    expect(ls).toHaveLength(8);
+    const stmt = 'vec4 svHidePulled = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 - svHideDepthPull ), 1.0 );';
+    for (const o of ls) {
+      const m = mat(o);
+      const vs = m.vertexShader;
+      expect(vs).toContain('uniform float svHideDepthPull;');
+      expect(vs.indexOf(stmt)).toBeGreaterThan(vs.indexOf('gl_Position = clip;'));
+      expect(vs).toContain('gl_Position.z = svHidePulled.z / svHidePulled.w * gl_Position.w;');
+      expect((m.uniforms['svHideDepthPull'] as { value: number }).value).toBe(HIDE_OUTLINE_DEPTH_PULL);
+    }
+    const solid = ls.filter((o) => !mat(o).dashed);
+    const dashed = ls.filter((o) => mat(o).dashed);
+    expect(solid).toHaveLength(4);
+    expect(dashed).toHaveLength(4);
+    for (const o of solid) expect(mat(o).depthFunc).toBe(LessEqualDepth);
+    for (const o of dashed) expect(mat(o).depthFunc).toBe(GreaterDepth);
+    expect(new Set(ls.map((o) => mat(o).vertexShader)).size).toBe(1);
+    layer.dispose();
+    // 3. 素の LineMaterial に差し込み先があり、差し込んだ後は宣言と文が 1 回ずつ
+    const raw = new LineMaterial();
+    expect(raw.vertexShader).toContain(HIDE_LINE_PULL_ANCHOR);
+    expect(raw.vertexShader).not.toContain('svHideDepthPull');
+    applyHideLineDepthPull(raw);
+    const count = (s: string, t: string): number => s.split(t).length - 1;
+    expect(count(raw.vertexShader, 'uniform float svHideDepthPull;')).toBe(1);
+    expect(count(raw.vertexShader, stmt)).toBe(1);
+    raw.dispose();
   });
 });

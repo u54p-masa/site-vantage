@@ -1,4 +1,4 @@
-<!-- detailed-design.md の分割パーツ(13. 点をピックして測る計測のうち 13.16〜13.17。IVION にそろえた種類とキー操作、計測の編集と表示の操作)。節番号(§)は本体の続き。§13.1〜§13.15 は measure.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md の分割パーツ(13. 点をピックして測る計測のうち 13.16・13.18。IVION にそろえた種類とキー操作、計測の編集と表示の操作)。節番号(§)は本体の続き。§13.1〜§13.15 は measure.md。目次: ../detailed-design.md -->
 
 ### 13.16. IVION にそろえた種類とキー操作
 
@@ -59,21 +59,21 @@
 - 詳細の行(`detailRows`): 区間が 1 つの `distance` は長さ・水平距離・高さの差、`orthogonal` は斜めの距離・水平距離・高さの差、`rectangle` は面積・辺 1・辺 2・周長、`circle` は半径・直径・面積・円周・中心。文言は `measure.value.{length,sideA,sideB,circumference}` を足す。
 - 種類の名前の辞書 `measure.kind.<キー>` の IVION の 13 種の値は、mmview2 の `sharedMeasurement.type.<キー>` と同じ文字列にする。
 
-### 13.17. 計測の編集と表示の操作
+### 13.18. 計測の編集と表示の操作
 
-上位は機能設計 §12.17。編集の計算(移動・回転・複製・色・入力の確かめ・フォルダの並び・補助平面の形)は three と DOM の無い純関数(`measure-edit.ts`)に置き、ギズモの持ち手・描画の列・サービスはそれを呼ぶだけにする。全体の移動のギズモは 3D モデルのギズモ(`TransformGizmo`)を、スペースクリアのセッション(§62.18)と同じく代理の物に付けて流用する。
+上位は機能設計 §12.18。編集の計算(移動・回転・複製・色・入力の確かめ・フォルダの並び・補助平面の形)は three と DOM の無い純関数(`measure-edit.ts`)に置き、ギズモの持ち手・描画の列・サービスはそれを呼ぶだけにする。全体の移動のギズモは 3D モデルのギズモ(`TransformGizmo`)を、スペースクリアのセッション(§62.18)と同じく代理の物に付けて流用する。
 
-#### 13.17.1. ファイルとデータ
+#### 13.18.1. ファイルとデータ
 
 | ファイル | 責務 |
 |---|---|
 | `shared/measure.ts` | `Measurement` に省ける `color`・`note`・`folder` を足し、`parseMeasurement` で確かめる。表示の設定の型 `MeasureDisplay`・既定 `DEFAULT_MEASURE_DISPLAY`・`parseMeasureDisplay` |
 | `renderer/view/measure-edit.ts` | 新規。`measureCenter`・`translateMeasurement`・`rotateMeasurement`・`withinLimits`・`duplicateMeasurement`・`nextColor`(`MEASURE_COLORS`)・`normalizeNote`・`normalizeFolder`・`groupByFolder`・`helperPlane` |
 | `renderer/view/measure-gizmo.ts` | 新規。`MeasureGizmoInput`(ギズモの持ち手)と `yawOf` |
-| `renderer/view/measure-draw.ts`・`measure-overlay.ts`・`measure-format.ts` | 色・名前・区間の長さ・カーソルの座標・補助平面・ホバーの道具の描画の列と DOM(§13.17.4) |
-| `renderer/view/measure-controller.ts` | `setDisplay`・`setPreview`・`hoverId`・`hoverPoint` と、ホバーの道具の判定(§13.17.4) |
-| `renderer/view/site-view-controller.ts` | `useMeasureGizmo`(持ち手の列への入れ方。§13.17.2) |
-| `renderer/view/pano-view-controller.ts` | 拡大鏡の入切 `magnifierOn` と点群の表示の拡大鏡(§13.17.5) |
+| `renderer/view/measure-draw.ts`・`measure-overlay.ts`・`measure-format.ts` | 色・名前・区間の長さ・カーソルの座標・補助平面・ホバーの道具の描画の列と DOM(§13.18.4) |
+| `renderer/view/measure-controller.ts` | `setDisplay`・`setPreview`・`hoverId`・`hoverPoint` と、ホバーの道具の判定(§13.18.4) |
+| `renderer/view/site-view-controller.ts` | `useMeasureGizmo`(持ち手の列への入れ方。§13.18.2) |
+| `renderer/view/pano-view-controller.ts` | 拡大鏡の入切 `magnifierOn` と点群の表示の拡大鏡(§13.18.5) |
 | `renderer/services/measure.service.ts` | `recolor`・`setNote`・`setFolder`・`setFolderVisible`・`copy`・`paste` と `clipboard` |
 | `renderer/app/viewport.ts` | ギズモの載せ方、ホバーの道具の受け手、表示の設定の受け渡し、Ctrl+C・Ctrl+V、試験の口 |
 | `renderer/app/measure-panel.ts`・`i18n/*.json`・`styles.scss` | フォルダの見出し・詳細の色・フォルダ・説明の欄・表示の行、文言、見た目 |
@@ -83,7 +83,7 @@
 - `color` は `/^#[0-9a-f]{6}$/`、`note` は 1〜1,000 字(コードポイント)、`folder` は 1〜100 字で前後に空白の無い文字列。無い項目は書かない(キーごと省く)。上限は `MEASURE_LIMITS.noteLength`・`folderLength`。形が合わなければ `parseMeasurement` が null を返し、`measure:put` は拒み、読む列からは捨てる(§13.3.1)。
 - `measureDisplay`(設定のファイルの項目): `{ names, segments, cursor, magnifier, plane }` の 5 つの真偽値。既定は `{ false, true, false, true, false }`。`settings:update` は 5 つをそろえた値だけを受け(`parseMeasureDisplay`)、読むときは項目ごとに真偽値でなければ既定へ戻す(`readMeasureDisplay`)。
 
-#### 13.17.2. ギズモの持ち手(`MeasureGizmoInput`)
+#### 13.18.2. ギズモの持ち手(`MeasureGizmoInput`)
 
 - 依存: `gizmo`(`TransformGizmo` の必要な口)・`target()`(ギズモを出す計測)・`camera()`・`size()`・`preview(m | null)`・`commit(m)`・`requestRender()`。`Viewport.#startMeasureGizmo` が作り、ギズモの `root` を 3D モデルの層の `overlay` へ足し、`engine.beforeEachRender` で `prepareFrame` を呼ぶ。`target()` は `MeasureService.selected()` が表示を入れていて、`MeasureController.active` が偽で、スペースクリアのセッションが無いときだけその計測を返す。
 - `prepareFrame()`: 控えた移動を当て、計測が無ければ外す(ドラッグ中なら取り消す)。在れば、ドラッグ中でなければ代理の物(`proxy`。シーンに入れない)を `measureCenter(points)` に置いて向きを単位にし、`space = 'world'`・`axes = null`・`moveWithRotate = true` で `attach(proxy, 'translate')` と `update(camera)` を行う。
@@ -94,7 +94,7 @@
 - 持ち手の列: `SiteViewController.useMeasureGizmo(claim)` が、`#claims` の計測(`MeasureController`)の直前と、パノラマの表示の列 `#panoClaims` の先頭に、カーソルを当て直す包みで入れる。外す関数を返す。
 - `MeasureController.setPreview(m)`: null でなければ描く列(`#shown`)の同じ id を写しに替える(点の印・ラベル・値が追従する)。
 
-#### 13.17.3. 複製・色・説明・フォルダ(`MeasureService`)
+#### 13.18.3. 複製・色・説明・フォルダ(`MeasureService`)
 
 - `copy()`: `selected()` を `clipboard` に入れて真を返す。選んでいなければ偽。`clipboard` は `siteChanged` で消さない。
 - `paste(at)`: `clipboard` が無い・`full()`・サイトを開いていないときは偽。`duplicateMeasurement(src, { id: newId(), name: nameFor(kind), createdAt: now() }, at)` を作り、`withinLimits` を満たせば `add` と `select` を行って真を返す。`duplicateMeasurement` は `visible` を真にし、`at` があれば `at − points[0]` だけ全体を動かす。
@@ -104,7 +104,7 @@
 - `setFolderVisible(folder, visible)`: そのフォルダの計測のうち表示が違うものを 1 件ずつ `update`。
 - `groupByFolder(list)`: `folder` の無い計測を順のまま 1 つの組(`folder: null`。無ければ組を作らない)にして先に、その後にフォルダの名前を `localeCompare` の順に、中は順のまま並べる。
 
-#### 13.17.4. 描画の列とホバーの道具
+#### 13.18.4. 描画の列とホバーの道具
 
 - `DrawInput` に `display`(`DrawDisplay` = `names`・`segments`・`cursor`・`plane`。省けば `{ false, true, false, false }`)と `hoverId` を足す。
 - 色: `normal` の計測が `color` を持てば、その計測の `path`・`fill`・`marker` に `tint` を添える。`MeasureOverlay` は `tint` を `style.stroke`(線)・`style.fill`(面と印。面は `fill-opacity` 0.15)へ当て、無ければ style を空にして CSS の色に戻す。
@@ -116,13 +116,13 @@
 - `MeasureController.hover`: 道具を選んでいない(`idle`)間で、印の上でなく、視点が動いておらず、`toolsBlocked()`(`Viewport` が渡す。ギズモのハンドルの上かギズモのドラッグ中)が偽なら `writer.labelAt` の id を `hoverId` にし、変われば描き直しを頼む。`render` は `idle` でない・視点が動いている間は `hoverId` を null にする。
 - `MeasureOverlay`(受け手 `MeasureOverlayActions` = `run(action, id)`・`title(action)`・`leave()`): `tools` の項目があれば、`measure-hover-tools` の要素(`pointer-events: auto`)に `measure-hover-color`・`-hide`・`-remove` の 3 つのボタンを作り、主な値のラベル(クラス `main`)の右端から 2 px 重ねて置く。カーソルが要素の上にいる間(`pointerenter`〜`pointerleave`)は項目が無くなっても残し、`pointerleave` で消して `leave()`(描き直し)を呼ぶ。ボタンの `click` は要素を消してから `run` を呼ぶ。`Viewport` は `color` を `recolor`、`hide` を `setVisible(id, false)`、`remove` を `requestRemove`(確認のダイアログ)へ渡す。
 
-#### 13.17.5. 表示の設定と拡大鏡
+#### 13.18.5. 表示の設定と拡大鏡
 
 - `Viewport` は `settings().measureDisplay` の `names`・`segments`・`cursor`・`plane` を `MeasureController.setDisplay` へ渡す(変わるたび)。
 - `PanoViewController` の依存に `magnifierOn?(): boolean` を足し、`Viewport` は `measureDisplay.magnifier` を返す。`#drawMagnifier` は、カーソルの位置が無い・canvas が無い・道具を選んでいない・`magnifierOn()` が偽のときに消し、他はパノラマの表示か点群の表示かによらず描く。点群の表示(`#current` が null)のポインタの移動でも `#magnifierAt` を更新し、道具を選んでいる(か出している)間は描き直しを頼む。
 - 計測の節の「表示」の行は `MEASURE_DISPLAY_KEYS` の順に `measure-display-<キー>` のチェックを並べ、変えると 5 つをそろえて `settings:update` の `measureDisplay` を書く。
 
-#### 13.17.6. 計測の節の編集の欄(`measure-panel.ts`)
+#### 13.18.6. 計測の節の編集の欄(`measure-panel.ts`)
 
 - 一覧は `groups`(`groupByFolder` の組ごとに行の値と、中が全部表示を入れているか)で描く。フォルダの組は `measure-folder` の見出し(`measure-folder-toggle`・`measure-folder-visible`・`measure-folder-name`・件数)の後に、畳んでいなければ行を `in-folder` で字下げして並べる。畳んだフォルダは `collapsed`(コンポーネントの signal。保存しない)。
 - 行の種類の絵(`measure-row-icon`)の `color` を計測の色にし、名前の `title` を説明(無ければ改名の案内)にする。

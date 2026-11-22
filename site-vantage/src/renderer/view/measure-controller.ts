@@ -47,6 +47,8 @@ export interface MeasureControllerEvents {
   cursor(cursor: string): void;
   /** ラベルのクリックの受け手(画面から拾うモード。詳細設計 §63.5.2)。真を返すと引き取り、計測を選ばない。 */
   labelClick?(id: string): boolean;
+  /** 置いている途中の計測が変わった(点のドラッグ中は動かしている写し。2D フロアマップが描く。詳細設計 §13.17.2)。 */
+  placing?(measurement: Measurement | null): void;
 }
 
 export interface MeasureControllerDeps {
@@ -64,7 +66,7 @@ export interface MeasureControllerDeps {
   /** 新しい計測の既定の名前。 */
   nameFor(kind: MeasureKind): string;
   newId(): string;
-  /** ホバーの道具を出さない間(全体の移動のギズモのハンドルの上。省けば偽。機能設計 §12.17.3)。 */
+  /** ホバーの道具を出さない間(全体の移動のギズモのハンドルの上。省けば偽。機能設計 §12.18.3)。 */
   toolsBlocked?(): boolean;
   /** クロップの外の点を落とす口(このブランチでは渡さない)。 */
   readonly accept?: (p: Vec3) => boolean;
@@ -96,11 +98,11 @@ export class MeasureController implements PointerClaim {
   #scanToken: object | null = null;
   #section: SectionState | null = null;
   #sectionVersion = 0;
-  /** 表示の設定(名前・区間の長さ・カーソルの座標・補助平面。機能設計 §12.17.5)。 */
+  /** 表示の設定(名前・区間の長さ・カーソルの座標・補助平面。機能設計 §12.18.5)。 */
   #display: DrawDisplay = { names: false, segments: true, cursor: false, plane: false };
-  /** ホバーの道具を出す計測(道具を選んでいないときにラベルの上にいる。機能設計 §12.17.3)。 */
+  /** ホバーの道具を出す計測(道具を選んでいないときにラベルの上にいる。機能設計 §12.18.3)。 */
   #hoverId: string | null = null;
-  /** ギズモで動かしている間の写し(描画と印に使い、離すまで外の列で上書きしない。機能設計 §12.17.1)。 */
+  /** ギズモで動かしている間の写し(描画と印に使い、離すまで外の列で上書きしない。機能設計 §12.18.1)。 */
   #preview: Measurement | null = null;
 
   constructor(deps: MeasureControllerDeps) {
@@ -148,7 +150,7 @@ export class MeasureController implements PointerClaim {
     return this.#hoverId;
   }
 
-  /** 最後のホバーの位置で拾った点(Ctrl+V の貼る先。canvas の外・拾えなければ null。機能設計 §12.17.2)。 */
+  /** 最後のホバーの位置で拾った点(Ctrl+V の貼る先。canvas の外・拾えなければ null。機能設計 §12.18.2)。 */
   hoverPoint(): MeasurePoint | null {
     const h = this.#hover;
     return h === null ? null : (this.pickAt(h[0], h[1])?.point ?? null);
@@ -177,10 +179,13 @@ export class MeasureController implements PointerClaim {
 
   #apply(event: ToolEvent): boolean {
     const before = this.#state;
+    const placingBefore = this.snapshot().placing;
     const r = step(before, event);
     this.#state = r.state;
     for (const c of r.commands) this.#command(c);
     if (before.kind !== r.state.kind || (before.mode === 'idle') !== (r.state.mode === 'idle')) this.#deps.events.tool(r.state.mode === 'idle' ? null : r.state.kind);
+    const placingAfter = this.snapshot().placing;
+    if (placingAfter !== placingBefore) this.#deps.events.placing?.(placingAfter);
     if (r.state.mode === 'idle' || r.state.mode === 'dragging') this.#setCandidate(null);
     this.#hoverDirty = true;
     this.#updateCursor();
@@ -367,6 +372,16 @@ export class MeasureController implements PointerClaim {
     const kind = s.kind;
     const fresh = armed && kind !== null ? { id: this.#deps.newId(), name: this.#deps.nameFor(kind) } : { id: '', name: '' };
     this.#apply({ type: 'click', x, y, time, hit, label, fresh, onFirst: armed && this.#onFirst(x, y) });
+  }
+
+  /**
+   * 2D フロアマップのクリックで点を置く(詳細設計 §13.17.2)。hit は地図で決めた点(高さを含む)、x・y は地図の canvas の px(ダブルクリックの判定にだけ使う)、
+   * onFirst は置いている計測の始点の印の上か。道具を選んでいない・点のドラッグ中は何もしない。面へ寄せるのは状態機械が行う。
+   */
+  placeAt(hit: MeasurePoint, x: number, y: number, time: number, onFirst: boolean): void {
+    const s = this.#state;
+    if ((s.mode !== 'armed' && s.mode !== 'placing') || s.kind === null) return;
+    this.#apply({ type: 'click', x, y, time, hit, label: null, fresh: { id: this.#deps.newId(), name: this.#deps.nameFor(s.kind) }, onFirst });
   }
 
   key(code: string): boolean {

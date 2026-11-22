@@ -677,6 +677,8 @@ export class Viewport implements OnDestroy {
       if (c === null || cam === null) return;
       c.navigator.flyTo({ ...cam, position: [x, y, z ?? cam.position[2]] });
     },
+    // 地図のクリックで計測の点を置く(詳細設計 §13.17.3)。
+    measureClick: (point, x, y, time, onFirst) => this.controller()?.measure?.placeAt(point, x, y, time, onFirst),
   };
   /** パノラマの切り替えの題(使えない理由)。 */
   protected readonly panoTitle = computed(() => {
@@ -1226,7 +1228,7 @@ export class Viewport implements OnDestroy {
     this.#engine = engine;
     const canvas = this.canvas().nativeElement;
     const measure = this.measure;
-    // ホバーの道具(色・非表示・削除。機能設計 §12.17.3)。
+    // ホバーの道具(色・非表示・削除。機能設計 §12.18.3)。
     const overlay = new MeasureOverlay(this.layer().nativeElement, {
       run: (action, id) => {
         if (action === 'color') measure.recolor(id);
@@ -1252,6 +1254,7 @@ export class Viewport implements OnDestroy {
           labelClick: (id) => this.projects.pickClick('measure', id),
           confirmRemove: (id) => measure.requestRemove(id),
           tool: (kind) => measure.toolChanged(kind),
+          placing: (m) => measure.placingChanged(m),
           section: (state) => measure.sectionChanged(state),
           // カーソルは SiteViewController がクロップ・計測・POI の順にまとめて当てる。
           cursor: () => undefined,
@@ -1571,7 +1574,7 @@ export class Viewport implements OnDestroy {
       engine,
       overlay: this.markCanvas().nativeElement,
       magnifier: this.magnifierCanvas().nativeElement,
-      // 拡大鏡の入切と、点群の表示(平行投影を含む)でも出すこと(機能設計 §12.17.5)。
+      // 拡大鏡の入切と、点群の表示(平行投影を含む)でも出すこと(機能設計 §12.18.5)。
       magnifierOn: () => this.#settings.settings().measureDisplay.magnifier,
       site: controller,
       events: {
@@ -1879,7 +1882,7 @@ export class Viewport implements OnDestroy {
   }
 
   /**
-   * 選んだ計測の全体の移動・水平の回転のギズモを載せる(詳細設計 §13.17.2)。ギズモは別に作り、その root を 3D モデルの層の overlay へ足す(スペースクリアと同じ)。
+   * 選んだ計測の全体の移動・水平の回転のギズモを載せる(詳細設計 §13.18.2)。ギズモは別に作り、その root を 3D モデルの層の overlay へ足す(スペースクリアと同じ)。
    * 出すのは、選んだ計測の表示を入れていて、計測の道具を選んでいない間だけ。
    */
   #startMeasureGizmo(engine: ViewEngine, controller: SiteViewController): void {
@@ -2111,7 +2114,7 @@ export class Viewport implements OnDestroy {
     const el = e.target as { tagName?: unknown; type?: unknown; isContentEditable?: unknown } | null;
     const focus = el !== null && typeof el === 'object' && typeof el.tagName === 'string' ? focusKind({ tagName: el.tagName, type: typeof el.type === 'string' ? el.type : undefined, isContentEditable: el.isContentEditable === true }) : 'none';
     if (focus === 'text' || focus === 'select' || focus === 'slider') return;
-    // Ctrl+C・Ctrl+V で選んだ計測を写して貼る(機能設計 §12.17.2)。貼るのは置いている途中・ドラッグの間でないときだけ。
+    // Ctrl+C・Ctrl+V で選んだ計測を写して貼る(機能設計 §12.18.2)。貼るのは置いている途中・ドラッグの間でないときだけ。
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === 'KeyC' || e.code === 'KeyV')) {
       const m = this.controller()?.measure ?? null;
       if (e.code === 'KeyC') {

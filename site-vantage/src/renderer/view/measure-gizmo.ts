@@ -1,4 +1,4 @@
-// 選んだ計測の全体の移動・水平の回転のギズモ(詳細設計 §13.17.2、規則の正は機能設計 §12.17.1)。3D モデルのギズモ(TransformGizmo)を代理の物に付けて流用する。
+// 選んだ計測の全体の移動・水平の回転のギズモ(詳細設計 §13.18.2、規則の正は機能設計 §12.18.1)。3D モデルのギズモ(TransformGizmo)を代理の物に付けて流用する。
 // ギズモは移動のモードに水平の回転の円弧を添えた形だけを使う(横・縦の種類の面を保つため、傾ける回転は出さない)。動かしている間は写しを描き、離したときに 1 回だけ保存する。
 import { type Camera, Object3D, Quaternion, Vector3 } from 'three';
 import type { MeasurePoint, Measurement } from '../../shared/measure.ts';

@@ -5,7 +5,7 @@ import type { MeasureWriter } from './measure-controller.ts';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-/** ホバーの道具のボタン(機能設計 §12.17.3)。 */
+/** ホバーの道具のボタン(機能設計 §12.18.3)。 */
 export type MeasureToolAction = 'color' | 'hide' | 'remove';
 
 /** ホバーの道具の受け手と、ボタンのツールチップ。leave は道具から離れた(描き直して出し直すか決める)。 */

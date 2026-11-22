@@ -90,11 +90,11 @@ export interface Measurement {
   readonly width?: number;
   /** 作った時刻(UNIX ミリ秒の整数)。 */
   readonly createdAt: number;
-  /** 線の色(`#rrggbb` の小文字。無ければ既定の橙。機能設計 §12.17.3)。 */
+  /** 線の色(`#rrggbb` の小文字。無ければ既定の橙。機能設計 §12.18.3)。 */
   readonly color?: string;
-  /** 説明(1〜1,000 字。無ければ説明なし。機能設計 §12.17.4)。 */
+  /** 説明(1〜1,000 字。無ければ説明なし。機能設計 §12.18.4)。 */
   readonly note?: string;
-  /** フォルダの名前(1〜100 字。無ければフォルダに入れない。機能設計 §12.17.4)。 */
+  /** フォルダの名前(1〜100 字。無ければフォルダに入れない。機能設計 §12.18.4)。 */
   readonly folder?: string;
 }
 
@@ -169,7 +169,7 @@ export const DEFAULT_MEASURE_DIGITS: MeasureDigits = { length: 3, area: 2, angle
 export const isMeasureDigit = (key: keyof MeasureDigits, v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= MEASURE_DIGITS_LIMITS[key].min && v <= MEASURE_DIGITS_LIMITS[key].max;
 
-/** 計測の表示の設定(機能設計 §12.17.5)。names は名前、segments は区間の長さ、cursor はカーソルの座標、magnifier は拡大鏡、plane は補助平面。 */
+/** 計測の表示の設定(機能設計 §12.18.5)。names は名前、segments は区間の長さ、cursor はカーソルの座標、magnifier は拡大鏡、plane は補助平面。 */
 export interface MeasureDisplay {
   readonly names: boolean;
   readonly segments: boolean;

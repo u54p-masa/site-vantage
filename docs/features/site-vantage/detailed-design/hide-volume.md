@@ -315,6 +315,7 @@
   - 手前の段: `depthTest` 真・`depthFunc` `LessEqualDepth`・実線・不透明度 1。
   - 奥の段: `depthTest` 真・`depthFunc` `GreaterDepth`・点線(`dashSize`・`gapSize` は `HIDE_OUTLINE_DASH_M`、`computeLineDistances` を呼ぶ)・不透明度 1。比較が排他なので 1 画素に出るのはどちらか一方。
   - どちらも `depthWrite` 偽・`transparent` 真(透過の列で塗りの後に描く)。
+  - どちらも比べる深度だけを視点へ距離の 1% 寄せる(`applyHideLineDepthPull`。§62.24.12)。
 - 点群の深度はエッジの強調の段が描画先へ書く(`cloud-edl.ts`)ので、後に重ねる線はそれと比べられる。パノラマの表示では深度の球の深度と比べる。
 - 描く順: 全オブジェクトの `renderOrder` を `FRAME_RENDER_ORDER`(バウンディングボックス・選択の枠と同じ段)にし、群の `renderOrder` は 0 のまま。透過のモデルの後、平面図の重ね・クロップの箱・ギズモ・座標軸・接触点の前に描かれる。オブジェクトは全部群の原点に置くので、作った順(項目の順、項目の中は手前 → 奥)で後ろの項目が上に出る。
 - `applyOverlayDrawOrder` は使わない(深度の判定を切ると奥の段を描き分けられない)。

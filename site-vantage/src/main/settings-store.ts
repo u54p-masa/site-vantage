@@ -160,7 +160,7 @@ function readMeasureDigits(v: unknown): MeasureDigits {
   return { length: pick('length'), area: pick('area'), angle: pick('angle') };
 }
 
-/** 計測の表示の設定は項目ごとに真偽値でなければ既定へ戻す(詳細設計 §13.17.5)。 */
+/** 計測の表示の設定は項目ごとに真偽値でなければ既定へ戻す(詳細設計 §13.18.5)。 */
 function readMeasureDisplay(v: unknown): MeasureDisplay {
   const o = isRecord(v) ? v : {};
   const out = { ...DEFAULT_MEASURE_DISPLAY };

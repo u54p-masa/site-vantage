@@ -112,6 +112,20 @@ export interface FloorMapDrawn {
   readonly crop: { readonly corners: readonly (readonly [number, number])[]; readonly handles: readonly { readonly id: string; readonly x: number; readonly y: number }[]; readonly hover: string | null } | null;
   /** 作成・編集中のスペースクリア(置いた後だけ。詳細設計 §62.27.5)。 */
   readonly hide: FloorMapHideDrawn | null;
+  /** 地図に描いた計測(詳細設計 §13.17.5)。 */
+  readonly measure: FloorMapMeasureDrawn;
+}
+
+/**
+ * 地図に描いた計測(詳細設計 §13.17.5)。ids は描いた計測の ID(置いている途中を含む)、markers は点の印の px、labels はラベルの中心の px と文字列、
+ * candidate は候補の黄の輪の px、placeable は選んでいる種類を地図で置けるか。
+ */
+export interface FloorMapMeasureDrawn {
+  readonly ids: readonly string[];
+  readonly markers: readonly { readonly id: string; readonly index: number; readonly x: number; readonly y: number }[];
+  readonly labels: readonly { readonly id: string; readonly x: number; readonly y: number; readonly text: string }[];
+  readonly candidate: readonly [number, number] | null;
+  readonly placeable: boolean;
 }
 
 /** 地図に描いたスペースクリア(outline は輪郭の px、handles は隅・頂点・中点、rotate は回転の取っ手の中心と付け根の px、drag は地図のドラッグの種類)。 */

@@ -281,7 +281,7 @@ export class MeasurePanel {
   /** 畳んでいるフォルダ(このウィンドウの間だけ)。 */
   protected readonly collapsed = signal<ReadonlySet<string>>(new Set());
 
-  /** 一覧の並び(機能設計 §12.17.4): フォルダに入れない計測を先に、その後にフォルダを名前の順。 */
+  /** 一覧の並び(機能設計 §12.18.4): フォルダに入れない計測を先に、その後にフォルダを名前の順。 */
   protected readonly groups = computed<Group[]>(() => {
     const d = this.digits();
     this.i18n.language();
