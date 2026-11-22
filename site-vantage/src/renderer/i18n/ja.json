@@ -2836,7 +2836,13 @@
       "down": "下へ",
       "remove": "削除",
       "open": "開く",
-      "unlink": "外す"
+      "unlink": "外す",
+      "attributes": "属性編集…"
+    },
+    "op": {
+      "show": "表示",
+      "jump": "ジャンプ",
+      "restore": "再現"
     },
     "kind": {
       "poi": "POI",

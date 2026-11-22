@@ -34,13 +34,16 @@ describe('プロジェクトエクスプローラーの区画', () => {
     for (const id of ['project-explorer', 'project-add', 'project-select', 'project-menu', 'project-intake', 'project-intake-path', 'project-pick', 'project-intake-clear', 'project-intaken', 'project-intake-undo', 'project-already', 'project-row', 'project-toggle', 'project-broken', 'project-row-menu', 'project-name-dialog', 'project-name-input', 'project-name-ok']) {
       expect(explorer.includes(`"${id}"`) || explorer.includes(`'${id}'`)).toBe(true);
     }
-    for (const cmd of ['addFolder', 'addItems', 'addView', 'setIntake', 'rename', 'up', 'down', 'remove', 'open', 'unlink']) expect(explorer).toContain(`data-testid="project-cmd-${cmd}"`);
+    // メニューの項目は並び(project-row-ops.ts)を @for で描き、テスト ID は project-cmd-<ID>(詳細設計 §63.7.3)。
+    expect(explorer).toContain(`[attr.data-testid]="'project-cmd-' + e.id"`);
+    const ops = read('services/project-row-ops.ts');
+    for (const cmd of ['addFolder', 'addItems', 'addView', 'setIntake', 'rename', 'up', 'down', 'remove', 'open', 'unlink', 'attributes', 'edit']) expect(ops).toContain(`  ${cmd}: { labelKey:`);
     for (const id of ['project-add-dialog', 'project-add-filter', 'project-add-unassigned', 'project-add-row', 'project-add-check', 'project-add-site', 'project-add-ok', 'project-add-cancel']) expect(dialog).toContain(`data-testid="${id}"`);
     expect(dialog).toContain(`'project-add-tab-' + k`);
     const ja = dict('ja');
     const en = dict('en');
     const keys = new Set<string>();
-    for (const src of [explorer, dialog, read('services/project.service.ts')]) for (const m of src.matchAll(/'((?:project|notice|leftToolbar)\.[A-Za-z.]+[A-Za-z])'/g)) keys.add(m[1]!);
+    for (const src of [explorer, dialog, read('services/project.service.ts'), ops]) for (const m of src.matchAll(/'((?:project|notice|leftToolbar)\.[A-Za-z.]+[A-Za-z])'/g)) keys.add(m[1]!);
     for (const kind of ['poi', 'model3d', 'hideVolume', 'viewpoint', 'measure', 'volume', 'related']) keys.add(`project.kind.${kind}`);
     for (const cmd of ['addFolder', 'addItems', 'addView', 'setIntake', 'rename', 'up', 'down', 'remove', 'open', 'unlink']) keys.add(`project.cmd.${cmd}`);
     for (const k of ['projectSaveFailed', 'projectLoadFailed', 'projectSiteUnavailable', 'projectRelatedMissing']) keys.add(`notice.${k}`);
