@@ -618,6 +618,25 @@
       "cursor": "Position {t} · Height {z}",
       "axisT": "Position on line (m, horizontal from A)",
       "axisZ": "Z (m)"
+    },
+    "export": {
+      "button": "Export",
+      "hint": "Export the shown measurements to CSV, DXF or PDF",
+      "none": "No measurements are shown",
+      "busy": "Exporting…",
+      "csv": "CSV",
+      "dxf": "DXF",
+      "pdf": "PDF",
+      "done": "Exported: {file}",
+      "failed": "Could not export",
+      "pdfTitle": "Measurements — {site}",
+      "pdfSubtitle": "{date} · {count} items · coordinates are site coordinates (m)",
+      "column": {
+        "name": "Name",
+        "kind": "Type",
+        "value": "Value",
+        "points": "Points (X, Y, Z)"
+      }
     }
   },
   "pois": {

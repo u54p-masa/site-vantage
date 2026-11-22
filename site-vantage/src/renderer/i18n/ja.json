@@ -618,6 +618,25 @@
       "cursor": "位置 {t}・高さ {z}",
       "axisT": "線上の位置(m。A からの水平距離)",
       "axisZ": "Z (m)"
+    },
+    "export": {
+      "button": "書き出し",
+      "hint": "表示している計測を CSV・DXF・PDF に書き出す",
+      "none": "表示している計測がありません",
+      "busy": "書き出し中…",
+      "csv": "CSV",
+      "dxf": "DXF",
+      "pdf": "PDF",
+      "done": "書き出しました: {file}",
+      "failed": "書き出せませんでした",
+      "pdfTitle": "計測 — {site}",
+      "pdfSubtitle": "{date}・{count} 件・座標はサイト座標(m)",
+      "column": {
+        "name": "名前",
+        "kind": "種類",
+        "value": "値",
+        "points": "点(X, Y, Z)"
+      }
     }
   },
   "pois": {

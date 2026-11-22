@@ -19,7 +19,7 @@ flow:
 方針(2026-11-15 ユーザー決定): 計測は **IVION がサポートするものをすべてサポートし、操作は IVION とほぼ同じにする**。IVION に無い site-vantage 独自の種類(角度・方位角・断面・3 点の円)は**残して IVION の種類の後ろに並べる**(キーは割り当てない)。パノラマ表示・2D マップでの計測、書き出し(CSV・DXF・PDF)、ヤード・ポンド法も範囲に入れる。IVION の文書に書かれていない細部(スナップ・直交の表示・水平/鉛直の射影・円の値)は、**設計の前に実機の IVION(mmview2 の試験環境)で操作して確かめる**。
 
 - IVION は単位をアカウントの「言語と単位系」で決め、計測の道具の中では変えない。メートル法は m で小数 3 桁(11.2.0)。オフラインの site-vantage はアカウントの設定を引けないので、site-vantage の設定に単位系を置く。
-- site-vantage の今: m・m²・° に固定で、桁だけ設定で選べる。ヤード・ポンド法の表記(ft・in・ft²)と桁は IVION で確かめてそろえる。書き出し([20261115-site-vantage-measure-export](20261115-site-vantage-measure-export.md))の単位との関係も決める。
+- site-vantage の今: m・m²・° に固定で、桁だけ設定で選べる。ヤード・ポンド法の表記(ft・in・ft²)と桁は IVION で確かめてそろえる。書き出し([20261115-site-vantage-measure-export](../done/20261115-site-vantage-measure-export.md))の単位との関係も決める。
 
 文書: 要件 REQ-80〜87、機能設計 §12、詳細設計 `measure-format`、試験仕様、i18n。
 

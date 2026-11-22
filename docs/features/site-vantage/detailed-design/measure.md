@@ -30,6 +30,10 @@
 | `renderer/app/app-shell.ts`・`viewport.ts`・`confirm-dialog.ts`・`app.config.ts`・`i18n/*.json` | 節と帯の配置、SVG の層の要素と配線、削除の確認、`MeasureService` の提供、文言 |
 | `shared/test-probe.ts` | レンダラの口に計測を足す(§13.10) |
 | `vitest.config.ts` | カバレッジの除外に `measure-overlay.ts` を足す |
+| `shared/measure-export-api.ts` | 新規。書き出しの 2 つの口の形・上限・検証(§13.14.4) |
+| `renderer/view/measure-export.ts` | 新規。CSV・DXF のバイト列と PDF の表の行を作る純関数(§13.14.1〜§13.14.3) |
+| `renderer/services/measure-export.service.ts` | 新規。書き出しの流れと結果の 1 行の signal(§13.14.6) |
+| `main/measure-export.ts` | 新規。保存の画面・写し・PDF の HTML・書き込みと口の登録(§13.14.5)。`main.ts` が Electron の部品を渡す |
 
 単体試験しやすい分け方: 値・ピック・描画の列・状態機械・断面・保存の列の操作は DOM と three の無い純関数に置き、カメラは行列と位置の数値で受ける。`MeasureController` は `Pickable`・描画の書き手・フレームの口を差し替えて試す。DOM に触れるのは `measure-overlay.ts` と `app/` の部品だけである。
 
@@ -234,9 +238,71 @@
 | §12.9 | `measure-section.ts`・`measure-section-band.ts`・`measure-controller.ts` |
 | §12.10 | `shared/measure.ts`・`measure-store.ts`・`ipc.ts`・`bridge-api.ts`・`measure.service.ts` |
 | §12.11 | `measure-store.ts`・`measure.service.ts` |
+| §12.14 | `measure-export.ts`(renderer・main)・`measure-export.service.ts`・`measure-export-api.ts`・`measure-panel.ts`・`main.ts`・`preload.ts` |
 
 ### 13.13. 既知の制約
 
 - 丸め: `toFixed` は倍精度の値を丸めるので、桁のちょうど半分に見える値は切り上げにも切り捨てにもなる。
 - 断面の間引き: 50 万点を超えた断面は乱数で残す点を選ぶので、細い形(手すりなど)の点が図から抜けることがある。
 - 閉じたサイトの書き: 同じ計測の前の書きの応答を待って控えていた `measure:put` は、その間にサイトを替えると `aborted` になり保存されない。
+
+### 13.14. 書き出し
+
+上位は機能設計 §12.14。中身はレンダラの純関数で作り、メインは保存の画面・3D 表示の写し・PDF の印刷・書き込みだけを持つ。
+
+#### 13.14.1. 対象と名前
+
+- `exportTargets(list)`: `visible` が真の計測を一覧の順で返す。
+- `exportFileName(now, extension)`: `measurements_<YYYYMMDD>-<HHmmss>.<extension>`。年月日と時刻は `Date` の現地時刻の値で 0 埋めする。
+- `mainNumber(values)`: 主な値の数と単位。`distance` は `total`(`m`)、`height` は `|dz|`(`m`)、`angle`・`azimuth` は度(`deg`)、`area` は `area`(`m2`)、`circle` は `radius`(`m`)、`section` は `horizontal`(`m`)。`point` と、値を求められない形(値が null・`reason` を持つ)は null。
+- `valueText(m, digits, t)`: 一覧と同じ主な値の文字(`mainValue`)。理由を持てば `measure.reason.<理由>` の文言。
+
+#### 13.14.2. CSV と DXF
+
+- `measureCsv(list)`: 先頭に BOM(`EF BB BF`)、行は CRLF で区切り末尾にも CRLF。見出しは `CSV_HEADER`。計測ごとに点の数だけ行を出し、数は `formatNumber(値, 4)`(`CSV_DIGITS`。−0 は 0)。`csvField(value, text)` は、`text` が真で値が `=`・`+`・`-`・`@`・タブ・CR で始まれば `'` を前に付け、`"`・`,`・CR・LF を含めば `"` で囲んで `"` を二重にする。名前だけを `text` で通し、数とキーはそのまま書く。
+- `measureDxf(list, label)`: 組(グループコードを 3 桁の右寄せ、値)を CRLF で並べる。順は HEADER(`$ACADVER` = `AC1009`)、TABLES(LTYPE の `CONTINUOUS`、LAYER は `list` に現れる種類だけを現れた順に `dxfLayer(kind)`・色 `DXF_LAYER_COLORS`)、ENTITIES、`EOF`。座標は `formatNumber(値, 6)`(`DXF_DIGITS`)。
+- `dxfShapes(m, values)`: `point` は POINT、`distance`・`angle` は POLYLINE(`66`=1、`70`=8)と点ごとの VERTEX(`70`=32)と SEQEND、`area` は `70`=9 の閉じた POLYLINE、`circle` は中心が求まれば `circlePoints`(128 分割)の閉じた POLYLINE と中心の POINT、求まらなければ 3 点の開いた POLYLINE、`height`・`azimuth`・`section` は 1 点目から 2 点目への LINE。
+- 文字: 計測ごとに 1 点目へ TEXT(`40` = `DXF_TEXT_HEIGHT` 0.1、`1` = `dxfText(label(m))`)を置く。`label` は `dxfLabel`(名前 + 空白 + `valueText`)。`dxfText` は U+0020 未満と U+007F を空白、U+0080〜U+FFFF を `\U+` と 4 桁の大文字の 16 進、それより上を `?` にする。
+
+#### 13.14.3. PDF の表と HTML
+
+- `measurePdfRows(list, digits, t)`: 計測ごとに `[名前, measure.kind.<種類>, valueText, 点]`。点は `<1 から>: X, Y, Z` を長さの桁の `formatNumber` で作り、`\n` でつなぐ。
+- 題は `measure.export.pdfTitle`(`site`)、副題は `measure.export.pdfSubtitle`(`date` は `localStamp` の `YYYY-MM-DD HH:mm`、`count` は件数)、見出しは `measure.export.column.{name,kind,value,points}`。
+- `measurePdfHtml(request, image)`(メイン): 題・見出し・欄・言語を `escapeHtml`(`&`・`<`・`>`・`"`・`'`)で通し、欄の改行を `<br>` にする。CSP は `default-src 'none'; img-src data:; style-src 'unsafe-inline'`。`@page` は A4 縦・余白 12 mm、行は `break-inside: avoid`。`image` があれば JPEG を `data:` の URL で表の前に置き、幅は版面、高さは 120 mm まで。
+
+#### 13.14.4. I/F
+
+チャネルは `MEASURE_EXPORT_CHANNELS`。戻りは §3.3 の `Result`。検証に通らない引数は `invalidArgument`、書けない・PDF を作れないは `storage`。
+
+| チャネル | 引数 | 成功の値 | 検証 |
+|---|---|---|---|
+| `measure:export-file` | `{name, extension, bytes}` | 保存したファイルの名前か null | `name` は 1〜200 字で `/`・`\` を含まない。`extension` は `csv`・`dxf`。`bytes` は `Uint8Array` で 64 MiB 以下 |
+| `measure:export-pdf` | `{name, lang, title, subtitle, columns, rows, capture}` | 同上 | `name` は上と同じ。`lang` は BCP 47 の形(`ja`・`en-US` など)。`title`・`subtitle`・欄は 20,000 字以下の文字列。`columns` と各行は 4 つ、行は 1,000 まで。`capture` は null か、0 以上の整数の `x`・`y` と 1 以上の整数の `width`・`height`(各 16,384 以下) |
+
+#### 13.14.5. メインの処理
+
+`MeasureExportDeps` は `pickSave(defaultName, format)`・`write(path, bytes)`・`capture(rect)`・`renderPdf(html)` で、`main.ts` が Electron の部品を渡す。
+
+- 保存のパス: `pickSave` が null か空なら null を返して書かない。選んだパスの拡張子(大文字小文字を問わない)が形式と違えば `.<形式>` を足す(`withExtension`)。返すのはパスの最後の名前だけ。
+- `saveMeasurePdf`: `capture` が null でなければ先に写し(例外と null は図なし)、次に保存の画面、その後で `renderPdf(measurePdfHtml(...))`、書き込みの順にする。写しを先にするのは、保存の画面を待つ間に視点や表示が変わっても、書き出しを選んだ時点の絵にするためである。
+- `main.ts` の `capture` は `win.webContents.capturePage(rect)` を JPEG(品質 85)にし、空の画像は null。`renderPdf` は `show: false`・`javascript: false`・`sandbox: true` の `BrowserWindow` に HTML を `data:text/html;base64` で読ませ、`printToPDF`(A4・背景あり・CSS の用紙の大きさを優先)の後に窓を破棄する。外への要求は §4.3 の遮断を通る(`data:` だけが読まれる)。
+- 保存の画面は `dialog.showSaveDialog(win, {defaultPath, filters: [<形式の大文字>]})`。
+
+#### 13.14.6. レンダラの流れ
+
+`MeasureExportService`(`app.config.ts` が提供)は `busy`・`status` の signal を持つ。
+
+- `run(format)`: `busy` の間と対象が 0 件のときは何もしない。対象・桁・時刻を取り、`busy` を真にして `status` を消す。CSV・DXF は `measureExportFile`、PDF は `measureExportPdf`(写す範囲は `captureRect()`)を呼ぶ。`ok` で値が名前なら `{kind: 'done', file}`、null なら `status` を出さず、失敗と例外は `{kind: 'failed'}`。`busy` は必ず偽に戻す。
+- `captureRect()`: `view-canvas` の `getBoundingClientRect()` を整数の px にそろえ(左上は 0 以上に寄せる)、幅か高さが 1 未満なら null。
+- `reset()`: `MeasureService.stops`(サイトの切り替え・閉じる)が変わるたびに呼び、`status` を消す。
+- 計測の節(`measure-panel.ts`): 「書き出し」(`measure-export`)は表示を入れた計測が無いか `busy` の間は押せず、`title` は `measure.export.none` か `measure.export.hint`。押すと `measure-export-menu`(`role="menu"`、項目は `measure-export-{csv,dxf,pdf}`)を開閉する。項目を押す・メニューの中で Escape・節の書き出しの行の外での `pointerdown` で閉じる。結果は `measure-export-status` に `measure.export.done`(`file`)か `measure.export.failed` で出す。
+
+#### 13.14.7. 定数
+
+| 名前 | 値 | 置き場 |
+|---|---|---|
+| `CSV_DIGITS` | 4 | `renderer/view/measure-export.ts` |
+| `DXF_DIGITS` | 6 | 同上 |
+| `DXF_TEXT_HEIGHT` | 0.1 m | 同上 |
+| `DXF_LAYER_COLORS` | point 7・distance 30・height 3・angle 5・area 4・circle 6・azimuth 2・section 1 | 同上 |
+| `MEASURE_EXPORT_LIMITS` | 名前 200 字・バイト列 64 MiB・行 1,000・列 4・欄 20,000 字・範囲の辺 16,384 | `shared/measure-export-api.ts` |

@@ -12,6 +12,7 @@ import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS, isModel3dCha
 import { PLATE_CHANNELS as P, PLATE_EVENTS, type PlateBridge, isPlateChanged } from '../shared/plate-api.ts';
 import { VIEWER_CHANNELS as V } from '../shared/viewer-api.ts';
 import { POI_CHANNELS as PT } from '../shared/poi-api.ts';
+import { MEASURE_EXPORT_CHANNELS as ME } from '../shared/measure-export-api.ts';
 import { PROJECT_CHANNELS as PJ } from '../shared/project-api.ts';
 
 /** 形を確かめて渡し、event(sender を含む)を渡さない購読。戻りの関数で解除する。 */
@@ -58,6 +59,8 @@ const bridge: SiteVantageBridge = {
   measureList: (handle) => ipcRenderer.invoke(CHANNELS.measureList, handle),
   measurePut: (handle, measurement) => ipcRenderer.invoke(CHANNELS.measurePut, handle, measurement),
   measureRemove: (handle, id) => ipcRenderer.invoke(CHANNELS.measureRemove, handle, id),
+  measureExportFile: (request) => ipcRenderer.invoke(ME.saveFile, request),
+  measureExportPdf: (request) => ipcRenderer.invoke(ME.savePdf, request),
   poisList: (handle) => ipcRenderer.invoke(CHANNELS.poisList, handle),
   poiIcon: (handle, iconId) => ipcRenderer.invoke(CHANNELS.poiIcon, handle, iconId),
   poisCreate: (handle, creates) => ipcRenderer.invoke(PT.create, handle, creates),

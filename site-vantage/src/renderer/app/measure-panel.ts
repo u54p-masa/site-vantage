@@ -1,6 +1,8 @@
 // 右パネルの「計測」の節(機能設計 §12.4)。種類のボタン・案内・一覧・詳細・桁。
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
 import { MEASURE_DIGITS_LIMITS, MEASURE_KINDS, type MeasureDigits, type MeasureKind, type Measurement } from '../../shared/measure.ts';
+import { MEASURE_EXPORT_FORMATS, type MeasureExportFormat } from '../../shared/measure-export-api.ts';
+import { MeasureExportService } from '../services/measure-export.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MeasureService } from '../services/measure.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
@@ -32,6 +34,7 @@ interface DetailRow {
 @Component({
   selector: 'sv-measure-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:pointerdown)': 'onDocumentPointer($event)' },
   template: `
     <div class="panel-head">{{ i18n.t('measure.title') }}</div>
     @if (!measure.open()) {
@@ -58,6 +61,32 @@ interface DetailRow {
         @if (measure.tool(); as k) {
           <p class="guide" data-testid="measure-guide">{{ i18n.t('measure.guide.' + k) }}</p>
         }
+        <div class="export">
+          <button
+            type="button"
+            class="btn btn-sm"
+            data-testid="measure-export"
+            aria-haspopup="menu"
+            [attr.aria-expanded]="exportMenu()"
+            [disabled]="!canExport() || exporter.busy()"
+            [title]="canExport() ? i18n.t('measure.export.hint') : i18n.t('measure.export.none')"
+            (click)="exportMenu.set(!exportMenu())"
+          >
+            {{ exporter.busy() ? i18n.t('measure.export.busy') : i18n.t('measure.export.button') }} ▾
+          </button>
+          @if (exportMenu()) {
+            <div class="export-menu" role="menu" data-testid="measure-export-menu" (keydown.escape)="exportMenu.set(false)">
+              @for (f of formats; track f) {
+                <button type="button" role="menuitem" [attr.data-testid]="'measure-export-' + f" (click)="runExport(f)">{{ i18n.t('measure.export.' + f) }}</button>
+              }
+            </div>
+          }
+          @if (exporter.status(); as st) {
+            <span class="export-status" [class.error]="st.kind === 'failed'" data-testid="measure-export-status">
+              {{ st.kind === 'done' ? i18n.t('measure.export.done', { file: st.file }) : i18n.t('measure.export.failed') }}
+            </span>
+          }
+        </div>
         <ul class="list" data-testid="measure-list">
           @for (r of rows(); track r.m.id) {
             <li class="row" [class.selected]="r.m.id === measure.selectedId()" data-testid="measure-row" (click)="measure.select(r.m.id)">
@@ -125,6 +154,12 @@ interface DetailRow {
     .kind:disabled { opacity: 0.45; cursor: default; }
     .kind svg, .row-icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
     .guide { margin: 6px 0 0; color: var(--muted); }
+    .export { position: relative; display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+    .export-menu { position: absolute; top: 100%; left: 0; z-index: 5; display: flex; flex-direction: column; min-width: 96px; margin-top: 2px; padding: 2px 0; background: var(--panel-bg); border: 1px solid var(--control-border); border-radius: 4px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
+    .export-menu button { padding: 4px 10px; font-size: 12px; text-align: left; color: var(--app-fg); background: none; border: 0; cursor: pointer; }
+    .export-menu button:hover, .export-menu button:focus-visible { background: var(--hover-bg); }
+    .export-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+    .export-status.error { color: var(--state-danger-text); }
     .list { margin: 8px 0 0; padding: 0; list-style: none; }
     .row { display: flex; align-items: center; gap: 6px; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
     .row:hover { background: var(--hover-bg); }
@@ -158,6 +193,12 @@ export class MeasurePanel {
     area: range(MEASURE_DIGITS_LIMITS.area),
     angle: range(MEASURE_DIGITS_LIMITS.angle),
   };
+  protected readonly exporter = inject(MeasureExportService);
+  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly formats = MEASURE_EXPORT_FORMATS;
+  protected readonly exportMenu = signal(false);
+  /** 表示を入れている計測がある(書き出しの対象。機能設計 §12.14.1)。 */
+  protected readonly canExport = computed(() => this.measure.measurements().some((m) => m.visible));
   protected readonly formatLength = formatLength;
   protected readonly formatArea = formatArea;
   protected readonly formatAngle = formatAngle;
@@ -177,6 +218,16 @@ export class MeasurePanel {
     this.i18n.language();
     return m === null ? [] : detailRows(m, this.digits(), (key, params) => this.i18n.t(key, params));
   });
+
+  protected runExport(format: MeasureExportFormat): void {
+    this.exportMenu.set(false);
+    void this.exporter.run(format);
+  }
+
+  /** 外の押下でメニューを閉じる。 */
+  protected onDocumentPointer(e: Event): void {
+    if (this.exportMenu() && !this.#host.nativeElement.querySelector('.export')?.contains(e.target as Node)) this.exportMenu.set(false);
+  }
 
   protected onVisible(id: string, e: Event): void {
     this.measure.setVisible(id, (e.target as HTMLInputElement).checked);

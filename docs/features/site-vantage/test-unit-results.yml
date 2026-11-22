@@ -64,14 +64,14 @@ results:
   UT-172: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-173: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-174: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
-  UT-175: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 1 件すべて pass。全件の vitest でも pass。"}
+  UT-175: {status: pass, date: '2026-11-22', note: "vitest(bridge-api.test.ts)で pass。SiteVantageBridge の extends に MeasureExportBridge を足し、書き出しの口に URL・パスの引数が無いことも見る形に直した(20261115-site-vantage-measure-export の回)"}
   UT-176: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-177: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 5 件すべて pass。全件の vitest でも pass。"}
   UT-178: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-179: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-180: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-181: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
-  UT-182: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 公開する口に projectGet・projectPut・projectPeek を足した。"}
+  UT-182: {status: pass, date: '2026-11-22', note: "vitest(preload.test.ts)で pass。公開する口に measureExportFile・measureExportPdf を足した期待で(20261115-site-vantage-measure-export の回)"}
   UT-183: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-184: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-185: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
@@ -1989,3 +1989,14 @@ results:
   UT-8696: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-point-display.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
   UT-8697: {status: pass, date: '2026-11-22', note: "vitest(test-probe.test.ts と hide-volume-point-display.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
   UT-6856: {status: pass, date: '2026-11-22', note: "vitest(hide-volume.test.ts)で pass(高さ 65・hideP の期待で。20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
+  UT-8698: {status: pass, date: '2026-11-22', note: "vitest(measure-export.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8700: {status: pass, date: '2026-11-22', note: "vitest(renderer/view/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8701: {status: pass, date: '2026-11-22', note: "vitest(renderer/view/measure-export.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8702: {status: pass, date: '2026-11-22', note: "vitest(renderer/view/measure-export.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8704: {status: pass, date: '2026-11-22', note: "vitest(renderer/view/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8705: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8706: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8707: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8708: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8709: {status: pass, date: '2026-11-22', note: "vitest(measure-export.service.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8710: {status: pass, date: '2026-11-22', note: "vitest(preload.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
