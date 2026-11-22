@@ -676,6 +676,8 @@ export class Viewport implements OnDestroy {
       if (c === null || cam === null) return;
       c.navigator.flyTo({ ...cam, position: [x, y, z ?? cam.position[2]] });
     },
+    // 地図のクリックで計測の点を置く(詳細設計 §13.17.3)。
+    measureClick: (point, x, y, time, onFirst) => this.controller()?.measure?.placeAt(point, x, y, time, onFirst),
   };
   /** パノラマの切り替えの題(使えない理由)。 */
   protected readonly panoTitle = computed(() => {
@@ -1236,6 +1238,7 @@ export class Viewport implements OnDestroy {
           labelClick: (id) => this.projects.pickClick('measure', id),
           confirmRemove: (id) => measure.requestRemove(id),
           tool: (kind) => measure.toolChanged(kind),
+          placing: (m) => measure.placingChanged(m),
           section: (state) => measure.sectionChanged(state),
           // カーソルは SiteViewController がクロップ・計測・POI の順にまとめて当てる。
           cursor: () => undefined,

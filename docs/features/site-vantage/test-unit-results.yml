@@ -2105,3 +2105,13 @@ results:
   UT-8884: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-8885: {status: pass, date: '2026-11-22', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-8886: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  UT-9061: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
+  UT-9062: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
+  UT-9063: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
+  UT-9064: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
+  UT-9065: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
+  UT-9066: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
+  UT-9067: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
+  UT-9068: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
+  UT-9069: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
+  UT-9070: {status: pass, date: '2026-11-22', note: "vitest(map-measure-sources.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}

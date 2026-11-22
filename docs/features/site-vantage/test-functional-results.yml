@@ -10,11 +10,11 @@ meta:
   last_run:
     date: '2026-11-22'
     by: "機能試験実行者(Claude Opus 5.5)"
-    task: "../../tasks/done/20261115-site-vantage-measure-ivion-tools.md"
-    environment: "計測の種類とキー操作の新設 6 件(FT-4935〜FT-4940)と、種類のキー・Escape を改めた spec の再実施 8 件(FT-4855〜FT-4858・FT-4905〜FT-4908)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test(measure-ivion-tools・measure-pano・measure-export・measure・project-explorer の各 spec。measure-ivion-tools は最後の作り直しの後にもう一度流した)。ローカルの devcontainer の worktree・偽 IVION(計測の棟・地図棟の半分の点群)"
-    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は口の値と拡大鏡の画素)"
-    summary: {pass: 14, fail: 0, blocked: 0}   # 今回の範囲の 14 件(新設 6・再実施 8)
-    not_executed: "対象外: 今回の 14 件以外のすべて(全件の回帰は行わない方針)。見本 measure.spec.ts と project-explorer.spec.ts の「作る・取り込み先・開く」は spec を改めたので流して pass(ID 無し・結果は書かない)。同じ回の project-explorer.spec.ts の FT-4505(スペースクリアの立体を見る視点の判定 HW)は計測に触れないケースで fail したが、このタスクの範囲外として結果を書き換えていない。blocked は無し。"
+    task: "../../tasks/done/20261115-site-vantage-measure-on-2d-map.md"
+    environment: "2D フロアマップでの計測の新設 3 件(FT-4975〜FT-4977)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/measure-map.spec.ts(spec を直した後にもう一度流した)。地図の回帰として hide-volume-map.spec.ts(FT-4895〜FT-4897)と map-poi.spec.ts(見本)も流した。ローカルの devcontainer の worktree・偽 IVION(地図棟)"
+    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は口の値と地図の canvas の画素)"
+    summary: {pass: 3, fail: 0, blocked: 0}   # 今回の範囲の新設 3 件
+    not_executed: "対象外: 今回の 3 件以外のすべて(全件の回帰は行わない方針)。地図の回帰として流した hide-volume-map.spec.ts の FT-4895〜FT-4897 と map-poi.spec.ts の見本は pass(結果のエントリは書き換えていない)。パノラマの表示での地図の点の置きは流していない。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -560,3 +560,6 @@ results:
   FT-4915: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass(ドールハウス棟・鳥瞰)。緑の壁の q (50, 63.85, 1.65) を右クリックの「スペースクリアを追加」で origin が q・向き [90, 0, 90]・局所 B・mode shape、boxCenter (50.5, 63.85, 1.65)(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   FT-4916: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass(ドールハウス棟)。赤の壁の q1 (62, 63.85, 1.65) を「追加」の後に左クリックで向き [90, 0, −90]・boxCenter (61.5, 63.85, 1.65)。床 (55.9, 63.9, 0) は向き [0, 0, 0]・boxCenter が q2 + (0, 0, 0.5)(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   FT-4917: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass。置く前・置いた後の hide-volume-guide が機能設計 §62.4.2 の 2 文と一致(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  FT-4975: {status: pass, date: '2026-11-22', note: "e2e/measure-map.spec.ts で pass(地図棟)。地図の (52, 62)→(57, 62) の 2 クリックで距離(自由)、点の z は 0、長さ 5.000 m、地図に印 2 つとラベル「5.000 m」、3D 表示にもラベル。置いている途中の候補の輪の画素は (251, 192, 45)、カーソルは crosshair(20261115-site-vantage-measure-on-2d-map の回)"}
+  FT-4976: {status: pass, date: '2026-11-22', note: "e2e/measure-map.spec.ts で pass。Backspace で 3 点 → 2 点、始点のクリックで多角形(横)3 点(z はどれも 0)・面積 8.000 m²。2 つ目の 1 点の後の Escape で idle、地図は 1 つ目だけを描く(20261115-site-vantage-measure-on-2d-map の回)"}
+  FT-4977: {status: pass, date: '2026-11-22', note: "e2e/measure-map.spec.ts で pass。道具を選んだまま印 2 のクリックで撮影位置へ動き点は置かれず、距離(縦)では placeable が偽で地図のクリックで視点が (59, 66.5) へ移る。道具を外してラベルのクリックで 1 つ目を選べ、2F では ids が空(20261115-site-vantage-measure-on-2d-map の回)"}

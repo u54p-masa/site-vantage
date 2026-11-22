@@ -1,7 +1,8 @@
 // フロアマップ(詳細設計 §21.4.7・§21.4.11、機能設計 §20.2・§20.5)。中央パネルの 3D 表示の下に分けた区画。見出しの行(題・階の選び・高さの帯の凡例・閉じる / 開く)と、
 // 区画の残り全部の canvas を持つ。canvas の大きさは区画の大きさ(ResizeObserver)で決め、変わると描き直して収め直す。
 // 描く順: 地(テーマの面の色)→ その階のカラーの地図のタイル(無ければグリッドマップの墨)→ クロップの箱の線と塗り(クロップ中。§9.11)→ パノラマの印(mmview2 の高さ別表示の輪。間引く)→ その階の POI の印(表示の木で入れたもの。間引かない。§41)
-// → 選んだ POI の印(地図に POI を描いていないときだけ)→ 視点の扇と印 → クロップの箱の取っ手 → 作成・編集中のスペースクリア(§62.27)。POI の印の当たりはパノラマの印より先に見る(クリックで選び、ダブルクリックで見えるパノラマへ移る)。
+// → 選んだ POI の印(地図に POI を描いていないときだけ)→ 視点の扇と印 → 計測(§13.17)→ クロップの箱の取っ手 → 作成・編集中のスペースクリア(§62.27)。
+// 計測の道具を地図で置ける種類にしている間、印の外のクリックは計測の点を置き(パノラマの印のクリックは移動のまま。POI の印は当たりにしない)、道具を選んでいない間は計測のラベルのクリックで計測を選ぶ。POI の印の当たりはパノラマの印より先に見る(クリックで選び、ダブルクリックで見えるパノラマへ移る)。
 // 形状編集のモードのスペースクリアは、取っ手・ハンドル・内側の押下をクロップの箱と地図のパンとクリックより先に受け、形を変形・移動・回転する(式は view/map-hide-volume.ts、届け方は HideVolumeService)。
 // クロップ中は箱の取っ手と内側の押下を地図のパンとクリックより先に受け、箱を変形・回転・平行移動する(式は view/map-crop.ts、届け方は CropService。詳細設計 §10.12)。
 // 座標の換算は平面図と同じ PlanView に地図の回転(FloorMapService.rotation。画面の中心のまわり)を足したもの(式は view/floor-map-geom.ts。詳細設計 §21.4.6)。
@@ -10,12 +11,15 @@
 // DOM と canvas の配線なので単体試験のカバレッジに数えない(式は view/floor-map-geom.ts・floor-map-tiles.ts・map-marker.ts)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild, type OnDestroy } from '@angular/core';
 import type { AffineMatrix12, FloorView } from '../../shared/bridge-api.ts';
+import type { MeasurePoint } from '../../shared/measure.ts';
 import type { CropBox } from '../../shared/crop.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
 import { CropService } from '../services/crop.service.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { type FloorMapDrawn, FloorMapService } from '../services/floor-map.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
+import { MeasureService } from '../services/measure.service.ts';
+import { SettingsService } from '../services/settings.service.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
 import { PoiService } from '../services/poi.service.ts';
 import { ProjectService } from '../services/project.service.ts';
@@ -29,7 +33,10 @@ import { MAP_CROP_DOT_PX, MAP_CROP_FILL_OPACITY, MAP_CROP_LINE_PX, MAP_CROP_ROTA
 import { MAP_ROTATE_ANIM_MS, applyAffine, arrowCssDeg, clampMarker, composeAffine, datasetFloors, fanOf, fanScreenAngles, fitMapRect, floorIndexOf, hitPano, mapFitRect, mapPixelToSite, panMap, rotateMapDrag, rotationTween, screenToSite, siteToScreenAffine, zoomMap } from '../view/floor-map-geom.ts';
 import { levelForScale } from '../view/floor-map-raster.ts';
 import { chooseTileLevel, tileDrawPlan, tilePlacement, tiledBounds, tiledMapForFloor, visibleTiles } from '../view/floor-map-tiles.ts';
-import { HEIGHT_COLORS, type HeightBand, bandOf } from '../view/height-band.ts';
+import { HEIGHT_COLORS, type HeightBand, bandOf, floorZOf } from '../view/height-band.ts';
+import { type MapMeasureLabelRect, drawMapMeasure, hitMapMeasureLabel, mapMeasureCamera, mapMeasures, mapPoint, mapPointHeight, onFirstMarker, placeableOnMap } from '../view/map-measure.ts';
+import { drawList } from '../view/measure-draw.ts';
+import { createLabelFormatter } from '../view/measure-format.ts';
 import { MAP_POI_PX, type MapPoiPlaced, floorPois, hitMapPoi, layoutMapPois } from '../view/map-poi.ts';
 import { MAP_MARKER_HOVER_OPACITY, MAP_MARKER_MIN_PX, MAP_MARKER_OPACITY, MARKER_THIN_RATIO, drawRing, mapMarkerRadius, thinMarkers } from '../view/map-marker.ts';
 import { nearestPano, PANO_EYE_HEIGHT_M } from '../view/pano-look.ts';
@@ -43,6 +50,8 @@ export interface FloorMapHost {
   aspect(): number;
   /** 点群の表示の視点を (x, y, z) へ移す(z が null なら今の高さ。向きは保つ)。 */
   flyTo(x: number, y: number, z: number | null): void;
+  /** 計測の点を置く(地図で決めた点、地図の canvas の px、時刻、始点の印の上か。詳細設計 §13.17.3)。 */
+  measureClick(point: MeasurePoint, x: number, y: number, time: number, onFirst: boolean): void;
 }
 
 /** 地図の POI の名札(Viewport の .poi-label と同じ見た目)。 */
@@ -324,6 +333,9 @@ export class FloorMap implements OnDestroy {
   readonly #crop = inject(CropService);
   /** 作成・編集中のスペースクリアの表示と操作(機能設計 §62.7)。 */
   readonly #hide = inject(HideVolumeService);
+  /** 計測の表示と地図での置き(機能設計 §12.17)。 */
+  readonly #measure = inject(MeasureService);
+  readonly #settings = inject(SettingsService);
   readonly host = input<FloorMapHost | null>(null);
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly body = viewChild<ElementRef<HTMLElement>>('body');
@@ -355,6 +367,15 @@ export class FloorMap implements OnDestroy {
   readonly #hideGripHover = signal(false);
   /** canvas のカーソル(空なら既定)。 */
   protected readonly cursor = signal('');
+  /** 地図で計測の点を置ける間のカーソルの位置(候補を描く。§13.17.4)。 */
+  readonly #measureHover = signal<readonly [number, number] | null>(null, { equal: (a, b) => a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1]) });
+  /** 最後に描いた計測のラベルの矩形(当たりに使う)。 */
+  #measureLabels: readonly MapMeasureLabelRect[] = [];
+  /** 選んでいる計測の種類を地図で置けるか(§12.17.2)。 */
+  readonly #measurePlaceable = computed(() => {
+    const kind = this.#measure.tool();
+    return kind !== null && placeableOnMap(kind);
+  });
   /** 地図を回すドラッグ。 */
   #rotateDrag: RotateDrag | null = null;
   /** 北・サイト座標の +y へ戻す動き(requestAnimationFrame の番号)。 */
@@ -374,7 +395,7 @@ export class FloorMap implements OnDestroy {
     this.#cancelRotate();
   };
   /** 描いたもの(試験の口)。 */
-  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null, crop: null, hide: null };
+  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null, crop: null, hide: null, measure: { ids: [], markers: [], labels: [], candidate: null, placeable: false } };
 
   /** データセット → 置く階(パノラマの最も多い階。パノラマの無いデータセットは無い)。 */
   readonly #datasetFloors = computed(() => datasetFloors(this.#pano.panos(), this.map.floors()));
@@ -461,6 +482,12 @@ export class FloorMap implements OnDestroy {
       this.#hide.session();
       this.#hide.mapDrag();
       this.#hideGripHover();
+      this.#measure.measurements();
+      this.#measure.selectedId();
+      this.#measure.placing();
+      this.#measurePlaceable();
+      this.#measureHover();
+      this.#settings.settings();
       this.i18n.language();
       untracked(() => this.#draw(canvas));
     });
@@ -511,11 +538,12 @@ export class FloorMap implements OnDestroy {
   #draw(canvas: HTMLCanvasElement | null): void {
     const view = this.#view();
     const [w, h] = this.size();
-    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHover: null, crop: null, hide: null });
+    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHover: null, crop: null, hide: null, measure: { ids: [], markers: [], labels: [], candidate: null, placeable: this.#measurePlaceable() } });
     if (canvas === null) {
       this.drawn = empty();
       this.#cropLayout = null;
       this.#hideLayout = null;
+      this.#measureLabels = [];
       this.poiLabels.set([]);
       return;
     }
@@ -534,6 +562,7 @@ export class FloorMap implements OnDestroy {
       this.drawn = empty();
       this.#cropLayout = null;
       this.#hideLayout = null;
+      this.#measureLabels = [];
       this.poiLabels.set([]);
       return;
     }
@@ -686,6 +715,8 @@ export class FloorMap implements OnDestroy {
       ctx.setLineDash([]);
       drawRing(ctx, x, y, VIEW_MARK_PX, '#ffffff', 1);
     }
+    // 計測(機能設計 §12.17.1): 3D 表示と同じ描画の列を、地図の換算のカメラで上から見た形に描く。クロップの箱の取っ手とスペースクリアの下。
+    const measure = this.#drawMeasure(ctx, toScreen, w, h);
     // クロップの箱の取っ手は最も上に描く(当たりも最も先に見る)。
     // 箱の編集を切っている間は矩形だけを残し、取っ手を描かない(詳細設計 §10.13.3)。
     const cropEdit = this.#crop.edit();
@@ -709,7 +740,40 @@ export class FloorMap implements OnDestroy {
             drag: this.#hide.mapDrag(),
           };
     const crop: FloorMapDrawn['crop'] = cropLayout === null ? null : { corners: cropLayout.corners.map(([x, y]) => [x, y] as const), handles: cropEdit ? cropLayout.handles.map((h) => ({ id: h.id, x: h.x, y: h.y })) : [], hover: cropHover };
-    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover, pois: drawnPois, poiHover: hovered === undefined ? null : hovered.id, crop, hide };
+    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover, pois: drawnPois, poiHover: hovered === undefined ? null : hovered.id, crop, hide, measure };
+  }
+
+  /** 計測を描き、ラベルの矩形を控えて試験の口の値を返す(詳細設計 §13.17.4)。候補は地図で置ける種類を選んでいてカーソルが地図の上にある間だけ。 */
+  #drawMeasure(ctx: CanvasRenderingContext2D, toScreen: ReturnType<typeof siteToScreenAffine>, w: number, h: number): FloorMapDrawn['measure'] {
+    const placing = this.#measure.placing();
+    const placeable = this.#measurePlaceable();
+    const list = mapMeasures(this.#measure.measurements(), this.map.floors(), this.map.shownFloor());
+    const hover = placeable ? this.#measureHover() : null;
+    const candidate = hover === null ? null : this.#measurePointAt(hover[0], hover[1]);
+    const labels = createLabelFormatter(this.#settings.settings().measureDigits, (key, params) => this.i18n.t(key, params));
+    const items = drawList({ measurements: list, selectedId: this.#measure.selectedId(), placing, candidate, camera: mapMeasureCamera(toScreen, w, h), labels });
+    const rects = drawMapMeasure(ctx, items);
+    this.#measureLabels = rects;
+    const ids = [...list.filter((m) => m.id !== placing?.id).map((m) => m.id), ...(placing === null ? [] : [placing.id])];
+    const markers: FloorMapDrawn['measure']['markers'][number][] = [];
+    let at: readonly [number, number] | null = null;
+    for (const it of items) {
+      if (it.type === 'marker' && it.index >= 0) markers.push({ id: it.id, index: it.index, x: it.x, y: it.y });
+      else if (it.type === 'candidate') at = [it.x, it.y];
+    }
+    return { ids, markers, labels: rects.map((r) => ({ id: r.id, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, text: r.text })), candidate: at, placeable };
+  }
+
+  /** canvas の px で置く計測の点(高さと面への寄せを含む。§12.17.2)。見え方が無い・面へ寄せられなければ null。 */
+  #measurePointAt(x: number, y: number): MeasurePoint | null {
+    const xy = this.#siteAt(x, y);
+    if (xy === null) return null;
+    const placing = this.#measure.placing();
+    const shown = this.map.shownFloor();
+    const floors = this.map.floors();
+    const near = placing === null || placing.points.length === 0 ? nearestPano(this.#floorPanos(), [xy[0], xy[1], 0]) : null;
+    const z = mapPointHeight(placing, near === null ? null : floorZOf(near, floors), shown === null ? null : (floors[shown] ?? null));
+    return mapPoint(placing, xy, z);
   }
 
   #local(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }): [number, number] {
@@ -816,8 +880,9 @@ export class FloorMap implements OnDestroy {
     if (d.moved) this.#hide.setShape(d.start);
   }
 
+  /** クロップの箱の取っ手のカーソル。取っ手の外は、地図で計測の点を置ける間は十字(§12.17.2)、ほかは既定。 */
   #setCropCursor(hit: MapCropHandle | null): void {
-    this.cursor.set(this.#cropDrag !== null ? 'grabbing' : hit === null ? '' : hit.kind === 'inside' ? 'move' : 'grab');
+    this.cursor.set(this.#cropDrag !== null ? 'grabbing' : hit === null ? (this.#measurePlaceable() ? 'crosshair' : '') : hit.kind === 'inside' ? 'move' : 'grab');
   }
 
   protected down(e: PointerEvent): void {
@@ -962,6 +1027,7 @@ export class FloorMap implements OnDestroy {
       const crop = this.#cropHit(x, y);
       this.#cropHover.set(crop === null || crop.kind === 'inside' ? null : mapCropHandleId(crop));
       this.#setCropCursor(crop);
+      this.#measureHover.set(this.#measurePlaceable() ? [x, y] : null);
       // POI の印の当たりをパノラマの印より先に見る(§41.4)。
       const poi = hitMapPoi(this.drawn.pois, x, y);
       this.#poiHover.set(poi);
@@ -978,6 +1044,7 @@ export class FloorMap implements OnDestroy {
 
   protected leave(): void {
     this.#hover.set(null);
+    this.#measureHover.set(null);
     this.#poiHover.set(null);
     if (this.#hideDrag === null) this.#hideGripHover.set(false);
     if (this.#cropDrag === null) {
@@ -989,6 +1056,11 @@ export class FloorMap implements OnDestroy {
   /** ダブルクリック: POI の印なら見えるパノラマへ移る(3D 表示の印と同じ PoiService.jump。§41.4)。 */
   protected double(e: MouseEvent): void {
     const [x, y] = this.#local(e);
+    // 地図で計測の点を置いている間のダブルクリックは計測を終える(2 回のクリックで状態機械が決める)だけにする(§12.17.2)。
+    if (this.#measurePlaceable()) {
+      e.preventDefault();
+      return;
+    }
     const id = hitMapPoi(this.drawn.pois, x, y);
     if (id === null) return;
     e.preventDefault();
@@ -1034,6 +1106,30 @@ export class FloorMap implements OnDestroy {
   }
 
   #click(x: number, y: number): void {
+    const inPano = this.#pano.kind() === 'pano';
+    // 地図で計測の点を置ける間: パノラマの印は今までどおり移り、印の外は計測の点を置く。POI の印は当たりにしない(機能設計 §12.17.2)。
+    if (this.#measurePlaceable()) {
+      const marker = this.#hit(x, y);
+      if (marker !== null) {
+        if (inPano) void this.#pano.open(marker);
+        else this.#pano.visit(marker);
+        return;
+      }
+      const point = this.#measurePointAt(x, y);
+      if (point === null) return;
+      const view = this.#view();
+      const [w, h] = this.size();
+      const toScreen = view === null ? null : siteToScreenAffine(view, w, h, this.map.rotation());
+      const first = toScreen !== null && onFirstMarker(this.#measure.placing(), (sx, sy) => applyAffine(toScreen, sx, sy), x, y);
+      this.host()?.measureClick(point, x, y, performance.now(), first);
+      return;
+    }
+    // 道具を選んでいない間は、計測のラベルで計測を選ぶ(POI・パノラマの印より先。画面から拾うモードなら取り込み先へ入れる。§12.17.3)。
+    const label = this.#measure.tool() === null ? hitMapMeasureLabel(this.#measureLabels, x, y) : null;
+    if (label !== null) {
+      if (!this.#projects.pickClick('measure', label)) this.#measure.select(label);
+      return;
+    }
     // POI の印は選ぶだけ(視点は動かさない。§41.4)。画面から拾うモードなら選ばずに取り込み先へ入れる(機能設計 §63.6.1)。
     const poi = hitMapPoi(this.drawn.pois, x, y);
     if (poi !== null) {
@@ -1041,7 +1137,6 @@ export class FloorMap implements OnDestroy {
       return;
     }
     const hit = this.#hit(x, y);
-    const inPano = this.#pano.kind() === 'pano';
     if (hit !== null) {
       // 点群の表示では点群のまま撮影位置へ動き、パノラマの表示ではそのパノラマへ移る(機能設計 §20.5.4・§20.3.7)。
       if (inPano) void this.#pano.open(hit);

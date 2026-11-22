@@ -47,6 +47,8 @@ export interface MeasureControllerEvents {
   cursor(cursor: string): void;
   /** ラベルのクリックの受け手(画面から拾うモード。詳細設計 §63.5.2)。真を返すと引き取り、計測を選ばない。 */
   labelClick?(id: string): boolean;
+  /** 置いている途中の計測が変わった(点のドラッグ中は動かしている写し。2D フロアマップが描く。詳細設計 §13.17.2)。 */
+  placing?(measurement: Measurement | null): void;
 }
 
 export interface MeasureControllerDeps {
@@ -147,10 +149,13 @@ export class MeasureController implements PointerClaim {
 
   #apply(event: ToolEvent): boolean {
     const before = this.#state;
+    const placingBefore = this.snapshot().placing;
     const r = step(before, event);
     this.#state = r.state;
     for (const c of r.commands) this.#command(c);
     if (before.kind !== r.state.kind || (before.mode === 'idle') !== (r.state.mode === 'idle')) this.#deps.events.tool(r.state.mode === 'idle' ? null : r.state.kind);
+    const placingAfter = this.snapshot().placing;
+    if (placingAfter !== placingBefore) this.#deps.events.placing?.(placingAfter);
     if (r.state.mode === 'idle' || r.state.mode === 'dragging') this.#setCandidate(null);
     this.#hoverDirty = true;
     this.#updateCursor();
@@ -329,6 +334,16 @@ export class MeasureController implements PointerClaim {
     const kind = s.kind;
     const fresh = armed && kind !== null ? { id: this.#deps.newId(), name: this.#deps.nameFor(kind) } : { id: '', name: '' };
     this.#apply({ type: 'click', x, y, time, hit, label, fresh, onFirst: armed && this.#onFirst(x, y) });
+  }
+
+  /**
+   * 2D フロアマップのクリックで点を置く(詳細設計 §13.17.2)。hit は地図で決めた点(高さを含む)、x・y は地図の canvas の px(ダブルクリックの判定にだけ使う)、
+   * onFirst は置いている計測の始点の印の上か。道具を選んでいない・点のドラッグ中は何もしない。面へ寄せるのは状態機械が行う。
+   */
+  placeAt(hit: MeasurePoint, x: number, y: number, time: number, onFirst: boolean): void {
+    const s = this.#state;
+    if ((s.mode !== 'armed' && s.mode !== 'placing') || s.kind === null) return;
+    this.#apply({ type: 'click', x, y, time, hit, label: null, fresh: { id: this.#deps.newId(), name: this.#deps.nameFor(s.kind) }, onFirst });
   }
 
   key(code: string): boolean {

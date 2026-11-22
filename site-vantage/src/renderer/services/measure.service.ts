@@ -50,6 +50,8 @@ export class MeasureService {
   readonly selected = computed(() => this.measurements().find((m) => m.id === this.selectedId()) ?? null);
   /** 選んでいる種類(null は道具を選んでいない)。 */
   readonly tool = signal<MeasureKind | null>(null);
+  /** 置いている途中の計測(コントローラの写し。2D フロアマップが描き、続けて置く。詳細設計 §13.17.3)。 */
+  readonly placing = signal<Measurement | null>(null);
   /** 件数の上限に達している。 */
   readonly full = computed(() => this.measurements().length >= MEASURE_LIMITS.perSite);
   /** 削除の確認待ちの計測。 */
@@ -83,6 +85,7 @@ export class MeasureService {
     this.selectedId.set(null);
     this.confirm.set(null);
     this.tool.set(null);
+    this.placing.set(null);
     this.closeSection();
     this.loaded.set(false);
     this.open.set(handle !== null);
@@ -109,6 +112,11 @@ export class MeasureService {
   /** 数字のキーで種類を選ぶ(機能設計 §12.16.2)。選んでいる種類でも外さない。上限に達している間とサイトを開いていない間は選ばない。 */
   selectTool(kind: MeasureKind): void {
     if (this.tool() !== kind && !this.full() && this.open()) this.tool.set(kind);
+  }
+
+  /** コントローラの置いている途中の計測が変わった。 */
+  placingChanged(m: Measurement | null): void {
+    this.placing.set(m);
   }
 
   /** コントローラが道具を変えた(止める事象を含む)。 */

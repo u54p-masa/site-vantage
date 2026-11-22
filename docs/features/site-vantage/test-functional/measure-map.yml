@@ -1,0 +1,67 @@
+# test-functional.yml の分割パーツ(2D フロアマップでの計測。FT-4975〜FT-4984 の帯。見本は site-vantage/e2e/measure-map.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
+# 手順 MM(準備): 接続先は偽(地図棟 pano-map-site.ts。カラーの地図・パノラマ 3 つ・階 1F / 2F・パノラマの床の位置は z = 0)。手順 L の後、F1 に手順 G、言語を日本語にし、地図棟を開いて落ち着くのを待つ。地図が描けて回転が 0 になるのを待ち、右パネルの計測の区画を出す。
+# 地図の位置は、サイト座標(部屋の座標 + MAP_SHIFT)の x・y を口 F の drawn.view と size で地図の canvas の px へ写して決める(回転 0)。クリックは次のクリックまで 400 ms を超えて空ける。種類のボタンを押して口 measure() の tool.kind がその種類になるのを待ってから置く。
+
+cases:
+  - id: FT-4975
+    title: 点群の表示で、地図に距離(自由)を 2 点のクリックで置くと、地図にも 3D 表示にも線とラベルが出て、点の高さはパノラマの床になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1175、REQ-1176"
+    design_ref: "機能設計 §12.17.1、機能設計 §12.17.2"
+    spec_file: site-vantage/e2e/measure-map.spec.ts
+    precondition: "接続先: 偽(地図棟)。手順 MM。"
+    steps:
+      - "measure-kind-distanceFree を押し、地図の部屋の (2, 2) の上へカーソルを動かす。口 F の drawn.measure と floor-map-canvas のカーソルを読む。"
+      - "(2, 2) をクリックし、口 measure() を読む。(7, 2) の上へカーソルを動かし、drawn.measure と、候補の輪の右端(候補の px の 7 px 右)の canvas の画素を読む。"
+      - "(7, 2) をクリックする。口 measure() と drawn.measure、中央パネルの measure-label の数を読む。地図を撮る。"
+    expected:
+      - "placeable が真で、候補がカーソルの px から 1 px 以内。カーソルは crosshair。"
+      - "tool は placing で点が 1 つ。drawn.measure は置いている途中の計測を描き、候補が (7, 2) の px から 1 px 以内、輪の画素は黄(#fbc02d)。"
+      - "距離(自由)が 1 件でき、点は (2, 2)・(7, 2) から地図の 2 px 以内で z はどちらも 0、長さは約 5 m。選ばれていて道具は armed。地図は点の印 2 つを 2 点の px に、ラベル 1 つを中点に「n.nnn m」で描き、3D 表示にもラベルがある。"
+    cleanup: "§2.6"
+
+  - id: FT-4976
+    title: 地図で多角形(横)を置き、Backspace で最後の点を取り消し、始点のクリックで閉じると高さのそろった 3 点の多角形になり、Escape で置いている途中をやめる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1176"
+    design_ref: "機能設計 §12.17.2、機能設計 §12.7"
+    spec_file: site-vantage/e2e/measure-map.spec.ts
+    precondition: "接続先: 偽(地図棟)。手順 MM。"
+    steps:
+      - "measure-kind-areaHorizontal を押し、地図の (2, 1)・(6, 1)・(2, 6) をクリックして Backspace を押す。口 measure() の tool を読む。"
+      - "(9, 5) をクリックし、drawn.measure を読む。始点 (2, 1) をクリックし、口 measure() を読む。"
+      - "(2, 6) をクリックして口と drawn.measure を読み、Escape を押して口と drawn.measure を読む。"
+    expected:
+      - "Backspace の前は 3 点、後は 2 点の placing。"
+      - "置いている途中の計測が地図に 1 つ描かれる。始点のクリックで多角形(横)が 1 件でき、点は (2, 1)・(6, 1)・(9, 5) から地図の 2 px 以内の 3 点で z がそろい、面積は 8 m² から 0.1 m² 以内。"
+      - "クリックで placing になり地図は計測 2 つを描く。Escape で idle になり、計測は 1 件のまま、地図は最初の多角形だけを描き placeable が偽。"
+    cleanup: "§2.6"
+
+  - id: FT-4977
+    title: 道具を選んでいる間も地図のパノラマの印のクリックでは移って点を置かず、縦の種類では地図のクリックが視点の移動のまま、道具を外すとラベルのクリックで計測を選べ、別の階では計測を描かない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1175、REQ-1176"
+    design_ref: "機能設計 §12.17.2、機能設計 §12.17.3、機能設計 §20.5.4"
+    spec_file: site-vantage/e2e/measure-map.spec.ts
+    precondition: "接続先: 偽(地図棟)。手順 MM。"
+    steps:
+      - "measure-kind-distanceFree で地図の (2, 1)→(5, 1) と (2, 6)→(5, 6) の 2 つの距離を置き、口 measure() を読む。"
+      - "地図のパノラマ 2 の印(drawn.panos)をクリックし、口 panoView() の position と口 measure() を読む。"
+      - "measure-kind-distanceVertical を押して drawn.measure の placeable を読み、地図の (9, 6.5) をクリックして position と口 measure() を読む。"
+      - "measure-kind-distanceVertical をもう一度押して道具を外し、1 つ目の距離のラベル(drawn.measure の labels)をクリックして selectedId を読む。"
+      - "floor-map-floor で 2F を選んで drawn.measure を読み、自動に戻す。"
+    expected:
+      - "計測が 2 件で、2 つ目が選ばれている。"
+      - "視点がパノラマ 2 の撮影位置へ水平に 0.05 m 以内まで動き、計測は 2 件のまま、道具は armed で置いている途中の点は無い。"
+      - "placeable が偽。視点が (9, 6.5) へ水平に 0.1 m 以内まで動き、計測は 2 件のまま、置いている途中の点は無い。"
+      - "1 つ目の距離が選ばれる。"
+      - "2F では drawn.measure の ids とラベルが空。自動に戻すと 2 つとも描く。"
+    cleanup: "§2.6"

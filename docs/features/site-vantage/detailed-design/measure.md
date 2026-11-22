@@ -17,6 +17,7 @@
 | `renderer/view/measure-overlay.ts` | 新規。描画の列を SVG とラベルの要素へ書くだけの DOM の層 |
 | `renderer/view/measure-tool.ts` | 新規。操作の状態機械の純関数(§13.9)と数字のキーの割り当て(§13.16.4) |
 | `renderer/view/measure-plane.ts` | 新規。横・縦の種類の点の寄せ方、長方形の 4 隅、円形の面の純関数(§13.16.2) |
+| `renderer/view/map-measure.ts` | 新規。2D フロアマップの計測のカメラ・描き方・置き方の純関数(§13.17) |
 | `renderer/view/measure-controller.ts` | 新規。状態機械・ピック・描画・断面の走査の配線と、ポインタとキーの受け口。Angular を知らない |
 | `renderer/view/measure-section.ts` | 新規。断面の走査と図の割り付けの純関数(§13.7) |
 | `renderer/services/measure.service.ts` | 新規。今のサイトの計測の列・選択・道具の signal、読み込みと保存、知らせ(§13.10) |
@@ -229,7 +230,7 @@
 
 ### 13.12. 対応関係
 
-単体試験のケースは単体試験仕様のパーツ `test-unit/measure.yml`・`test-unit/measure-tool.yml`・`test-unit/measure-data.yml`・`test-unit/measure-ivion.yml` の `design_ref` から引く。
+単体試験のケースは単体試験仕様のパーツ `test-unit/measure.yml`・`test-unit/measure-tool.yml`・`test-unit/measure-data.yml`・`test-unit/measure-ivion.yml`・`test-unit/measure-map.yml` の `design_ref` から引く。
 
 | 機能設計 § | 実装対象 |
 |---|---|
@@ -244,6 +245,7 @@
 | §12.14 | `measure-export.ts`(renderer・main)・`measure-export.service.ts`・`measure-export-api.ts`・`measure-panel.ts`・`main.ts`・`preload.ts` |
 | §12.15 | `site-view-controller.ts`・`measure-controller.ts`・`pano-view-controller.ts`・`pano-magnifier.ts`・`viewport.ts`・`test-probe.ts` |
 | §12.16 | `shared/measure.ts`・`measure-plane.ts`・`measure-tool.ts`・`measure-controller.ts`・`measure-draw.ts`・`measure-panel.ts`・`measure.service.ts`・`viewport.ts`(§13.16) |
+| §12.17 | `map-measure.ts`・`measure-controller.ts`・`measure.service.ts`・`viewport.ts`・`floor-map.ts`・`floor-map.service.ts`・`test-probe.ts`(§13.17) |
 
 ### 13.13. 既知の制約
 

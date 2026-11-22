@@ -872,6 +872,14 @@ export interface FloorMapProbe {
       readonly gripHover: boolean;
       readonly drag: 'corner' | 'vertex' | 'mid' | 'rotate' | 'inside' | null;
     } | null;
+    /** 地図に描いた計測(ids は描いた計測、markers は点の印、labels はラベルの中心と文字列、candidate は候補の輪、placeable は選んでいる種類を地図で置けるか。詳細設計 §13.17.5)。 */
+    readonly measure: {
+      readonly ids: readonly string[];
+      readonly markers: readonly { readonly id: string; readonly index: number; readonly x: number; readonly y: number }[];
+      readonly labels: readonly { readonly id: string; readonly x: number; readonly y: number; readonly text: string }[];
+      readonly candidate: readonly [number, number] | null;
+      readonly placeable: boolean;
+    };
   } | null;
 }
 
