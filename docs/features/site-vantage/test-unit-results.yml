@@ -64,14 +64,14 @@ results:
   UT-172: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-173: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-174: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
-  UT-175: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 1 件すべて pass。全件の vitest でも pass。"}
+  UT-175: {status: pass, date: '2026-11-22', note: "vitest(bridge-api.test.ts)で pass。SiteVantageBridge の extends に MeasureExportBridge を足し、書き出しの口に URL・パスの引数が無いことも見る形に直した(20261115-site-vantage-measure-export の回)"}
   UT-176: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-177: {status: pass, date: '2026-11-08', note: "vitest(対象 8 ファイル 666 件と、簡易物理 scoped 27 ファイル 934 件)で該当 it 5 件すべて pass。全件の vitest でも pass。"}
   UT-178: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-179: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-180: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-181: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
-  UT-182: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-projexp、ブランチ site-vantage-projexp)で pass。test/shared・test/renderer と test/main の preload・ipc・project-store・project-ipc・measure-store・volume-store の 249 ファイル 3,120 件がすべて pass(ipc.test.ts の UT-180 は全体の負荷で 5 秒を超えたが、単独の再実行で pass)。 公開する口に projectGet・projectPut・projectPeek を足した。"}
+  UT-182: {status: pass, date: '2026-11-22', note: "vitest(preload.test.ts)で pass。公開する口に measureExportFile・measureExportPdf を足した期待で(20261115-site-vantage-measure-export の回)"}
   UT-183: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-184: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-185: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
@@ -1452,10 +1452,10 @@ results:
   UT-7040: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
   UT-7041: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
   UT-7042: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
-  UT-7043: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
-  UT-7044: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7043: {status: pass, date: '2026-11-22', note: "vitest(model3d-layer.test.ts)で該当 it 5 件すべて pass。b は灰 #e0e0e0 を r・g・b の値で見る(20261115-site-vantage-physics-marks-port の回)"}
+  UT-7044: {status: pass, date: '2026-11-22', note: "vitest(model3d-layer.test.ts)で該当 it 4 件すべて pass。a の色は r・g・b の値で見る(値のまま持つ)(20261115-site-vantage-physics-marks-port の回)"}
   UT-7045: {status: pass, date: '2026-11-22', note: "vitest(physics・model-physics.service・view/model3d、37 ファイル 866 件)で pass。f′(同じ位置へ落とし直した後の数値入力で judge を呼ぶ)を足した。"}
-  UT-7046: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
+  UT-7046: {status: pass, date: '2026-11-22', note: "vitest(model-physics-panel.test.ts)で該当 it 3 件すべて pass。テスト ID に model-physics-collapse・model-physics-drop-down を足し model-physics-direction を外した(20261115-site-vantage-physics-marks-port の回)"}
   UT-7047: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
   UT-7048: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
   UT-7049: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 8 件すべて pass。"}
@@ -1988,7 +1988,30 @@ results:
   UT-8695: {status: pass, date: '2026-11-22', note: "vitest(hide-volume.service.test.ts)で該当 it 4 件すべて pass(20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
   UT-8696: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-point-display.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
   UT-8697: {status: pass, date: '2026-11-22', note: "vitest(test-probe.test.ts と hide-volume-point-display.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
+  UT-8698: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate.test.ts)で pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8699: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8700: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8701: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate.test.ts)で pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8702: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8703: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate-sources.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-8704: {status: pass, date: '2026-11-22', note: "vitest(gizmo-move-rotate-sources.test.ts)で該当 it 4 件すべて pass(20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
+  UT-1275: {status: pass, date: '2026-11-22', note: "vitest(settings-store.test.ts)で該当 it 11 件すべて pass(移動のギズモに水平の回転の項目を足した期待で。20261115-site-vantage-hide-volume-gizmo-horizontal-rotate の回)"}
   UT-6856: {status: pass, date: '2026-11-22', note: "vitest(hide-volume.test.ts)で pass(高さ 65・hideP の期待で。20261115-site-vantage-hide-volume-edit-cloud-view の回)"}
+  UT-8711: {status: pass, date: '2026-11-22', note: "vitest(measure-export.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8712: {status: pass, date: '2026-11-22', note: "vitest(renderer/view/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8713: {status: pass, date: '2026-11-22', note: "vitest(renderer/view/measure-export.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8714: {status: pass, date: '2026-11-22', note: "vitest(renderer/view/measure-export.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8715: {status: pass, date: '2026-11-22', note: "vitest(renderer/view/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8716: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で該当 it 2 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8717: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8718: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8719: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8720: {status: pass, date: '2026-11-22', note: "vitest(measure-export.service.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8721: {status: pass, date: '2026-11-22', note: "vitest(preload.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8791: {status: pass, date: '2026-11-22', note: "vitest(physics-marks.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-physics-marks-port の回)"}
+  UT-8792: {status: pass, date: '2026-11-22', note: "vitest(model-physics.service.test.ts)で該当 it 3 件すべて pass。c は sweepMove の戻りを差し替えて見る(今の規則では縁は止めるので free の edge は届かない)(20261115-site-vantage-physics-marks-port の回)"}
+  UT-8793: {status: pass, date: '2026-11-22', note: "vitest(model-physics.service.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-physics-marks-port の回)"}
+  UT-8794: {status: pass, date: '2026-11-22', note: "vitest(model-physics-panel.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-physics-marks-port の回)"}
   UT-8731: {status: pass, date: '2026-11-22', note: "vitest で pass(20261115-site-vantage-project-explorer-click-pick の回)"}
   UT-8732: {status: pass, date: '2026-11-22', note: "vitest で pass(20261115-site-vantage-project-explorer-click-pick の回)"}
   UT-8733: {status: pass, date: '2026-11-22', note: "vitest で pass(20261115-site-vantage-project-explorer-click-pick の回)"}

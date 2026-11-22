@@ -249,7 +249,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
     implemented: true
     input: "WebGL を持たない Scene の層に色 #3366cc の材質のモデル m を載せ、a. setPhysicsTint('m', 'hit') b. 'outside' c. 'edge' d. 透過を入れて hit、続けて null e. hit の後に clear() と remove('m')"
-    expected: "a. m の補助の表示に、中身のメッシュと同じジオメトリを参照する上掛けのメッシュがあり、材質が #ff0000・不透明度 0.35・transparent 真・depthWrite 偽・polygonOffset 真、m の材質の色は #3366cc のまま、上掛けが pickTargets に入らない b. 上掛けが #808080・0.35 c. 上掛けが無い d. 透過の不透明度を保ったまま上掛けが外れる e. 上掛けが無い"
+    expected: "a. m の補助の表示に、中身のメッシュと同じジオメトリを参照する上掛けのメッシュがあり、材質が #ff0000・不透明度 0.35・transparent 真・depthWrite 偽・polygonOffset 真、m の材質の色は #3366cc のまま、上掛けが pickTargets に入らない b. 上掛けの色の r・g・b が 0xe0/255 の 3 つ(値のまま持つ)・0.35 c. 上掛けが無い d. 透過の不透明度を保ったまま上掛けが外れる e. 上掛けが無い"
 
   - id: UT-7044
     type: blackbox
@@ -262,7 +262,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
     implemented: true
     input: "a. setPhysicsContacts([5, 6, 7], 3 点) b. 2 点へ差し替える c. null と空の組 d. モデル m を載せる・補正を替える・位置だけ替える"
-    expected: "a. 根の直下の名前 sv-model3d-physics-contacts の Points、位置 [5, 6, 7]、色 #ff8c00・大きさ 6・sizeAttenuation 偽・depthTest 偽・renderOrder 1100、pickTargets と bounds に入らない、physicsContactCount 3 b. 2 で前の組のジオメトリが解放される c. 組が無く 0 d. shapeRevision('m') が載せたときと補正で増え、位置では変わらない"
+    expected: "a. 根の直下の名前 sv-model3d-physics-contacts の Points、位置 [5, 6, 7]、色の r・g・b が 0xff・0x8c・0x00 の /255(値のまま持つ)・大きさ 6・sizeAttenuation 偽・depthTest 偽・renderOrder 1100、pickTargets と bounds に入らない、physicsContactCount 3 b. 2 で前の組のジオメトリが解放される c. 組が無く 0 d. shapeRevision('m') が載せたときと補正で増え、位置では変わらない"
 
   - id: UT-7045
     type: blackbox
@@ -288,7 +288,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/model3d/model-physics-panel.test.ts
     implemented: true
     input: "a. model-physics-panel.ts の原文 b. model3d-panel.ts の原文 c. ja.json と en.json"
-    expected: "a. §65.14 のテスト ID(model-physics・model-physics-toggle・model-physics-status・model-physics-rebuild・model-physics-cancel・model-physics-settings・model-physics-voxel・-occupancy・-clearance・-step・-grid・-support・-fallback・-slide・-stack・-target-cloud・-target-models・-direction・-outside・model-physics-judgement)と data-state・data-points・data-kind・data-contacts がすべてある b. 区画の最後に sv-model-physics-panel c. §65.14 の modelPhysics のキーが ja と en の両方にあり、status.building が {percent}、status.ready が {count} と {v}、unreadable が {n} を持つ"
+    expected: "a. §65.14 のテスト ID(model-physics・model-physics-toggle・model-physics-status・model-physics-rebuild・model-physics-cancel・model-physics-settings・model-physics-voxel・-occupancy・-clearance・-step・-grid・-support・-fallback・-slide・-stack・-target-cloud・-target-models・model-physics-collapse・model-physics-drop-down・-outside・model-physics-judgement)と data-state・data-points・data-kind・data-contacts がすべてある b. 区画の最後に sv-model-physics-panel c. §65.14 の modelPhysics のキーが ja と en の両方にあり、status.building が {percent}、status.ready が {count} と {v}、unreadable が {n} を持つ"
 
   - id: UT-7047
     type: blackbox

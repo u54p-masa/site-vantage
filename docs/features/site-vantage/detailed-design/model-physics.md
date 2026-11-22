@@ -98,7 +98,7 @@
 | `PHYSICS_FACE_COS` | 0.7 | 法線の z がこれ以上で上向き、−これ以下で下向き、他は横向き |
 | `PHYSICS_CONTACTS_MAX` | 64 | 示す接触点の数の上限(近い順) |
 | `PHYSICS_HIT_COLOR`・`PHYSICS_HIT_OPACITY` | `#ff0000`・0.35 | 当たっているモデルの上掛け |
-| `PHYSICS_OUTSIDE_COLOR`・`PHYSICS_OUTSIDE_OPACITY` | `#808080`・0.35 | 判定なしのモデルの上掛け |
+| `PHYSICS_OUTSIDE_COLOR`・`PHYSICS_OUTSIDE_OPACITY` | `#e0e0e0`・0.35 | 判定なしのモデルの上掛け |
 | `PHYSICS_CONTACT_COLOR`・`PHYSICS_CONTACT_SIZE_PX` | `#ff8c00`・6 | 接触点(§61.7 の赤い点と見分ける) |
 | `PHYSICS_CACHE_LIMIT_BYTES` | 2 GiB | main のキャッシュの全体の上限の既定(超えたら古く書いたものから消す。置き場は `physics-index-store.ts`。ストアの生成の引数 `limitBytes` で差し替える) |
 | `PHYSICS_INDEX_MAX_BYTES` | 1 GiB | 1 つの索引のバイト列の上限(`-put-begin` の `bytes` と置き場の本体で確かめる)。`bitmap` の構築は `bits` + `cellBlock` がこれを超えたら `tooLarge`(置き場は `shared/model-physics.ts`) |

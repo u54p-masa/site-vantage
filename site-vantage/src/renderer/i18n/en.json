@@ -618,6 +618,25 @@
       "cursor": "Position {t} · Height {z}",
       "axisT": "Position on line (m, horizontal from A)",
       "axisZ": "Z (m)"
+    },
+    "export": {
+      "button": "Export",
+      "hint": "Export the shown measurements to CSV, DXF or PDF",
+      "none": "No measurements are shown",
+      "busy": "Exporting…",
+      "csv": "CSV",
+      "dxf": "DXF",
+      "pdf": "PDF",
+      "done": "Exported: {file}",
+      "failed": "Could not export",
+      "pdfTitle": "Measurements — {site}",
+      "pdfSubtitle": "{date} · {count} items · coordinates are site coordinates (m)",
+      "column": {
+        "name": "Name",
+        "kind": "Type",
+        "value": "Value",
+        "points": "Points (X, Y, Z)"
+      }
     }
   },
   "pois": {
@@ -779,6 +798,7 @@
       "hide": "Hide",
       "coordAxis": "Axes",
       "coordAxisRotate": "Rotation axes",
+      "horizontalRotate": "Horizontal rotation",
       "scaleFactor": "Factor",
       "shrink": "Shrink",
       "enlarge": "Enlarge",
@@ -800,7 +820,8 @@
       "selectionBox": "Show the selection box",
       "color": "Color",
       "opacity": "Opacity",
-      "simultaneous": "Transform unlocked models together"
+      "simultaneous": "Transform unlocked models together",
+      "gizmoMoveWithRotate": "Show horizontal rotation on the move gizmo"
     },
     "menu": {
       "load": "Add 3D model",
@@ -2854,7 +2875,7 @@
     "unreadable": "Built without {n} unreadable nodes.",
     "rebuild": "Rebuild",
     "cancel": "Cancel",
-    "settings": "Settings",
+    "settings": "Advanced settings",
     "voxel": "Voxel size v (cm)",
     "mode": {
       "points": "Index method: representative points (mean)",
@@ -2874,7 +2895,7 @@
     "targetCloud": "Collide with: point cloud",
     "targetModels": "Collide with: 3D models",
     "direction": {
-      "down": "Drop direction: down"
+      "down": "Drop down"
     },
     "outside": {
       "stop": "Dragging out of the box: stop",

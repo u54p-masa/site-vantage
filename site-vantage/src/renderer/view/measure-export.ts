@@ -1,0 +1,181 @@
+// 計測の書き出しの中身(詳細設計 §13.14、様式の正は機能設計 §12.14)。CSV・DXF のバイト列と PDF の表の文字列を作る純関数。
+import type { MeasureDigits, MeasureKind, MeasurePoint, Measurement } from '../../shared/measure.ts';
+import { circlePoints } from './measure-draw.ts';
+import { formatNumber, mainValue, reasonOf, type Translate } from './measure-format.ts';
+import { type MeasureValues, measureValues } from './measure-math.ts';
+
+/** CSV の数の小数の桁(長さ・面積・角度で共通。表示の桁に依らない)。 */
+export const CSV_DIGITS = 4;
+/** DXF の座標の小数の桁。 */
+export const DXF_DIGITS = 6;
+/** DXF の文字の高さ(m)。 */
+export const DXF_TEXT_HEIGHT = 0.1;
+/** CSV の見出し(言語で変えない)。 */
+export const CSV_HEADER = ['name', 'kind', 'value', 'unit', 'point', 'x', 'y', 'z'] as const;
+
+/** 種類ごとの DXF の画層の色(AutoCAD の色番号)。 */
+export const DXF_LAYER_COLORS: Readonly<Record<MeasureKind, number>> = {
+  point: 7,
+  distance: 30,
+  height: 3,
+  angle: 5,
+  area: 4,
+  circle: 6,
+  azimuth: 2,
+  section: 1,
+};
+
+/** 書き出す計測: 表示を入れているもの(一覧の順)。 */
+export const exportTargets = (list: readonly Measurement[]): Measurement[] => list.filter((m) => m.visible);
+
+const pad = (n: number, w = 2): string => String(n).padStart(w, '0');
+
+/** 既定のファイル名 `measurements_YYYYMMDD-HHmmss.<拡張子>`(端末の現地時刻)。 */
+export function exportFileName(now: Date, extension: string): string {
+  const d = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+  const t = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `measurements_${d}-${t}.${extension}`;
+}
+
+/** 主な値の数と単位(求められない種類・形は null)。点は座標を各行に出すので値を持たない。 */
+export function mainNumber(v: MeasureValues): { readonly value: number; readonly unit: 'm' | 'm2' | 'deg' } | null {
+  switch (v.kind) {
+    case 'point':
+      return null;
+    case 'distance':
+      return { value: v.total, unit: 'm' };
+    case 'height':
+      return { value: Math.abs(v.dz), unit: 'm' };
+    case 'angle':
+      return v.angle === null ? null : { value: v.angle, unit: 'deg' };
+    case 'area':
+      return v.area === null ? null : { value: v.area, unit: 'm2' };
+    case 'circle':
+      return v.radius === null ? null : { value: v.radius, unit: 'm' };
+    case 'azimuth':
+      return v.azimuth === null ? null : { value: v.azimuth, unit: 'deg' };
+    case 'section':
+      return v.reason !== undefined ? null : { value: v.horizontal, unit: 'm' };
+  }
+}
+
+/** CSV の 1 欄(RFC 4180)。文字列が数式と見なされる先頭の文字で始まるときは ' を前に付ける。 */
+export function csvField(value: string, text: boolean): string {
+  const s = text && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+const num = (x: number, digits: number): string => formatNumber(x, digits);
+
+/** CSV(UTF-8 の BOM 付き・CRLF)。計測の点ごとに 1 行。 */
+export function measureCsv(list: readonly Measurement[]): Uint8Array {
+  const lines: string[] = [CSV_HEADER.join(',')];
+  for (const m of list) {
+    const main = mainNumber(measureValues(m));
+    const value = main === null ? '' : num(main.value, CSV_DIGITS);
+    const unit = main === null ? '' : main.unit;
+    m.points.forEach((p, i) => {
+      lines.push([csvField(m.name, true), m.kind, value, unit, String(i + 1), num(p[0], CSV_DIGITS), num(p[1], CSV_DIGITS), num(p[2], CSV_DIGITS)].join(','));
+    });
+  }
+  const body = new TextEncoder().encode(`${lines.join('\r\n')}\r\n`);
+  const out = new Uint8Array(body.length + 3);
+  out.set([0xef, 0xbb, 0xbf]);
+  out.set(body, 3);
+  return out;
+}
+
+/** DXF の文字列: ASCII の外の文字は \U+XXXX、制御文字は空白、基本面の外の文字は ? にする。 */
+export function dxfText(s: string): string {
+  let out = '';
+  for (const ch of s) {
+    const c = ch.codePointAt(0)!;
+    if (c < 0x20 || c === 0x7f) out += ' ';
+    else if (c < 0x80) out += ch;
+    else if (c <= 0xffff) out += `\\U+${c.toString(16).toUpperCase().padStart(4, '0')}`;
+    else out += '?';
+  }
+  return out;
+}
+
+/** 画層の名前。 */
+export const dxfLayer = (kind: MeasureKind): string => `SV_${kind.toUpperCase()}`;
+
+type Pair = readonly [number, string];
+
+const xyz = (p: MeasurePoint, base = 10): Pair[] => [
+  [base, num(p[0], DXF_DIGITS)],
+  [base + 10, num(p[1], DXF_DIGITS)],
+  [base + 20, num(p[2], DXF_DIGITS)],
+];
+
+function polyline(layer: string, points: readonly MeasurePoint[], closed: boolean): Pair[] {
+  const out: Pair[] = [[0, 'POLYLINE'], [8, layer], [66, '1'], [10, '0.0'], [20, '0.0'], [30, '0.0'], [70, closed ? '9' : '8']];
+  for (const p of points) out.push([0, 'VERTEX'], [8, layer], ...xyz(p), [70, '32']);
+  out.push([0, 'SEQEND'], [8, layer]);
+  return out;
+}
+
+const line = (layer: string, a: MeasurePoint, b: MeasurePoint): Pair[] => [[0, 'LINE'], [8, layer], ...xyz(a), ...xyz(b, 11)];
+const point = (layer: string, p: MeasurePoint): Pair[] => [[0, 'POINT'], [8, layer], ...xyz(p)];
+
+/** 1 件の図形(詳細設計 §13.14.2)。 */
+export function dxfShapes(m: Measurement, v: MeasureValues): Pair[] {
+  const layer = dxfLayer(m.kind);
+  const p = m.points;
+  switch (m.kind) {
+    case 'point':
+      return point(layer, p[0]!);
+    case 'distance':
+    case 'angle':
+      return polyline(layer, p, false);
+    case 'area':
+      return polyline(layer, p, true);
+    case 'circle':
+      if (v.kind === 'circle' && v.center !== null) return [...polyline(layer, circlePoints(v.center, p[0]!, p[1]!, p[2]!), true), ...point(layer, v.center)];
+      return polyline(layer, p, false);
+    default:
+      return line(layer, p[0]!, p[1]!);
+  }
+}
+
+/** DXF(R12 の ASCII・CRLF)。座標はサイト座標(m)。各計測の 1 点目に名前と主な値の文字を置く。 */
+export function measureDxf(list: readonly Measurement[], label: (m: Measurement) => string): Uint8Array {
+  const kinds = [...new Set(list.map((m) => m.kind))];
+  const pairs: Pair[] = [
+    [0, 'SECTION'], [2, 'HEADER'], [9, '$ACADVER'], [1, 'AC1009'], [0, 'ENDSEC'],
+    [0, 'SECTION'], [2, 'TABLES'],
+    [0, 'TABLE'], [2, 'LTYPE'], [70, '1'],
+    [0, 'LTYPE'], [2, 'CONTINUOUS'], [70, '0'], [3, 'Solid line'], [72, '65'], [73, '0'], [40, '0.0'],
+    [0, 'ENDTAB'],
+    [0, 'TABLE'], [2, 'LAYER'], [70, String(kinds.length)],
+  ];
+  for (const k of kinds) pairs.push([0, 'LAYER'], [2, dxfLayer(k)], [70, '0'], [62, String(DXF_LAYER_COLORS[k])], [6, 'CONTINUOUS']);
+  pairs.push([0, 'ENDTAB'], [0, 'ENDSEC'], [0, 'SECTION'], [2, 'ENTITIES']);
+  for (const m of list) {
+    pairs.push(...dxfShapes(m, measureValues(m)));
+    pairs.push([0, 'TEXT'], [8, dxfLayer(m.kind)], ...xyz(m.points[0]!), [40, num(DXF_TEXT_HEIGHT, 3)], [1, dxfText(label(m))]);
+  }
+  pairs.push([0, 'ENDSEC'], [0, 'EOF']);
+  return new TextEncoder().encode(`${pairs.map(([c, v]) => `${String(c).padStart(3, ' ')}\r\n${v}`).join('\r\n')}\r\n`);
+}
+
+/** 主な値の文字列(表示の桁で丸め、求められなければ理由)。 */
+export function valueText(m: Measurement, d: MeasureDigits, t: Translate): string {
+  const v = measureValues(m);
+  const reason = reasonOf(v);
+  return reason !== null ? t(`measure.reason.${reason}`) : (mainValue(v, d) ?? '');
+}
+
+/** DXF の文字: 名前と主な値。 */
+export const dxfLabel = (m: Measurement, d: MeasureDigits, t: Translate): string => `${m.name} ${valueText(m, d, t)}`;
+
+/** PDF の表の行(名前・種類・主な値・点の座標を 1 行ずつ)。 */
+export function measurePdfRows(list: readonly Measurement[], d: MeasureDigits, t: Translate): string[][] {
+  return list.map((m) => [
+    m.name,
+    t(`measure.kind.${m.kind}`),
+    valueText(m, d, t),
+    m.points.map((p, i) => `${i + 1}: ${p.map((c) => formatNumber(c, d.length)).join(', ')}`).join('\n'),
+  ]);
+}

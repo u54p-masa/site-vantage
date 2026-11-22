@@ -618,6 +618,25 @@
       "cursor": "位置 {t}・高さ {z}",
       "axisT": "線上の位置(m。A からの水平距離)",
       "axisZ": "Z (m)"
+    },
+    "export": {
+      "button": "書き出し",
+      "hint": "表示している計測を CSV・DXF・PDF に書き出す",
+      "none": "表示している計測がありません",
+      "busy": "書き出し中…",
+      "csv": "CSV",
+      "dxf": "DXF",
+      "pdf": "PDF",
+      "done": "書き出しました: {file}",
+      "failed": "書き出せませんでした",
+      "pdfTitle": "計測 — {site}",
+      "pdfSubtitle": "{date}・{count} 件・座標はサイト座標(m)",
+      "column": {
+        "name": "名前",
+        "kind": "種類",
+        "value": "値",
+        "points": "点(X, Y, Z)"
+      }
     }
   },
   "pois": {
@@ -779,6 +798,7 @@
       "hide": "非表示",
       "coordAxis": "移動軸",
       "coordAxisRotate": "回転軸",
+      "horizontalRotate": "水平の回転",
       "scaleFactor": "倍率",
       "shrink": "縮小",
       "enlarge": "拡大",
@@ -800,7 +820,8 @@
       "selectionBox": "選択の枠を表示する",
       "color": "色",
       "opacity": "不透明度",
-      "simultaneous": "アンロックを同時変形する"
+      "simultaneous": "アンロックを同時変形する",
+      "gizmoMoveWithRotate": "移動のギズモに水平の回転を出す"
     },
     "menu": {
       "load": "3Dモデルを追加",
@@ -2854,7 +2875,7 @@
     "unreadable": "読めないノード {n} 件を除いて作りました。",
     "rebuild": "作り直す",
     "cancel": "中止",
-    "settings": "設定",
+    "settings": "詳細設定",
     "voxel": "ボクセルの大きさ v(cm)",
     "mode": {
       "points": "索引の方式: 代表点(平均)",
@@ -2874,7 +2895,7 @@
     "targetCloud": "当たり判定の相手: 点群",
     "targetModels": "当たり判定の相手: 3D モデル",
     "direction": {
-      "down": "落とす向き: 下"
+      "down": "下に落とす"
     },
     "outside": {
       "stop": "箱の外へのドラッグ: 止める",
