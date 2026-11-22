@@ -49,6 +49,8 @@ export interface PanoViewDeps {
   };
   /** 計測の拡大鏡の canvas(3D 表示の上に重ね、入力を受けない。無ければ出さない。詳細設計 §13.15.3)。 */
   readonly magnifier?: HTMLCanvasElement;
+  /** 拡大鏡の入切(計測の表示の設定。省けば入。詳細設計 §13.17.5)。 */
+  magnifierOn?(): boolean;
   readonly events: {
     /** パノラマの表示で隣の印を押した。 */
     pick(imageId: number): void;
@@ -558,13 +560,13 @@ export class PanoViewController {
     return this.#deps.site.measure?.active === true;
   }
 
-  /** 拡大鏡を描き直す(パノラマの表示で道具を選び、カーソルが canvas の上にある間だけ。他は消す。詳細設計 §13.15.3)。 */
+  /** 拡大鏡を描き直す(パノラマの表示と点群の表示で道具を選び、拡大鏡を入れていて、カーソルが canvas の上にある間だけ。他は消す。詳細設計 §13.15.3・§13.17.5)。 */
   #drawMagnifier(): void {
     const mag = this.#magnifier;
     if (mag === null) return;
     const at = this.#magnifierAt;
     const canvas = this.#canvas;
-    if (this.#current === null || at === null || canvas === null || !this.#measuring()) {
+    if (at === null || canvas === null || !this.#measuring() || this.#deps.magnifierOn?.() === false) {
       mag.hide();
       return;
     }
@@ -675,6 +677,9 @@ export class PanoViewController {
         return;
       }
       if (this.#current === null) {
+        // 点群の表示(平行投影を含む)でも、道具を選んでいる間は拡大鏡がカーソルを追う(詳細設計 §13.17.5)。
+        this.#magnifierAt = onCanvas(e) ? local(e) : null;
+        if (this.#magnifier !== null && (this.#measuring() || this.#magnifier.shown !== null)) this.#deps.engine.requestRender();
         hoverAt(e);
         return;
       }

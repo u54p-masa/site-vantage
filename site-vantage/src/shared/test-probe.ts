@@ -123,6 +123,10 @@ export interface MeasureProbeItem {
   readonly points: readonly MeasurePoint[];
   readonly value: MeasureValues;
   readonly screen: readonly ({ readonly x: number; readonly y: number } | null)[];
+  /** 色・説明・フォルダ(無ければ null。詳細設計 §13.17.1)。 */
+  readonly color: string | null;
+  readonly note: string | null;
+  readonly folder: string | null;
 }
 
 export interface MeasureProbeState {
@@ -132,6 +136,10 @@ export interface MeasureProbeState {
   readonly tool: { readonly mode: string; readonly kind: MeasureKind | null; readonly placing: readonly MeasurePoint[] | null };
   /** 断面の帯の状態。total は帯の中の点の全体、drawn は図に描く点の数(求めている間は null)。 */
   readonly section: { readonly id: string; readonly status: 'scanning' | 'done'; readonly total: number | null; readonly drawn: number | null; readonly stale: boolean; readonly truncated: boolean } | null;
+  /** ホバーの道具を出している計測(無ければ null。詳細設計 §13.17.3)。 */
+  readonly hoverTools: string | null;
+  /** 全体の移動・回転のギズモ(出していなければ null)。handles はハンドルの画面の px(center・x・y・z・xy・arc)。 */
+  readonly gizmo: { readonly id: string; readonly handles: readonly { readonly name: string; readonly x: number; readonly y: number }[] } | null;
 }
 
 /** 口が読む計測の源。 */
@@ -140,6 +148,10 @@ export interface MeasureProbeSource {
   selectedId(): string | null;
   values(m: Measurement): MeasureValues;
   readonly controller: Pick<MeasureController, 'snapshot' | 'screenOf' | 'pickAt' | 'section'>;
+  /** 出しているホバーの道具の計測(省けば null)。 */
+  hoverTools?(): string | null;
+  /** ギズモ(省けば null)。 */
+  gizmo?(): MeasureProbeState['gizmo'];
 }
 
 /** 3D モデルの行(詳細設計 §14.10)。 */
@@ -1025,7 +1037,7 @@ export function createRendererProbe(view: () => RendererBudgetSource | null, cro
       const tool = m.controller.snapshot();
       const section = m.controller.section;
       return {
-        items: m.measurements().map((x) => ({ id: x.id, kind: x.kind, name: x.name, visible: x.visible, points: x.points, value: m.values(x), screen: m.controller.screenOf(x.points) })),
+        items: m.measurements().map((x) => ({ id: x.id, kind: x.kind, name: x.name, visible: x.visible, points: x.points, value: m.values(x), screen: m.controller.screenOf(x.points), color: x.color ?? null, note: x.note ?? null, folder: x.folder ?? null })),
         selectedId: m.selectedId(),
         tool: { mode: tool.mode, kind: tool.kind, placing: tool.placing?.points ?? null },
         section:
@@ -1034,6 +1046,8 @@ export function createRendererProbe(view: () => RendererBudgetSource | null, cro
             : section.status === 'done'
               ? { id: section.id, status: 'done', total: section.result.total, drawn: section.result.t.length, stale: section.stale, truncated: section.result.truncated }
               : { id: section.id, status: 'scanning', total: null, drawn: null, stale: false, truncated: false },
+        hoverTools: m.hoverTools?.() ?? null,
+        gizmo: m.gizmo?.() ?? null,
       };
     },
     measurePick: (x, y) => {

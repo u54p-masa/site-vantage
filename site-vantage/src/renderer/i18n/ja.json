@@ -625,7 +625,8 @@
       "radius": "半径 {value}",
       "azimuth": "方位 {value}",
       "section": "{name} 幅 {width}",
-      "horizontal": "水平 {value}"
+      "horizontal": "水平 {value}",
+      "cursor": "X {x}  Y {y}  Z {z}"
     },
     "digits": {
       "title": "桁",
@@ -664,6 +665,26 @@
         "value": "値",
         "points": "点(X, Y, Z)"
       }
+    },
+    "hover": {
+      "color": "色を変える",
+      "hide": "非表示",
+      "remove": "削除"
+    },
+    "color": "色",
+    "folder": "フォルダ",
+    "folderNone": "フォルダなし",
+    "note": "説明",
+    "folderOpen": "フォルダを開く",
+    "folderClose": "フォルダを畳む",
+    "folderVisible": "フォルダの中の表示",
+    "display": {
+      "title": "表示",
+      "names": "名前",
+      "segments": "区間の長さ",
+      "cursor": "カーソルの座標",
+      "magnifier": "拡大鏡",
+      "plane": "補助平面"
     }
   },
   "pois": {

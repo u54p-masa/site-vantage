@@ -2,7 +2,8 @@
 // 書きは写しへすぐ当ててから measure:put を出す。同じ id の書きが出ている間は最新の 1 件だけを控え、応答の後に出す(古い書きが新しい書きを追い越さない)。
 import { computed, signal } from '@angular/core';
 import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
-import { MEASURE_LIMITS, type MeasureKind, type Measurement, nameLength } from '../../shared/measure.ts';
+import { MEASURE_LIMITS, type MeasureKind, type MeasurePoint, type Measurement, nameLength } from '../../shared/measure.ts';
+import { duplicateMeasurement, nextColor, normalizeFolder, normalizeNote, withinLimits } from '../view/measure-edit.ts';
 import type { SectionState } from '../view/measure-controller.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 
@@ -15,6 +16,12 @@ export interface MeasureServiceDeps {
   readonly notices: Pick<NoticeService, 'report' | 'clear'>;
   /** 今の言語の種類の名前(既定の名前に使う。作った後は言語を替えても変えない)。 */
   kindName(kind: MeasureKind): string;
+  /** 複製の id(省けば crypto.randomUUID)。 */
+  newId?(): string;
+  /** 今の時刻(UNIX ミリ秒。省けば Date.now)。 */
+  now?(): number;
+  /** [0, 1) の乱数(色のスポイト。省けば Math.random)。 */
+  random?(): number;
 }
 
 /** 既定の名前: 種類の名前と、サイトの中で種類ごとに振る通し番号(機能設計 §12.4)。 */
@@ -68,6 +75,8 @@ export class MeasureService {
   readonly created = signal<{ readonly id: string; readonly name: string; readonly seq: number } | null>(null);
   /** 今のサイトの列を読み終えた(参照切れの判定。詳細設計 §63.6)。 */
   readonly loaded = signal(false);
+  /** Ctrl+C で写した計測(このウィンドウの中だけ。サイトを替えても残す。機能設計 §12.17.2)。 */
+  readonly clipboard = signal<Measurement | null>(null);
 
   constructor(deps: MeasureServiceDeps) {
     this.#deps = deps;
@@ -162,6 +171,55 @@ export class MeasureService {
     const { min, max } = MEASURE_LIMITS.sectionWidth;
     if (m === undefined || m.kind !== 'section' || !Number.isFinite(width) || width < min || width > max || m.width === width) return;
     this.update({ ...m, width });
+  }
+
+  /** 色のスポイト: 今の色と違う候補から乱数で選んで当てる(機能設計 §12.17.3)。 */
+  recolor(id: string): void {
+    const m = this.measurements().find((x) => x.id === id);
+    if (m === undefined) return;
+    this.update({ ...m, color: nextColor(m.color, this.#deps.random ?? Math.random) });
+  }
+
+  /** 説明を変える(空なら説明を外す。上限を超えたら取りやめ。機能設計 §12.17.4)。 */
+  setNote(id: string, input: string): void {
+    const note = normalizeNote(input);
+    const m = this.measurements().find((x) => x.id === id);
+    if (note === undefined || m === undefined || (m.note ?? null) === note) return;
+    const { note: _drop, ...rest } = m;
+    this.update(note === null ? rest : { ...rest, note });
+  }
+
+  /** フォルダを変える(空ならフォルダから出す。上限を超えたら取りやめ。機能設計 §12.17.4)。 */
+  setFolder(id: string, input: string): void {
+    const folder = normalizeFolder(input);
+    const m = this.measurements().find((x) => x.id === id);
+    if (folder === undefined || m === undefined || (m.folder ?? null) === folder) return;
+    const { folder: _drop, ...rest } = m;
+    this.update(folder === null ? rest : { ...rest, folder });
+  }
+
+  /** フォルダの表示の入切(中の計測を全部同じにする)。 */
+  setFolderVisible(folder: string, visible: boolean): void {
+    for (const m of this.measurements()) if (m.folder === folder && m.visible !== visible) this.update({ ...m, visible });
+  }
+
+  /** Ctrl+C: 選んでいる計測を写す。選んでいなければ何もしない。写したら真。 */
+  copy(): boolean {
+    const m = this.selected();
+    if (m === null) return false;
+    this.clipboard.set(m);
+    return true;
+  }
+
+  /** Ctrl+V: 写した計測を新しい計測として足して選ぶ。at があれば 1 点目をそこへ動かす。上限に達している・写していない・サイトを開いていないなら何もしない。足したら真。 */
+  paste(at: MeasurePoint | null): boolean {
+    const src = this.clipboard();
+    if (src === null || this.full() || !this.open()) return false;
+    const m = duplicateMeasurement(src, { id: this.#deps.newId?.() ?? crypto.randomUUID(), name: this.nameFor(src.kind), createdAt: Math.trunc(this.#deps.now?.() ?? Date.now()) }, at);
+    if (!withinLimits(m)) return false;
+    this.add(m);
+    this.select(m.id);
+    return true;
   }
 
   /** 削除の確認を出す(Delete と一覧の「削除」)。 */

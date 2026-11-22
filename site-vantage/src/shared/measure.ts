@@ -90,6 +90,12 @@ export interface Measurement {
   readonly width?: number;
   /** 作った時刻(UNIX ミリ秒の整数)。 */
   readonly createdAt: number;
+  /** 線の色(`#rrggbb` の小文字。無ければ既定の橙。機能設計 §12.17.3)。 */
+  readonly color?: string;
+  /** 説明(1〜1,000 字。無ければ説明なし。機能設計 §12.17.4)。 */
+  readonly note?: string;
+  /** フォルダの名前(1〜100 字。無ければフォルダに入れない。機能設計 §12.17.4)。 */
+  readonly folder?: string;
 }
 
 /** 上限(詳細設計 §13.11)。 */
@@ -97,6 +103,10 @@ export const MEASURE_LIMITS = {
   perSite: 1000,
   maxPoints: 200,
   nameLength: 100,
+  /** 説明の字数の上限(コードポイント)。 */
+  noteLength: 1000,
+  /** フォルダの名前の字数の上限(コードポイント)。 */
+  folderLength: 100,
   /** id の字数の上限(UUID は 36 字)。 */
   idLength: 64,
   fileBytes: 32 * 1024 * 1024,
@@ -159,11 +169,56 @@ export const DEFAULT_MEASURE_DIGITS: MeasureDigits = { length: 3, area: 2, angle
 export const isMeasureDigit = (key: keyof MeasureDigits, v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= MEASURE_DIGITS_LIMITS[key].min && v <= MEASURE_DIGITS_LIMITS[key].max;
 
+/** 計測の表示の設定(機能設計 §12.17.5)。names は名前、segments は区間の長さ、cursor はカーソルの座標、magnifier は拡大鏡、plane は補助平面。 */
+export interface MeasureDisplay {
+  readonly names: boolean;
+  readonly segments: boolean;
+  readonly cursor: boolean;
+  readonly magnifier: boolean;
+  readonly plane: boolean;
+}
+
+export const MEASURE_DISPLAY_KEYS = ['names', 'segments', 'cursor', 'magnifier', 'plane'] as const satisfies readonly (keyof MeasureDisplay)[];
+
+/** 既定は今までの見え方(名前・カーソルの座標・補助平面は出さず、区間の長さと拡大鏡は出す)。 */
+export const DEFAULT_MEASURE_DISPLAY: MeasureDisplay = { names: false, segments: true, cursor: false, magnifier: true, plane: false };
+
+/** 表示の設定の値を確かめる(5 つの真偽値だけ。足りない・知らないキーは null)。 */
+export function parseMeasureDisplay(v: unknown): MeasureDisplay | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const keys = Object.keys(o);
+  if (keys.length !== MEASURE_DISPLAY_KEYS.length || !MEASURE_DISPLAY_KEYS.every((k) => typeof o[k] === 'boolean')) return null;
+  return { names: o['names'] as boolean, segments: o['segments'] as boolean, cursor: o['cursor'] as boolean, magnifier: o['magnifier'] as boolean, plane: o['plane'] as boolean };
+}
+
 /** 名前の字数(コードポイント)。 */
 export const nameLength = (name: string): number => Array.from(name).length;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const KEYS = new Set(['id', 'kind', 'name', 'visible', 'points', 'width', 'createdAt']);
+const KEYS = new Set(['id', 'kind', 'name', 'visible', 'points', 'width', 'createdAt', 'color', 'note', 'folder']);
+
+/** 線の色の形(`#rrggbb` の小文字)。 */
+export const isMeasureColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/.test(v);
+
+/** 色・説明・フォルダ(省いてよい項目)を確かめる。形が合わなければ null、無い項目は返さない。 */
+function parseExtras(v: Record<string, unknown>): { color?: string; note?: string; folder?: string } | null {
+  const out: { color?: string; note?: string; folder?: string } = {};
+  const { color, note, folder } = v;
+  if (color !== undefined) {
+    if (!isMeasureColor(color)) return null;
+    out.color = color;
+  }
+  if (note !== undefined) {
+    if (typeof note !== 'string' || note === '' || nameLength(note) > MEASURE_LIMITS.noteLength) return null;
+    out.note = note;
+  }
+  if (folder !== undefined) {
+    if (typeof folder !== 'string' || folder === '' || folder.trim() !== folder || nameLength(folder) > MEASURE_LIMITS.folderLength) return null;
+    out.folder = folder;
+  }
+  return out;
+}
 
 function parsePoint(v: unknown): MeasurePoint | null {
   if (!Array.isArray(v) || v.length !== 3) return null;
@@ -177,7 +232,7 @@ export function parseMeasureKind(v: unknown): MeasureKind | null {
   return typeof v === 'string' && Object.hasOwn(LEGACY_MEASURE_KINDS, v) ? LEGACY_MEASURE_KINDS[v]! : null;
 }
 
-/** 計測 1 件の検証。形・種類・種類ごとの点の数・有限の数・名前の長さ・帯の幅の範囲が合わなければ null。知らないキーも拒む。前の版の種類は読み替える。 */
+/** 計測 1 件の検証。形・種類・種類ごとの点の数・有限の数・名前の長さ・帯の幅の範囲・色・説明・フォルダの形が合わなければ null。知らないキーも拒む。前の版の種類は読み替える。 */
 export function parseMeasurement(v: unknown): Measurement | null {
   if (!isRecord(v)) return null;
   if (Object.keys(v).some((k) => !KEYS.has(k))) return null;
@@ -197,12 +252,14 @@ export function parseMeasurement(v: unknown): Measurement | null {
     if (q === null) return null;
     parsed.push(q);
   }
+  const extras = parseExtras(v);
+  if (extras === null) return null;
   if (k === 'section') {
     if (typeof width !== 'number' || !Number.isFinite(width) || width < MEASURE_LIMITS.sectionWidth.min || width > MEASURE_LIMITS.sectionWidth.max) return null;
-    return { id, kind: k, name, visible, points: parsed, width, createdAt };
+    return { id, kind: k, name, visible, points: parsed, width, createdAt, ...extras };
   }
   if (width !== undefined) return null;
-  return { id, kind: k, name, visible, points: parsed, createdAt };
+  return { id, kind: k, name, visible, points: parsed, createdAt, ...extras };
 }
 
 /** 読んだ列を確かめる: 形の合わない行と重なる id の後ろの行を捨て、上限を超える分は後ろを捨てる(§13.3.1)。 */

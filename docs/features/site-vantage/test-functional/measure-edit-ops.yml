@@ -1,0 +1,159 @@
+# test-functional.yml の分割パーツ(計測の編集と表示の操作を IVION にそろえる。FT-4965〜FT-4974 の帯。見本は site-vantage/e2e/measure-edit-ops.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。準備は measure-ivion-tools.yml の手順 MI(計測の棟・既知の点 A〜E の px を口 measurePick の走査で決める)。
+# 手順 ME(距離を置く): measure-kind-distanceFree を押し、A・B をクリックして Escape を押す(計測が 1 件でき、選んだまま道具が外れる)。ギズモのハンドルの px は口 measure() の gizmo.handles(center・x・y・z・xy・arc)から読む。
+
+cases:
+  - id: FT-4965
+    title: 選んだ計測のギズモの X の矢印をドラッグすると全部の点が X だけ動いて保存され、ドラッグ中の Escape では元に戻り、道具を選ぶとギズモが消える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1170"
+    design_ref: "機能設計 §12.17.1"
+    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。"
+    steps:
+      - "口 measure() の gizmo を読む。"
+      - "gizmo.handles の x を押し、center から x への向きへ 60 px 動かし、離す前に Escape を押してから離す。口の点を読む。"
+      - "同じく x を押して 60 px 動かして離す。口の点を読む。画面を残す。"
+      - "measure-kind-point を押し、口の gizmo を読む。"
+    expected:
+      - "gizmo.id が置いた距離の id。"
+      - "点が置いた時のまま。"
+      - "2 点とも X が同じ量(0.01 m を超えて)変わり、Y・Z は 1e-6 m 以内で変わらず、長さが元と同じ。"
+      - "gizmo が null。"
+    cleanup: "§2.6"
+
+  - id: FT-4966
+    title: ギズモの水平の回転の円弧をドラッグすると点が重心を通る鉛直の軸のまわりに回り、高さと長さは変わらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1170"
+    design_ref: "機能設計 §12.17.1"
+    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。"
+    steps:
+      - "gizmo.handles の arc を押し、center のまわりに 0.15・0.3・0.45 rad 回した位置を通って離す。口の点を読む。画面を残す。"
+    expected:
+      - "点の重心が 1e-6 m 以内で変わらず、2 点の Z と重心からの水平の距離が変わらず、2 点を結ぶ向き(上から見た角)が 0.05 rad を超えて変わる。"
+    cleanup: "§2.6"
+
+  - id: FT-4967
+    title: Ctrl+C で選んだ計測を写し、Ctrl+V でカーソルの点へ 1 点目を合わせた複製が次の番号の名前で足されて選ばれ、名前の入力欄の中では貼らない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1171"
+    design_ref: "機能設計 §12.17.2"
+    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。"
+    steps:
+      - "Control+c を押し、C の上へカーソルを動かして Control+v を押す。口 measure() と measure-row の数を読む。"
+      - "2 行目の名前をダブルクリックして入力欄で Control+v を押す。口の件数を読む。"
+    expected:
+      - "計測が 2 件になり、2 件目は id が違う distanceFree で名前「距離(自由) 2」、選んだ状態。1 点目が C のサイト座標(1e-6 m 以内)で、2 点目との差が元の 2 点の差と同じ。行が 2 つ。"
+      - "2 件のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-4968
+    title: 道具を選んでいない間に計測のラベルへ載せるとホバーの道具が出て、色を変える・非表示・削除(確認の後)ができる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1172"
+    design_ref: "機能設計 §12.17.3"
+    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。続けて measure-kind-point で C を置いて Escape を押す(ギズモはポイントに付く)。"
+    steps:
+      - "距離の主な値のラベル(measure-label の main)の中央へカーソルを動かす。measure-hover-tools と口の hoverTools を読む。画面を残す。"
+      - "measure-hover-color を押す。口の距離の color、計測の線の stroke、1 行目の measure-row-icon の color を読む。"
+      - "ラベルの外へ出てから戻り、measure-hover-hide を押す。口の visible・1 行目の measure-visible・距離のラベルの数を読む。"
+      - "1 行目の measure-visible を入れ、ラベルへ載せて measure-hover-remove を押し、確認のダイアログの「削除」を押す。口の計測を読む。"
+    expected:
+      - "3 つのボタンの道具が見え、hoverTools が距離の id。"
+      - "color が #rrggbb になり、線の stroke と行の絵の色がその色。"
+      - "visible が偽で、チェックが外れ、距離のラベルが無い。"
+      - "ダイアログが出て、削除の後は距離が無くポイントの 1 件だけ。"
+    cleanup: "§2.6"
+
+  - id: FT-4969
+    title: 詳細でフォルダと説明を入れると一覧がフォルダの見出しの下に並び、畳む・フォルダの表示の入切ができ、名前のツールチップに説明が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1173"
+    design_ref: "機能設計 §12.17.4"
+    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。続けて measure-kind-point で C を置いて Escape を押し、一覧の 1 行目(距離)を押して選ぶ。"
+    steps:
+      - "measure-folder-input に「A棟 2 階」を入れて Enter、measure-note に「  梁の下端まで  」を入れて欄を離れる。口の folder・note を読む。"
+      - "一覧の名前とフォルダの名前を上から読み、2 つ目の measure-name の title を読む。画面を残す。"
+      - "measure-folder-toggle を 2 回押す(押すたびに measure-row の数を読む)。"
+      - "measure-folder-visible を外し、入れる(そのたびに口の visible を読む)。"
+      - "measure-folder-input を空にして Enter を押す。口の folder と measure-folder の数を読む。"
+    expected:
+      - "folder が「A棟 2 階」、note が「梁の下端まで」。"
+      - "「ポイント 1」・「A棟 2 階」・「距離(自由) 1」の順で、title が「梁の下端まで」。"
+      - "1 つ、2 つ。"
+      - "外すと [偽, 真]、入れると [真, 真](距離・ポイントの順)。"
+      - "folder が null で、見出しが無い。"
+    cleanup: "§2.6"
+
+  - id: FT-4970
+    title: 表示の設定で名前を入れるとラベルに名前の行が出て、区間の長さを切るとポリラインの区間のラベルが消え、カーソルの座標を入れると候補の右下に座標が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1174"
+    design_ref: "機能設計 §12.17.5"
+    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MI。"
+    steps:
+      - "measure-kind-polyline で A・B・C を置いて Enter、Escape を押す。measure-label の数を読む。"
+      - "measure-display-names を入れ、主な値のラベルを読む。measure-display-segments を外し、measure-label の数を読む。画面を残す。measure-display-names を外し、主な値のラベルを読む。"
+      - "measure-kind-point を押して D の上へカーソルを動かし、measure-cursor の数を読む。measure-display-cursor を入れ、D の上へカーソルを動かし直して measure-cursor を読む。画面を残す。"
+    expected:
+      - "3 つ(区間 2・合計 1)。"
+      - "名前を入れると主な値に「ポリライン 1」がある。区間を切ると 1 つ。名前を外すと「ポリライン 1」が無い。"
+      - "入れる前は 0。入れた後は「X <D の X>  Y <D の Y>  Z <D の Z>」(小数 3 桁)。"
+    cleanup: "§2.6"
+
+  - id: FT-4971
+    title: 点群の表示でも道具を選んでいる間は拡大鏡がカーソルの右上に出て、表示の設定で拡大鏡を切ると出ない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1174"
+    design_ref: "機能設計 §12.17.5、機能設計 §12.15.3"
+    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MI(点群の表示のまま)。"
+    steps:
+      - "3D 表示の中央へカーソルを動かし、2 px 右へ動かす。口 panoView() の magnifier を読む。"
+      - "measure-kind-point を押し、中央から 2 px 右へカーソルを動かす。magnifier と pano-magnifier を読む。画面を残す。"
+      - "measure-display-magnifier を外し、同じくカーソルを動かす。magnifier と pano-magnifier を読む。"
+    expected:
+      - "null。"
+      - "中心がカーソルの右へ 100 px・上へ 100 px で、pano-magnifier が見える。"
+      - "null で、pano-magnifier が見えない。"
+    cleanup: "§2.6"
+
+  - id: FT-4972
+    title: 補助平面を入れると、距離(横)の 1 点目を置いた後に水平の面が出て、終えると消える。切っている間は出ない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1174"
+    design_ref: "機能設計 §12.17.5"
+    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MI。"
+    steps:
+      - "measure-kind-distanceHorizontal を押して A を置き、D の上へカーソルを動かす。計測の層の plane の塗り(.m-fill.plane)の数を読む。Escape を押す。"
+      - "measure-display-plane を入れ、measure-kind-distanceHorizontal を押して A を置き、D の上へカーソルを動かす。plane の塗りの数を読む。画面を残す。"
+      - "D をクリックする。口の件数と plane の塗りの数を読む。"
+    expected:
+      - "0。"
+      - "1。"
+      - "計測が 1 件で、plane の塗りが 0。"
+    cleanup: "§2.6"

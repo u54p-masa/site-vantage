@@ -2105,3 +2105,19 @@ results:
   UT-8884: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-8885: {status: pass, date: '2026-11-22', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-8886: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  UT-9031: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9032: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9033: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9034: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9035: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9036: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9037: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9038: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9039: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9040: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9041: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9042: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9043: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9044: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9045: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  UT-9046: {status: pass, date: '2026-11-22', note: "vitest(measure-edit-ops.test.ts)で該当 describe の it が pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}

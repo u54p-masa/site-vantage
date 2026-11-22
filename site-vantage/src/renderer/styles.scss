@@ -172,7 +172,8 @@ button:focus-visible {
   padding: 2px 8px;
   font-size: 12px;
   line-height: 18px;
-  white-space: nowrap;
+  /* 名前を出すときは名前と値の 2 行(機能設計 §12.17.5)。 */
+  white-space: pre;
   color: #fff;
   background: rgba(31, 35, 40, 0.88);
   border-radius: 3px;
@@ -186,4 +187,59 @@ button:focus-visible {
 
 .measure-label.selected {
   box-shadow: 0 0 0 1px #1a73e8;
+}
+
+/* カーソルの座標(機能設計 §12.17.5): 候補の輪の右下。 */
+.measure-label.cursor {
+  transform: translate(12px, 12px);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 補助平面(機能設計 §12.17.5)。 */
+.measure-svg .m-fill.plane {
+  fill: rgba(26, 115, 232, 0.1);
+}
+
+.measure-svg .m-line.plane {
+  stroke: rgba(26, 115, 232, 0.6);
+}
+
+/* ホバーの道具(機能設計 §12.17.3): 主な値のラベルの右に重ねる 3 つのボタン。 */
+.measure-tools {
+  position: absolute;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  background: rgba(31, 35, 40, 0.88);
+  border-radius: 3px;
+  transform: translateY(-50%);
+  pointer-events: auto;
+}
+
+.measure-tools button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: #fff;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.measure-tools button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.measure-tools svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

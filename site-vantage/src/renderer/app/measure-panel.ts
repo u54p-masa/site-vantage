@@ -1,12 +1,13 @@
 // 右パネルの「計測」の節(機能設計 §12.4)。種類のボタン・案内・一覧・詳細・桁。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
-import { IVION_MEASURE_KINDS, MEASURE_DIGITS_LIMITS, MEASURE_KINDS, type MeasureDigits, type MeasureKind, type Measurement } from '../../shared/measure.ts';
+import { IVION_MEASURE_KINDS, MEASURE_DIGITS_LIMITS, MEASURE_DISPLAY_KEYS, MEASURE_KINDS, MEASURE_LIMITS, type MeasureDigits, type MeasureDisplay, type MeasureKind, type Measurement } from '../../shared/measure.ts';
 import { MEASURE_EXPORT_FORMATS, type MeasureExportFormat } from '../../shared/measure-export-api.ts';
 import { MeasureExportService } from '../services/measure-export.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MeasureService } from '../services/measure.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { formatAngle, formatArea, formatLength, formatNumber, formatSignedLength, mainValue, reasonOf } from '../view/measure-format.ts';
+import { groupByFolder } from '../view/measure-edit.ts';
 import { measureValues } from '../view/measure-math.ts';
 import { KIND_SHORTCUTS } from '../view/measure-tool.ts';
 
@@ -34,6 +35,13 @@ export const KIND_ICONS: Readonly<Record<MeasureKind, string>> = {
 interface Row {
   readonly m: Measurement;
   readonly value: string;
+}
+
+/** 一覧のフォルダの組(folder が null はフォルダに入れない計測。visible は中の計測が全部表示を入れている)。 */
+interface Group {
+  readonly folder: string | null;
+  readonly rows: readonly Row[];
+  readonly visible: boolean;
 }
 
 interface DetailRow {
@@ -100,27 +108,39 @@ interface DetailRow {
           }
         </div>
         <ul class="list" data-testid="measure-list">
-          @for (r of rows(); track r.m.id) {
-            <li class="row" [class.selected]="r.m.id === measure.selectedId()" data-testid="measure-row" (click)="measure.select(r.m.id)">
-              <input type="checkbox" data-testid="measure-visible" [checked]="r.m.visible" [title]="i18n.t('measure.visible')" (click)="$event.stopPropagation()" (change)="onVisible(r.m.id, $event)" />
-              <span class="row-icon" [title]="i18n.t('measure.kind.' + r.m.kind)"><svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons[r.m.kind]" /></svg></span>
-              @if (editing() === r.m.id) {
-                <input
-                  class="name-input"
-                  data-testid="measure-name-input"
-                  [value]="r.m.name"
-                  (click)="$event.stopPropagation()"
-                  (keydown.enter)="commitName(r.m.id, $event)"
-                  (keydown.escape)="editing.set(null)"
-                  (blur)="editing.set(null)"
-                />
-              } @else {
-                <span class="name" data-testid="measure-name" [title]="i18n.t('measure.renameHint')" (dblclick)="editing.set(r.m.id)">{{ r.m.name }}</span>
+          @for (g of groups(); track g.folder ?? '') {
+            @if (g.folder !== null) {
+              <li class="folder" data-testid="measure-folder" [attr.data-folder]="g.folder">
+                <button type="button" class="fold" data-testid="measure-folder-toggle" [attr.aria-expanded]="!collapsed().has(g.folder)" [title]="i18n.t(collapsed().has(g.folder) ? 'measure.folderOpen' : 'measure.folderClose')" (click)="toggleFolder(g.folder)">{{ collapsed().has(g.folder) ? '▸' : '▾' }}</button>
+                <input type="checkbox" data-testid="measure-folder-visible" [checked]="g.visible" [title]="i18n.t('measure.folderVisible')" (change)="onFolderVisible(g.folder, $event)" />
+                <span class="folder-name" data-testid="measure-folder-name">{{ g.folder }}</span>
+                <span class="folder-count">{{ g.rows.length }}</span>
+              </li>
+            }
+            @if (g.folder === null || !collapsed().has(g.folder)) {
+              @for (r of g.rows; track r.m.id) {
+                <li class="row" [class.in-folder]="g.folder !== null" [class.selected]="r.m.id === measure.selectedId()" data-testid="measure-row" (click)="measure.select(r.m.id)">
+                  <input type="checkbox" data-testid="measure-visible" [checked]="r.m.visible" [title]="i18n.t('measure.visible')" (click)="$event.stopPropagation()" (change)="onVisible(r.m.id, $event)" />
+                  <span class="row-icon" data-testid="measure-row-icon" [style.color]="r.m.color ?? null" [title]="i18n.t('measure.kind.' + r.m.kind)"><svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons[r.m.kind]" /></svg></span>
+                  @if (editing() === r.m.id) {
+                    <input
+                      class="name-input"
+                      data-testid="measure-name-input"
+                      [value]="r.m.name"
+                      (click)="$event.stopPropagation()"
+                      (keydown.enter)="commitName(r.m.id, $event)"
+                      (keydown.escape)="editing.set(null)"
+                      (blur)="editing.set(null)"
+                    />
+                  } @else {
+                    <span class="name" data-testid="measure-name" [title]="r.m.note ?? i18n.t('measure.renameHint')" (dblclick)="editing.set(r.m.id)">{{ r.m.name }}</span>
+                  }
+                  <span class="value" data-testid="measure-value">{{ r.value }}</span>
+                  <button type="button" class="btn btn-sm" data-testid="measure-fit" (click)="$event.stopPropagation(); measure.fit(r.m.id)">{{ i18n.t('measure.fit') }}</button>
+                  <button type="button" class="btn btn-sm" data-testid="measure-remove" (click)="$event.stopPropagation(); measure.requestRemove(r.m.id)">{{ i18n.t('measure.remove') }}</button>
+                </li>
               }
-              <span class="value" data-testid="measure-value">{{ r.value }}</span>
-              <button type="button" class="btn btn-sm" data-testid="measure-fit" (click)="$event.stopPropagation(); measure.fit(r.m.id)">{{ i18n.t('measure.fit') }}</button>
-              <button type="button" class="btn btn-sm" data-testid="measure-remove" (click)="$event.stopPropagation(); measure.requestRemove(r.m.id)">{{ i18n.t('measure.remove') }}</button>
-            </li>
+            }
           } @empty {
             <li class="status-text">{{ i18n.t('measure.empty') }}</li>
           }
@@ -134,6 +154,24 @@ interface DetailRow {
                 <dd>{{ d.value }}</dd>
               }
             </dl>
+            <div class="edit">
+              <span class="edit-name">{{ i18n.t('measure.color') }}</span>
+              <span class="swatch" data-testid="measure-color-swatch" [style.background]="s.color ?? defaultColor"></span>
+              <button type="button" class="btn btn-sm" data-testid="measure-color" (click)="measure.recolor(s.id)">{{ i18n.t('measure.hover.color') }}</button>
+            </div>
+            <label class="edit">
+              <span class="edit-name">{{ i18n.t('measure.folder') }}</span>
+              <input class="edit-input" data-testid="measure-folder-input" list="sv-measure-folders" [maxLength]="limits.folderLength" [value]="s.folder ?? ''" [placeholder]="i18n.t('measure.folderNone')" (change)="onFolder(s.id, $event)" (keydown.enter)="blurTarget($event)" />
+            </label>
+            <datalist id="sv-measure-folders">
+              @for (f of folderNames(); track f) {
+                <option [value]="f"></option>
+              }
+            </datalist>
+            <label class="edit note">
+              <span class="edit-name">{{ i18n.t('measure.note') }}</span>
+              <textarea class="edit-input" data-testid="measure-note" rows="2" [maxLength]="limits.noteLength" [value]="s.note ?? ''" (change)="onNote(s.id, $event)"></textarea>
+            </label>
           </div>
         }
         <div class="digits">
@@ -153,6 +191,12 @@ interface DetailRow {
               <option [value]="n" [selected]="n === digits().angle">{{ i18n.t('measure.digits.angle', { value: formatAngle(10 ** -n, n) }) }}</option>
             }
           </select>
+        </div>
+        <div class="display" data-testid="measure-display">
+          <span class="digits-name">{{ i18n.t('measure.display.title') }}</span>
+          @for (k of displayKeys; track k) {
+            <label class="display-item"><input type="checkbox" [attr.data-testid]="'measure-display-' + k" [checked]="display()[k]" (change)="onDisplay(k, $event)" />{{ i18n.t('measure.display.' + k) }}</label>
+          }
         </div>
       </div>
     }
@@ -190,6 +234,18 @@ interface DetailRow {
     dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
     .digits { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
     .digits-name { flex: none; color: var(--muted); }
+    .folder { display: flex; align-items: center; gap: 6px; padding: 3px 4px; font-weight: 600; }
+    .fold { flex: none; width: 18px; padding: 0; color: var(--muted); background: none; border: 0; cursor: pointer; }
+    .folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .folder-count { flex: none; color: var(--muted); font-weight: 400; }
+    .row.in-folder { padding-left: 22px; }
+    .edit { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+    .edit.note { align-items: flex-start; }
+    .edit-name { flex: none; width: 120px; color: var(--muted); }
+    .edit-input { flex: 1; min-width: 0; padding: 2px 4px; font: inherit; font-size: 12px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 3px; resize: vertical; }
+    .swatch { flex: none; width: 14px; height: 14px; border: 1px solid var(--control-border); border-radius: 3px; }
+    .display { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
+    .display-item { display: inline-flex; align-items: center; gap: 4px; }
     select { flex: 1; min-width: 0; padding: 3px 4px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
   `,
 })
@@ -217,15 +273,31 @@ export class MeasurePanel {
   protected readonly formatArea = formatArea;
   protected readonly formatAngle = formatAngle;
 
-  protected readonly rows = computed<Row[]>(() => {
+  protected readonly display = computed(() => this.#settings.settings().measureDisplay);
+  protected readonly displayKeys = MEASURE_DISPLAY_KEYS;
+  protected readonly limits = MEASURE_LIMITS;
+  /** 色を当てていない計測の色(3D の既定の橙)。 */
+  protected readonly defaultColor = '#f57c00';
+  /** 畳んでいるフォルダ(このウィンドウの間だけ)。 */
+  protected readonly collapsed = signal<ReadonlySet<string>>(new Set());
+
+  /** 一覧の並び(機能設計 §12.17.4): フォルダに入れない計測を先に、その後にフォルダを名前の順。 */
+  protected readonly groups = computed<Group[]>(() => {
     const d = this.digits();
     this.i18n.language();
-    return this.measure.measurements().map((m) => {
-      const v = measureValues(m);
-      const reason = reasonOf(v);
-      return { m, value: mainValue(v, d) ?? (reason === null ? '' : this.i18n.t(`measure.reason.${reason}`)) };
-    });
+    return groupByFolder(this.measure.measurements()).map((g) => ({
+      folder: g.folder,
+      visible: g.items.every((m) => m.visible),
+      rows: g.items.map((m) => {
+        const v = measureValues(m);
+        const reason = reasonOf(v);
+        return { m, value: mainValue(v, d) ?? (reason === null ? '' : this.i18n.t(`measure.reason.${reason}`)) };
+      }),
+    }));
   });
+
+  /** 今あるフォルダの名前(フォルダの入力の候補)。 */
+  protected readonly folderNames = computed(() => this.groups().flatMap((g) => (g.folder === null ? [] : [g.folder])));
 
   protected readonly detail = computed<DetailRow[]>(() => {
     const m = this.measure.selected();
@@ -257,6 +329,33 @@ export class MeasurePanel {
   protected commitName(id: string, e: Event): void {
     this.measure.rename(id, (e.target as HTMLInputElement).value);
     this.editing.set(null);
+  }
+
+  protected toggleFolder(folder: string): void {
+    const next = new Set(this.collapsed());
+    if (next.has(folder)) next.delete(folder);
+    else next.add(folder);
+    this.collapsed.set(next);
+  }
+
+  protected onFolderVisible(folder: string, e: Event): void {
+    this.measure.setFolderVisible(folder, (e.target as HTMLInputElement).checked);
+  }
+
+  protected onFolder(id: string, e: Event): void {
+    this.measure.setFolder(id, (e.target as HTMLInputElement).value);
+  }
+
+  protected onNote(id: string, e: Event): void {
+    this.measure.setNote(id, (e.target as HTMLTextAreaElement).value);
+  }
+
+  protected blurTarget(e: Event): void {
+    (e.target as HTMLElement).blur();
+  }
+
+  protected onDisplay(key: keyof MeasureDisplay, e: Event): void {
+    void this.#settings.patch({ measureDisplay: { ...this.display(), [key]: (e.target as HTMLInputElement).checked } });
   }
 
   protected onDigits(key: keyof MeasureDigits, e: Event): void {

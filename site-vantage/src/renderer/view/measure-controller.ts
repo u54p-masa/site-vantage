@@ -3,7 +3,7 @@
 import { MEASURE_LIMITS, type MeasureKind, type MeasurePoint, type Measurement } from '../../shared/measure.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import { type ClaimPress, type PointerClaim, isPlainLeft } from './cloud-navigator.ts';
-import { type DrawCamera, type DrawItem, type LabelFormatter, drawList, projectPoint } from './measure-draw.ts';
+import { type DrawCamera, type DrawDisplay, type DrawItem, type LabelFormatter, drawList, projectPoint } from './measure-draw.ts';
 import { constrainPoint } from './measure-plane.ts';
 import { SECTION_STEP_POINTS, SectionScan, type SectionResult } from './measure-section.ts';
 import { HANDLE_HIT_PX, IDLE, type ToolCommand, type ToolEvent, type ToolMode, type ToolState, lookDelayPx, step } from './measure-tool.ts';
@@ -64,6 +64,8 @@ export interface MeasureControllerDeps {
   /** 新しい計測の既定の名前。 */
   nameFor(kind: MeasureKind): string;
   newId(): string;
+  /** ホバーの道具を出さない間(全体の移動のギズモのハンドルの上。省けば偽。機能設計 §12.17.3)。 */
+  toolsBlocked?(): boolean;
   /** クロップの外の点を落とす口(このブランチでは渡さない)。 */
   readonly accept?: (p: Vec3) => boolean;
 }
@@ -94,6 +96,12 @@ export class MeasureController implements PointerClaim {
   #scanToken: object | null = null;
   #section: SectionState | null = null;
   #sectionVersion = 0;
+  /** 表示の設定(名前・区間の長さ・カーソルの座標・補助平面。機能設計 §12.17.5)。 */
+  #display: DrawDisplay = { names: false, segments: true, cursor: false, plane: false };
+  /** ホバーの道具を出す計測(道具を選んでいないときにラベルの上にいる。機能設計 §12.17.3)。 */
+  #hoverId: string | null = null;
+  /** ギズモで動かしている間の写し(描画と印に使い、離すまで外の列で上書きしない。機能設計 §12.17.1)。 */
+  #preview: Measurement | null = null;
 
   constructor(deps: MeasureControllerDeps) {
     this.#deps = deps;
@@ -122,6 +130,28 @@ export class MeasureController implements PointerClaim {
     this.#list = list;
     this.#selectedId = selectedId;
     this.#deps.frames.requestRender();
+  }
+
+  setDisplay(display: DrawDisplay): void {
+    this.#display = display;
+    this.#deps.frames.requestRender();
+  }
+
+  /** ギズモで動かしている計測の写し(null で外の列へ戻す)。 */
+  setPreview(m: Measurement | null): void {
+    this.#preview = m;
+    this.#deps.frames.requestRender();
+  }
+
+  /** ホバーの道具を出している計測(試験の口)。 */
+  get hoverId(): string | null {
+    return this.#hoverId;
+  }
+
+  /** 最後のホバーの位置で拾った点(Ctrl+V の貼る先。canvas の外・拾えなければ null。機能設計 §12.17.2)。 */
+  hoverPoint(): MeasurePoint | null {
+    const h = this.#hover;
+    return h === null ? null : (this.pickAt(h[0], h[1])?.point ?? null);
   }
 
   setFormatter(labels: LabelFormatter): void {
@@ -187,6 +217,8 @@ export class MeasureController implements PointerClaim {
   /** 描く計測の列(ドラッグ中は動かしている写しを使う)。 */
   #shown(): { readonly list: readonly Measurement[]; readonly placing: Measurement | null } {
     const s = this.#state;
+    const pv = this.#preview;
+    if (pv !== null && s.mode !== 'dragging') return { list: this.#list.map((m) => (m.id === pv.id ? pv : m)), placing: s.placing };
     if (s.mode !== 'dragging') return { list: this.#list, placing: s.placing };
     const d = s.drag;
     if (d.back.mode === 'placing') return { list: this.#list, placing: d.measurement };
@@ -313,6 +345,12 @@ export class MeasureController implements PointerClaim {
     }
     const hadCandidate = this.#candidate !== null;
     if (this.#hover === null) this.#setCandidate(null);
+    // ホバーの道具: 道具を選んでいない間に、計測のラベルの上にいる(印の上は点のドラッグを優先して出さない)。
+    const tools = this.#hover !== null && this.#state.mode === 'idle' && !over && !this.#deps.moving() && this.#deps.toolsBlocked?.() !== true ? this.#deps.writer.labelAt(this.#hover[0], this.#hover[1]) : null;
+    if (tools !== this.#hoverId) {
+      this.#hoverId = tools;
+      this.#deps.frames.requestRender();
+    }
     // 候補の輪を求める状態(道具を選んでいる・取っ手の上)か、出している輪を消すときだけ描き直す。他のホバーで点群ごと描き直さない(詳細設計 §21.4.14)。
     const mode = this.#state.mode;
     if (mode === 'armed' || mode === 'placing' || over || hadCandidate) this.#deps.frames.requestRender();
@@ -361,7 +399,8 @@ export class MeasureController implements PointerClaim {
       return;
     }
     const { list, placing } = this.#shown();
-    this.#deps.writer.render(drawList({ measurements: list, selectedId: this.#selectedId, placing, candidate: this.#candidate, guide: this.#guide, camera: cam, labels: this.#labels }));
+    if (mode !== 'idle' || this.#deps.moving()) this.#hoverId = null;
+    this.#deps.writer.render(drawList({ measurements: list, selectedId: this.#selectedId, placing, candidate: this.#candidate, guide: this.#guide, camera: cam, labels: this.#labels, display: this.#display, hoverId: this.#hoverId }));
   }
 
   // ---- 断面 ----

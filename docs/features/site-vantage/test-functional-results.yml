@@ -10,11 +10,11 @@ meta:
   last_run:
     date: '2026-11-22'
     by: "機能試験実行者(Claude Opus 5.5)"
-    task: "../../tasks/done/20261115-site-vantage-measure-ivion-tools.md"
-    environment: "計測の種類とキー操作の新設 6 件(FT-4935〜FT-4940)と、種類のキー・Escape を改めた spec の再実施 8 件(FT-4855〜FT-4858・FT-4905〜FT-4908)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test(measure-ivion-tools・measure-pano・measure-export・measure・project-explorer の各 spec。measure-ivion-tools は最後の作り直しの後にもう一度流した)。ローカルの devcontainer の worktree・偽 IVION(計測の棟・地図棟の半分の点群)"
-    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は口の値と拡大鏡の画素)"
-    summary: {pass: 14, fail: 0, blocked: 0}   # 今回の範囲の 14 件(新設 6・再実施 8)
-    not_executed: "対象外: 今回の 14 件以外のすべて(全件の回帰は行わない方針)。見本 measure.spec.ts と project-explorer.spec.ts の「作る・取り込み先・開く」は spec を改めたので流して pass(ID 無し・結果は書かない)。同じ回の project-explorer.spec.ts の FT-4505(スペースクリアの立体を見る視点の判定 HW)は計測に触れないケースで fail したが、このタスクの範囲外として結果を書き換えていない。blocked は無し。"
+    task: "../../tasks/done/20261115-site-vantage-measure-ivion-edit-ops.md"
+    environment: "計測の編集と表示の操作の新設 8 件(FT-4965〜FT-4972)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/measure-edit-ops.spec.ts。ローカルの devcontainer の worktree・偽 IVION(計測の棟)"
+    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は口の値と DOM)"
+    summary: {pass: 8, fail: 0, blocked: 0}   # 今回の範囲の 8 件(新設)
+    not_executed: "対象外: 今回の 8 件以外のすべて(全件の回帰は行わない方針)。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -560,3 +560,11 @@ results:
   FT-4915: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass(ドールハウス棟・鳥瞰)。緑の壁の q (50, 63.85, 1.65) を右クリックの「スペースクリアを追加」で origin が q・向き [90, 0, 90]・局所 B・mode shape、boxCenter (50.5, 63.85, 1.65)(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   FT-4916: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass(ドールハウス棟)。赤の壁の q1 (62, 63.85, 1.65) を「追加」の後に左クリックで向き [90, 0, −90]・boxCenter (61.5, 63.85, 1.65)。床 (55.9, 63.9, 0) は向き [0, 0, 0]・boxCenter が q2 + (0, 0, 0.5)(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   FT-4917: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass。置く前・置いた後の hide-volume-guide が機能設計 §62.4.2 の 2 文と一致(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  FT-4965: {status: pass, date: '2026-11-22', note: "e2e/measure-edit-ops.spec.ts で pass(Measure 棟)。X の矢印の 60 px のドラッグで 2 点とも X だけ同じ量動き Y・Z と長さは不変、ドラッグ中の Escape で元の点、道具を選ぶとギズモが null(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  FT-4966: {status: pass, date: '2026-11-22', note: "e2e/measure-edit-ops.spec.ts で pass(Measure 棟)。円弧のドラッグで重心・高さ・重心からの水平距離が不変のまま向きが変わる(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  FT-4967: {status: pass, date: '2026-11-22', note: "e2e/measure-edit-ops.spec.ts で pass(Measure 棟)。Ctrl+C・C の上で Ctrl+V で 1 点目が C の「距離(自由) 2」が足されて選ばれ、名前の入力欄の中の Ctrl+V では増えない(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  FT-4968: {status: pass, date: '2026-11-22', note: "e2e/measure-edit-ops.spec.ts で pass(Measure 棟)。ラベルの上でホバーの道具が出て、色を変えると線と行の絵が同じ #rrggbb、非表示で visible 偽、削除は確認の後に消える。1 回目は spec の誤り 2 つ(確認のボタンの testid を dialog-confirm と書いた・色の変更の直後に線の色を待たずに読んだ)で fail、spec を直して pass(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  FT-4969: {status: pass, date: '2026-11-22', note: "e2e/measure-edit-ops.spec.ts で pass(Measure 棟)。フォルダ「A棟 2 階」と説明(前後の空白を落とす)を入れ、一覧がポイント 1・見出し・距離の順、畳む・フォルダの表示の入切・空で見出しが消える(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  FT-4970: {status: pass, date: '2026-11-22', note: "e2e/measure-edit-ops.spec.ts で pass(Measure 棟)。名前を入れると主な値に「ポリライン 1」、区間の長さを切るとラベル 1 つ、カーソルの座標を入れると D の座標が小数 3 桁で出る(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  FT-4971: {status: pass, date: '2026-11-22', note: "e2e/measure-edit-ops.spec.ts で pass(Measure 棟)。点群の表示で道具を選ぶと拡大鏡がカーソルの右上 100 px に出て、拡大鏡を切ると null(20261115-site-vantage-measure-ivion-edit-ops の回)"}
+  FT-4972: {status: pass, date: '2026-11-22', note: "e2e/measure-edit-ops.spec.ts で pass(Measure 棟)。補助平面を入れたときだけ距離(横)の 1 点目の後に plane の塗りが 1 つ、終えると 0(20261115-site-vantage-measure-ivion-edit-ops の回)"}

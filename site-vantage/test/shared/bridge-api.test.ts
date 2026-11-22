@@ -198,6 +198,7 @@ describe('parseSettingsPatch', () => {
       dollhouses: [],
       cacheLimits: { cloud: 10, pano: 1 },
       measureDigits: { length: 3, area: 2, angle: 1 },
+      measureDisplay: { names: false, segments: true, cursor: false, magnifier: true, plane: false },
       poiFilters: [],
       model3d: { autoPreview: true, selectionBox: { visible: true, color: '#1a73e8', opacity: 0.5 }, simultaneous: false, libraryView: 'icon-l', gizmoMoveWithRotate: true },
       aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' },
