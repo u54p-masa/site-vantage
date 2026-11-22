@@ -31,7 +31,7 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
   selector: 'sv-project-explorer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ProjectAddDialog],
-  host: { 'data-testid': 'project-explorer', '(document:pointerdown)': 'menu.set(null)', '(document:keydown.escape)': 'onEscape()' },
+  host: { 'data-testid': 'project-explorer', '(document:pointerdown)': 'menu.set(null)', '(document:keydown.escape)': 'onEscape($event)' },
   template: `
     <div class="panel-head" data-testid="project-head">
       <span>{{ i18n.t('project.title') }}</span>
@@ -65,7 +65,7 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
           @if (projects.intakePath(); as path) {
             <span class="label">{{ i18n.t('project.intakeLabel') }}</span>
             <span class="path" data-testid="project-intake-path" [title]="path">{{ path }}</span>
-            <button type="button" class="btn btn-sm" data-testid="project-pick" (click)="openAdd(projects.doc()!.intakeId!, true)">{{ i18n.t('project.pick') }}</button>
+            <button type="button" class="btn btn-sm" data-testid="project-pick" [class.on]="projects.picking()" [attr.aria-pressed]="projects.picking()" (click)="projects.setPicking(!projects.picking())">{{ i18n.t('project.pick') }}</button>
             <button type="button" class="icon-btn" data-testid="project-intake-clear" [title]="i18n.t('project.intakeClear')" [attr.aria-label]="i18n.t('project.intakeClear')" (click)="projects.setIntake(null)">×</button>
           } @else {
             <span class="label">{{ i18n.t('project.intakeNone') }}</span>
@@ -164,7 +164,7 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
       </div>
     }
     @if (addDialog(); as a) {
-      <sv-project-add-dialog [nodeId]="a.nodeId" [pick]="a.pick" (closed)="addDialog.set(null)" />
+      <sv-project-add-dialog [nodeId]="a.nodeId" (closed)="addDialog.set(null)" />
     }
   `,
   styles: `
@@ -175,6 +175,8 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
     .proj-row select { flex: 1; min-width: 0; height: 24px; font-size: 13px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
     .intake { display: flex; align-items: center; gap: 4px; margin: 2px 8px; padding: 3px 6px; min-height: 26px; font-size: 12px; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; }
     .intake.on { color: var(--app-fg); border-color: var(--accent); }
+    /* 拾うモードのあいだは「画面から拾う」を押した見た目にする(機能設計 §63.6.1)。 */
+    .intake .btn.on, .intake .btn.on:hover { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
     .note { display: flex; align-items: center; gap: 4px; margin: 2px 8px; padding: 2px 6px; font-size: 12px; color: var(--muted); }
     .note.warn { color: var(--app-fg); }
     .label { flex: none; }
@@ -216,7 +218,7 @@ export class ProjectExplorer {
     const v = this.nameValue().trim();
     return v !== '' && Array.from(v).length <= 100;
   });
-  protected readonly addDialog = signal<{ readonly nodeId: string; readonly pick: boolean } | null>(null);
+  protected readonly addDialog = signal<{ readonly nodeId: string } | null>(null);
   /** 今の視点を足せる(サイトの文書を読み終えている。パノラマの表示でも足せる。機能設計 §63.3.2)。 */
   protected readonly canAddView = computed(() => this.projects.state() === 'ready');
   readonly #injector = inject(Injector);
@@ -271,9 +273,11 @@ export class ProjectExplorer {
     this.menu.set(target);
   }
 
-  protected onEscape(): void {
+  protected onEscape(e?: Event): void {
     this.menu.set(null);
     this.nameDialog.set(null);
+    // 拾うモードは Esc で抜ける。文字の入力欄にフォーカスがあるときは抜けない(機能設計 §63.6.1)。
+    if (this.projects.picking() && !isTextEntry(e?.target ?? null)) this.projects.setPicking(false);
   }
 
   protected isViewpoint(id: string): boolean {
@@ -306,8 +310,8 @@ export class ProjectExplorer {
     else if (d.targetId !== null) this.projects.rename(d.targetId, value);
   }
 
-  protected openAdd(nodeId: string, pick: boolean): void {
-    this.addDialog.set({ nodeId, pick });
+  protected openAdd(nodeId: string): void {
+    this.addDialog.set({ nodeId });
   }
 
   protected async run(m: MenuTarget, cmd: string): Promise<void> {
@@ -323,7 +327,7 @@ export class ProjectExplorer {
         this.openName('folder', m.id);
         return;
       case 'addItems':
-        this.openAdd(m.id, false);
+        this.openAdd(m.id);
         return;
       case 'addView':
         void this.projects.addViewpoint(m.id);
@@ -353,4 +357,11 @@ export class ProjectExplorer {
     const ok = await this.#confirm.ask({ title: this.i18n.t('project.removeTitle', { name: node.name }), body: this.i18n.t('project.removeBody', { folders, items }), confirmLabel: this.i18n.t('project.removeConfirm') });
     if (ok) this.projects.removeNode(id);
   }
+}
+
+/** 文字の入力欄(input の文字の種類・textarea・select・contenteditable)か。 */
+function isTextEntry(target: EventTarget | null): boolean {
+  if (typeof HTMLElement === 'undefined' || !(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+  return target instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'color', 'file', 'image'].includes(target.type);
 }

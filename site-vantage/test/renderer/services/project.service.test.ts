@@ -520,4 +520,82 @@ describe('ProjectService の選んだ行と 3D モデルの選択', () => {
       expect(m.s.revealSerial(), String(model)).toBe(0);
     }
   });
+
+  it('UT-8731 pickClick は拾うモードでなければ偽で何もせず、モードなら真を返して次のマイクロタスクで取り込み先へ入れ、入れた知らせを置き、すでに入っていれば道筋を示す', async () => {
+    const names: Record<string, string> = { 'poi:7': 'ポンプ', 'measure:x': '距離 X' };
+    const { s } = make({ ...base(), items: [measureItem('i1', 'g', 'x')] }, { sources: { nameOf: (k, r) => names[`${k}:${r}`] ?? null } });
+    await s.siteChanged(1, 7);
+    // a. 取り込み先が無ければモードに入らず、pickClick は偽。
+    s.setPicking(true);
+    expect(s.picking()).toBe(false);
+    expect(s.pickClick('poi', '7')).toBe(false);
+    s.setIntake('f');
+    s.setPicking(true);
+    expect(s.picking()).toBe(true);
+    // b. 拾うと真を返し、決めるのはマイクロタスクの後。
+    expect(s.pickClick('poi', '7')).toBe(true);
+    expect(s.doc()!.items).toHaveLength(1);
+    await flush();
+    expect(s.doc()!.items.at(-1)).toMatchObject({ nodeId: 'f', kind: 'poi', ref: '7', name: 'ポンプ' });
+    expect(s.lastIntake()?.name).toBe('ポンプ');
+    expect(s.doc()!.expanded).toContain('f');
+    // c. 名前が分からなければ種類の名前で入れる。
+    s.pickClick('measure', 'y');
+    await flush();
+    expect(s.doc()!.items.at(-1)).toMatchObject({ kind: 'measure', ref: 'y', name: 'project.kind.measure' });
+    // d. すでに入っているものは入れず、入っている道筋を示し、入れた知らせは前のまま。
+    const last = s.lastIntake();
+    s.pickClick('measure', 'x');
+    await flush();
+    expect(s.doc()!.items.filter((i) => 'ref' in i && i.ref === 'x')).toHaveLength(1);
+    expect(s.already()).toEqual({ name: '距離 X', path: 'P / G' });
+    expect(s.lastIntake()).toEqual(last);
+    expect(s.picking()).toBe(true);
+  });
+
+  it('UT-8732 同じクリックで来た拾いは 1 件だけ入れ、POI → 計測 → 3D モデルの順に採る', async () => {
+    const { s } = make(base());
+    await s.siteChanged(1, 7);
+    s.setIntake('f');
+    s.setPicking(true);
+    s.pickClick('model3d', 'm1');
+    s.pickClick('measure', 'x');
+    s.pickClick('poi', '7');
+    await flush();
+    expect(s.doc()!.items.map((i) => `${i.kind}:${'ref' in i ? i.ref : ''}`)).toEqual(['poi:7']);
+    s.pickClick('model3d', 'm1');
+    s.pickClick('measure', 'x');
+    await flush();
+    expect(s.doc()!.items.map((i) => `${i.kind}:${'ref' in i ? i.ref : ''}`)).toEqual(['poi:7', 'measure:x']);
+    s.pickClick('model3d', 'm1');
+    await flush();
+    expect(s.doc()!.items.map((i) => `${i.kind}:${'ref' in i ? i.ref : ''}`)).toEqual(['poi:7', 'measure:x', 'model3d:m1']);
+  });
+
+  it('UT-8733 拾うモードは取り込み先の解除・取り込み先のノードの削除・サイトの切り替え・setPicking(false) で抜け、抜けるとまだ決めていない拾いを捨てる', async () => {
+    const { s } = make(base());
+    await s.siteChanged(1, 7);
+    const enter = (node: string) => {
+      s.setIntake(node);
+      s.setPicking(true);
+      expect(s.picking()).toBe(true);
+    };
+    enter('f');
+    s.setIntake(null);
+    expect(s.picking()).toBe(false);
+    enter('f');
+    s.removeNode('f');
+    expect(s.picking()).toBe(false);
+    enter('g');
+    // 別のノードを取り込み先にしてもモードは続く。
+    s.setIntake('p');
+    expect(s.picking()).toBe(true);
+    s.pickClick('poi', '7');
+    s.setPicking(false);
+    await flush();
+    expect(s.doc()!.items).toHaveLength(0);
+    enter('g');
+    await s.siteChanged(1, 7);
+    expect(s.picking()).toBe(false);
+  });
 });

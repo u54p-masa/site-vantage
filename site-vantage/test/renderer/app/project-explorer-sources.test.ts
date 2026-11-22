@@ -138,4 +138,30 @@ describe('プロジェクトエクスプローラーの区画', () => {
     expect(factory).toMatch(/effect\(\(\) => \{\s*const id = scene\.selectedId\(\);\s*untracked\(\(\) => service\.modelSelectionChanged\(id\)\);\s*\}\);/);
     expect(factory).toContain('const scene = inject(Model3dSceneService);');
   });
+
+  it('UT-8737 画面から拾うは区画のボタンでモードを入切し、3D 表示の案内・POI の印・計測のラベル・2D フロアマップの印・3D モデルの形を pickClick へつなぎ、区画を出さなくなると抜け、ダイアログは拾う口を持たない', () => {
+    const explorer = read('app/project-explorer.ts');
+    expect(explorer).toContain(`data-testid="project-pick" [class.on]="projects.picking()" [attr.aria-pressed]="projects.picking()" (click)="projects.setPicking(!projects.picking())"`);
+    expect(explorer).toContain(`'(document:keydown.escape)': 'onEscape($event)'`);
+    expect(explorer).toContain('if (this.projects.picking() && !isTextEntry(e?.target ?? null)) this.projects.setPicking(false);');
+    const viewport = read('app/viewport.ts');
+    for (const word of ['@if (projects.picking())', 'data-testid="project-pick-banner"', 'data-testid="project-pick-end" (click)="projects.setPicking(false)"', "i18n.t('project.pickBanner', { path: projects.intakePath() ?? '' })", "i18n.t('project.pickEnd')", "labelClick: (id) => this.projects.pickClick('measure', id)", "if (e.id !== null && this.projects.pickClick('poi', String(e.id))) return;"]) expect(viewport, word).toContain(word);
+    expect(read('app/floor-map.ts')).toContain("if (!this.#projects.pickClick('poi', String(poi))) this.#poi.select(poi);");
+    const panel = read('app/left-panel.ts');
+    expect(panel).toContain("if (this.shown() !== 'project') untracked(() => projects.setPicking(false));");
+    expect(panel).toContain('inject(DestroyRef).onDestroy(() => projects.setPicking(false));');
+    const cfg = read('app.config.ts');
+    const start = cfg.indexOf('provide: ProjectService');
+    const factory = cfg.slice(start, cfg.indexOf('provideAppInitializer(', start));
+    expect(factory).toContain('if (!service.picking()) return;');
+    expect(factory).toContain("onCleanup(untracked(() => scene.registerPickClickReceiver((id) => service.pickClick('model3d', id))));");
+    const dialog = read('app/project-add-dialog.ts');
+    for (const word of ['PICK_KINDS', 'pickTitle', 'input(false)']) expect(dialog, word).not.toContain(word);
+    for (const lang of ['ja', 'en']) {
+      const d = dict(lang);
+      expect(lookup(d, 'project.pickBanner') as string, lang).toContain('{path}');
+      expect(typeof lookup(d, 'project.pickEnd'), lang).toBe('string');
+      expect(lookup(d, 'project.dialog.pickTitle'), lang).toBeUndefined();
+    }
+  });
 });

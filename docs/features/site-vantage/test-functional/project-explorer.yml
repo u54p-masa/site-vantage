@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(プロジェクトエクスプローラー。FT-4500〜FT-4509。FT-4505 はスペースクリアとの結合)。
+# test-functional.yml の分割パーツ(プロジェクトエクスプローラー。FT-4500〜FT-4509・FT-4865〜FT-4866。FT-4505 はスペースクリアとの結合)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
 # 正常系の基本だけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/project-explorer.spec.ts。
@@ -9,6 +9,8 @@
 # 手順 3D(m): 口 M の rows の題が m の行の原点の px を view-canvas で左クリックする(押して動かさずに離す)。
 # 手順 PX(準備): 接続先は偽。窓の内側を 1600 × 600 にし、手順 L の後、F1 に手順 G、Alpha 現場を開いて落ち着くのを待つ。手順 RT で 3D モデルの区画を出し、FT-3500 の前提と同じ形(pickAt が kind cloud になる px を右クリックして view-menu-load)で立方体の GLB を m1.glb・m2.glb・m3.glb として位置 (8, 8, 18)・(4, 4, 18)・(12, 12, 18) に置き、保存を済ませる。手順 LT(project)で区画を出し、プロジェクト P1 を作る。project-menu の project-cmd-addFolder で既定の名前のフォルダを 12 個作り、続けて P1 の直下に A1、A1 の中に A2、…、A9 の中に A10 を作る(A10 は深さ 9)。A10 の project-cmd-addItems の project-add-tab-model3d で m1・m3 を入れる。3D モデルの区画で m3 を消して保存し、m3 の行に project-broken が出るのを待つ。プロジェクト P2 を作り、P2 の直下に m2 を入れる。project-select で P1 を選び、A1 の project-toggle で畳む。視点の向きを上から(view-orient-top)にして view-fit を押し、落ち着くのを待つ。
 
+# FT-4865・FT-4866(画面から拾う)の読み方。見本は site-vantage/e2e/project-explorer-pick.spec.ts。接続先は偽の既定のカタログ(Alpha 現場。POI は ALPHA_POIS)。口 M は FT-4506 と同じ __siteVantageTestRenderer.model3d()、口 E は計測の列と選んだ ID、口 PM は __siteVantageTestRenderer.poiMarkers()(3D 表示の印の ID と px)。
+# 手順 PK(準備): 手順 L の後、F1 に手順 G、Alpha 現場を開いて落ち着くのを待つ。POI を全部出す(e2e/support/app.ts の showAllPois)。手順 RT で 3D モデルの区画を出し、view-canvas の 9 × 9 の格子で pickAt が kind cloud になり口 PM のどの印からも 40 px より離れた px の列を作り、その真ん中の px に辺 1 m の立方体 m1.glb を FT-3500 の前提と同じ形で置き、model3d-ops-close で選択を外す。(計測を使うケースだけ)立方体から 60 px・印から 40 px より離れて measurePick が当たる px に、手順 RT で計測の区画を出して measure-kind-point で点の計測を 1 つ置き(点にならなければ押し直す)、Escape を 2 回押して道具を外す。手順 LT(project)で区画を出し、プロジェクト P1 と既定の名前のフォルダ「フォルダ 1」を作り、フォルダの project-cmd-setIntake で取り込み先にする(置いた m1 と計測は取り込み先を作る前なので未所属)。m1 の原点の px(口 M の originPx)で pickAt が kind mesh になるのを待つ。
 cases:
   - id: FT-4500
     title: サイトを開くと左ツールバーの「プロジェクト」が押せ、区画でプロジェクトとその下のフォルダを作り、フォルダの名前を変えられる
@@ -201,4 +203,44 @@ cases:
       - "T.scrollTop が S のままで、m1 の行が見えない。"
       - "T.scrollTop が S のままで、m1 の行が見えない。"
       - "左パネルは 220 px。T.scrollHeight が T.clientHeight を超える(縦のスクロールバーが出ている)。project-broken が出ていて、project-row-menu の矩形の左端が T の左端以上、右端が T の左端 + clientWidth 以下(スクロールバーに重ならない)。scrollWidth が clientWidth 以下。メニューに project-cmd-open と project-cmd-unlink が出る。"
+    cleanup: "§2.6"
+
+  - id: FT-4865
+    title: 拾うモードで 3D モデルの形をクリックするとモデルは選ばれずに取り込み先へ入り、もう一度は「すでに入っています」になり、終了で抜けると形のクリックでモデルが選ばれる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1124、AC-1670"
+    design_ref: "functional-design.md §63.6.1、functional-design.md §63.3"
+    spec_file: site-vantage/e2e/project-explorer-pick.spec.ts
+    precondition: "手順 PK(本パーツの冒頭。計測は置かない)。"
+    steps:
+      - "project-pick-banner の数と project-pick の aria-pressed を読む。project-pick を押し、project-pick の aria-pressed・project-pick-banner の文字・project-pick-end の文字・project-add-dialog の数を読む。"
+      - "m1 の原点の px を view-canvas で左クリックする。project-row(data-kind が model3d)の数と名前、project-intaken の文字、口 M の選択、project-pick-banner が出ているかを読む。"
+      - "もう一度 m1 の原点の px を左クリックする。project-already の文字、model3d の行の数、口 M の選択を読む。"
+      - "project-pick-end を押す。project-pick-banner の数と project-pick の aria-pressed を読む。m1 の原点の px を左クリックし、口 M の選択と model3d の行の数を読む。"
+    expected:
+      - "押す前は案内が 0 件で aria-pressed が false。押した後は aria-pressed が true、案内が「画面から拾っています — 取り込み先: P1 / フォルダ 1。POI・3D モデル・計測をクリックすると入れます」、終了が「終了(Esc)」、ダイアログは開かない。"
+      - "model3d の行が 1 件で名前が m1、project-intaken に m1、口 M の選択が無い、案内は出たまま。"
+      - "project-already が「「m1」はすでに「P1 / フォルダ 1」に入っています」、model3d の行は 1 件のまま、選択が無い。"
+      - "案内が 0 件で aria-pressed が false。クリックの後は口 M の選択がある(m1 が選ばれる)。model3d の行は 1 件のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-4866
+    title: 拾うモードで POI の印と計測のラベルをクリックすると選ばれずに取り込み先へ入り、Esc で抜けると印のクリックで POI が選ばれる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1124、AC-1671"
+    design_ref: "functional-design.md §63.6.1"
+    spec_file: site-vantage/e2e/project-explorer-pick.spec.ts
+    precondition: "手順 PK(本パーツの冒頭。計測を置く)。口 PM の印のうち、view-canvas の端から 20 px(上は 60 px)より内にあり、m1 の原点と measure-label の中心のどちらからも 40 px より離れたものを 1 つ選んで p とする。"
+    steps:
+      - "project-pick を押す。p の px を view-canvas で左クリックする。project-row(data-kind が poi)の数と、data-state が selected の poi-label の数を読む。"
+      - "measure-label の矩形の中心を左クリックする。project-row(data-kind が measure)の数と口 E の選んだ ID を読む。"
+      - "Escape を押す。project-pick-banner の数を読む。p の px を左クリックし、data-poi-id が p の ID で data-state が selected の poi-label の数と、poi・measure の行の数を読む。"
+    expected:
+      - "poi の行が 1 件、選んだ印の名札が 0 件(POI は選ばれない)。"
+      - "measure の行が 1 件、計測の選んだ ID が null。"
+      - "案内が 0 件。クリックの後は p の選んだ名札が 1 件(POI が選ばれる)。poi・measure の行はどちらも 1 件のまま。"
     cleanup: "§2.6"

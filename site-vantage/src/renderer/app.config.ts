@@ -1074,7 +1074,7 @@ export const appConfig: ApplicationConfig = {
         const i18n = inject(I18nService);
         const frame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
         const deps: ProjectPortDeps = {
-          poi: { state: () => poi.state(), rows: () => poi.rows(), shownPois: () => poi.shownPois(), open: (id) => poi.open(id) },
+          poi: { state: () => poi.state(), rows: () => poi.rows(), open: (id) => poi.open(id) },
           scene,
           catalog,
           measure,
@@ -1132,6 +1132,11 @@ export const appConfig: ApplicationConfig = {
         effect(() => {
           const id = scene.selectedId();
           untracked(() => service.modelSelectionChanged(id));
+        });
+        // 画面から拾うモードのあいだだけ 3D モデルの形のクリックを受ける(詳細設計 §63.5.2)。
+        effect((onCleanup) => {
+          if (!service.picking()) return;
+          onCleanup(untracked(() => scene.registerPickClickReceiver((id) => service.pickClick('model3d', id))));
         });
         return service;
       },

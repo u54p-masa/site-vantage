@@ -127,7 +127,7 @@ stateDiagram-v2
 
 - `PointerClaim` を実装し、`SiteViewController.useHideSession(claim)` で持ち手の列の先頭へ入れる(描画とセッションは同時に無い)。セッションの間は列のクロップの持ち手を `down` で偽を返す包みに替える。
 - 口 `HideSessionInputDeps`: `session()`・`setShape(shape, notice)`・`reject(notice)`・`selectVertex(i)`・`place(p)`・`removeSelected()`・`camera()`・`size()`・`pickQuery(x, y)`・`project(p)`・`groundPickable()`・`drawnNodes()`・`gizmo`・`layer`(§62.19)・`otherGizmoHit(x, y)`・`planeFitFailed()`・`requestRender()`、任意の `now?()`・`schedule?(fn, ms)`・`unschedule?(handle)`(取っ手の猶予の時計とタイマー。省けば `performance.now`・`setTimeout`。`CropControllerDeps` と同じ形)。
-- `down(x, y, time, press)`: 左でなければ偽。次の順に先に当てはまったものが取る。
+- `down(x, y, time, press)`: 左でない・`mapDragging()` が真(2D フロアマップのドラッグの間。§62.27.4)なら偽。次の順に先に当てはまったものが取る。
   1. セッションのギズモ(移動・回転のモードで付いている)に当たれば、そのドラッグを始めて真。
   2. `otherGizmoHit(x, y)`(選んでいる 3D モデルのギズモ)が真なら偽を返し、列の後ろの 3D モデルの持ち手に渡す。
   3. 再配置のモードで `press.ctrl` なら `#relocateAt(x, y)` の結果を返す(真ならその押下の移動・離すは何もしない = 視点を動かさない)。
@@ -172,7 +172,7 @@ stateDiagram-v2
 - 指したものへの直し: 取っ手は `grip`、隅・頂点のハンドルは `corner`(面と番号)、中点と無しは `none`。押下(`down` の 4)とホバーで `nextHideGripState` へ渡す。`hover(null, null)`(canvas の外)は `none`。形状編集でない・形が無いときのホバーは `HIDE_GRIP_IDLE` にする。
 - `#setGrip(next)`: 同じ物なら何もしない。替えたら、出す隅があれば形の種類と頂点の数を控え、猶予のタイマーを掛け直して(前のタイマーを外し、`hideGripDeadline` があればその時刻 − 今の後に 1 回。来た時にまだ有効なら掛け直す)描き直しを頼む。描画は変化のときだけなので、描くときに時刻を見る形では止まった画面で消えない。
 - 離した後の見直し `#reviewGrip(drag, x, y)`: 取っ手のドラッグなら「その隅・外れた時刻無し」から、ハンドルのドラッグなら `HIDE_GRIP_IDLE` から、その位置の `#hitAt` で次の状態を求める。`up` は離した位置で、Esc・取り消しは最後に受けた移動の位置で呼ぶ。
-- すぐ消す契機: 隅・頂点・中点のハンドルのドラッグの最初の移動を当てる時(`moved` が偽から真になる時)。`prepareFrame` でドラッグ中でなく、形状編集でない・控えた形の種類か頂点の数と今の形が違う(領域をポリゴンにする・頂点を消す)とき。Delete・Backspace で頂点を消す時。セッションが無い・置く前の `prepareFrame`。出している隅が写らない(`#hitAt`・描く取っ手を求める時)。
+- すぐ消す契機: 隅・頂点・中点のハンドルのドラッグの最初の移動を当てる時(`moved` が偽から真になる時)。`prepareFrame` でドラッグ中でなく、形状編集でない・控えた形の種類か頂点の数と今の形が違う(領域をポリゴンにする・頂点を消す)・`mapDragging()` が真(2D フロアマップのドラッグ。§62.27.4)のとき。Delete・Backspace で頂点を消す時。セッションが無い・置く前の `prepareFrame`。出している隅が写らない(`#hitAt`・描く取っ手を求める時)。
 - 描く取っ手: 取っ手のドラッグの間はその隅(載せているのはつかんでいる取っ手)、ほかは `hideGripTarget` の隅と `hovered`。隅のサイト座標と `hideGripLayout` の外側の向きを層へ渡し、試験の口の値(面・番号・載せている取っ手・2 つの丸の中心の px)を控える。
 
 ### 62.19. ハンドルの層(`view/hide-volume-handles.ts` の `HideHandleLayer`)

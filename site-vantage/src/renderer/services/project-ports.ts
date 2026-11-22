@@ -13,7 +13,6 @@ export interface ProjectPortDeps {
   readonly poi: {
     state(): string;
     rows(): readonly { readonly id: number; readonly title: string }[];
-    shownPois(): readonly { readonly id: number }[];
     open(id: number): void;
   };
   readonly scene: {
@@ -56,26 +55,24 @@ export interface ProjectPortDeps {
 }
 
 export function projectSources(d: ProjectPortDeps): ProjectSources {
-  const list = (kind: CandidateKind, shownOnly: boolean): Candidate[] => {
+  const list = (kind: CandidateKind): Candidate[] => {
     switch (kind) {
-      case 'poi': {
-        const shown = shownOnly ? new Set(d.poi.shownPois().map((p) => p.id)) : null;
-        return d.poi.rows().filter((r) => shown === null || shown.has(r.id)).map((r) => ({ ref: String(r.id), name: r.title }));
-      }
+      case 'poi':
+        return d.poi.rows().map((r) => ({ ref: String(r.id), name: r.title }));
       case 'model3d':
-        return d.scene.rows().filter((r) => !shownOnly || r.visible).map((r) => ({ ref: r.id, name: r.working.title }));
+        return d.scene.rows().map((r) => ({ ref: r.id, name: r.working.title }));
       case 'measure':
-        return d.measure.measurements().filter((m) => !shownOnly || m.visible).map((m) => ({ ref: m.id, name: m.name }));
+        return d.measure.measurements().map((m) => ({ ref: m.id, name: m.name }));
       case 'hideVolume':
-        return d.hide.volumes().filter((v) => !shownOnly || v.enabled).map((v) => ({ ref: v.id, name: v.name }));
+        return d.hide.volumes().map((v) => ({ ref: v.id, name: v.name }));
       case 'volume':
-        return shownOnly ? [] : d.volume.records().map((r) => ({ ref: r.id, name: r.name }));
+        return d.volume.records().map((r) => ({ ref: r.id, name: r.name }));
       case 'viewPreset':
-        return shownOnly ? [] : d.viewPreset.presets().map((p) => ({ ref: p.id, name: p.name }));
+        return d.viewPreset.presets().map((p) => ({ ref: p.id, name: p.name }));
     }
   };
   return {
-    candidates: (kind, shownOnly) => list(kind, shownOnly).sort((a, b) => a.name.localeCompare(b.name)),
+    candidates: (kind) => list(kind).sort((a, b) => a.name.localeCompare(b.name)),
     nameOf: (kind: RefItemKind, ref: string): string | null => {
       switch (kind) {
         case 'poi':

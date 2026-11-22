@@ -1,0 +1,95 @@
+# test-unit.yml の分割パーツ(プロジェクトエクスプローラーの画面から拾う。ProjectService の拾うモード、Model3dSceneService の形のクリックの受け手、Model3dController.#selectAt、MeasureController のラベルのクリックの受け手、区画・3D 表示・2D フロアマップ・左パネルの配線の原文と辞書)。帯は UT-8731〜UT-8737。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: ProjectService は偽の依存で作り、pickClick の後はマイクロタスクを待ってから見る。受け手は実物の Model3dSceneService、#selectAt は実物の SiteViewController と組んだ Model3dController で試す。部品の配線は原文と辞書を照合する(詳細設計 §63.9)。
+# 除外: 案内の帯の描画とクリックの振る舞いは単体試験で数えず、E2E(e2e/project-explorer-pick.spec.ts)で見る。
+cases:
+  - id: UT-8731
+    type: blackbox
+    title: "pickClick は拾うモードでなければ偽で何もせず、モードなら真を返して次のマイクロタスクで取り込み先へ入れ、入れた知らせを置き、すでに入っていれば道筋を示す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の setPicking・pickClick・picking"
+    design_ref: "detailed-design.md §63.5.2"
+    spec_file: site-vantage/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "プロジェクト P(フォルダ F・G、G に計測 x)。偽の nameOf(POI 7 = ポンプ・計測 x = 距離 X)。a. 取り込み先なしで setPicking(true)・pickClick b. F を取り込み先にして setPicking(true)・pickClick(poi, 7) c. pickClick(measure, y)(名前が分からない) d. pickClick(measure, x)(G に入っている)"
+    expected: "a. picking 偽・pickClick 偽 b. pickClick 真、待つ前は足さず、待った後に F の末尾へ POI 7「ポンプ」、lastIntake がポンプ、F が展開に入る c. 名前は種類の名前 d. 足さず、already が { 距離 X, P / G }、lastIntake は前のまま、picking は真のまま"
+
+  - id: UT-8732
+    type: blackbox
+    title: "同じクリックで来た拾いは 1 件だけ入れ、POI → 計測 → 3D モデルの順に採る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の pickClick と PICK_ORDER"
+    design_ref: "detailed-design.md §63.5.2"
+    spec_file: site-vantage/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "F を取り込み先にして拾うモード。1. 同じ同期の処理で model3d m1・measure x・poi 7 2. model3d m1・measure x 3. model3d m1(それぞれの後に待つ)"
+    expected: "1. poi 7 だけ 2. measure x だけ足す 3. model3d m1 を足す(アイテムの並びは poi:7・measure:x・model3d:m1)"
+
+  - id: UT-8733
+    type: whitebox
+    title: "拾うモードは取り込み先の解除・取り込み先のノードの削除・サイトの切り替え・setPicking(false) で抜け、抜けるとまだ決めていない拾いを捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の setPicking・#apply・siteChanged"
+    design_ref: "detailed-design.md §63.5.2"
+    spec_file: site-vantage/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "拾うモードに入れてから a. setIntake(null) b. 取り込み先 F の removeNode c. 別のノード P を取り込み先にする d. pickClick(poi, 7) の直後に setPicking(false) して待つ e. siteChanged"
+    expected: "a・b・e で picking 偽。c は真のまま。d はアイテムを足さない"
+
+  - id: UT-8734
+    type: blackbox
+    title: "ラベルのクリックの受け手が真を返すと計測を選ばず、偽なら選び、道具を選んでいる間とラベルの無いクリックでは受け手を呼ばない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-controller.ts の click と MeasureControllerEvents.labelClick"
+    design_ref: "detailed-design.md §63.5.2"
+    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    implemented: true
+    input: "偽の書き手(labelAt が L、または null)。a. 受け手が真で idle のクリック b. 受け手が偽 c. 点の道具を選んでクリック d. ラベルの無いクリック"
+    expected: "a. 受け手に L、select を出さない b. 受け手に L、select(L) c. 受け手を呼ばず add が 1 件 d. 受け手を呼ばず select(null)"
+
+  - id: UT-8735
+    type: blackbox
+    title: "形のクリックの受け手は 1 つで、後の登録が前を置き換え、外す関数は自分が登録中のときだけ外し、受け手の例外は偽にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model3d-scene.service.ts の registerPickClickReceiver・offerPickClick"
+    design_ref: "detailed-design.md §63.5.2"
+    spec_file: site-vantage/test/renderer/services/model3d-scene.service.test.ts
+    implemented: true
+    input: "受け手なしで offer、真を返す受け手 1 を登録して offer、偽を返す受け手 2 を登録して offer、受け手 1 の外す関数、受け手 2 の外す関数、例外を投げる受け手"
+    expected: "受け手なしは偽。1 が真、2 が偽、1 の外す関数では 2 が残る、2 を外すと呼ばない、例外は console.warn 1 回で偽。selectedId は null のまま"
+
+  - id: UT-8736
+    type: blackbox
+    title: "形のクリックの受け手が引き取ったモデルは選ばず、POI の印の上・当たり無しでは受け手を呼ばず、引き取らなければ今までどおり選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/model3d-controller.ts の #selectAt"
+    design_ref: "detailed-design.md §63.5.2"
+    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    implemented: true
+    input: "実物の SiteViewController と組んだ Model3dController にモデル M。受け手を登録し、a. M の上のクリック(受け手が真) b. 当たりの無い所 c. poiAt が真 d. 受け手が偽、選択を外して受け手を外した後のクリック"
+    expected: "a. 受け手に M、選択は null、描き直しを頼む b・c. 受け手を呼ばない d. 受け手に M の後に M を選ぶ。外した後は受け手を呼ばずに M を選ぶ"
+
+  - id: UT-8737
+    type: blackbox
+    title: "画面から拾うは区画のボタンでモードを入切し、3D 表示の案内・POI の印・計測のラベル・2D フロアマップの印・3D モデルの形を pickClick へつなぎ、区画を出さなくなると抜け、ダイアログは拾う口を持たない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/project-explorer.ts・viewport.ts・floor-map.ts・left-panel.ts・project-add-dialog.ts、src/renderer/app.config.ts、i18n の ja / en"
+    design_ref: "detailed-design.md §63.6、detailed-design.md §63.7、detailed-design.md §63.8"
+    spec_file: site-vantage/test/renderer/app/project-explorer-sources.test.ts
+    implemented: true
+    input: "join(process.cwd(), ...) で読む各ファイルの原文と辞書"
+    expected: "project-pick が picking で class.on・aria-pressed を持ち setPicking(!picking) を呼ぶ。Escape は文字の入力欄でなければ setPicking(false)。viewport に project-pick-banner・project-pick-end・pickBanner(path は intakePath)・pickEnd、labelClick と POI のクリックが pickClick を通る。floor-map の印も pickClick を通る。left-panel が project 以外と破棄で setPicking(false)。app.config が picking のあいだだけ registerPickClickReceiver を登録する。ダイアログに PICK_KINDS・pickTitle・pick の入力が無い。ja / en に pickBanner({path} を含む)・pickEnd があり dialog.pickTitle が無い"

@@ -143,4 +143,29 @@ describe('model3d-scene.service', () => {
     s.commit([{ id: 'a', transform: { position: { x: 1, y: 0, z: 0 } } }]);
     expect(s.simultaneousRef()).toBe('b');
   });
+
+  it('UT-8735 形のクリックの受け手は 1 つで、後の登録が前を置き換え、外す関数は自分が登録中のときだけ外し、受け手の例外は偽にする', () => {
+    const s = new Model3dSceneService();
+    expect(s.offerPickClick('a')).toBe(false);
+    const seen: string[] = [];
+    const first = (id: string) => (seen.push(`1:${id}`), true);
+    const offFirst = s.registerPickClickReceiver(first);
+    expect(s.offerPickClick('a')).toBe(true);
+    const offSecond = s.registerPickClickReceiver((id) => (seen.push(`2:${id}`), false));
+    expect(s.offerPickClick('b')).toBe(false);
+    offFirst();
+    expect(s.offerPickClick('c')).toBe(false);
+    expect(seen).toEqual(['1:a', '2:b', '2:c']);
+    offSecond();
+    expect(s.offerPickClick('d')).toBe(false);
+    expect(seen).toHaveLength(3);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    s.registerPickClickReceiver(() => {
+      throw new Error('x');
+    });
+    expect(s.offerPickClick('e')).toBe(false);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+    expect(s.selectedId()).toBeNull();
+  });
 });

@@ -297,6 +297,42 @@ describe('Model3dController', () => {
     expect(h.controller.before.lookDelayPx()).toBe(3);
   });
 
+  it('UT-8736 形のクリックの受け手が引き取ったモデルは選ばず、POI の印の上・当たり無しでは受け手を呼ばず、引き取らなければ今までどおり選ぶ', () => {
+    const h = model3dHarness();
+    h.addModel('M', [0, 10, 0]);
+    let claim = true;
+    const seen: string[] = [];
+    const off = h.scene.registerPickClickReceiver((id) => (seen.push(id), claim));
+    const click = (x: number, y: number) => {
+      h.site.navigator.down(x, y, 0, {}, 1);
+      h.site.navigator.up(x, y);
+    };
+    // a. 当たったモデルを受け手へ渡し、引き取られたら選ばずに描き直す。
+    const renders = (h.engine.requestRender as Mock).mock.calls.length;
+    click(100, 100);
+    expect(seen).toEqual(['M']);
+    expect(h.scene.selectedId()).toBeNull();
+    expect((h.engine.requestRender as Mock).mock.calls.length).toBeGreaterThan(renders);
+    // b. 当たりの無い所は受け手を呼ばない。
+    click(5, 5);
+    expect(seen).toEqual(['M']);
+    // c. POI の印の上は POI を選ぶ側なので受け手を呼ばない。
+    const poi = vi.spyOn(h.site, 'poiAt').mockReturnValue(true);
+    click(100, 100);
+    expect(seen).toEqual(['M']);
+    poi.mockRestore();
+    // d. 受け手が引き取らなければ選ぶ。外した後も選ぶ。
+    claim = false;
+    click(100, 100);
+    expect(seen).toEqual(['M', 'M']);
+    expect(h.scene.selectedId()).toBe('M');
+    h.scene.select(null);
+    off();
+    click(100, 100);
+    expect(seen).toHaveLength(2);
+    expect(h.scene.selectedId()).toBe('M');
+  });
+
   it('UT-1485 選択はメッシュの源だけに問い、点群に隠れていても当たる', () => {
     const h = model3dHarness({ drawn: () => [nodeOf([[0, 5, 0]])] });
     h.addModel('M', [0, 7, 0]);

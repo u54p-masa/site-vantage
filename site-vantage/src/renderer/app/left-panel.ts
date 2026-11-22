@@ -1,8 +1,9 @@
 // 左パネルの節の中身(詳細設計 §24.5・§57.5・§63.7、機能設計 §23.3・§23.8・§57.4・§7.10)。出す節は左ツールバー(left-toolbar.ts)と同じ関数で決める。
 // 出し分けの条件を満たす部品は左パネルが開いている間すべて置いたままにし、出していない節は隠す(中身の状態を失わないため)。
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
 import type { LeftSectionId } from '../../shared/left-sections.ts';
 import { InstanceService } from '../services/instance.service.ts';
+import { ProjectService } from '../services/project.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { CachePanel } from './cache-panel.ts';
@@ -73,4 +74,13 @@ export class LeftPanel {
   protected readonly hasInstances = computed(() => this.#instances.instances().length > 0);
   /** 出している節(左パネルは開いているときだけ置かれる)。 */
   protected readonly shown = computed<LeftSectionId>(() => shownLeftSection(this.#settings.settings().panels.left.section, disabledLeftSections(this.parts(), this.#site.selectedSite() !== null)));
+
+  constructor() {
+    // 区画「プロジェクト」以外を出した・左パネルを閉じた(この部品が消えた)ら、画面から拾うモードを抜ける(機能設計 §63.6.1)。
+    const projects = inject(ProjectService);
+    effect(() => {
+      if (this.shown() !== 'project') untracked(() => projects.setPicking(false));
+    });
+    inject(DestroyRef).onDestroy(() => projects.setPicking(false));
+  }
 }

@@ -1,0 +1,95 @@
+# test-unit.yml の分割パーツ(スペースクリアの 2D フロアマップでの表示と操作: map-hide-volume.ts の純関数、floor-map.ts・口・viewport の配線、持ち手の mapDragging)。帯は UT-8821〜UT-8850(UT-8828〜UT-8850 は予備)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 写しは 1 m = 40 px で y を反す toScreen(x, y) = (100 + 40x, 100 − 40y)。形は startCreateSession('N', (0, 0, 0)) の矩形 R0(局所 (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・下 0・上 1、基準の点 (0, 0, 0)・向き [0, 0, 0])。
+# 除外: 地図の canvas の描き物と操作感は単体試験で数えず、E2E(e2e/hide-volume-map.spec.ts)で見る。
+cases:
+  - id: UT-8821
+    type: blackbox
+    title: "輪郭: 水平(X・Y の角が 0)は底面の頂点を写し、垂直・傾けた形は全部の頂点の凸包。凸包は同じ点と一直線の点を除く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-hide-volume.ts の isLevelHide・mapHideOutline・convexHull"
+    design_ref: "detailed-design.md §62.27.2"
+    spec_file: site-vantage/test/renderer/view/map-hide-volume.test.ts
+    implemented: true
+    input: "a. R0、向き [0, 0, 30]・[90, 0, 0]・[0, −0, 0] b. R0 を向き [90, 0, 0] にした形 c. 同じ 2 点、一直線の 3 点、正方形の 4 隅と中の点と辺の上の点"
+    expected: "a. 水平・水平・水平でない・水平、R0 の輪郭は 4 隅のまま b. 水平でなく、輪郭は 4 点で x の幅 2・y の幅 1 c. 1 点、両端の 2 点、4 隅だけ"
+
+  - id: UT-8822
+    type: blackbox
+    title: "置き方: 形状編集で水平なら隅・頂点(多角形は先に中点)と回転の取っ手を付け根から 30 px に置き、ほかのモードは輪郭だけ、垂直・傾けた形は取っ手だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-hide-volume.ts の layoutMapHide・mapHideGripBase"
+    design_ref: "detailed-design.md §62.27.2"
+    spec_file: site-vantage/test/renderer/view/map-hide-volume.test.ts
+    implemented: true
+    input: "a. セッションなし・置く前 b. R0 の形状編集 c. R0 をポリゴンにして頂点 2 を選んだもの、R0 を向き [0, 0, 90] にしたもの d. R0 の移動・回転・再配置・属性編集 e. R0 を向き [90, 0, 0] にしたもの"
+    expected: "a. どちらも null b. 隅 0〜3、付け根 (100, 60)・取っ手 (100, 30)、中心 (0, 0) c. 中点 4 つが先に並び、選んだのは頂点 2 だけ。向き 90° は付け根 (60, 100)・取っ手 (30, 100) d. 輪郭 4 点・ハンドルなし・取っ手 null e. 水平でなく、ハンドルなし、中心は箱の中心の x・y、取っ手は付け根より画面の下(局所 +Z = サイトの −Y の側)"
+
+  - id: UT-8823
+    type: blackbox
+    title: "当たりの順は回転の取っ手 → 隅・頂点 → 中点(どれも 12 px)→ 内側(線の上 1 px を含む)→ null で、形状編集でなければ内側も当たりにしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-hide-volume.ts の pickMapHide"
+    design_ref: "detailed-design.md §62.27.2"
+    spec_file: site-vantage/test/renderer/view/map-hide-volume.test.ts
+    implemented: true
+    input: "a. R0 の置き方で (100, 30)・(100, 42)・(151, 59)・(100, 100)・(100, 140.9)・(100, 200)、置き方 null b. ポリゴンにした R0 で (100, 152)・(68, 140) c. 移動のモードの R0 で (100, 100)"
+    expected: "a. rotate・rotate・corner 2・inside・inside・null・null b. mid 0・vertex 0 c. null"
+
+  - id: UT-8824
+    type: blackbox
+    title: "ドラッグの形: 隅は向かいを固定、向きを持つ形は局所へ戻してから、頂点は自己交差を拒み、中点は頂点を足して番号を返し、移動はサイトの差を 0.001 m に丸め、回転は +Z まわりに 0.1° に丸める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-hide-volume.ts の mapHandleDrag・mapToLocalXY・mapMovedHide・mapRotatedHide"
+    design_ref: "detailed-design.md §62.27.2"
+    spec_file: site-vantage/test/renderer/view/map-hide-volume.test.ts
+    implemented: true
+    input: "a. R0 の隅 2 を (2, 3) へ b. 基準の点 (10, 20, 0)・向き [0, 0, 90] の R0 の隅 2 を (8, 22) へ c. ポリゴンの頂点 0 を (2, 0) へ、中点 0 を (0, −2) へ d. (0, 0) → (1.23456, −0.5) の移動 e. 中心 (0, 0) で (1, 0) → 30° の方位、(0.0001, 0) → (1, 1)"
+    expected: "a. 頂点 (−1, −1)・(2, −1)・(2, 3)・(−1, 3)、上は変わらない b. 局所の隅 2 が (2, 2) c. intersect、足した番号 1・頂点 5 つ d. 基準の点 (1.235, −0.5, 0)、下・上は変わらない e. Z の角 30°、null"
+
+  - id: UT-8825
+    type: blackbox
+    title: "内側の押下は 5 px を超えて移動に替わり、超えずに 1000 ms 未満で離せばクリック"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/map-hide-volume.ts の exceedsMapHideMove・isMapHideClick"
+    design_ref: "detailed-design.md §62.27.2"
+    spec_file: site-vantage/test/renderer/view/map-hide-volume.test.ts
+    implemented: true
+    input: "(0, 0) から (3, 4)・(3, 4.1) へ、(3, 4) で 999 ms・1000 ms、(6, 0) で 10 ms"
+    expected: "超えない・超える、クリック・クリックでない、クリックでない"
+
+  - id: UT-8826
+    type: whitebox
+    title: "floor-map.ts は作成・編集中の 1 つをクロップの箱の取っ手の後に描き、押下はスペースクリアの当たりをクロップの箱より先に見て、押した時点の換算と mapDrag を置き、内側を動かさずに離せばクリック、Esc で押した時の形へ戻し、口 drawn.hide を出し、viewport は mapDragging を渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/floor-map.ts・src/renderer/services/floor-map.service.ts・src/shared/test-probe.ts・src/renderer/app/viewport.ts の原文"
+    design_ref: "detailed-design.md §62.27.3"
+    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "原文を読む"
+    expected: "1. drawHideVolume は drawCropHandles の後、描く effect が session・mapDrag・取っ手のホバーを追う 2. down で地図の回転 → #hideHit → #cropHit の順、#hideHit は形状編集のときだけ 3. 押した時点の screenToSite の toSite、mapDrag の置き外し、内側のクリック、Esc の setShape(start) 4. FloorMapProbe と FloorMapDrawn に hide、viewport の mapDragging"
+
+  - id: UT-8827
+    type: blackbox
+    title: "持ち手は mapDragging が真の間は押下を取らず、描く前に隅の取っ手を消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput.down・prepareFrame"
+    design_ref: "detailed-design.md §62.27.4"
+    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    implemented: true
+    input: "R0 の底面の隅 0 に載せて取っ手を出し、mapDragging を真にして prepareFrame、隅 0 を押す、偽に戻して押す"
+    expected: "取っ手が消え(grip が null)、真の間の押下は偽、偽に戻すと真"

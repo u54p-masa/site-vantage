@@ -2807,6 +2807,8 @@
     "intakeTag": "Intake",
     "intakeClear": "Clear intake",
     "pick": "Pick from view",
+    "pickBanner": "Picking from the view — intake: {path}. Click a POI, 3D model or measurement to put it in",
+    "pickEnd": "End (Esc)",
     "intaken": "Added \"{name}\"",
     "undo": "Undo",
     "broken": "Missing",
@@ -2848,7 +2850,6 @@
     },
     "dialog": {
       "addTitle": "Add items — {path}",
-      "pickTitle": "Pick from view — {path}",
       "filter": "Filter by name",
       "unassigned": "Unassigned only",
       "add": "Add ({count})",

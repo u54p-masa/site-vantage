@@ -232,6 +232,29 @@ export class Model3dSceneService {
     if (changed) this.#render();
   }
 
+  /** 形のクリックの受け手(画面から拾うモードのあいだだけプロジェクトエクスプローラーが登録する。詳細設計 §63.5.2)。高々 1 つ。 */
+  #pickClickReceiver: ((id: string) => boolean) | null = null;
+
+  /** 形のクリックの受け手を 1 つ登録し、外す関数を返す。後の登録は前を置き換え、外す関数は自分が登録中のときだけ外す。 */
+  registerPickClickReceiver(receiver: (id: string) => boolean): () => void {
+    this.#pickClickReceiver = receiver;
+    return () => {
+      if (this.#pickClickReceiver === receiver) this.#pickClickReceiver = null;
+    };
+  }
+
+  /** 選ぶクリックが当たったモデルを受け手へ渡す。受け手が引き取れば真(呼び手は選ばない)。受け手の例外は外へ出さず偽とする。 */
+  offerPickClick(id: string): boolean {
+    const receiver = this.#pickClickReceiver;
+    if (receiver === null) return false;
+    try {
+      return receiver(id);
+    } catch (error) {
+      console.warn('[Model3dSceneService] pick click receiver failed.', error);
+      return false;
+    }
+  }
+
   /** 選択・ロック・操作モード・座標系・参照アイテムはギズモと選択の表示を変える。それらは描く前の同期で決まるので、変えたら描き直しを 1 回頼む(詳細設計 §14.8.1)。 */
   select(id: string | null): void {
     this.selectedId.set(id);
