@@ -1,4 +1,4 @@
-// ビューの固定の選択肢・副ペイン・飛ぶ口の原文と辞書(詳細設計 §60.3〜§60.6。単体試験仕様 test-unit/view-lock.yml)。
+// ビューの固定の鍵と組・副ペイン・飛ぶ口の原文と辞書(詳細設計 §60.3〜§60.6・§58.17。単体試験仕様 test-unit/view-lock.yml)。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -19,36 +19,34 @@ function body(src: string, head: string): string {
   return src.slice(open + 1);
 }
 
-describe('UT-6711 固定の選択肢の原文と辞書: 4 つの選択肢を視点の操作のパネルの向きの段の後に置いて setViewLock へ配線し、向き・ドールハウス・オービットを固定の間に無効にし、アイコンと辞書がバードを持つ', () => {
+describe('UT-6711 固定の鍵の原文と辞書: 4 つの鍵を向きのボタンと組にして setViewLock へ配線し、向き・ドールハウス・オービットを固定の間に無効にし、鍵は固定の間も押せ、アイコンと辞書がバードを持つ', () => {
   it('原文', () => {
     const vp = read('app/viewport.ts');
     for (const s of [
-      'lockOps(lock, noBox || plan || pano)',
+      "pairs: viewOpsPairs(lock, noBox || plan || lock !== 'none' || pano, noBox || plan || pano)",
       "const pano = this.panoView.kind() !== 'cloud';",
       "else if (op.kind === 'lock') this.toggleViewLock(op.lock);",
       "setViewLock(this.viewLock() === lock ? 'none' : lock)",
       'viewLockChanged: (lock) => this.viewLock.set(lock)',
     ])
       expect(vp, s).toContain(s);
-    // 段は向きの段の後。スペースクリアの編集の間も押せる。
-    expect(vp.indexOf('lockOps(lock')).toBeGreaterThan(vp.indexOf('orientOps(ORIENT_BUTTONS'));
-    expect(vp).not.toMatch(/lockOps\([^)]*hide\.editing/);
+    // 鍵の条件(3 つ目の引数)に固定とスペースクリアの編集が無い(固定の間も、スペースクリアのセッションの間も押せる)。
+    const lockArg = /viewOpsPairs\(lock, [^,]+, ([^)]*)\)/.exec(vp)?.[1] ?? '';
+    expect(lockArg).toBe('noBox || plan || pano');
+    expect(vp).not.toMatch(/viewOpsPairs\([^)]*hide\.editing/);
     // 固定の間はオービット・向き・ドールハウス(表示設定のパネルの行)を押せない。平行投影は押せる。
     expect(vp).toMatch(/id: 'view-orbit'[^}]*disabled: [^}]*lock !== 'none'/);
-    expect(vp).toContain("orientOps(ORIENT_BUTTONS, noBox || plan || lock !== 'none' || pano)");
     expect(vp).toMatch(/dollhouseRow = computed\(\(\) => \(\{ on: this\.dollhouse\.isDollhouse\(\), disabled: [^}]*this\.viewLock\(\) !== 'none' \}\)\)/);
     expect(vp).not.toMatch(/id: 'view-projection'[^}]*lock/);
     const menu = read('app/view-ops-menu.ts');
     for (const s of [
-      "VIEW_LOCK_OPS: readonly ViewLockOn[] = ['top', 'bottom', 'side', 'bird']",
-      "id: 'view-lock-' + b",
-      'on: lock === b',
-      "top: { title: 'view.lockTop', label: 'view.ops.lockTop' }",
-      "bottom: { title: 'view.lockBottom', label: 'view.ops.lockBottom' }",
-      "side: { title: 'view.lockSide', label: 'view.ops.lockSide' }",
-      "bird: { title: 'view.lockBird', label: 'view.ops.lockBird' }",
-      'title: VIEW_OPS_TITLES.lock',
-      "lock: 'view.lockLabel'",
+      "VIEW_LOCK_OPS: readonly (ViewLockOn & OrientButton)[] = ['top', 'bottom', 'side', 'bird']",
+      "lock: { id: 'view-lock-' + b, label: null, title: LOCK_TITLES[b], icon: 'lock', on: lock === b, disabled: lockDisabled }",
+      'active: lock === b',
+      "top: 'view.lockTop'",
+      "bottom: 'view.lockBottom'",
+      "side: 'view.lockSide'",
+      "bird: 'view.lockBird'",
     ])
       expect(menu, s).toContain(s);
     const icon = read('app/view-lock-icon.ts');
@@ -56,9 +54,62 @@ describe('UT-6711 固定の選択肢の原文と辞書: 4 つの選択肢を視�
   });
   it('辞書', () => {
     for (const lang of ['ja', 'en']) {
-      const view = (JSON.parse(read(`i18n/${lang}.json`)) as { view: Record<string, unknown> & { ops: Record<string, unknown> } }).view;
-      for (const k of ['lockLabel', 'lockTop', 'lockBottom', 'lockSide', 'lockBird']) expect(typeof view[k], `${lang} view.${k}`).toBe('string');
-      for (const k of ['lockTop', 'lockBottom', 'lockSide', 'lockBird']) expect(typeof view.ops[k], `${lang} view.ops.${k}`).toBe('string');
+      const view = (JSON.parse(read(`i18n/${lang}.json`)) as { view: Record<string, unknown> }).view;
+      for (const k of ['lockTop', 'lockBottom', 'lockSide', 'lockBird']) expect(typeof view[k], `${lang} view.${k}`).toBe('string');
+    }
+  });
+});
+
+describe('UT-8671 ViewOpsPanel の組の原文: 組は role=group・向きの題の読み上げ名・クラス pair-<向き> と active を持ち、鍵は aria-pressed・題が固定の題・13 px の錠前だけで、組は残りの幅と 20 px の 2 列、段の題を描かない', () => {
+  it('原文', () => {
+    const panel = read('app/view-ops-panel.ts');
+    for (const s of [
+      'readonly ops = input.required<ViewOpsContent>();',
+      '@for (it of ops().camera; track it.id)',
+      '@for (p of ops().pairs; track p.id)',
+      '<div class="pair" [class]="\'pair-\' + p.id" [class.active]="p.active" role="group" [attr.aria-label]="i18n.t(p.orient.title)">',
+      '<button type="button" class="shortcut" [attr.data-testid]="prefix() + p.orient.id" [disabled]="p.orient.disabled"',
+      '<sv-orient-icon [name]="p.id" />',
+      '.pair { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 20px;',
+      'border: 1px solid var(--border); border-radius: 4px;',
+      'border-left: 1px solid var(--border);',
+      '.lock-icon { flex: none; width: 13px; height: 13px;',
+      '.pair.active { border-color: var(--accent);',
+      '.pair.active .shortcut:disabled { opacity: 1; color: var(--accent); }',
+    ])
+      expect(panel, s).toContain(s);
+    // 鍵: aria-pressed に入切、title と aria-label に鍵の題、20 × 20 の錠前。字と aria-describedby を持たず、種類ごとの固定のアイコンを使わない。
+    const at = panel.indexOf('class="lock"');
+    const lock = panel.slice(panel.lastIndexOf('<button', at), panel.indexOf('</button>', at));
+    for (const s of ['[attr.data-testid]="prefix() + p.lock.id"', '[attr.aria-pressed]="p.lock.on"', '[disabled]="p.lock.disabled"', '[title]="i18n.t(p.lock.title)"', '[attr.aria-label]="i18n.t(p.lock.title)"', '<svg class="lock-icon" viewBox="0 0 20 20"']) expect(lock, s).toContain(s);
+    for (const s of ['<span', 'p.lock.label', 'aria-describedby']) expect(lock, s).not.toContain(s);
+    expect(panel).not.toContain('sv-view-lock-icon');
+    expect(panel).not.toContain('ViewLockIcon');
+    // 段の題を描かない。
+    for (const s of ['group-title', 'g.title', 'groups()']) expect(panel, s).not.toContain(s);
+  });
+});
+
+describe('UT-8672 除いた辞書キーと型: 段の題のキー 3 つと固定の短い名前のキー 4 つが ja / en の辞書と視点の操作の部品の原文に無く、旧い段の型と組み立ての名前が原文に無い', () => {
+  /** 除いたキー(詳細設計 §60.6 の辞書の項)。 */
+  const REMOVED = [['view', 'ops', 'camera'], ['view', 'orientLabel'], ['view', 'lockLabel'], ['view', 'ops', 'lockTop'], ['view', 'ops', 'lockBottom'], ['view', 'ops', 'lockSide'], ['view', 'ops', 'lockBird']];
+  const SOURCES = ['app/view-ops-menu.ts', 'app/view-ops-panel.ts', 'app/view-ops-floating.ts', 'app/viewport.ts', 'app/view-toolbar.ts'];
+  it('辞書', () => {
+    for (const lang of ['ja', 'en']) {
+      const dict = JSON.parse(read(`i18n/${lang}.json`)) as Record<string, unknown>;
+      for (const path of REMOVED) {
+        const v = path.reduce<unknown>((o, k) => (o !== null && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), dict);
+        expect(v, `${lang} ${path.join('.')}`).toBeUndefined();
+      }
+      const view = dict['view'] as Record<string, unknown>;
+      for (const k of ['lockTop', 'lockBottom', 'lockSide', 'lockBird', 'orientTop', 'orientBottom', 'orientSide', 'orientBird']) expect(typeof view[k], `${lang} view.${k}`).toBe('string');
+    }
+  });
+  it('原文', () => {
+    for (const f of SOURCES) {
+      const src = read(f);
+      for (const path of REMOVED) expect(src, `${f} ${path.join('.')}`).not.toContain(`'${path.join('.')}'`);
+      for (const s of ['ViewOpsGroup', 'VIEW_OPS_TITLES', 'orientOps', 'lockOps']) expect(src, `${f} ${s}`).not.toContain(s);
     }
   });
 });

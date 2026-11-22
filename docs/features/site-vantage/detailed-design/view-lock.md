@@ -15,11 +15,12 @@
 | `src/renderer/view/pane-view.ts`・`src/renderer/app/pane-3d.ts` | 変更 | 副ペインの固定の解除と保存、ロケーションマーカーの押下の入口(§60.5) |
 | `src/renderer/view/elevation-camera.ts` | 変更 | 回り込みの量を `lockRotate` から取る(名前の追随だけ) |
 | `src/shared/bridge-api.ts`・`src/shared/center-layout.ts` | 変更 | 副ペインの設定の固定の値 `PANE_VIEW_LOCKS` と、その写し `VIEW_LOCKS`(`VIEW_CHECK` が使う)に `bird` を足す |
-| `src/renderer/app/view-lock-icon.ts` | 変更 | `LockIconName` に `bird`、バードの絵(§60.6) |
-| `src/renderer/app/view-ops-menu.ts` | 変更 | 固定の段の並び `VIEW_LOCK_OPS` に `bird`、題と短い名前の表(§60.6) |
-| `src/renderer/app/viewport.ts` | 変更 | 固定の状態の写しと、パネルの段の押せる条件(§60.6。帯のボタンとフローティングは §58.17) |
+| `src/renderer/app/view-lock-icon.ts` | 変更 | `LockIconName` に `bird`、バードの絵。帯の「視点の操作」のボタンの絵柄だけが使う(§60.6) |
+| `src/renderer/app/view-ops-menu.ts` | 変更 | 組の並び `VIEW_LOCK_OPS` に `bird`、鍵の題の表 `LOCK_TITLES`、向きと鍵の組 `viewOpsPairs`(§60.6・§58.17.2) |
+| `src/renderer/app/view-ops-panel.ts` | 変更 | 向きのボタンの右に鍵を付けた組の描画(§60.6・§58.17.1) |
+| `src/renderer/app/viewport.ts` | 変更 | 固定の状態の写しと、組の押せる条件(§60.6。帯のボタンとフローティングは §58.17) |
 | `src/shared/test-probe.ts` | 変えない | `dollhouse()` の `viewLock` は文字列のまま `bird` も返る(§60.7) |
-| `src/renderer/i18n/{ja,en}.json` | 変更 | 名前空間 `view` の `lockBird`(名前)と、その下の `ops` の `lockBird`(短い名前)(§60.6) |
+| `src/renderer/i18n/{ja,en}.json` | 変更 | 名前空間 `view` の `lockTop`〜`lockBird`(鍵の題)。段の題と固定の短い名前のキーは持たない(§60.6) |
 
 ### 60.2. `view-lock.ts`(純関数)
 
@@ -91,13 +92,17 @@
 - 移動のキーは §60.3 のナビゲータの規則で、副ペインでも固定の間は受けない。
 - 帯の状態 `ViewToolbarState.orbit`(オービットの押した見た目)は `nav === 'orbit' || isOrbitLock(viewLock)`(サイド・バードの間はオービットとして見せる)。
 
-### 60.6. 帯・パネルの固定の段・アイコン
+### 60.6. 帯・パネルの鍵・アイコン
 
-- プライマリ(`viewport.ts`): `viewLock = signal<ViewLock>('none')` を `viewLockChanged` で写す。固定の段は `lockOps(lock, disabled)`(§58.17)で、押すと `toggleViewLock(種類)`(押している種類なら `none`)。押せない条件は、サイトの箱が無い(`!dollhouse.canToggle()`)・体積の計測の平面図・パノラマの表示の間(フローティングが出たまま押せない見た目になる。§58.17)。スペースクリアのセッションの間も押せる。
-- 固定の間に押せない選択肢: 向きの段・カメラの段のオービット・表示設定のパネルのドールハウスの行(`dollhouseRow`)。平行投影・クロップ・全体を表示は押せる。副ペインの `ViewToolbar` も同じ条件(§58.16)。
-- 段の並び `VIEW_LOCK_OPS` はトップ・ボトム・サイド・バードの順で、パネルの 4 列の格子に 1 段で収まる。選択肢の題・短い名前の表(`LOCK_KEYS`)と `parseViewOp` は同じ表を見るので、種類を足すときは表に 1 行足す。
-- `ViewLockIcon`(`sv-view-lock-icon`、`LockIconName` は 4 つ): 向きのボタンの立方体(`ORIENT_ICONS` の同じ名前)を 0.78 倍にして左上に置き、右下に錠前を描く。サイドとバードには腰を回る水平の弧(`SIDE_ARC`)を足す。バードの立方体は向きのボタンのバードの絵(上面と右の側面を塗る)。
-- 辞書: 名前(題・aria-label)は名前空間 `view` の `lockTop` 等に `lockBird` を、短い名前は同じ名前空間の `ops` の下の `lockTop` 等に `lockBird` を足す(文言は機能設計 §60.3 の表)。
+- プライマリ(`viewport.ts`): `viewLock = signal<ViewLock>('none')` を `viewLockChanged` で写す。鍵は `viewOpsPairs(lock, …)`(§58.17.2)の各組の `lock` で、押すと `toggleViewLock(種類)`(押している種類なら `none`、別の種類ならその種類へ替える)。鍵の押せない条件は、サイトの箱が無い(`!dollhouse.canToggle()`)・体積の計測の平面図・パノラマの表示の間(フローティングが出たまま押せない見た目になる。§58.17)。固定の間も鍵は押せ(固定先の切り替えと解除)、スペースクリアのセッションの間も押せる。
+- 固定の間に押せない選択肢: 組の向きのボタン(4 つとも)・カメラの段のオービット・表示設定のパネルのドールハウスの行(`dollhouseRow`)。平行投影・クロップ・全体を表示は押せる。副ペインの `ViewToolbar` も同じ条件(鍵は `!s.ready` だけで押せない。§58.16)。
+- 鍵の押下は「その向きにして固定」で、向きのボタンの `orientAt` を先に呼ばない(固定に入る処理が §60.4・§60.5 の決め方で視点を置く)。
+- 組の並び `VIEW_LOCK_OPS` はトップ・ボトム・サイド・バードの順で、向きのボタンの `ORIENT_BUTTONS` と同じ文字列の並び。鍵の題の表(`LOCK_TITLES`)と `parseViewOp` は同じ表を見るので、種類を足すときは `VIEW_LOCK_OPS`・`LOCK_TITLES`・`ORIENT_KEYS` に 1 行ずつ足す。
+- 鍵の `aria-pressed` は今の固定と同じ種類か(組の `active` と同じ)、`title` と `aria-label` は固定の題。字は持たない。
+- 鍵のアイコンは種類によらない錠前 1 つ(`view-ops-panel.ts` の線画。20 × 20 の viewBox を 13 px で描き、色は文字の色に従う)。種類ごとの固定のアイコン `ViewLockIcon` は鍵に使わない。
+- `ViewLockIcon`(`sv-view-lock-icon`、`LockIconName` は 4 つ): 帯の「視点の操作」のボタンの絵柄(`ViewOpsGlyph`。固定の間)だけが使う。向きのボタンの立方体(`ORIENT_ICONS` の同じ名前)を 0.78 倍にして左上に置き、右下に錠前を描く。サイドとバードには腰を回る水平の弧(`SIDE_ARC`)を足す。バードの立方体は向きのボタンのバードの絵(上面と右の側面を塗る)。
+- 辞書: 鍵の題(`title`・`aria-label`)は名前空間 `view` の `lockTop`・`lockBottom`・`lockSide`・`lockBird`(文言は機能設計 §60.3 の表)。段の題(`view.lockLabel`・`view.orientLabel`・`view.ops.camera`)と固定の短い名前(`view.ops` の `lockTop`〜`lockBird`)は他から参照が無いので辞書から除く。
+- 固定が使えないときの理由の文は持たない(site-vantage の固定は押せない条件がすべてボタンの状態から読め、mmview2 の「仕組みが使えない」に当たる状態が無い)。鍵のツールチップと読み上げはいつも固定の題。
 
 ### 60.7. 試験の口
 
@@ -114,13 +119,13 @@
 
 ### 60.9. 単体試験の方針
 
-新しいケースは帯 UT-8608〜UT-8629 に置く。純関数は値を直接渡し、`CloudNavigator` は `cloud-navigator.test.ts` の harness、`SiteViewController` は `site-view-controller.test.ts` の `controllerHarness`、`PaneView` はその単体の試験の組み立てで試す。
+新しいケースは帯 UT-8608〜UT-8629 と UT-8670〜UT-8679 に置く。純関数は値を直接渡し、`CloudNavigator` は `cloud-navigator.test.ts` の harness、`SiteViewController` は `site-view-controller.test.ts` の `controllerHarness`、`PaneView` はその単体の試験の組み立てで試す。
 
 - `view-lock.ts`: 4 つの仰角と組の判定、`lockOrbit` のバードの仰角と `pitchMax` が無いこと、`lockRotate` が仰角を保つこと、`lockDragKind` の Alt・Shift・右・Ctrl の扱い、`lockAheadCenter` の 10 m、`lockTransitKind` の境界(差がちょうど 1 mm は `stay`、それを超えると `release`、トップ・ボトムは差によらず `flat`、`none` は `free`)。
 - `CloudNavigator`: 4 つの固定で移動のキーの `keydown` が偽で `preventDefault` されず視点が動かないこと(入力欄のフォーカスの扱いは変わらない)、バードのドラッグとホイールが仰角を保つこと、`flyTo` の 4 つの扱い(解けたときに `lockReleased` が 1 回呼ばれ、その後に飛ぶ・1 mm 以下は動かず解けない・トップ・ボトムは高さと向きを保つ)。
 - `SiteViewController`: バードに入る(クロップ中は箱の中心、クロップ無しは画面の中央の点、当たらなければ 10 m 先、距離の 4 つの決め方と挟み方)、固定の間にクロップを入れると箱の中心へ移り、切っても C が残り、データセットの表示の入切と準備の到着では動かないこと、サイドからバードへ替えると C を決め直すこと、全体を表示が C を動かさず、C が箱の重心からずれていても 8 頂点が画面に収まること(16 点の距離)、「見る」(`fitPoints`・`fitSphere`・`placeViewAt`)とプライマリの飛ぶ口が §60.3 の扱いになり解けたときに `viewLockChanged('none')` を知らせること、解くときに視点と縮尺と距離が変わらないこと(バードを含む)。
 - 副ペイン: 飛ぶ操作で解けると `lockChanged('none')` を知らせ種類を設定の `nav` に戻すこと、パノラマへ入る操作が `viewLock: 'none'` を一緒に出すこと、ロケーションマーカーの押下がカメラの種類と投影を変えないこと、`center-layout.ts` の読み・検証が `bird` を受けること。
-- 部品と辞書: 固定の段が 4 つの選択肢を `bird` まで並べること、`LockIconName` と辞書の 2 つの鍵が ja・en にあること(原文と辞書の照合)。
+- 部品と辞書: `viewOpsPairs` が 4 組を `bird` まで並べ、鍵の入切と `active` が今の固定の 1 組だけ真で、向きと鍵の押せない条件が引数どおりであること(純関数)。組の描画(鍵の `aria-pressed`・題・13 px の錠前・20 px の列・入っている組のクラス)、`LockIconName`、辞書の鍵の題 4 つが ja・en にあり、除いたキーが辞書と原文に無いこと(原文と辞書の照合)。
 - 除外: アイコンの見た目、ドラッグとホイールの実機の手触りは E2E(`e2e/view-lock.spec.ts`)で見る。
 
 ### 60.10. 対応関係

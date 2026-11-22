@@ -15,7 +15,7 @@
 meta:
   feature: site-vantage
   kind: unit
-  updated: 2026-11-21
+  updated: 2026-11-22
   framework: |-
     vitest + @vitest/coverage-v8(版は bundle-editor と同じ。詳細設計 §1.1)。実行環境は devcontainer の Node 22。cwd は site-vantage/。対象は test/**/*.test.ts。
     1. Electron は起こさない。main と preload は test/main/fake-electron.ts と vi.mock('electron') で差し替える。safeStorage・session・shell・ipcMain も偽物にする。
@@ -215,7 +215,7 @@ meta:
     - test-unit/left-select.yml         # 左パネルの選択と開く・情報のサブパネル: サービスの選んだ状態・行の純関数・行とサブパネルの原文と辞書(帯は UT-6400〜UT-6449)
     - test-unit/center-layout.yml       # 中央パネルの分割レイアウトとペインの選択: レイアウトの純関数・設定の保存・試験の設定の種・立面のカメラの純関数・複数のカメラの LOD・エッジの強調の大きさ・部品の原文と辞書(帯は UT-6500〜UT-6549)
     - test-unit/top-bar.yml             # トップバーの利用者名とユーザーメニュー: 利用者の情報の読みと検証・表示名の純関数・テーマの set・トップバーの原文と辞書・起動直後のロゴの原文(帯は UT-6600〜UT-6649)
-    - test-unit/view-lock.yml           # ビューの固定: 固定の量の純関数・ナビゲータの入力の制限・SiteViewController の入る・解く・中心を追う・守り・帯の原文と辞書・試験の口(帯は UT-6700〜UT-6749)
+    - test-unit/view-lock.yml           # ビューの固定: 固定の量の純関数・ナビゲータの入力の制限・SiteViewController の入る・解く・中心を追う・守り・帯と視点の操作のパネルの原文と辞書・試験の口(帯は UT-6700〜UT-6749・UT-8608〜UT-8629・UT-8670〜UT-8679)
     - test-unit/model-collision.yml     # 3D モデルと点群の干渉チェック: 判定の箱と点の判定の純関数・高精度の判定・クラスター・実行・状態と契機・層の干渉した点と隠しと強調・区画の原文と辞書(帯は UT-6800〜UT-6849)
     - test-unit/hide-volume.yml         # スペースクリア: 保存の形と検証・形の表と判定の純関数・材質と CloudView・HideVolumeService・2D フロアマップの純関数・ピックの条件・小区画と配線の原文と辞書・3D 表示の枠線とプレビューの層(hide-volume-layer.ts)と試験の口(帯は UT-6850〜UT-6899)
     - test-unit/hide-volume-2.yml       # スペースクリアのセッション 1: 状態と遷移・保存の条件・形状編集の幾何・移動と回転と再配置の式・TransformGizmo.axes(帯は UT-7200〜UT-7249 を hide-volume-2・3 で分ける。ここは UT-7200〜UT-7227。UT-7209・UT-7219・UT-7227 は予備)

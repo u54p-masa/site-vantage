@@ -1,6 +1,6 @@
-// 帯の「視点の操作」の段の型と組み立て、ボタンの絵柄、副ペインのボタンとポップオーバー(詳細設計 §58.17.2・§58.17.5、機能設計 §58.15)。
+// 帯の「視点の操作」の選択肢と組の型と組み立て、パネルの幅、ボタンの絵柄、副ペインのボタンとポップオーバー(詳細設計 §58.17.2・§58.17.5、機能設計 §58.15)。
 // クロップは 2026-11-07 に帯の独立したボタン(crop-popover.ts。詳細設計 §10.15.5)へ移した。
-// 段の組み立てと絵柄(ViewOpsGlyph)はプライマリの帯(viewport.ts)と副ペインの帯(view-toolbar.ts)の両方が使う。プライマリはボタンでフローティング(view-ops-floating.ts)を出し入れし、
+// 組の組み立てと絵柄(ViewOpsGlyph)はプライマリの帯(viewport.ts)と副ペインの帯(view-toolbar.ts)の両方が使う。プライマリはボタンでフローティング(view-ops-floating.ts)を出し入れし、
 // 副ペインは ViewOpsMenu: 1 つのアイコンボタンを押すか、ホバーで 100 ms 経つと、パネルの中身(view-ops-panel.ts)をポップオーバーで開く(開閉の規則は hover-menu.ts)。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output } from '@angular/core';
 import type { OrientButton } from '../view/cloud-preset.ts';
@@ -10,19 +10,15 @@ import { HoverMenu } from './hover-menu.ts';
 import { ViewLockIcon } from './view-lock-icon.ts';
 import { ViewOpsPanel } from './view-ops-panel.ts';
 
-/** 選択肢の絵柄。向き・固定は既存の部品(OrientIcon・ViewLockIcon)で描く。 */
-export type ViewOpsIcon =
-  | 'orbit'
-  | 'projection'
-  | { readonly orient: OrientButton }
-  | { readonly lock: ViewLockOn };
+/** 選択肢の絵柄。向きは既存の部品(OrientIcon)、鍵は種類によらない錠前 1 つ(view-ops-panel.ts の線画)で描く。 */
+export type ViewOpsIcon = 'orbit' | 'projection' | { readonly orient: OrientButton } | 'lock';
 
 /** パネルの 1 つの選択肢。 */
 export interface ViewOpsItem {
   /** testid(前置きを除く。今までの帯のボタンと同じ名前)と chosen で返す値。 */
   readonly id: string;
-  /** 下に出す短い名前の辞書の鍵。 */
-  readonly label: string;
+  /** 下に出す短い名前の辞書の鍵(鍵のボタンは字を持たないので null)。 */
+  readonly label: string | null;
   /** title と aria-label の辞書の鍵(今までの帯のボタンと同じ)。 */
   readonly title: string;
   readonly icon: ViewOpsIcon;
@@ -31,19 +27,29 @@ export interface ViewOpsItem {
   readonly disabled: boolean;
 }
 
-/** パネルの 1 つの段(題と選択肢)。 */
-export interface ViewOpsGroup {
-  /** 段の題の辞書の鍵。 */
-  readonly title: string;
-  readonly items: readonly ViewOpsItem[];
-}
-
 /** 固定の種類(none を除く)。 */
 export type ViewLockOn = Exclude<ViewLock, 'none'>;
-/** 固定の選択肢の並び(機能設計 §60.3)。 */
-export const VIEW_LOCK_OPS: readonly ViewLockOn[] = ['top', 'bottom', 'side', 'bird'];
-/** 段の題の鍵(カメラ・向き・固定)。 */
-export const VIEW_OPS_TITLES = { camera: 'view.ops.camera', orient: 'view.orientLabel', lock: 'view.lockLabel' } as const;
+
+/** 組 1 つ: 向きのボタンと、その右に継ぎ目なしで付く同じ向きの鍵(詳細設計 §58.17.2)。 */
+export interface ViewOpsPair {
+  /** 向き(= 固定の種類)。 */
+  readonly id: ViewLockOn & OrientButton;
+  /** 今の固定と同じ種類か(本体と鍵の両方を入った見た目にする)。 */
+  readonly active: boolean;
+  readonly orient: ViewOpsItem;
+  readonly lock: ViewOpsItem;
+}
+
+/** パネルへ渡す中身: カメラの選択肢と、向きと鍵の組の並び。 */
+export interface ViewOpsContent {
+  readonly camera: readonly ViewOpsItem[];
+  readonly pairs: readonly ViewOpsPair[];
+}
+
+/** 組の並び(機能設計 §60.3。向きのボタンの ORIENT_BUTTONS と同じ文字列の並び)。 */
+export const VIEW_LOCK_OPS: readonly (ViewLockOn & OrientButton)[] = ['top', 'bottom', 'side', 'bird'];
+/** パネルの幅(px。枠線と内側の余白 8 px を含む)。フローティングとポップオーバーが共有する。 */
+export const VIEW_OPS_WIDTH_PX = 280;
 /** 向きの選択肢の題(今までの帯のボタンと同じ)と短い名前。 */
 const ORIENT_KEYS: Readonly<Record<OrientButton, { readonly title: string; readonly label: string }>> = {
   top: { title: 'view.orientTop', label: 'view.ops.top' },
@@ -51,22 +57,25 @@ const ORIENT_KEYS: Readonly<Record<OrientButton, { readonly title: string; reado
   side: { title: 'view.orientSide', label: 'view.ops.side' },
   bird: { title: 'view.orientBird', label: 'view.ops.bird' },
 };
-/** 固定の選択肢の題(今までの帯のボタンと同じ)と短い名前。 */
-const LOCK_KEYS: Readonly<Record<ViewLockOn, { readonly title: string; readonly label: string }>> = {
-  top: { title: 'view.lockTop', label: 'view.ops.lockTop' },
-  bottom: { title: 'view.lockBottom', label: 'view.ops.lockBottom' },
-  side: { title: 'view.lockSide', label: 'view.ops.lockSide' },
-  bird: { title: 'view.lockBird', label: 'view.ops.lockBird' },
+/** 鍵の題(固定の題。鍵は短い名前を持たない)。 */
+const LOCK_TITLES: Readonly<Record<ViewLockOn, string>> = {
+  top: 'view.lockTop',
+  bottom: 'view.lockBottom',
+  side: 'view.lockSide',
+  bird: 'view.lockBird',
 };
 
-/** 向きの段(押すだけ。id は view-orient-<向き>)。 */
-export function orientOps(buttons: readonly OrientButton[], disabled: boolean): ViewOpsGroup {
-  return { title: VIEW_OPS_TITLES.orient, items: buttons.map((b) => ({ id: 'view-orient-' + b, ...ORIENT_KEYS[b], icon: { orient: b }, on: null, disabled })) };
-}
-
-/** 固定の段(今の固定を押した見た目。id は view-lock-<種類>)。 */
-export function lockOps(lock: ViewLock, disabled: boolean): ViewOpsGroup {
-  return { title: VIEW_OPS_TITLES.lock, items: VIEW_LOCK_OPS.map((b) => ({ id: 'view-lock-' + b, ...LOCK_KEYS[b], icon: { lock: b }, on: lock === b, disabled })) };
+/**
+ * 向きと鍵の 4 組(VIEW_LOCK_OPS の順)。向きは押すだけ(id は view-orient-<向き>)、鍵は今の固定を押した見た目(id は view-lock-<向き>)。
+ * 押せない条件は組によらず一様で、固定の間も鍵を押せること(固定先の切り替え)は呼び手が lockDisabled に固定の条件を入れないことで決まる。
+ */
+export function viewOpsPairs(lock: ViewLock, orientDisabled: boolean, lockDisabled: boolean): readonly ViewOpsPair[] {
+  return VIEW_LOCK_OPS.map((b) => ({
+    id: b,
+    active: lock === b,
+    orient: { id: 'view-orient-' + b, ...ORIENT_KEYS[b], icon: { orient: b }, on: null, disabled: orientDisabled },
+    lock: { id: 'view-lock-' + b, label: null, title: LOCK_TITLES[b], icon: 'lock', on: lock === b, disabled: lockDisabled },
+  }));
 }
 
 /** chosen の id を向き・固定・その他に分ける(呼び手の振り分け)。 */
@@ -74,7 +83,7 @@ export function parseViewOp(id: string): { readonly kind: 'orient'; readonly ori
   const orient = id.startsWith('view-orient-') ? id.slice('view-orient-'.length) : null;
   if (orient !== null && orient in ORIENT_KEYS) return { kind: 'orient', orient: orient as OrientButton };
   const lock = id.startsWith('view-lock-') ? id.slice('view-lock-'.length) : null;
-  if (lock !== null && lock in LOCK_KEYS) return { kind: 'lock', lock: lock as ViewLockOn };
+  if (lock !== null && lock in LOCK_TITLES) return { kind: 'lock', lock: lock as ViewLockOn };
   return { kind: 'other', id };
 }
 
@@ -120,8 +129,8 @@ export class ViewOpsGlyph {
       <sv-view-ops-glyph [lock]="lock()" />
     </button>
     @if (menu.open()) {
-      <div class="panel" role="dialog" [attr.data-testid]="prefix() + 'view-ops-panel'" [attr.aria-label]="i18n.t('view.ops.menu')">
-        <sv-view-ops-panel [prefix]="prefix()" [groups]="groups()" (chosen)="chosen.emit($event)" />
+      <div class="panel" role="dialog" [style.width.px]="width" [attr.data-testid]="prefix() + 'view-ops-panel'" [attr.aria-label]="i18n.t('view.ops.menu')">
+        <sv-view-ops-panel [prefix]="prefix()" [ops]="ops()" (chosen)="chosen.emit($event)" />
       </div>
     }
   `,
@@ -130,8 +139,8 @@ export class ViewOpsGlyph {
     .ops-btn { box-sizing: border-box; height: 30px; min-width: 32px; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
     .ops-btn.on { color: var(--on-emphasis); background: var(--accent); border-color: var(--accent); }
     .ops-btn.on:hover:not([aria-disabled='true']) { background: var(--accent); }
-    /* パネルはボタンの下、右端をボタンにそろえる(帯の右寄りに置くため)。 */
-    .panel { position: absolute; top: 34px; right: 0; z-index: var(--z-menu); width: 248px; padding: 8px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
+    /* パネルはボタンの下、右端をボタンにそろえる(帯の右寄りに置くため)。幅は VIEW_OPS_WIDTH_PX(枠線と余白を含む。中身の幅がフローティングとそろう)。 */
+    .panel { position: absolute; top: 34px; right: 0; z-index: var(--z-menu); box-sizing: border-box; padding: 8px; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
   `,
 })
 export class ViewOpsMenu {
@@ -141,9 +150,11 @@ export class ViewOpsMenu {
   readonly prefix = input('');
   /** 今のビューの固定(ボタンの絵柄と押した見た目)。 */
   readonly lock = input.required<ViewLock>();
-  readonly groups = input.required<readonly ViewOpsGroup[]>();
+  /** パネルの中身(カメラの選択肢と向きと鍵の組)。 */
+  readonly ops = input.required<ViewOpsContent>();
   /** 押した選択肢の id。 */
   readonly chosen = output<string>();
+  protected readonly width = VIEW_OPS_WIDTH_PX;
   protected readonly menu = new HoverMenu();
 
   protected outside(e: PointerEvent): void {

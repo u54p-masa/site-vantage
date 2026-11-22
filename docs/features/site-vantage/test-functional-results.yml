@@ -9,12 +9,12 @@ meta:
   updated: '2026-11-08'
   last_run:
     date: '2026-11-22'
-    by: "オーケストレータとデバッグ者(Claude Opus 5.5)"
-    task: "../../tasks/done/20261121-site-vantage-physics-ground-skip-embedded-move.md"
-    environment: "簡易物理の接地の除外範囲と当たったまま始まる移動の 6 件(FT-4797・FT-4799・FT-4840〜FT-4843)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/model-physics-support.spec.ts(workers 1)で 6 pass(5.9 分)。偽 IVION のドールハウス棟、ローカルの devcontainer、Xvfb。site-vantage d096f939c + 未コミットの実装。"
-    renderer: "Electron: ANGLE (SwiftShader)(e2e/support/app.ts の --use-angle=swiftshader 固定)。判定は簡易物理の試験フックの位置・判定 J の値で、画素は見ていない。"
-    summary: {pass: 6, fail: 0, blocked: 0}   # 今回の範囲の 6 件
-    not_executed: "対象外: 今回の 6 件(FT-4400・FT-4405・FT-4406・FT-4421・FT-4425・FT-4448)以外のすべて(結果は各エントリの日付を参照。スペースクリアの残りの 37 件は同日の前回の実施の結果のまま)。blocked は無し。"
+    by: "機能試験実行者(Claude Opus 5.5)"
+    task: "../../tasks/done/20261121-site-vantage-view-ops-lock-pair-buttons.md"
+    environment: "視点の操作の向きのボタン + 鍵の組の 9 件(FT-4100〜FT-4104・FT-4810・FT-4812〜FT-4814)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/view-lock.spec.ts e2e/view-lock-2.spec.ts(workers 1)で 7 pass / 2 fail(4.7 分)。偽 IVION(Alpha 現場・地図棟。FT-4813 は新しい既定のレイアウト)、ローカルの devcontainer、Xvfb。site-vantage 43da5e197 + 未コミットの実装。"
+    renderer: "実測(FT-4810 の中で WEBGL_debug_renderer_info の UNMASKED_RENDERER_WEBGL): ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定)。判定は口 D・口 P の値と DOM(属性・矩形・svg の innerHTML)で、画素の色・陰影は見ていない。"
+    summary: {pass: 9, fail: 0, blocked: 0}   # 今回の範囲の 9 件(FT-4103・FT-4810 は製品の修正後の 2 回目で pass)
+    not_executed: "対象外: 今回の 9 件以外のすべて(ビューの固定の FT-4800〜FT-4809・FT-4811 を含む。結果は各エントリの日付を参照)。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -36,6 +36,7 @@ meta:
       - "スペースクリアの高さのハンドルのドラッグの途中で Esc を押して離した直後、口 hideVolume の handles が Esc 前のドラッグの位置(上面 2.5 m のはずが画面 y 338 ≈ 0.6 m 付近)を返すことがある。FT-4417 の 1 回目の通し(2026-11-09)でだけ起き、3 度目の HD がハンドルを外して高さが変わらず fail、同じビルドの流し直し 3 回は y 277(2.5 m)を返して pass。推定: Esc でセッションが戻った後、ハンドルの画面位置の計算(描く前の同期)が次の描画まで走らず、離して 300 ms の待ちでは間に合わない場合がある(未切り分け。製品側で Esc の後に描き直しを頼むか、spec でハンドルの位置がセッションの top と合うまで待つか)。 2026-11-09 に spec 側で対処: FT-4417 の 3 度目のドラッグの前に、高さのハンドルの位置が Esc 前の位置(s1 のとき)に揃うまで expect.poll で待つ。同じビルドで 3 回続けて pass。"
       - "スペースクリアの一覧の行のホバーが、行の「編集」を押すと残る(stale)。app/hide-volume-panel.ts の行の (mouseenter)・(mouseleave) が「!editing &&」で、編集を押した瞬間に入った行の mouseleave を直している間は呼ばないため、hoverId がその行の ID のまま。直している間は口 hideVolume の hoverId が null でなく(FT-4425)、保存・キャンセルで編集が終わった後もポインタが行を出入りするまでその立体の枠線がマゼンタで描かれる(FT-4406)。詳細設計 hide-volume.md「行のホバー: … 直している行では呼ばない」がそのまま実装されており、mmview2 の pc-hide-volume-panel.html は (mouseleave)=\"hover(null)\" を条件なしで呼ぶ。再現: ドールハウス棟で立体を 1 つ保存して形状の表示を入れ、行の編集を押して 3D 表示へポインタを出し、保存する → 枠線がマゼンタのまま(2026-11-09、タスク 20261109-site-vantage-hide-volume-mmview2-parity)。(2026-11-09 解消(行の hover を条件なしに): hide-volume-panel.ts の行の mouseenter / mouseleave を条件なしにし、直している立体は hideOutlineItems がプレビューで描く。FT-4406・FT-4425 が pass。)"
       - "スペースクリアの行の「編集」を押してセッションが placed になった直後、口 hideVolume の handles が空のことがある(FT-4406 の手順 4 で 3 回続けて再現。約 1.5 s 待つと 5 本出る)。ハンドルの画面位置は描く前の同期で決まり、編集に入ったときの視点の移動か描き直しの頼みが遅れるためと推定(common_causes[18] の修正の後に初めて出た。未切り分け)。spec は handles が出るまで expect.poll で待つ形に補正した(2026-11-09)。"
+      - "プライマリの「視点の操作」のフローティング(view-ops-floating.ts)の窓の中のパネルにテスト ID view-ops-panel が付いていない(副ペインのポップオーバーには pane-<位置>-view-ops-panel がある)。詳細設計 center-layout §58.17「フローティングは窓 view-ops-floating の中に view-ops-panel」と機能試験仕様 §2.14 の手順 VO の名前に合わない製品の不具合(テンプレートの <sv-view-ops-panel> か包む要素に data-testid=\"view-ops-panel\" を足せば直る見込み)。FT-4103・FT-4810 はこの 1 点だけで fail、中身の判定は窓の中の sv-view-ops-panel で読んで期待どおり(2026-11-22)。"
 results:
   FT-71: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-72: {status: pass, date: '2026-11-08', note: "e2e/ft-failure.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
@@ -367,11 +368,11 @@ results:
   FT-4807: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
   FT-4808: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
   FT-4809: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
-  FT-4810: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
+  FT-4810: {status: pass, date: '2026-11-22', note: "e2e/view-lock-2.spec.ts で pass(2 回目)。1 回目はフローティングの中身にテスト ID view-ops-panel が無く fail(→ common_causes[20])。view-ops-floating.ts の sv-view-ops-panel に data-testid を足して -g で再実施。鍵は字の無い同じ錠前、題・aria-label の固定の名前が ja/en で替わり、パネルの並びはオービット・平行投影・トップ・ボトム・サイド・バードで段の題が無い。幅 280、鍵 20 px。"}
   FT-4811: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
-  FT-4812: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
-  FT-4813: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
-  FT-4814: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で新設した。未実施"}
+  FT-4812: {status: pass, date: '2026-11-22', note: "e2e/view-lock-2.spec.ts で pass。解かずにトップ→ボトム→サイド→バードと押すとそのつど固定先が替わり、押した鍵が真・前の鍵が偽、ボタンの絵 4 つが S0 と違い互いに違う、鍵の svg はいつも K0、view-ops は ON のまま。× で閉じても bird のまま絵が残り、出し直して解くと絵が S0。"}
+  FT-4813: {status: pass, date: '2026-11-22', note: "e2e/view-lock-2.spec.ts で pass(新しい既定のレイアウト、地図棟)。ホバーで幅 280 のポップオーバーに 4 組の向きと鍵、外へ出ると閉じ、押して開くと残る。バードで viewLock bird・pitch −45°、ボタンが .on で絵が S0・錠前と違う。Escape で閉じ、開き直しても bird、プライマリは none。仕様の「aria-pressed が真」は設計(副ペインは .on と aria-expanded)に合わせて「クラス on」へ改めた。"}
+  FT-4814: {status: pass, date: '2026-11-22', note: "e2e/view-lock-2.spec.ts で pass。段の間の隙間の点 G(窓の中、要素は sv-view-ops-panel)からの (100, 50) px のドラッグとホイール 3 段で、口 D の view・orthoMpp も data-x/y も変わらない。"}
   FT-4820: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
   FT-4821: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
   FT-4822: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で新設した。未実施"}
@@ -471,11 +472,11 @@ results:
   FT-3912: {status: pass, date: '2026-11-08', note: "e2e/center-layout.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4000: {status: pass, date: '2026-11-08', note: "e2e/top-bar.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
   FT-4001: {status: pass, date: '2026-11-08', note: "e2e/top-bar.spec.ts で pass(全 E2E の流し直し(site-vantage e7e1c5f51、偽 IVION、SwiftShader、ローカルの devcontainer、A/B 2 本並列))。"}
-  FT-4100: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で仕様を変えた。未実施"}
-  FT-4101: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で仕様を変えた。未実施"}
-  FT-4102: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で仕様を変えた。未実施"}
-  FT-4103: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で仕様を変えた。未実施"}
-  FT-4104: {status: untested, note: "20261115-site-vantage-view-lock-mmview2-parity で仕様を変えた。未実施"}
+  FT-4100: {status: pass, date: '2026-11-22', note: "e2e/view-lock.spec.ts で pass(偽 IVION の Alpha 現場、フローティングを出したまま)。トップで仰角 −89.9°・方位と高さを保ち、左右のドラッグで水平だけ動き、ホイールで 5.07 m 下がり、平行投影のホイールで orthoMpp が 0.788 倍。向き・オービット・ドールハウスは押せず、4 つの鍵・平行投影・クロップ・全体を表示は押せる。"}
+  FT-4101: {status: pass, date: '2026-11-22', note: "e2e/view-lock.spec.ts で pass。偽 IVION の Alpha 現場は 2D マップを持たず手順 4 ができないので、仕様の前提を地図棟(箱の中心 (56, 64, 1.5))へ改めて流した。注視点が箱の中心で仰角 0°、横で方位だけ・縦で不変、ホイールで 0.9 倍、地図で箱を右へ動かすと注視点が新しい中心 (57.34, 64, 1.5)、クロップを切っても side のまま中心が同じ。"}
+  FT-4102: {status: pass, date: '2026-11-22', note: "e2e/view-lock.spec.ts で pass。トップの固定の間も view-lock-side が押せ、押すと side で鍵の aria-pressed が side 真・top 偽。もう一度押すと none で視点が同じ、orbit null・firstPerson、向き・オービット・ドールハウスが押せ、ドラッグで位置を保って向きが変わる。"}
+  FT-4103: {status: pass, date: '2026-11-22', note: "e2e/view-lock.spec.ts で pass(2 回目)。1 回目はフローティングの中身にテスト ID view-ops-panel が無く fail(→ common_causes[20])。view-ops-floating.ts の sv-view-ops-panel に data-testid を足して -g で再実施。鍵は字の無い同じ錠前、題・aria-label の固定の名前が ja/en で替わり、パネルの並びはオービット・平行投影・トップ・ボトム・サイド・バードで段の題が無い。幅 280、鍵 20 px。"}
+  FT-4104: {status: pass, date: '2026-11-22', note: "e2e/view-lock.spec.ts で pass。透視・平行投影 × 一人称・オービット × クロップの有無 × サイド・トップの 16 通りすべてで、解く前後の位置・方位・仰角・orthoMpp・サイドからのオービットの距離が同じ。"}
   FT-4404: {status: obsolete, date: '2026-11-09', note: "2026-11-09 に定義を obsolete にした(2D フロアマップにスペースクリアを描かず当たりも持たない。機能設計 §62.7。後継 FT-4446)。e2e/hide-volume.spec.ts の test も外した。前回 pass(2026-11-09)。"}
   FT-4406: {status: untested, note: "20261115-site-vantage-hide-volume-orientation で仕様を変えた。未実施"}
   FT-4400: {status: pass, date: '2026-11-09', note: "e2e/hide-volume.spec.ts で pass(行のホバーの変更の後の回帰)。前 緑 43173・赤 43162・87845 点、HM の保存後の行は除去・形状の表示とも切り、除去を入れると緑 0・赤 43162・87845 点、行 1・「スペースクリア 1」・rect。"}

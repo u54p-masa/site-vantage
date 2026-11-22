@@ -17,7 +17,7 @@
 | `src/renderer/app/orient-icon.ts` | 新規 | 向きのボタンのアイコン(`sv-orient-icon`。BE の `BarIcon` の 4 つ) |
 | `src/renderer/app/viewport.ts` | 変更 | 右上の道具に向きのボタンの組を置き、オービットのボタンをクロップ中は押した見た目で無効にする。`panoView.kind()` が `pano` になる effect で、`crop.active()` なら `crop.setEnabled(false)`(パノラマの表示へ入るとクロップを切る。2026-11-07) |
 | `src/shared/test-probe.ts` | 変更 | `ProbeDollhouse.view`(今の視点の位置・方位・仰角) |
-| `src/renderer/i18n/{ja,en}.json` | 変更 | `view.orientLabel`・`view.orientTop`・`view.orientBottom`・`view.orientSide`・`view.orientBird` |
+| `src/renderer/i18n/{ja,en}.json` | 変更 | `view.orientTop`・`view.orientBottom`・`view.orientSide`・`view.orientBird` |
 
 ### 45.2. `orbit-camera.ts` の足し分
 
@@ -95,8 +95,7 @@ export function filterInCrop<T>(items: readonly T[], box: CropBox | null, at: (i
 ### 45.7. 向きのボタンの UI
 
 - `orient-icon.ts`: `@Component({ selector: 'sv-orient-icon' })`、入力 `name: OrientButton`。20 × 20 の viewBox に BE の `BAR_ICONS` の同じ名前の path を描く(線は `currentColor`・1.4、塗りは `currentColor` の不透明度 0.55)。
-- (2026-11-07 に改めた)向きの選択肢は帯の「視点の操作」のパネルの向きの段(center-layout 詳細設計 §58.17 の `orientOps(ORIENT_BUTTONS, disabled)`。`view-orient-<名前>`、題 `view.orient<Name>`、下の名前 `view.ops.<名前>`、絵柄 `<sv-orient-icon>`)で、押すと `viewOp` から `orientAt(b)` を呼ぶ。無効の条件は `!dollhouse.canToggle() || (volume.measuring() && volume.plan()) || viewLock() !== 'none'`(スペースクリアのセッションの間も押せる)。次の項は 2026-11-07 より前の形。
-- (2026-11-07 より前)`viewport.ts`: `.tools` の点群の表示の道具の組(`view-cloud-tools`)の後に、`@if (panoView.kind() === 'cloud')` で囲んで(2026-11-06)`<div class="modes orient" role="group" [attr.aria-label]="i18n.t('view.orientLabel')">` を置き、`ORIENT_BUTTONS` の順に `button.btn.icon-toggle`(`data-testid="view-orient-<名前>"`、title と aria-label は `view.orient<Name>`)を並べる。押すと `controller()?.orient(b)`。無効の条件は `!dollhouse.canToggle() || (volume.measuring() && volume.plan())`(パノラマの表示の間は出さないので条件に持たない)。
+- 向きの選択肢は帯の「視点の操作」のパネルの組の向きのボタン(center-layout 詳細設計 §58.17.2 の `viewOpsPairs`。`view-orient-<名前>`、題 `view.orient<Name>`、下の名前 `view.ops.<名前>`、絵柄 `<sv-orient-icon>`。右に同じ向きの鍵が付く。view-lock 詳細設計 §60.6)で、押すと `viewOp` から `orientAt(b)` を呼ぶ。無効の条件は `!dollhouse.canToggle() || (volume.measuring() && volume.plan()) || viewLock() !== 'none'`(スペースクリアのセッションの間も押せる)。
 - オービットの選択肢(`view-orbit`。2026-11-07 から「視点の操作」のパネル): 押した見た目(`on`)は `dollhouse.isOrbit()`、クロップ中も押せる(2026-11-06 ユーザー指示。以前は `dollhouse.isOrbit() || crop.active()` で、`disabled` に `crop.active()` を足していた)。
 - 向きのボタン: 押すと、クロップ中で一人称の種類なら `dollhouse.setCamera('orbit')` の後に `controller()?.orient(b)`(`orientAt(b)`)。
 
@@ -104,7 +103,6 @@ export function filterInCrop<T>(items: readonly T[], box: CropBox | null, at: (i
 
 | キー | ja | en |
 |---|---|---|
-| `view.orientLabel` | 視点の向き | View direction |
 | `view.orientTop` | トップビュー | Top view |
 | `view.orientBottom` | ボトムビュー | Bottom view |
 | `view.orientSide` | サイドビュー | Side view |

@@ -127,8 +127,6 @@
       "own": "クロップ(独立)",
       "linked": "クロップ(連動)"
     },
-    "orientLabel": "視点の向き",
-    "lockLabel": "ビューの固定",
     "lockTop": "トップビューに固定",
     "lockBottom": "ボトムビューに固定",
     "lockSide": "サイドビューに固定(Z 軸の周りに回る)",
@@ -141,16 +139,11 @@
     "dollhouseDisplay": "ドールハウス表示",
     "ops": {
       "menu": "視点の操作",
-      "camera": "カメラ",
       "ortho": "平行投影",
       "top": "トップ",
       "bottom": "ボトム",
       "side": "サイド",
-      "bird": "バード",
-      "lockTop": "トップ固定",
-      "lockBottom": "ボトム固定",
-      "lockSide": "サイド固定",
-      "lockBird": "バード固定"
+      "bird": "バード"
     },
     "orbitMode": "オービット",
     "separator": "・"

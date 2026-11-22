@@ -373,9 +373,9 @@ updated: 2026-11-15
 
 結果の正は [`test-functional-results.yml`](test-functional-results.yml)(ケースごとの結果と `meta.last_run`)。ここには要約だけを書く(3 行以内。実施のたびに上書き)。
 
-- 最終実施: 2026-11-09(スペースクリアの改修の fail 3 件の製品修正後の再実施とホバーの回帰の 6 件: FT-4400・FT-4405・FT-4406・FT-4421・FT-4425・FT-4448。ローカルの Electron + 偽 IVION のドールハウス棟。描画は SwiftShader。残りの 37 件は同日の前回の結果)
-- 合否: 6 件中 pass 5 / fail 1 / blocked 0。fail は FT-4448(行の形状の表示のトグルの吹き出しが左でなく下。左の候補の 6 点の 1 つが左隣の除去のトグルに掛かると推定)
-- タスク: [20261109-site-vantage-hide-volume-mmview2-parity](../../tasks/done/20261109-site-vantage-hide-volume-mmview2-parity.md)
+- 最終実施: 2026-11-22(視点の操作の向きのボタン + 鍵の組の 9 件: FT-4100〜FT-4104・FT-4810・FT-4812〜FT-4814。ローカルの Electron + 偽 IVION の Alpha 現場・地図棟。描画は SwiftShader)
+- 合否: 9 件中 pass 7 / fail 2 / blocked 0。fail は FT-4103・FT-4810(プライマリのフローティングの窓の中にテスト ID view-ops-panel が無い。中身の判定は期待どおり)
+- タスク: [20261121-site-vantage-view-ops-lock-pair-buttons](../../tasks/done/20261121-site-vantage-view-ops-lock-pair-buttons.md)
 - 最終実施(簡易物理の索引の方式): 2026-11-08(新規 FT-4781〜FT-4790 と回帰 FT-4700〜FT-4709 の 20 件。ローカルの Electron + 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader)。合否は 20 件中 pass 20 / fail 0 / blocked 0(e2e/model-physics-mode.spec.ts・model-physics.spec.ts。FT-4788 の底の下限を 0.366 v へ補正)。タスク: [20261108-site-vantage-physics-index-bitmap](../../tasks/done/20261108-site-vantage-physics-index-bitmap.md)
 - 最終実施(簡易物理の索引のタイル単位の構築と塊の読み書き): 2026-11-08(新規 FT-4791〜FT-4794 と回帰 FT-4781〜FT-4790・FT-4700〜FT-4709 の 24 件。ローカルの Electron + 偽 IVION のドールハウス棟・斜め仕切り棟。描画は SwiftShader)。合否は 24 件中 pass 24 / fail 0 / blocked 0(e2e/model-physics-mode.spec.ts・model-physics.spec.ts。FT-4783・FT-4792・FT-4794 は、キャッシュを読む間の段階の無い「構築中 0%」を作り直しと区別する判定へ補正して流し直した)。タスク: [20261108-site-vantage-physics-index-tiled-build](../../tasks/done/20261108-site-vantage-physics-index-tiled-build.md)
 - 最終実施(簡易物理のドラッグが重い不具合の修正の回帰): 2026-11-08(FT-4700〜FT-4709・FT-4730〜FT-4794 の 75 件を e2e/model-physics.spec.ts・model-physics-mode.spec.ts・model-physics-ops.spec.ts・model-physics-ops-2.spec.ts そのままで。ローカルの Electron + 偽 IVION。描画は SwiftShader)。合否は 75 件中 pass 75 / fail 0 / blocked 0(FT-4749 は通しの 1 回目で落ち、単独の流し直し 2 回で pass の間欠)。タスク: [20261108-site-vantage-physics-drag-slow](../../tasks/done/20261108-site-vantage-physics-drag-slow.md)

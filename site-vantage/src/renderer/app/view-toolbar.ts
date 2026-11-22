@@ -9,9 +9,9 @@ import { PanoAdjustPopover } from './pano-adjust-popover.ts';
 import { CropPopover } from './crop-popover.ts';
 import type { PaneSlot } from '../../shared/center-layout.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
-import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
+import type { OrientButton } from '../view/cloud-preset.ts';
 import { I18nService } from '../services/i18n.service.ts';
-import { VIEW_OPS_TITLES, ViewOpsMenu, lockOps, orientOps, parseViewOp, type ViewOpsGroup } from './view-ops-menu.ts';
+import { ViewOpsMenu, parseViewOp, viewOpsPairs, type ViewOpsContent } from './view-ops-menu.ts';
 
 /** 帯の状態。 */
 export interface ViewToolbarState {
@@ -120,7 +120,7 @@ export type ViewToolbarAction =
       }
       <!-- 視点の操作(プライマリと同じボタンとパネル。機能設計 §58.15)。 -->
       @if (s().source === 'cloud') {
-        <sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock" [groups]="viewOps()" (chosen)="viewOp($event)" />
+        <sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock" [ops]="viewOps()" (chosen)="viewOp($event)" />
       }
       @if (s().source === 'cloud') {
         <button type="button" class="btn icon-btn" [attr.data-testid]="id('view-fit')" [title]="i18n.t('view.fit')" [attr.aria-label]="i18n.t('view.fit')" (click)="emit({ kind: 'fit' })">
@@ -193,21 +193,17 @@ export class ViewToolbar {
   readonly slot = input.required<string>();
   readonly s = input.required<ViewToolbarState>({ alias: 'state' });
   readonly action = output<ViewToolbarAction>();
-  /** 「視点の操作」のパネルの段(プライマリと同じ並び。押せる条件は今までの帯のボタンと同じ。詳細設計 §58.17)。 */
-  protected readonly viewOps = computed<readonly ViewOpsGroup[]>(() => {
+  /** 「視点の操作」のパネルの中身(プライマリと同じ形: カメラの段と、向きと鍵の組。押せる条件は今までの帯のボタンと同じ。詳細設計 §58.17.5)。 */
+  protected readonly viewOps = computed<ViewOpsContent>(() => {
     const s = this.s();
     const lock = s.viewLock;
-    return [
-      {
-        title: VIEW_OPS_TITLES.camera,
-        items: [
-          { id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: s.orbit, disabled: !s.ready || lock !== 'none' || s.orbitDisabled },
-          { id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: s.projection === 'ortho', disabled: !s.ready },
-        ],
-      },
-      orientOps(ORIENT_BUTTONS, !s.ready || lock !== 'none'),
-      lockOps(lock, !s.ready),
-    ];
+    return {
+      camera: [
+        { id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: s.orbit, disabled: !s.ready || lock !== 'none' || s.orbitDisabled },
+        { id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: s.projection === 'ortho', disabled: !s.ready },
+      ],
+      pairs: viewOpsPairs(lock, !s.ready || lock !== 'none', !s.ready),
+    };
   });
   /** 表示設定のパネルのドールハウス表示の行(このペインの view.dollhouse。固定の間は押せない)。 */
   protected readonly dollhouseRow = computed(() => ({ on: this.s().dollhouse, disabled: !this.s().ready || this.s().viewLock !== 'none' }));

@@ -339,8 +339,8 @@ results:
   UT-275: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-fit、ブランチ site-vantage-fit)の test/renderer/view の全件 866 件で pass。全体では worktree で必ず落ちる UT-2784 と、負荷で落ちる時間の試験(UT-1902・UT-2046・UT-2047・UT-2475)だけが落ち、どれも視点と無関係。"}
   UT-276: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-fit、ブランチ site-vantage-fit)の test/renderer の全件 2,061 件で pass(e・f の当て直しを足した後)。"}
   UT-6541: {status: pass, date: '2026-11-06', note: "vitest(worktree sv-fit、ブランチ site-vantage-fit)の test/renderer/view の全件 866 件で pass。全体では worktree で必ず落ちる UT-2784 と、負荷で落ちる時間の試験(UT-1902・UT-2046・UT-2047・UT-2475)だけが落ち、どれも視点と無関係。"}
-  UT-6548: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
-  UT-6549: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6548: {status: pass, date: '2026-11-22', note: "vitest(view-ops-menu・view-lock-sources・center-layout-sources・crop-orient-sources の 4 ファイル 25 件)で pass。視点の操作のパネルを向きと鍵の組へ改めた形(20261121-site-vantage-view-ops-lock-pair-buttons)。"}
+  UT-6549: {status: pass, date: '2026-11-22', note: "vitest(view-ops-menu・view-lock-sources・center-layout-sources・crop-orient-sources の 4 ファイル 25 件)で pass。視点の操作のパネルを向きと鍵の組へ改めた形(20261121-site-vantage-view-ops-lock-pair-buttons)。"}
   UT-330: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-331: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
   UT-332: {status: pass, date: '2026-11-03', note: "npx vitest run の全件で pass。"}
@@ -1289,7 +1289,7 @@ results:
   UT-5720: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
   UT-5721: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
   UT-5722: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-cropview、ブランチ site-vantage-crop-view)で pass。全体 362 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-1902 だけ。"}
-  UT-5730: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-5730: {status: pass, date: '2026-11-22', note: "vitest(view-ops-menu・view-lock-sources・center-layout-sources・crop-orient-sources の 4 ファイル 25 件)で pass。視点の操作のパネルを向きと鍵の組へ改めた形(20261121-site-vantage-view-ops-lock-pair-buttons)。"}
   UT-5100: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-poiicon、コミット be039eb0d)で pass。全体 360 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-18 だけ。"}
   UT-5101: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-poiicon、コミット be039eb0d)で pass。全体 360 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-18 だけ。"}
   UT-5102: {status: pass, date: '2026-11-05', note: "vitest(worktree sv-poiicon、コミット be039eb0d)で pass。全体 360 ファイルで落ちたのは worktree で必ず落ちる UT-2394・UT-2784 と、負荷で落ちて単独で再実行すると通る UT-18 だけ。"}
@@ -1358,7 +1358,7 @@ results:
   UT-6705: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-6707: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-6710: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
-  UT-6711: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6711: {status: pass, date: '2026-11-22', note: "vitest(view-ops-menu・view-lock-sources・center-layout-sources・crop-orient-sources の 4 ファイル 25 件)で pass。視点の操作のパネルを向きと鍵の組へ改めた形(20261121-site-vantage-view-ops-lock-pair-buttons)。"}
   UT-6863: {status: pass, date: '2026-11-16', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-6866: {status: pass, date: '2026-11-16', note: "vitest(pick-hidden.test.ts)で該当 it 2 件すべて pass(hide-volume-orientation の絞り込みの回)"}
   UT-6855: {status: pass, date: '2026-11-08', note: "vitest(hide-volume.test.ts)で該当 it 1 件すべて pass。view/hide-volume の分岐 100。スペースクリアの scoped 21 ファイル 502 件 pass、全件 --coverage は 7,209 件中 7,202 件 pass(落ちた 7 件は対象外で単独の再実行で pass → common_causes[4])。"}
@@ -1567,8 +1567,8 @@ results:
   UT-8622: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-8623: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-8624: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
-  UT-8625: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
-  UT-8626: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-8625: {status: pass, date: '2026-11-22', note: "vitest(view-ops-menu・view-lock-sources・center-layout-sources・crop-orient-sources の 4 ファイル 25 件)で pass。視点の操作のパネルを向きと鍵の組へ改めた形(20261121-site-vantage-view-ops-lock-pair-buttons)。"}
+  UT-8626: {status: pass, date: '2026-11-22', note: "vitest(view-ops-menu・view-lock-sources・center-layout-sources・crop-orient-sources の 4 ファイル 25 件)で pass。視点の操作のパネルを向きと鍵の組へ改めた形(20261121-site-vantage-view-ops-lock-pair-buttons)。"}
   UT-8627: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
   UT-8628: {status: pass, date: '2026-11-15', note: "vitest(site-view-controller・pane-view の 2 ファイル 115 件)で pass。差分内の未到達分岐を通すため 2026-11-15 に新設した WhiteBox(オーケストレータが再実行して確認)"}
   UT-8629: {status: pass, date: '2026-11-15', note: "vitest(site-view-controller・pane-view の 2 ファイル 115 件)で pass。差分内の未到達分岐を通すため 2026-11-15 に新設した WhiteBox(オーケストレータが再実行して確認)"}
@@ -1932,7 +1932,7 @@ results:
   UT-1494: {status: pass, date: '2026-11-09', note: "vitest(gizmo.test.ts)で 2 件 pass。修正前は x・z とも 2.5025 / 1.5015 m(期待の約半分)で落ちることを確かめた。test/renderer/view/model3d の 24 ファイル 234 件 pass。"}
   UT-6830: {status: pass, date: '2026-11-09', note: "vitest(collision-points.test.ts)で 3 件 pass。test/renderer/view/model3d の 25 ファイル 237 件 pass。"}
   UT-6514: {status: pass, date: '2026-11-09', note: "vitest で pass(平行投影のカメラを IVION 12.1.6 と同じく視点の 300 m 後ろ・近い面 0.1・遠い面 20,000 に改めた後。test/renderer の 266 ファイル 3,194 件 pass)。"}
-  UT-6537: {status: pass, date: '2026-11-15', note: "vitest(15 ファイル 385 件 pass。view-lock-mmview2-parity の絞り込みの回)で該当 it がすべて pass"}
+  UT-6537: {status: pass, date: '2026-11-22', note: "vitest(view-ops-menu・view-lock-sources・center-layout-sources・crop-orient-sources の 4 ファイル 25 件)で pass。視点の操作のパネルを向きと鍵の組へ改めた形(20261121-site-vantage-view-ops-lock-pair-buttons)。"}
   UT-1535: {status: pass, date: '2026-11-09', note: "vitest で pass(gizmoClaim はハンドルの左だけを受ける)。取り込んだ後の test/renderer 266 ファイル 3,197 件 pass。"}
   UT-1536: {status: pass, date: '2026-11-09', note: "vitest で pass(panoClaim の配線とパノラマの表示のドラッグ)。取り込んだ後の test/renderer 266 ファイル 3,197 件 pass。"}
   UT-1537: {status: pass, date: '2026-11-10', note: "vitest(pano-cursor.test.ts)で pass。SiteViewController の原文の照合を #panoClaims の列へ入れる形に改めた。test/renderer 267 ファイル 3,223 件 pass(worktree-agent-a4de48ad04524f393、タスク 20261110-site-vantage-pano-hide-volume-gizmo)。"}
@@ -1970,3 +1970,6 @@ results:
   UT-8667: {status: pass, date: '2026-11-15', note: "vitest(project-reveal.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
   UT-8668: {status: pass, date: '2026-11-15', note: "vitest(project-explorer-sources.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
   UT-8669: {status: pass, date: '2026-11-15', note: "vitest(project-explorer-sources.test.ts)で pass。対象 5 ファイル 50 件すべて pass(既存の回帰も pass)。20261115-site-vantage-project-explorer-selection-sync の絞った実行。"}
+  UT-8670: {status: pass, date: '2026-11-22', note: "vitest(view-ops-menu・view-lock-sources・center-layout-sources・crop-orient-sources の 4 ファイル 25 件)で pass。視点の操作のパネルを向きと鍵の組へ改めた形(20261121-site-vantage-view-ops-lock-pair-buttons)。新設。"}
+  UT-8671: {status: pass, date: '2026-11-22', note: "vitest(view-ops-menu・view-lock-sources・center-layout-sources・crop-orient-sources の 4 ファイル 25 件)で pass。視点の操作のパネルを向きと鍵の組へ改めた形(20261121-site-vantage-view-ops-lock-pair-buttons)。新設。"}
+  UT-8672: {status: pass, date: '2026-11-22', note: "vitest(view-ops-menu・view-lock-sources・center-layout-sources・crop-orient-sources の 4 ファイル 25 件)で pass。視点の操作のパネルを向きと鍵の組へ改めた形(20261121-site-vantage-view-ops-lock-pair-buttons)。新設。"}

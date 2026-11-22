@@ -19,7 +19,7 @@
 meta:
   feature: site-vantage
   kind: functional
-  updated: 2026-11-21
+  updated: 2026-11-22
   parts:                            # この順で連結して読む(規約: writing-conventions.md §4)
     - test-functional/shell.yml     # 3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存(FT-1〜FT-16)、起動直後のロゴ(FT-4200〜FT-4209)
     - test-functional/instance-login.yml  # インスタンス、ログイン、トークンの更新と復元(FT-17〜FT-41)

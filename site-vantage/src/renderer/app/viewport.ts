@@ -31,9 +31,9 @@ import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.t
 import { hideBoxCenter, hideModelOrigin, saveBlock as hideSaveBlock, shortcutBlock as hideShortcutBlock } from '../view/hide-volume-session.ts';
 import { HideVolumeLayer } from '../view/hide-volume-layer.ts';
 import { TransformGizmo, gizmoProbeHandles } from '../view/model3d/gizmo.ts';
-import { ORIENT_BUTTONS, type OrientButton } from '../view/cloud-preset.ts';
+import type { OrientButton } from '../view/cloud-preset.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
-import { VIEW_OPS_TITLES, ViewOpsGlyph, lockOps, orientOps, parseViewOp, type ViewOpsGroup } from './view-ops-menu.ts';
+import { ViewOpsGlyph, parseViewOp, viewOpsPairs, type ViewOpsContent } from './view-ops-menu.ts';
 import { ViewOpsFloating, viewOpsDefaultPos } from './view-ops-floating.ts';
 import { AppLogo } from './app-logo.ts';
 import type { ViewLock } from '../view/view-lock.ts';
@@ -429,7 +429,7 @@ interface MenuState {
     }
     <!-- プライマリの「視点の操作」のフローティング(ペインの並びの後に 1 つ。詳細設計 §58.17.3)。ON で、サイトを開いている間だけ出す。 -->
     @if (viewOpsShown()) {
-      <sv-view-ops-floating [groups]="viewOps()" [defaultPos]="viewOpsDefault()" (chosen)="viewOp($event)" />
+      <sv-view-ops-floating [ops]="viewOps()" [defaultPos]="viewOpsDefault()" (chosen)="viewOp($event)" />
     }
     <ng-template #paneTpl let-slot>
       @let p = paneOf(slot);
@@ -567,25 +567,21 @@ export class Viewport implements OnDestroy {
   /** スペースクリア(詳細設計 §62.8)と、下書きの平面図の重ね。 */
   protected readonly hide = inject(HideVolumeService);
   /**
-   * 「視点の操作」のフローティングの段(詳細設計 §58.17.3)。押せない条件: サイトの箱が無い、体積の計測の平面図(平行投影・向き・固定)、
-   * 固定の間(オービット・向き)、パノラマの表示の間(3 段のすべて。窓は出したまま押せない見た目にする)。スペースクリアのセッションの間も押せる。
+   * 「視点の操作」のフローティングの中身(カメラの段と、向きと鍵の組。詳細設計 §58.17.3)。押せない条件: サイトの箱が無い、体積の計測の平面図(平行投影・向き・鍵)、
+   * 固定の間(オービット・向き。鍵は固定先の切り替えと解除に押せる)、パノラマの表示の間(すべて。窓は出したまま押せない見た目にする)。スペースクリアのセッションの間も押せる。
    */
-  protected readonly viewOps = computed<readonly ViewOpsGroup[]>(() => {
+  protected readonly viewOps = computed<ViewOpsContent>(() => {
     const noBox = !this.dollhouse.canToggle();
     const plan = this.volume.measuring() && this.volume.plan();
     const pano = this.panoView.kind() !== 'cloud';
     const lock = this.viewLock();
-    return [
-      {
-        title: VIEW_OPS_TITLES.camera,
-        items: [
-          { id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: this.dollhouse.isOrbit(), disabled: noBox || lock !== 'none' || pano },
-          { id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: this.ortho(), disabled: noBox || plan || pano },
-        ],
-      },
-      orientOps(ORIENT_BUTTONS, noBox || plan || lock !== 'none' || pano),
-      lockOps(lock, noBox || plan || pano),
-    ];
+    return {
+      camera: [
+        { id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: this.dollhouse.isOrbit(), disabled: noBox || lock !== 'none' || pano },
+        { id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: this.ortho(), disabled: noBox || plan || pano },
+      ],
+      pairs: viewOpsPairs(lock, noBox || plan || lock !== 'none' || pano, noBox || plan || pano),
+    };
   });
   /** 「視点の操作」のフローティングの ON / OFF(設定 panels.viewOps.open。詳細設計 §58.17.4)。 */
   protected readonly viewOpsOpen = computed(() => this.#settings.settings().panels.viewOps.open);

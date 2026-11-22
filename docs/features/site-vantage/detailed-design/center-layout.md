@@ -24,7 +24,7 @@
 | `src/shared/test-probe.ts` | 変更 | 試験の口 `layout()`・`elevation()`(§58.12) |
 | `src/renderer/i18n/{ja,en}.json` | 変更 | 名前空間 `layout`。`view.ops`・`view.dollhouseDisplay`(§58.17) |
 | `src/renderer/app/hover-menu.ts` | 新規 | 副ペインの「視点の操作」のポップオーバーの開閉 `HoverMenu`(§58.17) |
-| `src/renderer/app/view-ops-menu.ts` | 新規 | 段の型と組み立て、ボタンの絵柄 `ViewOpsGlyph`、副ペインのボタンとポップオーバー `ViewOpsMenu`(§58.17) |
+| `src/renderer/app/view-ops-menu.ts` | 新規 | 選択肢と組の型と組み立て、パネルの幅 `VIEW_OPS_WIDTH_PX`、ボタンの絵柄 `ViewOpsGlyph`、副ペインのボタンとポップオーバー `ViewOpsMenu`(§58.17) |
 | `src/renderer/app/view-ops-panel.ts` | 新規 | 「視点の操作」のパネルの中身 `ViewOpsPanel`(§58.17) |
 | `src/renderer/app/view-ops-floating.ts` | 新規 | プライマリの「視点の操作」のフローティング `ViewOpsFloating` と位置の純関数(§58.17) |
 | `src/shared/bridge-api.ts`・`src/main/settings-store.ts`・`src/renderer/services/settings.service.ts` | 変更 | 設定 `panels.viewOps` の型・既定・読み・検証・合わせ方(§58.17.4) |
@@ -183,7 +183,7 @@ export interface SubView {
 
 ### 58.13. 単体試験の対象とカバレッジの除外
 
-- 対象: `hover-menu.ts` の `HoverMenu`、`view-ops-menu.ts` の `orientOps`・`lockOps`・`parseViewOp`、`view-ops-floating.ts` の位置の純関数、`panels.viewOps` の読みと検証(§58.17)、`center-layout.ts` の全関数、`settings-store.ts` の `center` の読みと検証、`elevation-camera.ts` の全関数、`lod-selector.ts` の複数のカメラ、`cloud-view.ts` の `updateViews`、`SiteViewController` の `addLodView` と `reselectNow`、`cloud-edl.ts` の `size` の引数、部品の原文(testid・辞書の鍵)。
+- 対象: `hover-menu.ts` の `HoverMenu`、`view-ops-menu.ts` の `viewOpsPairs`・`parseViewOp`、`view-ops-floating.ts` の位置の純関数、`panels.viewOps` の読みと検証(§58.17)、`center-layout.ts` の全関数、`settings-store.ts` の `center` の読みと検証、`elevation-camera.ts` の全関数、`lod-selector.ts` の複数のカメラ、`cloud-view.ts` の `updateViews`、`SiteViewController` の `addLodView` と `reselectNow`、`cloud-edl.ts` の `size` の引数、部品の原文(testid・辞書の鍵)。
 - 除外: `Viewport`・`PaneMenu`・`ElevationPane`・`ViewOpsMenu`・`ViewOpsFloating` の DOM の配線と描画(フローティングのドラッグと既定の位置は E2E で見る)、`ViewEngine.addSubView` の WebGL の描画は E2E(`e2e/center-layout.spec.ts`)で見る。
 
 ### 58.14. 対応関係
@@ -228,46 +228,49 @@ export interface SubView {
 - `center-layout.ts`: `readCenterLayout` は `kind` が `elevation` なら `view3d` と `DEFAULT_PANE_VIEW` へ、`view` の欠けた・不正な項目は既定へ。`parseCenterLayout` は `view` を厳しく確かめる(`elevation` は拒む)。`fixCenterLayout` は 2 つ目以降の `map` を `view3d`(`DEFAULT_PANE_VIEW`)にする。`setPaneKind(l, slot, 'map')` は他の `map` を `view3d`(`DEFAULT_PANE_VIEW`)に、`setPaneView(l, slot, patch)` を足す(プライマリの位置は替えない)。`elevationSlots` は `view3dSlots`(プライマリ以外の出ている `view3d`)に改める。
 - `PaneView`(`src/renderer/view/pane-view.ts`。WebGL を持たない): 透視のカメラと平行投影のカメラ、`CloudNavigator`(deps はペインの大きさ・`active` は点群の表示の間・平行移動とホイールの量はサイトの箱から・`projected` で平行投影のカメラへ写す)を持つ。口: `setState(view: PaneView3dSetting, facing)`(投影・カメラの種類・ビューの固定を当てる。視点が無ければ `fit()` で置く)、`setLockCenter(center)`(サイド・バードの固定の中心。距離・方位・仰角を保って注視点だけ移す。固定の解除と保存は view-lock 詳細設計 §60.5)、`fit()`(サイトの箱を収める。固定の間は固定の向きのまま。視点がまだ無いときと設定を当てたときの外接球の規則)、`fitBox(crop)`(帯の「全体を表示」。今の向きのまま効いているクロップの箱かサイトの箱の 8 頂点をちょうど収める。§5.6.1)、`orient(button)`(`cloud-preset.ts` の純関数。中心は効いている箱の中心かサイトの箱の中心)、`activeCamera`、`lodView(height, crop)`、`cloudCamera`。パノラマの表示: `openPano(pano, image)`(`PanoSphere` を撮影位置に置き、カメラを撮影位置へ。ナビゲータを止める)、`look(dx, dy, width)`(`cloud-camera.ts` の `look`)、`zoomFov(deltaY)`、`closePano()`(撮影位置の一人称から点群へ戻る)。
 - 部品 `Pane3d`(`src/renderer/app/pane-3d.ts`。`elevation-pane.ts` を置き換える): 入力 `slot`・`setting: PaneSetting`・`host`。ナビゲータをペインの canvas に付け、副ペイン(`addSubView`)と LOD の口を足す。`only` は点群の表示なら点群の根、パノラマの表示ならペインの球、とクロップの線と取っ手の層。`before` は `uViewportHeight`・`uPixelRatio`・`uDollhouse`(ペインの入切)・クロップの差し替え(`linked` は何もしない = プライマリの入切と箱のまま、`own` はペインの箱、`off` は null)。サイド・バードの固定の中心は描くたびと選び直しのたびに §58.13 の規則で求めて `setLockCenter`(箱のドラッグの間は前の中心)。帯の操作は `setPaneView` で保存し、`PaneView.setState` へ写す。パノラマは `PanoViewService.panos()` から入るときは `nearestPano` で選び、`bridge.viewerPanoImage`(粗い → 細かい)で写真を読む。ロケーションマーカーは `markers` が真の間、`host.marks()`(`PanoViewController.subViewMarks()`。プライマリと同じ `PanoDiscs` の印のシーン)を `SubViewFrame.marks` に渡して 3D 表示に描かせる(`occlude = display.markerOcclusion && 点群の表示`。`before(camera, heightPx, depthTest)` は `#select` の後に `PanoDiscs.setVisible(true)`(プライマリの入切で隠していても出す)・`setDepthTest(depthTest)`・`update(camera, heightPx)` をし、奥行きの球を隠す。`after` で戻す)。当たりは `screenGroups(camera, w, h)` で写した円盤(半径は `max(r, 10 px)`)。2026-11-07 にそれまでの 2D の円盤(写した後の canvas に描く、遮蔽なし)から替えた(`PanoViewController.#select` は印の入切 `show` をグループの選びではなく `setGroups` の `visible` に写し、`#targetAt` は `show` が偽なら null。今のパノラマは描かない)。押した(4 px 以内のクリック)印は、パノラマの表示ならそのパノラマを開き、点群の表示ならナビゲータの `flyTo` で撮影位置へ動かす(カメラの種類と投影は変えない。固定の扱いは §60.3)。視点の印は `projectToScreen`(ペインの `cloudCamera`)で写した位置と、視線・水平の画角の両端の向きを 60 px 延ばした線。
-- 帯の部品 `ViewToolbar`(`src/renderer/app/view-toolbar.ts`。右端に閉じるボタン `pane-close-<位置>` を置く): プライマリと同じ SVG のアイコン・`OrientIcon`・`ViewLockIcon`・同じクラスを使い、入力に状態、出力に操作を持つ。testid はプライマリと同じ名前の前に `pane-<位置>-` を付ける(例 `pane-bottom-right-view-kind-pano`)。プライマリの帯は今の viewport.ts のまま(既存の原文の試験を保つため。共通化は後の段階)。**プライマリの帯と `ViewToolbar` は同じアイコン・同じ並び・同じ無効の条件を保ち、どちらかを直すときは両方を同時に直す**(例外は「視点の操作」のボタンの出し方だけで、プライマリはフローティングの入切、副ペインはポップオーバー。§58.17)(片方だけ直さない。原文の試験 UT-6537 が両方の並びをそろえて見る)。クロップは、2026-11-07 から帯のクロップの塊(主ボタン `view-crop` と副ボタン `view-crop-settings`、副ボタンで開く `<sv-crop-popover>`。§10.15.5)で、`state.crop: PaneCrop` と操作 `{ kind: 'crop', crop }` を使う(主ボタンは入切、ポップオーバーの「当て方」は `own` と `linked` の選択。§9.14.6)。`Pane3d` は今の当て方と違うときだけ `cropChange` を出す。帯の並び(2026-11-07): `.lead` に「点群 / パノラマ」の組 `.modes.kind`(主ボタンと設定の副ボタン ▾ の `.split` が 2 つ。点群の副ボタン `view-kind-cloud-settings` は `data-display-toggle`・`displayOpen` の入切・点群の表示の間だけ押せ、パノラマの副ボタン `view-kind-pano-settings` は `data-pano-adjust-toggle`・`panoAdjustOpen` の入切で画質調整のポップオーバーを開く。§68.10。2026-11-07 に表示設定の「⋯」`view-display-menu` を点群の副ボタンに置き換えた)と 1 つの組 `.modes.cloud-tools`(`view-cloud-tools`。`position: relative`。中はロケーションマーカー)を置く。表示設定を開いている間は点群の `.split` の中に `<sv-display-popover>`(`display-popover.ts`。`:host` は `top: 34px; left: 0` の絶対位置、中は `<sv-display-panel>`、外のクリック(`[data-display-toggle]` を除く)と Escape で `closed`)を置く。ドールハウスは帯に置かず、`<sv-display-popover>` の入力 `dollhouse: DollhouseRow | null`(`{ on, disabled }`)と出力 `dollhouseChange: boolean` で表示設定のパネルの行に出す(`ViewToolbar.dollhouseRow` は `{ on: s().dollhouse, disabled: !s().ready || s().viewLock !== 'none' }`、`onDollhouse(on)` は今と違うときだけ `{ kind: 'dollhouse' }` を出す。2026-11-07)。`.lead` の後(右寄せ)に、点群の表示の間だけ、クロップの塊 `.split`(§10.15.5。2026-11-07)と `<sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock" [groups]="viewOps()" (chosen)="viewOp($event)">`(§58.17)をこの順に置き、その後に全体を表示。`ViewToolbarState` に `display: PaneDisplay`、操作に `{ kind: 'display', patch }`(`Pane3d` は `mergePaneDisplay` で違うときだけ `viewChange({ display })`)と `{ kind: 'occlusion' }`(ロケーションマーカーの入切の右の遮蔽の入切 `pano-markers-occlusion`。マーカーを切っている間は無効。`Pane3d` は `display.markerOcclusion` を反転して `viewChange({ display })`。2026-11-07。全ペイン共通の項目 `SharedDisplay` と `{ kind: 'shared' }` は同日に除いた)。プライマリの帯(viewport.ts)も同じ並びで、`displayOpen`・`primaryDisplay = paneDisplayOf(settings)`・`patchDisplay`(`settings.patch`)を持ち、遮蔽の入切は `patchDisplay({ markerOcclusion: !primaryDisplay().markerOcclusion })`。帯のボタンは `.tools .btn { height: 30px; min-width: 32px }` でペインのメニュー(§58.6)と同じ 32 × 30 px に固定する(文字のボタンが無くなって組の高さが絵柄の 18 px に縮まないため。2026-11-07)。
+- 帯の部品 `ViewToolbar`(`src/renderer/app/view-toolbar.ts`。右端に閉じるボタン `pane-close-<位置>` を置く): プライマリと同じ SVG のアイコン・`OrientIcon`・`ViewLockIcon`・同じクラスを使い、入力に状態、出力に操作を持つ。testid はプライマリと同じ名前の前に `pane-<位置>-` を付ける(例 `pane-bottom-right-view-kind-pano`)。プライマリの帯は今の viewport.ts のまま(既存の原文の試験を保つため。共通化は後の段階)。**プライマリの帯と `ViewToolbar` は同じアイコン・同じ並び・同じ無効の条件を保ち、どちらかを直すときは両方を同時に直す**(例外は「視点の操作」のボタンの出し方だけで、プライマリはフローティングの入切、副ペインはポップオーバー。§58.17)(片方だけ直さない。原文の試験 UT-6537 が両方の並びをそろえて見る)。クロップは帯のクロップの塊(主ボタン `view-crop` と副ボタン `view-crop-settings`、副ボタンで開く `<sv-crop-popover>`。§10.15.5)で、`state.crop: PaneCrop` と操作 `{ kind: 'crop', crop }` を使う(主ボタンは入切、ポップオーバーの「当て方」は `own` と `linked` の選択。§9.14.6)。`Pane3d` は今の当て方と違うときだけ `cropChange` を出す。帯の並び(2026-11-07): `.lead` に「点群 / パノラマ」の組 `.modes.kind`(主ボタンと設定の副ボタン ▾ の `.split` が 2 つ。点群の副ボタン `view-kind-cloud-settings` は `data-display-toggle`・`displayOpen` の入切・点群の表示の間だけ押せ、パノラマの副ボタン `view-kind-pano-settings` は `data-pano-adjust-toggle`・`panoAdjustOpen` の入切で画質調整のポップオーバーを開く。§68.10)と 1 つの組 `.modes.cloud-tools`(`view-cloud-tools`。`position: relative`。中はロケーションマーカー)を置く。表示設定を開いている間は点群の `.split` の中に `<sv-display-popover>`(`display-popover.ts`。`:host` は `top: 34px; left: 0` の絶対位置、中は `<sv-display-panel>`、外のクリック(`[data-display-toggle]` を除く)と Escape で `closed`)を置く。ドールハウスは帯に置かず、`<sv-display-popover>` の入力 `dollhouse: DollhouseRow | null`(`{ on, disabled }`)と出力 `dollhouseChange: boolean` で表示設定のパネルの行に出す(`ViewToolbar.dollhouseRow` は `{ on: s().dollhouse, disabled: !s().ready || s().viewLock !== 'none' }`、`onDollhouse(on)` は今と違うときだけ `{ kind: 'dollhouse' }` を出す。2026-11-07)。`.lead` の後(右寄せ)に、点群の表示の間だけ、クロップの塊 `.split`(§10.15.5)と `<sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock" [ops]="viewOps()" (chosen)="viewOp($event)">`(§58.17)をこの順に置き、その後に全体を表示。`ViewToolbarState` に `display: PaneDisplay`、操作に `{ kind: 'display', patch }`(`Pane3d` は `mergePaneDisplay` で違うときだけ `viewChange({ display })`)と `{ kind: 'occlusion' }`(ロケーションマーカーの入切の右の遮蔽の入切 `pano-markers-occlusion`。マーカーを切っている間は無効。`Pane3d` は `display.markerOcclusion` を反転して `viewChange({ display })`)。プライマリの帯(viewport.ts)も同じ並びで、`displayOpen`・`primaryDisplay = paneDisplayOf(settings)`・`patchDisplay`(`settings.patch`)を持ち、遮蔽の入切は `patchDisplay({ markerOcclusion: !primaryDisplay().markerOcclusion })`。帯のボタンは `.tools .btn { height: 30px; min-width: 32px }` でペインのメニュー(§58.6)と同じ 32 × 30 px に固定する(文字のボタンが無くなって組の高さが絵柄の 18 px に縮まないため。2026-11-07)。
 - 閉じるボタン: `center-layout.ts` の `closable(l, slot)`(プライマリ以外で、その段を左右に分けているときだけ真)と `closePane(l, slot)`(閉じられなければ同じ参照。段の右 → 段の分割を解除、下の段の左 → 右の設定を左へ移して解除)。下の段の表示: `CenterLayout.bottomVisible`(既定 真)と `setBottomVisible(l, v)`。`readCenterLayout` は `split` 偽を `split` 真・`bottomVisible` 偽へ写し、`parseCenterLayout` は `split` が真で `bottomVisible` が真偽のものだけを受ける。`visibleSlots` の下の段は `split && bottomVisible`。トップバー(`top-bar.ts`)の `panel-toggles` は `panels.left.open`・`panels.right.open` と `setBottomVisible` を保存する。閉じた位置の `own` の箱は `CropService.setPaneBox` の消し(`paneCrop` の `box: null`)で捨てる。ペインのメニューから `pane-menu-unsplit-row`・`pane-menu-unsplit-center` を除く。
 - 視錐台(`src/renderer/view/sight-frustum.ts`): `sightFrustum(cam: CloudCamera, aspect, depth)` は頂点(カメラの位置)と底面の 4 隅(視線の向きに depth 進んだ面の、縦 2 depth tan(fov/2)・横 × aspect の四角)を返す純関数。`frustumDepth(viewHeightM)` = 見える高さ × 0.08 を 1.5〜4 m に挟む。`SightFrustumLayer`(three の `Group`。稜線の `LineSegments`・側面の `Mesh`(不透明度 0.15)・頂点の球。`depthTest: false`、`renderOrder` 30)をペインごとに作ってシーンへ足し、副ペインの `only` に入れてそのペインの描画にだけ出す。
 - 試験の口: `elevation()` を `panes3d()` に改め、各要素の `frustum`(頂点と底面の 4 隅の画面の px。描いていなければ null)を足し、各要素に `view`(PaneView3dSetting)・`source`・`panoId`(開いているパノラマ)・`camera`(ペインの CloudCamera)を足す。
 
 ### 58.17. 視点の操作のボタンとパネル(`view-ops-menu.ts`・`view-ops-panel.ts`・`view-ops-floating.ts`・`hover-menu.ts`)
 
-機能設計 §58.15 を実現する。パネルの中身(3 段の格子)は 1 つの部品 `ViewOpsPanel` にし、その外枠をプライマリはフローティング `ViewOpsFloating`、副ペインはポップオーバー `ViewOpsMenu` にする。段の中身と押せる条件は呼び手(`Viewport`・`ViewToolbar`)が組む。ビューの固定の段とアイコンは §60.6。
+機能設計 §58.15 を実現する。パネルの中身(カメラの段と、向きと鍵の組の段)は 1 つの部品 `ViewOpsPanel` にし、その外枠をプライマリはフローティング `ViewOpsFloating`、副ペインはポップオーバー `ViewOpsMenu` にする。中身と押せる条件は呼び手(`Viewport`・`ViewToolbar`)が組む。鍵の押下とアイコンは §60.6。
 
 #### 58.17.1. 部品の分け方
 
 | 部品(置き場) | 持つもの | 持たないもの |
 |---|---|---|
-| `ViewOpsPanel`(`sv-view-ops-panel`。`view-ops-panel.ts`) | 段の題と 4 列の格子、選択肢の押した見た目・押せない見た目、押した選択肢の id を `chosen` で返す | 開閉・位置・状態 |
-| `ViewOpsGlyph`(`sv-view-ops-glyph`。`view-ops-menu.ts`) | 帯のボタンの絵柄。固定の間は `<sv-view-lock-icon>`、それ以外は視点の操作の絵(カメラと上を回る弧の矢印) | ボタンの押した見た目 |
-| `ViewOpsMenu`(`sv-view-ops-menu`。`view-ops-menu.ts`) | 副ペインのボタンとポップオーバー。開閉は `HoverMenu` | 段の中身 |
-| `ViewOpsFloating`(`sv-view-ops-floating`。`view-ops-floating.ts`) | プライマリの窓の枠・位置・ドラッグ・ON / OFF と位置の保存(§58.17.3・§58.17.4) | 段の中身(入力で受ける) |
-| `HoverMenu`(`hover-menu.ts`。Angular の DOM を持たない) | ホバーで開く・離れて閉じる・押して固定する時間の規則 | DOM |
+| `ViewOpsPanel`(`sv-view-ops-panel`。`view-ops-panel.ts`) | カメラの段と組の段の格子、押した見た目・押せない見た目、押した選択肢の id を `chosen` で返す | 開閉・位置・状態、段の題 |
+| `ViewOpsGlyph`(`sv-view-ops-glyph`。`view-ops-menu.ts`) | 帯のボタンの絵柄。固定の間は `<sv-view-lock-icon>`、それ以外は視点の操作の絵 | ボタンの押した見た目 |
+| `ViewOpsMenu`(`sv-view-ops-menu`。`view-ops-menu.ts`) | 副ペインのボタンとポップオーバー。開閉は `HoverMenu` | 中身 |
+| `ViewOpsFloating`(`sv-view-ops-floating`。`view-ops-floating.ts`) | プライマリの窓の枠・位置・ドラッグ・ON / OFF と位置の保存 | 中身(入力で受ける) |
+| `HoverMenu`(`hover-menu.ts`。DOM を持たない) | ホバーで開く・離れて閉じる・押して固定する時間の規則 | DOM |
 
 - 選択肢を押してもパネルは閉じない(ポップオーバー・フローティングとも)。
-- 選択肢のテスト ID は `prefix + id`(副ペインの `prefix` は `pane-<位置>-`、プライマリは空)。パネルのテスト ID はポップオーバーが `prefix + 'view-ops-panel'`、フローティングは窓の `view-ops-floating` の中に同じ `view-ops-panel` を置く。
+- 並び: 上にカメラの段(2 つ)、下に組の段(4 組。1 列が 1 組)。どちらも 4 列・44 px の段・4 px の隙間の格子で、段の題を出さない。
+- 組(`.pair`、`role="group"`、読み上げ名は向きの題): 残りの幅と 20 px の 2 列で、外枠 1 px・角丸 4 px を組が持つ。向きのボタン(`.shortcut`)はアイコン 18 px の下に短い名前、鍵(`.lock`)は左の仕切り線と 13 px の錠前だけ。Tab の順は組の左から、組の中は向き → 鍵。入っている組(`active`)は外枠と地をアクセント色にし、その向きのボタンは押せないまま淡くせずに描く。寸法と色は mmview2 の `view-preset-view-ops.scss` と同じ数をこの部品の CSS に持つ(import しない)。
+- 押せない選択肢は `disabled` で描く。鍵の `aria-pressed`・題は §60.6。
+- テスト ID は `prefix + id`(副ペインの `prefix` は `pane-<位置>-`、プライマリは空)。組の向きのボタンは `view-orient-<向き>`、鍵は `view-lock-<向き>`、組の箱はテスト ID を持たずクラス `pair-<向き>` を持つ。パネルはポップオーバーが `prefix + 'view-ops-panel'`、フローティングは窓 `view-ops-floating` の中に `view-ops-panel`。
 
-#### 58.17.2. 段の型と組み立て(`view-ops-menu.ts`)
+#### 58.17.2. 選択肢と組の型と組み立て(`view-ops-menu.ts`)
 
-- `ViewOpsItem`(id・短い名前の鍵・題の鍵・絵柄・入切の状態(押すだけは null)・押せないか)と `ViewOpsGroup`(題の鍵と選択肢)。絵柄 `ViewOpsIcon` は `orbit`・`projection`・向き・固定の 4 種で、向きと固定は `OrientIcon`・`ViewLockIcon` で描く。
-- `orientOps(buttons, disabled)` は `view-orient-<向き>`(押した見た目を持たない)、`lockOps(lock, disabled)` は `view-lock-<種類>`(`on` は今の固定と同じか)の段を返す。`parseViewOp(id)` は向き・固定・その他に分け、知らない向き・種類はその他にする。
-- 段の題の鍵は `VIEW_OPS_TITLES`(カメラ・向き・固定)。
+- `ViewOpsItem`: id・短い名前の鍵(鍵のボタンは null)・題の鍵・絵柄・入切(押すだけは null)・押せないか。絵柄 `ViewOpsIcon` は `orbit`・`projection`・向き(`OrientIcon`)・`lock`(種類によらない錠前)。
+- `ViewOpsPair`: 識別子(向き = 固定の種類)・`active`(今の固定と同じ種類)・向きのボタン `orient`・鍵 `lock`。パネルへ渡す中身 `ViewOpsContent` はカメラの選択肢 `camera` と組の並び `pairs`。
+- `viewOpsPairs(lock, orientDisabled, lockDisabled)`: `VIEW_LOCK_OPS` の順に 4 組。向きは id `view-orient-<向き>`・入切 null、鍵は id `view-lock-<向き>`・入切は `active` と同じ。押せない条件は組によらず一様で、固定の間も鍵を押せること(固定先の切り替え)は呼び手が `lockDisabled` に固定の条件を入れないことで決まる。
+- 辞書の鍵の表: 向きは `ORIENT_KEYS`(題 `view.orient<Name>`・短い名前 `view.ops.<向き>`)、鍵は `LOCK_TITLES`(題 `view.lock<Name>`。短い名前なし)。`parseViewOp(id)` はこの 2 つの表で向き・固定・その他に分ける(知らない名前はその他)。
+- 幅 `VIEW_OPS_WIDTH_PX`(280。枠線と内側の余白 8 px を含む)はフローティングとポップオーバーが共有する。
 
 #### 58.17.3. プライマリ(`Viewport` と `ViewOpsFloating`)
 
-- 段: `viewOps = computed(...)` が カメラ(`view-orbit`・`view-projection`)・向き・固定の 3 段を返す。押せない条件は、サイトの箱が無い(`!dollhouse.canToggle()`)、体積の計測の平面図(平行投影・向き・固定)、固定の間(オービット・向き)、パノラマの表示の間(3 段のすべて。`panoView.kind() !== 'cloud'`)。`viewOp(id)` は `parseViewOp` で向きなら `orientAt`、固定なら `toggleViewLock`、`view-orbit` は `dollhouse.setCamera`、`view-projection` は `setProjection`。
-- 帯のボタン: 帯の右寄せの組に、サイトを開いている間は点群・パノラマのどちらの表示でも置く(`data-testid="view-ops"`、題と aria-label は `view.ops.menu`)。押すたびに `panels.viewOps.open` を反転して保存する。`aria-pressed` と `.on`(背景と枠)は `open` を写し、固定の有無では変えない。絵柄は `<sv-view-ops-glyph [lock]="viewLock()">`。ホバーでは何も開かない。
-- 窓の置き場: `<sv-view-ops-floating>` は `Viewport` のテンプレートのペインの並び(`.layout`)の後、`paneTpl` の `ng-template` の前に 1 つ置き、入力に段(`viewOps()`)と既定の位置の手がかり(§58.17.3 の「既定の位置」)、出力 `chosen` を `viewOp` へつなぐ。
-- 出す条件: `panels.viewOps.open` が真で、サイトを開いている(`SiteService.openHandle() !== null`)。右・左パネルのツール、3D モデル・スペースクリアの窓の有無にはよらない。
-- 枠: 3D モデルの窓(§64.5)・`HideVolumeFloating` と同じ CSS の値(`position: fixed`・z-index 40・地・枠・角丸・影)と、中央パネル(`sv-viewport`)の箱の読み方(`ResizeObserver` と `resize`)。窓のテスト ID は `view-ops-floating`、`data-x`・`data-y` に今の位置。移動ハンドル(`view-ops-floating-head`。aria-label は `model3d.dock.move`)は移動の印と題(`view.ops.menu`)、右端に閉じるボタン(`view-ops-floating-close`)だけを置く。幅は `FLOAT_WIDTH_PX`(280 px)固定でふちの伸縮(`resize`)を持たず、高さは中身なり(上限は `floatMaxHeight`)。ダブルクリックには何も割り当てない。窓の上の `pointerdown`・`wheel` は `stopPropagation` して 3D 表示へ渡さない。
-- 閉じる: ×(題と aria-label は `model3d.ops.close`)は `panels.viewOps.open` を偽にして保存するだけ(帯のボタンの OFF と同じ。固定は解かない)。
-- 位置: 覚えた位置(`panels.viewOps` の x・y)があればそれを `clampFloat` で中央パネルの中へ挟み、無ければ既定の位置。ドラッグは `dragFloat` で挟みながら追い、離して位置が変わっていれば丸めた x・y を保存する(`HideVolumeFloating.startDrag` と同じ契機)。
-- 既定の位置 `viewOpsDefaultPos(primaryRight, bandBottom, area)`(純関数。`view-ops-floating.ts`): x = primaryRight − `VIEW_OPS_INSET_PX`(12)− `FLOAT_WIDTH_PX`、y = bandBottom + `VIEW_OPS_INSET_PX` を `clampFloat` で挟む。primaryRight はプライマリのペインの幅(上の段を分けていれば `topLeftPx()`、そうでなければ中央パネルの幅)、bandBottom はプライマリの帯(`.tools`)の下端の中央パネルの上端からの px。どちらも `Viewport` が中央パネルの大きさの契機で読んで signal にし、覚えた位置が無い間は computed で求め直す(ペインの境目を動かすと窓も付いて動く)。
-- パノラマの表示の間: 窓は出したまま、段の選択肢をすべて押せない見た目にする(上の「段」の条件)。
-- 試験が読む要素: 中央パネルは `sv-viewport` の host に `data-testid="center-panel"`、プライマリの帯(`.tools`)は `data-testid="view-tools"`(既定の位置の bandBottom を読む要素と同じ)、窓は `view-ops-floating`(`data-x`・`data-y` は中央パネルの左上からの今の位置の px で、ドラッグの間も追う)、移動ハンドルは `view-ops-floating-head`、× は `view-ops-floating-close`、中身のパネルは窓の中の `view-ops-panel`。副ペインのポップオーバーは `pane-<位置>-view-ops-panel`、ボタンは `pane-<位置>-view-ops`(§58.17.5)。
+- 中身: `viewOps = computed(...)` がカメラ(`view-orbit`・`view-projection`)と `viewOpsPairs(viewLock(), …)`。押せない条件は、サイトの箱が無い(`!dollhouse.canToggle()`)、体積の計測の平面図(平行投影・向き・鍵)、固定の間(オービット・向き)、パノラマの表示の間(すべて。窓は出したまま)。`viewOp(id)` は `parseViewOp` で向きなら `orientAt`、固定なら `toggleViewLock`、`view-orbit` は `dollhouse.setCamera`、`view-projection` は `setProjection`。
+- 帯のボタン `view-ops`(題と aria-label は `view.ops.menu`): サイトを開いている間は点群・パノラマのどちらでも置き、押すたびに `panels.viewOps.open` を反転して保存する。`aria-pressed` と `.on` は `open` を写し、固定の有無では変えない。絵柄は `<sv-view-ops-glyph [lock]="viewLock()">`。ホバーでは開かない。
+- 窓: `<sv-view-ops-floating>` をペインの並び(`.layout`)の後に 1 つ置き、`panels.viewOps.open` が真でサイトを開いている(`SiteService.openHandle() !== null`)間だけ出す。他のパネル・窓の有無にはよらない。
+- 枠: 3D モデルの窓(§64.5)・`HideVolumeFloating` と同じ CSS の値(`position: fixed`・z-index 40)と中央パネルの箱の読み方。移動ハンドル `view-ops-floating-head`(aria-label `model3d.dock.move`、題 `view.ops.menu`)と × `view-ops-floating-close` だけを持つ。幅は `VIEW_OPS_WIDTH_PX` 固定で伸縮しない、高さは中身なり(上限 `floatMaxHeight`)、ダブルクリックは無し。窓の上の `pointerdown`・`wheel` は 3D 表示へ渡さない。
+- ×(`model3d.ops.close`)は `panels.viewOps.open` を偽にして保存するだけ(固定は解かない)。
+- 位置: 覚えた x・y があれば `clampFloat` で中央パネルの中へ挟み、無ければ既定の位置。ドラッグは `dragFloat` で追い、離して変わっていれば丸めて保存する。`data-x`・`data-y` は中央パネルの左上からの今の位置(ドラッグの間も追う)。
+- 既定の位置 `viewOpsDefaultPos(primaryRight, bandBottom, area)`(純関数): x = primaryRight − `VIEW_OPS_INSET_PX`(12)− `VIEW_OPS_WIDTH_PX`、y = bandBottom + 12 を `clampFloat` で挟む。primaryRight はプライマリのペインの幅(上の段を分けていれば `topLeftPx()`)、bandBottom はプライマリの帯 `view-tools` の下端。どちらも `Viewport` が大きさの契機で signal にし、覚えた位置が無い間は求め直す(境目を動かすと窓も付いて動く)。
+- 試験が読む要素: 中央パネルの host の `center-panel`、帯の `view-tools`、上の窓・ハンドル・×・パネルのテスト ID。
 
 #### 58.17.4. 設定 `panels.viewOps`
 
@@ -279,14 +282,16 @@ export interface SubView {
 
 #### 58.17.5. 副ペイン(`ViewToolbar` と `ViewOpsMenu`)
 
-- 段: `viewOps = computed(...)` がプライマリと同じ 3 段を返す。押せない条件は、ペインの準備ができていない(`!s.ready`)、固定の間(オービット・向き)、`s.orbitDisabled`(オービット)。`viewOp(id)` は `orient`・`lock`・`orbit`・`projection` の操作を出す(`Pane3d` が設定へ写す)。
-- `ViewOpsMenu`: 入力 `prefix`・`lock`・`groups`、出力 `chosen`。帯の右寄せの組に、点群の表示の間だけ置く。ボタンは `prefix + 'view-ops'`、`.on` は固定の間(`lock !== 'none'`)、`aria-expanded` はポップオーバーが開いているか、絵柄は `ViewOpsGlyph`。ポップオーバーはボタンの下(`top: 34px; right: 0`、幅 248 px、`z-index: var(--z-menu)`)に `ViewOpsPanel` を置く。
-- 開閉(`HoverMenu`。定数 `HOVER_OPEN_MS` 100・`HOVER_CLOSE_MS` 200、時計は `HoverTimers` で差し替えられる): host の `pointerenter` で開く待ち、`pointerleave` で閉じる待ち(ボタンとパネルは同じ host の中なので、両方から離れたときだけ届く)、ボタンの押下で開いて固定(固定中の押下で閉じる)、`document:pointerdown` が host の外なら閉じる、Escape で閉じる。
+- 中身: `viewOps = computed(...)` がプライマリと同じ形。押せない条件は、準備ができていない(`!s.ready`)、固定の間(オービット・向き)、`s.orbitDisabled`(オービット)。`viewOp(id)` は `orient`・`lock`・`orbit`・`projection` の操作を出す(`Pane3d` が設定へ写す)。
+- `ViewOpsMenu`(入力 `prefix`・`lock`・`ops`、出力 `chosen`)は帯の右寄せの組に点群の表示の間だけ置くので、組はいつも鍵を持つ(鍵の無い組の形は持たない)。ボタン `prefix + 'view-ops'` の `.on` は固定の間、`aria-expanded` は開いているか。ポップオーバーはボタンの下(`top: 34px; right: 0`、`z-index: var(--z-menu)`)で、幅は `VIEW_OPS_WIDTH_PX`(`box-sizing: border-box`・余白 8 px。中身の幅がフローティングとそろう)。
+- 開閉(`HoverMenu`。`HOVER_OPEN_MS` 100・`HOVER_CLOSE_MS` 200、時計は `HoverTimers` で差し替えられる): host の `pointerenter` で開く待ち、`pointerleave` で閉じる待ち(ボタンとパネルの両方から離れたときだけ届く)、ボタンの押下で開いて固定(固定中の押下で閉じる)、host の外の `document:pointerdown` と Escape で閉じる。
 
 #### 58.17.6. なぜその構造か
 
-- パネルの中身を `ViewOpsPanel` に切り出したのは、プライマリ(フローティング)と副ペイン(ポップオーバー)で外枠が違っても、段の並び・押した見た目・テスト ID を 1 か所で保つため。
-- フローティングをアプリの外枠(`app-shell.ts`。3D モデル・スペースクリアの窓の置き場)でなく `Viewport` に置くのは、段と押した後の処理がプライマリの状態(固定・カメラの種類・平面図・パノラマ)を持つ `Viewport` にあり、外枠に置くと段と処理を渡すだけのサービスが要るため。枠の見た目と重なりは `position: fixed` と同じ z-index で外枠の窓とそろう。
+- 中身を `ViewOpsPanel` に切り出したのは、2 つの外枠で並び・押した見た目・テスト ID を 1 か所で保つため。
+- 向きと鍵を組の型(`ViewOpsPair`)にし、題付きの段の型をやめたのは、入っている見た目を本体と鍵の両方に付ける判定と並びを 1 か所で決めるため(mmview2 の `viewOpsPairs` と同じ形)。向きの段と固定の段を別に組んで添字で突き合わせる案は、並びの食い違いを型で防げないので採らない。
+- 幅を共有の `FLOAT_WIDTH_PX` でなく `VIEW_OPS_WIDTH_PX` に持つのは、組の短い名前が省略されずに収まる幅というこのパネルだけの理由で決まる値だから(今は同じ 280 だが、他の窓と一緒に動かさない)。
+- フローティングをアプリの外枠(`app-shell.ts`)でなく `Viewport` に置くのは、中身と押した後の処理がプライマリの状態(固定・カメラの種類・平面図・パノラマ)を持つ `Viewport` にあり、外枠に置くと渡すだけのサービスが要るため。
 - 位置を `x`・`y` の null で「覚えた位置が無い」と表すのは、既定の位置がプライマリの大きさで変わり、固定の数を既定にすると狭い画面で帯を覆うため。
-- 窓の部品を `HideVolumeFloating` の写しにし、共通の基底の部品を作らないのは、3 つの窓で持つボタン(埋め込む・ロック・表示・伸縮)が違い、共有できるのは純関数(`floating-layout.ts`)と CSS の値だけだから。
-- ドールハウスの行を `DisplayPanel` が `DollhouseService` を inject して読むのでなく入力で受けるのは、副ペインのドールハウスがそのペインの `view.dollhouse`(§58.16)で、プライマリの `DollhouseService` と別の状態だから(同じパネルの部品を両方で使う)。右パネルの「表示」の区画(`primary-display-panel.ts`)は入力を渡さず、行を出さない。
+- 窓の部品を `HideVolumeFloating` の写しにし、共通の基底を作らないのは、3 つの窓で持つボタンが違い、共有できるのは純関数(`floating-layout.ts`)と CSS の値だけだから。
+- ドールハウスの行を `DisplayPanel` が `DollhouseService` から読まず入力で受けるのは、副ペインのドールハウスがそのペインの `view.dollhouse`(§58.16)で別の状態だから。右パネルの「表示」の区画(`primary-display-panel.ts`)は入力を渡さず、行を出さない。

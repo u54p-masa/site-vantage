@@ -1,14 +1,14 @@
 // プライマリの「視点の操作」のフローティング(詳細設計 §58.17.3・§58.17.4、機能設計 §58.15)。Viewport のテンプレートに 1 つ置き、帯のボタンで出し入れする。
 // 枠・CSS・中央パネルの箱の読み方・位置の挟み方・ドラッグの保存の契機はスペースクリアの窓(hide-volume-floating.ts)の写しで、純関数は model3d-dock/floating-layout.ts を共有する。
-// 違い: 幅は FLOAT_WIDTH_PX 固定でふちの伸縮を持たず、高さは中身なり。移動ハンドルは題(view.ops.menu)だけで、ダブルクリックには何も割り当てない。
+// 違い: 幅は VIEW_OPS_WIDTH_PX(view-ops-menu.ts。副ペインのポップオーバーと共有)固定でふちの伸縮を持たず、高さは中身なり。移動ハンドルは題(view.ops.menu)だけで、ダブルクリックには何も割り当てない。
 // × は panels.viewOps の open を偽にして保存するだけ(ビューの固定は解かない)。覚えた位置が無ければ既定の位置(viewOpsDefaultPos。呼び手が求めて渡す)。
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
-import { FLOAT_WIDTH_PX, type FloatArea, type FloatPos, clampFloat, dragFloat, floatMaxHeight } from '../model3d-dock/floating-layout.ts';
+import { type FloatArea, type FloatPos, clampFloat, dragFloat, floatMaxHeight } from '../model3d-dock/floating-layout.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { Model3dIcon } from './model3d/model3d-icon.ts';
 import { SvTooltip } from './tooltip.ts';
-import type { ViewOpsGroup } from './view-ops-menu.ts';
+import { VIEW_OPS_WIDTH_PX, type ViewOpsContent } from './view-ops-menu.ts';
 import { ViewOpsPanel } from './view-ops-panel.ts';
 
 /** 既定の位置の、プライマリの描画面の右端と帯の下端からの内側の間(px)。 */
@@ -19,7 +19,7 @@ export const VIEW_OPS_INSET_PX = 12;
  * 中央パネル(area)の中へ挟む。primaryRight はプライマリのペインの幅、bandBottom はプライマリの帯の下端(どちらも中央パネルの左上からの px)。
  */
 export function viewOpsDefaultPos(primaryRight: number, bandBottom: number, area: FloatArea): FloatPos {
-  return clampFloat({ x: primaryRight - VIEW_OPS_INSET_PX - FLOAT_WIDTH_PX, y: bandBottom + VIEW_OPS_INSET_PX }, area);
+  return clampFloat({ x: primaryRight - VIEW_OPS_INSET_PX - VIEW_OPS_WIDTH_PX, y: bandBottom + VIEW_OPS_INSET_PX }, area);
 }
 
 interface Area {
@@ -57,7 +57,7 @@ interface Area {
       </button>
       <button type="button" class="close-btn" data-testid="view-ops-floating-close" [svTooltip]="i18n.t('model3d.ops.close')" svTooltipPosition="left" [attr.aria-label]="i18n.t('model3d.ops.close')" (pointerdown)="$event.stopPropagation()" (click)="close()"><sv-m3d-icon class="close-icon" name="closeBar" /></button>
       <div class="floating-panel-body">
-        <sv-view-ops-panel [groups]="groups()" (chosen)="chosen.emit($event)" />
+        <sv-view-ops-panel data-testid="view-ops-panel" [ops]="ops()" (chosen)="chosen.emit($event)" />
       </div>
     </div>
   `,
@@ -79,13 +79,13 @@ interface Area {
 export class ViewOpsFloating {
   protected readonly i18n = inject(I18nService);
   readonly #settings = inject(SettingsService);
-  /** パネルの段(押せる条件は呼び手が組む)。 */
-  readonly groups = input.required<readonly ViewOpsGroup[]>();
+  /** パネルの中身(カメラの選択肢と向きと鍵の組。押せる条件は呼び手が組む)。 */
+  readonly ops = input.required<ViewOpsContent>();
   /** 覚えた位置が無いときの既定の位置(呼び手が viewOpsDefaultPos で求める)。 */
   readonly defaultPos = input.required<FloatPos>();
   /** 押した選択肢の id。 */
   readonly chosen = output<string>();
-  protected readonly width = FLOAT_WIDTH_PX;
+  protected readonly width = VIEW_OPS_WIDTH_PX;
   protected readonly area = signal<Area>({ left: 0, top: 0, width: 0, height: 0 });
   readonly #drag = signal<FloatPos | null>(null);
   /** 今の位置(中央パネルの左上からの px)。ドラッグの間はドラッグの位置、覚えた位置があればそれを挟んだもの、無ければ既定の位置。 */

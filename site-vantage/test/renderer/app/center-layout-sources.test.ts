@@ -43,7 +43,7 @@ function bandOrder(src: string, pattern: RegExp): string[] {
 describe('UT-6537 ViewToolbar とペインの部品の原文が pane-<位置>- の testid とプライマリと同じアイコンの部品を持ち、帯の並びがプライマリと同じ(視点の操作はプライマリがフローティングの入切のボタン、副ペインがポップオーバー)', () => {
   it('部品と並び', () => {
     const tb = read('app/view-toolbar.ts');
-    for (const s of ['view-kind-cloud', 'view-kind-pano', "id('view-kind-cloud-settings')", "id('view-kind-pano-settings')", '<sv-display-popover [prefix]="prefix()"', '<sv-pano-adjust-popover [prefix]="prefix()"', 'pano-markers-toggle', "id('pano-markers-occlusion')", '<sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock"', "id: 'view-orbit'", "id: 'view-projection'", "id('view-crop')", "id('view-crop-settings')", '<sv-crop-popover [prefix]="prefix()"', 'orientOps(ORIENT_BUTTONS', 'lockOps(lock', 'view-fit', '[dollhouse]="dollhouseRow()"']) expect(tb, s).toContain(s);
+    for (const s of ['view-kind-cloud', 'view-kind-pano', "id('view-kind-cloud-settings')", "id('view-kind-pano-settings')", '<sv-display-popover [prefix]="prefix()"', '<sv-pano-adjust-popover [prefix]="prefix()"', 'pano-markers-toggle', "id('pano-markers-occlusion')", '<sv-view-ops-menu [prefix]="prefix()" [lock]="s().viewLock" [ops]="viewOps()"', "id: 'view-orbit'", "id: 'view-projection'", "id('view-crop')", "id('view-crop-settings')", '<sv-crop-popover [prefix]="prefix()"', 'const lock = s.viewLock;', "pairs: viewOpsPairs(lock, !s.ready || lock !== 'none', !s.ready)", 'view-fit', '[dollhouse]="dollhouseRow()"']) expect(tb, s).toContain(s);
     // 視点の操作・ドールハウスは帯のボタンとして置かない(2026-11-07。パネルと表示設定へ移した)。
     for (const s of ["id('view-dollhouse-toggle')", "'view-orient-' + b", "'view-lock-' + b", 'class="modes orient"', 'class="modes view-lock"', "'view-crop-' + c"]) expect(tb, s).not.toContain(s);
     // 表示設定の「⋯」は点群の副ボタン(▾)に置き換えた(2026-11-07。機能設計 §68.2)。
@@ -91,48 +91,57 @@ describe('UT-6544 副ペインのクロップは帯の主ボタンで入切し(�
   });
 });
 
-describe('UT-6549 視点の操作の段とパネルの原文と辞書: プライマリが 3 つの段(カメラ・向き・固定。カメラはオービット・平行投影の 2 つ)を今までの帯のボタンと同じ条件にパノラマの表示を足して組み、ViewOpsPanel は選択肢をアイコン + 下に文字の 4 列の格子で並べ、副ペインのボタンは固定の間その固定のアイコンで押した見た目', () => {
+describe('UT-6549 視点の操作のパネルの原文と辞書: プライマリが中身(カメラの 2 つと向きと鍵の 4 組)を今までの帯のボタンと同じ条件にパノラマの表示を足して組み、ViewOpsPanel はカメラの段と組の段を 4 列の格子で並べ、副ペインのボタンは固定の間その固定のアイコンで押した見た目、ポップオーバーの幅は VIEW_OPS_WIDTH_PX', () => {
   it('原文', () => {
     const vp = read('app/viewport.ts');
     for (const s of [
       "{ id: 'view-orbit', label: 'view.orbit', title: 'view.orbit', icon: 'orbit', on: this.dollhouse.isOrbit(), disabled: noBox || lock !== 'none' || pano }",
       "{ id: 'view-projection', label: 'view.ops.ortho', title: 'view.projectionTitle', icon: 'projection', on: this.ortho(), disabled: noBox || plan || pano }",
-      "orientOps(ORIENT_BUTTONS, noBox || plan || lock !== 'none' || pano)",
-      'lockOps(lock, noBox || plan || pano)',
+      "pairs: viewOpsPairs(lock, noBox || plan || lock !== 'none' || pano, noBox || plan || pano)",
       "const pano = this.panoView.kind() !== 'cloud';",
       "this.dollhouse.setCamera(this.dollhouse.isOrbit() ? 'firstPerson' : 'orbit')",
     ])
       expect(vp, s).toContain(s);
     expect(vp).not.toContain("id: 'view-crop'");
-    // スペースクリアのセッションの間も向き・固定を押せる(hide-volume 機能設計 §62.4.8)。
-    expect(vp).not.toMatch(/(orientOps|lockOps)\([^)]*hide\.editing/);
+    // スペースクリアのセッションの間も向き・鍵を押せる(hide-volume 機能設計 §62.4.8)。
+    expect(vp).not.toMatch(/viewOpsPairs\([^)]*hide\.editing/);
     expect(read('app/view-ops-menu.ts')).not.toMatch(/'crop(-own|-linked)?'/);
     const panel = read('app/view-ops-panel.ts');
     for (const s of [
       "selector: 'sv-view-ops-panel'",
+      'readonly ops = input.required<ViewOpsContent>();',
       '[attr.data-testid]="prefix() + it.id"',
-      '<sv-view-lock-icon [name]="lockOf(it.icon)" />',
-      '<sv-orient-icon [name]="orientOf(it.icon)" />',
+      '<sv-orient-icon [name]="p.id" />',
       '<span>{{ i18n.t(it.label) }}</span>',
+      '<span>{{ i18n.t(p.orient.label) }}</span>',
       '[attr.aria-pressed]="it.on"',
       '[disabled]="it.disabled"',
       'grid-template-columns: repeat(4, minmax(0, 1fr))',
       'grid-auto-rows: 44px',
+      'gap: 4px',
     ])
       expect(panel, s).toContain(s);
+    // カメラの段が組の段より先。crop の絵柄と種類ごとの固定のアイコンを使わない。
+    expect(panel.indexOf('ops().camera')).toBeLessThan(panel.indexOf('ops().pairs'));
     expect(panel).not.toMatch(/'crop'/);
+    expect(panel).not.toContain('sv-view-lock-icon');
     const menu = read('app/view-ops-menu.ts');
     for (const s of [
       "[attr.data-testid]=\"prefix() + 'view-ops'\"",
       "[attr.data-testid]=\"prefix() + 'view-ops-panel'\"",
-      '<sv-view-ops-panel [prefix]="prefix()" [groups]="groups()" (chosen)="chosen.emit($event)" />',
+      '<sv-view-ops-panel [prefix]="prefix()" [ops]="ops()" (chosen)="chosen.emit($event)" />',
       "[class.on]=\"lock() !== 'none'\"",
       '<sv-view-ops-glyph [lock]="lock()" />',
       "'(pointerenter)': 'menu.enter()'",
       "'(pointerleave)': 'menu.leave()'",
       "'(document:keydown.escape)': 'menu.close()'",
+      'export const VIEW_OPS_WIDTH_PX = 280;',
+      '[style.width.px]="width"',
+      'protected readonly width = VIEW_OPS_WIDTH_PX;',
+      'box-sizing: border-box; padding: 8px;',
     ])
       expect(menu, s).toContain(s);
+    expect(menu).not.toContain('width: 248px');
     // ViewOpsGlyph は固定の間その固定のアイコンを描く。
     const glyph = menu.slice(menu.indexOf("selector: 'sv-view-ops-glyph'"), menu.indexOf('export class ViewOpsGlyph'));
     expect(glyph).toMatch(/@if \(lockIcon\(\); as l\) \{\s*<sv-view-lock-icon \[name\]="l" \/>/);
@@ -140,13 +149,13 @@ describe('UT-6549 視点の操作の段とパネルの原文と辞書: プライ
   it('辞書', () => {
     for (const lang of ['ja', 'en']) {
       const view = (JSON.parse(read(`i18n/${lang}.json`)) as { view: Record<string, unknown> & { ops: Record<string, unknown> } }).view;
-      for (const k of ['menu', 'camera', 'ortho', 'top', 'bottom', 'side', 'bird', 'lockTop', 'lockBottom', 'lockSide', 'lockBird']) expect(typeof view.ops[k], `${lang} view.ops.${k}`).toBe('string');
+      for (const k of ['menu', 'ortho', 'top', 'bottom', 'side', 'bird']) expect(typeof view.ops[k], `${lang} view.ops.${k}`).toBe('string');
       expect(typeof view['dollhouseDisplay'], `${lang} view.dollhouseDisplay`).toBe('string');
     }
   });
 });
 
-describe('UT-8625 フローティングの部品の原文: 窓・移動ハンドル・× のテスト ID と今の位置、幅 280 px 固定で伸縮なし、題 view.ops.menu、× は OFF を保存するだけ、位置は覚えた値を挟むか既定、ドラッグを離して変わったときだけ保存、3D 表示へ入力を渡さない', () => {
+describe('UT-8625 フローティングの部品の原文: 窓・移動ハンドル・× のテスト ID と今の位置、幅 VIEW_OPS_WIDTH_PX(280 px)固定で伸縮なし、題 view.ops.menu、× は OFF を保存するだけ、位置は覚えた値を挟むか既定、ドラッグを離して変わったときだけ保存、3D 表示へ入力を渡さない', () => {
   it('原文', () => {
     const f = read('app/view-ops-floating.ts');
     for (const s of [
@@ -157,8 +166,10 @@ describe('UT-8625 フローティングの部品の原文: 窓・移動ハンド
       "[attr.aria-label]=\"i18n.t('model3d.dock.move')\"",
       "{{ i18n.t('view.ops.menu') }}",
       'data-testid="view-ops-floating-close"',
-      '<sv-view-ops-panel [groups]="groups()" (chosen)="chosen.emit($event)" />',
-      'protected readonly width = FLOAT_WIDTH_PX;',
+      '<sv-view-ops-panel data-testid="view-ops-panel" [ops]="ops()" (chosen)="chosen.emit($event)" />',
+      'readonly ops = input.required<ViewOpsContent>();',
+      'protected readonly width = VIEW_OPS_WIDTH_PX;',
+      'primaryRight - VIEW_OPS_INSET_PX - VIEW_OPS_WIDTH_PX',
       '[style.width.px]="width"',
       'floatMaxHeight(this.area())',
       '.float-win { position: fixed; z-index: 40;',
@@ -171,7 +182,7 @@ describe('UT-8625 フローティングの部品の原文: 窓・移動ハンド
     ])
       expect(f, s).toContain(s);
     // 伸縮の取っ手とダブルクリックを持たない。
-    for (const s of ['resize: both', 'dblclick', 'floatWidthToSave']) expect(f, s).not.toContain(s);
+    for (const s of ['resize: both', 'dblclick', 'floatWidthToSave', 'FLOAT_WIDTH_PX']) expect(f, s).not.toContain(s);
     // × は open: false を保存するだけで、固定を解かない。
     const close = f.slice(f.indexOf('protected close(): void {'), f.indexOf('protected close(): void {') + 200);
     expect(close).toContain("void this.#settings.patch({ panels: { viewOps: { open: false } } });");
@@ -201,7 +212,7 @@ describe('UT-8626 プライマリの帯の原文: 視点の操作のボタンは
     const floating = vp.indexOf('<sv-view-ops-floating ');
     expect(floating).toBeGreaterThan(vp.indexOf('<div class="row bottom">'));
     expect(vp.slice(vp.lastIndexOf('@if', floating), floating)).toMatch(/^@if \(viewOpsShown\(\)\) \{\s*$/);
-    expect(vp).toContain('<sv-view-ops-floating [groups]="viewOps()" [defaultPos]="viewOpsDefault()" (chosen)="viewOp($event)" />');
+    expect(vp).toContain('<sv-view-ops-floating [ops]="viewOps()" [defaultPos]="viewOpsDefault()" (chosen)="viewOp($event)" />');
     expect(vp).toContain('viewOpsDefaultPos(this.layout().top.split ? this.topLeftPx() : this.#hostWidth(), this.#bandBottom(), { width: this.#hostWidth(), height: this.#hostHeight() })');
     // 試験が読む要素。
     expect(vp).toContain("host: { 'data-testid': 'center-panel',");

@@ -127,8 +127,6 @@
       "own": "Crop (own)",
       "linked": "Crop (linked)"
     },
-    "orientLabel": "View direction",
-    "lockLabel": "View lock",
     "lockTop": "Lock to top view",
     "lockBottom": "Lock to bottom view",
     "lockSide": "Lock to side view (orbit around Z)",
@@ -141,16 +139,11 @@
     "dollhouseDisplay": "Dollhouse view",
     "ops": {
       "menu": "View controls",
-      "camera": "Camera",
       "ortho": "Ortho",
       "top": "Top",
       "bottom": "Bottom",
       "side": "Side",
-      "bird": "Bird",
-      "lockTop": "Lock top",
-      "lockBottom": "Lock bottom",
-      "lockSide": "Lock side",
-      "lockBird": "Lock bird"
+      "bird": "Bird"
     },
     "orbitMode": "Orbit",
     "separator": "· "

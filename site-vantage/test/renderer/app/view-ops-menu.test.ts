@@ -1,7 +1,7 @@
-// 副ペインの「視点の操作」のポップオーバーの開閉(hover-menu.ts)と段の組み立て(view-ops-menu.ts。詳細設計 §58.17.2・§58.17.5。単体試験仕様 test-unit/center-layout.yml)。
+// 副ペインの「視点の操作」のポップオーバーの開閉(hover-menu.ts)と組の組み立て(view-ops-menu.ts。詳細設計 §58.17.2・§58.17.5。単体試験仕様 test-unit/center-layout.yml・test-unit/view-lock.yml)。
 import { describe, expect, it } from 'vitest';
 import { HOVER_CLOSE_MS, HOVER_OPEN_MS, HoverMenu, type HoverTimers } from '../../../src/renderer/app/hover-menu.ts';
-import { VIEW_OPS_TITLES, lockOps, orientOps, parseViewOp } from '../../../src/renderer/app/view-ops-menu.ts';
+import { VIEW_LOCK_OPS, VIEW_OPS_WIDTH_PX, parseViewOp, viewOpsPairs } from '../../../src/renderer/app/view-ops-menu.ts';
 
 /** 手で進める時計。 */
 function fakeTimers(): HoverTimers & { advance(ms: number): void; pending(): number } {
@@ -29,7 +29,7 @@ function fakeTimers(): HoverTimers & { advance(ms: number): void; pending(): num
   };
 }
 
-describe('UT-6548 副ペインの視点の操作のポップオーバーの開閉(HoverMenu)と段の組み立て(orientOps・lockOps・parseViewOp)', () => {
+describe('UT-6548 副ペインの視点の操作のポップオーバーの開閉(HoverMenu)と、parseViewOp の id の振り分け', () => {
   it('ホバーで 100 ms 経つと開き、離れて 200 ms 経つと閉じる。100 ms 前に離れれば開かず、閉じる前に戻れば閉じない', () => {
     expect(HOVER_OPEN_MS).toBe(100);
     expect(HOVER_CLOSE_MS).toBe(200);
@@ -99,29 +99,50 @@ describe('UT-6548 副ペインの視点の操作のポップオーバーの開�
     expect(t.pending()).toBe(0);
   });
 
-  it('orientOps は押すだけの 4 つ、lockOps は今の固定を押した見た目の 4 つを並べ、parseViewOp が id を振り分ける', () => {
-    const o = orientOps(['top', 'bottom', 'side', 'bird'], true);
-    expect(o.title).toBe(VIEW_OPS_TITLES.orient);
-    expect(o.items.map((i) => i.id)).toEqual(['view-orient-top', 'view-orient-bottom', 'view-orient-side', 'view-orient-bird']);
-    expect(o.items.every((i) => i.on === null && i.disabled)).toBe(true);
-    expect(o.items[3]).toMatchObject({ title: 'view.orientBird', label: 'view.ops.bird', icon: { orient: 'bird' } });
-    const l = lockOps('side', false);
-    expect(l.title).toBe(VIEW_OPS_TITLES.lock);
-    expect(l.items.map((i) => [i.id, i.on, i.disabled])).toEqual([
-      ['view-lock-top', false, false],
-      ['view-lock-bottom', false, false],
-      ['view-lock-side', true, false],
-      ['view-lock-bird', false, false],
-    ]);
-    expect(lockOps('bird', false).items.map((i) => i.on)).toEqual([false, false, false, true]);
-    expect(l.items[0]).toMatchObject({ title: 'view.lockTop', label: 'view.ops.lockTop', icon: { lock: 'top' } });
-    expect(l.items[3]).toMatchObject({ title: 'view.lockBird', label: 'view.ops.lockBird', icon: { lock: 'bird' } });
-    expect(lockOps('none', false).items.some((i) => i.on)).toBe(false);
+  it('parseViewOp が ORIENT_KEYS・LOCK_TITLES で id を向き・固定・その他に振り分ける', () => {
     expect(parseViewOp('view-orient-bird')).toEqual({ kind: 'orient', orient: 'bird' });
     expect(parseViewOp('view-lock-bottom')).toEqual({ kind: 'lock', lock: 'bottom' });
     expect(parseViewOp('view-lock-bird')).toEqual({ kind: 'lock', lock: 'bird' });
     expect(parseViewOp('view-orbit')).toEqual({ kind: 'other', id: 'view-orbit' });
     expect(parseViewOp('view-lock-none')).toEqual({ kind: 'other', id: 'view-lock-none' });
     expect(parseViewOp('view-orient-north')).toEqual({ kind: 'other', id: 'view-orient-north' });
+  });
+});
+
+describe('UT-8670 viewOpsPairs は top・bottom・side・bird の順に向きと鍵の 4 組を返し、鍵の入切と active は今の固定の 1 組だけ真、押せない条件は引数どおり一様、鍵は短い名前を持たない', () => {
+  const NAMES = { top: 'Top', bottom: 'Bottom', side: 'Side', bird: 'Bird' } as const;
+  /** 組の形(識別子・id・辞書の鍵・絵柄・向きの入切)が a〜c で共通であること。 */
+  function shape(pairs: ReturnType<typeof viewOpsPairs>): void {
+    expect(pairs.map((p) => p.id)).toEqual(['top', 'bottom', 'side', 'bird']);
+    for (const p of pairs) {
+      expect(p.orient).toMatchObject({ id: 'view-orient-' + p.id, on: null, title: 'view.orient' + NAMES[p.id], label: 'view.ops.' + p.id, icon: { orient: p.id } });
+      expect(p.lock).toMatchObject({ id: 'view-lock-' + p.id, label: null, title: 'view.lock' + NAMES[p.id], icon: 'lock' });
+    }
+  }
+  it('a. 固定がサイドで向きを押せないとき、サイドの組だけが入り、鍵はどれも押せる', () => {
+    const a = viewOpsPairs('side', true, false);
+    shape(a);
+    expect(a.map((p) => p.active)).toEqual([false, false, true, false]);
+    expect(a.map((p) => p.lock.on)).toEqual([false, false, true, false]);
+    expect(a.every((p) => p.orient.disabled)).toBe(true);
+    expect(a.every((p) => !p.lock.disabled)).toBe(true);
+  });
+  it('b. 固定がバードのとき、バードの組だけが入る', () => {
+    const b = viewOpsPairs('bird', false, false);
+    shape(b);
+    expect(b.map((p) => p.active)).toEqual([false, false, false, true]);
+    expect(b.map((p) => p.lock.on)).toEqual([false, false, false, true]);
+    expect(b.every((p) => !p.orient.disabled && !p.lock.disabled)).toBe(true);
+  });
+  it('c. 固定が無く鍵を押せないとき、どの組も入らず、向きは押せて鍵は押せない', () => {
+    const c = viewOpsPairs('none', false, true);
+    shape(c);
+    expect(c.some((p) => p.active || p.lock.on === true)).toBe(false);
+    expect(c.every((p) => !p.orient.disabled)).toBe(true);
+    expect(c.every((p) => p.lock.disabled)).toBe(true);
+  });
+  it('d. パネルの幅は 280 px、組の並びは VIEW_LOCK_OPS', () => {
+    expect(VIEW_OPS_WIDTH_PX).toBe(280);
+    expect(VIEW_LOCK_OPS).toEqual(['top', 'bottom', 'side', 'bird']);
   });
 });

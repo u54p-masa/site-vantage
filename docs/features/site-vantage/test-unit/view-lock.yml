@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(ビューの固定。renderer の view-lock.ts の純関数、cloud-navigator.ts の入力の制限と飛ぶ操作の入口、site-view-controller.ts の入る・解く・中心を追う・「見る」・守り、副ペインの pane-view.ts・pane-3d.ts・center-layout.ts、視点の操作のフローティングと panels.viewOps、部品の原文と辞書、test-probe.ts の口)。帯は UT-6700〜UT-6749 と UT-8608〜UT-8629。
+# test-unit.yml の分割パーツ(ビューの固定。renderer の view-lock.ts の純関数、cloud-navigator.ts の入力の制限と飛ぶ操作の入口、site-view-controller.ts の入る・解く・中心を追う・「見る」・守り、副ペインの pane-view.ts・pane-3d.ts・center-layout.ts、視点の操作のフローティングと panels.viewOps、部品の原文と辞書、test-probe.ts の口)。帯は UT-6700〜UT-6749 と UT-8608〜UT-8629 と UT-8670〜UT-8679。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 純関数は値を直接渡す。CloudNavigator は cloud-navigator.test.ts の harness、SiteViewController は site-view-controller.test.ts の controllerHarness(WebGL を持たない three の Scene。画面の中央の点は pickAt を差し替えて与える)、PaneView は pane-view.test.ts の組み立てで試す。部品はテンプレートの原文と辞書を照合する(詳細設計 §60.6・§58.17)。
 # 除外: アイコンの見た目・ボタンの並びの描画・ドラッグとホイールの実機の手触りは単体試験で数えず、E2E の見本(e2e/view-lock.spec.ts)で見る。
@@ -148,16 +148,16 @@ cases:
 
   - id: UT-6711
     type: blackbox
-    title: "固定の選択肢の原文と辞書: 4 つの選択肢を視点の操作のパネルの向きの段の後に置いて setViewLock へ配線し、向き・ドールハウス・オービットを固定の間に無効にし、アイコンと辞書がバードを持つ"
+    title: "固定の鍵の原文と辞書: 4 つの鍵を向きのボタンと組にして setViewLock へ配線し、向き・ドールハウス・オービットを固定の間に無効にし、鍵は固定の間も押せ、アイコンと辞書がバードを持つ"
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/app/viewport.ts の viewOps・viewOp・dollhouseRow・toggleViewLock・viewLockChanged、src/renderer/app/view-ops-menu.ts の VIEW_LOCK_OPS・LOCK_KEYS・lockOps、src/renderer/app/view-lock-icon.ts、src/renderer/i18n/{ja,en}.json"
+    target: "src/renderer/app/viewport.ts の viewOps・viewOp・dollhouseRow・toggleViewLock・viewLockChanged、src/renderer/app/view-ops-menu.ts の VIEW_LOCK_OPS・LOCK_TITLES・viewOpsPairs、src/renderer/app/view-lock-icon.ts、src/renderer/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §60.6、detailed-design.md §58.17.2"
     spec_file: site-vantage/test/renderer/app/view-lock-sources.test.ts
     implemented: true
     input: "viewport.ts・view-ops-menu.ts・view-lock-icon.ts・ja.json・en.json の原文"
-    expected: "viewport.ts に lockOps(lock, …) が orientOps の後にあり、その disabled に noBox・plan・パノラマの表示の条件があって hide.editing() が無い。toggleViewLock(op.lock) の振り分け、setViewLock の配線・viewLockChanged の写しがある。view-orbit・orientOps・dollhouseRow の disabled に固定の条件があり、view-projection には無い。view-ops-menu.ts に VIEW_LOCK_OPS = ['top', 'bottom', 'side', 'bird']・view-lock- の id・on: lock === b・LOCK_KEYS の 4 行(題 view.lockTop〜view.lockBird・短い名前 view.ops.lockTop〜view.ops.lockBird)・段の題 view.lockLabel がある。view-lock-icon.ts の LockIconName が bird を持ち、ORIENT_ICONS を使い、side と bird に SIDE_ARC を足す。ja・en の view に lockLabel・lockTop・lockBottom・lockSide・lockBird、view.ops に lockTop・lockBottom・lockSide・lockBird がある"
+    expected: "viewport.ts に viewOpsPairs(viewLock(), …) があり、鍵の条件に noBox・plan・パノラマの表示があって固定と hide.editing() が無い。toggleViewLock(op.lock) の振り分け、setViewLock の配線・viewLockChanged の写しがある。view-orbit・向きの条件・dollhouseRow の disabled に固定の条件があり、view-projection には無い。view-ops-menu.ts に VIEW_LOCK_OPS = ['top', 'bottom', 'side', 'bird']・view-lock- の id・LOCK_TITLES の 4 行(題 view.lockTop〜view.lockBird)がある。view-lock-icon.ts の LockIconName が bird を持ち、ORIENT_ICONS を使い、side と bird に SIDE_ARC を足す。ja・en の view に lockTop・lockBottom・lockSide・lockBird がある。除いたキーは UT-8672"
 
   - id: UT-6712
     type: blackbox
@@ -411,16 +411,16 @@ cases:
 
   - id: UT-8625
     type: whitebox
-    title: "フローティングの部品の原文: 窓・移動ハンドル・× のテスト ID と今の位置、幅 280 px 固定で伸縮なし、題 view.ops.menu、× は OFF を保存するだけ、位置は覚えた値を挟むか既定、ドラッグを離して変わったときだけ保存、3D 表示へ入力を渡さない"
+    title: "フローティングの部品の原文: 窓・移動ハンドル・× のテスト ID と今の位置、幅 VIEW_OPS_WIDTH_PX(280 px)固定で伸縮なし、題 view.ops.menu、× は OFF を保存するだけ、位置は覚えた値を挟むか既定、ドラッグを離して変わったときだけ保存、3D 表示へ入力を渡さない"
     origin: agent
     status: active
     priority: normal
     target: "src/renderer/app/view-ops-floating.ts の ViewOpsFloating"
-    design_ref: "detailed-design.md §58.17.3"
+    design_ref: "detailed-design.md §58.17.3、detailed-design.md §58.17.2"
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "view-ops-floating.ts の原文"
-    expected: "data-testid の view-ops-floating(data-x・data-y)・view-ops-floating-head(aria-label model3d.dock.move・題 view.ops.menu)・view-ops-floating-close があり、中に sv-view-ops-panel(段と chosen)を置く。幅は FLOAT_WIDTH_PX、高さの上限は floatMaxHeight で、伸縮の取っ手と dblclick が無い。position: fixed・z-index 40。pointerdown と wheel で stopPropagation。× は panels.viewOps の open: false だけを保存し setViewLock を呼ばない。位置は覚えた x・y を clampFloat、無ければ既定の位置の入力。ドラッグは dragFloat で、離して位置が変わったときだけ丸めた x・y を保存する"
+    expected: "data-testid の view-ops-floating(data-x・data-y)・view-ops-floating-head(aria-label model3d.dock.move・題 view.ops.menu)・view-ops-floating-close があり、中に sv-view-ops-panel(入力 ops と出力 chosen)を置く。幅は VIEW_OPS_WIDTH_PX で FLOAT_WIDTH_PX を使わない、高さの上限は floatMaxHeight で、伸縮の取っ手と dblclick が無い。position: fixed・z-index 40。pointerdown と wheel で stopPropagation。× は panels.viewOps の open: false だけを保存し setViewLock を呼ばない。位置は覚えた x・y を clampFloat、無ければ既定の位置の入力。ドラッグは dragFloat で、離して位置が変わったときだけ丸めた x・y を保存する"
 
   - id: UT-8626
     type: whitebox
@@ -433,7 +433,7 @@ cases:
     spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "viewport.ts の原文"
-    expected: "data-testid=\"view-ops\" のボタンが @if (panoView.kind() === 'cloud') の外にあり、題と aria-label が view.ops.menu、aria-pressed と .on が panels.viewOps.open を写して viewLock を見ず、押すと open を反転して settings.patch、中に sv-view-ops-glyph [lock]=\"viewLock()\"、pointerenter の開閉が無い。sv-view-ops-menu が無い。sv-view-ops-floating が .layout の後に 1 つあり、open と SiteService.openHandle() !== null の間だけ出て、[groups]=\"viewOps()\"・(chosen)=\"viewOp($event)\" と、topLeftPx()(上の段を分けているとき)か中央パネルの幅・帯の下端から viewOpsDefaultPos で求めた既定の位置を渡す。host に data-testid=\"center-panel\"、.tools に data-testid=\"view-tools\" がある"
+    expected: "data-testid=\"view-ops\" のボタンが @if (panoView.kind() === 'cloud') の外にあり、題と aria-label が view.ops.menu、aria-pressed と .on が panels.viewOps.open を写して viewLock を見ず、押すと open を反転して settings.patch、中に sv-view-ops-glyph [lock]=\"viewLock()\"、pointerenter の開閉が無い。sv-view-ops-menu が無い。sv-view-ops-floating が .layout の後に 1 つあり、open と SiteService.openHandle() !== null の間だけ出て、[ops]=\"viewOps()\"・(chosen)=\"viewOp($event)\" と、topLeftPx()(上の段を分けているとき)か中央パネルの幅・帯の下端から viewOpsDefaultPos で求めた既定の位置を渡す。host に data-testid=\"center-panel\"、.tools に data-testid=\"view-tools\" がある"
 
   - id: UT-8627
     type: whitebox
@@ -474,3 +474,43 @@ cases:
     input: "a. 透視・一人称・固定なしで setLockCenter([1, 1, 1]) の後に透視・オービット・bird の設定を当てる b. 平行投影の bird でパノラマを開き、ナビゲータに bird を直に置いて setLockCenter([3, 3, 3]) c. 透視・オービット・bird の設定を当てる"
     expected: "a. setLockCenter ではカメラが同じで、bird を当てると注視点が [1, 1, 1] b. カメラが同じ c. 透視のカメラで描き、仰角 −45、距離が 0.5 以上・orbitMaxDistance(サイトの箱, 2) 以下、縮尺を持たない"
     note: "b のパノラマの表示の間はナビゲータの固定が none になるため、通常の操作ではこの分岐に届かない。分岐を通すためにナビゲータの口から直に固定を置く"
+
+  - id: UT-8670
+    type: blackbox
+    title: "viewOpsPairs は top・bottom・side・bird の順に向きと鍵の 4 組を返し、鍵の入切と active は今の固定の 1 組だけ真、押せない条件は引数どおり一様、鍵は短い名前を持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/view-ops-menu.ts の viewOpsPairs・VIEW_LOCK_OPS・LOCK_TITLES・VIEW_OPS_WIDTH_PX"
+    design_ref: "detailed-design.md §58.17.2、detailed-design.md §60.6"
+    spec_file: site-vantage/test/renderer/app/view-ops-menu.test.ts
+    implemented: true
+    input: "a. viewOpsPairs('side', true, false) b. viewOpsPairs('bird', false, false) c. viewOpsPairs('none', false, true) d. VIEW_OPS_WIDTH_PX"
+    expected: "a〜c とも 4 組で識別子が top・bottom・side・bird の順。向きは id view-orient-<向き>・入切 null・題 view.orient<Name>・短い名前 view.ops.<向き>・絵柄は向き、鍵は id view-lock-<向き>・短い名前 null・題 view.lock<Name>・絵柄 lock。a. active と鍵の入切が偽・偽・真・偽、向きの disabled がどれも真、鍵の disabled がどれも偽 b. active と鍵の入切が bird だけ真、disabled はどれも偽 c. active と鍵の入切がどれも偽、向きの disabled がどれも偽、鍵の disabled がどれも真 d. 280"
+
+  - id: UT-8671
+    type: whitebox
+    title: "ViewOpsPanel の組の原文: 組は role=group・向きの題の読み上げ名・クラス pair-<向き> と active を持ち、鍵は aria-pressed・題が固定の題・13 px の錠前だけで、組は残りの幅と 20 px の 2 列、段の題を描かない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/app/view-ops-panel.ts の ViewOpsPanel(テンプレートとスタイル)"
+    design_ref: "detailed-design.md §58.17.1、detailed-design.md §60.6"
+    spec_file: site-vantage/test/renderer/app/view-lock-sources.test.ts
+    implemented: true
+    input: "view-ops-panel.ts の原文"
+    expected: "入力 ops の camera と pairs を描く。組の要素が class pair と pair-<向き>・active の時の active クラス・role=\"group\"・aria-label に向きの題を持ち、組の向きのボタン(.shortcut)と鍵(.lock)の testid が prefix + id。鍵は aria-pressed に入切、title と aria-label に鍵の題を持ち、下の文字(label)と aria-describedby を持たず、viewBox 0 0 20 20 の錠前を 13px で描き sv-view-lock-icon を使わない。組の列が 20px の列を持ち、組が外枠 1px・角丸 4px、鍵が左の仕切り線を持つ。段の題を描く要素と group.title が無い。disabled で押せない見た目"
+
+  - id: UT-8672
+    type: whitebox
+    title: "除いた辞書キーと型: 段の題のキー 3 つと固定の短い名前のキー 4 つが ja / en の辞書と視点の操作の部品の原文に無く、旧い段の型と組み立ての名前が原文に無い"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/i18n/{ja,en}.json、src/renderer/app/view-ops-menu.ts・view-ops-panel.ts・view-ops-floating.ts・viewport.ts・view-toolbar.ts"
+    design_ref: "detailed-design.md §60.6、detailed-design.md §58.17.2"
+    spec_file: site-vantage/test/renderer/app/view-lock-sources.test.ts
+    implemented: true
+    input: "ja.json・en.json と 5 つの原文。除いたキーの一覧は詳細設計 §60.6 の辞書の項"
+    expected: "7 つのキーがどれも ja・en に無く、5 つの原文にも現れない。原文に ViewOpsGroup・VIEW_OPS_TITLES・orientOps・lockOps が無い。ja・en の view に lockTop・lockBottom・lockSide・lockBird と orientTop・orientBottom・orientSide・orientBird が残る"
+    note: "除いたキーの名はこの文書に書かない(辞書キーの参照の検査が辞書に無いキーとして落とすため)"
