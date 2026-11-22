@@ -68,11 +68,11 @@ meta:
     - test-functional/project-explorer.yml  # プロジェクトエクスプローラー、正常系の基本(FT-4500〜FT-4509)
     - test-functional/measure-export.yml  # 計測の書き出し(CSV・DXF・PDF)、主なケースとやめる・押せない(FT-4855〜FT-4858)
     - test-functional/model3d-floating.yml  # 3D モデルの操作パネルの切り離し、正常系の主なケース(FT-4600〜FT-4609)
-    - test-functional/model-physics.yml  # 3D モデルの簡易物理、正常系の主なケース(FT-4700〜FT-4709)
+    - test-functional/model-physics.yml  # 3D モデルの簡易物理、正常系の主なケース(FT-4700〜FT-4709)と節の見た目(FT-4885)
     - test-functional/model-physics-ops.yml  # 簡易物理と 3D モデルの操作(移動・回転・尺度・再配置・同時変形・配置・保存)の組み合わせ(FT-4730〜FT-4755)
     - test-functional/model-physics-ops-2.yml  # 簡易物理と 3D モデルの操作の共存の組み合わせの後半(FT-4756〜FT-4780)
     - test-functional/model-physics-mode.yml  # 簡易物理の索引の方式(代表点・ビットマップ)の切替と、ビットマップでの止まる・置く・滑る・乗り越える(FT-4781〜FT-4794)
-    - test-functional/model-physics-support.yml  # 簡易物理の支持面の走査(柱の数の下限)・足元の点を数えない置き方・接地の控え・当たったまま始まるドラッグ(FT-4795〜FT-4799・FT-4840〜FT-4843)
+    - test-functional/model-physics-support.yml  # 簡易物理の支持面の走査(柱の数の下限)・足元の点を数えない置き方・接地の控え・当たったまま始まるドラッグ・離した後の箱の縁の判定(FT-4795〜FT-4799・FT-4840〜FT-4843・FT-4886)
     - test-functional/python-env.yml  # Python の環境の共通の作り方(同梱の uv・導入先の中の Python とキャッシュ)、主なケース(FT-4710〜FT-4711)
     - test-functional/cad-convert.yml  # CAD 変換の部品(STEP・IGES・BREP のネイティブ変換)、主なケースと中止・点検・配置 1 回 1 変換・閉じるときの子の停止(FT-4712〜FT-4725)
 

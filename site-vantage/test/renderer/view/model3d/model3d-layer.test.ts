@@ -321,11 +321,12 @@ describe('UT-7043 setPhysicsTint は hit を赤・outside を灰色の半透明�
     expect(layer.pickTargets().flatMap((t) => t.meshes)).not.toContain(over);
     expect(over!.matrix.equals(mesh.matrixWorld)).toBe(true);
   });
-  it('b. outside は #808080・0.35', () => {
+  it('b. outside は #e0e0e0・0.35(色は値のまま持つ)', () => {
     const { layer } = setup();
     layer.setPhysicsTint('m', 'outside');
     const m = tintIn(layer, 'm')[0]!.material as MeshBasicMaterial;
-    expect([m.color.getHex(), m.opacity]).toEqual([0x808080, 0.35]);
+    expect([m.color.r, m.color.g, m.color.b].map((v) => Math.round(v * 255))).toEqual([0xe0, 0xe0, 0xe0]);
+    expect(m.opacity).toBe(0.35);
   });
   it('c. edge では上掛けを出さない(呼び手が null を渡す)', () => {
     const { layer } = setup();
@@ -368,7 +369,7 @@ describe('UT-7044 接触点の組は根の直下に橙・6 px で置かれて拾
     expect(p).toBeDefined();
     expect(p!.position.toArray()).toEqual([5, 6, 7]);
     const m = p!.material as PointsMaterial;
-    expect(m.color.getHex()).toBe(0xff8c00);
+    expect([m.color.r, m.color.g, m.color.b].map((v) => Math.round(v * 255))).toEqual([0xff, 0x8c, 0x00]);
     expect(m).toMatchObject({ size: 6, sizeAttenuation: false, depthTest: false });
     expect(p!.renderOrder).toBe(1100);
     expect(p!.parent).toBe(layer.root);

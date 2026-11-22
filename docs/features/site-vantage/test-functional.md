@@ -53,7 +53,7 @@ updated: 2026-11-15
 | [`test-functional/project-explorer.yml`](test-functional/project-explorer.yml) | プロジェクトエクスプローラー(正常系の基本) | FT-4500〜FT-4509 |
 | [`test-functional/cad-convert.yml`](test-functional/cad-convert.yml) | CAD 変換の部品: 導入・点検・中止・取り除き、ネイティブと wasm の変換、変換結果の再利用、配置 1 回 1 変換、モーダルの上の札の中止、属性編集のプレビュー、部品の木の節名、閉じるときの子の停止(主なケース) | FT-4712〜FT-4725 |
 | [`test-functional/model-physics-mode.yml`](test-functional/model-physics-mode.yml) | 簡易物理の索引の方式(代表点・ビットマップ)の切替、ビットマップでの止まる・置く・滑る・乗り越える(正常系の主なケース)、タイル単位の構築とキャッシュの塊の読み書き | FT-4781〜FT-4794 |
-| [`test-functional/model-physics-support.yml`](test-functional/model-physics-support.yml) | 簡易物理の支持面の走査(箱の底面まで落ちない・柱の数の下限)、足元の点を数えない置き方と接地の控え、当たったまま始まるドラッグ(主なケース) | FT-4795〜FT-4799・FT-4840〜FT-4843 |
+| [`test-functional/model-physics-support.yml`](test-functional/model-physics-support.yml) | 簡易物理の支持面の走査(箱の底面まで落ちない・柱の数の下限)、足元の点を数えない置き方と接地の控え、当たったまま始まるドラッグ、離した後の箱の縁の判定(主なケース) | FT-4795〜FT-4799・FT-4840〜FT-4843・FT-4886 |
 
 - 人間が観点を足すときは YAML に `id / title / origin: human / status: draft` の数行を追記するだけでよい(手順・期待結果は試験仕様作成者エージェントが肉付けする)。
 - 実行結果は `test-functional-results.yml`(実行者が書く)。閲覧用 XLSX: `python3 <プラグイン>/scripts/export_tests.py docs/features/site-vantage -o tests.xlsx`
@@ -301,18 +301,18 @@ updated: 2026-11-15
 - 2026-11-06 から、ログイン済みの間はトップバーの言語(`language`)とテーマ(`theme`)のボタンを出さず、名前のボタン(`user-menu`)のユーザーメニューで選ぶ(機能設計 §59.4・§59.5)。これより前に書いたケースの「`language` を押す」「`theme` を押す」は、ログイン済みならユーザーメニューで他方の言語・テーマを選ぶと読み替える(`e2e/support/app.ts` の `toggleLanguage`・`toggleTheme`。ログインしていない間はこれまでどおりボタンを押す)。「`language` の文字を読む」は `languageLabel`(`<html lang>` から「日本語」/「English」)で読む。
 - 名前のボタンの名前は IVION の `/api/user` から決める(機能設計 §59.3)。偽 IVION の既定の利用者は氏名もメールも持たないので、これまでどおり `user01` と出る。
 
-### 2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799・FT-4840〜FT-4843)
+### 2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799・FT-4840〜FT-4843・FT-4885・FT-4886)
 
-ケースは `test-functional/model-physics-ops.yml`・`model-physics-ops-2.yml`・`model-physics-mode.yml`・`model-physics-support.yml`。見本の部屋は §2.13 のドールハウス棟・屋根つき棟・斜め仕切り棟で、面はサイト座標で −x 50・+x 62・−y 60・+y 68・床 0(屋根つき棟の屋根 3、斜め仕切り棟の仕切り x + y = 122)。簡易物理の設定は、ケースが示さなければ既定(機能設計 §65.9.1。クリアランス 2 cm・v 1 cm・段差 3 cm)。
+ケースは `test-functional/model-physics-ops.yml`・`model-physics-ops-2.yml`・`model-physics-mode.yml`・`model-physics-support.yml` と、節の見た目の FT-4885(`model-physics.yml`。見本は `site-vantage/e2e/model-physics-panel.spec.ts`)。見本の部屋は §2.13 のドールハウス棟・屋根つき棟・斜め仕切り棟で、面はサイト座標で −x 50・+x 62・−y 60・+y 68・床 0(屋根つき棟の屋根 3、斜め仕切り棟の仕切り x + y = 122)。簡易物理の設定は、ケースが示さなければ既定(機能設計 §65.9.1。クリアランス 2 cm・v 1 cm・段差 3 cm)。
 
-- 手順 PH(サイト[, 箱]): 手順 L の後、F1 に手順 G。サイトを開いて落ち着くのを待ち、手順 C(手順 CB の箱は、ケースが示さなければ中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0。ギズモも入れる)。3D モデルの区画を開き、`model-physics-toggle` を入れて `model-physics-status` が構築済みになるまで待つ(上限 60 秒)。視点の向きを上から(`view-orient-top`)にする。
+- 手順 PH(サイト[, 箱]): 手順 L の後、F1 に手順 G。サイトを開いて落ち着くのを待ち、手順 C(手順 CB の箱は、ケースが示さなければ中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0。ギズモも入れる)。3D モデルの区画を開き、簡易物理の節の本文を開いて(`model-physics-collapse` を押して `aria-expanded` を true にする。節は既定で畳む)、`model-physics-toggle` を入れて `model-physics-status` が構築済みになるまで待つ(上限 60 秒)。視点の向きを上から(`view-orient-top`)にする。
 - 形(GLB は `e2e/model-physics.spec.ts` の `cubeGlb` と同じ作り): c1 = 辺 1 m の立方体(原点が中心)、c2 = 辺 2 m の立方体、s2 = 1 m × 1 m × 0.02 m の板(原点が中心)、s5 = 1 m × 1 m × 0.05 m の板、k1 = 辺 1 m の立方体で原点が底面の −x −y の角(頂点の局所の座標が 0〜1)。
 - 手順 PC(名前, 形, x, y): 上からの向きで口 `project` が返す床 (x, y, 0) の px を `pickAt` し(kind cloud・z 0.05 未満)、右クリックの「3D モデルを追加」で形の GLB を名前.glb として置き、rows の loaded を待つ。続けてその行を選んでロックを外し、移動のモード・座標系サイト(`model3d-space-site`)・`model3d-move-step` 10(1 cm)にして、`model3d-move-x-plus`・`-minus`・`model3d-move-y-plus`・`-minus` で position の x・y を (x, y) ± 0.01 m に合わせる(± のボタンは止めず落とし直さない。機能設計 §65.7.2)。k1 の (x, y) は原点の位置。
 - 手順 PD(ハンドル, 目標[, 回数]): ハンドルの px から、口 `project` で求めた目標の中心の px と今の中心の px の差だけ、回数(既定 20)に分けて動かす。離すかはケースが書く。ハンドルは `gizmoHandles` の `x`・`y`・`z`(軸)、`xy`(XY の面。`model-physics.spec.ts` の `xyHandle` の近似)、`center`(自由移動)、回転の輪の `rx`・`ry`・`rz`(口に足す。要追加)と、尺度のモードの `x`・`y`・`z`。回転の輪は、目標の代わりに「中心のまわりに角 θ 分の弧に沿って」と書く。
 - 手順 PS(項目 = 値): `model-physics-settings` を開き、機能設計 §65.9.1 の欄(`model-physics-slide`・`-stack`・`-target-cloud`・`-target-models`・`-outside`・`-fallback`・`-clearance`・`-step`・`-grid`(底面の格子の間隔)・`-support`(支持に要る格子の割合)・`-voxel`・`-mode`)を変える。v・方式を変えたら構築済みまで待つ(上限 60 秒)。
 - 方式(`test-functional/model-physics-mode.yml`): 手順 PS(方式 = ビットマップ / 代表点)は v の隣の選択欄 `model-physics-mode` の値を `bitmap` / `points` に選ぶ。状態行の構築済みは、代表点が「索引: 構築済み({count} 点・v {v} cm)」、ビットマップが「索引: 構築済み({count} ボクセル・v {v} cm・ビットマップ)」(機能設計 §65.4)で、count は `model-physics-status` の `data-points` でも読める。口 PHY の `index`(`{ kind, count }`。索引が無ければ null。詳細設計 §65.14)で方式と数を確かめる。
 - 手順 PR(制限, 基準点[, 合わせる], 点): 操作のモードを再配置(`model3d-mode-relocate`)にし、`model3d-reloc-limit-horizontal` か `-vertical` を押し、`model3d-reloc-pivot` の `data-pivot`(`origin`・`top`・`bottom`・`pos-x`・`neg-x`・`pos-y`・`neg-y`)を選び、合わせるなら `model3d-reloc-align` を入れ、点の px(口 `project` か `pickAt` で決める)を Ctrl + 左クリックする。移動制限は水平と垂直の 2 つだけで、「なし」は無い。
-- 判定 J: `model-physics-judgement` の `data-kind`(`hit`・`edge`・`outside`、出ていなければ空)と `data-contacts`。
+- 判定 J: 節の本文を開いて(畳んでいれば `model-physics-collapse` を押す)、`model-physics-judgement` の `data-kind`(`hit`・`edge`・`outside`、出ていなければ空)と `data-contacts`。状態行を読むときも同じく先に本文を開く。
 - 口 PHY(要追加): レンダラの evaluate で `__siteVantageTestRenderer.physics()` を読み、`overlays`(上掛けのあるモデルの `{id, kind}`。kind は `hit` = 赤、`outside` = 灰)と `contacts`(描いている橙の点の数)を見る。
 - 口 PT: レンダラの evaluate で `__siteVantageTestRenderer.physicsTuning({tile?, chunk?})` を呼び、タイルの一辺(m。機能設計 §65.5.3)とキャッシュの塊の大きさ(バイト。機能設計 §65.9.2)を差し替える。次の構築・保存から効き、渡さない項目は今の値のまま。値はレンダラが持つので再起動で既定(10 m 程度・32 MiB)に戻り、再起動の後に効かせるときはサイトを開く前に呼び直す。test-hooks ビルドだけで効く(詳細設計 §65.14)。ドールハウス棟の箱(12 × 8 × 3 m)でもタイル・塊が複数になるよう、ケースは tile 3・chunk 1 MiB を使う。
 - 角: Z まわりの角 = 2 atan2(q.z, q.w)、X まわりの角 = 2 atan2(q.x, q.w)(度。rows の quaternion)。c1 を Z まわりに θ 回すと x・y の半幅は 0.5 (|cos θ| + |sin θ|)(30° で 0.683)、X まわりに θ 傾けると y・z の半幅が同じ値になる。

@@ -1452,10 +1452,10 @@ results:
   UT-7040: {status: pass, date: '2026-11-21', note: "vitest(physics 一式 + model-physics.service + shared/model-physics の 13 ファイル 675 件)で該当 it すべて pass。全件回帰(7,748 件)でも pass。"}
   UT-7041: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
   UT-7042: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
-  UT-7043: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 5 件すべて pass。"}
-  UT-7044: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 4 件すべて pass。"}
+  UT-7043: {status: pass, date: '2026-11-22', note: "vitest(model3d-layer.test.ts)で該当 it 5 件すべて pass。b は灰 #e0e0e0 を r・g・b の値で見る(20261115-site-vantage-physics-marks-port の回)"}
+  UT-7044: {status: pass, date: '2026-11-22', note: "vitest(model3d-layer.test.ts)で該当 it 4 件すべて pass。a の色は r・g・b の値で見る(値のまま持つ)(20261115-site-vantage-physics-marks-port の回)"}
   UT-7045: {status: pass, date: '2026-11-22', note: "vitest(physics・model-physics.service・view/model3d、37 ファイル 866 件)で pass。f′(同じ位置へ落とし直した後の数値入力で judge を呼ぶ)を足した。"}
-  UT-7046: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 3 件すべて pass。"}
+  UT-7046: {status: pass, date: '2026-11-22', note: "vitest(model-physics-panel.test.ts)で該当 it 3 件すべて pass。テスト ID に model-physics-collapse・model-physics-drop-down を足し model-physics-direction を外した(20261115-site-vantage-physics-marks-port の回)"}
   UT-7047: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
   UT-7048: {status: pass, date: '2026-11-06', note: "vitest(site-vantage の簡易物理 scoped コマンド)で該当 it 1 件すべて pass。"}
   UT-7049: {status: pass, date: '2026-11-08', note: "vitest(簡易物理 scoped + view・bridge-api、126 ファイル 1,779 件)で該当 it 8 件すべて pass。"}
@@ -2008,3 +2008,7 @@ results:
   UT-8719: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
   UT-8720: {status: pass, date: '2026-11-22', note: "vitest(measure-export.service.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-measure-export の回)"}
   UT-8721: {status: pass, date: '2026-11-22', note: "vitest(preload.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-measure-export の回)"}
+  UT-8791: {status: pass, date: '2026-11-22', note: "vitest(physics-marks.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-physics-marks-port の回)"}
+  UT-8792: {status: pass, date: '2026-11-22', note: "vitest(model-physics.service.test.ts)で該当 it 3 件すべて pass。c は sweepMove の戻りを差し替えて見る(今の規則では縁は止めるので free の edge は届かない)(20261115-site-vantage-physics-marks-port の回)"}
+  UT-8793: {status: pass, date: '2026-11-22', note: "vitest(model-physics.service.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-physics-marks-port の回)"}
+  UT-8794: {status: pass, date: '2026-11-22', note: "vitest(model-physics-panel.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-physics-marks-port の回)"}

@@ -2874,7 +2874,7 @@
     "unreadable": "Built without {n} unreadable nodes.",
     "rebuild": "Rebuild",
     "cancel": "Cancel",
-    "settings": "Settings",
+    "settings": "Advanced settings",
     "voxel": "Voxel size v (cm)",
     "mode": {
       "points": "Index method: representative points (mean)",
@@ -2894,7 +2894,7 @@
     "targetCloud": "Collide with: point cloud",
     "targetModels": "Collide with: 3D models",
     "direction": {
-      "down": "Drop direction: down"
+      "down": "Drop down"
     },
     "outside": {
       "stop": "Dragging out of the box: stop",
