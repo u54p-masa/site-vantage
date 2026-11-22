@@ -5,6 +5,8 @@ import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
 import { type ProjectDoc, type ProjectItem, type ProjectNode, type RefItemKind, type RelatedLink, type SavedView, normalizeProjectName } from '../../shared/project-api.ts';
 import * as tree from '../../shared/project-tree.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
+import type { ProjectRowPort } from './project-ports.ts';
+import { type ProjectMenuEntry, type ProjectOpId, type ProjectRowOp, type ProjectRowState, projectMenuHead, projectRowOps } from './project-row-ops.ts';
 
 /** 上端の帯の対象。 */
 export const NOTICE_PROJECT_SAVE = `${APP_TARGET_PREFIX}project-save`;
@@ -54,6 +56,8 @@ export interface ProjectServiceDeps {
   readonly notices: Pick<NoticeService, 'report' | 'clear'>;
   readonly sources: ProjectSources;
   readonly actions: ProjectActions;
+  /** 行の操作の口(詳細設計 §63.5.3)。無ければどの行も種類ごとの操作を持たない。 */
+  readonly rows?: ProjectRowPort;
   newId(): string;
   now(): number;
   t(key: string, params?: Readonly<Record<string, string | number>>): string;
@@ -463,6 +467,32 @@ export class ProjectService {
     if (item.kind === 'viewpoint' || item.kind === 'related') return false;
     const known = this.#deps.sources.known(item.kind);
     return known !== null && !known.has(item.ref);
+  }
+
+  // ---- 行の操作(機能設計 §63.3.4、詳細設計 §63.5.3) ----
+
+  /** その行の操作の状態。参照の種類でない・参照切れ・実体が一覧に無ければ null。 */
+  rowState(item: ProjectItem): ProjectRowState | null {
+    if (item.kind === 'viewpoint' || item.kind === 'related' || this.#deps.rows === undefined || this.isBroken(item)) return null;
+    return this.#deps.rows.state(item.kind, item.ref);
+  }
+
+  /** 行のボタンの並び。 */
+  rowOps(item: ProjectItem): readonly ProjectRowOp[] {
+    return projectRowOps(this.rowState(item));
+  }
+
+  /** 「⋮」の先頭の項目(3D モデルの属性編集…・領域削除の編集)。 */
+  menuHead(item: ProjectItem): ProjectMenuEntry | null {
+    return projectMenuHead(this.rowState(item));
+  }
+
+  /** 行のボタンか「⋮」の先頭の編集の押下。今の並びに無い・押せない操作は捨てる(選んだ行は変えない)。属性編集…は部品がダイアログを開く。 */
+  runOp(item: ProjectItem, op: ProjectOpId): void {
+    if (item.kind === 'viewpoint' || item.kind === 'related' || this.#deps.rows === undefined) return;
+    const state = this.rowState(item);
+    const enabled = op === 'edit' && state?.kind === 'hideVolume' ? projectMenuHead(state)?.enabled === true : projectRowOps(state).some((o) => o.id === op && o.enabled);
+    if (enabled) this.#deps.rows.run(item.kind, item.ref, op);
   }
 
   // ---- 開く(機能設計 §63.4) ----

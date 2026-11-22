@@ -18,7 +18,7 @@ flow:
 
 方針(2026-11-15 ユーザー決定): main の mmview2 で行った UI・ロジックの改修を site-vantage にも取り込む。mmview2 と挙動が違うところは **mmview2 に合わせる**。IVION の Web/クラウド・SDK の内部・テナント設定・ビルドプロファイルに依るものは取り込まない。
 
-mmview2 の pexp-rework-06(6fd7561ab)。前提: [20261115-site-vantage-project-explorer-row-actions](20261115-site-vantage-project-explorer-row-actions.md)。
+mmview2 の pexp-rework-06(6fd7561ab)。前提: [20261115-site-vantage-project-explorer-row-actions](../done/20261115-site-vantage-project-explorer-row-actions.md)。
 
 - フォルダの ⋯ とプロジェクトのコマンドバーに「すべて表示 / すべて非表示」。対象はモデル・スペースクリアの除去・計測・POI のピン。POI の行に目のボタン。スペースクリアの除去は 64 個まで(mmview2 の上限にそろえる)。
 

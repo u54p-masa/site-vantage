@@ -1,13 +1,20 @@
 // 左パネルの区画「プロジェクト」(詳細設計 §63.7、機能設計 §63.3)。プロジェクトの選択・取り込み先の帯・ツリー・行の「⋮」のメニュー・名前の入力のダイアログ。
 // 状態は ProjectService が持ち、部品は押下を渡して描くだけ。メニューは節のスクロール枠に切られないよう rowMenuAnchor で画面に固定して置く。
 // 選んだ行を見える位置へ入れるかの判断は ProjectReveal に置き、ここは見せる要求・ツリーの箱の高さ・利用者の操作を渡してスクロールするだけ(詳細設計 §63.7.2)。
+// 行のボタンと「⋮」のメニューの並びは ProjectService(project-row-ops.ts の純関数)が返すものをそのまま描き、押下を ID で渡す(詳細設計 §63.7.3)。
+// 3D モデルの属性編集…は 3D モデルの一覧の行と同じ配置ダイアログ(sv-place-dialog の edit)をここで開く。
 import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import type { ProjectItemKind } from '../../shared/project-api.ts';
+import type { ProjectItem, ProjectItemKind } from '../../shared/project-api.ts';
 import { type TreeRow, subtree } from '../../shared/project-tree.ts';
 import { I18nService } from '../services/i18n.service.ts';
+import { Model3dSceneService } from '../services/model3d-scene.service.ts';
 import { ProjectService } from '../services/project.service.ts';
+import { type ProjectMenuEntry, type ProjectMenuId, type ProjectRowOp, isRowDblclickIgnored, itemMenuEntries, nodeMenuEntries } from '../services/project-row-ops.ts';
+import { SiteService } from '../services/site.service.ts';
 import { ConfirmRequests } from './confirm-dialog.ts';
+import { type PlaceDialogRequest, PlaceDialog } from './model3d/place-dialog.ts';
 import { ProjectAddDialog } from './project-add-dialog.ts';
+import { PROJECT_ICONS } from './project-icons.ts';
 import { ProjectReveal } from './project-reveal.ts';
 import { type RowMenuAnchor, rowMenuAnchor } from './row-menu.ts';
 
@@ -30,7 +37,7 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
 @Component({
   selector: 'sv-project-explorer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ProjectAddDialog],
+  imports: [ProjectAddDialog, PlaceDialog],
   host: { 'data-testid': 'project-explorer', '(document:pointerdown)': 'menu.set(null)', '(document:keydown.escape)': 'onEscape($event)' },
   template: `
     <div class="panel-head" data-testid="project-head">
@@ -99,7 +106,7 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
                   [attr.aria-expanded]="r.type === 'node' ? r.expanded : null"
                   [class.selected]="projects.selectedRow() === r.id"
                   (click)="projects.select(r.id)"
-                  (dblclick)="onDouble(r)"
+                  (dblclick)="onDouble(r, $event)"
                 >
                   <span class="indent" aria-hidden="true" [style.width.px]="8 + r.depth * 16"></span>
                   @if (r.type === 'node') {
@@ -117,6 +124,17 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
                     @if (projects.isBroken(r.item)) {
                       <span class="tag broken" data-testid="project-broken">{{ i18n.t('project.broken') }}</span>
                     }
+                    <!-- 種類ごとの操作のボタン(機能設計 §63.3.4)。押下とダブルクリックは行へ伝えない -->
+                    @let ops = projects.rowOps(r.item);
+                    @if (ops.length > 0) {
+                      <span class="ops" (click)="$event.stopPropagation()" (dblclick)="$event.stopPropagation()">
+                        @for (o of ops; track o.id) {
+                          <button type="button" class="op" [attr.data-testid]="'project-op-' + o.id" [attr.data-op]="o.id" [class.on]="o.on" [attr.aria-pressed]="o.pressed" [attr.aria-disabled]="!o.enabled || null" [title]="i18n.t(o.labelKey)" [attr.aria-label]="i18n.t(o.labelKey)" (click)="runOp(r.item, o)">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false">@for (d of icons[o.icon]; track $index) {<path [attr.d]="d" />}</svg>
+                          </button>
+                        }
+                      </span>
+                    }
                   }
                   <button type="button" class="more" data-testid="project-row-menu" [title]="i18n.t('project.rowMenu')" [attr.aria-label]="i18n.t('project.rowMenu')" (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation(); toggleMenu($event, { id: r.id, kind: r.type === 'node' ? 'folder' : 'item' })">⋮</button>
                 </li>
@@ -128,24 +146,12 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
     }
     @if (menu(); as m) {
       <div class="menu" role="menu" data-testid="project-menu-list" [style.left.px]="menuAt().x" [style.top.px]="menuAt().y" (pointerdown)="$event.stopPropagation()">
-        @if (m.kind === 'item') {
-          <button type="button" role="menuitem" data-testid="project-cmd-open" (click)="run(m, 'open')">{{ i18n.t('project.cmd.open') }}</button>
-          <button type="button" role="menuitem" data-testid="project-cmd-rename" [disabled]="!isViewpoint(m.id)" (click)="run(m, 'rename')">{{ i18n.t('project.cmd.rename') }}</button>
-        } @else {
-          <button type="button" role="menuitem" data-testid="project-cmd-addFolder" [disabled]="!projects.canAddFolder(m.id)" (click)="run(m, 'addFolder')">{{ i18n.t('project.cmd.addFolder') }}</button>
-          <button type="button" role="menuitem" data-testid="project-cmd-addItems" (click)="run(m, 'addItems')">{{ i18n.t('project.cmd.addItems') }}</button>
-          <button type="button" role="menuitem" data-testid="project-cmd-addView" [disabled]="!canAddView()" (click)="run(m, 'addView')">{{ i18n.t('project.cmd.addView') }}</button>
-          <button type="button" role="menuitem" data-testid="project-cmd-setIntake" (click)="run(m, 'setIntake')">{{ i18n.t('project.cmd.setIntake') }}</button>
-          <button type="button" role="menuitem" data-testid="project-cmd-rename" (click)="run(m, 'rename')">{{ i18n.t('project.cmd.rename') }}</button>
-        }
-        @if (m.kind !== 'project') {
-          <button type="button" role="menuitem" data-testid="project-cmd-up" [disabled]="!projects.canMove(m.id, -1)" (click)="run(m, 'up')">{{ i18n.t('project.cmd.up') }}</button>
-          <button type="button" role="menuitem" data-testid="project-cmd-down" [disabled]="!projects.canMove(m.id, 1)" (click)="run(m, 'down')">{{ i18n.t('project.cmd.down') }}</button>
-        }
-        @if (m.kind === 'item') {
-          <button type="button" role="menuitem" data-testid="project-cmd-unlink" (click)="run(m, 'unlink')">{{ i18n.t('project.cmd.unlink') }}</button>
-        } @else {
-          <button type="button" role="menuitem" data-testid="project-cmd-remove" (click)="run(m, 'remove')">{{ i18n.t('project.cmd.remove') }}</button>
+        <!-- 項目は並び(project-row-ops.ts)を 1 つの @for で描き、先頭に飾りの絵を置く。外す・削除は赤(機能設計 §63.3.2) -->
+        @for (e of menuEntries(); track e.id) {
+          <button type="button" role="menuitem" [attr.data-testid]="'project-cmd-' + e.id" [class.danger]="e.danger" [disabled]="!e.enabled" (click)="run(m, e.id)">
+            <svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false">@for (d of icons[e.icon]; track $index) {<path [attr.d]="d" />}</svg>
+            <span>{{ i18n.t(e.labelKey) }}</span>
+          </button>
         }
       </div>
     }
@@ -165,6 +171,9 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
     }
     @if (addDialog(); as a) {
       <sv-project-add-dialog [nodeId]="a.nodeId" (closed)="addDialog.set(null)" />
+    }
+    @if (attributesRequest(); as r) {
+      <sv-place-dialog [request]="r" (closed)="attributesRequest.set(null)" />
     }
   `,
   styles: `
@@ -195,10 +204,20 @@ type NameDialog = { readonly mode: 'project' | 'folder' | 'rename'; readonly tar
     .kind { flex: 0 1000 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; color: var(--muted); }
     .tag { flex: none; padding: 0 4px; font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 3px; }
     .tag.broken { color: var(--danger, #cf222e); border-color: var(--danger, #cf222e); }
+    /* 行のボタン(22 × 22 px・間隔 2 px。各機能の一覧の行のボタンと同じ絵と色の規則。機能設計 §63.3.4) */
+    .ops { flex: none; display: flex; align-items: center; gap: 2px; }
+    .op { display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border: none; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+    .op svg { width: 15px; height: 15px; pointer-events: none; }
+    .op:hover:not([aria-disabled='true']) { color: var(--accent); background: var(--hover-bg); }
+    .op:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+    .op.on { color: var(--accent); }
+    .op[aria-disabled='true'] { opacity: 0.4; cursor: default; }
     .more { flex: none; width: 20px; height: 20px; padding: 0; color: var(--muted); background: none; border: none; cursor: pointer; }
     .more:hover { color: var(--app-fg); background: var(--hover-bg); }
     .menu { position: fixed; transform: translateX(-100%); z-index: var(--z-menu); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
-    .menu button { display: block; width: 100%; padding: 5px 12px; font-size: 12px; text-align: left; white-space: nowrap; color: var(--app-fg); background: none; border: none; cursor: pointer; }
+    .menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 12px; font-size: 12px; text-align: left; white-space: nowrap; color: var(--app-fg); background: none; border: none; cursor: pointer; }
+    .menu button.danger { color: var(--danger, #cf222e); }
+    .menu-icon { flex: none; width: 16px; height: 16px; }
     .menu button:hover:not(:disabled) { background: var(--hover-bg); }
     .menu button:disabled { opacity: 0.5; cursor: default; }
     .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
@@ -210,6 +229,11 @@ export class ProjectExplorer {
   protected readonly projects = inject(ProjectService);
   readonly #confirm = inject(ConfirmRequests);
   protected readonly glyphs = PROJECT_KIND_GLYPHS;
+  protected readonly icons = PROJECT_ICONS;
+  readonly #scene = inject(Model3dSceneService);
+  readonly #site = inject(SiteService);
+  /** 3D モデルの属性編集…で開く配置ダイアログ(3D モデルの一覧の行の属性編集と同じ要求)。 */
+  protected readonly attributesRequest = signal<PlaceDialogRequest | null>(null);
   protected readonly menu = signal<MenuTarget | null>(null);
   protected readonly menuAt = signal<RowMenuAnchor>({ x: 0, y: 0 });
   protected readonly nameDialog = signal<NameDialog | null>(null);
@@ -221,6 +245,17 @@ export class ProjectExplorer {
   protected readonly addDialog = signal<{ readonly nodeId: string } | null>(null);
   /** 今の視点を足せる(サイトの文書を読み終えている。パノラマの表示でも足せる。機能設計 §63.3.2)。 */
   protected readonly canAddView = computed(() => this.projects.state() === 'ready');
+  /** 開いている「⋮」のメニューの並び(機能設計 §63.3.2)。 */
+  protected readonly menuEntries = computed<readonly ProjectMenuEntry[]>(() => {
+    const m = this.menu();
+    if (m === null) return [];
+    if (m.kind === 'item') {
+      const item = this.projects.doc()?.items.find((i) => i.id === m.id);
+      if (item === undefined) return [];
+      return itemMenuEntries(this.projects.menuHead(item), { rename: item.kind === 'viewpoint', up: this.projects.canMove(m.id, -1), down: this.projects.canMove(m.id, 1) });
+    }
+    return nodeMenuEntries(m.kind, { addFolder: this.projects.canAddFolder(m.id), addView: this.canAddView(), up: this.projects.canMove(m.id, -1), down: this.projects.canMove(m.id, 1) });
+  });
   readonly #injector = inject(Injector);
   /** ツリーの箱(スクロールする要素)。行が 1 つ以上ある間だけ在る。 */
   private readonly rowsBox = viewChild<ElementRef<HTMLElement>>('rowsBox');
@@ -280,11 +315,22 @@ export class ProjectExplorer {
     if (this.projects.picking() && !isTextEntry(e?.target ?? null)) this.projects.setPicking(false);
   }
 
-  protected isViewpoint(id: string): boolean {
-    return this.projects.doc()?.items.find((i) => i.id === id)?.kind === 'viewpoint';
+  /** 行のボタンの押下(押せないボタンは捨てる)。 */
+  protected runOp(item: ProjectItem, o: ProjectRowOp): void {
+    if (o.enabled) this.projects.runOp(item, o.id);
   }
 
-  protected onDouble(r: TreeRow): void {
+  /** 3D モデルの属性編集…: 3D モデルの一覧の行の属性編集と同じ要求でダイアログを開く(右パネルは替えない)。 */
+  #openAttributes(item: ProjectItem): void {
+    if (item.kind !== 'model3d' || this.projects.menuHead(item)?.enabled !== true) return;
+    const row = this.#scene.row(item.ref);
+    const handle = this.#site.openContext?.handle;
+    if (row !== null && handle !== undefined) this.attributesRequest.set({ type: 'edit', row, handle });
+  }
+
+  protected onDouble(r: TreeRow, e?: Event): void {
+    // 行のボタンと「⋮」の上のダブルクリックは行に数えない(機能設計 §63.3.3)。
+    if (isRowDblclickIgnored(e?.target ?? null)) return;
     if (r.type === 'node') this.projects.toggle(r.id);
     else void this.projects.open(r.id);
   }
@@ -314,9 +360,16 @@ export class ProjectExplorer {
     this.addDialog.set({ nodeId });
   }
 
-  protected async run(m: MenuTarget, cmd: string): Promise<void> {
+  protected async run(m: MenuTarget, cmd: ProjectMenuId): Promise<void> {
     this.menu.set(null);
+    const item = m.kind === 'item' ? this.projects.doc()?.items.find((i) => i.id === m.id) : undefined;
     switch (cmd) {
+      case 'attributes':
+        if (item !== undefined) this.#openAttributes(item);
+        return;
+      case 'edit':
+        if (item !== undefined) this.projects.runOp(item, 'edit');
+        return;
       case 'open':
         await this.projects.open(m.id);
         return;

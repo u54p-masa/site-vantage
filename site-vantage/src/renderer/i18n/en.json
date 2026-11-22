@@ -2836,7 +2836,13 @@
       "down": "Move down",
       "remove": "Delete",
       "open": "Open",
-      "unlink": "Remove from tree"
+      "unlink": "Remove from tree",
+      "attributes": "Edit attributes…"
+    },
+    "op": {
+      "show": "Show",
+      "jump": "Jump",
+      "restore": "Restore"
     },
     "kind": {
       "poi": "POI",
