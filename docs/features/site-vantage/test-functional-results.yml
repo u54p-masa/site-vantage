@@ -9,12 +9,12 @@ meta:
   updated: '2026-11-08'
   last_run:
     date: '2026-11-22'
-    by: "dev-task の担当(Claude Opus 5.5)"
-    task: "../../tasks/done/20261115-site-vantage-hide-volume-small-fixes.md"
-    environment: "床と同じ高さの縞と底辺・0 件の埋め込みの位置の 3 件(新設 FT-4945〜FT-4947)と、縞と枠線の描き方に関わる FT-4430〜FT-4436・FT-4400〜FT-4406(FT-4404 は obsolete)、E2E の補助 judgeHW の直しで FT-4505・FT-4424・FT-4443。別の worktree で node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test(e2e/hide-volume-3.spec.ts・hide-volume.spec.ts・project-explorer.spec.ts・hide-volume-2.spec.ts・hide-volume-4.spec.ts を -g で絞る)。偽 IVION のみ"
-    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は画素の数と矩形)"
-    summary: {pass: 18, fail: 1, blocked: 0}   # FT-4402 は保存した版 2 の局所の頂点をサイト座標と比べる spec の誤り(製品は直していない)。FT-4945 はホバーのマゼンタと宿の描画待ちを spec で直した後に pass
-    not_executed: "対象外: 今回の 19 件以外のすべて(全件の回帰は行わない方針。結果は各エントリの日付を参照)。距離ごと(2 m・6 m・7 m・9 m)の測定とパノラマの表示での測定は偽の部屋とパノラマの奥行きのデータでは再現しないので行っていない。"
+    by: "機能試験実行者(Claude Opus 5.5)"
+    task: "../../tasks/done/20261115-site-vantage-project-explorer-show-hide-all.md"
+    environment: "プロジェクトエクスプローラーのすべて表示 / すべて非表示と POI のピンの 3 件(新設 FT-4955〜FT-4957)と、「⋮」の並びを変えたので確かめに流した e2e/project-explorer-row-actions.spec.ts(FT-4925〜FT-4927)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/project-explorer-show-hide-all.spec.ts、続けて e2e/project-explorer-row-actions.spec.ts(worktree、ローカルの Electron + 偽 IVION の Alpha 現場・Measure 棟)"
+    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は DOM の属性と口 model3d・measure・poiMarkers・hide-volume のセッション)"
+    summary: {pass: 6, fail: 0, blocked: 0}   # FT-4955〜FT-4957 と FT-4925〜FT-4927 がすべて 1 回目で pass
+    not_executed: "対象外: 今回の 6 件以外のすべて(全件の回帰は行わない方針。結果は各エントリの日付を参照)。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -554,12 +554,15 @@ results:
   FT-4938: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。Backspace で 2 点に戻り、C の後の始点 A のクリックで 3 点の areaFree・area 40。"}
   FT-4939: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。長方形(横) A・B・E で仮の破線が出て area 40・width 10・depth 4。円形(横) A・B は radius 10・area 100π、円形(縦) A・E は radius √66。"}
   FT-4940: {status: pass, date: '2026-11-22', note: "e2e/measure-ivion-tools.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。保存ファイルの kind を distance・height・area に書き換えて起こし直すと polyline・orthogonal・areaFree で、名前と値は同じ。"}
-  FT-4925: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Alpha 現場)。並び visible・lock・jump、目の aria-pressed の切り替えと口 M の visible、ロックの切り替えと一覧の aria-label、ジャンプで選択、メニューの絵と外すの赤、属性編集のダイアログ"}
-  FT-4926: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Alpha 現場)。計測の目と measure-visible が連動、ジャンプで選ばない、プロジェクトのメニューの絵と削除の赤、ビュープリセットの編集で右パネルに編集パネル(data-kind edit)"}
-  FT-4927: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Measure 棟)。除去・形状が一覧と連動、「⋮」の編集でスペースクリアの区画と edit のセッション、直している間は aria-disabled。1 回目は spec が aria-disabled のボタンを click で押して時間切れ(spec を dispatchEvent に直して流し直し)"}
+  FT-4925: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Alpha 現場)。並び visible・lock・jump、目の aria-pressed の切り替えと口 M の visible、ロックの切り替えと一覧の aria-label、ジャンプで選択、メニューの絵と外すの赤、属性編集のダイアログ。20261115-site-vantage-project-explorer-show-hide-all の回でも確かめに流して pass(メニューの並びに項目を足したため)"}
+  FT-4926: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Alpha 現場)。計測の目と measure-visible が連動、ジャンプで選ばない、プロジェクトのメニューの絵と削除の赤、ビュープリセットの編集で右パネルに編集パネル(data-kind edit)。20261115-site-vantage-project-explorer-show-hide-all の回でも確かめに流して pass(メニューの並びに項目を足したため)"}
+  FT-4927: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-row-actions.spec.ts で pass(Measure 棟)。除去・形状が一覧と連動、「⋮」の編集でスペースクリアの区画と edit のセッション、直している間は aria-disabled。1 回目は spec が aria-disabled のボタンを click で押して時間切れ(spec を dispatchEvent に直して流し直し)。20261115-site-vantage-project-explorer-show-hide-all の回でも確かめに流して pass(メニューの並びに項目を足したため)"}
   FT-4915: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass(ドールハウス棟・鳥瞰)。緑の壁の q (50, 63.85, 1.65) を右クリックの「スペースクリアを追加」で origin が q・向き [90, 0, 90]・局所 B・mode shape、boxCenter (50.5, 63.85, 1.65)(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   FT-4916: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass(ドールハウス棟)。赤の壁の q1 (62, 63.85, 1.65) を「追加」の後に左クリックで向き [90, 0, −90]・boxCenter (61.5, 63.85, 1.65)。床 (55.9, 63.9, 0) は向き [0, 0, 0]・boxCenter が q2 + (0, 0, 0.5)(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   FT-4917: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-placement.spec.ts で pass。置く前・置いた後の hide-volume-guide が機能設計 §62.4.2 の 2 文と一致(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   FT-4945: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-3.spec.ts で pass(20261115-site-vantage-hide-volume-small-fixes の回。ローカルの devcontainer・偽 IVION・SwiftShader)。床にじかに(除去 切)黄・水色: 上から 2,093・412、鳥瞰 1,646・299。0.1 m 浮かせると 2,151・334、1,654・133。直す前は鳥瞰の黄 36。"}
   FT-4946: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-3.spec.ts で pass(20261115-site-vantage-hide-volume-small-fixes の回。ローカルの devcontainer・偽 IVION・SwiftShader)。鳥瞰で 5 cm 下の内側の黄 19(直す前 0)、0.1 m 上で 1,654(1.1%)。"}
   FT-4947: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-3.spec.ts で pass(20261115-site-vantage-hide-volume-small-fixes の回。ローカルの devcontainer・偽 IVION・SwiftShader)。空・該当なしとも埋め込みの下端 1,000 px = 区画の下端、上へ 80 px・60 px 動かすと上端だけが 675 → 595・595 → 535。直す前は下端 464 px で上端が動かなかった。"}
+  FT-4955: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-show-hide-all.spec.ts で pass(Alpha 現場)。すべて非表示で 3D モデル・計測・POI 502 のピンが隠れ、すべて表示で戻り、知らせは終わると消え、行は選ばれない"}
+  FT-4956: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-show-hide-all.spec.ts で pass(Alpha 現場)。POI の行の目で 502 だけが隠れて 501 は残り、行は選ばれない。隠したまま外すとピンが戻る"}
+  FT-4957: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-show-hide-all.spec.ts で pass(Measure 棟)。フォルダの「⋮」の並び(showAll・hideAll が down と remove のあいだ、絵あり、赤は remove だけ)と、除去の入切がスペースクリアの一覧と連動、形状の表示は変わらない"}
