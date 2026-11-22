@@ -6,9 +6,9 @@
 
 | ファイル | § | サイズ | 要約 |
 |---|---|---|---|
-| [README.md](README.md) | (全体) | 20.4KB | feature: site-vantage |
+| [README.md](README.md) | (全体) | 21.7KB | feature: site-vantage |
 | | 1. ドキュメント (L12) | 0.7KB | V字 | ドキュメント | |
-| | 2. 関連タスク (L26) | 19.3KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
+| | 2. 関連タスク (L26) | 20.6KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
 | [detailed-design/ai-label-provider.md](detailed-design/ai-label-provider.md) | (全体) | 11.9KB | 上位は機能設計 §14.16(functional-design/ai-label-provider… |
 | | 　15.17. 推論の口 (L3) | 11.6KB |  |
 | [detailed-design/ai-label-run.md](detailed-design/ai-label-run.md) | (全体) | 49.7KB | 一覧: GET {instance}/api/site/{siteId}/images を認証付きで… |
@@ -280,21 +280,22 @@
 | | 　41.4. `<sv-floor-map>` に足すもの (L52) | 1.6KB | #floorPois = computed(() = floorPois(poi.shownPois… |
 | | 　41.5. 単体試験の方針 (L62) | 0.4KB | map-poi.ts の 3 つの関数(階の絞り込み・画面の外・重なりの順・描く順・当たりの重なり)… |
 | | 　41.6. 対応関係 (L67) | 0.4KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
-| [detailed-design/measure.md](detailed-design/measure.md) | (全体) | 32.8KB | 上位は機能設計 §12。ピックの移植元は BE src/renderer/view/point-pi… |
+| [detailed-design/measure.md](detailed-design/measure.md) | (全体) | 40.8KB | 上位は機能設計 §12。ピックの移植元は BE src/renderer/view/point-pi… |
 | | 13. 点をピックして測る計測 (L3) | 0.4KB |  |
-| | 　13.1. ファイル構成 (L7) | 3.5KB | ファイル | 責務 | |
-| | 　13.2. 計測のデータ (L36) | 1.4KB | 項目 | 内容 | |
-| | 　13.3. 保存 (L50) | 2.2KB | 置き場は userData/measurements/<instanceId/<siteId.jso… |
-| | 　13.4. I/F (L68) | 1.1KB | すべて ipcRenderer.invoke で、戻りは §3.3 の Result。サイトは si… |
-| | 　13.5. ピック (L82) | 4.0KB | Pickable は pick(query) だけを持ち、当たりが無ければ null を返す。Pic… |
-| | 　13.6. 値の計算 (L114) | 1.2KB | measure-math.ts の measureValues(measurement) が、種類ご… |
-| | 　13.7. 断面 (L122) | 2.3KB | SectionScan は帯(機能設計 §12.9)の中の点を、始めに取った drawnNodes … |
-| | 　13.8. 描き方 (L142) | 1.9KB | 線と点の印は canvas の上に重ねた 1 枚の SVG に、ラベルは同じ層の HTML の要素に… |
-| | 　13.9. 操作 (L155) | 8.8KB | 状態と遷移の正は機能設計 §12.7。measure-tool.ts の step(state, e… |
-| | 　13.10. 状態と流れ (L196) | 3.6KB | MeasureService は SiteService の handle が変わった時だけ mea… |
-| | 　13.11. 定数 (L210) | 0.5KB | 置き場は pick.ts(ピック)・measure-tool.ts(操作)・measure-sect… |
-| | 　13.12. 対応関係 (L223) | 0.9KB | 単体試験のケースは単体試験仕様のパーツ test-unit/measure.yml・test-uni… |
-| | 　13.13. 既知の制約 (L238) | 0.5KB | 丸め: toFixed は倍精度の値を丸めるので、桁のちょうど半分に見える値は切り上げにも切り捨てに… |
+| | 　13.1. ファイル構成 (L7) | 4.0KB | ファイル | 責務 | |
+| | 　13.2. 計測のデータ (L40) | 1.4KB | 項目 | 内容 | |
+| | 　13.3. 保存 (L54) | 2.2KB | 置き場は userData/measurements/<instanceId/<siteId.jso… |
+| | 　13.4. I/F (L72) | 1.1KB | すべて ipcRenderer.invoke で、戻りは §3.3 の Result。サイトは si… |
+| | 　13.5. ピック (L86) | 4.0KB | Pickable は pick(query) だけを持ち、当たりが無ければ null を返す。Pic… |
+| | 　13.6. 値の計算 (L118) | 1.2KB | measure-math.ts の measureValues(measurement) が、種類ご… |
+| | 　13.7. 断面 (L126) | 2.3KB | SectionScan は帯(機能設計 §12.9)の中の点を、始めに取った drawnNodes … |
+| | 　13.8. 描き方 (L146) | 1.9KB | 線と点の印は canvas の上に重ねた 1 枚の SVG に、ラベルは同じ層の HTML の要素に… |
+| | 　13.9. 操作 (L159) | 8.8KB | 状態と遷移の正は機能設計 §12.7。measure-tool.ts の step(state, e… |
+| | 　13.10. 状態と流れ (L200) | 3.6KB | MeasureService は SiteService の handle が変わった時だけ mea… |
+| | 　13.11. 定数 (L214) | 0.5KB | 置き場は pick.ts(ピック)・measure-tool.ts(操作)・measure-sect… |
+| | 　13.12. 対応関係 (L227) | 1.0KB | 単体試験のケースは単体試験仕様のパーツ test-unit/measure.yml・test-uni… |
+| | 　13.13. 既知の制約 (L243) | 0.5KB | 丸め: toFixed は倍精度の値を丸めるので、桁のちょうど半分に見える値は切り上げにも切り捨てに… |
+| | 　13.14. 書き出し (L249) | 7.3KB | 上位は機能設計 §12.14。中身はレンダラの純関数で作り、メインは保存の画面・3D 表示の写し・P… |
 | [detailed-design/mesh-infer.md](detailed-design/mesh-infer.md) | (全体) | 44.4KB | 値の正は機能設計 §16.5(仮置きの値)。ここには段の分け方、関数の入出力と前提、誤りの返し方を書… |
 | | 　17.7. 推論の部品の側 (L3) | 25.8KB |  |
 | | 　17.8. 合成の部屋と数え方 (L152) | 6.7KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
@@ -352,9 +353,10 @@
 | | 　65.3. データ(占有の索引) (L5) | 6.9KB | 索引の座標 I: 原点 o = クロップの箱の中心(サイト座標)、軸はサイトの軸のまま(重力がサイト… |
 | | 　65.4. 索引の構築 (L32) | 9.1KB | 読み方: 表示の写し(retained)は使わず、共有の予算も持たない(§61.5 と同じ)。可視性… |
 | | 　65.5. キャッシュ(`index-cache.ts`・`physics-index-store.ts`) (L62) | 9.6KB | renderer が組む鍵 PhysicsIndexKey: 形式の版 PHYSICS_INDEX_… |
-| [detailed-design/model-physics-ui.md](detailed-design/model-physics-ui.md) | (全体) | 8.4KB | §65 の区画と処理の流れの部分。全体は detailed-design/model-physics… |
-| | 　65.14. 区画(`model-physics-panel.ts`) (L5) | 4.5KB | 部品 sv-model-physics-panel。入力は無く、ModelPhysicsServic… |
-| | 　65.15. 処理の流れ (L16) | 3.4KB | 置く: 3D 表示のメニューの「3D モデルを追加」「3D モデルライブラリから追加」と、ライブラリ… |
+| [detailed-design/model-physics-ui.md](detailed-design/model-physics-ui.md) | (全体) | 11.3KB | §65 の区画と処理の流れ、判定の表示の残り方と色の部分。全体は detailed-design/m… |
+| | 　65.14. 区画(`model-physics-panel.ts`) (L5) | 6.0KB | 部品 sv-model-physics-panel。入力は無く、ModelPhysicsServic… |
+| | 　65.15. 処理の流れ (L19) | 3.4KB | 置く: 3D 表示のメニューの「3D モデルを追加」「3D モデルライブラリから追加」と、ライブラリ… |
+| | 　65.24. 判定の表示の残り方と色 (L51) | 1.4KB | dragMove(model-physics.service.ts): sweepMove の戻りが… |
 | [detailed-design/model-physics.md](detailed-design/model-physics.md) | (全体) | 49.9KB | 機能設計は functional-design.md §65(functional-design/m… |
 | | 65. 3D モデルの簡易物理 (L3) | 0.8KB |  |
 | | 　65.1. ファイル構成 (L7) | 4.9KB | 置き場 src/renderer/physics/ を新しく起こす。three を知るのは mode… |
@@ -890,21 +892,22 @@
 | | 　41.3. 描き方 (L31) | 1.6KB | 描く順(§20.5.3 に足す): 地 → 地図 → パノラマの印 → POI の印 → 選んだ P… |
 | | 　41.4. 操作と当たり (L40) | 1.1KB | 当たり: 描いた POI の四角(32 px)の中。重なれば上に描いたもの。POI の当たりをパノラ… |
 | | 　41.5. 試験の口 (L48) | 0.3KB | 口 F(floorMap())の drawn に、描いた POI の印の列 pois(ID・画面の中… |
-| [functional-design/measure.md](functional-design/measure.md) | (全体) | 25.0KB | 3D 表示の点をクリックで拾い、IVION と Potree にある種類の計測を行う機能。要件は R… |
+| [functional-design/measure.md](functional-design/measure.md) | (全体) | 31.5KB | 3D 表示の点をクリックで拾い、IVION と Potree にある種類の計測を行う機能。要件は R… |
 | | 12. 計測 (L3) | 0.4KB |  |
 | | 　12.1. 方式の選択 (L7) | 2.7KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　12.2. UI イメージ (L20) | 0.6KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
-| | 　12.3. 構成要素 (L32) | 0.8KB | すべてレンダラに置き、保存だけをメインが持つ。 |
-| | 　12.4. 右パネルの計測の節 (L46) | 1.8KB | 右パネルに区画「計測」を置く(右ツールバーの計測で開く)。サイトを開いていない間は節の中に案内を出し… |
-| | 　12.5. 種類と値 (L63) | 3.0KB | 点は置いた順に p1, p2, …、座標はサイト座標 (x, y, z)(m)とする。北はサイト座標… |
-| | 　12.6. 点を拾う (L97) | 2.3KB | カーソルの位置から点を 1 つ拾う。点を置くとき、ドラッグで動かすとき、カーソルを動かして候補を示す… |
-| | 　12.7. 操作 (L108) | 3.9KB | 道具の状態は次のとおりとする。 |
-| | 　12.8. 3D の表示 (L150) | 2.2KB | 描く順: 点群の後に、線・点の印・ラベルの順で、深度で隠さずに描く。線と点の印の位置は点群と同じくカ… |
-| | 　12.9. 断面の図 (L160) | 2.7KB | 断面は、2 点 A・B を結ぶ線に沿った幅 w の帯の中の点の高さを、線上の位置に対して描く図である… |
-| | 　12.10. 保存と一覧 (L175) | 2.4KB | 置き場: メインが計測のファイルを userData の下に持ち、インスタンス ID とサイト ID… |
-| | 　12.11. 失敗時の振る舞い (L209) | 0.7KB | 失敗 | 振る舞い | |
-| | 　12.12. 対応関係 (L220) | 0.4KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
-| | 　12.13. 既知の制約 (L233) | 0.5KB | 拾える位置: 点そのものを拾い、点の間を補わない。点の間隔が粗い遠くでは、近づいて LOD が細かく… |
+| | 　12.3. 構成要素 (L32) | 1.0KB | すべてレンダラに置き、保存だけをメインが持つ。 |
+| | 　12.4. 右パネルの計測の節 (L47) | 2.1KB | 右パネルに区画「計測」を置く(右ツールバーの計測で開く)。サイトを開いていない間は節の中に案内を出し… |
+| | 　12.5. 種類と値 (L65) | 3.0KB | 点は置いた順に p1, p2, …、座標はサイト座標 (x, y, z)(m)とする。北はサイト座標… |
+| | 　12.6. 点を拾う (L99) | 2.3KB | カーソルの位置から点を 1 つ拾う。点を置くとき、ドラッグで動かすとき、カーソルを動かして候補を示す… |
+| | 　12.7. 操作 (L110) | 3.9KB | 道具の状態は次のとおりとする。 |
+| | 　12.8. 3D の表示 (L152) | 2.2KB | 描く順: 点群の後に、線・点の印・ラベルの順で、深度で隠さずに描く。線と点の印の位置は点群と同じくカ… |
+| | 　12.9. 断面の図 (L162) | 2.7KB | 断面は、2 点 A・B を結ぶ線に沿った幅 w の帯の中の点の高さを、線上の位置に対して描く図である… |
+| | 　12.10. 保存と一覧 (L177) | 2.4KB | 置き場: メインが計測のファイルを userData の下に持ち、インスタンス ID とサイト ID… |
+| | 　12.11. 失敗時の振る舞い (L211) | 0.7KB | 失敗 | 振る舞い | |
+| | 　12.12. 対応関係 (L222) | 0.5KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
+| | 　12.13. 既知の制約 (L236) | 0.9KB | 拾える位置: 点そのものを拾い、点の間を補わない。点の間隔が粗い遠くでは、近づいて LOD が細かく… |
+| | 　12.14. 書き出し (L245) | 5.6KB | 対象: 今のサイトの計測のうち、表示を入れているもの(§12.4 の表示の入切)を一覧の順で書き出す… |
 | [functional-design/mesh-run.md](functional-design/mesh-run.md) | (全体) | 35.6KB | §1.3 の表に次を加える。受け口の検証は §1.3 に従う。結果の対象は選択中のインスタンスと、取… |
 | | 　16.7. IPC の口 (L3) | 4.0KB |  |
 | | 　16.8. 画面 (L30) | 12.1KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
@@ -951,21 +954,21 @@
 | | 　61.10. 他の機能との関係 (L176) | 0.6KB | 3D モデル(§13): 判定はモデルの記録も保存先も変えない。操作モード「干渉チェック」はロックを… |
 | | 　61.11. 対応関係 (L183) | 1.9KB | 要件 | 機能設計 | |
 | | 　61.12. 既知の制約 (L215) | 0.9KB | 簡易は箱の判定なので、モデルの形が箱を満たさない所の点も干渉として数える(§6.61)。高精度は表面… |
-| [functional-design/model-physics.md](functional-design/model-physics.md) | (全体) | 50.5KB | 要件 §3.65(REQ-1024〜REQ-1032)を実現する。詳細設計は detailed-de… |
+| [functional-design/model-physics.md](functional-design/model-physics.md) | (全体) | 52.5KB | 要件 §3.65(REQ-1024〜REQ-1032)を実現する。詳細設計は detailed-de… |
 | | 65. 3D モデルの簡易物理 (L3) | 0.6KB |  |
 | | 　65.1. 方式の選択 (L7) | 3.1KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　65.2. 構成 (L19) | 1.7KB | !簡易物理の構成要素と、3D モデル・クロップ・点群の読み出しとの関係 |
 | | 　65.3. UI イメージ (L35) | 0.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。 |
-| | 　65.4. 区画の「簡易物理」の節 (L43) | 3.1KB | 「3D モデル」の区画の最下部(一覧・操作パネル・干渉チェックの枠の下)に「簡易物理」の節を置く。サ… |
-| | 　65.5. 占有の索引 (L69) | 6.1KB | 索引の範囲は、クロップの箱(§9.4)の各面を外へ一定の幅(内部の値。クリアランスの上限 20 cm… |
-| | 　65.6. 落として置く (L144) | 9.2KB | 簡易物理を入れて索引があるとき、次の場面でモデルの位置を落とした位置に決める。落とした位置はそのモデ… |
-| | 　65.7. ドラッグで止まる・滑る (L220) | 12.1KB | 置こうとする位置・姿勢のモデルについて、次の 2 段で当たりを見る。 |
-| | 　65.8. 表示 (L279) | 1.2KB | 3D モデルの層(§13.18)に、モデルの補助の表示として足す。拾う源と選択の対象には入れない(§… |
-| | 　65.9. 設定と保存 (L293) | 4.3KB | 設定のファイル(§3.3)に次を足す。ボクセルの大きさ v と索引の方式は、クロップの箱(§9.7)… |
-| | 　65.10. 失敗と中止 (L327) | 1.4KB | 理由 | 文言 | 振る舞い | |
-| | 　65.11. 他の機能との関係 (L340) | 1.1KB | 3D モデル(§13): 落とした位置・止まった位置は未保存の変形になり、記録の形と保存先は変えない… |
-| | 　65.12. 対応関係 (L349) | 1.0KB | 機能試験のケースは試験仕様のパーツ test-functional/model-physics.ym… |
-| | 　65.13. 既知の制約と後の拡張 (L365) | 4.7KB | 飲み込み: 当たりは表面までの距離で見るので、モデルが点群の塊を内側に丸ごと飲み込んだ状態は当たりに… |
+| | 　65.4. 区画の「簡易物理」の節 (L43) | 4.4KB | 「3D モデル」の区画の最下部(一覧・操作パネル・干渉チェックの枠の下)に「簡易物理」の節を置く。サ… |
+| | 　65.5. 占有の索引 (L72) | 6.1KB | 索引の範囲は、クロップの箱(§9.4)の各面を外へ一定の幅(内部の値。クリアランスの上限 20 cm… |
+| | 　65.6. 落として置く (L147) | 9.2KB | 簡易物理を入れて索引があるとき、次の場面でモデルの位置を落とした位置に決める。落とした位置はそのモデ… |
+| | 　65.7. ドラッグで止まる・滑る (L223) | 12.1KB | 置こうとする位置・姿勢のモデルについて、次の 2 段で当たりを見る。 |
+| | 　65.8. 表示 (L282) | 1.8KB | 3D モデルの層(§13.18)に、モデルの補助の表示として足す。拾う源と選択の対象には入れない(§… |
+| | 　65.9. 設定と保存 (L297) | 4.4KB | 設定のファイル(§3.3)に次を足す。ボクセルの大きさ v と索引の方式は、クロップの箱(§9.7)… |
+| | 　65.10. 失敗と中止 (L331) | 1.4KB | 理由 | 文言 | 振る舞い | |
+| | 　65.11. 他の機能との関係 (L344) | 1.1KB | 3D モデル(§13): 落とした位置・止まった位置は未保存の変形になり、記録の形と保存先は変えない… |
+| | 　65.12. 対応関係 (L353) | 1.0KB | 機能試験のケースは試験仕様のパーツ test-functional/model-physics.ym… |
+| | 　65.13. 既知の制約と後の拡張 (L369) | 4.7KB | 飲み込み: 当たりは表面までの距離で見るので、モデルが点群の塊を内側に丸ごと飲み込んだ状態は当たりに… |
 | [functional-design/model3d-2.md](functional-design/model3d-2.md) | (全体) | 31.5KB | 図は見え方を示すものであり、要素と条件の正は各節の本文と §13.27 の差分表とする。 |
 | | 　13.8. UI イメージ (L3) | 2.2KB |  |
 | | 　13.9. 右パネルのタブ (L33) | 1.2KB | 右パネルのタブは右ツールバー(§21)に置き換えた(2026-11-04)。 以下は置き換える前の記… |
@@ -1404,15 +1407,15 @@
 | | 　4.21. 右パネルの右ツールバーの非機能要件 (L66) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
 | | 　5.21. 右パネルの右ツールバーの受入基準 (L71) | 2.3KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.21. 右パネルの右ツールバーの制約・前提 (L86) | 1.1KB | 区画の中身(各節の部品)は変えない。これまで「表示」のタブで縦に並べていた節を 1 つずつ区画に分け… |
-| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 48.9KB | REQ-23 読んだデータをキャッシュから使う |
+| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 49.8KB | REQ-23 読んだデータをキャッシュから使う |
 | | 3. 機能要件(続き) (L3) | 0.0KB |  |
 | | 　3.7. キャッシュ (L5) | 5.0KB |  |
 | | 　3.8. オフライン (L53) | 2.7KB | REQ-29 オフラインでキャッシュから開く |
 | | 　3.9. クロップ表示 (L82) | 16.6KB | REQ-50 クロップを入れる・切る |
 | | 　3.10. 体積の計測 (L206) | 8.2KB | REQ-60 体積の計測を始める |
 | | 　3.11. ドールハウス表示・オービット・階の切り取り (L293) | 6.7KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない(透明にする)表示とする。壁を外から見る… |
-| | 　3.12. 計測 (L341) | 4.7KB | REQ-80 計測の種類を選んで測る |
-| | 　3.13. POI (L402) | 4.6KB | REQ-40 POI を読み込む |
+| | 　3.12. 計測 (L341) | 5.6KB | REQ-80 計測の種類を選んで測る |
+| | 　3.13. POI (L410) | 4.6KB | REQ-40 POI を読み込む |
 | [requirements/s05.md](requirements/s05.md) | (全体) | 37.6KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
 | | 5. 受入基準 (L3) | 37.4KB |  |
 | [requirements/top-bar.md](requirements/top-bar.md) | (全体) | 5.4KB | 利用者は、トップバーで IVION にログインしている自分の名前を読め、名前を押して開くユーザーメニ… |
@@ -1425,7 +1428,7 @@
 | | 　4.60. ビューの固定の非機能要件 (L67) | 0.3KB | 鍵の操作は、次の描画で視点が替わること。 |
 | | 　5.60. ビューの固定の受入基準 (L72) | 3.0KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.60. ビューの固定の制約・前提 (L87) | 0.6KB | 固定はプライマリと副ペイン(§3.58 の REQ-959)の 3D 表示のカメラに、ペインごとに効… |
-| [requirements.md](requirements.md) | (全体) | 40.8KB | feature: site-vantage |
+| [requirements.md](requirements.md) | (全体) | 41.0KB | feature: site-vantage |
 | | 本文の分割(目次) (L13) | 5.5KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
 | | 1. 目的・背景 (L69) | 0.7KB | SiteVantage は、IVION の点群・パノラマ・POI をデータソースにして、ローカル P… |
 | | 2. スコープ (L76) | 0.0KB |  |
@@ -1448,9 +1451,9 @@
 | | 　6.1. 外部依存 (L362) | 0.6KB | IVION の REST API、IVION が使う HTTP 通信、Point Streaming… |
 | | 　6.2. 実装の前提 (L369) | 1.6KB | 置き場はリポジトリ直下の site-vantage/、構成は Electron + Angular … |
 | | 　6.3. 既知の制約 (L382) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
-| | 　6.4. 本書で補った値 (L390) | 3.7KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
-| [test-functional.md](test-functional.md) | (全体) | 89.6KB | feature: site-vantage |
-| | 1. テストケース (L11) | 7.9KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
+| | 　6.4. 本書で補った値 (L390) | 3.9KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
+| [test-functional.md](test-functional.md) | (全体) | 90.1KB | feature: site-vantage |
+| | 1. テストケース (L11) | 8.0KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
 | | 2. 前提環境 (L63) | 0.0KB |  |
 | | 　2.1. 起動(手順 L) (L65) | 2.5KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
 | | 　2.2. 画面の読み方と共通の判定 (L78) | 1.7KB | 領域・行・ボタンは data-testid(site-vantage/src/renderer/ap… |
@@ -1470,7 +1473,7 @@
 | | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L282) | 0.8KB | 見本は site-vantage/e2e/poi-tree.spec.ts(FT-2003 は e2… |
 | | 　2.17. 左パネルの選択と開くの読み替え(2026-11-06) (L290) | 1.0KB | 見本は site-vantage/e2e/left-select.spec.ts(FT-3800〜F… |
 | | 　2.18. 言語とテーマの切り替えの読み替え(2026-11-06) (L297) | 0.9KB | 見本は site-vantage/e2e/top-bar.spec.ts(FT-4000〜FT-40… |
-| | 　2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799・FT-4840〜FT-4843) (L304) | 5.8KB | ケースは test-functional/model-physics-ops.yml・model-p… |
+| | 　2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799・FT-4840〜FT-4843・FT-4885・FT-4886) (L304) | 6.2KB | ケースは test-functional/model-physics-ops.yml・model-p… |
 | | 　2.20. スペースクリアの試験(FT-4400〜FT-4449・FT-4820〜FT-4839・FT-4844〜FT-4852) (L323) | 16.5KB | ケースは test-functional/hide-volume.yml(効き目・入切・保存・枠線)… |
 | | 3. 方針 (L370) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
 | | 4. 最新の実施状況 (L381) | 3.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
@@ -1529,14 +1532,15 @@
 | [test-functional/left-toolbar.yml](test-functional/left-toolbar.yml) | 定義 | 5 | FT-1800 〜 FT-1804 |
 | [test-functional/map-fast.yml](test-functional/map-fast.yml) | 定義 | 2 | FT-2400 〜 FT-2401 |
 | [test-functional/map-poi.yml](test-functional/map-poi.yml) | 定義 | 4 | FT-2700 〜 FT-2703 |
+| [test-functional/measure-export.yml](test-functional/measure-export.yml) | 定義 | 4 | FT-4855 〜 FT-4858 |
 | [test-functional/mesh-tiled.yml](test-functional/mesh-tiled.yml) | 定義 | 18 | FT-1300 〜 FT-1345 |
 | [test-functional/mesh.yml](test-functional/mesh.yml) | 定義 | 21 | FT-1100 〜 FT-1145 |
 | [test-functional/model-collision.yml](test-functional/model-collision.yml) | 定義 | 3 | FT-4300 〜 FT-4302 |
 | [test-functional/model-physics-mode.yml](test-functional/model-physics-mode.yml) | 定義 | 14 | FT-4781 〜 FT-4794 |
 | [test-functional/model-physics-ops-2.yml](test-functional/model-physics-ops-2.yml) | 定義 | 25 | FT-4756 〜 FT-4780 |
 | [test-functional/model-physics-ops.yml](test-functional/model-physics-ops.yml) | 定義 | 26 | FT-4730 〜 FT-4755 |
-| [test-functional/model-physics-support.yml](test-functional/model-physics-support.yml) | 定義 | 9 | FT-4795 〜 FT-4843 |
-| [test-functional/model-physics.yml](test-functional/model-physics.yml) | 定義 | 10 | FT-4700 〜 FT-4709 |
+| [test-functional/model-physics-support.yml](test-functional/model-physics-support.yml) | 定義 | 10 | FT-4795 〜 FT-4886 |
+| [test-functional/model-physics.yml](test-functional/model-physics.yml) | 定義 | 11 | FT-4700 〜 FT-4885 |
 | [test-functional/model3d-clone.yml](test-functional/model3d-clone.yml) | 定義 | 7 | FT-3500 〜 FT-3506 |
 | [test-functional/model3d-floating.yml](test-functional/model3d-floating.yml) | 定義 | 1 | FT-4600 〜 FT-4600 |
 | [test-functional/model3d-gizmo-rotate.yml](test-functional/model3d-gizmo-rotate.yml) | 定義 | 2 | FT-4853 〜 FT-4854 |
@@ -1557,7 +1561,7 @@
 | [test-functional/top-bar.yml](test-functional/top-bar.yml) | 定義 | 2 | FT-4000 〜 FT-4001 |
 | [test-functional/view-lock.yml](test-functional/view-lock.yml) | 定義 | 20 | FT-4100 〜 FT-4814 |
 | [test-functional/view.yml](test-functional/view.yml) | 定義 | 20 | FT-52 〜 FT-91 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 483 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 489 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義(索引) | 0 | (meta.parts を参照) |
 | [test-system/cache-nonfunctional.yml](test-system/cache-nonfunctional.yml) | 定義 | 16 | ST-250 〜 ST-S205 |
 | [test-system/cache-offline.yml](test-system/cache-offline.yml) | 定義 | 12 | ST-230 〜 ST-240 |
@@ -1637,6 +1641,7 @@
 | [test-unit/map-fast.yml](test-unit/map-fast.yml) | 定義 | 9 | UT-4700 〜 UT-4708 |
 | [test-unit/map-poi.yml](test-unit/map-poi.yml) | 定義 | 13 | UT-5300 〜 UT-5312 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |
+| [test-unit/measure-export.yml](test-unit/measure-export.yml) | 定義 | 11 | UT-8711 〜 UT-8721 |
 | [test-unit/measure-tool.yml](test-unit/measure-tool.yml) | 定義 | 26 | UT-1125 〜 UT-1144 |
 | [test-unit/measure.yml](test-unit/measure.yml) | 定義 | 29 | UT-1100 〜 UT-W704 |
 | [test-unit/mesh-faces.yml](test-unit/mesh-faces.yml) | 定義 | 18 | UT-2107 〜 UT-W1134 |
@@ -1660,6 +1665,7 @@
 | [test-unit/model-physics-4.yml](test-unit/model-physics-4.yml) | 定義 | 21 | UT-7078 〜 UT-7098 |
 | [test-unit/model-physics-5.yml](test-unit/model-physics-5.yml) | 定義 | 17 | UT-7700 〜 UT-7716 |
 | [test-unit/model-physics-6.yml](test-unit/model-physics-6.yml) | 定義 | 25 | UT-7717 〜 UT-7741 |
+| [test-unit/model-physics-7.yml](test-unit/model-physics-7.yml) | 定義 | 4 | UT-8791 〜 UT-8794 |
 | [test-unit/model-physics.yml](test-unit/model-physics.yml) | 定義 | 25 | UT-7000 〜 UT-7024 |
 | [test-unit/model3d-contract.yml](test-unit/model3d-contract.yml) | 定義 | 30 | UT-1200 〜 UT-W802 |
 | [test-unit/model3d-draw.yml](test-unit/model3d-draw.yml) | 定義 | 33 | UT-7600 〜 UT-7653 |
@@ -1702,5 +1708,5 @@
 | [test-unit/volume-reader.yml](test-unit/volume-reader.yml) | 定義 | 15 | UT-931 〜 UT-995 |
 | [test-unit/volume-store.yml](test-unit/volume-store.yml) | 定義 | 17 | UT-950 〜 UT-996 |
 | [test-unit/volume.yml](test-unit/volume.yml) | 定義 | 37 | UT-900 〜 UT-W504 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1943 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 1958 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

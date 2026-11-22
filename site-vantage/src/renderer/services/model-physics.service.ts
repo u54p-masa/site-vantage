@@ -127,6 +127,8 @@ export interface PhysicsTuning {
 /** 塊の大きさの下限(試験の口が受ける値。§65.14)。 */
 const TUNING_CHUNK_MIN = 64 * 1024;
 
+/** 離した後の落とし直しで「位置が変わった」とみなす距離(m。これ以下なら箱の縁の判定を保つ)。 */
+const SETTLE_MOVED_EPS = 1e-6;
 const HORIZONTAL: ReadonlySet<GizmoAxis | null> = new Set(['x', 'y', 'xy']);
 const sameBox = (a: CropBox | null, b: CropBox | null): boolean => JSON.stringify(a) === JSON.stringify(b);
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -396,7 +398,9 @@ export class ModelPhysicsService {
     // 戻りの接地があれば返す姿勢で控え、無ければ捨てる。そのドラッグの今の接地も替える(§65.22)。
     drag.ground = r.ground === null ? null : r.ground.support + o[2];
     this.#note(id, drag.ground, position, r.quaternion);
-    return this.#outcome(id, position, r.kind === 'outside' ? 'outside' : r.contact, r.quaternion);
+    // 当たったまま始まった移動で、当たりが悪くならない向きへ動けた(free)ときは当たりを出さない。箱の縁は出す(機能設計 §65.8)。
+    const contact = r.kind === 'outside' ? 'outside' : r.kind === 'free' && r.contact?.hit === true && r.contact.kind !== 'edge' ? null : r.contact;
+    return this.#outcome(id, position, contact, r.quaternion);
   }
 
   dragEnd(id: string, cancelled: boolean): void {
@@ -412,9 +416,20 @@ export class ModelPhysicsService {
     if (cancelled) this.#clearPaint();
   }
 
-  /** 回転・尺度・Z の軸・自由移動を離した後の落とし直し(手がかり無し)。 */
+  /**
+   * 回転・尺度・Z の軸・自由移動を離した後の落とし直し(手がかり無し)。
+   * ドラッグの最後の 1 回が箱の縁で止めていて、落とし直しで位置が変わらない(支持が無い場合を含む)なら、縁の判定を保つ。位置が変われば落とし直しの判定に従う(機能設計 §65.8)。
+   * 手がかりが無いので落とし直しは範囲の外(outside)を返さない。
+   */
   settle(id: string): PhysicsOutcome | null {
-    return this.#drop(id, null);
+    const before = this.judgement();
+    const edge = before !== null && before.id === id && before.kind === 'edge' ? before : null;
+    const from = edge === null ? null : (this.#deps.layer()?.pose(id)?.position ?? null);
+    const r = this.#drop(id, null);
+    if (edge === null || r === null) return r;
+    if (r.position !== null && (from === null || Math.hypot(r.position[0] - from[0], r.position[1] - from[1], r.position[2] - from[2]) > SETTLE_MOVED_EPS)) return r;
+    this.judgement.set(edge);
+    return { ...r, kind: 'edge', contacts: null, models: [] };
   }
 
   /** 数値の入力・± のボタン・同時変形の後: 位置を変えずに当たりだけを求める。 */

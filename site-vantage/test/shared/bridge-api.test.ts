@@ -56,7 +56,7 @@ describe('チャネル', () => {
     expect(bimBridge.length).toBeGreaterThan(0);
     expect(bimBridge.split('\n').filter((l) => /\burl\b/i.test(l))).toEqual([]);
     const source = readFileSync(join(process.cwd(), 'src/shared/bridge-api.ts'), 'utf8');
-    const bridge = /export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge, ViewerBridge, PoiBridge, ProjectBridge, CadBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
+    const bridge = /export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge, MeshBridge, MeshTiledBridge, BimBridge, ViewerBridge, PoiBridge, ProjectBridge, CadBridge, MeasureExportBridge \{([\s\S]*?)\n\}/.exec(source)?.[1] ?? '';
     // パノラマの表示と 2D フロアマップの口(詳細設計 §21.2)にも URL を引数に持つものは無い。
     const viewerSource = readFileSync(join(process.cwd(), 'src/shared/viewer-api.ts'), 'utf8');
     const viewerBridge = /export interface ViewerBridge \{([\s\S]*?)\n\}/.exec(viewerSource)?.[1] ?? '';
@@ -77,6 +77,11 @@ describe('チャネル', () => {
     const cadBridge = /export interface CadBridge \{([\s\S]*?)\n\}/.exec(cadSource)?.[1] ?? '';
     expect(cadBridge.length).toBeGreaterThan(0);
     expect(cadBridge.split('\n').filter((l) => /\b(url|fileName|name)\b/i.test(l) && !l.trim().startsWith('/**'))).toEqual([]);
+    // 計測の書き出しの口(詳細設計 §13.14.4)にも URL とパスを引数に持つものは無い。
+    const exportSource = readFileSync(join(process.cwd(), 'src/shared/measure-export-api.ts'), 'utf8');
+    const exportBridge = /export interface MeasureExportBridge \{([\s\S]*?)\n\}/.exec(exportSource)?.[1] ?? '';
+    expect(exportBridge.length).toBeGreaterThan(0);
+    expect(exportBridge.split('\n').filter((l) => /\b(url|path)\b/i.test(l) && !l.trim().startsWith('/**'))).toEqual([]);
     const withUrl = bridge.split('\n').filter((l) => /\burl\b/i.test(l) && !l.trim().startsWith('/**'));
     expect(withUrl).toHaveLength(1);
     expect(withUrl[0]).toContain('instancesAdd(url: string');

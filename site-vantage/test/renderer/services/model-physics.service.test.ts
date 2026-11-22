@@ -1270,3 +1270,86 @@ describe('UT-7739 judge は接地の控えが合うときだけ、その支持�
     expect(beginGround(h)).toBeCloseTo(0, 9);
   });
 });
+
+describe('UT-8792 dragMove は当たったまま始まった移動で当たりが悪くならない向きへ動けた(free)ときは当たりを出さず、止めたときと箱の縁は出す', () => {
+  // 壁 x 0.2 に、M(x [−0.25, 0.25])を (0, 0, 0.02) で 0.05 めり込ませて置く。
+  const embedded = [...FLOOR, ...wallX(0.2, -2, 2, 0, 2)];
+  it('a. 壁に沿う Y の軸のドラッグは動け、kind null・judgement null・接触点 null', async () => {
+    const h = harness({ points: embedded });
+    await h.ready();
+    h.service.dragBegin('A', 'y');
+    const r = h.service.dragMove('A', at([0, 0, 0.02]), at([0, 0.5, 0.02]))!;
+    expect(r.position![1]).toBeCloseTo(0.5, 6);
+    expect([r.kind, r.contacts, r.models]).toEqual([null, null, []]);
+    expect(h.service.judgement()).toBeNull();
+  });
+  it('b. 壁へ押す X の軸のドラッグは止まり、kind hit・judgement hit', async () => {
+    const h = harness({ points: embedded });
+    await h.ready();
+    h.service.dragBegin('A', 'x');
+    const r = h.service.dragMove('A', at([0, 0, 0.02]), at([0.3, 0, 0.02]))!;
+    expect(r.position![0]).toBeCloseTo(0, 6);
+    expect(r.kind).toBe('hit');
+    expect(h.service.judgement()?.kind).toBe('hit');
+  });
+  it('c. 動けた(free)結果でも当たりの種類が箱の縁なら edge を出す(計算の層の戻りを差し替えて見る。今の規則では縁は止めるので届かない)', async () => {
+    const h = harness();
+    await h.ready();
+    h.service.dragBegin('A', 'y');
+    vi.mocked(sweepMove).mockReturnValueOnce({ position: [0, 0.5, -0.98], quaternion: ID, kind: 'free', contact: { hit: true, kind: 'edge', contacts: [], models: [], normal: null, nearest: null }, ground: null });
+    const r = h.service.dragMove('A', at([0, 0, 0.02]), at([0, 0.5, 0.02]))!;
+    expect(r.kind).toBe('edge');
+    expect(h.service.judgement()?.kind).toBe('edge');
+  });
+});
+
+describe('UT-8793 settle は直前の判定が同じモデルの箱の縁で、落とし直しで位置が変わらない(支持が無いを含む)なら縁の判定を保ち、位置が変われば落とし直しの判定に従う', () => {
+  /** A を箱の縁 (5, 0) で judge して縁の判定にし、pose を p へ移す。 */
+  const edgeThen = (h: ReturnType<typeof harness>, p: Vec3): void => {
+    h.poses.set('A', { position: [5, 0, 0.02], quaternion: ID, scale: [1, 1, 1] });
+    expect(h.service.judge('A')!.kind).toBe('edge');
+    h.poses.set('A', { position: p, quaternion: ID, scale: [1, 1, 1] });
+  };
+  it('a. 床に接した (0, 0, 0.02) では動かず、kind edge・接触点 null・judgement は縁のまま', async () => {
+    const h = harness();
+    await h.ready();
+    edgeThen(h, [0, 0, 0.02]);
+    const r = h.service.settle('A')!;
+    r.position!.forEach((v, a) => expect(v).toBeCloseTo([0, 0, 0.02][a]!, 9));
+    expect([r.kind, r.contacts, r.models]).toEqual(['edge', null, []]);
+    expect(h.service.judgement()).toEqual({ id: 'A', kind: 'edge', contacts: 0 });
+  });
+  it('b. 天井 z 0.53 に当たりが残る位置でも、動かなければ縁のまま(hit にしない)', async () => {
+    const h = harness({ points: [...FLOOR, ...plane(-0.5, 0.5, -0.5, 0.5, 0.53)] });
+    await h.ready();
+    edgeThen(h, [0, 0, 0.02]);
+    expect(h.service.settle('A')!.kind).toBe('edge');
+    expect(h.service.judgement()?.kind).toBe('edge');
+  });
+  it('c. 落とす向きが下でない(支持が無い)なら位置 null・縁のまま', async () => {
+    const h = harness();
+    await h.ready();
+    edgeThen(h, [0, 0, 0.5]);
+    h.service.setSetting({ direction: 'up' });
+    const r = h.service.settle('A')!;
+    expect([r.position, r.kind]).toEqual([null, 'edge']);
+    expect(h.service.judgement()?.kind).toBe('edge');
+  });
+  it('d. (0, 0, 0.5) からは z 0.02 へ落ち、判定は落とし直しに従って消える', async () => {
+    const h = harness();
+    await h.ready();
+    edgeThen(h, [0, 0, 0.5]);
+    const r = h.service.settle('A')!;
+    expect(r.position![2]).toBeCloseTo(0.02, 6);
+    expect(r.kind).toBeNull();
+    expect(h.service.judgement()).toBeNull();
+  });
+  it('e. 直前の縁が別のモデルなら保たない(B の縁の後の A の settle は A の判定)', async () => {
+    const h = harness();
+    await h.ready();
+    h.poses.set('B', { position: [5, 1, 0.02], quaternion: ID, scale: [1, 1, 1] });
+    expect(h.service.judge('B')!.kind).toBe('edge');
+    expect(h.service.settle('A')!.kind).toBeNull();
+    expect(h.service.judgement()).toBeNull();
+  });
+});

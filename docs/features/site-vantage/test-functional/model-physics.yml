@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(3D モデルの簡易物理。FT-4700〜FT-4709)。
+# test-functional.yml の分割パーツ(3D モデルの簡易物理。FT-4700〜FT-4709・FT-4885)。FT-4885(節の見た目)は site-vantage/e2e/model-physics-panel.spec.ts。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。ドールハウス棟・口 measurePick は §2.13、クロップの口 C・手順 C・D は §2.8。cleanup はすべて §2.6。正常系の主なケースだけを置く(異常系・負荷は後の段)。
 # 床と壁のある点群が要るので、偽 IVION の追加のサイトのドールハウス棟(部屋はサイト座標で x 50〜62・y 60〜68・z 0〜3、床 z = 0)を使う。GLB の立方体を置く足場は site-vantage/e2e/model-collision.spec.ts と同じ。
@@ -178,4 +178,24 @@ cases:
       - "F の x・y が (57.5, 60.62) から ±0.3 m 以内(上からの向きの拾いは表示点から拾うので 0.1〜0.2 m ずれる。合わせる段が吸収する)。合わせた後の yf が 60.62 ± 0.01 で、θm が 10° 以上 16° 以下(yf 60.61〜60.63 で約 11.5°〜14.6°)。"
       - "離す前の z まわりの角(2 atan2(|z|, w))が θm − 4° 以上 θm + 1° 以下で、data-kind が当たり、box-f に赤の上掛けが見える。"
       - "離す前の z について、底(z − 0.5)が 0.015 以上 0.07 以下(床の手前で止まり、食い込まない)。"
+    cleanup: "§2.6"
+
+  - id: FT-4885
+    title: "簡易物理の節は既定で畳み、畳んでいても入切を押せ、本文に「下に落とす」の押せない入のスイッチと「詳細設定」を持ち、詳細設定の入切 4 つは左にラベル・右にスイッチの行で、当たりの判定の行はライト・ダークとも読める"
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1024、REQ-1026"
+    design_ref: "機能設計 §65.4、機能設計 §65.9.1"
+    precondition: "手順 PH(ドールハウス棟)のうち、節の本文を開く前まで(簡易物理を入れない)。"
+    steps:
+      - "model-physics-collapse の aria-expanded と文字、model-physics-status・-rebuild・-drop-down・-settings・-judgement の数、model-physics-toggle を読む。本文を畳んだまま model-physics-toggle を入れ、model-physics-collapse の aria-expanded を読む。model-physics-collapse を押して状態行が構築済みになるまで待つ(上限 60 秒)。"
+      - "model-physics-drop-down の role・入切・押せるか・aria-disabled と、名前「下に落とす」の switch の数を読む。model-physics-settings の aria-expanded と文字を読み、開いて model-physics-slide・-stack・-target-cloud・-target-models の role・入切と、行(.row)の中のラベルとスイッチの左右の位置を読む。model-physics-slide を切る。"
+      - "model-physics-collapse を押して本文を畳み、model-physics-status の数と model-physics-toggle を読む。本文と詳細設定を開いて model-physics-slide を読み、入に戻す。"
+      - "手順 PC(box-a, c1, 56, 67.3)。model3d-move-step を 10(1 cm)にして、判定 J の data-kind が hit になるまで model3d-move-y-plus を押す(上限 40 回)。ライトとダークのテーマ(ユーザーメニュー)それぞれで、判定の行の文字の色・地の色(透明なら親をたどる)・太さ・影と、題の文字の色を読む。"
+    expected:
+      - "aria-expanded が false で文字に「簡易物理」、5 つとも 0 個、model-physics-toggle が見えて切。入れた後も aria-expanded が false で model-physics-toggle が入。押した後は aria-expanded が true で、状態行が「索引: 構築済み(n 点・v 1 cm)」。"
+      - "model-physics-drop-down は role switch・入・押せない・aria-disabled true、名前「下に落とす」の switch が 1 個。model-physics-settings は aria-expanded false で文字に「詳細設定」。4 つとも role switch・入で、ラベル(壁ずり・積み重ね・点群・3D モデルを含む)の右端がスイッチの左端以下、スイッチの右端が行の右端と ± 1 px。切った後は model-physics-slide が切。"
+      - "畳んだ後は model-physics-status が 0 個で model-physics-toggle が入。開き直した model-physics-slide は切のまま。"
+      - "data-kind が hit。どちらのテーマでも、判定の行の文字の色が題の文字の色と同じ、太さが 600 以上、影に inset、文字と地のコントラスト比が 4.5 以上。"
     cleanup: "§2.6"

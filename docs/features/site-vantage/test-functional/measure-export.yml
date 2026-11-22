@@ -1,0 +1,80 @@
+# test-functional.yml の分割パーツ(計測の書き出し。FT-4855〜FT-4858。見本は site-vantage/e2e/measure-export.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
+# 手順 MX(準備): 接続先は偽(計測の棟。FakeIvion.start({ catalog: 'measure' }))。手順 L の後、F1 に手順 G、言語を日本語にし、Measure 棟を開いて落ち着くのを待つ。右パネルの計測の区画を出す。点の位置は見本 e2e/measure.spec.ts と同じく口 measurePick で画面を走査して既知の点 A〜E の px を決める。種類のボタンを押して口 measure() の tool.kind がその種類になるのを待ってから点を置く。距離 A→B(Enter)、面積 A→B→C→D(Enter)、高さ A→E を置き、Escape の後に 3 件になるのを待つ。3 行目(高さ 1)の measure-visible を外す。
+# 手順 SV(p): Electron の dialog.showSaveDialog を、p が null なら { canceled: true }、そうでなければ { canceled: false, filePath: p } を返す関数に差し替える(作業の置き場 workDir の下のパス)。
+# 手順 EX(形式): measure-export を押し、measure-export-menu の menuitem の文字を読み、measure-export-<形式> を押す。
+# 期待の座標は既知の点にサイトのずれ(MEASURE_SHIFT)を足したサイト座標。距離 A→B は 10 m、面積 ABCD は 80 m²。
+
+cases:
+  - id: FT-4855
+    title: CSV を選ぶと、表示中の計測(距離・面積)の点を 1 行ずつ BOM 付き UTF-8・CRLF で書き、表示を切った高さは書かず、節に保存したファイル名を出す
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1119"
+    design_ref: "機能設計 §12.14.1、機能設計 §12.14.2"
+    spec_file: site-vantage/e2e/measure-export.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MX。"
+    steps:
+      - "手順 SV(workDir/out)。手順 EX(csv)。measure-export-menu の有無と measure-export-status の文字を読む。"
+      - "workDir/out.csv を読む。"
+    expected:
+      - "メニューの項目は CSV・DXF・PDF の順。押した後はメニューが閉じ、measure-export-status が「書き出しました: out.csv」。"
+      - "先頭 3 バイトが EF BB BF、行は CRLF で末尾も CRLF。行は見出し name,kind,value,unit,point,x,y,z の後に「距離 1,distance,10.0000,m,<1|2>,<A|B の x,y,z の小数 4 桁>」の 2 行と「面積 1,area,80.0000,m2,<1〜4>,<A〜D>」の 4 行だけ(高さの行が無い)。"
+    cleanup: "§2.6"
+
+  - id: FT-4856
+    title: DXF を選ぶと、表示中の計測を R12 の ASCII の DXF で種類ごとの画層の 3D の折れ線と、名前と値の文字で書く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1119"
+    design_ref: "機能設計 §12.14.3"
+    spec_file: site-vantage/e2e/measure-export.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MX。"
+    steps:
+      - "手順 SV(workDir/plan.dxf)。手順 EX(dxf)。measure-export-status の文字を読む。"
+      - "workDir/plan.dxf を読む。"
+    expected:
+      - "measure-export-status が「書き出しました: plan.dxf」。"
+      - "全バイトが 0x80 未満。HEADER の $ACADVER が AC1009 で始まり EOF で終わる。画層は SV_DISTANCE・SV_AREA があり SV_HEIGHT が無い。POLYLINE が 2 つ・VERTEX が 6 つ。距離の 1 つ目の頂点が A のサイト座標(小数 6 桁)。文字に「\\U+8DDD\\U+96E2 1 10.000 m」と「\\U+9762\\U+7A4D 1 80.00 m\\U+00B2」がある。"
+    cleanup: "§2.6"
+
+  - id: FT-4857
+    title: PDF を選ぶと、3D 表示の図と表示中の計測の表を A4 縦 1 ページの PDF で書く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1119"
+    design_ref: "機能設計 §12.14.4、機能設計 §12.14.5"
+    spec_file: site-vantage/e2e/measure-export.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MX。"
+    steps:
+      - "手順 SV(workDir/report)。手順 EX(pdf)。measure-export-status の文字を 30 秒まで待って読む。"
+      - "workDir/report.pdf を読む。画面を残す。"
+    expected:
+      - "measure-export-status が「書き出しました: report.pdf」。"
+      - "先頭が %PDF-、大きさが 10 KB を超え、画像の XObject(/Subtype /Image)を持ち、ページは 1 つで MediaBox が A4 縦(595 × 842 pt 前後)。"
+    cleanup: "§2.6"
+
+  - id: FT-4858
+    title: 保存の画面でやめると何も書かず結果も出さず、メニューは外の押下と Escape で閉じ、表示中の計測が無ければ書き出しを押せない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1119"
+    design_ref: "機能設計 §12.14.1、機能設計 §12.14.6"
+    spec_file: site-vantage/e2e/measure-export.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MX。"
+    steps:
+      - "手順 SV(null)。手順 EX(csv)。measure-export の押せる状態と measure-export-status の有無、workDir/out.csv の有無を読む。"
+      - "measure-export を押してメニューを出し、measure-panel の左下の隅(メニューの外)を押す。メニューの有無を読む。"
+      - "measure-export を押し、measure-export-csv にフォーカスして Escape を押す。メニューの有無を読む。"
+      - "1 行目と 2 行目の measure-visible を外す。measure-export の押せる状態と title を読む。"
+    expected:
+      - "押せるまま。measure-export-status が無く、ファイルも無い。"
+      - "メニューが閉じる。"
+      - "メニューが閉じる。"
+      - "押せず、title が「表示している計測がありません」。"
+    cleanup: "§2.6"
