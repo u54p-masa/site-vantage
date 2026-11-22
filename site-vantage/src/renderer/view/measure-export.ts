@@ -1,8 +1,8 @@
 // 計測の書き出しの中身(詳細設計 §13.14、様式の正は機能設計 §12.14)。CSV・DXF のバイト列と PDF の表の文字列を作る純関数。
-import { type MeasureDigits, type MeasureKind, type MeasurePoint, type Measurement, type MeasureShape, shapeOf } from '../../shared/measure.ts';
+import { type MeasureFormat, type MeasureKind, type MeasurePoint, type Measurement, type MeasureShape, type MeasureUnits, shapeOf } from '../../shared/measure.ts';
 import { circlePoints, ringPoints } from './measure-draw.ts';
 import { discAxes } from './measure-plane.ts';
-import { formatNumber, mainValue, reasonOf, type Translate } from './measure-format.ts';
+import { formatCoord, formatNumber, mainValue, reasonOf, toAreaUnit, toLengthUnit, type Translate } from './measure-format.ts';
 import { type MeasureValues, measureValues } from './measure-math.ts';
 
 /** CSV の数の小数の桁(長さ・面積・角度で共通。表示の桁に依らない)。 */
@@ -41,27 +41,32 @@ export function exportFileName(now: Date, extension: string): string {
   return `measurements_${d}-${t}.${extension}`;
 }
 
-/** 主な値の数と単位(求められない種類・形は null)。点は座標を各行に出すので値を持たない。 */
-export function mainNumber(v: MeasureValues): { readonly value: number; readonly unit: 'm' | 'm2' | 'deg' } | null {
+/** CSV の単位の欄の値。 */
+export type MeasureCsvUnit = 'm' | 'm2' | 'ft' | 'ft2' | 'deg';
+
+/** 主な値の数と単位(求められない種類・形は null)。点は座標を各行に出すので値を持たない。長さと面積は単位系の単位へ換える(詳細設計 §13.19.3)。 */
+export function mainNumber(v: MeasureValues, units: MeasureUnits = 'metric'): { readonly value: number; readonly unit: MeasureCsvUnit } | null {
+  const len = (x: number): { readonly value: number; readonly unit: MeasureCsvUnit } => ({ value: toLengthUnit(x, units), unit: units === 'imperial' ? 'ft' : 'm' });
+  const area = (x: number): { readonly value: number; readonly unit: MeasureCsvUnit } => ({ value: toAreaUnit(x, units), unit: units === 'imperial' ? 'ft2' : 'm2' });
   switch (v.kind) {
     case 'point':
       return null;
     case 'distance':
-      return { value: v.total, unit: 'm' };
+      return len(v.total);
     case 'orthogonal':
-      return { value: v.slope, unit: 'm' };
+      return len(v.slope);
     case 'angle':
       return v.angle === null ? null : { value: v.angle, unit: 'deg' };
     case 'area':
-      return v.area === null ? null : { value: v.area, unit: 'm2' };
+      return v.area === null ? null : area(v.area);
     case 'rectangle':
-      return { value: v.area, unit: 'm2' };
+      return area(v.area);
     case 'circle':
-      return v.radius === null ? null : { value: v.radius, unit: 'm' };
+      return v.radius === null ? null : len(v.radius);
     case 'azimuth':
       return v.azimuth === null ? null : { value: v.azimuth, unit: 'deg' };
     case 'section':
-      return v.reason !== undefined ? null : { value: v.horizontal, unit: 'm' };
+      return v.reason !== undefined ? null : len(v.horizontal);
   }
 }
 
@@ -73,11 +78,11 @@ export function csvField(value: string, text: boolean): string {
 
 const num = (x: number, digits: number): string => formatNumber(x, digits);
 
-/** CSV(UTF-8 の BOM 付き・CRLF)。計測の点ごとに 1 行。 */
-export function measureCsv(list: readonly Measurement[]): Uint8Array {
+/** CSV(UTF-8 の BOM 付き・CRLF)。計測の点ごとに 1 行。主な値は単位系の単位、点の座標はサイト座標(m)のまま。 */
+export function measureCsv(list: readonly Measurement[], units: MeasureUnits = 'metric'): Uint8Array {
   const lines: string[] = [CSV_HEADER.join(',')];
   for (const m of list) {
-    const main = mainNumber(measureValues(m));
+    const main = mainNumber(measureValues(m), units);
     const value = main === null ? '' : num(main.value, CSV_DIGITS);
     const unit = main === null ? '' : main.unit;
     m.points.forEach((p, i) => {
@@ -174,21 +179,21 @@ export function measureDxf(list: readonly Measurement[], label: (m: Measurement)
 }
 
 /** 主な値の文字列(表示の桁で丸め、求められなければ理由)。 */
-export function valueText(m: Measurement, d: MeasureDigits, t: Translate): string {
+export function valueText(m: Measurement, d: MeasureFormat, t: Translate): string {
   const v = measureValues(m);
   const reason = reasonOf(v);
   return reason !== null ? t(`measure.reason.${reason}`) : (mainValue(v, d) ?? '');
 }
 
 /** DXF の文字: 名前と主な値。 */
-export const dxfLabel = (m: Measurement, d: MeasureDigits, t: Translate): string => `${m.name} ${valueText(m, d, t)}`;
+export const dxfLabel = (m: Measurement, d: MeasureFormat, t: Translate): string => `${m.name} ${valueText(m, d, t)}`;
 
-/** PDF の表の行(名前・種類・主な値・点の座標を 1 行ずつ)。 */
-export function measurePdfRows(list: readonly Measurement[], d: MeasureDigits, t: Translate): string[][] {
+/** PDF の表の行(名前・種類・主な値・点の座標を 1 行ずつ)。値と座標は画面と同じ単位系で出す。 */
+export function measurePdfRows(list: readonly Measurement[], d: MeasureFormat, t: Translate): string[][] {
   return list.map((m) => [
     m.name,
     t(`measure.kind.${m.kind}`),
     valueText(m, d, t),
-    m.points.map((p, i) => `${i + 1}: ${p.map((c) => formatNumber(c, d.length)).join(', ')}`).join('\n'),
+    m.points.map((p, i) => `${i + 1}: ${p.map((c) => formatCoord(c, d.length, d.units)).join(', ')}`).join('\n'),
   ]);
 }

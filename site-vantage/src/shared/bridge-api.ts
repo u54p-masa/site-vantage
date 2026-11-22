@@ -9,7 +9,7 @@ import { parsePoiFilterPatch, type PoiFilterPatch, type PoiFilterRow } from './p
 import { DEFAULT_PANO_ADJUST, PANO_ADJUST_LIMITS, parsePanoAdjustPatch, type PanoAdjustPatch, type PanoAdjustSettings } from './pano-adjust.ts';
 import { CACHE_LIMITS, type CacheDeleteRequest, type CacheDeleteResult, type CacheDownloadRequest, type CacheKind, type CacheSiteUsage, type CacheView, isCacheLimit } from './cache-api.ts';
 import type { MeasureExportBridge } from './measure-export-api.ts';
-import { DEFAULT_MEASURE_DIGITS, type MeasureDigits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit } from './measure.ts';
+import { DEFAULT_MEASURE_DIGITS, DEFAULT_MEASURE_UNITS, type MeasureDigits, type MeasureUnits, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, isMeasureDigit, isMeasureUnits } from './measure.ts';
 import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
 import type { CadBridge } from './cad-api.ts';
 import { type BimBridge, type BimSettings, type BimSettingsPatch, DEFAULT_BIM_SETTINGS, parseBimSettingsPatch } from './bim-api.ts';
@@ -266,6 +266,8 @@ export interface AppSettings {
   readonly cacheLimits: { readonly cloud: number; readonly pano: number };
   /** 計測の桁(詳細設計 §13.3.2)。 */
   readonly measureDigits: MeasureDigits;
+  /** 計測の単位系(詳細設計 §13.19.1)。 */
+  readonly measureUnits: MeasureUnits;
   /** サイトごとの POI の表示の木の入切(書いた順。詳細設計 §33.2)。これまでの showPois は除いた。 */
   readonly poiFilters: readonly PoiFilterRow[];
   readonly model3d: Model3dSettings;
@@ -331,6 +333,7 @@ export interface SettingsPatch {
   readonly cacheLimits?: { readonly cloud?: number; readonly pano?: number };
   /** 3 項目を全部そろえて渡す(一部だけなら拒む)。 */
   readonly measureDigits?: MeasureDigits;
+  readonly measureUnits?: MeasureUnits;
   /** POI の表示の木の入切の 1 組の書き(詳細設計 §33.2)。 */
   readonly poiFilter?: PoiFilterPatch;
   readonly model3d?: Model3dSettingsPatch;
@@ -426,6 +429,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dollhouses: [],
   cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
   measureDigits: DEFAULT_MEASURE_DIGITS,
+  measureUnits: DEFAULT_MEASURE_UNITS,
   poiFilters: [],
   model3d: DEFAULT_MODEL3D_SETTINGS,
   aiLabel: DEFAULT_AI_LABEL_SETTINGS,
@@ -1107,7 +1111,7 @@ export function parseViewOpsPanelPatch(v: unknown): Partial<ViewOpsPanelSettings
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'cropGizmo', 'cropMode', 'cropFloor', 'cropDepth', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel', 'panoAdjust']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'cropGizmo', 'cropMode', 'cropFloor', 'cropDepth', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'measureUnits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel', 'panoAdjust']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -1188,6 +1192,10 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const keys = Object.keys(d);
     if (keys.length !== 3 || !isMeasureDigit('length', d['length']) || !isMeasureDigit('area', d['area']) || !isMeasureDigit('angle', d['angle'])) return null;
     out.measureDigits = { length: d['length'], area: d['area'], angle: d['angle'] };
+  }
+  if (v['measureUnits'] !== undefined) {
+    if (!isMeasureUnits(v['measureUnits'])) return null;
+    out.measureUnits = v['measureUnits'];
   }
   if (v['center'] !== undefined) {
     const center = parseCenterLayout(v['center']);

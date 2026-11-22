@@ -28,7 +28,7 @@
 | `renderer/view/site-fit.ts` | 向きを保って点の列を収める視点の関数を足す(「見る」) |
 | `renderer/view/site-view-controller.ts` | `MeasureController` の配線、描く前の描画の列の書き直し、カーソル、点の列へ視点を当てる口 |
 | `shared/bridge-api.ts`・`preload/preload.ts`・`main/ipc.ts`・`main/main.ts`・`renderer/services/bridge.service.ts` | 計測の 3 つの口(§13.4)。`instancesRemove` から `MeasureStore.removeInstance` を呼ぶ |
-| `shared/bridge-api.ts`・`main/settings-store.ts`・`renderer/services/settings.service.ts` | 設定の `measureDigits`(§13.3.2) |
+| `shared/bridge-api.ts`・`main/settings-store.ts`・`renderer/services/settings.service.ts` | 設定の `measureDigits`(§13.3.2)と `measureUnits`(§13.19.1) |
 | `renderer/app/app-shell.ts`・`viewport.ts`・`confirm-dialog.ts`・`app.config.ts`・`i18n/*.json` | 節と帯の配置、SVG の層の要素と配線、削除の確認、`MeasureService` の提供、文言 |
 | `shared/test-probe.ts` | レンダラの口に計測を足す(§13.10) |
 | `vitest.config.ts` | カバレッジの除外に `measure-overlay.ts` を足す |
@@ -158,7 +158,7 @@
 - ラベルの当たり: クリックが当たったかは、`measure-overlay.ts` が書いたラベルの要素の矩形で `labelAt(x, y)` が答える(最後に書いたものが上)。ラベルに聞き手を付けないのは、ラベルの上で始めたドラッグも視点の操作にするためである。
 - `beforeEachRender` で描画の列を作り直す。計測・選択・桁・言語・ホバーの結果が変わったら `requestRender` する。
 
-値の文字列は `measure-format.ts` で、`toFixed(桁)` の結果に空白と単位(m・m²)を付ける(° は空白を置かない)。桁区切りは付けず、−0 は 0 と書く。一覧の行とラベルの主な値は `mainValue`、3D のラベルの文字列(種類ごとの接頭辞と理由)は `createLabelFormatter(桁, 文言を引く関数)` が作り、`Viewport` が言語と桁の変化のたびに `MeasureController.setFormatter` へ渡す。
+値の文字列は `measure-format.ts` で、単位系(§13.19)で換えた値の `toFixed(桁)` の結果に空白と単位(m・m²・ft・ft²)を付ける(° は空白を置かない)。桁区切りは付けず、−0 は 0 と書く。一覧の行とラベルの主な値は `mainValue`、3D のラベルの文字列(種類ごとの接頭辞と理由)は `createLabelFormatter(桁と単位系, 文言を引く関数)` が作り、`Viewport` が言語と桁と単位系の変化のたびに `MeasureController.setFormatter` へ渡す。
 
 ### 13.9. 操作
 

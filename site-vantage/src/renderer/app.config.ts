@@ -24,6 +24,7 @@ import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18
 import { InstanceService } from './services/instance.service.ts';
 import { MeasureService } from './services/measure.service.ts';
 import { MeasureExportService } from './services/measure-export.service.ts';
+import { measureFormatOf } from './view/measure-format.ts';
 import { LibraryCatalogService } from './services/library-catalog.service.ts';
 import { ModelLoadService } from './services/model-load.service.ts';
 import { Model3dBusyService } from './services/model3d-busy.service.ts';
@@ -379,7 +380,7 @@ export const appConfig: ApplicationConfig = {
         const exporter = new MeasureExportService({
           bridge: inject(BridgeService).api,
           measurements: () => measure.measurements(),
-          digits: () => settings.settings().measureDigits,
+          digits: () => measureFormatOf(settings.settings()),
           t: (key, params) => i18n.t(key, params),
           lang: () => i18n.language(),
           siteName: () => site.selectedSite()?.name ?? '',

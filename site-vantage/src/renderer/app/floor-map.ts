@@ -36,7 +36,7 @@ import { chooseTileLevel, tileDrawPlan, tilePlacement, tiledBounds, tiledMapForF
 import { HEIGHT_COLORS, type HeightBand, bandOf, floorZOf } from '../view/height-band.ts';
 import { type MapMeasureLabelRect, drawMapMeasure, hitMapMeasureLabel, mapMeasureCamera, mapMeasures, mapPoint, mapPointHeight, onFirstMarker, placeableOnMap } from '../view/map-measure.ts';
 import { drawList } from '../view/measure-draw.ts';
-import { createLabelFormatter } from '../view/measure-format.ts';
+import { createLabelFormatter, measureFormatOf } from '../view/measure-format.ts';
 import { MAP_POI_PX, type MapPoiPlaced, floorPois, hitMapPoi, layoutMapPois } from '../view/map-poi.ts';
 import { MAP_MARKER_HOVER_OPACITY, MAP_MARKER_MIN_PX, MAP_MARKER_OPACITY, MARKER_THIN_RATIO, drawRing, mapMarkerRadius, thinMarkers } from '../view/map-marker.ts';
 import { nearestPano, PANO_EYE_HEIGHT_M } from '../view/pano-look.ts';
@@ -750,7 +750,7 @@ export class FloorMap implements OnDestroy {
     const list = mapMeasures(this.#measure.measurements(), this.map.floors(), this.map.shownFloor());
     const hover = placeable ? this.#measureHover() : null;
     const candidate = hover === null ? null : this.#measurePointAt(hover[0], hover[1]);
-    const labels = createLabelFormatter(this.#settings.settings().measureDigits, (key, params) => this.i18n.t(key, params));
+    const labels = createLabelFormatter(measureFormatOf(this.#settings.settings()), (key, params) => this.i18n.t(key, params));
     const items = drawList({ measurements: list, selectedId: this.#measure.selectedId(), placing, candidate, camera: mapMeasureCamera(toScreen, w, h), labels });
     const rects = drawMapMeasure(ctx, items);
     this.#measureLabels = rects;

@@ -47,7 +47,7 @@ import { VolumeLayer, type MarkerState } from '../view/volume-layer.ts';
 import { heightRanges, legend, overlayFor, polygonPositions } from '../view/volume-overlay.ts';
 import { formatNumber } from './volume-panel.ts';
 import { MeasureService } from '../services/measure.service.ts';
-import { createLabelFormatter } from '../view/measure-format.ts';
+import { createLabelFormatter, measureFormatOf } from '../view/measure-format.ts';
 import { measureValues } from '../view/measure-math.ts';
 import { MeasureOverlay } from '../view/measure-overlay.ts';
 import { shortcutKind } from '../view/measure-tool.ts';
@@ -1108,9 +1108,9 @@ export class Viewport implements OnDestroy {
     });
     effect(() => {
       const m = this.controller()?.measure ?? null;
-      const digits = this.#settings.settings().measureDigits;
+      const format = measureFormatOf(this.#settings.settings());
       this.i18n.language();
-      untracked(() => m?.setFormatter(createLabelFormatter(digits, (key, params) => this.i18n.t(key, params))));
+      untracked(() => m?.setFormatter(createLabelFormatter(format, (key, params) => this.i18n.t(key, params))));
     });
     effect(() => {
       const m = this.controller()?.measure ?? null;

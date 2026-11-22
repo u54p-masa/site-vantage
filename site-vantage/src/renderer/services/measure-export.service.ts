@@ -1,15 +1,17 @@
 // 計測の書き出しの流れ(詳細設計 §13.14.6)。表示を入れている計測を、選んだ形式で作ってメインへ渡し、結果を節の 1 行に出す。
 import { signal } from '@angular/core';
-import type { MeasureDigits, Measurement } from '../../shared/measure.ts';
+import type { MeasureFormat, Measurement } from '../../shared/measure.ts';
 import type { MeasureCaptureRect, MeasureExportBridge, MeasureExportFormat } from '../../shared/measure-export-api.ts';
 import type { Result } from '../../shared/result.ts';
 import type { Translate } from '../view/measure-format.ts';
+import { lengthUnit } from '../view/measure-format.ts';
 import { dxfLabel, exportFileName, exportTargets, measureCsv, measureDxf, measurePdfRows } from '../view/measure-export.ts';
 
 export interface MeasureExportDeps {
   readonly bridge: MeasureExportBridge;
   measurements(): readonly Measurement[];
-  digits(): MeasureDigits;
+  /** 桁と単位系(詳細設計 §13.19.3)。 */
+  digits(): MeasureFormat;
   readonly t: Translate;
   lang(): string;
   siteName(): string;
@@ -64,13 +66,13 @@ export class MeasureExportService {
           name,
           lang: this.#deps.lang(),
           title: t('measure.export.pdfTitle', { site: this.#deps.siteName() }),
-          subtitle: t('measure.export.pdfSubtitle', { date: localStamp(now), count: list.length }),
+          subtitle: t('measure.export.pdfSubtitle', { date: localStamp(now), count: list.length, unit: lengthUnit(d.units) }),
           columns: [t('measure.export.column.name'), t('measure.export.column.kind'), t('measure.export.column.value'), t('measure.export.column.points')],
           rows: measurePdfRows(list, d, t),
           capture: this.#deps.captureRect(),
         });
       } else {
-        const bytes = format === 'csv' ? measureCsv(list) : measureDxf(list, (m) => dxfLabel(m, d, t));
+        const bytes = format === 'csv' ? measureCsv(list, d.units) : measureDxf(list, (m) => dxfLabel(m, d, t));
         result = await this.#deps.bridge.measureExportFile({ name, extension: format, bytes });
       }
     } catch {

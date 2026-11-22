@@ -250,3 +250,16 @@ describe('UT-7271 レンダラの設定の重ねは panels.hideVolume を浅く�
     expect(s.settings().panels.hideVolume.fill).toBe('all');
   });
 });
+
+describe('UT-9103 計測の単位系は変えた時点でその項目だけで settings:update を呼び、写しへ当てる', () => {
+  it('measureUnits の patch と mergeSettings', async () => {
+    const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (p) => ok({ settings: mergeSettings(DEFAULT_SETTINGS, p), saved: true }));
+    const s = new SettingsService({ settingsGet: loaded, settingsUpdate });
+    expect(s.settings().measureUnits).toBe('metric');
+    await s.patch({ measureUnits: 'imperial' });
+    expect(settingsUpdate.mock.calls.map((c) => c[0])).toEqual([{ measureUnits: 'imperial' }]);
+    expect(s.settings().measureUnits).toBe('imperial');
+    expect(s.settings().measureDigits).toEqual(DEFAULT_SETTINGS.measureDigits);
+    expect(mergeSettings({ ...DEFAULT_SETTINGS, measureUnits: 'imperial' }, { pointSize: 3 }).measureUnits).toBe('imperial');
+  });
+});

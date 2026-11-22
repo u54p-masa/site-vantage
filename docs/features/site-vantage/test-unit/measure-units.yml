@@ -1,0 +1,211 @@
+# test-unit.yml の分割パーツ(計測の単位系: 換算と記号・値の文字列・主な値とラベル・設定から組む・詳細と桁の選択肢・書き出し・設定・配線と辞書)。帯は UT-9091〜UT-9120。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 期待値は手計算(1 ft = 0.3048 m、1 ft² = 0.09290304 m²)で持ち、本体の換算の関数を通さない。桁は長さ 3・面積 2・角度 1。
+cases:
+  - id: UT-9091
+    type: blackbox
+    title: "長さと面積を単位系の単位の数へ換え、単位の記号を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-format.ts の toLengthUnit・toAreaUnit・lengthUnit・areaUnit"
+    design_ref: "detailed-design.md §13.19.2、functional-design.md §12.19.1"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "0.3048 m・10 m・1 m²・0.09290304 m² を imperial で、10 m・80 m² を metric と省略で換える。記号は metric・imperial・省略"
+    expected: "1・32.808398950…・10.763910416…・1。metric と省略はそのまま。長さの記号は m・ft・m、面積は m²・ft²・m²"
+
+  - id: UT-9092
+    type: blackbox
+    title: "値の文字列は換えた値を桁で丸めて単位を付ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-format.ts の formatLength・formatSignedLength・formatArea・formatCoord"
+    design_ref: "detailed-design.md §13.19.2、functional-design.md §12.19.1"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "10 m(3 桁)、±0.3048 m と 0(符号付き)、80 m²(2 桁)、座標 3.048・−1.5、−0.0001 m を imperial で。10 m・80 m²・3.048 をメートル法の既定で"
+    expected: "32.808 ft・+1.0 ft・-1.00 ft・0.00 ft・861.11 ft²・10.000・-4.9213・0.000 ft(−0 は 0)。既定は 10.000 m・80.00 m²・3.048"
+
+  - id: UT-9093
+    type: blackbox
+    title: "主な値は形の組ごとに単位系で換え、角度は換えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-format.ts の mainValue"
+    design_ref: "detailed-design.md §13.19.2、functional-design.md §12.19.1"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "imperial で距離(自由)(0,0,0)→(6,8,0)、ポリライン 3 点、直交 (3,4,0)、多角形 10 × 8、長方形 4 × 3、円形の半径 2、ポイント (0.3048, 3.048, −1.5)、直角の角度、北東の方位角、断面 (3,4,0)。units を省いた桁だけの形"
+    expected: "32.808 ft・32.808 ft・16.404 ft・861.11 ft²・129.17 ft²・6.562 ft・1.000, 10.000, -4.921・90.0°・45.0°・16.404 ft。metric と units の省略は 10.000 m"
+
+  - id: UT-9094
+    type: blackbox
+    title: "3D と地図のラベルは単位系に従う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-format.ts の createLabelFormatter"
+    design_ref: "detailed-design.md §13.19.2、functional-design.md §12.19.2"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "imperial で区間 3 m、合計 10 m、直交の高さの辺 0.3048 m、円形の半径 2 m、断面の幅 0.3048 m、多角形 80 m²。metric で合計 10 m"
+    expected: "9.843 ft・計 32.808 ft・高さ 1.000 ft・半径 6.562 ft・断面 1 幅 1.000 ft・861.11 ft²。metric は 計 10.000 m"
+
+  - id: UT-9095
+    type: blackbox
+    title: "設定から桁と単位系の組を作る"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/measure-format.ts の measureFormatOf"
+    design_ref: "detailed-design.md §13.19.2"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "measureDigits 4・1・0 と measureUnits imperial、既定の設定"
+    expected: "{length 4, area 1, angle 0, units imperial}、既定は {3, 2, 1, metric}"
+
+  - id: UT-9096
+    type: blackbox
+    title: "詳細の行は長さ・高さの差・面積・座標を単位系で出し、角度は換えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/measure-panel.ts の detailRows"
+    design_ref: "detailed-design.md §13.19.4、functional-design.md §12.19.1"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "imperial で距離(自由)(0,0,0)→(3,4,−0.3048)、多角形 10 × 8、円形の半径 2、方位角 (0,0,0)→(3,3,0)"
+    expected: "長さ 16.435 ft・水平距離 16.404 ft・高さの差 -1.000 ft・点 0.000, 0.000, 0.000 と 9.843, 13.123, -1.000。面積と水平に投影した面積 861.11 ft²・周長 118.110 ft。半径 6.562 ft・直径 13.123 ft・面積 135.26 ft²・円周 41.228 ft・中心 0.000, 0.000, 0.000。方位角 45.0°・水平距離 13.919 ft"
+
+  - id: UT-9097
+    type: blackbox
+    title: "桁の選択肢は 1 桁ぶんの刻みに単位系の単位を付け、値を換えない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/measure-panel.ts の digitStepText"
+    design_ref: "detailed-design.md §13.19.4、functional-design.md §12.19.2"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "imperial で長さ 3・面積 2・角度 0。metric(省略を含む)で長さ 1・面積 3・角度 2"
+    expected: "0.001 ft・0.01 ft²・1°。0.1 m・0.001 m²・0.01°"
+
+  - id: UT-9098
+    type: blackbox
+    title: "書き出しの主な値の数と単位は単位系で ft・ft2 になり、角度は deg のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-export.ts の mainNumber"
+    design_ref: "detailed-design.md §13.19.3、functional-design.md §12.19.3"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "imperial で距離 10 m、多角形 80 m²、直角の角度、ポイント。単位系の省略で距離 10 m"
+    expected: "32.808398950… ft・861.11283… ft2・{90, deg}・null。省略は {10, m}"
+
+  - id: UT-9099
+    type: blackbox
+    title: "CSV は主な値と単位を単位系で書き、点の座標はサイト座標(m)のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-export.ts の measureCsv"
+    design_ref: "detailed-design.md §13.19.3、functional-design.md §12.19.3"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "ポリライン L (0,0,0)→(6,8,0) と多角形 A(z 1 の 10 × 8)を imperial と省略で書く"
+    expected: "imperial は L の 2 行が 32.8084,ft、A の 4 行が 861.1128,ft2 で、x・y・z は 0.0000,0.0000,0.0000 など m のまま。省略は 10.0000,m"
+
+  - id: UT-9100
+    type: blackbox
+    title: "DXF の文字と PDF の表は画面と同じ単位系で値を出し、PDF の点の座標も換える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-export.ts の dxfLabel・measurePdfRows"
+    design_ref: "detailed-design.md §13.19.3、functional-design.md §12.19.3"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "ポリライン L (0,0,0)→(3.048, 0, 0.3048) を imperial と metric で"
+    expected: "DXF は L 10.050 ft と L 3.063 m。PDF の行は L・ポリライン・10.050 ft・1: 0.000, 0.000, 0.000 / 2: 10.000, 0.000, 1.000"
+
+  - id: UT-9101
+    type: blackbox
+    title: "設定の単位系は metric と imperial だけを受け、既定はメートル法"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/measure.ts の MEASURE_UNITS・isMeasureUnits、src/shared/bridge-api.ts の DEFAULT_SETTINGS・parseSettingsPatch"
+    design_ref: "detailed-design.md §13.19.1、functional-design.md §12.19.2"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "isMeasureUnits に metric・imperial・Imperial・ft・1・null。parseSettingsPatch に measureUnits imperial・metric と ft・Metric・空・0・null・配列"
+    expected: "既定は metric。判定は真・真・偽・偽・偽・偽。imperial・metric はそのまま通り、ほかは null"
+
+  - id: UT-9102
+    type: blackbox
+    title: "計測の単位系を読み書きし、知らない値・無い値はメートル法で読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の SettingsStore(読み・patch)と settings:update"
+    design_ref: "detailed-design.md §13.19.1"
+    spec_file: site-vantage/test/main/settings-store.test.ts
+    implemented: true
+    input: "a. ファイルの measureUnits が無い・imperial・metric・feet・1 b. settings:update に measureUnits imperial、続けて ft"
+    expected: "a は metric・imperial・metric・metric・metric で loadFailed は偽 b は imperial を返してファイルに書き、桁は既定のまま。ft は invalidArgument でファイルを変えず、読み直しても imperial"
+
+  - id: UT-9103
+    type: blackbox
+    title: "計測の単位系は変えた時点でその項目だけで settings:update を呼び、写しへ当てる"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/settings.service.ts の SettingsService.patch・mergeSettings"
+    design_ref: "detailed-design.md §13.19.1"
+    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    implemented: true
+    input: "既定の設定で patch({measureUnits: imperial})。imperial の設定に pointSize だけを重ねる"
+    expected: "settings:update は {measureUnits: imperial} の 1 回で、写しの measureUnits が imperial、桁は既定のまま。重ねた後も imperial"
+
+  - id: UT-9104
+    type: whitebox
+    title: "書き出しの流れは設定の単位系を CSV・DXF・PDF に渡す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/measure-export.service.ts の MeasureExportService.run、src/renderer/app.config.ts の書き出しの提供"
+    design_ref: "detailed-design.md §13.19.3"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "measure-export.service.ts と app.config.ts の原文"
+    expected: "digits() が MeasureFormat を返す型で、measureCsv(list, d.units)・dxfLabel(m, d, t)・measurePdfRows(list, d, t) と副題の unit: lengthUnit(d.units) を呼び、app.config.ts が measureFormatOf(settings.settings()) を渡す"
+
+  - id: UT-9105
+    type: whitebox
+    title: "3D・地図・一覧・詳細・断面の図が設定の単位系を使う"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/viewport.ts・floor-map.ts・measure-panel.ts・measure-section-band.ts"
+    design_ref: "detailed-design.md §13.19.4"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "4 つの部品の原文"
+    expected: "Viewport と FloorMap が measureFormatOf の結果で createLabelFormatter を作る。MeasurePanel が measure-units の選択欄と onUnits(isMeasureUnits を満たす値だけ patch)を持ち、format で mainValue と detailRows を作る。MeasureSectionBand がカーソルの値を units で書き、目盛りを k = toLengthUnit(1, units) で刻み、軸の見出しに unit を渡す"
+
+  - id: UT-9106
+    type: blackbox
+    title: "単位系の文言が両方の言語にあり、断面の図の軸は単位を差し込む"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/i18n/ja.json・en.json の measure.units と measure.section"
+    design_ref: "detailed-design.md §13.19.4"
+    spec_file: site-vantage/test/renderer/view/measure-units.test.ts
+    implemented: true
+    input: "ja・en の辞書"
+    expected: "measure.units.title・metric・imperial が両方にあり、ja の imperial は「ヤード・ポンド法(ft)」、en は「Imperial (ft)」。measure.section.axisT は {unit} を含み、axisZ は「Z ({unit})」"

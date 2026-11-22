@@ -47,7 +47,7 @@ describe('UT-8720 書き出しは表示中の計測を形式ごとに作って�
       name: 'measurements_20261122-101530.pdf',
       lang: 'ja',
       title: 'measure.export.pdfTitle{"site":"Measure 棟"}',
-      subtitle: 'measure.export.pdfSubtitle{"date":"2026-11-22 10:15","count":1}',
+      subtitle: 'measure.export.pdfSubtitle{"date":"2026-11-22 10:15","count":1,"unit":"m"}',
       columns: ['measure.export.column.name', 'measure.export.column.kind', 'measure.export.column.value', 'measure.export.column.points'],
       rows: [['距離 1', 'measure.kind.polyline', '5.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, 0.000']],
       capture: { x: 1, y: 2, width: 30, height: 40 },

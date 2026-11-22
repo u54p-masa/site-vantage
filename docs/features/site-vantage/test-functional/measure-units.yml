@@ -1,0 +1,60 @@
+# test-functional.yml の分割パーツ(計測の単位系。FT-4985〜FT-4994 の帯。見本は site-vantage/e2e/measure-units.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
+# 手順 MU(準備): 接続先は偽(計測の棟)。手順 L の後、F1 に手順 G、言語を日本語にし、計測の棟を開いて落ち着くのを待ち、右パネルの計測の区画を出す。点 A〜D の画面の位置は口 measurePick で画面を走査して決め(見本 measure-export.spec.ts と同じ)、ポリライン A→B(10 m)を Enter で、多角形(自由)A→B→C→D(80 m²)を Enter で終え、Escape で道具を外す。
+
+cases:
+  - id: FT-4985
+    title: 単位系をヤード・ポンド法にすると一覧・ラベル・詳細・桁の選択肢が ft・ft² になって設定に残り、メートル法へ戻すと m に戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1180"
+    design_ref: "機能設計 §12.19.1、機能設計 §12.19.2"
+    spec_file: site-vantage/e2e/measure-units.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MU。"
+    steps:
+      - "measure-units の値と選択肢、measure-value の文字を読む。"
+      - "measure-units でヤード・ポンド法を選ぶ。measure-value・measure-label・measure-detail・3 つの桁の選択欄の選ばれた選択肢の文字と、作業の置き場の settings.json の measureUnits を読む。"
+      - "measure-units でメートル法を選び、measure-value・measure-label と settings.json を読む。"
+    expected:
+      - "値は metric で、選択肢は「メートル法(m)」「ヤード・ポンド法(ft)」。一覧は「10.000 m」「80.00 m²」。"
+      - "一覧は「32.808 ft」「861.11 ft²」で、「861.11 ft²」のラベルが 1 つあり、m・m² で終わるラベルは無い。詳細に「861.11 ft²」が出る。桁は「長さ 0.001 ft」「面積 0.01 ft²」「角度 0.1°」。settings.json の measureUnits は imperial。"
+      - "一覧は「10.000 m」「80.00 m²」に戻り、「80.00 m²」のラベルが 1 つある。settings.json の measureUnits は metric。"
+    cleanup: "§2.6"
+
+  - id: FT-4986
+    title: ヤード・ポンド法で書き出すと CSV の値と単位が ft・ft2、座標は m のまま、DXF の文字は ft・ft² になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1181"
+    design_ref: "機能設計 §12.19.3、機能設計 §12.14.2、機能設計 §12.14.3"
+    spec_file: site-vantage/e2e/measure-units.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MU。保存の画面は作業の置き場の units-<n> を返すように差し替える。"
+    steps:
+      - "measure-units でヤード・ポンド法を選び、一覧が「32.808 ft」になるのを待つ。"
+      - "書き出しで CSV を選び、結果の 1 行と units-0.csv の中身を読む。"
+      - "書き出しで DXF を選び、units-1.dxf の中身を読む。"
+    expected:
+      - "一覧の 1 行目が「32.808 ft」。"
+      - "結果は「書き出しました: units-0.csv」。見出しの後、ポリラインの 2 行の value・unit が 32.8084・ft、多角形の 4 行が 861.1128・ft2 で、x・y・z は点 A〜D のサイト座標(m)の小数 4 桁。"
+      - "名前と値の文字が「ポリライン 1 32.808 ft」「多角形(自由) 1 861.11 ft²」(ASCII の外は \\U+XXXX)で、SV_POLYLINE の図形の座標は点 A のサイト座標(m)の小数 6 桁。"
+    cleanup: "§2.6"
+
+  - id: FT-4987
+    title: ヤード・ポンド法では地図と 3D 表示の計測のラベルが ft で出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1180"
+    design_ref: "機能設計 §12.19.2、機能設計 §12.17.1"
+    spec_file: site-vantage/e2e/measure-units.spec.ts
+    precondition: "接続先: 偽(地図棟 pano-map-site.ts)。test-functional/measure-map.yml の手順 MM で地図棟を開き、計測の区画を出す。"
+    steps:
+      - "measure-units でヤード・ポンド法を選び、measure-kind-distanceFree を押して地図の部屋の (2, 2)・(7, 2) をクリックする(400 ms を超えて空ける)。"
+      - "口 measure() の距離の total と、口 F の drawn.measure.labels、中央パネルの measure-label、一覧の measure-value を読む。地図を撮る。"
+    expected:
+      - "距離(自由)が 1 件できる。"
+      - "地図のラベルは 1 つで、文字は total を 0.3048 で割って小数 3 桁にした「n.nnn ft」(約 16.404 ft)。3D 表示にも同じ文字のラベルが 1 つあり、一覧の値も同じ。"
+    cleanup: "§2.6"

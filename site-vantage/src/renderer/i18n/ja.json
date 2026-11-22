@@ -627,6 +627,11 @@
       "section": "{name} 幅 {width}",
       "horizontal": "水平 {value}"
     },
+    "units": {
+      "title": "単位系",
+      "metric": "メートル法(m)",
+      "imperial": "ヤード・ポンド法(ft)"
+    },
     "digits": {
       "title": "桁",
       "length": "長さ {value}",
@@ -643,8 +648,8 @@
       "recompute": "求め直す",
       "close": "閉じる",
       "cursor": "位置 {t}・高さ {z}",
-      "axisT": "線上の位置(m。A からの水平距離)",
-      "axisZ": "Z (m)"
+      "axisT": "線上の位置({unit}。A からの水平距離)",
+      "axisZ": "Z ({unit})"
     },
     "export": {
       "button": "書き出し",
@@ -657,7 +662,7 @@
       "done": "書き出しました: {file}",
       "failed": "書き出せませんでした",
       "pdfTitle": "計測 — {site}",
-      "pdfSubtitle": "{date}・{count} 件・座標はサイト座標(m)",
+      "pdfSubtitle": "{date}・{count} 件・座標はサイト座標({unit})",
       "column": {
         "name": "名前",
         "kind": "種類",

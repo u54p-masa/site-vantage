@@ -159,6 +159,17 @@ export const DEFAULT_MEASURE_DIGITS: MeasureDigits = { length: 3, area: 2, angle
 export const isMeasureDigit = (key: keyof MeasureDigits, v: unknown): v is number =>
   typeof v === 'number' && Number.isInteger(v) && v >= MEASURE_DIGITS_LIMITS[key].min && v <= MEASURE_DIGITS_LIMITS[key].max;
 
+/** 計測の単位系(詳細設計 §13.19.1)。メートル法は m・m²、ヤード・ポンド法は ft・ft²。角度は両方とも °。 */
+export const MEASURE_UNITS = ['metric', 'imperial'] as const;
+export type MeasureUnits = (typeof MEASURE_UNITS)[number];
+export const DEFAULT_MEASURE_UNITS: MeasureUnits = 'metric';
+export const isMeasureUnits = (v: unknown): v is MeasureUnits => typeof v === 'string' && (MEASURE_UNITS as readonly string[]).includes(v);
+
+/** 値の文字列の決め方: 桁と単位系(単位系を省けばメートル法)。 */
+export interface MeasureFormat extends MeasureDigits {
+  readonly units?: MeasureUnits;
+}
+
 /** 名前の字数(コードポイント)。 */
 export const nameLength = (name: string): number => Array.from(name).length;
 

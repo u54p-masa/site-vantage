@@ -206,7 +206,7 @@ describe('UT-288 インスタンスの切り替えと削除で表示を閉じ、
     expect(h.site.selectedSite()).toEqual(SITE);
     expect(h.order).toEqual([]);
     expect(h.settingsUpdate).not.toHaveBeenCalled();
-    expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'cropDepth', 'cropFloor', 'cropGizmo', 'cropMode', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'modelPhysics', 'paneCrops', 'panels', 'panoAdjust', 'physicsVoxels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme']);
+    expect(Object.keys(DEFAULT_SETTINGS).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'cropDepth', 'cropFloor', 'cropGizmo', 'cropMode', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'language', 'markerOcclusion', 'measureDigits', 'measureUnits', 'mesh', 'meshTiled', 'model3d', 'modelPhysics', 'paneCrops', 'panels', 'panoAdjust', 'physicsVoxels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme']);
   });
 });
 

@@ -6,7 +6,8 @@ import { I18nService } from '../services/i18n.service.ts';
 import { MeasureService } from '../services/measure.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { ThemeService } from '../services/theme.service.ts';
-import { formatLength } from '../view/measure-format.ts';
+import { formatLength, lengthUnit, toLengthUnit } from '../view/measure-format.ts';
+import type { MeasureUnits } from '../../shared/measure.ts';
 import { type SectionResult, type SectionView, fitSectionView, fromPx, nearestSectionPoint, tickStep, ticks, toPx } from '../view/measure-section.ts';
 
 /** 図の余白(px。左は縦軸の文字、下は横軸の文字)。 */
@@ -120,7 +121,8 @@ export class MeasureSectionBand implements OnDestroy {
     const i = this.#nearest();
     if (r === null || i === null) return null;
     const d = this.#settings.settings().measureDigits.length;
-    return this.i18n.t('measure.section.cursor', { t: formatLength(r.t[i]!, d), z: formatLength(r.z[i]!, d) });
+    const u = this.#settings.settings().measureUnits;
+    return this.i18n.t('measure.section.cursor', { t: formatLength(r.t[i]!, d, u), z: formatLength(r.z[i]!, d, u) });
   });
 
   constructor() {
@@ -142,8 +144,10 @@ export class MeasureSectionBand implements OnDestroy {
       const [w, h] = this.#size();
       const nearest = this.#nearest();
       const digits = this.#settings.settings().measureDigits.length;
+      const units = this.#settings.settings().measureUnits;
+      this.i18n.language();
       this.#theme.background();
-      untracked(() => this.#draw(r, v, w, h, nearest, digits));
+      untracked(() => this.#draw(r, v, w, h, nearest, digits, units));
     });
   }
 
@@ -210,7 +214,7 @@ export class MeasureSectionBand implements OnDestroy {
     return [e.clientX - r.left - PAD.left, e.clientY - r.top - PAD.top];
   }
 
-  #draw(r: SectionResult | null, v: SectionView | null, w: number, h: number, nearest: number | null, digits: number): void {
+  #draw(r: SectionResult | null, v: SectionView | null, w: number, h: number, nearest: number | null, digits: number, units: MeasureUnits): void {
     const canvas = this.canvas().nativeElement;
     const dpr = window.devicePixelRatio || 1;
     canvas.width = Math.max(1, Math.round(w * dpr));
@@ -235,13 +239,15 @@ export class MeasureSectionBand implements OnDestroy {
     ctx.lineWidth = 1;
     const [tLo, zHi] = fromPx(v, 0, 0);
     const [tHi, zLo] = fromPx(v, pw, ph);
-    const stepT = tickStep(v.sx);
-    const stepZ = tickStep(v.sy);
+    // 目盛りは単位系の長さの単位で刻む(詳細設計 §13.19.4)。k は 1 m がいくつの単位か。
+    const k = toLengthUnit(1, units);
+    const stepT = tickStep(v.sx / k);
+    const stepZ = tickStep(v.sy / k);
     const decimals = (step: number): number => Math.max(0, Math.min(digits, -Math.floor(Math.log10(step))));
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (const t of ticks(tLo, tHi, stepT)) {
-      const [x] = toPx(v, t, 0);
+    for (const t of ticks(tLo * k, tHi * k, stepT)) {
+      const [x] = toPx(v, t / k, 0);
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, ph);
@@ -250,8 +256,8 @@ export class MeasureSectionBand implements OnDestroy {
     }
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    for (const z of ticks(zLo, zHi, stepZ)) {
-      const [, y] = toPx(v, 0, z);
+    for (const z of ticks(zLo * k, zHi * k, stepZ)) {
+      const [, y] = toPx(v, 0, z / k);
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(pw, y);
@@ -260,10 +266,10 @@ export class MeasureSectionBand implements OnDestroy {
     }
     ctx.textAlign = 'right';
     ctx.textBaseline = 'bottom';
-    ctx.fillText(this.i18n.t('measure.section.axisT'), pw, ph + 32);
+    ctx.fillText(this.i18n.t('measure.section.axisT', { unit: lengthUnit(units) }), pw, ph + 32);
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(this.i18n.t('measure.section.axisZ'), 2, 2);
+    ctx.fillText(this.i18n.t('measure.section.axisZ', { unit: lengthUnit(units) }), 2, 2);
     // A と B の線。
     ctx.strokeStyle = accent;
     ctx.setLineDash([4, 3]);

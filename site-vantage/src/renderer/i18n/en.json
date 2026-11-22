@@ -627,6 +627,11 @@
       "section": "{name} width {width}",
       "horizontal": "Horizontal {value}"
     },
+    "units": {
+      "title": "Units",
+      "metric": "Metric (m)",
+      "imperial": "Imperial (ft)"
+    },
     "digits": {
       "title": "Digits",
       "length": "Length {value}",
@@ -643,8 +648,8 @@
       "recompute": "Recompute",
       "close": "Close",
       "cursor": "Position {t} · Height {z}",
-      "axisT": "Position on line (m, horizontal from A)",
-      "axisZ": "Z (m)"
+      "axisT": "Position on line ({unit}, horizontal from A)",
+      "axisZ": "Z ({unit})"
     },
     "export": {
       "button": "Export",
@@ -657,7 +662,7 @@
       "done": "Exported: {file}",
       "failed": "Could not export",
       "pdfTitle": "Measurements — {site}",
-      "pdfSubtitle": "{date} · {count} items · coordinates are site coordinates (m)",
+      "pdfSubtitle": "{date} · {count} items · coordinates are site coordinates ({unit})",
       "column": {
         "name": "Name",
         "kind": "Type",

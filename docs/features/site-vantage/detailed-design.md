@@ -26,7 +26,7 @@ updated: 2026-11-22
 | 10. 点群のクロップ表示 | [detailed-design/crop.md](detailed-design/crop.md) |
 | 11. 体積の計算 | [detailed-design/volume.md](detailed-design/volume.md) |
 | 12. 点群のドールハウス表示・オービット・階の切り取り・点の描き方 | [detailed-design/dollhouse.md](detailed-design/dollhouse.md) |
-| 13. 点をピックして測る計測 | [detailed-design/measure.md](detailed-design/measure.md)(〜§13.15)・[detailed-design/measure-2.md](detailed-design/measure-2.md)(§13.16)・[detailed-design/measure-map.md](detailed-design/measure-map.md)(§13.17) |
+| 13. 点をピックして測る計測 | [detailed-design/measure.md](detailed-design/measure.md)(〜§13.15)・[detailed-design/measure-2.md](detailed-design/measure-2.md)(§13.16)・[detailed-design/measure-map.md](detailed-design/measure-map.md)(§13.17)・[detailed-design/measure-units.md](detailed-design/measure-units.md)(§13.19) |
 | 14. 3D モデルの配置とライブラリ | [detailed-design/model3d.md](detailed-design/model3d.md)(〜§14.4)・[detailed-design/model3d-2.md](detailed-design/model3d-2.md)(§14.5〜)・[detailed-design/model3d-3.md](detailed-design/model3d-3.md)(§14.14) |
 | 15. パノラマの物の切り出しと点群のラベル付け | [detailed-design/ai-label.md](detailed-design/ai-label.md)(15.1〜15.5)・[ai-label-run.md](detailed-design/ai-label-run.md)(15.6〜) |
 | 16. プレートの読み取り | [detailed-design/plate.md](detailed-design/plate.md)(16.1〜)・[plate-run.md](detailed-design/plate-run.md)(16.8〜) |
@@ -201,6 +201,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `dollhouses` | 行の配列 | 空 | §12.2.3 |
 | `cacheLimits` | `{cloud, pano}`(GB) | 10・1 | §8.3。記録と索引の置き場は §8.2 |
 | `measureDigits` | 計測の桁 | §13.3.2 | |
+| `measureUnits` | 計測の単位系 | §13.19.1 | |
 
 - 不変条件: `instances` はレンダラの `settings:update` で変えられない。`instances:add` と `instances:remove` だけが書く。
 - JSON として読めないとき・`version` が新しいときは `settings.json.broken` へ退避し(1 世代)、既定で起動して `settings:get` の `loadFailed` を真にする。

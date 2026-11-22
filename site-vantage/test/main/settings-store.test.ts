@@ -31,7 +31,7 @@ describe('SettingsStore', () => {
   it('UT-130 ファイルが無ければ既定で始める', () => {
     const d = tmp();
     const s = new SettingsStore(d);
-    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320, rotation: 0 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 }, hideVolume: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom', pointsInsideOnly: false, pointsHighlight: false }, viewOps: { open: false, x: null, y: null }, viewPreset: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, cropGizmo: false, cropMode: 'box', cropFloor: { floor: null, height: null }, cropDepth: { near: 0, far: 20 }, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT, modelPhysics: DEFAULT_MODEL_PHYSICS, physicsVoxels: [], panoAdjust: DEFAULT_PANO_ADJUST });
+    expect(s.settings).toEqual({ language: null, theme: null, panels: { left: { open: true, width: 280, section: 'site' }, right: { open: true, width: 360, section: 'poi' }, map: { open: true, height: 320, rotation: 0 }, model3d: { dock: 'embed', x: 16, y: 16, width: 280 }, hideVolume: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom', pointsInsideOnly: false, pointsHighlight: false }, viewOps: { open: false, x: null, y: null }, viewPreset: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null } }, pointBudget: 8_000_000, pointSize: 2, pointSizeMode: 'attenuated', attenuatedPointSize: 0.7, background: '#000000', pointColorMode: 'rgb', edl: false, projection: 'perspective', pointTransparency: 0, cloudQuality: { preset: 'balanced', range: 150, maxDepth: 8, minNodePixels: 50 }, markerOcclusion: false, cropGizmo: false, cropMode: 'box', cropFloor: { floor: null, height: null }, cropDepth: { near: 0, far: 20 }, crops: [], paneCrops: [], hideVolumes: [], dollhouses: [], cacheLimits: { cloud: 10, pano: 1 }, measureDigits: { length: 3, area: 2, angle: 1 }, measureUnits: 'metric', poiFilters: [], model3d: DEFAULT_MODEL3D_SETTINGS, aiLabel: { method: 'word', radius: 15, ratio: 0.5, threshold: 0.5, tier: 'auto', provider: 'local' }, plates: { radius: 8, fine: false, readCount: 2, mergeDistanceCm: 30, lastGroups: ['equipment-nameplate', 'room-sign', 'floor-sign', 'ceiling-sign', 'pipe-marker'] }, mesh: { voxelSize: 0.02, depth: 'auto', densityPercent: 1, distanceThreshold: 0.05, holeFill: true, opacity: 0.5 }, meshTiled: { threshold: 15, tileSize: 10, overlap: 1, concurrency: 'auto' }, bim: { wallThickness: 0.15, slabThickness: 0.2, objects: BIM_OBJECTS_DEFAULTS }, center: DEFAULT_CENTER_LAYOUT, modelPhysics: DEFAULT_MODEL_PHYSICS, physicsVoxels: [], panoAdjust: DEFAULT_PANO_ADJUST });
     expect(s.settings).toEqual(DEFAULT_SETTINGS);
     expect(s.instances).toEqual([]);
     expect(s.loadFailed).toBe(false);
@@ -64,7 +64,7 @@ describe('SettingsStore', () => {
     m.b.instancesSelect(a.id);
     m.b.instancesSelect(b.id);
     const file = fileOf(d);
-    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'cropDepth', 'cropFloor', 'cropGizmo', 'cropMode', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'mesh', 'meshTiled', 'model3d', 'modelPhysics', 'paneCrops', 'panels', 'panoAdjust', 'physicsVoxels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
+    expect(Object.keys(file).sort()).toEqual(['aiLabel', 'attenuatedPointSize', 'background', 'bim', 'cacheLimits', 'center', 'cloudQuality', 'cropDepth', 'cropFloor', 'cropGizmo', 'cropMode', 'crops', 'dollhouses', 'edl', 'hideVolumes', 'instances', 'language', 'markerOcclusion', 'measureDigits', 'measureUnits', 'mesh', 'meshTiled', 'model3d', 'modelPhysics', 'paneCrops', 'panels', 'panoAdjust', 'physicsVoxels', 'plates', 'poiFilters', 'pointBudget', 'pointColorMode', 'pointSize', 'pointSizeMode', 'pointTransparency', 'projection', 'theme', 'version']);
     expect(new SettingsStore(d).settings).toEqual(after);
   });
 
@@ -1007,5 +1007,33 @@ describe('UT-8637 SettingsStore は版の無い立体を読み替えた値で持
   });
   it('e. 版の無い立体を含む hideVolume を parseSettingsPatch は拒む', () => {
     expect(parseSettingsPatch({ hideVolume: { instanceId: 'A', siteId: 1, volumes: [legacyRect] } })).toBeNull();
+  });
+});
+
+describe('UT-9102 計測の単位系を読み書きし、知らない値・無い値はメートル法で読む', () => {
+  it.each([
+    [undefined, 'metric'],
+    ['imperial', 'imperial'],
+    ['metric', 'metric'],
+    ['feet', 'metric'],
+    [1, 'metric'],
+  ] as const)('読んだ measureUnits %s は %s', (value, expected) => {
+    const s = new SettingsStore(withFile({ version: 1, ...(value === undefined ? {} : { measureUnits: value }) }));
+    expect(s.settings.measureUnits).toBe(expected);
+    expect(s.loadFailed).toBe(false);
+  });
+
+  it('settings:update で書いてファイルに残し、知らない値は拒んで書かない', async () => {
+    const d = tmp();
+    const m = makeBackend(d);
+    const { call } = ipcOver(m);
+    const r = (await call(CHANNELS.settingsUpdate, { measureUnits: 'imperial' })) as { ok: true; value: { settings: { measureUnits: string; measureDigits: unknown } } };
+    expect(r.value.settings.measureUnits).toBe('imperial');
+    expect(r.value.settings.measureDigits).toEqual({ length: 3, area: 2, angle: 1 });
+    expect(fileOf(d)['measureUnits']).toBe('imperial');
+    const before = readFileSync(join(d, SETTINGS_FILE), 'utf8');
+    expect(await call(CHANNELS.settingsUpdate, { measureUnits: 'ft' })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
+    expect(new SettingsStore(d).settings.measureUnits).toBe('imperial');
   });
 });

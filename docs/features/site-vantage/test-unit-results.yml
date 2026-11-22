@@ -2134,3 +2134,19 @@ results:
   UT-9068: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
   UT-9069: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
   UT-9070: {status: pass, date: '2026-11-22', note: "vitest(map-measure-sources.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
+  UT-9091: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9092: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9093: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9094: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9095: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9096: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9097: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9098: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9099: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9100: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9101: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9102: {status: pass, date: '2026-11-22', note: "vitest(settings-store.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9103: {status: pass, date: '2026-11-22', note: "vitest(settings.service.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9104: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9105: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9106: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}

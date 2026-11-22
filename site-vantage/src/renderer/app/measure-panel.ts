@@ -1,12 +1,12 @@
-// 右パネルの「計測」の節(機能設計 §12.4)。種類のボタン・案内・一覧・詳細・桁。
+// 右パネルの「計測」の節(機能設計 §12.4)。種類のボタン・案内・一覧・詳細・桁・単位系。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
-import { IVION_MEASURE_KINDS, MEASURE_DIGITS_LIMITS, MEASURE_KINDS, type MeasureDigits, type MeasureKind, type Measurement } from '../../shared/measure.ts';
+import { IVION_MEASURE_KINDS, MEASURE_DIGITS_LIMITS, MEASURE_KINDS, MEASURE_UNITS, type MeasureDigits, type MeasureFormat, type MeasureKind, type Measurement, type MeasureUnits, isMeasureUnits } from '../../shared/measure.ts';
 import { MEASURE_EXPORT_FORMATS, type MeasureExportFormat } from '../../shared/measure-export-api.ts';
 import { MeasureExportService } from '../services/measure-export.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MeasureService } from '../services/measure.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
-import { formatAngle, formatArea, formatLength, formatNumber, formatSignedLength, mainValue, reasonOf } from '../view/measure-format.ts';
+import { areaUnit, formatAngle, formatArea, formatCoord, formatLength, formatNumber, formatSignedLength, lengthUnit, mainValue, measureFormatOf, reasonOf } from '../view/measure-format.ts';
 import { measureValues } from '../view/measure-math.ts';
 import { KIND_SHORTCUTS } from '../view/measure-tool.ts';
 
@@ -140,17 +140,25 @@ interface DetailRow {
           <span class="digits-name">{{ i18n.t('measure.digits.title') }}</span>
           <select data-testid="measure-digits-length" (change)="onDigits('length', $event)">
             @for (n of digitOptions.length; track n) {
-              <option [value]="n" [selected]="n === digits().length">{{ i18n.t('measure.digits.length', { value: formatLength(10 ** -n, n) }) }}</option>
+              <option [value]="n" [selected]="n === digits().length">{{ i18n.t('measure.digits.length', { value: stepText('length', n) }) }}</option>
             }
           </select>
           <select data-testid="measure-digits-area" (change)="onDigits('area', $event)">
             @for (n of digitOptions.area; track n) {
-              <option [value]="n" [selected]="n === digits().area">{{ i18n.t('measure.digits.area', { value: formatArea(10 ** -n, n) }) }}</option>
+              <option [value]="n" [selected]="n === digits().area">{{ i18n.t('measure.digits.area', { value: stepText('area', n) }) }}</option>
             }
           </select>
           <select data-testid="measure-digits-angle" (change)="onDigits('angle', $event)">
             @for (n of digitOptions.angle; track n) {
-              <option [value]="n" [selected]="n === digits().angle">{{ i18n.t('measure.digits.angle', { value: formatAngle(10 ** -n, n) }) }}</option>
+              <option [value]="n" [selected]="n === digits().angle">{{ i18n.t('measure.digits.angle', { value: stepText('angle', n) }) }}</option>
+            }
+          </select>
+        </div>
+        <div class="units">
+          <span class="digits-name">{{ i18n.t('measure.units.title') }}</span>
+          <select data-testid="measure-units" (change)="onUnits($event)">
+            @for (u of unitOptions; track u) {
+              <option [value]="u" [selected]="u === format().units">{{ i18n.t('measure.units.' + u) }}</option>
             }
           </select>
         </div>
@@ -190,6 +198,7 @@ interface DetailRow {
     dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
     .digits { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--border); }
     .digits-name { flex: none; color: var(--muted); }
+    .units { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
     select { flex: 1; min-width: 0; padding: 3px 4px; color: var(--app-fg); background: var(--app-bg); border: 1px solid var(--control-border); border-radius: 4px; }
   `,
 })
@@ -202,6 +211,9 @@ export class MeasurePanel {
   protected readonly icons = KIND_ICONS;
   protected readonly editing = signal<string | null>(null);
   protected readonly digits = computed(() => this.#settings.settings().measureDigits);
+  /** 桁と単位系(詳細設計 §13.19.4)。 */
+  protected readonly format = computed(() => measureFormatOf(this.#settings.settings()));
+  protected readonly unitOptions = MEASURE_UNITS;
   protected readonly digitOptions = {
     length: range(MEASURE_DIGITS_LIMITS.length),
     area: range(MEASURE_DIGITS_LIMITS.area),
@@ -213,12 +225,13 @@ export class MeasurePanel {
   protected readonly exportMenu = signal(false);
   /** 表示を入れている計測がある(書き出しの対象。機能設計 §12.14.1)。 */
   protected readonly canExport = computed(() => this.measure.measurements().some((m) => m.visible));
-  protected readonly formatLength = formatLength;
-  protected readonly formatArea = formatArea;
-  protected readonly formatAngle = formatAngle;
+  /** 桁の選択肢の文字列(0.001 m・0.01 ft² など。単位系の単位で、値を換えない)。 */
+  protected stepText(key: keyof MeasureDigits, n: number): string {
+    return digitStepText(key, n, this.format().units);
+  }
 
   protected readonly rows = computed<Row[]>(() => {
-    const d = this.digits();
+    const d = this.format();
     this.i18n.language();
     return this.measure.measurements().map((m) => {
       const v = measureValues(m);
@@ -230,7 +243,7 @@ export class MeasurePanel {
   protected readonly detail = computed<DetailRow[]>(() => {
     const m = this.measure.selected();
     this.i18n.language();
-    return m === null ? [] : detailRows(m, this.digits(), (key, params) => this.i18n.t(key, params));
+    return m === null ? [] : detailRows(m, this.format(), (key, params) => this.i18n.t(key, params));
   });
 
   /** ボタンのツールチップ: 種類の名前とキー(IVION の種類だけ)。 */
@@ -259,9 +272,20 @@ export class MeasurePanel {
     this.editing.set(null);
   }
 
+  protected onUnits(e: Event): void {
+    const value = (e.target as HTMLSelectElement).value;
+    if (isMeasureUnits(value)) void this.#settings.patch({ measureUnits: value });
+  }
+
   protected onDigits(key: keyof MeasureDigits, e: Event): void {
     void this.#settings.patch({ measureDigits: { ...this.digits(), [key]: Number((e.target as HTMLSelectElement).value) } });
   }
+}
+
+/** 桁の選択肢の文字列: 1 桁ぶんの刻みに単位系の単位を付ける(機能設計 §12.19.2)。 */
+export function digitStepText(key: keyof MeasureDigits, n: number, units: MeasureUnits = 'metric'): string {
+  const step = formatNumber(10 ** -n, n);
+  return key === 'angle' ? `${step}°` : key === 'area' ? `${step} ${areaUnit(units)}` : `${step} ${lengthUnit(units)}`;
 }
 
 function range(limit: { readonly min: number; readonly max: number }): number[] {
@@ -269,47 +293,48 @@ function range(limit: { readonly min: number; readonly max: number }): number[] 
 }
 
 /** 選んだ計測の値をすべて(区間ごとの値、点ごとの座標など。機能設計 §12.4)。 */
-export function detailRows(m: Measurement, d: MeasureDigits, t: (key: string, params?: Record<string, unknown>) => string): DetailRow[] {
+export function detailRows(m: Measurement, d: MeasureFormat, t: (key: string, params?: Record<string, unknown>) => string): DetailRow[] {
   const v = measureValues(m);
-  const len = (x: number): string => formatLength(x, d.length);
+  const u = d.units;
+  const len = (x: number): string => formatLength(x, d.length, u);
   const rows: DetailRow[] = [];
   const add = (key: string, value: string, params?: Record<string, unknown>): void => void rows.push({ label: t(`measure.value.${key}`, params), value });
   const reason = reasonOf(v);
   if (reason !== null) rows.push({ label: '', value: t(`measure.reason.${reason}`) });
   switch (v.kind) {
     case 'point':
-      add('x', formatNumber(v.x, d.length));
-      add('y', formatNumber(v.y, d.length));
-      add('z', formatNumber(v.z, d.length));
+      add('x', formatCoord(v.x, d.length, u));
+      add('y', formatCoord(v.y, d.length, u));
+      add('z', formatCoord(v.z, d.length, u));
       return rows;
     case 'distance':
       if (v.segments.length <= 1) {
         // 2 点の距離: 長さ・水平距離・高さの差。
         add('length', len(v.total));
         add('horizontal', len(v.horizontal));
-        add('dz', formatSignedLength(v.dz, d.length));
+        add('dz', formatSignedLength(v.dz, d.length, u));
         break;
       }
       add('total', len(v.total));
       add('totalHorizontal', len(v.horizontal));
-      add('dz', formatSignedLength(v.dz, d.length));
-      v.segments.forEach((s, i) => add('segment', t('measure.value.segmentValue', { length: len(s.length), horizontal: len(s.horizontal), dz: formatSignedLength(s.dz, d.length) }), { n: i + 1 }));
+      add('dz', formatSignedLength(v.dz, d.length, u));
+      v.segments.forEach((s, i) => add('segment', t('measure.value.segmentValue', { length: len(s.length), horizontal: len(s.horizontal), dz: formatSignedLength(s.dz, d.length, u) }), { n: i + 1 }));
       break;
     case 'orthogonal':
       add('slope', len(v.slope));
       add('horizontal', len(v.horizontal));
-      add('dz', formatSignedLength(v.dz, d.length));
+      add('dz', formatSignedLength(v.dz, d.length, u));
       break;
     case 'angle':
       if (v.angle !== null) add('angle', formatAngle(v.angle, d.angle));
       break;
     case 'area':
-      if (v.area !== null) add('area', formatArea(v.area, d.area));
-      if (v.horizontalArea !== null) add('horizontalArea', formatArea(v.horizontalArea, d.area));
+      if (v.area !== null) add('area', formatArea(v.area, d.area, u));
+      if (v.horizontalArea !== null) add('horizontalArea', formatArea(v.horizontalArea, d.area, u));
       add('perimeter', len(v.perimeter));
       break;
     case 'rectangle':
-      add('area', formatArea(v.area, d.area));
+      add('area', formatArea(v.area, d.area, u));
       add('sideA', len(v.width));
       add('sideB', len(v.depth));
       add('perimeter', len(v.perimeter));
@@ -318,9 +343,9 @@ export function detailRows(m: Measurement, d: MeasureDigits, t: (key: string, pa
       if (v.radius !== null && v.center !== null) {
         add('radius', len(v.radius));
         add('diameter', len(v.radius * 2));
-        if (v.area !== null) add('area', formatArea(v.area, d.area));
+        if (v.area !== null) add('area', formatArea(v.area, d.area, u));
         if (v.circumference !== null) add('circumference', len(v.circumference));
-        add('center', v.center.map((c) => formatNumber(c, d.length)).join(', '));
+        add('center', v.center.map((c) => formatCoord(c, d.length, u)).join(', '));
       }
       break;
     case 'azimuth':
@@ -332,6 +357,6 @@ export function detailRows(m: Measurement, d: MeasureDigits, t: (key: string, pa
       add('width', len(v.width));
       break;
   }
-  m.points.forEach((p, i) => add('pointN', p.map((c) => formatNumber(c, d.length)).join(', '), { n: i + 1 }));
+  m.points.forEach((p, i) => add('pointN', p.map((c) => formatCoord(c, d.length, u)).join(', '), { n: i + 1 }));
   return rows;
 }
