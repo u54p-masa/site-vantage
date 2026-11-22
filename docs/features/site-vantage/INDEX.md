@@ -6,9 +6,9 @@
 
 | ファイル | § | サイズ | 要約 |
 |---|---|---|---|
-| [README.md](README.md) | (全体) | 28.9KB | feature: site-vantage |
+| [README.md](README.md) | (全体) | 29.4KB | feature: site-vantage |
 | | 1. ドキュメント (L12) | 0.7KB | V字 | ドキュメント | |
-| | 2. 関連タスク (L26) | 27.8KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
+| | 2. 関連タスク (L26) | 28.3KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
 | [detailed-design/ai-label-provider.md](detailed-design/ai-label-provider.md) | (全体) | 11.9KB | 上位は機能設計 §14.16(functional-design/ai-label-provider… |
 | | 　15.17. 推論の口 (L3) | 11.6KB |  |
 | [detailed-design/ai-label-run.md](detailed-design/ai-label-run.md) | (全体) | 49.7KB | 一覧: GET {instance}/api/site/{siteId}/images を認証付きで… |
@@ -287,7 +287,7 @@
 | | 　13.17. 2D フロアマップでの計測 (L3) | 8.4KB |  |
 | [detailed-design/measure-units.md](detailed-design/measure-units.md) | (全体) | 5.7KB | 機能設計 §12.19 の実現。値の文字列は measure-format.ts の純関数に寄せ、計… |
 | | 　13.19. 計測の単位系 (L3) | 5.3KB |  |
-| [detailed-design/measure.md](detailed-design/measure.md) | (全体) | 48.6KB | 上位は機能設計 §12。ピックの移植元は BE src/renderer/view/point-pi… |
+| [detailed-design/measure.md](detailed-design/measure.md) | (全体) | 50.0KB | 上位は機能設計 §12。ピックの移植元は BE src/renderer/view/point-pi… |
 | | 13. 点をピックして測る計測 (L3) | 0.4KB |  |
 | | 　13.1. ファイル構成 (L7) | 4.7KB | ファイル | 責務 | |
 | | 　13.2. 計測のデータ (L44) | 1.4KB | 項目 | 内容 | |
@@ -302,8 +302,8 @@
 | | 　13.11. 定数 (L218) | 0.5KB | 置き場は pick.ts(ピック)・measure-tool.ts(操作)・measure-sect… |
 | | 　13.12. 対応関係 (L231) | 1.6KB | 単体試験のケースは単体試験仕様のパーツ test-unit/measure.yml・test-uni… |
 | | 　13.13. 既知の制約 (L250) | 0.5KB | 丸め: toFixed は倍精度の値を丸めるので、桁のちょうど半分に見える値は切り上げにも切り捨てに… |
-| | 　13.14. 書き出し (L256) | 7.7KB | 上位は機能設計 §12.14。中身はレンダラの純関数で作り、メインは保存の画面・3D 表示の写し・P… |
-| | 　13.15. パノラマの表示での計測 (L317) | 5.8KB | 上位は機能設計 §12.15。計測の部品(MeasureController)は 1 つのまま、拾う… |
+| | 　13.14. 書き出し (L256) | 9.1KB | 上位は機能設計 §12.14。中身はレンダラの純関数で作り、メインは保存の画面・3D 表示の写し・P… |
+| | 　13.15. パノラマの表示での計測 (L322) | 5.8KB | 上位は機能設計 §12.15。計測の部品(MeasureController)は 1 つのまま、拾う… |
 | [detailed-design/mesh-infer.md](detailed-design/mesh-infer.md) | (全体) | 44.4KB | 値の正は機能設計 §16.5(仮置きの値)。ここには段の分け方、関数の入出力と前提、誤りの返し方を書… |
 | | 　17.7. 推論の部品の側 (L3) | 25.8KB |  |
 | | 　17.8. 合成の部屋と数え方 (L152) | 6.7KB | 単体試験(pytest)と E2E が同じ部屋を使う。部屋の正は 1 つの定義のファイルに置き、点を… |
@@ -914,13 +914,13 @@
 | | 　41.3. 描き方 (L31) | 1.6KB | 描く順(§20.5.3 に足す): 地 → 地図 → パノラマの印 → POI の印 → 選んだ P… |
 | | 　41.4. 操作と当たり (L40) | 1.1KB | 当たり: 描いた POI の四角(32 px)の中。重なれば上に描いたもの。POI の当たりをパノラ… |
 | | 　41.5. 試験の口 (L48) | 0.3KB | 口 F(floorMap())の drawn に、描いた POI の印の列 pois(ID・画面の中… |
-| [functional-design/measure-2.md](functional-design/measure-2.md) | (全体) | 9.0KB | IVION の計測にある編集の操作(全体の移動・回転、複製、色、説明、フォルダ)と表示の設定(名前・… |
+| [functional-design/measure-2.md](functional-design/measure-2.md) | (全体) | 9.1KB | IVION の計測にある編集の操作(全体の移動・回転、複製、色、説明、フォルダ)と表示の設定(名前・… |
 | | 　12.18. 計測の編集と表示の操作 (L3) | 8.8KB |  |
 | [functional-design/measure-map.md](functional-design/measure-map.md) | (全体) | 5.5KB | 2D フロアマップ(§20.5。以下、地図)にも計測を描き、地図の上で点を置いて測る(REQ-117… |
 | | 　12.17. 2D フロアマップでの計測 (L3) | 5.3KB |  |
 | [functional-design/measure-units.md](functional-design/measure-units.md) | (全体) | 3.7KB | 計測の値をメートル法かヤード・ポンド法で出す(REQ-1180・REQ-1181)。計測のデータ(点… |
 | | 　12.19. 計測の単位系 (L3) | 3.4KB |  |
-| [functional-design/measure.md](functional-design/measure.md) | (全体) | 47.2KB | 3D 表示の点をクリックで拾い、IVION の計測の種類(13 種)と、IVION に無い角度・方位… |
+| [functional-design/measure.md](functional-design/measure.md) | (全体) | 48.9KB | 3D 表示の点をクリックで拾い、IVION の計測の種類(13 種)と、IVION に無い角度・方位… |
 | | 12. 計測 (L3) | 0.8KB |  |
 | | 　12.1. 方式の選択 (L7) | 2.7KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 　12.2. UI イメージ (L20) | 0.6KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
@@ -933,11 +933,11 @@
 | | 　12.9. 断面の図 (L180) | 2.7KB | 断面は、2 点 A・B を結ぶ線に沿った幅 w の帯の中の点の高さを、線上の位置に対して描く図である… |
 | | 　12.10. 保存と一覧 (L195) | 2.5KB | 置き場: メインが計測のファイルを userData の下に持ち、インスタンス ID とサイト ID… |
 | | 　12.11. 失敗時の振る舞い (L229) | 0.7KB | 失敗 | 振る舞い | |
-| | 　12.12. 対応関係 (L240) | 1.1KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
-| | 　12.13. 既知の制約 (L268) | 2.4KB | 拾える位置: 点そのものを拾い、点の間を補わない。点の間隔が粗い遠くでは、近づいて LOD が細かく… |
-| | 　12.14. 書き出し (L283) | 5.8KB | 対象: 今のサイトの計測のうち、表示を入れているもの(§12.4 の表示の入切)を一覧の順で書き出す… |
-| | 　12.15. パノラマの表示での計測 (L348) | 4.7KB | パノラマの表示(§20.3)でも、点群の表示と同じ道具・同じ操作で測る(IVION と同じ)。計測の… |
-| | 　12.16. IVION にそろえた種類とキー操作 (L385) | 4.0KB | 種類の並びと名前(§12.4・§12.5)、終え方と Escape(§12.7)に加え、横・縦の種類… |
+| | 　12.12. 対応関係 (L240) | 1.2KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
+| | 　12.13. 既知の制約 (L269) | 2.9KB | 拾える位置: 点そのものを拾い、点の間を補わない。点の間隔が粗い遠くでは、近づいて LOD が細かく… |
+| | 　12.14. 書き出し (L284) | 7.1KB | 対象: 今のサイトの計測のうち、表示を入れているもの(§12.4 の表示の入切)を一覧の順で書き出す… |
+| | 　12.15. パノラマの表示での計測 (L352) | 4.7KB | パノラマの表示(§20.3)でも、点群の表示と同じ道具・同じ操作で測る(IVION と同じ)。計測の… |
+| | 　12.16. IVION にそろえた種類とキー操作 (L389) | 4.0KB | 種類の並びと名前(§12.4・§12.5)、終え方と Escape(§12.7)に加え、横・縦の種類… |
 | [functional-design/mesh-run.md](functional-design/mesh-run.md) | (全体) | 35.6KB | §1.3 の表に次を加える。受け口の検証は §1.3 に従う。結果の対象は選択中のインスタンスと、取… |
 | | 　16.7. IPC の口 (L3) | 4.0KB |  |
 | | 　16.8. 画面 (L30) | 12.1KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
@@ -1353,10 +1353,10 @@
 | | 　4.41. 2D フロアマップの POI の非機能要件 (L16) | 0.5KB | 描画: 1 つの階に POI が数千件あっても、地図のドラッグ・ホイールが引っかからないこと(画面の… |
 | | 　5.41. 2D フロアマップの POI の受入基準 (L22) | 0.8KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.41. 2D フロアマップの POI の制約・前提 (L32) | 0.5KB | 3D 表示で POI の印を隠すクロップの箱の外・天井より上の条件は、地図には当てない(地図は階で絞… |
-| [requirements/measure-edit.md](requirements/measure-edit.md) | (全体) | 4.8KB | 計測(§3.12・§3.71)の編集と表示の操作を IVION の計測にそろえる。置いた計測を全体の… |
-| | 　3.73. 計測の編集と表示の操作を IVION にそろえる (L3) | 1.4KB |  |
-| | 　5.73. 計測の編集と表示の操作の受入基準 (L15) | 2.1KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.73. 計測の編集と表示の操作の制約・前提 (L30) | 0.8KB | IVION の実物の計測とは突き合わせていない。ギズモの形(傾ける回転を出さない)、貼る位置、色の候… |
+| [requirements/measure-edit.md](requirements/measure-edit.md) | (全体) | 6.0KB | 計測(§3.12・§3.71)の編集と表示の操作を IVION の計測にそろえる。置いた計測を全体の… |
+| | 　3.73. 計測の編集と表示の操作を IVION にそろえる (L3) | 1.7KB |  |
+| | 　5.73. 計測の編集と表示の操作の受入基準 (L16) | 2.8KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.73. 計測の編集と表示の操作の制約・前提 (L34) | 1.1KB | IVION の実物の計測とは突き合わせていない。ギズモの形(傾ける回転を出さない)、貼る位置、色の候… |
 | [requirements/measure-ivion.md](requirements/measure-ivion.md) | (全体) | 5.0KB | 計測(§3.12)の種類と操作を IVION の計測ツールにそろえる。IVION がサポートする種類… |
 | | 　3.71. 計測の種類とキー操作を IVION にそろえる (L3) | 2.4KB |  |
 | | 　5.71. 計測の種類とキー操作の受入基準 (L28) | 1.5KB | ID | 基準 | 対応する総合試験 | |
@@ -1465,15 +1465,15 @@
 | | 　4.21. 右パネルの右ツールバーの非機能要件 (L66) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
 | | 　5.21. 右パネルの右ツールバーの受入基準 (L71) | 2.3KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.21. 右パネルの右ツールバーの制約・前提 (L86) | 1.1KB | 区画の中身(各節の部品)は変えない。これまで「表示」のタブで縦に並べていた節を 1 つずつ区画に分け… |
-| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 49.9KB | REQ-23 読んだデータをキャッシュから使う |
+| [requirements/s03-features.md](requirements/s03-features.md) | (全体) | 50.0KB | REQ-23 読んだデータをキャッシュから使う |
 | | 3. 機能要件(続き) (L3) | 0.0KB |  |
 | | 　3.7. キャッシュ (L5) | 5.0KB |  |
 | | 　3.8. オフライン (L53) | 2.7KB | REQ-29 オフラインでキャッシュから開く |
 | | 　3.9. クロップ表示 (L82) | 16.6KB | REQ-50 クロップを入れる・切る |
 | | 　3.10. 体積の計測 (L206) | 8.2KB | REQ-60 体積の計測を始める |
 | | 　3.11. ドールハウス表示・オービット・階の切り取り (L293) | 6.7KB | ドールハウスは、点の法線から見て裏側から見ている点を描かない(透明にする)表示とする。壁を外から見る… |
-| | 　3.12. 計測 (L341) | 5.7KB | REQ-80 計測の種類を選んで測る |
-| | 　3.13. POI (L411) | 4.6KB | REQ-40 POI を読み込む |
+| | 　3.12. 計測 (L341) | 5.8KB | REQ-80 計測の種類を選んで測る |
+| | 　3.13. POI (L412) | 4.6KB | REQ-40 POI を読み込む |
 | [requirements/s05.md](requirements/s05.md) | (全体) | 37.6KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
 | | 5. 受入基準 (L3) | 37.5KB |  |
 | [requirements/top-bar.md](requirements/top-bar.md) | (全体) | 5.4KB | 利用者は、トップバーで IVION にログインしている自分の名前を読め、名前を押して開くユーザーメニ… |
@@ -1598,7 +1598,7 @@
 | [test-functional/map-fast.yml](test-functional/map-fast.yml) | 定義 | 2 | FT-2400 〜 FT-2401 |
 | [test-functional/map-poi.yml](test-functional/map-poi.yml) | 定義 | 4 | FT-2700 〜 FT-2703 |
 | [test-functional/measure-edit-ops.yml](test-functional/measure-edit-ops.yml) | 定義 | 8 | FT-4965 〜 FT-4972 |
-| [test-functional/measure-export.yml](test-functional/measure-export.yml) | 定義 | 4 | FT-4855 〜 FT-4858 |
+| [test-functional/measure-export.yml](test-functional/measure-export.yml) | 定義 | 7 | FT-4855 〜 FT-4997 |
 | [test-functional/measure-ivion-tools.yml](test-functional/measure-ivion-tools.yml) | 定義 | 6 | FT-4935 〜 FT-4940 |
 | [test-functional/measure-map.yml](test-functional/measure-map.yml) | 定義 | 3 | FT-4975 〜 FT-4977 |
 | [test-functional/measure-pano.yml](test-functional/measure-pano.yml) | 定義 | 4 | FT-4905 〜 FT-4908 |
@@ -1632,7 +1632,7 @@
 | [test-functional/view-lock.yml](test-functional/view-lock.yml) | 定義 | 20 | FT-4100 〜 FT-4814 |
 | [test-functional/view-preset.yml](test-functional/view-preset.yml) | 定義 | 4 | FT-4875 〜 FT-4878 |
 | [test-functional/view.yml](test-functional/view.yml) | 定義 | 20 | FT-52 〜 FT-91 |
-| [test-functional-results.yml](test-functional-results.yml) | 結果 | 531 | 実行結果(最新: meta.last_run) |
+| [test-functional-results.yml](test-functional-results.yml) | 結果 | 534 | 実行結果(最新: meta.last_run) |
 | [test-functional.yml](test-functional.yml) | 定義(索引) | 0 | (meta.parts を参照) |
 | [test-system/cache-nonfunctional.yml](test-system/cache-nonfunctional.yml) | 定義 | 16 | ST-250 〜 ST-S205 |
 | [test-system/cache-offline.yml](test-system/cache-offline.yml) | 定義 | 12 | ST-230 〜 ST-240 |
@@ -1715,7 +1715,7 @@
 | [test-unit/map-poi.yml](test-unit/map-poi.yml) | 定義 | 13 | UT-5300 〜 UT-5312 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |
 | [test-unit/measure-edit-ops.yml](test-unit/measure-edit-ops.yml) | 定義 | 16 | UT-9031 〜 UT-9046 |
-| [test-unit/measure-export.yml](test-unit/measure-export.yml) | 定義 | 11 | UT-8711 〜 UT-8721 |
+| [test-unit/measure-export.yml](test-unit/measure-export.yml) | 定義 | 18 | UT-8711 〜 UT-9127 |
 | [test-unit/measure-ivion.yml](test-unit/measure-ivion.yml) | 定義 | 23 | UT-8941 〜 UT-8963 |
 | [test-unit/measure-map.yml](test-unit/measure-map.yml) | 定義 | 10 | UT-9061 〜 UT-9070 |
 | [test-unit/measure-pano.yml](test-unit/measure-pano.yml) | 定義 | 4 | UT-8851 〜 UT-8854 |
@@ -1790,5 +1790,5 @@
 | [test-unit/volume-reader.yml](test-unit/volume-reader.yml) | 定義 | 15 | UT-931 〜 UT-995 |
 | [test-unit/volume-store.yml](test-unit/volume-store.yml) | 定義 | 17 | UT-950 〜 UT-996 |
 | [test-unit/volume.yml](test-unit/volume.yml) | 定義 | 37 | UT-900 〜 UT-W504 |
-| [test-unit-results.yml](test-unit-results.yml) | 結果 | 2105 | 実行結果(最新: meta.last_run) |
+| [test-unit-results.yml](test-unit-results.yml) | 結果 | 2112 | 実行結果(最新: meta.last_run) |
 | [test-unit.yml](test-unit.yml) | 定義(索引) | 0 | (meta.parts を参照) |

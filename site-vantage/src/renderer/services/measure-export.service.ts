@@ -5,7 +5,7 @@ import type { MeasureCaptureRect, MeasureExportBridge, MeasureExportFormat } fro
 import type { Result } from '../../shared/result.ts';
 import type { Translate } from '../view/measure-format.ts';
 import { lengthUnit } from '../view/measure-format.ts';
-import { dxfLabel, exportFileName, exportTargets, measureCsv, measureDxf, measurePdfRows } from '../view/measure-export.ts';
+import { dxfLabel, exportFileName, exportTargets, measureCsv, measureDxf, measurePdfRows, measurePdfSwatches } from '../view/measure-export.ts';
 
 export interface MeasureExportDeps {
   readonly bridge: MeasureExportBridge;
@@ -67,8 +67,9 @@ export class MeasureExportService {
           lang: this.#deps.lang(),
           title: t('measure.export.pdfTitle', { site: this.#deps.siteName() }),
           subtitle: t('measure.export.pdfSubtitle', { date: localStamp(now), count: list.length, unit: lengthUnit(d.units) }),
-          columns: [t('measure.export.column.name'), t('measure.export.column.kind'), t('measure.export.column.value'), t('measure.export.column.points')],
+          columns: [t('measure.export.column.name'), t('measure.export.column.kind'), t('measure.export.column.value'), t('measure.export.column.points'), t('measure.export.column.folder'), t('measure.export.column.note')],
           rows: measurePdfRows(list, d, t),
+          swatches: measurePdfSwatches(list),
           capture: this.#deps.captureRect(),
         });
       } else {

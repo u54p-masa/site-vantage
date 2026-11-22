@@ -311,8 +311,8 @@ describe('UT-8958 書き出しの新しい種類(画層の名前・矩形の閉�
     const rect = meas('rectangleHorizontal', [[0, 0, 0], [4, 0, 0], [4, 3, 0]], { name: 'r' });
     const disc = meas('circleHorizontal', [[0, 0, 0], [1, 0, 0]], { name: 'c' });
     const text = new TextDecoder().decode(measureCsv([rect, disc]).slice(3)).split('\r\n');
-    expect(text[1]).toBe('r,rectangleHorizontal,12.0000,m2,1,0.0000,0.0000,0.0000');
-    expect(text[4]).toBe('c,circleHorizontal,1.0000,m,1,0.0000,0.0000,0.0000');
+    expect(text[1]).toBe('r,rectangleHorizontal,12.0000,m2,1,0.0000,0.0000,0.0000,#f57c00,,');
+    expect(text[4]).toBe('c,circleHorizontal,1.0000,m,1,0.0000,0.0000,0.0000,#f57c00,,');
     expect(dxfLayer('rectangleHorizontal')).toBe('SV_RECTANGLE_HORIZONTAL');
     expect(dxfLayer('distanceFree')).toBe('SV_DISTANCE_FREE');
     const lines = new TextDecoder().decode(measureDxf([rect, disc], () => 'x')).split('\r\n');

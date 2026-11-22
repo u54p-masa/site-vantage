@@ -668,7 +668,9 @@
         "name": "Name",
         "kind": "Type",
         "value": "Value",
-        "points": "Points (X, Y, Z)"
+        "points": "Points (X, Y, Z)",
+        "folder": "Folder",
+        "note": "Description"
       }
     },
     "hover": {

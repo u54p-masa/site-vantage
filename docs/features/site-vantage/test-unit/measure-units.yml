@@ -117,7 +117,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/measure-units.test.ts
     implemented: true
     input: "ポリライン L (0,0,0)→(6,8,0) と多角形 A(z 1 の 10 × 8)を imperial と省略で書く"
-    expected: "imperial は L の 2 行が 32.8084,ft、A の 4 行が 861.1128,ft2 で、x・y・z は 0.0000,0.0000,0.0000 など m のまま。省略は 10.0000,m"
+    expected: "imperial は L の 2 行が 32.8084,ft、A の 4 行が 861.1128,ft2 で、x・y・z は 0.0000,0.0000,0.0000 など m のまま(各行の末尾は ,#f57c00,,)。省略は 10.0000,m"
 
   - id: UT-9100
     type: blackbox
@@ -130,7 +130,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/measure-units.test.ts
     implemented: true
     input: "ポリライン L (0,0,0)→(3.048, 0, 0.3048) を imperial と metric で"
-    expected: "DXF は L 10.050 ft と L 3.063 m。PDF の行は L・ポリライン・10.050 ft・1: 0.000, 0.000, 0.000 / 2: 10.000, 0.000, 1.000"
+    expected: "DXF は L 10.050 ft と L 3.063 m。PDF の行は L・ポリライン・10.050 ft・1: 0.000, 0.000, 0.000 / 2: 10.000, 0.000, 1.000・空のフォルダ・空の説明"
 
   - id: UT-9101
     type: blackbox

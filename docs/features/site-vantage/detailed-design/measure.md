@@ -242,7 +242,7 @@
 | §12.9 | `measure-section.ts`・`measure-section-band.ts`・`measure-controller.ts` |
 | §12.10 | `shared/measure.ts`・`measure-store.ts`・`ipc.ts`・`bridge-api.ts`・`measure.service.ts` |
 | §12.11 | `measure-store.ts`・`measure.service.ts` |
-| §12.14 | `measure-export.ts`(renderer・main)・`measure-export.service.ts`・`measure-export-api.ts`・`measure-panel.ts`・`main.ts`・`preload.ts` |
+| §12.14 | `measure-export.ts`(renderer・main)・`measure-export.service.ts`・`measure-export-api.ts`・`measure-edit.ts`(`MEASURE_DEFAULT_COLOR`)・`measure-panel.ts`・`main.ts`・`preload.ts` |
 | §12.15 | `site-view-controller.ts`・`measure-controller.ts`・`pano-view-controller.ts`・`pano-magnifier.ts`・`viewport.ts`・`test-probe.ts` |
 | §12.16 | `shared/measure.ts`・`measure-plane.ts`・`measure-tool.ts`・`measure-controller.ts`・`measure-draw.ts`・`measure-panel.ts`・`measure.service.ts`・`viewport.ts`(§13.16) |
 | §12.17 | `map-measure.ts`・`measure-controller.ts`・`measure.service.ts`・`viewport.ts`・`floor-map.ts`・`floor-map.service.ts`・`test-probe.ts`(§13.17) |
@@ -263,19 +263,23 @@
 - `exportFileName(now, extension)`: `measurements_<YYYYMMDD>-<HHmmss>.<extension>`。年月日と時刻は `Date` の現地時刻の値で 0 埋めする。
 - `mainNumber(values)`: 主な値の数と単位(値の形の組で分ける)。`distance` は `total`(`m`)、`orthogonal` は `slope`(`m`)、`angle`・`azimuth` は度(`deg`)、`area`・`rectangle` は `area`(`m2`)、`circle` は `radius`(`m`)、`section` は `horizontal`(`m`)。`point` と、値を求められない形(値が null・`reason` を持つ)は null。
 - `valueText(m, digits, t)`: 一覧と同じ主な値の文字(`mainValue`)。理由を持てば `measure.reason.<理由>` の文言。
+- `effectiveColor(m)`: `m.color`、無ければ `MEASURE_DEFAULT_COLOR`(`#f57c00`。`measure-edit.ts`)。
 
 #### 13.14.2. CSV と DXF
 
-- `measureCsv(list)`: 先頭に BOM(`EF BB BF`)、行は CRLF で区切り末尾にも CRLF。見出しは `CSV_HEADER`。計測ごとに点の数だけ行を出し、数は `formatNumber(値, 4)`(`CSV_DIGITS`。−0 は 0)。`csvField(value, text)` は、`text` が真で値が `=`・`+`・`-`・`@`・タブ・CR で始まれば `'` を前に付け、`"`・`,`・CR・LF を含めば `"` で囲んで `"` を二重にする。名前だけを `text` で通し、数とキーはそのまま書く。
+- `measureCsv(list)`: 先頭に BOM(`EF BB BF`)、行は CRLF で区切り末尾にも CRLF。見出しは `CSV_HEADER`。計測ごとに点の数だけ行を出し、数は `formatNumber(値, 4)`(`CSV_DIGITS`。−0 は 0)。`csvField(value, text)` は、`text` が真で値が `=`・`+`・`-`・`@`・タブ・CR で始まれば `'` を前に付け、`"`・`,`・CR・LF を含めば `"` で囲んで `"` を二重にする。名前と、`csvAttrs(m)` のフォルダ・説明を `text` で通し、数とキーと色はそのまま書く。
+- `csvAttrs(m)`: `[effectiveColor(m), csvField(folder ?? ''), csvField(note ?? '')]`。`measureCsv` は各行の `z` の後へこの 3 欄を足す。
 - `measureDxf(list, label)`: 組(グループコードを 3 桁の右寄せ、値)を CRLF で並べる。順は HEADER(`$ACADVER` = `AC1009`)、TABLES(LTYPE の `CONTINUOUS`、LAYER は `list` に現れる種類だけを現れた順に `dxfLayer(kind)`(`SV_` と、キーの大文字の前に `_` を入れて大文字にしたもの)・色 `DXF_LAYER_COLORS[shapeOf(kind)]`)、ENTITIES、`EOF`。座標は `formatNumber(値, 6)`(`DXF_DIGITS`)。
 - `dxfShapes(m, values)`(形の組で分ける): `point` は POINT、`polyline`・`angle` は POLYLINE(`66`=1、`70`=8)と点ごとの VERTEX(`70`=32)と SEQEND、`area` は `70`=9 の閉じた POLYLINE、`rectangle` は値の 4 隅の閉じた POLYLINE、`circle` は中心が求まれば `circlePoints`(128 分割)の閉じた POLYLINE と中心の POINT、求まらなければ 3 点の開いた POLYLINE、`disc` は `ringPoints`(128 分割)の閉じた POLYLINE と中心の POINT(面が決まらなければ LINE)、`distance`・`orthogonal`・`azimuth`・`section` は 1 点目から 2 点目への LINE。
+- 色: `dxfColored(m, pairs)` は、`m.color` があれば図形と TEXT の組のうち画層(`8`)の直後に `62` = `nearestAci(m.color)` を入れ、無ければそのまま返す(BYLAYER)。LAYER の表の色は変えない。`aciRgb(n)` は色番号の標準の RGB(1〜9・250〜255 は固定、10〜249 は色相 15° 刻み × 明度 5 段 × 彩度 2 段の HSV を切り捨て)、`nearestAci(hex)` は 1〜255 のうち RGB の差の 2 乗の和が最小の番号(同じなら小さい番号)。
 - 文字: 計測ごとに 1 点目へ TEXT(`40` = `DXF_TEXT_HEIGHT` 0.1、`1` = `dxfText(label(m))`)を置く。`label` は `dxfLabel`(名前 + 空白 + `valueText`)。`dxfText` は U+0020 未満と U+007F を空白、U+0080〜U+FFFF を `\U+` と 4 桁の大文字の 16 進、それより上を `?` にする。
 
 #### 13.14.3. PDF の表と HTML
 
-- `measurePdfRows(list, digits, t)`: 計測ごとに `[名前, measure.kind.<種類のキー>, valueText, 点]`。点は `<1 から>: X, Y, Z` を長さの桁の `formatNumber` で作り、`\n` でつなぐ。
-- 題は `measure.export.pdfTitle`(`site`)、副題は `measure.export.pdfSubtitle`(`date` は `localStamp` の `YYYY-MM-DD HH:mm`、`count` は件数)、見出しは `measure.export.column.{name,kind,value,points}`。
-- `measurePdfHtml(request, image)`(メイン): 題・見出し・欄・言語を `escapeHtml`(`&`・`<`・`>`・`"`・`'`)で通し、欄の改行を `<br>` にする。CSP は `default-src 'none'; img-src data:; style-src 'unsafe-inline'`。`@page` は A4 縦・余白 12 mm、行は `break-inside: avoid`。`image` があれば JPEG を `data:` の URL で表の前に置き、幅は版面、高さは 120 mm まで。
+- `measurePdfRows(list, digits, t)`: 計測ごとに `[名前, measure.kind.<種類のキー>, valueText, 点, フォルダ, 説明]`。点は `<1 から>: X, Y, Z` を長さの桁の `formatNumber` で作り、`\n` でつなぐ。フォルダと説明は無ければ空の文字。
+- `measurePdfSwatches(list)`: 計測ごとの `effectiveColor`。要求の `swatches` に入れる。
+- 題は `measure.export.pdfTitle`(`site`)、副題は `measure.export.pdfSubtitle`(`date` は `localStamp` の `YYYY-MM-DD HH:mm`、`count` は件数)、見出しは `measure.export.column.{name,kind,value,points,folder,note}`。
+- `measurePdfHtml(request, image)`(メイン): 題・見出し・欄・言語を `escapeHtml`(`&`・`<`・`>`・`"`・`'`)で通し、欄の改行を `<br>` にする。CSP は `default-src 'none'; img-src data:; style-src 'unsafe-inline'`。`@page` は A4 縦・余白 12 mm、行は `break-inside: avoid`。`image` があれば JPEG を `data:` の URL で表の前に置き、幅は版面、高さは 120 mm まで。各行の 1 列目の欄の先頭に `<span class="sw" style="background:<色>"></span>`(3 mm の四角)を置く。色は `isMeasureColor` に通るものだけを使い、通らなければ見本を置かない。
 
 #### 13.14.4. I/F
 
@@ -284,7 +288,7 @@
 | チャネル | 引数 | 成功の値 | 検証 |
 |---|---|---|---|
 | `measure:export-file` | `{name, extension, bytes}` | 保存したファイルの名前か null | `name` は 1〜200 字で `/`・`\` を含まない。`extension` は `csv`・`dxf`。`bytes` は `Uint8Array` で 64 MiB 以下 |
-| `measure:export-pdf` | `{name, lang, title, subtitle, columns, rows, capture}` | 同上 | `name` は上と同じ。`lang` は BCP 47 の形(`ja`・`en-US` など)。`title`・`subtitle`・欄は 20,000 字以下の文字列。`columns` と各行は 4 つ、行は 1,000 まで。`capture` は null か、0 以上の整数の `x`・`y` と 1 以上の整数の `width`・`height`(各 16,384 以下) |
+| `measure:export-pdf` | `{name, lang, title, subtitle, columns, rows, swatches, capture}` | 同上 | `name` は上と同じ。`lang` は BCP 47 の形(`ja`・`en-US` など)。`title`・`subtitle`・欄は 20,000 字以下の文字列。`columns` と各行は 6 つ、行は 1,000 まで。`swatches` は行と同じ数の配列で、どれも `isMeasureColor`(`#rrggbb` の小文字)。`capture` は null か、0 以上の整数の `x`・`y` と 1 以上の整数の `width`・`height`(各 16,384 以下) |
 
 #### 13.14.5. メインの処理
 
@@ -312,7 +316,8 @@
 | `DXF_DIGITS` | 6 | 同上 |
 | `DXF_TEXT_HEIGHT` | 0.1 m | 同上 |
 | `DXF_LAYER_COLORS` | 形の組ごと: point 7・distance と polyline 30・orthogonal 3・angle 5・area と rectangle 4・circle と disc 6・azimuth 2・section 1 | 同上 |
-| `MEASURE_EXPORT_LIMITS` | 名前 200 字・バイト列 64 MiB・行 1,000・列 4・欄 20,000 字・範囲の辺 16,384 | `shared/measure-export-api.ts` |
+| `MEASURE_EXPORT_LIMITS` | 名前 200 字・バイト列 64 MiB・行 1,000・列 6・欄 20,000 字・範囲の辺 16,384 | `shared/measure-export-api.ts` |
+| `MEASURE_DEFAULT_COLOR` | `#f57c00` | `renderer/view/measure-edit.ts` |
 
 ### 13.15. パノラマの表示での計測
 

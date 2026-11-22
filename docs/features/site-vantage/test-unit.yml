@@ -143,7 +143,7 @@ meta:
     - test-unit/measure.yml             # 計測の値・桁・ピック・描いているノード・描き方(帯は UT-1100〜UT-1124 / UT-W700〜UT-W702・UT-W704)
     - test-unit/measure-tool.yml        # 計測の操作: 状態機械・ポインタとキー・視点を当てる(帯は UT-1125〜UT-1149 / UT-W703・UT-W705〜UT-W709。UT-1180〜UT-1184 を受ける)
     - test-unit/measure-data.yml        # 計測の検証・保存・IPC・サービス・断面・コントローラ・試験の口(帯は UT-1150〜UT-1199 / UT-W710〜UT-W719)
-    - test-unit/measure-export.yml      # 計測の書き出し: 口の検証・CSV・DXF・PDF の表・メインの保存と PDF の HTML・口の登録・流れ・preload(帯は UT-8711〜UT-8721)
+    - test-unit/measure-export.yml      # 計測の書き出し: 口の検証・CSV・DXF・PDF の表・メインの保存と PDF の HTML・口の登録・流れ・preload・色・フォルダ・説明(帯は UT-8711〜UT-8721・UT-9121〜UT-9127)
     - test-unit/measure-pano.yml        # パノラマの表示での計測: 拡大鏡・拾う源・表示の行き来で道具を保つ(帯は UT-8851〜UT-8880)
     - test-unit/measure-ivion.yml       # 計測の種類とキー操作を IVION にそろえる: 種類・読み替え・面へ寄せる・値・状態機械・キー・描き方・書き出し・配線(帯は UT-8941〜UT-8970)
     - test-unit/measure-map.yml         # 2D フロアマップでの計測: 置ける種類・地図のカメラ・描く計測・点の高さ・描き方・ラベルの当たり・placeAt・配線(帯は UT-9061〜UT-9090)

@@ -10,11 +10,11 @@ meta:
   last_run:
     date: '2026-11-22'
     by: "機能試験実行者(Claude Opus 5.5)"
-    task: "../../tasks/done/20261115-site-vantage-measure-units.md"
-    environment: "計測の単位系の新設 3 件(FT-4985〜FT-4987)。origin/site-vantage(計測の編集の操作)を取り込んだ後に node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/measure-units.spec.ts e2e/measure-edit-ops.spec.ts e2e/measure-map.spec.ts e2e/measure-export.spec.ts(計 18 件 pass)。ローカルの devcontainer の worktree・偽 IVION(計測の棟・地図棟)"
-    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は DOM の文字・書き出したファイル・口の値)"
-    summary: {pass: 3, fail: 0, blocked: 0}   # 今回の範囲の新設 3 件
-    not_executed: "対象外: 今回の 3 件以外のすべて(全件の回帰は行わない方針)。取り込みの確かめとして流した measure-edit-ops.spec.ts(FT-4965〜FT-4972)・measure-map.spec.ts(FT-4975〜FT-4977)・measure-export.spec.ts(FT-4855〜FT-4858)の 15 件も pass(結果のエントリは書き換えていない)。PDF の書き出しの単位(副題・表)と断面の図の目盛りは単体試験だけで確かめ、E2E は流していない。blocked は無し。"
+    task: "../../tasks/done/20261122-site-vantage-measure-export-attrs.md"
+    environment: "計測の書き出しの色・フォルダ・説明の新設 3 件(FT-4995〜FT-4997)と、見出しの変わった FT-4855・FT-4986。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/measure-export.spec.ts e2e/measure-units.spec.ts(計 10 件 pass)。ローカルの devcontainer の worktree・偽 IVION(計測の棟・地図棟)"
+    renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は DOM の文字・書き出したファイル・印刷の窓の HTML)"
+    summary: {pass: 5, fail: 0, blocked: 0}   # 今回の範囲の新設 3 件と見出しの変わった 2 件
+    not_executed: "対象外: 今回の 5 件以外のすべて(全件の回帰は行わない方針)。同じ spec で流れた FT-4856〜FT-4858・FT-4985・FT-4987 の 5 件も pass(結果のエントリは書き換えていない)。PDF の色の見本が PDF の絵として出ることは見ていない(PDF の中の文字と色は圧縮と字形で読めないため、印刷の窓へ渡した HTML で確かめた)。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -529,7 +529,7 @@ results:
   FT-4446: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-4.spec.ts で pass(地図棟)。セッションが無いので drawn.hide が null で緑・赤 0、地図のクリックでチェック・入切・hideVolumes は変わらず、ドラッグで view が動く(20261115-site-vantage-hide-volume-map-edit の回。期待を drawn.hide が null に改めた)"}
   FT-4447: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-4.spec.ts で pass(2 回目)。セッション中も押せ、題・本文「選んだ 1 件…」と「(隠れている・編集できない 1 件は削除しません)」、幅 576 px、確定は文字 rgb(185,28,28)・枠 rgb(220,38,38)・背景 白、Esc と背景の押下で閉じず、キャンセルで 2 行、確定で「スペースクリア 2」だけ・edit 続く。spec の補正: 添え書きは dialog-body の外の行なので本文を .framed-body で読む、仕様の「背景は透明」は mmview2 の .confirm-run.danger(background: var(--panel-bg))と食い違うので「背景が赤の塗りでない」で見た(仕様の文言の直しを要す)。"}
   FT-4448: {status: pass, date: '2026-11-09', note: "e2e/hide-volume-4.spec.ts で pass。1000 ms の待ち(500 ms で見えず 1200 ms で見える)・吹き出しの見た目(rgba(31,35,40,0.92)・白・11px・4px 8px・角丸 4px・aria-hidden)・離れて 50 ms は見え 400 ms で消える・title 属性なし・aria-label。行の形状の表示のトグルは左・右が隣のボタンに 6 点で掛かるので下に出る(吹き出し y 141.5 ≧ ボタン下端 135.5。mmview2 の LibTooltip と同じ判定。仕様の期待を「左に出る」から改めた)。保存・閉じるの文と aria-describedby。"}
-  FT-4855: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。種類をポリライン・多角形(自由)・直交に改めた spec で、CSV の行は「ポリライン 1,polyline」2 行と「多角形(自由) 1,areaFree」4 行。"}
+  FT-4855: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(計測の棟)。見出し name,kind,value,unit,point,x,y,z,color,folder,note、ポリライン 2 行・多角形(自由) 4 行の末尾が ,#f57c00,,(20261122-site-vantage-measure-export-attrs の回)"}
   FT-4856: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。画層 SV_POLYLINE・SV_AREA_FREE があり SV_ORTHOGONAL が無い。POLYLINE 2・VERTEX 6、文字は名前の \\U+XXXX と値。"}
   FT-4857: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。PDF は %PDF-・画像あり・A4 縦 1 ページ。"}
   FT-4858: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(20261115-site-vantage-measure-ivion-tools の回)。キャンセルで何も書かず、メニューは外の押下と Escape で閉じ、全部の表示を切ると押せない。"}
@@ -578,5 +578,8 @@ results:
   FT-4971: {status: pass, date: '2026-11-22', note: "e2e/measure-edit-ops.spec.ts で pass(Measure 棟)。点群の表示で道具を選ぶと拡大鏡がカーソルの右上 100 px に出て、拡大鏡を切ると null(20261115-site-vantage-measure-ivion-edit-ops の回)"}
   FT-4972: {status: pass, date: '2026-11-22', note: "e2e/measure-edit-ops.spec.ts で pass(Measure 棟)。補助平面を入れたときだけ距離(横)の 1 点目の後に plane の塗りが 1 つ、終えると 0(20261115-site-vantage-measure-ivion-edit-ops の回)"}
   FT-4985: {status: pass, date: '2026-11-22', note: "e2e/measure-units.spec.ts で pass(計測の棟)。ヤード・ポンド法で一覧 32.808 ft・861.11 ft²、ラベル 861.11 ft² が 1 つで m のラベルは無し、詳細に 861.11 ft²、桁は 長さ 0.001 ft・面積 0.01 ft²・角度 0.1°、settings.json の measureUnits は imperial。メートル法へ戻して 10.000 m・80.00 m² と metric(20261115-site-vantage-measure-units の回)"}
-  FT-4986: {status: pass, date: '2026-11-22', note: "e2e/measure-units.spec.ts で pass(計測の棟)。CSV はポリラインの 2 行が 32.8084,ft、多角形の 4 行が 861.1128,ft2 で座標は m の小数 4 桁。DXF の文字は 32.808 ft・861.11 ft\\U+00B2、SV_POLYLINE の座標は m(20261115-site-vantage-measure-units の回)"}
+  FT-4986: {status: pass, date: '2026-11-22', note: "e2e/measure-units.spec.ts で pass(計測の棟)。CSV はポリラインの 2 行が 32.8084,ft、多角形の 4 行が 861.1128,ft2 で座標は m の小数 4 桁、末尾に ,#f57c00,,。DXF の文字は 32.808 ft・861.11 ft\\U+00B2(20261122-site-vantage-measure-export-attrs の回)"}
   FT-4987: {status: pass, date: '2026-11-22', note: "e2e/measure-units.spec.ts で pass(地図棟)。地図の 2 クリックの距離(自由)total 5.0000006 m で、地図のラベル・3D 表示のラベル・一覧の値がどれも 16.404 ft(20261115-site-vantage-measure-units の回)"}
+  FT-4995: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(計測の棟)。詳細の measure-color で当てた色・フォルダ「A棟 2 階」・説明「梁の下端, \"要確認\"」がポリラインの 2 行の座標の後に並び、多角形(自由)の 4 行は #f57c00,,(20261122-site-vantage-measure-export-attrs の回)"}
+  FT-4996: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(計測の棟)。SV_POLYLINE の直後の 62 が 5 回で当てた色の候補の番号、SV_AREA_FREE の後に 62 なし、LAYER の SV_POLYLINE は 30 のまま、フォルダ・説明の字なし(20261122-site-vantage-measure-export-attrs の回)"}
+  FT-4997: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(計測の棟)。PDF は %PDF-。印刷の窓の HTML は見出し 6 つ、ポリラインの欄の先頭に当てた色の見本と末尾の A棟 2 階・説明、多角形(自由)は #f57c00 の見本と空の 2 欄(20261122-site-vantage-measure-export-attrs の回)"}

@@ -1,5 +1,6 @@
 // 計測の書き出しの口の形と検証(詳細設計 §13.14.4)。CSV・DXF はレンダラが作ったバイト列を、PDF はレンダラが作った表の文字列をメインへ渡す。
 // shared は Node も electron も import しない。
+import { isMeasureColor } from './measure.ts';
 import type { Result } from './result.ts';
 
 export const MEASURE_EXPORT_CHANNELS = {
@@ -18,8 +19,8 @@ export const MEASURE_EXPORT_LIMITS = {
   bytesMax: 64 * 1024 * 1024,
   /** PDF の表の行(1 サイトの計測の上限と同じ)。 */
   rowsMax: 1000,
-  /** PDF の表の列。 */
-  columns: 4,
+  /** PDF の表の列(名前・種類・値・点・フォルダ・説明)。 */
+  columns: 6,
   /** 表の 1 つの欄・題・副題の字数。 */
   cellMax: 20_000,
   /** 写す範囲の辺(DIP)。 */
@@ -46,10 +47,12 @@ export interface MeasurePdfSave {
   readonly lang: string;
   readonly title: string;
   readonly subtitle: string;
-  /** 表の見出し(4 列)。 */
+  /** 表の見出し(6 列)。 */
   readonly columns: readonly string[];
-  /** 表の行(各 4 列)。 */
+  /** 表の行(各 6 列)。 */
   readonly rows: readonly (readonly string[])[];
+  /** 行ごとの色の見本(`#rrggbb` の小文字。行と同じ数)。名前の欄の前に置く。 */
+  readonly swatches: readonly string[];
   /** 3D 表示を写す範囲。null は図を載せない。 */
   readonly capture: MeasureCaptureRect | null;
 }
@@ -89,7 +92,7 @@ function parseCapture(v: unknown): MeasureCaptureRect | null | undefined {
 /** measure:export-pdf の引数。 */
 export function parseMeasurePdfSave(v: unknown): MeasurePdfSave | null {
   if (!isRecord(v)) return null;
-  const { name, lang, title, subtitle, columns, rows, capture } = v;
+  const { name, lang, title, subtitle, columns, rows, swatches, capture } = v;
   if (!fileName(name)) return null;
   if (typeof lang !== 'string' || !/^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$/.test(lang)) return null;
   if (!isText(title) || !isText(subtitle)) return null;
@@ -97,7 +100,8 @@ export function parseMeasurePdfSave(v: unknown): MeasurePdfSave | null {
   const isRow = (r: unknown): r is string[] => Array.isArray(r) && r.length === n && r.every(isText);
   if (!isRow(columns)) return null;
   if (!Array.isArray(rows) || rows.length > MEASURE_EXPORT_LIMITS.rowsMax || !rows.every(isRow)) return null;
+  if (!Array.isArray(swatches) || swatches.length !== rows.length || !swatches.every(isMeasureColor)) return null;
   const rect = parseCapture(capture);
   if (rect === undefined) return null;
-  return { name, lang, title, subtitle, columns: [...columns], rows: rows.map((r) => [...r]), capture: rect };
+  return { name, lang, title, subtitle, columns: [...columns], rows: rows.map((r) => [...r]), swatches: [...swatches], capture: rect };
 }

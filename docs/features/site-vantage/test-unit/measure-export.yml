@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(計測の書き出し: 口の検証・CSV・DXF・PDF の表の純関数・メインの保存と PDF の HTML・口の登録・書き出しの流れ・preload)。帯は UT-8711〜UT-8721。
+# test-unit.yml の分割パーツ(計測の書き出し: 口の検証・CSV・DXF・PDF の表の純関数・メインの保存と PDF の HTML・口の登録・書き出しの流れ・preload)。帯は UT-8711〜UT-8721・UT-9121〜UT-9127(色・フォルダ・説明)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 期待値は手計算で持ち、本体の式を通さない。文言の関数 t は鍵と引数の JSON をつないだ文字を返す偽。桁は長さ 3・面積 2・角度 1。
 # 共通の計測(サイト座標 m): point (1.5, −2.25, 3)(名前「=cmd」)・distance (0,0,0)→(3,4,0)→(3,4,12)(名前「a,"b"」)・height (0,0,0)→(3,4,−12)・area (0,0,0)(4,0,0)(4,2,0)(0,2,0)・circle (1,0,0)(0,1,0)(−1,0,0)・angle (0,0,0)(0,0,0)(1,0,0)・azimuth (0,0,0)→(1,1,0)・section (0,0,0)→(10,0,0) 幅 0.5。名前の指定の無いものは「<種類のキー> 1」。
@@ -6,7 +6,7 @@
 cases:
   - id: UT-8711
     type: blackbox
-    title: "measure:export-file と measure:export-pdf の引数は、名前・拡張子・バイト列・言語・題・4 列・行数・欄の長さ・写す範囲の形と上限を外れると null"
+    title: "measure:export-file と measure:export-pdf の引数は、名前・拡張子・バイト列・言語・題・6 列・行数・欄の長さ・写す範囲の形と上限を外れると null"
     origin: agent
     status: active
     priority: high
@@ -14,7 +14,7 @@ cases:
     design_ref: "detailed-design.md §13.14.4"
     spec_file: site-vantage/test/main/measure-export.test.ts
     implemented: true
-    input: "a. file の csv・dxf の正しい形 b. file の null・配列・空の名前・201 字・/ と \\ を含む名前・pdf の拡張子・配列のバイト列・バイト列でない物・64 MiB + 1 バイト c. pdf の正しい形・capture null・lang en-US・1,000 行 d. pdf の名前に /・lang の記号と数・題 20,001 字・副題の数・3 列の見出しと行・欄 20,001 字・欄の数・行が文字列・1,001 行・capture の負・幅 0・小数・16,385・文字列"
+    input: "a. file の csv・dxf の正しい形 b. file の null・配列・空の名前・201 字・/ と \\ を含む名前・pdf の拡張子・配列のバイト列・バイト列でない物・64 MiB + 1 バイト c. pdf の正しい形(6 列・見本 1 つ)・capture null・lang en-US・1,000 行と見本 1,000 個 d. pdf の名前に /・lang の記号と数・題 20,001 字・副題の数・5 列の見出しと行・欄 20,001 字・欄の数・行が文字列・1,001 行・capture の負・幅 0・小数・16,385・文字列"
     expected: "a と c はそのまま受ける。b と d はどれも null"
 
   - id: UT-8712
@@ -41,7 +41,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/measure-export.test.ts
     implemented: true
     input: "a. 共通の 8 件 b. csvField の plain・数の −1・文字の =1・+1・−1・@a・タブで始まる値・改行を含む値・CR で始まる値 c. 空の列"
-    expected: "a は EF BB BF の後に見出しと 20 行。'=cmd,point,,,1,1.5000,-2.2500,3.0000、\"a,\"\"b\"\"\",polyline,17.0000,m,<1〜3>,…、orthogonal 1,orthogonal,13.0000,m,…(斜めの距離)、areaFree 1,areaFree,8.0000,m2,…、circle 1,circle,1.0000,m,…、angle 1,angle,,,…(点が重なる)、azimuth 1,azimuth,45.0000,deg,…、section 1,section,10.0000,m,…。末尾も CRLF b. plain と数はそのまま、数式の先頭は ' を前に付け、改行・CR を含むものは \" で囲む c. 見出しの 1 行だけ"
+    expected: "a は EF BB BF の後に見出しと 20 行。各行の末尾は ,#f57c00,,(色を当てていない計測の既定の橙と空のフォルダ・説明)。'=cmd,point,,,1,1.5000,-2.2500,3.0000、\"a,\"\"b\"\"\",polyline,17.0000,m,<1〜3>,…、orthogonal 1,orthogonal,13.0000,m,…(斜めの距離)、areaFree 1,areaFree,8.0000,m2,…、circle 1,circle,1.0000,m,…、angle 1,angle,,,…(点が重なる)、azimuth 1,azimuth,45.0000,deg,…、section 1,section,10.0000,m,…。末尾も CRLF b. plain と数はそのまま、数式の先頭は ' を前に付け、改行・CR を含むものは \" で囲む c. 見出しの 1 行だけ"
 
   - id: UT-8714
     type: blackbox
@@ -67,7 +67,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/measure-export.test.ts
     implemented: true
     input: "a. distance の valueText b. area を面積の桁 1 で c. 点が重なる angle d. azimuth の dxfLabel e. point と distance の measurePdfRows"
-    expected: "a は 17.000 m b は 8.0 m² c は measure.reason.overlap d は azimuth 1 45.0° e は [=cmd, measure.kind.point, 1.500, -2.250, 3.000, 1: 1.500, -2.250, 3.000] と [a,\"b\", measure.kind.polyline, 17.000 m, 1: 0.000, 0.000, 0.000 / 2: 3.000, 4.000, 0.000 / 3: 3.000, 4.000, 12.000 を改行でつないだもの]"
+    expected: "a は 17.000 m b は 8.0 m² c は measure.reason.overlap d は azimuth 1 45.0° e は [=cmd, measure.kind.point, 1.500, -2.250, 3.000, 1: 1.500, -2.250, 3.000, 空, 空] と [a,\"b\", measure.kind.polyline, 17.000 m, 1: 0.000, 0.000, 0.000 / 2: 3.000, 4.000, 0.000 / 3: 3.000, 4.000, 12.000 を改行でつないだもの, 空, 空]"
 
   - id: UT-8716
     type: blackbox
@@ -106,7 +106,7 @@ cases:
     spec_file: site-vantage/test/main/measure-export.test.ts
     implemented: true
     input: "a. escapeHtml の <a href=\"x\">'&'</a> b. 欄に <script>alert(1)</script> と改行を含む点・題「計測 — <棟>」の要求を図なしで c. 図(FF)あり"
-    expected: "a は &lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt; b は <script> を含まず &lt;script&gt; を含み、<td>1: 0, 0, 0<br>2: 10, 0, 0</td>、<h1>計測 — &lt;棟&gt;</h1>、<html lang=\"ja\">、CSP の default-src 'none'; img-src data:; style-src 'unsafe-inline'、size: A4 portrait、4 つの th、img なし c は <img class=\"view\" alt=\"\" src=\"data:image/jpeg;base64,/w==\">"
+    expected: "a は &lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt; b は <script> を含まず &lt;script&gt; を含み、<td>1: 0, 0, 0<br>2: 10, 0, 0</td>、<h1>計測 — &lt;棟&gt;</h1>、<html lang=\"ja\">、CSP の default-src 'none'; img-src data:; style-src 'unsafe-inline'、size: A4 portrait、6 つの th(名前・種類・値・点・フォルダ・説明)、img なし c は <img class=\"view\" alt=\"\" src=\"data:image/jpeg;base64,/w==\">"
 
   - id: UT-8719
     type: blackbox
@@ -132,7 +132,7 @@ cases:
     spec_file: site-vantage/test/renderer/services/measure-export.service.test.ts
     implemented: true
     input: "計測は表示中の distance「距離 1」(0,0,0)→(3,4,0) と表示を切った「距離 2」、時刻 2026-11-22 10:15:30、サイト名 Measure 棟、範囲 (1, 2, 30, 40)。a. csv・dxf・pdf の順に run、その後 reset b. 応答が null・失敗・例外 c. 表示を切った計測だけ d. 1 回目の応答を待つ間に 2 回目の run e. localStamp(2026-01-02 03:04:05)"
-    expected: "a. csv は名前 measurements_20261122-101530.csv で「距離 2」を含まず status が done(out.csv)。dxf は文字 \\U+8DDD\\U+96E2 1 5.000 m を含む。pdf は lang ja・題 pdfTitle(site)・副題 pdfSubtitle(date 2026-11-22 10:15・count 1)・見出し 4 つ・行 [距離 1, measure.kind.polyline, 5.000 m, 点 2 行]・範囲をそのまま渡し done(out.pdf)。reset で null b. null は status null、失敗と例外は failed で busy は偽 c. canExport が偽で渡さない d. 2 回目は渡さず、busy は 1 回目の間だけ真 e. 2026-01-02 03:04"
+    expected: "a. csv は名前 measurements_20261122-101530.csv で「距離 2」を含まず status が done(out.csv)。dxf は文字 \\U+8DDD\\U+96E2 1 5.000 m を含む。pdf は lang ja・題 pdfTitle(site)・副題 pdfSubtitle(date 2026-11-22 10:15・count 1)・見出し 6 つ・行 [距離 1, measure.kind.polyline, 5.000 m, 点 2 行, 空, 空]・見本 [#f57c00]・範囲をそのまま渡し done(out.pdf)。reset で null b. null は status null、失敗と例外は failed で busy は偽 c. canExport が偽で渡さない d. 2 回目は渡さず、busy は 1 回目の間だけ真 e. 2026-01-02 03:04"
 
   - id: UT-8721
     type: blackbox
@@ -146,3 +146,94 @@ cases:
     implemented: true
     input: "a. measureExportFile(csv の要求)・measureExportPdf(pdf の要求) b. 公開する口のキー(UT-182)"
     expected: "a. invoke が [measure:export-file, 要求]・[measure:export-pdf, 要求] の順 b. measureExportFile・measureExportPdf を含む"
+
+  - id: UT-9121
+    type: blackbox
+    title: "CSV は座標の後に色・フォルダ・説明の欄を持ち、色は見えている色、フォルダと説明は無ければ空で、RFC 4180 の囲みと数式の印を当てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-export.ts の measureCsv・csvAttrs・effectiveColor・CSV_HEADER"
+    design_ref: "detailed-design.md §13.14.1、detailed-design.md §13.14.2"
+    spec_file: site-vantage/test/renderer/view/measure-export.test.ts
+    implemented: true
+    input: "a. 色 #e53935・フォルダ「=棟 A」・説明「配管の高さ, \"要確認\"」+ LF +「2 行目」のポリライン L (0,0,0)→(3,4,0) と、共通の height b. csvAttrs(height) c. 説明「@x」のポイント"
+    expected: "a. 見出しは name,kind,value,unit,point,x,y,z,color,folder,note。L の 2 行は …,0.0000,#e53935,'=棟 A,\"配管の高さ, \"\"要確認\"\"\" + LF + 2 行目\"(LF は囲みの中に残り CRLF で分かれない)。height の 2 行は …,#f57c00,, b. [#f57c00, 空, 空] c. [#f57c00, 空, '@x]"
+
+  - id: UT-9122
+    type: blackbox
+    title: "AutoCAD の色番号の標準の RGB は 1〜9・250〜255 が固定、10〜249 が色相 15° × 明度 5 段 × 彩度 2 段で、#rrggbb に RGB の距離が最も近い番号(同じなら小さい番号)を返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-export.ts の aciRgb・nearestAci"
+    design_ref: "detailed-design.md §13.14.2"
+    spec_file: site-vantage/test/renderer/view/measure-export.test.ts
+    implemented: true
+    input: "a. aciRgb の 1・7・8・10・11・13・18・20・21・30・140・250・255 b. nearestAci の #ff0000・#ffffff・#808080・#f57c00・#e53935・#43a047・#5e35b1・#000000"
+    expected: "a. 255,0,0・255,255,255・128,128,128・255,0,0・255,127,127・204,102,102・76,0,0・255,63,0・255,159,127・255,127,0・0,191,255・51,51,51・255,255,255 b. 1(10 と同じ距離で小さい番号)・7(255 と同じ距離で小さい番号)・8・30・22・95・185・18"
+
+  - id: UT-9123
+    type: blackbox
+    title: "DXF は色を当てた計測の図形と文字の画層の直後に最も近い色番号(62)を足し、当てていない計測と LAYER の表の色は変えず、フォルダと説明は書かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/measure-export.ts の measureDxf・dxfColored"
+    design_ref: "detailed-design.md §13.14.2"
+    spec_file: site-vantage/test/renderer/view/measure-export.test.ts
+    implemented: true
+    input: "UT-9121 の L(色 #e53935)と共通の height を、文字は名前で書く"
+    expected: "ENTITIES で L の POLYLINE・VERTEX 2 つ・SEQEND・TEXT の 5 つの 8 の直後がどれも 62 = 22。height の LINE と TEXT には 62 が無い。LAYER の表の 62 は 30・3 のまま。フォルダの字(\\U+68DF)と説明の字(\\U+884C)を含まない"
+
+  - id: UT-9124
+    type: blackbox
+    title: "PDF の表の行は点の後にフォルダと説明(無ければ空)を持ち、色の見本は行ごとの見えている色"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/measure-export.ts の measurePdfRows・measurePdfSwatches"
+    design_ref: "detailed-design.md §13.14.3"
+    spec_file: site-vantage/test/renderer/view/measure-export.test.ts
+    implemented: true
+    input: "a. UT-9121 の L と共通の height の measurePdfRows b. 同じ 2 件と空の列の measurePdfSwatches"
+    expected: "a. [L, measure.kind.polyline, 5.000 m, 点 2 行, =棟 A, 配管の高さ, \"要確認\" + LF + 2 行目] と [orthogonal 1, measure.kind.orthogonal, 13.000 m, 点 2 行, 空, 空] b. [#e53935, #f57c00] と []"
+
+  - id: UT-9125
+    type: blackbox
+    title: "measure:export-pdf の色の見本は行と同じ数の #rrggbb(小文字)の配列でなければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/measure-export-api.ts の parseMeasurePdfSave"
+    design_ref: "detailed-design.md §13.14.4"
+    spec_file: site-vantage/test/main/measure-export.test.ts
+    implemented: true
+    input: "a. 1 行と見本 [#f57c00] b. 0 行と見本 [] c. 見本が無い・[]・2 個・#F57C00・red・#f57c0・#f57c00;x・数・文字列"
+    expected: "a と b はそのまま受ける。c はどれも null"
+
+  - id: UT-9126
+    type: blackbox
+    title: "PDF の HTML は行ごとの色の見本を 1 列目の欄の先頭に置き、形の合わない色は見本を置かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/measure-export.ts の measurePdfHtml"
+    design_ref: "detailed-design.md §13.14.3"
+    spec_file: site-vantage/test/main/measure-export.test.ts
+    implemented: true
+    input: "a. 6 列の 2 行(L・棟 A・説明、M・空・空)と見本 [#e53935, #f57c00] を図なしで b. 見本を red;}</style><script> にした要求(検証を経ない)"
+    expected: "a. <tr><td><span class=\"sw\" style=\"background:#e53935\"></span>L</td><td>距離</td>…<td>棟 A</td><td>説明</td></tr> と M の行の #f57c00 の見本、class=\"sw\" はちょうど 2 つ、.sw の style がある b. <span class=\"sw\" も <script> も含まない"
+
+  - id: UT-9127
+    type: blackbox
+    title: "書き出しの流れは色・フォルダ・説明を CSV の欄と PDF の行・見本に載せてメインへ渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/measure-export.service.ts の MeasureExportService"
+    design_ref: "detailed-design.md §13.14.6"
+    spec_file: site-vantage/test/renderer/services/measure-export.service.test.ts
+    implemented: true
+    input: "UT-8720 の「距離 1」に色 #43a047・フォルダ「棟 A」・説明「要確認」を付け、csv と pdf の順に run"
+    expected: "CSV に 距離 1,polyline,5.0000,m,1,0.0000,0.0000,0.0000,#43a047,棟 A,要確認 + CRLF。PDF の見出しの末尾 2 つが measure.export.column.folder・measure.export.column.note、行の末尾 2 つが 棟 A・要確認、見本が [#43a047]"

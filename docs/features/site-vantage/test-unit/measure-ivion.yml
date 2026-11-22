@@ -234,7 +234,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "長方形 r (0,0,0)・(4,0,0)・(4,3,0) と円形(横) c 中心 (0,0,0)・円周 (1,0,0)。a. CSV b. dxfLayer の rectangleHorizontal と distanceFree c. DXF の VERTEX と POINT の数"
-    expected: "a の 1 行目は r,rectangleHorizontal,12.0000,m2,1,0.0000,0.0000,0.0000、4 行目は c,circleHorizontal,1.0000,m,1,… b は SV_RECTANGLE_HORIZONTAL と SV_DISTANCE_FREE c は VERTEX 132(4 + 128)・POINT 1"
+    expected: "a の 1 行目は r,rectangleHorizontal,12.0000,m2,1,0.0000,0.0000,0.0000,#f57c00,,、4 行目は c,circleHorizontal,1.0000,m,1,… b は SV_RECTANGLE_HORIZONTAL と SV_DISTANCE_FREE c は VERTEX 132(4 + 128)・POINT 1"
 
   - id: UT-8959
     type: blackbox

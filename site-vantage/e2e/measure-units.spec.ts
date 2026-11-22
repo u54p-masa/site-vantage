@@ -142,13 +142,13 @@ test('FT-4986 ヤード・ポンド法で書き出すと CSV の値と単位が 
   const lines = readFileSync(join(a.workDir, 'units-0.csv')).subarray(3).toString('utf8').split('\r\n');
   const p = (n: PointName): string => site(n).map(f4).join(',');
   expect(lines.slice(0, -1)).toEqual([
-    'name,kind,value,unit,point,x,y,z',
-    `${POLY} 1,polyline,${f4(10 / FT)},ft,1,${p('A')}`,
-    `${POLY} 1,polyline,${f4(10 / FT)},ft,2,${p('B')}`,
-    `${AREA} 1,areaFree,${f4(80 / (FT * FT))},ft2,1,${p('A')}`,
-    `${AREA} 1,areaFree,${f4(80 / (FT * FT))},ft2,2,${p('B')}`,
-    `${AREA} 1,areaFree,${f4(80 / (FT * FT))},ft2,3,${p('C')}`,
-    `${AREA} 1,areaFree,${f4(80 / (FT * FT))},ft2,4,${p('D')}`,
+    'name,kind,value,unit,point,x,y,z,color,folder,note',
+    `${POLY} 1,polyline,${f4(10 / FT)},ft,1,${p('A')},#f57c00,,`,
+    `${POLY} 1,polyline,${f4(10 / FT)},ft,2,${p('B')},#f57c00,,`,
+    `${AREA} 1,areaFree,${f4(80 / (FT * FT))},ft2,1,${p('A')},#f57c00,,`,
+    `${AREA} 1,areaFree,${f4(80 / (FT * FT))},ft2,2,${p('B')},#f57c00,,`,
+    `${AREA} 1,areaFree,${f4(80 / (FT * FT))},ft2,3,${p('C')},#f57c00,,`,
+    `${AREA} 1,areaFree,${f4(80 / (FT * FT))},ft2,4,${p('D')},#f57c00,,`,
   ]);
   await exportAs('dxf', 'units-1.dxf');
   const dxf = readFileSync(join(a.workDir, 'units-1.dxf'), 'latin1');
