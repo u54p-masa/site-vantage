@@ -199,7 +199,7 @@ describe('計測の口(詳細設計 §13.10)', () => {
       },
     };
     const state = probe.measure()!;
-    expect(state.items).toEqual([{ id: 'd', kind: 'polyline', name: '距離 1', visible: true, points: d.points, value: measureValues(d), screen: [{ x: 0, y: 0 }, { x: 30, y: 40 }] }]);
+    expect(state.items).toEqual([{ id: 'd', kind: 'polyline', name: '距離 1', visible: true, points: d.points, value: measureValues(d), screen: [{ x: 0, y: 0 }, { x: 30, y: 40 }], color: null, note: null, folder: null }]);
     expect(state.selectedId).toBe('d');
     expect(state.tool).toEqual({ mode: 'armed', kind: 'polyline', placing: null });
     expect(state.section).toEqual({ id: 's', status: 'done', total: 600_000, drawn: 500_000, stale: true, truncated: true });

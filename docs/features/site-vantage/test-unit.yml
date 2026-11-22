@@ -147,6 +147,7 @@ meta:
     - test-unit/measure-pano.yml        # パノラマの表示での計測: 拡大鏡・拾う源・表示の行き来で道具を保つ(帯は UT-8851〜UT-8880)
     - test-unit/measure-ivion.yml       # 計測の種類とキー操作を IVION にそろえる: 種類・読み替え・面へ寄せる・値・状態機械・キー・描き方・書き出し・配線(帯は UT-8941〜UT-8970)
     - test-unit/measure-map.yml         # 2D フロアマップでの計測: 置ける種類・地図のカメラ・描く計測・点の高さ・描き方・ラベルの当たり・placeAt・配線(帯は UT-9061〜UT-9090)
+    - test-unit/measure-edit-ops.yml    # 計測の編集と表示の操作を IVION にそろえる: 色・説明・フォルダ・表示の設定・移動と回転・複製・描画の列・サービス・ギズモ・配線(帯は UT-9031〜UT-9060)
     - test-unit/measure-units.yml       # 計測の単位系: 換算・値の文字列・主な値とラベル・詳細と桁の選択肢・書き出し・設定・配線と辞書(帯は UT-9091〜UT-9120)
     - test-unit/poi.yml                 # POI の表示(帯は UT-600〜UT-799 / UT-W300〜UT-W349)
     # 3D モデルの配置とライブラリ(詳細設計 §14)の帯は UT-1200〜UT-1599 / UT-W800〜UT-W899。UT-1530(model3d-ipc.yml)・UT-1531〜UT-1541(model3d-input.yml)・UT-1565〜UT-1566(model3d-input.yml)・UT-1570〜UT-1590(model3d-ui.yml)は使用済み。UT-1542〜UT-1564・UT-1567〜UT-1569・UT-1591〜UT-1599・UT-W890〜UT-W899 は予備

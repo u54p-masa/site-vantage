@@ -625,7 +625,8 @@
       "radius": "Radius {value}",
       "azimuth": "Azimuth {value}",
       "section": "{name} width {width}",
-      "horizontal": "Horizontal {value}"
+      "horizontal": "Horizontal {value}",
+      "cursor": "X {x}  Y {y}  Z {z}"
     },
     "units": {
       "title": "Units",
@@ -669,6 +670,26 @@
         "value": "Value",
         "points": "Points (X, Y, Z)"
       }
+    },
+    "hover": {
+      "color": "Change color",
+      "hide": "Hide",
+      "remove": "Delete"
+    },
+    "color": "Color",
+    "folder": "Folder",
+    "folderNone": "No folder",
+    "note": "Description",
+    "folderOpen": "Expand folder",
+    "folderClose": "Collapse folder",
+    "folderVisible": "Show items in folder",
+    "display": {
+      "title": "Show",
+      "names": "Names",
+      "segments": "Segment lengths",
+      "cursor": "Cursor coordinates",
+      "magnifier": "Magnifier",
+      "plane": "Helper plane"
     }
   },
   "pois": {

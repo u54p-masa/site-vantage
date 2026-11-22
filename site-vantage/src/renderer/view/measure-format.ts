@@ -92,5 +92,6 @@ export function createLabelFormatter(d: MeasureFormat, t: Translate): LabelForma
     segment: (length) => formatLength(length, d.length, u),
     leg: (leg, length) => t(`measure.label.${leg}`, { value: formatLength(length, d.length, u) }),
     total: (length) => t('measure.label.total', { value: formatLength(length, d.length, u) }),
+    cursor: (p) => t('measure.label.cursor', { x: formatCoord(p[0], d.length, u), y: formatCoord(p[1], d.length, u), z: formatCoord(p[2], d.length, u) }),
   };
 }

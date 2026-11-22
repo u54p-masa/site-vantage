@@ -73,6 +73,7 @@ meta:
     - test-functional/measure-pano.yml  # パノラマの表示での計測(写真の床に置く・印の上のクリック・Escape の順・表示の行き来・拡大鏡)(FT-4905〜FT-4908)
     - test-functional/measure-ivion-tools.yml  # 計測の種類とキー操作を IVION にそろえる(ボタンの行とキー・2 点の距離と Escape・横と縦の寄せ・多角形を閉じる・長方形と円形・前の版の読み替え)(FT-4935〜FT-4940)
     - test-functional/measure-map.yml  # 2D フロアマップでの計測(地図で置く・描く・多角形を閉じる・印のクリックと縦の種類・ラベルで選ぶ・階)(FT-4975〜FT-4977)
+    - test-functional/measure-edit-ops.yml  # 計測の編集と表示の操作を IVION にそろえる(ギズモの移動と回転・複製・ホバーの道具と色・フォルダと説明・表示の設定・拡大鏡・補助平面)(FT-4965〜FT-4972)
     - test-functional/measure-units.yml  # 計測の単位系(ヤード・ポンド法の一覧・ラベル・桁・設定、書き出しの単位と座標、地図のラベル)(FT-4985〜FT-4987)
     - test-functional/model3d-floating.yml  # 3D モデルの操作パネルの切り離し、正常系の主なケース(FT-4600〜FT-4609)
     - test-functional/model-physics.yml  # 3D モデルの簡易物理、正常系の主なケース(FT-4700〜FT-4709)と節の見た目(FT-4885)

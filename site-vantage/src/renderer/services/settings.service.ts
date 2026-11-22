@@ -33,6 +33,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
     cropDepth: patch.cropDepth ?? base.cropDepth,
     measureDigits: patch.measureDigits ?? base.measureDigits,
     measureUnits: patch.measureUnits ?? base.measureUnits,
+    measureDisplay: patch.measureDisplay ?? base.measureDisplay,
     panels: {
       left: { ...base.panels.left, ...patch.panels?.left },
       right: { ...base.panels.right, ...patch.panels?.right },

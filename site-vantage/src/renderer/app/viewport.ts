@@ -49,6 +49,7 @@ import { formatNumber } from './volume-panel.ts';
 import { MeasureService } from '../services/measure.service.ts';
 import { createLabelFormatter, measureFormatOf } from '../view/measure-format.ts';
 import { measureValues } from '../view/measure-math.ts';
+import { MeasureGizmoInput } from '../view/measure-gizmo.ts';
 import { MeasureOverlay } from '../view/measure-overlay.ts';
 import { shortcutKind } from '../view/measure-tool.ts';
 import { focusKind } from '../view/cloud-gesture.ts';
@@ -1114,6 +1115,11 @@ export class Viewport implements OnDestroy {
     });
     effect(() => {
       const m = this.controller()?.measure ?? null;
+      const d = this.#settings.settings().measureDisplay;
+      untracked(() => m?.setDisplay({ names: d.names, segments: d.segments, cursor: d.cursor, plane: d.plane }));
+    });
+    effect(() => {
+      const m = this.controller()?.measure ?? null;
       const request = this.measure.sectionRequest();
       untracked(() => m?.scanSection(request.measurement));
     });
@@ -1221,15 +1227,25 @@ export class Viewport implements OnDestroy {
     }
     this.#engine = engine;
     const canvas = this.canvas().nativeElement;
-    const overlay = new MeasureOverlay(this.layer().nativeElement);
-    this.#overlay = overlay;
     const measure = this.measure;
+    // ホバーの道具(色・非表示・削除。機能設計 §12.18.3)。
+    const overlay = new MeasureOverlay(this.layer().nativeElement, {
+      run: (action, id) => {
+        if (action === 'color') measure.recolor(id);
+        else if (action === 'hide') measure.setVisible(id, false);
+        else measure.requestRemove(id);
+      },
+      title: (action) => this.i18n.t(`measure.hover.${action}`),
+      leave: () => this.controller()?.requestRender(),
+    });
+    this.#overlay = overlay;
     const controller = new SiteViewController({
       engine,
       measure: {
         writer: overlay,
         nameFor: (kind) => measure.nameFor(kind),
         newId: () => crypto.randomUUID(),
+        toolsBlocked: () => (this.#measureGizmoView?.hoveredAxis ?? null) !== null || (this.#measureGizmo?.dragging ?? false),
         events: {
           add: (m) => measure.add(m),
           update: (m) => measure.update(m),
@@ -1309,6 +1325,7 @@ export class Viewport implements OnDestroy {
     this.#startPoiLabels(engine, controller);
     this.#startModel3d(engine, controller);
     this.#startHideSession(engine, controller);
+    this.#startMeasureGizmo(engine, controller);
     this.#startDraw(engine, controller);
     this.#labels.attachView(controller.view);
     this.#aiLabel.attachView(controller.view);
@@ -1335,7 +1352,17 @@ export class Viewport implements OnDestroy {
           () => ({ probe: () => volume.probe(), planToScreen: planToScreenAt }),
           () => {
             const m = this.controller()?.measure ?? null;
-            return m === null ? null : { measurements: () => this.measure.measurements(), selectedId: () => this.measure.selectedId(), values: measureValues, controller: m };
+            const gizmo = this.#measureGizmoView;
+            return m === null
+              ? null
+              : {
+                  measurements: () => this.measure.measurements(),
+                  selectedId: () => this.measure.selectedId(),
+                  values: measureValues,
+                  controller: m,
+                  hoverTools: () => this.#overlay?.toolsId ?? null,
+                  gizmo: () => (gizmo === null || this.#measureGizmo?.targetId == null ? null : { id: this.#measureGizmo.targetId, handles: gizmoProbeHandles(gizmo, (q) => controller.projectPoint(q)) }),
+                };
           },
           () => this.controller()?.poiScreenPositions() ?? null,
         ),
@@ -1547,6 +1574,8 @@ export class Viewport implements OnDestroy {
       engine,
       overlay: this.markCanvas().nativeElement,
       magnifier: this.magnifierCanvas().nativeElement,
+      // 拡大鏡の入切と、点群の表示(平行投影を含む)でも出すこと(機能設計 §12.18.5)。
+      magnifierOn: () => this.#settings.settings().measureDisplay.magnifier,
       site: controller,
       events: {
         pick: (id) => void this.panoView.open(id),
@@ -1852,6 +1881,40 @@ export class Viewport implements OnDestroy {
     });
   }
 
+  /**
+   * 選んだ計測の全体の移動・水平の回転のギズモを載せる(詳細設計 §13.18.2)。ギズモは別に作り、その root を 3D モデルの層の overlay へ足す(スペースクリアと同じ)。
+   * 出すのは、選んだ計測の表示を入れていて、計測の道具を選んでいない間だけ。
+   */
+  #startMeasureGizmo(engine: ViewEngine, controller: SiteViewController): void {
+    const m = controller.measure;
+    if (m === null) return;
+    const gizmo = new TransformGizmo();
+    gizmo.root.name = 'sv-measure-gizmo';
+    this.#modelLayer?.overlay.add(gizmo.root);
+    const input = new MeasureGizmoInput({
+      gizmo,
+      target: () => {
+        const s = this.measure.selected();
+        return s !== null && s.visible && !m.active && this.hide.session() === null ? s : null;
+      },
+      camera: () => controller.camera,
+      size: () => controller.viewSize(),
+      preview: (x) => m.setPreview(x),
+      commit: (x) => this.measure.update(x),
+      requestRender: () => controller.requestRender(),
+    });
+    this.#measureGizmo = input;
+    this.#measureGizmoView = gizmo;
+    this.#off.push(controller.useMeasureGizmo(input), engine.beforeEachRender(() => input.prepareFrame()), () => {
+      this.#measureGizmo = null;
+      this.#measureGizmoView = null;
+      gizmo.dispose();
+    });
+  }
+
+  #measureGizmo: MeasureGizmoInput | null = null;
+  #measureGizmoView: TransformGizmo | null = null;
+
   #hideInput: HideSessionInput | null = null;
   #hideGizmo: TransformGizmo | null = null;
   #hideHandles: HideHandleLayer | null = null;
@@ -2051,6 +2114,18 @@ export class Viewport implements OnDestroy {
     const el = e.target as { tagName?: unknown; type?: unknown; isContentEditable?: unknown } | null;
     const focus = el !== null && typeof el === 'object' && typeof el.tagName === 'string' ? focusKind({ tagName: el.tagName, type: typeof el.type === 'string' ? el.type : undefined, isContentEditable: el.isContentEditable === true }) : 'none';
     if (focus === 'text' || focus === 'select' || focus === 'slider') return;
+    // Ctrl+C・Ctrl+V で選んだ計測を写して貼る(機能設計 §12.18.2)。貼るのは置いている途中・ドラッグの間でないときだけ。
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === 'KeyC' || e.code === 'KeyV')) {
+      const m = this.controller()?.measure ?? null;
+      if (e.code === 'KeyC') {
+        if (this.measure.copy()) e.preventDefault();
+        return;
+      }
+      const mode = m?.snapshot().mode ?? 'idle';
+      if (mode === 'placing' || mode === 'dragging' || (this.#measureGizmo?.dragging ?? false)) return;
+      if (this.measure.paste(m?.hoverPoint() ?? null)) e.preventDefault();
+      return;
+    }
     const kind = shortcutKind(e, this.measure.tool());
     if (kind === null) return;
     e.preventDefault();

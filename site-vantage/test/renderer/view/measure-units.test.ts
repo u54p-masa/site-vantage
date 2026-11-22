@@ -82,8 +82,8 @@ describe('UT-9093 主な値は形の組ごとに単位系で換え、角度は�
   });
 });
 
-describe('UT-9094 3D と地図のラベルは単位系に従う', () => {
-  it('区間・合計・直交の辺・円・断面の幅', () => {
+describe('UT-9094 3D と地図のラベルとカーソルの座標は単位系に従う', () => {
+  it('区間・合計・直交の辺・円・断面の幅・カーソルの座標', () => {
     const f = createLabelFormatter(IMP, t);
     expect(f.segment(3)).toBe('9.843 ft');
     expect(f.total(10)).toBe('計 32.808 ft');
@@ -95,6 +95,7 @@ describe('UT-9094 3D と地図のラベルは単位系に従う', () => {
     const area = meas('areaFree', [[0, 0, 0], [10, 0, 0], [10, 8, 0], [0, 8, 0]]);
     expect(f.main(area, computeValues(area.kind, area.points))).toBe('861.11 ft²');
     expect(createLabelFormatter(MET, t).total(10)).toBe('計 10.000 m');
+    expect(f.cursor?.([0.3048, 3.048, -1.5])).toBe('X 1.000  Y 10.000  Z -4.921');
   });
 });
 

@@ -21,7 +21,7 @@
 | `formatAngle` | 変えない(° を空白なしで付ける) |
 | `measureFormatOf(settings)` | 設定の `measureDigits` と `measureUnits` から `MeasureFormat` を作る |
 
-- `mainValue(v, d: MeasureFormat)` は長さ・面積・座標を `d.units` で換える。`createLabelFormatter(d: MeasureFormat, t)` は区間・合計・直交の辺・円の半径・断面の幅のラベルを `d.units` で作る。
+- `mainValue(v, d: MeasureFormat)` は長さ・面積・座標を `d.units` で換える。`createLabelFormatter(d: MeasureFormat, t)` は区間・合計・直交の辺・円の半径・断面の幅のラベルとカーソルの座標(`cursor`。§13.18)を `d.units` で作る。
 - −0 を 0 と書く扱い(§13.8)は換えた後の丸めに当てる。
 
 #### 13.19.3. 書き出し(`measure-export.ts`・`measure-export.service.ts`)

@@ -102,6 +102,8 @@ export interface SiteMeasureDeps {
   readonly events: MeasureControllerEvents;
   nameFor(kind: MeasureKind): string;
   newId(): string;
+  /** ホバーの道具を出さない間(計測のギズモのハンドルの上。詳細設計 §13.18.3)。 */
+  toolsBlocked?(): boolean;
 }
 
 export interface SiteViewDeps {
@@ -350,6 +352,7 @@ export class SiteViewController {
             },
             nameFor: (kind) => measureDeps.nameFor(kind),
             newId: () => measureDeps.newId(),
+            ...(measureDeps.toolsBlocked === undefined ? {} : { toolsBlocked: () => measureDeps.toolsBlocked!() }),
             // クロップの外(箱・奥行きのスラブ)の点はピック・断面に使わない(描いていない点を掴まない。pick.ts の accept)。スペースクリアの立体の中は断面の走査のために当てる(ピックは cloudPickable が当てる)。
             accept: (p) => this.#shownAt(p) && !this.view.hiddenAt(p),
           });
@@ -533,6 +536,24 @@ export class SiteViewController {
       const i = this.#claims.indexOf(claim);
       if (i >= 0) this.#claims.splice(i, 1);
       if (this.#draw === draw) this.#draw = null;
+      this.#applyCursor();
+    };
+  }
+
+  /**
+   * 計測のギズモの持ち手を載せる(詳細設計 §13.18.2): 持ち手の列の計測の直前に置き(計測の点の印より先に問う)、パノラマの表示の持ち手の列の先頭にも入れる。
+   * カーソルを当て直すよう包む。外す関数を返す。
+   */
+  useMeasureGizmo(gizmo: PointerClaim): () => void {
+    const claim = this.#cursorAfter(gizmo);
+    const at = this.measure === null ? 0 : Math.max(0, this.#claims.indexOf(this.measure));
+    this.#claims.splice(at, 0, claim);
+    this.#panoClaims.unshift(claim);
+    return () => {
+      const i = this.#claims.indexOf(claim);
+      if (i >= 0) this.#claims.splice(i, 1);
+      const pi = this.#panoClaims.indexOf(claim);
+      if (pi >= 0) this.#panoClaims.splice(pi, 1);
       this.#applyCursor();
     };
   }
