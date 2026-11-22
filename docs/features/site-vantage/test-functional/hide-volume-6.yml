@@ -122,3 +122,64 @@ cases:
       - "口 HN の highlight が偽、チェックが外れたまま、settings.json の pointsHighlight が真でない。"
       - "2 つとも押せる。placed が偽のまま、口 HN の highlight が真で applied は 2 つとも偽。"
     cleanup: "§2.6"
+
+  # ---- 2D フロアマップでの表示と編集(機能設計 §62.7。FT-4895〜FT-4904。FT-4898〜FT-4904 は予備) ----
+
+  - id: FT-4895
+    title: 矩形の形状編集では地図に水色の輪郭・4 隅・回転の取っ手が出て、隅のドラッグで向かいを固定して変形し、内側で動き、取っ手で鉛直の軸のまわりに回り、Esc でドラッグ前に戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1700、REQ-995"
+    design_ref: "機能設計 §62.7"
+    spec_file: site-vantage/e2e/hide-volume-map.spec.ts
+    precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。手順 HA((56, 64, 0))。k = 地図の 1 px の m(口 MH)。"
+    steps:
+      - "口 MH を読み、隅 2・3 の中点と、回転の取っ手と付け根の距離を求める。口 HS を S0 と控える。"
+      - "隅 2 を押して (+20, −20) px を 10 回に分けて動かし、離す前に口 MH の drag を読んで離す。口 HS を S1 と控える。"
+      - "輪郭の px の平均を押して (+30, 0) px を動かして離す。口 HS を S2 と控える。"
+      - "回転の取っ手を押し、輪郭の平均から取っ手までの距離だけ平均の右の px へ 1 回で動かして離す。口 HS を S3 と控える。"
+      - "隅 0 を押して (−25, +10) px を動かし、離す前に口 HS の頂点を読んでから Escape を押し、離す。口 HS を S4 と控える。"
+    expected:
+      - "level が真、輪郭 4 点、handles が corner 4 つ、付け根が隅 2・3 の中点(1 px 以内)、取っ手が付け根から 30 px(1 px 以内)、drag が null。"
+      - "drag が corner。S1 の隅 0 が S0 のまま(0.002 m 以内)、隅 2 が x・y とも 20k(2k 以内)だけ増え、下・上は変わらない。"
+      - "S2 の基準の点の x が S1 より 30k(2k 以内)増え、y・z は変わらず、局所の頂点は S1 のまま。"
+      - "S3 の向きの Z の角が −90°(2° 以内)で、X・Y の角は 0。"
+      - "離す前の頂点は S3 と違い、S4 の頂点は S3 と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-4896
+    title: 多角形では地図に頂点と中点が出て、中点のドラッグで頂点を足して選び、移動のモードでは輪郭だけになって地図の操作は地図のまま
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1701、REQ-995"
+    design_ref: "機能設計 §62.7"
+    spec_file: site-vantage/e2e/hide-volume-map.spec.ts
+    precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。手順 HA((56, 64, 0))の後、`hide-volume-convert-polygon` を押して口 HS の shape が polygon になるのを待つ。"
+    steps:
+      - "口 MH を読み、中点 0 を押して、輪郭の平均から中点 0 への向きへその距離の 0.3 倍だけ外へ動かして離す。口 HS と口 MH を読む。"
+      - "モードを移動にして口 MH と口 F の drawn.view を読み、輪郭の平均を押して (+40, 0) px を動かして離す。口 HS と drawn.view を読む。"
+    expected:
+      - "初めの口 MH は vertex 4 つ・mid 4 つ。後の口 HS は頂点 5 つで selected が 1(3D 表示と共有の選択)、口 MH は vertex 5 つで selected なのは vertex 1 だけ。"
+      - "口 MH の handles が空・rotate が null・輪郭 5 点。ドラッグの後の基準の点は変わらず、drawn.view が変わる(地図が動く)。"
+    cleanup: "§2.6"
+
+  - id: FT-4897
+    title: X の軸のまわりに 90° 立てた立体は地図に輪郭(2 m × 1 m の帯)と回転の取っ手だけが出て、内側のドラッグで水平に動き、内側を動かさずに押して離すと地図の通常のクリックになる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1702、REQ-995"
+    design_ref: "機能設計 §62.7"
+    spec_file: site-vantage/e2e/hide-volume-map.spec.ts
+    precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。手順 HA((56, 64, 0))の後、モードを回転にして `hide-volume-rotate-x-plus` を 6 回押し(回転量 15°)、モードを形状編集に戻す。"
+    steps:
+      - "口 MH を読み、輪郭の px の x・y の幅に k を掛ける。口 HS を S0 と控える。"
+      - "輪郭の平均を押して (0, −30) px を動かして離す。口 HS を S1 と控える。"
+      - "口 D の view を読み、輪郭の平均を押して動かさずに離し、1.5 秒後に口 D の view と口 HS を読む。"
+    expected:
+      - "level が偽、handles が空、rotate がある。幅が 2 m と 1 m(0.05 m 以内)。"
+      - "S1 の基準の点の y が S0 より 30k(2k 以内)増え、x は変わらず、向きは S0 のまま。"
+      - "view の位置が変わる(地図のクリックで視点が移る)。口 HS の基準の点は S1 のまま。"
+    cleanup: "§2.6"

@@ -83,6 +83,8 @@ export class HideVolumeService {
   readonly notice = signal<HidePanelNotice | null>(null);
   /** 置いて整えているセッション(§62.15)。 */
   readonly session = signal<HideSession | null>(null);
+  /** 2D フロアマップでドラッグしているもの(地図が置き、3D 表示の持ち手が読む。ドラッグは 3D 表示と地図を合わせて同時に 1 つ。§62.27.4)。 */
+  readonly mapDrag = signal<'corner' | 'vertex' | 'mid' | 'rotate' | 'inside' | null>(null);
   /** 右パネルの行にマウスを載せている立体の ID。 */
   readonly hoverId = signal<string | null>(null);
   /** 新しく保存した立体(プロジェクトエクスプローラーの取り込みへ渡す。seq は保存のたびに増やす)。直しの保存では置かない。 */

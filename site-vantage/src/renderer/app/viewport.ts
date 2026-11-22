@@ -1030,6 +1030,10 @@ export class Viewport implements OnDestroy {
         this.#engine?.requestRender();
       });
     });
+    // 2D フロアマップでドラッグを始めたら描き直し、3D 表示の隅の取っ手を消す(描く前に持ち手が mapDragging を見る。詳細設計 §62.27.4)。
+    effect(() => {
+      if (this.hide.mapDrag() !== null) untracked(() => this.#engine?.requestRender());
+    });
     // 箱の編集の入切を 3D 表示へ渡す(切ると枠と取っ手を描かず当たりを取らない。詳細設計 §10.13.2)。矩形のモードのときだけ入れる(詳細設計 §10.15.3)。
     effect(() => {
       const c = this.controller();
@@ -1809,6 +1813,8 @@ export class Viewport implements OnDestroy {
       groundPickable: () => controller.groundPickable,
       drawnNodes: () => controller.view.drawnNodes(),
       gizmo,
+      // 2D フロアマップのドラッグの間は押下を取らず隅の取っ手を消す(詳細設計 §62.27.4)。
+      mapDragging: () => hide.mapDrag() !== null,
       // 3D モデルと同じ設定「移動のギズモに水平の回転を出す」(詳細設計 §62.17.4)。
       moveWithRotate: () => this.#settings.settings().model3d.gizmoMoveWithRotate,
       layer,

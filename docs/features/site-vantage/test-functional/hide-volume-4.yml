@@ -121,7 +121,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-4446
-    title: 除去と形状の表示を入れた立体があっても 2D フロアマップには何も描かれず、地図のクリック・ドラッグで立体が選ばれも動きもしない
+    title: 除去と形状の表示を入れた立体があっても、作成・編集中でなければ 2D フロアマップには何も描かれず、地図のクリック・ドラッグで立体が選ばれも動きもしない
     origin: agent
     status: active
     priority: normal
@@ -134,7 +134,7 @@ cases:
       - "floor-map-canvas の中央(drawn のパノラマの印から 30 px 以内なら、中央から 40 px ずつずらした最初の px)を P としてクリックする。行の hide-volume-row-check・両トグル、口 HS、hideVolumes を読む。"
       - "P を押して (+80, 0) px を 10 回に分けて動かして離す。口 F の drawn の view、hideVolumes を読み、手順 HF で緑と赤の画素を数える。"
     expected:
-      - "drawn にスペースクリアの項目が無い。緑・赤とも 0。"
+      - "drawn.hide が null(作成・編集中の立体が無い)。緑・赤とも 0。"
       - "チェックは無く、除去・形状の表示とも入りのまま。口 HS は null、hideVolumes は W のまま。"
       - "view が手順 2 から変わる(地図が動く)。hideVolumes は W のまま。緑・赤とも 0。"
     cleanup: "§2.6"

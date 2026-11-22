@@ -265,12 +265,12 @@ cases:
     type: blackbox
     title: "2D フロアマップはスペースクリアを読まず、立体の描画・当たり・ドラッグ・試験の口の項目を持たず、map-hide-volume.ts が無い"
     origin: agent
-    status: active
+    status: obsolete            # 2026-11-22: 2D フロアマップが作成・編集中の立体を描いて編集するようにした(詳細設計 §62.27。mmview2 の pchv-ui-05)。地図の配線は UT-8826
     priority: normal
     target: "src/renderer/app/floor-map.ts・src/renderer/services/floor-map.service.ts・src/shared/test-probe.ts の FloorMapProbe・src/renderer/view/map-hide-volume.ts の有無"
     design_ref: "detailed-design.md §62.9"
     spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
-    implemented: true
+    implemented: false
     input: "原文とファイルの有無"
     expected: "1. src/renderer/view/map-hide-volume.ts が無い 2. floor-map.ts と floor-map.service.ts に HideVolumeService・hideVolume・drawMapHide・mapMove・layoutMapHide・MapHideInput が無い 3. FloorMapDrawn と FloorMapProbe に hides が無い 4. HideVolumeService に mapMove・mapCancel が無い"
 
