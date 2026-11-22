@@ -1,7 +1,8 @@
 // フロアマップ(詳細設計 §21.4.7・§21.4.11、機能設計 §20.2・§20.5)。中央パネルの 3D 表示の下に分けた区画。見出しの行(題・階の選び・高さの帯の凡例・閉じる / 開く)と、
 // 区画の残り全部の canvas を持つ。canvas の大きさは区画の大きさ(ResizeObserver)で決め、変わると描き直して収め直す。
 // 描く順: 地(テーマの面の色)→ その階のカラーの地図のタイル(無ければグリッドマップの墨)→ クロップの箱の線と塗り(クロップ中。§9.11)→ パノラマの印(mmview2 の高さ別表示の輪。間引く)→ その階の POI の印(表示の木で入れたもの。間引かない。§41)
-// → 選んだ POI の印(地図に POI を描いていないときだけ)→ 視点の扇と印 → クロップの箱の取っ手。POI の印の当たりはパノラマの印より先に見る(クリックで選び、ダブルクリックで見えるパノラマへ移る)。
+// → 選んだ POI の印(地図に POI を描いていないときだけ)→ 視点の扇と印 → クロップの箱の取っ手 → 作成・編集中のスペースクリア(§62.27)。POI の印の当たりはパノラマの印より先に見る(クリックで選び、ダブルクリックで見えるパノラマへ移る)。
+// 形状編集のモードのスペースクリアは、取っ手・ハンドル・内側の押下をクロップの箱と地図のパンとクリックより先に受け、形を変形・移動・回転する(式は view/map-hide-volume.ts、届け方は HideVolumeService)。
 // クロップ中は箱の取っ手と内側の押下を地図のパンとクリックより先に受け、箱を変形・回転・平行移動する(式は view/map-crop.ts、届け方は CropService。詳細設計 §10.12)。
 // 座標の換算は平面図と同じ PlanView に地図の回転(FloorMapService.rotation。画面の中心のまわり)を足したもの(式は view/floor-map-geom.ts。詳細設計 §21.4.6)。
 // 右ドラッグと Shift + 左ドラッグで地図を回し、隅の 2 つのボタンで北を上・サイト座標の +y を上へ短く動かして戻す(機能設計 §20.5.13)。印のクリックは、点群の表示なら点群のまま撮影位置へ動き、パノラマの表示ならそのパノラマへ移る。
@@ -12,6 +13,7 @@ import type { AffineMatrix12, FloorView } from '../../shared/bridge-api.ts';
 import type { CropBox } from '../../shared/crop.ts';
 import type { ViewPano } from '../../shared/viewer-api.ts';
 import { CropService } from '../services/crop.service.ts';
+import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { type FloorMapDrawn, FloorMapService } from '../services/floor-map.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
@@ -20,6 +22,8 @@ import { SiteService } from '../services/site.service.ts';
 import { ThemeService } from '../services/theme.service.ts';
 import { CLICK_MOVE_PX } from '../view/constants.ts';
 import { CROP_CORNER_BORDER, CROP_EDGE_COLOR } from '../view/crop-box.ts';
+import type { HideSessionShape } from '../view/hide-volume-session.ts';
+import { MAP_HIDE_STYLE, type MapHideLayout, type MapHideTarget, exceedsMapHideMove, isMapHideClick, layoutMapHide, mapHandleDrag, mapMovedHide, mapRotatedHide, pickMapHide } from '../view/map-hide-volume.ts';
 import { MAP_CROP_DOT_PX, MAP_CROP_FILL_OPACITY, MAP_CROP_LINE_PX, MAP_CROP_ROTATE_COLOR, MAP_CROP_ROTATE_PX, type MapCropHandle, type MapCropLayout, dragMapCrop, layoutMapCrop, mapCropHandleId, pickMapCrop } from '../view/map-crop.ts';
 import { MAP_ROTATE_ANIM_MS, applyAffine, arrowCssDeg, clampMarker, composeAffine, datasetFloors, fanOf, fanScreenAngles, fitMapRect, floorIndexOf, hitPano, mapFitRect, mapPixelToSite, panMap, rotateMapDrag, rotationTween, screenToSite, siteToScreenAffine, zoomMap } from '../view/floor-map-geom.ts';
 import { levelForScale } from '../view/floor-map-raster.ts';
@@ -90,26 +94,106 @@ function drawCropHandles(ctx: CanvasRenderingContext2D, layout: MapCropLayout, h
     ctx.lineWidth = strong ? 2 : 1;
     ctx.strokeStyle = strong ? '#ffffff' : CROP_CORNER_BORDER;
     ctx.stroke();
-    if (!isRotate) continue;
-    // 回転の矢印: 3/4 周の円弧と、終わりの矢じり。
-    const a0 = -Math.PI * 0.25;
-    const a1 = Math.PI * 1.25;
-    const ar = r * 0.5;
-    ctx.beginPath();
-    ctx.arc(h.x, h.y, ar, a0, a1);
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = '#ffffff';
-    ctx.stroke();
-    const ex = h.x + ar * Math.cos(a1);
-    const ey = h.y + ar * Math.sin(a1);
-    ctx.beginPath();
-    ctx.moveTo(ex + 3, ey);
-    ctx.lineTo(ex, ey - 3);
-    ctx.lineTo(ex - 1.5, ey + 2);
-    ctx.closePath();
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
+    if (isRotate) drawRotateArrow(ctx, h.x, h.y, r);
   }
+}
+
+/** 回転の矢印: 3/4 周の白の円弧と、終わりの矢じり(クロップの箱とスペースクリアの回転の取っ手で共有)。 */
+function drawRotateArrow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  const a0 = -Math.PI * 0.25;
+  const a1 = Math.PI * 1.25;
+  const ar = r * 0.5;
+  ctx.beginPath();
+  ctx.arc(x, y, ar, a0, a1);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+  const ex = x + ar * Math.cos(a1);
+  const ey = y + ar * Math.sin(a1);
+  ctx.beginPath();
+  ctx.moveTo(ex + 3, ey);
+  ctx.lineTo(ex, ey - 3);
+  ctx.lineTo(ex - 1.5, ey + 2);
+  ctx.closePath();
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+}
+
+/**
+ * 作成・編集中のスペースクリア(詳細設計 §62.27.3): 下から 塗り → 線 → 回転の取っ手と結ぶ線 → 中点 → 隅・頂点 → 回転の取っ手。
+ * 色・大きさは 3D 表示のハンドルと回転の取っ手と同じ。取っ手は載せている間とドラッグ中に縁を白の 2 px にする。
+ */
+function drawHideVolume(ctx: CanvasRenderingContext2D, layout: MapHideLayout, gripStrong: boolean): void {
+  const st = MAP_HIDE_STYLE;
+  if (layout.outline.length >= 2) {
+    ctx.beginPath();
+    layout.outline.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+    ctx.closePath();
+    ctx.globalAlpha = st.fillOpacity;
+    ctx.fillStyle = st.color;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = st.linePx;
+    ctx.strokeStyle = st.color;
+    ctx.stroke();
+  }
+  const rot = layout.rotate;
+  if (rot !== null) {
+    ctx.beginPath();
+    ctx.moveTo(rot.base[0], rot.base[1]);
+    ctx.lineTo(rot.grip[0], rot.grip[1]);
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = CROP_EDGE_COLOR;
+    ctx.stroke();
+  }
+  const dot = (x: number, y: number, d: number, color: string): void => {
+    ctx.beginPath();
+    ctx.arc(x, y, d / 2, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  };
+  for (const h of layout.handles) {
+    if (h.kind !== 'mid') continue;
+    ctx.globalAlpha = st.midOpacity;
+    dot(h.x, h.y, st.handlePx, st.color);
+    ctx.globalAlpha = 1;
+  }
+  for (const h of layout.handles) {
+    if (h.kind === 'mid') continue;
+    if (h.selected) {
+      dot(h.x, h.y, st.selectedOuterPx, '#ffffff');
+      dot(h.x, h.y, st.selectedInnerPx, st.selectedColor);
+    } else dot(h.x, h.y, st.handlePx, st.color);
+  }
+  if (rot !== null) {
+    const [x, y] = rot.grip;
+    ctx.beginPath();
+    ctx.arc(x, y, MAP_CROP_ROTATE_PX, 0, Math.PI * 2);
+    ctx.fillStyle = MAP_CROP_ROTATE_COLOR;
+    ctx.fill();
+    ctx.lineWidth = gripStrong ? 2 : 1;
+    ctx.strokeStyle = gripStrong ? '#ffffff' : CROP_CORNER_BORDER;
+    ctx.stroke();
+    drawRotateArrow(ctx, x, y, MAP_CROP_ROTATE_PX);
+  }
+}
+
+/**
+ * 地図のスペースクリアのドラッグ(詳細設計 §62.27.4)。start は押した時の形(Esc で戻す先)、base は頂点のドラッグの基の形(中点から足した後は足した形)。
+ * toSite は押した時点の見え方で canvas の px をサイト座標へ換算する(離すまで同じ換算を使う)。from は押した位置のサイト座標、px・time は押した位置と時刻。
+ */
+interface HideMapDrag {
+  kind: MapHideTarget['kind'];
+  index: number;
+  readonly start: HideSessionShape;
+  base: HideSessionShape;
+  readonly toSite: (x: number, y: number) => readonly [number, number];
+  readonly from: readonly [number, number];
+  readonly center: readonly [number, number];
+  readonly px: readonly [number, number];
+  readonly time: number;
+  moved: boolean;
+  inserted: boolean;
 }
 
 /** 地図を回すドラッグ(右ドラッグか Shift + 左ドラッグ。機能設計 §20.5.13)。start は押した時の角度、from は押した canvas の px。 */
@@ -236,7 +320,8 @@ export class FloorMap implements OnDestroy {
   readonly #site = inject(SiteService);
   readonly #theme = inject(ThemeService);
   readonly #crop = inject(CropService);
-  /** スペースクリアの断面の選択と移動(機能設計 §62.7)。 */
+  /** 作成・編集中のスペースクリアの表示と操作(機能設計 §62.7)。 */
+  readonly #hide = inject(HideVolumeService);
   readonly host = input<FloorMapHost | null>(null);
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('canvas');
   private readonly body = viewChild<ElementRef<HTMLElement>>('body');
@@ -260,6 +345,12 @@ export class FloorMap implements OnDestroy {
   #cropLayout: MapCropLayout | null = null;
   /** ホバーしているクロップの取っ手(識別)。 */
   readonly #cropHover = signal<string | null>(null);
+  /** スペースクリアのドラッグ(形状編集のモードの間だけ。§62.27.4)。 */
+  #hideDrag: HideMapDrag | null = null;
+  /** 最後に描いたスペースクリアの置き方(当たりに使う)。 */
+  #hideLayout: MapHideLayout | null = null;
+  /** スペースクリアの回転の取っ手に載せているか。 */
+  readonly #hideGripHover = signal(false);
   /** canvas のカーソル(空なら既定)。 */
   protected readonly cursor = signal('');
   /** 地図を回すドラッグ。 */
@@ -273,14 +364,15 @@ export class FloorMap implements OnDestroy {
   protected readonly northArrow = computed(() => arrowCssDeg(this.map.north() ?? 90, this.map.rotation()));
   protected readonly siteArrow = computed(() => arrowCssDeg(90, this.map.rotation()));
   readonly #onKey = (e: KeyboardEvent): void => {
-    if (e.key !== 'Escape' || (this.#cropDrag === null && this.#rotateDrag === null)) return;
+    if (e.key !== 'Escape' || (this.#hideDrag === null && this.#cropDrag === null && this.#rotateDrag === null)) return;
     e.preventDefault();
     e.stopPropagation();
+    this.#cancelHideDrag();
     this.#cancelCropDrag();
     this.#cancelRotate();
   };
   /** 描いたもの(試験の口)。 */
-  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null, crop: null };
+  drawn: FloorMapDrawn = { view: null, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [1, 1], hover: null, pois: [], poiHover: null, crop: null, hide: null };
 
   /** データセット → 置く階(パノラマの最も多い階。パノラマの無いデータセットは無い)。 */
   readonly #datasetFloors = computed(() => datasetFloors(this.#pano.panos(), this.map.floors()));
@@ -364,6 +456,9 @@ export class FloorMap implements OnDestroy {
       this.#crop.mapBox();
       this.#crop.edit();
       this.#cropHover();
+      this.#hide.session();
+      this.#hide.mapDrag();
+      this.#hideGripHover();
       this.i18n.language();
       untracked(() => this.#draw(canvas));
     });
@@ -414,10 +509,11 @@ export class FloorMap implements OnDestroy {
   #draw(canvas: HTMLCanvasElement | null): void {
     const view = this.#view();
     const [w, h] = this.size();
-    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHover: null, crop: null });
+    const empty = (): FloorMapDrawn => ({ view, panos: [], hidden: 0, camera: null, poi: null, maps: 0, tiles: 0, pending: 0, size: [w, h], hover: null, pois: [], poiHover: null, crop: null, hide: null });
     if (canvas === null) {
       this.drawn = empty();
       this.#cropLayout = null;
+      this.#hideLayout = null;
       this.poiLabels.set([]);
       return;
     }
@@ -435,6 +531,7 @@ export class FloorMap implements OnDestroy {
     if (view === null) {
       this.drawn = empty();
       this.#cropLayout = null;
+      this.#hideLayout = null;
       this.poiLabels.set([]);
       return;
     }
@@ -592,8 +689,25 @@ export class FloorMap implements OnDestroy {
     const cropEdit = this.#crop.edit();
     const cropHover = !cropEdit ? null : this.#cropDrag === null ? this.#cropHover() : mapCropHandleId(this.#cropDrag.handle);
     if (cropLayout !== null && cropEdit) drawCropHandles(ctx, cropLayout, cropHover);
+    // 作成・編集中のスペースクリアは地図の描き物の最も上に描く(当たりもクロップの箱より先に見る。§62.27.3)。
+    const hideLayout = layoutMapHide(this.#hide.session(), (x, y) => applyAffine(toScreen, x, y));
+    this.#hideLayout = hideLayout;
+    const hideDrag = this.#hideDrag;
+    const gripStrong = hideDrag === null ? this.#hideGripHover() : hideDrag.kind === 'rotate';
+    if (hideLayout !== null) drawHideVolume(ctx, hideLayout, gripStrong);
+    const hide: FloorMapDrawn['hide'] =
+      hideLayout === null
+        ? null
+        : {
+            level: hideLayout.level,
+            outline: hideLayout.outline.map(([x, y]) => [x, y] as const),
+            handles: hideLayout.handles.map((h) => ({ kind: h.kind, index: h.index, x: h.x, y: h.y, selected: h.selected })),
+            rotate: hideLayout.rotate === null ? null : { x: hideLayout.rotate.grip[0], y: hideLayout.rotate.grip[1], base: hideLayout.rotate.base },
+            gripHover: gripStrong,
+            drag: this.#hide.mapDrag(),
+          };
     const crop: FloorMapDrawn['crop'] = cropLayout === null ? null : { corners: cropLayout.corners.map(([x, y]) => [x, y] as const), handles: cropEdit ? cropLayout.handles.map((h) => ({ id: h.id, x: h.x, y: h.y })) : [], hover: cropHover };
-    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover, pois: drawnPois, poiHover: hovered === undefined ? null : hovered.id, crop };
+    this.drawn = { view, panos: shown, hidden: points.length - shown.length, camera, poi, maps: drawnMaps, tiles: drawnTiles, pending, size: [w, h], hover, pois: drawnPois, poiHover: hovered === undefined ? null : hovered.id, crop, hide };
   }
 
   #local(e: { clientX: number; clientY: number; currentTarget: EventTarget | null }): [number, number] {
@@ -621,6 +735,85 @@ export class FloorMap implements OnDestroy {
     return layout === null || this.#crop.mapBox() === null || !this.#crop.edit() ? null : pickMapCrop(layout, x, y);
   }
 
+  /** スペースクリアの当たり(形状編集のモードで置いた後だけ。ほかは null)。 */
+  #hideHit(x: number, y: number): MapHideTarget | null {
+    const s = this.#hide.session();
+    return s === null || s.shape === null || s.mode !== 'shape' ? null : pickMapHide(this.#hideLayout, x, y);
+  }
+
+  /** スペースクリアのドラッグを始める(押した時点の見え方で換算を控える)。 */
+  #beginHideDrag(target: MapHideTarget, x: number, y: number): boolean {
+    const shape = this.#hide.session()?.shape ?? null;
+    const view = this.#view();
+    const layout = this.#hideLayout;
+    if (shape === null || view === null || layout === null) return false;
+    const [w, h] = this.size();
+    const rotation = this.map.rotation();
+    const toSite = (px: number, py: number): readonly [number, number] => screenToSite(view, px, py, w, h, rotation);
+    const index = target.kind === 'rotate' || target.kind === 'inside' ? -1 : target.index;
+    this.#hideDrag = { kind: target.kind, index, start: shape, base: shape, toSite, from: toSite(x, y), center: layout.center, px: [x, y], time: performance.now(), moved: false, inserted: false };
+    if (target.kind === 'vertex') this.#hide.selectVertex(target.index);
+    this.#hide.mapDrag.set(target.kind);
+    return true;
+  }
+
+  /** スペースクリアのドラッグの移動。押した時の形から求め直す(内側は 5 px を超えてから)。 */
+  #moveHide(d: HideMapDrag, x: number, y: number): void {
+    const s = this.#hide.session();
+    // セッションが終わった・形状編集でなくなったら、地図のドラッグだけをやめる。
+    if (s === null || s.shape === null || s.mode !== 'shape') {
+      this.#endHideDrag();
+      return;
+    }
+    if (d.kind === 'inside' && !d.moved && !exceedsMapHideMove(d.px, [x, y])) return;
+    const to = d.toSite(x, y);
+    if (d.kind === 'inside') {
+      d.moved = true;
+      this.#hide.setShape(mapMovedHide(d.start, d.from, to));
+      return;
+    }
+    if (d.kind === 'rotate') {
+      const next = mapRotatedHide(d.start, d.center, d.from, to);
+      if (next === null) return;
+      d.moved = true;
+      this.#hide.setShape(next);
+      return;
+    }
+    const r = mapHandleDrag(d.kind === 'vertex' ? d.base : d.start, { kind: d.kind, index: d.index }, to);
+    if (typeof r === 'string') {
+      // 中点で頂点を足せなければ知らせてドラッグを終え、頂点は形を最後に受け付けたまま知らせだけを出す(3D 表示と同じ)。
+      this.#hide.reject(r);
+      if (d.kind === 'mid') this.#endHideDrag();
+      return;
+    }
+    d.moved = true;
+    if (r.inserted !== undefined) {
+      d.kind = 'vertex';
+      d.index = r.inserted;
+      d.base = r.shape;
+      d.inserted = true;
+      this.#hide.mapDrag.set('vertex');
+      this.#hide.setShape(r.shape);
+      this.#hide.selectVertex(r.inserted);
+      return;
+    }
+    this.#hide.setShape(r.shape);
+  }
+
+  #endHideDrag(): void {
+    this.#hideDrag = null;
+    this.#hide.mapDrag.set(null);
+  }
+
+  /** 押した時の形へ戻してスペースクリアのドラッグを終える(Esc・取り消し)。 */
+  #cancelHideDrag(): void {
+    const d = this.#hideDrag;
+    if (d === null) return;
+    this.#endHideDrag();
+    if (d.inserted) this.#hide.selectVertex(null);
+    if (d.moved) this.#hide.setShape(d.start);
+  }
+
   #setCropCursor(hit: MapCropHandle | null): void {
     this.cursor.set(this.#cropDrag !== null ? 'grabbing' : hit === null ? '' : hit.kind === 'inside' ? 'move' : 'grab');
   }
@@ -639,6 +832,12 @@ export class FloorMap implements OnDestroy {
     const [x, y] = this.#local(e);
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     this.#stopTurn();
+    // 形状編集のモードのスペースクリアの取っ手・ハンドル・内側(クロップの箱より先。§62.27.4)。内側は 5 px を超えて動くまで形を変えない。
+    const hideHit = this.#hideHit(x, y);
+    if (hideHit !== null && this.#beginHideDrag(hideHit, x, y)) {
+      this.press = null;
+      return;
+    }
     // クロップの取っ手か箱の内側なら箱の操作(§10.12.3)。内側は動くまで箱を変えず、動かずに離せばクリック。
     const hit = this.#cropHit(x, y);
     const box = this.#crop.mapBox();
@@ -691,6 +890,7 @@ export class FloorMap implements OnDestroy {
 
   protected cancelPointer(): void {
     this.press = null;
+    this.#cancelHideDrag();
     this.#cancelCropDrag();
     this.#cancelRotate();
   }
@@ -745,12 +945,18 @@ export class FloorMap implements OnDestroy {
       this.#moveRotate(rd, x, y);
       return;
     }
+    const hd = this.#hideDrag;
+    if (hd !== null) {
+      this.#moveHide(hd, x, y);
+      return;
+    }
     const d = this.#cropDrag;
     if (d !== null) {
       this.#moveCrop(d, x, y);
       return;
     }
     if (p === null) {
+      this.#hideGripHover.set(this.#hideHit(x, y)?.kind === 'rotate');
       const crop = this.#cropHit(x, y);
       this.#cropHover.set(crop === null || crop.kind === 'inside' ? null : mapCropHandleId(crop));
       this.#setCropCursor(crop);
@@ -771,6 +977,7 @@ export class FloorMap implements OnDestroy {
   protected leave(): void {
     this.#hover.set(null);
     this.#poiHover.set(null);
+    if (this.#hideDrag === null) this.#hideGripHover.set(false);
     if (this.#cropDrag === null) {
       this.#cropHover.set(null);
       this.#setCropCursor(null);
@@ -792,6 +999,15 @@ export class FloorMap implements OnDestroy {
       // 回したら離した時に保存する。動かさずに離したら何もしない(右クリックにも Shift + クリックにも働きを持たせない)。
       this.#rotateDrag = null;
       if (this.map.rotation() !== rd.start) this.map.setRotation(this.map.rotation(), true);
+      return;
+    }
+    const hd = this.#hideDrag;
+    if (hd !== null) {
+      // 内側を動かさずに 1 秒未満で離したら地図の通常のクリック。ハンドル・取っ手を動かさずに離したら何もしない(頂点は押した時に選んである)。
+      this.#endHideDrag();
+      const [x, y] = this.#local(e);
+      this.#hideGripHover.set(this.#hideHit(x, y)?.kind === 'rotate');
+      if (hd.kind === 'inside' && !hd.moved && isMapHideClick(hd.px, [x, y], performance.now() - hd.time)) this.#click(x, y);
       return;
     }
     const d = this.#cropDrag;
@@ -865,6 +1081,7 @@ export class FloorMap implements OnDestroy {
     window.removeEventListener('keydown', this.#onKey, true);
     this.#stopTurn();
     this.#cancelRotate();
+    this.#cancelHideDrag();
     this.#cancelCropDrag();
     this.#resize?.disconnect();
     if (this.map.drawnProbe !== null) this.map.drawnProbe = null;

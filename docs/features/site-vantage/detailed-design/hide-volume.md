@@ -18,6 +18,7 @@
 | `src/renderer/view/hide-volume-session.ts` | 新規 | セッションの状態・遷移・保存の条件・形状編集と垂直変形の幾何・移動回転と再配置の式(§62.15〜§62.17)。three に触らない |
 | `src/renderer/view/hide-volume-handles.ts` | 新規 | 入力の持ち手 `HideSessionInput`(§62.18)、ハンドルの置き場と当たり、ハンドルと取っ手の層 `HideHandleLayer`(§62.19) |
 | `src/renderer/view/hide-volume-grips.ts` | 新規 | 形状編集の取っ手(垂直変形・回転)の置き場・出し入れの状態・回転の角の純関数(§62.18.2) |
+| `src/renderer/view/map-hide-volume.ts`・`app/floor-map.ts` | 新規・変更 | 2D フロアマップの表示と操作(§62.27) |
 | `src/renderer/view/crop-layer.ts` | 変更 | 頂点のホバーの取っ手の絵(`verticalIcon`・`arrowHead`)と輪・線の太さを書き出し、スペースクリアの取っ手と共有する(§62.19) |
 | `src/renderer/view/hide-volume-layer.ts`・`hide-volume-fill.ts` | 新規 | 3D 表示の枠線・プレビュー・塗りの層 `HideVolumeLayer` と縞の純関数(§62.14・§62.24) |
 | `src/renderer/view/model3d/gizmo.ts` | 変更 | `TransformGizmo.axes`・`gizmoProbeHandles`・回転の輪の素材・平行投影の大きさの係数(§62.17.1)、移動に添える水平の回転(§14.14.11・§62.17.4) |
@@ -160,8 +161,7 @@
 
 ### 62.9. 2D フロアマップ
 
-- 2D フロアマップの部品(`floor-map.ts`・`FloorMapService`)はスペースクリアの立体を描かず、当たり・ドラッグ・試験の口の項目を持たない(機能設計 §62.7)。地図の押下はクロップの箱と印と地図の移動にだけ渡る。
-- `HideVolumeService` は地図からの移動の口を持たない。立体を動かすのは 3D 表示のセッションだけ。
+- 作成・編集中の立体の表示と操作は §62.27(パーツ hide-volume-map.md)。ほかの立体は描かず当たりも持たない。
 
 ### 62.10. 区画(`hide-volume-panel.ts`・`hide-volume-ui.ts`)
 
@@ -242,14 +242,14 @@
 | §62.4.11 | §62.26 |
 | §62.5 | §62.4・§62.5・§62.6・§62.26.2・§62.26.3 |
 | §62.6 | §62.6 |
-| §62.7 | §62.9 |
+| §62.7 | §62.9・§62.27 |
 | §62.8 | §62.2・§62.3・§62.7・§62.24.7・§62.26.1 |
 | §62.9 | §62.14.8・§62.23・§62.24.9・§62.26.7 |
 | §62.13 | §62.6・§62.7・§62.13・§62.22 |
 | §62.14 | §62.14・§62.19・§62.24・§62.25.6 |
 | §62.15 | §62.25 |
 
-単体試験は test-unit/hide-volume.yml(UT-6850〜UT-6899)・hide-volume-2.yml・hide-volume-3.yml(UT-7200〜UT-7249)・hide-volume-4.yml(塗り。UT-7250〜UT-7279、区分は §62.24.11)と、mmview2 のコードへ揃えた分の UT-7280〜UT-7299・UT-7450〜UT-7499(UT-7300〜UT-7399 は画質調整の帯)、立体の向きの UT-8630〜UT-8649(区分は §62.25.10)、作成・編集中の点群の見せ方の UT-8690〜UT-8697(区分は §62.26.8)に置く。揃えた分の帯の区分:
+単体試験は test-unit/hide-volume.yml(UT-6850〜UT-6899)・hide-volume-2.yml・hide-volume-3.yml(UT-7200〜UT-7249)・hide-volume-4.yml(塗り。UT-7250〜UT-7279、区分は §62.24.11)と、mmview2 のコードへ揃えた分の UT-7280〜UT-7299・UT-7450〜UT-7499(UT-7300〜UT-7399 は画質調整の帯)、立体の向きの UT-8630〜UT-8649(区分は §62.25.10)、作成・編集中の点群の見せ方の UT-8690〜UT-8697(区分は §62.26.8)、2D フロアマップの UT-8821〜UT-8827(区分は §62.27.6)に置く。揃えた分の帯の区分:
 
 | 帯 | 対象 | 試し方 |
 |---|---|---|
@@ -261,7 +261,7 @@
 | UT-7466〜UT-7468 | `HideHandleLayer`(隅の丸・選んだ頂点・中点の見た目・再配置の XYZ 軸) | WebGL なしの Scene |
 | UT-7469〜UT-7479 | 区画(並び・行の目・知らせの行・見出しの CSS)、操作パネル(並び・案内文・ポリゴンのボタン・文字のボタン・量の欄・▲▼・保存の行・閉じる・必須の印・知らせ)、埋め込みの見出しと分割ハンドル、窓の既定の位置 | 部品の原文と CSS の照合、偽のサービス |
 | UT-7480〜UT-7485 | `SvTooltip`(待ち・猶予・吹き出しの CSS・`placeSvTooltip`・`svTooltipTextOf`・`aria-hidden`)、確認の `layout: 'framed'` | 偽の時計と DOM、純関数 |
-| UT-7486〜UT-7492 | 辞書の ja / en(足したキー・持たないキー)、試験の口の形、2D フロアマップの部品がスペースクリアを持たないこと | 辞書と原文の照合、`parseHideVolumeProbe` |
+| UT-7486〜UT-7492 | 辞書の ja / en(足したキー・持たないキー)、試験の口の形 | 辞書と原文の照合、`parseHideVolumeProbe` |
 | UT-7493〜UT-7496 | パノラマの表示のセッションの操作: `HideSessionInput` の拾う地の源 `groundPickable()` と面の法線、`SiteViewController.panoClaim` の列(セッションが 3D モデルのギズモより先)、パノラマの視点のギズモ・ハンドルのドラッグ、`PanoViewController` の `dblclick`・Delete / Backspace と Viewport の配線 | 実物の持ち手と偽の拾う口・偽の持ち手、原文の照合 |
 | UT-7497〜UT-7499 | 予備 | — |
 

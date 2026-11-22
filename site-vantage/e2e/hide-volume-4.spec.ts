@@ -334,7 +334,7 @@ test('FT-4445 3D モデルを選んだままスペースクリアの追加を始
   expect.soft(Math.abs(p3.x - p2.x) + Math.abs(p3.y - p2.y) + Math.abs(p3.z - p2.z)).toBeLessThanOrEqual(0.003);
 });
 
-test('FT-4446 除去と形状の表示を入れた立体があっても 2D フロアマップには何も描かれず、地図のクリック・ドラッグで立体が選ばれも動きもしない', async () => {
+test('FT-4446 除去と形状の表示を入れた立体があっても、作成・編集中でなければ 2D フロアマップには何も描かれず、地図のクリック・ドラッグで立体が選ばれも動きもしない', async () => {
   test.setTimeout(8 * 60_000);
   fake = await FakeIvion.start({ catalog: 'none', extraSites: [await panoMapSite()] });
   fake.setSiteModel(MAP_SITE_ID, mapSiteModel());
@@ -392,7 +392,8 @@ test('FT-4446 除去と形状の表示を入れた立体があっても 2D フ�
   const c3 = await hfColors(a);
   log('FT-4446', { keys: d1 === null ? null : Object.keys(d1), c1, P, st2, view2, view3, W, W3, c3 });
   expect.soft(d1).not.toBeNull();
-  expect.soft(Object.keys(d1 ?? {}).some((k) => /hide/i.test(k))).toBe(false);
+  // 作成・編集中でない立体は地図に描かない(口 drawn.hide はセッションが無ければ null。§62.7)。
+  expect.soft(d1?.hide ?? null).toBeNull();
   expect.soft(c1).toEqual({ green: 0, red: 0 });
   expect.soft({ check: st2.check, remove: st2.remove, outline: st2.outline, session: st2.session }).toEqual({ check: false, remove: true, outline: true, session: null });
   expect.soft(st2.vols).toBe(W);

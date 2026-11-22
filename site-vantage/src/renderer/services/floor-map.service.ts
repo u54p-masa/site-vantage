@@ -110,6 +110,18 @@ export interface FloorMapDrawn {
   readonly poiHover: number | null;
   /** クロップの箱(クロップ中だけ。corners は 4 隅の px、handles は取っ手の識別と px、hover はホバー・ドラッグ中の取っ手。詳細設計 §10.12.5)。 */
   readonly crop: { readonly corners: readonly (readonly [number, number])[]; readonly handles: readonly { readonly id: string; readonly x: number; readonly y: number }[]; readonly hover: string | null } | null;
+  /** 作成・編集中のスペースクリア(置いた後だけ。詳細設計 §62.27.5)。 */
+  readonly hide: FloorMapHideDrawn | null;
+}
+
+/** 地図に描いたスペースクリア(outline は輪郭の px、handles は隅・頂点・中点、rotate は回転の取っ手の中心と付け根の px、drag は地図のドラッグの種類)。 */
+export interface FloorMapHideDrawn {
+  readonly level: boolean;
+  readonly outline: readonly (readonly [number, number])[];
+  readonly handles: readonly { readonly kind: 'corner' | 'vertex' | 'mid'; readonly index: number; readonly x: number; readonly y: number; readonly selected: boolean }[];
+  readonly rotate: { readonly x: number; readonly y: number; readonly base: readonly [number, number] } | null;
+  readonly gripHover: boolean;
+  readonly drag: 'corner' | 'vertex' | 'mid' | 'rotate' | 'inside' | null;
 }
 
 export class FloorMapService {

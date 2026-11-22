@@ -1762,3 +1762,21 @@ describe('UT-8702 移動のモードのギズモに添える水平の回転(§62
     expect(h.deps.setShape).toHaveBeenLastCalledWith(shape0, null);
   });
 });
+
+describe('UT-8827 2D フロアマップのドラッグの間(mapDragging が真)は押下を取らず、描く前に隅の取っ手を消す(§62.27.4)', () => {
+  it('a. 取っ手を出した後に地図のドラッグが始まると消え、隅の押下も取らない', () => {
+    const h = harness(rectSession());
+    let mapDragging = false;
+    Object.assign(h.deps, { mapDragging: () => mapDragging });
+    h.showGrip('bottom', 0);
+    expect(h.input.grip).not.toBeNull();
+    mapDragging = true;
+    h.input.prepareFrame();
+    expect(h.input.grip).toBeNull();
+    const shape = h.s!.shape!;
+    const c = h.px(hideLocalToSite(shape, [shape.vertices[0]![0], shape.vertices[0]![1], shape.bottom]));
+    expect(h.input.down(c.x, c.y, 0, LEFT)).toBe(false);
+    mapDragging = false;
+    expect(h.input.down(c.x, c.y, 0, LEFT)).toBe(true);
+  });
+});
