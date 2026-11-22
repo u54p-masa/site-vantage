@@ -59,7 +59,7 @@ export class MeasureService {
   readonly tool = signal<MeasureKind | null>(null);
   /** 置いている途中の計測(コントローラの写し。2D フロアマップが描き、続けて置く。詳細設計 §13.17.3)。 */
   readonly placing = signal<Measurement | null>(null);
-  /** 動かしている保存済みの計測の写し(点のドラッグ・ギズモの間。3D 表示と地図の両方が描く。null で無し。詳細設計 §13.21.3)。 */
+  /** 動かしている保存済みの計測の写し(点のドラッグ・ギズモの間。3D 表示と地図の両方が描く。null で無し。詳細設計 §13.21.2)。 */
   readonly preview = signal<Measurement | null>(null);
   /** 件数の上限に達している。 */
   readonly full = computed(() => this.measurements().length >= MEASURE_LIMITS.perSite);

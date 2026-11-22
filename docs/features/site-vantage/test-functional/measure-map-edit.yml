@@ -34,15 +34,15 @@ cases:
     spec_file: site-vantage/e2e/measure-map-edit.spec.ts
     precondition: "接続先: 偽(地図棟)。手順 ME。"
     steps:
-      - "距離(自由)を部屋の (2, 2)・(6, 2) に置き、道具を選んだまま口 F の drawn.measure.gizmo を読む。道具を外し、gizmo を読む。"
-      - "gizmo の原点から +X へ 40 px の位置にカーソルを載せ、gizmo.active と floor-map-canvas のカーソルを読む。そこを押して +X へ 30 px 動かして離し、口 measure() を読む。"
+      - "距離(自由)を部屋の (2, 2)・(6, 2) に置き、道具を選んだまま口 F の drawn.gizmos のうち target が measure のもの(以下 gizmo。+X・+Y の向きは矢印の掴む点、円弧の半径は円弧の掴む点と原点の距離から求める)を読む。道具を外し、gizmo を読む。"
+      - "gizmo の原点から +X へ 40 px の位置にカーソルを載せ、gizmo の hover と floor-map-canvas のカーソルを読む。そこを押して +X へ 30 px 動かして離し、口 measure() を読む。"
       - "原点から +Y へ 40 px の位置を押して +Y へ 20 px 動かして離し、measure() を読む。"
-      - "原点から半径 38 px・45° の円弧の上を押し、円弧に沿って 135° まで動かして離し、measure() を読む。"
+      - "原点から円弧の半径・45° の円弧の上を押し、円弧に沿って 135° まで動かして離し、measure() を読む。"
       - "+X の矢印を押して 40 px 動かし、離す前に gizmo を読む。Escape を押してから離し、measure() と gizmo を読む。"
       - "measure-kind-distanceFree を押し、gizmo を読む。"
     expected:
       - "道具を選んでいる間は null。外すと、その距離の id で、原点が (4, 2) の px から 1.5 px 以内、ax が (1, 0)・ay が (0, −1)。"
-      - "active は x、カーソルは grab。離すと 2 点とも x だけが 30 px 分(地図の 2 px 以内)増え、y と高さは変わらない。"
+      - "hover は x、カーソルは grab。離すと 2 点とも x だけが 30 px 分(地図の 2 px 以内)増え、y と高さは変わらない。"
       - "2 点とも y だけが 20 px 分(地図の 2 px 以内)増え、x と高さは変わらない。"
       - "距離は重心のまわりに +90° 回り、1 点目が重心より 1.5 m を超えて下(−Y)にあり、2 点の x がそろう。長さは 4 m のままで、高さは変わらない。"
       - "離す前は原点が 20 px を超えて +X へ動いている。Escape の後は点が 4 の後のままで、原点が押す前の位置(0.5 px 以内)にある。"
@@ -61,7 +61,7 @@ cases:
     steps:
       - "距離(自由)を (2, 2)・(6, 2)(1 つ目)と (2, 6)・(6, 6)(2 つ目。選ばれる)に置く。道具を選んだまま 1 つ目のラベルの上へカーソルを載せ、floor-map-measure-tools の数を読む。"
       - "道具を外し、1 つ目のラベルの上(中心から右 1 px・下 4 px)へカーソルを載せる。floor-map-measure-tools の data-id と口 F の drawn.measure.tools を読む。"
-      - "floor-map-measure-color を押し、口 measure() の 1 つ目の color と floor-map-measure-tools の数を読む。"
+      - "floor-map-measure-color を押し、口 measure() の 1 つ目の color を読む。カーソルをラベルから 60 px 下へ離し、floor-map-measure-tools の数を読む。"
       - "ラベルの上へ載せ直し、floor-map-measure-hide を押す。measure() と drawn.measure.ids を読む。"
       - "2 つ目のラベルの上(中心から右 12 px・下 9 px。ギズモのハンドルの外)へ載せ、floor-map-measure-tools の data-id を読む。floor-map-measure-remove を押し、確認のダイアログの dialog-remove を押す。"
     expected:

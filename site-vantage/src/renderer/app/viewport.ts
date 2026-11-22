@@ -679,7 +679,7 @@ export class Viewport implements OnDestroy {
     },
     // 地図のクリックで計測の点を置く(詳細設計 §13.17.3)。
     measureClick: (point, x, y, time, onFirst) => this.controller()?.measure?.placeAt(point, x, y, time, onFirst),
-    // 地図での計測の点のドラッグとギズモの写し(詳細設計 §13.21.3)。
+    // 地図での計測の点のドラッグとギズモの写し(詳細設計 §13.21.2)。
     measureDown: (m, index, x, y) => this.controller()?.measure?.mapDown(m, index, x, y) ?? false,
     measureMove: (x, y, hit) => this.controller()?.measure?.mapMove(x, y, hit),
     measureUp: (click) => this.controller()?.measure?.mapUp(click),
@@ -1909,7 +1909,7 @@ export class Viewport implements OnDestroy {
       },
       camera: () => controller.camera,
       size: () => controller.viewSize(),
-      // 地図も動かしている写しを描く(詳細設計 §13.21.3)。
+      // 地図も動かしている写しを描く(詳細設計 §13.21.2)。
       preview: (x) => {
         m.setPreview(x);
         this.measure.previewChanged(x);

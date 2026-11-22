@@ -2029,7 +2029,7 @@ results:
   UT-8823: {status: pass, date: '2026-11-22', note: "vitest(map-hide-volume.test.ts)で該当 it 3 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
   UT-8824: {status: pass, date: '2026-11-22', note: "vitest(map-hide-volume.test.ts)で該当 it 5 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
   UT-8825: {status: pass, date: '2026-11-22', note: "vitest(map-hide-volume.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
-  UT-8826: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 4 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
+  UT-8826: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 4 件すべて pass。Esc の条件に地図のギズモのドラッグが加わったので 3 の期待の文字列を直した(20261122-site-vantage-map-gizmo の回)"}
   UT-8827: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件すべて pass(20261115-site-vantage-hide-volume-map-edit の回)"}
   UT-3000: {status: pass, date: '2026-11-22', note: "vitest(right-sections.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)"}
   UT-3012: {status: pass, date: '2026-11-22', note: "vitest(right-toolbar-layout.test.ts)で pass(20261115-site-vantage-view-preset の回。ビュープリセットに合わせて期待を改めた)"}
@@ -2166,18 +2166,18 @@ results:
   UT-9104: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
   UT-9105: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
   UT-9106: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
-  UT-9151: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
-  UT-9152: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
-  UT-9153: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
-  UT-9154: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9151: {status: pass, date: '2026-11-23', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回。地図のギズモを取り込んで共有の部品へまとめた後)"}
+  UT-9152: {status: pass, date: '2026-11-23', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回。地図のギズモを取り込んで共有の部品へまとめた後)"}
+  UT-9153: {status: pass, date: '2026-11-23', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回。地図のギズモを取り込んで共有の部品へまとめた後)"}
+  UT-9154: {status: pass, date: '2026-11-23', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回。地図のギズモを取り込んで共有の部品へまとめた後)"}
   UT-9155: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
   UT-9156: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
-  UT-9157: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9157: {status: pass, date: '2026-11-23', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回。地図のギズモを取り込んで共有の部品へまとめた後)"}
   UT-9158: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
   UT-9159: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
   UT-9160: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
   UT-9161: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回)"}
-  UT-9162: {status: pass, date: '2026-11-22', note: "vitest(map-measure-edit-sources.test.ts)で該当 it pass(20261122-site-vantage-measure-map-edit の回)"}
+  UT-9162: {status: pass, date: '2026-11-23', note: "vitest(map-measure-edit-sources.test.ts)で該当 it pass(20261122-site-vantage-measure-map-edit の回。地図のギズモを取り込んで共有の部品へまとめた後)"}
   UT-9121: {status: pass, date: '2026-11-22', note: "vitest(measure-export.test.ts)で pass(20261122-site-vantage-measure-export-attrs の回)"}
   UT-9122: {status: pass, date: '2026-11-22', note: "vitest(measure-export.test.ts)で該当 it 2 件 pass。期待の RGB と最も近い番号は Python の colorsys で別に求めた値(20261122-site-vantage-measure-export-attrs の回)"}
   UT-9123: {status: pass, date: '2026-11-22', note: "vitest(measure-export.test.ts)で pass(20261122-site-vantage-measure-export-attrs の回)"}
@@ -2185,3 +2185,16 @@ results:
   UT-9125: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で pass(20261122-site-vantage-measure-export-attrs の回)"}
   UT-9126: {status: pass, date: '2026-11-22', note: "vitest(main/measure-export.test.ts)で pass(20261122-site-vantage-measure-export-attrs の回)"}
   UT-9127: {status: pass, date: '2026-11-22', note: "vitest(measure-export.service.test.ts)で pass(20261122-site-vantage-measure-export-attrs の回)"}
+  UT-9181: {status: pass, date: '2026-11-22', note: "vitest(map-gizmo.test.ts)で該当 it 2 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9182: {status: pass, date: '2026-11-22', note: "vitest(map-gizmo.test.ts)で該当 it 3 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9183: {status: pass, date: '2026-11-22', note: "vitest(map-gizmo.test.ts)で該当 it 3 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9184: {status: pass, date: '2026-11-22', note: "vitest(map-gizmo.test.ts)で該当 it 2 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9185: {status: pass, date: '2026-11-22', note: "vitest(map-gizmo.test.ts)で該当 it 1 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9186: {status: pass, date: '2026-11-22', note: "vitest(map-gizmo.test.ts)で該当 it 2 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9187: {status: pass, date: '2026-11-22', note: "vitest(map-gizmo.test.ts)で該当 it 2 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9188: {status: pass, date: '2026-11-22', note: "vitest(map-hide-volume.test.ts)で該当 it 4 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9189: {status: pass, date: '2026-11-22', note: "vitest(map-hide-volume.test.ts)で該当 it 2 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9190: {status: pass, date: '2026-11-22', note: "vitest(map-model3d.test.ts)で該当 it 2 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9191: {status: pass, date: '2026-11-22', note: "vitest(map-model3d.test.ts)で該当 it 2 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9192: {status: pass, date: '2026-11-22', note: "vitest(map-model3d.test.ts)で該当 it 3 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9193: {status: pass, date: '2026-11-22', note: "vitest(map-gizmo-sources.test.ts)で該当 it 4 件 pass(20261122-site-vantage-map-gizmo の回)"}

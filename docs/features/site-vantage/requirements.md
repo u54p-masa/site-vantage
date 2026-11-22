@@ -62,6 +62,7 @@ updated: 2026-11-21
 | 3.72・5.72・6.72. 2D フロアマップでの計測 | [measure-map.md](requirements/measure-map.md) |
 | 3.73・5.73・6.73. 計測の編集と表示の操作を IVION にそろえる | [measure-edit.md](requirements/measure-edit.md) |
 | 3.74・5.74・6.74. 計測の単位系 | [measure-units.md](requirements/measure-units.md) |
+| 3.75・5.75・6.75. 2D フロアマップのギズモ | [map-gizmo.md](requirements/map-gizmo.md) |
 | 3.76・5.76・6.76. 2D フロアマップでの計測の編集 | [measure-map-edit.md](requirements/measure-map-edit.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |

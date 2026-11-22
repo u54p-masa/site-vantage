@@ -42,7 +42,7 @@ export interface MapMeasureLabelRect {
   readonly x1: number;
   readonly y1: number;
   readonly text: string;
-  /** 主な値のラベル(ホバーの道具の置き場。詳細設計 §13.21.2)。 */
+  /** 主な値のラベル(ホバーの道具の置き場。詳細設計 §13.21.1)。 */
   readonly main?: boolean;
 }
 

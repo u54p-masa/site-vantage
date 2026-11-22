@@ -64,6 +64,7 @@ updated: 2026-11-22
 | 68. パノラマの画質調整と切り替えの設定の副ボタン | [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) |
 | 69. 3D 表示で描く多角形・矩形の立体 | [detailed-design/model3d-draw.md](detailed-design/model3d-draw.md) |
 | 70. ビュープリセット | [detailed-design/view-preset.md](detailed-design/view-preset.md) |
+| 71. 2D フロアマップのギズモ | [detailed-design/map-gizmo.md](detailed-design/map-gizmo.md) |
 
 ## 1. ファイル構成設計
 

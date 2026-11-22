@@ -114,6 +114,21 @@ export interface FloorMapDrawn {
   readonly hide: FloorMapHideDrawn | null;
   /** 地図に描いた計測(詳細設計 §13.17.5)。 */
   readonly measure: FloorMapMeasureDrawn;
+  /** 地図に描いたギズモ(移動・回転のモードの対象ごと。詳細設計 §71.5)。 */
+  readonly gizmos: readonly FloorMapGizmoDrawn[];
+}
+
+/**
+ * 地図に描いたギズモ(詳細設計 §71.5)。target は対象の種類、id は対象の ID(スペースクリアは直している立体の ID か追加なら null)、origin は原点の px、
+ * parts は部品の掴む点の px(矢印は軸の真ん中、円弧は真ん中の点)、hover は載せている部品、drag はドラッグ中の部品。
+ */
+export interface FloorMapGizmoDrawn {
+  readonly target: 'model3d' | 'hide' | 'measure';
+  readonly id: string | null;
+  readonly origin: readonly [number, number];
+  readonly parts: readonly { readonly part: 'x' | 'y' | 'rz'; readonly x: number; readonly y: number }[];
+  readonly hover: 'x' | 'y' | 'rz' | null;
+  readonly drag: 'x' | 'y' | 'rz' | null;
 }
 
 /**
@@ -126,8 +141,6 @@ export interface FloorMapMeasureDrawn {
   readonly labels: readonly { readonly id: string; readonly x: number; readonly y: number; readonly text: string }[];
   readonly candidate: readonly [number, number] | null;
   readonly placeable: boolean;
-  /** 地図のギズモ(選んだ計測の重心の px、サイトの +X・+Y の画面の単位の向き、載せている・動かしているハンドル。出していなければ null。詳細設計 §13.21.5)。 */
-  readonly gizmo: { readonly id: string; readonly x: number; readonly y: number; readonly ax: readonly [number, number]; readonly ay: readonly [number, number]; readonly active: 'x' | 'y' | 'rz' | null } | null;
   /** ホバーの道具を出している計測(出していなければ null)。 */
   readonly tools: string | null;
 }
@@ -139,7 +152,7 @@ export interface FloorMapHideDrawn {
   readonly handles: readonly { readonly kind: 'corner' | 'vertex' | 'mid'; readonly index: number; readonly x: number; readonly y: number; readonly selected: boolean }[];
   readonly rotate: { readonly x: number; readonly y: number; readonly base: readonly [number, number] } | null;
   readonly gripHover: boolean;
-  readonly drag: 'corner' | 'vertex' | 'mid' | 'rotate' | 'inside' | null;
+  readonly drag: 'corner' | 'vertex' | 'mid' | 'rotate' | 'inside' | 'gizmo' | null;
 }
 
 export class FloorMapService {

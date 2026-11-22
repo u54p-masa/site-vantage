@@ -8,13 +8,13 @@ meta:
   kind: functional
   updated: '2026-11-08'
   last_run:
-    date: '2026-11-22'
+    date: '2026-11-23'
     by: "機能試験実行者(Claude Opus 5.5)"
     task: "../../tasks/done/20261122-site-vantage-measure-map-edit.md"
-    environment: "2D フロアマップでの計測の編集の新設 3 件(FT-5005〜FT-5007)。node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/measure-map-edit.spec.ts e2e/measure-map.spec.ts(計 6 件 pass)。ローカルの devcontainer の worktree・偽 IVION(地図棟)"
+    environment: "2D フロアマップでの計測の編集の新設 3 件(FT-5005〜FT-5007)。地図のギズモ(origin/site-vantage)を取り込んで共有の部品へまとめた後に node scripts/build.ts --production --test-hooks の後 xvfb-run -a npx playwright test e2e/measure-map-edit.spec.ts e2e/measure-map.spec.ts e2e/map-gizmo.spec.ts e2e/hide-volume-map.spec.ts(12 件。1 回目に FT-5007 が spec の race で落ち、直した後の measure-map-edit.spec.ts の流し直しで 3 件 pass)。ローカルの devcontainer の worktree・偽 IVION(地図棟ほか)"
     renderer: "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)(e2e/support/app.ts の --use-angle=swiftshader 固定。判定は DOM と口 F・口 measure() の値)"
     summary: {pass: 3, fail: 0, blocked: 0}   # 今回の範囲の新設 3 件
-    not_executed: "対象外: 今回の 3 件以外のすべて(全件の回帰は行わない方針)。地図の計測の回帰として measure-map.spec.ts(FT-4975〜FT-4977)も pass(結果のエントリは書き換えていない)。パノラマの表示の間・地図を回した状態・縦の種類の地図でのドラッグは E2E で流していない。blocked は無し。"
+    not_executed: "対象外: 今回の 3 件以外のすべて(全件の回帰は行わない方針)。地図のギズモ map-gizmo.spec.ts(FT-5015〜FT-5017)・地図のスペースクリア hide-volume-map.spec.ts(FT-4895〜FT-4897)・地図の計測 measure-map.spec.ts(FT-4975〜FT-4977)も同じビルドで pass(結果のエントリは書き換えていない)。パノラマの表示の間・地図を回した状態・縦の種類の地図でのドラッグは E2E で流していない。blocked は無し。"
     common_causes:           # blocked / fail の共通原因(1 件 1 行)
       - "3D の描画は SwiftShader(仕様 §2.1 の --use-angle=swiftshader)。見た目の判定はスクリーンショットを自分で見て行い、速さは判定していない。"
       - "偽 IVION の drop(応答を返さずに接続を切る)を当てると、同じ GET が約 2 ms 後にもう 1 本届く(2 本とも drop)。アプリの再試行ではなく Chromium のネットワーク層が再利用した keep-alive 接続の切断を透過に送り直していると推測(未切り分け)。"
@@ -542,7 +542,7 @@ results:
   FT-4865: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-pick.spec.ts で pass(Alpha 現場)。案内の文言・終了(Esc)・aria-pressed、形のクリックで model3d の行 m1 が入り選択は null、2 回目は「すでに「P1 / フォルダ 1」に入っています」、終了の後のクリックで m1 が選ばれる。"}
   FT-4866: {status: pass, date: '2026-11-22', note: "e2e/project-explorer-pick.spec.ts で pass(Alpha 現場)。POI の印で poi の行が入り選んだ名札 0、計測のラベルで measure の行が入り選んだ ID null、Esc で案内が消え印のクリックで POI が選ばれる。"}
   FT-4895: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-map.spec.ts で pass(地図棟)。地図に level 真・輪郭 4 点・corner 4・取っ手が付け根(隅 2・3 の中点)から 30 px。隅 2 の (+20, −20) px で隅 2 が x・y とも 0.669 m(k = 0.0334 m/px)増え隅 0 は不動、ドラッグ中の drag が corner。内側の +30 px で基準の点の x が +1.003、回転の取っ手で Z の角 −90、隅 0 のドラッグ中の Esc で頂点が戻る(20261115-site-vantage-hide-volume-map-edit の回)"}
-  FT-4896: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-map.spec.ts で pass(地図棟)。多角形で vertex 4・mid 4。中点 0 を外へ動かすと頂点 5・selected 1(地図の vertex 1 が selected)。移動のモードで handles 空・rotate null・輪郭 5 点、地図のドラッグで view の cx が 56 → 54.66 と動き基準の点は不変(20261115-site-vantage-hide-volume-map-edit の回)"}
+  FT-4896: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-map.spec.ts で pass(地図棟)。多角形で vertex 4・mid 4。中点 0 を外へ動かすと頂点 5・selected 1(地図の vertex 1 が selected)。移動のモードで handles 空・rotate null・輪郭 5 点・gizmos は hide の 1 つ(x・y・rz)、ギズモの原点の左下からのドラッグで view の cx が 56 → 54.66 と動き基準の点は不変(20261122-site-vantage-map-gizmo の回)"}
   FT-4897: {status: pass, date: '2026-11-22', note: "e2e/hide-volume-map.spec.ts で pass(地図棟)。X まわり 90° で level 偽・handles 空・取っ手あり、輪郭の幅 2.000 m × 1.000 m。内側の (0, −30) px で基準の点の y が +1.003、向きは不変。内側を押して離すと視点が (55.9, 64.9) へ移り、形は不変(20261115-site-vantage-hide-volume-map-edit の回)"}
   FT-4875: {status: pass, date: '2026-11-22', note: "e2e/view-preset.spec.ts で pass(Alpha 現場)。xvfb-run -a npx playwright test(偽 IVION、SwiftShader、ローカルの devcontainer。20261115-site-vantage-view-preset の回)"}
   FT-4876: {status: pass, date: '2026-11-22', note: "e2e/view-preset.spec.ts で pass(FT-4875 と同じ本)。視点 ±0.01 とクロップの箱が戻り restored。"}
@@ -580,9 +580,12 @@ results:
   FT-4985: {status: pass, date: '2026-11-22', note: "e2e/measure-units.spec.ts で pass(計測の棟)。ヤード・ポンド法で一覧 32.808 ft・861.11 ft²、ラベル 861.11 ft² が 1 つで m のラベルは無し、詳細に 861.11 ft²、桁は 長さ 0.001 ft・面積 0.01 ft²・角度 0.1°、settings.json の measureUnits は imperial。メートル法へ戻して 10.000 m・80.00 m² と metric(20261115-site-vantage-measure-units の回)"}
   FT-4986: {status: pass, date: '2026-11-22', note: "e2e/measure-units.spec.ts で pass(計測の棟)。CSV はポリラインの 2 行が 32.8084,ft、多角形の 4 行が 861.1128,ft2 で座標は m の小数 4 桁、末尾に ,#f57c00,,。DXF の文字は 32.808 ft・861.11 ft\\U+00B2(20261122-site-vantage-measure-export-attrs の回)"}
   FT-4987: {status: pass, date: '2026-11-22', note: "e2e/measure-units.spec.ts で pass(地図棟)。地図の 2 クリックの距離(自由)total 5.0000006 m で、地図のラベル・3D 表示のラベル・一覧の値がどれも 16.404 ft(20261115-site-vantage-measure-units の回)"}
-  FT-5005: {status: pass, date: '2026-11-22', note: "e2e/measure-map-edit.spec.ts で pass(地図棟)。armed のまま 2 点目の印を (7, 5) へドラッグし、離す前は地図の印がカーソルに追従・カーソル grabbing・一覧は元のまま、離すと (7, 5)・高さそのまま・5.831 m で保存。idle で 1 点目を動かして Escape で元へ戻る(20261122-site-vantage-measure-map-edit の回)"}
-  FT-5006: {status: pass, date: '2026-11-22', note: "e2e/measure-map-edit.spec.ts で pass(地図棟)。armed ではギズモ無し、idle で重心 (4, 2) の px に ax (1, 0)・ay (0, −1)。X の矢印の上で active x・grab、+30 px で x だけ、+Y 20 px で y だけ動き、円弧 45°→135° で +90° 回って長さ 4 m のまま。Escape で戻り、道具を選ぶと null(20261122-site-vantage-measure-map-edit の回)"}
-  FT-5007: {status: pass, date: '2026-11-22', note: "e2e/measure-map-edit.spec.ts で pass(地図棟)。道具を選んでいる間は出ず、idle で 1 つ目のラベルの上に floor-map-measure-tools(data-id と口の tools が 1 つ目)。色を変えると #rrggbb で道具は消え、非表示で地図は 2 つ目だけ、2 つ目の削除は確認の後に消える(20261122-site-vantage-measure-map-edit の回)"}
+  FT-5005: {status: pass, date: '2026-11-23', note: "e2e/measure-map-edit.spec.ts で pass(地図棟)。armed のまま 2 点目の印を (7, 5) へドラッグし、離す前は地図の印がカーソルに追従・カーソル grabbing・一覧は元のまま、離すと (7, 5)・高さそのまま・5.831 m で保存。idle で 1 点目を動かして Escape で元へ戻る(20261122-site-vantage-measure-map-edit の回。地図のギズモを取り込んで共有の部品へまとめた後)"}
+  FT-5006: {status: pass, date: '2026-11-23', note: "e2e/measure-map-edit.spec.ts で pass(地図棟)。armed では計測のギズモ無し、idle で drawn.gizmos の measure が重心 (4, 2) の px に +X (1, 0)・+Y (0, −1)。X の矢印の上で hover x・grab、+30 px で x だけ、+Y 20 px で y だけ動き、円弧 45°→135° で +90° 回って長さ 4 m のまま。Escape で戻り、道具を選ぶと null(20261122-site-vantage-measure-map-edit の回。地図のギズモを取り込んで共有の部品へまとめた後)"}
+  FT-5007: {status: pass, date: '2026-11-23', note: "e2e/measure-map-edit.spec.ts で pass(地図棟)。道具を選んでいる間は出ず、idle で 1 つ目のラベルの上に floor-map-measure-tools(data-id と口の tools が 1 つ目)。色を変えると #rrggbb で、ラベルから離すと道具は 0、非表示で地図は 2 つ目だけ、2 つ目の削除は確認の後に消える。1 回目はボタンが消えた後の合成の移動で道具が出し直されて数えが 1 になり、spec をラベルから離して数える形に直した(20261122-site-vantage-measure-map-edit の回。地図のギズモを取り込んで共有の部品へまとめた後)"}
   FT-4995: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(計測の棟)。詳細の measure-color で当てた色・フォルダ「A棟 2 階」・説明「梁の下端, \"要確認\"」がポリラインの 2 行の座標の後に並び、多角形(自由)の 4 行は #f57c00,,(20261122-site-vantage-measure-export-attrs の回)"}
   FT-4996: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(計測の棟)。SV_POLYLINE の直後の 62 が 5 回で当てた色の候補の番号、SV_AREA_FREE の後に 62 なし、LAYER の SV_POLYLINE は 30 のまま、フォルダ・説明の字なし(20261122-site-vantage-measure-export-attrs の回)"}
   FT-4997: {status: pass, date: '2026-11-22', note: "e2e/measure-export.spec.ts で pass(計測の棟)。PDF は %PDF-。印刷の窓の HTML は見出し 6 つ、ポリラインの欄の先頭に当てた色の見本と末尾の A棟 2 階・説明、多角形(自由)は #f57c00 の見本と空の 2 欄(20261122-site-vantage-measure-export-attrs の回)"}
+  FT-5015: {status: pass, date: '2026-11-22', note: "e2e/map-gizmo.spec.ts で pass(地図棟)。原点 (435, 164.5) は (56, 64) の px と一致、parts x・y・rz(rz は右上)。k = 0.03343。X の (+60, +20) px で x が 56 → 58.006(y・z 不変、未保存)、Y の上 40 px で y が 64 → 65.337、円弧の 45° → 75° で Z の角 30.0°・位置不変、Esc で途中の位置から戻った(20261122-site-vantage-map-gizmo の回)"}
+  FT-5016: {status: pass, date: '2026-11-22', note: "e2e/map-gizmo.spec.ts で pass(地図棟)。回転のモードで parts rz だけ、円弧の 45° → 15° で Z の角 −30.0°・位置 (56, 64, 0) のまま。スケールのモードで model3d のギズモ無し。設定を外した移動のモードで parts x・y(OBJECT 座標なので −30° 回った向き)(20261122-site-vantage-map-gizmo の回)"}
+  FT-5017: {status: pass, date: '2026-11-22', note: "e2e/map-gizmo.spec.ts で pass(地図棟)。形状編集で gizmos 空、移動で hide の parts x・y・rz。X の右 40 px で drag gizmo、基準の点の x が 55.9 → 57.237(y・z 不変)。ギズモの外のドラッグで view の cx 56 → 54.66・形は不変。回転のモードで rz だけ、円弧の 45° → 75° で Z の角 30°・箱の中心不変(20261122-site-vantage-map-gizmo の回)"}

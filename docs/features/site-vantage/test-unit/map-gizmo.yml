@@ -1,0 +1,172 @@
+# test-unit.yml の分割パーツ(2D フロアマップのギズモ: 部品の軸・矢印・円弧・当たり・ドラッグの量・描き方、スペースクリアと 3D モデルの置き方とドラッグ、地図の配線)。帯は UT-9181〜UT-9210。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: 写しは 1 m = 40 px で y を反す素朴な写像(原点 (100, 100))と、それを 90° 回したもの。期待値は手で決めた px と角で持ち、本体の関数を通さない。
+cases:
+  - id: UT-9181
+    type: blackbox
+    title: "局所の X・Y の列を上から見た単位ベクトルにし、上から見た長さが 0.1 未満の軸は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-gizmo.ts の mapGizmoAxes・MAP_GIZMO_SITE_AXES"
+    design_ref: "detailed-design.md §71.2.3、functional-design.md §71.2"
+    spec_file: site-vantage/test/renderer/view/map-gizmo.test.ts
+    implemented: true
+    input: "Z のまわりに 30° 回した列、(0.6, 0, 0.8) と (0, 0.05, 0.99)、ちょうど 0.1 の (0.1, 0, 0.99)"
+    expected: "(cos30°, sin30°)・(−sin30°, cos30°)。(1, 0) と null。0.1 は残して (1, 0)。サイトの軸は (1, 0)・(0, 1)"
+
+  - id: UT-9182
+    type: blackbox
+    title: "矢印は原点から軸の画面の向きへ 72 px、translate が偽・null の軸は描かず、潰れた見え方は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-gizmo.ts の layoutMapGizmo(矢印)"
+    design_ref: "detailed-design.md §71.2.3、functional-design.md §71.2"
+    spec_file: site-vantage/test/renderer/view/map-gizmo.test.ts
+    implemented: true
+    input: "原点 (1, 1) のサイトの軸、地図を 90° 回した写し、translate 偽、x が null、すべての点を同じ px に写す写し"
+    expected: "原点 (140, 60)、X の先 (212, 60)・Y の先 (140, −12)。回した写しは X が (100, 28)・Y が (28, 100)。矢印なし・y だけ・null"
+
+  - id: UT-9183
+    type: blackbox
+    title: "円弧は X の軸から反時計回りに 90°(第一象限)の半径 49 px の 25 点で、真ん中の向きは回転のプラス"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-gizmo.ts の layoutMapGizmo(円弧)"
+    design_ref: "detailed-design.md §71.2.3、functional-design.md §71.2"
+    spec_file: site-vantage/test/renderer/view/map-gizmo.test.ts
+    implemented: true
+    input: "サイトの軸、90° 回した写し、x が null で y が (−1, 0)、どちらも null、rotate 偽"
+    expected: "始め (149, 100)・終わり (100, 51)・mid (100 + 34.65, 100 − 34.65)・tangent (−0.707, −0.707)。回すと (100, 51) → (51, 100)。y だけなら (100, 51) から、無ければ (149, 100) から。rotate 偽は null"
+
+  - id: UT-9184
+    type: blackbox
+    title: "当たりは部品の線から 8 px 以内の最も近い部品で、同じ距離なら円弧 → X → Y"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-gizmo.ts の pickMapGizmo"
+    design_ref: "detailed-design.md §71.2.3、functional-design.md §71.2"
+    spec_file: site-vantage/test/renderer/view/map-gizmo.test.ts
+    implemented: true
+    input: "原点 (100, 100) の置き方で、X の軸の 4 px 下・X の先・Y の軸の 3 px 左・円弧の真ん中・X の軸の 9 px 下・左下・null。円弧と X の交わる点、原点、円弧なしの交わる点"
+    expected: "x・x・y・rz・null・null・null。rz、x(X と Y が同じ距離)、x"
+
+  - id: UT-9185
+    type: blackbox
+    title: "矢印のドラッグの量は差を軸の向きへ射影したもの"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-gizmo.ts の mapGizmoMove"
+    design_ref: "detailed-design.md §71.2.3、functional-design.md §71.3"
+    spec_file: site-vantage/test/renderer/view/map-gizmo.test.ts
+    implemented: true
+    input: "(1, 0) で (1, 1) → (3, 5)、(0.707, 0.707) で (0, 0) → (2, 0)、(0, 1) で (0, 0) → (4, −2)"
+    expected: "(2, 0)・(1, 1)・(0, −2)"
+
+  - id: UT-9186
+    type: blackbox
+    title: "円弧のドラッグの角は中心から見た方位の差(反時計回りが正、(−180, 180])で、中心に重なれば null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-gizmo.ts の mapGizmoTurnDeg"
+    design_ref: "detailed-design.md §71.2.3、functional-design.md §71.3"
+    spec_file: site-vantage/test/renderer/view/map-gizmo.test.ts
+    implemented: true
+    input: "中心 (0, 0) で (1, 0) → (0, 2)、中心 (1, 1) で (2, 1) → (1, 0)、(1, 0) → (−1, 0)、(1, 0) → (−1, −1e-12)、押した点が中心、今の点が中心から 5e-7"
+    expected: "90・−90・180・約 −180・null・null"
+
+  - id: UT-9187
+    type: whitebox
+    title: "色は X 赤・Y 緑・円弧 青で強調は白へ 0.45 寄せ、描くのは円弧 → X → Y の順に縁取りと色"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/map-gizmo.ts の mapGizmoHighlight・mapGizmoColor・drawMapGizmo"
+    design_ref: "detailed-design.md §71.2.3、functional-design.md §71.2"
+    spec_file: site-vantage/test/renderer/view/map-gizmo.test.ts
+    implemented: true
+    input: "部品ごとの色と強調、#ff0000 を 0.45。偽の 2D の文脈に Y を強調して描く"
+    expected: "#ff0000・#00ff00・#0000ff、#ff7373、円弧の強調 #7373ff。塗りは #0000ff・#ff0000・#73ff73、線は縁取り #333333 の後に色の順"
+
+  - id: UT-9188
+    type: blackbox
+    title: "スペースクリアのギズモは移動でモデル原点に矢印と設定のままの円弧、回転で箱の中心に円弧だけ、軸は座標系に従う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-hide-volume.ts の mapHideGizmoSpec"
+    design_ref: "detailed-design.md §71.3、functional-design.md §71.3"
+    spec_file: site-vantage/test/renderer/view/map-hide-volume.test.ts
+    implemented: true
+    input: "セッションなし・置く前・形状編集・再配置・属性編集。基準の点 (3, 4, 1) の移動(設定 ON・OFF)。X のまわりに 90° 立てた回転(設定 OFF)。Z のまわりに 30° の移動を OBJECT 座標とサイト座標で、立てた移動"
+    expected: "どれも null。原点はモデル原点の x・y、translate 真、rotate は設定のまま。原点は箱の中心の x・y、円弧だけ。軸は (cos30°, sin30°)・(−sin30°, cos30°)、サイト座標は (1, 0)・(0, 1)、立てた形は x が (1, 0) で y が null"
+
+  - id: UT-9189
+    type: blackbox
+    title: "スペースクリアの矢印は射影した水平の差を 0.001 m に丸めて動かし、円弧は箱の中心のまわりに 0.1° に丸めて回す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/map-hide-volume.ts の mapGizmoMovedHide・mapGizmoTurnedHide"
+    design_ref: "detailed-design.md §71.3、functional-design.md §71.3"
+    spec_file: site-vantage/test/renderer/view/map-hide-volume.test.ts
+    implemented: true
+    input: "(0.707, 0.707) の軸で (0, 0) → (2, 0.00041)、(1, 0) の軸で (0, 0) → (0.12345, 9)。中心 (0, 0) で (1, 0) → 30° の点、押した点が中心"
+    expected: "基準の点 (1, 1, 0)・頂点と向きはそのまま、(0.123, 0, 0)。Z の角 30・箱の中心は変わらない、null"
+
+  - id: UT-9190
+    type: blackbox
+    title: "3D モデルの対象は選んでいる 1 件、同時変形なら動かせる全部で参照アイテムを先頭に"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/map-model3d.ts の mapModelTargets"
+    design_ref: "detailed-design.md §71.4、functional-design.md §71.4"
+    spec_file: site-vantage/test/renderer/view/model3d/map-model3d.test.ts
+    implemented: true
+    input: "OFF で選んだ a、選択なし、a がロック・非表示・読み込み中・書けない・処理中。ON で a・b・ロックした c に参照 b、参照 c"
+    expected: "[a]、どれも空。[b, a]、[a, b]"
+
+  - id: UT-9191
+    type: blackbox
+    title: "3D モデルのギズモは移動・回転のモードで計測の道具を選んでいないときだけ、先頭の行の原点に座標系の軸で出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/map-model3d.ts の mapModelGizmoSpec"
+    design_ref: "detailed-design.md §71.4、functional-design.md §71.4"
+    spec_file: site-vantage/test/renderer/view/model3d/map-model3d.test.ts
+    implemented: true
+    input: "a を (1, 2, 3)・Z のまわりに 30° で移動(設定 ON・OFF)・回転、スケール・再配置・変形・干渉、計測の道具、無い行を選択。OBJECT 座標とサイト座標、同時変形で参照 b (5, 0, 0)"
+    expected: "原点 (1, 2) で矢印と円弧・円弧なし、回転は円弧だけ、ほかは null。軸は (cos30°, sin30°)・(−sin30°, cos30°) とサイトの軸、原点 (5, 0)"
+
+  - id: UT-9192
+    type: blackbox
+    title: "3D モデルの矢印は全部の対象を射影した水平の差だけ動かし、円弧は原点を通る +Z のまわりに位置と向きを回す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/model3d/map-model3d.ts の mapModelSnapshots・mapMovedModels・mapTurnedModels"
+    design_ref: "detailed-design.md §71.4、functional-design.md §71.4"
+    spec_file: site-vantage/test/renderer/view/model3d/map-model3d.test.ts
+    implemented: true
+    input: "a (1, 0, 3) と b (2, 0, 0)・90° を控え、X の軸で (0, 0) → (2, 7)。中心 (1, 0) で (2, 0) → (1, 1)、押した点が中心"
+    expected: "控えは id・位置・行。a (3, 0, 3)・b (4, 0, 0)。a は位置のまま向き 90°、b は (1, 1, 0) で向き 180°。null"
+
+  - id: UT-9193
+    type: whitebox
+    title: "地図はギズモを最も上に描き、押下は形状編集の次・クロップの箱より先に見て、ドラッグを対象へ写し、Esc・取り消しで押した時へ戻し、口 drawn.gizmos を出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/floor-map.ts の #draw・#gizmoSpecs・#drawGizmos・down・move・up・#beginGizmoDrag・#moveGizmo・#cancelGizmoDrag、floor-map.service.ts・test-probe.ts・hide-volume.service.ts の型"
+    design_ref: "detailed-design.md §71.5、functional-design.md §71.5"
+    spec_file: site-vantage/test/renderer/app/map-gizmo-sources.test.ts
+    implemented: true
+    input: "floor-map.ts・floor-map.service.ts・test-probe.ts・hide-volume.service.ts の原文"
+    expected: "ギズモはスペースクリアの後に描き、effect は 3D モデルの場面・道具・ホバーを読む。押下は回す → 形状編集 → ギズモ → クロップ、移動・離すも同じ順。mapDrag を gizmo に、setShape・commit で写し、取り消しは setShape と patchRow。口に gizmos"

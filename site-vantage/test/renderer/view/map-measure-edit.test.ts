@@ -1,12 +1,12 @@
-// 地図のギズモ(map-gizmo.ts)と地図での計測の編集(map-measure-edit.ts・map-measure.ts の色と主な値の矩形・MeasureController の地図の口・MeasureService.preview)
+// 地図での計測の編集(共有の地図のギズモ map-gizmo.ts に渡す置き方と動かした形、map-measure-edit.ts・map-measure.ts の色と主な値の矩形・MeasureController の地図の口・MeasureService.preview)
 // (詳細設計 §13.21。単体試験仕様 test-unit/measure-map-edit.yml の UT-9151〜UT-9161)。
 // 地図の換算は 1 m = 40 px で y を反し、サイトの (0, 0) を px (100, 100) に置く affine(回転 0)と、反時計回りに 90° 回した affine を使う。
 import { describe, expect, it } from 'vitest';
 import type { SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import type { MeasurePoint, Measurement, MeasureKind } from '../../../src/shared/measure.ts';
 import { type Affine2, applyAffine } from '../../../src/renderer/view/floor-map-geom.ts';
-import { MAP_GIZMO_STYLE, drawMapGizmo, layoutMapGizmo, lighten, mapGizmoDelta, pickMapGizmo } from '../../../src/renderer/view/map-gizmo.ts';
-import { beginMapGizmoDrag, mapDragPoint, mapGizmoTarget, mapHandleAt, mapHandleTargets, mapToolsAnchor, moveMapGizmoDrag, withPreview } from '../../../src/renderer/view/map-measure-edit.ts';
+import { layoutMapGizmo, pickMapGizmo } from '../../../src/renderer/view/map-gizmo.ts';
+import { mapDragPoint, mapGizmoTarget, mapHandleAt, mapHandleTargets, mapMeasureGizmoMoved, mapMeasureGizmoSpec, mapToolsAnchor, withPreview } from '../../../src/renderer/view/map-measure-edit.ts';
 import { drawMapMeasure } from '../../../src/renderer/view/map-measure.ts';
 import { MeasureController, type MeasureControllerEvents } from '../../../src/renderer/view/measure-controller.ts';
 import type { DrawItem } from '../../../src/renderer/view/measure-draw.ts';
@@ -18,110 +18,38 @@ const T90: Affine2 = [0, -40, -40, 0, 100, 100];
 const meas = (id: string, kind: MeasureKind, points: MeasurePoint[], over: Partial<Measurement> = {}): Measurement => ({ id, kind, name: id, visible: true, points, createdAt: 0, ...over });
 const close = (a: readonly number[], b: readonly number[], d = 9): void => a.forEach((v, i) => expect(v).toBeCloseTo(b[i]!, d));
 
-describe('UT-9151 地図のギズモの置き方は原点の px とサイトの +X・+Y の画面の単位の向き', () => {
-  it('a. 回転 0 は +X が右・+Y が上、90° は +X が上・+Y が左', () => {
-    const l0 = layoutMapGizmo([1, 2], T0)!;
-    close(l0.center, [140, 20]);
-    close(l0.ax, [1, 0]);
-    close(l0.ay, [0, -1]);
-    const l90 = layoutMapGizmo([1, 2], T90)!;
-    close(l90.center, applyAffine(T90, 1, 2));
-    close(l90.ax, [0, -1]);
-    close(l90.ay, [-1, 0]);
-  });
-  it('b. 向きが決まらない換算・有限でない原点は null', () => {
-    expect(layoutMapGizmo([0, 0], [0, 0, 0, -40, 0, 0])).toBeNull();
-    expect(layoutMapGizmo([Number.NaN, 0], T0)).toBeNull();
+describe('UT-9151 計測の地図のギズモは点の重心の x・y を原点に、サイトの +X・+Y の矢印と円弧を出す', () => {
+  it('置き方', () => {
+    const spec = mapMeasureGizmoSpec(meas('a', 'areaHorizontal', [[0, 0, 1], [4, 0, 1], [2, 3, 1]]));
+    expect(spec.origin[0]).toBeCloseTo(2, 12);
+    expect(spec.origin[1]).toBeCloseTo(1, 12);
+    expect(spec.axes).toEqual({ x: [1, 0], y: [0, 1] });
+    expect([spec.translate, spec.rotate]).toEqual([true, true]);
   });
 });
 
-describe('UT-9152 ハンドルの当たりは X・Y の矢印と第一象限の円弧で、最も近いもの。原点のまわりと外は null', () => {
-  const l = layoutMapGizmo([0, 0], T0)!;
-  const st = MAP_GIZMO_STYLE;
-  it('a. 矢印は両向きで、線から 6 px まで', () => {
-    expect(pickMapGizmo(l, 100 + 30, 100)).toBe('x');
-    expect(pickMapGizmo(l, 100 - 50, 100 + 5)).toBe('x');
-    expect(pickMapGizmo(l, 100, 100 - 30)).toBe('y');
-    expect(pickMapGizmo(l, 100 + 5, 100 + 50)).toBe('y');
-    expect(pickMapGizmo(l, 100 + 30, 100 + st.hitPx + 0.5)).toBeNull();
-  });
-  it('b. 円弧は第一象限(右上)だけ。他の象限の同じ半径は外れ', () => {
-    const r = st.arcPx;
-    const c = Math.SQRT1_2 * r;
-    expect(pickMapGizmo(l, 100 + c, 100 - c)).toBe('rz');
-    expect(pickMapGizmo(l, 100 + c + 4, 100 - c - 4)).toBe('rz');
-    expect(pickMapGizmo(l, 100 - c, 100 + c)).toBeNull();
-    expect(pickMapGizmo(l, 100 - c, 100 - c)).toBeNull();
-  });
-  it('c. 原点の 9 px の中・矢印の先 + 6 px より外は null、重なりは近い方', () => {
-    expect(pickMapGizmo(l, 100 + 5, 100)).toBeNull();
-    expect(pickMapGizmo(l, 100 + st.armPx + st.hitPx + 1, 100)).toBeNull();
-    // 円弧の端(+X の上)は X の線の上なので X。
-    expect(pickMapGizmo(l, 100 + st.arcPx, 100)).toBe('x');
-    expect(pickMapGizmo(l, 100 + st.arcPx, 100 - 4)).toBe('rz');
-  });
-  it('d. 90° 回した地図では画面の上が +X、左が +Y で、円弧は左上', () => {
-    const l90 = layoutMapGizmo([0, 0], T90)!;
-    expect(pickMapGizmo(l90, 100, 100 - 30)).toBe('x');
-    expect(pickMapGizmo(l90, 100 - 30, 100)).toBe('y');
-    const c = Math.SQRT1_2 * st.arcPx;
-    expect(pickMapGizmo(l90, 100 - c, 100 - c)).toBe('rz');
-    expect(pickMapGizmo(l90, 100 + c, 100 - c)).toBeNull();
+describe('UT-9152 矢印のドラッグは押した位置からの移動をその軸へ射影した分だけ全部の点を動かし、高さは変えない', () => {
+  const m = meas('a', 'distanceHorizontal', [[0, 0, 2], [2, 0, 2]]);
+  it('X と Y', () => {
+    expect(mapMeasureGizmoMoved(m, 'x', [1, 0], [2.5, 0.5])!.points).toEqual([[1.5, 0, 2], [3.5, 0, 2]]);
+    expect(mapMeasureGizmoMoved(m, 'y', [1, 0], [3, 1.5])!.points).toEqual([[0, 1.5, 2], [2, 1.5, 2]]);
   });
 });
 
-/** 呼ばれた命令と、そのときの描く値を控える偽の 2D の口。 */
-function fakeCtx(textWidth = 30) {
-  const calls: { op: string; args: unknown[]; fill: unknown; stroke: unknown; width: unknown }[] = [];
-  const ctx = { fillStyle: '' as unknown, strokeStyle: '' as unknown, lineWidth: 0, lineJoin: '', lineCap: '', font: '', textAlign: '', textBaseline: '', setLineDash: () => undefined, measureText: () => ({ width: textWidth }) } as Record<string, unknown>;
-  for (const op of ['beginPath', 'moveTo', 'lineTo', 'closePath', 'fill', 'stroke', 'arc', 'arcTo', 'fillText']) {
-    ctx[op] = (...args: unknown[]) => void calls.push({ op, args, fill: ctx['fillStyle'], stroke: ctx['strokeStyle'], width: ctx['lineWidth'] });
-  }
-  return { ctx: ctx as never, calls };
-}
-
-describe('UT-9153 ギズモは円弧 → Y → X の順に赤・緑・青で描き、載せているハンドルを白へ寄せる', () => {
-  it('a. lighten は白へ比で寄せる', () => {
-    expect(lighten('#ff0000', 0)).toBe('#ff0000');
-    expect(lighten('#ff0000', 1)).toBe('#ffffff');
-    expect(lighten('#0000ff', 0.45)).toBe('#7373ff');
-  });
-  it('b. 円弧は第一象限の 90°(回転 0 は 0 から −π/2 へ反時計回り)で半径 38 px、矢じりは両向き', () => {
-    const { ctx, calls } = fakeCtx();
-    drawMapGizmo(ctx, layoutMapGizmo([0, 0], T0)!, null);
-    const arcs = calls.filter((c) => c.op === 'arc');
-    expect(arcs).toHaveLength(2);
-    expect(arcs[0]!.args[2]).toBe(MAP_GIZMO_STYLE.arcPx);
-    expect(arcs[0]!.args[3]).toBeCloseTo(0, 9);
-    expect(arcs[0]!.args[4]).toBeCloseTo(-Math.PI / 2, 9);
-    expect(arcs[0]!.args[5]).toBe(true);
-    const strokes = calls.filter((c) => c.op === 'stroke').map((c) => c.stroke);
-    const fills = calls.filter((c) => c.op === 'fill').map((c) => c.fill);
-    // 矢じりは円弧 1・Y 2・X 2 の順。
-    expect(fills).toEqual(['#0000ff', '#00ff00', '#00ff00', '#ff0000', '#ff0000']);
-    expect(strokes.filter((s) => s === '#ff0000')).toHaveLength(1);
-    expect(strokes.indexOf('#0000ff')).toBeLessThan(strokes.indexOf('#00ff00'));
-    expect(strokes.indexOf('#00ff00')).toBeLessThan(strokes.indexOf('#ff0000'));
-  });
-  it('c. active のハンドルだけ明るい色', () => {
-    const { ctx, calls } = fakeCtx();
-    drawMapGizmo(ctx, layoutMapGizmo([0, 0], T0)!, 'y');
-    const fills = calls.filter((c) => c.op === 'fill').map((c) => c.fill);
-    expect(fills).toEqual(['#0000ff', lighten('#00ff00', 0.45), lighten('#00ff00', 0.45), '#ff0000', '#ff0000']);
+describe('UT-9153 円弧のドラッグは重心から見た角の差だけ重心を通る鉛直の軸のまわりに回し、高さは変えない', () => {
+  it('+90°', () => {
+    const m = meas('a', 'distanceHorizontal', [[0, 0, 2], [2, 0, 2]]);
+    const r = mapMeasureGizmoMoved(m, 'rz', [2, 0], [1, 1])!;
+    close(r.points[0]!, [1, -1, 2]);
+    close(r.points[1]!, [1, 1, 2]);
   });
 });
 
-describe('UT-9154 ドラッグの量は X・Y がその軸の成分、円弧が原点から見た角の差((−π, π])', () => {
-  it('a. 移動', () => {
-    expect(mapGizmoDelta('x', [0, 0], [1, 1], [3, 5])).toEqual({ kind: 'translate', dx: 2, dy: 0 });
-    expect(mapGizmoDelta('y', [0, 0], [1, 1], [3, 5])).toEqual({ kind: 'translate', dx: 0, dy: 4 });
-  });
-  it('b. 回転と折り返し・原点に重なる位置は 0', () => {
-    const r = mapGizmoDelta('rz', [0, 0], [1, 0], [0, 1]);
-    expect(r.kind === 'rotate' && r.rad).toBeCloseTo(Math.PI / 2, 12);
-    const w = mapGizmoDelta('rz', [0, 0], [-1, 0.01], [-1, -0.01]);
-    expect(w.kind === 'rotate' && w.rad).toBeCloseTo(0.02, 3);
-    expect(mapGizmoDelta('rz', [0, 0], [0, 0], [1, 1])).toEqual({ kind: 'rotate', rad: 0 });
+describe('UT-9154 角が決まらない(重心に重なる)・座標の上限を超えるときは null', () => {
+  it('null', () => {
+    const m = meas('a', 'distanceHorizontal', [[0, 0, 2], [2, 0, 2]]);
+    expect(mapMeasureGizmoMoved(m, 'rz', [1, 0], [2, 1])).toBeNull();
+    expect(mapMeasureGizmoMoved(m, 'x', [1, 0], [1e9, 0])).toBeNull();
   });
 });
 
@@ -160,37 +88,27 @@ describe('UT-9156 拾う点はカーソルの x・y と押した時の高さ。�
   });
 });
 
-describe('UT-9157 ギズモのドラッグは 3 px を超えてから形を変え、移動は押した位置から、回転は角を積み、上限の外へ動かさない', () => {
-  const m = meas('a', 'distanceHorizontal', [[0, 0, 2], [2, 0, 2]]);
-  it('a. 3 px までは変えず、X は x だけ', () => {
-    const d = beginMapGizmoDrag('x', m, [1.5, 0], [160, 100]);
-    expect(d.origin).toEqual([1, 0]);
-    expect(moveMapGizmoDrag(d, [1.55, 0.5], [162, 100], 3)).toBeNull();
-    expect(d.moved).toBe(false);
-    const n = moveMapGizmoDrag(d, [2.5, 0.5], [200, 80], 3)!;
-    expect(n.points).toEqual([[1, 0, 2], [3, 0, 2]]);
-    expect(d.current).toBe(n);
-    expect(d.moved).toBe(true);
+describe('UT-9157 計測の置き方を共有の地図のギズモに渡すと、地図を回しても円弧が +X から +Y の第一象限に出て、当たりが部品を返す', () => {
+  const spec = mapMeasureGizmoSpec(meas('a', 'distanceHorizontal', [[0, 0, 0], [2, 0, 0]]));
+  it('a. 回転 0: X は右・Y は上、円弧の真ん中は右上', () => {
+    const l = layoutMapGizmo(spec, (x, y) => applyAffine(T0, x, y))!;
+    close(l.origin, [140, 100]);
+    const tip = (part: string) => l.arrows.find((x) => x.part === part)!.tip;
+    expect(tip('x')[0]).toBeGreaterThan(140);
+    expect(tip('y')[1]).toBeLessThan(100);
+    expect(l.arc!.mid[0]).toBeGreaterThan(140);
+    expect(l.arc!.mid[1]).toBeLessThan(100);
+    expect(pickMapGizmo(l, l.arc!.mid[0], l.arc!.mid[1])).toBe('rz');
+    expect(pickMapGizmo(l, 140 + 50, 100)).toBe('x');
   });
-  it('b. Y は y だけ', () => {
-    const d = beginMapGizmoDrag('y', m, [1, 0.5], [140, 80]);
-    expect(moveMapGizmoDrag(d, [3, 1.5], [220, 40], 3)!.points).toEqual([[0, 1, 2], [2, 1, 2]]);
-  });
-  it('c. 回転は重心のまわりに積み、半周を超えても飛ばない。高さは変えない', () => {
-    const d = beginMapGizmoDrag('rz', m, [2, 0], [180, 100]);
-    let last: Measurement | null = null;
-    for (let deg = 10; deg <= 270; deg += 10) {
-      const r = (deg * Math.PI) / 180;
-      last = moveMapGizmoDrag(d, [1 + Math.cos(r), Math.sin(r)], [180, 100 - deg], 3) ?? last;
-    }
-    expect(d.rad).toBeCloseTo((3 * Math.PI) / 2, 9);
-    close(last!.points[0]!, [1, 1, 2]);
-    close(last!.points[1]!, [1, -1, 2]);
-  });
-  it('d. 上限を超える移動は写しを変えない', () => {
-    const d = beginMapGizmoDrag('x', m, [1, 0], [140, 100]);
-    expect(moveMapGizmoDrag(d, [1e9, 0], [400, 100], 3)).toBeNull();
-    expect(d.current).toBe(m);
+  it('b. 90° 回した地図: X は上・Y は左、円弧の真ん中は左上', () => {
+    const l = layoutMapGizmo(spec, (x, y) => applyAffine(T90, x, y))!;
+    const [ox, oy] = l.origin;
+    const tip = (part: string) => l.arrows.find((x) => x.part === part)!.tip;
+    expect(tip('x')[1]).toBeLessThan(oy - 10);
+    expect(tip('y')[0]).toBeLessThan(ox - 10);
+    expect(l.arc!.mid[0]).toBeLessThan(ox);
+    expect(l.arc!.mid[1]).toBeLessThan(oy);
   });
 });
 
@@ -213,6 +131,16 @@ describe('UT-9158 ホバーの道具は主な値のラベルの右端から 2 px
     expect(withPreview(list, b2)).toEqual([a, b2]);
   });
 });
+
+/** 呼ばれた命令と、そのときの描く値を控える偽の 2D の口。 */
+function fakeCtx(textWidth = 30) {
+  const calls: { op: string; args: unknown[]; fill: unknown; stroke: unknown; width: unknown }[] = [];
+  const ctx = { fillStyle: '' as unknown, strokeStyle: '' as unknown, lineWidth: 0, lineJoin: '', lineCap: '', font: '', textAlign: '', textBaseline: '', setLineDash: () => undefined, measureText: () => ({ width: textWidth }) } as Record<string, unknown>;
+  for (const op of ['beginPath', 'moveTo', 'lineTo', 'closePath', 'fill', 'stroke', 'arc', 'arcTo', 'fillText']) {
+    ctx[op] = (...args: unknown[]) => void calls.push({ op, args, fill: ctx['fillStyle'], stroke: ctx['strokeStyle'], width: ctx['lineWidth'] });
+  }
+  return { ctx: ctx as never, calls };
+}
 
 describe('UT-9159 地図の計測は計測の色で線・塗り・印を描き、主な値のラベルの矩形に main を付ける', () => {
   it('色と main', () => {

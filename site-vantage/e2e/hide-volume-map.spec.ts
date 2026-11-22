@@ -148,7 +148,7 @@ test('FT-4895 矩形の形状編集では地図に水色の輪郭・4 隅・回�
   expect.soft(JSON.stringify(s4.vertices)).toBe(JSON.stringify(s3.vertices));
 });
 
-test('FT-4896 多角形では地図に頂点と中点が出て、中点のドラッグで頂点を足して選び、3D 表示と同じ選択になり、移動のモードでは輪郭だけになって地図の操作は地図のまま', async () => {
+test('FT-4896 多角形では地図に頂点と中点が出て、中点のドラッグで頂点を足して選び、3D 表示と同じ選択になり、移動のモードではハンドルが消えてギズモが出て、ギズモの外の地図の操作は地図のまま', async () => {
   test.setTimeout(8 * 60_000);
   const a = await setup('FT-4896');
   await stepHA(a, [56, 64, 0]);
@@ -166,11 +166,13 @@ test('FT-4896 多角形では地図に頂点と中点が出て、中点のドラ
   await mode(a, 'move');
   const h2 = await mustMapHide(a);
   const view0 = (await mapProbe(a))!.drawn!.view;
-  const c2 = centroid(h2.outline);
+  const g2 = ((await mapProbe(a))!.drawn!.gizmos ?? []).filter((g) => g.target === 'hide');
+  // ギズモの外(原点の左下。矢印は右と上、円弧は右上にある。機能設計 §71.5)を押す
+  const c2 = g2.length === 1 ? { x: g2[0]!.origin[0] - 25, y: g2[0]!.origin[1] + 25 } : centroid(h2.outline);
   await mapDrag(a, c2, { x: c2.x + 40, y: c2.y });
   const s3 = await mustSession(a);
   const view3 = (await mapProbe(a))!.drawn!.view;
-  log('FT-4896', { h0: h0.handles.length, s1: { n: s1.vertices.length, sel: s1.selected }, h1: h1.handles.filter((x) => x.selected), h2, view0, view3 });
+  log('FT-4896', { h0: h0.handles.length, s1: { n: s1.vertices.length, sel: s1.selected }, h1: h1.handles.filter((x) => x.selected), h2, g2, view0, view3 });
   expect.soft(h0.handles.filter((x) => x.kind === 'vertex')).toHaveLength(4);
   expect.soft(h0.handles.filter((x) => x.kind === 'mid')).toHaveLength(4);
   expect.soft(s1.vertices).toHaveLength(5);
@@ -180,6 +182,7 @@ test('FT-4896 多角形では地図に頂点と中点が出て、中点のドラ
   expect.soft(h2.handles).toEqual([]);
   expect.soft(h2.rotate).toBeNull();
   expect.soft(h2.outline).toHaveLength(5);
+  expect.soft(g2.map((g) => g.parts.map((q) => q.part))).toEqual([['x', 'y', 'rz']]);
   expect.soft(JSON.stringify(s3.origin)).toBe(JSON.stringify(s1.origin));
   expect.soft(JSON.stringify(view3)).not.toBe(JSON.stringify(view0));
 });

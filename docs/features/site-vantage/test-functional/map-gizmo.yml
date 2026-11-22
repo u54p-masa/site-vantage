@@ -1,0 +1,71 @@
+# test-functional.yml の分割パーツ(2D フロアマップのギズモ: 3D モデルとスペースクリア。FT-5015〜FT-5024 の帯)。見本は site-vantage/e2e/map-gizmo.spec.ts。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。スペースクリアの手順 HA・口 HS は §2.20。
+# 口 F は floorMap()(drawn.gizmos の parts は矢印の軸の真ん中と円弧の真ん中の px、origin は原点の px)、口 M3 は model3d()(rows の position・quaternion・unsaved)。k は 1 px の m(drawn.view.height ÷ drawn.size[1])。地図の回転は 0(サイトの +x が右、+y が上)。
+# 手順 MG(準備): 接続先は偽(地図棟)。手順 L の後、F1 に手順 G、言語を日本語にし、地図棟を開いて 2D フロアマップに地図が 1 枚以上描かれるのを待つ。
+# 手順 MG3(3D モデル): 手順 MG の後、3D モデルの区画を出して全体を収め、点群の上の右クリックのメニューから辺 1 m の立方体の GLB を読み、配置ダイアログの位置を (56, 64, 0) にして置き、読み込み終えたらロックを外す(移動のモード)。
+# 円弧のドラッグは、原点のまわりの円弧の半径(origin から rz の点まで)で、サイトの角(画面は y を反す)を 20 刻みでたどる。
+
+cases:
+  - id: FT-5015
+    title: 移動のモードの 3D モデルは地図に X・Y の矢印と第一象限の円弧のギズモが出て、矢印でその軸の向きだけ、円弧で位置を変えずに Z 軸まわりに動き、Esc でドラッグ前に戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1820、AC-1821、REQ-1195、REQ-1196"
+    design_ref: "機能設計 §71.2、機能設計 §71.4、機能設計 §71.5"
+    spec_file: site-vantage/e2e/map-gizmo.spec.ts
+    precondition: "接続先: 偽(地図棟)。手順 MG3。"
+    steps:
+      - "口 F の gizmos の model3d を G0、k と drawn.view・drawn.size を読み、口 M3 の位置を P0 と控える。"
+      - "G0 の x の点を押し、右へ 60 px・下へ 20 px 動かし、離す前に口 F の drag を読んで離す。口 M3 を P1 と控える。"
+      - "Y の点を押して上へ 40 px 動かして離す。口 M3 を P2 と控える。"
+      - "円弧を 45° から 75° へたどって離す。口 M3 を P3 と控える。"
+      - "X の点を押して右へ 50 px 動かし、離す前に位置を読み、Escape を押してから離す。口 M3 を P4 と控える。"
+    expected:
+      - "G0 の id が置いたモデル、parts が x・y・rz の順、origin が (56, 64) の px(1 px 以内)。x の点は原点の右、y の点は上、rz の点は右上。"
+      - "drag が x。P1 の x が P0 より 60k(2k 以内)増え、y・z は変わらず、未保存の印が付く。"
+      - "P2 の y が P1 より 40k(2k 以内)増え、x は変わらない。"
+      - "P3 の Z まわりの角が 30°(2° 以内)で、位置は P2 のまま。"
+      - "離す前の位置は P3 と違い、P4 の位置は P3 と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-5016
+    title: 3D モデルの地図のギズモは回転のモードでは円弧だけ、スケールのモードでは出ず、設定を外した移動のモードでは円弧が出ない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1822、REQ-1195、REQ-1196"
+    design_ref: "機能設計 §71.2、機能設計 §71.4"
+    spec_file: site-vantage/e2e/map-gizmo.spec.ts
+    precondition: "接続先: 偽(地図棟)。手順 MG3。"
+    steps:
+      - "操作のモードを回転にし、口 F の model3d のギズモを読む。口 M3 を Q0 と控え、円弧を 45° から 15° へたどって離し、口 M3 を Q1 と控える。"
+      - "操作のモードをスケールにして口 F の gizmos を読む。"
+      - "操作のモードを移動にし、3D モデルの設定の窓で「移動のギズモに水平の回転を出す」を外して閉じ、口 F の model3d のギズモを読む。"
+    expected:
+      - "parts が rz だけ。Q1 の Z まわりの角が −30°(2° 以内)で、位置は Q0 のまま。"
+      - "model3d のギズモが無い。"
+      - "parts が x・y だけ(円弧が無い)。"
+    cleanup: "§2.6"
+
+  - id: FT-5017
+    title: 移動・回転のモードのスペースクリアは地図にギズモが出て、矢印で水平に動き、円弧で箱の中心を変えずに回り、ギズモの外のドラッグは地図のパンのまま
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1823、REQ-1195、REQ-1197"
+    design_ref: "機能設計 §71.3、機能設計 §71.5、機能設計 §62.7"
+    spec_file: site-vantage/e2e/map-gizmo.spec.ts
+    precondition: "接続先: 偽(地図棟)。手順 MG の後、スペースクリアの区画を出して全体を収め、上からの向きにして、手順 HA((56, 64, 0))。"
+    steps:
+      - "口 F の gizmos を読む。モードを移動にし、口 F の hide のギズモを G0、k を読み、口 HS を S0 と控える。"
+      - "G0 の x の点を押して右へ 40 px 動かし、離す前に口 F の drawn.hide.drag を読んで離す。口 HS を S1 と控える。"
+      - "口 F の drawn.view を読み、ギズモの原点の左下 (−25, +25) px を押して右へ 40 px 動かして離す。口 HS を S2、drawn.view を読む。"
+      - "モードを回転にして口 F の hide のギズモを G3 と読み、円弧を 45° から 75° へたどって離す。口 HS を S3 と控える。"
+    expected:
+      - "形状編集のモードでは gizmos が空。G0 の parts が x・y・rz の順。"
+      - "drag が gizmo。S1 の基準の点の x が S0 より 40k(2k 以内)増え、y・z は変わらない。"
+      - "S2 の基準の点は S1 のまま、drawn.view の cx が変わる(地図が動く)。"
+      - "G3 の parts が rz だけ。S3 の向きの Z の角が 30°(2° 以内)で X・Y の角は 0、箱の中心は S2 から 0.002 m 以内、モードは回転のまま。"
+    cleanup: "§2.6"

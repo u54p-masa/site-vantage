@@ -149,20 +149,20 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-4896
-    title: 多角形では地図に頂点と中点が出て、中点のドラッグで頂点を足して選び、移動のモードでは輪郭だけになって地図の操作は地図のまま
+    title: 多角形では地図に頂点と中点が出て、中点のドラッグで頂点を足して選び、移動のモードではハンドルが消えてギズモが出て、ギズモの外の地図の操作は地図のまま
     origin: agent
     status: active
     priority: high
-    req_ref: "AC-1701、REQ-995"
-    design_ref: "機能設計 §62.7"
+    req_ref: "AC-1701、REQ-995、REQ-1197"
+    design_ref: "機能設計 §62.7、機能設計 §71.5"
     spec_file: site-vantage/e2e/hide-volume-map.spec.ts
     precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。手順 HA((56, 64, 0))の後、`hide-volume-convert-polygon` を押して口 HS の shape が polygon になるのを待つ。"
     steps:
       - "口 MH を読み、中点 0 を押して、輪郭の平均から中点 0 への向きへその距離の 0.3 倍だけ外へ動かして離す。口 HS と口 MH を読む。"
-      - "モードを移動にして口 MH と口 F の drawn.view を読み、輪郭の平均を押して (+40, 0) px を動かして離す。口 HS と drawn.view を読む。"
+      - "モードを移動にして口 MH と口 F の drawn.view・drawn.gizmos を読み、hide のギズモの原点の左下 (−25, +25) px(ギズモの外)を押して (+40, 0) px を動かして離す。口 HS と drawn.view を読む。"
     expected:
       - "初めの口 MH は vertex 4 つ・mid 4 つ。後の口 HS は頂点 5 つで selected が 1(3D 表示と共有の選択)、口 MH は vertex 5 つで selected なのは vertex 1 だけ。"
-      - "口 MH の handles が空・rotate が null・輪郭 5 点。ドラッグの後の基準の点は変わらず、drawn.view が変わる(地図が動く)。"
+      - "口 MH の handles が空・rotate が null・輪郭 5 点。gizmos は hide の 1 つで parts が x・y・rz。ドラッグの後の基準の点は変わらず、drawn.view が変わる(地図が動く)。"
     cleanup: "§2.6"
 
   - id: FT-4897

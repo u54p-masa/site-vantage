@@ -30,6 +30,20 @@ const measureProbe = (a: AppHandle): Promise<MeasureProbe> => probe(a, (p) => p.
 const mapProbe = (a: AppHandle): Promise<FloorMapProbe | null> => probe(a, (p) => p.floorMap());
 const mapMeasure = async (a: AppHandle): Promise<MapMeasure> => (await mapProbe(a))!.drawn!.measure;
 const siteAt = (x: number, y: number, z: number): Vec3 => [MAP_SHIFT[0] + x, MAP_SHIFT[1] + y, MAP_SHIFT[2] + z];
+type MeasureGizmo = { id: string | null; x: number; y: number; ax: [number, number]; ay: [number, number]; active: string | null; R: number };
+/** 口 F の drawn.gizmos の計測のギズモ(原点の px、矢印の掴む点から求めた +X・+Y の画面の単位の向き、円弧の半径、載せている・動かしている部品)。出していなければ null。 */
+async function measureGizmo(a: AppHandle): Promise<MeasureGizmo | null> {
+  const g = (await mapProbe(a))?.drawn?.gizmos.find((x) => x.target === 'measure');
+  if (g === undefined) return null;
+  const [x, y] = g.origin;
+  const dir = (part: string): [number, number] => {
+    const p = g.parts.find((q) => q.part === part)!;
+    const l = Math.hypot(p.x - x, p.y - y);
+    return [(p.x - x) / l, (p.y - y) / l];
+  };
+  const rz = g.parts.find((q) => q.part === 'rz')!;
+  return { id: g.id, x, y, ax: dir('x'), ay: dir('y'), active: g.drag ?? g.hover, R: Math.hypot(rz.x - x, rz.y - y) };
+}
 
 /** 手順 ME(準備): 地図棟を開き、地図が描けるまで待って計測の区画を出す。 */
 async function setup(caseId: string): Promise<AppHandle> {
@@ -157,30 +171,30 @@ test('FT-5006 道具を選んでいない間、選んだ計測の重心に地図
   const k = await mpp(a);
   await pickTool(a, 'distanceFree');
   const item = await placeDistance(a, siteAt(2, 2, 0), siteAt(6, 2, 0));
-  const armedGizmo = (await mapMeasure(a)).gizmo;
+  const armedGizmo = (await measureGizmo(a));
   await releaseTool(a, 'distanceFree');
-  await expect.poll(async () => (await mapMeasure(a)).gizmo !== null).toBe(true);
-  const g = (await mapMeasure(a)).gizmo!;
+  await expect.poll(async () => (await measureGizmo(a)) !== null).toBe(true);
+  const g = (await measureGizmo(a))!;
   const c = await mapPx(a, siteAt(4, 2, 0));
   const at = (u: number, v: number): Px => ({ x: g.x + g.ax[0] * u + g.ay[0] * v, y: g.y + g.ax[1] * u + g.ay[1] * v });
   // 1. X の矢印を +X へ 30 px。
   await hoverMap(a, at(40, 0));
-  await expect.poll(async () => (await mapMeasure(a)).gizmo?.active ?? null).toBe('x');
+  await expect.poll(async () => (await measureGizmo(a))?.active ?? null).toBe('x');
   const hoverCursor = await a.testId('floor-map-canvas').evaluate((el) => getComputedStyle(el).cursor);
   await pressAlong(a, [at(40, 0), at(55, 0), at(70, 0)]);
   await a.page.mouse.up();
   await expect.poll(async () => (await measureProbe(a)).items[0]!.points[0]![0]!).toBeGreaterThan(item.points[0]![0]! + 10 * k);
   const afterX = (await measureProbe(a)).items[0]!;
   // 2. Y の矢印を +Y へ 20 px。
-  const g2 = (await mapMeasure(a)).gizmo!;
+  const g2 = (await measureGizmo(a))!;
   const at2 = (u: number, v: number): Px => ({ x: g2.x + g2.ax[0] * u + g2.ay[0] * v, y: g2.y + g2.ax[1] * u + g2.ay[1] * v });
   await pressAlong(a, [at2(0, 40), at2(0, 50), at2(0, 60)]);
   await a.page.mouse.up();
   await expect.poll(async () => (await measureProbe(a)).items[0]!.points[0]![1]!).toBeGreaterThan(afterX.points[0]![1]! + 10 * k);
   const afterY = (await measureProbe(a)).items[0]!;
   // 3. 円弧を 45° から 135° まで(+90°)回す。
-  const g3 = (await mapMeasure(a)).gizmo!;
-  const R = 38;
+  const g3 = (await measureGizmo(a))!;
+  const R = g3.R;
   const arc = (deg: number): Px => {
     const r = (deg * Math.PI) / 180;
     return { x: g3.x + (g3.ax[0] * Math.cos(r) + g3.ay[0] * Math.sin(r)) * R, y: g3.y + (g3.ax[1] * Math.cos(r) + g3.ay[1] * Math.sin(r)) * R };
@@ -193,18 +207,18 @@ test('FT-5006 道具を選んでいない間、選んだ計測の重心に地図
   }).toBeLessThan(0.05);
   const afterR = (await measureProbe(a)).items[0]!;
   // 4. X の矢印を動かしている途中で Escape。
-  const g4 = (await mapMeasure(a)).gizmo!;
+  const g4 = (await measureGizmo(a))!;
   const at4 = (u: number, v: number): Px => ({ x: g4.x + g4.ax[0] * u + g4.ay[0] * v, y: g4.y + g4.ax[1] * u + g4.ay[1] * v });
   await pressAlong(a, [at4(40, 0), at4(60, 0), at4(80, 0)]);
-  const escDuring = (await mapMeasure(a)).gizmo!;
+  const escDuring = (await measureGizmo(a))!;
   await a.page.keyboard.press('Escape');
   await a.page.mouse.up();
   await a.page.waitForTimeout(300);
   const afterEsc = (await measureProbe(a)).items[0]!;
-  const escGizmo = (await mapMeasure(a)).gizmo!;
+  const escGizmo = (await measureGizmo(a))!;
   // 5. 道具を選ぶとギズモが消える。
   await pickTool(a, 'distanceFree');
-  const toolGizmo = (await mapMeasure(a)).gizmo;
+  const toolGizmo = (await measureGizmo(a));
   log('FT-5006', { k, item, armedGizmo, g, c, hoverCursor, afterX, afterY, afterR, escDuring, afterEsc, escGizmo, toolGizmo });
   expect.soft(armedGizmo).toBeNull();
   expect.soft(g.id).toBe(item.id);
@@ -248,7 +262,9 @@ test('FT-5007 道具を選んでいない間、地図の計測のラベルの上
   await a.testId('floor-map-measure-color').click();
   await expect.poll(async () => (await measureProbe(a)).items.find((x) => x.id === m0.id)!.color).not.toBeNull();
   const colored = (await measureProbe(a)).items.find((x) => x.id === m0.id)!;
-  // ボタンを押すと道具は消える。もう一度ラベルの上から非表示。
+  // ボタンを押すと道具は消える(ボタンが消えた後のカーソルがラベルの上に掛かると Chromium の合成の移動で出し直されることがあるので、ラベルから離してから数える)。もう一度ラベルの上から非表示。
+  await hoverMap(a, { x: label0.x, y: label0.y + 60 });
+  await a.page.waitForTimeout(300);
   const goneAfterColor = await a.testId('floor-map-measure-tools').count();
   await hoverMap(a, { x: label0.x + 3, y: label0.y + 8 });
   await hoverMap(a, { x: label0.x + 1, y: label0.y + 4 });

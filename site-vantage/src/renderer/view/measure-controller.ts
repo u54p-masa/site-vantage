@@ -49,7 +49,7 @@ export interface MeasureControllerEvents {
   labelClick?(id: string): boolean;
   /** 置いている途中の計測が変わった(点のドラッグ中は動かしている写し。2D フロアマップが描く。詳細設計 §13.17.2)。 */
   placing?(measurement: Measurement | null): void;
-  /** 点を動かしている保存済みの計測の写しが変わった(離す・戻すと null。2D フロアマップが描く。詳細設計 §13.21.3)。 */
+  /** 点を動かしている保存済みの計測の写しが変わった(離す・戻すと null。2D フロアマップが描く。詳細設計 §13.21.2)。 */
   preview?(measurement: Measurement | null): void;
 }
 
@@ -396,7 +396,7 @@ export class MeasureController implements PointerClaim {
   }
 
   /**
-   * 2D フロアマップの点の印の押下(詳細設計 §13.21.3)。measurement・index は地図で当てた点、x・y は地図の canvas の px(3 px の動きの判定に使う)。
+   * 2D フロアマップの点の印の押下(詳細設計 §13.21.2)。measurement・index は地図で当てた点、x・y は地図の canvas の px(3 px の動きの判定に使う)。
    * ドラッグ中は受けない。受けたら真。
    */
   mapDown(measurement: Measurement, index: number, x: number, y: number): boolean {

@@ -1,8 +1,7 @@
-// 2D フロアマップでの計測の編集(詳細設計 §13.21.2、振る舞いの正は機能設計 §12.21)。点の印の当たり・ドラッグの点・ギズモのドラッグ・ギズモを出す計測・ホバーの道具の置き場を決める純関数。
+// 2D フロアマップでの計測の編集(詳細設計 §13.21.1、振る舞いの正は機能設計 §12.21)。点の印の当たり・ドラッグの点・ギズモを出す計測とその置き方・ギズモで動かした形・ホバーの道具の置き場を決める純関数。
 // canvas・DOM・サービスを持たない(地図の部品 floor-map.ts が呼ぶ)。点の面への寄せは計測の状態機械(measure-tool.ts の dragMove)が行う。
 import type { MeasurePoint, Measurement } from '../../shared/measure.ts';
-import type { MapGizmoHandle } from './map-gizmo.ts';
-import { mapGizmoDelta } from './map-gizmo.ts';
+import { MAP_GIZMO_SITE_AXES, type MapGizmoPart, type MapGizmoSpec, mapGizmoMove, mapGizmoTurnDeg } from './map-gizmo.ts';
 import type { MapMeasureLabelRect } from './map-measure.ts';
 import { measureCenter, rotateMeasurement, translateMeasurement, withinLimits } from './measure-edit.ts';
 import { HANDLE_HIT_PX } from './measure-tool.ts';
@@ -49,50 +48,29 @@ export function mapGizmoTarget(drawn: readonly Measurement[], selectedId: string
   return drawn.find((m) => m.id === selectedId) ?? null;
 }
 
-/** 地図のギズモのドラッグ(押した時の計測・原点・位置と、回した角の積み)。 */
-export interface MapGizmoDrag {
-  readonly handle: MapGizmoHandle;
-  readonly start: Measurement;
-  readonly origin: Xy;
-  readonly center: MeasurePoint;
-  readonly from: Xy;
-  readonly px: Xy;
-  /** 直前の位置(回転の角を積む)と積んだ角。 */
-  last: Xy;
-  rad: number;
-  moved: boolean;
-  /** 今の写し(押した時のまま、か動かした形)。 */
-  current: Measurement;
-}
-
-export function beginMapGizmoDrag(handle: MapGizmoHandle, m: Measurement, from: Xy, px: Xy): MapGizmoDrag {
-  const center = measureCenter(m.points);
-  return { handle, start: m, origin: [center[0], center[1]], center, from, px, last: from, rad: 0, moved: false, current: m };
+/** 計測の地図のギズモの置き方: 点の重心の x・y を原点に、サイトの +X・+Y の矢印と水平の回転の円弧を出す(機能設計 §12.21.3)。 */
+export function mapMeasureGizmoSpec(m: Measurement): MapGizmoSpec {
+  const c = measureCenter(m.points);
+  return { origin: [c[0], c[1]], axes: MAP_GIZMO_SITE_AXES, translate: true, rotate: true };
 }
 
 /**
- * ドラッグを今の位置へ進める(to はサイト座標、px は canvas の px)。押した位置から clickPx を超えて動くまでは形を変えない。
- * 移動は押した位置からの軸の成分、回転は直前の位置からの角の差を積む(半周を超えても飛ばない)。座標の上限を超える形には変えない。形が変わったら新しい写しを返す。
+ * 地図のギズモのドラッグで動かした計測(start は押した時の計測、from・to は押した位置と今の位置のサイト座標)。
+ * 矢印は押した位置からの移動をその軸へ射影した分だけ全部の点を動かし、円弧は重心から見た角の差(mapGizmoTurnDeg)だけ重心を通る鉛直の軸のまわりに回す。
+ * 高さは変えない。角が決まらない(重心に重なる)・座標の上限を超えるときは null。
  */
-export function moveMapGizmoDrag(d: MapGizmoDrag, to: Xy, px: Xy, clickPx: number): Measurement | null {
-  if (!d.moved) {
-    if (!(Math.hypot(px[0] - d.px[0], px[1] - d.px[1]) > clickPx)) return null;
-    d.moved = true;
-  }
+export function mapMeasureGizmoMoved(start: Measurement, part: MapGizmoPart, from: Xy, to: Xy): Measurement | null {
   let next: Measurement;
-  if (d.handle === 'rz') {
-    const step = mapGizmoDelta('rz', d.origin, d.last, to);
-    d.last = to;
-    if (step.kind !== 'rotate' || step.rad === 0) return null;
-    d.rad += step.rad;
-    next = rotateMeasurement(d.start, d.center, d.rad);
+  if (part === 'rz') {
+    const c = measureCenter(start.points);
+    const deg = mapGizmoTurnDeg([c[0], c[1]], from, to);
+    if (deg === null) return null;
+    next = rotateMeasurement(start, c, (deg * Math.PI) / 180);
   } else {
-    const delta = mapGizmoDelta(d.handle, d.origin, d.from, to);
-    next = delta.kind === 'translate' ? translateMeasurement(d.start, [delta.dx, delta.dy, 0]) : d.start;
+    const d = mapGizmoMove(part === 'x' ? [1, 0] : [0, 1], from, to);
+    next = translateMeasurement(start, [d[0], d[1], 0]);
   }
-  if (!withinLimits(next)) return null;
-  d.current = next;
-  return next;
+  return withinLimits(next) ? next : null;
 }
 
 /** 動かしている計測の写し(点のドラッグ・ギズモ。3D 表示と地図のどちらで動かしていても)を列の同じ id に差し替える。 */
