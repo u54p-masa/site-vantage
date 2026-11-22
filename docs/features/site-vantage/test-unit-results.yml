@@ -2090,7 +2090,7 @@ results:
   UT-8913: {status: pass, date: '2026-11-22', note: "vitest(project-row-ops.test.ts)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
   UT-8914: {status: pass, date: '2026-11-22', note: "vitest(project-row-ops.test.ts)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
   UT-8915: {status: pass, date: '2026-11-22', note: "vitest(project-row-ops.test.ts)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
-  UT-8916: {status: pass, date: '2026-11-22', note: "vitest(project-row-ops.test.ts)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
+  UT-8916: {status: pass, date: '2026-11-22', note: "vitest(project-row-ops.test.ts)で pass。フォルダの並びにすべて表示・すべて非表示を足して期待を改めた(20261115-site-vantage-project-explorer-show-hide-all の回)"}
   UT-8917: {status: pass, date: '2026-11-22', note: "vitest(project-row-ops.test.ts)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
   UT-8918: {status: pass, date: '2026-11-22', note: "vitest(project-row-ops.test.ts)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
   UT-8919: {status: pass, date: '2026-11-22', note: "vitest(project-row-ops.test.ts)で pass(20261115-site-vantage-project-explorer-row-actions の回)"}
@@ -2105,6 +2105,25 @@ results:
   UT-8884: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-handles.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-8885: {status: pass, date: '2026-11-22', note: "vitest(hide-volume.service.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
   UT-8886: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-place-by-normal の回)"}
+  UT-8971: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-layer.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-small-fixes の回)"}
+  UT-8972: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-layer.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-small-fixes の回)"}
+  UT-8973: {status: pass, date: '2026-11-22', note: "vitest(hide-volume-sources.test.ts)で該当 it 1 件 pass(20261115-site-vantage-hide-volume-small-fixes の回)"}
+  UT-9001: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9002: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9003: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9004: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9005: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9006: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9007: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9008: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9009: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9010: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9011: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9012: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9013: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9014: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9015: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
+  UT-9016: {status: pass, date: '2026-11-22', note: "vitest(project-bulk.test.ts)で pass(20261115-site-vantage-project-explorer-show-hide-all の回)"}
   UT-9061: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
   UT-9062: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}
   UT-9063: {status: pass, date: '2026-11-22', note: "vitest(map-measure.test.ts)で該当 it pass(20261115-site-vantage-measure-on-2d-map の回)"}

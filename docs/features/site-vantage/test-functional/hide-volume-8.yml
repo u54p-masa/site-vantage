@@ -1,0 +1,54 @@
+# test-functional.yml の分割パーツ(スペースクリアの床と同じ高さの縞と底辺の見え方、一覧が空・該当なしのときの埋め込みの位置。FT-4945〜FT-4954。FT-4948〜FT-4954 は予備。見本は site-vantage/e2e/hide-volume-3.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順(部屋・手順 HR / HA・口 HS)と縞の画素の数え方(底面を 0.1 m 縮めた内側の黄・黒、外側の帯、底辺の 2 px 以内の水色)は ../test-functional.md §2.20(手順 HY)。cleanup はすべて §2.6。
+# 距離ごとの割合(mmview2 の実機の 2 m・6 m・7 m)は偽の部屋(12 m × 8 m)では再現しないので、浮かせたときとの比で見る。
+cases:
+  - id: FT-4945
+    title: 床にじかに置いた底面の縞と底辺の水色は、除去を切っても床の点に負けず、上からも鳥瞰でも床から 0.1 m 浮かせたときの 8 割以上が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1599、AC-1458、REQ-1102、REQ-1033"
+    design_ref: "機能設計 §62.14.3、機能設計 §62.14.11、詳細設計 §62.24.12"
+    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟。上からの向き)の後。"
+    steps:
+      - "手順 HA((56, 64, 0)) で当たった点 q を控えて保存し、1 行目の除去を切・形状の表示を入にする。保存した底面 b0 で、上からの向きのまま縞と水色を数え(F1)、鳥瞰(view-orient-bird)にして数える(F2)。"
+      - "1 行目を編集にして、移動のモード・刻み 50 mm で Z の + を 2 回押して保存する。保存した底面 b1 で、鳥瞰のまま数え(L2)、上からの向きにして数える(L1)。"
+    expected:
+      - "b0 の底面の高さが q の z(±0.001 m)、b1 が q の z + 0.1(±0.001 m)。除去は切のまま。"
+      - "L1・L2 の内側の黄と底辺の水色が 0 より多い。F1・F2 の内側の黄がそれぞれ L1・L2 の 8 割以上、黒も 0 より多く、底辺の水色が L1・L2 の 8 割以上、外側の帯の黄が 0。"
+    cleanup: "§2.6"
+
+  - id: FT-4946
+    title: 床より 5 cm 下に置いた底面の縞は、鳥瞰でも床の点に隠れて描かれない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-1599、REQ-1102"
+    design_ref: "機能設計 §62.14.11、詳細設計 §62.24.12"
+    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)の後。"
+    steps:
+      - "手順 HA((56, 64, 0)) で置いて保存し、1 行目の除去を切・形状の表示を入にして、鳥瞰にする。1 行目を編集にして刻み 50 mm で Z の − を 1 回押して保存し、縞を数える(U)。"
+      - "1 行目を編集にして刻み 50 mm で Z の + を 3 回押して保存し(床から 0.1 m)、縞を数える(L)。"
+    expected:
+      - "L の内側の黄が 0 より多く、U の内側の黄が L の 5% 以下。"
+    cleanup: "§2.6"
+
+  - id: FT-4947
+    title: 一覧が空・該当なしでも、埋め込みの操作パネルは区画の下端に付き、分割ハンドルを上へ動かすと上端だけが動く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-990"
+    design_ref: "機能設計 §62.4.2、詳細設計 §62.21.3"
+    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    precondition: "接続先: 偽。手順 HR(ドールハウス棟)の後。立体は 0 件で、操作パネルの姿は既定(埋め込み)。"
+    steps:
+      - "hide-volume-empty が出ていることを見て hide-volume-add を押し、区画の host(sv-hide-volume-panel)と hide-volume-embed の矩形を読む(E1)。分割ハンドル hide-volume-embed-split を 80 px 上へドラッグして読み直す(E1')。hide-volume-cancel でやめる。"
+      - "手順 HA((56, 64, 0)) で置いて保存し、検索の欄 hide-volume-search に「zzz-no-match」を打って hide-volume-no-match が出たら hide-volume-add を押し、E2 を読む。分割ハンドルを 60 px 上へドラッグして読み直す(E2')。"
+    expected:
+      - "E1・E1'・E2・E2' のどれも、埋め込みの下端が区画の host の下端と ±1 px で一致する。"
+      - "E1' の埋め込みの上端は E1 より 80 px(±3 px)上、E2' は E2 より 60 px(±3 px)上。"
+    cleanup: "§2.6"

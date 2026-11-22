@@ -177,7 +177,7 @@ describe('UT-9068 ラベルの当たりは後に描いたものが先で、縁�
 });
 
 function controller() {
-  const frames = new FrameScheduler({ request: () => undefined, cancel: () => undefined }, () => undefined);
+  const frames = new FrameScheduler({ request: () => 0, cancel: () => undefined }, () => undefined);
   const log: [string, unknown][] = [];
   const events: MeasureControllerEvents = {
     add: (m) => void log.push(['add', m]),

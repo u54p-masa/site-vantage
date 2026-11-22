@@ -5,7 +5,9 @@ import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
 import { type ProjectDoc, type ProjectItem, type ProjectNode, type RefItemKind, type RelatedLink, type SavedView, normalizeProjectName } from '../../shared/project-api.ts';
 import * as tree from '../../shared/project-tree.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
-import type { ProjectRowPort } from './project-ports.ts';
+import { HIDE_VOLUME_LIMITS } from '../../shared/hide-volume.ts';
+import { BULK_PROGRESS_KEY, type BulkDirection, type BulkNotice, bulkEndNotice, collectBulkTargets, judgeBulkItem, nextHiddenPois, pruneHiddenPois } from './project-bulk.ts';
+import type { ProjectBulkPort, ProjectRowPort } from './project-ports.ts';
 import { type ProjectMenuEntry, type ProjectOpId, type ProjectRowOp, type ProjectRowState, projectMenuHead, projectRowOps } from './project-row-ops.ts';
 
 /** 上端の帯の対象。 */
@@ -58,6 +60,8 @@ export interface ProjectServiceDeps {
   readonly actions: ProjectActions;
   /** 行の操作の口(詳細設計 §63.5.3)。無ければどの行も種類ごとの操作を持たない。 */
   readonly rows?: ProjectRowPort;
+  /** まとめての表示の切り替えの口(詳細設計 §63.5.4)。無ければ切り替えない。 */
+  readonly bulk?: ProjectBulkPort;
   newId(): string;
   now(): number;
   t(key: string, params?: Readonly<Record<string, string | number>>): string;
@@ -98,6 +102,10 @@ export class ProjectService {
   readonly already = signal<{ readonly name: string; readonly path: string } | null>(null);
   /** 画面から拾うモード(機能設計 §63.6.1)。取り込み先があるあいだだけ真になる。 */
   readonly picking = signal(false);
+  /** まとめての表示の切り替えの実行中(入口を押せない。機能設計 §63.3.5)。 */
+  readonly bulkRunning = signal(false);
+  /** まとめての表示の切り替えの知らせ(処理中・失敗・上限)。 */
+  readonly bulkNotice = signal<BulkNotice | null>(null);
 
   readonly projects = computed(() => {
     const d = this.doc();
@@ -131,6 +139,7 @@ export class ProjectService {
     this.selectedRow.set(null);
     this.lastIntake.set(null);
     this.already.set(null);
+    this.bulkNotice.set(null);
     this.setPicking(false);
     if (handle === null) {
       this.state.set('closed');
@@ -185,6 +194,13 @@ export class ProjectService {
     }
     this.doc.set(next);
     if (next.intakeId === null) this.setPicking(false);
+    // 隠した POI のうち、どのノードにも入っていないものは外す(隠したまま行が無くなって戻せなくなるのを避ける。詳細設計 §63.5.4)。
+    const bulk = this.#deps.bulk;
+    if (bulk !== undefined) {
+      const hidden = bulk.hiddenPois();
+      const pruned = pruneHiddenPois(hidden, next);
+      if (pruned !== hidden) bulk.setHiddenPois(pruned);
+    }
     const sel = this.selectedRow();
     if (sel !== null && !next.nodes.some((n) => n.id === sel) && !next.items.some((i) => i.id === sel)) {
       // 選んだ行が消えた: 展開を変えず、表示中の選択中のモデルの行があればそれを選ぶ(見せる要求は出さない)。
@@ -493,6 +509,75 @@ export class ProjectService {
     const state = this.rowState(item);
     const enabled = op === 'edit' && state?.kind === 'hideVolume' ? projectMenuHead(state)?.enabled === true : projectRowOps(state).some((o) => o.id === op && o.enabled);
     if (enabled) this.#deps.rows.run(item.kind, item.ref, op);
+  }
+
+  // ---- まとめての表示の切り替え(機能設計 §63.3.5、詳細設計 §63.5.4) ----
+
+  /**
+   * そのノードの下(深さを問わない)を、すべて表示 / すべて非表示にする。実行中・文書が無いときは何もしない。
+   * POI は隠した集合を 1 回で置き換え、領域削除と計測はその場で、3D モデルは表示の順に 1 件ずつ読み込みを待って合わせる。
+   * 待った後にサイトが替わっていたら残りを捨てて知らせを出さない。
+   */
+  async runBulk(nodeId: string, direction: BulkDirection): Promise<void> {
+    const d = this.doc();
+    const bulk = this.#deps.bulk;
+    if (this.bulkRunning() || d === null || bulk === undefined || !d.nodes.some((n) => n.id === nodeId)) return;
+    const generation = this.#generation;
+    const targets = collectBulkTargets(d, nodeId, (item) => this.isBroken(item));
+    bulk.setHiddenPois(nextHiddenPois(bulk.hiddenPois(), direction, targets.poiIds));
+    if (targets.items.length === 0) return;
+    this.bulkRunning.set(true);
+    const total = targets.items.length;
+    let done = 0;
+    let failed = 0;
+    let limited = false;
+    const progress = (): void => this.bulkNotice.set({ key: BULK_PROGRESS_KEY, params: { n: done, total } });
+    try {
+      progress();
+      // 1 巡目: 領域削除と計測をその場で合わせ、切り替える 3D モデルを控える。領域削除の上限はツリーの順で先のものから数える。
+      const hides: string[] = [];
+      let enabled = bulk.hideEnabledCount();
+      const models: string[] = [];
+      for (const item of targets.items) {
+        const state = bulk.itemState(item.kind, item.ref);
+        if (state === null) {
+          // 一覧に無い: 3D モデルと計測は一覧を読み終える前なので失敗、領域削除は参照切れを示さない種類なので飛ばす。
+          if (item.kind !== 'hideVolume') failed++;
+          done++;
+          continue;
+        }
+        const judgement = judgeBulkItem({ direction, on: state.on, blocked: state.blocked, limitReached: enabled >= HIDE_VOLUME_LIMITS.maxEnabled, kind: item.kind });
+        if (judgement === 'switch' && item.kind === 'model3d') {
+          models.push(item.ref);
+          continue;
+        }
+        if (judgement === 'blocked') failed++;
+        else if (judgement === 'limited') limited = true;
+        else if (judgement === 'switch' && item.kind === 'hideVolume') {
+          hides.push(item.ref);
+          if (direction === 'show') enabled++;
+        } else if (judgement === 'switch') bulk.setMeasureVisible(item.ref, direction === 'show');
+        done++;
+      }
+      bulk.setHideEnabled(hides, direction === 'show');
+      progress();
+      // 2 巡目: 3D モデルを 1 件ずつ(読み込みを重ねない)。
+      for (const ref of models) {
+        let ok = false;
+        try {
+          ok = await bulk.setModelVisible(ref, direction === 'show');
+        } catch {
+          ok = false;
+        }
+        if (generation !== this.#generation) return;
+        if (!ok) failed++;
+        done++;
+        progress();
+      }
+      this.bulkNotice.set(bulkEndNotice({ failed, limitReached: limited, maxEnabled: HIDE_VOLUME_LIMITS.maxEnabled }));
+    } finally {
+      this.bulkRunning.set(false);
+    }
   }
 
   // ---- 開く(機能設計 §63.4) ----

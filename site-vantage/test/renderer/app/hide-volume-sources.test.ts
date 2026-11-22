@@ -1,4 +1,4 @@
-// スペースクリアの区画と配線の原文と辞書(詳細設計 §62.8・§62.10・§62.11・§62.21.3・§62.24。塗りは hide-volume-4.yml の UT-7267・UT-7272・UT-7273・UT-7275。単体試験仕様 test-unit/hide-volume.yml の UT-6864)。3D 表示の枠線の層の配線(詳細設計 §62.14.7・§62.14.8。UT-6880)。操作パネル・窓・埋め込み・メニュー・入口・排他の原文と辞書(詳細設計 §62.18〜§62.23。hide-volume-3.yml の UT-7247・UT-7248)。セッション中の排他と 3D モデルのギズモの配線(詳細設計 §62.22。hide-volume-5.yml の UT-7461)。区画・操作パネル・埋め込み・窓・確認・辞書・2D フロアマップの撤去(hide-volume-6.yml の UT-7469〜UT-7476・UT-7485〜UT-7487・UT-7489)。
+// スペースクリアの区画と配線の原文と辞書(詳細設計 §62.8・§62.10・§62.11・§62.21.3・§62.24。塗りは hide-volume-4.yml の UT-7267・UT-7272・UT-7273・UT-7275。単体試験仕様 test-unit/hide-volume.yml の UT-6864)。3D 表示の枠線の層の配線(詳細設計 §62.14.7・§62.14.8。UT-6880)。操作パネル・窓・埋め込み・メニュー・入口・排他の原文と辞書(詳細設計 §62.18〜§62.23。hide-volume-3.yml の UT-7247・UT-7248)。セッション中の排他と 3D モデルのギズモの配線(詳細設計 §62.22。hide-volume-5.yml の UT-7461)。区画・操作パネル・埋め込み・窓・確認・辞書・2D フロアマップの撤去(hide-volume-6.yml の UT-7469〜UT-7476・UT-7485〜UT-7487・UT-7489)。一覧の場所 .list-area(§62.21.3。hide-volume-8.yml の UT-8973)。
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DestroyRef, ElementRef, Injector, computed, runInInjectionContext, signal } from '@angular/core';
@@ -939,5 +939,27 @@ describe('UT-8648 操作パネルは座標系を多角形にも出し、回転�
       '{ position: pose.position, orientationDeg: pose.orientationDeg }',
     ])
       expect(body, t).toContain(t);
+  });
+});
+
+describe('UT-8973 区画は一覧の状態(空・該当なし・行)を一覧の場所 .list-area の 1 つの箱にまとめ、箱は縦の flex 列で残りの高さを取り、埋め込みの分割ハンドルは箱の直後に置く', () => {
+  it('UT-8973 1〜3', () => {
+    const s = read('app/hide-volume-panel.ts');
+    const tpl = template(s);
+    // 1. 箱は 1 つで、空・該当なし・一覧の 3 つが箱の中にある
+    expect(tpl.match(/class="list-area"/g)).toHaveLength(1);
+    const open = tpl.indexOf('<div class="list-area" data-testid="hide-volume-list-area">');
+    expect(open).toBeGreaterThan(0);
+    const after = tpl.slice(open);
+    const close = /\n {6}<\/div>\n/.exec(after)!.index;
+    const inner = after.slice(0, close);
+    for (const id of ['hide-volume-empty', 'hide-volume-no-match', 'hide-volume-list']) expect(inner).toContain(`data-testid="${id}"`);
+    // 2. 箱の後ろに埋め込みの分割ハンドルと箱、その後に知らせの行
+    const split = tpl.indexOf('data-testid="hide-volume-embed-split"');
+    expect(split).toBeGreaterThan(open + close);
+    expect(tpl.slice(open + close, tpl.lastIndexOf('<', split))).not.toMatch(/<(p|ul|div) /);
+    expect(tpl.indexOf('data-testid="hide-volume-notice"')).toBeGreaterThan(split);
+    // 3. CSS(MM pc-hide-volume-panel.scss の .list-area と同じ値)
+    expect(s).toContain('.list-area { display: flex; flex-direction: column; flex: 1; min-height: 0; }');
   });
 });

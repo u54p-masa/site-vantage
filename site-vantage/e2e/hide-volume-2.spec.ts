@@ -6,7 +6,7 @@ import { drag, pickAt, project, type Vec3 } from './physics-helpers.ts';
 import type { AppHandle } from './support/app.ts';
 import { waitStill } from './support/ft.ts';
 import {
-  CORNER, HEIGHT, ariaDisabled, birdView, centerOf, ctrlClick, dollhouseVolumes, dragRingZ, handlesOf, hfColors, hv, isQRect, judgeHW, log, mode, mustSession, nearXY, op, pagePx, pickNear,
+  CORNER, HEIGHT, ariaDisabled, birdView, centerOf, ctrlClick, dollhouseVolumes, dragRingZ, handlesOf, hfColors, hv, isQRect, judgeHW, log, mode, mustSession, nearSiteBounds, nearXY, op, pagePx, pickNear,
   pressed, pressN, qRect, rectOf, reopen, rowPart, rowVertexCount, session, setRowToggle, setStep, signedArea, siteSession, startDollhouse, stepHA, stepHD, stepHM, stepHR, tap, tooltip, topView, viewOf,
 } from './support/hide-volume.ts';
 
@@ -616,8 +616,8 @@ test('FT-4421 属性編集のモードで名前を変えて[保存]を押すと�
   expect.soft(ho.preview).toBeNull();
   expect.soft(vols[1]?.name).toBe('柱の周り');
   expect.soft(vols[1]?.enabled).toBe(false);
-  expect.soft(nearXY(vols[1]?.vertices ?? [], qRect(q), 0.01)).toBe(true);
-  expect.soft(Math.abs((vols[1]?.bottom ?? NaN) - q[2]) + Math.abs((vols[1]?.top ?? NaN) - q[2] - 1)).toBeLessThanOrEqual(0.02);
+  // 版 2 の保存形式は局所の値なので、サイト座標へ写した範囲で比べる。
+  expect.soft(nearSiteBounds(vols[1], { vertices: qRect(q), bottom: q[2], top: q[2] + 1 }, 0.01)).toBe(true);
 });
 
 test('FT-4422 行の「編集」で操作パネル「スペースクリアを編集」が出て、形を直して保存すると同じ行が新しい形で置き換わり、入切が直す前のまま', async () => {
@@ -642,7 +642,7 @@ test('FT-4422 行の「編集」で操作パネル「スペースクリアを編
   const c = await hfColors(a);
   log('FT-4422', { v0, id, s1: p1.session, title, addDis, outlines: p1.outlines.map((o) => o.id), preview: p1.preview?.id, rows, tog, vol, c });
   expect.soft(p1.session).toMatchObject({ kind: 'edit', targetId: id, placed: true, mode: 'shape' });
-  expect.soft(nearXY(p1.session?.vertices ?? [], v0.vertices, 0.01)).toBe(true);
+  expect.soft(nearXY(p1.session === null ? [] : siteSession(p1.session).vertices, v0.vertices, 0.01)).toBe(true);
   expect.soft(title).toBe('スペースクリアを編集');
   expect.soft(addDis).toBe(true);
   expect.soft(p1.outlines.some((o) => o.id === id)).toBe(false);
@@ -651,7 +651,7 @@ test('FT-4422 行の「編集」で操作パネル「スペースクリアを編
   expect.soft(tog).toBe('false');
   expect.soft(vol?.id).toBe(id);
   const want = v0.vertices.map((v, i) => (i === 1 || i === 2 ? [v[0] + 1, v[1]] : v));
-  expect.soft(nearXY(vol?.vertices ?? [], want, 0.05)).toBe(true);
+  expect.soft(nearSiteBounds(vol, { vertices: want, bottom: v0.bottom, top: v0.top }, 0.05)).toBe(true);
   expect.soft(vol?.enabled).toBe(false);
   expect.soft(c.green).toBeGreaterThan(0);
 });
