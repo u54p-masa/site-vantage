@@ -18,8 +18,9 @@ const pdfReq = (over: Partial<MeasurePdfSave> = {}): MeasurePdfSave => ({
   lang: 'ja',
   title: '計測 — <棟>',
   subtitle: '2026-11-22 10:15・2 件',
-  columns: ['名前', '種類', '値', '点'],
-  rows: [['a&b', '距離', '10.000 m', '1: 0, 0, 0\n2: 10, 0, 0']],
+  columns: ['名前', '種類', '値', '点', 'フォルダ', '説明'],
+  rows: [['a&b', '距離', '10.000 m', '1: 0, 0, 0\n2: 10, 0, 0', '', '']],
+  swatches: ['#f57c00'],
   capture: { x: 10, y: 20, width: 300, height: 200 },
   ...over,
 });
@@ -45,7 +46,7 @@ describe('UT-8711 measure:export-file・measure:export-pdf の引数の検証', 
     const big = new Uint8Array(new ArrayBuffer(MEASURE_EXPORT_LIMITS.bytesMax + 1));
     expect(parseMeasureFileSave({ name: 'a.csv', extension: 'csv', bytes: big })).toBeNull();
   });
-  it('pdf: 言語・題・4 列・行数・欄の長さ・写す範囲', () => {
+  it('pdf: 言語・題・6 列・行数・欄の長さ・写す範囲', () => {
     const ok = pdfReq();
     expect(parseMeasurePdfSave(ok)).toEqual(ok);
     expect(parseMeasurePdfSave({ ...ok, capture: null })?.capture).toBeNull();
@@ -58,12 +59,12 @@ describe('UT-8711 measure:export-file・measure:export-pdf の引数の検証', 
       { ...ok, lang: 1 },
       { ...ok, title: long },
       { ...ok, subtitle: 3 },
-      { ...ok, columns: ['a', 'b', 'c'] },
-      { ...ok, rows: [['a', 'b', 'c']] },
-      { ...ok, rows: [['a', 'b', 'c', long]] },
-      { ...ok, rows: [['a', 'b', 'c', 4]] },
+      { ...ok, columns: ['a', 'b', 'c', 'd', 'e'] },
+      { ...ok, rows: [['a', 'b', 'c', 'd', 'e']] },
+      { ...ok, rows: [['a', 'b', 'c', 'd', 'e', long]] },
+      { ...ok, rows: [['a', 'b', 'c', 'd', 'e', 4]] },
       { ...ok, rows: 'x' },
-      { ...ok, rows: Array.from({ length: MEASURE_EXPORT_LIMITS.rowsMax + 1 }, () => ['a', 'b', 'c', 'd']) },
+      { ...ok, rows: Array.from({ length: MEASURE_EXPORT_LIMITS.rowsMax + 1 }, () => ['a', 'b', 'c', 'd', 'e', 'f']) },
       { ...ok, capture: { x: -1, y: 0, width: 1, height: 1 } },
       { ...ok, capture: { x: 0, y: 0, width: 0, height: 1 } },
       { ...ok, capture: { x: 0.5, y: 0, width: 1, height: 1 } },
@@ -72,7 +73,8 @@ describe('UT-8711 measure:export-file・measure:export-pdf の引数の検証', 
     ]) {
       expect(parseMeasurePdfSave(bad)).toBeNull();
     }
-    expect(parseMeasurePdfSave({ ...ok, rows: Array.from({ length: MEASURE_EXPORT_LIMITS.rowsMax }, () => ['a', 'b', 'c', 'd']) })).not.toBeNull();
+    const full = Array.from({ length: MEASURE_EXPORT_LIMITS.rowsMax }, () => ['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(parseMeasurePdfSave({ ...ok, rows: full, swatches: full.map(() => '#000000') })).not.toBeNull();
   });
 });
 
@@ -135,7 +137,7 @@ describe('UT-8717 PDF の保存は保存の画面の前に写し、画面の後�
 describe('UT-8718 PDF の HTML は値をすべてエスケープし、外の読み込みを CSP で止める', () => {
   it('エスケープ・改行・言語・CSP・A4', () => {
     expect(escapeHtml(`<a href="x">'&'</a>`)).toBe('&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
-    const html = measurePdfHtml(pdfReq({ rows: [['<script>alert(1)</script>', '距離', '10.000 m', '1: 0, 0, 0\n2: 10, 0, 0']] }), null);
+    const html = measurePdfHtml(pdfReq({ rows: [['<script>alert(1)</script>', '距離', '10.000 m', '1: 0, 0, 0\n2: 10, 0, 0', '', '']] }), null);
     expect(html).not.toContain('<script>');
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
     expect(html).toContain('<td>1: 0, 0, 0<br>2: 10, 0, 0</td>');
@@ -143,7 +145,7 @@ describe('UT-8718 PDF の HTML は値をすべてエスケープし、外の読�
     expect(html).toContain('<html lang="ja">');
     expect(html).toContain(`default-src 'none'; img-src data:; style-src 'unsafe-inline'`);
     expect(html).toContain('size: A4 portrait');
-    expect(html).toContain('<th>名前</th><th>種類</th><th>値</th><th>点</th>');
+    expect(html).toContain('<th>名前</th><th>種類</th><th>値</th><th>点</th><th>フォルダ</th><th>説明</th>');
     expect(html).not.toContain('<img');
     expect(measurePdfHtml(pdfReq(), new Uint8Array([0xff]))).toContain('<img class="view" alt="" src="data:image/jpeg;base64,/w==">');
   });
@@ -166,5 +168,40 @@ describe('UT-8719 書き出しの 2 つの口を登録し、形の違う引数�
     expect(await call(MEASURE_EXPORT_CHANNELS.saveFile, { name: 'a.exe', extension: 'exe', bytes: new Uint8Array() })).toEqual(bad);
     expect(await call(MEASURE_EXPORT_CHANNELS.savePdf, { ...pdfReq(), columns: [] })).toEqual(bad);
     expect(d.pickSave).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-9125 measure:export-pdf の色の見本は行と同じ数の #rrggbb(小文字)でなければ null', () => {
+  it('見本の形', () => {
+    const ok = pdfReq();
+    expect(parseMeasurePdfSave(ok)?.swatches).toEqual(['#f57c00']);
+    expect(parseMeasurePdfSave({ ...ok, rows: [], swatches: [] })?.swatches).toEqual([]);
+    const { swatches: _drop, ...noSwatch } = ok;
+    for (const bad of [
+      noSwatch,
+      { ...ok, swatches: [] },
+      { ...ok, swatches: ['#f57c00', '#000000'] },
+      { ...ok, swatches: ['#F57C00'] },
+      { ...ok, swatches: ['red'] },
+      { ...ok, swatches: ['#f57c0'] },
+      { ...ok, swatches: ['#f57c00;x'] },
+      { ...ok, swatches: [1] },
+      { ...ok, swatches: '#f57c00' },
+    ]) {
+      expect(parseMeasurePdfSave(bad)).toBeNull();
+    }
+  });
+});
+
+describe('UT-9126 PDF の HTML は行ごとの色の見本を名前の欄の前に置き、形の合わない色は置かない', () => {
+  it('見本の位置と形', () => {
+    const html = measurePdfHtml(pdfReq({ rows: [['L', '距離', '5.000 m', '1: 0, 0, 0', '棟 A', '説明'], ['M', '高さ', '1.000 m', '1: 0, 0, 0', '', '']], swatches: ['#e53935', '#f57c00'] }), null);
+    expect(html).toContain('<tr><td><span class="sw" style="background:#e53935"></span>L</td><td>距離</td><td>5.000 m</td><td>1: 0, 0, 0</td><td>棟 A</td><td>説明</td></tr>');
+    expect(html).toContain('<tr><td><span class="sw" style="background:#f57c00"></span>M</td>');
+    expect(html.match(/class="sw"/g)).toHaveLength(2);
+    expect(html).toContain('.sw {');
+    const bad = measurePdfHtml(pdfReq({ swatches: ['red;}</style><script>'] }), null);
+    expect(bad).not.toContain('<span class="sw"');
+    expect(bad).not.toContain('<script>');
   });
 });

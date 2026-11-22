@@ -668,7 +668,9 @@
         "name": "名前",
         "kind": "種類",
         "value": "値",
-        "points": "点(X, Y, Z)"
+        "points": "点(X, Y, Z)",
+        "folder": "フォルダ",
+        "note": "説明"
       }
     },
     "hover": {

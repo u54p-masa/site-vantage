@@ -147,13 +147,13 @@ describe('UT-9099 CSV は主な値と単位を単位系で書き、点の座標�
     const list = [meas('polyline', [[0, 0, 0], [6, 8, 0]], { name: 'L' }), meas('areaFree', [[0, 0, 1], [10, 0, 1], [10, 8, 1], [0, 8, 1]], { name: 'A' })];
     const text = new TextDecoder().decode(measureCsv(list, 'imperial').subarray(3));
     expect(text.split('\r\n')).toEqual([
-      'name,kind,value,unit,point,x,y,z',
-      'L,polyline,32.8084,ft,1,0.0000,0.0000,0.0000',
-      'L,polyline,32.8084,ft,2,6.0000,8.0000,0.0000',
-      'A,areaFree,861.1128,ft2,1,0.0000,0.0000,1.0000',
-      'A,areaFree,861.1128,ft2,2,10.0000,0.0000,1.0000',
-      'A,areaFree,861.1128,ft2,3,10.0000,8.0000,1.0000',
-      'A,areaFree,861.1128,ft2,4,0.0000,8.0000,1.0000',
+      'name,kind,value,unit,point,x,y,z,color,folder,note',
+      'L,polyline,32.8084,ft,1,0.0000,0.0000,0.0000,#f57c00,,',
+      'L,polyline,32.8084,ft,2,6.0000,8.0000,0.0000,#f57c00,,',
+      'A,areaFree,861.1128,ft2,1,0.0000,0.0000,1.0000,#f57c00,,',
+      'A,areaFree,861.1128,ft2,2,10.0000,0.0000,1.0000,#f57c00,,',
+      'A,areaFree,861.1128,ft2,3,10.0000,8.0000,1.0000,#f57c00,,',
+      'A,areaFree,861.1128,ft2,4,0.0000,8.0000,1.0000,#f57c00,,',
       '',
     ]);
     expect(new TextDecoder().decode(measureCsv(list).subarray(3))).toContain('L,polyline,10.0000,m,1,');
@@ -165,7 +165,7 @@ describe('UT-9100 DXF の文字と PDF の表は画面と同じ単位系で値�
     const m = meas('polyline', [[0, 0, 0], [3.048, 0, 0.3048]], { name: 'L' });
     expect(dxfLabel(m, IMP, t)).toBe('L 10.050 ft');
     expect(dxfLabel(m, MET, t)).toBe('L 3.063 m');
-    expect(measurePdfRows([m], IMP, t)).toEqual([['L', 'ポリライン', '10.050 ft', '1: 0.000, 0.000, 0.000\n2: 10.000, 0.000, 1.000']]);
+    expect(measurePdfRows([m], IMP, t)).toEqual([['L', 'ポリライン', '10.050 ft', '1: 0.000, 0.000, 0.000\n2: 10.000, 0.000, 1.000', '', '']]);
   });
 });
 

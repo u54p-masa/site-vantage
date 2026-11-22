@@ -3,6 +3,9 @@
 import { MEASURE_LIMITS, type MeasureKind, type MeasurePoint, type Measurement, nameLength, planeOf, shapeOf } from '../../shared/measure.ts';
 import { verticalNormal } from './measure-plane.ts';
 
+/** 色を当てていない計測の色(既定の橙。機能設計 §12.18.3)。 */
+export const MEASURE_DEFAULT_COLOR = '#f57c00';
+
 /** 色の候補(機能設計 §12.18.3)。選んだ計測の青(#1a73e8)と既定の橙(#f57c00)に近い色は入れない。 */
 export const MEASURE_COLORS: readonly string[] = ['#e53935', '#8e24aa', '#43a047', '#00897b', '#6d4c41', '#d81b60', '#c0ca33', '#5e35b1'];
 

@@ -48,8 +48,9 @@ describe('UT-8720 書き出しは表示中の計測を形式ごとに作って�
       lang: 'ja',
       title: 'measure.export.pdfTitle{"site":"Measure 棟"}',
       subtitle: 'measure.export.pdfSubtitle{"date":"2026-11-22 10:15","count":1,"unit":"m"}',
-      columns: ['measure.export.column.name', 'measure.export.column.kind', 'measure.export.column.value', 'measure.export.column.points'],
-      rows: [['距離 1', 'measure.kind.polyline', '5.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, 0.000']],
+      columns: ['measure.export.column.name', 'measure.export.column.kind', 'measure.export.column.value', 'measure.export.column.points', 'measure.export.column.folder', 'measure.export.column.note'],
+      rows: [['距離 1', 'measure.kind.polyline', '5.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, 0.000', '', '']],
+      swatches: ['#f57c00'],
       capture: { x: 1, y: 2, width: 30, height: 40 },
     });
     expect(s.status()).toEqual({ kind: 'done', file: 'out.pdf' });
@@ -83,5 +84,20 @@ describe('UT-8720 書き出しは表示中の計測を形式ごとに作って�
     await first;
     expect(s.busy()).toBe(false);
     expect(localStamp(new Date(2026, 0, 2, 3, 4, 5))).toBe('2026-01-02 03:04');
+  });
+});
+
+describe('UT-9127 書き出しの流れは色・フォルダ・説明を CSV の欄と PDF の行・見本に載せてメインへ渡す', () => {
+  it('CSV と PDF', async () => {
+    const tagged: Measurement = { ...dist, color: '#43a047', folder: '棟 A', note: '要確認' };
+    const { s, api } = setup({ measurements: () => [tagged, hidden] });
+    await s.run('csv');
+    const csv = new TextDecoder().decode(vi.mocked(api.measureExportFile).mock.calls[0]![0].bytes);
+    expect(csv).toContain('距離 1,polyline,5.0000,m,1,0.0000,0.0000,0.0000,#43a047,棟 A,要確認\r\n');
+    await s.run('pdf');
+    const pdf = vi.mocked(api.measureExportPdf).mock.calls[0]![0];
+    expect(pdf.columns.slice(-2)).toEqual(['measure.export.column.folder', 'measure.export.column.note']);
+    expect(pdf.rows).toEqual([['距離 1', 'measure.kind.polyline', '5.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, 0.000', '棟 A', '要確認']]);
+    expect(pdf.swatches).toEqual(['#43a047']);
   });
 });

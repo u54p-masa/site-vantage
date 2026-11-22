@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { MeasureDigits, MeasureKind, MeasurePoint, Measurement } from '../../../src/shared/measure.ts';
 import {
   CSV_HEADER,
+  aciRgb,
+  csvAttrs,
   csvField,
   dxfLabel,
   dxfLayer,
@@ -12,6 +14,8 @@ import {
   measureCsv,
   measureDxf,
   measurePdfRows,
+  measurePdfSwatches,
+  nearestAci,
   valueText,
 } from '../../../src/renderer/view/measure-export.ts';
 
@@ -60,26 +64,26 @@ describe('UT-8713 CSV は BOM・CRLF・見出しの後に計測の点ごとに 1
     const lines = text.split('\r\n').slice(0, -1);
     expect(lines[0]).toBe(CSV_HEADER.join(','));
     expect(lines.slice(1)).toEqual([
-      `'=cmd,point,,,1,1.5000,-2.2500,3.0000`,
-      `"a,""b""",polyline,17.0000,m,1,0.0000,0.0000,0.0000`,
-      `"a,""b""",polyline,17.0000,m,2,3.0000,4.0000,0.0000`,
-      `"a,""b""",polyline,17.0000,m,3,3.0000,4.0000,12.0000`,
-      'orthogonal 1,orthogonal,13.0000,m,1,0.0000,0.0000,0.0000',
-      'orthogonal 1,orthogonal,13.0000,m,2,3.0000,4.0000,-12.0000',
-      'areaFree 1,areaFree,8.0000,m2,1,0.0000,0.0000,0.0000',
-      'areaFree 1,areaFree,8.0000,m2,2,4.0000,0.0000,0.0000',
-      'areaFree 1,areaFree,8.0000,m2,3,4.0000,2.0000,0.0000',
-      'areaFree 1,areaFree,8.0000,m2,4,0.0000,2.0000,0.0000',
-      'circle 1,circle,1.0000,m,1,1.0000,0.0000,0.0000',
-      'circle 1,circle,1.0000,m,2,0.0000,1.0000,0.0000',
-      'circle 1,circle,1.0000,m,3,-1.0000,0.0000,0.0000',
-      'angle 1,angle,,,1,0.0000,0.0000,0.0000',
-      'angle 1,angle,,,2,0.0000,0.0000,0.0000',
-      'angle 1,angle,,,3,1.0000,0.0000,0.0000',
-      'azimuth 1,azimuth,45.0000,deg,1,0.0000,0.0000,0.0000',
-      'azimuth 1,azimuth,45.0000,deg,2,1.0000,1.0000,0.0000',
-      'section 1,section,10.0000,m,1,0.0000,0.0000,0.0000',
-      'section 1,section,10.0000,m,2,10.0000,0.0000,0.0000',
+      `'=cmd,point,,,1,1.5000,-2.2500,3.0000,#f57c00,,`,
+      `"a,""b""",polyline,17.0000,m,1,0.0000,0.0000,0.0000,#f57c00,,`,
+      `"a,""b""",polyline,17.0000,m,2,3.0000,4.0000,0.0000,#f57c00,,`,
+      `"a,""b""",polyline,17.0000,m,3,3.0000,4.0000,12.0000,#f57c00,,`,
+      'orthogonal 1,orthogonal,13.0000,m,1,0.0000,0.0000,0.0000,#f57c00,,',
+      'orthogonal 1,orthogonal,13.0000,m,2,3.0000,4.0000,-12.0000,#f57c00,,',
+      'areaFree 1,areaFree,8.0000,m2,1,0.0000,0.0000,0.0000,#f57c00,,',
+      'areaFree 1,areaFree,8.0000,m2,2,4.0000,0.0000,0.0000,#f57c00,,',
+      'areaFree 1,areaFree,8.0000,m2,3,4.0000,2.0000,0.0000,#f57c00,,',
+      'areaFree 1,areaFree,8.0000,m2,4,0.0000,2.0000,0.0000,#f57c00,,',
+      'circle 1,circle,1.0000,m,1,1.0000,0.0000,0.0000,#f57c00,,',
+      'circle 1,circle,1.0000,m,2,0.0000,1.0000,0.0000,#f57c00,,',
+      'circle 1,circle,1.0000,m,3,-1.0000,0.0000,0.0000,#f57c00,,',
+      'angle 1,angle,,,1,0.0000,0.0000,0.0000,#f57c00,,',
+      'angle 1,angle,,,2,0.0000,0.0000,0.0000,#f57c00,,',
+      'angle 1,angle,,,3,1.0000,0.0000,0.0000,#f57c00,,',
+      'azimuth 1,azimuth,45.0000,deg,1,0.0000,0.0000,0.0000,#f57c00,,',
+      'azimuth 1,azimuth,45.0000,deg,2,1.0000,1.0000,0.0000,#f57c00,,',
+      'section 1,section,10.0000,m,1,0.0000,0.0000,0.0000,#f57c00,,',
+      'section 1,section,10.0000,m,2,10.0000,0.0000,0.0000,#f57c00,,',
     ]);
   });
   it('欄の囲みと数式の印', () => {
@@ -159,8 +163,89 @@ describe('UT-8715 PDF の表の行と、文字の主な値は表示の桁で丸�
     expect(valueText(angle, D, t)).toBe('measure.reason.overlap');
     expect(dxfLabel(azimuth, D, t)).toBe('azimuth 1 45.0°');
     expect(measurePdfRows([point, distance], D, t)).toEqual([
-      ['=cmd', 'measure.kind.point', '1.500, -2.250, 3.000', '1: 1.500, -2.250, 3.000'],
-      ['a,"b"', 'measure.kind.polyline', '17.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, 0.000\n3: 3.000, 4.000, 12.000'],
+      ['=cmd', 'measure.kind.point', '1.500, -2.250, 3.000', '1: 1.500, -2.250, 3.000', '', ''],
+      ['a,"b"', 'measure.kind.polyline', '17.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, 0.000\n3: 3.000, 4.000, 12.000', '', ''],
     ]);
+  });
+});
+
+/** 色・フォルダ・説明を持つ計測(機能設計 §12.14 の色・フォルダ・説明)。 */
+const tagged = m('polyline', [[0, 0, 0], [3, 4, 0]], { name: 'L', color: '#e53935', folder: '=棟 A', note: '配管の高さ, "要確認"\n2 行目' });
+
+describe('UT-9121 CSV は座標の後に色・フォルダ・説明の欄を持ち、色は見えている色、フォルダと説明は無ければ空で RFC 4180 と数式の印を当てる', () => {
+  it('見出しと行', () => {
+    expect(CSV_HEADER.slice(-3)).toEqual(['color', 'folder', 'note']);
+    const lines = decode(measureCsv([tagged, height]).slice(3)).split('\r\n');
+    expect(lines[0]).toBe('name,kind,value,unit,point,x,y,z,color,folder,note');
+    expect(lines.slice(1)).toEqual([
+      // 説明の改行(LF)は囲みの中に残り、行の区切り(CRLF)にならない。
+      `L,polyline,5.0000,m,1,0.0000,0.0000,0.0000,#e53935,'=棟 A,"配管の高さ, ""要確認""\n2 行目"`,
+      `L,polyline,5.0000,m,2,3.0000,4.0000,0.0000,#e53935,'=棟 A,"配管の高さ, ""要確認""\n2 行目"`,
+      'orthogonal 1,orthogonal,13.0000,m,1,0.0000,0.0000,0.0000,#f57c00,,',
+      'orthogonal 1,orthogonal,13.0000,m,2,3.0000,4.0000,-12.0000,#f57c00,,',
+      '',
+    ]);
+    expect(csvAttrs(height)).toEqual(['#f57c00', '', '']);
+    expect(csvAttrs(m('point', [[0, 0, 0]], { note: '@x' }))).toEqual(['#f57c00', '', `'@x`]);
+  });
+});
+
+describe('UT-9122 AutoCAD の色番号の標準の RGB と、#rrggbb に最も近い色番号', () => {
+  it('表の値', () => {
+    expect(aciRgb(1)).toEqual([255, 0, 0]);
+    expect(aciRgb(7)).toEqual([255, 255, 255]);
+    expect(aciRgb(8)).toEqual([128, 128, 128]);
+    expect(aciRgb(10)).toEqual([255, 0, 0]);
+    expect(aciRgb(11)).toEqual([255, 127, 127]);
+    expect(aciRgb(13)).toEqual([204, 102, 102]);
+    expect(aciRgb(20)).toEqual([255, 63, 0]);
+    expect(aciRgb(21)).toEqual([255, 159, 127]);
+    expect(aciRgb(30)).toEqual([255, 127, 0]);
+    expect(aciRgb(140)).toEqual([0, 191, 255]);
+    expect(aciRgb(18)).toEqual([76, 0, 0]);
+    expect(aciRgb(250)).toEqual([51, 51, 51]);
+    expect(aciRgb(255)).toEqual([255, 255, 255]);
+  });
+  it('最も近い番号(同じ距離なら小さい番号)', () => {
+    expect(nearestAci('#ff0000')).toBe(1);
+    expect(nearestAci('#ffffff')).toBe(7);
+    expect(nearestAci('#808080')).toBe(8);
+    expect(nearestAci('#f57c00')).toBe(30);
+    expect(nearestAci('#e53935')).toBe(22);
+    expect(nearestAci('#43a047')).toBe(95);
+    expect(nearestAci('#5e35b1')).toBe(185);
+    expect(nearestAci('#000000')).toBe(18);
+  });
+});
+
+describe('UT-9123 DXF は色を当てた計測の図形と文字に最も近い色番号(62)を足し、当てていない計測と画層の表は変えず、フォルダと説明は書かない', () => {
+  it('色番号の位置', () => {
+    const p = pairs(measureDxf([tagged, height], (x) => x.name));
+    const start = p.findIndex(([c, v], i) => c === '2' && v === 'ENTITIES' && p[i - 1]![1] === 'SECTION');
+    const ents = p.slice(start + 1);
+    // 色を当てた折れ線: 画層(8)の直後に 62=22 を、POLYLINE・VERTEX 2 つ・SEQEND・TEXT の 5 つに置く。
+    const tagEnd = ents.findIndex(([c, v]) => c === '0' && v === 'LINE');
+    const colored = ents.slice(0, tagEnd);
+    const after8 = colored.flatMap(([c], i) => (c === '8' ? [colored[i + 1]] : []));
+    expect(after8).toEqual(Array.from({ length: 5 }, () => ['62', '22']));
+    // 当てていない直交の LINE と TEXT には 62 が無い(画層の色)。
+    expect(ents.slice(tagEnd).some(([c]) => c === '62')).toBe(false);
+    // 画層の表の色は種類の組の色のまま。
+    const layerColors = p.slice(0, start).filter(([c]) => c === '62').map(([, v]) => v);
+    expect(layerColors).toEqual(['30', '3']);
+    const text = decode(measureDxf([tagged], (x) => x.name));
+    expect(text).not.toContain('\\U+68DF');
+    expect(text).not.toContain('\\U+884C');
+  });
+});
+
+describe('UT-9124 PDF の表の行は点の後にフォルダと説明(無ければ空)を持ち、色の見本は行ごとの見えている色', () => {
+  it('行と見本', () => {
+    expect(measurePdfRows([tagged, height], D, t)).toEqual([
+      ['L', 'measure.kind.polyline', '5.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, 0.000', '=棟 A', '配管の高さ, "要確認"\n2 行目'],
+      ['orthogonal 1', 'measure.kind.orthogonal', '13.000 m', '1: 0.000, 0.000, 0.000\n2: 3.000, 4.000, -12.000', '', ''],
+    ]);
+    expect(measurePdfSwatches([tagged, height])).toEqual(['#e53935', '#f57c00']);
+    expect(measurePdfSwatches([])).toEqual([]);
   });
 });

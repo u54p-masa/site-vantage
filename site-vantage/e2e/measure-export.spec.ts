@@ -1,4 +1,4 @@
-// 計測の書き出し(機能設計 §12.14。FT-4855〜FT-4858)。偽 IVION の計測の棟で距離・面積・高さを測り、高さの表示を切ってから CSV・DXF・PDF に書き出し、ファイルの中身を見る。
+// 計測の書き出し(機能設計 §12.14。FT-4855〜FT-4858・FT-4995〜FT-4997)。偽 IVION の計測の棟で距離・面積・高さを測り、高さの表示を切ってから CSV・DXF・PDF に書き出し、ファイルの中身を見る。
 // 保存の画面は dialog.showSaveDialog を差し替えて作業の置き場のパスを返す。点の位置は見本 e2e/measure.spec.ts と同じく口の measurePick で画面を走査して決める。
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -126,13 +126,13 @@ test('FT-4855 CSV に表示中の計測の点を 1 行ずつ書き出す', async
   expect(lines.at(-1)).toBe('');
   const p = (n: PointName): string => site(n).map(f4).join(',');
   expect(lines.slice(0, -1)).toEqual([
-    'name,kind,value,unit,point,x,y,z',
-    `${POLY} 1,polyline,10.0000,m,1,${p('A')}`,
-    `${POLY} 1,polyline,10.0000,m,2,${p('B')}`,
-    `${AREA} 1,areaFree,80.0000,m2,1,${p('A')}`,
-    `${AREA} 1,areaFree,80.0000,m2,2,${p('B')}`,
-    `${AREA} 1,areaFree,80.0000,m2,3,${p('C')}`,
-    `${AREA} 1,areaFree,80.0000,m2,4,${p('D')}`,
+    'name,kind,value,unit,point,x,y,z,color,folder,note',
+    `${POLY} 1,polyline,10.0000,m,1,${p('A')},#f57c00,,`,
+    `${POLY} 1,polyline,10.0000,m,2,${p('B')},#f57c00,,`,
+    `${AREA} 1,areaFree,80.0000,m2,1,${p('A')},#f57c00,,`,
+    `${AREA} 1,areaFree,80.0000,m2,2,${p('B')},#f57c00,,`,
+    `${AREA} 1,areaFree,80.0000,m2,3,${p('C')},#f57c00,,`,
+    `${AREA} 1,areaFree,80.0000,m2,4,${p('D')},#f57c00,,`,
   ]);
   await app.shot('csv');
 });
@@ -201,4 +201,110 @@ test('FT-4858 表示中の計測が無ければ押せず、保存の画面でや
   await app.testId('measure-visible').nth(1).uncheck();
   await expect(app.testId('measure-export')).toBeDisabled();
   await expect(app.testId('measure-export')).toHaveAttribute('title', '表示している計測がありません');
+});
+/** 色の候補(機能設計 §12.18.3)ごとの、RGB の距離が最も近い AutoCAD の色番号(手計算)。 */
+const ACI_OF: Readonly<Record<string, string>> = {
+  '#e53935': '22',
+  '#8e24aa': '214',
+  '#43a047': '95',
+  '#00897b': '136',
+  '#6d4c41': '27',
+  '#d81b60': '232',
+  '#c0ca33': '52',
+  '#5e35b1': '185',
+};
+const FOLDER = 'A棟 2 階';
+const NOTE = '梁の下端, "要確認"';
+
+/** ポリライン 1 を選び、詳細で色を変え、フォルダと説明を入れる。当てた色を返す。 */
+async function decorate(a: AppHandle): Promise<string> {
+  await a.testId('measure-row').first().click();
+  await expect(a.testId('measure-detail')).toContainText(`${POLY} 1`);
+  await a.testId('measure-color').click();
+  const colorOf = (): Promise<string | null> =>
+    a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { measure(): { items: { name: string; color: string | null }[] } } }).__siteVantageTestRenderer.measure().items[0]!.color);
+  await expect.poll(colorOf, { message: '色が付かない' }).toMatch(/^#[0-9a-f]{6}$/);
+  await a.testId('measure-folder-input').fill(FOLDER);
+  await a.testId('measure-folder-input').press('Enter');
+  await expect(a.testId('measure-folder-name')).toHaveText(FOLDER);
+  await a.testId('measure-note').fill(NOTE);
+  await a.testId('measure-note').blur();
+  await expect
+    .poll(() => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { measure(): { items: { note: string | null }[] } } }).__siteVantageTestRenderer.measure().items[0]!.note))
+    .toBe(NOTE);
+  return (await colorOf())!;
+}
+
+test('FT-4995 CSV に色・フォルダ・説明の欄を書き、色を当てていない計測は既定の橙で、フォルダと説明は空', async () => {
+  app = await launchApp({ caseId: 'measure-export-attrs-csv' });
+  await measureThree(app);
+  const color = await decorate(app);
+  await stubSave(app, join(app.workDir, 'attrs'));
+  await exportAs(app, 'csv');
+  await expect(app.testId('measure-export-status')).toHaveText('書き出しました: attrs.csv');
+  const lines = readFileSync(join(app.workDir, 'attrs.csv')).subarray(3).toString('utf8').split('\r\n');
+  const p = (n: PointName): string => site(n).map(f4).join(',');
+  expect(lines.slice(0, -1)).toEqual([
+    'name,kind,value,unit,point,x,y,z,color,folder,note',
+    `${POLY} 1,polyline,10.0000,m,1,${p('A')},${color},${FOLDER},"梁の下端, ""要確認"""`,
+    `${POLY} 1,polyline,10.0000,m,2,${p('B')},${color},${FOLDER},"梁の下端, ""要確認"""`,
+    `${AREA} 1,areaFree,80.0000,m2,1,${p('A')},#f57c00,,`,
+    `${AREA} 1,areaFree,80.0000,m2,2,${p('B')},#f57c00,,`,
+    `${AREA} 1,areaFree,80.0000,m2,3,${p('C')},#f57c00,,`,
+    `${AREA} 1,areaFree,80.0000,m2,4,${p('D')},#f57c00,,`,
+  ]);
+  await app.shot('attrs-csv');
+});
+
+test('FT-4996 DXF で色を当てた計測の図形と文字に最も近い色番号を足し、当てていない計測は画層の色のまま、画層は種類ごとのまま', async () => {
+  app = await launchApp({ caseId: 'measure-export-attrs-dxf' });
+  await measureThree(app);
+  const color = await decorate(app);
+  const aci = ACI_OF[color];
+  expect(aci, `色の候補に無い色 ${color}`).toBeDefined();
+  await stubSave(app, join(app.workDir, 'attrs.dxf'));
+  await exportAs(app, 'dxf');
+  await expect(app.testId('measure-export-status')).toHaveText('書き出しました: attrs.dxf');
+  const text = readFileSync(join(app.workDir, 'attrs.dxf'), 'latin1');
+  const ents = text.slice(text.indexOf('  2\r\nENTITIES\r\n'));
+  const poly = ents.slice(0, ents.indexOf('SV_AREA_FREE'));
+  // ポリラインの POLYLINE・VERTEX 2 つ・SEQEND・TEXT の画層の直後に 62。
+  expect(poly.match(new RegExp(`  8\\r\\nSV_POLYLINE\\r\\n 62\\r\\n${aci}\\r\\n`, 'g'))).toHaveLength(5);
+  // 多角形には 62 が無い(画層の色)。
+  expect(ents.slice(ents.indexOf('SV_AREA_FREE')).includes('\r\n 62\r\n')).toBe(false);
+  // 画層は種類ごとのまま、フォルダは画層名にも文字にも出さない。
+  expect(text).toContain('  0\r\nLAYER\r\n  2\r\nSV_POLYLINE\r\n 70\r\n0\r\n 62\r\n30\r\n');
+  expect(text).not.toContain(dxfEscape(FOLDER));
+  expect(text).not.toContain(dxfEscape('梁の下端'));
+});
+
+test('FT-4997 PDF の表に色の見本・フォルダ・説明を載せる', async () => {
+  app = await launchApp({ caseId: 'measure-export-attrs-pdf' });
+  await measureThree(app);
+  const color = await decorate(app);
+  // PDF を作る表示しない窓が読む HTML(data: の URL)を、窓ができた時に控える。
+  await app.app.evaluate(({ app: electronApp }) => {
+    const g = globalThis as unknown as { __svPdfHtml: string[] };
+    g.__svPdfHtml = [];
+    electronApp.on('browser-window-created', (_e, w) => {
+      w.webContents.on('did-finish-load', () => {
+        const url = w.webContents.getURL();
+        if (url.startsWith('data:text/html')) g.__svPdfHtml.push(url);
+      });
+    });
+  });
+  await stubSave(app, join(app.workDir, 'attrs'));
+  await exportAs(app, 'pdf');
+  await expect(app.testId('measure-export-status')).toHaveText('書き出しました: attrs.pdf', { timeout: 30_000 });
+  const pdf = readFileSync(join(app.workDir, 'attrs.pdf'));
+  expect(pdf.subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  const urls = await app.app.evaluate(() => (globalThis as unknown as { __svPdfHtml: string[] }).__svPdfHtml);
+  expect(urls).toHaveLength(1);
+  const html = Buffer.from(urls[0]!.slice(urls[0]!.indexOf('base64,') + 7), 'base64').toString('utf8');
+  expect(html).toContain('<th>名前</th><th>種類</th><th>値</th><th>点(X, Y, Z)</th><th>フォルダ</th><th>説明</th>');
+  expect(html).toContain(`<td><span class="sw" style="background:${color}"></span>${POLY} 1</td>`);
+  expect(html).toContain(`<td>${FOLDER}</td><td>梁の下端, &quot;要確認&quot;</td></tr>`);
+  expect(html).toContain(`<td><span class="sw" style="background:#f57c00"></span>${AREA} 1</td>`);
+  expect(html).toContain('<td></td><td></td></tr>');
+  await app.shot('attrs-pdf');
 });

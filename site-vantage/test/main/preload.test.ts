@@ -185,7 +185,7 @@ describe('preload', () => {
   it('UT-8721 measureExportFile・measureExportPdf は measure:export-file・measure:export-pdf へ要求だけを渡す(詳細設計 §13.14.4)', async () => {
     const { bridge, invoke } = await load();
     const file = { name: 'a.csv', extension: 'csv', bytes: new Uint8Array([1]) } as const;
-    const pdf = { name: 'a.pdf', lang: 'ja', title: 't', subtitle: 's', columns: ['a', 'b', 'c', 'd'], rows: [], capture: null };
+    const pdf = { name: 'a.pdf', lang: 'ja', title: 't', subtitle: 's', columns: ['a', 'b', 'c', 'd', 'e', 'f'], rows: [], swatches: [], capture: null };
     await bridge.measureExportFile(file);
     await bridge.measureExportPdf(pdf);
     expect(invoke.mock.calls).toEqual([['measure:export-file', file], ['measure:export-pdf', pdf]]);

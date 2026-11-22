@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(計測の書き出し。FT-4855〜FT-4858。見本は site-vantage/e2e/measure-export.spec.ts)。
+# test-functional.yml の分割パーツ(計測の書き出し。FT-4855〜FT-4858・FT-4995〜FT-4997。見本は site-vantage/e2e/measure-export.spec.ts)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
 # 手順 MX(準備): 接続先は偽(計測の棟。FakeIvion.start({ catalog: 'measure' }))。手順 L の後、F1 に手順 G、言語を日本語にし、Measure 棟を開いて落ち着くのを待つ。右パネルの計測の区画を出す。点の位置は見本 e2e/measure.spec.ts と同じく口 measurePick で画面を走査して既知の点 A〜E の px を決める。種類のボタンを押して口 measure() の tool.kind がその種類になるのを待ってから点を置く。ポリライン A→B(Enter)、多角形(自由) A→B→C→D(Enter)、直交 A→E を置き、Escape の後に 3 件になるのを待つ。3 行目(直交 1)の measure-visible を外す。
@@ -21,7 +21,7 @@ cases:
       - "workDir/out.csv を読む。"
     expected:
       - "メニューの項目は CSV・DXF・PDF の順。押した後はメニューが閉じ、measure-export-status が「書き出しました: out.csv」。"
-      - "先頭 3 バイトが EF BB BF、行は CRLF で末尾も CRLF。行は見出し name,kind,value,unit,point,x,y,z の後に「ポリライン 1,polyline,10.0000,m,<1|2>,<A|B の x,y,z の小数 4 桁>」の 2 行と「多角形(自由) 1,areaFree,80.0000,m2,<1〜4>,<A〜D>」の 4 行だけ(直交の行が無い)。"
+      - "先頭 3 バイトが EF BB BF、行は CRLF で末尾も CRLF。行は見出し name,kind,value,unit,point,x,y,z,color,folder,note の後に「ポリライン 1,polyline,10.0000,m,<1|2>,<A|B の x,y,z の小数 4 桁>,#f57c00,,」の 2 行と「多角形(自由) 1,areaFree,80.0000,m2,<1〜4>,<A〜D>,#f57c00,,」の 4 行だけ(直交の行が無い)。"
     cleanup: "§2.6"
 
   - id: FT-4856
@@ -77,4 +77,55 @@ cases:
       - "メニューが閉じる。"
       - "メニューが閉じる。"
       - "押せず、title が「表示している計測がありません」。"
+    cleanup: "§2.6"
+
+  - id: FT-4995
+    title: 色・フォルダ・説明を付けた計測を CSV に書き出すと、座標の後にその色・フォルダ・説明が並び、付けていない計測は既定の橙と空の欄になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1185"
+    design_ref: "機能設計 §12.14.2"
+    spec_file: site-vantage/e2e/measure-export.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MX。手順 AT(一覧の 1 行目(ポリライン 1)を押して詳細を出し、measure-color を押して口 measure() の items[0].color が #rrggbb になるのを待つ。measure-folder-input に「A棟 2 階」を入れて Enter、measure-note に「梁の下端, \"要確認\"」を入れてフォーカスを外す)。"
+    steps:
+      - "当てた色を口 measure() の items[0].color で読む。手順 SV(workDir/attrs)。手順 EX(csv)。measure-export-status の文字を読む。"
+      - "workDir/attrs.csv を読む。"
+    expected:
+      - "measure-export-status が「書き出しました: attrs.csv」。"
+      - "見出しが name,kind,value,unit,point,x,y,z,color,folder,note。ポリラインの 2 行は座標の後が「<当てた色>,A棟 2 階,\"梁の下端, \"\"要確認\"\"\"」、多角形(自由)の 4 行は座標の後が「#f57c00,,」。"
+    cleanup: "§2.6"
+
+  - id: FT-4996
+    title: 色を付けた計測を DXF に書き出すと、図形と文字にその色に最も近い色番号が付き、付けていない計測は画層の色のまま、フォルダと説明は書かない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1185"
+    design_ref: "機能設計 §12.14.3"
+    spec_file: site-vantage/e2e/measure-export.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MX。FT-4995 の手順 AT。"
+    steps:
+      - "当てた色を読む。手順 SV(workDir/attrs.dxf)。手順 EX(dxf)。measure-export-status の文字を読む。"
+      - "workDir/attrs.dxf を読む。"
+    expected:
+      - "measure-export-status が「書き出しました: attrs.dxf」。"
+      - "ENTITIES のポリラインの部分で、画層 SV_POLYLINE の直後の 62 が 5 回(POLYLINE・VERTEX 2 つ・SEQEND・TEXT)あり、値は当てた色に最も近い色番号(色の候補の 8 色で #e53935 は 22・#8e24aa は 214・#43a047 は 95・#00897b は 136・#6d4c41 は 27・#d81b60 は 232・#c0ca33 は 52・#5e35b1 は 185)。SV_AREA_FREE の後には 62 が無い。LAYER の SV_POLYLINE の色は 30 のまま。フォルダ「A棟 2 階」と説明「梁の下端」を \\U+XXXX にした字を含まない。"
+    cleanup: "§2.6"
+
+  - id: FT-4997
+    title: PDF に書き出すと、表の名前の前に計測の色の見本が付き、フォルダと説明の列にその値が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1185"
+    design_ref: "機能設計 §12.14.4、機能設計 §12.14.5"
+    spec_file: site-vantage/e2e/measure-export.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MX。FT-4995 の手順 AT。メインで browser-window-created を受け、作られた窓の did-finish-load で data:text/html の URL を控える(PDF を作る表示しない窓が読む HTML)。"
+    steps:
+      - "当てた色を読む。手順 SV(workDir/attrs)。手順 EX(pdf)。measure-export-status の文字を 30 秒まで待って読む。"
+      - "workDir/attrs.pdf の先頭を読み、控えた URL の base64 を HTML に戻して読む。画面を残す。"
+    expected:
+      - "measure-export-status が「書き出しました: attrs.pdf」。"
+      - "PDF の先頭が %PDF-。控えた URL は 1 つで、HTML の見出しが 名前・種類・値・点(X, Y, Z)・フォルダ・説明。ポリライン 1 の欄の先頭に background が当てた色の見本、行の末尾が「A棟 2 階」「梁の下端, &quot;要確認&quot;」。多角形(自由) 1 の欄の先頭に #f57c00 の見本、フォルダと説明は空の欄。"
     cleanup: "§2.6"

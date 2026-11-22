@@ -1,6 +1,7 @@
 // 計測の書き出しの中身(詳細設計 §13.14、様式の正は機能設計 §12.14)。CSV・DXF のバイト列と PDF の表の文字列を作る純関数。
 import { type MeasureFormat, type MeasureKind, type MeasurePoint, type Measurement, type MeasureShape, type MeasureUnits, shapeOf } from '../../shared/measure.ts';
 import { circlePoints, ringPoints } from './measure-draw.ts';
+import { MEASURE_DEFAULT_COLOR } from './measure-edit.ts';
 import { discAxes } from './measure-plane.ts';
 import { formatCoord, formatNumber, mainValue, reasonOf, toAreaUnit, toLengthUnit, type Translate } from './measure-format.ts';
 import { type MeasureValues, measureValues } from './measure-math.ts';
@@ -12,7 +13,7 @@ export const DXF_DIGITS = 6;
 /** DXF の文字の高さ(m)。 */
 export const DXF_TEXT_HEIGHT = 0.1;
 /** CSV の見出し(言語で変えない)。 */
-export const CSV_HEADER = ['name', 'kind', 'value', 'unit', 'point', 'x', 'y', 'z'] as const;
+export const CSV_HEADER = ['name', 'kind', 'value', 'unit', 'point', 'x', 'y', 'z', 'color', 'folder', 'note'] as const;
 
 /** 形の組ごとの DXF の画層の色(AutoCAD の色番号)。同じ組の種類は同じ色にする。 */
 export const DXF_LAYER_COLORS: Readonly<Record<MeasureShape, number>> = {
@@ -78,15 +79,22 @@ export function csvField(value: string, text: boolean): string {
 
 const num = (x: number, digits: number): string => formatNumber(x, digits);
 
+/** 計測の見えている色(当てていなければ既定の橙)。 */
+export const effectiveColor = (m: Measurement): string => m.color ?? MEASURE_DEFAULT_COLOR;
+
+/** CSV の色・フォルダ・説明の欄(機能設計 §12.14.2)。色は見えている色、フォルダと説明は無ければ空。 */
+export const csvAttrs = (m: Measurement): string[] => [effectiveColor(m), csvField(m.folder ?? '', true), csvField(m.note ?? '', true)];
+
 /** CSV(UTF-8 の BOM 付き・CRLF)。計測の点ごとに 1 行。主な値は単位系の単位、点の座標はサイト座標(m)のまま。 */
 export function measureCsv(list: readonly Measurement[], units: MeasureUnits = 'metric'): Uint8Array {
   const lines: string[] = [CSV_HEADER.join(',')];
   for (const m of list) {
+    const attrs = csvAttrs(m);
     const main = mainNumber(measureValues(m), units);
     const value = main === null ? '' : num(main.value, CSV_DIGITS);
     const unit = main === null ? '' : main.unit;
     m.points.forEach((p, i) => {
-      lines.push([csvField(m.name, true), m.kind, value, unit, String(i + 1), num(p[0], CSV_DIGITS), num(p[1], CSV_DIGITS), num(p[2], CSV_DIGITS)].join(','));
+      lines.push([csvField(m.name, true), m.kind, value, unit, String(i + 1), num(p[0], CSV_DIGITS), num(p[1], CSV_DIGITS), num(p[2], CSV_DIGITS), ...attrs].join(','));
     });
   }
   const body = new TextEncoder().encode(`${lines.join('\r\n')}\r\n`);
@@ -157,6 +165,49 @@ export function dxfShapes(m: Measurement, v: MeasureValues): Pair[] {
   }
 }
 
+/** AutoCAD の色番号 1〜255 の標準の RGB(10〜249 は色相 15° 刻みの 24 色 × 明度 5 段 × 彩度 2 段)。 */
+export function aciRgb(n: number): readonly [number, number, number] {
+  const fixed: Readonly<Record<number, number>> = { 1: 0xff0000, 2: 0xffff00, 3: 0x00ff00, 4: 0x00ffff, 5: 0x0000ff, 6: 0xff00ff, 7: 0xffffff, 8: 0x808080, 9: 0xc0c0c0, 250: 0x333333, 251: 0x505050, 252: 0x696969, 253: 0x828282, 254: 0xbebebe, 255: 0xffffff };
+  const f = fixed[n];
+  if (f !== undefined) return [(f >> 16) & 0xff, (f >> 8) & 0xff, f & 0xff];
+  const hue = Math.floor((n - 10) / 10) * 15;
+  const step = (n - 10) % 10;
+  const value = [255, 204, 153, 127, 76][Math.floor(step / 2)]!;
+  const sat = step % 2 === 0 ? 1 : 0.5;
+  const channel = (k: number): number => {
+    const h = (k + hue / 60) % 6;
+    const w = Math.max(0, Math.min(h, 4 - h, 1));
+    return Math.floor(value * (1 - sat * w));
+  };
+  return [channel(5), channel(3), channel(1)];
+}
+
+/** `#rrggbb` に RGB の距離が最も近い色番号(1〜255。同じ距離なら小さい番号)。 */
+export function nearestAci(hex: string): number {
+  const v = Number.parseInt(hex.slice(1), 16);
+  const r = (v >> 16) & 0xff;
+  const g = (v >> 8) & 0xff;
+  const b = v & 0xff;
+  let best = 1;
+  let bestD = Number.POSITIVE_INFINITY;
+  for (let n = 1; n <= 255; n++) {
+    const [ar, ag, ab] = aciRgb(n);
+    const d = (ar - r) ** 2 + (ag - g) ** 2 + (ab - b) ** 2;
+    if (d < bestD) {
+      best = n;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/** 色を当てた計測の図形と文字に色番号(62)を足す。当てていなければ画層の色(BYLAYER)のまま。 */
+export function dxfColored(m: Measurement, pairs: readonly Pair[]): Pair[] {
+  if (m.color === undefined) return [...pairs];
+  const aci = String(nearestAci(m.color));
+  return pairs.flatMap((p): Pair[] => (p[0] === 8 ? [p, [62, aci]] : [p]));
+}
+
 /** DXF(R12 の ASCII・CRLF)。座標はサイト座標(m)。各計測の 1 点目に名前と主な値の文字を置く。 */
 export function measureDxf(list: readonly Measurement[], label: (m: Measurement) => string): Uint8Array {
   const kinds = [...new Set(list.map((m) => m.kind))];
@@ -171,8 +222,8 @@ export function measureDxf(list: readonly Measurement[], label: (m: Measurement)
   for (const k of kinds) pairs.push([0, 'LAYER'], [2, dxfLayer(k)], [70, '0'], [62, String(DXF_LAYER_COLORS[shapeOf(k)])], [6, 'CONTINUOUS']);
   pairs.push([0, 'ENDTAB'], [0, 'ENDSEC'], [0, 'SECTION'], [2, 'ENTITIES']);
   for (const m of list) {
-    pairs.push(...dxfShapes(m, measureValues(m)));
-    pairs.push([0, 'TEXT'], [8, dxfLayer(m.kind)], ...xyz(m.points[0]!), [40, num(DXF_TEXT_HEIGHT, 3)], [1, dxfText(label(m))]);
+    const text: Pair[] = [[0, 'TEXT'], [8, dxfLayer(m.kind)], ...xyz(m.points[0]!), [40, num(DXF_TEXT_HEIGHT, 3)], [1, dxfText(label(m))]];
+    pairs.push(...dxfColored(m, [...dxfShapes(m, measureValues(m)), ...text]));
   }
   pairs.push([0, 'ENDSEC'], [0, 'EOF']);
   return new TextEncoder().encode(`${pairs.map(([c, v]) => `${String(c).padStart(3, ' ')}\r\n${v}`).join('\r\n')}\r\n`);
@@ -188,12 +239,17 @@ export function valueText(m: Measurement, d: MeasureFormat, t: Translate): strin
 /** DXF の文字: 名前と主な値。 */
 export const dxfLabel = (m: Measurement, d: MeasureFormat, t: Translate): string => `${m.name} ${valueText(m, d, t)}`;
 
-/** PDF の表の行(名前・種類・主な値・点の座標を 1 行ずつ)。値と座標は画面と同じ単位系で出す。 */
+/** PDF の表の行(名前・種類・主な値・点の座標を 1 行ずつ・フォルダ・説明)。値と座標は画面と同じ単位系で出す。 */
 export function measurePdfRows(list: readonly Measurement[], d: MeasureFormat, t: Translate): string[][] {
   return list.map((m) => [
     m.name,
     t(`measure.kind.${m.kind}`),
     valueText(m, d, t),
     m.points.map((p, i) => `${i + 1}: ${p.map((c) => formatCoord(c, d.length, d.units)).join(', ')}`).join('\n'),
+    m.folder ?? '',
+    m.note ?? '',
   ]);
 }
+
+/** PDF の表の行ごとの色の見本(見えている色)。 */
+export const measurePdfSwatches = (list: readonly Measurement[]): string[] => list.map(effectiveColor);
