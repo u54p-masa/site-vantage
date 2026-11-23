@@ -182,7 +182,7 @@ cases:
     spec_file: site-vantage/test/renderer/view/measure-units.test.ts
     implemented: true
     input: "measure-export.service.ts と app.config.ts の原文"
-    expected: "digits() が MeasureFormat を返す型で、measureCsv(list, d.units)・dxfLabel(m, d, t)・measurePdfRows(list, d, t) と副題の unit: lengthUnit(d.units) を呼び、app.config.ts が measureFormatOf(settings.settings()) を渡す"
+    expected: "digits() が MeasureFormat を返す型で、measureCsv(list, d.units, geo)・dxfLabel(m, site, t)・measurePdfRows(list, d, t) と副題の unit: lengthUnit(d.units) を呼び、app.config.ts が measureFormatOf(settings.settings(), measure.geo()) を渡す(座標系は §13.22.6)"
 
   - id: UT-9105
     type: whitebox

@@ -1118,7 +1118,7 @@ export class Viewport implements OnDestroy {
     });
     effect(() => {
       const m = this.controller()?.measure ?? null;
-      const format = measureFormatOf(this.#settings.settings());
+      const format = measureFormatOf(this.#settings.settings(), this.measure.geo());
       this.i18n.language();
       untracked(() => m?.setFormatter(createLabelFormatter(format, (key, params) => this.i18n.t(key, params))));
     });

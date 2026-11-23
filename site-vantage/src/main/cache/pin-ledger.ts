@@ -17,6 +17,8 @@ export interface SiteSnapshot {
   readonly imagesSha?: string | null;
   /** tiled_maps の本文の SHA-256(カラーの地図の一覧。残していない古い PIN は無し。詳細設計 §21.3.5)。 */
   readonly tiledMapsSha?: string | null;
+  /** サイトの地理基準の記録の SHA-256(持たないサイト・残していない古い PIN は無し。詳細設計 §13.22.2)。 */
+  readonly geoRefSha?: string | null;
   /** カラーの地図の階ごとの .nvr(2D マップの側の記録)。 */
   readonly tiledMaps?: readonly TiledMapSnapshot[];
 }
@@ -256,6 +258,7 @@ export function readPin(v: unknown): PinRecord | null {
       siteModelSha: (site['siteModelSha'] ?? null) as string | null,
       ...(isSha(site['imagesSha']) ? { imagesSha: site['imagesSha'] } : {}),
       ...(isSha(site['tiledMapsSha']) ? { tiledMapsSha: site['tiledMapsSha'] } : {}),
+      ...(isSha(site['geoRefSha']) ? { geoRefSha: site['geoRefSha'] } : {}),
       ...(Array.isArray(site['tiledMaps']) ? { tiledMaps: readTiledMaps(site['tiledMaps']) } : {}),
     },
     datasets: datasets as DatasetSnapshot[],

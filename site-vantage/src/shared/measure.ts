@@ -175,9 +175,19 @@ export type MeasureUnits = (typeof MEASURE_UNITS)[number];
 export const DEFAULT_MEASURE_UNITS: MeasureUnits = 'metric';
 export const isMeasureUnits = (v: unknown): v is MeasureUnits => typeof v === 'string' && (MEASURE_UNITS as readonly string[]).includes(v);
 
-/** 値の文字列の決め方: 桁と単位系(単位系を省けばメートル法)。 */
+/** 計測の座標系(詳細設計 §13.22.4)。site はサイト座標、geo は地理座標(WGS 84 の経度・緯度と高さ)。 */
+export const MEASURE_COORDS = ['site', 'geo'] as const;
+export type MeasureCoords = (typeof MEASURE_COORDS)[number];
+export const DEFAULT_MEASURE_COORDS: MeasureCoords = 'site';
+export const isMeasureCoords = (v: unknown): v is MeasureCoords => typeof v === 'string' && (MEASURE_COORDS as readonly string[]).includes(v);
+
+/** サイト座標を地理座標(経度°・緯度°・高さ m)へ写す。求められなければ null(詳細設計 §13.22.3)。 */
+export type ToGeo = (p: readonly [number, number, number]) => readonly [number, number, number] | null;
+
+/** 値の文字列の決め方: 桁と単位系(単位系を省けばメートル法)。geo があれば座標を地理座標で出す(詳細設計 §13.22.4)。 */
 export interface MeasureFormat extends MeasureDigits {
   readonly units?: MeasureUnits;
+  readonly geo?: ToGeo;
 }
 
 /** 計測の表示の設定(機能設計 §12.18.5)。names は名前、segments は区間の長さ、cursor はカーソルの座標、magnifier は拡大鏡、plane は補助平面。 */

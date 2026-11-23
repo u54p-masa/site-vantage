@@ -77,6 +77,7 @@ meta:
     - test-functional/measure-edit-ops.yml  # 計測の編集と表示の操作を IVION にそろえる(ギズモの移動と回転・複製・ホバーの道具と色・フォルダと説明・表示の設定・拡大鏡・補助平面)(FT-4965〜FT-4972)
     - test-functional/measure-units.yml  # 計測の単位系(ヤード・ポンド法の一覧・ラベル・桁・設定、書き出しの単位と座標、地図のラベル)(FT-4985〜FT-4987)
     - test-functional/measure-map-edit.yml  # 2D フロアマップでの計測の編集(点のドラッグと Escape・ギズモの移動と回転・ホバーの道具)(FT-5005〜FT-5007)
+    - test-functional/measure-coords.yml  # 計測の座標系(地理座標の一覧・ラベル・詳細・設定、地理基準の無いサイト、CSV の地理座標、PIN からの地理座標)(FT-5025〜FT-5028)
     - test-functional/model3d-floating.yml  # 3D モデルの操作パネルの切り離し、正常系の主なケース(FT-4600〜FT-4609)
     - test-functional/model-physics.yml  # 3D モデルの簡易物理、正常系の主なケース(FT-4700〜FT-4709)と節の見た目(FT-4885)
     - test-functional/model-physics-ops.yml  # 簡易物理と 3D モデルの操作(移動・回転・尺度・再配置・同時変形・配置・保存)の組み合わせ(FT-4730〜FT-4755)

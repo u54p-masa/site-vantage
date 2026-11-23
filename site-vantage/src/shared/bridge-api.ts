@@ -9,7 +9,8 @@ import { parsePoiFilterPatch, type PoiFilterPatch, type PoiFilterRow } from './p
 import { DEFAULT_PANO_ADJUST, PANO_ADJUST_LIMITS, parsePanoAdjustPatch, type PanoAdjustPatch, type PanoAdjustSettings } from './pano-adjust.ts';
 import { CACHE_LIMITS, type CacheDeleteRequest, type CacheDeleteResult, type CacheDownloadRequest, type CacheKind, type CacheSiteUsage, type CacheView, isCacheLimit } from './cache-api.ts';
 import type { MeasureExportBridge } from './measure-export-api.ts';
-import { DEFAULT_MEASURE_DIGITS, DEFAULT_MEASURE_DISPLAY, DEFAULT_MEASURE_UNITS, type MeasureDigits, type MeasureDisplay, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type MeasureUnits, type Measurement, isMeasureDigit, isMeasureUnits, parseMeasureDisplay } from './measure.ts';
+import type { SiteGeoRef } from './geo-ref.ts';
+import { DEFAULT_MEASURE_COORDS, DEFAULT_MEASURE_DIGITS, DEFAULT_MEASURE_DISPLAY, DEFAULT_MEASURE_UNITS, type MeasureCoords, type MeasureDigits, type MeasureDisplay, type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type MeasureUnits, type Measurement, isMeasureCoords, isMeasureDigit, isMeasureUnits, parseMeasureDisplay } from './measure.ts';
 import { type AiBridge, type AiLabelSettings, DEFAULT_AI_LABEL_SETTINGS, parseAiLabelPatch } from './ai-api.ts';
 import type { CadBridge } from './cad-api.ts';
 import { type BimBridge, type BimSettings, type BimSettingsPatch, DEFAULT_BIM_SETTINGS, parseBimSettingsPatch } from './bim-api.ts';
@@ -47,6 +48,7 @@ export const CHANNELS = {
   siteOpen: 'site:open',
   siteClose: 'site:close',
   siteModel: 'site:model',
+  siteGeoRef: 'site:geo-ref',
   datasetOpen: 'dataset:open',
   cloudReadHierarchy: 'cloud:read-hierarchy',
   cloudReadNode: 'cloud:read-node',
@@ -268,6 +270,8 @@ export interface AppSettings {
   readonly measureDigits: MeasureDigits;
   /** 計測の単位系(詳細設計 §13.19.1)。 */
   readonly measureUnits: MeasureUnits;
+  /** 計測の座標系(詳細設計 §13.22.4)。 */
+  readonly measureCoords: MeasureCoords;
   /** 計測の表示の設定(詳細設計 §13.18.5)。 */
   readonly measureDisplay: MeasureDisplay;
   /** サイトごとの POI の表示の木の入切(書いた順。詳細設計 §33.2)。これまでの showPois は除いた。 */
@@ -336,6 +340,7 @@ export interface SettingsPatch {
   /** 3 項目を全部そろえて渡す(一部だけなら拒む)。 */
   readonly measureDigits?: MeasureDigits;
   readonly measureUnits?: MeasureUnits;
+  readonly measureCoords?: MeasureCoords;
   /** 5 項目を全部そろえて渡す(一部だけなら拒む)。 */
   readonly measureDisplay?: MeasureDisplay;
   /** POI の表示の木の入切の 1 組の書き(詳細設計 §33.2)。 */
@@ -434,6 +439,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   cacheLimits: { cloud: CACHE_LIMITS.cloud.default, pano: CACHE_LIMITS.pano.default },
   measureDigits: DEFAULT_MEASURE_DIGITS,
   measureUnits: DEFAULT_MEASURE_UNITS,
+  measureCoords: DEFAULT_MEASURE_COORDS,
   measureDisplay: DEFAULT_MEASURE_DISPLAY,
   poiFilters: [],
   model3d: DEFAULT_MODEL3D_SETTINGS,
@@ -886,6 +892,8 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   datasetOpen(handle: number, datasetId: number): Promise<Result<DatasetOpened>>;
   /** 開いているサイトの階(404 は空の列)。 */
   siteModel(handle: number): Promise<Result<SiteModel>>;
+  /** 開いているサイトの地理基準(持たないサイトは null。詳細設計 §13.22.2)。 */
+  siteGeoRef(handle: number): Promise<Result<SiteGeoRef | null>>;
   cloudReadHierarchy(request: CloudReadRequest): Promise<Result<Uint8Array>>;
   /** 解凍済みのバイト列。 */
   cloudReadNode(request: CloudReadNodeRequest): Promise<Result<Uint8Array>>;
@@ -1116,7 +1124,7 @@ export function parseViewOpsPanelPatch(v: unknown): Partial<ViewOpsPanelSettings
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'cropGizmo', 'cropMode', 'cropFloor', 'cropDepth', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'measureDisplay', 'measureUnits', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel', 'panoAdjust']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'cropGizmo', 'cropMode', 'cropFloor', 'cropDepth', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'measureDisplay', 'measureUnits', 'measureCoords', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel', 'panoAdjust']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -1201,6 +1209,10 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (v['measureUnits'] !== undefined) {
     if (!isMeasureUnits(v['measureUnits'])) return null;
     out.measureUnits = v['measureUnits'];
+  }
+  if (v['measureCoords'] !== undefined) {
+    if (!isMeasureCoords(v['measureCoords'])) return null;
+    out.measureCoords = v['measureCoords'];
   }
   if (v['measureDisplay'] !== undefined) {
     const d = parseMeasureDisplay(v['measureDisplay']);

@@ -1,0 +1,77 @@
+# test-functional.yml の分割パーツ(計測の座標系。FT-5025〜FT-5034 の帯。見本は site-vantage/e2e/measure-coords.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
+# 偽 IVION の計測の棟は affine_ref_sys の一覧に地理基準(サイトの行: 30° 回し、平面直角座標系 IX の (−5000, −35000) へ移し高さ +40 → 根の行: EPSG:6677)を持ち、transform/proj4 が EPSG:6677 の定義を返す。応答の形は IVION の SDK から読んだもので、実際のインスタンスとは突き合わせていない。
+# 期待の経度・緯度は、行の係数を手で当てた投影の座標を proj4 で EPSG:4326 へ写したもの(製品の変換を通さない)。
+# 手順 MC(準備): 接続先は偽(計測の棟)。手順 L の後、F1 に手順 G、言語を日本語にし、計測の棟を開いて落ち着くのを待ち、右パネルの計測の区画を出す。点 A の画面の位置を口 measurePick で画面を走査して決め(見本 measure-units.spec.ts と同じ)、measure-kind-point を押して点 A をクリックし、Escape で道具を外す。一覧の値が点 A のサイト座標(小数 3 桁)であること。
+
+cases:
+  - id: FT-5025
+    title: 地理基準を持つサイトで座標系を地理座標にすると、一覧・ラベル・詳細が WGS 84 の経度・緯度になって設定に残り、サイト座標へ戻せる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1200、REQ-1201"
+    design_ref: "機能設計 §12.22.1、機能設計 §12.22.2、機能設計 §12.22.3"
+    spec_file: site-vantage/e2e/measure-coords.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MC。"
+    steps:
+      - "measure-coords の値と選択肢、geo の選択肢が選べるかと、偽 IVION の要求の記録を読む。"
+      - "measure-coords で地理座標を選ぶ。measure-value・measure-label・measure-detail の dt と dd、作業の置き場の settings.json の measureCoords を読む。"
+      - "measure-coords でサイト座標を選び、measure-value と settings.json を読む。"
+    expected:
+      - "値は site で、選択肢は「サイト座標」「地理座標(WGS 84)」。geo は選べる。/api/site/109/affine_ref_sys と /api/transform/proj4 が 200 で読まれている。"
+      - "一覧は「経度°, 緯度°, 高さ」(経度・緯度は小数 8 桁、高さは点 A の z + 40 の小数 3 桁)で、同じ文字のラベルが 1 つある。詳細の見出しは 経度・緯度・Z で、値は一覧の 3 つと同じ。settings.json の measureCoords は geo。"
+      - "一覧は点 A のサイト座標に戻り、settings.json の measureCoords は site。"
+    cleanup: "§2.6"
+
+  - id: FT-5026
+    title: 地理基準を持たないサイトでは地理座標の選択肢が選べず、サイト座標で出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1201"
+    design_ref: "機能設計 §12.22.1、機能設計 §12.22.3"
+    spec_file: site-vantage/e2e/measure-coords.spec.ts
+    precondition: "接続先: 偽(計測の棟)。起動の前に、偽 IVION の計測の棟の affine_ref_sys を投影の無い SITE の行だけへ差し替える。手順 MC。"
+    steps:
+      - "measure-coords の値、geo の選択肢が選べるか、欄の title、偽 IVION の要求の記録、measure-value を読む。"
+    expected:
+      - "値は site で、geo は選べない。title は「このサイトは地理基準を持たないため、サイト座標で出します」。/api/transform/proj4 は読まれていない。一覧は点 A のサイト座標。"
+    cleanup: "§2.6"
+
+  - id: FT-5027
+    title: 地理座標で CSV に書き出すと座標の欄が lon・lat・z になり、経度・緯度は小数 8 桁で書かれる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1202"
+    design_ref: "機能設計 §12.22.4、機能設計 §12.14.2"
+    spec_file: site-vantage/e2e/measure-coords.spec.ts
+    precondition: "接続先: 偽(計測の棟)。手順 MC。保存の画面は作業の置き場の coords-0 を返すように差し替える。"
+    steps:
+      - "measure-coords で地理座標を選び、一覧が地理座標になるのを待つ。"
+      - "書き出しで CSV を選び、結果の 1 行と coords-0.csv の中身を読む。"
+    expected:
+      - "一覧が「経度°, 緯度°, 高さ」になる。"
+      - "結果は「書き出しました: coords-0.csv」。見出しは name,kind,value,unit,point,lon,lat,z,color,folder,note で、ポイントの行の point・lon・lat・z は 1・経度(小数 8 桁)・緯度(小数 8 桁)・点 A の z + 40(小数 4 桁)。"
+    cleanup: "§2.6"
+
+  - id: FT-5028
+    title: PIN したサイトはキャッシュから開いても地理座標で出せ、地理基準の口へ要求を出さない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1201"
+    design_ref: "機能設計 §12.22.1、機能設計 §7.15"
+    spec_file: site-vantage/e2e/measure-coords.spec.ts
+    precondition: "接続先: 偽(計測の棟に、データセットの無いサイト「Empty 棟」を足す)。手順 MC。"
+    steps:
+      - "左ツールバーのキャッシュの節を出して cache-pin を押し、PIN の行が done になるのを待つ。"
+      - "Empty 棟を開き、偽 IVION と偽 CDN へ届かないようにして sites-reload を押す。"
+      - "要求の記録の件数を控え、計測の棟を開いて落ち着くのを待ち、計測の区画を出す。measure-coords の geo が選べるかを読み、地理座標を選んで measure-value を読む。控えた後の要求の記録を読む。"
+    expected:
+      - "PIN の行が 1 つで done。"
+      - "offline-badge が出て、サイトの一覧は計測の棟だけ。"
+      - "geo は選べ、一覧は FT-5025 と同じ地理座標の文字。控えた後の要求で偽 IVION と偽 CDN に届いたものは無い。"
+    cleanup: "§2.6"

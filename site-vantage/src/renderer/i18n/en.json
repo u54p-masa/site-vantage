@@ -588,6 +588,8 @@
     "detail": "Details — {name}",
     "value": {
       "x": "X",
+      "lon": "Longitude",
+      "lat": "Latitude",
       "y": "Y",
       "z": "Z",
       "total": "Total length",
@@ -626,7 +628,14 @@
       "azimuth": "Azimuth {value}",
       "section": "{name} width {width}",
       "horizontal": "Horizontal {value}",
-      "cursor": "X {x}  Y {y}  Z {z}"
+      "cursor": "X {x}  Y {y}  Z {z}",
+      "cursorGeo": "Lon {lon}  Lat {lat}  Z {z}"
+    },
+    "coords": {
+      "title": "Coordinates",
+      "site": "Site coordinates",
+      "geo": "Geographic (WGS 84)",
+      "unavailable": "This site has no georeference, so site coordinates are shown"
     },
     "units": {
       "title": "Units",
@@ -664,6 +673,7 @@
       "failed": "Could not export",
       "pdfTitle": "Measurements — {site}",
       "pdfSubtitle": "{date} · {count} items · coordinates are site coordinates ({unit})",
+      "pdfSubtitleGeo": "{date} · {count} items · coordinates are geographic (WGS 84 longitude and latitude, height in {unit})",
       "column": {
         "name": "Name",
         "kind": "Type",

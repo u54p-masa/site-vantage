@@ -46,7 +46,7 @@ import { applyPoiFilterPatch, readPoiFilterRows } from '../shared/poi-filter.ts'
 import { applyPanoAdjustPatch, readPanoAdjust } from '../shared/pano-adjust.ts';
 import { filterSiteRows } from '../shared/site-rows.ts';
 import { isCacheLimit } from '../shared/cache-api.ts';
-import { DEFAULT_MEASURE_DIGITS, DEFAULT_MEASURE_DISPLAY, DEFAULT_MEASURE_UNITS, MEASURE_DISPLAY_KEYS, type MeasureDigits, type MeasureDisplay, isMeasureDigit, isMeasureUnits } from '../shared/measure.ts';
+import { DEFAULT_MEASURE_COORDS, DEFAULT_MEASURE_DIGITS, DEFAULT_MEASURE_DISPLAY, DEFAULT_MEASURE_UNITS, MEASURE_DISPLAY_KEYS, type MeasureDigits, type MeasureDisplay, isMeasureCoords, isMeasureDigit, isMeasureUnits } from '../shared/measure.ts';
 import { DEFAULT_LEFT_SECTION, isLeftSection } from '../shared/left-sections.ts';
 import { DEFAULT_RIGHT_SECTION, isRightSection } from '../shared/right-sections.ts';
 import { normalizeMapRotation } from '../shared/map-rotation.ts';
@@ -228,6 +228,8 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     measureDigits: readMeasureDigits(o['measureDigits']),
     // 単位系は知らない値・無い値をメートル法に戻す(詳細設計 §13.19.1)。
     measureUnits: isMeasureUnits(o['measureUnits']) ? o['measureUnits'] : DEFAULT_MEASURE_UNITS,
+    // 座標系は知らない値・無い値をサイト座標に戻す(詳細設計 §13.22.4)。
+    measureCoords: isMeasureCoords(o['measureCoords']) ? o['measureCoords'] : DEFAULT_MEASURE_COORDS,
     measureDisplay: readMeasureDisplay(o['measureDisplay']),
     // 前の版の showPois は読み捨てる(詳細設計 §33.2)。
     poiFilters: readPoiFilterRows(o['poiFilters'], instanceIds),
@@ -378,6 +380,7 @@ export class SettingsStore {
       cacheLimits: { ...cur.cacheLimits, ...patch.cacheLimits },
       measureDigits: patch.measureDigits ?? cur.measureDigits,
       measureUnits: patch.measureUnits ?? cur.measureUnits,
+      measureCoords: patch.measureCoords ?? cur.measureCoords,
       measureDisplay: patch.measureDisplay ?? cur.measureDisplay,
       poiFilters: patch.poiFilter === undefined ? cur.poiFilters : applyPoiFilterPatch(cur.poiFilters, patch.poiFilter),
       model3d: {

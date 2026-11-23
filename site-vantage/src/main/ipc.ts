@@ -36,6 +36,7 @@ import {
 } from '../shared/bridge-api.ts';
 import { type CacheDeleteRequest, type CacheDeleteResult, type CacheDownloadRequest, type CacheKind, type CacheSiteUsage, type CacheView, isCacheKind, isPinHandle, isPinId, parseCacheDeleteRequest, parseCacheDownloadRequest } from '../shared/cache-api.ts';
 import { type MeasureList, type MeasurePutResult, type MeasureRemoveResult, type Measurement, MEASURE_LIMITS, parseMeasurement } from '../shared/measure.ts';
+import type { SiteGeoRef } from '../shared/geo-ref.ts';
 import { stat } from 'node:fs/promises';
 import type { CacheService } from './cache/cache-service.ts';
 import { POI_CHANNELS, type PoiCreate, type PoiDeleteResult, type PoiGroupTree, type PoiUpdate, type PoiWriteResult, parsePoiCreates, parsePoiIds, parsePoiUpdates } from '../shared/poi-api.ts';
@@ -105,6 +106,7 @@ export interface IpcHandlers {
   siteClose(): void;
   datasetOpen(handle: number, datasetId: number): Promise<DatasetOpened>;
   siteModel(handle: number): Promise<SiteModel>;
+  siteGeoRef(handle: number): Promise<SiteGeoRef | null>;
   cloudReadHierarchy(request: CloudReadRequest): Promise<Uint8Array>;
   cloudReadNode(request: CloudReadNodeRequest): Promise<Uint8Array>;
   cloudCancel(requestIds: readonly number[]): void;
@@ -233,6 +235,7 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
   handle(CHANNELS.siteClose, () => handlers.siteClose());
   handle(CHANNELS.datasetOpen, (h, d) => handlers.datasetOpen(intId(h), intId(d)));
   handle(CHANNELS.siteModel, (h) => handlers.siteModel(intId(h)));
+  handle(CHANNELS.siteGeoRef, (h) => handlers.siteGeoRef(intId(h)));
   handle(CHANNELS.cloudReadHierarchy, (v) => handlers.cloudReadHierarchy(read(v)));
   handle(CHANNELS.cloudReadNode, (v) => {
     const request = parseCloudReadNode(v);
@@ -934,6 +937,11 @@ export class Backend implements IpcHandlers, SiteScopes {
   /** 階の一覧(詳細設計 §12.3.1)。メインは結果を持たない。 */
   siteModel(handle: number): Promise<SiteModel> {
     return this.#current(handle, this.#open(handle).readSiteModel());
+  }
+
+  /** 地理基準(詳細設計 §13.22.2)。メインは結果をセッションに持つ。 */
+  siteGeoRef(handle: number): Promise<SiteGeoRef | null> {
+    return this.#current(handle, this.#open(handle).readGeoRef());
   }
 
   cloudReadHierarchy(request: CloudReadRequest): Promise<Uint8Array> {

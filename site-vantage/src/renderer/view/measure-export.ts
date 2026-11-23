@@ -1,9 +1,9 @@
 // 計測の書き出しの中身(詳細設計 §13.14、様式の正は機能設計 §12.14)。CSV・DXF のバイト列と PDF の表の文字列を作る純関数。
-import { type MeasureFormat, type MeasureKind, type MeasurePoint, type Measurement, type MeasureShape, type MeasureUnits, shapeOf } from '../../shared/measure.ts';
+import { type MeasureFormat, type MeasureKind, type MeasurePoint, type Measurement, type MeasureShape, type MeasureUnits, type ToGeo, shapeOf } from '../../shared/measure.ts';
 import { circlePoints, ringPoints } from './measure-draw.ts';
 import { MEASURE_DEFAULT_COLOR } from './measure-edit.ts';
 import { discAxes } from './measure-plane.ts';
-import { formatCoord, formatNumber, mainValue, reasonOf, toAreaUnit, toLengthUnit, type Translate } from './measure-format.ts';
+import { GEO_DIGITS, formatNumber, mainValue, pointText, reasonOf, toAreaUnit, toLengthUnit, type Translate } from './measure-format.ts';
 import { type MeasureValues, measureValues } from './measure-math.ts';
 
 /** CSV の数の小数の桁(長さ・面積・角度で共通。表示の桁に依らない)。 */
@@ -14,6 +14,8 @@ export const DXF_DIGITS = 6;
 export const DXF_TEXT_HEIGHT = 0.1;
 /** CSV の見出し(言語で変えない)。 */
 export const CSV_HEADER = ['name', 'kind', 'value', 'unit', 'point', 'x', 'y', 'z', 'color', 'folder', 'note'] as const;
+/** 地理座標で書くときの CSV の見出し(x・y・z の欄を lon・lat・z にする。詳細設計 §13.22.6)。 */
+export const CSV_GEO_HEADER = ['name', 'kind', 'value', 'unit', 'point', 'lon', 'lat', 'z', 'color', 'folder', 'note'] as const;
 
 /** 形の組ごとの DXF の画層の色(AutoCAD の色番号)。同じ組の種類は同じ色にする。 */
 export const DXF_LAYER_COLORS: Readonly<Record<MeasureShape, number>> = {
@@ -85,16 +87,24 @@ export const effectiveColor = (m: Measurement): string => m.color ?? MEASURE_DEF
 /** CSV の色・フォルダ・説明の欄(機能設計 §12.14.2)。色は見えている色、フォルダと説明は無ければ空。 */
 export const csvAttrs = (m: Measurement): string[] => [effectiveColor(m), csvField(m.folder ?? '', true), csvField(m.note ?? '', true)];
 
-/** CSV(UTF-8 の BOM 付き・CRLF)。計測の点ごとに 1 行。主な値は単位系の単位、点の座標はサイト座標(m)のまま。 */
-export function measureCsv(list: readonly Measurement[], units: MeasureUnits = 'metric'): Uint8Array {
-  const lines: string[] = [CSV_HEADER.join(',')];
+/**
+ * CSV(UTF-8 の BOM 付き・CRLF)。計測の点ごとに 1 行。主な値は単位系の単位、点の座標はサイト座標(m)のまま。
+ * geo を渡すと座標を地理座標(経度・緯度は小数 8 桁の度、高さは m の小数 4 桁)で書き、見出しを CSV_GEO_HEADER にする(詳細設計 §13.22.6)。
+ */
+export function measureCsv(list: readonly Measurement[], units: MeasureUnits = 'metric', geo?: ToGeo): Uint8Array {
+  const lines: string[] = [(geo === undefined ? CSV_HEADER : CSV_GEO_HEADER).join(',')];
+  const coords = (p: MeasurePoint): string[] => {
+    if (geo === undefined) return [num(p[0], CSV_DIGITS), num(p[1], CSV_DIGITS), num(p[2], CSV_DIGITS)];
+    const g = geo(p);
+    return g === null ? ['', '', ''] : [num(g[0], GEO_DIGITS), num(g[1], GEO_DIGITS), num(g[2], CSV_DIGITS)];
+  };
   for (const m of list) {
     const attrs = csvAttrs(m);
     const main = mainNumber(measureValues(m), units);
     const value = main === null ? '' : num(main.value, CSV_DIGITS);
     const unit = main === null ? '' : main.unit;
     m.points.forEach((p, i) => {
-      lines.push([csvField(m.name, true), m.kind, value, unit, String(i + 1), num(p[0], CSV_DIGITS), num(p[1], CSV_DIGITS), num(p[2], CSV_DIGITS), ...attrs].join(','));
+      lines.push([csvField(m.name, true), m.kind, value, unit, String(i + 1), ...coords(p), ...attrs].join(','));
     });
   }
   const body = new TextEncoder().encode(`${lines.join('\r\n')}\r\n`);
@@ -245,7 +255,7 @@ export function measurePdfRows(list: readonly Measurement[], d: MeasureFormat, t
     m.name,
     t(`measure.kind.${m.kind}`),
     valueText(m, d, t),
-    m.points.map((p, i) => `${i + 1}: ${p.map((c) => formatCoord(c, d.length, d.units)).join(', ')}`).join('\n'),
+    m.points.map((p, i) => `${i + 1}: ${pointText(p, d)}`).join('\n'),
     m.folder ?? '',
     m.note ?? '',
   ]);

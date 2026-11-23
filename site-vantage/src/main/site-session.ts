@@ -13,6 +13,7 @@ import { parseCloudMetadata, parseVisibilityMetadata } from './dataset-compat.ts
 import { DATA_TIMEOUT_MS, IvionError, type IvionClient, MAX_API_RESPONSE_BYTES, type SecretSink, classifyFetchError, jsonPost, readBytesLimited, readJson, readTextLimited, statusError } from './ivion-client.ts';
 import { type ReadGate, contentRangeMatches, contentRangeTotal, decompressNode, readRangeResponse, responseEtag, withRetry } from './node-fetcher.ts';
 import { parseSiteModel } from './site-model.ts';
+import { GEO_REF_VERSION, type SiteGeoRef, WGS84_CODE, geoChainOf, parseAffineRefRows, parseGeoRefBytes, parseProj4Response } from '../shared/geo-ref.ts';
 import { canMakePublic, mergePoiRow, newPoiRow, parseGroupTree, parsePoiGroups, parsePoiTypes, parsePois, resolveIconUrl, sniffImage } from './poi-source.ts';
 import { POI_LIMITS, type PoiCreate, type PoiDeleteResult, type PoiGroupTree, type PoiUpdate, type PoiWriteResult } from '../shared/poi-api.ts';
 
@@ -98,6 +99,8 @@ export interface OfflineStore {
   iconRefs(): readonly string[];
   /** 控えのアイコンの記録。控えに無い・読めなければ null。 */
   icon(ref: string): Promise<Uint8Array | null>;
+  /** サイトの地理基準の記録の本文(控えに無ければ null。口の無い読み手も持たないとみなす。詳細設計 §13.22.2)。 */
+  geoRef?(): Promise<Uint8Array | null>;
 }
 
 /** PIN の取得の受け手(DiskCache の PendingWrite の口)。 */
@@ -156,6 +159,8 @@ export interface PinSource {
   /** オフライン用の datasets の本文。 */
   datasetsBody(): Uint8Array;
   readApi(kind: ApiKind): Promise<Uint8Array>;
+  /** サイトの地理基準(持たないサイトは null。口の無い通信の口は持たないとみなす。詳細設計 §13.22.2)。 */
+  readGeoRef?(): Promise<SiteGeoRef | null>;
   /** アイコンの大きさと ETag。取りに行かない参照は理由(iconTarget の data・outside・unsafe)を返す(詳細設計 §49.9)。 */
   probeIcon(ref: string): Promise<FileProbe | IconRefSkip>;
   /** そのアイコンの解いた URL と、最後に失敗した応答の状態と見出し(取得できなかったときのログ。詳細設計 §49.10)。 */
@@ -325,6 +330,8 @@ export class SiteSession implements PinSource {
   readonly #iconLoads = new Map<number, Promise<PoiIcon>>();
   /** 直前の pois:list の取得したままの行(ID → 行。POIツールの更新の土台。詳細設計 §26.8)。 */
   #poiRows = new Map<number, Readonly<Record<string, unknown>>>();
+  /** 地理基準の読み(セッションで 1 回。失敗したら次の呼び出しで読み直す)。 */
+  #geoRef: Promise<SiteGeoRef | null> | null = null;
 
   constructor(deps: SiteSessionDeps) {
     this.#deps = deps;
@@ -1168,6 +1175,62 @@ export class SiteSession implements PinSource {
     const head = `${this.#deps.siteId}/${dataset.prefix.replace(/^\/+|\/+$/g, '')}/`;
     const path = raw.startsWith(head) ? raw.slice(head.length) : raw;
     return isSafePath(path) ? path : null;
+  }
+
+  /**
+   * サイトの地理基準(詳細設計 §13.22.2)。オフラインは PIN の記録、接続中は affine_ref_sys の一覧と根の投影の proj4 の定義を読んで組む。
+   * 一覧か定義が 403・404、行から連なりが組めない(SITE の行が無い・根に投影が無い)ときは null。通信の失敗は投げる。結果はセッションの間持つ。
+   */
+  readGeoRef(): Promise<SiteGeoRef | null> {
+    this.#checkOpen();
+    if (this.#offline !== null) {
+      const store = this.#offline;
+      return (async () => {
+        const body = (await store.geoRef?.()) ?? null;
+        this.#checkOpen();
+        return body === null ? null : parseGeoRefBytes(body);
+      })();
+    }
+    const work = (this.#geoRef ??= this.#fetchGeoRef());
+    work.catch(() => {
+      if (this.#geoRef === work) this.#geoRef = null;
+    });
+    return work;
+  }
+
+  async #getJson(path: string): Promise<unknown> {
+    const signal = this.#abort.signal;
+    try {
+      const response = await this.#deps.client.authorizedFetch(path, { signal });
+      if (response.status === 403 || response.status === 404) {
+        await response.body?.cancel().catch(() => undefined);
+        return undefined;
+      }
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        throw statusError(response.status);
+      }
+      const text = await readTextLimited(response, MAX_API_RESPONSE_BYTES, 'response');
+      this.#checkOpen();
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        return undefined;
+      }
+    } catch (error) {
+      throw classifyFetchError(error, signal);
+    }
+  }
+
+  async #fetchGeoRef(): Promise<SiteGeoRef | null> {
+    const rows = parseAffineRefRows(await this.#getJson(`/api/site/${this.#deps.siteId}/affine_ref_sys`));
+    const plan = rows === null ? null : geoChainOf(rows);
+    if (plan === null) return null;
+    if (plan.root.kind === 'wkt') return { version: GEO_REF_VERSION, chain: plan.chain, crs: { code: null, definition: plan.root.wkt, nadgrid: null } };
+    if (plan.root.code === WGS84_CODE) return { version: GEO_REF_VERSION, chain: plan.chain, crs: { code: WGS84_CODE, definition: '+proj=longlat +datum=WGS84 +no_defs', nadgrid: null } };
+    const def = parseProj4Response(await this.#getJson(`/api/transform/proj4?srid=${plan.root.srid}`));
+    if (def === null) return null;
+    return { version: GEO_REF_VERSION, chain: plan.chain, crs: { code: plan.root.code, definition: def.proj4text, nadgrid: def.nadgrid } };
   }
 
   /** サイトの下の API の本文(64 MiB まで)。 */

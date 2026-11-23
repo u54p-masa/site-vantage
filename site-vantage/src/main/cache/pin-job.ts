@@ -418,6 +418,13 @@ async function collect(ctx: PinJobContext, traces: SkipTrace[]): Promise<Current
       itemCount++;
     }
   }
+  // サイトの地理基準(詳細設計 §13.22.2): 持たないサイト(null)・拒否・欠け・形の違いは残さずに続ける。差分の確認には比べない。
+  const geoRef = source.readGeoRef === undefined ? null : await source.readGeoRef().catch((error: unknown) => {
+    if (SKIPPABLE.includes(jobErrorKind(error)) && !signal.aborted) return null;
+    throw error;
+  });
+  const geoRecord = geoRef === null ? null : unchecked('geo_ref', new TextEncoder().encode(JSON.stringify(geoRef)));
+  if (geoRecord !== null) siteKeys.push(geoRecord.key.text);
   const siteSnapshot: SiteSnapshot = {
     name: pin.site.name,
     siteSha: site.sha,
@@ -425,6 +432,7 @@ async function collect(ctx: PinJobContext, traces: SkipTrace[]): Promise<Current
     siteModelSha: model?.sha ?? null,
     ...(imagesRecord === null ? {} : { imagesSha: imagesRecord.sha }),
     ...(tiledRecord === null ? {} : { tiledMapsSha: tiledRecord.sha, tiledMaps }),
+    ...(geoRecord === null ? {} : { geoRefSha: geoRecord.sha }),
   };
   const siteItem = { complete: false };
   tracked.push({ item: siteItem, keys: siteKeys });

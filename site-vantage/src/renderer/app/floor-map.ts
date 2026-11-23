@@ -886,7 +886,7 @@ export class FloorMap implements OnDestroy {
     const list = mapMeasures(withPreview(this.#measure.measurements(), this.#measure.preview()), this.map.floors(), this.map.shownFloor());
     const hover = placeable ? this.#measureHover() : null;
     const candidate = hover === null ? null : this.#measurePointAt(hover[0], hover[1]);
-    const labels = createLabelFormatter(measureFormatOf(this.#settings.settings()), (key, params) => this.i18n.t(key, params));
+    const labels = createLabelFormatter(measureFormatOf(this.#settings.settings(), this.#measure.geo()), (key, params) => this.i18n.t(key, params));
     const items = drawList({ measurements: list, selectedId: this.#measure.selectedId(), placing, candidate, camera: mapMeasureCamera(toScreen, w, h), labels });
     const rects = drawMapMeasure(ctx, items);
     this.#measureLabels = rects;

@@ -1,12 +1,12 @@
 // 右パネルの「計測」の節(機能設計 §12.4)。種類のボタン・案内・一覧・詳細・桁・単位系。
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal } from '@angular/core';
-import { IVION_MEASURE_KINDS, MEASURE_DIGITS_LIMITS, MEASURE_DISPLAY_KEYS, MEASURE_KINDS, MEASURE_LIMITS, MEASURE_UNITS, type MeasureDigits, type MeasureDisplay, type MeasureFormat, type MeasureKind, type MeasureUnits, type Measurement, isMeasureUnits } from '../../shared/measure.ts';
+import { IVION_MEASURE_KINDS, MEASURE_COORDS, MEASURE_DIGITS_LIMITS, MEASURE_DISPLAY_KEYS, MEASURE_KINDS, MEASURE_LIMITS, MEASURE_UNITS, type MeasureDigits, type MeasureDisplay, type MeasureFormat, type MeasureCoords, type MeasureKind, type MeasureUnits, type Measurement, isMeasureCoords, isMeasureUnits } from '../../shared/measure.ts';
 import { MEASURE_EXPORT_FORMATS, type MeasureExportFormat } from '../../shared/measure-export-api.ts';
 import { MeasureExportService } from '../services/measure-export.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MeasureService } from '../services/measure.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
-import { areaUnit, formatAngle, formatArea, formatCoord, formatLength, formatNumber, formatSignedLength, lengthUnit, mainValue, measureFormatOf, reasonOf } from '../view/measure-format.ts';
+import { areaUnit, coordParts, formatAngle, formatArea, formatLength, formatNumber, formatSignedLength, lengthUnit, mainValue, measureFormatOf, pointText, reasonOf } from '../view/measure-format.ts';
 import { groupByFolder } from '../view/measure-edit.ts';
 import { measureValues } from '../view/measure-math.ts';
 import { KIND_SHORTCUTS } from '../view/measure-tool.ts';
@@ -200,6 +200,14 @@ interface DetailRow {
             }
           </select>
         </div>
+        <div class="units">
+          <span class="digits-name">{{ i18n.t('measure.coords.title') }}</span>
+          <select data-testid="measure-coords" (change)="onCoords($event)" [attr.title]="measure.geo() === null ? i18n.t('measure.coords.unavailable') : null">
+            @for (c of coordOptions; track c) {
+              <option [value]="c" [selected]="c === coords()" [disabled]="c === 'geo' && measure.geo() === null">{{ i18n.t('measure.coords.' + c) }}</option>
+            }
+          </select>
+        </div>
         <div class="display" data-testid="measure-display">
           <span class="digits-name">{{ i18n.t('measure.display.title') }}</span>
           @for (k of displayKeys; track k) {
@@ -268,7 +276,10 @@ export class MeasurePanel {
   protected readonly editing = signal<string | null>(null);
   protected readonly digits = computed(() => this.#settings.settings().measureDigits);
   /** 桁と単位系(詳細設計 §13.19.4)。 */
-  protected readonly format = computed(() => measureFormatOf(this.#settings.settings()));
+  protected readonly format = computed(() => measureFormatOf(this.#settings.settings(), this.measure.geo()));
+  /** 今出している座標系(地理基準の無いサイトは設定によらず site。機能設計 §12.22.2)。 */
+  protected readonly coords = computed<MeasureCoords>(() => (this.format().geo === undefined ? 'site' : 'geo'));
+  protected readonly coordOptions = MEASURE_COORDS;
   protected readonly unitOptions = MEASURE_UNITS;
   protected readonly digitOptions = {
     length: range(MEASURE_DIGITS_LIMITS.length),
@@ -344,6 +355,11 @@ export class MeasurePanel {
     this.editing.set(null);
   }
 
+  protected onCoords(e: Event): void {
+    const value = (e.target as HTMLSelectElement).value;
+    if (isMeasureCoords(value)) void this.#settings.patch({ measureCoords: value });
+  }
+
   protected onUnits(e: Event): void {
     const value = (e.target as HTMLSelectElement).value;
     if (isMeasureUnits(value)) void this.#settings.patch({ measureUnits: value });
@@ -401,11 +417,14 @@ export function detailRows(m: Measurement, d: MeasureFormat, t: (key: string, pa
   const reason = reasonOf(v);
   if (reason !== null) rows.push({ label: '', value: t(`measure.reason.${reason}`) });
   switch (v.kind) {
-    case 'point':
-      add('x', formatCoord(v.x, d.length, u));
-      add('y', formatCoord(v.y, d.length, u));
-      add('z', formatCoord(v.z, d.length, u));
+    case 'point': {
+      // 地理座標は経度・緯度・高さ、サイト座標は X・Y・Z(機能設計 §12.22.2)。
+      const [a, b, c] = coordParts([v.x, v.y, v.z], d);
+      add(d.geo === undefined ? 'x' : 'lon', a);
+      add(d.geo === undefined ? 'y' : 'lat', b);
+      add('z', c);
       return rows;
+    }
     case 'distance':
       if (v.segments.length <= 1) {
         // 2 点の距離: 長さ・水平距離・高さの差。
@@ -444,7 +463,7 @@ export function detailRows(m: Measurement, d: MeasureFormat, t: (key: string, pa
         add('diameter', len(v.radius * 2));
         if (v.area !== null) add('area', formatArea(v.area, d.area, u));
         if (v.circumference !== null) add('circumference', len(v.circumference));
-        add('center', v.center.map((c) => formatCoord(c, d.length, u)).join(', '));
+        add('center', pointText(v.center, d));
       }
       break;
     case 'azimuth':
@@ -456,6 +475,6 @@ export function detailRows(m: Measurement, d: MeasureFormat, t: (key: string, pa
       add('width', len(v.width));
       break;
   }
-  m.points.forEach((p, i) => add('pointN', p.map((c) => formatCoord(c, d.length, u)).join(', '), { n: i + 1 }));
+  m.points.forEach((p, i) => add('pointN', pointText(p, d), { n: i + 1 }));
   return rows;
 }

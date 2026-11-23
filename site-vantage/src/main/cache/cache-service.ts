@@ -613,6 +613,10 @@ export class CacheService {
         if (body === null) throw invalid();
         return body;
       },
+      geoRef: async () => {
+        const sha = pin.site.geoRefSha ?? null;
+        return sha === null ? null : read(null, 'geo_ref', sha);
+      },
       iconRefs: () => (pin.pois?.icons ?? []).map((i) => i.ref),
       icon: async (ref) => {
         const icon = pin.pois?.icons.find((i) => i.ref === ref);

@@ -42,7 +42,23 @@ export interface SiteDef {
   readonly panoramas?: readonly PanoDef[];
   /** カラーの地図(IVION の tiled_maps の行と、bundle の接頭辞の下の maps-<k>.nvr。機能設計 §20.5.5。無ければ tiled_maps は空の配列)。 */
   readonly tiledMaps?: readonly TiledMapDef[];
+  /** affine_ref_sys の一覧の行(地理基準。無ければ投影の無い SITE の行だけを返す。応答の形は IVION の SDK から読んだもの。詳細設計 §13.22.2)。 */
+  readonly geoRef?: readonly Record<string, unknown>[];
 }
+
+/** transform/proj4 が返す定義(srid → proj4text)。JGD2011 の平面直角座標系 IX(EPSG:6677)。 */
+export const PROJ4_DEFS: Readonly<Record<number, string>> = {
+  6677: '+proj=tmerc +lat_0=36 +lon_0=139.833333333333 +k=0.9999 +x_0=0 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs',
+};
+
+/**
+ * 計測の棟の地理基準: サイトの行(30° 回し、平面直角座標系 IX の (−5000, −35000) へ移し、高さを 40 m 上げる)と、EPSG:6677 を持つ根の行。
+ * サイト座標 (x, y, z) は投影の座標 (cos30·x − sin30·y − 5000, sin30·x + cos30·y − 35000, z + 40) になる。
+ */
+export const MEASURE_GEO_ROWS: readonly Record<string, unknown>[] = [
+  { id: 10901, name: 'Measure 棟', parent_id: 10902, type: 'SITE', spatial_reference: null, spatial_reference_string: null, rx: Math.cos(Math.PI / 6), ry: Math.sin(Math.PI / 6), tx: -5000, ty: -35000, tz: 40 },
+  { id: 10902, name: 'JGD2011 / Japan Plane Rectangular CS IX', parent_id: null, type: 'OTHER', spatial_reference: 'EPSG:6677', spatial_reference_string: 'PROJCS["JGD2011 / Japan Plane Rectangular CS IX"]', rx: 1, ry: 0, tx: 0, ty: 0, tz: 0 },
+];
 
 /** カラーの地図 1 階(本物の kke の行と同じ項目を返す)。 */
 export interface TiledMapDef {
@@ -213,6 +229,7 @@ export function measureCatalog(): Catalog {
     {
       id: 109,
       name: 'Measure 棟',
+      geoRef: MEASURE_GEO_ROWS,
       datasets: [
         {
           key: 'M1',

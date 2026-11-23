@@ -32,6 +32,7 @@
     "@jsverse/transloco": "8.4.0",
     "fflate": "0.8.3",
     "occt-import-js": "file:../ng-apps/occt-import-js-0.0.23-4gb.3.tgz",
+    "proj4": "2.22.0",
     "rxjs": "7.8.2",
     "three": "0.187.0",
     "three-mesh-bvh": "0.9.18",

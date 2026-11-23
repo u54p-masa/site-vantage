@@ -25,6 +25,7 @@ import { InstanceService } from './services/instance.service.ts';
 import { MeasureService } from './services/measure.service.ts';
 import { MeasureExportService } from './services/measure-export.service.ts';
 import { measureFormatOf } from './view/measure-format.ts';
+import { createGeoConverter } from './view/geo-convert.ts';
 import { LibraryCatalogService } from './services/library-catalog.service.ts';
 import { ModelLoadService } from './services/model-load.service.ts';
 import { Model3dBusyService } from './services/model3d-busy.service.ts';
@@ -364,7 +365,19 @@ export const appConfig: ApplicationConfig = {
       provide: MeasureService,
       useFactory: () => {
         const i18n = inject(I18nService);
-        const measure = new MeasureService({ bridge: inject(BridgeService).api, notices: inject(NoticeService), kindName: (kind) => i18n.t(`measure.kind.${kind}`) });
+        const bridge = inject(BridgeService).api;
+        const measure = new MeasureService({
+          bridge,
+          notices: inject(NoticeService),
+          kindName: (kind) => i18n.t(`measure.kind.${kind}`),
+          // サイトの地理基準(詳細設計 §13.22.5)。持たない・読めない・proj4 が定義を読めなければ null。
+          geoRef: async (handle) => {
+            const r = await bridge.siteGeoRef(handle);
+            if (!r.ok || r.value === null) return null;
+            const c = createGeoConverter(r.value);
+            return c === null ? null : (p) => c.toGeo(p);
+          },
+        });
         inject(SiteService).setHandleListener((handle) => void measure.siteChanged(handle));
         return measure;
       },
@@ -380,7 +393,7 @@ export const appConfig: ApplicationConfig = {
         const exporter = new MeasureExportService({
           bridge: inject(BridgeService).api,
           measurements: () => measure.measurements(),
-          digits: () => measureFormatOf(settings.settings()),
+          digits: () => measureFormatOf(settings.settings(), measure.geo()),
           t: (key, params) => i18n.t(key, params),
           lang: () => i18n.language(),
           siteName: () => site.selectedSite()?.name ?? '',

@@ -2163,7 +2163,7 @@ results:
   UT-9101: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
   UT-9102: {status: pass, date: '2026-11-22', note: "vitest(settings-store.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
   UT-9103: {status: pass, date: '2026-11-22', note: "vitest(settings.service.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
-  UT-9104: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
+  UT-9104: {status: pass, date: '2026-11-23', note: "vitest(measure-units.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。原文の照合を座標系の引数へ改めた)"}
   UT-9105: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
   UT-9106: {status: pass, date: '2026-11-22', note: "vitest(measure-units.test.ts)で該当 it pass(20261115-site-vantage-measure-units の回)"}
   UT-9151: {status: pass, date: '2026-11-23', note: "vitest(map-measure-edit.test.ts)で該当 describe の it がすべて pass(20261122-site-vantage-measure-map-edit の回。地図のギズモを取り込んで共有の部品へまとめた後)"}
@@ -2198,3 +2198,23 @@ results:
   UT-9191: {status: pass, date: '2026-11-22', note: "vitest(map-model3d.test.ts)で該当 it 2 件 pass(20261122-site-vantage-map-gizmo の回)"}
   UT-9192: {status: pass, date: '2026-11-22', note: "vitest(map-model3d.test.ts)で該当 it 3 件 pass(20261122-site-vantage-map-gizmo の回)"}
   UT-9193: {status: pass, date: '2026-11-22', note: "vitest(map-gizmo-sources.test.ts)で該当 it 4 件 pass(20261122-site-vantage-map-gizmo の回)"}
+  UT-9211: {status: pass, date: '2026-11-23', note: "vitest(geo-ref.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9212: {status: pass, date: '2026-11-23', note: "vitest(geo-ref.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9213: {status: pass, date: '2026-11-23', note: "vitest(geo-ref.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9214: {status: pass, date: '2026-11-23', note: "vitest(geo-ref.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9215: {status: pass, date: '2026-11-23', note: "vitest(geo-ref.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9216: {status: pass, date: '2026-11-23', note: "vitest(geo-ref.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9217: {status: pass, date: '2026-11-23', note: "vitest(geo-convert.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9218: {status: pass, date: '2026-11-23', note: "vitest(geo-convert.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9219: {status: pass, date: '2026-11-23', note: "vitest(site-session-geo.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9220: {status: pass, date: '2026-11-23', note: "vitest(site-session-geo.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9221: {status: pass, date: '2026-11-23', note: "vitest(site-session-geo.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9222: {status: pass, date: '2026-11-23', note: "vitest(pin-geo.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9223: {status: pass, date: '2026-11-23', note: "vitest(pin-geo.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9224: {status: pass, date: '2026-11-23', note: "vitest(settings-store.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9225: {status: pass, date: '2026-11-23', note: "vitest(measure-coords.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9226: {status: pass, date: '2026-11-23', note: "vitest(measure-coords.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9227: {status: pass, date: '2026-11-23', note: "vitest(measure-coords.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9228: {status: pass, date: '2026-11-23', note: "vitest(measure-coords.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9229: {status: pass, date: '2026-11-23', note: "vitest(measure-coords.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}
+  UT-9230: {status: pass, date: '2026-11-23', note: "vitest(measure-coords.test.ts)で該当 it pass(20261122-site-vantage-measure-coord-system の回。全件 8,148 件中 fail は既知の UT-2394・UT-2784 だけ)"}

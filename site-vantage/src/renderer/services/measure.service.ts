@@ -2,7 +2,7 @@
 // 書きは写しへすぐ当ててから measure:put を出す。同じ id の書きが出ている間は最新の 1 件だけを控え、応答の後に出す(古い書きが新しい書きを追い越さない)。
 import { computed, signal } from '@angular/core';
 import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
-import { MEASURE_LIMITS, type MeasureKind, type MeasurePoint, type Measurement, nameLength } from '../../shared/measure.ts';
+import { MEASURE_LIMITS, type MeasureKind, type MeasurePoint, type Measurement, type ToGeo, nameLength } from '../../shared/measure.ts';
 import { duplicateMeasurement, nextColor, normalizeFolder, normalizeNote, withinLimits } from '../view/measure-edit.ts';
 import type { SectionState } from '../view/measure-controller.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
@@ -20,6 +20,8 @@ export interface MeasureServiceDeps {
   newId?(): string;
   /** 今の時刻(UNIX ミリ秒。省けば Date.now)。 */
   now?(): number;
+  /** 開いたサイトの地理座標への変換を読む(持たない・読めなければ null。省けば読まない。詳細設計 §13.22.5)。 */
+  geoRef?(handle: number): Promise<ToGeo | null>;
   /** [0, 1) の乱数(色のスポイト。省けば Math.random)。 */
   random?(): number;
 }
@@ -81,6 +83,8 @@ export class MeasureService {
   readonly loaded = signal(false);
   /** Ctrl+C で写した計測(このウィンドウの中だけ。サイトを替えても残す。機能設計 §12.18.2)。 */
   readonly clipboard = signal<Measurement | null>(null);
+  /** 今のサイトの地理座標への変換(地理基準を持たない・読み終えていなければ null。詳細設計 §13.22.5)。 */
+  readonly geo = signal<ToGeo | null>(null);
 
   constructor(deps: MeasureServiceDeps) {
     this.#deps = deps;
@@ -100,14 +104,29 @@ export class MeasureService {
     this.preview.set(null);
     this.closeSection();
     this.loaded.set(false);
+    this.geo.set(null);
     this.open.set(handle !== null);
     if (handle === null) return;
+    void this.#loadGeo(handle);
     const result = await this.#deps.bridge.measureList(handle);
     // handle の違う応答は捨てる。
     if (handle !== this.#handle || !result.ok) return;
     this.measurements.set(result.value.measurements);
     this.loaded.set(true);
     if (result.value.loadFailed) this.#deps.notices.report(NOTICE_MEASURE_LOAD, 'measureLoadFailed');
+  }
+
+  /** 地理座標への変換を読む。handle が変わっていれば捨てる。失敗は持たないとみなす(知らせない)。 */
+  async #loadGeo(handle: number): Promise<void> {
+    const load = this.#deps.geoRef;
+    if (load === undefined) return;
+    let geo: ToGeo | null;
+    try {
+      geo = await load(handle);
+    } catch {
+      geo = null;
+    }
+    if (handle === this.#handle) this.geo.set(geo);
   }
 
   /** 新しい計測の既定の名前(種類ごとに今ある番号の最大 + 1。削除しても詰めない)。 */

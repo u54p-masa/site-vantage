@@ -588,6 +588,8 @@
     "detail": "詳細 — {name}",
     "value": {
       "x": "X",
+      "lon": "経度",
+      "lat": "緯度",
       "y": "Y",
       "z": "Z",
       "total": "合計の長さ",
@@ -626,7 +628,14 @@
       "azimuth": "方位 {value}",
       "section": "{name} 幅 {width}",
       "horizontal": "水平 {value}",
-      "cursor": "X {x}  Y {y}  Z {z}"
+      "cursor": "X {x}  Y {y}  Z {z}",
+      "cursorGeo": "経度 {lon}  緯度 {lat}  Z {z}"
+    },
+    "coords": {
+      "title": "座標系",
+      "site": "サイト座標",
+      "geo": "地理座標(WGS 84)",
+      "unavailable": "このサイトは地理基準を持たないため、サイト座標で出します"
     },
     "units": {
       "title": "単位系",
@@ -664,6 +673,7 @@
       "failed": "書き出せませんでした",
       "pdfTitle": "計測 — {site}",
       "pdfSubtitle": "{date}・{count} 件・座標はサイト座標({unit})",
+      "pdfSubtitleGeo": "{date}・{count} 件・座標は地理座標(WGS 84 の経度・緯度、高さは {unit})",
       "column": {
         "name": "名前",
         "kind": "種類",

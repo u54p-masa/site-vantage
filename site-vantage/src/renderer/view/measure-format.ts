@@ -1,5 +1,5 @@
 // 計測の値の文字列(詳細設計 §13.8・§13.19.2)。単位系で換えた値の toFixed(桁) に空白と単位(m・m²・ft・ft²)を付け、° は空白を置かない。桁区切りは付けず、−0 は 0 と書く。
-import type { MeasureDigits, MeasureFormat, Measurement, MeasureUnits } from '../../shared/measure.ts';
+import type { MeasureCoords, MeasureDigits, MeasureFormat, Measurement, MeasurePoint, MeasureUnits, ToGeo } from '../../shared/measure.ts';
 import type { LabelFormatter } from './measure-draw.ts';
 import type { MeasureReason, MeasureValues } from './measure-math.ts';
 
@@ -34,15 +34,40 @@ export const formatAngle = (value: number, digits: number): string => `${formatN
 /** 座標の 1 成分(単位を付けない。単位系の長さの単位の数)。 */
 export const formatCoord = (value: number, digits: number, units: MeasureUnits = 'metric'): string => formatNumber(toLengthUnit(value, units), digits);
 
-/** 設定から値の文字列の決め方を組む。 */
-export const measureFormatOf = (s: { readonly measureDigits: MeasureDigits; readonly measureUnits: MeasureUnits }): MeasureFormat => ({ ...s.measureDigits, units: s.measureUnits });
+/** 経度・緯度の小数の桁(詳細設計 §13.22.4。IVION の地理座標の表示の最大の桁)。 */
+export const GEO_DIGITS = 8;
+/** 経度・緯度の 1 成分(小数 8 桁と °)。 */
+export const formatDegree = (value: number): string => `${formatNumber(value, GEO_DIGITS)}°`;
+/** 地理座標を求められない点の文字。 */
+export const GEO_MISSING = '—';
+
+/**
+ * 設定から値の文字列の決め方を組む。座標系が geo で、サイトの地理座標への変換(toGeo)があるときだけ geo を持たせる
+ * (地理基準の無いサイトはサイト座標で出す。詳細設計 §13.22.4)。
+ */
+export const measureFormatOf = (s: { readonly measureDigits: MeasureDigits; readonly measureUnits: MeasureUnits; readonly measureCoords?: MeasureCoords }, toGeo: ToGeo | null = null): MeasureFormat => ({
+  ...s.measureDigits,
+  units: s.measureUnits,
+  ...(s.measureCoords === 'geo' && toGeo !== null ? { geo: toGeo } : {}),
+});
+
+/** 点の座標の成分の文字列(サイト座標は単位系の数を 3 つ、地理座標は経度°・緯度°・高さ)。地理座標を求められなければ 3 つとも GEO_MISSING。 */
+export function coordParts(p: MeasurePoint, d: MeasureFormat): [string, string, string] {
+  const u = d.units;
+  if (d.geo === undefined) return [formatCoord(p[0], d.length, u), formatCoord(p[1], d.length, u), formatCoord(p[2], d.length, u)];
+  const g = d.geo(p);
+  return g === null ? [GEO_MISSING, GEO_MISSING, GEO_MISSING] : [formatDegree(g[0]), formatDegree(g[1]), formatCoord(g[2], d.length, u)];
+}
+
+/** 点の座標の 1 行の文字列(成分を「, 」でつなぐ)。 */
+export const pointText = (p: MeasurePoint, d: MeasureFormat): string => coordParts(p, d).join(', ');
 
 /** 主な値の文字列(一覧の行とラベル。機能設計 §12.5)。求められなければ null(呼び手が理由を出す)。 */
 export function mainValue(v: MeasureValues, d: MeasureFormat): string | null {
   const u = d.units;
   switch (v.kind) {
     case 'point':
-      return [v.x, v.y, v.z].map((c) => formatCoord(c, d.length, u)).join(', ');
+      return pointText([v.x, v.y, v.z], d);
     case 'distance':
       return formatLength(v.total, d.length, u);
     case 'orthogonal':
@@ -92,6 +117,9 @@ export function createLabelFormatter(d: MeasureFormat, t: Translate): LabelForma
     segment: (length) => formatLength(length, d.length, u),
     leg: (leg, length) => t(`measure.label.${leg}`, { value: formatLength(length, d.length, u) }),
     total: (length) => t('measure.label.total', { value: formatLength(length, d.length, u) }),
-    cursor: (p) => t('measure.label.cursor', { x: formatCoord(p[0], d.length, u), y: formatCoord(p[1], d.length, u), z: formatCoord(p[2], d.length, u) }),
+    cursor: (p) => {
+      const [a, b, c] = coordParts([p[0], p[1], p[2]], d);
+      return d.geo === undefined ? t('measure.label.cursor', { x: a, y: b, z: c }) : t('measure.label.cursorGeo', { lon: a, lat: b, z: c });
+    },
   };
 }

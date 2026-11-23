@@ -9,7 +9,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { PanoPose } from './ai-pano.ts';
-import { type Catalog, type DatasetDef, type SiteDef, type TiledMapDef, functionalCatalog, measureCatalog, systemCatalog, translate, volumeCatalog } from './catalog.ts';
+import { type Catalog, type DatasetDef, PROJ4_DEFS, type SiteDef, type TiledMapDef, functionalCatalog, measureCatalog, systemCatalog, translate, volumeCatalog } from './catalog.ts';
 import type { ByteSource, CloudFile, Layer } from './cloud.ts';
 import { POI_ICONS, POI_MARK_PLACEHOLDER, solidPng } from './poi.ts';
 import { seededRandom, wrongLengthBrotli } from './potree-encode.ts';
@@ -163,6 +163,8 @@ interface InstanceState {
   readonly gridmapOverride: Map<string, string | null>;
   readonly gridmapGeneration: Map<string, number>;
   readonly siteModelOverride: Map<number, unknown>;
+  /** サイトごとの affine_ref_sys の一覧の差し替え(setGeoRef)。 */
+  readonly geoRefOverride: Map<number, unknown>;
   readonly poiOverride: Map<number, PoiBodies>;
   /** アイコンのパスごとの世代(replaceIcon で進む)と、消したパス。 */
   readonly iconGeneration: Map<string, number>;
@@ -311,6 +313,7 @@ export class FakeIvion {
         gridmapOverride: new Map(),
         gridmapGeneration: new Map(),
         siteModelOverride: new Map(),
+        geoRefOverride: new Map(),
         poiOverride: new Map(),
         iconGeneration: new Map(),
         removedIcons: new Set(),
@@ -510,6 +513,13 @@ export class FakeIvion {
     const generation = state.gridmapGeneration.get(key) ?? 0;
     const bytes = dataset.gridmapImage?.png ?? pngBytes(`gridmap:${key}:${generation}`);
     return { filename, file, size: bytes.byteLength, etag: this.#etag(state, key, file, bytes.byteLength, generation), bytes };
+  }
+
+  /** affine_ref_sys の一覧の本文を置き換える(地理基準を持たないサイトの再現など)。null でカタログの値へ戻す。 */
+  setGeoRef(siteId: number, rows: unknown, instance: InstanceName = 'iv'): void {
+    const state = this.#state(instance);
+    if (rows === null) state.geoRefOverride.delete(siteId);
+    else state.geoRefOverride.set(siteId, rows);
   }
 
   /** site_model の本文を置き換える。null で既定へ戻す。 */
@@ -924,7 +934,7 @@ export class FakeIvion {
       const dataset = site?.datasets.find((d) => prefixOf(d) === data[2]);
       return { ...(site === undefined ? {} : { site }), ...(dataset === undefined ? {} : { dataset }), layer: data[3] === 'cloud' ? 'cloud' : 'visibility', file: data[4]! };
     }
-    const api = /^\/api\/site\/(\d+)\/(datasets|images|tiled_maps|site_model|pois|poi_types|poi_type_groups|storage\/download\/prefix\/signed\/url|affine_ref_sys\/(.+))$/.exec(subPath);
+    const api = /^\/api\/site\/(\d+)\/(datasets|images|tiled_maps|site_model|pois|poi_types|poi_type_groups|storage\/download\/prefix\/signed\/url|affine_ref_sys(?:\/(.+))?)$/.exec(subPath);
     if (api === null) return {};
     const site = state.sites.find((s) => s.id === Number(api[1]));
     if (site === undefined) return {};
@@ -1150,8 +1160,23 @@ export class FakeIvion {
       this.#json(res, record, 200, sites, action);
       return;
     }
+    // 根の投影の proj4 の定義(IVION の ReferenceSystemRepository.getProj4Definition の口。応答の形は SDK から読んだもの。詳細設計 §13.22.2)。
+    if (subPath === '/api/transform/proj4') {
+      const srid = Number(new URL(record.url, 'http://x').searchParams.get('srid'));
+      const def = PROJ4_DEFS[srid];
+      if (def === undefined) this.#send(res, record, 404, 'application/json', '{"error":"unknown srid"}');
+      else this.#json(res, record, 200, { srid, proj4text: def }, action);
+      return;
+    }
     if (route.site === undefined) {
       this.#send(res, record, 404, 'application/json', '{"error":"unknown site"}');
+      return;
+    }
+    // サイトの参照系の一覧(IVION の AffineRefSysRepository の口。応答の形は SDK から読んだもの。地理基準を持たないサイトは投影の無い SITE の行だけ)。
+    if (subPath.endsWith('/affine_ref_sys')) {
+      const site = route.site;
+      const rows = state.geoRefOverride.has(site.id) ? state.geoRefOverride.get(site.id) : (site.geoRef ?? [{ id: site.id * 100, name: site.name, type: 'SITE', parent_id: null, rx: 1, ry: 0, tx: 0, ty: 0, tz: 0 }]);
+      this.#json(res, record, 200, rows, action);
       return;
     }
     if (subPath.endsWith('/datasets')) {

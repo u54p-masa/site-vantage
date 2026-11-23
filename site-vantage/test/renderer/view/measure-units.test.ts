@@ -185,23 +185,23 @@ describe('UT-9104 書き出しの流れは設定の単位系を CSV・DXF・PDF 
   it('measure-export.service.ts と app.config.ts の原文', () => {
     const service = src('src/renderer/services/measure-export.service.ts');
     expect(service).toContain('digits(): MeasureFormat;');
-    expect(service).toContain('measureCsv(list, d.units)');
-    expect(service).toContain('dxfLabel(m, d, t)');
+    expect(service).toContain('measureCsv(list, d.units, geo)');
+    expect(service).toContain('dxfLabel(m, site, t)');
     expect(service).toContain('measurePdfRows(list, d, t)');
     expect(service).toContain('count: list.length, unit: lengthUnit(d.units) })');
-    expect(src('src/renderer/app.config.ts')).toContain('digits: () => measureFormatOf(settings.settings()),');
+    expect(src('src/renderer/app.config.ts')).toContain('digits: () => measureFormatOf(settings.settings(), measure.geo()),');
   });
 });
 
 describe('UT-9105 3D・地図・一覧・詳細・断面の図が設定の単位系を使う', () => {
   it('viewport.ts・floor-map.ts・measure-panel.ts・measure-section-band.ts の原文', () => {
     const viewport = src('src/renderer/app/viewport.ts');
-    expect(viewport).toContain('const format = measureFormatOf(this.#settings.settings());');
+    expect(viewport).toContain('const format = measureFormatOf(this.#settings.settings(), this.measure.geo());');
     expect(viewport).toContain('m?.setFormatter(createLabelFormatter(format,');
-    expect(src('src/renderer/app/floor-map.ts')).toContain('createLabelFormatter(measureFormatOf(this.#settings.settings()),');
+    expect(src('src/renderer/app/floor-map.ts')).toContain('createLabelFormatter(measureFormatOf(this.#settings.settings(), this.#measure.geo()),');
     const panel = src('src/renderer/app/measure-panel.ts');
     expect(panel).toContain('data-testid="measure-units" (change)="onUnits($event)"');
-    expect(panel).toContain('protected readonly format = computed(() => measureFormatOf(this.#settings.settings()));');
+    expect(panel).toContain('protected readonly format = computed(() => measureFormatOf(this.#settings.settings(), this.measure.geo()));');
     expect(panel).toContain('mainValue(v, d)');
     expect(panel).toContain('detailRows(m, this.format(),');
     expect(panel).toContain("if (isMeasureUnits(value)) void this.#settings.patch({ measureUnits: value });");

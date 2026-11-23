@@ -219,6 +219,7 @@ describe('preload', () => {
     await bridge.siteOpen(7);
     await bridge.siteClose();
     await bridge.siteModel(3);
+    await bridge.siteGeoRef(3);
     await bridge.datasetOpen(1, 2);
     await bridge.cloudReadHierarchy(read);
     await bridge.cloudReadNode({ ...read, expectedBytes: 2 });
