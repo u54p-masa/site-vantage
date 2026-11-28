@@ -1,5 +1,15 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
+
+const ALL = 'packages/*/test/**/*.test.ts';
+// ほかの試験と並べて流すと CPU を取り合い、制限の時間を越える試験(詳細設計 §1.3)。worker スレッドのプール・
+// マスクのサービスの子のプロセス・パノラマの全画素の判定を走らせる。足すときは単独で流した時間と制限を見比べる。
+const HEAVY = [
+  'packages/app/test/reader/mask-service-host.test.ts', // UT-663
+  'packages/core/test/mask-pano-session.test.ts', // UT-W203
+  'packages/core/test/pano-mask.test.ts', // UT-W79
+  'packages/core/test/pool.test.ts', // UT-310・UT-W91
+];
 
 // 全パッケージの試験を 1 つの設定で走らせる(詳細設計 §1.3)。
 // @bundle-editor/core はソースへ alias し、試験の前にビルドを要らなくする。
@@ -14,8 +24,13 @@ export default defineConfig({
   // レンダラのサービスの @Injectable を読めるよう、decorator を変換する(既定の oxc の変換は decorator を残す)。
   oxc: { decorator: { legacy: true } },
   test: {
-    include: ['packages/*/test/**/*.test.ts'],
     passWithNoTests: true,
+    // worker スレッドや子のプロセスを起こす重い試験は、ほかと並べずに後で 1 ファイルずつ流す(詳細設計 §1.3)。
+    // include は各 project に置く(extends の project は親の配列を足し合わせて引き継ぐので、親に置くと heavy にも全部が入る)。
+    projects: [
+      { extends: true, test: { name: 'unit', include: [ALL], exclude: [...configDefaults.exclude, ...HEAVY] } },
+      { extends: true, test: { name: 'heavy', include: HEAVY, fileParallelism: false, sequence: { groupOrder: 1 } } },
+    ],
     coverage: {
       provider: 'v8',
       // アプリのビルドの scripts も数える。除外は test-unit.yml の meta.coverage_target どおり:

@@ -22,7 +22,7 @@ docs/
 
 | # | 手順 | 状態 |
 |---|---|---|
-| 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・SiteVantage の単体試験は済み。**bundle-editor の単体試験のタイムアウトと E2E が残る**(§4) |
+| 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。**E2E が残る**(§4) |
 | 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 未 |
 | 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 未 |
 | 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 未 |
@@ -34,7 +34,7 @@ docs/
 
 | 対象 | `npm ci` | `npm run typecheck` | `npm run build` | `npm test` |
 |---|---|---|---|---|
-| `bundle-editor/` | 通る | 通る | 通る(直下の CLI と `packages/app` のアプリ) | 2,596 件中 2,592 件が通り、4 件がタイムアウト(§4.2 の 1) |
+| `bundle-editor/` | 通る | 通る | 通る(直下の CLI と `packages/app` のアプリ) | 2,596 件すべて通る(重い試験を後で 1 ファイルずつ流す。§4.3) |
 | `site-vantage/` | 通る | 通る | 通る(警告は `occt-import-js` が ESM でないことの 1 件) | 8,148 件すべて通る(先に `npm run test:inference` を流す。§4.3) |
 
 `site-vantage/` の `npm run test:inference`(Python の推論の部品の試験)は 386 件すべて通る。GPU の構成のコンテナ(WSL2 + RTX 2060)で 45 分かかった。
@@ -43,8 +43,8 @@ docs/
 
 ### 4.2. 残っていること
 
-1. **bundle-editor のタイムアウト 4 件**: 全体を流すと `mask-service-host.test.ts`(UT-663)・`mask-pano-session.test.ts`(UT-W203)・`pano-mask.test.ts`(UT-W79 b)・`pool.test.ts`(UT-310)が時間切れになる。この 4 ファイルだけを流すと 116 件すべて通る(UT-663 は制限 30 秒に対して単独で 20 秒、UT-W79 b は制限 5 秒に対して 4.1 秒)。並べて流したときの負荷で制限を越えている。落ちる試験は流すたびに入れ替わる。制限を延ばすか、並列の数を絞るかを決める。
-2. E2E(`npm run test:e2e`)がコンテナで動くことを確かめる。`site-vantage/e2e/support/kke.ts` は `docs/testing/` の下の試験環境の設定を読むが、持ってきていない。
+1. E2E(`npm run test:e2e`)がコンテナで動くことを確かめる。`site-vantage/e2e/support/kke.ts` は `docs/testing/` の下の試験環境の設定を読むが、持ってきていない。
+2. **bundle-editor の `npm run test:coverage`**: カバレッジの計測で試験が遅くなり、2 件ほどが制限の時間を越える(流すたびに入れ替わる。UT-663 はほかを流さず単独でも 30.4 秒で、制限は 30 秒。UT-304 は制限 5 秒を越える)。カバレッジ無しの `npm test` は通る。制限を延ばすか、カバレッジのときだけ制限を変えるかを決める。
 
 ### 4.3. 済ませたこと
 
@@ -54,6 +54,8 @@ docs/
 
 - **SiteVantage の 2 件: 生成物が要る試験(2026-11-28)**: `test/inference/bim-ifc-webifc.test.ts` が読む `site-vantage/inference/tests/out/bim-room.ifc` と `bim-room-objects.ifc` は、Python の側の試験(`npm run test:inference`)が作る(gitignore 済み)。先にそちらを流すと通る。初めはイメージに `libgomp1`(open3d が読む OpenMP のランタイム)が無く、Python の側の試験が 97 件落ちていたので、[Dockerfile](../.devcontainer/Dockerfile) に足した。
 - **`npm run build`(2026-11-28)**: `site-vantage/` と `bundle-editor/`(直下の CLI と `packages/app`)で通ることを確かめた(§4.1)。
+
+- **bundle-editor のタイムアウト(2026-11-28)**: 全体を流すと、worker スレッドや子のプロセスを起こす 4 ファイル(UT-663・UT-W203・UT-W79・UT-310)が CPU を取り合って制限の時間を越えていた。vitest の `projects` で `heavy` に分け、ほかを流し終えた後で 1 ファイルずつ流すようにした(制限の時間は変えていない。bundle-editor の詳細設計 §1.3)。2 回続けて 2,596 件すべて通った。全体は 1 分 19 秒から 2 分 40 秒ほどに延びた。
 
 ## 5. 切り出したもの
 
