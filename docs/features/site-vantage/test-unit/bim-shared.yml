@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/shared/bim-api.ts の checkParams(壁)"
     design_ref: "detailed-design.md §18.2.1、functional-design.md §17.6.2"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "開口の無い壁で a. 長さ 0.05 と 0.0499 b. 厚み 0.01・2.0・0.0099・2.001 c. 下端 0・上端 2.8 と、上端 = 下端、上端 < 下端。それぞれ近い座標と遠い座標で"
     expected: "受け付けるのは長さ 0.05、厚み 0.01・2.0、上端 2.8 だけ。他はそれぞれの値を指す理由のコードで拒む。近い座標と遠い座標で判定が同じ"
@@ -24,7 +24,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の checkParams(開口)"
     design_ref: "detailed-design.md §18.2.1、functional-design.md §17.6.2"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "長さ 8・下端 0・上端 2.8 の壁に開口を a. u 0・v 0・幅 0.05・高さ 0.05 b. u + 幅 = 8、v + 高さ = 2.8 c. u −0.001 d. u + 幅 = 8.001 e. v + 高さ = 2.801 f. 幅 0.0499 g. 辺で接する 2 つ h. 内部が 1 cm 重なる 2 つ i. 開口 100 件と 101 件(重ならない並び)"
     expected: "a・b・g・i の 100 件は受け付ける。c〜f・h・i の 101 件は拒み、理由のコードが違反の種類を指す"
@@ -37,7 +37,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の checkParams(床・天井)"
     design_ref: "detailed-design.md §18.2.1、functional-design.md §17.6.2"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "a. 頂点 2・3・500・501 の単純な輪郭 b. 蝶ネクタイ形 c. 隣の辺が頂点で接するだけの凹の L 字 d. 面積 0.01 と 0.0099 の三角形 e. 厚み 0.01・2.0・0.0099 f. 同じ正方形を時計回りと反時計回り"
     expected: "受け付けるのは 3・500 頂点、c、面積 0.01、厚み 0.01・2.0、f の両方。f の戻りの輪郭は渡した順のまま。他は理由のコードで拒む"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の checkParams(柱)"
     design_ref: "detailed-design.md §18.2.1、functional-design.md §17.6.2"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "a. 矩形の幅・奥行き 0.01 と 0.0099 b. 円の径 0.01 と 0.0099 c. angle 0・π・−10 d. 上端 = 下端 e. shape が hex の断面 f. 矩形に diameter だけを持たせた断面"
     expected: "受け付けるのは寸法 0.01 と c の全部。b の 0.0099・a の 0.0099・d・e・f は拒む"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の checkParams(配管)"
     design_ref: "detailed-design.md §18.2.1、functional-design.md §17.6.2"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "a. 頂点 1・2・100・101 b. 区間の長さ 0.01 と 0.0099(z だけが違う区間を含む) c. 外径 0.005・2・0.0049・2.001 d. 頂点 3 に外径 1 つと 3 つ"
     expected: "受け付けるのは頂点 2・100、長さ 0.01、外径 0.005・2 だけ。他は理由のコードで拒む"
@@ -76,7 +76,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の checkParams(共通)"
     design_ref: "detailed-design.md §18.2.1"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "5 種類の正しい部材の各数値の欄を 1 つずつ NaN・Infinity・−Infinity に替える。壁の始点の x を 1e7・−1e7・1e7 + 1 に、配管の頂点の z を 1e7 + 1 にする"
     expected: "NaN・±Infinity は全部の欄で拒む。±1e7 は受け付け、1e7 + 1 は拒む。入力の部材を書き換えない"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/shared/bim-api.ts の applyChange"
     design_ref: "detailed-design.md §18.2.2、functional-design.md §17.6.3"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "candidate・approved・edited・rejected の 4 状態の部材に approve・reject・revert の 3 つを当てる(12 通り)。now は固定の ISO 8601"
     expected: "受けるのは candidate の approve(→ approved)、candidate・edited の reject(→ rejected)、approved・rejected・edited の revert(→ candidate)の 6 通りで、changedAt が now・changedBy が操作の名前。残りの 6 通りは拒否の理由を返す"
@@ -102,7 +102,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の applyChange"
     design_ref: "detailed-design.md §18.2.2、functional-design.md §17.6.3"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "params と fitted の違う a. edited b. approved c. rejected の壁に revert を当てる"
     expected: "a は params が fitted と等しい(別のオブジェクト)。b・c は params が元のまま。どれも id・seq・fitted・evidence・runId が変わらない"
@@ -115,7 +115,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の applyChange"
     design_ref: "detailed-design.md §18.2.2、detailed-design.md §18.2.1"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "4 状態の壁に a. 開口の幅だけを変えた params で edit b. 平行移動した params で move c. 厚み 0.005 の params で edit を当てる。入力の部材を Object.freeze で凍らせる"
     expected: "a・b は 4 状態とも edited で、changedBy がそれぞれ edit・move、開口の id は元のまま。c は拒否で checkParams の理由のコードを返す。凍らせた入力で例外が出ない"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/shared/bim-api.ts の parseBimRecord"
     design_ref: "detailed-design.md §18.2.3、detailed-design.md §20.2.4"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "a. 5 種類の部材と kind fit の実行の記録 1 件を持つ正しい記録 b. JSON でないバイト列 c. format が sv-other d. members が配列でない e. 部材の ID の重なり f. 部材 10,000 件と 10,001 件 g. runs 100 件と 101 件 h. format sv-bim で version 2 i. version 0 j. a の実行の記録から kind を除く"
     expected: "a・f の 10,000・g の 100 は読める。b〜e・f の 10,001・g の 101・i・j は corrupt。h は newerFormat で version を返す"
@@ -141,7 +141,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の parseBimRecord"
     design_ref: "detailed-design.md §18.2.1、detailed-design.md §18.2.3"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "正しい記録の 1 部材を a. id を大文字の UUID b. seq 0 c. confidence 1.01・coverage −0.01・labelRatio null d. external の 1 つを 256 字と 257 字 e. panoramas 5 件と 6 件 f. state が draft g. changedBy が copy に替える"
     expected: "labelRatio null・256 字・5 件は読める。a・b・c の範囲の外・257 字・6 件・f・g は corrupt"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の口の引数の検証"
     design_ref: "detailed-design.md §18.3.1"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "a. crop と floor(floorIndex 付き)の正しい範囲 b. 辺が CROP_MIN_SIZE・CROP_MAX_SIZE とその外側 c. labels 16 件と 17 件 d. kind 0・1・7・8 e. estimate 0・2^53 − 1・−1・1.5・2^53 f. kind が room の範囲"
     expected: "a・b の境ちょうど・16 件・kind 1・7・estimate 0 と 2^53 − 1 は通る。他は invalidArgument"
@@ -167,7 +167,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の口の引数の検証"
     design_ref: "detailed-design.md §18.3.1、detailed-design.md §20.3.1"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "a. bim:points の count 0・1・2,000,000・2,000,001 と、bytes の長さ count × 13 ± 1・count × 16 b. bim:update の changes 10,000・10,001 件、op が swap、opId が UUID でない c. bim:delete の ids と all: true の両方・どちらも無い d. bim:export の format ifc・glb・obj、kindNames の 1 つが 0・1・32・33 字、5 種類だけ(object なし)"
     expected: "count 1・2,000,000 で長さが × 13 か × 16 のもの、10,000 件、ids か all の片方、ifc・glb、1・32 字の 6 種類(object を含む)は通る。他は invalidArgument(× 13 と × 16 のどちらを受けるかは main が実行の種類で決める。UT-2646)"
@@ -180,7 +180,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の理由のコード、src/shared/result.ts の ERROR_KINDS"
     design_ref: "detailed-design.md §18.3.2、detailed-design.md §20.3.2"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "理由のコードの定数と、試験の中に書き写した §18.3.2 と §20.3.2 の表のコードの集合を比べる。ERROR_KINDS を読む"
     expected: "集合が一致する(notInstalled・cpuFormUnusable・bimUnsupported・probing・busy・rangeMismatch・tooManyPoints・tooFewPoints・disk・labelVersion・recordReadOnly・badRange・cloudUnreadable・inputIncomplete・inferenceDown・inferenceResponse・memory・timeout・tooLarge・nothingToExport・schemaInvalid・writeFailed と、objectsUnsupported・noMembers・objectMissing・objectUnreadable・joinTooLarge・noClusters・splitTooSmall)。ERROR_KINDS に bim がある"
@@ -193,7 +193,7 @@ cases:
     priority: normal
     target: "src/shared/bim-match.ts の memberBox"
     design_ref: "detailed-design.md §18.4.2"
-    spec_file: site-vantage/test/shared/bim-match.test.ts
+    spec_file: packages/app/test/shared/bim-match.test.ts
     implemented: true
     input: "a. (0,0)→(4,0)、厚み 0.2、下端 0・上端 3 の壁 b. (0,0)→(3,3) の 45° の壁、厚み 0.2 c. 高さ 2.8・厚み 0.2 の床と天井(正方形 [0,2]²) d. 0.4 角を 45° 回した角柱と径 0.35 の丸柱 e. (0,0,2.5)→(4,0,2.5)→(4,3,2.5) の外径 0.1 の配管"
     expected: "a は [0,4]×[−0.1,0.1]×[0,3]。b は基準線を ±0.1 だけ広げた矩形の外接箱。c の床は z [2.6, 2.8]、天井は z [2.8, 3.0]。d の角柱は半幅 0.2√2 の正方形、丸柱は半径 0.175。e は [−0.05,4.05]×[−0.05,3.05]×[2.45,2.55]"
@@ -206,7 +206,7 @@ cases:
     priority: normal
     target: "src/shared/bim-match.ts の inRange"
     design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3"
-    spec_file: site-vantage/test/shared/bim-match.test.ts
+    spec_file: packages/app/test/shared/bim-match.test.ts
     implemented: true
     input: "中心 (0,0,1)・大きさ (4,2,2)・yaw 45° の範囲と、memberBox の中心が a. 範囲の局所の (1.999, 0, 0) b. (2, 0, 0)(境) c. (2.001, 0, 0) d. 局所の (0, 1, 1)(角) になる柱。遠い座標でも"
     expected: "a・b・d は中、c は外。遠い座標でも同じ"
@@ -219,7 +219,7 @@ cases:
     priority: high
     target: "src/shared/bim-match.ts の inRange・rangePoint"
     design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3"
-    spec_file: site-vantage/test/shared/bim-match.test.ts
+    spec_file: packages/app/test/shared/bim-match.test.ts
     implemented: true
     input: "中心 (1,1,1.4)・大きさ (10,10,2.9)・yaw 0 の範囲(z −0.05〜2.85)と、輪郭 [0,2]² の a. 高さ 0・厚み 0.2 と高さ −0.05・厚み 0.3 の床 b. 高さ 2.8・厚み 0.2 と高さ 2.85・厚み 0.3 の天井 c. 高さ −0.051 の床、高さ 2.851 の天井、高さ −0.25・厚み 0.25 の天井 d. a〜c を遠い座標へ移したもの"
     expected: "a・b は中(厚みの箱の中心が範囲の外でも)。c は外。d も同じ"
@@ -232,7 +232,7 @@ cases:
     priority: high
     target: "src/shared/bim-match.ts の sameMember(壁)"
     design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3、detailed-design.md §20.1.5"
-    spec_file: site-vantage/test/shared/bim-match.test.ts
+    spec_file: packages/app/test/shared/bim-match.test.ts
     implemented: true
     input: "基準線 (0,0)→(4,0)・厚み 0.15 の壁と、a. 4.9°・5.1° 回した同じ長さの壁 b. y を 0.1・0.101 ずらした壁 c. 厚み 0.4 で y を 0.2・0.201 ずらした壁 d. x 2〜6 と 2.001〜6.001 の長さ 4 の壁(重なり 2.0 と 1.999) e. 床 f. 外接箱が壁の箱と重なるオブジェクト"
     expected: "a の 4.9°・b の 0.1・c の 0.2・d の重なり 2.0 は同じ。5.1°・0.101・0.201・1.999・e・f は同じでない。引数の順を入れ替えても同じ判定"
@@ -245,7 +245,7 @@ cases:
     priority: normal
     target: "src/shared/bim-match.ts の sameMember(床・天井・柱・配管)"
     design_ref: "detailed-design.md §18.4.2、functional-design.md §17.10.3"
-    spec_file: site-vantage/test/shared/bim-match.test.ts
+    spec_file: packages/app/test/shared/bim-match.test.ts
     implemented: true
     input: "a. 床 [0,4]² と高さの差 0.05・0.051 の床、x を 2 ずらした床(重なり 50%)と 2.1 ずらした床 b. 床と同じ輪郭の天井 c. 丸柱どうしの距離 0.1・0.101、丸柱と角柱 d. 外径 0.1 の 2 区間の配管と、片方の区間だけが軸 0.1 ずれた配管・0.101 ずれた配管、外径 0.01 で軸 0.02 ずれた配管"
     expected: "a の 0.05 と 50%、c の 0.1、d の 0.1 と外径 0.01 の 0.02 は同じ。他は同じでない(b は種類が違う)"
@@ -258,7 +258,7 @@ cases:
     priority: normal
     target: "src/shared/bim-match.ts の polygonOverlapArea"
     design_ref: "detailed-design.md §18.4.2、detailed-design.md §18.9"
-    spec_file: site-vantage/test/shared/bim-match.test.ts
+    spec_file: packages/app/test/shared/bim-match.test.ts
     implemented: true
     input: "a. [0,4]² と [2,6]² b. L 字 (0,0)(4,0)(4,1)(1,1)(1,4)(0,4) と [0,4]² c. 離れた 2 つの正方形 d. [0,1]² を含む [−1,2]² e. 100 m 四方どうしの半分の重なり"
     expected: "a は 4、b は 7、c は 0、d は 1 に、誤差が格子の一辺 × 小さいほうの周の長さ以内で一致する。e は格子の一辺が √(5,000 ÷ 250,000) で、結果が 5,000 に同じ誤差の内"
@@ -271,7 +271,7 @@ cases:
     priority: high
     target: "src/shared/bim-match.ts の sameMember"
     design_ref: "detailed-design.md §18.8、detailed-design.md §18.10"
-    spec_file: site-vantage/test/shared/bim-match.test.ts
+    spec_file: packages/app/test/shared/bim-match.test.ts
     implemented: true
     input: "bim-match.json の部材の対を全件渡す"
     expected: "全件で sameMember の真偽がベクトルの期待と一致する。ベクトルが 5 種類すべてと、真と偽の両方を含む"
@@ -284,7 +284,7 @@ cases:
     priority: normal
     target: "src/shared/bim-geometry.ts の範囲の箱の内外"
     design_ref: "detailed-design.md §18.1.2、detailed-design.md §18.5.3"
-    spec_file: site-vantage/test/shared/bim-geometry.test.ts
+    spec_file: packages/app/test/shared/bim-geometry.test.ts
     implemented: true
     input: "中心 (10,20,1)・大きさ (2,4,2)・yaw 30° の箱と、局所の (±1, 0, 0)・(0, ±2, 0)・(0, 0, ±1)・(1.0001, 0, 0) をサイトへ移した点。遠い座標でも"
     expected: "境の 6 点は中、(1.0001, 0, 0) は外。遠い座標でも同じ"
@@ -297,7 +297,7 @@ cases:
     priority: normal
     target: "src/shared/bim-geometry.ts の boxFraction"
     design_ref: "detailed-design.md §18.5.2、functional-design.md §17.4.2"
-    spec_file: site-vantage/test/shared/bim-geometry.test.ts
+    spec_file: packages/app/test/shared/bim-geometry.test.ts
     implemented: true
     input: "yaw 0 の範囲 [0,10]³ とノードの箱が a. [2,4]³ b. [9,11]×[0,2]×[0,2] c. [20,22]³ d. 行列が z 軸の周りに 90° 回すデータセットの箱で、移すと b と同じになるもの e. yaw 45° の範囲に中心が入る小さな箱"
     expected: "a は 1、b・d は 0.5、c は 0。e は 0 より大きく 1 以下"
@@ -310,7 +310,7 @@ cases:
     priority: normal
     target: "src/shared/bim-geometry.ts の pivotOf"
     design_ref: "detailed-design.md §18.5.6、functional-design.md §17.9.6"
-    spec_file: site-vantage/test/shared/bim-geometry.test.ts
+    spec_file: packages/app/test/shared/bim-geometry.test.ts
     implemented: true
     input: "a. (0,0)→(4,2)・下端 0・上端 3 の壁 b. L 字の床(高さ 0) c. 位置 (2,3)・下端 0・上端 3 の柱 d. (0,0,0)→(4,0,0)→(4,2,2) の配管"
     expected: "x・y が、a は (2,1)、b は L 字の面積の重心(手計算)、c は (2,3)、d は (2,1)。d の z は 1"
@@ -323,7 +323,7 @@ cases:
     priority: high
     target: "src/shared/bim-geometry.ts の translateMember・rotateMember"
     design_ref: "detailed-design.md §18.5.6、detailed-design.md §18.2.1"
-    spec_file: site-vantage/test/shared/bim-geometry.test.ts
+    spec_file: packages/app/test/shared/bim-geometry.test.ts
     implemented: true
     input: "開口 1 つの壁・床・角柱・配管を a. (1, −2, 0.5) 平行移動 b. 回転の中心の周りに 90° と 360° 回す。入力を Object.freeze で凍らせる。遠い座標でも"
     expected: "a は全座標と下端・上端・高さ・配管の z が平行移動の分だけ変わる。b の 90° は手計算の座標(角柱の angle は +π/2)で、開口の u・v・幅・高さは元のまま。360° は元と 1e-9 以内で一致。入力を変えない"
@@ -336,7 +336,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の checkParams"
     design_ref: "detailed-design.md §18.2.1"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "a. kind と params の形が合わない部材(wall に outline) b. 知らない kind c. 開口の中で最初の違反が u・幅・v・高さ・重なりのそれぞれになる 5 つ d. 自己交差の判定で、隣でない辺が端点で触れる輪郭と共線で重なる輪郭"
     expected: "a・b は拒む。c は最初に見つかった違反のコードを返す。d はどちらも交差として拒む"
@@ -349,7 +349,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の applyChange"
     design_ref: "detailed-design.md §18.2.2"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "a. op が promote b. params の無い edit と move c. 種類の違う params の edit(壁に柱の params)"
     expected: "どれも拒否で、部材を返さない"
@@ -362,7 +362,7 @@ cases:
     priority: normal
     target: "src/shared/bim-match.ts の polygonOverlapArea"
     design_ref: "detailed-design.md §18.4.2"
-    spec_file: site-vantage/test/shared/bim-match.test.ts
+    spec_file: packages/app/test/shared/bim-match.test.ts
     implemented: true
     input: "a. 外接矩形が辺で接するだけの 2 つ b. 共通部分の面積が 100 m² 未満(一辺 0.02)と 100 m² 超(√ の側)になる 2 組 c. 凹の輪郭の凹みにだけ他方が入る組"
     expected: "a は 0。b は両方の分岐を通り、どちらも誤差の内。c は 0 に誤差の内で一致する"
@@ -375,7 +375,7 @@ cases:
     priority: normal
     target: "src/shared/bim-api.ts の parseBimRecord"
     design_ref: "detailed-design.md §18.2.3"
-    spec_file: site-vantage/test/shared/bim-api.test.ts
+    spec_file: packages/app/test/shared/bim-api.test.ts
     implemented: true
     input: "a. version が 1.5・文字列の 1・無い b. format が無い c. runs の range の kind が box"
     expected: "a〜c は corrupt(version が無い・小数・文字列は newerFormat にしない)"

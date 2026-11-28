@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/shared/view-preset-api.ts の parsePresetState"
     design_ref: "detailed-design.md §70.2"
-    spec_file: site-vantage/test/shared/view-preset-api.test.ts
+    spec_file: packages/app/test/shared/view-preset-api.test.ts
     implemented: true
     input: "点群の 3 形・パノラマ、display の違い・FOV 0・辺 0 の箱・負や小数の画像 ID・2 成分の位置・負の FOV"
     expected: "受けるものは同じ形で返り、違うものは null"
@@ -23,7 +23,7 @@ cases:
     priority: normal
     target: "src/shared/view-preset-api.ts の normalizePresetName・normalizePresetMemo・isPresetThumb"
     design_ref: "detailed-design.md §70.2"
-    spec_file: site-vantage/test/shared/view-preset-api.test.ts
+    spec_file: packages/app/test/shared/view-preset-api.test.ts
     implemented: true
     input: "空白・100 / 101 字の名前・数、1000 / 1001 字のメモ・null、JPEG・頭だけ・PNG・base64 でない文字・上限超えのサムネイル"
     expected: "前後の空白を除いた値か null。サムネイルは JPEG の base64 で上限までだけ真"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/shared/view-preset-api.ts の parseViewPreset・sanitizePresets"
     design_ref: "detailed-design.md §70.2"
-    spec_file: site-vantage/test/shared/view-preset-api.test.ts
+    spec_file: packages/app/test/shared/view-preset-api.test.ts
     implemented: true
     input: "空白付きの名前とメモ・thumb なし・形の違う ID / 時刻 / 名前 / メモ / 状態 / サムネイル、読めない行と重複を混ぜた列・503 件の列"
     expected: "整えた名前とメモで返り thumb なしは null。違うものは null。列は a・b だけ、503 件は 500 件"
@@ -49,7 +49,7 @@ cases:
     priority: normal
     target: "src/shared/view-preset-api.ts の putPreset・parsePresetIds"
     design_ref: "detailed-design.md §70.2"
-    spec_file: site-vantage/test/shared/view-preset-api.test.ts
+    spec_file: packages/app/test/shared/view-preset-api.test.ts
     implemented: true
     input: "2 件の列への置き換えと追加、500 件の列への新しい ID と既存の ID、ID の列(重複・形違い・文字列・501 件)"
     expected: "置き換え・末尾に追加・null・500 件のまま。重複を除いた列か null"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/main/view-preset-store.ts"
     design_ref: "detailed-design.md §70.3.1"
-    spec_file: site-vantage/test/main/view-preset-store.test.ts
+    spec_file: packages/app/test/main/view-preset-store.test.ts
     implemented: true
     input: "一時フォルダで list・put(a・b・a の替え)・remove(無い ID・a)・removeInstance・形の違う ID"
     expected: "ファイルが { version: 1, presets } で新しい写しでも読め、消した後は b だけ、フォルダが消え、形の違う ID は投げる"
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "src/main/view-preset-store.ts"
     design_ref: "detailed-design.md §70.3.1"
-    spec_file: site-vantage/test/main/view-preset-store.test.ts
+    spec_file: packages/app/test/main/view-preset-store.test.ts
     implemented: true
     input: "壊れた JSON・版 2・presets なし、500 件の後の新しい ID、フォルダの位置にファイルを置いた userData"
     expected: "loadFailed が 1 回だけ真で .broken が在る、null、{ saved: false } で list は新しい"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/main/view-preset-ipc.ts"
     design_ref: "detailed-design.md §70.3.2"
-    spec_file: site-vantage/test/main/view-preset-store.test.ts
+    spec_file: packages/app/test/main/view-preset-store.test.ts
     implemented: true
     input: "fakeIpcMain の口へ正しい引数・負の番号・空の名前・形の違う ID、Backend の put・list・remove と 500 件の後の put"
     expected: "正しい呼び出しは渡り(remove は重複を除く)、違反は invalidArgument。Backend は store へ読み書きし、上限超えは投げる"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/renderer/services/view-preset.service.ts の siteChanged"
     design_ref: "detailed-design.md §70.5"
-    spec_file: site-vantage/test/renderer/services/view-preset.service.test.ts
+    spec_file: packages/app/test/renderer/services/view-preset.service.test.ts
     implemented: true
     input: "サイト 1(1 件)で選択・並べ替え・文字列・保存パネル、サイト 2 の読み込みの失敗、サイト 3 の loadFailed、null"
     expected: "ready で 1 件。替えると一覧・選択・パネルが空で sort と query は残り、失敗と loadFailed で viewPresetLoadFailed。null で closed、openCreate は偽"
@@ -114,7 +114,7 @@ cases:
     priority: normal
     target: "src/renderer/services/view-preset.service.ts の visiblePresets・cycleSort・selectAll・clearChecked"
     design_ref: "detailed-design.md §70.5"
-    spec_file: site-vantage/test/renderer/services/view-preset.service.test.ts
+    spec_file: packages/app/test/renderer/services/view-preset.service.test.ts
     implemented: true
     input: "3 件に ' ROOM '・asc・desc、cycleSort 3 回、隠れた行を選んでから絞って全選択、選択解除"
     expected: "絞った 2 件・名前の順・逆順、default に戻る、見えている 2 件だけ選ぶ、空"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/renderer/services/view-preset.service.ts の openCreate・recapture・save・presetDateLabel・stateToSave"
     design_ref: "detailed-design.md §70.5"
-    spec_file: site-vantage/test/renderer/services/view-preset.service.test.ts
+    spec_file: packages/app/test/renderer/services/view-preset.service.test.ts
     implemented: true
     input: "既定の日時、名前とメモに空白、取り直しでビューを替えてキャプチャなし、サムネイルの登録を入れようとする、クロップを外して保存"
     expected: "名前が viewPreset.defaultName の日時、取り直しで名前は変わらず saveThumb が偽で入らない、書いた 1 件は整えた名前とメモで crop の項目が無く thumb null、パネルが閉じ created と一覧に 1 件"
@@ -140,7 +140,7 @@ cases:
     priority: normal
     target: "src/renderer/services/view-preset.service.ts の canSave・save・cancel・openCreate"
     design_ref: "detailed-design.md §70.5"
-    spec_file: site-vantage/test/renderer/services/view-preset.service.test.ts
+    spec_file: packages/app/test/renderer/services/view-preset.service.test.ts
     implemented: true
     input: "空白の名前・読めないビュー、invalidArgument・storage の失敗、saved 偽の保存中に cancel と openCreate"
     expected: "canSave 偽、error が viewPreset.editor.full・viewPreset.editor.saveFailed、保存中は閉じず替えず、成功後に閉じて viewPreset.message.writeFailed と一覧に 1 件"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/renderer/services/view-preset.service.ts の openEdit・resetToCurrent・undoReset・save"
     design_ref: "detailed-design.md §70.5"
-    spec_file: site-vantage/test/renderer/services/view-preset.service.test.ts
+    spec_file: packages/app/test/renderer/services/view-preset.service.test.ts
     implemented: true
     input: "サムネイル付きの 1 件を名前だけ替えて保存、再設定・元に戻す・再設定してクロップ入・登録外で保存、キャプチャなしで再設定して保存"
     expected: "1 回目は状態とサムネイルが元のまま、再設定で今のビューとキャプチャ、元に戻すで元へ、2 回目は今のビューで thumb null、created は立たない"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/renderer/services/view-preset.service.ts の removeChecked"
     design_ref: "detailed-design.md §70.5"
-    spec_file: site-vantage/test/renderer/services/view-preset.service.test.ts
+    spec_file: packages/app/test/renderer/services/view-preset.service.test.ts
     implemented: true
     input: "選択なし、a を再現して編集、a と隠れた c を選んで確認を取りやめる・確定する"
     expected: "noTarget、取りやめは消さない、確認の本文に 1 件と隠れた 1 件、a だけ消えて選択は c、印とパネルが消える"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/renderer/services/view-preset.service.ts の restore・interrupt"
     design_ref: "detailed-design.md §70.5"
-    spec_file: site-vantage/test/renderer/services/view-preset.service.test.ts
+    spec_file: packages/app/test/renderer/services/view-preset.service.test.ts
     implemented: true
     input: "ok・panoMissing・failed の口、止めた apply の間の interrupt・別の restore、無い ID"
     expected: "印が a へ移り帯を消す、viewPresetPanoMissing・viewPresetRestoreFailed で印は a、打ち切られた方は stale、後の restore が ok で印が b、無い ID は failed"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/renderer/services/view-preset.service.ts の saveQuick"
     design_ref: "detailed-design.md §70.5"
-    spec_file: site-vantage/test/renderer/services/view-preset.service.test.ts
+    spec_file: packages/app/test/renderer/services/view-preset.service.test.ts
     implemented: true
     input: "既定の状態、口の失敗、読めないビュー"
     expected: "既定の名前・今のビュー・キャプチャの 1 件を返して一覧に入り、created とパネルは無い。失敗と読めないときは null"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/renderer/services/view-preset-ports.ts の viewPresetPort.read"
     design_ref: "detailed-design.md §70.6"
-    spec_file: site-vantage/test/renderer/services/view-preset-ports.test.ts
+    spec_file: packages/app/test/renderer/services/view-preset-ports.test.ts
     implemented: true
     input: "透視・一人称・箱あり、平行投影・オービット・箱なし、パノラマ、パノラマの向きなし、視点なし"
     expected: "状態が点群(crop が箱・null、平行投影は orthoMpp)・パノラマ。向きなし・視点なしは null"
@@ -218,7 +218,7 @@ cases:
     priority: high
     target: "src/renderer/services/view-preset-ports.ts の viewPresetPort.apply"
     design_ref: "detailed-design.md §70.6.1"
-    spec_file: site-vantage/test/renderer/services/view-preset-ports.test.ts
+    spec_file: packages/app/test/renderer/services/view-preset-ports.test.ts
     implemented: true
     input: "パノラマの表示から箱付きの点群、crop null、crop の項目なし、restore が偽、alive が偽、パノラマ(開ける・開けない・alive 偽・画像なし)"
     expected: "呼ぶ順が back・patch・setCamera・settle・setLook・crop.restore で ok、null は disable、項目なしは触らない、偽は failed、alive 偽は settle で止めて stale。パノラマは open(look) で ok・failed・stale、画像なしは呼ばずに panoMissing"
@@ -231,7 +231,7 @@ cases:
     priority: normal
     target: "src/renderer/services/view-preset-ports.ts の captureSquare"
     design_ref: "detailed-design.md §70.6.2"
-    spec_file: site-vantage/test/renderer/services/view-preset-ports.test.ts
+    spec_file: packages/app/test/renderer/services/view-preset-ports.test.ts
     implemented: true
     input: "800 × 400 の描画面と偽の 2D 描画面、null・幅 0・create が null・data URL でない・例外"
     expected: "drawImage(src, 200, 0, 400, 400, 0, 0, 256, 256) と toDataURL('image/jpeg', 0.85) の値、ほかは null"
@@ -244,7 +244,7 @@ cases:
     priority: normal
     target: "src/renderer/app/view-preset-editor.ts の summaryRows"
     design_ref: "detailed-design.md §70.9"
-    spec_file: site-vantage/test/renderer/app/view-preset-ui.test.ts
+    spec_file: packages/app/test/renderer/app/view-preset-ui.test.ts
     implemented: true
     input: "箱付きの点群(保存する)、crop null(保存する・しない)、crop の項目なし、パノラマ"
     expected: "行の鍵と値(位置と大きさは小数 2 桁、角度と FOV は 1 桁)、cropOff・cropSkip・cropSkip、パノラマは image と 4 行"
@@ -257,7 +257,7 @@ cases:
     priority: normal
     target: "src/renderer/app/view-preset-panel.ts の zoomPlacement"
     design_ref: "detailed-design.md §70.9"
-    spec_file: site-vantage/test/renderer/app/view-preset-ui.test.ts
+    spec_file: packages/app/test/renderer/app/view-preset-ui.test.ts
     implemented: true
     input: "右寄り・左寄り・狭い画面・下端寄り・上にはみ出すアイコン"
     expected: "左・右・右端から 8 px・下端から 8 px・上端 8 px"
@@ -270,7 +270,7 @@ cases:
     priority: normal
     target: "src/renderer/app/right-panel.ts・app-shell.ts・model3d/view-menu.ts・viewport.ts と i18n の原文"
     design_ref: "detailed-design.md §70.9、detailed-design.md §70.10、detailed-design.md §70.11"
-    spec_file: site-vantage/test/renderer/app/view-preset-ui.test.ts
+    spec_file: packages/app/test/renderer/app/view-preset-ui.test.ts
     implemented: true
     input: "原文と辞書"
     expected: "区画と窓の置き場、メニューの項目がスペースクリアの後ろ、savePreset で openCreate と埋め込みなら右パネルを開く、orientAt と toggleViewLock の先頭で interrupt、viewPreset のキーが ja / en で同じ、notice・区画・種類のキーが在る"
@@ -283,7 +283,7 @@ cases:
     priority: normal
     target: "src/renderer/services/pano-view.service.ts の open・currentLook"
     design_ref: "detailed-design.md §70.6.1"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "点群の表示、look 付きで open、back"
     expected: "null、入った向きが look で currentLook も同じ、戻ると null"
@@ -296,7 +296,7 @@ cases:
     priority: normal
     target: "src/renderer/services/crop.service.ts の restore"
     design_ref: "detailed-design.md §70.6.1"
-    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    spec_file: packages/app/test/renderer/services/crop.service.test.ts
     implemented: true
     input: "サイトなし、クロップしていないサイトで Y、続けて Z"
     expected: "偽、真で box と保存が Y・編集が入、settled が Z"
@@ -309,7 +309,7 @@ cases:
     priority: normal
     target: "src/shared/bridge-api.ts の parseViewPresetPanelPatch と src/main/settings-store.ts の readViewPresetPanel"
     design_ref: "detailed-design.md §70.4"
-    spec_file: site-vantage/test/main/view-preset-store.test.ts
+    spec_file: packages/app/test/main/view-preset-store.test.ts
     implemented: true
     input: "既定、範囲の中の全部・embedHeight null、知らない鍵・範囲の外、undefined と一部の範囲の外"
     expected: "既定は embed・12・12・280・null。受けた値はそのまま、違反は null、読みは鍵ごとに既定へ"

@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "ViewController・CloudNavigator の表示の切り替え"
     design_ref: "detailed-design.md §5.30、detailed-design.md §5.12、functional-design.md §2.12.1"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       地点 P の cam_head (10, 0, 1.6)。a. パノラマ表示で yaw 40・pitch 10・fov 70 から点群表示へ b. 点群表示で箱を出して状態 S にし、パノラマ表示へ切り替えて戻る c. 箱なし・オルソで b と同じ d. b の点群 → パノラマの時点
@@ -27,7 +27,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-preset.ts の rotationCenter"
     design_ref: "detailed-design.md §4.33、functional-design.md §2.10.6"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: |-
       a. 箱の中心 (1, 2, 3)・中央の点 Q (4, 0, 0) b. 箱なし・Q c. 箱なし・点なし・一人称・位置 (0, 0, 0)・yaw 90・pitch 0 d. 箱なし・点なし・オービット・注視点 T (7, 7, 0)
@@ -42,7 +42,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-preset.ts の switchProjection"
     design_ref: "detailed-design.md §4.33、detailed-design.md §2.16、functional-design.md §2.10.5"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: |-
       一人称・位置 (0, 0, 0)・yaw 0・pitch 0・fov 90 からオルソへ、C を a. (10, 0, 0) b. (6, 8, 0) c. (0.05, 0, 0) d. (0.1, 0, 0)。オルソ・orthoHeight 20・C (10, 0, 0)・yaw 0 からパースペクティブへ e. fov 90・箱なし f. fov 60・箱なし g. fov 90・箱あり
@@ -59,7 +59,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-preset.ts の orientButton"
     design_ref: "detailed-design.md §4.33、detailed-design.md §2.16、functional-design.md §2.10.6"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: |-
       a. yaw 30・pitch −20 で 4 つのボタン。サイドを (yaw, pitch) b. (30, −89.99) c. (30, 89.99) d. (300, 89.9) e. (300, 89.89) f. (300, −89.9) で押す
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-preset.ts の placeAround"
     design_ref: "detailed-design.md §4.33、functional-design.md §2.10.6"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: |-
       C (0, 0, 0)・押す前の位置 (3, 4, 0)。a. 一人称でサイド(yaw 0) b. 一人称でバード(yaw 0) c. オービット・オルソ・orthoHeight 20 でサイド。押す前の位置 d. (1e-7, 0, 0) e. (1e-6, 0, 0) で一人称のサイド
@@ -93,7 +93,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-preset.ts の orbitRowApply"
     design_ref: "detailed-design.md §4.33、functional-design.md §2.10.7"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: |-
       C (0, 0, 0)・d 5・lon0 350。サイド(仰角 0)で θ a. 0 b. 20 c. −180 d. 180。e. バード(仰角 −45)で θ 20
@@ -109,7 +109,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-preset.ts の orbitRowKeyAction"
     design_ref: "detailed-design.md §4.33、functional-design.md §2.10.7"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: |-
       (キー, Shift, フォーカス): a. ArrowLeft / ArrowRight, 偽, スライダ b. Enter / Space, 偽, OK c. Tab, 偽, スライダ d. Tab, 偽, OK e. Tab, 真, スライダ f. Tab, 真, OK g. Escape, 偽, スライダ と OK h. KeyW / Enter / Space, 偽, スライダ i. ArrowLeft, 偽, OK
@@ -125,7 +125,7 @@ cases:
     priority: normal
     target: "ViewController・CloudViewService の向きのボタンと回り込みの行"
     design_ref: "detailed-design.md §5.31、detailed-design.md §4.33、detailed-design.md §2.16"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       一人称・位置 (3, 4, 0)・C (0, 0, 0)。a. 慣性の途中にサイド b. トップ c. バードの後にスライダ 30 → OK d. サイドの後に 30 → Esc e. サイドの行を開いたまま bundle を閉じる
@@ -143,7 +143,7 @@ cases:
     priority: normal
     target: "renderer/app/view-bar.ts のテンプレート"
     design_ref: "detailed-design.md §1.13、functional-design.md §2.10.7"
-    spec_file: bundle-editor/packages/app/test/renderer/app/view-bar.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/view-bar.test.ts
     implemented: true
     input: |-
       view-bar.ts の原文(join(process.cwd(), …) で読む)
@@ -159,7 +159,7 @@ cases:
     priority: normal
     target: "renderer/view/view-engine.ts のカメラ"
     design_ref: "detailed-design.md §4.32、detailed-design.md §2.16、detailed-design.md §4.23"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-engine.test.ts
     implemented: true
     input: |-
       a. 点群表示・オルソ b. 点群表示・パースペクティブ c. パノラマ表示・オルソの選択のまま d. 300 × 200 にした後の両方のカメラ e. オルソのカメラの近い面・遠い面
@@ -175,7 +175,7 @@ cases:
     priority: normal
     target: "ViewController の投影の切り替えの配線"
     design_ref: "detailed-design.md §5.31、detailed-design.md §5.14、detailed-design.md §4.23"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       点群表示・H 200。a. オルソへ切り替える(UT-802 の a) b. 続けて 10 ms 後にパースペクティブへ
@@ -191,7 +191,7 @@ cases:
     priority: high
     target: "ViewController.moveTo の点群表示の流れと CloudNavigator の移動の動き"
     design_ref: "detailed-design.md §5.30、detailed-design.md §4.32.1、functional-design.md §2.12.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       地点 P の cam_head (10, 0, 1.6)。a. 一人称・位置 (0, 0, 1.5)・yaw 30・pitch −10 で moveTo(P) し、0.125・0.25・0.5・0.6 秒のフレーム b. オービット・注視点 (2, 0, 0)・位置 (−3, 0, 0) で moveTo(P) し 0.5 秒 c. hidden の地点・nvr の無い地点・無い鍵へ moveTo
@@ -209,7 +209,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-preset.ts の backToPerspective"
     design_ref: "detailed-design.md §4.33、functional-design.md §2.10.5"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: |-
       一人称・位置 (1, 2, 1.5)・yaw 30・pitch −10・fov 90 を P とし、C (8, 6, 0)・箱なしでオルソへ切り替えた直後を O、控えを {P, O, 箱なし} とする。箱 B は中心 (8, 6, 0)・大きさ (10, 10, 3)・回転なし。a. O(値の同じ別の組も) b. P をオービット・注視点 B の中心にしたものを箱 B ありでオルソへ切り替え、控えと同じ組・同じ B で戻す c. O の注視点を (9, 6, 0) へ平行に動かした組 d. O の orthoHeight を半分にした組 e. O のまま今の箱が B(控えは箱なし) f. 控えの箱が B で今は箱なし g. 控えなし
@@ -226,7 +226,7 @@ cases:
     priority: high
     target: "renderer/view/view-controller.ts の setProjection"
     design_ref: "detailed-design.md §5.31、functional-design.md §2.10.5"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: |-
       位置 (0, 0, 1.5)・yaw 0・fov 90 で点群表示に入った組を A とする。画面の中央に当たる点を (10, 0, 1.5) にしてオルソへ切り替え、(−7, 0, 1.5)(背後の壁)にしてパースペクティブへ戻す。続けて (10, 0, 1.5) でオルソへ切り替え、カメラを注視点 (10, 3, 1.5)・位置 (0, 3, 1.5) へ平行に動かし、(−7, 0, 1.5) にして戻す。
@@ -242,7 +242,7 @@ cases:
     priority: high
     target: "ViewController.#bindPointer の #rehover"
     design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       点群表示の一人称で (150, 100) の地点 P に載せ、吹き出し・強調・カーソルが P になった状態から、次のように動かす。ポインタは動かさない。a. 左ドラッグを (20, 20) から (60, 20) へ 16 ms で動かして離し、当たりを Q にして慣性のフレームを 1 秒進める b. 当たりを無しにして移動のキー KeyW で 3 フレーム進める c. 当たりを Q にしてホイール d. パノラマ表示の通常の表示で (100, 100) の地点に載せ、当たりを無しにしてホイールのズーム e. パノラマ表示で (150, 100) に載せたまま点群表示へ切り替える
@@ -259,7 +259,7 @@ cases:
     priority: high
     target: "ViewController.#bindPointer の #rehover"
     design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       UT-1290 の P に載せた状態から当たりを Q にする。a. 左で押して動かし(見回し)、離して、ホイール b. pointerleave の後にホイールし、(10, 10) へ動かしてホイール c. ポインタの動きが一度も無いままホイール d. 正距円筒の表示で pointermove の後に当たりを地点にしてホイール e. controller を dispose してカメラを置く
@@ -278,7 +278,7 @@ cases:
     priority: normal
     target: "ViewController.#bindPointer の onLeave"
     design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       a. P に載せた状態で pointerleave、続けて同じ位置へ pointermove b. 何も載せていない状態で pointerleave
@@ -293,7 +293,7 @@ cases:
     priority: high
     target: "ViewController.#bindPointer の #rehover・#moveInCloud"
     design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       点群表示で (150, 100) の P に載せ、当たりを無しにして moveTo(R)。続けて当たりを Q にして動きのフレームを 2 つ進める。
@@ -309,7 +309,7 @@ cases:
     priority: high
     target: "ViewController.#bindPointer の #rehoverの onUp"
     design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       P に載せた状態で、a. 中と右でそれぞれ押して動かさずに離す。続けて当たりを Q にしてホイールし、当たりを無しにして (50, 50) へ動かす b. 左で押して動かさずに離す
@@ -326,7 +326,7 @@ cases:
     priority: high
     target: "ViewController.#bindPointer の #rehover"
     design_ref: "detailed-design.md §5.30、functional-design.md §2.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       P に載せた状態で、a. 当たりを変えずにカメラを置く b. 当たりを無しにしてカメラを置く c. もう一度カメラを置く
@@ -342,7 +342,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-preset.ts の残りの枝"
     design_ref: "detailed-design.md §4.33"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: |-
       a. (yaw 200, pitch 89.95) でバード b. 箱あり・オービット・注視点 (1, 0, 0) でオルソへ、C (10, 0, 0) c. オルソ・注視点 (0, 0, 0)・距離 2 でトップ、押す前の位置との距離 7 d. オービットで回転の中心を求め、箱なし・点なし
@@ -359,7 +359,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-preset.ts の orbitRowKeyAction の残りの枝"
     design_ref: "detailed-design.md §4.33"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: |-
       a. Tab・フォーカスが行の外(body) b. Shift + Tab・行の外 c. Escape・Shift・スライダ
@@ -375,7 +375,7 @@ cases:
     priority: high
     target: "ViewController.setMode の #movingTo と #startBackground"
     design_ref: "detailed-design.md §5.30、detailed-design.md §5.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       地点 P(cam_head (10, 0, 1.6)・階 2)と Q(cam_head (20, 0, 1.6))。読み取りプロセスは応答しない。a. 開いて panoLevel に答えないまま点群表示へ切り替え、続けてパノラマ表示 → 点群表示と切り替える b. 開いて答えないまま Q へ移り、答えないまま点群表示へ切り替える。
@@ -393,7 +393,7 @@ cases:
     priority: normal
     target: "ViewController.setMode の #prepareStarted による分岐"
     design_ref: "detailed-design.md §5.30"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       地点 P・Q。P へ入り、Q へ移る最下段に答えないまま点群表示へ切り替える。

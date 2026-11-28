@@ -2,10 +2,10 @@
 
 ### 1.11. 配布物の組み立てで足すファイル
 
-機能設計 §1.6 の配布物(Node を同梱した自己展開の exe 1 本)を、devcontainer(Linux)で 1 コマンドで作る。組み立ての道具は `packages/app/scripts/` の下に置き、アプリの実行時のコードとは分ける。アプリ側は Node の見つけ方(§4.31)と出自の記録の表示(§3.19)だけを変える。
+機能設計 §1.6 の配布物(Node を同梱した自己展開の exe 1 本)を、devcontainer(Linux)で 1 コマンドで作る。組み立ての道具は `packages/bundle-editor-app/scripts/` の下に置き、アプリの実行時のコードとは分ける。アプリ側は Node の見つけ方(§4.31)と出自の記録の表示(§3.19)だけを変える。
 
 ```
-packages/app/scripts/
+packages/bundle-editor-app/scripts/
   package-win.ts             入口(下の部品を順に呼ぶ配線だけ。§5.28)
   package/options.ts         引数と環境変数の読み方(parsePackageOptions。§3.17)
   package/fetch.ts           取得と照合(SHASUMS256・キャッシュ)、Node・Electron の zip の中のファイルの取り出しと sha256(§4.30)
@@ -14,7 +14,7 @@ packages/app/scripts/
   package/launcher.ts        書庫・版の識別・makensis の引数と呼び出し(§3.18.1)
   package/launcher.nsi       外側の exe の NSIS スクリプト(§5.28.1)
   package/verify.ts          出力の確かめ(PE ヘッダ・ELF/Mach-O の混入・依存の集合・大きさ・出自の記録)
-packages/app/src/
+packages/bundle-editor-app/src/
   shared/build-info.ts       出自の記録のファイル名・形・読み取り(parseBuildInfo。スクリプトとメインが共有)
   main/build-info-reader.ts  配布物のときだけ resources の出自の記録を読む
   main/node-locator.ts       同梱の Node の段を足す(§4.31)
@@ -26,7 +26,7 @@ bundle-editor/.gitignore     release/ と .package/ を足す
 - `package-win.ts` は配線だけにして vitest のカバレッジの対象から外す(`vitest.config.ts` の `exclude` に足す。`main.ts` と同じ扱い)。判定は `package/` の部品に置き、部品は外の世界(ネットワーク・子プロセス・時計・git)を引数で受けて試験で差し替える。
 - 実行は Node の型の剥がし(今の `build.ts` と同じ `node scripts/package-win.ts`)で行い、束を作らない。
 - `shared/build-info.ts` は Node を import しない(`shared/` の規則。§1.8)。`parseBuildInfo` はファイルの文字列ではなく JSON を解いた後の値を受ける(JSON として読めないことの扱いは読む側が持つ)。スクリプトは書いた後にこの関数で読み直して確かめ、メインは同じ関数で読むので、形の食い違いが起きない。
-- 依存の宣言: スクリプトが Node の zip を開くのに yauzl を使うので、`packages/app/package.json` の `devDependencies` に core と同じ版の yauzl を書く(ルートで解決できても宣言を実物に合わせる。§1.8 の sharp と同じ規則)。exe に詰めた書庫を確かめる 7za は `7zip-bin` から取る(§1.12)。
+- 依存の宣言: スクリプトが Node の zip を開くのに yauzl を使うので、`packages/bundle-editor-app/package.json` の `devDependencies` に core と同じ版の yauzl を書く(ルートで解決できても宣言を実物に合わせる。§1.8 の sharp と同じ規則)。exe に詰めた書庫を確かめる 7za は `7zip-bin` から取る(§1.12)。
 
 ### 1.12. 版の固定値と取得元
 
@@ -41,7 +41,7 @@ bundle-editor/.gitignore     release/ と .package/ を足す
 - Node は npm の依存ではなく、利用者の PC で動く実行ファイルなので、22 系 LTS の最新のパッチ版を採る(22.23.4 はセキュリティ修正の版)。上げるときは定数を変えて組み立て直す(取得物のキャッシュは版ごとのフォルダなので混ざらない)。
 - `7zip-bin` の `7za` は実行の権限なしで入ることがあるので、入口は使う前に権限を 755 に付け直す(electron-builder も自分の 7za に同じことをしている)。
 - `7zip-bin` は確かめのためだけに持つ。electron-builder 26 は自分の 7za を道具のキャッシュへ取るが、その置き場は electron-builder の内部なので頼らない。書庫を作る道具と確かめる道具を分ける意味もある。書庫と exe を作る道具(`archive`・`makensis`)は、`electron-builder` から `app-builder-lib` を解決して、その内部の口(`out/targets/archive.js`・`out/toolsets/windows.js`)で取る。版を完全一致で固定しているので内部の口でも動かない。devcontainer には `7z` が無い。
-- Electron の版は 2 か所に持たない。スクリプトは `packages/app/package.json` の `devDependencies.electron` を読み、完全一致の版(`^`・`~` の無い `x.y.z`)でなければ止める。
+- Electron の版は 2 か所に持たない。スクリプトは `packages/bundle-editor-app/package.json` の `devDependencies.electron` を読み、完全一致の版(`^`・`~` の無い `x.y.z`)でなければ止める。
 
 ## 2. データ詳細設計(配布物)
 
@@ -58,7 +58,7 @@ exe の展開先(electron-builder の `win-unpacked` と同じ中身。§3.18.1 
 | `resources/node/node.exe`・`resources/node/LICENSE` | 同梱の Node と使用許諾 | Node の zip から取り出す |
 | `resources/build-info.json` | 出自の記録(§2.14) | 組み立てのときに書く |
 
-- CLI の入口はアプリから見て `../cli/dist/main.js` で、ワークスペース(`packages/app` から `../cli/dist/main.js`)と同じ。`NodeLocator` の入口の規則を変えずに済む(機能設計 §4.27)。
+- CLI の入口はアプリから見て `../cli/dist/main.js` で、ワークスペース(`packages/bundle-editor-app` から `../cli/dist/main.js`)と同じ。`NodeLocator` の入口の規則を変えずに済む(機能設計 §4.27)。
 - 本番の依存は `resources/node_modules/` の 1 か所に置く。`resources/app/dist/reader/reader.mjs`(yauzl・zod・fast-png を外部として読む)と `resources/cli/dist/main.js` のどちらからも、Node の解決が親のフォルダを辿ってここに届く。core は CLI が `@bundle-editor/core` の名前で読むので、`node_modules/@bundle-editor/core/` に実物を写す(ワークスペースのような `packages/core` へのリンクにしない。自己展開の書庫と Windows はシンボリックリンクを保てない)。
 - `resources/app/package.json` は `name`(`bundle-editor`)・`productName`・`version`(アプリのパッケージの版)・`type: module`・`main`(`dist/main/main.mjs`)だけを持つ。アプリの `dependencies`(Angular・three など)はレンダラの束に入っていて実行時に要らないので、electron-builder に集めさせない。
 - 置かないもの: ソースマップ(`*.map`)・型定義(`*.d.ts`)・`*.tsbuildinfo`・`.bin`・`.package-lock.json`・開発用の依存・`expectedPackages` の集合に無いパッケージ。`*.map`・`*.d.ts`・`*.tsbuildinfo` はアプリ・CLI・core の成果だけでなく、写す依存の中でも除く。
@@ -70,9 +70,9 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 | キー | 型 | 値 |
 |---|---|---|
 | `name` | string | `bundle-editor` |
-| `version` | string | アプリのパッケージの版(`packages/app/package.json` の `version`) |
+| `version` | string | アプリのパッケージの版(`packages/bundle-editor-app/package.json` の `version`) |
 | `commit` | string | 組み立てたときの `git rev-parse HEAD`(40 桁の 16 進) |
-| `dirty` | boolean | リポジトリの根を cwd にした `git status --porcelain -- bundle-editor` が空でなければ真(リポジトリ全体ではなく bundle-editor/ の下だけを見る。共有の作業ツリーには他の作業の変更が同居するため) |
+| `dirty` | boolean | リポジトリの根を cwd にした `git status --porcelain -- packages/core packages/cli packages/bundle-editor-app package.json package-lock.json` が空でなければ真(リポジトリ全体ではなく、bundle-editor の 3 つのパッケージと直下の package.json・package-lock.json だけを見る。共有の作業ツリーには他の作業の変更が同居するため) |
 | `builtAt` | string | 組み立てた時刻(ISO 8601 の UTC。`2026-10-31T03:04:05.000Z` の形) |
 | `electron` | string | 同梱した Electron の版 |
 | `node` | string | 同梱した Node の版(`v` を付けない) |
@@ -83,7 +83,7 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 
 ### 2.15. キャッシュと作業フォルダ
 
-| もの | パス(`bundle-editor/` から) | 消す時 |
+| もの | パス(リポジトリの直下から) | 消す時 |
 |---|---|---|
 | Electron の取得物 | `.package/cache/electron/v44.7.2/`(`SHASUMS256.txt`・`electron-v44.7.2-win32-x64.zip`) | 消さない(利用者が手で消す) |
 | Node の取得物 | `.package/cache/node/v22.23.4/`(`SHASUMS256.txt`・`node-v22.23.4-win-x64.zip`) | 同上 |
@@ -102,7 +102,7 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 
 ### 3.17. 組み立てのコマンド
 
-- 呼び方: `bundle-editor/` で `npm run package:win`(ルートの `package.json` の script が `npm run package:win -w @bundle-editor/app` を呼び、app の script が `node scripts/package-win.ts` を呼ぶ)。
+- 呼び方: リポジトリの直下で `npm run package:win`(ルートの `package.json` の script が `npm run package:win -w @bundle-editor/app` を呼び、app の script が `node scripts/package-win.ts` を呼ぶ)。
 - 任意指定: `--keep-work`(作業フォルダを残す。調べるとき用)。ほかの引数は誤りとして止める。
 - 環境変数: `BUNDLE_EDITOR_PACKAGE_MAX_MB`(exe の大きさの上限。MiB の正の整数で、上限のバイト数はこの値 × 1,048,576。既定 250 = 262,144,000 バイト。整数でない・0 以下なら何も始めずに止める)。機能試験が上限を下げて「超えたら止まる」を確かめるための口。
 - 終了コード: 0 は出力を `release/` に置いた。1 はそれ以外のすべて(取得・照合・ビルド・npm・electron-builder・確かめの失敗、引数と環境変数の誤り)。1 のとき `release/` は変えない。失敗は `process.exit(1)` で明示して終える(`process.exitCode` に入れるだけでは、electron-builder を読み込んだ後はその依存の終了時の処理が 0 へ戻す)。
@@ -147,7 +147,7 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 | `APP_FILE_COUNT`・`APP_BYTES` | 展開済みフォルダのファイルの数と大きさの合計(`payloadStats`) | Nsis7z は失敗を返さないので、展開の後に同じ値と比べる |
 | 圧縮 | `SetCompressor zlib`・書庫だけ `SetCompress off` | 書庫を圧縮し直さない。exe の中に書庫がバイト列のまま在ることを §5.28 の 6 が前提にする |
 | `CRCCheck off` | | 起動のたびに exe 全体を読むのを避ける |
-| `SPLASH_IMAGE` | `packages/app/scripts/package/splash.bmp` | 展開の間に出す画像(機能設計 §1.6.1)。NSIS の BgImage が読む 24 ビットの BMP で、`bundle-editor/tools/make_splash.py` で作ってコミットする |
+| `SPLASH_IMAGE` | `packages/bundle-editor-app/scripts/package/splash.bmp` | 展開の間に出す画像(機能設計 §1.6.1)。NSIS の BgImage が読む 24 ビットの BMP で、`tools/make_splash.py` で作ってコミットする |
 | 版の情報 | `ProductName`・`ProductVersion`・`FileDescription`・`FileVersion`・`LegalCopyright` と `VIProductVersion`(`version4`) | makensis は `-WX` のとき標準のキーが欠けると止まる。外側の exe は NSIS の stub(x86)で、x64 の Windows でそのまま動く |
 
 展開先の置き場(`%LOCALAPPDATA%\bundle-editor\` の下。アプリの作業領域とは別で、アプリはここへ書かない):
@@ -189,7 +189,7 @@ UTF-8 の JSON 1 つ。キーは次の 8 つで、`parseBuildInfo` は全部が�
 | `stage.ts` の `stageApp` | `.package/work/app/` に組み立て用の `package.json` と `dist/` の 4 つを写す(§2.13 の除外を当てる) |
 | `stage.ts` の `installWinDeps` | `.package/work/deps/` に、ルートの `package.json`・`package-lock.json` と 3 つのパッケージの `package.json` だけを同じ相対位置で写し、`npm ci --workspace=@bundle-editor/cli --omit=dev --os=win32 --cpu=x64 --ignore-scripts --no-audit --no-fund` を流す(子プロセスは引数で受ける) |
 | `stage.ts` の `stageResources` | 入れた依存のうち `expectedPackages` の集合に在るパッケージだけを §2.13 の置き場へ写す(`node_modules/` → `resources/node_modules/`、`packages/cli/node_modules/` → `resources/cli/node_modules/`、`packages/core/node_modules/` → `resources/node_modules/@bundle-editor/core/node_modules/`)。写さなかったパッケージの名前を返し、入口が標準出力に出す。`node_modules/@bundle-editor/` のリンクは写さず、core の実物を写す。CLI の `dist`、Node の 2 ファイル、出自の記録を置く |
-| `stage.ts` の `createBuildInfo` | §2.14 の記録を作る。git(`rev-parse HEAD`・`status --porcelain -- bundle-editor`)はリポジトリの根を cwd にして `RunLike` で流し、時計は引数で受ける。git が起こせない・0 以外・コミットが 40 桁の 16 進でなければ止める |
+| `stage.ts` の `createBuildInfo` | §2.14 の記録を作る。git(`rev-parse HEAD`・`status --porcelain -- packages/core packages/cli packages/bundle-editor-app package.json package-lock.json`)はリポジトリの根を cwd にして `RunLike` で流し、時計は引数で受ける。git が起こせない・0 以外・コミットが 40 桁の 16 進でなければ止める |
 | `stage.ts` の `RunLike` | 子プロセスの口(コマンド・引数・cwd を受け、終了コードと標準出力を返す)。npm・git・7za を同じ口で流し、試験で差し替える |
 | `fetch.ts` の `extractZipEntries`・`zipEntrySha256` | zip の中の指名したファイルを取り出す・中のファイルの sha256 をストリームで取る(Node の zip の `node.exe`・`LICENSE`、Electron の zip の `electron.exe`) |
 | `builder-config.ts` の `builderConfig` | §3.18 の設定を返す(パスと版を引数で受ける) |

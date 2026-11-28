@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/shared/map-rotation.ts の normalizeMapRotation・isMapRotation"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.13"
-    spec_file: site-vantage/test/shared/map-rotation.test.ts
+    spec_file: packages/app/test/shared/map-rotation.test.ts
     implemented: true
     input: "a. 12.34・12.36・180・−180・190・−190・720.5・−359.9・−0.04・−360 b. NaN・±Infinity c. isMapRotation に 0・12.3・−179.9・180 と 12.34・−180・181・NaN・'0'・null"
     expected: "a. 12.3・12.4・180・180・−170・170・0.5・0.1・0(−0 でない)・0 b. 0 c. 前の 4 つは真、後の 6 つは偽"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-geom.ts の siteToScreenAffine"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.13"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "共通の見え方で a. 回転 0 の 3 点 b. 回転 90° の中心 (10, 20)・(11, 20)・(10, 21) c. 回転 33.3° の行列式"
     expected: "a. planToScreen と一致 b. (200, 150)・(200, 140)・(190, 150) c. −100(縮尺は変わらない)。誤差 1e−9"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-geom.ts の screenToSite"
     design_ref: "detailed-design.md §21.4.6"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "回転 0・30・−135.5・180 で画面の (0, 0)・(400, 300)・(123.4, 56.7) を screenToSite で戻し siteToScreenAffine で写し直す。回転 0 の (55, 77)"
     expected: "元の px に戻る。回転 0 は screenToPlan と一致。誤差 1e−9"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-geom.ts の panMap"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.13"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "回転 37° で (120, 80) の下のサイトの点を取り、(15, −7) 動かす。回転 0 で同じ動き"
     expected: "動かした後の (135, 73) の下が同じサイトの点で、縦の長さは 30 のまま。回転 0 は panPlan と一致"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts の zoomMap"
     design_ref: "detailed-design.md §21.4.6"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "回転 37° で (50, 260) に deltaY 100"
     expected: "縦の長さが 30 × e^0.15、(50, 260) の下のサイトの点が同じ"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-geom.ts の rotateMapDrag・MAP_ROTATE_MIN_PX"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.13"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "中心 (200, 150)。a. 10° から (300, 150) → (200, 50) b. 170° から同じ動き c. 0° から (300, 150) → (200, 250) d. from か to が中心から 11 px"
     expected: "a. 100(押した点のサイトの点が回した後に (200, 50) へ写る) b. −100 c. −90 d. null"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-geom.ts の northUpRotation・arrowCssDeg"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.13"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "a. 北の向き null・90・0・120・NaN b. 矢印 (90, 0)・(90, 30)・(0, 0)・(90, 180) c. 北の向き 37・−100・179.9 を北を上にした回転での北の矢印"
     expected: "a. 0・0・90・−30・0 b. 0・−30・90・180 c. どれも 0(上を指す)"
@@ -102,7 +102,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts の rotationTween・MAP_ROTATE_ANIM_MS"
     design_ref: "detailed-design.md §21.4.6"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "170 → −170 を t = 0・0.5・1・−1・2、10 → 0 を t = 0.5"
     expected: "MAP_ROTATE_ANIM_MS は 200。170・−175(180 をまたぐ近い向き)・−170・170・−170、2.5"
@@ -115,7 +115,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts の fanScreenAngles"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.13"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "向き 90°・開き 60° を回転 0 と 30°"
     expected: "[−120°, −60°] と [−150°, −90°](ラジアン)"
@@ -128,7 +128,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts の fitMapRect"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.13"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "矩形 (0, 0)〜(40, 10)・縦横比 2 を回転 0・90・33(33 は 400 × 200 px へ写す)"
     expected: "0 は fitPlanRect と同じ (20, 5, 22)。90 は (20, 5, 44)。33 は 4 隅がどれも画面の内"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/renderer/view/map-crop.ts の layoutMapCrop・pickMapCrop・dragMapCrop"
     design_ref: "detailed-design.md §10.12.1、functional-design.md §9.11、functional-design.md §20.5.13"
-    spec_file: site-vantage/test/renderer/view/map-crop.test.ts
+    spec_file: packages/app/test/renderer/view/map-crop.test.ts
     implemented: true
     input: "中心 (0, 0)・縦 30 m・400 × 300 px を 90° 回した写しで、中心 (1, 2, 5)・辺 (10, 6, 3)・yaw 0 の箱を置く。回転の取っ手 (120, 140) を押し、画面で反時計回りに 90° の (180, 200) へ動かす(サイト座標は screenToSite で戻す)。いつも (5, 5) を返す写しで回転 90 と 0"
     expected: "(−,−) の隅 (210, 190)、edge:y+ と rotateBase (150, 140)、rotate (120, 140)。(120, 140) の当たりは rotate、ドラッグ後の yaw は +90°(中心と辺は同じ)。潰れた写しの rotate は (−25, 5) と (5, −25)"
@@ -154,7 +154,7 @@ cases:
     priority: high
     target: "src/shared/bridge-api.ts の DEFAULT_SETTINGS・parseSettingsPatch、src/main/settings-store.ts の normalizeSettings"
     design_ref: "detailed-design.md §21.4.11"
-    spec_file: site-vantage/test/main/settings-map-panel.test.ts
+    spec_file: packages/app/test/main/settings-map-panel.test.ts
     implemented: true
     input: "a. 既定 b. 読む rotation 33.3・33.34・270・'x'・null と { open: false, height: 500, rotation: −12.5 } c. 変更 −45.5・180 と −180・181・12.34・NaN・'0'"
     expected: "a. 0 b. 33.3・33.3・−90・0・0、{ open: false, height: 500, rotation: −12.5 } c. 前の 2 つは受け、後の 5 つは null"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "src/renderer/services/floor-map.service.ts の rotation・north・northUp・setRotation・syncRotation"
     design_ref: "detailed-design.md §21.4.7、functional-design.md §20.5.13"
-    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    spec_file: packages/app/test/renderer/services/floor-map.service.test.ts
     implemented: true
     input: "saveRotation を記録する偽物で作り、setRotation(12.34, 偽)・setRotation(370, 真)・syncRotation(−190)・handleChanged(5)・north を 60 にする。saveRotation の無い deps で setRotation(45, 真)"
     expected: "既定 0・north null・northUp 0。12.3 で残さない → 10 で [10] を残す → 170 で残さない → サイトを替えても 170 → northUp 30。saveRotation が無くても 45"
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "src/renderer/app/floor-map.ts、src/renderer/app.config.ts、src/renderer/app/viewport.ts、src/shared/test-probe.ts"
     design_ref: "detailed-design.md §21.4.7、functional-design.md §20.5.13"
-    spec_file: site-vantage/test/renderer/app/floor-map-rotate-sources.test.ts
+    spec_file: packages/app/test/renderer/app/floor-map-rotate-sources.test.ts
     implemented: true
     input: "原文を読む"
     expected: "1. siteToScreenAffine・screenToSite・panMap・zoomMap・fitMapRect・fanScreenAngles・layoutMapCrop に rotation を渡し、screenToPlan・panPlan・fitPlanRect・回転の無い siteToScreenAffine が残らず、描く effect が rotation を追う 2. 回すドラッグの判定がクロップの当たりより先で、途中は保存せず離した時だけ保存し、取り消しで start へ戻す 3. map-north・map-site-up の押した見た目・文言・押下 4. saveRotation と値で比べる当て直し、口の rotation・northUp"
@@ -193,7 +193,7 @@ cases:
     priority: normal
     target: "src/renderer/i18n/{ja,en}.json の floorMap.northUp・floorMap.siteUp"
     design_ref: "detailed-design.md §21.4.7、functional-design.md §20.5.13"
-    spec_file: site-vantage/test/renderer/app/floor-map-rotate-sources.test.ts
+    spec_file: packages/app/test/renderer/app/floor-map-rotate-sources.test.ts
     implemented: true
     input: "ja と en の辞書を読む"
     expected: "ja は「北を上」「サイト座標を上」、en は「North up」「Site Y up」"

@@ -12,7 +12,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/contact.ts の groundSkip"
     design_ref: "詳細設計 §65.20.1"
-    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    spec_file: packages/app/test/renderer/physics/contact.test.ts
     implemented: true
     input: "groundSkip に a. {support: 0} と M を (0, 0, 0.02) に置いた外接箱 b. {support: 0} と M を (0, 0, 0.3) に置いた外接箱 c. a を clearance 0.05 で d. a を stepHeight 0 で e. {support: 0.1} と a の外接箱"
     expected: "a. xy [−0.27, 0.27]²・z の下 0・上 0.10 b. a と同じ z c. xy [−0.30, 0.30]²・z は a のまま d. z の下と上がどちらも 0 e. z の上が倍精度の 0.1 + 0.1(単精度へ丸めない)"
@@ -25,7 +25,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/contact.ts の judgeContact(groundSkip の z の境・points)"
     design_ref: "詳細設計 §65.9、§65.20.1"
-    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    spec_file: packages/app/test/renderer/physics/contact.test.ts
     implemented: true
     input: "points の索引に 1 点ずつ、M を (0, 0, 0.005)(底が支持の 0.005 上)に置き、groundSkip({support: 0}, その外接箱) を skip に渡して a. (0.26, 0, 0) b. (0.26, 0, 0.0001) c. (0.26, 0, 0.10) d. (0.26, 0, 0.1001) e. b を stepHeight 0 の範囲で f. 支持 fround(0.1) の範囲と、M を (0, 0, fround(0.1) + 0.02)、点 (0.26, 0, fround(0.2))"
     expected: "a. 当たり(支持ちょうどは数える) b. 当たり無し c. 当たり無し(上の境を含む) d. 当たり e. 当たり(範囲が空) f. 当たり無し(上の境 fround(0.1) + 0.1 を単精度へ丸めると fround(0.2) に等しい)"
@@ -38,7 +38,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/contact.ts の judgeContact(groundSkip の z の境・bitmap)"
     design_ref: "詳細設計 §65.9、§65.20.1"
-    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    spec_file: packages/app/test/renderer/physics/contact.test.ts
     implemented: true
     input: "bitmap(h 0.025)の索引に中心 (0.225, 0.025, 0.025) のボクセル 1 つ(範囲の xy の中。球の頂 t = 0.025 + 0.025√3)、M を (0, 0, 0.005) に置き、groundSkip の支持を a. t b. t − 1e-6 c. 上の境が t ちょうどになる値 d. c − 1e-6 e. 0 にして、中心 (0.225, 0.025, 0.075) のボクセル(中心は範囲の中、頂は 0.10 の上)"
     expected: "a. 当たり(支持ちょうど) b. 当たり無し c. 当たり無し d. 当たり e. 当たり"
@@ -51,7 +51,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/contact.ts の judgeContact(CloudSkip.band)"
     design_ref: "詳細設計 §65.9、§65.21.1"
-    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    spec_file: packages/app/test/renderer/physics/contact.test.ts
     implemented: true
     input: "M を (0, 0, 0.02)、skip を xy ±Infinity・z (−1, 1]・band {origin (0.2578125, 0), dir (1, 0), min −1/256, max 1/256} とし、points の索引に 1 点ずつ z 0.3 で x が a. 0.25390625(深さ min ちょうど) b. 0.2548828125 c. 0.26171875(深さ max ちょうど) d. 0.2626953125 e. c を skip の z (0.5, 1] で f. bitmap(h 0.025)で中心の x が 0.2578125 のボクセル g. band を外した skip で a"
     expected: "a. 当たり b. 当たり無し c. 当たり無し d. 当たり e. 当たり(箱の外) f. 当たり無し(球が帯から出ても中心で測る) g. 当たり無し"
@@ -64,7 +64,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の settleZ・supportKeys(maxSupport)、Settled.support、supportedZ"
     design_ref: "詳細設計 §65.10、§65.20.1、§65.21.1"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "床と足元の 100 柱の下の z 0.08 の点(鍵 k = fround(0.08))の索引・H 0.18 で settleZ に a. maxSupport なし b. k c. k − 1e-9 d. −0.001。点の無い索引と足元を覆う上面 0.3 の相手(stack 真)・H 0.5 で e. maxSupport 0.3 と 0.3 − 1e-9。床だけ・H 0.18 で f. requireRatio 偽・minZ 0.05 g. supportedZ(map, settings, k)"
     expected: "a・b. z 0.10・support k c. z 0.02・support 0 d. 落下先・support null e. 0.3 は z 0.32・support 0.3、0.3 − 1e-9 は落下先 f. z 0.05・support 0 g. a の z と等しい"
@@ -77,7 +77,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の drop(DropResult.ground と置いた位置の範囲)"
     design_ref: "詳細設計 §65.10、§65.20.1、§65.20.2"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "当たり (0, 0, 0)・上向きで a. 床 b. 点の無い索引(boxBottom) c. 範囲の外の手がかり d. direction up e. UT-7030 a の床と相手 B f. 床と低い点 g. 床と (0.26, 0, 0.11) h. clearance 0.05 で床と (0.26, 0, 0.12)"
     expected: "a. support・ground {support: 0} b・c・d. ground null e. 持ち上げた z で ground {support: 0} f. z 0.02・当たり無し g. z 0.02・当たり・接触点に (0.26, 0, 0.11) h. z 0.05・当たり(範囲は支持から測り、底から測らない)"
@@ -90,7 +90,7 @@ cases:
     priority: high
     target: "src/renderer/physics/sweep.ts の startContactRule(StartContactRule の値)"
     design_ref: "詳細設計 §65.21.1、§65.21.2"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "from (0, 0, 0.02) で a. 床・接地なし・horizontal 真 b. 床と低い点・{support: 0}・horizontal 真で、hits((0.005, 0, 0.02), {support: 0}) と接地なしの hits(同じ姿勢) c. 床と高い点・{support: 0}・horizontal 偽で hits((0.005, 0, 0.02), {support: 0}) と hits((−0.005, 0, 0.02)) d. c を horizontal 真 e. 床・接地なし・from (0, 0, 0.005)・horizontal 真"
     expected: "a. excludes 真・embedded 偽・towards null・maxSupport null b. excludes 真・embedded 偽、接地ありの hits は当たり無し、接地なしは当たり c. excludes 偽・embedded 偽・towards null・maxSupport null、当たり・当たり無し(接地を読まない) d. embedded 真・towards (1, 0, 0)・maxSupport 0 + 1e-6 e. excludes 偽(接地が null で当たる)・embedded 真・towards null・maxSupport (0.005 − 0.02) + 1e-6"
@@ -103,7 +103,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の startContactRule(d0 と StartContactRule.worse)"
     design_ref: "詳細設計 §65.21.1"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "from (0, 0, 0.02)・{support: 0} で a. 床と低い点と (0.265, 0, 0.3)・horizontal 偽で hits((0.003, 0, 0.02)) と hits((−0.003, 0, 0.02)) b. 床と (0.265, 0, 0.3) と M に重なる相手 B(x [0.24, 0.5]・y [−0.1, 0.1]・z [0, 1])・horizontal 真。d0 は from を範囲なし・collect 偽で判定した nearest とし、b の規則の worse に c. {hit 偽} d. {hit 真, nearest null} e. {hit 真, nearest d0 − 1e-6} f. {hit 真, nearest d0 − 1.1e-6} g. 床だけで作った規則(d0 無し)の worse に {hit 真, nearest 0.5}"
     expected: "a. 当たり・当たり無し(d0 は低い点の 0.01 で、範囲を当てた 0.015 ではない) b. excludes 偽 c. 偽 d. 真 e. 偽 f. 真 g. 真"
@@ -116,7 +116,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の startContactRule(towards と帯の組み立て)、physics-constants.ts の PHYSICS_TOWARDS_CENTROID_MIN_M"
     design_ref: "詳細設計 §65.2.2、§65.21.1、§65.21.2"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床・{support: 0}・horizontal 真・from (0, 0, 0.02)、点は z 0.3 で a. x 0.26・y [−0.4, 0.4] の壁 b. x [0.255, 0.265]・y [0.095, 0.105] を 0.002 おきの塊 c. (0.26, y0, 0.3) と (−0.26, y0, 0.3) を y0 2⁻¹⁰(1 mm 以下)と 0.0011 d. 点なしで UT-7724 b の B e. 外接箱が索引の範囲から出た M(outside stop) f. M を x [−0.005, 0.005] の板にし、壁 x 0.015・y [−1, 1] と点 (−0.0001, 0.4, 0.3)・(0.0001, 0.4, 0.3) を 1 つずつ足して hits((0, 0.3, 0.02)) g. 定数"
     expected: "a. (1, 0, 0) b. (0.26, 0.1) を正規化した向き c. 2⁻¹⁰ は null、0.0011 は (0, 1, 0) d. (1, 0, 0) e. null・embedded 真・maxSupport あり f. −0.0001 は当たり(中心の深さより深い)、0.0001 は当たり無し g. PHYSICS_TOWARDS_CENTROID_MIN_M = 0.001"
@@ -129,7 +129,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の StartContactRule.hits(embedded 真)"
     design_ref: "詳細設計 §65.21.2"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "UT-7725 a の規則の hits に from を a. x +1e-6 b. x +1.5e-6 c. x −0.1 d. y +0.1 ずらした姿勢。UT-7725 c の y0 2⁻¹⁰ の規則の hits に e. x +0.005 f. y +0.1"
     expected: "a. 当たり無し(壁の点は帯) b. 当たり c・d. 当たり無し e. 当たり(距離が d0 0.01 より近い) f. 当たり無し"
@@ -142,7 +142,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の horizontalBase"
     design_ref: "詳細設計 §65.20.1"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床の M で from の四元数を Z まわり 30° にして a. 接地なし・from z 0.005 b. {support: 0}・from z 0.02 c. {support: 0}・from z 0.005 d. {support: 0}・from z 0.05 e. clearance 0.05・{support: 0}・from z 0.02"
     expected: "a. z 0.005 b. z 0.02 c. z 0.02(上げる) d. z 0.05(上げない) e. z 0.05。どれも xy と四元数は from のまま"
@@ -155,7 +155,7 @@ cases:
     priority: high
     target: "src/renderer/physics/sweep.ts の sweepMove(ground と SweepResult.ground)"
     design_ref: "詳細設計 §65.11、§65.20.1、§65.20.2"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と低い点の索引で、from (0, 0, 0.02)・{support: 0} から X の軸で a. to (−0.5, 0) b. to (1, 0)(低い点をまたぐ) c. from (0, 0, 0.005) から to (0.1, 0)。床と壁(x 1)の索引で from (0.73, 0, 0.02)・{support: −0.001} から d. to (0.8, 0) e. outside free で範囲の外の to (−6, 0) f. Z の軸の to (0.73, 0, 0.3) と、回転で壁へ食い込む to"
     expected: "a. free・ground {support: 0} b. free・(1, 0, 0.02)・当たり無し・ground {support: 0} c. free・z 0.02・ground {support: 0}(底を上げて読む) d. stopped・from のまま・ground {support: −0.001} e. outside・ground null f. free と stopped のどちらも ground {support: −0.001}"
@@ -168,7 +168,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の sweepMove(試す位置ごとの groundSkip)"
     design_ref: "詳細設計 §65.11、§65.20.2"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と点 (0.76, 0, 0.05)(x 0.5 の M の側面の外 0.01)の索引で、from (0.45, 0, 0.02)(当たり無し)から X の軸で to (0.5, 0) を a. 接地なし b. {support: 0}。c. 床を x ≤ 0.2 だけにし、x 0.55 の M を落下先(底 −1)へ置いたときの側面の外 0.01・底 + 0.05 の点 (0.81, 0, −0.95) を置いて、from (0, 0, 0.02)・{support: 0} から c1. to (0.6, 0) c2. to (0.555, 0)"
     expected: "a. free・(0.5, 0, 0.02)・当たり無し・ground {support: 0}(落とす前は範囲なしで当たり、段差の乗り越えの落ちた位置で支持 0 の範囲が点を除く) b. a と同じ答え(落とす前の判定で通る) c1. free・z −1(点が M の側面の内側の足元に入り、落下先の位置に当たりが無い) c2. free・z 0.02(点が側面のすぐ外。§65.11 の 2 が下限 p0 の底で留めて通す)。c1・c2 とも落下先の位置の判定(judgeContact)に除外範囲 skip が渡らない"
@@ -181,7 +181,7 @@ cases:
     priority: high
     target: "src/renderer/physics/sweep.ts の sweepMove(embedded 真)"
     design_ref: "詳細設計 §65.21.2、§65.21.3"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と壁(x 0.26・y [−5, 5]・z 0〜0.6 を 0.05 おき)の索引で from (0, 0, 0.02)・{support: 0}・slide 真で a. X の軸で to (0.1, 0) b. Y の軸で to (0, 0.5) c. to (−0.3, 0) d. XY の面で to (0.1, 0.5) e. y 0.4 より先に上面 0.08 の段(上面と縦の面の点)を足して to (0, 0.5) f. e の壁を外して to (0, 0.5) g. outside stop で from (0, 4.8, 0.02) から範囲の外の to (0, 5.5)"
     expected: "a. stopped・x ≤ 1e-6 b. free・(0, 0.5, 0.02)・当たり種類 cloud・ground {support: 0} c. free・当たり無し d. stopped(slid でない) e. stopped・z 0.02・y < 0.15 f. 段に登り z 0.10・ground {support: 0.08} g. stopped(slid でない)"
@@ -194,7 +194,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の sweepMove(Trial・Leg の接地と judgeAt)"
     design_ref: "詳細設計 §65.20.2"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と壁(x 1・y [−2, 2]・z 0〜2 を 0.05 おき)の索引で from (0, 0, 0.02)・{support: 0} から a. X の軸で to (2, 0)・slide 偽 b. XY の面で to (2, 1)・slide 真。c. 床と x 0.5 より先の上面 0.08 の段と、段の上の壁(x 1.2・z 0.08〜2 を 0.05 おき)で X の軸で to (2, 0)"
     expected: "a. stopped・x ≈ 0.73・ground {support: 0}・接触点がどれも z 0.10 より上 b. slid・ground {support: 0}・接触点がどれも z 0.10 より上 c. stopped・x ≈ 0.93・z 0.10・ground {support: 0.08}、接触点は z 0.13 の壁の点を含み、どれも z 0.10 より上(止めた当たりは通れなかった試しの位置と from の接地 {support: 0} で求める)"
@@ -207,7 +207,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の sweepMove(水平でない移動の groundSkip)"
     design_ref: "詳細設計 §65.11、§65.20.2"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と低い点の索引で from (0, 0, 0.02) から、Z まわり 10° の to(低い点と側面の距離が 0.01 より近づく)へ回転で a. {support: 0} b. 接地なし"
     expected: "a. free・to の四元数・ground {support: 0} b. stopped・from の四元数(低い点で d0 0.01 より近づく)"
@@ -220,7 +220,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-physics.service.ts の #drop(dropAt・settle の接地の控え)"
     design_ref: "詳細設計 §65.12.2、§65.22"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "床が x ≤ 2 だけの索引で ready、M は (0, 0, 0.5)。各操作の後に返した姿勢を set して dragBegin(X) し、startContactRule に渡る ground を見る。a. 床の手がかりで dropAt b. a の後に M を (3, 0, 0.5) へ set して settle(fallback) c. a の後に範囲の外の手がかりで dropAt d. Z まわりに回した M を settle"
     expected: "a. {support: 0}(サイトの 0 − 索引の原点の z) b. null c. null d. {support: 0}"
@@ -233,7 +233,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model-physics.service.ts の #ground"
     design_ref: "詳細設計 §65.22"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "UT-7733 a の後に dragBegin(X) の前で a. 何も変えない b. x を +1e-9 だけ set し、続けて元の位置へ戻す c. 四元数を Z まわり 1e-6 rad 回す d. 尺度だけを 2 にする e. 索引を z を 0.5 上げた箱で作り直す"
     expected: "a. {support: 0} b. どちらの dragBegin も null(一度捨てた控えは戻らない) c. null d. {support: 0} e. サイトの支持 0 から新しい原点の z を引いた値"
@@ -246,7 +246,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model-physics.service.ts の dragMove・#drag(接地の控えとドラッグの今の接地)"
     design_ref: "詳細設計 §65.22"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "床と x 0.5 より先の上面 0.08 の段の索引で、UT-7733 a と同じく dropAt した M を dragBegin(X) し a. dragMove で段の上へ → 続けて dragMove b. a の 2 回目の dragMove の前に索引を z を 0.5 上げた箱で作り直す c. a の後に dragEnd(false) → dragBegin(X) d. outside free で範囲の外へ dragMove → dragEnd(false) → dragBegin(X) e. dragBegin(rotate) → 当たらない回転の dragMove → dragEnd(false) → dragBegin(X)"
     expected: "a. 1 回目の sweepMove の ground は {support: 0}、2 回目は {support: 0.08} b. 2 回目の ground は 0.08 から新しい原点の z を引いた値 c. {support: 0.08} d. null e. {support: 0}"
@@ -259,7 +259,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model-physics.service.ts の dragEnd(接地の控えの書き戻し)"
     design_ref: "詳細設計 §65.22"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "UT-7735 の索引で a. 床の手がかりで dropAt した M を dragBegin(X) → 段の上へ dragMove → dragEnd(true) → 押した時の姿勢を set して dragBegin(X) b. 控えの無い M(dropAt していない)で同じ手順 c. a を dragEnd(false) にし、返した姿勢のまま dragBegin(X)"
     expected: "a. {support: 0} b. null c. {support: 0.08}"
@@ -272,7 +272,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model-physics.service.ts の shapeChanged・rowsChanged・#dropAll(接地の控えを捨てる所)"
     design_ref: "詳細設計 §65.12.3、§65.22"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "UT-7733 a の後に、姿勢を変えずに a. shapeChanged(M) b. M の無い行を渡した rowsChanged → 同じ ID・姿勢の行を戻す c. setEnabled(false) → setEnabled(true) d. サイトを切り替えて戻す e. settled を null にして戻す。それぞれ ready に戻してから dragBegin(X)"
     expected: "a〜e. startContactRule に渡る ground が null"
@@ -285,7 +285,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model-physics.service.ts の #makeRule(dragBegin・dragMove の規則の作り方)"
     design_ref: "詳細設計 §65.12.2、§65.22"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "UT-7735 の索引で dropAt した M に setSetting({ clearance: 0.05 }) して a. dragBegin(X) b. dragBegin(rotate)・dragBegin(Z)・dragBegin(free) c. a から段の上へ dragMove し、setSetting({ clearance: 0.03 }) して返した姿勢から dragMove、続けて setSetting({ clearance: 0.035 }) して from z 0.10 で dragMove d. dragBegin(scale)"
     expected: "a. from の z 0.05(底を支持 + 今のクリアランスへ上げた姿勢)・ground {support: 0}・horizontal 真 b. from は押した時の姿勢(z 0.02)・horizontal 偽 c. 作り直しはどちらも ground {support: 0.08}・horizontal 真で、from の z は返した姿勢からなら 0.13 のまま(クリアランス 0.05 で段に置いた z。max(0.13, 0.11))、z 0.10 からなら 0.115(0.08 + 0.035 へ上げる) d. startContactRule を呼ばない"
@@ -298,7 +298,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model-physics.service.ts の judge(接地の控えの範囲)"
     design_ref: "詳細設計 §65.12.2、§65.22"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "床と低い点の索引で ready、M を床の手がかりで dropAt して返した姿勢を set し a. judge b. x を +0.001 だけ set して judge c. a の後に dragBegin(scale) し、外接箱の底を変えず xy を 1.1 倍にする尺度を set して judge(shapeChanged の前) d. a の後に dragBegin(X)"
     expected: "a. judgement の種類 null(低い点を数えない) b. judgement の種類 hit c. judgement の種類 null(範囲は尺度を変えた後の外接箱で作る) d. startContactRule に渡る ground が {support: 0}(judge が控えを変えない)"
@@ -311,7 +311,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の sweepMove(embedded 真の 1・2 の落とし直し)"
     design_ref: "詳細設計 §65.21.3"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "drop.ts の settleZ を素通しの spy に包み、a. UT-7730 b の移動 b. UT-7730 e の移動"
     expected: "a. 1 の落とし直しは maxSupport 1e-6 で割合あり b. 段の縁の 2 の落とし直しは maxSupport 1e-6・requireRatio 偽・minZ = from の z で、段の鍵 0.08 を選ばない"
@@ -325,7 +325,7 @@ cases:
     accepted_constraint: "functional-design.md §65.13"
     target: "src/renderer/physics/sweep.ts の sweepMove(embedded 真・接地なしの支持の上限)"
     design_ref: "詳細設計 §65.21.2、§65.21.3"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床だけの索引で、drop.ts の settleZ を素通しの spy に包み、接地なし・from (0, 0, 0.005)(床にめり込む)から X の軸で to (0.1, 0)"
     expected: "落とし直しの maxSupport が (0.005 − 0.02) + 1e-6 で、床の鍵 0 を選ばず(support null)、返す位置は落下先(既定の箱の底 z −1)"

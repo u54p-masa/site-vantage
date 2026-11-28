@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-camera.ts の cameraMetersPerPx・clampOrthoMpp・orthoMppAt・orthoDistanceOf・orthoViewHeight・orthoMppMatching・depthMatchingMpp と縮尺の定数、src/renderer/view/orbit-camera.ts の clampOrthoDistance"
     design_ref: "detailed-design.md §53.2、detailed-design.md §53.12"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "縮尺 0.1 m/px の平行投影を高さ 100 px と 400 px で、画角 60° の透視と奥行き 10。orthoMppAt(30)・orthoDistanceOf(0.1)・orthoViewHeight(0.1, 100)。clampOrthoMpp(1e−6・10)・clampOrthoDistance(0.01・5000)。orthoMppMatching(60, 10, 100) と、その値の depthMatchingMpp"
     expected: "平行投影はどちらの高さでも 0.1(奥行き・高さによらない)、透視は metersPerPx(60, 10, 100) と同じ。0.1・30・10。範囲は 0.00025 と 1000 ÷ 300、挟んだ値は下限・上限、距離は 0.075 と 1000。ORTHO_INITIAL_MPP は 1/15。orthoMppMatching は metersPerPx(60, 10, 100) と同じで、depthMatchingMpp で 10 に戻る"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-camera.ts の screenRay・screenRayDir"
     design_ref: "detailed-design.md §53.2"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "+x を向く縮尺 0.1 m/px の平行投影(200 × 100 px。見える高さ 10 m)の右上の隅と中央、同じ向きの透視の (30, 70)"
     expected: "平行投影の向きはどちらも (1, 0, 0)、右上の起点は (−300, −10, 5)、中央の起点は (−300, 0, 0)(−ORTHO_DEPTH_M)。screenRayDir も (1, 0, 0)。透視は起点が視点で向きが screenRayDir と同じ"
@@ -37,7 +37,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-camera.ts の projectToScreen"
     design_ref: "detailed-design.md §53.2"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "UT-6301 の平行投影で a. (3, −10, 5) b. 視点の後ろの (−5, 5, −2.5)"
     expected: "a は (200, 0)・奥行き 3、b は (50, 75)・奥行き −5"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/renderer/view/orbit-camera.ts の orbitToCamera・interpolateCamera"
     design_ref: "detailed-design.md §53.3"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "注視点 (10, 0, 0)・距離 10・画角 60° と 30° のオービット。補間は a. 持たない → 0.1 b. 0.04 → 0.1 c. 0.04 → 持たない(t = 0.5)"
     expected: "ortho の写しは画角によらず 10 ÷ 300 で位置は原点、ortho でなければ orthoMpp を持たない。補間は a 0.1 b 0.07 c 持たない"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-preset.ts の sameNavState"
     design_ref: "detailed-design.md §53.3"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "同じ値の別の配列の一人称、方位だけ違う一人称、同じ値のオービット、pitchMax だけ違うオービット、種類違い、null どうし"
     expected: "値が同じ組だけ真で、方位・pitchMax・種類が違うものと null どうしは偽"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-navigator.ts の setOrtho・ortho・projected・wheel、src/renderer/view/orbit-camera.ts の orthoWheelFactor・orthoOrbitWheel・orthoZoomAt"
     design_ref: "detailed-design.md §53.3、detailed-design.md §53.4"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "距離 10 のオービットで a. setOrtho(真) b. ホイール deltaY 100 c. 一人称を set し、setOrtho(真, 0.04) d. setOrtho(真) をもう一度 e. 一人称で (900, 100) のホイール deltaY −100 f. 画面の中央で deltaY −400 を 40 回、orthoOrbitWheel(距離 10, ±100000)、clear、透視へ"
     expected: "a は orthoMpp が 10 ÷ 300 で、projected の最後が今のカメラ。b は距離が 10 × 1.1 ^ 2.5 で、縮尺が 距離 ÷ 300。c は set の後の orthoMpp が ORTHO_INITIAL_MPP、setOrtho(真, 0.04) の後は 0.04 で firstPersonOrthoMpp も 0.04、状態の cam は orthoMpp を持たない。d は projected を呼ばない。e は縮尺が 0.04 × 1.1 ^ (−2.5)、カーソルの screenRay の起点が同じ、向きが同じ。f は縮尺が下限 0.00025、距離が 1000 と 0.075。clear の後も ortho は真、透視へ戻すと orthoMpp を持たない"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/renderer/view/view-engine.ts の ViewCameras・writeOrthoCamera"
     design_ref: "detailed-design.md §53.5"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "setCloudOrtho(平行投影)・setPlan(平面図)・setPlan(null)・setCloudOrtho(透視の CloudCamera)・setCloudOrtho(null) の順。視点 (1, 2, 3)・縮尺 0.1・200 × 100 px の写し"
     expected: "activeCamera は 平行投影 → 平面図 → 平行投影 → 透視 → 透視。写しは位置 (1 − 300, 2, 3)、top 5・bottom −5・right 10・left −10・near 0.1・far 20000、視点は NDC の中央、右上の隅の点は (1, 1)"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/renderer/view/pick.ts の pickCloudPoint・pickDepth"
     design_ref: "detailed-design.md §53.7"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "UT-6301 の平行投影の中央で a. 視点の前 20 m と後ろ 3 m の点 b. 横に 1 m(10 px)と 0.5 m(5 px)の点 c. pickDepth を平行投影と透視の行列で"
     expected: "a は後ろの点を選び、奥行きは 300 − 3(ORTHO_DEPTH_M − 3)。b は 1 m の点は当たらず 0.5 m の点は当たる。c は平行投影が起点からの視線の向きの距離、透視が同次座標の w"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-box.ts の frustumCorners・placeCropHandles・cursorRay"
     design_ref: "detailed-design.md §53.8"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "UT-6301 の平行投影で a. frustumCorners(200 × 100 px、−20〜20) b. 視点の後ろの箱を近い面 −ORTHO_DEPTH_M(−300)と 0.1 で置く c. cursorRay(10, 20)"
     expected: "a は近い面の (−,−) が (−20, 10, −5)、遠い面の (+,+) が (20, −10, 5)。b は −300 で角の四角が 8 つ出て面の丸の px が projectToScreen と同じ、0.1 では点の取っ手が出ない。c は screenRay と同じ"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の setProjection・#syncProjection"
     design_ref: "detailed-design.md §53.6、functional-design.md §53.2"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "controllerHarness でサイトの箱 0〜8 の一人称の視点から a. setProjection('ortho') b. オービットの種類から setProjection('ortho') c. オービットの種類でクロップを入れてから setProjection('ortho')"
     expected: "a は状態が一人称のままで種類も firstPerson、描く視点の位置と向きが同じ、縮尺が ORTHO_INITIAL_MPP で firstPersonOrthoMpp も同じ、activeCamera と camera が平行投影のカメラ。b は注視点・向き・画角が同じで距離が 20、縮尺が 1/15。c はクロップのオービットのまま(距離も同じ)で、縮尺が 距離 ÷ 300"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の setProjection・#syncProjection"
     design_ref: "detailed-design.md §53.6、functional-design.md §53.2"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "a. 平行投影にしてすぐ戻す b. 平行投影の一人称で画面の中央 (100, 50) のホイール deltaY 100 の後に戻す c. オービットの種類で平行投影にしてホイールしてから戻す"
     expected: "a は切り替える前の一人称の状態と同じで、透視のカメラで描く。b はホイールで縮尺が 1.1 ^ 2.5 倍になり位置は動かず、戻すと一人称で縮尺を持たず、向きと画角は同じ、位置は視線に沿ってだけ動き(横のずれ 1e−6 未満)、その量が 画面の中央の点の奥行き − depthMatchingMpp(縮尺, 60, 100)。c はオービットのまま縮尺を持たない"
@@ -154,7 +154,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の setCamera・#syncCropCamera・#fit・fitSphere"
     design_ref: "detailed-design.md §53.6"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "平行投影の間に a. setCamera(orbit)・setCamera(firstPerson) b. クロップを入れて切る c. fitSite d. fitSphere([4, 4, 4], 1)"
     expected: "a は setCamera(orbit) でオービットになり縮尺と向きが同じ、setCamera(firstPerson) で一人称に戻り縮尺が同じ。b はクロップを入れても切っても一人称のまま縮尺が同じ。c は一人称で縮尺を持つ。d は一人称で、縮尺が 2 × (4, 4, 4) までの視線の向きの奥行き × tan 30° ÷ 100(その奥行きで透視と同じ見かけ)"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の setPanoMode・setPlan"
     design_ref: "detailed-design.md §53.6、functional-design.md §53.2"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "平行投影の間に a. setLook(一人称)・setPanoMode(真)・setPanoMode(偽) b. beginMeasure・endMeasure"
     expected: "a はパノラマの間は透視のカメラで縮尺を持たず、戻ると setLook の視点のままの一人称で縮尺を持ち平行投影のカメラ。b は平面図の間は平面図のカメラ、終えると平行投影のカメラで一人称のまま"
@@ -180,7 +180,7 @@ cases:
     priority: normal
     target: "src/shared/bridge-api.ts の parseSettingsPatch・DEFAULT_SETTINGS、src/renderer/services/settings.service.ts の mergeSettings"
     design_ref: "detailed-design.md §53.10"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "DEFAULT_SETTINGS、parseSettingsPatch の ortho・perspective・iso、mergeSettings の projection の有無"
     expected: "既定は perspective、ortho と perspective はそのまま受け iso は null、mergeSettings は渡した値で上書きし、渡さなければ元の値を保つ"
@@ -193,7 +193,7 @@ cases:
     priority: normal
     target: "src/renderer/app/viewport.ts の viewOps・viewOp、src/renderer/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §53.10、functional-design.md §53.4"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "viewport.ts と ja / en の辞書の原文"
     expected: "view-projection の選択肢・題 view.projectionTitle・切り替えの式・settings.patch・setProjection の effect が在り、view-orbit の選択肢に ortho() が無く、view-projection の disabled が noBox・plan(平面図)・パノラマの表示の条件だけ(固定の条件を含まない)。ja / en の view に projectionTitle がある"
@@ -206,7 +206,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の pickQuery・projectPoint"
     design_ref: "detailed-design.md §53.6"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "平行投影の一人称で a. pickQuery(150, 30) b. 視点から視線に沿って 7 m 先の点の projectPoint c. 透視へ戻して pickQuery"
     expected: "a は ortho の 1 px の長さが縮尺と同じ、near 0、向きが視線、起点が視点から視線に沿って −300(ORTHO_DEPTH_M)。b は画面の中央 (100, 50)。c は ortho を持たない"
@@ -219,7 +219,7 @@ cases:
     priority: normal
     target: "src/main/settings-store.ts"
     design_ref: "detailed-design.md §53.10"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "既定のファイル無しで始め、patch({projection: 'ortho'}) の後に読み直す。projection が 'iso' のファイル"
     expected: "始めは perspective、patch の後はファイルにも ortho が書かれ、読み直しても ortho。iso のファイルは perspective"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の #orthoOrbit・setPanoMode"
     design_ref: "detailed-design.md §53.6、functional-design.md §53.2"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "平行投影でクロップを入れ(縮尺 m0)、撮影位置を箱の中心にした setLook・setPanoMode(真)・setPanoMode(偽)。透視で同じ手順"
     expected: "平行投影は戻った後もオービットで、視点は撮影位置と向きのまま、縮尺が m0 と同じ(0.01 m/px より大きい)で距離は 0.6 m より大きい(0.5 m に縮まない)。透視も視点はそのままで、注視点までの距離は 0.5 m より長い(画面の中央の点・見せる範囲の中心より手前にしない)"
@@ -244,7 +244,7 @@ cases:
     priority: high
     target: "src/renderer/view/point-size.ts の orthoAttenuatedPointPx"
     design_ref: "detailed-design.md §53.11、functional-design.md §53.3"
-    spec_file: site-vantage/test/renderer/view/point-size.test.ts
+    spec_file: packages/app/test/renderer/view/point-size.test.ts
     implemented: true
     input: "大きさ 0.7・高さ 800 px で見える高さ a. 20 m b. 4 m c. 0.1 m d. 画素比 2 で 4 m e. 0 f. 透視の式で奥行き 1・P11 = 2 ÷ 4 にしたもの"
     expected: "a. 2(下限) b. 0.7 ÷ 23 × 200 ≒ 6.09 c. 50 d. b の 2 倍 e. 50 f. b と同じ"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "src/renderer/view/view-engine.ts の ViewCameras.resize・writeOrthoCamera、src/renderer/view/cloud-camera.ts の cameraMetersPerPx・screenRay"
     design_ref: "detailed-design.md §53.2、detailed-design.md §53.5"
-    spec_file: site-vantage/test/renderer/view/projection.test.ts
+    spec_file: packages/app/test/renderer/view/projection.test.ts
     implemented: true
     input: "縮尺 0.1 の平行投影を 200 × 100 px で setCloudOrtho し、a. 200 × 200 px へ resize b. 600 × 200 px へ resize c. 高さ 100 と 200 の cameraMetersPerPx、200 × 100 px と 400 × 300 px で画面の中央から右へ 100 px の screenRay"
     expected: "始めは top 5・right 10。a は top 10・bottom −10・right 10・left −10 で、縦の 1 px の長さ (top − bottom) ÷ 200 が 0.1 のまま。b は top 10・right 30。c は同じ値で、起点はどちらも横へ 10 m(−300, −10, 0)"
@@ -270,7 +270,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts の setLook"
     design_ref: "detailed-design.md §53.6"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "a. 平行投影の一人称で縮尺 0.2 を持つ視点を setLook b. 透視で同じ視点を setLook"
     expected: "a は描く縮尺と firstPersonOrthoMpp が 0.2 で、状態の cam は縮尺を持たない。b は縮尺を持たず firstPersonOrthoMpp は null"
@@ -283,7 +283,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts の fitSphere・#placeView、src/renderer/view/cloud-camera.ts の orthoDistanceMatching"
     design_ref: "detailed-design.md §53.6"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "オービットの種類で平行投影にし、fitSphere([4, 4, 4], 1)。fitSphereView の視点から (4, 4, 4) までの視線の向きの奥行きを先に求めておく"
     expected: "注視点の視線の向きの (4, 4, 4) からのずれが 1e−6 未満、距離が orthoDistanceMatching(60, 奥行き, 100)、縮尺が 距離 ÷ 300"
@@ -296,7 +296,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-ports.ts の savedViewMpp・projectActions の goToView"
     design_ref: "detailed-design.md §63.6"
-    spec_file: site-vantage/test/renderer/services/project-ports.test.ts
+    spec_file: packages/app/test/renderer/services/project-ports.test.ts
     implemented: true
     input: "savedViewMpp に a. orthoMpp 0.05 と orthoHeight 20・高さ 400 b. orthoHeight 20・高さ 400 c. 高さ null d. 高さ 0 e. どちらも無い。描く面 800 × 400 px の lookPort で goToView(orthoHeight 20 の視点)と goToView(orthoMpp 0.2 も持つ視点)"
     expected: "a. 0.05 b. 0.05 c〜e. null。goToView は setLook の視点に orthoMpp 0.05、次は 0.2 を持たせる(orthoHeight は渡さない)"
@@ -309,7 +309,7 @@ cases:
     priority: normal
     target: "src/shared/project-api.ts の parseProjectDoc(parseView)"
     design_ref: "detailed-design.md §63.2"
-    spec_file: site-vantage/test/shared/project-api.test.ts
+    spec_file: packages/app/test/shared/project-api.test.ts
     implemented: true
     input: "見本の文書の視点に a. orthoMpp 0.05 b. orthoHeight 20 c. orthoMpp 0 d. orthoMpp が文字列 e. orthoHeight −1"
     expected: "a は orthoMpp 0.05、b は orthoHeight 20 を返す。c〜e は null"

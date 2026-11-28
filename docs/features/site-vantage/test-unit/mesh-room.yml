@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(メッシュ化 — 合成の部屋による精度: 膜が消えた割合・開口が開いたまま・切り口の一致・点群との距離・表裏・穴の補完・マスク・色)。帯は UT-2155〜UT-2162(mesh-infer.yml の帯 UT-2130〜UT-2169 の一部)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: pytest(cwd は site-vantage/inference/)。部屋は tests/fixtures/mesh-room.json(床 6 m × 4 m・高さ 3 m、開口 0.9 m × 2.0 m と先 3 m の壁、点の抜け 1 m × 1 m、パノラマ 3 か所)を tests/mesh_room.py の generate_room で作り、build_input で main の入力を再現して実際の段の関数(CPU)で面張りし、tests/mesh_score.py で数える(詳細設計 §17.8)。
+# 共通: pytest(cwd は packages/app/inference/)。部屋は tests/fixtures/mesh-room.json(床 6 m × 4 m・高さ 3 m、開口 0.9 m × 2.0 m と先 3 m の壁、点の抜け 1 m × 1 m、パノラマ 3 か所)を tests/mesh_room.py の generate_room で作り、build_input で main の入力を再現して実際の段の関数(CPU)で面張りし、tests/mesh_score.py で数える(詳細設計 §17.8)。
 # 共通: 合否の値は要件 §4.16.7 の仮置きの合格線を試験の側に書く(膜 1%・距離 1 cm・表裏 1%・箱の外の頂点 0・補った点 5 cm)。深度推定とマスクは tests/fakes/ と mesh_room.py の偽物。
 cases:
   - id: UT-2155
@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "inference/src/sv_inference/mesh/build.py の全段と tests/mesh_score.py"
     design_ref: "detailed-design.md §17.8、detailed-design.md §17.11、functional-design.md §16.11"
-    spec_file: site-vantage/inference/tests/test_mesh_room_quality.py
+    spec_file: packages/app/inference/tests/test_mesh_room_quality.py
     implemented: true
     input: "mesh-room.json の部屋を間隔 5 mm・雑音 2 mm で作り、奥行きのタイルの無い版(cloud_depth_grid)で build_input から面張りする(穴の補完なし)"
     expected: "membrane_ratio が開口の矩形で 0.01 以下、点の抜けの矩形で 0.01 以下。cut_edges の箱の面の上でない境界の辺の中点のうち、開口の縁(2 cm 以内)にあるものが 1 本以上ある(開口が開いたまま。密度の切り落としが入り隅に開ける小さな穴の縁は数えない)"
@@ -24,7 +24,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/build.py の全段と tests/mesh_score.py"
     design_ref: "detailed-design.md §17.8、functional-design.md §16.11"
-    spec_file: site-vantage/inference/tests/test_mesh_room_quality.py
+    spec_file: packages/app/inference/tests/test_mesh_room_quality.py
     implemented: true
     input: "UT-2155 の部屋を truth_depth を格子にした版で面張りする"
     expected: "membrane_ratio が開口と点の抜けでそれぞれ 0.01 以下"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "inference/src/sv_inference/mesh/clip.py と tests/mesh_score.py"
     design_ref: "detailed-design.md §17.7.10、detailed-design.md §17.8"
-    spec_file: site-vantage/inference/tests/test_mesh_room_quality.py
+    spec_file: packages/app/inference/tests/test_mesh_room_quality.py
     implemented: true
     input: "UT-2155 の結果をクロップの箱(部屋の一部を切る箱)で数える"
     expected: "outside_vertices が 0。cut_edges の箱の面の上の辺が 1 本以上あり、両端が同じ箱の面の上(0.1 mm 以内)。箱の面を塞ぐ面(重心が箱の面の上で法線が面に垂直)が無い"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/build.py と tests/mesh_score.py"
     design_ref: "detailed-design.md §17.8、functional-design.md §16.11"
-    spec_file: site-vantage/inference/tests/test_mesh_room_quality.py
+    spec_file: packages/app/inference/tests/test_mesh_room_quality.py
     implemented: true
     input: "UT-2155 の結果"
     expected: "distance_median が 0.01 m 以下、backface_ratio が 0.01 以下"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/holes.py・build.py と tests/mesh_score.py"
     design_ref: "detailed-design.md §17.7.9、detailed-design.md §17.7.4、detailed-design.md §17.8"
-    spec_file: site-vantage/inference/tests/test_mesh_room_quality.py
+    spec_file: packages/app/inference/tests/test_mesh_room_quality.py
     implemented: true
     input: "UT-2155 の部屋に、偽の深度推定(正解の奥行きに尺度 1.1・偏り 0.2 m・雑音)の estimate と rgb を付けて面張りする"
     expected: "filled_distance が 0.05 m 以下。点の抜けの矩形の中に印 2 の面がある。normals〜membrane のやり直しが 1 回だけ。開口の membrane_ratio が 0.01 以下のまま"
@@ -76,7 +76,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/build.py と tests/mesh_score.py"
     design_ref: "detailed-design.md §17.7.4、functional-design.md §16.4.1"
-    spec_file: site-vantage/inference/tests/test_mesh_room_quality.py
+    spec_file: packages/app/inference/tests/test_mesh_room_quality.py
     implemented: true
     accepted_constraint: "requirements.md §6.16.3"
     input: "UT-2155 の結果(estimate なし)"
@@ -90,7 +90,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/membrane.py と tests/mesh_room.py の偽のマスク"
     design_ref: "detailed-design.md §17.7.8、detailed-design.md §17.8"
-    spec_file: site-vantage/inference/tests/test_mesh_room_quality.py
+    spec_file: packages/app/inference/tests/test_mesh_room_quality.py
     implemented: true
     input: "UT-2155 の部屋で、開口の方向を覆う偽のマスクを 3 枚のパノラマ全部に付け、密度の切り落としを 0% にして面張りする(既定の 1% では膜の判定の前に開口の膜が消える)"
     expected: "開口の矩形の膜の面が残り(membrane_ratio が 0.01 を超える)、それらに印 4 が付く"
@@ -103,7 +103,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/colorize.py と tests/mesh_room.py"
     design_ref: "detailed-design.md §17.7.10、detailed-design.md §17.8"
-    spec_file: site-vantage/inference/tests/test_mesh_room_quality.py
+    spec_file: packages/app/inference/tests/test_mesh_room_quality.py
     implemented: true
     input: "UT-2155 の結果の頂点のうち、正解の面の境から 5 cm より離れたもの"
     expected: "どの頂点の色も、その頂点に最も近い正解の面の色と一致する"

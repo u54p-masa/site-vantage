@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-decode.ts の decodeNode"
     design_ref: "detailed-design.md §5.6、detailed-design.md §1.4"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "scale 1・offset 0・origin 0 で、mc3 を a. bit 0 b. bit 1 c. bit 2 d. bit 24 e. bit 3 だけ 1 にした 1 点"
     expected: "(x, y, z) が a. (1, 0, 0) b. (0, 1, 0) c. (0, 0, 1) d. (256, 0, 0) e. (2, 0, 0)"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-decode.ts の decodeNode"
     design_ref: "detailed-design.md §5.6、detailed-design.md §1.4"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "scale 1・offset 0・origin 0 で、a. mc1 の bit 0 b. mc1 の bit 24 だけ 1 の点"
     expected: "x が a. 65,536 b. 16,777,216 で、y と z は 0"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-decode.ts の decodeNode"
     design_ref: "detailed-design.md §5.6"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "scale 1・offset 0・origin 0 で、mc1 の bit 0 と mc0 の bit 13 を 1 にした点(x の bit 16 と bit 31)"
     expected: "x が 2,147,549,184(負にならない)で、y と z は 0"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-decode.ts の decodeNode"
     design_ref: "detailed-design.md §5.6、functional-design.md §4.5.1"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "x の整数 12,345,678、scale 0.001、offset 10,000,000.5、origin 10,012,345.0(結果は約 1.178)"
     expected: "positions の x が Float32 に丸めた 12345678 × 0.001 + 10000000.5 − 10012345.0 と一致する。遠い座標でも 1e-3 の桁が落ちない"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-decode.ts の decodeNode"
     design_ref: "detailed-design.md §2.4、detailed-design.md §11.1"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "色の語で r が a. 255 で divisor 1 b. 256 で divisor 1 c. 256 で divisor 256 d. 255 で divisor 256 e. 65,535 で divisor 256 になる点。g と b はそれぞれ別のビットで作る。f. a〜e を色を作らない指定で復号する"
     expected: "r が順に 255・255・1・0・255 で、r・g・b の位置が入れ替わらない。f は colors の長さが 0 で、points と positions が指定なしと同じ"
@@ -75,7 +75,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-decode.ts の decodeNode"
     design_ref: "detailed-design.md §2.4、detailed-design.md §15.1.4、requirements.md §3.4"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "4 点でマスクが a. [0, 1, 0, 255] b. [1, 1, 1, 1] c. null d. [0, 0, 0, 0]"
     expected: "a は points が 2 で 1・3 番目の点の位置と色だけが残り、indices が [0, 2]。b は points が 0 で空の配列、indices が空。c・d は 4 点で indices が null"
@@ -88,7 +88,7 @@ cases:
     priority: normal
     target: "src/renderer/view/node-decode.ts の decodeNode"
     design_ref: "detailed-design.md §2.4"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "points が 0 でバイト列が空"
     expected: "points が 0 で positions と colors の長さが 0"
@@ -101,7 +101,7 @@ cases:
     priority: normal
     target: "src/shared/node-box.ts"
     design_ref: "detailed-design.md §5.6、detailed-design.md §1.3"
-    spec_file: site-vantage/test/shared/node-box.test.ts
+    spec_file: packages/app/test/shared/node-box.test.ts
     implemented: true
     input: "箱 [0, 8]^3 の子 0〜7 と、名前 r・r53 の箱"
     expected: "ビット 2 が x、ビット 1 が y、ビット 0 が z の上半分。r53 が子 5 の子 3 の箱"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-decode.ts の pointBytes と decodeNode"
     design_ref: "detailed-design.md §2.4、functional-design.md §4.5"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "attributes が intensity(size 2)・position(metadata の size 12)・classification(size 1)・rgb(metadata の size 6)で 3 点。バイト列の長さを a. 81 b. 80 c. 82 にする"
     expected: "1. pointBytes が 27。2. a は位置と色を実サイズで積み上げた位置から読む。3. b・c は invalid で点を返さない"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の LodSelector"
     design_ref: "functional-design.md §4.6.1、detailed-design.md §1.5"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "a. r0 の外接球が視錐台の外 b. r0 の画面上の半径が 49.5 px c. 50.5 px になるカメラと高さ"
     expected: "選ぶ集合が a {r} b {r} c {r, r0}"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の LodSelector(透視のカメラ)"
     design_ref: "functional-design.md §4.6.1、detailed-design.md §1.5、detailed-design.md §11.1"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "PerspectiveCamera で、a. 画面上の半径が異なる兄弟 b. 画面上の半径が同じで距離が違うノード c. カメラを含む箱と、より大きく映る箱 d. カメラが箱の外で外接球の中(箱の角の外側の近く)"
     expected: "a・b は重みの手計算の順。c はカメラを含む箱が先で priority が Infinity。d は priority が有限で、外接球の半径と距離の手計算の値"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の LodSelector"
     design_ref: "functional-design.md §4.6.1、requirements.md §3.4"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "r 1,000 点、r0 500 点、r1 400 点の順の重みで、上限を a. 1,900 b. 1,899 c. 1,400 d. 999 にする"
     expected: "a {r, r0, r1}。b {r, r0}。c {r}(r0 で止まり、足せば収まる r1 を拾わない)。d は空"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の LodSelector"
     design_ref: "detailed-design.md §1.5、detailed-design.md §5.6、functional-design.md §6"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "同じ箱の 2 データセットで、片方の行列がカメラの後ろへ移す平行移動。次に両方を同じ距離にする"
     expected: "前者は移した方を選ばない。後者は入れた順に両方を選び、priority が同じ"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の LodSelector"
     design_ref: "detailed-design.md §5.5、functional-design.md §4.5"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "r が全不可視で点数 0、子 r0 が 100 点、上限 100"
     expected: "r0 を選び、点の合計が 100。r は読む対象にならない"
@@ -192,7 +192,7 @@ cases:
     priority: normal
     target: "src/renderer/view/lod-selector.ts の LodSelector"
     design_ref: "detailed-design.md §1.5"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "r と r3 だけの木。r が無く r0 だけの木"
     expected: "前者は r と r3 だけ。後者は何も選ばない"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の LodSelector"
     design_ref: "detailed-design.md §5.5、detailed-design.md §4.4"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "段 0〜10 が一直線に連なる木で、カメラを最深の箱の中に置く"
     expected: "段 8(名前の長さ 9)までを選び、段 9 と段 10 を選ばない"
@@ -218,7 +218,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の LodSelector"
     design_ref: "detailed-design.md §5.5、functional-design.md §4.5"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "r(100 点)と、r0(未読の proxy)と r1(50 点)で上限 150。次に r0 の視錐台の外の場合と、段が 8 を超える proxy の場合"
     expected: "1. 選択が r・r1 で点の合計が 150。2. proxies が r0。3. 視錐台の外と段の超過の proxy は proxies に入らない"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-cache.ts の NodeCache"
     design_ref: "detailed-design.md §2.3、functional-design.md §4.6.2"
-    spec_file: site-vantage/test/renderer/view/node-cache.test.ts
+    spec_file: packages/app/test/renderer/view/node-cache.test.ts
     implemented: true
     input: "上限 100 で a. 各 100 点の 2 ノード(合計 200) b. 時刻の違う各 70 点の 3 ノード(合計 210)を evict する"
     expected: "a は何も捨てない。b は時刻の最も古い 1 つを捨てて 140 になり、捨てたものを返す"
@@ -244,7 +244,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-cache.ts の NodeCache"
     design_ref: "detailed-design.md §1.5、functional-design.md §4.6.2"
-    spec_file: site-vantage/test/renderer/view/node-cache.test.ts
+    spec_file: packages/app/test/renderer/view/node-cache.test.ts
     implemented: true
     input: "0/r0(最も古い)・0/r00・0/r1(選択中で古い)・1/r0(新しい)を持ち、超過した状態で evict する"
     expected: "0/r0 と 0/r00 を捨て、0/r1 は残る。1/r0 は別のデータセットの子孫に数えない"
@@ -257,7 +257,7 @@ cases:
     priority: normal
     target: "src/renderer/view/node-cache.ts の NodeCache"
     design_ref: "detailed-design.md §1.5"
-    spec_file: site-vantage/test/renderer/view/node-cache.test.ts
+    spec_file: packages/app/test/renderer/view/node-cache.test.ts
     implemented: true
     input: "同じ鍵を別の点数で add する。touch の後に evict する。delete と clear を呼ぶ"
     expected: "totalPoints が手計算と一致する。touch した順で捨てる順が変わる。clear の後は 0 で全件を返す"
@@ -270,7 +270,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の #pump"
     design_ref: "detailed-design.md §5.5、detailed-design.md §4.1"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "偽の NodeLoader の応答を止め、全可視のノードの選択が 40 件(点数 0 が 1 件・読み直しの待ちが 1 件を含む)。別に、部分可視のノードだけの選択"
     expected: "1. 全可視は選択の順の 32 本ちょうどで、点数 0 と読み直しの待ちが無い。2. 部分可視は 16 ノード 32 本で止まる。3. 1 本の完了で次が出る"
@@ -283,7 +283,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の CloudView"
     design_ref: "detailed-design.md §5.7"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "読み込み中のノードが次の選択から外れる"
     expected: "そのノードの signal が切れる。結果が後から届いても Scene に足さない"
@@ -296,7 +296,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の CloudView"
     design_ref: "detailed-design.md §5.7、functional-design.md §4.5、requirements.md §3.6"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "r と r0 が読め、r1 が server で失敗し、r10 が選択に入る。時刻を 29,999 ms と 30,000 ms へ進めて選び直す"
     expected: "1. r と r0 の Points が残る。2. 29,999 ms では r1 を頼まず、30,000 ms で頼む。3. r10 は頼む。4. 失敗の件数が 1。5. aborted は失敗に数えない"
@@ -309,7 +309,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の CloudView"
     design_ref: "detailed-design.md §5.7"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "r1 の失敗の直後に再試行を呼び、今度は成功させる"
     expected: "30 秒を待たず r1 をもう一度頼み、成功で失敗の件数が 0 に戻る"
@@ -322,7 +322,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の setHidden"
     design_ref: "functional-design.md §2.4.4、detailed-design.md §5.7"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "2 データセットを読み込み中に片方を消し、選び直してから出し直す"
     expected: "1. 消した方の読み込みの signal が切れて新しい要求が出ない。2. 消した方の Group が非表示。3. 読み込み済みが保持に残り、出し直しで読み直さない"
@@ -335,7 +335,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の reset"
     design_ref: "functional-design.md §4.7、detailed-design.md §2.3"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "読み込み中と登録待ちを持つ状態で reset し、その後で古い要求の結果を届ける"
     expected: "1. 走っていた要求の signal が切れる。2. 保持と登録待ちが空でジオメトリが dispose される。3. 古い結果を Scene に足さない。4. 点の合計と予約が 0"
@@ -348,7 +348,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の CloudView"
     design_ref: "detailed-design.md §2.3、functional-design.md §4.6.2"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "上限を小さくして視点を動かし続け、選択を入れ替えながら 100 ノードを読む"
     expected: "どの時点でも選択外の分を捨てた後の合計が上限の 2 倍以下で、捨てた分の dispose が呼ばれる"
@@ -361,7 +361,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-view.ts の CloudView"
     design_ref: "detailed-design.md §5.5、detailed-design.md §4.4"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "読み込み済みの隠れた Points が 25 ノードの状態で描画の口を 2 回呼ぶ"
     expected: "見えるノードが 1 回目で 20、2 回目で 25"
@@ -374,7 +374,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の setDatasets"
     design_ref: "detailed-design.md §5.6、detailed-design.md §2.4、requirements.md §3.4"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "matrix が行優先の 12 項目 (1, 0, 0, 100, 0, 1, 0, 200, 0, 0, 1, 300) のデータセットで、ノード r0 を読む"
     expected: "Group の Matrix4 が平行移動 (100, 200, 300) で matrixAutoUpdate が偽。Points の position が r0 の箱の最小の角"
@@ -387,7 +387,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-fit.ts の affineMatrix"
     design_ref: "detailed-design.md §5.6"
-    spec_file: site-vantage/test/renderer/view/site-fit.test.ts
+    spec_file: packages/app/test/renderer/view/site-fit.test.ts
     implemented: true
     input: "z 軸まわり 90° と平行移動 (tx, ty, tz) の行列(行優先 12 項目)で、(1, 0, 0) を移す"
     expected: "手で解いた点 (tx, 1 + ty, tz) へ移る"
@@ -400,7 +400,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-material.ts の原文"
     design_ref: "detailed-design.md §5.6、detailed-design.md §1.5、detailed-design.md §10.5"
-    spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: "材質を作って頂点シェーダの文字列を読む"
     expected: "modelViewMatrix × (position, 1) を求めてから projectionMatrix を掛ける形で、modelMatrix と viewMatrix を別に掛けない。uniform は点の大きさ(固定・減衰)とクロップ・クロップの奥行き(uDepth・uDepthRange・uDepthPlane)・ドールハウスと点群の表示の設定とスペースクリア(作成・編集中の点群の見せ方の uHideEditInside・uHideEditHighlight を含む。詳細設計 §62.26.2)だけで、そのほかにプレビュー・強調の uniform が無い。点の大きさの uniform を設定で変えられる"
@@ -414,7 +414,7 @@ cases:
     priority: normal
     target: "src/renderer/view の原文"
     design_ref: "detailed-design.md §5.6"
-    spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer/view') の原文を読む"
     expected: "ColorManagement.enabled = false がある"
@@ -427,7 +427,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-fit.ts の fitView"
     design_ref: "detailed-design.md §5.6、detailed-design.md §4.4、requirements.md §3.4"
-    spec_file: site-vantage/test/renderer/view/site-fit.test.ts
+    spec_file: packages/app/test/renderer/view/site-fit.test.ts
     implemented: true
     input: "箱 [−1, 1]^3(半径 √3)で縦の画角 90° の a. 縦横比 2(縦が狭い) b. 縦横比 0.5(横が狭い)"
     expected: "1. 距離が a. √3 ÷ sin(45°) b. √3 ÷ sin(横の画角 ÷ 2)。2. 仰角が −45°。3. 視線が箱の中心を通る"
@@ -440,7 +440,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-fit.ts の siteBox と unionBoxes"
     design_ref: "detailed-design.md §5.6"
-    spec_file: site-vantage/test/renderer/view/site-fit.test.ts
+    spec_file: packages/app/test/renderer/view/site-fit.test.ts
     implemented: true
     input: "箱が離れた 2 データセットで、片方に平行移動と回転の行列を当てる"
     expected: "和の箱が移した両方の角を含み、手計算の min と max に一致する"
@@ -453,7 +453,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-fit.ts の farPlane と FIT_NEAR_M"
     design_ref: "detailed-design.md §5.6、functional-design.md §2.5.1"
-    spec_file: site-vantage/test/renderer/view/site-fit.test.ts
+    spec_file: packages/app/test/renderer/view/site-fit.test.ts
     implemented: true
     input: "箱 [0, 1]^3 で、カメラが a. (−3, 0, 0) b. 箱の中 (0.5, 0.5, 0.5) c. 別の遠い位置"
     expected: "遠平面が a. √(16 + 1 + 1) × 1.01 b. 下限の 1.1(√0.75 × 1.01 は下限より小さい) c. 手計算の距離 × 1.01 で、箱の最も遠い角が描画の範囲に入る。FIT_NEAR_M が 0.1"
@@ -466,7 +466,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §4.4、detailed-design.md §1.5"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "視点の変更を 10 ms ごとに 30 回起こす"
     expected: "99 ms の間は選び直しが増えず、100 ms の境で 1 回増える"
@@ -479,7 +479,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §5.6、functional-design.md §2.5.1、requirements.md §3.4"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "3 データセットのうち a. 1 つ目の準備が届く(他は未完) b. 操作なしで 2 つ目が届く c. 2 つ目の後に視点を動かしてから 3 つ目が届く d. c の後に全体を表示 e. 1 つが失敗する f. 準備済みのデータセットを消す"
     expected: "a は他を待たずに 1 つ目の箱へ視点を当て、選択を始める。b は 2 つの箱へ当て直す。c は視点を変えない。d は今の向きのまま 3 つの箱の 8 頂点を fitBoxView で収める(詳細設計 §5.6.1)。e は箱に含めず他を止めない。f は箱を変えない"
@@ -492,7 +492,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-gesture.ts の dragKind"
     design_ref: "detailed-design.md §1.5、functional-design.md §2.5.1"
-    spec_file: site-vantage/test/renderer/view/cloud-gesture.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-gesture.test.ts
     implemented: true
     input: "ボタン 0・1・2 × 修飾キー なし・Shift・Ctrl の 9 通り。右ドラッグの始めの 2 px と 3 px"
     expected: "左は なし が look、Shift が pan。右は なし と Shift が pan で、3 px で始まる。Ctrl を押した間と中ボタンはどれも操作なし。オービットの種類を返さない"
@@ -505,7 +505,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-gesture.ts の keyAccepted"
     design_ref: "detailed-design.md §1.5、functional-design.md §2.5.1"
-    spec_file: site-vantage/test/renderer/view/cloud-gesture.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-gesture.test.ts
     implemented: true
     input: "フォーカスが なし・ボタン・text の input・textarea・contenteditable・select・range の input と、ダイアログが開いている状態"
     expected: "なしとボタンは真で、他は偽"
@@ -518,7 +518,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-camera.ts と site-fit.ts の moveSpeed・panDepth"
     design_ref: "detailed-design.md §4.4、functional-design.md §2.5.1"
-    spec_file: site-vantage/test/renderer/view/cloud-camera.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-camera.test.ts
     implemented: true
     input: "a. 幅 1,000 px で 500 px の見回し b. 上下の限界を超える見回し c. ホイール deltaY 80 で箱までの距離が 10 m と 40 m d. W を 1/60 秒で距離 0 m と 100 m、Shift の有無 e. 箱の外と中の平行移動の奥行き"
     expected: "a は 50°。b は ±89.99° で止まる。c は 1 m と 2 m(倍率 max(1, 距離 ÷ 20))。d は 0.06 m・0.3 m、Shift で 5 倍。e は箱までの距離と 5 m。上は +z"
@@ -531,7 +531,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-navigator.ts"
     design_ref: "detailed-design.md §1.5、functional-design.md §2.5.1"
-    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "偽の canvas でドラッグ・ホイール(修飾キーありを含む)・矢印キー・同時の W と D を送る。離す前の最後の移動を 100 ms 以内と 101 ms にする"
     expected: "ドラッグとホイールでカメラが動く。画角は変わらない。矢印キーで動かない。同時のキーは方向を足す。100 ms 以内だけ慣性が 750 ms で止まる。dispose の後はリスナが外れる"
@@ -544,7 +544,7 @@ cases:
     priority: normal
     target: "src/renderer/view/point-size.ts の clampPointSize"
     design_ref: "detailed-design.md §1.5、detailed-design.md §7.3、functional-design.md §2.6"
-    spec_file: site-vantage/test/renderer/view/point-size.test.ts
+    spec_file: packages/app/test/renderer/view/point-size.test.ts
     implemented: true
     input: "0・1・5・6"
     expected: "順に 1・1・5・5。距離を引数に取らない(減衰とアダプティブの口が無い)"
@@ -557,7 +557,7 @@ cases:
     priority: normal
     target: "src/renderer/view/constants.ts"
     design_ref: "detailed-design.md §4.1、detailed-design.md §4.4"
-    spec_file: site-vantage/test/renderer/view/constants.test.ts
+    spec_file: packages/app/test/renderer/view/constants.test.ts
     implemented: true
     input: "定数を読む"
     expected: "MAX_NODE_LOADS が 32、MAX_NODE_UPLOADS が 20、RESELECT_INTERVAL_MS が 100、MIN_NODE_PIXELS が 50、MAX_NODE_DEPTH が 8、NODE_RETRY_AFTER_MS が 30,000、MAX_DATASET_OPENS が 4"
@@ -570,7 +570,7 @@ cases:
     priority: normal
     target: "src/renderer/view/view-engine.ts の FrameScheduler"
     design_ref: "detailed-design.md §1.5"
-    spec_file: site-vantage/test/renderer/view/view-engine.test.ts
+    spec_file: packages/app/test/renderer/view/view-engine.test.ts
     implemented: true
     input: "同じフレームの中で描画の要求を 3 回出す"
     expected: "描画は 1 回"
@@ -583,7 +583,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-decode.ts・node-box.ts・site-fit.ts の affineMatrix"
     design_ref: "detailed-design.md §5.6、functional-design.md §4.5.1"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "既知の整数・scale・offset・z 軸まわり 90° と大きな平行移動の S・ノード r53 で、decodeNode の出力に T と S と V を three の Matrix4 で掛ける"
     expected: "手で求めたサイト座標とカメラ基準の座標に誤差 1e-3 以内で一致する。position の属性の scale と offset を当てない"
@@ -596,7 +596,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の LodSelector"
     design_ref: "functional-design.md §4.6.1、detailed-design.md §1.5"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "箱そのものは視錐台の外で、外接球だけが視錐台に交わるノード r0"
     expected: "r0 を選ぶ"
@@ -609,7 +609,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "functional-design.md §2.6、functional-design.md §4.6.1"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "800 万点を描いている状態で上限を 200 万点へ下げ、描画の口を呼ぶ"
     expected: "間引きを待たずに選び直し、見える点の合計が 200 万点以下"
@@ -622,7 +622,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §5.7、functional-design.md §2.5.2"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "上限が a. 800 万点 b. 200 万点 で webglcontextlost を起こす。a は続けて復帰させる"
     expected: "a は上限が 400 万点になって保存され、知らせが出て、復帰で描き直す。b は再初期化できない旨の状態になる"
@@ -635,7 +635,7 @@ cases:
     priority: normal
     target: "src/renderer/view/node-decode.ts の attributeBytes"
     design_ref: "detailed-design.md §2.4"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "attributes の順を a. rgb・position b. intensity・position・classification・rgb にし、metadata の position の size を 12、rgb の size を 6 にする"
     expected: "どちらも実サイズで積み上げた位置から読む"
@@ -648,7 +648,7 @@ cases:
     priority: normal
     target: "src/renderer/view/node-decode.ts の decodeNode"
     design_ref: "detailed-design.md §1.4"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "a. mc1 と mc2 が 0 で mc0 の bit 13 が 1 b. mc1 が 0 で mc2 の bit 1 が 1 c. mc1 の bit 0 が 1 で mc2 が 0"
     expected: "x が a. 0(mc1 と mc2 がどちらも 0 のとき上位を足さない) b. 2,048 c. 65,536"
@@ -661,7 +661,7 @@ cases:
     priority: normal
     target: "src/renderer/view/node-decode.ts の decodeNode"
     design_ref: "detailed-design.md §2.4"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "別々の値の 3 点をマスクなしで、バイトオフセットの付いた Uint8Array の view で渡す"
     expected: "点の順が保たれ、view の byteOffset を踏まえて読む"
@@ -674,7 +674,7 @@ cases:
     priority: normal
     target: "src/renderer/view/lod-selector.ts"
     design_ref: "detailed-design.md §1.5"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "a. 重みが同じ 2 ノード b. カメラが箱の中心と同じ位置 c. 木が空 d. ヒープの左右の子の入れ替えの両側を通す 8 ノードの木"
     expected: "a は入れた順。b は NaN にならず先頭。c は空。d は重みの降順"
@@ -687,7 +687,7 @@ cases:
     priority: normal
     target: "src/renderer/view/node-cache.ts"
     design_ref: "detailed-design.md §1.5"
-    spec_file: site-vantage/test/renderer/view/node-cache.test.ts
+    spec_file: packages/app/test/renderer/view/node-cache.test.ts
     implemented: true
     input: "a. 親の後に同じ走査で子が既に消えている b. 親が無い孫 c. すべて選択中で超過 d. 同じ時刻の複数"
     expected: "a は二重に数えない。b は単独で捨てる。c は何も捨てない。d は入れた順"
@@ -700,7 +700,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-fit.ts"
     design_ref: "detailed-design.md §5.6"
-    spec_file: site-vantage/test/renderer/view/site-fit.test.ts
+    spec_file: packages/app/test/renderer/view/site-fit.test.ts
     implemented: true
     input: "a. 箱が 0 個で unionBoxes と farPlane b. 大きさ 0 の箱で fitView"
     expected: "どちらも例外にならず、値に NaN が無い"
@@ -713,7 +713,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-view.ts の CloudView"
     design_ref: "detailed-design.md §5.7"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "a. 成功の結果が取り消しの後に届く b. マスクの後の points が 0 の結果 c. 取り消しの後に失敗が届く d. busy の失敗"
     expected: "a は足さない。b は Points を作らず、頼み直さない。c は失敗に数えない。d は表示の件数に数えず次の選び直しで頼む"
@@ -726,7 +726,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の bounds と src/renderer/services/site.service.ts の bounds"
     design_ref: "detailed-design.md §5.6"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "a. contentBox ありの準備で bounds と全体表示 b. contentBox なしで同じ c. SiteService が contentBox ありの dataset:open を受ける"
     expected: "a は contentBox の 8 頂点を今の向きで fitBoxView で収める。b は rootBox を同じく収める。c は bounds が contentBox を行列で写した箱で、ビューへ rootBox(metadata の箱)と contentBox を渡す"
@@ -739,7 +739,7 @@ cases:
     priority: high
     target: "src/renderer/view/fit-box.ts の fitBoxDistance・fitBoxView"
     design_ref: "detailed-design.md §5.6.1、functional-design.md §2.5.1"
-    spec_file: site-vantage/test/renderer/view/fit-box.test.ts
+    spec_file: packages/app/test/renderer/view/fit-box.test.ts
     implemented: true
     input: "箱 [−1, 1]³ の 8 頂点、縦の画角 60°、向き a. 正面(方位 0・仰角 0) b. 斜め(30・−35) c. 真上(90・−89.9)を、縦横比 1600 ÷ 900 と 0.5 で収め、projectToScreen で写す。加えて外接球の距離と比べる"
     expected: "どの組も 8 頂点が画面の中(正規化座標の |x|・|y| が 0.98 以下)で、|x| と |y| の大きいほうの最大がちょうど 0.98(±1e−9)、奥行きが正、向きと画角が変わらない。距離は外接球で収める距離 √3 ÷ sin(30°) より短い"
@@ -752,7 +752,7 @@ cases:
     priority: high
     target: "src/renderer/view/fit-box.ts の fitBoxOrthoHeight・fitBoxView"
     design_ref: "detailed-design.md §5.6.1、functional-design.md §53.3"
-    spec_file: site-vantage/test/renderer/view/fit-box.test.ts
+    spec_file: packages/app/test/renderer/view/fit-box.test.ts
     implemented: true
     input: "UT-271 と同じ立方体・向き・縦横比で、描く面の高さ 1000 px の平行投影の fitBoxView を求め、縮尺を持たせた視点で projectToScreen で写す"
     expected: "縮尺が fitBoxOrthoHeight ÷ 1000 と同じで、距離 ÷ 300 と等しい(オービットの縮尺の式で同じ縮尺)。8 頂点の |x|・|y| の最大がちょうど 0.98 で、どれも 0.98 以下"
@@ -765,7 +765,7 @@ cases:
     priority: normal
     target: "src/renderer/view/fit-box.ts の fitBoxDistance・fitBoxOrthoHeight・fitBoxView の下限の分岐"
     design_ref: "detailed-design.md §5.6.1"
-    spec_file: site-vantage/test/renderer/view/fit-box.test.ts
+    spec_file: packages/app/test/renderer/view/fit-box.test.ts
     implemented: true
     input: "a. 1 点に潰れた箱の距離 b. 頂点が無い c. 1 点の箱の平行投影の見える高さ d. 中心 (10, 20, 1.5)・辺 8・2・3・yaw 0.7 のクロップの箱を cropCorners で渡す e. 視線の向きに 200 m・横と縦に 0.02 m の箱を正面から"
     expected: "a. FIT_NEAR_M b. FIT_NEAR_M c. FIT_BOX_MIN_HEIGHT_M(0.1 m) d. 注視点が箱の中心で、写した頂点の最大が 0.98、最も手前の奥行きが FIT_NEAR_M 以上 e. 距離が 100 + FIT_NEAR_M(最も手前の頂点を近平面に置く)"
@@ -778,7 +778,7 @@ cases:
     priority: normal
     target: "src/renderer/view/fit-box.ts の fitOrbitState"
     design_ref: "detailed-design.md §5.6.1、functional-design.md §45.3"
-    spec_file: site-vantage/test/renderer/view/fit-box.test.ts
+    spec_file: packages/app/test/renderer/view/fit-box.test.ts
     implemented: true
     input: "方位 120・仰角 −35 のオービットに立方体の fitBoxView を当てる: a. pitchMax なし b. pitchMax 89.9 で keepFree 偽 c. 仰角 30・pitchMax 89.9 で keepFree 偽 d. pitchMax 89.9 で keepFree 真"
     expected: "a. 注視点と距離だけが替わり他は同じ b. pitchMax が外れる(他は a と同じ) c. pitchMax 89.9 を保つ d. pitchMax 89.9 を保つ"
@@ -791,7 +791,7 @@ cases:
     priority: normal
     target: "src/renderer/view/fit-box.ts の boxCorners・cornersCenter・fitBoxView"
     design_ref: "detailed-design.md §5.6.1"
-    spec_file: site-vantage/test/renderer/view/fit-box.test.ts
+    spec_file: packages/app/test/renderer/view/fit-box.test.ts
     implemented: true
     input: "箱 min (0, 1, 2)・max (4, 5, 6)、縮尺 0.05 を持つ方位 0・仰角 0 の視点で透視の fitBoxView"
     expected: "頂点が 8 つで互いに違い、重心が (2, 3, 4)。視点の位置が (2 − 距離, 3, 4) で縮尺を持たず、結果の縮尺は null"
@@ -804,7 +804,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の fitSite・#fitBox・addPrepared の当て直し"
     design_ref: "detailed-design.md §5.6.1、functional-design.md §2.5.1"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "サイトの箱 [0, 8]³・縦横比 2 で、位置 (1, 2, 3)・方位 40・仰角 −10 の視点から a. 一人称 b. オービット c. 平行投影の一人称 d. 平行投影のオービット で fitSite。e. 一人称で fitSite の後、操作なしで 2 つ目のデータセット [0, 80]³ が届く f. その後 setDatasets で開き直し、2 つの箱が届く"
     expected: "a. 一人称のまま fitBoxView(boxCorners(箱), 視点, 2, null) の視点 b. オービットのまま注視点 (4, 4, 4)・方位 40・仰角 −10・距離 fitBoxDistance c. 一人称のまま向きを保ち、縮尺が描く面の高さ 100 px の fitBoxView の縮尺 d. オービットのまま注視点 (4, 4, 4)、縮尺が c と同じ e. userMoved は偽のまま、視点が fitBoxView(boxCorners([0, 80]³), 視点, 2, null) の視点(外接球の初期の向きへ戻さない) f. 外接球の初期の視点 fitView([0, 80]³, 2) へ当てる"

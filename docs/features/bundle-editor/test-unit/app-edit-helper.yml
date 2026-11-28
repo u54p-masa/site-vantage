@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "reader/mask-service-host.ts MaskServiceHost の起こし方と状態"
     design_ref: "detailed-design.md §4.28、detailed-design.md §3.15、detailed-design.md §3.13"
-    spec_file: bundle-editor/packages/app/test/reader/mask-service-host.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/mask-service-host.test.ts
     implemented: true
     input: |-
       a. init の maskService を { node: '/n/node', cliEntry: '/c/main.js' } にして open が成功する b. a で open が失敗する c. init の maskService が null で open が成功し、maskOverlay と maskCount を送る d. a で ready の行の前に maskOverlay と maskPreview を送り、続けて ready の行を流す
@@ -28,7 +28,7 @@ cases:
     priority: high
     target: "reader/mask-service-host.ts の起こし直しと止める判定"
     design_ref: "detailed-design.md §4.28"
-    spec_file: bundle-editor/packages/app/test/reader/mask-service-host.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/mask-service-host.test.ts
     implemented: true
     input: |-
       動作中のヘルパーで a. 異常終了 → 新しい子が ready → 異常終了 b. 異常終了 → 新しい子が要求に ok: false で応答 → 異常終了 → 異常終了 c. 異常終了 → 新しい子が ready の前に異常終了 d. 異常終了 → 新しい子が res ok: true で応答 → 異常終了 e. a の後に控えていた maskOverlay と、新しく送る maskOverlay・maskCount・maskCheckOutput
@@ -45,7 +45,7 @@ cases:
     priority: high
     target: "reader/mask-service-host.ts の送り直し"
     design_ref: "detailed-design.md §4.28、detailed-design.md §3.13、detailed-design.md §4.29"
-    spec_file: bundle-editor/packages/app/test/reader/mask-service-host.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/mask-service-host.test.ts
     implemented: true
     input: |-
       動作中のヘルパーで、新しい子はすぐ ready にする。a. 走っている maskOverlay(地点 P)と控えの maskPreview を持たせて異常終了させる b. 鍵 k1・k2 の maskCount で P の counted だけを受けてから異常終了させる c. maskCheckOutput の応答の前に異常終了させる
@@ -62,7 +62,7 @@ cases:
     priority: normal
     target: "reader/mask-service-host.ts の中継"
     design_ref: "detailed-design.md §4.28、detailed-design.md §3.13、detailed-design.md §3.15"
-    spec_file: bundle-editor/packages/app/test/reader/mask-service-host.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/mask-service-host.test.ts
     implemented: true
     input: |-
       動作中のヘルパーで a. レンダラが maskOverlay を id 5・6 で送り、子が 6 の応答の後に 5 を ABORTED で応える b. レンダラが id 5 の要求を取り消す c. JSON でない行を挟み、区分が 5 MB の overlay の res を 3 つの塊に分けて流す d. overlay の res の classes と preview の res の data(どちらも base64)
@@ -80,7 +80,7 @@ cases:
     priority: normal
     target: "reader/mask-service-host.ts の止め方と reader-service の shutdown の順"
     design_ref: "detailed-design.md §4.28、detailed-design.md §4.21"
-    spec_file: bundle-editor/packages/app/test/reader/mask-service-host.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/mask-service-host.test.ts
     implemented: true
     input: |-
       動作中のヘルパーと点群の作業領域を持つ読み取りプロセスに shutdown を送る: a. 子が 1,500 ms で close する b. 子が終わらず、1,999 ms と 2,000 ms を見る
@@ -97,7 +97,7 @@ cases:
     priority: high
     target: "reader/hit-ledger.ts HitLedger"
     design_ref: "detailed-design.md §2.12、detailed-design.md §4.28"
-    spec_file: bundle-editor/packages/app/test/reader/hit-ledger.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/hit-ledger.test.ts
     implemented: true
     input: |-
       数える地点を P・Q・R にした HitLedger に、a. (P, k1) 当たった・(P, k2) 当たらない・(Q, k1) 読めない を記す b. 鍵 {k1, k2} の残りの組 c. 鍵 k1・k2 の数えた数・全数・写る地点 d. 鍵 {k1} だけの残りの組
@@ -113,7 +113,7 @@ cases:
     priority: normal
     target: "reader/hit-counter.ts"
     design_ref: "detailed-design.md §4.28"
-    spec_file: bundle-editor/packages/app/test/reader/hit-counter.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/hit-counter.test.ts
     implemented: true
     input: |-
       地点 P1 (0, 0, 1.5)・P2 (10, 0, 1.5)・P3 (3, 0, 1.5、hidden)・P4 (1, 0, 1.5、nvr なし)、ボリュームの中心 V1 (9, 0, 50)・V2 (−2, 0, 1)、HitLedger に (P2, kV1) 当たった。a. 集合 {kV1, kV2} の items b. 集合 {kV1} で、P2 を数え終えた後の残りの items
@@ -129,7 +129,7 @@ cases:
     priority: high
     target: "reader/mask-service-host.ts の数え上げの中継"
     design_ref: "detailed-design.md §4.28、detailed-design.md §3.13、detailed-design.md §2.12"
-    spec_file: bundle-editor/packages/app/test/reader/mask-service-host.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/mask-service-host.test.ts
     implemented: true
     input: |-
       鍵 k1・k2 の maskCount を送り、子の counted を a. P { hits: [k1], examinedTiles: 5 } b. Q { error: { code: NVR_FORMAT, params } } c. R { hits: [] } の順に流してから res ok を流す d. 同じ maskCount をもう 1 度送る e. 鍵 k3 の maskCount で Q がまた読めない f. 数えている途中に鍵 k1 だけの maskCount が来る
@@ -147,7 +147,7 @@ cases:
     priority: normal
     target: "reader/mask-service-host.ts の状態遷移"
     design_ref: "detailed-design.md §4.28、detailed-design.md §3.5.2"
-    spec_file: bundle-editor/packages/app/test/reader/mask-service-host.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/mask-service-host.test.ts
     implemented: true
     input: |-
       a. 子の標準エラーへ JSON の行と JSON でない行を流す b. fatal { code: INPUT_NOT_FOUND } の行の後に 2 で close c. 要求の無いときに異常終了 d. stopped の後に新しい読み取りプロセス(新しい MaskServiceHost)で open が成功する

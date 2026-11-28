@@ -1,6 +1,6 @@
 # test-functional.yml の分割パーツ(パノラマの速い移動と、写真と地図のタイルのキャッシュ。FT-2800〜FT-2809)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通の手順は ../test-functional.md §2。地図棟・口 V は §2.12。cleanup はすべて §2.6。見本は site-vantage/e2e/pano-fast.spec.ts(偽 IVION の 1 本で FT-2800〜FT-2802、kke の 1 本で FT-2803)。
+# 共通の手順は ../test-functional.md §2。地図棟・口 V は §2.12。cleanup はすべて §2.6。見本は packages/app/e2e/pano-fast.spec.ts(偽 IVION の 1 本で FT-2800〜FT-2802、kke の 1 本で FT-2803)。
 # 地図棟は panoMapSite({ levels: true })(.nvr を kke と同じ段の形にする)で作り、.nvr の要求に 120 ms の遅れを足す。押してからの時間は mousedown から口 V の値が替わったフレームまで。
 # 主なケースだけを置く。
 

@@ -10,7 +10,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-560, AC-561, AC-563"
     design_ref: "functional-design.md §18.2.1, §18.2.2, §18.8.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
@@ -30,7 +30,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-561, AC-560"
     design_ref: "functional-design.md §18.2.1, §18.8.2, §16.8.2"
     precondition: "接続先: 偽。手順 I(gpu)と手順 L の後、F1 に手順 G。Mesh 部屋を開いて落ち着くのを待つ(クロップは切のまま)。"
@@ -49,7 +49,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-562, AC-584"
     design_ref: "functional-design.md §18.8.3, §18.2.4, §18.9.1"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。論理コアの数 C を読む。"
@@ -71,7 +71,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-572, AC-578, AC-577"
     design_ref: "functional-design.md §18.9.1, §18.9.3, §18.8.4, §18.6.1, §18.2.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
@@ -92,7 +92,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-579, AC-580"
     design_ref: "functional-design.md §18.9.4, §18.9.5, §18.8.2, §18.9.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
@@ -114,7 +114,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-580"
     design_ref: "functional-design.md §18.9.1, §18.9.5, §18.8.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"
@@ -134,7 +134,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-571"
     design_ref: "functional-design.md §18.6.2, §18.6.3"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。3D 表示の帯の view-crop を押してクロップを切り(aria-pressed が false)、view-fit を押して落ち着くのを待つ。"
@@ -156,7 +156,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-587"
     design_ref: "functional-design.md §18.10.1, §18.9.5, §18.7"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。"
@@ -177,7 +177,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-576"
     design_ref: "functional-design.md §18.8.4, §18.8.6"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。視点を動かさずに口 T の meshTiledLayer の各タイルの level と faces を控える。"
@@ -197,7 +197,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-590, AC-565"
     design_ref: "functional-design.md §18.10.3, §18.2.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。FT-1307 の手順 1 で「タイル PLY」として保存する。mesh-list-row の面の数を F と控える。手順 SD。"
@@ -219,7 +219,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-593"
     design_ref: "functional-design.md §18.8.5, §18.8.2, §18.9.5"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)と手順 TR。"
@@ -241,7 +241,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh-tiled.spec.ts
+    spec_file: packages/app/e2e/ft-mesh-tiled.spec.ts
     req_ref: "AC-577, AC-561"
     design_ref: "functional-design.md §18.2.4, §18.8.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 大部屋に手順 MB(箱は BT)。"

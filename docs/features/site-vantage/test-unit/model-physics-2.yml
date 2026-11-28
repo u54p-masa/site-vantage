@@ -12,7 +12,7 @@ cases:
     priority: high
     target: "src/renderer/physics/drop.ts"
     design_ref: "詳細設計 §65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "床の索引と M の高さマップで a. 当たり (0, 0, 0)・上向き(H 0.1) b. 法線 null・点 (0, 0, 1)(上向きとして H 1.1)"
     expected: "どちらも種類 support、z 0.02(±1e-9)、支持の割合 1、置いた位置の当たり無し"
@@ -25,7 +25,7 @@ cases:
     priority: high
     target: "src/renderer/physics/drop.ts の始点"
     design_ref: "詳細設計 §65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "床と、天板 z 0.7(xy [−0.5, 0.5])の点群の机と、天井 z 2.5 と、壁(x 2 の面・z 0〜2.5)の索引で a. 天板の当たり (0, 0, 0.7)・上向き b. 天井の当たり (0, 1.5, 2.5)・下向き c. 天井の当たり (0, 0, 2.5)・下向き(真下に天板) d. 壁の当たり (2, 0, 1)・横向き (−1, 0)。keepXY で e. d を位置 (2, 0.4) から f. a を位置 (0.1, 0.2) から g. d を位置 (1.75, 0.4)(面が壁に付いた位置)から h. x が 0〜0.5 の箱の形で d を位置 (1.6, 0.3) から i. h の形で壁 y 2・法線 (0, −1) の当たり (0, 2, 1) を位置 (0.1, 1.9) から j. d を位置 (1.5, 0.4) から k. Z まわりに 45° 回した 1 m の立方体で、面が向き合う斜めの壁(法線 (−1, −1)/√2)の当たり、軸の壁 d、斜めの壁に面で付いた位置(中心が壁から 0.5)からの keepXY"
     expected: "a. support・z 0.72 b. support・z 0.02(H 1.98。天井の点を支持にしない) c. support・z 0.72 d. xy (1.73, 0)(2 − 0.25 − 0.02)、support・z 0.02 e. xy (1.73, 0.4)・z 0.02 f. xy (0.1, 0.2) のまま・z 0.72 g. xy (1.73, 0.4)(クリアランスだけ離れ、半分の幅ぶん動かない) h. xy (1.48, 0.3)(2 − 0.5 − 0.02。y はそのまま) i. xy (0.1, 1.73)(x は動かない) j. xy (1.5, 0.4) のまま k. 斜めの壁では中心が当たった点から法線の向きへ 0.52(姿勢を当てた箱の広がり 0.5 + 0.02。軸に平行な箱なら 1.02)・直交する向きのずれ 0、軸の壁では 0.5√2 + 0.02 ≈ 0.727(隅を向けるので軸に平行な箱と同じ)、keepXY は 0.5 から 0.52 まで離れる"
@@ -38,7 +38,7 @@ cases:
     priority: high
     target: "src/renderer/physics/drop.ts の支持の割合"
     design_ref: "詳細設計 §65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "床と、M の足元の端の 1 列(10 柱)・3 列(30 柱)・4 列(40 柱)の下にだけ z 0.4 の点の帯を置いた 3 つの索引で、法線 null・点 (0, 0, 1)(柱 = 格子の 100 柱、要る数 30)"
     expected: "1 列は support・z 0.02(割合 1)、3 列は support・z 0.42(割合 0.3)、4 列は support・z 0.42(割合 0.4)"
@@ -51,7 +51,7 @@ cases:
     priority: high
     target: "src/renderer/physics/drop.ts の柱ごとの支持"
     design_ref: "詳細設計 §65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "a. 床の索引と、床の上の相手 B(上面 z 0.5、真下へのレイが 0.5 を返す偽)に当たり (0, 0, 0.5)・上向きで stack 真 b. 同じく stack 偽 c. UT-7019 の机を、脚の下だけに点がある床へ d. 同じ柱の真下に点群 z 0.2 と相手のモデル z 0.3(stack 真) e. X まわり 30° に傾けた 1 m の立方体を、0.01 間隔の床の点へ法線 null で落とす"
     expected: "a. support・z 0.52 b. B へ真下のレイを問わず、z 0.02 で置いた位置の当たりが種類 model・相手 B c. support・割合 1(分母は下面の 16 柱) d. 支持 0.3 で z 0.32 e. 外接箱の底(最も低い角)が 0.02 ± 0.001・当たり無し(高さマップの edgeDrop を足す。標本の最も低い高さだけでは 0.0165)"
@@ -64,7 +64,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の落下先・走査の回数・始点の検査"
     design_ref: "詳細設計 §65.2.2、§65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "法線 null・点 (0, 0, 1)(H 1.1)で a. 点の無い索引・boxBottom b. 同じで floorZ、階 z −0.5・0.5・3 c. b に区画が xy を含まない階 z 0.8 を足す d. floorZ・階なし e. 床の上に高さの違う 1 列の帯を 17 段(z 0.05〜0.85)置く f. 点 (0, 0, 3.5) の手がかり g. direction up と face"
     expected: "a. fallback・z −1 b. fallback・z 0.5 c. z 0.5 のまま d. z −1 e. support・z 0.02・割合 1(17 段を越えて床に置く)・置いた位置の当たり無し(帯の列は側面から 0.025 でクリアランスより遠い。§65.9) f. outside で位置を変えない g. unsupported"
@@ -77,7 +77,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の確かめ"
     design_ref: "詳細設計 §65.2.2、§65.10、§65.20"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "当たり (0, 0, 0)・上向きで a. 床と、相手 B(x [0.24, 0.30]・y [−0.05, 0.05]・z [0, 0.03]。M の側面に食い込み、柱の中心に掛からない) b. 床と、天井 z 0.4 の面(M の高さ 0.5 が入らない) c. a に、底 z 0.58 で M の真上を覆う相手 C(棚。z 0.12 の M とは交わり、z 0.0302 の M とは交わらない)を足す"
     expected: "a. support・z が 0.03 以上 0.0302 以下(+1 刻みの 0.07 で解け、B の上面 0.03 より上の最も低い値を v/256 の幅で)、当たり無し b. support・z が 0.02 以上 0.12 以下で、置いた位置の当たりが種類 cloud・接触点 1 以上 c. a と同じ z で当たり無し(stepHeight の高さで C に当たっても持ち上げる)"
@@ -90,7 +90,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts"
     design_ref: "詳細設計 §65.10、§65.11"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "a. 足元の半分の下に z 0.3、残りの半分の下に z 0.28 の点 b. a の残りの半分を z 0.27 に c. targets.cloud 偽・stack 真で、点群の床と相手のモデル z 0.3 d. z 0.02 の M を手がかり無しで落とし直す(足元の全部の下に上面 z 0.08 の台の点、H 0.12) e. d の台を z 0.15 にする(H より上で、その下に点が無い) f. 足元の端の 1 柱だけの下に z 0.08 の点・残りは床で、底 0.12 から下限 0.02 で割合を使わない落とし直しと、割合ありの落とし直し g. voxel 0 以下で UT-7030 の a"
     expected: "a. support・z 0.32・割合 1 b. support・z 0.32・割合 0.5 c. 支持はモデルの 0.3 だけで z 0.32 d. support・z 0.10 e. fallback f. 割合なしは z 0.10(1 柱でも接する最も高い支持)、割合ありは z 0.02 g. 持ち上げの刻みが stepHeight の 1 段で、0.12 と 0.02 の間を二分で詰め、z が 0.03 以上 0.0304 以下・当たり無し"
@@ -103,7 +103,7 @@ cases:
     priority: high
     target: "src/renderer/physics/sweep.ts"
     design_ref: "詳細設計 §65.2.2、§65.9、§65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と壁(x 1 の面・z 0〜2)の索引で、p0 (0, 0, 0.02) の M を X の軸で a. p1 (0.5, 0, 0.02) b. p1 (2, 0, 0.02)。床(6 m 四方・0.05 間隔の 14,641 点)だけの索引で、1 m の立方体(底 z 0)を c. p0 (0, 0, 0.02) から p1 (0.05, 0, 0.02) d. 床の点がクリアランス未満に入る p0 (0, 0, 0.01)(当たったまま始まる)から p1 (0.05, 0, 0.01)"
     expected: "a. (0.5, 0, 0.02)・当たり無し b. x が 0.73 − 0.05/256 以上 0.73 以下、y 0、z 0.02、種類 cloud・接触点 1 以上 c. free・(0.05, 0, 0.02)・形への最短の問い合わせが足元の床の点の数 441 の 1/10 未満 d. 形への最短の問い合わせが床の点の数 14,641 の 1/10 未満"
@@ -116,7 +116,7 @@ cases:
     priority: high
     target: "src/renderer/physics/sweep.ts の壁ずり"
     design_ref: "詳細設計 §65.9、§65.11、§65.21.2"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "UT-7032 の索引で XY の面のハンドルにより p0 (0, 0) から p1 (2, 1) へ a. slide 真 b. slide 偽 c. y 0.6 の壁を足し p1 (2, 2)・slide 真 d. x 1 と y 1 の角で、p0 (0.73, 0.73) から p1 (2, 2)・slide 真。UT-7032 c の床と立方体で e. x 1.3 の壁を足し (0.77, 0) から (0.82, 0.03)・slide 真 f. 壁 x = 1.2 + 0.3y を足し (0.69, 0) の止めた当たりの判定に WideCollect(z の下限は底、半径はクリアランス + v)を渡す g. 床と x 1.3 の壁(v 5 cm)に 1 m の立方体を壁へ 5e-8 m 入った姿勢(d0 ≈ 0.02)で置き、斜め (+5 cm, +3 cm) へ 1 回動かす(当たったまま始まる移動の閾の打ち切り)"
     expected: "a. slid・x ≈ 0.73・y 1(n ≈ (1, 0) の接線は y の向き) b. stopped・x ≈ 0.73・y ≈ 0.365(斜めの線の上) c. slid・x ≈ 0.73・y ≈ 0.33(y の壁で止まり n ≈ (0, 1) の接線の x の向きへ進んで x の壁で止まる) d. stopped・p0 のまま。a〜d は当たりを返す e. slid・x 0.78 以下・y 0.01 超・形への最短の問い合わせが床の点 14,641 の 1/10 未満 f. 止めた当たりは渡さない判定と同じ cloud、集めた点による wallNormal は null でなく走査し直したものと同じ g. stopped・p0 のまま(当たったまま始まる水平の移動は壁ずりしない。§65.21.2)、形への問い合わせが床と壁の代表点の数(17,152)の 1/10 未満"
@@ -129,7 +129,7 @@ cases:
     priority: high
     target: "src/renderer/physics/sweep.ts の移動の 1 回(p0 の底での判定・段差まで持ち上げた判定・割合を使わない落とし直し)"
     design_ref: "詳細設計 §65.10、§65.11、§65.20"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と、x 0.5 より先の y [−2, 2] に上面 z h の段(上面と縦の面の点)を置いた索引、または壁(x 1 の面・z 0〜2)の索引。p0 (0, 0, 0.02) の M を X の軸で p1 (1.5, 0) へ a. h 0.08 b. h 0.15 c. 壁。接地を渡さずに p0 (0, 0, 0.02) → p1 (0.05, 0) で d. 穴の底 z −0.3(xy [−0.2, 0.3])と穴の壁の点 (0.31, 0, −0.15)(支持 −0.3 + stepHeight より上)の索引 e. 支持の点 (0.075, 0.025, 0.05) だけの索引と相手 B(x [0.285, 0.4]・y [−0.05, 0.05]・z [0, 0.1]。柱の中心に掛からない)"
     expected: "a. 段の縁では p0 の底のままでは当たり、底 0.12 では当たらず、段の上へ乗って (1.5, 0, 0.10)・当たり無し b. 底 0.12 でも当たり、段の手前 x ≈ 0.23・z 0.02 で止まり種類 cloud c. 登らず x ≈ 0.73・z 0.02 で止まり種類 cloud d. 落ちた位置で穴の壁の点に当たり、段差の乗り越えへ進んで free・z 0.02 e. 底 0.12 では通れるが、割合なしで落とし直した z 0.07 で B に当たるので x < 0.05 で止まり、当たりを返す"
@@ -142,7 +142,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の刻みと軸"
     design_ref: "詳細設計 §65.2.2、§65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "a. 床と x 1 の 1 枚の点の壁で X の軸で p0 (0, 0) → p1 (3, 0) b. 床と x 5 の壁で p0 (0, 0) → p1 (10, 0)(刻みは 64 個に収める) c. 床と天井 z 1.3 で、Z の軸で from (0, 0, 0.02) → to (0, 0, 1) d. c で to (0, 0, 0.5) e. a の壁で自由移動により to (3, 0, 0.02) f. a の壁で自由移動により to (0.9, 0, 0.02)"
     expected: "a. x ≈ 0.73 で止まる b. x ≈ 4.73 で止まる c. stopped・from の位置と四元数・当たりが種類 cloud d. free・(0, 0, 0.5) e. free・(3, 0, 0.02)・当たり無し f. stopped・from の位置と四元数"
@@ -155,7 +155,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の判定なし"
     design_ref: "詳細設計 §65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床の索引で X の軸で a. stop・p0 (4, 0) → p1 (6, 0) b. free・同じ移動 c. free・p0 (6, 0) → p1 (4, 0)"
     expected: "a. x ≈ 4.95 で止まり種類 edge・接触点 0 b. (6, 0) で結果 outside、z は p0 のまま c. (4, 0)・z 0.02 で判定する(outside でない)"
@@ -168,7 +168,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-physics.service.ts の setEnabled・active・indexState・progress・stats"
     design_ref: "詳細設計 §65.12.1、§65.12.2"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "偽の箱・場面(読み込み済みの行 2 つ)・層・キャッシュの口・構築で a. settled null で setEnabled(true) b. settled ありでキャッシュに無い c. キャッシュに一致する索引がある d. 各状態で active(): ready、索引の無い loading・building・failed、古い索引のある building・stale・failed e. ready で setEnabled(false)"
     expected: "a. noCrop の案内、設定の patch を呼ばず enabled 偽のまま b. patch { modelPhysics: { enabled: true } }、loading → building(progress の段階が出る)→ ready、stats に方式 points・indexCount(代表点の数)・v・読めないノード、形が 2 つ c. loading → ready で構築を呼ばない d. 真、偽・偽・偽、真・真・真 e. off、judgement null、層の上掛けを外し接触点 null"
@@ -181,7 +181,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model-physics.service.ts の setSetting・setVoxel・rebuild・cancel・failure"
     design_ref: "詳細設計 §65.12.2、§65.12.4"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "ready の状態で a. setSetting({ clearance: 0.03 }) b. setSetting({ occupancyMin: 2 }) c. setVoxel(0.02) d. setSetting({ bottomSpacing: 0.1 }) e. rebuild() f. 古い索引のある状態で構築を待たせて cancel() g. 索引の無い状態で cancel() h. 構築が tooMany・memory・hierarchy に終わる"
     expected: "a. patch { modelPhysics: { clearance: 0.03 } }、構築を呼ばない b. 構築を呼ぶ c. patch { physicsVoxel: { instanceId, siteId, voxel: 0.02 } } で構築を呼ぶ d. 構築を呼ばず、次の判定で高さマップを作り直す e. index-delete の後に構築 f. stale・failure null で古い索引で判定を続ける g. off・enabled 真のまま h. failed・failure がそれぞれの理由"
@@ -194,7 +194,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model-physics.service.ts の契機"
     design_ref: "詳細設計 §65.12.3"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "ready の状態で a. box だけを替えて dragMove b. settled を替えた box にし、構築を待たせて dragMove、構築を終える c. 構築の途中に別の契機 d. settled を null、続けて箱を戻す e. サイトを替える(別の v の行あり) f. 補助の指紋を替える g. スペースクリアの立体を入れる・形を替える h. 行を消す i. 新しい行の読み込みが ready になる"
     expected: "a. stale で判定する b. building の間は古い索引で判定し、終えると新しい索引に替わり ready c. 走っている構築を中止して始め直す d. noCrop で索引を捨て enabled を書き換えず active 偽、戻すと索引を用意し直す e. 構築を止め、新しいサイトの v と箱でキャッシュを読む f・g. 構築を呼ぶ h. その行の形と高さマップを捨てる i. その行の形を作る"
@@ -207,7 +207,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-physics.service.ts の dragBegin・dragMove・dragEnd・settle・judge・dropAt・queueDrop・takeQueued・judgement"
     design_ref: "詳細設計 §65.10、§65.12.1、§65.12.2"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "床と壁の索引で ready の状態から a. dragBegin(id, X) → 壁へ dragMove(id, from, to) → dragEnd(false) b. dragBegin(id, Z) → 当たらない to と床へ食い込む to で dragMove c. 回した後に settle d. 相手と重なる位置で judge e. 範囲の外の手がかりで dropAt f. queueDrop(id, h) → takeQueued(id) を 2 回 g. 回転のドラッグで壁へ食い込む四元数の to へ dragMove h. 外接箱が範囲の外にあるモデルを outside free と stop で judge"
     expected: "a. 壁の手前の位置と from の四元数、judgement の種類 hit・接触点の数 1 以上、層と場面へ書かない b. 当たらない to はその位置と四元数、食い込む to は from の位置と四元数 c. 落とし直した z d. 位置を返さず judgement が hit で相手の ID を含む e. outside で位置は変えない f. 1 回目は h、2 回目は null g. from の位置と四元数 h. free は種類 outside・contacts null(上掛けは灰)、stop は edge"
@@ -220,7 +220,7 @@ cases:
     priority: normal
     target: "src/main/settings-store.ts の modelPhysics・physicsVoxels"
     design_ref: "詳細設計 §65.12.4"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "一時のフォルダの settings.json で a. patch { modelPhysics: { clearance: 0.03 } } b. patch { physicsVoxel: { instanceId: 'i', siteId: 1, voxel: 0.02 } } c. patch { modelPhysics: { stepHeight: 0.6 } } と { physicsVoxel: { …, voxel: 0.25 } } d. 範囲の外の modelPhysics を書いたファイルを読む e. インスタンス i を消す"
     expected: "a. ファイルの modelPhysics の clearance だけが 0.03 で他は既定 b. physicsVoxels に 1 行 c. invalidArgument でファイルが変わらない d. その項目が既定 e. physicsVoxels から i の行が消える"
@@ -233,7 +233,7 @@ cases:
     priority: normal
     target: "src/renderer/services/settings.service.ts の mergeSettings"
     design_ref: "詳細設計 §65.12.4"
-    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    spec_file: packages/app/test/renderer/services/settings.service.test.ts
     implemented: true
     input: "UT-7041 の a・b の patch を既定の写しに当てる"
     expected: "UT-7041 の a・b の保存後のファイルの modelPhysics・physicsVoxels と同じ値"
@@ -246,7 +246,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/model3d-layer.ts の setPhysicsTint、src/renderer/view/model3d/physics-marks.ts の上掛けの材質"
     design_ref: "詳細設計 §65.2.2、§65.13"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-layer.test.ts
     implemented: true
     input: "WebGL を持たない Scene の層に色 #3366cc の材質のモデル m を載せ、a. setPhysicsTint('m', 'hit') b. 'outside' c. 'edge' d. 透過を入れて hit、続けて null e. hit の後に clear() と remove('m')"
     expected: "a. m の補助の表示に、中身のメッシュと同じジオメトリを参照する上掛けのメッシュがあり、材質が #ff0000・不透明度 0.35・transparent 真・depthWrite 偽・polygonOffset 真、m の材質の色は #3366cc のまま、上掛けが pickTargets に入らない b. 上掛けの色の r・g・b が 0xe0/255 の 3 つ(値のまま持つ)・0.35 c. 上掛けが無い d. 透過の不透明度を保ったまま上掛けが外れる e. 上掛けが無い"
@@ -259,7 +259,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/physics-marks.ts、model3d-layer.ts の setPhysicsContacts・physicsContactCount・shapeRevision"
     design_ref: "詳細設計 §65.2.2、§65.13"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-layer.test.ts
     implemented: true
     input: "a. setPhysicsContacts([5, 6, 7], 3 点) b. 2 点へ差し替える c. null と空の組 d. モデル m を載せる・補正を替える・位置だけ替える"
     expected: "a. 根の直下の名前 sv-model3d-physics-contacts の Points、位置 [5, 6, 7]、色の r・g・b が 0xff・0x8c・0x00 の /255(値のまま持つ)・大きさ 6・sizeAttenuation 偽・depthTest 偽・renderOrder 1100、pickTargets と bounds に入らない、physicsContactCount 3 b. 2 で前の組のジオメトリが解放される c. 組が無く 0 d. shapeRevision('m') が載せたときと補正で増え、位置では変わらない"
@@ -272,7 +272,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/model3d-controller.ts の syncLayer・gizmoBegin・gizmoChanged・gizmoEnd・relocateAt・takeQueued・数値入力の挟み込み"
     design_ref: "詳細設計 §65.15.1、§65.15.2"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-controller.test.ts
     implemented: true
     input: "偽の physics(active 真、dragMove が x を 1 で頭打ちにし from の四元数・種類 hit・相手 B を返す)で a. 1 件を X の軸で x 2 へ b. Z の軸で動かして離す c. 尺度を替えて離す d. 2 件の同時変形 e. a の後に取り消す e′. オービットの視点で X の軸のドラッグ中に navigator.keydown へ Escape(target BODY)を、簡易物理あり・なしで f. 数値の入力で位置を替える f′. b で元と同じ位置へ落とし直した(変形の変わらない確定の)後に数値の入力で位置を替える g. 移動制限が垂直のみの再配置と、それ以外の 1 件の再配置 h. queueDrop した行の読み込みが ready i. dropAt が outside を返す j. physics を渡さずに a k. Z まわりに回す"
     expected: "a. dragBegin(id, X)、外側の位置 x 1、m と B に setPhysicsTint(hit)・接触点 b. 返った姿勢を当て、離すと settle の位置を当ててから commit c. ドラッグ中は当たりだけ、形を作り直してから settle → commit d. dragBegin を呼ばず、離した後に選んだモデルといっしょに動かしたモデルの全部に judge を呼んでそれぞれを塗る e. 上掛けと接触点を消し押した時の位置へ戻す e′. どちらも keydown が真で取り消して押した時の位置へ戻り、ありなら上掛けも消える f. judge の結果を当て位置は替えない f′. 自分の確定の印が残らず、judge を 1 回呼んで当たりを塗る g. 前者は dropAt を呼ばず、位置を当てた後に judge の結果を塗り、後者は xy を保つ指定で dropAt を呼び、再配置の xy のまま z を当ててから commit h. takeQueued → dropAt → commit i. 位置を変えず outside の上掛け j. x 2 で今までどおり k. 外側の四元数が返った四元数"
@@ -285,7 +285,7 @@ cases:
     priority: normal
     target: "src/renderer/app/model3d/model-physics-panel.ts・model3d-panel.ts の原文、src/renderer/i18n/{ja,en}.json"
     design_ref: "詳細設計 §65.14"
-    spec_file: site-vantage/test/renderer/app/model3d/model-physics-panel.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model-physics-panel.test.ts
     implemented: true
     input: "a. model-physics-panel.ts の原文 b. model3d-panel.ts の原文 c. ja.json と en.json"
     expected: "a. §65.14 のテスト ID(model-physics・model-physics-toggle・model-physics-status・model-physics-rebuild・model-physics-cancel・model-physics-settings・model-physics-voxel・-occupancy・-clearance・-step・-grid・-support・-fallback・-slide・-stack・-target-cloud・-target-models・model-physics-collapse・model-physics-drop-down・-outside・model-physics-judgement)と data-state・data-points・data-kind・data-contacts がすべてある b. 区画の最後に sv-model-physics-panel c. §65.14 の modelPhysics のキーが ja と en の両方にあり、status.building が {percent}、status.ready が {count} と {v}、unreadable が {n} を持つ"
@@ -298,7 +298,7 @@ cases:
     priority: normal
     target: "src/renderer/mesh/mesh-voxel.ts の VoxelAccumulator.finish"
     design_ref: "詳細設計 §65.1、§65.4.2"
-    spec_file: site-vantage/test/renderer/mesh/mesh-voxel.test.ts
+    spec_file: packages/app/test/renderer/mesh/mesh-voxel.test.ts
     implemented: true
     input: "1 点のボクセル 2 つと 3 点のボクセル 1 つを足した表で a. finish() b. finish(塊の大きさ) c. finish(塊の大きさ, 1) d. finish(塊の大きさ, 2)"
     expected: "a・b・c. 代表点が 3 つで、互いに同じ結果 d. 代表点が 1 つ(3 点のボクセル)"
@@ -311,7 +311,7 @@ cases:
     priority: normal
     target: "src/renderer/services/crop.service.ts の settled"
     design_ref: "詳細設計 §65.12.3"
-    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    spec_file: packages/app/test/renderer/services/crop.service.test.ts
     implemented: true
     input: "保存した箱 b1 のあるサイトで a. follow b. viewChanged(b2, false) c. viewChanged(b2, true) d. mapDrag(b3, false) → mapCancel(b2) e. disable() f. 箱の無い別のサイトへ follow して enable()"
     expected: "a. b1 b. box b2・settled b1 c. b2 d. box は b3 から b2 へ、settled b2 のまま e. null f. follow で null、enable で置いた箱"
@@ -325,7 +325,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/contact.ts の ContactResult.normal"
     design_ref: "詳細設計 §65.9"
-    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    spec_file: packages/app/test/renderer/physics/contact.test.ts
     implemented: true
     input: "a. 床と壁(x 1 の面)の索引で M を (0.735, 0, 0.02)・collect 真 b. a を collect 偽 c. 床の上に z 0.53 の天井の面だけを置き M を (0, 0, 0.02)・collect 真 d. 点の無い索引で M を (5, 0, 0.02)(x の最大 5.25)・collect 真 e. d を (5, 5, 0.02)(x・y の最大が範囲の外) f. 点の無い索引で相手 B を (0.4, 0, 0)、M を原点・collect 真 g. 点の無い索引で M を (−5, 0, 0.02)・(0, −5, 0.02)・(0, 5, 0.02) h. M を (0, 0, 3.8)(上の面だけ範囲の外)と (0, 0, −0.3)(下の面だけ範囲の外)"
     expected: "a. 種類 cloud・normal ≈ (1, 0, 0)(モデルから壁へ向く水平の単位ベクトル) b. 当たり・normal null c. 種類 cloud・normal null d. 種類 edge・normal ≈ (1, 0, 0) e. 種類 edge・normal ≈ (1, 1, 0)/√2 f. 種類 model・normal null g. 種類 edge・normal ≈ (−1, 0, 0)・(0, −1, 0)・(0, 1, 0) h. どちらも種類 edge・normal null"
@@ -338,7 +338,7 @@ cases:
     priority: high
     target: "src/renderer/physics/sweep.ts の壁ずり(接線への投影)"
     design_ref: "詳細設計 §65.9、§65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と、x + y = 1.5 の線に沿って z 0〜0.6 を 0.05 間隔で積んだ縦の壁の点の索引で、M を XY の面のハンドルにより slide 真で a. 線に x 0〜3 を 0.002 間隔で並べ、p0 (0, 0, 0.02) から p1 (2, 0) b. 線に 0.02 間隔で並べ、p0 (0, 0, 0.02) からポインタを (0.05k, 0)(k = 1〜40)と続け、毎回前の結果を p0 にする"
     expected: "a. kind slid、止めた当たりの normal ≈ (1, 1, 0)/√2、位置は x > 0.98・y < 0(壁に沿って (1, −1)/√2 の向きへ進む)で x + y が 0.97 ± 0.01(線のクリアランスの手前)、z 0.02、当たりを返す b. 毎回、壁沿いの位置 |(x − y) − px|/√2 が 0.02 m 以内で追従し、x + y が線のクリアランスの手前(壁を越えない)"
@@ -351,7 +351,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の壁ずり(向きの探索)"
     design_ref: "詳細設計 §65.9、§65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床の索引と、相手 B(x・y [−3, 3]・z [0, 1] の箱)と、交差を「M の外接箱の xy の隅のどれかで x + y > 1.5」で答える偽の形の M で、slide 真で a. p0 (0, 0, 0.02) から p1 (2, 0) b. p0 (0.99, 0, 0.02)(隅が線の手前 0.01)から |d| 0.02 の p1 (1.01, 0)"
     expected: "a. 止めた当たりが種類 model・normal null、kind slid、位置 ≈ (1.5, −0.5)(−45° の向きに長さ |d| cos 45°。M の隅が x + y = 1.5 の線の上)、z 0.02 b. PHYSICS_SLIDE_MIN_ADVANCE_M 未満でも最後まで通れた −45° の線分を採り、slid・(1.005, −0.005)"
@@ -364,7 +364,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の壁ずり(探索の打ち切り)"
     design_ref: "詳細設計 §65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "UT-7051 の場面で、M の偽の形の交差の問い合わせに渡った M の位置を記録する"
     expected: "記録した位置のうち止めた位置から 1e-6 より離れたものは、止めた位置から見た向きが d から 50° 以内(±60°・±75°・±90° の向きを試さない)で、−45° の向きの位置を含む"
@@ -377,7 +377,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の壁ずり(投影と探索がどちらも進めない経路)"
     design_ref: "詳細設計 §65.9、§65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と壁(x 1 の面)の索引で a. y 1 の壁を足し、p0 (0.73, 0.73, 0.02) から p1 (2, 2)(内角) b. p0 (0.73, 0, 0.02) から壁へ垂直に p1 (2, 0) c. 段差 0・床と M の側面の外 0.01 の 1 点 (0.26, 0, 0.3) で p0 = p1 = (0, 0, 0.5)(z 0.5 では当たらず、落とし直した床の高さでは側面の点に当たるので、最初の線分が長さ 0 のまま止まる)"
     expected: "a. stopped・位置 p0 のまま・当たりの normal ≈ (1, 1, 0)/√2 b. stopped・位置 p0 のまま(y 0)・当たりの normal ≈ (1, 0, 0) c. 投影も向きの探索も試さず stopped・止めた位置"
@@ -390,7 +390,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の壁ずり(d·n ≤ 0 の分岐)"
     design_ref: "詳細設計 §65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と壁(x −0.26 の面。p0 の M の側面からクリアランス未満)の索引で、p0 (0, 0, 0.02) から p1 (0.2, 1)・slide 真"
     expected: "止めた当たりの normal ≈ (−1, 0, 0)、kind slid、位置は x > 0・y > 0.85 で後ろの壁からクリアランス以上離れ、x が p0 より小さくならない。d·n ≤ 0 の分岐を通る(分岐のカバレッジで確かめる)"
@@ -403,7 +403,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/contact.ts の ContactResult.nearest"
     design_ref: "詳細設計 §65.9"
-    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    spec_file: packages/app/test/renderer/physics/contact.test.ts
     implemented: true
     input: "床の上の M(z 0.02)に a. x 0.269・z 0.3 の点を collect 真と偽で b. 側面から 0.015(x 0.265)と 0.005(x 0.255)の z 0.3 の 2 点を collect 偽で c. 床の点だけ d. 点の無い索引で相手 B を (0.4, 0, 0)、M を原点"
     expected: "a. どちらも nearest ≈ 0.019 b. nearest ≈ 0.005(最初の当たりでなく最短) c. 当たり無し・nearest null d. 種類 model・nearest 0"
@@ -416,7 +416,7 @@ cases:
     priority: high
     target: "src/renderer/physics/sweep.ts の当たったまま始まる移動"
     design_ref: "詳細設計 §65.9、§65.11、§65.21"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と、M の側面の外 (0.26, 0, 0.3) の 1 点(from (0, 0, 0.02) の M で当たり・nearest d0 ≈ 0.01)の索引で、X・Y の軸や XY の面のハンドルにより a. to (−0.5, 0) b. to (0, 0.5) c. to (0.5, 0) d. a の点が無い索引で c"
     expected: "a. free・(−0.5, 0, 0.02)・当たり無し b. free・(0, 0.5, 0.02)(沿う間は距離が d0 のままで通る) c. stopped・from の位置のまま・当たりが種類 cloud d. free・(0.5, 0, 0.02)(from で当たっていなければ今までどおり)"
@@ -429,7 +429,7 @@ cases:
     priority: high
     target: "src/renderer/physics/sweep.ts の拘束しない軸(回転)"
     design_ref: "詳細設計 §65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と壁(x 1 の面)の索引で、from (0.7, 0, 0.02)・四元数 ID の M を、位置はそのままで Z まわりに a. 20° 回した to b. 5° 回した to"
     expected: "a. stopped・位置 (0.7, 0, 0.02)・四元数 ID(x の最大 ≈ 1.02 で壁へ食い込む)・当たりを返す b. free・四元数が 5° の to(x の最大 ≈ 0.971)"
@@ -442,7 +442,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の拘束しない軸(Z)"
     design_ref: "詳細設計 §65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床の索引で from (0, 0, 0.5) の M を Z の軸で a. to (0, 0, 0.01) b. to (0, 0, 0.1)"
     expected: "a. stopped・(0, 0, 0.5)(二分で詰めない)・当たりが種類 cloud b. free・(0, 0, 0.1)・当たり無し"
@@ -455,7 +455,7 @@ cases:
     priority: high
     target: "src/renderer/physics/sweep.ts の壁ずり(点に当てはめた直線の法線と離してからの接線)"
     design_ref: "詳細設計 §65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "XY の面のハンドルにより slide 真で、毎回前の結果を p0 にして a. 床と、x cos 30° + y sin 30° = 1.5 の線に 0.02 間隔で並べ z 0〜0.6 を 0.05 間隔で積んだ縦の壁の点の索引で、p0 (0, 0, 0.02) の M をポインタ (0.05k, 0)(k = 1〜40)へ続ける b. 0.01 間隔の床の点の索引で、X まわり 30° に傾けた 1 m の立方体を落とした位置から Y へ 0.05 刻みで 40 回"
     expected: "a. 毎回、壁沿いの位置がポインタの壁沿いの成分に 0.02 m 以内で追従し、M が線のクリアランスの手前にある(壁を越えない) b. 毎回止まらずにポインタに 0.02 m 以内で追従し、外接箱の底(最も低い角)が床 + 0.02 のまま"
@@ -468,7 +468,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の壁ずりの法線(直線の当てはめと、その代わりの normal)"
     design_ref: "詳細設計 §65.11"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "UT-7033 d の場面(x 1 と y 1 の 2 面の内角、p0 (0.73, 0.73, 0.02) から p1 (2, 2))で、壁ずりが使った法線を観測の口(実装者が決める)で読む"
     expected: "法線 ≈ (1, 1, 0)/√2(止めた当たりの normal)、結果は stopped・p0 のまま"

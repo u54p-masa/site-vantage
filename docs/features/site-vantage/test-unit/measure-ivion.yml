@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/shared/measure.ts の MEASURE_KINDS・IVION_MEASURE_KINDS・pointCountRange・shapeOf・planeOf"
     design_ref: "detailed-design.md §13.16.1、functional-design.md §12.5"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "17 の種類それぞれの点の数の範囲・形の組・面を読む"
     expected: "並びは distanceFree・distanceHorizontal・distanceVertical・areaFree・areaHorizontal・areaVertical・rectangleHorizontal・rectangleVertical・orthogonal・circleHorizontal・circleVertical・point・polyline の後に angle・azimuth・section・circle。点の数は距離の 3 種・orthogonal・円形の 2 種・azimuth・section が 2〜2、多角形の 3 種が 3〜200、長方形の 2 種・angle・circle が 3〜3、polyline が 2〜200、point が 1〜1。形の組と面は詳細設計 §13.16.1 の表のとおり"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/shared/measure.ts の parseMeasureKind・parseMeasurement"
     design_ref: "detailed-design.md §13.16.1、functional-design.md §12.16.3"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "a. kind distance 3 点 b. height 2 点 c. area 4 点 d. height 3 点 e. toString・constructor・volume・DISTANCE_FREE_MEASUREMENT の 2 点"
     expected: "a は polyline、b は orthogonal、c は areaFree。d は点の数が合わず null。e はどれも null"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-plane.ts の constrainPoint"
     design_ref: "detailed-design.md §13.16.2、functional-design.md §12.16.1"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "1 点目 (1, 2, 3)。a. 横の 4 種で点が無いときと 1 点の後に (5, 6, 7) b. areaHorizontal の 3 点の後に (0, 9, −1) c. areaHorizontal の 1 点目を (0, 0, 9) へドラッグ d. distanceHorizontal の 1 点だけの計測のその点を (0, 0, 9) へ e. 自由の種類の 1 点の後に (5, 6, 7)"
     expected: "a は点が無ければ (5, 6, 7)、1 点の後は (5, 6, 3) b は (0, 9, 3) c は (0, 0, 3) d は (0, 0, 9) e は (5, 6, 7)"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-plane.ts の constrainPoint"
     design_ref: "detailed-design.md §13.16.2、functional-design.md §12.16.1"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "a. 1 点 (1, 2, 3) の後に (5, 6, 7) b. 2 点 (1, 2, 3)・(1, 2, 7) の 1 点目を (9, 9, −1) へ c. 2 点目を (9, 9, 4) へ"
     expected: "a は (1, 2, 7) b は (1, 2, −1) c は (1, 2, 4)"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-plane.ts の constrainPoint・verticalNormal"
     design_ref: "detailed-design.md §13.16.2、functional-design.md §12.16.1"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "1 点目 (0, 0, 0)。a. 縦の 3 種の 2 点目 (0.0009, 0, 5) と (0.001, 0, 5) b. areaVertical の 2 点目 (2, 0, 0) の後に (1, 3, 4) c. rectangleVertical の 2 点目 (1, 1, 0) の後に (2, 0, 1) d. areaVertical の 3 点の 1 点目を (1, 5, 1) へ e. circleVertical の 2 点目を (0, 3, 2) へ"
     expected: "a は null と (0.001, 0, 5) b は (1, 0, 4) c は (1, 1, 1) d は (1, 0, 1) e は null(2 点が水平に重なる)"
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "src/renderer/view/measure-plane.ts の constrainPoint"
     design_ref: "detailed-design.md §13.16.2、functional-design.md §12.16.1"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "rectangleHorizontal の 1 点目 (0, 0, 0)。a. 2 点目 (0.0005, 0, 9) b. 2 点目 (0.002, 0, 9) c. 3 点の計測の 2 点目を (0, 0.0001, 5) へドラッグ"
     expected: "a は null b は (0.002, 0, 0) c は null"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-plane.ts の rectCorners・discAxes"
     design_ref: "detailed-design.md §13.16.2"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "a. rectCorners((0,0,0), (4,0,0), (7,3,0)) b. 1 辺の長さ 0 の rectCorners((0,0,0), (0,0,0), (1,2,3)) c. 横の円 中心 (0,0,1)・円周 (3,4,1) d. 縦の円 中心 (0,0,0)・円周 (3,0,4) e. 縦の円 円周が真上 (0,0,4) f. 半径 0"
     expected: "a は (0,0,0)・(4,0,0)・(4,3,0)・(0,3,0) b は (0,0,0)・(0,0,0)・(1,2,3)・(1,2,3) c は半径 5・e1 (0.6, 0.8, 0)・e2 (−0.8, 0.6, 0) d は半径 5・e2 (−0.8, 0, 0.6) で e1 と直交 e・f は null"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-math.ts の computeValues、src/renderer/view/measure-format.ts の mainValue"
     design_ref: "detailed-design.md §13.16.1、functional-design.md §12.5"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "a. distanceFree (0,0,0)→(3,4,12) b. distanceHorizontal (0,0,2)→(3,4,2) c. distanceVertical (1,1,2)→(1,1,−1) d. orthogonal (0,0,0)→(3,4,12)。桁は長さ 3"
     expected: "a は形 distance・total 13・horizontal 5・dz 12 b は total 5・horizontal 5・dz 0 c は total 3・horizontal 0・dz −3 で主な値 3.000 m d は形 orthogonal・slope 13・horizontal 5・dz 12 で主な値 13.000 m"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-math.ts の computeValues、src/renderer/view/measure-export.ts の mainNumber"
     design_ref: "detailed-design.md §13.16.1、functional-design.md §12.5"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "a. rectangleHorizontal (0,0,0)・(4,0,0)・(9,3,0) b. circleHorizontal 中心 (1,1,0)・円周 (4,5,0) c. circleVertical 中心 (0,0,0)・円周 (0,0,2) d. 3 点の円 (1,0,0)・(0,1,0)・(−1,0,0)"
     expected: "a は area 12・width 4・depth 3・perimeter 14、主な値 12.00 m²、mainNumber は 12 m2 b は radius 5・center (1,1,0)・area 25π・circumference 10π c は radius null・reason overlap d は area π・circumference 2π"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.16.3、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "a. polyline の 2 点を置いている途中で Escape b. distanceFree の armed で Escape c. idle で Escape d. a の途中の 1 点目を押して dragging にして Escape"
     expected: "a・b は IDLE で受けた(handled 真)、命令が無い c は IDLE のまま受けない d は placing(polyline)へ戻り受けた"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step・isOpenEnded"
     design_ref: "detailed-design.md §13.16.3、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "a. distanceFree で (0,0,0)・(3,4,0) をクリック b. polyline で 3 点の後に Enter c. areaVertical で 3 点の後に Enter d. rectangleHorizontal で 2 点の後に Enter"
     expected: "a は 2 点の計測を追加して armed のまま b は 3 点の計測を追加 c は areaVertical の計測を追加 d は受けた(handled 真)が命令が無い"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step(click の onFirst)"
     design_ref: "detailed-design.md §13.16.3、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "a. areaFree の 3 点の後に onFirst のクリック b. areaHorizontal の 2 点の後に onFirst のクリック c. polyline の 3 点の後に onFirst のクリック"
     expected: "a は 3 点の計測を追加 b は追加せず 3 点の placing c は追加しない"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step(click・dragMove)"
     design_ref: "detailed-design.md §13.16.3、functional-design.md §12.16.1"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "a. distanceHorizontal で (0,0,1)・(3,4,9) b. circleVertical で (0,0,0)・(0,0,2) c. rectangleVertical で (0,0,0)・(2,0,0)・(1,5,3) d. c の 3 点目を (1,7,4) へドラッグして離す"
     expected: "a は (0,0,1)・(3,4,1) の計測 b は追加せず placing のまま c は 3 点目 (1,0,3) の計測 d の更新の 3 点目は (1,0,4)"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の shortcutKind・KIND_SHORTCUTS"
     design_ref: "detailed-design.md §13.16.4、functional-design.md §12.16.2"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "a. Digit1 を今の種類 null・distanceFree・distanceHorizontal・distanceVertical・polyline で b. Digit2(areaFree)・Digit3(null と rectangleHorizontal)・Digit4(orthogonal)・Digit5・Numpad6 c. Shift と Alt の Digit1〜4 d. Digit7・Digit0・KeyA・Shift+5・Alt+6・Ctrl+1・Meta+1・Shift+Alt+1 e. KIND_SHORTCUTS のキー"
     expected: "a は distanceFree・distanceHorizontal・distanceVertical・distanceFree・distanceFree b は areaHorizontal・rectangleHorizontal と rectangleVertical・orthogonal・point・polyline c は横と縦の距離・多角形・長方形・円形 d はどれも null e は IVION の 13 種と同じ"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-draw.ts の drawList・previewLines"
     design_ref: "detailed-design.md §13.16.3、functional-design.md §12.8"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "a. rectangleHorizontal の 2 点の後に候補 b. circleHorizontal の 1 点の後に候補 c. areaFree の 2 点の後に候補 d. distanceHorizontal の 1 点の後に候補と guide e. distanceFree の 1 点の後に候補と guide null"
     expected: "a は preview の閉じた破線 1 本(4 点) b は閉じた 128 点の 1 本 c は太い線と細い線の 2 本 d は guide の色・破線・細い線の 1 本 e は guide の線が無い"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-draw.ts の drawList、src/renderer/view/measure-format.ts の createLabelFormatter"
     design_ref: "detailed-design.md §13.16.3、functional-design.md §12.8"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "桁は長さ 3・面積 2。a. distanceFree (0,0,5)→(3,4,5) b. orthogonal (0,0,5)→(3,4,17) c. rectangleHorizontal (0,0,5)・(4,0,5)・(4,3,5) d. circleHorizontal 中心 (0,0,5)・円周 (2,0,5)"
     expected: "a のラベルは 5.000 m だけ b は 高さ 12.000 m・水平 5.000 m・13.000 m c は 4.000 m・3.000 m・12.00 m² で塗りが 1 つ、最初の線が閉じる d は 半径 2.000 m、線は開いた破線と閉じた実線"
@@ -218,7 +218,7 @@ cases:
     priority: normal
     target: "src/renderer/app/measure-panel.ts の detailRows"
     design_ref: "detailed-design.md §13.16.5、functional-design.md §12.4"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "ja の文言で a. distanceFree 2 点 b. orthogonal 2 点 c. rectangleVertical 3 点 d. circleVertical 2 点 の行の見出しを読む"
     expected: "a は 長さ・水平距離・高さの差・1 点目・2 点目 b は 斜めの距離・水平距離・高さの差・1 点目・2 点目 c は 面積・辺 1・辺 2・周長・1〜3 点目 d は 半径・直径・面積・円周・中心・1 点目・2 点目"
@@ -231,7 +231,7 @@ cases:
     priority: normal
     target: "src/renderer/view/measure-export.ts の measureCsv・measureDxf・dxfLayer・dxfShapes"
     design_ref: "detailed-design.md §13.14.2、functional-design.md §12.14.2、functional-design.md §12.14.3"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "長方形 r (0,0,0)・(4,0,0)・(4,3,0) と円形(横) c 中心 (0,0,0)・円周 (1,0,0)。a. CSV b. dxfLayer の rectangleHorizontal と distanceFree c. DXF の VERTEX と POINT の数"
     expected: "a の 1 行目は r,rectangleHorizontal,12.0000,m2,1,0.0000,0.0000,0.0000,#f57c00,,、4 行目は c,circleHorizontal,1.0000,m,1,… b は SV_RECTANGLE_HORIZONTAL と SV_DISTANCE_FREE c は VERTEX 132(4 + 128)・POINT 1"
@@ -244,7 +244,7 @@ cases:
     priority: normal
     target: "src/renderer/i18n/ja.json・en.json の measure.kind・measure.guide・measure.kindKey、src/renderer/app/measure-panel.ts の KIND_ICONS"
     design_ref: "detailed-design.md §13.16.5"
-    spec_file: site-vantage/test/renderer/view/measure-ivion-tools.test.ts
+    spec_file: packages/app/test/renderer/view/measure-ivion-tools.test.ts
     implemented: true
     input: "17 の種類ごとに ja / en の measure.kind.<キー>・measure.guide.<キー>、KIND_ICONS、mmview2 の ng-apps/projects/mmview2/src/app/measurement/i18n/ja.json の sharedMeasurement.type。measure.kindKey に 直交・4"
     expected: "どれも文字列で、絵は M で始まる。IVION の 13 種の ja の名前は mmview2 と同じ。kindKey は 直交(4)"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-controller.ts の click・up・render(#onFirst・#setCandidate)"
     design_ref: "detailed-design.md §13.16.3"
-    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    spec_file: packages/app/test/renderer/view/measure-controller.test.ts
     implemented: true
     input: "ピックは px をそのまま点へ返す偽。a. areaFree で 3 点の後に 1 点目から 7 px のクリック b. もう一度 3 点の後に 1 点目の印を押して動かさずに離す c. polyline で 3 点の後に 1 点目から 1 px のクリック d. distanceHorizontal で (100, 100) を置き (150, 50) にホバーして描く e. (150, 100) にホバーして描く"
     expected: "a は 3 点の計測を追加 b は 2 件目を追加 c は 4 点の placing d の候補は (5, 10, 0) で guide の線を書く e は guide の線を書かない"
@@ -270,7 +270,7 @@ cases:
     priority: normal
     target: "src/renderer/services/measure.service.ts の selectTool"
     design_ref: "detailed-design.md §13.16.4"
-    spec_file: site-vantage/test/renderer/services/measure.service.test.ts
+    spec_file: packages/app/test/renderer/services/measure.service.test.ts
     implemented: true
     input: "a. サイトを開く前に point b. 開いた後に distanceFree を 2 回、続けて polyline c. 1,000 件のサイトで point"
     expected: "a は null b は distanceFree のまま、polyline c は null"
@@ -283,7 +283,7 @@ cases:
     priority: normal
     target: "src/renderer/app/viewport.ts の measureShortcut と host の配線"
     design_ref: "detailed-design.md §13.16.4"
-    spec_file: site-vantage/test/renderer/app/measure-shortcut-sources.test.ts
+    spec_file: packages/app/test/renderer/app/measure-shortcut-sources.test.ts
     implemented: true
     input: "viewport.ts の原文の host と measureShortcut の本文"
     expected: "host に (window:keydown) の measureShortcut($event)。本文に e.repeat・!this.measure.open()・this.volume.measuring()・ダイアログと確認の判定・text / select / slider のフォーカス・shortcutKind(e, this.measure.tool())・e.preventDefault()・this.measure.selectTool(kind) がある"
@@ -296,7 +296,7 @@ cases:
     priority: normal
     target: "src/renderer/app/measure-panel.ts の kindGroups・kindTitle とテンプレート"
     design_ref: "detailed-design.md §13.16.5、functional-design.md §12.4"
-    spec_file: site-vantage/test/renderer/app/measure-shortcut-sources.test.ts
+    spec_file: packages/app/test/renderer/app/measure-shortcut-sources.test.ts
     implemented: true
     input: "measure-panel.ts の原文"
     expected: "kindGroups が IVION_MEASURE_KINDS と残りの 2 つ、行の data-testid が measure-kinds-ivion と measure-kinds-own、ボタンの title が上限でなければ kindTitle(k)、kindTitle が measure.kindKey(name・key)を引く"

@@ -11,7 +11,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-arrays.ts"
     design_ref: "detailed-design.md §17.4.4、detailed-design.md §17.2.5"
-    spec_file: site-vantage/test/main/mesh/mesh-arrays.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-arrays.test.ts
     implemented: true
     input: "M に印 [1, 0, 2, 4, 8, 0, 0, 0, 0, 0, 0, 15]・距離 12 個を付けて書き、読む"
     expected: "読んだ配列がバイト単位で書いたものと同じ"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/main/mesh/mesh-arrays.ts の compactMesh"
     design_ref: "detailed-design.md §17.4.4"
-    spec_file: site-vantage/test/main/mesh/mesh-arrays.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-arrays.test.ts
     implemented: true
     input: "M から面 [0, 1, 5] を削る。指摘 P1 が面 [1, 2]、P2 が面 [0, 5]"
     expected: "面が 9 で元の面 2・3・4・6〜11 の順。頂点は残った面が使うものだけで、元の番号の小さい順に振り直され、面の頂点の番号が同じ位置を指す。印と距離が元の面 2・3・4・6〜11 の値。P1 は新しい面 [0]、P2 は列から除かれる"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/main/mesh/mesh-glb.ts"
     design_ref: "detailed-design.md §17.4.4、functional-design.md §16.5.8"
-    spec_file: site-vantage/test/main/mesh/mesh-glb.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-glb.test.ts
     implemented: true
     input: "M(L の頂点に (1, 2, −1.5) を含む)を書き、GLTFLoader で読む"
     expected: "メッシュ 1・プリミティブ 1。POSITION が float32、COLOR_0 が u8 の正規化の VEC4 で α がすべて 255、添字が u32。NORMAL と画像が無い。材質が基本色 白・金属 0・粗さ 1。頂点 (1, 2, −1.5) が (1, 0, −2) に写り、面の順と頂点の色が配列と同じ"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-glb.ts の readMeshGlb"
     design_ref: "detailed-design.md §17.4.4"
-    spec_file: site-vantage/test/main/mesh/mesh-glb.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-glb.test.ts
     implemented: true
     input: "a. UT-2072 の GLB b. NORMAL を足した GLB c. プリミティブ 2 つ d. COLOR_0 が float32 e. GLB でないバイト列"
     expected: "a は L の頂点・色・面へ戻り、元の配列と一致(頂点は単精度の丸めの内)。b〜e は corrupt"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/main/mesh/mesh-ply.ts"
     design_ref: "detailed-design.md §17.4.4、functional-design.md §16.9.4"
-    spec_file: site-vantage/test/main/mesh/mesh-ply.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-ply.test.ts
     implemented: true
     input: "M を書き出し、ヘッダと本文をバイト単位で読む"
     expected: "ヘッダが format binary_little_endian 1.0、property double x・y・z、uchar red・green・blue、list uchar uint vertex_indices。頂点が L を yaw で回して o を足した値(手で求めた値と 1e-9 m 以内)で、面と色が UT-2072 の GLB と同じ"
@@ -76,7 +76,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-ply.ts の書き出し"
     design_ref: "detailed-design.md §17.4.4、detailed-design.md §17.3.2"
-    spec_file: site-vantage/test/main/mesh/mesh-ply.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-ply.test.ts
     implemented: true
     input: "a. 既存の a.ply を選んで書く b. ダイアログを取りやめる c. 書く途中で EACCES d. ENOSPC e. 既定のファイル名"
     expected: "a は {written: true} で a.ply が置き換わり、一時のファイルが残らない。b は {written: false} でファイルを作らない。c は writeFailed、d は noSpace で、どちらも一時のファイルを消し、元の a.ply が変わらない。e は「<結果の名前>.ply」"
@@ -89,7 +89,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-repository.ts の印のファイル"
     design_ref: "detailed-design.md §17.2.4"
-    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-repository.test.ts
     implemented: true
     input: "面 5・指摘 2(面 [0, 4] と [2])の印のファイルを書き、バイト単位で読む"
     expected: "先頭が SVMK、版 1・面の数 5・指摘の数 2 の u32、印 5 バイトと 0 の 3 バイト、距離の float32 × 5、指摘ごとに 2・0・4 と 1・2 の u32。すべて little-endian"
@@ -102,7 +102,7 @@ cases:
     priority: normal
     target: "src/main/model3d/storage-provider.ts の listResults・getResult・putResult・removeResult・Area・FileRef・FileRole、local-storage.ts・local-paths.ts・memory-storage.ts"
     design_ref: "detailed-design.md §17.2.4"
-    spec_file: site-vantage/test/main/model3d/local-storage.test.ts
+    spec_file: packages/app/test/main/model3d/local-storage.test.ts
     implemented: true
     input: "a. prepare({kind: 'results', scope}) に model の mesh.glb と marks の marks.bin を準備し、putResult(scope, null, content, ['mesh.glb', 'marks.bin'], …) で公開して listResults・getResult・readFile({area: 'result', scope, id, name}) で読む b. 同じ scope に配置の記録を 1 つ置いて listPlacements c. IPC の isFileRole に 'marks' d. 結果の公開の後の監視の知らせ"
     expected: "a は版と原子的な書き込みが配置の記録と同じで、置き場が results/<インスタンスの鍵>/records/<サイト ID>/<ID>.json と files/<サイト ID>/<ID>/<名前>、content が JSON の値のまま戻る。b は配置の記録だけで結果を含まない。c は偽。d は知らせが出ない"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/main/mesh/mesh-repository.ts の保存"
     design_ref: "detailed-design.md §17.4.5、functional-design.md §16.9.2"
-    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-repository.test.ts
     implemented: true
     input: "M の作業で、面 [3] を削って名前「部屋A」で mesh:save(overwrite 偽)"
     expected: "{state: 'saved', resultId, version} と面 11 の glb・marks・distances・pointed を返す。results の区画に model の mesh.glb と marks の marks.bin が同じ操作 ID で準備され、putResult の files が ['mesh.glb', 'marks.bin']、記録の format が sv-mesh で files の面の数が 11、統計の人が削った面が 1 増える。作業の mesh.svf が面 11 になる"
@@ -128,7 +128,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-repository.ts の保存"
     design_ref: "detailed-design.md §17.4.5"
-    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-repository.test.ts
     implemented: true
     input: "a. GLB が保存先の 1 ファイルの上限を 1 バイト超える b. 同じ名前の記録があり overwrite 偽 c. b で overwrite 真 d. c の間に別の書き手が版を進める"
     expected: "a は tooLarge で何も書かない。b は {state: 'nameTaken'} で何も書かない。c は読んだ版を添えて上書きし、記録が 1 つ。d は保存の失敗で作業と削った面が変わらない"
@@ -141,7 +141,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-repository.ts の一覧"
     design_ref: "detailed-design.md §17.4.5"
-    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-repository.test.ts
     implemented: true
     input: "結果の置き場に format sv-mesh の記録 3 つ(savedAt が違う、1 つは version 2)、format の無い記録 1 つ、listResults の unreadable 1 つ。同じ scope の配置の記録 1 つ"
     expected: "sv-mesh の 3 件が savedAt の新しい順で、version 2 の行が readable 偽。format の無い記録と unreadable は読めない行。配置の記録を含まない"
@@ -154,7 +154,7 @@ cases:
     priority: high
     target: "src/main/mesh/mesh-repository.ts の開き直し"
     design_ref: "detailed-design.md §17.4.5、detailed-design.md §17.2.4"
-    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-repository.test.ts
     implemented: true
     input: "a. UT-2078 で保存した結果(GLB が 40 MiB になる面の数) b. 印のファイルの面の数が GLB と違う c. marks.bin が無い d. 記録のデータセットが今のサイトに無い"
     expected: "a は getResult → parseMeshRecord の後、FileRef {area: 'result', scope, id, name} の readFile が 16 MiB 以下の区切りで GLB に 3 回、{workId, record, glb, marks, distances, pointed} で workId が新しい UUID、保存した時の面と印と指摘が戻る。b・c は corrupt。d は出す"
@@ -167,7 +167,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-repository.ts の削除"
     design_ref: "detailed-design.md §17.4.5"
-    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-repository.test.ts
     implemented: true
     input: "a. 削除する b. mesh.glb の削除に失敗する差し込み"
     expected: "a は removeResult に読んだ版を添えて {filesLeft: false} で一覧から消える。b は記録が消え {filesLeft: true}"
@@ -180,7 +180,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-repository.ts"
     design_ref: "detailed-design.md §17.2.4、detailed-design.md §17.4.5"
-    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-repository.test.ts
     implemented: true
     input: "トークン・署名付き URL・userData・鍵に目印を入れて保存・上書き・削除する"
     expected: "記録の JSON と印のファイルに目印が無い。renderer への変更の知らせが 0 回"
@@ -193,7 +193,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-service.ts の mesh:glb・mesh:export-ply"
     design_ref: "detailed-design.md §17.4.4、functional-design.md §16.9.3"
-    spec_file: site-vantage/test/main/mesh/mesh-service.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-service.test.ts
     implemented: true
     input: "M の作業で deleted [0, 1] を渡して mesh:glb と mesh:export-ply を呼び、続けて deleted [] で mesh:glb"
     expected: "初めの GLB と PLY は面 10 で同じ頂点・面・色。後の GLB は面 12。mesh.svf が変わらない"
@@ -206,7 +206,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-arrays.ts の compactMesh"
     design_ref: "detailed-design.md §17.4.4"
-    spec_file: site-vantage/test/main/mesh/mesh-arrays.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-arrays.test.ts
     implemented: true
     input: "a. deleted [] b. 指摘が 0 個 c. どの面も使わない頂点を持つメッシュ"
     expected: "a は面と頂点が元と同じ。b は指摘の列が空。c は使わない頂点が除かれる"
@@ -219,7 +219,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-repository.ts"
     design_ref: "detailed-design.md §17.4.5、detailed-design.md §17.3.2"
-    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-repository.test.ts
     implemented: true
     input: "a. prepare の mesh.glb の書き込みが失敗 b. marks.bin の書き込みが失敗 c. putResult が失敗"
     expected: "どれも保存先の種別の理由で失敗し、作業の mesh.svf と削った面が変わらない。準備したファイルは保存先の回収の対象のまま"
@@ -232,7 +232,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-ply.ts"
     design_ref: "detailed-design.md §17.4.4"
-    spec_file: site-vantage/test/main/mesh/mesh-ply.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-ply.test.ts
     implemented: true
     input: "a. fsync が失敗 b. rename が失敗"
     expected: "どちらも writeFailed で一時のファイルを消し、選んだ先のファイルが変わらない"

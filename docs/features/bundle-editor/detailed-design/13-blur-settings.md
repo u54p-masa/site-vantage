@@ -5,7 +5,7 @@
 機能設計 §2.21.1・§2.22・§2.23・§2.26・§3.8.1 の、選択中のマスクのパノラマへの処理を道具の行で変える UI と、処理を訊かない書き出しのダイアログと、前の版のプロジェクトを開いたときの知らせを受け持つ。処理の値を変える属性の欄と共通の強さの入力は §1.21・§4.49。core の側(スキーマ・読み替え・書き出し)は §2.6・§2.21・§4.12〜§4.19・§5.8〜§5.10。判定は DOM を持たない純関数に置き、vitest で試す(§1.5 の規則)。
 
 ```
-packages/app/src/renderer/
+packages/bundle-editor-app/src/renderer/
   edit/blur-settings.ts          純関数: 入力の文字列 → 強さ(度・cm)の確定値か拒否、見本の表、押せるかの判定
   app/pano-blur-settings.ts      PanoBlurSettings(道具の行の方式・強さ・色)
   app/color-swatch-picker.ts     ColorSwatchPicker(色を選ぶ枠。データセットの色とべた塗りの色で共有)

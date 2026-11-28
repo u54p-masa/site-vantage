@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-thumb.ts"
     design_ref: "detailed-design.md §4.74.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-thumb.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-thumb.test.ts
     implemented: true
     input: "矩形、±180° をまたぐ矩形、±180° をまたぐ多角形。"
     expected: "外接の範囲。継ぎ目をまたぐ分は lonMin < lonMax に続けた値。"
@@ -22,7 +22,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-thumb.ts"
     design_ref: "detailed-design.md §4.74.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-thumb.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-thumb.test.ts
     implemented: true
     input: "長方形、小さい範囲、極の近く、全周に近い範囲、継ぎ目をまたぐ範囲。"
     expected: "辺は長い方 × 1.3、最小 10°。中心は保ち、極の近くは緯度の中心だけ寄せる。緯度の幅は 180°、経度の幅は 360° まで。"
@@ -34,7 +34,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-thumb.ts"
     design_ref: "detailed-design.md §4.74.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-thumb.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-thumb.test.ts
     implemented: true
     input: "継ぎ目をまたぐ範囲の左上・右下・途中。"
     expected: "[30, 190]、[10, 170]、[25, 180]。"
@@ -46,7 +46,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-thumb.ts"
     design_ref: "detailed-design.md §4.74.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-thumb.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-thumb.test.ts
     implemented: true
     input: "正距円筒の 5 方向と 360° ずれた経度。キューブの全 48 区画の中点の方向。"
     expected: "正距円筒の位置の式と 1 px 以内で一致し、経度の写しは同じ結果。キューブは同じ区画の中点の画素へ戻る。"
@@ -58,7 +58,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-thumb.ts"
     design_ref: "detailed-design.md §4.74.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-thumb.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-thumb.test.ts
     implemented: true
     input: "継ぎ目をまたぐ範囲、1 区画に収まる範囲、全周、キューブの前の面の中央。"
     expected: "[8, 15]、[10]、全 32 区画、[2, 3, 4, 5] と完全一致。"
@@ -70,7 +70,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-thumb.ts"
     design_ref: "detailed-design.md §4.74.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-thumb.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-thumb.test.ts
     implemented: true
     input: "継ぎ目をまたぐ範囲で区画ごとに色を変えた read。読めない read と、渡された画素の集合。"
     expected: "左半分は列 7、右半分は列 0 の色。読めない区画は黒で不透明。画素の集合は式と完全一致。"
@@ -82,7 +82,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-thumb.ts"
     design_ref: "detailed-design.md §2.33"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-thumb.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-thumb.test.ts
     implemented: true
     input: "名前・処理・対象・形・高さを変えたマスク。合う・鍵違い・id 無しの項目。"
     expected: "名前と処理では変わらず、ほかでは変わる。合う 1 件だけ返す。"
@@ -94,7 +94,7 @@ cases:
     priority: normal
     target: "reader/thumbs-cache.ts"
     design_ref: "detailed-design.md §2.33"
-    spec_file: bundle-editor/packages/app/test/reader/thumbs-cache.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/thumbs-cache.test.ts
     implemented: true
     input: "2 件と 0 件の往復、2 つのパス。"
     expected: "印 BETHUMB、同じ値。/d/s.thumbs.bin と /d/s.json.thumbs.bin。"
@@ -106,7 +106,7 @@ cases:
     priority: normal
     target: "reader/thumbs-cache.ts"
     design_ref: "detailed-design.md §2.33"
-    spec_file: bundle-editor/packages/app/test/reader/thumbs-cache.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/thumbs-cache.test.ts
     implemented: true
     input: "空、短い、印違い、本体の改変、切り詰め、余り、版違い、識別 3 つ、entries が null、壊れた JSON。"
     expected: "すべて null。"
@@ -118,7 +118,7 @@ cases:
     priority: normal
     target: "reader/thumbs-cache.ts"
     design_ref: "detailed-design.md §2.33"
-    spec_file: bundle-editor/packages/app/test/reader/thumbs-cache.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/thumbs-cache.test.ts
     implemented: true
     input: "実ファイルで無い・書く・読む・識別違い・壊れた内容・書けない場所。"
     expected: "空、1 ファイルだけ、同じ値、空、空(ファイルは変えない)、投げて一時ファイルなし。"
@@ -130,7 +130,7 @@ cases:
     priority: normal
     target: "renderer/services/mask-thumb.service.ts"
     design_ref: "detailed-design.md §4.74.2"
-    spec_file: bundle-editor/packages/app/test/renderer/services/mask-thumb.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/mask-thumb.service.test.ts
     implemented: true
     input: "フェイクの時計で 400 ms の前に 2 回 sync し、時間を進める。"
     expected: "最後の sync の 400 ms 後に 1 件、100 ms 後にもう 1 件。その後は作らない。"
@@ -142,7 +142,7 @@ cases:
     priority: normal
     target: "renderer/services/mask-thumb.service.ts"
     design_ref: "detailed-design.md §4.74.2"
-    spec_file: bundle-editor/packages/app/test/renderer/services/mask-thumb.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/mask-thumb.service.test.ts
     implemented: true
     input: "対象がある・無いマスク。読み取りの失敗の後に同じ形・別の形。"
     expected: "panoLevel(段 1・優先度 map)。無ければ要求なし。同じ形は読み直さず、別の形は作る。"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "renderer/services/mask-thumb.service.ts"
     design_ref: "detailed-design.md §4.74.2"
-    spec_file: bundle-editor/packages/app/test/renderer/services/mask-thumb.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/mask-thumb.service.test.ts
     implemented: true
     input: "パノラマ表示で待つ。点群表示で 1 回目は null を返す。"
     expected: "パノラマ表示では呼ばない。null の 1 秒後に呼び直して画像ができる。"
@@ -166,7 +166,7 @@ cases:
     priority: normal
     target: "renderer/services/mask-thumb.service.ts"
     design_ref: "detailed-design.md §4.74.2"
-    spec_file: bundle-editor/packages/app/test/renderer/services/mask-thumb.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/mask-thumb.service.test.ts
     implemented: true
     input: "名前と処理だけ変える、形を変える、マスクを消す、符号化の途中で形を変える。"
     expected: "作り直さない、すぐ外して作り直す、外す、捨てる。"
@@ -178,7 +178,7 @@ cases:
     priority: normal
     target: "renderer/services/mask-thumb.service.ts"
     design_ref: "detailed-design.md §4.74.2"
-    spec_file: bundle-editor/packages/app/test/renderer/services/mask-thumb.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/mask-thumb.service.test.ts
     implemented: true
     input: "読み途中の sync、合う・鍵違い・無い id の結果、読み取りの失敗。"
     expected: "読み途中は作らない。合う 1 件を使い、もう 1 件を作る。失敗しても投げずに作る。"
@@ -190,7 +190,7 @@ cases:
     priority: normal
     target: "renderer/services/mask-thumb.service.ts"
     design_ref: "detailed-design.md §4.74.2"
-    spec_file: bundle-editor/packages/app/test/renderer/services/mask-thumb.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/mask-thumb.service.test.ts
     implemented: true
     input: "作った後の save、形を変えた後の entries、失敗する save。"
     expected: "thumbsSave の引数が完全一致、空、resolve。"
@@ -202,7 +202,7 @@ cases:
     priority: normal
     target: "renderer/services/mask-thumb.service.ts"
     design_ref: "detailed-design.md §4.74.2"
-    spec_file: bundle-editor/packages/app/test/renderer/services/mask-thumb.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/mask-thumb.service.test.ts
     implemented: true
     input: "符号化の途中で clear する。"
     expected: "画像は 0 件のまま。"
@@ -214,7 +214,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-ops.ts・renderer/services/edit-store.service.ts"
     design_ref: "detailed-design.md §4.74.4"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask2d-name.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask2d-name.test.ts
     implemented: true
     input: "無し、名前なし 2 件、番号の名前、別の名前、形の違う名前。EditStore.addMask2d。"
     expected: "1、3、8、1、1。値に名前を持ち、既存のマスクは変わらない。"
@@ -226,7 +226,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-list.ts"
     design_ref: "detailed-design.md §4.74.4"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask2d-name.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask2d-name.test.ts
     implemented: true
     input: "名前の無いマスクと有るマスク。"
     expected: "番号の文言と名前。"
@@ -238,7 +238,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-ops.ts・renderer/services/edit-store.service.ts"
     design_ref: "detailed-design.md §4.74.4"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask2d-name.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask2d-name.test.ts
     implemented: true
     input: "無い id、空白、空、新しい名前、同じ名前、取り消し。"
     expected: "同じ参照、偽、偽、真で印が立つ、偽、名前が無い形へ戻り印が消える。"
@@ -250,7 +250,7 @@ cases:
     priority: normal
     target: "renderer/app/mask-attributes.ts"
     design_ref: "detailed-design.md §4.74.4"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask2d-name.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask2d-name.test.ts
     implemented: true
     input: "原文の入力の数と受け手。表示名のまま・空白・新しい名前の確定。"
     expected: "2 か所。書かない、入力が元へ戻る、値と表示名が変わる。"
@@ -262,7 +262,7 @@ cases:
     priority: normal
     target: "core project/schema.ts・mask/normalize.ts・mask/report.ts"
     design_ref: "detailed-design.md §4.74.4"
-    spec_file: bundle-editor/packages/core/test/mask2d-name.test.ts
+    spec_file: packages/core/test/mask2d-name.test.ts
     implemented: true
     input: "name なし・文字列・数の検査。名前の有無の 2 件のレポート。"
     expected: "読める、残る、拒む。キーの並びは id・name・panorama・panoramas で、無ければ name なし。"
@@ -274,7 +274,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts"
     design_ref: "detailed-design.md §4.74.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/thumb-view-frame.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/thumb-view-frame.test.ts
     implemented: true
     input: "yaw 90、距離 10 と 0.1、画角 60°。"
     expected: "方向は [0, √½, −√½]。近い面は距離 − 1.2 × 半径で、下限は 0.1。"
@@ -286,7 +286,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-thumb.ts"
     design_ref: "detailed-design.md §4.74.5"
-    spec_file: bundle-editor/packages/app/test/renderer/view/thumb-view-frame.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/thumb-view-frame.test.ts
     implemented: true
     input: "向き・上下・枠の大きさ・地点の姿勢を変える。"
     expected: "平面の折れ線の写しと一致。向きの差だけ動き、姿勢が当たる。"
@@ -298,7 +298,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-thumb.ts"
     design_ref: "detailed-design.md §4.74.5"
-    spec_file: bundle-editor/packages/app/test/renderer/view/thumb-view-frame.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/thumb-view-frame.test.ts
     implemented: true
     input: "yaw 0 と yaw 180。"
     expected: "1 本と、360° ずれた 2 本。"
@@ -310,7 +310,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-thumb.ts"
     design_ref: "detailed-design.md §4.74.5"
-    spec_file: bundle-editor/packages/app/test/renderer/view/thumb-view-frame.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/thumb-view-frame.test.ts
     implemented: true
     input: "pitch 80 と −80。"
     expected: "両端が枠の上端(下端)で、横幅は枠の全幅。"
@@ -322,7 +322,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-thumb.ts"
     design_ref: "detailed-design.md §4.74.5"
-    spec_file: bundle-editor/packages/app/test/renderer/view/thumb-view-frame.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/thumb-view-frame.test.ts
     implemented: true
     input: "表示・見せ方・地点の全組み合わせ。偽の 2D の面への描画。"
     expected: "真は 1 組だけ。縁取り → 線の順で命令の列が完全一致。"
@@ -334,7 +334,7 @@ cases:
     priority: normal
     target: "renderer/app/pano-thumb.ts・renderer/view/view-controller.ts"
     design_ref: "detailed-design.md §4.74.5"
-    spec_file: bundle-editor/packages/app/test/renderer/view/thumb-view-frame.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/thumb-view-frame.test.ts
     implemented: true
     input: "原文の #drawFrame と #lookAt。"
     expected: "signal を読み、タイルと描画面に触らない。pitch と aspect を出す。"
@@ -346,7 +346,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts"
     design_ref: "detailed-design.md §4.74.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/thumb-view-frame.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/thumb-view-frame.test.ts
     implemented: true
     input: "偽の renderer。描く途中の失敗。"
     expected: "行が反転し不透明。描画先は元へ戻る。"
@@ -358,7 +358,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts"
     design_ref: "detailed-design.md §4.74.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-overlap.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-overlap.test.ts
     implemented: true
     input: "パノラマ表示で呼ぶ。"
     expected: "null。"
@@ -370,7 +370,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-view.ts"
     design_ref: "detailed-design.md §4.74.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "隠れて強調の付いたノード、消したデータセット、draw の失敗。settled の遷移。"
     expected: "draw の間だけ見え、元の色で印なし。消したものは見せない。失敗でも戻る。"

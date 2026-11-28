@@ -10,7 +10,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-481, AC-482, AC-483"
     design_ref: "functional-design.md §17.9.2, §17.9.8, §17.4.1"
     precondition: "接続先: 偽。手順 R(Room 棟)。"
@@ -33,7 +33,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-481, AC-483, AC-487, AC-490, AC-491, AC-492, AC-493, AC-494, AC-495, AC-497, AC-507, AC-516"
     design_ref: "functional-design.md §17.2, §17.4.1, §17.5.4, §17.5.5, §17.6.2, §17.9.2, §17.10.1, §17.11"
     precondition: "接続先: 偽。手順 R(Room 棟)。部屋の点の間隔は定義の 5 mm(§2.11 の dump の既定)とし、粗くしない。"
@@ -58,7 +58,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-482"
     design_ref: "functional-design.md §17.4.1, §17.4.3"
     precondition: "接続先: 偽。手順 R(Room 棟)。手順 C(§2.8)の後、face:x+ を 4 割の所まで D。クロップの口 C の box を B1 と控える。"
@@ -78,7 +78,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-500"
     design_ref: "functional-design.md §17.9.3, §17.9.5"
     precondition: "接続先: 偽。手順 R(Room 棟)の後、落ち着いた画を撮る(S0)。手順 F。"
@@ -100,7 +100,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-495, AC-497, AC-502"
     design_ref: "functional-design.md §17.9.3, §17.5.9"
     precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。"
@@ -122,7 +122,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-497, AC-502"
     design_ref: "functional-design.md §17.9.4, §17.9.6"
     precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。落ち着くのを待つ。"
@@ -144,7 +144,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-498, AC-508"
     design_ref: "functional-design.md §17.6.3, §17.9.3, §17.9.4, §17.10.2"
     precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。記録の members の id の集合を I0 と控える。"
@@ -165,7 +165,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-499, AC-503, AC-508"
     design_ref: "functional-design.md §17.6.2, §17.6.3, §17.9.4, §17.10.2"
     precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。南の壁の行を押す。落ち着くのを待つ。記録のその壁を W0 と控える。"
@@ -189,7 +189,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-501"
     design_ref: "functional-design.md §17.9.5"
     precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。北の壁の行を押し、落ち着くのを待つ。"
@@ -209,7 +209,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-506, AC-508"
     design_ref: "functional-design.md §17.10.1, §17.10.2"
     precondition: "接続先: 偽。§2.3 のサイトに Room 棟を足した偽 IVION。手順 R(Room 棟)。手順 F。南の壁を承認、北の壁の厚みを 200 に直す、丸柱を却下する。記録を R0 と控える。"
@@ -230,7 +230,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-481, AC-508, AC-510, AC-511, AC-512, AC-513, AC-514"
     design_ref: "functional-design.md §17.7.1, §17.7.2, §17.9.7, §17.11.1"
     precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。保存のダイアログを差し替える(§2.11)。"
@@ -255,7 +255,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-515"
     design_ref: "functional-design.md §17.7.3, §17.9.7"
     precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。保存のダイアログを差し替える(§2.11)。手順 V の後、東の壁を候補へ戻す。"
@@ -275,7 +275,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-495, AC-496"
     design_ref: "functional-design.md §17.13, §17.5.4"
     precondition: "接続先: 偽。手順 R(Room 棟)。"
@@ -294,7 +294,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-508, AC-509"
     design_ref: "functional-design.md §17.9.2, §17.10.3"
     precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。南の壁を承認、北の壁の厚みを 200 に直す、丸柱を却下する。記録を R0 と控える。"
@@ -314,7 +314,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-527"
     design_ref: "functional-design.md §17.10.4, §17.9.3"
     precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。記録の部材の数を N と控える。"
@@ -332,7 +332,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim.spec.ts
+    spec_file: packages/app/e2e/ft-bim.spec.ts
     req_ref: "AC-480, AC-535"
     design_ref: "functional-design.md §17.9.8, §17.3"
     precondition: "接続先: 偽。手順 R(Room 棟)。手順 F。閉じて、同じ user-data で推論の部品なしで手順 L。F1 を押して Room 棟を開き、落ち着くのを待つ。"

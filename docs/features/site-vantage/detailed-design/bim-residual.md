@@ -46,7 +46,7 @@
 | `view/bim/bim-split-view.ts` | 分ける平面の矩形とギズモの代理の配線(§20.5.5) |
 | `app/bim/bim-objectify-section.ts`・`bim-object-detail.ts`・`bim-split-bar.ts` | 「オブジェクト化」の区画・オブジェクトの詳細・分ける平面の操作の帯。辞書の名前空間は `bim` |
 
-#### 20.1.4. 推論の部品 `site-vantage/inference/`
+#### 20.1.4. 推論の部品 `packages/app/inference/`
 
 `src/sv_inference/bim/` にオブジェクト化のモジュールを、`tests/` に箱を足した合成の部屋と数え方を置く。モジュールの責務は §20.7.1。
 

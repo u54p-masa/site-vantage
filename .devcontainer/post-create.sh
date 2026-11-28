@@ -4,7 +4,7 @@
 set -euo pipefail
 
 # 名前付きボリュームは root の所有で作られるので、dev の所有に直す。
-for d in /workspace/site-vantage/node_modules /workspace/bundle-editor/node_modules \
+for d in /workspace/packages/app/node_modules /workspace/node_modules \
          /home/dev/.claude /home/dev/.cache/ms-playwright; do
     if [ -d "$d" ] && [ "$(stat -c %u "$d")" != "$(id -u)" ]; then
         sudo chown "$(id -u):$(id -g)" "$d"

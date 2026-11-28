@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(道具の行と右下の欄が重ならない置き方: 置き方の純関数・EditToolbar の配線と折り返し・Viewport の右下の欄の折り返し UT-1220〜UT-1222。帯は UT-1220〜UT-1224。詳細設計 §4.22)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: 部品(EditToolbar・Viewport)は試験で組み立てず、置き方は純関数 toolbarLayout で、折り返しの指定と配線は原文(join(process.cwd(), 'packages/app/src/renderer/app/...'))で照らす。
+# 共通: 部品(EditToolbar・Viewport)は試験で組み立てず、置き方は純関数 toolbarLayout で、折り返しの指定と配線は原文(join(process.cwd(), 'packages/bundle-editor-app/src/renderer/app/...'))で照らす。
 cases:
   - id: UT-1220
     type: blackbox
@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "renderer/app/edit-toolbar.ts の toolbarLayout・availableToolbarWidth"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/app/toolbar-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/toolbar-layout.test.ts
     implemented: true
     input: |-
       (ビューの幅, 欄の幅×高さ, min-content) を a. (980, 600×30, 352) b. (980, 600×30, 100) c. (980, 600×30, 353) d. (980, 861×31, 120) e. (340, 484×107, 1) f. (980, 0×0, 2000) g. (10, 0×0, 50)
@@ -27,7 +27,7 @@ cases:
     priority: low
     target: "renderer/app/edit-toolbar.ts の原文(host・.bar・ResizeObserver・minContentWidth)"
     design_ref: "detailed-design.md §4.22"
-    spec_file: bundle-editor/packages/app/test/renderer/app/toolbar-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/toolbar-layout.test.ts
     implemented: true
     input: |-
       edit-toolbar.ts の原文
@@ -44,7 +44,7 @@ cases:
     priority: low
     target: "renderer/app/viewport.ts の原文(.corner)"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/app/toolbar-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/toolbar-layout.test.ts
     implemented: true
     input: |-
       viewport.ts の原文

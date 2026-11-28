@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/shared/cache-api.ts"
     design_ref: "detailed-design.md §49.2"
-    spec_file: site-vantage/test/shared/cache-download.test.ts
+    spec_file: packages/app/test/shared/cache-download.test.ts
     implemented: true
     input: "正しい形(siteId が 0・7、余分なキー付き)、128 字のインスタンスの ID、null・配列・文字列、インスタンスの ID が無い・空・129 字・| を含む・数値、siteId が null・-1・1.5・'1'・無い"
     expected: "正しい形は { instanceId, siteId } だけを返し、128 字は通る。それ以外は null"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-service.ts"
     design_ref: "detailed-design.md §49.3"
-    spec_file: site-vantage/test/main/cache/cache-download.test.ts
+    spec_file: packages/app/test/main/cache/cache-download.test.ts
     implemented: true
     input: "完了の PIN を 2 つ。偽の仕事は check で a. 1 つ目を diff に b. 2 つ目を done にし、fetch で done にする。それぞれ refresh を呼んで列が空になるまで待つ"
     expected: "a. 仕事の呼ばれ方が check → fetch で、終わりは done。b. check だけで、終わりは done"
@@ -37,7 +37,7 @@ cases:
     priority: normal
     target: "src/main/cache/cache-service.ts"
     design_ref: "detailed-design.md §49.3"
-    spec_file: site-vantage/test/main/cache/cache-download.test.ts
+    spec_file: packages/app/test/main/cache/cache-download.test.ts
     implemented: true
     input: "a. 中断の PIN b. 列に確認がある完了の PIN c. ログインが無いインスタンスの完了の PIN d. オフラインのインスタンスの完了の PIN e. 無い ID"
     expected: "a・b・e は invalidArgument、c は forbidden、d は offline。どれも仕事を呼ばない"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-service.ts"
     design_ref: "detailed-design.md §49.3"
-    spec_file: site-vantage/test/main/cache/cache-download.test.ts
+    spec_file: packages/app/test/main/cache/cache-download.test.ts
     implemented: true
     input: "includePois が偽の完了の PIN で check、中断の PIN で resume、完了の PIN で refresh を呼び、仕事の ctx.pin.includePois を記録する。終えてから閉じ、台帳を読み直す"
     expected: "3 つとも仕事に渡る PIN の includePois が真で、view の行も真。読み直した台帳の 3 行とも includePois が真"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/main/cache/cache-service.ts"
     design_ref: "detailed-design.md §49.3"
-    spec_file: site-vantage/test/main/cache/cache-download.test.ts
+    spec_file: packages/app/test/main/cache/cache-download.test.ts
     implemented: true
     input: "偽の仕事の check が signal の abort まで待ち、abort されたら投げる。refresh の後、確認中のうちに cancel を呼ぶ"
     expected: "仕事は check の 1 回だけで、終わりの状態は done(取り消しの戻り先)"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts"
     design_ref: "detailed-design.md §49.3"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "ログイン済みで sites:list を読み、サイトを開かずに cache:download({ instanceId, siteId: Beta 倉庫 })"
     expected: "UUID の PIN の ID を返し、行の siteName が Beta 倉庫、includePois が真、状態が待機中か進行中"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts"
     design_ref: "detailed-design.md §49.2, §49.3"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "a. siteId が文字列 b. 一覧に無いサイトの ID c. 未ログインのインスタンス d. ログイン済みで接続できない(offline) e. 同じサイトへ 2 回目"
     expected: "a・b・e は invalidArgument、c は forbidden、d は offline。行は 1 つ目の成功の分だけ"
@@ -102,7 +102,7 @@ cases:
     priority: normal
     target: "src/main/ipc.ts"
     design_ref: "detailed-design.md §49.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "PIN の ID を空文字・数値・null・65 字にして口の検証へ渡し、完了の PIN の ID で呼ぶ"
     expected: "形の違うものは invalidArgument。正しい ID は成功し、PIN が確認の列に入る"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/renderer/services/cache.service.ts"
     design_ref: "detailed-design.md §49.4"
-    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    spec_file: packages/app/test/renderer/services/cache-download.test.ts
     implemented: true
     input: "undefined、待機中・見積もり中・取得中(見積もり 200・済み 50)・確認中・完了・差分あり・中断・容量不足の行"
     expected: "null、wait・spin・spin(percent 25)・spin・done・changed・warn・danger。percent は取得中だけ数で他は null"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/renderer/services/cache.service.ts"
     design_ref: "detailed-design.md §49.4"
-    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    spec_file: packages/app/test/renderer/services/cache-download.test.ts
     implemented: true
     input: "undefined と 8 つの状態の行"
     expected: "undefined は [download]、待機中・見積もり中・取得中・確認中は [cancel]、完了・差分ありは [refresh, unpin]、中断・容量不足は [resume, unpin]"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/renderer/services/cache.service.ts"
     design_ref: "detailed-design.md §49.4"
-    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    spec_file: packages/app/test/renderer/services/cache-download.test.ts
     implemented: true
     input: "a. 完了と中断だけ b. 取得中 1・待機中 2・完了 1 c. 待機中 1 だけ d. 確認中 1 e. 空"
     expected: "a. null b. { current: 取得中の行, queued: 2 } c. { current: null, queued: 1 } d. { current: 確認中の行, queued: 0 } e. null"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "src/renderer/services/cache.service.ts"
     design_ref: "detailed-design.md §49.4"
-    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    spec_file: packages/app/test/renderer/services/cache-download.test.ts
     implemented: true
     input: "download・refresh・resume それぞれで、オンライン・オフライン、上限 { 10, 1 }・{ 0, 1 }・{ 10, 0 }"
     expected: "オフラインはどれも偽。オンラインで download は上限が両方 0 でないときだけ真、refresh・resume は上限によらず真"
@@ -167,7 +167,7 @@ cases:
     priority: normal
     target: "src/renderer/services/cache.service.ts"
     design_ref: "detailed-design.md §49.4"
-    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    spec_file: packages/app/test/renderer/services/cache-download.test.ts
     implemented: true
     input: "偽の橋で cache:get を返して load し、download('i1', 7)・refresh('p1')・pinOf('i1', 7)・pinOf('i1', 8) を呼ぶ"
     expected: "cacheDownload が { instanceId: 'i1', siteId: 7 }、cacheRefresh が 'p1' で呼ばれ Result をそのまま返す。pinOf は 7 の行、8 は null"
@@ -180,7 +180,7 @@ cases:
     priority: normal
     target: "src/renderer/app/site-list.ts"
     design_ref: "detailed-design.md §49.5"
-    spec_file: site-vantage/test/renderer/app/site-list-download.test.ts
+    spec_file: packages/app/test/renderer/app/site-list-download.test.ts
     implemented: true
     input: "site-list.ts と cache-panel.ts の原文"
     expected: "site-list.ts に site-download・site-download-status・site-download-queued・site-download-error と 5 つの操作の testid の組み立て、site-cache-delete、prefers-reduced-motion がある。cache-panel.ts に cache-include-pois が無い"
@@ -193,7 +193,7 @@ cases:
     priority: normal
     target: "src/renderer/i18n/ja.json"
     design_ref: "detailed-design.md §49.6"
-    spec_file: site-vantage/test/renderer/app/site-list-download.test.ts
+    spec_file: packages/app/test/renderer/app/site-list-download.test.ts
     implemented: true
     input: "ja.json・en.json"
     expected: "cache.download の menu・cancel・refresh・resume・unpin・failed・state の 7 つ・status の 4 つが両方にある。ja の cache.pinTitle・cache.state.fetching・cache.action.unpin に「ダウンロード」、en に Download が入る。cache.includePois が無い"
@@ -206,7 +206,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts"
     design_ref: "detailed-design.md §49.3"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "アイコンの経路が a. HEAD 403・GET 200(Content-Length あり) b. HEAD 405・GET 200(Content-Length 無し) c. HEAD 200(Content-Length 無し)・GET 200 d. HEAD 200(Content-Length あり) e. HEAD 403・GET 403 f. HEAD 403・GET 404 g. HEAD 404。a〜c は 2 つ目のアイコンも probeIcon する"
     expected: "a〜d は { size: 37, etag: '\"i\"' }。GET は a〜c で 1 回、d で 0 回。a〜c の 2 つ目は HEAD を出さない。要求はどれも認証の見出しを持つ。e は forbidden、f は notFound、g は GET を出さずに notFound"
@@ -219,7 +219,7 @@ cases:
     priority: high
     target: "src/main/cache/pin-job.ts"
     design_ref: "detailed-design.md §49.3"
-    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    spec_file: packages/app/test/main/cache/pin-job.test.ts
     implemented: true
     input: "POI を含める PIN。a. 種別のアイコン 4 つのうち probeIcon が forbidden・notFound・invalid を投げる 3 つと、取れる 1 つ b. probeIcon が network c. probeIcon が server d. 飛ばしの無いサイトで、前の skipped が 9"
     expected: "a. 完了で reason は null、skipped が 3(戻りと PIN の行)、控えのアイコンと読んだアイコンは取れる 1 つだけ。b・c. 中断で skipped は 0 のまま。d. 完了で skipped が 0"
@@ -232,7 +232,7 @@ cases:
     priority: normal
     target: "src/main/cache/pin-ledger.ts"
     design_ref: "detailed-design.md §49.3"
-    spec_file: site-vantage/test/main/cache/pin-ledger.test.ts
+    spec_file: packages/app/test/main/cache/pin-ledger.test.ts
     implemented: true
     input: "a. skipped 3 の行を serializeLedger → parseLedger b. skipped の無い行 c. -1 d. '3' を readPin e. newPin"
     expected: "a は 3、b〜e は 0(行は捨てない)"
@@ -245,7 +245,7 @@ cases:
     priority: normal
     target: "src/renderer/app/cache-panel.ts"
     design_ref: "detailed-design.md §49.6"
-    spec_file: site-vantage/test/renderer/app/cache-panel.test.ts
+    spec_file: packages/app/test/renderer/app/cache-panel.test.ts
     implemented: true
     input: "完了の行で skipped が 34 と 0 の pinStatusText(キーと引数を出す偽の翻訳)、飛ばした件 1 件と 0 件の pinStatusTitle、cache-panel.ts の原文、ja.json・en.json の cache.state.skipped と cache.action.log"
     expected: "34 は cache.state.done の後に cache.state.skipped(count 34)を添え、0 は添えない。ツールチップは 1 件なら cache.skip.item(種類・参照・理由)、0 件なら null で、原文は状態の [attr.title] と case 'log' を持つ。ja は「({count} 件取得できず)」、en は「 ({count} not available)」、cache.action.log は ja「取得できなかった記録を開く」/ en「Open the log of unavailable items」"
@@ -258,7 +258,7 @@ cases:
     priority: normal
     target: "src/renderer/app/site-list.ts の badgeOf・sizeTitle、src/renderer/i18n/ja.json・en.json"
     design_ref: "detailed-design.md §49.5、detailed-design.md §49.6"
-    spec_file: site-vantage/test/renderer/app/site-list-download.test.ts
+    spec_file: packages/app/test/renderer/app/site-list-download.test.ts
     implemented: true
     input: "site-list.ts の原文、ja.json・en.json の cache.download.sizeTitle・cacheTitle"
     expected: "site-cache-size に [title]=\"sizeTitle(s.id)\"、sizeTitle が cache.download.cacheTitle に siteCacheValue と usageOf の値を渡す。badgeOf の title は done・diff のとき cache.download.sizeTitle と pinStatusText を改行でつなぐ。ja は「ダウンロード {size}」「キャッシュ全体 {value}」、en は「Download {size}」「Whole cache {value}」"
@@ -271,7 +271,7 @@ cases:
     priority: high
     target: "src/main/cache/pin-job.ts の collect・runPinJob、src/shared/cache-api.ts の skipRefText、src/main/cache/pin-ledger.ts"
     design_ref: "detailed-design.md §49.9"
-    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    spec_file: packages/app/test/main/cache/pin-job.test.ts
     implemented: true
     input: "a. POI を含める PIN で種類のアイコンが data:・別のオリジン(x_authorization 付き)・読めない形・404(クエリ付き)・403・取れる 1 つ、一覧に無いデータセットの .nvr 1 枚 b. 別のオリジンのアイコン 60 個、その行を serializeLedger → parseLedger、形の違う項目・項目の無い行 c. skipRefText にクエリ・フラグメント・利用者情報付きの URL・300 字"
     expected: "a. 完了で skipped が 5、skippedItems が pano 9.nvr outside・icon の外(オリジンとパス)・unsafe・notFound(クエリなし)・forbidden で、秘密の値を含まない。data: と取れるアイコンは数えず、読むのは取れる 1 つだけ b. skipped 60・残すのは 50 件で読み直せ、形の違う項目は捨て、無い行は空 c. クエリとフラグメントを除き、絶対 URL はオリジンとパス、256 字に切る"
@@ -284,7 +284,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の iconTarget、src/main/address-policy.ts の isIvionCdnUrl、src/main/poi-source.ts の resolveIconUrl、src/main/network-guard.ts の OriginAllowlist"
     design_ref: "detailed-design.md §49.9"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "インスタンス https://x.example/iv で、相対パス・先頭の /・クエリと x_authorization とフラグメント・インスタンスの下の絶対 URL・CDN の URL・前に空白のある data:・別のオリジン・同じオリジンでインスタンスの URL の外・// で始まる別のホスト・CDN の http・CDN に似たホスト・%20 を含むパス・インスタンスの URL そのもの。resolveIconUrl と isIvionCdnUrl(利用者情報・別のポート)、OriginAllowlist の isAllowed・origins・handleHeaders"
     expected: "instance(パスにクエリを保ち x_authorization を外す)・cdn・data・outside(別のオリジン・外のパス・//・http・似たホスト)・unsafe(%20・URL そのもの)。resolveIconUrl は CDN を通し他のオリジンは null、isIvionCdnUrl は利用者情報と別のポートを拒む。OriginAllowlist は CDN を通し origins に載せず、CDN への要求から X-Authorization を外す"
@@ -297,7 +297,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の probeIcon・readIcon・#fetchIcon"
     design_ref: "detailed-design.md §49.9"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "a. CDN の URL の probeIcon と readIcon b. data: c. 別のオリジン d. %20 を含むパスの probeIcon と readIcon e. CDN の応答の最終の URL が別のオリジン f. POI の icon が CDN の URL の pois:list の後の readPoiIcon"
     expected: "a. HEAD と GET が CDN の URL へ出て X-Authorization が無く、大きさ・ETag・本文が返る b〜d. probeIcon は data・outside・unsafe、readIcon は invalidArgument で、要求を出さない e. invalid(icon) f. PNG を返し、CDN への要求は 1 本で X-Authorization が無い"
@@ -310,7 +310,7 @@ cases:
     priority: high
     target: "src/main/cache/skip-log.ts の buildSkipLog・maskSecrets・errorText"
     design_ref: "detailed-design.md §49.10"
-    spec_file: site-vantage/test/main/cache/skip-log.test.ts
+    spec_file: packages/app/test/main/cache/skip-log.test.ts
     implemented: true
     input: "a. 外のアイコン(x_authorization 付き)と 404 のアイコン(token 付き、見出しの Location に利用者情報と mandate)の 2 件 b. 中断の理由と Bearer を含む例外、1005 件 c. data:・相対の参照のクエリ・AWS の署名・JWT の形・cookie・3000 字の maskSecrets、IvionError と TypeError の errorText"
     expected: "a. version・開始と終了の ISO・instance はオリジン・siteId・siteName・state・skipped と、件ごとの kind・from・ref・url・reason・status・error・headers。秘密の値と利用者情報を含まない b. failure の Bearer を伏せ、entries は 1000 件で omitted が 5 c. data: は型と長さ、名前の合うクエリの値は ***、JWT は ***、cookie の値は ***、1025 字以下。errorText は notFound 404・invalid icon・TypeError: <伏せたメッセージ>"
@@ -323,7 +323,7 @@ cases:
     priority: high
     target: "src/main/cache/skip-log.ts の skipLogPath・logSegment・writeSkipLog・pruneSkipLogs"
     design_ref: "detailed-design.md §49.10"
-    spec_file: site-vantage/test/main/cache/skip-log.test.ts
+    spec_file: packages/app/test/main/cache/skip-log.test.ts
     implemented: true
     input: "a. 一時フォルダに 1 分ずつずらした 23 回を writeSkipLog、別のサイトのフォルダと .txt を置いて pruneSkipLogs(1)、logSegment に ../x と a|b b. ファイルの下を root にして writeSkipLog"
     expected: "a. パスは <root>/<インスタンス>/<サイト>/<ISO の : を ->.json。残るのは新しい 20 個で最も古いのは 4 回目、最後のファイルが読める。pruneSkipLogs(1) は 19 個を消し、.txt と別のサイトは残る。logSegment は 16 桁の 16 進 b. null"
@@ -336,7 +336,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の cache:open-log・Backend.cacheOpenLog、src/main/cache/cache-service.ts の skipLogPath"
     design_ref: "detailed-design.md §49.10"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "受け口に ''・1・null・65 字・パスの形の値。Backend で openPath の戻りが '' と 'no app' のそれぞれで、ログの無い PIN・無い PIN・パスを置いたがファイルの無い PIN・ファイルのある PIN の cacheOpenLog と cacheGet"
     expected: "受け口は invalidArgument でハンドラを呼ばない。ログ・PIN・ファイルが無ければ notFound。ファイルがあれば openPath を呼び、'no app' なら続けて showItemInFolder も呼ぶ。cacheGet の hasSkipLog はパスを置いた PIN だけ真"
@@ -349,7 +349,7 @@ cases:
     priority: high
     target: "src/main/cache/pin-job.ts の runPinJob・collect"
     design_ref: "detailed-design.md §49.10"
-    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    spec_file: packages/app/test/main/cache/pin-job.test.ts
     implemented: true
     input: "偽の PinSource(iconTrace と instanceUrl を持つ)と writeLog。a. 種類と POI の両方が指す 404 のアイコン(状態と見出しの跡あり)と種類の外のアイコン b. 外のアイコンと network を投げるアイコン c. b の後に飛ばしの無い取得 d. 前のログを置いた PIN の差分の確認(外のアイコン 1 件)"
     expected: "a. 完了で writeLog が 1 回、instanceUrl・siteId・state done・skipped 2・終了が開始以後、件は from・url・status・headers・error を持ち、skipLog が戻りのパス b. 中断で state stopped・skipped 1・failure が network、件は外のアイコンだけ、skipLog が戻りのパス c. 書かず skipLog が null d. 確認でも書き、state checked・skipped 1、skipLog が戻りのパス、PIN の skipped が 1 で skippedItems が外のアイコン 1 件"
@@ -362,7 +362,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の iconTrace・instanceUrl"
     design_ref: "detailed-design.md §49.10"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "インスタンス https://x.example/iv。a. 404(Content-Type・Content-Length・Location あり)を返すアイコンの probeIcon の後 b. 別のオリジン c. data:・%20 を含むパス"
     expected: "a. url はインスタンスの下の URL、status 404、headers は 3 つの値 b. url は解いた URL だけ c. url が null。instanceUrl はインスタンスの URL"
@@ -375,7 +375,7 @@ cases:
     priority: normal
     target: "src/renderer/services/cache.service.ts の downloadActions・openLog、src/renderer/app/site-list.ts、src/renderer/i18n/ja.json・en.json"
     design_ref: "detailed-design.md §49.10"
-    spec_file: site-vantage/test/renderer/services/cache-download.test.ts
+    spec_file: packages/app/test/renderer/services/cache-download.test.ts
     implemented: true
     input: "a. 8 つの状態で hasSkipLog が真の downloadActions、完了で偽 b. site-list.ts の原文、ja・en の cache.download.log。サービスの openLog('p1')"
     expected: "a. 完了・差分あり・中断・容量不足の列の末尾に log、取得中などは cancel だけ、偽なら足さない b. site-list.ts に case 'log' と openLog(pin.id) があり、両方の辞書に文字列がある。openLog は cacheOpenLog('p1') を呼ぶ"

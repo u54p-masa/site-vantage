@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/shared/poi-api.ts"
     design_ref: "detailed-design.md §26.2"
-    spec_file: site-vantage/test/shared/poi-api.test.ts
+    spec_file: packages/app/test/shared/poi-api.test.ts
     implemented: true
     input: "正しい 1 件・0 件・201 件・位置が数 2 つ・NaN を含む・typeId が小数・言語の鍵が空・属性の値が数・説明が 64 KiB を超える"
     expected: "正しい 1 件だけが同じ値で返り、他は null"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/shared/poi-api.ts"
     design_ref: "detailed-design.md §26.2"
-    spec_file: site-vantage/test/shared/poi-api.test.ts
+    spec_file: packages/app/test/shared/poi-api.test.ts
     implemented: true
     input: "位置だけ・groupRead だけ・項目なし・ID が重なる・groupRead が負"
     expected: "位置だけ・groupRead だけの行は受け、他は null"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/shared/poi-api.ts"
     design_ref: "detailed-design.md §26.2"
-    spec_file: site-vantage/test/shared/poi-api.test.ts
+    spec_file: packages/app/test/shared/poi-api.test.ts
     implemented: true
     input: "ID の列(空・重なり・501 件・正しい 3 件)、保存(名前に / を含む・拡張子 txt・bytes が配列・正しいもの)"
     expected: "正しい ID の列と正しい保存の引数だけを受ける"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/shared/poi-api.ts"
     design_ref: "detailed-design.md §26.2"
-    spec_file: site-vantage/test/shared/poi-api.test.ts
+    spec_file: packages/app/test/shared/poi-api.test.ts
     implemented: true
     input: "z = -3776・-3775.9・-4000・0"
     expected: "-3776 と -4000 が真、他は偽"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/main/poi-source.ts"
     design_ref: "detailed-design.md §26.1"
-    spec_file: site-vantage/test/main/poi-write.test.ts
+    spec_file: packages/app/test/main/poi-write.test.ts
     implemented: true
     input: "kke の形の行(security・site_model_entity_id・scs_orientation・attributes に数の値を含む)と、それらが無い行"
     expected: "値が読め、無い項目は空の属性・null・既定の姿勢・null・偽"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/main/poi-source.ts"
     design_ref: "detailed-design.md §26.8"
-    spec_file: site-vantage/test/main/poi-write.test.ts
+    spec_file: packages/app/test/main/poi-write.test.ts
     implemented: true
     input: "kke の形の行に位置・種別・グループの変更を重ねる、security の無い行に groupRead を重ねる"
     expected: "変えた項目だけが変わり、point_of_view・custom_data などは同じ値。security の無い行には security を作らない"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/main/poi-source.ts"
     design_ref: "detailed-design.md §26.8"
-    spec_file: site-vantage/test/main/poi-write.test.ts
+    spec_file: packages/app/test/main/poi-write.test.ts
     implemented: true
     input: "PoiCreate 1 件"
     expected: "id が null、scs_location・scs_orientation・poi_type_id・titles・descriptions・attributes が渡した値、importance 0.5、visibility_check 真"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/main/poi-source.ts"
     design_ref: "detailed-design.md §26.8"
-    spec_file: site-vantage/test/main/poi-write.test.ts
+    spec_file: packages/app/test/main/poi-write.test.ts
     implemented: true
     input: "kke の形の groups(child_groups の入れ子、他のサイトのグループを含む)と user(site_permissions)"
     expected: "開いているサイトのグループだけが入れ子のまま返る。権限があれば真、無い・他のサイトだけなら偽"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts"
     design_ref: "detailed-design.md §26.8"
-    spec_file: site-vantage/test/main/poi-write.test.ts
+    spec_file: packages/app/test/main/poi-write.test.ts
     implemented: true
     input: "listPois の後に 120 件の更新、控えに無い ID を含む更新"
     expected: "PUT が 50・50・20 件の 3 回で、本文は控えの行に変更を重ねたもの。件数は応答の長さの和。控えに無い ID は invalidArgument で要求が 0 回"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts"
     design_ref: "detailed-design.md §26.8"
-    spec_file: site-vantage/test/main/poi-write.test.ts
+    spec_file: packages/app/test/main/poi-write.test.ts
     implemented: true
     input: "作成 2 件、削除 3 件(200・404・500)"
     expected: "POST の本文が newPoiRow の 2 件で件数 2。削除は 2 件が deleted、500 の 1 件が server の種別で failed"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts"
     design_ref: "detailed-design.md §26.8"
-    spec_file: site-vantage/test/main/poi-write.test.ts
+    spec_file: packages/app/test/main/poi-write.test.ts
     implemented: true
     input: "PIN から開いたセッションで createPois・updatePois・deletePois・listPoiGroups"
     expected: "すべて offline で、要求は 0 回"
@@ -154,7 +154,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts"
     design_ref: "detailed-design.md §26.2"
-    spec_file: site-vantage/test/main/poi-write.test.ts
+    spec_file: packages/app/test/main/poi-write.test.ts
     implemented: true
     input: "取り回し番号が文字列・作成の 0 件・更新の項目なし・削除の重なり"
     expected: "すべて invalidArgument で、Backend を呼ばない。正しい引数は Backend へ渡る"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "src/main/poi-file.ts"
     design_ref: "detailed-design.md §26.2"
-    spec_file: site-vantage/test/main/poi-file.test.ts
+    spec_file: packages/app/test/main/poi-file.test.ts
     implemented: true
     input: "open: キャンセル・32 MiB を超えるファイル・正しいファイル。save: キャンセル・拡張子の無い名前を選ぶ・正しい名前"
     expected: "open はキャンセルで null、大きすぎれば invalid、正しければ名前とバイト列。save はキャンセルで null、拡張子を足して書き、保存した名前を返す"
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "RvcPoiModel が mmviewProject・mmviewPcHideVolume・mmviewExplorerNode・mmview・mmviewMeasurement、mmviewRouteManaged が True・False、属性なし"
     expected: "前の 3 つと True が真、他は偽"
@@ -193,7 +193,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "グループ・種別・タイトルの違う 5 件と種別の無い 1 件・内部の 1 件、エンティティの名前の表"
     expected: "内部の POI が無く、REQ-401 の順。種別の無い行の typeLabel が ㊙>㊙、entityName が表の名前、summary が説明の文"
@@ -206,7 +206,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "同じタイトルを含む 4 行、original から 3 回 nextSort"
     expected: "asc・desc はタイトルの順(同じタイトルは元の順)。巡る順は asc → desc → original"
@@ -219,7 +219,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "登録済み 2 件・未登録 1 件、検索語なし・大文字の種別名・要約の語"
     expected: "切っている間は登録済みだけ、入れると未登録だけ。検索語はタイトル・種別名・グループ名・要約に大文字小文字を問わず当たる"
@@ -232,7 +232,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "選択 3 件のうち 1 件が出ていない"
     expected: "ids が出ている 2 件(行の順)、hidden が 1"
@@ -245,7 +245,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "インスタンスの URL の末尾の / が無い・ある"
     expected: "どちらも {instance}/?site=<id>&poi=<id>"
@@ -258,7 +258,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "属性の違う 2 行(https の属性を含む)、種別の無い行"
     expected: "見出しが REQ-406 の 11 列と属性の列。url と https の属性のセルにリンク。種別の無い行の type_id と type_name が ㊙"
@@ -271,7 +271,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "'0 2  3'・''・'1 x'・'-1'・' 4 '・'1.5'"
     expected: "'0 2  3' は [0, 2, 3]、' 4 ' は 4、他は null"
@@ -284,7 +284,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "スキップ 1 のシート、ID 列に見出しの無い列と空の値の行、属性の一致する POI 2 件"
     expected: "見出しが 2 行目、ID の属性は見出しのある列だけ、空の値の行は null、一致は最初の POI"
@@ -297,7 +297,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "'{{C0}}-{{{C2}}}'・範囲外の列、値に <script> と https の URL を含む行"
     expected: "差し込んだ文字列。表のセルはエスケープされ、https の値はリンク"
@@ -310,7 +310,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "2 つのグループに同じ名前の種別、前後に空白のある値、無い名前"
     expected: "選んだグループの種別の ID。無い名前は null"
@@ -323,7 +323,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "既存と合う行・新しい行・同じ ID の新しい行 2 つ・ID が空の行・種別の無い行"
     expected: "added 2・updated 1・skippedNoId 1・skippedNoType 1。creates は位置未登録の位置と既定の姿勢で後の行の値。updates は位置を持たない"
@@ -336,7 +336,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "スキップ 2、合う行 2・合わない行 1・ID が空の行 1"
     expected: "cells の行番号が skip + 1 + i、written 2・skipped 2"
@@ -349,7 +349,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "kke の形の木(Admin > Editor > Viewer)、公開できる・できない"
     expected: "公開できるときだけ ID 0 が先頭。ラベルは Admin・ -Editor・ - -Viewer の形"
@@ -362,7 +362,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-table.ts"
     design_ref: "detailed-design.md §26.3"
-    spec_file: site-vantage/test/renderer/services/poi-table.test.ts
+    spec_file: packages/app/test/renderer/services/poi-table.test.ts
     implemented: true
     input: "チェックした 3 行(種別だけ変える・権限を変え view_group_label を持つ・何も変えない)とチェックしない変えた行"
     expected: "2 件の更新。権限を変えた行の attributes の view_group_label が新しい名前。チェックしない行と変えない行は入らない"
@@ -375,7 +375,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-sheet.ts"
     design_ref: "detailed-design.md §26.4"
-    spec_file: site-vantage/test/renderer/services/poi-sheet.test.ts
+    spec_file: packages/app/test/renderer/services/poi-sheet.test.ts
     implemented: true
     input: "B2 から始まる xlsx、BOM 付きの CSV、壊れたバイト列"
     expected: "xlsx の 1 行目と A 列は空文字。CSV は見出しに BOM を含まない。壊れたものは null"
@@ -388,7 +388,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-sheet.ts"
     design_ref: "detailed-design.md §26.4"
-    spec_file: site-vantage/test/renderer/services/poi-sheet.test.ts
+    spec_file: packages/app/test/renderer/services/poi-sheet.test.ts
     implemented: true
     input: "exportTable の結果"
     expected: "xlsx を読み直すとシート名が ExportedPOIs で url のセルに l.Target。CSV は BOM 付きで 1 行目が見出し"
@@ -401,7 +401,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-sheet.ts"
     design_ref: "detailed-design.md §26.4"
-    spec_file: site-vantage/test/renderer/services/poi-sheet.test.ts
+    spec_file: packages/app/test/renderer/services/poi-sheet.test.ts
     implemented: true
     input: "2 枚のシートのブック、2 枚目に書く"
     expected: "元のブックは変わらない。2 枚目の他のセルは同じ値で URL のセルにリンク。CSV は 2 枚目の中身"
@@ -414,7 +414,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-tools.service.ts"
     design_ref: "detailed-design.md §26.5"
-    spec_file: site-vantage/test/renderer/services/poi-tools.service.test.ts
+    spec_file: packages/app/test/renderer/services/poi-tools.service.test.ts
     implemented: true
     input: "選択 2 件(出ている)、確かめで承諾・取り消し、削除の結果に失敗 1 件"
     expected: "取り消しでは削除しない。承諾で poisDelete に 2 件、知らせが削除 1 件・失敗 1 件、PoiService の retry を呼ぶ"
@@ -427,7 +427,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-tools.service.ts"
     design_ref: "detailed-design.md §26.5"
-    spec_file: site-vantage/test/renderer/services/poi-tools.service.test.ts
+    spec_file: packages/app/test/renderer/services/poi-tools.service.test.ts
     implemented: true
     input: "位置登録モードで点を拾い place、モードを切って pick"
     expected: "poisUpdate に { id, location }。成功の後に picked が null で retry を呼ぶ。モードを切っている間の pick は無視"
@@ -440,7 +440,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-tools.service.ts"
     design_ref: "detailed-design.md §26.5"
-    spec_file: site-vantage/test/renderer/services/poi-tools.service.test.ts
+    spec_file: packages/app/test/renderer/services/poi-tools.service.test.ts
     implemented: true
     input: "検索語・並べ替え・未登録・選択・モード・拾った点を置いてからサイトを替える"
     expected: "すべて既定(空・original・偽・空・偽・null)"
@@ -453,7 +453,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-tools.service.ts"
     design_ref: "detailed-design.md §26.5"
-    spec_file: site-vantage/test/renderer/services/poi-tools.service.test.ts
+    spec_file: packages/app/test/renderer/services/poi-tools.service.test.ts
     implemented: true
     input: "作成 120 件(2 回目が失敗)"
     expected: "要求が 2 回で止まり、失敗を返す。progress は 50 / 120 まで進む"
@@ -466,7 +466,7 @@ cases:
     priority: high
     target: "src/renderer/app/right-panel.ts"
     design_ref: "detailed-design.md §26.6"
-    spec_file: site-vantage/test/renderer/app/poi-tools-sources.test.ts
+    spec_file: packages/app/test/renderer/app/poi-tools-sources.test.ts
     implemented: true
     input: "right-panel.ts・settings-panel.ts・poi-tools.ts の原文"
     expected: "right-panel に <sv-poi-tools />、settings-panel.ts が無く、poi-tools に §26.6 のテスト ID があり show-pois が無い"
@@ -479,7 +479,7 @@ cases:
     priority: high
     target: "src/renderer/i18n/ja.json"
     design_ref: "detailed-design.md §26.1"
-    spec_file: site-vantage/test/renderer/app/poi-tools-sources.test.ts
+    spec_file: packages/app/test/renderer/app/poi-tools-sources.test.ts
     implemented: true
     input: "ja.json・en.json"
     expected: "poiTools の鍵の集合が同じで、空の値が無い。rightToolbar.section.poi が POIツール / POI tools"

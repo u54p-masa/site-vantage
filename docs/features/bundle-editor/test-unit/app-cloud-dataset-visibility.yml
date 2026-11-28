@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "renderer/services/dataset-style.ts の toggledClouds"
     design_ref: "detailed-design.md §4.44、functional-design.md §2.11.3"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.test.ts
     implemented: true
     input: |-
       位置の列 [0, 1, 2] で a. ({}, 1, Alt なし)・({1, 2}, 1, なし) b. ({0, 1, 2}, 2, なし) c. ({}, 1, Alt)・({1}, 1, Alt)・({0, 2}, 1, Alt)・({0, 1, 2}, 0, Alt) d. {1} を渡して (1, なし)
@@ -29,7 +29,7 @@ cases:
     priority: normal
     target: "renderer/services/dataset-style.ts の allCloudsHidden"
     design_ref: "detailed-design.md §4.44、functional-design.md §2.11.3"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.test.ts
     implemented: true
     input: |-
       D = 位置 0(点 10)・1(点 null)・2(点 5)。a. D と {0, 2}・{0, 1, 2} b. D と {}・{0}・{2}・{0, 1}・{1} c. 位置 0・1 がどちらも点 null と {0, 1} d. 空の列と {}
@@ -47,7 +47,7 @@ cases:
     priority: high
     target: "renderer/services/dataset-style.service.ts の hiddenClouds・cloudsAllHidden・toggleCloud"
     design_ref: "detailed-design.md §4.44、functional-design.md §2.11.3"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.service.test.ts
     implemented: true
     input: |-
       要約 S(位置 0・1・2 の点 10・20・null)で作る。a. 何もしない b. toggleCloud(1, なし) → (0, なし) → (1, なし) c. (2, Alt) d. (3, なし)・(3, Alt) e. ここまでの localStorage の呼び出しと「#」 f. 同じ内容の要約へ替える → 要約を null にして (0, なし)
@@ -67,7 +67,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-view.ts CloudView の setHidden・update"
     design_ref: "detailed-design.md §4.45、functional-design.md §2.11.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       a. 3 つの根を読み込み(上限 8,000,000、カメラ (4, 4, 20))、setHidden({1}) → 同じカメラで選び直す b. setHidden({}) → 選び直す c. 実物の LodSelector で木 r・r0・r1 を 3 つ準備し、カメラ (4, 4, 10) で setHidden({0, 2}) → 選び直す → setHidden({1}) → 選び直す
@@ -84,7 +84,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-view.ts CloudView の setHidden・update・stats"
     design_ref: "detailed-design.md §4.45、functional-design.md §2.11.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       2 つの根を読み込む。a. setHidden({1}) b. 選び直す c. setHidden({}) → 選び直す
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-view.ts CloudView の pickNodes"
     design_ref: "detailed-design.md §4.45、functional-design.md §2.11.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       データセット d を x に 100 × d ずらした 3 つの根を読み込む。a. そのまま b. setHidden({0, 2}) の直後 → 選び直す c. setHidden({2}) → 選び直す。候補の行列の平行移動の x ÷ 100 を並べる
@@ -119,7 +119,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-view.ts CloudView の highlight"
     design_ref: "detailed-design.md §4.45、functional-design.md §2.11.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       UT-1000 と同じずらし方の 2 つの根を読み込み、判定は全点を中とする偽物。a. highlight b. setHidden({1}) → highlight
@@ -135,7 +135,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-view.ts CloudView の setHidden・#pump・flushUploads"
     design_ref: "detailed-design.md §4.45"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       3 つの根を頼む。a. 0・1 の応答が届く → setHidden({1, 2}) b. 2 の応答が届く c. flushUploads
@@ -152,7 +152,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-view.ts CloudView の update(NodeCache.evict の呼び方)"
     design_ref: "detailed-design.md §4.45、detailed-design.md §5.14"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       a. 上限 1 で 3 つの根(各 1 点)を読み込み、setHidden({1}) → 選び直す → setHidden({}) → 選び直す b. 上限 2 で同じく読み込み、setHidden({0, 1}) → 選び直す
@@ -168,7 +168,7 @@ cases:
     priority: high
     target: "renderer/view/view-controller.ts ViewController の setSummary・refreshCloudVisibility"
     design_ref: "detailed-design.md §5.39、functional-design.md §2.11.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       位置 0・1 の要約で作り両方を準備する(予約した選び直しは偽の時計で進める)。a. パノラマ表示で hiddenClouds を {1} にして refreshCloudVisibility → 点群表示へ入る b. {} → refresh → {0} → refresh(時計を進めない) c. {1} にしてから同じ要約を setSummary → 両方を準備 → 点群表示へ入る d. 原文
@@ -186,7 +186,7 @@ cases:
     priority: normal
     target: "renderer/app/dataset-list.ts DatasetList の上の枠の行・cloudShown・toggleCloud"
     design_ref: "detailed-design.md §4.45、functional-design.md §2.11.3、functional-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/dataset-list.test.ts
     implemented: true
     input: |-
       a. 原文の上の枠の行 b. choose(0) の後に toggleCloud(1, Alt なし)・(2, Alt あり) c. hiddenClouds を {0, 2} にして cloudShown(0〜2)
@@ -203,7 +203,7 @@ cases:
     priority: normal
     target: "renderer/app/viewport.ts の effect と message、renderer/i18n/ja.json"
     design_ref: "detailed-design.md §5.39、detailed-design.md §1.18、functional-design.md §2.11.3"
-    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-message.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/viewport-message.test.ts
     implemented: true
     input: |-
       a. viewport.ts の effect の原文 b. message の原文 c. ja.json の list.cloudTitle と cloud.noVisibleDataset
@@ -220,7 +220,7 @@ cases:
     priority: normal
     target: "renderer/services/dataset-style.service.ts の setAllClouds"
     design_ref: "detailed-design.md §4.44、functional-design.md §2.11.3"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.service.test.ts
     implemented: true
     input: |-
       要約 S(位置 0・1・2)で a. setAllClouds(false) b. setAllClouds(true) c. toggleCloud(1, なし) の後に setAllClouds(true) d. 要約が無いサービスで setAllClouds(false)
@@ -237,7 +237,7 @@ cases:
     priority: normal
     target: "renderer/app/dataset-list.ts DatasetList の anyCloudHidden・toggleAllClouds"
     design_ref: "detailed-design.md §4.44、functional-design.md §2.11.3"
-    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/dataset-list.test.ts
     implemented: true
     input: |-
       a. 原文のテンプレート b. 原文の toggleAllClouds・anyCloudHidden

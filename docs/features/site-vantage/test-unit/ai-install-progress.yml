@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-detail.ts の installToolOf・startDetail"
     design_ref: "detailed-design.md §15.5.8"
-    spec_file: site-vantage/test/main/ai/install-detail.test.ts
+    spec_file: packages/app/test/main/ai/install-detail.test.ts
     implemented: true
     input: "uv.exe・uv・curl.exe・tar.exe・setup-root.sh を流す wsl.exe・--import の wsl.exe・python.exe の各コマンドと引数"
     expected: "uv・uv・curl・tar・script・other・other。tar は extract、curl は fetchFile 0 %、script は名前 setup-root.sh だけ(パスなし)、uv と other は null"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/main/ai/install-detail.ts の parseUvLine・InstallDetailReader"
     design_ref: "detailed-design.md §15.5.8"
-    spec_file: site-vantage/test/main/ai/install-detail.test.ts
+    spec_file: packages/app/test/main/ai/install-detail.test.ts
     implemented: true
     input: "Downloading cpython-3.12.16-linux-x86_64-gnu (download) (32.9MiB)・Downloaded cpython…・Using CPython 3.12.16・Creating virtual environment at: <パス>(末尾に \\r のある行を含む)"
     expected: "python(名前と 32.9 MiB)、Downloaded cpython は null、venv(パスを載せない)"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/main/ai/install-detail.ts の parseUvLine"
     design_ref: "detailed-design.md §15.5.8"
-    spec_file: site-vantage/test/main/ai/install-detail.test.ts
+    spec_file: packages/app/test/main/ai/install-detail.test.ts
     implemented: true
     input: "Resolved 1 / 87 packages・Downloading numpy (15.8MiB)・torch (2.4GiB)・tqdm (76.5KiB)・Downloaded numpy・Building sam3 @ file…・Prepared・Installed・Uninstalled・ + numpy==2.2.6・DEBUG・error: と token の形・空の行・/ を含む名前・色の印の付いた Resolved"
     expected: "resolve・downloadStart(MiB へ直し小数 1 桁)・downloadDone・prepare・install・installDone を読み、他は null。色の印は外して読む"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/main/ai/install-detail.ts の InstallDetailReader"
     design_ref: "detailed-design.md §15.5.8"
-    spec_file: site-vantage/test/main/ai/install-detail.test.ts
+    spec_file: packages/app/test/main/ai/install-detail.test.ts
     implemented: true
     input: "a. torch・numpy を取り始め、numpy・torch の順に取り終え、始めていない six の取り終わりを書く b. script と other と tar の子に uv の行を書く"
     expected: "a は done / total が 0/1・0/2・1/2(名前は torch)・2/2、six は null。b は script だけ uv と同じに読み、other と tar は null"
@@ -62,7 +62,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-detail.ts の parseCurlProgress・InstallDetailReader"
     design_ref: "detailed-design.md §15.5.8"
-    spec_file: site-vantage/test/main/ai/install-detail.test.ts
+    spec_file: packages/app/test/main/ai/install-detail.test.ts
     implemented: true
     input: "#### 8.4%・100.0%・0.0%・12,5%・curl: (22) …・# だけ・空・250%・Warning の行"
     expected: "8.4・100・0・12.5、他は null。reader は fetchFile の percent を切り下げた整数(37.9 → 37)にし、curl: の行は null"
@@ -75,7 +75,7 @@ cases:
     priority: high
     target: "src/shared/ai-api.ts の isAiInstallDetail・isAiInstallProgress"
     design_ref: "detailed-design.md §15.5.8、detailed-design.md §15.9.1"
-    spec_file: site-vantage/test/shared/ai-api.test.ts
+    spec_file: packages/app/test/shared/ai-api.test.ts
     implemented: true
     input: "形の合う 6 つの detail と、null・配列・知らない種別・パスや空白の名前・81 字の名前・負や NaN の大きさ・101 %・done > total・小数の done・知らない鍵の detail。detail の無い進み・合う detail・合わない detail の進み"
     expected: "合う物だけ真、他は偽。進みは detail が無いか合うときだけ真"
@@ -88,7 +88,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-detail.ts の DetailThrottle"
     design_ref: "detailed-design.md §15.5.8"
-    spec_file: site-vantage/test/main/ai/install-detail.test.ts
+    spec_file: packages/app/test/main/ai/install-detail.test.ts
     implemented: true
     input: "偽の時計で、同じ venv を 2 回、fetchFile を 0 %(0 ms)・5 %(100 ms)・5 %(300 ms)・5 %(700 ms)・4 %・100 %(710 ms)の順に渡す"
     expected: "2 回目の venv は送らない。fetchFile は 0 %・300 ms の 5 %・100 % だけを送る"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の #runChild・#emitDetail"
     design_ref: "detailed-design.md §15.5.8、detailed-design.md §66.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "偽の uv venv が Python の本体の取得と venv の行(\\r\\n)、uv pip sync が Resolved・torch と numpy の取得・目印とパスを含む warning・Prepared・Installed の行を標準エラーに書く導入"
     expected: "detail 付きの進みはどれも段 env で、venv の間は 0/3、pip sync の間は 1/3。python・venv・resolve・download(0/1・0/2・1/2・2/2)・install・installDone の順。進みの列に目印と導入先のパスが無く、導入は記録まで進む"
@@ -114,7 +114,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts の #download・#runChild"
     design_ref: "detailed-design.md §15.5.8、detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "a. llama.cpp の curl.exe が \\r 区切りで 0.0%・5.2%・50.0%・100.0% を標準エラーに書く導入 b. 形の確かめに通らず WSL2 で続ける導入"
     expected: "a は curl の引数に --progress-bar と --show-error があり --silent が無い。fetchFile は段 env の 2/3 で 0 から始まり 100 で終わる昇順。extract は段 extract と env で 1 回ずつ。b は段 wslSetup で setup-root.sh・setup-user.sh の script"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/main/ai/install-log.ts"
     design_ref: "detailed-design.md §15.5.8"
-    spec_file: site-vantage/test/main/ai/install-log.test.ts
+    spec_file: packages/app/test/main/ai/install-log.test.ts
     implemented: true
     input: "a. 古いログ 12 本と別の名前のファイルがある logs/ に新しいログを開く b. 改行と hf_ の token を含む行・4 KiB を超える行を書く c. 上限 300 バイトで 20 行書く。ファイルの下に開こうとする"
     expected: "a は新しい 1 本を含め 10 本、別の名前のファイルは残る。b は時刻・見出し・本文の 1 行で改行は空白、token は hf_***、長い行は … で切れる。c は打ち切りの 1 行だけを書いて止まり、開けない場所は null"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の install・#runChild・#emit・installLogPath"
     design_ref: "detailed-design.md §15.5.8"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "a. uv pip sync が標準出力に目印の行、標準エラーに hf_ の token の形の行を書いて 1 で終わる導入 b. SAM の fetch に token を標準入力で渡す導入 c. 同じ導入先の新しいジョブの管理と、ログの無い導入先"
     expected: "a のログに job・stage select 0/1・stage env 1/3・spawn uv pip sync・stdout の目印・stderr の hf_***・exit code=1・fail stage=env reason=envFailed・end があり、token の原文が無く、installLogPath がそのファイル。b は fetch の spawn の行があり token が無い。c は logs/ の最も新しい物と null"
@@ -153,7 +153,7 @@ cases:
     priority: normal
     target: "src/main/ai/ai-service.ts の openInstallLog、src/main/ai/ai-ipc.ts"
     design_ref: "detailed-design.md §15.5.8、detailed-design.md §15.9.1"
-    spec_file: site-vantage/test/main/ai/ai-ipc.test.ts
+    spec_file: packages/app/test/main/ai/ai-ipc.test.ts
     implemented: true
     input: "a. LocalAdmin がログの場所を返し showInstallLog がある b. 場所が null c. showInstallLog が無い d. LocalAdmin が場所を返せない e. LocalAdmin が無い"
     expected: "a は成功で showInstallLog にその場所が渡る。b は notFound で渡らない。c・d・e は unsupported"
@@ -166,7 +166,7 @@ cases:
     priority: normal
     target: "src/renderer/services/ai-status.service.ts の stageSince・openInstallLog"
     design_ref: "detailed-design.md §15.5.8、detailed-design.md §15.10.1"
-    spec_file: site-vantage/test/renderer/services/ai-status.service.test.ts
+    spec_file: packages/app/test/renderer/services/ai-status.service.test.ts
     implemented: true
     input: "偽の時計で env 0/3(1,000 ms)・env 1/3 と detail(5,000 ms)・verifyEnv(9,000 ms)の進みを受け、導入を始め、notFound を返すログの口を呼ぶ"
     expected: "stageSince は 1,000・1,000・9,000 で、細かい進みは installProgress に写る。導入を始めると null。ログの口は 1 回呼ばれ、actionError は notFound"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/renderer/app/inference-dialog.ts の formatElapsed・detailMessage と進みの行、辞書の aiLabel.install"
     design_ref: "detailed-design.md §15.5.8、functional-design.md §14.5.7"
-    spec_file: site-vantage/test/renderer/app/inference-dialog.test.ts
+    spec_file: packages/app/test/renderer/app/inference-dialog.test.ts
     implemented: true
     input: "a. 0・-500・65,999・3,599,000・3,723,000 ms の経過 b. download・python・fetchFile の detail c. 部品の原文 d. ja / en の辞書"
     expected: "a は 00:00・00:00・01:05・59:59・1:02:03。b は鍵 aiLabel.install.detail.<種別> と引数(大きさは小数 1 桁、欠けは ?・0、percent は整数)。c は inference-elapsed・inference-progress-detail と、ai.openInstallLog() を呼ぶ inference-log-open が 2 か所、1 秒の時計とその後始末がある。d は elapsed・openLog と全部の種別の detail がある"

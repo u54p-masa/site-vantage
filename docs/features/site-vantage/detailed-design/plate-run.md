@@ -5,7 +5,7 @@
 #### 16.8.1. 置き場と部品
 
 - ファイル: `userData/plates/db/<インスタンスの ID>/<サイト ID>.sqlite`(と `-wal`・`-shm`)。インスタンスの ID は `instance-store.ts` の UUID、サイト ID は安全な非負の整数の 10 進だけを受け、他はパスに使わない(`plate-paths.ts`)。
-- 部品: Node の組み込みの `node:sqlite`(`DatabaseSync`)を使う。`site-vantage/package.json` の Electron 44.7.2 は Node 24.21.0・SQLite 3.53.4 を持ち、`node:sqlite` をフラグなしで、実験の警告を出さずに、main と worker thread の両方で読める。WAL・JSON の関数・BLOB・`VACUUM INTO` も使える。使う口は `DatabaseSync`・`prepare` と文の `run`・`get`・`all`・`iterate`・`exec`・`enableDefensive` に限り、`plate-db-core.ts` の外から import しない(better-sqlite3 へ替えるときに直すのはこのファイルだけになる。§16.15)。
+- 部品: Node の組み込みの `node:sqlite`(`DatabaseSync`)を使う。`packages/app/package.json` の Electron 44.7.2 は Node 24.21.0・SQLite 3.53.4 を持ち、`node:sqlite` をフラグなしで、実験の警告を出さずに、main と worker thread の両方で読める。WAL・JSON の関数・BLOB・`VACUUM INTO` も使える。使う口は `DatabaseSync`・`prepare` と文の `run`・`get`・`all`・`iterate`・`exec`・`enableDefensive` に限り、`plate-db-core.ts` の外から import しない(better-sqlite3 へ替えるときに直すのはこのファイルだけになる。§16.15)。
 - 開き方: `new DatabaseSync(path, {enableForeignKeyConstraints: true})` の後に `journal_mode=WAL`・`synchronous=NORMAL`・`temp_store=MEMORY`・`enableDefensive(true)`。接続はサイトを開いている間の 1 本だけで、`site:close`・別のサイトの `site:open`・インスタンスの削除で `wal_checkpoint(TRUNCATE)` の後に閉じる。
 - ファイルが無ければ、最初の書き込み(`plates:commit`)で作る。読むだけの口(`plates:query` など)はファイルが無ければ空の結果を返し、ファイルを作らない。
 - インスタンスの削除: worker の `dropInstance` がそのインスタンスのフォルダの接続を閉じ、その後に `PlateStore`(main の主スレッド)が削除の印 `userData/plates/db/<ID>.removed` を置いてフォルダごと消す。消せなかったフォルダは次の起動で `PlateStore` が消す。

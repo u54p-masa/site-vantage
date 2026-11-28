@@ -12,7 +12,7 @@ cases:
     priority: normal
     target: "renderer/edit/blur-settings.ts の強さ(度)の読み取り"
     design_ref: "detailed-design.md §4.41、functional-design.md §2.21.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/blur-settings.test.ts
     implemented: true
     input: |-
       入力の文字列 a. "1" b. "1.24" c. "1.26" d. "0.1" e. "5" f. "0.04" g. "5.06" h. "0" i. "-1" j. "abc" k. "" l. "Infinity" m. "1e1"
@@ -28,7 +28,7 @@ cases:
     priority: normal
     target: "renderer/edit/blur-settings.ts の強さ(cm)の読み取り"
     design_ref: "detailed-design.md §4.42、functional-design.md §2.23"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/blur-settings.test.ts
     implemented: true
     input: |-
       入力の文字列 a. "1" b. "30" c. "5" d. "0" e. "31" f. "-1" g. "abc" h. ""
@@ -44,7 +44,7 @@ cases:
     priority: high
     target: "renderer/edit/blur-settings.ts の強さ(度)の読み取り parseStrengthDeg"
     design_ref: "detailed-design.md §4.49.2、functional-design.md §2.21.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/blur-settings.test.ts
     implemented: true
     input: |-
       入力の文字列 a. "0.1" b. "0.14" c. "2.34" d. "4.96" e. "5.0" f. "0.05" g. "0.06" h. "0.09" i. "5.01" j. "5.04"
@@ -61,7 +61,7 @@ cases:
     priority: high
     target: "renderer/edit/blur-settings.ts の強さ(cm)の読み取り parseStrengthCm"
     design_ref: "detailed-design.md §4.49.2、functional-design.md §2.23"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/blur-settings.test.ts
     implemented: true
     input: |-
       入力の文字列 a. "12.6" b. "12.4" c. "1.5" d. "1" e. "29.6" f. "30" g. "0.6" h. "0.99" i. "30.4" j. "31" k. "Infinity" l. " "
@@ -78,7 +78,7 @@ cases:
     priority: high
     target: "renderer/edit/blur-settings.ts の書き出し設定への書き込み"
     design_ref: "detailed-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/blur-settings.test.ts
     implemented: false
     input: |-
       V0 の export に a. method gaussian・strengthDeg 1.0・fillColor "#808080"・strengthCm 5(どれも既定と同じ)を書く b. fillColor "#1F2A44" c. strengthCm 12 d. method mosaic(実物の既定値で、強さは省いたまま) e. export が { panorama: { fillColor: "#000000", y: 2 } } のときに fillColor "#123456" f. fillColor "average"
@@ -98,7 +98,7 @@ cases:
     priority: normal
     target: "renderer/edit/blur-settings.ts の既定に戻す・ProjectStore の未保存の印"
     design_ref: "detailed-design.md §2.19、detailed-design.md §4.22"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/blur-settings.test.ts
     implemented: false
     input: |-
       a. V0 を保存した時点とした閲覧の ProjectStore で、fillColor "#1f2a44" を書き、続けて既定に戻す b. export { panorama: { method: fill, fillColor: "average" } } で既定に戻す c. a の各段階の未保存の印と EditHistory の push の回数
@@ -116,7 +116,7 @@ cases:
     priority: normal
     target: "renderer/edit/blur-settings.ts の方式の書き込み・export-form.ts switchMethod"
     design_ref: "detailed-design.md §2.19、functional-design.md §2.21.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/blur-settings.test.ts
     implemented: false
     input: |-
       EXPORT_DEFAULTS を差し替えて、a. 強さを省いて gaussian → mosaic b. strengthDeg 1.0 を明示して gaussian → mosaic c. strengthDeg 1.5 で gaussian → mosaic d. strengthDeg 1.5 で gaussian → fill、続けて fill → gaussian e. export-form の switchMethod に a〜c と同じ入力
@@ -134,7 +134,7 @@ cases:
     priority: normal
     target: "renderer/edit/blur-settings.ts の見本の表"
     design_ref: "detailed-design.md §4.41、functional-design.md §2.21.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/blur-settings.test.ts
     implemented: true
     input: |-
       見本の表の値の列を読む。
@@ -149,7 +149,7 @@ cases:
     priority: normal
     target: "renderer/edit/blur-settings.ts の押せるかの判定"
     design_ref: "detailed-design.md §2.19、detailed-design.md §4.42"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/blur-settings.test.ts
     implemented: true
     input: |-
       readOnly 真・偽
@@ -164,7 +164,7 @@ cases:
     priority: normal
     target: "renderer/edit/export-form.ts の 5 つの値と変更の判定"
     design_ref: "detailed-design.md §4.42、detailed-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/export-form.test.ts
     implemented: false
     input: |-
       a. export {} と export { panorama: { fillColor: "#808080" } } の初期値 b. export {} から色を #808080・#000000 に選んだ、点群の強さを 5・6 にした 4 通りの「設定を変えたか」 c. 方式 fill で色を #000000 にした後に方式を gaussian に替え(fill のボリュームなし)、書き込む
@@ -182,7 +182,7 @@ cases:
     priority: high
     target: "renderer/app/pano-blur-settings.ts PanoBlurSettings(書き込みと表示)"
     design_ref: "detailed-design.md §4.41、detailed-design.md §2.19、functional-design.md §2.21.1"
-    spec_file: bundle-editor/packages/app/test/renderer/app/pano-blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/pano-blur-settings.test.ts
     implemented: true
     input: |-
       V0 で 2D マスク M を選んで部品を作る。a. blur-method-mosaic を押す b. 強さの be-strength-input(testId blur-strength)の配線を読み、確定の 2.3 を受ける c. 入力の読み方に "1.26"・"9"・"x"・"0.1"・"5" を通す d. M の方式を fill にして blur-fill-color の値の文字を、fillColor 省く・"#1f2a44"・"average" で読む
@@ -201,7 +201,7 @@ cases:
     priority: normal
     target: "renderer/app/pano-blur-settings.ts・app/edit-toolbar.ts(置き方と幅)"
     design_ref: "detailed-design.md §4.41、functional-design.md §2.21.1"
-    spec_file: bundle-editor/packages/app/test/renderer/app/pano-blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/pano-blur-settings.test.ts
     implemented: true
     input: |-
       a. 点群表示とパノラマ表示の EditToolbar b. プレビュー OFF・ON c. V0 の M を選んで readOnly 真 d. ResizeObserver の偽物で親のビューの幅を、部品のしきい値の定数 − 1・定数ちょうど・定数 + 1 にする(試験は定数を参照し、値を書かない)
@@ -218,7 +218,7 @@ cases:
     priority: normal
     target: "renderer/app/color-swatch-picker.ts ColorSwatchPicker"
     design_ref: "detailed-design.md §4.41、functional-design.md §2.21.1"
-    spec_file: bundle-editor/packages/app/test/renderer/app/color-swatch-picker.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/color-swatch-picker.test.ts
     implemented: true
     input: |-
       べた塗りの見本の表と、呼び出しを記録する書き込み先を渡して開く。今の色 a. "#1f2a44" b. "average" c. 省いた状態。別々に d. fill-color-swatch-2 を押す e. fill-color-other に input(#aaaaaa)、続けて change(#abc123) f. fill-color-reset を押す g. 向き上で上に収まる・収まらない位置、向き下 で開く h. 開いたまま別の見本から開く。道具の行で 2D マスク M を選んで d〜f の書き込みを見る
@@ -235,7 +235,7 @@ cases:
     priority: high
     target: "renderer/app/mask-attributes.ts MaskAttributes(ボリュームの処理)"
     design_ref: "detailed-design.md §4.49.3、detailed-design.md §4.49.1、functional-design.md §2.23"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-attributes.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-attributes.test.ts
     implemented: true
     input: |-
       V0 の A を選ぶ。a. 方式の選択肢と、方式・強さ・色の配線を読む b. パノラマを mosaic → 強さ 2.5 → fill → 色 average、点群を fill → 色 #000000 に変え、パノラマの色を既定に戻す c. 同じ点群の方式をもう一度選ぶ d. b の 7 回を取り消す e. readOnly 真で方式と色を変える
@@ -253,7 +253,7 @@ cases:
     priority: normal
     target: "renderer/app/export-dialog.ts ExportDialog"
     design_ref: "detailed-design.md §4.42、functional-design.md §2.26"
-    spec_file: bundle-editor/packages/app/test/renderer/app/export-dialog.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/export-dialog.test.ts
     implemented: true
     input: |-
       a. 原文の template の data-testid の並びと、select・be-strength-input・be-color-swatch-picker の有無を読む b. input と button の数を読む c. 案内の文言と隠れの余裕(V0 の marginPx 3)を読む d. 出力先を /d/out.bundle にして「書き出す」
@@ -271,7 +271,7 @@ cases:
     priority: normal
     target: "reader/project-ops.ts・shared/protocol.ts の ProjectState(opened)"
     design_ref: "detailed-design.md §5.37、detailed-design.md §1.16"
-    spec_file: bundle-editor/packages/app/test/reader/project-ops.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/project-ops.test.ts
     implemented: true
     input: |-
       bundle の隣に a. 版 1(blurColor 2・color average・method fill・fillColor 無し) b. 版 1(blurColor 1・color gray) c. 版 3 の .mask.json を置いて、projectProbe と projectOpen を呼ぶ。
@@ -288,7 +288,7 @@ cases:
     priority: normal
     target: "ProjectStore・BundleSession の読み替えの知らせ"
     design_ref: "detailed-design.md §5.37"
-    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/project-store.service.test.ts
     implemented: true
     input: |-
       偽の ReaderClient が opened と読み替えの結果を返す。a. 結果 { volumes: 2, masks2d: 1 } b. null c. a を開いて保存する d. a の後に結果 null のプロジェクトを開く e. a の後に新規作成 f. a を bundle を開いた直後(BundleSession の確認)と ProjectStore.openFromDialog の 2 経路で開く
@@ -303,9 +303,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "packages/app/src/renderer/i18n/ja.json の maskList・appWarning・export"
+    target: "packages/bundle-editor-app/src/renderer/i18n/ja.json の maskList・appWarning・export"
     design_ref: "detailed-design.md §1.16、detailed-design.md §5.37、detailed-design.md §3.16"
-    spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/merge-i18n.test.ts
     implemented: true
     input: |-
       アプリの辞書を読む。
@@ -323,7 +323,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-list.ts の処理の表記(maskListItems・cloudValueText・panoramaValueText)"
     design_ref: "detailed-design.md §4.49.4、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-list.test.ts
     implemented: true
     input: |-
       a. V0 の A の pointCloud を { cut・blur・mosaic・fill, 12, average }、panorama を { gaussian・mosaic・fill・none, 2.5, #010203 } にした 16 通りで一覧の項目を作る b. 2D マスク M だけの値で、M の panorama を { gaussian }・{ mosaic, 0.5 }・{ fill, average }・{ fill, #ABCDEF } にする(書き出し設定は { mosaic, 4 } のまま見ない)
@@ -340,7 +340,7 @@ cases:
     priority: normal
     target: "renderer/services/preview.service.ts PreviewService と書き出し設定の書き込み"
     design_ref: "detailed-design.md §2.19、detailed-design.md §5.24"
-    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/preview.service.test.ts
     implemented: true
     input: |-
       V0 を保存した時点とした閲覧の ProjectStore と EditStore と、偽の要求の口のプレビューで、地点 P を ON にする。a. EditStore.setMask2dPanorama で M の method fill を書く b. 取り消す c. OFF にして strengthDeg 2 を書く
@@ -357,7 +357,7 @@ cases:
     priority: normal
     target: "renderer/edit/blur-settings.ts の書き込みの残りの枝"
     design_ref: "detailed-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/blur-settings.test.ts
     implemented: false
     input: |-
       a. V0 の export(panorama・pointCloud が無い)で既定に戻す b. { panorama: { method: mosaic, fillColor: "#000000" } } で既定に戻す c. { panorama: { fillColor: "average" } } に average を書く d. { pointCloud: { strengthCm: 12, z: 1 } } に strengthCm 5 を書く
@@ -375,7 +375,7 @@ cases:
     priority: normal
     target: "renderer/edit/export-form.ts initialExportForm・writeExportForm の残りの枝"
     design_ref: "detailed-design.md §4.42、detailed-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/export-form.test.ts
     implemented: false
     input: |-
       a. export { panorama: { fillColor: "#ABCDEF" }, pointCloud: { strengthCm: 12 } } の初期値 b. export { panorama: { fillColor: "#000000" } } のフォームで色を既定に戻して書き込む c. V0 のフォームを変えずに書き込む
@@ -393,7 +393,7 @@ cases:
     priority: normal
     target: "ProjectStore の読み替えの知らせの残りの枝"
     design_ref: "detailed-design.md §5.37、detailed-design.md §5.17"
-    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/project-store.service.test.ts
     implemented: true
     input: |-
       読み替えの知らせ(数 2・変化 偽)がある状態で、別の bundle を開いた直後の projectProbe が a. none b. mismatch c. invalid を返す。

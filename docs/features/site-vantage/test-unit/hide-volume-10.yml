@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-session.ts の hidePlacementOf・hidePlacementNormal・HIDE_PLACEMENT_EPSILON"
     design_ref: "detailed-design.md §62.25.11"
-    spec_file: site-vantage/test/renderer/view/hide-volume-placement.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-placement.test.ts
     implemented: true
     input: "a. 法線 (0, 0, 1)・(0, 0, −1)・(0.6, 0, 0.8)・(0.6, 0, −0.8) b. (−1, 0, 0)・(0.8, 0, 0.6)・(0.5, 0.5, 0.7071…)・(0.7071…, 0, −0.7071…) c. 45° − 1e-6 rad の傾き、45° − 幅 ÷ 4 rad の傾き d. null・省略・(NaN, 0, 1)・(1e-7, 0, 0) e. hidePlacementNormal に (0, 0, 2)・(3, 0, 4)・undefined・(0, ∞, 0)、hidePlacementOf に (0, −5, 0) f. 法線の組 (0, 0, 2) を渡した後の組"
     expected: "a. floor・ceiling・floor・ceiling b. どれも wall c. floor・wall d. どれも floor e. (0, 0, 1)・(0.6, 0, 0.8)・null・null、wall f. (0, 0, 2) のまま"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-session.ts の hidePlacementOf・defaultHideRect、src/shared/hide-volume-pose.ts の roundHideAngle"
     design_ref: "detailed-design.md §62.25.11"
-    spec_file: site-vantage/test/renderer/view/hide-volume-placement.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-placement.test.ts
     implemented: true
     input: "a. 押した点と法線: (4.25, 3.1, 0.02)・(0, 0, 1)、(4.25, 3.1, 2.7)・(0, 0, −1)、(0, 0, 0)・(0.6, 0, 0.8)、(6, 3.1, 1.4)・(−1, 0, 0)、(2, 5, 1.2)・(0, −1, 0)、(0, 0, 0)・(0.8, 0, 0.6)、(0, 0, 0)・(0.5, 0.5, 0.7071…)、(4.25, 3.1, 0.02)・null b. 法線 (0, 1, 0)・(−1, −1, 0) c. a の 1・2・4・5 行目の 8 隅のサイト座標の範囲 d. 法線 (0.8, 0, 0.6) の局所の (0, 0, 1)・(0, 1, 0) のサイトの向き e. (1.0000004, 2, 3.0000006)・(0, 0, −1)"
     expected: "a. origin [4.25, 3.1, 0.02]・[4.25, 3.1, 1.7]・[0, 0, 0]・[6, 3.1, 1.4]・[2, 5, 1.2]・[0, 0, 0]・[0, 0, 0]・[4.25, 3.1, 0.02]、orientationDeg [0, 0, 0]・[0, 0, 0]・[0, 0, 0]・[90, 0, −90]・[90, 0, 0]・[90, 0, 90]・[90, 0, 135]・[0, 0, 0]、どれも kind rect・局所の形 B b. [90, 0, 180]・[90, 0, −45] c. X 3.25〜5.25・Y 2.1〜4.1・Z 0.02〜1.02、同じ X・Y で Z 1.7〜2.7、X 5〜6・Y 2.1〜4.1・Z 0.4〜2.4、X 1〜3・Y 4〜5・Z 0.2〜2.2 d. (1, 0, 0)・(0, 0, 1) e. origin [1, 2, 2.000001]"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-session.ts の placeRect・startCreateSession"
     design_ref: "detailed-design.md §62.15.2、detailed-design.md §62.25.11"
-    spec_file: site-vantage/test/renderer/view/hide-volume-placement.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-placement.test.ts
     implemented: true
     input: "a. 置く前のセッションに placeRect((50, 64, 1.5), (1, 0, 0)) b. a の後に placeRect((0, 0, 0), (0, 0, −1)) c. startCreateSession('N', (4.25, 3.1, 2.7), (0, 0, −1)) d. placeRect((1, 2, 3)) と startCreateSession('N', (1, 2, 3))(法線を省く)"
     expected: "a. origin [50, 64, 1.5]・orientationDeg [90, 0, 90]・モード shape b. a と同じ物 c. origin [4.25, 3.1, 1.7]・orientationDeg [0, 0, 0] d. 法線 (0, 0, 1) の defaultHideRect と同じ形"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の click・HideSessionInputDeps.place"
     design_ref: "detailed-design.md §62.18"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "置く前のセッションの左 click で a. 点群の当たり (50, 64, 1.5)、fitPlaneAt が法線 (1, 0, 0) を返す b. 同じ当たりで fitPlaneAt が法線 null を返す c. 地の源をパノラマの面の偽に替え、当たり (1, 2, 3)・法線 (0, −1, 0) / 法線なし"
     expected: "a. fitPlaneAt を 1 回、3 つ目の引数 (50, 64, 1.5) で呼び、place((50, 64, 1.5), (1, 0, 0)) b. place((50, 64, 1.5), null)、planeFitFailed を呼ばない c. place((1, 2, 3), (0, −1, 0)) で fitPlaneAt を呼ばない / place((1, 2, 3), null)"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/renderer/services/hide-volume.service.ts の startCreate・place"
     design_ref: "detailed-design.md §62.25.11"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "follow の後に a. startCreate((50, 64, 1.5), (1, 0, 0)) b. startCreate(null) → place((4.25, 3.1, 2.7), (0, 0, −1)) c. startCreate(null) → place((1, 2, 3))"
     expected: "a. 置いた後のセッションで origin [50, 64, 1.5]・orientationDeg [90, 0, 90]・下 0・上 1 b. origin [4.25, 3.1, 1.7]・orientationDeg [0, 0, 0] c. origin [1, 2, 3]・orientationDeg [0, 0, 0]"
@@ -76,7 +76,7 @@ cases:
     priority: medium
     target: "src/renderer/app/viewport.ts の openMenu・menuChosen・surfaceClick・#startHideSession、src/renderer/view/hide-volume-handles.ts の click の原文"
     design_ref: "detailed-design.md §62.18、detailed-design.md §62.22"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
     expected: "a. openMenu が cloudPickable で拾い直した直後に fitPlaneAt(controller.view.drawnNodes(), query, cloud.point).normal を求め、menuChosen が startCreate(m.clear.point, m.clear.normal ?? null) b. surfaceClick が place(hit.point, hit.normal ?? null) c. 持ち手の口 place が (p, normal) をそのまま渡し、click が源 cloud のときだけ fitPlaneAt の法線を使う"

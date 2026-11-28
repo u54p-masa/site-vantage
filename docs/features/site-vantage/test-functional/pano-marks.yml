@@ -187,7 +187,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    spec_file: packages/app/e2e/pano-occlusion.spec.ts
     req_ref: "AC-1007, AC-1008"
     design_ref: "functional-design.md §20.5.12、detailed-design.md §21.4.16, §21.4.17"
     precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
@@ -211,7 +211,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    spec_file: packages/app/e2e/pano-occlusion.spec.ts
     req_ref: "AC-646, AC-203"
     design_ref: "functional-design.md §20.3.5、detailed-design.md §21.4.3, §21.4.4, §14.7.1"
     precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
@@ -234,7 +234,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    spec_file: packages/app/e2e/pano-occlusion.spec.ts
     req_ref: "AC-1610, AC-1620, AC-646"
     design_ref: "functional-design.md §20.3.5, §13.11.2、detailed-design.md §21.4.3, §21.4.4, §21.4.19, §14.7.1"
     precondition: "接続先: 偽。仕切りの地図棟(§2.12。仕切りは x = 7.5)を開き、落ち着くまで待つ。"
@@ -259,7 +259,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    spec_file: packages/app/e2e/pano-occlusion.spec.ts
     req_ref: "AC-1611, AC-205"
     design_ref: "functional-design.md §20.3.5, §13.19.3、detailed-design.md §21.4.3, §21.4.4, §14.7.1"
     precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
@@ -282,7 +282,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    spec_file: packages/app/e2e/pano-occlusion.spec.ts
     req_ref: "AC-1621, AC-1611"
     design_ref: "functional-design.md §20.3.1, §20.3.5, §20.3.7、detailed-design.md §21.4.3, §21.4.8"
     precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
@@ -306,7 +306,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    spec_file: packages/app/e2e/pano-occlusion.spec.ts
     req_ref: "AC-1612, AC-646"
     design_ref: "functional-design.md §20.3.5, §62.4.5, §62.4.8、detailed-design.md §21.4.3, §21.4.4, §62.18"
     precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
@@ -331,7 +331,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    spec_file: packages/app/e2e/pano-occlusion.spec.ts
     req_ref: "AC-1613, AC-646"
     design_ref: "functional-design.md §20.3.5, §62.4.6、detailed-design.md §21.4.3, §21.4.4, §62.17.3, §62.18"
     precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
@@ -353,7 +353,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/pano-occlusion.spec.ts
+    spec_file: packages/app/e2e/pano-occlusion.spec.ts
     req_ref: "AC-1614, AC-646"
     design_ref: "functional-design.md §20.3.5, §62.4.3, §62.4.8、detailed-design.md §21.4.3, §21.4.4, §62.18"
     precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)を開き、落ち着くまで待つ。"
@@ -377,7 +377,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/pano-library-drop.spec.ts
+    spec_file: packages/app/e2e/pano-library-drop.spec.ts
     req_ref: "AC-1630, AC-263"
     design_ref: "functional-design.md §20.3.5, §13.11.2、detailed-design.md §21.4.4, §14.6.3"
     precondition: "接続先: 偽。仕切りの無い地図棟(§2.12)の点群を部屋の x ≥ 6 の床(0.1 m の格子)だけにしたサイト(写真と奥行きの画像は地図棟のまま。パノラマの表示で見回した先に点群が無い形)を開き、落ち着くまで待つ。"

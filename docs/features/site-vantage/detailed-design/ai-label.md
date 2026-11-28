@@ -65,12 +65,12 @@
 | `renderer/app/ai-label-section.ts`・`ai-label-list.ts`・`inference-dialog.ts` | 右パネルの節・一覧・設定の推論の部品のダイアログ。辞書の名前空間は `aiLabel` |
 | `renderer/view/pano-markers.ts`・`pano-pick.ts` | パノラマの印の three のオブジェクトと、押した印の判定の純関数 `pickMarker` |
 
-#### 15.1.3. 推論の部品 `site-vantage/inference/`
+#### 15.1.3. 推論の部品 `packages/app/inference/`
 
 アプリの npm パッケージの外の Python のパッケージとし、アプリの束には入れない。Windows の配布物(`package:win`)には、組み立てのときに作った推論の部品の配布物(zip)とガイドを resources に同梱する(§15.5.6。中の Python を展開して置かない)。
 
 ```text
-site-vantage/inference/
+packages/app/inference/
   pyproject.toml  requirements-win.lock  requirements-linux.lock
   src/sv_inference/
     __main__.py  server.py  auth.py  frames.py  protocol.py
@@ -394,7 +394,7 @@ inference/
 | 置き場 | 同梱の配布物の置き場 | ガイド |
 |---|---|---|
 | 組み立てた exe(`app.isPackaged`) | `process.resourcesPath` の `inference/` | 同じ置き場の `SETUP.md` |
-| 開発のビルド | 無し | `site-vantage/inference/SETUP.md` |
+| 開発のビルド | 無し | `packages/app/inference/SETUP.md` |
 | 差し込み口が有効で `SITE_VANTAGE_TEST_INFERENCE_BUNDLE` があるとき(§15.11) | その値 | その値の `SETUP.md` |
 
 - `findBundledPackage(dir)`: 名前が `site-vantage-inference-<版>.zip` のファイルがちょうど 1 つなら `{path, version}`、他は null。`InstallJobDeps.bundled` は呼ぶたびにこれを流し、`AdminInfo.bundledVersion`・`AiStatus.bundledVersion` に版を写す。

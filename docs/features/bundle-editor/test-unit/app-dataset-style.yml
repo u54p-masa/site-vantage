@@ -12,7 +12,7 @@ cases:
     priority: high
     target: "renderer/services/dataset-style.ts の DEFAULT_DATASET_COLORS と defaultColorOf"
     design_ref: "detailed-design.md §4.36、detailed-design.md §2.17、functional-design.md §2.11.1"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.test.ts
     implemented: true
     input: |-
       a. DEFAULT_DATASET_COLORS を読む b. defaultColorOf を位置 0〜9・10・11・19・20・23 で呼ぶ
@@ -28,7 +28,7 @@ cases:
     priority: normal
     target: "renderer/services/dataset-style.ts の normalizeColor"
     design_ref: "detailed-design.md §4.36、detailed-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.test.ts
     implemented: true
     input: |-
       a. '#56b4e9'・'#56B4E9'・'#AbCdEf'・'#000000'・'#FFFFFF' b. '56b4e9'・'#56b4e'・'#56b4e90'・'#fff'・'#56b4eg'・' #56b4e9'・'#56b4e9 '・''・'red'・'rgb(0, 0, 0)'・'##56b4e9'
@@ -44,7 +44,7 @@ cases:
     priority: normal
     target: "renderer/services/dataset-style.ts の parseStoredColors(全体の形)"
     design_ref: "detailed-design.md §4.36、detailed-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.test.ts
     implemented: true
     input: |-
       a. '{"version":1,"colors":{"ds_a":"#d55e00","ds_b":"#009e73"}}' b. 'not json'・''・'null'・'[]'・'1'・'{"colors":{"ds_a":"#d55e00"}}'(version なし)・version 2・version '1'(文字列)・colors が配列・null・文字列 '#d55e00'・colors なし
@@ -60,7 +60,7 @@ cases:
     priority: normal
     target: "renderer/services/dataset-style.ts の parseStoredColors(項)と storedColorsText"
     design_ref: "detailed-design.md §4.36、detailed-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.test.ts
     implemented: true
     input: |-
       a. version 1 で colors が {A: '#D55E00', B: '#xyz', C: 5, D: null, E: '#009e73', F: {}, G: '#fff'} b. 対応 {ds_a: '#abcdef', gone: '#123456'} を storedColorsText で書く c. b の文字列を parseStoredColors で読む
@@ -77,7 +77,7 @@ cases:
     priority: high
     target: "renderer/services/dataset-style.ts の resolveDatasetColors"
     design_ref: "detailed-design.md §4.36、functional-design.md §2.11.1"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.test.ts
     implemented: true
     input: |-
       位置 0〜11 のデータセット(フォルダ名 f00〜f11)。覚えた色 a. {f01: '#123456', f11: '#abcdef', gone: '#654321'} b. 空
@@ -93,7 +93,7 @@ cases:
     priority: high
     target: "renderer/services/dataset-style.ts の numberedLabels"
     design_ref: "detailed-design.md §4.36、functional-design.md §2.11.2"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.test.ts
     implemented: true
     input: |-
       shown をこの順で渡す: 2/7(index 7)・0/100(100)・1/3(3)・0/20(20)・2/1(1)・0/5(5)。名前は桁をそろえない(文字列の順と数の順が違う)。a. numbered {0, 2}・hover null b. a で hover 0/20 c. a で hover 1/3(OFF のデータセット) d. a で hover 0/99(shown に無い) e. numbered {} f. numbered {1} で shown から 1/3 を除く g. numbered {0, 2, 7}(7 は要約の外)
@@ -110,7 +110,7 @@ cases:
     priority: high
     target: "renderer/view/number-labels.ts の projectLabel(境界)"
     design_ref: "detailed-design.md §4.37"
-    spec_file: bundle-editor/packages/app/test/renderer/view/number-labels.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/number-labels.test.ts
     implemented: true
     input: |-
       画面 800 × 600 px。行列は行優先で書く。a. 単位行列で点 (0, 0, 0)・(1, −1, 1)・(−1, 1, −1) b. 単位行列で (1.0001, 0, 0)・(0, −1.0001, 0)・(0, 0, 1.0001)・(0, 0, −1.0001) c. 対角 (1, 1, 1, −1)(w = −1)で (0.5, 0.5, 0.5) d. 第 4 行が (0, 0, 0, 0)(w = 0)で (0, 0, 0) e. 第 4 行が (0, 0, 0, 1e-6) で (0, 0, 0)
@@ -127,7 +127,7 @@ cases:
     priority: normal
     target: "renderer/view/number-labels.ts の projectLabel(three のカメラ)"
     design_ref: "detailed-design.md §4.37、detailed-design.md §4.23"
-    spec_file: bundle-editor/packages/app/test/renderer/view/number-labels.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/number-labels.test.ts
     implemented: true
     input: |-
       画面 800 × 600 px。行列は projectionMatrix × matrixWorldInverse(updateMatrixWorld の後)。a. PerspectiveCamera(縦の画角 90°・縦横比 4/3・近い面 0.1・遠い面 100)を原点から −z へ向け、点 (0, 0, −10)・(0, 0, −50)・(0, 0, 10)・(0, 0, −0.05)・(0, 0, −200) b. OrthographicCamera(左 −10・右 10・上 7.5・下 −7.5・近い面 −100・遠い面 100)を原点から −z へ向け、点 (0, 0, −5)・(0, 0, 50)・(10, 0, −5)・(10.01, 0, −5)・(0, 0, 150)・(0, 0, −150)
@@ -143,7 +143,7 @@ cases:
     priority: high
     target: "renderer/view/number-labels.ts の drawNumberLabels"
     design_ref: "detailed-design.md §4.37、functional-design.md §2.11.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/number-labels.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/number-labels.test.ts
     implemented: true
     input: |-
       a. ラベル L1('00003'・色 K0・(10, 20))と L2('00010'・'#123456'・(30, 40))をこの順で渡す b. 空のラベルの列を渡す
@@ -160,7 +160,7 @@ cases:
     priority: high
     target: "renderer/view/number-labels.ts の地図での置き方と MapRenderer の描く順"
     design_ref: "detailed-design.md §4.37、detailed-design.md §5.33、detailed-design.md §4.24、functional-design.md §2.13"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-renderer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-renderer.test.ts
     implemented: true
     input: |-
       a. 円の中心の画面の位置 (100, 50) で、普通・カーソル・今の地点の円の番号を置く b. MapRenderer に、floorLayers が F1 の 1 項目(表示中の階 [F1])・パノラマ表示・色の表 {0: K0, 1: '#123456'}・numbered {0, 1}・地点 0/00001(F1)・0/00002(F1・カーソル)・1/00001(F1・今の地点)・1/00002(F2)で描かせる
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "renderer/services/dataset-style.service.ts の DatasetStyleService(開く)"
     design_ref: "detailed-design.md §4.36、detailed-design.md §5.33、detailed-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.service.test.ts
     implemented: true
     input: |-
       キー 'bundle-editor:dataset-colors:SN1' に '{"version":1,"colors":{"ds_b":"#123456","gone":"#654321"}}' を置き、要約 S を受けてから colors と numbered を 3 回ずつ読む
@@ -196,7 +196,7 @@ cases:
     priority: high
     target: "DatasetStyleService の toggleNumbers と要約ごとの状態"
     design_ref: "detailed-design.md §4.36、detailed-design.md §5.33、functional-design.md §2.11.2"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.service.test.ts
     implemented: true
     input: |-
       空の localStorage で要約 S を受ける。a. toggleNumbers(0)・(2) b. toggleNumbers(0) c. 表示を点群にし、パノラマへ戻す d. setColor(0, '#ABCDEF') の後に、S と同じ内容の別の要約(serial 'SN1')を受け、effect を流さずにすぐ読む e. serial 'SN2' の要約を受ける
@@ -213,7 +213,7 @@ cases:
     priority: high
     target: "DatasetStyleService の setColor と resetColor"
     design_ref: "detailed-design.md §4.36、detailed-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.service.test.ts
     implemented: true
     input: |-
       UT-840 の置き方で S を受けた後、キーの値を外から {ds_a: '#333333', ds_b: '#123456', gone: '#654321'} に替える。a. setColor(2, '#ABCDEF') b. setColor(1, 'blue')・setColor(1, '#12345') c. resetColor(1) d. 別の試験で、キーを {ds_a: '#111111'} にして S を受け、resetColor(0) e. 別の試験で、キーを 'not json' にして S を受け、setColor(0, '#000000')
@@ -232,7 +232,7 @@ cases:
     priority: normal
     target: "DatasetStyleService の serial が空のときと localStorage の例外"
     design_ref: "detailed-design.md §2.17、detailed-design.md §4.36"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.service.test.ts
     implemented: true
     input: |-
       a. serial '' の S を受け、setColor(0, '#abcdef')・resetColor(0) b. getItem が例外を投げる偽物で S を受ける c. setItem が例外を投げる偽物で setColor(1, '#abcdef') d. removeItem が例外を投げる偽物で、キー {ds_a: '#111111'} から resetColor(0)
@@ -248,10 +248,10 @@ cases:
     priority: normal
     target: "dataset-style.ts・dataset-style.service.ts と project-store・edit-history・edit-store・export-session の原文"
     design_ref: "detailed-design.md §4.36、functional-design.md §2.11.1"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.service.test.ts
     implemented: true
     input: |-
-      join(process.cwd(), '<パス>') で packages/app/src/renderer/ の services/dataset-style.ts・services/dataset-style.service.ts・services/project-store.service.ts・edit/edit-history.ts・services/edit-store.service.ts・services/export-session.service.ts の原文を読む
+      join(process.cwd(), '<パス>') で packages/bundle-editor-app/src/renderer/ の services/dataset-style.ts・services/dataset-style.service.ts・services/project-store.service.ts・edit/edit-history.ts・services/edit-store.service.ts・services/export-session.service.ts の原文を読む
     expected: |-
       1. dataset-style.ts・dataset-style.service.ts の import 先に project-store・edit-history・edit-store・export-session を含むものが無い。
       2. 他の 4 つの原文に 'dataset-style' と 'DatasetStyleService' が現れない。
@@ -264,7 +264,7 @@ cases:
     priority: normal
     target: "renderer/app/dataset-color-picker.ts の DatasetColorPicker(閉じ方)"
     design_ref: "detailed-design.md §4.37、functional-design.md §2.11.1"
-    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-color-picker.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/dataset-color-picker.test.ts
     implemented: true
     input: |-
       位置 1 の枠を開き、DatasetStyleService は呼び出しを記録する偽物。事象は stopPropagation・preventDefault を記録する偽物で、受け手を直接呼ぶ。a. 枠の keydown に key 'Escape' b. 枠の keydown に key 'a' c. document の pointerdown(捕捉)に、target が枠の外の要素 d. 同じく target が枠の中の見本
@@ -282,7 +282,7 @@ cases:
     priority: normal
     target: "DatasetColorPicker(選び方と印)"
     design_ref: "detailed-design.md §4.37、functional-design.md §2.11.1"
-    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-color-picker.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/dataset-color-picker.test.ts
     implemented: true
     input: |-
       位置 1 の枠。今の色を a. K3 b. '#123456' にして開く。続けて別々に: c. 見本 dataset-color-swatch-6 を押す d. dataset-color-other の隠した input に input 事象(値 '#aaaaaa')を送り、次に change 事象(値 '#abc123')を送る e. dataset-color-reset を押す
@@ -300,7 +300,7 @@ cases:
     priority: normal
     target: "renderer/app/dataset-list.ts の DatasetList(上の枠の行)"
     design_ref: "detailed-design.md §4.37、detailed-design.md §4.46、functional-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/dataset-list.test.ts
     implemented: true
     input: |-
       要約 S・今の地点 1/00000 で、DatasetStyleService は numbered と colors を試験が書き換えられ呼び出しを記録する偽物。a. dataset-pick-2 を押してから dataset-numbers-0 を押す b. numbered を {0} にして行を読む c. dataset-color-1 を押し、続けて dataset-color-2 を押す d. c の後に別の要約を受ける e. colors を {0: '#123456', 1: K1, 2: K2} にする
@@ -319,7 +319,7 @@ cases:
     priority: normal
     target: "renderer/i18n/ja.json の list"
     design_ref: "detailed-design.md §3.11、detailed-design.md §1.14、detailed-design.md §1.18"
-    spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/merge-i18n.test.ts
     implemented: true
     input: |-
       アプリの辞書を読み、DatasetList の上の枠の行のうち点群の目・色の見本・「#」の部分(選ぶボタンを除く)と、DatasetColorPicker のテンプレートが引く list のキーを集める
@@ -335,7 +335,7 @@ cases:
     priority: high
     target: "ViewController の番号の層と refreshStyle の配線"
     design_ref: "detailed-design.md §5.33、detailed-design.md §4.23、functional-design.md §2.11.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       地点 A 0/00001(F1)・B 0/00002(F2)・C 1/00001(F1)。MarkerLayer と NumberLabelLayer は渡された地点・色と描いた数を記録する偽物。numbered {0}。a. 点群表示・全階 b. 選択の階 [F2] c. 全階で A だけを含むクロップの箱を出す d. 全階のままパノラマ表示へ切り替える(markers の応答は {A, B, C}) e. 点群表示・全階に戻し numbered を {} にする f. 色の表を {0: '#123456', 1: K1} にする
@@ -352,7 +352,7 @@ cases:
     priority: normal
     target: "DatasetStyleService の要約なしと正規化の枝"
     design_ref: "detailed-design.md §4.36"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.service.test.ts
     implemented: true
     input: |-
       a. 要約 null で setColor(0, '#abcdef')・resetColor(0)・toggleNumbers(0) b. 要約 S で setColor(0, '') c. a の後に S を受ける
@@ -369,7 +369,7 @@ cases:
     priority: normal
     target: "renderer/services/dataset-style.ts の numberedLabels の hover の枝"
     design_ref: "detailed-design.md §4.36"
-    spec_file: bundle-editor/packages/app/test/renderer/services/dataset-style.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/dataset-style.test.ts
     implemented: true
     input: |-
       UT-835 の shown。a. numbered {0, 2}・hover 2/7(並べた後の末尾) b. numbered {0}・hover 0/5(先頭) c. shown 空・numbered {0}・hover 0/5
@@ -386,7 +386,7 @@ cases:
     priority: normal
     target: "renderer/view/number-label-layer.ts の NumberLabelLayer"
     design_ref: "detailed-design.md §4.37"
-    spec_file: bundle-editor/packages/app/test/renderer/view/number-label-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/number-label-layer.test.ts
     implemented: true
     input: |-
       canvas と 2D の文脈は記録する偽物(表示の大きさ 400 × 300 px・画素比 2)。カメラは updateMatrixWorld の呼び出しを記録する。a. 点群表示で番号の地点 3 つ(うち 1 つはカメラの後ろ)を描く b. a のまま 2 回目を描く c. パノラマ表示で描く d. 点群表示で番号の地点が空のまま描く
@@ -405,7 +405,7 @@ cases:
     priority: normal
     target: "renderer/view/marker-layer.ts の MarkerLayer の色"
     design_ref: "detailed-design.md §4.23、detailed-design.md §5.33"
-    spec_file: bundle-editor/packages/app/test/renderer/view/marker-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/marker-layer.test.ts
     implemented: true
     input: |-
       地点 0/00001・1/00001・5/00001 を show し(色の表 {0: K0, 1: K1}。5 は表に無い)、0/00001 にカーソルを載せる。a. 色の表を {0: '#123456', 1: K1} に替える

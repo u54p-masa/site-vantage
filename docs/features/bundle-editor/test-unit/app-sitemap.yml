@@ -12,7 +12,7 @@ cases:
     priority: high
     target: "shared/site-map.ts の parseQuadtree"
     design_ref: "detailed-design.md §2.9、functional-design.md §2.13.1"
-    spec_file: bundle-editor/packages/app/test/shared/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/site-map.test.ts
     implemented: true
     input: |-
       a. depth 2・"610"(木 T) b. depth 1・"F" c. depth 1・"9" d. depth 1・"0" e. depth 0・""
@@ -30,7 +30,7 @@ cases:
     priority: normal
     target: "shared/site-map.ts の parseQuadtree の異常系"
     design_ref: "detailed-design.md §2.9"
-    spec_file: bundle-editor/packages/app/test/shared/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/site-map.test.ts
     implemented: true
     input: |-
       a. depth 2・"61"(n1 の桁で尽きる) b. depth 2・"6"(根の桁だけ) c. depth 2・"6100"(1 桁余る) d. depth 2・"6G0" e. depth 1・"" f. depth 0・"0" g. 対照: depth 2・"610"
@@ -45,7 +45,7 @@ cases:
     priority: high
     target: "reader/site-map.ts の parseInfoXml"
     design_ref: "detailed-design.md §2.9、detailed-design.md §4.21"
-    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
     implemented: true
     input: |-
       a. 建物 id 1・offset x 10.5・y -1.0E-6・pixel_size 0.01、orientation なし。floor が 2 つ: f1(depth 1・quadtree "9"・tile_size 81.92・tile_size_px 256・floor_id 2・geometry_hash 1319064851)、f2(depth 2・"610"・64・256・floor_id 3・geometry_hash 77。子の要素を floor_id → geometry_hash → quadtree → tile_size_px → tile_size → depth の順に書く) b. a の最上位に orientation 0.25 を足す
@@ -61,7 +61,7 @@ cases:
     priority: normal
     target: "reader/site-map.ts の parseInfoXml と open の警告"
     design_ref: "detailed-design.md §2.9、detailed-design.md §3.10"
-    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
     implemented: true
     input: |-
       UT-732 の a を元に、a. offset の y を除く b. pixel_size を abc c. f2 の depth を除く d. f2 の quadtree を "61" e. f1 の tile_size_px を空 を parseInfoXml に渡す。f. d の info.xml と、UT-732 の a の info.xml.bak を同じフォルダに置いた bundle を open する g. UT-732 の a の info.xml と、d の info.xml.bak を置いた bundle を open する
@@ -78,7 +78,7 @@ cases:
     priority: high
     target: "reader/site-map.ts の階との対応・要約の floors[].siteMap"
     design_ref: "detailed-design.md §2.9、detailed-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
     implemented: true
     input: |-
       site_model.json の FLOOR: F1(id 7・geometry_hash 111)・F2(geometry_hash なし・scs_geometry_hash 222)・F3(id 9・geometry_hash 333)。info.xml の floor: A(floor_id 9・geometry_hash 111・木 T)・B(floor_id 8・222・depth 1・"9")・C(floor_id 7・444)・D(floor_id 10・333。maps-10.nvr を置かない)。A〜C の maps-<floor_id>.nvr は四分木に合う数のエントリで置く。open する。
@@ -95,7 +95,7 @@ cases:
     priority: high
     target: "ReaderService の siteMapTiles・reader/site-map.ts の SiteMapStore"
     design_ref: "detailed-design.md §3.10、detailed-design.md §4.21"
-    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
     implemented: true
     input: |-
       木 T の階 F1 の nvr のエントリ k を "tile-k"(png ではない)にした bundle を open し、a. siteMapTiles(F1, [3, 0, 2]) b. siteMapTiles(F1, [])
@@ -112,7 +112,7 @@ cases:
     priority: normal
     target: "ReaderService の siteMapTiles の異常系"
     design_ref: "detailed-design.md §3.10、detailed-design.md §4.21"
-    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
     implemented: true
     input: |-
       階 F1(木 T・正しい nvr)・F2(木 T・エントリ 5 の nvr)・F3(木 T・makeNvr の corrupt 'hash' の形)・F4(corrupt 'magic')・F5(siteMap null)の bundle。a. open の前に F1・[0] b. open の後に F1 の [3]・[4]・[−1]・[1.5]・[0, 4] c. F5・[0] と、階の位置 99・[0] d. F2・[0] を 2 回 e. F3・[0] と F4・[0] f. e の後に F1・[0]
@@ -129,7 +129,7 @@ cases:
     priority: high
     target: "renderer/map/site-map-plan.ts の tilePlacement"
     design_ref: "detailed-design.md §2.9、detailed-design.md §4.24"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-plan.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-plan.test.ts
     implemented: true
     input: |-
       offset (10, 20)・tile_size 8・tile_size_px 256 で、画素 (0, 0)・(256, 256)(と根は (128, 128))をサイト座標へ移す。a. 根 b. 段 1・列 1・行 0 c. 段 1・列 0・行 1 d. 段 2・列 2・行 0 e. orientation π/2 の根
@@ -146,7 +146,7 @@ cases:
     priority: normal
     target: "renderer/map/site-map-plan.ts の chooseLevel"
     design_ref: "detailed-design.md §4.24"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-plan.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-plan.test.ts
     implemented: true
     input: |-
       tile_size 64・tile_size_px 256・depth 3(段ごとの 1 px は 0.25・0.125・0.0625・0.03125 m)で、scale を 0.25・4・4.001・8・8.001・16・32・32.001・1000 にする。
@@ -161,7 +161,7 @@ cases:
     priority: high
     target: "renderer/map/site-map-plan.ts の visibleTargets"
     design_ref: "detailed-design.md §4.24"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-plan.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-plan.test.ts
     implemented: true
     input: |-
       木 T で、見えている範囲(サイト座標の四隅)と選んだ段を a. [−10, 10]²・段 2 b. [−10, 10]²・段 1 c. [−10, 10]²・段 0 d. [−3, −1]²・段 2 e. [2.5, 3] × [0.5, 1]・段 2 f. [5, 6]²・段 2 g. [1, 1.5] × [−3, −2.5]・段 2 h. g を orientation π/2 で
@@ -178,7 +178,7 @@ cases:
     priority: normal
     target: "renderer/map/site-map-plan.ts の drawPlan"
     design_ref: "detailed-design.md §4.24"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-plan.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-plan.test.ts
     implemented: true
     input: |-
       木 T の対象 {n3, n2} に、画像を持つノードを a. n3・n2 b. n0 だけ c. n0・n1 d. 無し にする。
@@ -196,7 +196,7 @@ cases:
     priority: normal
     target: "renderer/map/site-map-plan.ts の treeBounds"
     design_ref: "detailed-design.md §4.24"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-plan.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-plan.test.ts
     implemented: true
     input: |-
       a. 木 T b. 木 T で orientation π/2 c. depth 1・"0"(根だけ)
@@ -212,7 +212,7 @@ cases:
     priority: high
     target: "renderer/map/site-map-layer.ts の SiteMapLayer の要求"
     design_ref: "detailed-design.md §4.24、detailed-design.md §4.62、detailed-design.md §5.16"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
     implemented: true
     input: |-
       depth 3・quadtree "F" + "FFFF" + "F" × 16(段 3 に一辺 1 m のタイル 64 枚、offset (0, 0)・tile_size 8)の 1 階を、段 3・範囲 [−10, 10]² の対象で want に渡す(以下「描き直す」は同じ組で want を呼ぶ)。偽の ReaderClient は応答を試験が出し、偽の createImageBitmap は成功する。a. 最初の描き直し b. 応答の前にもう 1 度描き直す c. 1 本目に応答してから描き直す d. 2 本目に応答してから描き直す
@@ -228,7 +228,7 @@ cases:
     priority: normal
     target: "renderer/map/site-map-layer.ts の SiteMapLayer の失敗の扱い"
     design_ref: "detailed-design.md §5.16、detailed-design.md §3.10"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
     implemented: true
     input: |-
       木 T の階 F1(floorLabel は 9FL)を段 2 の対象で want に渡す(以下「描き直す」は want を呼ぶ)。a. siteMapTiles を NVR_HASH で失敗させ、続けて 2 回描き直す b. 新しい層で siteMapTiles を ABORTED で失敗させてから描き直す c. 新しい層で n3・n2 の復号を両方失敗させ、n0 は成功させてから、段 0 と段 2 で描き直す
@@ -245,7 +245,7 @@ cases:
     priority: high
     target: "renderer/map の素材の選び方・占有図を求めるデータセット・サイト地図の階の floorBounds"
     design_ref: "detailed-design.md §4.24、detailed-design.md §4.62、detailed-design.md §5.16、functional-design.md §2.13"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
       階 F1(siteMap あり・木 T)・F2(siteMap あり)・F3(siteMap null)。地図を持つデータセット D0(mapFloor F1)・D1(F3)・D3(F1)と、地図の無い D2(F2)。a. 最初に mapAssets を求めるデータセット b. F1 を諦めた後に足して求めるデータセット c. 階 F1・F3・F2 と、F1 を諦めた後の F1、F2 を諦めた後の F2 の素材 d. 階の無い要約(表示中の階 null)の素材 e. 表示中の階 [F1] で F1 のサイト地図の範囲を渡し、F1 の地点 (10, 0)・F2 の地点 (20, 0) を持つ要約の表示の範囲
@@ -263,7 +263,7 @@ cases:
     priority: normal
     target: "reader/site-map.ts の SiteMapStore"
     design_ref: "detailed-design.md §4.21"
-    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
     implemented: true
     input: |-
       サイト地図を持つ階 A・B・C(階名はすべて別で、保持の数は 2)と、corrupt 'hash' の nvr の階 X の bundle で、nvr の解凍の回数を数える。a. A・B・A・C・B の順に siteMapTiles を 1 つずつ待って送る b. 新しいプロセスで A を同時に 2 回 c. X を 2 回続けて
@@ -280,7 +280,7 @@ cases:
     priority: normal
     target: "reader/site-map.ts の階との対応の枝"
     design_ref: "detailed-design.md §2.9"
-    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
     implemented: true
     input: |-
       FLOOR と info.xml の floor の組を対応の関数に渡す。a. X・Y とも geometry_hash 5、floor p(hash 5) b. X の geometry_hash 6・Y の scs_geometry_hash 6、floor q(hash 6) c. X・Y とも geometry_hash なしで scs_geometry_hash 7、floor r(hash 7) d. X の geometry_hash 8、floor s(hash 8・floor_id 1)・t(hash 8・floor_id 2)の順
@@ -295,7 +295,7 @@ cases:
     priority: normal
     target: "renderer/map/site-map-layer.ts の持ち方と取り消し"
     design_ref: "detailed-design.md §4.24、detailed-design.md §4.62"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
     implemented: true
     input: |-
       偽の createImageBitmap は close を数える偽の ImageBitmap を返す。a. 257 ノードの画像をこの順に受け、最初のノードを描き直しの対象にする b. 階 F1 の siteMapTiles が応答待ちのまま、F2 だけの組で want を呼ぶ c. a の後に層を片付ける
@@ -312,7 +312,7 @@ cases:
     priority: normal
     target: "reader/site-map.ts の parseInfoXml の枝"
     design_ref: "detailed-design.md §2.9"
-    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
     implemented: true
     input: |-
       UT-732 の a を元に、a. building の要素を除く b. offset の要素を除く c. orientation を abc d. 最上位に空の要素 <orientation/> を足す e. f1 の quadtree の要素を除く f. f1 の floor_id の要素を除く g. f1 の tile_size を 0、別に f1 の tile_size_px を −1 h. 対照: 元の a
@@ -328,7 +328,7 @@ cases:
     priority: normal
     target: "reader/site-map.ts の SiteMapStore の失敗の後始末"
     design_ref: "detailed-design.md §4.21"
-    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
     implemented: true
     input: |-
       読み込みの関数を試験が決める、保持の数 2 の SiteMapStore で、階 0 の読み込みを応答待ちにしたまま階 1・2 を読み込み(階 0 は追い出される)、a. 階 0 の読み込みを失敗させる b. 続けて階 1・2 を求める
@@ -344,7 +344,7 @@ cases:
     priority: normal
     target: "renderer/map の MapModel の扇を出す判定"
     design_ref: "detailed-design.md §4.24、detailed-design.md §4.62"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
       階 F1 [0, 3)・F2 [3, 6)・F3 [6, 9)。表示中の階 [F1] で、扇の位置の z を a. 0 b. 2.999 c. 3 d. −5 にする。e. 表示中の階 null(階の無い要約)で z 3。表示中の階 [F1, F3] で f. z 7 g. z 4
@@ -359,7 +359,7 @@ cases:
     priority: normal
     target: "renderer/map/site-map-layer.ts #syncBusy"
     design_ref: "functional-design.md §2.13"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
     implemented: true
     input: |-
       a. 要求を出して同じ want を繰り返し、clear する b. 要求が失敗する c. 別の階へ移って取り消す
@@ -374,7 +374,7 @@ cases:
     priority: normal
     target: "renderer/app/map-panel.ts mapLoading"
     design_ref: "functional-design.md §2.13"
-    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel-top-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/map-panel-top-view.test.ts
     implemented: true
     input: |-
       a. 占有図の要求の前後 b. busy の真偽 c. 応答の前に別の要約を開き、古い応答を返す
@@ -389,7 +389,7 @@ cases:
     priority: normal
     target: "renderer/app/viewport.ts cloud-overlap-busy"
     design_ref: "functional-design.md §2.32.6"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-overlap.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-overlap.test.ts
     implemented: true
     input: |-
       viewport.ts の原文と ja.json
@@ -404,7 +404,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts #percent"
     design_ref: "functional-design.md §2.32.6"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: |-
       段ごとの点数が分かるノードの木を数える。
@@ -418,7 +418,7 @@ cases:
     priority: normal
     target: "renderer/app/map-panel.ts pointerleave"
     design_ref: "detailed-design.md §5.48"
-    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/map-panel.test.ts
     implemented: true
     input: |-
       マーカーの上へカーソルを動かして吹き出しを出し、canvas に pointerleave を 2 回送る。

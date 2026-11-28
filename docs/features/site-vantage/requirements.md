@@ -376,7 +376,7 @@ updated: 2026-11-21
 
 ### 6.2. 実装の前提
 
-- 置き場はリポジトリ直下の `site-vantage/`、構成は Electron + Angular 22 とする。
+- 置き場はリポジトリの `packages/app/`、構成は Electron + Angular 22 とする。
 - 開発は `site-vantage` ブランチで行い、当面 `main` へマージしない。
 - 意匠は `ng-apps/projects/lib/styles/_tokens.scss` と `_base.scss` を相対パスで共有し、値を写さない。トップバーは `lib-app-header`(帯 26px)の意匠に合わせる。
 - テーマは `:root.dark` で切り替える。言語は Transloco の `ja` / `en` で持つ。

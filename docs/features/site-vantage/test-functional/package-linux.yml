@@ -14,7 +14,7 @@ cases:
     design_ref: "functional-design.md §28.1, §28.5"
     precondition: "接続先: なし。devcontainer。npm ci の済んだ site-vantage/。"
     steps:
-      - "site-vantage/ で npm run package:linux を実行する。終了コードと標準出力を読む。"
+      - "packages/app/ で npm run package:linux を実行する。終了コードと標準出力を読む。"
       - "release/ の AppImage と .deb の大きさを読む。AppImage の先頭のバイトと ELF の e_machine を読む。"
       - "dpkg-deb -f で .deb の Package・Version・Architecture を読む。"
     expected:
@@ -83,7 +83,7 @@ cases:
     design_ref: "functional-design.md §28.1, §1.5"
     precondition: "FT-1980 の後。"
     steps:
-      - "site-vantage/ で npm run package:win を実行する。終了コードと標準出力を読む。"
+      - "packages/app/ で npm run package:win を実行する。終了コードと標準出力を読む。"
       - "できた exe の先頭のバイトを読む。"
     expected:
       - "終了コード 0 で、確かめの外れが無く、release/ に site-vantage-<版>-win-x64.exe ができる。先頭が MZ。"

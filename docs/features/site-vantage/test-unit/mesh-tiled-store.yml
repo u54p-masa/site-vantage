@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/main/mesh-tiled/tiled-finish.ts"
     design_ref: "detailed-design.md §19.4.6、detailed-design.md §19.2.1、functional-design.md §18.5.3"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-finish.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-finish.test.ts
     implemented: true
     input: "o_t (123.4567, −45.6789, 1.5) の B2 の結果(L の単精度。細かい段 12 面、段 1 3 面、段 2 1 面、印と距離)を result.svf で渡す"
     expected: "files/B2-g1-l0.glb・l1・l2 と B2-g1-marks.bin ができ、GLTFLoader で読んだ位置が L + o_t(倍精度で求めた値)と単精度の 1 ulp 以内。目録の B2 が done で levels の faces 12・3・1、vertices・bbox・bytes が実物と一致し、depth に結果の深さと自動か(AC-568)。result.svf とタイルの作業の置き場が無い"
@@ -24,7 +24,7 @@ cases:
     priority: normal
     target: "src/main/mesh-tiled/tiled-finish.ts の 1 ファイルの上限"
     design_ref: "detailed-design.md §19.4.6、functional-design.md §18.5.6"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-finish.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-finish.test.ts
     implemented: true
     input: "細かい段の GLB が B バイトになる結果を、始めた時点の maxFileBytes が a. B b. B − 1 で仕上げる。c. b の値で始め、実行の途中で maxFileBytes が 2B に変わる"
     expected: "a. done b・c. B2 のファイルが 1 つも無く failed(tooLarge)"
@@ -37,7 +37,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-output.ts の結果の検証"
     design_ref: "detailed-design.md §19.3.3、functional-design.md §18.4.1"
-    spec_file: site-vantage/test/main/mesh/mesh-output.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-output.test.ts
     implemented: true
     input: "芯の半分の辺 (5, 5, 1.5) の L で、段 1 の頂点の x が a. 5.0001 b. 5.00011 c. 段 2 の faces が頂点の数を超える番号 d. l2 の塊が欠ける e. counts.lod が無い"
     expected: "a は通る。b・c・d・e は inferenceResponse"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-input.ts の見出し"
     design_ref: "detailed-design.md §19.3.3、detailed-design.md §19.2.1"
-    spec_file: site-vantage/test/main/mesh/mesh-input.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-input.test.ts
     implemented: true
     input: "a. タイルの実行の控え(B1、o_t (5, −2, 1.5))で見出しを作る b. §16 の 1 つの箱の控え"
     expected: "a. tile が {name: B1, origin: [5, −2, 1.5], lod: {ratios: [0.25, 0.0625]}}、voxel.origin が [−5, 2, −1.5] b. tile のキーが無く、§17 の既存の試験の見出しとバイト列が同じ"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-glb.ts"
     design_ref: "detailed-design.md §19.1.5"
-    spec_file: site-vantage/test/main/mesh/mesh-glb.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-glb.test.ts
     implemented: true
     input: "同じ頂点 (10, 20, 3) を原点 a. 箱の底面の中心 (9, 19, 0) b. R の原点 (0, 0, 0) で書いて GLTFLoader で読む"
     expected: "a. (1, 1, 3) を glTF の軸へ写した位置 b. (10, 20, 3) を写した位置"
@@ -77,7 +77,7 @@ cases:
     priority: high
     target: "src/main/mesh-tiled/tiled-rebuild.ts"
     design_ref: "detailed-design.md §19.4.7、detailed-design.md §19.2.6"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-rebuild.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-rebuild.test.ts
     implemented: true
     input: "A1(g1、12 面、削った面 [2, 5])と B1(g1、削った面なし)の作業で作り直す"
     expected: "A1 が g2 で l0 が 10 面、印のファイルの順が新しい面の順、偽の meshLod へ送った頂点に使わない頂点が無い。deleted/A1-g1.u32 が無い。B1 は g1 のまま meshLod を呼ばない"
@@ -90,7 +90,7 @@ cases:
     priority: normal
     target: "src/main/mesh-tiled/tiled-rebuild.ts、src/main/mesh-tiled/tiled-repository.ts、src/main/mesh-tiled/tiled-ply.ts"
     design_ref: "detailed-design.md §19.4.7"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-rebuild.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-rebuild.test.ts
     implemented: true
     input: "削った面のある作業で、能力に meshLod が無い推論の口で a. save b. library-prepare c. export-ply(全体) d. export-ply(A1)"
     expected: "a・b・c は inferenceUnavailable で何も書かない。d は書ける"
@@ -104,7 +104,7 @@ cases:
     priority: high
     target: "src/main/mesh-tiled/tiled-repository.ts の保存"
     design_ref: "detailed-design.md §19.4.7、detailed-design.md §19.3.4、functional-design.md §18.10.1"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-repository.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-repository.test.ts
     implemented: true
     input: "保存した結果 R1 を開き、A1 だけをやり直した作業(A1 の src が work、B1 の src が base)を新しい名前で save"
     expected: "results の区画に A1 の 4 ファイルが prepare(GLB は model・印は marks の役割)、B1 の 4 ファイルが prepareCopy で、putResult の content が目録から work・src・deleted を除いたもの(format sv-mesh-tiled)、files がタイルの levels と marks の名前の列。成立の後の目録が base = 新しい結果・dirty 偽・全ファイルが base で、work のファイルが無い"
@@ -117,7 +117,7 @@ cases:
     priority: normal
     target: "src/main/mesh-tiled/tiled-repository.ts の保存"
     design_ref: "detailed-design.md §19.4.7"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-repository.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-repository.test.ts
     implemented: true
     input: "UT-2497 の作業で a. R1 に上書き b. 別の結果の名前で overwrite 偽 c. 実行中・paused の作業で save"
     expected: "a. B1 のファイルに prepare も prepareCopy も呼ばず、記録が同じ名前を参照する b. {state: nameTaken} で何も書かない c. 拒んで何も書かない"
@@ -130,7 +130,7 @@ cases:
     priority: normal
     target: "src/main/mesh-tiled/tiled-repository.ts の保存"
     design_ref: "detailed-design.md §19.4.7"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-repository.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-repository.test.ts
     implemented: true
     input: "UT-2497 の save で a. putResult を失敗させる b. 2 つ目の prepare を失敗させる c. 上書きの save で putResult が版の競合"
     expected: "どれも保存の失敗を返し、目録の src・dirty と work のファイルが保存の前のまま"
@@ -143,7 +143,7 @@ cases:
     priority: normal
     target: "src/main/mesh-tiled/tiled-repository.ts の上限の確かめ"
     design_ref: "detailed-design.md §19.3.4、functional-design.md §18.5.6"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-repository.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-repository.test.ts
     implemented: true
     input: "maxFileBytes を B として a. 全ファイルが B 以下 b. B2 の l1 だけ B + 1 c. 目録が B + 1"
     expected: "a. 進む b. tooLarge で B2 を添え、何も書かない c. tooLarge で何も書かない"
@@ -156,7 +156,7 @@ cases:
     priority: normal
     target: "src/main/mesh-tiled/tiled-repository.ts の開き直し、src/main/mesh-tiled/tiled-service.ts の mesh-tiled:tile-glb"
     design_ref: "detailed-design.md §19.4.7、detailed-design.md §19.3.1"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-repository.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-repository.test.ts
     implemented: true
     input: "a. 保存した結果を mesh-tiled:load b. a の作業で 40 MiB の A1 の l0 を tile-glb c. 目録の levels の bytes が実物と違う B1 の tile-glb"
     expected: "a. getResult → parseTiledManifest で作り、置き場に files/ のファイルが無く、全タイルの src が base b. FileRef {area: 'result', scope, id, name} の readFile を 16 MiB 以下の区切りで 3 回呼び、{glb, marks, distances, deleted} c. B1 だけ読めない旨で、他のタイルは読める"
@@ -169,7 +169,7 @@ cases:
     priority: high
     target: "src/main/mesh-tiled/tiled-repository.ts の open"
     design_ref: "detailed-design.md §19.4.7、detailed-design.md §19.2.4、functional-design.md §18.10.1"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-repository.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-repository.test.ts
     implemented: true
     input: "「タイル 保存」の名前で保存した記録を open で開き直す"
     expected: "戻りの目録の name が「タイル 保存」、savedAt が記録の savedAt。置き場に書いた目録は name・savedAt を持たず、それ以外は戻りの目録と同じ"
@@ -182,7 +182,7 @@ cases:
     priority: high
     target: "src/main/mesh-tiled/tiled-repository.ts の登録の準備"
     design_ref: "detailed-design.md §19.4.7、detailed-design.md §19.3.4、functional-design.md §18.10.2"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-repository.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-repository.test.ts
     implemented: true
     input: "結果の名前 a. 1F 全体 b. a/b:c? c. ///(拒まれる文字だけ)で、done 3 タイルの作業を library-prepare"
     expected: "fileName が a. 1F 全体.svtiles b. 拒まれる文字(/・\\・:)を _ に替えた a_b_c?.svtiles c. tiles.svtiles。中身に marks・pointed・タイルの stats が無い。files が 9 つの GLB の名前で印のファイルを含まない。進みが model3d:progress で届く"
@@ -195,7 +195,7 @@ cases:
     priority: normal
     target: "src/main/mesh/mesh-repository.ts の一覧と mesh:delete"
     design_ref: "detailed-design.md §19.1.5、detailed-design.md §17.4.5"
-    spec_file: site-vantage/test/main/mesh/mesh-repository.test.ts
+    spec_file: packages/app/test/main/mesh/mesh-repository.test.ts
     implemented: true
     input: "メモリの保存先の結果の置き場に format sv-mesh の記録 1 つと format sv-mesh-tiled の記録(4 タイル)1 つ、未知の format の記録 1 つを置いて一覧 → sv-mesh-tiled の行を mesh:delete"
     expected: "種類を format から決め、行が mesh と meshTiled と読めない行の 3 つ、meshTiled の行のタイルの数が 4。削除は removeResult で、後の一覧に meshTiled の行が無い"
@@ -208,7 +208,7 @@ cases:
     priority: high
     target: "src/main/model3d/local-catalog.ts の itemFileNames・recordFileNames、src/main/model3d/local-staging.ts の LocalStaging.recover"
     design_ref: "detailed-design.md §19.3.4、detailed-design.md §17.2.4、detailed-design.md §19.13"
-    spec_file: site-vantage/test/main/model3d/local-storage.test.ts
+    spec_file: packages/app/test/main/model3d/local-storage.test.ts
     implemented: true
     input: "a. files に 6 つの GLB を持つ .svtiles のアイテムを置いて recover b. 同じアイテムをライブラリから置いた配置の記録(files を写したもの)を残してアイテムを削除して recover c. format sv-mesh-tiled の結果の記録を保存し直して古い世代を参照しなくしてから recover d. ライブラリから配置へ prepareCopy する"
     expected: "itemFileNames が fileName とアイテムの files を、recordFileNames が配置の記録の files を足して返す。a. 6 つが残る b. 配置の記録の files のファイルが残る c. 結果の記録の files にない古い世代のファイルだけが消える d. fileName と files の全部が写る"
@@ -221,7 +221,7 @@ cases:
     priority: normal
     target: "src/shared/model3d-api.ts の PlacementInput(files・pinned)、src/main/model3d/local-storage.ts の putPlacement"
     design_ref: "detailed-design.md §19.3.4、functional-design.md §18.10.2"
-    spec_file: site-vantage/test/main/model3d/local-storage.test.ts
+    spec_file: packages/app/test/main/model3d/local-storage.test.ts
     implemented: true
     input: "a. 目録の center (100, 50, 3)・yaw 0.5、files 6 つの .svtiles のアイテムを、PlacementInput の files と pinned 真で置いて読み戻す。b. files の無い今までの PlacementInput で置く"
     expected: "a は記録が fileName を持たず、属性 RvcPoiModel が .svtiles のファイル名を指し、files がアイテムの files の写し、位置 (100, 50, 3)・鉛直の軸の周りの角 0.5、pinned 真。b は files・pinned の無い今までの記録のまま"
@@ -235,7 +235,7 @@ cases:
     priority: normal
     target: "src/main/mesh-tiled/tiled-ply.ts"
     design_ref: "detailed-design.md §19.4.7、functional-design.md §18.10.3"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-ply.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-ply.test.ts
     implemented: true
     input: "c (1000.25, −500.5, 10)・yaw 90° の作業の A1(12 面、削った面 [0])を export-ply(A1)"
     expected: "binary little endian の見出しで face 11、頂点が R の点を回して c を足した倍精度の値と 1e-9 m 以内、色が GLB の頂点の色"
@@ -248,7 +248,7 @@ cases:
     priority: high
     target: "src/main/mesh-tiled/tiled-ply.ts の全体"
     design_ref: "detailed-design.md §19.4.7、functional-design.md §18.10.3"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-ply.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-ply.test.ts
     implemented: true
     accepted_constraint: "requirements.md §6.18.3"
     input: "継ぎ目で同じ位置の頂点を持つ done 3 タイル(閉じた形で頂点 8・8・6、面 12・12・8、A1 だけ削った面 [0])と failed 1 タイルを export-ply(null, warned 真)。読みの口を記録する偽物にする"
@@ -262,7 +262,7 @@ cases:
     priority: normal
     target: "src/main/mesh-tiled/tiled-ply.ts の警告"
     design_ref: "detailed-design.md §19.4.7、detailed-design.md §19.9"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-ply.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-ply.test.ts
     implemented: true
     input: "目録の面の数の合計が a. 20,000,000 b. 20,000,001 で warned 偽 c. b で warned 真"
     expected: "a. 書く b. {warn: {faces: 20000001}} でファイルを作らない c. 書く"
@@ -276,7 +276,7 @@ cases:
     priority: normal
     target: "src/main/ai/provider/inference-provider.ts の REQUEST_KINDS・laneOf・ProviderLimits、src/main/ai/provider/local-provider.ts の能力"
     design_ref: "detailed-design.md §19.3.3、functional-design.md §18.4.3"
-    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    spec_file: packages/app/test/main/ai/provider/local-provider.test.ts
     implemented: true
     input: "a. laneOf(request) に種類 meshLod の要求 b. 判定のメッシュ化を満たし、調べの答えに meshLod の上限がある版の能力(論理コア 8) c. 調べの答えに meshLod が無い版 d. 調べの答えの meshLod が null e. 調べの答えの meshLod が {8 GiB, 4,000 万面}"
     expected: "a. cpu b. requestKinds に meshLod、limits.meshLod が {inputBytesMax, facesMax}、meshBuild の concurrentMax と lanes.cpu が 8 c・d. requestKinds に meshLod が無く、limits.meshLod が null、concurrentMax は論理コアの数の 8 のまま e. limits.meshLod は {4 GiB, 2,000 万面} に抑える"
@@ -289,7 +289,7 @@ cases:
     priority: normal
     target: "src/main/ai/provider/local-provider.ts の meshLod"
     design_ref: "detailed-design.md §19.3.3、detailed-design.md §19.9"
-    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    spec_file: packages/app/test/main/ai/provider/local-provider.test.ts
     implemented: true
     input: "偽の推論の部品に meshLod を送り、close の後に a. 9 分 59 秒で結果 b. 10 分経っても done が来ない c. submit で meshLod を送る"
     expected: "要求が POST /v1/mesh-lod-open → mesh-lod-part → mesh-lod-close の順で、本文が §17.3.4 の対の口と同じ形(requestId は LocalProvider が振る正の安全な整数)で HMAC を持つ。a. 結果を GET /v1/mesh-lod-result/<requestId>/<seq> で受ける b. timeout で POST /v1/cancel {requestId} を送る c. checkRequest が requestKind(submit の型は meshLod を受けない)"
@@ -302,7 +302,7 @@ cases:
     priority: normal
     target: "src/main/ai/provider/local-provider.ts の通り道ごとの待ち行列"
     design_ref: "detailed-design.md §19.3.3、detailed-design.md §19.7.4、detailed-design.md §17.3.3"
-    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    spec_file: packages/app/test/main/ai/provider/local-provider.test.ts
     implemented: true
     input: "limits.meshBuild.concurrentMax 3 で、a. meshBuild を 3 つと meshLod を 1 つ続けて openInput する b. a の間に panoDepth を投入する c. a の 1 つが済む"
     expected: "a は 3 つを同時に送り、4 つ目は空くまで送らない(queued)。別の要求 ID の入力が混ざらない。b は cpu の待ち行列に関わらず gpu の通り道で送る。c で 4 つ目を送る"
@@ -315,7 +315,7 @@ cases:
     priority: normal
     target: "src/main/mesh-tiled/tiled-finish.ts、src/main/mesh-tiled/tiled-rebuild.ts"
     design_ref: "detailed-design.md §19.4.6、detailed-design.md §19.4.7"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-finish.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-finish.test.ts
     implemented: true
     input: "結果の検証の失敗・GLB の書き込みの失敗・印のない結果・指摘のある結果、作り直しの readMeshGlb の失敗・meshLod の失敗・削った面が全部の面"
     expected: "分岐 90% 以上で、失敗のときに書きかけのファイルと新しい世代が残らない"
@@ -328,7 +328,7 @@ cases:
     priority: normal
     target: "src/main/mesh-tiled/tiled-repository.ts、src/main/mesh-tiled/tiled-ply.ts"
     design_ref: "detailed-design.md §19.4.7、detailed-design.md §19.3.4"
-    spec_file: site-vantage/test/main/mesh-tiled/tiled-repository.test.ts
+    spec_file: packages/app/test/main/mesh-tiled/tiled-repository.test.ts
     implemented: true
     input: "src が work と base の組・上書きと別の名前・失敗と飛ばしたタイルを含む作業・done が 0 の作業・PLY の書き込みの失敗と取り消し"
     expected: "分岐 90% 以上で、失敗の後に保存先の準備の残りが操作 ID ごと捨てられる"

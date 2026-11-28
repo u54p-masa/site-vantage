@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-ops.ts removeMask・replaceVolume・replaceMask2d・replaceVolumeShape・setVolumeAttrs の無い id"
     design_ref: "detailed-design.md §2.11、detailed-design.md §4.26"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-ops.test.ts
     implemented: true
     input: |-
       凍結した V0 に a. 無い id X で削除・ボリュームの置き換え・2D マスクの置き換え・形・属性 b. M を消す・M の対象を番号 3 に替えて置き換える
@@ -26,7 +26,7 @@ cases:
     priority: normal
     target: "renderer/edit/placement.ts の 2D マスクの自己交差・popPolygon・rectMask2dShape の lonMax"
     design_ref: "detailed-design.md §2.11、detailed-design.md §4.26、detailed-design.md §5.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       a. 2D マスクの (0,0)・(10,10)・(10,0) に (0,10) を足す b. 2D マスクの下書き (0,0)・(10,10)・(10,0)・(0,10) を閉じる・(0,0)・(10,0)・(10,10)・(0,10) を閉じる c. 2 点と 1 点の下書きの Backspace d. 2D の矩形の下書きを [0, 170] で押し、ドラッグして [10, −180] と [10, 179] で離す
@@ -42,7 +42,7 @@ cases:
     priority: normal
     target: "renderer/edit/handles.ts pickHandle・volumeHandles・mask2dHandles・dragVolume・dragMask2d の残りの枝"
     design_ref: "detailed-design.md §4.26、functional-design.md §2.19、functional-design.md §2.20"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/handles.test.ts
     implemented: true
     input: |-
       a. 当たりを選択 null・押した下が選択中・別のマスクで b. 中心 (1,2)・幅 4・奥行き 0 の矩形の並び c. 2D 矩形 lat 10〜20・lon 170〜−170 の並び d. A の辺 0 を y −1 → −2・辺 3 を x −2 → −3、頂点・高さのハンドル e. M の角 0 を (8,27)・角 3 を (22,28)・辺 0 を緯度 −95 へ、頂点のハンドル
@@ -58,7 +58,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-list.ts panoLabel・volumeRange・panoramasNote・maskListItems・panoMarks・foundPanoramas・volumeCamera・mask2dCenter の残りの枝"
     design_ref: "detailed-design.md §4.26、detailed-design.md §5.23、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-list.test.ts
     implemented: true
     input: |-
       a. 要約に無い鍵・データセットの無い地点の文言 b. 結果なしで failed と available の効く範囲、available と failed の属性の文言 c. 対象 ds-z / 9 の 2D マスクを足し、A の結果だけを持つ状態で一覧・印(available・unavailable・failed)・写るパノラマ d. B と同じ外接箱の矩形のカメラ、経度 170・−170・175 の多角形と点の無い多角形の中心
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "renderer/edit/export-form.ts entryLabel の残りの枝"
     design_ref: "detailed-design.md §4.26、detailed-design.md §5.25"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/export-form.test.ts
     implemented: true
     input: |-
       要約に無い d9 の地点・d0/info.json・manifest.json の表示
@@ -90,7 +90,7 @@ cases:
     priority: normal
     target: "renderer/edit/pano-mask-raster.ts rasterMask2d の正規化できない形・outlineMask2d の矩形"
     design_ref: "detailed-design.md §4.26、detailed-design.md §4.27"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/pano-mask-raster.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/pano-mask-raster.test.ts
     implemented: true
     input: |-
       a. 極を囲む多角形 (80,0)・(80,120)・(80,−120) を正距円筒 16 × 8 とキューブ 4 で塗る b. M の輪郭 c. lat 10〜20・lon 170〜−170 の輪郭の最初の辺
@@ -106,7 +106,7 @@ cases:
     priority: normal
     target: "renderer/services/hit-count.service.ts HitCountService の残りの枝"
     design_ref: "detailed-design.md §5.23、detailed-design.md §2.12"
-    spec_file: bundle-editor/packages/app/test/renderer/services/hit-count.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/hit-count.service.test.ts
     implemented: true
     input: |-
       a. B の結果を持った後に B を消す・値を null にする b. 待ちの間に書き出しを始め 1 秒進める・終える、待ちの間に閉じる(2 回) c. 3 回送り、今の要求に total の欠けた進み具合を 3 回、取り消した要求の進み具合・終わり・失敗 d. 失敗が ABORTED・MASK_SERVICE_UNAVAILABLE・Error('boom')
@@ -123,7 +123,7 @@ cases:
     priority: normal
     target: "renderer/services/edit-store.service.ts EditStore の残りの枝"
     design_ref: "detailed-design.md §2.11、detailed-design.md §4.26、detailed-design.md §5.19、detailed-design.md §5.20"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       a. 履歴と id を渡さずに作って足す・取り消す・書き出し中にする b. 閉じた値・形の違う値で足す・消す・属性・多角形にする・ドラッグ・取り消し・やり直し c. 書き出し中に道具・矩形を押す・armed の矩形で離す・多角形・2D マスク、select への切り替え d. 選択なしで消す・頂点・無い id の属性・Delete・Enter・ドラッグなしの dragTo・1 点の多角形に矩形の動きと Backspace・閉じる e. 2D 多角形の頂点 1 を消す・頂点のドラッグで交差 f. A を本体のドラッグで中心 (3,3) へ g. 置いていない・矩形の pressed と armed の床 1.5・多角形の床 −0.5 の床の高さ
@@ -140,7 +140,7 @@ cases:
     priority: normal
     target: "renderer/services/preview.service.ts PreviewService の残りの枝"
     design_ref: "detailed-design.md §5.24、detailed-design.md §2.12"
-    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/preview.service.test.ts
     implemented: true
     input: |-
       a. ON で P を渡した後に P・null を渡す b. 応答の後、画像にする間に OFF c. 区画 3 を差し替えた後の要求が ABORTED・MASK_SERVICE_UNAVAILABLE・NVR_FORMAT で失敗、取り消した要求の失敗 d. 差し替え口が null のまま応答
@@ -156,7 +156,7 @@ cases:
     priority: high
     target: "renderer/view/view-controller.ts ViewController の previewSink と段の読み込み(#applyPerFrame)"
     design_ref: "detailed-design.md §5.24、detailed-design.md §5.35"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-preview.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-preview.test.ts
     implemented: true
     input: |-
       equirect-harness で P・Q を持つ要約を開き、P の段を最上段まで読んでから Q へ移って最下段だけに答える。その直後に差し替え口で Q の最上段の全区画を差し替え、続いて段 1・2・最上段の要求に順に答える。区画に貼ったタイルは PanoNode.setTile で見る
@@ -173,7 +173,7 @@ cases:
     priority: high
     target: "renderer/view/view-controller.ts ViewController の previewSink の restore・remove"
     design_ref: "detailed-design.md §5.24、detailed-design.md §5.35"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-preview.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-preview.test.ts
     implemented: true
     input: |-
       P の段を最上段まで読む。最上段を読んだ区画では restore、読んでいない区画では remove について、a. 差し替え → 戻す → 読み直しの応答の前にもう一度差し替え → 応答 b. 続けて戻す → 応答
@@ -189,7 +189,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts ViewController の差し替え中の区画の集合を空にする所(地点に入る時)"
     design_ref: "detailed-design.md §5.35"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-preview.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-preview.test.ts
     implemented: true
     input: |-
       P で最上段の全区画を差し替えたまま Q へ移り、Q の最下段・段 1・2・最上段に答える
@@ -204,7 +204,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts ViewController の段の読み込み(正距円筒の表示)"
     design_ref: "detailed-design.md §5.35"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-preview.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-preview.test.ts
     implemented: true
     input: |-
       正距円筒の表示で Q へ移って最下段に答え、最上段の全区画を差し替えた後、倍率 64/45 × 1.01 へ拡大して段 1 の要求に答える
@@ -219,7 +219,7 @@ cases:
     priority: high
     target: "renderer/view/view-controller.ts ViewController の previewSink の読み直し(reload)が届いた時の判定"
     design_ref: "detailed-design.md §5.24、detailed-design.md §5.35"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-preview.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-preview.test.ts
     implemented: true
     input: |-
       P を開いて段 1・2 だけに答える(最上段の要求は届いていない)。最上段を求めた区画の 1 つを差し替えて remove し(段 2 の読み直しを求める)、先に最上段の要求に答え、そのあとで段 2 の読み直しに答える
@@ -237,7 +237,7 @@ cases:
     priority: normal
     target: "renderer/app/mask-panel.ts MaskPanel の choose"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: |-
       V0 と、M の対象を地点 0/00000 として持つ要約。ViewController は focusVolume・lookAtLatLon を記録する偽物。a. A を選ぶ b. M を選ぶ c. 要約が無いときに B を選ぶ d. A を選んだ後に値に無い X を選ぶ
@@ -254,7 +254,7 @@ cases:
     priority: normal
     target: "renderer/app/mask-panel.ts MaskPanel の jump"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: |-
       UT-925 と同じ値・要約・偽物。a. A へ移る b. M へ移る c. 地点を持たない要約で M へ移る d. 要約が無いときに A へ移る e. 値に無い X へ移る
@@ -271,7 +271,7 @@ cases:
     priority: normal
     target: "renderer/app/mask-list-panel.ts・mask-panel.ts のテンプレート"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: |-
       a. mask-list-panel.ts の項目の行(mask-<id>)の開きタグの原文 b. mask-panel.ts の be-mask-list-panel の開きタグの原文
@@ -287,7 +287,7 @@ cases:
     priority: high
     target: "renderer/app/mask-panel.ts MaskPanel の remove"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: |-
       UT-925 と同じ値・要約・偽物。a. ボリューム A を消す b. 2D マスク M を消す c. b の後に取り消す
@@ -304,7 +304,7 @@ cases:
     priority: normal
     target: "renderer/app/mask-panel.ts MaskPanel の remove"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: |-
       UT-925 と同じ値・要約・偽物。a. B を選んだ後に M を消す b. その後に選択中の B を消す c. 値に無い X を消す
@@ -322,7 +322,7 @@ cases:
     priority: normal
     target: "renderer/app/mask-list-panel.ts の削除のボタン・mask-panel.ts MaskPanel の remove"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: |-
       a. mask-list-panel.ts の削除のボタン(mask-remove-<id>)の開きタグの原文 b. EditStore.readOnly を真にして A を消す
@@ -338,7 +338,7 @@ cases:
     priority: high
     target: "renderer/app/mask-list-panel.ts・mask-panel.ts のテンプレート"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: |-
       a. mask-list-panel.ts の削除のボタン(mask-remove-<id>)の開きタグの原文 b. mask-panel.ts の be-mask-list-panel の開きタグの原文 c. mask-list-panel.ts の原文の中の行と削除のボタンの位置
@@ -355,7 +355,7 @@ cases:
     priority: normal
     target: "renderer/app/mask-list-panel.ts のテンプレートとスタイル"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: |-
       a. mask-list-panel.ts の項目の行(mask-<id>)の開きタグの原文 b. mask-list-panel.ts のスタイルの原文
@@ -372,7 +372,7 @@ cases:
     priority: high
     target: "renderer/app/busy-clock.ts BusyClock の set・dispose・seconds"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.21"
-    spec_file: bundle-editor/packages/app/test/renderer/app/busy-clock.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/busy-clock.test.ts
     implemented: true
     input: |-
       setInterval・clearInterval・Date を偽の時計にする。a. 真にして 999 ms・1 ms・1,500 ms 進める b. 真にして 2,000 ms 後にもう一度真にし、1,000 ms 進める c. 真にして 3,000 ms 後に偽にし、5,000 ms 進めてから真にして 1,000 ms 進める d. 走っていないときに偽と dispose を呼び、真にしてから dispose して 3,000 ms 進める
@@ -390,7 +390,7 @@ cases:
     priority: normal
     target: "renderer/app/viewport.ts Viewport のテンプレート・styles・constructor・ngOnDestroy"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.21"
-    spec_file: bundle-editor/packages/app/test/renderer/app/busy-clock.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/busy-clock.test.ts
     implemented: true
     input: |-
       viewport.ts の原文。a. data-testid="preview-busy" の要素とその条件 b. .badge の規則 c. busy を渡す effect と ngOnDestroy
@@ -407,7 +407,7 @@ cases:
     priority: normal
     target: "renderer/i18n/ja.json の edit.previewBusy"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.21"
-    spec_file: bundle-editor/packages/app/test/renderer/app/busy-clock.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/busy-clock.test.ts
     implemented: true
     input: |-
       実物の辞書から edit.previewBusy を seconds = 0 と 12 で引く
@@ -422,7 +422,7 @@ cases:
     priority: normal
     target: "renderer/app/edit-toolbar.ts EditToolbar のテンプレート"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.21"
-    spec_file: bundle-editor/packages/app/test/renderer/app/busy-clock.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/busy-clock.test.ts
     implemented: true
     input: |-
       edit-toolbar.ts の原文の data-testid="preview-busy-spin" の要素
@@ -438,7 +438,7 @@ cases:
     priority: normal
     target: "renderer/app/viewport.ts・edit-toolbar.ts の styles"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.21"
-    spec_file: bundle-editor/packages/app/test/renderer/app/busy-clock.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/busy-clock.test.ts
     implemented: true
     input: |-
       viewport.ts と edit-toolbar.ts のそれぞれの原文の styles
@@ -453,7 +453,7 @@ cases:
     priority: normal
     target: "renderer/services/export-session.service.ts ExportSession の残りの枝"
     design_ref: "detailed-design.md §5.25、detailed-design.md §5.26"
-    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/export-session.service.test.ts
     implemented: true
     input: |-
       a. starting で開く、検査中に閉じる、検査の後に閉じる b. bundle なし・値なし・書き出し中の submit d. 既にあるのが bundle だけ・report だけ e. 走っていない中止・終わっていない開く・終わった後の中止、確かめを断る開く f. 書き出し前・中止中の進捗、警告、中止した後の進捗
@@ -469,7 +469,7 @@ cases:
     priority: normal
     target: "renderer/view/point-pick.ts pickFloorPoint の残りの枝"
     design_ref: "detailed-design.md §4.27、detailed-design.md §4.35、functional-design.md §2.18"
-    spec_file: bundle-editor/packages/app/test/renderer/view/point-pick.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/point-pick.test.ts
     implemented: true
     input: |-
       パースペクティブ・クロップの箱なし。カメラ (0,0,10)・原点向き・画面の真ん中で、カメラを含む箱 [−1,1]² × [−1,21] のノードに a. 後ろ (0,0,20)・近い (0,0,1)・遠い (0,0,0) b. 後ろ・遠い・近い c. 後ろだけ
@@ -484,7 +484,7 @@ cases:
     priority: normal
     target: "renderer/view/edit-pointer.ts EditPointer の move・up"
     design_ref: "detailed-design.md §2.11、detailed-design.md §4.27、detailed-design.md §4.32.2、functional-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-pointer.test.ts
     implemented: true
     input: |-
       修飾キーなし・書き出し中でない・クロップのハンドルに当たらない。a. 押さずに move・up b. ハンドルの上と矩形の道具で押して 3 px 動かして離す c. 選ぶ道具で 4.9 px と 5 px 動かして離す d. 矩形の道具で 4.9 px と 5 px 動かして離す

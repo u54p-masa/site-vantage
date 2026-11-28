@@ -14,7 +14,7 @@ packages/core/src/
 packages/cli/src/
   mask-service/  service.ts(MaskService。行の読み書きと振り分け)・worker.ts(MaskServiceWorker)・worker-entry.ts(§4.11.1)
   output/        progress-json.ts(--progress-json の行の書き手。§3.5.1)
-packages/app/src/
+packages/bundle-editor-app/src/
   shared/    edit-keys.ts(volumeShapeKey・2D マスクの対象と地点の鍵の対応)・export-lines.ts(--progress-json の行の読み手)
   main/      node-locator.ts(NodeLocator)・export-host.ts(ExportHost)・export-cleanup.ts・progress-throttle.ts
   reader/    mask-service-host.ts(MaskServiceHost)・hit-ledger.ts(HitLedger)・hit-counter.ts

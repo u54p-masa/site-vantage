@@ -23,7 +23,7 @@
 | | 　2.5. PLY (L146) | 1.5KB | ヘッダは ply から end_header の行末(\n)までの ASCII。形式の行が form… |
 | | 　2.6. プロジェクトファイルのスキーマ (L155) | 8.1KB | UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。読むときは先頭の BOM… |
 | | 　2.7. 一時ファイルと一時作業領域のライフサイクル (L201) | 2.3KB | もの | 置き場 | 作る時 | 消す時 | |
-| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 26.4KB | packages/app(@bundle-editor/app)をルートの workspaces に… |
+| [detailed-design/01-03-app.md](detailed-design/01-03-app.md) | (全体) | 26.4KB | packages/bundle-editor-app(@bundle-editor/app)をルートの workspaces に… |
 | | 　1.5. アプリのファイル構成 (L3) | 2.9KB |  |
 | | 　1.6. アプリの依存と版、ビルドと起動 (L27) | 2.6KB | §1.2 と同じく、公開から 2 週間以上たった確定版を完全一致で固定する。Angular・thre… |
 | | 　1.7. アプリと既存コードの結合点 (L50) | 1.0KB | core: 公開 API と §3.8 で足す口と、幾何の入口(§1.9)だけを使う(§3.12 で… |
@@ -124,9 +124,9 @@
 | | 2. データ詳細設計(配布物) (L46) | 0.0KB |  |
 | | 　2.13. 配布物の中身の置き場 (L48) | 2.5KB | exe の展開先(electron-builder の win-unpacked と同じ中身。§3.… |
 | | 　2.14. 出自の記録(`build-info.json`) (L66) | 1.2KB | UTF-8 の JSON 1 つ。キーは次の 8 つで、parseBuildInfo は全部が下の型… |
-| | 　2.15. キャッシュと作業フォルダ (L84) | 1.9KB | もの | パス(bundle-editor/ から) | 消す時 | |
+| | 　2.15. キャッシュと作業フォルダ (L84) | 1.9KB | もの | パス(リポジトリの直下から) | 消す時 | |
 | | 3. I/F 詳細設計(配布物) (L101) | 0.0KB |  |
-| | 　3.17. 組み立てのコマンド (L103) | 2.2KB | 呼び方: bundle-editor/ で npm run package:win(ルートの pac… |
+| | 　3.17. 組み立てのコマンド (L103) | 2.2KB | 呼び方: リポジトリの直下で npm run package:win(ルートの pac… |
 | | 　3.18. electron-builder の設定 (L114) | 5.9KB | builder-config.ts が返す設定を JS の API(build)へ渡す(設定ファイル… |
 | | 　3.19. 版の表示の口と辞書に足すもの (L163) | 2.6KB | preload の口に appInfo(): Promise<AppInfo を足す(チャネル be… |
 | | 4. 関数・クラス等プログラムレベル設計(配布物) (L181) | 0.0KB |  |
@@ -413,7 +413,7 @@
 | | 　2.8. nvr の加工(E2・E3) (L76) | 1.0KB | エントリの番号(機能設計書 §3.4): 正距円筒は段 l(0 が最も小さい段)のタイル k(行 ×… |
 | | 　2.9. 判定 R(書き出しの結果とレポートの一致) (L82) | 2.2KB | 手順 X の後に「判定 R を満たす」は次のすべてが成り立つことをいう(機能設計書 §2.4・§3.… |
 | | 　2.10. 画素と点の読み方 (L94) | 2.7KB | 段の画像: 正距円筒は段のタイル 32 枚を 8 列 × 4 行に並べた W × H の画像、キュー… |
-| | 　2.11. アプリの起動(手順 L。FT-52 以降) (L105) | 4.0KB | ビルド: bundle-editor/packages/app の build スクリプト(prod… |
+| | 　2.11. アプリの起動(手順 L。FT-52 以降) (L105) | 4.0KB | ビルド: packages/bundle-editor-app の build スクリプト(prod… |
 | | 　2.12. ダイアログ・試験用の口・画面の読み方 (L125) | 2.5KB | 手順 D(ダイアログの差し替え): メインの evaluate で、dialog の showOpe… |
 | | 　2.13. 要約の控え(手順 S) (L136) | 1.8KB | アプリの表示の期待値は、試験対象のコードを使わず Python の zipfile・json でコピ… |
 | | 　2.14. マーカーの走査(手順 M・手順 Mm) (L148) | 1.4KB | 手順 M(ビューのマーカー): パノラマ表示では、ビューを下向きに約 30° 向ける(上へ、ビューの… |
@@ -425,7 +425,7 @@
 | | 　2.20. 書き出しの待ちと判定 E (L199) | 1.4KB | 書き出しを待つ: 状態の欄の書き出しの行が「書き出しました」「書き出しを中止しました」「書き出しに失… |
 | | 　2.21. Node の状態の作り方 (L207) | 0.7KB | 前提: devcontainer の PATH の node が 22.18 以上(node --v… |
 | | 　2.22. Windows の実機で流すケース (L215) | 0.6KB | note に「Windows の実機でだけ流す」と書いたケース(FT-112〜FT-114)は、Wi… |
-| | 　2.23. 配布物(手順 B・手順 U・手順 W。FT-117 以降) (L221) | 2.9KB | 手順 B(組み立て): bundle-editor/ で npm run package:win -… |
+| | 　2.23. 配布物(手順 B・手順 U・手順 W。FT-117 以降) (L221) | 2.9KB | 手順 B(組み立て): リポジトリの直下で npm run package:win -… |
 | | 　2.24. 点群表示・一覧・ボリュームのケースの記号(FT-127 以降) (L231) | 0.3KB | 本文は test-functional/cloud-list-volume.md に置く(data-… |
 | | 3. 方針 (L235) | 4.2KB | 層の分担: 機能試験は CLI の外から見える振る舞い(各コマンドの表示・--json・出力先の扱い… |
 | | 4. 最新の実施状況 (L248) | 0.7KB | 結果の正は test-functional-results.yml(ケースごとの結果と meta.l… |
@@ -443,7 +443,7 @@
 | | 　2.6. nvr のタイルの照合(照合 T) (L76) | 0.5KB | 比べる 2 つの bundle から同じパノラマの nvr を取り出し、機能設計 §3.4 の配置(… |
 | | 　2.7. 画素の判定(期待範囲・判定 D・判定 G) (L82) | 6.8KB | 期待範囲: パノラマごと・段ごとに、「ぼかす」のボリュームについては画素の中心の視線(機能設計 §3… |
 | | 　2.8. 点群の照合(照合 P) (L98) | 1.0KB | 機能設計 §3.5 の配置で hierarchy.bin を辿ってノード名を付け、ノードを Brot… |
-| | 　2.9. アプリの起こし方と操作の手段(devcontainer) (L106) | 1.7KB | bundle-editor/ で npm ci・npm run build・npm run buil… |
+| | 　2.9. アプリの起こし方と操作の手段(devcontainer) (L106) | 1.7KB | リポジトリの直下で npm ci・npm run build・npm run buil… |
 | | 　2.10. Windows の実機(利用者が行う) (L116) | 1.0KB | GPU のある Windows の PC に、Node 22.18 以上と本リポジトリのクローンを置… |
 | | 　2.11. 閲覧の地点の選び方 (L123) | 1.1KB | 同じ作業フォルダで実行した inspect --json の地点のサイト座標(footprint)と… |
 | | 　2.12. 向きの照合(ST-37) (L131) | 3.1KB | 狙い: 機能設計 §3.9 の要実測の 3 点(cam_head の四元数の基準・キューブの面の向き… |
@@ -464,7 +464,7 @@
 | | 4. 最新の実施状況 (L252) | 0.7KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
 | [test-unit.md](test-unit.md) | (全体) | 15.9KB | feature: bundle-editor |
 | | 1. テストケース (L11) | 2.2KB | ケースの正は test-unit.yml と meta.parts のパーツ(test-unit/)… |
-| | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。bundle-editor/ で npm … |
+| | 2. 前提環境 (L21) | 1.2KB | devcontainer(Linux)の Node 22。リポジトリの直下で npm … |
 | | 3. 方針 (L30) | 11.4KB | 網羅基準: 分岐網羅(C1)。分母に数える分岐とそれを受け持つケースは meta.coverage_… |
 | | 4. 最新の実施状況 (L59) | 0.8KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 

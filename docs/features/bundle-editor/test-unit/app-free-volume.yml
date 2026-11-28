@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "core/src/mask/frame.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/core/test/mask-free-volume.test.ts
+    spec_file: packages/core/test/mask-free-volume.test.ts
     implemented: true
     input: "自由・垂直・水平・向きなしのボリューム。自由で面が無い・垂直の面。"
     expected: "軸は面の値、v は (0, 0.8, 0.6)。向きは free・vertical・horizontal・horizontal。面が合わなければ INTERNAL。"
@@ -22,7 +22,7 @@ cases:
     priority: normal
     target: "core/src/mask/frame.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/core/test/mask-free-volume.test.ts
+    spec_file: packages/core/test/mask-free-volume.test.ts
     implemented: true
     input: "傾いた面と既知の局所座標の点、任意の点と向き。"
     expected: "式の値と一致し、往復で戻り、向きの長さは 13 のまま。"
@@ -34,7 +34,7 @@ cases:
     priority: normal
     target: "core/src/mask/frame.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/core/test/mask-free-volume.test.ts
+    spec_file: packages/core/test/mask-free-volume.test.ts
     implemented: true
     input: "向き 90° の垂直と同じ軸を持つ自由の面、3 つの点。"
     expected: "局所座標が一致する。"
@@ -46,7 +46,7 @@ cases:
     priority: normal
     target: "core/src/mask/geometry.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/core/test/mask-free-volume.test.ts
+    spec_file: packages/core/test/mask-free-volume.test.ts
     implemented: true
     input: "局所座標で中の点 3 つ、u・v・w のそれぞれの外の点、外接箱の中で柱の外の点。"
     expected: "中は true、外は false。"
@@ -58,7 +58,7 @@ cases:
     priority: normal
     target: "core/src/mask/geometry.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/core/test/mask-free-volume.test.ts
+    spec_file: packages/core/test/mask-free-volume.test.ts
     implemented: true
     input: "面の真正面から法線に沿う視線、柱を外す視線、柱の中からの視線。"
     expected: "0.9、null、0。"
@@ -70,7 +70,7 @@ cases:
     priority: normal
     target: "core/src/mask/frame.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/core/test/mask-free-volume.test.ts
+    spec_file: packages/core/test/mask-free-volume.test.ts
     implemented: true
     input: "水平と向き 90° の垂直。境界ちょうどの点と境界のわずかに外の点、視線。"
     expected: "水平の写像は null、垂直は { origin, cos, sin }。境界ちょうどは中、外は外、距離は 2.875。"
@@ -82,7 +82,7 @@ cases:
     priority: normal
     target: "core/src/mask/normalize.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/core/test/mask-free-volume.test.ts
+    spec_file: packages/core/test/mask-free-volume.test.ts
     implemented: true
     input: "傾いた面の矩形。写像を structuredClone したもの。"
     expected: "向き free、局所の箱と柱の頂点からのサイトの箱。複製の写像でも判定が同じ。"
@@ -94,7 +94,7 @@ cases:
     priority: normal
     target: "core/src/project/schema.ts"
     design_ref: "detailed-design.md §2.31"
-    spec_file: bundle-editor/packages/core/test/mask-free-volume.test.ts
+    spec_file: packages/core/test/mask-free-volume.test.ts
     implemented: true
     input: "自由・垂直・水平・面つきの水平・許容誤差の中の軸。"
     expected: "違反なし。読み直した値は同じ。"
@@ -106,7 +106,7 @@ cases:
     priority: normal
     target: "core/src/project/schema.ts"
     design_ref: "detailed-design.md §2.31"
-    spec_file: bundle-editor/packages/core/test/mask-free-volume.test.ts
+    spec_file: packages/core/test/mask-free-volume.test.ts
     implemented: true
     input: "面なし・向きと面の組の違い・origin が 2 要素・u なし・単位でない u と w・直交しない軸・headingDeg なし・知らない向き。"
     expected: "それぞれ違反の path と kind の列が完全に一致する。"
@@ -118,7 +118,7 @@ cases:
     priority: normal
     target: "cli/src/commands/export.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/core/test/mask-free-volume.test.ts
+    spec_file: packages/core/test/mask-free-volume.test.ts
     implemented: true
     input: "export.ts の原文と CLI の辞書。"
     expected: "free の分岐があり、orientationFree は「自由」。"
@@ -130,7 +130,7 @@ cases:
     priority: normal
     target: "renderer/edit/free-volume.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "傾いた面の 3 点。カメラが法線の側・逆の側・面の上。"
     expected: "w・u と面の点が式の値。逆の側は符号が変わる。面の上は外積の向きのまま。"
@@ -142,7 +142,7 @@ cases:
     priority: normal
     target: "renderer/edit/free-volume.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "垂直の置き方と同じ 2 点とカメラ、同じ鉛直の面の 3 点目。"
     expected: "u・w・面の点の水平・幅・奥行き・厚みが verticalPlaneOf の値と一致する。"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "renderer/edit/free-volume.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "水平の面のカメラの上下。法線の水平成分が FLAT_NORMAL 未満の面。"
     expected: "u は X 軸かその射影で、単位長さで法線と直交する。"
@@ -166,7 +166,7 @@ cases:
     priority: normal
     target: "renderer/edit/free-volume.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "同じ面の別の 3 点目。"
     expected: "矩形は中心 0・幅 2・奥行き 1・回転 0、厚みは ±0.1 で同じ。"
@@ -178,7 +178,7 @@ cases:
     priority: normal
     target: "renderer/edit/free-volume.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "対角が短い・一直線・直線から下限未満・幅が小さい・奥行きが小さい・下限ちょうど。"
     expected: "freeSmall・freeCollinear・freeCollinear・freeSmall・freeSmall。下限ちょうどは受け付ける。"
@@ -190,7 +190,7 @@ cases:
     priority: normal
     target: "renderer/edit/free-volume.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "各段階で点なし・近すぎる点・一直線の点・正しい点。"
     expected: "点なしは noPoint、近すぎは freeSmall、一直線は freeCollinear で同じ段階。正しい点で次へ進み、3 点目で置く。"
@@ -202,7 +202,7 @@ cases:
     priority: normal
     target: "renderer/edit/free-volume.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "P1 の後と P2 の後で、カーソルの点なし・受け付けない点・正しい点。"
     expected: "P1 の後は線。P2 の後は対角の線、invalid の線、面の上の矩形を閉じた 5 点。"
@@ -214,7 +214,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-ops.ts"
     design_ref: "detailed-design.md §2.31"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "端数のある origin と単位ベクトルの軸。"
     expected: "キーの並びは id・name・orientation・plane。origin は 0.001 m に丸め、u・w は変えない。"
@@ -226,7 +226,7 @@ cases:
     priority: normal
     target: "renderer/edit/handles.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "自由の矩形と多角形。"
     expected: "種類の列が完全に一致し、回転は無い。axis は w、位置は手前の面の上。"
@@ -238,7 +238,7 @@ cases:
     priority: normal
     target: "renderer/edit/handles.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "局所座標の押した点と今の点、局所座標の視線。"
     expected: "形と厚みが式の値で、面は同じ。"
@@ -250,7 +250,7 @@ cases:
     priority: normal
     target: "renderer/edit/vertical-volume.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "自由のボリュームと水平のボリューム。"
     expected: "(0, 0.6, −0.8)、水平は null。"
@@ -262,7 +262,7 @@ cases:
     priority: normal
     target: "renderer/map/map-volumes.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "辺の上と内側の点を含む点群、自由のボリューム。"
     expected: "凸包の頂点が反時計回りで完全に一致する。図形は outline で選択中。"
@@ -274,7 +274,7 @@ cases:
     priority: normal
     target: "renderer/edit/edit-look.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "厚み・回転・本体のドラッグ。"
     expected: "厚みの札、null、null。"
@@ -286,7 +286,7 @@ cases:
     priority: normal
     target: "shared/edit-keys.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "自由と垂直の volumeShapeKey・cloudPaintKey、軸の違う自由。"
     expected: "自由は面の全成分が入り、軸が違えば鍵も違う。垂直の末尾は従来の値。"
@@ -298,7 +298,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-list.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/free-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/free-volume.test.ts
     implemented: true
     input: "自由のボリューム 1 件。"
     expected: "項目の向きが free。"
@@ -310,7 +310,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts"
     design_ref: "detailed-design.md §5.54"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-free.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-free.test.ts
     implemented: true
     input: "道具 volumeFree で 3 回押して離す。"
     expected: "段階が進み、3 回目で向き free のボリュームが足され、選択中で道具は select。"
@@ -322,7 +322,7 @@ cases:
     priority: normal
     target: "renderer/services/edit-store.service.ts"
     design_ref: "detailed-design.md §5.54"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-free.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-free.test.ts
     implemented: true
     input: "点なし、正しい点、一直線の点、点なしの順に押す。"
     expected: "知らせは noPoint → 消える → freeCollinear → noPoint。段階は留まる。"
@@ -334,7 +334,7 @@ cases:
     priority: normal
     target: "renderer/services/edit-store.service.ts"
     design_ref: "detailed-design.md §5.54"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-free.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-free.test.ts
     implemented: true
     input: "2 点目の後に Escape。"
     expected: "下書きが消え、道具は volumeFree のまま、ボリュームは増えない。"
@@ -346,7 +346,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts"
     design_ref: "detailed-design.md §5.54"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-free.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-free.test.ts
     implemented: true
     input: "P1 の後のカーソルの移動。置いた後の undo。"
     expected: "current が点を追い、点なしで null。undo でボリュームが消える。"
@@ -358,7 +358,7 @@ cases:
     priority: normal
     target: "renderer/app/edit-toolbar.ts"
     design_ref: "detailed-design.md §4.71"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-free.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-free.test.ts
     implemented: true
     input: "toolFitsMode の全道具、edit-toolbar.ts の原文、辞書。"
     expected: "点群・パノラマの道具の集合と、行の tool・key・hint の組が完全に一致する。ラベルは水平・垂直・自由。"

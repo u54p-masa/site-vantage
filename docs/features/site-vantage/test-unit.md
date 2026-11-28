@@ -20,13 +20,13 @@ updated: 2026-11-15
 
 ## 2. 前提環境
 
-- devcontainer(Linux)の Node 22。`site-vantage/` で `npm ci` した状態。`ng build lib` は要らない。
+- devcontainer(Linux)の Node 22。`packages/app/` で `npm ci` した状態。`ng build lib` は要らない。
 - Electron もディスプレイも使わない。`electron` のモジュールは `test/main/fake-electron.ts` と `vi.mock` で差し替える。
 - 実 IVION にも AWS にも接続しない。IVION は偽の `fetch` で作り、試験データは試験の中で作る。
 - ファイルが要る試験は `os.tmpdir()` の下に試験ごとのフォルダを作り、試験の後で消す。
-- 推論の部品(`site-vantage/inference/`)の試験は Python 3.12 の pytest で、`npm run test:inference` が作る `inference/.venv` の pytest で流す(`.venv` を作るのに `uv` を使う)。GPU・CUDA・実モデルの重みは使わず、Qwen3-VL と SAM は `tests/` の偽のモデルに替える。実モデルでの確かめは GPU の PC での手作業(機能設計 §14.2.4)。
-- メッシュ化の推論の部品(`site-vantage/inference/` の `sv_inference/mesh/`・`input_job.py`・`childproc.py`・`progress.py`・`lanes.py`・`pano_depth.py`)は同じ `inference/.venv`(Open3D・NumPy・SciPy あり、PyTorch なし)の pytest で回す(実の推論の部品も IVION も起こさない。深度推定と Qwen3-VL は偽物)。
-- 部材の当てはめの推論の部品(`site-vantage/inference/` の `sv_inference/bim/`)は Python 3.12 の pytest で、torch と GPU に依らない試験用の依存に Open3D・SciPy・IfcOpenShell・trimesh を入れた環境で回す(実の推論の部品も IVION も起こさない)。メッシュ化と同じ `inference/.venv` の pytest で流す(試験用の依存は extra `test`。詳細設計 §18.11)。
+- 推論の部品(`packages/app/inference/`)の試験は Python 3.12 の pytest で、`npm run test:inference` が作る `inference/.venv` の pytest で流す(`.venv` を作るのに `uv` を使う)。GPU・CUDA・実モデルの重みは使わず、Qwen3-VL と SAM は `tests/` の偽のモデルに替える。実モデルでの確かめは GPU の PC での手作業(機能設計 §14.2.4)。
+- メッシュ化の推論の部品(`packages/app/inference/` の `sv_inference/mesh/`・`input_job.py`・`childproc.py`・`progress.py`・`lanes.py`・`pano_depth.py`)は同じ `inference/.venv`(Open3D・NumPy・SciPy あり、PyTorch なし)の pytest で回す(実の推論の部品も IVION も起こさない。深度推定と Qwen3-VL は偽物)。
+- 部材の当てはめの推論の部品(`packages/app/inference/` の `sv_inference/bim/`)は Python 3.12 の pytest で、torch と GPU に依らない試験用の依存に Open3D・SciPy・IfcOpenShell・trimesh を入れた環境で回す(実の推論の部品も IVION も起こさない)。メッシュ化と同じ `inference/.venv` の pytest で流す(試験用の依存は extra `test`。詳細設計 §18.11)。
 
 ## 3. 方針
 

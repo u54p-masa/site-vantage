@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/main/safe-log.ts"
     design_ref: "detailed-design.md §5.8"
-    spec_file: site-vantage/test/main/safe-log.test.ts
+    spec_file: packages/app/test/main/safe-log.test.ts
     implemented: true
     input: "事象名・kind・status・データセット ID を渡す。型を外して url・headers・message・ノード名の余分なキーと、kind に Error のオブジェクトを渡す"
     expected: "出力に 4 項目の値があり、余分なキーの値と Error のメッセージが無い"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/main の原文"
     design_ref: "detailed-design.md §5.8"
-    spec_file: site-vantage/test/main/safe-log.test.ts
+    spec_file: packages/app/test/main/safe-log.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/main') の全 .ts を読む"
     expected: "console. の出現が safe-log.ts の他に無い"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts と src/main/node-fetcher.ts の失敗"
     design_ref: "detailed-design.md §5.8、detailed-design.md §3.3"
-    spec_file: site-vantage/test/main/safe-log.test.ts
+    spec_file: packages/app/test/main/safe-log.test.ts
     implemented: true
     input: "fetch の拒否のメッセージに目印の URL とトークンを入れて、認証付き要求と cloud:read-node を失敗させる"
     expected: "戻りの直列化と console のスパイに目印が無く、kind が network か tls"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/main の IPC の全チャネル"
     design_ref: "detailed-design.md §3.2、detailed-design.md §5.8、requirements.md §4.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "偽の ipcMain と偽の IVION で、ログイン → sites:list → site:open → dataset:open → cloud:read-hierarchy → cloud:read-node → 401 と更新 → 403 と再発行 → 500 → ログアウトを通す"
     expected: "全チャネルの戻りと auth:changed の全件(バイナリは除く)と console の全メソッドのスパイに、アクセストークン・refresh token・mandate のトークン・署名付き URL の目印が無い"
@@ -62,7 +62,7 @@ cases:
     priority: normal
     target: "src/shared/result.ts"
     design_ref: "detailed-design.md §3.3、detailed-design.md §8.4.2、detailed-design.md §11.1、detailed-design.md §9.1、detailed-design.md §14.4.3、detailed-design.md §15.9.2、detailed-design.md §16.1.4"
-    spec_file: site-vantage/test/shared/result.test.ts
+    spec_file: packages/app/test/shared/result.test.ts
     implemented: true
     input: "成功の値と、status あり・なしの失敗と、retryAfterMs ありの rateLimited の失敗を作る。INVALID_REASONS を読む"
     expected: "1. 形が ok: true と value、ok: false と error。2. error に URL と本文を持たない。3. 種別の集合が network・tls・forbidden・notFound・server・invalid・unsupported・busy・aborted・invalidArgument・invalidUrl・notHttps・duplicate・cacheTooSmall・diskFull・diskError・offline・storage と、3D モデルの保存先の readOnly・conflict・outcomeUnknown・rateLimited・noSpace・authRequired・reauthResumable・corrupt・storageUnavailable と、AI のラベル付けの inference・skipped の 29 種と完全一致する。4. rateLimited の error が retryAfterMs を持つ。5. INVALID_REASONS が encoding・noPosition・noRgb・metadata・transform・range・length・decompress・signedUrl・response・icon と完全一致する"
@@ -75,7 +75,7 @@ cases:
     priority: high
     target: "src/shared/bridge-api.ts と src/shared/model3d-api.ts と src/shared/ai-api.ts と src/shared/plate-api.ts のチャネルの一覧"
     design_ref: "functional-design.md §1.3、functional-design.md §7.12、requirements.md §4.2、functional-design.md §10.3、detailed-design.md §13.4、functional-design.md §8.2、functional-design.md §13.7、detailed-design.md §14.4.1、functional-design.md §14.4、functional-design.md §15.10"
-    spec_file: site-vantage/test/shared/bridge-api.test.ts
+    spec_file: packages/app/test/shared/bridge-api.test.ts
     implemented: true
     input: "4 つのファイルのチャネルの一覧を読んで合わせる"
     expected: "1. settings:get・settings:update・instances:list・instances:add・instances:remove・instances:select・auth:start・auth:reopen・auth:cancel・auth:retry・auth:logout・sites:list・site:open・site:model・site:close・dataset:open・cloud:read-hierarchy・cloud:read-node・cloud:cancel・volume:list・volume:load・volume:save・volume:delete・measure:list・measure:put・measure:remove・pois:list・poi:icon・cache:get・cache:clear・cache:pin・cache:resume・cache:check・cache:cancel-pin・cache:unpin・cache:usage・cache:delete-scope・cache:download・cache:refresh の 39 本と auth:changed・cache:changed・connectivity:changed に完全一致する。2. invoke は本体の 39 本と詳細設計 §14.4.1 の model3d の 23 本と app:close と UT-1770 の ai と labels の 18 本(ai:open-install-log を含む)と UT-1920 の plates の 19 本の計 104 本で重ならない。3. メインからの知らせが auth:changed・cache:changed・connectivity:changed・model3d:changed・model3d:progress・app:close-requested・ai:changed・ai:install-progress・plates:changed の 9 本。4. URL を引数に持つ口は instances:add の他に無い"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/shared/bridge-api.ts の検証関数"
     design_ref: "detailed-design.md §3.2"
-    spec_file: site-vantage/test/shared/bridge-api.test.ts
+    spec_file: packages/app/test/shared/bridge-api.test.ts
     implemented: true
     input: "各チャネルに 欠落・型違い・null を渡す。境界: size の 64 MiB と +1 と 0、expectedBytes の 256 MiB と +1 と 0、offset の 0 と −1 と 1.5 と 2^53、requestId の 0 と 1、layer の cloud・visibility・other、cloud:cancel の 1,024 件と 1,025 件、URL の 2,048 字と 2,049 字、表示名の 200 字と 201 字、settings:update の instances・範囲外の値(measureDigits を含む)、measure の 3 つの口の handle の −1 と 1.5、measure:remove の id の空文字と数値"
     expected: "境界の内側(64 MiB・256 MiB・offset 0・requestId 1・cloud と visibility・1,024 件・2,048 字・200 字)だけを通す。measure の口は handle が非負の整数で、id が空でない文字列のときだけ通す(計測の中身の検証は UT-1150〜UT-1154)"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の isTrustedSender"
     design_ref: "detailed-design.md §3.2、detailed-design.md §1.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "a. 別の webContents b. app://site-vantage/ でない senderFrame の URL c. senderFrame が無い d. アプリのウィンドウがまだ無い e. app://site-vantage/ のサブフレーム で全チャネルを呼ぶ"
     expected: "どれもハンドラ本体が呼ばれない"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts"
     design_ref: "detailed-design.md §3.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "信頼できる送り手から、各チャネルへ型の違う引数を渡す"
     expected: "拒否でなく ok: false の invalidArgument が返り、ハンドラ本体を呼ばない"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts"
     design_ref: "detailed-design.md §3.3、detailed-design.md §14.1.1"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "ハンドラ本体が a. 目印を含む Error b. IvionError(forbidden) c. 目印を含む message の StorageError(conflict) を投げる"
     expected: "1. どれも invoke が拒否にならず ok: false で、戻りの直列化に目印が無い。2. b は kind forbidden、c は kind conflict(toResultError を持つ例外はその値を写す)"
@@ -140,7 +140,7 @@ cases:
     priority: normal
     target: "src/main/ipc.ts"
     design_ref: "detailed-design.md §3.2、detailed-design.md §2.1"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "instances:add に不正な URL・http・重複を渡す。設定の破損と暗号化なしの条件で、getPreferredSystemLanguages の先頭が a. ja-JP b. en-US c. 空 として settings:get を呼ぶ"
     expected: "順に invalidUrl・notHttps・duplicate。settings:get が settings(instances なし)・encryptionAvailable: false・loadFailed: true を持ち、osLanguage が a は ja、b・c は en"
@@ -153,7 +153,7 @@ cases:
     priority: normal
     target: "src/main/ipc.ts"
     design_ref: "detailed-design.md §3.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "ログイン済みと未ログインのインスタンスを持つ状態で呼ぶ"
     expected: "各項目のキーが id・url・name・auth だけで、auth が状態どおり。selectedId が選択中の ID"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/preload/preload.ts"
     design_ref: "detailed-design.md §1.3、detailed-design.md §8.4.1、detailed-design.md §14.1.2、requirements.md §4.2"
-    spec_file: site-vantage/test/main/preload.test.ts
+    spec_file: packages/app/test/main/preload.test.ts
     implemented: true
     input: "偽の contextBridge と ipcRenderer で読み込み、公開された値を見る"
     expected: "1. 公開名が siteVantage の 1 つ。2. 値が関数と auth:changed・cache:changed・connectivity:changed・model3d:changed・model3d:progress・app:close-requested・ai:changed・ai:install-progress の購読だけで、ipcRenderer そのものと invoke の素通しが無い。3. measureList・measurePut・measureRemove と 3D モデルの口と AI の口を含む各関数が決まったチャネルへ決まった引数だけを渡す。4. 購読の解除ができ、event の sender を渡さない。5. MessagePort を受け渡さない"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/main/window.ts の windowOptions"
     design_ref: "detailed-design.md §1.2、requirements.md §4.2"
-    spec_file: site-vantage/test/main/window.test.ts
+    spec_file: packages/app/test/main/window.test.ts
     implemented: true
     input: "devTools を真・偽で呼ぶ"
     expected: "sandbox と contextIsolation が真、nodeIntegration・nodeIntegrationInWorker・webviewTag が偽、devTools が引数どおり、最小の大きさが 960 × 640"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/main/window.ts の hardenWebContents と hardenSession"
     design_ref: "detailed-design.md §1.2、requirements.md §4.2"
-    spec_file: site-vantage/test/main/window.test.ts
+    spec_file: packages/app/test/main/window.test.ts
     implemented: true
     input: "will-navigate・will-redirect・will-attach-webview を発火し、setWindowOpenHandler の関数を呼ぶ。権限の要求と確認を呼ぶ"
     expected: "すべて preventDefault され、新しいウィンドウは deny、権限は偽。スペルチェックの取得先が app://site-vantage/"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/main/app-protocol.ts"
     design_ref: "detailed-design.md §1.2、detailed-design.md §14.5.3、requirements.md §4.2"
-    spec_file: site-vantage/test/main/app-protocol.test.ts
+    spec_file: packages/app/test/main/app-protocol.test.ts
     implemented: true
     input: "app://site-vantage/・app://site-vantage/a.js・app://other/a.js・..・%2e%2e・%2f・%5c を含むパス・無いファイル"
     expected: "前の 2 つだけ 200。他は 404。すべての応答に CSP が付き、connect-src が 'self' と blob: だけ、script-src が 'self' と 'wasm-unsafe-eval' だけで、外のスクリプトの出どころが無い"
@@ -218,7 +218,7 @@ cases:
     priority: normal
     target: "src/renderer/index.html と src/main/app-protocol.ts の原文"
     design_ref: "detailed-design.md §1.4"
-    spec_file: site-vantage/test/main/app-protocol.test.ts
+    spec_file: packages/app/test/main/app-protocol.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer/index.html') を読む"
     expected: "meta の content が定数 CSP と一字一句同じ"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/main/network-guard.ts"
     design_ref: "detailed-design.md §1.2、requirements.md §4.2"
-    spec_file: site-vantage/test/main/network-guard.test.ts
+    spec_file: packages/app/test/main/network-guard.test.ts
     implemented: true
     input: "app://site-vantage/x・blob:x・data:x・https://ivion.example・http://127.0.0.1・devtools:x を、allowDevtools の真・偽で渡す"
     expected: "前の 3 つは通す。https と http は取り消して blockedCount が増える。devtools は真のときだけ通す"
@@ -244,7 +244,7 @@ cases:
     priority: high
     target: "src/main/main.ts の原文"
     design_ref: "detailed-design.md §4.3、detailed-design.md §1.2"
-    spec_file: site-vantage/test/main/network-guard.test.ts
+    spec_file: packages/app/test/main/network-guard.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/main') の原文を読む"
     expected: "session.fromPartition('ivion') があり persist: で始まる名前が無い。onBeforeRequest の受け手は defaultSession が NetworkGuard、ivion のセッションが OriginAllowlist"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "src と scripts の原文"
     design_ref: "detailed-design.md §5.9、requirements.md §4.2"
-    spec_file: site-vantage/test/main/network-guard.test.ts
+    spec_file: packages/app/test/main/network-guard.test.ts
     implemented: true
     input: "join(process.cwd(), 'src') と join(process.cwd(), 'scripts') の全ファイルを読む"
     expected: "setCertificateVerifyProc・ignore-certificate-errors・certificate-error・NODE_TLS_REJECT_UNAUTHORIZED の出現が無い"
@@ -270,7 +270,7 @@ cases:
     priority: high
     target: "src/main/test-hooks.ts の有効の判定"
     design_ref: "detailed-design.md §3.4"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "__SV_TEST_HOOKS__ の真偽 × isPackaged の真偽 × SITE_VANTAGE_TEST_HOOKS(1・未設定)の 8 通りと、ビルドが真・isPackaged が偽で環境変数が 0・true・空文字・1 に空白を足した値"
     expected: "ビルドが真・isPackaged が偽・環境変数がちょうど 1 の 1 通りだけ真"
@@ -283,7 +283,7 @@ cases:
     priority: high
     target: "src/main/test-hooks.ts の設置"
     design_ref: "detailed-design.md §3.4"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "判定を偽にして設置する口を呼び、AuthFlow の開く口を呼ぶ"
     expected: "globalThis.__siteVantageTest が undefined。shell.openExternal が呼ばれる"
@@ -296,7 +296,7 @@ cases:
     priority: high
     target: "src/main/test-hooks.ts の環境変数の読み"
     design_ref: "detailed-design.md §3.4"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "判定を偽にして SITE_VANTAGE_TEST_USER_DATA・SITE_VANTAGE_TEST_NO_ENCRYPTION=1・SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP=1 を置く"
     expected: "userData は既定のまま、暗号化の判定は変わらず、http://127.0.0.1 は notHttps"
@@ -309,7 +309,7 @@ cases:
     priority: normal
     target: "src/main/test-hooks.ts の環境変数の読み"
     design_ref: "detailed-design.md §3.4"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "判定を真にして、3 つの環境変数を置く。NO_ENCRYPTION と ALLOW_LOOPBACK_HTTP は 0 でも試す"
     expected: "userData が指定の場所。1 のときだけ encryptionAvailable の偽と http://127.0.0.1 の許可が効く"
@@ -322,7 +322,7 @@ cases:
     priority: high
     target: "src/main/test-hooks.ts の setTokens"
     design_ref: "detailed-design.md §3.4"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "目印のトークンで a. 未登録の URL b. 登録済みの URL c. persist: true を渡す"
     expected: "1. a は追加されて loggedIn。2. b は増えない。3. 戻りが undefined で、口の全メソッドの戻りに目印が無い。4. a・b は tokens.json に書かず、c は書く。5. console のスパイに目印が無い"
@@ -335,7 +335,7 @@ cases:
     priority: normal
     target: "src/main/test-hooks.ts の takeOpenedUrls"
     design_ref: "detailed-design.md §3.4"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "判定を真にして AuthFlow の開く口を 2 回呼び、takeOpenedUrls を 2 回呼ぶ"
     expected: "shell.openExternal を呼ばない。1 回目は 2 件、2 回目は空"
@@ -348,7 +348,7 @@ cases:
     priority: normal
     target: "src/main/test-hooks.ts の blocked"
     design_ref: "detailed-design.md §3.4、detailed-design.md §5.9"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "レンダラのセッションの受け手で外への要求を 2 回遮断してから blocked を呼び、次に通信専用セッションの受け手で未登録のオリジン(リダイレクトの先)を 1 回遮断して blocked を呼ぶ"
     expected: "遮断の数が 2、次に 3"
@@ -361,7 +361,7 @@ cases:
     priority: normal
     target: "src/shared/build-info.ts の parseBuildInfo"
     design_ref: "detailed-design.md §1.3"
-    spec_file: site-vantage/test/shared/build-info.test.ts
+    spec_file: packages/app/test/shared/build-info.test.ts
     implemented: true
     input: "a. 正しい形 b. 文字列の項目が数値 c. 項目の欠落 d. オブジェクトでない値"
     expected: "a は値を返す。b・c・d は受けない。src/main に build-info-reader.ts が無い"
@@ -374,7 +374,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の Backend"
     design_ref: "detailed-design.md §4.2、functional-design.md §1.3"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "A を選択してサイトを開き、a. B を選択 b. null を選択 c. 一覧に無い ID を選択。その後に sites:list と auth:start を呼ぶ"
     expected: "a・b はサイトの要求が aborted になり AuthView を返す。c は invalidArgument で選択が変わらない。sites:list と auth:start は引数なしで選択中を対象にし、未選択では invalidArgument"
@@ -387,7 +387,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の Backend"
     design_ref: "functional-design.md §2.4.1、detailed-design.md §5.9"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "選択中でサイトを開いた A を instances:remove する"
     expected: "サイトが閉じ、selectedId が null で、A のオリジンが OriginAllowlist から消え、A のトークンが消える"
@@ -400,7 +400,7 @@ cases:
     priority: high
     target: "src/main/network-guard.ts の OriginAllowlist"
     design_ref: "detailed-design.md §5.9、detailed-design.md §8.1、functional-design.md §1.4"
-    spec_file: site-vantage/test/main/network-guard.test.ts
+    spec_file: packages/app/test/main/network-guard.test.ts
     implemented: true
     input: "インスタンス https://ivion.example と、持ち主 o1 の署名付き URL のオリジン https://cdn.example(addSigned)を足す。両者と https://other.example、ポート違い、http の同名、リダイレクトの先としての https://other.example を判定する。次にインスタンスを消し、o1 を clearSigned する"
     expected: "足した 2 つだけ通し、他は取り消す(リダイレクトの先も同じ)。消した後は通さない。取り消した回数を blockedCount で数える(8 回)"
@@ -413,7 +413,7 @@ cases:
     priority: high
     target: "src/main/network-guard.ts の onBeforeSendHeaders の受け手"
     design_ref: "detailed-design.md §5.9"
-    spec_file: site-vantage/test/main/network-guard.test.ts
+    spec_file: packages/app/test/main/network-guard.test.ts
     implemented: true
     input: "X-Authorization 付きの要求の URL が a. インスタンスのオリジン b. 署名付き URL のオリジン(リダイレクトの先)にする。ヘッダ名を小文字にした形も渡す"
     expected: "a は残す。b は大文字小文字によらず外し、他のヘッダは変えない"
@@ -426,7 +426,7 @@ cases:
     priority: normal
     target: "src/main/window.ts の APP_BG"
     design_ref: "detailed-design.md §5.9、functional-design.md §2.11"
-    spec_file: site-vantage/test/main/window.test.ts
+    spec_file: packages/app/test/main/window.test.ts
     implemented: true
     input: "join(process.cwd(), '../ng-apps/projects/lib/styles/_tokens.scss') のライトとダークの --app-bg を読み、テーマ別に windowOptions を呼ぶ"
     expected: "backgroundColor がテーマごとに読んだ値と同じ"
@@ -439,7 +439,7 @@ cases:
     priority: normal
     target: "src/main/main.ts の原文"
     design_ref: "functional-design.md §1.4"
-    spec_file: site-vantage/test/main/window.test.ts
+    spec_file: packages/app/test/main/window.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/main/main.ts') を読む"
     expected: "requestSingleInstanceLock と second-instance の受け手がある"
@@ -452,7 +452,7 @@ cases:
     priority: normal
     target: "src/main/safe-log.ts"
     design_ref: "detailed-design.md §5.8"
-    spec_file: site-vantage/test/main/safe-log.test.ts
+    spec_file: packages/app/test/main/safe-log.test.ts
     implemented: true
     input: "事象名だけ・kind だけ足す・status だけ足す・全部"
     expected: "渡した項目だけが出て、undefined の項目を出さない"
@@ -465,7 +465,7 @@ cases:
     priority: normal
     target: "src/main/ipc.ts の isTrustedSender"
     design_ref: "detailed-design.md §3.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "app が null・sender が違う・senderFrame が mainFrame でない・senderFrame の url が app://site-vantage.evil/・主フレームで url が app://site-vantage/"
     expected: "最後だけ真"
@@ -478,7 +478,7 @@ cases:
     priority: normal
     target: "src/preload/preload.ts"
     design_ref: "detailed-design.md §1.3"
-    spec_file: site-vantage/test/main/preload.test.ts
+    spec_file: packages/app/test/main/preload.test.ts
     implemented: true
     input: "2 つを購読して片方を 2 回解除する"
     expected: "残りの購読は auth:changed を受け続ける"
@@ -492,7 +492,7 @@ cases:
     priority: high
     target: "src/main/test-hooks.ts の memoryBudget、src/main/node-fetcher.ts の ReadGate、src/main/ipc.ts の readStatsForTest"
     design_ref: "detailed-design.md §3.4、detailed-design.md §4.1"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "a. レンダラの戻りを正しい形・値が欠けた形・負・文字列・NaN・例外にする b. 実行 1 本の門に 10 と 20 を並べる c. 偽の IVION で階層の塊を 1 つ読み、ノードの応答を保留してから返す"
     expected: "1. a は正しい形のときだけレンダラの値を返し、他はレンダラの 4 項目が null でメインの値は残る。2. b は実行 10・待ち 20 で、終わると 0。3. c は保留の間 mainQueuedBytes が size + expectedBytes で、終わると 0、completedRequests 2、decompressedCount 1"
@@ -505,7 +505,7 @@ cases:
     priority: normal
     target: "src/main/test-hooks.ts の tokenStats、src/main/ivion-client.ts の refreshCount・accessExpiresAt"
     design_ref: "detailed-design.md §3.4、detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "期限の近い JWT と目印の refresh token を入れて sites:list で更新させ、末尾に / を付けた URL・登録の無い URL・exp の無いトークンで読む"
     expected: "1. 更新の前は回数 0 と元の exp × 1000、後は回数 1 と新しい exp × 1000。2. 末尾の / は同じインスタンス。3. 登録の無い URL は null。4. exp の無いトークンは期限が null。5. 戻りに目印が無い"
@@ -518,7 +518,7 @@ cases:
     priority: high
     target: "src/main/test-hooks.ts の IpcLog と SecretLedger の mask"
     design_ref: "detailed-design.md §3.4"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "目印のアクセストークンと署名付き URL を控え、それらを含む文字列・バイト列・応答の呼び出し、auth:changed、拒んだ送り手を記録する"
     expected: "1. 番号順に toMain・toRenderer・拒否が並ぶ。2. 文字列の秘密は [secret:<種類>] に置き換わり、バイト列は長さと見つけた秘密の目印だけになる。3. 直列化に目印の値が無い。4. 読んだ写しを変えても控えは変わらない。5. secretProbe は伏せた目印を一致に数える"
@@ -531,7 +531,7 @@ cases:
     priority: high
     target: "src/main/test-hooks.ts の SecretLedger の probe、src/main/ivion-client.ts と src/main/site-session.ts の onSecret"
     design_ref: "detailed-design.md §3.4"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "a. アクセス 2 件(と空)・refresh 1 件・署名付き URL 2 件(クエリあり 1 件)を控え、同じ内容を文字列・Uint8Array の一部・ArrayBuffer で渡す。目印だけの文字列も渡す b. 偽の IVION でログインしてサイトを開いた Backend の控えに、アクセストークンと署名付き URL を渡す"
     expected: "1. a は 3 つの形で同じ件数(アクセス 2/2・refresh 1/1・URL 2/1・クエリ 1/2)。空は数えない。2. 目印は種類ごとに 1 件で、全体の目印はクエリにも数える。3. 戻りに値が無い。4. b は発行がアクセス・refresh・URL・クエリとも 1 件で、一致は refresh を除き 1 件"
@@ -544,7 +544,7 @@ cases:
     priority: normal
     target: "src/main/test-hooks.ts の allowlist、src/main/network-guard.ts の OriginAllowlist の origins"
     design_ref: "detailed-design.md §3.4、detailed-design.md §5.9"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "a. インスタンス 2 件と署名付き URL のオリジン 2 件(1 件はインスタンスと同じ)を置き、署名付き URL を消す b. 偽の IVION でサイトを開いてから閉じる"
     expected: "1. a は重なりの無い昇順で、消すとインスタンスだけ。2. b は開いている間インスタンスと CDN のオリジン、閉じるとインスタンスだけ"
@@ -557,7 +557,7 @@ cases:
     priority: high
     target: "src/main/main.ts の差し込み口の配線"
     design_ref: "detailed-design.md §3.4、detailed-design.md §8.4.3、detailed-design.md §11.1、detailed-design.md §14.10、detailed-design.md §15.11、detailed-design.md §16.13、detailed-design.md §17.1.6、detailed-design.md §19.1.5"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "判定を真にして起こし、setTokens に目印のトークンを渡して instances:list・instances:select・sites:list を呼び、各口を読む。executeJavaScript の戻りを null と値で替える"
     expected: "1. 口は 27(本体の 8 つと cacheStats・volumeResult・storageFault・storageStats・storageRecover と、詳細設計 §15.11 の ai・aiRun・frameTimes・aiWorkFiles と、詳細設計 §16.13 の plates・failNextDbWrite・plateRun と、§17.1.6 の meshRun・meshLayer と、§19.1.5 の meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、§43.6 の viewerStats)。2. ipcLog に 3 つのチャネルが toMain で順に並び、auth:changed が toRenderer にある。3. ipcLog の直列化の secretProbe は発行 1・一致 0。4. allowlist はインスタンスだけ、tokenStats は回数 0。5. memoryBudget は決まった式で executeJavaScript を呼び、null ならレンダラの値が null。6. どの戻りにも目印が無い"
@@ -570,7 +570,7 @@ cases:
     priority: normal
     target: "src/shared/test-probe.ts"
     design_ref: "detailed-design.md §3.4"
-    spec_file: site-vantage/test/shared/test-probe.test.ts
+    spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
     input: "a. view が無い・inFlightBytes が 42・0 の view で読む b. 対象へ置き、メインの式を読む c. 正しい形・余分な項目・欠けた項目・負・Infinity・文字列の戻りを確かめる"
     expected: "1. a は null、42、0。2. b は決まった名前で置かれ、式がその名前を読む。3. c は正しい形だけを通し、余分な項目を落とす"
@@ -583,7 +583,7 @@ cases:
     priority: normal
     target: "src/shared/test-probe.ts の createRendererProbe"
     design_ref: "detailed-design.md §3.4"
-    spec_file: site-vantage/test/shared/test-probe.test.ts
+    spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
     input: "a. 作ったばかりの実物の CloudView を読む b. 4 項目が 1・2・3・4 の view を読む"
     expected: "1. a は 4 項目とも 0 で null が無く、メインの形の検査を通る。2. b は inFlightBytes 1・retainedBytes 2・evictedNodes 3・deferredRequests 4 を取り違えずに返す"

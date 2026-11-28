@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "shared/overlap-grid.ts・reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/shared/overlap-grid.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/overlap-grid.test.ts
     implemented: true
     input: "箱なし、2 つの箱、大きさ 0 の箱、回転と平行移動のある箱。"
     expected: "null、原点は最小の角・間隔 0.1・大きさは floor(辺 ÷ 間隔) + 1、[1, 1, 1]、変換後の外接箱。"
@@ -22,7 +22,7 @@ cases:
     priority: normal
     target: "shared/overlap-grid.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/shared/overlap-grid.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/overlap-grid.test.ts
     implemented: true
     input: "1 軸だけの長い箱の上限ちょうどと超え、65536 × 65535 と 65536 × 65536 の面。"
     expected: "上限ちょうどは広げない。超えると 2 倍。1 軸 1025 格子は広げない。"
@@ -34,7 +34,7 @@ cases:
     priority: normal
     target: "shared/overlap-grid.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/shared/overlap-grid.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/overlap-grid.test.ts
     implemented: true
     input: "原点・各軸の境の前後の点、範囲の外の 6 点、1 項目ずつ違う格子。"
     expected: "番号は x + y × nx + z × nx × ny。外は −1。違う項目があれば偽。"
@@ -46,7 +46,7 @@ cases:
     priority: normal
     target: "reader/overlap-counts.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "小さい容量で 5,000 件足す。番号 0 も足す。"
     expected: "get と forEach が足した集合と完全に一致する。"
@@ -58,7 +58,7 @@ cases:
     priority: normal
     target: "reader/overlap-counts.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "離れた格子に 10 対 9、5 対 6、5 対 5、2 対 1、3 対 2、100 対 無し。3 つ巴 5・5・6。"
     expected: "表の組が完全に一致する。3 ちょうどは勝者。候補が 1 つの格子は載らない。同点の後の最多は勝つ。"
@@ -70,7 +70,7 @@ cases:
     priority: normal
     target: "reader/overlap-counts.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "10 対 7 対 4 の格子で 3 つ・上位を外した 2 つ・1 つ・候補なし。"
     expected: "順に 最多・次点・表が空・表が空。"
@@ -82,7 +82,7 @@ cases:
     priority: normal
     target: "reader/overlap-counts.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "箱を 2 回足して 1 回ずつ引く。区画の境の両側の格子。範囲の外の箱。Morton の鍵。"
     expected: "残っている間は偽、0 になると真。隣の区画は真。外は端へ丸める。鍵は同じ区画で同じ、軸のビットの順。"
@@ -94,7 +94,7 @@ cases:
     priority: normal
     target: "reader/overlap-counts.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "周りが A の斑点(点あり・点なし)、勝者なし・同点の真ん中、票が同数、最多の票が割れる、1 票の近傍、A B A B の並び。周りは候補が 1 つの格子。"
     expected: "点があれば周りへ替わる。点が無い・勝者なし・票が同数・割れるときは替わらない。自分に 1 票。A B A B は A A B B。候補が 1 つの格子は票にだけ数え、表に載らない。"
@@ -106,7 +106,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "段の数の違う 2 データセット。回転と平行移動のあるデータセット、範囲の外の点、点 0 のノード。"
     expected: "読む順は段の昇順。通知の段・総数・counting・表の有無の並びが一致する。変換後の格子で数え、外の点は数えず、点 0 は読まない。"
@@ -118,7 +118,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "時計を差し替え、読むたびに進める。区画の違うノード、同じ区画の片方だけ数えた時点。"
     expected: "途中の通知で終わった区画だけ替わる。片方だけ数えた区画は前の段までの値のままで、勝者が変わらないので表を送らない。"
@@ -130,7 +130,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "3 データセットを数え終えた後に [0]、[0, 1]、[] を順に渡す。"
     expected: "勝者が 次点・無し・最多 になり、読み出しの回数は増えない。"
@@ -142,7 +142,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "段 1 のノードで投げるデータセットと健全な 2 データセット。"
     expected: "段 2 を読まない。勝者は健全な側。キャッシュのデータセットは健全な側だけ。"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "段 1 の最初のノードを読んでいる間に stop。"
     expected: "同じ段の次のノードを読まない。counting が偽の通知が無い。"
@@ -166,7 +166,7 @@ cases:
     priority: normal
     target: "reader/overlap-cache.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-cache.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-cache.test.ts
     implemented: true
     input: "点数の大きい値と空の表、段 2 と段 −1。"
     expected: "値が完全に一致する。先頭の印は BEOVLAP。"
@@ -178,7 +178,7 @@ cases:
     priority: normal
     target: "reader/overlap-cache.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-cache.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-cache.test.ts
     implemented: true
     input: "空・印・ヘッダ・前の版・次の版・識別 3 項目・格子 3 項目・段の数・段の範囲・データセットの並びと数・切れ・余り・crc32・本体の化け・点数 0・番号の範囲・昇順でない・件数の過不足。"
     expected: "すべて null。足場そのものの正しいファイルは読める。"
@@ -190,7 +190,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "2 データセットで段 1 まで・全段のキャッシュ、壊れた・読めない・段の数が違うファイル。"
     expected: "続きの段だけ読む。全段なら読まない。ほかは最初から読み、エラーにしない。"
@@ -202,7 +202,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "始める前・段の途中・全段の後に保存する。"
     expected: "段は −1・前の段・最後。段の途中の点数は前の段までの値。"
@@ -214,7 +214,7 @@ cases:
     priority: normal
     target: "reader/overlap-cache.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-cache.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-cache.test.ts
     implemented: true
     input: "a b.mask.json、p.json、p.mask.json.bak。"
     expected: "a b.overlap.bin、p.json.overlap.bin、p.mask.json.bak.overlap.bin。"
@@ -226,7 +226,7 @@ cases:
     priority: normal
     target: "reader/overlap-host.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-host.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-host.test.ts
     implemented: true
     input: "実物の Worker の口だけを持つ偽物。データセット 254 と 255、準備の失敗、結果と保存の中継、エラー、止まらない worker。"
     expected: "255 は警告だけ。失敗は外す。結果は世代と進み具合を送る。落ちたら counting 偽。shutdown は stop を送って待ち、止まらなければ打ち切る。"
@@ -238,7 +238,7 @@ cases:
     priority: normal
     target: "reader/reader-service.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-host.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-host.test.ts
     implemented: true
     input: "開く前、点群の無い bundle、点群のある合成 bundle。"
     expected: "NOT_OPEN。起こさず応える。材料と識別とキャッシュのパスを渡し、shutdown で止める。"
@@ -250,7 +250,7 @@ cases:
     priority: normal
     target: "renderer/view/point-pick.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-overlap.test.ts
     implemented: true
     input: "手前と奥の 2 点のノードに印(なし・none と drop・winner と drop・drop と winner・全部 drop)を添える。"
     expected: "drop の点だけ飛ばす。手前を消すと奥を拾い、全部消すと null。印の位置は点の番号と一致する。"
@@ -262,7 +262,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-overlap.ts・renderer/view/cloud-material.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-overlap.test.ts
     implemented: true
     input: "シェーダの原文、共有の uniform、材質。"
     expected: "判定の行がそろう。3D テクスチャの語が無い。uniform の集合は uOverlapOn だけで全材質が同じ参照。印の無いノードは 0 として読む。"
@@ -274,7 +274,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-view.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-overlap.test.ts
     implemented: true
     input: "ON / OFF、印のある・無いノード、問い合わせ中の reset。"
     expected: "uOverlapOn は ON のときだけ真で、切り替えで要求を送らず印も消えない。marks は ON で印があるときだけ。reset の後の応答では何も問い直さない。"
@@ -286,7 +286,7 @@ cases:
     priority: normal
     target: "renderer/services/cloud-overlap.service.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-overlap.service.test.ts
     implemented: true
     input: "覚えた値・壊れた値 6 通り・例外を投げる置き場。"
     expected: "既定は真。変えたときだけ書く。壊れた値は既定。例外でも続ける。"
@@ -298,7 +298,7 @@ cases:
     priority: normal
     target: "renderer/services/project-store.service.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-overlap.service.test.ts
     implemented: true
     input: "保存・別名で保存・新規の保存、受け手の失敗、保存の失敗。"
     expected: "受け手のパスが一致する。失敗は overlapSaveFailed で戻り値は真。保存の失敗では呼ばない。"
@@ -310,7 +310,7 @@ cases:
     priority: normal
     target: "renderer/services/bundle-session.service.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-overlap.service.test.ts
     implemented: true
     input: "client なし・あり・失敗の応答。"
     expected: "なしは送らない。ありはパスを送る。失敗は知らせ。"
@@ -322,7 +322,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-overlap.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-overlap.test.ts
     implemented: true
     input: "開く、通知 2 回、ON / OFF、消す、閉じる。"
     expected: "overlapStart は点群の準備の後に 1 回。世代と進み具合が一致する。始める前の消す操作は送らない。閉じた後の通知は使わない。"
@@ -334,7 +334,7 @@ cases:
     priority: normal
     target: "renderer/app/viewport.ts・renderer/i18n/ja.json"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-overlap.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-overlap.test.ts
     implemented: true
     input: "原文と辞書を読む。"
     expected: "cloud-overlap-winner と cloud-overlap-progress の行と、辞書の文言がそろう。"
@@ -346,7 +346,7 @@ cases:
     priority: normal
     target: "renderer/services/reader-client.service.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-overlap.service.test.ts
     implemented: true
     input: "通知を 2 回、間で解除。"
     expected: "1 回だけ受ける。"
@@ -358,7 +358,7 @@ cases:
     priority: normal
     target: "shared/overlap-grid.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/shared/overlap-grid.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/overlap-grid.test.ts
     implemented: true
     input: "奇数の大きさの格子の全格子の中心の点、2^31 を超える番号、印の値。"
     expected: "点から直接求めた番号と一致し、広げた格子の番号を全部覆う。桁を落とさない。印の集合が完全に一致する。"
@@ -370,7 +370,7 @@ cases:
     priority: normal
     target: "reader/overlap-counts.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "3,000 組と番号 0・上限の番号、structuredClone、件数・番号・勝者の違う表、2^31 を超える番号 3,000 件の勝者の決定。"
     expected: "組が完全に一致し、ほかの番号は 0。作り直しても同じ。equals は違いを見分ける。広がった後の勝者も正しい。"
@@ -382,7 +382,7 @@ cases:
     priority: normal
     target: "reader/overlap-counts.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "既定のしきい値。格子ごとに N ちょうど・N − 1 の組が逆の 3 データセット、全部の候補が残る格子、同点の格子、多数決で替わる格子、残す格子の受け渡しと比較。"
     expected: "既定は無限大で、どれだけ点が多くても勝者でなければ消す。N を渡すとちょうど N は残し N − 1 は消す。全部残る格子は載らない。勝者なしは組を持たない。替わった後の勝者で決まる。組の違いを equals が見分ける。"
@@ -394,7 +394,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "候補が 1 つの bundle、数え終えた後の同じ候補・変わる候補の選び直し。"
     expected: "候補が 1 つでは一度も送らない。同じなら null。変われば送る。"
@@ -406,7 +406,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "800 格子へばらまくノードと上限の内外、残りのノードがある段の途中、広げた後の保存と開き直し、上限 1 バイト。"
     expected: "上限の内は広げない。点数は足し合わされ総数が保たれる。残りのノードの区画は比べない。通知とキャッシュの格子が広がる。1 格子になったら止まる。"
@@ -418,7 +418,7 @@ cases:
     priority: normal
     target: "reader/overlap-host.ts・reader/overlap-marks.ts・reader/cloud-store.ts・reader/reader-service.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-host.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-host.test.ts
     implemented: true
     input: "表なし・同じ表の通知・表の通知・広がった格子・空の表。平行移動のあるデータセット。合成 bundle での op。"
     expected: "世代は表が届いたときだけ進む。印は none・winner・drop が一致し、全部 none は null。データセットの変換と届いた格子で引く。空の表は点を読まない。"
@@ -430,7 +430,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-view.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-overlap.test.ts
     implemented: true
     input: "読み込みの応答の印と世代、読み込みの間に進んだ世代、ノード 7 個(2 個が描いている)、古い世代の応答、失敗の応答。"
     expected: "世代が同じなら問い直さない。同時は上限まで、描いているノードから順に、全ノード 1 回ずつ。古い応答は当てて問い直す。失敗は飛ばして次へ進む。"
@@ -442,7 +442,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-overlap.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-overlap.test.ts
     implemented: true
     input: "null、印、同じ長さの印、違う長さの印、null。"
     expected: "属性の無し・有り(uint8・1 成分・正規化なし)・同じ属性で版が 1 進む・作り直し・外す。"
@@ -454,7 +454,7 @@ cases:
     priority: normal
     target: "reader/overlap-cache.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-cache.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-cache.test.ts
     implemented: true
     input: "1 回広げた格子、大きさ・原点の違い、2 のべき乗倍でない間隔、計画より細かい間隔。"
     expected: "1 回広げた格子は読めて広げた格子を返す。ほかは null。"
@@ -466,7 +466,7 @@ cases:
     priority: normal
     target: "shared/overlap-grid.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/shared/overlap-grid.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/overlap-grid.test.ts
     implemented: true
     input: "多角形のある階と無い階。階の中の別の高さ、多角形の外、高さの外。広げた格子、階の無い bundle。"
     expected: "同じ階の同じ xy は同じ番号で、外は −1。広げても階の数は保つ。階が無ければ z によらず 1 段。"
@@ -478,7 +478,7 @@ cases:
     priority: normal
     target: "reader/overlap-counts.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "間隔 0.2 m の 12 × 12 に、9 本の塊・周りの点が無い 9 本の塊・49 本の塊を置く。"
     expected: "9 本は周りの勝者へ替わる。周りの点が無ければ替えない。49 本は角の 4 本が多数決で替わるだけで 45 本残す。"
@@ -490,7 +490,7 @@ cases:
     priority: normal
     target: "reader/overlap-counts.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "間隔 0.05 m で勝ちが市松に入れ替わる 2 データセット。周りに多くの点があるがその四角柱には点が無いデータセット。"
     expected: "市松は周りの合計が多い方にそろう。点の無いデータセットは勝者にならない。"
@@ -502,7 +502,7 @@ cases:
     priority: normal
     target: "reader/overlap-counts.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "20 万格子の SparseCounts を列挙の順のまま decideWinners の候補にする。同じ順の表を小さい表へ addAll で足す。"
     expected: "票を入れる間と足す間に番号が先の位置へずれた回数が 40 万回未満。足した点数は合う。容量は詰まりが 0.7 を超えない最小の 2 のべき乗(下限 1024)。"
@@ -514,7 +514,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "読むたびに 3 秒進む時計で段 1 の 16 ノードを数える。時計を読むたびに 1 秒進み、決めるのに 1 秒かかる場合。"
     expected: "段の頭の次の表は 30 秒以上たってからで、その間は表の無い進み具合の通知が増える順に届く。決めるのに時間がかかるときは、かかった時間の 10 倍以上空ける。段の終わりでは必ず決める。"
@@ -526,7 +526,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "全段を数え終えたキャッシュ。時計は進めない。"
     expected: "ノードを読まず、最初の通知が勝者の表を持つ。次の通知で数えの終わりを知らせる。"
@@ -538,7 +538,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-view.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-overlap.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-overlap.test.ts
     implemented: true
     input: "overlapMarks の失敗の後に update。update の前に reset。update の前に新しい世代。"
     expected: "応答の流れでは頼み直さず、次の update で 1 度頼み直して印を当てる。当たった後は頼まない。reset の後は頼まない。新しい世代が来たら世代の問い直しに一本化する。"
@@ -550,7 +550,7 @@ cases:
     priority: normal
     target: "renderer/view/lod-selector.ts・cloud-view.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "距離 1 m・5 m・100 m の地点の datasetWeights を上限なし・8・50 で求める。CloudView で ON / OFF を切り替えて同じカメラの位置で選び直す。"
     expected: "上限なしは今までと同じ値。上限ありは割る前の値を上限で抑えてから和で割る。上限より小さい値は抑えない。CloudView は OFF で上限なし、ON で OVERLAP_DATASET_WEIGHT_MAX を渡し、切り替えると求め直す(cloud-view.test.ts でも同じ ID を名乗る)。"
@@ -562,7 +562,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts"
     design_ref: "detailed-design.md §5.56"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-overlap.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-overlap.test.ts
     implemented: true
     input: "refreshOverlap を呼ぶ。"
     expected: "印の切り替えの後に CloudView.update を 1 度呼ぶ。"
@@ -574,7 +574,7 @@ cases:
     priority: normal
     target: "reader/overlap-cache.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-cache.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-cache.test.ts
     implemented: true
     input: "区間のビットを持つ表を符号化して復号する。版は 4 で、前の版と高さが 0 のファイルは読まない(UT-1874)。"
     expected: "点数とビットがそろう。無い格子のビットは 0。"
@@ -586,7 +586,7 @@ cases:
     priority: normal
     target: "reader/overlap-counts.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-counts.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-counts.test.ts
     implemented: true
     input: "同じ格子へ別のビットで足す。広げる・addAll で足す。勝者の決まる 2 つの候補。ビットだけ違う 2 つの表。"
     expected: "足すと OR でまとまり、広げても足しても保つ。表は勝者のビットを持つ。ビットが違えば equals は偽。"
@@ -598,7 +598,7 @@ cases:
     priority: normal
     target: "reader/overlap-engine.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
     implemented: true
     input: "z を 1 m 動かすサイトの変換のあるデータセットを数える。"
     expected: "表のビットはサイトの z の区間に立つ。"
@@ -610,7 +610,7 @@ cases:
     priority: normal
     target: "reader/overlap-marks.ts"
     design_ref: "detailed-design.md §4.73"
-    spec_file: bundle-editor/packages/app/test/reader/overlap-marks-height.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/overlap-marks-height.test.ts
     implemented: true
     input: "勝者のビットが z = 2 m の区間の表で、負けたデータセットと勝者のデータセットの点を判定する。"
     expected: "区間の前後 2 つ(約 0.5 m)の内は drop、離れた点は none、勝者は高さによらず winner。全部残るなら null。8 m 折り返した高さは drop。"

@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/main/bim/bim-object-files.ts の書き込み、src/main/bim/bim-repository.ts の update"
     design_ref: "detailed-design.md §20.4.4、detailed-design.md §18.2.3"
-    spec_file: site-vantage/test/main/bim/bim-object-files.test.ts
+    spec_file: packages/app/test/main/bim/bim-object-files.test.ts
     implemented: true
     input: "objects の結果 3 件(GLB の 1 つは 20 MiB に詰めたもの)を commit する。保存先の prepare と putSiteDoc を控える"
     expected: "prepare の呼びが 6 ファイルで、置き場が {kind: 'siteDoc', scope, name: 'bim'}、役割 docFile、名前が §20.2.3 の形、20 MiB のものは 16 MiB ずつ書く。putSiteDoc が 1 回でその操作 ID を持つ。成立の後に readFile で 6 ファイルを読める"
@@ -24,7 +24,7 @@ cases:
     priority: normal
     target: "src/main/bim/bim-object-files.ts、src/main/bim/bim-service.ts の bim:commit"
     design_ref: "detailed-design.md §20.4.4"
-    spec_file: site-vantage/test/main/bim/bim-object-files.test.ts
+    spec_file: packages/app/test/main/bim/bim-object-files.test.ts
     implemented: true
     input: "putSiteDoc を 4 回続けて conflict にして saveFailed にし、次の commit を成功させる"
     expected: "prepare の呼びが 1 回目の commit の分だけ。2 回目の commit の putSiteDoc の操作 ID が 1 回目と同じ。成立の後のファイルが 1 回目に書いた中身"
@@ -37,7 +37,7 @@ cases:
     priority: normal
     target: "src/main/bim/bim-repository.ts の update"
     design_ref: "detailed-design.md §20.4.4、functional-design.md §19.9.2"
-    spec_file: site-vantage/test/main/bim/bim-object-files.test.ts
+    spec_file: packages/app/test/main/bim/bim-object-files.test.ts
     implemented: true
     input: "objects の 2 件 X・Y を commit する。1 回目の putSiteDoc の前に、他の書き手が Y と同じ物の approved のオブジェクトを書いて conflict にする"
     expected: "2 回目の putSiteDoc が同じ操作 ID で成立し、記録に X だけが足される。Y のファイルは記録の bimRecordFiles に無い"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/main/bim/bim-object-files.ts、src/main/bim/bim-service.ts の bim:discard・bim:commit"
     design_ref: "detailed-design.md §20.4.4"
-    spec_file: site-vantage/test/main/bim/bim-object-files.test.ts
+    spec_file: packages/app/test/main/bim/bim-object-files.test.ts
     implemented: true
     input: "a. saveFailed で discard b. putSiteDoc が outcomeUnknown を返し、queryOperation が成立を返す c. b で queryOperation が不成立を返す"
     expected: "a は abortOperation をその操作 ID で 1 回呼び、記録が実行の前のまま。b は成功で件数を返す。c は失敗で saveFailed"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/main/bim/bim-repository.ts、src/main/bim/bim-service.ts の bim:update・bim:delete"
     design_ref: "detailed-design.md §20.4.4、functional-design.md §19.9.2"
-    spec_file: site-vantage/test/main/bim/bim-object-files.test.ts
+    spec_file: packages/app/test/main/bim/bim-object-files.test.ts
     implemented: true
     input: "オブジェクト A・B の記録で a. A の rename b. B の approve c. ids で A を消す d. all: true"
     expected: "a〜d の putSiteDoc の操作 ID が null。a・b の後は A・B のファイルが残る。c の後は A のファイルが statFile で notFound、B は残る。d の後は B のファイルも notFound"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/main/bim/bim-object-files.ts の読み込み"
     design_ref: "detailed-design.md §20.4.4、detailed-design.md §20.3.1"
-    spec_file: site-vantage/test/main/bim/bim-object-files.test.ts
+    spec_file: packages/app/test/main/bim/bim-object-files.test.ts
     implemented: true
     input: "オブジェクト 6 つの記録で、a. 正しい b. known にある c. GLB が無い d. 大きさが違う e. SHA-256 が違う f. 印の面の数が GLB と違う。known に b の 2 つの名前を渡す"
     expected: "state ok。files が a の 2 つだけ。unreadable が c fileMissing・d と e fileMismatch・f meshInvalid で、c〜f のファイルを返さない。記録全体は読める"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/main/bim/bim-object-files.ts の inspectGlb"
     design_ref: "detailed-design.md §20.4.4、detailed-design.md §20.2.3"
-    spec_file: site-vantage/test/main/bim/bim-object-files.test.ts
+    spec_file: packages/app/test/main/bim/bim-object-files.test.ts
     implemented: true
     input: "試験の中で見出しと JSON の塊を組んだ GLB で a. 正しい面 1 と 3,000 b. 面 0 と 3,001 c. メッシュ 2 d. テクスチャを持つ e. POSITION が float16 f. COLOR_0 が float32 g. 添字が 8 ビット h. 頂点が面の 3 倍 + 1 i. プリミティブの mode が線"
     expected: "a は面の数 1・3,000。b〜i は読めない。three を読み込まない"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/main/bim/bim-object-files.ts の inspectGlb"
     design_ref: "detailed-design.md §20.7.9、detailed-design.md §20.11"
-    spec_file: site-vantage/test/main/bim/bim-object-files.test.ts
+    spec_file: packages/app/test/main/bim/bim-object-files.test.ts
     implemented: true
     input: "ベクトルの GLB の Base64 を全件渡す"
     expected: "全件で読めるかと面の数がベクトルの期待と一致する。ベクトルが 16 ビットと 32 ビットの添字、3 成分と 4 成分の色、読めないものを含む"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/main/model3d/memory-storage.ts・local-storage.ts・local-staging.ts の putSiteDoc"
     design_ref: "detailed-design.md §18.2.3、detailed-design.md §20.11"
-    spec_file: site-vantage/test/main/model3d/storage-site-doc.test.ts
+    spec_file: packages/app/test/main/model3d/storage-site-doc.test.ts
     implemented: true
     input: "メモリとローカルの両方で、ファイル F1・F2 を参照する文書の後に、準備へ F3 を書いた操作 ID で F2・F3 を参照する文書を put する"
     expected: "新しい版を返す。F2・F3 を readFile で読め、F1 が notFound。両実装で同じ結果"
@@ -128,7 +128,7 @@ cases:
     priority: normal
     target: "src/main/model3d/memory-storage.ts・local-storage.ts の putSiteDoc"
     design_ref: "detailed-design.md §18.2.3"
-    spec_file: site-vantage/test/main/model3d/storage-site-doc.test.ts
+    spec_file: packages/app/test/main/model3d/storage-site-doc.test.ts
     implemented: true
     input: "メモリとローカルで a. 古い版を条件に操作 ID の put b. a の後に今の版で同じ操作 ID の put c. b と同じ呼びをもう一度"
     expected: "a は conflict で、前の文書の参照のファイルが全部読める。b は成立。c は b と同じ版を返し、文書を書き直さない"
@@ -141,7 +141,7 @@ cases:
     priority: normal
     target: "src/main/model3d/memory-storage.ts・local-storage.ts の removeSiteDoc"
     design_ref: "detailed-design.md §18.2.3"
-    spec_file: site-vantage/test/main/model3d/storage-site-doc.test.ts
+    spec_file: packages/app/test/main/model3d/storage-site-doc.test.ts
     implemented: true
     input: "a. ファイル 2 つを参照する文書を消す b. ローカルで 1 ファイルの削除に EBUSY を差し込んで消す c. 古い版を条件に消す"
     expected: "a は {filesLeft: false} で、文書とファイルが無い。b は {filesLeft: true} で文書は無い。c は conflict で何も消さない"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "src/main/model3d/local-storage.ts の置き場と recover"
     design_ref: "detailed-design.md §18.2.3、functional-design.md §19.9.2"
-    spec_file: site-vantage/test/main/model3d/local-storage.test.ts
+    spec_file: packages/app/test/main/model3d/local-storage.test.ts
     implemented: true
     input: "mkdtemp の置き場で a. 成立した文書のファイルの場所 b. 参照の無いファイルの 24 時間 + 1 秒と 23 時間 59 分の古さで回収 c. 文書が無いときの回収 d. 文書が corrupt のときの回収"
     expected: "a は placements/<鍵>/models/<サイト ID>/site-bim/<ファイル名>。b は 24 時間 + 1 秒だけ消える(参照のあるファイルは古くても残る)。c は古いものを全部消す。d は何も消さない"
@@ -167,7 +167,7 @@ cases:
     priority: normal
     target: "src/main/model3d/local-staging.ts の prepare、local-storage.ts の statFile・readFile"
     design_ref: "detailed-design.md §18.2.3、detailed-design.md §20.2.3"
-    spec_file: site-vantage/test/main/model3d/storage-site-doc.test.ts
+    spec_file: packages/app/test/main/model3d/storage-site-doc.test.ts
     implemented: true
     input: "メモリとローカルで a. 正しい名前の prepare と readFile({area: 'siteDocFile', scope, name: 'bim', file}) b. ファイル名 ../x.glb・a/b.glb c. 文書の名前 mesh(SITE_DOCS に無い)"
     expected: "a は書けて読める。b・c は書かずに拒み、置き場の外にファイルが増えない"
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "src/main/bim/bim-export.ts"
     design_ref: "detailed-design.md §20.4.5、functional-design.md §19.10.1"
-    spec_file: site-vantage/test/main/bim/bim-export.test.ts
+    spec_file: packages/app/test/main/bim/bim-export.test.ts
     implemented: true
     input: "approved の壁 1 と、approved・edited・candidate・rejected のオブジェクト各 1、ファイルの SHA-256 が合わない approved のオブジェクト 1 で ifc と glb を書き出す"
     expected: "ifc の objects が 2 件で {id, name, state, confidence, points, touching, labelName, external, box, storeyKey, glb}、glb が Base64。glb の objects が {id, name, box, glb} の 2 件。読めずに出さなかった件数 1 を結果に添える"
@@ -193,7 +193,7 @@ cases:
     priority: normal
     target: "src/main/bim/bim-export.ts の storeyOf・名前"
     design_ref: "detailed-design.md §20.4.5、detailed-design.md §18.4.4"
-    spec_file: site-vantage/test/main/bim/bim-export.test.ts
+    spec_file: packages/app/test/main/bim/bim-export.test.ts
     implemented: true
     input: "階の床 0・3.5 で、center.z 3.85・size.z 0.8(下端 3.45)と center.z 3.8499・size.z 0.8 の approved のオブジェクト(name null・nameCandidate null、seq 4)を、kindNames.object Object で書き出す"
     expected: "下端 3.45 は床 3.5 の階、3.4499 は床 0 の階。names が Object 4。guids のオブジェクトの UUID がオブジェクトの ID"
@@ -206,7 +206,7 @@ cases:
     priority: normal
     target: "src/main/bim/bim-export.ts、src/main/ai/provider/inference-provider.ts の checkRequest"
     design_ref: "detailed-design.md §20.4.5、detailed-design.md §20.3.3、detailed-design.md §20.13"
-    spec_file: site-vantage/test/main/bim/bim-export.test.ts
+    spec_file: packages/app/test/main/bim/bim-export.test.ts
     implemented: true
     input: "GLB の大きさを調整し、要求の本文が 64 MiB ちょうどと 64 MiB + 1 バイトになる承認済みのオブジェクトの組で ifc を書き出す"
     expected: "ちょうどは投入する。+ 1 は投入せずに tooLarge で、ダイアログで選んだ先にファイルを作らず錠が空く"
@@ -219,7 +219,7 @@ cases:
     priority: normal
     target: "src/main/bim/bim-object-files.ts の読み込み"
     design_ref: "detailed-design.md §20.4.4"
-    spec_file: site-vantage/test/main/bim/bim-object-files.test.ts
+    spec_file: packages/app/test/main/bim/bim-object-files.test.ts
     implemented: true
     input: "オブジェクト 2 つの記録で 1 つ目を a. 印のファイルだけが無い b. GLB が inspectGlb を通らない c. 印が parseMarks を通らない にする。d. オブジェクトの無い記録"
     expected: "a は fileMissing、b・c は meshInvalid で、どれも 2 つ目のファイルを返す。d は files と unreadable が空"
@@ -232,7 +232,7 @@ cases:
     priority: normal
     target: "src/main/bim/bim-object-files.ts の inspectGlb"
     design_ref: "detailed-design.md §20.4.4"
-    spec_file: site-vantage/test/main/bim/bim-object-files.test.ts
+    spec_file: packages/app/test/main/bim/bim-object-files.test.ts
     implemented: true
     input: "a. 先頭が glTF でない b. 版 1 c. JSON の塊が無い d. 塊の長さがバイト列を超える e. JSON が読めない f. accessor の count が bufferView を超える"
     expected: "どれも読めない(例外を投げずに失敗を返す)"
@@ -245,7 +245,7 @@ cases:
     priority: normal
     target: "src/main/model3d/memory-storage.ts・local-storage.ts の putSiteDoc"
     design_ref: "detailed-design.md §18.2.3"
-    spec_file: site-vantage/test/main/model3d/storage-site-doc.test.ts
+    spec_file: packages/app/test/main/model3d/storage-site-doc.test.ts
     implemented: true
     input: "メモリとローカルで a. absent を条件に操作 ID の put b. 操作 ID null の put(前の文書がファイルを参照) c. 前の文書が corrupt(関数が null)で操作 ID の put"
     expected: "a は移したファイルが読める。b は前の文書の参照のファイルのうち新しい文書が参照しないものを消す。c は書けて、前のファイルを消さない"

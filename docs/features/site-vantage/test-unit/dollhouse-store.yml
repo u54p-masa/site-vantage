@@ -12,7 +12,7 @@ cases:
     priority: high
     target: "src/renderer/services/dollhouse.service.ts のサイトの切り替え"
     design_ref: "detailed-design.md §12.7.1、functional-design.md §11.8"
-    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    spec_file: packages/app/test/renderer/services/dollhouse.service.test.ts
     implemented: true
     input: "偽の橋で写しの dollhouses に (A, 1, {mode: dollhouse, camera: orbit}) を置き、a. A のサイト 1 を開く b. サイト 2 へ切り替える c. サイト 2 のまま写しの dollhouses だけを変える d. サイトを閉じる"
     expected: "a. mode dollhouse・camera orbit、camera の変化は利用者の切り替えでない b. mode normal・camera firstPerson c. 状態を変えない d. mode normal・floors null"
@@ -26,7 +26,7 @@ cases:
     priority: high
     target: "src/renderer/services/dollhouse.service.ts の site:model の呼び出し"
     design_ref: "detailed-design.md §12.3.1、§12.7.1"
-    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    spec_file: packages/app/test/renderer/services/dollhouse.service.test.ts
     implemented: true
     input: "a. サイトを開いて site:model の応答を {floors: [1 件]} で返す b. 応答を止めたまま別のサイトへ切り替え、前の応答を返す c. 応答を失敗で返す d. {floors: []} で返す"
     expected: "a. 呼び出しは 1 回で、floorsState が loading → ready、floors が 1 件 b. 前の応答で floors と floorsState が変わらない c. floorsState が failed で floors が null d. ready で floors が空"
@@ -39,7 +39,7 @@ cases:
     priority: high
     target: "src/renderer/services/dollhouse.service.ts の effectiveCeiling"
     design_ref: "detailed-design.md §12.2.2、§12.7.1、functional-design.md §11.5"
-    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    spec_file: packages/app/test/renderer/services/dollhouse.service.test.ts
     implemented: false
     input: "階の最も高い高さが 9.5 の応答で、状態を a. 切り・ceiling 無し b. cut・ceiling 無し c. cut・ceiling null d. cut・ceiling 4 e. ドールハウス・切り・ceiling 4 にし、それぞれ応答の前後で読む"
     expected: "a. 前後とも null b. 前 null・後 9.5 で、settings:update を呼ばない c. 前後とも null d. 前後とも 4 e. 前後とも null(ドールハウスは切り取る高さに関わらない)"
@@ -52,7 +52,7 @@ cases:
     priority: high
     target: "src/renderer/services/dollhouse.service.ts の保存"
     design_ref: "detailed-design.md §12.3.2、§12.7.1、functional-design.md §11.8"
-    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    spec_file: packages/app/test/renderer/services/dollhouse.service.test.ts
     implemented: true
     input: "ceiling 無しのサイトで a. ドールハウスへ切り替える e. オービットを入れる"
     expected: "a. settings:update の dollhouse が {instanceId, siteId, state: {mode: dollhouse}} で state に camera・cut・ceiling のキーが無い e. camera orbit を足して保存し({mode: dollhouse, camera: orbit})、camera の変化は利用者の切り替え"
@@ -66,7 +66,7 @@ cases:
     priority: normal
     target: "src/renderer/services/dollhouse.service.ts の知らせ"
     design_ref: "detailed-design.md §12.3.2、functional-design.md §11.9"
-    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    spec_file: packages/app/test/renderer/services/dollhouse.service.test.ts
     implemented: true
     input: "settings:update を a. saved 偽 b. 失敗 c. saved 真 の順で返し、それぞれ表示を切り替える"
     expected: "a・b の後は帯の対象 app:dollhouse に知らせがあり、mode は切り替えた値のまま。c の後は知らせが消える"
@@ -80,7 +80,7 @@ cases:
     priority: high
     target: "src/shared/dollhouse.ts の状態の検証"
     design_ref: "detailed-design.md §12.2.2"
-    spec_file: site-vantage/test/shared/dollhouse.test.ts
+    spec_file: packages/app/test/shared/dollhouse.test.ts
     implemented: true
     input: "a. {mode: normal} b. {mode: dollhouse, ceiling: null} c. {mode: dollhouse, cut: true, ceiling: 12.3} d. {mode: dollhouse, camera: orbit, ceiling: −5,000} e. mode が other・欠落 f. ceiling が 文字列 12・NaN・Infinity g. a と cut・ceiling を持つ行を JSON で往復させてから検証する"
     expected: "a〜d は通り、どれも cut・ceiling のキーを持たない(a・b・c は {mode}、d は {mode, camera: orbit})。e・f は拒む。g も cut・ceiling のキーを持たない"
@@ -94,7 +94,7 @@ cases:
     priority: normal
     target: "src/shared/dollhouse.ts の行の検証と行の列への操作"
     design_ref: "detailed-design.md §12.2.3"
-    spec_file: site-vantage/test/shared/dollhouse.test.ts
+    spec_file: packages/app/test/shared/dollhouse.test.ts
     implemented: true
     input: "a. 行の instanceId が文字列以外、siteId が 1.5・文字列 1、state が不正 b. 行 (A, 1)・(A, 2) に (A, 1, {mode: normal}) を書く c. (A, 1, {mode: dollhouse, camera: orbit}) の列に (A, 1, {mode: normal, camera: orbit}) を書く"
     expected: "a. どれも拒む b. 列が (A, 2)・(A, 1) の順で (A, 1) の state が新しい値 c. 行は消えず mode normal・camera orbit。行の列から組を消す口を持たない"
@@ -108,7 +108,7 @@ cases:
     priority: high
     target: "src/shared/site-rows.ts の書く操作"
     design_ref: "detailed-design.md §12.1、§12.2.3、§10.2.2"
-    spec_file: site-vantage/test/shared/site-rows.test.ts
+    spec_file: packages/app/test/shared/site-rows.test.ts
     implemented: true
     input: "a. (A, 1)・(A, 2)・(B, 1) に (A, 1) を書く b. 新しい組を書く c. 500 行の列に新しい組を書く d. 499 行の列に新しい組を書く e. 500 行の列にある組を書く"
     expected: "a. (A, 2)・(B, 1)・(A, 1) b. 末尾に足す c. 500 行で、先頭の行が消え末尾が新しい組 d. 500 行で何も消えない e. 500 行で、その組が末尾へ移り他は消えない。元の列を変えない"
@@ -121,7 +121,7 @@ cases:
     priority: normal
     target: "src/shared/site-rows.ts の消す操作"
     design_ref: "detailed-design.md §12.1、§10.2.2"
-    spec_file: site-vantage/test/shared/site-rows.test.ts
+    spec_file: packages/app/test/shared/site-rows.test.ts
     implemented: true
     input: "(A, 1)・(A, 2)・(B, 1) から a. (A, 2) を消す b. (C, 9) を消す"
     expected: "a. (A, 1)・(B, 1) の順 b. 3 行が同じ順で同じ中身"
@@ -134,7 +134,7 @@ cases:
     priority: high
     target: "src/shared/site-rows.ts の読んで整える操作"
     design_ref: "detailed-design.md §12.1、§12.2.3、§10.2.2"
-    spec_file: site-vantage/test/shared/site-rows.test.ts
+    spec_file: packages/app/test/shared/site-rows.test.ts
     implemented: true
     input: "登録済み A・B で a. 配列でない値(オブジェクト・null・文字列) b. 中身の検証が偽の行 c. instanceId が C の行 d. (A, 1) が 2 行 e. 正しい 501 行"
     expected: "a. 空 b・c. その行だけを捨てる d. 後ろの行を残す e. 後ろの 500 行。どれも例外にならず知らせを出さない"
@@ -147,7 +147,7 @@ cases:
     priority: normal
     target: "src/shared/site-rows.ts のインスタンスで絞る操作"
     design_ref: "detailed-design.md §12.1、§12.2.3、§10.2.2"
-    spec_file: site-vantage/test/shared/site-rows.test.ts
+    spec_file: packages/app/test/shared/site-rows.test.ts
     implemented: true
     input: "(A, 1)・(B, 1)・(A, 2) をインスタンスの一覧 a. [A] b. [A, B] c. [] で絞る"
     expected: "a. (A, 1)・(A, 2) b. 3 行のまま c. 空"
@@ -161,7 +161,7 @@ cases:
     priority: high
     target: "src/main/site-model.ts の parseSiteModel"
     design_ref: "detailed-design.md §12.2.1、functional-design.md §11.5、§11.10"
-    spec_file: site-vantage/test/main/site-model.test.ts
+    spec_file: packages/app/test/main/site-model.test.ts
     implemented: true
     input: "[{name: B1, children: [{name: 1F, scs_z_min: 0, scs_z_max: 3}, {name: 2F, scs_z_min: 3, scs_z_max: 6}]}, {name: B2, children: [{name: GF, scs_z_min: −1, scs_z_max: null}]}](id と scs_polygon を持たない)"
     expected: "floors が [{name: 1F, building: B1, floor: 0, top: 3, id: null, region: null}, {2F, B1, 3, 6, null, null}, {GF, B2, −1, null, null, null}] の順で、各要素のキーが name・building・floor・top・id・region の 6 つだけ"
@@ -174,7 +174,7 @@ cases:
     priority: normal
     target: "src/main/site-model.ts の parseSiteModel"
     design_ref: "detailed-design.md §12.2.1、functional-design.md §11.5"
-    spec_file: site-vantage/test/main/site-model.test.ts
+    spec_file: packages/app/test/main/site-model.test.ts
     implemented: true
     input: "a. {name: Yard, scs_z_min: 0} b. {name: Shed, children: [], scs_z_min: 2} c. 建物の children に scs_z_min が 文字列 3・null・欠落 の要素 d. 階の children に scs_z_min を持つ孫 e. scs_z_min を持つ建物(children あり)"
     expected: "a・b は building null の階 c は階にしない d は孫を階にしない e は建物そのものを階にせず children だけを読む"
@@ -187,7 +187,7 @@ cases:
     priority: normal
     target: "src/main/site-model.ts の parseSiteModel"
     design_ref: "detailed-design.md §12.2.1、§12.8"
-    spec_file: site-vantage/test/main/site-model.test.ts
+    spec_file: packages/app/test/main/site-model.test.ts
     implemented: true
     input: "floor 3 の階で scs_z_max を a. 3 b. 2 c. 文字列 6 d. 欠落 e. 3.01。name を f. 数値 5 g. 200 字 h. 201 字"
     expected: "top が a〜d は null、e は 3.01。name が f は空、g は 200 字のまま、h は先頭の 200 字"
@@ -200,7 +200,7 @@ cases:
     priority: normal
     target: "src/main/site-model.ts の parseSiteModel"
     design_ref: "detailed-design.md §12.2.1、§12.8"
-    spec_file: site-vantage/test/main/site-model.test.ts
+    spec_file: packages/app/test/main/site-model.test.ts
     implemented: true
     input: "a. {} b. null c. 文字列 d. [] e. 2 つの建物に 600 件ずつ(計 1,200 件) f. 1,000 件ちょうど"
     expected: "a〜c は invalid。d は空の列。e は 1,000 件で、先頭の建物の 600 件と次の建物の先頭の 400 件。f は 1,000 件"
@@ -213,7 +213,7 @@ cases:
     priority: normal
     target: "src/main/site-model.ts の parseSiteModel"
     design_ref: "detailed-design.md §12.2.1、§12.3.1"
-    spec_file: site-vantage/test/main/site-model.test.ts
+    spec_file: packages/app/test/main/site-model.test.ts
     implemented: true
     input: "UT-1044 の入力の各要素に type・scs_center・attributes・area・volume を目印の文字列入りで足したものと、1F に scs_polygon [[0, 0], [4, 0], [4, 3]] を足したもの"
     expected: "前者は結果が UT-1044 と同じで、直列化に目印が無い。後者は 1F の region が {0, 0, 4, 3} で他は UT-1044 と同じ、結果に頂点の列が無い"
@@ -227,7 +227,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の readSiteModel"
     design_ref: "detailed-design.md §12.3.1、functional-design.md §11.9、§11.10"
-    spec_file: site-vantage/test/main/site-session-model.test.ts
+    spec_file: packages/app/test/main/site-session-model.test.ts
     implemented: true
     input: "サイト 7 を開き、偽の fetch で site_model を a. UT-1044 の本文 b. 404 c. 500 d. fetch の拒否 e. JSON でない本文 f. オブジェクトの本文 で返す"
     expected: "要求は GET {instance}/api/site/7/site_model で Authorization を持つ。a. floors 3 件 b. {floors: []} c. server d. network e・f. invalid"
@@ -240,7 +240,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の readSiteModel"
     design_ref: "detailed-design.md §12.3.1"
-    spec_file: site-vantage/test/main/site-session-model.test.ts
+    spec_file: packages/app/test/main/site-session-model.test.ts
     implemented: true
     input: "本文を MAX_API_RESPONSE_BYTES ちょうどと +1 バイトの JSON の配列で返す"
     expected: "ちょうどは読めて、+1 は invalid で上限の先を読まない"
@@ -253,7 +253,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の readSiteModel"
     design_ref: "detailed-design.md §12.3.1"
-    spec_file: site-vantage/test/main/site-session-model.test.ts
+    spec_file: packages/app/test/main/site-session-model.test.ts
     implemented: true
     input: "応答を止めたまま a. site:close b. 別のサイトの site:open を呼ぶ"
     expected: "どちらも aborted で、fetch の中断の信号が立つ"
@@ -266,7 +266,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の site:model"
     design_ref: "detailed-design.md §12.3.1、§3.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "a. handle が文字列・欠落 b. 閉じたサイトの handle c. 開いているサイトの handle で、本文の id・attributes・name と URL に目印を入れた応答"
     expected: "a. invalidArgument b. aborted c. 値が {floors} で各要素が 6 項目(§12.2.1)。戻りの直列化に URL・トークン・読まない項目の目印と多角形の頂点の列が無い"
@@ -279,7 +279,7 @@ cases:
     priority: normal
     target: "src/preload/preload.ts の site:model の口"
     design_ref: "detailed-design.md §12.1、§12.3.1"
-    spec_file: site-vantage/test/main/preload.test.ts
+    spec_file: packages/app/test/main/preload.test.ts
     implemented: true
     input: "公開した口を handle 3 で呼ぶ"
     expected: "ipcRenderer.invoke が site:model と 3 だけで 1 回呼ばれ、戻りをそのまま返す"
@@ -292,7 +292,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の settings:update と parseSettingsPatch"
     design_ref: "detailed-design.md §12.3.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "登録済み A で dollhouse を a. {A, 1, {mode: dollhouse, ceiling: 5}} b. instanceId C c. state の mode が other d. ceiling が文字列・Infinity e. siteId 1.5 f. state が欠落"
     expected: "a. {settings, saved: 真} で settings.dollhouses の末尾が (A, 1, {mode: dollhouse})(ceiling は形だけ確かめて捨てる) b〜f. invalidArgument で設定を変えない"
@@ -306,7 +306,7 @@ cases:
     priority: high
     target: "src/main/settings-store.ts の dollhouses"
     design_ref: "detailed-design.md §12.2.3、§2.1"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "一時ディレクトリで a. (A, 1, {mode: dollhouse}) と (A, 2, {mode: dollhouse, camera: orbit}) を書いて読み直す b. dollhouses が配列でない・不正な行・未登録のインスタンスの行・重なり・501 行・ceiling を持つ行のファイルを読む"
     expected: "a. 読み直した (A, 1) の state は ceiling のキーを持たず、(A, 2) は camera orbit を持つ b. UT-1042 の規則で整えた列で(ceiling は捨てる)、他の項目と loadFailed は変わらない"
@@ -320,7 +320,7 @@ cases:
     priority: normal
     target: "src/main/settings-store.ts の setInstances と dollhouses"
     design_ref: "detailed-design.md §12.2.3、functional-design.md §11.8"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "A・B の行を持つ設定で a. instances:remove で A を消す b. A を auth:logout する"
     expected: "a. A の行が同じ書き込みで消え、B の行は順のまま b. 行が変わらない"
@@ -333,7 +333,7 @@ cases:
     priority: normal
     target: "src/main/settings-store.ts の patch"
     design_ref: "detailed-design.md §12.3.2、§10.3.1"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "書き込みが失敗する状態で dollhouse を書き、書ける状態に戻して別の組を書く"
     expected: "1 回目は saved 偽で、メモリの dollhouses に行がある。2 回目は saved 真で、ファイルに 2 行がある"
@@ -347,7 +347,7 @@ cases:
     priority: normal
     target: "src/renderer/services/settings.service.ts の mergeSettings"
     design_ref: "detailed-design.md §12.1、§12.2.3、§12.7.3"
-    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    spec_file: packages/app/test/renderer/services/settings.service.test.ts
     implemented: true
     input: "写しの dollhouses が (A, 1)・(A, 2) で (A, 1) を書き、応答の前と、メインの settings で揃えた後に読む"
     expected: "応答の前から写しが (A, 2)・(A, 1) で、揃えた後も同じ。crops は変わらない"
@@ -360,7 +360,7 @@ cases:
     priority: normal
     target: "src/shared/test-probe.ts の createRendererProbe"
     design_ref: "detailed-design.md §12.1"
-    spec_file: site-vantage/test/shared/test-probe.test.ts
+    spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
     input: "a. 一人称・天井 null・階 0 件 b. ドールハウス・天井 5・target (1, 2, 3)・distance 10・yaw 30・pitch −35・階 3 件 の偽の表示を読む"
     expected: "a・b とも入れた値を項目を取り違えずに返す"
@@ -373,7 +373,7 @@ cases:
     priority: normal
     target: "src/shared/dollhouse.ts"
     design_ref: "detailed-design.md §12.2.2、§12.2.3"
-    spec_file: site-vantage/test/shared/dollhouse.test.ts
+    spec_file: packages/app/test/shared/dollhouse.test.ts
     implemented: true
     input: "state が null・配列・数値、ceiling が null・欠落・数・真偽値、camera が orbit・firstPerson・他、cut が真・偽・他、patch の dollhouse が null・配列・余分な項目つき"
     expected: "分岐 100% で、拒む値で例外にならない。通る値は cut・ceiling を持たない"
@@ -387,7 +387,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-navigator.ts"
     design_ref: "detailed-design.md §12.4.2"
-    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "clear の前に予約した動きのフレーム、動きの間の setOrbit(…, true)、オービットでの active 偽の押下とホイール、一人称の平行移動とオービットの平行移動を同じドラッグの割り当てで"
     expected: "古い世代のフレームは状態を変えず、後の動きが前の動きを置き換え、active 偽では何もせず、pan が状態の種類で分かれる"
@@ -400,7 +400,7 @@ cases:
     priority: normal
     target: "src/renderer/services/dollhouse.service.ts"
     design_ref: "detailed-design.md §12.7.1"
-    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    spec_file: packages/app/test/renderer/services/dollhouse.service.test.ts
     implemented: true
     input: "サイトを閉じた後に届く site:model の結果、handle が null の間の組の変化、同じサイト ID で別のインスタンスへ組が変わる場合、サイトの無い間の setMode・setCamera、サイトの箱の有無と canToggle"
     expected: "閉じた後の結果を捨て、handle が無ければ site:model を呼ばず、インスタンスだけが変わった組でもその組の行を引き直す"
@@ -414,7 +414,7 @@ cases:
     priority: normal
     target: "src/renderer/view/lod-selector.ts の select"
     design_ref: "detailed-design.md §12.6"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: false
     input: "proxy のノードを天井の上だけ・跨ぐ・下に置き、天井 null と数の両方で選ぶ。視錐台の外で天井の上のノード"
     expected: "天井の上だけの proxy は読む対象にならず、跨ぐ・下の proxy は読む。天井 null では天井の判定を通らない"
@@ -426,7 +426,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts の beginMeasure・setPlan・endMeasure"
     design_ref: "detailed-design.md §12.7.2、detailed-design.md §13.9.2"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "オービットにして計測を始め、3D へ戻し、平面図へ戻して終える。もう一度始めて一人称へ替えてから終える"
     expected: "3D へ戻した時と終えた時のナビゲータの状態が始める前のオービットと同じ。一人称へ替えた後に終えると、一人称へ替えた時の状態のまま"

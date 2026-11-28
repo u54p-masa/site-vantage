@@ -15,7 +15,7 @@
 
 - ZIP の中のパスは名前として引くだけで、どこにも書き出さない。参照するメッシュが ZIP に無ければそのメッシュを飛ばし、残りを表示する。
 - `.gltf` と `.json` は受けない(REQ-99)。拡張子と中身が合わないときは解析の失敗として形式の不正の案内を出す。
-- 依存の版は mmview2 にそろえ、`site-vantage/` の依存として持つ(§1.2)。occt-import-js は mmview2 と同じ、4 GB のメモリを使える私家版を使う。
+- 依存の版は mmview2 にそろえ、`packages/app/` の依存として持つ(§1.2)。occt-import-js は mmview2 と同じ、4 GB のメモリを使える私家版を使う。
 - STEP・IGES・BREP の変換は worker で 1 本ずつ行い、終わったら worker を閉じる。待っているあいだに対象のサイトが閉じた・ダイアログが閉じたら、待ちから外し、変換中なら worker を止める。
 
 #### 13.17.2. Electron での WebAssembly と worker

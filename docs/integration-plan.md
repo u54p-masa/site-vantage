@@ -18,17 +18,21 @@ packages/app/    ← SiteVantage(ここへ編集の機能を移植する)
 docs/
 ```
 
+手順 5 までの間は、bundle-editor のアプリを `packages/bundle-editor-app/` に置く(今の構成は [README.md](../README.md) §1)。
+
 ## 3. 手順
 
 | # | 手順 | 状態 |
 |---|---|---|
 | 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。E2E はコンテナで動き、480 件が通る。落ちる 56 件は組み替えの前の基準として残した(§4.2。うち 12 件は原因を言い切れていない) |
-| 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 未 |
+| 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | フォルダの組み替えは済み(§4.4)。**写しの置き換えが残る** |
 | 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 未 |
 | 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 未 |
 | 5 | bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる | 未 |
 
-## 4. 手順 1 の残り(コンテナに切り替えてから行う)
+## 4. 手順 1・2 の記録と残り
+
+§4.1〜§4.3 は手順 1 のときの記録で、パスは組み替えの前の名前で書いてある(`site-vantage/` は今の `packages/app/`、`bundle-editor/` は今のリポジトリの直下と `packages/`。§4.4)。
 
 ### 4.1. 確かめたこと(2026-11-28。devcontainer のイメージ、amd64・12 コア)
 
@@ -73,6 +77,43 @@ E2E の落ちた 56 件(§4.1)の扱いを決める。rvc の試験の記録([te
 - **bundle-editor のタイムアウト(2026-11-28)**: 全体を流すと、worker スレッドや子のプロセスを起こす 4 ファイル(UT-663・UT-W203・UT-W79・UT-310)が CPU を取り合って制限の時間を越えていた。vitest の `projects` で `heavy` に分け、ほかを流し終えた後で 1 ファイルずつ流すようにした(制限の時間は変えていない。bundle-editor の詳細設計 §1.3)。2 回続けて 2,596 件すべて通った。全体は 1 分 19 秒から 2 分 40 秒ほどに延びた。
 - **bundle-editor のカバレッジの計測(2026-11-28)**: `npm run test:coverage` では、計測で試験が遅くなり、単独でも制限の時間を越える試験があった(UT-663 は 30 秒の制限に 30.4 秒、UT-304 は 5 秒の制限に 5.07 秒)。`--coverage` のときだけ制限の時間を 3 倍にした(試験の中で数を書いた制限も同じ倍率。bundle-editor の詳細設計 §1.3)。計測の負荷の下では、UT-504 が MessageChannel の行き来を 10ms と決め打ちで待っていて、届く前に読んで落ちることもあったので、届くまで待つ形に直した。2 回続けて 2,596 件すべて通った。
 
+### 4.4. 手順 2 の前半: フォルダの組み替え(2026-11-29。ブランチ `integration-step2`)
+
+動かしたもの(履歴は `git mv` で引き継いだ):
+
+| 前 | 後 |
+|---|---|
+| `site-vantage/` | `packages/app/` |
+| `bundle-editor/packages/core/`・`cli/` | `packages/core/`・`packages/cli/` |
+| `bundle-editor/packages/app/` | `packages/bundle-editor-app/` |
+| `bundle-editor/` の `package.json`・`package-lock.json`・`tsconfig.base.json`・`tsconfig.test.json`・`vitest.config.ts`・`tools/` | リポジトリの直下 |
+| `bundle-editor/README.md` | `docs/bundle-editor-usage.md` |
+
+決めたこと:
+
+- **導入は 2 つのまま**にした。直下の npm の workspace は core・cli・bundle-editor-app の 3 つで、`packages/app`(SiteVantage)は独立した導入(自分の `package-lock.json` と `node_modules`)。なぜ: SiteVantage は、ソース(`src/main/ai/image-decode.ts`)・`angular.json`・試験の 10 か所以上が、依存の置き場を `packages/app/node_modules/…` と決めて wasm などを読む。1 つの workspace にすると依存が直下へ巻き上げられて、これらが壊れる。巻き上げない入れ方(`install-strategy=nested`)も試したが、依存の木が今と大きく変わるのでやめた。1 つにまとめるのは、bundle-editor のアプリを消す手順 5 で考える。
+- **依存の版は変えていない**。2 つのロックファイルは、パスの書き換え(bundle-editor の側は `packages/app` → `packages/bundle-editor-app`、SiteVantage の側は `../ng-apps/` → `../../ng-apps/`)だけを当てた。
+- `ng-apps/` は直下に置いたまま(§6)。
+- 配布物の出自の記録(`build-info.json`)の「未コミットの変更の有無」は、見るパスを改めた。SiteVantage は `packages/app`、bundle-editor は `packages/core`・`packages/cli`・`packages/bundle-editor-app` と直下の `package.json`・`package-lock.json`。
+- コードのコメントと設計書(`docs/features/`)の中のパスは、新しい構成に書き換えた(約 300 ファイル)。`docs/tasks/done/` は過去の作業の記録なので、書き換えていない(中のパスは rvc のときのまま)。
+
+確かめたこと(devcontainer。組み替えの前と同じ結果):
+
+| 対象 | `npm ci` | `npm run typecheck` | `npm run build` | `npm test` |
+|---|---|---|---|---|
+| 直下(core・cli・bundle-editor-app) | 通る | 通る | 通る(CLI と、`-w @bundle-editor/app` のアプリ) | 2,596 件すべて通る。`test:coverage` も通る(行 97.85%) |
+| `packages/app/` | 通る | 通る | 通る | 8,148 件すべて通る |
+
+気をつけること:
+
+- 制限の時間のある単体試験は、同じ PC でほかの重い処理(別のセッションの GPU の測定など)が走っていると、時間切れで落ちる。組み替えの確かめの間に何度か起き、静かな状態で流し直すと通った。
+- コンテナを作り直すまで、空になった `bundle-editor/` が残る(前の `node_modules` のボリュームの載る先。gitignore の下)。作り直した後に消してよい。作り直した後は、直下と `packages/app` の両方で `npm ci` を流す(ボリュームの載る先を変えたため)。
+- bundle-editor の `npm run package:win`(Windows の配布物の組み立て)は、パスを直して単体試験は通るが、組み替えの後に実際には流していない。
+
+残っていること(手順 2 の後半):
+
+- SiteVantage が写して持つコードを、core の参照に置き換える。`packages/app` から core をソースへの別名(tsconfig の `paths`、esbuild と vitest の alias)で読む形にする(bundle-editor のアプリと同じやり方)。単体試験 UT-338(`package.json` は core の依存を持たない)と、設計書の該当の節を一緒に改める。
+
 ## 5. 切り出したもの
 
 rvc の `site-vantage` ブランチ(コミット `59b1ebf8d`)から、次のパスに触れた 1,122 コミットを、パスを変えずに取り出した。取り出した 3,108 ファイルが元と同じ中身であることを確かめてある。
@@ -88,6 +129,6 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
 ## 6. まだ決めていないこと
 
 - **rvc の開発の仕組み**: 設計書の検査のスクリプト(rvc の `tests/check_*.py`)、rvc の `CLAUDE.md` の規則、開発フローのプラグインは持ってきていない。どこまで持ってくるかを決める。設計書には rvc のほかの文書(`docs/testing/README.md` など)へのリンクが少し残っている。
-- **`ng-apps/` の置き場**: `occt-import-js` の tgz と共有のスタイル(ビルドに要る)、mmview2 の辞書とソースの写し(試験の期待値)は、rvc と同じパスに置いてある。手順 2 の組み替えのときに、このリポジトリの中の置き場(例: `vendor/`)へ移すかを決める。移すなら、参照している `package.json`・`styles.scss`・試験のパスを一緒に直す。
+- **`ng-apps/` の置き場**: `occt-import-js` の tgz と共有のスタイル(ビルドに要る)、mmview2 の辞書とソースの写し(試験の期待値)は、rvc と同じパスに置いてある。手順 2 の組み替えでは動かさなかった。このリポジトリの中の置き場(例: `vendor/`)へ移すかを決める。移すなら、参照している `package.json`・`styles.scss`・試験のパスを一緒に直す。
 - **プロセスの構成**: bundle-editor は読み込みを別プロセス(同梱の Node)で動かしている。SiteVantage のメインプロセスへどう収めるかは手順 3 で設計する。
 - **Mac 向けの配布物**: 今あるのは Windows と Linux の配布物だけ。

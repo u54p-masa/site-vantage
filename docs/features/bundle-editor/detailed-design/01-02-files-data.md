@@ -4,7 +4,7 @@
 
 ### 1.1. ワークスペースの構成
 
-リポジトリ最上位の `bundle-editor/` を npm workspaces のルートにする。ng-apps・srv のビルドと配備には含まれない(機能設計 §1.2)。
+リポジトリの直下を npm workspaces のルートにする(rvc では最上位の `bundle-editor/` だった。統合の手順 2 で `packages/` を直下へ上げ、アプリを `packages/bundle-editor-app` に改めた。SiteVantage の `packages/app` はこの workspace に入れない)。ng-apps・srv のビルドと配備には含まれない(機能設計 §1.2)。
 
 ```
 bundle-editor/
@@ -41,7 +41,7 @@ bundle-editor/
       test/*.test.ts
 ```
 
-- core は CLI を知らない。表示文言を持たず、エラーと警告はコードと引数で返す(文言は CLI の辞書が持つ)。後続の UI(`packages/app`)も同じコードを自前の辞書で引く。
+- core は CLI を知らない。表示文言を持たず、エラーと警告はコードと引数で返す(文言は CLI の辞書が持つ)。後続の UI(`packages/bundle-editor-app`)も同じコードを自前の辞書で引く。
 - CLI は core の公開 API だけを使う(`src/` の下を直接 import しない)。
 - `mask/` は公開 API に出さない(外から見えるのは `exportBundle` の options・結果とレポートの型だけ)。`Bundle` を受けるのは `mask/plan.ts` だけで、ほかの `mask/` のモジュールは計画が作った値(正規化したボリューム・姿勢・設定)だけを受ける純粋な計算にする(worker へ構造化複製で渡せる形にするため)。sharp に依存するのは `tile-blur.ts` だけ。
 

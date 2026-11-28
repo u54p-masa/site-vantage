@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "renderer/view の LodSelector の段の打ち切り"
     design_ref: "detailed-design.md §5.14・§4.63、functional-design.md §4.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       根 [0, 8]³ の下に一本道の実ノード r・r0・r00・r000・r0000(各 1,000 点)。カメラは箱の中。最小ノードサイズ 0。maxDepth a. 2 b. 0 c. 12 d. 2(カメラを箱の外 100 m へ離す)。e. 段 10 までの木で limits を省略。
@@ -29,7 +29,7 @@ cases:
     priority: high
     target: "renderer/view の LodSelector の取り出しの順"
     design_ref: "detailed-design.md §5.47、functional-design.md §4.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       a. カメラの背後の箱(5,000 点。重みが最大)と前の箱(1,000 点)。上限 1,000 と 5,000。b. maxDepth 0 で、カメラが r・r7 の中にある木(r 100 点・r7 9,000 点)と別のデータセットの根(1,000 点)。上限 1,100 と 9,100。
@@ -46,7 +46,7 @@ cases:
     priority: normal
     target: "renderer/view の LodSelector の視錐台"
     design_ref: "detailed-design.md §5.47"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       カメラは原点から +x。根だけの箱を中心 (100, 0, 0) と (200, 0, 0) に置く(半分の幅 1)。far a. 150 b. 300。
@@ -61,7 +61,7 @@ cases:
     priority: high
     target: "renderer/view/view-controller.ts の #applyCloudFar・refreshCloudSettings"
     design_ref: "detailed-design.md §4.63、functional-design.md §2.10.10"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-quality.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-quality.test.ts
     implemented: true
     input: |-
       a. 点群表示に入る。b. 範囲を 300・1000 にして refreshCloudSettings。c. オルソにして preset を表示速度優先にする。d. パノラマ表示で開き、点群表示 → パノラマ表示と移り、パノラマ表示の間に範囲を 40 にして refreshCloudSettings し、点群表示へ入り直す。
@@ -79,7 +79,7 @@ cases:
     priority: normal
     target: "renderer/view/lod-selector.ts の datasetWeights"
     design_ref: "detailed-design.md §5.14・§4.63"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       カメラは原点、並び [0, 1]。D0 の地点が 5 m と 80 m。半径 a. 75 b. 80。
@@ -94,7 +94,7 @@ cases:
     priority: normal
     target: "renderer/view の LodSelector の minNodePixels"
     design_ref: "detailed-design.md §4.63"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       根 [0, 8] × [−4, 4] × [−4, 4]、実ノード r・r0(画面上の半径 約 70.7 px)・r4(約 40.8 px)。カメラは (−2, 0, 0) から +x。下限 100・50・10・0。
@@ -109,7 +109,7 @@ cases:
     priority: high
     target: "renderer/services/cloud-settings.service.ts の setPreset"
     design_ref: "detailed-design.md §2.24・§4.63"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-settings.service.test.ts
     implemented: true
     input: |-
       新しい CloudSettings の値を読む。最小ノードサイズを 120 にして、4 つの preset を順に当てる。別の CloudSettings を作る。
@@ -128,7 +128,7 @@ cases:
     priority: normal
     target: "renderer/services/cloud-settings.service.ts の値の口"
     design_ref: "detailed-design.md §2.24・§4.63"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-settings.service.test.ts
     implemented: true
     input: |-
       a. 範囲・詳細度・最小ノードサイズ・上限を 1 つずつ別の値にする。b. 今と同じ値を 4 つとも渡す。c. 範囲を 200 にして 150 へ戻す。d. setPreset に custom と unknown を渡す。e. balanced を選ぶ。
@@ -147,7 +147,7 @@ cases:
     priority: high
     target: "renderer/services/cloud-settings.service.ts の normalizeQualityValue・parseQualityValue"
     design_ref: "detailed-design.md §4.63"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-settings.service.test.ts
     implemented: true
     input: |-
       範囲 20〜1000(刻み 1)へ 10・20.4・5000、詳細度 0〜12 へ −1・7.6・13、最小ノードサイズ 0〜1000(刻み 10)へ −5・4・5・54・999・1001、NaN・±Infinity。parse へ 空・空白・abc・12x・" 8 "・99・−3・0。値の口へ範囲外と NaN。
@@ -164,7 +164,7 @@ cases:
     priority: normal
     target: "renderer/services/cloud-settings.service.ts の lowerForGpu・setPreset"
     design_ref: "detailed-design.md §4.63・§5.14、functional-design.md §2.10.10"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-settings.service.test.ts
     implemented: true
     input: |-
       a. 既定で lowerForGpu。b. balanced を選び直す。c. preset を保ったまま上限が最小の状態で lowerForGpu。
@@ -181,7 +181,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-view.ts の setQuality・update"
     design_ref: "detailed-design.md §4.63"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       偽の LodSelector で a. 既定のまま選び直す。b. 範囲 20・段 3・下限 0 を setQuality して(選び直されないことを見て)同じカメラで選び直す。c. 範囲を保って他の値を変えて選び直す。
@@ -198,7 +198,7 @@ cases:
     priority: normal
     target: "renderer/app/viewport.ts と辞書の原文"
     design_ref: "detailed-design.md §4.63、functional-design.md §2.10.10"
-    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-mode.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/viewport-mode.test.ts
     implemented: true
     input: |-
       原文と ja.json を読む。
@@ -217,7 +217,7 @@ cases:
     priority: normal
     target: "renderer/view/marker-layer.ts の pick"
     design_ref: "detailed-design.md §4.63"
-    spec_file: bundle-editor/packages/app/test/renderer/view/marker-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/marker-layer.test.ts
     implemented: true
     input: |-
       地点の 20 m 真上から見下ろす。a. far 150 の透視。b. far 10 の透視。c. near −10000・far 10000 のオルソ。
@@ -234,7 +234,7 @@ cases:
     priority: normal
     target: "renderer/view/marker-layer.ts の pick"
     design_ref: "detailed-design.md §4.63"
-    spec_file: bundle-editor/packages/app/test/renderer/view/marker-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/marker-layer.test.ts
     implemented: true
     input: |-
       z = 0 から真下を見る near −10000・far 10000 のオルソで画面の中央を当てる。a. 地点が z = 8。b. 地点が z = −4 と z = 8 に重なる。c. 地点が z = 10001(近い面の外)。d. 同じ位置から真下を見る透視で地点が z = 8。
@@ -252,7 +252,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts の #pushCloudLimits・refreshCloudSettings"
     design_ref: "detailed-design.md §4.63"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-quality.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-quality.test.ts
     implemented: true
     input: |-
       a. 表示品質優先・最小ノードサイズ 100 で点群表示に入り refreshCloudSettings。b. 詳細度を 3 にして refreshCloudSettings。

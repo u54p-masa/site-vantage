@@ -1,0 +1,28 @@
+{
+  "name": "site-vantage-workspace",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "packages/cli",
+    "packages/bundle-editor-app"
+  ],
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "tsc -b packages/cli",
+    "typecheck": "tsc -b packages/cli && tsc -p tsconfig.test.json && npm run typecheck -w @bundle-editor/app",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "package:win": "npm run package:win -w @bundle-editor/app"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.5",
+    "@types/yauzl": "3.4.0",
+    "@vitest/coverage-v8": "5.0.4",
+    "typescript": "6.0.3",
+    "vite": "8.3.4",
+    "vitest": "5.0.4"
+  }
+}

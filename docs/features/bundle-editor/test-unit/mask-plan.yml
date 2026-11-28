@@ -12,7 +12,7 @@ cases:
     priority: high
     target: "validateProject の export の検査"
     design_ref: "detailed-design.md §2.6、functional-design.md §3.8"
-    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    spec_file: packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
       正しい最小のプロジェクト(project.yml の冒頭)の export を次にして validateProject に渡す: a. {} b. panorama { method: gaussian, strengthDeg: 5 } c. strengthDeg 5.000001 d. strengthDeg 0 e. strengthDeg −1 f. { method: fill, strengthDeg: 6 } g. method blur h. pointCloud { fillColor: red } i. occlusion { marginPx: 0, toleranceM: 0 } j. marginPx 1.5 k. marginPx −1 l. toleranceM −0.1 m. g・h・j・l を同時に
@@ -28,7 +28,7 @@ cases:
     priority: normal
     target: "MaskProject.load・save の export"
     design_ref: "detailed-design.md §2.6"
-    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    spec_file: packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
       export が a. {} b. { panorama: { method: mosaic, x_p: 1 }, occlusion: { x_o: "k" } } のプロジェクトを load して save する。
@@ -44,7 +44,7 @@ cases:
     priority: normal
     target: "mask/plan.ts の設定(EXPORT_DEFAULTS)"
     design_ref: "detailed-design.md §4.12、functional-design.md §3.8"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       合成 bundle K と 2D マスク 1 つのプロジェクトで、export を a. {} b. { panorama: { method: mosaic } } c. { panorama: { method: fill, strengthDeg: 3, fillColor: "#AbCdEf" } } d. { panorama: { method: gaussian, strengthDeg: 5, fillColor: "average" }, pointCloud: { strengthCm: 30 }, occlusion: { marginPx: 0, toleranceM: 0 } } にして計画を作る。
@@ -60,7 +60,7 @@ cases:
     priority: normal
     target: "mask/plan.ts のボリュームの正規化"
     design_ref: "detailed-design.md §4.12、detailed-design.md §2.6"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       合成 bundle K で、ボリューム a. rect { center [1, 2], width 2, depth 4, rotationDeg 0 }・z 0〜2 b. a の rotationDeg 90 c. 時計回りの polygon (0,0)・(0,2)・(2,2)・(2,0)・z 0〜1 d. 反時計回りの polygon (0,0)・(2,0)・(2,2)・(0,2)
@@ -77,7 +77,7 @@ cases:
     priority: high
     target: "mask/plan.ts の 2D マスクの対象"
     design_ref: "detailed-design.md §4.12、detailed-design.md §3.2、detailed-design.md §3.3"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い・d0 の info.list に info の JSON が無い番号 7 がある)で、2D マスク M1 の target を a. { d0, 1 } b. { nothing, 0 } c. { d0, 99999 } d. { d1, 1 } e. { d0, 7 } にして計画を作る。
@@ -94,7 +94,7 @@ cases:
     priority: high
     target: "mask/plan.ts のパノラマの選び方"
     design_ref: "detailed-design.md §4.12、functional-design.md §3.11"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で: a. panorama blur のボリューム 1 つ b. panorama none のボリューム 1 つと 2D マスク(対象 d0 の 2) c. panorama none のボリュームだけ d. 2D マスクだけ(対象 d0 の 0 と d0 の 0 の 2 つ)
@@ -110,7 +110,7 @@ cases:
     priority: high
     target: "mask/plan.ts の点群の候補"
     design_ref: "detailed-design.md §4.12、detailed-design.md §2.4"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       site_transform が単位のデータセット 1 つ(makeMaskPotree の boundingBox [0,0,0]〜[8,8,8]、実ノード r・r0・r4・r7・r00・r07。箱は r0 [0,4]³・r4 [4,8]×[0,4]×[0,4]・r7 [4,8]³・r00 [0,2]³・r07 [2,4]³)の bundle で、ボリューム a. 柱 [0.5,1.5] × [0.5,1.5] z 0.5〜1.5 b. 柱 [4,5] × [0,1] z 0〜1(x = 4 で r0 に接する) c. 柱 [9,10] × [9,10] z 9〜10 d. 柱 [7,7.5] × [7,7.5] z 7〜7.5 e. 柱 [1,2] × [1,2] z 1〜2(r07 に隅で接する)
@@ -126,7 +126,7 @@ cases:
     priority: normal
     target: "mask/plan.ts の集計の候補"
     design_ref: "detailed-design.md §4.12、detailed-design.md §5.10"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       UT-236 の bundle で、ボリューム V1 cut 柱 [0.5,1.5] × [0.5,1.5] z 0.5〜1.5・V2 柱 [7,7.5] × [7,7.5] z 7〜7.5 を持ち、V2 の pointCloud の方式と色(method・fillColor)を a. fill・average b. fill・省く(#808080) c. blur・省く d. mosaic・省く e. cut・average にする。
@@ -143,7 +143,7 @@ cases:
     priority: normal
     target: "mask/plan.ts の PLY"
     design_ref: "detailed-design.md §4.12"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       PLY を d0・d1 の両方に持つ合成 bundle K の変種で: a. どの点群の箱とも交わらない柱 [100,101] × [100,101] z 0〜1 のボリューム(cut・none) b. 2D マスクだけ
@@ -159,7 +159,7 @@ cases:
     priority: normal
     target: "mask/plan.ts の色の倍率"
     design_ref: "detailed-design.md §4.12、detailed-design.md §2.4"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       ボリュームを 1 つ持つ計画で、点群の rgb の max を a. [255, 255, 255] b. [255, 256, 0] c. [0, 0, 0] d. max なし e. [65535, 65535, 65535] にする。
@@ -174,7 +174,7 @@ cases:
     priority: high
     target: "mask/plan.ts の誤り・exportBundle(options)"
     design_ref: "detailed-design.md §4.12、detailed-design.md §3.2、detailed-design.md §5.8"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       合成 bundle K で、プロジェクトの並びを a. V1(正しい)・V2(自己交差)・M1(極を囲む) b. M1(対象 nothing)・M2(自己交差) c. V1(正しい)・M1(極を囲む) d. M1(正しい)・M2(自己交差) にする。それぞれ計画を作り、また exportBundle(output・workDir あり)を呼ぶ。
@@ -190,7 +190,7 @@ cases:
     priority: normal
     target: "mask/plan.ts の点群の箱"
     design_ref: "detailed-design.md §2.4、detailed-design.md §3.2"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       d0 の点群を makeMaskPotree の「boundingBox が無い」変種にした合成 bundle K で、a. ボリュームを 1 つ持つ b. 2D マスクだけ を計画する。c. boundingBox の min の数が 2 個の変種で a と同じ。
@@ -206,7 +206,7 @@ cases:
     priority: normal
     target: "mask/plan.ts の箱の写し"
     design_ref: "detailed-design.md §4.12"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       site_transform が z 軸まわり +45° のデータセット(boundingBox [0,0,0]〜[1,1,1]、実ノードは r だけ)で、ボリューム a. 柱 [0.6,0.7] × [1.3,1.4] z 0〜1(写した外接箱の中で、回した実の箱の外) b. 柱 [−0.8,−0.75] × [0,0.1] z 0〜1(写した外接箱の外)
@@ -222,7 +222,7 @@ cases:
     priority: normal
     target: "mask/plan.ts の出力の形"
     design_ref: "detailed-design.md §4.12、detailed-design.md §1.1"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       合成 bundle K で、export.panorama.fillColor を average にし、ボリューム 3 つ(panorama blur の fill・blur・mosaic)と 2D マスク 1 つの計画を作り、パノラマごと・データセットごとに worker へ渡す値を取り出す。

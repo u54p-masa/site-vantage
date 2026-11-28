@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "src/main/ai/inference-paths.ts"
     design_ref: "detailed-design.md §15.5.1、detailed-design.md §15.11"
-    spec_file: site-vantage/test/main/ai/inference-paths.test.ts
+    spec_file: packages/app/test/main/ai/inference-paths.test.ts
     implemented: true
     input: "a. 差し込み口が無効で SITE_VANTAGE_TEST_INFERENCE_ROOT を置く b. 有効で置く。版 1.2.3 と 1.2 でパスを求める"
     expected: "a は LOCALAPPDATA の SiteVantage/inference、b は指定の場所。1.2.3 は versions/1.2.3、1.2 はパスを返さない"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-record.ts"
     design_ref: "detailed-design.md §15.5.1"
-    spec_file: site-vantage/test/main/ai/inference-record.test.ts
+    spec_file: packages/app/test/main/ai/inference-record.test.ts
     implemented: true
     input: "version 1 で a. current だけ(previous と distro が null) b. previous・distro・models・verification を持つ"
     expected: "a・b とも値どおりに読め、壊れの印が無い"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-record.ts と src/main/ai/ai-judge.ts"
     design_ref: "detailed-design.md §15.5.1"
-    spec_file: site-vantage/test/main/ai/inference-record.test.ts
+    spec_file: packages/app/test/main/ai/inference-record.test.ts
     implemented: true
     input: "install.json を a. JSON でない b. version 2 c. current が無い d. form が docker e. current.version が 1.2 にして読み、判定を求める"
     expected: "どれも判定が使えないで理由 recordBroken。ファイルの中身と更新時刻が変わらず、.broken などへの退避も無い"
@@ -49,7 +49,7 @@ cases:
     priority: normal
     target: "src/main/ai/inference-record.ts"
     design_ref: "detailed-design.md §15.5.1"
-    spec_file: site-vantage/test/main/ai/inference-record.test.ts
+    spec_file: packages/app/test/main/ai/inference-record.test.ts
     implemented: true
     input: "json-file の書き込みをスパイし、current を 1.2.3 から 1.3.0 へ、previous を 1.2.3 へ書き換える"
     expected: "書き込みが 1 回で、一時ファイルからの rename で置き換わる。読み直すと新しい current と previous"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts と src/main/ai/inference-record.ts"
     design_ref: "detailed-design.md §15.5.1"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "導入のジョブで版のフォルダとモデルを作るたびに、作る操作の直前の job.json を読む"
     expected: "作る操作の時点で、そのものが job.json の created に既にある。op・version・form・startedAt を持つ"
@@ -75,7 +75,7 @@ cases:
     priority: high
     target: "src/main/ai/manifest.ts"
     design_ref: "detailed-design.md §15.5.2"
-    spec_file: site-vantage/test/main/ai/manifest.test.ts
+    spec_file: packages/app/test/main/ai/manifest.test.ts
     implemented: true
     input: "format 1、version 1.2.3、apiVersion 1、files・compat・models(licenseUrl が https://huggingface.co/ と https://github.com/ で始まる。include が GGUF の本体と mmproj の名前)・llama(native が https://github.com/ggml-org/llama.cpp/releases/download/ で始まり、wsl が null)・tiers(swap・together)・disk・wslImage を持つ manifest"
     expected: "値どおりに読め、段の閾値が manifest の値になる(アプリの定数を使わない)"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/main/ai/manifest.ts"
     design_ref: "detailed-design.md §15.5.2"
-    spec_file: site-vantage/test/main/ai/manifest.test.ts
+    spec_file: packages/app/test/main/ai/manifest.test.ts
     implemented: true
     input: "UT-1665 から 1 か所ずつ変える: a. format 2 b. version 1.2 c. licenseUrl が http://huggingface.co/x・https://huggingface.co.evil.example/x・https://example.com/x d. residency が other e. tiers の gpuMiB が負 f. files が無い g. JSON でない h. llama.native の url が https://github.com/ggml-org/llama.cpp/releases/download/ で始まらない i. include の名前が ../x・a/b・a\\b"
     expected: "どれも理由 manifest で受けない"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の hash の段"
     design_ref: "detailed-design.md §15.5.2"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "展開した中身が a. files と完全に合う b. files に無いファイルが 1 つ多い c. files のファイルが 1 つ無い d. 1 バイト変えたファイル"
     expected: "a だけ check へ進む。b〜d は packageHash で止まり、install.json を書かない"
@@ -114,7 +114,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts の extract の段"
     design_ref: "detailed-design.md §15.5.2"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "選んだ配布物のパスに空白と & を含めて導入を始める"
     expected: "spawn の命令が System32 の tar.exe の絶対パスで、引数が配列でシェルを通さず、展開先が versions の下の版のフォルダ"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "未導入から導入し、偽の子をすべて成功させ、同意を 2 つのモデルで返す"
     expected: "1. ai:install-progress の stage が select・extract・hash・check・env・verifyEnv・selectModels・consent・fetch・verifySample・record の順。2. install.json は record の段で初めて書かれ、current が新しい版で previous が null。3. 終わりに job.json が無い"
@@ -140,7 +140,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts の env の段"
     design_ref: "detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "Windows で直接の形で env の段を流す"
     expected: "uv venv --python 3.12 と uv pip sync requirements-win.lock を引数の配列で呼び、キャッシュが導入先の uv-cache(環境変数 UV_CACHE_DIR で渡し --cache-dir を使わない。lock は版の環境の下の絶対パス。UT-7109)"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "verifyEnv を失敗させ、時計を 24 時間進めてから a. continueWsl b. ai:install-cancel を送る"
     expected: "24 時間の後も askWsl で待っている。a は wslImage・wslImport・wslSetup・verifyEnv の順に進み、以後は導入と同じ。b は未完の片付けを流して未導入のまま"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の wslImage・wslImport・wslSetup の段"
     design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.6"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "WSL2 へ切り替えて、取ったイメージの SHA-256 が a. manifest の wslImage と同じ b. 違う"
     expected: "1. a は curl.exe・wsl.exe --import SiteVantage-Inference <導入先の wsl> <イメージ> --version 2・setup-root.sh を root で・setup-user.sh を sv で、の順に引数の配列で呼ぶ。2. b は --import を呼ばずに失敗で止まる"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "1.2.3 を導入済み(SAM と Qwen 2B を取得済み)で、Qwen 4B を足した 1.3.0 の配布物へ更新する"
     expected: "versions/1.2.3 を変えない。同意を求めるのは Qwen 4B だけ。record の後 current が 1.3.0、previous が 1.2.3"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3、detailed-design.md §15.5.4"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "a. 導入 b. 更新(1.2.3 から)で、extract・check・env・fetch・verifySample のそれぞれを失敗させる"
     expected: "a は install.json が無いまま。b は install.json が元のまま(current 1.2.3)。どちらも作りかけの版のフォルダが消え、job.json が無く、ai:install-progress の failure が理由のコード"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "current 1.3.0・previous 1.2.3 で戻し、verifyEnv が a. 通る b. 通らない"
     expected: "a は current 1.2.3・previous 1.3.0。b は current 1.3.0・previous 1.2.3 に戻り、失敗を返す"
@@ -218,7 +218,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "推論の部品が idle の WSL2 の導入を取り除く。hf-token.json とラベルの記録を置いておく"
     expected: "1. 推論の部品が stopped になってから、job.json → install.json の削除 → 版のフォルダ・models・wsl.exe --unregister SiteVantage-Inference → job.json の削除の順。2. hf-token.json とラベルが残る"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の中止"
     design_ref: "detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "a. fetch の段の子が動いている間 b. consent で待っている間 c. record の段の後 に ai:install-cancel を送る"
     expected: "a は taskkill /T /F を子の pid に当て、b は子が無いまま、どちらも未完の片付けを流して failure が cancelled。c は中止を受けず導入が済む"
@@ -244,7 +244,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.1.1"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "導入の進行中に、導入・更新・戻し・取り除きを送る"
     expected: "どれも busy で、進行中のジョブの段と job.json が変わらない"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の子の出力の読み"
     design_ref: "detailed-design.md §15.5.3、detailed-design.md §15.9.1"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "偽の子が progress の行・4,096 バイトの行・4,097 バイトの行・JSON でない行・パスと目印を含む error の行(kind あり)・標準エラーの目印を書く"
     expected: "進みは 4,096 バイトまでの JSON の行だけで決まり、4,097 バイトの行と他の行は進みに使わない(標準出力の他の行と標準エラーは導入のログにだけ書く。UT-7910)。ai:install-progress に kind だけが載り、パス・目印・原文が無い"
@@ -270,7 +270,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の fetch の段"
     design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "目印の token を保存して SAM 3.1 と Qwen 2B を取り、偽の fetch が a. 両方成功 b. SAM で error kind gated を返す"
     expected: "1. 引数が --repo <repo> --revision <revision> と、include のあるモデルでは名前ごとの --include <名前> で、token を含まない。2. 標準入力の 1 行目が token で、書いた後に閉じる。3. 環境に HF_TOKEN が無い。4. b は SAM の取得を止めて failure が gated で記録を書かない"
@@ -283,7 +283,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の consent・fetch・record の段"
     design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "同意を求めた SAM 3.1・Qwen 2B・Qwen 4B のうち、SAM 3.1 と Qwen 2B だけに同意する"
     expected: "fetch は 2 つだけ。install.json の models が 2 つで、それぞれ revision・licenseName・licenseUrl・consentAt(ISO 8601)を持つ"
@@ -296,7 +296,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の未完の片付け"
     design_ref: "detailed-design.md §15.5.4"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "job.json が無く、versions に .incomplete の印を持つ 1.3.0 と持たない 1.2.3、models・wsl を置く"
     expected: "1.3.0 だけ消え、他は残る。wsl.exe を呼ばない"
@@ -309,7 +309,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の未完の片付け"
     design_ref: "detailed-design.md §15.5.4"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "created が版 1.3.0・1.2.3・ディストリビューション・取りかけのモデル X。install.json の current が 1.2.3 で a. distro が null b. distro が SiteVantage-Inference。別に、1.3.0 の削除を失敗させる c"
     expected: "a は 1.3.0 と X を消し、--unregister を呼び、job.json を消す。b は --unregister を呼ばない。1.2.3 はどちらも残る。c は 1.3.0 と job.json が残り、次の片付けで消える"
@@ -322,7 +322,7 @@ cases:
     priority: normal
     target: "src/main/ai/ai-service.ts"
     design_ref: "detailed-design.md §15.5.4"
-    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    spec_file: packages/app/test/main/ai/ai-service.test.ts
     implemented: true
     input: "AiService を起こし、ai:status を 2 回呼ぶ"
     expected: "片付けが起動の後に 1 回、ai:status の 1 回目で 1 回流れ、2 回目では流れない。起動は片付けの終わりを待たない"
@@ -335,7 +335,7 @@ cases:
     priority: high
     target: "src/main/ai/hf-token-store.ts"
     design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
-    spec_file: site-vantage/test/main/ai/hf-token-store.test.ts
+    spec_file: packages/app/test/main/ai/hf-token-store.test.ts
     implemented: true
     input: "目印の token で a. 暗号化できる環境で保存して作り直して読む b. 暗号化できない環境で、既存の hf-token.json を置いて起こし、保存する c. 消す"
     expected: "1. a は {version: 1, token: base64} で本文に目印の平文が無く、読み直すと目印に戻る。2. b は既存のファイルを decryptString せずに消し、保存してもファイルを書かず、メモリの値は使える。3. c でファイルとメモリが無くなる。4. ai:status は tokenSaved だけを返す"
@@ -348,7 +348,7 @@ cases:
     priority: high
     target: "src/main/ai/install-check.ts"
     design_ref: "functional-design.md §14.2.2、detailed-design.md §15.1.1"
-    spec_file: site-vantage/test/main/ai/install-check.test.ts
+    spec_file: packages/app/test/main/ai/install-check.test.ts
     implemented: true
     input: "偽の nvidia-smi・wsl.exe --status・OS の版・メモリ・空きで、計算能力 7.5 と 7.4、メモリ 16 GB と 16 GB − 1 MiB、空きが見積もりの和ちょうどと 1 バイト少ない、OS が x64 と arm64、wsl.exe が無い"
     expected: "7.5・16 GB・和ちょうど・x64 は満たす。他は満たさないで、理由がそれぞれ noGpu・lowMemory・noDisk(要る量つき)・unsupportedOs・noWsl"
@@ -361,7 +361,7 @@ cases:
     priority: high
     target: "src/main/ai/ai-judge.ts"
     design_ref: "detailed-design.md §15.5.5、functional-design.md §14.2.7"
-    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    spec_file: packages/app/test/main/ai/ai-judge.test.ts
     implemented: true
     input: "満たす調べの結果から 1 つずつ崩す: a. 機器なし b. 計算能力 7.4 c. ドライバが互換の表より古い d. cudaAvailable が偽 e. SAM の complete が偽 f. GPU の総量は段 1 の閾値以上で、実際の空き(freeMiB)が段 1 の閾値未満 g. 記録が壊れ h. 口の版の不一致 i. 調べの時間切れ j. 調べの失敗。記録なしも渡す"
     expected: "満たす結果は usable。a・b は noGpu、c・d は oldDriver、e は noSamWeights、f は lowMemory、g は recordBroken、h は apiMismatch、i は probeTimeout、j は probeFailed で unusable。記録なしは notInstalled"
@@ -374,7 +374,7 @@ cases:
     priority: high
     target: "src/main/ai/ai-judge.ts"
     design_ref: "detailed-design.md §15.5.5、functional-design.md §14.2.3"
-    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    spec_file: packages/app/test/main/ai/ai-judge.test.ts
     implemented: true
     input: "a. 空き 7 GB ちょうど・PC 16 GB ちょうど・Qwen 2B・4B・8B を導入済み b. a の空きを 7 GB − 1 MiB c. a から Qwen 8B を外す d. 空き 24 GB・PC 32 GB − 1 MiB・全モデル e. Qwen が 1 つも無い f. 総量 6,143 MiB・空き 5,105 MiB(RTX 2060 の WSL2)・PC 32 GB・全モデル"
     expected: "選べる段と自動の段が a. 1・2・3 と 3 b. 1・2 と 2 c. 1・2 と 2 d. 1・2・3 と 3 e. 無し f. 1・2 と 2。e は文の指示を使えず理由 noTier、語の指示は使える。どれも判定に totalMiB を使わない"
@@ -387,7 +387,7 @@ cases:
     priority: high
     target: "src/main/ai/ai-judge.ts と src/main/ai/ai-service.ts"
     design_ref: "detailed-design.md §15.9.3、functional-design.md §14.2.3"
-    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    spec_file: packages/app/test/main/ai/ai-judge.test.ts
     implemented: true
     input: "選べる段が 1・2・3 で、設定の段が a. auto b. 2 c. 4(Qwen 30B が無い) d. 3 の後に実際の空きが 5 GB の機器へ替えて調べ直す"
     expected: "使う段が a. 3 b. 2 c. 3 で tierFallback が modelMissing d. 2 で tierFallback が gpuMemory。どれも settings.json の段が変わらない"
@@ -400,7 +400,7 @@ cases:
     priority: normal
     target: "src/main/ai/ai-judge.ts"
     design_ref: "detailed-design.md §15.5.5"
-    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    spec_file: packages/app/test/main/ai/ai-judge.test.ts
     implemented: true
     input: "機器が 番号 0 に総量 24 GB・空き 6 GB、番号 1 に総量 12 GB・空き 11 GB、および番号を入れ替えた組"
     expected: "どちらも空き 11 GB の機器の名前と番号を返し、閾値の判定にその機器の freeMiB を使う"
@@ -413,7 +413,7 @@ cases:
     priority: high
     target: "src/main/ai/ai-service.ts の調べ"
     design_ref: "detailed-design.md §15.5.5"
-    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    spec_file: packages/app/test/main/ai/ai-service.test.ts
     implemented: true
     input: "a. 偽の probe が JSON の行を 2 行書いて 59,999 ms で終わる b. 60,000 ms まで終わらない c. 実行中に段の設定を変える d. 推論の部品が idle のときに段の設定を変える"
     expected: "a は 2 行目で判定する。b は子を終わらせて probeTimeout。c は実行の終わりまで probe を起こさず、終わった後に 1 回起こす。d は推論の部品が stopped になってから probe を起こす"
@@ -426,7 +426,7 @@ cases:
     priority: high
     target: "src/main/ai/ai-service.ts"
     design_ref: "detailed-design.md §15.9.1、detailed-design.md §15.3.1"
-    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    spec_file: packages/app/test/main/ai/ai-service.test.ts
     implemented: true
     input: "起動から idle までと、同じ状態の再計算を 2 回通し、送った ai:changed を全部集める"
     expected: "1. 状態が変わるたびに 1 回で、同じ値の再計算では送らない。2. キーが §15.9.1 の AiStatus の一覧と一致し、provider が local、process が ProviderState の state と stage。3. 直列化に鍵(3 つの形)・ポート・pid・導入先のパスが無い"
@@ -439,7 +439,7 @@ cases:
     priority: high
     target: "src/main/ai/ai-service.ts の ai:segment-pano と src/main/ai/provider/local-provider.ts"
     design_ref: "detailed-design.md §15.2.2、detailed-design.md §15.17.4、functional-design.md §14.11"
-    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    spec_file: packages/app/test/main/ai/ai-service.test.ts
     implemented: true
     input: "切り出しの応答を a. 面 3 が badFormat b. 面 0 が timeout c. 面 5 が modelFailed d. 503 gpuMemory e. 409 busy f. 署名の誤り にする"
     expected: "a〜c は skipped で理由が faceFormat・faceTimeout・faceModel、推論の部品は idle のまま。d は inference の gpuMemory。e・f は inference で推論の部品を failed にする"
@@ -452,7 +452,7 @@ cases:
     priority: high
     target: "src/main/ai/ai-service.ts"
     design_ref: "detailed-design.md §15.2.4、detailed-design.md §15.9.1"
-    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    spec_file: packages/app/test/main/ai/ai-service.test.ts
     implemented: true
     input: "要求 1 の切り出し中に要求 2 を送る。次に要求 1 を ai:cancel し、推論の部品の cancel の応答を返さない"
     expected: "要求 2 は invalidArgument で推論の部品へ送らない。ai:cancel は .nvr の取得の signal を切って POST /v1/cancel を送った時点で解け、推論の部品の応答を待たない。後から届いた要求 1 の結果を捨てる"
@@ -465,7 +465,7 @@ cases:
     priority: high
     target: "inference/src/sv_inference/fetch.py"
     design_ref: "detailed-design.md §15.5.3"
-    spec_file: site-vantage/inference/tests/test_fetch.py
+    spec_file: packages/app/inference/tests/test_fetch.py
     implemented: true
     input: "huggingface_hub.snapshot_download を偽にし、標準入力の 1 行目に目印の token を渡して --repo と --revision(c は 2 つの --include を足す)で流す。偽が a. 成功 b. 403 の例外 c. 成功 を返す"
     expected: "1. snapshot_download の token 引数が目印で、os.environ に HF_TOKEN が無く、一時フォルダと出力に目印が無い。2. a は progress と result の行、b は {event: error, kind: gated} の行を標準出力に書く。3. a・b は allow_patterns を渡さず、c は allow_patterns が 2 つの名前だけ"
@@ -478,7 +478,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/probe.py"
     design_ref: "detailed-design.md §15.5.5、functional-design.md §14.2.7"
-    spec_file: site-vantage/inference/tests/test_probe.py
+    spec_file: packages/app/inference/tests/test_probe.py
     implemented: true
     input: "torch と CUDA の問い合わせ(mem_get_info を含む)と llama-server の --version を偽にし、機器 2 つ・CUDA が使える場合と、torch の import が失敗する場合と、llama-server の版が固定したタグと違う場合で流す"
     expected: "最後の行が devices・driverCuda・torch・cudaAvailable・llama・ramMiB・models のキーを持つ JSON で、devices の各要素が index・name・totalMiB・freeMiB・capability を持ち、freeMiB が mem_get_info の空き。版の違いは llama.ok が偽。モデルの読み込みを呼ばない。import の失敗でも標準出力に例外の原文とスタックを出さない"
@@ -491,7 +491,7 @@ cases:
     priority: high
     target: "src/main/ai/provider/local-provider.ts の capabilities"
     design_ref: "detailed-design.md §15.17.4、functional-design.md §14.16.4"
-    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    spec_file: packages/app/test/main/ai/provider/local-provider.test.ts
     implemented: true
     input: "共通の段の表で、調べの結果を a. 実際の空き 5 GB・Qwen 2B と 4B と SAM が導入済み b. 実際の空き 3 GB・SAM が導入済み c. 実際の空き 5 GB・Qwen が無く SAM が導入済み とし、設定の段を auto と 3 で問う"
     expected: "a は available が真、requestKinds が segment・translate、methods が word・sentence、tiers が 1・2、autoTier が 2、設定 3 では tier 2 と tierFallback に gpuMemory を含む、notices が samSlow(空き 5 GB は SAM の速さの段の閾値 7.5 GB 未満)、limits が 1008・6・64・500、languages が word [en]・sentence [*]・translateFrom [*]、place の form と gpu が調べの値。b は available が偽で reasons に lowMemory。c は requestKinds が segment だけ、methods が word だけで reasons に noTier。どれも同じ入力の ai-judge.ts の判定と同じ値"
@@ -504,7 +504,7 @@ cases:
     priority: high
     target: "src/main/ai/ai-service.ts"
     design_ref: "detailed-design.md §15.17.3、functional-design.md §14.16.1"
-    spec_file: site-vantage/test/main/ai/ai-service.provider.test.ts
+    spec_file: packages/app/test/main/ai/ai-service.provider.test.ts
     implemented: true
     input: "AiService に偽の推論の口(種類 fake、能力は tiers [1]・autoTier 1・requestKinds [segment]・facesPerJobMax 6、切り出しのジョブは決めたマスクを返す)を渡し、LocalAdmin を渡さない。child_process の spawn と http.request をスパイする。ai:status、ai:prepare の語 fire extinguisher と 消火器、ai:segment-pano を 1 枚、ai:install を呼ぶ"
     expected: "ai:status の tiers・autoTier・modes が偽の能力のままで、provider が fake。fire extinguisher は translate を投入せず samPrompt が同じ語、消火器は noTier で拒む。ai:segment-pano は偽のマスクを正距円筒へまとめた union・edge・objects を返す。ai:install は unsupported。spawn と http.request は 1 回も呼ばれない"
@@ -517,7 +517,7 @@ cases:
     priority: high
     target: "src/main/ai/provider/provider-registry.ts の createProvider と src/main/settings-store.ts"
     design_ref: "detailed-design.md §15.17.5、detailed-design.md §15.9.3"
-    spec_file: site-vantage/test/main/ai/provider/provider-registry.test.ts
+    spec_file: packages/app/test/main/ai/provider/provider-registry.test.ts
     implemented: true
     input: "a. settings.json の aiLabel.provider が無い b. local c. remote(表に無い) で設定を読み、createProvider に渡す。d. 試験の中で PROVIDERS の写しに fake の行を 1 つ足した表と種類 fake を createProvider に渡す"
     expected: "a〜c は設定の provider が local になり、LocalProvider と LocalAdmin を作る。d は fake の作り方が 1 回呼ばれ、LocalProvider を作らない。ai-service.ts は d でも変えずに作った口を受けられる"
@@ -530,7 +530,7 @@ cases:
     priority: normal
     target: "src/main/ai/inference-record.ts"
     design_ref: "detailed-design.md §15.5.1"
-    spec_file: site-vantage/test/main/ai/inference-record.test.ts
+    spec_file: packages/app/test/main/ai/inference-record.test.ts
     implemented: true
     input: "install.json・job.json・runtime.json の各キーを 1 つずつ欠く・型を違える"
     expected: "各検査の真偽の両側を通り、例外が外へ出ない"
@@ -543,7 +543,7 @@ cases:
     priority: normal
     target: "src/main/ai/manifest.ts"
     design_ref: "detailed-design.md §15.5.2"
-    spec_file: site-vantage/test/main/ai/manifest.test.ts
+    spec_file: packages/app/test/main/ai/manifest.test.ts
     implemented: true
     input: "各キーを 1 つずつ欠く・型を違える。models と tiers を空にする"
     expected: "各検査の真偽の両側を通る"
@@ -556,7 +556,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "16 の段のそれぞれで失敗と中止を起こす(待つ段は答えの代わりに中止)。子の spawn の例外も起こす"
     expected: "どれも片付けが 1 回流れ、job.json と子プロセスが残らず、記録は失敗の前のまま"
@@ -569,7 +569,7 @@ cases:
     priority: normal
     target: "src/main/ai/ai-judge.ts"
     design_ref: "detailed-design.md §15.5.5"
-    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    spec_file: packages/app/test/main/ai/ai-judge.test.ts
     implemented: true
     input: "調べの結果が null・記録が null・manifest の段が空・設定の段が auto と数値の各組"
     expected: "分岐 100% を通る"
@@ -582,7 +582,7 @@ cases:
     priority: normal
     target: "src/main/ai/hf-token-store.ts と src/main/ai/install-check.ts"
     design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.2"
-    spec_file: site-vantage/test/main/ai/hf-token-store.test.ts
+    spec_file: packages/app/test/main/ai/hf-token-store.test.ts
     implemented: true
     input: "hf-token.json の壊れ・version の違い・復号の例外。点検の各命令の失敗と読めない出力"
     expected: "どれも例外が外へ出ず、token は未保存、点検は満たさないになる"
@@ -595,7 +595,7 @@ cases:
     priority: normal
     target: "src/main/ai/ai-judge.ts と src/main/ai/manifest.ts の samFastMiB"
     design_ref: "detailed-design.md §15.5.5、detailed-design.md §15.5.2、functional-design.md §14.2.3、functional-design.md §14.2.7"
-    spec_file: site-vantage/test/main/ai/ai-judge.test.ts
+    spec_file: packages/app/test/main/ai/ai-judge.test.ts
     implemented: true
     input: "満たす調べの結果で、使う機器の実際の空きを a. 7,680 MiB b. 7,679 MiB c. 5,105 MiB(RTX 2060 の WSL2)にし、d. manifest の samFastMiB を 4,000 にして c、e. c で記録が壊れ(unusable)、f. manifest に samFastMiB が無い c、g. samFastMiB が 0・文字列の manifest"
     expected: "a は notices が空。b・c・f は notices が [samSlow] で、判定は usable・reasons は samSlow を含まない。d は空。e は notices が空。g は manifest の検証で manifest の不正"

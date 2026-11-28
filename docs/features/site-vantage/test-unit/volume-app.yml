@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/renderer/services/volume.service.ts の状態"
     design_ref: "detailed-design.md §11.6、functional-design.md §10.4.6"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "体積を測る → 頂点 3 つ → 閉じる → 計算 → 完了 → 頂点を動かす → 計算 → 失敗 → 計算し直す → 完了 → ポリゴンを消す → 終える、の順に操作する。別に、計測していない状態から記録を開く"
     expected: "状態が 計測していない → 置いている → 閉じた → 計算中 → 結果あり → 閉じた → 計算中 → 失敗 → 計算中 → 結果あり → 置いている → 計測していない と移る。記録を開くと結果ありになる。表に無い遷移の操作は状態を変えない"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/renderer/services/volume.service.ts の計算の開始"
     design_ref: "detailed-design.md §11.3.4、detailed-design.md §11.4、functional-design.md §10.4.2"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "a. 置いている途中 b. 表示中のデータセットの 1 つが dataset:open の応答待ち c. 1 つが階層の根の読み込み待ち d. 列 × 行が 10,000,000 e. 10,000,001 になるポリゴンと格子の大きさで計算を押す"
     expected: "a・b・c は押せず、b・c は準備中の理由を持つ。d は計算を始める。e は tooLarge の失敗で、体積の worker を作らず読み込みを 1 本も出さない"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/renderer/services/volume.service.ts の取り消し"
     design_ref: "detailed-design.md §11.6、functional-design.md §10.8、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "計算中(読み込み 3 本が走り、worker に点を渡した状態)に取り消し、その後に古い世代の ack と result を届ける。続けてもう一度計算する"
     expected: "1. 走っていた要求の signal が切れ、予約が 0、worker の terminate が 1 回。2. 状態が閉じた(結果なし)で、ポリゴンと条件が取り消しの前と同じ。3. 遅れた通知で状態と結果が変わらない。4. 次の計算で worker を新しく作る"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/renderer/services/volume.service.ts と SiteService.setSiteListener"
     design_ref: "detailed-design.md §11.6、functional-design.md §10.4.6、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "a. 計算中にサイトを閉じる b. 保存していない結果ありでサイトを開き直す c. 置いている途中でインスタンスを切り替える"
     expected: "どれも確認を出さずに計測していないへ戻り、ポリゴンと結果が無い。a は取り消しと同じく signal が切れ、予約が 0、worker が terminate される"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/renderer/services/volume.service.ts の失敗"
     design_ref: "detailed-design.md §11.5、detailed-design.md §11.6、functional-design.md §10.10、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "a. worker の failure が noPoints・vertexNoPoints(頂点 1)・tooLarge b. 読み取りが network・forbidden・server で失敗 c. worker が error イベントを出す。それぞれの後に計算し直す"
     expected: "どれも結果が無い失敗の状態で、理由が a は 3 種(vertexNoPoints は頂点 1)、b は種別、c は計算の失敗。b・c は計算し直す操作を持ち、計算し直すと最初から読む。c は worker を terminate し、次の計算で作り直す"
@@ -75,7 +75,7 @@ cases:
     priority: high
     target: "src/renderer/services/volume.service.ts の条件と結果、src/renderer/view/volume-overlay.ts の overlayFor"
     design_ref: "detailed-design.md §11.6、functional-design.md §10.4.4、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "結果ありの状態と、記録を開いた状態のそれぞれで、a. 頂点を動かす b. 頂点を足す c. 頂点を消す d. 底面の方式 e. 水平面の高さ f. 格子の大きさ g. 高さの上限の有無・基準・数値 を変える"
     expected: "どれも結果が null、状態が閉じた(結果なし)。変える前は overlayFor(結果, 色分けの出す・消す)が四角形の配列を返し、変えた後は null を返す(viewport.ts はこの null で重ね表示の格子を外す)"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/renderer/services/volume.service.ts の保存していない結果"
     design_ref: "detailed-design.md §11.6、functional-design.md §10.4.2、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "a. 計算した直後に終える(確認を拒む・受ける) b. 保存の後に終える c. 記録を開いた直後に別の記録を開く d. 計算した直後に別の記録を開く e. volume:save が storage で失敗する"
     expected: "a は確認が出て、拒むと計測が続き、受けると計測していないへ戻って始める前の視点の当て直しが呼ばれる。b・c は確認なし。d は確認が出る。e は失敗を出し、ポリゴンと結果が残り、保存していない結果のまま"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/renderer/services/volume.service.ts の保存"
     design_ref: "detailed-design.md §11.10、functional-design.md §10.4.2、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "時刻を 2026-11-03 09:05 に固定し、a. 新しい計測 b. 記録 X を開いた計測 で保存を始める。続けて volume:save が {exists: true} を返し、確認を受ける"
     expected: "1. 既定の名前が a. 計測 2026-11-03 09:05 b. X。2. 送る記録が id と savedAt を持たず、頂点の z が確定の高さ、datasets が計算に使った ID と名前、ceiling が条件どおり。3. exists の後は確認が出て、受けると overwrite が真で送り直す"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/renderer/services/volume.service.ts の記録"
     design_ref: "detailed-design.md §11.10、functional-design.md §10.9、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "a. サイトを開いて一覧 b. 読める記録を開く c. readable が偽の記録を開く d. 計算中に記録を開く e. reset: true の一覧 f. 削除を確認のうえ行う"
     expected: "a は volume:list を handle で呼ぶ。b は結果ありでポリゴン・条件・結果・上面が記録のまま入り、平面図をポリゴンへ合わせる。c・d は volume:load を呼ばない。e は空の一覧と索引を読めなかった旨。f は volume:delete の後に一覧を取り直す"
@@ -127,7 +127,7 @@ cases:
     priority: normal
     target: "src/renderer/services/volume.service.ts の条件"
     design_ref: "detailed-design.md §11.6、functional-design.md §10.4.2"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "条件を水平面 3.0・格子 0.5・上限 site 12 に変えてから終え、もう一度始める"
     expected: "底面が頂点の面、水平面の高さが最も低い頂点、格子 0.1、上限なし(基準を選ぶと底面からが既定)に戻る。settings:update を呼ばない"
@@ -140,7 +140,7 @@ cases:
     priority: normal
     target: "src/renderer/services/volume.service.ts の進捗"
     design_ref: "detailed-design.md §11.4、functional-design.md §10.8"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "読み取りの進捗が a. 塊 1/2 b. 塊 2/2・点 0.5 c. 点 1・行 5/10 を返す。別に、計算の段階で worker の progress を行 20・40(全 80 行)の順に 2 回届ける"
     expected: "全体の割合が a. 0.05 b. 0.5 c. 0.95 で、段階の名前が 階層・点・計算 の順に変わり、読んだ点の数を持つ。progress は届いた値の順に計算の段階の割合を進める(UT-941 の行の数)"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/renderer/services/volume.service.ts の begin の O"
     design_ref: "detailed-design.md §11.2、detailed-design.md §11.5"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "格子 0.1 で x が 0.05〜1.23・y が −0.17〜0.42 のポリゴンに、仮の高さが a. 10.2・10.7・null・11.4 b. すべて null(サイトの箱の下端 −3.6)で計算を始め、begin を控える"
     expected: "O が a. (0.6, 0.1, 11) b. (0.6, 0.1, −3.6)。begin のポリゴンが O からの相対"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts の volumeSources・readNodeBytes・setSiteListener"
     design_ref: "detailed-design.md §11.1、detailed-design.md §11.4、detailed-design.md §11.6"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "3 データセット(表示中で準備済み・非表示・準備中)のサイトで a. volumeSources を取ってから表示を切り替える b. readNodeBytes を呼ぶ・途中で abort する c. リスナを置いてサイトを閉じる・開き直す"
     expected: "a は表示中で準備済みの 1 件だけで、ID・名前・木・根の箱・行列・属性・scale・offset を持ち、切り替えの後も変わらない。b は表示と同じ引数の cloud:read-node を呼んで復号へ渡さずにバイト列を返し、abort は aborted。c は閉じると開き直しで 1 回ずつ呼ばれる"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の loadBudget・retainedPositions・drawnNodes・update"
     design_ref: "detailed-design.md §11.1、detailed-design.md §11.4、detailed-design.md §11.7"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "マスクで 2 点を落としたノード r0 を読み込んだ状態で、a. loadBudget を取る b. retainedPositions(0, 'r0') の写しを書き換え、未読の r1 も呼ぶ c. drawnNodes を取る d. 正射影のカメラで update する"
     expected: "a は表示の予約と同じ予算(体積の予約で表示の空きが減る)。b は r0 がマスクの後の位置で、書き換えても Points の位置が変わらない。r1 は null。c は描いているノードごとに箱・行列・原点・位置を持つ。d は例外にならず正射影の LOD で選び直す"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の LodSelector(正射影)"
     design_ref: "detailed-design.md §11.1、functional-design.md §10.4.3"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "OrthographicCamera の top − bottom が 20・zoom 1・画面の高さ 200 px(1 px が 0.1 m)で、a. r0 の外接球の半径が 4.95 m と 5.05 m b. 半径が同じで距離の違う 2 ノード c. カメラを含む箱と、より大きく映る箱 d. 直方体の視野の外のノード e. zoom を 2 にした a"
     expected: "a は 49.5 px で r0 を候補にせず、50.5 px で候補にする。b は重みが同じで入れた順。c はより大きく映る箱が先で priority が有限。d は選ばない。e は画面上の半径が 2 倍"
@@ -205,7 +205,7 @@ cases:
     priority: normal
     target: "src/renderer/view/view-engine.ts の平面図のカメラと activeCamera"
     design_ref: "detailed-design.md §11.7"
-    spec_file: site-vantage/test/renderer/view/view-engine.test.ts
+    spec_file: packages/app/test/renderer/view/view-engine.test.ts
     implemented: true
     input: "z が −3〜12 のサイトの箱で平面図に切り替え、大きさを変え、3D へ戻す"
     expected: "平面図の間は activeCamera が OrthographicCamera で z 13・far 17・near 0.1、真下を向き画面の上が +y。大きさの変更が activeCamera に当たる。戻すと PerspectiveCamera"
@@ -218,7 +218,7 @@ cases:
     priority: high
     target: "src/renderer/view/plan-camera.ts"
     design_ref: "detailed-design.md §11.7、functional-design.md §10.4.3"
-    spec_file: site-vantage/test/renderer/view/plan-camera.test.ts
+    spec_file: packages/app/test/renderer/view/plan-camera.test.ts
     implemented: true
     input: "箱の底 z = 0・縦の画角 90° で、透視のカメラが a. (0, 0, 10) から +y へ 45° 見下ろす b. 水平より上を見る。c. 外接矩形 [0, 40]×[0, 10] のポリゴンを持つ記録を開いた(縦横比 2)"
     expected: "a は中心 (0, 10)、表示の高さ 2 × 10√2。b は中心がカメラの真下 (0, 0)。c は外接矩形が画面に収まり、中心が (20, 5)"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/renderer/view/plan-camera.ts"
     design_ref: "detailed-design.md §11.7、functional-design.md §10.4.3、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/view/plan-camera.test.ts
+    spec_file: packages/app/test/renderer/view/plan-camera.test.ts
     implemented: true
     input: "箱 60 m × 20 m で a. 画面の角でホイールの拡大と縮小 b. 縮小し続ける・拡大し続ける c. 100 px のドラッグ d. W・A・S・D e. 画面 → サイト → 画面の変換"
     expected: "a はカーソルの下のサイト座標が 1e-9 以内で変わらない。b は表示の高さが 240 と 1 で止まる。c はドラッグの始点の下の位置がカーソルについてくる。d は W が +y、D が +x へ動く。e は元の画面座標に戻る"
@@ -244,7 +244,7 @@ cases:
     priority: normal
     target: "src/renderer/view/plan-camera.ts"
     design_ref: "detailed-design.md §11.7、functional-design.md §10.4.3"
-    spec_file: site-vantage/test/renderer/view/plan-camera.test.ts
+    spec_file: packages/app/test/renderer/view/plan-camera.test.ts
     implemented: true
     input: "x・y が [100, 160]×[−10, 10] の箱で、縦横比 1 と 4 の画面で全体を表示する"
     expected: "中心が (130, 0) で、箱の x・y が画面に収まり、縦横比 1 では幅、4 では高さが画面いっぱい"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "src/renderer/view/plan-input.ts の planPointerAction(置いている間)"
     design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/view/plan-input.test.ts
+    spec_file: packages/app/test/renderer/view/plan-input.test.ts
     implemented: true
     input: "頂点 3 つを置いた状態で、a. 左を押して 4 px と 4.1 px 動かして離す b. 始点の印から 8 px と 8.1 px でクリック c. ダブルクリック(頂点 3 つ・2 つ) d. Backspace e. Escape f. 右ドラッグ・Shift + 左ドラッグ"
     expected: "a は 4 px が頂点を足し、4.1 px は平行移動で頂点を足さない。b は 8 px が閉じ、8.1 px が頂点を足す。c は 3 つなら閉じ、2 つなら閉じない。d は最後の頂点の取り消し。e はすべて捨てる。f は平行移動"
@@ -270,7 +270,7 @@ cases:
     priority: high
     target: "src/renderer/view/plan-input.ts の planPointerAction(閉じた後)"
     design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/view/plan-input.test.ts
+    spec_file: packages/app/test/renderer/view/plan-input.test.ts
     implemented: true
     input: "a. 頂点から 8 px のクリック b. 何も無い所のクリック c. 頂点のドラッグ d. 辺の中点の印のドラッグ e. 頂点を選んで Delete f. 頂点の右クリック g. Escape h. 何も無い所の左ドラッグ i. ダブルクリック"
     expected: "a は選ぶ。b は選択を外す。c は動かす。d は足して動かす。e は消す。f はメニュー。g は選択を外す。h は平行移動。i は何もしない"
@@ -283,7 +283,7 @@ cases:
     priority: high
     target: "src/renderer/view/polygon-editor.ts の置く・閉じる"
     design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/view/polygon-editor.test.ts
+    spec_file: packages/app/test/renderer/view/polygon-editor.test.ts
     implemented: true
     input: "a. 前の辺と交わる位置に頂点を置く b. 既存の頂点から 0.005 m に置く c. 200 頂点の後に 201 個目を置く d. 閉じる辺が他の辺と交わる e. 面積 0.005 m² で閉じる f. 頂点 2 つで閉じる"
     expected: "理由が a. intersect b. tooClose c. tooMany d. intersect e. tooSmall で、どれも状態が操作の前と同じ。f は閉じない"
@@ -296,7 +296,7 @@ cases:
     priority: high
     target: "src/renderer/view/polygon-editor.ts の動かす・足す・消す"
     design_ref: "detailed-design.md §11.7、functional-design.md §10.4.4、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/view/polygon-editor.test.ts
+    spec_file: packages/app/test/renderer/view/polygon-editor.test.ts
     implemented: true
     input: "閉じた四角形で a. 頂点を辺が交わる位置へドラッグして離す b. 交わる位置を通って交わらない位置で離す c. 辺の中点から足して動かす d. 頂点が 3 つで消す e. 消すと辺が交わる凹の五角形の頂点を消す"
     expected: "a はドラッグの間に仮の形と intersect を返し、離すと操作の前の形と intersect。b は離した位置の形になる。c は頂点が 1 つ増える。d は消さない。e は intersect で形が変わらない"
@@ -309,7 +309,7 @@ cases:
     priority: normal
     target: "src/renderer/view/polygon-editor.ts の仮の高さ"
     design_ref: "detailed-design.md §11.7、functional-design.md §10.5"
-    spec_file: site-vantage/test/renderer/view/polygon-editor.test.ts
+    spec_file: packages/app/test/renderer/view/polygon-editor.test.ts
     implemented: true
     input: "drawnNodes が行列(平行移動 (100, 0, 0))・原点・位置を持つ 2 ノードで、a. 頂点の 0.3 m 以内にサイト座標の z = 1〜20 の 20 点 b. 近くに点が無い頂点を置く・動かす"
     expected: "a は 2(UT-907 と同じ値)。b は null"
@@ -322,7 +322,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の setPlan"
     design_ref: "detailed-design.md §11.7、functional-design.md §10.4.3、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "透視の視点 P で計測を始め(setPlan 真)、平面図を Q へ動かして 3D へ、もう一度平面図へ、計測を終える"
     expected: "平面図の間は CloudNavigator の active() が偽で入力が plan-input へ渡る。3D で視点が P、2 回目の平面図で Q、終えると P。重ね表示の差し替えが Scene の中身を 1 組に保つ"
@@ -335,7 +335,7 @@ cases:
     priority: high
     target: "src/renderer/view/volume-overlay.ts の色と凡例"
     design_ref: "detailed-design.md §11.8、functional-design.md §10.4.5、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/view/volume-overlay.test.ts
+    spec_file: packages/app/test/renderer/view/volume-overlay.test.ts
     implemented: true
     input: "底面からの高さが 2.0・1.0・0・−0.5・−1.5 の格子(最大の盛り 2.0・最大の掘り 1.5)と、2.0 の格子を補ったもの"
     expected: "2.0 が赤の端、−1.5 が青の端、0 が白、1.0 が黄と赤の間、−0.5 が水色と青の間。補った格子は同じ色で不透明度が低い。凡例の両端が 2.0 と −1.5 で 0 を持つ"
@@ -348,7 +348,7 @@ cases:
     priority: normal
     target: "src/renderer/view/volume-overlay.ts のまとめ方"
     design_ref: "detailed-design.md §11.8、detailed-design.md §11.11"
-    spec_file: site-vantage/test/renderer/view/volume-overlay.test.ts
+    spec_file: packages/app/test/renderer/view/volume-overlay.test.ts
     implemented: true
     input: "格子数 a. 1,000,000 b. 1,000,001 c. 4,000,001。別に 2 × 2 の塊で重み 1・1・0.5・0、上面 1・2・4・NaN、補いの印 0・0・1・0"
     expected: "k が a. 1 b. 2 c. 3。塊の上面が (1 + 2 + 2) ÷ 2.5 = 2 で補ったとする。数値の結果の配列は書き換えない"
@@ -361,7 +361,7 @@ cases:
     priority: normal
     target: "src/renderer/view/volume-overlay.ts のポリゴンの配列"
     design_ref: "detailed-design.md §11.8"
-    spec_file: site-vantage/test/renderer/view/volume-overlay.test.ts
+    spec_file: packages/app/test/renderer/view/volume-overlay.test.ts
     implemented: true
     input: "O が (1,000,000, 2,000,000, 50) で、頂点の確定の高さが 51.25・null・null、仮の高さが 51.0・52.5・null の 3 頂点を、平面図と 3D で配列にする"
     expected: "平面図は z が全頂点で同じ。3D は z が 1.25・2.5 と高さ未定の印。x・y が O からの相対の Float32 で、手で引いた値と一致する"
@@ -374,7 +374,7 @@ cases:
     priority: high
     target: "src/renderer/app/volume-panel.ts の条件の入力"
     design_ref: "detailed-design.md §11.1、functional-design.md §10.4.2、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/app/volume-panel.test.ts
+    spec_file: packages/app/test/renderer/app/volume-panel.test.ts
     implemented: true
     input: "サイトの箱の z が −3〜12 で、a. 底面からの上限 0.09・0.1・1,000・1,000.01 b. サイトの座標の高さの上限 −103.01・−103・112・112.01 c. 水平面の数値 −103.01・−103・112・112.01 d. 指定するのチェックを外す"
     expected: "a は 0.1・1,000、b・c は −103・112 だけ計算を押せ、外では欄の下に受ける範囲が出る。d は数値によらず押せる"
@@ -387,7 +387,7 @@ cases:
     priority: normal
     target: "src/renderer/app/volume-panel.ts の結果の表示"
     design_ref: "functional-design.md §10.4.5、functional-design.md §10.4.2、requirements.md §3.10"
-    spec_file: site-vantage/test/renderer/app/volume-panel.test.ts
+    spec_file: packages/app/test/renderer/app/volume-panel.test.ts
     implemented: true
     input: "盛り 800.126・掘り 0.004・面積 484・最大の高さ 2.006・補った割合 0.2 と 0.2001 で、上限が null・{ref: 'base', height: 6}・{ref: 'site', z: 12.5}、言語 ja"
     expected: "800.13・0.00・484.00・2.01(m³・m²・m)、割合 0.2 は 20.0% で注意の印なし、0.2001 は印あり。上限が なし・底面から 6.00 m・サイトの座標の高さ 12.50 m"
@@ -400,7 +400,7 @@ cases:
     priority: normal
     target: "src/renderer/i18n/ja.json と en.json"
     design_ref: "detailed-design.md §11.1、functional-design.md §10.4.2、functional-design.md §10.10"
-    spec_file: site-vantage/test/renderer/services/i18n.service.test.ts
+    spec_file: packages/app/test/renderer/services/i18n.service.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer/i18n') の 2 つの辞書の volume を読む"
     expected: "1. ja の値に 高さの上限・指定する・底面から・サイトの座標の高さ がある。2. noPoints・vertexNoPoints・tooLarge・invalid・計算の失敗・保存の失敗の文言が ja と en の両方にあり、空でない"
@@ -413,7 +413,7 @@ cases:
     priority: normal
     target: "src/renderer/services/volume.service.ts"
     design_ref: "detailed-design.md §11.6"
-    spec_file: site-vantage/test/renderer/services/volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/volume.service.test.ts
     implemented: true
     input: "a. 取り消しを 2 回続ける b. worker の terminate の後に message が届く c. 計算中にもう一度計算を呼ぶ d. 計測していない状態で取り消す e. volume:list の応答が閉じたサイトの後に届く"
     expected: "a は terminate が 1 回。b は無視。c は 2 本目の計算を始めない。d は何もしない。e は一覧を変えない"
@@ -426,7 +426,7 @@ cases:
     priority: normal
     target: "src/renderer/view/plan-input.ts の planPointerAction"
     design_ref: "detailed-design.md §11.7"
-    spec_file: site-vantage/test/renderer/view/plan-input.test.ts
+    spec_file: packages/app/test/renderer/view/plan-input.test.ts
     implemented: true
     input: "a. 頂点と辺の中点の印の両方から 8 px 以内 b. 置いている間に始点の印と別の頂点の両方から 8 px 以内 c. 中ボタン d. Ctrl を押したクリック"
     expected: "a は頂点、b は閉じる。c・d は操作なし"
@@ -439,7 +439,7 @@ cases:
     priority: normal
     target: "src/renderer/view/plan-camera.ts"
     design_ref: "detailed-design.md §11.7"
-    spec_file: site-vantage/test/renderer/view/plan-camera.test.ts
+    spec_file: packages/app/test/renderer/view/plan-camera.test.ts
     implemented: true
     input: "a. 大きさ 0 の箱 b. 箱の大きいほうの辺の 4 倍が 1 m より小さい箱 c. 光線が箱の底と平行 d. 高さ 0 の画面"
     expected: "どれも値に NaN が無く、表示の高さが 1 m 以上"
@@ -452,7 +452,7 @@ cases:
     priority: normal
     target: "src/renderer/view/volume-overlay.ts"
     design_ref: "detailed-design.md §11.8"
-    spec_file: site-vantage/test/renderer/view/volume-overlay.test.ts
+    spec_file: packages/app/test/renderer/view/volume-overlay.test.ts
     implemented: true
     input: "a. 全格子の高さが 0 b. 盛りだけ c. 掘りだけ d. 上面が NaN の格子を含む"
     expected: "a〜c は色に NaN が無く、凡例の無い側の端が 0。d は NaN の格子に四角形を作らない"

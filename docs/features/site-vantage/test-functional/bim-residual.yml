@@ -10,7 +10,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-603"
     design_ref: "functional-design.md §19.8.2, §19.8.7, §19.4.2"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。"
@@ -29,7 +29,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-602, AC-604, AC-609, AC-610, AC-613, AC-617, AC-621, AC-632"
     design_ref: "functional-design.md §19.2, §19.4.4, §19.4.5, §19.5.1, §19.8.2, §19.9.1, §19.11.1"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。記録の部材を M0 と控える。"
@@ -52,7 +52,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-618, AC-624, AC-625, AC-626"
     design_ref: "functional-design.md §19.8.3, §19.8.4, §19.8.5"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。落ち着いた画を撮る(S0)。手順 O。"
@@ -77,7 +77,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-620, AC-622"
     design_ref: "functional-design.md §19.8.4, §19.5.1, §19.5.3"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。箱 A の id を A0 と控え、箱 A の行を押す。"
@@ -95,7 +95,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-622, AC-623"
     design_ref: "functional-design.md §19.5.3, §19.8.3, §19.8.4, §19.9.4"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。kind object の id の集合を I0 と控える。"
@@ -116,7 +116,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-611"
     design_ref: "functional-design.md §19.6.1, §19.6.2, §19.8.3, §19.9.2, §19.11.1"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。箱 A と箱 B のオブジェクトを OA・OB と控える(記録の値)。"
@@ -136,7 +136,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-612"
     design_ref: "functional-design.md §19.6.3, §19.8.6, §19.9.2"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。箱 A と箱 B を FT-1405 のとおりつなぐ。つないだオブジェクトを OJ と控え、その行を押して落ち着くのを待つ。"
@@ -157,7 +157,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-602, AC-622, AC-629, AC-630, AC-631"
     design_ref: "functional-design.md §19.10.1, §19.10.2, §17.7.2"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。保存のダイアログを差し替える(§2.11)。箱 A と箱 C を承認し、箱 B は候補のままにする。"
@@ -179,7 +179,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-621, AC-622"
     design_ref: "functional-design.md §19.9.1, §19.9.2, §19.8.5"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。箱 A の名前を「棚」に直し、箱 B を承認する。記録を R0、口 B を P0 と控える。"
@@ -198,7 +198,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-622, AC-627, AC-628"
     design_ref: "functional-design.md §19.8.2, §19.9.3"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。箱 A を承認、箱 B を却下し、箱 C は候補のままにする。記録を R0 と控える。"
@@ -218,7 +218,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-610, AC-637"
     design_ref: "functional-design.md §19.12, §19.4.4"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。"
@@ -238,7 +238,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-bim-residual.spec.ts
+    spec_file: packages/app/e2e/ft-bim-residual.spec.ts
     req_ref: "AC-600, AC-601"
     design_ref: "functional-design.md §19.8.7"
     precondition: "接続先: 偽。手順 R(Room+ 棟)。手順 F。手順 VO。手順 O。閉じて、同じ user-data で推論の部品なしで手順 L。F1 を押して Room+ 棟を開き、落ち着くのを待つ。"

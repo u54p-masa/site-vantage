@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/gizmo.ts の nearestQuadrant・quadrantAngle・QUADRANT_HYSTERESIS"
     design_ref: "detailed-design.md §14.14.11"
-    spec_file: site-vantage/test/renderer/view/model3d/gizmo-move-rotate.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/gizmo-move-rotate.test.ts
     implemented: true
     input: "a. 向き (1, 1, 1)・(−1, 1, 1)・(−1, −1, 1)・(1, −1, 1) b. 直前 (+, +) で X の割合 −0.09 と −0.11 の水平の向き c. 直前 (−, +) で (0.04, −0.01, 1)・(0.01, 0.01, −1)・(0, 0, 0) d. 4 つの象限の quadrantAngle"
     expected: "a. (+, +)・(−, +)・(−, −)・(+, −) b. −0.09 は直前と同じ物、−0.11 は (−, +) c. どれも直前と同じ物 d. 0・π/2・π・−π/2"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/gizmo.ts の TransformGizmo.moveWithRotate・buildsMoveWithRotate・attach・end・cancel"
     design_ref: "detailed-design.md §14.14.11"
-    spec_file: site-vantage/test/renderer/view/model3d/gizmo-move-rotate.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/gizmo-move-rotate.test.ts
     implemented: true
     input: "a. 偽と真で移動のギズモを付け、3 つの群の子の名前と当たりの XY 平面の箱の局所の X の最大を読む。真で回転のモードを付ける b. 偽で付けて真・偽に切り替える c. X の矢印を掴んで真にし、end する。もう一度掴んで偽にし、cancel する d. 付ける前に真にする"
     expected: "a. 偽は x・xy・y・z で箱の最大 0.5、真は rz・x・xy・y・z で 0.425、回転は x・y・z で buildsMoveWithRotate 偽 b. その場で rz が出て・消える c. 掴んでいる間は作り直さず(群が同じ物)、end・cancel の後に rz が出る・消える d. 何も作らない"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/gizmo.ts の TransformGizmo.update・hitTest・begin・drag・cancel と gizmoProbeHandles"
     design_ref: "detailed-design.md §14.14.11"
-    spec_file: site-vantage/test/renderer/view/model3d/gizmo-move-rotate.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/gizmo-move-rotate.test.ts
     implemented: true
     input: "a. 斜めのカメラで原点に添えた移動のギズモを付け、象限・当たりの子の rotation.z・口の名前と点を読む b. 口の arc と xy の点で hitTest c. xy を掴んで (−6, 6, 6) のカメラで update し、cancel の後にもう一度 update d. arc を掴み、円弧の真ん中から矢印の向き (1, 1, 0) へ動かした点へ drag して、cancel する e. X のまわりに 60° 回した対象を space local で付け、arc を掴んで動かす"
     expected: "a. 象限 (+, −)、xy と rz の子だけ −π/2、口は center・x・y・z・xy・arc で xy は中心より右下 b. rz と xy c. 掴んでいる間は (+, −) のまま、cancel の後は (−, +) d. 四元数の x・y が 0 で Z の回転が正、位置は (0, 0, 0)、cancel で単位の四元数 e. 回転の差の軸が対象の局所の Z と平行(内積の絶対値 1)で、end が真。添えていない移動の口は center・x・y・z だけ"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model3d-controller.ts の #syncGizmo・#gizmoBegin と口 moveWithRotate"
     design_ref: "detailed-design.md §14.14.11"
-    spec_file: site-vantage/test/renderer/view/model3d/gizmo-move-rotate.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/gizmo-move-rotate.test.ts
     implemented: true
     input: "カメラを (0, 0, 5) に置いた実物の SiteViewController・Model3dLayer・場面で、(0, 10, 0) のモデルを選び、偽の簡易物理(active 真)を渡す。a. 口が偽で beforeRender、真に替えて beforeRender b. 口の arc を押して 30 px 動かして離す c. 口を省いた組で beforeRender"
     expected: "a. 偽の間は moveWithRotate 偽、真で moveWithRotate と buildsMoveWithRotate が真 b. 押した時点で調停の状態が gizmo、dragBegin が ('M', 'rz', 'rotate') で呼ばれ、離した後の四元数の x・y が 0 で z が 0 でなく、行が未保存 c. moveWithRotate 偽"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput.prepareFrame・#gizmoBegin・#gizmoChanged と口 moveWithRotate"
     design_ref: "detailed-design.md §62.17.4"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "hide-volume-8.yml と同じ偽の口と斜めのカメラ。a. 移動のモードの矩形で口を省いて prepareFrame、口を真にして prepareFrame、回転のモードにして prepareFrame b. サイト座標で X のまわりに 90° 立てた矩形を移動のモードにし、口を真にして口の arc を押し、代理の四元数に Z のまわりの 12.34° を前から掛けて onChange、続けて Escape"
     expected: "a. 偽 → 真で円弧を添え(口に arc)、回転のモードでは添えない b. dragKind が gizmo、形は rotateHideAbout(押した時の形, [0, 0, 1], 12.34) と同じで箱の中心が変わらず(1e-6 m)、代理の位置がその形のモデル原点、モードは move のまま。Escape で setShape(押した時の形, null)"
@@ -76,7 +76,7 @@ cases:
     priority: normal
     target: "src/renderer/app/model3d/model3d-ops-panel.ts と src/renderer/app/hide-volume-ops-panel.ts のテンプレートと moveWithRotate"
     design_ref: "detailed-design.md §14.14.11、detailed-design.md §62.20.2"
-    spec_file: site-vantage/test/renderer/app/gizmo-move-rotate-sources.test.ts
+    spec_file: packages/app/test/renderer/app/gizmo-move-rotate-sources.test.ts
     implemented: true
     input: "2 つの部品の原文"
     expected: "1. 移動の欄の ±ボタンの後に @if (moveWithRotate()) があり、moveWithRotate は settings().model3d.gizmoMoveWithRotate。2. 見出しは model3d.ops.horizontalRotate を coord-label で出す。3. 回転量は 3D モデルが scene.rotateStepDeg、スペースクリアが s.rotateStepDeg と setRotateStep を共有し、プリセットも同じ値へ入れる。4. .axis-grid.axis-grid-single に +Z / −Z だけがあり、3D モデルは aria-disabled !canEdit() で rotate('z', ±1)、スペースクリアは nudgeRotate('z', ±1)。5. .axis-grid.axis-grid-single は 1 列(minmax(32px, 1fr))"
@@ -89,7 +89,7 @@ cases:
     priority: normal
     target: "src/shared/bridge-api.ts の DEFAULT_MODEL3D_SETTINGS・parseSettingsPatch、src/renderer/services/settings.service.ts の mergeModel3d、src/renderer/app/model3d/model3d-settings.ts、src/renderer/app/viewport.ts、辞書"
     design_ref: "detailed-design.md §14.14.11"
-    spec_file: site-vantage/test/renderer/app/gizmo-move-rotate-sources.test.ts
+    spec_file: packages/app/test/renderer/app/gizmo-move-rotate-sources.test.ts
     implemented: true
     input: "a. 既定の値、gizmoMoveWithRotate が false と 'off' の patch、mergeModel3d に gizmoMoveWithRotate false と simultaneous true を重ねる b. 設定の窓・viewport の原文 c. ja / en の辞書と mmview2 の辞書"
     expected: "a. 既定は真、false は通り 'off' は null、重ねた値は偽と真(触れない項目は保つ) b. チェックボックス model3d-settings-gizmo-move-rotate が同時変形の後・CAD 変換の行の前にあり、変えると setModel3d({ gizmoMoveWithRotate })。viewport は 3D モデルとスペースクリアの口へ値を渡し、effect で値を読んで scene.requestRender() c. model3d.ops.horizontalRotate が cadFloat.horizontalRotate と、model3d.settings.gizmoMoveWithRotate が settingsDialog.cadGizmoMoveWithRotate と同じ値"

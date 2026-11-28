@@ -2,7 +2,7 @@
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。口 D・口 measurePick・口 project は §2.13(viewLock は bird も返す。機能設計 §60.8)、地図棟と口 V・口 F は §2.12、口 C・口 M・手順 C・手順 CB は §2.8、言語は §2.18、手順 LT は §2.15。cleanup はすべて §2.6。
 # 手順 VO・地図の印へ動く(Pn の控え方)・副ペインの口 Y / 口 P と新しい既定のレイアウトは §2.14。
-# 正常系の主なケースだけを置く。見本は site-vantage/e2e/view-lock.spec.ts。量の式・中心を追う規則・守りの細部は単体試験(test-unit/view-lock.yml)が持つ。
+# 正常系の主なケースだけを置く。見本は packages/app/e2e/view-lock.spec.ts。量の式・中心を追う規則・守りの細部は単体試験(test-unit/view-lock.yml)が持つ。
 
 cases:
   - id: FT-4100

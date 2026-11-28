@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/view/poi-sight.ts"
     design_ref: "detailed-design.md §39.2"
-    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    spec_file: packages/app/test/renderer/view/poi-sight.test.ts
     implemented: true
     input: "上下だけ離れたもの・30 m ちょうど・30.01 m・同じ距離の 2 件・20 件"
     expected: "30 m ちょうどまでが距離の順(同点は ID の小さい順)に先頭 12 件だけ返り、入力の並びは元のまま"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/view/poi-sight.ts"
     design_ref: "detailed-design.md §39.2"
-    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    spec_file: packages/app/test/renderer/view/poi-sight.test.ts
     implemented: true
     input: "線分の中ほどの筒の中に 2 点・3 点を置いたノード"
     expected: "2 点は clear、3 点は blocked"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/renderer/view/poi-sight.ts"
     design_ref: "detailed-design.md §39.2"
-    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    spec_file: packages/app/test/renderer/view/poi-sight.test.ts
     implemented: true
     input: "各 3 点を撮影位置から 0.29 m・POI の手前 0.49 m・線分から 0.21 m に置く、および 0.3 m・0.5 m・0.2 m ちょうどに置く"
     expected: "前の 3 組は clear、ちょうどの組は blocked"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/renderer/view/poi-sight.ts"
     design_ref: "detailed-design.md §39.2"
-    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    spec_file: packages/app/test/renderer/view/poi-sight.test.ts
     implemented: true
     input: "ノード無し・線分から遠い箱のノード(中に点が多数)・線分に届く空のノード"
     expected: "前の 2 つは unknown、届く空のノードは clear"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/renderer/view/poi-sight.ts"
     design_ref: "detailed-design.md §39.2"
-    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    spec_file: packages/app/test/renderer/view/poi-sight.test.ts
     implemented: true
     input: "平行移動 (50, 60, 0) と min (1, 0, 0) のノードの局所の点が、写すと線分の筒に入る / 入らない"
     expected: "写した位置で判定し、入る組は blocked、入らない組は clear"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/renderer/view/poi-sight.ts"
     design_ref: "detailed-design.md §39.2"
-    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    spec_file: packages/app/test/renderer/view/poi-sight.test.ts
     implemented: true
     input: "長さ 0.8 m・0 m の線分と、その上に点を置いたノード"
     expected: "どちらも clear"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/renderer/view/poi-sight.ts"
     design_ref: "detailed-design.md §39.2"
-    spec_file: site-vantage/test/renderer/view/poi-sight.test.ts
+    spec_file: packages/app/test/renderer/view/poi-sight.test.ts
     implemented: true
     input: "最も近いものだけ blocked・最も近いものが unknown・全部 blocked・候補 0 件。judge の呼ばれた回数を数える"
     expected: "2 番目が clear で返る、最も近いものが unknown で返る、null、null。見つけた後は judge を呼ばない"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-jump.ts"
     design_ref: "detailed-design.md §39.3"
-    spec_file: site-vantage/test/renderer/services/poi-jump.test.ts
+    spec_file: packages/app/test/renderer/services/poi-jump.test.ts
     implemented: true
     input: "location が null を返す偽の deps"
     expected: "none。open・focus・report・back を呼ばない"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-jump.ts"
     design_ref: "detailed-design.md §39.3"
-    spec_file: site-vantage/test/renderer/services/poi-jump.test.ts
+    spec_file: packages/app/test/renderer/services/poi-jump.test.ts
     implemented: true
     input: "canEnter が偽で panos が空 / panos が 1 件"
     expected: "どちらも focus。空のときだけ report(app:poi-jump, poiJumpNoPano)。open は呼ばない"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-jump.ts"
     design_ref: "detailed-design.md §39.3"
-    spec_file: site-vantage/test/renderer/services/poi-jump.test.ts
+    spec_file: packages/app/test/renderer/services/poi-jump.test.ts
     implemented: true
     input: "judge が常に blocked、inPano が真 / 偽"
     expected: "report(app:poi-jump, poiJumpNotVisible) と focus。inPano が真のときだけ back を focus より先に呼ぶ。open は呼ばない"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-jump.ts"
     design_ref: "detailed-design.md §39.3"
-    spec_file: site-vantage/test/renderer/services/poi-jump.test.ts
+    spec_file: packages/app/test/renderer/services/poi-jump.test.ts
     implemented: true
     input: "3 枚のうち最も近いものが blocked、open が真を返す"
     expected: "2 番目に近いパノラマの ID と POI の位置で open を呼び、clear(app:poi-jump) して pano。focus を呼ばない"
@@ -154,7 +154,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-jump.ts"
     design_ref: "detailed-design.md §39.3"
-    spec_file: site-vantage/test/renderer/services/poi-jump.test.ts
+    spec_file: packages/app/test/renderer/services/poi-jump.test.ts
     implemented: true
     input: "open が偽を返す、inPano が偽 / 真"
     expected: "偽のときは focus して focus、真のときは focus を呼ばず focus を返す。clear は呼ばない"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi.service.ts"
     design_ref: "detailed-design.md §39.4"
-    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    spec_file: packages/app/test/renderer/services/poi.service.test.ts
     implemented: true
     input: "setJump で記録する関数を置く / null に戻す"
     expected: "置いているときは selectedId が ID になり関数が ID で呼ばれ focusPoi は呼ばない。戻した後は focusPoi が呼ばれる"
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "src/renderer/app/poi-tools.ts, src/renderer/view/pano-view-controller.ts, src/renderer/app/viewport.ts, src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
     design_ref: "detailed-design.md §39.4"
-    spec_file: site-vantage/test/renderer/app/poi-jump-sources.test.ts
+    spec_file: packages/app/test/renderer/app/poi-jump-sources.test.ts
     implemented: true
     input: "各ファイルの原文と ja / en の辞書"
     expected: "onDouble に poi.jump、dbl の聞き手に poiDouble、viewport に setJump・poiIdAt・jumpToPoi、notice.poiJumpNoPano と notice.poiJumpNotVisible が ja / en の双方にある"

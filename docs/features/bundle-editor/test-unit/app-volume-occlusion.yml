@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "renderer/edit/edit-look.ts の VOLUME_LOOK・CLOUD_HIDE"
     design_ref: "detailed-design.md §4.43、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-look.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/edit-look.test.ts
     implemented: true
     input: |-
       VOLUME_LOOK と CLOUD_HIDE を読む
@@ -26,7 +26,7 @@ cases:
     priority: high
     target: "renderer/view/edit-layer.ts EditLayer の update(ボリューム)"
     design_ref: "detailed-design.md §4.43、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-layer.test.ts
     implemented: true
     input: |-
       ボリューム A(矩形)で a. 選択中(表示 cloud と pano) b. 選択していない別のボリューム B c. b にカーソルを載せた d. 選択中で形の誤り を update し、group の LineSegments2 と面の Mesh を読む
@@ -42,7 +42,7 @@ cases:
     priority: normal
     target: "renderer/view/edit-layer.ts の ORDER と EditLayer の update"
     design_ref: "detailed-design.md §4.43"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-layer.test.ts
     implemented: true
     input: |-
       ORDER を読み、選択中のボリューム A・全種のハンドル・回転の案内の円を持つ状態(表示 cloud)を update して各物の renderOrder を読む
@@ -58,7 +58,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-depth.ts viewDepth"
     design_ref: "detailed-design.md §4.43"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       a. パースペクティブ n 0.1・f 10000 で z 0・1 と、奥行き 0.5・3・30・300 m を逆の式で窓の深度にした値 b. オルソ n −10000・f 10000 で z 0・0.5・1
@@ -74,7 +74,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-depth.ts spreadDepth"
     design_ref: "detailed-design.md §4.43"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       9 × 9 の深度(どこも 1)に 1 画素だけ 0.5 を置き、中心 (4,4)・r 3 で置く画素を a. (7,4) b. (4,1) c. (6,6) d. (7,5) e. (8,4) とする。別に f. (5,4) 0.75 と (4,3) 0.25 の 2 画素 g. r 0 で (5,4) h. r 0 で (4,4) i. 角 (0,0)・(8,8) を中心に r 3
@@ -90,7 +90,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-depth.ts hideMargin・isBehindCloud"
     design_ref: "detailed-design.md §4.43"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       a. 余裕を点群の奥行き 10・1・0.02 ÷ 0.015・−10 m で求める b. パースペクティブ n 0.1・f 10000 で(自分, 点群)の奥行き (10.14, 10)・(10.16, 10)・(1.01, 1)・(1.03, 1)・(5, 10) c. 点群の窓の深度 1・自分 0.999 d. オルソ n −10000・f 10000 で点群 z 0.5 に対し自分の奥行きが 0.03 m・0.01 m 奥
@@ -106,7 +106,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-depth.ts spreadRadius・applyCloudDepth・createCloudHideUniforms"
     design_ref: "detailed-design.md §4.43"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       a. 画素比 1・1.5・2・3・0 の半径 b. 作った直後の uniform に、深度 { テクスチャ T, 640 × 480, near 0.1, far 10000, オルソ, 画素比 2 } を渡し、続けて null を渡す
@@ -122,7 +122,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-depth.ts CLOUD_HIDE_GLSL・withCloudHide・FACE_FRAGMENT_SHADER"
     design_ref: "detailed-design.md §4.43"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       a. CLOUD_HIDE_GLSL の原文 b. LineMaterial の fragmentShader に visible と hidden で差し込む c. main の無い原文と main が 2 つの原文に差し込む d. FACE_FRAGMENT_SHADER の原文
@@ -138,7 +138,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-depth.ts CloudDepthPass の render"
     design_ref: "detailed-design.md §5.38"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       層(群とその setCloudDepth の記録)と「点群表示か」の問いを渡した CloudDepthPass で、描画バッファ 800 × 600 の偽の renderer に a. 問いが偽で描く b. 問いが真・画素比 2・パースペクティブ(near 0.1・far 10000)で描く c. 続けてオルソ(near −10000・far 10000)で描く
@@ -155,7 +155,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-depth.ts needsTarget・createDepthTarget・CloudDepthPass の render・setOverlay・dispose"
     design_ref: "detailed-design.md §5.38"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       a. needsTarget(無し, 800, 600)・(800 × 600, 800, 600)・(800 × 600, 801, 600)・(800 × 600, 800, 601) b. 問いが真で 800 × 600 を 2 回描き、1600 × 1200 にして 1 回描く c. 問いが真で 1 回描き、偽にして 2 回描き、真に戻して 1 回描いて層を外し、もう 1 回描く d. createDepthTarget(320, 200) e. 問いを渡さずに層を渡して描き、片付ける f. 問いが真で 1 回描いて片付ける
@@ -173,7 +173,7 @@ cases:
     priority: normal
     target: "renderer/view/edit-layer.ts EditLayer の setCloudDepth・setDash"
     design_ref: "detailed-design.md §4.43"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-layer.test.ts
     implemented: true
     input: |-
       1 px の長さを返す関数(初め 0.01)を持つ状態で、選択中の A と選択していない B を update し、a. 作った直後の点線の長さ b. 1 px の長さを 0.05 にして深度(テクスチャ T)を渡す c. null を渡す d. 1 px の長さを 0 にして null を渡す
@@ -189,7 +189,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts ViewController の attachEdit と片付け"
     design_ref: "detailed-design.md §5.38"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       view-harness.ts の偽の ViewEngine(setDepthOverlay の呼び出しを記録)で ViewController を作って編集をつなぎ、a. パノラマ表示 b. 点群表示へ入る c. 表示をパノラマに戻す d. 片付ける のそれぞれで問いを呼ぶ
@@ -206,7 +206,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-depth.ts の CLOUD_EDL"
     design_ref: "detailed-design.md §4.43.1"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       CLOUD_EDL を読む
@@ -222,7 +222,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-depth.ts の edlDepth・edlOrthoRef・edlRadius・edlOffsets"
     design_ref: "detailed-design.md §4.43.1"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       a. 透視(0.1〜10000)で奥行き 0.5・1・4・30 m の窓の深度と z = 1 b. オルソ(−10000〜10000・D 10)で z = 0.5・0.5 + 0.1 ÷ 20000・0.25・1.5 c. edlOrthoRef(20) d. edlRadius(1・2・1.5) e. edlOffsets(2)
@@ -239,7 +239,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-depth.ts の edlResponse・edlShade"
     design_ref: "detailed-design.md §4.43.1"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       a. 自分 3 と近傍 8 つ(全部 3・全部 4・[2, 2.5, 3, 4, 無し × 4]) b. 自分無しと近傍 [2, 無し × 7]・[2, 5, 無し × 6]・無し × 8 c. 自分 3 と近傍無し × 8・近傍 0 個 d. edlShade(0)・(1/300)・(1/300, 強さ 2)・(1/600, 強さ 0.5)・(100/8)・(0, 強さ 0)
@@ -255,7 +255,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-depth.ts の edlShadeAt"
     design_ref: "detailed-design.md §4.43.1"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       5 × 5 の窓の深度で a. 全部 5 m の (2,2)・中心だけ 10 m の (2,2) を半径 1.4 と 0.4 b. x ≤ 1 が 4 m・x ≥ 2 が 4.04 m の (2,2)・(1,2)・(3,2) c. (2,2) だけ 5 m で他は点なしの (1,1)・(0,0)・(2,2)、全部 5 m の角 (0,0) d. オルソ(D 10)で x ≤ 1 が 0 m・x ≥ 2 が 0.1 m の (2,2) と、透視で 10 m・10.1 m の同じ形
@@ -273,7 +273,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-depth.ts の COPY_FRAGMENT_SHADER・EDL_FRAGMENT_SHADER"
     design_ref: "detailed-design.md §4.43.1・§5.38"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       2 つの原文を読む
@@ -289,7 +289,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-depth.ts の CloudDepthPass(setEdl・render)"
     design_ref: "detailed-design.md §5.38"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       点群の根・マーカー・層の 3 つを直下に持ち背景の色があるシーンで、問いが真・setEdl(根) にして a. 画素比 2・透視(0.1〜10000)で描く b. マーカーを隠し、オルソ(上下 ±10・zoom 2・−10000〜10000)で描く。renderer の口と写す段の材質を記録する偽物で見る
@@ -306,7 +306,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-depth.ts の CloudDepthPass(setEdl・edl・render)"
     design_ref: "detailed-design.md §5.38"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-depth.test.ts
     implemented: true
     input: |-
       a. 問いが真で、作った直後に描く → setEdl(根) で描く → setEdl(null) で描く b. 問いが偽で setEdl(根) にして描く c. 層を渡していない CloudDepthPass に setEdl(根) にして描く
@@ -322,7 +322,7 @@ cases:
     priority: normal
     target: "renderer/services/cloud-settings.service.ts CloudSettings の edl・setEdl"
     design_ref: "detailed-design.md §4.43.1"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-settings.service.test.ts
     implemented: true
     input: |-
       a. 作った直後 b. setEdl(真) c. setEdl(偽) d. 真にした後に新しく作る
@@ -337,7 +337,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts ViewController の refreshEdl"
     design_ref: "detailed-design.md §5.38"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       view-harness.ts の偽の ViewEngine(setEdl の呼び出しを記録)で ViewController を作り、a. 作った直後 b. OFF のまま refreshEdl c. ON にして refreshEdl d. OFF にして refreshEdl
@@ -352,7 +352,7 @@ cases:
     priority: normal
     target: "renderer/app/viewport.ts の点群の欄と effect、i18n/ja.json の cloud.edl"
     design_ref: "detailed-design.md §1.17・§5.38、functional-design.md §2.10"
-    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-mode.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/viewport-mode.test.ts
     implemented: true
     input: |-
       viewport.ts と ja.json の原文を読む

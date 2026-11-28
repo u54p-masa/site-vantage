@@ -5,7 +5,7 @@
 機能設計 §2.8・§2.11.1・§2.11.2・§2.13 の、データセットごとのマーカーの色と、パノラマの番号の表示を受け持つ。判定は DOM・WebGL・`localStorage` を持たない純関数に置き、vitest で試す(§1.5 の規則)。
 
 ```
-packages/app/src/renderer/
+packages/bundle-editor-app/src/renderer/
   services/dataset-style.ts           純関数: 既定の色・色の値の検査と正規化・覚えた色の読み書きの形・データセットの色の解決・番号を出す地点の集合と描く順
   services/dataset-style.service.ts   DatasetStyleService(データセットの色と「#」の状態の signals。覚えた色の読み書き)
   view/number-labels.ts               番号の描き方(地図とビューで共有する canvas 2D の描画・画面への写し方・地図での置き方)

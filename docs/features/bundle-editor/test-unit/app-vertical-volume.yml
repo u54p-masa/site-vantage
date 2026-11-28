@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "renderer/edit/vertical-volume.ts の verticalPlaneOf"
     design_ref: "detailed-design.md §4.56、functional-design.md §2.29.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/vertical-volume.test.ts
     implemented: true
     input: |-
       (p1, p2, camera) を a. (P1, P2, C) b. (P1, P2, [1, 3, 1.5]) c. (P1, P2, [5, 0, 1.5]) d. ([0, 0, 1], [0, 2, 2], [3, 1, 1.5]) e. (P2, P1, C) f. ([0, 0, 0], [1, 1, 1], [1, 0, 0.5])
@@ -30,7 +30,7 @@ cases:
     priority: high
     target: "renderer/edit/vertical-volume.ts の verticalPlaneOf・MIN_PLANE_SPAN・MIN_VERTICAL_RISE"
     design_ref: "detailed-design.md §4.56、functional-design.md §2.29.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/vertical-volume.test.ts
     implemented: true
     input: |-
       p1 = [0, 0, 0]、camera C で p2 を a. [0.1, 0, 1] b. [0.099, 0, 1] c. [1, 0, 0.05] d. [1, 0, 0.049] e. [0.05, 0, 0.01] f. [0, 0, 1]。定数 MIN_PLANE_SPAN・MIN_VERTICAL_RISE。
@@ -47,7 +47,7 @@ cases:
     priority: high
     target: "renderer/edit/vertical-volume.ts の startVertical・releaseVertical"
     design_ref: "detailed-design.md §4.56、functional-design.md §2.29.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/vertical-volume.test.ts
     implemented: true
     input: |-
       start = P1、camera C で (段階, current, click) を a. (pressed, P2, true) b. (pressed, null, false) c. (pressed, [0.05, 0, 2], false) d. (pressed, P2, false) e. (armed, null, false) f. (armed, [0.05, 0, 2], false) g. (armed, [2, 0, 1.01], false) h. (armed, P2, true)
@@ -64,7 +64,7 @@ cases:
     priority: medium
     target: "renderer/edit/vertical-volume.ts の verticalDraftFigure"
     design_ref: "detailed-design.md §4.56、functional-design.md §2.29.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/vertical-volume.test.ts
     implemented: true
     input: |-
       armed の下書き(start P1)、camera C で、カーソルの下の点を a. P2 b. null c. [0.05, 0, 2]
@@ -81,7 +81,7 @@ cases:
     priority: high
     target: "renderer/edit/mask-ops.ts の newVolume"
     design_ref: "detailed-design.md §2.22・§4.56"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-ops.test.ts
     implemented: true
     input: |-
       a. id 'v1'・名前「ボリューム 1」・UT-1180 の a の rect・plane {origin [1, 0], headingDeg 0}・exportValue {} b. id 'h1'・rect {center [1, 1], width 2, depth 2, rotationDeg 0}・floorZ 1・面なし
@@ -97,7 +97,7 @@ cases:
     priority: high
     target: "renderer/edit/mask-ops.ts の finalizeVolume"
     design_ref: "detailed-design.md §4.57・§2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-ops.test.ts
     implemented: true
     input: |-
       V1 の plane を a. {origin [1.23456, −0.0004], headingDeg 190.25} b. {origin [2, 1], headingDeg 540} c. {origin [2, 1], headingDeg −180} d. {origin [2, 1], headingDeg 12.34567} にしたもの e. V1 の幅を 0.04、zTop を −0.245 にしたもの f. 向きと面を省いた水平のボリューム
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "renderer/edit/handles.ts の volumeHandles"
     design_ref: "detailed-design.md §4.57、functional-design.md §2.29.2"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/handles.test.ts
     implemented: true
     input: |-
       V1 の volumeHandles と、rect {center [1, 1], width 2, depth 2, rotationDeg 0}・zBottom 0・zTop 1 の水平のボリュームの volumeHandles
@@ -131,7 +131,7 @@ cases:
     priority: medium
     target: "renderer/edit/handles.ts の volumeHandles・faceW・heightAxis"
     design_ref: "detailed-design.md §4.57"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/handles.test.ts
     implemented: true
     input: |-
       a. V1 の形を polygon [[−1, 1], [1, 1], [1, 2], [−1, 2]] にしたもの b. V1 c. zBottom 0.5 の水平のボリューム
@@ -148,7 +148,7 @@ cases:
     priority: high
     target: "renderer/edit/handles.ts の dragVolume"
     design_ref: "detailed-design.md §4.57、functional-design.md §2.29.2"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/handles.test.ts
     implemented: true
     input: |-
       V1 と、V1 から向きと面を除いた水平のボリューム V1h に、a. corner 2 を start [1, 2] → current [1.5, 2.5] b. body を start [0, 1.5] → current [0.2, 1.4]
@@ -165,7 +165,7 @@ cases:
     priority: high
     target: "renderer/edit/handles.ts の dragHeight(局所座標の視線)"
     design_ref: "detailed-design.md §4.57、functional-design.md §2.29.2"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/handles.test.ts
     implemented: true
     input: |-
       V1・軸 [0, 1.5] で (which, 局所座標の起点, 向き) を a. (top, [2, 1.5, 0.5], [−1, 0, 0]) b. (top, [2, 1.5, 0.5], [sin 14.9°, 0, −cos 14.9°]) c. (top, [2, 1.5, 0.5], [sin 15.1°, 0, −cos 15.1°]) d. (bottom, [2, 1.5, 0.2], [−1, 0, 0]) e. (top, [2, 1.5, −0.1], [−1, 0, 0])
@@ -183,7 +183,7 @@ cases:
     priority: high
     target: "renderer/edit/vertical-volume.ts の rotateVerticalVolume"
     design_ref: "detailed-design.md §4.57、functional-design.md §2.29.2"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/vertical-volume.test.ts
     implemented: true
     input: |-
       a. V1 で start [2, 3] → current [1, 1] b. V1 で start [2, 3] → current [2 + 2 cos 100.4°, 1 + 2 sin 100.4°] c. b を Shift で d. V1 の headingDeg を 170 にし、start [2, 3] → current [2 + 2 cos 110°, 1 + 2 sin 110°] e. V1 の rect の中心を [0.5, 1.5] にし、start [2, 3.5] → current [1, 1.5]
@@ -201,7 +201,7 @@ cases:
     priority: medium
     target: "renderer/edit/edit-look.ts の dragValueLabel"
     design_ref: "detailed-design.md §4.57、functional-design.md §2.29.2"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-look.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/edit-look.test.ts
     implemented: true
     input: |-
       a. V1 で height top b. V1 の headingDeg を 100 にして rotate c. 水平の rect(rotationDeg 30)で rotate d. 水平(zBottom 0・zTop 1)で height bottom
@@ -218,7 +218,7 @@ cases:
     priority: medium
     target: "renderer/edit/mask-ops.ts の toPolygon"
     design_ref: "detailed-design.md §4.57、functional-design.md §2.29.4"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-ops.test.ts
     implemented: true
     input: |-
       V1 だけの値に toPolygon('V1 の id')
@@ -233,7 +233,7 @@ cases:
     priority: high
     target: "renderer/edit/mask-ops.ts の thicknessToAttrs と services/edit-store.service.ts の setAttrs"
     design_ref: "detailed-design.md §4.59、functional-design.md §2.29.4"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       a. thicknessToAttrs('front', 0.3)・('back', 0.2)・('back', 0) b. V1 を持つ EditStore で、順に 手前 −0.05 → 奥 0.06 → 奥 0.055 を thicknessToAttrs を通して setAttrs
@@ -249,7 +249,7 @@ cases:
     priority: high
     target: "shared/edit-keys.ts の volumeShapeKey"
     design_ref: "detailed-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/shared/edit-keys.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/edit-keys.test.ts
     implemented: true
     input: |-
       隠れの設定は省く(既定)。a. rect {center [1, 1], width 2, depth 2, rotationDeg 0}・zBottom 0・zTop 1 で向きを省いたもの b. a に orientation 'horizontal' c. V1 d. V1 の headingDeg を 91 e. V1 の origin を [2, 1.5]
@@ -266,7 +266,7 @@ cases:
     priority: medium
     target: "renderer/services/cloud-preview.service.ts の cloudPaintKey"
     design_ref: "detailed-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-preview.service.test.ts
     implemented: true
     input: |-
       点群への処理 blur・強さ 5 で a. 向きを省いた水平 b. a に orientation 'horizontal' c. V1 d. V1 の headingDeg を 91
@@ -282,7 +282,7 @@ cases:
     priority: medium
     target: "renderer/edit/mask-list.ts の maskListItems"
     design_ref: "detailed-design.md §4.59、functional-design.md §2.29.4"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-list.test.ts
     implemented: true
     input: |-
       ボリューム 向きを省いた水平・V1、2D マスク 1 件の値
@@ -297,7 +297,7 @@ cases:
     priority: high
     target: "renderer/edit/vertical-volume.ts の volumeFacing と renderer/edit/mask-list.ts の volumeCamera"
     design_ref: "detailed-design.md §4.59、functional-design.md §2.29.4"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/vertical-volume.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/vertical-volume.test.ts
     implemented: true
     input: |-
       a. volumeFacing の V1・V1 の headingDeg を 0 にしたもの・水平 b. volumeCamera(V1, [−1, 0, 0], 60, 1)
@@ -313,7 +313,7 @@ cases:
     priority: high
     target: "renderer/map/map-volumes.ts の mapVolumeFigures"
     design_ref: "detailed-design.md §4.58、functional-design.md §2.29.3"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-volumes.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-volumes.test.ts
     implemented: true
     input: |-
       ボリューム H2(rect {center [0, 0], width 2, depth 2, rotationDeg 0}・zBottom 0・zTop 1)・V1・V2(origin [5, 5]・headingDeg 0、rect {center [0, 3.5], width 2, depth 1, rotationDeg 0}・zBottom −0.1・zTop 0.1)の順。階 a. {zMin 0, zMax 1} b. {zMin 1, zMax 3} c. null。選択は d. V1 e. null(階 c)
@@ -330,7 +330,7 @@ cases:
     priority: medium
     target: "renderer/map/map-volumes.ts の bandStroke"
     design_ref: "detailed-design.md §4.58、functional-design.md §2.29.3"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-volumes.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-volumes.test.ts
     implemented: true
     input: |-
       (厚み m, 1 m の px) を a. (0.5, 4) b. (0.5, 3.99) c. (0, 100) d. (1, 10)
@@ -345,7 +345,7 @@ cases:
     priority: high
     target: "renderer/view/edit-layer.ts の volumeEdgeSegments・volumeFaceTriangles"
     design_ref: "detailed-design.md §4.58、functional-design.md §2.29.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-layer.test.ts
     implemented: true
     input: |-
       a. V1 b. V1 と同じ範囲の水平のボリューム H1(core-vertical-volume.yml の H1)
@@ -362,7 +362,7 @@ cases:
     priority: medium
     target: "renderer/view/edit-layer.ts の axisScreenAngle"
     design_ref: "detailed-design.md §4.58"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-layer.test.ts
     implemented: true
     input: |-
       (p0, p1) を a. ([100, 100], [110, 100]) b. ([100, 100], [100, 90]) c. ([100, 100], [100.5, 100.5]) d. ([100, 100], [101, 100])
@@ -377,7 +377,7 @@ cases:
     priority: high
     target: "renderer/services/edit-store.service.ts の toolFitsMode・setTool・beginVertical・moveVertical・releaseVertical"
     design_ref: "detailed-design.md §4.56、functional-design.md §2.29.1"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       空の値の EditStore。a. 点群表示とパノラマ表示の toolFitsMode('volumeVertical', 表示) b. 点群表示で setTool('volumeVertical')、beginVertical(P1)、releaseVertical(P2, false, C) c. b を undo d. beginVertical(P1)、releaseVertical(P2, true, C)、releaseVertical([0.05, 0, 2], false, C) e. d の途中で表示をパノラマへ切り替える
@@ -396,7 +396,7 @@ cases:
     priority: medium
     target: "renderer/view/edit-pointer.ts"
     design_ref: "detailed-design.md §4.56"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-pointer.test.ts
     implemented: true
     input: |-
       編集中・道具 volumeVertical で a. 修飾キーなし b. Alt
@@ -411,7 +411,7 @@ cases:
     priority: high
     target: "renderer/view/view-controller.ts の矩形の押す・動く・離す(垂直の道具)"
     design_ref: "detailed-design.md §5.44"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-vertical.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-vertical.test.ts
     implemented: true
     input: |-
       点群表示・道具 volumeVertical。床の点の引き方を、画面の位置 A → P1、B → P2、それ以外 → null に差し替える。a. A で押して離し(移動 0)、B で押して離す b. A で押して B までドラッグして離す c. 点の無い位置で押す
@@ -427,7 +427,7 @@ cases:
     priority: high
     target: "renderer/view/view-controller.ts のハンドルの押す・動く(垂直)"
     design_ref: "detailed-design.md §5.45"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-vertical.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-vertical.test.ts
     implemented: true
     input: |-
       V1 を選び、カメラを [5, 1, 3] に置いて V1 の中心 [2, 1, 1.5] を見る。a. corner 2 の画面の位置で押し、サイト座標 [2.125, 2.5, 2.5](局所座標 [1.5, 2.5, 0.125])の画面の位置へ動かす b. rotate の画面の位置で押し、サイト座標 [0.7, 1.125, 1.5](回転のハンドル [2.125, 2.3, 1.5] を中心 [2, 1] の周りに 90° 回した点)の画面の位置へ動かす
@@ -443,7 +443,7 @@ cases:
     priority: medium
     target: "renderer/view/view-controller.ts の focusVolume"
     design_ref: "detailed-design.md §4.59、functional-design.md §2.29.4"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-vertical.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-vertical.test.ts
     implemented: true
     input: |-
       点群表示で今の向きを [0, 1, −0.5] にして a. focusVolume(V1) b. focusVolume(水平の H2)
@@ -459,7 +459,7 @@ cases:
     priority: medium
     target: "renderer/map/map-renderer.ts の #draw(MapDrawState.volumes)"
     design_ref: "detailed-design.md §4.58、detailed-design.md §4.62、functional-design.md §2.29.3"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-renderer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-renderer.test.ts
     implemented: true
     input: |-
       記録する偽の 2D の文脈で、floorLayers に 1 階の項目、volumes に H2(outline)・V1(band、選択中)を持ち、1 m が a. 10 px b. 2 px の状態を描く
@@ -476,7 +476,7 @@ cases:
     priority: medium
     target: "renderer/view/highlight-core.ts の insideFlags"
     design_ref: "detailed-design.md §4.55"
-    spec_file: bundle-editor/packages/app/test/renderer/view/highlight-core.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/highlight-core.test.ts
     implemented: true
     input: |-
       structuredClone(normalizeVolume(V1)) と、UT-1164 の a の 9 点を positions(min 0・恒等の変換)にして insideFlags
@@ -491,10 +491,10 @@ cases:
     priority: low
     target: "renderer/app/edit-toolbar.ts・mask-attributes.ts・mask-list-panel.ts・renderer/i18n/ja.json の原文"
     design_ref: "detailed-design.md §3.20・§4.59"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-attributes.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-attributes.test.ts
     implemented: true
     input: |-
-      join(process.cwd(), 'packages/app/src/renderer/...') の各原文と ja.json
+      join(process.cwd(), 'packages/bundle-editor-app/src/renderer/...') の各原文と ja.json
     expected: |-
       1. edit-toolbar.ts の点群表示の道具の列は select・volumeRect・volumePolygon・volumeVertical の順で、volumeVertical は edit.toolVolumeVerticalHint をツールチップに持つ。
       2. mask-attributes.ts は attr-orientation・attr-thickness-front・attr-thickness-back の testid を持ち、attr-z-bottom・attr-z-top は垂直でない枝にある。
@@ -509,7 +509,7 @@ cases:
     priority: high
     target: "renderer/app/mask-attributes.ts の MaskAttributes(垂直の枝)"
     design_ref: "detailed-design.md §4.59、functional-design.md §2.29.4"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-attributes.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-attributes.test.ts
     implemented: true
     input: |-
       a. V1 を選ぶ b. 奥の厚みに 0.3 を入れて確定 c. 手前の厚みに −0.3 を入れて確定 d. 向きを省いた水平のボリュームを選ぶ
@@ -528,7 +528,7 @@ cases:
     priority: high
     target: "renderer/services/project-store.service.ts の ProjectStore の save"
     design_ref: "detailed-design.md §2.22、functional-design.md §3.7"
-    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/project-store.service.test.ts
     implemented: true
     input: |-
       版 2 の値(向きの無い va・vb、垂直の vc、horizontal を持つ vh、2D マスク 1 つ)を opened で当て、va の名前を変えて setValue し、save する
@@ -545,7 +545,7 @@ cases:
     priority: normal
     target: "renderer/services/project-store.service.ts の withVolumeOrientation"
     design_ref: "detailed-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/project-store.service.test.ts
     implemented: true
     input: |-
       a. null・1・'x'・[]・volumes が文字列・volumes が無い値 b. 全ボリュームが向きを持つ値 c. 名前の無い a、id も名前も無いもの、垂直の c の 3 つと masks2d を持つ値

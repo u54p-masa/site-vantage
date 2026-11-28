@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "a. idle で distance を選ぶ b. armed で null を選ぶ c. armed で area を選ぶ d. armed で Escape e. サイトの件数 999 と 1,000 で idle から種類を選ぶ"
     expected: "a は armed(distance)。b は idle。c は armed(area)。d は idle。e は 999 で armed、1,000 で idle のまま。どれも計測の追加の命令を出さない"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7、requirements.md §3.12"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "armed から当たりのあるクリックを、point は 1 回、height・azimuth・section は 2 回、angle・circle は 3 回送る"
     expected: "最後のクリックで種類と点の列(クリックの順)の追加の命令と、その計測の選択の命令を 1 回ずつ出し、状態が同じ種類の armed。途中は placing で命令が無い。section の幅は 0.5"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1、functional-design.md §12.6"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "a. armed(distance) b. placing(distance、1 点) で当たりが null のクリック"
     expected: "どちらも状態と点の数が変わらず、命令が無い"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "a. distance の 1 点で Enter b. distance の 3 点で Enter c. area の 2 点で Enter d. area の 3 点で Enter e. distance の 2 点目の後、400 ms・3 px で同じ当たりのクリック f. e を 401 ms で g. e を 3.01 px で h. distance の 1 点目の後、100 ms・0 px のクリック"
     expected: "a・c・h は placing のまま点の数が変わらず命令が無い。b・d・e は置いた点(e は 2 点)で追加と選択の命令を出して armed。f・g は 3 点目を置いて placing"
@@ -62,7 +62,7 @@ cases:
     priority: normal
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "height の 2 点目で終えた後に a. 400 ms・3 px のクリック b. 401 ms のクリック。c. distance をダブルクリックで終えた後に 3 回目の速いクリック"
     expected: "a は armed のまま点を置かない。b は新しい height の 1 点目を置いて placing。c は armed のまま点を置かない"
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1、detailed-design.md §13.11"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "distance と area で、クリックを 199 回と 200 回送る"
     expected: "199 回は placing で 199 点。200 回目で 200 点の追加の命令を出して armed"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "a. placing(polyline、3 点)で Backspace を 3 回 b. placing(areaFree、2 点)で Escape c. armed で Backspace"
     expected: "a は 2 点・1 点の placing の後に armed。b は idle(道具も外れる)で受けた(handled 真)、命令が無い。c は armed のまま命令が無い"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7、requirements.md §3.12"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "選んだ height の 2 点目の取っ手を idle で押し、当たりのある移動を 2 回送って a. 離す b. Escape c. 当たりの無い移動の後に離す d. 3 px 以内の移動だけで離す"
     expected: "移動のたびにドラッグ中の点が当たりへ動く。a は最後の当たりの点で更新を 1 回出して idle。b は押した時の点に戻り命令が無く idle。c は直前の当たりの点で更新(押した時の点へ跳ばない)。d は命令が無く idle"
@@ -114,7 +114,7 @@ cases:
     priority: normal
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "a. armed(angle)で選んだ計測の取っ手を押して動かし離す b. placing(distance、2 点)で 1 点目を押して動かし離す c. b で離す代わりに Escape"
     expected: "a は更新を出して armed(angle)。b は置いている計測の 1 点目が変わり、更新を出さずに placing(2 点)。c は 1 点目が戻り placing"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "a. idle でラベルの当たり X のクリック b. idle でラベルも当たりも無いクリック c. idle でラベルが無く点の当たりだけのクリック d. armed(point)でラベル X と点の当たりのあるクリック"
     expected: "a は X の選択の命令。b・c は選びを解く命令で点を置かない。d は点を置いて追加の命令を出し、X を選ぶ命令を出さない"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "a. idle で X を選んで Delete b. idle で選び無しで Delete c. placing(distance、2 点)で止める d. ドラッグ中に止める e. armed で止める"
     expected: "a は X の削除の確認の命令で、削除そのものは命令に無い。b は命令が無い。c・d・e は idle で追加と更新の命令が無く、d のドラッグ中の点は押した時の点"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-navigator.ts の pointerClaim と click"
     design_ref: "detailed-design.md §13.9.2、detailed-design.md §14.7.1、functional-design.md §12.7、requirements.md §3.12"
-    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "偽の canvas と、計測と同じく修飾なしの左だけを取る持ち手で修飾キー無しの左を押し、a. 2 px 動かして離す b. 3 px で離す c. 3.01 px で離す。lookDelayPx を 3 と 0 にして、それぞれ 3 px と 4 px 動かした向きを読む。d. 右と Shift + 左で動かさずに離す"
     expected: "a・b は離した位置と時刻と押下の中身(左・修飾なし)で click が 1 回。c は click が無い。lookDelayPx 3 は 3 px で向きが変わらず 4 px で変わる。0 は 3 px で変わる。d は down が押下の中身付きで呼ばれて取られず、click は押下の中身(右・Shift)付きで届く(計測は中身を見て点を置かない。UT-1479)"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-navigator.ts の pointerClaim"
     design_ref: "detailed-design.md §13.9.2、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "修飾なしの左だけを取る持ち手で down を a. 真 b. 偽 にし、修飾キー無しの左を押して 20 px 動かし離す。a は pointercancel でも試す。c. 押していない間に動かして canvas を出る d. Ctrl + 左を押す"
     expected: "a はカメラが動かず、持ち手に移動と離す(取り消し)が渡り、click は呼ばない。b は見回す。c は hover(x, y) の後に hover(null)。d は down が Ctrl 付きの押下の中身で呼ばれ、取られない"
@@ -179,7 +179,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-navigator.ts の pointerClaim と keyAccepted"
     design_ref: "detailed-design.md §13.9.2、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "key が a. 真 b. 偽 の持ち手で 4 つのキーを送る。c. text の input にフォーカス d. ダイアログが開いている。e. W のキー"
     expected: "a は preventDefault される。b はされない。c・d は key を呼ばない。e は key を呼ばずに移動する"
@@ -192,7 +192,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-navigator.ts の moving"
     design_ref: "detailed-design.md §13.5.4、detailed-design.md §13.9.2"
-    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "a. 止まっている b. 見回しのドラッグ中 c. 離した後の慣性の間と止まった後 d. W を押している間と離した後 e. 持ち手が取った押下の間"
     expected: "a 偽、b 真、c は真の後に偽、d は真の後に偽、e 偽"
@@ -205,7 +205,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §13.9.2"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "計測の持ち手ともう 1 つの持ち手を並べ、down を a. 計測が真 b. 計測が偽で他が真 c. 両方偽 にする"
     expected: "a は他の持ち手の down を呼ばず、以後を計測へ渡す。b は計測の down の後に他を問い、以後を他へ渡す。c は見回す"
@@ -218,7 +218,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-fit.ts の点の列へ視点を当てる関数"
     design_ref: "detailed-design.md §13.10、functional-design.md §12.4"
-    spec_file: site-vantage/test/renderer/view/site-fit.test.ts
+    spec_file: packages/app/test/renderer/view/site-fit.test.ts
     implemented: true
     input: "縦の画角 90°・縦横比 2、視線の向き (0, 1, 0) で、a. (0,0,0)・(6,8,0) b. 1 点 (10, 20, 30) c. b を縦横比 0.5 で"
     expected: "向きが変わらない。中心が a. (3, 4, 0) b・c. (10, 20, 30) で、カメラは中心から向きの逆へ a. 5 ÷ sin 45° b. 1 ÷ sin 45° c. 1 ÷ sin(横の画角 ÷ 2) の位置"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-tool.ts の step と src/renderer/view/measure-controller.ts の up"
     design_ref: "detailed-design.md §13.9.1、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "選んだ height の 2 点目の取っ手を押し、a. armed(distance)で 3 px 動かして当たりのある位置で離す b. placing(distance、1 点)で動かさずに離す c. armed(point)で動かさずに離す d. armed で当たりの無い位置で離す e. idle で離す f. armed で 3.01 px 動かして離す。コントローラでも armed で印を 2 px 動かして離す・idle で離す"
     expected: "a は離した位置の当たりを 1 点目に置いて placing。b は 2 点目に置く。c は追加と選択の命令を出して armed。d は点を置かず armed。e は idle で命令が無い。f はドラッグで更新を 1 回出す。コントローラは armed で placing(1 点)になり更新を出さず、idle は何も出さない"
@@ -245,7 +245,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-controller.ts の MeasureController"
     design_ref: "detailed-design.md §13.5.4、functional-design.md §12.6、requirements.md §3.12"
-    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    spec_file: packages/app/test/renderer/view/measure-controller.test.ts
     implemented: true
     input: "道具を選び、偽の Pickable の呼び出しを数える。a. hover を 3 回送ってから描く前の口を 1 回呼ぶ b. hover なしで描く前の口を呼ぶ c. moving が真の間に hover して描く前の口を呼ぶ d. hover(null)"
     expected: "a は pick が 1 回で最後の座標。b は pick を呼ばず前の候補を使う。c は pick を呼ばず候補の輪が無い。d は候補が無い。hover は描画を 1 回求め、描く前の口のピックは結果が変わっても描画を求め直さない(結果はその描画の同じフレームで書く)"
@@ -258,7 +258,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-controller.ts の MeasureController"
     design_ref: "detailed-design.md §13.5.4、detailed-design.md §13.10"
-    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    spec_file: packages/app/test/renderer/view/measure-controller.test.ts
     implemented: true
     input: "point を選んで、偽の Pickable が当たりを返す位置と null を返す位置をクリックする。ラベルの当たりを返す偽の labelAt を渡して idle でクリックする"
     expected: "当たりの位置は追加と選択の命令のイベントが出て、点がその当たりのサイト座標。null の位置はイベントが無い。idle のクリックはラベルの計測を選ぶイベント"
@@ -271,7 +271,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-controller.ts の down"
     design_ref: "detailed-design.md §13.9.2、functional-design.md §12.7"
-    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    spec_file: packages/app/test/renderer/view/measure-controller.test.ts
     implemented: true
     input: "選んだ計測の点の像から a. 8 px b. 8.01 px で押す。c. 選んだ計測の点 7 px と置いている計測の点 3 px の位置で押す d. 選んでいない計測の点の上で押す e. 選んだ計測の表示が切"
     expected: "a は真で、その点のドラッグが始まる。b・d・e は偽。c は真で置いている計測の点を動かす"
@@ -284,7 +284,7 @@ cases:
     priority: normal
     target: "src/renderer/view/measure-controller.ts の setMeasurements"
     design_ref: "detailed-design.md §13.10"
-    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    spec_file: packages/app/test/renderer/view/measure-controller.test.ts
     implemented: true
     input: "X の点をドラッグして動かした後、動かす前の X を含む列で setMeasurements を呼び、離す"
     expected: "離すまでの描画の列と値はドラッグの点のまま。離した後の更新のイベントが動かした点を持つ"
@@ -297,7 +297,7 @@ cases:
     priority: normal
     target: "src/renderer/view/measure-controller.ts の lookDelayPx と key"
     design_ref: "detailed-design.md §13.9.2"
-    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    spec_file: packages/app/test/renderer/view/measure-controller.test.ts
     implemented: true
     input: "a. idle b. armed c. placing で lookDelayPx を読む。d. placing で Backspace e. idle で選び無しの Delete f. idle で Enter"
     expected: "a は 0、b・c は 3。d は真。e・f は偽"
@@ -310,7 +310,7 @@ cases:
     priority: normal
     target: "src/renderer/view/measure-tool.ts の step"
     design_ref: "detailed-design.md §13.9.1"
-    spec_file: site-vantage/test/renderer/view/measure-tool.test.ts
+    spec_file: packages/app/test/renderer/view/measure-tool.test.ts
     implemented: true
     input: "idle の Enter・Backspace・Escape・離す・ドラッグの移動、armed の Enter・離す、dragging のクリック・Enter・Backspace を送る"
     expected: "どれも例外にならず、同じ状態の参照と空の命令の列を返す"
@@ -322,7 +322,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts の combineClaims と持ち手の列"
     design_ref: "detailed-design.md §13.9.2"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "計測を持つ SiteViewController で左の押下を送る。dragging が真の持ち手と計測の持ち手を combineClaims でまとめ、押す前と押した後の dragging を読む"
     expected: "CropController.down が計測の down より先に呼ばれる。列の dragging は押す前が偽、先の持ち手が取った後は真で、後の持ち手の down は呼ばれない"
@@ -334,7 +334,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts の #pointer"
     design_ref: "detailed-design.md §13.9.2"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "POI の印を置き、道具なしでクリックし、道具 point を選んでからもう一度クリックする"
     expected: "POI の click の知らせは道具なしの 1 回だけで、道具を選んだ後のクリックでは出ない"

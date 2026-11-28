@@ -5,7 +5,7 @@
 機能設計 §2.10〜§2.13 の点群表示の操作(一人称・オービットのカメラ、矢印キー、ダブルクリック、投影、向きのボタン、回り込み、クロップ)を受け持つ。判定と幾何は DOM・WebGL を持たない純関数に置き、vitest で試す(§1.5 の規則)。
 
 ```
-packages/app/src/renderer/
+packages/bundle-editor-app/src/renderer/
   view/cloud-camera.ts      カメラの状態 CloudCamera と幾何(向き・軸・仰角の制限・見回し・平行移動・オービット・ホイール・移動のキー・慣性・移動の補間・画面の 1 px の長さ)
   view/cloud-gesture.ts     入力の割り当て(ボタンと修飾キー → 操作の種類、ドラッグの始めの閾値、キーを受けるか、移動のキーの向き)
   view/cloud-preset.ts      回転の中心・投影の切り替え・向きのボタン・回り込みの当て方・回り込みの行のキーの振り分け

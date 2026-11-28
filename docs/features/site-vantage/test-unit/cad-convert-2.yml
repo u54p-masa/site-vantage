@@ -1,7 +1,7 @@
 # test-unit.yml の分割パーツ(CAD 変換の部品の続き — GLB → OcctReadResult・窓口と IPC・preload・renderer の切り替えと記録と状態・ダイアログ・変換の札と属性編集の節・試験の口・変換スクリプト sv_cad・組み立て)。帯は UT-7120〜UT-7199 / UT-W3025〜UT-W3049(cad-convert.yml と共有。このパーツは UT-7144〜UT-7175 / UT-W3030〜UT-W3035。残りは予備)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(vitest): cad-convert.yml の冒頭と同じ。renderer は TestBed を使わずクラスを直接作り、偽の橋(cad の口)・偽のネイティブと wasm の口で試す。部品は原文と辞書の照合で試す(詳細設計 §67.13)。
-# 共通(pytest): cwd は site-vantage/cad/。入力の STEP・IGES・BREP は試験の中で OCP で作った箱と円柱を書く。出力の GLB は試験の中で読み直して数える。長さは m・軸は Z が上(詳細設計 §67.7)。
+# 共通(pytest): cwd は packages/app/cad/。入力の STEP・IGES・BREP は試験の中で OCP で作った箱と円柱を書く。出力の GLB は試験の中で読み直して数える。長さは m・軸は Z が上(詳細設計 §67.7)。
 cases:
   - id: UT-7144
     type: blackbox
@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/main/cad/glb-to-occt.ts の glbToOcct"
     design_ref: "detailed-design.md §67.5.2"
-    spec_file: site-vantage/test/main/cad/glb-to-occt.test.ts
+    spec_file: packages/app/test/main/cad/glb-to-occt.test.ts
     implemented: true
     input: "名前 S のシーン・ノード 1 つ(変換なし)・メッシュ 1 つ・三角形 2 枚(頂点 4 が z = 0 と z = 1 にまたがる・NORMAL あり・indices は 5123)の GLB"
     expected: "success 真、root が {name: S, meshes: [], children: [ノード]}。meshes が 1 件で position・normal が Float32Array・値が GLB と同じ(±1e-6)、index が Uint32Array で値が GLB と同じ"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/main/cad/glb-to-occt.ts のノード"
     design_ref: "detailed-design.md §67.5.2"
-    spec_file: site-vantage/test/main/cad/glb-to-occt.test.ts
+    spec_file: packages/app/test/main/cad/glb-to-occt.test.ts
     implemented: true
     input: "名前の無いシーンに Assy(translation (0, 0, 1))、その子に PartA(translation (1, 0, 0))と PartB(matrix で z 軸 90 度回転・scale 2)と名前の無いノード(メッシュ名 M を指す)。PartA と PartB が同じメッシュを指す"
     expected: "root.name が空(シーンに名前が無い。wasm の根と同じ)、children の並びと名前が GLB と同じで、名前の無いノードの name が M。同じメッシュが meshes の 2 件になり各ノードの meshes がその添字。PartA の頂点は (1, 0, 1) ずれ、PartB の頂点は親 × 自分の行列を掛けた位置、法線は回転して長さ 1"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/main/cad/glb-to-occt.ts のプリミティブと色"
     design_ref: "detailed-design.md §67.5.2"
-    spec_file: site-vantage/test/main/cad/glb-to-occt.test.ts
+    spec_file: packages/app/test/main/cad/glb-to-occt.test.ts
     implemented: true
     input: "a. baseColorFactor (0.8, 0.2, 0.1, 0.5) の 1 プリミティブ b. 材質なし c. 1 つのメッシュに三角形 2 枚・赤と三角形 3 枚・青 d. c の 2 つが同じ赤 e. c に mode 1(LINES)のプリミティブを足す"
     expected: "a は color (0.8, 0.2, 0.1)(線形のまま・アルファを捨てる)。b は color なし。c は meshes 1 件、index が 2 つ目の添字を頂点の数だけずらした続き、color が赤、brep_faces が [{first 0, last 1, 赤}, {first 2, last 4, 青}]。d は brep_faces なし。e は LINES を飛ばして c と同じ"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/main/cad/glb-to-occt.ts の accessor の読み"
     design_ref: "detailed-design.md §67.5.2"
-    spec_file: site-vantage/test/main/cad/glb-to-occt.test.ts
+    spec_file: packages/app/test/main/cad/glb-to-occt.test.ts
     implemented: true
     input: "a. 5121・5123・5125(値 70000 を含む)の indices b. indices なし(頂点 6) c. 2 つのプリミティブの片方だけ NORMAL なし d. 法線の行列が退化(scale 0) e. メッシュの名前あり・メッシュの名前なしでノードの名前あり・どちらもなし"
     expected: "a はどれも Uint32Array で値が同じ(70000 のまま)。b は 0〜5。c・d は normal を省く。e は name がメッシュの名前・ノードの名前・無し"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/main/cad/glb-to-occt.ts の検証"
     design_ref: "detailed-design.md §67.5.2"
-    spec_file: site-vantage/test/main/cad/glb-to-occt.test.ts
+    spec_file: packages/app/test/main/cad/glb-to-occt.test.ts
     implemented: true
     input: "a. magic 違い・版 1 b. ヘッダの長さとバイト列の長さが違う c. 最初のチャンクが JSON でない d. extensionsRequired に KHR_draco_mesh_compression e. uri を持つ buffer f. sparse の POSITION g. accessor が bufferView を越える h. ノードだけでメッシュの無い GLB i. BIN チャンクの無い GLB でメッシュなし"
     expected: "a〜g は GlbError(glbInvalid)。h・i は GlbError(empty)"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/main/cad/glb-to-occt.ts と src/renderer/view/model3d/occt-result-json.ts・src/shared/occt-result.ts"
     design_ref: "detailed-design.md §67.5.2、detailed-design.md §67.1.2"
-    spec_file: site-vantage/test/main/cad/glb-to-occt.test.ts
+    spec_file: packages/app/test/main/cad/glb-to-occt.test.ts
     implemented: true
     input: "UT-7145 の GLB の組み直しを serializeOcctResult で書き、読み直して buildOcctGroup に渡す。occt.worker.ts と shared/occt-result.ts の OcctReadResult を型で比べる"
     expected: "OcctReadResult の項目だけを持ち、書いて読み直した値が元と同じ。buildOcctGroup がメッシュ 3 件の Group を作る。occt.worker.ts が shared の型を同じ名前で再び export する"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-service.ts の状態"
     design_ref: "detailed-design.md §67.2.4"
-    spec_file: site-vantage/test/main/cad/cad-service.test.ts
+    spec_file: packages/app/test/main/cad/cad-service.test.ts
     implemented: true
     input: "同梱 0.1.0 で a. install.json なし b. 0.1.0 を導入済み c. 0.0.9 を導入済み d. recordBroken の記録 e. 導入の実行中(env) f. 変換の実行中 g. a から install を流して終える"
     expected: "a は installed 偽・bundledVersion 0.1.0。b は installed 真・version 0.1.0・updateOffered 偽。c は updateOffered 真。d は broken recordBroken。e は job {install, env}。f は converting 真。状態を問うだけでは spawn を呼ばない。g は段の変わり目と終わりに cad:changed が送られ、最後が b の形で、値に導入先のパスが無い"
@@ -102,7 +102,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-service.ts の使用量"
     design_ref: "detailed-design.md §67.2.4"
-    spec_file: site-vantage/test/main/cad/cad-service.test.ts
+    spec_file: packages/app/test/main/cad/cad-service.test.ts
     implemented: true
     input: "導入済みの導入先に大きさの決まったファイル(計 3 つ・入れ子あり)を置き、a. 初回の cad:status b. ファイルを 1 つ足して 2 回目の cad:status c. update を流した後の cad:status"
     expected: "a は diskBytes がファイルの合計。b は足したファイルの分だけ増えた値。c は update の後の木の合計。初回の cad:status で未完の片付け(UT-7137)が 1 回流れる"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-service.ts の排他"
     design_ref: "detailed-design.md §67.3、detailed-design.md §67.2.4"
-    spec_file: site-vantage/test/main/cad/cad-service.test.ts
+    spec_file: packages/app/test/main/cad/cad-service.test.ts
     implemented: true
     input: "a. install の実行中に install・remove b. 変換の実行中に install・update・remove c. install の実行中に cad:convert d. 未導入で cad:convert e. recordBroken で cad:convert"
     expected: "a・b は busy で拒み、先の処理は続く。c は cadUsable が偽で子を起こさず §67.4.3 の理由で返す。d は notInstalled。e は §67.4.3 の理由で子を起こさない"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-ipc.ts"
     design_ref: "detailed-design.md §67.3"
-    spec_file: site-vantage/test/main/cad/cad-ipc.test.ts
+    spec_file: packages/app/test/main/cad/cad-ipc.test.ts
     implemented: true
     input: "createRegistrar に登録し、a. cad:status b. cad:install に操作の通る値と外れる値 c. cad:convert に UT-7120・UT-7121 の通る値と外れる値、未完了の要求 ID と同じ ID d. cad:install-cancel・cad:convert-cancel e. 許可していない送り手からの cad:convert"
     expected: "a は CadStatus。b・c は通る値だけをサービスへ渡し、外れる値と重なる ID は invalidArgument でサービスを呼ばない。d はサービスの中止を呼ぶ。e は §3.2 の守りどおり拒む。どの戻りにも導入先のパスが無い"
@@ -141,7 +141,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-ipc.ts と src/shared/result.ts の種別 cad"
     design_ref: "detailed-design.md §67.3、detailed-design.md §67.1.2"
-    spec_file: site-vantage/test/main/cad/cad-ipc.test.ts
+    spec_file: packages/app/test/main/cad/cad-ipc.test.ts
     implemented: true
     input: "偽の変換の実行が a. 組み直しを返す b. readFailed で失敗する c. cancelled d. 例外を投げる"
     expected: "a は ok で OcctReadResult。b・c は種別 cad・reason がそのコードの err。d は §3.3 の決めどおりの err で、例外の文を返さない"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "src/preload/preload.ts の cad の口"
     design_ref: "detailed-design.md §67.1.2"
-    spec_file: site-vantage/test/main/preload.test.ts
+    spec_file: packages/app/test/main/preload.test.ts
     implemented: true
     input: "偽の ipcRenderer で a. cadStatus・cadInstall・cadInstallCancel・cadConvert・cadConvertCancel を呼ぶ b. cad:changed と cad:install-progress に正しい形と形違いの値を送る"
     expected: "a は cad:status・cad:install・cad:install-cancel・cad:convert・cad:convert-cancel を同じ引数で invoke する。b は正しい形だけが onCadChanged・onCadInstallProgress の受け手に届く"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/occt-convert-switch.ts の OcctConvertSwitch"
     design_ref: "detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-convert-switch.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-convert-switch.test.ts
     implemented: true
     input: "偽のネイティブの口(cadUsable 真・cadConvert が OcctReadResult を返す)と偽の wasm の口で、形式 step・iges・brep のバイト列を convert する"
     expected: "cadConvert に要求 ID・形式・バイト列が渡り(ファイル名は渡らない)、wasm の convert を呼ばない。結果が cadConvert の値で、記録が {method: native, ms, fallback: null}"
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/occt-convert-switch.ts の使えないとき"
     design_ref: "detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-convert-switch.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-convert-switch.test.ts
     implemented: true
     input: "ネイティブの口の status を a. installed 偽 b. broken envBroken c. job あり d. updateOffered 真(版が合わない)にして convert する"
     expected: "どれも cadConvert を呼ばず wasm の convert を呼び、記録が {method: wasm, ms, fallback: null}"
@@ -193,7 +193,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/occt-convert-switch.ts の落ちる規則"
     design_ref: "detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-convert-switch.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-convert-switch.test.ts
     implemented: true
     input: "使える状態で cadConvert が a. reason readFailed・envBroken・spawnFailed・glbInvalid b. invalidArgument・busy c. reject を返す。呼び手の transfer を d. 真 e. 偽 にして a を流す。f. 落ちた先の wasm も失敗する"
     expected: "a・b・c は wasm の convert に cadConvert と同じ中身のバイト列が渡り、記録が {method: wasmFallback, ms, fallback: <理由か種別>}(c の reject は fallback invalid)。d は wasm へ渡すときだけ transfer 真、e は偽。f は wasm の失敗をそのまま投げる"
@@ -206,7 +206,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/occt-convert-switch.ts の取り消し"
     design_ref: "detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-convert-switch.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-convert-switch.test.ts
     implemented: true
     input: "使える状態で a. cadConvert を止めたまま signal を切る b. cadConvert が reason cancelled を返す c. cadConvert が種別 aborted を返す"
     expected: "a は cadConvertCancel が同じ要求 ID で呼ばれ、ModelLoadAbortedError。b・c も ModelLoadAbortedError。どれも wasm の convert を呼ばない"
@@ -219,7 +219,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/model-loader.ts と src/renderer/services/model-load.service.ts の convertOf"
     design_ref: "detailed-design.md §67.1.3、detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/services/model-load.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-load.service.test.ts
     implemented: true
     input: "a. 変換結果の JSON が無い part.step を、偽の build が convert {method: native, ms: 1200, fallback: null} を返す形で読む b. 変換結果の JSON がある part.step を読む c. part.glb を読む"
     expected: "a は convertOf(id) が {method: native, ms: 1200, fallback: null}。b は convertOf(id) が {method: reused, ms: 読み込みの時間, fallback: null}。c は null。a の後に変換結果の JSON を書く流れ(serializeConverted)は今までどおりで、経路の切り替えはサービスで行わない"
@@ -232,7 +232,7 @@ cases:
     priority: high
     target: "src/renderer/services/cad-status.service.ts"
     design_ref: "detailed-design.md §67.6、detailed-design.md §67.8"
-    spec_file: site-vantage/test/renderer/services/cad-status.service.test.ts
+    spec_file: packages/app/test/renderer/services/cad-status.service.test.ts
     implemented: true
     input: "偽の橋で a. 作った直後(cadStatus が未導入) b. cad:changed を 2 回送る c. cad:install-progress を送る d. install・update・remove・cancel e. cadInstall が noDisk の err f. 切り替えの記録を lastConvert に写す"
     expected: "a の status が未導入。b は 2 回目の値。c は進みの signal がその値。d は cadInstall に install・update・remove、cancel は cadInstallCancel。e は直前の操作の失敗が noDisk。f は lastConvert がその記録"
@@ -245,7 +245,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/cad-convert-dialog.ts の原文"
     design_ref: "detailed-design.md §67.8.3"
-    spec_file: site-vantage/test/renderer/app/model3d/cad-convert-dialog.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/cad-convert-dialog.test.ts
     implemented: true
     input: "join(process.cwd(), '<パス>') で cad-convert-dialog.ts の原文を読む"
     expected: "§67.8 の data-testid(cad-convert-dialog・status・install・update・remove・remove-confirm・progress・cancel・checks・failure・last・close)が全部ある。install は未導入の枝、update・remove は導入済みの枝、update の主のボタンは updateOffered の条件、broken の枝は install(入れ直し)と remove の 2 つ、progress・cancel はジョブの枝にある。配布物のファイルの選択と前の版へ戻す操作が無い"
@@ -258,7 +258,7 @@ cases:
     priority: normal
     target: "src/renderer/app/model3d/model3d-settings.ts・app/right-panel.ts の原文と src/renderer/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §67.1.3、detailed-design.md §67.8.3"
-    spec_file: site-vantage/test/renderer/app/model3d/cad-convert-dialog.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/cad-convert-dialog.test.ts
     implemented: true
     input: "原文と辞書を読み、ダイアログ・変換の札・属性編集の節の原文が引く cadConvert のキーを集める"
     expected: "model3d-settings-cad が設定のテンプレートの最後の行にある。right-panel.ts で sv-cad-convert-dialog が sv-inference-dialog の隣にある。集めたキーと §67.4.3 の理由のコード・段の名前のキーが ja・en の両方にある"
@@ -271,7 +271,7 @@ cases:
     priority: high
     target: "src/renderer/services/cad-status.service.ts の badge と badgeStart・badgeEngine・badgeDone・badgeClear"
     design_ref: "detailed-design.md §67.8.1"
-    spec_file: site-vantage/test/renderer/services/cad-status.service.test.ts
+    spec_file: packages/app/test/renderer/services/cad-status.service.test.ts
     implemented: true
     input: "vi.useFakeTimers で a. 作った直後 b. badgeStart('part.step', 'native', cancel) c. b の後 badgeEngine('wasm') d. badgeDone('native', 1200) の後 4999 ms と 5000 ms 進める e. b の後 badgeClear f. A を badgeStart、B を badgeStart、A の終わり(A の番号で badgeDone)、B の badgeDone"
     expected: "a は null。b は {phase: running, label: part.step, engine: native, startedAt}。c は engine が wasm。d は {phase: done, label, method: native, ms: 1200} で、4999 ms は残り 5000 ms で null。e は null。f は A の badgeDone を捨てて B の running のまま、B の badgeDone で done"
@@ -284,7 +284,7 @@ cases:
     priority: normal
     target: "src/renderer/app/model3d/place-dialog.ts の原文(attr-cad-convert の行)"
     design_ref: "detailed-design.md §67.8.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "join(process.cwd(), '<パス>') で place-dialog.ts の原文と辞書を読む"
     expected: "data-testid attr-cad-convert の行が「CADモデル変換」の節にあり、属性編集(type edit)は convertOf(id)、配置はダイアログの読み込みの ModelLoadResult.convert から値を引き、null のときの枝で行を出さない。中身が「変換: <方式>(<時間>)」で、方式 native・wasm・reused・wasmFallback の 4 つのキーが cadConvert の辞書の ja・en にある"
@@ -297,7 +297,7 @@ cases:
     priority: normal
     target: "src/main/test-hooks.ts の cadConvert と src/shared/test-probe.ts の RENDERER_CAD_CONVERT_EXPRESSION"
     design_ref: "detailed-design.md §67.9"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "a. 差し込み口が有効で、偽の executeJavaScript が {installed, lastEngine, lastMethod, lastMs, fallback, badge, count}(badge は null・running・done の 3 通り)を返す b. 7 キーのどれかを欠かす・型を違えた値を返す c. 差し込み口が無効"
     expected: "a はその値を返し、式が RENDERER_CAD_CONVERT_EXPRESSION。b は形違いとして拒む。c は口が無い"
@@ -310,7 +310,7 @@ cases:
     priority: normal
     target: "src/renderer/app/model3d/cad-convert-badge.ts(<sv-cad-convert-badge>)の原文"
     design_ref: "detailed-design.md §67.8.1"
-    spec_file: site-vantage/test/renderer/app/model3d/cad-convert-badge.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/cad-convert-badge.test.ts
     implemented: true
     input: "join(process.cwd(), '<パス>') で cad-convert-badge.ts の原文と辞書を読む"
     expected: "CadStatusService.badge を読み、null では何も出さない。data-testid cad-convert-badge に data-phase と data-method が付き、running はモデルの名前・方式・経過の秒、done は方式と時間を出す。cad-convert-badge-cancel は running の枝だけにあり、押すと badge の cancel を呼ぶ。引くキーが ja・en にある"
@@ -323,7 +323,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/occt-convert-switch.ts の札の口の呼び方"
     design_ref: "detailed-design.md §67.8.1、detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-convert-switch.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-convert-switch.test.ts
     implemented: true
     input: "偽の札の口で、options.label part.step を付けて a. ネイティブが成功 b. ネイティブが readFailed で wasm が成功 c. 使えない状態で wasm が成功 d. ネイティブの実行中に札の cancel を呼ぶ e. wasm の実行中に札の cancel を呼ぶ f. 取り消しで終わる"
     expected: "a は badgeStart(part.step, native, cancel) → badgeDone(native, ms)。b は badgeEngine(wasm) を挟んで badgeDone(wasmFallback, ms)。c は badgeStart(…, wasm, …) → badgeDone(wasm, ms)。d は cadConvertCancel が同じ要求 ID で呼ばれる。e は wasm の worker の terminate が呼ばれる。d・e・f は badgeDone を呼ばず badgeClear"
@@ -336,7 +336,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model-load.service.ts の変換結果の再利用と札"
     design_ref: "detailed-design.md §67.8.1、detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/services/model-load.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-load.service.test.ts
     implemented: true
     input: "偽の札の口を持たせ、変換結果の JSON がある part.step を読む"
     expected: "OcctConvertSwitch を通らず、badgeStart・badgeDone を呼ばない。convertOf(id) が {method: reused, ms: 読み込みの時間, fallback: null} で、属性編集の行が「変換: 変換結果」になる"
@@ -349,7 +349,7 @@ cases:
     priority: high
     target: "node_modules/occt-import-js/dist/occt-import-js.js(私家版 4gb.3。-sDYNAMIC_EXECUTION=0)"
     design_ref: "functional-design.md §13.17.2、detailed-design.md §14.5.2"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-glue-csp.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-glue-csp.test.ts
     implemented: true
     input: "glue を --disallow-code-generation-from-strings を付けた子の Node で読み込んで初期化し、e2e/fixtures/cube-1m.step を ReadStepFile に通す"
     expected: "EvalError にならず初期化が通り、success が真でメッシュ 1・index 36。再発防止: 20261107-site-vantage-occt-wasm-csp-eval"
@@ -360,9 +360,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/cad/src/sv_cad/convert.py"
+    target: "packages/app/cad/src/sv_cad/convert.py"
     design_ref: "detailed-design.md §67.7"
-    spec_file: site-vantage/cad/tests/test_convert.py
+    spec_file: packages/app/cad/tests/test_convert.py
     implemented: true
     input: "OCP で x 1・y 2・z 3 m の箱を作り、名前 Box・色 (1, 0, 0) を付けて XCAF の文書から STEP に書く。python -m sv_cad convert --in <箱.step> --out <out.glb> --format step --linear-deflection 0.01 --angular-deflection 1.0 を流す"
     expected: "終了コード 0、標準出力に result の行。GLB の三角形が 12 枚、POSITION の範囲が (0, 0, 0)〜(1, 2, 3)(±1e-6。Y が上への変換をしない)。ノードかメッシュの名前に Box、材質の色が赤"
@@ -373,9 +373,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/cad/src/sv_cad/convert.py の形式ごとの読みと単位"
+    target: "packages/app/cad/src/sv_cad/convert.py の形式ごとの読みと単位"
     design_ref: "detailed-design.md §67.7"
-    spec_file: site-vantage/cad/tests/test_convert.py
+    spec_file: packages/app/cad/tests/test_convert.py
     implemented: true
     input: "a. UT-7167 の箱を IGES に書いて --format iges b. BRepTools で BREP に書いて --format brep c. 1000 × 2000 × 3000 mm の箱を mm の単位で STEP に書いて --format step"
     expected: "a・c は三角形 12 枚・範囲が UT-7167 と同じ m の値。b は三角形 12 枚・範囲が書いた値のまま(BREP は単位を持たない)"
@@ -386,9 +386,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/cad/src/sv_cad/convert.py の BRepMesh_IncrementalMesh の引数"
+    target: "packages/app/cad/src/sv_cad/convert.py の BRepMesh_IncrementalMesh の引数"
     design_ref: "detailed-design.md §67.7"
-    spec_file: site-vantage/cad/tests/test_convert.py
+    spec_file: packages/app/cad/tests/test_convert.py
     implemented: true
     input: "半径 0.5 m・高さ 1 m の円柱の STEP を、角 1.0 で --linear-deflection a. 0.01 b. 0.001 c. 0.1 で流す"
     expected: "三角形の数が b > a > c"
@@ -399,9 +399,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/cad/src/sv_cad/__main__.py と convert.py の失敗"
+    target: "packages/app/cad/src/sv_cad/__main__.py と convert.py の失敗"
     design_ref: "detailed-design.md §67.1.4、detailed-design.md §67.5.1"
-    spec_file: site-vantage/cad/tests/test_convert.py
+    spec_file: packages/app/cad/tests/test_convert.py
     implemented: true
     input: "a. --in に無いパス b. 中身が STEP でないファイルを --format step c. 形の無い STEP d. --format obj e. --linear-deflection 0 と −1 f. OCP の import を失敗させる(sys.modules の差し替え)"
     expected: "a・b は {\"event\":\"error\",\"kind\":\"read\"}、c は kind empty、f は kind env の 1 行で、どれも 0 以外で終わる。d・e は引数の誤りで 0 以外。どれも --out のファイルが無い"
@@ -412,9 +412,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/cad/src/sv_cad/__main__.py の verify"
+    target: "packages/app/cad/src/sv_cad/__main__.py の verify"
     design_ref: "detailed-design.md §67.4.1、detailed-design.md §67.1.4"
-    spec_file: site-vantage/cad/tests/test_convert.py
+    spec_file: packages/app/cad/tests/test_convert.py
     implemented: true
     input: "cwd を一時フォルダにして python -m sv_cad verify を流す"
     expected: "終了コード 0、標準出力の 1 行が {\"event\":\"result\",\"python\":<3.12 の版>,\"ocp\":<版>} の形。work/verify/verify.glb に三角形のある GLB がある"
@@ -427,7 +427,7 @@ cases:
     priority: normal
     target: "scripts/package/builder-config.ts の extraResources、scripts/package/stage.ts の stageCad・CAD_BUNDLE_FILES、scripts/package/verify.ts の verifyCadBundle(項目「CAD 変換の部品」)"
     design_ref: "detailed-design.md §67.1.5"
-    spec_file: site-vantage/test/scripts/package/builder-config.test.ts
+    spec_file: packages/app/test/scripts/package/builder-config.test.ts
     implemented: true
     input: "a. Windows と Linux の組み立ての設定を作る b. stageCad で作業フォルダの resources/cad に CAD_BUNDLE_FILES の 4 つを置いて verifyCadBundle c. tests/ か __pycache__ を足す d. pyproject.toml の version を外す e. lock を 1 つ消す f. 置き場が無い g. TEST_HOOK_STRINGS に SITE_VANTAGE_TEST_CAD_ROOT があるかを見る"
     expected: "a は extraResources に resource('cad', 'cad')。b は空の列(通る)。c・d・e・f は項目「CAD 変換の部品」で落ち、d・e は欠けを名指す detail。g は含む"
@@ -440,7 +440,7 @@ cases:
     priority: normal
     target: "src/main/cad/glb-to-occt.ts"
     design_ref: "detailed-design.md §67.5.2"
-    spec_file: site-vantage/test/main/cad/glb-to-occt.test.ts
+    spec_file: packages/app/test/main/cad/glb-to-occt.test.ts
     implemented: true
     input: "UT-7144〜UT-7149 に、TRS の rotation だけ・scale だけのノード、byteStride の付いた bufferView、accessor の byteOffset、FLOAT 以外の POSITION、scene の無い GLB、baseColorFactor の無い材質を足す"
     expected: "分岐 100% を通る"
@@ -453,7 +453,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-service.ts・cad-ipc.ts"
     design_ref: "detailed-design.md §67.2.4、detailed-design.md §67.3"
-    spec_file: site-vantage/test/main/cad/cad-service.test.ts
+    spec_file: packages/app/test/main/cad/cad-service.test.ts
     implemented: true
     input: "UT-7150〜UT-7154 に、使用量の測りの失敗と、cad:changed の送り先の窓が閉じた場合と、同梱の版が読めない場合を足す"
     expected: "分岐 90% 以上を通る"
@@ -466,7 +466,7 @@ cases:
     priority: normal
     target: "src/renderer/services/cad-status.service.ts"
     design_ref: "detailed-design.md §67.6、detailed-design.md §67.8"
-    spec_file: site-vantage/test/renderer/services/cad-status.service.test.ts
+    spec_file: packages/app/test/renderer/services/cad-status.service.test.ts
     implemented: true
     input: "UT-7161 に、最初の cadStatus が err を返す場合とダイアログの開閉を足す"
     expected: "分岐 90% 以上を通る"
@@ -479,7 +479,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/occt-convert-switch.ts"
     design_ref: "detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-convert-switch.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-convert-switch.test.ts
     implemented: true
     input: "UT-7156〜UT-7159 に、呼ぶ前に signal が切れている場合と、ネイティブの成功の後に signal が切れる場合を足す"
     expected: "分岐 100% を通る"
@@ -492,7 +492,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/model-loader.ts と src/renderer/services/model-load.service.ts の convert の受け渡し"
     design_ref: "detailed-design.md §67.1.3、detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/services/model-load.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-load.service.test.ts
     implemented: true
     input: "UT-7160 に、読み込みの失敗・取り消しで convert が来ない場合と、同じ ID を読み直す場合を足す"
     expected: "足した分岐を真偽両側とも通り、model-load.service.ts の分岐 85% 以上を保つ"
@@ -503,9 +503,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/cad/src/sv_cad/"
+    target: "packages/app/cad/src/sv_cad/"
     design_ref: "detailed-design.md §67.7、detailed-design.md §67.1.4"
-    spec_file: site-vantage/cad/tests/test_convert.py
+    spec_file: packages/app/cad/tests/test_convert.py
     implemented: true
     input: "UT-7167〜UT-7171 を pytest-cov(--cov=sv_cad --cov-branch)で流す"
     expected: "sv_cad の分岐 90% 以上を通る"

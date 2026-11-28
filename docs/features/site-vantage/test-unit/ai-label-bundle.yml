@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "src/shared/ai-api.ts の compareInferenceVersions"
     design_ref: "detailed-design.md §15.5.3、detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/shared/ai-api.test.ts
+    spec_file: packages/app/test/shared/ai-api.test.ts
     implemented: true
     input: "a. 1.2.3 と 1.10.0 b. 1.2.3 と 1.2.3 c. 2.0.0 と 1.99.99 d. 0.1.0 と 0.0.9"
     expected: "a は負、b は 0、c と d は正(文字列の比べでなく数の比べ)"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/shared/ai-api.ts の bundledOffer"
     design_ref: "detailed-design.md §15.5.6、functional-design.md §14.2.5"
-    spec_file: site-vantage/test/shared/ai-api.test.ts
+    spec_file: packages/app/test/shared/ai-api.test.ts
     implemented: true
     input: "(導入済みか, 今の版, 同梱の版) = a. (偽, null, 0.2.0) b. (真, 0.1.0, 0.2.0) c. (真, 0.2.0, 0.2.0) d. (真, 0.3.0, 0.2.0) e. (偽, null, null) f. (真, null, 0.2.0)"
     expected: "a は install、b は update、c・d・e・f は null"
@@ -36,7 +36,7 @@ cases:
     priority: normal
     target: "src/main/ai/ai-ipc.ts と src/shared/ai-api.ts の isAiInstallSource"
     design_ref: "detailed-design.md §15.9.1"
-    spec_file: site-vantage/test/main/ai/ai-ipc.test.ts
+    spec_file: packages/app/test/main/ai/ai-ipc.test.ts
     implemented: true
     input: "ai:install に a. ('install') b. ('install', 'bundled') c. ('update', 'file') d. ('continueOlder') e. ('install', 'zip') f. ('install', 1) を送る。ai:open-guide を送る"
     expected: "a〜d は AiService の install へ (操作, 源) が渡り(a・d の源は file)、e・f は invalidArgument で渡らない。ai:open-guide は AiService の openGuide の値をそのまま返す"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/main/ai/bundled-package.ts の findBundledPackage"
     design_ref: "detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/main/ai/bundled-package.test.ts
+    spec_file: packages/app/test/main/ai/bundled-package.test.ts
     implemented: true
     input: "置き場に a. site-vantage-inference-0.2.0.zip と SETUP.md b. 何も無い c. zip が 2 つ d. site-vantage-inference-0.2.zip だけ e. 同じ名前のフォルダだけ f. 置き場が無い"
     expected: "a は {path, version: '0.2.0'}、b〜f は null"
@@ -62,10 +62,10 @@ cases:
     priority: normal
     target: "src/main/ai/bundled-package.ts の bundledPlace"
     design_ref: "detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/main/ai/bundled-package.test.ts
+    spec_file: packages/app/test/main/ai/bundled-package.test.ts
     implemented: true
     input: "a. 組み立てた exe(resourcesPath を渡す) b. 開発のビルド c. 差し込み口が有効で SITE_VANTAGE_TEST_INFERENCE_BUNDLE を置く d. 差し込み口が無効で同じ値を置く"
-    expected: "a は resourcesPath/inference と同じ置き場の SETUP.md、b は置き場 null とガイド site-vantage/inference/SETUP.md、c は環境変数の置き場とその SETUP.md、d は b と同じ"
+    expected: "a は resourcesPath/inference と同じ置き場の SETUP.md、b は置き場 null とガイド packages/app/inference/SETUP.md、c は環境変数の置き場とその SETUP.md、d は b と同じ"
 
   - id: UT-2805
     type: blackbox
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "src/main/ai/bundled-package.ts の openGuide"
     design_ref: "detailed-design.md §15.5.6、functional-design.md §14.2.8"
-    spec_file: site-vantage/test/main/ai/bundled-package.test.ts
+    spec_file: packages/app/test/main/ai/bundled-package.test.ts
     implemented: true
     input: "a. ガイドのファイルが無い b. 在り openPath が空の文字列を返す c. 在り openPath が失敗の文字列を返す"
     expected: "a は notFound で openPath を呼ばない。b は {opened: 'file'} で showItemInFolder を呼ばない。c は showItemInFolder にガイドのパスを渡して {opened: 'folder'}"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3、detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "未導入で同梱の配布物 0.2.0 を置き、install('install', 'bundled') を流す"
     expected: "selectPackage を呼ばず、tar.exe の -f が同梱の配布物のパスで、段は源が file のときと同じ順に進み、install.json の current が 0.2.0 になる。ジョブの間の info().job.op は install"
@@ -101,7 +101,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "同梱の配布物が無い(bundled が null を返す)で install('install', 'bundled')"
     expected: "invalidArgument で失敗し、job.json・版のフォルダを作らず、子を起こさず、info().job が null のまま"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3、detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "1.2.3 を導入済みで同梱の配布物 1.3.0 を置き、install('update', 'bundled')"
     expected: "current が 1.3.0、previous が 1.2.3 になり、selectPackage を呼ばない"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.2、detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "同梱の配布物を展開した中身の 1 ファイルを manifest の files と違う中身にし、install('install', 'bundled')"
     expected: "理由 packageHash で止まり、install.json を書かず、作りかけの版のフォルダが片付く"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3、functional-design.md §14.2.5"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "同梱の版 1.3.0 を置き、ファイルの選択で 1.2.3 の配布物を選ぶ install('install')。a. 待ちの間に install('continueOlder') b. 待ちの間に cancelInstall()"
     expected: "展開の前に {stage: 'askOlder', versions: {picked: '1.2.3', bundled: '1.3.0'}} が出て、job.json を書かずに待つ。a は導入が続いて current が 1.2.3。b は理由 cancelled で止まり、job.json・版のフォルダが無い"
@@ -153,7 +153,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "同梱の版 1.2.3 で a. 1.2.3 の配布物 b. 同梱の版 1.0.0 で 1.2.3 の配布物 c. 同梱の版が無い、をファイルの選択で選ぶ"
     expected: "どれも askOlder を出さずに導入が済む"
@@ -166,7 +166,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3、detailed-design.md §15.9.1"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "a. ジョブの無いときに install('continueOlder') b. askWsl を待っている間に install('continueOlder')"
     expected: "どちらも invalidArgument。b の待ちは続き、install('continueWsl') で進む"
@@ -179,7 +179,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts の info と src/main/ai/ai-service.ts の aiStatus"
     design_ref: "detailed-design.md §15.5.6、detailed-design.md §15.9.1"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "a. 同梱の配布物 0.2.0 を置く b. 置かない c. 置いた後に消す"
     expected: "info().bundledVersion が a は 0.2.0、b は null、c は消した後の呼び出しで null(呼ぶたびに見る)"
@@ -192,7 +192,7 @@ cases:
     priority: normal
     target: "src/main/ai/ai-service.ts"
     design_ref: "detailed-design.md §15.9.1、detailed-design.md §15.17.3"
-    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    spec_file: packages/app/test/main/ai/ai-service.test.ts
     implemented: true
     input: "a. install('install', 'bundled') b. openGuide を渡して openGuide() c. openGuide を渡さずに openGuide() d. LocalAdmin の bundledVersion を 0.2.0 にして aiStatus()"
     expected: "a は LocalAdmin の install に ('install', 'bundled') が渡る。b は渡した口の Result をそのまま返す。c は unsupported。d の AiStatus.bundledVersion は 0.2.0(LocalAdmin が無い実装では null)"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/renderer/app/inference-dialog.ts の installChoices"
     design_ref: "functional-design.md §14.5.7、detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/renderer/app/inference-dialog.test.ts
+    spec_file: packages/app/test/renderer/app/inference-dialog.test.ts
     implemented: true
     input: "a. 未導入・同梱の版 0.2.0 b. 未導入・同梱なし c. 0.1.0 を導入済み(前の版なし)・同梱 0.2.0 d. 0.2.0 を導入済み(前の版あり)・同梱 0.2.0 e. 0.3.0 を導入済み・同梱なし"
     expected: "a は [同梱の版で導入(主), 配布物を選んで導入]。b は [配布物を選んで導入(主)]。c は [同梱の版に更新(主), 配布物を選んで更新, 取り除く]。d は [配布物を選んで更新(主), 前の版に戻す, 取り除く]。e は [配布物を選んで更新(主), 取り除く]"
@@ -218,7 +218,7 @@ cases:
     priority: normal
     target: "src/renderer/services/ai-status.service.ts"
     design_ref: "detailed-design.md §15.10.1、detailed-design.md §15.9.1"
-    spec_file: site-vantage/test/renderer/services/ai-status.service.test.ts
+    spec_file: packages/app/test/renderer/services/ai-status.service.test.ts
     implemented: true
     input: "a. install('install', 'bundled') b. install('continueOlder') c. openGuide() で橋が notFound を返す d. openGuide() で橋が成功を返す"
     expected: "a は橋の aiInstall に ('install', 'bundled')、b は ('continueOlder', 'file')。c は actionError が notFound、d は actionError が null"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "scripts/package/inference-bundle.ts の stageInference"
     design_ref: "detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/scripts/package/inference-bundle.test.ts
+    spec_file: packages/app/test/scripts/package/inference-bundle.test.ts
     implemented: true
     input: "一時フォルダに pyproject.toml(version 0.4.0)・manifest-base.json・SETUP.md・src・install/install.sh・install/tests・tests を持つ inference を作り、作業フォルダへ流す"
     expected: "resources/inference/ に site-vantage-inference-0.4.0.zip と SETUP.md だけがあり、zip の manifest の version が 0.4.0、zip に manifest-base.json・tests・install/tests が無く install/install.sh と SETUP.md が在る。戻り値の版が 0.4.0"
@@ -244,7 +244,7 @@ cases:
     priority: normal
     target: "scripts/package/inference-bundle.ts の readInferenceVersion"
     design_ref: "detailed-design.md §15.5.2、detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/scripts/package/inference-bundle.test.ts
+    spec_file: packages/app/test/scripts/package/inference-bundle.test.ts
     implemented: true
     input: "a. [project] の version = \"0.4.0\" b. [project] に version が無く別の表にある c. version が 0.4 d. ファイルが無い"
     expected: "a は 0.4.0、b・c・d は PackageError"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "scripts/package/verify.ts の verifyInferenceBundle"
     design_ref: "detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/scripts/package/verify.test.ts
+    spec_file: packages/app/test/scripts/package/verify.test.ts
     implemented: true
     input: "stageInference で作った置き場を a. そのまま b. zip の 1 項目の中身を変える c. zip に files に無い項目を足す d. 置き場に別のファイルを足す e. SETUP.md を書き換える f. 期待の版を変える g. zip に .gguf を足す h. 置き場が無い"
     expected: "a は外れが無い。b〜h はそれぞれ項目「推論の部品」の外れが 1 件以上出る"
@@ -270,7 +270,7 @@ cases:
     priority: normal
     target: "scripts/package/builder-config.ts"
     design_ref: "detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/scripts/package/builder-config.test.ts
+    spec_file: packages/app/test/scripts/package/builder-config.test.ts
     implemented: true
     input: "builderConfig を作業フォルダ /w で作る"
     expected: "extraResources に {from: /w/resources/inference, to: inference} が build-info.json の行と並んで在る"
@@ -283,7 +283,7 @@ cases:
     priority: normal
     target: "scripts/package-inference.ts の collectFiles"
     design_ref: "detailed-design.md §15.1.3、detailed-design.md §15.5.2"
-    spec_file: site-vantage/test/scripts/package-inference.test.ts
+    spec_file: packages/app/test/scripts/package-inference.test.ts
     implemented: true
     input: "最上位に manifest-base.json・manifest.json・SETUP.md、install/install.ps1・install/tests/x.sh、src/a.py を置く"
     expected: "SETUP.md・install/install.ps1・src/a.py だけを返す"
@@ -294,9 +294,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/manifest-base.json"
+    target: "packages/app/inference/manifest-base.json"
     design_ref: "detailed-design.md §15.5.2、detailed-design.md §16.4.6"
-    spec_file: site-vantage/test/scripts/package-inference.test.ts
+    spec_file: packages/app/test/scripts/package-inference.test.ts
     implemented: true
     input: "inference/manifest-base.json に version 0.1.0 と files を足して parseManifest に通す"
     expected: "通り、samModelIds が [sam3.1]、段が 1〜3 で各段の qwen が models に在り、ocrModels が 3 つ、ocr の lock が inference/ に在る。llama の native と wsl、wslImage の SHA-256 が 64 桁の 16 進"
@@ -307,9 +307,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/install/install.sh"
+    target: "packages/app/inference/install/install.sh"
     design_ref: "detailed-design.md §15.5.7、functional-design.md §14.2.8"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "偽の配布物で --dry-run --models qwen3-vl-4b,sam3.1 --root <一時フォルダ>"
     expected: "版・導入先・形・取るモデルの取得先と revision とライセンス・SAM は取るときに同意と token が要る旨(試しの実行では token を読まない)・llama.cpp の URL が出て、終了コード 0。導入先が作られず、偽の setup-user.sh と偽の Python が呼ばれない"
@@ -320,9 +320,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/install/install.sh"
+    target: "packages/app/inference/install/install.sh"
     design_ref: "detailed-design.md §15.5.7、detailed-design.md §15.5.1"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "偽の配布物で --yes --models qwen3-vl-4b --root <一時フォルダ>"
     expected: "setup-user.sh に版・配布物・llama.wsl の URL と SHA-256 が渡り、verify env・fetch(Qwen 4B の repo・revision・include)・verify sample --tier 2・verify bim の順に流れ、install.json を inference-record.ts の readInstallRecord が state ok で読み、current が {版, native, 1, gpu}、models に Qwen 4B が在る。job.json と .incomplete が残らない"
@@ -333,9 +333,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/install/install.sh"
+    target: "packages/app/inference/install/install.sh"
     design_ref: "detailed-design.md §15.5.7"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "a. --yes --models sam3.1,qwen3-vl-4b(標準入力は空) b. 同じに --hf-token-stdin を足し、標準入力の 1 行目に目印の token を入れる"
     expected: "a は SAM を取らない旨が出て fetch が Qwen だけ。b は SAM の fetch の標準入力の 1 行目が token で、記録に SAM が在る。どちらも導入先の全ファイル・標準出力・標準エラー・子の引数と環境に token が現れない"
@@ -346,9 +346,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/install/install.sh"
+    target: "packages/app/inference/install/install.sh"
     design_ref: "detailed-design.md §15.5.7"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "a. 配布物の 1 ファイルを書き換える b. files に無いファイルを足す、で --yes --models qwen3-vl-4b"
     expected: "どちらも 0 でない終了コードで、導入先が作られず、子が呼ばれない"
@@ -359,9 +359,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/install/install.sh"
+    target: "packages/app/inference/install/install.sh"
     design_ref: "detailed-design.md §15.5.7"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "導入先に a. runtime.json b. job.json c. 同じ版の install.json d. 読めない install.json e. 別の版 0.0.9 の install.json(モデル Qwen 2B を持つ)を置いて --yes --models qwen3-vl-4b"
     expected: "a〜d は 0 でない終了コードで何も変えない。e は current が新しい版、previous が 0.0.9、models に Qwen 2B と 4B の両方が在り、verification に前の版の値が残る"
@@ -372,9 +372,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/inference/install/install.sh"
+    target: "packages/app/inference/install/install.sh"
     design_ref: "detailed-design.md §15.5.7"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "偽の Python の fetch が SAM の repo にだけ {event: error, kind: gated} を返すようにして、--yes --models sam3.1,qwen3-vl-4b --hf-token-stdin"
     expected: "申請の承認が要る旨が出て、Qwen は取られ、記録に SAM が無く Qwen が在り、終了コード 0"
@@ -385,9 +385,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/inference/install/install.sh"
+    target: "packages/app/inference/install/install.sh"
     design_ref: "detailed-design.md §15.5.7"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "--models qwen3-vl-4b を --yes なしで流し、標準入力に a. n b. 空 を与える"
     expected: "どちらも計画を出した後に止まり、導入先が作られない"
@@ -398,9 +398,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/inference/install/install.sh"
+    target: "packages/app/inference/install/install.sh"
     design_ref: "detailed-design.md §15.5.7、functional-design.md §14.2.6"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "--form wsl --record <別の一時フォルダ>/install.json --root <版の環境の置き場> --yes --models qwen3-vl-4b"
     expected: "記録が --record のパスに書かれ、current の form が wsl・variant が gpu、distro が SiteVantage-Inference。setup-user.sh に SV_INFERENCE_BASE が渡り、版の環境は --root の下。--continue-job で同じ版・形のジョブの控えを引き継ぎ、済んだら消す"
@@ -411,9 +411,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/inference/install/install.ps1・install-wsl.ps1・common.ps1"
+    target: "packages/app/inference/install/install.ps1・install-wsl.ps1・common.ps1"
     design_ref: "detailed-design.md §15.5.7"
-    spec_file: site-vantage/inference/install/tests/install-ps1.test.sh
+    spec_file: packages/app/inference/install/tests/install-ps1.test.sh
     implemented: true
     input: "2 つのスクリプトを読む。pwsh があれば構文を解析し、偽の配布物で -DryRun を流す"
     expected: "引数 Models・Ocr・HfTokenStdin・Root・Yes・DryRun を持ち、括弧が対応し、token を環境変数・ファイルへ書く式(HF_TOKEN・Set-Content と token の組など)が無く、install-wsl.ps1 が install.sh を呼ぶ。install.ps1 が段ごとの見本の後に verify bim を流して記録の current に variant gpu を書き、common.ps1 が CPU のみの形の配布物を拒む。pwsh があるときは構文の誤りが無く、-DryRun が計画を出して導入先を作らない"
@@ -424,9 +424,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/inference/wsl/setup-user.sh"
+    target: "packages/app/inference/wsl/setup-user.sh"
     design_ref: "detailed-design.md §15.5.7"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "偽の python3・curl を PATH の先に置き、SV_INFERENCE_BASE=<一時フォルダ> で setup-user.sh 0.4.0 <配布物> <llama の URL> <SHA-256> を流す(llama の配布物は試験で作った tar.gz)"
     expected: "<一時フォルダ>/versions/0.4.0 に配布物の中身と llama/ の中身が置かれ、.incomplete が消え、bin/ に serve が置かれる。SHA-256 が合わなければ 0 でない終了コード"
@@ -439,7 +439,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts の childEnv"
     design_ref: "detailed-design.md §15.3.1"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "native の起動の計画(導入先 /r、版 1.2.3)で、アプリの環境に PYTHONPATH=/evil と HTTPS_PROXY を置いて childEnv を作る。wsl の計画でも作る"
     expected: "native は PYTHONPATH が /r/versions/1.2.3/src でアプリの値を使わず、HTTPS_PROXY を持たない。wsl は PYTHONPATH と WSLENV を持たない"
@@ -452,7 +452,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-paths.ts の sidecarCommand"
     design_ref: "detailed-design.md §15.4"
-    spec_file: site-vantage/test/main/ai/inference-paths.test.ts
+    spec_file: packages/app/test/main/ai/inference-paths.test.ts
     implemented: true
     input: "form を wsl・native、版を 1.2.3 で求める"
     expected: "wsl は wsl.exe -d SiteVantage-Inference --cd /home/sv --exec /home/sv/inference/bin/run 1.2.3、native は版の環境の Python と -m sv_inference"
@@ -465,7 +465,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.3.1、detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "アプリの環境に PYTHONPATH=/evil を置いて Windows で直接の導入を流す"
     expected: "verify・fetch の子の PYTHONPATH が導入先の versions/1.2.3/src で、/evil を使わない"
@@ -478,7 +478,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "アプリの環境に HTTPS_PROXY・http_proxy・NO_PROXY を置き、a. Windows で直接 b. WSL2 へ切り替える導入を流す"
     expected: "uv・curl.exe・fetch、wsl.exe の setup-root.sh・setup-user.sh・WSL2 の fetch の子だけが 3 つの値を持ち、wsl.exe の子は WSLENV に HTTPS_PROXY/u・http_proxy/u・NO_PROXY/u を持つ。tar.exe・verify・wsl.exe の --status・--import・nvidia-smi の子は持たない。どの子の環境にも token が無い"
@@ -489,9 +489,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/wsl/run"
+    target: "packages/app/inference/wsl/run"
     design_ref: "detailed-design.md §15.4"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "SV_INFERENCE_BASE を一時フォルダにし、偽の版の環境の Python(引数と環境を書く)で a. run 0.4.0 verify env b. run 0.4.0 fetch --repo x(HTTPS_PROXY と SECRET を置く) c. 版 0.4 d. 下位のコマンド serve"
     expected: "a は PYTHONPATH が版の src、HF_HOME が models、HF_HUB_OFFLINE=1 で HTTPS_PROXY を持たない。b は HTTPS_PROXY を持ちオフラインでない。a・b とも SECRET を持たない。c・d は 64 で終わり Python を呼ばない"
@@ -502,9 +502,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/requirements-win.lock・requirements-linux.lock"
+    target: "packages/app/inference/requirements-win.lock・requirements-linux.lock"
     design_ref: "detailed-design.md §15.1.3、detailed-design.md §15.16"
-    spec_file: site-vantage/test/scripts/package-inference.test.ts
+    spec_file: packages/app/test/scripts/package-inference.test.ts
     implemented: true
     input: "2 つの lock を読む"
     expected: "どちらも sam3 を facebookresearch/sam3 のコミット f1647e8d0c1d280991f4d1b7d974c2704537fe66 のアーカイブの URL と SHA-256 で持ち、timm・ftfy・regex・iopath・portalocker・safetensors・wcwidth を版の固定で持つ。git の URL を使わない"
@@ -515,9 +515,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/install/install.sh"
+    target: "packages/app/inference/install/install.sh"
     design_ref: "detailed-design.md §15.5.7、detailed-design.md §18.7.11"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "偽の配布物で --yes --models qwen3-vl-4b。偽の Python の verify bim が ok: false の結果の行を返す"
     expected: "verify sample の後に verify bim を 1 回呼び、0 でない終了コードで部材の当てはめの見本の確かめに通らない旨を出し、install.json を書かない"
@@ -528,9 +528,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/inference/install/install.sh"
+    target: "packages/app/inference/install/install.sh"
     design_ref: "detailed-design.md §15.5.7、detailed-design.md §17.7.12"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "manifest の variant を cpu にした偽の配布物で --yes --models qwen3-vl-4b"
     expected: "0 でない終了コードでアプリの設定から導入する旨を出し、導入先を作らず、子を呼ばない"
@@ -543,7 +543,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts"
     design_ref: "detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "UT-2806〜UT-2813 の組と、bundled の依存を渡さない InstallJobs"
     expected: "源(file・bundled)・同梱の有無・版の比べ(古い・同じ・新しい)・待ちの種類の真偽の両側を通る。bundled の依存が無ければ info().bundledVersion は null"
@@ -556,7 +556,7 @@ cases:
     priority: normal
     target: "src/main/ai/bundled-package.ts と scripts/package/verify.ts"
     design_ref: "detailed-design.md §15.5.6"
-    spec_file: site-vantage/test/main/ai/bundled-package.test.ts
+    spec_file: packages/app/test/main/ai/bundled-package.test.ts
     implemented: true
     input: "UT-2803〜UT-2805・UT-2819 の組。readdir が投げる置き場"
     expected: "各判定の真偽の両側を通り、例外が外へ出ない"

@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-magnifier.ts の magnifierLayout"
     design_ref: "detailed-design.md §13.15.3"
-    spec_file: site-vantage/test/renderer/view/pano-magnifier.test.ts
+    spec_file: packages/app/test/renderer/view/pano-magnifier.test.ts
     implemented: true
     input: "3D 表示 800 × 600 で a. (400, 300) b. 幅 570 と 569 で (400, 300) c. (400, 170) と (400, 169) d. (790, 10) e. (400, 300) の写す範囲"
     expected: "a は (500, 200) b は cx 500 と 300 c は cy 70 と 269 d は (690, 110) e は一辺 46.667・左上 (376.667, 276.667)"
@@ -24,7 +24,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-magnifier.ts の PanoMagnifier"
     design_ref: "detailed-design.md §13.15.3"
-    spec_file: site-vantage/test/renderer/view/pano-magnifier.test.ts
+    spec_file: packages/app/test/renderer/view/pano-magnifier.test.ts
     implemented: true
     input: "2D の文脈の呼び出しを記録する偽の canvas。a. 作った直後 b. (400, 300) の置き場を画素比 2 で描く c. hide"
     expected: "a は display none・shown null b は canvas 280 × 280、drawImage は写す範囲 (376.667, 276.667, 46.667, 46.667) を 2 倍した値から (0, 0, 280, 280) へ、最後の塗りが #f80945 で半径 6 の円、style は left 430px・top 130px・140px 四方・display block、shown は置き場 c は display none・shown null"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の MeasureController の pickables の依存と #groundPickables"
     design_ref: "detailed-design.md §13.15.1"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "点群の当たり (4, 5, 1)、面 (6, 7, 0)。a. 点群の表示 b. パノラマの表示 c. 面が null d. 奥行きが 1 小さいメッシュを載せる e. 点群の表示へ戻る"
     expected: "a は点群の当たり b は source pano・点 (6, 7, 0) c は null d はメッシュの当たり e は点群の当たり"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の setPanoMode、src/renderer/view/measure-controller.ts の active"
     design_ref: "detailed-design.md §13.15.1、detailed-design.md §13.15.2"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "距離の道具。a. 選んだまま入る b. 1 点置いて入る c. 置いた点を掴んで (2, 2, 2) へ動かしている途中で入る d. 道具を外す"
     expected: "a は armed・distance・active 真で tool の事象を出さない b は placing・点 [(1, 1, 1)] c は placing・点 [(1, 1, 1)] で add を出さない d は active 偽"

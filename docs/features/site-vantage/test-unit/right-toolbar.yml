@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/shared/right-sections.ts"
     design_ref: "detailed-design.md §22.2"
-    spec_file: site-vantage/test/shared/right-sections.test.ts
+    spec_file: packages/app/test/shared/right-sections.test.ts
     implemented: true
     input: "RIGHT_SECTIONS の各値・'view'・'tabs'・''・'Settings'・'site'・'display'・'clip'・1・null・undefined・{}"
     expected: "RIGHT_SECTIONS の 11 個だけ真(hideVolume の後ろに viewPreset。detailed-design.md §57.1・§22.2・§62.10・§70.1)。RIGHT_SECTIONS は詳細設計 §22.2 の順で、DEFAULT_RIGHT_SECTION は上段の先頭の poi"
@@ -25,7 +25,7 @@ cases:
     priority: high
     target: "src/main/settings-store.ts"
     design_ref: "detailed-design.md §22.2"
-    spec_file: site-vantage/test/shared/right-sections.test.ts
+    spec_file: packages/app/test/shared/right-sections.test.ts
     implemented: true
     input: "normalizeSettings に a. panels.right = { open: false, width: 400 }(前の版) b. 同じに section: 'volume' c. section: 'view' d. section: 3 e. panels が無い f. section: 'settings' g. section: 'site' h. section: 'display' i. section: 'clip'"
     expected: "a. { open: false, width: 400, section: 'poi' } b. section が volume c・d. section が poi で open と width は a と同じ e. DEFAULT_SETTINGS.panels.right(open 真・360・poi)。f. 覚えた settings は、設定の区画を除いた(functional-design.md §21.11)ので poi で読む g. 覚えた site も、サイトの情報の区画を除いた(functional-design.md §57.5)ので poi で読む h. 覚えた display も、表示の区画をペインの帯の表示設定へ移して除いた(functional-design.md §21.11)ので poi で読む i. 覚えた clip も、断面の区画を帯のクロップの設定へ移して除いた(functional-design.md §21.11)ので poi で読む"
@@ -39,7 +39,7 @@ cases:
     priority: high
     target: "src/shared/bridge-api.ts"
     design_ref: "detailed-design.md §22.2"
-    spec_file: site-vantage/test/shared/right-sections.test.ts
+    spec_file: packages/app/test/shared/right-sections.test.ts
     implemented: true
     input: "a. { panels: { right: { section: 'mesh' } } } b. { panels: { right: { open: false, section: 'bim' } } } c. right.section が 'view'・1・null d. { panels: { left: { section: 'mesh' } } }(左パネルの節は詳細設計 §24.2)"
     expected: "a・b. 同じ値を写す c・d. null"
@@ -52,7 +52,7 @@ cases:
     priority: normal
     target: "src/main/settings-store.ts"
     design_ref: "detailed-design.md §22.2"
-    spec_file: site-vantage/test/shared/right-sections.test.ts
+    spec_file: packages/app/test/shared/right-sections.test.ts
     implemented: true
     input: "既定のストアに patch({ panels: { right: { section: 'library' } } })、続けて patch({ panels: { right: { open: false } } })、同じフォルダで作り直す"
     expected: "1 回目の後 { open: true, width: 360, section: 'library' }、2 回目の後 { open: false, width: 360, section: 'library' }。作り直したストアも同じ値"
@@ -65,7 +65,7 @@ cases:
     priority: high
     target: "src/renderer/app/right-toolbar-layout.ts"
     design_ref: "detailed-design.md §22.3、functional-design.md §21.4"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "a. (false, 'poi', 'volume') b. (false, 'volume', 'volume') c. (true, 'volume', 'volume') d. (true, 'volume', 'mesh')"
     expected: "a. { open: true, section: 'volume' } b. { open: true, section: 'volume' } c. { open: false, section: 'volume' } d. { open: true, section: 'mesh' }"
@@ -78,7 +78,7 @@ cases:
     priority: normal
     target: "src/renderer/app/right-toolbar-layout.ts"
     design_ref: "detailed-design.md §22.3、functional-design.md §21.6"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "a. ('plate', 空) b. ('plate', {plate}) c. ('bim', {plate, mesh})"
     expected: "a. plate b. poi c. bim"
@@ -91,7 +91,7 @@ cases:
     priority: high
     target: "src/renderer/app/right-toolbar-layout.ts"
     design_ref: "detailed-design.md §22.3、functional-design.md §21.3"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "topItems(空の集合)"
     expected: "ID の列が poi・measure・volume・models・library・hideVolume・viewPreset・aiLabel・plate・mesh・bim で、divider が真なのは measure・models・aiLabel だけ"
@@ -105,7 +105,7 @@ cases:
     priority: normal
     target: "src/renderer/app/right-toolbar-layout.ts"
     design_ref: "detailed-design.md §22.3、functional-design.md §21.7"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "a. {plate, mesh} b. {poi} c. {aiLabel, plate, mesh, bim}"
     expected: "a. 9 件で区切りは measure・models・aiLabel、bim は偽 b. 10 件で先頭の measure の divider が偽、models・aiLabel が真 c. 7 件で区切りは measure・models の 2 本"
@@ -119,7 +119,7 @@ cases:
     priority: high
     target: "src/renderer/app/right-toolbar-layout.ts"
     design_ref: "detailed-design.md §22.3、functional-design.md §21.8"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "既定の 11 件(高さの和 467 px)で available を 467・466・80・79・0・−5・NaN・Infinity"
     expected: "描く数 / 畳む数が 467: 11 / 0、466: 9 / 2(「⋯」40 + 先頭 9 件 387 = 427 ≤ 466、10 件目で 467 > 466)、80: 1 / 10、79: 0 / 11、0・−5・NaN: 0 / 11、Infinity: 11 / 0"
@@ -133,7 +133,7 @@ cases:
     priority: normal
     target: "src/renderer/app/right-toolbar-layout.ts"
     design_ref: "detailed-design.md §22.3、functional-design.md §21.7"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "a. { plate: 'hidden', mesh: 'hidden' } b. { plate: 'unusable', mesh: 'usable' } c. { plate: 'hidden', mesh: 'listOnly' }。AI のラベル付けの節が hidden でも topItems に aiLabel が残ること"
     expected: "a. {plate, mesh} b. 空 c. {plate}。aiLabel は集めない"
@@ -146,7 +146,7 @@ cases:
     priority: normal
     target: "src/renderer/app/right-toolbar-layout.ts"
     design_ref: "detailed-design.md §22.3"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "RIGHT_TOOLBAR_GROUPS・RIGHT_TOOLBAR_BOTTOM・bottomHeight()・RIGHT_TOOL_PX・RIGHT_TOOLBAR_GAP_PX・RIGHT_TOOLBAR_PX"
     expected: "まとまりを平らにした列と下段をつないだ集合が RIGHT_SECTIONS と一致し重複が無い。下段は空(cache は 2026-11-07 に左パネルへ移した)。0・40・9・40"
@@ -159,7 +159,7 @@ cases:
     priority: normal
     target: "src/renderer/app/right-toolbar-layout.ts"
     design_ref: "detailed-design.md §22.3、functional-design.md §21.3"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "RIGHT_SECTION_LABEL_KEYS と RIGHT_SECTION_ICONS の全区画、辞書 ja.json・en.json、KIND_ICONS.distance"
     expected: "キーは rightToolbar.section.<ID> で両方の辞書に文字列がある。絵柄は空でない path。measure の絵柄は KIND_ICONS.distance と一致。rightToolbar.label・rightToolbar.more も両方にある(rightToolbar.poiNone は POIツールに置き換えて除いた。detailed-design.md §26.1)"
@@ -172,7 +172,7 @@ cases:
     priority: high
     target: "src/renderer/app/right-toolbar.ts"
     design_ref: "detailed-design.md §22.4"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-sources.test.ts
     implemented: true
     input: "right-toolbar.ts の原文"
     expected: "'right-tool-' + の testId、[attr.aria-pressed]、[title] と [attr.aria-label] が同じ名前のキー、role=\"toolbar\" と aria-orientation=\"vertical\"、right-toolbar-more と 'right-toolbar-more-' + の testId、pressSection と foldTopItems と storage.refreshStatus を使う"
@@ -185,7 +185,7 @@ cases:
     priority: high
     target: "src/renderer/app/top-bar.ts, src/renderer/app/app-shell.ts"
     design_ref: "detailed-design.md §22.6、functional-design.md §21.5"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-sources.test.ts
     implemented: true
     input: "top-bar.ts・app-shell.ts の原文、辞書"
     expected: "top-bar.ts の toggle-right-panel が panels.right.open を入切する(2026-11-06 にトップバーへ入切を戻した。§58.16)。app-shell.ts は <sv-right-toolbar と <sv-right-panel を置き、RIGHT_TOOLBAR_PX を列と幅の計算に使い、sv-right-tabs を使わない。辞書に top.toggleRight・model3d.tabs.view・model3d.tabs.models・model3d.tabs.library が無く model3d.tabs.noSite は残る"
@@ -198,7 +198,7 @@ cases:
     priority: high
     target: "src/renderer/app/right-panel.ts"
     design_ref: "detailed-design.md §22.5、detailed-design.md §22.9、functional-design.md §21.9"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-sources.test.ts
     implemented: true
     input: "right-panel.ts の原文"
     expected: "'right-section-' + の testId と [hidden] があり、6 の部品(sv-measure-panel・sv-volume-panel・sv-ai-label-section・sv-plate-section・sv-mesh-section・sv-bim-section)を置き、断面の区画(right-section-clip・sv-clip-panel)は無い(2026-11-07 に帯のクロップの設定へ移した)。表示の区画(right-section-display・sv-primary-display-panel・sv-display-panel)は無い(2026-11-07 にペインの帯の表示設定へ移した。functional-design.md §21.11)。キャッシュの区画(right-section-cache・sv-cache-panel)は無い(2026-11-07 に左パネルへ移した)。POI の区画に <sv-poi-tools class=\"grow\" />(detailed-design.md §26.6)、設定の区画(right-section-settings)は無い(functional-design.md §21.11)。サイトの情報の区画(right-section-site・sv-site-info)は無い(functional-design.md §57.5)。sv-model3d-panel と sv-library-panel は @if の中。model3d-storage-gate・model3d-no-site を持つ。sv-inference-dialog は区画の外に 1 つだけ置く。スペースクリアの区画(right-section-hideVolume)も [hidden] で置いたままにする(本体は UT-6864)"
@@ -212,7 +212,7 @@ cases:
     priority: normal
     target: "src/renderer/app/app-shell.ts"
     design_ref: "detailed-design.md §22.6、functional-design.md §21.4"
-    spec_file: site-vantage/test/renderer/app/right-toolbar-sources.test.ts
+    spec_file: packages/app/test/renderer/app/right-toolbar-sources.test.ts
     implemented: true
     input: "app-shell.ts の原文"
     expected: "poi.selectedId() を読む effect が panels: { right: { open: true, section: 'poi' } } を書く"
@@ -225,7 +225,7 @@ cases:
     priority: high
     target: "src/renderer/app/display-panel.ts"
     design_ref: "detailed-design.md §22.9、functional-design.md §21.11、detailed-design.md §47.6"
-    spec_file: site-vantage/test/renderer/app/right-split-sources.test.ts
+    spec_file: packages/app/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "display-panel.ts の原文"
     expected: "settings.displayTitle の見出し、cloud-quality-presets・'cloud-quality-preset-' + p・cloud-quality-more・cloud-quality-panel・q.testId・point-budget・display-presets・'display-preset-' + p・display-more・display-detail-panel・point-color-mode・point-transparency・point-size-mode・point-size・point-size-value・cloud-edl・background-color・'background-preset-' +・background-reset の testId を持ち、settings.qualityTitle → cloud-quality-presets → cloud-quality-more → settings.displayPresetTitle → display-presets → display-more → view-dollhouse-toggle → cloud-edl → background-color の順。view-dollhouse-toggle は @if (dollhouse(); as d) の中のチェックボックス(checked は d.on、disabled は d.disabled)で名前は view.dollhouseDisplay。marker-occlusion と crop-・floor-cut-・show-pois・inference-open・plate・bim- の testId を持たない"
@@ -238,7 +238,7 @@ cases:
     priority: high
     target: "src/renderer/app/right-panel.ts・crop-popover.ts"
     design_ref: "detailed-design.md §22.9、detailed-design.md §10.15.5、functional-design.md §21.11"
-    spec_file: site-vantage/test/renderer/app/right-split-sources.test.ts
+    spec_file: packages/app/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "clip-panel.ts の有無と right-panel.ts・crop-popover.ts の原文"
     expected: "clip-panel.ts が無い。right-panel.ts に sv-clip-panel・ClipPanel・right-section-clip が無い。crop-popover.ts のテンプレートに crop-edit・crop-gizmo-toggle・crop-floor・crop-floor-height の testid がある"
@@ -252,7 +252,7 @@ cases:
     priority: high
     target: "src/renderer/app/right-panel.ts, src/renderer/app/poi-tools.ts"
     design_ref: "detailed-design.md §22.9、functional-design.md §21.11"
-    spec_file: site-vantage/test/renderer/app/right-split-sources.test.ts
+    spec_file: packages/app/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "app の下のファイルと right-panel.ts・poi-tools.ts の原文"
     expected: "settings-panel.ts が無く、poi-tools.ts のテンプレートに show-pois が無く(functional-design.md §33)、right-panel.ts に sv-settings-panel が無い(functional-design.md §21.11)"
@@ -265,7 +265,7 @@ cases:
     priority: high
     target: "src/renderer/app/ai-label-section.ts"
     design_ref: "detailed-design.md §22.9、functional-design.md §21.7、functional-design.md §21.11"
-    spec_file: site-vantage/test/renderer/app/right-split-sources.test.ts
+    spec_file: packages/app/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "ai-label-section.ts の原文"
     expected: "inference-open のボタン(ai.openDialog を呼ぶ)が @if (kind() !== 'hidden') の外にあり、ai-label-install-none の案内が kind() === 'hidden' の枝にある。aiLabel.install.open・aiLabel.install.openButton・aiLabel.install.none を引く"
@@ -278,7 +278,7 @@ cases:
     priority: normal
     target: "src/renderer/app/plate-section.ts, src/renderer/app/bim/bim-section.ts, src/renderer/app/bim/bim-settings.ts"
     design_ref: "detailed-design.md §22.9、functional-design.md §21.11"
-    spec_file: site-vantage/test/renderer/app/right-split-sources.test.ts
+    spec_file: packages/app/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "plate-section.ts・bim-section.ts・bim-settings.ts の原文"
     expected: "plate-section.ts の kind() === 'unusable' の枝に plate-edit-groups(groups.open を呼ぶ)がある。bim-section.ts が <sv-bim-settings /> を置く。bim-settings.ts は bim.settings.section の小見出し、bim-wall-thickness・bim-slab-thickness・bim-objects-settings・'bim-object-' + k・bim-settings-range・bim-settings-pair を持ち、data-testid=\"bim-object-range\" を持たない"
@@ -291,7 +291,7 @@ cases:
     priority: normal
     target: "src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
     design_ref: "detailed-design.md §22.9"
-    spec_file: site-vantage/test/renderer/app/right-split-sources.test.ts
+    spec_file: packages/app/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "ja.json・en.json"
     expected: "settings.displayTitle・bim.settings.section・aiLabel.install.none が両方に空でない文字列である。設定の区画の名前と見出しの鍵は無い。表示の区画の名前の鍵 rightToolbar.section.display は無い(2026-11-07 に区画を除いた。settings.displayTitle は帯の表示設定のパネルの見出しに残す。functional-design.md §21.11)。断面の区画の名前と見出しの鍵(rightToolbar.section.clip・settings.clipTitle)は無い(2026-11-07 に区画を除いた)"

@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(計測の書き出し。FT-4855〜FT-4858・FT-4995〜FT-4997。見本は site-vantage/e2e/measure-export.spec.ts)。
+# test-functional.yml の分割パーツ(計測の書き出し。FT-4855〜FT-4858・FT-4995〜FT-4997。見本は packages/app/e2e/measure-export.spec.ts)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
 # 手順 MX(準備): 接続先は偽(計測の棟。FakeIvion.start({ catalog: 'measure' }))。手順 L の後、F1 に手順 G、言語を日本語にし、Measure 棟を開いて落ち着くのを待つ。右パネルの計測の区画を出す。点の位置は見本 e2e/measure.spec.ts と同じく口 measurePick で画面を走査して既知の点 A〜E の px を決める。種類のボタンを押して口 measure() の tool.kind がその種類になるのを待ってから点を置く。ポリライン A→B(Enter)、多角形(自由) A→B→C→D(Enter)、直交 A→E を置き、Escape の後に 3 件になるのを待つ。3 行目(直交 1)の measure-visible を外す。
@@ -14,7 +14,7 @@ cases:
     priority: high
     req_ref: "REQ-1119"
     design_ref: "機能設計 §12.14.1、機能設計 §12.14.2"
-    spec_file: site-vantage/e2e/measure-export.spec.ts
+    spec_file: packages/app/e2e/measure-export.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MX。"
     steps:
       - "手順 SV(workDir/out)。手順 EX(csv)。measure-export-menu の有無と measure-export-status の文字を読む。"
@@ -31,7 +31,7 @@ cases:
     priority: high
     req_ref: "REQ-1119"
     design_ref: "機能設計 §12.14.3"
-    spec_file: site-vantage/e2e/measure-export.spec.ts
+    spec_file: packages/app/e2e/measure-export.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MX。"
     steps:
       - "手順 SV(workDir/plan.dxf)。手順 EX(dxf)。measure-export-status の文字を読む。"
@@ -48,7 +48,7 @@ cases:
     priority: high
     req_ref: "REQ-1119"
     design_ref: "機能設計 §12.14.4、機能設計 §12.14.5"
-    spec_file: site-vantage/e2e/measure-export.spec.ts
+    spec_file: packages/app/e2e/measure-export.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MX。"
     steps:
       - "手順 SV(workDir/report)。手順 EX(pdf)。measure-export-status の文字を 30 秒まで待って読む。"
@@ -65,7 +65,7 @@ cases:
     priority: normal
     req_ref: "REQ-1119"
     design_ref: "機能設計 §12.14.1、機能設計 §12.14.6"
-    spec_file: site-vantage/e2e/measure-export.spec.ts
+    spec_file: packages/app/e2e/measure-export.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MX。"
     steps:
       - "手順 SV(null)。手順 EX(csv)。measure-export の押せる状態と measure-export-status の有無、workDir/out.csv の有無を読む。"
@@ -86,7 +86,7 @@ cases:
     priority: high
     req_ref: "REQ-1185"
     design_ref: "機能設計 §12.14.2"
-    spec_file: site-vantage/e2e/measure-export.spec.ts
+    spec_file: packages/app/e2e/measure-export.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MX。手順 AT(一覧の 1 行目(ポリライン 1)を押して詳細を出し、measure-color を押して口 measure() の items[0].color が #rrggbb になるのを待つ。measure-folder-input に「A棟 2 階」を入れて Enter、measure-note に「梁の下端, \"要確認\"」を入れてフォーカスを外す)。"
     steps:
       - "当てた色を口 measure() の items[0].color で読む。手順 SV(workDir/attrs)。手順 EX(csv)。measure-export-status の文字を読む。"
@@ -103,7 +103,7 @@ cases:
     priority: high
     req_ref: "REQ-1185"
     design_ref: "機能設計 §12.14.3"
-    spec_file: site-vantage/e2e/measure-export.spec.ts
+    spec_file: packages/app/e2e/measure-export.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MX。FT-4995 の手順 AT。"
     steps:
       - "当てた色を読む。手順 SV(workDir/attrs.dxf)。手順 EX(dxf)。measure-export-status の文字を読む。"
@@ -120,7 +120,7 @@ cases:
     priority: high
     req_ref: "REQ-1185"
     design_ref: "機能設計 §12.14.4、機能設計 §12.14.5"
-    spec_file: site-vantage/e2e/measure-export.spec.ts
+    spec_file: packages/app/e2e/measure-export.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MX。FT-4995 の手順 AT。メインで browser-window-created を受け、作られた窓の did-finish-load で data:text/html の URL を控える(PDF を作る表示しない窓が読む HTML)。"
     steps:
       - "当てた色を読む。手順 SV(workDir/attrs)。手順 EX(pdf)。measure-export-status の文字を 30 秒まで待って読む。"

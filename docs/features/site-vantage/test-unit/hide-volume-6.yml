@@ -14,7 +14,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume-handles.ts の HideHandleLayer の update・HIDE_HANDLE_STYLE"
     design_ref: "detailed-design.md §62.19"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "WebGL を持たない Scene の層に a. 矩形の placeHideHandles の HideHandleView b. 多角形(頂点 0 を選択)の placeHideHandles の HideHandleView"
     expected: "a. CircleGeometry のメッシュが 8 個(z が 0 と 1)で材質の色 0x00e5ff・不透明度 1・大きさ 16 × metersPerPx。PlaneGeometry・BoxGeometry のメッシュと LineSegments が無い b. 不透明度 0.4 の中点の大きさが 16 × metersPerPx、0xff3d00 の円と白の円が 2 個ずつ(底面と上面)で大きさの比が 20 : 24"
@@ -27,7 +27,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume-handles.ts の HideHandleLayer の update・probe"
     design_ref: "detailed-design.md §62.19、detailed-design.md §62.17.3"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "a. axes { origin (5, 5, 1), orientationDeg [0, 0, 30], size (4, 2, 2) } の HideHandleView と、orientationDeg を [90, 0, 0] にしたもの b. a の 1 つ目に板・底面の頂点 0(選択)を足したもの c. axes null"
     expected: "a. 名前 sv-hide-volume-axes の軸が位置 (5, 5, 1)・Z 軸まわり 30°(2 つ目は X 軸まわり 90°)、長さが relocationAxisLength((4, 2, 2)) の値、probe の axes 真 b. renderOrder が板と軸 OVERLAY_RENDER_ORDER、選んだ頂点の白の円 +2、0xff3d00 の円 +3 c. 軸を持たず probe の axes 偽"
@@ -42,7 +42,7 @@ cases:
     priority: high
     target: "src/renderer/app/hide-volume-panel.ts の原文"
     design_ref: "detailed-design.md §62.10"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
     expected: "1. 行の中の並びが hide-volume-toggle → hide-volume-outline-toggle → hide-volume-edit 2. outline-toggle の class が status-icon outline-toggle、[class.on] と [attr.aria-pressed] が outlined の判定、絵が eye と eyeOff の切り替え、svTooltip が hideVolume.row.hideOutline / showOutline の切り替え 3. 直している行で 3 つのボタンが押せない 4. <p class=\"notice\" role=\"status\" data-testid=\"hide-volume-notice\"> が @if (notice()) の中で埋め込みの後に 1 つ、文が hideVolume.notice.hideLimit で max に 64 5. styles の .notice が font-size 12px・padding 6px 8px・border-top 1px solid var(--border)"
@@ -55,7 +55,7 @@ cases:
     priority: normal
     target: "src/renderer/app/hide-volume-panel.ts の原文と styles"
     design_ref: "detailed-design.md §62.10"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
     expected: "1. .hide-volume-panel-head の height 34px・padding 0 6px 0 12px、名前の font-size 13px・font-weight 600 2. 検索のクリアの svg が stroke-width=\"2\" 3. テンプレートに title= と [title] と [attr.title] が無く、ボタンが aria-label と svTooltip を持ち、行のボタンが svTooltipPosition=\"left\" 4. 行に選んだ立体の class(selected-volume・focused など)の束縛が無く、[class.selected] がチェック、[class.removing] が除去 ON 5. i アイコン・更新のボタンを持たない"
@@ -68,7 +68,7 @@ cases:
     priority: high
     target: "src/renderer/app/hide-volume-panel.ts のまとめての操作・行の目の押下"
     design_ref: "detailed-design.md §62.10"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "記録する偽の HideVolumeService(一覧 a・b・c、removeMany は真)で部品を作り a. a・b をチェックして除去 ON・除去 OFF・形状表示・形状非表示・削除を順に押す b. チェック無しで 5 つを押す c. c を直しているセッションの間に a・c をチェックして削除 d. 行 b の目を押す(outlined に b あり / なし)"
     expected: "a. setEnabled([a, b], true)・setEnabled([a, b], false)・setOutlinedMany([a, b], true)・setOutlinedMany([a, b], false)・removeMany([a, b])、削除の後にチェックが空 b. どれも口を呼ばず、5 つが aria-disabled c. removeMany([a])・削除ボタンは aria-disabled でない d. setOutlined(b, false) / setOutlined(b, true)"
@@ -83,7 +83,7 @@ cases:
     priority: high
     target: "src/renderer/app/hide-volume-ops-panel.ts の原文と styles"
     design_ref: "detailed-design.md §62.20.2"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
     expected: "1. テンプレートの並びがショートカット → 座標系・欄 → hide-volume-guide → hide-volume-convert-polygon → 知らせ → 保存の行 2. .btn.convert-polygon が display inline-flex・align-self flex-start・gap 4px、絵 14px・文字 10px、svTooltip が convertPolygonTip 3. hide-volume-delete-point が .reloc-btn.delete-selected で svg を持たず font-size 13px 4. 名前のラベルの後に <span class=\"required\">*</span> 5. .save-row が padding-top 6px・border-top 1px solid var(--border)・margin-top -3px 6. hide-volume-ops-notice が role=\"status\" で session の notice があるときだけ"
@@ -96,7 +96,7 @@ cases:
     priority: normal
     target: "src/renderer/app/hide-volume-ops-panel.ts の量の欄・hide-volume-mode-prev・next・expand"
     design_ref: "detailed-design.md §62.17.2、detailed-design.md §62.20.2"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文と、記録する偽の HideVolumeService で部品を作り a. 移動量の欄の input に '25'・'0'・'-3'・'abc'・'' b. 回転量の欄の input に '7.5' c. 置く前のセッションで ▲・▼・すべて表示を押す"
     expected: "1. 量の欄が (input) で値を読み、min・step の属性を持たない a. setMoveStep(25) だけを 1 回 b. setRotateStep(7.5) c. ショートカットの行の位置と展開が替わり、3 つに aria-disabled が無い(モードのボタンは notPlaced で押せない)"
@@ -109,7 +109,7 @@ cases:
     priority: normal
     target: "src/renderer/app/hide-volume-ops-panel.ts の理由と知らせの対応・保存のボタン"
     design_ref: "detailed-design.md §62.20.2、detailed-design.md §62.10.2"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "部品は作らず、原文(テンプレートとスタイル)と理由・知らせのキーの対応(HIDE_SAVE_BLOCK_KEYS・HIDE_NOTICE_KEYS)の照合と、部品の save を偽の hide(saveBlock が notPlaced・invalidShape・nameEmpty・nameTooLong・null、save を記録)で呼ぶ"
     expected: "1. 保存の理由のキーが hideVolume.editor.reason.notPlaced・reason.invalidShape・name.empty・name.tooLong、知らせが reject.intersect・reject.vertexLimit・reject.minVertices 2. 保存のボタンが aria-disabled を saveBlock から描き、save は saveBlock が 4 つの理由のときは呼ばず null のときだけ 1 回 3. 理由の要素は deleteSelected・save の 2 つで、どちらも class float-btn-reason・id が reasonId(…)、保存のボタンの aria-describedby が reasonId('save')、.float-btn-reason が display: none 4. テンプレートに disabled 属性が無い"
@@ -122,7 +122,7 @@ cases:
     priority: normal
     target: "src/renderer/app/hide-volume-panel.ts の埋め込みと分割ハンドルの原文と styles"
     design_ref: "detailed-design.md §62.21.3"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
     expected: "1. .embed-header が .embed-body の外で height 26px・padding 0 4px 0 6px・下の線 2. .embed-title(hide-volume-ops-title)が font-size 13px・font-weight normal・margin-right 56px、(dblclick) が viewSession() 3. hide-volume-ops-close の svTooltip と aria-label が hideVolume.editor.close、押下が cancel() 4. .embed-splitter が height 10px・margin -2px 0・cursor row-resize、::before が高さ 1px の線、::after が width 24px・height 2px・var(--muted) でホバーが var(--accent)"
@@ -135,7 +135,7 @@ cases:
     priority: normal
     target: "src/renderer/app/hide-volume-floating.ts の原文、src/shared/bridge-api.ts の DEFAULT_SETTINGS.panels.hideVolume"
     design_ref: "detailed-design.md §62.21.1、detailed-design.md §62.21.2"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文と既定の設定"
     expected: "1. DEFAULT_SETTINGS.panels.hideVolume の x 12・y 12 2. 位置の起点が sv-viewport の箱(canvas と同じ)の左上 3. hide-volume-floating-head の題が titleCreate / titleEdit、(dblclick) が viewSession() 4. 右端のボタンが hide-volume-panel-dock と hide-volume-floating-close の 2 つだけで、閉じるの svTooltip と aria-label が hideVolume.editor.close、押下が cancel()"
@@ -150,7 +150,7 @@ cases:
     priority: normal
     target: "src/renderer/app/tooltip.ts の SV_TOOLTIP_DELAY_MS・SV_TOOLTIP_HIDE_GRACE_MS・SV_TOOLTIP_POSITIONS、lib の TOOLTIP_HOVER_DELAY_MS・TOOLTIP_HIDE_GRACE_MS"
     design_ref: "detailed-design.md §62.10.2"
-    spec_file: site-vantage/test/renderer/app/tooltip.test.ts
+    spec_file: packages/app/test/renderer/app/tooltip.test.ts
     implemented: true
     input: "定数と lib の原文"
     expected: "1000・100 で lib の値と同じ。SV_TOOLTIP_POSITIONS が below [below, above, right, left]・above [above, below, right, left]・left [left, right, below, above]・right [right, left, below, above]"
@@ -163,7 +163,7 @@ cases:
     priority: high
     target: "src/renderer/app/tooltip.ts の placeSvTooltip"
     design_ref: "detailed-design.md §62.10.2"
-    spec_file: site-vantage/test/renderer/app/tooltip.test.ts
+    spec_file: packages/app/test/renderer/app/tooltip.test.ts
     implemented: true
     input: "画面 800 × 600、吹き出し 60 × 24 で a. 引き金 (100, 100)〜(140, 120)・'below' b. 引き金 (100, 570)〜(140, 590)・'below' c. a で blocked が下の箱だけ真 d. a で blocked がいつも真 e. 吹き出し 900 × 700 で a、および吹き出し 780 × 24 で引き金 (10, 300)〜(50, 320)・'below' f. 引き金 (2, 100)〜(42, 120)・'left' g. svTooltipCovers に 100 × 20 の箱と、点 (10, 5) に掛かる箱・点の間 x 20〜40 だけに掛かる箱・幅 0 の箱・空の列"
     expected: "a. 下(top 126) b. 上(bottom が 564) c. 上 d. 下(収まる最初の候補) e. 余白の内に見える面積が最大の候補(この入力では右)を押し戻した位置 { left: 146, top: 8 }(例外を投げない)、780 × 24 は収まる候補が無く { left: 12, top: 298 } f. 右(left が 48) g. 真・偽・偽・偽(lib と同じ 6 点)"
@@ -176,7 +176,7 @@ cases:
     priority: high
     target: "src/renderer/app/tooltip.ts の SvTooltip"
     design_ref: "detailed-design.md §62.10.2"
-    spec_file: site-vantage/test/renderer/app/tooltip.test.ts
+    spec_file: packages/app/test/renderer/app/tooltip.test.ts
     implemented: true
     input: "偽の時計と DOM で指令を付けた要素に a. マウスの pointerenter → 999 ms → 1 ms b. 出た後に pointerleave → 99 ms → 1 ms c. 出た後に pointerleave → 50 ms で吹き出しへ pointerenter → 200 ms d. 出た後に pointerdown・Escape・svTooltip を '' に・指令の破棄(それぞれ) e. 出た後に svTooltip を '別の文' に f. タッチの pointerenter → 2000 ms g. svTooltip null で pointerenter → 1000 ms"
     expected: "a. 999 ms では無く 1000 ms で document.body に吹き出しが 1 つ b. 99 ms では残り 100 ms で消える c. 消えない d. どれも消える e. 吹き出しの文が '別の文' f. 出ない g. 出ない"
@@ -189,7 +189,7 @@ cases:
     priority: normal
     target: "src/renderer/app/tooltip.ts の SvTooltipBubble・svTooltipTextOf、lib の LibTooltipBubble"
     design_ref: "detailed-design.md §62.10.2"
-    spec_file: site-vantage/test/renderer/app/tooltip.test.ts
+    spec_file: packages/app/test/renderer/app/tooltip.test.ts
     implemented: true
     input: "a. 2 つの要素で続けて吹き出しを出す b. 吹き出しの要素 c. SvTooltipBubble と lib の LibTooltipBubble の styles の原文 d. svTooltipTextOf に指令の付いた要素(文 '保存')と付いていない要素 e. tooltip.ts の import"
     expected: "a. document.body の吹き出しが 1 つで、後の要素の文 b. aria-hidden=\"true\"・position fixed c. 宣言(色・背景・角丸・余白・文字の大きさ・影)が同じ d. '保存'・'' e. @angular/cdk と lib の LibTooltip を import しない"
@@ -202,7 +202,7 @@ cases:
     priority: high
     target: "src/renderer/app/confirm-dialog.ts の ConfirmRequest.layout・close・styles"
     design_ref: "detailed-design.md §62.10.1"
-    spec_file: site-vantage/test/renderer/app/confirm-dialog.test.ts
+    spec_file: packages/app/test/renderer/app/confirm-dialog.test.ts
     implemented: true
     input: "原文と、偽の ConfirmRequests で部品を作り a. layout 'framed' の確認で背景の押下・Escape・キャンセル・確定 b. layout なしの確認で背景の押下・Escape"
     expected: "1. styles の .modal.framed が width min(36rem, calc(100vw - 3rem))、.modal-title・.body・.btn-row の境に 1px の線、.btn-danger-outline が赤の文字と赤の枠・背景 transparent 2. framed で確定ボタンの class が btn-danger-outline a. 背景と Escape では閉じず答えを返さない、キャンセルで偽・確定で真 b. 今までどおり閉じて偽"
@@ -215,7 +215,7 @@ cases:
     priority: normal
     target: "src/renderer/app.config.ts の confirmRemoveMany の口"
     design_ref: "detailed-design.md §62.7、detailed-design.md §62.10.1"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "app.config.ts の原文"
     expected: "confirmRemoveMany の本文が ConfirmRequests.ask に題 hideVolume.dialog.deleteTitle・本文 hideVolume.dialog.bulkDeleteMessage(count)・excluded が 1 以上のときだけ lines に hideVolume.dialog.bulkDeleteExcluded・確定 hideVolume.dialog.deleteConfirm・layout 'framed' を渡す。1 件ずつの削除の口(remove・confirmRemove)が無い"
@@ -230,7 +230,7 @@ cases:
     priority: normal
     target: "src/renderer/i18n/{ja,en}.json の hideVolume、mmview2 の pc-hide-volume/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §62.11"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "辞書(SiteVantage と mmview2)"
     expected: "1. command.showOutlines・hideOutlines、row.showOutline・hideOutline、notice.hideLimit、editor.close、editor.guide.beforePlace・placed が ja / en で空でない 2. command・row・notice・editor.guide のうち mmview2 に同じ名前のキーがあるものは値が同じ({{x}} は {x}) 3. ja の editor.reason.invalidShape が「形が条件を満たしていません」、editor.reject.vertexLimit が「頂点は 64 個までです。」"
@@ -243,7 +243,7 @@ cases:
     priority: normal
     target: "src/renderer/i18n/{ja,en}.json の hideVolume"
     design_ref: "detailed-design.md §62.11"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "辞書"
     expected: "ja / en とも hideVolume.editor.guide のキーが beforePlace・placed、hideVolume.editor.reject が intersect・vertexLimit・minVertices、hideVolume.dialog が deleteTitle・deleteConfirm・bulkDeleteMessage・bulkDeleteExcluded だけ。ja と en のキーの集合が同じ"
@@ -256,7 +256,7 @@ cases:
     priority: normal
     target: "src/shared/test-probe.ts の HideVolumeProbe・parseHideVolumeProbe"
     design_ref: "detailed-design.md §62.23"
-    spec_file: site-vantage/test/shared/test-probe.test.ts
+    spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
     input: "UT-7249 の b の値で a. session.dragging を 'corner'・'vertex'・'mid'・'vertical'・'rotate'・'gizmo'・null b. proxy を { position: [1, 2, 3], orientationDeg: [0, 0, 30] }、axes を true c. dragging 'edge'・'height'・'scale'、proxy の orientationDeg が無い・position が 2 要素・未知のキー、axes 'true'"
     expected: "a. どれも同じ値 b. 同じ値 c. どれも null"
@@ -269,7 +269,7 @@ cases:
     priority: normal
     target: "src/renderer/app/floor-map.ts・src/renderer/services/floor-map.service.ts・src/shared/test-probe.ts の FloorMapProbe・src/renderer/view/map-hide-volume.ts の有無"
     design_ref: "detailed-design.md §62.9"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: false
     input: "原文とファイルの有無"
     expected: "1. src/renderer/view/map-hide-volume.ts が無い 2. floor-map.ts と floor-map.service.ts に HideVolumeService・hideVolume・drawMapHide・mapMove・layoutMapHide・MapHideInput が無い 3. FloorMapDrawn と FloorMapProbe に hides が無い 4. HideVolumeService に mapMove・mapCancel が無い"
@@ -284,7 +284,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInputDeps.groundPickable・#relocateAt・click"
     design_ref: "detailed-design.md §62.17.3, §62.18"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "基準の点 (0, 0, 1)・局所の頂点 (±2, ±1)・底面 0・上面 2 の矩形の再配置のモードで、地の源を点群からパノラマの面の偽(Pickable の形)へ替えて a. 水平のみ・基準点 +X 面・選択面に合わせるで当たり (10, 5, 2)・法線 (0, 1, 0) の Ctrl + 左 b. 水平のみ・選択面に合わせるで法線の無い当たりの Ctrl + 左 c. 基準点 上面で dblclick、当たり無しの面で dblclick と Ctrl + 左 d. 置く前のセッションで当たり (1, 2, 0.5) の左 click"
     expected: "a. 真。pickNearest へ渡す源がパノラマの面の 1 つだけで点群の源は呼ばれず、fitPlaneAt・planeFitFailed を呼ばない。向きが [0, 0, ±90]、+X 面の中心のサイト座標の x・y が (10, 5) b. 真。fitPlaneAt・planeFitFailed を呼ばず、基準の点の x・y が (10, 5)・向き [0, 0, 0] c. 基準の点の z が 0(局所の底面 0・上面 2 のまま)。当たり無しはどちらも偽で setShape を呼ばない d. place が (1, 2, 0.5) とその面の法線 (0, 0, 1) で呼ばれ、点群の源は呼ばれない"
@@ -297,7 +297,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の panoClaim・useHideSession・useModel3d"
     design_ref: "detailed-design.md §21.4.4, §62.18"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "クロップの試験の束の SiteViewController に、実物の口(SiteModel3d・SiteHideSession)から型を取った偽の層と持ち手を a. 何も載せない・セッションだけ載せる・外す b. 3D モデル → セッションの順に載せ、セッションの down が真・偽、3D モデルのギズモの down が真・偽の組で押して動かして離す c. hover・key('Delete')(セッションが真)・dblclick(セッションが真)、セッションを外して down"
     expected: "a. null → null でない持ち手(pointerClaims に含まれない)→ null b. セッションが取れば hide.down・hide.move・hide.up、取らなければ hide.down の後に gizmo.down(取れば gizmo.move・gizmo.up)、どちらも取らなければ hide.down・gizmo.down だけ c. hover は hide.hover・gizmo.hover の順で両方、key・dblclick はセッションで止めて真、外した後の down は gizmo.down だけ"
@@ -310,7 +310,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の down・move・up・prepareFrame(実物の TransformGizmo)"
     design_ref: "detailed-design.md §62.18, §62.17.1"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "撮影位置 (0, −3, 1.6)・yaw 90°・pitch −20°・画角 60° のカメラで原点の 2 m 角・高さ 1 m の矩形の a. 移動のモード(サイト)の Z のハンドルを押して上へ 40 px b. X のハンドルを右へ 40 px c. 回転のモードの輪を押して (+60, +10) px d. 形状編集で角 (1, 1, 0) を床の (1.5, 1.4) の画面の位置へ、続けて上面の隅 0 に載せて出した垂直変形の取っ手を上へ 30 px e. 角を床の (1.3, 1.2) の画面の位置へ動かした後、画面の上端(水平より 10° 上)へ動かして離す"
     expected: "a. 押下を取りドラッグの種類が gizmo、基準の点の z が 0.05 m を超えて上がり局所の形は変わらず、離すとドラッグが終わる b. 基準の点の x が 0.05 m を超えて増える c. 向きが 1° を超えて変わる d. 角が (1.5, 1.4) から 0.01 m 以内、取っ手の押下を取ってドラッグの種類が vertical、上面が 1.05 を超え、底面 0 と角 (−1, −1) は動かない e. (1.3, 1.2) へ動いた形のまま変わらない(床と交わらない視線では動かさない)"
@@ -323,7 +323,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-view-controller.ts の attach(dbl・key)、src/renderer/app/viewport.ts の #startHideSession"
     design_ref: "detailed-design.md §21.4.3, §62.18"
-    spec_file: site-vantage/test/renderer/view/pano-cursor.test.ts
+    spec_file: packages/app/test/renderer/view/pano-cursor.test.ts
     implemented: true
     input: "pano-view-controller.ts と viewport.ts の原文"
     expected: "1. dbl はパノラマの表示の間、止めて位置を取った後に panoClaim?.dblclick?.(px, py) を呼び、その後に events.poiDouble 2. key は ownsKey で入力の欄を除いた後、Escape の分岐の後に Delete・Backspace を panoClaim?.key(e.code) へ問い、真なら preventDefault 3. viewport.ts は groundPickable: () => controller.groundPickable を渡し、cloudPickable を渡さない"

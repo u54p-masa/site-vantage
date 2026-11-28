@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/shared/cache-api.ts"
     design_ref: "detailed-design.md §35.2"
-    spec_file: site-vantage/test/shared/cache-delete.test.ts
+    spec_file: packages/app/test/shared/cache-delete.test.ts
     implemented: true
     input: "正しい形(siteId が null・0、余分なキー付き)、128 字のインスタンスの ID、null・配列・文字列・インスタンスの ID が無い・空・129 字・| を含む、siteId が -1・1.5・'1'・無い、keepPins が無い・1"
     expected: "正しい形は { instanceId, siteId, keepPins } だけを返し、128 字は通る。それ以外は null"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/shared/cache-api.ts"
     design_ref: "detailed-design.md §35.2"
-    spec_file: site-vantage/test/shared/cache-delete.test.ts
+    spec_file: packages/app/test/shared/cache-delete.test.ts
     implemented: true
     input: "cloudKey・panoKey(ETag に | を含む)・mapKey・apiKey・iconKey で作ったインスタンス inst-1・サイト 7 のキー、読めない文字列(空・区切りが足りない・インスタンスが空・サイトが数でない・負・安全な整数を超える)"
     expected: "5 種類とも { instanceId: 'inst-1', siteId: 7 }。インスタンス全体・同じサイトは真、別のサイト・別のインスタンスは偽。読めない文字列は null で偽。'cloud|a|12' は { a, 12 }"
@@ -37,7 +37,7 @@ cases:
     priority: medium
     target: "src/shared/cache-api.ts"
     design_ref: "detailed-design.md §35.2"
-    spec_file: site-vantage/test/shared/cache-delete.test.ts
+    spec_file: packages/app/test/shared/cache-delete.test.ts
     implemented: true
     input: "インスタンス a のサイト 1(10・うち PIN 4)とサイト 2(5・0)、インスタンス b のサイト 1(100・100)の行に、a 全体・a のサイト 2・無いインスタンス c"
     expected: "{ 15, 4 }・{ 5, 0 }・{ 0, 0 }"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/main/cache/disk-cache.ts"
     design_ref: "detailed-design.md §35.3"
-    spec_file: site-vantage/test/main/cache/cache-delete.test.ts
+    spec_file: packages/app/test/main/cache/cache-delete.test.ts
     implemented: true
     input: "A のサイト 1 に PIN していない 10 と PIN の 20、A のサイト 2 に 30、B のサイト 1 に 40 を書き、a. A のサイト 1 を PIN を残して消す b. A 全体を PIN ごと消す c. 無いインスタンス C を消す"
     expected: "siteUsage は A|1 = [30, 20]・A|2 = [30, 0]・B|1 = [40, 0]。a. { 10, 1 } で onDeleted は [10]、PIN の記録は残る b. { 50, 2 } で残るのは B|1 だけ、使用量 40 c. { 0, 0 }"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/main/cache/disk-cache.ts"
     design_ref: "detailed-design.md §35.3"
-    spec_file: site-vantage/test/main/cache/cache-delete.test.ts
+    spec_file: packages/app/test/main/cache/cache-delete.test.ts
     implemented: true
     input: "a. 索引にあるキーの書き直しを開いたまま、b. 索引に無いキーの書き込みも開いたまま、A のサイト 1 を消してから両方を書き終える c. 読みのファイルの口を止めたまま消し、読みを放す"
     expected: "a. 書き直し中の記録は残り、書き終えると長さ 12 の新しい記録になって読める b. 書き終えた記録は残る。消えたのは別の 1 件(10)だけで一時ファイルは残らない c. 読みは null で、記録は索引に無い"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-service.ts"
     design_ref: "detailed-design.md §35.3"
-    spec_file: site-vantage/test/main/cache/cache-delete.test.ts
+    spec_file: packages/app/test/main/cache/cache-delete.test.ts
     implemented: true
     input: "偽の仕事(両側へ 10 ずつ書いて止まる)で a. A のサイト 1 を PIN し、PIN していない記録をサイト 1 に 5・サイト 2 に 6 置いて、A 全体を PIN を残して消す b. A のサイト 1・2 と B のサイト 1 を PIN し、A のサイト 1 を PIN ごと消す c. 20 件を置いて A 全体の削除を始め、終わる前にもう 1 つ頼む"
     expected: "a. siteUsage は [1, 25, 20]・[2, 6, 0]。戻りは 11 バイト・2 件・PIN 0、PIN と仕事はそのまま、残るのはサイト 1 の 20 b. 戻りは 20 バイト・2 件・PIN 1(removedPinRecords は A1)、A1 の仕事は止まり次の A2 が走る。行は A2・B、siteUsage は A|2 だけ、最後の cache:changed の deleting は null c. 途中の deleting と view().deleting は totalBytes 60、2 つ目は busy、1 つ目は 60 バイト・20 件で終わり deleting は null"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts"
     design_ref: "detailed-design.md §35.2, §35.3"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "a. 形の違う引数 8 種と正しい引数 b. サイト 1 を PIN 済み、サイト 3 に PIN していない記録がある状態でインスタンス全体を PIN を残して消す c. オフラインでサイト 1 を開き、PIN を残して消してから、PIN ごと消す"
     expected: "a. 形の違う引数は invalidArgument でハンドラは呼ばれず、正しい引数はそのまま渡る b. cache:usage はサイト 1・3 から、消した後はサイト 1(全部 PIN)だけ。PIN の行は残り、サイト 3 の記録は消える c. 残すなら PIN と知らせはそのまま。消すと PIN 1 件を除いて記録は 0、セッションは閉じ(datasetOpen は aborted)、closedSiteId 1 を知らせる"
@@ -102,7 +102,7 @@ cases:
     priority: medium
     target: "src/renderer/services/cache.service.ts"
     design_ref: "detailed-design.md §35.4"
-    spec_file: site-vantage/test/renderer/services/cache-delete.test.ts
+    spec_file: packages/app/test/renderer/services/cache-delete.test.ts
     implemented: true
     input: "0・-1・NaN・1・999,999・1,000,000・999,999,999・1,000,000,000・3,456,000,000"
     expected: "null が 3 つ、<1 MB・<1 MB・1 MB・999 MB・1.00 GB・3.46 GB"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/renderer/services/cache.service.ts"
     design_ref: "detailed-design.md §35.4"
-    spec_file: site-vantage/test/renderer/services/cache-delete.test.ts
+    spec_file: packages/app/test/renderer/services/cache-delete.test.ts
     implemented: true
     input: "サイトごとの行(a1 = 3 GB・うち PIN 1 GB、a2 = 0.5 MB、b1 = 7)と PIN(a1・b1)で、a 全体を残す・消す、a2、無い対象。オフラインで開いている a1 に対し、a 全体・a1 を消す、a1 を残す、a2、b 全体、開いていない、PIN が無い"
     expected: "消える大きさは 2,000,500,000・3,000,500,000・500,000・0、PIN は 1 件 1 GB・0。閉じるのは a 全体と a1 を消すときだけ"
@@ -128,7 +128,7 @@ cases:
     priority: medium
     target: "src/renderer/services/cache.service.ts"
     design_ref: "detailed-design.md §35.4"
-    spec_file: site-vantage/test/renderer/services/cache-delete.test.ts
+    spec_file: packages/app/test/renderer/services/cache-delete.test.ts
     implemented: true
     input: "偽の橋と偽の時計で load の後、間隔を過ぎてから知らせを 3 つ続けて送り、間隔を 1 回分、さらに 3 回分進める。deleteScope({ a, 2, keepPins: true })"
     expected: "sizeOf は a 全体 3,000,500,000・b1 7。3 つの知らせで読みは 1 回、間隔の後にもう 1 回で、その後は増えない。deleteScope は同じ引数で呼び、戻りを返して読みを 1 回足す"
@@ -141,7 +141,7 @@ cases:
     priority: medium
     target: "src/renderer/app/cache-delete-dialog.ts"
     design_ref: "detailed-design.md §35.4, §35.5"
-    spec_file: site-vantage/test/renderer/app/cache-delete-sources.test.ts
+    spec_file: packages/app/test/renderer/app/cache-delete-sources.test.ts
     implemented: true
     input: "instance-panel.ts・site-list.ts・cache-delete-dialog.ts・app-shell.ts の原文と ja.json・en.json"
     expected: "行に contextmenu・大きさ・キャッシュを削除の項目(押せる条件付き)、サイトの行は site-row と selected を残しホバーの「⋮」を持つ。ダイアログは全体に置かれ、PIN を残すの既定は真、進行中は閉じない。cache.delete のキーは ja と en で同じで、部品が引くキーが全部ある"

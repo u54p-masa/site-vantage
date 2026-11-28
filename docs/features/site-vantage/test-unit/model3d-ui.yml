@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/model3d-ui.ts の NEXT_TITLE_SORT・TITLE_SORT_LABEL_KEYS"
     design_ref: "detailed-design.md §14.14.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "default から 3 回巡らせる"
     expected: "asc・desc・default の順。キーは model3d.panel.sort.default / asc / desc"
@@ -23,7 +23,7 @@ cases:
     priority: medium
     target: "src/renderer/app/model3d/model3d-ui.ts の rectPath・circlePath"
     design_ref: "detailed-design.md §14.14.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "rectPath(4, 4, 16, 16, 2)・rectPath(1, 2, 3, 4, 0)・circlePath(12, 12, 3)"
     expected: "角丸は M6 4 から始まり 4 つの弧を持つ。角なしは M1 2h3v4h-3Z。円は M9 12 から 2 つの弧で Z"
@@ -36,7 +36,7 @@ cases:
     priority: medium
     target: "src/renderer/app/model3d/model3d-ui.ts の M3D_ICONS"
     design_ref: "detailed-design.md §14.14.3"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "M3D_ICONS"
     expected: "名前の集合が §14.14.3 の表と同じ(undock・dock・dragMove・closeBar・shortcutPrev・shortcutNext・collision・collisionAuto・play を含む)で、各形の d が M で始まる。コマンドバーの表示のアイコンは MM の model3d-view.ts と同じ d を持つ"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/model3d-ui.ts の visiblePivots"
     design_ref: "detailed-design.md §14.14.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "'vertical'・'horizontal'"
     expected: "['origin','top','bottom']・['origin','pos-x','neg-x','pos-y','neg-y']"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/model3d-ui.ts の baselineDisplacement"
     design_ref: "detailed-design.md §14.14.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "基準: 原点・Z 軸まわり 90°・スケール 1。今: (0, 1, 0)・Z 軸まわり 120°・スケール 2"
     expected: "move '1.000, 0.000, 0.000'、rotate '0.0, 0.0, 30.0'、scale '2.0, 2.0, 2.0'"
@@ -75,7 +75,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/model3d-ui.ts の baselineDisplacement"
     design_ref: "detailed-design.md §14.14.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "UT-1574 と同じ基準と今で coordinate = 'site'"
     expected: "move '0.000, 1.000, 0.000'、rotate '0.0, 0.0, 30.0'"
@@ -88,7 +88,7 @@ cases:
     priority: medium
     target: "src/renderer/app/model3d/model3d-ui.ts の baselineDisplacement"
     design_ref: "detailed-design.md §14.14.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "今 = 基準 + 移動 0.0005 m。スケールだけ 0.01 違う組"
     expected: "前者は null、後者は null でない"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/model3d-ui.ts の modeShortcuts・effectiveSpace"
     design_ref: "detailed-design.md §14.14.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "movable = false / true。mode = move・rotate・scale・relocate・deform と space = 'site'"
     expected: "5 つ(末尾 collision)/ 6 つ(deform → collision)。move・rotate は site、ほかは object"
@@ -114,7 +114,7 @@ cases:
     priority: medium
     target: "src/renderer/app/model3d/model3d-ui.ts の modeShortcuts と src/renderer/i18n/{ja,en}.json の model3d.ops.mode"
     design_ref: "detailed-design.md §14.14.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "modeShortcuts(true) の 6 つ × ja・en"
     expected: "どれも文字列の値を持つ(2026-11-08 に collision が欠けていて画面に辞書のキーがそのまま出ていた)"
@@ -127,7 +127,7 @@ cases:
     priority: medium
     target: "src/renderer/app/model3d/model3d-ui.ts の MOVE_PRESETS・ROTATE_PRESETS・SCALE_FACTOR_PRESETS・DEFAULT_SCALE_FACTOR・BASE_NOTICE_MS"
     design_ref: "detailed-design.md §14.14.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "定数"
     expected: "1mm / 1cm / 10cm(1・10・100)、10・1・0.1、2・10・1000、1.1、3000"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/model3d-ui.ts の nextRelocation・DEFAULT_RELOCATION"
     design_ref: "detailed-design.md §14.14.7"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-ui.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-ui.test.ts
     implemented: true
     input: "既定(垂直・原点)から基準点 bottom、制限 horizontal、もう一度 horizontal、水平にする・選択面に合わせるの切り替え"
     expected: "既定は垂直・原点。制限を替えると pivot が origin に戻り、同じ制限では同じ物を返す。切り替えは真偽を反転する"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/model3d-panel.ts"
     design_ref: "detailed-design.md §14.14.5、functional-design.md §13.27.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "model3d-panel.ts の原文"
     expected: "panel-head・save-bar・command-bar・list-error-bar・list-warn-bar・loading-band がこの順に在り、コマンドバーのアイコンが selectAll → clearSelection → sort → show → hide → unlock → lock → duplicate → remove の順。model3d-check-all が無い"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/model3d-row.ts"
     design_ref: "detailed-design.md §14.14.6"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "model3d-row.ts の原文"
     expected: "model-row-top・poi-icon・model-title-line・model-content・model-status・row-loading-overlay・row-error-overlay が在り、ボタンが reference → lock → visible → edit の順。.poi-icon が 28px の丸"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/model3d-ops-panel.ts"
     design_ref: "detailed-design.md §14.14.7"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "model3d-ops-panel.ts の原文"
     expected: "head-row(26px・--surface・13px の太くない題・sv-model3d-head-actions)→ mode-shortcuts → viewport → grid → nav → expand → divider → mode-moved-row → multi-count-row → coord-row → op-block → axis-grid → scale-block → reloc-block → joint-block → sv-model-collision-panel → action-row → port-btn → look-edges → base-notices → disp-block → save-row の順で在り、ショートカットは @if (showOps()) の中、§14.14.7 のテスト ID(mode-prev・next・expand・moved・collision-auto を含む)を持ち、CSS(grid の transition・viewport 44px・nav 20px・mode-moved-row の色・head-row + action-row・port-btn 8px)が MM と同じで、fieldset が無い"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/library-panel.ts"
     design_ref: "detailed-design.md §14.14.8"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "library-panel.ts の原文"
     expected: "panel-head・library-search-clear・view-switch・switch-btn・item-grid・item-tile・item-list・item-row・item-meta・hint・actions が在り、カテゴリの改名と削除が pencil と trash のアイコン"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/renderer/i18n/ja.json・en.json"
     design_ref: "detailed-design.md §14.14.4"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "SiteVantage と mmview2 の ja.json・en.json"
     expected: "鍵の集合が同じで空の値が無い。対の値が一致する({{x}} は {x} に直して比べる)。§14.14.4 で消したキーが無い"
@@ -218,7 +218,7 @@ cases:
     priority: medium
     target: "src/renderer/app/model3d/model3d-icon.ts"
     design_ref: "detailed-design.md §14.14.3"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "model3d-icon.ts の原文"
     expected: "viewBox=\"0 0 24 24\"・aria-hidden を持ち、線幅は M3D_ICON_STROKE が無ければ 1.8、ホストが pointer-events: none"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/place-dialog.ts"
     design_ref: "detailed-design.md §14.14.10、functional-design.md §13.27.2"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "place-dialog.ts の原文"
     expected: "dialog-header(題・spacer・place-cancel・place-submit)→ dialog-columns → form-column → section が 4 つ(sectionBasic・sectionLoad・sectionTransform・sectionIcon)→ preview-column の順。メモが textarea、place-icon-recapture が在り、btn-row が無い"
@@ -244,7 +244,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/item-dialog.ts"
     design_ref: "detailed-design.md §14.14.10"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "item-dialog.ts の原文"
     expected: "dialog-header(item-cancel・item-submit)→ form-column の 2 節(sectionBasic・sectionTransform)→ preview-column。item-replace・item-thumbnail-capture・item-thumbnail-file・thumbnail-preview(96px)が在り、btn-row が無い"
@@ -257,7 +257,7 @@ cases:
     priority: medium
     target: "src/renderer/app/model3d/load-error-dialog.ts・model-preview.ts"
     design_ref: "detailed-design.md §14.14.10"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "load-error-dialog.ts・model-preview.ts の原文"
     expected: "エラーは model-name・error-guide・pre.error-detail(#d1242f)・塗りの閉じる。プレビューは preview-toolbar(チェック 2 つと type=color)・preview-root・preview-overlay・preview-placeholder を持ち、座標軸の既定が true で、札 model3d.preview.label が無い"
@@ -270,7 +270,7 @@ cases:
     priority: high
     target: "src/renderer/i18n/ja.json・en.json・app/model3d/model3d-panel.ts・model3d-row.ts"
     design_ref: "detailed-design.md §14.14.10"
-    spec_file: site-vantage/test/renderer/app/model3d/model3d-clone-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "SiteVantage と mmview2 の ja.json・en.json、区画と行の原文"
     expected: "§14.14.10 の表の対の値が一致し、消したキーが無い。model3d.library.guide が cad.placeHint と同じ。一覧の (scroll) が listScrolled を増やし、行がそれで拡大を閉じる"
@@ -283,7 +283,7 @@ cases:
     priority: high
     target: "src/renderer/services/placement-catalog.service.ts の place"
     design_ref: "functional-design.md §13.27.3"
-    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/placement-catalog.service.test.ts
     implemented: true
     input: "アイコンの bytes 付き / null で place。読み直しは同じ版 v2 の記録を返す"
     expected: "record.hasIcon が付き = true・なし = false で、読み直しの後も変わらない"
@@ -296,7 +296,7 @@ cases:
     priority: medium
     target: "src/renderer/app/model3d/mode-shortcut-layout.ts の modeShortcutsPerRow・modeShortcutRowFor・modeShortcutVisible・modeShortcutWheel"
     design_ref: "detailed-design.md §14.14.7"
-    spec_file: site-vantage/test/renderer/app/model3d/mode-shortcut-layout.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/mode-shortcut-layout.test.ts
     implemented: true
     input: "a. 定数と、箱の幅 244(nav あり・宿 280)・268(nav なし・宿 280)・524(nav あり・宿 560)・524(宿 null)・10 b. 位置 5 / 1 行 4 / 前の行 0 / 2 行、位置 null / 前の行 3、位置 −1 / 前の行 null。見えるボタン (5, 4, 1, 偽)・(5, 4, 0, 偽)・(5, 4, 0, 真) c. 下へ送れる・間隔未満・端の行・上へ送れない・すべて表示・deltaY 0"
     expected: "a. [48, 4, 24, 4, 250]。4・4・8・4・4 b. 1・1・0。真・偽・真 c. move(行 1)・block・ignore・ignore・ignore・ignore"

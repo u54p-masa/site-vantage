@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/place-dialog.ts の #trialLoad と #submitPlace"
     design_ref: "detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/app/model3d/place-dialog.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/place-dialog.test.ts
     implemented: true
     input: "a. 自動プレビュー OFF でローカルの STEP を選び「読込」を押し、判定 passed の後に置く b. 自動プレビュー ON でローカルの STEP を選び、プレビューが loaded の後に置く"
     expected: "a は ModelLoader.load が 1 回で、試し読みのモデル・occtResult・convert をダイアログが持ち、place の引数の object がそのモデル、converted が {occtResult, convert}(object が無い形で place を呼ばない)。b は load が 1 回で、place の object が ModelPreview.takeContent() の中身、converted がプレビューの occtResult・convert"
@@ -24,7 +24,7 @@ cases:
     priority: normal
     target: "src/renderer/app/model3d/place-dialog.ts の試し読みのモデルの持ち方"
     design_ref: "detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/app/model3d/place-dialog.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/place-dialog.test.ts
     implemented: true
     input: "自動プレビュー OFF で「読込」した後に a. 判定が passed でない b. 置かずに閉じる c. 別のファイルに替えて読み直す d. プレビューの中身がある状態で置く e. 判定 passed で置く"
     expected: "a・b・c は試し読みのモデルに discardModelObject が 1 回(c は前のモデル)。d は試し読みのモデルに discardModelObject が 1 回で、place の object がプレビューの中身。e は discardModelObject が 0 回で、place の object が試し読みのモデル"
@@ -37,7 +37,7 @@ cases:
     priority: normal
     target: "src/renderer/app/model3d/place-dialog.ts の属性編集(type edit)のプレビューの読み込み"
     design_ref: "detailed-design.md §67.8.2"
-    spec_file: site-vantage/test/renderer/app/model3d/place-dialog.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/place-dialog.test.ts
     implemented: true
     input: "偽の置き場で STEP の行の属性編集を開く。a. 配置の置き場に元のファイルと版の合う <名前>.json b. 配置の置き場で読めず、元のアイテムに元のファイルと版の合う json c. json が無い d. json の記録の版が元のファイルの版と違う"
     expected: "a・b は元のファイルを読めた置き場の json を usableOcctResult で照合し、その値を PreviewSource.converted に載せる。c・d は converted を載せない。どれも変換結果を書かない"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/renderer/app/model3d/model-preview.ts の load"
     design_ref: "detailed-design.md §67.8.2、detailed-design.md §67.1.3"
-    spec_file: site-vantage/test/renderer/app/model3d/model-preview.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/model-preview.test.ts
     implemented: true
     input: "偽の ModelLoader と札の口で a. converted(OcctReadResult)付きの PreviewSource(元のファイルの拡張子 .step)を load b. converted の無い PreviewSource を load"
     expected: "a は ModelLoader.load が 0 回・badgeStart が 0 回で、buildOcctGroup で組んだモデルで状態が loaded、convert・occtResult は null のまま。b は ModelLoader.load が 1 回で、受けた convert・occtResult を signal に持つ"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/renderer/app/viewport.ts の styles の .cards の原文"
     design_ref: "detailed-design.md §67.8.1"
-    spec_file: site-vantage/test/renderer/app/model3d/cad-convert-badge.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/cad-convert-badge.test.ts
     implemented: true
     input: "join(process.cwd(), '<パス>') で viewport.ts と cad-convert-badge.ts の原文を読む"
     expected: ".cards の規則に z-index: calc(var(--z-modal) + 3) と pointer-events: none がある。cad-convert-badge.ts の中で押下を受ける要素が cad-convert-badge-cancel だけ"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-convert-run.ts の CadConvertRunner の終了の口"
     design_ref: "detailed-design.md §67.4.1"
-    spec_file: site-vantage/test/main/cad/cad-convert-run.test.ts
+    spec_file: packages/app/test/main/cad/cad-convert-run.test.ts
     implemented: true
     input: "終わらない偽の子で変換 1 本を実行中にし、待ち行列に 2 本を積んで終了の口を呼び、その後に convert を 1 本送る"
     expected: "実行中の子に killCadChild が 1 回届き、終了の口はその完了で返る。待ち行列の 2 本は cancelled で返り子を起こさない。終了の後の 1 本も cancelled で返り、spawn の回数が増えない"
@@ -89,7 +89,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-install-job.ts の CadInstallJobs の終了の口"
     design_ref: "detailed-design.md §67.4.1、detailed-design.md §67.4.2"
-    spec_file: site-vantage/test/main/cad/cad-install-job.test.ts
+    spec_file: packages/app/test/main/cad/cad-install-job.test.ts
     implemented: true
     input: "導入のジョブを verify の段で終わらない偽の子に止めておき、終了の口を呼ぶ"
     expected: "verify の子に killCadChild が 1 回届き、終了の口は run.done を待たずに返る。返った時点で job.json と版のフォルダが残る。止めた後に record の段へ進まず(install.json を書かない)、新しい導入の要求でも子を起こさない"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-service.ts の shutdown、src/main/main.ts の before-quit"
     design_ref: "detailed-design.md §67.4.1、detailed-design.md §67.1.1"
-    spec_file: site-vantage/test/main/cad/cad-service.test.ts
+    spec_file: packages/app/test/main/cad/cad-service.test.ts
     implemented: true
     input: "a. 終わらない偽の子で verify(導入のジョブ)を動かして shutdown b. 終わらない偽の子で convert を動かして shutdown c. join(process.cwd(), '<パス>') で main.ts の原文を読む"
     expected: "a・b は shutdown が CadInstallJobs と CadConvertRunner の両方の終了の口を呼び、動いている子に killCadChild が 1 回届いて返る(a は job.json が残る)。c は before-quit の Promise.all の要素に cad.shutdown() がある"
@@ -113,9 +113,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/cad/src/sv_cad/convert.py の RWGltf_CafWriter の名前の付け方"
+    target: "packages/app/cad/src/sv_cad/convert.py の RWGltf_CafWriter の名前の付け方"
     design_ref: "detailed-design.md §67.7"
-    spec_file: site-vantage/cad/tests/test_convert.py
+    spec_file: packages/app/cad/tests/test_convert.py
     implemented: true
     input: "a. 製品名 BOX_RED の箱 1 つを XCAF の文書から STEP に書いて変換する b. 製品名 ASSY のアセンブリの下に BOX_RED の箱と CYL_BLUE の円柱を置いた STEP を変換する"
     expected: "a は GLB のノードとメッシュの名前が BOX_RED。b はノードの名前に ASSY・BOX_RED・CYL_BLUE があり、メッシュの名前が BOX_RED・CYL_BLUE。どちらも =>[ で始まる名前のノード・メッシュが無い"
@@ -128,7 +128,7 @@ cases:
     priority: normal
     target: "src/renderer/services/cad-status.service.ts の convertCount と試験の口 cadConvert() の count"
     design_ref: "detailed-design.md §67.9、detailed-design.md §67.8.1"
-    spec_file: site-vantage/test/renderer/services/cad-status.service.test.ts
+    spec_file: packages/app/test/renderer/services/cad-status.service.test.ts
     implemented: true
     input: "a. 作った直後 b. badgeStart を engine native で 1 回・wasm で 1 回 c. b の後に badgeEngine('wasm')・badgeDone・badgeClear d. 変換結果の再利用で読む(切り替えを通らない)"
     expected: "a は convertCount が 0。b の後は 2。c・d では増えない。cadConvert() の count が convertCount と同じ値"
@@ -141,7 +141,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-convert-run.ts・cad-install-job.ts の閉じた印"
     design_ref: "detailed-design.md §67.4.1"
-    spec_file: site-vantage/test/main/cad/cad-convert-run.test.ts
+    spec_file: packages/app/test/main/cad/cad-convert-run.test.ts
     implemented: true
     input: "UT-7182・UT-7183 に、killCadChild の完了を待っている間に届いた convert と、終了の後の導入・更新・取り除きの要求を足す"
     expected: "どれも子を起こさずに返り(convert は cancelled)、閉じた印の真偽両側を通る"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-service.ts の shutdown、cad-convert-run.ts・cad-install-job.ts の終了の口"
     design_ref: "detailed-design.md §67.4.1"
-    spec_file: site-vantage/test/main/cad/cad-service.test.ts
+    spec_file: packages/app/test/main/cad/cad-service.test.ts
     implemented: true
     input: "a. ジョブも変換も無い状態で shutdown b. 子の無い段(取り除きの削除中・record の後の cleanup)で shutdown c. shutdown を 2 回呼ぶ"
     expected: "killCadChild を呼ばずに返る(c の 2 回目も同じ)。cad-service.ts・cad-convert-run.ts・cad-install-job.ts の分岐 90% 以上を保つ"
@@ -167,7 +167,7 @@ cases:
     priority: normal
     target: "src/renderer/app/model3d/place-dialog.ts の試し読みのモデルの持ち方"
     design_ref: "detailed-design.md §67.6"
-    spec_file: site-vantage/test/renderer/app/model3d/place-dialog.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/place-dialog.test.ts
     implemented: true
     input: "UT-7178 に、判定が passed でなくて捨てた後に閉じる、置いた後に閉じる、読み直しの試し読みが取り消し・失敗で終わる、試し読みの前に閉じる場合を足す"
     expected: "どの経路でも 1 つのモデルに discardModelObject と place の受け渡しが合わせて 1 回以下で、足した分岐の真偽両側を通る"
@@ -180,7 +180,7 @@ cases:
     priority: normal
     target: "src/renderer/app/model3d/place-dialog.ts の属性編集の <名前>.json の読み"
     design_ref: "detailed-design.md §67.8.2"
-    spec_file: site-vantage/test/renderer/app/model3d/place-dialog.test.ts
+    spec_file: packages/app/test/renderer/app/model3d/place-dialog.test.ts
     implemented: true
     input: "UT-7179 に、json が読めない(JSON でない)・形が違う・元のファイルが STEP・IGES・BREP でない(GLB)・どの置き場でも元のファイルを読めない場合を足す"
     expected: "どれも converted を載せずに従来どおり ModelLoader.load で読む(読めないときは従来の失敗)。足した分岐の真偽両側を通る"
@@ -193,7 +193,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-service.ts の shutdown と各終了の口の killCadChild の失敗"
     design_ref: "detailed-design.md §67.4.1"
-    spec_file: site-vantage/test/main/cad/cad-service.test.ts
+    spec_file: packages/app/test/main/cad/cad-service.test.ts
     implemented: true
     input: "killCadChild(killPid)が reject・throw する偽物で、a. 変換の子 b. 導入のジョブの子 c. 両方を止める"
     expected: "shutdown は失敗を捨てて resolve で返り、片方が失敗しても他方の終了の口は呼ばれる"

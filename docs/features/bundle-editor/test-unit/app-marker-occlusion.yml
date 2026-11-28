@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "renderer/view/marker-layer.ts の show"
     design_ref: "detailed-design.md §4.68"
-    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/marker-occlusion.test.ts
     implemented: true
     input: "a. depthTest 真。b. depthTest 偽。c. 偽の後に同じ層で真。各部品(塗り・縁・強調の円盤・強調の輪)を読む。"
     expected: |-
@@ -25,7 +25,7 @@ cases:
     priority: high
     target: "renderer/view/marker-layer.ts・cloud-material.ts・cloud-view.ts・crop-layer.ts・edit-layer.ts"
     design_ref: "detailed-design.md §4.68"
-    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/marker-occlusion.test.ts
     implemented: true
     input: "cloud-material.ts・cloud-view.ts・crop-layer.ts・edit-layer.ts の原文と、depthTest 偽の部品の値を読む。"
     expected: |-
@@ -40,7 +40,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-depth.ts の CloudDepthPass.render と MarkerLayer"
     design_ref: "detailed-design.md §4.68, §5.38"
-    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/marker-occlusion.test.ts
     implemented: true
     input: "実物の MarkerLayer(depthTest 偽)と点群・編集の層を持つシーンを、render を記録する偽の renderer で CloudDepthPass に描かせる。a. エッジの強調 OFF。b. ON。"
     expected: |-
@@ -54,7 +54,7 @@ cases:
     priority: high
     target: "renderer/view/constants.ts の CLOUD_MARKER_LIFT_M・marker-layer.ts の show・#placeHover"
     design_ref: "detailed-design.md §2.28, §4.68"
-    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/marker-occlusion.test.ts
     implemented: true
     input: "footprint の高さ 2 の地点を、liftM を省いて出す・CLOUD_MARKER_LIFT_M で出す。どちらも setHover してから高さを読む。"
     expected: |-
@@ -70,7 +70,7 @@ cases:
     priority: high
     target: "renderer/view/marker-layer.ts の pick・view-controller.ts の当たり"
     design_ref: "detailed-design.md §4.68"
-    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/marker-occlusion.test.ts
     implemented: true
     input: "地点を斜め上の透視カメラから狙う。a. 奥の縁の内側(x −0.24・高さ 6 cm)。b. 手前の縁の内側(x 0.24・高さ 1 cm)。c. カメラと地点のあいだに点を置き、遮蔽有り・無し。e. オルソの真上から。d は view-controller.ts の原文。"
     expected: |-
@@ -87,7 +87,7 @@ cases:
     priority: high
     target: "renderer/view/view-controller.ts の #showCloudMarkers・refreshMarkerOcclusion・#refreshLabels・#showPanoMarkers"
     design_ref: "detailed-design.md §4.68, §5.51"
-    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/marker-occlusion.test.ts
     implemented: true
     input: |-
       a. 点群表示へ入り、遮蔽無し → refreshMarkerOcclusion → 遮蔽有り → refreshMarkerOcclusion。
@@ -111,7 +111,7 @@ cases:
     priority: normal
     target: "renderer/services/cloud-settings.service.ts・renderer/app/viewport.ts・renderer/i18n/ja.json"
     design_ref: "detailed-design.md §1.29, §2.28, §5.51"
-    spec_file: bundle-editor/packages/app/test/renderer/view/marker-occlusion.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/marker-occlusion.test.ts
     implemented: true
     input: "a. CloudSettings の既定・設定・範囲外の値・作り直し。b. viewport.ts の原文。c. 辞書。d. schema.ts・edit-store.service.ts・project-store.service.ts の原文。"
     expected: |-

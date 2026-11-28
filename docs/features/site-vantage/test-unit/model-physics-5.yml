@@ -11,7 +11,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の supportColumns"
     design_ref: "詳細設計 §65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "手で組んだ高さマップ(左下の角 (−0.25, −0.25)、高さは位置からの相対)で a. 間隔 0.05・10 × 10・高さ全部 0、v 0.05 b. a を v 0.02 c. 間隔 0.01・50 × 50・高さ全部 0、v 0.05 d. 間隔 0.01・41 × 41・高さ全部 0、v 0.02 e. 間隔 0.01・x 6 × y 2、v 0.02・stepHeight 0.10 で、x の格子 0〜1 の高さ 0、2〜3 の高さ 0.15・0.12・0.13・0.20、4〜5 の高さ 0.05・0.15・0.15・0.15"
     expected: "a・b. 柱の一辺 0.05・100 柱(格子と 1 対 1)・下面 100 c. 一辺 0.05・100 柱で、どの柱も 25 格子・下面 100 d. 一辺 0.02・21 × 21 柱で、右端の列と上端の行の柱の幅が 0.01(1 格子) e. 3 柱で、off と下面が順に 0・真、0.12・偽、0.05・真、下面の柱の数 2"
@@ -24,7 +24,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の requiredColumns、physics-constants.ts の PHYSICS_SUPPORT_MIN_COLUMNS"
     design_ref: "詳細設計 §65.2.2、§65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "(下面の柱の数, 割合) を a. (100, 0.30)(積が 30.000000000000004) b. (100, 0.07)(積が 7.000000000000001) c. (2500, 0.01) d. (625, 0.01) e. (25, 0.01) f. (10, 0.30) g. (2, 0.5) h. (1, 0.01) i. (3, 1) j. 定数 PHYSICS_SUPPORT_MIN_COLUMNS"
     expected: "a. 30 b. 7 c. 25 d. 7 e. 3 f. 3 g. 2 h. 1 i. 3 j. 3"
@@ -37,7 +37,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の supportKeys(点群)"
     design_ref: "詳細設計 §65.3.2、§65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "共通の柱(off 0)・H 0.10 で、points の索引に a. (−0.20, 0.02, 0.05) b. (0.25, 0.25, 0.05) c. (−0.25, −0.25, 0.05) d. (0.26, 0, 0.03) e. (0, 0, 0.10) と (0, 0.12, 0.0999) f. a〜e を 1 つの索引にしたときの forEachPointInBox の呼び出し g. UT-7700 e の柱・H 0.30 で (−0.225, −0.24, 0.1)。bitmap(h 0.025)の索引に h. 中心 (0.275, 0, 0.025) のボクセルを、M を xy (0, 0)・(−0.001, 0) に置いて(右端から h ちょうど外・h + 0.001 外) i. 中心 (0.025, 0.025, 0.025) のボクセルで、H を球の頂ちょうど・頂 + 1e-6 にする"
     expected: "a. 柱 (1, 5)・鍵 0.05 b. 柱 (9, 9) c. 柱 (0, 0) d. 鍵なし(寄せた量 0.01 > h 0) e. z 0.10 は鍵なし、0.0999 は柱 (5, 7)・鍵 0.0999 f. 1 回 g. 柱 1(off 0.12)・鍵 −0.02 h. h ちょうどは柱 (9, 5) の鍵、h + 0.001 は鍵なし i. ちょうどは鍵なし、+1e-6 は鍵 = 球の頂(0.025 + 0.025√3)"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の supportKeys(積み重ね)"
     design_ref: "詳細設計 §65.9、§65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "共通の柱・H 0.5・stack 真・点の無い索引で、真下のレイを数え、外接箱の xy の中なら上面を返す偽の相手 a. B(xy [0.10, 0.60]・z [0, 0.3]) b. C(xy [0.30, 0.80]・z [0, 0.3]。足元と重ならない) c. D(xy [−0.5, 0.5]・z [0.6, 1]) d. E(xy [−0.5, 0.5]・z [−3, −2]。範囲と交わらない) e. B の x の下限を 0.1250005(柱 7 の中心 0.125 が 0.5 μm 外) f. a〜d を合わせ、どの相手のどの柱にも打つ参照の実装(試験の中に置く)と比べる"
     expected: "a. 柱 i 7〜9 の 30 柱にだけ打ち、どれも鍵 0.3 b・c・d. その相手には打たず鍵なし e. 柱 i 7 にも打つ f. 鍵の集まり(柱と値)が参照と等しく、打った数が参照より少ない"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の sweepSupport"
     design_ref: "詳細設計 §65.10、§65.11"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "柱と鍵を手で組んで a. v 1/16・要る数 3 で鍵 0.5(柱 0)・0.46875(柱 1)・0.46875(柱 2) と、3 つ目を 1e-9 下げた組 b. v 0.05・要る数 3 で鍵 0.5・0.49・0.48(どれも柱 0)・0.2(柱 1) c. 要る数 3 で鍵 0.9(下面でない柱 3)・0.3(柱 0・1・2)、下面の柱 3 d. 要る数 30・下面 100 で、20 段(0.1〜2.0 を 0.1 おき)の鍵をそれぞれ別の 2 柱に、鍵 0 を 100 柱に e. 要る数 3 で鍵 0.4(柱 0・1)だけ f. 規則 any で c の鍵と、鍵が 0.1(下面の柱 0)と 0.3(下面でない柱 5) g. 規則 any で鍵なし"
     expected: "a. k 0.5・窓の柱 3、1e-9 下げた組は null b. null(柱 0 の重なった鍵は 1 と数える) c. k 0.3・窓の柱 3・割合 1 d. k 0・割合 1(20 段を越えて下りる) e. null f. k 0.9 と k 0.3(下面かどうかを見ない) g. null"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/renderer/physics/drop.ts の drop(支持面の走査)"
     design_ref: "詳細設計 §65.2.2、§65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "法線 null・点 (0, 0, 1)(H 1.1)で a. bottomSpacing 0.01 にし、床と柱 i 0〜2 の下(x [−0.25, −0.10))の z 0.4 の点の帯 b. a の帯を柱 i 0〜1 の下だけに c. supportRatio 0.01 にし、床と、柱 (2, 5)・(5, 5)・(8, 5) の中心のうち 1 つ・2 つ・3 つに z 0.1 の点 d. x・y [−0.025, 0.025] の箱(1 柱)を、床と (0, 0, 0.1) の 1 点へ"
     expected: "a. support・z 0.42・割合 0.3 b. support・z 0.02・割合 1 c. 1 つ・2 つは support・z 0.02・当たり無し(足元の点を数えない)、3 つは support・z 0.12 d. support・z 0.12"
@@ -89,7 +89,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/contact.ts の judgeContact の skip(CloudSkip)"
     design_ref: "詳細設計 §65.9"
-    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    spec_file: packages/app/test/renderer/physics/contact.test.ts
     implemented: true
     input: "z 0.02 の M に skip(xy [−0.25, 0.25]²・z (0.01, 0.12])を渡し、点の無い索引に 1 点ずつ(xy の中の点は側面から 0.01 の x 0.24。§65.9 は内外を見ないので、足元の中央の点は skip が無くても当たらない) a. (0.24, 0, 0.05) を collect 真・偽・'hit'・{below: 1} で b. (0, 0, 0.01) c. (0.24, 0, 0.12) d. (0.24, 0, 0.1201) e. (0.26, 0, 0.05) f. bitmap(h 0.025)で中心 (0.025, 0.025, 0.075) のボクセル 1 つに、skip の z の上を球の頂(0.075 + 0.025√3)ちょうどにして g. 同じ skip で M を (5, 0, 0.02)(縁) h. 同じ skip で xy が重なる相手 B(交差を返す) i. skip を渡さずに a"
     expected: "a. どの段も当たり無し・nearest null b. 当たり(下の境は除かない) c. 当たり無し d. 当たり e. 当たり(xy の外) f. 当たり無し g. edge h. 種類 model i. 当たり"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/renderer/physics/drop.ts の drop の確かめ(groundSkip)"
     design_ref: "詳細設計 §65.9、§65.10、§65.20"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "法線 null・点 (0, 0, 1)(H 1.1)で a. 床と、別々の 20 柱の中心の z 0.03 の点 b. a に (0.24, 0, 0.13) を足す c. a に側面の 0.01 外の壁(x 0.26・y [−0.2, 0.2]・z 0〜0.3 を 0.05 おき)を足す d. 点の無い索引に (0, 0, −0.99) の 1 点だけ(boxBottom。置いた底 −1 から 0.01 上)"
     expected: "a. support・z 0.02・当たり無し b. z 0.02・当たりが種類 cloud で接触点に (0.24, 0, 0.13) を含む c. z 0.02・当たりで、接触点は z 0.15 以上の壁の点を含み z 0.05・0.10 の点を含まない d. fallback・z が −0.97 − 1e-9 以上 −0.97 + v/256 以下(足元の点を数えて持ち上げる)・当たり無し"
@@ -115,7 +115,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の startContactRule(StartContactRule.hits)"
     design_ref: "詳細設計 §65.9、§65.11、§65.21"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "接地と horizontal を渡さずに作った規則の hits へ a. 床と (0.26, 0, 0.3) の 1 点の索引で、from (0, 0, 0.02)(d0 ≈ 0.01)の規則に、from を x へ +0.005・−0.005、y へ +0.1 ずらした姿勢と from そのもの b. 床だけの索引で from (0, 0, 0.02) の規則に (0, 0, 0.01) と (0, 0, 0.03) c. a を高さマップを持たない入力で作る"
     expected: "a. 当たり・当たりでない・当たりでない・当たりでない b. 当たり・当たりでない c. a と同じ答え"
@@ -128,7 +128,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/sweep.ts の sweepMove(startRule)"
     design_ref: "詳細設計 §65.11、§65.21"
-    spec_file: site-vantage/test/renderer/physics/sweep.test.ts
+    spec_file: packages/app/test/renderer/physics/sweep.test.ts
     implemented: true
     input: "床と (0.26, 0, 0.3) の 1 点の索引、R0 = startContactRule(入力, (0, 0, 0.02) の姿勢)(接地なし・horizontal 偽)。「なし」は startRule を渡さない呼び出し(引数なしの従来の振る舞いは a〜c のなしの側と UT-7056 で見る)。X の軸で a. from (−0.04, 0, 0.02) → to (−0.005, 0) を R0 あり・なし b. from (−0.005, 0, 0.02)(当たり・d 0.015)→ to (−0.002, 0) を R0 あり・なし。自由移動で c. b と同じ from・to を R0 あり・なし d. from (0, 0, 0.02) → to (−0.5, 0, 0.02) を、R0 の hits を包んで呼び出しを数える規則で"
     expected: "a. ありは free・(−0.005, 0, 0.02)、なしは x ≈ −0.01 で止まる b. ありは free・(−0.002, 0, 0.02)、なしは stopped・from のまま c. ありは free・to、なしは stopped・from d. free・to で、hits の呼び出し 0 回"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-physics.service.ts の dragBegin・dragMove・dragEnd(規則 B の持ち方)"
     design_ref: "詳細設計 §65.12.1、§65.12.2、§65.15.2"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "床と (0.26, 0, 0.3) の 1 点の索引で ready、M は (0, 0, 0.02)。startContactRule の呼び出しを数える。a. dragBegin(X) → dragMove (0, 0) → (−0.005, 0)、続けて (−0.005, 0) → (−0.002, 0) b. dragBegin(rotate) → dragMove 2 回 c. M の形がまだ無い間に dragBegin(X)、形ができてから dragMove 2 回 d. a の途中で新しい索引へ入れ替えて dragMove e. a の途中で setSetting({ clearance: 0.03 }) して dragMove f. dragBegin(scale) → 尺度の dragMove g. a の後に dragEnd、続けて dragBegin(X)"
     expected: "a. 呼び出し 1 回(dragBegin)、2 回目の dragMove も (−0.002, 0, 0.02) へ通る b. 1 回 c. dragBegin で 0 回、最初の dragMove で 1 回、2 回目は増えない d・e. 次の dragMove で 1 回増える f. 0 回 g. dragBegin で 1 回増える(前の規則を使わない)"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model-physics.service.ts の dragMove(規則 B の作り直しの判定)"
     design_ref: "詳細設計 §65.12.2"
-    spec_file: site-vantage/test/renderer/services/model-physics.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
     input: "UT-7710 の場面で dragBegin(X) の後に a. 何も替えずに dragMove b. setSetting で clearance を同じ値 0.02 にして dragMove c. setSetting({ targets: { cloud: true, models: false } }) して dragMove d. 作り直した直後にもう 1 回 dragMove"
     expected: "a. 作り直さない b. 作り直さない(値が同じ) c. 作り直す d. 作り直さない"
@@ -167,7 +167,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の supportKeys(柱の無い足元)"
     design_ref: "詳細設計 §65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "高さが全部 NaN の手組みの高さマップ(間隔 0.05・10 × 10)から supportColumns で作った柱(柱 0)・H 0.5・stack 真で、points の索引に (0, 0, 0.05)、相手に UT-7703 a の B を渡す"
     expected: "keys・owner とも長さ 0、forEachPointInBox の呼び出し 0 回、B の真下のレイ 0 本"
@@ -181,7 +181,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の supportKeys(点群。cx・cy の寄せと lineOf の最後の線)"
     design_ref: "詳細設計 §65.3.2、§65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "共通の柱・H 0.10 で、bitmap(h 0.025)の索引に中心 a. (−0.275, 0.025) b. (0.275, 0.025) c. (0.025, −0.275) d. (0.025, 0.275) e. (−0.275, −0.275) f. (0.275, 0.275) のボクセル(z の中心はどれも 0.025)を 1 つずつ。points の索引に g. I の x が右端の線 fround(minX + width)・y が柱 5 の中の点 h. x・y とも右端・上端の線ちょうどの点(z 0.05)"
     expected: "柱は a. (0, 5) b. (9, 5) c. (5, 0) d. (5, 9) e. (0, 0) f. (9, 9) g. (9, 5) h. (9, 9) で、どれも鍵は 1 つ(a〜f は球の頂、g・h は 0.05)"
@@ -194,7 +194,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の supportKeys(積み重ねの柱ごとの最も高い当たり)"
     design_ref: "詳細設計 §65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "共通の柱・H 0.5・stack 真・点の無い索引で a. 部品 x [−0.3, −0.1] と [0.1, 0.3](どちらも y [−0.3, 0.3]・z [0, 0.3])の 1 つの相手 b. 外接箱が足元を覆い底が柱の底より下で、真下のレイがいつも始点の z を返す相手 c. 足元を覆う上面 0.3 と上面 0.2 の 2 相手(UT-7703 の箱)を、0.3・0.2 の順と 0.2・0.3 の順で"
     expected: "a. 100 柱に打ち、鍵は柱 i 0〜2・7〜9 の 60 柱で 0.3、柱 i 3〜6 は鍵なし(当たり無し) b. 100 柱に打ち鍵なし c. どちらの順も 100 柱に鍵 0.3"
@@ -207,7 +207,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/contact.ts の judgeContact(collect {below} の点群の当たりの有無と skip)"
     design_ref: "詳細設計 §65.9、§65.11"
-    spec_file: site-vantage/test/renderer/physics/contact.test.ts
+    spec_file: packages/app/test/renderer/physics/contact.test.ts
     implemented: true
     input: "UT-7706 の M・skip・点の無い索引で、targets の cloud・models 真、others に M と同じ形を (1, 0, 0.02) に置いた相手 B(M と重ならない)、collect {below: 0.005} で a. 点 (0.24, 0, 0.05)・skip あり b. a を skip なし c. 点 (0.26, 0, 0.05)・skip あり"
     expected: "a. 当たり無し b. 当たり・種類 cloud・nearest 0.005 c. 当たり・種類 cloud・nearest 0.005"
@@ -219,7 +219,7 @@ cases:
     priority: normal
     target: "src/renderer/physics/drop.ts の requiredColumns(baseCount <= 0 の分岐)"
     design_ref: "詳細設計 §65.10"
-    spec_file: site-vantage/test/renderer/physics/drop.test.ts
+    spec_file: packages/app/test/renderer/physics/drop.test.ts
     implemented: true
     input: "a. requiredColumns(0, 0.3) b. requiredColumns(-1, 0.3) c. requiredColumns(0, 1)"
     expected: "a〜c とも 1"

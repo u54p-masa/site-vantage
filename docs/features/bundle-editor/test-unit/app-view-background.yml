@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "renderer/services/view-background.ts"
     design_ref: "detailed-design.md §2.29, detailed-design.md §4.69"
-    spec_file: bundle-editor/packages/app/test/renderer/services/view-background.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/view-background.test.ts
     implemented: true
     input: "定数・backgroundSwatches・colorNumber を読む。"
     expected: |-
@@ -25,7 +25,7 @@ cases:
     priority: normal
     target: "renderer/services/view-background.ts の parseStoredBackgrounds・storedBackgroundsText"
     design_ref: "detailed-design.md §2.29"
-    spec_file: bundle-editor/packages/app/test/renderer/services/view-background.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/view-background.test.ts
     implemented: true
     input: "a. null・JSON でない・空・null・数・文字列・版なし・版違い・配列。b. 両方・片方・色でない項・短い色・数の項。c. 書く形。"
     expected: |-
@@ -40,7 +40,7 @@ cases:
     priority: normal
     target: "renderer/services/view-background.service.ts"
     design_ref: "detailed-design.md §2.29"
-    spec_file: bundle-editor/packages/app/test/renderer/services/view-background.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/view-background.test.ts
     implemented: true
     input: "読み書きを記録する偽の置き場で作り、選ぶ・同じ値・正規化できない値・既定へ戻す・作り直す。"
     expected: |-
@@ -56,7 +56,7 @@ cases:
     priority: normal
     target: "renderer/services/view-background.service.ts"
     design_ref: "detailed-design.md §2.29"
-    spec_file: bundle-editor/packages/app/test/renderer/services/view-background.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/view-background.test.ts
     implemented: true
     input: "a. 壊れた値。b. getItem が投げる。c. setItem・removeItem が投げる。"
     expected: |-
@@ -70,7 +70,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts の refreshCloudBackground・setMode・#setCurrent・setSummary"
     design_ref: "detailed-design.md §4.69, detailed-design.md §5.52"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-background.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-background.test.ts
     implemented: true
     input: "偽の renderer の setClearColor を記録する。パノラマ表示で選ぶ → 点群表示へ入る → 選び直す → パノラマ表示へ戻る → 入り直す。点群表示のまま閉じる。Viewport の原文を読む。"
     expected: |-
@@ -88,7 +88,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-depth.ts の CloudDepthPass.render"
     design_ref: "detailed-design.md §4.69"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-background.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-background.test.ts
     implemented: true
     input: "実物の CloudDepthPass を render の時点の状態を記録する偽の renderer で動かす(ON / OFF × 透視 / オルソ)。原文を読む。"
     expected: |-
@@ -103,7 +103,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-depth.ts の EDL_FRAGMENT_SHADER・edlResponse・edlShade"
     design_ref: "detailed-design.md §4.69"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-background.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-background.test.ts
     implemented: true
     input: "シェーダの原文の行と、点の無い画素の陰を求める。a. 近くに点が無い。b. 近傍の 1 つに点がある。"
     expected: |-
@@ -118,7 +118,7 @@ cases:
     priority: normal
     target: "renderer/map/map-renderer.ts"
     design_ref: "detailed-design.md §4.69"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-background.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-background.test.ts
     implemented: true
     input: "記録する偽の 2D context で描く。a. 素材なし(3 色)。b. タイル 1 枚とタイル 0 枚。c. 占有図。"
     expected: |-
@@ -133,7 +133,7 @@ cases:
     priority: normal
     target: "renderer/app/background-color-button.ts"
     design_ref: "detailed-design.md §4.69, detailed-design.md §5.52"
-    spec_file: bundle-editor/packages/app/test/renderer/app/background-color-button.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/background-color-button.test.ts
     implemented: true
     input: "部品のクラスを作り、toggle・close・choose を呼ぶ。テンプレートの原文を読む。"
     expected: |-
@@ -149,7 +149,7 @@ cases:
     priority: normal
     target: "renderer/app/viewport.ts・map-panel.ts・i18n/ja.json"
     design_ref: "detailed-design.md §4.69"
-    spec_file: bundle-editor/packages/app/test/renderer/app/background-color-button.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/background-color-button.test.ts
     implemented: true
     input: "テンプレートと styles の原文、辞書を読む。"
     expected: |-
@@ -164,7 +164,7 @@ cases:
     priority: normal
     target: "renderer/services/project-store.service.ts・edit-store.service.ts・export-session.service.ts・edit/mask-ops.ts・app.config.ts"
     design_ref: "detailed-design.md §2.29"
-    spec_file: bundle-editor/packages/app/test/renderer/app/background-color-button.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/background-color-button.test.ts
     implemented: true
     input: "原文を読む。"
     expected: |-
@@ -178,7 +178,7 @@ cases:
     priority: normal
     target: "renderer/app/map-panel.ts"
     design_ref: "detailed-design.md §4.69, detailed-design.md §5.52"
-    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/map-panel.test.ts
     implemented: true
     input: "実物の ViewBackgroundService で MapPanel を作り、色を選ぶ・既定へ戻す。原文を読む。"
     expected: |-

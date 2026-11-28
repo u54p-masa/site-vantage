@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "ViewController.attachEdit の入口の捕まえ方と #bindPointer"
     design_ref: "detailed-design.md §4.32.2、§5.30"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pointer-release-outside.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pointer-release-outside.test.ts
     implemented: true
     input: |-
       パノラマ表示で (150, 100) を押し、(400, 100) で放す。a. (150, 100) へ戻って載せる b. 放した時点の moveTo を見る c. bundle を開く前に同じ操作をし、開いてから載せる
@@ -27,7 +27,7 @@ cases:
     priority: high
     target: "ViewController.attachEdit と EditPointer"
     design_ref: "detailed-design.md §4.32.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pointer-release-outside.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pointer-release-outside.test.ts
     implemented: true
     input: |-
       パノラマ表示の多角形の道具で (100, 100) を押して (400, 100) で放す。続けて canvas に押さずに (100, 100) の放しだけを届ける(外で押して canvas で放す)。
@@ -42,7 +42,7 @@ cases:
     priority: high
     target: "ViewController.attachEdit の入口"
     design_ref: "detailed-design.md §4.32.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pointer-release-outside.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pointer-release-outside.test.ts
     implemented: true
     input: |-
       a. パノラマ表示の選ぶ道具の左と右 b. パノラマ表示の多角形と矩形の道具の左 c. 点群表示の選ぶ道具の左 d. bundle なしの左 e. 正距円筒の表示の左
@@ -57,7 +57,7 @@ cases:
     priority: high
     target: "attachLookControls・EquirectView.attachInput"
     design_ref: "detailed-design.md §4.32.2、§4.40"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pointer-release-outside.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pointer-release-outside.test.ts
     implemented: true
     input: |-
       a. パノラマ表示で (100, 100) を押して (400, 100) で放し、window へ (500, 100) の動きを流す b. 正距円筒の表示で同じ操作
@@ -73,7 +73,7 @@ cases:
     priority: normal
     target: "EquirectView.attachInput の move"
     design_ref: "detailed-design.md §4.40"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pointer-release-outside.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pointer-release-outside.test.ts
     implemented: true
     input: |-
       720 × 360 の窓で押したまま、target が canvas の動きを次の位置へ流す。a. (−1, 100)・(720, 100)・(100, −1)・(100, 360) b. (0, 0)・(719, 359)
@@ -89,7 +89,7 @@ cases:
     priority: normal
     target: "ViewController.#bindPointer・attachLookControls・EquirectView.attachInput"
     design_ref: "detailed-design.md §4.32.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pointer-release-outside.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pointer-release-outside.test.ts
     implemented: true
     input: |-
       a. パノラマ表示で (150, 100) を押して取り消され、載せる b. 見回しを押して取り消され、window へ動きを流す c. 正距円筒の表示で押して取り消され、window へ動きを流す

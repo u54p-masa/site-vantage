@@ -1,8 +1,8 @@
 # test-functional.yml の分割パーツ(CAD 変換の部品。FT-4712〜FT-4725)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通の手順は ../test-functional.md §2(起動は §2.1、偽 IVION・手順 G は §2.3、区画を開く手順 RT は §2.14)。cleanup はすべて §2.6。正常系の主なケースと中止・点検の落ちだけを置く。見本は site-vantage/e2e/cad-convert.spec.ts。
+# 共通の手順は ../test-functional.md §2(起動は §2.1、偽 IVION・手順 G は §2.3、区画を開く手順 RT は §2.14)。cleanup はすべて §2.6。正常系の主なケースと中止・点検の落ちだけを置く。見本は packages/app/e2e/cad-convert.spec.ts。
 # 導入先 C: <作業フォルダ>/cad。手順 L の環境変数に、CAD 変換の部品の導入先の試験の差し込み口 SITE_VANTAGE_TEST_CAD_ROOT(詳細設計 §67.1.1)で C を、SITE_VANTAGE_TEST_INFERENCE_ROOT で <作業フォルダ>/inference を足す(PC の導入先に触れない)。
-# 見本 S: 辺 1 m の立方体 1 つの STEP(site-vantage/e2e/ に置く見本)。ケースごとに box-<ケース ID>.step の名前に写して使う(変換結果の再利用 §13.23 が別のケースに効かないように)。1 ケースで 2 つ置くときは box-<ケース ID>-n.step・-w.step とする。
+# 見本 S: 辺 1 m の立方体 1 つの STEP(packages/app/e2e/ に置く見本)。ケースごとに box-<ケース ID>.step の名前に写して使う(変換結果の再利用 §13.23 が別のケースに効かないように)。1 ケースで 2 つ置くときは box-<ケース ID>-n.step・-w.step とする。
 # 手順 CI(項を開く): 手順 RT で models を開き、区画の末尾の「CAD 変換の部品 [管理]」を押してダイアログ(§67.5)を出す。
 # 手順 CP(STEP を置く): Alpha 現場を開いて落ち着くのを待ち、canvas の中央を右クリックし、view-menu-load で S を選び(view-model-file)、place-dialog で place-submit を押す。口 M の rows のその行が loaded になるまで待つ(上限 120 秒)。
 # 口 CC: 試験の口 cadConvert()(installed・lastEngine(native | wasm)・lastMethod(native | wasm | reused | wasmFallback)・lastMs・fallback・badge(札の phase か null)。詳細設計 §67.9)。口 M: レンダラの口 model3d()(model-physics と同じ)。口 IPC: __siteVantageTest.ipcLog() の channel が cad:convert で direction が toMain の数。口 CN: 口 CC の count(経路(ネイティブ・wasm)を問わず変換を始めた回数。再利用では増えない。詳細設計 §67.9)。札: 変換の札(§67.8)。札の出た回数: 札が無い状態から出た回数(e2e の札の記録 watchBadge で数える。5 秒の残りの表示は数えない)。詳細: 行の属性編集のダイアログの「CADモデル変換」の節(§67.8)。
@@ -164,7 +164,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    spec_file: packages/app/e2e/cad-convert.spec.ts
     req_ref: "REQ-1039、REQ-1040"
     design_ref: "機能設計 §67.6、機能設計 §67.8、機能設計 §13.14.2、機能設計 §13.23"
     precondition: "FT-4713 の後(導入済み)。札の出た回数の記録を始め、口 IPC の数を n0、口 CN を c0 と控える。"
@@ -186,7 +186,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    spec_file: packages/app/e2e/cad-convert.spec.ts
     req_ref: "AC-1472"
     design_ref: "機能設計 §67.6、機能設計 §67.8、機能設計 §67.10"
     precondition: "FT-4713 の後(導入済み)。口 IPC の数を n0、ipcLog の cad:convert-cancel の toMain の数を k0 と控える。"
@@ -209,7 +209,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    spec_file: packages/app/e2e/cad-convert.spec.ts
     req_ref: "REQ-1039、REQ-1040"
     design_ref: "機能設計 §67.6、機能設計 §67.8、機能設計 §13.12.2、機能設計 §13.23"
     precondition: "FT-4713 の後(導入済み)。手順 CP を行い(S は box-FT-4722.step)、2 秒待って box-FT-4722.json が在ることを確かめる。札の出た回数の記録を始め、口 IPC の数を n1、口 CN を c1、口 CC の lastMethod と lastMs を控える。"
@@ -227,7 +227,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    spec_file: packages/app/e2e/cad-convert.spec.ts
     req_ref: "AC-1468、REQ-1039"
     design_ref: "機能設計 §67.7、機能設計 §13.23"
     precondition: "FT-4713 の後(導入済み)。見本 S の PRODUCT の行を読み、製品名(Cube)を控える。"
@@ -248,7 +248,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    spec_file: packages/app/e2e/cad-convert.spec.ts
     req_ref: "AC-1467"
     design_ref: "機能設計 §67.4.2、機能設計 §67.10"
     precondition: "ネットへ出られる。C が無い状態で、偽 IVION で手順 L の後、F1 に手順 G。"
@@ -270,7 +270,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/cad-convert.spec.ts
+    spec_file: packages/app/e2e/cad-convert.spec.ts
     req_ref: "AC-1472"
     design_ref: "機能設計 §67.6、機能設計 §67.10"
     precondition: "FT-4713 の後(導入済み)。口 IPC の数を n0 と控える。"

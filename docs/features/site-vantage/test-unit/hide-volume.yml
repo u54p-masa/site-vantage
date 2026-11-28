@@ -14,7 +14,7 @@ cases:
     priority: high
     target: "src/shared/hide-volume.ts の parseHideVolume・isHideVolumeName・HIDE_VOLUME_LIMITS"
     design_ref: "detailed-design.md §62.2"
-    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    spec_file: packages/app/test/shared/hide-volume.test.ts
     implemented: true
     input: "a. 4 頂点・底面 0・上面 3・名前 '  足場 '・入り b. 頂点 2 個と 65 個 c. 上面 = 底面 d. 名前が空白だけと 101 文字 e. 知らないキー extra f. 頂点に NaN g. isHideVolumeName に ' a '・''・'あ' × 100"
     expected: "a. 名前 '足場' の立体 b〜f. null g. 真・偽・真"
@@ -27,7 +27,7 @@ cases:
     priority: high
     target: "src/shared/hide-volume.ts の parseHideVolumePatch・applyHideVolumePatch・readHideVolumeRows・findHideVolumes"
     design_ref: "detailed-design.md §62.2"
-    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    spec_file: packages/app/test/shared/hide-volume.test.ts
     implemented: true
     input: "a. 同じ ID の 2 個・65 個・空の列・siteId −1・volumes が配列でない b. 行 [A/1・B/2] に A/1 の 1 個、続けて A/1 の空 c. 読み: A/1 に正しい立体と上面 < 底面の立体、A/2 に合わない立体だけ、C/3(未登録) d. findHideVolumes の有る組と無い組"
     expected: "a. null・65 個の操作・空の列の操作・null・null b. A/1 が末尾で 1 個、空で A/1 の行が消える c. A/1 に正しい 1 個だけの行 1 つ d. その列・空の列"
@@ -40,7 +40,7 @@ cases:
     priority: high
     target: "src/shared/bridge-api.ts の parseSettingsPatch・DEFAULT_SETTINGS、src/main/settings-store.ts"
     design_ref: "detailed-design.md §62.3"
-    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    spec_file: packages/app/test/shared/hide-volume.test.ts
     implemented: true
     input: "a. { hideVolume: 正しい操作 } と { hideVolume: { … volumes: [上面 < 底面] } } b. DEFAULT_SETTINGS c. 設定のファイルに hideVolumes の行を持つ SettingsStore の読み、update の hideVolume、インスタンスの削除"
     expected: "a. 操作を持つ値・null b. hideVolumes が [] c. 読んだ行、当てた行、削除したインスタンスの行が消える"
@@ -53,7 +53,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume.ts の hideOrigin・packHideTable・HIDE_TABLE_WIDTH・HIDE_TABLE_HEIGHT"
     design_ref: "detailed-design.md §62.4、detailed-design.md §62.25.4"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. 空と、基準の点 (1000.5, 2000.2, 50.7)・向き 0・局所 (0, 0)・(2, 0)・(2, 3)・(0, 3)・下 0・上 3 の立体を含む 2 個 b. a の 2 個の表 c. 70 個の立体と 70 頂点の立体"
     expected: "a. [0, 0, 0]・[1000, 2000, 50] b. 長さ 69 × 65 × 4(最後の行は作成・編集中の立体の行。詳細設計 §62.26.2)、行 0 の列 0 が (0, 0, 0, 0)、列 64 が局所の外接矩形 (0, 0, 2, 3)、列 65 が (0, 3, 4, 0)、列 66〜68 が (1, 0, 0, 0.5)・(0, 1, 0, 0.2)・(0, 0, 1, 0.7)、行 2 以降は 0 c. 65 個目以降の立体は書かず(行 64 は 0 のまま)、70 頂点の立体は n = 64"
@@ -66,7 +66,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume.ts の shapeContains・hiddenByShapes・hideNodeMatrix"
     design_ref: "detailed-design.md §62.4"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. コの字の凹形(底面 0・上面 2)の中・へこみ・z −0.1・z 2.1・外接矩形の外 b. 2 個の立体と空の列 c. 回転と平行移動のあるデータセットの行列・ノードの最小の角・原点で、ノードの座標 [1, 2, 3] を移す"
     expected: "a. 真・偽・偽・偽・偽 b. 2 個目の中で真、空の列は偽 c. 行列で移した点が、データセット → サイトの変換で求めた点 − 原点と 1e-9 で一致"
@@ -79,7 +79,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume.ts の nextHideName"
     design_ref: "detailed-design.md §62.4"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "format は n → 'スペースクリア n'。名前の列 a. ['スペースクリア 1', ' スペースクリア 3 '] b. 空の列 c. ['スペースクリア 2', 'スペースクリア 1 ', 'スペースクリア 3'] d. ['スペースクリア 01']"
     expected: "a. 'スペースクリア 2' b. 'スペースクリア 1' c. 'スペースクリア 4' d. 'スペースクリア 1'(文字列の一致で見る)"
@@ -92,7 +92,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-material.ts の createSharedUniforms・createCloudMaterial・setHideMatrix・CLOUD_VERTEX_SHADER"
     design_ref: "detailed-design.md §62.5"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. createSharedUniforms() b. createCloudMaterial と setHideMatrix に 12 項目 c. 頂点シェーダの原文"
     expected: "a. uHideCount 0、uHideTable の画像が 69 × 65 の Float32Array で FloatType・NearestFilter・ミップマップなし b. 材質の uHideTable が共有と同じ参照、uHideMatrix の要素が書いた値 c. 'uniform sampler2D uHideTable'・'bool svHidden(vec3 p)'・'vec3 hideP = (uHideMatrix * vec4(position, 1.0)).xyz;'・'uHideCount > 0 && svHidden(hideP)' を含み、定数 64 と表の寸法を埋め、判定がクロップの判定の後にある"
@@ -105,7 +105,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の setHideShapes・hideShapes・hiddenAt"
     design_ref: "detailed-design.md §62.6"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. ノード 2 つを載せて立体 1 個 b. 3 つ目のノードを載せる c. 原点の変わる立体へ置き換える d. 空の列 e. hiddenAt の中と外"
     expected: "a. uHideCount 1、テクスチャの needsUpdate が立ち表が packHideTable と同じ、各ノードの uHideMatrix が hideNodeMatrix、位置の属性は同じ参照 b. 新しいノードにも同じ原点の行列 c. 全ノードの行列が新しい原点で書き直される d. uHideCount 0・hideShapes が空 e. 真・偽"
@@ -118,7 +118,7 @@ cases:
     priority: high
     target: "src/renderer/services/hide-volume.service.ts の follow・startCreate・place・placing・editing・save"
     design_ref: "detailed-design.md §62.7、detailed-design.md §62.15.2"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "a. follow(A/1)(保存した立体 'スペースクリア 1' の 1 個)と同じ組の follow b. startCreate(null) の直後 c. place([10, 20, 3]) d. save()"
     expected: "a. 一覧が保存した 1 個、同じ組では引き直さない b. session の kind 'create'・shape null・名前 'スペースクリア 2'、placing 真・editing 真、beforeStart を 1 回 c. placing 偽、shape が kind 'rect'・基準の点 (10, 20, 3)・向き [0, 0, 0]・頂点 (−1, −1)・(1, −1)・(1, 1)・(−1, 1)・bottom 0・top 1 d. 保存の hideVolume の列が 2 個で末尾が version 2・shape 'rect'・enabled 偽・名前 'スペースクリア 2'、outlined にその ID が無い、session null・editing 偽"
@@ -131,7 +131,7 @@ cases:
     priority: high
     target: "src/renderer/services/hide-volume.service.ts の startEdit・shapes・setShape・save・cancel"
     design_ref: "detailed-design.md §62.7、detailed-design.md §62.15.2"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "一覧 X(入り・多角形)・Y(切り・矩形)で a. X を startEdit して shapes と session b. setShape で底面 1・上面 4 にして save c. Y を startEdit → setShape で動かす → cancel"
     expected: "a. shapes に X が無い、session の kind 'edit'・targetId X・shape.kind 'polygon'・頂点・高さ・名前が X の値・mode 'shape'、beforeStart を 1 回 b. 保存の列の先頭が同じ ID の X で入り・底面 1・上面 4、shapes に X が戻る c. 保存を呼ばず、一覧の Y が切りのまま元の形、session null"
@@ -144,7 +144,7 @@ cases:
     priority: high
     target: "src/renderer/services/hide-volume.service.ts の toggle・shapes・enabledCount"
     design_ref: "detailed-design.md §62.7"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "入りの x・y で a. toggle(x, false) → toggle(x, true) b. 保存の結果が偽で toggle(y, false)、続けて真で toggle(y, true)"
     expected: "a. 保存の列の x の入切が 偽 → 真、1 回目の後の shapes が y だけ・enabledCount 1 b. 帯 app:hideVolume の hideVolumeSaveFailed が出て、次で消える"
@@ -158,7 +158,7 @@ cases:
     priority: high
     target: "src/renderer/services/hide-volume.service.ts の mapMove・mapCancel"
     design_ref: "detailed-design.md §62.7"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: false
     input: "a. mapMove(X, (1, 2), false) を 2 回(押した時から (3, 4))と done b. mapCancel c. startCreate(null) の後の mapMove(X, (1, 0), true) と mapCancel(X)"
     expected: "a. 頂点が押した時 + (3, 4)、保存は done の 1 回 b. 押した時の頂点、保存しない c. 一覧も保存の回数も変わらない"
@@ -171,7 +171,7 @@ cases:
     priority: high
     target: "src/renderer/view/map-hide-volume.ts の layoutMapHide・pickMapHide・translateVolume"
     design_ref: "detailed-design.md §62.9"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: false
     input: "a. 3 個で 2 個目を skip、toScreen が (x × 2, −y) b. 重なる 2 個の中・片方だけの中・外 c. translateVolume((1, −1))"
     expected: "a. 2 個の写した点と enabled b. 後ろの ID・その ID・null c. 頂点 + (1, −1)、高さ・名前・入切・ID は同じ"
@@ -184,7 +184,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の pickQuery の accept と計測の accept、src/renderer/view/cloud-view.ts の hiddenAt"
     design_ref: "detailed-design.md §62.6"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "site-view-controller.ts と cloud-view.ts の原文"
     expected: "'(p) => this.#shownAt(p) && !this.view.hiddenAt(p)' の accept が 1 か所(計測)、'(p) => this.#shownAt(p)' の accept が 1 か所で pickQuery の中、hiddenAt の本文が isPointHiddenFixed(p, this.#hideShapes) で cloud-view.ts に hiddenByShapes が無い、#shownAt の本文に hiddenAt が無い"
@@ -197,7 +197,7 @@ cases:
     priority: high
     target: "src/renderer/app/hide-volume-panel.ts・right-panel.ts・viewport.ts・app.config.ts、src/renderer/i18n/{ja,en}.json の hideVolume と rightToolbar.section.hideVolume、mmview2 の pc-hide-volume/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §62.8、detailed-design.md §62.10、detailed-design.md §62.11"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文と辞書(SiteVantage と mmview2)"
     expected: "1. right-panel に right-section-hideVolume の section fill と <sv-hide-volume-panel class='grow' />、clip-panel.ts が無い 2. 部品に hide-volume-panel-head・search・select-all・clear-selection・sort・hide-selected・unhide-selected・show-outline-selected・hide-outline-selected・fill・delete-selected・add・empty・no-match・list・row・row-check・name・editing・toggle・outline-toggle・edit・notice の testId があり、見出し → コマンドバー → 一覧 → 埋め込み → 知らせの行の順。コマンドバーの並びは詳細設計 §62.10 の列のとおり。new-polygon・new-rect・draft・bottom・top・height-invalid・rejected の testId と hide-volume-all・行の hide-volume-delete を持たない。mmview2 の class(pc-hide-panel・cmd-btn cmd-*・volume-row・poi-icon poi-icon-fallback・volume-meta・status-icon hide-toggle・outline-toggle・embed-header など)を持つ 3. 行に dblclick の viewVolume(id) と button, input, select, textarea の除外、mouseenter の setHover(id)・mouseleave の setHover(null)、追加と編集が startCreate(null)・startEdit(id)。focusRow・selectVolume・選んだ立体の印の class を持たない 4. CSS の .command-bar・.cmd-btn・.volume-list・.volume-row(user-select: none を含む)・.volume-row.removing・.volume-name・.editing-mark・.volume-meta・.status-icon が mmview2 と同じ値 5. viewport に setHideShapes、app.config に follow とまとめての削除の確認 6. 辞書の hideVolume の全キーが ja / en で空でなく、mmview2 と同じ文言のキー(panel・command・row・dialog・notice・defaultName)は mmview2 の値({{x}} は {x})と同じ(menu.add は照合しない。mmview2 だけが (Beta) を付ける)、rightToolbar.section.hideVolume が mmview2 の rightTool.pcHideVolume と同じ、notice.hideVolumeSaveFailed がある"
@@ -211,7 +211,7 @@ cases:
     priority: high
     target: "src/renderer/view/map-hide-volume.ts の MapHideInput"
     design_ref: "detailed-design.md §62.9"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: false
     input: "偽の口(立体 a・b、a を選択)と置き方。a. b の内側・a の外・直している間の down b. a の内側の down → 3 px の move → 10 px の move → up c. down → up(動かさない) d. down → move → cancel e. b の内側・a の内側・外の click"
     expected: "a. 偽 b. 3 px では mapMove を呼ばず、10 px でサイト座標の差の mapMove(false)、up で mapMove(true) と 'moved' c. 'click' で mapMove を呼ばない d. mapCancel(a) e. b を選んで真、a は偽で選択はそのまま、外は選択を外して偽"
@@ -226,7 +226,7 @@ cases:
     priority: high
     target: "src/renderer/view/pick-hidden.ts の isPointHiddenFixed・isPointHidden・hidesNothing・hideViewOf、src/renderer/view/pick.ts の pickCloudPoint・cloudPickable"
     design_ref: "detailed-design.md §62.6、detailed-design.md §12.12.3"
-    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    spec_file: packages/app/test/renderer/view/pick-hidden.test.ts
     implemented: true
     input: "a. 高さ 2.5〜3.5 m・2 m 角の立体と、中・上・横の点、空の列。ドールハウスの切・範囲なしの視点に立体を入れたもの b. 画面の中心の光線の上の屋根(7 m)と床(10 m)の法線なしのノード。屋根を囲む立体の有無、平行投影、hideShapes を後から入れる view"
     expected: "a. 中だけ真、空は偽。isPointHidden は中で真・外で偽、hidesNothing は立体があれば偽・無ければ真、hideViewOf は volumes を写す b. 立体なしは屋根、立体ありは床(平行投影も床)、cloudPickable は hideShapes が空の間は屋根、入れると床"
@@ -239,7 +239,7 @@ cases:
     priority: high
     target: "src/renderer/services/hide-volume.service.ts の save・created・focus"
     design_ref: "detailed-design.md §62.7、detailed-design.md §62.13"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "偽の視点の口(camera・aspect・placeViewAt の記録)で a. 追加のセッションの保存 → 既存の立体の編集のセッションの保存 → もう一度追加の保存 b. 切っている x(0〜2 m 角・高さ 0〜3 m)と入っている y。無い ID・x を focus c. x を startEdit している間に x を focus(切りのまま) d. 入りが 64 個の一覧で切っている z を focus"
     expected: "a. { id: new1, seq: 1 } → 変わらない → { id: new2, seq: 2 } b. 無い ID は保存も placeViewAt も呼ばない。x は入りで保存され、placeViewAt の注視点が (1, 1, 1.5)(hideViewpoint の値) c. 保存せず入切を替えず、placeViewAt がセッションの形の箱で 1 回、session は x の編集のまま d. z は切りのまま・notice 'hideLimit'・保存なしで、placeViewAt は呼ぶ"
@@ -253,7 +253,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume.ts の hideVolumeSphere"
     design_ref: "detailed-design.md §62.4"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: false
     input: "a. 頂点 (0, 0)・(4, 0)・(4, 2)・(1, 3)、高さ −1〜5 b. 同じ点 3 個、高さ 2〜2.01"
     expected: "a. 中心 (2, 1.5, 2)、半径 √61 ÷ 2 b. 半径 0.1"
@@ -268,7 +268,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume.ts の hideOutlineItems"
     design_ref: "詳細設計 §62.14.2"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "立体 a(入り)・b(切り)・c(入り)の一覧で a. outlined {b, c}・hoverId a・session null b. outlined {}・hoverId null・session null c. outlined {a, c}・hoverId b・session { id: b, 4 頂点, bottom 1, top 4 } d. outlined {a}・session { id: null, 3 頂点 }"
     expected: "a. id の並びが b・c・a(切りの b を含む)、hover は a だけ、preview は全部偽 b. 空の列 c. 並びが a・b・c で、b の vertices・bottom・top がセッションの値で preview 真・hover 偽 d. 並びが a・null(末尾が preview 真)。項目に selected・enabled の項目が無い"
@@ -282,7 +282,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume.ts の hideOutlineSegments・hideOrigin"
     design_ref: "詳細設計 §62.14.2"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. 頂点 (1000.5, 2000.2)・(1002.5, 2000.2)・(1002.5, 2003.2)・(1000.5, 2003.2)、底面 50.7・上面 53.7 を原点 hideOrigin(=[1000, 2000, 50])で b. a の上面を 50.7(= 底面)と 49 にしたもの c. 65 頂点・上面 > 底面"
     expected: "a. 長さ 72(12 本 × 2 端 × 3)。先頭 4 本が底面の辺で最初の端点が (0.5, 0.2, 0.7) で 4 本目が頂点 4 → 1 で閉じる、次の 4 本が z 3.7 の上面、残り 4 本が各頂点の z 0.7 → 3.7 の縦の辺。どの値もサイト座標の桁を持たない(絶対値 < 10) b. どちらも長さ 24(底面の 4 本だけ) c. 64 × 3 = 192 本(長さ 1152)"
@@ -295,7 +295,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume.ts の HIDE_OUTLINE_COLOR・HIDE_OUTLINE_HOVER_COLOR・HIDE_OUTLINE_PX・HIDE_PREVIEW_PX・HIDE_OUTLINE_DASH_M・hideOutlineStyle"
     design_ref: "詳細設計 §62.14.3"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. 定数 b. hideOutlineStyle に hover 偽・preview 偽の項目 c. hover 真・preview 偽の項目 d. preview 真(hover 偽)の項目"
     expected: "a. HIDE_OUTLINE_COLOR 0x00e5ff、HIDE_OUTLINE_HOVER_COLOR 0xff00ff、HIDE_OUTLINE_PX 1.5、HIDE_PREVIEW_PX が bottom 4・rest 1.5、HIDE_OUTLINE_DASH_M が dash 0.07・gap 0.05 b. 色 0x00e5ff・太さ 1.5 c. 色 0xff00ff・太さ 1.5 d. 色 0x00e5ff・太さ { bottom 4, rest 1.5 }。返す値に dashed・halo の項目が無い"
@@ -309,7 +309,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume.ts の hideClipPlanes"
     design_ref: "詳細設計 §62.14.5、詳細設計 §10.15.4"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. (null, null) b. 箱 { center (0, 0, 1), size (2, 4, 2), yaw 0 }・スラブ null c. 箱 null・スラブ(視点 (0, 0, 0)・視線 +x・near 1・far 3) d. b の箱とスラブ(視線 +z・0〜1) e. b の箱を yaw π/2 にしたもの。b・e は点 (0, 0, 1)・(1.5, 0, 1)・(0, 1.5, 1)、c は (2, 0, 0)・(0.5, 0, 0)・(3.5, 0, 0) を評価"
     expected: "a. [] b. 6 枚で [1, 0, 0, 1]・[−1, 0, 0, 1]・[0, 1, 0, 2]・[0, −1, 0, 2]・[0, 0, 1, 0]・[0, 0, −1, 2] を(順不同・1e-9 で)含む。(0, 0, 1) と (0, 1.5, 1) は全部 ≥ 0、(1.5, 0, 1) は 1 枚で負 c. [[1, 0, 0, −1], [−1, 0, 0, 3]] で (2, 0, 0) は全部 ≥ 0、(0.5, 0, 0) と (3.5, 0, 0) は 1 枚で負 d. 8 枚 e. (1.5, 0, 1) が全部 ≥ 0、(0, 1.5, 1) が 1 枚で負"
@@ -323,7 +323,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume.ts の hideOutlineItems・hideOutlineSegments"
     design_ref: "詳細設計 §62.14.2"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "立体 a・b の一覧で a. outlined {b}・hoverId a・session { id: a, 3 頂点 } b. outlined {a, b}・hoverId a・session null c. outlined {'none'}・hoverId 'none' d. 空の一覧・session null e. 空の一覧・session { id: null, 3 頂点 } f. 上面 = 底面 + 1e-9 と 上面 = 底面 の 3 頂点"
     expected: "a. 並びが a(preview 真・hover 偽)・b(preview 偽) b. 並びが b・a で a が 1 つだけ・hover 真 c. 空の列 d. 空の列 e. preview 真の 1 項目だけ f. 前者は 9 本、後者は 3 本"
@@ -336,7 +336,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-layer.ts の HideVolumeLayer の constructor・group・update"
     design_ref: "詳細設計 §62.14.4、詳細設計 §62.14.6"
-    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "WebGL を持たない Scene に層を作り、update({ volumes: [UT-6870 a の立体(入り)・別の切りの立体], outlined: 両方の ID, hoverId: null, session: null })"
     expected: "群の名前が sv-hide-volume-outline で Scene の子、visible 真、position が (1000, 2000, 50)・群の renderOrder 0。LineSegments2 が 4 個(立体ごとに手前・奥の 2 個)で、同じ立体の 2 個は geometry が同じ参照、線分の数が 12。線の全材質が LineMaterial で color 0x00e5ff・linewidth 1.5・depthTest 真・depthWrite 偽・transparent 真・opacity 1(入切で変わらない)。手前の段は depthFunc LessEqualDepth・dashed 偽、奥の段は GreaterDepth・dashed 真・dashSize 0.07・gapSize 0.05 で geometry が lineDistances 属性を持つ。線の全オブジェクトの renderOrder が FRAME_RENDER_ORDER(900)・frustumCulled 偽(塗りの子の群は UT-7260)。作った順で 1 つ目の立体の 2 個が先"
@@ -350,7 +350,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-layer.ts の update・probe"
     design_ref: "詳細設計 §62.14.3、詳細設計 §62.14.4、詳細設計 §62.14.8"
-    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "立体 a(入り)・b(切り)・c(切り、正方形・底面 0・上面 3)を outlined に入れた一覧で a. hoverId null b. hoverId a c. session { id: a, 3 頂点, bottom 1, top 2 } d. session { id: null, 4 頂点, bottom 0, top 1 } e. probe() を各回で読む"
     expected: "a. 線が 6 個(立体ごとに手前・奥)で縁の線を持たない b. a の線の color 0xff00ff・linewidth 1.5 で、a の 2 個が最後に作られる c. a の位置の線が color 0x00e5ff で、底面の geometry の線が linewidth 4、上面と縦の辺の geometry の線が 1.5。底面・残りとも奥の段が点線 d. 末尾に水色の線 e. outlines はプレビューでない項目だけ。a の回は id a・b・c で c の segments 12・points が底面 (x, y, 0) と上面 (x, y, 3) の各 4 頂点・color 0x00e5ff・widthPx 1.5、preview null。b の回は並びが b・c・a で a は color 0xff00ff。c の回の outlines は b・c で preview が { id: a, segments 9, color 0x00e5ff, widthPx { bottom 4, rest 1.5 } }。d の回の preview の id は null"
@@ -364,7 +364,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-layer.ts の update・dispose"
     design_ref: "詳細設計 §62.14.6、詳細設計 §62.14.7、詳細設計 §62.14.9"
-    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "outlined に入れた立体 2 個で a. update を 2 回(2 回目は同じ中身の新しい配列) b. 1 個の頂点を全部 (1, 0) 動かして update c. 入切だけを替えて update d. update({ volumes: [], outlined: 空, hoverId: null, session: null }) と update(null) e. 立体を入れ直して dispose()。geometry と材質の dispose を vi.spyOn で見る"
     expected: "a. 2 回目で子の参照が同じで dispose を呼ばない b. 前の geometry と材質の dispose が呼ばれ、新しい子の probe の points が 1 動いている c. 子の参照が同じ(入切は描く項目に入らない) d. どちらも visible 偽・線の子 0 個・塗りの群の子 0 個・probe の outlines が空 e. 全 geometry と材質の dispose が呼ばれ、群の parent が null"
@@ -378,7 +378,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume-layer.ts の setView・pushView・popView"
     design_ref: "詳細設計 §62.14.5、詳細設計 §62.14.6"
-    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "立体 2 個を描いた層で a. setView(UT-6872 b の 6 枚, 800, 600) b. 同じ値で setView c. pushView([[0, 0, −1, 3]], 400, 300) → popView() d. setView の後に update で作り直す"
     expected: "a. 全材質の clippingPlanes が同じ配列の参照で 6 枚の normal と constant が渡した値、線の材質の resolution が (800, 600) b. 材質の version が増えない c. push の間は 1 枚・(400, 300)、pop で 6 枚・(800, 600) に戻る d. 新しい材質も同じ配列と (800, 600) を持つ"
@@ -391,7 +391,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume-layer.ts の update(raycast の空)"
     design_ref: "詳細設計 §62.14.6"
-    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "形状の表示を入れた立体 1 個を描いた層の群に、底面の辺の中点を通る Raycaster(params.Line.threshold 1)で intersectObject(group, true)"
     expected: "当たりが 0 件。全オブジェクトの raycast が LineSegments2.prototype.raycast と異なる"
@@ -404,7 +404,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume-layer.ts の update の鍵の比較"
     design_ref: "詳細設計 §62.14.6"
-    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "立体 a・b・c のうち a・b を outlined に入れて描いた層で a. outlined に c を足す b. hoverId を a に c. session { id: a } の top だけを変える d. 一覧を b・a の順にする e. 一覧の立体を JSON で写した別の物と、同じ中身の新しい outlined の集合で update"
     expected: "a〜d. それぞれ線の子の参照が替わる(b は probe の並びが b・a、d も b・a) e. 線の子の参照が同じ"
@@ -417,7 +417,7 @@ cases:
     priority: high
     target: "src/renderer/app/viewport.ts・pane-3d.ts、src/renderer/view/view-engine.ts"
     design_ref: "詳細設計 §62.14.7、詳細設計 §62.14.8"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
     expected: "viewport: 1 つの effect が controller()・hide.volumes()・hide.outlined()・hide.hoverId()・hide.session() を読み、untracked の中で HideVolumeLayer の update と requestRender を呼ぶ(hide.selectedId を読まない)。#start に scene.add と beforeEachRender の setView(hideClipPlanes(c.view.crop, c.view.depth), engine.width, engine.height)、ngOnDestroy に dispose、Pane3dHost の実装に hideOutline、installRendererProbe の並びに hideVolume。pane-3d: only に hideOutline の群、before に pushView、after に popView。view-engine: localClippingEnabled = true"
@@ -431,7 +431,7 @@ cases:
     priority: normal
     target: "src/shared/test-probe.ts の HideVolumeProbe・RENDERER_HIDE_VOLUME_EXPRESSION・parseHideVolumeProbe"
     design_ref: "詳細設計 §62.14.8"
-    spec_file: site-vantage/test/shared/test-probe.test.ts
+    spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
     input: "基の値 P は UT-7249 の P(セッションの無い口)。O = { origin: [0, 0, 0], orientationDeg: [0, 0, 0] }。a. P の outlines を [{ id: 'a', segments: 12, points: [[0, 0, 0] × 8], …O, color: 0x00e5ff, widthPx: 1.5 }] にし preview を { id: null, segments: 12, points: [[0, 0, 0] × 8], …O, color: 0x00e5ff, widthPx: { bottom: 4, rest: 1.5 } } にした値と、P そのもの b. a の outlines の要素に未知のキー・dashed: false・halo: false・segments が文字列・points の要素が 2 要素・id が数・origin が無い、preview の widthPx が数 c. RENDERER_HIDE_VOLUME_EXPRESSION"
     expected: "a. どちらも同じ値 b. どれも null c. hideVolume を呼ぶ式の文字列"
@@ -445,7 +445,7 @@ cases:
     priority: normal
     target: "src/main/test-hooks.ts の hideVolume"
     design_ref: "詳細設計 §62.14.8"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "偽の executeJavaScript が a. UT-6881 a の値 b. null c. outlines の無い値 を返す"
     expected: "a. その値で、評価した式が RENDERER_HIDE_VOLUME_EXPRESSION b. null c. null"
@@ -458,7 +458,7 @@ cases:
     priority: high
     target: "src/renderer/services/hide-volume.service.ts の setEnabled・removeMany"
     design_ref: "detailed-design.md §62.7"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "a. 入・入・切の x・y・z で setEnabled([x, z, 無い ID], false)、同じ値の setEnabled と空の列、setEnabled([x, y, z], true) b. x・y を outlined に入れて removeMany([無い ID])、答えが偽で removeMany([x, y, 無い ID])、真で removeMany([x, y])"
     expected: "a. 保存の列が 偽・真・偽、変わらない呼び出しは保存しない、全部真・notice null b. 無い ID は確認を開かず偽、偽の答えは確認に 2 を渡して何もせず偽、真は z だけを保存して真で outlined が空"
@@ -472,7 +472,7 @@ cases:
     priority: normal
     target: "src/renderer/app/hide-volume-ui.ts の visibleHideVolumes・checkedHideIds・toggleChecked・HIDE_VOLUME_ICONS・HIDE_SORT_ICONS・HIDE_SORT_LABEL_KEYS、mmview2 の right-panel/list-command-icons.ts"
     design_ref: "detailed-design.md §62.10"
-    spec_file: site-vantage/test/renderer/app/hide-volume-ui.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-ui.test.ts
     implemented: true
     input: "a. 名前 Beta(c)・alpha(a)・Beta(b)・足場(d) を ''・空白・' bet '・'ALP'・'足'・'none' で絞る b. 同じ列を asc・desc c. チェック {d, 無い ID, c}、{a} に b を足して a を外す d. 絵柄と並べ替えの表"
     expected: "a. 空と空白は元の列そのもの、[c, b]・[a]・[d]・[] b. asc は [b, c, a, d]、desc は [d, a, b, c](同じ名前は ID の順)、元の列は変わらない。NEXT_TITLE_SORT は asc → desc → default c. [c, d]、{a, b} → {b}、元の集合は変わらない d. 各絵柄が M で始まる path を 1 本以上持ち、選択・並べ替え・ごみ箱・編集は 3D モデルの一覧の絵と同じ、除去 ON は除去 OFF に斜線 M3 3L21 21 を足したもの、eye・eyeOff が mmview2 の LIST_EYE_ICON・LIST_EYE_OFF_ICON の d と同じ、並べ替えの表は 3 つの順の絵とキー"

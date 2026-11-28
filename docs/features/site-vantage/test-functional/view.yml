@@ -324,7 +324,7 @@ cases:
       - "view-fit の後、背景の色(画の最も多い色。3D の背景は表示の設定の背景で既定は黒)でない画素の外接矩形(帯・状態行・全体を表示を除く)が canvas の四辺に接しない。"
     cleanup: "§2.6"
 
-  # FT-91 は帯の外から採った(UT-364 の不具合の E2E の回帰。site-vantage/e2e/samples.spec.ts の Proxy 棟の見本が下敷き)。
+  # FT-91 は帯の外から採った(UT-364 の不具合の E2E の回帰。packages/app/e2e/samples.spec.ts の Proxy 棟の見本が下敷き)。
   - id: FT-91
     title: proxy の塊を読んだ後に、proxy の先のノードも読んで Proxy 棟の全ノードを描く
     origin: agent

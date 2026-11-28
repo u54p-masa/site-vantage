@@ -15,7 +15,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の placeHideHandles・hideMarkerPoints"
     design_ref: "detailed-design.md §62.18.1"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "project(p) = { x: 10 p.x, y: 10 p.y } と depthOf(p) = p.z で a. 矩形 R0(底面 0・上面 1)・'shape' b. 4 頂点の多角形(頂点 2 を選択)・'shape' c. 多角形の 'move' d. 置く前 e. 上面(z > 0)だけ null を返す project で a f. depthOf を省いた a g. hideMarkerPoints に多角形の 'move'・多角形の 'shape'・矩形の 'move'"
     expected: "a. 底面の corner 0〜3 → 上面の corner 0〜3 の 8 個で、上面の corner 0 の p が (−1, −1, 1)・depth 1、底面の depth 0、mid と height を持たない b. vertex 8(底面と上面の index 2 だけ selected 真)の後に mid 8 で、底面の mid 3 が (−1, 0, 0)・上面の mid 3 が (−1, 0, 1) c. 空 d. 空 e. 底面の corner 4 だけ f. depth 0 g. 頂点 4 個の位置・空・空"
@@ -28,7 +28,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の pickHideHandle・HIDE_HANDLE_HIT_PX"
     design_ref: "detailed-design.md §62.18.1"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "底面のハンドル mid 0 (100, 100)・vertex 0 (110, 100)・vertex 1 (130, 100)・mid 1 (100, 120)(奥行きはどれも 1)で a. (105, 100) b. (99, 100) c. (97.9, 100) d. (100, 108) e. (100, 120) f. (124, 100) g. (100, 132.1) h. 空の列 i. 底面の corner 0 (50, 50)・奥行き 5 と上面の corner 0 (50.005, 50)・奥行き 4 で (50, 50) j. 両方 (50, 50)・奥行き 4 で (50, 50)"
     expected: "a. vertex 0(中点の方が近いが隅・頂点が先) b. vertex 0(11 px) c. mid 0(vertex 0 は 12.1 px で外) d. mid 0(同じ種類で近い方) e. mid 1 f. vertex 1 g. null h. null i. 上面の corner 0(0.005 px の差は同じ距離とみなし手前を採る) j. 底面の corner 0(奥行きも同じなら並びの先)"
@@ -42,7 +42,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の down・click・dragging"
     design_ref: "detailed-design.md §62.18"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "a. session null の down b. 右ボタンの down c. 形状編集の矩形で角 2 の上の左 down を、修飾キーなし・Shift・Ctrl・Alt で d. 形状編集でハンドルの外の左 down e. 置く前の左 click で地の源(groundPickable() の点群)が (1, 2, 3) を返す / 当たらない f. 置いた後の左 click g. 置く前の右 click"
     expected: "a・b. 偽 c. どれも真・dragging 真 d. 偽 e. place([1, 2, 3], null) を 1 回(点群の当たりで面が当てはまらない)/ place を呼ばない f. place を呼ばない g. place を呼ばない。拾う源は groundPickable() の 1 つだけ(3D モデルと枠線を問わない)"
@@ -56,7 +56,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の move・up(角・頂点・中点・高さのドラッグ)"
     design_ref: "detailed-design.md §62.16、detailed-design.md §62.18"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "a. 矩形の角 2 を押して 2 回動かす b. 多角形の頂点 1 を押して動かす c. 辺 2 の中点(このカメラでは辺 1 の中点が上面の頂点と重なって写るため)を押して 2 回動かす d. 中点を押して動かさずに離す e. 多角形の頂点を受け付ける位置へ動かして離す f. 見下ろす視点 (0, −6, 6) のカメラで上面の隅 0 に載せて出した垂直変形の取っ手を押し、隅を局所 Z 1.5 へ動かした画面の差だけ動かし、続けて画面の上へ 2000 px 動かして離す g. 高さ 50 m から真下を見るカメラで同じ取っ手を 30 px 上へ h. 平行投影のカメラ(見える高さ 15 m)で同じ取っ手を 20 px 上へ i. g のカメラで画面の高さが 0 のとき"
     expected: "a. 2 回目の setShape が押した時の形に dragCorner を当てた値(1 回目の結果からでない) b. selectVertex(1)、setShape が tryMoveVertex の値と null の知らせ c. 1 回目に insertVertex(辺 2)の形で頂点 3 を選び、2 回目は頂点 3 を動かした形 d. setShape を呼ばない e. 離した時に setShape を呼ばず、形は最後の移動の値のまま f. 押下を取り、ドラッグの種類が vertical・topFill 真・層へ渡す取っ手の hovered が vertical、上面が 1.5 に近く(±0.05)底面 0 のまま、離すと topFill 偽で上面は 1 より上 g. 上面 = 1 + round(30 × k, 0.001)(k は押した時点のカメラから隅 (−1, −1, 1) までの距離の metersPerPx) h. 上面 = 1 + 20 × 15 / 300 i. down が偽"
@@ -70,7 +70,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の key・cancel・passCancel・lookDelayPx・dragging"
     design_ref: "detailed-design.md §62.18"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "a. 頂点のドラッグ中の Escape b. 形状編集で頂点 2 を選んだ多角形の Delete と Backspace c. 頂点を選んでいない多角形・矩形・移動のモードの Delete d. ドラッグ中の cancel と passCancel e. ドラッグの外の Escape f. lookDelayPx と、ドラッグの外・ハンドルのドラッグ中・ギズモのドラッグ中の dragging"
     expected: "a. 真・setShape(押した時の形)・dragging 偽 b. どちらも真で removeSelected を 1 回ずつ c. 偽で removeSelected を呼ばない d. どちらも setShape(押した時の形) e. 偽 f. 0、偽・真・真"
@@ -83,7 +83,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の prepareFrame・hover・cursor"
     design_ref: "detailed-design.md §62.17.1、detailed-design.md §62.18、detailed-design.md §62.25.6"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "基準の点 (5, 5, 1)・向き [0, 0, 30]・局所の頂点 (±2, ±1)・底面 0・上面 2 の矩形で a. 'move' b. 'rotate' c. 'shape'・'relocate'・'attributes'・置く前 d. 'shape' と 'relocate' の層の update の引数 e. 'shape' で角の上の hover・角のドラッグ中・外の hover、'move' でギズモの上の hover"
     expected: "a. ギズモが attach(代理, 'translate')・axes null、代理の位置 (5, 5, 1)・四元数が向き [0, 0, 30] の回転 b. attach(代理, 'rotate')・axes null(3 つのリング)、代理の位置 (5, 5, 2)・向きは a と同じ c. detach d. 'shape' はハンドルの数が placeHideHandles と同じで axes null・取っ手 null(載せていない)、'relocate' は axes が hideRelocationAxes の値 e. cursor() がどれも ''。ギズモの上の hover はギズモのハイライトを替える"
@@ -97,7 +97,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の HideHandleLayer の group・update・probe・dispose"
     design_ref: "detailed-design.md §62.19"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "WebGL を持たない Scene に層を置き a. update(多角形(頂点 1 を選択)の placeHideHandles の結果・印 1・板の HideHandleView) b. Raycaster で頂点の上を通す c. 矩形の placeHideHandles の結果で update d. update(null) e. 平行投影のカメラで多角形 f. 入れ直して dispose()"
     expected: "a. 群の名前 sv-hide-volume-handles。全物の材質が depthTest 偽・depthWrite 偽・transparent 真、renderOrder が OVERLAY_RENDER_ORDER 以上(段は UT-7467)。見えるメッシュは 20 個(頂点 6・選んだ頂点が 2 面 × 2・中点 8・印 1・板 1)で、線の物を持たない。頂点 0x00e5ff の 16 px の円(大きさ = 16 × metersPerPx)、印は水色 6 px、板は 0xff6600・0.6・DoubleSide。probe() が { handles: 16, markers: 1, grips: 0, plate: 真, axes: 偽 } b. 当たり 0 件 c. 水色の円 8 個 d. 見える子 0 個・probe() が全部 0 か偽 e. 円の大きさ 16 × 15 / 300 f. 群の parent が null"
@@ -111,7 +111,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput の再配置の調停(input-arbiter.ts の step を自前の状態で回す)"
     design_ref: "detailed-design.md §62.17.3、detailed-design.md §62.18"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: false
     input: "a. 移動のモードでギズモの X の矢印の上の左 down → move → up b. 再配置のモードの Ctrl + 左 down → up とダブルクリック c. 移動のモードのギズモの外の左クリック(selectAt の命令が出る) d. 右 down → up(openMenu の命令が出る) e. 形状編集でハンドルの外・ギズモなしの左 down"
     expected: "a. down が真、move で setShape、up でドラッグを終える b. どちらも再配置を 1 回(拾う源は pickables) c. 偽でサービスの口を呼ばない d. 偽(視点の操作のまま)でメニューを開かない e. 偽"
@@ -126,7 +126,7 @@ cases:
     priority: high
     target: "src/renderer/services/hide-volume.service.ts の startCreate・place・session・placing"
     design_ref: "detailed-design.md §62.7、detailed-design.md §62.15.2"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "a. 空の一覧で startCreate([1, 2, 3]) b. 名前 'スペースクリア 1'・' スペースクリア 2 ' の一覧で startCreate(null) c. nameFor が n → 'Clear n' の口で startCreate(null) d. a の後の place([0, 0, 0]) e. セッションが無いときの place f. 70 個の立体(入り 64 個)の一覧で startCreate(null)"
     expected: "a. beforeStart を 1 回、placing 偽、shape が基準の点 (1, 2, 3)・向き [0, 0, 0]・R0 の頂点・bottom 0・top 1 の矩形、名前 'スペースクリア 1' b. 名前 'スペースクリア 3'・placing 真 c. 名前 'Clear 1' d. 形が変わらない e. session null のまま f. canStart 真でセッションが始まる(立体の数で止めない)"
@@ -139,7 +139,7 @@ cases:
     priority: normal
     target: "src/renderer/services/hide-volume.service.ts の canStart・startCreate・startEdit"
     design_ref: "detailed-design.md §62.7、detailed-design.md §62.22"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "a. follow(null)(サイトなし) b. bounds() が null c. startCreate(null) の後 d. busy() が真(体積の計測の間・描画の間) e. canStart が真で一覧に無い ID の startEdit f. c を cancel した後"
     expected: "a〜d. canStart 偽、startCreate(null)・startEdit(既存の ID)で session が変わらず beforeStart を呼ばない e. 何もしない f. canStart 真"
@@ -152,7 +152,7 @@ cases:
     priority: high
     target: "src/renderer/services/hide-volume.service.ts の save・saveBlock"
     design_ref: "detailed-design.md §62.7"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "a. セッションなしの saveBlock b. startCreate(null) の直後の saveBlock と save c. 置いて setName('') の後の saveBlock と save d. 名前を戻し、settings.patch が偽を返す口で save e. 続けて追加して真を返す口で save"
     expected: "a. null b. 'notPlaced'、patch を呼ばずセッションは残る c. 'nameEmpty'、patch を呼ばない d. 帯 app:hideVolume に hideVolumeSaveFailed、session null、一覧の末尾に立体 e. 帯が消える"
@@ -165,7 +165,7 @@ cases:
     priority: normal
     target: "src/renderer/services/hide-volume.service.ts の setMode・toPolygon・nudgeMove・nudgeRotate・selectVertex・setShape・removeSelected・shapes・editing"
     design_ref: "detailed-design.md §62.7"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "入りの立体 X・Y(Y は 3 頂点の多角形)で a. startCreate([0, 0, 0]) → toPolygon → setMode('move') → nudgeMove('x', +1) → nudgeRotate('z', +1) b. setShape(形, 'intersect') c. Y を startEdit して selectVertex(0) → removeSelected() d. c の間の shapes と editing"
     expected: "a. session が純関数を同じ順に当てた値と等しい b. session の shape が形・notice 'intersect' c. 頂点 3 個のまま・notice 'minVertices' d. shapes が X だけ、editing 真"
@@ -178,7 +178,7 @@ cases:
     priority: normal
     target: "src/renderer/services/hide-volume.service.ts の setHover・hoverId・viewSession・viewVolume"
     design_ref: "detailed-design.md §62.7"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "立体 X(0〜2 m 角・高さ 0〜3 m)・Y の一覧と偽の視点の口(camera・aspect・placeViewAt の記録)で a. setHover('X')・setHover('none')・setHover(null) b. 置く前の viewSession c. startCreate([10, 10, 0]) の後の viewSession d. viewVolume('X') e. X を startEdit して形を動かした後の viewVolume('X') と viewVolume('Y')"
     expected: "a. hoverId 'X'・null・null b. placeViewAt を呼ばない c. placeViewAt の注視点 (10, 10, 0.5) d. placeViewAt の注視点 (1, 1, 1.5)・カメラが hideViewpoint の値、入切・outlined は変わらない e. X はセッションの形の箱の中心、Y は Y の箱の中心で、session は残る"
@@ -192,7 +192,7 @@ cases:
     priority: normal
     target: "src/renderer/services/hide-volume.service.ts の follow・startEdit・cancel・removeSelected・setShape"
     design_ref: "detailed-design.md §62.7"
-    spec_file: site-vantage/test/renderer/services/hide-volume.service.test.ts
+    spec_file: packages/app/test/renderer/services/hide-volume.service.test.ts
     implemented: true
     input: "a. X を outlined に入れホバーし notice を 'hideLimit' にして startEdit('X') の後に follow(別の組) b. startCreate(null) の間の startEdit('X') c. セッションなしの cancel()・removeSelected()・setShape(形, null) d. 頂点を選んでいない多角形のセッションの removeSelected()"
     expected: "a. session null・outlined 空・hoverId null・notice null b. session は追加のまま c. どれも session null のまま・保存なし d. 形と notice が変わらない"
@@ -208,7 +208,7 @@ cases:
     priority: high
     target: "src/shared/hide-volume.ts の parseHideVolume・HIDE_VOLUME_LIMITS・readHideVolumeRows"
     design_ref: "detailed-design.md §62.2"
-    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    spec_file: packages/app/test/shared/hide-volume.test.ts
     implemented: true
     input: "a. shape の無い 4 頂点の正方形 b. shape 'rect' で hideRectVertices([0, 0], 4, 2, 0) と hideRectVertices([0, 0], 4, 2, 30) c. shape 'rect' で平行四辺形の 4 頂点 d. shape 'rect' で 5 頂点 e. shape 'circle' f. 底面 1・上面 1.01 と上面 1.0099 g. HIDE_VOLUME_LIMITS h. readHideVolumeRows に b の 1 つ目と e の立体を持つ行"
     expected: "a. shape 'polygon' b. shape 'rect' と 'polygon' c. 'polygon' d. 'polygon' e. null f. 立体・null g. minHeight 0.01 を持つ h. b の 1 つ目だけの行で shape 'rect'"
@@ -221,7 +221,7 @@ cases:
     priority: high
     target: "src/shared/hide-volume.ts の isHideRect・hideRectFrame・hideRectVertices"
     design_ref: "detailed-design.md §62.2"
-    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    spec_file: packages/app/test/shared/hide-volume.test.ts
     implemented: true
     input: "a. hideRectVertices([0, 0], 2, 2, 0) b. hideRectVertices([5, 5], 4, 2, 30) の isHideRect と hideRectFrame c. b を逆の順(時計回り)にした物 d. 平行四辺形 (0, 0)・(2, 0)・(3, 1)・(1, 1) e. 頂点 0 と 1 が同じ点の 4 頂点 f. b を JSON で往復した物と、各座標に 1e-9 を足した物 g. b の頂点 2 を (0.001, 0) ずらした物"
     expected: "a. (−1, −1)・(1, −1)・(1, 1)・(−1, 1) b. 真、中心 (5, 5)・u (cos30°, sin30°)・幅 4・奥行 2・角 30 c. 偽・hideRectFrame null d. 偽 e. 偽 f. どちらも真 g. 偽"
@@ -234,7 +234,7 @@ cases:
     priority: high
     target: "src/shared/bridge-api.ts の DEFAULT_SETTINGS・parseSettingsPatch・parseHideVolumePanelPatch・SETTINGS_LIMITS.hideVolumeEmbed、src/main/settings-store.ts の readHideVolumePanel、src/renderer/services/settings.service.ts の mergeSettings"
     design_ref: "detailed-design.md §62.21.1、detailed-design.md §62.3"
-    spec_file: site-vantage/test/main/hide-volume-panel-settings.test.ts
+    spec_file: packages/app/test/main/hide-volume-panel-settings.test.ts
     implemented: true
     input: "a. DEFAULT_SETTINGS.panels.hideVolume と SETTINGS_LIMITS.hideVolumeEmbed b. panels.hideVolume の変更 { dock: 'float' }・{ embedHeight: 100 }・{ embedHeight: 20000 }・{ embedHeight: null }・{ width: 280 } と、embedHeight 99・20001・'300'、dock 'side'、width 279、知らないキー c. 読み直しに { dock: 'float', x: 120, y: 40, width: 420, embedHeight: 300 }・{ dock: 'Float', x: −1, embedHeight: 50 }・値なし d. 既定に { hideVolume: { embedHeight: 240 } } を重ねる、{ model3d: { x: 50 } } を重ねる"
     expected: "a. { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom', pointsInsideOnly: false, pointsHighlight: false }、100〜20000 b. 前の 5 つは受け、後ろはどれも parseSettingsPatch が null c. そのまま(fill は 'bottom'、pointsInsideOnly・pointsHighlight は偽)、dock 'embed'・x 12・embedHeight null(ほかは既定)、既定 d. hideVolume の embedHeight 240 で model3d は既定のまま、model3d の x 50 で hideVolume は既定のまま"
@@ -247,7 +247,7 @@ cases:
     priority: normal
     target: "src/renderer/app/hide-volume-ui.ts の resolveHideEmbedHeight"
     design_ref: "detailed-design.md §62.21.3"
-    spec_file: site-vantage/test/renderer/app/hide-volume-ui.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-ui.test.ts
     implemented: true
     input: "a. (null, 900)・(null, 2400)・(NaN, 900) b. (250, 900) c. (50, 900) d. (850, 900) e. (null, 205)・(null, 206) f. (300, 6)・(300, 5)・(300, NaN)"
     expected: "a. 300・500・300 b. 250 c. 100 d. 794 e. 99.5・100 f. null・null・null"
@@ -260,7 +260,7 @@ cases:
     priority: normal
     target: "src/shared/hide-volume.ts の isHideRect・parseHideVolume、src/main/settings-store.ts の readHideVolumePanel"
     design_ref: "detailed-design.md §62.2、detailed-design.md §62.21.1"
-    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    spec_file: packages/app/test/shared/hide-volume.test.ts
     implemented: true
     input: "a. isHideRect に 3 頂点・台形 (0, 0)・(4, 0)・(3, 2)・(1, 2)(向かい合う辺の和が 0 でない)・平行四辺形 (0, 0)・(2, 0)・(3, 1)・(1, 1)(和は 0 で直交しない)・時計回りの矩形・反時計回りの矩形 b. parseHideVolume の shape なし・'polygon'・'rect'(局所の軸に沿う矩形) c. readHideVolumePanel に null・数・配列・{ x: 'a' }・{ width: 20001 }・{ y: 20000 }"
     expected: "a. 偽・偽・偽・偽・真 b. 'polygon'・'polygon'・'rect' c. null・数・配列は既定、x 12、width 280、y 20000"
@@ -275,7 +275,7 @@ cases:
     priority: high
     target: "src/renderer/app/hide-volume-ops-panel.ts・hide-volume-floating.ts・hide-volume-panel.ts・app-shell.ts の原文"
     design_ref: "detailed-design.md §62.20、detailed-design.md §62.21.2、detailed-design.md §62.21.3"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
     expected: "1. 操作パネルに §62.20.2 の表の testId が全部あり、部品が入力を持たず見出し(題・姿の切り替え・閉じる)を持たない、名前の欄に maxlength が無く、§62.20.2 の理由と知らせのキーの対応を持つ 2. model3d-ui の MOVE_PRESETS・ROTATE_PRESETS・PIVOT_ICONS・PIVOT_LABEL_KEYS・visiblePivots と Model3dIcon・mode-shortcut-layout を import し、Model3dOpsPanel を import しない 3. 窓に §62.21.2 の testId と <sv-hide-volume-ops-panel />、floating-layout の関数、閉じるが cancel()、移動ハンドルの題の dblclick が viewSession()、保存先 panels.hideVolume。app-shell に <sv-hide-volume-floating /> が 1 つ 4. 区画に hide-volume-embed-split・hide-volume-embed、.embed-header の hide-volume-ops-title・hide-volume-panel-float・hide-volume-ops-close と .embed-body の <sv-hide-volume-ops-panel />、resolveHideEmbedHeight、pointerup・pointercancel・lostpointercapture での embedHeight の保存、ResizeObserver"
@@ -289,7 +289,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/view-menu.ts・model3d-row.ts・viewport.ts・app.config.ts、src/renderer/view/site-view-controller.ts・pano-view-controller.ts の原文、src/renderer/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §62.8、detailed-design.md §62.11、detailed-design.md §62.18、detailed-design.md §62.22"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文と辞書"
     expected: "1. view-menu の 'hideVolume' の項目 view-menu-hide-volume・アイコン clearSpace・文言 hideVolume.menu.add・入力 clearSpace が矩形を追加の後 2. viewport の MenuState に clear、開く条件 place || (clear !== null && hide.canStart())、menuChosen の startCreate(clear.point, clear.normal ?? null) と panels.right の section 'hideVolume'、gizmoOnly に hide.editing()(measureTool の述語に hide.editing() が無い)、#startHideSession に HideHandleLayer・TransformGizmo・useHideSession・beforeEachRender の prepareFrame、otherGizmoHit に gizmoHitAt、surfaceClick の place(hit.point, hit.normal ?? null)、gizmoProbeHandles を 3D モデルとスペースクリアの口が使う 3. app.config の排他は UT-7461 4. model3d-row の model3d-row-draw-edit がセッションの間 aria-disabled 5. 辞書の §62.11 の操作パネルとメニューのキー(editor の題・欄・close・guide 2・reason 4・name 2・reject 3)が ja / en で空でなく、guide.beforePlace の ja が §62.20.3 の文、reason.invalidShape と reject.vertexLimit が詳細設計 §62.11 の文 6. hideVolume の guideDraw・guideEdit・bottom・top・heightInvalid・tooMany・unit・command.addPolygon が ja / en に無い"
@@ -303,7 +303,7 @@ cases:
     priority: normal
     target: "src/shared/test-probe.ts の HideVolumeProbe・parseHideVolumeProbe"
     design_ref: "detailed-design.md §62.23"
-    spec_file: site-vantage/test/shared/test-probe.test.ts
+    spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
     input: "P = { outlines: [], preview: null, session: null, handles: [], grip: null, gizmoHandles: [], proxy: null, plate: false, axes: false, hoverId: null, panel: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, shown: null }, fill: { mode: 'bottom', faces: [] } } で a. P b. session を { kind: 'create', targetId: null, placed: true, mode: 'shape', space: 'object', shape: 'rect', origin: [10, 20, 3], orientationDeg: [0, 0, 0], vertices: [[−1, −1], [1, −1], [1, 1], [−1, 1]], bottom: 0, top: 1, points: [[9, 19, 3], [11, 19, 3], [11, 21, 3], [9, 21, 3], [9, 19, 4], [11, 19, 4], [11, 21, 4], [9, 21, 4]], modelOrigin: [10, 20, 3], boxCenter: [10, 20, 3.5], level: false, name: 'スペースクリア 1', selected: null, saveBlock: null, notice: null, shortcutsEnabled: true, topFill: false, dragging: null }、handles を [{ kind: 'corner', face: 'bottom', index: 0, x: 10, y: 20, selected: false }]、plate 真、hoverId 'a'、panel.shown 'float' にした Pb と、Pb の handles の face を 'top'・grip を { face: 'top', index: 2, hovered: 'rotate', vertical: { x: 1, y: 2 }, rotate: { x: 3, y: 4 } } にしたもの c. Pb からキーを 1 つずつ(grip を含む)除いたもの・余計なキーを足したもの d. Pb の値を 1 つずつ壊したもの(handles の kind が 'edge'・'height'、face が 'side'、grip の hovered が 'scale'・vertical が x だけ・rotate が無い など)"
     expected: "a. 同じ値 b. 同じ値 c. どれも null d. どれも null"

@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/shared/measure.ts の parseMeasurement"
     design_ref: "detailed-design.md §13.18.1、functional-design.md §12.18.6"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "a. color #1a2b3c・note 説明・folder A 棟 b. 3 つとも無い c. note 1,000 字・folder 100 字 d. 大文字・3 桁・数の色、空・1,001 字の説明、空・前後に空白・101 字のフォルダ"
     expected: "a はそのまま読む。b は color・note・folder のキーを持たない。c は読む。d はどれも null"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/shared/measure.ts の parseMeasureDisplay・DEFAULT_MEASURE_DISPLAY、src/shared/bridge-api.ts の parseSettingsPatch、src/main/settings-store.ts の normalizeSettings"
     design_ref: "detailed-design.md §13.18.1、functional-design.md §12.18.5"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "parseMeasureDisplay に 5 項目・知らないキー付き・1 項目だけ・数の混じり・null。parseSettingsPatch に 5 項目と 1 項目。normalizeSettings に無い・names と plane が真で segments が文字列・文字列"
     expected: "5 項目だけ受け、他は null。パッチは 5 項目で受け、1 項目で null。既定は names 偽・segments 真・cursor 偽・magnifier 真・plane 偽。読むときは真偽値の項目だけ採り、他と文字列そのものは既定"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-edit.ts の measureCenter・translateMeasurement・rotateMeasurement・withinLimits"
     design_ref: "detailed-design.md §13.18.2、functional-design.md §12.18.1"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "(1, 2, 3)・(3, 2, 3) の距離(横)を (0.5, −1, 2) 動かす・(2, 2, 3) のまわりに 90° 回す・差 0 と角 0・(2e8, 0, 0) 動かす。点が無いときの重心"
     expected: "重心 (2, 2, 3)。移動は (1.5, 1, 5)・(3.5, 1, 5)、回転は (2, 1, 3)・(2, 3, 3)(高さ 3 のまま)。差 0・角 0 は同じ物を返す。元の点は変わらない。2e8 動かすと上限の外(偽)。点が無ければ (0, 0, 0)"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-edit.ts の duplicateMeasurement"
     design_ref: "detailed-design.md §13.18.3、functional-design.md §12.18.2"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "表示を切った断面 (0, 0, 0)・(2, 1, 0)(色・説明・フォルダ・幅 0.4)を id c・名前 断面 2・時刻 9 で、at なしと at (10, 10, 1) で複製する"
     expected: "at なしは点・色・説明・フォルダ・幅が同じで id・名前・時刻が新しく表示が真。at ありは点が (10, 10, 1)・(12, 11, 1)"
@@ -62,7 +62,7 @@ cases:
     priority: medium
     target: "src/renderer/view/measure-edit.ts の MEASURE_COLORS・nextColor・normalizeNote・normalizeFolder"
     design_ref: "detailed-design.md §13.18.3、functional-design.md §12.18.3、functional-design.md §12.18.4"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "候補の一覧。nextColor(無し, 0)・(候補 1 番目, 0)・(無し, 0.9999)・(候補 4 番目, 0〜0.95 の 20 刻み)。説明 「  a  」・空白だけ・1,001 字、フォルダ 「 F 」・空・101 字"
     expected: "候補は 8 色の #rrggbb で #1a73e8 と #f57c00 を含まない。順に 1 番目・2 番目・8 番目、4 番目の色は選ばない。説明 a・null・undefined、フォルダ F・null・undefined"
@@ -75,7 +75,7 @@ cases:
     priority: medium
     target: "src/renderer/view/measure-edit.ts の groupByFolder"
     design_ref: "detailed-design.md §13.18.3、functional-design.md §12.18.4"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "1(b)・2・3(a)・4(b)・5 の順の列。フォルダ x だけの 1 件。空の列"
     expected: "[null: 2, 5]・[a: 3]・[b: 1, 4]。x だけの組。空の列は組なし"
@@ -88,7 +88,7 @@ cases:
     priority: medium
     target: "src/renderer/view/measure-edit.ts の helperPlane"
     design_ref: "detailed-design.md §13.18.4、functional-design.md §12.18.5"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "多角形(横)の (1, 2, 3)。距離(横)の点なし・距離(自由)・距離(縦)・多角形(縦)の 1 点・長方形(縦)の (0, 0, 0)・(0, 0, 5)・長方形(縦)の (0, 0, 1)・(3, 0, 2)"
     expected: "(−1, 0, 3)・(3, 0, 3)・(3, 4, 3)・(−1, 4, 3)。null が 5 つ。最後は (−2, 0, −1)・(5, 0, −1)・(5, 0, 3)・(−2, 0, 3)"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-draw.ts の drawList"
     design_ref: "detailed-design.md §13.18.4、functional-design.md §12.18.3"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "色 #43a047 の多角形(自由)と色の無いポリラインを描く。多角形を選んで描く"
     expected: "色が添わるのは多角形の path・fill・marker だけで値は #43a047。選んだときは何にも添えない"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-draw.ts の drawList"
     design_ref: "detailed-design.md §13.18.4、functional-design.md §12.18.5"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "ポリライン P 1(区間 1 m × 2)・長方形(横)R 1(2 m × 2 m)・断面 S 1 を、名前を入れて・区間の長さを切って・表示の設定を省いて描く"
     expected: "名前あり: 主な値は 「P 1\\n計 2.00 m」・「R 1\\n4.0 m²」・「S 1 幅 0.40 m」で、他のラベルが 4 つ。区間なし: 「計 2.00 m」・「4.0 m²」・「S 1 幅 0.40 m」だけ。省くと 「1.00 m」・「1.00 m」・「計 2.00 m」"
@@ -127,7 +127,7 @@ cases:
     priority: medium
     target: "src/renderer/view/measure-draw.ts の drawList、src/renderer/view/measure-format.ts の createLabelFormatter"
     design_ref: "detailed-design.md §13.18.4、functional-design.md §12.18.5"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "候補 (0, 10, 0) を、カーソルの座標なし・ありで描く。多角形(横)の 1 点目 (0, 10, −1) を置いている間を、補助平面なし・ありで描く。距離(自由)を補助平面ありで描く"
     expected: "なしはラベル 0。ありは key cursor・anchor cursor・(100, 100)・「X 0.00  Y 10.00  Z 0.00」の 1 つ。補助平面はありのときだけ color plane の fill と path があり、列の最初が plane:fill。距離(自由)には出ない"
@@ -140,7 +140,7 @@ cases:
     priority: medium
     target: "src/renderer/view/measure-draw.ts の drawList"
     design_ref: "detailed-design.md §13.18.4、functional-design.md §12.18.3"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "距離 d を hoverId d・null で描く。表示を切った d・置いている d を hoverId d で描く"
     expected: "hoverId d は列の最後が { type tools, key tools, id d } で位置は主な値のラベルと同じ。他は tools が無い"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/renderer/services/measure.service.ts の recolor・setNote・setFolder・setFolderVisible"
     design_ref: "detailed-design.md §13.18.3、functional-design.md §12.18.3、functional-design.md §12.18.4"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "乱数 0 の偽の口で、a・b(F)・c(F)の列を読み、a の色を 2 回変え、説明 「  メモ 」・同じ値・1,001 字・空、フォルダ 「 G 」・空を当て、F の表示を切る。無い id へも当てる"
     expected: "色は候補の 1 番目・2 番目。説明 メモ の後に 1,001 字は取りやめ、空で note のキーが無くなる。フォルダ G の後に空で folder のキーが無くなる。F を切ると b・c だけ表示が偽になり、書きが 2 回増える。無い id は何もしない"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/renderer/services/measure.service.ts の copy・paste・clipboard"
     design_ref: "detailed-design.md §13.18.3、functional-design.md §12.18.2"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "距離(自由)a(名前 distanceFree 1・色付き)の列で、写す前に貼る・選ぶ前に写す・a を選んで写し、(5, 5, 5) へ・at なしで・(3e8, 0, 0) へ貼り、サイトを閉じて貼る"
     expected: "写す前の貼りと選ぶ前の写しは偽。(5, 5, 5) の貼りは id n1・名前 distanceFree 2・表示 真・点 (5, 5, 5)・(6, 5, 5)・時刻 77・色を写した計測を足して選ぶ。at なしは元の位置。上限の外と閉じたサイトは偽。写しはサイトを閉じても a のまま"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-controller.ts の hover・hoverId・setPreview・setDisplay・hoverPoint"
     design_ref: "detailed-design.md §13.18.2、detailed-design.md §13.18.4"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "ラベルの当たりが d の書き手で、ホバー・外す・道具を選んでのホバー・toolsBlocked 真のホバー。(0, 0, 1) だけずらした写しを描き、写しを外して描き、名前を入れて描き、ホバーの前後の hoverPoint"
     expected: "待機のホバーで hoverId d、描いた列の最後が tools。外すと null、道具を選ぶと null、toolsBlocked では null。写しの印は y 90、外すと 100。名前ありのラベルは 「distanceFree\\n」を含む。ホバーの前は null、(30, 40) の後は (30, 10, 40)"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-gizmo.ts の MeasureGizmoInput・yawOf"
     design_ref: "detailed-design.md §13.18.2、functional-design.md §12.18.1"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "代理の物を begin・drag で直接動かす偽のギズモで、距離(横)(0, 0, 1)・(2, 0, 1) に付け、x の矢印で 50 px(0.5 m)動かして離す。rz で π/2 回して Escape。修飾キー・右ボタン・当たり無し・付ける前の押下。計測を外して描く。0.7 rad の四元数"
     expected: "attach(proxy, translate)・space world・moveWithRotate 真・代理 (1, 0, 1)。移動は写し (0.5, 0, 1)・(2.5, 0, 1) で、離すまで保存せず、離すと写しを外して 1 回保存。回転は 1 点目 (1, −1, 1) で、Escape は真を返して写しを外し保存しない。ドラッグでない Escape は偽。押下はどれも取らない。外すと detach。yawOf は 0.7"
@@ -205,7 +205,7 @@ cases:
     priority: medium
     target: "src/renderer/app/viewport.ts の measureShortcut・#startMeasureGizmo、src/renderer/view/site-view-controller.ts の useMeasureGizmo、src/renderer/view/pano-view-controller.ts の #drawMagnifier、src/renderer/view/measure-overlay.ts"
     design_ref: "detailed-design.md §13.18.2、detailed-design.md §13.18.3、detailed-design.md §13.18.4、detailed-design.md §13.18.5"
-    spec_file: site-vantage/test/renderer/view/measure-edit-ops.test.ts
+    spec_file: packages/app/test/renderer/view/measure-edit-ops.test.ts
     implemented: true
     input: "それぞれの原文を読む"
     expected: "measureShortcut はフォーカスの判定の後に Ctrl・Meta と KeyC・KeyV の判定、置いている途中・ドラッグ・ギズモのドラッグの除外、paste(hoverPoint) を持つ。useMeasureGizmo は計測の位置へ splice し panoClaims へ unshift。ギズモの対象は表示を入れ道具を選んでいない計測。#drawMagnifier は magnifierOn の偽で消し #current を見ない。点群の表示でも #magnifierAt を更新。ホバーの道具は recolor・setVisible(偽)・requestRemove へ渡し、pointerleave で消す"

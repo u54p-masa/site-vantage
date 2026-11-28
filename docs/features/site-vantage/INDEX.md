@@ -1272,7 +1272,7 @@
 | | 　10.12. 既知の制約 (L258) | 0.9KB | 上面の高さ: 上位 5% の値を使うので、格子の中で高さが変わる斜面と縁では高めに数える(要件 §4… |
 | [functional-design.md](functional-design.md) | (全体) | 51.7KB | feature: site-vantage |
 | | 1. アーキテクチャ設計 (L66) | 0.0KB |  |
-| | 　1.1. プロセス構成と責務 (L68) | 1.3KB | SiteVantage はリポジトリ直下の site-vantage/ に置く独立した Electr… |
+| | 　1.1. プロセス構成と責務 (L68) | 1.3KB | SiteVantage はリポジトリ直下の packages/app/ に置く独立した Electr… |
 | | 　1.2. 全体アーキとの関係 (L83) | 1.2KB | ng-apps のワークスペースにも bundle-editor のパッケージにも入れず、依存は s… |
 | | 　1.3. IPC の口 (L90) | 4.1KB | レンダラから呼べる操作はこの表と §8.2 の表と計測の口(§12.10)と 3D モデルの口(§1… |
 | | 　1.4. Electron の守り (L131) | 2.4KB | ウィンドウ: sandbox・contextIsolation を有効にし、nodeIntegrat… |
@@ -1553,24 +1553,24 @@
 | [test-functional.md](test-functional.md) | (全体) | 91.2KB | feature: site-vantage |
 | | 1. テストケース (L11) | 8.6KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
 | | 2. 前提環境 (L65) | 0.0KB |  |
-| | 　2.1. 起動(手順 L) (L67) | 2.5KB | ビルド: site-vantage/ で npm ci の後、node scripts/build.… |
-| | 　2.2. 画面の読み方と共通の判定 (L80) | 1.7KB | 領域・行・ボタンは data-testid(site-vantage/src/renderer/ap… |
+| | 　2.1. 起動(手順 L) (L67) | 2.5KB | ビルド: packages/app/ で npm ci の後、node scripts/build.… |
+| | 　2.2. 画面の読み方と共通の判定 (L80) | 1.7KB | 領域・行・ボタンは data-testid(packages/app/src/renderer/ap… |
 | | 　2.3. 偽 IVION(接続先: 偽) (L92) | 6.5KB | ログイン・失敗・拒否・Range の 200・期限切れなど、実機で作れない状況に使う。Playwri… |
 | | 　2.4. 実 IVION kke(接続先: kke) (L139) | 1.5KB | 実データでの読み取りの確認に使う。接続先・サイト・アカウントは docs/testing/test-… |
 | | 　2.5. mmview2 の比較(手順 M) (L147) | 0.8KB | 環境 dev-default の mmview2 に docs/testing/README.md … |
 | | 　2.6. 作業フォルダと後片付け (L153) | 0.4KB | 各ケースは temp/site-vantage-ft/<ケース ID/ を作り、user-data … |
 | | 　2.7. キャッシュとオフライン(FT-200〜FT-253) (L159) | 3.5KB | 口 C: メインの evaluate で __siteVantageTest.cacheStats(… |
-| | 　2.8. クロップの試験(FT-400〜FT-428) (L174) | 5.2KB | 見本は site-vantage/e2e/crop.spec.ts。 |
-| | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L189) | 3.6KB | 見本は site-vantage/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
-| | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L206) | 1.3KB | 見本は site-vantage/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
-| | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L217) | 6.5KB | 部屋の点: site-vantage/inference で python -m tests.bim… |
-| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L237) | 4.5KB | 見本は site-vantage/e2e/pano-map.spec.ts。 |
-| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L250) | 4.0KB | 見本は site-vantage/e2e/dollhouse.spec.ts(偽)と site-va… |
-| | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L263) | 5.9KB | 見本は site-vantage/e2e/right-toolbar.spec.ts。 |
-| | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L276) | 1.0KB | 見本は site-vantage/e2e/left-toolbar.spec.ts。 |
-| | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L284) | 0.8KB | 見本は site-vantage/e2e/poi-tree.spec.ts(FT-2003 は e2… |
-| | 　2.17. 左パネルの選択と開くの読み替え(2026-11-06) (L292) | 1.0KB | 見本は site-vantage/e2e/left-select.spec.ts(FT-3800〜F… |
-| | 　2.18. 言語とテーマの切り替えの読み替え(2026-11-06) (L299) | 0.9KB | 見本は site-vantage/e2e/top-bar.spec.ts(FT-4000〜FT-40… |
+| | 　2.8. クロップの試験(FT-400〜FT-428) (L174) | 5.2KB | 見本は packages/app/e2e/crop.spec.ts。 |
+| | 　2.9. メッシュ化の試験(FT-1100〜FT-1149) (L189) | 3.6KB | 見本は packages/app/e2e/mesh.spec.ts。正常系の基本だけを置き、異常系・… |
+| | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L206) | 1.3KB | 見本は packages/app/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
+| | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L217) | 6.5KB | 部屋の点: packages/app/inference で python -m tests.bim… |
+| | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L237) | 4.5KB | 見本は packages/app/e2e/pano-map.spec.ts。 |
+| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L250) | 4.0KB | 見本は packages/app/e2e/dollhouse.spec.ts(偽)と site-va… |
+| | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L263) | 5.9KB | 見本は packages/app/e2e/right-toolbar.spec.ts。 |
+| | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L276) | 1.0KB | 見本は packages/app/e2e/left-toolbar.spec.ts。 |
+| | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L284) | 0.8KB | 見本は packages/app/e2e/poi-tree.spec.ts(FT-2003 は e2… |
+| | 　2.17. 左パネルの選択と開くの読み替え(2026-11-06) (L292) | 1.0KB | 見本は packages/app/e2e/left-select.spec.ts(FT-3800〜F… |
+| | 　2.18. 言語とテーマの切り替えの読み替え(2026-11-06) (L299) | 0.9KB | 見本は packages/app/e2e/top-bar.spec.ts(FT-4000〜FT-40… |
 | | 　2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799・FT-4840〜FT-4843・FT-4885・FT-4886) (L306) | 6.2KB | ケースは test-functional/model-physics-ops.yml・model-p… |
 | | 　2.20. スペースクリアの試験(FT-4400〜FT-4449・FT-4820〜FT-4839・FT-4844〜FT-4852・FT-4915〜FT-4917) (L325) | 17.0KB | ケースは test-functional/hide-volume.yml(効き目・入切・保存・枠線)… |
 | | 3. 方針 (L373) | 2.2KB | 機能試験は画面から見える振る舞いと、偽 IVION の要求の記録・user-data のファイルを判… |
@@ -1579,7 +1579,7 @@
 | | 1. テストケース (L11) | 0.7KB | ケースの正は test-system.yml と、その meta.parts のパーツ(このファイル… |
 | | 2. 前提環境 (L20) | 0.0KB |  |
 | | 　2.1. 実施環境 (L22) | 1.2KB | 各ケースの precondition の先頭に、次のどれで行うかを書く。 |
-| | 　2.2. アプリの起こし方 (L35) | 2.0KB | 環境 F・K: site-vantage/ で node scripts/build.ts --pr… |
+| | 　2.2. アプリの起こし方 (L35) | 2.0KB | 環境 F・K: packages/app/ で node scripts/build.ts --pr… |
 | | 　2.3. 偽 IVION (L48) | 1.3KB | 機能設計 §3.2 の口を応答する試験用の HTTP サーバで、127.0.0.1 で待ち受ける。製… |
 | | 　2.4. 偽 IVION のデータ (L60) | 3.4KB | 色はデータセットごとに固定し、画素の色でどのデータセットの点かを読む。色は、クロップの箱の辺と取っ手… |
 | | 　2.5. 実 IVION の扱い (L89) | 2.1KB | IVION のデータは読むだけとする。サイト・データセット・POI・設定を変えない。 |
@@ -1597,7 +1597,7 @@
 | | 4. 最新の実施状況 (L360) | 1.3KB | 結果の正は test-system-results.yml(ケースごとの結果と meta.last_… |
 | [test-unit.md](test-unit.md) | (全体) | 19.3KB | feature: site-vantage |
 | | 1. テストケース (L11) | 0.9KB | ケースの正は test-unit.yml の meta.parts が指すパーツ(test-unit… |
-| | 2. 前提環境 (L21) | 1.6KB | devcontainer(Linux)の Node 22。site-vantage/ で npm c… |
+| | 2. 前提環境 (L21) | 1.6KB | devcontainer(Linux)の Node 22。packages/app/ で npm c… |
 | | 3. 方針 (L31) | 15.7KB | 網羅基準: 分岐網羅(C1)。目標は meta.coverage_target。 |
 | | 4. 最新の実施状況 (L82) | 0.6KB | 結果の正は test-unit-results.yml(ケースごとの結果と meta.last_ru… |
 

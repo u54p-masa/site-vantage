@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "renderer/app/dataset-open.ts の chosenDataset・datasetOfKey"
     design_ref: "detailed-design.md §2.20、detailed-design.md §4.46、functional-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-open.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/dataset-open.test.ts
     implemented: true
     input: |-
       要約 A・B(別のオブジェクト)、データセットの位置 [0, 1, 2, 3]、選択 c = (A, 鍵 1/00000, 位置 3)。a. 選択なし・今の地点 1/00000 b. c・A・1/00000 c. c・A・2/00004 d. c・A・1/00001 e. c・B・1/00000 f. (A, 1/00000, 9)・A・1/00000 g. 選択なし・今の地点なし h. (A, null, 2)・A・今の地点なし i. 選択なし・7/00000、選択なし・1/00000・データセットなし。ほかに datasetOfKey('12/00003')
@@ -26,7 +26,7 @@ cases:
     priority: high
     target: "renderer/app/dataset-list.ts DatasetList の choose・chosen・currentDataset・offFloor と今の地点の effect"
     design_ref: "detailed-design.md §4.46、detailed-design.md §5.40、functional-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/dataset-list.test.ts
     implemented: true
     input: |-
       要約 S(データセット 0・1・2、地点 0/00000 F1・1/00000 F1・1/00001 F2・2/00000 F2)、今の地点 1/00000。[chosen, currentDataset] を読む: a. 作った直後 b. choose(2) c. 今の地点を 1/00001 にする d. choose(0) の後に要約を作り直す e. 今の地点を null にする。f. 選択の階(selectedFloors)を [F2]・null にして offFloor を読む。g. 作り直して effect を流した後に choose(2) → 今の地点 1/00001 → effect → 今の地点 1/00000 → effect
@@ -43,7 +43,7 @@ cases:
     priority: normal
     target: "renderer/app/dataset-list.ts DatasetList のテンプレートと effect"
     design_ref: "detailed-design.md §4.46、functional-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/renderer/app/dataset-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/dataset-list.test.ts
     implemented: true
     input: |-
       dataset-list.ts の原文を読む: a. dataset-<位置> の行の開きタグ b. dataset-pick-<位置> のボタン c. dataset-here-<位置> の印と枚数 d. 今の地点の effect と chosen・choose
@@ -61,7 +61,7 @@ cases:
     priority: high
     target: "renderer/app/panorama-list.ts PanoramaList の title・panoramas"
     design_ref: "detailed-design.md §4.46、functional-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panorama-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panorama-list.test.ts
     implemented: true
     input: |-
       要約(データセット 0 A・1 B・2 C、地点の順 0/00000・1/00000・0/00001・1/00001・1/00002)。[title, 行の鍵の列] を読む: a. 入力 dataset が既定(null) b. 1 c. 0 d. 2 e. 要約を null にする
@@ -76,7 +76,7 @@ cases:
     priority: normal
     target: "renderer/app/panorama-list.ts PanoramaList のテンプレートと effect"
     design_ref: "detailed-design.md §4.46、functional-design.md §2.8、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panorama-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panorama-list.test.ts
     implemented: true
     input: |-
       panorama-list.ts の原文を読む: a. pano-<鍵> の行の開きタグ b. mark-<鍵>・添え書き・見出し pano-list-title c. effect
@@ -93,7 +93,7 @@ cases:
     priority: normal
     target: "renderer/app/split-ratio.ts の readRatio・writeRatio"
     design_ref: "detailed-design.md §2.20"
-    spec_file: bundle-editor/packages/app/test/renderer/app/split-ratio.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/split-ratio.test.ts
     implemented: true
     input: |-
       localStorage は getItem の答えを試験が決め setItem を記録する偽物。既定 0.35 で readRatio を読む: a〜g. 値 '0.5'・無し・'abc'・'0'・'1'・'-0.2'・'1.5' h. 読み書きが例外を投げる。続けて例外を投げる偽物で writeRatio、例外を投げない偽物で writeRatio('bundle-editor.listRatio', 0.25)
@@ -110,7 +110,7 @@ cases:
     priority: normal
     target: "renderer/app/split-ratio.ts の topPaneRatio"
     design_ref: "detailed-design.md §4.47"
-    spec_file: bundle-editor/packages/app/test/renderer/app/split-ratio.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/split-ratio.test.ts
     implemented: true
     input: |-
       箱の上端 100・境目 6・最小 80・grab 0 で topPaneRatio を求める: a. 高さ 406・y 240 b. y 150 c. y 100 d. y 460 e. y 900 f. 高さ 166・y 240 g. 高さ 167・y 240
@@ -125,7 +125,7 @@ cases:
     priority: normal
     target: "renderer/app/split-ratio.ts の topPaneRatio(grab)"
     design_ref: "detailed-design.md §4.47、functional-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/renderer/app/split-ratio.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/split-ratio.test.ts
     implemented: true
     input: |-
       箱の上端 100・高さ 406・境目 6・最小 80(使える高さ 400)・境目の上端 240(上の枠 140)。a. 境目の中央(grab 3)を押して y 243 → 343 b. grab 3 で y 243(動かさない) c. 上端(grab 0)を押して y 340 d. grab 3 で y 243 − 2000・243 + 4000
@@ -141,7 +141,7 @@ cases:
     priority: normal
     target: "renderer/app/app-shell.ts AppShell の左の列と startListSplit"
     design_ref: "detailed-design.md §4.47、detailed-design.md §2.20、functional-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/renderer/app/app-shell.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/app-shell.test.ts
     implemented: true
     input: |-
       app-shell.ts の原文を読む: a. 左の列のテンプレート b. 封じ込めの暗くする規則 c. 定数・比率の signal と格子の行 d. startListSplit
@@ -159,7 +159,7 @@ cases:
     priority: normal
     target: "renderer/i18n/ja.json の list"
     design_ref: "detailed-design.md §1.19、detailed-design.md §3.11"
-    spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/merge-i18n.test.ts
     implemented: true
     input: |-
       アプリの辞書を読み、DatasetList の選ぶボタンと PanoramaList のテンプレートが引く list のキーを集める

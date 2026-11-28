@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "renderer/view/pano-depth.ts"
     design_ref: "detailed-design.md §4.72"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pano-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pano-depth.test.ts
     implemented: true
     input: "t = 3、τ = 0.3 で s = 2、2.7、2.7 より少し小さい値、5、0。"
     expected: "2 と 2.7 より少し小さい値は真。2.7 ちょうど・5・0 は偽。"
@@ -22,7 +22,7 @@ cases:
     priority: normal
     target: "renderer/view/pano-depth.ts"
     design_ref: "detailed-design.md §4.72"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pano-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pano-depth.test.ts
     implemented: true
     input: "全画素が一定の深度の画像(2 型)、地点から 3 m の点、τ = 0.3、深度 2・2.7・5・0。距離 0 の点。"
     expected: "順に 真・偽・偽・偽。距離 0 は偽。"
@@ -34,7 +34,7 @@ cases:
     priority: normal
     target: "renderer/view/pano-depth.ts"
     design_ref: "detailed-design.md §4.72"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pano-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pano-depth.test.ts
     implemented: true
     input: "局所の +x の方向だけ深度 1 m の画像(2 型)、z 軸まわり +90° の四元数、サイトの +y と +x の点。"
     expected: "+y の点は裏、+x の点は裏でない。恒等の四元数では逆になる。"
@@ -46,7 +46,7 @@ cases:
     priority: normal
     target: "renderer/view/pano-depth.ts"
     design_ref: "detailed-design.md §4.72"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pano-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pano-depth.test.ts
     implemented: true
     input: "正距円筒とキューブの既知の方向(軸の向き・極・経度 ±180°)と、面の境の方向。"
     expected: "画素の組が期待と完全に一致する。キューブの x は面の番号 × N から始まり、どの方向も画像の中。"
@@ -58,7 +58,7 @@ cases:
     priority: normal
     target: "reader/occlusion.ts"
     design_ref: "detailed-design.md §4.72"
-    spec_file: bundle-editor/packages/app/test/reader/pano-depth-image.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/pano-depth-image.test.ts
     implemented: true
     input: "方向で値が変わる合成の深度(2 型)。全周に散らした方向。"
     expected: "大きさは正距円筒 64 × 32、キューブ 96 × 16。panoDepthAt(image, d) と DepthLookup.depthAt(d) が全方向で一致する。"
@@ -70,7 +70,7 @@ cases:
     priority: normal
     target: "reader/reader-service.ts"
     design_ref: "detailed-design.md §4.72"
-    spec_file: bundle-editor/packages/app/test/reader/pano-depth-image.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/pano-depth-image.test.ts
     implemented: true
     input: "合成の bundle の地点、深度タイルを壊した地点、知らない鍵。"
     expected: "順に画像・null・INTERNAL。OPS の集合は shared の試験で固定する。"
@@ -82,7 +82,7 @@ cases:
     priority: normal
     target: "renderer/view/pano-depth.ts"
     design_ref: "detailed-design.md §4.72"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pano-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pano-depth.test.ts
     implemented: true
     input: "PANO_HIDE_GLSL の原文、LineMaterial の頂点の原文、目印の無い原文。"
     expected: "比べる式・texelFetch・面の選び方の行を含む。vHidePos は切り詰めの後に書かれる。目印が 0 か 2 なら投げる。"
@@ -94,7 +94,7 @@ cases:
     priority: normal
     target: "renderer/view/edit-layer.ts"
     design_ref: "detailed-design.md §4.72"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pano-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pano-depth.test.ts
     implemented: true
     input: "選択中のボリューム(水平・垂直・自由)。setPanoDepth・setPanoTolerance・null。テクスチャの差し替え。"
     expected: "uPanoOn・uPanoPos・uPanoQuat・uPanoTolerance が共有され、テクスチャは NearestFilter・RedFormat・FloatType・mipmap なし。前のテクスチャは捨てる。uHideOn は偽のまま。ハンドルと下書きの材質は判定を持たない。"
@@ -106,7 +106,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts"
     design_ref: "detailed-design.md §5.55"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-pano-depth.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-pano-depth.test.ts
     implemented: true
     input: "試験用の読み取りの応答。地点の表示、応答前の移動、点群表示への切り替え、null の応答。"
     expected: "優先度は markers。応答で深度が入り、点群表示で切れ、前の地点の応答は使わず、null なら切れたまま。τ はプロジェクトの値が渡る。"

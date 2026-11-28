@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "renderer/view/crop-box.ts の初期の箱と CloudNavigator の control の切り替え"
     design_ref: "detailed-design.md §4.34、detailed-design.md §5.31、functional-design.md §2.10.8"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       a. 一人称・位置 (0, 0, 1.5)・yaw 90・pitch 0 で出す b. yaw 0・pitch −30 で出す c. a の後に左で回ってから消す d. a の後に箱を (5, 5, 0) へ動かす e. オルソで出して消す
@@ -29,7 +29,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-box.ts の cropInverse と cropContains"
     design_ref: "detailed-design.md §4.34"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       箱 中心 (1, 2, 3)・大きさ (4, 6, 2)・Rz(90°)。点 a. (1, 2, 3) b. (1, 4, 3) c. (−2, 2, 3) d. (1, 2, 4) e. (1, 4.001, 3) f. (1, 2, 4.0001) g. (−2.001, 2, 3)
@@ -45,7 +45,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-box.ts の boxesIntersect"
     design_ref: "detailed-design.md §4.34、detailed-design.md §5.14"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       A は中心 (0, 0, 0)・大きさ (2, 2, 2)・回転なし。B は大きさ (2, 2, 2) で a. 中心 (1, 0, 0)・回転なし b. 中心 (2.01, 0, 0)・回転なし c. 中心 (2.4, 2.4, 0)・Rz(45°) d. 面の 6 軸ではどれも重なり、辺の外積の軸でだけ 0.01 m 分かれる配置(試験が 6 軸の重なりを確かめて作る) e. d の B を分かれる軸の向きへ A 側に 0.02 m 寄せる
@@ -61,7 +61,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-box.ts の cropOutline"
     design_ref: "detailed-design.md §4.34、detailed-design.md §4.24"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       中心 (0, 0, 0)・大きさ (4, 2, 3) で回転 a. なし b. Rx(30°) c. Rz(45°) d. Rx(30°)·Rz(45°)(先に Rz)
@@ -78,7 +78,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-box.ts の cropHandles"
     design_ref: "detailed-design.md §4.34、detailed-design.md §2.16"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       箱 中心 (0, 0, 0)・大きさ (4, 2, 6)・回転なし。写像は 1 px = 0.01 m のオルソで、視線は a. (10, 10, 10) から中心へ b. (−10, 10, 10) から中心へ
@@ -94,7 +94,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-box.ts の pickCropHandle"
     design_ref: "detailed-design.md §4.34、detailed-design.md §2.16"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       画面に写したハンドルからの距離でカーソルを置く: a. 面の丸から 10 px と 10.1 px b. 円弧から 6 px と 6.1 px c. 軸の線から 6 px と 6.1 px d. 面の丸 8 px・軸の線 2 px e. 円弧 5 px・軸の線 1 px f. 面の丸 2 つから 7 px と 3 px g. どれからも 20 px
@@ -110,7 +110,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-box.ts の dragCropBox(面の丸)"
     design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       押した時の箱 中心 (0, 0, 0)・大きさ (10, 10, 3)。+x の面の丸を (5, 0) で押し、今の光線 a. (7, 0.5) b. (−4.95, 0) c. a の後に (5, 0) へ戻す。d. 箱を Rz(90°) にし、+x の面の丸(世界の (0, 5, 0))を押して (0.3, 6) へ
@@ -127,7 +127,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-box.ts の dragCropBox(軸の線と平行の扱い)"
     design_ref: "detailed-design.md §4.34、detailed-design.md §2.16"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       押した時の箱は UT-818 と同じ。a. x の線を (0, 0) で押して (3, 0.2) へ b. Rz(90°) の箱の x の線を (0, 0) で押して (0.2, 3) へ c. 上から見て z の線と +z の面の丸を動かす。視線を (sin α, 0, −cos α) にして z の線を動かす d. cos α = 0.995 e. cos α = 0.9951
@@ -143,7 +143,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-box.ts の dragCropBox(回転の円弧)"
     design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       押した時の箱は UT-818 と同じ。z の円弧を、画面に写した中心の周りで反時計回りに 30° 動かす: a. 上(+z 側)から見る b. 下(−z 側)から見る(画面の右が −x)。c. 箱を Rx(90°) にし、−y 側から見て局所の z の円弧で同じ動き d. a で 60° まで動かしてから 0° へ戻す
@@ -160,7 +160,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-material.ts のクロップとオルソ"
     design_ref: "detailed-design.md §4.23、detailed-design.md §4.34"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-material.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: |-
       a. 材質を 2 つ作り共有の uniform を比べる b. 箱を動かして逆の変換を書き換える c. 頂点シェーダの原文
@@ -177,7 +177,7 @@ cases:
     priority: normal
     target: "renderer/view の LodSelector のクロップの箱"
     design_ref: "detailed-design.md §5.14、detailed-design.md §4.34"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       boundingBox [0, 8]³・実ノード r・r0・r00・r7・r70・site_transform は並進 (10, 0, 0)。カメラと上限は箱なしで全ノードを選ぶ配置(a で確かめる)。a. 箱なし b. 箱 中心 (16, 6, 6)・大きさ (2, 2, 2) c. 箱 中心 (12, 2, 2)・大きさ (1, 1, 1) d. 外接の軸に沿った箱は r0 に重なるが分離軸では分かれる回した箱(試験が作る)
@@ -194,7 +194,7 @@ cases:
     priority: normal
     target: "renderer/view の LodSelector のオルソ"
     design_ref: "detailed-design.md §5.14、detailed-design.md §2.16"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       オルソ・カメラは原点で +x を向く・H 200・orthoHeight 6(1 px = 0.03 m)・縦横比 1。根だけのデータセット(中心, 外接球の半径): D1 (5, 0, 0), 4 / D2 (5, 0, 0), 2.985 / D3 (−5, 0, 0), 3.015 / D4 (0, 0, 0), 3.015 / D5 (5, 10, 0), 3.015
@@ -210,7 +210,7 @@ cases:
     priority: normal
     target: "renderer/view/point-pick.ts のオルソとクロップの箱"
     design_ref: "detailed-design.md §4.35、detailed-design.md §4.23"
-    spec_file: bundle-editor/packages/app/test/renderer/view/point-pick.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/point-pick.test.ts
     implemented: true
     input: |-
       a. オルソ・カメラ (0, 0, 10) から −z・orthoHeight 6・H 600 で画面の中心を押す。描いているノードに p1 (0.059, 0, 0)・p2 (0.061, 0, 1)・p3 (0, 0, −1)、円柱に交わらない N2(位置を読むと例外を投げる偽物)。UT-621 の配置(パースペクティブ)で箱 b. 中心 (0, 0, 0)・大きさ (2, 2, 2) c. 大きさ (2, 2, 1.998)
@@ -226,7 +226,7 @@ cases:
     priority: normal
     target: "ViewController の点群表示のマーカーの絞り込み(クロップ)"
     design_ref: "detailed-design.md §4.23、detailed-design.md §4.34、detailed-design.md §4.60、functional-design.md §2.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       UT-757 の地点と MarkerLayer。箱 中心 (0, 0, 1.5)・大きさ (2, 2, 1) で a. 点群表示・全階 b. 点群表示・選択の階 [F2]。c. 箱を中心 (5, 0, 4) に動かして [F2] d. パノラマ表示・全階・c の箱あり・markers の応答 {P1}(箱の外)
@@ -241,7 +241,7 @@ cases:
     priority: normal
     target: "ViewController・CloudViewService のクロップの寿命"
     design_ref: "detailed-design.md §2.16、detailed-design.md §5.30、functional-design.md §2.10.8"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-view.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-view.service.test.ts
     implemented: true
     input: |-
       a. 箱を出す・動かす・消す b. 箱を出してパノラマ表示へ c. b から点群表示へ戻る d. 箱・オルソ・行ありの状態で bundle を閉じる・別の bundle を開く・読み取りプロセスが止まる
@@ -259,7 +259,7 @@ cases:
     priority: normal
     target: "ViewController の箱のドラッグの配線"
     design_ref: "detailed-design.md §5.31、detailed-design.md §4.34"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       選ぶ道具・箱あり。面の丸を押し、20 ms ごとに 10 回動かして離す
@@ -277,7 +277,7 @@ cases:
     priority: normal
     target: "renderer/map/map-renderer.ts のクロップの外形"
     design_ref: "detailed-design.md §4.24、detailed-design.md §4.62、functional-design.md §2.13"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-renderer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-renderer.test.ts
     implemented: true
     input: |-
       呼び出しを記録する偽の 2D context。a. 点群表示・箱(UT-815 の a)・floorLayers が F2 の 1 項目(箱は F1 の高さ) b. 点群表示・箱なし c. パノラマ表示・箱あり
@@ -293,7 +293,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-layer.ts CropLayer"
     design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-layer.test.ts
     implemented: true
     input: |-
       a. 箱を当てた CropLayer の群の下の材質 c. パノラマ表示にする d. crop-layer.ts と map-renderer.ts の原文の色の出どころ(ハンドルの色は UT-1050〜UT-1053 が見る)
@@ -310,7 +310,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-layer.ts CropLayer のハンドルの色"
     design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-layer.test.ts
     implemented: true
     input: |-
       箱は中心 (0, 0, 0)・大きさ (4, 2, 6)・回転なし、カーソルを載せたハンドルなし。群の子を、面の丸は位置で、線は頂点の並びで cropHandles のハンドルへ対応づけ(描く順に頼らない)、「ハンドル = 色」の集合にする。色は試験が手で持つ 赤 #ff4d4d・緑 #4dd64d・青 #4d8bff・黄 #f2c94c。
@@ -326,7 +326,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-layer.ts CropLayer のハンドルの色"
     design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-layer.test.ts
     implemented: true
     input: |-
       箱は中心 (0, 0, 0)・大きさ (4, 2, 6)・回転 Rz(90°)(箱の x 軸がサイトの +y、y 軸がサイトの −x)、カーソルを載せたハンドルなし。対応づけと色は UT-1050 と同じ。
@@ -343,7 +343,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-layer.ts CropLayer のカーソルを載せたハンドルの色"
     design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-layer.test.ts
     implemented: true
     input: |-
       a. UT-1050 の箱で、12 個のハンドル(面の丸 6・軸の線 3・円弧 3)に 1 個ずつカーソルを載せて描き直す b. UT-1051 の回した箱で z の円弧に載せる
@@ -359,7 +359,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-box.ts の CROP_AXIS_COLORS・CROP_COLOR・CROP_HOVER_COLOR・cropHandleColor と crop-layer.ts の原文"
     design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-layer.test.ts
     implemented: true
     input: |-
       a. 定数の値 b. cropHandleColor を面の丸(sign ±1)・軸の線・円弧 × axis 0〜2 × 載せる・載せないの 24 通りで呼ぶ c. crop-layer.ts の原文
@@ -376,7 +376,7 @@ cases:
     priority: high
     target: "renderer/view/crop-box.ts の cropHandles・pickCropHandle"
     design_ref: "detailed-design.md §4.34、functional-design.md §2.10.8"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       箱は中心 (0, 0, 0)・大きさ (4, 2, 6)・回転なし、円弧の半径 0.7 m。箱の中心からカメラへの向き a. (−10, 0, 0) b. (0, 0, 10) c. (−10, 0.5, 0) d. (−10, 1.5, 0) e. (10, 10, 10) f. (0, 0, 0)。a の写像は −x の側から +x を見るオルソ(1 px = 0.01 m、右が −y・上が +z、中心が (500, 500))で、カーソル g. (500, 470)・(500, 440)・(500, 530)・(500, 560) h. (460, 500)・(540, 500)
@@ -392,7 +392,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-box.ts の boxesIntersect の外積の軸"
     design_ref: "detailed-design.md §4.34"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       A は UT-814 の A。B は大きさ (2, 2, 2) で a. 中心 (0.5, 0.5, 0.5)・回転なし b. 中心 (0, 0, 0.5)・Rz(30°)
@@ -407,7 +407,7 @@ cases:
     priority: normal
     target: "renderer/view/crop-box.ts の cropHandles・pickCropHandle の残りの枝"
     design_ref: "detailed-design.md §4.34"
-    spec_file: bundle-editor/packages/app/test/renderer/view/crop-box.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: |-
       a. UT-816 の箱を (±10, ±10, ±10) の 8 通りから見る b. Rz(45°) の箱を (10, 1, 10) から見る c. 同じ種類の 2 つから同じ 4 px

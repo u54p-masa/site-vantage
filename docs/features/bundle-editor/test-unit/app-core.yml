@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "Bundle.open の PanoramaInfo.footprint・siteFootprint"
     design_ref: "detailed-design.md §3.8、detailed-design.md §4.3"
-    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    spec_file: packages/core/test/bundle.test.ts
     implemented: true
     input: |-
       makeBundle の M6 型。ds-a(site_transform は恒等)の 00000 の info に cam_head { position [0, 0, 1.5], quaternion [1, 0, 0, 0] }・footprint { position [1, 2, 0] }、ds-b(z 軸まわり +90°: r11 0, r12 −1, r21 1, r22 0, r33 1・並進 (1, 2, 3))の 00000 に同じ cam_head と footprint { position [1, 0, 0] } を置く。
@@ -28,7 +28,7 @@ cases:
     priority: normal
     target: "Bundle.open の PanoramaInfo.footprint の欠け"
     design_ref: "detailed-design.md §3.8"
-    spec_file: bundle-editor/packages/core/test/bundle.test.ts
+    spec_file: packages/core/test/bundle.test.ts
     implemented: true
     input: |-
       makeBundle の M6 型の ds-a の 00000〜00002 と ds-b の 00000〜00002 の info を、cam_head は既定のまま footprint だけ変えて置く: a. footprint の項目が無い b. footprint が null c. footprint に position が無い d. position [1, 2] e. [1, 2, 3, 4] f. [1, "2", 3] g. position が文字列 "1,2,3" h. [0, 0, 0](対照)
@@ -44,7 +44,7 @@ cases:
     priority: high
     target: "MaskProject.fromValue(value, path?)"
     design_ref: "detailed-design.md §3.8、detailed-design.md §4.7"
-    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    spec_file: packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
       createEmpty({ fileName: 'site.bundle', size: 10, serial: '123' }).data を JSON で写した値を元に: a. 最上位に extra { k: 1 }、volumes に知らない項目を持つ柱 1 つ(UT-115 の正しい柱に note: "x" を足したもの)を足した値 b. a を path '/p/site.mask.json' 付きで c. version 3 d. volumes が {} の値を path '/p/site.mask.json' 付きで
@@ -61,7 +61,7 @@ cases:
     priority: high
     target: "MaskProject.save(path, { inputPath })"
     design_ref: "detailed-design.md §3.8、detailed-design.md §4.10"
-    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    spec_file: packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
       一時フォルダ D に site.bundle(任意のバイト列)と、それを指すシンボリックリンク link.bundle を置く。createEmpty のプロジェクトを、inputPath を D/site.bundle にして a. D/site.bundle b. D/link.bundle c. D/sub/../site.bundle(D/sub は在る) d. D/site.mask.json へ save し、e. options を省いて D/site.mask.json へ save する。
@@ -78,7 +78,7 @@ cases:
     priority: normal
     target: "defaultProjectPath(bundlePath)(index.ts からの公開)"
     design_ref: "detailed-design.md §3.8、detailed-design.md §5.6"
-    spec_file: bundle-editor/packages/core/test/index.test.ts
+    spec_file: packages/core/test/index.test.ts
     implemented: true
     input: |-
       import { defaultProjectPath, initProject } from '@bundle-editor/core' で、a. /d/site.bundle b. /d/SITE.BUNDLE c. /d/site.zip を渡す。d. 一時フォルダに makeBundle を site.bundle で置き、書き先を省いて initProject を呼ぶ。
@@ -94,7 +94,7 @@ cases:
     priority: normal
     target: "MaskProject.save の inputPath の検査の枝"
     design_ref: "detailed-design.md §3.8、detailed-design.md §4.7"
-    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    spec_file: packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
       一時フォルダ D に site.bundle と、中身 "old" の site.mask.json を置き、createEmpty のプロジェクトを inputPath D/site.bundle で D/site.mask.json へ save する。

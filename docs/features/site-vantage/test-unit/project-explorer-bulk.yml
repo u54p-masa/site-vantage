@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/shared/project-tree.ts の subtreeItems"
     design_ref: "detailed-design.md §63.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "プロジェクト p の下にフォルダ f1(その下に f2)と f3、別のプロジェクト q がある文書"
     expected: "p は f1 の下(f2 の下を先)・f3 の下・p の直下の順。f1 は f1 の下だけ、q は q の下だけ、無いノードは空"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-bulk.ts の collectBulkTargets"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "全種類のアイテムと参照切れの 3D モデルがある文書、無いノード"
     expected: "poiIds は表示の順の数、items は model3d・hideVolume・measure の表示の順。参照切れとほかの種類は入らない。無いノードは両方空"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-bulk.ts の judgeBulkItem"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "向き・今の状態・押せない・上限・種類の組"
     expected: "同じ状態は押せない・上限でも keep。押せないは上限でも blocked。上限は領域削除の show だけ limited で、非表示の向きと 3D モデルは switch"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/renderer/services/project-bulk.ts の nextHiddenPois・pruneHiddenPois"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "隠した集合と POI の ID の並び、文書に入っている POI と入っていない POI"
     expected: "足す・除くの結果と元の集合が変わらないこと。刈り込みは入っていない ID だけを外し、外すものが無い・空の集合は同じ値"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/renderer/services/project-bulk.ts の bulkEndNotice"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "失敗 0 / 2 / 1 と上限の有無の組"
     expected: "null、project.bulkFailed(n 2)、hideVolume.notice.hideLimit(max 64)、失敗の next に上限"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-row-ops.ts の projectRowOps・projectMenuHead"
     design_ref: "detailed-design.md §63.5.3"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "POI の状態(出している・隠している)"
     expected: "pin:eye:true:true:true:project.op.hidePin と pin:eyeOff:false:false:true:project.op.showPin。先頭の項目は null"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-row-ops.ts の nodeMenuEntries・PROJECT_MENU_ITEMS"
     design_ref: "detailed-design.md §63.5.3"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "フォルダで bulk 偽、プロジェクトで bulk 真"
     expected: "フォルダの末尾 4 つが down・showAll(押せない)・hideAll(押せない)・remove。プロジェクトに showAll は無い。showAll・hideAll の文言は project.showAll・project.hideAll、絵は eye・eyeOff"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-ports.ts の projectRowPort"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "POI 1・2 が一覧にあり 2 を隠した偽の口"
     expected: "1 は shown 真、2 は偽、3 は null。pin で 1 が足され、2 が除かれ、3 と jump では setHidden を呼ばない"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-ports.ts の projectBulkPort"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "偽の 3D モデル(読み込み中・競合・読み込みの失敗)・スペースクリア(直している立体)・計測・POI の口"
     expected: "読み込み中・競合・直している立体は blocked。一覧に無ければ null。読み込みに失敗したら setModelVisible は偽。空の setHideEnabled は呼ばれず、ほかは各口へそのまま渡る"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/renderer/services/project.service.ts の runBulk"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "3D モデル 2・領域削除 2(1 つは有効)・計測 1・POI 1 の文書と偽の bulk"
     expected: "口の順が pins・measure・hide・model m1、知らせが 3 / 5、実行中の 2 回目は何もしない。m1 を解くと m2 へ進み 4 / 5、終わると知らせが null で実行中が偽"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/renderer/services/project.service.ts の runBulk"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "有効な数が上限 - 1 の偽の bulk(押せない 3D モデル・合わない 3D モデル・状態の無い計測)と、非表示の向きで直している立体と一覧に無い領域削除がある偽の bulk"
     expected: "h1 だけ有効にして h2 は触らず、知らせは bulkFailed(n 3)の next に hideLimit(max 64)。非表示の向きは失敗 1(直している立体)で、一覧に無い領域削除は数えない"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "src/renderer/services/project.service.ts の runBulk"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "3D モデル m1 を参照切れにした文書、POI だけの文書、無いノード、bulk の無いサービス"
     expected: "最初の口は pins:7。失敗は状態の無い 3D モデルと計測の 2 件だけ。POI だけでは実行中にならず知らせも null。無いノードと bulk が無いときは何も変わらない"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "src/renderer/services/project.service.ts の runBulk・siteChanged"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "3D モデル 2 つを表示する途中で siteChanged"
     expected: "呼ばれた 3D モデルは m1 だけ、知らせは null、実行中は偽"
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "src/renderer/services/project.service.ts の #apply"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "POI 7 と入っていない 3 を隠した集合、展開の切り替えと POI のアイテムの外し"
     expected: "展開の切り替えで 3 が外れ、POI 7 のアイテムを外すと空"
@@ -193,7 +193,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi.service.ts の hiddenIds・setHidden・shownPois"
     design_ref: "detailed-design.md §63.5.4"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "POI 1〜3 で表示の木が 3 を出さないサービスに、2 を隠す"
     expected: "印は 1・2 から 1 だけに、shownPois も 1 だけ。同じ集合では setPois を呼ばない。一覧は 3 件のまま。サイトを替えると hiddenIds が空"
@@ -206,7 +206,7 @@ cases:
     priority: normal
     target: "src/renderer/app/project-explorer.ts・src/renderer/i18n/{ja,en}.json・src/renderer/app.config.ts"
     design_ref: "detailed-design.md §63.7"
-    spec_file: site-vantage/test/renderer/services/project-bulk.test.ts
+    spec_file: packages/app/test/renderer/services/project-bulk.test.ts
     implemented: true
     input: "部品・辞書・app.config.ts の原文"
     expected: "ボタンがドロップダウンと「⋮」のあいだにあり aria-disabled と runBulk の配線がある。知らせの行がある。辞書の showAll・hideAll・bulkProgress・bulkFailed・op.hidePin・op.showPin が両言語にある。bulk に projectBulkPort、rows に POI の口"

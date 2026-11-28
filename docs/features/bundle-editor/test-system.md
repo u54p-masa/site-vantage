@@ -20,7 +20,7 @@ updated: 2026-11-02
 
 ### 2.1. 実行環境
 
-- devcontainer(Linux)の Node で、`bundle-editor/` を機能設計の手順でビルドした CLI を使う。CLI の引数・出力の形は機能設計(`functional-design.md`)に従い、ケースはコマンド名(`inspect` / `roundtrip` / `init` / `export --project`)と要件の振る舞いだけを前提にする。
+- devcontainer(Linux)の Node で、リポジトリの直下で機能設計の手順でビルドした CLI を使う。CLI の引数・出力の形は機能設計(`functional-design.md`)に従い、ケースはコマンド名(`inspect` / `roundtrip` / `init` / `export --project`)と要件の振る舞いだけを前提にする。
 - ネットワーク・ブラウザ・AWS は使わない(配布物の組み立ての取得と照合を除く)。IVION への取り込み(AC-4・AC-7・AC-69)と Windows・macOS での実行は利用者が手で行い、実行者は成果物を渡して結果を受け取る。
 - 照合・判定で使う「ツールを使わない手段」は Python(`zipfile`・`brotli`・`numpy`・Pillow)とする。ツールの core を読み込まない。
 
@@ -29,7 +29,7 @@ updated: 2026-11-02
 - 実サンプル(gitignore 済み。読むだけで、変更・移動・削除しない):
   - M6 型: `temp/kke-ns-test_2026-06-02.bundle`(約 640 MB・8 データセット・97 パノラマ)
   - VLX 型: `temp/level-scan_2026-10-29.bundle`(約 682 MB・1 データセット・51 パノラマ・22,904,258 点)
-  - 写し T2(建物が 2 つで同じ階名): `temp/bundle-editor-floor-names/kke-ns-two-buildings.bundle`(M6 から`bundle-editor/tools/make_two_buildings.py` で作る。建物は 事務所NS(A)と 事務所NS-B(B)で、両方に 9FL・10FL があり、B は A の x + 80 m・z + 7.09 m にある)
+  - 写し T2(建物が 2 つで同じ階名): `temp/bundle-editor-floor-names/kke-ns-two-buildings.bundle`(M6 から`tools/make_two_buildings.py` で作る。建物は 事務所NS(A)と 事務所NS-B(B)で、両方に 9FL・10FL があり、B は A の x + 80 m・z + 7.09 m にある)
   - NVD: `temp/henjou-normal_-2-01-01_no_stickers_no_light_diff.nvd`(1.15 GB・228 エントリ・1 データセット・パノラマ 69・点 57,215,537)。サイト座標はデータセット座標と同じとし、§2.5・§2.8 の `alignment.json` の変換は単位変換に置き換える(機能設計 §2.34.2)。
   - 大きな bundle: `temp/otozawa_20250618_2026-11-01.bundle`(32.7 GB)。コピーの代わりに同じファイルシステムの作業フォルダへハードリンク(`ln`)を置いて開く。一時作業領域のために OS の一時フォルダと作業フォルダに 60 GB 以上の空きが無ければ blocked とする。
 - 各ケースは作業フォルダ `temp/bundle-editor-st/<ケース ID>/` を作り、サンプルをそこへコピーしてから、**コピーに対して** CLI を実行する(元のサンプルへ CLI を直接当てない)。
@@ -105,7 +105,7 @@ updated: 2026-11-02
 
 ### 2.9. アプリの起こし方と操作の手段(devcontainer)
 
-- `bundle-editor/` で `npm ci`・`npm run build`・`npm run build -w @bundle-editor/app` を行い、`xvfb-run` の仮想ディスプレイの下でアプリを起こす。操作の手段は Playwright の Electron ドライバとする(機能設計 §4.16。起動の引数は詳細設計 §5.18)。クリック・ドラッグ・ホイール・キーは画面の座標への入力で行い、部品の関数を呼んで代えない。
+- リポジトリの直下で `npm ci`・`npm run build`・`npm run build -w @bundle-editor/app` を行い、`xvfb-run` の仮想ディスプレイの下でアプリを起こす。操作の手段は Playwright の Electron ドライバとする(機能設計 §4.16。起動の引数は詳細設計 §5.18)。クリック・ドラッグ・ホイール・キーは画面の座標への入力で行い、部品の関数を呼んで代えない。
 - ファイルダイアログでの選択は、メインのダイアログの関数を差し替えて作業フォルダのパスを返させることで代える(詳細設計 §5.18)。差し替えるのはダイアログだけとする。ダイアログが呼ばれたこと・その種類(開く / 保存)も差し替えで記録する。
 - 試験用の口(取り消した要求・読み取りプロセスの pid と作業領域)が要るケースは、環境変数 `BUNDLE_EDITOR_TEST_HOOKS=1` を付けて起こす(詳細設計 §5.18)。
 - 画面の状態は表示された文字(上のバー・一覧・状態の欄・ウィンドウの題・メッセージ)で読み、ビューと 2D 地図はスクリーンショットで見る。各手順のスクリーンショットを証跡に残す。
@@ -115,7 +115,7 @@ updated: 2026-11-02
 
 ### 2.10. Windows の実機(利用者が行う)
 
-- GPU のある Windows の PC に、Node 22.18 以上と本リポジトリのクローンを置く。PowerShell で次を順に実行してアプリを起こす: `git pull; cd bundle-editor; npm ci; npm run build; npm run build -w @bundle-editor/app; npm start -w @bundle-editor/app`。ビルド済みなら 2 回目からは `npm start -w @bundle-editor/app` だけでよい。
+- GPU のある Windows の PC に、Node 22.18 以上と本リポジトリのクローンを置く。PowerShell で次を順に実行してアプリを起こす: `git pull; npm ci; npm run build; npm run build -w @bundle-editor/app; npm start -w @bundle-editor/app`。ビルド済みなら 2 回目からは `npm start -w @bundle-editor/app` だけでよい。
 - サンプルは利用者の PC 上の作業フォルダへコピーして開く。実行者はケースの steps・expected(target)と §2.11 で決めた地点を手順書として渡し、利用者から数値・判断・録画かスクリーンショットを受け取って結果ファイルに書く。
 - 1 回の作業で ST-O8 → ST-P5・ST-P6 → ST-36 → ST-S4(ネットワークを切る)の順に行ってよい。CLI の確認(ST-O2)も同じクローンのビルドで同じ回に行える。
 - 利用者の PC 上の作業フォルダの削除は利用者に依頼する。
@@ -169,7 +169,7 @@ updated: 2026-11-02
 - 狙い: 精密な重ね表示(機能設計 §4.19・§4.23)の時間を、行の読み手が応答を受け取るまでで計る(描く時間は ST-P14)。
 - 地点 p: VLX のコピーへの `inspect --json` で、一覧の順で最初の、hidden でなく nvr のある地点。
 - ボリューム(機能設計 §3.8。点群は切り取り・パノラマはぼかす・回転 0°): 柱 Vc は中心 (p.x, p.y)・0.4 × 0.4 m・底面 p.z − 0.2・上面 p.z + 0.2(カメラを囲む)。Vs は中心 (p.x + 1.0, p.y)・0.2 × 0.2 m・底面 p.z − 0.1・上面 p.z + 0.1。
-- 起こし方: 試験の script が詳細設計 08 §3.15 と同じ形で `node packages/cli/dist/main.js mask-service <コピー>` を spawn し、標準出力をアプリの `LineSplitter`(`packages/app/src/shared/export-lines.ts`)で行に分け、`ready` の後に要求を送る。行の読み手以外の core・cli のコードは読み込まない(§2.1)。自前の読み手で分けた計測は無効とする(約 33 MB の 1 行の応答で、読み手の作りによっては読む時間が計測を占める)。
+- 起こし方: 試験の script が詳細設計 08 §3.15 と同じ形で `node packages/cli/dist/main.js mask-service <コピー>` を spawn し、標準出力をアプリの `LineSplitter`(`packages/bundle-editor-app/src/shared/export-lines.ts`)で行に分け、`ready` の後に要求を送る。行の読み手以外の core・cli のコードは読み込まない(§2.1)。自前の読み手で分けた計測は無効とする(約 33 MB の 1 行の応答で、読み手の作りによっては読む時間が計測を占める)。
 - 要求: `req`(詳細設計 03 §3.5.2。形の正は core の `mask/service-protocol.ts`)で op `overlay`・`pano` は p・`occlusion` は空・`level` 2・`coarse` false。
 - 時間: 要求を書く直前から同じ `id` の `res` を読み終えるまで。回ごとにヘルパーを起こし直す。
 

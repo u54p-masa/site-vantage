@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(タイル化メッシュ — 推論の部品: 粗さの段 sv_inference/mesh/lod.py・build.py の段 lod・schema.py の tile と LodHeader・input_job.py の meshLod と同時の数、試験の側の格子 tests/tile_grid.py・継ぎ目の数え tests/mesh_score.py、合成の大きな部屋の精度)。帯は UT-2560〜UT-2599 / UT-W1360〜UT-W1399(mesh-tiled*.yml 全体で UT-2400〜UT-2599 / UT-W1300〜UT-W1399)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: pytest(cwd は site-vantage/inference/)。小さな形(平面 1 枚・芯で切った箱)と、tests/fixtures/mesh-room-tiled.json の部屋(床 18 m × 14 m・高さ 3 m、箱 19 m × 15 m、継ぎ目 x = 0.5・y = 2.5)を tests/mesh_room.py の build_tile_inputs で 4 タイルの入力にして実際の段の関数(CPU)で面張りする(詳細設計 §19.8・§19.11)。
+# 共通: pytest(cwd は packages/app/inference/)。小さな形(平面 1 枚・芯で切った箱)と、tests/fixtures/mesh-room-tiled.json の部屋(床 18 m × 14 m・高さ 3 m、箱 19 m × 15 m、継ぎ目 x = 0.5・y = 2.5)を tests/mesh_room.py の build_tile_inputs で 4 タイルの入力にして実際の段の関数(CPU)で面張りする(詳細設計 §19.8・§19.11)。
 # 共通: 合否の値は要件 §4.18.5 の仮置きの合格線を試験の側に書く(継ぎ目の隙間 ≤ ボクセル 0.02 m・継ぎ目の重なり 0・芯の外の頂点 0・粗さの段 ±10%、範囲全体で §4.16.7)。
 cases:
   # ---- 粗さの段(mesh/lod.py) ----
@@ -12,7 +12,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/lod.py の decimate_lod"
     design_ref: "detailed-design.md §19.7.2"
-    spec_file: site-vantage/inference/tests/test_mesh_lod.py
+    spec_file: packages/app/inference/tests/test_mesh_lod.py
     implemented: true
     input: "simplify_quadric_decimation を目標を記録する偽物にして、F a. 1,000 b. 1,000 で比 0.0625 c. 3 d. 10 で比 0.25"
     expected: "目標が a. 250 b. 63(62.5 の四捨五入。偶数への丸めにしない) c. 1・1 d. 3(2.5 の四捨五入)"
@@ -25,7 +25,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/lod.py の decimate_lod"
     design_ref: "detailed-design.md §19.7.1、detailed-design.md §19.7.2"
-    spec_file: site-vantage/inference/tests/test_mesh_lod.py
+    spec_file: packages/app/inference/tests/test_mesh_lod.py
     implemented: true
     input: "入力のメッシュを記録する偽の simplify で比 [0.25, 0.0625] を流す"
     expected: "2 回の呼び出しのどちらも入力が細かい段(面の数 F)で、boundary_weight を渡している"
@@ -38,7 +38,7 @@ cases:
     priority: high
     target: "inference/src/sv_inference/mesh/lod.py の許容"
     design_ref: "detailed-design.md §19.7.2、functional-design.md §18.4.2"
-    spec_file: site-vantage/inference/tests/test_mesh_lod.py
+    spec_file: packages/app/inference/tests/test_mesh_lod.py
     implemented: true
     input: "目標 250 で偽の simplify の面の数が a. 230 b. 200 の後 240 c. 200 の後 200"
     expected: "a. 作り直さない b. 2 回目の目標が 313(250 × 250 ÷ 200 = 312.5 の四捨五入)で、retargeted 1・outOfTolerance 0 c. 2 回目の結果を使い retargeted 1・outOfTolerance 1"
@@ -51,7 +51,7 @@ cases:
     priority: high
     target: "inference/src/sv_inference/mesh/lod.py の芯へ寄せる処理"
     design_ref: "detailed-design.md §19.7.2、functional-design.md §18.4.2"
-    spec_file: site-vantage/inference/tests/test_mesh_lod.py
+    spec_file: packages/app/inference/tests/test_mesh_lod.py
     implemented: true
     input: "芯の半分の辺 (5, 5, 1.5) で偽の simplify が頂点 a. (5.00009, 0, 0) b. (5.0002, 5.0003, 0) c. 3 頂点が x 5.001・5.002・5.003 に並ぶ細い面を返す"
     expected: "a. そのまま b. (5, 5, 0) に寄せて snapped 1 c. 寄せた後に面積が 1e-12 m² 未満の面が除かれ、その面だけが使う頂点が無い。どの段も芯の外の頂点が 0"
@@ -64,7 +64,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/lod.py の色の付け直し"
     design_ref: "detailed-design.md §19.7.2、functional-design.md §18.4.2"
-    spec_file: site-vantage/inference/tests/test_mesh_lod.py
+    spec_file: packages/app/inference/tests/test_mesh_lod.py
     implemented: true
     input: "頂点ごとに違う色の平面 1 枚(細かい段 2,048 面)を、色を落とす偽の simplify と実物の simplify の両方で減らす"
     expected: "どちらでも、各頂点の色が細かい段の最も近い頂点の色と一致する(lod_color_error 0)"
@@ -77,7 +77,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/lod.py の decimate_lod(実物の Open3D)"
     design_ref: "detailed-design.md §19.7.2、detailed-design.md §19.13"
-    spec_file: site-vantage/inference/tests/test_mesh_lod.py
+    spec_file: packages/app/inference/tests/test_mesh_lod.py
     implemented: true
     input: "芯で切った箱(芯の面の上に縁の辺を持つ 20,000 面)を threads 2 で 2 回減らす"
     expected: "段 1・2 の縁の辺の両端が芯の面の上(0.1 mm 以内)。2 回の頂点・色・面の配列がバイト列で一致する"
@@ -91,7 +91,7 @@ cases:
     priority: high
     target: "inference/src/sv_inference/mesh/build.py の段 lod"
     design_ref: "detailed-design.md §19.7.1、detailed-design.md §19.3.3"
-    spec_file: site-vantage/inference/tests/test_mesh_build.py
+    spec_file: packages/app/inference/tests/test_mesh_build.py
     implemented: true
     input: "小さな入力で a. tile.lod あり b. tile なし(§16 の 1 つの箱)"
     expected: "a. 段の進みが color の後に lod(ratio 0〜1 を段ごと)で、結果の並びの後に l1-vertices・l1-colors・l1-faces・l2-… があり、counts に段ごとの数と lod {snapped, retargeted, outOfTolerance} b. lod の段も塊も無く、§17 の既存の試験と同じ結果"
@@ -104,7 +104,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/build.py の取り消し"
     design_ref: "detailed-design.md §19.7.1"
-    spec_file: site-vantage/inference/tests/test_mesh_build.py
+    spec_file: packages/app/inference/tests/test_mesh_build.py
     implemented: true
     input: "a. color の終わりで取り消しを立てる b. 段 1 の減らしの間に取り消しを立てる"
     expected: "a. decimate_lod を呼ばずに取り消しで終わる b. 段 1 の減らしの後、段 2 を始めずに取り消しで終わる"
@@ -117,7 +117,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/schema.py の MeshHeader・LodHeader"
     design_ref: "detailed-design.md §19.7.3、detailed-design.md §19.3.3"
-    spec_file: site-vantage/inference/tests/test_mesh_schema.py
+    spec_file: packages/app/inference/tests/test_mesh_schema.py
     implemented: true
     input: "a. 正しい tile {name, origin, lod: {ratios}} と LodHeader b. tile の origin が 2 要素・ratios が [0.25] c. LodHeader に未知のキー d. faces の長さが 12 の倍数でない e. 面の頂点の番号が頂点の数と同じ f. 面の数が facesMax + 1"
     expected: "a は通る。b〜f は 400"
@@ -130,7 +130,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/input_job.py の meshLod、mesh-child --mode lod"
     design_ref: "detailed-design.md §19.7.3"
-    spec_file: site-vantage/inference/tests/test_input_job.py
+    spec_file: packages/app/inference/tests/test_input_job.py
     implemented: true
     input: "requestId 9 で mesh-lod-open → part 2 つ → close → GET /v1/mesh-lod-result/9/<seq> を、段の関数を記録する偽物で流す"
     expected: "置き場が jobs/9/ で、子が --mode lod で起動し、呼ばれるのが decimate_lod だけ。結果が粗さの段 2 つ・counts・libs で、色が入力の色から付け直されている"
@@ -143,7 +143,7 @@ cases:
     priority: high
     target: "inference/src/sv_inference/input_job.py の同時の数、inference/src/sv_inference/lanes.py の cpu の席"
     design_ref: "detailed-design.md §19.7.4、detailed-design.md §17.7.1"
-    spec_file: site-vantage/inference/tests/test_input_job.py
+    spec_file: packages/app/inference/tests/test_input_job.py
     implemented: true
     input: "concurrentMax 2 で a. meshBuild(threads 3)を 2 つと meshLod(threads 3)を 1 つ続けて close する b. a の間に pano-depth を 1 つ"
     expected: "a は子が 2 つ動き(それぞれ cpu の席を 1 つ取る)、3 つ目は queued。どれかが終わると 3 つ目が始まる。各子の環境の OMP_NUM_THREADS が 3。b は cpu の席に関わらず gpu の通り道で動く"
@@ -157,7 +157,7 @@ cases:
     priority: normal
     target: "inference/tests/tile_grid.py と inference/tests/vectors/tile-grid.json"
     design_ref: "detailed-design.md §19.8"
-    spec_file: site-vantage/inference/tests/test_tile_grid.py
+    spec_file: packages/app/inference/tests/test_tile_grid.py
     implemented: true
     input: "tile-grid.json の格子・名前・蛇行の順・tileAt の境・出力の原点の丸め・回した箱の例を順に当てる"
     expected: "全部が一致する(出力の原点は整数 × 1e-4 で比べる)。区分の例が 1 件も無ければ失敗にする"
@@ -170,7 +170,7 @@ cases:
     priority: normal
     target: "inference/tests/mesh_score.py の seam_gap"
     design_ref: "detailed-design.md §19.8、functional-design.md §18.11"
-    spec_file: site-vantage/inference/tests/test_mesh_score_seam.py
+    spec_file: packages/app/inference/tests/test_mesh_score_seam.py
     implemented: true
     input: "x = 0.5 の面で接する 2 枚の 1 m × 1 m の壁の面で a. 片方の縁を z 方向へ 3 mm 縮める b. 反対側の縁の 0.2 m の区間を取り去る c. 縁が一致する"
     expected: "a. 0.003(1e-4 以内)で除いた点 0 b. 除いた点がその区間のうち残りの縁から reach(0.05 m)より遠い 1 mm ごとの点の数で、最大は除かない点で求めて reach 以下 c. 0"
@@ -183,7 +183,7 @@ cases:
     priority: normal
     target: "inference/tests/mesh_score.py の seam_overlap・tile_outside_vertices・lod_ratio・lod_color_error"
     design_ref: "detailed-design.md §19.8"
-    spec_file: site-vantage/inference/tests/test_mesh_score_seam.py
+    spec_file: packages/app/inference/tests/test_mesh_score_seam.py
     implemented: true
     input: "a. x = 0.5 の面の上の 2 つのタイルの三角形が 0.01 m² 重なる b. 辺で接するだけ c. 芯の外に頂点 2 つを持つメッシュの tile_outside_vertices d. 面 1,000 と 250 の lod_ratio"
     expected: "a. 1 b. 0 c. 2 d. 0.25"
@@ -196,7 +196,7 @@ cases:
     priority: normal
     target: "inference/tests/mesh_room.py の build_tile_inputs"
     design_ref: "detailed-design.md §19.8、detailed-design.md §19.2.1"
-    spec_file: site-vantage/inference/tests/test_mesh_room_tiled.py
+    spec_file: packages/app/inference/tests/test_mesh_room_tiled.py
     implemented: true
     input: "mesh-room-tiled.json から 4 タイルの入力を作る"
     expected: "タイルが A1・B1・B2・A2 で、芯の境が x = 0.5・y = 2.5。A1 と B1 の重なりの中の代表の点(+ o_t)が 0.1 mm の整数で一致する。(0.5, −3.0, 1.5) のパノラマが A1 と B1 の両方の使うパノラマにあり、A2・B2 には無い(AC-567)"
@@ -210,7 +210,7 @@ cases:
     priority: high
     target: "inference/src/sv_inference/mesh/build.py の全段と tests/mesh_score.py の seam_gap"
     design_ref: "detailed-design.md §19.8、detailed-design.md §19.11、functional-design.md §18.11"
-    spec_file: site-vantage/inference/tests/test_mesh_room_tiled.py
+    spec_file: packages/app/inference/tests/test_mesh_room_tiled.py
     implemented: true
     input: "mesh-room-tiled.json の部屋(ボクセル 0.02 m)を build_tile_inputs で 4 タイルの入力にし、穴の補完なしで面張りして、A1|B1・A2|B2(x = 0.5)と A1|A2・B1|B2(y = 2.5)で seam_gap を数える"
     expected: "4 つの継ぎ目のどれも隙間の幅が 0.02 m 以下。A1|B1 は開口(x ∈ [0.05, 0.95])が継ぎ目をまたぐので、開口の中(高さの両端 0.1 m を除く)には両側とも継ぎ目の上の縁の辺が無い"
@@ -223,7 +223,7 @@ cases:
     priority: high
     target: "inference/src/sv_inference/mesh/clip.py・lod.py と tests/mesh_score.py"
     design_ref: "detailed-design.md §19.8、functional-design.md §18.11"
-    spec_file: site-vantage/inference/tests/test_mesh_room_tiled.py
+    spec_file: packages/app/inference/tests/test_mesh_room_tiled.py
     implemented: true
     input: "UT-2575 の 4 タイルの細かい段と粗さの段"
     expected: "seam_overlap が 0。tile_outside_vertices が 4 タイル × 3 段のどれでも 0"
@@ -236,7 +236,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/build.py の全段と tests/mesh_score.py"
     design_ref: "detailed-design.md §19.8、functional-design.md §18.11"
-    spec_file: site-vantage/inference/tests/test_mesh_room_tiled.py
+    spec_file: packages/app/inference/tests/test_mesh_room_tiled.py
     implemented: true
     input: "UT-2575 の 4 タイルの細かい段を 1 つの配列に並べ(頂点をつながない)、§17.8 の関数で数える"
     expected: "distance_median が 0.01 m 以下、開口と A2 の点の抜けの membrane_ratio が 0.01 以下、backface_ratio が 0.01 以下"
@@ -249,7 +249,7 @@ cases:
     priority: high
     target: "inference/src/sv_inference/mesh/lod.py と tests/mesh_score.py の lod_ratio・lod_color_error"
     design_ref: "detailed-design.md §19.8、detailed-design.md §19.7.2、functional-design.md §18.11"
-    spec_file: site-vantage/inference/tests/test_mesh_room_tiled.py
+    spec_file: packages/app/inference/tests/test_mesh_room_tiled.py
     implemented: true
     input: "UT-2575 の 4 タイルの段 1・段 2"
     expected: "lod_ratio が段 1 で 0.225〜0.275、段 2 で 0.05625〜0.06875。lod_color_error(単精度の頂点の同点は 1e-6 m 以内)がどれも 0"
@@ -262,7 +262,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/clip.py と tests/mesh_score.py"
     design_ref: "detailed-design.md §19.8、functional-design.md §18.11"
-    spec_file: site-vantage/inference/tests/test_mesh_room_tiled.py
+    spec_file: packages/app/inference/tests/test_mesh_room_tiled.py
     implemented: true
     accepted_constraint: "requirements.md §6.18.3"
     input: "UT-2575 の 4 タイルの細かい段"
@@ -276,7 +276,7 @@ cases:
     priority: high
     target: "inference/src/sv_inference/input_job.py と mesh/build.py の決まった結果"
     design_ref: "detailed-design.md §19.8、functional-design.md §18.11"
-    spec_file: site-vantage/inference/tests/test_mesh_room_tiled.py
+    spec_file: packages/app/inference/tests/test_mesh_room_tiled.py
     implemented: true
     input: "UT-2575 の 4 タイルの入力(threads 2 に固める)を a. 1 つずつ 2 回 b. 子を N 2 で同時に 2 つずつ流す"
     expected: "a・b のどれでも、タイルごとの細かい段と粗さの段の面の数が一致する"
@@ -289,7 +289,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/lod.py"
     design_ref: "detailed-design.md §19.7.2"
-    spec_file: site-vantage/inference/tests/test_mesh_lod.py
+    spec_file: packages/app/inference/tests/test_mesh_lod.py
     implemented: true
     input: "面 1 の入力、全頂点が芯の外、寄せで全部の面が潰れる入力、boundary_weight を受けない版の偽の Open3D(縁の頂点を固定する差し替えに入る)"
     expected: "分岐 90% 以上で例外にならず、差し替えでも関数の戻りの形が同じ"
@@ -302,7 +302,7 @@ cases:
     priority: normal
     target: "inference/src/sv_inference/mesh/schema.py、inference/src/sv_inference/input_job.py"
     design_ref: "detailed-design.md §19.7.3、detailed-design.md §19.7.4"
-    spec_file: site-vantage/inference/tests/test_input_job.py
+    spec_file: packages/app/inference/tests/test_input_job.py
     implemented: true
     input: "型の違い・欠落・範囲の両側の見出し、queued の間の取り消し、子の異常終了、close の後の上限の時間切れ"
     expected: "schema.py は分岐 100%、input_job.py は 90% 以上。どの終わり方でも席が戻り queued の次が動く"
@@ -315,7 +315,7 @@ cases:
     priority: normal
     target: "inference/tests/mesh_score.py の seam_gap・seam_overlap"
     design_ref: "detailed-design.md §19.8"
-    spec_file: site-vantage/inference/tests/test_mesh_score_seam.py
+    spec_file: packages/app/inference/tests/test_mesh_score_seam.py
     implemented: true
     input: "共有の面の上に境界の辺が無い組、片側だけにある組、4 つの芯の角の鉛直の線の上の辺、反対側の候補が cKDTree で 0 個の点、capping_faces に面に寝た面と垂直に立つ細い面、lod_color_error に単精度の同点"
     expected: "例外にならず、辺の無い組は隙間 0 と除いた点 0 を返す。capping_faces は寝た面だけを数え、lod_color_error は同点のどれかの色と比べる"

@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手。FT-4844〜FT-4849。FT-4847〜FT-4849 は予備。作成・編集中の点群の見せ方は FT-4850〜FT-4852(見本は site-vantage/e2e/hide-volume-point-display.spec.ts))。
+# test-functional.yml の分割パーツ(スペースクリアの形状編集の上面のハンドルと、隅に載せると出る垂直変形・回転の取っ手。FT-4844〜FT-4849。FT-4847〜FT-4849 は予備。作成・編集中の点群の見せ方は FT-4850〜FT-4852(見本は packages/app/e2e/hide-volume-point-display.spec.ts))。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順(部屋・手順 HR / HA / HD / HK・口 HS / HH・隅・q の矩形)は ../test-functional.md §2.20。cleanup はすべて §2.6。
 # 取っ手の出し入れの状態の移り変わり・換算の式・浅い角度の足切り・当たりの順の細部と、点群の見せ方の判定の順・表の詰め方・設定の検証は単体試験(test-unit/hide-volume-8.yml)が持つ。
@@ -10,7 +10,7 @@ cases:
     priority: high
     req_ref: "AC-1653、REQ-990、REQ-1101"
     design_ref: "機能設計 §62.4.3、機能設計 §62.14.8"
-    spec_file: site-vantage/e2e/hide-volume-grips.spec.ts
+    spec_file: packages/app/e2e/hide-volume-grips.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。マウスを view-canvas の (20, 20) px へ動かして 1.5 秒待つ。"
     steps:
       - "口 HH の handles と grip を読む。"
@@ -31,7 +31,7 @@ cases:
     priority: high
     req_ref: "AC-1654、REQ-990"
     design_ref: "機能設計 §62.4.3、機能設計 §62.14.8"
-    spec_file: site-vantage/e2e/hide-volume-grips.spec.ts
+    spec_file: packages/app/e2e/hide-volume-grips.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰にして落ち着くのを待つ。口 HS の orientationDeg・vertices・bottom・top・boxCenter を控える(C は boxCenter)。"
     steps:
       - "手順 HK(上面, 2)。取っ手(上面, 2, 回転)の px を押し、その px の視線と上面の高さの水平な面の交点 A を、C を通る鉛直線のまわりに 30° 回した点の px まで 12 回に分けて動かし、離す前に session.dragging を読んで離す。口 HS を読み、画面を残す。"
@@ -48,7 +48,7 @@ cases:
     priority: high
     req_ref: "AC-1654、AC-1587、REQ-990"
     design_ref: "機能設計 §62.4.3、機能設計 §62.14.10"
-    spec_file: site-vantage/e2e/hide-volume-grips.spec.ts
+    spec_file: packages/app/e2e/hide-volume-grips.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰にして落ち着くのを待つ。"
     steps:
       - "手順 HK(底面, 2)。取っ手(底面, 2, 垂直変形)の px で押し、底面の (+,+) を qz − 0.5 まで下げたときの画面の差だけ 10 回に分けて動かし、離す前に sb・st・topFill・dragging を読んで離す。sv・sb・st を読む。"
@@ -65,7 +65,7 @@ cases:
     priority: high
     req_ref: "AC-1655、REQ-1117、REQ-1099"
     design_ref: "機能設計 §62.4.11、機能設計 §62.4.2、機能設計 §62.8"
-    spec_file: site-vantage/e2e/hide-volume-point-display.spec.ts
+    spec_file: packages/app/e2e/hide-volume-point-display.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HE(緑の壁を囲んで止める)。"
     steps:
       - "操作パネルの `hide-volume-point-display` の文字、`hide-volume-points-inside-only`・`hide-volume-points-highlight` のチェックの状態と aria-disabled、口 HN、settings.json の panels.hideVolume を読み、区画と `hide-volume-save` の DOM の前後を見る。"
@@ -90,7 +90,7 @@ cases:
     priority: high
     req_ref: "AC-1656、REQ-1117"
     design_ref: "機能設計 §62.4.11、機能設計 §62.8"
-    spec_file: site-vantage/e2e/hide-volume-point-display.spec.ts
+    spec_file: packages/app/e2e/hide-volume-point-display.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HE の後、`hide-volume-points-highlight` と `hide-volume-points-inside-only` を押して口 HN の 2 つが真になるのを待つ。"
     steps:
       - "手順 HP で数える(C1)。`hide-volume-cancel` を押してセッションが null になるのを待ち、口 HN を読んで手順 HP で数え(C2)、settings.json を読む。"
@@ -109,7 +109,7 @@ cases:
     priority: high
     req_ref: "AC-1657、REQ-1117"
     design_ref: "機能設計 §62.4.11"
-    spec_file: site-vantage/e2e/hide-volume-point-display.spec.ts
+    spec_file: packages/app/e2e/hide-volume-point-display.spec.ts
     precondition: "接続先: 偽(地図棟。§2.20 の部屋の立て方)。手順 L の後、F1 に手順 G。言語を ja にして地図棟を開いて落ち着くのを待ち、手順 RT で `hideVolume` を開いて `hide-volume-add` を押し、session.placed が偽になるのを待つ。"
     steps:
       - "2 つのチェックの aria-disabled、`hide-volume-point-display-checks` のツールチップ、口 HN を読む。"
@@ -132,7 +132,7 @@ cases:
     priority: high
     req_ref: "AC-1700、REQ-995"
     design_ref: "機能設計 §62.7"
-    spec_file: site-vantage/e2e/hide-volume-map.spec.ts
+    spec_file: packages/app/e2e/hide-volume-map.spec.ts
     precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。手順 HA((56, 64, 0))。k = 地図の 1 px の m(口 MH)。"
     steps:
       - "口 MH を読み、隅 2・3 の中点と、回転の取っ手と付け根の距離を求める。口 HS を S0 と控える。"
@@ -155,7 +155,7 @@ cases:
     priority: high
     req_ref: "AC-1701、REQ-995、REQ-1197"
     design_ref: "機能設計 §62.7、機能設計 §71.5"
-    spec_file: site-vantage/e2e/hide-volume-map.spec.ts
+    spec_file: packages/app/e2e/hide-volume-map.spec.ts
     precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。手順 HA((56, 64, 0))の後、`hide-volume-convert-polygon` を押して口 HS の shape が polygon になるのを待つ。"
     steps:
       - "口 MH を読み、中点 0 を押して、輪郭の平均から中点 0 への向きへその距離の 0.3 倍だけ外へ動かして離す。口 HS と口 MH を読む。"
@@ -172,7 +172,7 @@ cases:
     priority: high
     req_ref: "AC-1702、REQ-995"
     design_ref: "機能設計 §62.7"
-    spec_file: site-vantage/e2e/hide-volume-map.spec.ts
+    spec_file: packages/app/e2e/hide-volume-map.spec.ts
     precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。手順 HA((56, 64, 0))の後、モードを回転にして `hide-volume-rotate-x-plus` を 6 回押し(回転量 15°)、モードを形状編集に戻す。"
     steps:
       - "口 MH を読み、輪郭の px の x・y の幅に k を掛ける。口 HS を S0 と控える。"

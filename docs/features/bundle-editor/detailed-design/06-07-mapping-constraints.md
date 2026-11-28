@@ -28,7 +28,7 @@
 | §2.5 export の表示 | `cli/src/commands/export.ts`・`cli/src/i18n/ja.json`・本書 §3.6・§3.7 | (同上) |
 | §2.1〜§2.4 CLI | `cli/src/main.ts`・`cli/src/commands/*`・`cli/src/output/*`・`cli/src/mask-service/*`・`cli/src/i18n/*`(本書 §3.5〜§3.7・§4.11・§5.5・§5.6) | (同上) |
 | §4.5 単体試験の持ち方 | `core/test/synth/*`(本書 §5.7) | (同上) |
-| §1.4・§1.5 アプリの構成と技術 | `packages/app` の `main/`・`preload/`・`reader/`・`shared/`(本書 §1.5〜§1.7・§3.9・§3.10・§4.20・§4.21) | (同上) |
+| §1.4・§1.5 アプリの構成と技術 | `packages/bundle-editor-app` の `main/`・`preload/`・`reader/`・`shared/`(本書 §1.5〜§1.7・§3.9・§3.10・§4.20・§4.21) | (同上) |
 | §2.6〜§2.8・§2.14 画面・一覧・状態の欄 | `renderer/app/`・`renderer/services/`(本書 §2.8・§4.22・§4.46) | (同上) |
 | §2.9〜§2.12 ビューと地点の移動 | `renderer/view/`・`shared/pano-geometry.ts`・NavigationService(本書 §4.23・§5.12〜§5.14) | (同上) |
 | §2.13 2D 地図 | `renderer/map/`・`reader/site-model.ts`・`reader/map-assets.ts`・`shared/floors.ts`(本書 §2.9・§4.24・§5.16) | (同上) |
@@ -50,7 +50,7 @@
 | §3.2 サイトの構造(footprint) | core の `bundle/bundle.ts`(本書 §3.8) | (同上) |
 | §4.9〜§4.12 開く・読み込み・点群・マーカー | BundleSession・ReaderClient・`reader/scheduler.ts`・`nvr-cache.ts`・`cloud-store.ts`・`occlusion.ts`(本書 §4.21・§5.11・§5.13〜§5.15) | (同上) |
 | §4.14・§4.15 異常系・非破壊とオフライン | 本書 §2.10・§3.10・§4.20・§4.25 | (同上) |
-| §4.16 試験の流し方(閲覧) | `packages/app/test/synth/*`・`main/test-hooks.ts`・`packages/app/e2e/*`(本書 §5.18) | (同上) |
+| §4.16 試験の流し方(閲覧) | `packages/bundle-editor-app/test/synth/*`・`main/test-hooks.ts`・`packages/bundle-editor-app/e2e/*`(本書 §5.18) | (同上) |
 | §3.15 幾何の口 | core の `geometry.ts`・`mask/normalize.ts`・`mask/settings.ts`・アプリの `shared/pano-geometry.ts`(本書 §1.9・§1.10) | (同上) |
 | §3.16 パノラマのマスクの分け方 | core の `mask/pano-mask.ts`(3 段)・`mask/pano-session.ts` PanoramaMaskSession・`pipeline/output-guard.ts` checkExportOutput(本書 §3.12) | (同上) |
 | §2.17〜§2.20 道具・置く・直す | `renderer/edit/`(`placement.ts`・`handles.ts`・`mask-ops.ts`)・EditStore・`view/edit-layer.ts`・`edit-pointer.ts`・`point-pick.ts`・`highlight.worker.ts`(本書 §2.11・§4.26・§4.27・§5.19) | (同上) |

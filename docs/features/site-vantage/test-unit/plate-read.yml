@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/shared/plate-text.ts の normalizeText"
     design_ref: "detailed-design.md §16.6.1、functional-design.md §15.6.4"
-    spec_file: site-vantage/test/shared/plate-text.test.ts
+    spec_file: packages/app/test/shared/plate-text.test.ts
     implemented: true
     input: "行の列 a. [「 ＡＢＣ－１２３ 」] b. [「ab  c」, 「」, 「 」] c. [「XY‐12」, 「XYー12」, 「ポンプー」, 「A−B」, 「12–34」] d. [「第１　機械室」] e. [「ｶﾞｽ」]"
     expected: "a は ABC-123。b は AB C の 1 行。c は XY-12・XY-12・ポンプー・A-B・12-34 を改行でつなぐ(英数字に挟まれない長音は残す)。d は 第1 機械室。e は ガス"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/shared/plate-text.ts の matchKey"
     design_ref: "detailed-design.md §16.6.1"
-    spec_file: site-vantage/test/shared/plate-text.test.ts
+    spec_file: packages/app/test/shared/plate-text.test.ts
     implemented: true
     input: "正規化した文字列 a. MODEL b. SB-1O0 c. O 型 d. OIS BZ e. ポンプ・NO.I f. 機械室 2"
     expected: "a は M0DEL。b は 58-100(ハイフンで並びが切れ、各並びで寄せる)。c は O型(空白を除いた後も 1 字の並びなので寄せない)。d は 01582。e は ポンプN0.I(NO は寄せ、1 字の I は寄せない)。f は 機械室2"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/shared/plate-text.ts の similarity"
     design_ref: "detailed-design.md §16.6.1"
-    spec_file: site-vantage/test/shared/plate-text.test.ts
+    spec_file: packages/app/test/shared/plate-text.test.ts
     implemented: true
     input: "a. ABC123 と ABC124 b. 空と空 c. 空と ABC d. 行が 機械室 と 2F の組を逆の順で e. 絵文字を含む 3 字と 2 字 f. 1,001 字と 1,000 字の同じ先頭"
     expected: "a は 1 − 1/6。b・c は 0。d は 1(並べ替えた鍵で一致)。e はコードポイントで数えた値。f は鍵を 1,000 字で切るので 1"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/main/plates/plate-collate.ts の OCR の行"
     design_ref: "detailed-design.md §16.6.2"
-    spec_file: site-vantage/test/main/plates/plate-collate.test.ts
+    spec_file: packages/app/test/main/plates/plate-collate.test.ts
     implemented: true
     input: "a. 横の 3 行(y 10・y 40・y 12 で x 200)と 0.49 の行 b. 縦の 2 行(x 100・x 300)と横の 1 行 c. 縦 1 行と横 1 行(半数を超えない) d. 全部 0.4"
     expected: "a は y 10 の行と y 12 の行が同じ帯で x の順、続けて y 40。0.49 の行は無く、meanScore は残した 3 行の平均。b は x 300 → x 100 の順で横の行も重心で並ぶ。c は横書きの並び。d は空で meanScore 0"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/main/plates/plate-collate.ts の確度"
     design_ref: "detailed-design.md §16.6.2、functional-design.md §15.6.4"
-    spec_file: site-vantage/test/main/plates/plate-collate.test.ts
+    spec_file: packages/app/test/main/plates/plate-collate.test.ts
     implemented: true
     input: "vlm と ocr の文字列を a. 両方空 b. ABC-1O0 と ABC-100(鍵が一致) c. 近さ 0.80 と 0.79 になる組 d. vlm だけ空でない e. vlm が readable 偽で ocr が空でない"
     expected: "a は unreadable。b は high。c の 0.80 は mid、0.79 は review。d・e は review"
@@ -75,7 +75,7 @@ cases:
     priority: high
     target: "src/main/plates/plate-collate.ts の項目の確かめ"
     design_ref: "detailed-design.md §16.6.2、requirements.md §3.15"
-    spec_file: site-vantage/test/main/plates/plate-collate.test.ts
+    spec_file: packages/app/test/main/plates/plate-collate.test.ts
     implemented: true
     input: "高になる読みで、項目 a. model が ABC-100(現れる) b. model が ABC-1OO(寄せると現れる) c. maker が XYZ(現れない) d. 全部の項目が空。中になる読みで c"
     expected: "a・b・d は high のまま。c は review、中の c も review"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/main/plates/plate-collate.ts の採る文字列"
     design_ref: "detailed-design.md §16.6.2、functional-design.md §15.6.4"
-    spec_file: site-vantage/test/main/plates/plate-collate.test.ts
+    spec_file: packages/app/test/main/plates/plate-collate.test.ts
     implemented: true
     input: "a. 高 b. 中で meanScore 0.80 c. 中で 0.79 d. vlm だけ空でない e. ocr だけ空でない(meanScore 0.6)"
     expected: "a・b は OCR、c は Qwen3-VL、d は Qwen3-VL、e は OCR。normalized と key が採った文字列から作られる"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/main/plates/plate-collate.ts の向き"
     design_ref: "detailed-design.md §16.6.2、functional-design.md §15.6.5"
-    spec_file: site-vantage/test/main/plates/plate-collate.test.ts
+    spec_file: packages/app/test/main/plates/plate-collate.test.ts
     implemented: true
     input: "a. flow のグループで円筒の切り出し、arrow one 0° b. arrow のグループで壁の切り出し、one 90° c. arrow で both d. none のグループで arrow one 0° が返る"
     expected: "a は +a の 3D の向き。b は e2。c は区分 both で 3D の向き無し。d は向き無し(none)"
@@ -114,7 +114,7 @@ cases:
     priority: normal
     target: "src/main/plates/plate-collate.ts"
     design_ref: "detailed-design.md §16.6.2、detailed-design.md §16.12.3"
-    spec_file: site-vantage/test/main/plates/plate-collate.test.ts
+    spec_file: packages/app/test/main/plates/plate-collate.test.ts
     implemented: true
     input: "a. vlm が timeout・ocr が ok b. ocr が badFormat・vlm が ok c. 両方 modelFailed"
     expected: "a・b は残りの 1 本で review 以下になり、失敗した読み手の status が残る。c は unreadable でなく、両方の失敗の印を持つ(読み直しの対象になる)"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/shared/plate-cluster.ts の linkable"
     design_ref: "detailed-design.md §16.7.1、functional-design.md §15.7.1"
-    spec_file: site-vantage/test/shared/plate-cluster.test.ts
+    spec_file: packages/app/test/shared/plate-cluster.test.ts
     implemented: true
     input: "まとめる距離 30 cm で、基準の 20 × 10 cm の写りに対し a. 中心 30 cm・31 cm b. 法線の角 45°・46° c. 円筒どうしで軸の角 20°・21°・逆向きで 10° d. 平らな面と円筒 e. 別のグループ f. 隣に並ぶ同じ大きさの写り(IoU 0.19・0.2) g. 小さい写りの中心が基準の範囲の中(IoU 0.05)"
     expected: "30 cm・45°・20°・逆向き 10°・IoU 0.2・g は結ぶ。31 cm・46°・21°・d・e・IoU 0.19 は結ばない"
@@ -140,7 +140,7 @@ cases:
     priority: normal
     target: "src/shared/plate-cluster.ts のまとめ"
     design_ref: "detailed-design.md §16.7.1"
-    spec_file: site-vantage/test/shared/plate-cluster.test.ts
+    spec_file: packages/app/test/shared/plate-cluster.test.ts
     implemented: true
     input: "a. A–B と B–C だけが結べる 3 つの写り b. 格子の境の両側 1 cm に置いた 2 つの写り c. 良さの同じ写りの画像 ID が 9・3"
     expected: "a は 1 つのまとめ。b は 1 つのまとめ。c は 3 → 9 の順"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/shared/plate-cluster.ts の読む写りの選び"
     design_ref: "detailed-design.md §16.7.2、functional-design.md §15.7.2"
-    spec_file: site-vantage/test/shared/plate-cluster.test.ts
+    spec_file: packages/app/test/shared/plate-cluster.test.ts
     implemented: true
     input: "読む写りの数 2 で、6 つの写り(1 つは far)に、読みの結果を a. 1 つ目が high b. 1・2 つ目が review、3 つ目が mid c. 全部 review d. 2 つ目が両方の読み手の失敗。良さは見る角 0°・60° と apparentPx 32・64・128 で作る"
     expected: "良さは cos(見る角) × min(1, px/64) の値で、far は 0 で選ばれない。a は 2 つ読んで止まる。b は 3 つで止まる。c は 4 つで止まる。d は失敗を数えずに 3 つ目を読む"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/shared/plate-cluster.ts の分け"
     design_ref: "detailed-design.md §16.7.2、functional-design.md §15.7.2"
-    spec_file: site-vantage/test/shared/plate-cluster.test.ts
+    spec_file: packages/app/test/shared/plate-cluster.test.ts
     implemented: true
     input: "1 つのまとめの中で、確度が中以上の読みが a. 機械室1・機械室1・電気室2(近さ 0.25。4 字中 3 字違い) b. ABC-100・ABC-10O・ABC-109(0.83) c. ABCD・ABXY(0.5) と、読まなかった写りが a の電気室2 の写りの近くに 1 つ"
     expected: "a は 2 つに分かれ、読まなかった写りは電気室2 の組に入る。b・c は分けない"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/shared/plate-cluster.ts の代表"
     design_ref: "detailed-design.md §16.7.2、requirements.md §3.15"
-    spec_file: site-vantage/test/shared/plate-cluster.test.ts
+    spec_file: packages/app/test/shared/plate-cluster.test.ts
     implemented: true
     input: "a. mid(良さ 0.9)と high(0.5) b. high どうしで良さ 0.6 と 0.8 c. 同じ確度と良さで画像 ID 7 と 2"
     expected: "a は high。b は 0.8。c は 2"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/shared/plate-cluster.ts の確度の上げ"
     design_ref: "detailed-design.md §16.7.2、requirements.md §3.15"
-    spec_file: site-vantage/test/shared/plate-cluster.test.ts
+    spec_file: packages/app/test/shared/plate-cluster.test.ts
     implemented: true
     input: "代表と別の写りの読みが a. review と review で同じ鍵 b. mid と review で同じ鍵 c. high と high d. review と review で違う鍵 e. 全部 unreadable f. 同じ写りの 2 回の読み"
     expected: "a は mid、b は high、c は high のまま。d・e・f は上げない"
@@ -205,7 +205,7 @@ cases:
     priority: normal
     target: "src/shared/plate-cluster.ts の位置と向き"
     design_ref: "detailed-design.md §16.7.2"
-    spec_file: site-vantage/test/shared/plate-cluster.test.ts
+    spec_file: packages/app/test/shared/plate-cluster.test.ts
     implemented: true
     input: "a. 中心 (0,0,0) 良さ 1 と (0.1,0,0) 良さ 3、法線の片方が逆向き b. fitted が偽の写りを含む c. 全部 fitted 偽"
     expected: "a の中心は (0.075, 0, 0)、法線は反転を直して平均する。b は偽の写りを平均に含めない。c は単純な平均で unknown に plane"
@@ -218,7 +218,7 @@ cases:
     priority: normal
     target: "src/shared/plate-cluster.ts の向きの確度"
     design_ref: "detailed-design.md §16.7.2、functional-design.md §15.6.5"
-    spec_file: site-vantage/test/shared/plate-cluster.test.ts
+    spec_file: packages/app/test/shared/plate-cluster.test.ts
     implemented: true
     input: "a. 2 つの one で角 29° と 31° の差 b. 1 つの読み c. both と both d. +a と −a"
     expected: "29° と c は high。31°・b・d は review"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/shared/plate-cluster.ts の読めない記録"
     design_ref: "detailed-design.md §16.7.2、requirements.md §3.15"
-    spec_file: site-vantage/test/shared/plate-cluster.test.ts
+    spec_file: packages/app/test/shared/plate-cluster.test.ts
     implemented: true
     input: "far と oblique の写りだけのまとめで、対象のパノラマ 5 枚(1 枚は飛ばした)を渡す"
     expected: "確度が unreadable。nearPanos が距離の近い順の 3 枚(飛ばしたものを含みうる)と距離"
@@ -244,7 +244,7 @@ cases:
     priority: normal
     target: "src/shared/plate-cluster.ts の残す読み"
     design_ref: "detailed-design.md §16.7.2"
-    spec_file: site-vantage/test/shared/plate-cluster.test.ts
+    spec_file: packages/app/test/shared/plate-cluster.test.ts
     implemented: true
     input: "6 つの読みで、代表の良さが 3 番目"
     expected: "代表と、他の良さの高い 3 つの計 4 つ"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "src/main/plates/plate-merge.ts"
     design_ref: "detailed-design.md §16.7.3、functional-design.md §15.7.3"
-    spec_file: site-vantage/test/main/plates/plate-merge.test.ts
+    spec_file: packages/app/test/main/plates/plate-merge.test.ts
     implemented: true
     input: "既存の記録 R1(10 cm 先)・R2(20 cm 先)・別のグループの R3(5 cm 先)と、R1 に結べるまとめ M1(代表の良さ 0.9)・M2(0.5)"
     expected: "M1 は R1、M2 は R2 に合わせる(R3 は候補にならない)。M2 だけのときは R1"
@@ -270,7 +270,7 @@ cases:
     priority: high
     target: "src/main/plates/plate-merge.ts"
     design_ref: "detailed-design.md §16.7.3、requirements.md §3.15"
-    spec_file: site-vantage/test/main/plates/plate-merge.test.ts
+    spec_file: packages/app/test/main/plates/plate-merge.test.ts
     implemented: true
     input: "同じまとめを、状態が a. 除外 b. 確認済み(鍵が同じ) c. 人が直した(鍵が違う) d. 未確認(残した読み 2 つ、確度 review)の記録に合わせる。まとめの代表は high"
     expected: "a は読みを足さず excludedHits 1、記録を変えない。b は読みを足し文字列・項目・グループ・向きを変えず conflict 0。c は同じで conflict 1。d は残した読みと足した読みの和で代表と確度を決め直し high になる。どれも記録の ID が変わらない"
@@ -283,7 +283,7 @@ cases:
     priority: normal
     target: "src/main/plates/plate-merge.ts"
     design_ref: "detailed-design.md §16.7.3"
-    spec_file: site-vantage/test/main/plates/plate-merge.test.ts
+    spec_file: packages/app/test/main/plates/plate-merge.test.ts
     implemented: true
     input: "読み 4 つ(代表の良さが最も低い)の確認済みの記録に、良さの高い読み 2 つのまとめを合わせる。当たらないまとめを 1 つ足す"
     expected: "残すのは代表と良さの高い 3 つで、外した 2 つが消す読みに入る。当たらないまとめは新しい UUID の記録"
@@ -296,7 +296,7 @@ cases:
     priority: normal
     target: "src/shared/plate-text.ts"
     design_ref: "detailed-design.md §16.6.1"
-    spec_file: site-vantage/test/shared/plate-text.test.ts
+    spec_file: packages/app/test/shared/plate-text.test.ts
     implemented: true
     input: "空の行の列、1 字だけ、ハイフンが行の先頭と末尾、英数字の並びの境の取り違えやすい字、片方だけ並べ替えで近さが上がる組"
     expected: "分岐の真偽の両側を通る"
@@ -309,7 +309,7 @@ cases:
     priority: normal
     target: "src/main/plates/plate-collate.ts"
     design_ref: "detailed-design.md §16.6.2"
-    spec_file: site-vantage/test/main/plates/plate-collate.test.ts
+    spec_file: packages/app/test/main/plates/plate-collate.test.ts
     implemented: true
     input: "読み手の status の 4 つずつの全部の組、行の帯がちょうど半分、items が null、向きの読み方の 3 つと arrow の 4 つの組"
     expected: "分岐の真偽の両側を通る"
@@ -322,7 +322,7 @@ cases:
     priority: normal
     target: "src/shared/plate-cluster.ts"
     design_ref: "detailed-design.md §16.7"
-    spec_file: site-vantage/test/shared/plate-cluster.test.ts
+    spec_file: packages/app/test/shared/plate-cluster.test.ts
     implemented: true
     input: "写り 1 つのまとめ、読みの無いまとめ、組が 3 つで 2 つだけ合わさる分け、対象のパノラマが 2 枚、残す読みがちょうど 4"
     expected: "分岐の真偽の両側を通る"
@@ -335,7 +335,7 @@ cases:
     priority: normal
     target: "src/main/plates/plate-merge.ts"
     design_ref: "detailed-design.md §16.7.3"
-    spec_file: site-vantage/test/main/plates/plate-merge.test.ts
+    spec_file: packages/app/test/main/plates/plate-merge.test.ts
     implemented: true
     input: "候補が 0・距離が同じ 2 件・全部すでに使われた、円筒の記録と平らな面のまとめ、版の違う同じグループ ID の記録"
     expected: "分岐の真偽の両側を通る。版の違う記録も候補になる"

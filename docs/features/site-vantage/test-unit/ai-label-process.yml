@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts の ensureReady"
     design_ref: "detailed-design.md §15.3.2、functional-design.md §14.3.2"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "段 2 で ensureReady を呼び、偽の子が準備の行 {sv: ready, api: 1, port: 50123, pid: 4321} を書き、待ち受けの確かめが通り、hello が正しく返り、health が loading を 2 回の後 idle を返す"
     expected: "1. spawn の引数が python -m sv_inference serve --tier 2 で窓なし。2. 標準入力へ小文字 16 進 64 字と改行を書き、閉じない。3. 状態が順に starting・hello・loading・idle。4. health が 1 秒おきに 3 回。5. ensureReady が idle で解ける"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.2、detailed-design.md §15.3.1"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "a. 29,999 ms で届く b. 30,000 ms まで届かない c. 257 バイトの行 d. JSON でない e. api が 2 f. port が 1023・65536・小数 g. pid が 0・−1・文字列。境界の内側として port 1024・65535 も渡す"
     expected: "a と port 1024・65535 は hello へ進む。b〜g は failed(startFailed)で、子を終わらせ標準入力を閉じる"
@@ -36,7 +36,7 @@ cases:
     priority: normal
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.2"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "準備の行の後に、別のポートを名乗る準備の行の形の行と、目印の文字列を標準出力と標準エラーへ 3 行ずつ書く"
     expected: "ポートは最初の行のまま。目印が状態・ログ・ai:changed に出ず、捨てた行の数だけが残る"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.2、functional-design.md §14.3.2"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "hello の応答を a. 正しい b. port が準備の行と違う c. pid が違う d. challenge が違う e. 署名の誤り f. Windows で直接の起動に form が wsl g. 5 秒返さない にする"
     expected: "a だけ loading へ進む。b〜g は failed(startFailed)で子を終わらせ、health を送らない"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.1"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "health が a. 4 分 59 秒まで loading で次に idle b. 5 分まで loading c. 3 回目に failed を返す"
     expected: "a は idle。b・c は failed で子を終わらせる"
@@ -75,7 +75,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.1、functional-design.md §14.3.6"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "idle で a. 9 分 59 秒待つ b. 10 分待つ c. 9 分で切り出しを 1 回済ませ、そこから 9 分 59 秒待つ"
     expected: "a・c は idle のまま。b は stopping へ進み shutdown を送る"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.1、functional-design.md §14.3.6"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "busy で health が a. 1 回応答なし・次に busy b. 2 回続けて応答なし c. 応答なし・応答・応答なし"
     expected: "a・c は busy のまま。b は failed(inferenceDown)で子を終わらせる"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.3、detailed-design.md §15.3.1"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "busy で取り消し、切り出しの応答が a. 9,999 ms に 503 cancelled b. 10,000 ms まで来ない"
     expected: "a は cancelling を経て idle。b は stopping へ進み shutdown を送る"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts の停止"
     design_ref: "detailed-design.md §15.3.3"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "Windows の想定で停止し、偽の子が a. shutdown の直後に exit b. 4,999 ms で exit c. 5,000 ms まで exit しない"
     expected: "a・b は kill を呼ばず stopped。c は taskkill /T /F /PID <pid> を引数の配列で呼び、exit で stopped。runtime.json が消える"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.1"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "starting・hello・loading・idle・busy・cancelling・stopping のそれぞれで偽の子を exit させる"
     expected: "stopping だけ stopped、他は failed。failed のときは標準入力が閉じられ、時計が残らない"
@@ -140,7 +140,7 @@ cases:
     priority: normal
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.1"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "failed と stopped のそれぞれで ensureReady を呼ぶ"
     expected: "spawn が 1 回ずつ呼ばれ、鍵が前の起動と違う 32 バイト"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.1、detailed-design.md §15.5.5"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "アプリの環境に HF_TOKEN・AWS_SECRET_ACCESS_KEY・目印の変数・PATH を置き、GPU が 8 GB(番号 0)と 24 GB(番号 1)の調べの結果で起動する"
     expected: "1. 子の環境のキーが SystemRoot・TEMP・TMP・PATH・HF_HOME・HF_HUB_OFFLINE・TRANSFORMERS_OFFLINE・HF_HUB_DISABLE_TELEMETRY・PYTHONUNBUFFERED・PYTHONPATH・CUDA_VISIBLE_DEVICES の部分集合。2. PATH の先頭が版の環境の Scripts。3. オフラインとテレメトリの 3 つと PYTHONUNBUFFERED が 1。4. CUDA_VISIBLE_DEVICES が 1。5. 目印・HF_TOKEN・AWS の値が無い"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.2.3、functional-design.md §14.3.5"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "2 回起動し、spawn の引数・環境・標準入力へ書いた内容・状態の戻り・console のスパイを集める"
     expected: "鍵は 2 回で違い、標準入力の 1 行目にだけ現れ、引数・環境・状態・ログに生・16 進・Base64 のどの形でも無い"
@@ -179,7 +179,7 @@ cases:
     priority: normal
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.1"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "起動して idle にし、次に停止する"
     expected: "idle の間 runtime.json に pid・形・版・起動の時刻があり、鍵とポートが無い。stopped で消える"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts の残りの片付け"
     design_ref: "detailed-design.md §15.3.3"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "runtime.json の pid が a. 在り実行ファイルが版の環境の下 b. 在り実行ファイルが別の場所 c. 無い d. runtime.json の形が壊れている e. WSL2 の形の記録"
     expected: "a だけ taskkill を呼ぶ。e は stop-leftover を流す。a〜e とも runtime.json が消える"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts と src/main/ai/ai-service.ts"
     design_ref: "detailed-design.md §15.3.1"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "a. idle で段を変える b. busy で段を変え、切り出しを返させる c. busy で導入のジョブを始める"
     expected: "a はすぐ stopping。b は切り出しの応答の後に stopping。c はジョブの子を推論の部品が stopped になるまで起こさない"
@@ -218,7 +218,7 @@ cases:
     priority: normal
     target: "src/main/ai/ai-service.ts の終了の処理"
     design_ref: "detailed-design.md §15.3.3"
-    spec_file: site-vantage/test/main/ai/ai-service.test.ts
+    spec_file: packages/app/test/main/ai/ai-service.test.ts
     implemented: true
     input: "busy で終了の処理を呼び、偽の子が a. 2 秒で exit b. exit しない"
     expected: "どちらも cancel と shutdown を送る。a は 2 秒で解け、b は 5 秒で解ける"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/main/ai/listen-check.ts"
     design_ref: "detailed-design.md §15.3.2"
-    spec_file: site-vantage/test/main/ai/listen-check.test.ts
+    spec_file: packages/app/test/main/ai/listen-check.test.ts
     implemented: true
     input: "偽の PowerShell の出力が a. 127.0.0.1・子の pid の 1 行 b. a に 0.0.0.0 の行を足す c. a に :: の行を足す d. 127.0.0.1・別の pid e. 192.168.1.10・子の pid f. 0 行 g. 読めない出力"
     expected: "1. 呼ぶ命令が Get-NetTCPConnection -State Listen -LocalPort <p> を引数の配列で持ち、netstat を使わない。2. a だけ通り、b〜g は通らない"
@@ -244,7 +244,7 @@ cases:
     priority: normal
     target: "src/main/ai/listen-check.ts"
     design_ref: "detailed-design.md §15.1.1"
-    spec_file: site-vantage/test/main/ai/listen-check.test.ts
+    spec_file: packages/app/test/main/ai/listen-check.test.ts
     implemented: true
     input: "偽の /proc/net/tcp と tcp6 の内容で、そのポートの行が a. 0100007F:<p 16 進> の 0A だけ b. a に 00000000:<p> の 0A c. tcp6 に全 0 の <p> の 0A d. 0100007F:<p> が 01(ESTABLISHED)だけ"
     expected: "a だけ通る。b・c は通らない。d は待ち受けが無いとして通らない"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "src/main/ai/wsl.ts"
     design_ref: "detailed-design.md §15.4"
-    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    spec_file: packages/app/test/main/ai/wsl.test.ts
     implemented: true
     input: "版 1.2.3・段 2・ポート 50123 で 5 段と残りの片付けの命令を作る"
     expected: "1. 引数の配列が §15.4 の表の 6 行と一字一句同じ(-d SiteVantage-Inference、--cd /home/sv、--exec と /home/sv/inference/bin/ の下の決まった名前)。2. 環境に WSL_UTF8=1 があり WSLENV が無い。3. シェルを通さない"
@@ -270,7 +270,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-paths.ts と src/main/ai/wsl.ts"
     design_ref: "detailed-design.md §15.4、detailed-design.md §15.1.1"
-    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    spec_file: packages/app/test/main/ai/wsl.test.ts
     implemented: true
     input: "記録の今の版を 1.2.3・9999.0.0・1.2・1.2.3.4・10000.0.0・1.2.3;rm・../1.2.3・1.2.3 と改行・全角の 1.2.3 にして起動する"
     expected: "1.2.3 と 9999.0.0 だけ spawn を呼ぶ。他は spawn を呼ばず startFailed で、版の文字列をパスに使わない"
@@ -283,7 +283,7 @@ cases:
     priority: high
     target: "src/main/ai/wsl.ts"
     design_ref: "detailed-design.md §15.4、functional-design.md §14.2.6"
-    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    spec_file: packages/app/test/main/ai/wsl.test.ts
     implemented: true
     input: "wslinfo --networking-mode の出力を nat・mirrored・virtioproxy・空・NAT にし、加えて終了コード 1 の失敗にする"
     expected: "nat と mirrored だけ段 2 へ進む。他は serve を起こさず wslNetwork"
@@ -296,7 +296,7 @@ cases:
     priority: high
     target: "src/main/ai/wsl.ts"
     design_ref: "detailed-design.md §15.4"
-    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    spec_file: packages/app/test/main/ai/wsl.test.ts
     implemented: true
     input: "check-listen の出力を a. 127.0.0.1:<p> b. a と 0.0.0.0:<p> の 2 行 c. [::]:<p> d. 127.0.0.1:<p+1> e. 空"
     expected: "a だけ段 4 へ進む。b〜e は子を止めて起動の失敗"
@@ -309,7 +309,7 @@ cases:
     priority: high
     target: "src/main/ai/wsl.ts と src/main/ai/listen-check.ts"
     design_ref: "detailed-design.md §15.4、functional-design.md §14.2.6"
-    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    spec_file: packages/app/test/main/ai/wsl.test.ts
     implemented: true
     input: "NAT で待ち受けの表が a. wslrelay.exe の 127.0.0.1 と ::1 b. wslrelay.exe の 0.0.0.0 を含む c. 4.5 秒後に a が現れる d. 5 秒まで現れない。ミラーで e. 行が無い f. 別のプロセスの行がある"
     expected: "a・c・e は hello へ進む。b・d は起動の失敗。読み直しは 0.5 秒おき。f はポートの競合として UT-1654 のやり直しへ"
@@ -322,7 +322,7 @@ cases:
     priority: high
     target: "src/main/ai/wsl.ts"
     design_ref: "detailed-design.md §15.4、detailed-design.md §15.12"
-    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    spec_file: packages/app/test/main/ai/wsl.test.ts
     implemented: true
     input: "段 4 で他のプロセスの待ち受けが a. 1・2 回目にあり 3 回目に無い b. 3 回ともある"
     expected: "a は子を止めて serve を 3 回起こし、3 回目で hello へ進む。b は serve を 3 回起こした後 portConflict で、4 回目を起こさない"
@@ -335,7 +335,7 @@ cases:
     priority: normal
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.4"
-    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    spec_file: packages/app/test/main/ai/wsl.test.ts
     implemented: true
     input: "WSL2 の形の起動で、hello の form を wsl と native にする"
     expected: "wsl だけ loading へ進み、native は startFailed"
@@ -348,7 +348,7 @@ cases:
     priority: high
     target: "src/main/ai/inference-process.ts と src/main/ai/wsl.ts"
     design_ref: "detailed-design.md §15.4、detailed-design.md §15.3.3"
-    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    spec_file: packages/app/test/main/ai/wsl.test.ts
     implemented: true
     input: "WSL2 の形で a. shutdown で exit する b. 5 秒まで exit しない c. failed へ入る"
     expected: "a〜c とも wsl.exe の子が終わった後に stop-leftover の命令を 1 回流す。b は wsl.exe の子へ kill を当てる"
@@ -361,7 +361,7 @@ cases:
     priority: high
     target: "src/main/ai/wsl.ts と src/main/ai/inference-process.ts"
     design_ref: "functional-design.md §14.2.6、functional-design.md §14.3.5"
-    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    spec_file: packages/app/test/main/ai/wsl.test.ts
     implemented: true
     input: "WSL2 の形で起動し、6 つの命令すべての引数と環境、標準入力へ書いた内容を集める"
     expected: "鍵は serve の wsl.exe の標準入力の 1 行目にだけあり、他の命令の標準入力・引数・環境に 3 つの形のどれも無い"
@@ -374,7 +374,7 @@ cases:
     priority: high
     target: "src/main/ai/provider/local-provider.ts の submit・onJob・status・cancel"
     design_ref: "detailed-design.md §15.17.4、functional-design.md §14.16.4"
-    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    spec_file: packages/app/test/main/ai/provider/local-provider.test.ts
     implemented: true
     input: "偽の InferenceProcess(stopped から始まる)と偽の InferenceClient で、a. 要求 ID u1 の segment を投入し、応答の前に u1 をもう一度投入する b. u1 の応答を返して result を受ける c. u2 と u3 を続けて投入する d. 待ち行列にある u3 を取り消す e. 送った u2 を取り消し、cancel の応答を返さない f. 段 2 で待機中に段 3 の要求を投入する"
     expected: "a は 2 回とも jobId が u1 で、ensureReady と POST /v1/segment が 1 回ずつ、onJob が queued・running を知らせる。b は done を知らせ result が成功で、受けた後の status が unknown。c は u2 の応答の前に u3 を送らない。d は u3 を送らず cancelled。e は u2 の HTTP の要求 ID で POST /v1/cancel を送り、cancel が応答を待たずに解ける。f は止めて段 3 で起動し直してから送る"
@@ -387,7 +387,7 @@ cases:
     priority: high
     target: "src/main/ai/provider/local-provider.ts の result と state"
     design_ref: "detailed-design.md §15.17.4、functional-design.md §14.16.4"
-    spec_file: site-vantage/test/main/ai/provider/local-provider.test.ts
+    spec_file: packages/app/test/main/ai/provider/local-provider.test.ts
     implemented: true
     input: "切り出しの応答を a. 200(面 3 が badFormat) b. 503 loading の後に 200 c. 503 gpuMemory d. 503 cancelled e. 503 modelFailed f. クライアントの時間切れ g. 400 h. 409 i. 署名の誤り にし、j. 子の exit k. 起動の失敗 startFailed を起こす。InferenceState を stopped・starting・hello・loading・idle・busy・cancelling・stopping・failed と進め、onState を集める"
     expected: "a は成功で面 3 の status が badFormat。b は読み込みを待って送り直した成功。c は resource、d は cancelled。e は全部の面が modelFailed、f は全部の面が timeout の成功。g〜i は badResponse で推論の部品が failed。j は unavailable で reason inferenceDown、k は unavailable で reason startFailed。状態は stopped・preparing/starting・preparing/verifying・preparing/loading・idle・busy・busy・stopping・failed に写る。authRequired・rateLimited・quotaExceeded はどれでも返らない"
@@ -400,7 +400,7 @@ cases:
     priority: normal
     target: "src/main/ai/inference-process.ts"
     design_ref: "detailed-design.md §15.3.1"
-    spec_file: site-vantage/test/main/ai/inference-process.test.ts
+    spec_file: packages/app/test/main/ai/inference-process.test.ts
     implemented: true
     input: "§15.3.1 の各状態へ入って出る遷移を 1 回ずつ通し、遷移ごとに vi.getTimerCount を読む"
     expected: "各状態の時計が入るときに 1 つだけ張られ、出るときに消える。stopped と failed で時計が 0"
@@ -413,7 +413,7 @@ cases:
     priority: normal
     target: "src/main/ai/listen-check.ts"
     design_ref: "detailed-design.md §15.1.1"
-    spec_file: site-vantage/test/main/ai/listen-check.test.ts
+    spec_file: packages/app/test/main/ai/listen-check.test.ts
     implemented: true
     input: "空の出力・見出しだけ・列の欠けた行・PowerShell の失敗・/proc を読めない"
     expected: "どれも通らない判定を返し、例外が外へ出ない"
@@ -426,7 +426,7 @@ cases:
     priority: normal
     target: "src/main/ai/wsl.ts"
     design_ref: "detailed-design.md §15.4"
-    spec_file: site-vantage/test/main/ai/wsl.test.ts
+    spec_file: packages/app/test/main/ai/wsl.test.ts
     implemented: true
     input: "各段の命令の失敗(終了コード・spawn の例外)と、やり直しの回数 1・2・3"
     expected: "分岐の真偽の両側を通り、失敗の後に wsl.exe の子が残らない"

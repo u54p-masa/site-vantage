@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-groups.ts の buildPanoGroups"
     design_ref: "detailed-design.md §21.4.13、functional-design.md §20.5.9"
-    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    spec_file: packages/app/test/renderer/view/pano-groups.test.ts
     implemented: true
     input: "a. 中 (0, 0)・低 (0.1, 0)・高 (0, 0.2) b. 中 (0, 0)・中 (0.1, 0) c. 距離ちょうど 0.3 m d. 0.31 m e. 空の列"
     expected: "a. グループ 1 つ(base 1、低 2・中 1・高 3) b. base 1 と 2 の 2 つ c. 1 つ d. 2 つ e. 空"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-groups.ts の priorityPano・subEntries・groupHas"
     design_ref: "detailed-design.md §21.4.13、functional-design.md §20.5.9"
-    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    spec_file: packages/app/test/renderer/view/pano-groups.test.ts
     implemented: true
     input: "低・中・高のグループ、低・高のグループ、低だけのグループ、帯の無いグループ"
     expected: "優先は 中・高・低・base。並びは [高, 中, 低]・[高, 低]。groupHas は在る帯の画像 ID だけ真"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-groups.ts の selectGroups・groupsKey・MARK_RANGE_M・MARK_MAX_COUNT"
     design_ref: "detailed-design.md §21.4.15、functional-design.md §20.5.11"
-    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    spec_file: packages/app/test/renderer/view/pano-groups.test.ts
     implemented: true
     input: "a. 原点から x 100・x 100.01・(60, 0, 80) b. 階 [0, 3)・[3, 6) で階 0 を指定し、z 1.5 の 2 つと z 4.5 の 1 つ c. x 1〜60 の 60 個、等しい距離の 2 つ、数の上限 0 d. 鍵"
     expected: "a. 100 と (60, 0, 80)(距離が同じなので並びの順) b. 階 0 の 2 つを近い順 c. 近い 50 個(60 から 11)、等しい距離は並びの先、上限 0 は空 d. '7,8'"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-groups.ts の floorAreas"
     design_ref: "detailed-design.md §21.4.15、functional-design.md §20.5.11"
-    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    spec_file: packages/app/test/renderer/view/pano-groups.test.ts
     implemented: true
     input: "a. region のある階 b. region の無い階にパノラマ (5, −1)・(7, 4) c. region もパノラマも無い階 d. 階の無いサイト"
     expected: "a. region のまま b. (2, −4)〜(10, 7) c. null d. 空の列"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-groups.ts の cameraFloor"
     design_ref: "detailed-design.md §21.4.15、functional-design.md §20.5.11"
-    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    spec_file: packages/app/test/renderer/view/pano-groups.test.ts
     implemented: true
     input: "階 [0, 3)・[3, ∞) と区画 (0, 0)〜(10, 10)。a. (5, 5, 1.5) b. z 3 c. x 11 d. z 50 e. z −1 f. 区画 null g. 縁 (10, 0) h. 階の無いサイト"
     expected: "a. 0 b. 1 c. null d. 1 e. null f. null g. 0 h. null"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-groups.ts の subLayout・subAngle・subCenter"
     design_ref: "detailed-design.md §21.4.13、functional-design.md §20.5.9"
-    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    spec_file: packages/app/test/renderer/view/pano-groups.test.ts
     implemented: true
     input: "a. 円盤 0.4 m で n = 1・2・3・4 b. 円盤 0.01 m・0.1 m(n = 3)・0 m c. 角度 (0, 1)・(0, 3)・(2, 3)、中心 (10, 20) から軌道 0.2・π/2"
     expected: "a. 半径 0.072・0.072・0.064・0.056、n = 1 の厚み 0.008・軌道 0.288・高さ 0.0156・アイコン 0.1152・球 0.144・垂線 0.00576 b. 厚みの下限 0.0035、軌道 0.0744、軌道 0 で止まる c. π/2・π/2 − π/3・π/2 + π/3、(10, 20.2)"
@@ -89,7 +89,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-groups.ts の lineSpan"
     design_ref: "detailed-design.md §21.4.13"
-    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    spec_file: packages/app/test/renderer/view/pano-groups.test.ts
     implemented: true
     input: "a. 撮影 1.6・面 0.01・球 0.144 b. 撮影 −1・面 0.01・球 0.1 c. 撮影 0.05(球の中に面) d. 撮影と面が同じ高さ"
     expected: "a. 1.456 → 0.01 b. −0.9 → 0.01 c・d. 終わりが面で長さ 0.0001"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-groups.ts の pickMark"
     design_ref: "detailed-design.md §21.4.13、functional-design.md §20.5.9"
-    spec_file: site-vantage/test/renderer/view/pano-groups.test.ts
+    spec_file: packages/app/test/renderer/view/pano-groups.test.ts
     implemented: true
     input: "サブマーカー 7 と重なる 2 つのグループの円盤(1 は奥、2 は手前)。a. サブマーカーの上 b. 円盤だけの上 c. どれの上でもない"
     expected: "a. sub 7 b. group 2 c. null"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の #requestLoadRender"
     design_ref: "detailed-design.md §21.4.14、functional-design.md §20.5.10"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "描いた直後に 2 つのノードが届く → 149 ms → 150 ms。描いて 150 ms 経ってから 1 つ届く"
     expected: "149 ms までは描き直しを求めず、150 ms で 1 回。経っていれば届いた時点で求め、待ちは 1 本まで"
@@ -128,7 +128,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts の #drawPois"
     design_ref: "detailed-design.md §21.4.14"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "a. 印 2 つで描いた後の選び直し b. 選択を替える c. 印の列を渡し直す d. 印を空にした後の選び直し"
     expected: "a. 求めない b. 1 回求める c. 求める d. 求めない"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-controller.ts の hover"
     design_ref: "detailed-design.md §21.4.14"
-    spec_file: site-vantage/test/renderer/view/measure-controller.test.ts
+    spec_file: packages/app/test/renderer/view/measure-controller.test.ts
     implemented: true
     input: "a. 道具なしでホバーと外れ b. 距離の道具を選んでホバー c. 輪を出した後に外へ出る"
     expected: "a. 求めない b. 1 回求め、描くと候補の輪が出る c. 1 回求める"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "src/main/viewer/viewer-ipc.ts・src/shared/viewer-api.ts の parseViewPanoDepthRequest・src/preload/preload.ts"
     design_ref: "detailed-design.md §21.4.16"
-    spec_file: site-vantage/test/main/viewer/viewer-ipc.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-ipc.test.ts
     implemented: true
     input: "a. { handle 3, imageId 9 } b. 余分な stage・handle 0・imageId −1・null・配列 c. preload の viewerPanoDepth"
     expected: "a. ViewerService の値をそのまま返す b. どれも invalidArgument で渡さない c. viewer:pano-depth へ同じ引数"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "src/renderer/services/pano-view.service.ts の open"
     design_ref: "detailed-design.md §21.4.16"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "a. 画像 1 を開く b. 奥行きが offline で失敗 c. 画像 1 の奥行きが届く前に画像 2 を開く"
     expected: "a. setDepth(1, 画像) b. setDepth(2, null) c. 画像 1 の分は渡さない"
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "src/main/ai/nvr-depth.ts の decodePngRgb"
     design_ref: "detailed-design.md §21.4.16"
-    spec_file: site-vantage/test/main/ai/nvr-depth.test.ts
+    spec_file: packages/app/test/main/ai/nvr-depth.test.ts
     implemented: true
     input: "a. 5 × 6 の RGB を行ごとにフィルタ 0・1・2・3・4・4 b. RGBA c. 16 bit・インターレース・色の型 4・フィルタ 7・途中で切れた・印の違い・IDAT 無し・deflate でない・行が足りない"
     expected: "a. 元の画素 b. A を捨てた RGB c. どれも null(例外を投げない)"
@@ -193,7 +193,7 @@ cases:
     priority: high
     target: "src/main/ai/nvr-depth.ts の decodePngRgb"
     design_ref: "detailed-design.md §21.4.16、functional-design.md §20.5.12"
-    spec_file: site-vantage/test/main/ai/nvr-depth.test.ts
+    spec_file: packages/app/test/main/ai/nvr-depth.test.ts
     implemented: true
     input: "a. 2 bit のパレット・幅 5 b. 8 bit のパレット c. 8 bit の灰 d. PLTE 無し e. 番号 9(4 色のパレット) f. パレットの 16 bit"
     expected: "a. 番号 0・1・2・3・1 の色 b. 番号の色 c. R = G = B d・e・f. null"
@@ -206,7 +206,7 @@ cases:
     priority: high
     target: "src/main/ai/nvr-depth.ts の readNvrDepthMm"
     design_ref: "detailed-design.md §21.4.16、functional-design.md §20.5.12"
-    spec_file: site-vantage/test/main/ai/nvr-depth.test.ts
+    spec_file: packages/app/test/main/ai/nvr-depth.test.ts
     implemented: true
     input: "a. 2 × 2 のタイル 32 枚(タイル k の画素 (x, y) は R = 7k + x・G = k + y) b. キューブの型(240) c. タイル 1 枚が壊れた d. 大きさの違うタイル e. 壊れた .nvr"
     expected: "a. 16 × 8、(3, 3) は 64 + 256 × 10、(0, 0) は 0 b〜e. null"
@@ -219,7 +219,7 @@ cases:
     priority: high
     target: "src/renderer/view/mark-occlusion.ts の depthToward"
     design_ref: "detailed-design.md §21.4.16"
-    spec_file: site-vantage/test/renderer/view/mark-occlusion.test.ts
+    spec_file: packages/app/test/renderer/view/mark-occlusion.test.ts
     implemented: true
     input: "8 × 4 の奥行き。a. 向きなしで +x(画素 (4, 2) が 2,500 mm) b. z まわり 90° の回転でサイトの +y c. 値が 0 d. 同じ位置"
     expected: "a. 2.5 b. 1.2 c. null d. null"
@@ -232,7 +232,7 @@ cases:
     priority: high
     target: "src/renderer/view/mark-occlusion.ts の hiddenByDepth・MARK_OCCLUDE_BIAS_M"
     design_ref: "detailed-design.md §21.4.16、functional-design.md §20.5.12"
-    spec_file: site-vantage/test/renderer/view/mark-occlusion.test.ts
+    spec_file: packages/app/test/renderer/view/mark-occlusion.test.ts
     implemented: true
     input: "3 m 先の点に奥行き 2.0・2.7・2.699 m・値なし"
     expected: "2.0 と 2.699 で隠れ、2.7・値なしは隠れない"
@@ -245,7 +245,7 @@ cases:
     priority: high
     target: "src/renderer/view/mark-occlusion.ts の depthMeters"
     design_ref: "detailed-design.md §21.4.16"
-    spec_file: site-vantage/test/renderer/view/mark-occlusion.test.ts
+    spec_file: packages/app/test/renderer/view/mark-occlusion.test.ts
     implemented: true
     input: "3 × 2 の奥行き(mm: 0・1・1,000・2,500・65,535・0)"
     expected: "長さ 6 の Float32Array で 0・0.001・1・2.5・65.535・0(添字は入力と同じ。行 0 が上)"
@@ -258,7 +258,7 @@ cases:
     priority: high
     target: "src/renderer/view/mark-composite.ts の biasedDepth"
     design_ref: "detailed-design.md §21.4.16"
-    spec_file: site-vantage/test/renderer/view/mark-composite.test.ts
+    spec_file: packages/app/test/renderer/view/mark-composite.test.ts
     implemented: true
     input: "near 0.1・far 1000。a. 透視で奥行き 5 m の z に 0.3 b. 平行投影で z 0.25 に 0.3 c. z 1 と 1.2 d. 透視で奥行き 999.9 m に 0.3 e. bias 0"
     expected: "a. viewDepth が 5.3 b. 0.25 + 0.3 ÷ 999.9 c. 1 d. 1 e. z のまま"
@@ -271,7 +271,7 @@ cases:
     priority: high
     target: "src/renderer/view/mark-composite.ts の MarkComposite・src/renderer/view/cloud-edl.ts の CloudEdlPass.render の出力の描画先"
     design_ref: "detailed-design.md §21.4.16"
-    spec_file: site-vantage/test/renderer/view/mark-composite.test.ts
+    spec_file: packages/app/test/renderer/view/mark-composite.test.ts
     implemented: true
     input: "偽の renderer と偽の描画先。a. 描画先の前に compose b. target を 2 回同じ大きさ・違う大きさ c. compose(背景のあるシーン、透視と平行投影) d. dispose e. CloudEdlPass.render に出力の描画先を渡す(切り・3 段)"
     expected: "a. 偽で何も描かない b. 同じ大きさは同じもの、違う大きさで作り直して前を捨てる c. 真。写す段 → before → 印のシーンの順に描き、印の間は autoClear が偽で背景が null、後で元へ戻る。写す段の uniform に near・far・平行投影・寄せ 0.3 d. 描画先と深度テクスチャを捨てる e. 切りは出力へ 1 回、3 段は描画先 → 出力 → 出力の順に描き、最後に画面(null)へ戻す"
@@ -284,7 +284,7 @@ cases:
     priority: high
     target: "src/renderer/view/mark-pick.ts の encodeMarkId・decodeMarkId"
     design_ref: "detailed-design.md §21.4.17"
-    spec_file: site-vantage/test/renderer/view/mark-pick.test.ts
+    spec_file: packages/app/test/renderer/view/mark-pick.test.ts
     implemented: true
     input: "ID 0・1・254・255・256・65,535・65,536・0xFFFFFD。[0, 0, 0, 0]・[0, 0, 0, 255]・[5, 0, 0, 128]"
     expected: "どれも往復で同じ ID、0 は [1, 0, 0]、255 は [0, 1, 0]。3 つの色は null"
@@ -297,7 +297,7 @@ cases:
     priority: high
     target: "src/renderer/view/mark-pick.ts の MarkIdPass"
     design_ref: "detailed-design.md §21.4.17"
-    spec_file: site-vantage/test/renderer/view/mark-pick.test.ts
+    spec_file: packages/app/test/renderer/view/mark-pick.test.ts
     implemented: true
     input: "偽の renderer。円盤 A・隠れた円盤 B・アイコン・奥行きの球。a. 的が無い b. 読んだ画素が ID 1 c. 透明 d. 深度の関数を渡す"
     expected: "a. null で描かない b. 1。描く間は A・B・球が見えアイコンが隠れ、A は ID 0 の色、視野は (800, 600, 10, 20, 1, 1)、背景 null・autoClear 偽・描画先へ。後で見た目・材質・投影・背景・autoClear・描く先・消す色が元どおり c. null d. 消す → 深度の関数 → 描くの順"
@@ -310,7 +310,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-surface.ts の panoSurfaceAlong"
     design_ref: "detailed-design.md §21.4.18"
-    spec_file: site-vantage/test/renderer/view/pano-surface.test.ts
+    spec_file: packages/app/test/renderer/view/pano-surface.test.ts
     implemented: true
     input: "64 × 32 の平面の奥行きの画像(画素の中心の方向と平面の交点の距離)。a. 真下 2 m の床を真下に見る b. +x に 3 m の壁を +x に見る c. z まわり 90° 回したパノラマの +y の壁 d. 壁を 30° 上向きに見る"
     expected: "a. 位置 (10, 20, −0.5)・法線 +z・距離 2・fitted 真 b. (13, 20, 1.5)・法線 −x c. (10, 23, 1.5)・法線 −y d. x ≈ 13・z ≈ 1.5 + 3 tan 30°・法線 ≈ −x(誤差 1 cm・0.05 以内)"
@@ -323,7 +323,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-surface.ts の panoSurfaceAlong"
     design_ref: "detailed-design.md §21.4.18"
-    spec_file: site-vantage/test/renderer/view/pano-surface.test.ts
+    spec_file: packages/app/test/renderer/view/pano-surface.test.ts
     implemented: true
     input: "a. 全部 0 b. 中心の画素だけ 2 m c. 2 m の壁の中心の画素だけ 1 m d. 2 m の壁の右(x + 2)と上(y − 2)の画素だけ 0 e. 定数"
     expected: "a. null b. 位置 (2, 0, 0)・法線 −x(視線の逆)・fitted 偽 c. 距離 1・法線 −x・fitted 偽 d. 法線 ≈ −x・fitted 真 e. 2 / 0.2 / 0.05"
@@ -336,7 +336,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-cursor.ts の定数・panoCursorScale・panoCursorSidePixels・PanoCursor の原文"
     design_ref: "detailed-design.md §21.4.18"
-    spec_file: site-vantage/test/renderer/view/pano-cursor.test.ts
+    spec_file: packages/app/test/renderer/view/pano-cursor.test.ts
     implemented: true
     input: "a. 定数 b. 半径 10・25・50 px、上限 20 で 100 px、0・−1・NaN・Infinity c. 側面の 8 行 d. 原文"
     expected: "a. 0.15 / 24 / 0.05 / 0.5 / 0xffffff / 50 b. 1・1・0.5・0.1、無効な値は 1 c. 上から 灰(155, 230)・透明・透明・白・透明・灰(156, 231)・透明・透明で、画素は逆順(先頭が最下の行) d. CircleGeometry(0.15, 24)・開いた CylinderGeometry を rotateX(π/2)・depthTest/depthWrite 偽が 2 つ・up +z・lookAt・名前 pano-cursor"
@@ -349,7 +349,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-view-controller.ts の attach・surfaceAt、src/renderer/app/viewport.ts の #startPano・#dropHint の原文"
     design_ref: "detailed-design.md §21.4.18"
-    spec_file: site-vantage/test/renderer/view/pano-cursor.test.ts
+    spec_file: packages/app/test/renderer/view/pano-cursor.test.ts
     implemented: true
     input: "原文"
     expected: "右ボタンの押下を menuPress に取り、CLICK_MOVE_PX 以内で離したら events.menu(x, y, #hitAt) で当たりは source 'pano' と法線。menuOpen が真の分岐が 3 つ(押下・ホイール・Escape)で Escape は else で events.escape が真でなければ back(画質調整の UT-7332)。カーソルは canvas の上で surfaceAt の面に置き外れたら消し、exit で消し、変われば印の重ねだけ描き直す。面は今のパノラマの imageId の奥行きと視点が揃うときだけ。Viewport は place・clear によらずメニューを開き(詳細設計 §70.10)、closeMenu と menuOpen を渡し、手がかりの法線は cloud だけ fitPlaneAt"
@@ -362,7 +362,7 @@ cases:
     priority: normal
     target: "src/main/settings-store.ts・src/shared/bridge-api.ts の parseSettingsPatch"
     design_ref: "detailed-design.md §21.4.16"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "a. 無い・true・'yes' b. patch の true・1、保存して読み直す、他の項目の patch"
     expected: "a. 偽・真・偽 b. true は受け 1 は null、読み直しても真、他の patch で消えない"
@@ -375,7 +375,7 @@ cases:
     priority: high
     target: "src/main/viewer/viewer-service.ts の panoDepth"
     design_ref: "detailed-design.md §21.4.16"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "a. PIN の .nvr(1 × 1 のタイル 32 枚・1,000 mm) b. 奥行きの段の無い .nvr c. オフラインで PIN に無い d. 一覧に無い ID e. 開いていない番号"
     expected: "a. 8 × 4・1,000 b. ok(null) c. offline d. notFound e. aborted"
@@ -388,7 +388,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の setPanoHidden・refreshPois・panoPoiPointer・#drawPois・#poiHidden"
     design_ref: "detailed-design.md §21.4.16、functional-design.md §20.5.12"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "occlude の POI 1。a. 点群の表示で panoPoiPointer b. パノラマの表示で判定が真 c. 判定が偽にして並べ直し、hover・click・leave d. occlude の無い POI 2 e. 判定を外す"
     expected: "a. 何も出さない b. 描く列が空、hover の id が null、当たりが null c. hover・click の id が 1、leave d. 判定が真でも当たる e. 当たる"
@@ -401,7 +401,7 @@ cases:
     priority: high
     target: "src/renderer/view/mark-composite.ts の compositeDepth・hasVisibleMesh"
     design_ref: "detailed-design.md §21.4.16"
-    spec_file: site-vantage/test/renderer/view/mark-composite.test.ts
+    spec_file: packages/app/test/renderer/view/mark-composite.test.ts
     implemented: true
     input: "near 0.1・far 1000・寄せ 0.3・透視。a. 奥行き 5 m で置いた物なし b. 奥行き 5 m と置いた物 5.1 m c. 奥行き 5 m と置いた物 6 m d. 点の無い画素(z 1)と置いた物 5.1 m・なし e. Group の下の Group の下の Mesh f. 途中の Group を隠す g. Points・Line・空の Group だけ h. 根を隠す"
     expected: "a. biasedDepth(5 m) b. 5.1 m の深度 c. biasedDepth(5 m) d. 5.1 m の深度・1 e. 真 f. 偽 g. 偽 h. 偽"
@@ -414,7 +414,7 @@ cases:
     priority: high
     target: "src/renderer/view/mark-composite.ts の MarkComposite.drawSolids・solid・compose・depthAt"
     design_ref: "detailed-design.md §21.4.16, §21.4.17"
-    spec_file: site-vantage/test/renderer/view/mark-composite.test.ts
+    spec_file: packages/app/test/renderer/view/mark-composite.test.ts
     implemented: true
     input: "偽の renderer(色の書き込みの mask・lock を記録)と偽の描画先。シーンの直下に点群の根・光源・モデルの根(Mesh あり)・空の根・隠れた子。a. 合成の描画先の前 b. 空の根とシーンの直下でない根だけ c. モデルの根と空の根(8 × 4) d. compose e. モデルの根を隠して描き直し、depthAt f. 見せ直し、合成の描画先を 16 × 8 にして描き直し、dispose"
     expected: "a. 偽で何も描かない b. 偽で深度だけの描画先を作らない c. 真。8 × 4 の深度だけの描画先へ 1 回、mask 偽 → lock 真 → 描く(モデルの根と光源だけが見え、背景 null・autoClear 真)→ lock 偽 → mask 真。後で子の見え方・背景・autoClear が元どおり、描く先は null、solid 真 d. 写す段の tSolid が深度だけの描画先の深度テクスチャ、uSolid 真 e. 偽で深度だけの描画先と深度テクスチャを捨て、tSolid null・uSolid 偽 f. 大きさが変わると solid 偽、描き直しで 16 × 8 を作り、dispose で捨てる"
@@ -427,7 +427,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model3d-layer.ts の Model3dLayer の constructor・dispose"
     design_ref: "detailed-design.md §21.4.16"
-    spec_file: site-vantage/test/renderer/view/mark-composite.test.ts
+    spec_file: packages/app/test/renderer/view/mark-composite.test.ts
     implemented: true
     input: "a. registerOccluder を持つ偽のエンジンで作り、dispose b. registerOccluder の無いエンジンで作り、dispose"
     expected: "a. 根で 1 回呼ばれ、根はシーンの直下。dispose で外す関数が 1 回呼ばれる b. 例外なし"
@@ -440,7 +440,7 @@ cases:
     priority: high
     target: "src/renderer/view/mark-occlusion.ts の PANO_MODEL_OCCLUDE_BIAS_M・hiddenByDepth"
     design_ref: "detailed-design.md §21.4.19、functional-design.md §20.3.5"
-    spec_file: site-vantage/test/renderer/view/mark-occlusion.test.ts
+    spec_file: packages/app/test/renderer/view/mark-occlusion.test.ts
     implemented: true
     input: "8 × 4 の奥行きの画像(全画素同じ値)、向きなし、撮影位置 (0, 0, 0)、点 (3, 0, 0)。寄せ PANO_MODEL_OCCLUDE_BIAS_M で奥行き 2.9・2.899・2.8 m・値なし、既定の寄せで 2.8 m"
     expected: "定数は 0.1。2.9 m は隠れない、2.899 m と 2.8 m は隠れる、値なしは隠れない。既定の寄せ(0.3 m)では 2.8 m は隠れない"
@@ -453,7 +453,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-depth-sphere.ts の PanoDepthSphere の constructor・setDepth・visible・dispose"
     design_ref: "detailed-design.md §21.4.19, §21.4.16"
-    spec_file: site-vantage/test/renderer/view/pano-model-depth.test.ts
+    spec_file: packages/app/test/renderer/view/pano-model-depth.test.ts
     implemented: true
     input: "WebGL を持たない Scene に、既定の球と { bias: PANO_MODEL_OCCLUDE_BIAS_M, name: 'pano-model-depth-sphere' } の球を作る。a. 既定の球の名前と uBias b. 3D モデル用の球の名前・uBias・材質・描く順 c. 奥行きの無いまま visible を真、2 × 1 の奥行きを渡す、visible を偽・真、null を渡す、両方を dispose"
     expected: "a. pano-depth-sphere・0.3 b. pano-model-depth-sphere・0.1、colorWrite 偽・depthWrite 真、描く順は PANO_DEPTH_SPHERE_RENDER_ORDER(= 写真の球の順、負)、シーンの子 c. 奥行きが無い間は偽、渡すと真、偽にすると偽、null で偽。dispose でシーンから外れる"
@@ -466,7 +466,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の setPanoMode・panoHides・setPanoHidden"
     design_ref: "detailed-design.md §21.4.19, §21.4.4"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "setPanoHidden に寄せを記録して真を返す関数を渡し、a. 点群の表示で POI の材質の depthTest と panoHides b. setPanoMode(true) の後 c. setPanoMode(false) の後"
     expected: "a. depthTest 真、panoHides 偽で判定を呼ばない b. depthTest 偽、panoHides 真で判定へ渡った寄せは 0.1 c. depthTest 真"
@@ -479,7 +479,7 @@ cases:
     priority: medium
     target: "src/renderer/view/poi-layer.ts の PoiLayer.setDepthTest"
     design_ref: "detailed-design.md §21.4.19"
-    spec_file: site-vantage/test/renderer/view/poi-layer.test.ts
+    spec_file: packages/app/test/renderer/view/poi-layer.test.ts
     implemented: true
     input: "既定の材質、setDepthTest(false) を 2 回、setDepthTest(true)"
     expected: "既定は depthTest 真。偽にすると depthTest 偽で材質の版が 1 上がり、同じ値では上がらず、真に戻すと depthTest 真で版がもう 1 上がる。depthWrite は偽のまま"
@@ -492,7 +492,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-view-controller.ts の constructor・enter・exit・setDepth・panoHidden・dispose、src/renderer/app/viewport.ts のパノラマの表示の配線、src/renderer/view/site-view-controller.ts の setPanoMode"
     design_ref: "detailed-design.md §21.4.19, §21.4.8、functional-design.md §20.3.1"
-    spec_file: site-vantage/test/renderer/view/pano-model-depth.test.ts
+    spec_file: packages/app/test/renderer/view/pano-model-depth.test.ts
     implemented: true
     input: "a. pano-view-controller.ts の原文 b. viewport.ts の原文 c. site-view-controller.ts の原文"
     expected: "a. engine.scene に寄せ PANO_MODEL_OCCLUDE_BIAS_M・名前 pano-model-depth-sphere の球を作り、描く前に今のパノラマと同じ画像 ID の奥行きがあるときだけ見せて写真の球と同じ置き方をし、enter で撮影位置と向き、setDepth で奥行き、違うパノラマで null を渡し、exit で隠し、dispose で捨てる。panoHidden は寄せを受けて hiddenByDepth へ渡す(既定 MARK_OCCLUDE_BIAS_M) b. パノラマへ入れない条件は体積の計測とメッシュ化の面の選択だけ、PanoViewDeps.blocked は再配置のモードを含み、relocating は再配置のモード、setPanoHidden は寄せを通し、口 V に modelDepth がある c. setPanoMode で POI の印の深度の比較を !on にする"

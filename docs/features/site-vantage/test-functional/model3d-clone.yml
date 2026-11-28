@@ -98,7 +98,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/model3d.spec.ts
+    spec_file: packages/app/e2e/model3d.spec.ts
     req_ref: "AC-217"
     design_ref: "functional-design.md §13.18.2"
     precondition: "接続先: 偽。手順 L の後、Alpha 現場を開き、3D モデルの区画を開く。"
@@ -118,7 +118,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/model3d.spec.ts
+    spec_file: packages/app/e2e/model3d.spec.ts
     req_ref: "AC-217"
     design_ref: "functional-design.md §13.18.2"
     precondition: "接続先: 偽。手順 L の後、Alpha 現場を開き、3D モデルの区画を開く。"

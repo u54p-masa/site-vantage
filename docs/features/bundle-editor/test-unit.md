@@ -20,12 +20,12 @@ updated: 2026-10-31
 
 ## 2. 前提環境
 
-- devcontainer(Linux)の Node 22。`bundle-editor/` で `npm ci` した状態。ng-apps の `ng build lib` は要らない。
+- devcontainer(Linux)の Node 22。リポジトリの直下で `npm ci` した状態。ng-apps の `ng build lib` は要らない。
 - 試験データはすべて `packages/core/test/synth/` の合成データで、試験の中で作る(詳細設計 §5.7)。サンプル bundle(`temp/` の gitignore 済みのもの)が無い clone でも全件が通ること(要件 AC-3。UT-160 が試験コードの参照を見る)。
 - ファイルが要る試験は `os.tmpdir()` の下に試験ごとのフォルダを作り、試験の後で消す。リポジトリの中には何も書かない。
 - ネットワークにも AWS にも触れない。
 - マスクの適用の試験は sharp(詳細設計 §1.2。ビルド済みの libvips を同梱した optional 依存)が `npm ci` で入っていること。
-- アプリの試験は Electron もディスプレイも使わない(`xvfb-run` は要らない)。メインと preload は `electron` のモジュールを試験の中で偽物に差し替え、読み取りプロセスの口は Node の `MessageChannel` でつなぐ。合成データは `packages/app/test/synth/`(詳細設計 §5.18)と core の `test/synth` で、サンプル bundle は使わない(UT-160 が見る)。
+- アプリの試験は Electron もディスプレイも使わない(`xvfb-run` は要らない)。メインと preload は `electron` のモジュールを試験の中で偽物に差し替え、読み取りプロセスの口は Node の `MessageChannel` でつなぐ。合成データは `packages/bundle-editor-app/test/synth/`(詳細設計 §5.18)と core の `test/synth` で、サンプル bundle は使わない(UT-160 が見る)。
 
 ## 3. 方針
 

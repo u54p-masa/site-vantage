@@ -1,7 +1,7 @@
 # test-functional.yml の分割パーツ(点群のクロップ表示。FT-400〜FT-428。FT-425・FT-426 は 2D フロアマップの箱 §9.11、FT-427・FT-428 は箱の編集の入切 §9.12)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。口 C・手順 C・D(ドラッグ)・箱の比較・crops・手順 W は §2.8。cleanup はすべて §2.6。
-# 見本は site-vantage/e2e/crop.spec.ts。FT-424〜FT-426 は site-vantage/e2e/map-crop.spec.ts、FT-427・FT-428 は site-vantage/e2e/crop-edit.spec.ts。幾何の数値・当たりの距離・取っ手を出さない条件の細部は単体試験(test-unit/crop.yml・crop-view.yml)が持つ。
+# 見本は packages/app/e2e/crop.spec.ts。FT-424〜FT-426 は packages/app/e2e/map-crop.spec.ts、FT-427・FT-428 は packages/app/e2e/crop-edit.spec.ts。幾何の数値・当たりの距離・取っ手を出さない条件の細部は単体試験(test-unit/crop.yml・crop-view.yml)が持つ。
 
 cases:
   - id: FT-400

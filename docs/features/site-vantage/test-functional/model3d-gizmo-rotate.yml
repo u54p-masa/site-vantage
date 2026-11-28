@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(移動のギズモに添える水平の回転: 3D モデルとスペースクリア。FT-4853〜FT-4854)。見本は site-vantage/e2e/gizmo-move-rotate.spec.ts。
+# test-functional.yml の分割パーツ(移動のギズモに添える水平の回転: 3D モデルとスペースクリア。FT-4853〜FT-4854)。見本は packages/app/e2e/gizmo-move-rotate.spec.ts。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順(スペースクリアの部屋・手順 HR / HA・口 HS / HH)は ../test-functional.md §2.20。cleanup はすべて §2.6。
 # 象限の境目と真上の扱い・作り直しの時機・設定の検証・辞書は単体試験(test-unit/model3d-gizmo-rotate.yml)が持つ。
@@ -10,7 +10,7 @@ cases:
     priority: high
     req_ref: "AC-1658、AC-1659、REQ-1118"
     design_ref: "機能設計 §13.19.5、機能設計 §13.16.1"
-    spec_file: site-vantage/e2e/gizmo-move-rotate.spec.ts
+    spec_file: packages/app/e2e/gizmo-move-rotate.spec.ts
     precondition: "接続先: 偽。設定を変えていない新しい userData。Alpha 現場を開き、3D 表示のメニューの「3D モデルを追加」で辺 1 m の立方体 cube.glb を位置 (0, 0, 0) に置き、行のロックを外す(操作モードは移動)。視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。"
     steps:
       - "3D モデルの試験の口の gizmoHandles の名前と、操作パネルの model3d-horizontal-rotate の有無と、.horizontal-rotate-block のボタンの文字を読み、画面を残す。"
@@ -31,7 +31,7 @@ cases:
     priority: high
     req_ref: "AC-1660、REQ-1100、REQ-1118"
     design_ref: "機能設計 §62.4.5、機能設計 §13.19.5"
-    spec_file: site-vantage/e2e/gizmo-move-rotate.spec.ts
+    spec_file: packages/app/e2e/gizmo-move-rotate.spec.ts
     precondition: "接続先: 偽。設定を変えていない新しい userData。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰にして落ち着くのを待ち、操作のモードを移動にする。"
     steps:
       - "口 HH の gizmoHandles の名前と、操作パネルの hide-volume-horizontal-rotate の有無と、.horizontal-rotate-block のボタンの文字を読む。口 HS の orientationDeg・boxCenter を控え(C は boxCenter)、画面を残す。"

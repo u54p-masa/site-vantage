@@ -10,7 +10,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-424"
     design_ref: "functional-design.md §16.4.1, §16.8.2, §16.8.7"
     precondition: "接続先: 偽。手順 I(gpu)と手順 L の後、F1 に手順 G。Mesh 部屋を開いて落ち着くのを待つ。"
@@ -33,7 +33,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-420"
     design_ref: "functional-design.md §16.2.4, §16.8.7"
     precondition: "接続先: 偽。手順 I を行わずに手順 L の後、F1 に手順 G。Mesh 部屋を開いて落ち着くのを待つ。"
@@ -52,7 +52,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-453, AC-448"
     design_ref: "functional-design.md §16.8.2, §16.8.7, §16.10.1, §16.10.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)。"
@@ -74,7 +74,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-441, AC-431"
     design_ref: "functional-design.md §16.8.2, §16.8.3, §16.6"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。"
@@ -96,7 +96,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-443, AC-437, AC-445"
     design_ref: "functional-design.md §16.8.4, §16.5.7"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。mesh-display-mesh を押し、落ち着くのを待つ。"
@@ -117,7 +117,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-442"
     design_ref: "functional-design.md §16.8.5"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。view-canvas の画 V0 を撮る。"
@@ -141,7 +141,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-446"
     design_ref: "functional-design.md §16.8.6, §16.8.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。mesh-display-mesh を押して落ち着くのを待ち、口 R の meshLayer の faces を F0 と控える。"
@@ -164,7 +164,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-449, AC-446"
     design_ref: "functional-design.md §16.8.2, §16.9.1, §16.9.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1106 の手順で面を N 個選んで削る。"
@@ -186,7 +186,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-450"
     design_ref: "functional-design.md §16.8.2, §16.9.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1107 の手順 1 で「試験 上書き」として保存する。"
@@ -211,7 +211,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-447, AC-432"
     design_ref: "functional-design.md §16.8.2, §16.10.1"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。口 R の meshLayer の faces を F0 と控える。"
@@ -232,7 +232,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-448"
     design_ref: "functional-design.md §16.6, §16.8.2"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)。"
@@ -252,7 +252,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-452, AC-438"
     design_ref: "functional-design.md §16.9.4, §16.5.8"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1106 の手順で面を N 個削り、口 R の meshLayer の faces を F1 と控える。FT-1107 の手順 1 で「試験 PLY」として保存する。手順 SD。"
@@ -274,7 +274,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-451"
     design_ref: "functional-design.md §16.9.3"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)と手順 MR。FT-1107 の手順 1 で「試験 登録」として保存する。"
@@ -297,7 +297,7 @@ cases:
     status: active
     priority: high
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-421, AC-423, AC-436"
     design_ref: "functional-design.md §16.2.4, §16.4.1, §16.8.2"
     precondition: "接続先: 偽。手順 I(cpu)の後、Mesh 部屋に手順 MB(箱は BM)。"
@@ -317,7 +317,7 @@ cases:
     status: active
     priority: normal
     implemented: true
-    spec_file: site-vantage/e2e/ft-mesh.spec.ts
+    spec_file: packages/app/e2e/ft-mesh.spec.ts
     req_ref: "AC-454"
     design_ref: "functional-design.md §16.10.1, §16.10.3"
     precondition: "接続先: 偽。手順 I(gpu)の後、Mesh 部屋に手順 MB(箱は BM)。"

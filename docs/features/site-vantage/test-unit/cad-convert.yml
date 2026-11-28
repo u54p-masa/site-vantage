@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/shared/cad-api.ts の isCadRequestId・isCadFormat"
     design_ref: "detailed-design.md §67.3"
-    spec_file: site-vantage/test/shared/cad-api.test.ts
+    spec_file: packages/app/test/shared/cad-api.test.ts
     implemented: true
     input: "要求 ID a. a・A-z_09・64 文字 b. 空・65 文字・/ や . や空白を含む・数 形式 c. step・iges・brep d. obj・STEP(大文字)・空・数"
     expected: "a・c は真。b・d は偽"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/shared/cad-api.ts の acceptsCadBytes と CAD_LIMITS"
     design_ref: "detailed-design.md §67.3"
-    spec_file: site-vantage/test/shared/cad-api.test.ts
+    spec_file: packages/app/test/shared/cad-api.test.ts
     implemented: true
     input: "a. 1 バイトの ArrayBuffer と Uint8Array b. CAD_LIMITS.maxBytes ちょうど c. maxBytes + 1 d. 0 バイト e. 配列・文字列・null(大きさは byteLength だけを持つ偽で作る)"
     expected: "a・b は真、c・d・e は偽。CAD_LIMITS.maxBytes が 4 GiB(4294967296)"
@@ -36,7 +36,7 @@ cases:
     priority: normal
     target: "src/shared/cad-api.ts の isCadInstallOp・isCadStatus・isCadInstallProgress"
     design_ref: "detailed-design.md §67.2.4、detailed-design.md §67.3"
-    spec_file: site-vantage/test/shared/cad-api.test.ts
+    spec_file: packages/app/test/shared/cad-api.test.ts
     implemented: true
     input: "a. 操作 install・update・remove b. rollback・空・数・undefined c. §67.2.4 の全キーを持つ CadStatus(未導入・導入済み・更新を勧める・壊れ・ジョブあり) d. c から 1 キーずつ欠かす・型を違える e. {stage, done, total} と checks・failure を持つ進み f. stage が §67.4.1 の 5 つ以外の進み"
     expected: "a・c・e は真。b・d・f は偽"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/shared/cad-api.ts の cadUsable"
     design_ref: "detailed-design.md §67.2.4"
-    spec_file: site-vantage/test/shared/cad-api.test.ts
+    spec_file: packages/app/test/shared/cad-api.test.ts
     implemented: true
     input: "a. installed 真・broken null・job null b. a で updateOffered 真 c. installed 偽 d. broken recordBroken e. broken envBroken f. job {op: install, stage: env} g. a で converting 真"
     expected: "a・g は真。b・c・d・e・f は偽(b は版が合わないので wasm)"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-paths.ts の platformCadRoot・cadRoot"
     design_ref: "detailed-design.md §67.1.1"
-    spec_file: site-vantage/test/main/cad/cad-paths.test.ts
+    spec_file: packages/app/test/main/cad/cad-paths.test.ts
     implemented: true
     input: "a. win32・LOCALAPPDATA あり b. win32・LOCALAPPDATA なし c. linux・XDG_DATA_HOME が絶対パス d. linux・XDG_DATA_HOME が相対パス・なし e. 差し込み口が無効で SITE_VANTAGE_TEST_CAD_ROOT を置く f. 有効で置く"
     expected: "a は <LOCALAPPDATA>/SiteVantage/cad、b は <home>/AppData/Local/SiteVantage/cad、c は <XDG_DATA_HOME>/SiteVantage/cad、d は <home>/.local/share/SiteVantage/cad。e は差し込み口を見ない値、f は指定の場所。どれも推論の部品の導入先と重ならない"
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-paths.ts の cadPaths と版の検査"
     design_ref: "detailed-design.md §67.1.1、detailed-design.md §67.2.1"
-    spec_file: site-vantage/test/main/cad/cad-paths.test.ts
+    spec_file: packages/app/test/main/cad/cad-paths.test.ts
     implemented: true
     input: "導入先 R で a. cadPaths(R) b. 版 1.2.3 の版のフォルダ・.venv・app・.incomplete c. 版 1.2・../x・空(isInferenceVersion で外れる値)"
     expected: "a は R/install.json・R/job.json・R/versions・R/python・R/uv-cache・R/work(python と uv-cache は §66 の pythonEnvDirs(R) と同じ)。b は R/versions/1.2.3 の下の各パス。c はパスを返さない"
@@ -88,10 +88,10 @@ cases:
     priority: normal
     target: "src/main/cad/cad-paths.ts の bundledCadDir・readBundledCadVersion"
     design_ref: "detailed-design.md §67.1.1"
-    spec_file: site-vantage/test/main/cad/cad-paths.test.ts
+    spec_file: packages/app/test/main/cad/cad-paths.test.ts
     implemented: true
     input: "a. 組み立てたアプリ(resourcesPath R) b. 開発のとき c. 一時の置き場の pyproject.toml の version が 0.1.0 d. version が 0.1・無い・pyproject.toml が無い"
-    expected: "a は R/cad、b は site-vantage/cad。c は 0.1.0。d は null"
+    expected: "a は R/cad、b は packages/app/cad。c は 0.1.0。d は null"
 
   - id: UT-7127
     type: blackbox
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-record.ts"
     design_ref: "detailed-design.md §67.2.2"
-    spec_file: site-vantage/test/main/cad/cad-record.test.ts
+    spec_file: packages/app/test/main/cad/cad-record.test.ts
     implemented: true
     input: "a. install.json が無い b. §67.2.2 の形(version 1・current・verification)で、current の版の .venv の Python が在る c. json-file の書き込みをスパイして current を書いて読み直す"
     expected: "a は記録なしで壊れの印なし。b は値どおりに読め、壊れの印が無い。c は書き込みが 1 回で一時ファイルからの rename、読み直すと書いた値"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-record.ts の壊れの判定"
     design_ref: "detailed-design.md §67.2.2"
-    spec_file: site-vantage/test/main/cad/cad-record.test.ts
+    spec_file: packages/app/test/main/cad/cad-record.test.ts
     implemented: true
     input: "install.json を a. JSON でない b. version 2 c. current が無い d. current.version が 1.2 e. 形は正しいが current の版の .venv の Python が無い にして読む"
     expected: "どれも recordBroken。install.json の中身と更新時刻が変わらず、退避のファイルも作らない"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-check.ts"
     design_ref: "detailed-design.md §67.1.1、detailed-design.md §67.4.1、detailed-design.md §67.4.3"
-    spec_file: site-vantage/test/main/cad/cad-check.test.ts
+    spec_file: packages/app/test/main/cad/cad-check.test.ts
     implemented: true
     input: "a. win32・x64、空き diskBytes ちょうど、checkUv が通る b. linux・x64 で同じ c. darwin・x64 / win32・arm64 d. 空き diskBytes − 1 e. checkUv が外れる f. c・d・e が同時(導入先がまだ無ければ在る親で空きを測る)"
     expected: "a・b はどの項目も ok。c は OS の項目が unsupportedOs、d はディスクの項目が noDisk、e は uv の項目が noUv。f は 3 項目とも外れで列に並ぶ({item, ok, reason})"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-install-job.ts の導入"
     design_ref: "detailed-design.md §67.4.1"
-    spec_file: site-vantage/test/main/cad/cad-install-job.test.ts
+    spec_file: packages/app/test/main/cad/cad-install-job.test.ts
     implemented: true
     input: "同梱の版 0.1.0、偽の点検(全部 ok)・偽の createVenv・偽の verify の子({\"event\":\"result\",\"python\":\"3.12.8\",\"ocp\":\"8.0.1\"} と 0)で、win32 と linux それぞれ install を流す"
     expected: "cad:install-progress の stage が check・env・verify・record・cleanup の順。createVenv の venv が versions/0.1.0/.venv、lock が win32 は requirements-win.lock・linux は requirements-linux.lock(同梱の置き場の)。sv_cad が versions/0.1.0/app/sv_cad に写る。verify の子が .venv の python -m sv_cad verify。install.json の current が 0.1.0・3.12.8・8.0.1 で、.incomplete と job.json が無い"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-install-job.ts と job.json"
     design_ref: "detailed-design.md §67.2.3、detailed-design.md §67.4.1"
-    spec_file: site-vantage/test/main/cad/cad-install-job.test.ts
+    spec_file: packages/app/test/main/cad/cad-install-job.test.ts
     implemented: true
     input: "導入のジョブで版のフォルダを作る操作の直前に job.json を読む"
     expected: "作る操作の時点で版のフォルダが created に既にあり、op・version・startedAt を持つ。created に python/・uv-cache/ が無い。版のフォルダに .incomplete がある"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-install-job.ts の失敗"
     design_ref: "detailed-design.md §67.4.1、detailed-design.md §67.4.3"
-    spec_file: site-vantage/test/main/cad/cad-install-job.test.ts
+    spec_file: packages/app/test/main/cad/cad-install-job.test.ts
     implemented: true
     input: "a. 点検が noDisk b. createVenv が envFailed c. verify の子が {\"event\":\"error\",\"kind\":\"verify\"} と 0 以外で終わる d. verify の子の work/verify/verify.glb を glbToOcct が empty にする e. b を版 0.0.9 の記録がある update で起こす"
     expected: "a は進みに checks を載せ、導入先に何も作らず job.json も無い。b は envFailed、c・d は verifyFailed で、版のフォルダと job.json が消え install.json が無い。e は 0.0.9 の版と install.json が元のまま"
@@ -179,7 +179,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-install-job.ts の子の環境"
     design_ref: "detailed-design.md §67.4.1"
-    spec_file: site-vantage/test/main/cad/cad-install-job.test.ts
+    spec_file: packages/app/test/main/cad/cad-install-job.test.ts
     implemented: true
     input: "process.env に HTTPS_PROXY・HTTP_PROXY・NO_PROXY(大文字・小文字)と無関係の変数を置いて install を流し、createVenv と verify の子に渡った環境を見る"
     expected: "createVenv(uv)にはプロキシの 6 変数と §66 の UV_* が渡る。verify の子にはプロキシの変数が無く、§66 の環境変数と PYTHONPATH=versions/<版>/app が渡る"
@@ -192,7 +192,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-install-job.ts の更新と入れ直し"
     design_ref: "detailed-design.md §67.4.1"
-    spec_file: site-vantage/test/main/cad/cad-install-job.test.ts
+    spec_file: packages/app/test/main/cad/cad-install-job.test.ts
     implemented: true
     input: "a. 版 0.0.9 を記録、同梱 0.1.0 で update を流し、record の直前と後を一覧する b. 版 0.1.0 を記録、同梱 0.1.0 で install を流し、env の段と record の直前を一覧する"
     expected: "a は record の直前に versions に 0.0.9 と 0.1.0、後は install.json が 0.1.0 で 0.0.9 が無い。python/・uv-cache/ は残る。b は env の段で versions/0.1.0.new を作り、record の直前に 0.1.0 へ入れ替わり、0.1.0.new が残らない"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-install-job.ts の取り除き"
     design_ref: "detailed-design.md §67.4.1"
-    spec_file: site-vantage/test/main/cad/cad-install-job.test.ts
+    spec_file: packages/app/test/main/cad/cad-install-job.test.ts
     implemented: true
     input: "導入先に install.json・versions・python・uv-cache・work を置き、隣に推論の部品の導入先(印のファイル入り)を置いて a. remove を流す b. 導入先に知らないファイルを 1 つ足して remove を流す"
     expected: "a は install.json の削除が versions 等の削除より先で、job.json も消え、導入先のフォルダが無い。b は知らないファイルと導入先のフォルダが残る。どちらも推論の部品の導入先の中身と更新時刻が変わらない"
@@ -218,7 +218,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-install-job.ts の中止"
     design_ref: "detailed-design.md §67.4.1"
-    spec_file: site-vantage/test/main/cad/cad-install-job.test.ts
+    spec_file: packages/app/test/main/cad/cad-install-job.test.ts
     implemented: true
     input: "a. env の段の子の実行中に中止(win32) b. verify の段の子の実行中に中止(linux) c. record の段の後に中止 d. ジョブが無いときに中止"
     expected: "a は taskkill /T /F、b は SIGKILL が呼ばれ、結果が cancelled。版のフォルダと job.json が消えてから中止が返る。c は中止を受けずジョブが最後まで終わる。d は何もしない"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-install-job.ts の未完の片付け"
     design_ref: "detailed-design.md §67.4.2"
-    spec_file: site-vantage/test/main/cad/cad-install-job.test.ts
+    spec_file: packages/app/test/main/cad/cad-install-job.test.ts
     implemented: true
     input: "版 0.1.0 を記録した導入先に work/ の残り 2 つを置き、a. job.json なし・.incomplete のある版 0.2.0 b. job.json の created が [0.1.0, 0.2.0] c. op が remove の job.json d. 0.2.0 の削除を 1 回失敗させて b"
     expected: "どれも work/ の中が空。a は 0.2.0 だけ消える。b は current の 0.1.0 を残して 0.2.0 を消し、job.json を消す。c は取り除きを最後まで流し、導入先が無くなる。d は 0.2.0 と job.json を残す"
@@ -244,7 +244,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-convert-run.ts"
     design_ref: "detailed-design.md §67.5.1"
-    spec_file: site-vantage/test/main/cad/cad-convert-run.test.ts
+    spec_file: packages/app/test/main/cad/cad-convert-run.test.ts
     implemented: true
     input: "版 0.1.0 を導入済みにし、偽の子が --out に UT-7144 の GLB を書いて result の行と 0 で終わる。要求 ID req-1・形式 step で頼む"
     expected: "子が versions/0.1.0/.venv の python で -m sv_cad convert --in work/<UUID>/in.step --out work/<UUID>/out.glb --format step と §67.7 の面の割りの引数。<UUID> が要求 ID と違い、入力の中身が頼みと同じ。結果が glbToOcct の組み直しで、終わった後 work/<UUID> が無い"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-convert-run.ts の引数と環境"
     design_ref: "detailed-design.md §67.5.1、detailed-design.md §67.7"
-    spec_file: site-vantage/test/main/cad/cad-convert-run.test.ts
+    spec_file: packages/app/test/main/cad/cad-convert-run.test.ts
     implemented: true
     input: "process.env に PYTHONHOME・PYTHONPATH(外の値)・HTTPS_PROXY を置き、形式 step・iges・brep で頼んで子の引数・環境・cwd を見る"
     expected: "step は --linear-deflection 0.01 --angular-deflection 1.0、iges・brep は 0.005・0.5。環境は PYTHONPATH=versions/0.1.0/app・PYTHONNOUSERSITE=1・PYTHONDONTWRITEBYTECODE=1・PYTHONUTF8=1 で、PYTHONHOME と外の PYTHONPATH とプロキシが無い。cwd が work/<UUID>"
@@ -270,7 +270,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-convert-run.ts の終わり方の写し"
     design_ref: "detailed-design.md §67.5.1、detailed-design.md §67.4.3"
-    spec_file: site-vantage/test/main/cad/cad-convert-run.test.ts
+    spec_file: packages/app/test/main/cad/cad-convert-run.test.ts
     implemented: true
     input: "偽の子が a. error の行 kind env・read・empty・mesh・write で終わる b. JSON の行なしで 1 で終わる c. 起動に失敗する(ENOENT) d. 標準エラーにパスを含む行を書いて read で終わる e. result の行なしで 0 で終わる"
     expected: "a は envBroken・readFailed・empty・meshFailed・writeFailed。b は envBroken。c は spawnFailed。e は convertFailed(GLB を読まない。renderer は wasm へ落ちる)。envBroken のときだけ CadStatus.broken が envBroken になり cad:changed が送られる。d の返す値に標準エラーの原文・パスが無い。どれも work/<UUID> が無い"
@@ -283,7 +283,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-convert-run.ts の出力の読み"
     design_ref: "detailed-design.md §67.5.1"
-    spec_file: site-vantage/test/main/cad/cad-convert-run.test.ts
+    spec_file: packages/app/test/main/cad/cad-convert-run.test.ts
     implemented: true
     input: "偽の子が result の行と 0 で終わり、a. out.glb を書かない b. out.glb の大きさが maxBytes + 1(stat の偽) c. magic が glTF でない d. 三角形の無い GLB"
     expected: "a・b・c は glbInvalid(b は読まない)、d は empty。どれも状態の broken を変えず、work/<UUID> が無い"
@@ -296,7 +296,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-convert-run.ts の取り消し"
     design_ref: "detailed-design.md §67.3、detailed-design.md §67.5.1"
-    spec_file: site-vantage/test/main/cad/cad-convert-run.test.ts
+    spec_file: packages/app/test/main/cad/cad-convert-run.test.ts
     implemented: true
     input: "cad:convert-cancel を a. 子の実行中に送る b. 子が 0 で終わった直後・GLB を読む前に送る c. 待ちの要求へ送る d. 知らない要求 ID で送る"
     expected: "a は子の木の停止が呼ばれ、cancelled。取り消しの戻りは子が終わった後。b は cancelled で組み直しを返さない。c は子を起こさず cancelled で、待ちの他の要求は残る。d は何もしない。a〜c は work/<UUID> が無い"
@@ -309,7 +309,7 @@ cases:
     priority: high
     target: "src/main/cad/cad-convert-run.ts の待ち行列"
     design_ref: "detailed-design.md §67.5.1"
-    spec_file: site-vantage/test/main/cad/cad-convert-run.test.ts
+    spec_file: packages/app/test/main/cad/cad-convert-run.test.ts
     implemented: true
     input: "1 本目の子を止めたまま 2 本目・3 本目を頼み、vi.useFakeTimers で 2 時間進めてから、1 本目を a. 0 で終わらせる b. error の行で終わらせる c. 取り消す"
     expected: "2 時間進めても子は止められず、spawn は 1 回。a・b・c のどれでも、その後に 2 本目、2 本目が終わってから 3 本目の子が起き、それぞれの結果が返る"
@@ -322,7 +322,7 @@ cases:
     priority: normal
     target: "src/shared/cad-api.ts"
     design_ref: "detailed-design.md §67.3、detailed-design.md §67.2.4"
-    spec_file: site-vantage/test/shared/cad-api.test.ts
+    spec_file: packages/app/test/shared/cad-api.test.ts
     implemented: true
     input: "UT-7120〜UT-7123 に、各キーの型違い(数・null・オブジェクト)と checks・failure の有無を足す"
     expected: "分岐 100% を通る"
@@ -335,7 +335,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-paths.ts・cad-record.ts"
     design_ref: "detailed-design.md §67.1.1、detailed-design.md §67.2.2"
-    spec_file: site-vantage/test/main/cad/cad-record.test.ts
+    spec_file: packages/app/test/main/cad/cad-record.test.ts
     implemented: true
     input: "UT-7124〜UT-7128 に、home が取れないときと、記録の各キーの型違い・verification の無い記録を足す"
     expected: "cad-paths.ts・cad-record.ts とも分岐 100% を通る"
@@ -348,7 +348,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-check.ts"
     design_ref: "detailed-design.md §67.1.1、detailed-design.md §67.4.1"
-    spec_file: site-vantage/test/main/cad/cad-check.test.ts
+    spec_file: packages/app/test/main/cad/cad-check.test.ts
     implemented: true
     input: "UT-7129 に、導入先が在る・無い(親で測る)の両方と、空きが測れない場合を足す"
     expected: "分岐 100% を通る"
@@ -361,7 +361,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-install-job.ts"
     design_ref: "detailed-design.md §67.4"
-    spec_file: site-vantage/test/main/cad/cad-install-job.test.ts
+    spec_file: packages/app/test/main/cad/cad-install-job.test.ts
     implemented: true
     input: "UT-7130〜UT-7137 に、check・record・cleanup の段の中止と、各削除が失敗する場合と、verify の子の result の行が欠ける場合を足す"
     expected: "分岐 90% 以上を通る"
@@ -374,7 +374,7 @@ cases:
     priority: normal
     target: "src/main/cad/cad-convert-run.ts"
     design_ref: "detailed-design.md §67.5.1"
-    spec_file: site-vantage/test/main/cad/cad-convert-run.test.ts
+    spec_file: packages/app/test/main/cad/cad-convert-run.test.ts
     implemented: true
     input: "UT-7138〜UT-7143 に、入力の書き込みの失敗・作業フォルダの削除の失敗・4 KiB を超える行・知らない kind の error の行を足す"
     expected: "分岐 90% 以上を通る"

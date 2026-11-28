@@ -8,7 +8,7 @@ rvc リポジトリの `ng-apps/` のうち、SiteVantage が参照している�
 
 | ファイル | 何に使うか |
 |---|---|
-| `occt-import-js-0.0.23-4gb.3.tgz` | SiteVantage の依存(CAD 変換の wasm)。`site-vantage/package.json` が `file:` で参照する |
+| `occt-import-js-0.0.23-4gb.3.tgz` | SiteVantage の依存(CAD 変換の wasm)。`packages/app/package.json` が `file:` で参照する |
 | `projects/lib/styles/_tokens.scss`・`_base.scss` | SiteVantage のスタイルが `@use` する共有の配色と土台 |
 | `package-lock.json` | 単体試験が、SiteVantage の依存の版(fflate・urdf-loader・web-ifc)が rvc と同じことを確かめるのに読む |
 | `projects/lib/src/lib/tooltip/tooltip.ts` | 単体試験が、ツールチップの作りが rvc の共有の部品と同じことを確かめるのに読む |

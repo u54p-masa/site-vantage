@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/model3d-dock/floating-layout.ts の FLOAT_WIDTH_PX・FLOAT_HEAD_PX・FLOAT_MARGIN_PX・FLOAT_MIN_HEIGHT_PX・clampFloat・dragFloat・floatWidthToSave"
     design_ref: "detailed-design.md §64.3"
-    spec_file: site-vantage/test/renderer/model3d-dock/floating-layout.test.ts
+    spec_file: packages/app/test/renderer/model3d-dock/floating-layout.test.ts
     implemented: true
     input: "中央パネル 1000 × 600 に a. (100, 50) b. (−20, −5) c. (900, 900) と、幅 400・幅 100 で (900, 50) d. 200 × 20 の中央パネルに (50, 50) e. (NaN, ∞) f. (100, 50) から (30, −10) と (2000, 2000)、幅 400 で (2000, 0) 動かす g. floatWidthToSave に 300.6・100・NaN"
     expected: "定数 280・26・16・64。a. そのまま b. (0, 0) c. (720, 574)、幅 400 で x 600、幅 100 は最小の幅で x 720 d. (0, 0) e. (0, 0) f. (130, 40) と (720, 574)、幅 400 で x 600 g. 301・280・280"
@@ -24,7 +24,7 @@ cases:
     priority: medium
     target: "src/renderer/model3d-dock/floating-layout.ts の floatMaxHeight"
     design_ref: "detailed-design.md §64.3"
-    spec_file: site-vantage/test/renderer/model3d-dock/floating-layout.test.ts
+    spec_file: packages/app/test/renderer/model3d-dock/floating-layout.test.ts
     implemented: true
     input: "高さ 600 と 10"
     expected: "584 と 26"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/shared/bridge-api.ts の DEFAULT_SETTINGS・parseSettingsPatch・isModel3dPanelCoord・isModel3dPanelWidth、src/main/settings-store.ts の normalizeSettings・readModel3dPanel、src/renderer/services/settings.service.ts の mergeSettings"
     design_ref: "detailed-design.md §64.2"
-    spec_file: site-vantage/test/main/model3d-panel-settings.test.ts
+    spec_file: packages/app/test/main/model3d-panel-settings.test.ts
     implemented: true
     input: "a. 既定と、{ dock: 'float', x: 120, y: 40, width: 420 }・{ dock: 'Float', x: −1, y: 'a', width: 100 }・{ x: 20001 } の読み直し b. { dock: 'float' }・{ x: 0, y: 20000 }・{ width: 280 } と、dock 'side'・x −1・y NaN・x 20001・知らないキー・width 279・width 20001・width '300'・文字列の変更 c. 既定に { x: 50 } を重ねる"
     expected: "a. { dock: 'embed', x: 16, y: 16, width: 280 }、そのまま、既定へ、x 16 b. 前の 3 つはそのまま、後ろはすべて null c. { dock: 'embed', x: 50, y: 16, width: 280 } で map は既定のまま"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/renderer/app/model3d/model3d-ops-panel.ts・model3d-panel.ts・model3d-floating.ts・model3d-ops-host.ts・src/renderer/app/app-shell.ts の原文、src/renderer/i18n/{ja,en}.json と mmview2 の public/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §64.4、detailed-design.md §64.5"
-    spec_file: site-vantage/test/renderer/app/model3d-floating-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d-floating-sources.test.ts
     implemented: true
     input: "原文と辞書"
     expected: "head-row は @if (!floating()) の中で、model3d-panel-float が閉じるの前にあり dock 'float' を保存する。区画に model3d-floating-note・model3d-panel-dock-here・宿の中身(floating 偽)。窓に model3d-floating・model3d-floating-head・model3d-panel-dock・model3d-floating-close・sv-model3d-head-actions・宿の中身(floating 真)、選んでいてサイトを開いている条件、離したときの位置の保存、幅の保存があり、操作パネルの閉じる(model3d-ops-close)は無い。外枠の右ツールバーの後に窓が 1 つ。辞書に undock・dock・move・title・note があり、undock・dock・move は mmview2 の panel.popOut・dockIn・moveHandle と同じ"
@@ -63,7 +63,7 @@ cases:
     priority: medium
     target: "src/renderer/app/model3d/model3d-floating.ts の原文と mmview2 の floating-panel/floating-panel.scss"
     design_ref: "detailed-design.md §64.5"
-    spec_file: site-vantage/test/renderer/app/model3d-floating-sources.test.ts
+    spec_file: packages/app/test/renderer/app/model3d-floating-sources.test.ts
     implemented: true
     input: "原文"
     expected: "border-radius 8px・box-shadow 0 2px 10px rgba(0, 0, 0, 0.18)・resize both が窓と mmview2 の scss の両方にある。drag-handle(26px・gap 5px・--surface・--muted・font-family inherit・cursor move)、ホバーで accent、題 13px・normal・--app-fg、移動の印 14px、header-row(top 2px・right 54px)、dock-btn(right 28px・24 × 22)、close-btn(right 4px・22 × 22・印 13px)、ゴースト意匠、本体(margin-top 26px・padding-top 4px・overflow-y auto)。題はモデルの名前、min-width・min-height の束縛がある"

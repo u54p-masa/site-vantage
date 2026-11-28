@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "shared/pano-geometry.ts の再 export と rotateByQuatInverse"
     design_ref: "detailed-design.md §1.10、detailed-design.md §4.23"
-    spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/pano-geometry.test.ts
     implemented: true
     input: |-
       a. pano-geometry の rotateByQuat・equirectDirection・equirectPosition・cubeDirection・cubePosition・LEVEL_COUNT と、@bundle-editor/core/geometry の同じ名前 b. q = z 軸まわり 90° の四元数 (0, 0, sin 45°, cos 45°) で rotateByQuatInverse(q, (0, 1, 0)) と、q = (0.1, −0.3, 0.5, 0.8) を正規化したものと v = (1, 2, 3) で rotateByQuatInverse(q, rotateByQuat(q, v))
@@ -27,7 +27,7 @@ cases:
     priority: high
     target: "shared/edit-keys.ts volumeShapeKey"
     design_ref: "detailed-design.md §2.11、detailed-design.md §2.12"
-    spec_file: bundle-editor/packages/app/test/shared/edit-keys.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/edit-keys.test.ts
     implemented: true
     input: |-
       基準 B = rect { center [1, 2], width 2, depth 4, rotationDeg 0 }・z 0〜2・名前 "ボリューム 1"・cut・blur、隠れの設定 undefined。a. B の名前・pointCloud(cut → blur・mosaic・fill の 3 通り)・panorama を変えたもの、shape のキーの順を逆にしたもの、隠れの設定 { marginPx: 2, toleranceM: 0.1 } b. B の center[0]・center[1]・width・depth・rotationDeg・zBottom・zTop をそれぞれ 0.001 変えたもの、隠れの設定 marginPx 3・toleranceM 0.2、同じ 4 頂点の polygon
@@ -43,7 +43,7 @@ cases:
     priority: normal
     target: "shared/edit-keys.ts の 2D マスクの対象と地点の鍵の対応"
     design_ref: "detailed-design.md §1.8、detailed-design.md §5.24、detailed-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/shared/edit-keys.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/edit-keys.test.ts
     implemented: true
     input: |-
       位置 0 のフォルダ ds-a(地点 "00000"・"00012")と位置 1 の ds-b(地点 "00003")の要約で、a. 対象 {ds-a, 12}・{ds-b, 3} から地点の鍵 b. 鍵 "0/00012"・"1/00003" から対象 c. 対象 {ds-c, 0}・{ds-a, 5}、鍵 "2/00000"
@@ -59,7 +59,7 @@ cases:
     priority: high
     target: "main/export-host.ts ExportHost の開始"
     design_ref: "detailed-design.md §3.15、detailed-design.md §4.29、detailed-design.md §3.14"
-    spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
+    spec_file: packages/bundle-editor-app/test/main/export-host.test.ts
     implemented: true
     input: |-
       process.env に MALLOC_MMAP_THRESHOLD_ が無い状態で a. exportStart({ input: '/d/in.bundle', project: '/d/in.mask.json', output: '/o/out.bundle', force: false }) b. a を force true で c. a の書き出し中にもう 1 度 exportStart d. NodeLocator が { ok: false, reason: tooOld } のときに a
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "main/export-host.ts ExportHost の終わりの判定"
     design_ref: "detailed-design.md §4.29、detailed-design.md §3.15、detailed-design.md §3.5.1"
-    spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
+    spec_file: packages/bundle-editor-app/test/main/export-host.test.ts
     implemented: true
     input: |-
       書き出し中に、標準エラーへ renamed { bundle, /o/out.bundle }・renamed { report, /o/out.report.json }・result { maxRssBytes: 1, elapsedMs: 1500 } の行と、標準出力へ elapsedMs 1500 のレポートの JSON を流してから、a. 0 で close b. error { code: NVR_FORMAT, params: { entry: 'd0/pano/00000.nvr' } } の行の後に 2 で close c. error の行なしに 2 で close d. 中止の指示なしに 130 で close e. 1 で close f. code null・signal SIGKILL で close g. spawn が error を出す
@@ -93,7 +93,7 @@ cases:
     priority: high
     target: "main/export-host.ts ExportHost の中止"
     design_ref: "detailed-design.md §4.29、detailed-design.md §5.26、detailed-design.md §3.5.1"
-    spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
+    spec_file: packages/bundle-editor-app/test/main/export-host.test.ts
     implemented: true
     input: |-
       書き出し中に exportAbort を呼び、a. 3 秒後に 130 で close b. 9,999 ms と 10,000 ms を見て、kill の後に signal SIGKILL で close c. 0 で close d. error の行の後に 2 で close e. 3 で close f. exportAbort を 2 回呼んでから 130 で close g. 書き出し中でないときに exportAbort
@@ -110,7 +110,7 @@ cases:
     priority: normal
     target: "main/progress-throttle.ts ProgressThrottle"
     design_ref: "detailed-design.md §4.29"
-    spec_file: bundle-editor/packages/app/test/main/progress-throttle.test.ts
+    spec_file: packages/bundle-editor-app/test/main/progress-throttle.test.ts
     implemented: true
     input: |-
       偽のタイマーで、0 ms に p1、30 ms に p2、60 ms に p3、99 ms に p4、150 ms に p5、250 ms に p6 を渡し、260 ms に終わりを渡す。別の ProgressThrottle で 0 ms に q1 を渡し、10 ms に終わり。
@@ -126,7 +126,7 @@ cases:
     priority: normal
     target: "main/window.ts CloseGuard の書き出しの扱い・before-quit"
     design_ref: "detailed-design.md §4.29、functional-design.md §2.25"
-    spec_file: bundle-editor/packages/app/test/main/window.test.ts
+    spec_file: packages/bundle-editor-app/test/main/window.test.ts
     implemented: true
     input: |-
       未保存の印を真にし、偽の ExportHost を a. 書き出し中で、中止の確認に「中止して閉じる」、ExportHost が 3 秒後に無しへ戻る b. 書き出し中で「キャンセル」 c. 書き出し中でない d. 書き出し中に before-quit を発火させる
@@ -143,7 +143,7 @@ cases:
     priority: normal
     target: "main/ipc.ts・preload/preload.ts の be:export:・be:node: の口"
     design_ref: "detailed-design.md §3.14、detailed-design.md §3.9、detailed-design.md §3.21.4"
-    spec_file: bundle-editor/packages/app/test/main/ipc.test.ts
+    spec_file: packages/bundle-editor-app/test/main/ipc.test.ts
     implemented: true
     input: |-
       信頼できる送り手から a. exportOutputDialog に (1, "bundle")・("/d/x.bundle", "zip")・("/d/x.bundle")(種類なし)・("/d/x.bundle", "bundle")・("/d/x.nvd", "nvd") b. exportConfirmOverwrite に { bundle: 3 } と { bundle: "/o/out.bundle" } c. exportStart に { input: "/a", project: "/p", output: 3, force: false }・output が "rel/out.bundle"・force が "yes"・3 つとも絶対パスで force true d. exportAbort と nodeStatus。e. preload の onExportEvent に登録して progress を 1 通、解除してからもう 1 通送る。f. preload の口に b・c の不正な値を渡す。
@@ -159,7 +159,7 @@ cases:
     priority: normal
     target: "main/export-host.ts ExportHost の行の読み取り"
     design_ref: "detailed-design.md §3.15、detailed-design.md §4.29"
-    spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
+    spec_file: packages/bundle-editor-app/test/main/export-host.test.ts
     implemented: true
     input: |-
       書き出し中に a. exit(0) を先に起こし、その後に renamed { report, /o/late.report.json } と result の行を流してから close b. exit(2) の後に error { code: OUTPUT_EXISTS, params } の行を流してから close c. renamed の 1 行を 3 つの塊に分けて流し、"(node:700) Warning: x" と "not json" の行を挟み、entry が 10 MB の progress の行を流してから 0 で close
@@ -176,7 +176,7 @@ cases:
     priority: high
     target: "main/export-cleanup.ts と packages/cli/src/main.ts removeLeftoversSync の突き合わせ"
     design_ref: "detailed-design.md §4.29、detailed-design.md §3.5、detailed-design.md §5.5"
-    spec_file: bundle-editor/packages/app/test/main/export-cleanup.test.ts
+    spec_file: packages/bundle-editor-app/test/main/export-cleanup.test.ts
     implemented: true
     input: |-
       一時フォルダに出力先 D と OS の一時フォルダの代わり T を作る。D に core の tempSiblingPath と同じ形(.<名前>.<pid>-<乱数>.partial)の pid 700 の出力とレポートの .partial、pid 701 の .partial、out.bundle、既存の out.report.json、T に bundle-editor-700-a・bundle-editor-701-b・bundle-editor-app-700-c(フォルダ)と bundle-editor-700-f(ファイル)を置く。a. (D, T, pid 700, renamed [D/out.bundle]) で片付ける b. 同じ配置の写し D'・T' に CLI の removeLeftoversSync([D', T'], 700) を当てる c. a の配置で renamed を空にして片付ける
@@ -193,7 +193,7 @@ cases:
     priority: high
     target: "shared/export-lines.ts と packages/cli/src/output/progress-json.ts の突き合わせ"
     design_ref: "detailed-design.md §1.8、detailed-design.md §3.5.1"
-    spec_file: bundle-editor/packages/app/test/shared/export-lines.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/export-lines.test.ts
     implemented: true
     input: |-
       a. CLI の書き手で progress { write, 3, 9, 'd0/pano/00000.nvr' }・warning { VOLUME_NOT_VISIBLE, { volume: 'v1' } }・renamed { bundle, '/o/out.bundle' }・renamed { report, '/o/out.report.json' }・error { NVR_FORMAT, { entry: 'd0/pano/00000.nvr' } }・result { 104857600, 1500 } を書き、出た文字列を改行で分けて読み手に通す b. 'not json'・'(node:1) Warning: x'・空の行を読み手に通す
@@ -209,7 +209,7 @@ cases:
     priority: normal
     target: "shared/export-lines.ts LineSplitter"
     design_ref: "detailed-design.md §3.15"
-    spec_file: bundle-editor/packages/app/test/shared/export-lines.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/export-lines.test.ts
     implemented: true
     input: |-
       a. 塊 ''・'ab'・'c'・''・'d\n'・'\n'・'e\nf\ng'・'h'・'i'・'\n'・'\n\n'・'tail' を順に渡して終える b. 長い行(500 文字)を含む 200 行を改行でつないだ文字列を、乱数で 1〜7 文字の塊に割って渡し終える。比べる相手は、溜めた全体に塊をつないで改行で分け直す前の形。
@@ -225,7 +225,7 @@ cases:
     priority: high
     target: "main/node-locator.ts NodeLocator の見つけ方"
     design_ref: "detailed-design.md §4.29、detailed-design.md §4.31"
-    spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
+    spec_file: packages/bundle-editor-app/test/main/node-locator.test.ts
     implemented: true
     input: |-
       環境変数・在るファイルの集合・platform を差し替え、--version の起こし方は呼ばれたパスを記録して v22.18.0 を返す偽物にする。isPackaged は偽、resourcesPath は /r で、同梱の /r/node/node・/r/node/node.exe は在るファイルにする(見ないことを確かめる)。a. BUNDLE_EDITOR_NODE=/x/node(在る)、/p1/node も在る b. BUNDLE_EDITOR_NODE=/x/none(無い)、PATH の /p1/node は在る c. 変数なし・linux・PATH '/p0:/p1:/p2'、在るのは /p1/node と /p2/node d. 変数なし・win32・PATH 'C:\p0;C:\p1'・PATHEXT '.COM;.EXE'、在るのは C:\p1\node.EXE e. 変数なし・どこにも無い
@@ -242,7 +242,7 @@ cases:
     priority: high
     target: "main/node-locator.ts NodeLocator の版の確かめ"
     design_ref: "detailed-design.md §4.29"
-    spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
+    spec_file: packages/bundle-editor-app/test/main/node-locator.test.ts
     implemented: true
     input: |-
       在る /n/node で、--version の偽の出力を a. v22.18.0 b. v22.17.99・v22.9.0・v21.99.0 c. v22.19.0・v23.0.0・v100.1.2 d. "hello" と空 e. 起こせない(error を出す) f. 応えない(4,999 ms と 5,000 ms を見る)
@@ -258,7 +258,7 @@ cases:
     priority: normal
     target: "main/node-locator.ts の CLI の入口・nodeStatus・ReaderHost.start の待ち"
     design_ref: "detailed-design.md §4.29、detailed-design.md §3.15、detailed-design.md §3.14"
-    spec_file: bundle-editor/packages/app/test/main/node-locator.test.ts
+    spec_file: packages/bundle-editor-app/test/main/node-locator.test.ts
     implemented: true
     input: |-
       app.getAppPath() を /a/app にし、Node は /n/node(v22.18.0)。a. /a/cli/dist/main.js が在る b. 無い c. Node が notFound d. --version の応答を止めたまま nodeStatus() と ReaderHost.start を呼び、その後に応答させる e. nodeStatus() を 3 回呼ぶ
@@ -275,7 +275,7 @@ cases:
     priority: normal
     target: "main/stale-work-dirs.ts の CLI の作業領域"
     design_ref: "detailed-design.md §4.29、detailed-design.md §2.10"
-    spec_file: bundle-editor/packages/app/test/main/stale-work-dirs.test.ts
+    spec_file: packages/bundle-editor-app/test/main/stale-work-dirs.test.ts
     implemented: true
     input: |-
       作業領域の親 W と OS の一時フォルダ T を別の一時フォルダにする。T に bundle-editor-301-a・bundle-editor-302-b・bundle-editor-303-c・bundle-editor-app-301-d・bundle-editor-x-e、W に bundle-editor-app-301-f を作る。process.kill(pid, 0) を 301 は ESRCH、302 は成功、303 は EPERM を投げるようにして掃除する。
@@ -290,7 +290,7 @@ cases:
     priority: normal
     target: "main/test-hooks.ts の編集の口"
     design_ref: "detailed-design.md §5.27"
-    spec_file: bundle-editor/packages/app/test/main/test-hooks.test.ts
+    spec_file: packages/bundle-editor-app/test/main/test-hooks.test.ts
     implemented: true
     input: |-
       試験用の口を有効にし、a. 書き出しを起こした後(子 pid 700)に口で pid を読み、kill の口を呼ぶ b. 偽の読み取りプロセスがヘルパーの pid 800 を返す状態で口で pid を読み、kill の口を呼ぶ c. result { maxRssBytes: 123456789, elapsedMs: 1 } の行を流して 0 で終えた後に最大 RSS を読む d. 書き出しの無いときに a の 2 つの口
@@ -307,7 +307,7 @@ cases:
     priority: normal
     target: "main/dialogs.ts の上書きの確認"
     design_ref: "detailed-design.md §3.14、detailed-design.md §3.16"
-    spec_file: bundle-editor/packages/app/test/main/dialogs.test.ts
+    spec_file: packages/bundle-editor-app/test/main/dialogs.test.ts
     implemented: true
     input: |-
       合成した辞書を読んだ状態で exportConfirmOverwrite を a. { bundle: '/o/out.bundle' } b. { bundle: '/o/out.bundle', report: '/o/out.report.json' } c. { report: '/o/out.report.json' } で呼び、偽の showMessageBox が上書きのボタン・キャンセルのボタン・範囲外の番号を返す。
@@ -323,7 +323,7 @@ cases:
     priority: normal
     target: "main/export-host.ts ExportHost の状態遷移"
     design_ref: "detailed-design.md §4.29"
-    spec_file: bundle-editor/packages/app/test/main/export-host.test.ts
+    spec_file: packages/bundle-editor-app/test/main/export-host.test.ts
     implemented: true
     input: |-
       a. exportAbort の後、10 秒より前に 3 で close b. progress の行を 30 ms おきに 10 行流して 0 で close c. warning の行を 2 つ流す d. kill の後の close で子の pid が undefined になる(spawn の時点の pid は 700) e. close の後にもう 1 度 exit と close を起こす
@@ -340,7 +340,7 @@ cases:
     priority: normal
     target: "shared/export-lines.ts parseExportLine の種類ごとの欄の検査"
     design_ref: "detailed-design.md §1.8、detailed-design.md §3.5.1"
-    spec_file: bundle-editor/packages/app/test/shared/export-lines.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/export-lines.test.ts
     implemented: true
     input: |-
       a. warning の params が配列・error の params が null・renamed の kind が cloud・result の maxRssBytes が文字列の行 b. a の欄を正しい形に直した行
@@ -355,7 +355,7 @@ cases:
     priority: normal
     target: "shared/edit-keys.ts targetOfPanoKey"
     design_ref: "detailed-design.md §1.8、detailed-design.md §5.24"
-    spec_file: bundle-editor/packages/app/test/shared/edit-keys.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/edit-keys.test.ts
     implemented: true
     input: |-
       地点 7/00004(データセットの位置 7・番号 4)を持つ要約で a. データセットが位置 0 だけ b. 位置 7(フォルダ ds-h)を足す
@@ -370,7 +370,7 @@ cases:
     priority: normal
     target: "shared/bridge-api.ts parseOverwriteTargets・parseExportStartArgs・isExportEvent"
     design_ref: "detailed-design.md §3.14"
-    spec_file: bundle-editor/packages/app/test/shared/bridge-api.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/bridge-api.test.ts
     implemented: true
     input: |-
       a. parseOverwriteTargets に null・文字列・数・配列・{}・知らない欄・report が数・両方 undefined b. { bundle }・{ report }・両方 c. parseExportStartArgs に null・文字列・配列・相対パスの input・force が文字列・知らない欄を足した正しい引数(posix・ドライブ文字・UNC のパス) d. isExportEvent に null・数・kind started・kind done

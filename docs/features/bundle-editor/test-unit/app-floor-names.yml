@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "reader/site-model.ts の階名"
     design_ref: "detailed-design.md §2.23、detailed-design.md §2.8"
-    spec_file: bundle-editor/packages/app/test/reader/site-model.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-model.test.ts
     implemented: true
     input: |-
       parseSiteModel に 1 つの建物の FLOOR を渡す。name を a. ' 1F ' b. '　1F　' c. '\t1F\n' d. '1 F' e. '' f. ' 　 ' g. 5(識別子 'x')にする。
@@ -26,7 +26,7 @@ cases:
     priority: high
     target: "shared/floors.ts の floorNames"
     design_ref: "detailed-design.md §4.60、detailed-design.md §2.23"
-    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/floors.test.ts
     implemented: true
     input: |-
       階の名前の並び(scs_z_min の昇順)を a. 1F・1F・2F・2F b. X [1, 2)・Y [1, 2)(同じ scs_z_min) c. Y [1, 2)・X [1, 2) d. X・Y・X(X の最小が最も下) e. ''・1F・'' f. 1f・1F g. 空の配列
@@ -41,7 +41,7 @@ cases:
     priority: high
     target: "shared/floors.ts の floorsNamed"
     design_ref: "detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/floors.test.ts
     implemented: true
     input: |-
       共通の階 A1・B1・A2・N で、名前を a. 1F b. 2F c. '' d. 3F e. 1f
@@ -56,7 +56,7 @@ cases:
     priority: normal
     target: "shared/floors.ts の floorRangeOf"
     design_ref: "detailed-design.md §4.60、detailed-design.md §4.62"
-    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/floors.test.ts
     implemented: true
     input: |-
       共通の階で、positions を a. [0] b. [0, 1] c. [1, 0] d. [0, 2] e. [0, 3] f. [] g. null
@@ -71,7 +71,7 @@ cases:
     priority: normal
     target: "shared/floors.ts の floorLabel"
     design_ref: "detailed-design.md §4.60、detailed-design.md §2.23"
-    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/floors.test.ts
     implemented: true
     input: |-
       (name, building) を a. ('1F', 'B1') b. ('1F', null) c. ('', 'B1') d. ('', null)
@@ -86,7 +86,7 @@ cases:
     priority: high
     target: "shared/floors.ts の floorOptions"
     design_ref: "detailed-design.md §4.60、functional-design.md §2.7.1"
-    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/floors.test.ts
     implemented: true
     input: |-
       共通の階で、地点は b1(B1)・a2h(A2 で hidden)・a2n(A2 で nvr なし)。a. パノラマ表示 b. 点群表示。c. 階 1F [0, 3)・1F [3, 6) の 2 つ(名前 1 種類)で点群表示 d. 階 1F の 1 つ e. 階が空
@@ -103,7 +103,7 @@ cases:
     priority: normal
     target: "shared/floors.ts の initialFloor"
     design_ref: "detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/floors.test.ts
     implemented: true
     input: |-
       共通の階で、最初に表示する地点の階を a. B1 b. N。c. 全地点が hidden d. 階 1 つで地点あり e. 階が空
@@ -118,7 +118,7 @@ cases:
     priority: high
     target: "shared/floors.ts の nearestOnFloor(複数の階)"
     design_ref: "detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/floors.test.ts
     implemented: true
     input: |-
       今の地点 (0, 0, 1)。一覧の順の地点: p(A1, (5, 0, 0))・q(B1, (3, 0, 0))・r(A1, (0, 3, 0))・h(B1, (1, 0, 0) で hidden)・s(A2, (2, 0, 3))。positions を a. [0, 1] b. [0] c. [1] d. []
@@ -133,7 +133,7 @@ cases:
     priority: high
     target: "shared/floors.ts の floorMarkerPoints"
     design_ref: "detailed-design.md §4.60、functional-design.md §2.7.1"
-    spec_file: bundle-editor/packages/app/test/shared/floors.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/floors.test.ts
     implemented: true
     input: |-
       一覧の順の地点: a1(A1)・b1(B1)・h(B1 で hidden)・n(A1 で nvr なし)・a2(A2)・x(階 null)。positions を a. null b. [0, 1] c. [2] d. [3] e. []
@@ -148,7 +148,7 @@ cases:
     priority: high
     target: "FloorService の selected・selectedFloors・displayFloorName・displayFloors"
     design_ref: "detailed-design.md §2.23、detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/floor.service.test.ts
     implemented: true
     input: |-
       共通の階で、地点 a1(A1)・b1(B1)・a2(A2)・n1(N)、最初に表示する地点 a1、点群表示(基準の地点は最後のパノラマの地点)。(selected, selectedFloors, displayFloorName, displayFloors) を読む: a. 要約を受けた直後 b. select(2F) c. select('') d. select(null)・基準の地点 a2 e. d のまま基準の地点 n1 f. 階が 1 つ(1F)の要約 g. 階の無い要約
@@ -168,7 +168,7 @@ cases:
     priority: high
     target: "FloorService の computed の同一性"
     design_ref: "detailed-design.md §2.23、detailed-design.md §5.46"
-    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/floor.service.test.ts
     implemented: true
     input: |-
       UT-1309 の要約で、パノラマ表示(基準の地点は今の地点)。a. 全階・今の地点 a1 で displayFloors を読み、今の地点を b1 へ移して読む b. 続けて今の地点を a2 へ移して読む c. select(1F) で selectedFloors を読み、follow(b1) の後と select(1F) をもう 1 度の後に読む d. 同じ階の新しい要約を受けて読む
@@ -186,7 +186,7 @@ cases:
     priority: normal
     target: "FloorService の select の入口"
     design_ref: "detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/floor.service.test.ts
     implemented: true
     input: |-
       共通の階で、地点 a1(A1)・a2h(A2 で hidden)、今の地点 a1、選択 1F。a. パノラマ表示で select('3F') b. パノラマ表示で select(2F) c. 点群表示で select(2F) d. 階 1 つの要約で select(1F)
@@ -203,7 +203,7 @@ cases:
     priority: high
     target: "FloorService の follow"
     design_ref: "detailed-design.md §4.60、detailed-design.md §5.46"
-    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/floor.service.test.ts
     implemented: true
     input: |-
       UT-1309 の要約に階 null の地点 x を足す。selected を読む effect の実行の回数を数える。a. select(1F) の後に follow(b1) b. follow(a2) c. follow(x) d. follow(n1) e. select(null) の後に follow(a2)
@@ -222,7 +222,7 @@ cases:
     priority: high
     target: "FloorService の select のパノラマ表示の移動"
     design_ref: "detailed-design.md §4.60、detailed-design.md §5.46"
-    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/floor.service.test.ts
     implemented: true
     input: |-
       共通の階で、一覧の順の地点 a1(A1, (9, 0, 0))・b1(B1, (2, 0, 0))・a2(A2, (0, 0, 3))。a. 今の地点 a2 で全階からパノラマ表示で select(1F) b. 今の地点 b1 で全階から select(1F) c. 今の地点 a1・選択 2F から select(1F) d. 今の地点 a2 で点群表示で select(1F) e. 今の地点 a2・選択 1F から select(null)
@@ -238,7 +238,7 @@ cases:
     priority: normal
     target: "renderer/app/view-bar.ts の選択肢の value と表示"
     design_ref: "detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/renderer/app/view-bar-floors.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/view-bar-floors.test.ts
     implemented: true
     input: |-
       部品を root の範囲の環境の Injector で作る。選択肢 全階・all(という階名)・1F・''。a. value と表示の列 b. change で value '2' c. 偽の select が選ばずに selected を 1F のままにする状態で change で value '0' d. change で value 'all' e. 原文の data-testid
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "ViewController の #panoMarkers と refreshFloor(パノラマ表示)"
     design_ref: "detailed-design.md §4.60、detailed-design.md §5.15"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-floors.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-floors.test.ts
     implemented: true
     input: |-
       地点 p(A1)・q(B1)・r(A2)、markers の応答 {p, q, r}。a. 全階で応答を受ける b. 選択の階を [0, 1] にして refreshFloor c. [2] にして refreshFloor d. 別の地点へ移動してフェードの始めまで進め(応答待ち)、refreshFloor e. d の応答 {r} を受ける f. 別の地点へ移動して応答を待つ間にさらに別の地点へ移動し、先の地点の応答が遅れて届く
@@ -275,7 +275,7 @@ cases:
     priority: normal
     target: "ViewController の先読み(prefetchTargets に渡す地点)"
     design_ref: "detailed-design.md §4.60、detailed-design.md §5.15"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-floors.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-floors.test.ts
     implemented: true
     input: |-
       今の地点 (0, 0, 0)。markers の応答は近い順に p1(1 m、A2)・p2(2 m、A2)・q1(3 m、A1)・q2(4 m、B1)・q3(5 m、A1)・q4(6 m、B1)・q5(7 m、A1)。prefetch の op を記録する。a. 全階で応答を受ける b. 選択の階 [0, 1] で応答を受ける c. a の後に選択の階を [0, 1] にして refreshFloor d. 選択の階 [3](応答に地点なし)で応答を受ける
@@ -293,7 +293,7 @@ cases:
     priority: normal
     target: "renderer/app/viewport.ts の effect と view の原文"
     design_ref: "detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-mode.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/viewport-mode.test.ts
     implemented: true
     input: |-
       原文を読む: a. viewport.ts の selectedFloors を読む effect b. view/view-controller.ts・cloud-view.ts・cloud-material.ts・lod-selector.ts・point-pick.ts c. view-controller.ts の FloorService の依存の型
@@ -310,7 +310,7 @@ cases:
     priority: normal
     target: "ViewController の refreshFloor(点群表示)"
     design_ref: "detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-floors.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-floors.test.ts
     implemented: true
     input: |-
       点群表示で地点 p(A1)・q(B1)・r(A2)。LodSelector・CloudView は呼ばれた引数を記録する偽物。選択の階を [0, 1] にして refreshFloor を呼ぶ。
@@ -327,7 +327,7 @@ cases:
     priority: high
     target: "renderer/map/map-model.ts の floorBounds(複数の階)"
     design_ref: "detailed-design.md §4.62、functional-design.md §2.13"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
       階 A1・B1・A2。地点 p1(A1, (0, 0))・p2(B1, (10, 0))・p3(A2, (50, 50))・h(B1, (−20, 0) で hidden)。A1 の画像の範囲 (−1, −1)〜(1, 1)、A2 の画像 (40, 40)〜(60, 60)、B1 のサイト地図の範囲 (5, 5)〜(12, 7)。a. 表示中の階 [0, 1] b. [0] c. [1] d. [2]
@@ -343,7 +343,7 @@ cases:
     priority: high
     target: "renderer/map/map-model.ts の isOnFloor・screenMarkers・hitMarker"
     design_ref: "detailed-design.md §4.62"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
       階 A1・B1・A2。画面上の位置 p1(A1, (100, 100))・p2(B1, (104, 100))・p3(A2, (101, 100))。a. 表示中の階 [0, 1] で onFloor を読み、(103, 100) と (101, 100) で当たりを引く b. [2] で (103, 100) を引く c. [0] で (104, 100) を引く
@@ -360,7 +360,7 @@ cases:
     priority: high
     target: "renderer/map/map-model.ts の setSiteMapBounds・usesSiteMap・isImageShown・mapSource"
     design_ref: "detailed-design.md §4.62、detailed-design.md §4.24、detailed-design.md §5.46"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
       階 A1(siteMap あり)・B1(siteMap null)・A2。表示中の階 [0, 1]。画像 ia(A1)・ib(B1)・ic(A2)。a. setSiteMapBounds で A1 の範囲だけを渡す b. A1 を諦めた後の範囲なしを渡す c. 階の無い要約(null)で画像 ia・ib
@@ -378,7 +378,7 @@ cases:
     priority: high
     target: "renderer/map/map-renderer.ts の floorLayers"
     design_ref: "detailed-design.md §4.62"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-renderer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-renderer.test.ts
     implemented: true
     input: |-
       呼び出しを記録する偽の 2D context。a. floorLayers が (0, タイル t0)・(1, null)・(2, タイル t2)、画像 ib(階 1)・ic(階 2 でサイト地図の階なので isImageShown が偽)、polygons は 3 階分 b. floorLayers が階 null の 1 項目(階の無い bundle)で画像 2 枚
@@ -395,7 +395,7 @@ cases:
     priority: high
     target: "renderer/map/site-map-layer.ts の want の階の回し方"
     design_ref: "detailed-design.md §4.62"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
     implemented: true
     input: |-
       階 0・1・2 に 40・1・33 ノードの対象を持つ組を want に渡す。応答は試験が出し、偽の createImageBitmap は成功する。応答のたびに同じ組で want を呼ぶ。a. 最初の呼び出し b. 応答の前にもう 1 度呼ぶ c. 全部の応答まで進める d. 階 0 の要求を走らせたまま階 0・2 の組へ替えて応答し、続けて階 3・4 の組へ替える(前に求めた階 2 が外れる)
@@ -413,7 +413,7 @@ cases:
     priority: high
     target: "renderer/map/site-map-layer.ts の want の取り消しと諦めた階"
     design_ref: "detailed-design.md §4.62、detailed-design.md §5.46"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
     implemented: true
     input: |-
       階 0 の siteMapTiles が応答待ち。a. 階 0・1 の組で want b. 階 1 の組で want c. 新しい層で空の配列で want d. 階 0 を NVR_HASH で諦めた後に階 0・1 の組で want e. 階 0 が応答待ちのまま空の配列で want
@@ -432,7 +432,7 @@ cases:
     priority: normal
     target: "renderer/map/site-map-layer.ts の階ごとの控えと共有の上限"
     design_ref: "detailed-design.md §4.62、detailed-design.md §5.46"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
     implemented: true
     input: |-
       階 0(building B1・階名 1F)・階 1(building B2・階名 1F)。a. 同じノードの番号 n を両方の階で受ける b. 階 0 の siteMapTiles を NVR_HASH で失敗させる c. 階 1 のタイルの復号を 2 枚失敗させる d. 階 0 と階 1 で合わせて 257 ノードの画像を受ける
@@ -450,7 +450,7 @@ cases:
     priority: high
     target: "reader/site-map.ts の siteMapCacheSize"
     design_ref: "detailed-design.md §4.61"
-    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
     implemented: true
     input: |-
       階の (階名, siteMap の有無) を a. (1F, あり)×3・(2F, あり) b. (1F, あり)×2・(2F, あり)×2 c. (1F, あり)・(2F, あり)・(3F, あり) d. (1F, なし)×3 e. (1F, あり)×2・(1F, なし)×2 f. ('', あり)×3 g. 階が空
@@ -465,7 +465,7 @@ cases:
     priority: normal
     target: "ReaderService の open と SiteMapStore の保持の数"
     design_ref: "detailed-design.md §4.61"
-    spec_file: bundle-editor/packages/app/test/reader/site-map.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
     implemented: true
     input: |-
       サイト地図を持つ同じ階名の階 A・B・C の bundle で、nvr の解凍の回数を数える。A・B・C・A・B・C の順に siteMapTiles を 1 つずつ待って送る。
@@ -480,7 +480,7 @@ cases:
     priority: high
     target: "renderer/view/cloud-hop.ts の dblclickTarget(選択の階と同じ名の階)"
     design_ref: "detailed-design.md §4.35、detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-hop.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-hop.test.ts
     implemented: true
     input: |-
       階 X 1F [0, 3)・Y 1F [3, 6)・Z 2F [6, 9)。footprint: A(X, (0, 0, 0))・B(Y, (5, 0, 3))・H(Y, (4, 0, 3) で hidden)・E(Z, (1, 0, 6))。(点, 選択の階) を a. ((5, 0, 1), null) b. ((0, 0, 4), null) c. ((5, 0, 7), null) d. ((5, 0, 1), [Z]) e. ((0, 0, 7), [X, Y]) f. 地点から E を除いて ((5, 0, 1), [Z])
@@ -495,7 +495,7 @@ cases:
     priority: high
     target: "renderer/app/map-panel.ts の displayFloors の effect と fit"
     design_ref: "detailed-design.md §4.62、detailed-design.md §5.46、detailed-design.md §5.16"
-    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/map-panel.test.ts
     implemented: true
     input: |-
       部品を環境の Injector で作り、MapModel の fit・ensureVisible の呼び出しを数える。effect を流して読む。全階で a. 今の地点を別の建物の同じ名の階の、画面の中の地点へ移す b. 同じく画面の外の地点へ移す c. 別の名の階の地点へ移す d. select で階名を替える e. 占有図の画像が届く f. タイルが届く g. 倍率を変える h. 新しい要約を受ける
@@ -511,7 +511,7 @@ cases:
     priority: normal
     target: "renderer/app/map-panel.ts の #siteTargets"
     design_ref: "detailed-design.md §4.62"
-    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/map-panel.test.ts
     implemented: true
     input: |-
       表示中の階は A1(siteMap・tile_size 8)・B1(siteMap・tile_size 16)・C(同じ名で siteMap null)。tile_size_px は同じで、depth はどちらの段にも届かない大きさ。偽の SiteMapLayer が want の引数を記録する。a. 1 回描き直す b. 表示中の階を siteMap の無い階だけにして描き直す
@@ -527,7 +527,7 @@ cases:
     priority: normal
     target: "renderer/app/map-panel.ts の #onGiveUp・#applyFloors"
     design_ref: "detailed-design.md §4.62、detailed-design.md §5.46"
-    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/map-panel.test.ts
     implemented: true
     input: |-
       表示中の階 [A1, B1]。どちらも siteMap あり。データセット D0(mapFloor A1)・D1(mapFloor B1)・D2(mapFloor A2)。a. A1 を諦める b. 続けて表示していない A2 を諦める
@@ -544,7 +544,7 @@ cases:
     priority: normal
     target: "renderer/app/map-panel.ts のボリュームの配線"
     design_ref: "detailed-design.md §4.62、detailed-design.md §4.58、functional-design.md §2.29"
-    spec_file: bundle-editor/packages/app/test/renderer/app/map-panel.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/map-panel.test.ts
     implemented: true
     input: |-
       階 A1 [0, 3)・B1 [0.5, 4)。ボリューム V1(z [3.5, 3.8])・V2(z [4, 5])。a. 表示中の階 [A1] b. [A1, B1] c. 階の無い要約
@@ -559,7 +559,7 @@ cases:
     priority: normal
     target: "FloorService の select と displayFloorName の枝"
     design_ref: "detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/renderer/services/floor.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/floor.service.test.ts
     implemented: true
     input: |-
       共通の階で、地点 a1(A1)・a2h(A2 で hidden)・x(階 null)。a. 点群表示で select(2F) の後にパノラマ表示へ替える b. パノラマ表示・今の地点 x・全階で select(1F) c. 点群表示・全階・今の地点なし・最後のパノラマの地点なしで displayFloorName
@@ -576,7 +576,7 @@ cases:
     priority: normal
     target: "ViewController の #panoMarkers の枝"
     design_ref: "detailed-design.md §4.60"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller-floors.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-floors.test.ts
     implemented: true
     input: |-
       パノラマ表示。a. markers の応答が空で選択の階 [0] を refreshFloor b. 階の無い要約(選択の階 null)で応答 {p} を受けて refreshFloor c. markers が失敗した後に refreshFloor d. 最下段の失敗の後に refreshFloor
@@ -593,7 +593,7 @@ cases:
     priority: normal
     target: "renderer/map/site-map-layer.ts の次の階の選び方"
     design_ref: "detailed-design.md §4.62"
-    spec_file: bundle-editor/packages/app/test/renderer/map/site-map-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
     implemented: true
     input: |-
       a. 階 0・1 の対象の画像がどちらもそろった状態で want b. 階 0 だけの 40 ノードで応答ごとに want c. 階 0・1・2 に各 1 ノードの対象を持ち、階 1 を諦めた状態で、応答ごとに want

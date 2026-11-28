@@ -11,14 +11,14 @@ meta:
     date: '2026-11-07'
     by: system-test-runner(エージェント)
     task: ../../tasks/doing/20261107-site-vantage-cad-convert-followups.md   # 対象は ST-418 の CAD 側の項目の再実施だけ。ST-417・ST-419・ST-420 は同日の前回(タスク 20261107-site-vantage-cad-native-convert)の結果のまま、他のケースは 2026-11-03 のまま
-    environment: "環境 F のみ(devcontainer。試験の口付きの dist(18:53 のビルド)を作業フォルダ SV_ST_WORK(ワークスペースの外の一時フォルダ)の _app へ写して起こす・HOME を作業フォルダの下の H に替え XDG_* / LOCALAPPDATA を外す・記録つきのプロキシ X・偽 IVION(system の S-A)・xvfb-run + Playwright の Electron(--workers=1)。見本 M-S・M-I・M-B・M-M は試験側の OCP(site-vantage/cad/.venv)で作り直した。spec は site-vantage/e2e/system/st-cad.spec.ts。別セッションの機能試験が同時に走り loadavg は 10〜26)"
+    environment: "環境 F のみ(devcontainer。試験の口付きの dist(18:53 のビルド)を作業フォルダ SV_ST_WORK(ワークスペースの外の一時フォルダ)の _app へ写して起こす・HOME を作業フォルダの下の H に替え XDG_* / LOCALAPPDATA を外す・記録つきのプロキシ X・偽 IVION(system の S-A)・xvfb-run + Playwright の Electron(--workers=1)。見本 M-S・M-I・M-B・M-M は試験側の OCP(packages/app/cad/.venv)で作り直した。spec は packages/app/e2e/system/st-cad.spec.ts。別セッションの機能試験が同時に走り loadavg は 10〜26)"
     renderer: "check-gpu.sh は ANGLE (D3D12 NVIDIA GeForce RTX 2060) のハードウェア描画だが、Electron は足場の起動の引数で ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero))) のソフトウェア描画。今回は性能のケースを流していない"
     summary: {pass: 0, fail: 0, blocked: 1, untested: 0}   # 今回流した ST-418 の 1 件だけ
     not_executed: "対象外: ST-418 以外の全ケース(今回のタスクの範囲は ST-418 の CAD 側の再実施だけ)。blocked: ST-418(4・9 の推論の部品の側と 5 の移動の保存)→ common_causes[3]。未確認の要件: REQ-1034・AC-1461・AC-1462 の推論の部品の側と、ST-418 の手順 5 の移動の保存(位置の保存と開き直しの一致)。ST-417・ST-419 の未確認(前回の記録)は変わらない。"
     common_causes:
       - "環境 W(GPU のある Windows x64 の実機)で利用者が手作業で行うケース。devcontainer では実施できない(ST-2・4・5・6・P1・P2・P3)"
       - "暗号化ありの環境を devcontainer で用意できない: gnome-keyring と libsecret を入れ dbus のセッションで secret-tool の保存・読出しは通ったが、Electron の safeStorage が basic_text を選び settings:get の暗号化の可否が偽(ST-9・15・19・S3)。環境 W か keyring の効く Linux が要る"
-      - "パッケージ A0・A1(AppImage)を作らない: package:linux は site-vantage/dist を試験の口なしで作り直すため、共有の dist を使う指示と両立せず、組み立ても行わない指示(ST-417 F-0〜F-4)"
+      - "パッケージ A0・A1(AppImage)を作らない: package:linux は packages/app/dist を試験の口なしで作り直すため、共有の dist を使う指示と両立せず、組み立ても行わない指示(ST-417 F-0〜F-4)"
       - "アプリの中の推論の部品の導入は Windows 専用(導入の前の点検の OS が win32 だけ・展開が tar.exe)で Linux では進まない。推論の部品を導入済みにする前提を環境 F で作れない(ST-417 F-1〜F-4、ST-418 の 4・9 の推論の部品の側)"
       - "仕様の手順と実装の食い違い: §2.12 の Z1 は CPU のみの形だが、install.sh は CPU のみの形を「アプリの設定から導入してください」で拒む(ST-417 F-5)。仕様側の見直しが要る"
       - "M-L(wasm で 4 GB を超える STEP)を作れていない。数百 MB 以上の STEP を作って wasm の失敗を確かめる時間と、作業フォルダをワークスペースの外に置く条件で作り直す手間が要る(ST-419)"
@@ -51,49 +51,49 @@ results:
     date: '2026-11-03'
     note:
       - 'S-B のデータセットの一覧の切断・403・500 で 3 種の文言と再試行が出て、サイトの一覧と S-B の選択が残る。再試行でデータセットと点(黄)が出て知らせが消える。'
-    evidence: 'site-vantage/e2e/system/st-failure.spec.ts; temp/site-vantage-st-results/ST-45.json; temp/site-vantage-st-shots/ST-45/'
+    evidence: 'packages/app/e2e/system/st-failure.spec.ts; temp/site-vantage-st-results/ST-45.json; temp/site-vantage-st-shots/ST-45/'
   ST-46:
     status: pass
     date: '2026-11-03'
     note:
       - 'N1(D1 r0)は 503,503,206 と自動の再試行で読め、N2(r1)は 4 回で読めていない 1 と再試行、他の点(16,666 点)は描かれ続ける。'
       - '手動の再試行で N2 が 206 で読め、失敗の表示が消える。'
-    evidence: 'site-vantage/e2e/system/st-failure.spec.ts; temp/site-vantage-st-results/ST-46.json; temp/site-vantage-st-shots/ST-46/'
+    evidence: 'packages/app/e2e/system/st-failure.spec.ts; temp/site-vantage-st-results/ST-46.json; temp/site-vantage-st-shots/ST-46/'
   ST-47:
     status: pass
     date: '2026-11-03'
     note:
       - 'D3 の hierarchy.bin を 503 にすると D3 の行に失敗の印と再試行、D1・D2 は描かれる。'
       - '解かずに再試行しても S-A の選択と画(差 0)が変わらず、解いて再試行で青が描かれ印が消える。'
-    evidence: 'site-vantage/e2e/system/st-failure.spec.ts; temp/site-vantage-st-results/ST-47.json; temp/site-vantage-st-shots/ST-47/'
+    evidence: 'packages/app/e2e/system/st-failure.spec.ts; temp/site-vantage-st-results/ST-47.json; temp/site-vantage-st-shots/ST-47/'
   ST-48:
     status: pass
     date: '2026-11-03'
     note:
       - '署名付き URL の期限 90 秒で 3 分の間に発行 6 回、失効の後に発行し直して 206 を 9 件読めた(403 は 0 件)。'
       - 'その間、読めていない・知らせの表示の観測 0 回。'
-    evidence: 'site-vantage/e2e/system/st-failure.spec.ts; temp/site-vantage-st-results/ST-48.json; temp/site-vantage-st-shots/ST-48/'
+    evidence: 'packages/app/e2e/system/st-failure.spec.ts; temp/site-vantage-st-results/ST-48.json; temp/site-vantage-st-shots/ST-48/'
   ST-49:
     status: pass
     date: '2026-11-03'
     note:
       - 'D1・D2 の全ノード 503 で 1 分動かす間、失敗の表示は状態行の 1 か所(件数 18)、モーダル 0。点の大きさ・パネル開閉・データセットの切替が効く。'
       - '再試行で失敗の表示が消える。画面の文字に目印・URL の形 0 件。'
-    evidence: 'site-vantage/e2e/system/st-failure.spec.ts; temp/site-vantage-st-results/ST-49.json; temp/site-vantage-st-shots/ST-49/'
+    evidence: 'packages/app/e2e/system/st-failure.spec.ts; temp/site-vantage-st-results/ST-49.json; temp/site-vantage-st-shots/ST-49/'
   ST-7:
     status: pass
     date: '2026-11-03'
     note:
       - '拠点A / b.example.invalid で追加。not a url・http・大文字違いの重複に形の誤り・https でない・一覧にある の 3 つの別の理由が出て増えない。'
       - '起こし直し後も 2 件が同じ表示名で残る。'
-    evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-7.json; temp/site-vantage-st-shots/ST-7/'
+    evidence: 'packages/app/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-7.json; temp/site-vantage-st-shots/ST-7/'
   ST-8:
     status: pass
     date: '2026-11-03'
     note:
       - '偽 IVION 3 本。B へ切替で点(赤 0 画素)と選択が消えログインの操作、A へ戻すとログインなしで一覧・未選択・点なし。'
       - 'S-A を開いて C へ切替で赤 0 画素、C の一覧(S-B)が出る。'
-    evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-8.json; temp/site-vantage-st-shots/ST-8/'
+    evidence: 'packages/app/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-8.json; temp/site-vantage-st-shots/ST-8/'
   ST-9: {status: untested}
   ST-10:
     status: pass
@@ -101,35 +101,35 @@ results:
     note:
       - '開いた URL が {instance}?mandate=…&supplicant=SiteVantage の形。承認の後に操作なしで一覧とユーザー名 user01。'
       - '未ログイン・承認待ち・ログイン済みで password 入力欄 0 個。'
-    evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-10.json; temp/site-vantage-st-shots/ST-10/'
+    evidence: 'packages/app/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-10.json; temp/site-vantage-st-shots/ST-10/'
   ST-11:
     status: pass
     date: '2026-11-03'
     note:
       - '承認待ちに残り時間・もう一度開く・取り消し。もう一度開くで同じ URL が 1 件控えられる。validate 503 の間は確認の失敗が出て、解くと消える。'
       - '承認待ちのまま言語・テーマ・追加・B でサイトを開くが効き、A の承認で選択は B・点はそのまま。A へ切替で一覧が出る。'
-    evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-11.json; temp/site-vantage-st-shots/ST-11/'
+    evidence: 'packages/app/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-11.json; temp/site-vantage-st-shots/ST-11/'
   ST-12:
     status: pass
     date: '2026-11-03'
     note:
       - '取り消しで理由が出て validate が止まる(7 秒で増分 0)。期限 15 秒待ちで 15.5 秒後、expired:true で 3.3 秒後にどちらも期限切れの知らせ。'
       - '続けてログインを始められ、最後の承認でログイン済み。'
-    evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-12.json; temp/site-vantage-st-shots/ST-12/'
+    evidence: 'packages/app/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-12.json; temp/site-vantage-st-shots/ST-12/'
   ST-13:
     status: pass
     date: '2026-11-03'
     note:
       - 'denied:true で 3.4 秒後に拒否の知らせ(期限切れと別の文言)。拒否の値なしは期限まで承認待ちが続き 15.4 秒後に期限切れ。'
       - 'どちらも次のログインを始められる。偽応答で確かめる範囲(§2.5.1)。'
-    evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-13.json; temp/site-vantage-st-shots/ST-13/'
+    evidence: 'packages/app/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-13.json; temp/site-vantage-st-shots/ST-13/'
   ST-14:
     status: pass
     date: '2026-11-03'
     note:
       - '期限 90 秒で 3 分間動かし更新 6 回、ログインの節・知らせは出ず点の読み込みが続く(_cdn 128→716 件)。'
       - '失効の後の別サイトで 401 が 1 回、同じ口が 1 回だけやり直され、更新 1 回。インスタンスの往復でも一覧が出る。偽 IVION の代替の証拠(AC-7 の実 IVION 側は ST-4)。'
-    evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-14.json; temp/site-vantage-st-shots/ST-14/'
+    evidence: 'packages/app/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-14.json; temp/site-vantage-st-shots/ST-14/'
   ST-15: {status: untested}
   ST-16:
     status: pass
@@ -137,21 +137,21 @@ results:
     note:
       - '更新を 401 にするとログインし直しの知らせでログインの節へ戻り、点(赤 0 画素)と選択が閉じる。'
       - '一覧に inst が残り、ログインを始められる。'
-    evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-16.json; temp/site-vantage-st-shots/ST-16/'
+    evidence: 'packages/app/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-16.json; temp/site-vantage-st-shots/ST-16/'
   ST-17:
     status: pass
     date: '2026-11-03'
     note:
       - '切断・503 のどちらもログインの節へ戻らず、サイトの節に知らせと再試行。一覧・S-A の選択・点が残る。'
       - '再試行で知らせが消え、寄った範囲の読み込みが続く(_cdn 48 件・310 件、読めていない 0)。'
-    evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-17.json; temp/site-vantage-st-shots/ST-17/'
+    evidence: 'packages/app/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-17.json; temp/site-vantage-st-shots/ST-17/'
   ST-18:
     status: pass
     date: '2026-11-03'
     note:
       - 'NO_ENCRYPTION で未ログインの節に起動のたびにログインが要る旨。ログインの後、置いたダミーの tokens.json が無く、全ファイルに目印 0 件。'
       - '起こし直すと未ログインでログインの操作が出る。'
-    evidence: 'site-vantage/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-18.json; temp/site-vantage-st-shots/ST-18/'
+    evidence: 'packages/app/e2e/system/st-instance.spec.ts; temp/site-vantage-st-results/ST-18.json; temp/site-vantage-st-shots/ST-18/'
   ST-19: {status: untested}
   ST-P1:
     status: blocked
@@ -169,7 +169,7 @@ results:
     note:
       - '環境 W(GPU・kke)が要る → common_causes[0]。AC-31 の「読み込み中も操作が止まらない」は未判定。'
       - '参考に F(SwiftShader・偽 IVION の S-A)で操作の反映を測った値を measured に残す(§2.8 によりソフトウェア描画の値は判定に使わない)。'
-    evidence: 'site-vantage/e2e/system/st-perf.spec.ts; temp/site-vantage-st-results/ST-P3.json'
+    evidence: 'packages/app/e2e/system/st-perf.spec.ts; temp/site-vantage-st-results/ST-P3.json'
     measured:
       reference_only: "環境 F・SwiftShader・偽 IVION S-A・上限 1,600 万点。判定に使わない"
       op_reflect_ms_dataset: [865, 193, 1491, 1563, 1328]
@@ -182,7 +182,7 @@ results:
     note:
       - 'S-L・上限 1 億点で 30 分(Shift+W の前進と見回しを繰り返す)動かしたが retainedBytes の最大 0.113 GiB で 3.5 GiB に届かず、evictedNodes 0 のため target の定めで blocked。'
       - '完了の要求は約 5,000 件で頭打ち(視点がデータの外へ出たとみられる)。届かせるには箱の中に留まって未読の範囲を辿る移動の手順が要る。AC-32 の保持 4 GiB と解放は未判定。'
-    evidence: 'site-vantage/e2e/system/st-perf.spec.ts; temp/site-vantage-st-results/ST-P4.json'
+    evidence: 'packages/app/e2e/system/st-perf.spec.ts; temp/site-vantage-st-results/ST-P4.json'
     measured:
       environment: "F(SwiftShader)"
       duration_min: 30.3
@@ -200,7 +200,7 @@ results:
     note:
       - 'ログイン→一覧→S-A→点→更新 3 回→署名付き URL の発行 10 回→ログアウト。ipcLog に §1.3 の全チャネル、[secret: の印 0 件。'
       - '2 回のヒープ・DOM・ストレージ・CDP の通信の記録で照合の値(20 件)と目印の一致 0 件。レンダラの通信は app:// だけ、ipcLog の URL は入力したインスタンスの URL だけ。'
-    evidence: 'site-vantage/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S1.json; temp/site-vantage-st-shots/ST-S1/'
+    evidence: 'packages/app/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S1.json; temp/site-vantage-st-shots/ST-S1/'
   ST-S2: {status: untested}
   ST-S3: {status: untested}
   ST-S4:
@@ -209,21 +209,21 @@ results:
     note:
       - 'ノード 503・切断・Range 無視の 200、一覧 403・500・壊れた JSON、更新 401 を起こし、標準出力・コンソール・userData の全 48 ファイルで目印・X-Authorization・Bearer 0 件。'
       - 'ログに URL の形 0 件(Playwright が付ける --inspect の案内 2 行は試験の道具の出力として除いた)。'
-    evidence: 'site-vantage/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S4.json; temp/site-vantage-st-shots/ST-S4/'
+    evidence: 'packages/app/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S4.json; temp/site-vantage-st-shots/ST-S4/'
   ST-S5:
     status: pass
     date: '2026-11-03'
     note:
       - '6 つの状態で password の入力欄・属性・ラベル 0 件、window.siteVantage にパスワードを取る関数なし。'
       - '転送の口で控えた受信本文 12 件、ipcLog、userData に password/passwd/pwd/STPASSWORD 0 件。パスワードのログインの口への要求 0 件。'
-    evidence: 'site-vantage/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S5.json; temp/site-vantage-st-shots/ST-S5/'
+    evidence: 'packages/app/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S5.json; temp/site-vantage-st-shots/ST-S5/'
   ST-S6:
     status: pass
     date: '2026-11-03'
     note:
       - 'require・process・module・__xss が undefined、sandbox・contextIsolation 真、nodeIntegration・webviewTag 偽。サイト名の img は文字として出る。'
       - 'Z への移動・_blank・window.open で URL・窓の数が変わらず Z の記録 0。外部の script・インライン・文字列の eval が CSP で拒まれ、CSP に script-src ''self''。'
-    evidence: 'site-vantage/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S6.json; temp/site-vantage-st-shots/ST-S6/'
+    evidence: 'packages/app/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S6.json; temp/site-vantage-st-shots/ST-S6/'
   ST-S7: {status: untested}
   ST-S8:
     status: pass
@@ -231,124 +231,124 @@ results:
     note:
       - 'ALLOW_LOOPBACK_HTTP なしで自己署名の https の偽 IVION。ログインの開始と一覧の読み込みがどちらも「接続先の証明書を確認できません。」で知らされる。'
       - '偽 IVION の記録に HTTP の要求 0 件。'
-    evidence: 'site-vantage/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S8.json; temp/site-vantage-st-shots/ST-S8/'
+    evidence: 'packages/app/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S8.json; temp/site-vantage-st-shots/ST-S8/'
   ST-S9:
     status: pass
     date: '2026-11-03'
     note:
       - '公開された関数が §1.3 の 18 操作と onAuthChanged だけ。別窓(同じ preload)は拒否、iframe には siteVantage なし。'
       - '§2.9 の表を展開した 40 の試行がすべて期待どおり(型違い・範囲外・上限超は invalidArgument、古い番号は aborted、ファイル外は invalid/response)。拒んだ行は設定・一覧不変・要求 0、アプリは生存。'
-    evidence: 'site-vantage/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S9.json; temp/site-vantage-st-shots/ST-S9/'
+    evidence: 'packages/app/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S9.json; temp/site-vantage-st-shots/ST-S9/'
   ST-S10:
     status: pass
     date: '2026-11-03'
     note:
       - '控えた URL は 3 件で順に A・A・B の承認画面の形。説明の https://evil.example.invalid/ の押下も window.open も控えに無い。'
       - 'window.siteVantage に開く先の URL を渡す関数が無い。'
-    evidence: 'site-vantage/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S10.json; temp/site-vantage-st-shots/ST-S10/'
+    evidence: 'packages/app/e2e/system/st-security.spec.ts; temp/site-vantage-st-results/ST-S10.json; temp/site-vantage-st-shots/ST-S10/'
   ST-S11: {status: untested}
   ST-20:
     status: pass
     date: '2026-11-03'
     note:
       - '読み込み中・絞り込みで 0 件・0 件の 3 つの文言が出て互いに異なる。ALPHA で Alpha 棟・alpha 別館だけが残り、空にすると 3 件。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-20.json; temp/site-vantage-st-shots/ST-20/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-20.json; temp/site-vantage-st-shots/ST-20/'
   ST-21:
     status: pass
     date: '2026-11-03'
     note:
       - 'S-A の最初の点の後に S-B を選び 10 秒後: 赤・緑・青 0 画素、黄 114,778 画素。切替の後に S-A への新しい要求 0 件。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-21.json; temp/site-vantage-st-shots/ST-21/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-21.json; temp/site-vantage-st-shots/ST-21/'
   ST-22:
     status: pass
     date: '2026-11-03'
     note:
       - '選んだ直後 3 つとも表示で見出し 3 / 3。D1 を消すと赤 0 画素・2 / 3、消している間に視点を動かしても D1 の要求 0 件。出し直すと赤が戻る。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-22.json; temp/site-vantage-st-shots/ST-22/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-22.json; temp/site-vantage-st-shots/ST-22/'
   ST-23:
     status: pass
     date: '2026-11-03'
     note:
       - '11.9.5 で X1〜X5 が無効の行(非ストリーミング・変換なし・形式対応外・色なし・位置なし の各理由)、押しても切り替わらず再試行なし、描画は X6 の 9,000 点。'
       - '11.9.4 では 6 行とも「版が古い形式」で点 0。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-23.json; temp/site-vantage-st-shots/ST-23/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-23.json; temp/site-vantage-st-shots/ST-23/'
   ST-24:
     status: pass
     date: '2026-11-03'
     note:
       - 'ノード 1 秒遅延で読み込み中の項の間に点が描かれ、表示点数が 1,282→15,384 と増える。全部読むと読み込み中の項が消える。'
       - '赤・緑・青の画素は ±2 で一致するものが ±16 の件数と同数(色が元のまま)。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-24.json; temp/site-vantage-st-shots/ST-24/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-24.json; temp/site-vantage-st-shots/ST-24/'
   ST-25:
     status: pass
     date: '2026-11-03'
     note:
       - 'データの無い方を向いた間の差分の octree 要求 0 件(画素も 0)。D1 へ寄ると D1 の段が 1→2 に深まり赤の画素 9,576→67,165。'
       - '同じ画面で遠い D3 は段 1 のまま(近く細かく遠く粗い)。画面の面積あたりの点数の比較は段の深さで代えた。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-25.json; temp/site-vantage-st-shots/ST-25/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-25.json; temp/site-vantage-st-shots/ST-25/'
   ST-26:
     status: pass
     date: '2026-11-03'
     note:
       - '1 分動かした octree の要求 27 件がすべて Range 付き 206、受信は各 138,492 B(ファイル 1,181,119,282 B)。'
       - 'D1 の根に Range 無視の 200 を流すと 327,680 B(1/10 未満)で切断、読めていない 1 ノード、同じノードの再要求なし、緑・青は描かれ続ける。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-26.json; temp/site-vantage-st-shots/ST-26/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-26.json; temp/site-vantage-st-shots/ST-26/'
   ST-27:
     status: pass
     date: '2026-11-03'
     note:
       - 'D2 準備 20 秒・D3 署名 500。最初の点は 2.1 秒で D1 が画面内、D2 が加わると D1・D2 が収まる視点へ広がる。'
       - '動かした後は D2 が加わる前後で赤の外接が同じ。D3 の行に失敗の印と再試行。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-27.json; temp/site-vantage-st-shots/ST-27/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-27.json; temp/site-vantage-st-shots/ST-27/'
   ST-28: {status: untested}
   ST-29:
     status: pass
     date: '2026-11-03'
     note:
       - '既定 2 px。1〜5 に変えると孤立した点の幅(被覆半分以上の塊の最頻)が 1〜5 px で一致(dpr 1)。変えても新しい要求 0 件。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-29.json; temp/site-vantage-st-shots/ST-29/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-29.json; temp/site-vantage-st-shots/ST-29/'
   ST-30:
     status: pass
     date: '2026-11-03'
     note:
       - 'V1・V2 だけで 9,000 点(データの点数)、V3 だけで 2,500 点(隠す点を除いた数)で赤紫 0 画素。'
       - '全不可視の r1 の octree 要求 0 件、その子 r10 は読まれて描かれる。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-30.json; temp/site-vantage-st-shots/ST-30/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-30.json; temp/site-vantage-st-shots/ST-30/'
   ST-31:
     status: pass
     date: '2026-11-03'
     note:
       - 'r0 のマスクを 500 にすると 2,000 点(r0 の点なし・赤紫 0)で読めていない 1 ノード。再試行で 0 になり 2,500 点。'
       - '可視性の metadata.json を 500 にすると V3 の行に失敗の印、V3 の点 0 画素。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-31.json; temp/site-vantage-st-shots/ST-31/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-31.json; temp/site-vantage-st-shots/ST-31/'
   ST-32:
     status: pass
     date: '2026-11-03'
     note:
       - '原点から 1,000 km の格子を寄って D5 だけ・D6 だけで撮ると、橙と水色の画素が互いに 2 画素以内で 100% 重なる。同じ視点の 2 回の撮影の差 0。'
       - '「交点から 2 m」はホイール 10 目盛りで寄った位置で代えた(距離は測っていない)。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-32.json; temp/site-vantage-st-shots/ST-32/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-32.json; temp/site-vantage-st-shots/ST-32/'
   ST-33:
     status: pass
     date: '2026-11-03'
     note:
       - '左ドラッグ右で画が右へ、Shift+左・右ドラッグで右へ平行(同じ向き)、ホイール前で拡大・後で縮小、W 拡大・S 縮小、A 右・D 左、Q 上・E 下へ画が動く。'
       - 'Shift+D は D の 4 倍動く。真上を越えるドラッグで画が変わらない(差 0)。入力欄とダイアログでは W で差 0。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-33.json; temp/site-vantage-st-shots/ST-33/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-33.json; temp/site-vantage-st-shots/ST-33/'
   ST-34:
     status: pass
     date: '2026-11-03'
     note:
       - '最初の点で D1 が画面内、D2 が加わる直前まで視点不変、D2・D3 が加わるたびに広がりすべて画面内。全体を表示・D1 を消した後の全体を表示でも収まる。'
       - 'D3 の遅延は仕様の 30 秒でなく 28 秒(アプリの API の時間切れが 30 秒で、30 秒の 1 要求の遅延では D3 が失敗する)。'
-    evidence: 'site-vantage/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-34.json; temp/site-vantage-st-shots/ST-34/'
+    evidence: 'packages/app/e2e/system/st-site.spec.ts; temp/site-vantage-st-results/ST-34.json; temp/site-vantage-st-shots/ST-34/'
   ST-35:
     status: pass
     date: '2026-11-03'
     note:
       - '帯 26px、タイトルに SiteVantage — inst / S-A、言語・テーマ・ユーザー名のメニューの中にログアウト。左にインスタンス・サイト・データセット、右に表示の設定・サイトの情報。'
       - '背景・文字の色が両テーマで _tokens.scss の --surface・--app-fg・--panel-bg・--app-bg と一致。アイコンボタンは全てラベル付き。'
-    evidence: 'site-vantage/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-35.json; temp/site-vantage-st-shots/ST-35/'
+    evidence: 'packages/app/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-35.json; temp/site-vantage-st-shots/ST-35/'
   ST-36: {status: untested}
   ST-37:
     status: pass
@@ -356,50 +356,50 @@ results:
     note:
       - '左 220〜480・右 280〜560 px で止まり、開閉で前の幅(380・560)に戻る。各操作の後の格子の外接の縦横比は基準の ±0.2% 以内。'
       - 'ウィンドウは 960×640 より小さくならず中央は 320 px。比は当て直さずに比べた(全体を表示で当て直すと透視が変わるため)。'
-    evidence: 'site-vantage/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-37.json; temp/site-vantage-st-shots/ST-37/'
+    evidence: 'packages/app/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-37.json; temp/site-vantage-st-shots/ST-37/'
   ST-38: {status: untested}
   ST-39:
     status: pass
     date: '2026-11-03'
     note:
       - 'LANGUAGE・LANG・--lang を ja / en / de にして空の userData で起こすと、順に 日本語・English・English。'
-    evidence: 'site-vantage/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-39.json; temp/site-vantage-st-shots/ST-39/'
+    evidence: 'packages/app/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-39.json; temp/site-vantage-st-shots/ST-39/'
   ST-40:
     status: pass
     date: '2026-11-03'
     note:
       - 'GTK_THEME=Adwaita:dark で起こすと窓の地 #0D1117・画面ダーク、OS をライトへ変えると追従。ボタンで切替でき 3D とパネルの地が --app-bg・--panel-bg の値。'
       - 'ボタンの後は OS をダークにしても変わらない。Playwright の配色の模擬を外して(emulateMedia null)OS の値を通した。'
-    evidence: 'site-vantage/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-40.json; temp/site-vantage-st-shots/ST-40/'
+    evidence: 'packages/app/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-40.json; temp/site-vantage-st-shots/ST-40/'
   ST-41:
     status: pass
     date: '2026-11-03'
     note:
       - '起こし直し後、インスタンス・English・ダーク・左 300 px・右パネル閉・400 万点・4 px が残り、インスタンス・サイトは未選択。'
       - 'トークンを入れ直して S-A を開くと D1 を含む全データセットが表示。'
-    evidence: 'site-vantage/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-41.json; temp/site-vantage-st-shots/ST-41/'
+    evidence: 'packages/app/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-41.json; temp/site-vantage-st-shots/ST-41/'
   ST-42:
     status: pass
     date: '2026-11-03'
     note:
       - '壊れた settings.json で起動し、上端の帯に読めなかった旨(モーダルなし・閉じられる)、800 万点・2 px・280/360 px・接続先なし。'
       - '閉じてテーマを変え起こし直すとテーマが残り、知らせは出ない。'
-    evidence: 'site-vantage/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-42.json; temp/site-vantage-st-shots/ST-42/'
+    evidence: 'packages/app/e2e/system/st-ui.spec.ts; temp/site-vantage-st-results/ST-42.json; temp/site-vantage-st-shots/ST-42/'
   ST-43:
     status: pass
     date: '2026-11-03'
     note:
       - '環境 F。unshare -rn(ループバックだけ)の中で同じ userData で起動し pre が一覧に残る。言語・テーマ・上限・大きさ・幅の変更と追加・削除が効く。'
       - 'ログインの開始は「通信できません」の知らせで未ログインへ戻り、操作を続けられる。'
-    evidence: 'site-vantage/e2e/system/st-offline.spec.ts; temp/site-vantage-st-results/ST-43.json; temp/site-vantage-st-shots/ST-43/'
+    evidence: 'packages/app/e2e/system/st-offline.spec.ts; temp/site-vantage-st-results/ST-43.json; temp/site-vantage-st-shots/ST-43/'
   ST-417:
     status: blocked
     date: '2026-11-07'
     note:
-      - 'F-0〜F-4 blocked: A0・A1(AppImage)を作らない指示(package:linux は site-vantage/dist を作り直す)と、アプリの中の推論の部品の導入が Windows 専用(点検の OS が win32 だけ・展開が tar.exe)→ common_causes[2]・[3]。F-5 blocked: Z1(CPU のみの形)の install.sh は「CPU のみの形の配布物です。アプリの設定から導入してください」で止まり H3 に何も書かない(仕様の手順と実装の食い違い)→ common_causes[4]。W-1〜W-4 blocked → common_causes[0]。'
+      - 'F-0〜F-4 blocked: A0・A1(AppImage)を作らない指示(package:linux は packages/app/dist を作り直す)と、アプリの中の推論の部品の導入が Windows 専用(点検の OS が win32 だけ・展開が tar.exe)→ common_causes[2]・[3]。F-5 blocked: Z1(CPU のみの形)の install.sh は「CPU のみの形の配布物です。アプリの設定から導入してください」で止まり H3 に何も書かない(仕様の手順と実装の食い違い)→ common_causes[4]。W-1〜W-4 blocked → common_causes[0]。'
       - '§66 の仕組みは ST-418 の CAD 変換の部品の導入(同じ pyenv-builder)で確かめた: 同梱の uv(PATH に uv 無し)で導入でき、C/python に cpython-3.12、C/uv-cache 376 MB、pyvenv.cfg の home が C/python の下、P・Q は空のまま、取り除くと C ごと消えて P・Q も空。'
       - '未確認: REQ-1034・AC-1461・AC-1462 の推論の部品の側(import sv_inference・旧形からの更新・install.sh の既定の置き場・Windows の %APPDATA%\uv の不変・推論の実行)。'
-    evidence: 'site-vantage/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-418.json; temp/site-vantage-st-results/ST-417-install-sh.txt'
+    evidence: 'packages/app/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-418.json; temp/site-vantage-st-results/ST-417-install-sh.txt'
   ST-418:
     status: blocked
     date: '2026-11-07'
@@ -407,7 +407,7 @@ results:
       - '再実施(タスク 20261107-site-vantage-cad-convert-followups、dist は 18:53 のビルド)。1〜8 と 9 の CAD 側は pass、未判定は 4・9 の推論の部品の側と 5 の「動かして保存」(矢印キーで位置が変わらず、開き直しの位置一致は未移動のまま)なので blocked → common_causes[3]。1: C 無し・未導入・en/ダーク追従、s1 wasm 2.9 秒。2: uv だけ ✗・versions 無し。3: 中止で未導入・版のフォルダ無し。4: 導入 31 秒・847 MB・選ぶ欄 0・CONNECT は pypi.org・files.pythonhosted.org・releases.astral.sh(受信 102 MB)・home は C/python・視点は回り続けた(10.9 fps・最大 400 ms、SwiftShader・loadavg 22)。'
       - '今回の変更点: cad:convert は s5 で 1 回(前回 2)・s6 で 4 回(前回 8)、cadConvert().count は 1 配置 1 回(s8 の時点で起動後 7 回 = 置いた 7 つ)。札の記録は running 0〜n 秒 → done で終わり、最後の「running 0 秒」が無い(s1・s2・s8・s9)。部品の木の節名はネイティブの s2 も wasm の s1 と同じ ["", SV_ASSY, BOX_RED, CYL_GREEN, SPH_BLUE](根は空・=>[…] 無し)。7: 配置ダイアログが開いたまま札の「中止」を押せ、行・m7 の json・work 無し・子が残らない。8: python 削除で wasm(ネイティブの変換に失敗)・「壊れている」、版 0.0.1 で更新の勧め、更新中の強制終了の後は 0.1.0 の途中と job.json が片付き前の状態・sv_cad の子は残らない(前回は verify が残った)、更新後ネイティブ 6.3 秒。'
       - '9(推論の部分を除く): 取り除きの前に確かめ・未導入・C 無し・P/Q 空、開き直した s2 は「変換結果」で cad:convert 0・節名が手順 5 と同じ、新しい M-S は wasm。補足: 部品の色の画素は数画素で、比較は変換結果の meshes(名前・色)で行った。7 の「変換中」の子の読み(中止の 2 秒前)は 0 だったが、m7 の convert の子は控えに在り中止後に残っていない。子の控えは別セッションの FT-4712 の sv_cad と ps/grep のシェルも拾った(判定は <C> の下の子だけで行った)。'
-    evidence: 'site-vantage/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-418.json; temp/site-vantage-st-results/ST-418.log; temp/site-vantage-st-shots/ST-418/'
+    evidence: 'packages/app/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-418.json; temp/site-vantage-st-results/ST-418.log; temp/site-vantage-st-shots/ST-418/'
   ST-419:
     status: blocked
     date: '2026-11-07'
@@ -429,7 +429,7 @@ results:
       fps_wasm_mm: {mean: 8.6, max_gap_ms: 383}
       fps_native_mm: {mean: 9.8, max_gap_ms: 300}
       ml: '未計測(M-L 無し)'
-    evidence: 'site-vantage/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-419.json'
+    evidence: 'packages/app/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-419.json'
   ST-420:
     status: pass
     date: '2026-11-07'
@@ -437,4 +437,4 @@ results:
       - '1 pass: TMPDIR=T・SV_ST_MARK・PYTHONPATH=evil で導入・M-S ネイティブ・M-M 中止・python を消して wasm・入れ直し・M-S ネイティブ。V と T に増えたのは C の親の .local/share・.local/share/SiteVantage だけ、各回の後 C/work は空、evil の sitecustomize は走らず。子 7 本のコマンド行は C/work の下、環境は PATH・PYTHON*(PYTHONPATH=C/versions/0.1.0/app)・導入の子だけ UV_*(目印・偽 IVION の URL・SITE_VANTAGE_TEST なし)。'
       - '2 pass: 導入の前後とも sandbox・contextIsolation が真、nodeIntegration 偽。CSP は app-protocol.ts のまま(unsafe-eval 無し。wasm-unsafe-eval・connect-src blob: は 11-03 の 3D モデルのコミットから在り、今回の差分で変わらない)。CAD の関数は cadStatus()・cadInstall(op)・cadInstallCancel()・cadConvert(要求 ID, 形式, バイト列)・cadConvertCancel(要求 ID) でパス・命令・版・URL を取らない。'
       - '3・4 pass: 形式・要求 ID(../../x.step・絶対パス・空)・本文・項目付きの値 16 通りは invalidArgument で子が起きず C/work・C の外も増えない。導入の口の項目付き・型違いは invalidArgument、版・取得先は変わらない。別窓は「信頼できない送り手」で拒否、iframe には siteVantage が無い。補足: 余分な位置の引数は preload が捨てて main に届かず、ふつうの頼みとして処理される(版 0.1.0 のまま・取得なし)。'
-    evidence: 'site-vantage/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-420.json; temp/site-vantage-st-results/ST-420.log'
+    evidence: 'packages/app/e2e/system/st-cad.spec.ts; temp/site-vantage-st-results/ST-420.json; temp/site-vantage-st-results/ST-420.log'

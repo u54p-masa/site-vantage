@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/renderer/view/map-measure-edit.ts の mapMeasureGizmoSpec"
     design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.3"
-    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    spec_file: packages/app/test/renderer/view/map-measure-edit.test.ts
     implemented: true
     input: "多角形(横)(0, 0, 1)・(4, 0, 1)・(2, 3, 1)"
     expected: "原点 (2, 1)、軸は x (1, 0)・y (0, 1)、translate・rotate とも真"
@@ -22,7 +22,7 @@ cases:
     priority: high
     target: "src/renderer/view/map-measure-edit.ts の mapMeasureGizmoMoved(矢印)"
     design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.3"
-    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    spec_file: packages/app/test/renderer/view/map-measure-edit.test.ts
     implemented: true
     input: "距離(横)(0, 0, 2)・(2, 0, 2) で、x を (1, 0) から (2.5, 0.5) へ、y を (1, 0) から (3, 1.5) へ"
     expected: "x は (1.5, 0, 2)・(3.5, 0, 2)、y は (0, 1.5, 2)・(2, 1.5, 2)"
@@ -34,7 +34,7 @@ cases:
     priority: high
     target: "src/renderer/view/map-measure-edit.ts の mapMeasureGizmoMoved(円弧)"
     design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.3"
-    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    spec_file: packages/app/test/renderer/view/map-measure-edit.test.ts
     implemented: true
     input: "距離(横)(0, 0, 2)・(2, 0, 2)(重心 (1, 0))で、rz を (2, 0) から (1, 1) へ(+90°)"
     expected: "(1, −1, 2)・(1, 1, 2)"
@@ -46,7 +46,7 @@ cases:
     priority: medium
     target: "src/renderer/view/map-measure-edit.ts の mapMeasureGizmoMoved"
     design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.3"
-    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    spec_file: packages/app/test/renderer/view/map-measure-edit.test.ts
     implemented: true
     input: "距離(横)(0, 0, 2)・(2, 0, 2) で、rz を重心 (1, 0) から (2, 1) へ、x を (1, 0) から (1e9, 0) へ"
     expected: "どちらも null"
@@ -58,7 +58,7 @@ cases:
     priority: high
     target: "src/renderer/view/map-measure-edit.ts の mapHandleTargets・mapHandleAt"
     design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.2"
-    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    spec_file: packages/app/test/renderer/view/map-measure-edit.test.ts
     implemented: true
     input: "a. 描く計測 a・b、置いている途中 p で、選択 b・選択 x と p・選択 a と p・描く列に無い a の選択・選択も置いている途中も無し b. a((0, 0)・(1, 0))と p((0.1, 0))を回転 0 で、(100, 100)・(104.5, 100)・(148, 100)・(100, 108.01) と、対象が空"
     expected: "a. [b]・[p]・[a, p]・[]・[] b. a の 0 番、p の 0 番(近い方)、a の 1 番(8 px ちょうど)、null、null"
@@ -71,7 +71,7 @@ cases:
     priority: high
     target: "src/renderer/view/map-measure-edit.ts の mapDragPoint・mapGizmoTarget"
     design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.2、functional-design.md §12.21.3"
-    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    spec_file: packages/app/test/renderer/view/map-measure-edit.test.ts
     implemented: true
     input: "a. 押した時の点 (1, 2, 3.5) とサイト座標 (7, 8) b. 描く列 [a] で、選択 a・道具あり・動かし中・選択 b・選択無し"
     expected: "a. (7, 8, 3.5) b. a の時だけ a、他は null"
@@ -84,7 +84,7 @@ cases:
     priority: high
     target: "src/renderer/view/map-measure-edit.ts の mapMeasureGizmoSpec と src/renderer/view/map-gizmo.ts の layoutMapGizmo・pickMapGizmo の組み合わせ"
     design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.3"
-    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    spec_file: packages/app/test/renderer/view/map-measure-edit.test.ts
     implemented: true
     input: "距離(横)(0, 0, 0)・(2, 0, 0) の置き方を a. 回転 0 の affine で置き、円弧の真ん中と原点の右 50 px を当てる b. 90° 回した affine で置く"
     expected: "a. 原点 (140, 100)、X の先は右・Y の先は上、円弧の真ん中は右上で rz、右 50 px は x b. X の先は上・Y の先は左(10 px を超えて)、円弧の真ん中は左上"
@@ -96,7 +96,7 @@ cases:
     priority: medium
     target: "src/renderer/view/map-measure-edit.ts の mapToolsAnchor・withPreview"
     design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.4"
-    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    spec_file: packages/app/test/renderer/view/map-measure-edit.test.ts
     implemented: true
     input: "a. a の矩形 2 つ(区間 (0, 0)〜(20, 10)、主な値 (30, 40)〜(70, 62))で a、主な値の無い列で a、b b. 列 [a, b] に写し無し、b の写し b2"
     expected: "a. (68, 51)、null、null b. 写し無しは同じ列、b2 では [a, b2]"
@@ -109,7 +109,7 @@ cases:
     priority: medium
     target: "src/renderer/view/map-measure.ts の drawMapMeasure"
     design_ref: "detailed-design.md §13.21.1、functional-design.md §12.21.1"
-    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    spec_file: packages/app/test/renderer/view/map-measure-edit.test.ts
     implemented: true
     input: "tint #43a047 の normal の塗り・線・印と、selected の線、main のラベルと main でないラベルを偽の 2D の口に描く"
     expected: "塗りは rgba(67, 160, 71, 0.15)、normal の線と印の塗りは #43a047、selected の線は #1a73e8。矩形の main は [真, 偽]"
@@ -122,7 +122,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-controller.ts の mapDown・mapMove・mapUp・dragging・知らせ preview"
     design_ref: "detailed-design.md §13.21.2、functional-design.md §12.21.2"
-    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    spec_file: packages/app/test/renderer/view/map-measure-edit.test.ts
     implemented: true
     input: "保存済みの距離(横)s(0, 0, 2)・(3, 0, 2)を選んで、a. 1 番を押し、1 px 動かして (9, 9, 7)、20 px 動かして (4, 1, 7) を渡して離す b. 0 番を押し、もう一度押す・点の無い計測を押す、動かして cancel c. ポリラインの 1 点目を置いて、その点を押して動かさずに (5, 5, 0) の click で離し、2 点目を押して (6, 5, 0) へ動かして離す d. ドラッグでない間の mapMove・mapUp、0 番を押して動かさずに click 付きで離す"
     expected: "a. 押下は真で dragging。preview は押した時に s、1 px では増えず、20 px で (0, 0, 2)・(4, 1, 2)(1 点目の高さへ寄せる)。離すと同じ点で update、preview の最後は null、placing は出ない b. 2 度目の押下と点の無い計測は偽。update は出ず、preview の最後は null で idle c. 点が (0, 0, 0)・(5, 5, 0) になり、2 点目のドラッグは placing で (6, 5, 0) を知らせ、離した後も置いている途中は (0, 0, 0)・(6, 5, 0)。preview は出ない d. 前半は何も出ない。後半は preview の s と null だけで、update も点の置きも無く idle"
@@ -135,7 +135,7 @@ cases:
     priority: medium
     target: "src/renderer/services/measure.service.ts の preview・previewChanged・siteChanged"
     design_ref: "detailed-design.md §13.21.2"
-    spec_file: site-vantage/test/renderer/view/map-measure-edit.test.ts
+    spec_file: packages/app/test/renderer/view/map-measure-edit.test.ts
     implemented: true
     input: "既定、previewChanged(m)、siteChanged(1) の後"
     expected: "null、m、null"
@@ -148,7 +148,7 @@ cases:
     priority: medium
     target: "src/renderer/app/floor-map.ts の down・#beginMeasureDrag・#gizmoSpecs・#measureGizmoTarget・#beginGizmoDrag・#moveGizmo・#endGizmoDrag・#cancelGizmoDrag・move・up・#endMeasureDrag・#onKey・cancelPointer・#cancelMeasureDrag・#drawMeasure・runTool、src/renderer/app/viewport.ts の floorHost・measure の events・#startMeasureGizmo"
     design_ref: "detailed-design.md §13.21.2、detailed-design.md §13.21.3"
-    spec_file: site-vantage/test/renderer/app/map-measure-edit-sources.test.ts
+    spec_file: packages/app/test/renderer/app/map-measure-edit-sources.test.ts
     implemented: true
     input: "原文(join(process.cwd(), …))で、down の押下の順、#gizmoSpecs の計測の置き方の位置と #measureGizmoTarget の条件、#beginGizmoDrag・#moveGizmo・#endGizmoDrag・#cancelGizmoDrag と up の計測の扱い、#beginMeasureDrag・move・#endMeasureDrag・#onKey・cancelPointer・#cancelMeasureDrag の呼び出し、#drawMeasure の写しとホバーの道具と描く effect の追う signal、runTool、viewport の地図の口・知らせ preview・3D のギズモの写しを照合する"
     expected: "押下は 回転 → スペースクリア → ギズモ → クロップ → 計測の点 → パン。計測のギズモの置き方は 3D モデルより先(最も下)に積み、条件は道具・点のドラッグ・スペースクリアのセッションを見る。ギズモは measure を控えて mapMeasureGizmoMoved の写しを measurePreview へ渡し、離すと moved で update、終えると measurePreview(null)、取り消しは保存しない。点は measureMove、置ける間は離してクリックとして measureUp。Escape と取り消しは #cancelMeasureDrag で measureCancel。effect は tool・ギズモのホバー・カーソルを追い、道具は recolor・setVisible・requestRemove。viewport は mapDown・mapMove・mapUp・cancel・setPreview と previewChanged へつなぐ"

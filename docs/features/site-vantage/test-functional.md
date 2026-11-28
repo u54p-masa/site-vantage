@@ -66,7 +66,7 @@ updated: 2026-11-15
 
 ### 2.1. 起動(手順 L)
 
-- ビルド: `site-vantage/` で `npm ci` の後、`node scripts/build.ts --production --test-hooks`(`npm run test:e2e` と同じ形)。試験の script は `site-vantage/e2e/` に置き、`@playwright/test` で書く。
+- ビルド: `packages/app/` で `npm ci` の後、`node scripts/build.ts --production --test-hooks`(`npm run test:e2e` と同じ形)。試験の script は `packages/app/e2e/` に置き、`@playwright/test` で書く。
 - 仮想ディスプレイ: `xvfb-run -a` の下で流す。
 - 起動の引数: `_electron.launch` の `args` に `site-vantage` のパスと、`--enable-unsafe-swiftshader --use-gl=angle --use-angle=swiftshader --disable-dev-shm-usage` を渡す。OS の sandbox が使えないホストでは `--no-sandbox` も渡す。アプリのコードには足さない。
 - 環境変数: `process.env` の写しから `ELECTRON_RUN_AS_NODE` を消し、`SITE_VANTAGE_TEST_HOOKS=1` と `SITE_VANTAGE_TEST_USER_DATA=<作業フォルダ>/user-data` を足す。偽 IVION のケースでは `SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP=1` も足す。`SITE_VANTAGE_DEVTOOLS` は足さない。ケースが示すときだけ `SITE_VANTAGE_TEST_NO_ENCRYPTION=1` を足す。
@@ -79,7 +79,7 @@ updated: 2026-11-15
 
 ### 2.2. 画面の読み方と共通の判定
 
-- 領域・行・ボタンは `data-testid`(`site-vantage/src/renderer/app` を参照)で引き、表示は `innerText` で読む。期待値は機能設計書から決める。
+- 領域・行・ボタンは `data-testid`(`packages/app/src/renderer/app` を参照)で引き、表示は `innerText` で読む。期待値は機能設計書から決める。
 - 手順 A(インスタンスの追加): `instance-add`、`dialog-url` に URL、`dialog-name` に表示名(ケースが示すとき)、`dialog-add`。`instance-row` が増えるまで待つ。
 - 口 H: メインの evaluate で `globalThis.__siteVantageTest` の `setTokens`・`takeOpenedUrls`・`blocked`・`secretProbe` を呼ぶ。トークンは `electronApp.evaluate` の引数で渡し、Playwright の trace を切った区間で呼ぶ。
 - 落ち着くのを待つ: `view-loading` が無く、`view-drawn` の文字が 2 秒変わらない状態まで待つ。
@@ -140,7 +140,7 @@ updated: 2026-11-15
 
 実データでの読み取りの確認に使う。接続先・サイト・アカウントは [docs/testing/test-environments.json](../../testing/test-environments.json) の環境 `dev-site-vantage`(接続先 `https://kke.navvis-enterprise.com/iv`、サイト RVCテスト２、アカウント `umeda_test`)を正とし、`test-environments.local.json` があればキー単位で上書きする。
 
-- 手順 K: `site-vantage/e2e/support/kke.ts` の `loginKke` で、承認画面を通してログインする。手順 A で kke を足して行を押し、`login-start` を押し、口 H の `takeOpenedUrls` で取った承認画面の URL を Playwright の Chromium で開いて `umeda_test` で IVION に入り、Allow を押して `site-list` が出るまで待つ。トークンは画面と口 H のどちらでも扱わない。
+- 手順 K: `packages/app/e2e/support/kke.ts` の `loginKke` で、承認画面を通してログインする。手順 A で kke を足して行を押し、`login-start` を押し、口 H の `takeOpenedUrls` で取った承認画面の URL を Playwright の Chromium で開いて `umeda_test` で IVION に入り、Allow を押して `site-list` が出るまで待つ。トークンは画面と口 H のどちらでも扱わない。
 - パスワード: 環境の `passwordEnv` が指す環境変数からだけ読み、出力・保存しない(値はコミット対象へ書かない)。環境変数が無いときは kke のケースを blocked にする。判定 X は、同じ範囲にパスワードが現れないことと、同じ範囲を口 H の `secretProbe` に渡したアクセストークン・refresh token・署名付き URL の一致が 0 件であることで見る(実 IVION の発行した値は試験側が持たないため)。
 - 読み取りのみ: サイト・データセット・POI の作成・変更・削除を行わない。後片付けはローカルだけで、kke 側には消すものが無い。
 
@@ -173,13 +173,13 @@ updated: 2026-11-15
 - キャッシュの節の読み替え(2026-11-08): キャッシュは 2026-11-07 に右パネルの区画から左ツールバーの 5 番目の節 `cache`(`left-tool-cache` → `left-section-cache`。機能設計 §23.3)へ移した。ケースの「右パネルのキャッシュの区画」は手順 LT で `cache` を開くと読み替える(`e2e/support/display.ts` の `openCache`)。左パネルは 1 つの節しか出さないので、サイトの行(`site-row`・`site-download`・`site-cache-size`)を読む手順と PIN の行(`pin-row`)を読む手順のあいだでは、手順 LT で `site` と `cache` を行き来する。
 ### 2.8. クロップの試験(FT-400〜FT-428)
 
-見本は `site-vantage/e2e/crop.spec.ts`。
+見本は `packages/app/e2e/crop.spec.ts`。
 
 - 口 C: レンダラの evaluate で `globalThis.__siteVantageTestRenderer.crop()` を読む(`--test-hooks` のビルドだけにある)。値は `{box, handles}` で、`box` は `{center, size, yaw}`(サイト座標の m とラジアン。詳細設計 §10.2.1)か null、`handles` は画面に写った取っ手の `{kind, id, x, y, onScreen}`(`x`・`y` は掴む位置で、`view-canvas` の左上からの px。`onScreen` は掴む位置が描く面の中(0 ≤ x ≤ 幅、0 ≤ y ≤ 高さ)にあれば真。近平面より奥にあっても画面の外に写る取っ手は偽で、掴めない)。`id` は `corner:+-+`(x・y・z の符号)・`face:x+`・`arc`・`axis:z` の形。3D 表示ができる前は値の全体が null。 2026-11-06 から `edit`(箱の編集が入っているか。機能設計 §9.12)も返し、切っている間の `handles` は空(FT-427)。face・axis・arc の取っ手は設定 `cropGizmo` が真の間だけ出る(2026-11-07。既定は偽で、手順 CB で真にする)。
-- 手順 C(クロップを入れる): サイトを開いて落ち着くのを待ち、3D 表示の帯のクロップの主ボタン `view-crop` を押して入れ(`aria-pressed` が真になる)、`view-cropping` が出るまで待つ。続けて手順 CB でサイトの箱(とギズモ)を置いて開き直し、同じサイトを開いて落ち着くのを待つ(2026-11-06 から入れたときの箱は今の位置を中心にした 10 × 10 × 3 m で、2026-11-07 に箱をサイトの箱にする矩形の「リセット」を除いたので、サイトの箱を前提に書いたケースのためにそろえる。入れたときの箱そのものは FT-424)。口 C の box を B0 と控える。見本は `site-vantage/e2e/ft-crop.spec.ts` の `stepC`。
-- 手順 CB(箱を置く): ログイン済みのアプリを閉じ、`user-data` の settings.json の `crops` に F1・対象サイトの行を置き(同じサイトの行は置き換える)、面の丸・軸の線・回転の円弧を使うケースは設定 `cropGizmo` を真にして、手順 L をやり直してインスタンスを選び直し、同じサイトを開く。開くと保存した箱でクロップが入っている。箱はサイトの箱 BS で、Alpha 現場は中心 (28, 8, 8)・辺 (56, 16, 16)・yaw 0、地図棟(とドールハウス棟)は中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0。実装は `site-vantage/e2e/support/crop.ts` の `placeSiteCrop`。
+- 手順 C(クロップを入れる): サイトを開いて落ち着くのを待ち、3D 表示の帯のクロップの主ボタン `view-crop` を押して入れ(`aria-pressed` が真になる)、`view-cropping` が出るまで待つ。続けて手順 CB でサイトの箱(とギズモ)を置いて開き直し、同じサイトを開いて落ち着くのを待つ(2026-11-06 から入れたときの箱は今の位置を中心にした 10 × 10 × 3 m で、2026-11-07 に箱をサイトの箱にする矩形の「リセット」を除いたので、サイトの箱を前提に書いたケースのためにそろえる。入れたときの箱そのものは FT-424)。口 C の box を B0 と控える。見本は `packages/app/e2e/ft-crop.spec.ts` の `stepC`。
+- 手順 CB(箱を置く): ログイン済みのアプリを閉じ、`user-data` の settings.json の `crops` に F1・対象サイトの行を置き(同じサイトの行は置き換える)、面の丸・軸の線・回転の円弧を使うケースは設定 `cropGizmo` を真にして、手順 L をやり直してインスタンスを選び直し、同じサイトを開く。開くと保存した箱でクロップが入っている。箱はサイトの箱 BS で、Alpha 現場は中心 (28, 8, 8)・辺 (56, 16, 16)・yaw 0、地図棟(とドールハウス棟)は中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0。実装は `packages/app/e2e/support/crop.ts` の `placeSiteCrop`。
 - 設定の操作: クロップの設定は、主ボタンが入っている間だけ押せる ▾ `view-crop-settings` で開くポップオーバー `crop-popover` にある。モードのタイルは矩形 `crop-mode-box`・フロア `crop-mode-floor`・奥行き `crop-mode-depth`、矩形なら「クロップ領域表示」`crop-edit`(2026-11-07 までの「箱の編集」)と「座標軸の編集ギズモ表示」`crop-gizmo-toggle`(設定 `cropGizmo`。既定は切)、フロアなら階の選択 `crop-floor`(床の高い順)・高さのスライダー `crop-floor-height`・数値 `crop-floor-height-value`。副ペインは同じ名前に接頭辞 `pane-<位置>-` が付く。パノラマの表示へ入るとクロップは切れる(2026-11-07)。
-- 口 M(2D フロアマップの箱。FT-425・FT-426): 口 F(§2.12)の `drawn.crop`。クロップしていなければ null、クロップ中は `{corners, handles, hover}` で、`corners` は地図の箱の 4 隅の px(局所の (−,−)・(+,−)・(+,+)・(−,+) の順)、`handles` は `{id, x, y}`(`id` は `corner:+-`・`edge:x+`・`rotate` の形。`floor-map-canvas` の左上からの CSS px。詳細設計 §10.12.5)。見本は `site-vantage/e2e/map-crop.spec.ts`。 箱の編集を切っている間は `handles` が空で `corners` は残る(FT-428)。
+- 口 M(2D フロアマップの箱。FT-425・FT-426): 口 F(§2.12)の `drawn.crop`。クロップしていなければ null、クロップ中は `{corners, handles, hover}` で、`corners` は地図の箱の 4 隅の px(局所の (−,−)・(+,−)・(+,+)・(−,+) の順)、`handles` は `{id, x, y}`(`id` は `corner:+-`・`edge:x+`・`rotate` の形。`floor-map-canvas` の左上からの CSS px。詳細設計 §10.12.5)。見本は `packages/app/e2e/map-crop.spec.ts`。 箱の編集を切っている間は `handles` が空で `corners` は残る(FT-428)。
 - D(ドラッグ): 「h を … 先へ D」は、h の位置で左ボタンを押し、先まで 10 回に分けて動かして離す。h の `onScreen` が偽の取っ手は掴めないので、手順で「全体を表示」(`view-fit`。サイトの箱へ視点を当て、クロップの箱は変えない。機能設計 §9.6)を押して落ち着くのを待ってから読み直す(FT-408 など、前の操作で視点が動くケースは手順に書く)。「face:x+ を n 割の所まで D」は、画面で face:x- から face:x+ への線の face:x- から n 割の点を先とする(z などの軸も同じ)。
 - 箱の比較: 中心と辺は ±0.01 m、yaw は ±0.001 rad で「同じ」とする。yaw が 0 の箱の上端・下端は中心 ± 辺 ÷ 2。
 - crops: `user-data` の settings.json の `crops`(行 `{instanceId, siteId, box}`。詳細設計 §10.2.2)。「F1 の行」は `instanceId` が settings.json の `instances` の F1 の ID の行。
@@ -188,12 +188,12 @@ updated: 2026-11-15
 
 ### 2.9. メッシュ化の試験(FT-1100〜FT-1149)
 
-見本は `site-vantage/e2e/mesh.spec.ts`。正常系の基本だけを置き、異常系・負荷・品質の合格線(要件 §4.16.7)は後の段と単体試験・総合試験が持つ。
+見本は `packages/app/e2e/mesh.spec.ts`。正常系の基本だけを置き、異常系・負荷・品質の合格線(要件 §4.16.7)は後の段と単体試験・総合試験が持つ。
 
 - 偽 IVION のサイト(メッシュ化と §2.10 のケースだけが F1 に足す。他のケースの一覧には出さない):
   - Mesh 部屋(110)・D16(name `mesh-room`): 詳細設計 §17.8 の部屋の定義 `mesh-room.json` を `mesh_room.py` の `dump` で書いた点(全解像度・色)をデータセットにし、定義のパノラマ 3 枚を画像の一覧と `.nvr` で配る。`site_model` は建物 1・階 1 で、階の `scs_polygon` は部屋の床の矩形、`scs_z_min`・`scs_z_max` は床と天井の高さ。定義のクロップの箱を BM と書く。
   - Mesh 大部屋(111)・D17(name `mesh-room-tiled`): 詳細設計 §19.8 の `mesh-room-tiled.json` を同じ形で配る(パノラマ 13 枚)。階 1 の `scs_polygon` は床 18 m × 14 m の矩形、高さは床から天井の 3 m。定義のクロップの箱(19 m × 15 m、角 0)を BT と書く。
-- 手順 I(推論の部品を置く): `e2e/fake-inference/install.ts` の `writeFakeInstall` を `inference: 'mesh'` で呼び、返った環境変数を手順 L に足す。形は既定で `gpu`、ケースが示すときだけ `cpu`。面張り・膜の削除・切り落とし・色付けは `site-vantage/inference/.venv` の本物、深度推定・写り込みのマスク・指摘は `tests/fakes/run.py` の偽(詳細設計 §17.8)。`.venv` に Open3D が無いホストではケースを blocked にする。
+- 手順 I(推論の部品を置く): `e2e/fake-inference/install.ts` の `writeFakeInstall` を `inference: 'mesh'` で呼び、返った環境変数を手順 L に足す。形は既定で `gpu`、ケースが示すときだけ `cpu`。面張り・膜の削除・切り落とし・色付けは `packages/app/inference/.venv` の本物、深度推定・写り込みのマスク・指摘は `tests/fakes/run.py` の偽(詳細設計 §17.8)。`.venv` に Open3D が無いホストではケースを blocked にする。
 - 手順 MB(箱を置く): 手順 L の後に F1 に手順 G を行ってアプリを閉じ、settings.json の `crops` に F1・対象サイトの行(箱は BM か BT。形は §2.8)を足し、手順 L をやり直す。対象サイトを開き、`view-cropping` が出て落ち着くまで待つ。
 - 口 R: レンダラの evaluate で `__siteVantageTestRenderer.meshRun()`(state・stage・読んだ点の数・段階の予定)と `meshLayer()`(描いている面の数 `faces`・印の種類ごとの数 `marks` の far・filled・suspect・pointed)を読む。
 - 口 P: 同じく `pickAt(x, y)`(`view-canvas` の左上からの px。当たりの `kind` が `cloud` か `mesh`)と `project(point)`(サイト座標の点の画面の px)。手順 MP(メッシュの画素を探す): `view-canvas` を 32 px の格子で `pickAt` し、`kind` が `mesh` の画素を中央に近い順に選ぶ。
@@ -205,7 +205,7 @@ updated: 2026-11-15
 
 ### 2.10. タイル化メッシュの試験(FT-1300〜FT-1349)
 
-見本は `site-vantage/e2e/mesh-tiled.spec.ts`。偽 IVION のサイト・手順 I・MB・口 P・手順 SD・PLY の読みは §2.9 と同じ。
+見本は `packages/app/e2e/mesh-tiled.spec.ts`。偽 IVION のサイト・手順 I・MB・口 P・手順 SD・PLY の読みは §2.9 と同じ。
 
 - 口 T: レンダラの evaluate で `__siteVantageTestRenderer.meshTiledRun()`(state は idle・planning・running・cancelling・paused・done、タイルの状態ごとの数 `counts`、N `n`、実行中のタイルの名前 `running`)と `meshTiledLayer()`(タイルごとの名前・描いている段 `level`(0 が細かい段、1・2 が粗さの段、null は描いていない)・面の数)を読む。
 - 手順 TR(タイル化して結果まで): `mesh-tiled-run` を押し、`mesh-tiled-confirm` が出たら `mesh-tiled-confirm-start` を押し、口 T の state が done になるまで待つ(上限 3,600 秒)。
@@ -216,10 +216,10 @@ updated: 2026-11-15
 
 ### 2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449)
 
-- 部屋の点: `site-vantage/inference` で `python -m tests.bim_room dump <作業フォルダ>/room` を流し、`points.bin`・`labels.bin`・`meta.json` を得る(機能設計 §17.14.1 の合成の部屋。詳細設計 §18.8)。`labels.bin` は使わない。「部屋の座標」は、サイト座標から `meta.json` の `origin` を引いた値(m)とする。
+- 部屋の点: `packages/app/inference` で `python -m tests.bim_room dump <作業フォルダ>/room` を流し、`points.bin`・`labels.bin`・`meta.json` を得る(機能設計 §17.14.1 の合成の部屋。詳細設計 §18.8)。`labels.bin` は使わない。「部屋の座標」は、サイト座標から `meta.json` の `origin` を引いた値(m)とする。
 - 箱つきの部屋の点: 同じ部屋に機能設計 §19.13.1 の箱 A〜C と足したパノラマを入れ、点に面ごとの色を付けたもの(詳細設計 §20.8 の足し分を dump に渡して作る)。時間を縮めて点の間隔を粗くするときも 1 cm までとする(2 cm では H 形鋼の柱の幅と鉛直の配管が当てはめで合わず、その点がオブジェクトになる)。
 - 偽 IVION のサイト(§2.3 のサイトに足す): Room 棟(ID 120。データセット name `room`)に部屋の点を、Room+ 棟(ID 121。name `room-objects`)に箱つきの部屋の点を、`potree-encode.ts` で Potree 2 のノードに組んで配る。色は部屋の点が灰(rgb 32768)、箱つきの点は dump の色。変換は単位行列。パノラマは `meta.json` の `panoramas` の位置で配る。site model は建物 1・階 1(名前「1F」、`scs_z_min` は原点の z、`scs_z_max` は原点の z + 2.9)。
-- 環境 I(推論の部品): `e2e/fake-inference/install.ts` の `writeFakeInstall` で、導入の記録の形を cpu、命令を `inference/.venv` の本物の推論の部品にした置き場を作業フォルダの下に作り、その `env` を手順 L の環境変数に足す。部材の当てはめとオブジェクト化が使えるかは、推論の部品の調べの答え(`ifcopenshell`・`trimesh` の版と `bimObjects`)と、Open3D の版が互換の表に合うことで決まる(機能設計 §17.3)。GPU は使わない。環境 I を足さない起動を「推論の部品なし」と書く。devcontainer では `site-vantage/inference` で `python3.12 -m venv .venv`・`.venv/bin/pip install -r requirements-cpu-linux.lock`(CPU のみの形の 98 パッケージ。torch を含まない)・`.venv/bin/pip install --no-deps -e .`(`tests/fakes/run.py` が `sv_inference` を読むため)で作る(2026-11-08 に約 1 分・約 2.0 GB、Open3D 0.19.0・IfcOpenShell 0.9.0.post1・trimesh 5.2.0・numpy 2.5.4。`.venv/` は `inference/.gitignore` で除外済み)。試験は `node scripts/build.ts --production --test-hooks` の `dist/` を使うので、同じ作業ツリーで試験の口なしのビルドが走ると、途中で起こし直す spec が「試験の口がありません」で落ちる。
+- 環境 I(推論の部品): `e2e/fake-inference/install.ts` の `writeFakeInstall` で、導入の記録の形を cpu、命令を `inference/.venv` の本物の推論の部品にした置き場を作業フォルダの下に作り、その `env` を手順 L の環境変数に足す。部材の当てはめとオブジェクト化が使えるかは、推論の部品の調べの答え(`ifcopenshell`・`trimesh` の版と `bimObjects`)と、Open3D の版が互換の表に合うことで決まる(機能設計 §17.3)。GPU は使わない。環境 I を足さない起動を「推論の部品なし」と書く。devcontainer では `packages/app/inference` で `python3.12 -m venv .venv`・`.venv/bin/pip install -r requirements-cpu-linux.lock`(CPU のみの形の 98 パッケージ。torch を含まない)・`.venv/bin/pip install --no-deps -e .`(`tests/fakes/run.py` が `sv_inference` を読むため)で作る(2026-11-08 に約 1 分・約 2.0 GB、Open3D 0.19.0・IfcOpenShell 0.9.0.post1・trimesh 5.2.0・numpy 2.5.4。`.venv/` は `inference/.gitignore` で除外済み)。試験は `node scripts/build.ts --production --test-hooks` の `dist/` を使うので、同じ作業ツリーで試験の口なしのビルドが走ると、途中で起こし直す spec が「試験の口がありません」で落ちる。
 - 手順 R(部屋を開く): 環境 I で手順 L の後、F1 に手順 G。Room 棟(ケースが示すときは Room+ 棟)を開いて落ち着くのを待ち、`bim-status` が推論の部品の版の行になるまで待つ。
 - 手順 F(当てはめる): `bim-range` で「1F」の階を選び、`bim-run` を押す。確かめが出たら了承する。`bim-result` が出て口 R の state が待機に戻るまで待つ(上限 900 秒)。
 - 手順 V(すべて承認): 一覧のすべての行のチェックボックスを入れて `bim-bulk` の「承認」を押し、記録のすべての部材が approved になるまで待つ。
@@ -236,20 +236,20 @@ updated: 2026-11-15
 
 ### 2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549)
 
-見本は `site-vantage/e2e/pano-map.spec.ts`。
+見本は `packages/app/e2e/pano-map.spec.ts`。
 
 - 地図棟(偽 IVION の追加のサイト。`e2e/fake-ivion/pano-map-site.ts`、ID 140): 12 m × 8 m × 3 m の部屋の壁を +x 赤・−x 緑・+y 青・−y 黄、床を灰に塗った点群(データセット 81。サイト座標はデータセット座標に (50, 60, 0) を足した位置)と、部屋の (3, 4, 1.5)・(6, 4, 1.5)・(9, 4, 1.5) で撮った 3 枚のパノラマ(撮影の向きは z まわり 0°・30°・−45°)、0.05 m / 画素のグリッドマップ(PNG と置き方の `.yaml`)を持つ。`site_model` は `fake.setSiteModel(140, mapSiteModel())` で階 2 つ(1F は −0.5〜3.5 m、2F は 3.5〜7 m)を置く。
 - 口 V: レンダラの evaluate で `__siteVantageTestRenderer.panoView()`(表示の種類 `kind`・今のパノラマ `currentId`・写真の段 `stage`・向き `look`・視点の位置 `position` と向き `camera`・点群を描いているか `cloudVisible`・印の画面の位置 `markers`)を読む。
 - 口 F: `__siteVantageTestRenderer.floorMap()`(開閉 `open`・大きさ `large`・理由 `reason`・出している階 `floor`・自動 `auto`・描いたもの `drawn`(地図の枚数 `maps`・パノラマの印と視点の地図の canvas の位置・見え方 `view`))を読む。
 - 画面の中央の色: `view-canvas` の要素のスクリーンショットの中央 5 × 5 画素の平均。期待の色は、撮影位置から口 V の向きへ飛ばした光線が当たる面の色(見本のサイトの `shade`)。
 - プレートから開く: プレートの読み取りの見本(`e2e/plate.spec.ts` のプレート棟 `plate-pano.ts` と、OCR まで導入済みにした偽の推論の部品)で読み取りを行い、一覧の行を押す。
-- 印の見本(FT-2200〜FT-2249。見本は `site-vantage/e2e/pano-marks.spec.ts`): グループの地図棟は、地図棟のパノラマ 2 の x を 0.05 m ずらした位置に、撮影の高さ 1.2 m(低)のパノラマ 4 と 2.1 m(高)のパノラマ 5 を足したもの(2・4・5 が 1 つのグループになる)。重い地図棟は、地図棟に部屋を覆う手続きの点群(データセット 82、既定 100 万点・最も深い段 3。環境変数 `SV_PERF_POINTS` で替えられる)を足したもの。口 V には印のグループの円盤 `markers`(imageId はグループの base)・広げたサブマーカー `subs`・展開中のグループ `hover`・ホバーのサブマーカー `hoverSub`・飾り `decor` と `decors`(サブマーカーごとの円盤・球・アイコンの位置と帯の色)・ホバーの遅れ `hoverTimes`・3D 表示の描く時間 `renderTimes` がある。
-- 多い地図棟(FT-2203〜FT-2205。見本は `site-vantage/e2e/pano-marks2.spec.ts`): 地図棟の 1F の部屋に 0.8 m × 1.4 m の間隔で 70 枚(画像 ID 4〜73、撮影の高さ 1.5 m)、2F に 5 枚(画像 ID 74〜78、z 5.2 m。1F の印と平面で 0.3 m より離してグループにまとめない)のパノラマを足したもの(1F は元の 3 枚と合わせて 73 のグループ)。口 V の `shown` は 3D 表示に出しているグループ(base の画像 ID)。
-- 仕切りの地図棟(FT-2206・FT-2207。見本は `site-vantage/e2e/pano-occlusion.spec.ts`): 地図棟の部屋の x = 7.5 m に全面の仕切り(点群の点と、パノラマの .nvr の奥行きの段の距離。写真には描かない)を足したもの(`panoMapSite({ partitionX: 7.5 })`)。パノラマ 3(x = 9)は仕切りの向こう、パノラマ 2(x = 6)はパノラマ 1(x = 3)から見て手前。偽 IVION のパノラマの .nvr は、どのサイトでもエントリ 128〜159 に部屋の面までの距離を kke と同じ形(128 px の RGB の PNG、R + 256 × G の mm)で持つ。口 V の `occluded` は遮蔽で丸ごと隠したグループ(どちらの表示も画素ごとに隠すので空)、`depthImageId` は奥行きの画像を持っているパノラマ、`depthSphere` はパノラマの表示で奥行きの球(画素ごとの遮蔽の深度)を描いているか、`cloudDepth` は点群の表示で印を 3D 表示の canvas へ点群の深度と比べて描いているか(その間は重ねの canvas は透明なので、見えている色は 3D 表示の canvas に重ねの canvas を重ねて求める)。印の重ねの canvas(`data-testid="mark-canvas"`。`preserveDrawingBuffer` が真)の画素は `getContext` を使わず `toDataURL` の PNG を復号して読む(口 V の markers は CSS の px なので、canvas の幅 / CSS の幅を掛ける)。
+- 印の見本(FT-2200〜FT-2249。見本は `packages/app/e2e/pano-marks.spec.ts`): グループの地図棟は、地図棟のパノラマ 2 の x を 0.05 m ずらした位置に、撮影の高さ 1.2 m(低)のパノラマ 4 と 2.1 m(高)のパノラマ 5 を足したもの(2・4・5 が 1 つのグループになる)。重い地図棟は、地図棟に部屋を覆う手続きの点群(データセット 82、既定 100 万点・最も深い段 3。環境変数 `SV_PERF_POINTS` で替えられる)を足したもの。口 V には印のグループの円盤 `markers`(imageId はグループの base)・広げたサブマーカー `subs`・展開中のグループ `hover`・ホバーのサブマーカー `hoverSub`・飾り `decor` と `decors`(サブマーカーごとの円盤・球・アイコンの位置と帯の色)・ホバーの遅れ `hoverTimes`・3D 表示の描く時間 `renderTimes` がある。
+- 多い地図棟(FT-2203〜FT-2205。見本は `packages/app/e2e/pano-marks2.spec.ts`): 地図棟の 1F の部屋に 0.8 m × 1.4 m の間隔で 70 枚(画像 ID 4〜73、撮影の高さ 1.5 m)、2F に 5 枚(画像 ID 74〜78、z 5.2 m。1F の印と平面で 0.3 m より離してグループにまとめない)のパノラマを足したもの(1F は元の 3 枚と合わせて 73 のグループ)。口 V の `shown` は 3D 表示に出しているグループ(base の画像 ID)。
+- 仕切りの地図棟(FT-2206・FT-2207。見本は `packages/app/e2e/pano-occlusion.spec.ts`): 地図棟の部屋の x = 7.5 m に全面の仕切り(点群の点と、パノラマの .nvr の奥行きの段の距離。写真には描かない)を足したもの(`panoMapSite({ partitionX: 7.5 })`)。パノラマ 3(x = 9)は仕切りの向こう、パノラマ 2(x = 6)はパノラマ 1(x = 3)から見て手前。偽 IVION のパノラマの .nvr は、どのサイトでもエントリ 128〜159 に部屋の面までの距離を kke と同じ形(128 px の RGB の PNG、R + 256 × G の mm)で持つ。口 V の `occluded` は遮蔽で丸ごと隠したグループ(どちらの表示も画素ごとに隠すので空)、`depthImageId` は奥行きの画像を持っているパノラマ、`depthSphere` はパノラマの表示で奥行きの球(画素ごとの遮蔽の深度)を描いているか、`cloudDepth` は点群の表示で印を 3D 表示の canvas へ点群の深度と比べて描いているか(その間は重ねの canvas は透明なので、見えている色は 3D 表示の canvas に重ねの canvas を重ねて求める)。印の重ねの canvas(`data-testid="mark-canvas"`。`preserveDrawingBuffer` が真)の画素は `getContext` を使わず `toDataURL` の PNG を復号して読む(口 V の markers は CSS の px なので、canvas の幅 / CSS の幅を掛ける)。
 
 ### 2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649)
 
-見本は `site-vantage/e2e/dollhouse.spec.ts`(偽)と `site-vantage/e2e/kke.spec.ts`(本物の kke。読み取りだけ)。
+見本は `packages/app/e2e/dollhouse.spec.ts`(偽)と `packages/app/e2e/kke.spec.ts`(本物の kke。読み取りだけ)。
 
 - ドールハウス棟(偽 IVION の追加のサイト。`e2e/fake-ivion/dollhouse-room.ts`、ID 150): 地図棟と同じ 12 m × 8 m × 3 m の部屋(+x 赤・−x 緑・+y 青・−y 黄・床 灰)の点群で、点に本物の kke と同じ形の `normal_oct16`(部屋の内側を向く)を持たせる(データセット 82。サイト座標はデータセット座標に (50, 60, 0) を足した位置)。法線を持たない Alpha 現場(既定のカタログ)と比べる。
 - 屋根つき棟(同じファイルの `dollhouseRoofSite`、ID 151・データセット 83): ドールハウス棟と同じ部屋に、z = 3 m の屋根(紫、法線は部屋の内側の −z)を足した点群。上から見ると屋根は裏側で、ドールハウスの間は描かれず拾われない(FT-1609)。
@@ -262,7 +262,7 @@ updated: 2026-11-15
 
 ### 2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749)
 
-見本は `site-vantage/e2e/right-toolbar.spec.ts`。
+見本は `packages/app/e2e/right-toolbar.spec.ts`。
 
 - 手順 RT(区画を開く): `e2e/support/app.ts` の `openSection(page, <区画の ID>)`(`AppHandle.openSection`)。右ツールバーの `right-tool-<ID>` を押し(畳まれていれば `right-toolbar-more` から選び)、`right-section-<ID>` が見えるまで待つ。すでに出ていれば何もしない。右パネルを閉じるのは `closeRightPanel`(選択中のボタンをもう一度押す)。
 - 他の機能のケースで「右パネルの○○の節」を操作する手順は、先に手順 RT でその区画を開いてから行う(区画の ID は機能設計 §21.3)。トップバーの右パネルの開閉(`toggle-right`)は無くなったので、右パネルを開く・閉じる手順は手順 RT と `closeRightPanel` で読み替える。
@@ -275,7 +275,7 @@ updated: 2026-11-15
 
 ### 2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849)
 
-見本は `site-vantage/e2e/left-toolbar.spec.ts`。
+見本は `packages/app/e2e/left-toolbar.spec.ts`。
 
 - 手順 LT(節を開く): `e2e/support/app.ts` の `openLeftSection(page, <節の ID>)`(`AppHandle.openLeftSection`)。左ツールバーの `left-tool-<ID>` を押し、`left-section-<ID>` が見えるまで待つ。すでに出ていれば何もしない。左パネルを閉じるのは `closeLeftPanel`(選択中のボタンをもう一度押す)。
 - 他の機能のケースで「左パネルのデータセットの節」を操作する手順は、先に手順 LT で `dataset` を開いてから行う。インスタンス・ログイン・サイトの節は `site` の節にある(既定で出ている)。トップバーの左パネルの開閉(`toggle-left`)は無くなったので、左パネルを開く・閉じる手順は手順 LT と `closeLeftPanel` で読み替える(節の ID は機能設計 §23.3)。
@@ -283,7 +283,7 @@ updated: 2026-11-15
 
 ### 2.16. POI の表示の木の試験(FT-2000〜FT-2019)
 
-見本は `site-vantage/e2e/poi-tree.spec.ts`(FT-2003 は `e2e/kke.spec.ts`)。
+見本は `packages/app/e2e/poi-tree.spec.ts`(FT-2003 は `e2e/kke.spec.ts`)。
 
 - POI の印は既定でどれも出ない(機能設計 §33.6)。他の機能のケースで 3D 表示の POI の印を使う手順は、サイトを開いた後に `e2e/support/app.ts` の `showAllPois`(`AppHandle.showAllPois`。手順 LT で `poi` を開いて `poi-tree-all` を入れ、元の節へ戻す)を呼んでから行う。
 - 「POI を表示」(`show-pois`)は除いた。それを切る・入れる手順は、`poi-tree-all` を外す・入れるで読み替える。
@@ -291,21 +291,21 @@ updated: 2026-11-15
 
 ### 2.17. 左パネルの選択と開くの読み替え(2026-11-06)
 
-見本は `site-vantage/e2e/left-select.spec.ts`(FT-3800〜FT-3809)。
+見本は `packages/app/e2e/left-select.spec.ts`(FT-3800〜FT-3809)。
 
 - 2026-11-06 から、インスタンスとサイトの行を押すのは選ぶだけで、接続する・開くのは行の開くボタン(`instance-open`・`site-open`)かダブルクリックになった(機能設計 §57.2)。これより前に書いたケースの「インスタンスの行を押す」「インスタンスを選ぶ」は接続すること、「サイトを押す」「サイトの行を押す」「サイトを開く」は開くことを指し、行の開くボタンを押すと読み替える(`e2e/support/app.ts` の `selectInstance`・`openSite` が開くボタンを押す)。選ぶだけの操作は `pickInstance`・`pickSite`。
 - サイトの情報(`site-info`)は右パネルの区画から左パネルの `site` の節のサブパネルへ移した(機能設計 §57.4)。これより前に書いたケースの「右パネルのサイトの情報を読む」は、手順 LT で `site` を開いて `site-info` を読むと読み替える。
 
 ### 2.18. 言語とテーマの切り替えの読み替え(2026-11-06)
 
-見本は `site-vantage/e2e/top-bar.spec.ts`(FT-4000〜FT-4009)。
+見本は `packages/app/e2e/top-bar.spec.ts`(FT-4000〜FT-4009)。
 
 - 2026-11-06 から、ログイン済みの間はトップバーの言語(`language`)とテーマ(`theme`)のボタンを出さず、名前のボタン(`user-menu`)のユーザーメニューで選ぶ(機能設計 §59.4・§59.5)。これより前に書いたケースの「`language` を押す」「`theme` を押す」は、ログイン済みならユーザーメニューで他方の言語・テーマを選ぶと読み替える(`e2e/support/app.ts` の `toggleLanguage`・`toggleTheme`。ログインしていない間はこれまでどおりボタンを押す)。「`language` の文字を読む」は `languageLabel`(`<html lang>` から「日本語」/「English」)で読む。
 - 名前のボタンの名前は IVION の `/api/user` から決める(機能設計 §59.3)。偽 IVION の既定の利用者は氏名もメールも持たないので、これまでどおり `user01` と出る。
 
 ### 2.19. 簡易物理と 3D モデルの操作の組み合わせ(FT-4730〜FT-4799・FT-4840〜FT-4843・FT-4885・FT-4886)
 
-ケースは `test-functional/model-physics-ops.yml`・`model-physics-ops-2.yml`・`model-physics-mode.yml`・`model-physics-support.yml` と、節の見た目の FT-4885(`model-physics.yml`。見本は `site-vantage/e2e/model-physics-panel.spec.ts`)。見本の部屋は §2.13 のドールハウス棟・屋根つき棟・斜め仕切り棟で、面はサイト座標で −x 50・+x 62・−y 60・+y 68・床 0(屋根つき棟の屋根 3、斜め仕切り棟の仕切り x + y = 122)。簡易物理の設定は、ケースが示さなければ既定(機能設計 §65.9.1。クリアランス 2 cm・v 1 cm・段差 3 cm)。
+ケースは `test-functional/model-physics-ops.yml`・`model-physics-ops-2.yml`・`model-physics-mode.yml`・`model-physics-support.yml` と、節の見た目の FT-4885(`model-physics.yml`。見本は `packages/app/e2e/model-physics-panel.spec.ts`)。見本の部屋は §2.13 のドールハウス棟・屋根つき棟・斜め仕切り棟で、面はサイト座標で −x 50・+x 62・−y 60・+y 68・床 0(屋根つき棟の屋根 3、斜め仕切り棟の仕切り x + y = 122)。簡易物理の設定は、ケースが示さなければ既定(機能設計 §65.9.1。クリアランス 2 cm・v 1 cm・段差 3 cm)。
 
 - 手順 PH(サイト[, 箱]): 手順 L の後、F1 に手順 G。サイトを開いて落ち着くのを待ち、手順 C(手順 CB の箱は、ケースが示さなければ中心 (56, 64, 1.5)・辺 (12, 8, 3)・yaw 0。ギズモも入れる)。3D モデルの区画を開き、簡易物理の節の本文を開いて(`model-physics-collapse` を押して `aria-expanded` を true にする。節は既定で畳む)、`model-physics-toggle` を入れて `model-physics-status` が構築済みになるまで待つ(上限 60 秒)。視点の向きを上から(`view-orient-top`)にする。
 - 形(GLB は `e2e/model-physics.spec.ts` の `cubeGlb` と同じ作り): c1 = 辺 1 m の立方体(原点が中心)、c2 = 辺 2 m の立方体、s2 = 1 m × 1 m × 0.02 m の板(原点が中心)、s5 = 1 m × 1 m × 0.05 m の板、k1 = 辺 1 m の立方体で原点が底面の −x −y の角(頂点の局所の座標が 0〜1)。
@@ -324,7 +324,7 @@ updated: 2026-11-15
 
 ### 2.20. スペースクリアの試験(FT-4400〜FT-4449・FT-4820〜FT-4839・FT-4844〜FT-4852・FT-4915〜FT-4917)
 
-ケースは `test-functional/hide-volume.yml`(効き目・入切・保存・枠線)と `test-functional/hide-volume-2.yml`(3D 表示で置いて整える操作)と `test-functional/hide-volume-3.yml`(縞の塗りと塗る範囲)と `test-functional/hide-volume-4.yml`(形状の表示・除去の上限・視点・3D モデルとの同居・2D フロアマップ・確認・ツールチップ)と `test-functional/hide-volume-5.yml`(立体の向き。FT-4820〜FT-4839)と `test-functional/hide-volume-6.yml`(形状編集の上面のハンドルと取っ手。FT-4844〜FT-4849。見本は `site-vantage/e2e/hide-volume-grips.spec.ts`。作成・編集中の点群の見せ方は FT-4850〜FT-4852 で、見本は `site-vantage/e2e/hide-volume-point-display.spec.ts`。2D フロアマップでの表示と編集は FT-4895〜FT-4904 で、見本は `site-vantage/e2e/hide-volume-map.spec.ts`)と `test-functional/hide-volume-7.yml`(追加で置く向き。FT-4915〜FT-4917。見本は `site-vantage/e2e/hide-volume-placement.spec.ts`)と `test-functional/hide-volume-8.yml`(床と同じ高さの縞と底辺・空のときの埋め込みの位置。FT-4945〜FT-4947。見本は `site-vantage/e2e/hide-volume-3.spec.ts`)。見本は `site-vantage/e2e/hide-volume.spec.ts`。形の表・判定の式・保存の検証・幾何の細部(自己交差の判定・高さの換算・頂点の上限・既定の名前の N)は単体試験(`test-unit/hide-volume.yml`)が持つ。
+ケースは `test-functional/hide-volume.yml`(効き目・入切・保存・枠線)と `test-functional/hide-volume-2.yml`(3D 表示で置いて整える操作)と `test-functional/hide-volume-3.yml`(縞の塗りと塗る範囲)と `test-functional/hide-volume-4.yml`(形状の表示・除去の上限・視点・3D モデルとの同居・2D フロアマップ・確認・ツールチップ)と `test-functional/hide-volume-5.yml`(立体の向き。FT-4820〜FT-4839)と `test-functional/hide-volume-6.yml`(形状編集の上面のハンドルと取っ手。FT-4844〜FT-4849。見本は `packages/app/e2e/hide-volume-grips.spec.ts`。作成・編集中の点群の見せ方は FT-4850〜FT-4852 で、見本は `packages/app/e2e/hide-volume-point-display.spec.ts`。2D フロアマップでの表示と編集は FT-4895〜FT-4904 で、見本は `packages/app/e2e/hide-volume-map.spec.ts`)と `test-functional/hide-volume-7.yml`(追加で置く向き。FT-4915〜FT-4917。見本は `packages/app/e2e/hide-volume-placement.spec.ts`)と `test-functional/hide-volume-8.yml`(床と同じ高さの縞と底辺・空のときの埋め込みの位置。FT-4945〜FT-4947。見本は `packages/app/e2e/hide-volume-3.spec.ts`)。見本は `packages/app/e2e/hide-volume.spec.ts`。形の表・判定の式・保存の検証・幾何の細部(自己交差の判定・高さの換算・頂点の上限・既定の名前の N)は単体試験(`test-unit/hide-volume.yml`)が持つ。
 
 - 部屋: ドールハウス棟(§2.13。ID 150)と、2D フロアマップを使うケース(FT-4446・FT-4895〜FT-4897)の地図棟(§2.12。ID 140)。どちらも部屋はサイト座標 x 50〜62・y 60〜68・z 0〜3 で、−x の壁(x 50)が緑、+x の壁(x 62)が赤、床(z 0)が灰。偽 IVION は `extraSites` に `dollhouseRoomSite()`(足場は `e2e/dollhouse.spec.ts`)か `panoMapSite()`(足場は `e2e/map-crop.spec.ts` の launch。`setSiteModel(140, mapSiteModel())` も呼ぶ)を足して立てる。地図棟の 2D フロアマップは口 F の open が真で maps + tiles が 1 以上になるまで待つ。
 - 手順 HR(部屋): 手順 L の後、F1 に手順 G。部屋のサイトを開いて落ち着くのを待ち、手順 RT で `hideVolume` を開く。`view-fit` を押し、視点の向きを上から(`view-orient-top`)にして落ち着くのを待つ。
@@ -335,7 +335,7 @@ updated: 2026-11-15
   - 口 HS(セッション): `session`(無ければ null)。`kind`(`create` / `edit`)・`targetId`・`placed`・`mode`(`move` / `rotate` / `relocate` / `shape` / `attributes`)・`space`(`site` / `object`)・`shape`(`rect` / `polygon` / 置く前は null)・`origin`・`orientationDeg`・`vertices`・`bottom`・`top`(局所座標)・`points`(底面の頂点に続けて上面の頂点の、向きを掛けたサイト座標 [x, y, z])・`modelOrigin`・`boxCenter`(サイト座標)・`level`(「水平にする」の入切)・`name`・`selected`(選んだ頂点の番号か null)・`saveBlock`([保存]を押せない理由の名前 `notPlaced` / `invalidShape` / `nameEmpty` / `nameTooLong`。押せれば null)・`notice`(`intersect` / `vertexLimit` / `minVertices` か null)・`shortcutsEnabled`・`topFill`(上面を塗っているか)・`dragging`(`corner` / `vertex` / `mid` / `height` / `gizmo` か null)。底面が水平な立体(向きの X・Y の角が 0)では、サイト座標の頂点 sv = `points` の底面の頂点の x・y、底面 sb・上面 st = `points` の底面・上面の z と読む。矩形の中心は sv の平均、幅・奥行は頂点 0→1・1→2 の長さ、向き θ は頂点 0 から頂点 1 への向きの角(+ は上から見て反時計回り)。
   - 口 HH(ハンドル): `handles`(`[{kind, face, index, x, y, selected}]`。`kind` は `corner` / `vertex` / `mid`、`face` は `bottom` / `top`、x・y は `view-canvas` の左上からの px。形状編集でなければ空)と `grip`(出している取っ手の `{face, index, hovered, vertical: {x, y}, rotate: {x, y}}`。`hovered` は `vertical` / `rotate` / null。出していなければ null)。ケースの書き方は、矩形の角 `(−,−)`・`(+,−)`・`(+,+)`・`(−,+)` が corner の index 0〜3、「頂点 i」が vertex の index i、「中点 i」が mid の index i(頂点 i と i + 1 の間)で、面を書かなければ底面(`face` が `bottom`)、「上面の (+,+)」のように書けば上面。「高さ」は上面の隅・頂点に載せて出した垂直変形の取っ手(手順 HD)。
   - 口 HN(点群の見せ方): `points`(`{insideOnly, highlight, blocked, applied: {insideOnly, highlight}}`)。insideOnly・highlight は設定の 2 つのチェックの値、blocked は押せない理由(`panorama` か null)、applied は 3D 表示が今当てている見せ方(作成・編集中の立体を置いていなければ 2 つとも偽)。
-  - 口 MH(2D フロアマップのスペースクリア): 口 F の `drawn.hide`。置いた後だけ `{level, outline, handles, rotate, gripHover, drag}` で、`outline` は輪郭の px、`handles` は `{kind, index, x, y, selected}`(`kind` は `corner` / `vertex` / `mid`)、`rotate` は回転の取っ手の中心 `{x, y}` と付け根 `base`、`drag` は地図のドラッグの種類(`corner` / `vertex` / `mid` / `rotate` / `inside` か null)。px は `floor-map-canvas` の左上からの CSS px。地図の 1 px の m は `drawn.view.height ÷ drawn.size[1]`(地図の回転 0 では +x が右・+y が上)。見本は `site-vantage/e2e/hide-volume-map.spec.ts`。
+  - 口 MH(2D フロアマップのスペースクリア): 口 F の `drawn.hide`。置いた後だけ `{level, outline, handles, rotate, gripHover, drag}` で、`outline` は輪郭の px、`handles` は `{kind, index, x, y, selected}`(`kind` は `corner` / `vertex` / `mid`)、`rotate` は回転の取っ手の中心 `{x, y}` と付け根 `base`、`drag` は地図のドラッグの種類(`corner` / `vertex` / `mid` / `rotate` / `inside` か null)。px は `floor-map-canvas` の左上からの CSS px。地図の 1 px の m は `drawn.view.height ÷ drawn.size[1]`(地図の回転 0 では +x が右・+y が上)。見本は `packages/app/e2e/hide-volume-map.spec.ts`。
   - 口 HG(ギズモと姿): `gizmoHandles`(口 `model3d()` と同じ形。ケースの「ギズモの x」などは §2.19 の手順 PD の名前)・`plate`(基準面の板を出しているか)・`axes`(再配置の XYZ 軸を出しているか)・`hoverId`(ホバーの立体の ID)・`proxy`(ギズモの代理の `{position, orientationDeg}` か null)・`panel`(`{dock, x, y, width, embedHeight, shown}`。ケースの「姿」は `shown`(`float` / `embed` / 出していなければ null)、「窓の位置」は x・y(3D 表示の左上からの px))。
 - 区画: data-testid は機能設計 §62.3 の表(行の除去 `hide-volume-toggle`・形状の表示 `hide-volume-outline-toggle`・知らせの行 `hide-volume-notice` など。押した状態は `aria-pressed`)。行の中の部品は `hide-volume-row` の中で引く。
 - ツールチップ: 引き金にポインタを載せて 1200 ms 待ち、`document.body` の `sv-tooltip-bubble` の文を読む(1 つずつ。読んだらポインタを外す)。押した直後のボタンはポインタが載ったままで pointerenter が来ないので、読む前にいったんポインタを外してから載せ直す。`title` 属性は使わない。

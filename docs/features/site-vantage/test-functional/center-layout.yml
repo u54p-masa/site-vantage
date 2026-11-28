@@ -1,7 +1,7 @@
 # test-functional.yml の分割パーツ(中央パネルの分割レイアウトとペインの選択。FT-3900〜FT-3949)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。地図棟と口 V は §2.12、口 D は §2.13。cleanup はすべて §2.6。新しい既定のレイアウトで見るので、子の環境に SITE_VANTAGE_TEST_CENTER_LAYOUT=default を渡す(他の試験は旧来の配置。詳細設計 §58.12)。
-# 口 Y は試験の口 layout()、口 P は panes3d()(2026-11-06 の段階 ③ で elevation() から改めた)(詳細設計 §58.12)。正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/center-layout.spec.ts。
+# 口 Y は試験の口 layout()、口 P は panes3d()(2026-11-06 の段階 ③ で elevation() から改めた)(詳細設計 §58.12)。正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は packages/app/e2e/center-layout.spec.ts。
 
 cases:
   - id: FT-3900

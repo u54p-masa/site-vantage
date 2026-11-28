@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "renderer/edit/mask-ops.ts の足す・消す・形の置き換え・属性"
     design_ref: "detailed-design.md §2.11、detailed-design.md §4.26、functional-design.md §4.18"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-ops.test.ts
     implemented: true
     input: |-
       V0 を深く凍結(Object.freeze)し、A に知らない項目 tag を持たせて a. ボリューム C を足す b. B を消す c. A の形を width 5 に置き換える d. A の名前を "x" にする e. M を消す
@@ -28,7 +28,7 @@ cases:
     priority: high
     target: "renderer/edit/mask-ops.ts の丸めと下限"
     design_ref: "detailed-design.md §2.11、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-ops.test.ts
     implemented: true
     input: |-
       A に a. center [1.23449, −0.0004]・width 2.0004・zTop 2.0006 b. rotationDeg 37.4・37.5・−0.4(Shift なし)と 37.4・52.4(Shift あり) c. width 0.0499・0.05、depth 0.01 d. zTop を zBottom + 0.0099・+ 0.01 に e. B の頂点 (1.0004, 1.0006)
@@ -45,7 +45,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-ops.ts の次の既定の名前と新しいボリューム"
     design_ref: "detailed-design.md §4.26、detailed-design.md §3.16、functional-design.md §2.18"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-ops.test.ts
     implemented: true
     input: |-
       既存の名前が a. なし b. "ボリューム 3"・"ボリューム 10"・"別名" c. "ボリューム 2a"・"ボリューム"・"ボリューム -1" のとき、床の点の高さ 1.25 で新しいボリュームを作る。d. 書き出し設定 { panorama: { mosaic, 2.5, "#ABCDEF" }, pointCloud: { strengthCm: 12, fillColor: average } } で作る。
@@ -62,7 +62,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-ops.ts の多角形にする"
     design_ref: "detailed-design.md §4.26、functional-design.md §2.23"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-ops.test.ts
     implemented: true
     input: |-
       a. A b. A の rotationDeg 90 c. B(多角形)に同じ操作
@@ -78,7 +78,7 @@ cases:
     priority: high
     target: "renderer/edit/edit-history.ts EditHistory"
     design_ref: "detailed-design.md §4.26、detailed-design.md §2.11、functional-design.md §2.24"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-history.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/edit-history.test.ts
     implemented: true
     input: |-
       前後の組 h1〜h201 を用意して a. h1・h2 を push し、undo・undo・undo・redo b. a の後に h3 を push して redo c. h1〜h200 を push して undo を 201 回 d. 新しい履歴で h1〜h201 を push して undo を 201 回 e. clear の後の undo・redo
@@ -96,7 +96,7 @@ cases:
     priority: high
     target: "renderer/services/edit-store.service.ts EditStore の操作と取り消し"
     design_ref: "detailed-design.md §2.11、detailed-design.md §5.20、functional-design.md §2.24"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       V0 を開いて保存した状態から a. ボリューム C を足す b. undo c. redo d. a の後に書き出し設定を strengthDeg 2 に変えてから undo e. undo を 2 回(履歴が 1 つ)
@@ -115,7 +115,7 @@ cases:
     priority: normal
     target: "renderer/services/edit-store.service.ts EditStore の選択"
     design_ref: "detailed-design.md §5.20、detailed-design.md §4.26"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       V0 で a. B を選び、B の頂点 2 を選んで B を消してから undo b. a の後に redo c. M を選んで A の名前を変えてから undo d. 選択中の B が undo で値から消える(B を足した操作の取り消し)
@@ -132,7 +132,7 @@ cases:
     priority: normal
     target: "renderer/services/edit-store.service.ts の readOnly・clear・cancelPending"
     design_ref: "detailed-design.md §4.26、detailed-design.md §5.20、detailed-design.md §5.21"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       a. readOnly を立てて足す・消す・属性・undo b. 操作を 1 つした後に BundleSession の開く・ProjectStore の開く・新規・保存をそれぞれ行い undo c. 多角形を 2 点置いている途中と、A をドラッグ中に cancelPending d. 開き直しの後の道具・選択・プレビューと強調の ON / OFF
@@ -150,7 +150,7 @@ cases:
     priority: high
     target: "renderer/edit/placement.ts の 3D ボリューム"
     design_ref: "detailed-design.md §2.11、detailed-design.md §4.26、detailed-design.md §5.19、functional-design.md §2.18"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       床の点 (0, 0, 1)。a. 矩形を (0,0) で押し(pressed)、ドラッグして (0.049, 3) と (2, 3) で離す b. 多角形 (0,0)・(4,0)・(4,4) の後、画面で最初の頂点から 9.9 px と 10.1 px をクリック c. 2 点で Enter と 3 点で Enter d. 64 点を置いた後に 65 点目 e. (0,0)・(4,4)・(4,0) の後に (0,4) を足す
@@ -168,7 +168,7 @@ cases:
     priority: normal
     target: "renderer/edit/placement.ts の 2D マスク"
     design_ref: "detailed-design.md §2.11、detailed-design.md §4.26、functional-design.md §2.20"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       (緯度, 経度) で押し(pressed)、ドラッグして離す: a. (10, 170) から (20, −170) b. (10, −170) から (20, 170) c. (10, 30) から (10.19, 40) と (10.2, 40)。多角形: d. (80, 0)・(80, 120)・(80, −120) を閉じる e. (10, 0)・(20, 10)・(10, 20) を閉じる
@@ -185,7 +185,7 @@ cases:
     priority: normal
     target: "renderer/edit/handles.ts の当たり"
     design_ref: "detailed-design.md §4.26、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/handles.test.ts
     implemented: true
     input: |-
       ハンドルの中心の画面の位置を与える: a. 頂点 (100,100) と本体の塗りの上の点 (100,100) b. 中点と角を (200,200) に重ねる c. 角・辺・回転・高さを同じ位置に重ねる d. 頂点 (0,0) にカーソル (12,0) と (12.01,0) e. 選択していないマスクのハンドルの上 f. 回転 (0,0) にカーソル (12.01,0)・(18,0)・(18.01,0) g. 角 (0,0) と回転 (0,15) にカーソル (0,11)・(0,13)
@@ -203,7 +203,7 @@ cases:
     priority: high
     target: "renderer/edit/handles.ts のドラッグの式"
     design_ref: "detailed-design.md §4.26、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/handles.test.ts
     implemented: true
     input: |-
       A を床の面の上の点で動かす: a. 角 (2,1) を (3,2) へ b. 右の辺 (2,0) を (3,0.7) へ c. 回転を中心まわりの角で +37.4°(Shift なし・あり) d. 本体を (0.5,0) から (1.5,−1) へ e. 角 (2,1) を (−1.99,0) へ f. 上面の高さを、(10,0,2.5) から −x 向きの視線で g. A を 30° 回した後に角を動かす
@@ -220,7 +220,7 @@ cases:
     priority: normal
     target: "renderer/services/edit-store.service.ts のドラッグの確定と属性の確定"
     design_ref: "detailed-design.md §5.19、functional-design.md §2.19、functional-design.md §2.23"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       a. A の角を押して動かさずに離す b. B の中点を押して動かさずに離す c. B の頂点 (2,2) を (−1,1) へ(自己交差)離す d. A の角をドラッグ中に Esc e. A の zTop を 0.009・0.01 にする確定 f. 名前を "" と "壁" にする確定
@@ -236,7 +236,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-list.ts の項目と印"
     design_ref: "detailed-design.md §4.26、detailed-design.md §5.23、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-list.test.ts
     implemented: true
     input: |-
       V0 に、地点 P を対象にする M、panorama none の B とする。数えた結果は A の鍵が done 4・total 4・写る {P, Q}、B の鍵が done 1・total 4・写る {P}。a. 一覧の項目 b. A の結果を空(写る 0)にする c. 左の一覧の P・Q・R の印 d. A を名前だけ変えた値
@@ -254,7 +254,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-list.ts の移り方"
     design_ref: "detailed-design.md §4.26、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-list.test.ts
     implemented: true
     input: |-
       縦の画角 60°・縦横比 1.5、今のカメラの向き +y(水平)。a. A を z 0〜2 と z 0〜20 で b. 2D 矩形 M と、(10, 170)〜(20, −170) の 2D 矩形
@@ -271,7 +271,7 @@ cases:
     priority: high
     target: "renderer/edit/export-form.ts"
     design_ref: "detailed-design.md §4.26、detailed-design.md §5.25、detailed-design.md §4.42、functional-design.md §2.26"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/export-form.test.ts
     implemented: true
     input: |-
       a. export {} と { occlusion: { marginPx: 4 } } の隠れの余裕 d. 未保存の印の真偽のボタンの文言 e. 出力の既定(/d/site.bundle・/d/SITE.BUNDLE・site.zip・site・.bundle・a.b.bundle) f. 進捗のエントリ名の表示
@@ -288,7 +288,7 @@ cases:
     priority: normal
     target: "renderer/edit/pano-mask-raster.ts"
     design_ref: "detailed-design.md §4.26、detailed-design.md §4.27、functional-design.md §2.20"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/pano-mask-raster.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/pano-mask-raster.test.ts
     implemented: true
     input: |-
       正距円筒 64 × 32 とキューブの面 16 で a. M b. (10, 170)〜(20, −170) の 2D 矩形 c. 多角形 (0, 0)・(10, 40)・(−10, 40) の塗り d. c の辺 (0, 0)→(10, 40) と、辺 (0, 170)→(0, −170) の輪郭
@@ -304,7 +304,7 @@ cases:
     priority: high
     target: "renderer/services/overlay.service.ts OverlayService"
     design_ref: "detailed-design.md §5.22、detailed-design.md §2.12"
-    spec_file: bundle-editor/packages/app/test/renderer/services/overlay.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/overlay.service.test.ts
     implemented: true
     input: |-
       偽の要求の口(重ね表示の要求と応答を外から決める)で、パノラマ表示の地点 P で a. 最下段の表示の後 b. A の zTop・panorama(gaussian → none)・名前・pointCloud(cut → mosaic)をそれぞれ変える c. ドラッグを 0〜350 ms で 10 ms ごとに動かし、応答は 30 ms 後に返す。別の回で応答を返さない d. 自己交差の下書き e. 世代 1 の応答が世代 2 の後に届く・ABORTED・NVR_FORMAT の失敗
@@ -321,7 +321,7 @@ cases:
     priority: high
     target: "renderer/services/hit-count.service.ts HitCountService"
     design_ref: "detailed-design.md §5.23、detailed-design.md §2.12"
-    spec_file: bundle-editor/packages/app/test/renderer/services/hit-count.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/hit-count.service.test.ts
     implemented: true
     input: |-
       偽の要求の口(数え上げの要求・進み具合・応答を外から決める。ヘルパーは ready)で a. 0 ms と 300 ms に A の形を変え、799 ms と 800 ms を見る b. 名前・点群への処理(cut → fill)の変更と削除 c. 全部の状態 {A: done 0/4} の後に差分 {A: done 1, found [P]}・{A: done 2, found []} d. 書き出しの開始と終わり(終わった・中止・失敗の 3 通り)
@@ -338,7 +338,7 @@ cases:
     priority: high
     target: "renderer/services/preview.service.ts PreviewService"
     design_ref: "detailed-design.md §5.24、detailed-design.md §2.12"
-    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/preview.service.test.ts
     implemented: true
     input: |-
       V0 に地点 P を対象の M と地点 Q を対象の 2D マスク N を足し、B を panorama none にする。偽の PanoView の区画の差し替えを記録する。a. P で ON b. 応答のタイル {3, 7}、続く要求の応答 {7, 9} c. ドラッグ中 d. 世代 1 の応答が世代 2 の後に届く e. OFF(区画 9 の元のタイルは無い)
@@ -356,7 +356,7 @@ cases:
     priority: high
     target: "renderer/services/export-session.service.ts ExportSession の開始と検査中"
     design_ref: "detailed-design.md §5.25、detailed-design.md §4.29、detailed-design.md §4.26"
-    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/export-session.service.test.ts
     implemented: true
     input: |-
       偽の BridgeService と偽の読み取りプロセスの口(maskCheckOutput の応答を外から決める)で「書き出す」を押す: a. 未保存で保存が成功・検査の既にあるもの []・exportStart が started b. 保存済みで a と同じ c. 保存が失敗 d. 検査が OUTPUT_SAME_AS_INPUT で失敗 e. 検査が既にあるもの [bundle, report] で exportConfirmOverwrite が false f. e で true g. exportStart が busy・unavailable
@@ -374,7 +374,7 @@ cases:
     priority: normal
     target: "renderer/view/point-pick.ts"
     design_ref: "detailed-design.md §4.27、detailed-design.md §4.35、functional-design.md §2.18"
-    spec_file: bundle-editor/packages/app/test/renderer/view/point-pick.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/point-pick.test.ts
     implemented: true
     input: |-
       パースペクティブ・クロップの箱なし。カメラ (0,0,10) から −z を向き、縦の画角 60°・高さ 600 px。今描いているノード N1(箱が視線の円錐に交わる)に点 p1 (0,0,0)・p2 (0.05,0,1)・p3 (0.5,0,2)、N2(交わらない箱)に p4。描いていないノード N3 に (0,0,5)。a. 画面の中心を押す b. p2 を写す画素から横へ 5.9 px と 6.1 px の位置 c. 点の無い所
@@ -391,7 +391,7 @@ cases:
     priority: normal
     target: "renderer/view/highlight-core.ts"
     design_ref: "detailed-design.md §4.27、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/view/highlight-core.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/highlight-core.test.ts
     implemented: true
     input: |-
       site_transform を z まわり 90° に回してから (10, 0, 0) 平行移動するもの、ノードの箱の最小の角 (1, 1, 0)、正規化した A(z 0〜2)。ノードの位置(float32): (−1, 9, 1)・(−1, 13, 1)・(−1, 9, 3)・(−1, 10, 0.5)
@@ -407,7 +407,7 @@ cases:
     priority: high
     target: "renderer/services/export-session.service.ts ExportSession の検査中の失敗"
     design_ref: "detailed-design.md §4.29、detailed-design.md §5.25"
-    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/export-session.service.test.ts
     implemented: true
     input: |-
       保存済みで「書き出す」を押し、maskCheckOutput が a. MASK_SERVICE_EXITED b. MASK_SERVICE_UNAVAILABLE c. 対照として OUTPUT_DIR_NOT_FOUND で失敗する。
@@ -423,7 +423,7 @@ cases:
     priority: high
     target: "renderer/services/export-session.service.ts ExportSession の書き出し中から後"
     design_ref: "detailed-design.md §4.29、detailed-design.md §5.25、detailed-design.md §5.26"
-    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/export-session.service.test.ts
     implemented: true
     input: |-
       started の後に a. progress・done b. 中止を押した後に done c. 中止を押した後に aborted d. failed { NVR_FORMAT, params } e. 中止を押した後に failed f. a の終わった表示から「書き出した bundle を開く」
@@ -440,7 +440,7 @@ cases:
     priority: normal
     target: "renderer/services/export-session.service.ts の押せる条件"
     design_ref: "detailed-design.md §5.25、detailed-design.md §4.26"
-    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/export-session.service.test.ts
     implemented: true
     input: |-
       4 つの条件を全部満たす状態と、1 つずつ外した 8 状態(bundle を閉じた・書き出し中・nodeStatus が notFound・tooOld・unlaunchable・ヘルパーが starting・stopped・unavailable)。
@@ -456,7 +456,7 @@ cases:
     priority: normal
     target: "renderer/services/overlay.service.ts・preview.service.ts・hit-count.service.ts のヘルパーの状態"
     design_ref: "detailed-design.md §5.22、detailed-design.md §5.23、detailed-design.md §5.24、detailed-design.md §3.13"
-    spec_file: bundle-editor/packages/app/test/renderer/services/hit-count.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/hit-count.service.test.ts
     implemented: true
     input: |-
       パノラマ表示の地点 P で、区分を持った状態から a. ready → starting → ready b. starting の間に A の形を変え、プレビューを ON にする c. stopped の状態で数え上げの契機を起こし 0.5 秒進める d. unavailable の状態の一覧と属性 e. 重ね表示の応答が MASK_SERVICE_UNAVAILABLE f. starting の間に数え上げの契機を起こし 0.5 秒進める
@@ -473,7 +473,7 @@ cases:
     priority: high
     target: "renderer/services/edit-store.service.ts EditStore の clickPolygon・closePolygon・handleKey の Enter・setMask2dTarget"
     design_ref: "detailed-design.md §5.19、detailed-design.md §4.26、functional-design.md §2.18、functional-design.md §2.20"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       V0 で (0,0)・(4,0)・(4,4)・(0,4) を置き a. 3D を床 1.5 で始めて Enter b. 3D を床 −0.5 で始めて closePolygon(ダブルクリック)c. 3D を床 2 で始めて最初の頂点から 3 px をクリック d. 2D を口をつながずに Enter e. 2D を口 { dataset ds-a, index 3 } につないで closePolygon f. 口を外して 2D を closePolygon
@@ -490,7 +490,7 @@ cases:
     priority: normal
     target: "renderer/services/edit-store.service.ts の toolFitsMode(AppShell の表示の切り替えで道具を戻す判定)"
     design_ref: "detailed-design.md §4.26、functional-design.md §2.17、functional-design.md §2.22"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       道具 select・volumeRect・volumePolygon・volumeVertical・maskRect・maskPolygon と表示 cloud・pano の 12 通り
@@ -506,7 +506,7 @@ cases:
     priority: normal
     target: "renderer/edit/handles.ts の needsPressPoint"
     design_ref: "detailed-design.md §5.19、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/handles.test.ts
     implemented: true
     input: |-
       頂点・中点・角・辺・回転・上面の高さ・底面の高さ・本体の 8 種のハンドル
@@ -521,7 +521,7 @@ cases:
     priority: normal
     target: "renderer/view/edit-pointer.ts EditPointer"
     design_ref: "detailed-design.md §4.27、detailed-design.md §4.32.2、functional-design.md §2.17、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-pointer.test.ts
     implemented: true
     input: |-
       偽のハンドルの当たり・置く道具・視点の操作・置いている途中かの口で(修飾キーなし・書き出し中でない・クロップのハンドルに当たらない) a. 置いていないときハンドルの上で左を押す b. ハンドルの外・矩形の道具で左と右を押す c. 多角形の道具で左を 4.9 px と 5 px 動かして離す d. 選ぶ道具でハンドルの外を左で押す e. ハンドルの上で、矩形の armed・多角形の頂点 1 個以上を置いている途中に左を押す
@@ -538,7 +538,7 @@ cases:
     priority: normal
     target: "renderer/services/overlay.service.ts・preview.service.ts の捨てる時"
     design_ref: "detailed-design.md §2.12、detailed-design.md §5.24"
-    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/preview.service.test.ts
     implemented: true
     input: |-
       P で区分とプレビューのタイルを持った状態から a. Q へ移る b. bundle を閉じる c. 点群表示へ切り替える
@@ -554,7 +554,7 @@ cases:
     priority: normal
     target: "renderer/services/export-session.service.ts の状態の欄の行"
     design_ref: "detailed-design.md §5.26、functional-design.md §2.26"
-    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/export-session.service.test.ts
     implemented: true
     input: |-
       書き出し中に a. 読み取りプロセスの異常終了(BundleSession の片付け) b. a の後に done c. 終わった表示から次の書き出しを started にする
@@ -570,7 +570,7 @@ cases:
     priority: high
     target: "renderer/services/overlay.service.ts OverlayService.panoShown"
     design_ref: "detailed-design.md §5.22"
-    spec_file: bundle-editor/packages/app/test/renderer/services/overlay.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/overlay.service.test.ts
     implemented: true
     input: |-
       偽の要求の口で、地点 P の精密の要求を NVR_FORMAT で失敗させた後に a. 同じ地点 P の panoShown b. leave を呼ばずに別の地点 Q の panoShown。前の地点の失敗が地点を移っても残った不具合(2026-10-30)の回帰。
@@ -586,7 +586,7 @@ cases:
     priority: high
     target: "renderer/services/preview.service.ts PreviewService(setPano・setEnabled・reset)"
     design_ref: "detailed-design.md §5.24"
-    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/preview.service.test.ts
     implemented: true
     input: |-
       偽の要求の口で、地点 P・ON のプレビューの要求を NVR_FORMAT で失敗させるごとに a. 同じ地点 P の setPano と refresh b. 地点 Q の setPano c. OFF(setEnabled(false)) d. bundle を閉じる(reset)。古い失敗を残さないための回帰(2026-10-30)。
@@ -604,7 +604,7 @@ cases:
     priority: normal
     target: "renderer/services/overlay.service.ts OverlayService(要求の失敗側の世代の判定)"
     design_ref: "detailed-design.md §5.22"
-    spec_file: bundle-editor/packages/app/test/renderer/services/overlay.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/overlay.service.test.ts
     implemented: true
     input: |-
       偽の要求の口で、地点 P の panoShown を 2 回続けて呼び(世代 1・2)、a. 世代 2 を成功させて層を描いた後に、世代 1 を NVR_FORMAT で失敗させる b. 別の回で、世代 2 を待たせたまま世代 1 を NVR_FORMAT で失敗させ、続けてドラッグ(自己交差でない下書き)を 1 回動かす。UT-617 は成功側の古い世代だけを見ているため、失敗側の古い世代の判定(単体試験の受け皿の穴)を塞ぐ。
@@ -620,7 +620,7 @@ cases:
     priority: normal
     target: "renderer/services/overlay.service.ts OverlayService.valueChanged と signatureOf(値が null のとき)"
     design_ref: "detailed-design.md §5.22"
-    spec_file: bundle-editor/packages/app/test/renderer/services/overlay.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/overlay.service.test.ts
     implemented: true
     input: |-
       偽の要求の口で、V0 の値のまま地点 P の panoShown を呼び、精密の要求を成功させて層を描いた後に、a. 値を null にして valueChanged b. 値を V0 に戻して valueChanged c. A の zTop を変えて valueChanged。地点(#pano)が非 null のまま値の口が null を返す経路(単体試験の受け皿の穴)を塞ぐ。
@@ -638,7 +638,7 @@ cases:
     priority: high
     target: "renderer/services/edit-store.service.ts の textEntryFocused(AppShell の onKey が使う)"
     design_ref: "detailed-design.md §4.26"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       a. input の type が text・number・search・空・無し、小文字の input(text)、textarea・select・contenteditable の div b. null、input の type が checkbox・radio・range・button・color・大文字の CHECKBOX、button・body・div
@@ -653,7 +653,7 @@ cases:
     priority: normal
     target: "renderer/edit/placement.ts"
     design_ref: "detailed-design.md §4.26"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: "3 頂点の下書きに最後と同じ位置と別の位置をクリックする。"
     expected: "同じ位置は足さず閉じると 3 点。別の位置は足す。"

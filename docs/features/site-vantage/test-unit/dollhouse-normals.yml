@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-decode.ts の decodeOct16"
     design_ref: "detailed-design.md §12.12.1、functional-design.md §11.10.1"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "(u, v) を a. (127.5 相当の 127, 128) b. (255, 255) c. (0, 127) d. (255, 127) e. kke の床の点の (118, 129) f. kke の天井の点の (0, 254)"
     expected: "a. ほぼ (0, 0, 1) b. (0, 0, −1) c. ほぼ (−1, 0, 0) d. ほぼ (1, 0, 0) e. z > 0.9 f. z < −0.9。どれも長さ 1(1e-9)"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/view/node-decode.ts の decodeNode"
     design_ref: "detailed-design.md §12.12.1"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "position・rgb・normal_oct16 の 3 点(1 点 26 バイト。法線は +z・−z・+x)を a. normals 真・マスク無し b. normals 真・2 点目を隠すマスク c. normals を渡さない d. 属性が position と rgb だけで normals 真"
     expected: "a. normals が (0, 0, 127, 0, 0, −127, 127, 0, 0)、位置と色は法線の無いときと同じ b. (0, 0, 127, 127, 0, 0) c・d. normals が null"
@@ -37,7 +37,7 @@ cases:
     priority: normal
     target: "src/renderer/view/node-decode.ts の decodeNode"
     design_ref: "detailed-design.md §12.12.1"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "属性 normal(size 12)で a. (0, 2, 0) b. (0, 0, 0) c. (NaN, 0, 1) の 3 点 d. normal と normal_oct16 の両方を持つノード"
     expected: "a. (0, 127, 0) b・c. (0, 0, 0) d. normal_oct16 の値を使う"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/renderer/view/node-decode.ts の handleWorkerRequest、src/renderer/services/site.service.ts のノードの読み込み"
     design_ref: "detailed-design.md §12.12.1、§12.1"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "a. normals 真の decode の要求 b. normals 偽の要求 c. SiteService の表示のノードの読み込みで偽の decode に渡った入力"
     expected: "a. transfer に normals の buffer を含む b. 含まない c. normals が真"
@@ -64,7 +64,7 @@ cases:
     priority: high
     target: "src/renderer/view/dollhouse-cull.ts の isBackfacing"
     design_ref: "detailed-design.md §12.12.2、functional-design.md §11.3"
-    spec_file: site-vantage/test/renderer/view/dollhouse-cull.test.ts
+    spec_file: packages/app/test/renderer/view/dollhouse-cull.test.ts
     implemented: true
     input: "点 (0, 0, 0)・法線 (0, 1, 0)(× 127 の Int8 と同じ大きさも)で、カメラを a. (0, −5, 0)(外から) b. (0, 5, 0)(内から) c. 内積 0.09 の位置 d. 内積 0.11 の位置 e. 法線 (0, 0, 0) で a の位置"
     expected: "a. 真 b. 偽 c. 偽 d. 真 e. 偽。閾値は DOLLHOUSE_BACKFACE_DOT(0.1)"
@@ -77,7 +77,7 @@ cases:
     priority: normal
     target: "src/renderer/view/dollhouse-cull.ts の countBackfacing"
     design_ref: "detailed-design.md §12.12.2"
-    spec_file: site-vantage/test/renderer/view/dollhouse-cull.test.ts
+    spec_file: packages/app/test/renderer/view/dollhouse-cull.test.ts
     implemented: true
     input: "z 軸まわり 90° 回して (100, 200, 0) 動かす変換のノードに、法線 +x の 2 点と法線の無い 1 点を置き、カメラを a. 回した後の法線の向きの外側 b. 内側 c. normals が null のノード"
     expected: "a. backfacing 2・withNormals 2 b. backfacing 0・withNormals 2 c. どちらも 0"
@@ -90,7 +90,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-material.ts"
     design_ref: "detailed-design.md §12.12.2、functional-design.md §11.10.2"
-    spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: "a. createSharedUniforms の初期値 b. createCloudMaterial(shared, true) と (shared, false) c. 頂点シェーダの文字列"
     expected: "a. uDollhouse 偽・uBackfaceDot 0.1 b. uNormals が真と偽、共有の uniform は同じ参照 c. normalMatrix の法線と、透視では modelViewMatrix の位置・平行投影(projectionMatrix[3][3] が 1)では視線の向き (0, 0, −1) の内積で uBackfaceDot と比べ、uNormals が偽なら判定しない(拾う側の isPointHidden と同じ式。§12.12.3)"
@@ -103,7 +103,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の #addNode・setDollhouse・drawnNodes"
     design_ref: "detailed-design.md §12.12.2、§12.1、functional-design.md §11.6"
-    spec_file: site-vantage/test/renderer/view/cloud-view-dollhouse.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view-dollhouse.test.ts
     implemented: true
     input: "偽のローダーで a. normals を持つノード b. normals が null のノード を足し、c. setDollhouse(true)・(false) の前後の geometry の参照と描画の要求を見る d. drawnNodes を読む"
     expected: "a. normal の BufferAttribute(Int8・正規化)と uNormals 真 b. normal を持たず uNormals 偽 c. uDollhouse が真・偽に替わり、geometry の参照と LOD の要求の数は変わらない d. 各ノードの normals が足した配列か null"
@@ -117,7 +117,7 @@ cases:
     priority: high
     target: "src/renderer/services/dollhouse.service.ts の setMode・setCamera"
     design_ref: "detailed-design.md §12.7.1、functional-design.md §11.5、§11.7"
-    spec_file: site-vantage/test/renderer/services/dollhouse.service.test.ts
+    spec_file: packages/app/test/renderer/services/dollhouse.service.test.ts
     implemented: true
     input: "階 3F(床 8)の届いたサイトで a. setMode(dollhouse) b. setCamera(orbit) c. setMode(normal) の後に同じ値の setCamera(orbit)・setMode(normal)"
     expected: "a. isDollhouse 真・isOrbit 偽 b. isOrbit 真で camera の byUser 真、mode は dollhouse のまま c. isOrbit を変えない。a〜c のそれぞれで 1 回ずつ保存し、同じ値の入切は保存しない"
@@ -131,7 +131,7 @@ cases:
     priority: high
     target: "src/shared/dollhouse.ts の parseDollhouseState と DollhouseService の保存"
     design_ref: "detailed-design.md §12.2.2、§12.7.1、functional-design.md §11.8"
-    spec_file: site-vantage/test/shared/dollhouse.test.ts
+    spec_file: packages/app/test/shared/dollhouse.test.ts
     implemented: true
     input: "a. {mode: dollhouse, camera: orbit, cut: true, ceiling: 5} b. 以前の形 {mode: dollhouse, ceiling: 5} c. camera が firstPerson d. camera が 'x'・cut が 'yes'・知らないキー e. サービスが一人称で保存した行"
     expected: "a. {mode: dollhouse, camera: orbit} b. mode dollhouse だけ(camera・cut・ceiling 無し) c. camera 無し(一人称) d. null e. {mode} だけを持つ"
@@ -145,7 +145,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の setDollhouse・setCamera・cameraKind"
     design_ref: "detailed-design.md §12.7.2、functional-design.md §11.3、§11.4"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "偽のエンジンでサイトを開き、a. setDollhouse(true) b. setCamera(orbit, false) c. setCamera(firstPerson, false) d. パノラマの表示へ入る(PanoViewController)"
     expected: "a. ナビゲータの状態が同じ参照で、view の uDollhouse 真 b. cameraKind orbit で pitch は入る前の −10 のまま(視点が動かない) c. 一人称に戻ると位置・向きが入る前と同じ d. 入る前に cameraKind が firstPerson へ戻る"
@@ -159,7 +159,7 @@ cases:
     priority: high
     target: "src/renderer/view/point-size.ts の attenuatedPointPx"
     design_ref: "detailed-design.md §12.13、functional-design.md §2.5.2"
-    spec_file: site-vantage/test/renderer/view/point-size.test.ts
+    spec_file: packages/app/test/renderer/view/point-size.test.ts
     implemented: true
     input: "大きさ 0.7・高さ 800 px・縦の画角 60°・画素比 1 で奥行き a. 2 m b. 4 m c. 0.01 m d. 100 m e. 画素比 2 で 2 m"
     expected: "a. 0.7 ÷ 23 × 400 × √3 ÷ 2 ≒ 10.54 px b. a の半分 c. 50 d. 2 e. a の 2 倍(上限 100・下限 4)"
@@ -172,7 +172,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-material.ts、src/renderer/view/cloud-view.ts の setPointSizeMode・syncViewport"
     design_ref: "detailed-design.md §12.13"
-    spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: "a. createSharedUniforms の初期値 b. setPointSizeMode(attenuated, 0.7)・(fixed, 0.7) c. syncViewport(600) d. 頂点シェーダの文字列"
     expected: "a. uAttenuated 真・uAttenuatedSize 0.7 ÷ 23・uViewportHeight 1 b. uAttenuated が真・偽、uAttenuatedSize 0.7 ÷ 23 c. uViewportHeight 600 d. 減衰は projectionMatrix[3][3] が 1 のとき奥行きを 1 にして割り、2〜50 × uPixelRatio で挟む"
@@ -186,7 +186,7 @@ cases:
     priority: high
     target: "src/shared/bridge-api.ts の parseSettingsPatch、src/main/settings-store.ts の読み込み"
     design_ref: "detailed-design.md §12.13、§12.14、§2.1"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "a. 3 つとも無い settings.json b. {pointSizeMode: fixed, attenuatedPointSize: 0.35, background: '#20a0ff'} c. 範囲の外(mode 'x'・大きさ 0・1.5・0.333・背景 'red'・'#FFF') d. 同じ値の settings:update の patch"
     expected: "a. attenuated・0.7・#000000 b. そのまま読み、書き直しても同じ c. その項目を既定で読み、patch は null d. 受け付ける(c の値の patch は拒む)"
@@ -199,7 +199,7 @@ cases:
     priority: normal
     target: "src/renderer/services/settings.service.ts の mergeSettings"
     design_ref: "detailed-design.md §12.1"
-    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    spec_file: packages/app/test/renderer/services/settings.service.test.ts
     implemented: true
     input: "既定の写しへ {pointSizeMode: fixed}・{attenuatedPointSize: 0.5}・{background: '#ffffff'} を当てる"
     expected: "その項目だけが替わり、他は変わらない"
@@ -212,7 +212,7 @@ cases:
     priority: normal
     target: "src/shared/test-probe.ts の createRendererProbe"
     design_ref: "detailed-design.md §12.1、§12.12.2"
-    spec_file: site-vantage/test/shared/test-probe.test.ts
+    spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
     input: "ドールハウス・オービット・切り取り 5 m・法線つきの点 3 つのうち裏側 2 つの偽の表示を読む"
     expected: "mode dollhouse・camera orbit・cut 真・ceiling 5・withNormals 3・backfacing 2"
@@ -226,7 +226,7 @@ cases:
     priority: high
     target: "src/renderer/view/pick-hidden.ts の isPointHidden"
     design_ref: "detailed-design.md §12.12.3、functional-design.md §11.6"
-    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    spec_file: packages/app/test/renderer/view/pick-hidden.test.ts
     implemented: true
     input: "視点 (0, 0, 10)、ドールハウス入で a. 屋根 (0, 0, 3)・法線 (0, 0, −1) b. 床 (0, 0, 0)・法線 (0, 0, 1) c. 屋根の位置で法線 (1, 0, 0)(視線に直交)と、視点から点への向きとの内積が 0.09・0.11 の法線 d. 法線 null と (0, 0, 0) e. ドールハウス切で a"
     expected: "a. 真 b. 偽 c. 直交は偽、0.09 は偽、0.11 は真(閾値は DOLLHOUSE_BACKFACE_DOT) d. どちらも偽 e. 偽"
@@ -239,7 +239,7 @@ cases:
     priority: high
     target: "src/renderer/view/pick-hidden.ts の hideViewOf・isPointHidden"
     design_ref: "detailed-design.md §12.12.3、§53.7"
-    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    spec_file: packages/app/test/renderer/view/pick-hidden.test.ts
     implemented: true
     input: "光線 起点 (5, 5, 100)・向き (0, 0, −1) で a. ortho なし・ありの hideViewOf b. 横に 100 m 離れた点 (105, 5, 3) を、平行投影で法線 (0, 0, −1) と (1, 0, −0.05)、透視で (1, 0, −0.05) c. eye と viewDir がどちらも null の視点"
     expected: "a. 透視は eye が起点・viewDir が null、平行投影は eye が null・viewDir が (0, 0, −1)。dollhouse と rangeFar は写す b. 平行投影は真・偽、透視は真 c. 偽"
@@ -252,7 +252,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pick-hidden.ts の isPointHidden・hidesNothing"
     design_ref: "detailed-design.md §12.12.3"
-    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    spec_file: packages/app/test/renderer/view/pick-hidden.test.ts
     implemented: true
     input: "ドールハウス切で a. 透視・範囲 30 m・奥行き 30.01 と 30 b. 範囲 null と 0・奥行き 10⁶ c. 平行投影・範囲 30 d. hidesNothing を、判定なし・範囲 30・範囲 0・平行投影で範囲 30・ドールハウス入で"
     expected: "a. 真・偽 b. 偽 c. 偽 d. 真・偽・真・真・偽"
@@ -265,7 +265,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pick-hidden.ts の siteNormal"
     design_ref: "detailed-design.md §12.12.3"
-    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    spec_file: packages/app/test/renderer/view/pick-hidden.test.ts
     implemented: true
     input: "z 軸まわり 90° の逆転置で a. (127, 0, 0) b. (0, 0, 63) c. (0, 0, 64)"
     expected: "a. (0, 127, 0) b. null c. (0, 0, 64)"
@@ -278,7 +278,7 @@ cases:
     priority: high
     target: "src/renderer/view/pick.ts の pickCloudPoint・cloudPickable"
     design_ref: "detailed-design.md §12.12.3、§13.5.3、§53.7、functional-design.md §11.6"
-    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    spec_file: packages/app/test/renderer/view/pick-hidden.test.ts
     implemented: true
     input: "視点 (0, 0, 10) から仰角 −89° の画面の中心の光線の上に、7 m 先の屋根(法線 −z)と 10 m 先の床(法線 +z)を置き、a. ドールハウス入 b. 切と state 省略 c. 法線の無いノードで入 d. 屋根の法線が (1, 0, 0) で入 e. 範囲 8 m で入と切 f. 同じ向きの平行投影で、切・入・範囲 1 m g. cloudPickable の view の dollhouse・rangeFar を拾うたびに替え、持たない view も"
     expected: "a. 床 b. 屋根 c. 屋根 d. 屋根 e. 入は null・切は屋根 f. 屋根・床・屋根(範囲は当てない) g. 切で屋根、入で床、範囲 8 m で null、持たない view は屋根"
@@ -292,7 +292,7 @@ cases:
     priority: normal
     target: "src/renderer/view/node-decode.ts"
     design_ref: "detailed-design.md §12.12.1"
-    spec_file: site-vantage/test/renderer/view/node-decode.test.ts
+    spec_file: packages/app/test/renderer/view/node-decode.test.ts
     implemented: true
     input: "UT-1061〜UT-1064 の入力に、大文字の NORMAL_OCT16・u または v が 0 で z < 0 の値を足す"
     expected: "分岐の網羅 100%"
@@ -305,7 +305,7 @@ cases:
     priority: normal
     target: "src/renderer/view/dollhouse-cull.ts、src/renderer/view/point-size.ts"
     design_ref: "detailed-design.md §12.12.2、§12.13"
-    spec_file: site-vantage/test/renderer/view/dollhouse-cull.test.ts
+    spec_file: packages/app/test/renderer/view/dollhouse-cull.test.ts
     implemented: true
     input: "UT-1065・UT-1066・UT-1072 の入力に、奥行き 0・負と、法線の長さ 0.5 未満を足す"
     expected: "分岐の網羅 100%"
@@ -318,7 +318,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pick-hidden.ts、src/renderer/view/pick.ts の hiddenTest"
     design_ref: "detailed-design.md §12.12.3"
-    spec_file: site-vantage/test/renderer/view/pick-hidden.test.ts
+    spec_file: packages/app/test/renderer/view/pick-hidden.test.ts
     implemented: true
     input: "UT-1078〜UT-1082 の入力"
     expected: "pick-hidden.ts の分岐の網羅 100%、pick.ts の hiddenTest と呼ぶ側の分岐の網羅 100%"

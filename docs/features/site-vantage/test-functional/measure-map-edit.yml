@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(2D フロアマップでの計測の編集。FT-5005〜FT-5014 の帯。見本は site-vantage/e2e/measure-map-edit.spec.ts)。
+# test-functional.yml の分割パーツ(2D フロアマップでの計測の編集。FT-5005〜FT-5014 の帯。見本は packages/app/e2e/measure-map-edit.spec.ts)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
 # 手順 ME(準備): measure-map.yml の手順 MM と同じ(偽の地図棟を開き、地図が描けて回転が 0 になるのを待ち、右パネルの計測の区画を出す)。
@@ -12,7 +12,7 @@ cases:
     priority: high
     req_ref: "REQ-1190"
     design_ref: "機能設計 §12.21.2"
-    spec_file: site-vantage/e2e/measure-map-edit.spec.ts
+    spec_file: packages/app/e2e/measure-map-edit.spec.ts
     precondition: "接続先: 偽(地図棟)。手順 ME。"
     steps:
       - "距離(自由)を部屋の (2, 2)・(7, 2) に置く(道具は選んだまま)。"
@@ -31,7 +31,7 @@ cases:
     priority: high
     req_ref: "REQ-1191"
     design_ref: "機能設計 §12.21.3"
-    spec_file: site-vantage/e2e/measure-map-edit.spec.ts
+    spec_file: packages/app/e2e/measure-map-edit.spec.ts
     precondition: "接続先: 偽(地図棟)。手順 ME。"
     steps:
       - "距離(自由)を部屋の (2, 2)・(6, 2) に置き、道具を選んだまま口 F の drawn.gizmos のうち target が measure のもの(以下 gizmo。+X・+Y の向きは矢印の掴む点、円弧の半径は円弧の掴む点と原点の距離から求める)を読む。道具を外し、gizmo を読む。"
@@ -56,7 +56,7 @@ cases:
     priority: high
     req_ref: "REQ-1192"
     design_ref: "機能設計 §12.21.4、機能設計 §12.21.1"
-    spec_file: site-vantage/e2e/measure-map-edit.spec.ts
+    spec_file: packages/app/e2e/measure-map-edit.spec.ts
     precondition: "接続先: 偽(地図棟)。手順 ME。"
     steps:
       - "距離(自由)を (2, 2)・(6, 2)(1 つ目)と (2, 6)・(6, 6)(2 つ目。選ばれる)に置く。道具を選んだまま 1 つ目のラベルの上へカーソルを載せ、floor-map-measure-tools の数を読む。"

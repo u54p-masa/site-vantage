@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/shared/center-layout.ts の DEFAULT_CENTER_LAYOUT・LEGACY_CENTER_LAYOUT・visibleSlots"
     design_ref: "detailed-design.md §58.3"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "2 つの既定の visibleSlots と各位置の種類"
     expected: "既定は top-left(view3d)・bottom-left(map)・bottom-right(elevation・north)、旧来は top-left(view3d)・bottom-left(map) だけ。比はそれぞれ 0.6 と 0.66"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/shared/center-layout.ts の readCenterLayout・fixCenterLayout"
     design_ref: "detailed-design.md §58.3"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "undefined、比 2・-1・文字列、top.left の kind が map、知らない種類と向き、2 つの map"
     expected: "undefined は fallback と等しい。比は 0.9・0.1・fallback の値。top.left は view3d、知らない種類・向きは fallback の値、2 つ目の map(PANE_SLOTS の順で後)は elevation"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/shared/center-layout.ts の parseCenterLayout"
     design_ref: "detailed-design.md §58.3"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "DEFAULT_CENTER_LAYOUT と、それを 1 か所ずつ壊した 6 通り"
     expected: "既定は同じ値を返し、6 通りはどれも null"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/shared/center-layout.ts の setPaneKind・paneChoices"
     design_ref: "detailed-design.md §58.3"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "既定で bottom-right を map、top-left を map、bottom-left を view3d"
     expected: "bottom-right が map・bottom-left が elevation(north)。top-left と view3d の指定は元のまま(同じ参照)。paneChoices は top-left が [view3d]、他は [map, elevation]"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/shared/center-layout.ts の setRowSplit・setCenterSplit・setPaneFacing・setRatio・resetRatio・mapShown・elevationSlots"
     design_ref: "detailed-design.md §58.3"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "既定に下の分割の解除・上下の分割の解除・上の分割・bottom-right の向きを east・center の比 0.95・top の比の既定戻し"
     expected: "解除で bottom-right が出ない(mapShown は真)、上下の解除で mapShown が偽・elevationSlots が空、上の分割で top-right が出る、向きが east、比は 0.9、resetRatio は 0.5(段)と 0.6(上下)"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/shared/center-layout.ts の splitPx・ratioFromPx"
     design_ref: "detailed-design.md §58.3"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "(1005, 0.6)・(1005, 0.05)・(1005, 0.95)・(205, 0.6)・ratioFromPx(500, 1005)・ratioFromPx(10, 1005)"
     expected: "600・120・880・100・0.5・0.1"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/main/settings-store.ts の normalizeSettings・parseSettingsPatch・SettingsStore"
     design_ref: "detailed-design.md §58.4"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "center の無い設定(既定と LEGACY を渡す)、壊れた center、{ center: 正しい形 } と { center: map が 2 つ } の変更、SettingsStore に centerDefault を渡してファイルの無い起動"
     expected: "既定・LEGACY の値になり、壊れた項目だけが既定。正しい変更は受けて保存の後に読み直しても同じ、map が 2 つの変更は null。ファイルが無い起動の center は centerDefault"
@@ -102,7 +102,7 @@ cases:
     priority: normal
     target: "src/main/test-hooks.ts の readTestOptions"
     design_ref: "detailed-design.md §58.12"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "legacy・default・空・other"
     expected: "legacy・default・null・null"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/renderer/view/elevation-camera.ts の facingDir・facingRight"
     design_ref: "detailed-design.md §58.8"
-    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    spec_file: packages/app/test/renderer/view/elevation-camera.test.ts
     implemented: true
     input: "4 つの向き"
     expected: "視線は (0,1,0)・(1,0,0)・(0,−1,0)・(−1,0,0)、右は (1,0,0)・(0,−1,0)・(−1,0,0)・(0,1,0)"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/renderer/view/elevation-camera.ts の sideView・facingDir・facingRight"
     design_ref: "detailed-design.md §58.8"
-    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    spec_file: packages/app/test/renderer/view/elevation-camera.test.ts
     implemented: true
     input: "中心 (3, 4, 5) を方位 90(北)と 0(東)・高さ 7、facingDir(45)、facingRight(90)"
     expected: "北は cu 3・cz 5・cd 4・高さ 7、東は cu −4・cd 3。facingDir(45) は (√½, √½, 0)、facingRight(90) の x は 1"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/renderer/view/elevation-camera.ts の projectElevation・unprojectElevation"
     design_ref: "detailed-design.md §58.8"
-    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    spec_file: packages/app/test/renderer/view/elevation-camera.test.ts
     implemented: true
     input: "中心 (0, 1)・高さ 10 m・200 × 100 px の北の立面に (1, 9, 2) と (0, 0, 1)"
     expected: "(1,9,2) は (110, 40)、(0,0,1) は (100, 50)。unproject は u・z を ±1e-9 で戻す"
@@ -154,7 +154,7 @@ cases:
     priority: high
     target: "src/renderer/view/elevation-camera.ts の rotateElevation・zoomHeight"
     design_ref: "detailed-design.md §58.8"
-    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    spec_file: packages/app/test/renderer/view/elevation-camera.test.ts
     implemented: true
     input: "方位 90 で幅 400 px の横 100 px と 0 px、高さ 10 でホイール −500・+1e6・−1e6"
     expected: "100 px は lockRotate と同じ 0、0 px は 90。高さは 10 × exp(−0.5)・50000・0.5"
@@ -167,7 +167,7 @@ cases:
     priority: normal
     target: "src/renderer/view/elevation-camera.ts の fitHeightAbout"
     design_ref: "detailed-design.md §58.8"
-    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    spec_file: packages/app/test/renderer/view/elevation-camera.test.ts
     implemented: true
     input: "箱 (0,0,0)〜(20,10,4) の 8 隅を中心 (10, 5, 2) の方位 90 と 0、中心 (0, 0, 2) の方位 90(aspect 2)"
     expected: "11・5.5・22"
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "src/renderer/view/elevation-camera.ts の sightMarks"
     design_ref: "detailed-design.md §58.8"
-    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    spec_file: packages/app/test/renderer/view/elevation-camera.test.ts
     implemented: true
     input: "北の立面に、東を向く(yaw の東)水平のカメラと、北を向く水平のカメラ、北を向き 30° 見下ろすカメラ"
     expected: "東向き(direction が +x)は 3 本とも右へ 60 px(y は同じ)。北向きの水平は中央の線が無く、両端の線 2 本が左右へ 60 px。見下ろしは中央の線が真下へ 60 px"
@@ -193,7 +193,7 @@ cases:
     priority: normal
     target: "src/renderer/view/elevation-camera.ts の writeElevationCamera"
     design_ref: "detailed-design.md §58.8"
-    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    spec_file: packages/app/test/renderer/view/elevation-camera.test.ts
     implemented: true
     input: "北・中心 (2, 3)・高さ 10・aspect 2(cd なし)と、cd 60000"
     expected: "cd なしは位置 (2, −300, 3)・視線 (0, 1, 0)・left −10・right 10・top 5・bottom −5・near 0.1・far 20000。cd 60000 は位置の y が 59700"
@@ -206,7 +206,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の select"
     design_ref: "detailed-design.md §58.10"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "根と左右の子 2 つの木に、左の子だけを見る透視と右の子だけを見る平行投影、片方だけの配列"
     expected: "和では 2 つの子がどちらも選ばれ、priority は各カメラでの値の大きいほう。片方の配列は単体の select と同じ選択"
@@ -219,7 +219,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-view.ts の updateViews・update"
     design_ref: "detailed-design.md §58.10"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "偽の selector を入れた CloudView に update(camera, h) と updateViews([a, b])"
     expected: "selector が受けた view はそれぞれ [{ camera, height: h }] と [a, b]。範囲を入れているときは limits に maxDistance を入れて渡す"
@@ -232,7 +232,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の addLodView・reselectNow"
     design_ref: "detailed-design.md §58.10"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "controllerHarness で口を 1 つ足し、点群の表示とパノラマの表示で reselectNow、口を外してパノラマの表示で reselectNow"
     expected: "点群の表示は view が 2 つ、パノラマの表示は足した口の 1 つ、外した後のパノラマの表示は選び直さない"
@@ -245,7 +245,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-edl.ts の CloudEdlPass.render"
     design_ref: "detailed-design.md §58.7"
-    spec_file: site-vantage/test/renderer/view/cloud-edl.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-edl.test.ts
     implemented: true
     input: "描画バッファ 400 × 300 の偽の renderer で size { 100, 50 } と無しで描く"
     expected: "描画先の作り方へ渡した大きさと uSize が 100 × 50、無しでは 400 × 300"
@@ -258,7 +258,7 @@ cases:
     priority: normal
     target: "src/renderer/app/pane-menu.ts・elevation-pane.ts・viewport.ts・floor-map.ts と src/renderer/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §58.5"
-    spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
+    spec_file: packages/app/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文の文字列と ja / en の辞書"
     expected: "pane-menu-・pane-menu-kind-・pane-menu-split-row・pane-menu-split-center・layout-splitter-center・elevation-canvas が現れ、floor-map-close・floor-map-open・pane-menu-facing-(向きは帯のボタンで替える)・pane-menu-crop-(当て方は帯の 2 つのトグルで選ぶ)が現れない。layout の鍵が ja / en の両方にある"
@@ -271,7 +271,7 @@ cases:
     priority: high
     target: "src/shared/center-layout.ts の readCenterLayout・parseCenterLayout・setPaneCrop"
     design_ref: "detailed-design.md §58.15"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "crop の無いペイン・crop が other のペイン、bottom-right に own・top-left に off"
     expected: "読みは linked、検証は null。bottom-right が own になり、top-left は元のまま(同じ参照)"
@@ -284,7 +284,7 @@ cases:
     priority: high
     target: "src/shared/crop.ts の readPaneCropRows・parsePaneCropPatch・applyPaneCropPatch・findPaneCrop"
     design_ref: "detailed-design.md §58.15"
-    spec_file: site-vantage/test/shared/crop.test.ts
+    spec_file: packages/app/test/shared/crop.test.ts
     implemented: true
     input: "知らない位置・知らないインスタンス・同じ組が 2 行の列、正しい変更と位置の無い変更、2 つの位置への書きと片方の消し"
     expected: "知らない行を捨てて同じ組は後ろを残す。位置の無い変更は null。書いた 2 つの位置を別々に引け、消した位置は null"
@@ -297,7 +297,7 @@ cases:
     priority: normal
     target: "src/main/settings-store.ts の normalizeSettings・SettingsStore.patch・forgetInstances 相当"
     design_ref: "detailed-design.md §58.15"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "bottom-right の箱の変更を保存して開き直し、インスタンスを消す"
     expected: "開き直しても同じ箱が引け、インスタンスを消すとその行が無い"
@@ -310,7 +310,7 @@ cases:
     priority: high
     target: "src/renderer/services/crop.service.ts の follow・paneBox・setPaneBox・ensurePaneBox"
     design_ref: "detailed-design.md §58.15"
-    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    spec_file: packages/app/test/renderer/services/crop.service.test.ts
     implemented: true
     input: "保存済みの行を持つ設定で follow、setPaneBox(done 偽・真)、プライマリの箱あり・なしで ensurePaneBox"
     expected: "保存済みの箱が引ける。done 偽は保存しない、真は paneCrop を 1 回保存。ensurePaneBox はプライマリの箱か fallback の箱を置き、既にあれば何もしない"
@@ -323,7 +323,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-view.ts の pushCrop・popCrop"
     design_ref: "detailed-design.md §58.15"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "箱 A を当てたノードのある CloudView で pushCrop(B)・popCrop、pushCrop(null)・popCrop"
     expected: "push の間は uCrop が真で行列が B の値、null では uCrop が偽、pop の後は A の値に戻り、crop の getter は A のまま"
@@ -336,7 +336,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の select"
     design_ref: "detailed-design.md §58.15"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "根と左右の子の木を両方見る 2 つのカメラに、左の子だけを含む箱(カメラ 1)と null(カメラ 2)、片方を undefined にして引数の箱"
     expected: "箱 null のカメラがあれば両方の子が選ばれ、両方に左だけの箱なら左だけ。undefined は引数の箱を使う"
@@ -349,7 +349,7 @@ cases:
     priority: normal
     target: "src/renderer/view/crop-layer.ts の update"
     design_ref: "detailed-design.md §58.15"
-    spec_file: site-vantage/test/renderer/view/crop-layer.test.ts
+    spec_file: packages/app/test/renderer/view/crop-layer.test.ts
     implemented: true
     input: "handles 空で edgeColor #7fd3ff と無し"
     expected: "辺の材質(実線と隠れた分の点線の 2 つ。2026-11-07 に点線を足した)の色がどちらもそれぞれ #7fd3ff と CROP_EDGE_COLOR"
@@ -362,7 +362,7 @@ cases:
     priority: high
     target: "src/renderer/view/elevation-camera.ts の elevationBoxRect・elevationBoxHandles・pickElevationBoxHandle"
     design_ref: "detailed-design.md §58.15"
-    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    spec_file: packages/app/test/renderer/view/elevation-camera.test.ts
     implemented: true
     input: "中心 (0, 0, 1)・辺 (4, 2, 2)・角 0 の箱を、中心 (0, 1)・高さ 10 m・200 × 100 px の北の立面へ。(100, 40)・(100, 45)・(100, 50)・(10, 10)"
     expected: "矩形は x 80〜120・y 40〜60。取っ手は top (100, 40)・bottom (100, 60)・left (80, 50)・right (120, 50)。当たりは top・top・move・null"
@@ -375,7 +375,7 @@ cases:
     priority: high
     target: "src/renderer/view/elevation-camera.ts の dragElevationBox"
     design_ref: "detailed-design.md §58.15"
-    spec_file: site-vantage/test/renderer/view/elevation-camera.test.ts
+    spec_file: packages/app/test/renderer/view/elevation-camera.test.ts
     implemented: true
     input: "UT-6527 の箱と立面(1 px = 0.1 m)で top を dy −20、right を dx 10、move を (10, −10)、bottom を dy −100、東の立面で right を dx 10"
     expected: "top は z の辺 4・中心 z 2。right は x の辺 5・中心 x 0.5。move は中心 (1, 0, 2)。bottom は z の辺 0.1(下限)。東の立面の right は y の辺 3・中心 y −0.5"
@@ -388,7 +388,7 @@ cases:
     priority: high
     target: "src/shared/center-layout.ts の readCenterLayout・DEFAULT_PANE_VIEW"
     design_ref: "detailed-design.md §58.16"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "bottom-right が kind elevation・facing east・crop own の設定、view の projection が other のペイン"
     expected: "bottom-right は kind view3d・view が DEFAULT_PANE_VIEW・facing east・crop own。不正な projection は ortho"
@@ -401,7 +401,7 @@ cases:
     priority: high
     target: "src/shared/center-layout.ts の parseCenterLayout・setPaneKind・fixCenterLayout"
     design_ref: "detailed-design.md §58.16"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "既定、kind elevation のペイン、view の欠けたペイン。既定で bottom-right に map"
     expected: "既定は受け、他は null。bottom-right が map、bottom-left が view3d で view が DEFAULT_PANE_VIEW"
@@ -414,7 +414,7 @@ cases:
     priority: normal
     target: "src/shared/center-layout.ts の setPaneView・view3dSlots"
     design_ref: "detailed-design.md §58.16"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "bottom-right に { source: pano }、top-left に { projection: perspective }、bottom-right に今と同じ値"
     expected: "bottom-right の source だけが pano、top-left と同じ値は同じ参照。view3dSlots は既定で [bottom-right]"
@@ -427,7 +427,7 @@ cases:
     priority: high
     target: "src/renderer/view/pane-view.ts の setState・setLockCenter・activeCamera"
     design_ref: "detailed-design.md §58.16"
-    spec_file: site-vantage/test/renderer/view/pane-view.test.ts
+    spec_file: packages/app/test/renderer/view/pane-view.test.ts
     implemented: true
     input: "サイトの箱 (0,0,0)〜(20,10,4) の PaneView に DEFAULT_PANE_VIEW と facing north、その後 setLockCenter((5, 5, 1))"
     expected: "オービットの仰角 0・方位 90・注視点 (10, 5, 2)、activeCamera が平行投影。中心を移すと注視点が (5, 5, 1) で距離と方位は同じ"
@@ -440,7 +440,7 @@ cases:
     priority: high
     target: "src/renderer/view/pane-view.ts の setState"
     design_ref: "detailed-design.md §58.16"
-    spec_file: site-vantage/test/renderer/view/pane-view.test.ts
+    spec_file: packages/app/test/renderer/view/pane-view.test.ts
     implemented: true
     input: "UT-6532 の後に { projection: perspective, nav: firstPerson, viewLock: none }"
     expected: "activeCamera が透視、ナビゲータの状態が一人称、viewLock が none"
@@ -453,7 +453,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pane-view.ts の fit・orient"
     design_ref: "detailed-design.md §58.16"
-    spec_file: site-vantage/test/renderer/view/pane-view.test.ts
+    spec_file: packages/app/test/renderer/view/pane-view.test.ts
     implemented: true
     input: "固定なし・オービットで orient(top)、固定サイドで orient(top)"
     expected: "固定なしは仰角 −89.9 で真、サイドの固定の間は偽で視点が変わらない"
@@ -466,7 +466,7 @@ cases:
     priority: high
     target: "src/renderer/view/pane-view.ts の openPano・look・zoomFov・closePano"
     design_ref: "detailed-design.md §58.16"
-    spec_file: site-vantage/test/renderer/view/pane-view.test.ts
+    spec_file: packages/app/test/renderer/view/pane-view.test.ts
     implemented: true
     input: "透視・一人称・固定なしの状態で、撮影位置 (3, 4, 1.5) のパノラマを開き、look(100, 0, 400)、zoomFov(−300)、closePano"
     expected: "開くと camera の位置が撮影位置で panoOn が真、look で方位が変わり、zoomFov で fov が小さくなる(下限 30°。プライマリの PANO_FOV_MIN と同じ)。閉じると panoOn が偽で位置は撮影位置のまま"
@@ -479,7 +479,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pane-view.ts の lodView"
     design_ref: "detailed-design.md §58.16"
-    spec_file: site-vantage/test/renderer/view/pane-view.test.ts
+    spec_file: packages/app/test/renderer/view/pane-view.test.ts
     implemented: true
     input: "点群の表示で lodView(300, null)、パノラマの表示で lodView(300, null)"
     expected: "前者は { camera: activeCamera, height: 300, crop: null }、後者は null。limits と budget(4,000,000)を渡せばその 2 つも載る"
@@ -492,7 +492,7 @@ cases:
     priority: normal
     target: "src/renderer/app/view-toolbar.ts・pane-3d.ts・viewport.ts の帯"
     design_ref: "detailed-design.md §58.16、detailed-design.md §58.17.3、detailed-design.md §58.17.5、detailed-design.md §10.15.5"
-    spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
+    spec_file: packages/app/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文"
     expected: "view-toolbar.ts に view-kind-pano・view-kind-pano-settings・view-kind-cloud・view-kind-cloud-settings(この順)・表示設定と画質調整のポップオーバー(prefix)・pano-markers-toggle・pano-markers-occlusion・view-crop・view-crop-settings・クロップのポップオーバー(prefix)・sv-view-ops-menu(prefix・s().viewLock・[ops]=\"viewOps()\")・view-orbit・view-projection・viewOpsPairs(s().viewLock, …)・view-fit・表示設定のポップオーバーへの dollhouseRow があり、帯のドールハウス・向き・固定のボタン(modes orient・modes view-lock)と視点の操作の view-crop-(own・linked)が無い。pane-3d.ts が sv-view-toolbar と 'pane-' + slot() + '-' を持つ。帯の並びはプライマリと副ペインで同じ view-kind-pano・view-kind-pano-settings・view-kind-cloud・view-kind-cloud-settings・view-cloud-tools・pano-markers-toggle・pano-markers-occlusion・view-crop・view-crop-settings・視点の操作(プライマリは data-testid=\"view-ops\" のボタン、副ペインは sv-view-ops-menu)・view-fit で、view-display-menu・帯のドールハウス・向き・固定のボタンが無い"
@@ -505,7 +505,7 @@ cases:
     priority: high
     target: "src/renderer/view/sight-frustum.ts の sightFrustum・frustumDepth"
     design_ref: "detailed-design.md §58.16"
-    spec_file: site-vantage/test/renderer/view/sight-frustum.test.ts
+    spec_file: packages/app/test/renderer/view/sight-frustum.test.ts
     implemented: true
     input: "位置 (1, 2, 3)・方位 0・仰角 0・fov 90 のカメラ、aspect 2、depth 2。frustumDepth(10)・(30)・(100)"
     expected: "頂点 (1, 2, 3)、底面の中心 (3, 2, 3)、底面の 4 隅の z は 3 ± 2、y は 2 ± 4。frustumDepth は 1.5・2.4・4"
@@ -518,7 +518,7 @@ cases:
     priority: high
     target: "src/shared/center-layout.ts の closePane"
     design_ref: "detailed-design.md §58.16"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "既定で bottom-right、既定で bottom-left、下を分けていない旧来の配置で bottom-left、top-left"
     expected: "bottom-right を閉じると bottom.split が偽で left は map。bottom-left を閉じると bottom.split が偽で left が元の右(view3d)。旧来の bottom-left(段を分けていない)と top-left は同じ参照(閉じない)"
@@ -531,7 +531,7 @@ cases:
     priority: high
     target: "src/shared/center-layout.ts の readCenterLayout・parseCenterLayout・setBottomVisible・closable・visibleSlots"
     design_ref: "detailed-design.md §58.16"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "split 偽で bottomVisible の無い設定、既定で setBottomVisible(偽)→(真)、既定と旧来の配置の closable、split 偽の変更"
     expected: "読みは split 真・bottomVisible 偽。隠すと出ている位置が top-left だけで bottom は同じ参照、出すと 3 つに戻る。closable は既定で top-left・top-right が偽、bottom-left・bottom-right が真、旧来の bottom-left は偽。split 偽の変更は null"
@@ -544,7 +544,7 @@ cases:
     priority: high
     target: "src/renderer/view/pane-view.ts の fitBox・#placeLock"
     design_ref: "detailed-design.md §5.6.1、detailed-design.md §58.16"
-    spec_file: site-vantage/test/renderer/view/pane-view.test.ts
+    spec_file: packages/app/test/renderer/view/pane-view.test.ts
     implemented: true
     input: "サイトの箱 [0, 20]×[0, 10]×[0, 4]・縦横比 2。a. 透視・一人称で位置 (50, 50, 50)・方位 25・仰角 −30 から fitBox(null) b. 続けて中心 (5, 5, 1)・辺 2・yaw 0.3 の箱で fitBox c. 平行投影のオービット(方位 25・仰角 −30)で fitBox(null) d. 既定(平行投影・サイドの固定)で fitBox(null) e. 視点が無い・パノラマの表示の間"
     expected: "a. 一人称のまま fitBoxView(サイトの箱の 8 頂点) の位置 b. クロップの箱の 8 頂点の fitBoxView の位置 c. オービットのまま注視点 (10, 5, 2)・向きを保ち、縮尺がペインの高さ 200 px の fitBoxView の縮尺 d. 仰角 0・注視点 (10, 5, 2) で、縮尺が仰角 0 の向きの fitBoxView の縮尺 e. 偽"
@@ -557,7 +557,7 @@ cases:
     priority: high
     target: "src/shared/pane-display.ts の readPaneDisplay・isPaneDisplay・mergePaneDisplay・paneDisplayOf と src/shared/center-layout.ts の readView・parseView"
     design_ref: "detailed-design.md §58.4、detailed-design.md §58.16"
-    spec_file: site-vantage/test/shared/pane-display.test.ts
+    spec_file: packages/app/test/shared/pane-display.test.ts
     implemented: true
     input: "a. undefined、{ pointSize 4・edl 'yes'・background '#FFFFFF'・cloudQuality { maxDepth 5 } }、fallback 付きで不正な pointSize b. そろった値・余分なキー・edl の欠け・range −1・pointSizeMode 'big' c. 空の変更・同じ値・edl と cloudQuality の一部 d. display を消した DEFAULT_CENTER_LAYOUT の写し、display の pointSize 5"
     expected: "a. 既定の同じ参照、pointSize 4 と maxDepth 5 だけ替わる、fallback の同じ参照 b. 真・偽・偽・偽・偽 c. 同じ参照、edl と preset custom・range 20 だけ替わる、AppSettings の 8 項目を取り出す d. readCenterLayout は既定の display で埋め、parseCenterLayout は null、そろっていれば通り pointSize 5 を保つ マーカーの遮蔽 markerOcclusion は 9 項目め(既定 false、真偽値だけ)、上限 pointBudget は 10 項目め(既定 800 万、POINT_BUDGET_OPTIONS = SETTINGS_LIMITS.pointBudget.options の 8 つだけ。paneDisplayOf は AppSettings の同じ項目を写す)"
@@ -570,7 +570,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の select(LodCamera.limits)"
     design_ref: "detailed-design.md §58.16、cloud-settings detailed-design.md §47.6"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "根と子 r0 の木に、a. maxDepth 0 のカメラだけ / 上限の無いカメラを足す b. 半径 49.5 px のカメラと minNodePixels 70 のカメラ / 50 のカメラ c. maxDistance 10 のカメラだけ / 200 のカメラを足す"
     expected: "a. r だけ / r と r0 b. r だけ / r と r0 c. 空 / r と r0"
@@ -583,7 +583,7 @@ cases:
     priority: normal
     target: "src/renderer/app/view-toolbar.ts の toggleCrop・クロップのポップオーバーの配線、src/renderer/app/crop-popover.ts の applies・CROP_APPLY_KEYS"
     design_ref: "detailed-design.md §58.16、detailed-design.md §10.15.5"
-    spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
+    spec_file: packages/app/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文と ja / en の辞書"
     expected: "view-toolbar.ts の toggleCrop が paneCropToggled(this.s().crop, this.s().primaryCrop) で crop を出し、ポップオーバーの apply が { kind: 'crop', crop: $event } を出す。view-crop-off が無い。crop-popover.ts の applies が ['own', 'linked'] で、タイルの名前が cropMode.applyOwn・applyLinked、題が layout.crop.own・linked、crop-apply-off が無い。layout.crop.own・linked と cropMode.apply・applyOwn・applyLinked が ja / en の両方にあり、view.ops.crop は無い"
@@ -597,7 +597,7 @@ cases:
     priority: normal
     target: "src/renderer/app/pane-3d.ts の #prepare・#present、src/renderer/view/view-engine.ts の #drawSubViews、src/renderer/view/pano-view-controller.ts の subViewMarks・#select・#targetAt、src/renderer/app/display-panel.ts"
     design_ref: "detailed-design.md §58.7、detailed-design.md §58.16、detailed-design.md §47.6"
-    spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
+    spec_file: packages/app/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "原文"
     expected: "pane-3d.ts が host.marks() を SubViewFrame.marks に渡し(occlude = display.markerOcclusion && 点群の表示)、当たりを screenGroups で取り、ctx.ellipse を持たない。view-engine.ts が marks.occlude で副ペインごとの MarkComposite の描画先へ描いて compose する。pano-view-controller.ts が subViewMarks を持ち、印の入切を setGroups の visible に写し、入切が偽なら当たりを返さない。display-panel.ts は marker-occlusion と SharedDisplay を持たず、view-toolbar.ts が emit({ kind: 'occlusion' })、pane-3d.ts が case 'occlusion'、viewport.ts が pano-markers-occlusion を持つ"
@@ -610,7 +610,7 @@ cases:
     priority: high
     target: "src/shared/pane-display.ts の DISPLAY_PRESETS・displayPresetPatch・matchingDisplayPreset"
     design_ref: "detailed-design.md §47.2"
-    spec_file: site-vantage/test/shared/pane-display.test.ts
+    spec_file: packages/app/test/shared/pane-display.test.ts
     implemented: true
     input: "3 つのプリセットの値、既定の表示設定、カラーを重ねたもの、さらに透明度 10 / データセットの色、X-Ray を重ねたもの、さらに減衰 1・背景白・エッジ・上限 200 万 / 固定 2 px"
     expected: "color = rgb・0・減衰 0.3、dataset = dataset・0・減衰 0.3、xray = mono・99・固定 1 px。知らない ID は null。既定は null、カラーを重ねれば color、透明度を変えれば null、データセットの色なら dataset。X-Ray は xray で、減衰・背景・エッジ・上限を変えても xray、固定 2 px なら null"
@@ -623,7 +623,7 @@ cases:
     priority: high
     target: "src/shared/center-layout.ts の lowerPaneBudgets、src/shared/pane-display.ts の lowerPointBudget"
     design_ref: "detailed-design.md §47.3"
-    spec_file: site-vantage/test/shared/center-layout.test.ts
+    spec_file: packages/app/test/shared/center-layout.test.ts
     implemented: true
     input: "lowerPointBudget(800 万・1 億・200 万)。既定のレイアウト、top-right が 200 万のもの、top-right と bottom-right が 200 万のもの"
     expected: "400 万・6,000 万・null。既定は top-right・bottom-right が 400 万のカスタムになり、top-left と bottom-left(地図)は同じ参照。top-right が 200 万なら bottom-right だけ 400 万。両方 200 万なら同じ参照"
@@ -636,7 +636,7 @@ cases:
     priority: high
     target: "src/renderer/app/hover-menu.ts の HoverMenu、src/renderer/app/view-ops-menu.ts の parseViewOp"
     design_ref: "detailed-design.md §58.17.2、detailed-design.md §58.17.5"
-    spec_file: site-vantage/test/renderer/app/view-ops-menu.test.ts
+    spec_file: packages/app/test/renderer/app/view-ops-menu.test.ts
     implemented: true
     input: "手で進める時計を渡した HoverMenu への enter・leave・click・close の列。parseViewOp(view-orient-bird・view-lock-bottom・view-lock-bird・view-orbit・view-lock-none・view-orient-north)"
     expected: "定数は 100 と 200。enter の 99 ms 後は閉じ、100 ms で開く(pinned 偽)。leave の 150 ms 後に enter すれば閉じず、leave の 199 ms 後は開き 200 ms で閉じる。100 ms 前に leave すれば開かない。click で pinned 真に開き leave しても閉じず、もう一度 click で閉じる。開く待ちの間の click はすぐ固定で開く。ホバーで開いた後の click は閉じずに固定する。close は固定でも閉じ、enter の直後の close の後も開かず、待ちが残らない。組の組み立て(viewOpsPairs)は UT-8670。parseViewOp は orient bird・lock bottom・lock bird・other(view-orbit・view-lock-none・view-orient-north)"
@@ -649,7 +649,7 @@ cases:
     priority: normal
     target: "src/renderer/app/viewport.ts の viewOps・viewOp、src/renderer/app/view-ops-panel.ts の ViewOpsPanel、src/renderer/app/view-ops-menu.ts の ViewOpsMenu・ViewOpsGlyph、src/renderer/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §58.17.1、detailed-design.md §58.17.3、detailed-design.md §58.17.5"
-    spec_file: site-vantage/test/renderer/app/center-layout-sources.test.ts
+    spec_file: packages/app/test/renderer/app/center-layout-sources.test.ts
     implemented: true
     input: "viewport.ts・view-ops-panel.ts・view-ops-menu.ts・ja.json・en.json の原文"
     expected: "viewport.ts の viewOps に camera の view-orbit(disabled に noBox・固定・パノラマの表示の条件)・view-projection(disabled に noBox・plan・パノラマの表示の条件。固定の条件は無い)の 2 つ(view-crop は無い)と viewOpsPairs(viewLock(), 向きの条件, 鍵の条件)があり、向きの条件は noBox・plan・固定・パノラマの表示、鍵の条件は noBox・plan・パノラマの表示で固定と hide.editing() を含まない。setCamera の振り分けがある。view-ops-panel.ts に入力 ops、it.id の testid、sv-orient-icon の絵柄、下の文字 it.label、aria-pressed・disabled、4 列・44 px の段がある(crop の絵柄と sv-view-lock-icon が無い)。view-ops-menu.ts の ViewOpsMenu に prefix + view-ops・prefix + view-ops-panel の testid、lock() !== 'none' の .on、sv-view-ops-glyph、pointerenter・pointerleave・Escape の配線、ポップオーバーの幅 VIEW_OPS_WIDTH_PX と box-sizing: border-box があり、ViewOpsGlyph は固定の間 sv-view-lock-icon を描く。ja / en の view.ops に menu・ortho・top・bottom・side・bird、view に dollhouseDisplay がある"

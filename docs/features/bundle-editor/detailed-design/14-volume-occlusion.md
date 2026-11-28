@@ -5,7 +5,7 @@
 機能設計 §2.19 の見た目の表(選択中のボリューム・ほかのボリューム)と、その下の「点群の裏に隠れるか」の項、§2.10 のエッジの強調(Eye-Dome Lighting)の項を受け持つ。判定の式は WebGL を持たない純関数に置き、vitest で試す(§1.5 の規則)。シェーダは同じ式を GLSL で書いた原文で、原文の照合で試す。
 
 ```
-packages/app/src/renderer/
+packages/bundle-editor-app/src/renderer/
   view/cloud-depth.ts    純関数(窓の深度 → 奥行き・広げた深度・余裕・裏か・広げる半径、エッジの強調の比べる値・近傍・応答・陰)、判定の GLSL と uniform、フラグメントへの差し込み、写す段の原文(色を写すだけ・陰を掛ける)、CloudDepthPass(描画先と描く順)
 ```
 

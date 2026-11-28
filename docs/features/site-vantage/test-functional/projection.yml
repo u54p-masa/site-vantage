@@ -1,7 +1,7 @@
 # test-functional.yml の分割パーツ(点群の表示の透視と平行投影の切り替え。FT-3700〜FT-3709)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。口 C・手順 C は §2.8、口 D は §2.13(projection・orthoMpp。詳細設計 §53.10)、地図棟と口 V は §2.12。cleanup はすべて §2.6。
-# 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は site-vantage/e2e/projection.spec.ts。縮尺・光線・取っ手の置き方の細部は単体試験(test-unit/projection.yml)が持つ。
+# 正常系の主なケースだけを置く(異常系・負荷は後の段)。見本は packages/app/e2e/projection.spec.ts。縮尺・光線・取っ手の置き方の細部は単体試験(test-unit/projection.yml)が持つ。
 
 cases:
   - id: FT-3700
@@ -86,7 +86,7 @@ cases:
     priority: high
     req_ref: "AC-640"
     design_ref: "functional-design.md §20.3.7、functional-design.md §53.4"
-    spec_file: site-vantage/e2e/projection.spec.ts
+    spec_file: packages/app/e2e/projection.spec.ts
     implemented: true
     precondition: "接続先: 偽(地図棟)。手順 L の後、地図棟を開いて落ち着くのを待つ。2D マップが出ている。"
     steps:
@@ -105,7 +105,7 @@ cases:
     priority: high
     req_ref: "AC-1344"
     design_ref: "functional-design.md §53.2"
-    spec_file: site-vantage/e2e/projection.spec.ts
+    spec_file: packages/app/e2e/projection.spec.ts
     implemented: true
     precondition: "接続先: 偽。FT-3700 と同じ(窓の中身の大きさは 1600 × 1000 px)。"
     steps:

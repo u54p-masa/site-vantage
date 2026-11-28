@@ -251,7 +251,7 @@ cases:
     req_ref: "AC-9, requirements.md §4 性能"
     precondition: "作業フォルダ temp/bundle-editor-st/ST-P3/ を作り、M6・VLX の両サンプルをコピーする。それぞれに init を当て、test-system.md §2.5 の負荷用のボリューム 5 個と 2D マスク 20 個を書き足す。devcontainer で他の重い処理を走らせていないこと。"
     steps:
-      - "core(bundle-editor/packages/core/src)を変えた後に測るときは、先に bundle-editor/ で `npm run build` してから CLI で測る(CLI はビルドした dist を動かすため)。"
+      - "core(packages/core/src)を変えた後に測るときは、先に リポジトリの直下で `npm run build` してから CLI で測る(CLI はビルドした dist を動かすため)。"
       - "各コピーに、既定の並列数のまま CLI の export --project を、出力先を作業フォルダ内の別ファイルにして実行し、開始から終了までの経過時間を計る(2 回目は出力先を替えるか --force を付ける)。"
       - "計測を各 2 回行い、遅いほうの値を採る。"
     target: "M6・VLX とも、export の経過時間が 5 分以内(機能設計 §4.7 の目安)。"
@@ -266,7 +266,7 @@ cases:
     req_ref: "AC-9, requirements.md §4 メモリ"
     precondition: "作業フォルダ temp/bundle-editor-st/ST-P4/ を作り、M6・VLX の両サンプルをコピーする。それぞれに ST-P3 と同じ負荷用のプロジェクトファイルを作る。"
     steps:
-      - "core(bundle-editor/packages/core/src)を変えた後に測るときは、先に bundle-editor/ で `npm run build` してから CLI で測る(CLI はビルドした dist を動かすため)。"
+      - "core(packages/core/src)を変えた後に測るときは、先に リポジトリの直下で `npm run build` してから CLI で測る(CLI はビルドした dist を動かすため)。"
       - "各コピーに、既定の並列数のまま CLI の export --project を、出力先を作業フォルダ内の別ファイルにして実行し、プロセス(子プロセスを含む)の RSS を 1 秒ごとに採取する。"
       - "採取した列から、最大 RSS と、処理時間の前半・後半それぞれの最大 RSS を出す。"
       - "前半と後半の最大 RSS を比べ、後半へ向けて単調に増え続けていないこと(target の 1.5 倍以下)を確かめる。"

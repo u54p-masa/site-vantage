@@ -12,7 +12,7 @@ cases:
     status: active
     priority: normal
     req_ref: "AC-31, requirements.md §4 性能・メモリ(アプリからの書き出し)"
-    precondition: "実施環境: devcontainer(test-system.md §2.13。試験用の口を有効にする)。作業フォルダ temp/bundle-editor-st/ST-P10/m6/ と vlx/ を作り、それぞれにサンプルをコピーする。各コピーに init を当て、§2.5 の負荷用のボリューム 5 個と 2D マスク 20 個を書き足す。core を変えた後は先に bundle-editor/ で npm run build する。devcontainer で他の重い処理を走らせていないこと。§2.13 のとおりアプリを起こす。"
+    precondition: "実施環境: devcontainer(test-system.md §2.13。試験用の口を有効にする)。作業フォルダ temp/bundle-editor-st/ST-P10/m6/ と vlx/ を作り、それぞれにサンプルをコピーする。各コピーに init を当て、§2.5 の負荷用のボリューム 5 個と 2D マスク 20 個を書き足す。core を変えた後は先に リポジトリの直下で npm run build する。devcontainer で他の重い処理を走らせていないこと。§2.13 のとおりアプリを起こす。"
     steps:
       - "m6 のコピーを開き、一覧の「数え中」が消えるまで待つ。「書き出し」で既定のまま出力先を作業フォルダの out1.bundle にし、「書き出す」を押した時点から終わった表示が出た時点までを計る。試験用の口から result の行の所要時間を読む。"
       - "出力先を out2.bundle にしてもう 1 回計り、2 回の遅いほうを採る。"
@@ -106,7 +106,7 @@ cases:
     status: active
     priority: normal
     req_ref: "requirements.md §4 操作の応答(編集), REQ-27"
-    precondition: "実施環境: devcontainer(test-system.md §2.17 の計測 O)。作業フォルダ temp/bundle-editor-st/ST-P16/ を作り、VLX サンプルをコピーする。bundle-editor/ で npm run build し、node -v(22.18 以上)を証跡に残す。コピーに inspect --json を当てて §2.17 の p・Vc・Vs を決める。devcontainer で他の重い処理を走らせていないこと。"
+    precondition: "実施環境: devcontainer(test-system.md §2.17 の計測 O)。作業フォルダ temp/bundle-editor-st/ST-P16/ を作り、VLX サンプルをコピーする。リポジトリの直下で npm run build し、node -v(22.18 以上)を証跡に残す。コピーに inspect --json を当てて §2.17 の p・Vc・Vs を決める。devcontainer で他の重い処理を走らせていないこと。"
     steps:
       - "順序 A(Vc だけ): 計測 O でヘルパーを起こし、volumes を [Vc] にした要求の時間 Ta を計り、ヘルパーを終える。3 回行う(毎回起こし直す)。"
       - "順序 B(小さい → Vc): ヘルパーを起こし、[Vs] の要求を送って応答を待ち(その時間 Ts を記録)、続けて [Vs, Vc] の要求の時間 Tb を計り、ヘルパーを終える。3 回行う。"

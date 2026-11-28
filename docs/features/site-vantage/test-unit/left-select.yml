@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts の pickSite・pickedSite・pickedIsOpen・openSite・selectionChanged"
     design_ref: "detailed-design.md §57.3"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "a. 一覧を読んだ後に pickSite(S) b. openSite(S) の後に pickSite(A) c. pickSite(S) の後に selectionChanged(I2)"
     expected: "a. pickedSite が S、selectedSite が null、pickedIsOpen が偽、siteOpen を呼ばない b. 開いた直後は pickedSite が S で pickedIsOpen が真、A を選ぶと selectedSite は S のまま pickedIsOpen が偽、siteOpen は 1 回だけ c. pickedSite が null"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/services/instance.service.ts の pick・pickedId・picked・select・load・remove"
     design_ref: "detailed-design.md §57.3"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "a. load の後に pick('b') b. メインの選択が a の load の後に pick('a')・select('b') c. select('a')・pick('b')・remove('b')、続けて pick('a')・remove('a')"
     expected: "a. pickedId が b、picked の名前が B、selectedId は null、instancesSelect も選択の聞き手も呼ばない b. load の直後の pickedId が a、select の後は selectedId と pickedId が b、instancesSelect は b で 1 回 c. 選んだ b を消すと pickedId が a、接続している a を消すと null"
@@ -37,7 +37,7 @@ cases:
     priority: normal
     target: "src/renderer/services/instance.service.ts の pickedAuth"
     design_ref: "detailed-design.md §57.3"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "load の後(未選択)、pick('b')、b の auth:changed(loggedIn・ユーザー名 v)"
     expected: "未選択は null、pick の後は { state: 'loggedOut' }、auth:changed の後は state が loggedIn で username が v"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/renderer/app/info-rows.ts の siteInfoRows"
     design_ref: "detailed-design.md §57.4"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "a. site が null b. ID 101・名前 Alpha・説明 d で open が null c. 同じに open が shown 2・total 5・points 18000・size [56, 16, 16] d. open の size が null"
     expected: "a. null b. 行の key と値が name Alpha・description d・id 101 の 3 行 c. key が name・description・id・datasets・points・extent の 6 行で、datasets は siteInfo.datasetsValue に shown 2・total 5、points は 18000 の toLocaleString、extent は siteInfo.extentValue に 56.0・16.0・16.0 d. extent の値が空"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/renderer/app/info-rows.ts の instanceInfoRows"
     design_ref: "detailed-design.md §57.4"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "a. instance が null b. I1(オンライン)・{ state: loggedIn, username: u }・接続中・12 MB c. I2(オフライン・notLoggedIn)・auth が null・接続していない・キャッシュ null"
     expected: "a. null b. name A・url https://a・connection instanceInfo.connected・auth instanceInfo.authState.loggedIn・user u・network instanceInfo.online・cache 12 MB の 7 行 c. user が無い 6 行で、connection が instanceInfo.notConnected、auth が一覧の loggedOut、network が instanceInfo.offline に reason offline.reason.notLoggedIn、cache が instanceInfo.cacheNone"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/renderer/app/site-list.ts・src/renderer/app/instance-panel.ts のテンプレートと styles"
     design_ref: "detailed-design.md §57.6"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "site-list.ts と instance-panel.ts の原文"
     expected: "サイトの行は (click)=\"site.pickSite(s)\" (dblclick)=\"open(s)\"、site-open は title と aria-label が sites.open で open(s)、li に pickedSite の .selected と selectedSite の .open・data-state。site.openSite(s) を行の押下に持たない。開くボタンは site-menu より前で、絵柄はフォルダの path(M1.5 13V3.5h4.5…)、ダウンロードとキャッシュの削除のメニューは残る。.item.open の地が --accent-emphasis、.row が太字 700。開いているサイトは datasetsState が error でなければ開き直さない。インスタンスの行も同じ形(instances.pick・connect・instance-open・instance.open・pickedId と selectedId、メニューの instance-cache-delete・instance-remove)で、絵柄はプラグの path(M5.5 1.5v3M10.5 1.5v3…)、connect は pick の後に select を呼ぶ"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/renderer/app/left-panel.ts・right-panel.ts・site-info.ts・instance-info.ts・info-subpanel.ts"
     design_ref: "detailed-design.md §57.5"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "各ファイルの原文"
     expected: "site の節で sv-instance-panel → sv-instance-info(hasInstances() の中)→ sv-site-list → sv-site-info(parts().sites の中)の順。right-panel.ts に right-section-site と sv-site-info が無い。site-info.ts と instance-info.ts は sv-info-subpanel を testId site-info・instance-info で使い、ホストは max-height 30%。info-subpanel.ts は dl に testId、値に testId-key、案内に testId-note・testId-none を付ける"
@@ -102,7 +102,7 @@ cases:
     priority: normal
     target: "src/renderer/i18n/ja.json・en.json"
     design_ref: "detailed-design.md §57.1"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "ja と en の辞書"
     expected: "sites.open が サイトを開く / Open site、instance.open が インスタンスへ接続 / Connect to instance。siteInfo.openToSee・title・none が文字列。instanceInfo の名前空間のキーが ja と en で同じで、authState に 5 つのログインの状態がある。rightToolbar.section.site が無い"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/renderer/app/info-subpanel.ts・instance-info.ts・site-info.ts、src/renderer/services/left-info.service.ts"
     design_ref: "detailed-design.md §57.10"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "a. 各ファイルの原文 b. LeftInfoService を作り、siteOpen を偽にする"
     expected: "a. info-subpanel.ts に collapsible = input(false)・open = model(true)、testId() + '-toggle' の button.panel-head に aria-expanded が open()、印が ▾ と ▸、本文は !collapsible() || open() の中。instance-info.ts は collapsible と [(open)]=\"info.instanceOpen\"、site-info.ts は collapsible と [(open)]=\"info.siteOpen\" b. 作った直後は instanceOpen・siteOpen とも真、siteOpen を偽にしても instanceOpen は真"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/renderer/app/info-rows.ts の siteCacheRows"
     design_ref: "detailed-design.md §57.11"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "大きさはバイトをそのまま文字にする偽の size、辞書はキーと引数を返す偽。a. PIN 無し・used 0 b. 完了(見積もり 400+199、skipped 2、checkedAt あり)・used 682・pinned 599 c. 取得中(percent 40、doneBytes 240、見積もり 600、skipped 0、checkedAt null)・used 300・pinned 240 d. 待機中で見積もり 0"
     expected: "a. key が download・cache の 2 行で、download が siteInfo.downloadNone、cache が siteInfo.cacheNone b. download・downloadSize・skipped・checkedAt・cache の 5 行。download が siteInfo.downloadDone、downloadSize が 599、skipped が siteInfo.skippedValue(count 2)、checkedAt が formatDateTime の値、cache が siteInfo.cacheSplit(total 682・pinned 599・other 83) c. download が cache.download.state.fetching(percent 40)、downloadSize が siteInfo.downloadProgress(done 240・total 600)、skipped と checkedAt が無い d. download が cache.download.state.queued で downloadSize が無い"
@@ -141,7 +141,7 @@ cases:
     priority: normal
     target: "src/renderer/app/info-rows.ts の siteCacheValue・formatDateTime・siteInfoRows"
     design_ref: "detailed-design.md §57.11"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "a. used 0 b. used 500・pinned 0 c. used 599・pinned 599 d. used 682・pinned 599 e. used 10・pinned 20 f. 2026-11-06 09:05(手元の時刻)の ms g. siteInfoRows に cache の 1 行を渡す(開いていない・開いている)"
     expected: "a. null b. 500 c. siteInfo.cacheAllPinned(total 599) d. siteInfo.cacheSplit(total 682・pinned 599・other 83) e. siteInfo.cacheAllPinned(total 10) f. 2026-11-06 09:05 g. 開いていなければ name・description・id の後、開いていれば extent の後に cache の行"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "src/renderer/app/site-info.ts・src/renderer/services/cache.service.ts の usageOf・src/renderer/i18n/ja.json・en.json"
     design_ref: "detailed-design.md §57.11、detailed-design.md §57.12"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "a. site-info.ts と cache.service.ts の原文 b. ja と en の辞書"
     expected: "a. site-info.ts が siteCacheRows・pinOf・usageOf・donePercent・formatCacheSize を使い、siteInfoRows の 4 つ目の引数に渡す。cache.service.ts の usageOf が scopeUsage を返し、sizeOf がその usedBytes b. siteInfo の download・downloadNone・downloadDone・downloadSize・downloadProgress・skipped・skippedValue・checkedAt・cache・cacheNone・cacheSplit・cacheAllPinned が ja と en の両方に文字列であり、ja の cacheSplit が「{total}(うちダウンロード {pinned}・普段使い {other})」"
@@ -167,7 +167,7 @@ cases:
     priority: normal
     target: "src/renderer/app/info-rows.ts の skippedItemText・skippedListText・skippedFirstText・siteCacheRows、src/renderer/app/info-subpanel.ts、src/renderer/app/site-list.ts、src/renderer/i18n/ja.json・en.json"
     design_ref: "detailed-design.md §57.11、detailed-design.md §49.10"
-    spec_file: site-vantage/test/renderer/app/left-select.test.ts
+    spec_file: packages/app/test/renderer/app/left-select.test.ts
     implemented: true
     input: "キーと引数を出す偽の翻訳。a. 外と 404 の 2 件で skipped が 2・60、残した件が無く skipped 3・4、skipped 0 b. 2 件を持つ完了の PIN と、項目の無い完了の PIN(skipped 2)の siteCacheRows c. info-subpanel.ts・site-list.ts の原文、ja・en の cache.skip"
     expected: "a. 1 件の文言は cache.skip.item に kind・ref・reason の文言、一覧は 1 件 1 行で 60 なら末尾に cache.skip.more(58)、残した件が無ければ空。最初の文言は cache.skip.first に件数と 1 件目、0 件と項目が無いときは null b. 取得できずの行の title が一覧、項目が無ければ title が無い c. info-subpanel に [attr.title]=\"r.title ?? null\"、site-list に skippedFirstText(this.#t, pin)。cache.skip の kind 4 つ・reason 6 つ・item・more・first が両方にあり、ja の outside が「インスタンスの外の参照」"

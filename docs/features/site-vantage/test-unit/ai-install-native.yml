@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の VERIFY_ENV_REASONS・verifyEnvReason、src/shared/ai-api.ts の AI_INSTALL_REASONS"
     design_ref: "detailed-design.md §15.5.9、detailed-design.md §15.9.2"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "a. 表の 7 つ(torch・cuda・sam・llamaMissing・llamaTag・llamaCuda・meshDeps) b. 理由のコードそのもの manifest c. failed・llama・constructor・null"
     expected: "a. verifyTorch・verifyCuda・verifySam・verifyLlamaMissing・verifyLlamaTag・verifyLlamaCuda・verifyOpen3d で、どれも AI_INSTALL_REASONS にある b. manifest のまま c. verifyFailed"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の #verify・#install・#rollback"
     design_ref: "detailed-design.md §15.5.9、detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "a. native の verify env が kind llamaCuda で落ちる b. 種別の無い失敗 c. native が torch、WSL2 へ切り替えた後が sam で落ちる d. 更新で cuda e. 戻しで llamaTag"
     expected: "a. 段 askWsl の進みが {stage: askWsl, done: 0, total: 1, failure: verifyLlamaCuda} の 1 つで待つ b. failure は verifyFailed c. askWsl の failure は verifyTorch、continueWsl の後は理由 verifySam で止まる d. askWsl を出さず理由 verifyCuda e. 理由 verifyLlamaTag で止まり、記録は入れ替えの前のまま"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/main/ai/manifest.ts の parseManifest(llama)"
     design_ref: "detailed-design.md §15.5.2、detailed-design.md §15.5.9"
-    spec_file: site-vantage/test/main/ai/manifest.test.ts
+    spec_file: packages/app/test/main/ai/manifest.test.ts
     implemented: true
     input: "a. cudart が無い manifest と、llama.cpp の公式のリリースの URL と小文字の SHA-256 を持つ cudart b. 取得先が別・SHA-256 が大文字・余分なキー tag・sha256 が無い・null"
     expected: "a. 無ければ cudart を省き、在れば {url, sha256} を読む b. どれも {ok: false, reason: manifest}"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の #envNative"
     design_ref: "detailed-design.md §15.5.9、detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "a. llama.native に cudart を持つ manifest で導入 b. cudart の取得物のハッシュが合わない c. cudart の無い manifest"
     expected: "a. curl.exe が本体(downloads/llama-b12063.zip)の後に cudart(downloads/cudart-b12063.zip)を取り、System32 の tar.exe が両方を版の環境の llama/ へ展開し、cudart の zip を消す。env の段の進みは 0/3・1/3・2/3・3/3 b. 理由 envFailed で、llama/ への展開は本体の 1 回だけ c. curl.exe は 1 回"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の #wslSetupUser"
     design_ref: "detailed-design.md §15.5.9、detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "native の verify env が落ちて continueWsl で WSL2 へ切り替える。a. llama.wsl に cudart を持つ manifest b. llama.wsl が null"
     expected: "a. setup-user.sh の引数の末尾が 版・置き場・本体の URL・SHA-256・cudart の URL・SHA-256 b. 末尾が 版・置き場 で、none を渡さない"
@@ -76,7 +76,7 @@ cases:
     priority: normal
     target: "src/renderer/app/inference-dialog.ts、src/renderer/i18n/{ja,en}.json の aiLabel.reason・aiLabel.install.askWsl"
     design_ref: "detailed-design.md §15.5.9"
-    spec_file: site-vantage/test/renderer/app/inference-dialog.test.ts
+    spec_file: packages/app/test/renderer/app/inference-dialog.test.ts
     implemented: true
     input: "部品の原文と ja・en の辞書を読む"
     expected: "a. askWsl の文に failureText()(installProgress の failure を aiLabel.reason で引いたもの)を {reason} で渡し、文は {reason} で終わり、理由が空なら ja は「Windows で直接の形の確かめに通りませんでした。」 b. verifyTorch・verifyCuda・verifySam・verifyLlamaMissing・verifyLlamaTag・verifyLlamaCuda・verifyOpen3d が ja・en の両方にあり、ja の verifyLlamaCuda は「llama.cpp が CUDA の GPU を認めません(CUDA の実行時の部品を確かめてください)。」"
@@ -87,9 +87,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/manifest-base.json の llama.native.cudart・llama.wsl.cudart"
+    target: "packages/app/inference/manifest-base.json の llama.native.cudart・llama.wsl.cudart"
     design_ref: "detailed-design.md §15.5.2、detailed-design.md §15.5.9"
-    spec_file: site-vantage/test/scripts/package-inference.test.ts
+    spec_file: packages/app/test/scripts/package-inference.test.ts
     implemented: true
     input: "inference/manifest-base.json を読む"
     expected: "native は cudart-llama-bin-win-cuda-12.4-x64.zip と 8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6、wsl は cudart-llama-b12063-bin-ubuntu-cuda-12.8-x64.tar.gz と 2d6e5c5c2e9f20ebd030e1d1b7dd7deace25a849b4b601d3d5cf5fdfe19d11c1(2026-11-07 に実物を取って計算した値)"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の #install・#envNative・markCpuVariant"
     design_ref: "detailed-design.md §17.7.12、detailed-design.md §15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "4 本の lock を持つ GPU を使う形の配布物、点検が CPU のみの形を申し出て continueCpu"
     expected: "uv pip sync が requirements-cpu-win.lock を受け、requirements-win.lock を使わない。verify env の子が走る時点で版の環境の manifest.json の variant が cpu。書き換えた manifest.json は variant のほかは元と同じ。記録の variant が cpu"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の #install"
     design_ref: "detailed-design.md §17.7.12、detailed-design.md §15.5.9"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "UT-7957 と同じ配布物で continueCpu の後、verify env が kind meshDeps で落ちる"
     expected: "理由 verifyOpen3d で止まり、段 askWsl を通らず、最後の進みが {stage: verifyEnv, failure: verifyOpen3d}。記録を書かない"
@@ -126,9 +126,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "scripts/package-inference.ts の buildManifest・VARIANT_LOCKS、site-vantage/inference/requirements-win.lock"
+    target: "scripts/package-inference.ts の buildManifest・VARIANT_LOCKS、packages/app/inference/requirements-win.lock"
     design_ref: "detailed-design.md §17.7.12、detailed-design.md §15.5.9"
-    spec_file: site-vantage/test/scripts/package-inference.test.ts
+    spec_file: packages/app/test/scripts/package-inference.test.ts
     implemented: true
     input: "a. 4 本の lock を持つ元から gpu と cpu で作る b. CPU のみの形の lock が 1 本欠けた元から gpu で作る c. 2 つの lock を読む"
     expected: "a. gpu は 4 本の lock を全部入れ、cpu は CPU のみの形の 2 本だけで variant が cpu b. 欠けた lock の名前で止める c. Linux の lock は triton==3.8.0、Windows の lock は triton-windows==3.8.0.post<n> を持ち triton を持たない"
@@ -139,9 +139,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/src/sv_inference/verify.py の verify_env・_verify_env_cpu、__main__.py の verify env の振り分け"
+    target: "packages/app/inference/src/sv_inference/verify.py の verify_env・_verify_env_cpu、__main__.py の verify env の振り分け"
     design_ref: "detailed-design.md §15.5.9、detailed-design.md §17.7.12"
-    spec_file: site-vantage/inference/tests/test_verify.py
+    spec_file: packages/app/inference/tests/test_verify.py
     implemented: true
     input: "偽の torch・llama の出力で a. --version が空・OSError b. --list-devices が OSError・CUDA の無い一覧 c. 実行ファイルが無い d. manifest.json が壊れている e. variant cpu で、torch・SAM・llama の偽が呼ばれると落ちる形にし、Open3D の import が通る・落ちる・manifest.json が無い"
     expected: "a. llamaMissing b. llamaCuda c. llamaMissing d. llamaTag e. 通れば {ok: true, variant: cpu, open3d: 版} で torch・SAM・llama を呼ばない。Open3D が落ちれば meshDeps、manifest.json が無ければ manifest。版違い・一覧に CUDA が無い・形が違うは test_verify_env で llamaTag・llamaCuda・llamaTag"
@@ -152,9 +152,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/wsl/setup-user.sh、site-vantage/inference/install/install.sh・install.ps1"
+    target: "packages/app/inference/wsl/setup-user.sh、packages/app/inference/install/install.sh・install.ps1"
     design_ref: "detailed-design.md §15.5.9、detailed-design.md §15.5.7、detailed-design.md §17.7.12"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "偽の python3・curl・uv で a. setup-user.sh に本体(シンボリックリンク libllama.so.0 を含む)と cudart の 2 組 b. variant cpu の manifest.json で組なし c. install.sh の計画と setup-user.sh の引数 d. install.ps1 の字句(install-ps1.test.sh)"
     expected: "a. 終了コード 0、llama/ の直下に libcudart.so.12 と libllama.so.0 のリンク、requirements-linux.lock を入れる b. 終了コード 0、requirements-cpu-linux.lock を入れる c. setup-user.sh へ llama.wsl の後に cudart の URL と SHA-256 を渡す d. cudart を Get-Verified で取り、tar.exe で llama\\ へ展開する"
@@ -165,9 +165,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/src/sv_inference/mesh/sample.py の build_sample・load_spec、mesh-room.json、tests/mesh_room.py の読み込み"
+    target: "packages/app/inference/src/sv_inference/mesh/sample.py の build_sample・load_spec、mesh-room.json、tests/mesh_room.py の読み込み"
     design_ref: "detailed-design.md §17.7.12、detailed-design.md §17.8"
-    spec_file: site-vantage/inference/tests/test_mesh_room.py
+    spec_file: packages/app/inference/tests/test_mesh_room.py
     implemented: true
     input: "a. 配布物の定義で build_sample を 2 つの作業のフォルダへ 2 回 b. 書いた header.json c. sample.load_spec() と tests の mesh_room.load_spec() d. mesh_room の generate_room・build_input"
     expected: "a. header.json・input.bin がバイト一致し、箱の中の点が同じで 0 個でない b. ボクセル 0.05・スレッド 2・パノラマ 1 枚 c. 同じ中身 d. sample のものと同じ関数"
@@ -178,9 +178,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/src/sv_inference/verify.py の verify_mesh_sample・build_mesh_sample・MESH_SAMPLE_INPUTS、inference/samples/mesh/reference.json"
+    target: "packages/app/inference/src/sv_inference/verify.py の verify_mesh_sample・build_mesh_sample・MESH_SAMPLE_INPUTS、inference/samples/mesh/reference.json"
     design_ref: "detailed-design.md §17.7.12"
-    spec_file: site-vantage/inference/tests/test_verify.py
+    spec_file: packages/app/inference/tests/test_verify.py
     implemented: true
     input: "偽の面張りの子・結果の枠・数え方で a. samples/mesh/ に reference.json だけ b. job/ と box-points.npy もそろう c. box-points.npy だけ欠ける d. そろっていて box-points.npy が壊れている e. reference.json が無い f. reference.json が壊れている g. 入力を作るのが例外 h. 面の数が基準の ±1% の外 i. 同梱の inference/samples/mesh/"
     expected: "a. build を work の下の verify- の一時フォルダで 1 回呼び、子はその入力で面張りし、距離の中央値は build の返した点で数え、結果は ok、work は空で samples/mesh/ は reference.json だけ b. build を呼ばず写した入力を使う c. build を呼ぶ d. sample で work は空 e. verify.run が {event: error, kind: sample} で build を呼ばない f. sample g. verify.run が kind failed で work は空 h. sampleMismatch で work は空 i. reference.json は faces > 0・合格線 0.01 の 3 つ・rect を持ち、job/・box-points.npy は無い"
@@ -191,9 +191,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "scripts/package-inference.ts の buildManifest・MESH_SAMPLE_REFERENCE、site-vantage/inference/samples/mesh/reference.json"
+    target: "scripts/package-inference.ts の buildManifest・MESH_SAMPLE_REFERENCE、packages/app/inference/samples/mesh/reference.json"
     design_ref: "detailed-design.md §17.7.12"
-    spec_file: site-vantage/test/scripts/package-inference.test.ts
+    spec_file: packages/app/test/scripts/package-inference.test.ts
     implemented: true
     input: "a. samples/mesh/reference.json の無い元から gpu と cpu で作る b. 本物の inference/ の samples/mesh/"
     expected: "a. どちらも基準の名前で止める b. reference.json は facesTolerance・membraneRatioMax・distanceMedianMax が 0.01 で faces > 0・rect の axis 0、collectFiles の samples/mesh/ は reference.json だけで job/ は無い"
@@ -206,7 +206,7 @@ cases:
     priority: high
     target: "scripts/package/verify.ts の verifyInferenceBundle"
     design_ref: "detailed-design.md §15.5.6、detailed-design.md §17.7.12"
-    spec_file: site-vantage/test/scripts/package/verify.test.ts
+    spec_file: packages/app/test/scripts/package/verify.test.ts
     implemented: true
     input: "stageInference で作った置き場で、そのままと、zip から samples/mesh/reference.json を除いたもの"
     expected: "そのままは外れが無く、除いたものは項目 推論の部品に「site-vantage-inference-0.4.0.zip に面張りの見本の基準 samples/mesh/reference.json がありません」が 1 つ出る"
@@ -217,9 +217,9 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "site-vantage/inference/src/sv_inference/verify.py の verify_mesh_sample、mesh/sample.py の build_sample、inference/samples/mesh/reference.json"
+    target: "packages/app/inference/src/sv_inference/verify.py の verify_mesh_sample、mesh/sample.py の build_sample、inference/samples/mesh/reference.json"
     design_ref: "detailed-design.md §17.7.12"
-    spec_file: site-vantage/inference/tests/test_mesh_probe_verify.py
+    spec_file: packages/app/inference/tests/test_mesh_probe_verify.py
     implemented: true
     input: "一時の samples/mesh/ に同梱の reference.json だけを置き、本物の面張りの子で verify_mesh_sample"
     expected: "結果が ok で seconds > 0、work は空、samples/mesh/ は reference.json だけのまま"

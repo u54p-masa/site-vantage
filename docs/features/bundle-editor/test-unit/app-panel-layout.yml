@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "renderer/app/split-ratio.ts"
     design_ref: "detailed-design.md §4.70"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "幅の組と窓の幅 1600・960・500。"
     expected: "収まれば同じ値。足りなければ左 → 右の順に縮み、最小 200・300 を割らない。"
@@ -22,7 +22,7 @@ cases:
     priority: normal
     target: "renderer/app/split-ratio.ts"
     design_ref: "detailed-design.md §4.70"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "望む幅を最小の外・範囲内・上限の外で与える。"
     expected: "最小以上で、中央の列に 320 px と境目を残す値に挟まれる。"
@@ -34,7 +34,7 @@ cases:
     priority: normal
     target: "renderer/app/split-ratio.ts"
     design_ref: "detailed-design.md §4.70"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "位置を端の外まで動かす。つかんだ位置のずれあり。使える高さが足りない箱。"
     expected: "上下の最小を残す比率で、ずれの分を引く。足りなければ null。"
@@ -46,7 +46,7 @@ cases:
     priority: normal
     target: "renderer/app/split-ratio.ts"
     design_ref: "detailed-design.md §2.30"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "正の数・0・負・文字・null・例外。"
     expected: "正の数だけその値で、残りは既定。"
@@ -58,7 +58,7 @@ cases:
     priority: normal
     target: "renderer/app/split-ratio.ts"
     design_ref: "detailed-design.md §4.70"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "右ボタン、左ボタン、移動、離す。"
     expected: "右ボタンは何も登録しない。左ボタンは捕まえて、移動 1 回・done 1 回で、聞くのをやめる。"
@@ -70,7 +70,7 @@ cases:
     priority: normal
     target: "renderer/app/app-shell.ts, renderer/app/mask-panel.ts"
     design_ref: "detailed-design.md §1.31"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "原文を読む。"
     expected: "最小と既定の値、5 つの境目、枠の順がある。"
@@ -82,7 +82,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-thumb.ts"
     design_ref: "detailed-design.md §4.70"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-thumb.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-thumb.test.ts
     implemented: true
     input: "幅の列と最下段 64 px・5 段。最下段 0。1 段。"
     expected: "段の列が完全一致で、上限は 3。0 と 1 段は段 0。"
@@ -94,7 +94,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-thumb.ts"
     design_ref: "detailed-design.md §4.70"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-thumb.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-thumb.test.ts
     implemented: true
     input: "両方の型の最上段の先頭・途中、下の段、最上段の次。"
     expected: "区画 0・7、外は −1。"
@@ -106,7 +106,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-thumb.ts"
     design_ref: "detailed-design.md §4.70"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-thumb.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-thumb.test.ts
     implemented: true
     input: "幅で決まる箱・高さで決まる箱・奇数の高さ・幅 0。"
     expected: "大きさの組が完全一致。"
@@ -118,7 +118,7 @@ cases:
     priority: normal
     target: "renderer/services/preview.service.ts"
     design_ref: "detailed-design.md §4.70"
-    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/preview.service.test.ts
     implemented: true
     input: "ON のまま地点を setSelected する(setPano は null)。"
     expected: "要求は 1 回で、全周へ渡り、ビューの口は呼ばれない。"
@@ -130,7 +130,7 @@ cases:
     priority: normal
     target: "renderer/services/preview.service.ts"
     design_ref: "detailed-design.md §4.70"
-    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/preview.service.test.ts
     implemented: true
     input: "setPano と setSelected に同じ地点、その後 OFF。"
     expected: "要求は 1 回で両方へ渡り、OFF で全周に clear が届く。"
@@ -142,7 +142,7 @@ cases:
     priority: normal
     target: "renderer/app/status-panel.ts"
     design_ref: "detailed-design.md §1.31"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "原文を読む。"
     expected: "行の見出しが無く、隠した要素と empty の隠し方がある。"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "renderer/services/preview.service.ts"
     design_ref: "detailed-design.md §5.53"
-    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/preview.service.test.ts
     implemented: true
     input: "パノラマ表示で結果を受けた後に setPano(null)。"
     expected: "要求は 2 回で、ビューは戻すだけで、全周に新しい結果が届く。"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "renderer/services/preview.service.ts"
     design_ref: "detailed-design.md §5.53"
-    spec_file: bundle-editor/packages/app/test/renderer/services/preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/preview.service.test.ts
     implemented: true
     input: "app-shell.ts の effect と同じ順で a. setPano(null) b. setSelected(null)・setPano(P)・setSelected(P) c. setPano(null)・setSelected(null)・setPano(Q)・setSelected(Q) d. 点群表示のまま setSelected(P) e. reset。"
     expected: "a・b は結果が届くまで clear が呼ばれず、届くと apply だけが呼ばれる。c は setSelected(null) まで clear が呼ばれず、setPano(Q) で clear され、Q の apply が届く。d・e は呼んだ時点で clear される。"
@@ -178,7 +178,7 @@ cases:
     priority: normal
     target: "renderer/app/viewport.ts"
     design_ref: "detailed-design.md §1.31"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "原文を読む。"
     expected: "向きの後ろに歯車を射影し、パネルの中に全項目が縦に並び、既定は閉じ、点数は hidden で、右下の段は段の表示だけ。"
@@ -190,7 +190,7 @@ cases:
     priority: normal
     target: "renderer/app/view-bar.ts, renderer/app/edit-toolbar.ts"
     design_ref: "detailed-design.md §1.31"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "原文を読む。"
     expected: "グループが 3 つで向きが右寄せ、アイコンの部品を使い、名前をツールチップに出す。"
@@ -202,7 +202,7 @@ cases:
     priority: normal
     target: "renderer/app/mask-attributes.ts"
     design_ref: "detailed-design.md §1.31"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "原文と辞書を読む。"
     expected: "select が無く、選択のボタンの組が 2 つあり、厚みの入力部品が 2 つで、手前 + 奥の下限の検査があり、見出しが「パノラマのマスク」。"
@@ -214,7 +214,7 @@ cases:
     priority: normal
     target: "renderer/app/view-bar.ts, renderer/app/viewport.ts, renderer/app/top-bar.ts"
     design_ref: "detailed-design.md §1.31"
-    spec_file: bundle-editor/packages/app/test/renderer/app/panel-layout.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/panel-layout.test.ts
     implemented: true
     input: "原文を読む。"
     expected: "top-bar.ts に mode-pano・mode-cloud・floor-select が無い。view-bar.ts は格子の左右が minmax(min-content, 1fr)、左の枠の先頭が切り替えのグループで、視点の欄と射影の口がその後ろ、セレクタが中央の枠、押せる条件と強調が同じ。祖先に z-index を置かない。viewport.ts は be-view-bar を条件なしで置き、パノラマの見出しと札の入れ物を中に入れる。"

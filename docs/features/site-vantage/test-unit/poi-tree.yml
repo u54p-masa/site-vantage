@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/shared/poi-filter.ts"
     design_ref: "detailed-design.md §33.2"
-    spec_file: site-vantage/test/shared/poi-filter.test.ts
+    spec_file: packages/app/test/shared/poi-filter.test.ts
     implemented: true
     input: "a. { types: [3, 1], untyped: true } b. { types: [], untyped: false } c. types に 1.5・-1 でない文字列・重なる ID・2001 件 d. untyped が無い・文字列 e. 知らないキー f. patch の instanceId が空・siteId が -1・state が壊れている"
     expected: "a. types は [1, 3] の昇順で untyped 真 b. 同じ値 c〜e. null f. null"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/shared/poi-filter.ts"
     design_ref: "detailed-design.md §33.2"
-    spec_file: site-vantage/test/shared/poi-filter.test.ts
+    spec_file: packages/app/test/shared/poi-filter.test.ts
     implemented: true
     input: "a. 登録に在るインスタンスと無いインスタンスの行・state の壊れた行・同じ組の 2 行を readPoiFilterRows に渡す b. 列へ同じ組の書きを当てる c. 在る組と無い組を findPoiFilter で引く"
     expected: "a. 登録に無い行と壊れた行を捨て、同じ組は後ろを残す b. 同じ組の行を除いて末尾に足す c. 在れば state、無ければ null"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/shared/bridge-api.ts・src/main/settings-store.ts"
     design_ref: "detailed-design.md §33.2"
-    spec_file: site-vantage/test/shared/poi-filter.test.ts
+    spec_file: packages/app/test/shared/poi-filter.test.ts
     implemented: true
     input: "a. normalizeSettings に showPois: false と poiFilters(登録済みの行と未登録の行)を渡す b. parseSettingsPatch に { poiFilter: 正しい書き } と { showPois: false } c. DEFAULT_SETTINGS"
     expected: "a. 値に showPois が無く、poiFilters は登録済みの行だけ b. 前は写し、後は null c. poiFilters は空で showPois を持たない"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/main/settings-store.ts・src/main/ipc.ts"
     design_ref: "detailed-design.md §33.2"
-    spec_file: site-vantage/test/shared/poi-filter.test.ts
+    spec_file: packages/app/test/shared/poi-filter.test.ts
     implemented: true
     input: "a. 既定のストアに patch({ poiFilter }) して作り直す b. setInstances で行のインスタンスを除く c. ipc の settingsUpdate に未登録のインスタンスの poiFilter"
     expected: "a. 作り直したストアの poiFilters に行がある b. 行が無くなりファイルにも無い c. invalidArgument で拒み、設定は変わらない"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/renderer/services/settings.service.ts"
     design_ref: "detailed-design.md §33.2"
-    spec_file: site-vantage/test/shared/poi-filter.test.ts
+    spec_file: packages/app/test/shared/poi-filter.test.ts
     implemented: true
     input: "DEFAULT_SETTINGS に { poiFilter } と { pointSize: 3 } を当てる"
     expected: "前は poiFilters に 1 行、後は poiFilters が元のまま。どちらも showPois を持たない"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-tree.ts"
     design_ref: "detailed-design.md §33.3"
-    spec_file: site-vantage/test/renderer/services/poi-tree.test.ts
+    spec_file: packages/app/test/renderer/services/poi-tree.test.ts
     implemented: true
     input: "kke の形のグループ 3(名前は ja と en、de と en、空)・種類 5(1 つは一覧に無いグループ、1 つは groupId が null)・POI 7(種類なし 1・一覧に無い種類 1)を ja と en で組む"
     expected: "グループは名前の順(数字は数値として)、名前の空は unnamed、種類はグループの中で名前の順。属すグループの無い種類と種類なしの行は最後の ungrouped に入る。件数は種類ごとの POI の数、グループは和。該当が無ければ ungrouped も untyped も無い"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-tree.ts"
     design_ref: "detailed-design.md §33.3"
-    spec_file: site-vantage/test/renderer/services/poi-tree.test.ts
+    spec_file: packages/app/test/renderer/services/poi-tree.test.ts
     implemented: true
     input: "種類 601 の POI・種類 null の POI・一覧に無い種類 999 の POI を、state の types [601] / [] と untyped 真 / 偽の組で判定する"
     expected: "601 の POI は types に 601 があるときだけ真。null と 999 の POI は untyped が真のときだけ真"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-tree.ts"
     design_ref: "detailed-design.md §33.3"
-    spec_file: site-vantage/test/renderer/services/poi-tree.test.ts
+    spec_file: packages/app/test/renderer/services/poi-tree.test.ts
     implemented: true
     input: "鍵の列 [t1, t2, untyped] に、全部入・一部・全部外・空の列で checkOf。一部と全部入の状態に toggleKeys。木と state で shownCount"
     expected: "on・mixed・off・off。一部からは全部入、全部入からは全部外(他の種類の入切は変えない)。shownCount は入っている種類の件数の和"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-filter.service.ts"
     design_ref: "detailed-design.md §33.4"
-    spec_file: site-vantage/test/renderer/services/poi-filter.service.test.ts
+    spec_file: packages/app/test/renderer/services/poi-filter.service.test.ts
     implemented: true
     input: "偽の設定(poiFilters に組 A の行)・知らせ・POI の一覧で作る。a. follow(A)・follow(B)・follow(null) b. A で toggleType・toggleGroup・toggleAll c. patch が偽・拒否・真 d. サイトの無い間の toggle"
     expected: "a. A は保存した state、B と null は既定(全部外れ) b. 押すたびに poiFilter の patch が 1 回で、state が toggleKeys の結果 c. 偽と拒否で app:poiFilter に poiFilterSaveFailed、真で消す d. 何もしない"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi.service.ts"
     design_ref: "detailed-design.md §33.5"
-    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    spec_file: packages/app/test/renderer/services/poi.service.test.ts
     implemented: true
     input: "偽のブリッジとビューで setSite(1)、読み込みの後に setShown を「出さない」「501 だけ」「全部」と替える"
     expected: "pois:list は 1 回だけで、setShown では読み直さない。setPois の印は 0・[501]・4 件。setEnabled と状態 off は無い"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/shared/left-sections.ts・src/renderer/app/left-toolbar-layout.ts"
     design_ref: "detailed-design.md §33.1"
-    spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/left-toolbar-layout.test.ts
     implemented: true
     input: "LEFT_SECTIONS・LEFT_SECTION_LABEL_KEYS・LEFT_SECTION_ICONS・disabledLeftSections に parts と siteOpen 真 / 偽"
     expected: "LEFT_SECTIONS は [site, dataset, poi, project, cache](project は §63 で足し、cache は 2026-11-07 に右パネルから移した)。poi の題の鍵は leftToolbar.section.poi で絵柄は他と異なる。siteOpen が偽なら poi と project を含み、真なら含まない(dataset の規則は変えない)"
@@ -154,7 +154,7 @@ cases:
     priority: high
     target: "src/renderer/app/poi-tree.ts・left-panel.ts・poi-tools.ts・viewport.ts と i18n/ja.json・en.json"
     design_ref: "detailed-design.md §33.6"
-    spec_file: site-vantage/test/renderer/app/poi-tree-sources.test.ts
+    spec_file: packages/app/test/renderer/app/poi-tree-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の各ファイルと辞書を読む"
     expected: "poi-tree.ts は poi-tree-head・poi-tree-all・poi-tree-group・poi-tree-type・poi-tree-check([indeterminate])・poi-tree-count・poi-tree-message を持つ。left-panel.ts は left-section-poi に sv-poi-tree を置く。poi-tools.ts と viewport.ts に show-pois・showPois が無い。辞書の poiTree・leftToolbar.section.poi・notice.poiFilterSaveFailed が ja と en にあり、settings.showPois と pois.off が無い"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "src/renderer/view/poi-layer.ts・constants.ts"
     design_ref: "detailed-design.md §33.8"
-    spec_file: site-vantage/test/renderer/view/poi-layer.test.ts
+    spec_file: packages/app/test/renderer/view/poi-layer.test.ts
     implemented: true
     input: "UT-685 の印の列(1 つは occlude 真)を setMarkers し、材質とシェーダの原文と aOcclude を読む。定数 POI_MARKER_PX"
     expected: "depthTest 真・depthWrite 偽。aOcclude は [0, 1]。頂点のシェーダは隠れない印を近平面へ置き(gl_Position.z = -gl_Position.w)、断片のシェーダは円で捨てない。POI_MARKER_PX は 32(UT-686)"
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "src/renderer/view/poi-pick.ts"
     design_ref: "detailed-design.md §33.8"
-    spec_file: site-vantage/test/renderer/view/poi-pick.test.ts
+    spec_file: packages/app/test/renderer/view/poi-pick.test.ts
     implemented: true
     input: "中心 (100, 100) の印に (116, 100)・(116.01, 100)・(116, 116)、選択中で (100, 116)・(100, 116.01)"
     expected: "16 px と角は当たり、16.01 px は外れる。選択中も同じ(UT-647 を改めた)"
@@ -193,7 +193,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §33.8"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "pickAt を偽にし、a. 隠れる印の手前(視点から半分)に点群 b. 隠れない印で同じ c. 隠れる印の奥に点群 で印の上にマウスを乗せる"
     expected: "a. hover の id が null b・c. id が 1。隠れる印の aOcclude は 1"
@@ -206,7 +206,7 @@ cases:
     priority: high
     target: "src/main/poi-source.ts"
     design_ref: "detailed-design.md §33.8"
-    spec_file: site-vantage/test/main/poi-source.test.ts
+    spec_file: packages/app/test/main/poi-source.test.ts
     implemented: true
     input: "visibility_check が true・false・'true'・1・無い行"
     expected: "true だけ真で他は偽。値の項目は 15 で、visibility_check の名前を返さない(UT-600 を改めた)"
@@ -219,7 +219,7 @@ cases:
     priority: high
     target: "src/renderer/app/viewport.ts"
     design_ref: "detailed-design.md §33.8"
-    spec_file: site-vantage/test/renderer/app/poi-tree-sources.test.ts
+    spec_file: packages/app/test/renderer/app/poi-tree-sources.test.ts
     implemented: true
     input: "app/viewport.ts を読む"
     expected: "poi-label の testId と data-poi-id・data-state・left = x + 16・題名の差し込みがあり、poi-tooltip が無い。.poi-label は translateY(-50%)・高さ 32 px・白い字・濃い半透明の地。位置は poiScreenPosition から取る"
@@ -234,7 +234,7 @@ cases:
     priority: high
     target: "src/shared/poi-filter.ts の parsePoiFilterCollapsed・parsePoiFilterPatch・readPoiFilterRows・applyPoiFilterPatch・findPoiFilterCollapsed と設定の poiFilters"
     design_ref: "detailed-design.md §33.7"
-    spec_file: site-vantage/test/shared/poi-filter.test.ts
+    spec_file: packages/app/test/shared/poi-filter.test.ts
     implemented: true
     input: "a. parsePoiFilterCollapsed に ['ungrouped', 'g702', 'g-3']・空・'t601'・'g'・重なる key・数・文字列・null・2001 件 b. parsePoiFilterPatch に collapsed あり・空・無し・壊れた値 c. readPoiFilterRows に collapsed あり・無し・壊れた行 d. SettingsStore.patch と mergeSettings に collapsed あり・無しの書き"
     expected: "a. 昇順の列、空は空、他は null b. 昇順で持ち、空と無しは collapsed を持たない、壊れた値は null c. あり・無しはそのまま、壊れた行は入切を残して collapsed を捨てる。findPoiFilterCollapsed は無ければ空 d. ファイルに書いて読み戻せ、無しの行は前の形のまま"
@@ -247,7 +247,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-filter.service.ts の collapsed・isCollapsed・toggleCollapsed・follow・#save"
     design_ref: "detailed-design.md §33.7"
-    spec_file: site-vantage/test/renderer/services/poi-filter.service.test.ts
+    spec_file: packages/app/test/renderer/services/poi-filter.service.test.ts
     implemented: true
     input: "UT-4020 と同じ偽で作る。a. 組 A で g701 を toggleCollapsed b. 別の組で畳んでから toggleGroup、もう一度 toggleCollapsed c. サイトの無い間の toggleCollapsed、collapsed を保存した組・保存の無い組・null への follow"
     expected: "a. isCollapsed が真で state は変わらず、patch に collapsed ['g701'] b. 入切の patch にも collapsed ['g701']、開くと collapsed を持たない patch c. 何もしない。保存した組は保存した列、他と null は空"
@@ -260,7 +260,7 @@ cases:
     priority: high
     target: "src/renderer/app/poi-tree.ts と i18n/ja.json・en.json の poiTree.collapse・poiTree.expand"
     design_ref: "detailed-design.md §33.7"
-    spec_file: site-vantage/test/renderer/app/poi-tree-sources.test.ts
+    spec_file: packages/app/test/renderer/app/poi-tree-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の poi-tree.ts と辞書を読む"
     expected: "poi-tree-toggle(aria-expanded・toggleCollapsed(g)・▸ / ▾)がグループの行のチェックの label より前に在り、畳んだグループは種類の行を空の列で回す。グループの行の onGroup はそのまま。辞書の poiTree.collapse・poiTree.expand が ja と en に在り、異なる"
@@ -273,7 +273,7 @@ cases:
     priority: high
     target: "src/main/poi-source.ts の parsePoiTypes・typeIconRef"
     design_ref: "detailed-design.md §9.3.1"
-    spec_file: site-vantage/test/main/poi-source.test.ts
+    spec_file: packages/app/test/main/poi-source.test.ts
     implemented: true
     input: "a. icon が null b. 空文字 c. キーが無い種別 d. img/poi_navvis/a.png・data:・別のオリジンの種別 e. icon が null の POI"
     expected: "a〜c. iconUrl はインスタンスの img/poi_navvis/generic_poi.png d. 相対パスは解決した URL、data: と別のオリジンは null のまま e. POI の iconUrl は null"
@@ -286,7 +286,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-text.ts の markerIcons・iconsToLoad"
     design_ref: "detailed-design.md §9.4.4"
-    spec_file: site-vantage/test/renderer/services/poi-text.test.ts
+    spec_file: packages/app/test/renderer/services/poi-text.test.ts
     implemented: true
     input: "POI 1(自分のアイコン 1・種別 10)と POI 2(種別 13)、種別 10(2)・11(5)・12(null)・13(4)・14(2)。POI が 0 件の同じ種別"
     expected: "markerIcons は [1, 2, 4]、iconsToLoad は [1, 2, 4, 5]。POI が 0 件なら markerIcons は空で iconsToLoad は [2, 5, 4]"
@@ -299,7 +299,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi.service.ts のアイコンの読み込み"
     design_ref: "detailed-design.md §9.4.4、detailed-design.md §33.5"
-    spec_file: site-vantage/test/renderer/services/poi.service.test.ts
+    spec_file: packages/app/test/renderer/services/poi.service.test.ts
     implemented: true
     input: "種別 10(アイコン 2)を POI 1 が使い、種別 11(アイコン 7)は POI が無い。a. 開く b. 種別 11 の POI 2 を足して読み直す c. ビューを付け直す"
     expected: "a. poi:icon は 2・7 を呼び、iconUrls は 2・7、setPoiIcon は 2 だけ b. 取り直さず、setPoiIcon に 7 を足して POI 2 の印は 7 c. setPoiIcon は 2 だけ"
@@ -312,7 +312,7 @@ cases:
     priority: normal
     target: "src/main/cache/pin-job.ts の iconRefs"
     design_ref: "detailed-design.md §8.6.2"
-    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    spec_file: packages/app/test/main/cache/pin-job.test.ts
     implemented: true
     input: "種別の icon が b.png・null・空・キー無し・行でない値、POI の icon が null・b.png・poi/image/1/icon-a.png。全部の種別に icon がある場合"
     expected: "[b.png, generic_poi.png, poi/image/1/icon-a.png] の昇順で重ならない。全部に icon があれば generic_poi.png を足さない"
@@ -325,7 +325,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-filter.service.ts の setAllCollapsed"
     design_ref: "detailed-design.md §33.7、functional-design.md §33.4"
-    spec_file: site-vantage/test/renderer/services/poi-filter.service.test.ts
+    spec_file: packages/app/test/renderer/services/poi-filter.service.test.ts
     implemented: true
     input: "UT-4020 と同じ偽で組 A を follow し、a. setAllCollapsed(true) b. もう一度 true c. false d. follow(null) の後に true"
     expected: "a. collapsed が木の全部のグループの key の昇順で、state は同じ参照、保存が 1 回 b. 保存しない c. 空になり保存がもう 1 回 d. 何もしない(空のまま・保存なし)"
@@ -338,7 +338,7 @@ cases:
     priority: high
     target: "src/renderer/services/poi-filter.service.ts の selectAll・selectNone"
     design_ref: "detailed-design.md §33.7、functional-design.md §33.5"
-    spec_file: site-vantage/test/renderer/services/poi-filter.service.test.ts
+    spec_file: packages/app/test/renderer/services/poi-filter.service.test.ts
     implemented: true
     input: "UT-4020 と同じ偽で組 A を follow し selectNone で全部外してから、a. もう一度 selectNone b. selectAll c. もう一度 selectAll d. selectNone"
     expected: "a. 保存しない b. allCheck が on で保存 1 回 c. 保存しない d. allCheck が off・state が空で保存がもう 1 回"

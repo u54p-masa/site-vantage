@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-layer.ts の HideVolumeLayer(縞の材質・水色の上面の材質)と HIDE_FILL_POLYGON_OFFSET_FACTOR・HIDE_FILL_POLYGON_OFFSET_UNITS"
     design_ref: "detailed-design.md §62.24.12, detailed-design.md §62.24.4, detailed-design.md §62.24.6"
-    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "a. 定数を読む b. 形状の表示 1 つとホバー 1 つを塗る範囲 底面のみ・全面で描き、縞のメッシュを集める c. 頂点 4 個のプレビューを描いて setTopFill(true) にし、縞のメッシュと水色の上面を集める"
     expected: "a. factor・units とも −3 b. 底面のみは 2 枚、全面は 6 枚で、どれも polygonOffset 真・factor と units が定数に等しく、depthTest 真・LessEqualDepth・depthWrite 偽 c. 縞 1 枚と水色の上面 1 枚で b と同じ。どちらかの材質の polygonOffset を外す実装では落ちる"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-layer.ts の applyHideLineDepthPull・HIDE_LINE_PULL_ANCHOR・HIDE_OUTLINE_DEPTH_PULL と HideVolumeLayer の線の材質"
     design_ref: "detailed-design.md §62.24.12, detailed-design.md §62.14.4"
-    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "a. 定数を読む b. 形状の表示 1 つ・ホバー 1 つ・頂点 4 個のプレビューを描き、全ての線(8 本)の材質を集める c. 素の LineMaterial の頂点シェーダに差し込み先があるかを見て、applyHideLineDepthPull を掛けた後の頂点シェーダを読む"
     expected: "a. 0.01 b. どの線の vertexShader にも uniform svHideDepthPull の宣言と、mvPosition を (1 − 割合) 倍した点で gl_Position.z だけを置き換える文が gl_Position = clip の後にあり、uniform の値が定数に等しい。8 本の vertexShader が同じで、depthFunc は実線 4 本が LessEqualDepth・点線 4 本が GreaterDepth c. 素の頂点シェーダに差し込み先の mvPosition の行があり、差し込んだ後は宣言と文がそれぞれ 1 回だけ現れる(three の更新で差し込み先が消えると落ちる)。点線だけ・実線だけに寄せる実装、寄せない実装では落ちる"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/renderer/app/hide-volume-panel.ts のテンプレートと CSS(.list-area)"
     design_ref: "detailed-design.md §62.21.3"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "a. 部品の原文のテンプレートの .list-area の箱の中身を読む b. 箱の閉じと分割ハンドル・知らせの行の位置を比べる c. CSS の .list-area の規則を読む"
     expected: "a. 箱は 1 つで data-testid hide-volume-list-area を持ち、中に hide-volume-empty・hide-volume-no-match・hide-volume-list がある b. 箱の閉じと分割ハンドルの間に他の要素が無く、知らせの行は分割ハンドルより後 c. display flex・flex-direction column・flex 1・min-height 0(mmview2 pc-hide-volume-panel.scss と同じ)"

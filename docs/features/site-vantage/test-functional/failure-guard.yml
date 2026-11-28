@@ -323,7 +323,7 @@ cases:
     design_ref: "functional-design.md §1.5"
     precondition: "接続先: なし。devcontainer。"
     steps:
-      - "site-vantage/ で npm run package:win -- --keep-work を実行する。終了コードと標準出力を読む。"
+      - "packages/app/ で npm run package:win -- --keep-work を実行する。終了コードと標準出力を読む。"
       - "できた exe の先頭のバイトと PE の Machine を Python の struct で読む。"
       - "スクリプトの検証の出力のうち、試験の口の検査の結果を読む。展開済みフォルダの main の束に __siteVantageTest が無いことを読む。"
     expected:

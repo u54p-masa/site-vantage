@@ -11,7 +11,7 @@ ENV LANG=C.UTF-8
 # Node の版。リポジトリ直下の .nvmrc と必ず揃える(ホストで直接動かすときは .nvmrc の版を使う)。
 ARG NODE_VERSION=24.17.0
 
-# uv の版。site-vantage/scripts/fetch-uv.ts の UV_VERSION(配布物に同梱する版)と揃える。
+# uv の版。packages/app/scripts/fetch-uv.ts の UV_VERSION(配布物に同梱する版)と揃える。
 ARG UV_VERSION=0.13.7
 
 RUN apt-get update \

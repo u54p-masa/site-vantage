@@ -34,7 +34,7 @@ updated: 2026-11-16
 
 ### 2.2. アプリの起こし方
 
-- 環境 F・K: `site-vantage/` で `node scripts/build.ts --production --test-hooks` でビルドし、`xvfb-run` の下で Playwright の Electron ドライバで起こす。操作は画面の座標への入力で行い、部品の関数を呼んで代えない。
+- 環境 F・K: `packages/app/` で `node scripts/build.ts --production --test-hooks` でビルドし、`xvfb-run` の下で Playwright の Electron ドライバで起こす。操作は画面の座標への入力で行い、部品の関数を呼んで代えない。
 - 環境変数は詳細設計 §3.4 の `SITE_VANTAGE_TEST_HOOKS=1`・`SITE_VANTAGE_TEST_USER_DATA=<作業フォルダ>/userData` を常に付ける。偽 IVION を接続先にするケースは `SITE_VANTAGE_TEST_ALLOW_LOOPBACK_HTTP=1` も付ける。
 - 環境 W で差し込み口を使うケースは、同じビルドを Windows で起こす。パッケージのケースは差し込み口を使わない。
 - 「起こし直す」は、同じ `userData` のままアプリを閉じて起こすことを指す。
@@ -90,7 +90,7 @@ updated: 2026-11-16
 
 - IVION のデータは読むだけとする。サイト・データセット・POI・設定を変えない。
 - 接続先・サイト・アカウントは [docs/testing/test-environments.json](../../testing/test-environments.json) の環境 `dev-site-vantage`(アカウント `umeda_test`)を正とし、`test-environments.local.json` があればキー単位で上書きする。`umeda_test` は IVION 自身のアカウントで、承認画面の Allow が通り、IVION が refresh token を発行する。
-- 環境 K の「承認でログインする」は `site-vantage/e2e/support/kke.ts` の `loginKke` で行う。接続先に追加して「ブラウザでログイン」を押し、差し込み口の `takeOpenedUrls` で取った承認画面の URL を Playwright の Chromium で開いて `umeda_test` で IVION に入り、Allow を押して、サイトの一覧が出るまで待つ。試験側はトークンを扱わない。
+- 環境 K の「承認でログインする」は `packages/app/e2e/support/kke.ts` の `loginKke` で行う。接続先に追加して「ブラウザでログイン」を押し、差し込み口の `takeOpenedUrls` で取った承認画面の URL を Playwright の Chromium で開いて `umeda_test` で IVION に入り、Allow を押して、サイトの一覧が出るまで待つ。試験側はトークンを扱わない。
 - パスワードは `passwordEnv` が指す環境変数からだけ読み、出力・保存しない。環境変数が無いときは環境 K のケースを blocked とする。
 - 実 IVION の承認画面の操作は Allow と Change user だけで、拒否の操作は無い。
 - ST-2・ST-4・ST-5 は既定のブラウザでの承認・SSO・パッケージを見るので、環境 W で利用者が手作業で行う。Allow が通るアカウント(`umeda_test` など)が無ければ blocked とする。
@@ -254,7 +254,7 @@ ST-421〜ST-424・ST-445〜ST-448・ST-P404 に共通の定義。
 - 「選択を外す」: 右パネルの 3D モデルの区画を出し、操作パネルの「閉じる」を押す。
 - 「ノード N に視点を n 件足す」: N の「⋮」の「今の視点を足す」を n 回押す。
 - 「深い木 Z」: P1 の下にフォルダ Fv を作って視点を 30 件足し、開いたままにする。P1 の下に F1、その下に F2 と「フォルダを作る」が押せなくなるまで入れ子に作り、最も深いものを Fz とする。取り込み先を Fz にしてモデル m1(名前 `m1_long_name_piping_unit_assembly`)を、F3 にしてモデル m2 を置き、解除する。選択を外し、F1 を畳み、ツリーを上端までスクロールして、強調された行が無く F1 の行が見えないことを確かめる(見えれば Fv に視点を足す)。
-- 「POI p1」: S-A を開く前に、偽 IVION の POI の応答の差し替え(§2.10.1)で S-A の POI を p1 の 1 件にする(形は `site-vantage/e2e/fake-ivion/poi.ts` の POI、タイトル `p1`、位置は D1 のデータの箱の中心、種別なし)。実 IVION には書かない。
+- 「POI p1」: S-A を開く前に、偽 IVION の POI の応答の差し替え(§2.10.1)で S-A の POI を p1 の 1 件にする(形は `packages/app/e2e/fake-ivion/poi.ts` の POI、タイトル `p1`、位置は D1 のデータの箱の中心、種別なし)。実 IVION には書かない。
 - 「強調された行」: 地の色が選んだ行の色(`--active-bg`)の行。「m の行だけが強調される」は該当がその 1 行、「どの行も強調されない」は 0 行。
 - 「見える」: 行の矩形(要素の位置)の上端と下端がツリーの枠の内側に収まること。「見えない」はその否定か行が無いこと。「スクロール位置」はツリーの `scrollTop`。
 - 「保存のファイル」: `userData/projects/<インスタンス ID>/<サイト ID>.json`(機能設計 §63.8)。文書 J を書くとき以外は読むだけ。
@@ -281,7 +281,7 @@ ST-435〜ST-444・ST-460〜ST-467 に共通の定義。座標はサイト座標(
 
 - 立体の束 Q(n): n 個の半径 0.3 m の正 64 角形(下 0・上 0.5、向き (20, 30, 40)、除去は入り)。S-H では基準の点を z = 10 m(点の無い高さ)の x 0〜15・y 19〜22 の 1 m おきの格子に並べ、性能のケースでは置き場をケースが決める。
 - 版を持たない立体 L1・L2(機能設計 §62.8。頂点・下・上がサイト座標で `version`・`origin`・`orientationDeg` を持たない): L1 は中心 (4, 4)・辺 3 m の正方形を Z のまわりに 30° 回した 4 頂点(中心から (−1.5, −1.5) の隅から反時計回り)、下 −0.3・上 2.3、読み替えは向き (0, 0, 30)・基準の点 (4, 4, −0.3)、中に入る目印は (4, 4, 0)・(4, 4, 2)。L2 は凹の多角形 (9, 1)・(15, 1)・(15, 3)・(11, 3)・(11, 7)・(9, 7)、下 −0.3・上 0.3、中に入る目印は (10, 2, 0)・(12, 2, 0)・(14, 2, 0)・(10, 4, 0)・(10, 6, 0)、へこみの (12, 4, 0)・(14, 4, 0)・(12, 6, 0)・(14, 6, 0) は外側、読み替えは基準の点が面積の重心 (11.2, 3.2) と −0.3・向き (0, 0, 0)。
-- 旧ビルド B0: 版 2 を知らないアプリ(要件 §6.62)。`site-vantage/src/shared/hide-volume.ts` に `orientationDeg` が無く、`site-vantage/src/shared/model-physics.ts` の `PHYSICS_INDEX_FORMAT` が 2 のコミットを §2.2 と同じくビルドし、コミットの ID を結果に残す。ケースの作業フォルダの `userData`(§2.2 の `SITE_VANTAGE_TEST_USER_DATA`)でだけ起こす。
+- 旧ビルド B0: 版 2 を知らないアプリ(要件 §6.62)。`packages/app/src/shared/hide-volume.ts` に `orientationDeg` が無く、`packages/app/src/shared/model-physics.ts` の `PHYSICS_INDEX_FORMAT` が 2 のコミットを §2.2 と同じくビルドし、コミットの ID を結果に残す。ケースの作業フォルダの `userData`(§2.2 の `SITE_VANTAGE_TEST_USER_DATA`)でだけ起こす。
 - 読む値: 立体の値は `hideVolume()`、画面の px は `project()`、視点は `dollhouse()` の `view`(§2.7)。保存した値は設定ファイルの `hideVolumes` を読むだけ。
 - 「向きが同じ」: 回転の差 R₂ R₁⁻¹ の回転角が 0.01° 以下。「回転量 θ だけ軸 a のまわりに回った」: 差の回転角が θ ± 0.1° で、軸が a と 0.5° 以内(+ と − は軸の向きが逆)。点の比較は ± 0.001 m。局所座標のその軸は、押す前の向きの回転 R の第 1〜3 列。
 - 期待値は試験側が基準の点 o・向きの回転 R・局所座標の形から写像 p = o + R q(機能設計 §62.15.2)で求め、`hideVolume()` の値と比べる。

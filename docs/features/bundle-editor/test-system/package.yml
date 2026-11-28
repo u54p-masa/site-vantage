@@ -4,12 +4,12 @@
 # 各ケースの precondition の先頭に実施環境(devcontainer / Windows の実機)を書く。
 #
 # 手順 W(devcontainer の組み立て): 作業フォルダ temp/bundle-editor-st/<ケース ID>/ の下 wt/ に `git worktree add --detach` で HEAD の worktree を作り、
-#   wt で `git status --porcelain` が空であることを確かめ、wt/bundle-editor/ で npm ci を行う。
+#   wt で `git status --porcelain` が空であることを確かめ、wt の直下で npm ci を行う。
 #   組み立ては wt/bundle-editor/ で `npm run package:win -w @bundle-editor/app -- --keep-work`(詳細設計 §3.17)を 1 コマンドで流す。BUNDLE_EDITOR_PACKAGE_MAX_MB は立てない(既定の上限)。
 #   出力 release/bundle-editor-<版>-win-x64.exe・キャッシュ .package/cache/(electron/v<Electron 版>/ と node/v<Node 版>/ に zip と SHASUMS256.txt)・作業フォルダ .package/work/ は
 #   この worktree の中にできるので(詳細設計 §2.15)、共有の bundle-editor/release/ とキャッシュには触れない。作業フォルダは次の組み立ての始めに消える。
 # 手順 X(中身を見る): devcontainer に 7z が無いので exe は開かない(詳細設計 §5.28)。組み立ての直後に、wt/bundle-editor/.package/work/out/win-unpacked/ を中身 X とする。
-#   7za は wt/bundle-editor/packages/app で node -p "require('7zip-bin').path7za" が出すパス(app の devDependencies の 7zip-bin)。
+#   7za は wt/packages/bundle-editor-app で node -p "require('7zip-bin').path7za" が出すパス(app の devDependencies の 7zip-bin)。
 #   exe に詰めた書庫の写し A = .package/work/check/bundle-editor-<版>-x64.nsis.7z について次を確かめ、外れたらそのケースは不合格とする:
 #   check/ の .7z が A ちょうど 1 つで A のバイト列が exe の中にそのまま在る(Python の bytes.find)。7za t A が終了コード 0。
 #   7za l -slt A のファイル(フォルダの行を除く)のパス・大きさ・CRC32 の集合が、X のファイルの相対パス・大きさ・CRC32(Python の zlib.crc32)の集合と一致する。
@@ -34,12 +34,12 @@ cases:
       - "手順 X で中身 X を得て、X の全ファイルの一覧を取る。"
       - "判定 PE で、exe・X/bundle-editor.exe・X/resources/node/node.exe の Machine と、exe の署名の有無を読む。"
       - "X の node_modules の下のパッケージ名を全部挙げ、wt/bundle-editor の各 package.json で dependencies に無く devDependencies にだけ書いたパッケージ名の集合と突き合わせる。"
-      - "wt/bundle-editor/README.md の利用者向けの説明を読む。"
+      - "wt/docs/bundle-editor-usage.md の利用者向けの説明を読む。"
     expected:
-      - "終了コード 0。release/ に bundle-editor-<版>-win-x64.exe が 1 本だけあり(<版> は packages/app/package.json の version)、インストーラーなど他の配布物が無い。"
+      - "終了コード 0。release/ に bundle-editor-<版>-win-x64.exe が 1 本だけあり(<版> は packages/bundle-editor-app/package.json の version)、インストーラーなど他の配布物が無い。"
       - "exe が PE(外側は NSIS の自己展開の部分で Machine は 0x14c(x86)でよい)、bundle-editor.exe・node.exe が PE で Machine が 0x8664。exe に署名が無い。"
       - "手順 X の確かめが通る。X の最上位に bundle-editor.exe があり、resources の下に app/dist/(main・preload・reader・renderer/browser)、cli/dist/main.js、node_modules/@bundle-editor/core/dist/、node/node.exe・node/LICENSE、build-info.json がある。アプリが asar にまとめられていない(X/resources/app.asar が無く、X にある .asar は Electron の公式 zip が持つ X/resources/default_app.asar だけ)。"
-      - "X の resources/app/dist/main/ から resources/cli/dist/main.js への相対パスが、ワークスペースの packages/app/dist/main/ から packages/cli/dist/main.js への相対パスと同じ(機能設計 §4.27)。"
+      - "X の resources/app/dist/main/ から resources/cli/dist/main.js への相対パスが、ワークスペースの packages/bundle-editor-app/dist/main/ から packages/cli/dist/main.js への相対パスと同じ(機能設計 §4.27)。"
       - "突き合わせで、devDependencies にだけ書いたパッケージが X に 1 つも無い。core・CLI・アプリのビルドの成果に .map・.d.ts のファイルと test のフォルダが無い。"
       - "README に、SmartScreen の警告が出たら「詳細情報」→「実行」で起こす旨の案内がある。"
     cleanup: "同じ回の ST-54・ST-O15 がこの worktree を使い終えてから、git worktree remove --force で wt を外し(自分が作った worktree だけ)、temp/bundle-editor-st/ST-51/ をフォルダごと消す。"
@@ -56,11 +56,11 @@ cases:
       - "wt で git rev-parse HEAD を控え、冒頭の手順 W の組み立てを流す。流す直前と終わった直後の時刻を UTC で控える。"
       - "手順 X で中身 X を得て、X/resources/build-info.json を JSON として読む。X/bundle-editor.exe と X/resources/node/node.exe の SHA-256 を出す。"
       - "wt/bundle-editor/.package/cache/ の electron/v<Electron 版>/ の zip と node/v<Node 版>/ の zip を Python の zipfile で読み、Electron の zip の version の中身、electron.exe と node.exe の SHA-256 を出す。"
-      - "wt/bundle-editor/README.md の末尾に 1 行足し、git status --porcelain -- bundle-editor に出ることを確かめてから、もう一度組み立てを流して、手順 X で X/resources/build-info.json を読む。"
+      - "wt/packages/bundle-editor-app/package.json の末尾に空行を 1 行足し、git status --porcelain -- packages/core packages/cli packages/bundle-editor-app package.json package-lock.json に出ることを確かめてから、もう一度組み立てを流して、手順 X で X/resources/build-info.json を読む。"
     expected:
       - "記録にキー name・version・commit・dirty・builtAt・electron・node・target があり、dirty が真偽値でほかが文字列。name が bundle-editor、target が win32-x64、builtAt が ISO 8601 の UTC(末尾 Z)、node に v が付かない。"
-      - "手順 1・2 の記録の commit が控えた HEAD(40 桁)と一致し、dirty が false。version が packages/app/package.json の version と exe の名前の <版> に一致する。"
-      - "electron が packages/app/package.json の devDependencies.electron と、Electron の zip の version に一致する。node が Node の zip の名前の版に一致する。builtAt が控えた 2 つの時刻の間にある。"
+      - "手順 1・2 の記録の commit が控えた HEAD(40 桁)と一致し、dirty が false。version が packages/bundle-editor-app/package.json の version と exe の名前の <版> に一致する。"
+      - "electron が packages/bundle-editor-app/package.json の devDependencies.electron と、Electron の zip の version に一致する。node が Node の zip の名前の版に一致する。builtAt が控えた 2 つの時刻の間にある。"
       - "X の bundle-editor.exe が Electron の zip の electron.exe と、X の node.exe が Node の zip の node.exe と、SHA-256 で一致する(機能設計 §1.6.1 の書き換えない形)。"
       - "手順 4 の記録の dirty が true で、commit は手順 1 と同じ。"
     cleanup: "git worktree remove --force で wt を外し(自分が作った worktree だけ)、temp/bundle-editor-st/ST-52/ をフォルダごと消す。"

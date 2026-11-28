@@ -11,7 +11,7 @@ cases:
     priority: high
     req_ref: "AC-1604、AC-1457、REQ-1104"
     design_ref: "機能設計 §62.3、機能設計 §62.4.7、機能設計 §62.14.1、機能設計 §62.14.11"
-    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    spec_file: packages/app/e2e/hide-volume-4.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
     steps:
       - "手順 HM。行の hide-volume-toggle と hide-volume-outline-toggle の aria-pressed、hideVolumes の立体の enabled、口 HO の outlines、口 HL の faces を読み、手順 HF で緑の画素を数える。"
@@ -30,7 +30,7 @@ cases:
     priority: normal
     req_ref: "AC-1605、REQ-1104"
     design_ref: "機能設計 §62.3、機能設計 §62.14.1、機能設計 §62.14.5"
-    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    spec_file: packages/app/e2e/hide-volume-4.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((53, 64, 0)) と手順 HA((59, 64, 0)) の後、それぞれ hide-volume-save を押す。"
     steps:
       - "hide-volume-show-outline-selected と hide-volume-hide-outline-selected の aria-disabled を読む。"
@@ -51,7 +51,7 @@ cases:
     priority: normal
     req_ref: "AC-1606、REQ-1104、REQ-996"
     design_ref: "機能設計 §62.8、機能設計 §62.3、機能設計 §62.12"
-    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    spec_file: packages/app/e2e/hide-volume-4.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HM の後、行の hide-volume-toggle と hide-volume-outline-toggle を入れ、口 HO の outlines が 1 本であることを確かめる。"
     steps:
       - "§2.1 の再起動をして F1 を選び、ドールハウス棟を開いて手順 HR の残りを行う。"
@@ -68,7 +68,7 @@ cases:
     priority: normal
     req_ref: "REQ-1106"
     design_ref: "機能設計 §62.4.2、機能設計 §62.3"
-    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    spec_file: packages/app/e2e/hide-volume-4.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。視点の向きを鳥瞰にし、canvas の中央でホイールを手前へ 10 段回して引き、落ち着くのを待つ。"
     steps:
       - "hide-volume-add を押して session.placed が偽になるまで待つ。口 D の view を読み、hide-volume-ops-title をダブルクリックして view と口 HS を読む。"
@@ -85,7 +85,7 @@ cases:
     priority: normal
     req_ref: "AC-1608、REQ-1107"
     design_ref: "機能設計 §62.3、機能設計 §62.5、機能設計 §62.8"
-    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    spec_file: packages/app/e2e/hide-volume-4.spec.ts
     precondition: "接続先: 偽。手順 HV(65, 64)。"
     steps:
       - "hide-volume-row の数、hide-volume-toggle が真の行の数、hide-volume-notice があるかを読む。"
@@ -108,7 +108,7 @@ cases:
     priority: normal
     req_ref: "AC-1609、REQ-1108"
     design_ref: "機能設計 §62.4.8、機能設計 §62.4.9、機能設計 §62.13"
-    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    spec_file: packages/app/e2e/hide-volume-4.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 RT で models を開いて手順 PC(m1, c1, 60, 66)(§2.19。移動のモードで選んだまま)、手順 RT で hideVolume に戻す。"
     steps:
       - "口 model3d() の gizmoHandles と m1 の position (x1, y1, z1) を読む。手順 HA((53, 64, 0))。口 model3d() の gizmoHandles、口 HS の mode、口 HG の gizmoHandles を読む。"
@@ -127,7 +127,7 @@ cases:
     priority: normal
     req_ref: "AC-1415、REQ-995"
     design_ref: "機能設計 §62.7"
-    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    spec_file: packages/app/e2e/hide-volume-4.spec.ts
     precondition: "接続先: 偽。手順 HR(地図棟)。2D フロアマップが出るまで待つ。手順 HA((56, 64, 0))、手順 HD((−,−), (49.5, 59.5, qz))、手順 HD((+,+), (62.5, 68.5, qz))、鳥瞰で手順 HD(高さ, (56, 64, 3.5))の後、hide-volume-save を押し、行の hide-volume-toggle と hide-volume-outline-toggle を入れて視点の向きを上からへ戻す。"
     steps:
       - "口 F の drawn を読む。hideVolumes の立体を W と控え、手順 HF で緑と赤の画素を数える。"
@@ -146,7 +146,7 @@ cases:
     priority: normal
     req_ref: "AC-1416、REQ-993"
     design_ref: "機能設計 §62.3、機能設計 §62.3.1、機能設計 §62.4.9"
-    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    spec_file: packages/app/e2e/hide-volume-4.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((53, 64, 0)) と手順 HA((59, 64, 0)) の後、それぞれ hide-volume-save を押す。"
     steps:
       - "2 行目の hide-volume-edit を押す。hide-volume-select-all を押し、hide-volume-delete-selected の aria-disabled を読んで押す。dialog の題と本文(本文は .framed-body、添え書きは dialog-body の外の p.line)、dialog の幅とウィンドウの幅、dialog-confirm の背景色・文字色・枠の色を読む。"
@@ -165,7 +165,7 @@ cases:
     priority: normal
     req_ref: "REQ-993、REQ-1099"
     design_ref: "機能設計 §62.3.2、機能設計 §62.3、機能設計 §62.4.2、機能設計 §62.4.10"
-    spec_file: site-vantage/e2e/hide-volume-4.spec.ts
+    spec_file: packages/app/e2e/hide-volume-4.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-save を押す。"
     steps:
       - "hide-volume-add にポインタを載せ、500 ms 後と 1200 ms 後に sv-tooltip-bubble の文・見えるか・背景色・文字の色と大きさ・padding・角丸・aria-hidden を読む。hide-volume-add の title 属性と aria-label を読む。"

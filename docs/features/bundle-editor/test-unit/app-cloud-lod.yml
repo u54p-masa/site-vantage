@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "renderer/view の LodSelector の子を候補にする大きさ(既定の minNodePixels)"
     design_ref: "detailed-design.md §5.14、functional-design.md §4.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       根 [0, 8] × [−4, 4] × [−4, 4] の 1 データセット(実ノード r・r0・r4・r00、各 1,000 点、上限 100 万)。カメラは (−2, 0, 0) から +x を向く(r0 は中心 (2, −2, −2)・半径 2√3・距離 √24、r4 は距離 √72)。画面の高さを r0 の画面上の半径が a. 50.5 px b. 49.5 px になる値にする。
@@ -25,7 +25,7 @@ cases:
     priority: normal
     target: "renderer/view の LodSelector の重み(パースペクティブ)"
     design_ref: "detailed-design.md §5.14、functional-design.md §4.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       カメラは原点から +x。根だけの 2 データセット(各 1,000 点): D1 中心 (3, 0, 0)・半分の幅 (1, 1, 1)、D2 中心 (6, 0, 0)・半分の幅 (2, 2, 2)(どちらも画面上の半径 100 ÷ √3 px)。D2 を先に渡す。上限 a. 2,000 b. 1,000
@@ -41,7 +41,7 @@ cases:
     priority: high
     target: "renderer/view/lod-selector.ts の datasetWeights"
     design_ref: "detailed-design.md §5.14、functional-design.md §4.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       a. カメラは原点、データセットの並び [0, 1, 2, 3]。地点: D0 (2, 0, 0)・(0, 5, 0)・(0, 0, 200)、D1 (20, 0, 0)、D3 (0, 0, 0)。D2 は地点なし。
@@ -58,7 +58,7 @@ cases:
     priority: normal
     target: "renderer/view の LodSelector のデータセットの重み"
     design_ref: "detailed-design.md §5.14"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       UT-961 の D1・D2(上限 100 万)。重みを a. null b. {D1: 0.1, D2: 0.9} c. {D4: 0.001, D1: 0.5} にし、c はカメラを含む D4(中心 (0.5, 0, 0)・半分の幅 (1, 1, 1))を足す。
@@ -73,7 +73,7 @@ cases:
     priority: high
     target: "renderer/view の NodeCache の子孫ごとの破棄"
     design_ref: "detailed-design.md §5.14、functional-design.md §4.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/node-cache.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/node-cache.test.ts
     implemented: true
     input: |-
       控え(鍵・点数・時刻): 1/r 30・1、10/r 20・9、0/r 10・2、0/r0 40・6、0/r01 30・6、0/r1 50・3、2/r 60・8(合計 240)。a. 上限 60(2 倍 120)・2/r を選んでいる状態で捨てる b. 続けて上限 40(2 倍 80)・選んでいるもの無しで捨てる
@@ -89,7 +89,7 @@ cases:
     priority: normal
     target: "renderer/services/cloud-settings.service.ts の lowerBudget・CloudSettings.lowerForGpu"
     design_ref: "detailed-design.md §5.14、detailed-design.md §4.22、functional-design.md §4.11"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-settings.service.test.ts
     implemented: true
     input: |-
       a. lowerBudget に 100,000,000・8,000,000・5,000,000(選び口に無い)・2,000,000・1,000,000 を渡す b. 新しい CloudSettings(既定 8,000,000)で lowerForGpu を 2 回 c. 続けてもう 1 回 d. setBudget(16,000,000)
@@ -107,7 +107,7 @@ cases:
     priority: high
     target: "renderer/view の CloudView の読み込みと flushUploads"
     design_ref: "detailed-design.md §5.14、functional-design.md §4.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       LodSelector は 30 ノード(各 1 点)を返す偽物。点群表示で選び直し、a. 求めた cloudNode の数を見る b. 求めたものに全部応え、続けて求めた残りにも応える c. flushUploads を 1 回 d. さらに 2 回
@@ -124,7 +124,7 @@ cases:
     priority: normal
     target: "renderer/view の CloudView のデータセットの重みの配線"
     design_ref: "detailed-design.md §5.14"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       2 データセット・地点 D0 (2, 0, 0)、D1 (5, 0, 0) と D1 の hidden の地点 (0.5, 0, 0)。a. カメラを原点にして選び直す b. 向きだけ変えて選び直す c. 位置を (4, 0, 0) にして選び直す d. 同じ位置のまま addPrepared の後に選び直す e. オルソのカメラで選び直す
@@ -142,7 +142,7 @@ cases:
     priority: normal
     target: "renderer/view/cloud-view.ts の gpuOutOfMemory"
     design_ref: "detailed-design.md §5.14"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       getError が 0x0505(OUT_OF_MEMORY)・0(NO_ERROR)・0x0500(INVALID_ENUM)を返す GL
@@ -157,7 +157,7 @@ cases:
     priority: normal
     target: "ViewController のキャンバスの webglcontextlost・webglcontextrestored の配線"
     design_ref: "detailed-design.md §5.14"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       ViewController の足場(既定の上限 8,000,000)。a. キャンバスに webglcontextlost b. webglcontextrestored c. 上限を 2,000,000 に選んでから webglcontextlost
@@ -174,7 +174,7 @@ cases:
     priority: normal
     target: "renderer/services/cloud-settings.service.ts の budgetLabel"
     design_ref: "detailed-design.md §5.14"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-settings.service.test.ts
     implemented: true
     input: |-
       CloudSettings の選び口 8 つを順に渡す

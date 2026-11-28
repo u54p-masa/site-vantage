@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "scripts/build.ts の引数の読み"
     design_ref: "detailed-design.md §3.4、detailed-design.md §1.6"
-    spec_file: site-vantage/test/scripts/build.test.ts
+    spec_file: packages/app/test/scripts/build.test.ts
     implemented: true
     input: "引数が a. なし b. --production c. --production --test-hooks"
     expected: "esbuild の define の __SV_TEST_HOOKS__ が a・b は false、c は true"
@@ -23,7 +23,7 @@ cases:
     priority: normal
     target: "scripts/build.ts"
     design_ref: "detailed-design.md §1.6、detailed-design.md §15.1.4"
-    spec_file: site-vantage/test/scripts/build.test.ts
+    spec_file: packages/app/test/scripts/build.test.ts
     implemented: true
     input: "esbuild に渡す設定を読む"
     expected: "入口が src/main/main.ts・src/preload/preload.ts・src/main/ai/pano-worker.ts(出力 dist/main/pano-worker.mjs)の 3 つで、external が electron だけ"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "scripts/build.ts と src/main/test-hooks.ts"
     design_ref: "detailed-design.md §3.4"
-    spec_file: site-vantage/test/scripts/build.test.ts
+    spec_file: packages/app/test/scripts/build.test.ts
     implemented: true
     input: "src/main/main.ts を入口に esbuild を define の真・偽で束ねる"
     expected: "偽の束に __siteVantageTest・SITE_VANTAGE_TEST_ が無い。真の束にはある"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "scripts/package/verify.ts"
     design_ref: "detailed-design.md §1.6、detailed-design.md §3.4"
-    spec_file: site-vantage/test/scripts/package/verify.test.ts
+    spec_file: packages/app/test/scripts/package/verify.test.ts
     implemented: true
     input: "一時フォルダの束に a. 試験の口の文字列なし b. __siteVantageTest を含む c. SITE_VANTAGE_TEST_HOOKS を含む"
     expected: "a は通る。b・c は失敗し、見つけた文字列を名指しする"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "scripts/package/stage.ts"
     design_ref: "detailed-design.md §1.6"
-    spec_file: site-vantage/test/scripts/package/stage.test.ts
+    spec_file: packages/app/test/scripts/package/stage.test.ts
     implemented: true
     input: "dist・build-info.json・node_modules・src・test を持つ一時フォルダから stage する"
     expected: "置き場に dist と build-info.json があり、node_modules・src・test・Node の実行ファイルが無い"
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "scripts/package/options.ts と scripts/package/builder-config.ts"
     design_ref: "detailed-design.md §1.6"
-    spec_file: site-vantage/test/scripts/package/options.test.ts
+    spec_file: packages/app/test/scripts/package/options.test.ts
     implemented: true
     input: "環境変数が なし・100・0・abc で読む。builderConfig を作る"
     expected: "100 は 100 MiB、なしは既定、0・abc は失敗。設定の製品名と出力の名前が site-vantage を使い、bundle-editor の語が無い"
@@ -88,7 +88,7 @@ cases:
     priority: normal
     target: "scripts/package/fetch.ts"
     design_ref: "detailed-design.md §1.6"
-    spec_file: site-vantage/test/scripts/package/fetch.test.ts
+    spec_file: packages/app/test/scripts/package/fetch.test.ts
     implemented: true
     input: "package.json の electron の版 a. あり b. なし。SHASUMS の本文に対象の行が c. ある d. 無い"
     expected: "a と c は値を返し、b・d は失敗する"
@@ -101,7 +101,7 @@ cases:
     priority: normal
     target: "scripts/package/launcher.ts"
     design_ref: "detailed-design.md §1.6"
-    spec_file: site-vantage/test/scripts/package/launcher.test.ts
+    spec_file: packages/app/test/scripts/package/launcher.test.ts
     implemented: true
     input: "版 1.2.3 と 1.2.3-rc.1 で version4 と makensisArgs を呼ぶ"
     expected: "version4 が数字 4 つの形。引数に launcher.nsi と site-vantage の名前があり、Node の同梱の項目が無い"
@@ -114,9 +114,9 @@ cases:
     priority: normal
     target: "package.json の原文"
     design_ref: "detailed-design.md §1.1"
-    spec_file: site-vantage/test/scripts/package-json.test.ts
+    spec_file: packages/app/test/scripts/package-json.test.ts
     implemented: true
-    input: "join(process.cwd(), 'package.json') と join(process.cwd(), '../bundle-editor/packages/app/package.json') を読む"
+    input: "join(process.cwd(), 'package.json') と join(process.cwd(), '../packages/bundle-editor-app/package.json') を読む"
     expected: "1. 名前が site-vantage。2. @bundle-editor/core が無い。3. 共通の依存の版が同じ値。4. scripts に test・test:coverage・build・typecheck・test:e2e・package:win・test:inference がある"
 
   - id: UT-339
@@ -127,7 +127,7 @@ cases:
     priority: normal
     target: "vitest.config.ts の原文"
     design_ref: "detailed-design.md §1.1、detailed-design.md §11.1、detailed-design.md §14.11.3、detailed-design.md §19.11"
-    spec_file: site-vantage/test/scripts/package-json.test.ts
+    spec_file: packages/app/test/scripts/package-json.test.ts
     implemented: true
     input: "join(process.cwd(), 'vitest.config.ts') を読む"
     expected: "1. 対象が test/**/*.test.ts で、除外に main.ts・view-engine.ts・cloud-view.ts・cloud-material.ts・crop-layer.ts・volume-layer.ts・renderer/app の画面の部品(app/*.ts・app/!(mesh-tiled)/**・app/mesh-tiled/!(tile-map-geom).ts。タイル化メッシュの地図の純関数だけを数える)・worker の入口(volume.worker.ts・main/ai/pano-worker.ts・renderer/ai/label.worker.ts を含む)・view/pano-markers.ts がある。2. 除外に view/model3d/occt.worker.ts と view/model3d/preview-engine.ts があり、main/model3d/memory-storage.ts と faulty-storage.ts が無い"
@@ -140,7 +140,7 @@ cases:
     priority: normal
     target: "scripts/package/splash.bmp、scripts/package/splash.bgra、scripts/package/make_splash.py、scripts/package/launcher.nsi、scripts/package/launcher.ts"
     design_ref: "detailed-design.md §1.6、functional-design.md §1.5"
-    spec_file: site-vantage/test/scripts/package/launcher.test.ts
+    spec_file: packages/app/test/scripts/package/launcher.test.ts
     implemented: true
     input: "コミットした splash.bmp のヘッダと画素、splash.bgra の画素、make_splash.py の原文、launcher.nsi の .onGUIInit と ShowAlphaSplash"
     expected: "ヘッダが BM・幅 420・高さ 200・24 ビット・圧縮 0。四隅の画素が透過の色キーの黒 #000000(2026-11-07。それまではダークテーマの窓の地 #0d1117)で、ロゴの赤(#d7261e に近い画素)が 1,000 個以上・板の白(#ffffff に近い画素)が 5,000 個以上ある。make_splash.py が app-logo.ts と Anton-Regular.woff2 と #000000 を名指しする。.onGUIInit が splash.bmp を BgImage::SetBg で出し、FindWindow \"NSISBGImage\" → WS_EX_LAYERED(IntOp | 0x80000)→ Call ShowAlphaSplash → 失敗(1 以外)なら SetLayeredWindowAttributes(色キー黒・LWA_COLORKEY)の順。ShowAlphaSplash は GetSystemMetrics → SetWindowPos(420 × 200・0x14)→ 負の高さの BITMAPINFOHEADER(32 ビット)→ CreateDIBSection → splash.bgra を CreateFileW・ReadFile(336,000 バイト)→ BLENDFUNCTION(0, 0, 255, 1)→ UpdateLayeredWindow(ULW_ALPHA = 2)→ DeleteDC・DeleteObject・ReleaseDC → Exch で結果を積む。splash.bgra は 336,000 バイトで四隅のアルファが 0、色はアルファを超えず(premultiplied)、不透明の画素 20,000 以上・半透明 1,000 以上、BMP はアルファ 0 / 255 の画素でそれを黒に合成した色と一致。make_splash.py が --default-background-color=00000000・splash.bgra・convert('RGBa') を名指しし、makensis の引数に -DSPLASH_IMAGE と -DSPLASH_ALPHA がある"
@@ -153,7 +153,7 @@ cases:
     priority: normal
     target: "scripts/package/verify.ts"
     design_ref: "detailed-design.md §1.6"
-    spec_file: site-vantage/test/scripts/package/verify.test.ts
+    spec_file: packages/app/test/scripts/package/verify.test.ts
     implemented: true
     input: "a. 空のフォルダ b. 3 段下のファイルに文字列を含む"
     expected: "a は通る。b は失敗する"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "scripts/build.ts と angular.json の define"
     design_ref: "detailed-design.md §1.6、detailed-design.md §3.4"
-    spec_file: site-vantage/test/scripts/build.test.ts
+    spec_file: packages/app/test/scripts/build.test.ts
     implemented: true
     input: "引数が a. なし b. --production c. --production --test-hooks d. --test-hooks。join(process.cwd(), 'angular.json') を読む。実物の esbuild で偽の main を束ねる"
     expected: "1. ng build の構成が development・production・production,testHooks・development,testHooks。2. 既定の define は false で、testHooks の構成だけが true。3. 偽の束に verify が名指しする文字列が 1 つも無い"
@@ -180,7 +180,7 @@ cases:
     priority: normal
     target: "scripts/package/verify.ts の試験の口の検査"
     design_ref: "detailed-design.md §1.6、detailed-design.md §3.4"
-    spec_file: site-vantage/test/scripts/package/verify.test.ts
+    spec_file: packages/app/test/scripts/package/verify.test.ts
     implemented: true
     input: "resources/app/dist/renderer/browser/ の束に memoryBudget・tokenStats・ipcLog・secretProbe・[secret:・__siteVantageTestRenderer を 1 つずつ置く"
     expected: "どれも試験の口の外れが 1 件で、ファイルを名指しする。allowlist は名指しの対象に入れない"

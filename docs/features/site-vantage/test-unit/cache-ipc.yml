@@ -12,7 +12,7 @@ cases:
     priority: high
     target: "src/main/settings-store.ts の normalizeSettings"
     design_ref: "detailed-design.md §8.3、functional-design.md §7.13"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "cacheLimits を a. 無し b. {cloud: 0, pano: 50} c. {cloud: 500, pano: 0.5} d. {cloud: 3, pano: 0.25} e. {cloud: \"10\", pano: -1} f. {cloud: 20} g. 配列 にして読む"
     expected: "a は 10・1。b・c はそのまま。d・e はどちらも既定(10・1)。f は 20・1。g は 10・1。どれも loadFailed は偽"
@@ -25,7 +25,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の settingsUpdate と src/shared/bridge-api.ts の parseSettingsPatch"
     design_ref: "detailed-design.md §8.3、detailed-design.md §8.4.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "PIN の見積もりの合計が点群 5×10^9・パノラマ写真 0.6×10^9 で、cacheLimits.cloud を a. 3 b. 2 c. 5 d. 20、pano を e. 0.5 f. 1 にする。別に PIN が無い状態で g. pano を 0 にする"
     expected: "1. a は invalidArgument。2. b は cacheTooSmall で detail が 5000000000、e は cacheTooSmall で detail が 600000000。どれも保存しない。3. c・d・f・g は反映後の設定を返して保存し、新しい上限を当てる(g は PIN していないパノラマ写真の記録を全部消す)"
@@ -38,7 +38,7 @@ cases:
     priority: normal
     target: "src/main/settings-store.ts の patch と読み込み"
     design_ref: "detailed-design.md §2.1、requirements.md §3.7"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "cacheLimits を {cloud: 50, pano: 0.5} に変え、同じ userData で作り直して読む"
     expected: "読んだ cacheLimits が 50・0.5"
@@ -51,7 +51,7 @@ cases:
     priority: high
     target: "src/shared/cache-api.ts の引数の検証"
     design_ref: "detailed-design.md §8.4.1、functional-design.md §7.12"
-    spec_file: site-vantage/test/shared/cache-api.test.ts
+    spec_file: packages/app/test/shared/cache-api.test.ts
     implemented: true
     input: "cache:clear の kind を cloud・pano・other・Cloud・null・欠落、cache:pin の handle を 1・0・−1・1.5・文字列と includePois を true・false・欠落・\"true\"・1、PIN の ID を UUID の文字列・空文字・数値・null にして各口の検証へ渡す"
     expected: "1. kind は cloud と pano、handle は正の整数、includePois は真偽と欠落(偽として扱う)、ID は空でない文字列だけを通す。他は invalidArgument。2. cache:pin は kind を受けない。3. どの口もパスとキーを引数に持たない"
@@ -64,7 +64,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の cache:pin と src/main/cache/cache-service.ts"
     design_ref: "detailed-design.md §8.4.1、detailed-design.md §8.10.4"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "a. 開いているサイトの handle で includePois 欠落 b. 同じサイトでもう一度(includePois 真) c. 閉じた handle d. 点群の上限が 0 e. パノラマ写真の上限が 0 f. インスタンスが未ログイン g. ログイン済みで connectivity が offline"
     expected: "1. a は UUID の PIN の ID を返し、行が待機中で includePois が偽、siteName が sites:list で控えた名前。2. b〜e は invalidArgument、f は forbidden、g は offline で、どれも行を増やさない"
@@ -77,7 +77,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の cache:resume と cache:check"
     design_ref: "detailed-design.md §8.4.1、functional-design.md §7.7.4"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "状態が 待機中・見積もり中・取得中・完了・確認中・差分あり・中断・容量不足の行に cache:resume と cache:check を呼ぶ。中断の行のインスタンスを a. 未ログイン b. ログイン済みで offline にして cache:resume と cache:check を呼ぶ。知らない ID も渡す"
     expected: "1. resume は中断・容量不足・差分ありだけを待機中にする。2. check は完了・差分ありだけを列へ足す。3. 他と知らない ID は invalidArgument で状態が変わらない。4. a は forbidden、b は offline で状態が変わらない"
@@ -90,7 +90,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-service.ts の取り消しと解除"
     design_ref: "functional-design.md §7.7.3、functional-design.md §7.7.4"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
+    spec_file: packages/app/test/main/cache/cache-service.test.ts
     implemented: true
     input: "a. 待機中・見積もり中・取得中を取り消す b. 確認中(確認の前が完了・差分あり)を取り消す c. 取得中と完了と容量不足の行を解除する"
     expected: "1. a は中断。2. b は完了と差分ありへ戻る。3. c は行が台帳から消え、その PIN の記録が両方の側で PIN していない記録になって残り、取得中の仕事は止まる。4. 解除の後に両側の上限に応じた追い出しが走る"
@@ -103,7 +103,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の instancesRemove と #connect"
     design_ref: "detailed-design.md §8.1、requirements.md §3.7"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "インスタンス A に完了の PIN と取得中の PIN と PIN していない記録がある。a. A をログアウトする b. 更新が拒否される c. A を instances:remove する"
     expected: "1. a・b は取得中の仕事が止まって中断になり、記録と台帳の行は残る。2. c は A の両方の側の記録と台帳の行が消え、仕事が列から外れる"
@@ -116,7 +116,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の siteOpen と src/main/cache/cache-service.ts の自動の確認"
     design_ref: "detailed-design.md §8.6.3、detailed-design.md §8.10.4"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "サイト s1 と s2 に完了の PIN を持つ。ログインしてオンラインで、点群の上限を a. 10 b. 0 にして s1 を site:open し、時計を 4,999 ms と 5,000 ms へ進める。c. ログインが無い状態で s1 を開き、時計を 5,000 ms 進める"
     expected: "1. a は SiteSession に DiskCache が渡り、b は null。2. a は 4,999 ms では確認が列に無く、5,000 ms で s1 の PIN が確認中か待機中の確認になる。3. s2 は変わらない。4. c は確認を列へ足さない"
@@ -129,7 +129,7 @@ cases:
     priority: normal
     target: "src/shared/result.ts の ResultError と ERROR_KINDS"
     design_ref: "detailed-design.md §8.4.2、detailed-design.md §8.10.5"
-    spec_file: site-vantage/test/shared/result.test.ts
+    spec_file: packages/app/test/shared/result.test.ts
     implemented: true
     input: "cacheTooSmall の失敗を detail 5000000000 で作り、diskFull・diskError・offline を detail 無しで作る"
     expected: "1. 種別の集合に 4 つがある。2. cacheTooSmall の detail が 5000000000 で、他は detail を持たない。3. error に URL とパスが無い"
@@ -142,7 +142,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts のキャッシュの口と cache:changed"
     design_ref: "functional-design.md §7.12、requirements.md §4.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "目印のトークンと署名付き URL と storage_prefix と userData のパスで、cache:pin から取得・失敗・cache:check・cache:get までを通す"
     expected: "全戻りと cache:changed の直列化と console のスパイに、トークン・署名付き URL・storage_prefix・userData のパス・キーの文字列が無い"
@@ -156,7 +156,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-service.ts の仕事の列"
     design_ref: "detailed-design.md §8.6.2、functional-design.md §7.7.3"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
+    spec_file: packages/app/test/main/cache/cache-service.test.ts
     implemented: true
     input: "偽の PinJob の完了を止め、サイト s1 の PIN A、サイト s2 の PIN B、完了の PIN C の確認を順に頼む。A を終わらせ、B を終わらせる"
     expected: "1. 走るのは常に 1 件。2. A の間 B は待機中、C は完了のまま列にある。3. 走った順が A・B・C"
@@ -169,7 +169,7 @@ cases:
     priority: normal
     target: "src/main/cache/cache-service.ts の cache:changed"
     design_ref: "detailed-design.md §8.4.1"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
+    spec_file: packages/app/test/main/cache/cache-service.test.ts
     implemented: true
     input: "時刻 0・100・200 ms に進捗を変え、249 ms と 250 ms へ進める"
     expected: "0 ms に 1 回、249 ms までは送らず、250 ms に 200 ms の値を 1 回送る"
@@ -182,7 +182,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-service.ts の CacheView"
     design_ref: "detailed-design.md §8.4.1"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
+    spec_file: packages/app/test/main/cache/cache-service.test.ts
     implemented: true
     input: "取得中と、両側で容量不足と、差分ありの PIN を持つ状態で cache:get の値を作る"
     expected: "1. 種類ごとのキーが limitGb・usedBytes・pinnedUsedBytes・pinnedEstimateBytes・writeFailure・indexReset で、pins が別にある。2. 行に id・siteName・インスタンスの表示名・ログイン済みか・includePois・state・estimateBytes の cloud と pano・進捗(済んだバイトと件数・全体の件数と、cloud・pano ごとの doneBytes・estimateBytes・doneCount・totalCount)・diff・reason がある。3. 容量不足の行の shortage が cloud と pano の両方を持つ。4. 行に控え(datasetId・version・hierarchyDigest・storage_file_path・etag)と kind が無い"
@@ -195,7 +195,7 @@ cases:
     priority: normal
     target: "src/main/cache/cache-service.ts の生成"
     design_ref: "detailed-design.md §8.3、functional-design.md §7.13"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
+    spec_file: packages/app/test/main/cache/cache-service.test.ts
     implemented: true
     input: "設定の上限が点群 10・パノラマ写真 1 で、台帳の PIN の estimateBytes の合計が a. 点群 12×10^9 b. 点群 600×10^9 c. パノラマ写真 1×10^9 d. パノラマ写真 1.2×10^9 で作る"
     expected: "a は点群の上限を 20 にして SettingsStore へ書く。b は 500 にする。c は変えず書かない。d はパノラマ写真の上限を 2 にする"
@@ -208,7 +208,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-service.ts の起動と src/main/cache/pin-ledger.ts"
     design_ref: "detailed-design.md §8.2.2"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
+    spec_file: packages/app/test/main/cache/cache-service.test.ts
     implemented: true
     input: "mkdtemp の実フォルダで、PIN を含む記録を両側に持ち、pins.json を a. 壊れた JSON b. version 2 にして作る。a の後にもう一度壊して作り直す"
     expected: "1. pins.json が pins.json.broken へ移り、PIN の一覧が空。2. 記録は消えず、所属が外れて pinnedUsedBytes が 0。3. 2 回目は pins.json.broken が新しい中身に置き換わり、1 つだけ"
@@ -221,7 +221,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-service.ts の上限の適用"
     design_ref: "functional-design.md §7.6、requirements.md §3.7"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
+    spec_file: packages/app/test/main/cache/cache-service.test.ts
     implemented: true
     input: "PIN の無い点群に記録を持ち、上限を 0 にする。その後で dataset:open と cloud:read-node を呼ぶ"
     expected: "1. 記録がすべて消え、usedBytes が 0。2. SiteSession に渡る DiskCache が null で、取得の後に書かない"
@@ -234,7 +234,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-service.ts の removeInstance"
     design_ref: "detailed-design.md §8.6.4"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
+    spec_file: packages/app/test/main/cache/cache-service.test.ts
     implemented: true
     input: "A の仕事が走り、B と A の仕事が列で待つ状態で A を削除する"
     expected: "1. A の仕事の signal が切れ、列から A の仕事が消える。2. 次に B の仕事が走る。3. A の記録が両方の側の索引から、A の行が台帳から消える"
@@ -247,7 +247,7 @@ cases:
     priority: normal
     target: "src/main/cache/cache-service.ts の終了"
     design_ref: "detailed-design.md §8.1、functional-design.md §7.7.3"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
+    spec_file: packages/app/test/main/cache/cache-service.test.ts
     implemented: true
     input: "mkdtemp の実フォルダで取得中の PIN を持ち、終了の口を呼び、同じフォルダで作り直す"
     expected: "1. 仕事の signal が切れ、終了の口が索引と台帳の書き込みを待って返る。2. 作り直すとその PIN が中断で、書き終えた記録が残る"
@@ -261,7 +261,7 @@ cases:
     priority: normal
     target: "src/main/test-hooks.ts の cacheStats"
     design_ref: "detailed-design.md §8.4.3"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "点群で 取得 2・書き込み 2・ヒット 1・壊れた記録 1(取り直し)・追い出し 1 を起こし、cacheStats を読む"
     expected: "点群の数が順に 1・3・3・1・1 で使用量が索引の合計。パノラマ写真はすべて 0。戻りにパスとキーが無い"
@@ -274,7 +274,7 @@ cases:
     priority: normal
     target: "src/main/test-hooks.ts の環境変数の読み"
     design_ref: "detailed-design.md §8.4.3"
-    spec_file: site-vantage/test/main/test-hooks.test.ts
+    spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "差し込み口が有効で値を 1000・0・−1・1.5・abc・未設定、無効で 1000 にする"
     expected: "有効の 1000 だけ 1 GB が 1,000 バイトになり、他は 10^9"
@@ -288,7 +288,7 @@ cases:
     priority: high
     target: "src/renderer/services/cache.service.ts"
     design_ref: "detailed-design.md §8.1、functional-design.md §7.12"
-    spec_file: site-vantage/test/renderer/services/cache.service.test.ts
+    spec_file: packages/app/test/renderer/services/cache.service.test.ts
     implemented: true
     input: "偽の bridge で起動して cache:get を返し、cache:changed を 2 回送る。clear・pin(handle と includePois 真)・resume・check・cancel・unpin を呼ぶ"
     expected: "1. signal が cache:get の値、次に最後の cache:changed の値。2. clear は kind、pin は handle と includePois、他は ID だけで対応する口を呼び、Result をそのまま返す"
@@ -301,7 +301,7 @@ cases:
     priority: high
     target: "src/renderer/services/settings.service.ts の patch"
     design_ref: "detailed-design.md §8.1、functional-design.md §7.10"
-    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    spec_file: packages/app/test/renderer/services/settings.service.test.ts
     implemented: true
     input: "cacheLimits.cloud を 10 から 2 へ変え、settings:update が cacheTooSmall(detail 5000000000)を返す"
     expected: "patch の戻りが cacheTooSmall と detail で、設定の signal の cloud が 10 に戻る"
@@ -314,7 +314,7 @@ cases:
     priority: normal
     target: "src/renderer/services/bridge.service.ts と src/preload/preload.ts の onCacheChanged"
     design_ref: "detailed-design.md §8.4.1"
-    spec_file: site-vantage/test/renderer/services/bridge.service.test.ts
+    spec_file: packages/app/test/renderer/services/bridge.service.test.ts
     implemented: true
     input: "2 つ購読して cache:changed を送り、片方を解除してもう一度送る"
     expected: "1 回目は両方、2 回目は残りだけが受ける。event の sender を渡さない"
@@ -327,7 +327,7 @@ cases:
     priority: high
     target: "src/renderer/app/cache-panel.ts"
     design_ref: "functional-design.md §7.10, §49.6"
-    spec_file: site-vantage/test/renderer/app/cache-panel.test.ts
+    spec_file: packages/app/test/renderer/app/cache-panel.test.ts
     implemented: true
     input: "a. サイトが開いていない b. 点群の上限 0 c. パノラマ写真の上限 0 d. 開いているサイトが PIN 済み e. 開いていて PIN が無いがオフライン f. 開いていて PIN が無くオンライン。f で押す。消去は PIN していない記録が 0 と 1 バイト"
     expected: "1. 「このサイトをダウンロード」は f だけ押せ、サイト名を添える。2. pin が includePois 真で呼ばれ、テンプレートに cache-include-pois が無い(2026-11-05 に選択を外した)。3. 消去は 1 バイトのときだけ押せる"
@@ -340,7 +340,7 @@ cases:
     priority: high
     target: "src/renderer/app/cache-panel.ts"
     design_ref: "functional-design.md §7.10"
-    spec_file: site-vantage/test/renderer/app/cache-panel.test.ts
+    spec_file: packages/app/test/renderer/app/cache-panel.test.ts
     implemented: true
     input: "8 つの状態の行をログイン済みでオンラインで出す(同じ 8 つをログありでも出す。取得中と中断の行は点群 70×10^6 / 150×10^6 バイト・1,204 / 2,650 ノード、パノラマ写真 100×10^6 / 390×10^6 バイト・30 / 97 枚の進捗)。中断・完了・差分ありの行を a. インスタンスが未ログイン b. オフライン で出す。サイト名 b・a・c の完了の行と取得中の行 z を並べる"
     expected: "1. 操作が functional-design.md §7.10 の表どおりで(終わった状態の行にログがあれば末尾に「取得できなかった記録を開く」が付き、ログインが無くても押せる。進行中には付かない)、行に POI を含むかと、側ごとの大きさ(取得中と中断は点群 0.07 / 0.15 GB・1,204 / 2,650 ノードとパノラマ 0.10 / 0.39 GB・30 / 97 枚、他は側ごとの見積もり)が出る。2. a は再開・差分を確認・取り直すを押せずログインが要る旨、b は同じく押せずオフラインの旨がある。解除はどちらも押せる。3. 並びが z・a・b・c"
@@ -353,7 +353,7 @@ cases:
     priority: normal
     target: "src/renderer/app/cache-panel.ts"
     design_ref: "functional-design.md §7.10、functional-design.md §7.11"
-    spec_file: site-vantage/test/renderer/app/cache-panel.test.ts
+    spec_file: packages/app/test/renderer/app/cache-panel.test.ts
     implemented: true
     input: "a. shortage が cloud(recommendedGb 20)と pano(recommendedGb 5)の行の各ボタンを押す b. shortage.cloud の recommendedGb が null の行 c. 上限 10・使用量 3×10^9・PIN 10^9 d. 上限 0"
     expected: "a は settings:update が cacheLimits.cloud 20、次に cacheLimits.pano 5 で呼ばれ、cache:resume は呼ばない。b は点群の側に最大でも足りない旨でボタンが無い。c は使用量・上限・うち PIN を出す。d は無効とだけ出す"
@@ -366,7 +366,7 @@ cases:
     priority: normal
     target: "src/renderer/services/cache.service.ts と src/renderer/services/notice.service.ts"
     design_ref: "detailed-design.md §8.6.1、functional-design.md §7.11"
-    spec_file: site-vantage/test/renderer/services/cache.service.test.ts
+    spec_file: packages/app/test/renderer/services/cache.service.test.ts
     implemented: true
     input: "点群の writeFailure が diskFull の cache:changed を 3 回、パノラマ写真の indexReset が真の cache:changed を 2 回送る"
     expected: "知らせが点群の書き込みの失敗 1 件と、パノラマ写真の索引の初期化 1 件。文言にパスが無い"
@@ -380,7 +380,7 @@ cases:
     priority: normal
     target: "src/main/cache/cache-service.ts の状態遷移"
     design_ref: "functional-design.md §7.7.4"
-    spec_file: site-vantage/test/main/cache/cache-service.test.ts
+    spec_file: packages/app/test/main/cache/cache-service.test.ts
     implemented: true
     input: "8 つの状態のそれぞれに resume・check・cancel-pin・unpin を呼ぶ全 32 通りと、完了・差分ありの行のファイルの欠け"
     expected: "遷移が functional-design.md §7.7.4 の図と本文どおりで、受けない組は invalidArgument で状態が変わらない。ファイルの欠けは完了・差分ありとも中断"

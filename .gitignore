@@ -76,6 +76,12 @@ out/
 .vercel/
 .netlify/
 
+# Angular のビルドの作業フォルダ、i18n の生成物、配布物の組み立ての出力(packages/ の下の 2 つのアプリ)
+.angular/
+.generated/
+release/
+.package/
+
 # ===== Test / Coverage =====
 coverage/
 .nyc_output/

@@ -1,7 +1,7 @@
-# test-functional.yml の分割パーツ(3D モデルの簡易物理。FT-4700〜FT-4709・FT-4885)。FT-4885(節の見た目)は site-vantage/e2e/model-physics-panel.spec.ts。
+# test-functional.yml の分割パーツ(3D モデルの簡易物理。FT-4700〜FT-4709・FT-4885)。FT-4885(節の見た目)は packages/app/e2e/model-physics-panel.spec.ts。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2。ドールハウス棟・口 measurePick は §2.13、クロップの口 C・手順 C・D は §2.8。cleanup はすべて §2.6。正常系の主なケースだけを置く(異常系・負荷は後の段)。
-# 床と壁のある点群が要るので、偽 IVION の追加のサイトのドールハウス棟(部屋はサイト座標で x 50〜62・y 60〜68・z 0〜3、床 z = 0)を使う。GLB の立方体を置く足場は site-vantage/e2e/model-collision.spec.ts と同じ。
+# 床と壁のある点群が要るので、偽 IVION の追加のサイトのドールハウス棟(部屋はサイト座標で x 50〜62・y 60〜68・z 0〜3、床 z = 0)を使う。GLB の立方体を置く足場は packages/app/e2e/model-collision.spec.ts と同じ。
 # FT-4706〜FT-4709 は、ドールハウス棟に 45° の仕切りを足した斜め仕切り棟(../test-functional.md §2.13)を使う。簡易物理の設定はすべて既定(機能設計 §65.9.1)。
 # 位置は 3D モデルの試験の口 `model3d()` の rows の position、画面の px は口 `project`・`pickAt`(詳細設計 §14.10)、当たりの印は `model-physics-judgement` の data-kind・data-contacts(詳細設計 §65.14)で読む。立方体は辺 1 m で原点が中心なので、底の z は position.z − 0.5。
 

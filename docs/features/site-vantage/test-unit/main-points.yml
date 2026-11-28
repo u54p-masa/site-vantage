@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の site:open"
     design_ref: "detailed-design.md §3.2、detailed-design.md §5.4、functional-design.md §4.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "版は 12.1.6 で a. POTREE2・基準系あり・タイトルあり b. POTREE2・基準系あり・タイトルなし c. E57・基準系あり d. point_cloud_type 欠落 e. POTREE2・基準系なし"
     expected: "1. 全件が一覧に残る。2. a・b は streamable が真。3. c・d は偽で reason が notPotree2、e は偽で noReferenceSystem。4. label が a はタイトル、b は名前。5. 値に storage_prefix と URL が無い"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/main/node-fetcher.ts の ReadGate"
     design_ref: "detailed-design.md §4.1、functional-design.md §1.3"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "応答を止めて小さな範囲の要求を 289 本投入し、待ちの 1 本を取り消してから走っている 1 本を完了させる"
     expected: "1. 走るのは 32 本ちょうど。2. 288 本目までは待ちに入り、289 本目は busy で fetch を呼ばない。3. 取り消した要求は aborted で fetch を呼ばない。4. 1 本の完了で待ちの次が走る"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の signedBase"
     design_ref: "detailed-design.md §5.3"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "expires_at_millis までの残りを a. 61 秒 b. 60 秒ちょうど c. 59 秒 にして signedBase を 2 回呼ぶ"
     expected: "発行の要求は a・b が 1 回、c が 2 回"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の signedBase"
     design_ref: "detailed-design.md §5.3、functional-design.md §4.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "expires_at_millis を受け取った時刻の 70 秒後にして開き、a. 34 秒 b. 35 秒ちょうど c. 36 秒 進めて階層を読む。c の後さらに 35 秒進めて読み、もう 1 秒進めて読む。別に、expires_at_millis を受け取った時刻ちょうどにして開き、続けて 2 回読む"
     expected: "発行の要求は a・b が 1 回、c が 2 回。c の後の 35 秒では増えず、36 秒で 3 回。期限ちょうどの URL は読むたびに 1 回ずつ増える"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の signedBase"
     design_ref: "detailed-design.md §5.3"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "発行の応答を止めて prefix A を 3 本、prefix B を 1 本要求してから応答を返す"
     expected: "発行の要求は A が 1 本、B が 1 本。A の 3 本は同じベースを受ける"
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の signedBase"
     design_ref: "detailed-design.md §3.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "a. storage_prefix が datasets_web/x b. storage_prefix が空で name が y のデータセットで発行する"
     expected: "POST /api/site/{id}/storage/download/prefix/signed/url が X-Authorization 付きで出て、本文の prefix_in_site が a は datasets_web/x、b は datasets_web/y"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の signedBase"
     design_ref: "detailed-design.md §5.3、detailed-design.md §5.9、functional-design.md §1.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "url を a. 別オリジンの https の URL b. /storage?sig=1 の相対 URL c. 別オリジンの http の URL d. URL に読めない値 e. 私設 IP のホスト にする"
     expected: "a はそのオリジンを OriginAllowlist へ足す。b はインスタンスの origin で解決して受ける。c・d・e は invalid で、許可へ足さず取得を出さない"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts のファイルの URL"
     design_ref: "detailed-design.md §5.3、functional-design.md §3.2"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "ベース https://s.example/base?sig=a%2Fb&exp=1(末尾の / なし・あり)で metadata.json と可視性の metadata.json を読む"
     expected: "URL の pathname がそれぞれ /base/{site}/{prefix}/cloud/metadata.json と /base/{site}/{prefix}/cloud_attributes/visibility/metadata.json で、// が無く、クエリが元のまま"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts と src/main/node-fetcher.ts の取得"
     design_ref: "detailed-design.md §3.1、detailed-design.md §4.2、functional-design.md §4.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "metadata.json・hierarchy.bin・octree.bin を署名付き URL で読む"
     expected: "どの要求にも X-Authorization が無く、credentials は omit、cache は no-store"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の取得"
     design_ref: "detailed-design.md §5.3、functional-design.md §4.5"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "a. 古いベースで 403、新しいベースで 200 b. どちらのベースでも 403"
     expected: "a は発行が 2 回で成功し、やり直しが新しいベースへ出て、次の取得も新しいベースを使う。b は取得が 2 回で forbidden"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の signedBase と src/main/ivion-client.ts の authorizedFetch"
     design_ref: "detailed-design.md §5.2、detailed-design.md §5.3、detailed-design.md §4.2"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "発行の API が古いトークンに 401 を返し、更新の後のトークンに 200 を返す"
     expected: "1. 更新は 1 回。2. 発行の再要求が新しいトークン。3. その後のファイルの取得が成功する"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts と src/main/ivion-client.ts"
     design_ref: "detailed-design.md §5.2、detailed-design.md §2.3、functional-design.md §4.7"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "読み込みを走らせ、発行の 401 に続く更新を 401 で拒否する"
     expected: "1. 発行の要求は aborted。2. auth:changed が refreshRejected。3. 走っている読み込みと待ち行列が aborted。4. 同じ handle の次の要求は aborted"
@@ -166,7 +166,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts と src/main/ivion-client.ts"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "発行の 401 から更新の応答を止めている間にログアウトし、その後で更新を成功させる"
     expected: "発行の再要求が出ず、呼び出しは ok: false"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の dataset:open"
     design_ref: "detailed-design.md §5.4、detailed-design.md §3.2、detailed-design.md §8.2.3、functional-design.md §4.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "点群の DiskCache を渡した SiteSession で、site_transform と、適合する点群の metadata.json と、可視性の metadata.json を返す"
     expected: "1. 順序が 署名付き URL の発行、site_transform、点群の metadata、可視性の metadata、その後に両層の hierarchy.bin の根の塊と 4 ファイルの probe。2. 値が metadata・visibility・matrix。3. octree.bin の本文と根の塊の外の hierarchy.bin を要求しない。4. 値の直列化に URL と版が無い"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/main/dataset-compat.ts の parseCloudMetadata"
     design_ref: "detailed-design.md §5.4、functional-design.md §4.4"
-    spec_file: site-vantage/test/main/dataset-compat.test.ts
+    spec_file: packages/app/test/main/dataset-compat.test.ts
     implemented: true
     input: "適合する metadata を基準に 1 項目ずつ崩す: encoding が DEFAULT、attributes が配列でない、name が数値、size が 0 と 1.5、position が無い、position が int32 × 2、position が float × 3、rgb が無い、rgb が uint8 × 3、scale が 0 と負と 2 要素、offset が NaN、boundingBox が無い、min と max が等しい、firstChunkSize が 0 と 1.5 と 64 MiB + 1"
     expected: "基準と firstChunkSize が 64 MiB ちょうどのものは通り、崩したものはすべて kind が unsupported"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の parseSiteTransform と dataset:open"
     design_ref: "detailed-design.md §5.4、detailed-design.md §5.6、functional-design.md §4.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "a. 12 項目がすべて別の値 b. 1 項目が欠ける c. 1 項目が文字列 d. 1 項目が null e. API が 404"
     expected: "a は GET /api/site/{id}/affine_ref_sys/{ref}?include_site_transform=true を呼び、matrix が r11, r12, r13, tx, r21, ... の順。b〜d は invalid。e は notFound。どれも単位行列へ退避せず、b〜e は metadata を読まない"
@@ -218,7 +218,7 @@ cases:
     priority: normal
     target: "src/main/dataset-compat.ts の parseCloudMetadata"
     design_ref: "detailed-design.md §5.4"
-    spec_file: site-vantage/test/main/dataset-compat.test.ts
+    spec_file: packages/app/test/main/dataset-compat.test.ts
     implemented: true
     input: "箱の辺が 10・64・20 で spacing が a. 0.25 b. 0 c. −1 d. 欠落"
     expected: "a は 0.25、b・c・d は 0.5"
@@ -231,7 +231,7 @@ cases:
     priority: normal
     target: "src/main/dataset-compat.ts の parseCloudMetadata"
     design_ref: "detailed-design.md §2.4"
-    spec_file: site-vantage/test/main/dataset-compat.test.ts
+    spec_file: packages/app/test/main/dataset-compat.test.ts
     implemented: true
     input: "rgb の max を a. [255, 255, 255] b. [255, 256, 255] c. [65535, 65535, 65535] d. 欠落 にする"
     expected: "a は 1、b・c・d は 256"
@@ -244,7 +244,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の dataset:open"
     design_ref: "detailed-design.md §5.4、detailed-design.md §7.2、functional-design.md §4.5"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "署名付き URL の応答を a. 200 b. 404 c. 再発行の後も 403 d. 500 e. fetch の拒否 にする"
     expected: "a は visibility に値がある。b は visibility が null で成功する。c は forbidden、d は server、e は network で失敗し、全点を描く状態で返さない。直 URL(/data/...)を呼ばない"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "src/main/dataset-compat.ts の parseVisibilityMetadata と dataset:open"
     design_ref: "detailed-design.md §5.4、functional-design.md §4.4"
-    spec_file: site-vantage/test/main/dataset-compat.test.ts
+    spec_file: packages/app/test/main/dataset-compat.test.ts
     implemented: true
     input: "a. encoding が BROTLI で firstChunkSize が正 b. encoding が DEFAULT c. firstChunkSize が 0 d. 64 MiB + 1。別に dataset:open で e. 可視性の metadata が JSON でない"
     expected: "a は通る。b・c・d は unsupported。e は invalid"
@@ -270,7 +270,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の AbortController"
     design_ref: "detailed-design.md §4.2、detailed-design.md §5.7"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "requestId が 1・2・3 の読み込みを走らせ、[1, 2] を取り消す。続けて知らない requestId と完了済みの requestId を取り消す"
     expected: "1. 1・2 の fetch の signal が切れて結果が aborted。2. 3 は成功する。3. 知らない ID と完了済みの ID は何も起こさず ok: true"
@@ -283,7 +283,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の閉じる"
     design_ref: "detailed-design.md §5.7、detailed-design.md §2.3、functional-design.md §4.7"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "読み込みを 3 本走らせて site:close し、同じ handle で cloud:read-node と dataset:open を呼ぶ。新しいサイトで同じデータセットを開く"
     expected: "1. 走っていた 3 本と待ち行列が aborted。2. 閉じた後の要求は通信せず aborted。3. 署名付き URL のオリジンが OriginAllowlist から消える。4. 新しいサイトは署名付き URL と metadata を読み直す"
@@ -296,7 +296,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts と site:open の処理"
     design_ref: "detailed-design.md §3.2、detailed-design.md §5.7、functional-design.md §4.7"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "サイト A を開いて読み込みを走らせ、サイト B を開く。その後で A の handle で読み込みを呼ぶ。A を開き直す"
     expected: "1. A の走っていた要求が aborted。2. 3 つの handle がすべて違う。3. 最初の A の handle の要求は aborted"
@@ -309,7 +309,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts と src/main/node-fetcher.ts の受付"
     design_ref: "detailed-design.md §3.2、functional-design.md §1.3"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "a. dataset:open していない datasetId で cloud:read-node b. 未完了の requestId を再度使う c. 完了済みの requestId を再度使う d. streamable が偽のデータセットで dataset:open e. 一覧に無い siteId で site:open"
     expected: "a・b・d・e は invalidArgument で fetch を呼ばない。c は受け付ける"
@@ -322,7 +322,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts と src/main/node-fetcher.ts の戻り"
     design_ref: "detailed-design.md §3.2、requirements.md §4.2"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "目印を入れた署名付き URL で、site:open・dataset:open・cloud:read-hierarchy・cloud:read-node の成功と各失敗を通す"
     expected: "戻りの直列化(バイナリは除く)と console のスパイに目印が無い"
@@ -335,7 +335,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の版の判定"
     design_ref: "detailed-design.md §5.4、functional-design.md §4.4、requirements.md §3.3"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "応答の version を 12.1.6・11.9.5・11.9.4・11.10.0・9.99.99・12.1.6-rc1・12.1.6.7 にして site:open する"
     expected: "11.9.4 と 9.99.99 は全データセットの streamable が偽で reason が oldVersion。他は版では偽にならない"
@@ -348,7 +348,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の版の判定"
     design_ref: "detailed-design.md §5.4、functional-design.md §6"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "応答を a. fetch の拒否 b. 404 c. JSON でない d. version が無い e. version が数値 f. version が v12 にして site:open を 2 回呼ぶ"
     expected: "1. どれも site:open は成功し、reason が oldVersion にならない。2. 知らせの種別を返さない。3. 2 回とも version.json を要求する"
@@ -361,7 +361,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の版の判定"
     design_ref: "detailed-design.md §5.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "インスタンス A で 12.1.6 を読んでサイトを 2 回開く。インスタンス B でサイトを開く"
     expected: "A の version.json は 1 回、B は別に 1 回。X-Authorization を付けない"
@@ -374,7 +374,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の dataset:open"
     design_ref: "detailed-design.md §4.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "発行の応答を止めて dataset:open を 261 本呼ぶ"
     expected: "走るのは 4 本ちょうどで、260 本目までは待ち、261 本目は busy"
@@ -387,7 +387,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の metadata の読み"
     design_ref: "detailed-design.md §4.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "metadata.json の本文を 16 MiB ちょうどの JSON と 16 MiB + 1 にする"
     expected: "前者は読める。後者は invalid"
@@ -400,7 +400,7 @@ cases:
     priority: high
     target: "src/main/node-fetcher.ts"
     design_ref: "detailed-design.md §5.5、detailed-design.md §3.2"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "layer が cloud、offset 100、size は圧縮後の長さ、expectedBytes は解凍後の長さ。応答は 206 で Content-Range が要求どおり"
     expected: "1. Range が bytes=100-(100 + size − 1)。2. URL が cloud/octree.bin。3. 値が解凍後のバイト列と一致する"
@@ -413,7 +413,7 @@ cases:
     priority: high
     target: "src/main/node-fetcher.ts の Range の検証"
     design_ref: "detailed-design.md §5.5、functional-design.md §4.5、requirements.md §3.4"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "応答を a. 206 で範囲と長さが一致 b. 200 c. 206 で Content-Range が無い d. 始まりがずれる e. 終わりがずれる f. 本文が size + 1 g. 本文が size − 1 h. 204 にする。cloud:read-hierarchy でも同じ"
     expected: "a だけ成功する。他は invalid で再試行しない。b は本文を読まずに要求の signal を切る。f は size を超えた時点で読むのをやめる"
@@ -426,7 +426,7 @@ cases:
     priority: high
     target: "src/main/node-fetcher.ts の解凍"
     design_ref: "detailed-design.md §5.5、detailed-design.md §3.2"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "expectedBytes が 72 で、解凍後を a. 72 バイト b. 71 バイト c. 73 バイト にする。d. 壊れた Brotli にする"
     expected: "a は成功。b・c・d は invalid でやり直さない。c は解凍の上限で止まる"
@@ -439,7 +439,7 @@ cases:
     priority: high
     target: "src/main/node-fetcher.ts のやり直し"
     design_ref: "detailed-design.md §5.5、detailed-design.md §4.4"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "a. 500・fetch の拒否・429 の後に 206 b. 常に 503 c. 常に fetch の拒否。時刻を各待ちの 1 ms 前と待ちの終わりへ進める"
     expected: "1. やり直しが 1,000・3,000・9,000 ms の待ちの後に出て、1 ms 前には出ない。2. a は 4 回目で成功する。3. b は 4 回で server、c は 4 回で network"
@@ -452,7 +452,7 @@ cases:
     priority: high
     target: "src/main/node-fetcher.ts のやり直し"
     design_ref: "detailed-design.md §5.5、functional-design.md §2.10"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "応答か fetch の拒否で、それぞれの kind を起こす(forbidden は再発行の後の 403)"
     expected: "待ちを入れずそのままの kind で返り、再発行の分を除いて取得は 1 回"
@@ -465,7 +465,7 @@ cases:
     priority: high
     target: "src/main/node-fetcher.ts の取り消し"
     design_ref: "detailed-design.md §5.5、detailed-design.md §5.7"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "a. やり直しの待ちの途中 b. fetch の途中 c. 解凍の途中(解凍の完了を遅らせる)で abort する"
     expected: "どれも aborted。a は待ちの残りのタイマーが消えて次の取得を出さない。b は signal が fetch に届く。c は解凍の結果を返さない"
@@ -478,7 +478,7 @@ cases:
     priority: normal
     target: "src/main/node-fetcher.ts と src/main/site-session.ts"
     design_ref: "detailed-design.md §5.3"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "本体が 403、再発行の後に 500・500・500・206"
     expected: "成功し、発行は 2 回、500 の後のやり直しは 3 回"
@@ -491,7 +491,7 @@ cases:
     priority: normal
     target: "src/main/node-fetcher.ts"
     design_ref: "detailed-design.md §2.3、detailed-design.md §8.6.1"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "点群の DiskCache が null の SiteSession で、同じ範囲の cloud:read-node を続けて 2 回読む"
     expected: "HTTP が 2 本"
@@ -504,7 +504,7 @@ cases:
     priority: high
     target: "src/main/node-fetcher.ts"
     design_ref: "detailed-design.md §3.2、functional-design.md §3.2"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "layer を cloud・visibility にして cloud:read-hierarchy と cloud:read-node を呼ぶ"
     expected: "順に cloud/hierarchy.bin・cloud_attributes/visibility/hierarchy.bin・cloud/octree.bin・cloud_attributes/visibility/octree.bin。read-hierarchy は解凍せず受信したバイト列を返す"
@@ -517,7 +517,7 @@ cases:
     priority: normal
     target: "src/main/node-fetcher.ts の時間切れ"
     design_ref: "detailed-design.md §3.1、detailed-design.md §4.4"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "応答を返さず時刻を 59 秒と 60 秒へ進める。やり直しも応答しない"
     expected: "59 秒では切れず、60 秒で切れて network としてやり直しに入る"
@@ -530,7 +530,7 @@ cases:
     priority: high
     target: "src/main/node-fetcher.ts の ReadGate"
     design_ref: "detailed-design.md §4.1、functional-design.md §4.6.2"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "size + expectedBytes が 300 MiB の要求を応答を止めて 5 本投入する。別に合計がちょうど 1 GiB になる 2 本を投入する"
     expected: "1. 300 MiB は 3 本が走り、4・5 本目は待ちで busy にならない。2. 1 本の完了で 4 本目が走る。3. ちょうど 1 GiB の 2 本は両方走る。4. 成功・失敗・取り消しのどれでも枠を返す"
@@ -543,7 +543,7 @@ cases:
     priority: high
     target: "src/main/node-fetcher.ts の世代の照合"
     design_ref: "detailed-design.md §5.5、detailed-design.md §5.7、functional-design.md §4.7"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "サイトを閉じる時機を a. 待ち行列の間 b. fetch の応答の直後 c. 解凍の完了の直前 にする"
     expected: "a は fetch を呼ばない。b は解凍を始めない。c はバイト列を返さない。どれも aborted で ReadGate の枠が戻る"
@@ -556,7 +556,7 @@ cases:
     priority: high
     target: "src/main/address-policy.ts の isBlockedIp"
     design_ref: "detailed-design.md §5.3"
-    spec_file: site-vantage/test/main/address-policy.test.ts
+    spec_file: packages/app/test/main/address-policy.test.ts
     implemented: true
     input: "各範囲の端とその外: 0.0.0.0・0.255.255.255・1.0.0.0・10.0.0.0・10.255.255.255・11.0.0.0・100.63.255.255・100.64.0.0・100.127.255.255・100.128.0.0・127.0.0.1・169.254.0.1・172.15.255.255・172.16.0.0・172.31.255.255・172.32.0.0・192.168.0.1・192.169.0.1・8.8.8.8・::・::1・fc00::1・fdff::1・fe00::1・fe80::1・febf::1・fec0::1・2001:db8::1"
     expected: "範囲の中は真、外(1.0.0.0・11.0.0.0・100.63.255.255・100.128.0.0・172.15.255.255・172.32.0.0・192.169.0.1・8.8.8.8・fe00::1・fec0::1・2001:db8::1)は偽"
@@ -569,7 +569,7 @@ cases:
     priority: high
     target: "src/main/address-policy.ts の isBlockedIp"
     design_ref: "detailed-design.md §5.3"
-    spec_file: site-vantage/test/main/address-policy.test.ts
+    spec_file: packages/app/test/main/address-policy.test.ts
     implemented: true
     input: "::ffff:127.0.0.1・::ffff:7f00:1・::ffff:10.0.0.1・::FFFF:192.168.0.1・::ffff:8.8.8.8"
     expected: "::ffff:8.8.8.8 だけ偽で、他は真"
@@ -582,7 +582,7 @@ cases:
     priority: high
     target: "src/main/address-policy.ts の checkSignedUrl"
     design_ref: "detailed-design.md §5.3、functional-design.md §1.4"
-    spec_file: site-vantage/test/main/address-policy.test.ts
+    spec_file: packages/app/test/main/address-policy.test.ts
     implemented: true
     input: "インスタンスが https://192.168.1.5 で a. 同じオリジン。インスタンスが https://ivion.example で b. http://cdn.example c. https://localhost d. https://a.localhost e. https://x.local f. https://127.0.0.1 g. https://[::1] h. https://cdn.example(解決が公開のアドレス)"
     expected: "a は名前解決を呼ばずに通す。b〜g は invalid で名前解決を呼ばない。h は通す"
@@ -595,7 +595,7 @@ cases:
     priority: high
     target: "src/main/address-policy.ts の checkSignedUrl"
     design_ref: "detailed-design.md §5.3、detailed-design.md §7.4"
-    spec_file: site-vantage/test/main/address-policy.test.ts
+    spec_file: packages/app/test/main/address-policy.test.ts
     implemented: true
     input: "resolveHost の結果を a. [8.8.8.8, 10.0.0.1] b. [8.8.8.8, ::1] c. [8.8.8.8, 8.8.4.4] d. 拒否 にする"
     expected: "a・b は invalid、c は通す、d は network"
@@ -608,7 +608,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の signedBase"
     design_ref: "detailed-design.md §5.3"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "発行を a. 500 b. fetch の拒否 c. expires_at_millis の無い 200 で失敗させ、次に成功させる"
     expected: "1. a は server、b は network、c は invalid。2. 次の呼び出しで新しい発行が 1 本出て成功する"
@@ -621,7 +621,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の signedBase"
     design_ref: "detailed-design.md §2.3、detailed-design.md §5.7"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "発行の応答を止めている間に site:close し、その後で応答を返す"
     expected: "呼び出しは aborted で、続くファイルの取得を出さず、オリジンを許可へ足さない"
@@ -634,7 +634,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の signedBase"
     design_ref: "detailed-design.md §3.1、detailed-design.md §5.3"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "expires_at_millis が数値でない・url が文字列でない・url が空"
     expected: "どれも invalid でキャッシュしない"
@@ -647,7 +647,7 @@ cases:
     priority: normal
     target: "src/main/node-fetcher.ts の ReadGate"
     design_ref: "detailed-design.md §4.1"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "32 本を走らせ、成功・HTTP の失敗・fetch の拒否・取り消しで終わらせて待ちの 4 本を流す"
     expected: "4 本がすべて走り、同時に走る数が 32 を超えない"
@@ -660,7 +660,7 @@ cases:
     priority: normal
     target: "src/main/node-fetcher.ts の contentRangeMatches"
     design_ref: "detailed-design.md §5.5"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "offset 10・size 5 に対して bytes 10-14/100・bytes 10-14/*・bytes 10-15/100・bytes 9-13/100・items 10-14/100・null・空文字"
     expected: "最初の 2 つだけ真"
@@ -673,7 +673,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の parseContentBox と dataset:open"
     design_ref: "detailed-design.md §5.6"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "a. 正常な箱と min と max が等しい箱 b. 欠落・要素数違い・文字列・NaN c. 裏返り。別に dataset:open で一覧の箱が d. ある e. 無い f. 裏返り"
     expected: "a は箱を返し、b・c は null。d は contentBox が一覧の箱、e・f は metadata の箱。どれも metadata.boundingBox は変わらない"
@@ -686,7 +686,7 @@ cases:
     priority: high
     target: "src/main/address-policy.ts の checkSignedUrl"
     design_ref: "detailed-design.md §5.3、detailed-design.md §3.4"
-    spec_file: site-vantage/test/main/address-policy.test.ts
+    spec_file: packages/app/test/main/address-policy.test.ts
     implemented: true
     input: "a. インスタンス https://x.example/iv に http://127.0.0.1:9/a b. インスタンス http://127.0.0.1:8/iv に http://127.0.0.1:9/a c. インスタンス http://127.0.0.1:8/iv に同じオリジンの http://127.0.0.1:8/iv/_cdn/?sig=1。関数の引数の数も見る"
     expected: "a・b は invalid(reason signedUrl)、c は通す。checkSignedUrl は試験の口の引数を持たない(引数 3 つ)"

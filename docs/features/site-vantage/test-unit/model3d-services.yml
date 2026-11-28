@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/renderer/services/model3d-storage.service.ts の run"
     design_ref: "detailed-design.md §14.9.1"
-    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-storage.service.test.ts
     implemented: true
     input: "モデル 20 MiB とアイコンの準備、placement-put(新規)の段で run を呼び、偽の口の呼び出しの列と Model3dBusyService の状態を見る"
     expected: "1. 列が prepare-begin・write-chunk 2 回(16 MiB と 4 MiB)・write-finish・アイコンの 3 つ・placement-put の順で、全部の opId が同じ小文字の UUID。2. 実行中は排他を持つ。3. 終わりで排他が解け、処理中の札が消えてから成功を返す"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/renderer/services/model3d-storage.service.ts の照会"
     design_ref: "detailed-design.md §14.9.1、functional-design.md §13.3.5"
-    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-storage.service.test.ts
     implemented: true
     input: "placement-put を outcomeUnknown、op-query を 1 回目 outcomeUnknown・2 回目 done にする。時計を 999 ms・1,000 ms と進め、1 回目の照会の後に 2,999 ms・3,000 ms と進める"
     expected: "1. 999 ms では照会しない。2. 1,000 ms で 1 回目、その 3,000 ms 後に 2 回目の op-query。3. done の ID と版で成功を返す。4. placement-put は 1 回だけで、op-abort を送らない"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/renderer/services/model3d-storage.service.ts の照会"
     design_ref: "detailed-design.md §14.9.1、functional-design.md §13.20.4"
-    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-storage.service.test.ts
     implemented: true
     input: "placement-put の 1 回目を outcomeUnknown にし、op-query を a. prepared(2 回目の put は成功)b. none にする"
     expected: "a は 2 回目の placement-put が同じ opId と同じ中身で送られ、成功を返す。b は失敗を返し、一覧を書き換えない"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/renderer/services/model3d-storage.service.ts の照会"
     design_ref: "detailed-design.md §14.9.1"
-    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-storage.service.test.ts
     implemented: true
     input: "placement-put を outcomeUnknown、op-query を a. 2 回とも outcomeUnknown b. 2 回とも network にして時計を 10 秒進める"
     expected: "どちらも op-query が 2 回で止まり、失敗を返す。op-abort を送らない。排他が解ける"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/renderer/services/model3d-storage.service.ts の準備の段"
     design_ref: "detailed-design.md §14.9.1"
-    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-storage.service.test.ts
     implemented: true
     input: "a. write-chunk を noSpace b. prepare-copy を notFound c. a で op-abort も network にする"
     expected: "a・b は op-abort を同じ opId で 1 回送り、元の種別の失敗を返し、公開を送らない。c も同じ失敗を返し、op-abort の失敗を知らせない"
@@ -75,7 +75,7 @@ cases:
     priority: high
     target: "src/renderer/services/model3d-storage.service.ts の再開"
     design_ref: "detailed-design.md §14.4.3、detailed-design.md §14.9.1"
-    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-storage.service.test.ts
     implemented: true
     input: "32 MiB の準備の 2 塊目を reauthResumable にし、status を authRequired から ready へ変える(model3d:auth-start の後)"
     expected: "1. 待つ間に op-abort・write-abort を送らず、排他を持ったまま。2. ready の後に同じ writeId で 2 塊目の offset 16 MiB から送り直す。3. 公開が同じ opId で成功する"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/renderer/services/model3d-storage.service.ts と placement-catalog.service.ts"
     design_ref: "detailed-design.md §14.9.1、functional-design.md §13.20.4"
-    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-storage.service.test.ts
     implemented: true
     input: "置く操作で placement-put を conflict にする。library-put を readOnly にする"
     expected: "どちらも op-abort を 1 回送って失敗を返す。配置の一覧とライブラリの写しが前と同じで、表示・選択も変わらない"
@@ -101,7 +101,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model3d-storage.service.ts と notice.service.ts"
     design_ref: "detailed-design.md §14.4.3、functional-design.md §13.24"
-    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-storage.service.test.ts
     implemented: true
     input: "placement-put を a. network b. rateLimited(retryAfterMs 5,000)にして 1 分進める"
     expected: "1. placement-put は 1 回だけ。2. 知らせの対象が app:model3d- で始まり、IVION の知らせとまとまらない。3. b の知らせに 5 秒の待ちがある"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/renderer/services/model3d-storage.service.ts の読み"
     design_ref: "functional-design.md §13.3.5、detailed-design.md §14.4.1"
-    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-storage.service.test.ts
     implemented: true
     input: "40 MiB のファイルを読み、file-read の引数と進みを見る。別に 2 回目の file-read を conflict にする"
     expected: "1. file-stat の版を全部の file-read に添え、範囲が 0・16・32 MiB から 16・16・8 MiB。2. 進みが 16.0・32.0・40.0 MB を小数 1 桁で出す。3. conflict のときはバイト列を返さず失敗"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/renderer/services/placement-catalog.service.ts の複製・削除・保存"
     design_ref: "detailed-design.md §14.9.2、functional-design.md §13.20.5"
-    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/placement-catalog.service.test.ts
     implemented: true
     input: "3 件の一括削除で 2 件目を conflict、3 件目の filesLeft を真にする。3 件の一括複製で 1 件目を aborted にする"
     expected: "1. 削除は 3 件とも試み、知らせが成功 2・失敗 1・失敗したタイトル・ファイルが残った 1 件。2. 排他の取得が一括で 1 回。3. 複製の aborted は件数に数えず知らせない"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/renderer/services/placement-catalog.service.ts の突き合わせ"
     design_ref: "detailed-design.md §14.9.3、functional-design.md §13.21.3"
-    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/placement-catalog.service.test.ts
     implemented: true
     input: "行 A(表示中・未保存なし)・B(未保存)・C(未保存なし)・D(未保存)を持つ状態で、A の版が替わり、B の版が替わり、C と D が無くなり、E が増えた一覧を返す"
     expected: "1. A は記録を置き換え、変形を当て直す。2. B は自分の変形と古い版を残す。3. C は一覧とシーンから消える。4. D はシーンから外して解放し、競合の下書きの行になり、1 回知らせる。5. E は非表示・ロックで足される。6. 残った行の選択・チェックが保たれる"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/renderer/services/placement-catalog.service.ts の読み直しの世代"
     design_ref: "detailed-design.md §14.9.3、detailed-design.md §14.8.1"
-    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/placement-catalog.service.test.ts
     implemented: true
     input: "placements-list を保留して model3d:changed を 5 回送り、保留を解く。別に保留中にサイトを替えてから古い応答を返す。別に placements-list を network にする"
     expected: "1. placements-list が 2 回だけ呼ばれる。2. 違う handle の応答で一覧が変わらない。3. network では直前の一覧を残し、一覧の帯で知らせる"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/renderer/services/placement-catalog.service.ts と model3d-scene.service.ts"
     design_ref: "detailed-design.md §14.9.3、functional-design.md §13.3.4"
-    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/placement-catalog.service.test.ts
     implemented: true
     accepted_constraint: "requirements.md §7.2"
     input: "status の guarantee を B にして保存し、読み直しの記録を a. 正規化すると同じ(版は違う) b. 中身が違う にする。guarantee A で b を返す"
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "src/renderer/services/placement-catalog.service.ts の保存"
     design_ref: "detailed-design.md §14.9.2、functional-design.md §13.21.1"
-    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/placement-catalog.service.test.ts
     implemented: true
     input: "未保存の 3 件を一括保存し、2 件目を conflict にする。保存の途中でもう一度一括保存を押す"
     expected: "1. placement-put の中身が記録に位置・姿勢・スケールの属性を重ねたもので、opId が null。2. 1・3 件目は版が替わり印が消える。3. 2 件目は印が残り、知らせに競合がある。4. 途中の 2 回目の保存は走らない"
@@ -193,7 +193,7 @@ cases:
     priority: normal
     target: "src/renderer/services/placement-catalog.service.ts のキャンセル"
     design_ref: "functional-design.md §13.21.2"
-    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/placement-catalog.service.test.ts
     implemented: true
     input: "未保存の行 A と B で A を選んでキャンセルし、placement-get を a. 新しい版の記録 b. notFound にする"
     expected: "a は A の記録と版が置き換わり、変形が記録の値で印が消える。b は A を一覧から外して知らせる。どちらも B の印が残る"
@@ -206,7 +206,7 @@ cases:
     priority: normal
     target: "src/renderer/services/placement-catalog.service.ts の複製"
     design_ref: "detailed-design.md §14.9.2、functional-design.md §13.20.3"
-    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/placement-catalog.service.test.ts
     implemented: true
     input: "a. 表示中で変形した行 b. 非表示の行 c. 配置の置き場に無くライブラリのアイテムから読んでいる行 を複製する"
     expected: "1. a は 3D 表示の値、b は保存済みの値に +1 m。2. 新しい記録に元の属性・タイトル・預かりの欄がある。3. prepare-copy の元が a・b は配置のモデル、c は ref* のアイテム。4. 元の行は保存されない"
@@ -219,7 +219,7 @@ cases:
     priority: normal
     target: "src/renderer/services/library-catalog.service.ts"
     design_ref: "detailed-design.md §14.8.1、functional-design.md §13.22.4"
-    spec_file: site-vantage/test/renderer/services/library-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/library-catalog.service.test.ts
     implemented: true
     input: "a. タブを開く・model3d:changed(library)・登録の成功 b. 選んだアイテムが消えた一覧 c. アイテム 4 件のカテゴリを削除し、3 件目の library-remove を conflict にする"
     expected: "1. a のそれぞれで library-list を呼ぶ。2. b は選択が外れる。3. c は 3 件目で止まり、4 件目と category-remove を呼ばず、「4 件中 2 件」の知らせ"
@@ -232,7 +232,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-load.service.ts"
     design_ref: "detailed-design.md §14.8.1、functional-design.md §13.18.3"
-    spec_file: site-vantage/test/renderer/services/model-load.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-load.service.test.ts
     implemented: true
     input: "a. 同じモデルの読み込みを 2 回同時に頼む b. 配置のモデルの file-stat を notFound にする c. 読み込み中にサイトを替える d. 2 つのモデルのうち 1 つの読み込みを失敗させる"
     expected: "1. a は file-read の列が 1 本で、同じ結果。2. b は ref* のアイテムのファイルを読む。3. c は結果を捨ててシーンに足さない。4. d は失敗した行だけ失敗の印で、他は表示される"
@@ -245,7 +245,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-load.service.ts の変換結果の再利用"
     design_ref: "functional-design.md §13.23、detailed-design.md §14.5.2"
-    spec_file: site-vantage/test/renderer/services/model-load.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-load.service.test.ts
     implemented: true
     input: "a.step の版 V で、a.json が a. 元の版 V b. 元の版 W c. 0 バイト d. 解析できない e. 無い。f. a.step の file-stat が network。g. 置き直しの converted-begin を conflict にする"
     expected: "1. a は変換せずに組み立てる。2. b・c・d は変換し、converted-begin の条件が match(読んだ a.json の版)。3. e は absent。4. f は a.json を読みも書きもせず変換する。5. g は知らせず表示を続ける。6. どれも置く処理を待たずに表示する"
@@ -258,7 +258,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model3d-scene.service.ts"
     design_ref: "detailed-design.md §14.8.1"
-    spec_file: site-vantage/test/renderer/services/model3d-scene.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-scene.service.test.ts
     implemented: true
     input: "ギズモを離す・数値の入力・再配置の確定を 1 回ずつ行い、未保存の件数を読む。discardAll を呼ぶ。処理中の対象の行を作る"
     expected: "1. 確定ごとに行の値が変わり、未保存が 3 件の操作で 1 行に付く。2. 確定 1 回で描き直しの要求が 1 回。3. discardAll で印が消え、変形が記録の値。4. 処理中の行はギズモを出さない印を持つ"
@@ -271,7 +271,7 @@ cases:
     priority: high
     target: "src/renderer/services/model3d-scene.service.ts の setLocked・select・setMode・setSpace・setReference"
     design_ref: "detailed-design.md §14.8.1"
-    spec_file: site-vantage/test/renderer/services/model3d-scene.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-scene.service.test.ts
     implemented: true
     input: "表示中でロック中の a・b を置いて a を選び、描き直しの聞き手を置いてから、a のロックを外す・b を選び直す・操作モードを移動から回転へ替える・座標系をサイトへ替える・b のロックを外して参照アイテムを b に選び直す、を 1 回ずつ行う(カメラは動かさない)"
     expected: "1. ロックを外すと描き直しの要求が 1 回で、a がロックを外した状態。2. 選び直しで 2 回目で、選択が b。3. モードの切り替えで 3 回目で、モードが回転。4. 座標系の切り替えで 4 回目で、座標系がサイト。5. b のロック解除で 5 回目、参照アイテムの選び直しで 6 回目で、参照が b"
@@ -284,7 +284,7 @@ cases:
     priority: high
     target: "src/renderer/services/unsaved-guard.service.ts の confirm"
     design_ref: "detailed-design.md §14.8.3、functional-design.md §13.15.2"
-    spec_file: site-vantage/test/renderer/services/unsaved-guard.service.test.ts
+    spec_file: packages/app/test/renderer/services/unsaved-guard.service.test.ts
     implemented: true
     input: "a. 未保存なし b. 未保存 2・競合の下書き 1・別のサイトの下書き 1 で confirm を呼び、ダイアログを キャンセル と 確定 にする"
     expected: "1. a はダイアログを出さずに真を返す。2. b は件数 4 のダイアログ。3. キャンセルは偽で何も変えない。4. 確定は discardAll の後に真を返す"
@@ -297,7 +297,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts・instance.service.ts と unsaved-guard.service.ts"
     design_ref: "detailed-design.md §14.8.3、functional-design.md §13.15.2"
-    spec_file: site-vantage/test/renderer/services/unsaved-guard.service.test.ts
+    spec_file: packages/app/test/renderer/services/unsaved-guard.service.test.ts
     implemented: true
     input: "未保存がある状態で、サイトの選択・インスタンスの選択・インスタンスの削除・ログアウトを、確認の キャンセル と 確定 で行う"
     expected: "キャンセルでは site:open・instances:select・instances:remove・auth:logout を送らない。確定では捨ててから送る。インスタンスの削除は削除の確認より前に未保存の確認を出す"
@@ -310,7 +310,7 @@ cases:
     priority: high
     target: "src/renderer/services/unsaved-guard.service.ts と drafts.ts"
     design_ref: "detailed-design.md §14.8.3、functional-design.md §13.15.2"
-    spec_file: site-vantage/test/renderer/services/unsaved-guard.service.test.ts
+    spec_file: packages/app/test/renderer/services/unsaved-guard.service.test.ts
     implemented: true
     input: "インスタンス U のサイト S で行 A(版 v1)を変形した状態で、auth:changed の loggedOut(更新の拒否)と、メインが S を閉じた connectivity:changed(closedSiteId が S。詳細設計 §8.10.2)を送る。別に確認を確定してから閉じる場合も行う"
     expected: "1. 確認のダイアログを出さない。2. 下書きの表の鍵 U + S に A → {読んだ版 v1, 保存で書く中身} がある。3. 確認を通った閉じ方では下書きができない"
@@ -323,7 +323,7 @@ cases:
     priority: high
     target: "src/renderer/services/placement-catalog.service.ts と unsaved-guard.service.ts の戻し"
     design_ref: "detailed-design.md §14.8.3、functional-design.md §13.15.2"
-    spec_file: site-vantage/test/renderer/services/unsaved-guard.service.test.ts
+    spec_file: packages/app/test/renderer/services/unsaved-guard.service.test.ts
     implemented: true
     input: "下書き A(v1)・B(v1)・C(v1)を持つ U + S を開き直し、一覧を A が v1・B が v2・C が無い にする。別のサイト S2 を開く。一覧をもう一度読む"
     expected: "1. A は未保存として当たる。2. B と C は競合の下書き。3. app:model3d-draft の知らせが 1 回で、戻した 1・競合 2。4. 表から U + S が消え、2 回目の一覧では当てない。5. S2 では当てない"
@@ -336,7 +336,7 @@ cases:
     priority: high
     target: "src/renderer/services/placement-catalog.service.ts の競合の下書き"
     design_ref: "detailed-design.md §14.8.3、functional-design.md §13.15.3"
-    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/placement-catalog.service.test.ts
     implemented: true
     input: "競合の下書きの行で file-stat を a. 配置の置き場で見つかる b. 配置に無く ref* のアイテムで見つかる c. どちらも notFound にする。別に破棄を、記録が d. 残っている e. 無い で行う"
     expected: "1. a・b はコピーとして保存が押せ、prepare-copy の元が a は配置、b はアイテムで、新しい記録が下書きの中身。2. c は押せない。3. d は今の記録で行を置き換え、e は行を消す。4. 下書きの行は変形を受けない"
@@ -349,7 +349,7 @@ cases:
     priority: high
     target: "src/renderer/services/unsaved-guard.service.ts の quit"
     design_ref: "detailed-design.md §14.8.4、functional-design.md §13.15.2"
-    spec_file: site-vantage/test/renderer/services/unsaved-guard.service.test.ts
+    spec_file: packages/app/test/renderer/services/unsaved-guard.service.test.ts
     implemented: true
     input: "app:close-requested を a. 未保存も下書きも無い b. 別のサイトの下書きだけがあり確定 c. 未保存がありキャンセル d. 処理中で確定 の状態で送る"
     expected: "1. a はダイアログなしで app:close。2. b は件数 1 の確認の後に app:close。3. c は app:close を送らない。4. d は確認に処理中の旨があり、確定で操作を取りやめてから app:close"
@@ -362,7 +362,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/drafts.ts"
     design_ref: "detailed-design.md §14.8.3"
-    spec_file: site-vantage/test/renderer/view/model3d/drafts.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/drafts.test.ts
     implemented: true
     input: "鍵 U + S1 に 2 件、U + S2 に 1 件、U2 + S1 に 1 件を入れ、U + S1 を取り出し、同じ鍵に同じ ID を入れ直す"
     expected: "1. 合計 4 件。2. 取り出しで 2 件が返り、表から消えて合計 2 件。3. 入れ直しは置き換えで件数が増えない。4. 渡した値を変えても表の中身が変わらない"
@@ -375,7 +375,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model3d-busy.service.ts"
     design_ref: "detailed-design.md §14.8.1、functional-design.md §13.12.3"
-    spec_file: site-vantage/test/renderer/services/model3d-busy.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-busy.service.test.ts
     implemented: true
     input: "排他を取った間に別の書き込みの排他を求める。段階を 準備 → 写し と移し、進みを 12.34 MB / 40 MB にする。3 件の一括表示で 1 件を読み終える"
     expected: "1. 2 つ目の排他は取れず、書き込みのボタンの可否が偽。2. 札は 1 枚で見出しが段階に替わり、12.3 / 40.0 MB。3. 読み込みの札が 1 / 3 件"
@@ -388,7 +388,7 @@ cases:
     priority: normal
     target: "src/renderer/services/settings.service.ts の model3d"
     design_ref: "detailed-design.md §14.8.5、functional-design.md §13.16.1"
-    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    spec_file: packages/app/test/renderer/services/settings.service.test.ts
     implemented: true
     input: "自動プレビュー・枠の透明度・ライブラリの表示形式を順に変える。別に settings:update の戻りを invalidArgument にする"
     expected: "1. 変えるたびに model3d の項目だけで呼び、storage を送らない。2. 拒まれたら signal が前の値のまま"
@@ -401,7 +401,7 @@ cases:
     priority: normal
     target: "src/renderer/i18n/ja.json・en.json と notice.service.ts の保存先の失敗"
     design_ref: "functional-design.md §13.24、detailed-design.md §14.4.3"
-    spec_file: site-vantage/test/renderer/services/notice.service.test.ts
+    spec_file: packages/app/test/renderer/services/notice.service.test.ts
     implemented: true
     input: "StorageErrorKind の 13 種と invalidArgument の失敗を知らせの口へ渡し、辞書を読む"
     expected: "1. aborted を除く 13 の種別のそれぞれに ja と en の文言がある。2. invalidArgument は「保存先の処理に失敗した」の文言。3. aborted は知らせない。4. 文言の差し込みにパスと原文の項目が無い"
@@ -414,7 +414,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/urdf-joints.ts の urdfJointInfos・findUrdfRobot"
     design_ref: "detailed-design.md §14.8.6、functional-design.md §13.19.4"
-    spec_file: site-vantage/test/renderer/view/model3d/urdf-joints.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/urdf-joints.test.ts
     implemented: true
     input: "固定・回転・直動・従関節・URDF の mimic の関節を持つ URDF を urdf-loader で読み、属性 mimic_rot_fol の有無で urdfJointInfos を呼ぶ。ロボットを Group で包んで findUrdfRobot を呼ぶ"
     expected: "1. 属性があれば rot・lin・umim の順で、fol と fixed を含まない。2. 属性が無ければ fol も出る。3. 範囲は URDF の limit のまま。4. 包んだロボットを見つけ、無ければ null"
@@ -427,7 +427,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/urdf-joints.ts の setUrdfJoint"
     design_ref: "detailed-design.md §14.8.6、functional-design.md §13.19.4"
-    spec_file: site-vantage/test/renderer/view/model3d/urdf-joints.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/urdf-joints.test.ts
     implemented: true
     input: "mimic_rot_fol が 0.5,0.1 の属性で rot を 0.4 にする"
     expected: "1. rot が 0.4、fol が 0.3、URDF の mimic の umim が 0.8。2. 返る属性は JN_rot・JN_lin・JN_fol・JN_umim で、値が今の角度"
@@ -440,7 +440,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/urdf-joints.ts の applyUrdfPose・urdfPoseSignature"
     design_ref: "detailed-design.md §14.8.6、functional-design.md §13.19.4"
-    spec_file: site-vantage/test/renderer/view/model3d/urdf-joints.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/urdf-joints.test.ts
     implemented: true
     input: "JN_rot・JN_lin・従関節の JN_fol と rszeScale*_rsze_load を持つ属性で当て、次に JN_ の無い属性と読めない JN_ で当てる。URDF でない Group にも当てる"
     expected: "1. rot・lin が属性の値で、fol は JN_fol を読まず rot から追従する。2. rsze_load の scale が 2・1・0.5(空の軸は 1)。3. JN_ が無い・読めない関節は初めの値に戻る。4. URDF でなければ偽。5. 控えは関節と寸法の属性だけで決まる"
@@ -453,7 +453,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/urdf-joints.ts の urdfResizePatch"
     design_ref: "detailed-design.md §14.8.6、functional-design.md §13.19.4"
-    spec_file: site-vantage/test/renderer/view/model3d/urdf-joints.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/urdf-joints.test.ts
     implemented: true
     input: "rszeScale*_rsze_load を持つ属性で、Y を 0.8、X を 0、Z を -1、行に無い名前、NaN・Infinity を渡す"
     expected: "1. 3 軸の属性がそろって返り、変えた軸だけが新しい値。2. 0 と負を受ける。3. 行に無い名前と有限でない値は null"
@@ -466,7 +466,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/urdf-joints.ts の urdfJointRow・urdfJointPercent"
     design_ref: "detailed-design.md §14.8.6、functional-design.md §13.19.4"
-    spec_file: site-vantage/test/renderer/view/model3d/urdf-joints.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/urdf-joints.test.ts
     implemented: true
     input: "回転(π/4、±π/2)、直動(0.1234 m、0〜0.5)を meta_valuesInMeter の有無で、範囲 0〜0 の関節とスライダーの途中の値で行にする"
     expected: "1. 回転は 45°・±90°・刻み 0.1、スライダーは rad で刻み 0.01。2. 直動は 123 mm・刻み 1、m では 0.12・刻み 0.01、スライダーの刻み 0.001。3. 途中の値から作る。4. % は範囲の中の位置で、範囲 0〜0 は 0"
@@ -479,7 +479,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/urdf-joints.ts の urdfJointFromInput・urdfJointFromPercent・parseFiniteInput"
     design_ref: "detailed-design.md §14.8.6、functional-design.md §13.19.4"
-    spec_file: site-vantage/test/renderer/view/model3d/urdf-joints.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/urdf-joints.test.ts
     implemented: true
     input: "直動 0〜0.5 m の行に 200・600・-1 mm、回転の行に 30°、m の行に 0.25、空・空白・文字・Infinity を入れる。% の欄に 50・150・-5、範囲 0〜0 の行に 40 を入れる"
     expected: "1. 範囲の中はそのまま換算し知らせなし。2. 上を超えると上限へ戻して above と表示の上限、下を下回ると下限へ戻して below。3. 空・数でないものは null。4. % は 0〜100 へ丸めて換算し、丸めたときと範囲 0〜0 のときに書き戻す値を返す"
@@ -492,7 +492,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model3d-controller.ts の syncLayer・urdfJoints・setUrdfJoint"
     design_ref: "detailed-design.md §14.8.6"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-controller.test.ts
     implemented: true
     input: "JN_rot が 0.3 の行で URDF のロボットを層へ足して syncLayer を呼ぶ。setUrdfJoint で 0.5 にし、revertRow で戻す。同じ ID へ新しいロボットを足す。ロックして setUrdfJoint を呼ぶ。URDF でないモデルと無い ID の関節を読む"
     expected: "1. 足した後の角度が 0.3 で、urdfJoints が関節の定義を返す。2. setUrdfJoint で行の JN_rot が 0.5 になり未保存の印が付く。3. revertRow で 0.3 へ戻り、箱が求め直される。4. 新しい中身にも 0.3 が当たる。5. ロック中は変えない。6. URDF でない・無い ID は null"
@@ -505,7 +505,7 @@ cases:
     priority: high
     target: "src/renderer/services/model3d-scene.service.ts の simultaneousRef"
     design_ref: "detailed-design.md §14.8.7、functional-design.md §13.10.2"
-    spec_file: site-vantage/test/renderer/services/model3d-scene.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-scene.service.test.ts
     implemented: true
     input: "3 行を表示して b → c → a の順にロックを外し、b をロック、c を非表示、a を競合の下書き、b の行を消す、全部をロック、ロックを外した行を足す、clear の順に行う"
     expected: "1. 1 件目のロックを外すとそれが参照。2. 参照をロックすると、一覧の順でなくロックを外した順で最も古い行。3. 非表示・競合の下書き・行の削除でも同じ規則。4. 集合が空なら null で、次にロックを外した行が参照。5. clear で null"
@@ -518,7 +518,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model3d-scene.service.ts の setReference"
     design_ref: "detailed-design.md §14.8.7"
-    spec_file: site-vantage/test/renderer/services/model3d-scene.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-scene.service.test.ts
     implemented: true
     input: "ロックを外した a・b とロック中の c で a を選び、b を 2 回、c と無い ID を setReference に渡し、a を変形する"
     expected: "1. b が参照になり、2 回目でも外れない。2. c と無い ID は無視する。3. 選択は a のまま。4. 変形の確定で参照は変わらない"
@@ -531,7 +531,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model3d-controller.ts のギズモ"
     design_ref: "detailed-design.md §14.8.7、functional-design.md §13.19.3"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-controller.test.ts
     implemented: true
     input: "同時変形を ON にして A・B のロックを外し、B を参照にして A を選ぶ。移動・回転・スケールのモード、B を処理中、同時変形を OFF の順にギズモを見る"
     expected: "1. ロックを外した順で A が先に参照になる。2. 移動と回転は B の外側に付く。3. スケールは A。4. B が処理中なら A。5. OFF なら A"
@@ -544,7 +544,7 @@ cases:
     priority: normal
     target: "src/renderer/services/library-catalog.service.ts の libraryThumbnailSource・NO_IMAGE_URL"
     design_ref: "detailed-design.md §14.8.8、functional-design.md §13.13"
-    spec_file: site-vantage/test/renderer/services/library-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/library-catalog.service.test.ts
     implemented: true
     input: "サムネイルのあるアイテムを URL あり・読んでいる間・読めなかったで、サムネイルの無いアイテムを既定の画像を出せる・出せないで決める"
     expected: "1. URL があればサムネイル。2. サムネイルが無い・読めなかったなら既定の画像。3. 読んでいる間と既定の画像を出せないときは拡張子のバッジ。4. 既定の画像は data: の SVG"
@@ -557,7 +557,7 @@ cases:
     priority: high
     target: "src/renderer/services/notice.service.ts の reportStorage・action・retry"
     design_ref: "detailed-design.md §14.9.4、functional-design.md §13.24"
-    spec_file: site-vantage/test/renderer/services/notice.service.test.ts
+    spec_file: packages/app/test/renderer/services/notice.service.test.ts
     implemented: true
     input: "network と rateLimited(2.5 秒)をやり直しの関数つきで、reauthResumable と conflict を知らせ、network を関数なしで知らせる。再試行を 2 回押す。次の知らせ・clear・clearPrefix の後に押す。aborted を関数つきで知らせる"
     expected: "1. network・rateLimited は再試行、reauthResumable はログイン、conflict と関数の無い network と 3D モデルの外の知らせはボタンなし。2. 回数の制限の文言に 3 秒。3. 再試行は知らせを消してから関数を 1 回呼び、2 回目は呼ばない。4. 関数の無い次の知らせ・clear・clearPrefix で関数を捨てる。5. aborted は知らせず関数も持たない"
@@ -570,7 +570,7 @@ cases:
     priority: normal
     target: "src/renderer/services/placement-catalog.service.ts の place・cancel と model3d-storage.service.ts の RunOptions.retry"
     design_ref: "detailed-design.md §14.9.4"
-    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/placement-catalog.service.test.ts
     implemented: true
     input: "placement-put を 1 回 network にして置き、帯の再試行を押す。未保存の行のキャンセルで placement-get を 1 回 network にし、再試行を押す。placement-put を conflict にして置く"
     expected: "1. 配置の失敗の知らせに再試行が出て、押すと同じ要求で place が呼ばれ成功し、placement-put が 2 回。2. キャンセルの再試行で同じ ID の cancel が呼ばれ、行が新しい版で未保存の印が消える。3. conflict には再試行を出さない"
@@ -583,7 +583,7 @@ cases:
     priority: normal
     target: "src/renderer/services/library-catalog.service.ts の removeItem・removeCategory"
     design_ref: "detailed-design.md §14.9.4"
-    spec_file: site-vantage/test/renderer/services/library-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/library-catalog.service.test.ts
     implemented: true
     input: "library-remove を 1 回 network にしてアイテムを消し、再試行を押す。category-remove を 1 回 rateLimited にして空のカテゴリを消し、再試行を押す"
     expected: "1. どちらも再試行が出る。2. 押すと同じアイテム・カテゴリで 2 回目が送られ、成功で知らせが消える"
@@ -596,7 +596,7 @@ cases:
     priority: normal
     target: "src/renderer/services/library-catalog.service.ts の renameCategory"
     design_ref: "detailed-design.md §14.8.1"
-    spec_file: site-vantage/test/renderer/services/library-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/library-catalog.service.test.ts
     implemented: true
     input: "カテゴリ A で絞り込み、A を B へ名前を変える(成功の後に一覧を取り直す)"
     expected: "取り直しの後の絞り込みが B で、B のアイテムが見える(すべてのカテゴリへ戻らない)"
@@ -610,7 +610,7 @@ cases:
     priority: normal
     target: "src/renderer/services/model3d-storage.service.ts の run"
     design_ref: "detailed-design.md §14.9.1"
-    spec_file: site-vantage/test/renderer/services/model3d-storage.service.test.ts
+    spec_file: packages/app/test/renderer/services/model3d-storage.service.test.ts
     implemented: true
     input: "準備の段なし・prepare-copy だけ・公開が aborted・公開が例外で拒否・照会が done・prepared・none・失敗の組み合わせを流す"
     expected: "どの終わり方でも排他が解けて札が消え、aborted は知らせない。成功の値は公開か照会の done の ID と版"
@@ -623,7 +623,7 @@ cases:
     priority: normal
     target: "src/renderer/services/placement-catalog.service.ts と unsaved-guard.service.ts"
     design_ref: "detailed-design.md §14.9.3、detailed-design.md §14.8.3"
-    spec_file: site-vantage/test/renderer/services/placement-catalog.service.test.ts
+    spec_file: packages/app/test/renderer/services/placement-catalog.service.test.ts
     implemented: true
     input: "表示中と非表示の行で、版が同じ・版だけ変わった・ファイル名が変わった・補正の属性が変わった、を作る。下書きの無い鍵と空の下書きの鍵を開く"
     expected: "1. ファイルか補正が変わった表示中の行だけ読み直す。2. 非表示の行は記録だけ置き換える。3. 下書きの無い鍵と空の下書きでは app:model3d-draft を知らせない"

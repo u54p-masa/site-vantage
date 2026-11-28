@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "ZipReader.open・エントリの一覧"
     design_ref: "detailed-design.md §2.1、detailed-design.md §4.1"
-    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    spec_file: packages/core/test/reader.test.ts
     implemented: true
     input: |-
       makeZip で 4 エントリ: a. deflate の a.txt(コメント付き・拡張フィールド ID 0x5455 付き) b. 格納(方式 0)の b.bin c. データディスクリプタ付きの dir/c.json d. 0 バイトの空.txt。zip 全体のコメント "zc"。
@@ -27,7 +27,7 @@ cases:
     priority: normal
     target: "ZipReader のエントリ名の復号"
     design_ref: "detailed-design.md §2.1"
-    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    spec_file: packages/core/test/reader.test.ts
     implemented: true
     input: |-
       a. ビット 11 あり・名前「点群/雲.ply」の UTF-8 バイト列 b. ビット 11 なし・名前のバイト列 63 61 66 E9 2E 74 78 74 c. ビット 11 なし・ASCII の pano/00001.nvr
@@ -43,7 +43,7 @@ cases:
     priority: normal
     target: "ZipReader の解凍して読む口・Buffer で読む口・ファイルへ解凍する口"
     design_ref: "detailed-design.md §3.1、detailed-design.md §4.1"
-    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    spec_file: packages/core/test/reader.test.ts
     implemented: true
     input: |-
       UT-1 の 4 エントリ(deflate 3 MiB の乱数を含む版も作る)。各エントリを 3 つの口で読む。ファイルへ解凍する口の書き先は一時フォルダ。
@@ -59,7 +59,7 @@ cases:
     priority: normal
     target: "ZipReader の解凍して読む口・ファイルへ解凍する口の CRC-32 検査"
     design_ref: "detailed-design.md §4.1、detailed-design.md §3.2"
-    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    spec_file: packages/core/test/reader.test.ts
     implemented: true
     input: |-
       makeZip の CRC の不一致の変種(x.bin の中央ディレクトリとローカルヘッダの CRC を 1 だけずらす)。x.bin を a. 解凍して読む口 b. Buffer で読む口 c. ファイルへ解凍する口 で読む。
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "ZipReader.open の異常系"
     design_ref: "detailed-design.md §3.2、detailed-design.md §4.1"
-    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    spec_file: packages/core/test/reader.test.ts
     implemented: true
     input: |-
       a. makeZip の中央ディレクトリの破損の変種(中央ディレクトリの先頭の印を壊す) b. 終端レコードの無い 100 バイトの乱数のファイル c. 0 バイトのファイル
@@ -91,7 +91,7 @@ cases:
     priority: normal
     target: "ZipReader の圧縮済みのまま読む口"
     design_ref: "detailed-design.md §4.1"
-    spec_file: bundle-editor/packages/core/test/reader.test.ts
+    spec_file: packages/core/test/reader.test.ts
     implemented: true
     input: |-
       a. UT-1 の 4 エントリを圧縮済みのまま読む b. 最後のエントリの圧縮後のサイズを実際より 16 大きく書き、ファイルをデータの直後で切った変種
@@ -108,7 +108,7 @@ cases:
     priority: high
     target: "ZipWriter.create・写す口・閉じる口"
     design_ref: "detailed-design.md §2.1、detailed-design.md §4.2"
-    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    spec_file: packages/core/test/writer.test.ts
     implemented: true
     input: |-
       UT-1 の zip の全エントリを ZipReader で圧縮済みのまま読み、同じ順に ZipWriter(zip64 auto)で写して閉じる。zip 全体のコメントも渡す。
@@ -125,7 +125,7 @@ cases:
     priority: normal
     target: "ZipWriter の deflate して足す口"
     design_ref: "detailed-design.md §4.2"
-    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    spec_file: packages/core/test/writer.test.ts
     implemented: true
     input: |-
       元のメタデータとして UT-1 の b(格納)と c(データディスクリプタ付き)を使い、中身を a. 元と同じ b. 別の 5 KiB のバイト列 で deflate の口に渡して閉じる。
@@ -142,7 +142,7 @@ cases:
     priority: normal
     target: "ZipWriter の境界値"
     design_ref: "detailed-design.md §4.2"
-    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    spec_file: packages/core/test/writer.test.ts
     implemented: true
     input: |-
       a. 0 バイトの中身を deflate の口で 1 件書いて閉じる b. 何も足さずに閉じる
@@ -158,7 +158,7 @@ cases:
     priority: high
     target: "ZipWriter の ZIP64(options.zip64 'always')"
     design_ref: "detailed-design.md §2.1、detailed-design.md §5.7"
-    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    spec_file: packages/core/test/writer.test.ts
     implemented: true
     input: |-
       zip64 'always' で、写すエントリ 1 件(UT-1 の a)と deflate のエントリ 1 件(3 MiB の乱数)を書いて閉じる。
@@ -175,7 +175,7 @@ cases:
     priority: normal
     target: "ZipWriter の写す口(データディスクリプタの変種)"
     design_ref: "detailed-design.md §2.1、detailed-design.md §4.2"
-    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    spec_file: packages/core/test/writer.test.ts
     implemented: true
     input: |-
       makeZip でデータディスクリプタ付き(ローカルヘッダの CRC・サイズが 0、ビット 3 あり)の 2 エントリを作り、ZipWriter で写す。
@@ -192,7 +192,7 @@ cases:
     priority: normal
     target: "ZipWriter の写す口の拡張フィールド"
     design_ref: "detailed-design.md §2.1"
-    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    spec_file: packages/core/test/writer.test.ts
     implemented: true
     input: |-
       makeZip で小さなエントリの中央ディレクトリに拡張フィールドを ID 0x5455・0x0001(値は 32 ビットに収まる)・0x7875 の順で付け、zip64 auto で写す。
@@ -208,7 +208,7 @@ cases:
     priority: normal
     target: "ZipReader・ZipWriter の同名エントリ"
     design_ref: "detailed-design.md §2.1"
-    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    spec_file: packages/core/test/writer.test.ts
     implemented: true
     input: |-
       makeZip で x.json(中身 "1")・y.txt・x.json(中身 "2")の 3 件を作り、ZipReader で読んで ZipWriter で全部写す。
@@ -224,7 +224,7 @@ cases:
     priority: normal
     target: "ZipWriter の破棄する口・閉じる口"
     design_ref: "detailed-design.md §4.2、detailed-design.md §5.5"
-    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    spec_file: packages/core/test/writer.test.ts
     implemented: true
     input: |-
       a. エントリを 2 件書いた後に破棄する b. 閉じた後に FileHandle.sync の呼び出しを vi.spyOn で数える c. 破棄を 2 回呼ぶ
@@ -241,7 +241,7 @@ cases:
     priority: normal
     target: "zip/records.ts の ZIP64 の判定"
     design_ref: "detailed-design.md §2.1"
-    spec_file: bundle-editor/packages/core/test/records.test.ts
+    spec_file: packages/core/test/records.test.ts
     implemented: true
     input: |-
       a. 値 0xFFFFFFFE・0xFFFFFFFF・0x100000000 を圧縮前のサイズ・圧縮後のサイズ・ローカルヘッダの位置のそれぞれに渡す b. エントリ数 0xFFFE・0xFFFF・0x10000
@@ -259,7 +259,7 @@ cases:
     design_ref: "detailed-design.md §2.1、detailed-design.md §4.2"
     input: |-
       終端の値(位置・大きさ・件数)を a. どれも収まる b. 位置だけ 0xFFFFFFFF c. 大きさだけ 0xFFFFFFFF d. 件数だけ 0xFFFF として組む関数に渡す(データは書かない)。
-    spec_file: bundle-editor/packages/core/test/records.test.ts
+    spec_file: packages/core/test/records.test.ts
     implemented: true
     expected: |-
       1. a は終端レコード 22 バイトだけで、ZIP64 の終端もロケータも無い。
@@ -273,7 +273,7 @@ cases:
     priority: normal
     target: "zip/records.ts の中央ディレクトリの記録・ローカルヘッダ・ZIP64 の拡張フィールド"
     design_ref: "detailed-design.md §2.1、detailed-design.md §4.2"
-    spec_file: bundle-editor/packages/core/test/records.test.ts
+    spec_file: packages/core/test/records.test.ts
     implemented: true
     input: |-
       中央ディレクトリの記録を組む関数に a. 圧縮前のサイズだけ 0x100000000 b. 3 つ(圧縮前・圧縮後・位置)とも 0x100000000 c. どれも収まる、を元の必要版 20 と 63 で渡す。
@@ -290,7 +290,7 @@ cases:
     priority: normal
     target: "zip/records.ts のローカルヘッダの ZIP64 の予約の判定"
     design_ref: "detailed-design.md §2.1"
-    spec_file: bundle-editor/packages/core/test/records.test.ts
+    spec_file: packages/core/test/records.test.ts
     implemented: true
     input: |-
       実装の膨張の見込みの関数で n + 膨張(n) ≥ 0xFFFFFFFF となる最小の圧縮前の大きさ n を求め、判定に a. n b. n − 1 c. 0 を渡す。
@@ -306,7 +306,7 @@ cases:
     priority: normal
     target: "ZipWriter の deflate の口のヘッダの埋め直し"
     design_ref: "detailed-design.md §2.1、detailed-design.md §4.2"
-    spec_file: bundle-editor/packages/core/test/writer.test.ts
+    spec_file: packages/core/test/writer.test.ts
     implemented: true
     input: |-
       3 MiB の乱数(書き込みの溜め 1 MiB を何度も跨ぐ)を deflate の口で書き、続けて写すエントリを 1 件書いて閉じる。a. zip64 auto(予約なし) b. zip64 always(予約あり)

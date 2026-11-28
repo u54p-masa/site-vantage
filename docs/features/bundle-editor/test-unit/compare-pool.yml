@@ -10,7 +10,7 @@ cases:
     priority: normal
     target: "pipeline/compare.ts の nvr の比較"
     design_ref: "detailed-design.md §3.6"
-    spec_file: bundle-editor/packages/core/test/compare.test.ts
+    spec_file: packages/core/test/compare.test.ts
     implemented: true
     input: |-
       元のキューブの nvr に対して、作り直した側を a. k = 200 のエントリの 1 バイト違い b. 先頭の印の違い c. サイズ表の 1 バイト違い d. フッタの版バイトの違い e. 同一 として比べる。
@@ -26,7 +26,7 @@ cases:
     priority: normal
     target: "pipeline/compare.ts の八分木の比較"
     design_ref: "detailed-design.md §3.6"
-    spec_file: bundle-editor/packages/core/test/compare.test.ts
+    spec_file: packages/core/test/compare.test.ts
     implemented: true
     input: |-
       a. ノード r03 の解凍後の中身の 0 バイト目と 9 バイト目が違う b. metadata.json の 20 バイト目から違う c. 長さだけ違う(短い方が長い方の先頭と一致)octree.bin
@@ -42,7 +42,7 @@ cases:
     priority: normal
     target: "pipeline/compare.ts の PLY と写したエントリの比較"
     design_ref: "detailed-design.md §3.6"
-    spec_file: bundle-editor/packages/core/test/compare.test.ts
+    spec_file: packages/core/test/compare.test.ts
     implemented: true
     input: |-
       makePly の既定を元に: a. ヘッダの 30 バイト目が違う b. 頂点 3 の曲率が違う c. camera 要素の 2 バイト目が違う。d. 写したエントリの解凍後の中身の 100 バイト目が違う
@@ -58,7 +58,7 @@ cases:
     priority: normal
     target: "pipeline/verify.ts"
     design_ref: "detailed-design.md §3.6、detailed-design.md §5.4"
-    spec_file: bundle-editor/packages/core/test/verify.test.ts
+    spec_file: packages/core/test/verify.test.ts
     implemented: true
     input: |-
       makeZip で元の zip(a・b・c の 3 件)と、出力に見立てた zip を作って検証の関数に渡す: a. b の名前が b2 b. b と c の順が逆 c. c の中身を 1 バイト長く d. c の中身を同じ長さで 50 バイト目だけ違える(CRC も計算し直す) e. c が無い f. d が余分にある g. 同一
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "workers/pool.ts ThreadPool・workers/tasks.ts・workers/worker-entry.ts"
     design_ref: "detailed-design.md §4.9"
-    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    spec_file: packages/core/test/pool.test.ts
     implemented: true
     input: |-
       合成 bundle M と UT-138 の変種のそれぞれで、roundtrip を a. pool: 'inline' b. 既定のプール・jobs 2 で回す。
@@ -91,7 +91,7 @@ cases:
     priority: normal
     target: "workers/pool.ts ThreadPool のエラーの受け渡し"
     design_ref: "detailed-design.md §3.2、detailed-design.md §4.9"
-    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    spec_file: packages/core/test/pool.test.ts
     implemented: true
     input: |-
       ThreadPool(jobs 1)に a. SHA-256 を壊した nvr を渡す nvr の仕事 b. worker を process.exit(1) で終わらせる試験用の仕事 を渡す。
@@ -108,7 +108,7 @@ cases:
     priority: normal
     target: "workers/pool.ts ThreadPool の遅延起動"
     design_ref: "detailed-design.md §4.9"
-    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    spec_file: packages/core/test/pool.test.ts
     implemented: true
     input: |-
       Worker の生成を vi.spyOn で観察し、a. ThreadPool(jobs 2)を作っただけで閉じる b. 合成 bundle M の roundtrip(jobs 2)で、onProgress の phase open の間と最初の transform の後に生成の回数を見る
@@ -124,7 +124,7 @@ cases:
     priority: normal
     target: "workers/pool.ts の入口の解決"
     design_ref: "detailed-design.md §1.3"
-    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    spec_file: packages/core/test/pool.test.ts
     implemented: true
     input: |-
       入口を決める関数に a. file:///x/src/workers/pool.ts b. file:///x/dist/workers/pool.js を渡す。
@@ -139,7 +139,7 @@ cases:
     priority: normal
     target: "workers/pool.ts ThreadPool.createWorker・WORKER_YOUNG_GENERATION_MB"
     design_ref: "detailed-design.md §4.19、detailed-design.md §4.9"
-    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    spec_file: packages/core/test/pool.test.ts
     implemented: true
     input: |-
       node:worker_threads の Worker を vi.mock で包み、コンストラクタに渡った options を記録する(本物の Worker は作る)。a. ThreadPool(jobs 1)の createWorker を入口の URL で直接呼ぶ b. ThreadPool(jobs 2)に仕事を 2 件渡して終わるまで待つ。どちらも最後にプールを閉じる。
@@ -155,7 +155,7 @@ cases:
     priority: normal
     target: "errors.ts"
     design_ref: "detailed-design.md §3.2、detailed-design.md §3.3、detailed-design.md §3.21.1"
-    spec_file: bundle-editor/packages/core/test/errors.test.ts
+    spec_file: packages/core/test/errors.test.ts
     implemented: true
     input: |-
       ERROR_CODES・WARNING_CODES の値の集合と、code NVR_HASH・params { entry: 'x' }・cause e で作った BundleEditorError。
@@ -173,7 +173,7 @@ cases:
     priority: normal
     target: "packages/core/src/index.ts"
     design_ref: "detailed-design.md §3.1、detailed-design.md §1.1、detailed-design.md §3.8、detailed-design.md §3.12"
-    spec_file: bundle-editor/packages/core/test/index.test.ts
+    spec_file: packages/core/test/index.test.ts
     implemented: true
     input: |-
       import * as core from '@bundle-editor/core' の値の名前の集合。
@@ -188,7 +188,7 @@ cases:
     priority: normal
     target: "packages/*/test の原文"
     design_ref: "detailed-design.md §5.7、functional-design.md §4.5"
-    spec_file: bundle-editor/packages/core/test/index.test.ts
+    spec_file: packages/core/test/index.test.ts
     implemented: true
     input: |-
       join(process.cwd(), 'packages') の下の各パッケージの test/ 以下の *.ts を、この検査を置く index.test.ts を除いて全部読む。

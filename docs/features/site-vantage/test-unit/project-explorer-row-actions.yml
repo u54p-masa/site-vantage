@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-row-ops.ts の projectRowOps"
     design_ref: "detailed-design.md §63.5.3"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "表示中・書ける・ロック中の 3D モデルの状態と、アンロック中・blocked の状態"
     expected: "並びは visible・lock・jump。目は eye で pressed 真、ロック中は lock で on 偽、アンロック中は unlock で on 真。blocked では visible と lock が押せず jump は押せる。文言は model3d.row.hide・model3d.row.unlock(アンロック中は model3d.row.lock)・project.op.jump"
@@ -24,7 +24,7 @@ cases:
     priority: normal
     target: "src/renderer/services/project-row-ops.ts の projectRowOps"
     design_ref: "detailed-design.md §63.5.3"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "非表示の 3D モデルの状態と、書けない配置の状態"
     expected: "非表示は visible(eyeOff・pressed 偽・文言 model3d.row.show)と jump だけ。書けない配置は visible と jump だけ"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-row-ops.ts の projectRowOps"
     design_ref: "detailed-design.md §63.5.3"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "除去 OFF・形状の非表示、両方入り、直している立体の 3 つの状態"
     expected: "並びは hide・outline・jump。入りは hideOn・eye で pressed 真・on 真。editing では hide と outline が押せず jump は押せる。文言は入切に応じて hideVolume.row.hideOn / hideOff・showOutline / hideOutline"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/renderer/services/project-row-ops.ts の projectRowOps"
     design_ref: "detailed-design.md §63.5.3"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "保存中か否かのビュープリセット、表示中か否かの計測、null"
     expected: "ビュープリセットは restore・edit(saving で edit が押せない。文言 project.op.restore・viewPreset.edit)。計測は visible(pressed は表示中。文言 project.op.show)・jump。null は空"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-row-ops.ts の projectMenuHead"
     design_ref: "detailed-design.md §63.5.3"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "3D モデル(書ける・canWrite 偽・blocked・書けない)、領域削除(始められる・canStart 偽・editing)、ビュープリセット・計測・null"
     expected: "attributes(文言 project.cmd.attributes・絵 edit)は書けるときだけで canWrite 偽と blocked では押せない。edit(文言 hideVolume.row.edit)は canStart 偽と editing で押せない。ほかは null"
@@ -76,7 +76,7 @@ cases:
     priority: normal
     target: "src/renderer/services/project-row-ops.ts の itemMenuEntries・nodeMenuEntries・PROJECT_MENU_ITEMS"
     design_ref: "detailed-design.md §63.5.3"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "先頭の項目の有無と押せる条件の組、プロジェクトとフォルダ"
     expected: "並びと押せるかが引数どおり。danger は unlink と remove だけで、絵はそれぞれ unlink と remove"
@@ -89,7 +89,7 @@ cases:
     priority: normal
     target: "src/renderer/services/project-row-ops.ts の isRowDblclickIgnored"
     design_ref: "detailed-design.md §63.5.3"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "null、要素でない値、closest が .ops・.more・何も返さない偽の Element"
     expected: ".ops と .more の内側だけ真、ほかは偽"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-ports.ts の projectRowPort(state)"
     design_ref: "detailed-design.md §63.5.3、detailed-design.md §63.6"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "偽の scene・storage・busy・hide・viewPreset・measure と、書ける・読み込み中・競合・セッション・保存中の切り替え"
     expected: "3D モデルの writable は placementsWritable と行の writable の両方、blocked は load が loading か conflict があるとき、canWrite は busy。領域削除の editing はセッションの targetId、canStart は canStart。ビュープリセットの saving。計測の visible。無い実体・POI・体積は null"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/renderer/services/project-ports.ts の projectRowPort(run)"
     design_ref: "detailed-design.md §63.6"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "各種類の各操作と、一覧に無い実体への操作"
     expected: "catalog.setVisible(反転)・scene.setLocked(反転)・select と ui.focus・hide.toggle・setOutlined(反転)・viewVolume・右パネル hideVolume の patch の後に startEdit・restore・右パネル viewPreset の patch の後に openEdit・measure.setVisible(反転)・fit の順に呼ばれ、無い実体では呼ばれない"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/renderer/services/project.service.ts の rowState・rowOps・menuHead・runOp"
     design_ref: "detailed-design.md §63.5.3"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "3D モデル(blocked)・参照切れの 3D モデル・領域削除・視点のアイテムを持つ文書と偽の rows、rows の無いサービス"
     expected: "blocked の 3D モデルは visible・lock・jump の並びで属性編集…は押せない。参照切れと視点は空と null。押せない visible・並びに無い restore・editing の edit と hide・参照切れ・視点は渡されず、jump と押せる edit だけが渡る。selectedRow は null のまま。rows が無ければ空と null"
@@ -141,7 +141,7 @@ cases:
     priority: normal
     target: "src/renderer/app/project-explorer.ts のテンプレートとスタイル"
     design_ref: "detailed-design.md §63.7.3、detailed-design.md §63.7"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer/app/project-explorer.ts') の原文"
     expected: "@let ops = projects.rowOps(r.item)・.ops の stopPropagation・project-op- のテスト ID・aria-pressed・aria-disabled・class.on・runOp・onDouble(r, $event) と isRowDblclickIgnored・.ops の flex: none と gap 2px・.op の 22 px があり、ボタンは project-broken の後で project-row-menu の前"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "src/renderer/app/project-explorer.ts・src/renderer/app.config.ts"
     design_ref: "detailed-design.md §63.7.3、detailed-design.md §63.6"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "project-explorer.ts と app.config.ts の原文"
     expected: "menuEntries の @for・class.danger・disabled・menu-icon の aria-hidden と 16 px・gap 8px・.danger の赤・attributesRequest に edit の要求・sv-place-dialog・runOp(item, 'edit') があり、app.config.ts の rows: projectRowPort が Model3dStorageService・Model3dBusyService・Model3dUiState を渡す"
@@ -167,7 +167,7 @@ cases:
     priority: normal
     target: "src/renderer/app/project-icons.ts の PROJECT_ICONS"
     design_ref: "detailed-design.md §63.7.3"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "PROJECT_ICONS・HIDE_VOLUME_ICONS・M3D_ICONS"
     expected: "18 の名前すべてに 1 本以上の path があり、eye・eyeOff・hideOn・hideOff・edit・remove(trash)・addItems(add)は HIDE_VOLUME_ICONS の同じ値、lock・unlock は M3D_ICONS の d と等しい"
@@ -180,7 +180,7 @@ cases:
     priority: normal
     target: "src/renderer/services/project-row-ops.ts の文言のキー、src/renderer/i18n/{ja,en}.json"
     design_ref: "detailed-design.md §63.8"
-    spec_file: site-vantage/test/renderer/services/project-row-ops.test.ts
+    spec_file: packages/app/test/renderer/services/project-row-ops.test.ts
     implemented: true
     input: "projectRowOps の全種類の状態の labelKey と PROJECT_MENU_ITEMS の labelKey"
     expected: "全キーが ja と en にあり値が異なる。project.op.jump は「ジャンプ」、project.cmd.attributes は「属性編集…」"

@@ -42,8 +42,8 @@ meta:
     date: '2026-11-22'
     by: "dev-task の担当(Claude Opus 5.5)"
     task: ../../tasks/done/20261115-site-vantage-hide-volume-place-by-normal.md
-    environment: "worktree(/workspace/.claude/worktrees/agent-a194e219d4b35009e、site-vantage の 6575d28f8 の上)。vitest 5.0.4。node_modules は /workspace/site-vantage/node_modules への symlink。"
-    command: "cd site-vantage && npx vitest run test/renderer/view/hide-volume-placement.test.ts test/renderer/view/hide-volume-handles.test.ts test/renderer/view/hide-volume-session.test.ts test/renderer/services/hide-volume.service.test.ts test/renderer/app/hide-volume-sources.test.ts(5 ファイル 213 件 pass)。続けて全件 npx vitest run(513 ファイル 7,891 件)と npm run typecheck(エラー 0)"
+    environment: "worktree(/workspace/.claude/worktrees/agent-a194e219d4b35009e、site-vantage の 6575d28f8 の上)。vitest 5.0.4。node_modules は /workspace/packages/app/node_modules への symlink。"
+    command: "cd packages/app && npx vitest run test/renderer/view/hide-volume-placement.test.ts test/renderer/view/hide-volume-handles.test.ts test/renderer/view/hide-volume-session.test.ts test/renderer/services/hide-volume.service.test.ts test/renderer/app/hide-volume-sources.test.ts(5 ファイル 213 件 pass)。続けて全件 npx vitest run(513 ファイル 7,891 件)と npm run typecheck(エラー 0)"
     command_scoped: "上の絞った実行(5 ファイル 213 件)"
     summary: {pass: 11, fail: 0, blocked: 0, untested: 0}   # 範囲: 新設 UT-8881〜UT-8886 と、期待を改めた・前回 fail の UT-6864・UT-7230・UT-7248・UT-7486・UT-7493。全件回帰は 7,891 件中 7,889 pass・2 fail(既知)。
     not_executed: "(1) カバレッジは測っていない。(2) 全件回帰の既知の fail 2 件: UT-2394・UT-2784(npm run test:inference が作る inference/tests/out/*.ifc が手元に無い)。前回まで既知だった UT-6864・UT-7486 はこのタスクで解消した。"
@@ -1023,66 +1023,66 @@ results:
   UT-W1231: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-W1232: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
   UT-W1233: {status: pass, date: '2026-11-04', note: "npx vitest run(部材の当てはめの 27 ファイル・552 件、--coverage --testTimeout=120000)の全件で pass。"}
-  UT-2330: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2331: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2332: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2333: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2334: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2335: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2336: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2338: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2339: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2340: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2341: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2342: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2343: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2344: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2345: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2346: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2347: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2348: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2349: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2350: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2351: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2352: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2353: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2354: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2355: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2356: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2357: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2358: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2359: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2360: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-W1240: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-W1241: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-W1242: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-W1243: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2370: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2371: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2372: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2373: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2374: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2375: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2376: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2377: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2378: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2380: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2381: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2382: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2383: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2384: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2385: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2386: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2387: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2388: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2389: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2390: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2392: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-2393: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2330: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2331: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2332: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2333: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2334: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2335: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2336: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2338: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2339: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2340: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2341: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2342: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2343: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2344: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2345: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2346: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2347: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2348: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2349: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2350: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2351: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2352: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2353: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2354: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2355: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2356: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2357: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2358: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2359: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2360: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1240: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1241: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1242: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1243: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2370: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2371: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2372: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2373: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2374: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2375: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2376: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2377: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2378: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2380: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2381: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2382: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2383: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2384: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2385: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2386: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2387: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2388: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2389: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2390: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2392: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-2393: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
   UT-2394: {status: pass, date: '2026-11-04', note: "pytest が書いた tests/out/bim-room.ifc・bim-room-expect.json を web-ifc で読み、期待の数({columns:3, pipeSegments:2, hBeamPrism:true})と一致して pass。"}
-  UT-W1260: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-W1261: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
-  UT-W1262: {status: pass, date: '2026-11-04', note: "cd site-vantage/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1260: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1261: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
+  UT-W1262: {status: pass, date: '2026-11-04', note: "cd packages/app/inference && .venv/bin/pytest tests/test_bim_*.py tests/test_probe.py の全件(90 件)で pass。"}
   UT-2720: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
   UT-2721: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}
   UT-2722: {status: pass, date: '2026-11-04', note: "pytest(tests/test_bim_*.py と test_probe.py 160 件・--cov=sv_inference.bim --cov-branch、11 分 2 秒)の全件で pass。"}

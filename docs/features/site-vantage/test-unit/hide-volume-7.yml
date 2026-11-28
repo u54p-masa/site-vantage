@@ -14,7 +14,7 @@ cases:
     priority: high
     target: "src/shared/hide-volume-pose.ts の hideOrientationMatrix・canonicalHideOrientation"
     design_ref: "detailed-design.md §62.25.2"
-    spec_file: site-vantage/test/shared/hide-volume-pose.test.ts
+    spec_file: packages/app/test/shared/hide-volume-pose.test.ts
     implemented: true
     input: "a. 角 [0, 0, 0]・[10, 20, 30]・[−170, 45, 179.9999]・[180, −89.9999, −0.0001] b. [30, 90, 40] と [30, −90, 40] c. [−179.99996, 0, 0] と [0, 0, −180] d. [−0.00004, 0, 0.00004] e. hideOrientationMatrix([0, 0, 90]) の 9 値"
     expected: "a. どれも同じ角 b. [0, 90, 10] と [0, −90, 70](その角の行列が元の角の行列と一致) c. [180, 0, 0] と [0, 0, 180] d. [0, 0, 0] で 3 つとも Object.is(値, 0) が真 e. 行優先で [0, −1, 0, 1, 0, 0, 0, 0, 1](1e-12)"
@@ -27,7 +27,7 @@ cases:
     priority: high
     target: "src/shared/hide-volume-pose.ts の hideLocalMap・applyHideLocalMap・hideLocalToSite・hideSiteToLocal・hideRayToLocal"
     design_ref: "detailed-design.md §62.25.2"
-    spec_file: site-vantage/test/shared/hide-volume-pose.test.ts
+    spec_file: packages/app/test/shared/hide-volume-pose.test.ts
     implemented: true
     input: "姿勢 P = 基準の点 (1000.5, 2000.25, 50)・向き [0, 0, 90] で a. hideLocalMap(P) b. hideLocalToSite(P, (1, 0, 2)) と、その結果の hideSiteToLocal(P, …)・applyHideLocalMap(hideLocalMap(P), …) c. 基準の点 (123456.7, 765432.1, 80)・向き [10, 20, 30] で局所 (0.1, 0.2, 0.3) を写して戻す d. 起点 (1000.5, 2005.25, 60)・向き (0, −1, 0) の視線を P で hideRayToLocal"
     expected: "a. [0, 1, 0, 1000.5, −1, 0, 0, 2000.25, 0, 0, 1, 50](1e-12) b. (1000.5, 2001.25, 52) と、どちらの戻しも (1, 0, 2) c. (0.1, 0.2, 0.3) d. 起点 (5, 0, 10)・向き (−1, 0, 0)"
@@ -40,7 +40,7 @@ cases:
     priority: normal
     target: "src/shared/hide-volume-pose.ts の hideAxisAngleMatrix・roundHideOrigin・HIDE_POSE_ROUND・3×3 の積"
     design_ref: "detailed-design.md §62.25.2"
-    spec_file: site-vantage/test/shared/hide-volume-pose.test.ts
+    spec_file: packages/app/test/shared/hide-volume-pose.test.ts
     implemented: true
     input: "a. hideAxisAngleMatrix([0, 0, 1], 90)・([1, 0, 0], 90)・([0, 1, 0], −90) b. ([1, 0, 0], 0) と ([0.6, 0.8, 0], 0) c. hideAxisAngleMatrix([0, 0, 1], 30) × hideOrientationMatrix([0, 0, 60]) を canonicalHideOrientation で角へ戻す d. roundHideOrigin([1.0000004, −2.0000006, 3.0000014]) e. HIDE_POSE_ROUND"
     expected: "a. (1, 0, 0) を (0, 1, 0) へ・(0, 1, 0) を (0, 0, 1) へ・(1, 0, 0) を (0, 0, 1) へ写す行列(1e-12) b. どちらも単位行列(厳密) c. [0, 0, 90] d. [1, −2.000001, 3.000001] e. 基準の点 1e-6・角 1e-4"
@@ -53,7 +53,7 @@ cases:
     priority: normal
     target: "src/shared/hide-volume-pose.ts の canonicalHideOrientation・hideLocalToSite・hideSiteToLocal"
     design_ref: "detailed-design.md §62.25.2、detailed-design.md §62.25.9"
-    spec_file: site-vantage/test/shared/hide-volume-pose.test.ts
+    spec_file: packages/app/test/shared/hide-volume-pose.test.ts
     implemented: true
     input: "a. hideOrientationMatrix([20, 89.99994, 0])・([20, 89.99996, 0])・([20, −89.99996, 0]) を角へ戻す b. [−180, 0, 0]・[180, 0, 0]・[0, 0, −179.99994] を同じく c. 向き [0, 0, 0]・基準の点 (100000.3, 200000.7, 49.9) で局所 (−1.3, 2.2, 0.1) を写し、その点を戻す d. a・b の結果をもう一度行列にして角へ戻す"
     expected: "a. [20, 89.9999, 0](X を残す)・[0, 90, −20]・[0, −90, 20] b. [180, 0, 0]・[180, 0, 0]・[0, 0, −179.9999] c. 写した点が基準の点 + 局所の値と厳密に一致し、戻した値が (−1.3, 2.2, 0.1) d. どれも 1 回目と同じ角"
@@ -68,7 +68,7 @@ cases:
     priority: high
     target: "src/shared/hide-volume.ts の parseHideVolume・isHideLocalRect"
     design_ref: "detailed-design.md §62.25.3、detailed-design.md §62.2"
-    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    spec_file: packages/app/test/shared/hide-volume.test.ts
     implemented: true
     input: "V = { id 'v', name '足場', version 2, origin [10.0000004, 20, 3], orientationDeg [190, 0, −180], shape 'rect', vertices hideRectVertices([0, 0], 4, 2, 0), bottom 0, top 1, enabled 真 } で a. V b. version 1・3・'2'・無し c. origin・orientationDeg を欠かす・2 要素・NaN・Infinity・文字列を含む d. 知らないキー extra を足す e. vertices を hideRectVertices([0, 0], 4, 2, 30) と、(2, 1) の隅から始めた同じ矩形(頂点 0 → 1 が −X)に替える f. isHideLocalRect に a の頂点・e の 2 つ・平行四辺形 (0, 0)・(2, 0)・(3, 1)・(1, 1)"
     expected: "a. origin [10, 20, 3]・orientationDeg [−170, 0, 180]・shape 'rect'・vertices は V のまま b〜d. どれも null e. どちらも shape 'polygon'(頂点と姿勢は同じ) f. 真・偽・偽・偽"
@@ -81,7 +81,7 @@ cases:
     priority: high
     target: "src/shared/hide-volume.ts の readHideVolume・fromLegacyHideVolume"
     design_ref: "detailed-design.md §62.25.3"
-    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    spec_file: packages/app/test/shared/hide-volume.test.ts
     implemented: true
     input: "L1 = { id, name, shape 'rect', vertices hideRectVertices([10, 20], 4, 2, 30), bottom 3, top 5, enabled } で a. L1 b. 中心を (10.0000004, 20) にした L1 c. 角を 180・−90 にした L1 d. L1 に origin だけ・orientationDeg だけを足した値 e. 上面 < 底面の L1 f. UT-8634 の V"
     expected: "a. version 2・origin [10, 20, 3]・orientationDeg [0, 0, 30]・shape 'rect'・vertices (−2, −1)・(2, −1)・(2, 1)・(−2, 1)・bottom 0・top 2 b. origin [10, 20, 3]・頂点の x が a の値 + 0.0000004(局所は丸めない) c. orientationDeg [0, 0, 180]・[0, 0, −90] d. どちらも null e. null f. parseHideVolume(V) と同じ値"
@@ -94,7 +94,7 @@ cases:
     priority: high
     target: "src/shared/hide-volume.ts の readHideVolume・hidePolygonCentroid・parseHideVolumePatch・readHideVolumeRows"
     design_ref: "detailed-design.md §62.25.3、detailed-design.md §62.2"
-    spec_file: site-vantage/test/shared/hide-volume.test.ts
+    spec_file: packages/app/test/shared/hide-volume.test.ts
     implemented: true
     input: "a. 版の無い多角形 (100, 200)・(104, 200)・(104, 201)・(101, 201)・(101, 203)・(100, 203)、bottom 1・top 3 b. hidePolygonCentroid に L 字 (0, 0)・(4, 0)・(4, 1)・(1, 1)・(1, 3)・(0, 3) と一直線の (0, 0)・(1, 0)・(2, 0) c. 版の無い shape 'rect' で矩形でない 4 頂点 d. parseHideVolumePatch に版 2 の立体と版の無い立体を 1 個ずつ持つ列 e. readHideVolumeRows に行 A/1 = [版 2 の立体・版の無い矩形・上面 < 底面の版の無い立体・version 3 の立体]"
     expected: "a. version 2・origin [101.5, 201, 1]・orientationDeg [0, 0, 0]・shape 'polygon'・頂点が元の頂点 − (101.5, 201)・bottom 0・top 2 b. (1.5, 1) と (1, 0) c. shape 'polygon'・向き [0, 0, 0] d. null e. A/1 に版 2 の立体と読み替えた矩形の 2 個だけの行"
@@ -107,7 +107,7 @@ cases:
     priority: high
     target: "src/main/settings-store.ts の #load・update、src/shared/bridge-api.ts の parseSettingsPatch"
     design_ref: "detailed-design.md §62.25.3、detailed-design.md §62.3"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "設定のファイルに 2 つのインスタンスの行(版の無い矩形・版の無い多角形・版 2 の立体)を書いた一時フォルダで a. SettingsStore を作って get() b. a の直後のファイル c. 立体と関係ない設定(表示設定の 1 項目)を update d. 片方の組へ版 2 の立体の hideVolume の操作で update e. 版の無い立体を含む hideVolume を parseSettingsPatch へ"
     expected: "a. hideVolumes の全部の立体が version 2・origin・orientationDeg を持つ(値は UT-8635・UT-8636 の読み替え) b. 書く前と同じバイト列 c. ファイルの全部の組の全部の立体が a の値(version 2)、ファイルの version が SETTINGS_VERSION d. 当てた組と当てていない組の立体がどれも version 2 e. null"
@@ -122,7 +122,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume.ts の HIDE_TABLE_WIDTH・packHideTable・hideOrigin"
     design_ref: "detailed-design.md §62.25.4、detailed-design.md §62.4"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "A = 基準の点 (1000.5, 2000.25, 50.75)・向き [0, 0, 90]・局所 (0, 0)・(2, 0)・(2, 1)・(0, 1)・下 0・上 3、B = 基準の点 (10, 20, 5)・向き [90, 0, 0]・A と同じ局所の形 で a. HIDE_TABLE_WIDTH b. hideOrigin([A]) と hideOrigin([B]) c. packHideTable([A], [999, 2000, 50]) の行 0 d. A の向きを [0, 0, 0] にした A0 の hideOrigin"
     expected: "a. 69 b. [999, 2000, 50] と [10, 17, 5](上面の頂点で y が 17) c. 列 0〜3 が (0, 0, 0, 0)・(2, 0, 0, 0)・(2, 1, 0, 0)・(0, 1, 0, 0)、列 64 が (0, 0, 2, 1)、列 65 が (0, 3, 4, 0)、列 66〜68 が (0, 1, 0, 1.5)・(−1, 0, 0, 0.25)・(0, 0, 1, 0.75) d. [1000, 2000, 50](向きを持つ前の頂点と底面の最小の切り下げと同じ)"
@@ -135,7 +135,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume.ts の shapeContains、src/renderer/view/cloud-material.ts の CLOUD_VERTEX_SHADER の svInside"
     design_ref: "detailed-design.md §62.25.4、detailed-design.md §62.5"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. UT-8638 の B で点 (11, 18.5, 5.5)・(11, 18.5, 6.5)・(11, 16.5, 5.5)・(11, 20.5, 5.5)・(10.5, 18.5, 5.5) b. 基準の点 (123456.7, 765432.1, 80)・向き [0, 0, 30]・局所 (0, 0)・(2, 0)・(2, 2)・(0, 2)・下 0・上 1 で、局所 (1, 1.9999, 0.5) と (1, 2.0001, 0.5) を写したサイト座標の点 c. 頂点シェーダの原文"
     expected: "a. 真・偽・偽・偽・真 b. 真・偽 c. svInside(vec3 p, int i) の中が、写像の 3 列(列 頂点の上限 + 2〜+ 4)の読み → 基準の点との差 → 3 つの内積 → 高さ → 外接矩形 → 交差数の順に並び、行列を p と基準の点に別々に掛けて引く形を持たない"
@@ -148,7 +148,7 @@ cases:
     priority: normal
     target: "src/renderer/view/hide-volume.ts の hiddenByShapes・hideVolumeBox、src/renderer/view/pick-hidden.ts の isPointHiddenFixed"
     design_ref: "detailed-design.md §62.25.4、detailed-design.md §62.6"
-    spec_file: site-vantage/test/renderer/view/hide-volume.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume.test.ts
     implemented: true
     input: "a. 列 [B](UT-8638)で Math.sin・Math.cos を vi.spyOn して hiddenByShapes を 1000 点 b. 点 (11, 20.5, 5.5) を [B] と、B の向きを [0, 0, 0] にした B0 の新しい列 [B0] で c. isPointHiddenFixed((11, 18.5, 5.5), [B]) d. hideVolumeBox(B) と hideVolumeBox(UT-8638 の A0)"
     expected: "a. 2 点目以降で sin・cos の呼び出しが増えない b. [B] で偽、[B0] で真 c. 真 d. min (10, 17, 5)・max (12, 20, 6) と min (1000.5, 2000.25, 50.75)・max (1002.5, 2001.25, 53.75)"
@@ -161,7 +161,7 @@ cases:
     priority: high
     target: "src/shared/model-physics.ts の PhysicsKeyHide・parsePhysicsIndexKey・PHYSICS_INDEX_FORMAT、src/renderer/physics/index-cache.ts の physicsIndexKey"
     design_ref: "detailed-design.md §62.25.7"
-    spec_file: site-vantage/test/shared/model-physics.test.ts
+    spec_file: packages/app/test/shared/model-physics.test.ts
     implemented: true
     input: "K = UT-7001 a の項目の鍵で形式の版 3・立体 1 個 { vertices, bottom, top, origin [10, 20, 3], orientationDeg [0, 0, 30] } a. parsePhysicsIndexKey(K) b. K の立体の origin・orientationDeg を欠かす・2 要素・文字列にする、知らないキーを足す c. K の format を 2 にする d. physicsIndexKey の入力の hide に UT-8638 の B を入れる e. d の B の基準の点の x だけ・向きの X だけを変えた 2 つの鍵を JSON で d と比べる f. PHYSICS_INDEX_FORMAT"
     expected: "a. K と同じ値 b. どれも null c. null d. 鍵の hide の要素が B の vertices・bottom・top・origin・orientationDeg と同じ値 e. どちらも d の鍵と一致しない f. 3"
@@ -176,7 +176,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-session.ts の translateHideShape・nudgeMove"
     design_ref: "detailed-design.md §62.25.5、detailed-design.md §62.17.2"
-    spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-session.test.ts
     implemented: true
     input: "R0 の局所の形・下 0・上 1 で a. 向き [0, 0, 90] に translateHideShape(形, [0.0104, 0, 0], 'object') と 'site' b. 向き [90, 0, 0] に ([0, 0, 0.01], 'object') と 'site' c. 向き [0, 0, 30] に ([0.01, 0, 0], 'object') を 3 回続ける d. 向き [90, 0, 0]・移動量 10 mm の多角形のセッションで nudgeMove(s, 'z', +1) を space 'object' と 'site' で"
     expected: "a. 基準の点 (0, 0.01, 0) と (0.01, 0, 0)、向き・頂点・下・上は元の値 b. (0, −0.01, 0) と (0, 0, 0.01) c. 各回の基準の点が 1e-6 m の格子にあり、3 回目が (0.025981, 0.015, 0) から 2e-6 m 以内 d. 基準の点 (0, −0.01, 0) と (0, 0, 0.01)"
@@ -189,7 +189,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-session.ts の rotateHideAbout・rotateHideBy・hideBoxCenter・hideModelOrigin・nudgeRotate"
     design_ref: "detailed-design.md §62.25.5、detailed-design.md §62.17.2"
-    spec_file: site-vantage/test/renderer/view/hide-volume-session.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-session.test.ts
     implemented: true
     input: "Q = R0 の局所の形・下 0・上 2・基準の点 (10, 20, 3)・向き 0 で a. rotateHideAbout(Q, [1, 0, 0], 90) b. a の結果と Q の hideBoxCenter・hideModelOrigin のサイト座標 c. rotateHideAbout(Q, [0, 0, 1], 30.04) と 0.04 d. 三角形 (0, 0)・(0.1, 0)・(0, 0.1) と L 字 (0, 0)・(4, 0)・(4, 1)・(1, 1)・(1, 3)・(0, 3) を [0, 0, 1] で 45° e. rotateHideBy(Q, hideAxisAngleMatrix([0, 0, 1], 12.345678)) f. 向き [0, 0, 90]・回転量 90° のセッションで nudgeRotate(s, 'x', +1) を space 'object' と 'site' で"
     expected: "a. 基準の点 (10, 21, 4)・向き [90, 0, 0]・頂点・下・上は Q のまま b. 箱の中心がどちらも (10, 20, 4)、モデル原点が (10, 21, 4) と (10, 20, 3) c. 向き [0, 0, 30] と、Q と同じ物(参照が同じ) d. どちらも null でなく向き [0, 0, 45]、頂点は元のまま、箱の中心は回す前と同じ e. 向き [0, 0, 12.3457] f. [90, 0, 90] と [0, −90, 90]"
@@ -202,7 +202,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の HideSessionInput のギズモのドラッグ(onChange)・key・prepareFrame、src/renderer/view/hide-volume-session.ts の hideProxyPose"
     design_ref: "detailed-design.md §62.25.5、detailed-design.md §62.25.6、detailed-design.md §62.17.1"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "偽のカメラと実物の TransformGizmo、R0 の局所の形・下 0・上 2・向き [0, 0, 90] の矩形で a. 'move' と 'rotate' の prepareFrame の代理 b. 向き [30, 20, 10] の形の代理の四元数 c. space 'object' の移動で代理を (0.1, 0, 0) 動かした onChange d. 回転で代理の四元数に X 軸まわり 30.04° を前から掛けた onChange e. 前から掛ける回転を X 軸まわり 200° にした onChange f. d の途中の Escape g. 多角形・space 'object' の prepareFrame"
     expected: "a. 位置が移動で (0, 0, 0)・回転で (0, 0, 1)、どちらも四元数の行列が向き [0, 0, 90] の行列と一致 b. 四元数の行列が hideOrientationMatrix([30, 20, 10]) と一致 c. setShape の基準の点が (0.1, 0, 0)、代理の位置が新しいモデル原点 d. 向き [0, −30, 90]・箱の中心 (0, 0, 1) のまま、代理の四元数が新しい形の R e. rotateHideAbout(形, [−1, 0, 0], 160) と同じ形 f. 真・gizmo.cancel を 1 回・setShape(押した時の形) g. ギズモの space 'local'・axes null(3 つのリングと全部の矢印)"
@@ -215,7 +215,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の #relocateAt、src/renderer/view/hide-volume-session.ts の hideLocalBox・hidePivotPlate・hideRelocationAxes"
     design_ref: "detailed-design.md §62.25.5、detailed-design.md §62.17.3"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "R0 の局所の形・下 0・上 2 の再配置のモード、点群の当たり (10, 5, 2)・法線 (0, 0, 1) で a. 垂直のみ・levelHorizontal 真・pivot 'origin' で向き [30, 0, 45] の Ctrl + 左 b. a を向き [180, 0, 0] で c. a を向き [0, 0, 0] で(relocationPlan を spy) d. 水平のみ・alignToFace 真・pivot 'pos-x'・基準の点 (0, 0, 1)・向き [0, 0, 30] で法線 (0, 1, 0) の当たり e. 向き [90, 0, 0] で hidePivotPlate(形, 'top') と hideRelocationAxes"
     expected: "a. 向き [0, 0, 45]、箱の中心の x・y が回す前と同じ、モデル原点の z が 2 ± 0.0005(移動量の 0.001 m の丸め) b. 向き [0, 0, 180](真下の軸はサイトの Y 軸まわりの 180°) c. 渡る四元数が単位・levelHorizontal 真、plan.rotation が null で向きは [0, 0, 0] のまま d. 向き [0, 0, ±90]、回した後の +X 面の中心のサイト座標が (10, 5, 2)、下 0・上 2 のまま e. 板が局所の上面の 4 隅 (±1, ±1, 2) を写した (±1, −2, ±1)、軸が { origin (0, 0, 0), orientationDeg [90, 0, 0], size (2, 2, 2) }"
@@ -230,7 +230,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-handles.ts の placeHideHandles・HideSessionInput の角と高さのドラッグ"
     design_ref: "detailed-design.md §62.25.6、detailed-design.md §62.16、detailed-design.md §62.18.1"
-    spec_file: site-vantage/test/renderer/view/hide-volume-handles.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-handles.test.ts
     implemented: true
     input: "R0 の局所の形・下 0・上 1・向き [90, 0, 0] の形状編集で a. project を写しのまま返す口で placeHideHandles b. 視点 (1.5, −10, 0.7)・視線 (0, 1, 0)(局所では起点 (1.5, 0.7, 10)・向き (0, 0, −1))で底面の角 2 を押して動かす c. 視線 (1, 0, 0)(局所の底面に平行)で動かす d. 局所の底面まで 1000.5 m の視線で動かす e. 向き [180, 0, 0] の形を高さ 50 m から真下に見下ろすカメラ(視線が局所 Z に平行)で、上面の隅 0 に載せて出した垂直変形の取っ手を上へ 100 px"
     expected: "a. 底面の角 0〜3 が (−1, 0, −1)・(1, 0, −1)・(1, 0, 1)・(−1, 0, 1)、上面の角 0〜3 が (−1, −1, −1)・(1, −1, −1)・(1, −1, 1)・(−1, −1, 1) b. 頂点 (−1, −1)・(1.5, −1)・(1.5, 0.7)・(−1, 0.7) c・d. setShape を呼ばない e. ドラッグの種類が vertical で画面の式に決まり、上が 1 + 100 × k(k は押した時点の上面の隅 0 のサイト座標までの距離の metersPerPx)・下 0 のまま"
@@ -243,7 +243,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume.ts の hideOutlineSegments、src/renderer/view/hide-volume-fill.ts の hideFillFaces・hideFillClipped、src/renderer/view/hide-volume-layer.ts の update の鍵・probe"
     design_ref: "detailed-design.md §62.25.6、detailed-design.md §62.24.3、detailed-design.md §62.24.5、detailed-design.md §62.24.9、detailed-design.md §62.14.8"
-    spec_file: site-vantage/test/renderer/view/hide-volume-layer.test.ts
+    spec_file: packages/app/test/renderer/view/hide-volume-layer.test.ts
     implemented: true
     input: "a. UT-8638 の B の項目の hideOutlineSegments(項目, [10, 17, 5]) の最初の端点 b. 基準の点 (10.3, 20.7, 0)・向き 0・局所 (0, 0)・(1, 0)・(1, 1)・(0, 1) の底面の UV を原点 (0, 0, 0) と (10, 20, 0) で c. b の向きを [0, 0, 90] にした底面の UV d. B を outlined に入れた層で向きの X だけを 91 にして update、続けて基準の点の x だけを変えて update e. B と平面 [[0, 1, 0, −20.5]]・[[0, 1, 0, −19]] で hideFillClipped f. d の前の probe().outlines の B"
     expected: "a. (0, 3, 0) b. どちらも局所 (x, y) の UV が (x + 10.3 − 18T, y + 20.7 − 36T)(サイトの x・y を T で割った余りと同じ位相) c. 局所 (x, y) の UV が b と同じ値(縞が立体に貼り付く) d. どちらの回も枠線の線と塗りのメッシュの参照が替わる e. 真・偽 f. points が B の局所の底面と上面の頂点を写したサイト座標(先頭が (10, 20, 5)・2 番目が (12, 20, 5))、origin [10, 20, 5]・orientationDeg [90, 0, 0]"
@@ -258,7 +258,7 @@ cases:
     priority: high
     target: "src/renderer/view/hide-volume-session.ts の spaceShown、src/renderer/app/hide-volume-ops-panel.ts、src/renderer/services/hide-volume.service.ts の nudgeRotate、src/renderer/i18n/{ja,en}.json の hideVolume.editor.reason、src/renderer/app/viewport.ts の #probeHideVolume"
     design_ref: "detailed-design.md §62.20.2、detailed-design.md §62.15.2、detailed-design.md §62.11、detailed-design.md §62.23"
-    spec_file: site-vantage/test/renderer/app/hide-volume-sources.test.ts
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "部品は作らず、原文(hide-volume-ops-panel.ts のテンプレートと部品・hide-volume.service.ts・viewport.ts)と辞書の照合と、部品の relocate を setRelocation を記録する偽の hide で呼んで a. 置いた後の多角形で mode 'move'・'rotate'・'shape' の spaceShown と、showSpace・座標系のラジオの原文 b. テンプレートの回転のモードの区間と AXES、サービスの nudgeRotate c. hide-volume-reloc-level の原文と、relocate({ toggle: 'level' }) d. 辞書 ja / en e. viewport.ts の #probeHideVolume"
     expected: "a. 真・真・偽、showSpace が spaceShown(session) を返し、hide-volume-space-site・-object が @if (showSpace()) の内側 b. AXES が x・y・z で、hide-volume-rotate-<軸>-plus・-minus が hide.nudgeRotate(a, 1)・(a, −1) を呼び、区間に aria-disabled が無い。サービスの nudgeRotate(axis, sign) がセッションの nudgeRotate(s, axis, sign) を当てる c. aria-disabled が無く、[class.active] と aria-pressed が reloc.levelHorizontal、クリックが relocate({ toggle: 'level' })、relocate が setRelocation({ toggle: 'level' }) を 1 回 d. hideVolume.editor.reason のキーが notPlaced・selectPoint・minVertices・invalidShape と点群の表示の pointDisplayPanorama(詳細設計 §62.26.6)だけ(horizontalOnly・alwaysLevel が無い) e. 口の session に origin・orientationDeg・points・modelOrigin(hideModelOrigin)・boxCenter(hideBoxCenter)・level、proxy に position・orientationDeg"
@@ -271,7 +271,7 @@ cases:
     priority: normal
     target: "src/shared/test-probe.ts の HideVolumeProbe・parseHideVolumeProbe"
     design_ref: "detailed-design.md §62.23、detailed-design.md §62.14.8"
-    spec_file: site-vantage/test/shared/test-probe.test.ts
+    spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
     input: "UT-7249 の b の値 Pb で a. Pb b. Pb の proxy を { position: [1, 2, 3], orientationDeg: [0, 0, 30] } に c. Pb の session を置く前の形(placed 偽・shape・origin・orientationDeg・bottom・top・modelOrigin・boxCenter が null、vertices・points が空)に d. session の origin が 2 要素・置いた後の orientationDeg が null・points の要素が 2 要素・level が 'true'・modelOrigin が無い e. proxy の orientationDeg が数・2 要素、proxy に deg がある f. outlines の要素の orientationDeg が無い"
     expected: "a〜c. どれも同じ値 d〜f. どれも null"

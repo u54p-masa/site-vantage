@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-key.ts"
     design_ref: "detailed-design.md §8.2.1、functional-design.md §7.3"
-    spec_file: site-vantage/test/main/cache/cache-key.test.ts
+    spec_file: packages/app/test/main/cache/cache-key.test.ts
     implemented: true
     input: "instanceId i1・siteId s1・datasetId d1・版 V・offset 100・size 20 で、layer と file を cloud/octree・cloud/hierarchy・visibility/octree・visibility/hierarchy にする"
     expected: "順に cloud|i1|s1|d1|V|cloud|octree|100|20、cloud|i1|s1|d1|V|cloud|hierarchy|100|20、cloud|i1|s1|d1|V|visibility|octree|100|20、cloud|i1|s1|d1|V|visibility|hierarchy|100|20"
@@ -24,7 +24,7 @@ cases:
     priority: normal
     target: "src/main/cache/cache-key.ts"
     design_ref: "detailed-design.md §8.2.1、functional-design.md §7.3"
-    spec_file: site-vantage/test/main/cache/cache-key.test.ts
+    spec_file: packages/app/test/main/cache/cache-key.test.ts
     implemented: true
     input: "instanceId i1・siteId s1・datasetId d1・storage_file_path pano/3.nvr・大きさ 1234 で、ETag が a. \"abc\" b. 無い"
     expected: "a は pano|i1|s1|d1|pano/3.nvr|\"abc\"|1234、b は pano|i1|s1|d1|pano/3.nvr|-|1234"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-key.ts"
     design_ref: "detailed-design.md §8.2.1、functional-design.md §7.3"
-    spec_file: site-vantage/test/main/cache/cache-key.test.ts
+    spec_file: packages/app/test/main/cache/cache-key.test.ts
     implemented: true
     input: "i1・s1・d1 で a. マップ maps/map.2cm.png・ETag \"m\"・大きさ 50 と ETag 無し b. API の応答 affine_ref_sys・本文の SHA-256 h と、データセットを持たない site・datasets・site_model・pois c. アイコン img/poi_navvis/access_steps.png・ETag 無し・大きさ 7"
     expected: "1. a は map|i1|s1|d1|maps/map.2cm.png|\"m\"|50 と map|i1|s1|d1|maps/map.2cm.png|-|50。2. b は api|i1|s1|d1|affine_ref_sys|h と、データセットの欄が - の api|i1|s1|-|<種類>|h。3. c は icon|i1|s1|img/poi_navvis/access_steps.png|-|7。4. 本文の SHA-256 か ETag か大きさが違えば別のキー"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-key.ts のファイル名"
     design_ref: "detailed-design.md §8.2.1、requirements.md §4.2"
-    spec_file: site-vantage/test/main/cache/cache-key.test.ts
+    spec_file: packages/app/test/main/cache/cache-key.test.ts
     implemented: true
     input: "datasetId を d1・../../x・a/b・C:\\x にしたキーと、gridmap_filename を ../x.png にしたマップのキーのファイル名を求める"
     expected: "1. どれも objects/<h の先頭 2 桁>/<h> の形で、h は試験で求めたキーの SHA-256(16 進 64 桁の小文字)。2. パスに .. や IVION の値が現れない"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-key.ts"
     design_ref: "detailed-design.md §8.2.1、requirements.md §3.7"
-    spec_file: site-vantage/test/main/cache/cache-key.test.ts
+    spec_file: packages/app/test/main/cache/cache-key.test.ts
     implemented: true
     input: "UT-400 の点群のキーを基準に、インスタンス・サイト・データセット・版・層・ファイル・offset・size を 1 つずつ変える。パノラマ写真は storage_file_path・ETag・大きさを 1 つずつ変える"
     expected: "どれも基準とキーの文字列とファイル名が違う"
@@ -77,7 +77,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-index.ts の形の検証"
     design_ref: "detailed-design.md §8.2.2"
-    spec_file: site-vantage/test/main/cache/cache-index.test.ts
+    spec_file: packages/app/test/main/cache/cache-index.test.ts
     implemented: true
     input: "a. {version: 1, entries} の正しい形 b. JSON でない c. version が 2 d. version が無い e. entries が配列 f. entries が無い"
     expected: "a だけ受ける。b〜f は読めない索引として扱う"
@@ -90,7 +90,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-index.ts の PIN の所属"
     design_ref: "detailed-design.md §8.2.2"
-    spec_file: site-vantage/test/main/cache/cache-index.test.ts
+    spec_file: packages/app/test/main/cache/cache-index.test.ts
     implemented: true
     input: "記録 k に PIN P1 と P2 を付け、P1 を外し、P2 を外す。同じ PIN を 2 回付ける"
     expected: "1. 付けた後の pins が [P1, P2]。2. P1 を外すと [P2] で PIN を含む記録のまま。3. P2 も外すと空で PIN していない記録。4. 2 回付けても 1 つ"
@@ -103,7 +103,7 @@ cases:
     priority: high
     target: "src/main/cache/cache-index.ts の突き合わせの計画"
     design_ref: "detailed-design.md §8.2.2、functional-design.md §7.2"
-    spec_file: site-vantage/test/main/cache/cache-index.test.ts
+    spec_file: packages/app/test/main/cache/cache-index.test.ts
     implemented: true
     input: "フォルダの一覧に 一時ファイル・索引にある記録 k1・k3・索引に無い記録 x を置く。索引は k1・k3 と、ファイルの無い k2 を持つ。台帳は 完了の PIN P(k2 を含む)と差分ありの PIN Q(k1 を含む)を持ち、k3 の所属は台帳に無い PIN の ID Z"
     expected: "1. 一時ファイルと x を消す。2. k2 を索引から外す。3. P を中断で reason fileMissing にし、Q は差分ありのまま。4. k3 の所属から Z を外し、k3 は PIN していない記録として残る。5. k1 は所属 [Q] のまま残る"
@@ -117,7 +117,7 @@ cases:
     priority: high
     target: "src/main/cache/pin-ledger.ts の形の検証"
     design_ref: "detailed-design.md §8.2.2"
-    spec_file: site-vantage/test/main/cache/pin-ledger.test.ts
+    spec_file: packages/app/test/main/cache/pin-ledger.test.ts
     implemented: true
     input: "a. {version: 1, pins} で、行が id・instanceId・siteId・includePois・state・estimateBytes {cloud, pano}・checkedAt・reason・shortage・diff と控え(サイト・データセット・.nvr・POI)を持つ b. JSON でない c. version が 2 d. version が無い e. pins が配列でない"
     expected: "1. a を受け、行の値が読んだとおり。行に kind が無い。2. b〜e は読めない台帳として扱う"
@@ -130,7 +130,7 @@ cases:
     priority: high
     target: "src/main/cache/pin-ledger.ts の起動時の状態"
     design_ref: "detailed-design.md §8.2.2、functional-design.md §7.7.3"
-    spec_file: site-vantage/test/main/cache/pin-ledger.test.ts
+    spec_file: packages/app/test/main/cache/pin-ledger.test.ts
     implemented: true
     input: "状態が 待機中・見積もり中・取得中・確認中(確認の前が完了)・確認中(確認の前が差分あり)・完了・中断・容量不足・差分ありの行を持つ台帳を読む"
     expected: "待機中・見積もり中・取得中は中断、確認中はそれぞれ完了と差分あり、他は変わらない"
@@ -144,7 +144,7 @@ cases:
     priority: high
     target: "src/main/cache/disk-cache.ts の書き込み"
     design_ref: "detailed-design.md §8.2.2、functional-design.md §7.2"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "偽の口と時計で、キー k に 100 バイトを書き、読む"
     expected: "1. 口の呼び出しの順が 一時ファイルへの書き込み → rename(先は UT-402 のファイル名)で、索引への追加は rename の後。2. 索引の行が length 100・試験で求めた sha256・lastUsed が時計の値・pins が空。3. 読むと同じバイト列"
@@ -157,7 +157,7 @@ cases:
     priority: high
     target: "src/main/cache/disk-cache.ts の読み"
     design_ref: "detailed-design.md §8.6.1、functional-design.md §7.4"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "書いた記録のファイルを a. 1 バイト短くする b. 同じ長さで 1 バイト変える c. 消す(open が ENOENT)。合う記録 d も読む"
     expected: "1. a・b・c は無いものとして返り、索引から外れ、壊れた記録の数が増える。2. a・b はファイルを消す。3. d は中身を返し、lastUsed が今の時計の値になる"
@@ -170,7 +170,7 @@ cases:
     priority: high
     target: "src/main/cache/disk-cache.ts の起動"
     design_ref: "detailed-design.md §8.2.2、requirements.md §4.3"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "UT-412 の状態のフォルダで作り、readdir の応答を止めている間に新しい記録 n を書いて読む。その後で readdir を返す"
     expected: "1. 記録の中身の readFile を呼ばない。2. 止めている間も n を書けて読める。3. 返した後に一時ファイルと x が消え、n は消えない。4. k2 が索引に無く、P の中断(fileMissing)が呼び手へ渡る"
@@ -183,7 +183,7 @@ cases:
     priority: high
     target: "src/main/cache/disk-cache.ts の起動"
     design_ref: "detailed-design.md §8.2.2、functional-design.md §7.11"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "パノラマ写真の index.json を a. 壊れた JSON b. version 2 にして作る。台帳に .nvr を控えに持つ完了の PIN P がある。別に c. cache/ の mkdir が EACCES で失敗する"
     expected: "1. a・b はパノラマ写真の objects/ を rm し、記録が無く、indexReset が真。点群の側は変わらない。2. P は中断で reason fileMissing。3. c は writeFailure が diskError で、読み書きをせず例外を外へ出さない"
@@ -196,7 +196,7 @@ cases:
     priority: normal
     target: "src/main/cache/disk-cache.ts と src/main/cache/pin-ledger.ts の書き込み"
     design_ref: "detailed-design.md §8.2.2"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "a. PIN の所属を変える b. 記録を足す c. 記録を読んで lastUsed だけ変える。それぞれ時計を間隔の 1 ms 前と間隔ちょうどへ進める(1 秒・5 秒・60 秒)。d. c の直後に終了の書き切りを呼ぶ"
     expected: "1. どれも 1 ms 前には書かず、間隔ちょうどで 1 回書く。2. 書くのは一時ファイル → rename の順。3. d は待たずに書き切る"
@@ -209,7 +209,7 @@ cases:
     priority: high
     target: "src/main/cache/disk-cache.ts の書き込み"
     design_ref: "detailed-design.md §8.4.2、requirements.md §4.3"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "一時ファイルへの書き込みを ENOSPC・EDQUOT・EACCES・EPERM・EROFS で失敗させる"
     expected: "1. ENOSPC と EDQUOT は diskFull、他は diskError。2. 一時ファイルが残らず、索引に行が無く、使用量が変わらない。3. 例外が外へ出ない"
@@ -222,7 +222,7 @@ cases:
     priority: high
     target: "src/main/cache/disk-cache.ts の消去"
     design_ref: "functional-design.md §7.6、requirements.md §3.7"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "PIN していない記録 a(10 バイト)・b(20)と、PIN を含む記録 c(30)を持ち、消去を呼ぶ"
     expected: "a・b のファイルと行が消え、c は残る。使用量が 30、PIN の使用量が 30"
@@ -235,7 +235,7 @@ cases:
     priority: high
     target: "src/main/cache/disk-cache.ts のインスタンスの削除"
     design_ref: "detailed-design.md §8.6.4、requirements.md §3.7"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "インスタンス A と B の記録(PIN を含むものと含まないもの)を持ち、A を削除する。1 つのファイルの unlink を EBUSY で失敗させる"
     expected: "1. A の記録が PIN の所属によらず索引から消え、B は残る。2. 失敗したファイルも索引から外れ、例外が外へ出ない。3. 作り直すと突き合わせが失敗したファイルを消す"
@@ -248,7 +248,7 @@ cases:
     priority: high
     target: "src/main/cache/disk-cache.ts"
     design_ref: "detailed-design.md §8.2、requirements.md §3.7"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "mkdtemp の実フォルダで点群とパノラマ写真の記録を書き、一部に PIN の所属を付け、終了の書き切りを呼ぶ。同じフォルダで作り直して読む"
     expected: "1. 両方の記録が同じバイト列で読め、PIN の所属が残る。2. 記録のファイルは cache/cloud と cache/pano の下にだけある"
@@ -261,7 +261,7 @@ cases:
     priority: normal
     target: "src/main/cache/disk-cache.ts の使用量"
     design_ref: "detailed-design.md §8.4.1、detailed-design.md §8.5"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "PIN していない 10・20 バイトと、PIN を 2 つ含む 30 バイトと 1 つ含む 40 バイトの記録を持つ"
     expected: "usedBytes が 100、pinnedUsedBytes が 70(2 つの PIN に属する記録を 1 回だけ数える)"
@@ -274,7 +274,7 @@ cases:
     priority: high
     target: "src/main/cache/disk-cache.ts と src/main/cache/cache-service.ts の書き込みの停止"
     design_ref: "detailed-design.md §8.6.1、requirements.md §4.3"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "a. 普段使いの書き込みを ENOSPC で失敗させ、時計を 5 分 − 1 ms と 5 分へ進めて書く b. EACCES で失敗させ、時計を 1 時間進めて書く"
     expected: "1. a は 5 分 − 1 ms では書き込みの口を呼ばず、5 分で書く。writeFailure は diskFull。2. b は書かず、writeFailure が diskError のまま。3. どちらも cache:changed を送り、読みは止めない"
@@ -288,7 +288,7 @@ cases:
     priority: high
     target: "src/main/cache/eviction.ts の書き込みの受け入れ"
     design_ref: "detailed-design.md §8.5、functional-design.md §7.6"
-    spec_file: site-vantage/test/main/cache/eviction.test.ts
+    spec_file: packages/app/test/main/cache/eviction.test.ts
     implemented: true
     input: "上限 100・PIN の見積もり 30。PIN していない記録 a(10・lastUsed 1)・b(20・2)・c(30・3)、PIN を含む記録 p(25・lastUsed 0)。書く大きさを a. 10 b. 11 c. 31 d. 71 にする"
     expected: "a は受けて追い出し無し。b は a を追い出す。c は a・b を追い出す。d は書かない。どれも p を選ばない"
@@ -301,7 +301,7 @@ cases:
     priority: high
     target: "src/main/cache/eviction.ts の追い出す記録の選定"
     design_ref: "detailed-design.md §8.5、requirements.md §3.7"
-    spec_file: site-vantage/test/main/cache/eviction.test.ts
+    spec_file: packages/app/test/main/cache/eviction.test.ts
     implemented: true
     input: "UT-440 の記録で a. 上限を 80 にする b. PIN の見積もりを 60 にする c. PIN を解除して(p が PIN していない記録になり見積もり 0)上限 60 d. PIN が無く上限 0"
     expected: "a は a を、b は a・b を、c は p を追い出す。d は PIN していない記録を全部選ぶ"
@@ -314,7 +314,7 @@ cases:
     priority: high
     target: "src/main/cache/eviction.ts の上限の検査"
     design_ref: "detailed-design.md §8.3、functional-design.md §7.6"
-    spec_file: site-vantage/test/main/cache/eviction.test.ts
+    spec_file: packages/app/test/main/cache/eviction.test.ts
     implemented: true
     input: "PIN の estimateBytes.cloud の合計が a. 5×10^9 で上限 5 GB と 2 GB b. 1 で上限 1 GB と 0 c. 0 で上限 0。estimateBytes.pano の合計が d. 0.6×10^9 でパノラマ写真の上限 1 GB と 0.5 GB"
     expected: "a は 5 GB を通し 2 GB を拒む。b は 1 GB を通し 0 を拒む。c は通す。d は 1 GB を通し 0.5 GB を拒む。拒むときはその側の合計を返す"
@@ -327,7 +327,7 @@ cases:
     priority: high
     target: "src/main/cache/eviction.ts の推奨値"
     design_ref: "detailed-design.md §8.5、functional-design.md §7.7.2"
-    spec_file: site-vantage/test/main/cache/eviction.test.ts
+    spec_file: packages/app/test/main/cache/eviction.test.ts
     implemented: true
     input: "点群: 他の PIN 3×10^9 と今回 5×10^9、他 0 と今回 10×10^9、他 0 と今回 490×10^9 + 1。パノラマ写真: 他 0 と今回 0.4×10^9、他 0 と今回 10^9"
     expected: "点群は recommendedBytes 18×10^9 で 20、20×10^9 で 20、500×10^9 + 1 で null。パノラマ写真は 1.4×10^9 で 2、2×10^9 で 2"
@@ -340,7 +340,7 @@ cases:
     priority: high
     target: "src/main/cache/eviction.ts の PIN の容量の検査"
     design_ref: "detailed-design.md §8.5、functional-design.md §7.7.2"
-    spec_file: site-vantage/test/main/cache/eviction.test.ts
+    spec_file: packages/app/test/main/cache/eviction.test.ts
     implemented: true
     input: "点群の上限 10×10^9・他の PIN 4×10^9、パノラマ写真の上限 2×10^9・他の PIN 10^9 で、見積もり {cloud, pano} を a. 6×10^9・10^9 b. 6×10^9 + 1・10^9 c. 6×10^9・10^9 + 1 d. 両方 +1。a の見積もりで、すでにある記録が点群 2×10^9・パノラマ写真 0.5×10^9 のとき空きを e. 4.5×10^9 f. 4.5×10^9 − 1"
     expected: "1. a は通す。2. b は shortage.cloud だけで neededBytes 6×10^9 + 1・availableBytes 6×10^9。3. c は shortage.pano だけで availableBytes 10^9。4. d は両方。5. e は通し、f は空きの不足"
@@ -353,7 +353,7 @@ cases:
     priority: high
     target: "src/main/cache/eviction.ts と src/shared/bridge-api.ts の SETTINGS_LIMITS"
     design_ref: "detailed-design.md §8.3、functional-design.md §7.6"
-    spec_file: site-vantage/test/main/cache/eviction.test.ts
+    spec_file: packages/app/test/main/cache/eviction.test.ts
     implemented: true
     input: "選択肢を読む。0.5・1・500 GB をバイトへ換算する。PIN の合計が 点群 12×10^9・600×10^9、パノラマ写真 1.2×10^9 のときの引き上げ先を求める"
     expected: "1. 点群は 0・1・2・5・10・20・50・100・200・500 で既定 10、パノラマ写真は 0・0.5・1・2・5・10・20・50 で既定 1。2. 換算が 5×10^8・10^9・5×10^11。3. 引き上げ先が 20・500・2"
@@ -367,7 +367,7 @@ cases:
     priority: high
     target: "src/main/cache/dataset-version.ts の版"
     design_ref: "detailed-design.md §8.2.3、functional-design.md §7.3"
-    spec_file: site-vantage/test/main/cache/dataset-version.test.ts
+    spec_file: packages/app/test/main/cache/dataset-version.test.ts
     implemented: true
     input: "基準の入力(両層の metadata・根の塊・4 ファイルの ETag と大きさ)から 1 つずつ変える: 点群の metadata の 1 バイト、可視性の metadata を無し、根の塊の 1 バイト、octree.bin の ETag、hierarchy.bin の大きさ、ETag を無し。同じ入力で 2 回求める"
     expected: "1. どれも /^[0-9a-f]{64}$/。2. 同じ入力は同じ値。3. 変えたものはすべて基準と違う"
@@ -380,7 +380,7 @@ cases:
     priority: normal
     target: "src/main/cache/dataset-version.ts の版"
     design_ref: "detailed-design.md §8.2.3"
-    spec_file: site-vantage/test/main/cache/dataset-version.test.ts
+    spec_file: packages/app/test/main/cache/dataset-version.test.ts
     implemented: true
     input: "a. 可視性の metadata が無しと 0 バイト b. 点群の metadata が ab で根の塊が c と、metadata が a で根の塊が bc c. ETag が無しと空文字"
     expected: "a・b・c の各組で版が違う"
@@ -393,7 +393,7 @@ cases:
     priority: high
     target: "src/main/cache/dataset-version.ts の hierarchyDigest"
     design_ref: "detailed-design.md §8.2.3、functional-design.md §7.8"
-    spec_file: site-vantage/test/main/cache/dataset-version.test.ts
+    spec_file: packages/app/test/main/cache/dataset-version.test.ts
     implemented: true
     input: "cloud の offset 0・50 と visibility の offset 0 の塊を、順を入れ替えて渡す。別に 1 つの塊の中身・offset・size・層を変える"
     expected: "1. 入れ替えても同じ値。2. 変えたものはすべて違う値"
@@ -407,7 +407,7 @@ cases:
     priority: normal
     target: "src/main/cache/cache-index.ts の形の検証"
     design_ref: "detailed-design.md §8.2.2"
-    spec_file: site-vantage/test/main/cache/cache-index.test.ts
+    spec_file: packages/app/test/main/cache/cache-index.test.ts
     implemented: true
     input: "entries の length が負・小数・文字列、sha256 が 63 桁・16 進でない文字、lastUsed が NaN、pins が文字列・数値を含む配列"
     expected: "どれも例外にならず、型の違う値を記録として使わない"
@@ -420,7 +420,7 @@ cases:
     priority: normal
     target: "src/main/cache/pin-ledger.ts の形の検証"
     design_ref: "detailed-design.md §8.2.2"
-    spec_file: site-vantage/test/main/cache/pin-ledger.test.ts
+    spec_file: packages/app/test/main/cache/pin-ledger.test.ts
     implemented: true
     input: "行の id が数値、state が未知の値、includePois が文字列、estimateBytes に pano が無い・負、shortage の側が未知のキー、reason が未知の値、控えの complete が文字列"
     expected: "どれも例外にならず、型の違う値を PIN の行として使わない"
@@ -433,7 +433,7 @@ cases:
     priority: normal
     target: "src/main/cache/disk-cache.ts"
     design_ref: "detailed-design.md §8.5"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "a. 記録の rename が EACCES b. 追い出しの unlink が EBUSY c. 一時ファイルの後始末の unlink も失敗する"
     expected: "a は diskError で索引に載せない。b は索引から外して例外を出さない。c も例外を出さず、次の起動で一時ファイルが消える"
@@ -446,7 +446,7 @@ cases:
     priority: normal
     target: "src/main/cache/eviction.ts"
     design_ref: "detailed-design.md §8.5"
-    spec_file: site-vantage/test/main/cache/eviction.test.ts
+    spec_file: packages/app/test/main/cache/eviction.test.ts
     implemented: true
     input: "a. 記録が無く書く大きさ 0 b. PIN を含む記録だけを持ち、上限の変更で追い出しを走らせる c. lastUsed が同じ 2 つの記録のうち 1 つを追い出す"
     expected: "a は受ける。b は何も選ばない。c は 1 つだけ選ぶ"
@@ -459,7 +459,7 @@ cases:
     priority: normal
     target: "src/main/cache/disk-cache.ts の索引の書き込み"
     design_ref: "detailed-design.md §8.2.2"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "lastUsed だけの変化の 10 秒後に PIN の所属を変え、時計を 1 秒進める。書き込みの最中にさらに記録を足す"
     expected: "PIN の変化から 1 秒で 1 回書き、その時点の変化をすべて含む。最中に足した記録は次の書き込みに載る"
@@ -472,7 +472,7 @@ cases:
     priority: normal
     target: "src/main/cache と src/main/site-session.ts の原文"
     design_ref: "detailed-design.md §8.6.1、requirements.md §4.1"
-    spec_file: site-vantage/test/main/cache/disk-cache.test.ts
+    spec_file: packages/app/test/main/cache/disk-cache.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/main/cache') の全 .ts と join(process.cwd(), 'src/main/site-session.ts') を読む"
     expected: "Sync で終わる fs の呼び出しの出現が無い"

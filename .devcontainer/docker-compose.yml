@@ -29,8 +29,10 @@ services:
       - ..:/workspace:cached
       # node_modules は名前付きボリュームに置く。ホスト(macOS など)で入れた別 OS 用のバイナリと混ざらず、
       # Mac でのファイルの読み書きも速くなる。フォルダの構成を変えたらここも合わせる。
-      - node_modules_sv:/workspace/site-vantage/node_modules
-      - node_modules_be:/workspace/bundle-editor/node_modules
+      # node_modules_sv は SiteVantage(packages/app。独立した導入)、node_modules_be は直下の workspace
+      # (core・cli・bundle-editor-app)の分。ボリュームの名前は組み替えの前のまま。
+      - node_modules_sv:/workspace/packages/app/node_modules
+      - node_modules_be:/workspace/node_modules
       # Claude Code の認証と設定をリビルドの後も残す。
       - claude:/home/dev/.claude
       # Playwright MCP が使う Chromium(post-create.sh が入れる)をリビルドの後も残す。

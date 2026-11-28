@@ -69,7 +69,7 @@
 | `renderer/app/plate-section.ts`・`plate-list.ts`・`plate-detail.ts`・`plate-groups-dialog.ts` | 右パネルの節・一覧・詳細・グループの編集のダイアログ。辞書の名前空間は `plates` |
 | `renderer/view/plate-markers.ts`・`plate-pick.ts`・`plate-fly.ts` | 印と矢印の three のオブジェクト、押した印の判定 `pickPlate`、飛ぶ先の視点の計算 `flyTarget`(§16.11.4) |
 
-#### 16.1.3. 推論の部品 `site-vantage/inference/`
+#### 16.1.3. 推論の部品 `packages/app/inference/`
 
 | モジュール | 責務(持たないもの) |
 |---|---|

@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-box.ts の placeRotateHandle と定数"
     design_ref: "detailed-design.md §10.14.1、detailed-design.md §10.14.6"
-    spec_file: site-vantage/test/renderer/view/crop-rotate.test.ts
+    spec_file: packages/app/test/renderer/view/crop-rotate.test.ts
     implemented: true
     input: "a. (10, 0, 0) から −x を見るカメラで頂点 +++ b. (1, 0, 0) から +x を見るカメラ(中心が後ろ)で頂点 +++・頂点 ---・番号 8 c. 回転の取っ手と 2D フロアマップの回転の取っ手の定数、点線の寸法"
     expected: "a. base (125, 87.5)、px は base + 30 × (25, −12.5) の単位の向き、奥行き 8、サイト座標は頂点 (2, 2, 1) から右の軸 +y・上の軸 +z へ px × 0.08 m b. base (−100, 0)、px (−100, −30)、z は 1.3。頂点 --- と番号 8 は null c. 10・12・30・#f2994a で 2D と同じ値、点線は 0.07 m・0.05 m"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-box.ts の pickCropHandle・pickCropCandidates・cropHandleId・sameHandle・cropHandleColor・isCropGizmo"
     design_ref: "detailed-design.md §10.14.1、detailed-design.md §10.14.2"
-    spec_file: site-vantage/test/renderer/view/crop-rotate.test.ts
+    spec_file: packages/app/test/renderer/view/crop-rotate.test.ts
     implemented: true
     input: "a. (100, 100) の角の四角と (105, 100) の回転の取っ手で (102, 100) b. 回転の取っ手から 12 px と 12.01 px c. 頂点 7 と 0 の回転の取っ手、同じ・別の頂点・角の四角との比較、載せる・載せない色、5 種の取っ手"
     expected: "a. 回転の取っ手を指し、押した時の候補はその 1 つ b. 12 px は指し 12.01 px は null c. rotate:+++・rotate:---、同じ頂点だけ同じ、色はどちらも #f2994a、isCropGizmo は axis・arc・face だけ真(corner・rotate・vertical は偽)"
@@ -38,7 +38,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-box.ts の dragCropBox(rotate)"
     design_ref: "detailed-design.md §10.14.2"
-    spec_file: site-vantage/test/renderer/view/crop-rotate.test.ts
+    spec_file: packages/app/test/renderer/view/crop-rotate.test.ts
     implemented: true
     input: "a. 真上からの光線で (2, 0) → (0, 2)、頂点 7 と 0 b. 起点 (2, −2, 5)・向き (0, 1, −1)/√2 の光線への移動を、頂点 +++(z = 1)と回転の円弧(z = 0)で c. 水平の光線、鉛直線から 0.5 mm の交点"
     expected: "a. どちらも角 +π/2、中心と辺はそのまま b. 回転の取っ手は π/4、円弧は atan2(3, 2) c. どちらも null"
@@ -51,7 +51,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-handle-hover.ts"
     design_ref: "detailed-design.md §10.14.3"
-    spec_file: site-vantage/test/renderer/view/crop-handle-hover.test.ts
+    spec_file: packages/app/test/renderer/view/crop-handle-hover.test.ts
     implemented: true
     input: "a. ROTATE_GRACE_MS b. 時刻 0 に頂点 3、100 に外れ、1099・1100 の出す頂点と消える時刻 c. 猶予の間の 700 にまた外れ d. 出していない間の外れ、猶予が過ぎた 1100 の外れ"
     expected: "a. 1000 b. 載せている間は 3(消える時刻 null)、外れは leftAt 100・消える時刻 1100、1099 は 3、1100 は null c. 同じ状態 d. IDLE"
@@ -64,7 +64,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-handle-hover.ts の nextRotateHover"
     design_ref: "detailed-design.md §10.14.3"
-    spec_file: site-vantage/test/renderer/view/crop-handle-hover.test.ts
+    spec_file: packages/app/test/renderer/view/crop-handle-hover.test.ts
     implemented: true
     input: "頂点 3 に載せて 100 に外した状態から a. 600 に頂点 3 の取っ手、続けて取っ手・頂点 b. 200 に頂点 5 c. 載せている状態で 50 に頂点 5 の取っ手、1100 に頂点 3 の取っ手"
     expected: "a. {3, null} で 5000 も出し、続けての移動は同じ状態 b. {5, null} c. {3, 50}、IDLE"
@@ -77,7 +77,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-controller.ts の gizmo・setGizmo・handles"
     design_ref: "detailed-design.md §10.14.4"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "a. ギズモを入れない harness で箱を置く b. setGizmo(true) を 2 回 c. 回転の円弧を押して動かしてから setGizmo(false)、面の丸を押してから setGizmo(false)、角の四角を押してから setGizmo(false)"
     expected: "a. gizmo は偽、取っ手の種類は corner だけ b. corner・face・arc・axis、2 回目は描き直しを頼まない c. 円弧はドラッグが終わり箱は押した時の箱、最後の changed は (押した時の箱, 偽)、ホバーは null。面の丸もドラッグが終わる。角の四角のドラッグは続く"
@@ -91,7 +91,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-controller.ts の hover・rotateCorner・handles とタイマー"
     design_ref: "detailed-design.md §10.14.3"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "a. 頂点 +++ に載せる → (1, 1) へ外す → 999 ms 進める → 回転の取っ手へ載せる → 5000 ms 進める → canvas の外 → 1000 ms 進める b. 載せてから setEditable(false)、載せてから setCrop(null)"
     expected: "a. 載せると rotateCorner 7 で取っ手 rotate:+++ がある。外すとタイマー 1 本、999 ms でも 7。取っ手に載せるとホバーが回転の取っ手でカーソル grab、タイマー 0 本、5000 ms 後も 7。外して 1000 ms でタイマーが描き直しを頼み、rotateCorner は null で取っ手が無い b. どちらも null"
@@ -104,7 +104,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-controller.ts の down・move・up・cancel"
     design_ref: "detailed-design.md §10.14.2、detailed-design.md §10.14.3"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "ギズモを隠した状態で頂点 +++ に載せ、回転の取っ手を押して (−20, +10) px 動かし a. 離して 1000 ms 進める b. Escape"
     expected: "押すと真でカーソル grabbing。動かすと changed(偽) の箱の角が 0 でなく、中心と辺は元のまま、rotateCorner は 7。a. 最後の changed は (同じ箱, 真)、タイマー 1 本、1000 ms で rotateCorner は null b. 真を返し、箱は押した時の箱、最後の changed は (押した時の箱, 偽)"
@@ -117,7 +117,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-layer.ts の update"
     design_ref: "detailed-design.md §10.14.5"
-    spec_file: site-vantage/test/renderer/view/crop-layer.test.ts
+    spec_file: packages/app/test/renderer/view/crop-layer.test.ts
     implemented: true
     input: "角の四角 1 つを持つ状態で update"
     expected: "LineSegments が 2 つ。実線は depthTest 真・depthWrite 偽・LessEqualDepth・transparent 真。点線は LineDashedMaterial で depthTest 真・depthWrite 偽・GreaterDepth・transparent 真・dashSize 0.07・gapSize 0.05・scale 1・opacity 1、lineDistance が 24 点。実線の点も 24。面の材質はどれも depthTest 偽"
@@ -130,7 +130,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-layer.ts の update(回転の取っ手)"
     design_ref: "detailed-design.md §10.14.5"
-    spec_file: site-vantage/test/renderer/view/crop-layer.test.ts
+    spec_file: packages/app/test/renderer/view/crop-layer.test.ts
     implemented: true
     input: "px (130, 70)・base (100, 100)・サイト座標 (2, 3, 4) の回転の取っ手、1 px = 0.02 m、カメラの向きを回した状態で a. 載せていない b. 載せた"
     expected: "a. 描画順の色が #f2c94c・#f2994a・#333333・#ffffff・#ffffff、どの面も縮尺 0.02・カメラと同じ向き・群からの相対 (1, 1, 1)、結ぶ線の局所の x・y の最小がどちらも −29 未満 b. 縁が #ffffff になる"
@@ -143,7 +143,7 @@ cases:
     priority: high
     target: "src/main/settings-store.ts の normalizeSettings・SettingsStore.patch、src/shared/bridge-api.ts の DEFAULT_SETTINGS、src/renderer/services/settings.service.ts の mergeSettings"
     design_ref: "detailed-design.md §10.14.4"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "a. ファイルに無い・true・'yes' b. patch({cropGizmo: true}) → 読み直し → patch({pointSize: 3}) → patch({cropGizmo: false}) c. 既定と、mergeSettings で cropGizmo を書く・他の項目だけ書く"
     expected: "a. 偽・真・偽 b. 真・読み直しも真・真のまま・偽 c. 既定は偽、真に替わる、真のまま"
@@ -156,7 +156,7 @@ cases:
     priority: normal
     target: "src/shared/bridge-api.ts の parseSettingsPatch"
     design_ref: "detailed-design.md §10.14.4"
-    spec_file: site-vantage/test/shared/bridge-api.test.ts
+    spec_file: packages/app/test/shared/bridge-api.test.ts
     implemented: true
     input: "cropGizmo に true・false・1・'true'・null"
     expected: "true と false はそのまま通し、他は null"
@@ -169,7 +169,7 @@ cases:
     priority: high
     target: "src/renderer/app/crop-popover.ts, src/renderer/app/viewport.ts, src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
     design_ref: "detailed-design.md §10.14.4、detailed-design.md §10.15.5"
-    spec_file: site-vantage/test/renderer/app/crop-gizmo-sources.test.ts
+    spec_file: packages/app/test/renderer/app/crop-gizmo-sources.test.ts
     implemented: true
     input: "crop-popover.ts・viewport.ts の原文と ja / en の辞書"
     expected: "crop-gizmo-toggle の input が crop-edit の後にあり(crop-reset は無い)、type=\"checkbox\"・[checked]=\"settings.settings().cropGizmo\"・title と aria-label が cropMode.gizmoTitle・[disabled] と [attr.aria-disabled] が !t().edit()。名前は cropMode.gizmo、変更で settings.patch({ cropGizmo })。viewport に const gizmo = this.#settings.settings().cropGizmo; と c?.crop.setGizmo(gizmo)。cropMode.gizmo・gizmoTitle が ja / en の双方にあり、ja の gizmo は「座標軸の編集ギズモ表示」で gizmoTitle は XYZ の丸を含み、settings.cropGizmo・cropGizmoTitle は無い"
@@ -183,7 +183,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-box.ts の placeVerticalHandle・pickCropHandle・cropHandleId・sameHandle・cropHandleColor・isCornerHoverHandle"
     design_ref: "detailed-design.md §10.14.1、detailed-design.md §10.14.2、detailed-design.md §10.14.6"
-    spec_file: site-vantage/test/renderer/view/crop-rotate.test.ts
+    spec_file: packages/app/test/renderer/view/crop-rotate.test.ts
     implemented: true
     input: "a. UT-7400 a のカメラで頂点 +++、(1, 0, 0) から +x を見るカメラで頂点 --- b. (100, 100) の角の四角と (105, 100) の垂直変形の取っ手で (102, 100)、取っ手から 12 px と 12.01 px、識別・比較・色・isCornerHoverHandle"
     expected: "a. VERTICAL_HANDLE_OFFSET_PX は 58、base は回転の取っ手と同じ、px は base + 58 × (25, −12.5) の単位の向き、奥行き 8、回転の取っ手との距離 28、頂点 --- は null b. 垂直変形の取っ手を指す、12 px は指し 12.01 px は null、vertical:+++、同じ頂点の vertical だけ同じ(rotate とは違う)、色はどちらも #bb6bd9、isCornerHoverHandle は vertical・rotate が真で corner が偽"
@@ -196,7 +196,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-box.ts の dragCropBox(vertical)"
     design_ref: "detailed-design.md §10.14.2"
-    spec_file: site-vantage/test/renderer/view/crop-rotate.test.ts
+    spec_file: packages/app/test/renderer/view/crop-rotate.test.ts
     implemented: true
     input: "−x 向きの水平の光線を頂点の高さから 0.5 m 上へずらす。頂点 7(上)と 0(下)"
     expected: "どちらも corner の vertical 真の結果と同じ箱。高さは 2.5 と 1.5、水平の 2 辺は 4・4、角は 0"
@@ -209,7 +209,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-handle-hover.ts の nextRotateHover"
     design_ref: "detailed-design.md §10.14.3"
-    spec_file: site-vantage/test/renderer/view/crop-handle-hover.test.ts
+    spec_file: packages/app/test/renderer/view/crop-handle-hover.test.ts
     implemented: true
     input: "頂点 3 に載せて 100 に外した状態から a. 600 に頂点 3 の垂直変形の取っ手、続けて回転の取っ手・垂直変形の取っ手 b. 載せている状態で 50 に頂点 5 の垂直変形の取っ手、外した状態で 1100 に頂点 3 の垂直変形の取っ手"
     expected: "a. {3, null}、続く移動は同じ状態 b. {3, 50}、IDLE"
@@ -222,7 +222,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-controller.ts の handles・hover・down・move・up・cancel"
     design_ref: "detailed-design.md §10.14.3"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "ギズモを隠した harness で a. 頂点 +++ に載せる → 外す → 999 ms → 垂直変形の取っ手に載せる → canvas の外 → 1000 ms b. 垂直変形の取っ手を押して上へ 15 px、離す。もう一度押して動かして Escape"
     expected: "a. 取っ手の末尾 2 つが rotate:+++・vertical:+++、垂直変形の取っ手に載せるとホバーがそれでタイマー 0 本、外して 1000 ms で垂直変形の取っ手が無い b. 押すとカーソル ns-resize、changed の箱は同じ光線を dragCropBox(corner, vertical 真) に当てた箱と同じで高さが増え水平の辺は 4・4、離すと (同じ箱, 真)、Escape で箱は離した時の箱"
@@ -235,7 +235,7 @@ cases:
     priority: normal
     target: "src/renderer/view/crop-layer.ts の update(垂直変形の取っ手)"
     design_ref: "detailed-design.md §10.14.5"
-    spec_file: site-vantage/test/renderer/view/crop-layer.test.ts
+    spec_file: packages/app/test/renderer/view/crop-layer.test.ts
     implemented: true
     input: "px (158, 42)・base (100, 100) の垂直変形の取っ手、1 px = 0.02 m で a. 載せていない b. 載せた"
     expected: "a. 描画順の色が #f2c94c・#bb6bd9・#333333・#ffffff、絵は 12 点(4 つの三角形)で y の最大 6.5・最小 −6.5 b. 縁が #ffffff"

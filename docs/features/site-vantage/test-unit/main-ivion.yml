@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の authorizedFetch"
     design_ref: "detailed-design.md §3.1、detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "exp まで 1 時間のアクセストークンを持つ状態で GET /api/sites を要求する"
     expected: "1. fetch は 1 回。2. ヘッダの X-Authorization が Bearer とアクセストークン。3. credentials は omit、cache は no-store で、redirect に error を指定しない。4. 更新の API を呼ばない"
@@ -23,7 +23,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の authorizedFetch と ensureFresh"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "exp までの残りを a. 60 秒 b. 59 秒 c. 0 秒 にして要求する"
     expected: "a は更新せず今のトークンで要求する。b・c は refresh_access_token の後に新しいトークンで要求する"
@@ -36,7 +36,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の authorizedFetch"
     design_ref: "detailed-design.md §5.2、detailed-design.md §3.3"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "a. refresh token だけを持つ b. どちらも持たない の状態で要求する"
     expected: "a は更新の後に要求し成功する。b は fetch を呼ばず error.kind が forbidden"
@@ -49,7 +49,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の authorizedFetch"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "JWT でないアクセストークンで要求し、偽の IVION が a. 200 b. 401 の後に新しいトークンで 200 を返す"
     expected: "どちらも最初の要求の前に更新しない。a は更新なしで成功する。b は更新を 1 回行って再要求し成功する"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の authorizedFetch"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "要求 → 401 → 更新の成功 → 再要求 → 200"
     expected: "1. 更新は 1 回。2. 再要求の X-Authorization が新しいトークン。3. 結果は ok: true"
@@ -75,7 +75,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の authorizedFetch"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "要求 A の応答を止めている間に要求 B の 401 から更新を完了させ、その後で A に 401 を返す"
     expected: "1. 更新は全体で 1 回。2. A の再要求は更新後のトークンで出る"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の authorizedFetch"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "対象の API が常に 401 を返す。更新は成功する"
     expected: "1. 対象の API への要求は 2 回。2. 更新は 1 回。3. error.kind が forbidden。4. refresh token は消えない"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の ensureFresh"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "期限切れ間近のトークンで 5 本を同時に要求し、更新の応答を止めてから成功させる。その後に別インスタンスの IvionClient でも更新する"
     expected: "1. 同じインスタンスの更新の要求は 1 本。2. 5 本とも新しいトークンで出る。3. 別インスタンスの更新は別に 1 本出る"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の ensureFresh"
     design_ref: "detailed-design.md §5.2、functional-design.md §4.3"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "更新の応答を 400・401・403 にして、更新を待つ要求を 3 本走らせる"
     expected: "どの状態でも 1. refresh token が保存からも消える。2. auth:changed が state: loggedOut・reason: refreshRejected で 1 回。3. サイトを閉じる口が呼ばれる。4. 待っていた 3 本すべてが aborted"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の ensureFresh"
     design_ref: "detailed-design.md §5.2、functional-design.md §2.9.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "更新を a. fetch の拒否 b. 時間切れ c. 429 d. 500 e. 503 f. access_token の無い 200 で失敗させ、次の要求では更新を成功させる"
     expected: "1. 要求の kind が a・b は network、c・d・e は server、f は invalid。2. refresh token は消えない。3. auth:changed が loggedIn・refresh: stalled で、reason を持たない。4. 次の要求は成功し refresh が fresh に戻る"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の ensureFresh"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "更新の応答を止めている間に a. auth:logout b. インスタンスの削除 を行い、その後で更新を成功させる"
     expected: "1. 新しいトークンをメモリにも保存にも置かない。2. loggedIn の auth:changed を出さない。3. 待っていた要求は ok: false。4. 次の認証付き要求は通信せず forbidden"
@@ -153,7 +153,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の ensureFresh"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "更新の応答を止めている間にログアウトし、新しいトークンでログインしてから古い更新を成功させる"
     expected: "次の要求の X-Authorization が新しいログインのトークンで、古い更新の応答の値でない"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts のエラーの分類"
     design_ref: "detailed-design.md §3.3、functional-design.md §2.10"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "応答を 403・404・429・500・503 にする。fetch を net::ERR_CERT_AUTHORITY_INVALID・net::ERR_CERT_DATE_INVALID・net::ERR_CONNECTION_REFUSED で拒否させる"
     expected: "1. 順に forbidden・notFound・server・server・server・tls・tls の失敗。ERR_CONNECTION_REFUSED(network)は届かない失敗なので、sites:list は失敗にせず {sites: [], offline: 'unreachable'} を返す(detailed-design.md §8.10.4)。2. HTTP の失敗の status は応答の値。3. error のキーは kind と status だけ。4. API は自動でやり直さない"
@@ -179,7 +179,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の readJsonArray と src/main/ipc.ts の sitesList"
     design_ref: "detailed-design.md §3.3、detailed-design.md §4.4"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "/api/sites の応答を a. JSON でない本文 b. 配列でない値 c. 64 MiB を超える本文 にする"
     expected: "すべて error.kind が invalid で例外にならない"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の sitesList"
     design_ref: "detailed-design.md §3.1、functional-design.md §1.3"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "/api/sites が 3 項目の他に余分な項目を持つ 2 件と 0 件を返す"
     expected: "1. 値のキーが id・name・description だけ。2. 0 件は空配列の ok: true"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の復元"
     design_ref: "detailed-design.md §5.2、functional-design.md §2.9.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "a. 保存あり・更新が成功 b. 保存あり・更新が 401 c. 保存あり・更新が fetch の拒否 d. 保存なし で、生成してから選択する"
     expected: "1. どれも選択の前は更新を呼ばない。2. a は restoring の後に loggedIn の fresh。3. b は loggedOut(refreshRejected)。4. c は loggedIn の stalled でトークンを消さない。5. d は loggedOut で通信しない"
@@ -218,7 +218,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts のログアウト"
     design_ref: "detailed-design.md §2.3、functional-design.md §3.4"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "インスタンス A・B がログイン済みで A をログアウトする"
     expected: "1. A のトークンがメモリと保存から消える。2. A の auth:changed が loggedOut。3. サイトを閉じる口が呼ばれる。4. A の更新のタイマーが残らない。5. B のトークンと状態は変わらない"
@@ -231,7 +231,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の update_refresh_token"
     design_ref: "detailed-design.md §5.2、functional-design.md §4.3"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "発行から期限までが 100 時間の refresh token で、残りを a. 51 時間 b. 50 時間 c. 49 時間 にする。d. JWT でない e. iat が無い の refresh token。それぞれアクセストークンを更新する"
     expected: "a は呼ばない。b・c・d・e は更新の成功の後に呼ぶ。更新が失敗した回は呼ばない"
@@ -244,7 +244,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の update_refresh_token"
     design_ref: "detailed-design.md §5.2、functional-design.md §4.3"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "a. 200 で新しい値 b. a で保存が失敗 c. 400 d. 401 e. 403。c〜e の後にアクセストークンを 2 回更新し、次にログインし直して別の refresh token にする"
     expected: "a は保存が新しい値。b はメモリが新しい値で状態は変わらない。c〜e は今の refresh token を使い続け、loggedIn のままで 2 回の更新で呼ばない。ログインし直した後は再び試す"
@@ -257,7 +257,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の ensureFresh"
     design_ref: "detailed-design.md §3.1"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "更新を 1 回行う"
     expected: "POST /api/auth/refresh_access_token で、本文が refresh_token だけの JSON、ヘッダに X-Authorization が無い"
@@ -270,7 +270,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の update_refresh_token"
     design_ref: "detailed-design.md §5.2、detailed-design.md §4.4"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "応答を a. fetch の拒否 b. 時間切れ c. 429 d. 500 e. refresh_token の無い 200 にし、時刻を 10 分 − 1 秒と 10 分へ進める。別に、10 分の前にアクセストークンを更新する"
     expected: "1. 今の refresh token を使い続ける。2. 10 分 − 1 秒では呼ばず 10 分で呼ぶ。3. 更新の成功の後でも呼ぶ"
@@ -283,7 +283,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の更新のタイマー"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "exp まで 10 分のトークンで、要求を出さずに時刻を 9 分 − 1 秒と 9 分へ進める"
     expected: "9 分 − 1 秒では呼ばず、9 分で refresh_access_token を 1 回呼ぶ"
@@ -296,7 +296,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の再試行"
     design_ref: "detailed-design.md §5.2、detailed-design.md §3.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "a. stalled の状態で auth:retry を呼び更新が成功 b. fresh の状態で auth:retry を呼ぶ"
     expected: "a は refreshing を通って fresh に戻る。b は invalidArgument で更新を呼ばない"
@@ -309,7 +309,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の時間切れ"
     design_ref: "detailed-design.md §3.1、detailed-design.md §4.4"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "/api/sites の応答を返さず時刻を 29 秒と 30 秒へ進める"
     expected: "29 秒では終わらず、30 秒で signal が切れて error.kind が network"
@@ -322,7 +322,7 @@ cases:
     priority: high
     target: "src/main/auth-flow.ts"
     design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "auth:start の後に validate が 3 項目すべて偽、続いて authorized だけ真を返す。exchange は access_token・refresh_token・principal を返す"
     expected: "1. auth:changed が awaitingApproval(remainingSeconds あり)、exchanging、loggedIn(username あり)の順。2. 開く URL が https://ivion.example/?mandate=<エンコードした値>&supplicant=SiteVantage。3. IvionClient にトークンが渡る。4. loggedIn の後は validate を呼ばない"
@@ -335,7 +335,7 @@ cases:
     priority: high
     target: "src/main/auth-flow.ts の待ち"
     design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "auth:start から時刻を 2,999 ms、3,000 ms、6,000 ms、9,000 ms と進める。応答は順に fetch の拒否、500、3 項目すべて偽"
     expected: "1. 2,999 ms では呼ばない。2. 3,000 ms で 1 回目、6,000 ms で 2 回目。3. 失敗の間は awaitingApproval で confirmFailing が真。4. 3 回目の応答で confirmFailing が偽に戻る"
@@ -348,7 +348,7 @@ cases:
     priority: high
     target: "src/main/auth-flow.ts の取り消し"
     design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "validate の応答を止めている間に auth:cancel し、その後で authorized を真にして返す"
     expected: "1. auth:changed が loggedOut・reason: cancelled。2. exchange を呼ばない。3. もう一度 auth:start で新しい mandate を取れる"
@@ -361,7 +361,7 @@ cases:
     priority: high
     target: "src/main/auth-flow.ts の期限"
     design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "a. validate の expired が真 b. validate が 400 c. 403 d. 404 e. expiration が開始の 60 秒後(UNIX 秒)で 3 項目すべて偽のまま(59 秒と 60 秒超を見る) f. expiration が数値に読めず 3 項目すべて偽のまま(10 分の前後を見る)"
     expected: "どれも reason が expired の loggedOut で、denied にならない。e・f は期限の前は awaitingApproval のまま"
@@ -374,7 +374,7 @@ cases:
     priority: high
     target: "src/main/auth-flow.ts の validate"
     design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "validate の応答に a. denied が真 b. rejected が真 c. denied が偽 d. rejected が偽 を含める"
     expected: "a・b は reason が denied の loggedOut で exchange を呼ばない。c・d は拒否に数えず待ちを続ける"
@@ -387,7 +387,7 @@ cases:
     priority: normal
     target: "src/main/auth-flow.ts の exchange"
     design_ref: "detailed-design.md §5.1、functional-design.md §4.2"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "authorized が真の後の exchange を a. 500 b. fetch の拒否 c. access_token の無い 200 にする。d. validate の exchanged が真"
     expected: "どれも reason が failed の loggedOut で、IvionClient にトークンが渡らない。d は exchange を呼ばない"
@@ -400,7 +400,7 @@ cases:
     priority: normal
     target: "src/main/auth-flow.ts の開始と再表示"
     design_ref: "detailed-design.md §3.2、functional-design.md §4.2"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "待ちの間に auth:start と auth:reopen を呼ぶ。未ログインで auth:reopen と auth:cancel を呼ぶ"
     expected: "1. 待ちの間の auth:start は invalidArgument で mandate/request は全体で 1 回。2. auth:reopen で開く URL が最初の URL と同じ。3. 未ログインの auth:reopen と auth:cancel は invalidArgument で何も開かない"
@@ -413,7 +413,7 @@ cases:
     priority: high
     target: "src/main/auth-flow.ts の openExternal"
     design_ref: "detailed-design.md §5.1、functional-design.md §1.4"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "a. 登録済みの URL b. 登録一覧に無い URL で開始する。authorization_token に & と # を含む値を返させる"
     expected: "a は値がエンコードされて開き、URL の host と supplicant が変わらない。b は openExternal を呼ばない"
@@ -426,7 +426,7 @@ cases:
     priority: high
     target: "src/main/auth-flow.ts"
     design_ref: "detailed-design.md §4.2、detailed-design.md §3.2"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "目印を入れた mandate のトークンで主経路と各失敗の経路を通す"
     expected: "auth:changed の全件・console のスパイ・保存ファイルのどれにも目印が無い(承認の URL の中の authorization_token だけは openExternal の引数に現れる)"
@@ -439,7 +439,7 @@ cases:
     priority: normal
     target: "src/main/auth-flow.ts の待ち"
     design_ref: "functional-design.md §2.4.1、functional-design.md §2.9.2"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "待ちの間にインスタンスを削除し、時刻を 10 秒進める"
     expected: "validate も exchange も呼ばない"
@@ -452,7 +452,7 @@ cases:
     priority: high
     target: "src/main/auth-flow.ts の start"
     design_ref: "detailed-design.md §5.1"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "mandate/request の expiration を a. 開始の 300 秒後の UNIX 秒 b. 過去の時刻 c. 開始と同じ時刻 d. 300(相対の秒数に見える値) e. 0 f. 負 g. 文字列 h. null にする"
     expected: "a は残りが 300 秒で、その時刻を過ぎると reason が expired の loggedOut。b〜h は残りが 600 秒"
@@ -465,7 +465,7 @@ cases:
     priority: normal
     target: "src/main の原文"
     design_ref: "detailed-design.md §5.1"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/main') の .ts を読む"
     expected: "shell.openExternal の出現が 1 か所で、AuthFlow へ渡すブラウザの口にだけつながる"
@@ -478,7 +478,7 @@ cases:
     priority: high
     target: "src/main/auth-flow.ts の待ち"
     design_ref: "detailed-design.md §4.2、functional-design.md §2.4.2"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "インスタンス A で待ちに入り、B を選択してから A の validate で authorized を真にする"
     expected: "1. 選択を変えても validate が続く。2. A の exchange が通り、auth:changed の instanceId が A で loggedIn。3. 選択中は B のまま"
@@ -492,7 +492,7 @@ cases:
     target: "src/main/auth-flow.ts の validate"
     design_ref: "detailed-design.md §7.1、functional-design.md §6"
     accepted_constraint: "requirements.md §3.2"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "承認画面で拒否された想定で、validate が期限まで 3 項目すべて偽を返す"
     expected: "期限まで awaitingApproval のままで、期限の超過で reason が expired の loggedOut になる"
@@ -505,7 +505,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の jwtClaims"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "区切りが 2 つでない・payload が base64 でない・payload が JSON でない・exp が文字列・exp が無い のトークン"
     expected: "どれも例外を投げず期限不明になり、要求の前に更新しない"
@@ -518,7 +518,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の ensureFresh"
     design_ref: "detailed-design.md §5.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "更新を a. 成功 b. 通信の失敗 で終え、それぞれ後でもう一度更新が要る要求を出す"
     expected: "どちらも新しい更新の要求が 1 本出る(終わった Promise を使い回さない)"
@@ -531,7 +531,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の authorizedFetch"
     design_ref: "detailed-design.md §3.3、detailed-design.md §5.7"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "a. 更新を待っている間 b. fetch の途中 c. 401 の再要求の前 に abort する"
     expected: "どれも error.kind が aborted で、network に分類しない。a の取り消しは他の待ちの要求の更新を止めない"
@@ -544,7 +544,7 @@ cases:
     priority: normal
     target: "src/main/auth-flow.ts の validate"
     design_ref: "detailed-design.md §5.1"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "validate が 200 で JSON でない本文を返し、次に authorized を真にして返す"
     expected: "例外にならず、次の応答で exchange へ進む"
@@ -557,7 +557,7 @@ cases:
     priority: normal
     target: "src/main/auth-flow.ts の開始"
     design_ref: "detailed-design.md §5.1、functional-design.md §2.10"
-    spec_file: site-vantage/test/main/auth-flow.test.ts
+    spec_file: packages/app/test/main/auth-flow.test.ts
     implemented: true
     input: "mandate/request を a. fetch の拒否 b. 500 c. authorization_token の無い 200 にする"
     expected: "どれも openExternal を呼ばず、reason が failed の loggedOut で、タイマーが残らない"

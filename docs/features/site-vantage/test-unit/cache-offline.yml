@@ -12,7 +12,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の probe"
     design_ref: "detailed-design.md §8.6.2、functional-design.md §7.9"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "HEAD を a. 200 で Content-Length 1234・ETag \"e\" b. 403 c. 405 d. 501 e. 200 で Content-Length 無し にする。b〜e の GET は 206 で Content-Range bytes 0-0/1234・ETag \"e\"。b の後に同じセッションで別のファイルを probe する"
     expected: "1. どれも大きさ 1234・ETag \"e\"。2. b〜e の GET は Range: bytes=0-0 で、本文を読まずに signal を切る。3. b の後の probe は HEAD を出さない。4. どの要求にも X-Authorization が無い"
@@ -25,7 +25,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の PinSource の取得"
     design_ref: "detailed-design.md §8.6.2、detailed-design.md §5.5"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "a. ノードの範囲 b. 大きさ 100 の .nvr を応答 206 で c. 同じ .nvr を応答 200 で取る"
     expected: "1. a・b は一時ファイルへ書かれ、長さと試験で求めた SHA-256 が返る。2. b の Range が bytes=0-99。3. c は invalid で書かない"
@@ -38,7 +38,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の listImages"
     design_ref: "detailed-design.md §8.6.2、functional-design.md §7.9"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "GET /api/site/{id}/images が余分な項目と目印を含む画像 2 件を返す"
     expected: "要求が X-Authorization 付きの GET /api/site/{id}/images で、戻りの項目が id・データセット・storage_file_path だけ"
@@ -51,7 +51,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の #open"
     design_ref: "detailed-design.md §8.1、functional-design.md §7.3"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "偽の DiskCache に、データセット A の版 1 の PIN していない記録と PIN を含む記録、データセット B の記録を置く。A を版 2 になる応答で開く"
     expected: "1. A の版 1 の PIN していない記録が消える。2. PIN を含む記録と B は残る。3. 版 2 のキーで読み書きする"
@@ -64,7 +64,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の readHierarchy"
     design_ref: "detailed-design.md §8.2.3、detailed-design.md §8.6.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "キャッシュの無い状態で dataset:open し、両層の根の塊(offset 0・size firstChunkSize)を cloud:read-hierarchy で 2 回ずつ読む"
     expected: "1. 根の塊の HTTP は dataset:open の中の各層 1 本だけ。2. 1 回目の要求は同じバイト列を返し、根の塊の記録が書かれる。3. 2 回目は記録から返る"
@@ -77,7 +77,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の readNode と readHierarchy"
     design_ref: "detailed-design.md §8.6.1、functional-design.md §7.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "同じ範囲の cloud:read-node を 2 回読む。2 回目は記録の読みを止めている間に門の予約の数を見る。proxy の塊でも cloud:read-hierarchy を 2 回読む"
     expected: "1. どちらも octree.bin・hierarchy.bin の HTTP が 1 本。2. 2 回目の値が 1 回目と同じ(ノードは解凍後)。3. 読みの間 mainQueuedBytes が size + expectedBytes で、終わると 0。4. 記録の lastUsed が更新される"
@@ -90,7 +90,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の readNode"
     design_ref: "detailed-design.md §8.6.1、functional-design.md §7.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "偽の DiskCache の書き込みの完了を止めて cloud:read-node を読む"
     expected: "1. 書き込みの完了を待たずに解凍後のバイト列が返る。2. 書き込みに渡ったのは受信した圧縮のままのバイト列で、キーが UT-400 の形"
@@ -103,7 +103,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の readNode"
     design_ref: "detailed-design.md §8.6.1、detailed-design.md §8.10.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "記録の読みを a. 長さの不一致 b. SHA-256 の不一致 c. 開けない d. 長さと SHA-256 は合うが壊れた Brotli にする。e. a の記録が完了の PIN P に属する"
     expected: "1. どれも記録を消し、octree.bin を 1 本取得して正しい値を返す。表示の失敗にしない。2. e は P が中断で reason fileMissing、控えの該当するデータセットの complete が偽になり、cache:changed が送られる"
@@ -116,7 +116,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の #open と readNode"
     design_ref: "detailed-design.md §8.2.3、detailed-design.md §8.6.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "a. probe が network で失敗する b. DiskCache が null c. 書き込みの停止中。どれも同じ範囲を記録に持つ状態で dataset:open と cloud:read-node を 2 回呼ぶ"
     expected: "1. a・b は dataset:open が成功し、2 回とも取得して記録を読まず書かない。2. c は記録を読み、無い範囲を書かない"
@@ -129,7 +129,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts のキャッシュの経路"
     design_ref: "functional-design.md §7.5、requirements.md §4.2"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "記録のあるデータセットで a. 署名付き URL の発行が 403 b. metadata.json が 403 で dataset:open し cloud:read-node を呼ぶ c. 開いた後に site:close して同じ handle で呼ぶ d. PIN していないサイトを開いたままログアウトしてサイトが閉じた後に呼ぶ"
     expected: "a・b は dataset:open が forbidden で、cloud:read-node は invalidArgument。c・d は aborted。どれも記録を読まない"
@@ -142,7 +142,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts のキャッシュの経路"
     design_ref: "detailed-design.md §8.2.1、requirements.md §3.7"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "インスタンス A のサイト s1 のデータセット d1 の記録を書く。同じ応答を返す a. インスタンス B の s1 の d1 b. A のサイト s2 の d1 を開いて同じ範囲を読む"
     expected: "a・b とも octree.bin を取得し、A の記録を読まない"
@@ -155,7 +155,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の readNode"
     design_ref: "detailed-design.md §8.6.1、detailed-design.md §5.7"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "記録の読みを止めている間に site:close し、その後で読みを返す"
     expected: "aborted でバイト列を返さず、門の予約が 0 に戻る"
@@ -168,7 +168,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の書き込みの列"
     design_ref: "detailed-design.md §8.6.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "書き込みの完了を止めて、a. 合計がちょうど 256 MiB になる 2 本 b. さらに 1 バイトの 1 本 c. a の 1 本と同じキーの 1 本を取得する"
     expected: "a の 2 本は列に入る。b と c は書かない。どの読みも値を返す"
@@ -181,7 +181,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の close と src/main/network-guard.ts の OriginAllowlist"
     design_ref: "detailed-design.md §8.1、functional-design.md §1.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "表示のセッションと PIN の仕事のセッションが同じ CDN のオリジンの署名付き URL を持ち、表示のセッションを閉じる。次に仕事のセッションを閉じる"
     expected: "表示を閉じた後も CDN のオリジンは通り、仕事も閉じると通さない"
@@ -195,7 +195,7 @@ cases:
     priority: normal
     target: "src/main/node-fetcher.ts の responseEtag と Content-Range の全長"
     design_ref: "detailed-design.md §8.1、detailed-design.md §8.6.2"
-    spec_file: site-vantage/test/main/node-fetcher.test.ts
+    spec_file: packages/app/test/main/node-fetcher.test.ts
     implemented: true
     input: "ETag が \"a\"・W/\"a\"・無し。Content-Range が bytes 0-0/1234・bytes 0-0/*・bytes 0-0/abc・items 0-0/1234・無し"
     expected: "ETag は順に \"a\"・W/\"a\"・null。全長は 1234 だけを返し、他は null"
@@ -208,7 +208,7 @@ cases:
     priority: high
     target: "src/main/network-guard.ts の OriginAllowlist の addSigned と clearSigned"
     design_ref: "detailed-design.md §8.1、functional-design.md §1.4"
-    spec_file: site-vantage/test/main/network-guard.test.ts
+    spec_file: packages/app/test/main/network-guard.test.ts
     implemented: true
     input: "持ち主 o1 と o2 が https://cdn.example を、o2 だけが https://cdn2.example を足す。o1 を clearSigned し、次に o2 を clearSigned する。インスタンスのオリジンも足しておく"
     expected: "1. o1 を外した後も cdn と cdn2 が通る。2. o2 も外すと両方通さない。3. インスタンスのオリジンは通り続ける"
@@ -221,7 +221,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の probe と #open"
     design_ref: "detailed-design.md §8.2.3、detailed-design.md §8.6.2"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "a. HEAD が 200 で ETag 無し b. 代わりの GET が 200 c. 代わりの GET の Content-Range が bytes 0-0/* d. 可視性の無いデータセット"
     expected: "a は ETag 無しで版を求める。b は本文を読まずに切り、c とともに版が null で dataset:open は成功する。d は可視性の分を無しにして版を求める"
@@ -235,7 +235,7 @@ cases:
     priority: high
     target: "src/main/offline.ts の isUnreachable と opensFromCache"
     design_ref: "detailed-design.md §8.10.1、functional-design.md §7.15.1"
-    spec_file: site-vantage/test/main/offline.test.ts
+    spec_file: packages/app/test/main/offline.test.ts
     implemented: true
     input: "a. インスタンスのオリジンへの authorizedFetch・plainFetch・トークンの更新が network・tls・4xx・5xx で終わる b. 署名付き URL の先(CDN)が network で終わる c. AuthView の state(loggedOut・awaitingApproval・exchanging・restoring・loggedIn)× connectivity(online・offline)の全 10 通り"
     expected: "1. a は network だけ真で、tls・4xx・5xx は偽。2. b は偽。3. c は loggedIn かつ online だけ偽。loggedIn でない組の理由は notLoggedIn、loggedIn かつ offline の理由は unreachable"
@@ -249,7 +249,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の connectivity と lastOnlineAt"
     design_ref: "detailed-design.md §8.10.1、functional-design.md §7.15.1"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "ログイン済みで、a. authorizedFetch が network で終わる b. 続けて plainFetch が 500 を受ける c. tls で終わる。別に d. restoring で起動し、トークンの更新が network で終わる"
     expected: "1. a で connectivity が offline、onConnectivity が 1 回呼ばれ、lastOnlineAt は a の前に応答を受けた時刻のまま。2. b で online に戻り、lastOnlineAt が b の時刻。3. c は connectivity を変えない。4. d は AuthView が loggedIn の stalled で、connectivity が offline。5. どれも AuthView の state と REFRESH_STATES が既存どおり"
@@ -262,7 +262,7 @@ cases:
     priority: high
     target: "src/main/ivion-client.ts の戻りの試しと #clearTokens"
     design_ref: "detailed-design.md §8.10.2、functional-design.md §7.15.1"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "refresh token を持つインスタンスを offline にし、時計を 29,999 ms・30,000 ms・60,000 ms へ進める。a. 2 回目の試しの更新が成功する b. 2 回目の試しの更新が拒否される。別に c. ログインの無いインスタンスで offline の判定が起きた後に 60 秒進める"
     expected: "1. 29,999 ms では試さず、30,000 ms と 60,000 ms で ensureFresh を 1 回ずつ試す。2. a は online に戻り、以後試さない。3. b は loggedOut になり、以後 90 秒進めても試さない。4. c は試さない"
@@ -276,7 +276,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の #connect の onConnectivity と onChanged"
     design_ref: "detailed-design.md §8.10.2、functional-design.md §7.15.1"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "a. PIN していないサイトを開いたまま要求が network で終わる b. 完了の PIN のサイト(控えの版は A が 1・B が 1)で、今の版が A は 1・B は 2 の状態で要求が network で終わる c. b と同じ状態でログアウトする d. 中断の PIN のサイトを開いたままログアウトする"
     expected: "1. a・d は siteClose され、connectivity:changed に closedSiteId が載る。2. b は閉じず goOffline(pin) が呼ばれ、connectivity:changed の reason が unreachable で reopenDatasets が [B]。3. c は b と同じで reason が notLoggedIn。4. 真のままの次の失敗では connectivity:changed を送らない"
@@ -289,7 +289,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の #connect と instancesSelect・authRetry・sitesList と src/main/cache/cache-service.ts の onOnline"
     design_ref: "detailed-design.md §8.10.2、functional-design.md §7.15.5"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "UT-591 の b の状態から、a. auth:retry を呼び更新が成功する b. instances:select で同じインスタンスを選び直す c. sites:list を呼ぶ。別に d. ログインの無い状態で PIN のサイトを開き、ログインを完了する"
     expected: "1. a・b・c はそれぞれ更新を 1 回試す。2. a は開いているサイトの goOnline() が呼ばれ、onOnline がそのサイトの PIN の確認を列へ足し、connectivity:changed が online・reason null。3. d も同じく goOnline と確認が起きる。4. 開いていないサイトの PIN の確認は足さない"
@@ -302,7 +302,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の sitesList と src/main/cache/cache-service.ts のオフラインで開ける PIN の一覧"
     design_ref: "detailed-design.md §8.10.4、functional-design.md §7.15.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "インスタンス A に 8 つの状態の PIN(サイト s1〜s8)と、インスタンス B に完了の PIN を持つ。a. A がログアウトの状態で sites:list b. A がログイン済みでオンラインのまま、この要求が network で終わる c. A に PIN が無い状態でログアウトして sites:list d. A がログイン済みでオンラインで IVION が応答する"
     expected: "1. a・b は完了と差分ありのサイトだけを返し、offline が a は notLoggedIn・b は unreachable。B の PIN は出ない。2. a は fetch を呼ばない。3. c は空の一覧。4. d は IVION の一覧を返し、offline が無い"
@@ -315,7 +315,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の siteOpen"
     design_ref: "detailed-design.md §8.10.4、detailed-design.md §8.10.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "offline のインスタンスで、戻りの試しの応答を止めたまま、完了の PIN のサイトを sites:list してから site:open し、時計を 5 秒進める。PIN の datasets の記録には、控え(取得済みのデータセット)に無い表示できるデータセットを 1 つ含める"
     expected: "1. 試しの応答を待たずに sites:list と site:open が返る。2. version.json も GET datasets も呼ばない。3. SiteOpened の datasets が PIN の datasets の記録と同じ項目で、offline が付く。ただし PIN の控えに無いデータセットは streamable が偽になる(キャッシュから描けないため)。4. PIN の確認を列へ足さない"
@@ -328,7 +328,7 @@ cases:
     priority: high
     target: "src/main/ipc.ts の sitesList・siteOpen と src/main/site-session.ts のキャッシュの読み"
     design_ref: "detailed-design.md §8.10.4、requirements.md §3.8"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "ログイン済みのインスタンスで、s1 は完了の PIN、s2 は差分ありの PIN、s3 は PIN が無く普段使いの記録を全ノード持つ、s4 は中断の PIN。fetch をすべて network で拒否し、sites:list の後に各サイトで site:open・dataset:open・cloud:read-node を呼ぶ"
     expected: "1. sites:list が s1・s2 だけを返す。2. s1・s2 は site:open・dataset:open・cloud:read-node が成功し、その間 fetch を呼ばない。3. s3・s4 は site:open が invalidArgument で、記録を読まない"
@@ -341,7 +341,7 @@ cases:
     priority: normal
     target: "src/main/ipc.ts の cacheUnpin・cacheClear と src/main/cache/cache-service.ts"
     design_ref: "detailed-design.md §8.10.4"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "a. offline でキャッシュから開いているサイトの PIN を cache:unpin b. offline で cache:clear(cloud) c. ログインしてオンラインで開いているサイトの PIN を cache:unpin d. 取得中の仕事の要求が network で終わる"
     expected: "1. a は行が消え、サイトが閉じる。2. b は PIN していない記録を消す。3. c は行が消え、サイトは開いたまま。4. d はその PIN が中断になる"
@@ -355,7 +355,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の openDataset と goOffline"
     design_ref: "detailed-design.md §8.10.4、detailed-design.md §8.10.3"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "完了の PIN の控えから作った SiteSession で、a. 可視性ありのデータセット A を dataset:open し、両層の根の塊を cloud:read-hierarchy で読む b. 適合しない metadata の記録を持つデータセット B を開く c. affine_ref_sys の記録が無いデータセット C を開く"
     expected: "1. a は控えの版で開き、metadata・可視性・座標変換が PIN の記録の本文と同じで、根の塊が記録から返る。fetch を呼ばない。2. b はオンラインと同じ適合の判定の結果で拒む。3. c は invalid で、その PIN が中断で reason fileMissing"
@@ -368,7 +368,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の readHierarchy と readNode"
     design_ref: "detailed-design.md §8.10.4、functional-design.md §7.15.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "goOffline した SiteSession で、a. PIN の所属を持つ記録のノード b. 同じキーで PIN の所属を持たない記録のノード c. 記録の無いノード d. SHA-256 の合わない記録のノード e. d の後に PIN の所属を持つ記録の別のノード を cloud:read-node で読む"
     expected: "1. a は解凍後の値を返す。2. b・c・d は invalid で、取得・再試行・書き込みをしない。3. d は記録を消し、PIN が中断で reason fileMissing、控えの該当するものの complete が偽、cache:changed が送られる。4. e は値を返し、表示を閉じない"
@@ -381,7 +381,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の goOnline と openDataset"
     design_ref: "detailed-design.md §8.10.4、functional-design.md §7.15.5"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "キャッシュの読みで開いたデータセット A(控えの版 1)・B(版 1)・C の SiteSession で goOnline() を呼び、IVION が A は版 1、B は版 2、C は署名付き URL の発行 403 を返す状態で dataset:open を呼ぶ"
     expected: "1. goOnline は listDatasets だけを読む。2. A は versionChanged 偽、B は真、C は forbidden。3. 以後 A の記録の無いノードは取得して返す(キャッシュの読みが外れる)"
@@ -394,7 +394,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の readSiteModel と #offlineSiteModel、src/main/cache/cache-service.ts の offlineStore の api"
     design_ref: "detailed-design.md §8.10.4、detailed-design.md §12.3.1、functional-design.md §7.15.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "実物の CacheService.offlineStore で作った SiteSession で readSiteModel を呼ぶ。a. 控えの siteModelSha が建物 B1・階 1F(床 0)・2F(床 3)の本文の記録を指す b. 控えの siteModelSha が null c. 控えが指す記録が無い d. 記録の本文が JSON でない・配列でない"
     expected: "1. a は B1 の 1F(床 0)と 2F(床 3)を返し、fetch を呼ばず、PIN は完了のまま。2. b は {floors: []}。3. c は invalid(response)で、PIN が中断で reason fileMissing。4. d は invalid(response)"
@@ -407,7 +407,7 @@ cases:
     priority: high
     target: "src/main/cache/pin-job.ts の collect"
     design_ref: "detailed-design.md §8.6.2、detailed-design.md §8.6.3、functional-design.md §7.7.1"
-    spec_file: site-vantage/test/main/cache/pin-job.test.ts
+    spec_file: packages/app/test/main/cache/pin-job.test.ts
     implemented: true
     input: "偽の PinSource で、a. readApi('site_model') が notFound(404)の PIN を取得する b. site_model を持って完了した PIN を、readApi('site_model') が notFound の状態で差分の確認をする c. readApi('site_model') が server(500)の PIN を取得する"
     expected: "1. a は完了で reason が null、控えの siteModelSha が null、PIN の記録に site_model が無い。2. b は差分ありで、点群の側の削除が 1 件、追加・変更が 0 件。3. c は中断で reason server"
@@ -420,7 +420,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の listPois と #offlinePois、src/main/cache/cache-service.ts の offlineStore の api"
     design_ref: "detailed-design.md §8.10.4、detailed-design.md §9.3、functional-design.md §7.15.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "実物の CacheService.offlineStore で作った SiteSession で listPois を呼ぶ。a. POI を含めた PIN(pois・poi_types・poi_type_groups は kke の実データの形の 4 件・2 件・1 件) b. POI を含めない PIN c. pois の記録が無い d. poi_types の記録が配列でなく、poi_type_groups の記録が無い"
     expected: "1. a は POI の ID がオンラインの解釈と同じ、種別 10・11、グループ 20 を返し、POI 1 と種別 10 のアイコンが同じ番号、他のオリジンのアイコンが null、値に icon の文字列が無い。fetch を呼ばず PIN は完了のまま。2. b は pois・types・groups が空で typesError・groupsError が null。3. c は invalid(response)で PIN が中断で reason fileMissing。4. d は POI 4 件を返し、types・groups が空で、typesError・groupsError が invalid(response)"
@@ -433,7 +433,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の readPoiIcon と #offlineIcon、src/main/cache/cache-service.ts の offlineStore の iconRefs と icon"
     design_ref: "detailed-design.md §8.10.4、detailed-design.md §9.3、detailed-design.md §9.3.1"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "控えに img/a.png(PNG の記録あり)と img/b.png(記録なし)を持つ POI を含めた PIN の SiteSession で listPois の後に readPoiIcon を呼ぶ。a. POI 1(img/a.png) b. POI 2(/img/a.png。解決後の URL が PIN の参照と違う) c. POI 3(img/b.png) d. 表に無い番号 e. 記録が形式の判定に外れる・1 MiB を超える PIN の POI 1"
     expected: "1. a は image/png と記録のバイト列。2. b は notFound で PIN は完了のまま。3. c は notFound で PIN が中断で reason fileMissing。4. d は invalidArgument。5. e は invalid(icon)。どれも fetch を呼ばない"
@@ -446,7 +446,7 @@ cases:
     priority: normal
     target: "src/main/site-session.ts の goOffline と readPoiIcon・listPois"
     design_ref: "detailed-design.md §8.10.4、detailed-design.md §9.2.4、functional-design.md §7.15.4"
-    spec_file: site-vantage/test/main/site-session.test.ts
+    spec_file: packages/app/test/main/site-session.test.ts
     implemented: true
     input: "オンラインで listPois を読んだ SiteSession を POI を含めた PIN の控えで goOffline し、オンラインで振った POI 1 のアイコンの番号で readPoiIcon を呼び、listPois を読み直す"
     expected: "1. readPoiIcon は PIN の記録の image/png を返す。2. 読み直した POI 1 のアイコンの番号がオンラインと同じ。3. goOffline の後は fetch を呼ばない"
@@ -460,7 +460,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts の loadSites と openSite と connectivity:changed の受け"
     design_ref: "detailed-design.md §8.10.6、functional-design.md §7.15.5"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "偽の bridge で a. sites:list が offline unreachable の値を返す b. 開いているサイトの closedSiteId を送る c. reopenDatasets [B] を送る d. online へ戻る connectivity:changed を送り、dataset:open が A は versionChanged 偽、B は真、C は失敗を返す e. 未ログイン(offline・notLoggedIn)で選んだインスタンスに online の connectivity:changed を送り、続けて offline・unreachable から online へ戻す"
     expected: "1. a は一覧と offline の理由を写す。2. b はサイトを閉じて案内を出す。3. c は B の表示を捨てて dataset:open し直す。4. d は sites:list を読み直し、開いている各データセットを dataset:open し、A は表示を続け、B は捨てて読み直し、C はそのデータセットの失敗にし、「オンラインに戻った」を出す。5. e は受けた時点で offline の値を null にして sites:list を読み直す(読み込み中)が「オンラインに戻った」を出さず、unreachable からの戻りでは出す"
@@ -473,7 +473,7 @@ cases:
     priority: normal
     target: "src/renderer/services/instance.service.ts"
     design_ref: "detailed-design.md §8.10.5、detailed-design.md §8.10.6"
-    spec_file: site-vantage/test/renderer/services/instance.service.test.ts
+    spec_file: packages/app/test/renderer/services/instance.service.test.ts
     implemented: true
     input: "instances:list が A(online)と B(offline・notLoggedIn・lastOnlineAt t)を返し、A の connectivity:changed(offline・unreachable・lastOnlineAt t2)を送る"
     expected: "1. 起動時に A と B の connectivity・reason・lastOnlineAt が写る。2. 送った後は A だけが offline・unreachable・t2 になり、B は変わらない"
@@ -487,7 +487,7 @@ cases:
     priority: normal
     target: "src/main/ipc.ts の #connect"
     design_ref: "detailed-design.md §8.10.1、detailed-design.md §8.10.2"
-    spec_file: site-vantage/test/main/ipc.test.ts
+    spec_file: packages/app/test/main/ipc.test.ts
     implemented: true
     input: "a. サイトを開いていないまま真になる b. offline の間に更新が拒否され loggedOut になる c. 選択していないインスタンスが真になる d. 真の間にもう一度 goOffline の契機が来る"
     expected: "a は closedSiteId・reopenDatasets を載せない。b は reason が unreachable から notLoggedIn に変わって connectivity:changed を送る。c は開いているサイトに触れない。d は goOffline を重ねて呼ばない"
@@ -500,7 +500,7 @@ cases:
     priority: normal
     target: "src/renderer/services/site.service.ts"
     design_ref: "detailed-design.md §8.10.6"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "a. 開いていないサイトの closedSiteId b. 表示していないデータセットを含む reopenDatasets c. 選択していないインスタンスの connectivity:changed d. online から online への connectivity:changed"
     expected: "a は何も閉じない。b は表示しているものだけ開き直す。c・d は一覧を読み直さず、開き直さない"
@@ -513,7 +513,7 @@ cases:
     priority: normal
     target: "src/renderer/services/notice.service.ts"
     design_ref: "detailed-design.md §8.10.4、functional-design.md §7.15.6"
-    spec_file: site-vantage/test/renderer/services/notice.service.test.ts
+    spec_file: packages/app/test/renderer/services/notice.service.test.ts
     implemented: true
     input: "a. offline の間に network の失敗の知らせを 3 回出す b. offline の間に forbidden の失敗の知らせを出す c. online の間に network の失敗の知らせを出す"
     expected: "a は帯に出さない。b・c は既存どおり帯に出す"
@@ -526,7 +526,7 @@ cases:
     priority: normal
     target: "src/main/ivion-client.ts の戻りの試しと #clearTokens"
     design_ref: "detailed-design.md §8.10.2"
-    spec_file: site-vantage/test/main/ivion-client.test.ts
+    spec_file: packages/app/test/main/ivion-client.test.ts
     implemented: true
     input: "a. offline の間に届かない失敗を 3 回重ねる b. 試しの最中に auth:retry を呼ぶ c. offline の間にログアウトする"
     expected: "a は 30 秒で 1 回だけ試す。b は更新を重ねて送らない。c はタイマーが止まり、以後試さない"

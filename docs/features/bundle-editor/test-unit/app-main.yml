@@ -11,7 +11,7 @@ cases:
     priority: normal
     target: "scripts/package/launcher.nsi・launcher.ts makensisArgs・scripts/package/splash.bmp"
     design_ref: "detailed-design.md §5.28.1"
-    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/package/launcher.test.ts
     implemented: true
     input: "launcher.nsi の原文を読み、splashImage に /a/splash.bmp を渡して makensisArgs を呼ぶ。置いてある splash.bmp のヘッダを読む。"
     expected: "展開済みなら .onInit が SetSilent silent にし、BgImage::SetBg は .onGUIInit にだけ 1 つある。引数に -DSPLASH_IMAGE=/a/splash.bmp がある。BMP の先頭が BM で、幅 420・高さ 200・24 ビット・圧縮 0。"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "main/splash.ts splashOptions・SPLASH_URL"
     design_ref: "detailed-design.md §4.20、detailed-design.md §4.25"
-    spec_file: bundle-editor/packages/app/test/main/splash.test.ts
+    spec_file: packages/bundle-editor-app/test/main/splash.test.ts
     implemented: true
     input: "splashOptions() と SPLASH_URL を読み、NetworkGuard に URL を渡す。"
     expected: "frame・resizable・closable が偽、show が真。webPreferences が sandbox・contextIsolation だけ真の 7 キーと完全一致する。通信の守りが URL を通す。本文に「起動しています…」があり、script・http・src=・@import が無い。"
@@ -35,7 +35,7 @@ cases:
     priority: high
     target: "main/main.ts の起動"
     design_ref: "detailed-design.md §4.20"
-    spec_file: bundle-editor/packages/app/test/main/splash.test.ts
+    spec_file: packages/bundle-editor-app/test/main/splash.test.ts
     implemented: true
     input: "偽の electron で a. isPackaged 真 b. 偽 で起動し、本体に ready-to-show を出す。"
     expected: "a は窓が本体・起動中の窓の順に 2 つで、起動中の窓が SPLASH_URL を 1 度読み、ready-to-show の前は本体を見せず壊れず、3 秒(SPLASH_MIN_MS)経つと SPLASH_CALM_CSS を差し込み、さらに 1 秒(SPLASH_CALM_MS)経つまでは ready-to-show の後も待ち、その後は本体の show が 1 回で起動中の窓だけが壊れる。b は窓が本体の 1 つだけで、ready-to-show で show が 1 回。"
@@ -47,7 +47,7 @@ cases:
     priority: high
     target: "main/window.ts・main/main.ts の起動"
     design_ref: "detailed-design.md §4.25、detailed-design.md §4.20、detailed-design.md §2.10"
-    spec_file: bundle-editor/packages/app/test/main/window.test.ts
+    spec_file: packages/bundle-editor-app/test/main/window.test.ts
     implemented: true
     input: |-
       app.isPackaged 偽・環境変数 BUNDLE_EDITOR_DEVTOOLS なしで a. requestSingleInstanceLock が真のとき起動する b. 偽のとき起動する
@@ -64,7 +64,7 @@ cases:
     priority: normal
     target: "main/app-protocol.ts・main/main.ts の ready 前の設定"
     design_ref: "detailed-design.md §4.25"
-    spec_file: bundle-editor/packages/app/test/main/app-protocol.test.ts
+    spec_file: packages/bundle-editor-app/test/main/app-protocol.test.ts
     implemented: true
     input: |-
       偽の app の whenReady を止めた状態で main を読み込む。
@@ -80,7 +80,7 @@ cases:
     priority: high
     target: "main/network-guard.ts の NetworkGuard"
     design_ref: "detailed-design.md §4.25、functional-design.md §4.15"
-    spec_file: bundle-editor/packages/app/test/main/network-guard.test.ts
+    spec_file: packages/bundle-editor-app/test/main/network-guard.test.ts
     implemented: true
     input: |-
       onBeforeRequest に渡されたハンドラへ URL を渡す。a. 開発の条件でない: app://bundle-editor/index.html・app://bundle-editor/i18n/ja.json・blob:app://bundle-editor/0a1b・data:image/png;base64,AA・http://example.com/・https://example.com/・ws://localhost:1/・file:///etc/passwd・app://other/x・app://bundle-editor.evil/x・devtools://devtools/bundled/x b. 開発の条件で devtools://devtools/bundled/x c. 取り消される URL u1〜u25 を順に渡す(新しい NetworkGuard)
@@ -96,7 +96,7 @@ cases:
     priority: high
     target: "main/app-protocol.ts の要求の解決"
     design_ref: "detailed-design.md §4.25"
-    spec_file: bundle-editor/packages/app/test/main/app-protocol.test.ts
+    spec_file: packages/bundle-editor-app/test/main/app-protocol.test.ts
     implemented: true
     input: |-
       一時フォルダ R に browser/index.html・browser/i18n/ja.json・browser/data.bin と、browser の外の secret.txt を置き、R/browser を配る根にして protocol.handle のハンドラへ URL を渡す: a. app://bundle-editor/index.html b. app://bundle-editor/i18n/ja.json c. app://bundle-editor/missing.js d. app://other/index.html e. app://bundle-editor/../secret.txt f. app://bundle-editor/(パスなし) g. app://bundle-editor/data.bin(拡張子の表に無い) h. app://bundle-editor/i18n(フォルダ) i. app://bundle-editor/index.html%00.txt(NUL を含む)
@@ -113,10 +113,10 @@ cases:
     priority: normal
     target: "main/app-protocol.ts の CSP・renderer の index.html"
     design_ref: "detailed-design.md §4.25、functional-design.md §4.15"
-    spec_file: bundle-editor/packages/app/test/main/app-protocol.test.ts
+    spec_file: packages/bundle-editor-app/test/main/app-protocol.test.ts
     implemented: true
     input: |-
-      a. UT-523 の a(200)と c(404)の応答の Content-Security-Policy ヘッダ b. join(process.cwd(), 'packages/app/src/renderer') の下の index.html の meta http-equiv="Content-Security-Policy" の content。どれも ; で区切り、前後の空白を除いた指令の集合にする。
+      a. UT-523 の a(200)と c(404)の応答の Content-Security-Policy ヘッダ b. join(process.cwd(), 'packages/bundle-editor-app/src/renderer') の下の index.html の meta http-equiv="Content-Security-Policy" の content。どれも ; で区切り、前後の空白を除いた指令の集合にする。
     expected: |-
       1. a・b の指令の集合がどれも default-src 'self'・script-src 'self'・style-src 'self' 'unsafe-inline'・img-src 'self' blob: data:・worker-src 'self' blob:・connect-src 'self' と完全一致する。
 
@@ -128,10 +128,10 @@ cases:
     priority: high
     target: "main/window.ts の webContents と session の設定"
     design_ref: "detailed-design.md §4.25、functional-design.md §4.15"
-    spec_file: bundle-editor/packages/app/test/main/window.test.ts
+    spec_file: packages/bundle-editor-app/test/main/window.test.ts
     implemented: true
     input: |-
-      a. app の web-contents-created に偽の webContents を渡し、will-navigate・will-redirect・will-attach-webview の事象を送る b. その setWindowOpenHandler に https://example.com/ と app://bundle-editor/x を渡す c. session の権限の要求のハンドラに media・geolocation・notifications、権限の確認のハンドラに media d. join(process.cwd(), 'packages/app/src') の下の *.ts の原文
+      a. app の web-contents-created に偽の webContents を渡し、will-navigate・will-redirect・will-attach-webview の事象を送る b. その setWindowOpenHandler に https://example.com/ と app://bundle-editor/x を渡す c. session の権限の要求のハンドラに media・geolocation・notifications、権限の確認のハンドラに media d. join(process.cwd(), 'packages/bundle-editor-app/src') の下の *.ts の原文
     expected: |-
       1. a の 3 つの事象でどれも preventDefault が呼ばれる。
       2. b はどちらも { action: 'deny' }。
@@ -146,7 +146,7 @@ cases:
     priority: high
     target: "main/test-hooks.ts・main/window.ts の有効の条件"
     design_ref: "detailed-design.md §5.18、detailed-design.md §4.25"
-    spec_file: bundle-editor/packages/app/test/main/test-hooks.test.ts
+    spec_file: packages/bundle-editor-app/test/main/test-hooks.test.ts
     implemented: true
     input: |-
       (isPackaged, 値) を a. (偽, "1") b. (偽, なし) c. (偽, "0") d. (偽, "true") e. (真, "1") にして、BUNDLE_EDITOR_TEST_HOOKS と BUNDLE_EDITOR_DEVTOOLS のそれぞれで起動する。
@@ -162,7 +162,7 @@ cases:
     priority: normal
     target: "main/test-hooks.ts の中身"
     design_ref: "detailed-design.md §5.18"
-    spec_file: bundle-editor/packages/app/test/main/test-hooks.test.ts
+    spec_file: packages/bundle-editor-app/test/main/test-hooks.test.ts
     implemented: true
     input: |-
       試験用の口を有効にし、NetworkGuard に取り消される URL を 3 つ渡し、ReaderHost で世代 1 を起こして確定してから、口で読み、kill の口を呼ぶ。
@@ -178,7 +178,7 @@ cases:
     priority: normal
     target: "main/ipc.ts の送り手の検査"
     design_ref: "detailed-design.md §3.9"
-    spec_file: bundle-editor/packages/app/test/main/ipc.test.ts
+    spec_file: packages/bundle-editor-app/test/main/ipc.test.ts
     implemented: true
     input: |-
       ipcMain.handle に登録された startReader のハンドラを、a. 送り手がアプリのウィンドウ・フレームの URL app://bundle-editor/index.html b. 送り手が別の webContents c. フレームの URL app://bundle-editor.evil/ d. https://example.com/ で呼ぶ。
@@ -193,7 +193,7 @@ cases:
     priority: high
     target: "preload/preload.ts"
     design_ref: "detailed-design.md §3.9、detailed-design.md §3.14、detailed-design.md §3.19"
-    spec_file: bundle-editor/packages/app/test/main/preload.test.ts
+    spec_file: packages/bundle-editor-app/test/main/preload.test.ts
     implemented: true
     input: |-
       a. contextBridge.exposeInMainWorld に渡された口 b. 口を confirmUnsaved('quit')・commitReader(1.5)・commitReader('1')・setDirty('yes') と、confirmUnsaved('openBundle')・commitReader(2)・setDirty(true)・appInfo() で呼ぶ c. ipcRenderer へ be:reader:port の事象を port と世代 2 付きで送る d. onReaderExited の解除の関数を呼んでから終了の事象を送る
@@ -211,7 +211,7 @@ cases:
     priority: high
     target: "main/reader-host.ts の ReaderHost の世代"
     design_ref: "detailed-design.md §4.20、detailed-design.md §3.9"
-    spec_file: bundle-editor/packages/app/test/main/reader-host.test.ts
+    spec_file: packages/bundle-editor-app/test/main/reader-host.test.ts
     implemented: true
     input: |-
       偽の utilityProcess・MessageChannelMain で、start を 3 回呼び、続けて a. commit(2) b. (新しい ReaderHost で 3 つ起こして)discard(3)
@@ -227,7 +227,7 @@ cases:
     priority: high
     target: "main/reader-host.ts の止め方と異常終了"
     design_ref: "detailed-design.md §4.20、detailed-design.md §2.10"
-    spec_file: bundle-editor/packages/app/test/main/reader-host.test.ts
+    spec_file: packages/bundle-editor-app/test/main/reader-host.test.ts
     implemented: true
     input: |-
       os.tmpdir() に偽の pid の bundle-editor-app-<pid>-x を作った世代 1(今の世代)と世代 2 で: a. 世代 2 を止め、4,999 ms 後と 5,000 ms 後を見る b. 世代 2 を止め、1,000 ms 後に exit する c. 止める指示なしに世代 1 が exit する d. 止める指示なしに世代 2(今でない)が exit する e. before-quit を発火させる
@@ -244,7 +244,7 @@ cases:
     priority: normal
     target: "main/window.ts の close の扱い"
     design_ref: "detailed-design.md §4.20、detailed-design.md §3.9"
-    spec_file: bundle-editor/packages/app/test/main/window.test.ts
+    spec_file: packages/bundle-editor-app/test/main/window.test.ts
     implemented: true
     input: |-
       ウィンドウの close を発火させる: a. 未保存の印が偽 b. 真で確認が save、レンダラが成功を返す c. save でレンダラが失敗を返す d. discard e. cancel f. save でレンダラが応えず、29,999 ms と 30,000 ms を見て、もう 1 度 close を発火させる
@@ -261,7 +261,7 @@ cases:
     priority: normal
     target: "main/stale-work-dirs.ts"
     design_ref: "detailed-design.md §2.10、detailed-design.md §4.20、detailed-design.md §4.29、detailed-design.md §7"
-    spec_file: bundle-editor/packages/app/test/main/stale-work-dirs.test.ts
+    spec_file: packages/bundle-editor-app/test/main/stale-work-dirs.test.ts
     implemented: true
     input: |-
       試験用の一時フォルダを作業領域の親と OS の一時フォルダの両方の根にして、bundle-editor-app-101-a・bundle-editor-app-102-b・bundle-editor-app-103-c・bundle-editor-101-d(CLI の作業領域)・bundle-editor-102-e・other を作る。process.kill(pid, 0) を、101 は ESRCH、102 は成功、103 は EPERM を投げるようにして掃除する。
@@ -276,7 +276,7 @@ cases:
     priority: normal
     target: "main/dialogs.ts"
     design_ref: "detailed-design.md §4.20、detailed-design.md §3.9、functional-design.md §2.15"
-    spec_file: bundle-editor/packages/app/test/main/dialogs.test.ts
+    spec_file: packages/bundle-editor-app/test/main/dialogs.test.ts
     implemented: true
     input: |-
       dialogs.ts を読み込んだ後に、偽の electron の dialog.showOpenDialog・showSaveDialog を差し替える。a. openBundleDialog で選ばれた /d/site.bundle を返す b. openBundleDialog で canceled c. openProjectDialog d. bundle /d/site.bundle を開いた状態の saveProjectDialog で canceled
@@ -293,7 +293,7 @@ cases:
     priority: normal
     target: "main/dialogs.ts・main/strings.ts の未保存の確認"
     design_ref: "detailed-design.md §3.9、detailed-design.md §3.11"
-    spec_file: bundle-editor/packages/app/test/main/dialogs.test.ts
+    spec_file: packages/bundle-editor-app/test/main/dialogs.test.ts
     implemented: true
     input: |-
       合成した辞書を読んだ状態で、kind openBundle・openProject・newProject・closeBundle の confirmUnsaved を呼び、偽の showMessageBox が各ボタンの番号と cancelId を返す。
@@ -309,7 +309,7 @@ cases:
     priority: normal
     target: "main/strings.ts"
     design_ref: "detailed-design.md §3.11"
-    spec_file: bundle-editor/packages/app/test/main/strings.test.ts
+    spec_file: packages/bundle-editor-app/test/main/strings.test.ts
     implemented: true
     input: |-
       合成済みの辞書のパスに a. 正しい辞書 b. ファイルなし c. 読めない JSON d. confirm の無い辞書 e. app の無い辞書 を置いて起動する。
@@ -324,7 +324,7 @@ cases:
     priority: normal
     target: "scripts/merge-i18n.ts"
     design_ref: "detailed-design.md §3.11"
-    spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/merge-i18n.test.ts
     implemented: true
     input: |-
       一時フォルダの辞書で、a. アプリ { app: {…}, topBar: {…} } と CLI { error: {…}, warning: {…}, inspect: {…} } を合成する b. アプリが error を持つ c. アプリが warning を持つ d. CLI が error を持たない e. CLI が warning を持たない
@@ -340,10 +340,10 @@ cases:
     priority: high
     target: "renderer/i18n/ja.json・CLI の辞書・merge-i18n の合成"
     design_ref: "detailed-design.md §3.11、detailed-design.md §3.16、functional-design.md §2.16"
-    spec_file: bundle-editor/packages/app/test/scripts/merge-i18n.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/merge-i18n.test.ts
     implemented: true
     input: |-
-      join(process.cwd(), …) で packages/app/src/renderer/i18n/ja.json と packages/cli/src/i18n/ja.json を読み、合成の関数に通す。renderer の *.ts・*.html と main/strings.ts の原文から、アプリの名前空間か error・warning に . を続けた文字列リテラルのキーを拾う。
+      join(process.cwd(), …) で packages/bundle-editor-app/src/renderer/i18n/ja.json と packages/cli/src/i18n/ja.json を読み、合成の関数に通す。renderer の *.ts・*.html と main/strings.ts の原文から、アプリの名前空間か error・warning に . を続けた文字列リテラルのキーを拾う。
     expected: |-
       1. アプリの辞書の最上位の名前の集合が app・topBar・list・view・cloud・background・map・status・project・confirm・appError・appWarning・edit・maskList・maskAttr・export と完全一致する。
       2. 合成した辞書に、core の ERROR_CODES の各 error.<code>、WARNING_CODES の各 warning.<code>、アプリのエラーコード(MASK_SERVICE_UNAVAILABLE・MASK_SERVICE_EXITED を含む)と EXPORT_PROCESS_EXITED の各 appError.<code>、警告コード(MASK_PANO_UNREADABLE を含む)の各 appWarning.<code> がある。
@@ -357,12 +357,12 @@ cases:
     priority: normal
     target: "scripts/build.ts"
     design_ref: "detailed-design.md §1.6、detailed-design.md §1.8、detailed-design.md §3.11、detailed-design.md §1.36"
-    spec_file: bundle-editor/packages/app/test/scripts/build.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/build.test.ts
     implemented: true
     input: |-
       esbuild の build・child_process の spawnSync・fs の rmSync・merge-i18n の mergeI18n を偽物にし、process.argv と process.exit を差し替えて build.ts を読み込む: a. 引数なしで tsc -b と ng build が 0 で終わる b. --production で 0 c. --production で ng build が 2 d. 引数なしで ng build の終了コードが null(シグナルで止まった) e. tsc -b が 2 f. tsc -b の終了コードが null
     expected: |-
-      1. a の呼ぶ順は mergeI18n(packages/app)→ tsc -b(引数に -b と packages/cli を含む spawnSync 1 回)→ dist の main・preload・reader の削除(集合が完全一致)→ esbuild 5 回 → ng build で、esbuild の出力は順に main/main.mjs(node・esm)・reader/reader.mjs(node・esm)・reader/overlap-worker.mjs(node・esm)・reader/top-view-worker.mjs(node・esm)・preload/preload.cjs(browser・cjs)、external の集合は {electron, yauzl, zod, fast-png, sharp}(束を足さない)。
+      1. a の呼ぶ順は mergeI18n(packages/bundle-editor-app)→ tsc -b(引数に -b と packages/cli を含む spawnSync 1 回)→ dist の main・preload・reader の削除(集合が完全一致)→ esbuild 5 回 → ng build で、esbuild の出力は順に main/main.mjs(node・esm)・reader/reader.mjs(node・esm)・reader/overlap-worker.mjs(node・esm)・reader/top-view-worker.mjs(node・esm)・preload/preload.cjs(browser・cjs)、external の集合は {electron, yauzl, zod, fast-png, sharp}(束を足さない)。
       2. a の sourcemap は 5 本とも真で ng build の構成は development、b は 5 本とも偽で production。a・b は process.exit を呼ばない。
       3. process.exit の引数は c が 2、d が 1、e が 2、f が 1。e・f は esbuild と ng build を呼ばない。
 
@@ -374,7 +374,7 @@ cases:
     priority: high
     target: "main/reader-host.ts の ReaderHost の start・info・異常終了と時間切れの後始末"
     design_ref: "detailed-design.md §4.20、detailed-design.md §2.10"
-    spec_file: bundle-editor/packages/app/test/main/reader-host.test.ts
+    spec_file: packages/bundle-editor-app/test/main/reader-host.test.ts
     implemented: true
     input: |-
       utilityProcess の偽物(fork の直後は pid が無く、spawn() で pid が付いて spawn を出し、exit の後は pid が消える)で、試験ごとの一時フォルダを作業領域の親にする。a. 世代を起こし、spawn の前と後に info() を読む b. a の世代を確定し、その pid の作業領域を作ってから killCurrent し、exit させる c. 世代 1・2 を起こして 2 だけ spawn させ、その pid の作業領域を作り、commit(1) で 5,000 ms の時間切れまで待ってから世代 2 を exit させる
@@ -391,7 +391,7 @@ cases:
     priority: normal
     target: "main/test-hooks.ts の workRootOf と main/main.ts の配線"
     design_ref: "detailed-design.md §5.18、detailed-design.md §2.10、detailed-design.md §3.15"
-    spec_file: bundle-editor/packages/app/test/main/test-hooks.test.ts
+    spec_file: packages/bundle-editor-app/test/main/test-hooks.test.ts
     implemented: true
     input: |-
       a. workRootOf を (有効, '/w')・(有効, なし)・(有効, '')・(無効, '/w') と既定 '/tmp' で呼ぶ。b〜d は BUNDLE_EDITOR_TEST_WORK_ROOT に試験ごとの一時フォルダ r を置いて main.ts を起動し、読み取りプロセスを 1 つ起こす: b. isPackaged 偽・BUNDLE_EDITOR_TEST_HOOKS=1(続けて確定し、spawn の後に pid の作業領域を r に作り、口の kill で exit させる) c. isPackaged 偽・BUNDLE_EDITOR_TEST_HOOKS なし d. isPackaged 真・BUNDLE_EDITOR_TEST_HOOKS=1
@@ -408,7 +408,7 @@ cases:
     priority: high
     target: "main/main.ts の ready 前のスイッチと main/window.ts の hardenSession"
     design_ref: "detailed-design.md §4.25"
-    spec_file: bundle-editor/packages/app/test/main/window.test.ts
+    spec_file: packages/bundle-editor-app/test/main/window.test.ts
     implemented: true
     input: |-
       偽の electron で、Chromium へ渡す起動時の設定(app.commandLine.appendSwitch・appendArgument、app.configureHostResolver、既定セッションの setSpellCheckerDictionaryDownloadURL・setSpellCheckerEnabled・setSpellCheckerLanguages)の呼び出しを順に記録し、ウィンドウを作った時点も記録する。a. whenReady を止めた状態で main を読み込む b. ready まで進める
@@ -424,7 +424,7 @@ cases:
     priority: normal
     target: "main/app-protocol.ts のパスの検査の枝"
     design_ref: "detailed-design.md §4.25"
-    spec_file: bundle-editor/packages/app/test/main/app-protocol.test.ts
+    spec_file: packages/bundle-editor-app/test/main/app-protocol.test.ts
     implemented: true
     input: |-
       UT-523 の R で、app://bundle-editor に続けて a. /%2e%2e/secret.txt b. /..%2Fsecret.txt c. /i18n%2F..%2F..%2Fsecret.txt d. /..%5Csecret.txt を渡す。
@@ -439,7 +439,7 @@ cases:
     priority: normal
     target: "main/ipc.ts の引数の検査と on の口"
     design_ref: "detailed-design.md §3.9"
-    spec_file: bundle-editor/packages/app/test/main/ipc.test.ts
+    spec_file: packages/bundle-editor-app/test/main/ipc.test.ts
     implemented: true
     input: |-
       信頼できる送り手から a. saveProjectDialog に 1 と "/d/a.json" b. confirmUnsaved に "quit" と "closeBundle" c. commitReader に 1.5・"1"・0、discardReader に 2.5・3、openBundleDialog・openProjectDialog d. setDirty に "yes"・(別の送り手から)true・false e. saveBeforeCloseResult に (別の送り手から)1, true・1.5, true・1, "yes"・7, true を送る。f. フレームの無い送り手から startReader、アプリのウィンドウが無い(null)ときに startReader と setDirty true を送る。
@@ -455,7 +455,7 @@ cases:
     priority: normal
     target: "preload/preload.ts の引数の検査・事象の受け口・port の移し替え"
     design_ref: "detailed-design.md §3.9"
-    spec_file: bundle-editor/packages/app/test/main/preload.test.ts
+    spec_file: packages/bundle-editor-app/test/main/preload.test.ts
     implemented: true
     input: |-
       a. saveProjectDialog(1)・saveProjectDialog("/d/a.mask.json")・discardReader(1.5)・discardReader(0)・openBundleDialog・openProjectDialog・startReader を呼ぶ b. onReaderExited を登録して終了の事象を世代 1.5・"2"・null・0・4 で送る c. onSaveBeforeClose に、順に true・"yes"・失敗を返す handler を登録し、要求番号 "a"・1.5・10・11・12 で送る d. 解除してから 13 を送る e. be:reader:port を データ null・"x"・世代 1.5・port なしの世代 1・世代 0 で送る
@@ -473,7 +473,7 @@ cases:
     priority: normal
     target: "main/dialogs.ts の戻り値の枝"
     design_ref: "detailed-design.md §4.20、detailed-design.md §3.9"
-    spec_file: bundle-editor/packages/app/test/main/dialogs.test.ts
+    spec_file: packages/bundle-editor-app/test/main/dialogs.test.ts
     implemented: true
     input: |-
       a. showOpenDialog が canceled 偽・filePaths 空を返す状態で openBundleDialog・openProjectDialog、filePaths が 2 つのとき・canceled 真で filePaths ありのときの openProjectDialog b. showSaveDialog が canceled 偽で filePath undefined・""・"/d/site.mask.json" を返す c. showMessageBox の response が -1・0・2・3
@@ -490,7 +490,7 @@ cases:
     priority: normal
     target: "main/reader-host.ts の ReaderHost"
     design_ref: "detailed-design.md §4.20"
-    spec_file: bundle-editor/packages/app/test/main/reader-host.test.ts
+    spec_file: packages/bundle-editor-app/test/main/reader-host.test.ts
     implemented: true
     input: |-
       ReaderProcess の口だけの偽物(pid を undefined にできる)と偽のタイマー(止める待ちは 100 ms)で、pid 501・なし・503 の世代 1〜3 を起こす。a. 世代 1 に workDir、世代 3 に知らない種類の知らせ b. commit(99) と、今が無いときの killCurrent c. pid の無い世代 2 が止める指示なしに exit d. commit(1) の後に discard(3) e. stop(3) を 2 回と stop(42)、世代 3 が exit した後に killCurrent f. pid の無い世代 4 を起こし、shutdown を送ると例外を投げる状態で止め、タイマーを発火させてから exit させる h. discard(1) の後に世代 1 が exit
@@ -509,7 +509,7 @@ cases:
     priority: normal
     target: "main/strings.ts の loadStrings と t"
     design_ref: "detailed-design.md §3.11"
-    spec_file: bundle-editor/packages/app/test/main/strings.test.ts
+    spec_file: packages/bundle-editor-app/test/main/strings.test.ts
     implemented: true
     input: |-
       a. 辞書の本文が null・1・"x" b. 辞書 { confirm: { title: "確認", n: 3 }, app: { title: "{a} と {b}" } } で t("confirm.title.deeper")・t("confirm.missing")・t("confirm.n")・t("confirm") c. t("app.title", { a: "A" })
@@ -525,7 +525,7 @@ cases:
     priority: normal
     target: "main/stale-work-dirs.ts の pidOfWorkDir と removeWorkDirsOf"
     design_ref: "detailed-design.md §2.10、detailed-design.md §4.20"
-    spec_file: bundle-editor/packages/app/test/main/stale-work-dirs.test.ts
+    spec_file: packages/bundle-editor-app/test/main/stale-work-dirs.test.ts
     implemented: true
     input: |-
       一時フォルダに bundle-editor-app-abc-a・bundle-editor-app-201・bundle-editor-app-201-b・bundle-editor-app-2010-c・bundle-editor-app-202-d を作る。a. 各名前の pidOfWorkDir b. removeWorkDirsOf(根, 201) と、無いフォルダを根にした removeWorkDirsOf
@@ -540,7 +540,7 @@ cases:
     priority: normal
     target: "scripts/package/launcher.ts launcherId・payloadStats"
     design_ref: "detailed-design.md §3.18.1"
-    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/package/launcher.test.ts
     implemented: true
     input: |-
       中身の違う 2 つのファイルで launcherId を呼ぶ。入れ子の 10 バイト・20 バイト・0 バイトの 3 ファイルの木で payloadStats を呼ぶ。
@@ -555,7 +555,7 @@ cases:
     priority: high
     target: "scripts/package/launcher.ts makensisArgs・launcher.nsi の定義の参照"
     design_ref: "detailed-design.md §3.18.1、detailed-design.md §5.28.1"
-    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/package/launcher.test.ts
     implemented: true
     input: |-
       決まった入力で makensisArgs を呼ぶ。launcher.nsi の原文から ${大文字の名前} を集め、スクリプトの中で定義する APP_EXE・READY_MARK を除く。
@@ -570,7 +570,7 @@ cases:
     priority: normal
     target: "scripts/package/launcher.ts buildLauncher"
     design_ref: "detailed-design.md §3.18.1、detailed-design.md §4.30"
-    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/package/launcher.test.ts
     implemented: true
     input: |-
       RunLike の偽物で a. 終了 0 で exe を書く b. 終了 2 で標準出力に warning 9100 c. 終了 0 で exe を書かない。
@@ -585,7 +585,7 @@ cases:
     priority: high
     target: "scripts/package/launcher.nsi"
     design_ref: "detailed-design.md §5.28.1、detailed-design.md §3.18.1"
-    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/package/launcher.test.ts
     implemented: true
     input: |-
       launcher.nsi の原文を関数ごとに切り出して読む(スクリプトの実行は Windows の実機の FT-124・FT-222)。
@@ -603,7 +603,7 @@ cases:
     priority: normal
     target: "scripts/package/launcher.ts version4 の枝"
     design_ref: "detailed-design.md §3.18.1"
-    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/package/launcher.test.ts
     implemented: true
     input: |-
       1・0.1.0・1.2.3.4・1.2.3.4.5・1.2.3-beta.1・beta。
@@ -617,7 +617,7 @@ cases:
     priority: normal
     target: "scripts/package/launcher.nsi Extract・FailExtract の枝"
     design_ref: "detailed-design.md §5.28.1"
-    spec_file: bundle-editor/packages/app/test/scripts/package/launcher.test.ts
+    spec_file: packages/bundle-editor-app/test/scripts/package/launcher.test.ts
     implemented: true
     input: |-
       launcher.nsi の原文の Extract と FailExtract を読む。

@@ -11,7 +11,7 @@ cases:
     priority: normal
     target: "packages/cli/src/commands/inspect.ts"
     design_ref: "detailed-design.md §3.5、detailed-design.md §4.11、functional-design.md §2.2"
-    spec_file: bundle-editor/packages/cli/test/inspect.test.ts
+    spec_file: packages/cli/test/inspect.test.ts
     implemented: true
     input: |-
       a. UT-30 の bundle b. a に VISIBILITY_MISSING の出る変種 を、--json なしで inspect する。
@@ -27,7 +27,7 @@ cases:
     priority: normal
     target: "packages/cli/src/commands/inspect.ts・output/json.ts"
     design_ref: "detailed-design.md §3.6"
-    spec_file: bundle-editor/packages/cli/test/inspect.test.ts
+    spec_file: packages/cli/test/inspect.test.ts
     implemented: true
     input: |-
       UT-180 の b を --json で inspect する。
@@ -44,7 +44,7 @@ cases:
     priority: high
     target: "packages/cli/src/commands/roundtrip.ts"
     design_ref: "detailed-design.md §3.5、detailed-design.md §3.6"
-    spec_file: bundle-editor/packages/cli/test/roundtrip.test.ts
+    spec_file: packages/cli/test/roundtrip.test.ts
     implemented: true
     input: |-
       a. 合成 bundle M を -o out.bundle で roundtrip b. UT-138 の変種を -o out.bundle で roundtrip c. a を --json・-o なしで d. b を --json で
@@ -61,7 +61,7 @@ cases:
     priority: normal
     target: "packages/cli/src/commands/export.ts・init.ts"
     design_ref: "detailed-design.md §3.5、detailed-design.md §3.6、detailed-design.md §4.18、detailed-design.md §5.6"
-    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    spec_file: packages/cli/test/init.test.ts
     implemented: true
     input: |-
       a. 合成 bundle M(site.bundle)を init(書き先の指定なし) b. その後 export --project site.mask.json -o out.bundle(bundle の指定なし) c. b を --json で(出力先は out-json.bundle)
@@ -78,7 +78,7 @@ cases:
     priority: normal
     target: "packages/cli/src/commands/*・main.ts のエラーの表示"
     design_ref: "detailed-design.md §3.5、detailed-design.md §3.7"
-    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    spec_file: packages/cli/test/main.test.ts
     implemented: true
     input: |-
       a. inspect に無いパス b. roundtrip -o に入力と同じパス c. roundtrip に SHA-256 の壊れた nvr を含む bundle d. inspect に bundle_<serial>.json の無い bundle e. --json を付けた a
@@ -94,7 +94,7 @@ cases:
     priority: normal
     target: "packages/cli/src/main.ts の commander の組み立て"
     design_ref: "detailed-design.md §3.5、detailed-design.md §3.7"
-    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    spec_file: packages/cli/test/main.test.ts
     implemented: true
     input: |-
       main の入口に引数の列を渡す: a. inspect --foo x.bundle(知らない任意指定) b. inspect(引数の不足) c. frobnicate(知らないコマンド) d. roundtrip x.bundle a b(余分な引数) e. --help f. inspect --help g. export x.bundle -o out.bundle(--project なし)と export x.bundle --project p.mask.json(-o なし)
@@ -111,7 +111,7 @@ cases:
     priority: normal
     target: "packages/cli/src/main.ts の任意指定の検査"
     design_ref: "detailed-design.md §3.5"
-    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    spec_file: packages/cli/test/main.test.ts
     implemented: true
     input: |-
       roundtrip に a. --jobs 0 b. --jobs -1 c. --jobs 1.5 d. --jobs abc e. --jobs 1 f. --work-dir 無いパス g. --work-dir ファイル h. --jobs なしで os.availableParallelism を 1 に差し替え i. 同じく 8 に差し替え
@@ -128,7 +128,7 @@ cases:
     priority: normal
     target: "packages/cli/src/i18n/ja.json"
     design_ref: "detailed-design.md §3.7、detailed-design.md §3.4"
-    spec_file: bundle-editor/packages/cli/test/t.test.ts
+    spec_file: packages/cli/test/t.test.ts
     implemented: true
     input: |-
       join(process.cwd(), 'packages/cli/src/i18n/ja.json') と、core の ERROR_CODES・WARNING_CODES・PROGRESS_PHASES(packages/core/src/pipeline/progress.ts)、join(process.cwd(), 'packages/cli/src') の下の *.ts の t('<キー>' の文字列リテラル。
@@ -146,7 +146,7 @@ cases:
     priority: normal
     target: "packages/cli/src/output/table.ts"
     design_ref: "detailed-design.md §4.11"
-    spec_file: bundle-editor/packages/cli/test/table.test.ts
+    spec_file: packages/cli/test/table.test.ts
     implemented: true
     input: |-
       見出し ["名前", "点数"] と行 [["abc", "1"], ["データ", "22,904,258"]] を表にする。
@@ -162,7 +162,7 @@ cases:
     priority: normal
     target: "packages/cli/src/output/progress.ts"
     design_ref: "detailed-design.md §3.5"
-    spec_file: bundle-editor/packages/cli/test/progress.test.ts
+    spec_file: packages/cli/test/progress.test.ts
     implemented: true
     input: |-
       vi.useFakeTimers で、進捗の受け手に 0 ms・30 ms・60 ms・110 ms・250 ms に進捗のイベントを渡し、最後に終わりを知らせる。標準エラーの isTTY を a. true b. false にする。
@@ -178,7 +178,7 @@ cases:
     priority: normal
     target: "packages/cli/src/commands/*・output/json.ts"
     design_ref: "detailed-design.md §3.5"
-    spec_file: bundle-editor/packages/cli/test/json.test.ts
+    spec_file: packages/cli/test/json.test.ts
     implemented: true
     input: |-
       標準エラーを isTTY true にし、同名のエントリを 1 組足した合成 bundle M の変種(DUPLICATE_ENTRY_NAME の警告が出る)を roundtrip --json で回す。
@@ -194,7 +194,7 @@ cases:
     priority: normal
     target: "packages/cli/src/commands/export.ts renderExport"
     design_ref: "detailed-design.md §3.1、detailed-design.md §3.7、functional-design.md §2.5"
-    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    spec_file: packages/cli/test/init.test.ts
     implemented: true
     input: |-
       手で組んだ結果を renderExport に渡す: report の output { fileName: out.bundle, size: 1234 }・elapsedMs 1500、panoramas 2 件(tiles の level が 0・3・3 と 3)、pointClouds 1 件(nodes 3 件、ply { verticesBefore 10, verticesAfter 7, paintedVertices 2 })、volumes [V1 cut(name 柱1・removedPoints 1234567・removedPlyVertices 3)、V2 fill(name 柱2・paintedPoints 5・paintedPlyVertices 2・color [1, 2, 3])、V3 blur(name 柱3・各数 0・color null)、V4 mosaic(name 柱4・各数 0・color null)](処理の値は UT-1108 の表のもの)・reportPath /t/out.report.json・maxRssBytes 104,857,600。
@@ -211,7 +211,7 @@ cases:
     priority: normal
     target: "packages/cli/src/commands/export.ts・output/progress.ts・output/json.ts"
     design_ref: "detailed-design.md §3.3、detailed-design.md §3.4、detailed-design.md §3.7"
-    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    spec_file: packages/cli/test/init.test.ts
     implemented: true
     input: |-
       core の exportBundle を vi.mock で差し替え、onProgress に { phase: aggregate, done: 1, total: 3, entry: d0/cloud/octree.bin } を渡し、onWarning に PROJECT_LEGACY_MIGRATED・MASK2D_NVR_MISSING・VOLUME_NOT_VISIBLE・VOLUME_NO_POINTS・VOLUME_NO_POINTS_GRAY・MASK2D_NOT_VISIBLE を §3.3 の params で渡してから結果を返す。標準エラーの isTTY は true。
@@ -227,7 +227,7 @@ cases:
     priority: normal
     target: "packages/cli/src/main.ts の終了コードの決定"
     design_ref: "detailed-design.md §3.5"
-    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    spec_file: packages/cli/test/main.test.ts
     implemented: true
     input: |-
       core の roundtrip を vi.mock で差し替え、a. 一致の結果を返す b. 不一致の結果を返す c. BundleEditorError(INTERNAL)を投げる d. SIGINT を受けた後に BundleEditorError(ABORTED)を投げる。process.exit を vi.spyOn で受ける。
@@ -243,7 +243,7 @@ cases:
     priority: normal
     target: "packages/cli/src/main.ts の SIGINT"
     design_ref: "detailed-design.md §3.5、detailed-design.md §5.5"
-    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    spec_file: packages/cli/test/main.test.ts
     implemented: true
     input: |-
       合成 bundle M の roundtrip -o out.bundle の実行中(onProgress の phase write の 1 回目)に process.emit('SIGINT') する。a. 1 回だけ b. 後片付けを遅らせる差し替えをして、後片付けの途中でもう 1 回。process.exit を vi.spyOn で受ける。
@@ -259,7 +259,7 @@ cases:
     priority: normal
     target: "packages/cli/src/i18n/t.ts"
     design_ref: "detailed-design.md §3.7"
-    spec_file: bundle-editor/packages/cli/test/t.test.ts
+    spec_file: packages/cli/test/t.test.ts
     implemented: true
     input: |-
       a. 差し込みを持つ error.INPUT_NOT_FOUND を、その差し込みの名前に '/x/y.bundle' を入れた params で引く b. 辞書に無い t('error.NOPE') c. 名前空間だけの t('error')
@@ -275,7 +275,7 @@ cases:
     priority: normal
     target: "packages/cli/src/main.ts reexecWithMallocEnv・MALLOC_ENV"
     design_ref: "detailed-design.md §4.11、detailed-design.md §4.19"
-    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    spec_file: packages/cli/test/main.test.ts
     implemented: true
     input: |-
       process の代わりの値(platform・env・execPath '/n/node'・execArgv ['--x']・argv ['/n/node', '/b/main.js', 'export', 'a.bundle']・execve は vi.fn)を reexecWithMallocEnv に渡す。
@@ -293,7 +293,7 @@ cases:
     priority: normal
     target: "packages/cli/src/main.ts run・flushOutput"
     design_ref: "detailed-design.md §4.11"
-    spec_file: bundle-editor/packages/cli/test/main.test.ts
+    spec_file: packages/cli/test/main.test.ts
     implemented: true
     input: |-
       子プロセス(node -e。@bundle-editor/core はソースへ向ける)で、標準出力・標準エラーへそれぞれ 200,000 バイト(16 バイトの行に通し番号を入れたもの)を書いてから run(['--help']) を呼ぶ。親は子の標準出力・標準エラーを pipe で受け、子が閉じるまで読む。
@@ -310,7 +310,7 @@ cases:
     priority: normal
     target: "packages/cli/src/commands/init.ts・export.ts の版 1 のプロジェクト"
     design_ref: "detailed-design.md §5.6、detailed-design.md §5.8、detailed-design.md §3.5.1、functional-design.md §3.8.1"
-    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    spec_file: packages/cli/test/init.test.ts
     implemented: true
     input: |-
       a. 合成 bundle M を init b. 合成 bundle M の点を含まない blurColor の柱 1 つと export { pointCloud: { color: average } } の版 1 の p.mask.json で export --project p.mask.json -o out.bundle --json c. b を --progress-json も付けて(出力先は out2.bundle)
@@ -327,7 +327,7 @@ cases:
     priority: normal
     target: "packages/cli/src/commands/export.ts・i18n/ja.json の VOXEL_LIMIT と progress.aggregate"
     design_ref: "detailed-design.md §3.2、detailed-design.md §3.5.1、detailed-design.md §3.7"
-    spec_file: bundle-editor/packages/cli/test/progress-json.test.ts
+    spec_file: packages/cli/test/progress-json.test.ts
     implemented: true
     input: |-
       core の exportBundle を vi.mock で差し替え、onProgress に aggregate を 1 回渡してから BundleEditorError(VOXEL_LIMIT, { id: V1, name: 柱1, limit: 2000000, strengthCm: 2 })を投げる。a. export --project p -o out.bundle b. a に --json --progress-json c. t('progress.aggregate') を引く

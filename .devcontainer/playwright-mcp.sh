@@ -21,7 +21,7 @@ pkg="@playwright/mcp@${MCP_VERSION}"
 case "${1:-}" in
     install)
         # 「npx playwright install を依存を入れずに走らせている」の警告の枠が出るが、MCP に同梱の Playwright の版で
-        # 入れたいのでこれで正しい(site-vantage の @playwright/test とは版が違い、Chromium の版も違う)。
+        # 入れたいのでこれで正しい(packages/app の @playwright/test とは版が違い、Chromium の版も違う)。
         exec npx -y -p "$pkg" playwright install chromium
         ;;
     node)

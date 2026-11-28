@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(計測の座標系。FT-5025〜FT-5034 の帯。見本は site-vantage/e2e/measure-coords.spec.ts)。
+# test-functional.yml の分割パーツ(計測の座標系。FT-5025〜FT-5034 の帯。見本は packages/app/e2e/measure-coords.spec.ts)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
 # 偽 IVION の計測の棟は affine_ref_sys の一覧に地理基準(サイトの行: 30° 回し、平面直角座標系 IX の (−5000, −35000) へ移し高さ +40 → 根の行: EPSG:6677)を持ち、transform/proj4 が EPSG:6677 の定義を返す。応答の形は IVION の SDK から読んだもので、実際のインスタンスとは突き合わせていない。
@@ -13,7 +13,7 @@ cases:
     priority: high
     req_ref: "REQ-1200、REQ-1201"
     design_ref: "機能設計 §12.22.1、機能設計 §12.22.2、機能設計 §12.22.3"
-    spec_file: site-vantage/e2e/measure-coords.spec.ts
+    spec_file: packages/app/e2e/measure-coords.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MC。"
     steps:
       - "measure-coords の値と選択肢、geo の選択肢が選べるかと、偽 IVION の要求の記録を読む。"
@@ -32,7 +32,7 @@ cases:
     priority: high
     req_ref: "REQ-1201"
     design_ref: "機能設計 §12.22.1、機能設計 §12.22.3"
-    spec_file: site-vantage/e2e/measure-coords.spec.ts
+    spec_file: packages/app/e2e/measure-coords.spec.ts
     precondition: "接続先: 偽(計測の棟)。起動の前に、偽 IVION の計測の棟の affine_ref_sys を投影の無い SITE の行だけへ差し替える。手順 MC。"
     steps:
       - "measure-coords の値、geo の選択肢が選べるか、欄の title、偽 IVION の要求の記録、measure-value を読む。"
@@ -47,7 +47,7 @@ cases:
     priority: high
     req_ref: "REQ-1202"
     design_ref: "機能設計 §12.22.4、機能設計 §12.14.2"
-    spec_file: site-vantage/e2e/measure-coords.spec.ts
+    spec_file: packages/app/e2e/measure-coords.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MC。保存の画面は作業の置き場の coords-0 を返すように差し替える。"
     steps:
       - "measure-coords で地理座標を選び、一覧が地理座標になるのを待つ。"
@@ -64,7 +64,7 @@ cases:
     priority: high
     req_ref: "REQ-1201"
     design_ref: "機能設計 §12.22.1、機能設計 §7.15"
-    spec_file: site-vantage/e2e/measure-coords.spec.ts
+    spec_file: packages/app/e2e/measure-coords.spec.ts
     precondition: "接続先: 偽(計測の棟に、データセットの無いサイト「Empty 棟」を足す)。手順 MC。"
     steps:
       - "左ツールバーのキャッシュの節を出して cache-pin を押し、PIN の行が done になるのを待つ。"

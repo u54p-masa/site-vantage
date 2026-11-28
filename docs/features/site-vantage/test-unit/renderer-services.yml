@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/renderer/services/bridge.service.ts"
     design_ref: "detailed-design.md §1.4、detailed-design.md §3.3"
-    spec_file: site-vantage/test/renderer/services/bridge.service.test.ts
+    spec_file: packages/app/test/renderer/services/bridge.service.test.ts
     implemented: true
     input: "偽の口が ok: true と ok: false を返す"
     expected: "そのままの値で resolve し、ok: false でも reject しない"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/renderer/services/bridge.service.ts"
     design_ref: "detailed-design.md §5.7"
-    spec_file: site-vantage/test/renderer/services/bridge.service.test.ts
+    spec_file: packages/app/test/renderer/services/bridge.service.test.ts
     implemented: true
     input: "a. 走っている間に abort b. 呼ぶ前に abort 済み c. 完了の後に abort"
     expected: "a は同じ requestId の列で cloud:cancel を呼ぶ。b は cloud:read-node を呼ばず aborted。c は cloud:cancel を呼ばない"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/renderer/services/i18n.service.ts"
     design_ref: "detailed-design.md §2.1、requirements.md §3.5"
-    spec_file: site-vantage/test/renderer/services/i18n.service.test.ts
+    spec_file: packages/app/test/renderer/services/i18n.service.test.ts
     implemented: true
     input: "language が null で osLanguage が ja・en と、language が en で osLanguage が ja。その後 ja へ切り替える"
     expected: "順に ja・en・en。切り替えで翻訳の値が変わり、settings:update が出る"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/renderer/i18n/ja.json と en.json"
     design_ref: "detailed-design.md §1.4、detailed-design.md §3.3、detailed-design.md §3.2"
-    spec_file: site-vantage/test/renderer/services/i18n.service.test.ts
+    spec_file: packages/app/test/renderer/services/i18n.service.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer/i18n') の 2 つの辞書と src/shared/result.ts の種別を読む"
     expected: "1. 両辞書のキーの集合が同じで値が空でない。2. 全種別と reason の 5 種の文言が両方にある"
@@ -62,7 +62,7 @@ cases:
     priority: high
     target: "src/renderer/services/theme.service.ts"
     design_ref: "detailed-design.md §2.1、requirements.md §3.5"
-    spec_file: site-vantage/test/renderer/services/theme.service.test.ts
+    spec_file: packages/app/test/renderer/services/theme.service.test.ts
     implemented: true
     input: "theme が null で OS が a. ダーク b. ライト、c. 保存の dark で OS がライト。その後に切り替える"
     expected: "1. :root.dark の有無が a. あり b. なし c. あり。2. 切り替えまで settings:update を出さない。3. 切り替えで class と 3D の背景の通知が変わる"
@@ -75,7 +75,7 @@ cases:
     priority: high
     target: "src/renderer/services/settings.service.ts"
     design_ref: "detailed-design.md §1.4、functional-design.md §2.6"
-    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    spec_file: packages/app/test/renderer/services/settings.service.test.ts
     implemented: true
     input: "pointBudget・pointSize・measureDigits を順に変える。別に settings:update の戻りを invalidArgument にする"
     expected: "変えるたびに変更した項目だけで呼ぶ。拒まれたら signal が前の値のまま"
@@ -88,7 +88,7 @@ cases:
     priority: normal
     target: "src/renderer/services/settings.service.ts"
     design_ref: "functional-design.md §1.3、functional-design.md §2.9.1"
-    spec_file: site-vantage/test/renderer/services/settings.service.test.ts
+    spec_file: packages/app/test/renderer/services/settings.service.test.ts
     implemented: true
     input: "settings:update の戻りの settings が渡した値と違う項目を持つ"
     expected: "signal の値が戻りの settings になる"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/renderer/services/instance.service.ts"
     design_ref: "detailed-design.md §4.2、detailed-design.md §3.2"
-    spec_file: site-vantage/test/renderer/services/instance.service.test.ts
+    spec_file: packages/app/test/renderer/services/instance.service.test.ts
     implemented: true
     input: "auth:start の呼び出しが成功した直後と、auth:changed の awaitingApproval(remainingSeconds・confirmFailing)・exchanging・restoring・loggedIn(refresh: stalled)・loggedOut(reason 付き)を送る。sites:list の forbidden も受ける"
     expected: "auth:changed の後にだけ状態が変わり、reason・username・remainingSeconds・confirmFailing・refresh が signal に入る。forbidden の戻りだけでは状態を変えない"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/renderer/services/instance.service.ts"
     design_ref: "detailed-design.md §2.3、requirements.md §3.1"
-    spec_file: site-vantage/test/renderer/services/instance.service.test.ts
+    spec_file: packages/app/test/renderer/services/instance.service.test.ts
     implemented: true
     input: "A を選んでサイトを開いた状態で a. B を選ぶ b. A を削除する c. 選択中でない B を削除する"
     expected: "a は instances:select が B で呼ばれ、CloudView.reset の後に戻りの AuthView で続く。b は選択が null。c は A の選択が残る。どれも settings:update に選択が載らない"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/renderer/services/instance.service.ts と site.service.ts"
     design_ref: "detailed-design.md §2.3、requirements.md §3.2"
-    spec_file: site-vantage/test/renderer/services/instance.service.test.ts
+    spec_file: packages/app/test/renderer/services/instance.service.test.ts
     implemented: true
     input: "a. 選択中のインスタンスの auth:changed で loggedOut(refreshRejected)を送り、続けて connectivity:changed(offline・notLoggedIn・closedSiteId が開いているサイト)を送る b. 選択中でないインスタンスに同じ 2 つを送る c. 選択中のインスタンスに loggedOut と、closedSiteId の無い connectivity:changed(offline・notLoggedIn)を送る"
     expected: "a はサイトの選択が消えて CloudView.reset が呼ばれ、閉じた案内が出て、理由が refreshRejected になる。b は表示が変わらない。c は PIN したサイトなので表示を続ける(auth:changed だけでは閉じない)"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts"
     design_ref: "detailed-design.md §4.2、detailed-design.md §5.7"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "サイト A の site:open と dataset:open の応答を止めてサイト B を開き、その後で A の応答を返す"
     expected: "1. CloudView.reset の後に B で始まる。2. 一覧と CloudView に A の結果が入らない"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts"
     design_ref: "detailed-design.md §4.1、requirements.md §3.3"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "streamable が 6 件・そうでないものが 1 件で、dataset:open の応答を止める"
     expected: "同時の dataset:open が 4 本ちょうどで、1 本の完了で次が出る。streamable でないものを開かない。全 streamable が表示になる"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts"
     design_ref: "detailed-design.md §3.2、requirements.md §3.3"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "streamable が偽のデータセットの表示を切り替える"
     expected: "状態が変わらず、準備も要求も出ない"
@@ -179,7 +179,7 @@ cases:
     priority: normal
     target: "src/renderer/services/site.service.ts"
     design_ref: "detailed-design.md §5.4"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "準備の待ちの列にあるデータセットを消し、列を進める"
     expected: "dataset:open と階層の根の読み込みが出て、ノードの読み込みは出ない"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts"
     design_ref: "detailed-design.md §5.7、detailed-design.md §5.4、functional-design.md §2.4.4、requirements.md §3.6"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "a. 2 件のうち 1 件が dataset:open の server で失敗し、他は成功する b. 階層の根の読み込みが失敗 c. 1 件が unsupported。a・b は再試行を呼んで成功させる"
     expected: "1. 失敗の行に kind が入り、他は表示される。2. a・b の再試行は dataset:open から出て失敗の表示が消える。3. c は行に非対応を示し再試行を出さない。4. a の見出しの表示中の数(shownCount)は失敗の間 1、再試行の成功の後 2"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts"
     design_ref: "detailed-design.md §5.7、requirements.md §3.6"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "読めていたサイトの一覧の再読み込みを network で失敗させ、再試行で成功させる"
     expected: "前の一覧と選択が残り、失敗の kind が signal に入る。再試行の成功で消える"
@@ -218,7 +218,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts の filterSites"
     design_ref: "functional-design.md §2.4.3、requirements.md §3.3"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "Plant-A・Office・plant-b の順で届いた一覧を plant・PLANT-B・空文字・zzz で絞る。一覧の状態を 読み込み中・0 件・絞り込みで 0 件 にする"
     expected: "一覧が名前の昇順。順に 2 件・1 件・3 件・0 件。3 つの状態を別の値で見分けられる"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts の NodeLoader と readNodeBytes"
     design_ref: "detailed-design.md §4.2、detailed-design.md §2.4、detailed-design.md §11.1"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "a. cloud:read-node の成功 b. ok: false(server) c. attributes が position・intensity(size 2)・rgb で点数 100 の要求"
     expected: "a は readNodeBytes で読んだバイト列に attributes・scale・offset・origin・colorDivisor を添えて復号へ渡して結果を返す。b は復号へ渡さず kind を伝える。c は expectedBytes が 2,600"
@@ -244,7 +244,7 @@ cases:
     priority: high
     target: "src/renderer/services/node-decoder.service.ts"
     design_ref: "detailed-design.md §4.1"
-    spec_file: site-vantage/test/renderer/services/node-decoder.service.test.ts
+    spec_file: packages/app/test/renderer/services/node-decoder.service.test.ts
     implemented: true
     input: "hardwareConcurrency が 1・3・4・6・7・16"
     expected: "順に 1・1・2・4・4・4"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "src/renderer/services/node-decoder.service.ts"
     design_ref: "detailed-design.md §2.4、detailed-design.md §4.1"
-    spec_file: site-vantage/test/renderer/services/node-decoder.service.test.ts
+    spec_file: packages/app/test/renderer/services/node-decoder.service.test.ts
     implemented: true
     input: "偽の Worker で 2 本を投入し、逆の順で応答する"
     expected: "transfer に点群とマスクの buffer がある。それぞれの Promise が自分の結果で解決する。階層の塊の解析も同じ列で worker へ渡る"
@@ -270,7 +270,7 @@ cases:
     priority: high
     target: "src/renderer/services/node-decoder.service.ts"
     design_ref: "detailed-design.md §5.7"
-    spec_file: site-vantage/test/renderer/services/node-decoder.service.test.ts
+    spec_file: packages/app/test/renderer/services/node-decoder.service.test.ts
     implemented: true
     input: "worker を全部埋めて列に 2 本を積み、1 本を取り消してから worker を空ける。さらに worker が error を出す"
     expected: "取り消した要求は postMessage されず aborted。残りが流れる。error の要求は失敗で返り、次の要求が処理される"
@@ -283,7 +283,7 @@ cases:
     priority: high
     target: "src/renderer/services/notice.service.ts"
     design_ref: "detailed-design.md §5.7、requirements.md §3.6"
-    spec_file: site-vantage/test/renderer/services/notice.service.test.ts
+    spec_file: packages/app/test/renderer/services/notice.service.test.ts
     implemented: true
     input: "同じ (対象, kind) を 3 回、同じ対象の別の kind を 1 回、別の対象を 1 回通知する。最初の対象の成功を通知する"
     expected: "件数が 3。成功でその対象の 2 件が消えて 1 件になる"
@@ -296,7 +296,7 @@ cases:
     priority: high
     target: "src/renderer/services/notice.service.ts"
     design_ref: "detailed-design.md §5.7"
-    spec_file: site-vantage/test/renderer/services/notice.service.test.ts
+    spec_file: packages/app/test/renderer/services/notice.service.test.ts
     implemented: true
     input: "ノードの失敗を server と network で計 5 回通知し、失敗の件数を 0 にする"
     expected: "知らせが kind ごとに 1 件で件数の合計が 5。0 件で消える"
@@ -309,7 +309,7 @@ cases:
     priority: high
     target: "src/renderer/services/notice.service.ts"
     design_ref: "detailed-design.md §3.3、requirements.md §3.6"
-    spec_file: site-vantage/test/renderer/services/notice.service.test.ts
+    spec_file: packages/app/test/renderer/services/notice.service.test.ts
     implemented: true
     input: "aborted と busy を通知する。別の失敗の通知で kind と status を渡す"
     expected: "aborted と busy は増えない。知らせの値が対象・kind・件数だけを持ち、URL を持つキーが無い"
@@ -322,7 +322,7 @@ cases:
     priority: high
     target: "src/renderer/app/splitter.ts"
     design_ref: "functional-design.md §2.7、detailed-design.md §2.1"
-    spec_file: site-vantage/test/renderer/app/splitter.test.ts
+    spec_file: packages/app/test/renderer/app/splitter.test.ts
     implemented: true
     input: "ドラッグの幅を左 219・220・480・481、右 279・280・560・561 にする。別に、ウィンドウの幅 960 px で左 480・右 560 を保存している状態の表示の幅を求める"
     expected: "下限か上限に丸まり、丸めた値を離した時点で保存する。ウィンドウが狭いときは中央が 320 px 以上で、保存した幅は 480・560 のまま"
@@ -335,7 +335,7 @@ cases:
     priority: normal
     target: "src/renderer/styles.scss の原文"
     design_ref: "detailed-design.md §1.4、requirements.md §6.2"
-    spec_file: site-vantage/test/renderer/app/styles.test.ts
+    spec_file: packages/app/test/renderer/app/styles.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer/styles.scss') を読む"
     expected: "ng-apps/projects/lib/styles の tokens と base を指す @use が相対パスにあり、--surface などのトークンの値の定義が無い"
@@ -348,7 +348,7 @@ cases:
     priority: high
     target: "src/renderer の原文"
     design_ref: "detailed-design.md §3.2、requirements.md §4.2"
-    spec_file: site-vantage/test/renderer/services/bridge.service.test.ts
+    spec_file: packages/app/test/renderer/services/bridge.service.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の全 .ts を読む"
     expected: "X-Authorization・refresh_token・access_token・signed/url・/api/ の出現が無い"
@@ -361,7 +361,7 @@ cases:
     priority: normal
     target: "src/renderer/services/site.service.ts の NodeLoader"
     design_ref: "detailed-design.md §5.7"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "a. cloud:read-node の途中 b. 復号の待ち で abort する"
     expected: "どちらも aborted で CloudView へ失敗として返さない"
@@ -374,7 +374,7 @@ cases:
     priority: normal
     target: "src/renderer/services/node-decoder.service.ts"
     design_ref: "detailed-design.md §4.1"
-    spec_file: site-vantage/test/renderer/services/node-decoder.service.test.ts
+    spec_file: packages/app/test/renderer/services/node-decoder.service.test.ts
     implemented: true
     input: "hardwareConcurrency が undefined"
     expected: "worker が 1 個以上で 4 個以下"
@@ -388,7 +388,7 @@ cases:
     priority: normal
     target: "src/renderer/app/site-list.ts のテンプレートと辞書の sites.reload"
     design_ref: "functional-design.md §2.4.3、functional-design.md §1.2"
-    spec_file: site-vantage/test/renderer/app/app-sources.test.ts
+    spec_file: packages/app/test/renderer/app/app-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の site-list.ts と i18n/ja.json・en.json を読む"
     expected: "1. 見出しの中に cmd-btn のボタンがあり、中身はアイコン(aria-hidden の svg)だけ。2. title と aria-label を sites.reload から引く。3. 押すと loadSites を呼び、sitesState が loading の間は disabled。4. ja と en に sites.reload がある"
@@ -401,7 +401,7 @@ cases:
     priority: high
     target: "src/renderer/services/site.service.ts の loadSites"
     design_ref: "functional-design.md §2.4.3、functional-design.md §2.10、requirements.md §3.6"
-    spec_file: site-vantage/test/renderer/services/site.service.test.ts
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
     implemented: true
     input: "サイトを開いて絞り込みを入れた後、loadSites を a. 応答を保留 b. 別の一覧で成功 c. server(503)で失敗 の順に呼ぶ"
     expected: "1. a の間は sitesState が loading で前の一覧が残る。2. b で一覧が替わり、絞り込み・選択・データセットが残り、site:close とビューの setDatasets を呼ばない。3. c で sitesState が error、一覧・選択・データセットが残り、サイトの知らせが server。4. sites:list は計 3 回"
@@ -414,7 +414,7 @@ cases:
     priority: normal
     target: "src/renderer/app/status-line.ts のテンプレートと辞書の view.separator"
     design_ref: "functional-design.md §2.11、functional-design.md §2.5"
-    spec_file: site-vantage/test/renderer/app/app-sources.test.ts
+    spec_file: packages/app/test/renderer/app/app-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の status-line.ts と i18n/ja.json・en.json を読む"
     expected: "1. テンプレートの補間の外に日本語の文字が無い。2. 区切りを view.separator から 2 か所(読み込み中・読めていない)で引く。3. ja の区切りは「・」、en の区切りは空でなく日本語を含まない"
@@ -427,7 +427,7 @@ cases:
     priority: normal
     target: "src/renderer/styles.scss の .cmd-btn と .panel-head"
     design_ref: "detailed-design.md §1.4、functional-design.md §1.2"
-    spec_file: site-vantage/test/renderer/app/styles.test.ts
+    spec_file: packages/app/test/renderer/app/styles.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer/styles.scss') を読む"
     expected: ".cmd-btn が width 26px・height 26px、.panel-head が font-size 13px・font-weight 600"

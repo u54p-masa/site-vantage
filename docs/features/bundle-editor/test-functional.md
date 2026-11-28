@@ -20,11 +20,11 @@ updated: 2026-11-02
 
 ### 2.1. 実行環境
 
-- devcontainer(Linux)の Node 22 で、`bundle-editor/` を詳細設計の手順でビルドした CLI を使う。ケースでは CLI を `bundle-editor <コマンド>` と書く(起動の形は詳細設計に従う)。
+- devcontainer(Linux)の Node 22 で、リポジトリの直下で詳細設計の手順でビルドした CLI を使う。ケースでは CLI を `bundle-editor <コマンド>` と書く(起動の形は詳細設計に従う)。
 - 各実行で、終了コード・標準出力・標準エラーを別々に採る。標準エラーは、進捗を見るケース(FT-12)以外はファイルへ向ける(端末にしない)。
 - 独立の確かめには Python 3 の `zipfile`・`json`・`hashlib` と、Brotli の解凍に Node の標準 `zlib`(`brotliDecompressSync`)を使う。試験対象の CLI・core のコードは使わない。
 - 実装は本タスクのフェーズ 8 で行うため、全ケースは実装後に実施する(個々の `precondition` には書かない)。FT-33〜FT-51 はタスク 20261029-02、FT-52〜FT-79 はタスク 20261029-03、FT-80〜FT-116 はタスク 20261029-04、FT-127〜FT-159 は 2026-10-31 の改修タスク(20261031-bundle-editor-*)の実装後に実施する。
-- 画素の比べ(§2.10)には、Python の Pillow か、`bundle-editor/node_modules` の sharp を試験の script から直接使う(core・cli のコードは使わない)。
+- 画素の比べ(§2.10)には、Python の Pillow か、`node_modules` の sharp を試験の script から直接使う(core・cli のコードは使わない)。
 
 ### 2.2. 試験データと作業フォルダ
 
@@ -104,9 +104,9 @@ updated: 2026-11-02
 
 ### 2.11. アプリの起動(手順 L。FT-52 以降)
 
-- ビルド: `bundle-editor/packages/app` の `build` スクリプト(production。詳細設計 §1.6)で作った成果物を使う。試験の script は `packages/app/e2e/` に置き、`@playwright/test` で書く(ブラウザの取得は要らない)。
+- ビルド: `packages/bundle-editor-app` の `build` スクリプト(production。詳細設計 §1.6)で作った成果物を使う。試験の script は `packages/bundle-editor-app/e2e/` に置き、`@playwright/test` で書く(ブラウザの取得は要らない)。
 - 仮想ディスプレイ: devcontainer には画面が無いので、試験は `xvfb-run -a` の下で流す(`test:e2e` スクリプトの形。詳細設計 §1.6)。
-- 起動: `@playwright/test` の `_electron.launch` で、`args` に `packages/app` のパスと、ソフトウェアの WebGL(SwiftShader)を使うための `--enable-unsafe-swiftshader --use-gl=angle --use-angle=swiftshader`、Chromium の共有メモリを `/dev/shm` でなく一時フォルダ(`TMPDIR`)に作る `--disable-dev-shm-usage` を渡す。OS の sandbox が使えないホスト(devcontainer)では `--no-sandbox` も渡す。どれもアプリのコードには無く、起動の引数でだけ渡す(詳細設計 §5.18)。
+- 起動: `@playwright/test` の `_electron.launch` で、`args` に `packages/bundle-editor-app` のパスと、ソフトウェアの WebGL(SwiftShader)を使うための `--enable-unsafe-swiftshader --use-gl=angle --use-angle=swiftshader`、Chromium の共有メモリを `/dev/shm` でなく一時フォルダ(`TMPDIR`)に作る `--disable-dev-shm-usage` を渡す。OS の sandbox が使えないホスト(devcontainer)では `--no-sandbox` も渡す。どれもアプリのコードには無く、起動の引数でだけ渡す(詳細設計 §5.18)。
   - devcontainer の `/dev/shm` は 64 MB で、`--use-gl=angle --use-angle=swiftshader --disable-dev-shm-usage` が無いと WebGL の文脈が null になるか、描画のたびに文脈の喪失が続く。
   - この引数での実効のレンダラは ANGLE の SwiftShader(Vulkan のソフトウェア実装)で、GPU には届かない。見え方の判定は §2.12 の画素の差に限る。
   - GPU で回すとき(devcontainer の RTX 4090): SwiftShader の 2 つの引数の代わりに `--use-angle=vulkan --enable-features=Vulkan --disable-dev-shm-usage` を渡す(足場の起動では環境変数 `FT_EXTRA='--use-angle=vulkan --enable-features=Vulkan --disable-dev-shm-usage'`)。起動ごとに、確認 W の文脈で `WEBGL_debug_renderer_info` の `UNMASKED_RENDERER_WEBGL` を読み、「ANGLE (NVIDIA, Vulkan」で始まり RTX 4090 を含むことを確かめる(含まなければ GPU のケースとして判定しない)。
@@ -214,13 +214,13 @@ updated: 2026-11-02
 
 ### 2.22. Windows の実機で流すケース
 
-- note に「Windows の実機でだけ流す」と書いたケース(FT-112〜FT-114)は、Windows 11 の実機で、`PATH` に Node 22.18 以上を入れ、`bundle-editor/` をビルドして流す。devcontainer で流すときは実施不能として記録する。
+- note に「Windows の実機でだけ流す」と書いたケース(FT-112〜FT-114)は、Windows 11 の実機で、`PATH` に Node 22.18 以上を入れ、リポジトリの直下でビルドして流す。devcontainer で流すときは実施不能として記録する。
 - 手順 L は、`xvfb-run`・SwiftShader の引数・`--disable-dev-shm-usage`・`--no-sandbox` を付けずに行い、`TMPDIR` の代わりに `TEMP`・`TMP` をケースの作業フォルダの `tmp` にする。判定 E の (3) は `TEMP` の下で見る。
 - プロセスの有無は PowerShell の `Get-Process -Id <pid>` で見る(見つからなければ無い)。
 
 ### 2.23. 配布物(手順 B・手順 U・手順 W。FT-117 以降)
 
-- 手順 B(組み立て): `bundle-editor/` で `npm run package:win -w @bundle-editor/app`(詳細設計 §3.17)を 1 コマンドで実行し、終了コード・標準出力・標準エラーを採る。実行の直前に `git rev-parse HEAD` と `git status --porcelain -- bundle-editor` の出力を控える。`BUNDLE_EDITOR_PACKAGE_MAX_MB` はケースが示すときだけ立てる。「手順 B(残す)」は末尾に `-- --keep-work` を付ける。
+- 手順 B(組み立て): リポジトリの直下で `npm run package:win -w @bundle-editor/app`(詳細設計 §3.17)を 1 コマンドで実行し、終了コード・標準出力・標準エラーを採る。実行の直前に `git rev-parse HEAD` と `git status --porcelain -- packages/core packages/cli packages/bundle-editor-app package.json package-lock.json` の出力を控える。`BUNDLE_EDITOR_PACKAGE_MAX_MB` はケースが示すときだけ立てる。「手順 B(残す)」は末尾に `-- --keep-work` を付ける。
 - 出力 `bundle-editor/release/` とキャッシュ `bundle-editor/.package/cache/` は gitignore の生成物で、後のケースと Windows の実機のケースが使うので消さない(キャッシュを加工したケースは自分で元へ戻す)。手順 B(残す)で残った `bundle-editor/.package/work/` はそのケースの後片付けで消す。
 - 手順 U(中身を見る): devcontainer に 7z が無いので exe は開かず、手順 B(残す)の展開済みフォルダと exe に詰めた書庫の写しを app の `7zip-bin` の 7za で見る(詳細設計 §2.15・§5.28。置き場と判定 U は test-functional/package.yml の冒頭)。展開済みフォルダを展開先の最上位とし、詳細設計 §2.13 の置き場として読む。試験対象のスクリプトのコードは使わない。
 - 実行形式の判定: 先頭が `MZ` で PE ヘッダの Machine が 0x8664 のものを Windows x64(外側の exe は 0x14c の x86 も可)、先頭が `\x7fELF` のものを Linux、`\xcf\xfa\xed\xfe`・`\xca\xfe\xba\xbe` のものを macOS の実行形式とする(Python の `struct` で読む)。

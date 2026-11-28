@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-controller.ts の setCrop"
     design_ref: "detailed-design.md §10.4、detailed-design.md §10.8"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "偽の CloudView と CropLayer で a. 箱を渡す b. null を渡す c. changed で出した箱をそのまま渡し直す"
     expected: "a は CloudView.setCrop が箱で 1 回、CropLayer が出る。b は setCrop が null で層が消える。c は どちらも呼ばれない"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-controller.ts のドラッグ"
     design_ref: "detailed-design.md §10.4、functional-design.md §9.5"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "箱を持つ状態で a. 取っ手の外で down b. 面の丸の上で down・move 2 回・up c. 箱が null で down"
     expected: "a と c は down が偽で changed を出さない。b は down が真で、changed が 偽・偽・真 の 3 回、真の箱が最後の move の箱"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-controller.ts の cancel"
     design_ref: "detailed-design.md §10.4、functional-design.md §9.5"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "a. 面をドラッグして 2 回動かしてから cancel し、続けて up b. ドラッグしていない間に cancel"
     expected: "a は最後の changed が押した時の箱で done が偽、CloudView の箱も押した時の箱、後の up で何も出さない。b は何も出さない"
@@ -49,7 +49,7 @@ cases:
     priority: normal
     target: "src/renderer/view/crop-controller.ts の setCrop"
     design_ref: "detailed-design.md §10.4、functional-design.md §9.7"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "ドラッグ中に a. 別の箱 b. null を setCrop し、続けて move と up"
     expected: "a は渡した箱になり、後の move と up は changed を出さない。b も同じで層が消える"
@@ -62,7 +62,7 @@ cases:
     priority: normal
     target: "src/renderer/view/crop-controller.ts のドラッグ"
     design_ref: "detailed-design.md §10.7.2"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "面をドラッグして 1 回動かし、次に光線が法線とほぼ平行になる位置へ move し、up"
     expected: "2 回目の move は changed を出さず箱が 1 回目の箱のまま。up の箱も 1 回目の箱"
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "src/renderer/view/crop-controller.ts のカーソル"
     design_ref: "detailed-design.md §10.4"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "hover を取っ手の上・外で呼ぶ。取っ手で down して move し、up の後に外で hover。取っ手の上で hover してから箱を null にする"
     expected: "順に grab・既定・grabbing・既定・既定(null の後)"
@@ -88,7 +88,7 @@ cases:
     priority: normal
     target: "src/renderer/view/crop-controller.ts の描く前の処理"
     design_ref: "detailed-design.md §10.8"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "a. 箱があり、カメラを動かして描く前の処理を 2 回呼ぶ b. 箱が null で呼ぶ"
     expected: "a は CropLayer の書き換えが 2 回で、取っ手の位置がそのときのカメラの値。b は書き換えない"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-navigator.ts のポインタの振り分け"
     design_ref: "detailed-design.md §10.4、detailed-design.md §13.9.2、detailed-design.md §14.7.1、functional-design.md §9.5、requirements.md §3.9"
-    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "取っ手と同じく修飾なしの左だけを取る偽の pointerClaim で a. 左・修飾なしで down が真 b. 同じで down が偽 c. Shift + 左 d. 右 e. 押していない間の移動 f. pointerClaim なしで左"
     expected: "a は down が座標・押した時刻・押下の中身(左・修飾なし)で 1 回呼ばれ、以後の move・up が pointerClaim へ行きカメラが動かない。b は見回しになる。c・d は down を押下の中身(Shift・右)付きで呼び、取られずに平行移動。e は hover へ渡る。f は従来どおり見回し"
@@ -114,7 +114,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-navigator.ts の keydown と pointercancel と setInputEnabled"
     design_ref: "detailed-design.md §10.4、detailed-design.md §10.7.2"
-    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "pointerClaim がドラッグ中で a. フォーカスなしで Escape b. text の input にフォーカスして Escape c. pointercancel d. setInputEnabled(false)。e. ドラッグしていない間に Escape"
     expected: "a・b は cancel を呼び既定の動作を止める。c は cancel を呼び up を呼ばない。d は cancel を呼ぶ。e は cancel を呼ばず既定の動作を止めない"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-material.ts"
     design_ref: "detailed-design.md §10.5、functional-design.md §9.6"
-    spec_file: site-vantage/test/renderer/view/cloud-material.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: "材質を 2 つのノード分作り、頂点シェーダの文字列と uniform を読む"
     expected: "1. uCrop の uniform は 2 つの材質で同じ物、uCropMatrix はノードごとに別。2. 判定は uCrop の条件の内で、abs の 3 軸と 1.0 の比較。3. modelMatrix を判定に使わない"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-view.ts の setCrop と #addNode"
     design_ref: "detailed-design.md §10.5、detailed-design.md §10.8"
-    spec_file: site-vantage/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: "2 ノードを描いた状態で a. 箱を setCrop b. 3 つ目のノードを足す c. カメラを動かす d. null を setCrop"
     expected: "1. a で 2 ノードの uCropMatrix が crop-box.ts の合成の値で uCrop が真、position の属性は同じ参照。2. b の新しいノードも今の箱の K。3. c で K が変わらない。4. d で uCrop が偽"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/renderer/view/lod-selector.ts の LodSelector"
     design_ref: "detailed-design.md §10.6、functional-design.md §9.6、requirements.md §3.9"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "r の子 r0・r1 が箱の内、r2(子 r20 を持つ)と未読の proxy r3 が箱の外で、どれも視錐台の内。a. 箱を渡す b. 箱を渡さない"
     expected: "a は {r, r0, r1} で proxies が空、r20 を評価しない。b は {r, r0, r1, r2, r20} で proxies が r3"
@@ -166,7 +166,7 @@ cases:
     priority: normal
     target: "src/renderer/view/lod-selector.ts の LodSelector"
     design_ref: "detailed-design.md §10.6、functional-design.md §9.6"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "r 100 点、重みの順に r0(箱の外・500 点)・r1(箱の内・50 点)で上限 a. 150 b. 600"
     expected: "a は r0 を取り出した所で止まり {r}。b は {r, r1} で点の合計 150"
@@ -179,7 +179,7 @@ cases:
     priority: normal
     target: "src/renderer/view/lod-selector.ts の LodSelector"
     design_ref: "detailed-design.md §10.6"
-    spec_file: site-vantage/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: "z 軸まわり 45° の行列のデータセットで、移したノードの箱の軸に沿う囲みにはクロップの箱が入り、回った箱そのものとは交わらない配置"
     expected: "そのノードを選ばない"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts の setCrop と箱の変化の通知"
     design_ref: "detailed-design.md §10.6、detailed-design.md §10.8"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "a. 箱を setCrop b. null を setCrop c. 取っ手のドラッグの move を 10 ms ごとに 30 回 d. 離す"
     expected: "a・b は間引きを待たずに選び直し、選択に有向の箱(b は無し)が渡る。c は 100 ms に 1 回で、通知が move ごとに done 偽で出る。d は通知が done 真で 1 回"
@@ -205,7 +205,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §10.6、detailed-design.md §10.8、functional-design.md §9.4、functional-design.md §9.6"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "サイトの箱がある状態で a. 一人称で口を呼ぶ a2. オービット(注視点がカメラの位置と違う)で口を呼ぶ b. サイトの箱より小さい箱でクロップして全体を表示し、遠平面を読む c. サイトの箱が無い状態で口を呼ぶ"
     expected: "a はカメラの位置を中心にした cropBoxAt の値(辺 10・10・3、yaw 0)。a2 は注視点を中心にした cropBoxAt の値。b は視点がクロップの箱の 8 頂点を今の向きで収める fitBoxView の視点(一人称のまま。クロップなしと違う)、遠平面はサイトの箱への farPlane のまま(詳細設計 §5.6.1。2026-11-06)。c は null"
@@ -218,7 +218,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts の attach"
     design_ref: "detailed-design.md §10.4"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "偽の canvas で取っ手の上へ移動し、押し、離して外へ移動する"
     expected: "canvas の style.cursor が順に grab・grabbing・既定"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/renderer/services/crop.service.ts のサイトの切り替え"
     design_ref: "detailed-design.md §10.8、functional-design.md §9.7、requirements.md §3.9"
-    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    spec_file: packages/app/test/renderer/services/crop.service.test.ts
     implemented: true
     input: "写しに (A, 1) の箱がある。a. (A, 1) を開く b. (A, 2) へ切り替える c. (A, 1) を開いた状態で写しの (A, 1) の箱だけを替える d. サイトを閉じる e. (B, 1) を開く"
     expected: "signal が a. (A, 1) の箱 b. null c. 変わらない d. null e. null"
@@ -244,7 +244,7 @@ cases:
     priority: high
     target: "src/renderer/services/crop.service.ts の入れる"
     design_ref: "detailed-design.md §10.8、functional-design.md §9.3、requirements.md §3.9"
-    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    spec_file: packages/app/test/renderer/services/crop.service.test.ts
     implemented: true
     input: "(A, 1) を開いて a. サイトの箱があり、入れたときの箱を求める口が箱 X を返す b. サイトの箱が無い c. サイトを開いていない"
     expected: "a は signal が X で、settings の patch が crop (A, 1, X) で 1 回。b・c は signal が null で patch を出さない"
@@ -257,7 +257,7 @@ cases:
     priority: high
     target: "src/renderer/services/crop.service.ts の切る"
     design_ref: "detailed-design.md §10.8、functional-design.md §9.4、requirements.md §3.9"
-    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    spec_file: packages/app/test/renderer/services/crop.service.test.ts
     implemented: true
     input: "(A, 1) でクロップ中に a. 切る。b. サイトの箱が無い状態で (A, 1) を開く"
     expected: "a は signal が null で crop (A, 1, null) の patch を 1 回だけ出す。b は保存した箱のままで patch を出さず、canToggle は真"
@@ -271,7 +271,7 @@ cases:
     priority: high
     target: "src/renderer/services/crop.service.ts の箱の変化の受け取り"
     design_ref: "detailed-design.md §10.4、functional-design.md §9.7"
-    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    spec_file: packages/app/test/renderer/services/crop.service.test.ts
     implemented: true
     input: "クロップ中に changed(X, 偽)・changed(Y, 偽)・changed(Z, 真) を受ける"
     expected: "signal が X・Y・Z と替わり、patch は Z で 1 回だけ"
@@ -284,7 +284,7 @@ cases:
     priority: high
     target: "src/renderer/services/crop.service.ts の知らせ"
     design_ref: "detailed-design.md §10.3.2、functional-design.md §9.8、requirements.md §3.9"
-    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    spec_file: packages/app/test/renderer/services/crop.service.test.ts
     implemented: true
     input: "保存の結果を a. saved 偽 b. settings:update の失敗 c. その後に saved 真。別に d. pointSize の保存の失敗"
     expected: "a・b は対象 app:crop の知らせが 1 つで、signal の箱はそのまま。c で知らせが消える。d は知らせを出さない"
@@ -297,7 +297,7 @@ cases:
     priority: normal
     target: "src/renderer/app/viewport.ts・crop-popover.ts・status-line.ts・app.config.ts の原文と辞書"
     design_ref: "detailed-design.md §10.1、detailed-design.md §10.15.5、functional-design.md §9.3"
-    spec_file: site-vantage/test/renderer/app/app-sources.test.ts
+    spec_file: packages/app/test/renderer/app/app-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の viewport.ts・crop-popover.ts・status-line.ts・app.config.ts・services/crop.service.ts と i18n/ja.json・en.json を読む"
     expected: "1. 帯の主ボタン view-crop は押した見た目と aria-pressed が crop.active()、disabled が !crop.canToggle()、押すと crop.setEnabled(!crop.active())、title が settings.cropTitle・aria-label が settings.crop。ポップオーバーにリセット(crop-reset)は無い。canToggle の式(canReset は 2026-11-08 に reset() とともに除いた)。2. 状態行は表示点数の後にクロップ中のときだけ文言を出す。3. app.config.ts が CropService を提供する。4. settings.crop・settings.cropTitle・view.cropping・notice.cropSaveFailed が ja と en にある"
@@ -311,7 +311,7 @@ cases:
     priority: normal
     target: "src/shared/test-probe.ts の createRendererProbe の crop"
     design_ref: "detailed-design.md §10.1"
-    spec_file: site-vantage/test/shared/test-probe.test.ts
+    spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
     input: "a. 3D 表示が無い(crop の口が null) b. 箱が無い CropController の口 c. 描く面 200 × 150 px で、箱と、角の四角・面の丸・3 本の折れ線の円弧・軸の線・線分の無い軸の線と、掴む位置が (−0.5, 40)・(200, 150)・(50, 150.5) の面の丸を持つ口を読む"
     expected: "a は null。b は {box: null, handles: []}。c は box がそのままで、handles の各項目が {kind, id, x, y, onScreen}(id は corner:+-+・face:y-・arc・axis:z の形)。x・y は点の取っ手はその点、円弧は真ん中の折れ線の中点、軸の線は − の側の端から + の側の端へ 3/4 の所で、線分の無い取っ手は返さない。onScreen は 0 ≤ x ≤ 200 かつ 0 ≤ y ≤ 150 のときだけ真((200, 150) は真、y 175 の軸の線・(−0.5, 40)・(50, 150.5) は偽)"
@@ -324,7 +324,7 @@ cases:
     priority: normal
     target: "src/renderer/view/crop-controller.ts"
     design_ref: "detailed-design.md §10.4"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "a. ドラッグしていない間の move と up b. 箱が null の hover c. 同じ箱を 2 回 setCrop(changed で出していない箱) d. 取っ手の種類 4 つでそれぞれ down・move・up"
     expected: "a・b は何も出さない。c は 2 回目に何もしない。d はそれぞれの種類のドラッグの関数の結果が changed に出る"
@@ -337,7 +337,7 @@ cases:
     priority: normal
     target: "src/renderer/services/crop.service.ts"
     design_ref: "detailed-design.md §10.8、detailed-design.md §10.3.2"
-    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    spec_file: packages/app/test/renderer/services/crop.service.test.ts
     implemented: true
     input: "a. クロップ中でない間の changed b. 知らせが無い間に保存が成功 c. インスタンスが選ばれていない間のサイトの組 d. サイトを閉じてから同じ組を開き直す"
     expected: "a は patch を出さない。b は clear しても例外にならない。c は null。d は写しの今の箱を引き直す"
@@ -350,7 +350,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-controller.ts の down・move・up・cancel"
     design_ref: "detailed-design.md §10.7.1、detailed-design.md §10.7.2、functional-design.md §9.5"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "中心 (0, 0, 0)・辺 (10, 10, 10)・yaw 0 の箱を、箱の中心の x の面にある (0, −10, 10) から見る(y と z の軸の線が画面で同じ縦の線に写る)。(0, 0, −2) を写した位置で a. 押して 3 px 上、30 px 上へ動かして離す b. 押して (1, −2) px 動かして離す。押してすぐ取り消す"
     expected: "押した位置の候補は axis:y と axis:z。a は押しても 3 px までは箱を変えず changed を出さない。30 px で axis:z を選び(ホバーも axis:z)、中心の z だけが増え x・y と辺は変わらない。離すと changed(その箱, 真)。b は離しても changed を出さず、取り消しは changed(押した時の箱, 偽) で箱は押した時のまま"
@@ -362,7 +362,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts の #applyCursor・setPoiState"
     design_ref: "detailed-design.md §10.7.2、detailed-design.md §13.9.2、detailed-design.md §21.4.11、functional-design.md §9.5、functional-design.md §20.2"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "POI のホバーを置き、計測の道具 distance を選び、クロップの取っ手の上へ動かし、ホバーを替え、取っ手を押し、ホバーを替え、離してクロップを切り、道具を外し、ホバーを外す"
     expected: "カーソルが 空 → 空 → grab → grab → grabbing → 空 → 空の順になる(POI のホバーと計測の道具では矢印のまま)"
@@ -374,7 +374,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-navigator.ts の cancel と attach の pointercancel・pointerup"
     design_ref: "detailed-design.md §10.7.2、detailed-design.md §13.9.2"
-    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "dragging が偽で押下を取る持ち手で、押して pointercancel。もう一度押して動かさずに離す"
     expected: "pointercancel は cancel を 1 回呼び up を呼ばない。持ち手が取った押下を離しても POI の click の知らせを出さない"
@@ -387,7 +387,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-box.ts の cropBoxAt・CROP_DEFAULT_SIZE"
     design_ref: "detailed-design.md §10.6、detailed-design.md §10.9、functional-design.md §9.4、requirements.md §3.9"
-    spec_file: site-vantage/test/renderer/view/crop-box.test.ts
+    spec_file: packages/app/test/renderer/view/crop-box.test.ts
     implemented: true
     input: "中心 a. (1, 2, 3) b. 原点から遠い (400000, −250000, 35.5) c. サイトの箱の外にあたる (−1000, −1000, −50)"
     expected: "どれも center が渡した点と同じ(同じ数)、size (10, 10, 3)、yaw 0。返す size は CROP_DEFAULT_SIZE と同じ値で、CROP_DEFAULT_SIZE は (10, 10, 3)。渡した配列を返り値に共有しない"
@@ -401,7 +401,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-controller.ts の setEditable・editable・handles・prepareFrame・down・hover"
     design_ref: "detailed-design.md §10.13.2、functional-design.md §9.12"
-    spec_file: site-vantage/test/renderer/view/crop-controller.test.ts
+    spec_file: packages/app/test/renderer/view/crop-controller.test.ts
     implemented: true
     input: "箱を置いた CropController で a. 既定の editable を読む b. setEditable(false) の後に handles・prepareFrame・角の四角の位置の down と hover・カーソル・CloudView.setCrop の最後の引数を見る c. 角の四角に載せてホバーしてから切る d. 角の四角のドラッグの途中で切る e. setEditable(true) の後に handles・prepareFrame・down を見る f. 同じ値で 2 回呼ぶ"
     expected: "a は真。b は handles が空、層へ update(null) を出して prepareFrame は層を書かず、down が偽で hover が取っ手を指さず、カーソルは既定、CloudView に当てた箱はそのまま(null を当てない)。c はホバーが外れてカーソルが既定へ戻る。d は押した時の箱へ戻して changed(押した時の箱, 偽) を出し、changed(…, 真) を出さない。e は handles が戻り、prepareFrame が箱と取っ手で層を書き、down が真。f は 2 回目に何もしない(描き直しを頼まない)"
@@ -414,7 +414,7 @@ cases:
     priority: high
     target: "src/renderer/services/crop.service.ts の edit・canEdit・setEdit・enable・follow"
     design_ref: "detailed-design.md §10.13.1、functional-design.md §9.12"
-    spec_file: site-vantage/test/renderer/services/crop.service.test.ts
+    spec_file: packages/app/test/renderer/services/crop.service.test.ts
     implemented: true
     input: "a. クロップしていないサイトで canEdit を読み setEdit(false) b. enable の後に setEdit(false) し、box と settings:update の回数を見る c. disable してから enable する d. setEdit(false) の後に別のサイトへ follow し、元のサイトへ follow する(保存した箱あり)"
     note: "2026-11-08: CropService.reset() を除いたので、旧 c(reset しても edit を戻さない)を外して以降を繰り上げた"
@@ -428,7 +428,7 @@ cases:
     priority: normal
     target: "src/renderer/app/crop-popover.ts・viewport.ts・services/crop.service.ts の原文と i18n/ja.json・en.json"
     design_ref: "detailed-design.md §10.13.2、detailed-design.md §10.13.4、detailed-design.md §10.15.5、functional-design.md §9.12"
-    spec_file: site-vantage/test/renderer/app/crop-edit-sources.test.ts
+    spec_file: packages/app/test/renderer/app/crop-edit-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の crop-popover.ts・viewport.ts・crop.service.ts と i18n/ja.json・en.json を読む"
     expected: "1. crop-edit のスイッチが crop-gizmo-toggle より前にあり、role=\"switch\"、checked が t().edit()、disabled が !t().canEdit()(t() はプライマリなら CropService、副ペインならそのペインの口)、title と aria-label が cropMode.areaTitle を引き、名前が cropMode.area。2. viewport.ts の effect が crop.boxEditable() を読み、controller の crop.setEditable へ渡す。boxEditable は mode が box で edit が真のときだけ真。3. cropMode.area・areaTitle が ja と en にあり空でなく、settings.cropEdit・cropEditTitle は無い"
@@ -442,7 +442,7 @@ cases:
     priority: normal
     target: "src/shared/test-probe.ts の createRendererProbe の crop"
     design_ref: "detailed-design.md §10.13.5"
-    spec_file: site-vantage/test/shared/test-probe.test.ts
+    spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
     input: "a. editable が真で取っ手を 1 つ持つ口 b. editable が偽で取っ手が空の口(箱あり)"
     expected: "a は edit 真で handles が 1 件。b は edit 偽・box がそのまま・handles が空"
@@ -455,7 +455,7 @@ cases:
     priority: normal
     target: "src/renderer/app/viewport.ts の constructor の effect"
     design_ref: "functional-design.md §45.2"
-    spec_file: site-vantage/test/renderer/app/crop-edit-sources.test.ts
+    spec_file: packages/app/test/renderer/app/crop-edit-sources.test.ts
     implemented: true
     input: "原文"
     expected: "panoView.kind() !== 'pano' なら何もせず、pano なら untracked の中で crop.active() のときだけ crop.setEnabled(false) を呼ぶ effect がある"

@@ -12,7 +12,7 @@ cases:
     priority: high
     target: "mask/cloud-mask.ts の点の判定・octreeNodeMask"
     design_ref: "detailed-design.md §4.17、detailed-design.md §4.14、detailed-design.md §2.4"
-    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    spec_file: packages/core/test/cloud-mask.test.ts
     implemented: true
     input: |-
       site_transform が z 軸まわり +90° と並進 (10, 0, 0) のデータセットで、ノード r の点を整数座標 P1 (48,40,40)・P2 (40,48,40)・P3 (40,49,40)・P4 (56,40,48)・P5 (56,40,49)・P6 (48,40,32) の順に置き、柱 V [9,11] × [0,2] z −1〜1(cut)で octreeNodeMask を回す。
@@ -28,7 +28,7 @@ cases:
     priority: high
     target: "mask/cloud-mask.ts の優先と数え方"
     design_ref: "detailed-design.md §4.17、detailed-design.md §3.6、functional-design.md §3.13"
-    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    spec_file: packages/core/test/cloud-mask.test.ts
     implemented: true
     input: |-
       並びを B1 fill [0,2] × [0,1] z 0〜1・B2 fill [1,3] × [0,1] z 0〜1・C1 cut [2.5,3.5] × [0,1] z 0〜1 にし、y = 0.5・z = 0.5 の点を x = 0.5・1.5・2.25・3・3.25・4 に、色をそれぞれ 10・20・30・41・50・60(r・g・b 同じ値)で置く。塗り方は B1 = 1 色 (15,15,15)・B2 = 1 色 (30,30,30) と与えて octreeNodeMask を回す。
@@ -45,7 +45,7 @@ cases:
     priority: normal
     target: "mask/cloud-mask.ts の塗る値"
     design_ref: "detailed-design.md §4.17、detailed-design.md §4.12"
-    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    spec_file: packages/core/test/cloud-mask.test.ts
     implemented: true
     input: |-
       fill の柱 V に 1 色の塗り方 (128, 30, 255) を与え、a. 色の倍率 1 の八分木 b. 色の倍率 256 の八分木 c. PLY の中の点・頂点を塗る。
@@ -60,7 +60,7 @@ cases:
     priority: high
     target: "mask/cloud-mask.ts の平均色・octreeNodeCollect"
     design_ref: "detailed-design.md §4.17、detailed-design.md §5.10"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       export.panorama.fillColor を average にし、合成 bundle K の d0(倍率 1)と d1(倍率 256)の点群が重なる所に柱 V1(fill・none)を置き、中の点の色を d1 に 25600・25728、d0 に 101(r・g・b 同じ値)、d0 の PLY の中の頂点に 255 とする。別の所に点の無い fill の柱 V2 を置く。exportBundle を a. jobs 1 b. ThreadPool jobs 2 c. データセットの並びを入れ替えた変種 で回す。
@@ -77,7 +77,7 @@ cases:
     target: "mask/cloud-mask.ts の空になるノード"
     design_ref: "detailed-design.md §4.17、detailed-design.md §3.6"
     accepted_constraint: "requirements.md §6.2"
-    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    spec_file: packages/core/test/cloud-mask.test.ts
     implemented: true
     input: |-
       cut の柱 C と、C を含む fill の柱 B(1 色。並びは B が先)で: a. 3 点がすべて C の中のノード b. makeMaskPotree の「点が 1 つのノード」で、その点が C の中 c. a の先頭の点だけ C の外で B の中
@@ -94,7 +94,7 @@ cases:
     priority: normal
     target: "workers/tasks.ts の octreeNodeMask"
     design_ref: "detailed-design.md §4.17、detailed-design.md §4.19、detailed-design.md §4.5"
-    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    spec_file: packages/core/test/cloud-mask.test.ts
     implemented: true
     input: |-
       属性 position・rgb・intensity のノード(5 点)で、a. 箱は柱 V(cut)と交わるが点はどれも V の外 b. 2 番目と 4 番目の点が V の中
@@ -110,7 +110,7 @@ cases:
     priority: normal
     target: "mask/cloud-mask.ts の rgb の無い点群"
     design_ref: "detailed-design.md §4.17"
-    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    spec_file: packages/core/test/cloud-mask.test.ts
     implemented: true
     input: |-
       属性 position・intensity のノードで、点を cut の柱 C の中に 1 点・fill の柱 B(1 色)の中に 2 点・外に 1 点置いて octreeNodeMask を回す。
@@ -126,7 +126,7 @@ cases:
     priority: normal
     target: "workers/tasks.ts の plyMask"
     design_ref: "detailed-design.md §4.17、detailed-design.md §4.6、detailed-design.md §2.5"
-    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    spec_file: packages/core/test/cloud-mask.test.ts
     implemented: true
     input: |-
       site_transform が z 軸まわり +90° と並進 (10, 0, 0) で、makePly(頂点 4 件・件数 10 桁・camera 要素あり)の頂点を UT-280 の P1・P3・P4・P5 と同じデータセット座標に置く: a. 柱 V [9,11] × [0,2] z −1〜1(cut) b. a の V を fill・1 色 (1, 2, 3) c. 全部を囲む cut の柱 d. どの頂点も含まない cut の柱
@@ -143,7 +143,7 @@ cases:
     priority: normal
     target: "exportBundle の色の集計(段 3)"
     design_ref: "detailed-design.md §5.10、detailed-design.md §3.4、detailed-design.md §2.7"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       合成 bundle K の d0 の八分木を、hierarchy.bin の記録の順と octree.bin の offset の順が逆の変種にし、export.panorama.fillColor を average にして全ノードを囲む fill の柱で exportBundle を回す。octreeNodeCollect を vi.spyOn で包む。b. 候補ノードの 1 つの範囲が octree.bin を超える変種 c. aggregate の 1 回目で abort
@@ -159,7 +159,7 @@ cases:
     priority: normal
     target: "exportBundle の集計の要否"
     design_ref: "detailed-design.md §4.12、detailed-design.md §5.8"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       合成 bundle K で octreeNodeCollect の呼び出しを数える: a. fillColor average と fill の柱(d0 のノードだけと交わる) b. a の fillColor を "#808080" にした c. cut の柱だけ
@@ -175,7 +175,7 @@ cases:
     priority: normal
     target: "mask/cloud-mask.ts の中の点の数"
     design_ref: "detailed-design.md §4.17、detailed-design.md §3.3"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       fillColor を average にした合成 bundle K で exportBundle を回す: a. fill の柱 B(色 40 の点 2 つと色 50 の点 2 つを含む)と、B の色 50 の 2 点だけを含む cut の柱 C(並びは C が先) b. d0 の PLY の頂点だけを含み八分木の点を含まない fill の柱 D

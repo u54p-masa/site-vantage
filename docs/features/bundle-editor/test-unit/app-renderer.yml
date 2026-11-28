@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "renderer/view の LodSelector の選ぶ規則"
     design_ref: "detailed-design.md §4.23、detailed-design.md §5.14、functional-design.md §4.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       クロップの箱なし。カメラはパースペクティブで原点から +x を向く。根だけの 4 データセット(boundingBox が根の箱、点数は各 1,000、上限 100 万): D1 中心 (2.985, 0, 0)・半分の幅 (1, 2, 2)(半径 3、約 100.5 px) D2 中心 (3.015, 0, 0)・同じ幅(約 99.5 px) D3 中心 (−3, 0, 0)・同じ幅(カメラの後ろ) D4 中心 (0.5, 0, 0)・半分の幅 (1, 1, 1)(カメラを含む)。加えて D5: D4 と同じ箱で実ノードが無い(根 r の無い)データセット、D6: 中心 (100, 0, 0)・半分の幅 (0.1, 0.1, 0.1)(約 0.17 px)
@@ -26,7 +26,7 @@ cases:
     priority: high
     target: "renderer/view の LodSelector の上限"
     design_ref: "detailed-design.md §5.14、functional-design.md §4.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/lod-selector.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/lod-selector.test.ts
     implemented: true
     input: |-
       クロップの箱なし・パースペクティブ。boundingBox [0, 8] × [−4, 4] × [−4, 4] の 1 データセット。実ノードと点数は r 100,000・r3 300,000・r1 400,000・r2 200,000・r12 10,000・r0 50,000。カメラは (1, 0.5, 0.5) で +x を向く(r・r3 はカメラを含み、r1・r2 は約 112.4 px(同じ重みで r1 を先に候補にする)、r12 は約 109.5 px、r0 は約 94.3 px)。上限を a. 500,000 b. 600,000 c. 1,000,000 d. 1,040,000 e. 2,000,000 にする。
@@ -42,7 +42,7 @@ cases:
     priority: normal
     target: "renderer/view の NodeCache"
     design_ref: "detailed-design.md §5.14、functional-design.md §4.11"
-    spec_file: bundle-editor/packages/app/test/renderer/view/node-cache.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/node-cache.test.ts
     implemented: true
     input: |-
       上限 100。読み込み済みのノード: A 50 点(いま選ばれている)・B 60 点(最後に選ばれた時刻 1)・C 60 点(時刻 2)・D 40 点(時刻 3)。a. この状態で捨てる処理を行う b. D を 30 点にした状態(合計 200)で行う c. a の状態で B と控えに無い X の選んだ時刻を 9 に進めてから行う
@@ -59,7 +59,7 @@ cases:
     priority: normal
     target: "renderer/view の TileScheduler の今の段"
     design_ref: "detailed-design.md §5.13"
-    spec_file: bundle-editor/packages/app/test/renderer/view/tile-scheduler.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/tile-scheduler.test.ts
     implemented: true
     input: |-
       正距円筒で視野の区画が {11, 12, 19, 20}。貼った段: a. 4 区画とも 0〜2、11・12・19 は 3 も b. a に 20 の 3 を足す c. b で視野の外の区画 0 は段 0 だけ d. 11 だけ段 0 と 3(1・2 なし)、他の 3 区画は 0〜3 e. 11・12・19 だけ段 3、20 はタイルなし f. 視野の区画が空
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "renderer/view の TileScheduler の最上段"
     design_ref: "detailed-design.md §5.13、functional-design.md §2.9"
-    spec_file: bundle-editor/packages/app/test/renderer/view/tile-scheduler.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/tile-scheduler.test.ts
     implemented: true
     input: |-
       正距円筒の地点で、a. 視野の区画が {11, 12, 19, 20} のとき b. 続けて視野が {12, 13, 20, 21} に動いたとき c. 別の地点へ移って視野が {11, 12, 19, 20} のとき に、最上段で求める区画を取り出す。
@@ -91,7 +91,7 @@ cases:
     priority: high
     target: "renderer/map の MapModel の地図の置き方"
     design_ref: "detailed-design.md §4.24、functional-design.md §2.13"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
       幅 6・高さ 4 px、resolution 0.5 の地図で、a. origin [10, 20, 0]・site_transform 恒等 b. origin [10, 20, π/2] c. b に z 軸まわり +90°(r11 0, r12 −1, r21 1, r22 0)・並進 (1, 2, 3) d. c に r13 5・r23 5・r31 1・tz 7 を足したもの。画素の角 (0, 0)・(6, 4) と画素の中心 (0.5, 0.5) をサイト座標へ移す。
@@ -108,7 +108,7 @@ cases:
     priority: normal
     target: "renderer/map の MapModel の当たりと扇"
     design_ref: "detailed-design.md §4.24、functional-design.md §2.13"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
       MapModel に渡した表示中の階の画面上の位置が M1 (100, 100)・M2 (105, 100)・M3 (101, 100)(hidden)、別の階の M4 (100, 101)。a. 押した位置 (100, 108)・(100, 108.01)・(103, 100)・(100.5, 101) b. 扇: 縦の画角 90° で縦横比 1、縦の画角 60° で縦横比 2、水平の向き 30°
@@ -124,7 +124,7 @@ cases:
     priority: normal
     target: "renderer/map の MapModel の表示中の階と範囲"
     design_ref: "detailed-design.md §5.16、detailed-design.md §4.24、detailed-design.md §4.62、functional-design.md §2.13"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
       要約の floors が 1F・2F・3F。a. setDisplayFloors([0]) の後に fit b. setDisplayFloors([2]) の後に fit c. [2] のまま、画面の中にある 3F の地点へ今の地点を移して ensureVisible d. [2] のまま、画面の外にある 3F の地点へ移して ensureVisible e. d の後に [2] をもう 1 度 setDisplayFloors f. 階が空の要約で setDisplayFloors(null)
@@ -141,7 +141,7 @@ cases:
     priority: normal
     target: "CloudSettings"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.10"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-settings.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-settings.service.test.ts
     implemented: true
     input: |-
       a. 新しいインスタンスの既定と選び口 b. 別を固定・固定の px 5・上限 1 億にした後に、新しいインスタンスを作る c. b の前のインスタンスへ選び口に無い別 'auto'・固定の px 0・6・2.5 と上限 100 万・500 万・2 億を渡す d. c の後に別をアダプティブへ戻す
@@ -158,7 +158,7 @@ cases:
     priority: normal
     target: "renderer/view の LookControls の向きと画角"
     design_ref: "detailed-design.md §4.23、functional-design.md §2.9"
-    spec_file: bundle-editor/packages/app/test/renderer/view/look-controls.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/look-controls.test.ts
     implemented: true
     input: |-
       a. 既定の画角 b. 上下を 84.9°・85°・85.1°・90°・−85°・−90° にする操作 c. 画角を 30°・29.9°・100°・100.1°・10° にするホイールの操作 d. 水平の向き 0° から右へドラッグする
@@ -176,7 +176,7 @@ cases:
     priority: high
     target: "ProjectStore の開いた直後の状態"
     design_ref: "detailed-design.md §5.17、detailed-design.md §4.22、functional-design.md §2.15"
-    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/project-store.service.test.ts
     implemented: true
     input: |-
       偽の ReaderClient の projectProbe が a. opened(パス P・値 V) b. none(パス P) c. mismatch(パス P・{serial}) d. invalid(パス P・{ code: PROJECT_VERSION })を返す。それぞれの後に「保存」を行う。
@@ -193,7 +193,7 @@ cases:
     priority: high
     target: "ProjectStore の未保存の印"
     design_ref: "detailed-design.md §4.22、functional-design.md §2.15"
-    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/project-store.service.test.ts
     implemented: true
     input: |-
       a. 新規で volumes・masks2d が空・export が {} b. a の export を { strengthDeg: 1 } に c. a の volumes に柱 1 つ d. 開いている状態(値 V)で volumes に柱を足し、続けて元の V に戻す e. d の操作のあいだの setDirty の呼び出し
@@ -209,7 +209,7 @@ cases:
     priority: high
     target: "ProjectStore の保存と別名で保存"
     design_ref: "detailed-design.md §5.17、functional-design.md §2.15"
-    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/project-store.service.test.ts
     implemented: true
     input: |-
       新規(隣のパス P)で中身を変えた状態から: a. projectSave が exists、saveProjectDialog がパス Q を返し、Q への overwrite が saved b. a のダイアログが null(取り消し) c. create が error OUTPUT_DIR_NOT_FOUND
@@ -226,7 +226,7 @@ cases:
     priority: high
     target: "renderer/services/project-store.service.ts の ProjectStore の save"
     design_ref: "detailed-design.md §5.17"
-    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/project-store.service.test.ts
     implemented: true
     input: |-
       opened(パス P)で値を A にして save し、projectSave の応答を返す前に値を B(A のボリュームを多角形にしたもの)へ変え、それから応答を saved で返す。続けて値を A へ戻し、また B にして save し、値を変えずに応答を返す。projectSave の応答は試験が決める偽物
@@ -243,7 +243,7 @@ cases:
     priority: high
     target: "renderer/services/project-store.service.ts の ProjectStore の save"
     design_ref: "detailed-design.md §5.17"
-    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/project-store.service.test.ts
     implemented: true
     input: |-
       opened(パス P)で値を A にして save、応答の前に値を B にして save する。続けて値を A にして save、値を B にして save し、前者の projectSave を OUTPUT_DIR_NOT_FOUND で失敗させる。projectSave の応答は試験が決める偽物
@@ -261,7 +261,7 @@ cases:
     priority: normal
     target: "ErrorMessageService"
     design_ref: "detailed-design.md §4.22、detailed-design.md §3.11"
-    spec_file: bundle-editor/packages/app/test/renderer/services/error-message.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/error-message.service.test.ts
     implemented: true
     input: |-
       偽の辞書の引き手で、core の ERROR_CODES・WARNING_CODES の全部と、アプリのエラーコード・警告コードの全部を { code, params: { dataset: 'd' } } で引く。
@@ -277,7 +277,7 @@ cases:
     priority: high
     target: "ErrorMessageService"
     design_ref: "detailed-design.md §4.22、detailed-design.md §3.16"
-    spec_file: bundle-editor/packages/app/test/renderer/services/error-message.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/error-message.service.test.ts
     implemented: true
     input: |-
       偽の辞書の引き手で、APP_ERROR_KEYS の全部(読み取りプロセスのコードと EXPORT_PROCESS_EXITED)を error として { code, params: {} } で引く。機能試験 FT-97 の不合格(理由が辞書キーのまま出た)の回帰。
@@ -292,7 +292,7 @@ cases:
     priority: normal
     target: "renderer/app/viewport.ts Viewport の message"
     design_ref: "detailed-design.md §5.24、detailed-design.md §5.22"
-    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-message.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/viewport-message.test.ts
     implemented: true
     input: |-
       部品は試験で組み立てないので、viewport.ts の message の算出の原文を読む。PreviewService.error を出す画面が無かった不具合(2026-10-30)の回帰。
@@ -308,7 +308,7 @@ cases:
     priority: high
     target: "ReaderClient"
     design_ref: "detailed-design.md §4.22、detailed-design.md §3.10"
-    spec_file: bundle-editor/packages/app/test/renderer/services/reader-client.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/reader-client.service.test.ts
     implemented: true
     input: |-
       Node の MessageChannel の片側を偽の読み取りプロセスにして: a. 要求を 3 つ送り、応答を逆の順に返す b. 進捗を 2 つ返してから応答する c. AbortController の signal を付けた要求を中断し、その後に同じ id の応答を返す d. 応答を待つ要求 2 つを残して port を閉じる
@@ -325,7 +325,7 @@ cases:
     priority: normal
     target: "BundleSession の開く操作の確認(ProjectStore と confirmUnsaved)"
     design_ref: "detailed-design.md §5.17、detailed-design.md §5.11、functional-design.md §2.15"
-    spec_file: bundle-editor/packages/app/test/renderer/services/bundle-session.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/bundle-session.service.test.ts
     implemented: true
     input: |-
       印が立った状態で bundle を開く操作をし、偽の confirmUnsaved が a. save(保存は成功) b. save(別名で保存のダイアログが null) c. discard d. cancel を返す。
@@ -340,7 +340,7 @@ cases:
     priority: high
     target: "BundleSession の開く・切り替え"
     design_ref: "detailed-design.md §5.11、detailed-design.md §5.17、functional-design.md §4.9"
-    spec_file: bundle-editor/packages/app/test/renderer/services/bundle-session.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/bundle-session.service.test.ts
     implemented: true
     input: |-
       世代 1 で bundle A を開き、応答を待つ要求を 2 つ残した状態で、偽の startReader が世代 2 を返し、世代 2 の open が a. error STRUCTURE_MISSING b. 要約 B を返す。
@@ -356,7 +356,7 @@ cases:
     priority: normal
     target: "BundleSession の異常終了の扱い"
     design_ref: "detailed-design.md §5.17、detailed-design.md §3.9"
-    spec_file: bundle-editor/packages/app/test/renderer/services/bundle-session.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/bundle-session.service.test.ts
     implemented: true
     input: |-
       bundle B を開いた状態で偽の onReaderExited を発火させる: a. 未保存の印が偽 b. 印が真で確認が save、新しい世代 3 の projectSave が saved c. 印が真で確認が discard
@@ -373,7 +373,7 @@ cases:
     priority: normal
     target: "ReaderPortReceiver の受け入れの枝"
     design_ref: "detailed-design.md §3.9、detailed-design.md §4.22"
-    spec_file: bundle-editor/packages/app/test/renderer/services/reader-port-receiver.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/reader-port-receiver.service.test.ts
     implemented: true
     input: |-
       偽の window に世代 2 の port を待たせ、message の事象を送る: a. 送り手が自分・オリジン app://bundle-editor・型の印あり・世代 2 b. 送り手が別 c. オリジン app://other d. 型の印なし e. 世代 1 f. 待つ前に世代 3 の port(f)が届き、その後に世代 3 を待つ。続けてもう 1 度世代 3 を待ち、port(next)を送る g. data が null・文字列 h. 型の印と世代 3 はあるが port が空
@@ -389,7 +389,7 @@ cases:
     priority: normal
     target: "renderer/view の LookControls の DOM の配線(attachLookControls)"
     design_ref: "detailed-design.md §4.23、functional-design.md §2.9"
-    spec_file: bundle-editor/packages/app/test/renderer/view/look-controls.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/look-controls.test.ts
     implemented: true
     input: |-
       要素の高さ 500 px、既定の画角 75°(1 px あたり 0.15°)。要素と window は Node の EventTarget。次の順に事象を送る: a. 表示中に左ボタン(button 0)で (100, 100) を押し、(150, 120) へ動かす e. 離してから (200, 120) へ動かす b. 右ボタン(button 2)で押して動かす d. 左ボタンで押した後に表示中でなくなってから動かす c. 表示中でないときに押し、表示中に戻して動かし、表示中でないときにホイール(deltaY 100) f. 表示中にホイール(deltaY 100) g. 解除の関数を呼んだ後に押す・動かす・ホイール(deltaY −100)
@@ -407,7 +407,7 @@ cases:
     priority: normal
     target: "ProjectStore の開く(openFromDialog)・新規(newProject)と bundle の無いときの保存"
     design_ref: "detailed-design.md §5.17、detailed-design.md §4.22、functional-design.md §2.15"
-    spec_file: bundle-editor/packages/app/test/renderer/services/project-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/project-store.service.test.ts
     implemented: true
     input: |-
       a. bundle を開く前(projectProbe を当てる前)に新規・保存・別名で保存を行う。新規(隣のパス P)で中身を変えた状態から、ファイルダイアログが Q を返して projectOpen が b. ダイアログが null(取り消し) c. opened(パス Q・値 W) d. mismatch(パス Q・{size, serial}) e. invalid(パス Q・PROJECT_VERSION) f. none g. 誤り PROJECT_NOT_FOUND で拒否 h. 開いている状態(パス Q・値 W)から新規
@@ -426,7 +426,7 @@ cases:
     priority: normal
     target: "renderer/services/i18n.service.ts の interpolate・I18nService・AppTranslocoLoader"
     design_ref: "detailed-design.md §3.11"
-    spec_file: bundle-editor/packages/app/test/renderer/services/i18n.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/i18n.service.test.ts
     implemented: true
     input: |-
       a. interpolate に '{a} と {b}'({a: 1, b: 'x'})・'{a} と {c}'({a: 0})・'{a}'(params なし)・'{a}{a}'({a: null})・'括弧 {} と { a }'({a: 1}) b. 偽の TranslocoService(辞書 'view.title' = '地点 {name}'、'view.nested' はオブジェクト、無いキーはキーを返す)で、view.title({name: 'P1'})・view.title(params なし)・view.nested・view.missing({name: 'P1'})を引く c. 偽の fetch(i18n/ja.json は 200、他は 404)で ja と en を読む
@@ -443,7 +443,7 @@ cases:
     priority: high
     target: "renderer/map の MapModel の screenMarkers・floorBounds と hitMarker(出す地点の判定は shared/floors.ts の isMarkerPoint)"
     design_ref: "detailed-design.md §4.24、functional-design.md §2.13"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
       階 1F・2F の要約に、1F の A (0, 0)(出す)・H (50, 0)(hidden)・N (0, 40)(nvr が無い)と 2F の B (100, 100)(出す)を置き、画面 200 × 100 で今の地点を A、表示中の階を [1F] にする。a. 画面のマーカーを引く b. 表示の範囲を引く c. fit してから N と A の画面の位置で当たりを引く
@@ -460,7 +460,7 @@ cases:
     priority: normal
     target: "renderer/map の MapModel の範囲・画面の内外・site_transform の欠けた要素"
     design_ref: "detailed-design.md §4.24、detailed-design.md §4.62、detailed-design.md §5.16"
-    spec_file: bundle-editor/packages/app/test/renderer/map/map-model.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
     implemented: true
     input: |-
       a. site_transform の回転・並進が空の配列の地図(高さ 4・resolution 0.5・origin [10, 20, 0]) b. 要約の無いモデル(画面 200 × 100)で、表示中の階 [0] を渡してから fit する c. 階の無い要約で、今の地点が無し・ある状態で表示中の階 null を渡す d. 階 1F・2F の要約(地点は hidden の 1 つ)に、1F の画像(10 × 4、左上が (0, 4))と 2F の画像(2 × 2、左上が (100, 100))を足し、表示中の階に [1F]・[2F]・[1F, 2F] の順に渡す e. 階の無い要約に d の 2 つの画像を階なしで足し、表示中の階 null f. 画面の大きさを決める前と、画面 200 × 100・scale 1・中心 (0, 0) で、縁ちょうどの 4 点 (−100, 0)・(100, 0)・(0, 50)・(0, −50) と縁の 0.5 外の 4 点を見えるようにする
@@ -479,7 +479,7 @@ cases:
     priority: normal
     target: "ReaderClient の閉じた後・中断済み・警告・知らない id の取り消しと isAborted・asProtocolError"
     design_ref: "detailed-design.md §4.22、detailed-design.md §3.10"
-    spec_file: bundle-editor/packages/app/test/renderer/services/reader-client.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/reader-client.service.test.ts
     implemented: true
     input: |-
       偽の port(送ったものを記録し、start を持たない)で: a. close を 2 回呼んでから要求する b. 中断済みの signal を付けて要求する c. 聞き手 A・B を足し、警告 CLOUD_UNREADABLE を受け、A を外してから警告 MAP_UNREADABLE を受け、知らない id 99 を取り消す d. isAborted に ABORTED・INTERNAL の ReaderRequestError・Error・文字列を、asProtocolError に INTERNAL の ReaderRequestError・Error('e')・'x'・3 を渡す
@@ -497,7 +497,7 @@ cases:
     priority: normal
     target: "BundleSession の confirmLeave の印が偽の枝・openBundle のパスあり・#probeProject と #onReaderExited の世代の照合"
     design_ref: "detailed-design.md §5.11、detailed-design.md §5.17"
-    spec_file: bundle-editor/packages/app/test/renderer/services/bundle-session.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/bundle-session.service.test.ts
     implemented: true
     input: |-
       a. 世代 1 で A を開いた(印は偽)状態で bundle を開く操作をし、ダイアログが /d/B.bundle を返す b. 世代 1 で A を開き印を立てた状態で、世代 7 の異常終了の知らせを受ける c. projectProbe の応答を試験が出す client(取り消し・close で拒否しない)で A・B を順に開き、A の projectProbe に opened を返してから、B の projectProbe に none を返す
@@ -514,7 +514,7 @@ cases:
     priority: low
     target: "renderer/services/bridge.service.ts の getBridge"
     design_ref: "detailed-design.md §3.9"
-    spec_file: bundle-editor/packages/app/test/renderer/services/bridge.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/bridge.service.test.ts
     implemented: true
     input: |-
       a. bundleEditor を持つ window b. 持たない window
@@ -530,7 +530,7 @@ cases:
     priority: high
     target: "renderer/view/view-engine.ts の FrameScheduler(requestRender・onBeforeRender・beforeEachRender・dispose)"
     design_ref: "detailed-design.md §4.23"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-engine.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-engine.test.ts
     implemented: true
     input: |-
       フレームの口は偽物(求められたフレームを溜め、試験が 1 回ずつ進める)。a. beforeEachRender を 1 つ付け、requestRender を 2 回呼んでからフレームを進め、もう 1 度進める b. beforeEachRender を 1 つ付け、3 回目に偽を返す onBeforeRender を付けて、求められたフレームが無くなるまで進める(上限 10 回) c. 付けてすぐ外した beforeEachRender で requestRender を 1 回、その後 requestRender を求めたまま dispose し、もう 1 度 requestRender
@@ -548,7 +548,7 @@ cases:
     priority: high
     target: "renderer/view/pano-node.ts の PanoNode の constructor と placeAt"
     design_ref: "detailed-design.md §4.23、§5.12"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pano-node.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pano-node.test.ts
     implemented: true
     input: |-
       a. 正距円筒の PanoNode を、サイトの原点から約 14 m の地点(M6 の mtg-03/00002 の位置と siteQuaternion)を中心に作る b. a の区画 0・9・14・27 の格子の頂点 4 つ c. a に placeAt([1, 2, 3]) を当てる

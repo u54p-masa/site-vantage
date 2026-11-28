@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "renderer/edit/placement.ts の矩形の離した時の遷移(3D)"
     design_ref: "detailed-design.md §2.11、detailed-design.md §5.19、functional-design.md §2.18"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       床 1・1 つ目の角 (0,0) の下書きで、段階 × クリックか × 離した位置: a. pressed・真・(2,3) b. pressed・真・(0.01,0.01) c. pressed・偽・(0.049,3) d. pressed・偽・(2,3) e. armed・真・(2,3) f. armed・偽・(2,3) g. armed・真と偽・(0.049,3) h. armed・平面の座標に直せない位置(null)
@@ -27,7 +27,7 @@ cases:
     priority: normal
     target: "renderer/edit/placement.ts の矩形の離した時の遷移(2D)"
     design_ref: "detailed-design.md §2.11、functional-design.md §2.20"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       1 つ目の角 (10, 170) の下書きで a. pressed・クリック・(10, 170) b. a の armed で (20, −170) で離す c. a の armed で (10.19, 175) で離す d. a の armed で null で離す
@@ -43,7 +43,7 @@ cases:
     priority: high
     target: "renderer/services/edit-store.service.ts EditStore の矩形の押す・動き・離す"
     design_ref: "detailed-design.md §2.11、detailed-design.md §5.19、functional-design.md §2.18"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       V0・道具 volumeRect・床の点の高さ 1.5 で a. (0,0) で押して動かさず離す(クリック) b. 押さずに (2,3) へ動かす c. (2,3) で押す d. (2,3) で離す(クリック)。別に e. a の後に (0.04,3) で離す f. (0,0) で押して (2,3) までドラッグして離す(クリックでない)
@@ -60,7 +60,7 @@ cases:
     priority: normal
     target: "renderer/services/edit-store.service.ts EditStore の矩形の取りやめと 2D の矩形"
     design_ref: "detailed-design.md §2.11、detailed-design.md §5.19、functional-design.md §2.17、functional-design.md §2.20"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       V0 で A を選んだまま、道具 volumeRect で a. (5,5) でクリックして armed にしてから Esc b. armed にしてから道具を volumePolygon へ c. (5,5) で押した(pressed)まま Esc。道具 maskRect・今の地点 P で d. (10, 30) でクリックし (20, 40) でクリック
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "renderer/edit/placement.ts の置いている途中の図形(多角形)"
     design_ref: "detailed-design.md §4.26、functional-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       3D の下書きとカーソル・最初の頂点までの px で a. (0,0)・カーソル (4,0)・50 b. (0,0)・(4,0)・カーソル (4,4)・50 c. (0,0)・(4,0)・(4,4)・カーソル (0,4)・50 d. c と同じでカーソルまで 10 と 10.1 e. (0,0)・(4,4)・(4,0)・カーソル (0,4) と (2,−2)・50
@@ -95,7 +95,7 @@ cases:
     priority: normal
     target: "renderer/edit/placement.ts の置いている途中の図形(矩形)"
     design_ref: "detailed-design.md §4.26、detailed-design.md §5.19、functional-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       1 つ目の角 (0,0) の 3D の下書きで a. pressed・カーソル (2,3) b. armed・カーソル (2,3) c. b の後にカーソル null d. 2D の 1 つ目の角 (10, 30)・armed・カーソル (20, 40)
@@ -111,7 +111,7 @@ cases:
     priority: normal
     target: "renderer/edit/placement.ts の置いている途中の図形(2D の受け付けない位置)"
     design_ref: "detailed-design.md §4.26、functional-design.md §2.17、functional-design.md §2.20"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       2D の下書きで a. (80,0)・(80,120)・(80,−120)・カーソル (70,60)・50 px b. a の下書き・カーソル (80,1)・5 px c. (0,0)・(10,10)・(10,0)・カーソル (0,10)・50 px d. c の下書き・カーソル (5,−5)・50 px
@@ -127,7 +127,7 @@ cases:
     priority: normal
     target: "renderer/edit/edit-look.ts の見た目の表"
     design_ref: "detailed-design.md §4.26、functional-design.md §2.19、functional-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-look.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/edit-look.test.ts
     implemented: true
     input: |-
       見た目の表を読む: a. ハンドルの種類ごとの形・色・大きさ・不透明度 b. 強調色・灰青・赤・水色・紫の値 c. 置いている途中の点・閉じられる印・置いた辺・仮の辺・案内の円
@@ -144,7 +144,7 @@ cases:
     priority: normal
     target: "renderer/edit/edit-look.ts の値の札、辞書 edit の dragHeight・dragRotation"
     design_ref: "detailed-design.md §4.26、detailed-design.md §3.16、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-look.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/edit-look.test.ts
     implemented: true
     input: |-
       a. 高さ(上面・底面)のドラッグで zBottom 1.2・zTop 3.456 と zBottom −0.05 b. 回転のドラッグで rotationDeg 12・12.06・180・−180・181・−181・540・−540 c. 角・辺・頂点・中点・本体のドラッグとドラッグなし d. a の 1 つ目と b の 12 を辞書 ja.json の文言へ差し込む
@@ -162,7 +162,7 @@ cases:
     priority: high
     target: "renderer/view/edit-layer.ts EditLayer の update"
     design_ref: "detailed-design.md §4.27、functional-design.md §2.17、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-layer.test.ts
     implemented: true
     input: |-
       three の Scene に EditLayer を作り(edit-icons.ts の canvas は vi.mock で空のテクスチャに差し替える)、ボリューム・2D マスクを持たせず、表示 pano と cloud のそれぞれで a. 多角形の図形(点・閉じられる印・実線・破線・受け付けない位置)だけ b. 矩形の下書きの図形だけ c. 本体を除く全種のハンドルだけ d. 回転の案内の円だけ を持つ状態で update する
@@ -180,7 +180,7 @@ cases:
     priority: normal
     target: "renderer/view/view-controller.ts ViewController のカーソルを決める所"
     design_ref: "detailed-design.md §4.27、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       回転のハンドルに載っているか × マーカーに載っているか の 4 通り: a. 真・真 b. 真・偽 c. 偽・真 d. 偽・偽
@@ -196,7 +196,7 @@ cases:
     priority: normal
     target: "renderer/view/edit-pointer.ts の閾値の参照、renderer/edit/placement.ts のクリックの閾値の定数"
     design_ref: "detailed-design.md §2.11、detailed-design.md §4.27、functional-design.md §2.17"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-pointer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-pointer.test.ts
     implemented: true
     input: |-
       a. placement.ts の閾値の定数の値 b. vi.mock で定数を 8 に差し替え、矩形・多角形・選ぶの道具でそれぞれ 7.9 px と 8 px 動かして離す
@@ -212,7 +212,7 @@ cases:
     priority: normal
     target: "renderer/edit/placement.ts の置いている途中の図形の残りの枝"
     design_ref: "detailed-design.md §4.26、detailed-design.md §5.19"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       3D の下書きで a. 半径 10 の円の 64 点・カーソル (0,0)・50 px b. (0,0)・(4,0)・カーソル (0,0.1)・0 px c. (0,0)・(4,0)・(4,4)・カーソル null・50 px d. 2D の (0,0) だけ・カーソル (5,5)・50 px
@@ -228,7 +228,7 @@ cases:
     priority: normal
     target: "renderer/view/edit-layer.ts・renderer/view/edit-icons.ts・renderer/edit/edit-look.ts の原文"
     design_ref: "detailed-design.md §4.26、detailed-design.md §1.8"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-look.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/edit-look.test.ts
     implemented: true
     input: |-
       join(process.cwd(), …) で 3 ファイルの原文を読み、0x に続く 16 進 6 桁と、引用符の中の # に続く 16 進 6 桁を数える
@@ -245,7 +245,7 @@ cases:
     priority: high
     target: "renderer/view/edit-icons.ts の iconTexture"
     design_ref: "detailed-design.md §4.27、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-icons.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-icons.test.ts
     implemented: true
     input: |-
       document.createElement と Path2D を描いた操作を記録する偽物に差し替え、HANDLE_LOOKS の null でない全部と DRAFT_LOOK.closable、高さの矢印を π/3 回したものの texture を作る
@@ -260,7 +260,7 @@ cases:
     priority: high
     target: "renderer/view/edit-icons.ts の iconTexture の形の描き方"
     design_ref: "detailed-design.md §4.27、functional-design.md §2.19"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-icons.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-icons.test.ts
     implemented: true
     input: |-
       UT-1260 と同じ偽物で、描いた塗り・線の外形(線は太さの半分を外へ足し、弧は内外の半径で取る)を倍率で割った画面の px で読む。a. 回転の円弧以外の見た目(角・辺・頂点・中点の四角、高さの矢印、閉じられる最初の頂点) b. 回転の円弧 c. 高さの矢印を 0°・30°・45°・90°・135° 回したもの
@@ -277,7 +277,7 @@ cases:
     priority: normal
     target: "renderer/view/edit-layer.ts の点の材質の大きさ、renderer/edit/edit-look.ts の iconSidePx"
     design_ref: "detailed-design.md §4.27"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-layer.test.ts
     implemented: true
     input: |-
       UT-715 の handles(全種のハンドル)と polygon(点と閉じられる印)の行をパノラマ表示で update し、Points の PointsMaterial.size を集める

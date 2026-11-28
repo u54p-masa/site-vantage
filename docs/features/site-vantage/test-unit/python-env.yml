@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/main/python-env/pyenv-paths.ts の bundledUvPath"
     design_ref: "detailed-design.md §66.2"
-    spec_file: site-vantage/test/main/python-env/pyenv-paths.test.ts
+    spec_file: packages/app/test/main/python-env/pyenv-paths.test.ts
     implemented: true
     input: "resourcesPath R・appRoot A で a. packaged 真・win32 b. packaged 真・linux c. packaged 偽・win32 d. packaged 偽・linux"
     expected: "a. R/uv/uv.exe b. R/uv/uv c. A/tools/uv/win32/uv.exe d. A/tools/uv/linux/uv"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/main/python-env/pyenv-paths.ts の uvCommand"
     design_ref: "detailed-design.md §66.2"
-    spec_file: site-vantage/test/main/python-env/pyenv-paths.test.ts
+    spec_file: packages/app/test/main/python-env/pyenv-paths.test.ts
     implemented: true
     input: "UT-7100 の a〜d の各組で、偽の exists を a. 真 b. 偽 にする"
     expected: "packaged 真の組は a・b とも bundledUvPath と同じパス(PATH に落ちない)。packaged 偽の組は a で bundledUvPath、b で 'uv'"
@@ -37,7 +37,7 @@ cases:
     priority: normal
     target: "src/main/python-env/pyenv-paths.ts の pythonEnvDirs・venvPython"
     design_ref: "detailed-design.md §66.2"
-    spec_file: site-vantage/test/main/python-env/pyenv-paths.test.ts
+    spec_file: packages/app/test/main/python-env/pyenv-paths.test.ts
     implemented: true
     input: "a. pythonEnvDirs(T) b. venvPython(V, 'win32') c. venvPython(V, 'linux')"
     expected: "a. {python: T/python, uvCache: T/uv-cache}(ほかのキーが無い) b. V/Scripts/python.exe c. V/bin/python"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/main/python-env/pyenv-builder.ts の createVenv・uvEnv"
     design_ref: "detailed-design.md §66.3"
-    spec_file: site-vantage/test/main/python-env/pyenv-builder.test.ts
+    spec_file: packages/app/test/main/python-env/pyenv-builder.test.ts
     implemented: true
     input: "uv U・導入先 T・venv V・lock L(絶対パス)、偽の run をどちらも 0 にして a. platform win32 と afterVenv を渡す b. platform linux c. platform を省く d. uvEnv(T) を単独で呼ぶ"
     expected: "1. run は 2 回で、command が U、args が [venv, --python, 3.12, V] → [pip, sync, L, --python, venvPython(V, platform)](c は process.platform)。2. どちらも cwd が dirname(V)、env が 4 つの値だけ。3. args に --cache-dir・--python-preference が無い。4. a の afterVenv は 2 つの run の間に 1 回。5. {ok: true} 6. d は 4 つの値の 4 キーだけ"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/main/python-env/pyenv-builder.ts の createVenv"
     design_ref: "detailed-design.md §66.3"
-    spec_file: site-vantage/test/main/python-env/pyenv-builder.test.ts
+    spec_file: packages/app/test/main/python-env/pyenv-builder.test.ts
     implemented: true
     input: "afterVenv を渡し、偽の run で a. uv venv が 1 b. uv pip sync が 1 c. uv venv が null(起こせない) d. uv venv で reject(中止)"
     expected: "a. envFailed・run 1 回・afterVenv 0 回 b. envFailed・run 2 回・afterVenv 1 回 c. envFailed d. 同じ理由で reject する"
@@ -76,7 +76,7 @@ cases:
     priority: normal
     target: "src/main/python-env/pyenv-check.ts の checkUv・UV_CHECK_TIMEOUT_MS"
     design_ref: "detailed-design.md §66.4"
-    spec_file: site-vantage/test/main/python-env/pyenv-check.test.ts
+    spec_file: packages/app/test/main/python-env/pyenv-check.test.ts
     implemented: true
     input: "uv U に対する偽の run で a. 0・stdout 'uv 0.1.0'(固定の版と違う) b. 2 c. null d. reject e. timeoutMs を省いて偽の時計で 10,000 ms まで返さない f. timeoutMs 50 で返さない"
     expected: "1. run の command が U・args が [--version]。2. a は null(版は見ない)。b・c・d・e・f は 'noUv' で、例外が外へ出ない。3. UV_CHECK_TIMEOUT_MS が 10000"
@@ -89,7 +89,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-check.ts の runInstallCheck の行 uv"
     design_ref: "detailed-design.md §66.4"
-    spec_file: site-vantage/test/main/ai/install-check.test.ts
+    spec_file: packages/app/test/main/ai/install-check.test.ts
     implemented: true
     input: "ほかの行をすべて満たす偽の口で a. native・uv --version 成功 b. native・失敗 c. wsl の形"
     expected: "a. rows の disk の直後に行 uv が ok で在り、点検は ok b. 行 uv が ok 偽・理由 noUv で点検の ok が偽 c. 行 uv が無く、uv を呼ばない"
@@ -102,7 +102,7 @@ cases:
     priority: normal
     target: "scripts/fetch-uv.ts の ensureUv と CLI"
     design_ref: "detailed-design.md §66.5"
-    spec_file: site-vantage/test/scripts/fetch-uv.test.ts
+    spec_file: packages/app/test/scripts/fetch-uv.test.ts
     implemented: true
     input: "偽の fetchFn が試験で作った資産(win32 は uv.exe・uvx.exe を含む zip、linux は uv-x86_64-unknown-linux-gnu/uv・uvx を含む tar.gz)と合う .sha256 を返す。a. win32 b. linux c. b の後にもう一度 d. CLI の入口に --platform linux"
     expected: "1. 取得の URL が 0.13.7 の UV_ASSETS の資産とその .sha256。2. a は tools/uv/win32/uv.exe、b は tools/uv/linux/uv(0755)だけが置かれ uvx が無い。3. 印が '<版> <SHA-256>'。4. c は fetchFn を呼ばない。5. d は終了コード 0"
@@ -115,7 +115,7 @@ cases:
     priority: normal
     target: "scripts/fetch-uv.ts の照合と失敗"
     design_ref: "detailed-design.md §66.5"
-    spec_file: site-vantage/test/scripts/fetch-uv.test.ts
+    spec_file: packages/app/test/scripts/fetch-uv.test.ts
     implemented: true
     input: "a. 資産の 1 バイトを変える b. キャッシュの uv/0.13.7/ に壊れた資産を先に置く c. fetchFn を失敗させる d. 印の版が違う(古い uv が在る) e. CLI の入口で a を起こす"
     expected: "a・b・c は PackageError で tools/uv/<platform>/ に印が無く uv も置かれない(a のメッセージに不一致の旨)。d は取り直して置き直す。e は終了コード 1 で標準エラーが 1 行"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/main/ai/install-job.ts の #envNative"
     design_ref: "detailed-design.md §66.3、§15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "Windows の直接の形で、deps.uvCommand を偽の uv のパス U にして偽の子をすべて成功させ導入を流す"
     expected: "1. uv の呼び出しの command が U で、args が [venv, --python, 3.12, <版>/.venv] → [pip, sync, <版>/requirements-win.lock, --python, <版>/.venv/Scripts/python.exe]、cwd が <版>。2. どちらの env にも導入先についての 4 つの値が在り、プロキシの値も残る。3. env の進みが 0/3 → 1/3 → 2/3 の順。4. 導入は ok で終わる"
@@ -141,7 +141,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts の #ocrEnv の native の枝"
     design_ref: "detailed-design.md §66.3、§16.4.6"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "Windows の直接の形で OCR を選んで導入を流す"
     expected: "OCR の uv の呼び出しが [venv, --python, 3.12, <版>/ocr/.venv] → [pip, sync, <版>/ocr/requirements-win.lock, --python, <版>/ocr/.venv/Scripts/python.exe] で、cwd が <版>/ocr、env に 4 つの値が在る"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "scripts/package/builder-config.ts の builderConfig と linux-config.ts の linuxBuilderConfig"
     design_ref: "detailed-design.md §66.5、§15.5.6、§29.3"
-    spec_file: site-vantage/test/scripts/package/builder-config.test.ts
+    spec_file: packages/app/test/scripts/package/builder-config.test.ts
     implemented: true
     input: "作業フォルダ /w で a. builderConfig b. linuxBuilderConfig を作る"
     expected: "a・b とも extraResources に {from: /w/resources/uv, to: uv} が build-info.json・inference の行と並んで在る"
@@ -165,9 +165,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/inference/wsl/setup-user.sh・setup-ocr.sh"
+    target: "packages/app/inference/wsl/setup-user.sh・setup-ocr.sh"
     design_ref: "detailed-design.md §66.6"
-    spec_file: site-vantage/inference/install/tests/install-sh.test.sh
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
     implemented: true
     input: "SV_INFERENCE_BASE=<一時フォルダ B> で、<B>/uv-env/bin/uv に受けた環境変数と引数を書き出す偽の uv を置き、a. setup-user.sh b. setup-ocr.sh を流す(llama の配布物は試験で作った tar.gz)"
     expected: "a・b とも偽の uv が venv と pip sync で呼ばれ、どの呼び出しにも UV_PYTHON_INSTALL_DIR=B/python・UV_CACHE_DIR=B/uv-cache・UV_NO_CONFIG=1・UV_PYTHON_PREFERENCE=only-managed が在り、引数に --cache-dir が無い"
@@ -178,9 +178,9 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "site-vantage/inference/install/install.ps1"
+    target: "packages/app/inference/install/install.ps1"
     design_ref: "detailed-design.md §66.6"
-    spec_file: site-vantage/inference/install/tests/install-ps1.test.sh
+    spec_file: packages/app/inference/install/tests/install-ps1.test.sh
     implemented: true
     input: "install.ps1 を読む(pwsh があれば構文も解析する)"
     expected: "1. 最初の uv venv の行より前に $env:UV_PYTHON_INSTALL_DIR・UV_CACHE_DIR・UV_NO_CONFIG・UV_PYTHON_PREFERENCE を <Root>\\python・<Root>\\uv-cache・1・only-managed へ置く式が在る。2. uv venv・uv pip sync の行が版の環境と OCR の環境の 2 組在り、どれも --cache-dir を含まない。3. uv は PATH の uv を呼ぶ。4. pwsh があるときは構文の誤りが無い"
@@ -193,7 +193,7 @@ cases:
     priority: normal
     target: "scripts/package/uv-bundle.ts の stageUv・verifyUvBundle"
     design_ref: "detailed-design.md §66.5"
-    spec_file: site-vantage/test/scripts/package/uv-bundle.test.ts
+    spec_file: packages/app/test/scripts/package/uv-bundle.test.ts
     implemented: true
     input: "tools/uv/<platform>/ に試験の uv(印つき)を置き、stageUv(appRoot, work, platform) の後に verifyUvBundle を a. そのまま b. resources/uv/ に別のファイルを足す c. 実行ファイルの 1 バイトを変える d. Windows で x64 でない PE・Linux で x64 でない ELF に替える e. Linux で実行の権限を外す f. ライセンスを 1 つ消す"
     expected: "1. stageUv の後の <work>/resources/uv/ は実行ファイル 1 つと LICENSE-MIT・LICENSE-APACHE だけ。2. a は外れが無い。3. b〜f はそれぞれ項目 uv の外れが 1 件以上で、他の項目の外れと一緒に集まる(例外にしない)"
@@ -206,7 +206,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts の取り除きと更新の古い版の削除"
     design_ref: "detailed-design.md §66.7、§15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "導入先に versions/<旧>/・versions/<新>/・models/・downloads/・python/・uv-cache/ を置いて a. 取り除きを流す b. 新しい版への更新を流す"
     expected: "a. 5 つのフォルダが無く、job.json も消える b. versions/<旧>/・python/・uv-cache/・models/ のどれにも触れない(版のフォルダを消すのは取り除きと未完の片付けだけ)"
@@ -219,7 +219,7 @@ cases:
     priority: normal
     target: "src/main/python-env/pyenv-paths.ts"
     design_ref: "detailed-design.md §66.2"
-    spec_file: site-vantage/test/main/python-env/pyenv-paths.test.ts
+    spec_file: packages/app/test/main/python-env/pyenv-paths.test.ts
     implemented: true
     input: "UT-7100〜UT-7102 の組に加え、exists を省いて(既定の existsSync)一時フォルダに置いた uv と置かない uv で uvCommand"
     expected: "bundledUvPath・uvCommand・venvPython の分岐を真偽の両側とも通り、pyenv-paths.ts の分岐網羅が 100%"
@@ -232,7 +232,7 @@ cases:
     priority: normal
     target: "src/main/python-env/pyenv-builder.ts"
     design_ref: "detailed-design.md §66.3"
-    spec_file: site-vantage/test/main/python-env/pyenv-builder.test.ts
+    spec_file: packages/app/test/main/python-env/pyenv-builder.test.ts
     implemented: true
     input: "UT-7103・UT-7104 の組に加え、afterVenv を省いて成功させる組"
     expected: "どの経路も一度は通り、pyenv-builder.ts の分岐網羅が 100%"
@@ -245,7 +245,7 @@ cases:
     priority: normal
     target: "src/main/python-env/pyenv-check.ts"
     design_ref: "detailed-design.md §66.4"
-    spec_file: site-vantage/test/main/python-env/pyenv-check.test.ts
+    spec_file: packages/app/test/main/python-env/pyenv-check.test.ts
     implemented: true
     input: "UT-7105 の a〜f"
     expected: "pyenv-check.ts の分岐網羅が 100%"
@@ -258,7 +258,7 @@ cases:
     priority: normal
     target: "scripts/fetch-uv.ts"
     design_ref: "detailed-design.md §66.5"
-    spec_file: site-vantage/test/scripts/fetch-uv.test.ts
+    spec_file: packages/app/test/scripts/fetch-uv.test.ts
     implemented: true
     input: "UT-7107・UT-7108 の組に加え、印は合うが実行ファイルが無い組と、CLI を --platform なしで流す組"
     expected: "印が合っても実行ファイルが無ければ取り直す。どの経路も一度は通り、fetch-uv.ts の分岐網羅が 90% 以上"
@@ -271,7 +271,7 @@ cases:
     priority: normal
     target: "src/main/ai/install-job.ts の #envNative・#ocrEnv の失敗の経路"
     design_ref: "detailed-design.md §66.3、§15.5.3"
-    spec_file: site-vantage/test/main/ai/install-job.test.ts
+    spec_file: packages/app/test/main/ai/install-job.test.ts
     implemented: true
     input: "Windows の直接の形で a. 版の環境の uv venv を失敗させる b. 版の環境の uv pip sync を失敗させる c. OCR を選び、OCR の uv pip sync を失敗させる"
     expected: "a・b・c とも導入が envFailed で終わり、install.json を書かない。a・b は llama.cpp を取らず tar.exe を呼ばない"

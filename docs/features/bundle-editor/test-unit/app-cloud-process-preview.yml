@@ -13,7 +13,7 @@ cases:
     priority: high
     target: "core mask/cloud-preview.ts の needsCloudCollect・localCloudPaint"
     design_ref: "detailed-design.md §4.50、functional-design.md §3.13"
-    spec_file: bundle-editor/packages/core/test/cloud-preview.test.ts
+    spec_file: packages/core/test/cloud-preview.test.ts
     implemented: true
     input: |-
       点群への処理(強さ 5)の 6 つ: cut、blur、mosaic、fill(average)、fill(#12ab34)、fill(#808080)。それぞれ needsCloudCollect と localCloudPaint({ pointCloud }) を呼ぶ。
@@ -29,7 +29,7 @@ cases:
     priority: high
     target: "core mask/cloud-preview.ts の CloudPreviewJudge(judge・intersects・size)"
     design_ref: "detailed-design.md §4.50、functional-design.md §3.13"
-    spec_file: bundle-editor/packages/core/test/cloud-preview.test.ts
+    spec_file: packages/core/test/cloud-preview.test.ts
     implemented: true
     input: |-
       1. y・z が 0〜10 の柱を並びの順に blur9(x 0〜10、ぼかす 9 cm)・mosaic2(x 0〜4、モザイク 2 cm)・fillR(x 2〜6、#ff0000)・fillB(x 3〜6、#0000ff)・cut(x 5〜6)。blur9 の表は x 0.5・2.5・3.5・8.5(y・z 5)のボクセルだけに [10, 20, 30]、mosaic2 の表は x 0.5・2.5・3.5 のボクセルだけに [40, 50, 60] を持つ(モザイクの作り方)。点 (x, 5, 5) を x = 0.5・2.5・3.5・5.5・8.5・11 で判定する。
@@ -48,7 +48,7 @@ cases:
     priority: high
     target: "core pipeline/cloud-preview-collect.ts の collectCloudPreview"
     design_ref: "detailed-design.md §4.51"
-    spec_file: bundle-editor/packages/core/test/cloud-preview.test.ts
+    spec_file: packages/core/test/cloud-preview.test.ts
     implemented: true
     input: |-
       1. 合成 bundle K' で collectCloudPreview(bundle, VOLUMES)。同じ VOLUMES のプロジェクトで planMask と aggregateCloudColors(InlinePool・窓 2)を直に通した paints と比べる。
@@ -65,7 +65,7 @@ cases:
     priority: high
     target: "core mask/cloud-preview.ts の CloudPreviewJudge と mask/cloud-mask.ts の maskOctreeNode の突き合わせ"
     design_ref: "detailed-design.md §4.50・§4.55、functional-design.md §3.13"
-    spec_file: bundle-editor/packages/core/test/cloud-preview.test.ts
+    spec_file: packages/core/test/cloud-preview.test.ts
     implemented: true
     input: |-
       合成 bundle K' と a. VOLUMES b. 垂直のボリュームの組 VERTICAL_VOLUMES(向き 30°・120°・0°・−45° の切り取り・ぼかす・べた塗り・平均色のべた塗り。詳細設計 §4.55)のそれぞれで、collectCloudPreview の塗り方と localCloudPaint から planMask の並びの判定を組む。計画の全候補ノードについて、元の点を復号してサイト座標(整数座標 × scale + offset を site_transform で写す)で判定し、落とさない点を元の並びで「整数座標と色(塗る点は塗る色 × 色の倍率、ほかは元の色)」に並べた期待を作る。同じノードを同じ塗り方で maskOctreeNode に通して復号した点と比べる。
@@ -81,7 +81,7 @@ cases:
     priority: normal
     target: "core pipeline/cloud-preview-collect.ts の collectCloudPreview の誤り"
     design_ref: "detailed-design.md §4.51"
-    spec_file: bundle-editor/packages/core/test/cloud-preview.test.ts
+    spec_file: packages/core/test/cloud-preview.test.ts
     implemented: true
     input: |-
       合成 bundle K' で a. blur の形を蝶ネクタイの多角形 (8,0)・(10,2)・(10,0)・(8,2) にした id bow を渡す b. 中断済みの signal で [blur] を渡す。
@@ -97,7 +97,7 @@ cases:
     priority: high
     target: "cli mask-service/worker.ts の cloudPreview・cloudPaintLine、service.ts の parseServiceLine"
     design_ref: "detailed-design.md §4.51、detailed-design.md §3.5.2"
-    spec_file: bundle-editor/packages/cli/test/mask-service-cloud-preview.test.ts
+    spec_file: packages/cli/test/mask-service-cloud-preview.test.ts
     implemented: true
     input: |-
       1. cloudPaintLine に a. ('c', null) b. ('f', 色 [1,2,3]) c. ('v', 格子 { size 0.1, bx 0, by 0, bz 0, nx 1, ny 1, nz 2 }・表 { capacity 2, keys [1, −1], colors [0x010203, 0] }) を渡す。
@@ -116,7 +116,7 @@ cases:
     priority: high
     target: "app reader/mask-service-host.ts の maskCloudPreview の中継と cloudPreviewValue"
     design_ref: "detailed-design.md §4.51、detailed-design.md §4.28"
-    spec_file: bundle-editor/packages/app/test/reader/mask-service-host.test.ts
+    spec_file: packages/bundle-editor-app/test/reader/mask-service-host.test.ts
     implemented: true
     input: |-
       1. 偽の子(ready 済み)で maskCloudPreview { volumes: [A を blur 30 cm にしたもの] } を頼み、子が { paints: [{ id 'a', voxel, 格子 { size 0.3, bx 1, by 2, bz 3, nx 4, ny 5, nz 6 }, capacity 2, keys [7, −1] の base64, colors [0x0a0b0c, 0] の base64 }, { id 'f', color [1,2,3] }], invalid: ['z'] } で応える。
@@ -133,7 +133,7 @@ cases:
     priority: normal
     target: "app renderer/services/edit-ports.ts の readerMaskRequests の cloudPreview・unavailableEditPorts"
     design_ref: "detailed-design.md §4.52、detailed-design.md §3.13"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-ports.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-ports.test.ts
     implemented: true
     input: |-
       1. 引数を記録する偽の ReaderClient で cloudPreview({ volumes: [] }, signal) を呼び、{ paints: [], invalid: ['x'] } で応える。
@@ -150,7 +150,7 @@ cases:
     priority: high
     target: "app renderer/services/cloud-preview.service.ts の CloudPreviewService の setEnabled・refresh"
     design_ref: "detailed-design.md §4.52、detailed-design.md §5.43"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-preview.service.test.ts
     implemented: true
     input: |-
       ボリュームを中心 (x, 0)・1 m 四方・z 0〜2 の矩形で cut(x 0、切り取り)・red(x 2、べた塗り #FF0000)の並びにした値で、ヘルパー ready。a. OFF のまま refresh b. setEnabled(true) c. setEnabled(false) d. もう 1 度 setEnabled(false)。当てた判定を点 (x, 0, 1) の x = 0・2・4・6・9 で判定する。
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "app renderer/services/cloud-preview.service.ts の refresh と塗り方の控え(cachedPaints)・previewEntries"
     design_ref: "detailed-design.md §4.52"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-preview.service.test.ts
     implemented: true
     input: |-
       ボリュームの並び cut(x 0)・blur(x 4、ぼかす 10 cm)・avg(x 6、べた塗り average)。
@@ -186,7 +186,7 @@ cases:
     priority: normal
     target: "app renderer/services/cloud-preview.service.ts の setDragging・setServiceState"
     design_ref: "detailed-design.md §4.52、detailed-design.md §5.43"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-preview.service.test.ts
     implemented: true
     input: |-
       [blur] の値で a. 状態 starting で ON b. ドラッグ中にして ready c. ドラッグを終えて starting → ready d. もう 1 度 ready。
@@ -201,7 +201,7 @@ cases:
     priority: normal
     target: "app renderer/services/cloud-preview.service.ts の誤りの扱いと reset"
     design_ref: "detailed-design.md §4.52"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-preview.service.test.ts
     implemented: true
     input: |-
       1. [blur] で ON にし、要求を順に a. ABORTED b. MASK_SERVICE_UNAVAILABLE c. VOXEL_LIMIT(params { id: 'k' })で拒否する。d. 値を [cut] にして refresh e. [blur] に戻して要求を Error('x') で拒否する f. OFF。
@@ -218,7 +218,7 @@ cases:
     priority: normal
     target: "app renderer/services/cloud-preview.service.ts の cloudPaintKey(previewEntries の key)"
     design_ref: "detailed-design.md §4.52"
-    spec_file: bundle-editor/packages/app/test/renderer/services/cloud-preview.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/cloud-preview.service.test.ts
     implemented: true
     input: |-
       blur(ぼかす 10 cm)の鍵を基準に、a. 名前 b. 使わない色 c. パノラマへの処理 を変えたもの、d. 強さ 11 e. モザイク f. zBottom −1 g. 中心を (4, 0.5) にしたもの の鍵を作る。avg(べた塗り average)の強さを 9 にしたもの・色を #000000 にしたものの鍵も作る。fixtures の A・B の collect も見る。
@@ -234,7 +234,7 @@ cases:
     priority: high
     target: "app renderer/view/cloud-preview-apply.ts の previewNodeColors・PREVIEW_MARK"
     design_ref: "detailed-design.md §4.53"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-preview-apply.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-preview-apply.test.ts
     implemented: true
     input: |-
       判定は受けた位置を記録し、x を丸めた値で結果を引く偽物(CloudPreviewJudge の judge だけ)。
@@ -252,7 +252,7 @@ cases:
     priority: normal
     target: "app renderer/view/cloud-material.ts の createCloudMaterial・CLOUD_VERTEX_SHADER"
     design_ref: "detailed-design.md §4.53、detailed-design.md §4.48"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-material.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-material.test.ts
     implemented: true
     input: |-
       createCloudMaterial の材質の defaultAttributeValues と、頂点のシェーダの原文(空白を 1 つにつめたもの)。
@@ -268,7 +268,7 @@ cases:
     priority: high
     target: "app renderer/view/cloud-view.ts の setCloudPreview・ノードへの当て方・highlight"
     design_ref: "detailed-design.md §4.53"
-    spec_file: bundle-editor/packages/app/test/renderer/view/cloud-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/cloud-view.test.ts
     implemented: true
     input: |-
       根 'r' を読み込んで描ける印まで付けた CloudView(app-cloud-dataset-visibility.yml の共通)の各ノードに、位置 (1,1,1)・(3,1,1)・(7,7,7)、元の色 Uint8(正規化)[255,255,255, 0,0,255, 0,255,0] を入れる。判定はサイトの x 0〜2 を切り取り・2〜4 を #ff0000 で塗る(y・z 0〜2)もの(x を 100 ずらすと交わらない)。
@@ -288,7 +288,7 @@ cases:
     priority: high
     target: "app renderer/app/cloud-process-settings.ts の CloudProcessSettings"
     design_ref: "detailed-design.md §4.54、functional-design.md §2.21.2"
-    spec_file: bundle-editor/packages/app/test/renderer/app/cloud-process-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/cloud-process-settings.test.ts
     implemented: true
     input: |-
       編集の基準の値 V0 の部品。1. 選択なし・2D マスク M・ボリューム A を選ぶ。2. A を選び、方式 blur → 強さ 12 → 方式 fill → 色 #00ff00 → 既定に戻す(null)を書き、取り消しを 5 回。fillText に '#808080'・'#1f2a44'・'average'。3. 書き出し中にして方式 mosaic を書く。4. 原文の方式ごとの枝と要素の属性。
@@ -306,7 +306,7 @@ cases:
     priority: normal
     target: "app renderer/app/edit-toolbar.ts・viewport.ts・app-shell.ts・view/view-controller.ts の原文と i18n/ja.json"
     design_ref: "detailed-design.md §4.54、detailed-design.md §5.43"
-    spec_file: bundle-editor/packages/app/test/renderer/app/cloud-process-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/cloud-process-settings.test.ts
     implemented: true
     input: |-
       1. edit-toolbar.ts の点群表示の枝とパノラマ表示の枝の原文。2. viewport.ts・app-shell.ts(空白を 1 つにつめたもの)と view-controller.ts の原文。3. ja.json の edit。

@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "packages/core/src/mask/frame.ts の toLocal・fromLocal"
     design_ref: "detailed-design.md §4.55、functional-design.md §3.10"
-    spec_file: bundle-editor/packages/core/test/mask-frame.test.ts
+    spec_file: packages/core/test/mask-frame.test.ts
     implemented: true
     input: |-
       origin [2, 1] で headingDeg 0・90・180・−90・270・30 の垂直の frameOf と、水平(null)。点 p = [3, 4, 5] を toLocal し、その結果を fromLocal する。
@@ -29,7 +29,7 @@ cases:
     priority: high
     target: "packages/core/src/mask/frame.ts の dirToLocal"
     design_ref: "detailed-design.md §4.55"
-    spec_file: bundle-editor/packages/core/test/mask-frame.test.ts
+    spec_file: packages/core/test/mask-frame.test.ts
     implemented: true
     input: |-
       a. origin [2, 1]・90° の frame で [1, 0, 0]・[0, 1, 0]・[0, 0, 1] b. origin [2, 1]・30° の frame で [1, 2, 3] c. 水平(null)で [1, 2, 3]
@@ -46,7 +46,7 @@ cases:
     priority: high
     target: "packages/core/src/mask/frame.ts の frameOf・volumeOrientation"
     design_ref: "detailed-design.md §4.55・§2.22"
-    spec_file: bundle-editor/packages/core/test/mask-frame.test.ts
+    spec_file: packages/core/test/mask-frame.test.ts
     implemented: true
     input: |-
       a. 向きを省いたボリューム b. orientation 'horizontal' で plane {origin [2, 1], headingDeg 90} を持つもの c. 垂直で headingDeg 90・180・−90・450・30 d. 垂直で plane を持たないもの e. a・b・c の volumeOrientation f. c の 90° の frame を structuredClone したもの
@@ -65,7 +65,7 @@ cases:
     priority: high
     target: "packages/core/src/mask/frame.ts の volumeCorners"
     design_ref: "detailed-design.md §4.55"
-    spec_file: bundle-editor/packages/core/test/mask-frame.test.ts
+    spec_file: packages/core/test/mask-frame.test.ts
     implemented: true
     input: |-
       a. V1 b. H1 c. V1 の形を自己交差する polygon [[−1, 1], [1, 2], [1, 1], [−1, 2]] にしたもの
@@ -82,7 +82,7 @@ cases:
     priority: high
     target: "packages/core/src/mask/geometry.ts の pointInPrism"
     design_ref: "detailed-design.md §4.55、functional-design.md §3.10"
-    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    spec_file: packages/core/test/mask-geometry.test.ts
     implemented: true
     input: |-
       a. normalizeVolume(V1) に点 [2.125, 0, 1]・[1.75, 2, 2]・[2, 1, 1.5]・[2.126, 1, 1.5]・[1.749, 1, 1.5]・[2, 2.001, 1.5]・[2, −0.001, 1.5]・[2, 1, 2.001]・[2, 1, 0.999] b. a と同じ点を normalizeVolume(H1) に c. polygon [[0, 0], [1, 0], [1, 1], [0, 1]]・zBottom 0・zTop 1・box だけの手組みの柱に [0.5, 0.5, 0.5]・[1, 1, 1]・[1.5, 0.5, 0.5]
@@ -99,7 +99,7 @@ cases:
     priority: high
     target: "packages/core/src/mask/geometry.ts の rayEntry"
     design_ref: "detailed-design.md §4.55、functional-design.md §3.10"
-    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    spec_file: packages/core/test/mask-geometry.test.ts
     implemented: true
     input: |-
       normalizeVolume(V1) と normalizeVolume(H1) に、(起点, 向き) の組 a. ([4, 1, 1.5], [−1, 0, 0]) b. ([4, 1, 1.5], [−2, 0, 0]) c. ([2, 1, 1.5], [1, 0, 0]) d. ([4, 1, 1.5], [1, 0, 0]) e. ([4, 1, 2.5], [−1, 0, 0]) f. ([4, 3, 1.5], [−1, 0, 0]) g. ([4, 1, 1.5], [−1, 0.5, 0]) h. ([4, −1, 3], [−1, 1, −1])
@@ -115,7 +115,7 @@ cases:
     priority: medium
     target: "packages/core/src/mask/geometry.ts の rayEntry の dz === 0 の枝と dx === 0 && dy === 0 の枝(局所座標で)"
     design_ref: "detailed-design.md §4.55"
-    spec_file: bundle-editor/packages/core/test/mask-geometry.test.ts
+    spec_file: packages/core/test/mask-geometry.test.ts
     implemented: true
     input: |-
       normalizeVolume(V1) に a. ([2, 3, 1.5], [0, −1, 0]) b. ([2.5, 3, 1.5], [0, −1, 0]) c. ([4, 1, 1.5], [−1, 0, 0]) d. ([4, 3, 1.5], [−1, 0, 0])
@@ -131,7 +131,7 @@ cases:
     priority: high
     target: "packages/core/src/mask/normalize.ts の normalizeVolume"
     design_ref: "detailed-design.md §4.55"
-    spec_file: bundle-editor/packages/core/test/mask-normalize.test.ts
+    spec_file: packages/core/test/mask-normalize.test.ts
     implemented: true
     input: |-
       a. V1 b. H1 c. V1 の形を自己交差する polygon [[−1, 1], [1, 2], [1, 1], [−1, 2]] にしたもの
@@ -148,7 +148,7 @@ cases:
     priority: high
     target: "packages/core/src/project/schema.ts の volumeSchema(validateProject 経由)"
     design_ref: "detailed-design.md §2.22、functional-design.md §3.7"
-    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    spec_file: packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
       ボリューム 1 件の版 2 のプロジェクトで、ボリュームを a. V1(orientation 'vertical') b. a から plane を除いたもの c. a の orientation を 'diagonal' にしたもの d. a の plane.headingDeg を '90' にしたもの e. H1 に orientation 'horizontal' と plane {origin [0, 0], headingDeg 0, note: 'x'} を足したもの f. a の plane に memo: 1 を足したもの
@@ -164,7 +164,7 @@ cases:
     priority: high
     target: "packages/core/src/project/schema.ts の validateProject と mask/normalize.ts の normalizeVolume"
     design_ref: "detailed-design.md §2.22、functional-design.md §3.7"
-    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    spec_file: packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
       a. H1(向きを省く)だけの版 2 のプロジェクトを validateProject に通す b. a の結果のボリュームを normalizeVolume c. H1 に orientation 'horizontal' を足して normalizeVolume
@@ -181,7 +181,7 @@ cases:
     priority: high
     target: "packages/core/src/project/migrate.ts の migrateProject(validateAndMigrate 経由)"
     design_ref: "detailed-design.md §2.22、functional-design.md §3.7"
-    spec_file: bundle-editor/packages/core/test/migrate.test.ts
+    spec_file: packages/core/test/migrate.test.ts
     implemented: true
     input: |-
       版 1 のプロジェクトで、ボリューム a. 向きを持たない H1 相当(pointCloud 'cut'・panorama 'blur') b. a に orientation 'vertical' と plane {origin [2, 1], headingDeg 90} を足したもの
@@ -198,7 +198,7 @@ cases:
     priority: high
     target: "packages/core/src/mask/cloud-mask.ts の maskOctreeNode・collectOctreeNode"
     design_ref: "detailed-design.md §4.55、functional-design.md §3.10・§3.13"
-    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    spec_file: packages/core/test/cloud-mask.test.ts
     implemented: true
     input: |-
       makeMaskPotree で x ∈ {1.5, 1.75, 2, 2.125, 2.22}・y ∈ {−0.5, 0, 1, 2, 2.5}・z ∈ {0.5, 1, 1.5, 2, 2.5} の格子 125 点を 1 ノードに持つ点群(scale は各軸 0.125・offset 0、site_transform は恒等)。a. 点群への処理 cut の V1 b. 同じ処理の H1 c. V1 の zTop を 0.25 にしたもの d. V1 を平均色の集計の対象(fill・average)にして collectOctreeNode
@@ -215,7 +215,7 @@ cases:
     priority: high
     target: "packages/core/src/mask/pano-mask.ts の computeVisibility・maskPanoramaWith"
     design_ref: "detailed-design.md §4.55、functional-design.md §3.10・§3.11"
-    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    spec_file: packages/core/test/pano-mask.test.ts
     implemented: true
     input: |-
       makeMaskNvr・sceneDepth(UT-258 と同じ地点と壁 x = 100)で、ボリューム a. 柱 [2, 4] × [−1, 1] z −1〜1 の水平 b. 垂直 origin [3, 0]・headingDeg 0、rect 中心 [0, 0]・幅 2・奥行き 2、zBottom −1・zTop 1 c. b の headingDeg を 90 にしたもの d. b の origin を [150, 0] にしたもの(壁の向こう)。それぞれ 1 つだけを持つ計画で maskPanoramaWith を回す
@@ -231,7 +231,7 @@ cases:
     priority: medium
     target: "packages/core/src/mask/plan.ts の planMask(点群の候補・blur の格子)"
     design_ref: "detailed-design.md §4.55、functional-design.md §3.10"
-    spec_file: bundle-editor/packages/core/test/mask-plan.test.ts
+    spec_file: packages/core/test/mask-plan.test.ts
     implemented: true
     input: |-
       makeMaskBundle で、boundingBox がサイト座標の [0, 1]³ のデータセット A と [1.5, 2.5]³ のデータセット B を持つ bundle。ボリューム a. 点群への処理 cut の V1 b. 点群への処理 blur・強さ 25 の V1
@@ -247,7 +247,7 @@ cases:
     priority: high
     target: "packages/core/src/mask/report.ts の buildReport"
     design_ref: "detailed-design.md §3.20、functional-design.md §3.14"
-    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    spec_file: packages/core/test/mask-report.test.ts
     implemented: true
     input: |-
       計画のボリュームが a. V1 b. H1(向きを省く)の 2 件の buildReport
@@ -262,7 +262,7 @@ cases:
     priority: medium
     target: "packages/cli/src/commands/export.ts の renderExport と i18n/ja.json の export.colOrientation・export.orientationHorizontal・export.orientationVertical"
     design_ref: "detailed-design.md §3.20、functional-design.md §2.29.4"
-    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    spec_file: packages/cli/test/init.test.ts
     implemented: true
     input: |-
       volumes[] が orientation 'horizontal' の「水平の板」と 'vertical' の「壁の掲示」の 2 件のレポートを持つ結果を renderExport に渡す
@@ -278,7 +278,7 @@ cases:
     priority: high
     target: "packages/core/src/geometry.ts と mask/frame.ts の import"
     design_ref: "detailed-design.md §3.20・§1.9"
-    spec_file: bundle-editor/packages/core/test/geometry.test.ts
+    spec_file: packages/core/test/geometry.test.ts
     implemented: true
     input: |-
       import * as g from '@bundle-editor/core/geometry' と mask/frame.ts を直に import した値。UT-551 と同じ辿る関数で join(process.cwd(), 'packages/core/src/geometry.ts') から辿る。

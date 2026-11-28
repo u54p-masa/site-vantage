@@ -7,12 +7,12 @@ meta:
   feature: bundle-editor
   kind: unit
   updated: 2026-10-30
-  coverage_measured:         # 分岐網羅(v8)。npm run test:coverage の全体回(作業ツリー HEAD f306744bf。packages/*/src と packages/app/scripts を計測。数え直しは coverage-final.json から。除外は test-unit.yml の coverage_target どおり)。20261029-04 の編集の追加後の再実測(回帰・カバレッジ補強の後)
+  coverage_measured:         # 分岐網羅(v8)。npm run test:coverage の全体回(作業ツリー HEAD f306744bf。packages/*/src と packages/bundle-editor-app/scripts を計測。数え直しは coverage-final.json から。除外は test-unit.yml の coverage_target どおり)。20261029-04 の編集の追加後の再実測(回帰・カバレッジ補強の後)
     all_files: {branch: 95.4, stmts: 96.73, funcs: 95.19, lines: 97.6}   # vitest.config.ts の除外を適用した値(3881/4068)
     core_src_branch: 95.69   # 1755/1834。目標 90% 以上 = 達成
     cli_src_branch: 88.24    # 285/323(mask-service/worker-entry.ts を仕様の除外どおり外した)。目標 85% 以上 = 達成
     pure_layer_branch: "目標 100% = 達成(467/467)。zip/records 60/60・nvr/layout 41/41・nvr/depth 10/10・potree/morton 4/4・potree/metadata-text 35/35・pipeline/output-guard 37/37・pipeline/compare 34/34・mask/projection 63/63・mask/geometry 133/133・mask/report 32/32・mask/normalize 6/6・mask/settings 12/12"
-    app_layer_branch:        # アプリ(packages/app)
+    app_layer_branch:        # アプリ(packages/bundle-editor-app)
       - "shared/: 99.33(148/149)。目標 100% = 防御の分岐 1 件を例外として達成扱い(export-lines.ts 行 26 の if (!isParams(value)) return null → common_causes[0] の 1)"
       - "reader/(reader-entry を除く): 92.91(380/409)。目標 90% 以上 = 達成"
       - "main/(main.ts を除く): 91.25(313/343)。目標 85% 以上 = 達成"
@@ -22,7 +22,7 @@ meta:
       - "renderer/ の編集のサービスと view の判定(edit-store・export-session・hit-count・preview・overlay・edit-ports・point-pick・highlight-core・edit-pointer): 98.91(452/457)。目標 85% 以上 = 達成。未到達 5 件の内訳は common_causes[0](届かない 3 件)と下の『受け皿の穴』(2 件)"
       - "renderer/services/ 全体: 99.06(525/530)・renderer/view/ 全体(描画クラスを除く): 100(94/94)・renderer/map/: 100(64/64)"
     package_dist_20261031:   # 配布物(20261031)の分の実測(npm run test:coverage の全体回。coverage-final.json から数え直し)
-      - "packages/app/scripts/package/ 97.70(297/304)。目標 85% 以上 = 達成(UT-W215〜W219 を足した後の再計測、9b24821b5。初回 82.57(251/304)の未達 → common_causes[1] は解消)"
+      - "packages/bundle-editor-app/scripts/package/ 97.70(297/304)。目標 85% 以上 = 達成(UT-W215〜W219 を足した後の再計測、9b24821b5。初回 82.57(251/304)の未達 → common_causes[1] は解消)"
       - "shared/ 99.37(157/158。build-info.ts 9/9 = 100)。main/ 91.36(328/359。build-info-reader.ts 5/6)。renderer/services/ 99.29(556/560。app-info.service.ts 10/10)。core 95.69・cli 88.24 は前回と同じ"
       - "全体 branches 94.57(4187/4427)"
     unreached_branches:      # 分岐 100% でない箇所(編集の層の全件。それ以外のファイルの未到達は below_100_files)
@@ -45,7 +45,7 @@ meta:
     task: "20261108-bundle-editor-preview-remove-level-race(UT-924 を新設し、view-controller-preview.test.ts 5 本と全件回で合格)"
     environment: ローカル(devcontainer・Node 22・vitest 5.0.4)。作業ツリー HEAD 20433b83a + 本タスクの変更。AWS 非接触
     command: |-
-      cd /workspace/bundle-editor && npx vitest run packages/app/test/renderer/view/view-controller-preview.test.ts(5 本合格)。続けて npx vitest run(全件 2,596 本)を 3 回: 1 回目は 1 本が落ち(出力を残しておらずケースは不明。前回の全件回で UT-W79 が 1 回だけ落ちたのと同じ種類の不安定と見る)、2 回目・3 回目は 2,596 本すべて合格。npm run typecheck -w @bundle-editor/app も通る
+      cd /workspace/bundle-editor && npx vitest run packages/bundle-editor-app/test/renderer/view/view-controller-preview.test.ts(5 本合格)。続けて npx vitest run(全件 2,596 本)を 3 回: 1 回目は 1 本が落ち(出力を残しておらずケースは不明。前回の全件回で UT-W79 が 1 回だけ落ちたのと同じ種類の不安定と見る)、2 回目・3 回目は 2,596 本すべて合格。npm run typecheck -w @bundle-editor/app も通る
     summary: {pass: 1263, fail: 0, blocked: 0, untested: 0}
     not_executed: "対象は新設 1 件(UT-924)の再発防止と、同じファイルの UT-920〜923。カバレッジは取っていない(条件を 1 つ足しただけで、UT-924 がその分岐の両側を通る)。前回(2026-10-31)の記録: 対象は新設 24 件(UT-830〜849・UT-W290〜293)と、受け皿を直した UT-757・825・828 の再実行で全て pass。全体回帰・typecheck・build は未実施(絞った対象のみ)。カバレッジ: dataset-style.ts 100%・number-labels.ts 100%(目標 100% 達成)、dataset-style.service.ts 分岐 96.15%(25/26。未到達は #write の serial ?? '' 相当の行 97 付近の 1 分岐。renderer の目標 85% 以上を達成)。marker-layer.ts・map-renderer.ts・number-label-layer.ts は vitest.config.ts の除外(描画)のため計測外で、UT-839・845〜847・W292・W293 の振る舞いの固定だけ確認。coverage_measured の上の値は前回の全体回のまま(今回は更新していない)。"
     common_causes:
@@ -540,10 +540,10 @@ results:
   UT-W214: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
   UT-704: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
   UT-705: {status: pass, date: 2026-10-31, note: "20261031 配布物の絞り込み回(scripts・shared・main・renderer/services 47 ファイル 233 本)と全体回(1144 本)で名乗る試験が全て合格"}
-  UT-W215: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
+  UT-W215: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/bundle-editor-app/test/scripts/package(36 本合格)と全体 1158 本合格"}
   UT-W216: {status: pass, date: 2026-11-02, note: "20261102 NVD と重なりの整理の回。181f31602 の全件実行(235 ファイル・2572 件)で合格"}
-  UT-W217: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
-  UT-W218: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
+  UT-W217: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/bundle-editor-app/test/scripts/package(36 本合格)と全体 1158 本合格"}
+  UT-W218: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/bundle-editor-app/test/scripts/package(36 本合格)と全体 1158 本合格"}
   UT-1620: {status: pass, date: 2026-11-02, note: "20261102 NVD と重なりの整理の回。181f31602 の全件実行(235 ファイル・2572 件)で合格"}
   UT-1621: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-startup-splash の絞り込み回で pass。"}
   UT-1622: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-startup-splash の絞り込み回で pass。"}
@@ -554,7 +554,7 @@ results:
   UT-1644: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-marker-occlusion の絞り込み回(marker-occlusion.test.ts 25 本)で名乗る試験が全て合格"}
   UT-1645: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-marker-occlusion の絞り込み回(marker-occlusion.test.ts 25 本)で名乗る試験が全て合格"}
   UT-1646: {status: pass, date: 2026-11-01, note: "20261101-bundle-editor-marker-occlusion の絞り込み回(marker-occlusion.test.ts 25 本)で名乗る試験が全て合格"}
-  UT-W219: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/app/test/scripts/package(36 本合格)と全体 1158 本合格"}
+  UT-W219: {status: pass, date: 2026-10-31, note: "scripts/package の未到達の分岐を埋めるケース。9b24821b5 で npx vitest run packages/bundle-editor-app/test/scripts/package(36 本合格)と全体 1158 本合格"}
   UT-706: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
   UT-707: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-edit-draft-feedback の絞り込み回(renderer の 7 ファイル 75 本)で名乗る試験 1 本が全て合格"}
   UT-708: {status: pass, date: 2026-10-31, note: "20261031-bundle-editor-per-volume-settings で期待を版 2・ボリュームごとの処理・重なりの規則に改めた。名乗る試験が全て合格(全体回 1753 本)"}

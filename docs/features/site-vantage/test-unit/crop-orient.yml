@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-preset.ts"
     design_ref: "detailed-design.md §45.3"
-    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: "方位 40°・仰角 −10° のカメラと 4 つのボタン"
     expected: "仰角が top −89.9・bottom 89.9・side 0・bird −45、方位はどれも 40"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-preset.ts"
     design_ref: "detailed-design.md §45.3"
-    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: "方位 300°・仰角 89.9° と 89.89° のカメラ"
     expected: "89.9° では top・side・bird の方位が 120、bottom は 300。89.89° ではどれも 300"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-preset.ts"
     design_ref: "detailed-design.md §45.3"
-    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: "箱の中心・中央の点・注視点を順に null にした 4 通り"
     expected: "それぞれ箱の中心・中央の点・注視点・位置 + 視線 × 5"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-preset.ts"
     design_ref: "detailed-design.md §45.3"
-    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: "中心から (3, 4, 0) 離れた位置、中心と同じ位置"
     expected: "5 と 5(後者は既定)。(6, 8, 0) 離れれば 10"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-preset.ts"
     design_ref: "detailed-design.md §45.3"
-    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: "中心 (10, 20, 0)・距離 5・方位 90・仰角 −89.9、画角 50 のカメラ"
     expected: "位置 + 視線 × 5 が中心に ±1e−9 で一致し、方位 90・仰角 −89.9・画角 50"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-preset.ts"
     design_ref: "detailed-design.md §45.3"
-    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: "距離 0.1・20・200 と上限 100"
     expected: "距離 0.5・20・100、注視点 C、pitchMax 89.9、方位と仰角は渡したもの"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-preset.ts, src/renderer/view/orbit-camera.ts"
     design_ref: "detailed-design.md §45.2, §45.3"
-    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: "原点から +x を向くカメラと、箱の中心 (10, 3, 0)・(−5, 0, 0)、仰角 89.99 のカメラ"
     expected: "前者は注視点 (10, 0, 0)・距離 10、後者は距離 0.5。どちらも orbitToCamera の位置・方位・仰角が元と ±1e−9 で同じで pitchMax 89.9。仰角 89.99 は 89.9 へ丸める"
@@ -102,7 +102,7 @@ cases:
     priority: normal
     target: "src/renderer/view/cloud-preset.ts"
     design_ref: "detailed-design.md §45.3"
-    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: "仰角 30・−20 で pitchMax 89.9 のオービット"
     expected: "仰角 0・−20 で pitchMax を持たず、他は同じ"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/renderer/view/orbit-camera.ts"
     design_ref: "detailed-design.md §45.2"
-    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: "仰角 −10 のオービットを上へ大きく回す(pitchMax 89.9 / 無し)"
     expected: "89.9 と 0。前者の結果も pitchMax 89.9"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-box.ts"
     design_ref: "detailed-design.md §45.6"
-    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: "箱 [0, 10]³ と、中・境界・外の 3 点"
     expected: "箱なしは入力と同じ参照、箱ありは中と境界の 2 つ"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/renderer/view/crop-box.ts"
     design_ref: "detailed-design.md §45.6"
-    spec_file: site-vantage/test/renderer/view/cloud-preset.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-preset.test.ts
     implemented: true
     input: "床 z = 0 に中心を置いた 10 × 10 × 3 m の箱と、撮影位置 (2, 2, 1.6)・(6, 0, 1.6)・(5, 0, 1.6)、床 3.5 の (0, 0, 5.1)、床 −3.5 の (0, 0, −2)、床 1.5 の (0, 0, 3)。yaw π/2 で 20 × 2 m に回した箱と (0, 8, 1.6)・(8, 0, 1.6)"
     expected: "(2, 2, 1.6) は真(撮影位置は箱の上にはみ出すが縦の線がかかる)、(6, 0, 1.6) は偽、境界の (5, 0, 1.6) は真、上下の階の 2 つは偽、端が上の面に触れる (0, 0, 3) は真。回した箱は (0, 8, 1.6) が真、(8, 0, 1.6) が偽"
@@ -154,7 +154,7 @@ cases:
     priority: high
     target: "src/renderer/view/cloud-navigator.ts"
     design_ref: "detailed-design.md §45.5"
-    spec_file: site-vantage/test/renderer/view/cloud-navigator.test.ts
+    spec_file: packages/app/test/renderer/view/cloud-navigator.test.ts
     implemented: true
     input: "pitchMax 89.9 / 無しのオービットで flyTo し、動きの時間を進める"
     expected: "前者は終わった後のカメラの位置・方位・仰角が行き先と ±1e−6 で同じで、状態がオービットのまま距離を保つ。後者は状態がオービットのまま注視点が行き先の位置と ±1e−6 で同じで、距離 10・方位 30・仰角 −20・画角 60 を保ち pitchMax を持たない"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §45.4"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "一人称の視点で setCrop(箱) → setCrop(null)。カメラの種類をオービットにして同じ"
     expected: "一人称の種類では入れても箱を置き換えても切っても一人称で、カメラが入れる前と ±1e−9 で同じ。オービットの種類では入れると pitchMax 89.9 のオービットでカメラが入れる前と ±1e−6 で同じ、ボトムの後に切ると pitchMax の無いオービットで仰角 0"
@@ -181,7 +181,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §45.4"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "クロップ中に setCamera('orbit')・setCamera('firstPerson')、一人称とオービットの種類で fitSite、各種類で setPanoMode(true) → setLook → setPanoMode(false)、fitSphere"
     expected: "orbit で pitchMax 89.9 のオービット、firstPerson で一人称、どちらもカメラが ±1e−6 で同じ。一人称の fitSite はクロップなしの fitSite のカメラと ±1e−9 で同じ一人称、オービットの fitSite は pitchMax 89.9 のオービット。パノラマの表示の間は一人称、戻ると選んでいる種類で setLook の視点のまま。fitSphere の後も選んでいる種類"
@@ -195,7 +195,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §45.4"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "クロップ中に orient('top')・orient('bottom')。クロップなしの一人称で orient('side')。setPanoMode(true) と beginMeasure の間の orient"
     expected: "クロップ中は注視点が箱の中心で距離が押す前の距離、仰角 −89.9・89.9。一人称は一人称のまま仰角 0。パノラマの表示・平面図では偽で状態が変わらない"
@@ -208,7 +208,7 @@ cases:
     priority: high
     target: "src/renderer/app/viewport.ts, src/renderer/app/view-ops-menu.ts, src/renderer/app/view-ops-panel.ts, src/renderer/app/orient-icon.ts, src/renderer/i18n/ja.json, src/renderer/i18n/en.json"
     design_ref: "detailed-design.md §45.7、detailed-design.md §58.17.1、detailed-design.md §58.17.2"
-    spec_file: site-vantage/test/renderer/app/crop-orient-sources.test.ts
+    spec_file: packages/app/test/renderer/app/crop-orient-sources.test.ts
     implemented: true
     input: "viewport.ts・view-ops-menu.ts・view-ops-panel.ts・orient-icon.ts の原文と ja / en の辞書"
     expected: "viewport に controller()?.orient(・viewOpsPairs(・orientAt(op.orient) の振り分け・3D に当てる箱がある間(crop.viewBox() が null でない。矩形とフロアのモード)の一人称で dollhouse.setCamera('orbit')、view-orbit の選択肢に crop.active() が無い。view-ops-menu に view-orient- の id・ORIENT_KEYS の題 view.orientTop / view.orientBird・on: null、view-ops-panel に sv-orient-icon。orient-icon に 4 つの名前、view.orientTop・orientBottom・orientSide・orientBird が ja / en の双方にある"

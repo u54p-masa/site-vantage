@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(スペースクリアを追加で置く向きを押した面の法線で決める。FT-4915〜FT-4924。FT-4918〜FT-4924 は予備。見本は site-vantage/e2e/hide-volume-placement.spec.ts)。
+# test-functional.yml の分割パーツ(スペースクリアを追加で置く向きを押した面の法線で決める。FT-4915〜FT-4924。FT-4918〜FT-4924 は予備。見本は packages/app/e2e/hide-volume-placement.spec.ts)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順(部屋・手順 HR / HA / HB・口 HS)は ../test-functional.md §2.20。cleanup はすべて §2.6。
 # 判定の境目(45°)・天井の置き方・面の向きが取れないとき・丸めと 3 つの置き方の値の表は単体試験(test-unit/hide-volume-10.yml)が持つ。壁の点は 0.15 m の格子なので、壁を押すときは手順 HJ(§2.20)で読む。
@@ -10,7 +10,7 @@ cases:
     priority: high
     req_ref: "AC-1720、REQ-1145、REQ-990"
     design_ref: "機能設計 §62.15.5、機能設計 §62.4.1"
-    spec_file: site-vantage/e2e/hide-volume-placement.spec.ts
+    spec_file: packages/app/e2e/hide-volume-placement.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)の後、視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。"
     steps:
       - "手順 HJ(HA, (50, 64, 1.5)) を行い、当たった点 q を控える。口 HS の局所の値(origin・orientationDeg・vertices・bottom・top・boxCenter・mode)を読み、画面を残す。"
@@ -25,7 +25,7 @@ cases:
     priority: high
     req_ref: "AC-1721、REQ-1145、REQ-990"
     design_ref: "機能設計 §62.15.5、機能設計 §62.4.1"
-    spec_file: site-vantage/e2e/hide-volume-placement.spec.ts
+    spec_file: packages/app/e2e/hide-volume-placement.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)の後、視点の向きを鳥瞰にして落ち着くのを待つ。"
     steps:
       - "手順 HJ(HB, (62, 64, 1.5)) を行い、q1 を控えて口 HS の origin・orientationDeg・boxCenter を読み、画面を残す。hide-volume-cancel を押してセッションが無くなるのを待つ。"
@@ -42,7 +42,7 @@ cases:
     priority: medium
     req_ref: "AC-1723、REQ-1145、REQ-1099"
     design_ref: "機能設計 §62.4.2"
-    spec_file: site-vantage/e2e/hide-volume-placement.spec.ts
+    spec_file: packages/app/e2e/hide-volume-placement.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。言語は ja。"
     steps:
       - "hide-volume-add を押して session.placed が偽になるまで待ち、hide-volume-guide の文を読む。"

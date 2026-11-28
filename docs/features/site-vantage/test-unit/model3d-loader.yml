@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model-loader.ts と file-types.ts"
     design_ref: "detailed-design.md §14.5.1、functional-design.md §13.17.1"
-    spec_file: site-vantage/test/renderer/view/model3d/model-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model-loader.test.ts
     implemented: true
     input: "file-types.ts の表の 13 の拡張子(大文字の形も)、json・gltf・表に無い拡張子で、各形式の解析の偽を見張って読む"
     expected: "1. 表の拡張子は形式に対応する 1 つの解析だけが呼ばれる。2. json・gltf・表に無い拡張子はどの解析も呼ばずに失敗。3. 表がテナントの設定を読まず、常に 13 を返す"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model-loader.ts と ifc-loader.ts・occt-loader.ts・urdf-loader.ts"
     design_ref: "detailed-design.md §14.5.1"
-    spec_file: site-vantage/test/renderer/view/model3d/model-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model-loader.test.ts
     implemented: true
     input: "globalThis.fetch と URL.createObjectURL を見張り、OBJ・DAE・PLY・FBX・GLB・IFC・STEP・URDF の ZIP の小さなバイト列を読む"
     expected: "1. OBJ・DAE は文字列で parse(text, '')、PLY・FBX は ArrayBuffer で parse、GLB は parseAsync を呼ぶ。2. IFC は OpenModel にバイト列を渡し、IfcAPI が 2 回の読みで同じ 1 つ。3. fetch と createObjectURL が呼ばれない。4. 戻りが root を持ち、occtResult は STEP だけが持つ"
@@ -36,7 +36,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d の原文"
     design_ref: "detailed-design.md §14.5.1、detailed-design.md §14.11.1"
-    spec_file: site-vantage/test/renderer/view/model3d/model-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model-loader.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer/view/model3d') の model-loader.ts・ifc-loader.ts・occt-loader.ts・urdf-loader.ts・urdf-extract.ts を読む"
     expected: "fetch( と createObjectURL の出現が無い"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model-loader.ts の LoadingManager の URL の書き換え"
     design_ref: "detailed-design.md §14.5.1、functional-design.md §13.17.2"
-    spec_file: site-vantage/test/renderer/view/model3d/model-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model-loader.test.ts
     implemented: true
     input: "書き換えの関数に blob:app://site-vantage/x・data:image/png;base64,AA・tex.png・../tex.png・app://site-vantage/a.png・https://example.com/a.png・file:///c:/a.png・//example.com/a.png・空 を渡す。外の画像を相対の名前で指す OBJ と MTL、FBX を読む"
     expected: "1. blob: と data: で始まる 2 つはそのまま。2. 他はすべて同じ空の data: の URL。3. 読んだモデルの材質に外の画像が載らず、読み込みが失敗しない"
@@ -62,7 +62,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/model-loader.ts"
     design_ref: "detailed-design.md §14.5.1"
-    spec_file: site-vantage/test/renderer/view/model3d/model-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model-loader.test.ts
     implemented: true
     input: "FBX と DAE を読み、MM cad-model-file-loader.service.ts の同じ形式の結果の形と比べる(子の型・材質の side・名前)"
     expected: "root が Group で中にローダの結果があり、材質の設定が移植元と同じ"
@@ -75,7 +75,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/urdf-loader.ts と urdf-extract.ts"
     design_ref: "detailed-design.md §14.5.1、functional-design.md §13.17.1"
-    spec_file: site-vantage/test/renderer/view/model3d/urdf-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/urdf-loader.test.ts
     implemented: true
     input: "package://robot/meshes/a.stl と b.obj を指す URDF に、ZIP の中に meshes/a.stl だけを入れて読む"
     expected: "a.stl が loadMeshCb から同じ表の parse で読まれ、b.obj は飛ばされて root が返る。どこにもファイルを書かない"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/occt-loader.ts の待ち行列"
     design_ref: "detailed-design.md §14.5.2、functional-design.md §13.17.1"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-loader.test.ts
     implemented: true
     input: "STEP・IGES・BREP の変換を 3 つ同時に頼み、偽の worker の応答を 1 つずつ返す"
     expected: "1. 同時に存在する worker がいつも 1 つ以下。2. 応答のたびに terminate が呼ばれ、次の変換で新しい worker を作る(作った数 3)。3. 結果が頼んだ順に返る。4. 渡す wasmBaseUrl が app://site-vantage/wasm/occt/"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/occt-loader.ts の取り消し"
     design_ref: "detailed-design.md §14.5.2"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-loader.test.ts
     implemented: true
     input: "変換 P・Q・R を頼み、Q の signal を切り、次に変換中の P の signal を切る"
     expected: "1. Q は worker を作らずに aborted。2. P は terminate されて aborted。3. その後に R の worker が作られて変換される"
@@ -114,7 +114,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/occt-loader.ts"
     design_ref: "detailed-design.md §14.5.2"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-loader.test.ts
     implemented: true
     input: "1 つ目の worker に error を出させ、2 つ目は正しく返させる"
     expected: "1 つ目が失敗で worker が terminate され、2 つ目が成功する"
@@ -127,7 +127,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/model-loader.ts と occt-loader.ts"
     design_ref: "detailed-design.md §14.5.1"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-loader.test.ts
     implemented: true
     input: "同じ STEP のバイト列を a. 写す指定 b. transfer の指定 で読む"
     expected: "a は postMessage の transfer に元の ArrayBuffer が無く、読んだ後も元の byteLength が変わらない。b は transfer に元の ArrayBuffer がある"
@@ -140,7 +140,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/occt-result-json.ts"
     design_ref: "detailed-design.md §14.5.2、functional-design.md §13.23"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-result-json.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-result-json.test.ts
     implemented: true
     input: "偽の OcctReadResult を保存先の版 V で JSON にし、読み戻す。0 バイト・JSON でない・形の違う JSON を読む"
     expected: "1. JSON のキーが MM の変換結果と同じで、元の版の欄が V。2. 読み戻した Group のメッシュの数と頂点が元と同じ。3. 壊れた 3 つは corrupt として扱い、例外を外へ出さない"
@@ -153,7 +153,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/ifc-loader.ts"
     design_ref: "detailed-design.md §14.5.1、§14.5.3"
-    spec_file: site-vantage/test/renderer/view/model3d/ifc-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/ifc-loader.test.ts
     implemented: true
     input: "偽の IfcAPI で IFC を 2 回読む"
     expected: "1. SetWasmPath('app://site-vantage/wasm/web-ifc/', true) と Init(undefined, true) が 1 回ずつ。2. 読み込みごとに、変換(メッシュの流し)の後で OpenModel が返した ID の CloseModel が 1 回呼ばれる。3. 返したオブジェクトは閉じた後もメッシュを持つ"
@@ -166,7 +166,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model3d-layer.ts"
     design_ref: "detailed-design.md §14.6.1、functional-design.md §13.18.1"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-layer.test.ts
     implemented: true
     input: "Scene に層を作り、モデルを 2 つ足し、補助の表示(枠・座標軸)を出して 1 フレーム進める。層をもう一度作る"
     expected: "1. scene の子に sv-model3d が 1 つ。2. 各モデルの外側が記録の変形、その子の補正、その子がローダの結果。3. 補助の表示は外側の子でなく別の Group にあり、行列が外側と同じ。4. 光源の組がシーン直下に 1 組だけ"
@@ -179,7 +179,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/model3d-layer.ts の createSceneLights"
     design_ref: "detailed-design.md §14.6.1、functional-design.md §13.18.2"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-layer.test.ts
     implemented: true
     input: "createSceneLights() で光源の組を作り、種類・名前・色・強さ・位置・照らす先を読む。isSceneLight に光源と光源でないオブジェクトを渡す"
     expected: "1. 1〜3 つ目が DirectionalLight で色 0x555555・強さ 5.5・位置が (1, 0, 0.5)・(−0.7, 0.7, 0.5)・(−0.7, −0.7, −0.5) を正規化した値・target の位置 (0, 0, 0)。2. 4 つ目が AmbientLight で色 0x404040・強さ 0.5。3. 5 つ目が DirectionalLight で色 0xffffff・強さ 0.7・位置 (100, 100, 100)・target の位置 (0, 0, 0)。4. 名前の列が SCENE_LIGHT_NAMES と同じ 5 つで重ならず、isSceneLight は 5 つに真・名前の無い Object3D に偽"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model3d-layer.ts と gizmo.ts の材質"
     design_ref: "detailed-design.md §14.6.2、functional-design.md §13.18.2"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-layer.test.ts
     implemented: true
     input: "不透明のモデル・透過にしたモデル・エッジ・枠・バウンディングボックス・ギズモ・基準面・座標軸を作り、材質と renderOrder を読む"
     expected: "1. 不透明とエッジは depthWrite・depthTest 真。2. 透過は transparent 真・depthWrite 偽。3. 枠とバウンディングボックスは transparent 真・depthTest 真・depthWrite 偽・renderOrder 900(後ろの辺は不透明のモデルに隠れる)。4. ギズモ・基準面・座標軸は transparent 真・depthTest 偽・depthWrite 偽で renderOrder 1000"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model3d-layer.ts の解放"
     design_ref: "detailed-design.md §14.6.1、functional-design.md §13.18.3"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-layer.test.ts
     implemented: true
     input: "テクスチャ付きのメッシュ 2 つのモデルと IFC のモデルを足して選択の枠を出し、dispose を見張って 1 つずつ外す。最後に層を捨てる"
     expected: "外したモデルのすべての geometry・material・texture の dispose が 1 回ずつ呼ばれ、補助の表示も捨てられる。IFC のモデルは geometry の dispose が 1 回ずつ呼ばれ、CloseModel は読み込みのときの 1 回のまま増えない。層を捨てると scene に sv-model3d が無い"
@@ -218,7 +218,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/model3d-layer.ts の箱と site-view-controller.ts の遠平面"
     design_ref: "detailed-design.md §14.6.4、functional-design.md §13.18.1"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-layer.test.ts
     implemented: true
     input: "サイトの箱の外にあるモデル M と、非表示のモデル N を持ち、M の表示を切り替え、M を動かして確定し、N を読み込み終える"
     expected: "1. 表示中の M の箱がサイトの箱との和に入り、N の箱は入らない。2. 3 つの時機のそれぞれで遠平面が 1 回求め直される"
@@ -231,7 +231,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/model3d-controller.ts と site-fit.ts"
     design_ref: "detailed-design.md §14.6.4、functional-design.md §13.18.4"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-controller.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-controller.test.ts
     implemented: true
     input: "a. 読み込み済みのモデル b. 読み込む前のモデル c. 非表示のモデルへ視点を移す"
     expected: "a は箱の外接球、b・c は記録の位置を中心に半径 2 m の球を、向きを保つ関数に渡す"
@@ -244,7 +244,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/model-loader.ts"
     design_ref: "detailed-design.md §14.5.1"
-    spec_file: site-vantage/test/renderer/view/model3d/model-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model-loader.test.ts
     implemented: true
     input: "各形式の解析が例外・空の結果・取り消し済みの signal を返す場合を流す"
     expected: "どれも失敗(取り消しは aborted)で、途中で作った three のオブジェクトを捨てる"
@@ -257,7 +257,7 @@ cases:
     priority: normal
     target: "src/renderer/view/model3d/occt-loader.ts"
     design_ref: "detailed-design.md §14.5.2"
-    spec_file: site-vantage/test/renderer/view/model3d/occt-loader.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/occt-loader.test.ts
     implemented: true
     input: "空の列で頼む・列があるときに頼む・最後の変換の取り消し・切れた signal で頼む・応答の後の取り消し"
     expected: "切れた signal はすぐ aborted で worker を作らない。応答の後の取り消しは何もしない。列が空になったら worker が無い"

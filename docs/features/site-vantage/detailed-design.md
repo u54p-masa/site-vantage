@@ -70,7 +70,7 @@ updated: 2026-11-22
 
 ### 1.1. 全体
 
-`site-vantage/` は単独の npm パッケージで、bundle-editor のワークスペースにも ng-apps にも入れない。略号は BE = `bundle-editor/packages/app/`、MM = `ng-apps/projects/mmview2/src/app/carryin-route/point-cloud-collision/`。
+`packages/app/` は単独の npm パッケージで、bundle-editor のワークスペースにも ng-apps にも入れない。略号は BE = `packages/bundle-editor-app/`、MM = `ng-apps/projects/mmview2/src/app/carryin-route/point-cloud-collision/`。
 
 ```text
 site-vantage/
@@ -82,10 +82,10 @@ site-vantage/
 
 | ファイル | 移植元 | 変更点 |
 |---|---|---|
-| `package.json` | BE `package.json` とルートの `bundle-editor/package.json` の devDependencies | 版は同じ値に固定する。`@bundle-editor/core` を除く。名前は `site-vantage`。scripts は BE と同じ名前で、`test` `test:coverage` を足す |
+| `package.json` | BE `package.json` とルートの `package.json` の devDependencies | 版は同じ値に固定する。`@bundle-editor/core` を除く。名前は `site-vantage`。scripts は BE と同じ名前で、`test` `test:coverage` を足す |
 | `angular.json` | BE `angular.json` | prefix は `sv`。`styles` は `src/renderer/styles.scss`。辞書の資産は `src/renderer/i18n` を直接配る |
-| `tsconfig.*.json` | `bundle-editor/tsconfig.base.json` と BE の 3 本 | ひとつの階層へ畳み、`@bundle-editor/core` の paths を除く |
-| `vitest.config.ts` | `bundle-editor/vitest.config.ts` | 対象は `test/**/*.test.ts`。除外は入口と描画のクラス(`main.ts`・`view-engine.ts`・`cloud-view.ts`・`cloud-material.ts`・`crop-layer.ts`・`volume-layer.ts`・`measure-overlay.ts`・`renderer/app/**`・worker の入口) |
+| `tsconfig.*.json` | `tsconfig.base.json` と BE の 3 本 | ひとつの階層へ畳み、`@bundle-editor/core` の paths を除く |
+| `vitest.config.ts` | `vitest.config.ts` | 対象は `test/**/*.test.ts`。除外は入口と描画のクラス(`main.ts`・`view-engine.ts`・`cloud-view.ts`・`cloud-material.ts`・`crop-layer.ts`・`volume-layer.ts`・`measure-overlay.ts`・`renderer/app/**`・worker の入口) |
 
 ### 1.2. メインプロセス `src/main/`
 
@@ -136,7 +136,7 @@ POI の表示で足す・変えるファイルは §9.1。
 | `services/instance.service.ts` | 新規 | 一覧・選択・ログインの状態の写し。正はメインで、`auth:changed` で追従する |
 | `services/site.service.ts` | 新規 | サイトの選択・セッションの世代・データセットの表示の状態 |
 | `services/notice.service.ts` | 新規 | 知らせの重複の抑止(§5.7) |
-| `services/node-decoder.service.ts`・`view/node-decoder.worker.ts`・`view/node-decode.ts` | MM `morton-decoder.ts`。色は `bundle-editor/packages/core/src/potree/morton.ts` の `readWord`・`decodeColor` | worker プールと純関数の復号とマスクの適用(§2.4)。BROTLI の位置と色の語だけで、平文の分岐は持たない |
+| `services/node-decoder.service.ts`・`view/node-decoder.worker.ts`・`view/node-decode.ts` | MM `morton-decoder.ts`。色は `packages/core/src/potree/morton.ts` の `readWord`・`decodeColor` | worker プールと純関数の復号とマスクの適用(§2.4)。BROTLI の位置と色の語だけで、平文の分岐は持たない |
 | `app/app-shell.ts`・`app/splitter.ts` | BE `app-shell.ts`・`split-ratio.ts` | 3 ペインと左右のツールバーの配置。幅と開閉は設定へ保存する |
 | `app/right-toolbar.ts`・`app/right-toolbar-layout.ts`・`app/right-panel.ts` | mmview2 の右ツールバー | 右ツールバーと右パネルの区画の切り替え(§22) |
 | `app/left-toolbar.ts`・`app/left-toolbar-layout.ts`・`app/left-panel.ts` | 右ツールバー(§22)の鏡写し | 左ツールバーと左パネルの節の切り替え(§24) |

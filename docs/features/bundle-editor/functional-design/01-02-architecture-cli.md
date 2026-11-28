@@ -4,7 +4,7 @@
 
 ### 1.1. 構成要素
 
-リポジトリ最上位の `bundle-editor/` を npm workspaces にし、ライブラリ `packages/core`・CLI `packages/cli`・デスクトップアプリ `packages/app`(Electron)を置く。CLI とアプリはどちらも core の公開 API と進捗イベントを使い、core の形式の読み書きには手を入れない。アプリの中の構成は §1.4。
+リポジトリの直下を npm workspaces にし、ライブラリ `packages/core`・CLI `packages/cli`・デスクトップアプリ `packages/bundle-editor-app`(Electron)を置く。CLI とアプリはどちらも core の公開 API と進捗イベントを使い、core の形式の読み書きには手を入れない。アプリの中の構成は §1.4。
 
 ![bundle-editor の構成](../diagrams/bundle-editor-components.png)
 
@@ -103,7 +103,7 @@
 - 別の版の展開先と、前の起動の展開の残りは、起動のときに消す。使用中のものは消さずに黙って次の起動へ回す。
 - 展開するときは初回だけ起動に数秒〜十数秒かかるので、展開の間は画像「アップデートしています…」を出す。2 回目以降は画像を出さない。どちらも Electron が起きてから本体の窓が描けるまでは小さな窓「起動しています…」を出す。画像が消えてから小さな窓が出るまでは、Electron の起動の分だけ何も出ない。
 - 大きさの目安は exe で 250 MB 以下。組み立ての後に大きさを確かめ、超えたら止める。
-- コード署名はしない。初めて起こしたときに SmartScreen の「Windows によって PC が保護されました」が出ることがあり、「詳細情報」から「実行」を選べば起動できる。この案内は利用者向けの説明(`bundle-editor/` の README)に書く。
+- コード署名はしない。初めて起こしたときに SmartScreen の「Windows によって PC が保護されました」が出ることがあり、「詳細情報」から「実行」を選べば起動できる。この案内は利用者向けの説明(`docs/bundle-editor-usage.md`)に書く。
 - exe のアイコンと版の情報(ファイルのプロパティに出る値)は書き換えない。中の `bundle-editor.exe` は Electron の既定のまま、外側の exe のアイコンは NSIS の既定で、版の情報は製品名と版だけを書く。中の exe の書き換えには Linux で wine が要るため。
 
 #### 1.6.2. 中身の構成

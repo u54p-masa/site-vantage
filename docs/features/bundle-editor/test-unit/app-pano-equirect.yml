@@ -12,7 +12,7 @@ cases:
     priority: high
     target: "renderer/view/equirect-plane.ts の画面 → 平面 → 緯度経度"
     design_ref: "detailed-design.md §2.18、detailed-design.md §4.38、functional-design.md §2.28.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       a. 720 × 480・z 1・(0, 0) で px (360, 240)・(450, 150)・(10, 240)・(360, 50)・(360, 430) b. 1000 × 360・z 1・(0, 0) で (100, 180)・(150, 180) c. 720 × 480・z 1・(350, 0) で (360, 240)・(700, 240) d. 720 × 480・z 4・(10, 20) で (400, 160)
@@ -30,7 +30,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の緯度経度 → 画面"
     design_ref: "detailed-design.md §4.38、detailed-design.md §4.40"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       (緯度, 経度) を写す。a. 720 × 480・z 1・(350, 0) で (0, 10)・(45, 100)・(0, −175) b. 720 × 480・z 4・(0, 0) で (0, 90)・(40, 0)・(10, −20) c. a の状態で px (123, 77) を緯度経度へ直して戻す
@@ -47,7 +47,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の倍率の挟み方とホイール"
     design_ref: "detailed-design.md §2.18、detailed-design.md §4.38、functional-design.md §2.28.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       720 × 480。a. 倍率を 0.5・1・16・20 にする b. z 1・(0, 0) でカーソル (360, 240) に拡大の 1 刻み c. z 4・(10, 0) でカーソル (500, 300) に拡大の 1 刻み、続けて縮小の 1 刻み d. z 1.5・4・8 での拡大の 1 刻みの前後の比 e. z 16 で拡大、z 1 で縮小 f. z を 16 ÷ k(k は d の比)と 16 の間にして拡大
@@ -64,7 +64,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の Yc の挟み方"
     design_ref: "detailed-design.md §2.18、detailed-design.md §4.38、functional-design.md §2.28.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       a. 720 × 360・z 1 で Yc 30 b. 720 × 360・z 2 で Yc 44.9・45・50・−50 c. 720 × 480・z 4/3 で Yc 10、z 1.5 で Yc 20 d. 720 × 360・z 2・Yc 45 からビューを 720 × 540 にする e. 720 × 360・z 2・Yc 45 から倍率を 1 にする f. 720 × 480・z 1 で縦に 100 px ドラッグ
@@ -80,7 +80,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts のドラッグと畳んだカメラの位置"
     design_ref: "detailed-design.md §2.18、detailed-design.md §4.38、functional-design.md §2.28.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       a. 720 × 480・z 2・(0, 0) で (+40, 0) px と (0, +40) px のドラッグ b. 同じ状態で (0, +200) px c. 720 × 480・z 1・(0, 0) で (−800, 0) px と、別に (+1100, 0) px d. Xc 180・−180・179.9・3610 の R
@@ -97,7 +97,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の窓・scissor の矩形・正射影のカメラ・ずらし量"
     design_ref: "detailed-design.md §2.18、detailed-design.md §4.38、detailed-design.md §4.39"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       a. 720 × 480・z 1・(0, 0) b. 1000 × 360・z 1・(0, 0) c. 720 × 480・z 4・(370, 20)
@@ -115,7 +115,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の目盛"
     design_ref: "detailed-design.md §4.38、functional-design.md §2.28.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       a. 720 × 480・z 2・(10, 0) b. 1000 × 360・z 1・(0, 0) の緯度の目盛の x
@@ -131,7 +131,7 @@ cases:
     priority: high
     target: "renderer/view/equirect-plane.ts の読む段"
     design_ref: "detailed-design.md §4.38、detailed-design.md §5.35、functional-design.md §4.28"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       720 × 360(s = 2z)。a. M6・画素比 1 で z 1・64/45・64/45 × (1 + 1e-9)・128/45・128/45 × (1 + 1e-9)・256/45・256/45 × (1 + 1e-9)・16 b. VLX・画素比 1 で z 128π/180・128π/180 × (1 + 1e-9)・256π/180・512π/180・512π/180 × (1 + 1e-9)・16 c. M6・z 1・画素比 2
@@ -148,7 +148,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の読む段(1 倍)"
     design_ref: "detailed-design.md §5.35、functional-design.md §4.28"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       z 1 で (W × H, 画素比) を 1280 × 720・1、1920 × 1080・1、1920 × 1080・2、2560 × 1440・1、3840 × 2160・1 にした M6 と VLX
@@ -164,7 +164,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の見えている区画"
     design_ref: "detailed-design.md §4.38、detailed-design.md §5.35"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       720 × 360。a. M6・z 1・(0, 0) b. M6・z 4・(10, 0) c. M6・z 4・(170, 0) d. VLX・z 4・(10, 0)
@@ -181,7 +181,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の折れ線の写し"
     design_ref: "detailed-design.md §2.18、detailed-design.md §4.38"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       (緯度, 経度) の折れ線 a. (0, 160)・(0, −170)・(10, −170)・(10, 160) b. (0, −100)・(0, 100) c. 続けた経度の (0, 400)・(0, 420) d. (0, 10)・(0, 20)・(0, 30)
@@ -197,7 +197,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の通常の表示の枠"
     design_ref: "detailed-design.md §4.38、functional-design.md §2.28.2、functional-design.md §4.28"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       縦の画角 60・縦横比 1。a. q 単位・ψ 0・pitch 0 b. q_30・ψ 30・pitch 0 c. q 単位・ψ 30・pitch 0 d. q 単位・ψ 180・pitch 0 e. q 単位・ψ 0・pitch 80 と −80 f. q 単位・ψ 0・pitch 50
@@ -214,7 +214,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の中心の合わせ直し"
     design_ref: "detailed-design.md §4.38、detailed-design.md §5.34、functional-design.md §2.28.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       a. q_30・ψ 50 → Xc b. q_30・Xc −20 → ψ c. q_30 の地点の Xc −20 から q_−40 の地点へ移ったときの Xc d. q_30・ψ 50・pitch 40 → Xc
@@ -229,7 +229,7 @@ cases:
     priority: high
     target: "shared/pano-geometry.ts の区画の外接(正距円筒)"
     design_ref: "detailed-design.md §4.38、functional-design.md §4.28"
-    spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/pano-geometry.test.ts
     implemented: true
     input: |-
       M6 の区画 0〜31 の外接を読む
@@ -245,7 +245,7 @@ cases:
     priority: normal
     target: "shared/pano-geometry.ts の区画の外接(キューブの面 0〜3)"
     design_ref: "detailed-design.md §4.38、functional-design.md §4.28"
-    spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/pano-geometry.test.ts
     implemented: true
     input: |-
       VLX の面 0〜3 の区画(m = 8f + 2r + c)の外接を読む
@@ -262,7 +262,7 @@ cases:
     priority: normal
     target: "shared/pano-geometry.ts の区画の外接(キューブの面 4・5 と全区画)"
     design_ref: "detailed-design.md §4.38、detailed-design.md §2.18、functional-design.md §4.28"
-    spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/pano-geometry.test.ts
     implemented: true
     input: |-
       VLX の区画 32〜47 と、全 48 区画の外接を読む
@@ -279,7 +279,7 @@ cases:
     priority: normal
     target: "renderer/view/pano-plane.ts の面の基底"
     design_ref: "detailed-design.md §4.39、functional-design.md §3.9"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pano-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pano-plane.test.ts
     implemented: true
     input: |-
       面 0〜5 の (n, U, V)
@@ -295,7 +295,7 @@ cases:
     priority: normal
     target: "renderer/view/pano-plane.ts の区画の判定(シェーダと同じ式の純関数)"
     design_ref: "detailed-design.md §4.39"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pano-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pano-plane.test.ts
     implemented: true
     input: |-
       VLX の区画 0 に、方向の緯度経度で a. (1, 0.5, 0.75) b. (−1, 0.5, 0.75) c. (1, −0.5, 0.75) d. 面 0 の位置 (0.5 + 余白 × 0.25, 0.125) と (0.5 + 余白 × 2, 0.125)(面の一辺 1)の方向。e. M6 の区画 13 に経度 −67.5・緯度 22.5
@@ -312,7 +312,7 @@ cases:
     priority: normal
     target: "renderer/view/pano-plane.ts の区画の判定(隙間)"
     design_ref: "detailed-design.md §4.39"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pano-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pano-plane.test.ts
     implemented: true
     input: |-
       VLX。a. 緯度 −89.5〜89.5・経度 −179.5〜179.5 の 1° おきの 64,800 方向を 48 区画に当てる b. 方向 (1, 1, 0)・(1, 0, 1)・(1, 1, 1)
@@ -328,7 +328,7 @@ cases:
     priority: high
     target: "renderer/edit/placement.ts の 2D の矩形と図形(経度の持ち方 続)"
     design_ref: "detailed-design.md §2.18、detailed-design.md §4.40、functional-design.md §2.28.3"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       続で 1 つ目の角 → 離した位置(ドラッグ): a. (10, 170) → (20, 200) b. (10, −170) → (20, −200) c. (10, 500) → (20, 530) d. (0, 0) → (10, −250) e. (0, 0) → (10, 0.19)・(10, 0.2)・(10, 359.9)・(10, 360)・(10, −360)・(10, 400) f. 短で (0, 0) → (10, 110) g. 続の armed・1 つ目の角 (10, 170)・カーソル (20, 200) の図形
@@ -345,7 +345,7 @@ cases:
     priority: normal
     target: "renderer/edit/placement.ts の 2D の多角形(経度の持ち方 続)"
     design_ref: "detailed-design.md §2.18、detailed-design.md §4.40、functional-design.md §2.28.3"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       a. 続で (0, 170)・(10, 200)・(20, 190) を閉じる b. 続で (0, 0) に (10, 180)・(10, 179.9)・(10, −180) を足す c. 続で (0, 0)・(10, 100)・(20, 200) を closePolygon と最初の頂点のクリックで閉じる d. (0, 170) に (10, −170) を足す(続と短) e. 続で (0, 0)・(10, 10)・(10, 0) に (0, 10) を足す
@@ -362,7 +362,7 @@ cases:
     priority: normal
     target: "renderer/edit/handles.ts の 2D マスクのドラッグ(経度の持ち方 続)"
     design_ref: "detailed-design.md §2.18、detailed-design.md §4.40"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/handles.test.ts
     implemented: true
     input: |-
       続で、M と多角形 N (0, 0)・(10, 0)・(10, 10) を a. M の本体を (15, 35) から (15, −365) へ b. M の本体を (15, 35) から (15, 755) へ c. M の角 1 を (10, 40) から (10, 250) へ d. N の頂点 1 を (5, 400) へ
@@ -378,7 +378,7 @@ cases:
     priority: normal
     target: "renderer/services/edit-store.service.ts EditStore の 2D マスク(経度の持ち方)"
     design_ref: "detailed-design.md §4.40、detailed-design.md §2.18、functional-design.md §2.28.3"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       V0・今の地点 P・写しの口は続。a. maskRect で (10, 170) と (20, 200) をクリック b. maskPolygon で (0, 0)・(10, 100)・(20, 200) を置き、Enter・closePolygon・最初の頂点のクリック c. maskPolygon で (0, 0) の後に (10, 180) をクリック d. M の本体を (15, 35) から (15, −365) へドラッグして離す e. 口が短のとき maskPolygon で (0, 170) の後に (10, −170)
@@ -395,7 +395,7 @@ cases:
     priority: normal
     target: "renderer/services/navigation.service.ts の見せ方と平面の読み値"
     design_ref: "detailed-design.md §2.18、detailed-design.md §5.34、functional-design.md §2.28.1"
-    spec_file: bundle-editor/packages/app/test/renderer/services/navigation.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/navigation.service.test.ts
     implemented: true
     input: |-
       ViewControl と localStorage は呼び出しを記録する偽物。a. 作った直後 b. 正距円筒へ切り替える c. b の後に点群表示へ、パノラマ表示へ d. 読み値を書いてから通常へ e. 正距円筒で reset
@@ -413,7 +413,7 @@ cases:
     priority: high
     target: "ViewController の見せ方の切り替え"
     design_ref: "detailed-design.md §5.34、detailed-design.md §2.18、functional-design.md §2.28.1"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       720 × 360・地点 P(M6・q 単位)・ψ 30・pitch 10・画角 70・道具 maskRect。a. 正距円筒へ b. a の後に z 4・Yc 20 にして通常へ c. b の後に正距円筒へ d. 矩形の armed の下書きを持ったまま a
@@ -430,7 +430,7 @@ cases:
     priority: normal
     target: "ViewController の地点の移動・点群との切り替え・lookAtLatLon(正距円筒の表示)"
     design_ref: "detailed-design.md §5.34、detailed-design.md §5.12、functional-design.md §2.28.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       720 × 360・正距円筒。a. 地点 P(q_30)・Xc −20・z 4・Yc 20 から Q(q_−40)へ b. ψ 30 で平面を Xc 100 まで動かしてから点群表示へ c. 点群表示で ψ 50 にしてパノラマ表示(q 単位)へ d. P(q 単位)・Xc 350・z 2 で lookAtLatLon(10, 60) e. 別の地点 Q の 2D マスクへ lookAtLatLon
@@ -447,7 +447,7 @@ cases:
     priority: normal
     target: "ViewController.lookAtLatLon(点群表示から)・#enter の向きの引き継ぎ"
     design_ref: "detailed-design.md §5.34、detailed-design.md §5.12、functional-design.md §2.22、functional-design.md §2.23"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       地点 P(q 単位)・Q(q_−40)。a. 点群表示(カメラ ψ 120・上下 −20)で lookAtLatLon('0/Q', 15, 35) b. Q のパノラマ表示から点群表示へ戻り(今の地点は Q)、lookAtLatLon('0/Q', −10, 80)
@@ -463,7 +463,7 @@ cases:
     priority: normal
     target: "ViewController・EquirectView の入力と EditPointer の振り分け(正距円筒の表示)"
     design_ref: "detailed-design.md §4.40、detailed-design.md §4.39、functional-design.md §2.28.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       720 × 480・z 2・(0, 0)・ψ 30。a. 選ぶで左を (+40, 0) px ドラッグ b. maskPolygon で左を 10 px ドラッグ、別に 3 px で離す c. maskRect で左を押す、右を (0, +40) px ドラッグ(contextmenu の事象を含む) d. 拡大の 1 刻みのホイール e. マーカーの位置へ動かしてクリック
@@ -480,7 +480,7 @@ cases:
     priority: normal
     target: "ViewController の写しの口と選ぶのクリック(正距円筒の表示)"
     design_ref: "detailed-design.md §4.40、detailed-design.md §5.36、functional-design.md §2.28.3"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       720 × 480・z 1。a. (0, 0)・maskRect で px (450, 150) を押す b. 矩形の armed で (360, 50) で離す、maskPolygon で (360, 50) をクリック c. 選ぶで M の上 (290, 210)・A の重ね表示の上(2D マスクの外)・別の地点の 2D マスクの位置をクリック d. (350, 0) で rect {10, 20, 170, −170} を選んだときの角 (10, 170) e. 表示できない地点で a
@@ -498,7 +498,7 @@ cases:
     priority: normal
     target: "renderer/edit/placement.ts の置いている途中の図形(経度の持ち方 続)"
     design_ref: "detailed-design.md §4.40、functional-design.md §2.28.3"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/placement.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/placement.test.ts
     implemented: true
     input: |-
       a. 続で (0, 0) を置き、カーソル (10, 180)・(10, 179.9) の図形 b. 短で (0, 0) を置き、カーソル (10, 200) の図形 c. 続で (0, 0)・(10, 100)・(20, 200) を置き、最初の頂点で閉じられるときの図形 d. 続で (0, 0)・(10, 50)・(20, 10) を置き、最初の頂点で閉じられるときの図形
@@ -514,7 +514,7 @@ cases:
     priority: normal
     target: "renderer/edit/handles.ts の頂点・中点のドラッグの経度の差の判定(経度の持ち方 続)"
     design_ref: "detailed-design.md §4.40"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/handles.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/handles.test.ts
     implemented: true
     input: |-
       多角形 N (0, 0)・(10, 0)・(10, 10)。隣の頂点は押した点に最も近い写しで見る。a. 続で頂点 1 を (10, 0) で押して (10, 180)・(10, 179.9)・(10, −165)・(10, −180) へ b. 続で中点 0 を (5, 0) で押して (5, 185)・(5, 90) へ c. 短で a の 180、続で本体を (5, 0) から (5, 300)、続で M の角 1 を (10, 40) から (10, 300) へ
@@ -530,7 +530,7 @@ cases:
     priority: normal
     target: "ViewController の段の読み込み(段の目標)"
     design_ref: "detailed-design.md §5.35、detailed-design.md §4.38、functional-design.md §4.28"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       M6・地点 P・720 × 360・画素比 1、ReaderClient は要求を記録し試験が応答を返す偽物。a. 正距円筒・z 1 で入る b. 正距円筒・z 64/45 × 1.01 で入り、段 1 の応答の途中で z 128/45 × 1.01 にする c. b を貼り終えた後に (10, 0)・z 16 にし、Xc 50 へ動かす d. 通常の表示で入る
@@ -548,7 +548,7 @@ cases:
     priority: normal
     target: "ViewController の段の読み込みの残りの枝"
     design_ref: "detailed-design.md §5.35"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       UT-W300 の b を貼り終えた後に a. z 1 にする b. 通常へ切り替える c. 正距円筒で 10 ms おきに 30 回ホイールを送る(偽の時計)
@@ -565,7 +565,7 @@ cases:
     priority: normal
     target: "renderer/view/pano-node.ts の PanoNode(平面の group)"
     design_ref: "detailed-design.md §4.39、detailed-design.md §1.15"
-    spec_file: bundle-editor/packages/app/test/renderer/view/pano-node.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/pano-node.test.ts
     implemented: true
     input: |-
       a. M6 と VLX の PanoNode を 2 つずつ作る b. 区画 5 に setTile c. setOpacity(0.3)・setRenderOrder(7) d. placeAt([1, 2, 3]) e. dispose
@@ -582,7 +582,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-view.ts EquirectView の描き方、renderer/view/view-engine.ts の描く関数の差し替え口"
     design_ref: "detailed-design.md §4.39、detailed-design.md §2.18"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-view.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-view.test.ts
     implemented: true
     input: |-
       呼び出しを順に記録する偽の WebGLRenderer。a. 720 × 480・z 4・(370, 20) で描く b. ViewEngine に a の描き方を差し替えて 1 フレーム、差し替えを外して 1 フレーム
@@ -598,7 +598,7 @@ cases:
     priority: normal
     target: "renderer/view/overlay-layer.ts の平面の Mesh、ViewController の平面の EditLayer の描き直しの時機"
     design_ref: "detailed-design.md §4.39、detailed-design.md §4.40"
-    spec_file: bundle-editor/packages/app/test/renderer/view/view-controller.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller.test.ts
     implemented: true
     input: |-
       720 × 480・正距円筒・重ね表示 ON の地点 P。a. 重ね表示の層を受ける b. z 1・Xc 0 から (+20, 0) px ドラッグ c. Xc 175 から (−20, 0) px ドラッグ d. 下書きなしで拡大 e. 矩形の armed で拡大
@@ -615,7 +615,7 @@ cases:
     priority: normal
     target: "renderer/view/edit-layer.ts EditLayer(平面の状態)"
     design_ref: "detailed-design.md §4.39、functional-design.md §2.28.4"
-    spec_file: bundle-editor/packages/app/test/renderer/view/edit-layer.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/edit-layer.test.ts
     implemented: true
     input: |-
       three の Scene に平面の状態の EditLayer を作る(edit-icons.ts は UT-715 と同じく差し替え)。a. rect {10, 20, 170, −170} の 2D マスクを選び、A と枠を持たせて update b. a に 2D の矩形の下書きを足し s 2 と s 8 で update
@@ -632,7 +632,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の残りの枝"
     design_ref: "detailed-design.md §5.36、detailed-design.md §2.18"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       a. 0 × 0・0 × 480・720 × 0・720 × 480 の s と描くかの判定 b. 2000 × 360・z 2・(0, 0) の窓と scissor
@@ -648,7 +648,7 @@ cases:
     priority: normal
     target: "renderer/edit/edit-look.ts の枠の見た目"
     design_ref: "detailed-design.md §4.39、functional-design.md §2.28.2"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/edit-look.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/edit-look.test.ts
     implemented: true
     input: |-
       枠の線と縁取りの色・太さを読む
@@ -664,7 +664,7 @@ cases:
     priority: normal
     target: "renderer/i18n/ja.json、renderer/app/viewport.ts・status-panel.ts の原文"
     design_ref: "detailed-design.md §1.15、detailed-design.md §3.11、functional-design.md §2.28.1"
-    spec_file: bundle-editor/packages/app/test/renderer/app/viewport-mode.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/viewport-mode.test.ts
     implemented: true
     input: |-
       join(process.cwd(), …) で a. ja.json b. viewport.ts・status-panel.ts の原文を読み、テンプレートが引く view のキーを集める c. edit-toolbar.ts の NOTICE_KEYS が知らせの行に引く edit のキーを集める
@@ -680,7 +680,7 @@ cases:
     priority: normal
     target: "renderer/view/equirect-plane.ts の度と倍率の書き方(formatDeg・formatZoom)"
     design_ref: "detailed-design.md §2.18、functional-design.md §2.28.2"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       a. 小数 0 桁で 45・−45・0・−0・180・−180・135 b. 小数 1 桁で −112.44・8.06・0.04・−0.04・179.96・−180 c. 倍率 1・4・3.99882・1.5・16
@@ -696,7 +696,7 @@ cases:
     priority: low
     target: "renderer/view/equirect-plane.ts の折れ線の写し(空の折れ線の枝)"
     design_ref: "detailed-design.md §4.38"
-    spec_file: bundle-editor/packages/app/test/renderer/view/equirect-plane.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/view/equirect-plane.test.ts
     implemented: true
     input: |-
       空の折れ線を shiftToCenter・latLonPolylineToPlane・continuousPolylineToPlane へ渡す
@@ -711,7 +711,7 @@ cases:
     priority: low
     target: "shared/pano-geometry.ts の区画の外接(範囲外の番号の枝)"
     design_ref: "detailed-design.md §4.38"
-    spec_file: bundle-editor/packages/app/test/shared/pano-geometry.test.ts
+    spec_file: packages/bundle-editor-app/test/shared/pano-geometry.test.ts
     implemented: true
     input: |-
       a. equirect 32・cubemap 48・equirect −1・cubemap 1.5 b. cubemap 47

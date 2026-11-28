@@ -1,6 +1,6 @@
 # test-functional.yml の分割パーツ(パノラマの切り替わりの演出。FT-2100〜FT-2109)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通の手順は ../test-functional.md §2。地図棟・口 V は §2.12。cleanup はすべて §2.6。見本は site-vantage/e2e/pano-wipe.spec.ts(1 本で 4 ケースを続けて見る)。
+# 共通の手順は ../test-functional.md §2。地図棟・口 V は §2.12。cleanup はすべて §2.6。見本は packages/app/e2e/pano-wipe.spec.ts(1 本で 4 ケースを続けて見る)。
 # 正常系の基本だけを置く。
 
 cases:

@@ -11,7 +11,7 @@ cases:
     priority: high
     req_ref: "AC-1598、AC-1599、AC-1603、REQ-1102、REQ-1103"
     design_ref: "機能設計 §62.14.11、機能設計 §62.14.12、機能設計 §62.3、機能設計 §62.8、機能設計 §62.9"
-    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    spec_file: packages/app/e2e/hide-volume-3.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HU((56, 64, 0))。"
     steps:
       - "hide-volume-fill の aria-pressed とツールチップ、settings.json の panels.hideVolume.fill、口 HL を読む。"
@@ -30,7 +30,7 @@ cases:
     priority: normal
     req_ref: "AC-1598、REQ-1102"
     design_ref: "機能設計 §62.14.11"
-    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    spec_file: packages/app/e2e/hide-volume-3.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-convert-polygon を押して手順 HD(中点 0, (qx, qy + 0.5, qz))。hide-volume-mode-move で hide-volume-move-step を 100 にして hide-volume-move-z-plus を 1 回押し、hide-volume-save を押して行の hide-volume-toggle と hide-volume-outline-toggle を入れる。"
     steps:
       - "手順 HY で (qx, qy − 0.6, qz + 0.1) の 0.4 m 角と (qx − 0.6, qy + 0.6, qz + 0.1) の 0.4 m 角の黄の画素を数える。"
@@ -49,7 +49,7 @@ cases:
     priority: high
     req_ref: "AC-1600、REQ-1103"
     design_ref: "機能設計 §62.3、機能設計 §62.14.12、機能設計 §62.8、機能設計 §62.9"
-    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    spec_file: packages/app/e2e/hide-volume-3.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HU((56, 64, 0)) の後、視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。"
     steps:
       - "手順 HY で箱の黄の画素 Yb を数え、hide-volume-toggle と hide-volume-row-check の状態を読む。"
@@ -68,7 +68,7 @@ cases:
     priority: normal
     req_ref: "AC-1603、REQ-1103"
     design_ref: "機能設計 §62.8、機能設計 §62.14.12"
-    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    spec_file: packages/app/e2e/hide-volume-3.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HU((56, 64, 0))。"
     steps:
       - "hide-volume-fill を押す。§2.1 の再起動をして F1 を選び、ドールハウス棟を開いて手順 HR の残りを行う。hide-volume-fill の aria-pressed と口 HL を読み、行の hide-volume-outline-toggle を入れて口 HL を読む。"
@@ -85,7 +85,7 @@ cases:
     priority: normal
     req_ref: "AC-1600、REQ-1102、REQ-1103"
     design_ref: "機能設計 §62.3、機能設計 §62.14.11、機能設計 §62.14.12、機能設計 §62.9"
-    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    spec_file: packages/app/e2e/hide-volume-3.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。"
     steps:
       - "hide-volume-row が 0 件であることを確かめ、hide-volume-fill の aria-disabled を読んで押す。aria-pressed と口 HL を読む。"
@@ -106,7 +106,7 @@ cases:
     priority: normal
     req_ref: "AC-1602、REQ-1103、REQ-1101"
     design_ref: "機能設計 §62.14.10、機能設計 §62.14.12、機能設計 §62.9"
-    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    spec_file: packages/app/e2e/hide-volume-3.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、視点の向きを鳥瞰(view-orient-bird)にして落ち着くのを待つ。"
     steps:
       - "hide-volume-fill を押し、口 HL のプレビューの項目を読む。"
@@ -125,7 +125,7 @@ cases:
     priority: normal
     req_ref: "AC-1599、REQ-1102"
     design_ref: "機能設計 §62.14.11、機能設計 §62.14.3"
-    spec_file: site-vantage/e2e/hide-volume-3.spec.ts
+    spec_file: packages/app/e2e/hide-volume-3.spec.ts
     precondition: "接続先: 偽。手順 HR(ドールハウス棟)。手順 HA((56, 64, 0)) の後、hide-volume-mode-move で hide-volume-move-step を 100 にして hide-volume-move-z-minus を 5 回押し(底面 qz − 0.5)、hide-volume-save を押して行の hide-volume-outline-toggle を入れる(除去は切りのまま)。"
     steps:
       - "口 HL を読み、手順 HY で底面の内側の黄の画素 Y1 を数える。"

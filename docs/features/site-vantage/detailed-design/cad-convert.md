@@ -10,7 +10,7 @@
 
 | ファイル | 中身 |
 |---|---|
-| `cad-paths.ts` | 導入先 `platformCadRoot`(`LOCALAPPDATA` があれば `<LOCALAPPDATA>\SiteVantage\cad`、Windows はなければ `<home>\AppData\Local\SiteVantage\cad`、他は `XDG_DATA_HOME`(絶対パスのときだけ)か `~/.local/share` の下の `SiteVantage/cad`)。`cadRoot` は差し込み口が有効で `SITE_VANTAGE_TEST_CAD_ROOT` があればその値。`cadPaths(root)` が §67.2.1 の木の各パスを返す。版の形の検査は `inference-paths.ts` の `isInferenceVersion` と同じ規則。同梱の置き場 `bundledCadDir`(組み立てたアプリは `process.resourcesPath` の `cad/`、開発のときは `site-vantage/cad/`)と、その `pyproject.toml` の `version` を読む `readBundledCadVersion` |
+| `cad-paths.ts` | 導入先 `platformCadRoot`(`LOCALAPPDATA` があれば `<LOCALAPPDATA>\SiteVantage\cad`、Windows はなければ `<home>\AppData\Local\SiteVantage\cad`、他は `XDG_DATA_HOME`(絶対パスのときだけ)か `~/.local/share` の下の `SiteVantage/cad`)。`cadRoot` は差し込み口が有効で `SITE_VANTAGE_TEST_CAD_ROOT` があればその値。`cadPaths(root)` が §67.2.1 の木の各パスを返す。版の形の検査は `inference-paths.ts` の `isInferenceVersion` と同じ規則。同梱の置き場 `bundledCadDir`(組み立てたアプリは `process.resourcesPath` の `cad/`、開発のときは `packages/app/cad/`)と、その `pyproject.toml` の `version` を読む `readBundledCadVersion` |
 | `cad-check.ts` | 導入の前の点検。OS(`win32`・`linux` の x64 だけ)・ディスクの空き(導入先のあるドライブに `CAD_LIMITS.diskBytes`)・uv(§66 の `checkUv`。外れは理由 `noUv`)。結果は項目ごとの `{item, ok, reason?}` の列 |
 | `cad-install-job.ts` | 導入・更新・取り除きのジョブ(§67.4)。`job.json` の書き足しと未完の片付け、子プロセスの実行と中止。環境は §66 の `createVenv` で作る |
 | `cad-record.ts` | `install.json` の読み書き(§67.2.2)。書き換えは `json-file.ts` の一時ファイルと rename の 1 回 |
@@ -50,7 +50,7 @@
 | `app/right-panel.ts` | `<sv-inference-dialog />` の隣に `<sv-cad-convert-dialog />` |
 | `app.config.ts` | `ModelLoader` を `OcctConvertSwitch`(ネイティブの口 = `CadStatusService`、wasm = `OcctLoader`)で作る |
 
-#### 67.1.4. Python `site-vantage/cad/`
+#### 67.1.4. Python `packages/app/cad/`
 
 | ファイル | 中身 |
 |---|---|

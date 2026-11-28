@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-judge.ts の DEFAULT_COLLISION_CONDITIONS・COLLISION_DRAW_MAX・parseGroundMargin・parseBoxMargin"
     design_ref: "detailed-design.md §61.2"
-    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-judge.test.ts
     implemented: true
     input: "a. 定数 b. parseGroundMargin に '0.1'・'0'・'-0'・'-0.1'・'abc'・'' c. parseBoxMargin に '-0.2'・'1e3'・'Infinity'・'x'"
     expected: "a. { meshMode: false, groundMargin: 0.05, sphereRadius: 0.02, boxMargin: 0, excludeBottom: false, previewEnabled: false, flashing: true }、200000 b. 0.1・0・0(負のゼロでない)・null・null・null c. −0.2・1000・null・null"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-judge.ts の applyBoxMargin"
     design_ref: "detailed-design.md §61.3"
-    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-judge.test.ts
     implemented: true
     input: "箱 { min: [0, 0, 0], max: [2, 4, 6] } に a. 余裕 0.5 b. 余裕 0.5・底面を除く c. 余裕 −3 d. 余裕 0 と NaN"
     expected: "a. { min: [−0.5, −0.5, −0.5], max: [2.5, 4.5, 6.5] } b. min の z が 0 のまま c. x は 1・1、y は 2・2、z は 3・3 に潰れる d. 同じ値の写し(元の箱と別の物)"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-judge.ts の scaledBox・quaternionMatrix・judgeBox・boxSize"
     design_ref: "detailed-design.md §61.3"
-    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-judge.test.ts
     implemented: true
     input: "a. 局所の箱 [−0.5, 0.5]³、位置 [10, 20, 30]、向き Z 軸 90°、尺度 [2, 1, −1]、既定の条件 b. 同じ箱で箱の余裕 0.1 c. null と min > max の箱"
     expected: "a. origin [10, 20, 30]、rotation が Z 90° の行列、box が { min: [−1, −0.5, −0.5], max: [1, 0.5, 0.5] }、groundTop −0.45、boxSize [2, 1, 1] b. box が { min: [−1.1, −0.6, −0.6], max: [1.1, 0.6, 0.6] }、groundTop −0.55 c. null"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-judge.ts の judgeCorners・boxFilter"
     design_ref: "detailed-design.md §61.4"
-    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-judge.test.ts
     implemented: true
     input: "原点に置いた辺 2 の立方体を Z 軸に 45° 回した判定の箱に、a. 中心を含む箱 b. 回した箱の角(√2, 0)に 1e-9 m だけ重なる箱 c. 10 m 離れた箱 d. 角 (1.2, 1.2) 付近の小さな箱(回した箱の外接箱の中だが箱の外)"
     expected: "a. 1 b. 1 c. null d. null"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-judge.ts の nodeToJudge・judgePoints"
     design_ref: "detailed-design.md §61.4"
-    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-judge.test.ts
     implemented: true
     input: "位置 [100, 0, 0]・Z 90° の判定の箱([−1, 1]³、地面の余裕 0.05)、データセットの行列は x へ 100 動かす。nodeMin [0, 0, 0] のノードの点 l: (0,0,0)(サイト 100,0,0 で中)、(0, 0, −0.97)(地面の帯)、(0, 1.5, 0)(外)、(0.5, 0, 0.5)(中)"
     expected: "数が 2。保持の位置が [0, 0, 0] と [0.5, 0, 0.5](±1e-9)"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-judge.ts の HitSampler"
     design_ref: "detailed-design.md §61.4"
-    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-judge.test.ts
     implemented: true
     input: "上限 2、乱数は 0.1・0.9 を返す偽で、点 1・2・3・4 を押す"
     expected: "count 4、sampled 真。3 点目は j = floor(0.1 × 3) = 0 で 0 番を置き換え、4 点目は floor(0.9 × 4) = 3 で置き換えない。positions が [3 の点, 2 の点]。上限以下なら sampled 偽で押した順"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-run.ts の runCollision"
     design_ref: "detailed-design.md §61.5"
-    spec_file: site-vantage/test/renderer/model-collision/collision-run.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-run.test.ts
     implemented: true
     input: "根 r と子 r0〜r7 の木(根の箱 [0, 8]³)、各ノード 4 点。判定の箱は r0 の中だけに置く(局所 [−1, 1]³・位置 [2, 2, 2])。now は 1000 と 1500 を返す"
     expected: "読んだのは r と r0 だけ(他の子の readNodeBytes を呼ばない)。nodes 2・points 8、hits は箱の中の点の数、size [2, 2, 2]、elapsedMs 500、unreadable 0、進み具合に hierarchy と points の段階が出る"
@@ -102,7 +102,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-run.ts の runCollision"
     design_ref: "detailed-design.md §61.5"
-    spec_file: site-vantage/test/renderer/model-collision/collision-run.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-run.test.ts
     implemented: true
     input: "a. r0 の readNodeBytes が offline で失敗 b. r の decode が失敗 c. proxy の読み込みが失敗 d. planNode が invalid を返す e. 走っている間に signal を切る"
     expected: "a. 成功で unreadable 1、nodes 1 b. 成功で unreadable 1 c. { ok: false, reason: 'hierarchy' } d. reason 'invalid' e. reason 'aborted'"
@@ -115,7 +115,7 @@ cases:
     priority: medium
     target: "src/renderer/model-collision/collision-run.ts の runCollision"
     design_ref: "detailed-design.md §61.5"
-    spec_file: site-vantage/test/renderer/model-collision/collision-run.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-run.test.ts
     implemented: true
     input: "交わるノード r・r0 の全点(8 点)が箱の中の木を、drawMax 10 と 3 で"
     expected: "どちらも hits 8。drawMax 3 では shown の長さ 9、sampled 真"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-collision.service.ts の ModelCollisionService の blocked・run"
     design_ref: "detailed-design.md §61.6.1"
-    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-collision.service.test.ts
     implemented: true
     input: "a. 行なし b. 非表示の行 c. 読み込み中の行 d. 層の localBox が null e. ready が偽 f. すべて満たす"
     expected: "a・b. hidden c. loading d. noShape e. preparing f. null。a〜e で run を呼んでも実行の口を呼ばない"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-collision.service.ts の run・cancel・setSphereRadius・setFlashing・setHideModel"
     design_ref: "detailed-design.md §61.6.2"
-    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-collision.service.test.ts
     implemented: true
     input: "a. 成功を返す偽の実行で run b. その後 setSphereRadius('0.05')・setSphereRadius('0')・setFlashing(false)・setHideModel(true)・setHideModel(false) c. hierarchy の失敗を返す実行 d. 待たせた実行の間に cancel e. 操作モードが move のときに setHideModel(true)"
     expected: "a. 実行の口に渡す判定の箱の origin が行の位置、state が running から done、層へ preview:null → radius:0.02 → points(origin と shown)→ flash:true → preview:null の順 b. radius:0.05 だけ(結果は残る)、0 は採らない、flash:false、hidden:m → hidden:null c. state failed・failure hierarchy d. state idle で、遅れて届いた結果を捨てる e. hideModel は真だが層へは hidden:null"
@@ -154,7 +154,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-collision.service.ts の sceneChanged・siteChanged・clear・setGroundMargin・setBoxMargin・setExcludeBottom"
     design_ref: "detailed-design.md §61.6.3"
-    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-collision.service.test.ts
     implemented: true
     input: "結果あり・モデルを非表示 ON の状態から a. 行の位置を変えて sceneChanged b. 変えずに sceneChanged c. 行を非表示 d. 別の行を選ぶ e. setGroundMargin('0.2') f. setBoxMargin('x') g. siteChanged h. clear i. 操作モードを move にして sceneChanged"
     expected: "a・c・d・e・g・h・i. state idle、result null、層へ setCollisionPoints(null, null) が先頭。a・c は hidden:m、d は hidden:other を当て直し、hideModel は真のまま。g は hideModel 偽で hidden:null。h は hideModel 真のまま b. 結果を保つ f. 条件も結果も変わらない i. hideModel 偽、層へ hidden:null と preview:null"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/collision-points.ts の createCollisionPoints、src/renderer/view/model3d/model3d-layer.ts の setCollisionPoints・setCollisionPointsVisible・collisionPointCount"
     design_ref: "detailed-design.md §61.7"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer-collision.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-layer-collision.test.ts
     implemented: true
     input: "WebGL を持たない Scene の層に a. 3 点を origin [5, 6, 7] で置く b. setCollisionPointsVisible(false) の後に 2 点へ差し替える c. null で外す"
     expected: "a. 根の直下の名前 sv-model3d-collision の Points、位置 [5, 6, 7]、色 #ff0000・大きさ 0.04・sizeAttenuation 真・depthTest 偽、collisionPointCount 3、bounds が null のまま b. 新しい組が見えない状態で点 2、前の組のジオメトリが解放される c. 組が無く 0"
@@ -180,7 +180,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model3d-layer.ts の setCheckHidden・setVisible"
     design_ref: "detailed-design.md §61.7"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer-collision.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-layer-collision.test.ts
     implemented: true
     input: "表示のモデル m に a. setCheckHidden('m') b. 隠したまま setVisible('m', false)・setVisible('m', true) c. setCheckHidden(null) d. remove('m') の後に同じ ID で足す"
     expected: "a. outer と補助の表示が見えず、pickTargets と bounds に m が無い b. 見えないまま c. 見える d. 隠しが解けていて見える"
@@ -193,7 +193,7 @@ cases:
     priority: medium
     target: "src/renderer/app/model3d/model-collision-panel.ts の原文、src/renderer/i18n/{ja,en}.json、src/renderer/app/model3d/model3d-ops-panel.ts・model3d-ops-host.ts・model3d-panel.ts の原文"
     design_ref: "detailed-design.md §61.8"
-    spec_file: site-vantage/test/renderer/app/model-collision-panel.test.ts
+    spec_file: packages/app/test/renderer/app/model-collision-panel.test.ts
     implemented: true
     input: "a. 原文と mmview2 の carryin-route/model-collision-panel.ts b. 辞書と mmview2 の carryin-route/i18n/{ja,en}.json"
     expected: "a. §61.8 のテスト ID がすべてあり、中止・進み具合・要約・干渉した点を表示・見出しが無く、実行 → 結果クリア → 結果 → 付記 / 判定中 → 数値 3 項目 → チェック 4 項目の順で、スピナーと再生の印があり、CSS の値(--app-bg・3px・68px・gap 5px・#d1242f・rgba(209, 36, 47, 0.12)・--hover-bg・pre-wrap・spin)が mmview2 の原文にもある。操作パネルの @case ('collision') の枝に置かれ、宿の中身に別枠が無い b. §61.8 のキーが ja と en の両方にあり、mmview2 の対応するキー({{x}} → {x})と値が同じ"
@@ -206,7 +206,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-collision.service.ts の setAutoRun・pending・sceneChanged・setPreviewEnabled"
     design_ref: "detailed-design.md §61.6.2、detailed-design.md §61.6.3"
-    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-collision.service.test.ts
     implemented: true
     input: "偽の時計で a. setAutoRun(true) → 300 ms → 行の位置を変えて sceneChanged → setBoxMargin('0.1') → 299 ms → 1 ms → 無関係の sceneChanged → setExcludeBottom(true) → setAutoRun(false) → 300 ms b. ready が偽で setAutoRun(true)。別の宿で自動実行の結果の後に setHideModel(true) → モード move で sceneChanged c. 待たせる実行で setPreviewEnabled(true) → setBoxMargin('0.1') → run → 完了 → モード move → モード collision → setPreviewEnabled(false)"
     expected: "a. 控え(pending 真)→ 300 ms で 1 回目の判定・done → 変形で結果を捨てて控え → 条件の変更で控え直し、299 ms では走らず 1 ms 後に 2 回目(箱の max x が 0.6)→ 結果があるあいだの無関係の変化では控えない → 条件の変更で控え → OFF で pending 偽になり 300 ms 後も判定しない b. 控えない(pending 偽)。hideModel 偽になるが結果は残る c. 接地面のガイド(z −0.45)だけ → 前後の箱も(after の max x 0.6)→ 判定中は null → 完了で戻る → モードを離れると null → 戻ると当て直す → OFF で null"
@@ -219,7 +219,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/model3d-layer.ts の setCollisionPointRadius・setCollisionFlashing・collisionFlashing・setCollisionPreview・collisionPreviewShown、src/renderer/view/model3d/collision-preview.ts の createCollisionPreview・boxEdgeVertices・groundGuideVertices"
     design_ref: "detailed-design.md §61.7"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer-collision.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-layer-collision.test.ts
     implemented: true
     input: "WebGL を持たない Scene の層で a. 組を置いて setCollisionPointRadius(0.05)・(0)、組を置き直す b. setCollisionFlashing(true) → 組を置く → 偽の時計で 500 ms ずつ → OFF → 組を外す c. before・after・ground を持つプレビュー → 何も持たないプレビュー → ground だけ → null"
     expected: "a. 大きさ 0.1(0 は採らない)、置き直した組も 0.1 b. 組が無い間は時計なし、置くと動き、500 ms で見えなくなり描き直しを頼み、次の 500 ms で見える。OFF で見える状態へ戻り時計が止まる。組を外すと時計が止まる c. 根の直下の sv-model3d-collision-preview の Group(位置 [5, 6, 7])に Original-BBox-Preview(#9ca3af、depthTest 偽、dash 0.06、24 点)・Adjusted-BBox-Preview(#6b7280)・Ground-Margin-Preview(8 点)の順。何も無ければ置かない。ground だけでも置く。null で外す。boxEdgeVertices は 72 値、groundGuideVertices の z はすべて指定の高さ"
@@ -232,7 +232,7 @@ cases:
     priority: medium
     target: "src/renderer/model-collision/collision-judge.ts の SPHERE_RADIUS_RANGE・parseSphereRadius・previewBoxes"
     design_ref: "detailed-design.md §61.2、detailed-design.md §61.3"
-    spec_file: site-vantage/test/renderer/model-collision/collision-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-judge.test.ts
     implemented: true
     input: "a. parseSphereRadius に '0.02'・'0.005'・'0'・'-0.01'・'abc'・'' b. 局所の箱 [−0.5, 0.5]³、位置 [10, 20, 30]、Z 90°、尺度 [2, 1, 1] に既定の条件と、BBox マージン 0.1・底面を除く・接地面マージン 0 の条件、null の箱、min > max の箱"
     expected: "a. 範囲は { min: 0.005, max: 0.1, step: 0.005 }。0.02・0.005・null・null・null・null b. 既定: origin と quaternion が pose のもの、before・after が null、ground の箱が尺度を掛けた箱で z −0.45。マージンあり: before が尺度を掛けた箱、after の z が −0.5〜0.6、ground null。null の箱と反転した箱は null"
@@ -245,7 +245,7 @@ cases:
     priority: medium
     target: "src/renderer/model-collision/collision-mesh-judge.ts の DEFAULT_MESH_SURFACE_TOLERANCE・meshSurfaceThreshold、collision-judge.ts の DEFAULT_COLLISION_CONDITIONS.meshMode"
     design_ref: "detailed-design.md §61.12、detailed-design.md §61.2"
-    spec_file: site-vantage/test/renderer/model-collision/collision-mesh-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-mesh-judge.test.ts
     implemented: true
     input: "meshSurfaceThreshold に 0.02・0・−0.1・NaN"
     expected: "0.02・0.005・0.005・0.005。DEFAULT_MESH_SURFACE_TOLERANCE は 0.005、DEFAULT_COLLISION_CONDITIONS.meshMode は偽"
@@ -258,7 +258,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-mesh-judge.ts の meshJudgeBox・isMeshJudge"
     design_ref: "detailed-design.md §61.12"
-    spec_file: site-vantage/test/renderer/model-collision/collision-mesh-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-mesh-judge.test.ts
     implemented: true
     input: "局所の箱 [−0.5, 0.5]³ に a. 位置 [10, 20, 30]・尺度 [2, 1, 1]・マージン 0 b. X 軸まわり 90°・尺度 [1, 2, 1]・マージン 0.1・底面を除外 c. null・min > max・NaN を含む箱、簡易の判定の箱"
     expected: "a. kind mesh、threshold 0.005、box は [−1.005, −0.505, −0.505]〜[1.005, 0.505, 0.505]、bottomZ −0.5、groundTop −∞、groundMargin 0.05 b. bottomZ −1、threshold 0.1、box の y の最大 1.1、excludeBottom 真 c. null・null・null、isMeshJudge は偽"
@@ -271,7 +271,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-mesh-judge.ts の judgeMeshPoints"
     design_ref: "detailed-design.md §61.12"
-    spec_file: site-vantage/test/renderer/model-collision/collision-mesh-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-mesh-judge.test.ts
     implemented: true
     input: "半径 0.5 の球面を表面とする偽の口で、点 (0.5, 0, 0)・(0.3, 0, 0)・(2, 0, 0)・(0, 0, −0.505)・(0, 0.5, 0.2) を a. マージン 0.01・接地面 0 b. 底面を除外、接地面 0.05、表面に常に近い口で (0, 0.25, −0.44) c. from 3・to 15 と、x を −1 ずらす行列で (1.5, 0, 0)"
     expected: "a. 2 点((0.5, 0, 0) と (0, 0, −0.505))、表面への問いは 4 回、内側の (0.3, 0, 0) は数えない b. どちらも 1 点、帯の上の点は 1 点 c. 1 点、ずらした点は 1 点"
@@ -284,7 +284,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-mesh-judge.ts の HitThinner"
     design_ref: "detailed-design.md §61.12"
-    spec_file: site-vantage/test/renderer/model-collision/collision-mesh-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-mesh-judge.test.ts
     implemented: true
     input: "a. (0, 0, 0)・(0.004, 0.004, 0.004)・(0.009, 0, 0)・(0.05, 0, 0) を押す b. 上限 1 で 2 つの升目の点を押す"
     expected: "a. count 4、残す点 2(6 値)、sampled 偽 b. count 2、sampled 真、残す点 1。VOXEL_M 0.02・LIMIT 200,000"
@@ -297,7 +297,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-clusters.ts の CLUSTER_VOXEL_M・clusterPoints"
     design_ref: "detailed-design.md §61.13"
-    spec_file: site-vantage/test/renderer/model-collision/collision-clusters.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-clusters.test.ts
     implemented: true
     input: "a. (5, 5, 5)・(0, 0, 0)・(0.1, 0, 0)・(0.3, 0.3, 0.3)・(5.05, 5, 5) b. (0, 0, 0)・(0.5, 0, 0) と空"
     expected: "a. [id 1・3 点(斜めの升目もつながる)、id 2・2 点]、重心 (0.1333, 0.1, 0.1) と (5.025, 5, 5)、id 2 の点は (5, 5, 5)・(5.05, 5, 5) b. 2 つ(2 升目離れる)、空は []"
@@ -310,7 +310,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-clusters.ts の verdictKind・verdictLine・preferredViewingDistance・clusterFocusRadius"
     design_ref: "detailed-design.md §61.13"
-    spec_file: site-vantage/test/renderer/model-collision/collision-clusters.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-clusters.test.ts
     implemented: true
     input: "a. verdictKind に (2, 0)・(1, 5)・(0, 3)・(0, 0) b. verdictLine にクラスター 3・hits 2,500・描く点 2 を、打ち切りなし・あり、クラスター 0 で読めないノード 1・0 c. preferredViewingDistance に null・0・1・3・10、clusterFocusRadius に 3・null"
     expected: "a. hit・hit・incomplete・ok b. verdictHit(N 3)、verdictHit に verdictCapped(total 2,500・shown 2)を続けた文、verdictIncomplete、verdictNone c. 2.5・2.5・2.5・4.8・10、2.4・1.25"
@@ -323,7 +323,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-collision.service.ts の setMeshMode・run・#applyPreview"
     design_ref: "detailed-design.md §61.6.2"
-    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-collision.service.test.ts
     implemented: true
     input: "偽の行・層・実行・表面の口で a. 簡易で実行 → setMeshMode(true) → 表面マージン 0.02 で実行 → 同じ値で setMeshMode(true) b. 表面の口が null を返す・口が無い c. BBox マージン 0.1 とプレビュー ON から setMeshMode(true)"
     expected: "a. 簡易の実行は surface null で kind なし。替えると結果が null。高精度の実行は kind mesh・threshold 0.02・箱の x の最大 0.52・表面の口を渡し、尺度 [1, 1, 1] で口を 1 回呼ぶ。同じ値では結果を捨てない b. どちらも実行を呼ばず state failed・failure mesh c. 簡易では after あり、高精度で before・after が null、ground の z −0.45"
@@ -336,7 +336,7 @@ cases:
     priority: high
     target: "src/renderer/services/model-collision.service.ts の hoverCluster・focusCluster・attachView・discard"
     design_ref: "detailed-design.md §61.13、detailed-design.md §61.6.3"
-    spec_file: site-vantage/test/renderer/services/model-collision.service.test.ts
+    spec_file: packages/app/test/renderer/services/model-collision.service.test.ts
     implemented: true
     input: "結果(origin [5, 6, 7]、クラスター 1 = 2 点・重心 (1, 0, 0)、クラスター 2 = 1 点・重心 (0, 0, 3))で a. hoverCluster(1) → (9) → (2) → clear() b. 結果の前・口の無い間・口を付けて focusCluster(2)・(7)、口を外して (1)"
     expected: "a. 層へ origin 5,6,7・2 点・半径 0.03 を渡し hoveredCluster 1、無い id で null、clear で null と強調の消去 b. 偽・偽・真([5, 6, 10] と半径 1.25 で 1 回)・偽・偽"
@@ -349,7 +349,7 @@ cases:
     priority: high
     target: "src/renderer/physics/model-shape.ts の ModelShape.near"
     design_ref: "detailed-design.md §61.12"
-    spec_file: site-vantage/test/renderer/model-collision/collision-mesh-judge.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-mesh-judge.test.ts
     implemented: true
     input: "辺 1 の立方体の形に (0.5, 0, 0, 0.01)・(0.505, 0.1, 0.1, 0.01)・(0.3, 0, 0, 0.01)・(0, 0, 0, 0.01)・(0.7, 0, 0, 0.1)・(0.55, 0, 0, 0.1)"
     expected: "真・真・偽・偽・偽・真"
@@ -362,7 +362,7 @@ cases:
     priority: high
     target: "src/renderer/model-collision/collision-run.ts の runCollision・MESH_CHUNK_POINTS・MESH_YIELD_MS"
     design_ref: "detailed-design.md §61.5、detailed-design.md §61.12"
-    spec_file: site-vantage/test/renderer/model-collision/collision-run.test.ts
+    spec_file: packages/app/test/renderer/model-collision/collision-run.test.ts
     implemented: true
     input: "偽の木(r と r0 が交わる)の各ノード 4 点で、J の x が 0.4 より大きい点だけ表面に近い口と、位置 [2, 2, 2] の箱 [−1, 1]³ の高精度の判定の箱で a. 実行、同じ木を簡易で実行 b. now が呼ぶたびに 20 ms 進む口で実行、sleep で取り消す口で実行"
     expected: "a. hits 2・nodes 2・points 8・mesh 真・sampled 偽、描く点は (0.5, 0, 0) の 1 点、クラスターは [id 1・1 点]。簡易は mesh 偽でクラスター 2 つ b. sleep が 2 回以上、16,384・12。取り消しは { ok: false, reason: 'aborted' }"
@@ -375,7 +375,7 @@ cases:
     priority: medium
     target: "src/renderer/view/model3d/model3d-layer.ts の setCollisionHighlight・collisionHighlightCount・dispose、collision-points.ts の createCollisionHighlight"
     design_ref: "detailed-design.md §61.13、detailed-design.md §61.7"
-    spec_file: site-vantage/test/renderer/view/model3d/model3d-layer-collision.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/model3d-layer-collision.test.ts
     implemented: true
     input: "WebGL を持たない Scene の層で setCollisionHighlight([1, 2, 3], 2 点, 0.03) → 1 点で置き直す → null → 半径 0 → 置いて dispose"
     expected: "根の直下の sv-model3d-collision-highlight(位置 [1, 2, 3]、描く順 1101、色 #facc15、不透明度 0.95、大きさ 0.06、depthTest 偽)、点 2。置き直しでも 1 組で点 1。null・半径 0・dispose の後は 0"
@@ -388,7 +388,7 @@ cases:
     priority: medium
     target: "src/renderer/app/model3d/model-collision-panel.ts、src/renderer/i18n/{ja,en}.json の model3d.collision"
     design_ref: "detailed-design.md §61.8"
-    spec_file: site-vantage/test/renderer/app/model-collision-panel.test.ts
+    spec_file: packages/app/test/renderer/app/model-collision-panel.test.ts
     implemented: true
     input: "a. 部品の原文 b. ja / en の辞書を、テストが持つ melco の melcoCollision.*・melco.msg.KAN_005・KAN_006・KAN_028 の値と照合"
     expected: "a. model-collision-mode-box・model-collision-mode-mesh・model-collision-clusters・model-collision-cluster・model-collision-zoom の testid、.seg → 方式 → 実行 → 結果 → 付記 → クラスター → 接地面 → マージンの順、表面マージンの名前と title の切り替え、重ねと ⌖ の呼び出し、高精度の帯は verdictLine、melco の .seg-btn.on・.kind-ok・.list の CSS b. 12 キーが melco の値(`{{x}}` は `{x}`)と同じで、failedReason.mesh がある"
@@ -401,7 +401,7 @@ cases:
     priority: high
     target: "src/renderer/view/model3d/collision-points.ts の collisionPointSize・createCollisionPoints の onBeforeRender"
     design_ref: "detailed-design.md §61.7"
-    spec_file: site-vantage/test/renderer/view/model3d/collision-points.test.ts
+    spec_file: packages/app/test/renderer/view/model3d/collision-points.test.ts
     implemented: true
     input: "a. 透視のカメラで直径 0.04 m・CSS の高さ 500 px b. top 5・bottom −5 の平行投影で zoom 1 と 2 c. 干渉点の組(半径 0.02)と強調の組(半径 0.05)の onBeforeRender を平行投影・透視で呼び、userData の直径を 0.1 に替えて平行投影で呼ぶ"
     expected: "a. 0.04 b. 2 と 4 c. 平行投影は 直径 × 500 ÷ 10、透視は直径、直径を替えた後は 5"

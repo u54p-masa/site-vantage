@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(計測の種類とキー操作を IVION にそろえる。FT-4935〜FT-4940。見本は site-vantage/e2e/measure-ivion-tools.spec.ts)。
+# test-functional.yml の分割パーツ(計測の種類とキー操作を IVION にそろえる。FT-4935〜FT-4940。見本は packages/app/e2e/measure-ivion-tools.spec.ts)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
 # 手順 MI(準備): 接続先は偽(計測の棟。FakeIvion.start({ catalog: 'measure' }))。手順 L の後、F1 に手順 G、言語を日本語にし、Measure 棟を開いて落ち着くのを待つ。右パネルの計測の区画を出す。点の位置は見本 e2e/measure.spec.ts と同じく口 measurePick で画面を走査して既知の点 A (2, 2, 1)・B (12, 2, 1)・C (12, 10, 1)・D (2, 10, 1)・E (7, 6, 6)(データセット座標。サイト座標は MEASURE_SHIFT を足した位置)の px を決める。
@@ -12,7 +12,7 @@ cases:
     priority: high
     req_ref: "REQ-1155"
     design_ref: "機能設計 §12.4、機能設計 §12.16.2"
-    spec_file: site-vantage/e2e/measure-ivion-tools.spec.ts
+    spec_file: packages/app/e2e/measure-ivion-tools.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI。"
     steps:
       - "measure-kinds-ivion と measure-kinds-own のボタンの数、measure-kind-distanceFree と measure-kind-circle の title を読む。"
@@ -31,7 +31,7 @@ cases:
     priority: high
     req_ref: "REQ-1155、REQ-83"
     design_ref: "機能設計 §12.5、機能設計 §12.7"
-    spec_file: site-vantage/e2e/measure-ivion-tools.spec.ts
+    spec_file: packages/app/e2e/measure-ivion-tools.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI。"
     steps:
       - "measure-kind-distanceFree を押し、A・B をクリックする(Enter は押さない)。口 measure() と measure-value を読む。"
@@ -48,7 +48,7 @@ cases:
     priority: high
     req_ref: "REQ-1156"
     design_ref: "機能設計 §12.8、機能設計 §12.16.1"
-    spec_file: site-vantage/e2e/measure-ivion-tools.spec.ts
+    spec_file: packages/app/e2e/measure-ivion-tools.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI。"
     steps:
       - "measure-kind-distanceHorizontal を押し、A をクリックする。E の上へカーソルを動かし、計測の層の .m-line.guide の数を読む。"
@@ -67,7 +67,7 @@ cases:
     priority: high
     req_ref: "REQ-1155、REQ-83"
     design_ref: "機能設計 §12.7"
-    spec_file: site-vantage/e2e/measure-ivion-tools.spec.ts
+    spec_file: packages/app/e2e/measure-ivion-tools.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI。"
     steps:
       - "measure-kind-areaFree を押し、A・B・D をクリックして Backspace を押す。口 measure() の tool.placing を読む。"
@@ -84,7 +84,7 @@ cases:
     priority: high
     req_ref: "REQ-1155、REQ-1156"
     design_ref: "機能設計 §12.5、機能設計 §12.8、機能設計 §12.16.1"
-    spec_file: site-vantage/e2e/measure-ivion-tools.spec.ts
+    spec_file: packages/app/e2e/measure-ivion-tools.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI。"
     steps:
       - "measure-kind-rectangleHorizontal を押し、A・B をクリックする。E の上へカーソルを動かし、計測の層の .m-line.dash の数を読む。E をクリックし、口 measure() を読む。"
@@ -103,7 +103,7 @@ cases:
     priority: high
     req_ref: "REQ-1157"
     design_ref: "機能設計 §12.16.3"
-    spec_file: site-vantage/e2e/measure-ivion-tools.spec.ts
+    spec_file: packages/app/e2e/measure-ivion-tools.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI。"
     steps:
       - "ポリライン A→B(Enter)、直交 A→E、多角形(自由) A→B→C(Enter)を置き、口 measure() を読む。アプリを閉じる。"

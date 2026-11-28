@@ -5,7 +5,7 @@
 機能設計 §2.28・§4.28 の、パノラマ表示の中の見せ方の切り替え(通常 / 正距円筒)を受け持つ。平面の座標・拡大と移動・画面と緯度経度の行き来・読む段・見えている区画・枠の形は DOM・WebGL を持たない純関数に置き、vitest で試す(§1.5 の規則)。
 
 ```
-packages/app/src/renderer/
+packages/bundle-editor-app/src/renderer/
   view/equirect-plane.ts    純関数: 平面の状態(中心・倍率)の制限・移動・カーソルを中心にした拡大・画面 ↔ 平面 ↔ 緯度経度・見えている窓・scissor の矩形・描く写しのずらし量・目盛・読む段・見えている区画・継ぎ目の unwrap と寄せ・通常の表示の枠・地点を移ったときの中心の合わせ直し
   view/pano-plane.ts        区画の長方形の形(型ごとに 1 度だけ作って共有)と、平面に区画を描く材質(ShaderMaterial)
   view/equirect-view.ts     EquirectView(平面のシーンと正射影のカメラ・描き方・拡大と移動の入力・2D マスクの写しの口・目盛と読み値の公開)

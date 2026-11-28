@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "project/migrate.ts の migrateProject"
     design_ref: "detailed-design.md §2.6、functional-design.md §3.8.1"
-    spec_file: bundle-editor/packages/core/test/migrate.test.ts
+    spec_file: packages/core/test/migrate.test.ts
     implemented: true
     input: |-
       a. 2D マスク 2 つの版 2 に、export.panorama の method(無し・mosaic・fill)× strengthDeg(無し・2.5)× fillColor(無し・#ABCDEF・average)の 18 通りを組む b. 知らない項目を先頭に持つマスクと、知らない項目 panorama を途中に持つマスクの版 2 を読み、読み替えた値をもう一度読む
@@ -26,7 +26,7 @@ cases:
     priority: normal
     target: "project/migrate.ts の migrateProject"
     design_ref: "detailed-design.md §2.6、functional-design.md §3.8.1"
-    spec_file: bundle-editor/packages/core/test/migrate.test.ts
+    spec_file: packages/core/test/migrate.test.ts
     implemented: true
     input: |-
       ボリューム 1・2D マスク 2 と export { panorama: { fill, #123456 } } の版 1 を読む。
@@ -41,7 +41,7 @@ cases:
     priority: normal
     target: "project/schema.ts の validateProject"
     design_ref: "detailed-design.md §2.6"
-    spec_file: bundle-editor/packages/core/test/migrate.test.ts
+    spec_file: packages/core/test/migrate.test.ts
     implemented: true
     input: |-
       a. panorama なし b. method none c. strengthDeg 0 d. strengthDeg 5.1 e. fillColor red f. { fill, average, 5, x: 1 } g. version 4
@@ -57,7 +57,7 @@ cases:
     priority: high
     target: "mask/settings.ts の newMaskPanorama・newVolumeProcesses"
     design_ref: "detailed-design.md §2.21、functional-design.md §3.8"
-    spec_file: bundle-editor/packages/core/test/mask-settings.test.ts
+    spec_file: packages/core/test/mask-settings.test.ts
     implemented: true
     input: |-
       newVolumeProcesses と newMaskPanorama を呼び、length を読む。
@@ -73,7 +73,7 @@ cases:
     priority: high
     target: "mask/pano-mask.ts の panoRanking・panoFillsOf"
     design_ref: "detailed-design.md §4.15、detailed-design.md §2.21"
-    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    spec_file: packages/core/test/pano-mask.test.ts
     implemented: true
     input: |-
       a. ボリューム [gaussian 2]・2D マスク [gaussian 3, fill 1, gaussian 1] b. 2D マスク A 赤・B 平均・C 赤・D 平均・E gaussian・F 緑 で、F だけ当てていない
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "mask/pano-mask.ts の maskPanoramaWith"
     design_ref: "detailed-design.md §4.15、functional-design.md §3.12"
-    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    spec_file: packages/core/test/pano-mask.test.ts
     implemented: true
     input: |-
       格子の正距円筒で a. L べた塗り赤・R べた塗り青 b. L・R とも gaussian 1.0 を個別に持たせたものと、method の指定で揃えたもの
@@ -105,7 +105,7 @@ cases:
     priority: high
     target: "mask/report.ts の buildReport、project/migrate.ts、pipeline/pipeline.ts"
     design_ref: "detailed-design.md §3.6、functional-design.md §3.14、functional-design.md §3.8.1"
-    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    spec_file: packages/core/test/mask-report.test.ts
     implemented: true
     input: |-
       合成 bundle K で a. d1 のパノラマ 1 に M1 { fill, #FF0000 }・M3 { fill, #0000ff, 2 } b. 柱 V1 と M1・M3 で、export { mosaic, 2.5 } の版 2 と、同じ値を各マスクに持たせた版 3
@@ -121,7 +121,7 @@ cases:
     priority: normal
     target: "cli の commands/export.ts の renderExport"
     design_ref: "detailed-design.md §3.7"
-    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    spec_file: packages/cli/test/init.test.ts
     implemented: true
     input: |-
       a. M1 { gaussian, 0.5 }(当たり 1)・M2 { fill, average }(当たり 0)の結果 b. masks2d が空の結果
@@ -137,7 +137,7 @@ cases:
     priority: high
     target: "edit/mask-ops.ts の newMask2d・setMask2dPanorama"
     design_ref: "detailed-design.md §4.49.1"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-ops.test.ts
     implemented: true
     input: |-
       a. newMask2d b. V0 の M を mosaic に、続けて fill・#ABCDEF に c. 同じ値・無い id
@@ -154,7 +154,7 @@ cases:
     priority: high
     target: "services/edit-store.service.ts の setMask2dPanorama・addMask2d・addVolume"
     design_ref: "detailed-design.md §4.49.1、functional-design.md §2.18"
-    spec_file: bundle-editor/packages/app/test/renderer/services/edit-store.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/edit-store.service.test.ts
     implemented: true
     input: |-
       a. M を fill に、同じ値をもう一度、取り消し、やり直し、readOnly 真で mosaic b. export に fill・3・#000000 と 12・#111111 を持つ値で 2D マスクとボリュームを置く
@@ -170,7 +170,7 @@ cases:
     priority: normal
     target: "edit/mask-list.ts の maskListItems"
     design_ref: "detailed-design.md §4.49.4"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-list.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-list.test.ts
     implemented: true
     input: |-
       書き出し設定 { mosaic, 4 } の値で M を { mosaic, 2 } にする。もう 1 つのマスク N を { fill, average } にする。
@@ -185,7 +185,7 @@ cases:
     priority: high
     target: "app/mask-attributes.ts"
     design_ref: "detailed-design.md §4.49.3、functional-design.md §2.23"
-    spec_file: bundle-editor/packages/app/test/renderer/app/mask-attributes.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/mask-attributes.test.ts
     implemented: true
     input: |-
       V0 の M を選ぶ。a. 選択肢と原文の ng-template を読む b. 強さ 2.5 → fill → average → 既定に戻す、同じ方式をもう一度、4 回取り消す c. readOnly 真で変える
@@ -202,7 +202,7 @@ cases:
     priority: high
     target: "app/pano-blur-settings.ts"
     design_ref: "detailed-design.md §4.41、functional-design.md §2.21.1"
-    spec_file: bundle-editor/packages/app/test/renderer/app/pano-blur-settings.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/pano-blur-settings.test.ts
     implemented: true
     input: |-
       a. M を選んで fill・#ABCDEF を書き、2 回取り消す b. A を選んで mosaic・2.5 を書く c. export に fill・#000000 を持つ値で何も選ばず mosaic を書く d. 無しのボリュームを選び、選択を外す
@@ -220,7 +220,7 @@ cases:
     priority: normal
     target: "edit/export-form.ts"
     design_ref: "detailed-design.md §4.42"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/export-form.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/export-form.test.ts
     implemented: true
     input: |-
       原文の export の名前を読む。
@@ -235,7 +235,7 @@ cases:
     priority: normal
     target: "services/export-session.service.ts の submit"
     design_ref: "detailed-design.md §5.25"
-    spec_file: bundle-editor/packages/app/test/renderer/services/export-session.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/export-session.service.test.ts
     implemented: true
     input: |-
       保存済みの値で submit(出力先) を呼ぶ。

@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "src/shared/left-sections.ts"
     design_ref: "detailed-design.md §24.2"
-    spec_file: site-vantage/test/shared/left-sections.test.ts
+    spec_file: packages/app/test/shared/left-sections.test.ts
     implemented: true
     input: "LEFT_SECTIONS の各値・'instance'・'poi'・'mesh'・''・'Site'・1・null・undefined・{}"
     expected: "LEFT_SECTIONS は ['site', 'dataset', 'poi', 'project', 'cache'](poi は §33、project は §63 で足し、cache は 2026-11-07 に右パネルから移した)で、その 5 つだけ真。DEFAULT_LEFT_SECTION は site"
@@ -24,7 +24,7 @@ cases:
     priority: high
     target: "src/main/settings-store.ts"
     design_ref: "detailed-design.md §24.2"
-    spec_file: site-vantage/test/shared/left-sections.test.ts
+    spec_file: packages/app/test/shared/left-sections.test.ts
     implemented: true
     input: "normalizeSettings に a. panels.left = { open: false, width: 300 }(前の版) b. 同じに section: 'dataset' c. section: 'poi' d. section: 3 e. panels が無い"
     expected: "a. { open: false, width: 300, section: 'site' } b. section が dataset c・d. section が site で open と width は a と同じ e. DEFAULT_SETTINGS.panels.left(open 真・280・site)"
@@ -37,7 +37,7 @@ cases:
     priority: high
     target: "src/shared/bridge-api.ts"
     design_ref: "detailed-design.md §24.2"
-    spec_file: site-vantage/test/shared/left-sections.test.ts
+    spec_file: packages/app/test/shared/left-sections.test.ts
     implemented: true
     input: "a. { panels: { left: { section: 'dataset' } } } b. { panels: { left: { open: false, width: 300, section: 'site' } } } c. left.section が 'poi'・'mesh'・1・null d. left に知らないキー x"
     expected: "a・b. 同じ値を写す c・d. null"
@@ -50,7 +50,7 @@ cases:
     priority: normal
     target: "src/main/settings-store.ts"
     design_ref: "detailed-design.md §24.2"
-    spec_file: site-vantage/test/shared/left-sections.test.ts
+    spec_file: packages/app/test/shared/left-sections.test.ts
     implemented: true
     input: "既定のストアに patch({ panels: { left: { section: 'dataset' } } })、続けて patch({ panels: { left: { open: false } } })、同じフォルダで作り直す"
     expected: "1 回目の後 { open: true, width: 280, section: 'dataset' }、2 回目の後 { open: false, width: 280, section: 'dataset' }。作り直したストアも同じ値。右パネルの項目は既定のまま"
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "src/renderer/app/left-toolbar-layout.ts"
     design_ref: "detailed-design.md §24.3、functional-design.md §23.3"
-    spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/left-toolbar-layout.test.ts
     implemented: true
     input: "selected・loggedIn・offlineSites の 8 通り"
     expected: "selected が偽なら { login: false, sites: false }。selected 真・loggedIn 真なら offlineSites によらず { login: false, sites: true }。selected 真・loggedIn 偽なら { login: true, sites: offlineSites }"
@@ -76,7 +76,7 @@ cases:
     priority: high
     target: "src/renderer/app/left-toolbar-layout.ts"
     design_ref: "detailed-design.md §24.3、functional-design.md §23.5"
-    spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/left-toolbar-layout.test.ts
     implemented: true
     input: "a. { login: false, sites: false } b. { login: true, sites: false } c. { login: false, sites: true } d. { login: true, sites: true }"
     expected: "a・b. {'dataset'} c・d. 空の集合。site はどれでも含まない"
@@ -89,7 +89,7 @@ cases:
     priority: normal
     target: "src/renderer/app/left-toolbar-layout.ts"
     design_ref: "detailed-design.md §24.3、functional-design.md §23.6"
-    spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/left-toolbar-layout.test.ts
     implemented: true
     input: "a. ('dataset', 空) b. ('dataset', {'dataset'}) c. ('site', {'dataset'})"
     expected: "a. dataset b. site c. site"
@@ -102,7 +102,7 @@ cases:
     priority: normal
     target: "src/renderer/app/right-toolbar-layout.ts"
     design_ref: "detailed-design.md §24.3、functional-design.md §23.4"
-    spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/left-toolbar-layout.test.ts
     implemented: true
     input: "a. (false, 'site', 'dataset') b. (true, 'dataset', 'dataset') c. (true, 'site', 'dataset')"
     expected: "a. { open: true, section: 'dataset' } b. { open: false, section: 'dataset' } c. { open: true, section: 'dataset' }"
@@ -115,7 +115,7 @@ cases:
     priority: normal
     target: "src/renderer/app/left-toolbar-layout.ts"
     design_ref: "detailed-design.md §24.3"
-    spec_file: site-vantage/test/renderer/app/left-toolbar-layout.test.ts
+    spec_file: packages/app/test/renderer/app/left-toolbar-layout.test.ts
     implemented: true
     input: "LEFT_TOOLBAR_ITEMS・LEFT_SECTION_LABEL_KEYS・LEFT_SECTION_ICONS・LEFT_TOOLBAR_PX"
     expected: "並びは LEFT_SECTIONS と同じ。キーは leftToolbar.section.<ID>。絵柄は空でない path で互いに異なる。LEFT_TOOLBAR_PX は RIGHT_TOOLBAR_PX と同じ 40"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/renderer/app/left-toolbar.ts のテンプレート"
     design_ref: "detailed-design.md §24.4"
-    spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
+    spec_file: packages/app/test/renderer/app/left-toolbar-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の app/left-toolbar.ts を読む"
     expected: "left-tool-<ID> の testId・[disabled]・[attr.aria-pressed]・title と aria-label の辞書引き・role=\"toolbar\" aria-orientation=\"vertical\"・leftToolbar.label を持ち、pressSection・shownLeftSection・disabledLeftSections を使う"
@@ -141,7 +141,7 @@ cases:
     priority: high
     target: "src/renderer/app/top-bar.ts・app-shell.ts と i18n/ja.json・en.json"
     design_ref: "detailed-design.md §24.6"
-    spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
+    spec_file: packages/app/test/renderer/app/left-toolbar-sources.test.ts
     implemented: true
     input: "top-bar.ts・app-shell.ts・ja.json・en.json を読み、app/poi-list.ts の有無を見る"
     expected: "top-bar.ts の toggle-left-panel が panels.left.open を入切する(2026-11-06 にトップバーへ入切を戻した。§58.16)。app-shell.ts は <sv-left-toolbar と <sv-left-panel を置き、sv-instance-panel・sv-site-list・sv-poi-list を直接置かず、LEFT_TOOLBAR_PX を列と幅の計算に使う。辞書に top.toggleLeft が無い。app/poi-list.ts が無い"
@@ -154,7 +154,7 @@ cases:
     priority: high
     target: "src/renderer/app/left-panel.ts のテンプレート"
     design_ref: "detailed-design.md §24.5"
-    spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
+    spec_file: packages/app/test/renderer/app/left-toolbar-sources.test.ts
     implemented: true
     input: "app/left-panel.ts を読む"
     expected: "left-section-site・left-section-dataset・left-section-poi・left-section-project(§63 で足した)を [hidden]=\"shown() !== '<ID>'\" で置く。site の節に sv-instance-panel・sv-login-section・sv-site-list、dataset の節に sv-dataset-list があり、sv-poi-list が無い。.section[hidden] は display: none。leftPanelParts と shownLeftSection を使う"
@@ -167,7 +167,7 @@ cases:
     priority: normal
     target: "src/renderer/i18n/ja.json・en.json"
     design_ref: "detailed-design.md §24.1"
-    spec_file: site-vantage/test/renderer/app/left-toolbar-sources.test.ts
+    spec_file: packages/app/test/renderer/app/left-toolbar-sources.test.ts
     implemented: true
     input: "ja.json と en.json の leftToolbar"
     expected: "label・section.site・section.dataset・section.poi・section.project・section.cache が両方にあり、値は空でない文字列で、ja と en で値が異なる"

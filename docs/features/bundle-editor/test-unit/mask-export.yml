@@ -13,7 +13,7 @@ cases:
     priority: normal
     target: "mask/report.ts の書き先"
     design_ref: "detailed-design.md §4.18"
-    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    spec_file: packages/core/test/mask-report.test.ts
     implemented: true
     input: |-
       出力名 a. /t/out.bundle b. /t/OUT.BUNDLE c. /t/out.zip d. /t/out.bundle.bak e. /t/out f. /t/a.bundle.bundle からレポートの書き先を求める。
@@ -28,7 +28,7 @@ cases:
     priority: high
     target: "exportBundle(options) のレポートの書き先の検査"
     design_ref: "detailed-design.md §4.18、detailed-design.md §4.10、detailed-design.md §5.8"
-    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    spec_file: packages/core/test/mask-report.test.ts
     implemented: true
     input: |-
       合成 bundle K(in.bundle)とマスク一式で: a. out.report.json だけが既にある b. out.bundle と out.report.json が既にある c. プロジェクトを out.report.json の名前で置く d. 入力の bundle を out.report.json の名前で置く e. a に force f. c に force
@@ -45,7 +45,7 @@ cases:
     priority: high
     target: "mask/report.ts の組み立てと書き方・exportBundle の結果"
     design_ref: "detailed-design.md §4.18、detailed-design.md §3.6、detailed-design.md §3.1"
-    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    spec_file: packages/core/test/mask-report.test.ts
     implemented: true
     input: |-
       合成 bundle K とマスク一式で exportBundle を呼び、out.report.json のバイト列と結果を見る。
@@ -63,7 +63,7 @@ cases:
     priority: high
     target: "mask/report.ts の並びと帰属"
     design_ref: "detailed-design.md §3.6、detailed-design.md §4.18"
-    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    spec_file: packages/core/test/mask-report.test.ts
     implemented: true
     input: |-
       格子の K で、並びを M1・V2・V1 の順に持ち、加えて点群の箱の外にある cut・none の柱 V3 を最後に持つプロジェクトで exportBundle を呼ぶ。出力と入力の nvr・八分木のノード・PLY を比べる。
@@ -81,7 +81,7 @@ cases:
     priority: high
     target: "exportBundle(options) の書き出しのループ"
     design_ref: "detailed-design.md §5.8、detailed-design.md §4.8"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       格子の K とマスク一式で exportBundle を呼び、出力を yauzl で読んで入力とエントリごとに比べる。
@@ -99,7 +99,7 @@ cases:
     target: "exportBundle(options)・pipeline/cloud-group.ts の export の経路"
     design_ref: "detailed-design.md §5.8、detailed-design.md §4.5、detailed-design.md §4.8"
     accepted_constraint: "requirements.md §6.2"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       合成 bundle K で、a. d0 の候補ノードはあるが中に点が無い cut の柱 b. d0 の点を含む fill の柱(fillColor は省く) c. d0 の点 3 つ(どのノードも空にしない)を含む cut の柱 で exportBundle を呼ぶ。
@@ -116,7 +116,7 @@ cases:
     priority: high
     target: "exportBundle(options) の警告"
     design_ref: "detailed-design.md §3.3、detailed-design.md §5.8"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       合成 bundle K の変種(d1 のパノラマ 1 の nvr が無い)で、sceneDepth を全パノラマで平面 x = ±1・y = ±1(1 m 先の壁)にする。並びは V1 fill・none(点の無い所)・V2 cut・none(点の無い所)・V3 cut・blur(d0 の点を含み、壁の向こう)・M1 2D 矩形(緯度・経度 ±0.001。対象 d0 の 0)・M2 2D 矩形(対象 d1 の 1)。a. export { panorama: { fillColor: "average" } } b. export {}(#808080)
@@ -133,7 +133,7 @@ cases:
     priority: normal
     target: "onProgress・pipeline/progress.ts(PROGRESS_PHASES)"
     design_ref: "detailed-design.md §3.4、detailed-design.md §5.10"
-    spec_file: bundle-editor/packages/core/test/progress.test.ts
+    spec_file: packages/core/test/progress.test.ts
     implemented: true
     input: |-
       合成 bundle K で、a. マスク一式に fill の柱(d0・d1 の点を含む)を足し、export.panorama.fillColor を average にする b. a の fillColor を省く で exportBundle の onProgress を全部記録する。PROGRESS_PHASES の値を読む。
@@ -150,7 +150,7 @@ cases:
     priority: normal
     target: "exportBundle(options) の異常系と後片付け"
     design_ref: "detailed-design.md §5.5、detailed-design.md §5.8、detailed-design.md §3.2"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       合成 bundle K とマスク一式で: a. M1 の当たるタイルを 64 バイトの 0 にした変種 b. onProgress の transform の 1 回目で abort c. fs.promises.rename を vi.spyOn で包み、レポートの一時ファイルの改名だけを EIO で失敗させる d. 深度タイル 1 枚を 7 × 8 にした変種(d0 のパノラマ 0)
@@ -166,7 +166,7 @@ cases:
     priority: normal
     target: "exportBundle(options) の空の計画"
     design_ref: "detailed-design.md §5.8、detailed-design.md §3.6"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       合成 bundle K と、volumes・masks2d が空で export が { panorama: { method: mosaic } } のプロジェクトで exportBundle を呼ぶ。
@@ -182,7 +182,7 @@ cases:
     priority: normal
     target: "workers/pool.ts・workers/tasks.ts・workers/worker-entry.ts のマスクの仕事"
     design_ref: "detailed-design.md §4.19、detailed-design.md §4.9"
-    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    spec_file: packages/core/test/pool.test.ts
     implemented: true
     input: |-
       合成 bundle K とマスク一式に、fill の柱(export.panorama.fillColor average)と、d0・d1 の点と d0 の PLY の頂点を含む blur・mosaic の柱を足したプロジェクトで、exportBundle を a. pool: 'inline' b. 既定のプール・jobs 1 c. 既定のプール・jobs 2 で回す。d. c で M1 の当たるタイルを壊した変種。
@@ -198,7 +198,7 @@ cases:
     priority: normal
     target: "exportBundle(options) の改名の順"
     design_ref: "detailed-design.md §5.8、detailed-design.md §2.7"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       合成 bundle K とマスク一式に点の無い所の柱 V3(cut・none。書き終えた後の警告 VOLUME_NO_POINTS を出す)を足し、fs.promises.rename と FileHandle の sync を vi.spyOn で記録し、書き終えた後の警告(onWarning)が来た時に出力のフォルダを一覧する。
@@ -214,7 +214,7 @@ cases:
     priority: normal
     target: "exportBundle(options) のプールの寿命"
     design_ref: "detailed-design.md §5.10、detailed-design.md §4.9"
-    spec_file: bundle-editor/packages/core/test/pool.test.ts
+    spec_file: packages/core/test/pool.test.ts
     implemented: true
     input: |-
       Worker の生成を vi.spyOn で数え、合成 bundle K で jobs 2 の exportBundle を a. fill の柱(fillColor average)を足したマスク一式 b. 2D マスクだけ で回す。
@@ -229,7 +229,7 @@ cases:
     priority: normal
     target: "exportBundle の集計の先読みの窓"
     design_ref: "detailed-design.md §5.10"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       d0 の集計の候補ノードを 10 個にした合成 bundle K の変種で、pool: 'inline'・jobs 2 の exportBundle を回す。octreeNodeCollect を vi.spyOn で包み、受け取った順と逆の順に解決させる。
@@ -245,7 +245,7 @@ cases:
     priority: normal
     target: "pipeline/pipeline.ts writeMaskEntries の結果の保持"
     design_ref: "detailed-design.md §4.19、detailed-design.md §5.8"
-    spec_file: bundle-editor/packages/core/test/mask-export.test.ts
+    spec_file: packages/core/test/mask-export.test.ts
     implemented: true
     input: |-
       mask/report.ts の buildReport を vi.mock で包み(本物を呼ぶ)、渡った results を記録する。格子の K(d0 の PLY が V1 の中に頂点を持たなければ持つ変種にする)とマスク一式で exportBundle を a. 包んで b. 包まずに 回す。

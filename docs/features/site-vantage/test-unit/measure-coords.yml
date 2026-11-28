@@ -10,7 +10,7 @@ cases:
     priority: high
     target: "src/shared/geo-ref.ts の parseAffineRefRows"
     design_ref: "detailed-design.md §13.22.1、functional-design.md §12.22.1"
-    spec_file: site-vantage/test/shared/geo-ref.test.ts
+    spec_file: packages/app/test/shared/geo-ref.test.ts
     implemented: true
     input: "SITE の行(parent_id 9・係数・余計な項目・空の spatial_reference_string)、根の行(EPSG:6677・WKT)、id の無い行、name の無い行、文字列。オブジェクトの本文、undefined、空の配列"
     expected: "2 行だけが読む項目の形で返り、空の spatial_reference_string は null、親の無い行の parentId は null。オブジェクトと undefined は null、空の配列は空の列"
@@ -23,7 +23,7 @@ cases:
     priority: high
     target: "src/shared/geo-ref.ts の geoChainOf"
     design_ref: "detailed-design.md §13.22.1、functional-design.md §12.22.1"
-    spec_file: site-vantage/test/shared/geo-ref.test.ts
+    spec_file: packages/app/test/shared/geo-ref.test.ts
     implemented: true
     input: "a SITE → mid → root(EPSG:6677)を順不同に並べた一覧 b 親の無い SITE の行が WKT だけを持つ c 親と spatial_reference の両方を持つ SITE の行 d 一覧に無い親を指す SITE の行が EPSG:6677 を持つ"
     expected: "a chain は site・mid・root の順で root は {epsg, EPSG:6677, 6677} b root は {wkt, GEOGCS[\"x\"]} c 親の EPSG:6669 を根とし chain は 2 段 d 自分の EPSG:6677 を根とする"
@@ -36,7 +36,7 @@ cases:
     priority: high
     target: "src/shared/geo-ref.ts の geoChainOf"
     design_ref: "detailed-design.md §13.22.1、functional-design.md §12.22.1"
-    spec_file: site-vantage/test/shared/geo-ref.test.ts
+    spec_file: packages/app/test/shared/geo-ref.test.ts
     implemented: true
     input: "SITE の行が無い、rx が null、tz が文字列、親どうしで輪、根に投影が無い、spatial_reference が NAVVIS:LOCAL"
     expected: "どれも null"
@@ -49,7 +49,7 @@ cases:
     priority: high
     target: "src/shared/geo-ref.ts の applyAffine・toProjected"
     design_ref: "detailed-design.md §13.22.1、functional-design.md §12.22.1"
-    spec_file: site-vantage/test/shared/geo-ref.test.ts
+    spec_file: packages/app/test/shared/geo-ref.test.ts
     implemented: true
     input: "サイトの段 (rx 0, ry 1, tx 100, ty 200, tz 0.5)、親の段 (rx 2, ry 0, tx 1, ty 1, tz 10)、点 (1, 2, 3)。空の連なり"
     expected: "サイトの段だけで (98, 201, 3.5)、2 段で (197, 403, 13.5)(手計算)。空の連なりはそのまま"
@@ -62,7 +62,7 @@ cases:
     priority: medium
     target: "src/shared/geo-ref.ts の sridOf・parseProj4Response"
     design_ref: "detailed-design.md §13.22.1"
-    spec_file: site-vantage/test/shared/geo-ref.test.ts
+    spec_file: packages/app/test/shared/geo-ref.test.ts
     implemented: true
     input: "EPSG:6677・EPSG:・epsg:6677・NAVVIS:LOCAL。proj4text だけ、格子の名前と中身つき、名前だけ、空の proj4text、配列"
     expected: "6677・null・null・null。{proj4text, nadgrid: null}、nadgrid {g, AAAA}、nadgrid null、null、null"
@@ -75,7 +75,7 @@ cases:
     priority: medium
     target: "src/shared/geo-ref.ts の isSiteGeoRef・parseGeoRefBytes"
     design_ref: "detailed-design.md §13.22.1"
-    spec_file: site-vantage/test/shared/geo-ref.test.ts
+    spec_file: packages/app/test/shared/geo-ref.test.ts
     implemented: true
     input: "良い形、WKT の形(code null・格子つき)、版 2、空の連なり、tz の欠け、空の定義、code が NAVVIS:x、名前の空の格子。JSON の本文・壊れた JSON・形の違う JSON"
     expected: "良い形と WKT は真、ほかは偽。良い形の本文はそのまま読め、壊れた・形の違う本文は null"
@@ -88,7 +88,7 @@ cases:
     priority: high
     target: "src/renderer/view/geo-convert.ts の createGeoConverter"
     design_ref: "detailed-design.md §13.22.3、functional-design.md §12.22.1"
-    spec_file: site-vantage/test/renderer/view/geo-convert.test.ts
+    spec_file: packages/app/test/renderer/view/geo-convert.test.ts
     implemented: true
     input: "a 平面直角座標系 IX(EPSG:6677)の根へ平行移動 2 段(打ち消し合い、高さ +1)で (0, 0, 5) と (0, 1000, 0) b EPSG:4326 の根へ (135, 35) 移す段で (0.5, 0.25, 2) c WGS 84 の WKT の根で (0, 0, 1) d +units=us-ft の定義の根で (0, 0, 10)"
     expected: "a 経度 139.833333333333・緯度 36・高さ 6(投影の原点は lat_0・lon_0)。北へ 1000 m は緯度が 36.008〜36.0091 に増え経度は変わらない b [135.5, 35.25, 2] c 135・35・1 d 高さ 10 × 1200 / 3937"
@@ -101,7 +101,7 @@ cases:
     priority: high
     target: "src/renderer/view/geo-convert.ts の createGeoConverter"
     design_ref: "detailed-design.md §13.22.3"
-    spec_file: site-vantage/test/renderer/view/geo-convert.test.ts
+    spec_file: packages/app/test/renderer/view/geo-convert.test.ts
     implemented: true
     input: "投影の名前の無い proj4 の定義、途中で切れた WKT、壊れた格子の中身"
     expected: "どれも null"
@@ -114,7 +114,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の SiteSession.readGeoRef"
     design_ref: "detailed-design.md §13.22.2、functional-design.md §12.22.1"
-    spec_file: site-vantage/test/main/site-session-geo.test.ts
+    spec_file: packages/app/test/main/site-session-geo.test.ts
     implemented: true
     input: "a SITE → 根(EPSG:6677)の一覧と proj4 の定義 b 2 回目の呼び出し c 格子の名前と中身つきの定義 d 根が EPSG:4326 e 根が WKT"
     expected: "a {version 1, chain 2 段, crs {EPSG:6677, 定義, null}}。/api/site/7/affine_ref_sys と /api/transform/proj4?srid=6677 を X-Authorization つきで読む b 同じ値で一覧を読み直さない c nadgrid {jp, AAAA} d 定義は +proj=longlat +datum=WGS84 +no_defs で proj4 を読まない e 定義は WKT で proj4 を読まない"
@@ -127,7 +127,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の SiteSession.readGeoRef"
     design_ref: "detailed-design.md §13.22.2、functional-design.md §12.22.1"
-    spec_file: site-vantage/test/main/site-session-geo.test.ts
+    spec_file: packages/app/test/main/site-session-geo.test.ts
     implemented: true
     input: "a 一覧が 404・403 b 投影の無い SITE の行だけ c JSON でない一覧 d 定義が 404・proj4text の無い定義 e 1 回目だけ 500・fetch の拒否 f 閉じたサイト"
     expected: "a〜d は null e 500 は server、拒否は network で投げ、500 の後の呼び出しは読み直して値を返す f aborted を投げる"
@@ -140,7 +140,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の SiteSession.readGeoRef"
     design_ref: "detailed-design.md §13.22.2、functional-design.md §12.22.1"
-    spec_file: site-vantage/test/main/site-session-geo.test.ts
+    spec_file: packages/app/test/main/site-session-geo.test.ts
     implemented: true
     input: "goOffline の後に、記録在り・記録無し(null)・口の無い読み手・壊れた記録"
     expected: "記録在りはその値、ほかは null。どれも affine_ref_sys を読まない"
@@ -153,7 +153,7 @@ cases:
     priority: high
     target: "src/main/cache/pin-job.ts の runPinJob、src/main/cache/cache-service.ts の CacheService.offlineStore"
     design_ref: "detailed-design.md §13.22.2、functional-design.md §12.22.1"
-    spec_file: site-vantage/test/main/cache/pin-geo.test.ts
+    spec_file: packages/app/test/main/cache/pin-geo.test.ts
     implemented: true
     input: "a readGeoRef が地理基準を返す b null を返す c 口が無い d notFound を投げる e network を投げる"
     expected: "a done で geoRefSha が SHA-256、offlineStore の geoRef が同じ JSON、控えを読み直しても geoRefSha が残る b〜d done で geoRefSha が無く、geoRef は null e done にならず geoRefSha が無い"
@@ -166,7 +166,7 @@ cases:
     priority: medium
     target: "src/main/cache/pin-ledger.ts の readPin"
     design_ref: "detailed-design.md §13.22.2"
-    spec_file: site-vantage/test/main/cache/pin-geo.test.ts
+    spec_file: packages/app/test/main/cache/pin-geo.test.ts
     implemented: true
     input: "geoRefSha の無い控え、64 桁の値、短い値"
     expected: "無し・64 桁の値・無し(控えそのものは読める)"
@@ -179,7 +179,7 @@ cases:
     priority: high
     target: "src/main/settings-store.ts の SettingsStore"
     design_ref: "detailed-design.md §13.22.4、functional-design.md §12.22.2"
-    spec_file: site-vantage/test/main/settings-store.test.ts
+    spec_file: packages/app/test/main/settings-store.test.ts
     implemented: true
     input: "ファイルの measureCoords が無い・geo・site・wgs84・1。settings:update で geo、続けて latlon"
     expected: "site・geo・site・site・site で読み込みの失敗にしない。geo は返りとファイルに残り単位系は metric のまま。latlon は invalidArgument でファイルを変えず、読み直しても geo"
@@ -192,7 +192,7 @@ cases:
     priority: high
     target: "src/shared/measure.ts の MEASURE_COORDS・isMeasureCoords、src/shared/bridge-api.ts の parseSettingsPatch・DEFAULT_SETTINGS、src/renderer/view/measure-format.ts の measureFormatOf"
     design_ref: "detailed-design.md §13.22.4、functional-design.md §12.22.2"
-    spec_file: site-vantage/test/renderer/view/measure-coords.test.ts
+    spec_file: packages/app/test/renderer/view/measure-coords.test.ts
     implemented: true
     input: "型・既定、isMeasureCoords に site・geo・Geo・wgs84・0、parseSettingsPatch に geo・latlon・空・null・1。measureFormatOf に geo と変換・geo と null・site と変換・座標系の無い設定と変換"
     expected: "['site', 'geo']、既定 site。真・真・偽・偽・偽。{measureCoords: geo} と null 4 つ。geo を持つのは geo と変換の組だけで、ほかは桁と単位系だけ"
@@ -205,7 +205,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-format.ts の formatDegree・coordParts・pointText・mainValue・createLabelFormatter"
     design_ref: "detailed-design.md §13.22.4、functional-design.md §12.22.2"
-    spec_file: site-vantage/test/renderer/view/measure-coords.test.ts
+    spec_file: packages/app/test/renderer/view/measure-coords.test.ts
     implemented: true
     input: "偽の変換(経度 135 + x/1000、緯度 35 + y/1000、高さ z + 100)で、139.123456789 の度、(1000, −500, 2)、ヤード・ポンド法の (0, 0, 0.3048 − 100)、null を返す変換、変換の無い決め方。ポイント (1000, 2000, 3) の主な値、カーソル (1000, 0, 0)、距離 10 m"
     expected: "139.12345679°。136.00000000°・34.50000000°・102.000。135.00000000°, 35.00000000°, 1.000。— が 3 つ。1.000・2.000・3.000。136.00000000°, 37.00000000°, 103.000。経度 136.00000000°  緯度 35.00000000°  Z 100.000(変換が無ければ X 1.000  Y 2.000  Z 3.000)。距離は 10.000 m のまま"
@@ -218,7 +218,7 @@ cases:
     priority: high
     target: "src/renderer/app/measure-panel.ts の detailRows"
     design_ref: "detailed-design.md §13.22.4、functional-design.md §12.22.2"
-    spec_file: site-vantage/test/renderer/view/measure-coords.test.ts
+    spec_file: packages/app/test/renderer/view/measure-coords.test.ts
     implemented: true
     input: "偽の変換で、ポイント (1000, 2000, 3)、距離(自由)(0,0,0)→(1000,0,0)、3 点の円 (0,1000,0)・(1000,0,0)・(0,−1000,0)"
     expected: "経度 136.00000000°・緯度 37.00000000°・Z 103.000 の 3 行。長さ 1000.000 m で、点の行は 135.00000000°, 35.00000000°, 100.000 と 136.00000000°, 35.00000000°, 100.000。円の中心は 135.00000000°, 35.00000000°, 100.000"
@@ -231,7 +231,7 @@ cases:
     priority: high
     target: "src/renderer/view/measure-export.ts の CSV_GEO_HEADER・measureCsv・measurePdfRows"
     design_ref: "detailed-design.md §13.22.6、functional-design.md §12.22.4"
-    spec_file: site-vantage/test/renderer/view/measure-coords.test.ts
+    spec_file: packages/app/test/renderer/view/measure-coords.test.ts
     implemented: true
     input: "ポリライン (0,0,0)→(1000,500,1.5) を偽の変換・null を返す変換・変換なしで CSV に、偽の変換の決め方で PDF の行に"
     expected: "見出しは name,kind,value,unit,point,lon,lat,z,color,folder,note。行は …,1,135.00000000,35.00000000,100.0000,… と …,2,136.00000000,35.50000000,101.5000,…。null は座標の 3 欄が空。変換なしは 0.0000 の 3 欄。PDF は 1: 135.00000000°, 35.00000000°, 100.000 と 2: 136.00000000°, 35.50000000°, 101.500"
@@ -244,7 +244,7 @@ cases:
     priority: high
     target: "src/renderer/services/measure.service.ts の MeasureService.siteChanged・geo"
     design_ref: "detailed-design.md §13.22.5"
-    spec_file: site-vantage/test/renderer/view/measure-coords.test.ts
+    spec_file: packages/app/test/renderer/view/measure-coords.test.ts
     implemented: true
     input: "a 変換を返す geoRef で handle 1 b handle 1 の読みを待たせて handle 2 へ替えた後に返す c 投げる geoRef d geoRef の無い deps e 閉じる(null)"
     expected: "a geo が変換になる b 古い応答を捨てて null c null d null e null"
@@ -257,7 +257,7 @@ cases:
     priority: medium
     target: "src/renderer/app/measure-panel.ts、src/renderer/app.config.ts、src/renderer/services/measure-export.service.ts、src/renderer/app/viewport.ts、src/renderer/app/floor-map.ts、src/renderer/i18n/ja.json・en.json"
     design_ref: "detailed-design.md §13.22.5、detailed-design.md §13.22.6"
-    spec_file: site-vantage/test/renderer/view/measure-coords.test.ts
+    spec_file: packages/app/test/renderer/view/measure-coords.test.ts
     implemented: true
     input: "各ファイルの原文と ja / en の辞書"
     expected: "measure-coords の選択欄と onCoords(isMeasureCoords を満たす値だけ patch)、geo の選択肢の disabled、format の measureFormatOf(…, measure.geo())。app.config.ts が siteGeoRef と createGeoConverter で変換を作り、書き出しへ measure.geo() を渡す。書き出しの流れが副題を pdfSubtitleGeo に替え、CSV に geo、DXF に geo を外した決め方を渡す。Viewport・FloorMap が measure.geo() を渡す。辞書は ja / en の両方に measure.coords.title・site・geo・unavailable、measure.value.lon・lat、measure.label.cursorGeo({lon}・{lat}・{z})、measure.export.pdfSubtitleGeo({date}・{count}・{unit})を持ち、ja の site・geo は サイト座標・地理座標(WGS 84)"

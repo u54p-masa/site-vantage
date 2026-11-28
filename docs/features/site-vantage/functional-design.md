@@ -67,7 +67,7 @@ updated: 2026-11-22
 
 ### 1.1. プロセス構成と責務
 
-SiteVantage はリポジトリ直下の `site-vantage/` に置く独立した Electron + Angular 22 のデスクトップアプリである。外への通信とトークンをメインプロセスに閉じ込め、レンダラは画面と描画だけを持つ。
+SiteVantage はリポジトリ直下の `packages/app/` に置く独立した Electron + Angular 22 のデスクトップアプリである。外への通信とトークンをメインプロセスに閉じ込め、レンダラは画面と描画だけを持つ。
 
 ![プロセス構成と通信の経路](diagrams/processes.png)
 
@@ -82,8 +82,8 @@ worker は複数本立て、レンダラの主スレッドとの間はバイト�
 
 ### 1.2. 全体アーキとの関係
 
-- ng-apps のワークスペースにも bundle-editor のパッケージにも入れず、依存は `site-vantage/` の中で閉じる。mmview2 の `IvionEmbService` と IVION の SDK は使わず、REST と Point Streaming API を直接呼ぶ。
-- 意匠は `ng-apps/projects/lib/styles/_tokens.scss` と `_base.scss` を相対パスで `@use` して共有し、値を写さない。トップバーは `lib-app-header` の意匠の値(帯 26px・`--surface` の地・内側の影・文字 12px)に合わせ、部品は `site-vantage/` の中に持つ。トップバーに言語・テーマ・パネルの開閉を足すので、部品そのものは流用しない。パネルの見出し・一覧の行・ボタンは mmview2 と同じ見た目にし、`.right-panel-header` の文字(13px)、POI ツールの `.check-row` と `.cmd-btn`(26px)の高さで比べる。
+- ng-apps のワークスペースにも bundle-editor のパッケージにも入れず、依存は `packages/app/` の中で閉じる。mmview2 の `IvionEmbService` と IVION の SDK は使わず、REST と Point Streaming API を直接呼ぶ。
+- 意匠は `ng-apps/projects/lib/styles/_tokens.scss` と `_base.scss` を相対パスで `@use` して共有し、値を写さない。トップバーは `lib-app-header` の意匠の値(帯 26px・`--surface` の地・内側の影・文字 12px)に合わせ、部品は `packages/app/` の中に持つ。トップバーに言語・テーマ・パネルの開閉を足すので、部品そのものは流用しない。パネルの見出し・一覧の行・ボタンは mmview2 と同じ見た目にし、`.right-panel-header` の文字(13px)、POI ツールの `.check-row` と `.cmd-btn`(26px)の高さで比べる。
 - 点群とパノラマ写真のディスクキャッシュと PIN はメインが持つ(§7)。
 - Electron の守りと `app://` の配信、Windows のパッケージの手順は bundle-editor の作りを踏襲する。LOD と保持は bundle-editor の `LodSelector` / `NodeCache` の方式を採る(§4.6)。
 
@@ -141,7 +141,7 @@ worker は複数本立て、レンダラの主スレッドとの間はバイト�
 
 ### 1.5. パッケージ
 
-Windows x64 向けに、bundle-editor の `package:win` と同じ形の手順を `site-vantage/` に置く。開発のコンテナでは未署名のパッケージまでを作り、起動の確認は Windows の実機で行う。exe は初回と更新のときに自己展開し、その間は 3D 表示に出すアプリのロゴ(§2.5)と同じ絵の画像を出す(画像はロゴの形の外を透明に描き、ランチャーが背景の窓をピクセルごとのアルファで出して、画面にはロゴの形と影だけを縁をなめらかに出す。アルファで出せない環境では黒の色キーの透過、窓が見つからなければ黒の地。ロゴは幅の 80 % で中央に置く。文は添えない)。
+Windows x64 向けに、bundle-editor の `package:win` と同じ形の手順を `packages/app/` に置く。開発のコンテナでは未署名のパッケージまでを作り、起動の確認は Windows の実機で行う。exe は初回と更新のときに自己展開し、その間は 3D 表示に出すアプリのロゴ(§2.5)と同じ絵の画像を出す(画像はロゴの形の外を透明に描き、ランチャーが背景の窓をピクセルごとのアルファで出して、画面にはロゴの形と影だけを縁をなめらかに出す。アルファで出せない環境では黒の色キーの透過、窓が見つからなければ黒の地。ロゴは幅の 80 % で中央に置く。文は添えない)。
 
 Ubuntu(x64)向けの AppImage と .deb は `package:linux` で作る(§28)。`package:all` は両方を続けて作る。
 

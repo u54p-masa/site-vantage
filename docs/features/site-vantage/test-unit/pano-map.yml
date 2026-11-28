@@ -11,7 +11,7 @@ cases:
     priority: normal
     target: "src/shared/viewer-api.ts"
     design_ref: "detailed-design.md §21.2"
-    spec_file: site-vantage/test/shared/viewer-api.test.ts
+    spec_file: packages/app/test/shared/viewer-api.test.ts
     implemented: true
     input: "1・2^53 − 1・0・−1・1.5・NaN・\"1\"・null・undefined・2^53"
     expected: "1 と 2^53 − 1 だけ真"
@@ -24,7 +24,7 @@ cases:
     priority: normal
     target: "src/shared/viewer-api.ts"
     design_ref: "detailed-design.md §21.2"
-    spec_file: site-vantage/test/shared/viewer-api.test.ts
+    spec_file: packages/app/test/shared/viewer-api.test.ts
     implemented: true
     input: "a. 正しい形(coarse・medium・fine。medium は詳細設計 §43.3) b. 余分な項目・段の違い・負の画像 ID・番号 0・画像 ID 1.5・配列・null"
     expected: "a. 同じ値を写す b. どれも null"
@@ -37,7 +37,7 @@ cases:
     priority: normal
     target: "src/shared/viewer-api.ts"
     design_ref: "detailed-design.md §21.2、functional-design.md §20.8"
-    spec_file: site-vantage/test/shared/viewer-api.test.ts
+    spec_file: packages/app/test/shared/viewer-api.test.ts
     implemented: true
     input: "VIEW_PANO_WIDTH と VIEWER_CHANNELS"
     expected: "{ coarse: 1024, medium: 2048, fine: 4096 }(medium は 2026-11-05 の pano-fast で足した)と viewer:panoramas・viewer:pano-image・viewer:floor-maps・viewer:tiled-maps・viewer:tiled-map(viewer:tiled-maps は 2026-11-05 の map-fast で足した)"
@@ -50,7 +50,7 @@ cases:
     priority: high
     target: "src/main/viewer/viewer-ipc.ts"
     design_ref: "detailed-design.md §21.1、§21.2"
-    spec_file: site-vantage/test/main/viewer/viewer-ipc.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-ipc.test.ts
     implemented: true
     input: "a. 3 本の正しい引数と、ViewerService の失敗(aborted) b. 番号 0・段の違い・文字列の番号"
     expected: "a. 3 本が登録され、値と失敗がそのまま返る b. invalidArgument で ViewerService を呼ばない"
@@ -63,7 +63,7 @@ cases:
     priority: normal
     target: "src/preload/preload.ts"
     design_ref: "detailed-design.md §21.1"
-    spec_file: site-vantage/test/main/viewer/viewer-ipc.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-ipc.test.ts
     implemented: true
     input: "viewerPanoramas(4)・viewerPanoImage({ handle: 4, imageId: 1, stage: coarse })・viewerFloorMaps(4)"
     expected: "invoke が viewer:panoramas 4・viewer:pano-image の同じ値・viewer:floor-maps 4 の順"
@@ -76,7 +76,7 @@ cases:
     priority: normal
     target: "src/main/viewer/gridmap.ts"
     design_ref: "detailed-design.md §21.3.2"
-    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    spec_file: packages/app/test/main/viewer/gridmap.test.ts
     implemented: true
     input: "maps/map.2cm.png・maps/A.PNG・maps/map"
     expected: "maps/map.2cm.yaml・maps/A.yaml・maps/map.yaml"
@@ -89,7 +89,7 @@ cases:
     priority: high
     target: "src/main/viewer/gridmap.ts"
     design_ref: "detailed-design.md §21.3.2、functional-design.md §20.5.1"
-    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    spec_file: packages/app/test/main/viewer/gridmap.test.ts
     implemented: true
     input: "a. 注釈・空白・指数・負の数を含む本文 b. CRLF の改行"
     expected: "a. resolution 0.02・origin [−12.5, 3, −0.5] b. resolution 0.05・origin [1, 2, 0]"
@@ -102,7 +102,7 @@ cases:
     priority: normal
     target: "src/main/viewer/gridmap.ts"
     design_ref: "detailed-design.md §21.3.2"
-    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    spec_file: packages/app/test/main/viewer/gridmap.test.ts
     implemented: true
     input: "resolution 無し・origin 無し・origin の要素 2 つ・数でない resolution・resolution 0 と負・origin に数でない要素"
     expected: "どれも null"
@@ -115,7 +115,7 @@ cases:
     priority: high
     target: "src/main/viewer/gridmap.ts"
     design_ref: "detailed-design.md §21.3.2、functional-design.md §20.5.1"
-    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    spec_file: packages/app/test/main/viewer/gridmap.test.ts
     implemented: true
     input: "データセット 1〜5: 置ける・noGridmap・置き方の形の違い・PNG の署名でない画像・notPinned"
     expected: "maps は 1 だけ(resolution 0.05・origin [−1.5, 2, 0.25])、skipped は 2 noGridmap・3 noPlacement・4 unreadable・5 notPinned"
@@ -128,7 +128,7 @@ cases:
     priority: high
     target: "src/main/viewer/gridmap.ts"
     design_ref: "detailed-design.md §21.3.2、functional-design.md §20.5.1"
-    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    spec_file: packages/app/test/main/viewer/gridmap.test.ts
     implemented: true
     input: "a. gridmapPath が null b. 置き方が 404 c. 画像が 404、両方ある"
     expected: "a. noGridmap で何も読まない b. noPlacement で .yaml だけを読む c. unreadable と、画像と置き方の本文"
@@ -141,7 +141,7 @@ cases:
     priority: normal
     target: "src/main/viewer/gridmap.ts"
     design_ref: "detailed-design.md §21.3.2、§21.5"
-    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    spec_file: packages/app/test/main/viewer/gridmap.test.ts
     implemented: true
     input: "a. 置き方が 64 KiB + 1・画像が 32 MiB + 1 b. 取り消した後の失敗と、aborted の例外"
     expected: "a. noPlacement と unreadable(本体を読まない) b. どちらも aborted を投げる"
@@ -154,7 +154,7 @@ cases:
     priority: normal
     target: "src/main/viewer/gridmap.ts"
     design_ref: "detailed-design.md §21.3.2"
-    spec_file: site-vantage/test/main/viewer/gridmap.test.ts
+    spec_file: packages/app/test/main/viewer/gridmap.test.ts
     implemented: true
     input: "PIN の読み手がデータセット 1 にだけ本文を返す"
     expected: "1 は本文、2 は notPinned"
@@ -167,7 +167,7 @@ cases:
     priority: high
     target: "src/main/ai/pano-protocol.ts"
     design_ref: "detailed-design.md §21.3.3、functional-design.md §20.3.2"
-    spec_file: site-vantage/test/main/ai/pano-view-protocol.test.ts
+    spec_file: packages/app/test/main/ai/pano-view-protocol.test.ts
     implemented: true
     input: "段の横 1,024・2,048・4,096・8,192 の正距円筒の .nvr に width 1,024 と 4,096"
     expected: "1,024 は段 0 の 32 枚、4,096 は段 2 の 32 枚を復号し、符号化器へ 1,024 × 512 と 4,096 × 2,048 の RGB を渡し、viewPano の応答の width・height がそのとおり"
@@ -180,7 +180,7 @@ cases:
     priority: normal
     target: "src/main/ai/pano-protocol.ts"
     design_ref: "detailed-design.md §21.3.3"
-    spec_file: site-vantage/test/main/ai/pano-view-protocol.test.ts
+    spec_file: packages/app/test/main/ai/pano-view-protocol.test.ts
     implemented: true
     input: "a. 10 バイトの .nvr・符号化器の例外・復号器を作れない b. width 1,023 と 0"
     expected: "a. 3 つとも failure(panoCorrupt) b. 何も返さない"
@@ -193,7 +193,7 @@ cases:
     priority: high
     target: "src/main/viewer/viewer-service.ts"
     design_ref: "detailed-design.md §21.3.1、functional-design.md §20.4"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "表示できるデータセット 1・2 と表示できない 3、位置の無い行、非表示の行を含む一覧を 2 回求める"
     expected: "2 回とも同じ値で images の読みは 1 回。画像 1 と 4(hidden 真)を返し、値に storage の文字を含まない"
@@ -206,7 +206,7 @@ cases:
     priority: high
     target: "src/main/viewer/viewer-service.ts"
     design_ref: "detailed-design.md §21.3.1、§21.3.4"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "a. PIN の本文がある b. PIN の本文が無い・PIN が無い"
     expected: "a. PIN の本文の画像 8 を返し、IVION の images を読まない b. panos が空で reason が notPinned"
@@ -219,7 +219,7 @@ cases:
     priority: normal
     target: "src/main/viewer/viewer-service.ts"
     design_ref: "detailed-design.md §21.3.1"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "違う番号、一覧の読みの途中の siteClosed、閉じた後の panoImage と floorMaps"
     expected: "どれも aborted"
@@ -232,7 +232,7 @@ cases:
     priority: high
     target: "src/main/viewer/viewer-service.ts"
     design_ref: "detailed-design.md §21.3.1、functional-design.md §20.4"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "PIN の読み手が画像 1 のキューブの型の .nvr を返す接続中のサイトで coarse と fine(正距円筒の型の段の読みは UT-5510〜UT-5512)"
     expected: "kind jpeg・level null の JPEG・1,024 × 512 と 4,096 の値を返し、IVION から .nvr を読まず、worker への width が 1,024・4,096"
@@ -245,7 +245,7 @@ cases:
     priority: high
     target: "src/main/viewer/viewer-service.ts"
     design_ref: "detailed-design.md §21.3.1"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "a. 接続中で PIN に無い b. キャッシュから開いて PIN に無い"
     expected: "a. storage_file_path の .nvr を読んで成功(目次の末尾と全体) b. offline"
@@ -258,7 +258,7 @@ cases:
     priority: normal
     target: "src/main/viewer/viewer-service.ts"
     design_ref: "detailed-design.md §21.2、§21.3.1"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "向きの無い行の画像 2 と知らない画像 99"
     expected: "どちらも notFound"
@@ -271,7 +271,7 @@ cases:
     priority: normal
     target: "src/main/viewer/viewer-service.ts"
     design_ref: "detailed-design.md §21.3.1、§21.5"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "画像 1・2・1・3・2 の順に求める"
     expected: "IVION から全体を読むのは 1・2・3・2 の 4 回(VIEWER_NVR_KEEP は 2。目次の末尾の読みは数えない)"
@@ -284,7 +284,7 @@ cases:
     priority: normal
     target: "src/main/viewer/viewer-service.ts"
     design_ref: "detailed-design.md §21.3.1"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "最初の要求だけ worker が failure を返す"
     expected: "1 回目は skipped(panoCorrupt)、2 回目は成功し、worker を作るのは 1 回"
@@ -297,7 +297,7 @@ cases:
     priority: high
     target: "src/main/viewer/viewer-service.ts"
     design_ref: "detailed-design.md §21.3.1、§21.3.2"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "a. PIN にデータセット 1 の地図がある接続中のサイトで 2 回 b. PIN に無い接続中のサイトと、PIN に無いキャッシュから開いたサイト"
     expected: "a. 地図 1 と 2 の noGridmap を返し、PIN を 2 回(データセットごと)だけ引き、IVION を読まず、2 回目は読み直さない b. 接続中は .yaml・.png の順に IVION から読み、オフラインは表示できる 2 つとも notPinned"
@@ -310,7 +310,7 @@ cases:
     priority: normal
     target: "src/main/viewer/viewer-service.ts"
     design_ref: "detailed-design.md §21.3.1"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "返事をしない worker の要求の途中で siteClosed"
     expected: "要求は aborted、worker の terminate が 1 回"
@@ -323,7 +323,7 @@ cases:
     priority: normal
     target: "src/main/viewer/viewer-service.ts"
     design_ref: "detailed-design.md §21.3.1"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "a. 返事の途中で worker の exit b. sessionLost の後の PIN に無い .nvr(2 回の sessionLost)"
     expected: "a. 待ちは aborted、次の要求で worker を作り直す b. offline で IVION の images を読まない"
@@ -336,7 +336,7 @@ cases:
     priority: high
     target: "src/main/cache/pin-ledger.ts"
     design_ref: "detailed-design.md §21.3.4"
-    spec_file: site-vantage/test/main/cache/pin-viewer.test.ts
+    spec_file: packages/app/test/main/cache/pin-viewer.test.ts
     implemented: true
     input: "2 つの項目の無い記録・在る記録・imagesSha が SHA-256 でない・gridmapYaml の形の違い"
     expected: "無しは未定義で読め、在れば値を読み、形の違いは記録ごと null"
@@ -349,7 +349,7 @@ cases:
     priority: high
     target: "src/main/cache/pin-job.ts"
     design_ref: "detailed-design.md §21.3.4"
-    spec_file: site-vantage/test/main/cache/pin-viewer.test.ts
+    spec_file: packages/app/test/main/cache/pin-viewer.test.ts
     implemented: true
     input: "storage_prefix を含む行・storage_file_path の無い行・行でない値を含む本文と、JSON でない本文・配列でない本文"
     expected: "2 行(id・dataset_id・ファイル名・hidden・scs_location・scs_orientation だけ。dataset_location などの他の項目は落とす)で storage_prefix を含まない。読めない本文は null"
@@ -362,7 +362,7 @@ cases:
     priority: high
     target: "src/main/cache/pin-job.ts、src/main/cache/cache-service.ts"
     design_ref: "detailed-design.md §21.3.4、functional-design.md §20.6"
-    spec_file: site-vantage/test/main/cache/pin-viewer.test.ts
+    spec_file: packages/app/test/main/cache/pin-viewer.test.ts
     implemented: true
     input: "画像 1 と、置き方のあるデータセット 1・無いデータセット 2 のサイトを本物の CacheService で PIN する"
     expected: "imagesSha が SHA-256、データセット 1 だけ gridmapYaml を持つ。viewerStore の images が削った本文、pano(1) が取得したバイト列、gridmap(1) が画像と置き方、pano(9)・gridmap(2)・gridmap(99) が null"
@@ -375,7 +375,7 @@ cases:
     priority: normal
     target: "src/main/cache/cache-service.ts"
     design_ref: "detailed-design.md §21.3.4"
-    spec_file: site-vantage/test/main/cache/pin-viewer.test.ts
+    spec_file: packages/app/test/main/cache/pin-viewer.test.ts
     implemented: true
     input: "imagesSha の無い PIN と complete が偽の画像を、キャッシュを開く前と後に引く"
     expected: "どれも null"
@@ -388,7 +388,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-look.ts"
     design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.2"
-    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    spec_file: packages/app/test/renderer/view/pano-look.test.ts
     implemented: true
     input: "yaw −30・720、pitch 100・−90、画角 10・150 と境の値"
     expected: "330・0、85・−85、30・100、境はそのまま"
@@ -401,7 +401,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-look.ts"
     design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.1"
-    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    spec_file: packages/app/test/renderer/view/pano-look.test.ts
     implemented: true
     input: "yaw 123・pitch −20・画角 60、pitch 89・画角 120、視点無し"
     expected: "同じ値、pitch 85・画角 100、{ 0, 0, 75 }"
@@ -414,7 +414,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-look.ts"
     design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.1"
-    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    spec_file: packages/app/test/renderer/view/pano-look.test.ts
     implemented: true
     input: "+y の目標・下 45° の目標・真上・同じ位置"
     expected: "yaw 90・pitch 0、yaw 0・pitch −45、pitch 85、yaw 0・pitch 0(画角は渡した値)"
@@ -427,7 +427,7 @@ cases:
     priority: high
     target: "src/renderer/view/pano-look.ts"
     design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.2"
-    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    spec_file: packages/app/test/renderer/view/pano-look.test.ts
     implemented: true
     input: "画角 60・高さ 600 で右へ 100 px・下へ 50 px・左へ 200 px・下へ 10,000 px、高さ 0 で 6 px"
     expected: "yaw +10・pitch +5・yaw 350・pitch 85、高さ 0 は 1 px として yaw 10"
@@ -440,7 +440,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-look.ts"
     design_ref: "detailed-design.md §21.4.1"
-    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    spec_file: packages/app/test/renderer/view/pano-look.test.ts
     implemented: true
     input: "画角 60 で ±100、98 で 1,000、32 で −1,000"
     expected: "65・55・100・30"
@@ -453,7 +453,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-look.ts"
     design_ref: "detailed-design.md §21.4.1"
-    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    spec_file: packages/app/test/renderer/view/pano-look.test.ts
     implemented: true
     input: "位置 (1, 2, 3)、yaw −90・画角 200"
     expected: "位置 (1, 2, 3)・yaw 270・画角 100"
@@ -466,7 +466,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-look.ts"
     design_ref: "detailed-design.md §21.4.1"
-    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    spec_file: packages/app/test/renderer/view/pano-look.test.ts
     implemented: true
     input: "高さの違うパノラマ・同じ距離の 2 つ・除く ID・空の列"
     expected: "高さを見ずに最も近いもの、ID の小さいほう、除いたものの次、null"
@@ -479,7 +479,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-look.ts"
     design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.3"
-    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    spec_file: packages/app/test/renderer/view/pano-look.test.ts
     implemented: true
     input: "10 m ちょうど・10.01 m・5 m 以内のパノラマと今のもの、半径 5"
     expected: "10 m と 5 m 以内のものを含み今のものと 10.01 m を除く、半径 5 では 5 m 以内だけ"
@@ -492,7 +492,7 @@ cases:
     priority: normal
     target: "src/renderer/view/pano-look.ts"
     design_ref: "detailed-design.md §21.4.1、functional-design.md §20.3.3"
-    spec_file: site-vantage/test/renderer/view/pano-look.test.ts
+    spec_file: packages/app/test/renderer/view/pano-look.test.ts
     implemented: true
     input: "階 [0, 3)・[3, 6) で z 1.5・4.7、階無し、z −2"
     expected: "z 0・3、1.5 − 1.6、−3.6"
@@ -505,7 +505,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.1"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "resolution 0.05・origin (−1, −2, 0)・高さ 200 の画像、座標変換が恒等"
     expected: "(0, 0) → (−1, 8)、(280, 200) → (13, −2)、(0.5, 199.5) → (−0.975, −1.975)"
@@ -518,7 +518,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.1"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "θ 90° の置き方と、z まわり 90° の回転と平行移動 (100, 200, 10) の座標変換"
     expected: "原点の画素の角は (2, 3) のまま、+x 1 画素が +y 1 m。データセットの (1, 0) がサイトの (100, 201)"
@@ -531,7 +531,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "PlanView (10, −5, 40)・240 × 180 の 3 点と、2 つの行列の合成"
     expected: "planToScreen と一致し screenToPlan で戻り、合成は順に当てた値と一致"
@@ -544,7 +544,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.2"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "並びの乱れた [3, 6)・[0, 3)・[6, ∞) で z 0・2.999・3・100・−1、[0, 3)・[5, 8) で 4.2、階無し"
     expected: "1F・1F・2F・3F・1F、[5, 8)、null"
@@ -557,7 +557,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "[5, 8)・[0, 3) の 4.0"
     expected: "[0, 3) の番号"
@@ -570,7 +570,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.2"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "データセット 1 は 2F に 2 枚・1F に 1 枚、2 は 1 枚ずつ、階無し"
     expected: "1 → 2F、2 → 1F、階無しは空"
@@ -583,7 +583,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "3 点と空"
     expected: "{ −2, −1, 4, 5 } と null"
@@ -596,7 +596,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.3"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "縦 90° で縦横比 1 と 2、yaw 30"
     expected: "90°・約 126.87°、向き 30"
@@ -609,7 +609,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.4"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "(10, 10)・(14, 10) の印に (13, 10)・(2, 10)・(1.9, 10)、半径 0.5"
     expected: "2・1(8 px ちょうど)・null・null"
@@ -622,7 +622,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.3"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "縦 100 m で deltaY −500 の拡大、±10^6"
     expected: "100 × e^−0.75 でカーソルの下のサイトの点が同じ、2 m と 5,000 m"
@@ -635,7 +635,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.2"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "[0, 3)・[3, ∞) で z 1・3・−0.1、[0, 10)・[2, 4) で 3、階無し"
     expected: "0・1・null、床の高い [2, 4)、null"
@@ -648,7 +648,7 @@ cases:
     priority: high
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §21.4.4、functional-design.md §20.3.4"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "setPanoMode(true) の後のドラッグと reselectNow、2 度目の true、false"
     expected: "点群の根が隠れ、視点が動かず、選び直さない。戻すと根が見え選び直す"
@@ -661,7 +661,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §21.4.4"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "位置 (1, 2, 3)・yaw 40・pitch −10・画角 70"
     expected: "ナビゲータの視点がその値、userMoved が真、three のカメラの画角が 70"
@@ -674,7 +674,7 @@ cases:
     priority: normal
     target: "src/renderer/view/site-view-controller.ts"
     design_ref: "detailed-design.md §21.4.4、functional-design.md §20.3.5"
-    spec_file: site-vantage/test/renderer/view/site-view-controller.test.ts
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
     implemented: true
     input: "POI の印の上のホバー・押して離す、入る前と入った後"
     expected: "入る前は知らせ、入った後は知らせない"
@@ -687,7 +687,7 @@ cases:
     priority: high
     target: "src/renderer/services/pano-view.service.ts"
     design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "非表示の画像を含む一覧、データセット 2 を隠す、全部を隠す、notPinned の一覧"
     expected: "画像 1・3、1 だけ、理由 noPanos で入れない、理由 notPinned"
@@ -700,7 +700,7 @@ cases:
     priority: high
     target: "src/renderer/services/pano-view.service.ts"
     design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "点群の視点 yaw 30・pitch −10・画角 60 で画像 2 を開く"
     expected: "3D 表示の口へ enter(粗い)・setImage(中くらい)・setImage(細かい)の順、向きは点群のまま、要求は coarse・medium・fine、表示の種類 pano・段 fine(先読みは止めて見る。先読みは UT-5551)"
@@ -713,7 +713,7 @@ cases:
     priority: high
     target: "src/renderer/services/pano-view.service.ts"
     design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.3、§20.7"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "画像 1 を (0, 10, 1.5) へ向けて開き、続けて画像 2 を開く"
     expected: "1 は yaw 90・pitch 0・画角 60、2 は 1 と同じ向き"
@@ -726,7 +726,7 @@ cases:
     priority: high
     target: "src/renderer/services/pano-view.service.ts"
     design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "1 の粗い写真の返事を遅らせて 2 を開く、3 を開いて返事の前に戻る"
     expected: "1 は偽で enter しない、2 だけ入って中くらい・細かいに替わる、3 は偽で、最後は exit と表示の種類 cloud"
@@ -739,7 +739,7 @@ cases:
     priority: normal
     target: "src/renderer/services/pano-view.service.ts"
     design_ref: "detailed-design.md §21.4.5"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "画像 1 の粗い写真と全部の中くらい・細かい写真が失敗"
     expected: "1 は偽で cloud のまま app:pano-view に panoViewFailed、2 は粗い写真で入り段 coarse、知らせは消える"
@@ -752,7 +752,7 @@ cases:
     priority: normal
     target: "src/renderer/services/pano-view.service.ts"
     design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "視点 (29, 0, 0) で toggle(pano)、パノラマの表示で toggle(pano)、1 を開いて戻ってから toggle(pano)、視点の無い 3D 表示で toggle(pano)"
     expected: "近い 3 を開く、変えない、1 を開く、先頭の 1 を開く"
@@ -765,7 +765,7 @@ cases:
     priority: normal
     target: "src/renderer/services/pano-view.service.ts"
     design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "サイトが無い、blocked、画像 99、3D 表示の口を外す"
     expected: "どれも偽で写真を求めない"
@@ -778,7 +778,7 @@ cases:
     priority: normal
     target: "src/renderer/services/pano-view.service.ts"
     design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.4"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "画像 3 を開いてデータセット 2 を隠し checkCurrent、画像 1 を開いて handleChanged(null)"
     expected: "cloud へ戻る、exit して一覧が空で理由 null"
@@ -791,7 +791,7 @@ cases:
     priority: normal
     target: "src/renderer/services/pano-view.service.ts の marks・markOf"
     design_ref: "detailed-design.md §21.4.13、functional-design.md §20.3.3"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "階 [0, 3) のサイトで画像 1 を開く前と後"
     expected: "前も後も表示するパノラマ全部で同じ列。画像 2 は撮影位置 (5, 0, 1.5)・床の z 0・帯 medium"
@@ -804,7 +804,7 @@ cases:
     priority: normal
     target: "src/renderer/services/pano-view.service.ts"
     design_ref: "detailed-design.md §21.4.5、§21.4.8"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "(4, 0, 0) と、空の一覧"
     expected: "画像 2 が開く、偽"
@@ -817,7 +817,7 @@ cases:
     priority: normal
     target: "src/renderer/services/pano-view.service.ts"
     design_ref: "detailed-design.md §21.4.5"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "5 の一覧の返事を遅らせて 6 へ替える、7 の一覧が network、同じ番号の handleChanged"
     expected: "5 の一覧を捨てて 6 の一覧、7 は理由 failed、同じ番号は読み直さない"
@@ -830,7 +830,7 @@ cases:
     priority: high
     target: "src/renderer/services/floor-map.service.ts"
     design_ref: "detailed-design.md §21.4.7、functional-design.md §20.5"
-    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    spec_file: packages/app/test/renderer/services/floor-map.service.test.ts
     implemented: true
     input: "地図 1 枚を返すサイト 5"
     expected: "loading の後 ready で、データセット 1 の幅 10・高さ 20・resolution 0.05 を持ち理由 null、番号 5 で読む"
@@ -843,7 +843,7 @@ cases:
     priority: high
     target: "src/renderer/services/floor-map.service.ts"
     design_ref: "detailed-design.md §21.4.7、functional-design.md §20.5.1"
-    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    spec_file: packages/app/test/renderer/services/floor-map.service.test.ts
     implemented: true
     input: "a. noGridmap だけ b. notPinned 2 つ c. network d. 描ける画像にできない地図"
     expected: "noMap・notPinned・failed・地図を外して noMap"
@@ -856,7 +856,7 @@ cases:
     priority: high
     target: "src/renderer/services/floor-map.service.ts"
     design_ref: "detailed-design.md §21.4.7、functional-design.md §20.5.2"
-    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    spec_file: packages/app/test/renderer/services/floor-map.service.test.ts
     implemented: true
     input: "階 [0, 3)・[3, 6) で視点なし・z 4.5、手で 0 を選び z 5、自動へ、手で 1 の後にサイトを替える、階の無いサイト"
     expected: "0・1、0 のまま、1、自動、null"
@@ -869,7 +869,7 @@ cases:
     priority: normal
     target: "src/renderer/services/floor-map.service.ts"
     design_ref: "detailed-design.md §21.4.7"
-    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    spec_file: packages/app/test/renderer/services/floor-map.service.test.ts
     implemented: true
     input: "閉じたままサイト 5 を開く、開く、閉じて開き直す、サイトを閉じる"
     expected: "開くまで読まない、1 回だけ読む、画像 1 を閉じて地図が空で idle"
@@ -882,7 +882,7 @@ cases:
     priority: high
     target: "src/renderer/services/floor-map.service.ts"
     design_ref: "detailed-design.md §21.4.7、functional-design.md §20.5.2"
-    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    spec_file: packages/app/test/renderer/services/floor-map.service.test.ts
     implemented: true
     input: "階 [0, 3)・[3, 6)・[6, 9) とパノラマ (0, 0, 1.5)・(50, 0, 4.5) で、視点 (49, 0, 30)・(1, 0, 7)・(1, 0, 4)・無し"
     expected: "1(近いパノラマの 2F)・0(3F にパノラマが無いので近いパノラマの 1F)・1(2F にパノラマがある)・0(先頭のパノラマの階)"
@@ -895,7 +895,7 @@ cases:
     priority: normal
     target: "src/renderer/services/floor-map.service.ts"
     design_ref: "detailed-design.md §21.4.7"
-    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    spec_file: packages/app/test/renderer/services/floor-map.service.test.ts
     implemented: true
     input: "5 の返事を 6 へ替えた後に返す、同じ値の視点・null の視点"
     expected: "5 の地図を捨てて画像を読まない、同じ値は置き直さない、null は置く"
@@ -908,7 +908,7 @@ cases:
     priority: high
     target: "src/renderer/services/plate-records.service.ts"
     design_ref: "detailed-design.md §21.4.8、§16.11.4"
-    spec_file: site-vantage/test/renderer/services/plate-records.service.test.ts
+    spec_file: packages/app/test/renderer/services/plate-records.service.test.ts
     implemented: true
     input: "読み r1(画像 11)・r2(画像 22)で代表 r2・代表無し、読み無し"
     expected: "pano が { imageId: 22 }・{ imageId: 11 }・null"
@@ -921,7 +921,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.3"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "a. パノラマ (0, 0)・(20, 12) と地図の角 (−50, −50)・(50, 50) b. パノラマ無しで地図の角 (−50, −40)・(50, 40) c. パノラマ (5, 5) だけ d. どちらも無し"
     expected: "a. (−3, −3)〜(23, 15)(地図の角を見ない) b. (−50, −40)〜(50, 40) c. (0, 0)〜(10, 10) d. null"
@@ -934,7 +934,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-geom.ts"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.3"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "240 × 180 の canvas で (100, 50)・(117, 223)(kke の全体の視点の位置)・(−30, −5)・(300, 90)、inset 8"
     expected: "(100, 50, 外でない)・(117, 172, 外)・(8, 8, 外)・(232, 90, 外)"
@@ -947,7 +947,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-raster.ts"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.3"
-    spec_file: site-vantage/test/renderer/view/floor-map-raster.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-raster.test.ts
     implemented: true
     input: "画素 (0, 0, 0, 0)・(255, 255, 255, 255)・(0, 0, 0, 255)・(128, 128, 128, 128)(kke の点の画素の形)・(205, 205, 205, 255)。3 × 3 の墨を poolMax、300 × 100 の墨を inkLevels"
     expected: "墨 0・0・255・159・125。3 × 3 は 2 × 2 で各ブロックの最大(端の列・行はあるものだけ)。300 × 100 は 300・150・75・38 の 4 段(38 ≤ 64 で止める)。inkRgba は黒で不透明度が墨"
@@ -960,7 +960,7 @@ cases:
     priority: normal
     target: "src/renderer/view/floor-map-raster.ts"
     design_ref: "detailed-design.md §21.4.6"
-    spec_file: site-vantage/test/renderer/view/floor-map-raster.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-raster.test.ts
     implemented: true
     input: "段 4 つで perPx 0.5・1・1.9・2・7.9・25、段 1 つで 25、perPx が NaN"
     expected: "0・0・0・1・2・3、0、0"
@@ -973,7 +973,7 @@ cases:
     priority: high
     target: "src/shared/tiled-map.ts の parseQuadtree"
     design_ref: "detailed-design.md §21.4.9、functional-design.md §20.5.5"
-    spec_file: site-vantage/test/shared/tiled-map.test.ts
+    spec_file: packages/app/test/shared/tiled-map.test.ts
     implemented: true
     input: "a. 深さ 0 と空の文字列 b. 深さ 1 と 'f' c. 深さ 2 と '9' + '1' + '8'(根の子 2 つ、その子 1 つずつ) d. kke の 9FL の四分木 '582c2841ad3' と深さ 5 e. 桁が足りない・余る・'g'・深さ −1・1.5"
     expected: "a. ノード 1 つ b. 子 4 つ(列・行が (0,0)・(1,0)・(0,1)・(1,1)) c. 5 ノードで、子の番号・親・列と行が幅優先の順 d. 18 ノード(kke の .nvr のエントリの数と同じ) e. どれも null"
@@ -985,7 +985,7 @@ cases:
     priority: high
     target: "src/main/viewer/tiled-map.ts の parseTiledMaps"
     design_ref: "detailed-design.md §21.3.5、functional-design.md §20.5.5"
-    spec_file: site-vantage/test/main/viewer/tiled-map.test.ts
+    spec_file: packages/app/test/main/viewer/tiled-map.test.ts
     implemented: true
     input: "a. kke の形の行(TILED_PYRAMID・map_size_m 81.92・tile_size_px 256・max_depth 5・quadtree・scs_location・scs_orientation [cos 15°, 0, 0, sin 15°]) b. type が違う・outdoor が真・四分木が読めない・パスが別のサイト・寸法が 0・位置が数 2 つの行 c. 配列でない本文・JSON でない本文"
     expected: "a. id・floorId(文字列)・center・yaw = 30°(ラジアン)・sizeM・tilePx・depth・quadtree・storagePath を持つ 1 行 b. どれも外す c. 空の列"
@@ -997,7 +997,7 @@ cases:
     priority: normal
     target: "src/main/viewer/tiled-map.ts の tiledMapPrefix"
     design_ref: "detailed-design.md §21.3.5"
-    spec_file: site-vantage/test/main/viewer/tiled-map.test.ts
+    spec_file: packages/app/test/main/viewer/tiled-map.test.ts
     implemented: true
     input: "a. '7/datasets_web/bundle_x/maps/building_1/maps-3.nvr' とサイト 7 b. 先頭がサイト 8・区間が 3 つ・.. を含む・.png で終わる"
     expected: "a. 'datasets_web/bundle_x' b. どれも null"
@@ -1009,7 +1009,7 @@ cases:
     priority: high
     target: "src/main/viewer/tiled-map.ts の splitTiledMap、src/main/ai/nvr.ts の parseNvrContainer"
     design_ref: "detailed-design.md §21.3.5"
-    spec_file: site-vantage/test/main/viewer/tiled-map.test.ts
+    spec_file: packages/app/test/main/viewer/tiled-map.test.ts
     implemented: true
     input: "a. エントリ 5 つの正しい .nvr とノードの数 5 b. 同じ .nvr とノードの数 4 c. SHA-256 を壊した .nvr d. 正距円筒の 160 エントリの .nvr を parseNvr に通す"
     expected: "a. 5 つのバイト列(中身が入れたものと同じ) b. null c. null d. 型 equirect で今までと同じエントリ"
@@ -1021,7 +1021,7 @@ cases:
     priority: high
     target: "src/main/viewer/viewer-service.ts の floorMaps・tiledMap"
     design_ref: "detailed-design.md §21.3.1、§21.3.5"
-    spec_file: site-vantage/test/main/viewer/viewer-service.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
     implemented: false
     input: "a. 接続中で tiled_maps に 3 階の行 b. 地図 1・2・3・1 の順に tiledMap c. PIN に地図 1 の .nvr がある d. キャッシュから開いたサイトで PIN に無い地図 e. 一覧に無い ID・エントリの数が違う .nvr f. tiled_maps が 404・500"
     expected: "a. floorMaps の tiled が 3 行(パスを載せない) b. IVION の取り寄せが 1・2・3・1 の 4 回(2 つまでしか持たない) c. 取り寄せない d. offline e. notFound・skipped(panoCorrupt) f. tiled が空でグリッドマップは返す"
@@ -1033,7 +1033,7 @@ cases:
     priority: normal
     target: "src/shared/viewer-api.ts の parseTiledMapRequest・VIEWER_CHANNELS"
     design_ref: "detailed-design.md §21.2"
-    spec_file: site-vantage/test/shared/viewer-api.test.ts
+    spec_file: packages/app/test/shared/viewer-api.test.ts
     implemented: false
     input: "a. { handle: 1, mapId: 0 } b. 余分な項目・handle 0・mapId −1・1.5・文字列 c. VIEWER_CHANNELS"
     expected: "a. 同じ値 b. どれも null c. tiledMap が viewer:tiled-map"
@@ -1045,7 +1045,7 @@ cases:
     priority: high
     target: "src/main/viewer/viewer-ipc.ts、src/preload/preload.ts"
     design_ref: "detailed-design.md §21.1、§21.2"
-    spec_file: site-vantage/test/main/viewer/viewer-ipc.test.ts
+    spec_file: packages/app/test/main/viewer/viewer-ipc.test.ts
     implemented: false
     input: "a. 正しい引数 b. mapId が文字列"
     expected: "a. ViewerService.tiledMap の値がそのまま返る b. invalidArgument で呼ばない"
@@ -1057,7 +1057,7 @@ cases:
     priority: high
     target: "src/main/cache/pin-job.ts、src/main/cache/cache-service.ts の viewerStore"
     design_ref: "detailed-design.md §21.3.5"
-    spec_file: site-vantage/test/main/cache/pin-viewer.test.ts
+    spec_file: packages/app/test/main/cache/pin-viewer.test.ts
     implemented: true
     input: "a. tiled_maps に 2 行(1 行は .nvr が 404)のサイトを PIN する b. viewerStore の tiledMaps・tiledMap(1)・tiledMap(99) c. tiled_maps が 404 のサイト d. tiledMaps の無い古い控え"
     expected: "a. 控えの tiledMapsSha と tiledMaps が 1 行、見積もりの cloud に .nvr の大きさが入る b. 本文・.nvr のバイト列・null c. tiledMapsSha が無く、取得は止まらない d. どちらも null"
@@ -1069,7 +1069,7 @@ cases:
     priority: high
     target: "src/main/site-session.ts の probe・fetchTo・readApi"
     design_ref: "detailed-design.md §21.3.5"
-    spec_file: site-vantage/test/main/site-session-viewer.test.ts
+    spec_file: packages/app/test/main/site-session-viewer.test.ts
     implemented: true
     input: "a. sitePath '<サイト>/datasets_web/bundle_x/maps/building_1/maps-1.nvr' を probe・fetchTo b. 形の違う sitePath c. readApi('tiled_maps')"
     expected: "a. 署名の要求の prefix_in_site が datasets_web/bundle_x、URL の pathname が署名のベースの後ろに sitePath b. invalidArgument c. /api/site/<サイト>/tiled_maps を読む"
@@ -1081,7 +1081,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-tiles.ts の tileSide・tilePlacement・tiledBounds"
     design_ref: "detailed-design.md §21.4.9、functional-design.md §20.5.5"
-    spec_file: site-vantage/test/renderer/view/floor-map-tiles.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-tiles.test.ts
     implemented: true
     input: "a. 中心 (10, 20)・一辺 8 m・256 px・yaw 0 の根の画素 (0, 0)・(256, 256) b. 段 1 の (列 1, 行 0) の画素 (0, 0) c. yaw 90° の根の画素 (0, 0) d. 根 + 右下の子だけの四分木の範囲"
     expected: "a. (6, 24)・(14, 16) b. (10, 24) c. 中心のまわりに 90° 回した (6, 16) d. 右下の子の 4 m 四方 x 10〜14・y 16〜20"
@@ -1093,7 +1093,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-tiles.ts の chooseTileLevel・visibleTiles・tileDrawPlan・tiledMapForFloor"
     design_ref: "detailed-design.md §21.4.9"
-    spec_file: site-vantage/test/renderer/view/floor-map-tiles.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-tiles.test.ts
     implemented: true
     input: "a. 一辺 81.92 m・256 px・深さ 5 で 1 px が 0.5 m・0.04 m・0.001 m b. 深さ 2 の満ちた四分木の段 2 で左上の 1 区画だけが見える範囲 c. 段 2 のノードのうち読めているのが根だけ d. 階 id '3005' と '3004' の地図と、FloorView の id '3005'・null"
     expected: "a. 段 0・段 3・段 5 b. 左上の孫 1 つ(と境に接するもの)だけ c. 根の 1/4 の正方形(u, v は孫の位置) d. 3005 の地図・null"
@@ -1105,7 +1105,7 @@ cases:
     priority: high
     target: "src/renderer/view/map-marker.ts の mapMarkerRadius・thinMarkers・drawRing"
     design_ref: "detailed-design.md §21.4.10、functional-design.md §20.5.6"
-    spec_file: site-vantage/test/renderer/view/map-marker.test.ts
+    spec_file: packages/app/test/renderer/view/map-marker.test.ts
     implemented: true
     input: "a. 1 px が 0.01 m・0.1 m b. 1 m おきに並んだ 5 点を間隔 3 で、first なし・first 4 c. 偽の ctx に drawRing(半径 10・中 #33ccff・不透明度 0.7)"
     expected: "a. 40 px・8 px b. [真, 偽, 偽, 真, 偽]・4 番目を先に残して [真, 偽, 偽, 偽, 真] c. 半径 10 の rgba(51, 51, 51, 0.9)・globalAlpha 0.7 の円の後に半径 7.2 の #33ccff・globalAlpha 0.525 の円を描き、globalAlpha を 1 に戻す"
@@ -1117,7 +1117,7 @@ cases:
     priority: high
     target: "src/renderer/app/splitter.ts の fitMapHeight・dragMapHeight"
     design_ref: "detailed-design.md §21.4.11"
-    spec_file: site-vantage/test/renderer/app/splitter.test.ts
+    spec_file: packages/app/test/renderer/app/splitter.test.ts
     implemented: true
     input: "a. 中央の高さ 800 で保存した高さ 320・60・2000 b. 中央の高さ 300 で 320 c. ドラッグで 700 を 800 の中央で"
     expected: "a. 320・120・635 b. 135 c. 635"
@@ -1129,7 +1129,7 @@ cases:
     priority: high
     target: "src/shared/bridge-api.ts の parseSettingsPatch、src/main/settings-store.ts の normalizeSettings"
     design_ref: "detailed-design.md §21.4.11"
-    spec_file: site-vantage/test/main/settings-map-panel.test.ts
+    spec_file: packages/app/test/main/settings-map-panel.test.ts
     implemented: true
     input: "a. 項目の無い設定 b. { open: false, height: 500 } c. height 50・'x'・open 'yes' d. 差分 { panels: { map: { height: 400 } } }・{ panels: { map: { width: 1 } } }・{ panels: { top: {} } }"
     expected: "a. 既定の { open: true, height: 320, rotation: 0 }(rotation は 2026-11-07 に足した。読みと変更の詳細は floor-map-rotate.yml の UT-7811) b. そのまま(rotation は 0) c. 既定へ戻す d. 受ける・null・null"
@@ -1141,7 +1141,7 @@ cases:
     priority: high
     target: "src/renderer/services/floor-map.service.ts の tilesOf・setOpen"
     design_ref: "detailed-design.md §21.4.7"
-    spec_file: site-vantage/test/renderer/services/floor-map.service.test.ts
+    spec_file: packages/app/test/renderer/services/floor-map.service.test.ts
     implemented: false
     input: "a. 地図の一覧に tiled が 3 行 b. tilesOf(1) を 2 回・届いた後にもう 1 回 c. tilesOf(1)・(2)・(3) d. 復号できないタイル e. setOpen(false)"
     expected: "a. tiled が 3 行で四分木のノードを持つ b. 1 回目と 2 回目は null で要求は 1 回、届くと tilesVersion が進み 3 回目は画像の列 c. 地図 1 の画像を閉じて捨てる d. その位置は null で他は描ける e. 設定の差分 { panels: { map: { open: false } } } を送る"
@@ -1154,7 +1154,7 @@ cases:
     priority: high
     target: "src/renderer/view/height-band.ts の heightBand・floorZOf・HEIGHT_COLORS"
     design_ref: "detailed-design.md §21.4.12、functional-design.md §20.5.8"
-    spec_file: site-vantage/test/renderer/view/height-band.test.ts
+    spec_file: packages/app/test/renderer/view/height-band.test.ts
     implemented: true
     input: "a. 高さ 1.49・1.5・1.89・1.9・NaN と 5.1 − 3.6・1.4994・1.8999999999 b. floorZ −0.92 のパノラマ・floorZ null で階 [床 −0.5] に入るパノラマ・floorZ null で階が無いパノラマ(z 1.5)"
     expected: "a. low・medium・medium・high・medium、色は #AABEDC・#C8DCC8・#DCBEAA b. −0.92・−0.5・−0.1。浮動小数の誤差の 5.1 − 3.6 は mm に丸めて medium、1.4994 は low、1.8999999999 は high"
@@ -1166,7 +1166,7 @@ cases:
     priority: high
     target: "src/renderer/view/height-band.ts の metersPerPxAt・discScale・pickDisc"
     design_ref: "detailed-design.md §21.4.12、functional-design.md §20.5.8"
-    spec_file: site-vantage/test/renderer/view/height-band.test.ts
+    spec_file: packages/app/test/renderer/view/height-band.test.ts
     implemented: true
     input: "a. 奥行き 10 m・画角 90°・高さ 1,000 px b. 1 px が 0.01 m・0.2 m c. 円盤 (100, 100, r 10, 奥行き 5) と (105, 100, r 10, 奥行き 3) に (100, 100)・(112, 100)・(116, 100)"
     expected: "a. 0.02 m b. 1・2 c. 奥行き 3 の円盤・奥行き 3 の円盤・null"
@@ -1178,7 +1178,7 @@ cases:
     priority: normal
     target: "src/main/ai/pano-source.ts の parseImageRow、src/main/cache/pin-job.ts の viewImagesBody"
     design_ref: "detailed-design.md §21.4.12"
-    spec_file: site-vantage/test/main/ai/pano-floor.test.ts
+    spec_file: packages/app/test/main/ai/pano-floor.test.ts
     implemented: true
     input: "a. scs_floor_location [1, 2, −0.92] の行 b. 項目が無い・数 2 つの行 c. viewImagesBody に scs_floor_location つきの行"
     expected: "a. floorZ −0.92 b. floorZ null c. 削った行に scs_floor_location が残る"
@@ -1191,7 +1191,7 @@ cases:
     priority: high
     target: "src/renderer/services/pano-view.service.ts の visit・toggle"
     design_ref: "detailed-design.md §21.4.5、functional-design.md §20.3.1、§20.3.7"
-    spec_file: site-vantage/test/renderer/services/pano-view.service.test.ts
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
     implemented: true
     input: "a. パノラマ 1・2・3(x 0・10・20)で visit(3) b. 視点が (20.5, 0) のまま toggle('pano') c. 視点を (9, 0) へ動かして toggle('pano')"
     expected: "a. port.visit がパノラマ 3 の撮影位置で呼ばれ、kind は cloud のまま b. パノラマ 3 を開く c. パノラマ 2 を開く"
@@ -1204,7 +1204,7 @@ cases:
     priority: high
     target: "src/renderer/view/floor-map-geom.ts の floorsWithPlans"
     design_ref: "detailed-design.md §21.4.6、functional-design.md §20.5.2"
-    spec_file: site-vantage/test/renderer/view/floor-map-geom.test.ts
+    spec_file: packages/app/test/renderer/view/floor-map-geom.test.ts
     implemented: true
     input: "a. kke の RVCテストサイトの 3 階(◇▽ビル 1FL −1.21〜3 は 〇〇事務所 1FL −1.05〜5.96 と重なる)と集合 {185, 184} b. 空の集合 c. 集合 {9}(どの階にも無い) d. id が null で重なる階と集合 {184} e. 1F(0〜4)だけ地図を持ち 2F(4〜8)・3F(8〜)が重ならない f. 1F と、上端の無い 2〜 の建物"
     expected: "a. 185・184(◇▽ビルが落ちる。並びは入力の順) b. 3 つ全部 c. 3 つ全部 d. 184 だけ e. 3 つ全部残る f. 1F だけ"

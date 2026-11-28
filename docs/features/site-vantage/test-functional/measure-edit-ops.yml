@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(計測の編集と表示の操作を IVION にそろえる。FT-4965〜FT-4974 の帯。見本は site-vantage/e2e/measure-edit-ops.spec.ts)。
+# test-functional.yml の分割パーツ(計測の編集と表示の操作を IVION にそろえる。FT-4965〜FT-4974 の帯。見本は packages/app/e2e/measure-edit-ops.spec.ts)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。準備は measure-ivion-tools.yml の手順 MI(計測の棟・既知の点 A〜E の px を口 measurePick の走査で決める)。
 # 手順 ME(距離を置く): measure-kind-distanceFree を押し、A・B をクリックして Escape を押す(計測が 1 件でき、選んだまま道具が外れる)。ギズモのハンドルの px は口 measure() の gizmo.handles(center・x・y・z・xy・arc)から読む。
@@ -11,7 +11,7 @@ cases:
     priority: high
     req_ref: "REQ-1170"
     design_ref: "機能設計 §12.18.1"
-    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    spec_file: packages/app/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。"
     steps:
       - "口 measure() の gizmo を読む。"
@@ -32,7 +32,7 @@ cases:
     priority: high
     req_ref: "REQ-1170"
     design_ref: "機能設計 §12.18.1"
-    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    spec_file: packages/app/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。"
     steps:
       - "gizmo.handles の arc を押し、center のまわりに 0.15・0.3・0.45 rad 回した位置を通って離す。口の点を読む。画面を残す。"
@@ -47,7 +47,7 @@ cases:
     priority: high
     req_ref: "REQ-1171"
     design_ref: "機能設計 §12.18.2"
-    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    spec_file: packages/app/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。"
     steps:
       - "Control+c を押し、C の上へカーソルを動かして Control+v を押す。口 measure() と measure-row の数を読む。"
@@ -64,7 +64,7 @@ cases:
     priority: high
     req_ref: "REQ-1172"
     design_ref: "機能設計 §12.18.3"
-    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    spec_file: packages/app/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。続けて measure-kind-point で C を置いて Escape を押す(ギズモはポイントに付く)。"
     steps:
       - "距離の主な値のラベル(measure-label の main)の中央へカーソルを動かす。measure-hover-tools と口の hoverTools を読む。画面を残す。"
@@ -85,7 +85,7 @@ cases:
     priority: high
     req_ref: "REQ-1173"
     design_ref: "機能設計 §12.18.4"
-    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    spec_file: packages/app/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI の後に手順 ME。続けて measure-kind-point で C を置いて Escape を押し、一覧の 1 行目(距離)を押して選び、measure-detail が「距離(自由) 1」になるのを待つ。"
     steps:
       - "measure-folder-input に「A棟 2 階」を入れて Enter、measure-note に「  梁の下端まで  」を入れて欄を離れる。口の folder・note を読む。"
@@ -108,7 +108,7 @@ cases:
     priority: high
     req_ref: "REQ-1174"
     design_ref: "機能設計 §12.18.5"
-    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    spec_file: packages/app/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI。"
     steps:
       - "measure-kind-polyline で A・B・C を置いて Enter、Escape を押す。measure-label の数を読む。"
@@ -127,7 +127,7 @@ cases:
     priority: high
     req_ref: "REQ-1174"
     design_ref: "機能設計 §12.18.5、機能設計 §12.15.3"
-    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    spec_file: packages/app/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI(点群の表示のまま)。"
     steps:
       - "3D 表示の中央へカーソルを動かし、2 px 右へ動かす。口 panoView() の magnifier を読む。"
@@ -146,7 +146,7 @@ cases:
     priority: high
     req_ref: "REQ-1174"
     design_ref: "機能設計 §12.18.5"
-    spec_file: site-vantage/e2e/measure-edit-ops.spec.ts
+    spec_file: packages/app/e2e/measure-edit-ops.spec.ts
     precondition: "接続先: 偽(計測の棟)。手順 MI。"
     steps:
       - "measure-kind-distanceHorizontal を押して A を置き、D の上へカーソルを動かす。計測の層の plane の塗り(.m-fill.plane)の数を読む。Escape を押す。"

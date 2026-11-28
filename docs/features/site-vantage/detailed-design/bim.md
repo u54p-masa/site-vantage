@@ -56,7 +56,7 @@
 | `services/bim.service.ts` | 節の状態・記録の写し・選択・絞り込み・未保存・`BimRun` の生成と取り消し。状態は signal(§18.5.1) |
 | `app/bim/bim-section.ts`・`bim-member-list.ts`・`bim-member-detail.ts`・`bim-legend.ts` | 右パネルの節・一覧・詳細と直し・残差の凡例。辞書の名前空間は `bim` |
 
-#### 18.1.4. 推論の部品 `site-vantage/inference/`
+#### 18.1.4. 推論の部品 `packages/app/inference/`
 
 `src/sv_inference/bim/` に分割・当てはめ・書き出しのモジュールを、`tests/` に合成の部屋と数え方と `test_bim_<モジュール>.py` を、`tests/vectors/` に試験ベクトル(TS と Python が共有する `bim-match.json`・`bim-shapes.json` と、Python の `bim-params.json`)を置く。`tests/out/` は試験が書く一時の出力(web-ifc の試験が読む IFC と期待の数。§18.11)で、コミットしない。モジュールの責務は §18.7.1、試験の分け方は §18.11。
 

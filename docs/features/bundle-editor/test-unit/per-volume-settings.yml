@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "mask/settings.ts の defaultStrengthDeg・resolveVolumePanorama・resolveVolumePointCloud・newMaskPanorama・newVolumeProcesses"
     design_ref: "detailed-design.md §2.21、functional-design.md §3.7、functional-design.md §3.8"
-    spec_file: bundle-editor/packages/core/test/mask-settings.test.ts
+    spec_file: packages/core/test/mask-settings.test.ts
     implemented: true
     input: |-
       a. defaultStrengthDeg を gaussian・mosaic・fill・none で呼ぶ b. resolveVolumePanorama に { gaussian }・{ mosaic, 2.5 }・{ fill, "#ABCDEF" }・{ none, 0.1, average }、resolveVolumePointCloud に { cut }・{ blur, 30 }・{ fill, "#00FF00" }・{ mosaic, 1, average } を渡す c. newVolumeProcesses と newMaskPanorama を呼ぶ
@@ -28,7 +28,7 @@ cases:
     priority: high
     target: "mask/settings.ts の comparePanoramaProcess・compareCloudProcess・overlapRanks"
     design_ref: "detailed-design.md §2.21、functional-design.md §3.12、functional-design.md §3.13"
-    spec_file: bundle-editor/packages/core/test/mask-settings.test.ts
+    spec_file: packages/core/test/mask-settings.test.ts
     implemented: true
     input: |-
       a. パノラマの組 (fill 0.1, mosaic 5)・(mosaic 0.1, gaussian 5)・(gaussian 5, fill 0.1)・(gaussian 2, gaussian 1)・(mosaic 1, mosaic 2)・(fill 1, fill 5)・(gaussian 1, gaussian 1) b. 点群の組 (cut 1, fill 30)・(fill 1, mosaic 30)・(mosaic 1, blur 30)・(blur 30, cut 1)・(blur 10, blur 5)・(mosaic 5, mosaic 10)・(fill 1, fill 30)・(cut 1, cut 30) c. パノラマの並び [fill 1, gaussian 1, mosaic 2, fill 5, gaussian 3, mosaic 2] と空の並びの順位
@@ -45,7 +45,7 @@ cases:
     priority: normal
     target: "validateProject・project/schema.ts の volumes[].panorama・pointCloud"
     design_ref: "detailed-design.md §2.6、functional-design.md §3.7"
-    spec_file: bundle-editor/packages/core/test/mask-project.test.ts
+    spec_file: packages/core/test/mask-project.test.ts
     implemented: true
     input: |-
       正しい全項目のプロジェクト(project.yml の冒頭。版 2)の volumes[0] の処理を次にする。a. 通る値: panorama { gaussian・mosaic・fill・none }・{ gaussian, 0.1, average }・{ fill, 5, "#AbCdEf" }、pointCloud { cut・blur・mosaic・fill }・{ blur, 1, average }・{ fill, 30, "#000000" } b. 違反: panorama { blur }・{ strengthDeg 1 だけ }・{ gaussian, 0 }・{ gaussian, 5.0001 }・{ fill, "#abc" }・文字列 "blur"、pointCloud { blurColor }・{ blur, 1.5 }・{ blur, 31 }・{ fill, "red" }・文字列 "cut"、panorama を消す c. 版 1 の処理のまま version 2 にした版 1 のプロジェクト、版 2 の処理のまま version 1 にした全項目のプロジェクト
@@ -62,7 +62,7 @@ cases:
     priority: normal
     target: "mask/pano-mask.ts の panoRanking"
     design_ref: "detailed-design.md §4.15、detailed-design.md §2.21、functional-design.md §3.12"
-    spec_file: bundle-editor/packages/core/test/pano-mask.test.ts
+    spec_file: packages/core/test/pano-mask.test.ts
     implemented: true
     input: |-
       a. ボリューム [fill 1, gaussian 2, mosaic 1, gaussian 1]・2D マスク [gaussian 2, gaussian 2] b. ボリューム [fill 1, fill 5]・2D マスク [fill 1] c. 空
@@ -79,7 +79,7 @@ cases:
     priority: high
     target: "mask/pano-mask.ts の tileTargets(選ぶマスク)・panoFillColors・blurTile(処理の組)・panoFillsOf"
     design_ref: "detailed-design.md §4.15、detailed-design.md §4.16、functional-design.md §3.11、functional-design.md §3.12"
-    spec_file: bundle-editor/packages/core/test/mask-tile-blur.test.ts
+    spec_file: packages/core/test/mask-tile-blur.test.ts
     implemented: true
     input: |-
       格子の正距円筒の makeMaskNvr、カメラの +x の柱 V(緯度経度で約 ±2.9°)と 2D 矩形 M(緯度 0〜10°・経度 0〜10°)で maskPanoramaWith を回す。各組で V だけ・M だけ・両方の 3 回を回し、両方の結果の画素を単独の結果の画素と照らす。a. V べた塗り #ff0000・M ぼかす 1.0° b. V ぼかす 2.0°・M ぼかす 1.0° と、V ぼかす 1.0°・M ぼかす 2.0° c. V モザイク 1.0°・M ぼかす 5.0° d. V べた塗り #ff0000・M べた塗り #0000ff e. 同じ柱の V1 べた塗り #ff0000・V2 べた塗り #00ff00(2D マスク無し)
@@ -96,7 +96,7 @@ cases:
     priority: high
     target: "mask/cloud-mask.ts の cloudRanks・判定(maskOctreeNode)"
     design_ref: "detailed-design.md §4.17、functional-design.md §3.13"
-    spec_file: bundle-editor/packages/core/test/cloud-mask.test.ts
+    spec_file: packages/core/test/cloud-mask.test.ts
     implemented: true
     input: |-
       y・z が [0,1] の柱を x の範囲で A blur 5 [0,6]・B mosaic 5 [1,6]・C fill [2,6]・D fill 30 [3,6]・E blur 10 [0,1]・F mosaic 10 [1,2]・G cut [5,6] の順に並べ、塗り方は A〜F に 1 色(10・20・30・40・50・60 の灰)を与え、x = 0.5・1.5・2.5・3.5・5.5 の点で octreeNodeMask を回す。a. この並び b. 並びと塗り方を逆にする
@@ -112,7 +112,7 @@ cases:
     priority: high
     target: "mask/report.ts の buildReport(版 2)"
     design_ref: "detailed-design.md §3.6、detailed-design.md §4.18、functional-design.md §3.14"
-    spec_file: bundle-editor/packages/core/test/mask-report.test.ts
+    spec_file: packages/core/test/mask-report.test.ts
     implemented: true
     input: |-
       合成 bundle K で、V1 { panorama { fill, 2.5, "#FF0000" }, pointCloud { mosaic, 12 } }・V2 { panorama { none }, pointCloud { fill, "#00FF00" } }、2D マスク M1 と M3(どちらも d1 のパノラマ 1。panorama は { fill, "#0000ff" })で exportBundle を回す。
@@ -129,7 +129,7 @@ cases:
     priority: normal
     target: "mask/pano-session.ts PanoramaMaskSession.preview"
     design_ref: "detailed-design.md §4.49.4、detailed-design.md §3.12、functional-design.md §4.21"
-    spec_file: bundle-editor/packages/core/test/mask-pano-session.test.ts
+    spec_file: packages/core/test/mask-pano-session.test.ts
     implemented: true
     input: |-
       格子の正距円筒で、柱 V(a. べた塗り #ff0000 b. モザイク 2.0°)・同じ柱の W(無し)・2D 矩形 M(gaussian)で、preview([V, W], [M]) と preview([V], [M]) を呼び、同じ V・M で maskPanoramaWith を回す。c. preview([W], [])
@@ -145,7 +145,7 @@ cases:
     priority: normal
     target: "packages/cli/src/commands/export.ts の panoramaProcessText・cloudProcessText・renderExport"
     design_ref: "detailed-design.md §3.7、functional-design.md §2.5"
-    spec_file: bundle-editor/packages/cli/test/init.test.ts
+    spec_file: packages/cli/test/init.test.ts
     implemented: true
     input: |-
       a. パノラマ { gaussian 1・mosaic 0.5・fill #010203・fill average・none } と点群 { cut・blur 12・mosaic 30 average・fill #010203・fill average } を表記にする b. UT-191 の手で組んだ結果を renderExport に渡す
@@ -161,7 +161,7 @@ cases:
     priority: high
     target: "renderer/app/strength-input.ts StrengthInput"
     design_ref: "detailed-design.md §4.49.2、functional-design.md §2.21.1"
-    spec_file: bundle-editor/packages/app/test/renderer/app/strength-input.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/app/strength-input.test.ts
     implemented: true
     input: |-
       a. テンプレートの配線を読む b. value 1.0・parse parseStrengthDeg で、draft 2.4 にしてから "1.26"・"9"・"x"・"0.05" で確定する c. value 5・parse parseStrengthCm で "12"・"12.6"・"31"・"0" で確定する
@@ -178,7 +178,7 @@ cases:
     priority: normal
     target: "renderer/edit/mask-ops.ts の patchPanorama・patchPointCloud・setVolumeAttrs"
     design_ref: "detailed-design.md §4.49.1、functional-design.md §2.23"
-    spec_file: bundle-editor/packages/app/test/renderer/edit/mask-ops.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-ops.test.ts
     implemented: true
     input: |-
       a. { gaussian, x: 1, 1, #808080 } に { mosaic }・(強さ 2.5 のもの)に { fill }・{ strengthDeg 3 }・{ fillColor "#ABCDEF" }、{ none } に { gaussian }、同じ値の変更 4 つ b. { cut, 5, #808080, y } に { blur }・{ 12 }・{ average }、同じ値の変更 4 つ c. V0 の A に { panorama: { mosaic }, pointCloud: { 12 } }、変わらない変更
@@ -195,7 +195,7 @@ cases:
     priority: normal
     target: "renderer/services/overlay.service.ts の求め直しの鍵"
     design_ref: "detailed-design.md §4.49.4、functional-design.md §2.21"
-    spec_file: bundle-editor/packages/app/test/renderer/services/overlay.service.test.ts
+    spec_file: packages/bundle-editor-app/test/renderer/services/overlay.service.test.ts
     implemented: true
     input: |-
       地点 P を表示した後、A のパノラマへの処理を mosaic → 強さ 2.5 → fill #ff0000 → none → none の強さ 1 → gaussian、続けて点群への処理を { fill, 12, average } に順に変える。
