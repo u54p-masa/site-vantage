@@ -22,7 +22,7 @@ docs/
 
 | # | 手順 | 状態 |
 |---|---|---|
-| 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査は済み。**単体試験に落ちるものが残り、ビルドと E2E は未**(§4) |
+| 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・SiteVantage の単体試験は済み。**bundle-editor の単体試験のタイムアウトと E2E が残る**(§4) |
 | 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 未 |
 | 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 未 |
 | 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 未 |
@@ -32,25 +32,28 @@ docs/
 
 ### 4.1. 確かめたこと(2026-11-28。devcontainer のイメージ、amd64・12 コア)
 
-| 対象 | `npm ci` | `npm run typecheck` | `npm test` |
-|---|---|---|---|
-| `bundle-editor/` | 通る | 通る | 2,596 件中 2,592 件が通り、4 件がタイムアウト(下の 1) |
-| `site-vantage/` | 通る | 通る | 8,148 件中 8,146 件が通り、2 件が落ちる(下の 2) |
+| 対象 | `npm ci` | `npm run typecheck` | `npm run build` | `npm test` |
+|---|---|---|---|---|
+| `bundle-editor/` | 通る | 通る | 通る(直下の CLI と `packages/app` のアプリ) | 2,596 件中 2,592 件が通り、4 件がタイムアウト(§4.2 の 1) |
+| `site-vantage/` | 通る | 通る | 通る(警告は `occt-import-js` が ESM でないことの 1 件) | 8,148 件すべて通る(先に `npm run test:inference` を流す。§4.3) |
 
-コンテナの中で Electron 44.7.2 が `xvfb-run` の下で起動し、足りない共有ライブラリが無いことも確かめた。`npm run build` と E2E は流していない。
+`site-vantage/` の `npm run test:inference`(Python の推論の部品の試験)は 386 件すべて通る。GPU の構成のコンテナ(WSL2 + RTX 2060)で 45 分かかった。
+
+コンテナの中で Electron 44.7.2 が `xvfb-run` の下で起動し、足りない共有ライブラリが無いことも確かめた。E2E は流していない。
 
 ### 4.2. 残っていること
 
 1. **bundle-editor のタイムアウト 4 件**: 全体を流すと `mask-service-host.test.ts`(UT-663)・`mask-pano-session.test.ts`(UT-W203)・`pano-mask.test.ts`(UT-W79 b)・`pool.test.ts`(UT-310)が時間切れになる。この 4 ファイルだけを流すと 116 件すべて通る(UT-663 は制限 30 秒に対して単独で 20 秒、UT-W79 b は制限 5 秒に対して 4.1 秒)。並べて流したときの負荷で制限を越えている。落ちる試験は流すたびに入れ替わる。制限を延ばすか、並列の数を絞るかを決める。
-2. **SiteVantage の 2 件: 生成物が要る試験**: `test/inference/bim-ifc-webifc.test.ts` が `site-vantage/inference/tests/out/bim-room.ifc` と `bim-room-objects.ifc` を読む。Python の側の試験(`npm run test:inference`)が作るファイルで、先にそちらを流せば通る見込み(未確認)。
-3. `site-vantage/` と `bundle-editor/` の `npm run build` を流す。
-4. E2E(`npm run test:e2e`)がコンテナで動くことを確かめる。`site-vantage/e2e/support/kke.ts` は `docs/testing/` の下の試験環境の設定を読むが、持ってきていない。
+2. E2E(`npm run test:e2e`)がコンテナで動くことを確かめる。`site-vantage/e2e/support/kke.ts` は `docs/testing/` の下の試験環境の設定を読むが、持ってきていない。
 
 ### 4.3. 済ませたこと
 
 - **rvc の `ng-apps/` を読む試験(16 件)**: mmview2 と文言・アイコン・スタイルが同じことを見る試験と、依存の版が rvc と同じことを見る試験が、持ってきていないファイルを読んで落ちていた。読みにいく 16 ファイルを rvc のコミット `59b1ebf8d` から同じパスへ写し、試験の期待値として持つことにした(試験のコードは変えていない)。扱いの決まりは [ng-apps/README.md](../ng-apps/README.md)。
 
 - **devcontainer の GPU の構成と Playwright MCP(2026-11-28)**: rvc の `.devcontainer/gpu/` の仕組みを写し、GPU を使う構成([.devcontainer/gpu/devcontainer.json](../.devcontainer/gpu/devcontainer.json))と Playwright MCP([.mcp.json](../.mcp.json))を足した。2 つの構成が同じ compose を読むよう、既定の構成も `runArgs`・`mounts` から [docker-compose.yml](../.devcontainer/docker-compose.yml) へ移した(ボリュームの名前は変えていない)。GPU の無いコンテナでは、プローブが llvmpipe を選び、MCP がその設定で起きることを確かめた。GPU の構成(WSL2 + NVIDIA GeForce RTX 2060)では、`check-gpu.sh` と、Claude Code から使った Playwright MCP の両方で `ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1)` を名乗った(gl-egl の経路)。`WAYLAND_DISPLAY` と `DISPLAY` を外さずに起動すると(`check-gpu.sh --keep-env`)SwiftShader に落ちることも確かめた。仕組みは [README.md](../README.md) §2.1・§2.2。
+
+- **SiteVantage の 2 件: 生成物が要る試験(2026-11-28)**: `test/inference/bim-ifc-webifc.test.ts` が読む `site-vantage/inference/tests/out/bim-room.ifc` と `bim-room-objects.ifc` は、Python の側の試験(`npm run test:inference`)が作る(gitignore 済み)。先にそちらを流すと通る。初めはイメージに `libgomp1`(open3d が読む OpenMP のランタイム)が無く、Python の側の試験が 97 件落ちていたので、[Dockerfile](../.devcontainer/Dockerfile) に足した。
+- **`npm run build`(2026-11-28)**: `site-vantage/` と `bundle-editor/`(直下の CLI と `packages/app`)で通ることを確かめた(§4.1)。
 
 ## 5. 切り出したもの
 

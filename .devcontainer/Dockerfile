@@ -30,6 +30,9 @@ RUN apt-get update \
         python3 \
         python3-venv \
         python3-yaml \
+        # open3d(推論の部品のメッシュ化。npm run test:inference)が読む OpenMP のランタイム。
+        # 無いと open3d の import が libgomp.so.1 の OSError で落ちる。
+        libgomp1 \
         # Electron(Chromium)の実行に要る共有ライブラリ。
         libgtk-3-0t64 \
         libnss3 \
