@@ -35,6 +35,10 @@ services:
       - claude:/home/dev/.claude
       # Playwright MCP が使う Chromium(post-create.sh が入れる)をリビルドの後も残す。
       - ms_playwright:/home/dev/.cache/ms-playwright
+      # SSH の鍵はイメージに焼かず、ホスト(WSL2・Linux・Mac)の ~/.ssh を読み取り専用で持ち込む(rvc と同じ)。
+      # ~/.ssh へ直接マウントすると known_hosts に書き足せずホストの鍵の確認で詰まるので、別の場所へ置き、
+      # post-create.sh が ~/.ssh へ写して権限を整える。${HOME} は compose を走らせるホストの側で展開される。
+      - ${HOME}/.ssh:/home/dev/.ssh-host:ro
     environment:
       CLAUDE_CONFIG_DIR: /home/dev/.claude
       NODE_OPTIONS: --max-old-space-size=4096

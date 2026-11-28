@@ -32,7 +32,7 @@ WSL2・Linux(amd64)と、Apple Silicon の Mac(arm64)のどちらでも同じ Do
 | [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json)(既定) | Mac・GPU の無い PC | 渡さない。WebGL はソフトウェア描画 |
 | [.devcontainer/gpu/devcontainer.json](.devcontainer/gpu/devcontainer.json)(GPU) | WSL2・Linux で GPU を使いたいとき | ホストを調べて、実在する分だけ渡す(§2.1) |
 
-「コンテナーで再度開く」のときに、どちらかを選ぶ。どちらの構成も、Claude Code から Playwright MCP でブラウザを動かせる(§2.2)。
+「コンテナーで再度開く」のときに、どちらかを選ぶ。ホストの `~/.ssh` は `~/.ssh-host` に読み取り専用で入り、コンテナを作るときに `~/.ssh` へ写す(git の push などに使う。鍵はイメージに入れない)。どちらの構成も、Claude Code から Playwright MCP でブラウザを動かせる(§2.2)。
 
 GPU の構成でも、**Electron の E2E は SwiftShader に固定してある**(`site-vantage/e2e/support/app.ts` の `CHROMIUM_ARGS`)。結果を PC で変えないため。Mac では GPU を渡せないので、Mac で画面の見た目と性能を確かめるときはホストで直接起こす。ホストには [.nvmrc](.nvmrc) の版の Node を入れる。
 

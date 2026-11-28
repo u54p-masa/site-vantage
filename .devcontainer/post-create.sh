@@ -11,6 +11,15 @@ for d in /workspace/site-vantage/node_modules /workspace/bundle-editor/node_modu
     fi
 done
 
+# ホストの ~/.ssh は ~/.ssh-host に読み取り専用で入っている(docker-compose.yml)。known_hosts に書き足せるよう
+# ~/.ssh へ写し、ssh が鍵を断らないよう権限を 700 / 600 に整える。uid をホストに合わせてあるので所有者は食い違わない。
+mkdir -p "${HOME}/.ssh"
+if [ -d "${HOME}/.ssh-host" ]; then
+    cp -a "${HOME}/.ssh-host/." "${HOME}/.ssh/"
+fi
+chmod 700 "${HOME}/.ssh"
+find "${HOME}/.ssh" -type f -exec chmod 600 {} +
+
 # GPU のノード(/dev/dri)を渡しているときは、そのノードのグループへ入らないと dev から開けない。
 # 本命は gpu/detect-host-gpu.sh が compose に書く group_add で、こちらは素の docker compose で起こしたときの保険
 # (usermod は既に動いているプロセスには効かない)。WSL2 の /dev/dxg は誰でも開けるので要らない。
