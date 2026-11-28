@@ -1,0 +1,138 @@
+{
+  "sharedMeasurement": {
+    "noActiveSite": "アクティブなサイトはありません",
+    "unavailable": "この機能は現在利用できません(IVION内部APIにアクセスできません)",
+    "showFailed": "表示に失敗しました。しばらくしてからもう一度お試しください。",
+    "hideFailed": "IVIONの計測の状態を確認できなかったため、非表示にできませんでした。しばらくしてからもう一度お試しください。",
+    "saveFailed": "IVIONの計測の内容を取得できなかったため、保存できませんでした。しばらくしてからもう一度お試しください。",
+    "empty": "共有計測データがありません",
+    "noMatch": "条件に合う共有計測データはありません",
+    "show": "表示",
+    "hide": "非表示",
+    "save": "保存",
+    "unsaved": "未保存の変更があります",
+    "confirmHideDirty": "未保存の編集を破棄して非表示にしますか？",
+    "hint": "表示中は自分のIVION計測「SharedData」フォルダにコピーされ、IVIONの計測機能で編集できます。保存するまで共有データには反映されません。",
+    "nameFilterPlaceholder": "名前で絞り込み",
+    "createMenu": {
+      "label": "作成",
+      "volume": "体積計測 (Beta)"
+    },
+    "create": {
+      "open": "IVION計測から作成",
+      "title": "IVION計測から共有計測を作成",
+      "candidatesLabel": "IVION 計測(自分の計測。SharedData フォルダの計測は除く)",
+      "search": "名前で検索",
+      "loading": "読み込み中…",
+      "loadFailed": "候補の取得に失敗しました",
+      "noCandidates": "作れる IVION 計測がありません",
+      "noMatches": "該当する計測がありません",
+      "failed": "作成できませんでした。もう一度お試しください。",
+      "iconNotRegistered": "アイコンを登録できなかったため、アイコンなしで作成しました",
+      "cancel": "キャンセル",
+      "submit": "作成",
+      "submitting": "作成中…"
+    },
+    "type": {
+      "distanceFree": "距離(自由)",
+      "distanceHorizontal": "距離(横)",
+      "distanceVertical": "距離(縦)",
+      "orthogonal": "直交",
+      "polyline": "ポリライン",
+      "point": "ポイント",
+      "areaFree": "多角形(自由)",
+      "areaHorizontal": "多角形(横)",
+      "areaVertical": "多角形(縦)",
+      "rectangleHorizontal": "長方形(横)",
+      "rectangleVertical": "長方形(縦)",
+      "circleHorizontal": "円形(横)",
+      "circleVertical": "円形(縦)"
+    },
+    "editRow": "編集",
+    "command": {
+      "selectAll": "全選択",
+      "clearSelection": "選択解除",
+      "sortDefault": "並び順: 元の並び(押すと名前の昇順)",
+      "sortAsc": "並び順: 名前の昇順(押すと名前の降順)",
+      "sortDesc": "並び順: 名前の降順(押すと元の並び)",
+      "showSelected": "選んだ行を表示",
+      "hideSelected": "選んだ行を非表示",
+      "deleteSelected": "選んだ行を削除"
+    },
+    "filter": {
+      "groupHeading": "グループ絞込",
+      "band": "絞り込みが効いています(エリア {{area}} 件 / グループ {{group}} 件)"
+    },
+    "bulk": {
+      "cancel": "キャンセル",
+      "ok": "OK",
+      "hideConfirm": "非表示",
+      "deleteConfirm": "削除",
+      "hideTitle": "共有計測を非表示",
+      "deleteTitle": "共有計測データを削除",
+      "confirmHide": "選んだ {{count}} 件を非表示にします。未保存の変更がある {{dirty}} 件の編集は破棄されます。よろしいですか?",
+      "confirmDelete": "選んだ {{count}} 件の共有計測データを削除します。よろしいですか?",
+      "deleteExcluded": "(絞り込みで隠れている・編集できない・処理中の {{count}} 件は削除しません)",
+      "deleteDirty": "未保存の変更がある {{count}} 件の編集も破棄されます",
+      "nothingToDelete": "選んだ行に削除できる共有計測データがありません",
+      "showResult": "{{done}} 件を表示しました。{{failed}} 件は表示できませんでした。",
+      "showUnavailable": "{{done}} 件を表示しました。{{failed}} 件は、この機能が現在利用できないため表示できませんでした。",
+      "hideResult": "{{done}} 件を非表示にしました。{{failed}} 件は IVION の計測の状態を確認できなかったため非表示にできませんでした。",
+      "deleteResult": "{{done}} 件を削除しました。{{failed}} 件は削除できませんでした。しばらくしてからもう一度お試しください。",
+      "saveResult": "{{done}} 件を保存しました。{{failed}} 件は保存できませんでした。"
+    },
+    "saveBar": {
+      "dirty": "未保存の共有計測があります。押すとまとめて保存します。",
+      "clean": "未保存の共有計測はありません。",
+      "saving": "保存中…"
+    },
+    "editDialog": {
+      "title": "共有計測を編集",
+      "sourceLabel": "IVION 計測:",
+      "sourceDetail": "{{name}}({{type}})",
+      "cancel": "キャンセル",
+      "submit": "保存",
+      "submitting": "保存中…",
+      "failed": "保存できませんでした。もう一度お試しください。",
+      "iconNotRegistered": "アイコンを登録できなかったため、アイコンなしで保存しました"
+    },
+    "attributes": {
+      "nameLabel": "名前",
+      "categoryLabel": "カテゴリ(POI タイプ)",
+      "memoLabel": "メモ(任意)",
+      "viewGroup": "表示グループ",
+      "editGroup": "編集グループ",
+      "iconLabel": "アイコン",
+      "memoPlaceholder": "例: 搬入経路の最狭部",
+      "unlistedGroup": "(選択肢にないグループ)",
+      "captureIcon": "現在のビューをアイコンにする",
+      "resetIcon": "アイコンを戻す",
+      "captureFailed": "ビューのキャプチャを取得できませんでした",
+      "poiTypesFailed": "POI タイプを取得できませんでした。",
+      "groupsFailed": "グループを取得できませんでした。",
+      "description": "表示グループの人は見る・表示ができ、編集グループの人は編集・保存・削除ができます。"
+    },
+    "reason": {
+      "selectCandidate": "IVION 計測を選んでください",
+      "nameEmpty": "名前を入力してください。",
+      "nameTooLong": "名前は {{max}} 文字までです。",
+      "selectPoiType": "POI タイプを選んでください",
+      "groupsLoading": "グループを読み込んでいます",
+      "selectGroups": "表示グループと編集グループを選んでください",
+      "memoTooLong": "メモは {{max}} 文字までです。"
+    },
+    "volume": {
+      "kind": "体積計測 (Beta)",
+      "summary": "{{volume}} m³ ・ 底面 {{bottom}} m",
+      "recompute": "計算し直す",
+      "recomputing": "計算し直しています",
+      "result": "高さの図"
+    }
+  },
+  "rightTool": {
+    "sharedMeasurement": "共有計測"
+  },
+  "settingsDialog": {
+    "showSharedMeasurementPoi": "共有計測POI表示"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "cadDraw": {
+    "menu": {
+      "plane": "Draw plane (polygon)",
+      "polyline": "Draw polyline"
+    },
+    "guide": {
+      "plane": "Click to select the vertices of the plane (polygon) in order. The first three points define the plane, and from the fourth point on, vertices are placed on that plane. When all vertices are placed, select [Save].",
+      "polyline": "Click to select the vertices of the polyline in order. When all vertices are placed, select [Save]."
+    },
+    "pause": "Pause adding vertices (enable view navigation)",
+    "resume": "Resume adding vertices",
+    "cancel": "Cancel",
+    "saveButton": "Save",
+    "deleteVertex": "Delete vertex",
+    "measure": {
+      "length": "Total length: {{value}} m",
+      "area": "Area: {{value}} ㎡",
+      "perimeter": "Perimeter: {{value}} m"
+    },
+    "notice": {
+      "noPermission": "You do not have permission to save drawn models on this site."
+    },
+    "save": {
+      "dialogTitle": "Create drawn model",
+      "submit": "Create",
+      "titlePolyline": "Length {{length}} m",
+      "titlePlane": "Area {{area}} ㎡",
+      "memoPolyline": "Polyline: length {{length}} m",
+      "memoPlane": "Polygon: area {{area}} ㎡, perimeter {{length}} m"
+    }
+  }
+}

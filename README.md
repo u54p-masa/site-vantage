@@ -12,7 +12,7 @@ rvc リポジトリの `site-vantage` ブランチから、履歴つきで切り
 | [bundle-editor/](bundle-editor/) | bundle-editor(core ライブラリ・CLI・アプリ)。使い方は [bundle-editor/README.md](bundle-editor/README.md) |
 | [docs/features/](docs/features/) | 2 つの機能の要件・設計・試験の文書 |
 | [docs/tasks/done/](docs/tasks/done/) | rvc での作業の記録(2 つの機能に関わる分) |
-| [ng-apps/](ng-apps/) | rvc の `ng-apps/` から SiteVantage が参照している分だけ(CAD 変換の `occt-import-js` の tgz と、共有のスタイル)。仮の置き場 |
+| [ng-apps/](ng-apps/) | rvc の `ng-apps/` から SiteVantage が参照している分だけの写し(CAD 変換の tgz、共有のスタイル、単体試験が期待値として読む mmview2 の辞書とソース)。書き換えない。詳しくは [ng-apps/README.md](ng-apps/README.md) |
 
 フォルダの構成は rvc のときのまま。`packages/` への組み替えは統合の手順 2 で行う。
 

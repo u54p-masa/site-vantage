@@ -1,0 +1,153 @@
+{
+  "pcHideVolume": {
+    "menu": {
+      "add": "Add Clear Space here (Beta)"
+    },
+    "panel": {
+      "description": "Hiding affects only the point cloud shown on this screen (not the data or other users). Everything is turned off when the page is reopened.",
+      "nameFilterPlaceholder": "Filter by name (partial match)",
+      "unavailable": "Point clouds cannot be hidden with this IVION version.",
+      "empty": "There are no Clear Spaces.",
+      "loading": "Loading Clear Spaces…",
+      "noMatch": "No Clear Spaces match the filters."
+    },
+    "command": {
+      "selectAll": "Select all",
+      "clearSelection": "Clear selection",
+      "sortDefault": "Order: default (click to sort by name, A to Z)",
+      "sortAsc": "Order: name, A to Z (click for Z to A)",
+      "sortDesc": "Order: name, Z to A (click to restore the default order)",
+      "hideSelected": "Hide selected",
+      "unhideSelected": "Unhide selected",
+      "showOutlines": "Show selected outlines",
+      "hideOutlines": "Hide selected outlines",
+      "fillAllFaces": "Fill side and top faces",
+      "deleteSelected": "Delete selected Clear Spaces",
+      "add": "Add"
+    },
+    "row": {
+      "select": "Select",
+      "hideOn": "Hide points",
+      "hideOff": "Show points",
+      "showOutline": "Show outline",
+      "hideOutline": "Hide outline",
+      "edit": "Edit",
+      "editing": "Editing",
+      "unreadable": "Unreadable Clear Space"
+    },
+    "filter": {
+      "group": "Groups",
+      "status": "Status",
+      "hiddenOnly": "Hidden only",
+      "outlinedOnly": "Outline shown only",
+      "noGroups": "No groups.",
+      "banner": "Filters applied (areas: {{area}} / groups: {{group}} / status: {{status}})"
+    },
+    "notice": {
+      "loadFailed": "Failed to load the list.",
+      "moveFailed": "Failed to move the view.",
+      "alreadyDeleted": "The Clear Space has already been deleted.",
+      "hideLimit": "Up to {{max}} Clear Spaces can be hidden at once.",
+      "noPermission": "You do not have permission to create Clear Spaces on this site.",
+      "nothingToDelete": "There are no Clear Spaces that can be deleted.",
+      "deleteManyFailed": "Failed to delete {{count}} Clear Space(s).",
+      "saveFailed": "Failed to save the Clear Space.",
+      "iconFailed": "Could not make an icon from the current view.",
+      "iconNotRegistered": "The icon could not be registered, so the Clear Space was saved without an icon."
+    },
+    "editor": {
+      "titleCreate": "Add Clear Space",
+      "titleEdit": "Edit Clear Space",
+      "guide": {
+        "beforePlace": "Click the point cloud to place a 2 m × 2 m rectangular Clear Space at that point. It is placed horizontally on a floor or ceiling and vertically on a wall, to match the surface you click.",
+        "placed": "Adjust the shape with the gizmo, the fields, or the handles in Edit shape mode. Hover over a corner to show grips for changing the height and rotating. Use Rotate mode to change the orientation. Use \"Convert area to polygon\" in Edit shape mode to make it a polygon."
+      },
+      "deleteSelected": "Delete selected point",
+      "convertPolygon": "Convert area to polygon",
+      "convertPolygonTip": "Cannot be changed back to a rectangle",
+      "nameLabel": "Name",
+      "poiTypeLabel": "POI type",
+      "name": {
+        "empty": "Enter a name.",
+        "tooLong": "The name can be up to {{max}} characters."
+      },
+      "reason": {
+        "notPlaced": "Available after the shape is placed",
+        "selectPoint": "Select a point",
+        "minVertices": "A polygon needs at least three vertices",
+        "invalidShape": "The shape does not meet the conditions",
+        "groupsLoading": "Loading groups",
+        "selectGroups": "Select the view group and the edit group",
+        "loseEditAccess": "Saving with these groups would leave you unable to edit this Clear Space",
+        "selectPoiType": "Select a POI type",
+        "pointDisplayPanorama": "Not available in panorama view because the point cloud is not drawn",
+        "pointDisplayUnavailable": "The point cloud display cannot be changed with this IVION version"
+      },
+      "pointDisplay": {
+        "title": "Point cloud display",
+        "insideOnly": "Draw only the points inside the Clear Space",
+        "highlight": "Highlight the points inside the Clear Space"
+      },
+      "reject": {
+        "vertexLimit": "Up to {{max}} vertices.",
+        "selfIntersection": "The operation was rejected because edges would intersect.",
+        "rectTooSmall": "The width and depth must be at least 0.05 m.",
+        "minVertices": "At least three vertices must remain.",
+        "notDeformMode": "The shape can be edited directly only in Edit shape mode.",
+        "polygonShape": "This operation is not available for a polygon.",
+        "rectShape": "This operation is not available for a rectangle.",
+        "notPlaced": "Place the shape first.",
+        "alreadyPlaced": "The shape has already been placed.",
+        "coordSpaceLocked": "The coordinate system cannot be changed now.",
+        "editSession": "Default groups are not applied while editing."
+      },
+      "cancel": "Cancel",
+      "save": "Save",
+      "shapeEditMode": "Edit shape",
+      "viewGroup": "View group",
+      "editGroup": "Edit group",
+      "unlistedGroup": "(Group not in the list)",
+      "groupsFailed": "Failed to get the groups.",
+      "attributesDescription": "Members of the view group can turn hiding on and off. Members of the edit group can change the shape, heights, name, and groups, and delete the Clear Space.",
+      "saving": "Saving…",
+      "attributesMode": "Edit attributes",
+      "defaultName": "Clear Space {{n}}",
+      "memoLabel": "Memo",
+      "memo": {
+        "tooLong": "The memo can be up to {{max}} characters."
+      },
+      "iconLabel": "Icon",
+      "captureIcon": "Use the current view as the icon",
+      "resetIcon": "Restore the icon",
+      "iconFromType": "POI type icon"
+    },
+    "dialog": {
+      "cancel": "Cancel",
+      "deleteTitle": "Delete Clear Space",
+      "deleteConfirm": "Delete",
+      "bulkDeleteMessage": "Delete the {{count}} selected Clear Space(s)?",
+      "bulkDeleteExcluded": "({{count}} hidden or non-editable Clear Space(s) will not be deleted.)"
+    },
+    "unsaved": {
+      "featureName": "Clear Space being created or edited"
+    },
+    "admin": {
+      "settings": "Clear Space settings",
+      "tenantAdminOnly": "Only tenant administrators can save these settings."
+    },
+    "settings": {
+      "poiType": "Default POI type",
+      "unset": "Not set (first type of the site)",
+      "notInSite": "{{name}} (not in this site)",
+      "explanation": "The initial \"POI type\" when creating a Clear Space. It applies to everyone in the tenant and all sites, and is matched by the POI type name.",
+      "loadFailed": "Could not load the settings",
+      "saveFailed": "Could not save the settings",
+      "forbidden": "You do not have permission to change the settings",
+      "save": "Save",
+      "saving": "Saving…"
+    }
+  },
+  "rightTool": {
+    "pcHideVolume": "Clear Space"
+  }
+}

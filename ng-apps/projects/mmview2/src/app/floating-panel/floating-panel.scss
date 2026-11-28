@@ -1,0 +1,325 @@
+/* IVION ビューア上のフローティング操作パネル枠 */
+:host {
+  position: absolute;
+  top: 64px;
+  right: 200px;
+  width: 224px;
+  z-index: 15; /* 埋め込み IVION より前面、トップツールバー/メニューより背面 */
+
+  display: flex;
+  flex-direction: column;
+
+  /* 枠は不透明な箱。地 --panel-bg を枠が塗り、ビューアの映像を透かさない
+     (app-shell 機能設計 §2.6)。細いグレー枠線で輪郭を示す */
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+
+  /* 映像の上でも枠が視認できるよう、ごく淡い影を添える */
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+
+  overflow: hidden;
+
+  /* ポインタは矩形内のすべてを枠が受ける(pointer-events は既定のまま)。余白のクリック・
+     ドラッグを下の IVION へ通さない(app-shell 詳細設計 §3.4)。中身の部品は操作要素の
+     ポインタ受けを個別に戻す必要が無い */
+}
+
+/* 下部中央アンカー(パラレルビューパネル等)。ドラッグ済み(.positioned、pos()!==null)の
+   場合はホストバインディングのインラインスタイル(left/top/right)が優先されるため、
+   :not(.positioned) を付けて未配置時のみ適用する */
+:host.variant-bottom-center:not(.positioned) {
+  top: auto;
+  left: 50%;
+  right: auto;
+  bottom: 24px;
+  transform: translateX(-50%);
+}
+
+/* 幅は位置と分けてドラッグ後も常に適用する(左下アンカーと同じ形)。未配置時だけに掛けると、
+   最初のドラッグで .positioned が付いた瞬間に :host の 224px へ広がり、ドラッグ開始時に
+   測った 200px でクランプした右端が 24px はみ出す */
+:host.variant-bottom-center {
+  width: 200px;
+}
+
+/* 左下アンカー(高さ別表示パネル等)。paraviewパネル(下部中央)と重ならない位置。
+   位置は未配置時のみ既定値を適用(ドラッグ済みならホストバインディングが優先)だが、
+   幅は内容物にフィットさせたいのでドラッグ後も常に適用する(位置と幅は別のルールにする) */
+:host.variant-bottom-left:not(.positioned) {
+  top: auto;
+  left: 24px;
+  right: auto;
+  bottom: 24px;
+}
+
+:host.variant-bottom-left {
+  width: fit-content;
+}
+
+/* 高さ別表示パネルはヘッダーボタン(ロック/表示等)を持たないため、
+   他パネル用に確保した右側88pxの余白は不要(タイトルが狭い幅で欠けてしまう)。
+   閉じるボタンがある場合のみ、その分の余白を別途確保する(下の .closable 参照) */
+:host.variant-bottom-left .drag-handle {
+  padding-right: 6px;
+}
+
+/* パラレル操作パネル(下部中央)も見出しのボタンも閉じるボタンも持たないので、右の 88px を取らない
+   (取ると 13px のタイトル「パラレルビュー」が幅 200px で欠ける。app-shell 詳細設計 §3.4) */
+:host.variant-bottom-center .drag-handle {
+  padding-right: 6px;
+}
+
+:host.variant-bottom-left.closable .drag-handle {
+  padding-right: 26px;
+}
+
+/* 全幅のヘッダーバー=移動ハンドル(左: 移動アイコン+タイトル)。
+   右端はメニュー側のヘッダボタンが上に重なる(padding で文字が被らないよう確保。
+   表示中は「モデルに移動」「ロック」「表示」の最大3ボタン(24px×3+gap)が並ぶため
+   それが収まる幅を確保する) */
+.drag-handle {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 88px 0 6px;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: inherit; /* button の UA 既定のフォントでなく、埋め込みの見出し行と同じアプリのフォント */
+  text-align: left;
+  cursor: move;
+  touch-action: none; /* タッチでのドラッグ中にスクロールさせない */
+}
+
+.drag-handle:hover {
+  color: var(--accent);
+  background: var(--surface-hover, var(--surface));
+}
+
+.drag-handle .drag-icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* POI アイコンは絵なので移動の印より一回り大きく出す */
+.drag-handle .drag-icon-img {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+
+.drag-handle .drag-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--app-fg);
+}
+
+/* 3Dモデルのパネル(印は floating-panel-menus が付ける)と、文字を3Dモデルのパネルにそろえた枠
+   (印 `std-text-size`。高さ別表示・パラレル操作・ARリモート支援のチャット)はタイトルを本文と同じ 13px にする(app-shell 詳細設計 §3.4) */
+:host(.cad-model-panel) .drag-handle .drag-title,
+:host(.std-text-size) .drag-handle .drag-title {
+  font-size: 13px;
+}
+
+/* 3Dモデルのパネルのタイトルは太字にしない(2026-10-31 利用者の指示) */
+:host(.cad-model-panel) .drag-handle .drag-title {
+  font-weight: normal;
+}
+
+/* 閉じるボタン。ヘッダーバー(移動ハンドル)の右端に重ねる(cad-model-float-menuの
+   header-row他ボタンと同じ重ね方)。ドラッグ開始を誤爆させないよう pointerdown を止める */
+.close-btn {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.close-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.close-icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* 中身(状況別メニュー)。ヘッダーバーの下から始める */
+.floating-panel-body {
+  flex: 1;
+  min-height: 0;
+  padding-top: 30px;
+}
+
+/* 作業領域を移動範囲にするパネル(3Dモデル操作パネルのフローティング表示)。
+   ヘッダ・リボンの帯を除いた領域全体で動かせるようにするため、包含ブロックを
+   ビューポートへ移す(app-shell 詳細設計 §1.10.2 (2-a))。**目印を持つ祖先が
+   見つからないときはクラスが付かない** ―― 配置方法と可視域の食い違いを作らない */
+:host(.bounds-work-area) {
+  position: fixed;
+}
+
+/* パネル層。コンパクトツールバー・リボン(段2)より前面、メニュー・ヘッダツールバー(段3)
+   より背面。重なり値は直書きせずトークンを参照する(styles.scss の一元管理) */
+:host(.layer-panel) {
+  z-index: var(--z-float-panel);
+}
+
+/* 「埋め込みへ」ボタンを出すときは、ヘッダーバーの右余白を広げてタイトルが被らないようにする
+   (既定の 88px → 110px。中身の見出しのボタンが最も多いときの 50px(2つ。3Dモデルのロック・表示)と、
+   宿の2枠(閉じるボタンと「埋め込みへ」)54px と、余裕 6px。埋め込みの見出し行のタイトルの右余白
+   (PanelEmbedSplit の .embed-title)と同じ幾何。CADモデルの枠は下の .cad-model-panel の規則が実測の幅で上書きする。
+   model3d-cad 詳細設計 §5.20.4)。**既定の利用者には掛からない**(`dockable` を渡すのは3Dモデル・スペースクリア・
+   視点プリセットの保存の枠で、どれも常に `closable` も渡す) */
+:host(.dockable) .drag-handle {
+  padding-right: 110px;
+}
+
+/* 3Dモデルのパネルは、見出しに出ているボタンの手前までタイトルを広げる。幅は中身が測って
+   --cad-header-actions-width に入れる(ボタンが無ければ 0)。+ 宿の2枠 54px + 余裕 6px */
+:host(.cad-model-panel.dockable) .drag-handle {
+  padding-right: calc(var(--cad-header-actions-width, 50px) + 60px);
+}
+
+/* 姿の切替(「埋め込みへ」)。閉じるボタンと同じゴースト意匠。閉じるボタンが無ければ右端に置き、
+   あればその左隣へずらす(下の :host(.closable) .dock-btn。§3.11.1) */
+.dock-btn {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.dock-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* IVION の `button { outline: none !important }` に潰されない形でフォーカスを見せる */
+.dock-btn:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+/* 閉じるボタンと並ぶときは、その左隣(右余白 4 + 閉じるボタン 22 + 間隔 2 = 28px)へずらす。
+   `dockable` だけの利用者では右端のまま(app-shell 詳細設計 §3.11.1、寸法の正は model3d-cad 詳細設計 §5.20.4) */
+:host(.closable) .dock-btn {
+  right: 28px;
+}
+
+/* クローム層(ARリモート支援のバー)。IVION の上部バーより前面、アプリ自身のメニュー・
+   ダイアログよりは背面(= クローム層の最下段)。重なり値は直書きせずトークンを参照する
+   (styles.scss の一元管理。app-shell 詳細設計 §1.7 (5-d)) */
+:host(.layer-chrome) {
+  z-index: var(--z-ar-support-bar);
+}
+
+/* タイトル行を持たないバー用のつまみ(handle="grip")。左端の 22px の帯だけがドラッグの
+   起点であり、ボタンや接続状態の表示をドラッグしても移動しない(app-shell 機能設計 §2.14.1)。
+   意匠は 3px 角の点を 2 列 × 3 行(間隔 3px)。6 枚の radial-gradient を重ねた背景1つで描き、
+   DOM ノードを増やさない。色は変数 1 本に寄せてホバーで差し替える(色のリテラルを持たない) */
+.drag-grip {
+  --grip-dot: var(--muted);
+
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 22px;
+  padding: 0;
+  border: none;
+  background-color: transparent;
+  background-image:
+    radial-gradient(circle, var(--grip-dot) 1.5px, transparent 1.5px),
+    radial-gradient(circle, var(--grip-dot) 1.5px, transparent 1.5px),
+    radial-gradient(circle, var(--grip-dot) 1.5px, transparent 1.5px),
+    radial-gradient(circle, var(--grip-dot) 1.5px, transparent 1.5px),
+    radial-gradient(circle, var(--grip-dot) 1.5px, transparent 1.5px),
+    radial-gradient(circle, var(--grip-dot) 1.5px, transparent 1.5px);
+  background-size: 3px 3px;
+  background-repeat: no-repeat;
+  /* 左列 6.5px / 右列 12.5px(帯 22px の中央に 9px 幅の点列を置く)。
+     行は中央から ±6px(点 3px + 間隔 3px) */
+  background-position:
+    6.5px calc(50% - 6px),
+    12.5px calc(50% - 6px),
+    6.5px 50%,
+    12.5px 50%,
+    6.5px calc(50% + 6px),
+    12.5px calc(50% + 6px);
+  cursor: move;
+  touch-action: none; /* タッチでのドラッグ中にスクロールさせない */
+}
+
+.drag-grip:hover {
+  --grip-dot: var(--accent);
+}
+
+/* グリップのときはタイトル行が無いので、本体の上端の余白(タイトル行のぶんの 30px)を
+   落とし、代わりに左へグリップ帯の 22px を空ける */
+:host(.handle-grip) .floating-panel-body {
+  padding-top: 0;
+  padding-left: 22px;
+}
+
+/* ふちでの伸縮(resizable。ARリモート支援のチャット窓と、伸縮を名乗るゲートを描く機能の枠と、CADモデルの枠が使う)。つまみ・カーソル・タッチの
+   扱いはブラウザの resize に任せる。外形・入力の大きさ・最大を同じ寸法で比べるため、伸縮する
+   枠だけ border-box にする(app-shell 詳細設計 §3.4.2)。**既定の利用者には掛からない** */
+:host(.resizable) {
+  resize: both;
+  box-sizing: border-box;
+}
+
+/* 本体を縦の flex にし、宿る中身が枠の高さを受け取れるようにする。中身が本体の高さを超えたら本体が
+   縦にスクロールする(横は今までどおり切る)。上端の 30px はタイトル行の高さ 26px(margin)と間隔 4px(padding)に
+   割り、スクロールする箱とスクロールバーがタイトル行の下から始まるようにする(app-shell 詳細設計 §3.4.3)。
+   タイトル行・閉じるボタン・中身の見出しのボタンは枠のホストを包含ブロックとする絶対配置なのでスクロールの外に残る
+   —— **本体に position・transform・filter・contain を与えない** */
+:host(.resizable) .floating-panel-body {
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  margin-top: 26px;
+  padding-top: 4px;
+}
+
+/* タイトル行を持たないつまみ(handle="grip")では上端を空けない(:host(.handle-grip) の既存規則と同じ見え方) */
+:host(.resizable.handle-grip) .floating-panel-body {
+  margin-top: 0;
+  padding-top: 0;
+}

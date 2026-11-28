@@ -1,0 +1,153 @@
+{
+  "pcHideVolume": {
+    "menu": {
+      "add": "スペースクリアを追加 (Beta)"
+    },
+    "panel": {
+      "description": "除去は、この画面の点群の表示にだけ効きます(点群のデータ・ほかの利用者には効きません)。開き直すと、すべて OFF に戻ります。",
+      "nameFilterPlaceholder": "名前の文字列絞込(部分一致)",
+      "unavailable": "この IVION の版では点群を隠せません。",
+      "empty": "スペースクリアはありません",
+      "loading": "スペースクリアを読み込み中…",
+      "noMatch": "条件に合うスペースクリアはありません"
+    },
+    "command": {
+      "selectAll": "すべて選択",
+      "clearSelection": "すべて解除",
+      "sortDefault": "並び順: 元の並び(押すと名前の昇順)",
+      "sortAsc": "並び順: 名前の昇順(押すと名前の降順)",
+      "sortDesc": "並び順: 名前の降順(押すと元の並び)",
+      "hideSelected": "選択した除去を ON",
+      "unhideSelected": "選択した除去を OFF",
+      "showOutlines": "選択した形状を表示",
+      "hideOutlines": "選択した形状を非表示",
+      "fillAllFaces": "側面・上面も塗る",
+      "deleteSelected": "選択したスペースクリアを削除",
+      "add": "追加"
+    },
+    "row": {
+      "select": "選択",
+      "hideOn": "除去を ON にする",
+      "hideOff": "除去を OFF にする",
+      "showOutline": "形状を表示",
+      "hideOutline": "形状を非表示",
+      "edit": "編集",
+      "editing": "編集中",
+      "unreadable": "形を読めないスペースクリア"
+    },
+    "filter": {
+      "group": "グループ絞込",
+      "status": "状態絞込",
+      "hiddenOnly": "除去 ON だけ",
+      "outlinedOnly": "形状を表示中だけ",
+      "noGroups": "該当するグループはありません",
+      "banner": "絞り込みが効いています(エリア {{area}} 件 / グループ {{group}} 件 / 状態 {{status}} 件)"
+    },
+    "notice": {
+      "loadFailed": "一覧を読み込めませんでした。",
+      "moveFailed": "移動できませんでした。",
+      "alreadyDeleted": "既に削除されています。",
+      "hideLimit": "除去を同時に有効にできるのは {{max}} 個までです。",
+      "noPermission": "このサイトにスペースクリアを作成する権限がありません。",
+      "nothingToDelete": "削除できるスペースクリアがありません。",
+      "deleteManyFailed": "{{count}} 件を削除できませんでした。",
+      "saveFailed": "保存できませんでした。",
+      "iconFailed": "現在のビューをアイコンにできませんでした。",
+      "iconNotRegistered": "アイコンを登録できなかったため、アイコンなしで保存しました"
+    },
+    "editor": {
+      "titleCreate": "スペースクリアを追加",
+      "titleEdit": "スペースクリアを編集",
+      "guide": {
+        "beforePlace": "点群をクリックすると、その位置に 2 m × 2 m の矩形のスペースクリアを置きます。押した面の向きに合わせて、床・天井では水平に、壁では垂直に置きます。",
+        "placed": "ギズモ・数値の欄・形状編集のモードのハンドルで形を整えます。隅に載せると出る取っ手で高さを変え、回せます。向きは「回転」のモードで変えられます。形状編集のモードの「領域をポリゴンにする」で多角形にできます。"
+      },
+      "deleteSelected": "選んだ点を削除",
+      "convertPolygon": "領域をポリゴンにする",
+      "convertPolygonTip": "矩形には戻せません",
+      "nameLabel": "名前",
+      "poiTypeLabel": "POI タイプ",
+      "name": {
+        "empty": "名前を入力してください。",
+        "tooLong": "名前は {{max}} 文字までです。"
+      },
+      "reason": {
+        "notPlaced": "形を置くと選べます",
+        "selectPoint": "点を選んでください",
+        "minVertices": "頂点は 3 個より少なくできません",
+        "invalidShape": "形が条件を満たしていません",
+        "groupsLoading": "グループを読み込んでいます",
+        "selectGroups": "表示グループと編集グループを選んでください",
+        "loseEditAccess": "このグループで保存すると、このスペースクリアを編集できなくなります",
+        "selectPoiType": "POI タイプを選んでください",
+        "pointDisplayPanorama": "パノラマ表示では点群が描かれないため選べません",
+        "pointDisplayUnavailable": "この IVION の版では点群の表示を切り替えられません"
+      },
+      "pointDisplay": {
+        "title": "点群の表示",
+        "insideOnly": "クリア領域内の点群のみ描画",
+        "highlight": "クリア領域の点群をハイライト表示"
+      },
+      "reject": {
+        "vertexLimit": "頂点は {{max}} 個までです。",
+        "selfIntersection": "辺が交差するため、その操作はできません。",
+        "rectTooSmall": "幅と奥行は 0.05 m 以上にしてください。",
+        "minVertices": "頂点は 3 個以上残してください。",
+        "notDeformMode": "形は形状編集のモードのときだけ直接変えられます。",
+        "polygonShape": "多角形では、その操作はできません。",
+        "rectShape": "矩形では、その操作はできません。",
+        "notPlaced": "形を置いてから操作してください。",
+        "alreadyPlaced": "形は置いてあります。",
+        "coordSpaceLocked": "今は座標系を変えられません。",
+        "editSession": "編集では、グループを既定の値で埋めません。"
+      },
+      "cancel": "キャンセル",
+      "save": "保存",
+      "shapeEditMode": "形状編集",
+      "viewGroup": "表示グループ",
+      "editGroup": "編集グループ",
+      "unlistedGroup": "(選択肢にないグループ)",
+      "groupsFailed": "グループを取得できませんでした。",
+      "attributesDescription": "表示グループの人は除去の ON / OFF を、編集グループの人は形・高さ・名前・グループの変更と削除を行えます。",
+      "saving": "保存中…",
+      "attributesMode": "属性編集",
+      "defaultName": "スペースクリア {{n}}",
+      "memoLabel": "メモ",
+      "memo": {
+        "tooLong": "メモは {{max}} 文字までです。"
+      },
+      "iconLabel": "アイコン",
+      "captureIcon": "現在のビューをアイコンにする",
+      "resetIcon": "アイコンを戻す",
+      "iconFromType": "POI タイプのアイコン"
+    },
+    "dialog": {
+      "cancel": "キャンセル",
+      "deleteTitle": "スペースクリアを削除",
+      "deleteConfirm": "削除",
+      "bulkDeleteMessage": "選んだ {{count}} 件のスペースクリアを削除します。よろしいですか?",
+      "bulkDeleteExcluded": "(隠れている・編集できない {{count}} 件は削除しません)"
+    },
+    "unsaved": {
+      "featureName": "スペースクリアの作成・編集"
+    },
+    "admin": {
+      "settings": "スペースクリアの設定",
+      "tenantAdminOnly": "設定を保存できるのはテナント管理者だけです。"
+    },
+    "settings": {
+      "poiType": "既定の POI タイプ",
+      "unset": "未設定(サイトの先頭のタイプ)",
+      "notInSite": "{{name}}(このサイトにはありません)",
+      "explanation": "スペースクリアを作成するときの「POI タイプ」の初期値です。テナントの全員・全サイトに効き、POI タイプの名前で照合します。",
+      "loadFailed": "設定を読み込めませんでした",
+      "saveFailed": "設定を保存できませんでした",
+      "forbidden": "設定を変更する権限がありません",
+      "save": "保存",
+      "saving": "保存中…"
+    }
+  },
+  "rightTool": {
+    "pcHideVolume": "スペースクリア"
+  }
+}

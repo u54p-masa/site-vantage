@@ -1,0 +1,33 @@
+{
+  "cadDraw": {
+    "menu": {
+      "plane": "平面(多角形)を描画",
+      "polyline": "ポリラインを描画"
+    },
+    "guide": {
+      "plane": "マウスをクリックして平面(多角形)の頂点を順番に選択します。最初の３点で平面が決定し、４点目以降は決定した平面上に頂点が追加されます。全ての頂点を追加し終えたら[保存]ボタンを選択します。",
+      "polyline": "マウスをクリックしてポリラインの頂点を順番に選択します。全ての頂点を追加し終えたら[保存]ボタンを選択します。"
+    },
+    "pause": "頂点追加の一時停止（視点操作の有効化）",
+    "resume": "頂点追加を再開",
+    "cancel": "キャンセル",
+    "saveButton": "保存",
+    "deleteVertex": "頂点を削除",
+    "measure": {
+      "length": "全長: {{value}} m",
+      "area": "面積: {{value}} ㎡",
+      "perimeter": "全周: {{value}} m"
+    },
+    "notice": {
+      "noPermission": "このサイトで描画モデルを作成する権限がありません。"
+    },
+    "save": {
+      "dialogTitle": "描画モデル作成",
+      "submit": "作成",
+      "titlePolyline": "全長 {{length}} m",
+      "titlePlane": "面積 {{area}} ㎡",
+      "memoPolyline": "ポリライン: 全長 {{length}} m",
+      "memoPlane": "平面多角形: 面積 {{area}} ㎡, 全周 {{length}} m"
+    }
+  }
+}
