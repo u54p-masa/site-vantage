@@ -27,6 +27,7 @@ import {
   type TempDir,
 } from './synth/index.ts';
 import { H1, V1 } from './synth/vertical.ts';
+import { timeout } from './timeout.ts';
 
 let dir: TempDir;
 let workDir: string;
@@ -315,7 +316,7 @@ describe('UT-897 レポートの settings は隠れの 2 項目だけを既定�
     const c = (await run({ pointCloud: { color: 'average' } }, true)).report;
     expect(c.settings).toEqual({ occlusion: { marginPx: 2, toleranceM: 0.1 } });
     expect(c.volumes.find((v) => v.id === 'V2')?.pointCloud).toEqual({ method: 'fill', strengthCm: 5, fillColor: 'average' });
-  }, 30_000);
+  }, timeout(30_000));
 });
 
 describe('UT-W331 平均色の fill の灰色の警告は、集計で数えた点の数が無ければ八分木の中の点の数で決める', () => {
@@ -404,7 +405,7 @@ describe('UT-1106 レポートは volumes[] にボリュームごとの方式と
     const d1p1 = report.panoramas.find((p) => p.entry === 'd1/pano/00001.nvr');
     expect(d1p1?.masks2d).toEqual(['M1', 'M3']);
     expect(report.panoramas.some((p) => p.volumes.includes('V1'))).toBe(true);
-  }, 30_000);
+  }, timeout(30_000));
 });
 
 // ---- 垂直のボリューム(詳細設計 §3.20。単体試験仕様 test-unit/core-vertical-volume.yml の UT-1174) ----
@@ -473,7 +474,7 @@ describe('UT-1656 レポートの masks2d[] は 2D マスクごとの処理と�
         { ids: ['M3'], rgb: [0, 0, 255] },
       ],
     ]);
-  }, 30_000);
+  }, timeout(30_000));
 
   it('UT-1656 2. 版 2(処理は export.panorama)と、同じ値を各マスクに持つ版 3 の出力はエントリごとに一致する', async () => {
     const made = await K();
@@ -493,5 +494,5 @@ describe('UT-1656 レポートの masks2d[] は 2D マスクごとの処理と�
     expect(now.report.warnings.filter((w) => w.code === 'PROJECT_LEGACY_MIGRATED')).toEqual([]);
     expect(await entryBytes(join(dir.path, 'v2.bundle'))).toEqual(await entryBytes(join(dir.path, 'v3.bundle')));
     expect(legacy.report.masks2d).toEqual(now.report.masks2d);
-  }, 60_000);
+  }, timeout(60_000));
 });

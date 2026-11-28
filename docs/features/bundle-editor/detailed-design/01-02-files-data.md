@@ -75,6 +75,7 @@ bundle-editor/
 - 試験コードも型検査の対象にする。ルートの `tsconfig.test.json` が core と CLI の `src` と `test` を出力なし(`noEmit`)で検査し(`@bundle-editor/core` は vitest と同じく `src/index.ts` を指す)、`typecheck` は `tsc -b packages/cli && tsc -p tsconfig.test.json` にアプリの `typecheck`(§1.6)を続けて流す。なぜ: vitest は型を除くだけで検査しないため、試験コードの型の誤り(公開 API の変更への追随漏れなど)が試験の緑に隠れる。
 - vitest はルートの設定 1 つで `packages/*/test/**/*.test.ts` を走らせ、`@bundle-editor/core` を `packages/core/src/index.ts` へ alias する(試験の前にビルドを要らなくする。clone 直後に `npm ci && npm test` で通ること。ST-9)。
 - 試験は 2 つの project に分ける。worker スレッドのプール・マスクのサービスの子のプロセス・パノラマの全画素の判定を走らせる重い試験(`vitest.config.ts` の `HEAVY`。UT-663・UT-W203・UT-W79・UT-310・UT-W91 のファイル)は `heavy` に置き、ほかの `unit` を流し終えた後で 1 ファイルずつ流す(`sequence.groupOrder`・`fileParallelism: false`)。なぜ: ほかと並べて流すと CPU を取り合って、試験ごとの制限の時間を越える。落ちる試験は流すたびに入れ替わり、制限を延ばしても別の試験で同じことが起きる(2026-11-28 に 12 コアで確かめた)。
+- カバレッジの計測(`npm run test:coverage`)のときだけ、制限の時間を 3 倍にする。`vitest.config.ts` が引数の `--coverage` を見て、既定の制限(`testTimeout`・`hookTimeout`)を延ばし、同じ倍率を環境変数 `BE_TIMEOUT_SCALE` で試験へ渡す。試験の中で数を書く制限(`vi.setConfig` と試験の第 3 引数)は `packages/core/test/timeout.ts` の `timeout()` を通す。なぜ: 計測で試験が遅くなり、ほかを流さず単独でも制限を越える試験がある(UT-663 は 30 秒の制限に 30.4 秒。2026-11-28)。カバレッジ無しの制限は変えないので、ふだんの試験で遅くなったことには気づける。
 
 ### 1.4. 既存コードとの結合点
 

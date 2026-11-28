@@ -6,6 +6,7 @@ import { planMask, type MaskPlan } from '../src/mask/plan.ts';
 import { exportBundle, roundtrip } from '../src/pipeline/pipeline.ts';
 import { PROGRESS_PHASES, type ProgressEvent, type ProgressPhase } from '../src/pipeline/progress.ts';
 import { validateProject } from '../src/project/schema.ts';
+import { timeout } from './timeout.ts';
 import {
   makeBundleM,
   makeMaskBundle,
@@ -126,7 +127,7 @@ describe('UT-307 export の進捗は open → aggregate → transform と write 
     const b = await run(made, 'gray');
     expect(b.events.map((e) => e.phase)).not.toContain('aggregate');
     // 書き出しを 2 回流すので単独でも 3 秒近くかかり、全体回の負荷の下では既定の 5 秒を超えて間欠的に打ち切られていた。
-  }, 30_000);
+  }, timeout(30_000));
 });
 
 describe('UT-899 blur・mosaic があるとき aggregate の総数は集計の候補ノードの数と集計する PLY の数の和で、entry は octree.bin か PLY のエントリ名', () => {
@@ -165,5 +166,5 @@ describe('UT-899 blur・mosaic があるとき aggregate の総数は集計の�
     expect(first).toBeGreaterThan(0);
     expect(phases.slice(first, last + 1).every((p) => p === 'aggregate')).toBe(true);
     expect(phases.slice(last + 1).every((p) => p === 'transform' || p === 'write')).toBe(true);
-  }, 30_000);
+  }, timeout(30_000));
 });

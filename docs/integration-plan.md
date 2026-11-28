@@ -34,7 +34,7 @@ docs/
 
 | 対象 | `npm ci` | `npm run typecheck` | `npm run build` | `npm test` |
 |---|---|---|---|---|
-| `bundle-editor/` | 通る | 通る | 通る(直下の CLI と `packages/app` のアプリ) | 2,596 件すべて通る(重い試験を後で 1 ファイルずつ流す。§4.3) |
+| `bundle-editor/` | 通る | 通る | 通る(直下の CLI と `packages/app` のアプリ) | 2,596 件すべて通る(重い試験を後で 1 ファイルずつ流す。§4.3)。`npm run test:coverage` も通る(行 97.85%) |
 | `site-vantage/` | 通る | 通る | 通る(警告は `occt-import-js` が ESM でないことの 1 件) | 8,148 件すべて通る(先に `npm run test:inference` を流す。§4.3) |
 
 `site-vantage/` の `npm run test:inference`(Python の推論の部品の試験)は 386 件すべて通る。GPU の構成のコンテナ(WSL2 + RTX 2060)で 45 分かかった。
@@ -44,7 +44,6 @@ docs/
 ### 4.2. 残っていること
 
 1. E2E(`npm run test:e2e`)がコンテナで動くことを確かめる。`site-vantage/e2e/support/kke.ts` は `docs/testing/` の下の試験環境の設定を読むが、持ってきていない。
-2. **bundle-editor の `npm run test:coverage`**: カバレッジの計測で試験が遅くなり、2 件ほどが制限の時間を越える(流すたびに入れ替わる。UT-663 はほかを流さず単独でも 30.4 秒で、制限は 30 秒。UT-304 は制限 5 秒を越える)。カバレッジ無しの `npm test` は通る。制限を延ばすか、カバレッジのときだけ制限を変えるかを決める。
 
 ### 4.3. 済ませたこと
 
@@ -56,6 +55,7 @@ docs/
 - **`npm run build`(2026-11-28)**: `site-vantage/` と `bundle-editor/`(直下の CLI と `packages/app`)で通ることを確かめた(§4.1)。
 
 - **bundle-editor のタイムアウト(2026-11-28)**: 全体を流すと、worker スレッドや子のプロセスを起こす 4 ファイル(UT-663・UT-W203・UT-W79・UT-310)が CPU を取り合って制限の時間を越えていた。vitest の `projects` で `heavy` に分け、ほかを流し終えた後で 1 ファイルずつ流すようにした(制限の時間は変えていない。bundle-editor の詳細設計 §1.3)。2 回続けて 2,596 件すべて通った。全体は 1 分 19 秒から 2 分 40 秒ほどに延びた。
+- **bundle-editor のカバレッジの計測(2026-11-28)**: `npm run test:coverage` では、計測で試験が遅くなり、単独でも制限の時間を越える試験があった(UT-663 は 30 秒の制限に 30.4 秒、UT-304 は 5 秒の制限に 5.07 秒)。`--coverage` のときだけ制限の時間を 3 倍にした(試験の中で数を書いた制限も同じ倍率。bundle-editor の詳細設計 §1.3)。計測の負荷の下では、UT-504 が MessageChannel の行き来を 10ms と決め打ちで待っていて、届く前に読んで落ちることもあったので、届くまで待つ形に直した。2 回続けて 2,596 件すべて通った。
 
 ## 5. 切り出したもの
 

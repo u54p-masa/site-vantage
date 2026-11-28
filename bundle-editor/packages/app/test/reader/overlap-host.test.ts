@@ -8,6 +8,7 @@ import type { CloudNodeData, CloudOverlapMarks, OverlapMessage } from '../../src
 import { TREE_T } from '../../../core/test/synth/potree.ts';
 import { connectReader } from '../synth/viewer.ts';
 import { errorOf, openViewer, valueOf, type Opened } from './helpers.ts';
+import { timeout } from '../../../core/test/timeout.ts';
 
 const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const GRID = { origin: [0, 0, 0] as const, interval: 1, dims: [4, 4, 4] as const };
@@ -150,7 +151,7 @@ describe('UT-1878 OverlapHost は準備を待って worker を起こし、要求
     } as FakeWorker['terminate'];
     await h.shutdown();
     expect(worker.terminated).toBe(true);
-  }, 5000);
+  }, timeout(5000));
 });
 
 describe('UT-1896 OverlapHost は今の勝者の表と格子で点を判定し、ノードの読み口へ渡す', () => {

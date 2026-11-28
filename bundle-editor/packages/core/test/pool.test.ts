@@ -11,6 +11,7 @@ import { BundleEditorError, ERROR_CODES } from '../src/errors.ts';
 import { defaultJobs, exportBundle, roundtrip, type ExportResult, type RoundtripResult } from '../src/pipeline/pipeline.ts';
 import { InlinePool, resolveWorkerEntry, ThreadPool, WORKER_YOUNG_GENERATION_MB } from '../src/workers/pool.ts';
 import type { ExitTask, NvrTask, PlyTask, Task, TaskResult } from '../src/workers/tasks.ts';
+import { timeout } from './timeout.ts';
 import {
   makeBundleM,
   makeMaskBundle,
@@ -439,5 +440,5 @@ describe('UT-W324 ボクセルの色の表は SharedArrayBuffer の上に 1 つ�
     expect(new Set(buffers.filter((_, i) => i % 2 === 1)).size).toBe(1);
     await exportBundle({ input, project, output: join(dir.path, 'i.bundle'), workDir: dir.path, pool: 'inline' });
     expect(await sha256(join(dir.path, 't.bundle'))).toBe(await sha256(join(dir.path, 'i.bundle')));
-  }, 30_000);
+  }, timeout(30_000));
 });

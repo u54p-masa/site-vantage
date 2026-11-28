@@ -9,6 +9,7 @@ import { resolveExportSettings } from '../src/mask/settings.ts';
 import type { ExportSettings, PanoMaskJob, PlannedVolume } from '../src/mask/types.ts';
 import { NvrArchive } from '../src/nvr/nvr-archive.ts';
 import { InlinePool } from '../src/workers/pool.ts';
+import { timeout } from './timeout.ts';
 import {
   LevelTargets,
   makeMaskNvr,
@@ -387,5 +388,5 @@ describe('UT-1107 preview はボリュームごとのパノラマへの処理で
     }
     // 無しのボリュームだけなら空。
     expect(await session.preview([V('W', none)], [], settings)).toEqual([]);
-  }, 30_000);
+  }, timeout(30_000));
 });

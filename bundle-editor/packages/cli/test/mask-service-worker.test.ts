@@ -5,9 +5,10 @@ import { PanoramaMaskSession } from '@bundle-editor/core';
 import type { Volume } from '@bundle-editor/core/geometry';
 import { makeMaskBundle, makeTempDir, prismVolume, type TempDir } from '../../core/test/synth/index.ts';
 import { MaskServiceWorker, type FromWorker, type ToWorker, type WorkerRole } from '../src/mask-service/worker.ts';
+import { timeout } from '../../core/test/timeout.ts';
 
 // 全体を並べて流す負荷の下では、合成 nvr の sharp の処理と worker の往復が既定の 5 秒を超えうる。
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+vi.setConfig({ testTimeout: timeout(60_000), hookTimeout: timeout(60_000) });
 
 const V1 = prismVolume('V1', [9, 11], [4, 6], [0, 3]) as unknown as Volume;
 const V3 = prismVolume('V3', [9, 11], [-6, -4], [0, 3]) as unknown as Volume;

@@ -35,6 +35,7 @@ import type { PanoMaskJob } from '../src/mask/types.ts';
 import { NvrArchive } from '../src/nvr/nvr-archive.ts';
 import { normalizeVolume } from '../src/mask/normalize.ts';
 import { InlinePool } from '../src/workers/pool.ts';
+import { timeout } from './timeout.ts';
 import {
   equirectBoxHits,
   LevelTargets,
@@ -911,7 +912,7 @@ describe('UT-1655 nvrMask は 2D マスクごとの処理で当て、同じ値�
       });
     }
     expect([...seen].sort()).toEqual(['0,0,255', '255,0,0']);
-  }, 30_000);
+  }, timeout(30_000));
 
   it('UT-1655 2. 値が同じ 2 つのマスクを個別に持たせた結果と、method の指定で揃えた結果はバイト一致する', async () => {
     const nvr = await makeMaskNvr({ format: 'equirect', content: 'grid' });
@@ -920,7 +921,7 @@ describe('UT-1655 nvrMask は 2D マスクごとの処理で当て、同じ値�
     if (!a.changed || !b.changed) throw new Error('変えたはず');
     expect(Buffer.from(a.bytes).equals(Buffer.from(b.bytes))).toBe(true);
     expect(a.fills).toEqual([]);
-  }, 30_000);
+  }, timeout(30_000));
 });
 
 // ---- 垂直のボリューム(詳細設計 §4.55。単体試験仕様 test-unit/core-vertical-volume.yml の UT-1172) ----

@@ -10,6 +10,10 @@ const HEAVY = [
   'packages/core/test/pano-mask.test.ts', // UT-W79
   'packages/core/test/pool.test.ts', // UT-310・UT-W91
 ];
+// カバレッジの計測は試験を遅くし、単独で流しても制限の時間を越える試験がある(UT-663 は 30 秒の制限に 30.4 秒)。
+// --coverage のときだけ制限の時間を 3 倍にする(詳細設計 §1.3)。試験の中で数を書いた制限には
+// BE_TIMEOUT_SCALE を通して同じ倍率を掛ける(packages/core/test/timeout.ts)。
+const TIMEOUT_SCALE = process.argv.some((a) => a.startsWith('--coverage')) ? 3 : 1;
 
 // 全パッケージの試験を 1 つの設定で走らせる(詳細設計 §1.3)。
 // @bundle-editor/core はソースへ alias し、試験の前にビルドを要らなくする。
@@ -25,6 +29,9 @@ export default defineConfig({
   oxc: { decorator: { legacy: true } },
   test: {
     passWithNoTests: true,
+    testTimeout: 5_000 * TIMEOUT_SCALE,
+    hookTimeout: 10_000 * TIMEOUT_SCALE,
+    env: { BE_TIMEOUT_SCALE: String(TIMEOUT_SCALE) },
     // worker スレッドや子のプロセスを起こす重い試験は、ほかと並べずに後で 1 ファイルずつ流す(詳細設計 §1.3)。
     // include は各 project に置く(extends の project は親の配列を足し合わせて引き継ぐので、親に置くと heavy にも全部が入る)。
     projects: [

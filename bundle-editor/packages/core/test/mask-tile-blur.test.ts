@@ -9,6 +9,7 @@ import { LevelSizes, type DepthGeometry } from '../src/mask/projection.ts';
 import { buildCanvas, gaussianParams, loadSharp, mosaicCell, TILE_CACHE_BYTES, TileDecoder, type Sharp } from '../src/mask/tile-blur.ts';
 import type { PanoMaskJob, PanoMaskOutcome } from '../src/mask/types.ts';
 import { NvrArchive } from '../src/nvr/nvr-archive.ts';
+import { timeout } from './timeout.ts';
 import {
   LevelTargets,
   makeMaskBundle,
@@ -323,7 +324,7 @@ describe('UT-895 パノラマの fill は対象の画素を fillColor の #rrggb
     } finally {
       await dir.dispose();
     }
-  }, 30_000);
+  }, timeout(30_000));
 });
 
 describe('UT-262 キャンバスの縁は元のバイト列から復号した隣のタイルの画素で、極・輪・面の継ぎ目の向こうから引く', () => {
@@ -578,7 +579,7 @@ describe('UT-1104 方式・強さ・色の違うマスクが重なる画素は�
     const c = await runWith([V('V', red)], [M], 'gaussian', 1.0);
     expect(await expectComposed(c, [a, b], (inside) => (inside[0] ? 0 : 1))).toBeGreaterThan(0);
     expect(c.outcome.changed && c.outcome.fills).toEqual([{ ids: ['V'], rgb: [255, 0, 0] }]);
-  }, 30_000);
+  }, timeout(30_000));
 
   it('UT-1104 b. 同じぼかすなら強さの大きい方: V 2.0° と M 1.0° は重なりを V、V 1.0° と M 2.0° は重なりを M', async () => {
     const strong: PanoProc = { method: 'gaussian', strengthDeg: 2, fillColor: '#808080' };
@@ -591,7 +592,7 @@ describe('UT-1104 方式・強さ・色の違うマスクが重なる画素は�
     const b2 = await runWith([], [M], 'gaussian', 2.0);
     const c2 = await runWith([V('V', weak)], [M], 'gaussian', 2.0);
     expect(await expectComposed(c2, [a2, b2], (inside) => (inside[1] ? 1 : 0))).toBeGreaterThan(0);
-  }, 30_000);
+  }, timeout(30_000));
 
   it('UT-1104 c. 方式は強さより先: V モザイク 1.0° と M ぼかす 5.0° は重なりを V のモザイク', async () => {
     const mosaic: PanoProc = { method: 'mosaic', strengthDeg: 1, fillColor: '#808080' };
@@ -599,7 +600,7 @@ describe('UT-1104 方式・強さ・色の違うマスクが重なる画素は�
     const b = await runWith([], [M], 'gaussian', 5.0);
     const c = await runWith([V('V', mosaic)], [M], 'gaussian', 5.0);
     expect(await expectComposed(c, [a, b], (inside) => (inside[0] ? 0 : 1))).toBeGreaterThan(0);
-  }, 30_000);
+  }, timeout(30_000));
 
   it('UT-1104 d. べた塗りどうしは一覧の後ろ: V 赤と M 青は重なりを青(2D マスクはボリュームの後ろ)、fills は V と M の 2 件', async () => {
     const red: PanoProc = { method: 'fill', strengthDeg: 1, fillColor: '#ff0000' };
@@ -611,7 +612,7 @@ describe('UT-1104 方式・強さ・色の違うマスクが重なる画素は�
       { ids: ['V'], rgb: [255, 0, 0] },
       { ids: ['M'], rgb: [0, 0, 255] },
     ]);
-  }, 30_000);
+  }, timeout(30_000));
 
   it('UT-1104 e. 同じ柱の V1 赤・V2 緑は全部が V2 の緑で、fills は V2 だけ', async () => {
     const red: PanoProc = { method: 'fill', strengthDeg: 1, fillColor: '#ff0000' };
@@ -622,5 +623,5 @@ describe('UT-1104 方式・強さ・色の違うマスクが重なる画素は�
     expect([...c.pixels.keys()].sort((x, y) => x - y)).toEqual([...b.pixels.keys()].sort((x, y) => x - y));
     expect(c.outcome.changed && c.outcome.fills).toEqual([{ ids: ['V2'], rgb: [0, 255, 0] }]);
     expect(c.outcome.hits).toEqual({ volumes: ['V1', 'V2'], masks2d: [] });
-  }, 30_000);
+  }, timeout(30_000));
 });

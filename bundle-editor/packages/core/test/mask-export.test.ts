@@ -21,6 +21,7 @@ import { parsePotreeMetadata } from '../src/potree/potree-cloud.ts';
 import { InlinePool, ThreadPool, type WorkerPool } from '../src/workers/pool.ts';
 import { runTask, type PlyMaskTaskResult, type Task, type TaskResult } from '../src/workers/tasks.ts';
 import { makeMaskBundle, makeTempDir, SYNTH_HASH, type MakeMaskBundleOptions, type MaskBundle, type MaskPoint, type TempDir } from './synth/index.ts';
+import { timeout } from './timeout.ts';
 
 let dir: TempDir;
 let workRoot: string;
@@ -223,7 +224,7 @@ describe('UT-283(cloud-group の単位)平均色は全データセットの八�
       expect(r.points).toEqual([3, 0]);
     }
     // ThreadPool を起こして集計を 3 回流すので、全体回の負荷の下では既定の 5 秒を超えて間欠的に打ち切られていた。
-  }, 30_000);
+  }, timeout(30_000));
 
   it('UT-283 V1 の中の八分木の点は d0 で 101、d1 で 25856、PLY の頂点は 101', async () => {
     const o = await openK(k283());
@@ -1272,7 +1273,7 @@ describe('UT-891 blur・mosaic は全段の八分木の点と PLY をまとめ�
       await exFs.rm(p.outDir, { recursive: true });
     }
     expect(hashes[1]).toBe(hashes[0]);
-  }, 30_000);
+  }, timeout(30_000));
 });
 
 describe('UT-892 ボクセルの鍵の数が全ボリュームの合計で VOXEL_LIMIT を超えた時点で止め、ちょうどなら通る', () => {

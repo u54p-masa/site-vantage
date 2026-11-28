@@ -15,6 +15,7 @@ import { main } from '../src/main.ts';
 import { MASK_SERVICE_YOUNG_GENERATION_MB } from '../src/mask-service/service.ts';
 import { MaskServiceWorker } from '../src/mask-service/worker.ts';
 import type { InputSource, OutputSink } from '../src/output/json.ts';
+import { timeout } from '../../core/test/timeout.ts';
 
 /** 偽の Worker の記録(vi.mock の工場から見える所に置く)。 */
 const hoisted = vi.hoisted(() => ({
@@ -66,7 +67,7 @@ vi.mock('node:worker_threads', async (importOriginal) => {
 });
 
 // 全体を並べて流す負荷の下では、合成 nvr の sharp の処理と worker の往復が既定の 5 秒を超えうる。
-vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+vi.setConfig({ testTimeout: timeout(60_000), hookTimeout: timeout(60_000) });
 
 hoisted.Inner = MaskServiceWorker;
 

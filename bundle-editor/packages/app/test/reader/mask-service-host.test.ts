@@ -14,8 +14,9 @@ import { WorkDir } from '../../src/reader/work-dir.ts';
 import { volumeShapeKey } from '../../src/shared/edit-keys.ts';
 import type { FromReader, MaskServiceLaunch } from '../../src/shared/protocol.ts';
 import { connectReader, makeViewerBundle, type ConnectedReader } from '../synth/viewer.ts';
+import { timeout } from '../../../core/test/timeout.ts';
 
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: timeout(30_000) });
 
 afterEach(() => {
   vi.useRealTimers();
