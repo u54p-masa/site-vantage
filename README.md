@@ -25,7 +25,33 @@ rvc リポジトリの `site-vantage` ブランチから、履歴つきで切り
 
 WSL2・Linux(amd64)と、Apple Silicon の Mac(arm64)のどちらでも同じ Dockerfile でビルドする。`node_modules` はコンテナの名前付きボリュームに置くので、ホストで入れた `node_modules` とは混ざらない。
 
-コンテナの中は GPU が使えず、WebGL がソフトウェア描画になる。**画面の見た目と性能は、ホストで直接起こして確かめる**。ホストには [.nvmrc](.nvmrc) の版の Node を入れる。
+構成は 2 つある。マウント・環境変数・起動の引数は、両方が読む [.devcontainer/docker-compose.yml](.devcontainer/docker-compose.yml) にまとめてある。
+
+| 構成 | 選ぶとき | GPU |
+|---|---|---|
+| [.devcontainer/devcontainer.json](.devcontainer/devcontainer.json)(既定) | Mac・GPU の無い PC | 渡さない。WebGL はソフトウェア描画 |
+| [.devcontainer/gpu/devcontainer.json](.devcontainer/gpu/devcontainer.json)(GPU) | WSL2・Linux で GPU を使いたいとき | ホストを調べて、実在する分だけ渡す(§2.1) |
+
+「コンテナーで再度開く」のときに、どちらかを選ぶ。どちらの構成も、Claude Code から Playwright MCP でブラウザを動かせる(§2.2)。
+
+GPU の構成でも、**Electron の E2E は SwiftShader に固定してある**(`site-vantage/e2e/support/app.ts` の `CHROMIUM_ARGS`)。結果を PC で変えないため。Mac では GPU を渡せないので、Mac で画面の見た目と性能を確かめるときはホストで直接起こす。ホストには [.nvmrc](.nvmrc) の版の Node を入れる。
+
+### 2.1. GPU の構成
+
+rvc の `.devcontainer/gpu/` から写した仕組みで、経緯と調べた記録は rvc の README.md の項目 7 にある。
+
+1. コンテナを作る前に、ホストで [detect-host-gpu.sh](.devcontainer/gpu/detect-host-gpu.sh) が走り(`initializeCommand`)、ホストに実在する GPU の装置だけを書いた `gpu/docker-compose.devices.yml` を作る(gitignore 済み)。実在しない装置や、居ないベンダのランタイムを書くとコンテナが起動しないので、固定では書けない。
+   - WSL2: `/dev/dxg` と `/usr/lib/wsl` を渡し、`LD_LIBRARY_PATH=/usr/lib/wsl/lib` と `GALLIUM_DRIVER=d3d12` を付ける。Mesa の d3d12 のドライバを通って Windows の D3D12 に届く。NVIDIA なら(`/usr/lib/wsl/lib/libcuda.so` がある)、`/dev/dxg` は NVIDIA のランタイムが渡す
+   - ネイティブ Linux: `/dev/dri` を渡し、そのノードの GID を `group_add` に書く。NVIDIA のカーネルモジュールが載っていれば、NVIDIA のランタイムの予約も書く
+   - 分け方の試験は `bash .devcontainer/gpu/detect-host-gpu.test.sh`(偽のホストを作って試す。実際のホストには触れない)
+2. コンテナを作った後に、[post-create.sh](.devcontainer/post-create.sh) が [probe-gpu.sh](.devcontainer/gpu/probe-gpu.sh) を走らせる。Chromium を ANGLE の各経路(vulkan・gl-egl・既定)で起こして WebGL の名乗りを読み、ハードウェアに届く経路を Playwright MCP の設定(`gpu/playwright-mcp.config.generated.json`。gitignore 済み)に書く。届かなければ、SwiftShader より速い Mesa の llvmpipe を選ぶ。WSL2 で届くのは gl-egl だけ(Ubuntu の Mesa には D3D12 の上の Vulkan が無い)。
+3. いま GPU で描画されるかは `bash .devcontainer/gpu/check-gpu.sh` で確かめる(0 ならハードウェア)。届かないときの見方は、このスクリプトの出力にある。Mesa の側か Chromium の側かは `python3 .devcontainer/gpu/egl-probe.py` で分ける。
+
+Chromium は `WAYLAND_DISPLAY` と `DISPLAY` を外して起こす。VS Code はターミナルと拡張の子プロセスへ両方を入れるが、`WAYLAND_DISPLAY` があると ANGLE が Wayland を選んで GPU に届かない。`DISPLAY` は、転送のソケットが消えた後も値だけ残り、GPU のプロセスを落とす。
+
+### 2.2. Playwright MCP
+
+[.mcp.json](.mcp.json) が [playwright-mcp.sh](.devcontainer/playwright-mcp.sh) を通して `@playwright/mcp` を起こす。版はこのスクリプトだけに書いてある。ブラウザは Playwright の Chromium で、`post-create.sh` が `~/.cache/ms-playwright`(名前付きボリューム)へ入れる。Google Chrome の deb は amd64 にしか無いので使わない。設定は §2.1 の生成物を読み、生成物が無ければ既定値([gpu/playwright-mcp.config.json](.devcontainer/gpu/playwright-mcp.config.json)。llvmpipe)で起こす。
 
 ```bash
 cd site-vantage

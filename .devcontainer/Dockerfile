@@ -1,6 +1,6 @@
 # SiteVantage の開発コンテナ(Ubuntu 24.04)。
-# ビルド・型検査・単体試験・E2E(xvfb + Playwright の Electron)・配布物の作成をここで揃える。
-# 画面の見た目と性能は GPU が要るので、各 PC のホストで直接起こして確かめる(README.md の「開発環境」)。
+# ビルド・型検査・単体試験・E2E(xvfb + Playwright の Electron)・Playwright MCP・配布物の作成をここで揃える。
+# GPU は既定では渡さない。渡すときは gpu/devcontainer.json の構成で開く(README.md §2.1)。
 # amd64(WSL2・Linux)と arm64(Apple Silicon の Mac)の両方でビルドできるよう、CPU 専用のものは入れない。
 FROM ubuntu:24.04
 
@@ -90,6 +90,18 @@ RUN set -eu; \
 COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /uvx /usr/local/bin/
 RUN uv --version | grep -F "${UV_VERSION}"
 
+# NVIDIA の Vulkan ICD と EGL の登録ファイル(rvc の Dockerfile と同じ)。ネイティブ Linux + NVIDIA の GPU 用の構成で使う。
+# nvidia-container-toolkit はドライバのライブラリ(libGLX_nvidia.so.0 など)をコンテナへ渡すが、ローダが読む登録の JSON は
+# 作らないので、無いと Vulkan は CPU の実装しか見つけられない。参照先のライブラリは実行時に渡されるので、
+# ビルドのときに無くてよい。NVIDIA の無いホスト(Mac・WSL2 を含む)では、ローダがこの登録を無視するだけ。
+RUN mkdir -p /usr/share/vulkan/icd.d /usr/share/glvnd/egl_vendor.d \
+    && printf '%s\n' '{' '    "file_format_version": "1.0.0",' '    "ICD": {' \
+        '        "library_path": "libGLX_nvidia.so.0",' '        "api_version": "1.3.242"' '    }' '}' \
+        > /usr/share/vulkan/icd.d/nvidia_icd.json \
+    && printf '%s\n' '{' '    "file_format_version": "1.0.0",' '    "ICD": {' \
+        '        "library_path": "libEGL_nvidia.so.0"' '    }' '}' \
+        > /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+
 # 非 root の開発ユーザー。ubuntu:24.04 に既定で居る uid 1000 の ubuntu を消して作り直す。
 # Linux のホストでは Dev Containers が uid / gid をホストの利用者に合わせ直す(updateRemoteUserUID)。
 ARG USERNAME=dev
@@ -103,7 +115,7 @@ RUN if id -u ubuntu >/dev/null 2>&1; then userdel -r ubuntu; fi \
     && echo "${USERNAME} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/${USERNAME} \
     && chmod 0440 /etc/sudoers.d/${USERNAME} \
     # 名前付きボリュームの載る先を先に作っておく(初回のボリュームがこの所有者を引き継ぐ)。
-    && mkdir -p /home/${USERNAME}/.claude /home/${USERNAME}/.npm \
+    && mkdir -p /home/${USERNAME}/.claude /home/${USERNAME}/.npm /home/${USERNAME}/.cache/ms-playwright \
     && chown -R ${USERNAME}:${USERNAME} /home/${USERNAME}
 
 USER ${USERNAME}

@@ -1,36 +1,20 @@
 {
+  // 既定の構成(GPU を渡さない)。Mac・GPU の無い PC はこちらを選ぶ。
+  // GPU を使うときは gpu/devcontainer.json を選ぶ(README.md §2.1)。
+  // マウント・環境変数・起動の引数は 2 つの構成で共有する docker-compose.yml に書く。
   "name": "site-vantage",
-  "build": {
-    "dockerfile": "Dockerfile"
-  },
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "dev",
   "workspaceFolder": "/workspace",
-  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=cached",
+  "shutdownAction": "stopCompose",
   "remoteUser": "dev",
   // Linux のホストでは、コンテナの dev の uid / gid をホストの利用者に合わせ直す(所有者の不一致を避ける)。
   "updateRemoteUserUID": true,
-  "runArgs": [
-    "--init",
-    // Electron(Chromium)は /dev/shm を多く使う。既定の 64 MB では描画のプロセスが落ちる。
-    "--shm-size=2g",
-    // Chromium のサンドボックスが要るシステムコールを通す(rvc の devcontainer と同じ)。
-    "--security-opt=seccomp=unconfined"
-  ],
-  "mounts": [
-    // node_modules は名前付きボリュームに置く。ホスト(macOS など)で入れた別 OS 用のバイナリと混ざらず、
-    // Mac でのファイルの読み書きも速くなる。フォルダの構成を変えたらここも合わせる。
-    "source=site-vantage-node_modules-sv,target=/workspace/site-vantage/node_modules,type=volume",
-    "source=site-vantage-node_modules-be,target=/workspace/bundle-editor/node_modules,type=volume",
-    // Claude Code の認証と設定をリビルドの後も残す。
-    "source=site-vantage-claude,target=/home/dev/.claude,type=volume"
-  ],
-  "containerEnv": {
-    "CLAUDE_CONFIG_DIR": "/home/dev/.claude",
-    "NODE_OPTIONS": "--max-old-space-size=4096"
-  },
-  // 名前付きボリュームは root の所有で作られるので、dev の所有に直す。
-  "postCreateCommand": "sudo chown dev:dev /workspace/site-vantage/node_modules /workspace/bundle-editor/node_modules /home/dev/.claude",
+  // ボリュームの所有者の直し、Playwright MCP の Chromium の導入、GPU の実測。gpu/devcontainer.json も同じものを呼ぶ。
+  "postCreateCommand": "bash /workspace/.devcontainer/post-create.sh",
   "customizations": {
     "vscode": {
+      // gpu/devcontainer.json にも同じ一覧がある。足し引きするときは両方を直す。
       "extensions": [
         "anthropic.claude-code",
         "angular.ng-template",

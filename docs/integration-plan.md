@@ -50,6 +50,8 @@ docs/
 
 - **rvc の `ng-apps/` を読む試験(16 件)**: mmview2 と文言・アイコン・スタイルが同じことを見る試験と、依存の版が rvc と同じことを見る試験が、持ってきていないファイルを読んで落ちていた。読みにいく 16 ファイルを rvc のコミット `59b1ebf8d` から同じパスへ写し、試験の期待値として持つことにした(試験のコードは変えていない)。扱いの決まりは [ng-apps/README.md](../ng-apps/README.md)。
 
+- **devcontainer の GPU の構成と Playwright MCP(2026-11-28)**: rvc の `.devcontainer/gpu/` の仕組みを写し、GPU を使う構成([.devcontainer/gpu/devcontainer.json](../.devcontainer/gpu/devcontainer.json))と Playwright MCP([.mcp.json](../.mcp.json))を足した。2 つの構成が同じ compose を読むよう、既定の構成も `runArgs`・`mounts` から [docker-compose.yml](../.devcontainer/docker-compose.yml) へ移した(ボリュームの名前は変えていない)。GPU の無いコンテナでは、プローブが llvmpipe を選び、MCP がその設定で起きることを確かめた。GPU の構成(WSL2 + NVIDIA GeForce RTX 2060)では、`check-gpu.sh` と、Claude Code から使った Playwright MCP の両方で `ANGLE (Microsoft Corporation, D3D12 (NVIDIA GeForce RTX 2060), OpenGL ES 3.1)` を名乗った(gl-egl の経路)。`WAYLAND_DISPLAY` と `DISPLAY` を外さずに起動すると(`check-gpu.sh --keep-env`)SwiftShader に落ちることも確かめた。仕組みは [README.md](../README.md) §2.1・§2.2。
+
 ## 5. 切り出したもの
 
 rvc の `site-vantage` ブランチ(コミット `59b1ebf8d`)から、次のパスに触れた 1,122 コミットを、パスを変えずに取り出した。取り出した 3,108 ファイルが元と同じ中身であることを確かめてある。

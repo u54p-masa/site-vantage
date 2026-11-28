@@ -90,3 +90,11 @@ tmp/
 
 # ===== Claude Code (local settings) =====
 .claude/settings.local.json
+
+# ===== devcontainer の生成物(README.md §2.1) =====
+# ホストの GPU に合わせて gpu/detect-host-gpu.sh が作る。
+.devcontainer/gpu/docker-compose.devices.yml
+# コンテナの中で gpu/probe-gpu.sh が測って作る Playwright MCP の設定。
+.devcontainer/gpu/playwright-mcp.config.generated.json
+# Playwright MCP がページの写しやログを書き出す先。
+.playwright-mcp/

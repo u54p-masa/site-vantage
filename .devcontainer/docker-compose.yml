@@ -1,0 +1,42 @@
+# 開発コンテナの土台。既定の devcontainer.json と GPU 用の gpu/devcontainer.json の両方がこれを読む。
+# マウント・環境変数・起動の引数はここだけに書く(2 つの devcontainer.json に分けて書くと片方だけ直す事故が起きる)。
+# GPU 用は、ホストを調べて作る gpu/docker-compose.devices.yml をこの上に重ねる(README.md §2.1)。
+#
+# 名前付きボリュームは name: で名前を固定する。compose の既定ではプロジェクト名が頭に付き、
+# 既定と GPU 用で別のボリュームになって、node_modules と Claude Code の認証が引き継がれない。
+volumes:
+  node_modules_sv:
+    name: site-vantage-node_modules-sv
+  node_modules_be:
+    name: site-vantage-node_modules-be
+  claude:
+    name: site-vantage-claude
+  ms_playwright:
+    name: site-vantage-ms-playwright
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    init: true
+    # Electron(Chromium)は /dev/shm を多く使う。既定の 64 MB では描画のプロセスが落ちる。
+    shm_size: 2gb
+    # Chromium のサンドボックスが要るシステムコールを通す(rvc の devcontainer と同じ)。
+    security_opt:
+      - seccomp=unconfined
+    volumes:
+      - ..:/workspace:cached
+      # node_modules は名前付きボリュームに置く。ホスト(macOS など)で入れた別 OS 用のバイナリと混ざらず、
+      # Mac でのファイルの読み書きも速くなる。フォルダの構成を変えたらここも合わせる。
+      - node_modules_sv:/workspace/site-vantage/node_modules
+      - node_modules_be:/workspace/bundle-editor/node_modules
+      # Claude Code の認証と設定をリビルドの後も残す。
+      - claude:/home/dev/.claude
+      # Playwright MCP が使う Chromium(post-create.sh が入れる)をリビルドの後も残す。
+      - ms_playwright:/home/dev/.cache/ms-playwright
+    environment:
+      CLAUDE_CONFIG_DIR: /home/dev/.claude
+      NODE_OPTIONS: --max-old-space-size=4096
+    # 起動したまま待たせる(Dev Containers がこの中へ入る)。
+    command: sleep infinity

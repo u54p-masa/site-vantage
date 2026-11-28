@@ -1,0 +1,29 @@
+{
+  // GPU を使う構成。WSL2・Linux のホストで、GPU を使って描画したいときに選ぶ(README.md §2.1)。
+  // 2 つ目の compose は、コンテナを作る前にホストで走る detect-host-gpu.sh が作る(gitignore 済み)。
+  // ホストに実在しない装置や、居ないベンダのランタイムを書くとコンテナが起動しないので、固定では書けない。
+  "name": "site-vantage (GPU)",
+  "dockerComposeFile": [
+    "../docker-compose.yml",
+    "docker-compose.devices.yml"
+  ],
+  // cwd はリポジトリの直下。
+  "initializeCommand": "bash .devcontainer/gpu/detect-host-gpu.sh",
+  "service": "dev",
+  "workspaceFolder": "/workspace",
+  "shutdownAction": "stopCompose",
+  "remoteUser": "dev",
+  "updateRemoteUserUID": true,
+  "postCreateCommand": "bash /workspace/.devcontainer/post-create.sh",
+  "customizations": {
+    "vscode": {
+      // ../devcontainer.json と同じ一覧。足し引きするときは両方を直す。
+      "extensions": [
+        "anthropic.claude-code",
+        "angular.ng-template",
+        "vitest.explorer",
+        "ms-playwright.playwright"
+      ]
+    }
+  }
+}

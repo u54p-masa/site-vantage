@@ -1,0 +1,16 @@
+{
+  "_comment": "既定値(ソフトウェア描画。Mesa の llvmpipe)。post-create.sh が probe-gpu.sh で実測して playwright-mcp.config.generated.json を作り、MCP はそちらを読む。生成物が無いときだけこれを使う",
+  "browser": {
+    "browserName": "chromium",
+    "launchOptions": {
+      "headless": true,
+      "args": [
+        "--ignore-gpu-blocklist",
+        "--enable-gpu-rasterization",
+        "--enable-zero-copy",
+        "--use-gl=angle",
+        "--use-angle=gl-egl"
+      ]
+    }
+  }
+}
