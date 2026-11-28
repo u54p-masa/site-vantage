@@ -22,7 +22,7 @@ docs/
 
 | # | 手順 | 状態 |
 |---|---|---|
-| 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。**E2E が残る**(§4) |
+| 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。E2E はコンテナで動き、480 件が通る。**落ちる 56 件の切り分けが残る**(§4.2) |
 | 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 未 |
 | 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 未 |
 | 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 未 |
@@ -39,11 +39,20 @@ docs/
 
 `site-vantage/` の `npm run test:inference`(Python の推論の部品の試験)は 386 件すべて通る。GPU の構成のコンテナ(WSL2 + RTX 2060)で 45 分かかった。
 
-コンテナの中で Electron 44.7.2 が `xvfb-run` の下で起動し、足りない共有ライブラリが無いことも確かめた。E2E は流していない。
+`site-vantage/` の `npm run test:e2e`(2026-11-28〜29。GPU の構成のコンテナ、1 本ずつ、5.9 時間)は、570 件のうち 480 件が通り、56 件が落ち、25 件が飛ばされ、9 件が流れなかった。落ちた 56 件の内訳は §4.2。
 
 ### 4.2. 残っていること
 
-1. E2E(`npm run test:e2e`)がコンテナで動くことを確かめる。`site-vantage/e2e/support/kke.ts` は `docs/testing/` の下の試験環境の設定を読むが、持ってきていない。
+E2E の落ちた 56 件(§4.1)の扱いを決める。rvc の試験の記録([test-functional-results.yml](features/site-vantage/test-functional-results.yml)・[test-system-results.yml](features/site-vantage/test-system-results.yml))と突き合わせると、次の 3 つに分かれる。rvc でも E2E は `npm run test:e2e` で一括には流さず、`e2e/run-ft.sh` で spec ごとに流していた。
+
+1. **一括では通らない作りのもの(35 件)**: 専用の環境で流す。
+   - `e2e/system/` の総合試験 31 件(ST-*)。作業フォルダへ写したアプリを、記録つきのプロキシの下で起こす(test-system-results.yml の `last_run.environment`)。記録の最後の実施は 2026-11-03〜07 で、その後の画面の変更に spec が追いついていない恐れもある。うち `st-cad` の 3 件は、Electron の起動が ENOENT で落ちた(実行ファイルはあるので、起動の作業フォルダが無いためと見ている。未確認)
+   - `ft-envk`(FT-20)は `run-ft.sh --env-k`、FT-88 は `run-ft.sh --wm` で流す
+   - `python-env` の 2 件(FT-4710・FT-4711)は Windows 専用で、rvc の記録でも blocked
+2. **rvc の記録で pass になっていないもの(9 件)**: FT-4414・FT-4418・FT-4419・FT-4420・FT-4423・FT-3911・FT-3703 は「仕様を変えた。未実施」、FT-4706 は fail、FT-1402 は blocked。切り出した時点の状態を引き継いだもの。
+3. **rvc の記録は pass だが、ここで落ちたもの(12 件)**: FT-4415・FT-4417・FT-4447(スペースクリアの立体)、FT-4700・FT-4749・FT-4755(簡易物理)、FT-3908、FT-29、FT-1400、見本と参考の 3 件(`pano-fast`・`right-toolbar`・`hide-volume-3` の参考)。`hide-volume-2`・`model-physics`・`model-physics-ops` の 3 つの spec は単独で流し直しても同じ試験が同じ値で落ちたので、負荷や順番のせいではない。記録の pass の後のコミットで変わったのか、コンテナの違い(rvc のイメージとの差)なのかは、まだ切り分けていない。
+
+実 IVION(kke)を相手にする試験(`e2e/kke.spec.ts` など)は、`docs/testing/` の下の試験環境の設定を持ってきていないので飛ばされる。動かすには、その設定・パスワードの環境変数・Google Chrome(`e2e/support/kke.ts` が `/usr/bin/google-chrome` を名指しする。イメージには入れていない)が要る。
 
 ### 4.3. 済ませたこと
 
