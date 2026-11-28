@@ -1,0 +1,92 @@
+# ===== OS =====
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+*:Zone.Identifier
+
+# ===== Editors / IDEs =====
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+.project
+.settings/
+.classpath
+*.sublime-workspace
+
+# ===== Logs =====
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ===== Environment / Secrets =====
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ===== Node.js =====
+node_modules/
+.npm/
+.pnpm-store/
+.yarn/*
+!.yarn/releases
+!.yarn/plugins
+.eslintcache
+.stylelintcache
+*.tsbuildinfo
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# ===== Build output =====
+dist/
+build/
+out/
+.next/
+.nuxt/
+.output/
+.astro/
+.svelte-kit/
+.cache/
+.parcel-cache/
+.vercel/
+.netlify/
+
+# ===== Test / Coverage =====
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+
+# ===== Temporary files =====
+temp/
+tmp/
+*.tmp
+*.bak
+
+# ===== Claude Code (local settings) =====
+.claude/settings.local.json

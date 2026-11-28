@@ -1,0 +1,12 @@
+# CLAUDE.md
+
+SiteVantage と bundle-editor を 1 つのエディタへ統合するリポジトリ。概要と開発環境は [README.md](README.md)、統合の計画・今の状態・次にやることは [docs/integration-plan.md](docs/integration-plan.md) にある。作業を始める前に後者を読む。
+
+## 守ること
+
+- 統合の手順を進めたら、[docs/integration-plan.md](docs/integration-plan.md) の §3 の状態と §4・§6 を書き換える。
+- `temp/` は gitignore してある作業用の置き場。`temp/rvc.main/` は切り出し元の rvc のクローンで、参照するだけにする(書き換えない・push しない)。
+- フォルダの構成を変えたら、[.devcontainer/devcontainer.json](.devcontainer/devcontainer.json) の `mounts`(`node_modules` のボリューム)と `postCreateCommand` を合わせる。
+- Node の版を変えるときは、[.nvmrc](.nvmrc) と [.devcontainer/Dockerfile](.devcontainer/Dockerfile) の `NODE_VERSION` を一緒に変える。
+- コミットのメッセージは rvc からの流れに合わせて日本語で、`feat(site-vantage): …` のように種類と対象を頭に付ける。
+- 設計書(`docs/features/`)とコードのコメントは日本語。コードのコメントは設計書の節番号(`詳細設計 §4.2`)を指している。節を動かすときは参照も直す。
