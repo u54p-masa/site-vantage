@@ -88,7 +88,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 | `src/main/bundle/reader/reader-entry.ts` | 入口。`process.parentPort` と `BundleReader` をつなぐだけ(カバレッジに数えない) |
 | `scripts/build.ts` | `reader-entry.ts` を `dist/main/bundle-reader.mjs` へ束ねる(`platform: 'node'`・`format: 'esm'`、external は electron だけ)。core の依存(yauzl・fast-png など)は直下の `node_modules` から解決し、sharp は辿らない(UT-9280) |
 
-`MessagePort` は受け渡さず、`parentPort.postMessage` だけを使う。入口は `closed` を送ったらプロセスを終える。
+`MessagePort` は受け渡さず、`parentPort.postMessage` だけを使う。入口は `parentPort` に聞き手を置いた直後に起動の合図 `ready` を 1 度だけ送り(UT-9339)、`closed` を送ったらプロセスを終える。
 
 #### 72.3.2. 要求と応答
 
@@ -99,6 +99,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 | `cancel`(`id`) | その番号へ `failed`(`aborted`)。後から出た結果は捨てる。取り消された `open` は、開き終えた bundle を閉じて状態を残さず、解凍を始めない(次の `open` で開ける。UT-9324) |
 | `close` | 解凍を止め、待っている要求を全部 `failed`(`aborted`)にしてから `closed` |
 | — | `extract`(解凍の進み具合。§72.4) |
+| — | `ready`(起動の合図。入口が送る。§72.5.1) |
 
 - `BundleFileRef` の位置: `dataset` は `summary.datasets`、`pano` は `datasets[dataset].panoramas`、`map` は `summary.tiledMaps` の位置。
 - 要約: データセットの行は `dataset.json` の name(空ならフォルダ名)、`site_transform`(r11…tz)、点群の metadata のバイト列と `hierarchy.bin`・`octree.bin` の解凍後の大きさと解凍済みか(`ready`)、パノラマ(`info.list` の番号・`.nvr` の大きさ・core の `sitePosition`・`siteQuaternion`・`siteFootprint`・hidden。不明は false)、グリッドマップの 2 ファイルの大きさ。階は core の `readSiteModel`(`building` は `buildingName`)、カラーの地図は `readSiteMaps` で階と対応したものだけ(`floor` は階の位置、`size` は `maps-<floor_id>.nvr` の解凍後の大きさ)。
@@ -131,7 +132,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 
 | ファイル | 中身 |
 |---|---|
-| `src/main/bundle/reader-client.ts` | `BundleReaderClient`(読み取りプロセスとの話し口)・`ReaderChild`・`ExtractEvent`・`READER_CLOSE_TIMEOUT_MS`・`readerFailure` |
+| `src/main/bundle/reader-client.ts` | `BundleReaderClient`(読み取りプロセスとの話し口)・`ReaderChild`・`ExtractEvent`・`READER_START_TIMEOUT_MS`・`READER_CLOSE_TIMEOUT_MS`・`readerFailure` |
 | `src/main/bundle/bundle-rows.ts` | 要約 → IVION の応答と同じ形の本文(`buildBundleRows`)・`BUNDLE_SITE_ID`・`IMAGE_ID_STRIDE`・`datasetIdOf` |
 | `src/main/bundle/bundle-session.ts` | `BundleSession`(`SiteSource` を満たす)・`GRIDMAP_PATH` |
 
@@ -141,7 +142,8 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 - `open`・`read` は番号を付けて送り、同じ番号の `opened`・`bytes`・`failed` で終える。応答が送った呼び出しの中で返っても受けられるよう、控えてから送る。`extract` は `onExtract` へ渡す(閉じた後は渡さない)。
 - `read` の `signal` で切ると `cancel` を送り、その場で `aborted` で終える(後から来た応答は捨てる)。切ってある `signal` では送らない。
 - 子が `exit` したら、待っている要求を全部 `invalid` で終え、その後の要求も `invalid`(アプリは落とさない)。コンストラクタの 3 つ目の引数 `onExit` を 1 度だけ呼ぶ(`close` の後の `exit` でも)。呼び手は `BundleSession.noteReaderExit` へつなぐ(§72.5.3)。
-- `close()`: 待っている要求を `aborted` で終え、`close` を送る。`closed` か `exit` が来るか、`READER_CLOSE_TIMEOUT_MS`(3 秒)が過ぎるまで待ち、時間切れのときだけ `kill` する。読み取りプロセスの入口は `closed` を送った直後に終わるので、`closed` が届かずに `exit` だけが来ることがある。`exit` の後は `kill` を呼ばない。2 度目からは何もしない。閉じた後の要求は `aborted`。
+- 起動の合図: 作った時から `READER_START_TIMEOUT_MS`(10 秒)の間に `ready` も `exit` も来なければ、`kill` して `exit` と同じに終える(待っている要求とその後の要求は `invalid`、`onExit` を 1 度。UT-9338)。要求は合図の前でも送る(子は聞き手を置くまで届いたものを溜める)。`ready` の後は時間切れが無い(`open` そのものには時間を限らない。大きい bundle やネットワークのドライブで遅いことがあるため)。入口が読み込みで落ちる(例外・束の不具合・ファイルが無い)ときは `exit` が数十ミリ秒で来るのでそちらで終わり、落ちずに聞き手を置けない子(中身の無い入口など)だけがこの時間切れで終わる(タスク 6 の手での確かめで、空の入口は `exit` も `error` も来ないまま残ることを見た)。`close()` を呼べば時間切れは止める。
+- `close()`: 待っている要求を `aborted` で終え、`close` を送る(合図の前でも)。`closed` か `exit` が来るか、`READER_CLOSE_TIMEOUT_MS`(3 秒)が過ぎるまで待ち、時間切れのときだけ `kill` する。読み取りプロセスの入口は `closed` を送った直後に終わるので、`closed` が届かずに `exit` だけが来ることがある。`exit` の後は `kill` を呼ばない。2 度目からは何もしない。閉じた後の要求は `aborted`。
 - `ReaderError` → `IvionError`(`readerFailure`): `notFound`・`invalid`・`unsupported`・`aborted` は同じ種類、`internal` は `invalid`。`noSpace` は `needBytes`・`freeBytes` を `stats`(`{ needBytes, freeBytes }`)に載せる(画面が要る大きさと空きを出すため。数が無ければ `stats` を置かない)。`IvionError` は `stats` を持ち、`toResultError()` がそのまま載せる。
 
 #### 72.5.2. IVION と同じ形の本文 `bundle-rows.ts`
@@ -249,7 +251,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 1. `siteClose()` で前のサイトと開いている途中の読み取りプロセスを閉じ、`site:open` の世代を進める。
 2. ファイルが無ければ `notFound`(読み取りプロセスを起こさない)。
 3. `openReader` で読み取りプロセスを起こし、`#pendingReader` に置いて `open(path, bundleWorkRoot, BUNDLE_WORK_LIMIT_BYTES)` を送る。ここまでは同期で進める(待たない)。
-4. 開けなければ読み取りプロセスを閉じ、誤りをそのまま返す(`noSpace` の `stats` も IPC の戻りに載る。UT-9329)。
+4. 開けなければ読み取りプロセスを閉じ、誤りをそのまま返す(`noSpace` の `stats` も IPC の戻りに載る。UT-9329)読み取りプロセスが起動の合図を返さなければ、`open` は `READER_START_TIMEOUT_MS` の後に `invalid` で返り、子は `kill` されている(§72.5.1)。選び直した別の bundle は開ける(UT-9340)。
 5. 待っている間に別の `siteOpen`・選択・行の削除・`siteClose` が走っていれば(`siteClose` が `#pendingReader` を閉じるので `open` は `aborted` で返る。届いた後でも世代と選択が違えば)読み取りプロセスを閉じて `aborted`(UT-9311)。
 6. 要約から `BundleSession` を作り(門は IVION の表示と同じ `#gate`)、控えた通知を渡す(§72.5.3)。`#session`・`#bundle`・`#recordKey`・体積の対象を置く。
 7. ビューアにだけ `siteOpened({ handle, siteId: BUNDLE_SITE_ID, source: session, pinned: null, offline: false, disk: null })` を知らせる。AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM と、`onSiteChanged` の聞き手(3D モデル)には知らせない。閉じた知らせは今と同じに全部へ送る。
@@ -266,11 +268,12 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 #### 72.6.6. `main.ts` の配線
 
 - `pickBundle`: `dialog.showOpenDialog`(`properties: ['openFile']`、絞り込みは `bundle` と `zip`)。試験用のビルドで試験の口が有効なとき、環境変数 `SITE_VANTAGE_TEST_BUNDLE_PICK`(`test-hooks.ts` の `TEST_BUNDLE_PICK_ENV`)があれば、ダイアログを出さずにその値を返す(ほかの試験の口と同じ分岐の中)。
-- `openReader`: `utilityProcess.fork(join(APP_ROOT, 'dist', 'main', 'bundle-reader.mjs'))` を `ReaderChild`(§72.5.1)に合わせて包む(`postMessage`、`message` はメッセージそのもの、`exit` は終了の符号を捨てる、`kill`)。子には通信の権限を与えない(既定のまま)。
+- `openReader`: `utilityProcess.fork(join(APP_ROOT, 'dist', 'main', 'bundle-reader.mjs'))` を `ReaderChild`(§72.5.1)に合わせて包む(`postMessage`、`message` はメッセージそのもの、`exit` は終了の符号を捨てる、`kill`)。`utilityProcess` の `error`(致命的な失敗)も `exit` の聞き手へ渡す(client は 2 度目の終わりを無視する)。子には通信の権限を与えない(既定のまま)。
 - `bundleWorkRoot`: `join(userData, 'bundle-work')`。`bundles` は `new BundleStore(settings)`。`sendBundleProgress` はほかの知らせと同じ `send`(試験の口の記録を通る)。
 - アプリを終えるとき(`before-quit`): `Backend.closeBundle()` が、bundle を開いている(開いている途中の)ときだけ `siteClose()` を呼び、読み取りプロセスを止める。IVION のサイトは今までどおり触らない。
 - `main.ts` は単体試験の対象外。包みは小さく保ち、起動できることは手での確かめと E2E で見る。
 - 束ね方: `scripts/build.ts` は読み取りプロセスを ESM(`dist/main/bundle-reader.mjs`)に束ねる。core の依存の yauzl は CommonJS で `fs` などを `require` するので、ESM の束のままでは読み込みの時点で「Dynamic require of "fs" is not supported」で落ちる(タスク 6 の手での確かめで見つけた)。読み取りプロセスの束の先頭にだけ `createRequire` で `require` を置く(`scripts/esm-require.ts` の `ESM_REQUIRE_BANNER`。UT-9336・UT-9337)。
+- 配布物: 配布物は asar にまとめない(`scripts/package/builder-config.ts` の `asar: false`)。`stage.ts` は `dist/main` を丸ごと `resources/app/dist/main` へ写し、`APP_ROOT` は `main.mjs` の位置から求めるので、`utilityProcess.fork` に渡すパスは配布物の中の普通のファイルを指す。配布物の確かめ(`scripts/package/verify.ts` の `APP_FILES`)に `dist/main/bundle-reader.mjs` を入れ、無ければ「app の置き場」の問題にする(UT-9343)。
 
 ### 72.7. 画面: 「bundle を開く」と bundle の行
 
@@ -278,14 +281,14 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 
 | ファイル | 中身 |
 |---|---|
-| `src/renderer/services/bundle-entry.ts` | 画面の判断の純関数: `isBundleEntry`・`shouldAutoOpen`・`settingsKey`・`extractPercent`・`shortenPath`・`BUNDLE_ERROR_KINDS`・`bundleErrorParams`・`openFailureText` |
+| `src/renderer/services/bundle-entry.ts` | 画面の判断の純関数: `isBundleEntry`・`entryHasCache`・`shouldAutoOpen`・`settingsKey`・`extractPercent`・`extractingRows`・`shortenPath`・`BUNDLE_ERROR_KINDS`・`bundleErrorParams`・`openFailureText` |
 | `src/renderer/services/instance.service.ts` | `addBundle()`・`bundleError` |
 | `src/renderer/services/site.service.ts` | `recordKey`・`isBundle`・`settingsKey`・`bundleProgress(event)`・`DatasetRow.extract`・自動で開く(`loadSites`)・空きの不足の数字を知らせに添える(`openSite`) |
 | `src/renderer/app.config.ts`・`services/project-ports.ts` | 設定とプロジェクトの鍵を `site.settingsKey()` へ替える。`onBundleProgress` を `site.bundleProgress` へつなぐ |
-| `src/renderer/app/instance-panel.ts`・`info-rows.ts`・`confirm-dialog.ts`・`left-panel.ts`・`dataset-list.ts`・`top-bar.ts` | 表示と配線だけ(判断は上の純関数とサービス) |
+| `src/renderer/app/instance-panel.ts`・`info-rows.ts`・`confirm-dialog.ts`・`left-panel.ts`・`dataset-list.ts`・`top-bar.ts`・`site-info.ts` | 表示と配線だけ(判断は上の純関数とサービス) |
 | `src/renderer/i18n/ja.json`・`en.json` | `bundle.*` |
 
-画面の部品(`src/renderer/app/*.ts`)はカバレッジの対象外なので、判断は `bundle-entry.ts` とサービスに置いて単体試験で見る(UT-9315〜UT-9318・UT-9331〜UT-9335)。
+画面の部品(`src/renderer/app/*.ts`)はカバレッジの対象外なので、判断は `bundle-entry.ts` とサービスに置いて単体試験で見る(UT-9315〜UT-9318・UT-9331〜UT-9335・UT-9341・UT-9342)。
 
 #### 72.7.1. 入口の一覧
 
@@ -295,7 +298,8 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 | 見出しの下 | 「bundle を開く」の失敗(`bundleError`。次の `addBundle` で消す) | `bundle.addFailed`(`{reason}` は `errors.<kind>`) |
 | bundle の行(`data-kind="bundle"`) | 1 行目に名前、2 行目にパス(40 字を越えれば先頭を「…」にして末尾を残す。全体はツールチップ。`data-testid="bundle-path"`)。`missing` なら 3 行目に「ファイルが見つかりません」(`bundle-missing`) | `bundle.missing` |
 | 行のメニューの「削除」 | 今と同じ確認(`dialog`)。題は「「{name}」を一覧から外す」、本文は「一覧から外します。bundle のファイルと、計測などの記録は消えません。」、ボタンは「外す」。押すと今の `instancesRemove(id)` | `bundle.removeTitle`・`bundle.removeBody`・`bundle.remove` |
-| 入口の情報のサブパネル | 表示名・ファイル(パスの全体)・接続・ファイルの状態(あり / ファイルが見つかりません)。URL・ログイン・ユーザー名・通信・キャッシュは出さない(`instanceInfoRows`) | `bundle.info.path`・`bundle.info.file`・`bundle.info.fileFound` |
+| 入口の情報のサブパネル | 表示名・ファイル(パスの全体)・ファイルの状態(あり / ファイルが見つかりません)。URL・接続・ログイン・ユーザー名・通信・キャッシュは出さない(`instanceInfoRows`。UT-9342) |
+| サイトの情報のサブパネル | 今と同じ行から、ダウンロードとキャッシュの行を除く(`entryHasCache` が偽。UT-9342) | `bundle.info.path`・`bundle.info.file`・`bundle.info.fileFound` |
 
 - `addBundle()`: `bundlesAdd()` → 取り消し(null)なら何もしない。行が返れば一覧に足し(同じ ID の行があれば置き換え)、`select(id)` で接続する(未保存の確認を含めて今の接続と同じ道。UT-9315)。失敗は種別を `bundleError` に置く(`aborted` は置かない)。パスはレンダラから渡さない(ファイルは main がダイアログで選ぶ。§72.6.5)。
 - bundle の行はログインの状態を持たない(main が `auth: 'loggedIn'`・`connectivity: 'online'` を返す。§72.6.1)。上端のオフラインの印は出ない。上端の帯は、bundle の行を選んでいる間はユーザーメニュー(「ログイン中」)でなく、未ログインのときと同じ言語とテーマのボタンを出す(`top-bar.ts` の `loggedIn` が bundle の行では偽)。行のキャッシュの大きさは 0 なので出ない。
@@ -311,6 +315,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 
 - `app.config.ts` が `onBundleProgress` を `SiteService.bundleProgress(event)` へつなぐ。
 - `bundleProgress`: 開いているサイトの `handle` と合い、そのデータセットの行があるときだけ、行の `extract` に `running` なら `{ done, total }`、`done`・`failed` なら null を入れる(UT-9318)。閉じた後の通知は捨てる。`DatasetRow.extract` は省ける(省いたものと null は解凍していない)。今の行の値(`toEqual` で見る試験)を変えないため、行を作るときは置かない。
+- 行が準備を抜けた(`ready`・`failed` など)ときは、`done`・`failed` の知らせが無くても `extract` を null に戻す(`#patchRow`。読み取りプロセスが落ちると main は `failed` の知らせを送らず、`dataset:open` が `invalid` で返るだけなので。解凍を知らない行には項目を足さない。UT-9341)。左パネルとデータセットの行は、準備中で `extract` のある行だけに「解凍中」を出す(`extractingRows`)。
 - 割合は `extractPercent`(`done / total` の切り捨ての百分率、0〜100、`total` が 0 なら 0)。データセットの行は、`extract` があれば「準備中…」の代わりに「解凍中 42%」(`dataset-extracting`。`bundle.extracting`)。
 
 #### 72.7.4. 設定とプロジェクトの鍵

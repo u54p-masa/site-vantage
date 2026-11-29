@@ -2,7 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(vitest): SiteSession は site-session.test.ts と同じ偽の通信(test/main/site-fixture.ts の siteFixture)で作る(詳細設計 §72.1)。
 # 読み取りプロセスの試験(UT-9262〜UT-9280)と BundleSession の試験(UT-9281〜UT-9297。偽の読み取りプロセスは test/main/bundle/reader-harness.ts)と Backend の bundle の入口の試験(UT-9302〜UT-9313・UT-9327〜UT-9329。test/main/backend-harness.ts に偽の読み取りプロセスを渡す)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
-# 画面の試験(UT-9315〜UT-9318・UT-9331〜UT-9335)は test/renderer/services の偽の bridge(service-fakes.ts の instanceHarness・siteHarness)で見る(詳細設計 §72.7)。
+# 画面の試験(UT-9315〜UT-9318・UT-9331〜UT-9335・UT-9341・UT-9342)は test/renderer/services の偽の bridge(service-fakes.ts の instanceHarness・siteHarness)で見る(詳細設計 §72.7)。
 cases:
   - id: UT-9261
     type: blackbox
@@ -843,7 +843,7 @@ cases:
     spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
     implemented: true
     input: "bundle の行(missing が偽と真)と IVION の行で instanceInfoRows。両方の辞書"
-    expected: "bundle は name・path・connection・file の 4 行で、file はあり / ファイルが見つかりません。IVION は今までの 7 行。bundle.open・missing・extracting・opening・openFailed・addFailed・removeTitle・removeBody・remove・info.*・errors.* が両方の辞書で空でなく、noSpace は {need}・{free}、extracting は {percent} を含む"
+    expected: "bundle は name・path・file の 3 行(接続は UT-9342 で外した)で、file はあり / ファイルが見つかりません。IVION は今までの 7 行。bundle.open・missing・extracting・opening・openFailed・addFailed・removeTitle・removeBody・remove・info.*・errors.* が両方の辞書で空でなく、noSpace は {need}・{free}、extracting は {percent} を含む"
   - id: UT-9336
     type: blackbox
     title: "束ねた読み取りプロセスは、依存の CommonJS の require(yauzl の fs など)で落ちずに読み込める"
@@ -868,3 +868,75 @@ cases:
     implemented: true
     input: "esbuild を偽物にして scripts/build.ts を流す"
     expected: "dist/main/bundle-reader.mjs の build の banner は { js: ESM_REQUIRE_BANNER }(createRequire を含む)で、ほかの入口の build は banner を持たない"
+  - id: UT-9338
+    type: blackbox
+    title: "起動の合図(ready)が READER_START_TIMEOUT_MS の間に来なければ kill して待っている要求を invalid で終える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader-client.ts の BundleReaderClient(起動の時間切れ)"
+    design_ref: "detailed-design.md §72.5.1"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "合図を送らない偽の子(ManualChild({ ready: false }))と偽の時計で、a 合図も終わりも来ない / b 合図の前に exit / c 合図の後に 10 倍の時間を進めてから opened / d 合図の前に close"
+    expected: "a 9,999 ms では kill せず 10,000 ms で kill 1 回、open は invalid、onExit 1 回、その後の read も invalid。b open は invalid で kill しない。c kill せず open は要約で終わる。d close を送り、READER_CLOSE_TIMEOUT_MS で kill 1 回、起動の時間切れでは kill しない"
+  - id: UT-9339
+    type: blackbox
+    title: "読み取りプロセスの入口は、聞き手を置いた後に起動の合図(ready)を送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/reader-entry.ts"
+    design_ref: "detailed-design.md §72.3.1、§72.5.1"
+    spec_file: packages/app/test/build-reader.test.ts
+    implemented: true
+    input: "実物の esbuild で ESM_REQUIRE_BANNER 付きで束ね、parentPort の偽物(on と postMessage を記録する)を置いた node で import する"
+    expected: "終了の符号が 0 で、記録は on:message、post:{\"t\":\"ready\"} の順"
+  - id: UT-9340
+    type: blackbox
+    title: "読み取りプロセスが起動の合図を返さないと、siteOpen は時間切れで invalid を返し、その後に別の bundle を開ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.siteOpen(bundle)"
+    design_ref: "detailed-design.md §72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "合図を送らない偽の子で siteOpen し、偽の時計を READER_START_TIMEOUT_MS 進める。その後に本物の BundleReader をつないだ子で、別のパスの bundle を足して選び、siteOpen"
+    expected: "最初の siteOpen は invalid で、子の kill は 1 回。2 つ目の siteOpen はデータセット 1 件を返す"
+  - id: UT-9341
+    type: blackbox
+    title: "解凍中の行が ready・failed になると、done・failed の知らせが無くても extract を null に戻し、左パネルの解凍中の行に出さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts の SiteService(#patchRow)、src/renderer/services/bundle-entry.ts の extractingRows"
+    design_ref: "detailed-design.md §72.7.3"
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "bundle を開き、2 つの行に running の知らせを送ってから、dataset:open を 1 つは成功、1 つは invalid で返す。extractingRows に準備中・failed・ready・extract が null・extract の無い行を渡す"
+    expected: "成功の行は ready で extract が null、失敗の行は failed で extract が null、extractingRows は空。extractingRows は準備中で extract のある行だけを { id, label, percent: 42 } で返す"
+  - id: UT-9342
+    type: blackbox
+    title: "bundle の入口では情報のサブパネルに接続・ダウンロード・キャッシュを出さず、IVION の入口は今までどおり"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/info-rows.ts の instanceInfoRows、src/renderer/services/bundle-entry.ts の entryHasCache"
+    design_ref: "detailed-design.md §72.7.1"
+    spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
+    implemented: true
+    input: "bundle の行と IVION の行で instanceInfoRows。bundle・IVION・null の入口で entryHasCache"
+    expected: "bundle の行は connection を持たず、IVION の行は持つ。entryHasCache は IVION だけ真"
+  - id: UT-9343
+    type: blackbox
+    title: "配布物の app の置き場に bundle の読み取りプロセスの束(dist/main/bundle-reader.mjs)が要る"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts の APP_FILES・verifyUnpacked"
+    design_ref: "detailed-design.md §72.6.6"
+    spec_file: packages/app/test/scripts/package/verify.test.ts
+    implemented: true
+    input: "scripts/build.ts の本文、APP_FILES、揃った展開済みの木と、そこから bundle-reader.mjs を消した木"
+    expected: "build.ts は reader-entry.ts を dist/main/bundle-reader.mjs へ出力し、APP_FILES に在り、揃った木は問題 0、消した木は app の置き場の問題で detail に bundle-reader.mjs"
