@@ -3,7 +3,18 @@
 // 値は元のモジュールの再 export だけにし、写しを持たない(式を 1 か所に置くため)。型は export type で出す。
 
 // 方向と画素
-export { LEVEL_COUNT, cubeDirection, cubePosition, equirectDirection, equirectPosition, levelGeometry, rotateByQuat } from './mask/projection.ts';
+export {
+  FACE,
+  LEVEL_COUNT,
+  cubeDirection,
+  cubePosition,
+  equirectDirection,
+  equirectPosition,
+  levelGeometry,
+  rotateByQuat,
+  wrapCubePixel,
+  wrapEquirectPixel,
+} from './mask/projection.ts';
 export { cubePixelLatLon, equirectPixelLatLon, latLonOf } from './mask/geometry.ts';
 // ボリュームの判定
 export { inCone, isSelfIntersecting, pointInPolygon, pointInPrism, rayEntry, rectPolygon, sphereCone, toCounterClockwise } from './mask/geometry.ts';
@@ -38,6 +49,8 @@ export type { VoxelColorTable, VoxelGrid } from './mask/voxel.ts';
 export type { Mat3, Quat, SiteTransform, SiteTransformJson, Vec3 } from './bundle/transform.ts';
 export type { ErrorCode, ErrorParams } from './errors.ts';
 export type { NvrFormat } from './nvr/layout.ts';
+// .nvr の型ごとのエントリ数(SiteVantage の .nvr の分解が使う。packages/app/src/main/ai/nvr.ts)
+export { NVR_ENTRY_COUNT } from './nvr/layout.ts';
 export type { Cone } from './mask/geometry.ts';
 export type { FreeFrame, VerticalFrame, VolumeFrame } from './mask/frame.ts';
 export type { FacePosition, LevelGeometry } from './mask/projection.ts';

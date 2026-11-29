@@ -14,9 +14,9 @@ cases:
     spec_file: packages/core/test/geometry.test.ts
     implemented: true
     input: |-
-      import * as g from '@bundle-editor/core/geometry' の値の名前の集合と、各名前を元のモジュール(mask/projection・mask/geometry・mask/normalize・mask/settings・mask/report・bundle/transform)から直に import した値。packages/core/package.json の exports のキー。
+      import * as g from '@bundle-editor/core/geometry' の値の名前の集合と、各名前を元のモジュール(mask/projection・mask/geometry・mask/normalize・mask/settings・mask/report・bundle/transform・nvr/layout)から直に import した値。packages/core/package.json の exports のキー。
     expected: |-
-      1. 値の名前の集合が §1.9 の表の 48 個(rotateByQuat〜reportPathFor と、§4.50 の点群のプレビューの判定の CLOUD_PREVIEW_CUT・CLOUD_PREVIEW_KEEP・CloudPreviewJudge・localCloudPaint・needsCloudCollect、§4.55 の局所座標の frameOf・volumeOrientation・toLocal・fromLocal・dirToLocal・volumeCorners)と完全一致する(型は数えない)。
+      1. 値の名前の集合が §1.9 の表の 54 個(rotateByQuat〜reportPathFor と、SiteVantage が使う FACE・wrapEquirectPixel・wrapCubePixel・NVR_ENTRY_COUNT、§4.50 の点群のプレビューの判定の CLOUD_PREVIEW_CUT・CLOUD_PREVIEW_KEEP・CloudPreviewJudge・localCloudPaint・needsCloudCollect、§4.55 の局所座標の frameOf・volumeOrientation・toLocal・fromLocal・dirToLocal・volumeCorners)と完全一致する(型は数えない)。
       2. 各値が元のモジュールの値と === で等しい(写しでなく再 export)。
       3. exports のキーの集合が {".", "./geometry"} と完全一致する。
 

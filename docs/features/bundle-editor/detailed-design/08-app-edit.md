@@ -41,6 +41,7 @@ packages/bundle-editor-app/src/
 - 不変条件: 入口から値の import(`import type`・`export type` を除く)で辿れるモジュールは `node:` で始まる指定子・`sharp`・`yauzl`・`zod`・`fast-png` を import しない。単体試験は入口から import の指定子を辿って確かめる(ビルドの成否に頼らない。束ねる側が差し替えて通ってしまうため)。
 - 解決の設定: レンダラは `tsconfig.renderer.json` の `paths` で、`reader` は esbuild の `alias` で、試験はルートの `vitest.config.ts` の `alias` で、どれも `packages/core/src/geometry.ts` へ向ける。既存の `@bundle-editor/core` の別名は前方一致で部分パスまで掴み `index.ts/geometry` に化けるので、`@bundle-editor/core/geometry` の別名を先に(vitest は配列の先頭に)置き、完全一致で引く。
 - 移す関数は移す前と同じ値を返す(移した先を元のモジュールが import する)。
+- SiteVantage(`packages/app`)もこの入口を使う(統合の手順 2。2026-11-29)。写して持っていた式をやめるために、面の番号 `FACE`・画素の折り返し `wrapEquirectPixel`・`wrapCubePixel`(`mask/projection.ts`)と、.nvr の型ごとのエントリ数 `NVR_ENTRY_COUNT`(`nvr/layout.ts`)を入口に足した。SiteVantage は別名ではなく相対パスで読み、読む口を `packages/app/src/shared/be-core.ts` の 1 ファイルにまとめる(SiteVantage の詳細設計 §15.13)。
 
 ### 1.10. `shared/pano-geometry.ts` の置き換え
 

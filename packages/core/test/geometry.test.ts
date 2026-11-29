@@ -11,12 +11,18 @@ import * as normalize from '../src/mask/normalize.ts';
 import * as projection from '../src/mask/projection.ts';
 import * as cloudPreview from '../src/mask/cloud-preview.ts';
 import * as frame from '../src/mask/frame.ts';
+import * as layout from '../src/nvr/layout.ts';
 import * as report from '../src/mask/report.ts';
 import * as settings from '../src/mask/settings.ts';
 
 /** §1.9 の表の値の名前と元のモジュール。 */
 const EXPECTED: Record<string, Record<string, unknown>> = {
   rotateByQuat: projection,
+  // SiteVantage が写しをやめて使う値(§1.9。packages/app/src/shared/be-core.ts)
+  FACE: projection,
+  wrapEquirectPixel: projection,
+  wrapCubePixel: projection,
+  NVR_ENTRY_COUNT: layout,
   equirectDirection: projection,
   equirectPosition: projection,
   cubeDirection: projection,
@@ -69,8 +75,8 @@ const EXPECTED: Record<string, Record<string, unknown>> = {
 };
 
 describe('UT-550 幾何の入口 @bundle-editor/core/geometry は §1.9 の表の値だけを出し、どれも元のモジュールと同じ参照', () => {
-  it('UT-550 1. 値の名前の集合が §1.9 の表の 48 個と完全一致する', () => {
-    expect(Object.keys(EXPECTED)).toHaveLength(50);
+  it('UT-550 1. 値の名前の集合が §1.9 の表の 54 個と完全一致する', () => {
+    expect(Object.keys(EXPECTED)).toHaveLength(54);
     expect(Object.keys(g).sort()).toEqual(Object.keys(EXPECTED).sort());
   });
 

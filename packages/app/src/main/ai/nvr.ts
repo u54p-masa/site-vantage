@@ -1,24 +1,24 @@
 // .nvr の分解と画像の段の組み立て(詳細設計 §15.6.3・§16.5.4)。分解の検査は bundle-editor の core の nvr/nvr-archive.ts の
-// NvrArchive.parse、エントリの割り当ては nvr/layout.ts の slotOf を写す(写した部分を変えるときは BE の側と一緒に直す)。
+// NvrArchive.parse と同じ順、エントリの割り当ては nvr/layout.ts の slotOf と同じ式(どちらも形が違うので写しのまま持つ:
+// こちらは例外を投げず null を返し、段の中の順 m で引く。変えるときは core の側と一緒に直す)。
+// 型 NvrFormat・型ごとのエントリ数 NVR_ENTRY_COUNT・段の数 LEVEL_COUNT は core のものを be-core.ts を通して使う。
 // 配置: NVR\x01(4)・本体(エントリの連結)・サイズ表(件数 × 4 big-endian)・フッタ 42(本体の SHA-256 32・件数 4 big-endian・版 3・RVN)。
 // 読めない・壊れているものは例外を外へ出さず null(呼び手が panoCorrupt にする)。
 import { createHash } from 'node:crypto';
+import { LEVEL_COUNT, NVR_ENTRY_COUNT, type NvrFormat } from '../../shared/be-core.ts';
 import { EQUIRECT_WIDTH, FACE_COUNT } from '../../shared/pano-geometry.ts';
 import { readTileSize, type TileDecoder } from './image-decode.ts';
 
-export type NvrFormat = 'equirect' | 'cubemap';
+export { LEVEL_COUNT, NVR_ENTRY_COUNT };
+export type { NvrFormat };
 
 const MAGIC = [0x4e, 0x56, 0x52, 0x01];
 const TRAILER = [0x52, 0x56, 0x4e];
 export const NVR_FOOTER_SIZE = 42;
 /** 印 4 + フッタ 42。 */
 export const NVR_MIN_SIZE = 46;
-/** 型ごとのエントリ数。 */
-export const NVR_ENTRY_COUNT = { equirect: 160, cubemap: 240 } as const satisfies Record<NvrFormat, number>;
 /** 段ごとの画像のエントリ数(正距円筒は横 8 × 縦 4、キューブは 6 面 × 横 2 × 縦 4)。 */
 export const LEVEL_ENTRIES = { equirect: 32, cubemap: 48 } as const satisfies Record<NvrFormat, number>;
-/** 画像の段の数。 */
-export const LEVEL_COUNT = 4;
 
 export interface NvrArchive {
   readonly format: NvrFormat;

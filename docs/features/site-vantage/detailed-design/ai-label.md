@@ -52,7 +52,8 @@
 | ファイル | 責務(持たないもの) |
 |---|---|
 | `shared/ai-api.ts` | `ai:*`・`labels:*` のチャネル・DTO・引数の検証関数・理由のコード(§15.9) |
-| `shared/pano-geometry.ts` | 方向と画素の式(BE の core `mask/projection.ts` の `equirectDirection`・`equirectPosition`・`cubeDirection`・`cubePosition`・`wrapEquirectPixel`・`rotateByQuat` を写す)と、視野を広げた面の式(§15.6.2)。main の worker thread とラベルの worker が同じものを使う |
+| `shared/be-core.ts` | BE の core を読む口(§15.13)。core の幾何の入口 `packages/core/src/geometry.ts` から、SiteVantage が使う値と型だけを再 export する。core を読むのはこのファイルだけ |
+| `shared/pano-geometry.ts` | 方向と画素の式(BE の core `mask/projection.ts` の `equirectDirection`・`equirectPosition`・`cubeDirection`・`cubePosition`・`wrapEquirectPixel`・`wrapCubePixel`・`rotateByQuat`・`FACE` を `be-core.ts` から再 export する。写しは持たない)と、視野を広げた面の式(§15.6.2)。main の worker thread とラベルの worker が同じものを使う |
 | `shared/label-codec.ts` | 点の指しの符号化と復号(§15.8.2) |
 | `shared/bit-grid.ts` | 1 ビットの格子の読み書きと、行の区間(RLE)との行き来 |
 | `renderer/ai/ai-run.ts` | `AiRun`。1 回の実行の段取り(準備・並び・先読み・点の読み込み・worker・合算・保存)と取り消し(§15.10.2)。Angular を知らない |

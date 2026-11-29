@@ -6,7 +6,7 @@ SiteVantage と bundle-editor を 1 つのエディタ「SiteVantage」にまと
 
 - 規模が違う。SiteVantage の `src` は約 14.6 万行、bundle-editor はアプリ 2.7 万行 + core 1.1 万行 + CLI 0.2 万行。
 - 技術スタックは同じ(Electron 44.7.2・Angular 22.2.1・three 0.187.0・TypeScript 6.0.3・vitest 5.0.4)。
-- SiteVantage の 16 ファイルが bundle-editor のコードを写して持っている(コメントに「写した。変えるときは BE の側と一緒に直す」)。統合でこの二重管理を無くす。
+- SiteVantage の 16 ファイルが bundle-editor のコードを写して持っている(コメントに「写した。変えるときは BE の側と一緒に直す」。写した元の内訳は §4.5)。統合でこの二重管理を無くす。
 - bundle-editor の core は UI に依らない Node のライブラリで、手を入れずに持ち込める。
 
 ## 2. 目指す構成
@@ -25,7 +25,7 @@ docs/
 | # | 手順 | 状態 |
 |---|---|---|
 | 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。E2E はコンテナで動き、480 件が通る。落ちる 56 件は組み替えの前の基準として残した(§4.2。うち 12 件は原因を言い切れていない) |
-| 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | フォルダの組み替えは済み(§4.4)。**写しの置き換えが残る** |
+| 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 済み。フォルダの組み替え(§4.4)と、core の写しの置き換え(§4.5)。bundle-editor のアプリの写しは手順 5 で無くなる |
 | 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 未 |
 | 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 未 |
 | 5 | bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる | 未 |
@@ -110,9 +110,24 @@ E2E の落ちた 56 件(§4.1)の扱いを決める。rvc の試験の記録([te
 - コンテナを作り直すまで、空になった `bundle-editor/` が残る(前の `node_modules` のボリュームの載る先。gitignore の下)。作り直した後に消してよい。作り直した後は、直下と `packages/app` の両方で `npm ci` を流す(ボリュームの載る先を変えたため)。
 - bundle-editor の `npm run package:win`(Windows の配布物の組み立て)は、パスを直して単体試験は通るが、組み替えの後に実際には流していない。
 
-残っていること(手順 2 の後半):
+### 4.5. 手順 2 の後半: core の写しの置き換え(2026-11-29)
 
-- SiteVantage が写して持つコードを、core の参照に置き換える。`packages/app` から core をソースへの別名(tsconfig の `paths`、esbuild と vitest の alias)で読む形にする(bundle-editor のアプリと同じやり方)。単体試験 UT-338(`package.json` は core の依存を持たない)と、設計書の該当の節を一緒に改める。
+SiteVantage が bundle-editor のコードを写して持つ所を調べ直すと、写した元は 2 種類だった。
+
+| 写した元 | SiteVantage の側 | 扱い |
+|---|---|---|
+| core(`mask/projection.ts`・`nvr/layout.ts`) | `shared/pano-geometry.ts` の方向と画素の式 7 つと面の番号、`main/ai/nvr.ts` の型と定数 | **置き換えた**。core の同じ関数・定数を使う |
+| core(`nvr/nvr-archive.ts` の `parse`、`nvr/layout.ts` の `slotOf`) | `main/ai/nvr.ts` の分解と、段の中の順の割り当て | 写しのまま。形が違う(SiteVantage は例外を投げず null を返し、段の中の順で引く) |
+| bundle-editor のアプリ(`site-map.ts` の `parseQuadtree`、`map-model.ts` の `mapPlacement`、`look-controls.ts`、`cloud-material.ts`、`cloud-depth.ts` のエッジの強調、`window.ts`・`ipc.ts`・`test-hooks.ts` など) | `shared/tiled-map.ts`、`renderer/view/floor-map-geom.ts`・`floor-map-tiles.ts`・`pano-look.ts`・`cloud-material.ts`・`cloud-edl.ts`、`main/window.ts`・`ipc.ts` など | **置き換えない**。写した元のアプリは手順 5 で消すので、そのとき SiteVantage の側が唯一の実装になる。それまでに両方で要るものが出たら、手順 4 の移植のときに扱う |
+
+したこと:
+
+- core を読む口を `packages/app/src/shared/be-core.ts` の 1 ファイルにした。core の Node に依らない幾何の入口(`packages/core/src/geometry.ts`)を、相対パスで読む。別名(alias)にしなかったのは、ビルドのスクリプトと E2E が `src` を Node でそのまま読み、別名を解決できないため。`packages/app/package.json` の依存には足していない(単体試験 UT-338 のまま)。
+- core の幾何の入口に `FACE`・`wrapEquirectPixel`・`wrapCubePixel`・`NVR_ENTRY_COUNT` を足した(値は 50 個から 54 個。bundle-editor の詳細設計 §1.9、単体試験 UT-550)。core の式は変えていない。
+- SiteVantage の配布物の出自の記録が見る git のパスに `packages/core` を足した。
+- 設計書: SiteVantage の詳細設計 §15.13 と AI のラベル付けのファイルの表、bundle-editor の詳細設計 §1.9。
+
+確かめたこと: 型検査とビルドは両方で通る。単体試験は `packages/app` が 8,148 件、直下が 2,596 件すべて通る。`shared/pano-geometry.test.ts` の期待値は core の試験の値を写したもので、本体の式を通さないので、置き換えの前後で同じ値を返すことを確かめられている。
 
 ## 5. 切り出したもの
 

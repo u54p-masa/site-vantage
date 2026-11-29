@@ -273,7 +273,7 @@
 
 | 判断 | 採らなかった案と理由 |
 |---|---|
-| 方向と画素の式を BE の core から `shared/pano-geometry.ts` へ写す | `@bundle-editor/core` への依存(site-vantage は BE のワークスペースの外で、core は `sharp` など Node の native を引く)。写しても式は同じなので、BE の試験の値をそのまま単体試験の期待に使える |
+| 方向と画素の式(`rotateByQuat`・`equirectDirection`・`equirectPosition`・`cubeDirection`・`cubePosition`・`wrapEquirectPixel`・`wrapCubePixel`・`FACE`)と .nvr の定数(`NVR_ENTRY_COUNT`・`LEVEL_COUNT`・型 `NvrFormat`)は、BE の core の幾何の入口(`packages/core/src/geometry.ts`。Node に依らない)のものを使う。読む口は `shared/be-core.ts` の 1 ファイルで、相対パスで読む(`shared/pano-geometry.ts` と `main/ai/nvr.ts` はそこから再 export する) | 式を `shared/pano-geometry.ts` へ写す(統合の手順 2 までの形。同じリポジトリの `packages/` に並んだので、二重に持つ理由が無くなった)。`@bundle-editor/core` の公開 API の入口を読む(`sharp` など Node の native を引く)。別名(alias)で読む(ビルドのスクリプトと E2E は `src` を Node でそのまま読むので、別名を解決できない)。.nvr の分解(`parseNvr`)と段の中の順の割り当ては形が違うので、core と同じ式の写しのまま持つ |
 | タイルの復号を wasm の復号器で main の worker thread で行う | `sharp`(native なので esbuild で束ねられず、配布物に `node_modules` が要る)、renderer の `createImageBitmap`(画像が renderer へ出る。機能設計 §14.4 の不変条件に反する)、純 JS の復号器(WebP を持たず遅い) |
 | 作業の置き場を renderer の worker の OPFS に置く | main へ IPC で送って書く(1 枚 6 MiB の往復と、作業のファイルのための口とパスの扱いが増える)。OPFS はユーザーデータの下にあり、worker から同期の書き込みができる |
 | 2 回目はパノラマを外側に回す | 候補を外側にすると、作業のファイルを候補の数だけ読み直すか全部をメモリに置くことになる |

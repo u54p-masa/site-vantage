@@ -77,7 +77,7 @@ export interface BuildInfoInput {
   readonly target?: string;
 }
 
-/** 出自の記録を作る。汚れは packages/app/ の下だけを見る。git が使えなければ止める(出自の分からない配布物を作らない)。node の欄は Node を同梱しないので印だけ。 */
+/** 出自の記録を作る。汚れは packages/app/ と、ソースを読む packages/core/ の下だけを見る。git が使えなければ止める(出自の分からない配布物を作らない)。node の欄は Node を同梱しないので印だけ。 */
 export async function createBuildInfo(input: BuildInfoInput): Promise<BuildInfo> {
   const git = async (args: readonly string[]): Promise<string> => {
     let result;
@@ -91,7 +91,7 @@ export async function createBuildInfo(input: BuildInfoInput): Promise<BuildInfo>
   };
   const commit = (await git(['rev-parse', 'HEAD'])).trim();
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new PackageError(`git rev-parse HEAD の値が 40 桁の 16 進ではありません: ${commit}`);
-  const status = await git(['status', '--porcelain', '--', 'packages/app']);
+  const status = await git(['status', '--porcelain', '--', 'packages/app', 'packages/core']);
   return {
     name: 'site-vantage',
     version: input.version,
