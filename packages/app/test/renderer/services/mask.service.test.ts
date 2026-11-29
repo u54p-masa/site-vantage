@@ -485,3 +485,55 @@ describe('UT-9414 reset は確認が真なら maskReset の後に読み直し、
     expect(h.mask.mismatch()).toEqual([]);
   });
 });
+
+describe('UT-9419 書き込みは 1 つずつ順に流し、後の書き込みは前の書き込みの結果から列を作る', () => {
+  it('保存を待つ間に確定した removeMany は、保存の後に、直した区画を含む列で書く', async () => {
+    const h = harness();
+    const before = [hRect(), vertical(), free()];
+    await h.open(ready(before));
+    h.mask.startEdit('b');
+    h.hide.setName('直した掲示板');
+    h.hide.save();
+    await flush();
+    expect(h.maskSave).toHaveBeenCalledTimes(1);
+    const removing = h.mask.removeMany(['a']);
+    await flush();
+    // 前の書き込みの応えを待つ間は、次の maskSave を出さない。
+    expect(h.maskSave).toHaveBeenCalledTimes(1);
+    await h.save(ok(null));
+    expect(h.maskSave).toHaveBeenCalledTimes(2);
+    const second = savedAt(h, 1);
+    expect(second.map((v) => v.id)).toEqual(['b', 'c']);
+    expect(second[0]!.name).toBe('直した掲示板');
+    expect(second[0]).toBe(savedAt(h, 0)[1]);
+    await h.save(ok(null));
+    expect(await removing).toBe(true);
+    expect(h.mask.volumes()).toBe(second);
+  });
+});
+
+describe('UT-9420 前の書き込みが失敗しても、次の書き込みは止まらず、元の列から作る', () => {
+  it('保存の失敗の後の removeMany は、元の列から消した列を書く', async () => {
+    const h = harness();
+    const before = [hRect(), vertical(), free()];
+    await h.open(ready(before));
+    h.mask.startEdit('b');
+    h.hide.setName('直した掲示板');
+    h.hide.save();
+    await flush();
+    const removing = h.mask.removeMany(['a']);
+    await flush();
+    await h.save(err('forbidden'));
+    expect(h.mask.notice()).toEqual({ kind: 'saveFailed', reason: 'denied' });
+    expect(h.maskSave).toHaveBeenCalledTimes(2);
+    const second = savedAt(h, 1);
+    expect(second).toEqual([before[1], before[2]]);
+    expect(second[0]).toBe(before[1]);
+    await h.save(ok(null));
+    expect(await removing).toBe(true);
+    expect(h.mask.volumes()).toBe(second);
+    expect(h.mask.notice()).toBeNull();
+    // 編集のセッションは閉じていない(保存の失敗)。
+    expect(h.mask.editing()).toBe(true);
+  });
+});

@@ -186,6 +186,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
   - 追加: `newMaskVolume(newId(), 名前, 形, draft)` を末尾に足す(UT-9407)。
   - 編集: 名前は変わったときだけ当てる。形は、セッションの形が始めたときの形と `sameMaskShape` で同じなら形の項目に触らず、違えば `applyMaskShape`(UT-9408・UT-9409)。処理は、`draft` の項目のうち始めたときと変わった項目だけを元の `panorama`・`pointCloud` に当てる(省いてあった強さと色を、触っていないのに書き足さない。変わらなければ元の物のまま。UT-9410)。ほかの区画は元の物のまま。
   - `mask:save` が成功したら `volumes` を替えて真(`none` からなら `ready` にする)。失敗したら `notice` に `saveFailed` を入れて偽で、`volumes` は変えずセッションは閉じない(UT-9411)。待つ間に読み直しが走ったら偽。`status` が `none`・`ready` でないとき、直す区画が無くなっていたときも `saveFailed`(`other`)で偽。
+- 書き込み(`mask:save`・`mask:reset`)は 1 つずつ順に流す(`#queue`)。次の書き込みは前の応えを待ってから始め、列はそのときの `volumes` から作る(保存を待つ間に確定した削除は、保存の後に、直した区画を含む列で書く。UT-9419)。前の書き込みの失敗は次を止めない(UT-9420)。書き始める前・待つ間に読み直し(`follow`・`reset`)が走ったら、その書き込みは捨てて偽。
 - 客の `ended`: `draft` と控えを消す。
 - 客の定数: `key: 'mask'`、`section: 'mask'`、`textKeys` は `MASK_TEXT_KEYS`(`mask.editor.titleCreate`・`titleEdit`・`guide.beforePlace`・`pointDisplay.insideOnly`・`pointDisplay.highlight`)、`attributes` は `MaskServiceDeps.attributes`(無ければ null。部品はタスク 4 が入れる)。`'mask'` を `RIGHT_SECTIONS` に足すのはタスク 4 で、それまでは区画の ID の型だけを合わせる(どの区画とも合わないので、操作パネルを埋め込まない)。
 
@@ -196,5 +197,6 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 | UT-9397〜UT-9400 | `MaskBackend`(§73.3.3) | 作り物の読み取りプロセスの口 |
 | UT-9401 | 開いた bundle にだけ通る IPC と `capabilities.mask`(§73.3.2・§73.3.3) | `backend-bundle.test.ts` の本物の `BundleReader` |
 | UT-9402〜UT-9414 | `MaskService`(§73.4.2〜§73.4.4) | 作り物の bridge と、本物の `HideVolumeService` |
+| UT-9419・UT-9420 | 書き込みの順(§73.4.4) | 同上 |
 | UT-9417 | 局所で回った矩形の書き方(§73.1.4) | `mask-volume.test.ts` |
 | UT-9418 | 在るかの確かめの失敗(§73.2.3) | `project-ops.test.ts` |

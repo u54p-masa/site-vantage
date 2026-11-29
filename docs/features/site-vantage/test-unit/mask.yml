@@ -2,7 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(タスク 1。UT-9357〜UT-9372): HideVolumeService は hide-volume.service.test.ts と同じく、実物の SettingsService と NoticeService を偽の bridge の上で作る。輪郭の層は WebGL を持たない Scene の上に直接作る(hide-volume-layer.test.ts と同じ形)。
 # 操作パネル・窓・区画は TestBed を使わず、原文を読むか、部品を偽の注入で作る(hide-volume-sources.test.ts と同じ形)。客の section は今ある区画の ID で代える('mask' の区画はタスク 4 で足す)。
-# タスク 3(UT-9397〜UT-9418): MaskBackend は作り物の読み取りプロセスの口、UT-9401 は backend-bundle.test.ts の本物の BundleReader。MaskService は作り物の bridge と本物の HideVolumeService(実物の SettingsService・NoticeService)。UT-9415〜UT-9418 はタスク 1・2 の見直しの分。
+# タスク 3(UT-9397〜UT-9420。UT-9419・UT-9420 は見直しの直し): MaskBackend は作り物の読み取りプロセスの口、UT-9401 は backend-bundle.test.ts の本物の BundleReader。MaskService は作り物の bridge と本物の HideVolumeService(実物の SettingsService・NoticeService)。UT-9415〜UT-9418 はタスク 1・2 の見直しの分。
 cases:
   - id: UT-9357
     type: blackbox
@@ -749,3 +749,27 @@ cases:
     implemented: true
     input: "a. プロジェクトを置いたフォルダを chmod 0o600 にして load・save(root では飛ばす) b. パスの途中がファイル(ENOTDIR)で load"
     expected: "a. load・save とも failed denied で、ファイルは元のまま b. failed internal"
+  - id: UT-9419
+    type: blackbox
+    title: "書き込みは 1 つずつ順に流し、後の書き込みは前の書き込みの結果から列を作る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService(書き込みの列)"
+    design_ref: "detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "b を名前だけ直して保存し、その応えを待つ間に removeMany([a]) を確定する"
+    expected: "保存の応えまで 2 回目の maskSave を出さない。2 回目の列は b・c で、b は 1 回目に書いた直した区画(同じ参照)。両方の成功で removeMany は真、volumes は 2 回目の列"
+  - id: UT-9420
+    type: blackbox
+    title: "前の書き込みが失敗しても次の書き込みは止まらず、元の列から作る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService(書き込みの列)"
+    design_ref: "detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "UT-9419 と同じ順で、1 回目の maskSave を forbidden で失敗させる"
+    expected: "notice は saveFailed/denied。2 回目の maskSave は元の b・c(同じ参照)で出て、成功で removeMany は真、volumes は 2 回目の列、notice は null。編集のセッションは閉じない"

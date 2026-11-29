@@ -99,6 +99,8 @@ export class MaskService {
   /** 読み直しの世代(follow と reset で進める。古い応えを捨てる)。 */
   #generation = 0;
   #edit: MaskEdit | null = null;
+  /** 書き込みの列(mask:save・mask:reset を 1 つずつ順に流す。§73.4.4)。 */
+  #queue: Promise<unknown> = Promise.resolve();
 
   readonly #status = signal<MaskStatus>('off');
   readonly status: Signal<MaskStatus> = this.#status.asReadonly();
@@ -254,22 +256,18 @@ export class MaskService {
       return false;
     }
     const name = session.name.trim();
-    const list = this.#volumes();
-    let next: readonly Volume[];
-    if (edit.id === null) {
-      next = [...list, newMaskVolume(this.#deps.newId?.() ?? crypto.randomUUID(), name, shape, draft)];
-    } else {
+    const id = edit.id === null ? (this.#deps.newId?.() ?? crypto.randomUUID()) : null;
+    // 列は書き始めるときの volumes から作る(前の書き込みの結果に重ねる。§73.4.4)。
+    return this.#write(site, (list) => {
+      if (id !== null) return [...list, newMaskVolume(id, name, shape, draft)];
       const target = list.find((v) => v.id === edit.id);
       if (target === undefined) {
         this.#notice.set(saveFailed('other'));
-        return false;
+        return null;
       }
       const updated = this.#updated(target, edit, name, shape, draft);
-      next = list.map((v) => (v.id === edit.id ? updated : v));
-    }
-    if (!(await this.#write(site, next))) return false;
-    if (status === 'none') this.#status.set('ready');
-    return true;
+      return list.map((v) => (v.id === edit.id ? updated : v));
+    });
   }
 
   /** 直した区画: 名前は変わったときだけ、形は始めたときと違うときだけ、処理は変わった項目だけを当てる(§73.4.4)。 */
@@ -282,15 +280,42 @@ export class MaskService {
     return v;
   }
 
-  /** 列を書く。待つ間に読み直し(サイトの切り替え・reset)が走ったら捨てて偽。成功したら volumes を替え、輪郭を残る区画に絞る。 */
-  async #write(site: MaskSite, next: readonly Volume[]): Promise<boolean> {
+  /**
+   * 書き込みを 1 つずつ順に流す(§73.4.4)。前の書き込みの応えを待ってから run を始める。前の失敗は次を止めない。
+   * 書き込みが重なったとき、古い写しから作った列で前の書き込みを上書きしないため。
+   */
+  #enqueue<T>(run: () => Promise<T>): Promise<T> {
+    const next = this.#queue.then(run);
+    this.#queue = next.catch(() => undefined);
+    return next;
+  }
+
+  /**
+   * 列を書く(順に流す)。build は書き始めるときの volumes から列を作る(null なら書かずに偽)。
+   * 待つ間・書き始める前に読み直し(サイトの切り替え・reset)が走ったら捨てて偽。成功したら volumes を替え(none なら ready にする)、輪郭を残る区画に絞る。
+   */
+  #write(site: MaskSite, build: (list: readonly Volume[]) => readonly Volume[] | null): Promise<boolean> {
     const generation = this.#generation;
-    const r = await this.#deps.bridge.maskSave(site.handle, next);
-    if (generation !== this.#generation) return false;
-    if (!r.ok) {
-      this.#notice.set(saveFailed(r.error.kind));
-      return false;
-    }
+    return this.#enqueue(async () => {
+      if (generation !== this.#generation) return false;
+      const status = this.#status();
+      if (status !== 'none' && status !== 'ready') return false;
+      const next = build(this.#volumes());
+      if (next === null) return false;
+      const r = await this.#deps.bridge.maskSave(site.handle, next);
+      if (generation !== this.#generation) return false;
+      if (!r.ok) {
+        this.#notice.set(saveFailed(r.error.kind));
+        return false;
+      }
+      if (status === 'none') this.#status.set('ready');
+      this.#applySaved(next);
+      return true;
+    });
+  }
+
+  /** 書けた列を当てる。 */
+  #applySaved(next: readonly Volume[]): void {
     // 保存の失敗の知らせだけを消す(読み替え・読めない形の知らせは残す)。
     if (this.#notice()?.kind === 'saveFailed') this.#notice.set(null);
     this.#volumes.set(next);
@@ -298,7 +323,6 @@ export class MaskService {
     const cur = this.#outlined();
     if ([...cur].some((id) => !ids.has(id))) this.#outlined.set(new Set([...cur].filter((id) => ids.has(id))));
     if (this.#hoverId() !== null && !ids.has(this.#hoverId()!)) this.#hoverId.set(null);
-    return true;
   }
 
   /** 客の ended: 処理の欄を消す。 */
@@ -330,7 +354,7 @@ export class MaskService {
     const now = this.#editingId();
     const drop = new Set(targets.map((v) => v.id).filter((id) => id !== now));
     if (drop.size === 0) return false;
-    return this.#write(site, this.#volumes().filter((v) => !drop.has(v.id)));
+    return this.#write(site, (list) => list.filter((v) => !drop.has(v.id)));
   }
 
   /** 「新しく始める」(§73.4.3): 確認が真なら空のプロジェクトで置き換え、follow と同じく読み直す。編集中・書き出しの間はしない。 */
@@ -340,7 +364,7 @@ export class MaskService {
     const generation = this.#generation;
     if (!(await this.#deps.confirmReset())) return;
     if (generation !== this.#generation) return;
-    const r = await this.#deps.bridge.maskReset(site.handle);
+    const r = await this.#enqueue(() => this.#deps.bridge.maskReset(site.handle));
     if (generation !== this.#generation) return;
     if (!r.ok) {
       this.#notice.set(saveFailed(r.error.kind));
