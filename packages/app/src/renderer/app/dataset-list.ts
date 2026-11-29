@@ -1,6 +1,7 @@
-// データセットの節(機能設計 §2.4.4・§2.10)。点の色がデータセットの色の間は行に色の見本を出す(機能設計 §47.2)。
+// データセットの節(機能設計 §2.4.4・§2.10)。bundle の解凍中は行に「解凍中 42%」を出し、開けなかった理由は入口の種類で文言を分ける(詳細設計 §72.7.3・§72.7.5)。点の色がデータセットの色の間は行に色の見本を出す(機能設計 §47.2)。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { datasetColorOf } from '../../shared/cloud-display.ts';
+import { extractPercent, openFailureText } from '../services/bundle-entry.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { NoticeService } from '../services/notice.service.ts';
@@ -13,7 +14,7 @@ import { NOTICE_DATASETS, SiteService } from '../services/site.service.ts';
     <div class="panel-head">{{ i18n.t('datasets.title', { shown: site.shownCount(), total: site.datasets().length }) }}</div>
     @if (failure(); as f) {
       <div class="notice-box" data-testid="datasets-error">
-        {{ i18n.t('datasets.failed', { reason: i18n.t('errors.' + f.kind) }) }}
+        {{ i18n.t(f.key, { reason: i18n.t(f.reasonKey, f.params) }) }}
         <button type="button" class="btn" data-testid="datasets-retry" (click)="site.retryDatasets()">{{ i18n.t('notice.retry') }}</button>
       </div>
     }
@@ -35,7 +36,9 @@ import { NOTICE_DATASETS, SiteService } from '../services/site.service.ts';
               }
               <span class="label">{{ d.label }}</span>
             </label>
-            @if (d.state === 'preparing') {
+            @if (d.extract) {
+              <span class="progress" data-testid="dataset-extracting">{{ i18n.t('bundle.extracting', { percent: percentOf(d.extract) }) }}</span>
+            } @else if (d.state === 'preparing') {
               <span class="progress">{{ i18n.t('datasets.preparing') }}</span>
             }
           }
@@ -66,12 +69,19 @@ export class DatasetList {
   readonly #settings = inject(SettingsService);
   /** 点の色がデータセットの色か。 */
   protected readonly datasetColors = computed(() => this.#settings.settings().pointColorMode === 'dataset');
-  protected readonly failure = computed(() => this.#notices.of(NOTICE_DATASETS));
+  protected readonly failure = computed(() => {
+    const n = this.#notices.of(NOTICE_DATASETS);
+    return n === null ? null : openFailureText(n, this.site.isBundle());
+  });
   protected readonly status = computed(() => {
     if (this.site.datasetsState() === 'loading') return this.i18n.t('datasets.loading');
     if (this.site.selectedSite() === null) return this.i18n.t('datasets.none');
     return this.site.datasetsState() === 'ready' && this.site.datasets().length === 0 ? this.i18n.t('datasets.empty') : null;
   });
+
+  protected percentOf(p: { readonly done: number; readonly total: number }): number {
+    return extractPercent(p);
+  }
 
   protected colorOf(position: number): string {
     return datasetColorOf(position);

@@ -139,6 +139,8 @@ export const appConfig: ApplicationConfig = {
         const instances = inject(InstanceService);
         instances.setSelectionListener((selected) => site.selectionChanged(selected));
         instances.setConnectivityListener((event) => site.connectivityChanged(event));
+        // bundle の解凍の進み具合(詳細設計 §72.7.3)。
+        inject(BridgeService).api.onBundleProgress((event) => site.bundleProgress(event));
         const poi = inject(PoiService);
         site.setSiteListener((handle) => poi.setSite(handle));
         return site;
@@ -181,7 +183,6 @@ export const appConfig: ApplicationConfig = {
       useFactory: () => {
         const i18n = inject(I18nService);
         const site = inject(SiteService);
-        const instances = inject(InstanceService);
         const poi = inject(PoiService);
         const filter = new PoiFilterService({
           settings: inject(SettingsService),
@@ -191,7 +192,8 @@ export const appConfig: ApplicationConfig = {
           labels: () => ({ unnamed: i18n.t('poiTree.unnamed'), ungrouped: i18n.t('poiTree.ungrouped'), untyped: i18n.t('poiTree.untyped') }),
         });
         effect(() => {
-          const instanceId = instances.selectedId();
+          // 鍵は記録の鍵(詳細設計 §72.7.4)。IVION はインスタンスの ID で今までと同じ。
+          const instanceId = site.settingsKey();
           const opened = site.selectedSite();
           untracked(() => filter.follow(instanceId === null || opened === null ? null : { instanceId, siteId: opened.id }));
         });
@@ -206,12 +208,12 @@ export const appConfig: ApplicationConfig = {
       provide: CropService,
       useFactory: () => {
         const site = inject(SiteService);
-        const instances = inject(InstanceService);
         const dollhouse = inject(DollhouseService);
         const crop = new CropService({ settings: inject(SettingsService), notices: inject(NoticeService), bounds: () => site.bounds(), floors: () => dollhouse.floors() });
         // サイトの切り替えへの追従(詳細設計 §10.8)。選択中のインスタンスとサイトの組だけを見る。
         effect(() => {
-          const instanceId = instances.selectedId();
+          // 鍵は記録の鍵(詳細設計 §72.7.4)。IVION はインスタンスの ID で今までと同じ。
+          const instanceId = site.settingsKey();
           const opened = site.selectedSite();
           untracked(() => crop.follow(instanceId === null || opened === null ? null : { instanceId, siteId: opened.id }));
         });
@@ -222,7 +224,6 @@ export const appConfig: ApplicationConfig = {
       provide: HideVolumeService,
       useFactory: () => {
         const site = inject(SiteService);
-        const instances = inject(InstanceService);
         const i18n = inject(I18nService);
         const confirm = inject(ConfirmRequests);
         const volume = inject(VolumeService);
@@ -249,7 +250,8 @@ export const appConfig: ApplicationConfig = {
         });
         // サイトの切り替えへの追従と、排他の終わり(体積の計測・計測の道具で保存せずに終える。3D モデルの選択では終えない。詳細設計 §62.7・§62.22)。
         effect(() => {
-          const instanceId = instances.selectedId();
+          // 鍵は記録の鍵(詳細設計 §72.7.4)。IVION はインスタンスの ID で今までと同じ。
+          const instanceId = site.settingsKey();
           const opened = site.selectedSite();
           untracked(() => hide.follow(instanceId === null || opened === null ? null : { instanceId, siteId: opened.id }));
         });
@@ -268,11 +270,11 @@ export const appConfig: ApplicationConfig = {
       provide: DollhouseService,
       useFactory: () => {
         const site = inject(SiteService);
-        const instances = inject(InstanceService);
         const dollhouse = new DollhouseService({ settings: inject(SettingsService), notices: inject(NoticeService), bridge: inject(BridgeService).api, bounds: () => site.bounds() });
         // サイトの切り替えへの追従と、開いたサイトの階の読み込み(詳細設計 §12.7.1)。
         effect(() => {
-          const instanceId = instances.selectedId();
+          // 鍵は記録の鍵(詳細設計 §72.7.4)。IVION はインスタンスの ID で今までと同じ。
+          const instanceId = site.settingsKey();
           const opened = site.selectedSite();
           untracked(() => dollhouse.follow(instanceId === null || opened === null ? null : { instanceId, siteId: opened.id }));
         });
@@ -889,7 +891,6 @@ export const appConfig: ApplicationConfig = {
         const scene = inject(Model3dSceneService);
         const adapter = inject(Model3dLayerAdapter);
         const site = inject(SiteService);
-        const instances = inject(InstanceService);
         const crop = inject(CropService);
         const hide = inject(HideVolumeService);
         const dollhouse = inject(DollhouseService);
@@ -918,7 +919,8 @@ export const appConfig: ApplicationConfig = {
           crop: { settled: () => crop.settled(), box: () => crop.box() },
           site: () => {
             const handle = site.openHandle();
-            const instanceId = instances.selectedId();
+            // 簡易物理のサイトの鍵も記録の鍵(詳細設計 §72.7.4)。
+            const instanceId = site.settingsKey();
             const opened = site.selectedSite();
             return handle === null || instanceId === null || opened === null ? null : { handle, instanceId, siteId: opened.id };
           },

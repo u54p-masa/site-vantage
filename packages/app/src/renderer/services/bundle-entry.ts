@@ -1,0 +1,74 @@
+// bundle の入口の画面の判断(詳細設計 §72.7)。画面の部品は配線と表示だけを持ち、入口の種類で何を出すか・自動で開く条件・解凍の割合・開けなかった理由の文言はここで決める。
+import { GB_BYTES } from '../../shared/cache-api.ts';
+import type { InstanceView, SiteView } from '../../shared/bridge-api.ts';
+import type { ErrorKind, ResultError } from '../../shared/result.ts';
+import type { NoticeParams } from './notice.service.ts';
+
+/** 入口が bundle の行か(§72.6.1)。 */
+export function isBundleEntry(entry: Pick<InstanceView, 'kind'> | null): boolean {
+  return entry?.kind === 'bundle';
+}
+
+/** サイトの一覧を読んだ後に自動で開くか。bundle の入口で、サイトが 1 件のときだけ(IVION の入口は 1 件でも開かない。§72.7.2)。 */
+export function shouldAutoOpen(entry: Pick<InstanceView, 'kind'> | null, sites: readonly SiteView[]): boolean {
+  return isBundleEntry(entry) && sites.length === 1;
+}
+
+/**
+ * 設定(クロップ・スペースクリア・ドールハウス・POI の絞り込み・簡易物理)とプロジェクトを引く鍵(§72.7.4)。
+ * 開き終えた後は site:open の recordKey。IVION は開き終える前もインスタンスの ID(サイトを選んだ時点で引いていた今までの動きを保つ。recordKey も同じ値)。
+ * bundle は開き終えるまで鍵が決まらない(serial から求める)ので null。
+ */
+export function settingsKey(recordKey: string | null, entry: Pick<InstanceView, 'id' | 'kind'> | null): string | null {
+  if (recordKey !== null) return recordKey;
+  return entry !== null && entry.kind === 'ivion' ? entry.id : null;
+}
+
+/** 解凍の進み具合(DatasetRow.extract。バイト数)。 */
+export interface ExtractProgress {
+  readonly done: number;
+  readonly total: number;
+}
+
+/** 解凍の割合(切り捨ての百分率、0〜100)。total が 0 なら 0。 */
+export function extractPercent(p: ExtractProgress): number {
+  if (!(p.total > 0)) return 0;
+  return Math.min(100, Math.max(0, Math.floor((p.done / p.total) * 100)));
+}
+
+/** パスを max 字に収める。越えれば先頭を「…」にして末尾(ファイル名の側)を残す。 */
+export function shortenPath(path: string, max: number): string {
+  if (path.length <= max) return path;
+  return `…${path.slice(path.length - (max - 1))}`;
+}
+
+/** bundle の入口で、辞書の bundle.errors に文言を持つ開けなかった理由(§72.7.5)。 */
+export const BUNDLE_ERROR_KINDS: readonly ErrorKind[] = ['noSpace', 'unsupported', 'invalid', 'notFound'];
+
+/** 空きの不足の数字(GB、小数 1 桁)。noSpace で stats に needBytes と freeBytes があるときだけ。ほかは null。 */
+export function bundleErrorParams(error: Pick<ResultError, 'kind' | 'stats'>): NoticeParams | null {
+  if (error.kind !== 'noSpace') return null;
+  const need = error.stats?.['needBytes'];
+  const free = error.stats?.['freeBytes'];
+  if (typeof need !== 'number' || typeof free !== 'number') return null;
+  const gb = (bytes: number): string => (bytes / GB_BYTES).toFixed(1);
+  return { need: gb(need), free: gb(free) };
+}
+
+/** サイトを開けなかったときの文言の鍵(外の文・理由・差し込む値)。 */
+export interface OpenFailureText {
+  readonly key: string;
+  readonly reasonKey: string;
+  readonly params: NoticeParams;
+}
+
+/**
+ * サイトを開けなかった知らせ(NOTICE_DATASETS)の文言。IVION の入口は今までどおり datasets.failed と errors.<kind>。
+ * bundle の入口は bundle.openFailed で、BUNDLE_ERROR_KINDS は bundle.errors.<kind>(noSpace は数字があるときだけ)、ほかは errors.<kind>。
+ */
+export function openFailureText(n: { readonly kind: string; readonly params?: NoticeParams }, bundle: boolean): OpenFailureText {
+  const params = n.params ?? {};
+  if (!bundle) return { key: 'datasets.failed', reasonKey: `errors.${n.kind}`, params };
+  const own = BUNDLE_ERROR_KINDS.includes(n.kind as ErrorKind) && (n.kind !== 'noSpace' || n.params !== undefined);
+  return { key: 'bundle.openFailed', reasonKey: own ? `bundle.errors.${n.kind}` : `errors.${n.kind}`, params };
+}

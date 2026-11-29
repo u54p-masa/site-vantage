@@ -6,6 +6,7 @@ import { InstanceService } from '../services/instance.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { ThemeService } from '../services/theme.service.ts';
+import { isBundleEntry } from '../services/bundle-entry.ts';
 import { displayName, userOf, userSubline } from './user-name.ts';
 import { setBottomVisible } from '../../shared/center-layout.ts';
 
@@ -166,7 +167,11 @@ export class TopBar {
   protected readonly menuOpen = signal(false);
   protected readonly langOpen = signal(false);
   protected readonly themeOpen = signal(false);
-  protected readonly loggedIn = computed(() => this.instances.selected()?.auth === 'loggedIn');
+  /** ログイン済みの IVION のインスタンスか。bundle の行はログインを持たないので、ユーザーメニューでなく言語とテーマのボタンを出す(詳細設計 §72.7.2)。 */
+  protected readonly loggedIn = computed(() => {
+    const s = this.instances.selected();
+    return s?.auth === 'loggedIn' && !isBundleEntry(s);
+  });
   readonly #user = computed(() => userOf(this.instances.auth()));
   readonly #name = computed(() => displayName(this.#user(), this.i18n.language()));
   /** 名前のボタンとメニューの先頭の名前(機能設計 §59.3)。 */

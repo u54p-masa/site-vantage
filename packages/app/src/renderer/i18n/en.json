@@ -3097,5 +3097,27 @@
     "menu": {
       "save": "Save current view"
     }
+  },
+  "bundle": {
+    "open": "Open bundle",
+    "missing": "File not found",
+    "extracting": "Extracting {percent}%",
+    "opening": "Opening the bundle…",
+    "openFailed": "Cannot open the bundle. {reason}",
+    "addFailed": "Cannot add the bundle to the list. {reason}",
+    "removeTitle": "Remove \"{name}\" from the list",
+    "removeBody": "It is removed from the list. The bundle file and records such as measurements are not deleted.",
+    "remove": "Remove",
+    "info": {
+      "path": "File",
+      "file": "File status",
+      "fileFound": "Found"
+    },
+    "errors": {
+      "noSpace": "Not enough free space (need {need} GB, free {free} GB)",
+      "unsupported": "This format (NVD) cannot be opened",
+      "invalid": "Cannot read this file as a bundle",
+      "notFound": "File not found"
+    }
   }
 }

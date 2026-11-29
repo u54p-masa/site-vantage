@@ -270,6 +270,67 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 - `bundleWorkRoot`: `join(userData, 'bundle-work')`。`bundles` は `new BundleStore(settings)`。`sendBundleProgress` はほかの知らせと同じ `send`(試験の口の記録を通る)。
 - アプリを終えるとき(`before-quit`): `Backend.closeBundle()` が、bundle を開いている(開いている途中の)ときだけ `siteClose()` を呼び、読み取りプロセスを止める。IVION のサイトは今までどおり触らない。
 - `main.ts` は単体試験の対象外。包みは小さく保ち、起動できることは手での確かめと E2E で見る。
+- 束ね方: `scripts/build.ts` は読み取りプロセスを ESM(`dist/main/bundle-reader.mjs`)に束ねる。core の依存の yauzl は CommonJS で `fs` などを `require` するので、ESM の束のままでは読み込みの時点で「Dynamic require of "fs" is not supported」で落ちる(タスク 6 の手での確かめで見つけた)。読み取りプロセスの束の先頭にだけ `createRequire` で `require` を置く(`scripts/esm-require.ts` の `ESM_REQUIRE_BANNER`。UT-9336・UT-9337)。
+
+### 72.7. 画面: 「bundle を開く」と bundle の行
+
+左パネルの入口の一覧に「bundle を開く」と bundle の行を足し、bundle の行を選んだらサイトの選択を飛ばして開く。IVION の入口の画面の動き(ログインの節・サイトの一覧・サイトを 1 件でも自動で開かないこと・設定の鍵)は変えない。画面の図(`docs/features/site-vantage/ui/`)はまだ足していない(この節の文章と表が画面の説明)。
+
+| ファイル | 中身 |
+|---|---|
+| `src/renderer/services/bundle-entry.ts` | 画面の判断の純関数: `isBundleEntry`・`shouldAutoOpen`・`settingsKey`・`extractPercent`・`shortenPath`・`BUNDLE_ERROR_KINDS`・`bundleErrorParams`・`openFailureText` |
+| `src/renderer/services/instance.service.ts` | `addBundle()`・`bundleError` |
+| `src/renderer/services/site.service.ts` | `recordKey`・`isBundle`・`settingsKey`・`bundleProgress(event)`・`DatasetRow.extract`・自動で開く(`loadSites`)・空きの不足の数字を知らせに添える(`openSite`) |
+| `src/renderer/app.config.ts`・`services/project-ports.ts` | 設定とプロジェクトの鍵を `site.settingsKey()` へ替える。`onBundleProgress` を `site.bundleProgress` へつなぐ |
+| `src/renderer/app/instance-panel.ts`・`info-rows.ts`・`confirm-dialog.ts`・`left-panel.ts`・`dataset-list.ts`・`top-bar.ts` | 表示と配線だけ(判断は上の純関数とサービス) |
+| `src/renderer/i18n/ja.json`・`en.json` | `bundle.*` |
+
+画面の部品(`src/renderer/app/*.ts`)はカバレッジの対象外なので、判断は `bundle-entry.ts` とサービスに置いて単体試験で見る(UT-9315〜UT-9318・UT-9331〜UT-9335)。
+
+#### 72.7.1. 入口の一覧
+
+| 場所 | 出すもの | 文言の鍵 |
+|---|---|---|
+| 入口の一覧の見出し(「+」の左) | 「bundle を開く」のボタン(`data-testid="bundle-open"`)。押すと `InstanceService.addBundle()` | `bundle.open` |
+| 見出しの下 | 「bundle を開く」の失敗(`bundleError`。次の `addBundle` で消す) | `bundle.addFailed`(`{reason}` は `errors.<kind>`) |
+| bundle の行(`data-kind="bundle"`) | 1 行目に名前、2 行目にパス(40 字を越えれば先頭を「…」にして末尾を残す。全体はツールチップ。`data-testid="bundle-path"`)。`missing` なら 3 行目に「ファイルが見つかりません」(`bundle-missing`) | `bundle.missing` |
+| 行のメニューの「削除」 | 今と同じ確認(`dialog`)。題は「「{name}」を一覧から外す」、本文は「一覧から外します。bundle のファイルと、計測などの記録は消えません。」、ボタンは「外す」。押すと今の `instancesRemove(id)` | `bundle.removeTitle`・`bundle.removeBody`・`bundle.remove` |
+| 入口の情報のサブパネル | 表示名・ファイル(パスの全体)・接続・ファイルの状態(あり / ファイルが見つかりません)。URL・ログイン・ユーザー名・通信・キャッシュは出さない(`instanceInfoRows`) | `bundle.info.path`・`bundle.info.file`・`bundle.info.fileFound` |
+
+- `addBundle()`: `bundlesAdd()` → 取り消し(null)なら何もしない。行が返れば一覧に足し(同じ ID の行があれば置き換え)、`select(id)` で接続する(未保存の確認を含めて今の接続と同じ道。UT-9315)。失敗は種別を `bundleError` に置く(`aborted` は置かない)。パスはレンダラから渡さない(ファイルは main がダイアログで選ぶ。§72.6.5)。
+- bundle の行はログインの状態を持たない(main が `auth: 'loggedIn'`・`connectivity: 'online'` を返す。§72.6.1)。上端のオフラインの印は出ない。上端の帯は、bundle の行を選んでいる間はユーザーメニュー(「ログイン中」)でなく、未ログインのときと同じ言語とテーマのボタンを出す(`top-bar.ts` の `loggedIn` が bundle の行では偽)。行のキャッシュの大きさは 0 なので出ない。
+- `missing` の行も選べて接続できる。接続すると自動で開こうとし、main が `notFound` を返すので「ファイルが見つかりません」を出す(ファイルを置き直せば「再試行」で開く。`missing` は一覧を読んだ時点の値なので、開けるかは開くときに決める)。
+
+#### 72.7.2. bundle の行を選んだとき
+
+- ログインの節を出さない(`leftPanelParts` の `loggedIn` を、bundle の行では真として渡す)。
+- サイトの一覧の節(`sv-site-list`)を出さない。代わりに同じ場所へ bundle の状態(`data-testid="bundle-status"`)を置く: 開いている途中(`datasetsState` が `loading`)は「bundle を開いています…」(`bundle.opening`)、解凍中のデータセットごとに「{label} — 解凍中 42%」(`bundle-extracting`)、開けなかったら理由と「再試行」(`bundle-open-error`・`bundle-retry`。§72.7.5)。サイトの情報のサブパネルは今と同じに出す。データセットの節は今と同じ。
+- 自動で開く: `SiteService.loadSites()` が一覧を読み終えたとき、`shouldAutoOpen(入口, 一覧)`(入口が bundle で、サイトが 1 件)が真で、開いている(開いている途中の)サイトが無ければ、そのサイトを `openSite` する(UT-9316)。IVION の入口では 1 件でも開かない。一覧を読み直しても開いているサイトを開き直さない。
+
+#### 72.7.3. 解凍の進み具合
+
+- `app.config.ts` が `onBundleProgress` を `SiteService.bundleProgress(event)` へつなぐ。
+- `bundleProgress`: 開いているサイトの `handle` と合い、そのデータセットの行があるときだけ、行の `extract` に `running` なら `{ done, total }`、`done`・`failed` なら null を入れる(UT-9318)。閉じた後の通知は捨てる。`DatasetRow.extract` は省ける(省いたものと null は解凍していない)。今の行の値(`toEqual` で見る試験)を変えないため、行を作るときは置かない。
+- 割合は `extractPercent`(`done / total` の切り捨ての百分率、0〜100、`total` が 0 なら 0)。データセットの行は、`extract` があれば「準備中…」の代わりに「解凍中 42%」(`dataset-extracting`。`bundle.extracting`)。
+
+#### 72.7.4. 設定とプロジェクトの鍵
+
+- `SiteService.recordKey`: `site:open` の戻りの `recordKey`。開く前・開いている途中・閉じた後は null(UT-9317)。
+- `SiteService.settingsKey`(computed): 開いている(開いている途中を含む)サイトが無ければ null、あれば `settingsKey(recordKey, 入口)`。`settingsKey` は `recordKey` があればそれ、無ければ IVION の入口はインスタンスの ID、bundle の入口は null(UT-9331)。
+- 今の IVION の画面は、サイトを選んだ時点(`site:open` の戻りの前)にインスタンスの ID とサイトの ID で設定を引いていた。`recordKey` だけを見ると、引く時機が `site:open` の戻りの後へずれるので、IVION の入口では開き終える前もインスタンスの ID を返す(開き終えた後の `recordKey` も同じ値なので、computed の値は変わらず、追従の effect は走り直さない)。bundle の鍵は serial から求めるので開き終えるまで決まらず、その間は null(設定を引かない)。
+- `app.config.ts` の `filter.follow`・`crop.follow`・`hide.follow`・`dollhouse.follow` の `instanceId` と、簡易物理の `site()` の `instanceId` は `site.settingsKey()`。`project-ports.ts` の `instanceId()`(関連の行の鍵)も `site.settingsKey()`。関連の行を押してサイトを開く口(`openSite`)は今のまま選択中の入口の ID と比べる(bundle の関連の行からは開かない)。
+
+#### 72.7.5. 開けなかった理由の文言
+
+- `openSite` の失敗は今と同じく `NOTICE_DATASETS` に種別で知らせる。`noSpace` で `stats` に `needBytes`・`freeBytes` があれば、`bundleErrorParams` が GB(10^9 バイト、小数 1 桁)の文字列 `{ need, free }` にして知らせに添える。数字の無い失敗は今までどおり添えない。
+- 文言は `openFailureText(知らせ, bundle か)`: IVION の入口は今までどおり `datasets.failed` と `errors.<kind>`。bundle の入口は外の文が `bundle.openFailed`、理由が下の表(`BUNDLE_ERROR_KINDS`)、ほかは `errors.<kind>`。数字の無い `noSpace` は `errors.noSpace`(UT-9334)。データセットの節と bundle の状態の両方がこれを使う。
+
+| 種別 | 文言の鍵 | 日本語 |
+|---|---|---|
+| `noSpace` | `bundle.errors.noSpace` | 空きが足りません(必要 {need} GB、空き {free} GB) |
+| `unsupported` | `bundle.errors.unsupported` | この形式(NVD)は開けません |
+| `invalid` | `bundle.errors.invalid` | bundle として読めません |
+| `notFound` | `bundle.errors.notFound` | ファイルが見つかりません |
 
 ### 72.8. 守り
 

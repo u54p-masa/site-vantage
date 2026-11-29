@@ -1,6 +1,6 @@
 // instance.service.ts(詳細設計 §1.4・§4.2)。
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS } from '../../../src/shared/bridge-api.ts';
+import { DEFAULT_SETTINGS, type InstanceView } from '../../../src/shared/bridge-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
 import { InstanceService } from '../../../src/renderer/services/instance.service.ts';
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
@@ -257,5 +257,50 @@ describe('UT-588 instance.service は InstanceView の接続の状態と connect
     h.fireConnectivity({ instanceId: 'a', connectivity: 'offline', reason: 'unreachable', lastOnlineAt: 2000 });
     expect(pick('a')).toEqual({ connectivity: 'offline', reason: 'unreachable', lastOnlineAt: 2000 });
     expect(pick('b')).toEqual({ connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: 500 });
+  });
+});
+
+describe('UT-9315 addBundle は bundlesAdd の行を一覧に足して選ぶ。null(取り消し)は一覧も選択も変えない(詳細設計 §72.7)', () => {
+  const B: InstanceView = { id: 'bundle-row', kind: 'bundle', url: '', name: 'office', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null, path: '/data/office.zip', missing: false };
+
+  it('a 足した行が一覧の末尾に入り、メインの選択(instancesSelect)まで進む。同じ行が返れば重ねない', async () => {
+    const h = instanceHarness({ bundlesAdd: async () => ok(B) });
+    await h.s.load();
+    await h.s.addBundle();
+    expect(h.s.instances().map((i) => i.id)).toEqual(['a', 'b', 'bundle-row']);
+    expect(h.s.selectedId()).toBe('bundle-row');
+    expect(h.s.pickedId()).toBe('bundle-row');
+    expect(h.calls).toEqual(['bundle-row']);
+    expect(h.seen).toEqual([null, 'bundle-row']);
+    await h.s.addBundle();
+    expect(h.s.instances().filter((i) => i.id === 'bundle-row').length).toBe(1);
+    expect(h.s.bundleError()).toBeNull();
+  });
+
+  it('b null(取り消し)は一覧も選択も変えず、選択の口を呼ばない', async () => {
+    const h = instanceHarness({ bundlesAdd: async () => ok(null) });
+    await h.s.load();
+    await h.s.select('a');
+    h.calls.length = 0;
+    h.seen.length = 0;
+    await h.s.addBundle();
+    expect(h.s.instances().map((i) => i.id)).toEqual(['a', 'b']);
+    expect(h.s.selectedId()).toBe('a');
+    expect(h.calls).toEqual([]);
+    expect(h.seen).toEqual([]);
+    expect(h.s.bundleError()).toBeNull();
+  });
+
+  it('c 失敗は種別を bundleError に置き、一覧と選択を変えない。次の addBundle で消す', async () => {
+    let fail = true;
+    const h = instanceHarness({ bundlesAdd: async () => (fail ? err('storage') : ok(null)) });
+    await h.s.load();
+    await h.s.addBundle();
+    expect(h.s.bundleError()).toBe('storage');
+    expect(h.s.instances().length).toBe(2);
+    expect(h.s.selectedId()).toBeNull();
+    fail = false;
+    await h.s.addBundle();
+    expect(h.s.bundleError()).toBeNull();
   });
 });

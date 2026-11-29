@@ -26,7 +26,7 @@ docs/
 |---|---|---|
 | 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。E2E はコンテナで動き、480 件が通る。落ちる 56 件は組み替えの前の基準として残した(§4.2。うち 12 件は原因を言い切れていない) |
 | 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 済み。フォルダの組み替え(§4.4)と、core の写しの置き換え(§4.5)。bundle-editor のアプリの写しは手順 5 で無くなる |
-| 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 設計は了承済み(2026-11-29。[integration-step3-design.md](integration-step3-design.md))。実装の計画を書いた([integration-step3-plan.md](integration-step3-plan.md)。8 タスク)。ブランチ `integration-step3` で実装中。段 1(`SiteSource` の切り出し。§4.6)と段 2(core の読むだけの入口と、階と地図の読み手の移動。§4.7)は済み。段 3(読み取りプロセスの中身・作業フォルダ・見本の bundle と、main の側の `BundleSession`。§4.8)まで済み。段 4 は main の側(入口の一覧と `Backend` の分岐・IPC。§4.8)まで済み、画面はまだ |
+| 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 設計は了承済み(2026-11-29。[integration-step3-design.md](integration-step3-design.md))。実装の計画を書いた([integration-step3-plan.md](integration-step3-plan.md)。8 タスク)。ブランチ `integration-step3` で実装中。段 1(`SiteSource` の切り出し。§4.6)と段 2(core の読むだけの入口と、階と地図の読み手の移動。§4.7)は済み。段 3(読み取りプロセスの中身・作業フォルダ・見本の bundle と、main の側の `BundleSession`。§4.8)まで済み。段 4(main の側の入口の一覧と `Backend` の分岐・IPC、画面の「bundle を開く」と bundle の行。§4.8)まで済み。製品の起動で見本の bundle が開くことを手で確かめた。残りは段 5(bundle で使えない機能を押せなくする)と E2E |
 | 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 未 |
 | 5 | bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる | 未 |
 
@@ -188,6 +188,24 @@ bundle の zip を読む読み取りプロセスの中身(`BundleReader`。Elect
 
 確かめたこと: `packages/app` の型検査とビルドは通る。単体試験は 8,233 件すべて通る(足したのは UT-9298〜UT-9314・UT-9327〜UT-9329 の 20 ケース。今の試験は、足した項目(`kind`・`recordKey`・`capabilities`・`bundles:add`)のために期待とチャネルの数だけを直した)。`main.ts` の配線(ダイアログと `utilityProcess`)は単体試験の対象外で、起動できることは次のタスクの手での確かめと E2E(タスク 8)で見る。
 
+**段 4 の画面(タスク 6)**: 左パネルの入口の一覧に「bundle を開く」と bundle の行(名前の下にパス、ファイルが無ければその印)を足し、bundle の行を選ぶとログインの節とサイトの一覧の節を出さずに、サイトが 1 件ならそのまま開く。解凍の進み具合をデータセットの行と左パネルに出し、開けなかった理由(空きの不足は必要と空きの GB、NVD、bundle として読めない、ファイルが無い)を辞書の `bundle.*` で出す。SiteVantage の詳細設計 §72.7。画面の図(`docs/features/site-vantage/ui/`)は足していない(§72.7 の文章と表が説明)。
+
+| 項目 | 決めたこと |
+|---|---|
+| 設定とプロジェクトの鍵 | `site.settingsKey()`: 開き終えた後は `recordKey`。IVION は開き終える前もインスタンスの ID(今までの「サイトを選んだ時点で引く」動きを保つ)、bundle は開き終えるまで null |
+| `DatasetRow.extract` | 省ける項目にした(計画では必須)。今の試験の `toEqual` の期待を変えないため |
+| `missing` の行 | 選べて接続できる。自動で開こうとして `notFound`(ファイルが見つかりません)を出し、ファイルを置き直せば「再試行」で開く |
+| 上端の帯 | bundle の行を選んでいる間は「ログイン中」のユーザーメニューでなく、言語とテーマのボタン |
+
+手での確かめ(試験用のビルドを Playwright の Electron の起動で動かし、`SITE_VANTAGE_TEST_BUNDLE_PICK` に見本の bundle を渡した):
+
+- **読み取りプロセスが起きずに開けなかった**: `dist/main/bundle-reader.mjs` が読み込みの時点で `Dynamic require of "fs" is not supported` で落ちていた(core の依存の yauzl が CommonJS で `fs` を `require` し、ESM の束には `require` が無い)。単体試験は読み取りプロセスを Electron の外で動かすので見えていなかった。`scripts/build.ts` で読み取りプロセスの束の先頭にだけ `createRequire` で `require` を置いて直した(§72.6.6。UT-9336・UT-9337)。
+- 直した後: 点群が描かれ(22,325 点、データセット 1 件)、パノラマの印が 3D と地図に 3 つ出て、フロアマップにカラーの地図(壁の色が点群と同じ並び)と階(1F)が出た。カラーの地図を抜いた bundle ではグリッドマップが部屋に重なって出た。見本の地図の向きは 0 なので、向きの符号は確かめられていない(タスク 8 で実物の bundle で見る)。`tiled_maps` の行の式は直していない。
+- 読み取りプロセス(Electron の `--utility-sub-type=node.mojom.NodeService` の子)は開いている間だけ 1 つあり、行を外したときとアプリを閉じたときに残らなかった。画面の console に誤りは無く、main の出力は dbus の接続の警告(コンテナに dbus が無い。今までの E2E と同じ)だけ。
+- NVD・zip でないファイル・無いファイルで、それぞれ「この形式(NVD)は開けません」「bundle として読めません」「ファイルが見つかりません」が出た。空きの不足は手では起こしていない(単体試験 UT-9334 で見る)。
+
+確かめたこと: `packages/app` の型検査とビルドは通る。単体試験は 8,261 件すべて通る(足したのは UT-9315〜UT-9318・UT-9331〜UT-9337 の 11 ケース)。今の試験は、偽の bridge に `bundlesAdd` と `settingsKey` を足しただけで期待は変えていない。
+
 ## 5. 切り出したもの
 
 rvc の `site-vantage` ブランチ(コミット `59b1ebf8d`)から、次のパスに触れた 1,122 コミットを、パスを変えずに取り出した。取り出した 3,108 ファイルが元と同じ中身であることを確かめてある。
@@ -205,5 +223,5 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
 - **rvc の開発の仕組み**: 設計書の検査のスクリプト(rvc の `tests/check_*.py`)、rvc の `CLAUDE.md` の規則、開発フローのプラグイン(rvc-dev-model)は持ってきていない。統合の手順 5 まではプラグインの流れを通さずに進め、一区切りついてから流れに乗せる(2026-11-29 に決めた)。検査のスクリプトと規則をどこまで持ってくるかは、そのときに決める。設計書には rvc のほかの文書(`docs/testing/README.md` など)へのリンクが少し残っている。
 - **`ng-apps/` の置き場**: `occt-import-js` の tgz と共有のスタイル(ビルドに要る)、mmview2 の辞書とソースの写し(試験の期待値)は、rvc と同じパスに置いてある。手順 2 の組み替えでは動かさなかった。このリポジトリの中の置き場(例: `vendor/`)へ移すかを決める。移すなら、参照している `package.json`・`styles.scss`・試験のパスを一緒に直す。
 - **階と地図の読み手の試験の置き場**: 段 2 で本体を core へ移したが、試験(bundle-editor のアプリの `test/reader/site-model.test.ts`・`site-map.test.ts`・`map-assets.test.ts` と `test/shared/site-map.test.ts`)はアプリに残した。core へ移すのは手順 5(アプリを消すとき)。
-- **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決めた。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。中身と、main の側の話し口・`BundleSession` は段 3 で作り、`utilityProcess` を起こして `Backend` へつなぐ所は段 4 の main の側で作った(§4.8)。製品の起動で動くことの確かめは、画面のタスクと E2E に残っている。
+- **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決めた。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。中身と、main の側の話し口・`BundleSession` は段 3 で作り、`utilityProcess` を起こして `Backend` へつなぐ所は段 4 の main の側で作った(§4.8)。試験用のビルドの起動で見本の bundle が開くことは段 4 の画面のタスクで手で確かめた(束ね方を 1 か所直した。§4.8)。配布物(`package:linux`・`package:win`)での起動と、配布物の検査(`scripts/package/verify.ts` の必須のファイル)に `bundle-reader.mjs` を足すかは、E2E(タスク 8)で見る。
 - **Mac 向けの配布物**: 今あるのは Windows と Linux の配布物だけ。

@@ -851,3 +851,105 @@ describe('UT-668 SiteService はサイトの開閉を聞き手へ handle で知�
     expect(seen.filter((v) => v !== null)).toEqual([]);
   });
 });
+
+const BUNDLE_ENTRY = { id: 'bundle-row', kind: 'bundle' as const, url: '', name: 'office', auth: 'loggedIn' as const, connectivity: 'online' as const, reason: null, lastOnlineAt: null, path: '/data/office.zip', missing: false };
+const BUNDLE_SITE = { id: 1, name: 'office', description: '' };
+
+describe('UT-9316 bundle の入口でサイトの一覧が 1 件なら自動で開き、IVION の入口では 1 件でも開かない(詳細設計 §72.7)', () => {
+  it('a kind が bundle の入口を選ぶと、一覧の 1 件を siteOpen して開いたサイトにする', async () => {
+    const h = siteHarness({ sitesList: vi.fn(async () => ok({ sites: [BUNDLE_SITE] })), siteOpen: vi.fn(async () => ok({ handle: 3, datasets: [{ id: 1, label: 'd1', streamable: true }], recordKey: 'bundle-k', capabilities: {} })) } as unknown as Partial<SiteVantageBridge>);
+    await flush();
+    h.api.siteOpen.mockClear();
+    h.s.selectionChanged(BUNDLE_ENTRY);
+    await flush();
+    expect(h.api.siteOpen).toHaveBeenCalledTimes(1);
+    expect(h.api.siteOpen).toHaveBeenCalledWith(1);
+    expect(h.s.selectedSite()).toEqual(BUNDLE_SITE);
+    expect(h.s.pickedSite()).toEqual(BUNDLE_SITE);
+    // 一覧を読み直しても、開いているサイトを開き直さない。
+    await h.s.loadSites();
+    await flush();
+    expect(h.api.siteOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it('b IVION の入口は一覧が 1 件でも開かない', async () => {
+    const h = siteHarness({ sitesList: vi.fn(async () => ok({ sites: [SITE] })) } as unknown as Partial<SiteVantageBridge>);
+    await flush();
+    expect(h.s.sites()).toEqual([SITE]);
+    expect(h.api.siteOpen).not.toHaveBeenCalled();
+    expect(h.s.selectedSite()).toBeNull();
+  });
+
+  it('c bundle の入口でも一覧が 0 件・2 件なら開かない', async () => {
+    const lists = [[], [BUNDLE_SITE, SITE]];
+    for (const sites of lists) {
+      const h = siteHarness({ sitesList: vi.fn(async () => ok({ sites })) } as unknown as Partial<SiteVantageBridge>);
+      h.s.selectionChanged(BUNDLE_ENTRY);
+      await flush();
+      expect(h.api.siteOpen).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('UT-9317 recordKey は siteOpen の戻りの値になり、閉じると null に戻る(詳細設計 §72.7)', () => {
+  it('開く前と開いている途中は null、開き終えると戻りの recordKey、閉じると null', async () => {
+    let finish!: () => void;
+    const siteOpen = vi.fn(() => new Promise((resolve) => (finish = () => resolve(ok({ handle: 9, datasets: [], recordKey: 'bundle-0123', capabilities: {} })))));
+    const h = siteHarness({ siteOpen } as unknown as Partial<SiteVantageBridge>);
+    await flush();
+    expect(h.s.recordKey()).toBeNull();
+    const opening = h.s.openSite(SITE);
+    await flush();
+    expect(h.s.recordKey()).toBeNull();
+    finish();
+    await opening;
+    expect(h.s.recordKey()).toBe('bundle-0123');
+    h.s.closeSite();
+    expect(h.s.recordKey()).toBeNull();
+  });
+
+  it('失敗した siteOpen では null のまま。別のサイトを開き始めると前の鍵を消す', async () => {
+    let next: unknown = ok({ handle: 1, datasets: [], recordKey: 'a', capabilities: {} });
+    const h = siteHarness({ siteOpen: vi.fn(async () => next) } as unknown as Partial<SiteVantageBridge>);
+    await h.s.openSite(SITE);
+    expect(h.s.recordKey()).toBe('a');
+    next = err('notFound');
+    await h.s.openSite({ id: 6, name: 'A', description: '' });
+    expect(h.s.recordKey()).toBeNull();
+  });
+});
+
+describe('UT-9318 解凍の進み具合は handle が合う通知だけが行の extract に入り、done・failed で null に戻る(詳細設計 §72.7)', () => {
+  it('合わない handle・無いデータセットは無視し、running で入り、done と failed で null', async () => {
+    const h = siteHarness({
+      siteOpen: vi.fn(async () => ok({ handle: 7, datasets: [{ id: 1, label: 'd1', streamable: true }, { id: 2, label: 'd2', streamable: true }], recordKey: 'bundle-k', capabilities: {} })),
+      // 解凍の間は dataset:open が返らない。
+      datasetOpen: vi.fn(() => new Promise(() => undefined)),
+      sitesList: vi.fn(async () => ok({ sites: [BUNDLE_SITE] })),
+    } as unknown as Partial<SiteVantageBridge>);
+    h.s.selectionChanged(BUNDLE_ENTRY);
+    await flush();
+    const extractOf = (id: number) => h.s.datasets().find((d) => d.id === id)?.extract ?? null;
+    h.s.bundleProgress({ handle: 8, datasetId: 1, done: 10, total: 100, state: 'running' });
+    expect(extractOf(1)).toBeNull();
+    h.s.bundleProgress({ handle: 7, datasetId: 99, done: 10, total: 100, state: 'running' });
+    expect(h.s.datasets().map((d) => d.id)).toEqual([1, 2]);
+    h.s.bundleProgress({ handle: 7, datasetId: 1, done: 42, total: 100, state: 'running' });
+    expect(extractOf(1)).toEqual({ done: 42, total: 100 });
+    expect(extractOf(2)).toBeNull();
+    h.s.bundleProgress({ handle: 7, datasetId: 2, done: 5, total: 50, state: 'running' });
+    h.s.bundleProgress({ handle: 7, datasetId: 1, done: 100, total: 100, state: 'done' });
+    expect(h.s.datasets().find((d) => d.id === 1)?.extract).toBeNull();
+    expect(extractOf(2)).toEqual({ done: 5, total: 50 });
+    h.s.bundleProgress({ handle: 7, datasetId: 2, done: 5, total: 50, state: 'failed' });
+    expect(h.s.datasets().find((d) => d.id === 2)?.extract).toBeNull();
+  });
+
+  it('閉じた後の通知は入らない', async () => {
+    const h = siteHarness({ siteOpen: vi.fn(async () => ok({ handle: 7, datasets: [{ id: 1, label: 'd1', streamable: true }], recordKey: 'k', capabilities: {} })), datasetOpen: vi.fn(() => new Promise(() => undefined)) } as unknown as Partial<SiteVantageBridge>);
+    await h.s.openSite(SITE);
+    h.s.closeSite();
+    h.s.bundleProgress({ handle: 7, datasetId: 1, done: 1, total: 2, state: 'running' });
+    expect(h.s.datasets()).toEqual([]);
+  });
+});

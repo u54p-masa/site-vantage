@@ -145,3 +145,15 @@ describe('UT-1325 --test-hooks なしの束に偽の保存先と失敗の包み�
     for (const word of ['LocalStorageProvider', 'Model3dBackend']) expect(off, word).toContain(word);
   });
 });
+
+describe('UT-9337 ビルドは読み取りプロセスの束の先頭にだけ require を置く(詳細設計 §72.6.6)', () => {
+  it('bundle-reader.mjs の build に ESM_REQUIRE_BANNER があり、ほかの入口には banner が無い', async () => {
+    const { ESM_REQUIRE_BANNER } = await import('../../scripts/esm-require.ts');
+    const options = await runBuild([]);
+    const rel = (p: string): string => p.replaceAll('\\', '/').replace(/^.*\/(src|dist)\//, '$1/');
+    const reader = options.find((o) => rel(o.outfile as string) === 'dist/main/bundle-reader.mjs');
+    expect(reader?.banner).toEqual({ js: ESM_REQUIRE_BANNER });
+    expect(ESM_REQUIRE_BANNER).toContain('createRequire');
+    expect(options.filter((o) => o !== reader).map((o) => o.banner)).toEqual(options.filter((o) => o !== reader).map(() => undefined));
+  });
+});

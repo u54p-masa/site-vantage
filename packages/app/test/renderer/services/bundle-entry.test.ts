@@ -1,0 +1,107 @@
+// bundle-entry.ts(詳細設計 §72.7)。bundle の入口の画面の判断(設定の鍵・自動で開く条件・解凍の割合・開けなかった理由の文言)。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { InstanceView } from '../../../src/shared/bridge-api.ts';
+import { BUNDLE_ERROR_KINDS, bundleErrorParams, extractPercent, isBundleEntry, openFailureText, settingsKey, shortenPath, shouldAutoOpen } from '../../../src/renderer/services/bundle-entry.ts';
+import { instanceInfoRows } from '../../../src/renderer/app/info-rows.ts';
+import { I1 } from './service-fakes.ts';
+
+const BUNDLE: InstanceView = { id: 'bundle-row', kind: 'bundle', url: '', name: 'office', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null, path: '/data/scans/office.zip', missing: false };
+const SITE = { id: 1, name: 'office', description: '' };
+
+describe('UT-9331 設定を引く鍵は開き終えた後は recordKey、IVION は開き終える前もインスタンスの ID、bundle は開き終えるまで null', () => {
+  it('IVION: recordKey が無い間はインスタンスの ID、あればその値', () => {
+    expect(settingsKey(null, I1)).toBe('a');
+    expect(settingsKey('a', I1)).toBe('a');
+  });
+  it('bundle: recordKey が無い間は null(行の ID を鍵にしない)、あればその値', () => {
+    expect(settingsKey(null, BUNDLE)).toBeNull();
+    expect(settingsKey('bundle-0123', BUNDLE)).toBe('bundle-0123');
+  });
+  it('入口を選んでいなければ null', () => {
+    expect(settingsKey(null, null)).toBeNull();
+  });
+});
+
+describe('UT-9332 入口の種類と自動で開く条件', () => {
+  it('isBundleEntry は kind が bundle の入口だけ真', () => {
+    expect(isBundleEntry(BUNDLE)).toBe(true);
+    expect(isBundleEntry(I1)).toBe(false);
+    expect(isBundleEntry(null)).toBe(false);
+  });
+  it('shouldAutoOpen は bundle でサイトが 1 件のときだけ真', () => {
+    expect(shouldAutoOpen(BUNDLE, [SITE])).toBe(true);
+    expect(shouldAutoOpen(BUNDLE, [])).toBe(false);
+    expect(shouldAutoOpen(BUNDLE, [SITE, { ...SITE, id: 2 }])).toBe(false);
+    expect(shouldAutoOpen(I1, [SITE])).toBe(false);
+    expect(shouldAutoOpen(null, [SITE])).toBe(false);
+  });
+});
+
+describe('UT-9333 解凍の割合と、パスの先頭を省く表示', () => {
+  it('extractPercent は done / total の切り捨ての百分率で、0〜100 に収め、total が 0 なら 0', () => {
+    expect(extractPercent({ done: 42, total: 100 })).toBe(42);
+    expect(extractPercent({ done: 999, total: 1000 })).toBe(99);
+    expect(extractPercent({ done: 1000, total: 1000 })).toBe(100);
+    expect(extractPercent({ done: 5, total: 0 })).toBe(0);
+    expect(extractPercent({ done: 200, total: 100 })).toBe(100);
+  });
+  it('shortenPath は上限以内ならそのまま、越えれば先頭を「…」にして末尾を残し、全体を上限の字数にする', () => {
+    expect(shortenPath('/a/b.zip', 10)).toBe('/a/b.zip');
+    const long = '/home/user/projects/scans/2026/office-building.zip';
+    const short = shortenPath(long, 24);
+    expect(short.length).toBe(24);
+    expect(short.startsWith('…')).toBe(true);
+    expect(long.endsWith(short.slice(1))).toBe(true);
+  });
+});
+
+describe('UT-9334 開けなかった理由の文言の鍵と、空きの不足の数字', () => {
+  it('bundle の入口では noSpace・unsupported・invalid・notFound を bundle.errors から引き、外の文は bundle.openFailed', () => {
+    for (const kind of BUNDLE_ERROR_KINDS) {
+      const params = kind === 'noSpace' ? { need: '2.5', free: '0.3' } : undefined;
+      expect(openFailureText({ kind, ...(params === undefined ? {} : { params }) }, true)).toEqual({ key: 'bundle.openFailed', reasonKey: `bundle.errors.${kind}`, params: params ?? {} });
+    }
+    expect(openFailureText({ kind: 'server' }, true)).toEqual({ key: 'bundle.openFailed', reasonKey: 'errors.server', params: {} });
+  });
+  it('数字の無い noSpace は一般の文言にする', () => {
+    expect(openFailureText({ kind: 'noSpace' }, true).reasonKey).toBe('errors.noSpace');
+  });
+  it('IVION の入口は今までどおり datasets.failed と errors.<kind>', () => {
+    expect(openFailureText({ kind: 'notFound' }, false)).toEqual({ key: 'datasets.failed', reasonKey: 'errors.notFound', params: {} });
+    expect(openFailureText({ kind: 'invalid' }, false).reasonKey).toBe('errors.invalid');
+  });
+  it('bundleErrorParams は noSpace の stats の needBytes・freeBytes を GB(小数 1 桁)にする。ほかと数字の無いものは null', () => {
+    expect(bundleErrorParams({ kind: 'noSpace', stats: { needBytes: 2_540_000_000, freeBytes: 312_000_000 } })).toEqual({ need: '2.5', free: '0.3' });
+    expect(bundleErrorParams({ kind: 'noSpace', stats: { needBytes: 0, freeBytes: 0 } })).toEqual({ need: '0.0', free: '0.0' });
+    expect(bundleErrorParams({ kind: 'noSpace' })).toBeNull();
+    expect(bundleErrorParams({ kind: 'noSpace', stats: { needBytes: 1 } })).toBeNull();
+    expect(bundleErrorParams({ kind: 'invalid', stats: { needBytes: 1, freeBytes: 1 } })).toBeNull();
+  });
+});
+
+describe('UT-9335 bundle の行の情報と、文言の鍵が日本語と英語の辞書の両方にある', () => {
+  const t = (key: string, params?: Readonly<Record<string, unknown>>): string => (params === undefined ? key : `${key}${JSON.stringify(params)}`);
+
+  it('bundle の行の情報は名前・パス・接続・ファイルの状態で、URL・ログイン・ユーザー名・通信・キャッシュを出さない', () => {
+    const rows = instanceInfoRows(BUNDLE, { state: 'loggedIn', username: 'u' }, true, '1 GB', t)!;
+    expect(rows.map((r) => r.key)).toEqual(['name', 'path', 'connection', 'file']);
+    expect(rows.find((r) => r.key === 'path')?.value).toBe('/data/scans/office.zip');
+    expect(rows.find((r) => r.key === 'file')?.value).toBe('bundle.info.fileFound');
+    expect(instanceInfoRows({ ...BUNDLE, missing: true }, null, false, null, t)!.find((r) => r.key === 'file')?.value).toBe('bundle.missing');
+  });
+
+  it('IVION の行の情報は今までどおり', () => {
+    expect(instanceInfoRows(I1, { state: 'loggedIn', username: 'u' }, true, null, t)!.map((r) => r.key)).toEqual(['name', 'url', 'connection', 'auth', 'user', 'network', 'cache']);
+  });
+
+  it.each(['ja', 'en'] as const)('%s: 画面が引く bundle.* の鍵が全部あり、空でない', (lang) => {
+    const d = JSON.parse(readFileSync(join(process.cwd(), 'src/renderer/i18n', `${lang}.json`), 'utf8')) as Record<string, unknown>;
+    const at = (path: string): unknown => path.split('.').reduce<unknown>((o, k) => (typeof o === 'object' && o !== null ? (o as Record<string, unknown>)[k] : undefined), d);
+    const keys = ['open', 'missing', 'extracting', 'opening', 'openFailed', 'addFailed', 'removeTitle', 'removeBody', 'remove', 'info.path', 'info.file', 'info.fileFound', ...BUNDLE_ERROR_KINDS.map((k) => `errors.${k}`)].map((k) => `bundle.${k}`);
+    expect(keys.filter((k) => typeof at(k) !== 'string' || (at(k) as string).trim() === '')).toEqual([]);
+    expect(at('bundle.errors.noSpace')).toMatch(/\{need\}.*\{free\}/);
+    expect(at('bundle.extracting')).toMatch(/\{percent\}/);
+  });
+});

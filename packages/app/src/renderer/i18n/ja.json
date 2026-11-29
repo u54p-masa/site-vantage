@@ -3097,5 +3097,27 @@
     "menu": {
       "save": "現在のビューを保存"
     }
+  },
+  "bundle": {
+    "open": "bundle を開く",
+    "missing": "ファイルが見つかりません",
+    "extracting": "解凍中 {percent}%",
+    "opening": "bundle を開いています…",
+    "openFailed": "bundle を開けません。{reason}",
+    "addFailed": "bundle を一覧に足せません。{reason}",
+    "removeTitle": "「{name}」を一覧から外す",
+    "removeBody": "一覧から外します。bundle のファイルと、計測などの記録は消えません。",
+    "remove": "外す",
+    "info": {
+      "path": "ファイル",
+      "file": "ファイルの状態",
+      "fileFound": "あり"
+    },
+    "errors": {
+      "noSpace": "空きが足りません(必要 {need} GB、空き {free} GB)",
+      "unsupported": "この形式(NVD)は開けません",
+      "invalid": "bundle として読めません",
+      "notFound": "ファイルが見つかりません"
+    }
   }
 }

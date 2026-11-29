@@ -3,7 +3,7 @@ import { computed, signal } from '@angular/core';
 import type { AuthChanged, AuthReason, AuthView, ConnectivityChanged, InstanceView, OfflineReason, SiteVantageBridge } from '../../shared/bridge-api.ts';
 import type { ErrorKind, Result } from '../../shared/result.ts';
 
-type InstanceBridge = Pick<SiteVantageBridge, 'instancesList' | 'instancesAdd' | 'instancesRemove' | 'instancesSelect' | 'authStart' | 'authReopen' | 'authCancel' | 'authRetry' | 'authLogout' | 'onAuthChanged' | 'onConnectivityChanged'>;
+type InstanceBridge = Pick<SiteVantageBridge, 'instancesList' | 'instancesAdd' | 'instancesRemove' | 'bundlesAdd' | 'instancesSelect' | 'authStart' | 'authReopen' | 'authCancel' | 'authRetry' | 'authLogout' | 'onAuthChanged' | 'onConnectivityChanged'>;
 
 /** 未保存の確認の理由(詳細設計 §14.8.3)。 */
 export type InstanceConfirmReason = 'instance' | 'instanceRemove' | 'logout';
@@ -47,6 +47,8 @@ export class InstanceService {
   /** ログインの操作の失敗。 */
   readonly actionError = signal<ErrorKind | null>(null);
   readonly dialog = signal<InstanceDialog>(null);
+  /** 「bundle を開く」の失敗(次の addBundle で消す。詳細設計 §72.7.1)。 */
+  readonly bundleError = signal<ErrorKind | null>(null);
 
   constructor(bridge: InstanceBridge) {
     this.#bridge = bridge;
@@ -106,6 +108,23 @@ export class InstanceService {
     const result = await this.#bridge.instancesAdd(url, name === '' ? undefined : name);
     if (result.ok) this.instances.update((list) => [...list, result.value]);
     return result;
+  }
+
+  /**
+   * 「bundle を開く」(詳細設計 §72.7.1)。ファイルはメインがダイアログで選ぶ(パスをレンダラから渡さない)。
+   * 返った行を一覧に足して(同じ行なら置き換えて)接続する。取り消し(null)は何もしない。失敗は種別を bundleError に置く。
+   */
+  async addBundle(): Promise<void> {
+    this.bundleError.set(null);
+    const result = await this.#bridge.bundlesAdd();
+    if (!result.ok) {
+      if (result.error.kind !== 'aborted') this.bundleError.set(result.error.kind);
+      return;
+    }
+    const row = result.value;
+    if (row === null) return;
+    this.instances.update((list) => (list.some((i) => i.id === row.id) ? list.map((i) => (i.id === row.id ? row : i)) : [...list, row]));
+    await this.select(row.id);
   }
 
   /** 削除の確認を開く。選択中のインスタンスなら、削除の確認より前に未保存の確認を待つ。 */

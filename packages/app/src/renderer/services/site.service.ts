@@ -3,7 +3,7 @@
 import type { PhysicsKeyCloud } from '../../shared/model-physics.ts';
 import { datasetColorMap } from '../../shared/cloud-display.ts';
 import { computed, signal } from '@angular/core';
-import type { ConnectivityChanged, DatasetOpened, InstanceView, OfflineReason, SiteView } from '../../shared/bridge-api.ts';
+import type { BundleProgress, ConnectivityChanged, DatasetOpened, InstanceView, OfflineReason, SiteView } from '../../shared/bridge-api.ts';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
 import { err, ok, type ErrorKind, type Result, type ResultError } from '../../shared/result.ts';
 import type { CloudStats, NodeLoader } from '../view/cloud-view.ts';
@@ -16,6 +16,7 @@ import { affineMatrix, siteBox, unionBoxes } from '../view/site-fit.ts';
 import type { SiteViewController } from '../view/site-view-controller.ts';
 import type { NodeBytes, ReadPlan, VolumeSource } from '../volume/volume-reader.ts';
 import type { BridgeService } from './bridge.service.ts';
+import { bundleErrorParams, isBundleEntry, settingsKey, shouldAutoOpen, type ExtractProgress } from './bundle-entry.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 
 export const NOTICE_SITES = 'sites';
@@ -35,6 +36,8 @@ export interface DatasetRow {
   readonly error: ErrorKind | null;
   /** 表示できない理由(unavailable のとき。辞書の datasets.reason.* を引く。null は理由の決まりが無い)。 */
   readonly reason: string | null;
+  /** bundle の解凍の進み具合(解凍中だけ。無い・null は解凍していない。詳細設計 §72.7.3)。 */
+  readonly extract?: ExtractProgress | null;
 }
 
 /** サービスが使うビューの口。 */
@@ -108,6 +111,8 @@ export class SiteService {
   #view: SiteViewPort | null = null;
   #look: LookPort | null = null;
   #instance: InstanceView | null = null;
+  /** 選択中の入口(#instance と同じ値。入口の種類を computed から読むため。詳細設計 §72.7)。 */
+  readonly #entry = signal<InstanceView | null>(null);
   /** 開いているサイトの取り回し番号と世代(世代が変わると応答を捨てる)。 */
   #handle: number | null = null;
   #generation = 0;
@@ -138,6 +143,12 @@ export class SiteService {
   });
   /** 開いているサイトの取り回し番号(site:open の成功から閉じるまで。キャッシュの PIN と、DollhouseService の site:model に使う。詳細設計 §12.7.1)。 */
   readonly openHandle = signal<number | null>(null);
+  /** 開いているサイトの記録の鍵(site:open の recordKey。詳細設計 §72.6.1)。開く前・開いている途中・閉じた後は null。 */
+  readonly recordKey = signal<string | null>(null);
+  /** 選択中の入口が bundle の行か(サイトの一覧の節を出さない・ログインの節を出さない。詳細設計 §72.7.2)。 */
+  readonly isBundle = computed(() => isBundleEntry(this.#entry()));
+  /** 設定とプロジェクトを引く鍵(開いている(開いている途中を含む)サイトがあるときだけ。詳細設計 §72.7.4)。 */
+  readonly settingsKey = computed(() => (this.selectedSite() === null ? null : settingsKey(this.recordKey(), this.#entry())));
   /** 一覧をキャッシュ(PIN)から返したときの理由。オンラインの一覧なら null(機能設計 §7.15.6)。 */
   readonly offline = signal<OfflineReason | null>(null);
   /** オフラインになって PIN していないサイトを閉じた(サイトの節に案内を出す。次に開くか選び直すまで)。 */
@@ -260,6 +271,7 @@ export class SiteService {
   selectionChanged(instance: InstanceView | null): void {
     this.closeSite();
     this.#instance = instance;
+    this.#entry.set(instance);
     this.#sitesGeneration++;
     this.sites.set([]);
     this.offline.set(null);
@@ -366,6 +378,9 @@ export class SiteService {
       this.offline.set(result.value.offline ?? null);
       this.sitesState.set('ready');
       this.#deps.notices.clear(NOTICE_SITES);
+      // bundle の入口はサイトの選択を飛ばして開く(開いていれば開き直さない。詳細設計 §72.7.2)。
+      const only = this.sites()[0];
+      if (only !== undefined && shouldAutoOpen(instance, this.sites()) && this.selectedSite() === null) void this.openSite(only);
     } else if (result.error.kind === 'aborted') {
       this.sitesState.set('idle');
     } else {
@@ -398,12 +413,15 @@ export class SiteService {
     if (!opened.ok) {
       this.datasetsState.set(opened.error.kind === 'aborted' ? 'idle' : 'error');
       this.#deps.notices.clear(NOTICE_DATASETS);
-      if (opened.error.kind !== 'aborted') this.#deps.notices.report(NOTICE_DATASETS, opened.error.kind);
+      // 空きの不足の数字は知らせに添える(bundle。詳細設計 §72.7.5)。数字の無い失敗は今までどおり添えない。
+      const params = bundleErrorParams(opened.error);
+      if (opened.error.kind !== 'aborted') this.#deps.notices.report(NOTICE_DATASETS, opened.error.kind, undefined, params ?? undefined);
       return;
     }
     this.#deps.notices.clear(NOTICE_DATASETS);
     this.#handle = opened.value.handle;
     this.openHandle.set(opened.value.handle);
+    this.recordKey.set(opened.value.recordKey);
     this.#handleListener(this.#handle);
     this.#openContext = { handle: opened.value.handle, siteId: site.id, instanceUrl: this.#instance.url };
     this.datasetsState.set('ready');
@@ -412,6 +430,13 @@ export class SiteService {
     this.#siteListener(opened.value.handle);
     this.#pumpPrepare(generation);
     this.#hooks?.opened(this.#openContext);
+  }
+
+  /** bundle の解凍の進み具合(bundle:progress。詳細設計 §72.7.3)。開いているサイトの handle と合う通知だけを行に写し、done・failed で null に戻す。 */
+  bundleProgress(event: BundleProgress): void {
+    if (this.#handle === null || event.handle !== this.#handle) return;
+    if (!this.datasets().some((d) => d.id === event.datasetId)) return;
+    this.#patchRow(event.datasetId, { extract: event.state === 'running' ? { done: event.done, total: event.total } : null });
   }
 
   /** データセットの一覧の再試行(選択を保って開き直す)。 */
@@ -513,6 +538,7 @@ export class SiteService {
     this.#volumeSiteListener();
     this.#handle = null;
     this.openHandle.set(null);
+    this.recordKey.set(null);
     this.#preparing = 0;
     this.#siteAbort.abort();
     this.#siteAbort = new AbortController();

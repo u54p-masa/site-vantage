@@ -1,7 +1,7 @@
 // レンダラのサービスの試験の共通(実物の型から Pick した偽の bridge と worker。詳細設計 §1.4・§4.2・§5.7)。
 import { vi, type Mock } from 'vitest';
 import type { InstanceView, SiteVantageBridge, AuthChanged, ConnectivityChanged } from '../../../src/shared/bridge-api.ts';
-import { err, ok } from '../../../src/shared/result.ts';
+import { err, ok, type Result } from '../../../src/shared/result.ts';
 import { InstanceService } from '../../../src/renderer/services/instance.service.ts';
 import type { DecoderWorker } from '../../../src/renderer/services/node-decoder.service.ts';
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
@@ -23,6 +23,7 @@ export function instanceHarness(over: Partial<SiteVantageBridge> = {}) {
     instancesList: async () => ok({ instances: [I1, I2], selectedId: null }),
     instancesAdd: async (url: string) => (url === 'bad' ? err('invalidUrl') : ok({ ...I2, id: 'c', url })),
     instancesRemove: async () => ok(undefined),
+    bundlesAdd: async (): Promise<Result<InstanceView | null>> => ok(null),
     instancesSelect: async (id: string | null) => {
       calls.push(id);
       return ok({ state: id === 'a' ? ('loggedIn' as const) : ('loggedOut' as const), username: id === 'a' ? 'u' : undefined });
@@ -41,7 +42,7 @@ export function instanceHarness(over: Partial<SiteVantageBridge> = {}) {
       return () => undefined;
     },
     ...over,
-  } satisfies Pick<SiteVantageBridge, 'instancesList' | 'instancesAdd' | 'instancesRemove' | 'instancesSelect' | 'authStart' | 'authReopen' | 'authCancel' | 'authRetry' | 'authLogout' | 'onAuthChanged' | 'onConnectivityChanged'>;
+  } satisfies Pick<SiteVantageBridge, 'instancesList' | 'instancesAdd' | 'instancesRemove' | 'bundlesAdd' | 'instancesSelect' | 'authStart' | 'authReopen' | 'authCancel' | 'authRetry' | 'authLogout' | 'onAuthChanged' | 'onConnectivityChanged'>;
   const s = new InstanceService(api);
   const seen: (string | null)[] = [];
   s.setSelectionListener((v) => seen.push(v?.id ?? null));

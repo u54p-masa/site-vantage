@@ -40,7 +40,7 @@ function make() {
     },
     dollhouse: { camera: () => ({ value: state.nav }), setCamera: (k) => void calls.push(`setCamera:${k}`) },
     pano: { kind: () => state.pano, back: () => void calls.push('pano.back') },
-    site: { lookPort: look as never, sites: () => sites, openSite: async (s) => void calls.push(`openSite:${s.id}`) },
+    site: { lookPort: look as never, sites: () => sites, openSite: async (s) => void calls.push(`openSite:${s.id}`), settingsKey: () => state.instance },
     instance: { selected: () => (state.instance === null ? null : { id: state.instance }) },
     settle: async () => void calls.push('settle'),
   };

@@ -101,12 +101,18 @@ export class ConfirmRequests {
     } @else if (target(); as t) {
       <div class="modal-backdrop" (pointerdown)="close()"></div>
       <div class="modal" role="dialog" aria-modal="true" data-testid="dialog">
-        <h2 class="modal-title">{{ i18n.t('dialog.removeTitle') }}</h2>
-        <p class="body">{{ i18n.t('dialog.removeBody', { name: t.name }) }}</p>
-        <p class="body">{{ i18n.t('dialog.removeModel3dNote') }}</p>
+        @if (t.kind === 'bundle') {
+          <!-- bundle の行は一覧から外すだけ(詳細設計 §72.7.1) -->
+          <h2 class="modal-title">{{ i18n.t('bundle.removeTitle', { name: t.name }) }}</h2>
+          <p class="body">{{ i18n.t('bundle.removeBody') }}</p>
+        } @else {
+          <h2 class="modal-title">{{ i18n.t('dialog.removeTitle') }}</h2>
+          <p class="body">{{ i18n.t('dialog.removeBody', { name: t.name }) }}</p>
+          <p class="body">{{ i18n.t('dialog.removeModel3dNote') }}</p>
+        }
         <div class="btn-row">
           <button type="button" class="btn" data-testid="dialog-cancel" (click)="close()">{{ i18n.t('dialog.cancel') }}</button>
-          <button type="button" class="btn btn-danger" data-testid="dialog-remove" (click)="remove(t.id)">{{ i18n.t('dialog.remove') }}</button>
+          <button type="button" class="btn btn-danger" data-testid="dialog-remove" (click)="remove(t.id)">{{ i18n.t(t.kind === 'bundle' ? 'bundle.remove' : 'dialog.remove') }}</button>
         </div>
       </div>
     } @else if (measureTarget(); as m) {

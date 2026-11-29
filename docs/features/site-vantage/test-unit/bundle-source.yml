@@ -2,6 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(vitest): SiteSession は site-session.test.ts と同じ偽の通信(test/main/site-fixture.ts の siteFixture)で作る(詳細設計 §72.1)。
 # 読み取りプロセスの試験(UT-9262〜UT-9280)と BundleSession の試験(UT-9281〜UT-9297。偽の読み取りプロセスは test/main/bundle/reader-harness.ts)と Backend の bundle の入口の試験(UT-9302〜UT-9313・UT-9327〜UT-9329。test/main/backend-harness.ts に偽の読み取りプロセスを渡す)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
+# 画面の試験(UT-9315〜UT-9318・UT-9331〜UT-9335)は test/renderer/services の偽の bridge(service-fakes.ts の instanceHarness・siteHarness)で見る(詳細設計 §72.7)。
 cases:
   - id: UT-9261
     type: blackbox
@@ -735,3 +736,135 @@ cases:
     implemented: true
     input: "IVION のインスタンスと、フォルダの中の bundle の行を足し、フォルダの権限を外す(stat が EACCES)。instancesList・同じパスで bundlesAdd・選んで siteOpen"
     expected: "instancesList は IVION の行と bundle の行を返し、bundle の行の missing は真。bundlesAdd は例外を投げず missing が真の行を返す。siteOpen は notFound で、読み取りプロセスを起こさない"
+  - id: UT-9315
+    type: blackbox
+    title: "addBundle は bundlesAdd の行を一覧に足して選ぶ。null(取り消し)は一覧も選択も変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/instance.service.ts の InstanceService.addBundle・bundleError"
+    design_ref: "detailed-design.md §72.7.1"
+    spec_file: packages/app/test/renderer/services/instance.service.test.ts
+    implemented: true
+    input: "偽の bridge の bundlesAdd が bundle の行を返す・null を返す・storage の失敗を返す。行を返すものは 2 回押す"
+    expected: "行は一覧の末尾に入り、selectedId・pickedId がその行で、instancesSelect がその ID で 1 回呼ばれ、選択の聞き手は null → 行の ID。2 回目で行は重ならない。null は一覧・選択・instancesSelect の呼び出しを変えない。失敗は bundleError が storage で一覧と選択は変わらず、次の addBundle で null に戻る"
+  - id: UT-9316
+    type: blackbox
+    title: "kind が bundle の入口を選び、サイトの一覧が 1 件なら、そのサイトを自動で開く。IVION の入口では 1 件でも自動で開かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts の SiteService.loadSites"
+    design_ref: "detailed-design.md §72.7.2"
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "sites:list が 1 件を返す偽の bridge で、IVION の入口を選ぶ / bundle の入口を選んだ後に一覧を読み直す / bundle の入口で一覧が 0 件と 2 件"
+    expected: "IVION は site:open を呼ばず selectedSite は null。bundle は site:open(1) を 1 回呼び、selectedSite・pickedSite がそのサイト。読み直しても開き直さない。0 件・2 件は開かない"
+  - id: UT-9317
+    type: blackbox
+    title: "recordKey は siteOpen の戻りの値になり、閉じると null に戻る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts の SiteService.recordKey"
+    design_ref: "detailed-design.md §72.7.4"
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "site:open の戻りを止めて開き、戻りを返し、閉じる。recordKey が a の site:open の後に、notFound を返す site:open で別のサイトを開く"
+    expected: "開く前と戻りの前は null、戻りの後は bundle-0123、閉じると null。失敗した site:open の後は null(前の鍵が残らない)"
+  - id: UT-9318
+    type: blackbox
+    title: "onBundleProgress の通知は、handle が合うものだけが行の extract に入り、done で null に戻る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/site.service.ts の SiteService.bundleProgress・DatasetRow.extract"
+    design_ref: "detailed-design.md §72.7.3"
+    spec_file: packages/app/test/renderer/services/site.service.test.ts
+    implemented: true
+    input: "handle 7 でデータセット 1・2 の bundle を開き(dataset:open は返らない)、handle 8 の通知・無いデータセットの通知・running・done・failed を送る。閉じた後に通知を送る"
+    expected: "handle 8 と無いデータセットは行を変えない。running はその行だけ { done, total }、done・failed はその行の extract を null にし、ほかの行は変えない。閉じた後の通知は行を作らない"
+  - id: UT-9331
+    type: blackbox
+    title: "設定を引く鍵は開き終えた後は recordKey、IVION は開き終える前もインスタンスの ID、bundle は開き終えるまで null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/bundle-entry.ts の settingsKey"
+    design_ref: "detailed-design.md §72.7.4"
+    spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
+    implemented: true
+    input: "recordKey が null と値の組で、IVION の入口・bundle の入口・入口なし"
+    expected: "IVION は null でインスタンスの ID、値でその値。bundle は null で null、値でその値。入口なしは null"
+  - id: UT-9332
+    type: blackbox
+    title: "入口の種類の判定と、自動で開く条件(bundle でサイトが 1 件のときだけ)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/bundle-entry.ts の isBundleEntry・shouldAutoOpen"
+    design_ref: "detailed-design.md §72.7.2"
+    spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
+    implemented: true
+    input: "bundle・IVION・null の入口と、0・1・2 件のサイトの一覧"
+    expected: "isBundleEntry は bundle だけ真。shouldAutoOpen は bundle で 1 件のときだけ真"
+  - id: UT-9333
+    type: blackbox
+    title: "解凍の割合は切り捨ての百分率で 0〜100 に収まり、パスは上限を越えると先頭を省く"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/bundle-entry.ts の extractPercent・shortenPath"
+    design_ref: "detailed-design.md §72.7.1、§72.7.3"
+    spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
+    implemented: true
+    input: "done / total が 42/100・999/1000・1000/1000・5/0・200/100。上限 10 字に 8 字のパス、上限 24 字に 50 字のパス"
+    expected: "42・99・100・0・100。8 字はそのまま。50 字は 24 字で「…」で始まり、残りが元の末尾"
+  - id: UT-9334
+    type: blackbox
+    title: "開けなかった理由の文言は入口の種類で分かれ、空きの不足の数字は GB(小数 1 桁)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/bundle-entry.ts の openFailureText・bundleErrorParams・BUNDLE_ERROR_KINDS"
+    design_ref: "detailed-design.md §72.7.5"
+    spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
+    implemented: true
+    input: "bundle の入口で noSpace(数字あり・なし)・unsupported・invalid・notFound・server、IVION の入口で notFound・invalid。stats の needBytes 2,540,000,000・freeBytes 312,000,000 の noSpace と、数字の欠けた・別の種別のもの"
+    expected: "bundle は外が bundle.openFailed、理由が bundle.errors.<kind>(数字の無い noSpace と server は errors.<kind>)。IVION は datasets.failed と errors.<kind>。数字は { need: 2.5, free: 0.3 }、欠けた・別の種別は null"
+  - id: UT-9335
+    type: blackbox
+    title: "bundle の行の情報はパスとファイルの状態を出してログインと通信を出さず、画面の引く bundle.* の鍵が日本語と英語の辞書の両方にある"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/info-rows.ts の instanceInfoRows、src/renderer/i18n/ja.json・en.json の bundle"
+    design_ref: "detailed-design.md §72.7.1、§72.7.5"
+    spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
+    implemented: true
+    input: "bundle の行(missing が偽と真)と IVION の行で instanceInfoRows。両方の辞書"
+    expected: "bundle は name・path・connection・file の 4 行で、file はあり / ファイルが見つかりません。IVION は今までの 7 行。bundle.open・missing・extracting・opening・openFailed・addFailed・removeTitle・removeBody・remove・info.*・errors.* が両方の辞書で空でなく、noSpace は {need}・{free}、extracting は {percent} を含む"
+  - id: UT-9336
+    type: blackbox
+    title: "束ねた読み取りプロセスは、依存の CommonJS の require(yauzl の fs など)で落ちずに読み込める"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/esm-require.ts の ESM_REQUIRE_BANNER と、src/main/bundle/reader/reader-entry.ts の束"
+    design_ref: "detailed-design.md §72.6.6"
+    spec_file: packages/app/test/build-reader.test.ts
+    implemented: true
+    input: "実物の esbuild で reader-entry.ts を ESM_REQUIRE_BANNER 付きで一時フォルダへ束ね、parentPort の偽物を置いた node で import する"
+    expected: "標準エラーに Dynamic require が無く、終了の符号が 0 で、parentPort に message の聞き手が置かれる(banner が空なら Dynamic require of fs で落ちる)"
+  - id: UT-9337
+    type: blackbox
+    title: "ビルドは読み取りプロセスの束の先頭にだけ require を置く"
+    origin: agent
+    status: active
+    priority: medium
+    target: "scripts/build.ts"
+    design_ref: "detailed-design.md §72.6.6"
+    spec_file: packages/app/test/scripts/build.test.ts
+    implemented: true
+    input: "esbuild を偽物にして scripts/build.ts を流す"
+    expected: "dist/main/bundle-reader.mjs の build の banner は { js: ESM_REQUIRE_BANNER }(createRequire を含む)で、ほかの入口の build は banner を持たない"

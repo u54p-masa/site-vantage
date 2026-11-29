@@ -6,6 +6,7 @@ import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { ESM_REQUIRE_BANNER } from './esm-require.ts';
 import { DECODER_WASM_FILES, DECODER_WASM_SOURCES, ENCODER_WASM_FILE, ENCODER_WASM_SOURCE } from '../src/main/ai/image-decode.ts';
 
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
@@ -30,7 +31,8 @@ await build({ ...common, entryPoints: [join(appRoot, 'src/main/ai/pano-worker.ts
 // プレートのデータベースの worker(詳細設計 §16.8.6)。node:sqlite は Node の組み込みなので束ねない(§16.1.4)。
 await build({ ...common, external: ['electron', 'node:sqlite'], entryPoints: [join(appRoot, 'src/main/plates/plate-db-worker.ts')], outfile: join(appRoot, 'dist/main/plate-db-worker.mjs'), platform: 'node', target: 'node24', format: 'esm' });
 // bundle の読み取りプロセス(詳細設計 §72.3)。core(packages/core/src)の依存の yauzl などは直下の node_modules から束ねる。sharp は辿らない(§72.2)。
-await build({ ...common, entryPoints: [join(appRoot, 'src/main/bundle/reader/reader-entry.ts')], outfile: join(appRoot, 'dist/main/bundle-reader.mjs'), platform: 'node', target: 'node24', format: 'esm' });
+// yauzl は CommonJS で fs などを require するので、ESM の束の先頭に require を置く(§72.6.6)。
+await build({ ...common, banner: { js: ESM_REQUIRE_BANNER }, entryPoints: [join(appRoot, 'src/main/bundle/reader/reader-entry.ts')], outfile: join(appRoot, 'dist/main/bundle-reader.mjs'), platform: 'node', target: 'node24', format: 'esm' });
 mkdirSync(join(appRoot, 'dist/main/wasm'), { recursive: true });
 for (const format of ['jpeg', 'webp'] as const) copyFileSync(join(appRoot, DECODER_WASM_SOURCES[format]), join(appRoot, 'dist/main/wasm', DECODER_WASM_FILES[format]));
 // JPEG の符号化器(プレートの切り出し §16.5.4・見比べの写真 §17.1.2 で共有)。

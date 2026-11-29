@@ -50,7 +50,8 @@ export interface ProjectPortDeps {
   };
   readonly dollhouse: { camera(): { readonly value: CameraKind }; setCamera(kind: CameraKind): void };
   readonly pano: { kind(): string; back(): void };
-  readonly site: { readonly lookPort: LookPort | null; sites(): readonly SiteView[]; openSite(site: SiteView): Promise<void> };
+  /** settingsKey は開いているサイトの記録の鍵(詳細設計 §72.7.4。IVION はインスタンスの ID)。 */
+  readonly site: { readonly lookPort: LookPort | null; sites(): readonly SiteView[]; openSite(site: SiteView): Promise<void>; settingsKey(): string | null };
   readonly instance: { selected(): Pick<InstanceView, 'id'> | null };
   /** 投影とカメラの種類の切り替えが当たるのを待つ(既定は 2 フレーム)。 */
   settle(): Promise<void>;
@@ -184,7 +185,8 @@ export function projectActions(d: ProjectPortDeps): ProjectActions {
       void d.site.openSite(site);
       return true;
     },
-    instanceId: () => d.instance.selected()?.id ?? null,
+    // 関連の行の鍵は記録の鍵(詳細設計 §72.7.4)。IVION はインスタンスの ID で今までと同じ。
+    instanceId: () => d.site.settingsKey(),
     // 3D モデルの一覧の行の押下(pick)と同じ口。open の 3D モデルと違って右パネルを出さない(詳細設計 §63.6)。
     selectModel: (id) => d.scene.select(id),
   };
