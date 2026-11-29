@@ -1,0 +1,146 @@
+# test-unit.yml の分割パーツ(AI のラベル付け — SAM の GPU のメモリの抑え方: 全体の注意の分割・語の特徴の使い回し・SAM 3.1 の重みの名前の対応づけと読み込みの検査)。帯は UT-9241〜UT-9260。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通: torch と GPU を使わない。注意の本体は numpy の参照の実装(softmax(q k^T / sqrt(d) + mask) v)を渡し、期待値は分けずに参照の実装へ渡した結果とする。重みの名前は sam3.1_multiplex.pt と静止画のモデルを実際に突き合わせて得たもの(機能設計 §14.2.3)で、値は文字列で代える。models/sam.py への当てはめは GPU の PC の確かめ(機能設計 §14.2.4)で見る。
+cases:
+  - id: UT-9241
+    type: blackbox
+    title: "問い合わせの行を、空の区間を作らずに、数のそろった区間へ分ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/sam_memory.py の query_slices"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_sam_memory.py
+    implemented: true
+    input: "行の数と区間の数の組: (10, 4)・(8, 8)・(5,184, 8)・(3, 8)・(7, 1)"
+    expected: "順に、[0,3)・[3,6)・[6,9)・[9,10) の 4 区間、1 行ずつの 8 区間、648 行ずつの 8 区間、1 行ずつの 3 区間(空の区間を作らない)、[0,7) の 1 区間"
+
+  - id: UT-9242
+    type: blackbox
+    title: "全体の注意を分けて計算しても結果は同じで、一度に渡す問い合わせの行は 1 区間ぶんに収まる"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/sam_memory.py の chunked_attention"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_sam_memory.py
+    implemented: true
+    input: "40 行の q・k・v(乱数、種は固定)を、区間 8・下限 16 で作った関数へ渡す。注意の本体は numpy の参照の実装で、渡された行の数を覚える"
+    expected: "結果が、分けずに参照の実装へ渡したものと 1e-12 の範囲で一致する。本体が受けた行の数は 5 行が 8 回"
+
+  - id: UT-9243
+    type: blackbox
+    title: "窓の注意(行が少ない)と、dropout・因果・追加の引数つきの呼び出しは、分けずにそのまま流す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/sam_memory.py の chunked_attention"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_sam_memory.py
+    implemented: true
+    input: "下限 16 に対して 15 行の呼び出し、40 行で a. dropout_p 0.1 b. is_causal c. 追加の引数 scale 0.5"
+    expected: "どれも本体を 1 回だけ呼び(行の数は 15・40・40・40)、dropout_p・is_causal・追加の引数が本体へそのまま渡る。15 行の結果は参照と一致する"
+
+  - id: UT-9244
+    type: blackbox
+    title: "行ごとに違うマスクは区間に合わせて切り、行に依らないマスクはそのまま渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/sam_memory.py の chunked_attention"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_sam_memory.py
+    implemented: true
+    input: "24 行・源 6 個の q・k・v に、a. 行ごとに違うマスク(形 1 × 2 × 24 × 6) b. 行に依らないマスク(形 1 × 1 × 1 × 6)を足して、区間 4・下限 8 で計算する"
+    expected: "a・b とも、分けずに参照の実装へ渡したものと 1e-12 の範囲で一致する"
+
+  - id: UT-9245
+    type: blackbox
+    title: "差し替えの口は注意の関数だけを替え、ほかの名前は元のモジュールのものを返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/sam_memory.py の FunctionalProxy"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_sam_memory.py
+    implemented: true
+    input: "scaled_dot_product_attention と interpolate を持つ偽のモジュールを包み、a. scaled_dot_product_attention b. interpolate c. 無い名前を引く"
+    expected: "a は替えた関数、b は元のモジュールの関数、c は AttributeError"
+
+  - id: UT-9246
+    type: blackbox
+    title: "語の特徴は語ごとに 1 回だけ求め、上限を超えたら最も前に使った語から捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/sam_memory.py の PhraseCache"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_sam_memory.py
+    implemented: true
+    input: "上限 2 で、pipe・pipe・valve・pipe・door・pipe・valve の順に引き、clear の後に pipe を引く"
+    expected: "求める関数が呼ばれるのは pipe・valve・door・valve(捨てたので求め直す)と、clear の後の pipe の 5 回。pipe は使い直したので door を入れても残る"
+
+  - id: UT-9247
+    type: blackbox
+    title: "語の特徴を求めるのに失敗した語は覚えず、次の呼び出しで求め直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/sam_memory.py の PhraseCache"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_sam_memory.py
+    implemented: true
+    input: "1 回目だけ例外を投げる関数で、同じ語を 2 回引く"
+    expected: "1 回目は例外がそのまま出て、2 回目は関数をもう一度呼んで値を返す"
+
+  - id: UT-9248
+    type: blackbox
+    title: "検出の重みは接頭辞を外し、箱から切り出す部品の重みは静止画のモデルの名前へ直し、追跡だけの重みは捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/sam_weights.py の image_model_state"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_sam_weights.py
+    implemented: true
+    input: "model の下に、detector. の重み(画像の部分・検出の変換器・interactive_convs・propagation_convs)と、tracker.model. の重み(interactive_sam_mask_decoder・interactive_sam_prompt_encoder・interactive_obj_ptr_proj・interactive_mask_downsample・interactivity_no_mem_embed と、追跡の sam_mask_decoder・transformer・maskmem_tpos_enc)を持つ表"
+    expected: "detector. を外した名前、backbone.vision_backbone.sam2_convs.、inst_interactive_predictor.model. の sam_mask_decoder・sam_prompt_encoder・obj_ptr_proj・mask_downsample・no_mem_embed の 8 個だけが返り、propagation_convs と追跡の 3 個は無い"
+
+  - id: UT-9249
+    type: blackbox
+    title: "重みが model の下に無い形(名前と値の表そのもの)でも同じに扱う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "inference/src/sv_inference/sam_weights.py の image_model_state"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_sam_weights.py
+    implemented: true
+    input: "detector.dot_prod_scoring.prompt_proj.weight だけを持つ表(model のキーなし)"
+    expected: "dot_prod_scoring.prompt_proj.weight の 1 個が返る"
+
+  - id: UT-9250
+    type: blackbox
+    title: "欠けてよいのは、捨てる層と、静止画の切り出しが使わない追跡の部品だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/sam_weights.py の check_missing"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_sam_weights.py
+    implemented: true
+    input: "欠けた名前が backbone.vision_backbone.convs.3.・sam2_convs.3. と、inst_interactive_predictor.model. の transformer.・maskmem_backbone.・obj_ptr_tpos_proj.・maskmem_tpos_enc・no_mem_pos_enc・no_obj_ptr・no_obj_embed_spatial で、余分は無い"
+    expected: "例外を投げない"
+
+  - id: UT-9251
+    type: blackbox
+    title: "推論に使う重みが 1 つでも欠けるか、余分な重みがあれば、読み込みの失敗にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/sam_weights.py の check_missing"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_sam_weights.py
+    implemented: true
+    input: "欠けた名前が a. 画像の部分 b. 捨てない層(convs.2.) c. 箱から切り出す部品の sam_mask_decoder d. sam_prompt_encoder e. no_mem_embed f. 接頭辞の無い convs.3. のそれぞれ 1 個、g. 欠けは無く余分が 1 個"
+    expected: "a〜g のどれも ModelLoadError"

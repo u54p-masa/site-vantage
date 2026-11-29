@@ -3,6 +3,7 @@
 # で作り、torch・torchvision を PyTorch の CUDA 12.6 向けの公式の配布物の URL(SHA-256 付き)へ置き換えたもの。SAM 3.1 のコード sam3 は、公式のリポジトリ facebookresearch/sam3 の固定したコミット f1647e8 の
 # GitHub のアーカイブ(SHA-256 付き)を手で足し、その依存(timm・ftfy・regex・iopath と、その依存)も手で足した(2026-11-04、版は PyPI の公開の情報から)。
 # sam3 は numpy<2 を宣言するが、uv pip sync は依存を解かないので numpy 2.5.4 のまま入る(GPU の PC の確かめで見る。詳細設計 §15.16)。
+# sam3 が import するのに依存に宣言していない einops・pycocotools を手で足し、setuptools は sam3 が使う pkg_resources を持つ最後の系列(81 未満)に固定した(2026-11-29、RTX 2060 の実測。機能設計 §14.2.3)。
 # Open3D と SciPy(メッシュ化。詳細設計 §17.7.12)は uv の無い環境で pip install open3d==0.19.0 scipy の解いた版を足した(via の注記なしの行)。Windows の行は Linux で解いた版と同じにしてあり、Windows の配布物を作るときに uv pip compile で確かめる。
 # IfcOpenShell と trimesh(部材の当てはめの書き出し。詳細設計 §18.7.11)と、その依存の isodate・lark・shapely は uv の無い環境で pip install ifcopenshell==0.9.0.post1 trimesh==5.2.0 の解いた版を足した(via の注記なしの行)。Windows の行は Linux で解いた版と同じにしてあり、Windows の配布物を作るときに uv pip compile で確かめる。
 --index-url https://pypi.org/simple
@@ -32,6 +33,8 @@ cuda-toolkit==12.6.3
     # via torch
 cycler==0.12.1
 dash==4.5.0
+einops==0.8.2
+    # via sam3(import するが依存に宣言していない。詳細設計 §15.1.3)
 executing==2.3.0
 fastjsonschema==2.22.3
 filelock==4.2.7
@@ -161,6 +164,8 @@ psutil==7.2.2
     # via sv-inference (pyproject.toml)
 ptyprocess==0.7.0
 pure-eval==0.2.4
+pycocotools==2.0.11
+    # via sam3(import するが依存に宣言していない。詳細設計 §15.1.3)
 pydantic==2.14.2
 pydantic-core==2.50.2
 pygments==2.21.0
@@ -188,8 +193,8 @@ sam3 @ https://github.com/facebookresearch/sam3/archive/f1647e8d0c1d280991f4d1b7
     # via sv-inference(SAM 3.1 の公式のコード。詳細設計 §15.1.3)
 scikit-learn==1.9.1
 scipy==1.18.1
-setuptools==84.2.1
-    # via torch
+setuptools==80.10.2
+    # via torch、sam3(pkg_resources を使う。81 以降には無い)
 shapely==2.2.0
 stack-data==0.6.3
 sympy==1.14.0

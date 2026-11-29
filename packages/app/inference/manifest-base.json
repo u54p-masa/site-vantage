@@ -134,7 +134,7 @@
       }
     }
   },
-  "samFastMiB": 7680,
+  "samFastMiB": 4608,
   "tiers": [
     {
       "tier": 1,

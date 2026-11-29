@@ -1696,6 +1696,7 @@
 | [test-unit/ai-label-install.yml](test-unit/ai-label-install.yml) | 定義 | 46 | UT-1660 〜 UT-W906 |
 | [test-unit/ai-label-ipc.yml](test-unit/ai-label-ipc.yml) | 定義 | 35 | UT-1770 〜 UT-W907 |
 | [test-unit/ai-label-pano.yml](test-unit/ai-label-pano.yml) | 定義 | 44 | UT-1700 〜 UT-W938 |
+| [test-unit/ai-label-sam.yml](test-unit/ai-label-sam.yml) | 定義 | 11 | UT-9241 〜 UT-9251 |
 | [test-unit/ai-label-points.yml](test-unit/ai-label-points.yml) | 定義 | 34 | UT-1740 〜 UT-W953 |
 | [test-unit/ai-label-process.yml](test-unit/ai-label-process.yml) | 定義 | 33 | UT-1630 〜 UT-W912 |
 | [test-unit/ai-label-proto.yml](test-unit/ai-label-proto.yml) | 定義 | 36 | UT-1600 〜 UT-W905 |
