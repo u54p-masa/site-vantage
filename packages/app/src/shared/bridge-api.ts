@@ -23,7 +23,7 @@ import type { ProjectBridge } from './project-api.ts';
 import type { ViewPresetBridge } from './view-preset-api.ts';
 import type { Volume } from './be-core.ts';
 import type { MaskExportEvent, MaskExportRejected, MaskExportTarget, MaskProjectView, MaskToolsStatus } from './mask-api.ts';
-import type { MaskOverlayValue, MaskPreviewResult, MaskServiceEvent } from './mask-service-api.ts';
+import type { MaskCloudPaint, MaskOverlayValue, MaskPreviewResult, MaskServiceEvent } from './mask-service-api.ts';
 import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
@@ -108,6 +108,8 @@ export const CHANNELS = {
   maskPreviewClear: 'mask:preview-clear',
   /** 当たる範囲の重ね表示(詳細設計 §73.15.1)。段は main が決める。 */
   maskOverlay: 'mask:overlay',
+  /** 点群のプレビューの塗り方(詳細設計 §73.16.1)。集めの要る区画だけを鍵と組で渡す。 */
+  maskCloudPreview: 'mask:cloud-preview',
 } as const;
 
 /** 解凍の進み具合の知らせ(詳細設計 §72.6.5)。 */
@@ -1078,6 +1080,11 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
    * データセットは越えない一番細かい段)。前の重ね表示の頼みは取り消す(aborted)。
    */
   maskOverlay(handle: number, imageId: number, volumes: readonly Volume[], coarse: boolean): Promise<Result<MaskOverlayValue>>;
+  /**
+   * 点群のプレビューの塗り方を求める(§73.16.1)。volumes は集めの要る区画(平均色のべた塗り・ぼかす・モザイク)と、レンダラが付けた塗りの鍵。
+   * 塗り方は鍵で返す。前の点群のプレビューの頼みは取り消す(aborted)。
+   */
+  maskCloudPreview(handle: number, volumes: readonly { readonly key: string; readonly volume: Volume }[]): Promise<Result<{ readonly paints: readonly MaskCloudPaint[]; readonly invalid: readonly string[] }>>;
   /** ヘルパーの状態と数え上げの知らせ(§73.12.5)。戻りの関数で解除する。 */
   onMaskService(listener: (event: MaskServiceEvent) => void): () => void;
   /** 戻りの関数で解除する。 */

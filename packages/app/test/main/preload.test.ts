@@ -271,6 +271,7 @@ describe('preload', () => {
     await bridge.maskPreview(4, 1000001, []);
     await bridge.maskPreviewClear(4);
     await bridge.maskOverlay(4, 1000001, [], true);
+    await bridge.maskCloudPreview(4, []);
     const eventChannels: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => !eventChannels.includes(c)));
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cachePin, 3, true);
@@ -405,6 +406,11 @@ describe('preload', () => {
     const { bridge, invoke } = await load();
     await (bridge.maskOverlay as unknown as (...a: unknown[]) => Promise<unknown>)(4, 1000001, [], false, '/etc/passwd');
     expect(invoke.mock.calls).toEqual([[CHANNELS.maskOverlay, 4, 1000001, [], false]]);
+  });
+  it('UT-9608 点群のプレビューの口は handle と区画の列だけを渡す(詳細設計 §73.16.1)', async () => {
+    const { bridge, invoke } = await load();
+    await (bridge.maskCloudPreview as unknown as (...a: unknown[]) => Promise<unknown>)(4, [], '/etc/passwd');
+    expect(invoke.mock.calls).toEqual([[CHANNELS.maskCloudPreview, 4, []]]);
   });
   it('UT-1053 preload は site:model を handle だけで呼ぶ口として公開する', async () => {
     const { bridge, invoke } = await load();

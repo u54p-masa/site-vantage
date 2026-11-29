@@ -69,7 +69,7 @@ probePano(): { on; busy; imageId: number | null; changed: number | null }   // i
 
 - **出す条件**: 数え上げと共通の `previewUsable`(サイトが開いていて機能の口が真・区画「マスク」を開いている・`block` が null・道具の確かめが `ok: true`。重ね表示・点群のプレビューも同じ条件に入切を足して使う)に、入切が入・パノラマの表示(`pano.imageId()` が null でない)を足したもの。区画を開いていなければ、入切が入でもヘルパーを起こさない(bundle を開いてパノラマに入っただけで、ぼかした画像を出さない。UT-9570 a)。app.config は `pano.imageId` に `PanoViewService.kind()` が `pano` の間の `current()?.imageId` を、`refreshImage` に `PanoViewService.refreshImage()` を渡す(UT-9568)。
 - **出したい中身**: `{ handle, imageId, volumes }`。volumes は `MaskService.effectiveVolumes` のうち形の読める区画(読めない区画を送ると main が頼み全体を断る。数え上げと同じ)。前と比べ、handle・地点が違うか `sameMaskVolumes` で中身が違えば、頼み直しの印を付けて 400 ms の待ちを始め直す(続けて替わる間、つまりドラッグの間は待ちが始め直されるだけで頼まない。UT-9559 b)。時計が鳴ったときに入力を読み直し、出す条件が崩れた・中身が替わった・書き出し中なら頼まずに印を残す(UT-9563 b)。
-- **頼む**: `maskPreview(handle, imageId, volumes)`。待ちの印(`panoPreviewBusy`)を立て、`panoPreviewFailed` を偽にする。応えが今の頼みのものだけを採る。成功は `{ imageId, changed }` を覚え、その地点を見たままなら `refreshImage()`(別の地点へ移っていたら呼ばない。UT-9559 c)。`aborted` は失敗にせず、書き出しの間を経たら頼み直す(同じ入力のまま繰り返さない)。ほかの失敗と reject は `panoPreviewFailed`(UT-9561)。
+- **頼む**: `maskPreview(handle, imageId, volumes)`。待ちの印(`panoPreviewBusy`)を立て、`panoPreviewFailed` を偽にする。応えが今の頼みのものだけを採る。成功は `{ imageId, changed }` を覚え、その地点を見たままなら `refreshImage()`(別の地点へ移っていたら呼ばない。UT-9559 c)。`aborted` は失敗にせず、書き出しの間を経たら頼み直す。書き出しの間でないとき(レンダラがまだ書き出しを知らない・main が別の理由で取りやめた)は、印と 400 ms の待ちを 1 回だけ立てて頼み直す(その頼みも `aborted` なら次の入力の替わりまで待つ。中身が替わる・応えが届くと 1 回の枠を戻す。同じ入力のまま繰り返さない。UT-9615 b)。ほかの失敗と reject は `panoPreviewFailed`(UT-9561)。
 - **地点が替わる**: 前の地点を頼んだことがあれば、待ちの前にすぐ `maskPreviewClear` を送り、待ちの印と覚えを消す(画像は読み直さない)。新しい地点は 400 ms の後に頼む。main が前の地点の覚えを待ちの間ずっと持っていると、新しい地点の細かい段の後の先読みが、前の地点の粗い段をプレビューつきで棚に置き、後で戻ったときに古いプレビューが出るため。同じ地点で区画だけ替わったときは、新しい応えが届くまで前の覚えを残す(UT-9571)。
 - **取り消す**(出す条件が崩れた: 入切を切・区画「マスク」を閉じる・パノラマを出る・使えなくなる。Review Focus 3・4): 待ちを捨て、頼んだことがあれば待ちの印と覚えを消して `maskPreviewClear(handle)` を送る(1 回だけ)。そのパノラマを見たまま(入切を切・区画を閉じた・使えなくなった)なら、取り消しの応えの後に `refreshImage()` で元の画像へ戻す。パノラマを出たときは戻さない。区画を閉じても設定の入切は替えず、開き直すと 400 ms の後に頼み直す(UT-9560 a〜c・UT-9570 b)。
 - **書き出しの間**: 新しく頼まず(待ちも止める)、今の表示を保つ(取り消さない)。書き出しが終わると、印があれば頼む(Review Focus 2。UT-9561 a)。
@@ -143,10 +143,10 @@ editingId: Signal<string | null>                // 編集のセッションは s
 ```
 
 - **出す条件**: `previewUsable`(§73.14.4。区画「マスク」を開いていることを含む)に、入切が入・パノラマの表示(`pano.imageId()` が null でない)を足したもの。崩れたら(入切を切・区画を閉じる・パノラマを出る・使えなくなる)、待ちを止め、応えを待つ頼みを採らず、面を消す。main への取り消しは送らない(次の頼みが前を取り消す)。区画を閉じても設定は替えず、開き直すと 400 ms の後に頼み直す(UT-9589 a・UT-9592)。
-- **出したい中身**: `{ handle, imageId, signature }`。signature は `effectiveVolumes` のうち形の読める区画の `[id, maskShapeKey(v, 既定の隠れ), 方式が「なし」か]` の列(bundle-editor の `signatureOf`。名前・強さ・色・点群の方式では替わらない。隠れの設定はレンダラが持たないので既定で作り、main は本当の設定で求める)。形の読めない区画は送らない(main が頼み全体を断るため)。中身が替われば落ち着いたときの頼みの印を付けて 400 ms(`MASK_PREVIEW_DEBOUNCE_MS`)の待ちを始め直し、鳴ったら入力を読み直して、中身が同じで出す条件が続いていれば `coarse: false` で頼む(UT-9589 b)。
+- **出したい中身**: `{ handle, imageId, signature }`。signature は `effectiveVolumes` のうち形の読める区画の `[id, maskShapeKey(v, 既定の隠れ), 方式が「なし」か]` の列(bundle-editor の `signatureOf`。名前・強さ・色・点群の方式では替わらない。隠れの設定はレンダラが持たないので既定で作り、main は本当の設定で求める)。そのため、プロジェクトの隠れの設定(`export.occlusion`)が替わっても、レンダラの鍵は替わらず、重ね表示を求め直さない(次に区画・地点が替わったときに、main が新しい設定で求める)。形の読めない区画は送らない(main が頼み全体を断るため)。中身が替われば落ち着いたときの頼みの印を付けて 400 ms(`MASK_PREVIEW_DEBOUNCE_MS`)の待ちを始め直し、鳴ったら入力を読み直して、中身が同じで出す条件が続いていれば `coarse: false` で頼む(UT-9589 b)。
 - **地点が替わる**: 前の地点の面をすぐ消し、待つ頼みの応えを採らない。同じ地点で中身だけ替わったときは、新しい応えが届くまで前の面を残す(UT-9589 b)。
 - **セッションの間の粗い追従**: `editingId` が null でない間に、同じ地点で中身が替わったとき、応えを待っておらず、前の粗い頼みから 100 ms(`MASK_OVERLAY_DRAG_MS`。`schedule` の待ち)が過ぎていれば、すぐ `coarse: true` で頼む。間隔の中・応えを待つ間の替わりは飛ばす(最後の形は 400 ms の後の `coarse: false` が拾う。粗い応えを待っていても頼み、前の頼みは main が取り消す)。セッションの外の替わり(保存した区画)は粗く頼まない(UT-9590)。
-- **応え**: 今の頼みの応えだけを採る(取って代わられた粗い頼みの応えは捨てる)。応えの `imageId` が今の地点と違えば捨てる。`invalid` の区画を除いて `overlayLayer` に入れる(UT-9591)。`aborted` は書き出しの間を経たら頼み直す。ほかの失敗は面を消し、同じ入力では頼み直さない(UT-9593)。
+- **応え**: 今の頼みの応えだけを採る(取って代わられた粗い頼みの応えは捨てる)。応えの `imageId` が今の地点と違えば捨てる。`invalid` の区画を除いて `overlayLayer` に入れる(UT-9591)。`aborted` は書き出しの間を経たら頼み直し、書き出しの間でなければパノラマのプレビューと同じく 1 回だけ頼み直す(UT-9615 c)。ほかの失敗は面を消し、同じ入力では頼み直さない(UT-9593)。
 - **書き出しの間**: 新しく頼まず(待ちも止める)、今の面を保つ(UT-9593)。
 - **bundle を替える**: 数え上げ・プレビューと一緒に、待ち・頼み・面を IPC を出さずに捨てる(UT-9592 c)。
 - **区画の入切の行**: `mask-toggle-pano-preview` の次の行に `mask-toggle-overlay`(文言 `mask.preview.toggle.overlay`「当たる範囲」、ツールチップ `mask.preview.tip.overlay`、使えないときは §73.14.4 と同じ `mask.preview.block.<理由>`)。`previewToggles` に `overlay` を足す(UT-9595)。
@@ -181,3 +181,83 @@ PanoViewController.setOverlay(value: MaskOverlayValue | null, paints): void
 - **PanoViewController**: 面を 1 つ持つ。`setOverlay(value, paints)` は描きたい値を覚え、`value.imageId` が今のパノラマのときだけ描いて `requestRender()`。`enter` で向きを合わせ、描いている地点と違えば覚えた値で描き直す(先に届いていた新しい地点の区分はここで出る。前の地点の区分は消える)。`beforeEachRender` で写真の球と同じ位置・半径に置く。`exit` で消す。`dispose` で捨てる(UT-9588 a)。
 - **Viewport**: 新しい effect を 1 つ足す。`this.controller()` と `MaskPreviewService.overlayLayer()` を読み(controller の作り直しでも当て直す)、`overlayPaints(MaskService.effectiveVolumes(), layer.editingId)` を untracked で作って `setOverlay` に渡す。区画の列は読むだけにする(方式「なし」の替わりは求め直しで新しい区分が届くので、そのとき塗り方も作り直る。形のドラッグのたびに描き直さない)。マスクの輪郭の effect には手を入れない(UT-9588 b)。
 - **確かめ**: 手での確かめ(本物のヘルパー・正距円筒の見本の bundle)で、入にすると区画が見える所に色が乗り、パノラマの表示の橙の輪郭と重なり、切で消えることを見た。キューブの面は単体試験(UT-9585 a・UT-9586 b・UT-9587 a)だけで確かめている(E2E の見本にキューブが無い)。
+
+### 73.16. 点群のプレビュー
+
+入の間、点群の表示で、切り取りの区画の中の点を描かず、ほかの区画(べた塗り・平均色・ぼかす・モザイク)の中の点を書き出しと同じ色で描く(統合の設計 §5.7、機能設計 §73.11)。点ごとの判定は core の `CloudPreviewJudge`(書き出しの `cloud-mask.ts` と同じ規則。`be-core.ts` を通して読む)で、頼む時機と塗り方の覚えは bundle-editor の `cloud-preview.service.ts`、ノードへの当て方は `cloud-preview-apply.ts` と `cloud-view.ts` の `setCloudPreview`・`#syncPreview` を写す。bundle-editor と違い、色の属性(ラベルの色の受け手 `CloudView.setPaint`。`LabelService` が持つ)は差し替えず、点の属性 `svMask` を 1 つ足す(統合の計画の決めた値)。
+
+| ファイル | 中身 |
+|---|---|
+| `src/shared/be-core.ts` | `CloudPreviewJudge`・`localCloudPaint`・`needsCloudCollect`・`CLOUD_PREVIEW_KEEP`・`CLOUD_PREVIEW_CUT`・`toSite` と型 `PlannedVolume`・`SiteTransformValues`・`VolumePaint`・`VoxelGrid`・`VoxelColorTable`(§73.16.3) |
+| `src/main/mask/service-backend.ts`・`src/shared/mask-service-api.ts`・`bridge-api.ts`・`src/preload/preload.ts` | `cloudPreview`・`MaskCloudPaint`、チャネル `mask:cloud-preview` と橋の口 `maskCloudPreview`(§73.16.1) |
+| `src/renderer/services/mask-preview.service.ts` | 入切・塗り方の覚え・頼む時機・`cloudJudge`(§73.16.2) |
+| `src/renderer/view/cloud-mask-preview.ts`(新規) | `cloudMaskAttribute`(純粋)、ノードへの付け外し(§73.16.3) |
+| `src/renderer/view/cloud-view.ts`・`cloud-material.ts`・`src/renderer/app/viewport.ts` | `setMaskJudge`・頂点のシェーダの `svMask`・渡す effect(§73.16.4) |
+| `src/renderer/app/mask-panel.ts`・`src/shared/test-probe.ts`・i18n | 入切 `mask-toggle-cloud-preview`、`MaskProbe.cloudPreview`(§73.16.2) |
+
+#### 73.16.1. main の頼み(`MaskServiceBackend.cloudPreview`)
+
+```ts
+type MaskCloudPaint =
+  | { key; kind: 'color'; rgb: [r, g, b] }
+  | { key; kind: 'voxel'; grid: VoxelGrid; capacity; keys: Float64Array; colors: Uint32Array };
+backend.cloudPreview(handle, volumes: { key: string; volume: Volume }[]): Promise<{ paints: MaskCloudPaint[]; invalid: string[] }>
+// チャネル mask:cloud-preview(handle, volumes)。橋の口 maskCloudPreview
+```
+
+1. 守り: 列でない・`MASK_MAX_VOLUMES` を越える・要素が `{ key: string(10 万字まで), volume }` でない・区画が `checkedVolumeKey`(§73.12.5)を通らないものは `invalidArgument`。bundle と区画のほかの中身は数え上げと同じ。どれもホストを作らない(UT-9604)。
+2. 書き出しの間は、ヘルパーへ送らずに `aborted`。前の点群のプレビューの頼みを取り消す(前の頼みは `aborted`)。区画が無ければホストを起こさずに空で応える(UT-9605 c・UT-9606)。
+3. 鍵を `id` にしてヘルパーの `cloudPreview`(core の `collectCloudPreview`。bundle の全部の点群のうち区画の中の点を集める)へ渡す。応えの塗り方は `id` を `key` に戻し、ボクセルの表(`keys`・`colors` の base64)を `Float64Array`・`Uint32Array` に直す。表は、長さが `capacity` で、`capacity` が 2 のべきで、空きの鍵(−1)を 1 つ以上持つものだけを通す(core の `lookupVoxelColor` は開番地法で空きに当たるまで回るので、空きの無い表はレンダラを止める)。合わない応えは `invalid`。`invalid`(正規化できなかった区画の鍵)はそのまま返す(UT-9605 a・b)。
+4. 応え: 取り消した頼み・待つ間にホストか bundle が替わった頼みは `aborted`。ホストの誤りの写しは数え上げと同じ(`toServiceError`)。`bundleClosed` は待っている頼みを取り消す(UT-9606)。覚えない(塗り方の覚えはレンダラが持つ)。
+- `registerMaskServiceIpc` は 7 本目に `mask:cloud-preview` を登録し、handle の形だけを見て区画の列をそのまま渡す(UT-9607)。preload は 2 つの引数だけを渡す(UT-9608)。
+- レンダラは区画を閉じる・入切を切るときに取り消しを送らない(取り消しのチャネルは無い)。待っている頼みは、次の点群のプレビューの頼みか bundle を閉じるまでヘルパーで動き続け、レンダラはその応えを捨てる。
+
+#### 73.16.2. レンダラの頼み(`MaskPreviewService`)
+
+```ts
+// deps に足す: bridge.maskCloudPreview
+cloudPreview: Signal<boolean>                  // 設定 panels.mask.cloudPreview の値(既定は切)
+cloudPreviewBusy: Signal<boolean>              // 塗り方の応えを待っている
+cloudJudge: Signal<CloudPreviewJudge | null>   // 点群に当てる判定(当てないときは null)
+setCloudPreview(on): void                      // 設定に書く
+probeCloud(): { on; busy }                     // 試験の口(applied は viewport が CloudView から足す)
+```
+
+- **当てる条件**: `previewUsable`(§73.14.4。区画「マスク」を開いていることを含む)に入切が入を足したもの(パノラマの表示かどうかは見ない。パノラマの表示では点群を描かないので見えないだけ)。崩れたら(入切を切・区画を閉じる・使えなくなる)、待ちを止め、待つ応えを採らず、`cloudJudge` を null にする(点が元に戻る)。入切を切ったときは塗り方の覚えも捨てる。区画を閉じる・使えなくなるときは設定の入切も覚えも残し、開き直す・戻ると 400 ms の後に覚えで当て直す(足りない鍵だけを頼む)。使えない間は、集めの要らない区画だけの判定も作らない(UT-9613 a・b・UT-9616)。
+- **判定に使う区画**: `effectiveVolumes`(セッションの形と処理を当てた列)のうち形の読めるもので、`normalizeVolume` が通るもの(自己交差は書き出しでも誤りなので入れない)。区画ごとに塗りの鍵 `maskPaintKey(v)`(§73.12.1。形・高さ・面・点群の方式と強さか色)と、`needsCloudCollect`(平均色のべた塗り・ぼかす・モザイク)を求める。
+- **作り直す時機**: `[handle, 塗りの鍵の並び]` が替わったら 400 ms(`MASK_PREVIEW_DEBOUNCE_MS`)の待ちを始め直し、鳴ったら入力を読み直して、同じで当てる条件が続いていれば作る(名前・パノラマへの処理だけの変更では作り直さない。並びは重なりの順位に効くので鍵に入れる)。集めの要らない区画(切り取り・決まった色のべた塗り)も同じ待ちの後に作る(ドラッグの間に点を判定し直さない)(UT-9610)。
+- **作る**: 集めの要る区画のうち、覚えに無く、ヘルパーが正規化できなかった鍵でもないものを、同じ鍵は 1 度だけ `maskCloudPreview(handle, [{ key, volume }])` で頼む。無ければ頼まずにすぐ作る。頼む間は `cloudPreviewBusy` を立て、前の判定はそのまま(全部そろうまで前の見え方を保つ)。届いた塗り方を鍵で覚え(`invalid` の鍵も覚えて頼み直さない)、頼んだ後に中身が替わっていなければ判定を作る(替わっていれば、替わった分の待ちが覚えで作る)。判定は区画の並びの `PlannedVolume` と、集めの要る区画は覚えた塗り方(無ければ undefined。その区画が選ばれた点はそのまま)、ほかは `localCloudPaint`(切り取りは null、決まった色は 1 色)で `new CloudPreviewJudge(…)`。区画が無ければ null。作るたびに、今の区画に無い鍵の覚えを捨てる(UT-9611・UT-9612)。
+- **失敗**: `aborted` は、書き出しの間を経たら頼み直す。書き出しの間でなければ 1 回だけ頼み直す(パノラマのプレビューと同じ。UT-9615 a)。ほかの失敗と reject は、集めの要らない区画と覚えた塗り方で判定を作り、残りは塗らない(同じ入力では頼み直さない。UT-9614 a)。
+- **書き出しの間**: 新しく作らず(待ちも止める)、今の判定を保つ。書き出しが終わると、替わっていれば作る(UT-9614 b)。
+- **bundle を替える**: 数え上げ・プレビュー・重ね表示と一緒に、IPC を出さずに判定を外して覚えを捨てる(UT-9613 c)。
+- **区画の入切の行**: `mask-toggle-overlay` の次の行に `mask-toggle-cloud-preview`(文言 `mask.preview.toggle.cloudPreview`「点群のプレビュー」、ツールチップ `mask.preview.tip.cloudPreview`、使えないときは §73.14.4 と同じ `mask.preview.block.<理由>`)。`previewToggles` に `cloudPreview` を足す。行の右の `mask-preview-busy` は、パノラマのプレビューか点群のプレビューの応えを待つ間に出す(UT-9618・UT-9566)。
+- **試験の口**: `MaskProbe.cloudPreview = { ...MaskPreviewService.probeCloud(), applied: CloudView.maskJudgeApplied }`(`parseMaskProbe` は鍵の過不足と型を確かめる。UT-9617)。
+
+#### 73.16.3. ノードの点の印(`cloud-mask-preview.ts`)
+
+```ts
+export const CLOUD_MASK_KEEP = 255, CLOUD_MASK_PAINT = 128, CLOUD_MASK_CUT = 0;
+export const MASK_SYNC_POINTS_PER_FRAME = 1_000_000;
+cloudMaskAttribute(positions, nodeMin: Vec3, matrix: AffineMatrix12, judge: Pick<CloudPreviewJudge, 'judge'>): Uint8Array | null
+syncMaskNodes(nodes, generation, perFrame, sync): boolean          // まだ残っていれば真
+syncNodeMask(points, judge, generation, place: { box; min; matrix } | null): void
+detachNodeMask(points): void;  disposeNodeMask(points): void
+```
+
+- `cloudMaskAttribute`(純粋): 点 i のサイト座標 = `matrix`(データセットの `AffineMatrix12`、行優先)×(`positions[i]`(ノードの箱の最小の角からの float32、データセットの座標)+ `nodeMin`)を倍精度で求め(core の `toSite`)、`judge` に渡す。`CLOUD_PREVIEW_CUT` は a = 0、0 以上の詰めた色は rgb = その色・a = 128、`CLOUD_PREVIEW_KEEP` は rgb = 0・a = 255。どの点もそのままなら null(属性を付けない)(UT-9597・UT-9598)。
+- `syncNodeMask`: 世代が同じなら何もしない。`place` が無い・ノードのサイトの箱が `judge.intersects` に当たらない・`cloudMaskAttribute` が null なら印を外す。ほかは `svMask`(`BufferAttribute(…, 4, true)`。8 ビット × 4、正規化)を付ける。属性はノードごとに 1 つを `userData` に残して使い直す(長さが同じなら書き直して `needsUpdate`)。three の `deleteAttribute` は GPU の写しを捨てないので、外す・付けるたびに新しい属性を作ると GPU の写しが増え続けるため。`disposeNodeMask` は捨てる前に残した属性を形に戻し、`geometry.dispose()` で一緒に捨てさせる(UT-9602 a)。
+- `syncMaskNodes`: 見えているノードのうち世代の済んでいないものを、点の数の和が上限に届くまで判定する(1 つ目は上限を越えても判定する)。
+
+#### 73.16.4. 点群(`CloudView`・頂点のシェーダ)と配線
+
+```ts
+CloudView.setMaskJudge(judge: CloudPreviewJudge | null): void
+CloudView.maskJudgeApplied: boolean
+```
+
+- **`setMaskJudge`**: 判定を置き、世代を進める。見えているノードは次の描画の前(`flushUploads`)から、1 回の描画で `MASK_SYNC_POINTS_PER_FRAME` 点まで判定し(残れば描き直しを求める。判定の済んでいないノードは前の印のまま)、見えていないノードは見えたときに判定する(選び直しで見えたノードは次の `flushUploads` で、新しく載せたノードは見せる前に。UT-9599・UT-9601)。同じ世代のうちは描くたび・選び直すたびに判定し直さない。null は全ノードの印を外す(UT-9602 a)。判定の無い間の `flushUploads` は今と同じ(UT-9602 b)。
+- **頂点のシェーダ**: `attribute vec4 svMask;` を宣言し、スペースクリアの除去の後で `svMask.a < 0.25` の点を描かず(クロップの外と同じ置き方)、`svMask.a < 0.75` の点の色を `svMask.rgb` にする(色のモード(データセットの色・単色)より後、作成・編集中の立体のマゼンタより前)。材質の `defaultAttributeValues.svMask` は `[0, 0, 0, 1]`(属性の無いノードは a = 1 でそのまま。ほかの材質が同じ場所に残した既定の値を使わない)。今あるシェーダの文面の試験(UT-252・UT-839・UT-8693 ほか)はそのまま通る(UT-9603・UT-9602 b)。
+- **Viewport**: 新しい effect を 1 つ足す。`this.controller()` と `MaskPreviewService.cloudJudge()` を読み(`CloudView` は engine と一緒に作り直すので、controller の作り直しでも当て直す)、`c?.view.setMaskJudge(judge)` と `requestRender()` を untracked で呼ぶ。マスクの輪郭の effect には手を入れない(UT-9619)。
+- **範囲の外**: 拾う・隠れの判定(`hiddenAt`、計測の点への吸い付き、断面の走査)は印を見ない。プレビューで描かない点も拾える。副の画面も同じ `CloudView` を描くので、印は副の画面にも出る。
+- **`be-core.ts`**: 足した値は core の幾何の入口(`geometry.ts`)から読み、束が `sharp` と `node:` に届かないことを esbuild の metafile で確かめる(UT-9620)。
+- **確かめ**: 手での確かめ(作ったアプリ・本物のヘルパー・見本の bundle の赤い壁を包む区画)で、切り取りの区画の中の点が入で消えて(赤の画素 4,535 → 0)切で戻ること、決まった色のべた塗りで中の点がその色になること、平均色・モザイクで中の点の色が替わり頼みが終わる(入れてから当たるまで 1 秒ほど)ことを見た。E2E は足していない。

@@ -16,8 +16,8 @@ import { maskCountNotes, maskCountText } from './mask-count-ui.ts';
 import { MASK_EXPORT_PHASE_KEYS, elapsedParts, maskExportErrorKey, maskExportWarningKey, maskRowSummary } from './mask-ui.ts';
 import { SvTooltip } from './tooltip.ts';
 
-/** 区画の入切の行のプレビュー(§73.14.4・§73.15.2。点群のプレビューは後の段で足す)。 */
-type MaskPreviewToggle = 'panoPreview' | 'overlay';
+/** 区画の入切の行のプレビュー(§73.14.4・§73.15.2・§73.16.2)。 */
+type MaskPreviewToggle = 'panoPreview' | 'overlay' | 'cloudPreview';
 
 @Component({
   selector: 'sv-mask-panel',
@@ -81,8 +81,9 @@ type MaskPreviewToggle = 'panoPreview' | 'overlay';
       <div class="preview-row" data-testid="mask-preview-row">
         <button type="button" class="toggle-btn" data-testid="mask-toggle-pano-preview" [class.on]="previewToggles.panoPreview.on()" [attr.aria-pressed]="previewToggles.panoPreview.on()" [attr.aria-disabled]="preview.block() !== null || null" [svTooltip]="previewTip('panoPreview')" (click)="togglePreview('panoPreview')">{{ i18n.t('mask.preview.toggle.panoPreview') }}</button>
         <button type="button" class="toggle-btn" data-testid="mask-toggle-overlay" [class.on]="previewToggles.overlay.on()" [attr.aria-pressed]="previewToggles.overlay.on()" [attr.aria-disabled]="preview.block() !== null || null" [svTooltip]="previewTip('overlay')" (click)="togglePreview('overlay')">{{ i18n.t('mask.preview.toggle.overlay') }}</button>
+        <button type="button" class="toggle-btn" data-testid="mask-toggle-cloud-preview" [class.on]="previewToggles.cloudPreview.on()" [attr.aria-pressed]="previewToggles.cloudPreview.on()" [attr.aria-disabled]="preview.block() !== null || null" [svTooltip]="previewTip('cloudPreview')" (click)="togglePreview('cloudPreview')">{{ i18n.t('mask.preview.toggle.cloudPreview') }}</button>
         <span class="spacer"></span>
-        @if (preview.panoPreviewBusy()) {
+        @if (preview.panoPreviewBusy() || preview.cloudPreviewBusy()) {
           <span class="preview-busy" role="status" data-testid="mask-preview-busy">{{ i18n.t('mask.preview.busy') }}</span>
         } @else if (preview.panoPreviewFailed()) {
           <span class="preview-failed" role="status" data-testid="mask-preview-failed">{{ i18n.t('mask.preview.failed') }}</span>
@@ -464,6 +465,7 @@ export class MaskPanel {
   protected readonly previewToggles: Readonly<Record<MaskPreviewToggle, { readonly on: Signal<boolean>; set(on: boolean): void }>> = {
     panoPreview: { on: this.preview.panoPreview, set: (on) => this.preview.setPanoPreview(on) },
     overlay: { on: this.preview.overlay, set: (on) => this.preview.setOverlay(on) },
+    cloudPreview: { on: this.preview.cloudPreview, set: (on) => this.preview.setCloudPreview(on) },
   };
 
   /** 入切のツールチップ: 使えないときは理由(mask.preview.block.<理由>)、使えるときは入切の説明。 */

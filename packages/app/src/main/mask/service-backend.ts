@@ -3,12 +3,13 @@
 // 区画の id と形の鍵(maskShapeKey)は多対 1。台帳は鍵で引き、知らせは id ごとの行にする。地点は imageId だけを渡す(フォルダ名は渡さない)。
 // パノラマのプレビュー(§73.14.1)は 1 地点ぶんの結果のタイルを覚え、ViewerService が viewer:pano-image の応えに添える(panoPatches)。
 // 当たる範囲の重ね表示(§73.15.1)は段を main が決め、区分のバイト列を Uint8Array に直して返す(覚えない)。
+// 点群のプレビュー(§73.16.1)は集めの要る区画の塗り方を求め、ボクセルの表を Float64Array・Uint32Array に直して鍵で返す(覚えない)。
 import type { IpcMain, WebContents } from 'electron';
-import type { OverlayValue, ProjectExport, Volume } from '../../shared/be-core.ts';
+import type { CloudPreviewPaintLine, CloudPreviewValue, OverlayValue, ProjectExport, Volume } from '../../shared/be-core.ts';
 import { CHANNELS, isIntId } from '../../shared/bridge-api.ts';
 import { MASK_MAX_VOLUMES } from '../../shared/mask-api.ts';
 import { maskShapeKey } from '../../shared/mask-keys.ts';
-import type { MaskCountRow, MaskOverlayValue, MaskPreviewResult, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
+import type { MaskCloudPaint, MaskCloudPreviewValue, MaskCountRow, MaskOverlayValue, MaskPreviewResult, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
 import type { ViewPanoPatch } from '../../shared/viewer-api.ts';
 import { IvionError } from '../ivion-client.ts';
 import { type IpcRecord, createRegistrar } from '../ipc.ts';
@@ -52,6 +53,16 @@ interface OverlayRun {
   /** 取り消した(応えが先に解けていても返さない)。 */
   cancelled: boolean;
 }
+
+/** 今の点群のプレビューの頼み(1 つまで。§73.16.1)。 */
+interface CloudRun {
+  call: MaskHostCall<CloudPreviewValue> | null;
+  /** 取り消した(応えが先に解けていても返さない)。 */
+  cancelled: boolean;
+}
+
+/** 点群のプレビューの塗りの鍵の長さの上限(レンダラの maskPaintKey は形の点の数に比例する。区画の点の上限で十分に収まる)。 */
+const MASK_PAINT_KEY_MAX = 100_000;
 
 /** 重ね表示の段(§73.15.1。統合の計画の決めた値)。落ち着いたときは段 2、粗い追従は段 0 と粗い隠れの判定。 */
 export const MASK_OVERLAY_FINE_LEVEL = 2;
@@ -108,6 +119,31 @@ export function checkedVolumeKey(volume: unknown, occlusion: ProjectExport['occl
 /** ヘルパーの base64(区分のバイト列)→ バイト列。 */
 const fromBase64 = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, 'base64'));
 
+/** ヘルパーの base64 → 型付きの配列(長さが count でなければ invalid。バイト列を写して並びを合わせる)。 */
+function typedFromBase64<T extends Float64Array | Uint32Array>(s: string, count: number, make: (n: number) => T): T {
+  const bytes = Buffer.from(s, 'base64');
+  const out = make(count);
+  if (bytes.byteLength !== out.byteLength) throw new IvionError('invalid');
+  new Uint8Array(out.buffer).set(bytes);
+  return out;
+}
+
+/** ボクセルの表の空きの鍵(core の voxel.ts の EMPTY)。 */
+const VOXEL_EMPTY = -1;
+
+/**
+ * ヘルパーの塗り方 1 つ → IPC の塗り方(§73.16.1)。ボクセルの表は、長さが capacity で、capacity が 2 のべきで、空きの鍵を 1 つ以上持つものだけを通す
+ * (core の lookupVoxelColor は開番地法で空きに当たるまで回るので、空きの無い表はレンダラを止める)。
+ */
+function cloudPaintOf(line: CloudPreviewPaintLine): MaskCloudPaint {
+  if (line.kind === 'color') return { key: line.id, kind: 'color', rgb: line.rgb };
+  const capacity = line.capacity;
+  if (!Number.isSafeInteger(capacity) || capacity < 1 || (capacity & (capacity - 1)) !== 0) throw new IvionError('invalid');
+  const keys = typedFromBase64(line.keys, capacity, (n) => new Float64Array(n));
+  if (!keys.includes(VOXEL_EMPTY)) throw new IvionError('invalid');
+  return { key: line.id, kind: 'voxel', grid: line.grid, capacity, keys, colors: typedFromBase64(line.colors, capacity, (n) => new Uint32Array(n)) };
+}
+
 const rowOf = (id: string, status: KeyStatus): MaskCountRow => ({ id, done: status.done, total: status.total, found: status.found, unreadable: status.unreadable });
 
 export class MaskServiceBackend {
@@ -122,6 +158,7 @@ export class MaskServiceBackend {
   #preview: PreviewRun | null = null;
   #remembered: RememberedPreview | null = null;
   #overlay: OverlayRun | null = null;
+  #cloud: CloudRun | null = null;
   /** 重ね表示の落ち着いたときの段を下げたデータセット(フォルダ名 → 段。§73.15.1)。bundle を替えると捨てる。 */
   #overlayLevels: { readonly bundle: MaskBundle; readonly levels: Map<string, number> } | null = null;
   /** 止めているホストの shutdown の全部(bundleClosed が 2 度呼ばれても、終了のときに前の止まりを待てるように)。 */
@@ -271,6 +308,43 @@ export class MaskServiceBackend {
     };
   }
 
+  /**
+   * 点群のプレビューの塗り方(§73.16.1)。volumes は { key, volume } の列(集めの要る区画と、レンダラの塗りの鍵)。区画は送る前に全部確かめる(数え上げと同じ)。
+   * 鍵を id にしてヘルパーに頼み、塗り方を鍵で返す(ボクセルの表は Float64Array・Uint32Array に直し、長さを capacity と確かめる)。区画が無ければホストを起こさない。
+   * 前の点群のプレビューの頼みは取り消す(前の頼みは aborted)。書き出しの間は送らずに aborted。応えを待つ間に bundle が替わった・閉じた・取り消したら aborted。
+   */
+  async cloudPreview(handle: number, volumes: unknown): Promise<MaskCloudPreviewValue> {
+    if (!Array.isArray(volumes) || volumes.length > MASK_MAX_VOLUMES) throw badArgument();
+    const bundle = this.#bundle(handle);
+    const extras = this.#deps.extras(handle);
+    if (extras === null) throw badArgument();
+    const entries: { readonly id: string; readonly volume: Volume }[] = [];
+    for (const entry of volumes as unknown[]) {
+      const e = typeof entry === 'object' && entry !== null ? (entry as { key?: unknown; volume?: unknown }) : null;
+      if (e === null || typeof e.key !== 'string' || e.key.length > MASK_PAINT_KEY_MAX) throw badArgument();
+      checkedVolumeKey(e.volume, extras.export.occlusion);
+      entries.push({ id: e.key, volume: e.volume as Volume });
+    }
+    if (this.#deps.exportBusy()) throw new IvionError('aborted');
+    this.#cancelCloud();
+    if (entries.length === 0) return { paints: [], invalid: [] };
+    const host = this.#hostFor(bundle);
+    const run: CloudRun = { call: null, cancelled: false };
+    this.#cloud = run;
+    let value: CloudPreviewValue;
+    try {
+      const call = host.cloudPreview({ volumes: entries });
+      run.call = call;
+      value = await call.promise;
+    } catch (error) {
+      throw toServiceError(error);
+    } finally {
+      if (this.#cloud === run) this.#cloud = null;
+    }
+    if (run.cancelled || this.#host !== host || this.#deps.current() !== bundle) throw new IvionError('aborted');
+    return { paints: value.paints.map(cloudPaintOf), invalid: value.invalid };
+  }
+
   /** パノラマのプレビューの頼みを取り消し、覚えを捨てる(§73.14.1)。 */
   async previewClear(handle: number): Promise<null> {
     this.#bundle(handle);
@@ -298,6 +372,7 @@ export class MaskServiceBackend {
     this.#cancelCount();
     this.#cancelPreview();
     this.#cancelOverlay();
+    this.#cancelCloud();
     this.#overlayLevels = null;
     this.#remembered = null;
     const host = this.#host;
@@ -380,6 +455,14 @@ export class MaskServiceBackend {
     run.call?.cancel();
   }
 
+  #cancelCloud(): void {
+    const run = this.#cloud;
+    this.#cloud = null;
+    if (run === null) return;
+    run.cancelled = true;
+    run.call?.cancel();
+  }
+
   #setState(state: MaskServiceState): void {
     if (this.#state === state) return;
     this.#state = state;
@@ -395,11 +478,11 @@ export class MaskServiceBackend {
   }
 }
 
-/** ヘルパーの受け口(§73.12.5・§73.14.1・§73.15.1)。handle の形だけをここで見て、ほかは MaskServiceBackend が見る。 */
+/** ヘルパーの受け口(§73.12.5・§73.14.1・§73.15.1・§73.16.1)。handle の形だけをここで見て、ほかは MaskServiceBackend が見る。 */
 export function registerMaskServiceIpc(
   ipcMain: Pick<IpcMain, 'handle'>,
   getApp: () => WebContents | null,
-  handlers: Pick<MaskServiceBackend, 'count' | 'countCancel' | 'retry' | 'preview' | 'previewClear' | 'overlay'>,
+  handlers: Pick<MaskServiceBackend, 'count' | 'countCancel' | 'retry' | 'preview' | 'previewClear' | 'overlay' | 'cloudPreview'>,
   record?: (entry: IpcRecord) => void,
 ): void {
   const handle = createRegistrar(ipcMain, getApp, record);
@@ -413,4 +496,5 @@ export function registerMaskServiceIpc(
   handle(CHANNELS.maskPreview, (v, imageId, volumes) => handlers.preview(h(v), imageId, volumes));
   handle(CHANNELS.maskPreviewClear, (v) => handlers.previewClear(h(v)));
   handle(CHANNELS.maskOverlay, (v, imageId, volumes, coarse) => handlers.overlay(h(v), imageId, volumes, coarse));
+  handle(CHANNELS.maskCloudPreview, (v, volumes) => handlers.cloudPreview(h(v), volumes));
 }

@@ -3057,11 +3057,13 @@
     "preview": {
       "toggle": {
         "panoPreview": "Panorama preview",
-        "overlay": "Hit range"
+        "overlay": "Hit range",
+        "cloudPreview": "Point cloud preview"
       },
       "tip": {
         "panoPreview": "Shows the blur and fill of the export on the panorama view",
-        "overlay": "Tints the panorama pixels each mask volume hits (strong where visible, faint where hidden)"
+        "overlay": "Tints the panorama pixels each mask volume hits (strong where visible, faint where hidden)",
+        "cloudPreview": "Hides the points inside cut volumes and paints the points inside the other volumes as the export does, in the point cloud view"
       },
       "busy": "Building the preview…",
       "failed": "Could not build the preview",

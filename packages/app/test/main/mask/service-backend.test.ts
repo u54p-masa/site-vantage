@@ -419,14 +419,14 @@ describe('UT-9528 状態は変わったときだけ送り、試験の口・起�
 /** 重ね表示の作り物の応え(IPC の試験)。 */
 const OVERLAY_ANSWER = { imageId: P, format: 'equirect' as const, width: 8, height: 4, volumes: [], invalid: [] };
 
-describe('UT-9529 registerMaskServiceIpc は 6 本を登録し、handle の形を見る', () => {
+describe('UT-9529 registerMaskServiceIpc は 7 本を登録し、handle の形を見る', () => {
   it('UT-9529 チャネルと引数の守り', async () => {
     const { ipcMain, routes } = fakeIpcMain();
     const mainFrame = { url: 'app://site-vantage/index.html' };
     const contents = { mainFrame } as unknown as WebContents;
-    const handlers = { count: vi.fn(async () => null), countCancel: vi.fn(async () => null), retry: vi.fn(async () => null), preview: vi.fn(async () => ({ changed: 2 })), previewClear: vi.fn(async () => null), overlay: vi.fn(async () => OVERLAY_ANSWER) };
+    const handlers = { count: vi.fn(async () => null), countCancel: vi.fn(async () => null), retry: vi.fn(async () => null), preview: vi.fn(async () => ({ changed: 2 })), previewClear: vi.fn(async () => null), overlay: vi.fn(async () => OVERLAY_ANSWER), cloudPreview: vi.fn(async () => ({ paints: [], invalid: [] })) };
     registerMaskServiceIpc(ipcMain, () => contents, handlers);
-    expect(new Set(routes.keys())).toEqual(new Set([CHANNELS.maskCount, CHANNELS.maskCountCancel, CHANNELS.maskServiceRetry, CHANNELS.maskPreview, CHANNELS.maskPreviewClear, CHANNELS.maskOverlay]));
+    expect(new Set(routes.keys())).toEqual(new Set([CHANNELS.maskCount, CHANNELS.maskCountCancel, CHANNELS.maskServiceRetry, CHANNELS.maskPreview, CHANNELS.maskPreviewClear, CHANNELS.maskOverlay, CHANNELS.maskCloudPreview]));
     const call = (channel: string, ...args: unknown[]) => routes.get(channel)!({ sender: contents, senderFrame: mainFrame } as never, ...args);
     expect(await call(CHANNELS.maskCount, 'x', 0, [])).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
     expect(await call(CHANNELS.maskServiceRetry, -1)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
@@ -774,7 +774,7 @@ describe('UT-9581 registerMaskServiceIpc の mask:overlay は handle の形だ�
     const { ipcMain, routes } = fakeIpcMain();
     const mainFrame = { url: 'app://site-vantage/index.html' };
     const contents = { mainFrame } as unknown as WebContents;
-    const handlers = { count: vi.fn(async () => null), countCancel: vi.fn(async () => null), retry: vi.fn(async () => null), preview: vi.fn(async () => ({ changed: 0 })), previewClear: vi.fn(async () => null), overlay: vi.fn(async () => OVERLAY_ANSWER) };
+    const handlers = { count: vi.fn(async () => null), countCancel: vi.fn(async () => null), retry: vi.fn(async () => null), preview: vi.fn(async () => ({ changed: 0 })), previewClear: vi.fn(async () => null), overlay: vi.fn(async () => OVERLAY_ANSWER), cloudPreview: vi.fn(async () => ({ paints: [], invalid: [] })) };
     registerMaskServiceIpc(ipcMain, () => contents, handlers);
     const call = (channel: string, ...args: unknown[]) => routes.get(channel)!({ sender: contents, senderFrame: mainFrame } as never, ...args);
     expect(await call(CHANNELS.maskOverlay, 'x', P, [A], true)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });

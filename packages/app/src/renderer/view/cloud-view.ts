@@ -2,6 +2,7 @@
 // ノードの箱の最小の角に置く。読み込みは予算の許す間 32 本まで、選ばれなくなった読み込みは取り消す。読み込んだノードは隠して足し、
 // 描くたびに 20 ノードずつ描ける印を付ける(flushUploads)。消したデータセットは選び直しから外し、読み込み済みのノードは捨てずに Group ごと隠す。
 // 読み込みはデータセットの世代を札に持ち、取り消されたものと世代が違うものは結果を捨てて予算を返す。失敗はノード単位で、読めた点は残す。
+// マスクの点群のプレビュー(§73.16.4)は、見えているノードに判定を世代ごとに 1 回だけ当てて点の属性 svMask に置く(計算は cloud-mask-preview.ts)。
 // クロップの箱(§10.5・§10.6)は材質の行列と選択の有向の箱へ書き、点の配列と GPU の写しは作り直さない。切り取る高さ(§12.5・§12.6)も同じく材質の係数と選択の高さへ書く。ドールハウス(§12.12)と点の大きさの方式(§12.13)は共有の uniform だけを替える。
 import { BufferAttribute, BufferGeometry, Group, Points, type Matrix4, type OrthographicCamera, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
@@ -24,6 +25,8 @@ import type { NodePlan, NodeTree, ProxyPlan } from './node-tree.ts';
 import type { DrawnNode } from './pick.ts';
 import type { HierarchyChunk } from '../../shared/potree-hierarchy.ts';
 import { affineMatrix, siteBox, unionBoxes } from './site-fit.ts';
+import type { CloudPreviewJudge } from '../../shared/be-core.ts';
+import { MASK_SYNC_POINTS_PER_FRAME, detachNodeMask, disposeNodeMask, syncMaskNodes, syncNodeMask } from './cloud-mask-preview.ts';
 
 /** 読む口(site.service.ts がつなぐ。詳細設計 §4.2)。 */
 /** busy を受けたときに要求を止める時間(ms)。 */
@@ -161,14 +164,20 @@ export class CloudView {
   #paint: NodePaint | null = null;
   /** 載っているノードの元の色と元の番号(塗り直しの元。§4.3 の CPU の写し。色の属性の配列と同じものを指すこともある)。 */
   readonly #originals = new Map<string, { readonly colors: Uint8Array; readonly indices: Uint32Array | null }>();
+  /** マスクの点群のプレビューの判定と世代、1 回の描画で判定する点の上限、判定の済んでいない見えているノードがあるかもしれない(§73.16.4)。 */
+  #maskJudge: CloudPreviewJudge | null = null;
+  #maskGeneration = 0;
+  readonly #maskPointsPerFrame: number;
+  #maskStale = false;
 
   /** 後ろの引数は試験で差し替える。 */
   constructor(
     scene: Scene,
     loader: NodeLoader,
     events: CloudViewEvents,
-    options: { readonly selector?: Pick<LodSelector, 'select'>; readonly now?: () => number; readonly inFlightBytes?: number; readonly retainedBytes?: number } = {},
+    options: { readonly selector?: Pick<LodSelector, 'select'>; readonly now?: () => number; readonly inFlightBytes?: number; readonly retainedBytes?: number; readonly maskPointsPerFrame?: number } = {},
   ) {
+    this.#maskPointsPerFrame = options.maskPointsPerFrame ?? MASK_SYNC_POINTS_PER_FRAME;
     this.#selector = options.selector ?? new LodSelector();
     this.#now = options.now ?? Date.now;
     this.#inFlight = new LoadBudget(options.inFlightBytes);
@@ -510,6 +519,32 @@ export class CloudView {
     this.#events.changed();
   }
 
+  /** マスクの点群のプレビューの判定を替える(§73.16.4)。見えているノードは次の描画の前から点の上限ずつ判定し、見えていないノードは見えたときに判定する。null で全ノードの印を外す。 */
+  setMaskJudge(judge: CloudPreviewJudge | null): void {
+    this.#maskJudge = judge;
+    this.#maskGeneration++;
+    this.#maskStale = judge !== null;
+    if (judge === null) for (const n of this.#cache.values()) detachNodeMask(n.value);
+    this.#events.changed();
+  }
+
+  get maskJudgeApplied(): boolean {
+    return this.#maskJudge !== null;
+  }
+
+  /** 見えているノードのうち今の世代の判定が済んでいないものを点の上限まで判定する(cloud-mask-preview.ts)。まだ残っていれば真。 */
+  #syncMaskStep(): boolean {
+    if (this.#maskJudge === null || !this.#maskStale) return false;
+    return (this.#maskStale = syncMaskNodes(this.#cache.values(), this.#maskGeneration, this.#maskPointsPerFrame, (n) => this.#syncMask(n.key, n.value)));
+  }
+
+  /** ノードに今の世代の判定を当てる(ノードのサイトの箱・隅とデータセットの行列を渡す)。 */
+  #syncMask(k: string, points: Points): void {
+    const tree = this.#trees.get(datasetOf(k));
+    const box = tree === undefined ? null : nodeBox(tree.rootBox, k.slice(k.indexOf('/') + 1));
+    if (this.#maskJudge !== null) syncNodeMask(points, this.#maskJudge, this.#maskGeneration, tree === undefined || box === null ? null : { box: siteBox(box, tree.matrix), min: box.min, matrix: tree.source.matrix });
+  }
+
   /** 今描いているノード(仮の高さを求める。§11.7。計測の drawnNodes とは形が違う)。 */
   volumeDrawnNodes(): VolumeDrawnNode[] {
     const out: VolumeDrawnNode[] = [];
@@ -681,6 +716,7 @@ export class CloudView {
     this.#cache.touch(selectedKeys, this.#time);
     this.#cancelLoads((k, l) => !l.decoding && !selectedKeys.has(k) && !proxyKeys.has(k));
     for (const n of this.#cache.values()) n.value.visible = selectedKeys.has(n.key) && this.#uploaded.has(n.key);
+    if (this.#maskJudge !== null) this.#maskStale = true; // 新しく見えたノードは次の描画の前にマスクの判定を当てる(§73.16.4)。
     this.#evict(this.#retainedLimit - this.#treeBytes());
     this.#pump();
     this.#stats();
@@ -704,7 +740,10 @@ export class CloudView {
    * 世代が違うノードは見せずに捨てる。列が残れば次の描画を求める。取り出した数を返す。
    */
   flushUploads(): number {
-    if (this.#uploads.length === 0) return 0;
+    if (this.#uploads.length === 0) {
+      if (this.#syncMaskStep()) this.#events.changed();
+      return 0;
+    }
     const batch = this.#uploads.splice(0, MAX_NODE_UPLOADS);
     for (const u of batch) {
       this.#inFlight.release(u.bytes);
@@ -717,10 +756,12 @@ export class CloudView {
       }
       this.#uploaded.add(u.key);
       n.value.visible = this.#selectedKeys.has(u.key) && !this.#hidden.has(datasetOf(u.key));
+      if (n.value.visible) this.#syncMask(u.key, n.value); // 見せる前にマスクの判定を当てる(§73.16.4)。
     }
+    const maskLeft = this.#syncMaskStep();
     this.#pump();
     this.#stats();
-    if (this.#uploads.length > 0) this.#events.changed();
+    if (this.#uploads.length > 0 || maskLeft) this.#events.changed();
     return batch.length;
   }
 
@@ -932,6 +973,7 @@ export class CloudView {
 
   #disposePoints(points: Points): void {
     this.#originals.delete(points.name);
+    disposeNodeMask(points);
     points.removeFromParent();
     points.geometry.dispose();
     (points.material as ShaderMaterial).dispose();

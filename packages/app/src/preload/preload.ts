@@ -113,6 +113,7 @@ const bridge: SiteVantageBridge = {
   maskPreview: (handle, imageId, volumes) => ipcRenderer.invoke(CHANNELS.maskPreview, handle, imageId, volumes),
   maskPreviewClear: (handle) => ipcRenderer.invoke(CHANNELS.maskPreviewClear, handle),
   maskOverlay: (handle, imageId, volumes, coarse) => ipcRenderer.invoke(CHANNELS.maskOverlay, handle, imageId, volumes, coarse),
+  maskCloudPreview: (handle, volumes) => ipcRenderer.invoke(CHANNELS.maskCloudPreview, handle, volumes),
   onMaskService: (listener) => subscribe(MASK_SERVICE_EVENT, isMaskServiceEvent, listener),
   onBundleProgress: (listener) => subscribe(BUNDLE_PROGRESS_EVENT, isBundleProgress, listener),
 

@@ -56,6 +56,7 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
     maskPreview: vi.fn((_h: number, _imageId: number, _v: readonly Volume[]) => new Promise<Result<{ changed: number }>>((resolve) => previews.push(resolve))),
     maskPreviewClear: vi.fn((_h: number) => new Promise<Result<null>>((resolve) => clears.push(resolve))),
     maskOverlay: vi.fn((h: number, imageId: number, v: readonly Volume[], coarse: boolean) => new Promise<Result<MaskOverlayValue>>((resolve) => overlays.push({ args: [h, imageId, v, coarse], resolve }))),
+    maskCloudPreview: vi.fn(async (_h: number, _v: readonly { readonly key: string; readonly volume: Volume }[]) => ok({ paints: [], invalid: [] })),
   };
   const timers: Pending[] = [];
   const svc = new MaskPreviewService({
@@ -634,12 +635,17 @@ describe('UT-9561 書き出しの間は新しく頼まず、今の表示を保�
     t.tickPreview();
     expect(t.bridge.maskPreview).toHaveBeenCalledTimes(2);
   });
-  it('UT-9561 b. aborted は頼み直しを繰り返さず、書き出しの後に頼み直す', async () => {
+  it('UT-9561 b. aborted は 1 回だけ頼み直し(繰り返さない)、書き出しの後に頼み直す', async () => {
     const t = setup({ imageId: 1000001 });
     t.tickPreview();
     t.previews[0]!(err('aborted'));
     await flush();
     expect(t.svc.panoPreviewFailed()).toBe(false);
+    // 書き出しの間でなければ 1 回だけ頼み直す(UT-9615 b)。
+    t.tickPreview();
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(2);
+    t.previews[1]!(err('aborted'));
+    await flush();
     t.svc.sync();
     expect(t.livePreview()).toHaveLength(0);
     t.exportState.set(RUNNING);
@@ -647,7 +653,7 @@ describe('UT-9561 書き出しの間は新しく頼まず、今の表示を保�
     t.exportState.set({ kind: 'idle' });
     t.svc.sync();
     t.tickPreview();
-    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(2);
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(3);
   });
   it('UT-9561 c. 失敗(Result と reject)は panoPreviewFailed。次の変更で頼むときに偽へ戻す', async () => {
     for (const how of ['result', 'reject'] as const) {
@@ -1076,7 +1082,7 @@ describe('UT-9592 入切を切・パノラマを出る・区画「マスク」�
   });
 });
 
-describe('UT-9593 書き出しの間は新しく頼まず今の面を保つ(Review Focus 2)。aborted は書き出しの後に頼み直し、ほかの失敗は面を消して同じ入力では頼み直さない', () => {
+describe('UT-9593 書き出しの間は新しく頼まず今の面を保つ(Review Focus 2)。aborted は 1 回だけ頼み直し、書き出しの後にも頼み直し、ほかの失敗は面を消して同じ入力では頼み直さない', () => {
   it('UT-9593', async () => {
     const t = setup({ panoPreview: false, overlay: true, imageId: 1000001, volumes: [vol('a')] });
     t.tickPreview();
@@ -1096,6 +1102,11 @@ describe('UT-9593 書き出しの間は新しく頼まず今の面を保つ(Revi
     expect(t.overlays).toHaveLength(2);
     t.overlays[1]!.resolve(err('aborted'));
     await flush();
+    // 書き出しの間でなければ 1 回だけ頼み直す(UT-9615 c)。
+    t.tickPreview();
+    expect(t.overlays).toHaveLength(3);
+    t.overlays[2]!.resolve(err('aborted'));
+    await flush();
     t.svc.sync();
     expect(t.livePreview()).toHaveLength(0);
     // 書き出しの間を経たら頼み直す。
@@ -1104,8 +1115,8 @@ describe('UT-9593 書き出しの間は新しく頼まず今の面を保つ(Revi
     t.exportState.set({ kind: 'idle' });
     t.svc.sync();
     t.tickPreview();
-    expect(t.overlays).toHaveLength(3);
-    t.overlays[2]!.resolve(err('invalid'));
+    expect(t.overlays).toHaveLength(4);
+    t.overlays[3]!.resolve(err('invalid'));
     await flush();
     expect(t.svc.overlayLayer()).toBeNull();
     t.svc.sync();

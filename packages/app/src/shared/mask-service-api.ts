@@ -1,5 +1,6 @@
 // マスクのヘルパーの IPC の型・知らせの名前・値の確かめ(詳細設計 §73.12.5)。main・preload・レンダラが読む。純粋。
 // 地点はレンダラの番号(imageId)だけでやり取りし、bundle の中の名前(データセットのフォルダ名)は渡さない。
+import type { VoxelGrid } from './be-core.ts';
 
 /** ヘルパーの状態(main の MaskServiceHost の状態と同じ。bundle を開いていない・まだ起こしていないときは idle)。 */
 export type MaskServiceState = 'idle' | 'starting' | 'ready' | 'stopped' | 'unavailable';
@@ -49,6 +50,20 @@ export interface MaskOverlayValue {
   readonly width: number;
   readonly height: number;
   readonly volumes: readonly { readonly id: string; readonly rects: readonly MaskOverlayRect[] }[];
+  readonly invalid: readonly string[];
+}
+
+/**
+ * 点群のプレビューの塗り方 1 つ(mask:cloud-preview。§73.16.1)。key はレンダラが付けた塗りの鍵(maskPaintKey)。平均色のべた塗りは集めた 1 色、
+ * ぼかす・モザイクはボクセルの格子と色の表(keys・colors の長さは capacity。main が base64 から直す)。
+ */
+export type MaskCloudPaint =
+  | { readonly key: string; readonly kind: 'color'; readonly rgb: readonly [number, number, number] }
+  | { readonly key: string; readonly kind: 'voxel'; readonly grid: VoxelGrid; readonly capacity: number; readonly keys: Float64Array; readonly colors: Uint32Array };
+
+/** 点群のプレビューの応え(§73.16.1)。invalid は正規化できなかった区画の鍵。 */
+export interface MaskCloudPreviewValue {
+  readonly paints: readonly MaskCloudPaint[];
   readonly invalid: readonly string[];
 }
 

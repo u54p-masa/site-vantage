@@ -7,6 +7,7 @@
 // 点の色と不透明度(詳細設計 §47.4。bundle-editor の cloud-material.ts と同じ): 共有の uColorMode が 1 ならノードの uDatasetColor の単色、2 なら共有の uMonoColor の単色(X-Ray)、0 なら頂点の色。uOpacity が 1 未満なら混ぜて描き深度を書かない。
 // スペースクリア(詳細設計 §62.5・§62.25.4): 共有の形の表 uHideTable と個数 uHideCount、ノードの uHideMatrix(ノードの座標 → 表の原点からの相対のサイト座標)で、立体の中の点を描かない。
 // 作成・編集中の点群の見せ方(詳細設計 §62.26.2): 表の HIDE_EDIT_ROW の立体について、共有の uHideEditInside が真なら外の点を描かず、uHideEditHighlight が真なら中の点をマゼンタにする(除去の判定の後)。
+// マスクの点の印(詳細設計 §73.16.4): 点の属性 svMask の a が小さい点(切り取り)を除去の後で描かず、中くらいの点(塗り)を svMask.rgb で塗る(作成・編集中のマゼンタの前)。
 import { Color, Matrix4, ShaderMaterial, Vector2, Vector4, type DataTexture, type IUniform } from 'three';
 import { DOLLHOUSE_BACKFACE_DOT } from './dollhouse-cull.ts';
 import { HIDE_EDIT_ROW, HIDE_HIGHLIGHT_RGB, HIDE_MAX_VERTICES, HIDE_MAX_VOLUMES, HIDE_TABLE_HEIGHT, HIDE_TABLE_WIDTH, createHideTexture } from './hide-volume.ts';
@@ -119,6 +120,8 @@ uniform sampler2D uHideTable;
 uniform mat4 uHideMatrix;
 uniform bool uHideEditInside;
 uniform bool uHideEditHighlight;
+// マスクの点の印(詳細設計 §73.16.4): rgb = 塗る色、a = 1 そのまま・0.5 塗る・0 描かない。属性の無いノードは既定の (0, 0, 0, 1) でそのまま。
+attribute vec4 svMask;
 varying vec3 vColor;
 vec4 svHideTexel(int col, int row) {
   return texture2D(uHideTable, (vec2(float(col), float(row)) + 0.5) / vec2(${HIDE_TABLE_WIDTH.toFixed(1)}, ${HIDE_TABLE_HEIGHT.toFixed(1)}));
@@ -186,6 +189,14 @@ void main() {
     gl_PointSize = 0.0;
     return;
   }
+  if (svMask.a < 0.25) {
+    // マスクの切り取りの区画の中(スペースクリアの除去の後。詳細設計 §73.16.4): クロップの外と同じく描かない。
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    return;
+  }
+  // マスクの塗りの区画の中: 色のモード(データセットの色・単色)より強く、作成・編集中の立体のマゼンタより弱い。
+  if (svMask.a < 0.75) vColor = svMask.rgb;
   if (uHideEditInside || uHideEditHighlight) {
     // 作成・編集中の立体(除去の判定の後): 外の点は描かず、中の点はマゼンタにする(詳細設計 §62.26.2)。
     bool inEdit = svInside(hideP, ${HIDE_EDIT_ROW});
@@ -232,12 +243,15 @@ export function createCloudMaterial(shared: SharedCloudUniforms, hasNormals = fa
     uDatasetColor: { value: new Color(datasetColor[0], datasetColor[1], datasetColor[2]) },
     uHideMatrix: { value: new Matrix4() },
   };
-  return new ShaderMaterial({
+  const material = new ShaderMaterial({
     uniforms,
     vertexShader: CLOUD_VERTEX_SHADER,
     fragmentShader: CLOUD_FRAGMENT_SHADER,
     vertexColors: true,
   }) as ShaderMaterial & { uniforms: CloudNodeUniforms };
+  // マスクの点の印の無いノードは「そのまま」(§73.16.4)。ほかの材質が同じ場所に残した既定の値を使わず、毎回 (0, 0, 0, 1) を置く。
+  (material.defaultAttributeValues as Record<string, readonly number[]>)['svMask'] = [0, 0, 0, 1];
+  return material;
 }
 
 /** 奥行きの係数(4 項目)を材質へ書く。 */

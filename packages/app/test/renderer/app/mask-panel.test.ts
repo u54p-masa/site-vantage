@@ -48,8 +48,8 @@ interface PanelView {
   editingId(): string | null;
   countText(r: MaskRow): string;
   countBlockText(): string | null;
-  previewTip(key: 'panoPreview' | 'overlay'): string;
-  togglePreview(key: 'panoPreview' | 'overlay'): void;
+  previewTip(key: 'panoPreview' | 'overlay' | 'cloudPreview'): string;
+  togglePreview(key: 'panoPreview' | 'overlay' | 'cloudPreview'): void;
   exportBlockText(): string | null;
   resultText(): string;
   warningLines(): readonly string[];
@@ -88,6 +88,8 @@ interface Fakes {
   overlay: WritableSignal<boolean>;
   panoBusy: WritableSignal<boolean>;
   panoFailed: WritableSignal<boolean>;
+  cloudPreview: WritableSignal<boolean>;
+  cloudBusy: WritableSignal<boolean>;
 }
 
 function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?: 'embed' | 'float' } = {}): { panel: PanelView; f: Fakes } {
@@ -117,6 +119,8 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     overlay: signal(false),
     panoBusy: signal(false),
     panoFailed: signal(false),
+    cloudPreview: signal(false),
+    cloudBusy: signal(false),
   };
   const preview = {
     counts: f.counts,
@@ -129,6 +133,9 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     setPanoPreview: (on: boolean) => void calls('setPanoPreview', on),
     overlay: f.overlay,
     setOverlay: (on: boolean) => void calls('setOverlay', on),
+    cloudPreview: f.cloudPreview,
+    cloudPreviewBusy: f.cloudBusy,
+    setCloudPreview: (on: boolean) => void calls('setCloudPreview', on),
   };
   const mask = {
     status: f.status,
@@ -581,7 +588,7 @@ describe('UT-9566 コマンドバーの下に入切の行(mask-toggle-pano-previ
     expect(line).toContain('[attr.aria-disabled]="preview.block() !== null || null"');
     expect(line).toContain(`[svTooltip]="previewTip('panoPreview')"`);
     expect(line).toContain(`(click)="togglePreview('panoPreview')"`);
-    expect(TPL).toMatch(/@if \(preview\.panoPreviewBusy\(\)\) \{\s*<span class="preview-busy" role="status" data-testid="mask-preview-busy">\{\{ i18n\.t\('mask\.preview\.busy'\) \}\}<\/span>\s*\} @else if \(preview\.panoPreviewFailed\(\)\) \{\s*<span class="preview-failed" role="status" data-testid="mask-preview-failed">/);
+    expect(TPL).toMatch(/@if \(preview\.panoPreviewBusy\(\) \|\| preview\.cloudPreviewBusy\(\)\) \{\s*<span class="preview-busy" role="status" data-testid="mask-preview-busy">\{\{ i18n\.t\('mask\.preview\.busy'\) \}\}<\/span>\s*\} @else if \(preview\.panoPreviewFailed\(\)\) \{\s*<span class="preview-failed" role="status" data-testid="mask-preview-failed">/);
     expect(lookup(dict('ja'), 'mask.preview.toggle.panoPreview')).toBe('パノラマのプレビュー');
     expect(lookup(dict('ja'), 'mask.preview.busy')).toBe('プレビューを作っています…');
     expect(lookup(dict('ja'), 'mask.preview.block.unavailable')).toBe('マスクのヘルパーを使えないため、プレビューを出せません');
@@ -622,6 +629,38 @@ describe('UT-9595 入切の行の重ね表示(mask-toggle-overlay)はパノラ�
     expect(line).toContain(`(click)="togglePreview('overlay')"`);
     expect(lookup(dict('ja'), 'mask.preview.toggle.overlay')).toBe('当たる範囲');
     for (const l of ['ja', 'en']) for (const k of ['mask.preview.toggle.overlay', 'mask.preview.tip.overlay']) expect(typeof lookup(dict(l), k), `${l} ${k}`).toBe('string');
+  });
+});
+
+describe('UT-9618 入切の行の点群のプレビュー(mask-toggle-cloud-preview)は重ね表示の隣。押すと setCloudPreview、使えないときは押せない姿で理由のツールチップ、押下を捨てる。作っている間は札を出す', () => {
+  it('UT-9618 a. 押下・ツールチップ', () => {
+    const { panel, f } = makePanel();
+    expect(panel.previewTip('cloudPreview')).toBe('mask.preview.tip.cloudPreview');
+    panel.togglePreview('cloudPreview');
+    expect(f.calls).toHaveBeenLastCalledWith('setCloudPreview', true);
+    f.cloudPreview.set(true);
+    panel.togglePreview('cloudPreview');
+    expect(f.calls).toHaveBeenLastCalledWith('setCloudPreview', false);
+    f.calls.mockClear();
+    f.previewBlock.set('stopped');
+    expect(panel.previewTip('cloudPreview')).toBe('mask.preview.block.stopped');
+    panel.togglePreview('cloudPreview');
+    expect(f.calls).not.toHaveBeenCalled();
+  });
+  it('UT-9618 b. 原文: 重ね表示の次の行のボタン 1 つ。作っている札はパノラマか点群のどちらかを待つ間。辞書', () => {
+    const lines = TPL.split('\n');
+    const at = lines.findIndex((l) => l.includes('data-testid="mask-toggle-cloud-preview"'));
+    expect(lines[at - 1]).toContain('data-testid="mask-toggle-overlay"');
+    const line = lines[at]!;
+    expect(line.trim()).toMatch(/^<button type="button" class="toggle-btn" data-testid="mask-toggle-cloud-preview" .*<\/button>$/);
+    expect(line).toContain('[class.on]="previewToggles.cloudPreview.on()"');
+    expect(line).toContain('[attr.aria-pressed]="previewToggles.cloudPreview.on()"');
+    expect(line).toContain('[attr.aria-disabled]="preview.block() !== null || null"');
+    expect(line).toContain(`[svTooltip]="previewTip('cloudPreview')"`);
+    expect(line).toContain(`(click)="togglePreview('cloudPreview')"`);
+    expect(TPL).toContain('@if (preview.panoPreviewBusy() || preview.cloudPreviewBusy()) {');
+    expect(lookup(dict('ja'), 'mask.preview.toggle.cloudPreview')).toBe('点群のプレビュー');
+    for (const l of ['ja', 'en']) for (const k of ['mask.preview.toggle.cloudPreview', 'mask.preview.tip.cloudPreview']) expect(typeof lookup(dict(l), k), `${l} ${k}`).toBe('string');
   });
 });
 

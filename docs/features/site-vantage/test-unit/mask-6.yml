@@ -1,6 +1,7 @@
 # test-unit.yml の分割パーツ(マスクの続き 5。統合の手順 4b: プレビューと数え上げ)。帯は UT-9596 から。前は mask-5.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 6 の続き(UT-9596〜UT-9596): 当たる範囲の重ね表示(§73.15)。
+# タスク 7(UT-9597〜UT-9620): 点群のプレビュー(§73.16)と、パノラマのプレビュー・重ね表示の取りやめの後の 1 回の頼み直し(§73.14.4・§73.15.2)。
 cases:
   - id: UT-9596
     type: blackbox
@@ -14,3 +15,291 @@ cases:
     implemented: true
     input: "区画 a を読んだ後、スペースクリアの追加・取り消し・a の編集・取り消し・マスクの追加・取り消し"
     expected: "null・null・'a'・sv-mask-draft・null"
+  - id: UT-9597
+    type: blackbox
+    title: "cloudMaskAttribute はノードの点をノードの隅とデータセットの行列(行優先の 12 項目)でサイト座標へ倍精度で移して判定し、切り取りは a = 0、塗りは a = 128 と色、ほかは a = 255 の svMask を作る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-mask-preview.ts の cloudMaskAttribute"
+    design_ref: "detailed-design.md §73.16.3"
+    spec_file: packages/app/test/renderer/view/cloud-mask-preview.test.ts
+    implemented: true
+    input: "回転 +90° と並進の行列、ノードの隅 (1, 0, 0)、3 点(切り取り・塗る・そのまま)。原点から遠いノードの隅"
+    expected: "判定に渡る座標が [10,1,5]・[9,1,5]・[8,1,5]、属性が [0,0,0,0, 0x11,0x22,0x33,128, 0,0,0,255]。遠い隅でも桁が落ちない"
+  - id: UT-9598
+    type: blackbox
+    title: "どの点もそのまま・点が無いと null。本物の CloudPreviewJudge で切り取りと赤のべた塗りの区画の中の点に印を付ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-mask-preview.ts の cloudMaskAttribute"
+    design_ref: "detailed-design.md §73.16.3"
+    spec_file: packages/app/test/renderer/view/cloud-mask-preview.test.ts
+    implemented: true
+    input: "判定がどれも KEEP・点 0 個。切り取りの区画と #ff0000 のべた塗りの区画と外の 3 点"
+    expected: "null・null。[0,0,0,0, 255,0,0,128, 0,0,0,255]"
+  - id: UT-9599
+    type: blackbox
+    title: "setMaskJudge は見えているノードを次の flushUploads で判定して svMask(8 ビット × 4・正規化)を付け、世代ごとに 1 回だけ判定する。1 回の描画で判定する点の数に上限があり、残りは次の描画で。見えていないノードは見えたときに判定する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の CloudView.setMaskJudge・flushUploads"
+    design_ref: "detailed-design.md §73.16.4"
+    spec_file: packages/app/test/renderer/view/cloud-view-mask.test.ts
+    implemented: true
+    input: "行列 x + 1000 のデータセットのノード 3 点に判定を置き、描画・選び直しを重ねる。上限 3 点で 2 ノード。r0 を選ばなくしてから判定を替え、選び直す"
+    expected: "サイトの x 1000〜1002 で 1 回ずつ判定、箱はサイト座標、属性は同じ物を書き直す。上限で 2 回の描画に分かれ描き直しを求める。見えない r0 は判定せず、見えると判定する"
+  - id: UT-9600
+    type: blackbox
+    title: "ノードのサイトの箱が judge.intersects に当たらなければ点を見ずに属性を付けない。どの点もそのままでも付けない。当たらなくなったら外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts・cloud-mask-preview.ts の syncNodeMask"
+    design_ref: "detailed-design.md §73.16.3"
+    spec_file: packages/app/test/renderer/view/cloud-view-mask.test.ts
+    implemented: true
+    input: "intersects が偽の判定・全部 KEEP の判定・切り取り → 当たらない判定"
+    expected: "judge は呼ばれず属性なし。属性なし。付く → 外れる"
+  - id: UT-9601
+    type: blackbox
+    title: "判定を置いた後に新しく載せたノードは、見せる前(flushUploads)に判定する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の CloudView.flushUploads"
+    design_ref: "detailed-design.md §73.16.4"
+    spec_file: packages/app/test/renderer/view/cloud-view-mask.test.ts
+    implemented: true
+    input: "setMaskJudge の後に 2 点のノードを読む"
+    expected: "見えたときに [0,0,0,255, 0x10,0x20,0x30,128] が付いている。判定は 2 回"
+  - id: UT-9602
+    type: blackbox
+    title: "setMaskJudge(null) で全部のノードの属性を外し、付け直すときは同じ属性を使い直し、捨てるときは外した属性も形と一緒に捨てる。材質の既定の svMask は (0,0,0,1)。判定が無ければ flushUploads は今と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts・cloud-material.ts・cloud-mask-preview.ts"
+    design_ref: "detailed-design.md §73.16.3・§73.16.4"
+    spec_file: packages/app/test/renderer/view/cloud-view-mask.test.ts
+    implemented: true
+    input: "判定 → null → 別の判定 → null → reset。材質を作る。判定なしで読み終えて flushUploads"
+    expected: "外れて描き直しを求める。同じ属性が戻る。dispose のときの属性に svMask がある。defaultAttributeValues.svMask は [0,0,0,1]。flushUploads は 0 で changed を呼ばない"
+  - id: UT-9603
+    type: whitebox
+    title: "頂点のシェーダは attribute vec4 svMask を宣言し、スペースクリアの除去の後で a < 0.25 の点を描かず、a < 0.75 の点を svMask.rgb で塗る(色のモードより後、作成・編集中のマゼンタより前)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-material.ts の CLOUD_VERTEX_SHADER"
+    design_ref: "detailed-design.md §73.16.4"
+    spec_file: packages/app/test/renderer/view/cloud-view-mask.test.ts
+    implemented: true
+    input: "CLOUD_VERTEX_SHADER の文面"
+    expected: "宣言がある。色のモード → 除去 → 描かない → 塗る → 作成・編集中 → マゼンタの順。描かない塊はクロップの外と同じ置き方"
+  - id: UT-9604
+    type: blackbox
+    title: "cloudPreview は区画の列・鍵(文字列・10 万字まで)・区画の形・bundle・区画のほかの中身を見て、守りの外はホストを作らずに断る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.cloudPreview"
+    design_ref: "detailed-design.md §73.16.1"
+    spec_file: packages/app/test/main/mask/service-backend-cloud.test.ts
+    implemented: true
+    input: "列でない値・上限を越える列・形の合わない要素・長すぎる鍵・handle 違い・extras が null・bundle なし"
+    expected: "invalidArgument(bundle なしは unsupported)。ホストを作らない"
+  - id: UT-9605
+    type: blackbox
+    title: "cloudPreview は鍵を id にしてホストへ渡し、べた塗りの色と、ボクセルの表(base64 → Float64Array・Uint32Array)を鍵で返す。表の長さが capacity と合わない・capacity が 2 のべきでない・空きの鍵が無い応えは invalid。区画が無ければホストを起こさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.cloudPreview"
+    design_ref: "detailed-design.md §73.16.1"
+    spec_file: packages/app/test/main/mask/service-backend-cloud.test.ts
+    implemented: true
+    input: "ぼかしと平均色の 2 区画と、色・表の応え。形の合わない表の応え 7 通り。空の列"
+    expected: "ホストへ {id: 鍵, volume}、応えは {key, kind, …} で表は型付きの配列。invalid。空で応えホストなし"
+  - id: UT-9606
+    type: blackbox
+    title: "新しい cloudPreview は前を取り消す(前は aborted)。書き出しの間は送らずに aborted。待つ間に bundle が替わる・bundleClosed は aborted。ヘルパーの誤りは数え上げと同じ写し"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.cloudPreview・bundleClosed"
+    design_ref: "detailed-design.md §73.16.1"
+    spec_file: packages/app/test/main/mask/service-backend-cloud.test.ts
+    implemented: true
+    input: "続けて 2 回頼む・書き出し中・待つ間に bundle を替える・閉じる・MASK_SERVICE_UNAVAILABLE と VOXEL_LIMIT"
+    expected: "前は取り消されて aborted。aborted で送らない。aborted。aborted。unsupported・invalid"
+  - id: UT-9607
+    type: blackbox
+    title: "registerMaskServiceIpc は mask:cloud-preview を足して 7 本を登録し、handle の形だけを見て区画の列をそのまま渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の registerMaskServiceIpc"
+    design_ref: "detailed-design.md §73.16.1"
+    spec_file: packages/app/test/main/mask/service-backend-cloud.test.ts
+    implemented: true
+    input: "handle が 'x' と 3 の呼び出し"
+    expected: "invalidArgument で呼ばない。(3, 列) で呼び応えを返す"
+  - id: UT-9608
+    type: blackbox
+    title: "preload の maskCloudPreview は handle と区画の列だけを渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/preload/preload.ts の maskCloudPreview"
+    design_ref: "detailed-design.md §73.16.1"
+    spec_file: packages/app/test/main/preload.test.ts
+    implemented: true
+    input: "余分な引数を足した呼び出し"
+    expected: "invoke は [mask:cloud-preview, 4, []]"
+  - id: UT-9609
+    type: blackbox
+    title: "点群のプレビューの入切は設定 panels.mask.cloudPreview(既定は切)。切の間は判定を作らず頼まない。setCloudPreview で設定に書く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の cloudPreview・setCloudPreview"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cloud.service.test.ts
+    implemented: true
+    input: "既定の設定、切で区画を開く、setCloudPreview(true)"
+    expected: "既定は偽。待ちも判定も無い。設定が入になり 400 ms の後に頼む"
+  - id: UT-9610
+    type: blackbox
+    title: "集めの要らない区画(切り取り・決まった色のべた塗り)だけなら、effectiveVolumes が 400 ms 静かになってから、ヘルパーを呼ばずに判定を作る。名前だけでは作り直さない。区画が無くなれば外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の cloudJudge"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cloud.service.test.ts
+    implemented: true
+    input: "切り取りと赤の区画、待つ間の形の替わり、名前の替わり、空の列"
+    expected: "待ちは 400 ms で始め直す。maskCloudPreview は呼ばれず、判定は切り取り・赤・そのまま。名前では同じ判定。空で null"
+  - id: UT-9611
+    type: blackbox
+    title: "平均色・ぼかし・モザイクは maskPaintKey ごとに(同じ鍵は 1 度)ヘルパーへ頼み、届くまで前の見え方を保ち、届いた塗りで判定を作る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の cloudJudge・cloudPreviewBusy"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cloud.service.test.ts
+    implemented: true
+    input: "切り取り・赤の判定の後に、鍵の同じ平均色 2 つとぼかしを足す。平均色の色とぼかしの表の応え"
+    expected: "頼みは平均色 1 つとぼかし(鍵つき)、待つ間は busy で前の判定のまま。応えの後は平均色の点が 0x010203、表に無いボクセルはそのまま"
+  - id: UT-9612
+    type: blackbox
+    title: "届いた塗りは鍵で覚え、足りない鍵だけを頼む(invalid の鍵も頼み直さない)。使わなくなった鍵は判定を作るときに捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(塗り方の覚え)"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cloud.service.test.ts
+    implemented: true
+    input: "平均色とぼかし(invalid)→ 名前・切り取りを足す → ぼかしの強さを替える → 平均色を外して戻す"
+    expected: "頼まない → ぼかしの新しい鍵だけ → 平均色をもう一度頼む"
+  - id: UT-9613
+    type: blackbox
+    title: "入切を切・bundle を替えると判定を外して覚えを捨てる。区画を閉じる・使えなくなると判定を外し、設定と覚えを残して、開き直す・戻ると覚えで当て直す。待つ間に閉じた応えは採らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cloud.service.test.ts
+    implemented: true
+    input: "切・入、区画の開閉、ヘルパーの stopped・idle、待つ間の閉じ、handle の替わり"
+    expected: "切で null、入で頼み直す。閉じて null・設定は入、開いて頼まずに当てる。待つ間に閉じた応えは捨てて null。bundle の替わりで null、次は新しい handle で頼む"
+  - id: UT-9614
+    type: blackbox
+    title: "頼みの失敗(Result と reject)は、集めの要らない区画と覚えた塗りで判定を作り、残りは塗らない(同じ入力では頼み直さない)。書き出しの間は新しく頼まず、今の判定を保ち、書き出しの後に頼む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cloud.service.test.ts
+    implemented: true
+    input: "切り取りと平均色で invalid・reject。書き出し中の区画の替わり"
+    expected: "切り取りは CUT、平均色はそのまま、待ちなし。書き出し中は待ちなし・判定は同じ、終わると頼む"
+  - id: UT-9615
+    type: blackbox
+    title: "main が aborted で応えたら、書き出しの間でなければ 1 回だけ頼み直す(また aborted なら次の入力の替わりまで待つ)。書き出しの間なら書き出しの後に頼む。点群のプレビュー・パノラマのプレビュー・重ね表示で同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#runCloud・#sendPano・#sendOverlay)"
+    design_ref: "detailed-design.md §73.14.4・§73.15.2・§73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cloud.service.test.ts
+    implemented: true
+    input: "aborted → 頼み直し → aborted → 入力の替わり。書き出し中の aborted。パノラマのプレビューは応えの後の aborted も"
+    expected: "待ちが 1 つ立つ → 2 回目 → 待ちなし → 3 回目。書き出しの後に頼む。応えの後はまた 1 回頼み直せる"
+  - id: UT-9616
+    type: blackbox
+    title: "機能の口が偽のサイト・使えない間・区画を閉じている間は、入でも頼まず判定を作らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cloud.service.test.ts
+    implemented: true
+    input: "区画を閉じたまま・mask が偽・道具が無い"
+    expected: "待ちなし、maskCloudPreview を呼ばず、cloudJudge は null"
+  - id: UT-9617
+    type: blackbox
+    title: "試験の口: parseMaskProbe は点群のプレビュー(cloudPreview の on・busy・applied)を受け、鍵の過不足・型の違う値で null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/test-probe.ts の parseMaskProbe"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/shared/test-probe.test.ts
+    implemented: true
+    input: "合う値 2 つと、欠けた鍵・余分な鍵・型の違う値 7 つ"
+    expected: "そのまま受ける。null"
+  - id: UT-9618
+    type: blackbox
+    title: "入切の行の点群のプレビュー(mask-toggle-cloud-preview)は重ね表示の隣。押すと setCloudPreview、使えないときは押せない姿で理由のツールチップ、押下を捨てる。作っている札はパノラマか点群のどちらかを待つ間"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の previewToggles・テンプレート"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "押下 2 回、block が stopped の押下、テンプレートの原文、辞書"
+    expected: "setCloudPreview(true)・(false)、block の間は呼ばずツールチップは理由。原文の行と札の条件。ja・en の文言"
+  - id: UT-9619
+    type: whitebox
+    title: "Viewport は controller と cloudJudge を読む新しい effect で setMaskJudge へ渡して描き直しを求め、試験の口に applied を足す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/viewport.ts"
+    design_ref: "detailed-design.md §73.16.4"
+    spec_file: packages/app/test/renderer/view/cloud-view-mask.test.ts
+    implemented: true
+    input: "viewport.ts の原文"
+    expected: "effect の形が合い、setMaskJudge の呼び出しは 1 か所、probe の行がある"
+  - id: UT-9620
+    type: whitebox
+    title: "be-core.ts は点群のプレビューの値(CloudPreviewJudge・localCloudPaint・needsCloudCollect・CLOUD_PREVIEW_KEEP・CLOUD_PREVIEW_CUT・toSite)を出し、束が sharp と node: に届かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/be-core.ts"
+    design_ref: "detailed-design.md §73.16.4"
+    spec_file: packages/app/test/shared/be-core.test.ts
+    implemented: true
+    input: "be-core.ts を esbuild で platform: browser に束ねた metafile"
+    expected: "値がある。core の cloud-preview.ts を含み、node_modules・node:・sharp を含まない"

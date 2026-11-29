@@ -1090,6 +1090,15 @@ export class Viewport implements OnDestroy {
       const layer = this.#maskPreview.overlayLayer();
       untracked(() => this.#panoController?.setOverlay(layer?.value ?? null, layer === null ? [] : overlayPaints(this.mask.effectiveVolumes(), layer.editingId)));
     });
+    // マスクの点群のプレビューの判定を点群へ渡す(詳細設計 §73.16.4)。CloudView は engine と一緒に作り直すので、controller の作り直しでも当て直す。
+    effect(() => {
+      const c = this.controller();
+      const judge = this.#maskPreview.cloudJudge();
+      untracked(() => {
+        c?.view.setMaskJudge(judge);
+        this.#engine?.requestRender();
+      });
+    });
     // 2D フロアマップでドラッグを始めたら描き直し、3D 表示の隅の取っ手を消す(描く前に持ち手が mapDragging を見る。詳細設計 §62.27.4)。
     effect(() => {
       if (this.hide.mapDrag() !== null) untracked(() => this.#engine?.requestRender());
@@ -2059,6 +2068,7 @@ export class Viewport implements OnDestroy {
       counts: [...this.#maskPreview.counts()].map(([id, c]) => ({ id, kind: c.kind, done: c.kind === 'done' ? c.total : c.done, total: c.total, found: [...c.found], unreadable: c.unreadable })),
       panoPreview: this.#maskPreview.probePano(),
       overlay: this.#maskPreview.probeOverlay(),
+      cloudPreview: { ...this.#maskPreview.probeCloud(), applied: this.controller()?.view.maskJudgeApplied ?? false },
     };
   }
 

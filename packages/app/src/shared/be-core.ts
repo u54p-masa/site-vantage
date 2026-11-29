@@ -3,6 +3,9 @@
 // 別名(alias)ではなく相対パスで読む: ビルドのスクリプトと E2E は src を Node でそのまま読むので、別名は解決できない。
 // core の読み方を変えるとき(パッケージの依存にするなど)は、このファイルだけを直す。
 export {
+  CLOUD_PREVIEW_CUT,
+  CLOUD_PREVIEW_KEEP,
+  CloudPreviewJudge,
   EXPORT_DEFAULTS,
   FACE,
   LEVEL_COUNT,
@@ -14,6 +17,8 @@ export {
   equirectPosition,
   frameOf,
   fromLocal,
+  localCloudPaint,
+  needsCloudCollect,
   newVolumeProcesses,
   normalizeVolume,
   rectPolygon,
@@ -24,6 +29,7 @@ export {
   STRENGTH_CM_MAX,
   STRENGTH_CM_MIN,
   STRENGTH_DEG_MAX,
+  toSite,
   volumeCorners,
   volumeOrientation,
   wrapCubePixel,
@@ -45,6 +51,8 @@ export type {
   VolumePointCloud,
   VolumeShape,
 } from '../../../core/src/geometry.ts';
+// 点群のプレビューの判定の型(core の mask/cloud-preview.ts・types.ts・voxel.ts。詳細設計 §73.16)。
+export type { PlannedVolume, SiteTransformValues, VolumePaint, VoxelColorTable, VoxelGrid } from '../../../core/src/geometry.ts';
 // マスクのヘルパーの行の型(core の mask/service-protocol.ts。詳細設計 §73.12.3)。出力先の確かめ(checkOutput)は使わない。
 export type {
   CloudPreviewArgs,
