@@ -18,6 +18,7 @@ import { LabelService } from './services/label.service.ts';
 import { BridgeService, getBridge } from './services/bridge.service.ts';
 import { CropService } from './services/crop.service.ts';
 import { HideVolumeService } from './services/hide-volume.service.ts';
+import { MaskService } from './services/mask.service.ts';
 import { DollhouseService } from './services/dollhouse.service.ts';
 import { CacheService } from './services/cache.service.ts';
 import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18n.service.ts';
@@ -265,6 +266,41 @@ export const appConfig: ApplicationConfig = {
           if (!right.open || right.section !== 'hideVolume') untracked(() => hide.setHover(null));
         });
         return hide;
+      },
+    },
+    {
+      // マスク(詳細設計 §73.4)。区画の編集は HideVolumeService のセッションを客として借りるので、busy は足さない。
+      provide: MaskService,
+      useFactory: () => {
+        const site = inject(SiteService);
+        const i18n = inject(I18nService);
+        const confirm = inject(ConfirmRequests);
+        const mask = new MaskService({
+          bridge: inject(BridgeService).api,
+          hide: inject(HideVolumeService),
+          nameFor: (n) => i18n.t('mask.defaultName', { n }),
+          confirmRemoveMany: (count) =>
+            confirm.ask({
+              title: i18n.t('mask.dialog.deleteTitle'),
+              body: i18n.t('mask.dialog.bulkDeleteMessage', { count }),
+              confirmLabel: i18n.t('mask.dialog.deleteConfirm'),
+              layout: 'framed',
+            }),
+          confirmReset: () =>
+            confirm.ask({
+              title: i18n.t('mask.dialog.resetTitle'),
+              body: i18n.t('mask.dialog.resetMessage'),
+              confirmLabel: i18n.t('mask.dialog.resetConfirm'),
+              layout: 'framed',
+            }),
+        });
+        // サイトの切り替えへの追従(HideVolumeService.follow と同じ契機。詳細設計 §73.4.2)。機能の口が偽のサイトでは IPC を出さない。
+        effect(() => {
+          const handle = site.openHandle();
+          const enabled = site.capabilities().mask;
+          untracked(() => mask.follow(handle === null ? null : { handle, mask: enabled }));
+        });
+        return mask;
       },
     },
     {
@@ -1180,6 +1216,7 @@ export const appConfig: ApplicationConfig = {
       const cache = inject(CacheService);
       inject(CropService);
       inject(HideVolumeService);
+      inject(MaskService);
       inject(DollhouseService);
       inject(VolumeService);
       inject(MeasureService);

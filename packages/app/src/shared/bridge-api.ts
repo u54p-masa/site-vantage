@@ -21,6 +21,8 @@ import type { Model3dBridge } from './model3d-api.ts';
 import type { PoiBridge } from './poi-api.ts';
 import type { ProjectBridge } from './project-api.ts';
 import type { ViewPresetBridge } from './view-preset-api.ts';
+import type { Volume } from './be-core.ts';
+import type { MaskProjectView } from './mask-api.ts';
 import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
@@ -85,6 +87,10 @@ export const CHANNELS = {
   connectivityChanged: 'connectivity:changed',
   /** 手元の bundle の行を足す(詳細設計 §72.6.5)。パスは main がダイアログで決め、引数を取らない。 */
   bundlesAdd: 'bundles:add',
+  /** マスクのプロジェクトの読み書き(詳細設計 §73.3)。開いている bundle の隣のファイルだけを扱い、パスを受け取らない。 */
+  maskLoad: 'mask:load',
+  maskSave: 'mask:save',
+  maskReset: 'mask:reset',
 } as const;
 
 /** 解凍の進み具合の知らせ(詳細設計 §72.6.5)。 */
@@ -617,7 +623,7 @@ export interface DatasetView {
   readonly reason?: DatasetUnavailableReason;
 }
 
-/** 開いているサイトの出所で使える機能(詳細設計 §72.1)。IVION のサイトは全部、bundle は全部無い。 */
+/** 開いているサイトの出所で使える機能(詳細設計 §72.1)。IVION のサイトは mask のほか全部、bundle は mask だけ。 */
 export interface SiteCapabilities {
   /** POI の表示と書き込み。 */
   readonly poi: boolean;
@@ -632,11 +638,13 @@ export interface SiteCapabilities {
   readonly plate: boolean;
   /** 3D モデルの配置・ライブラリ・簡易物理。 */
   readonly model3d: boolean;
+  /** マスクの編集と書き出し(bundle-editor のプロジェクト。詳細設計 §73.3)。 */
+  readonly mask: boolean;
 }
 
-export const IVION_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: true, geoRef: true, cache: true, aiLabel: true, mesh: true, bim: true, plate: true, model3d: true });
+export const IVION_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: true, geoRef: true, cache: true, aiLabel: true, mesh: true, bim: true, plate: true, model3d: true, mask: false });
 
-export const BUNDLE_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: false, geoRef: false, cache: false, aiLabel: false, mesh: false, bim: false, plate: false, model3d: false });
+export const BUNDLE_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: false, geoRef: false, cache: false, aiLabel: false, mesh: false, bim: false, plate: false, model3d: false, mask: true });
 
 /** sites:list の値。offline はキャッシュ(PIN)から返したときの理由で、オンラインなら無し。 */
 export interface SiteList {
@@ -1004,6 +1012,12 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   onConnectivityChanged(listener: (event: ConnectivityChanged) => void): () => void;
   /** 手元の bundle をダイアログで選んで行を足す(詳細設計 §72.6.5)。取り消しは null。同じパスの行があればそれを返す。 */
   bundlesAdd(): Promise<Result<InstanceView | null>>;
+  /** マスクのプロジェクトを読む(詳細設計 §73.3)。handle は開いている bundle の取り回し番号。 */
+  maskLoad(handle: number): Promise<Result<MaskProjectView>>;
+  /** 区画の列を保存する(プロジェクトの volumes だけを替える。§73.3)。 */
+  maskSave(handle: number, volumes: readonly Volume[]): Promise<Result<null>>;
+  /** 空のプロジェクトで置き換える(§73.3)。 */
+  maskReset(handle: number): Promise<Result<null>>;
   /** 戻りの関数で解除する。 */
   onBundleProgress(listener: (event: BundleProgress) => void): () => void;
 }

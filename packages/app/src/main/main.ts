@@ -60,6 +60,7 @@ import { IvionError } from './ivion-client.ts';
 import { MeasureStore } from './measure-store.ts';
 import { ProjectStore } from './project-store.ts';
 import { ProjectBackend, registerProjectIpc } from './project-ipc.ts';
+import { MaskBackend, registerMaskIpc } from './mask/mask-backend.ts';
 import { ViewPresetStore } from './view-preset-store.ts';
 import { ViewPresetBackend, registerViewPresetIpc } from './view-preset-ipc.ts';
 import { Model3dBackend } from './model3d/model3d-backend.ts';
@@ -482,6 +483,8 @@ async function start(): Promise<void> {
   });
   const record = probe === null ? undefined : (entry: Parameters<IpcLog['invoke']>[0]) => probe.log.invoke(entry);
   registerIpc(ipcMain, appContents, backend, record);
+  // マスクのプロジェクト(詳細設計 §73.3)。開いている bundle の読み取りプロセスへ渡す。
+  registerMaskIpc(ipcMain, appContents, new MaskBackend({ current: () => backend.maskBundle() }), record);
   registerAiIpc(ipcMain, appContents, ai, record);
   // CAD 変換の部品(詳細設計 §67.1.1)。推論の部品とは導入先・記録・ジョブ・IPC のどれも共有しない。導入先は差し込み口が有効なときだけ替えられる。
   let cadRootDir = platformCadRoot({ platform, env: process.env, home: homedir() });

@@ -13,6 +13,7 @@ import type { PinJobContext } from '../../src/main/cache/pin-job.ts';
 import { SettingsStore } from '../../src/main/settings-store.ts';
 import type { PinState } from '../../src/shared/cache-api.ts';
 import { Backend, isTrustedSender, registerIpc, type IpcHandlers } from '../../src/main/ipc.ts';
+import { registerMaskIpc } from '../../src/main/mask/mask-backend.ts';
 import { IvionError } from '../../src/main/ivion-client.ts';
 import { StorageError } from '../../src/main/model3d/storage-provider.ts';
 import { APP_BG } from '../../src/main/window.ts';
@@ -127,11 +128,15 @@ describe('registerIpc', () => {
   };
   const read = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 };
 
-  it('イベント以外の全チャネルを登録する', () => {
+  it('イベント以外の全チャネルを登録する(マスクの 3 本は registerMaskIpc が登録する。詳細設計 §73.3)', () => {
     const { routes } = setup();
     const events: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
+    const mask: string[] = [CHANNELS.maskLoad, CHANNELS.maskSave, CHANNELS.maskReset];
     const poiTools = [POI_CHANNELS.create, POI_CHANNELS.update, POI_CHANNELS.remove, POI_CHANNELS.groups];
-    expect(new Set(routes.keys())).toEqual(new Set([...Object.values(CHANNELS).filter((c) => !events.includes(c)), ...poiTools]));
+    expect(new Set(routes.keys())).toEqual(new Set([...Object.values(CHANNELS).filter((c) => !events.includes(c) && !mask.includes(c)), ...poiTools]));
+    const other = fakeIpcMain();
+    registerMaskIpc(other.ipcMain, () => appContents, { load: vi.fn(), save: vi.fn(), reset: vi.fn() });
+    expect(new Set(other.routes.keys())).toEqual(new Set(mask));
   });
   it.each([
     ['a. 別の webContents', () => event({ sender: {} }), () => appContents],

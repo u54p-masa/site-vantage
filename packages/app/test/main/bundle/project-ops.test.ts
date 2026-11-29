@@ -231,3 +231,28 @@ describe('UT-9395 be-project.ts から値の import で辿れるモジュール�
     expect(inputs.filter((p) => p.includes('/packages/app/node_modules/'))).toEqual([]);
   });
 });
+
+describe('UT-9418 在るかの確かめが ENOENT のほかで失敗したら none にせず誤りを返す(EACCES は denied、ほかは internal)', () => {
+  it.skipIf(process.getuid?.() === 0)('a. 調べられないフォルダ(chmod 0o600)は load・save とも failed denied で、ファイルに触らない', async () => {
+    const dir = tmp();
+    const b = place(dir);
+    write(b, project(sourceOf(b)));
+    const before = readFileSync(projectPath(b), 'utf8');
+    const file = new ProjectFile(b);
+    chmodSync(dir, 0o600);
+    try {
+      expect(await failure(file.load())).toEqual({ kind: 'denied' });
+      expect(await failure(file.save([VOLUME]))).toEqual({ kind: 'denied' });
+    } finally {
+      chmodSync(dir, 0o755);
+    }
+    expect(readFileSync(projectPath(b), 'utf8')).toBe(before);
+  });
+  it('b. パスの途中がファイル(ENOTDIR)は failed internal', async () => {
+    const dir = tmp();
+    writeFileSync(join(dir, 'not-a-dir'), 'x');
+    const path = join(dir, 'not-a-dir', 'site.bundle');
+    const file = new ProjectFile({ path, fileName: 'site.bundle', size: BYTES.length, serial: SERIAL });
+    expect(await failure(file.load())).toEqual({ kind: 'internal' });
+  });
+});

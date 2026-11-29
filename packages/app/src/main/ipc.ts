@@ -99,6 +99,7 @@ import type { BundleReaderClient, ExtractEvent } from './bundle/reader-client.ts
 import type { BundleSummary } from './bundle/reader-protocol.ts';
 import { BUNDLE_WORK_LIMIT_BYTES } from './bundle/reader/work-store.ts';
 import type { BundleRecord } from './settings-store.ts';
+import type { MaskBundle } from './mask/mask-backend.ts';
 
 export interface IpcHandlers {
   settingsGet(): SettingsInfo;
@@ -530,6 +531,8 @@ export class Backend implements IpcHandlers, SiteScopes {
   #ivion: SiteSession | null = null;
   /** 開いているサイトが bundle のときだけ #session と同じもの(§72.6.4)。 */
   #bundle: BundleSession | null = null;
+  /** 開いている bundle の取り回し番号・パス・読み取りプロセス(#bundle と同時に置き、同時に消す。マスクの口が引く。§73.3)。 */
+  #maskBundle: MaskBundle | null = null;
   /** bundle を開いている途中の読み取りプロセス(siteClose で閉じる。§72.6.4)。 */
   #pendingReader: BundleReaderClient | null = null;
   /** 開いているサイトの記録の鍵(IVION はインスタンスの ID、bundle は bundleRecordKey(serial)。§72.6.1)。 */
@@ -961,6 +964,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     const recordKey = bundleRecordKey(summary.serial);
     this.#session = s;
     this.#bundle = s;
+    this.#maskBundle = { handle, path: row.path, reader };
     this.#recordKey = recordKey;
     this.#sessionSiteId = BUNDLE_SITE_ID;
     this.#volumeTarget = { handle, instanceId: recordKey, siteId: BUNDLE_SITE_ID };
@@ -1010,6 +1014,11 @@ export class Backend implements IpcHandlers, SiteScopes {
     }
   }
 
+  /** 開いている bundle(マスクの口へ渡す。§73.3)。IVION のサイト・開いている途中・閉じている間は null。 */
+  maskBundle(): MaskBundle | null {
+    return this.#maskBundle;
+  }
+
   siteClose(): void {
     const wasOpen = this.#session !== null;
     // 簡易物理の索引の書きかけを捨てる(詳細設計 §65.5.2)。
@@ -1021,6 +1030,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#session = null;
     this.#ivion = null;
     this.#bundle = null;
+    this.#maskBundle = null;
     this.#recordKey = null;
     this.#volumeTarget = null;
     this.#scope = null;

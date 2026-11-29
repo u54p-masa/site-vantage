@@ -296,3 +296,62 @@ describe('UT-9365 客のセッションの間 shapes() は除去が入ってい�
     expect(h.place.mock.calls[0]).toEqual([vp.camera, vp.target]);
   });
 });
+
+describe('UT-9415 客の save を待つ間は、セッションを替える操作を受けない(cancel は受ける)', () => {
+  it('待つ間の setMode・setName・nudge・setShape・removeSelected は session を替えない。答えの後は受ける', async () => {
+    const h = harness();
+    h.hide.follow({ instanceId: 'A', siteId: 1 });
+    const { g, answer } = guest();
+    const s = guestSession();
+    h.hide.startGuest(g, s);
+    h.hide.save();
+    h.hide.setMode('rotate');
+    h.hide.setName('別の名前');
+    h.hide.setMoveStep(5);
+    h.hide.nudgeMove('x', 1);
+    h.hide.nudgeRotate('z', 1);
+    h.hide.toPolygon();
+    h.hide.selectVertex(0);
+    h.hide.setShape({ ...s.shape!, bottom: -1 });
+    h.hide.removeSelected();
+    expect(h.hide.session()).toBe(s);
+    answer(false);
+    await flush();
+    h.hide.setName('別の名前');
+    expect(h.hide.session()!.name).toBe('別の名前');
+  });
+  it('待つ間の cancel は受けて session と guest を外し、ended を 1 回呼ぶ', async () => {
+    const h = harness();
+    h.hide.follow({ instanceId: 'A', siteId: 1 });
+    const { g, ended } = guest();
+    h.hide.startGuest(g, guestSession());
+    h.hide.save();
+    h.hide.cancel();
+    expect(h.hide.session()).toBeNull();
+    expect(h.hide.guest()).toBeNull();
+    expect(ended).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('UT-9416 客の save が失敗(reject)したら console.error に出し、偽と同じに扱う', () => {
+  it('console.error を 1 回呼び、session と guest はそのまま', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const h = harness();
+      h.hide.follow({ instanceId: 'A', siteId: 1 });
+      const failure = new Error('x');
+      const save = vi.fn(async () => Promise.reject(failure));
+      const g: HideGuest = { key: 'mask', section: 'models', textKeys: {}, attributes: null, save };
+      const s = guestSession();
+      h.hide.startGuest(g, s);
+      h.hide.save();
+      await flush();
+      expect(errors).toHaveBeenCalledTimes(1);
+      expect(errors.mock.calls[0]).toContain(failure);
+      expect(h.hide.session()).toBe(s);
+      expect(h.hide.guest()).toBe(g);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+});

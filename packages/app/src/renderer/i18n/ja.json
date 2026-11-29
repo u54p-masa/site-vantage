@@ -2855,6 +2855,28 @@
       "add": "スペースクリアを追加"
     }
   },
+  "mask": {
+    "defaultName": "マスク {n}",
+    "editor": {
+      "titleCreate": "マスクを追加",
+      "titleEdit": "マスクを編集",
+      "guide": {
+        "beforePlace": "点群をクリックすると、その位置に 2 m × 2 m の矩形のマスクを置きます。押した面の向きに合わせて、床・天井では水平に、壁では垂直に置きます。"
+      },
+      "pointDisplay": {
+        "insideOnly": "マスクの中の点群のみ描画",
+        "highlight": "マスクの中の点群をハイライト表示"
+      }
+    },
+    "dialog": {
+      "deleteTitle": "マスクを削除",
+      "deleteConfirm": "削除",
+      "bulkDeleteMessage": "選んだ {count} 件のマスクを削除します。よろしいですか?",
+      "resetTitle": "プロジェクトを新しく始める",
+      "resetMessage": "プロジェクトのファイルを、空のプロジェクトで置き換えます。今のファイルの区画・パノラマに描いたマスク・書き出しの設定は消えます。よろしいですか?",
+      "resetConfirm": "置き換える"
+    }
+  },
   "project": {
     "title": "プロジェクト",
     "add": "プロジェクトを作る",

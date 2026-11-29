@@ -2,6 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(タスク 1。UT-9357〜UT-9372): HideVolumeService は hide-volume.service.test.ts と同じく、実物の SettingsService と NoticeService を偽の bridge の上で作る。輪郭の層は WebGL を持たない Scene の上に直接作る(hide-volume-layer.test.ts と同じ形)。
 # 操作パネル・窓・区画は TestBed を使わず、原文を読むか、部品を偽の注入で作る(hide-volume-sources.test.ts と同じ形)。客の section は今ある区画の ID で代える('mask' の区画はタスク 4 で足す)。
+# タスク 3(UT-9397〜UT-9418): MaskBackend は作り物の読み取りプロセスの口、UT-9401 は backend-bundle.test.ts の本物の BundleReader。MaskService は作り物の bridge と本物の HideVolumeService(実物の SettingsService・NoticeService)。UT-9415〜UT-9418 はタスク 1・2 の見直しの分。
 cases:
   - id: UT-9357
     type: blackbox
@@ -484,3 +485,267 @@ cases:
     implemented: true
     input: "本物の BundleReader をつないだ偽の子(reader-harness)で見本の bundle を開く前・開いた後・閉じた後に 4 つの口を呼ぶ"
     expected: "開く前はどれも invalid。開いた後は none → 保存でファイル(source は sample.bundle・大きさ・serial)→ ready → 検査を通らない保存は invalid → 置き換えで空 → 出力先は existing [] で bundle のパスは invalid。denied は forbidden。閉じた後に届いた projectLoad は failed invalid、話し口は aborted"
+  - id: UT-9397
+    type: blackbox
+    title: "load は読み取りプロセスの none・ready・mismatch・invalid を MaskProjectView へ写す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.load"
+    design_ref: "detailed-design.md §73.3.3"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "作り物の projectLoad が 4 つの状態(ready は volumes 1 件・masks2d 2 件・migrated 真)を返す"
+    expected: "どれも path を持ち、ready は volumes がそのまま・masks2dCount 2・migrated 真。mismatch は fields、invalid は code。projectLoad は 1 回"
+  - id: UT-9398
+    type: blackbox
+    title: "load・save・reset は開いている bundle が無ければ unsupported、handle 違いは invalidArgument で、読み取りプロセスを呼ばない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend"
+    design_ref: "detailed-design.md §73.3.3"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "current() が null と、handle 2 の bundle に handle 1 で 3 つの口"
+    expected: "null は unsupported、handle 違いは invalidArgument。projectLoad・projectSave・projectReset は 0 回"
+  - id: UT-9399
+    type: blackbox
+    title: "save は配列でない・件数が MASK_MAX_VOLUMES + 1 なら invalidArgument で、読み取りプロセスを呼ばない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.save"
+    design_ref: "detailed-design.md §73.3.3"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "null・{}・文字列・数・{ length: 1 }、10 001 件、10 000 件"
+    expected: "守りの外は invalidArgument で projectSave 0 回。10 000 件は projectSave へそのまま渡り null。reset は null"
+  - id: UT-9400
+    type: blackbox
+    title: "読み取りプロセスの failed はその種類のまま返る(denied は forbidden、internal は invalid)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend"
+    design_ref: "detailed-design.md §73.3.3, detailed-design.md §73.2.4"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "projectSave・projectReset・projectLoad が readerFailure の denied・internal で失敗する"
+    expected: "save の denied は forbidden、internal は invalid。reset の denied は forbidden、load の internal は invalid。待ち続けない"
+  - id: UT-9401
+    type: blackbox
+    title: "マスクの IPC は開いた bundle にだけ通り、閉じた後・IVION のサイトでは unsupported。capabilities.mask は bundle で真、IVION で偽"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.maskBundle と src/main/mask/mask-backend.ts の registerMaskIpc"
+    design_ref: "detailed-design.md §73.3.2, detailed-design.md §73.3.3, detailed-design.md §72.1.3"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "registerIpc と registerMaskIpc を偽の ipcMain に登録し、見本の bundle を開く → mask:load → 閉じる → IVION のサイトを開く"
+    expected: "bundle の siteOpen は capabilities.mask 真で、maskBundle は handle と行のパス。mask:load は none と隣の b1.mask.json。handle 違い・文字列は invalidArgument。閉じた後は maskBundle null で unsupported。IVION は capabilities.mask 偽で、3 つとも unsupported"
+  - id: UT-9402
+    type: blackbox
+    title: "follow(mask 偽)・follow(null) は status を off にし、bridge を 1 度も呼ばない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.follow"
+    design_ref: "detailed-design.md §73.4.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "follow({ handle: 3, mask: false }) と follow(null)"
+    expected: "status は off、maskLoad・maskSave・maskReset は 0 回、canEdit 偽"
+  - id: UT-9403
+    type: blackbox
+    title: "follow(mask 真)は loading の後、応えで none・ready・mismatch・invalid・error になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.follow・rows・notice"
+    design_ref: "detailed-design.md §73.4.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "maskLoad(5) の応えを none・ready(3 件・masks2d 2・migrated 真と偽)・mismatch・invalid・失敗にする"
+    expected: "loading の後に各状態。ready は volumes がそのまま、rows は同じ順で shape は maskShapeOf、masks2dCount 2、migrated なら notice が migrated。mismatch は項目、invalid は符号、失敗は error で path は null"
+  - id: UT-9404
+    type: blackbox
+    title: "follow を続けて 2 回呼ぶと先の応えを捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.follow"
+    design_ref: "detailed-design.md §73.4.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "handle 5 → 6 と続けて follow し、5 の応えの後に 6 の応え。7 を follow して null にした後に 7 の応え"
+    expected: "5 の応えでは loading のまま。6 の応えの値だけが入る。閉じた後の応えは捨てて off"
+  - id: UT-9405
+    type: blackbox
+    title: "canEdit は status が none か ready で、hide.canStart() が真で、locked が偽のときだけ真"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.canEdit"
+    design_ref: "detailed-design.md §73.4.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "off・loading・none・ready・mismatch・invalid・error、busy、locked、スペースクリアのセッション中"
+    expected: "none と ready で真。ほかの状態・busy・locked・スペースクリアのセッション中は偽"
+  - id: UT-9406
+    type: blackbox
+    title: "startCreate は hide.startGuest を、次の名前と客の key mask で呼ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.startCreate と客の定数"
+    design_ref: "detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "空の ready で startCreate(点, 法線)、「マスク 1」がある一覧で startCreate(null)、mismatch で startCreate"
+    expected: "客は key・section が mask、textKeys は MASK_TEXT_KEYS(5 つとも mask.editor.*)、attributes は null。名前は「マスク 1」、在れば「マスク 2」。draft は newVolumeProcesses()。mismatch では何もしない"
+  - id: UT-9407
+    type: blackbox
+    title: "追加の保存は元の volumes の後ろに新しい 1 件を足して maskSave へ渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の客の save(追加)"
+    design_ref: "detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "1 件の ready で追加し、名前「  新しいマスク 」で保存して成功を返す。none からの追加"
+    expected: "maskSave(5, 列) の列は元の 1 件(同じ参照)と newMaskVolume(new-1, 新しいマスク, 形)。成功の前は volumes を変えず、成功で替わってセッションが終わり draft は null。none からは ready"
+  - id: UT-9408
+    type: blackbox
+    title: "編集で名前だけを変えて保存すると、形の項目もほかの区画も元の物のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の客の save(編集)"
+    design_ref: "detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "水平の矩形・垂直・自由の 3 件で、垂直と自由のそれぞれを名前だけ変えて保存"
+    expected: "名前だけが替わり、orientation・plane・shape・zBottom・zTop・panorama・pointCloud は元の物と toBe で同じ。ほかの区画も toBe で同じ"
+  - id: UT-9409
+    type: blackbox
+    title: "編集で形を動かして保存すると、形の項目が替わり、id・知らない項目・触っていない処理はそのまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の客の save(編集)"
+    design_ref: "detailed-design.md §73.4.4, detailed-design.md §73.1.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "水平の矩形を nudgeMove(x, +1) して保存"
+    expected: "保存した区画は applyMaskShape(元, セッションの形) と等しく、shape は元と違う。id・x-note・panorama・pointCloud は元の物、ほかの区画も元の物"
+  - id: UT-9410
+    type: blackbox
+    title: "強さと色を省いてある区画の方式だけを変えて保存しても、省いた項目を書き足さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.setPanorama・setPointCloud と客の save"
+    design_ref: "detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "panorama が { mosaic } の区画で方式を gaussian に、fillColor が #ABCDEF の区画で点群の強さを 9 に"
+    expected: "draft は resolveVolumePanorama・resolveVolumePointCloud の値。panorama は { method: gaussian } で pointCloud は元の物。2 つ目は pointCloud が { blur, strengthCm 9 } で panorama は元の物(#ABCDEF のまま)"
+  - id: UT-9411
+    type: blackbox
+    title: "保存の失敗は偽を返し、notice が saveFailed(forbidden は denied、ほかは other)、volumes は元のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の客の save"
+    design_ref: "detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "編集して保存し、maskSave が forbidden、次に invalid で失敗する"
+    expected: "notice は saveFailed/denied → saveFailed/other。volumes は元の物のまま、セッションは閉じない"
+  - id: UT-9412
+    type: blackbox
+    title: "読めない形の行は shape が null で、startEdit・viewVolume は何もせず、notice が unreadable"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.rows・startEdit・viewVolume"
+    design_ref: "detailed-design.md §73.4.2, detailed-design.md §73.4.3"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "plane の無い垂直の区画を含む ready"
+    expected: "その行は shape null・panorama none。notice は unreadable/1。startEdit はセッションを始めず、viewVolume は視点を動かさない。読める行の viewVolume は placeViewAt 1 回"
+  - id: UT-9413
+    type: blackbox
+    title: "removeMany は確認が偽なら何もせず、真なら残りを maskSave する。編集中の区画は消さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.removeMany"
+    design_ref: "detailed-design.md §73.4.3"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "確認が偽で a を消す。確認が真で b を編集しながら a・b を消す(a・b に輪郭)。続けて b だけを消す"
+    expected: "偽は確認に 1 を渡して maskSave 0 回で偽。真は確認に 1、maskSave の列は b・c で、成功で真、volumes は b・c、輪郭は b だけ。編集中の b だけなら確認を出さず偽"
+  - id: UT-9414
+    type: blackbox
+    title: "reset は確認が真なら maskReset の後に読み直し、偽なら呼ばない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.reset"
+    design_ref: "detailed-design.md §73.4.3"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "mismatch の状態で、確認が偽と真の reset"
+    expected: "偽は maskReset 0 回で maskLoad は 1 回のまま。真は maskReset(5) の成功の後に maskLoad 2 回目で loading、応えで none、mismatch は空"
+  - id: UT-9415
+    type: blackbox
+    title: "客の save を待つ間は、セッションを替える操作を受けない(cancel は受ける)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の HideVolumeService(#apply)"
+    design_ref: "detailed-design.md §62.28.3"
+    spec_file: packages/app/test/renderer/services/hide-volume-guest.test.ts
+    implemented: true
+    input: "客の save を待つ間に setMode・setName・setMoveStep・nudgeMove・nudgeRotate・toPolygon・selectVertex・setShape・removeSelected、答えの後に setName。別に、待つ間に cancel"
+    expected: "待つ間は session が同じ物のまま。偽の答えの後の setName は効く。待つ間の cancel は session と guest を外して ended 1 回"
+  - id: UT-9416
+    type: blackbox
+    title: "客の save が失敗(reject)したら console.error に出し、偽と同じに扱う"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/hide-volume.service.ts の HideVolumeService.save(客)"
+    design_ref: "detailed-design.md §62.28.3"
+    spec_file: packages/app/test/renderer/services/hide-volume-guest.test.ts
+    implemented: true
+    input: "guest.save が Error で reject する"
+    expected: "console.error 1 回で、その誤りを含む。session と guest はそのまま"
+  - id: UT-9417
+    type: blackbox
+    title: "applyMaskShape は kind rect でも頂点が局所の軸に沿わない矩形を polygon で書き、回りを落とさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-volume.ts の applyMaskShape"
+    design_ref: "detailed-design.md §73.1.4"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "局所で 30° 回した 2 × 1 の矩形(kind rect)を、姿勢 [0, 0, 15]・[90, 0, 40]・[25, −35, 60] で書く"
+    expected: "isHideLocalRect は偽。向きは水平・垂直・自由で、shape は polygon、隅は形の隅と 1e-9 以内"
+  - id: UT-9418
+    type: blackbox
+    title: "在るかの確かめが ENOENT のほかで失敗したら none にせず誤りを返す(EACCES は denied、ほかは internal)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.load・save"
+    design_ref: "detailed-design.md §73.2.2, detailed-design.md §73.2.3"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "a. プロジェクトを置いたフォルダを chmod 0o600 にして load・save(root では飛ばす) b. パスの途中がファイル(ENOTDIR)で load"
+    expected: "a. load・save とも failed denied で、ファイルは元のまま b. failed internal"

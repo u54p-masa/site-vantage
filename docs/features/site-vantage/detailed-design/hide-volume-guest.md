@@ -38,7 +38,8 @@
 #### 62.28.3. 始め方・保存・終わり方
 
 - セッションは今までどおり `HideVolumeService.session` の 1 つだけ。客のセッションの間も `editing()`・`placing()`・`session()` は真の値を返すので、操作パネル・浮かせる窓・ハンドル(§62.18)・地図(§62.27)・点の強調(§62.26)・排他(§62.22、機能設計 §62.4.9)は書き換えずにそのまま働く。客のセッションの間は `canStart()` が偽なので、スペースクリアのセッションは始められない(逆も同じ)。
-- `save()`: `saveBlock` が null で客がいれば `guest.save(session)` を呼ぶ。答えを待つ間(`#guestSaving`)の 2 度目の `save()` は何もしない。真が返り、`session()` と `guest()` が呼んだときと同じ物なら、`session` と `guest` を null にして `ended` を呼ぶ。偽・失敗(reject は偽と同じ)・待つ間に終わった・形が変わったときは何もしない。客のセッションでは `volumes`・設定・`created` に触らない。
+- `save()`: `saveBlock` が null で客がいれば `guest.save(session)` を呼ぶ。答えを待つ間(`#guestSaving`)の 2 度目の `save()` は何もしない。真が返り、`session()` と `guest()` が呼んだときと同じ物なら、`session` と `guest` を null にして `ended` を呼ぶ。偽・失敗(reject は偽と同じで、`console.error` に `hideGuestSaveFailed` と誤りを出す)・待つ間に終わった・形が変わったときは何もしない。客のセッションでは `volumes`・設定・`created` に触らない。
+- 答えを待つ間は、セッションを替える操作(`#apply` を通るもの: `place`・`setMode`・`setSpace`・`setName`・`setMoveStep`・`setRotateStep`・`setRelocation`・`toPolygon`・`nudgeMove`・`nudgeRotate`・`selectVertex`・`setShape`・`reject`・`removeSelected`)を受けない。待つ間に session が替わって、保存した形と画面の形が食い違わないため(UT-9415)。`cancel()` は受ける。
 - `cancel()` と `follow()`(組が変わったとき。サイトの切り替え・閉じる)は、客がいれば `guest` を null にして `ended` を 1 回呼ぶ。待っていた保存の印も外す。
 
 #### 62.28.4. スペースクリアの一覧との関係
@@ -60,6 +61,7 @@
 | ID | 対象 | 方法 |
 |---|---|---|
 | UT-9357〜UT-9365 | `startGuest`・客の `save`・`cancel`・`follow`・`textKey`・`shapes`・`viewShape`(§62.28.1〜§62.28.4) | 実物の `HideVolumeService` |
+| UT-9415・UT-9416 | 客の保存を待つ間の操作と、失敗の記録(§62.28.3) | 実物の `HideVolumeService` |
 | UT-9366・UT-9367 | `HideVolumeLayerOptions`(§62.28.5) | WebGL を持たない Scene の上の層 |
 | UT-9368・UT-9369 | `hideOutlineSession`・`hideOutlineItems` の受ける形(§62.28.5) | 純関数 |
 | UT-9370〜UT-9372 | 操作パネル・浮かせる窓・区画(§62.28.2・§62.28.4) | 原文の照合と、部品を偽の注入で作る |

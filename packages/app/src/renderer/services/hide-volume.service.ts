@@ -297,9 +297,10 @@ export class HideVolumeService {
     });
   }
 
+  /** セッションを替える操作の入口。客の保存を待つ間は受けない(待つ間に session を替えない。cancel は受ける。§62.28.3)。 */
   #apply(f: (s: HideSession) => HideSession): void {
     const s = this.session();
-    if (s === null) return;
+    if (s === null || this.#guestSaving !== null) return;
     const next = f(s);
     if (next !== s) this.session.set(next);
   }
@@ -342,7 +343,11 @@ export class HideVolumeService {
     this.#guestSaving = s;
     void guest
       .save(s)
-      .catch(() => false)
+      .catch((error: unknown) => {
+        // 失敗は偽と同じに扱う(知らせは客が出す)。原因を追えるように記録へ出す。
+        console.error('[site-vantage] hideGuestSaveFailed', error);
+        return false;
+      })
       .then((done) => {
         if (this.#guestSaving === s) this.#guestSaving = null;
         if (!done || this.session() !== s || this.#guest() !== guest) return;

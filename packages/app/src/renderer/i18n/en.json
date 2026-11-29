@@ -2855,6 +2855,28 @@
       "add": "Add Clear Space here"
     }
   },
+  "mask": {
+    "defaultName": "Mask {n}",
+    "editor": {
+      "titleCreate": "Add Mask",
+      "titleEdit": "Edit Mask",
+      "guide": {
+        "beforePlace": "Click the point cloud to place a 2 m × 2 m rectangular mask at that point. It is placed horizontally on a floor or ceiling and vertically on a wall, to match the surface you click."
+      },
+      "pointDisplay": {
+        "insideOnly": "Draw only the points inside the mask",
+        "highlight": "Highlight the points inside the mask"
+      }
+    },
+    "dialog": {
+      "deleteTitle": "Delete Masks",
+      "deleteConfirm": "Delete",
+      "bulkDeleteMessage": "Delete the {count} selected mask(s)?",
+      "resetTitle": "Start a New Project",
+      "resetMessage": "The project file will be replaced with an empty project. Its volumes, the masks drawn on panoramas and the export settings will be lost. Continue?",
+      "resetConfirm": "Replace"
+    }
+  },
   "project": {
     "title": "Projects",
     "add": "Create project",

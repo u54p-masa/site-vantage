@@ -13,6 +13,7 @@ import type { BundleSummary } from '../../../src/main/bundle/reader-protocol.ts'
 import { BundleReader, type BundleReaderDeps } from '../../../src/main/bundle/reader/bundle-reader.ts';
 import { WORK_FREE_MARGIN_BYTES, WorkStore } from '../../../src/main/bundle/reader/work-store.ts';
 import { type BackendDeps, registerIpc } from '../../../src/main/ipc.ts';
+import { MaskBackend, registerMaskIpc } from '../../../src/main/mask/mask-backend.ts';
 import { MEASURE_DIR } from '../../../src/main/measure-store.ts';
 import { BUNDLE_CAPABILITIES, type BundleProgress, CHANNELS, type ConnectivityChanged, IVION_CAPABILITIES } from '../../../src/shared/bridge-api.ts';
 import { readHierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
@@ -157,7 +158,7 @@ describe('UT-9302 bundlesAdd は pickBundle のパスで行を足し、instances
 });
 
 describe('UT-9303 bundle の行を選んで開く', () => {
-  it('sitesList は 1 件、siteOpen は datasets 1 件・recordKey・capabilities は全部 false。通信は 0 回', T, async () => {
+  it('sitesList は 1 件、siteOpen は datasets 1 件・recordKey・capabilities は mask のほか全部 false。通信は 0 回', T, async () => {
     const h = harness();
     h.pick = h.place(sample.bytes);
     const view = (await h.b.bundlesAdd())!;
@@ -168,7 +169,9 @@ describe('UT-9303 bundle の行を選んで開く', () => {
     expect(opened.datasets).toHaveLength(1);
     expect(opened.recordKey).toBe(bundleRecordKey(SAMPLE_SERIAL));
     expect(opened.capabilities).toEqual(BUNDLE_CAPABILITIES);
-    expect(Object.values(opened.capabilities).every((v) => v === false)).toBe(true);
+    const { mask, ...others } = opened.capabilities;
+    expect(mask).toBe(true);
+    expect(Object.values(others).every((v) => v === false)).toBe(true);
     // 開く口の誤り: ほかのサイトの ID・認証の口。
     expect(await kindOf(h.b.siteOpen(7))).toBe('invalidArgument');
     expect(await kindOf(() => h.b.authStart())).toBe('invalidArgument');
@@ -362,14 +365,16 @@ describe('UT-9312 解凍の通知が sendBundleProgress に datasetId 付きで�
 });
 
 describe('UT-9313 IVION の siteOpen の戻り', () => {
-  it('recordKey はインスタンスの ID、capabilities は全部 true', async () => {
+  it('recordKey はインスタンスの ID、capabilities は mask のほか全部 true', async () => {
     const h = harness();
     const v = loggedIn(h);
     await h.b.sitesList();
     const opened = await h.b.siteOpen(7);
     expect(opened.recordKey).toBe(v.id);
     expect(opened.capabilities).toEqual(IVION_CAPABILITIES);
-    expect(Object.values(opened.capabilities).every((x) => x === true)).toBe(true);
+    const { mask, ...others } = opened.capabilities;
+    expect(mask).toBe(false);
+    expect(Object.values(others).every((x) => x === true)).toBe(true);
   });
 });
 
@@ -619,5 +624,38 @@ describe('UT-9356 instancesList の IVION の行と選択は、bundle の行の�
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('UT-9401 マスクの IPC は開いた bundle にだけ通る(詳細設計 §73.3)', () => {
+  it('bundle を開いた後 maskLoad が通り、閉じた後・IVION のサイトでは unsupported。capabilities.mask は bundle で真、IVION で偽', T, async () => {
+    const h = harness();
+    const { ipcMain, routes } = fakeIpcMain();
+    const mainFrame = { url: 'app://site-vantage/index.html' };
+    const contents = { mainFrame } as unknown as WebContents;
+    registerIpc(ipcMain, () => contents, h.b);
+    registerMaskIpc(ipcMain, () => contents, new MaskBackend({ current: () => h.b.maskBundle() }));
+    const call = (ch: string, ...a: unknown[]) => routes.get(ch)!({ sender: contents, senderFrame: mainFrame } as unknown as IpcMainInvokeEvent, ...a);
+    const view = await addAndSelect(h);
+    const opened = await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(opened.capabilities.mask).toBe(true);
+    expect(h.b.maskBundle()).toMatchObject({ handle: opened.handle, path: view.path });
+    // パスは bundle の隣の <名前>.mask.json(表示のための文字列)。
+    expect(await call(CHANNELS.maskLoad, opened.handle)).toEqual({ ok: true, value: { kind: 'none', path: join(h.dir, 'b1.mask.json') } });
+    expect(await call(CHANNELS.maskLoad, opened.handle + 1)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.maskLoad, 'x')).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    h.b.siteClose();
+    expect(h.b.maskBundle()).toBeNull();
+    expect(await call(CHANNELS.maskLoad, opened.handle)).toEqual({ ok: false, error: { kind: 'unsupported' } });
+
+    const ivion = loggedIn(h);
+    h.b.instancesSelect(ivion.id);
+    await h.b.sitesList();
+    const site = await h.b.siteOpen(7);
+    expect(site.capabilities.mask).toBe(false);
+    expect(h.b.maskBundle()).toBeNull();
+    expect(await call(CHANNELS.maskLoad, site.handle)).toEqual({ ok: false, error: { kind: 'unsupported' } });
+    expect(await call(CHANNELS.maskSave, site.handle, [])).toEqual({ ok: false, error: { kind: 'unsupported' } });
+    expect(await call(CHANNELS.maskReset, site.handle)).toEqual({ ok: false, error: { kind: 'unsupported' } });
   });
 });

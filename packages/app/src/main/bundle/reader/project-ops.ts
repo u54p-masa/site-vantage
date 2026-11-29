@@ -41,12 +41,18 @@ function isDenied(error: unknown): boolean {
   return typeof code === 'string' && DENIED_ERRNO.has(code);
 }
 
+/** 調べられない誤り(在るかの確かめ。§73.2)。 */
+const UNREADABLE_ERRNO: ReadonlySet<string> = new Set(['EACCES', 'EPERM']);
+
+/** ファイルが在るか(§73.2)。無い(ENOENT)だけが偽。調べられない(EACCES・EPERM)は denied、ほかの失敗は internal を投げる(「無い」にしない)。 */
 async function exists(path: string): Promise<boolean> {
   try {
     await fsp.lstat(path);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    const code = errnoOf(error);
+    if (code === 'ENOENT') return false;
+    throw new ProjectFailure({ kind: typeof code === 'string' && UNREADABLE_ERRNO.has(code) ? 'denied' : 'internal' });
   }
 }
 
@@ -62,7 +68,8 @@ export class ProjectFile {
     this.path = defaultProjectPath(bundle.path);
   }
 
-  /** 読む(§73.2)。無ければ none、同一性の 3 つが合えば ready、合わなければ mismatch、読めなければ invalid。投げない。 */
+  /** 読む(§73.2)。無ければ none、同一性の 3 つが合えば ready、合わなければ mismatch、読めなければ invalid。
+   * 在るかの確かめが ENOENT のほかで失敗したときだけ投げる(ProjectFailure の denied・internal。土台は替えない)。 */
   async load(): Promise<ReaderProjectState> {
     if (!(await exists(this.path))) {
       this.#base = null;

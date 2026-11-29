@@ -254,6 +254,9 @@ describe('preload', () => {
     await bridge.cacheRefresh('p');
     await bridge.cacheOpenLog('p');
     await bridge.bundlesAdd();
+    await bridge.maskLoad(4);
+    await bridge.maskSave(4, []);
+    await bridge.maskReset(4);
     const eventChannels: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => !eventChannels.includes(c)));
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cachePin, 3, true);
@@ -261,6 +264,8 @@ describe('preload', () => {
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cacheDownload, { instanceId: 'i', siteId: 7 });
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cacheRefresh, 'p');
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cacheOpenLog, 'p');
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.maskSave, 4, []);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.maskReset, 4);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeSave, 1, save);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeLoad, 1, 'r');
     expect(invoke).toHaveBeenCalledWith(CHANNELS.datasetOpen, 1, 2);

@@ -14,10 +14,12 @@ export {
   fromLocal,
   newVolumeProcesses,
   rectPolygon,
+  resolveVolumePanorama,
+  resolveVolumePointCloud,
   rotateByQuat,
   volumeCorners,
   volumeOrientation,
   wrapCubePixel,
   wrapEquirectPixel,
 } from '../../../core/src/geometry.ts';
-export type { FacePosition, MaskProjectData, NvrFormat, Quat, Vec3, Volume, VolumePanorama, VolumePointCloud, VolumeShape } from '../../../core/src/geometry.ts';
+export type { CloudProcess, FacePosition, MaskProjectData, NvrFormat, Quat, Vec3, Volume, VolumePanorama, VolumePanoramaMethod, VolumePointCloud, VolumeShape } from '../../../core/src/geometry.ts';

@@ -94,6 +94,10 @@ const bridge: SiteVantageBridge = {
   onConnectivityChanged: (listener) => subscribe(CHANNELS.connectivityChanged, isConnectivityChanged, listener),
   // 手元の bundle(詳細設計 §72.6.5)。パスは main がダイアログで決めるので、引数を渡さない。
   bundlesAdd: () => ipcRenderer.invoke(CHANNELS.bundlesAdd),
+  // マスクのプロジェクト(詳細設計 §73.3)。パスは main が bundle から決めるので、handle と区画の列だけを渡す。
+  maskLoad: (handle) => ipcRenderer.invoke(CHANNELS.maskLoad, handle),
+  maskSave: (handle, volumes) => ipcRenderer.invoke(CHANNELS.maskSave, handle, volumes),
+  maskReset: (handle) => ipcRenderer.invoke(CHANNELS.maskReset, handle),
   onBundleProgress: (listener) => subscribe(BUNDLE_PROGRESS_EVENT, isBundleProgress, listener),
 
   model3dStatus: () => ipcRenderer.invoke(M.status),

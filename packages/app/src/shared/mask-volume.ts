@@ -89,9 +89,12 @@ export function maskShapeOf(volume: Volume): MaskShape | null {
   }
 }
 
-/** 局所の形 → core の形(矩形は局所の中心と大きさ。rotationDeg は渡した値)。site は局所の (x, y) → 形の座標。 */
+/**
+ * 局所の形 → core の形(矩形は局所の中心と大きさ。rotationDeg は渡した値)。site は局所の (x, y) → 形の座標。
+ * 矩形で書くのは、局所の軸に沿う矩形(isHideLocalRect)のときだけ。局所で回った矩形は、回りを落とさないよう多角形で書く(§73.1.4)。
+ */
 function shapeFrom(shape: MaskShape, extras: Record<string, unknown>, rotationDeg: number, site: (p: HideVertex) => Point2): VolumeShape {
-  const frame = shape.kind === 'rect' ? hideRectFrame(shape.vertices) : null;
+  const frame = shape.kind === 'rect' && isHideLocalRect(shape.vertices) ? hideRectFrame(shape.vertices) : null;
   if (frame !== null) return { ...extras, type: 'rect', center: site(frame.center), width: frame.width, depth: frame.depth, rotationDeg };
   return { ...extras, type: 'polygon', points: shape.vertices.map(site) };
 }

@@ -13,7 +13,7 @@ core の区画(`Volume`)と、スペースクリアと同じ編集の形(姿勢�
 | ファイル | 中身 |
 |---|---|
 | `src/shared/mask-volume.ts`(新規) | 型 `MaskShape` と `maskShapeOf`・`applyMaskShape`・`sameMaskShape`・`newMaskVolume`・`maskEditTarget`。three・DOM・Node に触らない |
-| `src/shared/be-core.ts` | core の幾何の入口から `frameOf`・`fromLocal`・`volumeCorners`・`volumeOrientation`・`newVolumeProcesses`・`rectPolygon` と、型 `Volume`・`VolumeShape`・`VolumePanorama`・`VolumePointCloud`・`MaskProjectData` を足して出す(§15.13) |
+| `src/shared/be-core.ts` | core の幾何の入口から `frameOf`・`fromLocal`・`volumeCorners`・`volumeOrientation`・`newVolumeProcesses`・`rectPolygon` と、型 `Volume`・`VolumeShape`・`VolumePanorama`・`VolumePointCloud`・`MaskProjectData` を足して出す(§15.13)。§73.4 のために `resolveVolumePanorama`・`resolveVolumePointCloud` と型 `CloudProcess`・`VolumePanoramaMethod` も出す |
 
 core は `be-core.ts` だけを通して読む。スペースクリアの側は `shared/hide-volume.ts`(`hidePolygonCentroid`・`hideRectFrame`・`isHideLocalRect`)と `shared/hide-volume-pose.ts`(§62.25.2)を使う。
 
@@ -55,7 +55,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 | X の角が 90 で Y の角が 0 | 垂直 | `plane` = { `origin`: O の x・y, `headingDeg`: Z の角 }。形の (u, v) = (x, y + O_z)、矩形は局所の中心と大きさで `rotationDeg` は 0。`zBottom`・`zTop` = `bottom`・`top` |
 | ほか | 自由 | `plane` = { `origin`: O, `u`: 姿勢の行列の 1 列目, `w`: 3 列目 }。形の (u, v) = (x, y)、矩形は局所の中心と大きさで `rotationDeg` は 0。`zBottom`・`zTop` = `bottom`・`top` |
 
-- 矩形は `kind` が `rect` で `hideRectFrame` が分解できるときだけ `rect` で書く。ほかは `polygon`(UT-9379)。
+- 矩形は `kind` が `rect` で、頂点が局所の軸に沿う矩形(`isHideLocalRect`)のときだけ `rect` で書く。ほかは `polygon`(UT-9379)。`kind` が `rect` でも局所で回った矩形は、回りを落とさないよう `polygon` で書く(UT-9417)。
 - `shape`・`plane` の知らない項目(既知の `type`・`points`・`center`・`width`・`depth`・`rotationDeg`、`origin`・`headingDeg`・`u`・`w` のほか)は残す。区画のほかの項目(`id`・`name`・`panorama`・`pointCloud`・知らない項目)は元の物を同じ参照で持つ(UT-9377)。
 
 ### 73.2. 読み取りプロセスのプロジェクトの口
@@ -81,7 +81,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 
 | `ReaderProjectState` | とき |
 |---|---|
-| `none` | ファイルが無い(`lstat` が失敗する) |
+| `none` | ファイルが無い(`lstat` が `ENOENT` で失敗する) |
 | `ready`(`data`・`migrated`) | core の `MaskProject.load` で読め、同一性の 3 つが合う。`data` は core の `MaskProjectData`(版 1・2 は読み替えた後の値)。`migrated` は読み替えたとき真 |
 | `mismatch`(`fields`) | 読めたが、どれかが合わない。`fields` は合わなかった項目(`fileName`・`size`・`serial` の順) |
 | `invalid`(`code`) | 読めない・形が違う。`code` は core の誤りの符号(`PROJECT_INVALID`・`PROJECT_VERSION` など。core の誤りでなければ `INTERNAL`) |
@@ -90,7 +90,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 
 `ProjectFile` は、最後に読んだ・書いた `MaskProjectData` を土台に持つ(読む前は無し、`none` は空、`mismatch`・`invalid` は「読めなかった」)。
 
-- **読む**(`projectLoad`): 上の表の状態を返し、土台を替える。投げない。応答の `path` は表示のためのパス。
+- **読む**(`projectLoad`): 上の表の状態を返し、土台を替える。応答の `path` は表示のためのパス。投げるのは、在るかの確かめ(`lstat`)が `ENOENT` のほかで失敗したときだけで、`EACCES`・`EPERM` は `failed`(`denied`)、ほかは `failed`(`internal`)。「無い」にしない(在るのに調べられないファイルを、最初の保存で空のプロジェクトで上書きしないため。UT-9418)。土台は替えない。
 - **保存**(`projectSave`): まだ読んでいなければ先に読む。土台が「読めなかった」なら書かずに `failed`(`invalid`、`code: 'PROJECT_NOT_LOADED'`)。土台(無ければ `MaskProject.createEmpty(同一性).data`)の `volumes` だけを渡された値に替え、`MaskProject.fromValue` で検査してから `save(path, { inputPath: bundle のパス })` で書く。2D のマスク・書き出しの設定・知らない項目は土台のまま。検査を通らなければ core の `PROJECT_INVALID` で、ファイルに触らない。書けたら土台を書いた値に替える。
 - **置き換え**(`projectReset`): 状態によらず、`MaskProject.createEmpty(同一性)` で置き換えて書き、土台にする。
 - **出力先の確かめ**(`checkOutput`): core の `checkExportOutput({ input: bundle のパス, project: プロジェクトのパス, output })`。出力とレポートの絶対パスと、既にあるもの(`bundle`・`report` の順)を返す。入力と同じ・プロジェクトと同じ・フォルダが無いは core の誤り(`OUTPUT_SAME_AS_INPUT`・`OUTPUT_SAME_AS_PROJECT`・`OUTPUT_DIR_NOT_FOUND`)で `failed`(`invalid`)。空の文字列は `invalid`。ファイルは作らない。
@@ -109,3 +109,92 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 | `checkOutput(output)` | `ReaderOutputCheck` |
 
 `failed` は `readerFailure` で `IvionError` にする。`denied` は `forbidden`(レンダラの保存の失敗の「書けない」に当てる。統合の手順 4a のタスク 3)。
+
+### 73.3. 機能の口と IPC
+
+#### 73.3.1. ファイル構成
+
+| ファイル | 中身 |
+|---|---|
+| `src/shared/bridge-api.ts` | `SiteCapabilities.mask`(`IVION_CAPABILITIES` は偽、`BUNDLE_CAPABILITIES` は真。§72.1.3)。`CHANNELS.maskLoad`・`maskSave`・`maskReset`(`mask:load`・`mask:save`・`mask:reset`)と `SiteVantageBridge` の同じ名前の 3 つの関数 |
+| `src/shared/mask-api.ts`(新規) | 型 `MaskProjectView` と `MASK_MAX_VOLUMES`(10 000) |
+| `src/main/mask/mask-backend.ts`(新規) | 型 `MaskBundle`・`MaskBackendDeps`、`MaskBackend`(`load`・`save`・`reset`)、受け口の登録 `registerMaskIpc` |
+| `src/main/ipc.ts` | `Backend.#maskBundle`(開いている bundle の `{ handle, path, reader }`)と `maskBundle()` |
+| `src/main/main.ts` | `registerMaskIpc(…, new MaskBackend({ current: () => backend.maskBundle() }), record)` |
+| `src/preload/preload.ts` | 3 つの関数。`handle` と区画の列だけを渡す |
+
+#### 73.3.2. 開いている bundle の控え
+
+- `Backend` は bundle を開き終えたとき(`#openBundle` で `#bundle` を置くのと同時)に、`#maskBundle` = { 取り回し番号, 行のパス(bundle のパス), 読み取りプロセスの口 } を置き、`siteClose` で `#bundle` と一緒に消す。IVION のサイト・開いている途中・閉じている間は null。
+- bundle のパスは main の中だけで使う(書き出し。統合の手順 4a のタスク 5)。レンダラへは、読み取りプロセスが返すプロジェクトのファイルのパスを、表示の文字列としてだけ渡す。
+
+#### 73.3.3. 受け口
+
+| チャネル | 引数 | 値 | 中身 |
+|---|---|---|---|
+| `mask:load` | `handle` | `MaskProjectView` | `reader.projectLoad()` の状態を写す。`ready` は `volumes`(core の `MaskProjectData.volumes` そのまま)・`masks2dCount`(`masks2d` の件数)・`migrated`。どれも `path` を持つ |
+| `mask:save` | `handle`、区画の列 | `null` | 配列で `MASK_MAX_VOLUMES` 件まで。`reader.projectSave(列)` |
+| `mask:reset` | `handle` | `null` | `reader.projectReset()` |
+
+- `handle` は `isIntId` でなければ `invalidArgument`。`MaskBackend` は `current()` が null(IVION のサイト・閉じている間)なら `unsupported`、`handle` が今の bundle の番号でなければ `invalidArgument` で、どちらも読み取りプロセスを呼ばない(UT-9398・UT-9401)。
+- `mask:save` の守りは配列と件数だけで、区画の中身の検査は読み取りプロセス(core の `MaskProject.fromValue`。§73.2.3)が行う(UT-9399)。
+- 誤りは手順 3 の bundle の IPC と同じ道(`IvionError` の種類。`readerFailure` §72.5.1)で返す。読み取りプロセスの `denied` は `forbidden`、`internal` は `invalid`。読み取りプロセスが落ちていれば、`BundleReaderClient` の待ちが失敗して返る(UT-9400)。
+- 機能の口が偽のサイト(IVION)では、レンダラの `MaskService` が 3 つのどれも呼ばない(§73.4.2)。main の側の `unsupported` はその守りが漏れたときの備え。
+
+### 73.4. `MaskService`(レンダラ)
+
+#### 73.4.1. ファイル構成
+
+| ファイル | 中身 |
+|---|---|
+| `src/renderer/services/mask.service.ts`(新規) | 型 `MaskStatus`・`MaskRow`・`MaskNotice`・`MaskDraft`・`MaskServiceDeps`、`MASK_TEXT_KEYS`、`MaskService` |
+| `src/renderer/app.config.ts` | `MaskService` の組み立て(`HideVolumeService` の隣)。サイトの切り替えの effect、確認の 2 つ(`ConfirmRequests`、文言は `mask.dialog.*`)、既定の名前(`mask.defaultName`) |
+| `src/renderer/i18n/ja.json`・`en.json` | `mask.defaultName`・`mask.editor.*`(客の 5 つの鍵)・`mask.dialog.*` |
+
+`MaskServiceDeps.hide` で使うのは `HideVolumeService` の `canStart`・`startGuest`・`guest`・`session`・`viewShape` だけ。`busy` は足さない(マスクはスペースクリアと同じセッションを使うので、`canStart` がそのまま排他になる)。
+
+#### 73.4.2. 読み込みと状態
+
+| `status` | とき | 持つ値 |
+|---|---|---|
+| `off` | サイトが無い、または `mask` が偽 | 全部空 |
+| `loading` | `mask:load` の応えを待つ間 | 全部空 |
+| `none` | ファイルが無い | `path` |
+| `ready` | 読めた | `path`・`volumes`・`masks2dCount` |
+| `mismatch` | 別の bundle のプロジェクト | `path`・`mismatch`(合わなかった項目) |
+| `invalid` | 読めない・形が違う | `path`・`invalidCode` |
+| `error` | `mask:load` が失敗した | 全部空 |
+
+- `follow(site)`: `app.config.ts` の effect が、`SiteService.openHandle()` と `capabilities().mask` から `{ handle, mask }`(`handle` が null なら null)を渡す。前と同じ `handle`・`mask` なら何もしない。変わったら世代を進め、値を消し、輪郭とホバーを外す。`mask` が偽か null なら `off` にして IPC を出さない(UT-9402)。真なら `loading` にして `mask:load` を呼ぶ。応えが届く前に別の `follow`(・`reset` の読み直し)が走っていたら捨てる(UT-9404)。
+- `notice`: 読めない形の行があれば `{ unreadable, count }`、無くて読み替えたなら `migrated`(読めない形の方を先に知らせる。編集を押せない行があるため)。保存の失敗は `{ saveFailed, reason }`(`forbidden` は `denied`、ほかは `other`)。保存に成功したら `saveFailed` だけを消す。
+- `rows`: `volumes` の順に `{ id, name, shape: maskShapeOf(v), panorama: v.panorama.method, pointCloud: v.pointCloud.method }`。`shape` が null(§73.1.3 の読めない形)の行も出す(UT-9412)。
+- `canEdit`: `status` が `none` か `ready`、`hide.canStart()` が真、`locked` が偽(UT-9405)。`locked` は書き出しの間の錠(統合の手順 4a のタスク 6 が使う)。
+
+#### 73.4.3. 一覧の操作
+
+- `removeMany(ids)`: 編集中の区画を外した対象が無ければ偽。`confirmRemoveMany(件数)` が真なら、残りの列を `mask:save` し、成功で真(UT-9413)。確認を待つ間に読み直したら何もしない。
+- `reset()`: 編集中・`locked` の間はしない。`confirmReset()` が真なら `mask:reset` を呼び、成功したら `follow` と同じ読み直しをする(UT-9414)。失敗は `saveFailed`。
+- `setOutlined`・`setOutlinedMany`・`setHover`: 一覧に無い ID は受けない(保存しない)。保存で消えた区画の輪郭とホバーは外す。
+- `viewVolume(id)`: 編集中の区画ならセッションの形、ほかは行の `shape` で `hide.viewShape`。`shape` が null なら何もしない。
+
+#### 73.4.4. 客のセッションと保存
+
+- `startCreate(at, normal)`: `canEdit()` が真なら、`hide.startGuest(客, startCreateSession(名前, at, normal))`。名前は `nextHideName`(スペースクリアと同じ決まり)で `nameFor(n)` の今の名前に無い最小の n(UT-9406)。`draft` は core の `newVolumeProcesses()`。
+- `startEdit(id)`: `shape` が null でなく `canEdit()` が真なら、`hide.startGuest(客, startEditSession(maskEditTarget(id, name, shape)))`。`draft` は区画の `panorama`・`pointCloud` を core の `resolveVolumePanorama`・`resolveVolumePointCloud` で埋めた値。始めたときの形と `draft` を控える。
+- `setPanorama(patch)`・`setPointCloud(patch)`: `draft` の項目を替える(客のセッションの間だけ)。
+- 客の `save(session)`(名前は前後の空白を除く):
+  - 追加: `newMaskVolume(newId(), 名前, 形, draft)` を末尾に足す(UT-9407)。
+  - 編集: 名前は変わったときだけ当てる。形は、セッションの形が始めたときの形と `sameMaskShape` で同じなら形の項目に触らず、違えば `applyMaskShape`(UT-9408・UT-9409)。処理は、`draft` の項目のうち始めたときと変わった項目だけを元の `panorama`・`pointCloud` に当てる(省いてあった強さと色を、触っていないのに書き足さない。変わらなければ元の物のまま。UT-9410)。ほかの区画は元の物のまま。
+  - `mask:save` が成功したら `volumes` を替えて真(`none` からなら `ready` にする)。失敗したら `notice` に `saveFailed` を入れて偽で、`volumes` は変えずセッションは閉じない(UT-9411)。待つ間に読み直しが走ったら偽。`status` が `none`・`ready` でないとき、直す区画が無くなっていたときも `saveFailed`(`other`)で偽。
+- 客の `ended`: `draft` と控えを消す。
+- 客の定数: `key: 'mask'`、`section: 'mask'`、`textKeys` は `MASK_TEXT_KEYS`(`mask.editor.titleCreate`・`titleEdit`・`guide.beforePlace`・`pointDisplay.insideOnly`・`pointDisplay.highlight`)、`attributes` は `MaskServiceDeps.attributes`(無ければ null。部品はタスク 4 が入れる)。`'mask'` を `RIGHT_SECTIONS` に足すのはタスク 4 で、それまでは区画の ID の型だけを合わせる(どの区画とも合わないので、操作パネルを埋め込まない)。
+
+#### 73.4.5. 単体試験の区分
+
+| 範囲 | 中身 | 組み立て |
+|---|---|---|
+| UT-9397〜UT-9400 | `MaskBackend`(§73.3.3) | 作り物の読み取りプロセスの口 |
+| UT-9401 | 開いた bundle にだけ通る IPC と `capabilities.mask`(§73.3.2・§73.3.3) | `backend-bundle.test.ts` の本物の `BundleReader` |
+| UT-9402〜UT-9414 | `MaskService`(§73.4.2〜§73.4.4) | 作り物の bridge と、本物の `HideVolumeService` |
+| UT-9417 | 局所で回った矩形の書き方(§73.1.4) | `mask-volume.test.ts` |
+| UT-9418 | 在るかの確かめの失敗(§73.2.3) | `project-ops.test.ts` |

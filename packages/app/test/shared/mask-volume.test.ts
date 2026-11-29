@@ -245,3 +245,21 @@ describe('UT-9383 向きに合う plane が無い区画は maskShapeOf が null(
     expect(maskShapeOf({ ...SAMPLES.free, plane: SAMPLES.vertical.plane! })).toBeNull();
   });
 });
+
+describe('UT-9417 applyMaskShape: kind rect でも頂点が局所の軸に沿わない矩形は polygon で書き、回りを落とさない', () => {
+  it('水平・垂直・自由', () => {
+    // 局所で 30° 回した 2 × 1 の矩形(isHideLocalRect は偽)。
+    const c = Math.cos(Math.PI / 6);
+    const s = Math.sin(Math.PI / 6);
+    const turned = ([x, y]: readonly [number, number]): readonly [number, number] => [x * c - y * s, y * c + x * s];
+    const vertices = ([[-1, -0.5], [1, -0.5], [1, 0.5], [-1, 0.5]] as const).map(turned);
+    expect(isHideLocalRect(vertices)).toBe(false);
+    for (const [orientationDeg, label] of [[[0, 0, 15], 'horizontal'], [[90, 0, 40], 'vertical'], [[25, -35, 60], 'free']] as const) {
+      const shape: MaskShape = { kind: 'rect', origin: [1, 2, 0.5], orientationDeg, vertices, bottom: 0, top: 1 };
+      const out = applyMaskShape(SAMPLES.hRect, shape);
+      expect(out.orientation ?? 'horizontal', label).toBe(label);
+      expect(out.shape.type, label).toBe('polygon');
+      expectClose(corners(out), shapeCorners(shape), 1e-9, label);
+    }
+  });
+});
