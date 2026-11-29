@@ -3046,12 +3046,31 @@
         "stopped": "Cannot count because the mask helper stopped",
         "nodeNotFound": "Cannot count because the Node for the mask helper was not found",
         "nodeTooOld": "Cannot count because the Node for the mask helper is too old (22.18 or later is required)",
-        "cliNotFound": "Cannot count because the CLI for the mask helper was not found"
+        "cliNotFound": "Cannot count because the CLI for the mask helper was not found",
+        "unavailable": "Cannot count because the mask helper is unavailable"
       }
     },
     "service": {
       "stopped": "The mask helper stopped repeatedly, so panoramas cannot be counted.",
       "retry": "Try again"
+    },
+    "preview": {
+      "toggle": {
+        "panoPreview": "Panorama preview"
+      },
+      "tip": {
+        "panoPreview": "Shows the blur and fill of the export on the panorama view"
+      },
+      "busy": "Building the preview…",
+      "failed": "Could not build the preview",
+      "block": {
+        "notReady": "Cannot preview because the project file is not loaded",
+        "stopped": "Cannot preview because the mask helper stopped",
+        "unavailable": "Cannot preview because the mask helper is unavailable",
+        "nodeNotFound": "Cannot preview because the Node for the mask helper was not found",
+        "nodeTooOld": "Cannot preview because the Node for the mask helper is too old (22.18 or later is required)",
+        "cliNotFound": "Cannot preview because the CLI for the mask helper was not found"
+      }
     }
   },
   "project": {

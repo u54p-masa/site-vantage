@@ -1,5 +1,5 @@
 // マスクのプレビューと数え上げ(詳細設計 §73.13、統合の手順 4 の設計 §5.7)。main のマスクのヘルパー(§73.12)に頼むきっかけと、届いた結果の状態を持つ。
-// 4b の段 3 では、写るパノラマの数え上げ(§73.13.2)だけを持つ。パノラマのプレビュー・重ね表示・点群のプレビューは後の段で足す。
+// 写るパノラマの数え上げ(§73.13.2)と、正距円筒のパノラマのプレビュー(§73.14.4)を持つ。重ね表示・点群のプレビューは後の段で足す。
 // 機能の口(capabilities.mask)が偽のサイトでは IPC を 1 つも出さない。ヘルパーが使えない(道具が無い・続けて落ちた)間も頼まない(§73.13.2)。
 // Angular の effect を持たない素の部品で、app.config の工場が sync() を effect から呼ぶ(試験は sync() を直に呼ぶ)。
 import { computed, signal, untracked, type Signal } from '@angular/core';
@@ -8,10 +8,14 @@ import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
 import type { MaskToolsStatus } from '../../shared/mask-api.ts';
 import type { MaskCountRow, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
 import { maskShapeOf, sameMaskShape, type MaskShape } from '../../shared/mask-volume.ts';
-import type { MaskService } from './mask.service.ts';
+import { sameMaskVolumes, type MaskService } from './mask.service.ts';
+import type { SettingsService } from './settings.service.ts';
 
 /** 新しい形の区画が出てから数え上げを頼むまでの間引き(ms。統合の計画の決めた値。§73.13.2)。 */
 export const MASK_COUNT_DEBOUNCE_MS = 500;
+
+/** 区画・地点・入切が変わってから、パノラマのプレビューを頼むまでの静かな間(ms。統合の計画の決めた値。§73.14.4)。 */
+export const MASK_PREVIEW_DEBOUNCE_MS = 400;
 
 /**
  * 区画 1 つの写るパノラマの数(§73.13.2)。found は写る地点の imageId(届いた順)。unreadable はヘルパーが読めなかった地点の数。
@@ -21,16 +25,31 @@ export type MaskCount =
   | { readonly kind: 'counting'; readonly done: number; readonly total: number; readonly found: readonly number[]; readonly unreadable: number }
   | { readonly kind: 'done'; readonly total: number; readonly found: readonly number[]; readonly unreadable: number };
 
-/** プレビューと数え上げを使えない理由(§73.13.2)。notReady はプロジェクトを読めていない、stopped はヘルパーが続けて落ちてあきらめた。 */
-export type MaskPreviewBlock = 'notReady' | 'stopped' | NonNullable<MaskToolsStatus['reason']>;
+/**
+ * プレビューと数え上げを使えない理由(§73.13.2)。notReady はプロジェクトを読めていない、stopped はヘルパーが続けて落ちてあきらめた、
+ * unavailable は道具の確かめは通ったのに main がヘルパーを起こせなかった(理由が分からない)。
+ */
+export type MaskPreviewBlock = 'notReady' | 'stopped' | 'unavailable' | NonNullable<MaskToolsStatus['reason']>;
 
-type MaskPreviewBridge = Pick<SiteVantageBridge, 'maskCount' | 'maskCountCancel' | 'maskServiceRetry'>;
+type MaskPreviewBridge = Pick<SiteVantageBridge, 'maskCount' | 'maskCountCancel' | 'maskServiceRetry' | 'maskPreview' | 'maskPreviewClear'>;
+
+/** パノラマのプレビューの試験の口(§73.14.4)。imageId・changed は最後に届いた応え(取り消した・まだ無ければ null)。 */
+export interface MaskPanoPreviewProbe {
+  readonly on: boolean;
+  readonly busy: boolean;
+  readonly imageId: number | null;
+  readonly changed: number | null;
+}
 
 export interface MaskPreviewDeps {
   readonly bridge: MaskPreviewBridge;
-  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState'>;
+  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes'>;
   /** 開いているサイト(handle は openHandle、mask は capabilities().mask)。 */
   readonly site: { handle(): number | null; mask(): boolean };
+  /** 設定(panels.mask の入切を読み書きする)。 */
+  readonly settings: Pick<SettingsService, 'settings' | 'patch'>;
+  /** パノラマの表示(imageId は表示しているパノラマ。点群の表示なら null。refreshImage は PanoViewService.refreshImage)。 */
+  readonly pano: { imageId(): number | null; refreshImage(): Promise<void> };
   /** 時計の差し込み口(run を ms の後に 1 回呼び、返した関数で取り消す)。既定は setTimeout。 */
   readonly schedule?: (run: () => void, ms: number) => () => void;
 }
@@ -49,7 +68,31 @@ interface PreviewInput {
   readonly toolsOk: boolean;
   readonly exporting: boolean;
   readonly volumes: readonly Volume[];
+  /** パノラマのプレビューの入切(設定の値)。 */
+  readonly panoOn: boolean;
+  /** 表示しているパノラマ(点群の表示は null)。 */
+  readonly imageId: number | null;
+  /** セッションの形と属性を当てた区画の列(MaskService.effectiveVolumes)。 */
+  readonly effective: readonly Volume[];
 }
+
+/** パノラマのプレビューで出したい中身(§73.14.4)。volumes は形の読める区画だけ。 */
+interface PanoKey {
+  readonly handle: number;
+  readonly imageId: number;
+  readonly volumes: readonly Volume[];
+}
+
+const samePanoKey = (a: PanoKey | null, b: PanoKey): boolean => a !== null && a.handle === b.handle && a.imageId === b.imageId && sameMaskVolumes(a.volumes, b.volumes);
+
+/** 数え上げを進めるか(§73.13.2)。 */
+const countActive = (i: PreviewInput): boolean => i.handle !== null && i.enabled && i.open && i.block === null && i.toolsOk && !i.exporting;
+
+/** パノラマのプレビューを出すか(§73.14.4。書き出しの間は出したまま止めるので、ここでは見ない)。区画「マスク」を開いていなくても出す。 */
+const panoActive = (i: PreviewInput): boolean => i.handle !== null && i.enabled && i.block === null && i.toolsOk && i.panoOn && i.imageId !== null;
+
+/** 形の読める区画だけ(形の読めない区画はヘルパーも断り、頼みの全体が断られる。§73.13.2)。 */
+const readableVolumes = (volumes: readonly Volume[]): readonly Volume[] => volumes.filter((v) => maskShapeOf(v) !== null);
 
 export class MaskPreviewService {
   readonly #deps: MaskPreviewDeps;
@@ -67,6 +110,15 @@ export class MaskPreviewService {
   /** 直前の数え上げが失敗した(取り消し・差し替えを除く)。次の頼みで偽に戻す。 */
   readonly countFailed: Signal<boolean> = this.#countFailed.asReadonly();
   readonly #input: Signal<PreviewInput>;
+  /** パノラマのプレビューの入切(設定 panels.mask.panoPreview の値。§73.14.4)。 */
+  readonly panoPreview: Signal<boolean>;
+  readonly #panoBusy = signal(false);
+  /** パノラマのプレビューの応えを待っている。 */
+  readonly panoPreviewBusy: Signal<boolean> = this.#panoBusy.asReadonly();
+  readonly #panoFailed = signal(false);
+  /** 直前のパノラマのプレビューが失敗した(取り消し・差し替えを除く)。次の頼みで偽に戻す。 */
+  readonly panoPreviewFailed: Signal<boolean> = this.#panoFailed.asReadonly();
+  readonly #panoShown = signal<{ readonly imageId: number; readonly changed: number } | null>(null);
 
   // ---- 数え上げ(§73.13.2) ----
   /** 今の bundle(handle と mask の組)。替わったら数と状態を捨てる。 */
@@ -86,6 +138,20 @@ export class MaskPreviewService {
   /** 頼みの番号(アプリの間ずっと増やす。前の bundle の知らせを今の頼みと取り違えない)。 */
   #request = 0;
 
+  // ---- パノラマのプレビュー(§73.14.4) ----
+  /** 出したい中身(待っている・頼んだもの。出さない間は null)。 */
+  #panoKey: PanoKey | null = null;
+  /** 頼み直しが要る(中身が替わった・取りやめの続き)。 */
+  #panoNeeded = false;
+  /** main が先に取りやめた頼みの続き(数え上げの #resume と同じ)。 */
+  #panoResume = false;
+  #panoCancelTimer: (() => void) | null = null;
+  /** 応えを待っている頼みの番号(無ければ null)。 */
+  #panoInflight: number | null = null;
+  #panoSeq = 0;
+  /** main がプレビューを覚えているかもしれない(頼んでから取り消していない)。 */
+  #panoHeld = false;
+
   constructor(deps: MaskPreviewDeps) {
     this.#deps = deps;
     this.#schedule = deps.schedule ?? defaultSchedule;
@@ -96,10 +162,11 @@ export class MaskPreviewService {
       if (tools !== null && !tools.ok) return tools.reason ?? 'nodeNotFound';
       const state = this.#serviceState();
       if (state === 'stopped') return 'stopped';
-      // 道具の確かめ(MaskService.tools)は通ったのに、main が道具を見つけられなかった。理由が分からないので Node が無いとして出す。
-      if (state === 'unavailable') return tools?.reason ?? 'nodeNotFound';
+      // 道具の確かめ(MaskService.tools)は通ったのに、main がヘルパーを起こせなかった。理由が分からないので、Node が無いとは言わずに出す。
+      if (state === 'unavailable') return 'unavailable';
       return null;
     });
+    this.panoPreview = computed(() => deps.settings.settings().panels.mask.panoPreview);
     this.#input = computed<PreviewInput>(() => ({
       handle: deps.site.handle(),
       enabled: deps.site.mask(),
@@ -108,7 +175,21 @@ export class MaskPreviewService {
       toolsOk: deps.mask.tools()?.ok === true,
       exporting: deps.mask.exportState().kind === 'running',
       volumes: deps.mask.volumes(),
+      panoOn: this.panoPreview(),
+      imageId: deps.pano.imageId(),
+      effective: deps.mask.effectiveVolumes(),
     }));
+  }
+
+  /** パノラマのプレビューの入切を設定に書く(§73.14.4)。書けた設定から sync が読む。 */
+  setPanoPreview(on: boolean): void {
+    void this.#deps.settings.patch({ panels: { mask: { panoPreview: on } } });
+  }
+
+  /** パノラマのプレビューの試験の口(§73.14.4)。 */
+  probePano(): MaskPanoPreviewProbe {
+    const shown = this.#panoShown();
+    return { on: this.panoPreview(), busy: this.#panoBusy(), imageId: shown?.imageId ?? null, changed: shown?.changed ?? null };
   }
 
   /** 区画「マスク」を開いている間だけ真にする(app.config の effect が入れる)。 */
@@ -159,8 +240,12 @@ export class MaskPreviewService {
       input = this.#input();
     }
     this.#observe(input.volumes);
-    const active = input.handle !== null && input.enabled && input.open && input.block === null && input.toolsOk && !input.exporting;
-    if (!active) {
+    this.#applyCount(input);
+    this.#applyPano(input);
+  }
+
+  #applyCount(input: PreviewInput): void {
+    if (!countActive(input)) {
       this.#stopTimer();
       if (this.#resume) {
         this.#resume = false;
@@ -189,6 +274,16 @@ export class MaskPreviewService {
     this.#counts.set(new Map());
     this.#countFailed.set(false);
     this.#serviceState.set('idle');
+    // パノラマのプレビュー: main が bundle を閉じるときに覚えを捨てるので、取り消しは送らない。
+    this.#stopPanoTimer();
+    this.#panoKey = null;
+    this.#panoNeeded = false;
+    this.#panoResume = false;
+    this.#panoInflight = null;
+    this.#panoHeld = false;
+    this.#panoBusy.set(false);
+    this.#panoFailed.set(false);
+    this.#panoShown.set(null);
   }
 
   /** 保存してある区画を見る: 消えた区画の数を捨て、新しい形(新しい id か、形の欄が違う)が出たら数え直しの印を付けて間引きを始め直す。 */
@@ -205,10 +300,16 @@ export class MaskPreviewService {
       const before = this.#seen.get(v.id);
       if (before === undefined || !sameMaskShape(before, shape)) changed = true;
     }
+    // 消えた区画と、形の替わった区画の数を捨てる(形の替わった行は、数え直しが届くまで前の形の数を出さない)。
+    const counts = this.#counts();
+    const keep = (id: string): boolean => {
+      const now = seen.get(id);
+      const before = this.#seen.get(id);
+      return now !== undefined && (before === undefined || sameMaskShape(before, now));
+    };
+    if ([...counts.keys()].some((id) => !keep(id))) this.#counts.set(new Map([...counts].filter(([id]) => keep(id))));
     this.#seen = seen;
     this.#targets = targets;
-    const counts = this.#counts();
-    if ([...counts.keys()].some((id) => !seen.has(id))) this.#counts.set(new Map([...counts].filter(([id]) => seen.has(id))));
     if (changed) {
       this.#needed = true;
       this.#stopTimer();
@@ -218,6 +319,9 @@ export class MaskPreviewService {
   #startTimer(): void {
     this.#cancelTimer = this.#schedule(() => {
       this.#cancelTimer = null;
+      // 時計が effect より先に鳴ったとき(入力が替わった直後)は、入力を読み直して、進める条件が崩れていれば頼まずに印を残す。
+      const input = untracked(() => this.#input());
+      if (!countActive(input) || input.handle !== this.#site?.handle || input.enabled !== this.#site.enabled) return;
       this.#send();
     }, MASK_COUNT_DEBOUNCE_MS);
   }
@@ -246,6 +350,110 @@ export class MaskPreviewService {
     this.#deps.bridge.maskCount(handle, request, this.#targets).then(
       (r) => settle(!r.ok, !r.ok && r.error.kind === 'aborted'),
       () => settle(true, false),
+    );
+  }
+
+  // ---- パノラマのプレビュー(§73.14.4) ----
+
+  /**
+   * 出す条件が崩れたら取り消し(書き出しの間は止めるだけで、今の表示を保つ)、出したい中身(bundle・地点・区画)が替われば 400 ms の待ちを始め直す。
+   * 続けて替わる間(ドラッグ)は待ちを始め直すだけなので頼まない。
+   */
+  #applyPano(input: PreviewInput): void {
+    if (!panoActive(input)) {
+      this.#stopPanoTimer();
+      this.#panoKey = null;
+      this.#panoNeeded = false;
+      this.#panoResume = false;
+      if (this.#panoHeld || this.#panoInflight !== null) this.#clearPano(input);
+      return;
+    }
+    const key: PanoKey = { handle: input.handle!, imageId: input.imageId!, volumes: readableVolumes(input.effective) };
+    if (!samePanoKey(this.#panoKey, key)) {
+      this.#panoKey = key;
+      this.#panoNeeded = true;
+      this.#stopPanoTimer();
+    }
+    if (input.exporting) {
+      // 書き出しの間は新しく頼まない(統合の計画の Review Focus 2)。取りやめの続きは、書き出しの後に頼む。
+      this.#stopPanoTimer();
+      if (this.#panoResume) {
+        this.#panoResume = false;
+        this.#panoNeeded = true;
+      }
+      return;
+    }
+    if (this.#panoNeeded && this.#panoCancelTimer === null) this.#startPanoTimer();
+  }
+
+  /**
+   * 取り消す(入切を切・パノラマを出る・使えなくなる。Review Focus 4)。待ちの印を消し、main の覚えを捨てさせる。
+   * そのパノラマを見たままなら、取り消しの応えの後に refreshImage で元の画像へ戻す。
+   */
+  #clearPano(input: PreviewInput): void {
+    const handle = this.#site?.handle ?? null;
+    const shown = this.#panoShown();
+    const refresh = input.imageId !== null && (shown === null || shown.imageId === input.imageId);
+    this.#panoInflight = null;
+    this.#panoHeld = false;
+    this.#panoBusy.set(false);
+    this.#panoFailed.set(false);
+    this.#panoShown.set(null);
+    if (handle === null || !input.enabled) return;
+    this.#deps.bridge.maskPreviewClear(handle).then(
+      () => {
+        if (refresh && this.#site?.handle === handle) void this.#deps.pano.refreshImage();
+      },
+      () => undefined,
+    );
+  }
+
+  #startPanoTimer(): void {
+    this.#panoCancelTimer = this.#schedule(() => {
+      this.#panoCancelTimer = null;
+      // 時計が effect より先に鳴ったときは、入力を読み直して、出す条件が崩れた・中身が替わったなら頼まずに印を残す(次の sync が始め直す)。
+      const input = untracked(() => this.#input());
+      const key = this.#panoKey;
+      if (key === null || !panoActive(input) || input.exporting || input.handle !== this.#site?.handle || !samePanoKey(key, { handle: input.handle!, imageId: input.imageId!, volumes: readableVolumes(input.effective) })) return;
+      this.#sendPano(key);
+    }, MASK_PREVIEW_DEBOUNCE_MS);
+  }
+
+  #stopPanoTimer(): void {
+    this.#panoCancelTimer?.();
+    this.#panoCancelTimer = null;
+  }
+
+  /** プレビューを頼む(前の頼みは main が取り消す)。応えの後、その地点を見たままなら refreshImage で載せ直す。 */
+  #sendPano(key: PanoKey): void {
+    this.#panoNeeded = false;
+    this.#panoResume = false;
+    const seq = ++this.#panoSeq;
+    this.#panoInflight = seq;
+    this.#panoHeld = true;
+    this.#panoBusy.set(true);
+    this.#panoFailed.set(false);
+    const settle = (): boolean => {
+      if (this.#panoInflight !== seq) return false;
+      this.#panoInflight = null;
+      this.#panoBusy.set(false);
+      return true;
+    };
+    this.#deps.bridge.maskPreview(key.handle, key.imageId, key.volumes).then(
+      (r) => {
+        if (!settle()) return;
+        if (!r.ok) {
+          // main が取りやめた(書き出しが始まった): 失敗にせず、書き出しの後に頼む(同じ入力のまま頼み直しを繰り返さない)。
+          if (r.error.kind === 'aborted') this.#panoResume = true;
+          else this.#panoFailed.set(true);
+          return;
+        }
+        this.#panoShown.set({ imageId: key.imageId, changed: r.value.changed });
+        if (untracked(() => this.#deps.pano.imageId()) === key.imageId) void this.#deps.pano.refreshImage();
+      },
+      () => {
+        if (settle()) this.#panoFailed.set(true);
+      },
     );
   }
 }

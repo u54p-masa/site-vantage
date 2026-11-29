@@ -129,18 +129,18 @@ describe('registerIpc', () => {
   };
   const read = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 };
 
-  it('イベント以外の全チャネルを登録する(マスクの 9 本は registerMaskIpc、マスクのヘルパーの 3 本は registerMaskServiceIpc が登録する。詳細設計 §73.3・§73.8・§73.12.5)', () => {
+  it('イベント以外の全チャネルを登録する(マスクの 9 本は registerMaskIpc、マスクのヘルパーの 5 本は registerMaskServiceIpc が登録する。詳細設計 §73.3・§73.8・§73.12.5・§73.14.1)', () => {
     const { routes } = setup();
     const events: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
     const mask: string[] = [CHANNELS.maskLoad, CHANNELS.maskSave, CHANNELS.maskReset, CHANNELS.maskTools, CHANNELS.maskExportPick, CHANNELS.maskExportStart, CHANNELS.maskExportAbort, CHANNELS.maskExportReveal, CHANNELS.maskExportOpen];
-    const maskService: string[] = [CHANNELS.maskCount, CHANNELS.maskCountCancel, CHANNELS.maskServiceRetry];
+    const maskService: string[] = [CHANNELS.maskCount, CHANNELS.maskCountCancel, CHANNELS.maskServiceRetry, CHANNELS.maskPreview, CHANNELS.maskPreviewClear];
     const poiTools = [POI_CHANNELS.create, POI_CHANNELS.update, POI_CHANNELS.remove, POI_CHANNELS.groups];
     expect(new Set(routes.keys())).toEqual(new Set([...Object.values(CHANNELS).filter((c) => !events.includes(c) && !mask.includes(c) && !maskService.includes(c)), ...poiTools]));
     const other = fakeIpcMain();
     registerMaskIpc(other.ipcMain, () => appContents, { load: vi.fn(), save: vi.fn(), reset: vi.fn(), tools: vi.fn(), exportPick: vi.fn(), exportStart: vi.fn(), exportAbort: vi.fn(), exportReveal: vi.fn(), exportOpen: vi.fn() });
     expect(new Set(other.routes.keys())).toEqual(new Set(mask));
     const service = fakeIpcMain();
-    registerMaskServiceIpc(service.ipcMain, () => appContents, { count: vi.fn(), countCancel: vi.fn(), retry: vi.fn() });
+    registerMaskServiceIpc(service.ipcMain, () => appContents, { count: vi.fn(), countCancel: vi.fn(), retry: vi.fn(), preview: vi.fn(), previewClear: vi.fn() });
     expect(new Set(service.routes.keys())).toEqual(new Set(maskService));
   });
   it.each([

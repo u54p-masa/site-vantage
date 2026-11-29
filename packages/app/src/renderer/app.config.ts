@@ -51,6 +51,7 @@ import { PanoAdjustService } from './services/pano-adjust.service.ts';
 import { PanoViewService } from './services/pano-view.service.ts';
 import type { ViewPanoImage } from '../shared/viewer-api.ts';
 import { tilePlace } from './view/pano-prefetch.ts';
+import { drawPanoPatches, panoTileMime } from './view/pano-patches.ts';
 import { type FloorMapLevel, FloorMapService } from './services/floor-map.service.ts';
 import { SettingsService } from './services/settings.service.ts';
 import { SiteService } from './services/site.service.ts';
@@ -329,15 +330,18 @@ export const appConfig: ApplicationConfig = {
       },
     },
     {
-      // マスクのプレビューと数え上げ(詳細設計 §73.13)。ヘルパーの知らせは root と同じだけ生きるので解除しない。
+      // マスクのプレビューと数え上げ(詳細設計 §73.13・§73.14)。ヘルパーの知らせは root と同じだけ生きるので解除しない。
       provide: MaskPreviewService,
       useFactory: () => {
         const site = inject(SiteService);
         const settings = inject(SettingsService);
         const bridge = inject(BridgeService).api;
-        const preview = new MaskPreviewService({ bridge, mask: inject(MaskService), site: { handle: () => site.openHandle(), mask: () => site.capabilities().mask } });
+        const panoView = inject(PanoViewService);
+        // パノラマのプレビュー(§73.14.4)は、表示しているパノラマの地点に出し、届いたら今の段の画像を読み直して載せる。
+        const pano = { imageId: () => (panoView.kind() === 'pano' ? (panoView.current()?.imageId ?? null) : null), refreshImage: () => panoView.refreshImage() };
+        const preview = new MaskPreviewService({ bridge, mask: inject(MaskService), site: { handle: () => site.openHandle(), mask: () => site.capabilities().mask }, settings, pano });
         bridge.onMaskService((event) => preview.serviceEvent(event));
-        // サイト・区画の列・状態・道具・書き出しの替わりに合わせて頼む・取り消す(§73.13.2)。
+        // サイト・区画の列・状態・道具・書き出し・パノラマの表示・入切の替わりに合わせて頼む・取り消す(§73.13.2・§73.14.4)。
         effect(() => preview.sync());
         // 区画「マスク」を開いている間だけ数える(行のホバーを外す effect と同じ値を読む。§73.13.2)。
         effect(() => {
@@ -1329,7 +1333,7 @@ async function gridmapInkLevels(image: ImageBitmap): Promise<readonly FloorMapLe
  */
 async function decodePanoImage(image: ViewPanoImage): Promise<ImageBitmap | null> {
   if (image.kind === 'jpeg') return decodeBitmap(image.jpeg, 'image/jpeg');
-  const bitmaps = await Promise.all(image.tiles.map((t) => decodeBitmap(t, t[0] === 0xff && t[1] === 0xd8 ? 'image/jpeg' : 'image/webp')));
+  const bitmaps = await Promise.all(image.tiles.map((t) => decodeBitmap(t, panoTileMime(t))));
   try {
     if (bitmaps.some((b) => b === null)) return null;
     const canvas = new OffscreenCanvas(image.columns * image.tileWidth, image.rows * image.tileHeight);
@@ -1339,6 +1343,8 @@ async function decodePanoImage(image: ViewPanoImage): Promise<ImageBitmap | null
       const at = tilePlace(m, image.columns, image.tileWidth, image.tileHeight);
       ctx.drawImage(b!, at.x, at.y, image.tileWidth, image.tileHeight);
     });
+    // マスクのプレビューのタイル(main が添えたときだけ)を土台の上に描く(詳細設計 §73.14.3)。
+    await drawPanoPatches(ctx, image, decodeBitmap);
     return canvas.transferToImageBitmap();
   } catch {
     return null;

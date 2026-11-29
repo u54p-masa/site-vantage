@@ -364,3 +364,84 @@ describe('UT-9548 all は main が送ったパノラマの全部(非表示と表
     expect(h.service.all()).toEqual([]);
   });
 });
+
+describe('UT-9557 refreshImage は今の地点の画像を今の段でもう一度読んで載せ直し、応えの前に地点が変わったら捨てる(詳細設計 §73.14.4)', () => {
+  it('UT-9557 a. 今の段で読み直して setImage する。パノラマの表示でなければ何もしない', async () => {
+    const h = harness();
+    const p = await opened(h);
+    await h.service.refreshImage();
+    expect(h.requests).toEqual([]);
+    expect(await h.service.open(1)).toBe(true);
+    expect(h.service.stage()).toBe('fine');
+    const before = h.requests.length;
+    p.log.length = 0;
+    await h.service.refreshImage();
+    expect(h.requests.slice(before)).toEqual([{ handle: 5, imageId: 1, stage: 'fine' }]);
+    expect(p.log).toEqual(['image 1 1-fine']);
+  });
+  it('UT-9557 b. 応えの前に別の地点へ移る・点群へ戻ると捨てて閉じる。読めなければ前の画像のまま', async () => {
+    const gate: { next: Deferred<Result<ViewPanoImage>> | null } = { next: null };
+    const h = harness({ image: (r) => (gate.next !== null && r.imageId === 1 && r.stage === 'fine' ? gate.next.promise : Promise.resolve(jpegImage(`${r.imageId}-${r.stage}`))) });
+    const p = await opened(h);
+    await h.service.open(1);
+    gate.next = deferred();
+    const pending = h.service.refreshImage();
+    const held = gate.next;
+    gate.next = null;
+    await h.service.open(2);
+    p.log.length = 0;
+    held.resolve(jpegImage('stale'));
+    await pending;
+    expect(p.log).toEqual([]);
+    // 点群へ戻ったときも捨てる。
+    await h.service.open(1);
+    gate.next = deferred();
+    const back = h.service.refreshImage();
+    const held2 = gate.next;
+    gate.next = null;
+    h.service.back();
+    p.log.length = 0;
+    held2.resolve(jpegImage('stale'));
+    await back;
+    expect(p.log).toEqual([]);
+    // 読めない: 何もしない。
+    const failing = harness({ image: (r) => Promise.resolve(r.stage === 'fine' && failing.requests.filter((q) => q.stage === 'fine').length > 1 ? err('skipped', { reason: 'panoCorrupt' }) : jpegImage(`${r.imageId}-${r.stage}`)) });
+    const fp = await opened(failing);
+    await failing.service.open(1);
+    fp.log.length = 0;
+    await failing.service.refreshImage();
+    expect(fp.log).toEqual([]);
+  });
+  it('UT-9557 c. 段を読み進めている間に頼まれたら、細かい段まで読んだ後に読み直す。続けて頼まれたら最後の読み直しだけを載せる', async () => {
+    const gate: { medium: Deferred<Result<ViewPanoImage>> | null } = { medium: deferred() };
+    let seq = 0;
+    const h = harness({ image: (r) => (r.stage === 'medium' && gate.medium !== null ? gate.medium.promise : Promise.resolve(jpegImage(`${r.imageId}-${r.stage}-${r.stage === 'fine' ? ++seq : 0}`))) });
+    const p = await opened(h);
+    const opening = h.service.open(1);
+    await flush();
+    expect(h.service.stage()).toBe('coarse');
+    // 中くらいの段を待つ間の読み直しは、段を読み終えた後に回す。
+    await h.service.refreshImage();
+    expect(h.requests.filter((r) => r.stage === 'coarse')).toHaveLength(1);
+    const m = gate.medium!;
+    gate.medium = null;
+    m.resolve(jpegImage('1-medium'));
+    await opening;
+    await flush();
+    expect(p.log.filter((l) => l.startsWith('image'))).toEqual(['image 1 1-medium', 'image 1 1-fine-1', 'image 1 1-fine-2']);
+    // 続けて 2 回: 後の読み直しだけが載る(先の応えが後に届いても捨てる)。
+    const slow = deferred<Result<ViewPanoImage>>();
+    let first = true;
+    const h2 = harness({ image: (r) => (r.stage === 'fine' && h2.requests.filter((q) => q.stage === 'fine').length === 2 && first ? ((first = false), slow.promise) : Promise.resolve(jpegImage(`${r.imageId}-${r.stage}-${h2.requests.length}`))) });
+    const p2 = await opened(h2);
+    await h2.service.open(1);
+    p2.log.length = 0;
+    const a = h2.service.refreshImage();
+    const b = h2.service.refreshImage();
+    await b;
+    slow.resolve(jpegImage('old'));
+    await a;
+    expect(p2.log).toHaveLength(1);
+    expect(p2.log[0]).not.toContain('old');
+  });
+});

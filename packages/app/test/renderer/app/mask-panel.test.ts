@@ -1,4 +1,5 @@
-// 右パネル「マスク」の区画(詳細設計 §73.5・§73.9・§73.13。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478・UT-9497、mask-4.yml の UT-9546・UT-9550)。
+// 右パネル「マスク」の区画(詳細設計 §73.5・§73.9・§73.13・§73.14。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478・UT-9497、mask-4.yml の UT-9546・UT-9550、
+// mask-5.yml の UT-9566・UT-9568)。
 // MaskService と HideVolumeService は作り物(signal と記録する関数)。部品は TestBed なしで注入の文脈で作り、押下の口と computed を試験から呼ぶ。
 // テンプレートは起こさないので、出す条件・押せない条件・押下の結び付けは原文で見る(スペースクリアの区画の試験 hide-volume-sources.test.ts と同じ流儀)。
 import { readFileSync } from 'node:fs';
@@ -47,6 +48,8 @@ interface PanelView {
   editingId(): string | null;
   countText(r: MaskRow): string;
   countBlockText(): string | null;
+  previewTip(key: 'panoPreview'): string;
+  togglePreview(key: 'panoPreview'): void;
   exportBlockText(): string | null;
   resultText(): string;
   warningLines(): readonly string[];
@@ -81,6 +84,9 @@ interface Fakes {
   counts: WritableSignal<ReadonlyMap<string, MaskCount>>;
   previewBlock: WritableSignal<MaskPreviewBlock | null>;
   countFailed: WritableSignal<boolean>;
+  panoPreview: WritableSignal<boolean>;
+  panoBusy: WritableSignal<boolean>;
+  panoFailed: WritableSignal<boolean>;
 }
 
 function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?: 'embed' | 'float' } = {}): { panel: PanelView; f: Fakes } {
@@ -106,8 +112,20 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     counts: signal(new Map()),
     previewBlock: signal(null),
     countFailed: signal(false),
+    panoPreview: signal(true),
+    panoBusy: signal(false),
+    panoFailed: signal(false),
   };
-  const preview = { counts: f.counts, block: f.previewBlock, countFailed: f.countFailed, retry: () => void calls('retry') };
+  const preview = {
+    counts: f.counts,
+    block: f.previewBlock,
+    countFailed: f.countFailed,
+    retry: () => void calls('retry'),
+    panoPreview: f.panoPreview,
+    panoPreviewBusy: f.panoBusy,
+    panoPreviewFailed: f.panoFailed,
+    setPanoPreview: (on: boolean) => void calls('setPanoPreview', on),
+  };
   const mask = {
     status: f.status,
     rows: f.rows,
@@ -525,10 +543,59 @@ describe('UT-9546 行の 2 行目の下に写るパノラマの数(mask-count)�
 describe('UT-9550 app.config.ts は MaskPreviewService を組み立て、ヘルパーの知らせ・sync・区画の開閉をつなぎ、先に作る', () => {
   it('配線', () => {
     const src = read('app.config.ts');
-    expect(src).toContain("const preview = new MaskPreviewService({ bridge, mask: inject(MaskService), site: { handle: () => site.openHandle(), mask: () => site.capabilities().mask } });");
+    expect(src).toContain("const preview = new MaskPreviewService({ bridge, mask: inject(MaskService), site: { handle: () => site.openHandle(), mask: () => site.capabilities().mask }, settings, pano });");
     expect(src).toContain('bridge.onMaskService((event) => preview.serviceEvent(event));');
     expect(src).toContain('effect(() => preview.sync());');
     expect(src).toMatch(/const right = settings\.settings\(\)\.panels\.right;\s*const open = right\.open && right\.section === 'mask';\s*untracked\(\(\) => preview\.setSectionOpen\(open\)\);/);
     expect(src).toMatch(/inject\(MaskService\);\s*inject\(MaskPreviewService\);/);
+  });
+});
+
+describe('UT-9566 コマンドバーの下に入切の行(mask-toggle-pano-preview)と待ちの印(mask-preview-busy)。使えないときは押せない姿で理由のツールチップ、押下を捨てる', () => {
+  it('UT-9566 a. 押下・ツールチップ', () => {
+    const { panel, f } = makePanel();
+    expect(panel.previewTip('panoPreview')).toBe('mask.preview.tip.panoPreview');
+    panel.togglePreview('panoPreview');
+    expect(f.calls).toHaveBeenLastCalledWith('setPanoPreview', false);
+    f.panoPreview.set(false);
+    panel.togglePreview('panoPreview');
+    expect(f.calls).toHaveBeenLastCalledWith('setPanoPreview', true);
+    f.calls.mockClear();
+    for (const b of ['notReady', 'stopped', 'unavailable', 'nodeNotFound', 'nodeTooOld', 'cliNotFound'] as const) {
+      f.previewBlock.set(b);
+      expect(panel.previewTip('panoPreview'), b).toBe(`mask.preview.block.${b}`);
+      panel.togglePreview('panoPreview');
+    }
+    expect(f.calls).not.toHaveBeenCalled();
+  });
+  it('UT-9566 b. 原文: 行はコマンドバーの下、ボタン 1 つが 1 行。待ちの印と失敗の印。辞書', () => {
+    expect(TPL.indexOf('data-testid="mask-preview-row"')).toBeGreaterThan(TPL.indexOf('class="command-bar"'));
+    expect(TPL.indexOf('data-testid="mask-preview-row"')).toBeLessThan(TPL.indexOf('data-testid="mask-list-area"'));
+    const line = TPL.split('\n').find((l) => l.includes('data-testid="mask-toggle-pano-preview"'))!;
+    expect(line.trim()).toMatch(/^<button type="button" class="toggle-btn" data-testid="mask-toggle-pano-preview" .*<\/button>$/);
+    expect(line).toContain('[attr.aria-pressed]="previewToggles.panoPreview.on()"');
+    expect(line).toContain('[attr.aria-disabled]="preview.block() !== null || null"');
+    expect(line).toContain(`[svTooltip]="previewTip('panoPreview')"`);
+    expect(line).toContain(`(click)="togglePreview('panoPreview')"`);
+    expect(TPL).toMatch(/@if \(preview\.panoPreviewBusy\(\)\) \{\s*<span class="preview-busy" role="status" data-testid="mask-preview-busy">\{\{ i18n\.t\('mask\.preview\.busy'\) \}\}<\/span>\s*\} @else if \(preview\.panoPreviewFailed\(\)\) \{\s*<span class="preview-failed" role="status" data-testid="mask-preview-failed">/);
+    expect(lookup(dict('ja'), 'mask.preview.toggle.panoPreview')).toBe('パノラマのプレビュー');
+    expect(lookup(dict('ja'), 'mask.preview.busy')).toBe('プレビューを作っています…');
+    expect(lookup(dict('ja'), 'mask.preview.block.unavailable')).toBe('マスクのヘルパーを使えないため、プレビューを出せません');
+    expect(lookup(dict('ja'), 'mask.count.block.unavailable')).toBe('マスクのヘルパーを使えないため、数えられません');
+    const keys = ['mask.preview.toggle.panoPreview', 'mask.preview.tip.panoPreview', 'mask.preview.busy', 'mask.preview.failed', 'mask.count.block.unavailable'];
+    for (const b of ['notReady', 'stopped', 'unavailable', 'nodeNotFound', 'nodeTooOld', 'cliNotFound']) keys.push(`mask.preview.block.${b}`, `mask.count.block.${b}`);
+    for (const l of ['ja', 'en']) for (const k of keys) expect(typeof lookup(dict(l), k), `${l} ${k}`).toBe('string');
+  });
+});
+
+describe('UT-9568 app.config.ts はパノラマの表示の地点と refreshImage を MaskPreviewService へ渡し、decodePanoImage は土台の後に drawPanoPatches を呼ぶ', () => {
+  it('UT-9568 配線', () => {
+    const src = read('app.config.ts');
+    expect(src).toContain("const pano = { imageId: () => (panoView.kind() === 'pano' ? (panoView.current()?.imageId ?? null) : null), refreshImage: () => panoView.refreshImage() };");
+    expect(src).toContain('const panoView = inject(PanoViewService);');
+    const decode = /async function decodePanoImage[\s\S]*?\n\}/.exec(src)![0];
+    expect(decode.indexOf('await drawPanoPatches(ctx, image, decodeBitmap);')).toBeGreaterThan(decode.indexOf('ctx.drawImage(b!'));
+    expect(decode.indexOf('await drawPanoPatches(ctx, image, decodeBitmap);')).toBeLessThan(decode.indexOf('canvas.transferToImageBitmap()'));
+    expect(decode).toContain('decodeBitmap(t, panoTileMime(t))');
   });
 });

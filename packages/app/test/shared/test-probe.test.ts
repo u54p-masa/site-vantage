@@ -568,7 +568,7 @@ describe('UT-9488 試験の口: parseMaskProbe は形の合う値だけを受け
   const row = { id: 'm1', name: 'マスク 1', summary: ['mask.method.gaussian', 'mask.cloud.cut'] as const, readable: true, outlined: true };
   const outline = { id: 'm1', segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0] as const), origin: [0, 0, 0] as const, orientationDeg: [0, 0, 0] as const, color: 0xff8c00, widthPx: 1.5 };
   const preview = { id: null, segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0] as const), origin: [0, 0, 0] as const, orientationDeg: [0, 0, 0] as const, color: 0xff8c00, widthPx: { bottom: 4, rest: 1.5 } };
-  const base: MaskProbe = { status: 'ready', rows: [row], masks2dCount: 2, editing: true, hoverId: 'm1', outlines: [outline], preview, service: 'ready', counts: [] };
+  const base: MaskProbe = { status: 'ready', rows: [row], masks2dCount: 2, editing: true, hoverId: 'm1', outlines: [outline], preview, service: 'ready', counts: [], panoPreview: { on: true, busy: false, imageId: null, changed: null } };
   const roundTrip = (v: unknown): MaskProbe | null => parseMaskProbe(JSON.parse(JSON.stringify(v)));
   it('UT-9488 a. 形の合う値はそのまま受ける(行・輪郭が空、プレビューと hoverId が null、7 つの状態のどれでも)', () => {
     expect(roundTrip(base)).toEqual(base);
@@ -603,7 +603,7 @@ describe('UT-9488 試験の口: parseMaskProbe は形の合う値だけを受け
 });
 
 describe('UT-9549 試験の口: parseMaskProbe はヘルパーの状態(service)と数(counts)を受け、形の合わない値で null(詳細設計 §73.13.5)', () => {
-  const base: MaskProbe = { status: 'ready', rows: [], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'idle', counts: [] };
+  const base: MaskProbe = { status: 'ready', rows: [], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'idle', counts: [], panoPreview: { on: true, busy: false, imageId: null, changed: null } };
   const count = { id: 'm1', kind: 'counting' as const, done: 2, total: 5, found: [1000003, 2000001], unreadable: 1 };
   const roundTrip = (v: unknown): MaskProbe | null => parseMaskProbe(JSON.parse(JSON.stringify(v)));
   it('a. 5 つの状態と、数えている・終わった行を受ける', () => {
@@ -629,6 +629,33 @@ describe('UT-9549 試験の口: parseMaskProbe はヘルパーの状態(service)
       { ...base, counts: [{ ...count, found: [1.5] }] },
       { ...base, counts: [{ ...count, found: 3 }] },
       { ...base, counts: [{ ...count, unreadable: '1' }] },
+    ];
+    for (const v of bad) expect(roundTrip(v), JSON.stringify(v)).toBeNull();
+  });
+});
+
+describe('UT-9567 試験の口: parseMaskProbe はパノラマのプレビュー(panoPreview)を受け、鍵の過不足・型の違う値で null(詳細設計 §73.14.4)', () => {
+  const pano = { on: true, busy: true, imageId: 1000003, changed: 4 };
+  const base: MaskProbe = { status: 'ready', rows: [], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'ready', counts: [], panoPreview: pano };
+  const roundTrip = (v: unknown): MaskProbe | null => parseMaskProbe(JSON.parse(JSON.stringify(v)));
+  it('UT-9567 a. 合う値(imageId・changed が null を含む)はそのまま受ける', () => {
+    expect(roundTrip(base)).toEqual(base);
+    const empty: MaskProbe = { ...base, panoPreview: { on: false, busy: false, imageId: null, changed: null } };
+    expect(roundTrip(empty)).toEqual(empty);
+  });
+  it('UT-9567 b. 欠けた鍵・余分な鍵・型の違う値は null', () => {
+    const { panoPreview: _p, ...noPano } = base;
+    const { changed: _c, ...noChanged } = pano;
+    const bad: unknown[] = [
+      noPano,
+      { ...base, panoPreview: null },
+      { ...base, panoPreview: noChanged },
+      { ...base, panoPreview: { ...pano, extra: 1 } },
+      { ...base, panoPreview: { ...pano, on: 1 } },
+      { ...base, panoPreview: { ...pano, busy: 'no' } },
+      { ...base, panoPreview: { ...pano, imageId: -1 } },
+      { ...base, panoPreview: { ...pano, imageId: 1.5 } },
+      { ...base, panoPreview: { ...pano, changed: '4' } },
     ];
     for (const v of bad) expect(roundTrip(v), JSON.stringify(v)).toBeNull();
   });

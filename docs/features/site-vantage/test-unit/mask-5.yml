@@ -1,0 +1,234 @@
+# test-unit.yml の分割パーツ(マスクの続き 4。統合の手順 4b: プレビューと数え上げ)。帯は UT-9551 から。前は mask-4.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# タスク 4(UT-9551〜UT-9569): パノラマのプレビュー(正距円筒。§73.14)。MaskServiceBackend(ホストは作り物)、ViewerService(通信の口は偽物)、
+# 土台の上に描く関数(canvas と復号は作り物)、PanoViewService.refreshImage・MaskService.effectiveVolumes・MaskPreviewService(bridge は作り物、時計は偽)、
+# 区画の部品(作り物の注入。テンプレートは原文で見る)、配線の原文、試験の口、preload。タスク 3 の見直しの直し(UT-9563〜UT-9565)もここに置く。
+cases:
+  - id: UT-9551
+    type: blackbox
+    title: "preview は地点・区画の列・区画の形・bundle・区画のほかの中身を見て、守りの外はホストを作らずに断る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.preview"
+    design_ref: "detailed-design.md §73.14.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "地点が -1・1.5・文字・null・一覧に無い 999。区画の列が null・{}・文字・上限 + 1。区画が null・数・id が数・shape が null。方式「なし」で形の読めない区画を混ぜる。handle 違い、extras が null、bundle でない(previewClear も)"
+    expected: "地点・列・形・handle 違い・extras が null は invalidArgument、bundle でなければ unsupported。ホストは作らず、panoPatches は null"
+  - id: UT-9552
+    type: blackbox
+    title: "preview は方式「なし」でない区画とその地点の 2D のマスクと書き出しの設定を送り、返ったタイルを覚えて changed を返す。当てるものが無ければヘルパーを起こさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.preview・panoPatches"
+    design_ref: "detailed-design.md §73.14.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "a. 2D のマスク 5 つ(その地点・別の番号・別のデータセット・target 無し・null)と区画 3 つ(1 つは方式「なし」)で地点 Q を頼み、タイル 2 枚で応える b. 方式「なし」だけ・区画なしで地点 P(2D のマスクは別の地点)、区画なしで地点 Q"
+    expected: "a. 送るのは区画 a・b、地点 Q の 2D のマスクだけ、extras.export そのもの。応えの前は null、後は { region, bytes } の 2 枚で changed 2。handle か地点が違えば null。数え上げの知らせは送らない b. changed 0 でホストを作らず、panoPatches は空の列。地点 Q は 2D のマスクだけで頼む"
+  - id: UT-9553
+    type: blackbox
+    title: "覚えは 1 地点ぶん: 別の地点の preview が始まると前の覚えを捨て、同じ地点は新しい応えが届くまで前の覚えを残す。previewClear・bundleClosed で捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.preview・previewClear・bundleClosed"
+    design_ref: "detailed-design.md §73.14.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "a. 地点 P を覚えた後に P を頼み直し、応えの前と後を見る。続けて地点 Q を頼み、始めた後と応えの後を見る b. 覚えた後の previewClear、頼み直して覚えた後の bundleClosed"
+    expected: "a. 同じ地点は応えまで前の 1 枚、応えで 2 枚に置き換わる。別の地点は始めた時点で P も Q も null、応えで Q だけ b. どちらも null"
+  - id: UT-9554
+    type: blackbox
+    title: "応えを待つ間に bundle が替わる・取り消すと覚えずに aborted。新しい preview・previewClear は前の preview を取り消す。書き出しの間は送らずに aborted で覚えはそのまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.preview"
+    design_ref: "detailed-design.md §73.14.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "a. 待つ間に今の bundle を替えてから応える b. 2 つ続けて頼む・previewClear・取り消しを無視して解ける頼みの後に previewClear して応える・ヘルパーの誤り PANO_READ_FAILED と MASK_SERVICE_UNAVAILABLE c. 覚えた後、書き出しの間に別の地点を頼む"
+    expected: "a. aborted で、どちらの handle でも null b. 前の頼みは 1 回取り消して aborted、previewClear で後の頼みも aborted、解けた応えも覚えずに aborted。誤りは invalid と unsupported c. aborted でヘルパーへ送らず、前の覚えが残る"
+  - id: UT-9555
+    type: blackbox
+    title: "ViewerService.panoImage は正距円筒で panoPatches が値を返すと patches を添え、null・空・deps が無いときは今と同じ(鍵が無い)。キューブの型は添えず、引かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts の ViewerService.panoImage・ViewerServiceDeps.panoPatches"
+    design_ref: "detailed-design.md §73.14.2"
+    spec_file: packages/app/test/main/viewer/viewer-pano-fast.test.ts・packages/app/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "a. 正距円筒の .nvr で、panoPatches が列を返す。粗い・中くらい・細かいを頼む b. deps の無い ViewerService と、null・空の列を返す ViewerService で中くらいを頼む c. キューブの型の .nvr で panoPatches が列を返す"
+    expected: "a. どの段にも同じ列が patches として付き、panoPatches は (5, 1) で 3 回 b. deps の無い応えの鍵は 7 つで、null・空の列の応えはそれと同じで patches の鍵が無い c. 今の JPEG の応えのまま、panoPatches を引かない"
+  - id: UT-9556
+    type: blackbox
+    title: "drawPanoPatches は土台のタイル(8 × 4)の上に、region の場所へ土台のタイルの大きさに縮めて描き、壊れたタイル・範囲の外は飛ばし、復号した絵を閉じる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-patches.ts の drawPanoPatches・panoTileMime"
+    design_ref: "detailed-design.md §73.14.3"
+    spec_file: packages/app/test/renderer/view/pano-patches.test.ts
+    implemented: true
+    input: "作り物の canvas と復号。a. 一辺 256 の土台に region 0・9(WebP)・31 b. 一辺 128 に復号が null の 5・範囲の外の 32 と -1・小数の 1.5・正しい 2、patches が無い・空 c. drawImage が投げる d. JPEG・WebP・空のバイト列の型"
+    expected: "a. 3 枚を (0,0)・(256,256)・(1792,768) に 256 × 256 で描き、型は jpeg・webp・jpeg、全部閉じる b. 2 だけを (256,0) に描き、範囲の外は復号しない。無い・空は 0 枚 c. 投げ、絵は全部閉じる d. image/jpeg・image/webp・image/webp"
+  - id: UT-9557
+    type: blackbox
+    title: "PanoViewService.refreshImage は今の地点の画像を今の段で読み直して載せ、応えの前に地点が変わったら捨てる。段を読み進める間の頼みは読み終えた後に行う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/pano-view.service.ts の PanoViewService.refreshImage"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "a. 点群の表示で呼ぶ。パノラマ 1 を開き終えてから呼ぶ b. 応えを止めて別の地点へ移る・点群へ戻ってから応える。細かい段を読めない c. 中くらいの段を止めた間に呼ぶ。続けて 2 回呼び、先の応えを後に返す"
+    expected: "a. 点群では頼まない。開いた後は (5, 1, fine) を 1 回読み、setImage する b. どちらも載せない。読めなければ何もしない c. 粗い段は 1 回だけ読み、中くらい・細かい・読み直しの細かいの順に載る。2 回続けたら後の応えだけを 1 回載せる"
+  - id: UT-9558
+    type: blackbox
+    title: "MaskService.effectiveVolumes はセッションが無ければ volumes と同じ参照。編集のセッションはその区画だけ形と属性が替わり、追加のセッションは置いた後に 1 つ増える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.effectiveVolumes・sameMaskVolumes"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "a. セッション無し、スペースクリアのセッション b. 区画 a を編集: 始めただけ・名前だけ・形を動かす・パノラマを fill(#FF0000)に・取り消す c. 置く前の追加のセッション、置いた追加のセッションで方式 mosaic d. 編集して保存した後"
+    expected: "a. volumes と同じ参照 b. 中身は volumes と同じ、名前だけでは同じ参照のまま、形は applyMaskShape と同じで名前と区画 b はそのまま、色は小文字、volumes は替わらず、取り消すと同じ参照へ戻る c. 置く前は同じ参照、置いた後は 2 つで後ろの形がセッションの形・方式 mosaic・id が重ならない d. volumes と同じ参照で、sameMaskVolumes は中身で比べる"
+  - id: UT-9559
+    type: blackbox
+    title: "パノラマのプレビューは、パノラマの表示・入切が入・使えるときだけ、区画・地点・入切が変わって 400 ms 静かになったら maskPreview を頼み、応えの後に refreshImage"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(パノラマのプレビュー)"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "a. 入切が切でパノラマ、入で点群、入でパノラマ(区画を閉じても)。形の読めない区画を混ぜる。応える b. 形を 3 回続けて替える。中身の同じ列。別の地点へ移る c. 待つ間に別の地点へ移ってから応える。移った先の頼みを待つ間に点群へ戻ってから応える"
+    expected: "a. パノラマで入のときだけ 400 ms の待ちが 1 つ、送るのは (7, 地点, 形の読める区画だけ)。待つ間は busy、応えで busy が消え refreshImage 1 回、試験の口に地点と changed。同じ入力では頼み直さない b. 待ちは始め直され 1 回だけ最後の形で頼む。同じ中身では頼まない。移ると新しい地点で頼む c. refreshImage を呼ばず、点群へ戻った後の応えは採らない"
+  - id: UT-9560
+    type: blackbox
+    title: "入切を切・パノラマを出る・使えなくなると maskPreviewClear と待ちの印を消し(切・使えないときは取り消しの後に refreshImage)、bundle を替えると IPC を出さずに捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(パノラマのプレビュー)"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "a. 応えないヘルパーを待つ間に setPanoPreview(false)、取り消しに応える、取り消した頼みに後から応える、もう一度 sync、入へ戻す b. 頼む前にパノラマを出る、覚えた後に出る c. 覚えた後に stopped、新しい形。取り消しの reject d. 待つ間に bundle を替える、前の頼みに応える、mask 偽のサイトへ替える"
+    expected: "a. 設定へ書き、busy が消え、maskPreviewClear(7) を 1 回、応えの後に refreshImage 1 回。後の応えは採らない。入で頼み直す b. 頼む前は取り消さない。出たら取り消すが refreshImage は呼ばない c. 取り消して refreshImage、以後は頼まない。reject は捨てる d. 取り消しを送らず busy が消え、前の応えは採らず、新しい handle で頼む。mask 偽では何も送らない"
+  - id: UT-9561
+    type: blackbox
+    title: "パノラマのプレビューは書き出しの間は新しく頼まずに今の表示を保ち、aborted は失敗にせず書き出しの後に頼み直し、ほかの失敗は panoPreviewFailed"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(パノラマのプレビュー)"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "a. 覚えた後、書き出しの間に形を替え、書き出しを終える b. aborted で応え、sync、書き出しの間を経る c. Result の失敗・reject で応え、sync、形を替える"
+    expected: "a. 書き出しの間は待ちも取り消しも無く試験の口の地点が残り、終わると頼む b. 失敗にせず頼み直さず、書き出しの後に頼む c. failed が真で busy が偽、頼み直さず、形の替わりで頼んで failed が偽"
+  - id: UT-9562
+    type: blackbox
+    title: "panoPreview は設定 panels.mask.panoPreview の値で、setPanoPreview は設定に書く。使えないときは入でも頼まない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService.panoPreview・setPanoPreview・probePano"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "設定が切でパノラマを見ている。setPanoPreview(true)。道具が cliNotFound で時計を進める"
+    expected: "切 → patch { panels: { mask: { panoPreview: true } } } で入。block は cliNotFound で maskPreview は 0 回、試験の口は { on: true, busy: false, imageId: null, changed: null }"
+  - id: UT-9563
+    type: whitebox
+    title: "間引きの時計が effect より先に鳴っても、入力を読み直し、進める条件が崩れていれば頼まずに印を残す(数え上げとプレビュー)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService の時計の聞き手"
+    design_ref: "detailed-design.md §73.13.2・§73.14.4"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "a. 数え上げの待ちの間に、sync を通さずに書き出しを始める・IVION のサイトへ替える・読み直しを始めてから時計を進め、条件を戻して sync b. プレビューの待ちの間に、sync を通さずに切にする・パノラマを出る・書き出しを始めてから時計を進め、書き出しは終えて sync"
+    expected: "a. どれも時計では頼まず、条件が戻ると 1 回頼む b. どれも時計では頼まず、書き出しの後は 1 回頼む"
+  - id: UT-9564
+    type: blackbox
+    title: "保存してある区画の形が替わると、その id の数をすぐ捨てる(数え直しの間「数え中…」)。名前だけの替わりでは捨てない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(数え上げ)"
+    design_ref: "detailed-design.md §73.13.2"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "a・b を数え終えた後、b の名前を替える。a の形を替える"
+    expected: "名前では a・b が残る。形を替えると a の数が消え b が残り、数え直しの待ちが 1 つ"
+  - id: UT-9565
+    type: blackbox
+    title: "道具の確かめは通った(まだ)なのにヘルパーが unavailable なら、block は unavailable(nodeNotFound に寄せない)"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService.block"
+    design_ref: "detailed-design.md §73.13.2"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "unavailable の知らせ。道具の確かめを null に、nodeTooOld に"
+    expected: "unavailable、unavailable、nodeTooOld"
+  - id: UT-9566
+    type: blackbox
+    title: "区画のコマンドバーの下に入切の行(mask-toggle-pano-preview)と待ちの印(mask-preview-busy)。使えないときは押せない姿で理由のツールチップ、押下を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の入切の行・i18n"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "a. 入で押す、切で押す、6 つの理由のそれぞれでツールチップを読んで押す b. 原文と辞書"
+    expected: "a. setPanoPreview(false)・(true)。理由ごとに mask.preview.block.<理由>、押下は捨てる b. 行はコマンドバーと一覧の間、ボタンは 1 行で aria-pressed・aria-disabled・ツールチップ・押下を結ぶ。busy の印と failed の印。ja の文言と、ja・en の入切・説明・印・6 つの理由(プレビューと数え上げ)の鍵がある"
+  - id: UT-9567
+    type: blackbox
+    title: "試験の口: parseMaskProbe はパノラマのプレビュー(panoPreview)を受け、鍵の過不足・型の違う値で null"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/shared/test-probe.ts の parseMaskProbe(panoPreview)"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. { on, busy, imageId: 1000003, changed: 4 } と、imageId・changed が null の値 b. 鍵の欠け・null・changed の欠け・余分な鍵・on が数・busy が文字・imageId が負と小数・changed が文字"
+    expected: "a. そのまま b. どれも null"
+  - id: UT-9568
+    type: whitebox
+    title: "app.config.ts はパノラマの表示の地点と refreshImage を MaskPreviewService へ渡し、decodePanoImage は土台の後に drawPanoPatches を呼ぶ"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app.config.ts の MaskPreviewService の工場・decodePanoImage"
+    design_ref: "detailed-design.md §73.14.3・§73.14.4"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "app.config.ts の原文"
+    expected: "PanoViewService を注入し、kind が pano の間の current の imageId と refreshImage を渡す。decodePanoImage は土台を描いた後・transferToImageBitmap の前に drawPanoPatches(ctx, image, decodeBitmap) を待ち、タイルの型は panoTileMime"
+  - id: UT-9569
+    type: blackbox
+    title: "preload のパノラマのプレビューの口は handle・地点・区画だけを渡す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/preload/preload.ts の maskPreview・maskPreviewClear"
+    design_ref: "detailed-design.md §73.14.1"
+    spec_file: packages/app/test/main/preload.test.ts
+    implemented: true
+    input: "maskPreview(4, 1000001, [], '/etc/passwd')、maskPreviewClear(4, '/etc/passwd')"
+    expected: "invoke は [mask:preview, 4, 1000001, []] と [mask:preview-clear, 4] だけ"

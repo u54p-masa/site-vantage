@@ -1,14 +1,16 @@
-// マスクの写るパノラマの数え上げ(詳細設計 §73.13.2・§73.13.3。単体試験仕様 test-unit/mask-4.yml の UT-9536〜UT-9543)。
-// bridge は作り物(応えを試験が返す)、時計は偽(schedule に渡した関数を試験が呼ぶ)、MaskService とサイトは signal の作り物。sync() は app.config の effect の代わりに試験が呼ぶ。
-import { signal, type WritableSignal } from '@angular/core';
+// マスクの写るパノラマの数え上げとパノラマのプレビュー(詳細設計 §73.13.2・§73.13.3・§73.14.4。単体試験仕様 test-unit/mask-4.yml の UT-9536〜UT-9543、mask-5.yml の UT-9559〜UT-9565)。
+// bridge は作り物(応えを試験が返す)、時計は偽(schedule に渡した関数を試験が呼ぶ)、MaskService・サイト・設定・パノラマの表示は signal の作り物。sync() は app.config の effect の代わりに試験が呼ぶ。
+import { computed, signal, type WritableSignal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { Volume } from '../../../src/shared/be-core.ts';
 import type { MaskToolsStatus } from '../../../src/shared/mask-api.ts';
 import type { MaskServiceEvent } from '../../../src/shared/mask-service-api.ts';
 import { newMaskVolume, type MaskShape } from '../../../src/shared/mask-volume.ts';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
-import { MASK_COUNT_DEBOUNCE_MS, MaskPreviewService } from '../../../src/renderer/services/mask-preview.service.ts';
+import { MASK_COUNT_DEBOUNCE_MS, MASK_PREVIEW_DEBOUNCE_MS, MaskPreviewService } from '../../../src/renderer/services/mask-preview.service.ts';
 import type { MaskExportState, MaskStatus } from '../../../src/renderer/services/mask.service.ts';
+import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
+import { mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 
 const SHAPE: MaskShape = { kind: 'rect', origin: [1, 2, 3], orientationDeg: [0, 0, 0], vertices: [[-1, -1], [1, -1], [1, 1], [-1, 1]], bottom: 0, top: 2 };
 const MOVED: MaskShape = { ...SHAPE, origin: [4, 2, 3] };
@@ -23,9 +25,20 @@ interface Pending {
   cancelled: boolean;
 }
 
-function setup(opts: { open?: boolean; volumes?: readonly Volume[] } = {}) {
+function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: number | null; panoPreview?: boolean } = {}) {
   const status: WritableSignal<MaskStatus> = signal('ready');
   const volumes = signal<readonly Volume[]>(opts.volumes ?? [vol('a'), vol('b', MOVED)]);
+  /** セッションの形を当てた列(null なら volumes のまま)。 */
+  const effective = signal<readonly Volume[] | null>(null);
+  const effectiveVolumes = computed(() => effective() ?? volumes());
+  /** パノラマの表示の今の地点(点群の表示は null)。 */
+  const imageId = signal<number | null>(opts.imageId ?? null);
+  const settings = signal<AppSettings>(mergeSettings(DEFAULT_SETTINGS, { panels: { mask: { panoPreview: opts.panoPreview ?? true } } }));
+  const patches: SettingsPatch[] = [];
+  const refreshImage = vi.fn(async () => undefined);
+  /** maskPreview の応えの約束(呼ばれた順)。 */
+  const previews: ((r: Result<{ changed: number }>) => void)[] = [];
+  const clears: ((r: Result<null>) => void)[] = [];
   const tools = signal<MaskToolsStatus | null>({ ok: true });
   const exportState = signal<MaskExportState>({ kind: 'idle' });
   const handle = signal<number | null>(7);
@@ -36,12 +49,23 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[] } = {}) {
     maskCount: vi.fn((_h: number, request: number, _v: readonly Volume[]) => new Promise<Result<null>>((resolve) => answers.set(request, resolve))),
     maskCountCancel: vi.fn(async (): Promise<Result<null>> => ok(null)),
     maskServiceRetry: vi.fn(async (_h: number): Promise<Result<null>> => ok(null)),
+    maskPreview: vi.fn((_h: number, _imageId: number, _v: readonly Volume[]) => new Promise<Result<{ changed: number }>>((resolve) => previews.push(resolve))),
+    maskPreviewClear: vi.fn((_h: number) => new Promise<Result<null>>((resolve) => clears.push(resolve))),
   };
   const timers: Pending[] = [];
   const svc = new MaskPreviewService({
     bridge,
-    mask: { status, volumes, tools, exportState },
+    mask: { status, volumes, tools, exportState, effectiveVolumes },
     site: { handle, mask: enabled },
+    settings: {
+      settings,
+      patch: async (p: SettingsPatch) => {
+        patches.push(p);
+        settings.set(mergeSettings(settings(), p));
+        return true;
+      },
+    },
+    pano: { imageId, refreshImage },
     schedule: (run, ms) => {
       const p: Pending = { run, ms, cancelled: false };
       timers.push(p);
@@ -64,7 +88,15 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[] } = {}) {
     full,
     rows: rows.map((r) => ({ id: r.id, done: r.done, total: r.total, found: r.found ?? [], unreadable: r.unreadable ?? 0 })),
   });
-  return { svc, bridge, status, volumes, tools, exportState, handle, enabled, answers, timers, tick, live, lastRequest, count };
+  /** 待っている(取り消していない)プレビューの間引き(400 ms)だけを進める。 */
+  const tickPreview = (): void => {
+    for (const p of timers.filter((x) => !x.cancelled && x.ms === MASK_PREVIEW_DEBOUNCE_MS)) {
+      timers.splice(timers.indexOf(p), 1);
+      p.run();
+    }
+  };
+  const livePreview = (): Pending[] => live().filter((p) => p.ms === MASK_PREVIEW_DEBOUNCE_MS);
+  return { svc, bridge, status, volumes, effective, imageId, settings, patches, refreshImage, previews, clears, tools, exportState, handle, enabled, answers, timers, tick, tickPreview, live, livePreview, lastRequest, count };
 }
 
 describe('UT-9536 区画を開いていない間は maskCount を呼ばない。開くと、ready・道具がある・書き出していないときに 500 ms の後で 1 回呼ぶ', () => {
@@ -130,10 +162,11 @@ describe('UT-9537 新しい形の区画が保存されると数え直す。名�
     expect(t.bridge.maskCount.mock.calls[1]![2].map((v) => v.id)).toEqual(['a', 'b', 'c']);
     // 区画を消す: 数を捨て、数え直さない。
     t.svc.serviceEvent(t.count(t.lastRequest(), true, [{ id: 'a', done: 3, total: 3 }, { id: 'b', done: 3, total: 3 }, { id: 'c', done: 1, total: 3 }]));
-    expect([...t.svc.counts().keys()]).toEqual(['a', 'b', 'c']);
+    // 形を替えた a の数は替えたときに捨てたので、後から入り直す(並びは問わない。UT-9564)。
+    expect([...t.svc.counts().keys()].sort()).toEqual(['a', 'b', 'c']);
     t.volumes.set([vol('a', SHAPE), vol('c')]);
     t.svc.sync();
-    expect([...t.svc.counts().keys()]).toEqual(['a', 'c']);
+    expect([...t.svc.counts().keys()].sort()).toEqual(['a', 'c']);
     expect(t.live()).toHaveLength(0);
     expect(t.bridge.maskCount).toHaveBeenCalledTimes(2);
   });
@@ -234,7 +267,7 @@ describe('UT-9540 機能の口が偽・状態が ready/none でない・道具�
       { name: 'Node が古い', set: (t) => t.tools.set({ ok: false, reason: 'nodeTooOld' }), block: 'nodeTooOld' },
       { name: '理由の無い失敗', set: (t) => t.tools.set({ ok: false }), block: 'nodeNotFound' },
       { name: 'stopped', set: (t) => t.svc.serviceEvent({ kind: 'state', state: 'stopped' }), block: 'stopped' },
-      { name: 'unavailable', set: (t) => t.svc.serviceEvent({ kind: 'state', state: 'unavailable' }), block: 'nodeNotFound' },
+      { name: 'unavailable', set: (t) => t.svc.serviceEvent({ kind: 'state', state: 'unavailable' }), block: 'unavailable' },
     ];
     for (const c of cases) {
       const t = setup({ open: false });
@@ -386,5 +419,322 @@ describe('UT-9543 「もう一度試す」は stopped のときだけ maskServic
     u.svc.retry();
     await flush();
     expect(u.bridge.maskServiceRetry).toHaveBeenCalledTimes(1);
+  });
+});
+
+const RUNNING: MaskExportState = { kind: 'running', phase: null, done: 0, total: 0, aborting: false };
+
+describe('UT-9559 パノラマのプレビューは、パノラマの表示・入切が入・使えるときだけ、区画・地点・入切が変わって 400 ms 静かになったら maskPreview を頼み、応えの後に refreshImage', () => {
+  it('UT-9559 a. 点群の表示・入切が切の間は頼まない。パノラマへ入ると 400 ms の後に、形の読める区画だけを送る。応えの後に refreshImage', async () => {
+    const broken: Volume = { id: 'x', name: 'x', orientation: 'vertical', shape: { type: 'polygon', points: [[0, 0], [1, 0], [1, 1]] }, zBottom: 0, zTop: 1, panorama: { method: 'gaussian' }, pointCloud: { method: 'cut' } };
+    const t = setup({ volumes: [vol('a'), broken], panoPreview: false });
+    t.imageId.set(1000001);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
+    t.settings.set(mergeSettings(t.settings(), { panels: { mask: { panoPreview: true } } }));
+    t.imageId.set(null);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
+    t.imageId.set(1000001);
+    t.svc.sync();
+    expect(t.livePreview().map((p) => p.ms)).toEqual([MASK_PREVIEW_DEBOUNCE_MS]);
+    expect(MASK_PREVIEW_DEBOUNCE_MS).toBe(400);
+    // 何度 sync しても待ちは 1 つ。区画「マスク」を閉じていても頼む(プレビューはパノラマの表示に出す)。
+    t.svc.setSectionOpen(false);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(1);
+    expect(t.bridge.maskPreview).not.toHaveBeenCalled();
+    t.tickPreview();
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(1);
+    const [handle, imageId, volumes] = t.bridge.maskPreview.mock.calls[0]!;
+    expect([handle, imageId, volumes.map((v) => v.id)]).toEqual([7, 1000001, ['a']]);
+    expect(t.svc.panoPreviewBusy()).toBe(true);
+    expect(t.svc.probePano()).toEqual({ on: true, busy: true, imageId: null, changed: null });
+    t.previews[0]!(ok({ changed: 3 }));
+    await flush();
+    expect(t.svc.panoPreviewBusy()).toBe(false);
+    expect(t.refreshImage).toHaveBeenCalledTimes(1);
+    expect(t.svc.probePano()).toEqual({ on: true, busy: false, imageId: 1000001, changed: 3 });
+    // 同じ入力のままなら頼み直さない。
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
+  });
+  it('UT-9559 b. 続けて変わる間(ドラッグ)は頼まず、静かになってから最後の形で 1 回。地点を移っても出し直す', async () => {
+    const t = setup({ imageId: 1000001 });
+    t.tickPreview();
+    t.previews[0]!(ok({ changed: 1 }));
+    await flush();
+    for (const x of [5, 6, 7]) {
+      t.effective.set([vol('a', { ...SHAPE, origin: [x, 2, 3] }), vol('b', MOVED)]);
+      t.svc.sync();
+    }
+    expect(t.livePreview()).toHaveLength(1);
+    expect(t.timers.filter((p) => p.cancelled && p.ms === MASK_PREVIEW_DEBOUNCE_MS)).toHaveLength(2);
+    t.tickPreview();
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(2);
+    expect(t.bridge.maskPreview.mock.calls[1]![2][0]!.shape).toEqual(vol('a', { ...SHAPE, origin: [7, 2, 3] }).shape);
+    // 中身の同じ新しい列では出し直さない。
+    t.effective.set([vol('a', { ...SHAPE, origin: [7, 2, 3] }), vol('b', MOVED)]);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
+    t.imageId.set(2000001);
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.bridge.maskPreview.mock.calls[2]![1]).toBe(2000001);
+  });
+  it('UT-9559 c. 応えが別の地点のもの(待つ間に移った)なら refreshImage を呼ばない。前の頼みの応えは採らない', async () => {
+    const t = setup({ imageId: 1000001 });
+    t.tickPreview();
+    t.imageId.set(2000001);
+    t.svc.sync();
+    t.previews[0]!(ok({ changed: 2 }));
+    await flush();
+    expect(t.refreshImage).not.toHaveBeenCalled();
+    t.tickPreview();
+    // 移った先で応えを待つ間に点群の表示へ戻る: 応えは採らない。
+    t.imageId.set(null);
+    t.svc.sync();
+    t.previews[1]!(ok({ changed: 2 }));
+    await flush();
+    expect(t.refreshImage).not.toHaveBeenCalled();
+    expect(t.svc.probePano().imageId).toBeNull();
+  });
+});
+
+describe('UT-9560 入切を切・パノラマを出る・使えなくなると maskPreviewClear と待ちの印を消す(切のときは refreshImage で元の画像へ)。bundle を替えると IPC を出さずに捨てる', () => {
+  it('UT-9560 a. 入切を切: 取り消しの応えの後に refreshImage。待ちの印が消え、次に入にすると頼み直す(Review Focus 4)', async () => {
+    const t = setup({ imageId: 1000001 });
+    t.tickPreview();
+    t.previews[0]!(ok({ changed: 2 }));
+    await flush();
+    t.refreshImage.mockClear();
+    // 2 回目は応えないヘルパー。
+    t.effective.set([vol('a', MOVED)]);
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.svc.panoPreviewBusy()).toBe(true);
+    t.svc.setPanoPreview(false);
+    expect(t.patches).toEqual([{ panels: { mask: { panoPreview: false } } }]);
+    await flush();
+    t.svc.sync();
+    expect(t.svc.panoPreview()).toBe(false);
+    expect(t.svc.panoPreviewBusy()).toBe(false);
+    expect(t.bridge.maskPreviewClear).toHaveBeenCalledWith(7);
+    expect(t.refreshImage).not.toHaveBeenCalled();
+    t.clears[0]!(ok(null));
+    await flush();
+    expect(t.refreshImage).toHaveBeenCalledTimes(1);
+    expect(t.svc.probePano()).toEqual({ on: false, busy: false, imageId: null, changed: null });
+    // 取り消した頼みの応えは後から届いても採らない。
+    t.previews[1]!(ok({ changed: 9 }));
+    await flush();
+    expect(t.refreshImage).toHaveBeenCalledTimes(1);
+    // 何度 sync しても取り消しは 1 回。
+    t.svc.sync();
+    expect(t.bridge.maskPreviewClear).toHaveBeenCalledTimes(1);
+    t.svc.setPanoPreview(true);
+    await flush();
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(3);
+  });
+  it('UT-9560 b. パノラマを出る: maskPreviewClear だけで refreshImage は呼ばない。頼んでいなければ取り消しも送らない', async () => {
+    const t = setup({ imageId: 1000001 });
+    t.imageId.set(null);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
+    expect(t.bridge.maskPreviewClear).not.toHaveBeenCalled();
+    t.imageId.set(1000001);
+    t.svc.sync();
+    t.tickPreview();
+    t.previews[0]!(ok({ changed: 1 }));
+    await flush();
+    t.refreshImage.mockClear();
+    t.imageId.set(null);
+    t.svc.sync();
+    expect(t.bridge.maskPreviewClear).toHaveBeenCalledTimes(1);
+    t.clears[0]!(ok(null));
+    await flush();
+    expect(t.refreshImage).not.toHaveBeenCalled();
+  });
+  it('UT-9560 c. 使えなくなる(stopped)と、パノラマを見ている間は取り消して元の画像へ。以後は頼まない(Review Focus 3)', async () => {
+    const t = setup({ imageId: 1000001 });
+    t.tickPreview();
+    t.previews[0]!(ok({ changed: 1 }));
+    await flush();
+    t.refreshImage.mockClear();
+    t.svc.serviceEvent({ kind: 'state', state: 'stopped' });
+    expect(t.bridge.maskPreviewClear).toHaveBeenCalledTimes(1);
+    t.clears[0]!(ok(null));
+    await flush();
+    expect(t.refreshImage).toHaveBeenCalledTimes(1);
+    t.effective.set([vol('q', MOVED)]);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(1);
+    // 取り消しの reject は捨てる。
+    const u = setup({ imageId: 1000001 });
+    u.tickPreview();
+    u.bridge.maskPreviewClear.mockRejectedValueOnce(new Error('ipc'));
+    u.svc.setPanoPreview(false);
+    await flush();
+    u.svc.sync();
+    await flush();
+    expect(u.refreshImage).not.toHaveBeenCalled();
+  });
+  it('UT-9560 d. bundle を替える: IPC を出さずに待ちと印を捨て、新しい bundle で頼み直す(Review Focus 1)。mask 偽のサイトへは何も送らない', async () => {
+    const t = setup({ imageId: 1000001 });
+    t.tickPreview();
+    expect(t.svc.panoPreviewBusy()).toBe(true);
+    t.handle.set(8);
+    t.svc.sync();
+    expect(t.svc.panoPreviewBusy()).toBe(false);
+    expect(t.bridge.maskPreviewClear).not.toHaveBeenCalled();
+    t.previews[0]!(ok({ changed: 1 }));
+    await flush();
+    expect(t.refreshImage).not.toHaveBeenCalled();
+    t.tickPreview();
+    expect(t.bridge.maskPreview.mock.calls.at(-1)![0]).toBe(8);
+    const calls = t.bridge.maskPreview.mock.calls.length;
+    t.enabled.set(false);
+    t.handle.set(9);
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.bridge.maskPreview.mock.calls.length).toBe(calls);
+    expect(t.bridge.maskPreviewClear).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-9561 書き出しの間は新しく頼まず、今の表示を保つ(Review Focus 2)。aborted は失敗にせず、書き出しの後に頼み直す。ほかの失敗は panoPreviewFailed', () => {
+  it('UT-9561 a. 書き出しの間', async () => {
+    const t = setup({ imageId: 1000001 });
+    t.tickPreview();
+    t.previews[0]!(ok({ changed: 1 }));
+    await flush();
+    t.exportState.set(RUNNING);
+    t.effective.set([vol('a', MOVED)]);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
+    expect(t.bridge.maskPreviewClear).not.toHaveBeenCalled();
+    expect(t.svc.probePano().imageId).toBe(1000001);
+    t.exportState.set({ kind: 'done', outputName: 'x.bundle', elapsedMs: 1, warnings: [] });
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(2);
+  });
+  it('UT-9561 b. aborted は頼み直しを繰り返さず、書き出しの後に頼み直す', async () => {
+    const t = setup({ imageId: 1000001 });
+    t.tickPreview();
+    t.previews[0]!(err('aborted'));
+    await flush();
+    expect(t.svc.panoPreviewFailed()).toBe(false);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
+    t.exportState.set(RUNNING);
+    t.svc.sync();
+    t.exportState.set({ kind: 'idle' });
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(2);
+  });
+  it('UT-9561 c. 失敗(Result と reject)は panoPreviewFailed。次の変更で頼むときに偽へ戻す', async () => {
+    for (const how of ['result', 'reject'] as const) {
+      const t = setup({ imageId: 1000001 });
+      if (how === 'reject') t.bridge.maskPreview.mockRejectedValueOnce(new Error('ipc'));
+      t.tickPreview();
+      if (how === 'result') t.previews[0]!(err('invalid'));
+      await flush();
+      expect(t.svc.panoPreviewFailed(), how).toBe(true);
+      expect(t.svc.panoPreviewBusy(), how).toBe(false);
+      t.svc.sync();
+      expect(t.livePreview(), how).toHaveLength(0);
+      t.effective.set([vol('a', MOVED)]);
+      t.svc.sync();
+      t.tickPreview();
+      expect(t.svc.panoPreviewFailed(), how).toBe(false);
+    }
+  });
+});
+
+describe('UT-9562 panoPreview は設定 panels.mask.panoPreview の値で、setPanoPreview は設定に書く。使えないときは入でも頼まない', () => {
+  it('UT-9562 設定と block', () => {
+    const t = setup({ imageId: 1000001, panoPreview: false });
+    expect(t.svc.panoPreview()).toBe(false);
+    t.svc.setPanoPreview(true);
+    expect(t.patches).toEqual([{ panels: { mask: { panoPreview: true } } }]);
+    expect(t.svc.panoPreview()).toBe(true);
+    t.tools.set({ ok: false, reason: 'cliNotFound' });
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.svc.block()).toBe('cliNotFound');
+    expect(t.bridge.maskPreview).not.toHaveBeenCalled();
+    expect(t.svc.probePano()).toEqual({ on: true, busy: false, imageId: null, changed: null });
+  });
+});
+
+describe('UT-9563 間引きの時計が effect より先に鳴っても、入力を読み直し、進める条件が崩れていれば頼まずに印を残す(数え上げとプレビュー)', () => {
+  it('UT-9563 a. 数え上げ: 待つ間に書き出しが始まる・IVION へ替わる・プロジェクトを読み直し始める', () => {
+    for (const how of ['export', 'ivion', 'loading'] as const) {
+      const t = setup();
+      if (how === 'export') t.exportState.set(RUNNING);
+      else if (how === 'ivion') {
+        t.enabled.set(false);
+        t.handle.set(9);
+      } else t.status.set('loading');
+      t.tick();
+      expect(t.bridge.maskCount, how).not.toHaveBeenCalled();
+      // 条件が戻ると、effect の流れ(sync)で頼む(印は残っている)。
+      if (how === 'export') t.exportState.set({ kind: 'idle' });
+      else if (how === 'ivion') {
+        t.enabled.set(true);
+        t.handle.set(7);
+      } else t.status.set('ready');
+      t.svc.sync();
+      t.tick();
+      expect(t.bridge.maskCount, how).toHaveBeenCalledTimes(1);
+    }
+  });
+  it('UT-9563 b. プレビュー: 待つ間に切にする・パノラマを出る・書き出しが始まる', () => {
+    for (const how of ['off', 'leave', 'export'] as const) {
+      const t = setup({ imageId: 1000001 });
+      if (how === 'off') t.settings.set(mergeSettings(t.settings(), { panels: { mask: { panoPreview: false } } }));
+      else if (how === 'leave') t.imageId.set(null);
+      else t.exportState.set(RUNNING);
+      t.tickPreview();
+      expect(t.bridge.maskPreview, how).not.toHaveBeenCalled();
+      if (how === 'export') {
+        t.exportState.set({ kind: 'idle' });
+        t.svc.sync();
+        t.tickPreview();
+        expect(t.bridge.maskPreview, how).toHaveBeenCalledTimes(1);
+      }
+    }
+  });
+});
+
+describe('UT-9564 保存してある区画の形が替わると、その id の数をすぐ捨てる(行は数え直しの間「数え中…」)', () => {
+  it('UT-9564 形の替わり・名前の替わり', () => {
+    const t = setup();
+    t.tick();
+    t.svc.serviceEvent(t.count(t.lastRequest(), true, [{ id: 'a', done: 3, total: 3, found: [1] }, { id: 'b', done: 3, total: 3 }]));
+    t.volumes.set(t.volumes().map((v) => (v.id === 'b' ? { ...v, name: '別名' } : v)));
+    t.svc.sync();
+    expect([...t.svc.counts().keys()]).toEqual(['a', 'b']);
+    t.volumes.set([vol('a', MOVED), t.volumes()[1]!]);
+    t.svc.sync();
+    expect([...t.svc.counts().keys()]).toEqual(['b']);
+    expect(t.live()).toHaveLength(1);
+  });
+});
+
+describe('UT-9565 道具の確かめは通ったのにヘルパーが unavailable なら、block は unavailable(nodeNotFound に寄せない)', () => {
+  it('UT-9565 unavailable と道具の理由', () => {
+    const t = setup();
+    t.svc.serviceEvent({ kind: 'state', state: 'unavailable' });
+    expect(t.svc.block()).toBe('unavailable');
+    t.tools.set(null);
+    expect(t.svc.block()).toBe('unavailable');
+    t.tools.set({ ok: false, reason: 'nodeTooOld' });
+    expect(t.svc.block()).toBe('nodeTooOld');
   });
 });

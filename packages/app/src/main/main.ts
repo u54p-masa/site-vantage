@@ -68,6 +68,7 @@ import { MaskServiceBackend, registerMaskServiceIpc } from './mask/service-backe
 import { MASK_SERVICE_STOP_MS, MaskServiceHost } from './mask/service-host.ts';
 import { MASK_EXPORT_EVENT } from '../shared/mask-api.ts';
 import { MASK_SERVICE_EVENT } from '../shared/mask-service-api.ts';
+import type { ViewPanoPatch } from '../shared/viewer-api.ts';
 import { ViewPresetStore } from './view-preset-store.ts';
 import { ViewPresetBackend, registerViewPresetIpc } from './view-preset-ipc.ts';
 import { Model3dBackend } from './model3d/model3d-backend.ts';
@@ -338,7 +339,8 @@ async function start(): Promise<void> {
     language: () => settings.settings.language ?? ((app.getPreferredSystemLanguages()[0] ?? '').toLowerCase().startsWith('ja') ? 'ja' : 'en'),
   });
   // パノラマの表示と 2D フロアマップ(詳細設計 §21.3.1)。写真の復号は AI のラベル付けと同じ worker の別の 1 本で行う。
-  const viewer = new ViewerService({ createWorker: () => new Worker(PANO_WORKER) });
+  // 正距円筒の応えに、マスクのヘルパーが覚えているプレビューのタイルを添える(§73.14.2。maskService は後で作る。呼ぶのは IPC が届いてから)。
+  const viewer = new ViewerService({ createWorker: () => new Worker(PANO_WORKER), panoPatches: (handle, imageId): readonly ViewPanoPatch[] | null => maskService.panoPatches(handle, imageId) });
   // メッシュ化(詳細設計 §17.1.6・§17.4)。結果は 3D モデルと同じ保存先の結果の置き場に置く。
   const meshWork = new MeshWork(userData);
   const mesh = new MeshService({
@@ -531,7 +533,7 @@ async function start(): Promise<void> {
   registerIpc(ipcMain, appContents, backend, record);
   // マスクのプロジェクト(詳細設計 §73.3)と書き出し(§73.8)。プロジェクトは開いている bundle の読み取りプロセスへ渡す。
   registerMaskIpc(ipcMain, appContents, mask, record);
-  // マスクのヘルパーの数え上げと起こし直し(§73.12.5)。
+  // マスクのヘルパーの数え上げと起こし直し(§73.12.5)、パノラマのプレビュー(§73.14.1)。
   registerMaskServiceIpc(ipcMain, appContents, maskService, record);
   registerAiIpc(ipcMain, appContents, ai, record);
   // CAD 変換の部品(詳細設計 §67.1.1)。推論の部品とは導入先・記録・ジョブ・IPC のどれも共有しない。導入先は差し込み口が有効なときだけ替えられる。

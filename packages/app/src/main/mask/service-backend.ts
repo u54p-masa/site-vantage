@@ -1,18 +1,20 @@
 // マスクのヘルパーの IPC の main の側(詳細設計 §73.12.5・§73.12.6)。開いている bundle ごとに MaskServiceHost を 1 つ作り(最初の頼みで)、
 // 数え上げの頼みを中継して、レンダラへ状態と数の知らせ(MASK_SERVICE_EVENT)を送る。台帳はホストが持つので、bundle を閉じるとホストごと捨てる。
 // 区画の id と形の鍵(maskShapeKey)は多対 1。台帳は鍵で引き、知らせは id ごとの行にする。地点は imageId だけを渡す(フォルダ名は渡さない)。
+// パノラマのプレビュー(§73.14.1)は 1 地点ぶんの結果のタイルを覚え、ViewerService が viewer:pano-image の応えに添える(panoPatches)。
 import type { IpcMain, WebContents } from 'electron';
 import type { ProjectExport, Volume } from '../../shared/be-core.ts';
 import { CHANNELS, isIntId } from '../../shared/bridge-api.ts';
 import { MASK_MAX_VOLUMES } from '../../shared/mask-api.ts';
 import { maskShapeKey } from '../../shared/mask-keys.ts';
-import type { MaskCountRow, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
+import type { MaskCountRow, MaskPreviewResult, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
+import type { ViewPanoPatch } from '../../shared/viewer-api.ts';
 import { IvionError } from '../ivion-client.ts';
 import { type IpcRecord, createRegistrar } from '../ipc.ts';
 import { volumeCenter } from './hit-counter.ts';
 import type { KeyStatus } from './hit-ledger.ts';
 import type { MaskBundle, MaskProjectExtras } from './mask-backend.ts';
-import type { MaskHostCall, MaskHostCounted, MaskHostDeps, MaskServiceHost } from './service-host.ts';
+import type { MaskHostCall, MaskHostCounted, MaskHostDeps, MaskHostPano, MaskPreviewTile, MaskServiceHost } from './service-host.ts';
 
 export interface MaskServiceBackendDeps {
   /** 開いている bundle(IVION のサイト・閉じている間は null。MaskBackend と同じ口)。 */
@@ -35,7 +37,35 @@ interface CountRun {
   call: MaskHostCall<null> | null;
 }
 
+/** 今のパノラマのプレビューの頼み(1 つまで)。 */
+interface PreviewRun {
+  readonly host: MaskServiceHost;
+  call: MaskHostCall<readonly MaskPreviewTile[]> | null;
+  /** 取り消した(応えが先に解けていても覚えない)。 */
+  cancelled: boolean;
+}
+
+/** 覚えているプレビュー(1 地点ぶん。§73.14.1)。 */
+interface RememberedPreview {
+  readonly bundle: MaskBundle;
+  readonly imageId: number;
+  readonly patches: readonly ViewPanoPatch[];
+}
+
 const badArgument = (): IvionError => new IvionError('invalidArgument');
+
+/** 2D のマスクのうち、その地点を対象にするもの(target はデータセットのフォルダ名と番号。§73.14.1)。形の分からないものは除く。 */
+function masks2dFor(masks2d: readonly unknown[], pano: MaskHostPano): unknown[] {
+  return masks2d.filter((m) => {
+    const target = typeof m === 'object' && m !== null ? (m as { target?: unknown }).target : undefined;
+    if (typeof target !== 'object' || target === null) return false;
+    const t = target as { dataset?: unknown; index?: unknown };
+    return t.dataset === pano.dataset && t.index === pano.index;
+  });
+}
+
+/** 区画のパノラマの方式が「なし」か(書き出しでパノラマに当てない区画。プレビューへ送らない)。 */
+const panoramaNone = (volume: Volume): boolean => (volume.panorama as { method?: unknown } | undefined)?.method === 'none';
 
 /** ホストの誤り → IPC の誤り(§73.12.5)。ABORTED は aborted、ヘルパーを使えない(MASK_SERVICE_UNAVAILABLE)は unsupported、ほかのヘルパーの誤りは invalid。 */
 export function toServiceError(error: unknown): IvionError {
@@ -72,6 +102,8 @@ export class MaskServiceBackend {
   /** レンダラへ最後に送った状態(変わったときだけ送る)。 */
   #state: MaskServiceState = 'idle';
   #count: CountRun | null = null;
+  #preview: PreviewRun | null = null;
+  #remembered: RememberedPreview | null = null;
   /** 止めているホストの shutdown の全部(bundleClosed が 2 度呼ばれても、終了のときに前の止まりを待てるように)。 */
   #down: Promise<void> = Promise.resolve();
 
@@ -125,6 +157,64 @@ export class MaskServiceBackend {
     return null;
   }
 
+  /**
+   * パノラマのプレビュー(§73.14.1)。地点 imageId について、パノラマの方式が「なし」でない区画と、その地点の 2D のマスクと、書き出しの設定で
+   * ヘルパーに頼み、返った一番細かい段のタイル(変わる所だけ)を覚えて、その数を返す。区画は送る前に全部確かめる(数え上げと同じ)。
+   * 前のプレビューの頼みは取り消す(前の頼みは aborted)。別の地点の頼みが来たら前の覚えを捨て、同じ地点なら新しい応えが届くまで前の覚えを残す。
+   * 書き出しの間はヘルパーへ送らずに aborted(覚えはそのまま)。応えを待つ間に bundle が替わった・閉じた・取り消したら、覚えずに aborted。
+   */
+  async preview(handle: number, imageId: unknown, volumes: unknown): Promise<MaskPreviewResult> {
+    if (!Number.isSafeInteger(imageId) || (imageId as number) < 0) throw badArgument();
+    if (!Array.isArray(volumes) || volumes.length > MASK_MAX_VOLUMES) throw badArgument();
+    const bundle = this.#bundle(handle);
+    const pano = bundle.panos.find((p) => p.imageId === imageId);
+    if (pano === undefined) throw badArgument();
+    const extras = this.#deps.extras(handle);
+    if (extras === null) throw badArgument();
+    for (const volume of volumes as unknown[]) checkedVolumeKey(volume, extras.export.occlusion);
+    if (this.#deps.exportBusy()) throw new IvionError('aborted');
+    this.#cancelPreview();
+    if (this.#remembered !== null && (this.#remembered.bundle !== bundle || this.#remembered.imageId !== pano.imageId)) this.#remembered = null;
+    const sent = (volumes as Volume[]).filter((v) => !panoramaNone(v));
+    const masks2d = masks2dFor(extras.masks2d, pano);
+    // 当てるものが無ければヘルパーを起こさない(変わるタイルは無い)。
+    if (sent.length === 0 && masks2d.length === 0) {
+      this.#remembered = { bundle, imageId: pano.imageId, patches: [] };
+      return { changed: 0 };
+    }
+    const host = this.#hostFor(bundle);
+    const run: PreviewRun = { host, call: null, cancelled: false };
+    this.#preview = run;
+    let tiles: readonly MaskPreviewTile[];
+    try {
+      const call = host.preview({ pano: pano.imageId, volumes: sent, masks2d, export: extras.export });
+      run.call = call;
+      tiles = await call.promise;
+    } catch (error) {
+      throw toServiceError(error);
+    } finally {
+      if (this.#preview === run) this.#preview = null;
+    }
+    if (run.cancelled || this.#host !== host || this.#deps.current() !== bundle) throw new IvionError('aborted');
+    this.#remembered = { bundle, imageId: pano.imageId, patches: tiles.map((t) => ({ region: t.region, bytes: t.bytes })) };
+    return { changed: tiles.length };
+  }
+
+  /** パノラマのプレビューの頼みを取り消し、覚えを捨てる(§73.14.1)。 */
+  async previewClear(handle: number): Promise<null> {
+    this.#bundle(handle);
+    this.#cancelPreview();
+    this.#remembered = null;
+    return null;
+  }
+
+  /** ViewerService が読む(§73.14.2)。今覚えているプレビューが、この handle・地点のものなら返す。ほか(IVION のサイトを含む)は null。 */
+  panoPatches(handle: number, imageId: number): readonly ViewPanoPatch[] | null {
+    const r = this.#remembered;
+    if (r === null || r.bundle.handle !== handle || r.imageId !== imageId || this.#deps.current() !== r.bundle) return null;
+    return r.patches;
+  }
+
   /** あきらめた(stopped)ヘルパーを、次の頼みで起こし直せるようにする(§73.12.5)。ホストが無い・stopped でなければ何もしない。 */
   async retry(handle: number): Promise<null> {
     const bundle = this.#bundle(handle);
@@ -135,6 +225,8 @@ export class MaskServiceBackend {
   /** bundle を閉じた・替えた(§73.12.6)。数え上げを取り消し、ヘルパーを止め、台帳を捨てる。止まるまで待つ(前に止めたものも)。 */
   async bundleClosed(): Promise<void> {
     this.#cancelCount();
+    this.#cancelPreview();
+    this.#remembered = null;
     const host = this.#host;
     this.#host = null;
     this.#hostBundle = null;
@@ -199,6 +291,14 @@ export class MaskServiceBackend {
     run?.call?.cancel();
   }
 
+  #cancelPreview(): void {
+    const run = this.#preview;
+    this.#preview = null;
+    if (run === null) return;
+    run.cancelled = true;
+    run.call?.cancel();
+  }
+
   #setState(state: MaskServiceState): void {
     if (this.#state === state) return;
     this.#state = state;
@@ -214,11 +314,11 @@ export class MaskServiceBackend {
   }
 }
 
-/** ヘルパーの受け口(§73.12.5)。handle の形だけをここで見て、ほかは MaskServiceBackend が見る。 */
+/** ヘルパーの受け口(§73.12.5・§73.14.1)。handle の形だけをここで見て、ほかは MaskServiceBackend が見る。 */
 export function registerMaskServiceIpc(
   ipcMain: Pick<IpcMain, 'handle'>,
   getApp: () => WebContents | null,
-  handlers: Pick<MaskServiceBackend, 'count' | 'countCancel' | 'retry'>,
+  handlers: Pick<MaskServiceBackend, 'count' | 'countCancel' | 'retry' | 'preview' | 'previewClear'>,
   record?: (entry: IpcRecord) => void,
 ): void {
   const handle = createRegistrar(ipcMain, getApp, record);
@@ -229,4 +329,6 @@ export function registerMaskServiceIpc(
   handle(CHANNELS.maskCount, (v, request, volumes) => handlers.count(h(v), request, volumes));
   handle(CHANNELS.maskCountCancel, () => handlers.countCancel());
   handle(CHANNELS.maskServiceRetry, (v) => handlers.retry(h(v)));
+  handle(CHANNELS.maskPreview, (v, imageId, volumes) => handlers.preview(h(v), imageId, volumes));
+  handle(CHANNELS.maskPreviewClear, (v) => handlers.previewClear(h(v)));
 }

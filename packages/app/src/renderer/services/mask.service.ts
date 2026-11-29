@@ -145,6 +145,14 @@ function draftOf(p: Pick<VolumePanorama, 'method' | 'strengthDeg' | 'fillColor'>
 /** 保存の失敗の理由(読み取りプロセスの denied は main で forbidden になる。§73.2.4)。 */
 const saveFailed = (kind: string): MaskNotice => ({ kind: 'saveFailed', reason: kind === 'forbidden' ? 'denied' : 'other' });
 
+/** 追加のセッションで置いた(まだ保存していない)区画の、プレビューの間だけの id(§73.14.4)。保存のときは newId の id を使う。 */
+export const MASK_DRAFT_VOLUME_ID = 'sv-mask-draft';
+
+/** 区画の列が同じか(要素ごとに同じ参照か、同じ中身。§73.14.4)。 */
+export function sameMaskVolumes(a: readonly Volume[], b: readonly Volume[]): boolean {
+  return a === b || (a.length === b.length && a.every((v, i) => v === b[i] || JSON.stringify(v) === JSON.stringify(b[i])));
+}
+
 export class MaskService {
   readonly #deps: MaskServiceDeps;
   readonly #guest: HideGuest;
@@ -202,6 +210,11 @@ export class MaskService {
   readonly exportBlock: Signal<MaskExportBlock | null>;
   /** 追加・編集・削除を始められるか(status が none か ready、hide.canStart() が真、書き出しの錠が無い。§73.9.1)。 */
   readonly canEdit: Signal<boolean>;
+  /**
+   * 保存してある区画に、今のセッションの形と属性を当てたもの(追加のセッションで置いた区画を含む。§73.14.4)。プレビューが読む。
+   * セッションが無ければ volumes と同じ参照。セッションの間は、中身が前と同じなら前の参照のまま(名前・選んだ頂点だけの変更では、読む側の effect を起こさない)。
+   */
+  readonly effectiveVolumes: Signal<readonly Volume[]>;
 
   constructor(deps: MaskServiceDeps) {
     this.#deps = deps;
@@ -214,6 +227,14 @@ export class MaskService {
       ended: () => this.#ended(),
     };
     this.editing = computed(() => deps.hide.guest() === this.#guest);
+    // 中身が前と同じなら前の参照を返す(セッションが無いときは volumes そのもの)。
+    let last: readonly Volume[] = [];
+    this.effectiveVolumes = computed(() => {
+      const next = this.#effectiveVolumes();
+      if (next !== this.#volumes() && sameMaskVolumes(next, last)) return last;
+      last = next;
+      return next;
+    });
     this.canEdit = computed(() => {
       const s = this.#status();
       return (s === 'none' || s === 'ready') && deps.hide.canStart() && !this.#busy();
@@ -389,6 +410,18 @@ export class MaskService {
       const updated = this.#updated(target, edit, name, shape, draft);
       return list.map((v) => (v.id === edit.id ? updated : v));
     });
+  }
+
+  /** effectiveVolumes の中身(§73.14.4)。名前はセッションの値を当てない(プレビューに使わない)。 */
+  #effectiveVolumes(): readonly Volume[] {
+    const volumes = this.#volumes();
+    const draft = this.#draft();
+    if (!this.editing()) return volumes;
+    const shape = this.#deps.hide.session()?.shape ?? null;
+    const edit = this.#edit;
+    if (shape === null || edit === null || draft === null) return volumes;
+    if (edit.id === null) return [...volumes, newMaskVolume(MASK_DRAFT_VOLUME_ID, edit.name, shape, draft)];
+    return volumes.map((v) => (v.id === edit.id ? this.#updated(v, edit, null, shape, draft) : v));
   }
 
   /** 直した区画: 名前は直したときだけ(name が null は触っていない)、形は始めたときと違うときだけ、処理は変わった項目だけを当てる(§73.4.4)。 */

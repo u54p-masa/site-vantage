@@ -23,7 +23,7 @@ import type { ProjectBridge } from './project-api.ts';
 import type { ViewPresetBridge } from './view-preset-api.ts';
 import type { Volume } from './be-core.ts';
 import type { MaskExportEvent, MaskExportRejected, MaskExportTarget, MaskProjectView, MaskToolsStatus } from './mask-api.ts';
-import type { MaskServiceEvent } from './mask-service-api.ts';
+import type { MaskPreviewResult, MaskServiceEvent } from './mask-service-api.ts';
 import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
@@ -103,6 +103,9 @@ export const CHANNELS = {
   maskCount: 'mask:count',
   maskCountCancel: 'mask:count-cancel',
   maskServiceRetry: 'mask:service-retry',
+  /** パノラマのプレビュー(詳細設計 §73.14.1)。main が今の地点の分だけ覚え、viewer:pano-image の応えに添える。 */
+  maskPreview: 'mask:preview',
+  maskPreviewClear: 'mask:preview-clear',
 } as const;
 
 /** 解凍の進み具合の知らせ(詳細設計 §72.6.5)。 */
@@ -1061,6 +1064,13 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   maskCountCancel(): Promise<Result<null>>;
   /** あきらめたヘルパーを、次の頼みで起こし直せるようにする(§73.12.5)。 */
   maskServiceRetry(handle: number): Promise<Result<null>>;
+  /**
+   * 地点 imageId のパノラマのプレビューを作る(§73.14.1)。main が結果を覚え、その地点の viewer:pano-image の応えに patches として添える。
+   * changed は変わるタイルの数。前のプレビューの頼みは取り消す(aborted)。
+   */
+  maskPreview(handle: number, imageId: number, volumes: readonly Volume[]): Promise<Result<MaskPreviewResult>>;
+  /** パノラマのプレビューの頼みを取り消し、覚えを捨てる(§73.14.1)。 */
+  maskPreviewClear(handle: number): Promise<Result<null>>;
   /** ヘルパーの状態と数え上げの知らせ(§73.12.5)。戻りの関数で解除する。 */
   onMaskService(listener: (event: MaskServiceEvent) => void): () => void;
   /** 戻りの関数で解除する。 */

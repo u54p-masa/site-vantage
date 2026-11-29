@@ -268,6 +268,8 @@ describe('preload', () => {
     await bridge.maskCount(4, 9, []);
     await bridge.maskCountCancel();
     await bridge.maskServiceRetry(4);
+    await bridge.maskPreview(4, 1000001, []);
+    await bridge.maskPreviewClear(4);
     const eventChannels: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => !eventChannels.includes(c)));
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cachePin, 3, true);
@@ -388,6 +390,15 @@ describe('preload', () => {
     expect(seen).toEqual(good.map((e) => [e]));
     off();
     expect(emitter.listenerCount(MASK_SERVICE_EVENT)).toBe(0);
+  });
+  it('UT-9569 パノラマのプレビューの口は handle・地点・区画だけを渡す(詳細設計 §73.14.1)', async () => {
+    const { bridge, invoke } = await load();
+    await (bridge.maskPreview as unknown as (...a: unknown[]) => Promise<unknown>)(4, 1000001, [], '/etc/passwd');
+    await (bridge.maskPreviewClear as unknown as (...a: unknown[]) => Promise<unknown>)(4, '/etc/passwd');
+    expect(invoke.mock.calls).toEqual([
+      [CHANNELS.maskPreview, 4, 1000001, []],
+      [CHANNELS.maskPreviewClear, 4],
+    ]);
   });
   it('UT-1053 preload は site:model を handle だけで呼ぶ口として公開する', async () => {
     const { bridge, invoke } = await load();

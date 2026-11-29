@@ -355,7 +355,7 @@ cases:
     expected: "ホストが無ければ idle・null・偽・null、handle 違いは invalidArgument。状態の知らせは starting・ready の 2 つ。probe は ready・pid、kill と retry はホストへ 1 回ずつ。誤りは unsupported と invalid"
   - id: UT-9529
     type: blackbox
-    title: "registerMaskServiceIpc は 3 本を登録し、handle の形を見る"
+    title: "registerMaskServiceIpc は 5 本を登録し、handle の形を見る"
     origin: agent
     status: active
     priority: medium
@@ -363,8 +363,8 @@ cases:
     design_ref: "detailed-design.md §73.12.5"
     spec_file: packages/app/test/main/mask/service-backend.test.ts
     implemented: true
-    input: "登録したチャネル。mask:count の handle 'x'、mask:service-retry の -1。正しい引数の 3 本"
-    expected: "mask:count・mask:count-cancel・mask:service-retry の 3 本。形の違う handle は invalidArgument で本体を呼ばない。正しい引数はそのまま渡して null"
+    input: "登録したチャネル。mask:count の handle 'x'、mask:service-retry の -1、mask:preview の -1、mask:preview-clear の 'x'。正しい引数の 5 本(段 4b のタスク 4 で 2 本を足した)"
+    expected: "mask:count・mask:count-cancel・mask:service-retry・mask:preview・mask:preview-clear の 5 本。形の違う handle は invalidArgument で本体を呼ばない。正しい引数はそのまま渡して、本体の値(null・{ changed })で応える"
   - id: UT-9530
     type: blackbox
     title: "試験の口 maskService・maskServiceKill はヘルパーの状態・pid と kill をつなぎ、main.ts はヘルパーを配線して bundle を閉じる・終えるときに止める"
@@ -460,7 +460,7 @@ cases:
     spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
     implemented: true
     input: "数え終えた後に名前・パノラマの方式を替える。形を替え、待つ間にもう一度替えて区画を足す。区画を 1 つ消す"
-    expected: "名前・処理では待ちが無い。形の替わりは待ちを始め直し(前の待ちを取り消し)、進めると 3 つの区画で 2 回目。消すとその id の数が消え、頼まない"
+    expected: "名前・処理では待ちが無い。形の替わりは待ちを始め直し(前の待ちを取り消し)、進めると 3 つの区画で 2 回目。消すとその id の数が消え、頼まない(数の鍵の並びは問わない。形を替えた id の数は替えたときに捨てる。UT-9564)"
   - id: UT-9538
     type: blackbox
     title: "full の知らせで置き換え、足しの知らせで done・found・unreadable を足し、done === total で done の姿。前の頼みと知らない区画の行は捨てる"
@@ -496,7 +496,7 @@ cases:
     spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
     implemented: true
     input: "mask 偽・loading・mismatch・nodeTooOld・理由の無い失敗・stopped・unavailable のそれぞれで開いて時計を進める。道具がまだ null。数えている途中の stopped と、その後の新しい形"
-    expected: "block は notReady・notReady・notReady・nodeTooOld・nodeNotFound・stopped・nodeNotFound で、maskCount・取り消し・retry は 0 回。道具が null の間は理由無しで待たず、ok で頼む。途中の stopped は取り消しを 1 回送り、以後は頼まない"
+    expected: "block は notReady・notReady・notReady・nodeTooOld・nodeNotFound・stopped・unavailable(段 4b のタスク 4 で nodeNotFound から替えた。UT-9565)で、maskCount・取り消し・retry は 0 回。道具が null の間は理由無しで待たず、ok で頼む。途中の stopped は取り消しを 1 回送り、以後は頼まない"
   - id: UT-9541
     type: blackbox
     title: "maskCount の失敗(aborted のほか)で countFailed が真になり、次の新しい形で試し直す。差し替えた前の頼みの失敗は採らない"
@@ -616,4 +616,4 @@ cases:
     spec_file: packages/app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: "app.config.ts の原文"
-    expected: "工場の組み立て(bridge・MaskService・openHandle・capabilities().mask)、onMaskService から serviceEvent、effect の sync、右パネルが開いて区画が mask かを setSectionOpen へ入れる effect、inject(MaskService) の後の inject(MaskPreviewService) がある"
+    expected: "工場の組み立て(bridge・MaskService・openHandle・capabilities().mask・設定・パノラマの表示の口。後の 2 つは UT-9568)、onMaskService から serviceEvent、effect の sync、右パネルが開いて区画が mask かを setSectionOpen へ入れる effect、inject(MaskService) の後の inject(MaskPreviewService) がある"

@@ -627,6 +627,8 @@ export interface MaskProbe {
   readonly service: MaskServiceState;
   /** 写るパノラマの数(MaskPreviewService.counts の行。done の姿は done = total。§73.13.5)。 */
   readonly counts: readonly MaskCountProbe[];
+  /** パノラマのプレビュー(MaskPreviewService.probePano。§73.14.4)。imageId・changed は最後に届いた応え(無ければ null)。 */
+  readonly panoPreview: { readonly on: boolean; readonly busy: boolean; readonly imageId: number | null; readonly changed: number | null };
 }
 
 /** マスクの口の数え上げの行(§73.13.5)。found は写る地点の imageId、unreadable は読めなかった地点の数。 */
@@ -792,7 +794,8 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
   return { outlines, preview, session, handles, grip, gizmoHandles, proxy, plate, axes, hoverId, panel: { dock, x, y, width, embedHeight, shown }, fill, points };
 }
 
-const MASK_PROBE_KEYS = ['status', 'rows', 'masks2dCount', 'editing', 'hoverId', 'outlines', 'preview', 'service', 'counts'] as const;
+const MASK_PROBE_KEYS = ['status', 'rows', 'masks2dCount', 'editing', 'hoverId', 'outlines', 'preview', 'service', 'counts', 'panoPreview'] as const;
+const MASK_PANO_PREVIEW_KEYS = ['on', 'busy', 'imageId', 'changed'] as const;
 const MASK_COUNT_KEYS = ['id', 'kind', 'done', 'total', 'found', 'unreadable'] as const;
 const MASK_ROW_KEYS = ['id', 'name', 'summary', 'readable', 'outlined'] as const;
 const MASK_PROBE_STATUSES: readonly MaskProbe['status'][] = ['off', 'loading', 'none', 'ready', 'mismatch', 'invalid', 'error'];
@@ -829,7 +832,12 @@ export function parseMaskProbe(value: unknown): MaskProbe | null {
     if (!Array.isArray(found) || !found.every(probeCount)) return null;
     counts.push({ id, kind, done, total, found: [...found] as number[], unreadable });
   }
-  return { status, rows, masks2dCount, editing, hoverId, outlines, preview, service: v['service'], counts };
+  const pano = probeRecord(v['panoPreview'], MASK_PANO_PREVIEW_KEYS);
+  if (pano === null || typeof pano['on'] !== 'boolean' || typeof pano['busy'] !== 'boolean') return null;
+  const countOrNull = (x: unknown): x is number | null => x === null || probeCount(x);
+  if (!countOrNull(pano['imageId']) || !countOrNull(pano['changed'])) return null;
+  const panoPreview = { on: pano['on'], busy: pano['busy'], imageId: pano['imageId'], changed: pano['changed'] };
+  return { status, rows, masks2dCount, editing, hoverId, outlines, preview, service: v['service'], counts, panoPreview };
 }
 
 /** hideVolume().points を確かめる(詳細設計 §62.26.7)。キーの過不足・真偽でない値・知らない理由は null。 */

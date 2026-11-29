@@ -1,9 +1,10 @@
 // 右パネル「マスク」の区画(詳細設計 §73.5、統合の手順 4 の設計 §5.5)。作りはスペースクリアの区画(hide-volume-panel.ts。詳細設計 §62.10)に合わせる:
 // 上から 見出し(題・名前の絞り込み欄)・コマンドバー・書き出しの進み具合と結果の行(§73.9)・状態の行・一覧・2D のマスクの件数・埋め込みの操作パネル(客が mask で埋め込みの姿のとき。§62.28.4)・知らせの行。
 // 行の 3 行目に写るパノラマの数を出し、ヘルパーがあきらめた後は知らせと「もう一度試す」を出す(数は MaskPreviewService。§73.13.3)。
+// コマンドバーの下にプレビューの入切の行と待ちの印を出す(§73.14.4)。
 // 一覧の状態は MaskService が持ち、この部品はチェック・名前の絞り込み・並べ替え・埋め込みの高さのドラッグの暫定値だけを持つ。
 // 押せないボタンは aria-disabled で淡く描き、押下はハンドラの先頭で捨てる(スペースクリアの区画と同じ)。
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal, type Signal } from '@angular/core';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MaskPreviewService } from '../services/mask-preview.service.ts';
@@ -14,6 +15,9 @@ import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SO
 import { maskCountNotes, maskCountText } from './mask-count-ui.ts';
 import { MASK_EXPORT_PHASE_KEYS, elapsedParts, maskExportErrorKey, maskExportWarningKey, maskRowSummary } from './mask-ui.ts';
 import { SvTooltip } from './tooltip.ts';
+
+/** 区画の入切の行のプレビュー(§73.14.4。重ね表示・点群のプレビューは後の段で足す)。 */
+type MaskPreviewToggle = 'panoPreview';
 
 @Component({
   selector: 'sv-mask-panel',
@@ -71,6 +75,17 @@ import { SvTooltip } from './tooltip.ts';
         <!-- 書き出し(押せないときは理由をツールチップに出す。§73.9.3) -->
         <span class="group-gap"></span>
         <button type="button" class="cmd-btn text" data-testid="mask-export" [svTooltip]="exportBlockText()" [attr.aria-disabled]="mask.exportBlock() !== null || null" (click)="runExport()">{{ i18n.t('mask.export.button') }}</button>
+      </div>
+
+      <!-- プレビューの入切の行(§73.14.4)。使えないときは押せない姿で、理由をツールチップに出す。入切は 1 行に 1 つ(足すときは行と previewToggles を 1 つずつ足す) -->
+      <div class="preview-row" data-testid="mask-preview-row">
+        <button type="button" class="toggle-btn" data-testid="mask-toggle-pano-preview" [class.on]="previewToggles.panoPreview.on()" [attr.aria-pressed]="previewToggles.panoPreview.on()" [attr.aria-disabled]="preview.block() !== null || null" [svTooltip]="previewTip('panoPreview')" (click)="togglePreview('panoPreview')">{{ i18n.t('mask.preview.toggle.panoPreview') }}</button>
+        <span class="spacer"></span>
+        @if (preview.panoPreviewBusy()) {
+          <span class="preview-busy" role="status" data-testid="mask-preview-busy">{{ i18n.t('mask.preview.busy') }}</span>
+        } @else if (preview.panoPreviewFailed()) {
+          <span class="preview-failed" role="status" data-testid="mask-preview-failed">{{ i18n.t('mask.preview.failed') }}</span>
+        }
       </div>
 
       <!-- 書き出しの進み具合(段の名前・棒・取り消し。total が 0 なら不定の棒)と結果の行(§73.9.3) -->
@@ -250,6 +265,15 @@ import { SvTooltip } from './tooltip.ts';
     .cmd-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
     .cmd-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
     .group-gap { flex: none; width: 4px; }
+    /* プレビューの入切の行(§73.14.4)。入はアクセントの色で縁取る */
+    .preview-row { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 8px 6px; font-size: 12px; }
+    .toggle-btn { height: 24px; padding: 0 8px; font-size: 12px; color: var(--muted); background: none; border: 1px solid var(--border); border-radius: 12px; cursor: pointer; }
+    .toggle-btn.on { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+    .toggle-btn:hover:not([aria-disabled='true']) { background: var(--hover-bg); }
+    .toggle-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+    .toggle-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+    .preview-busy, .preview-failed { flex: none; color: var(--muted); }
+    .preview-failed { color: var(--state-danger-text); }
     .spacer { flex: 1; }
     .state { flex: none; margin: 0 8px 6px; font-size: 12px; color: var(--muted); }
     .state.problem { color: var(--app-fg); }
@@ -434,6 +458,24 @@ export class MaskPanel {
     const block = this.preview.block();
     return block === null ? null : this.i18n.t(`mask.count.block.${block}`);
   });
+
+  /** プレビューの入切(§73.14.4)。鍵ごとに今の値と書き方。 */
+  protected readonly previewToggles: Readonly<Record<MaskPreviewToggle, { readonly on: Signal<boolean>; set(on: boolean): void }>> = {
+    panoPreview: { on: this.preview.panoPreview, set: (on) => this.preview.setPanoPreview(on) },
+  };
+
+  /** 入切のツールチップ: 使えないときは理由(mask.preview.block.<理由>)、使えるときは入切の説明。 */
+  protected previewTip(key: MaskPreviewToggle): string {
+    const block = this.preview.block();
+    return block === null ? this.i18n.t(`mask.preview.tip.${key}`) : this.i18n.t(`mask.preview.block.${block}`);
+  }
+
+  /** 入切を押す: 使えないときは捨てる(設定の値は残したまま、頼まない。Review Focus 3)。 */
+  protected togglePreview(key: MaskPreviewToggle): void {
+    if (this.preview.block() !== null) return;
+    const t = this.previewToggles[key];
+    t.set(!t.on());
+  }
 
   /** 行の編集が押せないか(始められない・読めない形・直している行)。 */
   protected editDisabled(row: MaskRow, editing: boolean): boolean {

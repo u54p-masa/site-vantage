@@ -23,6 +23,11 @@ export type MaskServiceEvent =
    */
   | { readonly kind: 'count'; readonly request: number; readonly full: boolean; readonly rows: readonly MaskCountRow[] };
 
+/** パノラマのプレビューの応え(mask:preview。§73.14.1)。changed は変わるタイルの数(タイルは main が覚え、viewer:pano-image の応えに添える)。 */
+export interface MaskPreviewResult {
+  readonly changed: number;
+}
+
 /** ヘルパーの知らせのチャネル(§73.12.5)。 */
 export const MASK_SERVICE_EVENT = 'mask:service-event';
 

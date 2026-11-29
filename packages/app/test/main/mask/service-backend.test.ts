@@ -1,12 +1,12 @@
-// main/mask/service-backend.ts MaskServiceBackend・registerMaskServiceIpc(詳細設計 §73.12.5・§73.12.6。単体試験仕様 test-unit/mask-4.yml の UT-9523〜UT-9529・UT-9532・UT-9533)。
-// ホストは作り物(本物の HitLedger を持ち、count の頼みを記録して、試験が onCounted・応え・状態を外から起こす)。
+// main/mask/service-backend.ts MaskServiceBackend・registerMaskServiceIpc(詳細設計 §73.12.5・§73.12.6・§73.14.1。単体試験仕様 test-unit/mask-4.yml の UT-9523〜UT-9529・UT-9532・UT-9533、
+// mask-5.yml の UT-9551〜UT-9554)。ホストは作り物(本物の HitLedger を持ち、count・preview の頼みを記録して、試験が onCounted・応え・状態を外から起こす)。
 import type { WebContents } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { HitLedger } from '../../../src/main/mask/hit-ledger.ts';
 import type { MaskBundle, MaskProjectExtras } from '../../../src/main/mask/mask-backend.ts';
 import { MaskServiceBackend, registerMaskServiceIpc } from '../../../src/main/mask/service-backend.ts';
 import { MaskServiceHost as RealHost } from '../../../src/main/mask/service-host.ts';
-import type { MaskHostCall, MaskHostCounted, MaskHostDeps, MaskHostError, MaskHostState, MaskServiceHost } from '../../../src/main/mask/service-host.ts';
+import type { MaskHostCall, MaskHostCounted, MaskHostDeps, MaskHostError, MaskHostPano, MaskHostState, MaskPreviewTile, MaskServiceHost } from '../../../src/main/mask/service-host.ts';
 import type { ProjectExport, Volume } from '../../../src/shared/be-core.ts';
 import { CHANNELS } from '../../../src/shared/bridge-api.ts';
 import { MASK_MAX_VOLUMES } from '../../../src/shared/mask-api.ts';
@@ -25,12 +25,21 @@ interface FakeCount {
   reject(error: MaskHostError): void;
 }
 
+interface FakePreview {
+  readonly call: MaskHostCall<readonly MaskPreviewTile[]>;
+  readonly args: { readonly pano: number; readonly volumes: readonly Volume[]; readonly masks2d: readonly unknown[]; readonly export: ProjectExport };
+  cancelled: number;
+  resolve(tiles: readonly MaskPreviewTile[]): void;
+  reject(error: MaskHostError): void;
+}
+
 /** 作り物のホスト。hooks は createHost に渡された聞き手。 */
 class FakeHost {
   readonly ledger = new HitLedger([P, Q]);
   state: MaskHostState = 'idle';
   pid: number | null = 4321;
   readonly counts: FakeCount[] = [];
+  readonly previews: FakePreview[] = [];
   retries = 0;
   kills = 0;
   shutdowns = 0;
@@ -61,6 +70,23 @@ class FakeHost {
     this.counts.push(entry);
     return entry.call;
   }
+  preview(args: FakePreview['args']): MaskHostCall<readonly MaskPreviewTile[]> {
+    let resolve!: (tiles: readonly MaskPreviewTile[]) => void;
+    let reject!: (error: MaskHostError) => void;
+    const promise = new Promise<readonly MaskPreviewTile[]>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    const entry: FakePreview = {
+      call: { id: this.#nextId++, promise, cancel: () => (entry.cancelled++, reject({ code: 'ABORTED' })) },
+      args,
+      cancelled: 0,
+      resolve,
+      reject,
+    };
+    this.previews.push(entry);
+    return entry.call;
+  }
   retry(): void {
     this.retries++;
   }
@@ -71,6 +97,7 @@ class FakeHost {
   shutdown(): Promise<void> {
     this.shutdowns++;
     for (const c of this.counts) c.reject({ code: 'ABORTED' });
+    for (const c of this.previews) c.reject({ code: 'ABORTED' });
     if (!this.holdShutdown) return Promise.resolve();
     return new Promise((resolve) => (this.release = resolve));
   }
@@ -104,9 +131,14 @@ const B = volume('b', 4);
 const A2 = volume('a2', 2, '別名');
 const EXTRAS: MaskProjectExtras = { masks2d: [], export: { occlusion: { marginPx: 3 } } };
 const keyOf = (v: Volume): string => maskShapeKey(v, EXTRAS.export.occlusion);
+/** プレビューの地点(データセット ds1 の 0 番と 1 番)。 */
+const PANOS: readonly MaskHostPano[] = [
+  { imageId: P, dataset: 'ds1', index: 0, format: 'equirect', position: [0, 0, 1.5] },
+  { imageId: Q, dataset: 'ds1', index: 1, format: 'equirect', position: [3, 0, 1.5] },
+];
 
 function world() {
-  const bundle1: MaskBundle = { handle: 1, path: '/d/a.bundle', reader: {} as MaskBundle['reader'], panos: [] };
+  const bundle1: MaskBundle = { handle: 1, path: '/d/a.bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
   const state = { current: bundle1 as MaskBundle | null, extras: EXTRAS as MaskProjectExtras | null, busy: false };
   const hosts: FakeHost[] = [];
   const events: MaskServiceEvent[] = [];
@@ -357,14 +389,14 @@ describe('UT-9528 状態は変わったときだけ送り、試験の口・起�
   });
 });
 
-describe('UT-9529 registerMaskServiceIpc は 3 本を登録し、handle の形を見る', () => {
+describe('UT-9529 registerMaskServiceIpc は 5 本を登録し、handle の形を見る', () => {
   it('UT-9529 チャネルと引数の守り', async () => {
     const { ipcMain, routes } = fakeIpcMain();
     const mainFrame = { url: 'app://site-vantage/index.html' };
     const contents = { mainFrame } as unknown as WebContents;
-    const handlers = { count: vi.fn(async () => null), countCancel: vi.fn(async () => null), retry: vi.fn(async () => null) };
+    const handlers = { count: vi.fn(async () => null), countCancel: vi.fn(async () => null), retry: vi.fn(async () => null), preview: vi.fn(async () => ({ changed: 2 })), previewClear: vi.fn(async () => null) };
     registerMaskServiceIpc(ipcMain, () => contents, handlers);
-    expect(new Set(routes.keys())).toEqual(new Set([CHANNELS.maskCount, CHANNELS.maskCountCancel, CHANNELS.maskServiceRetry]));
+    expect(new Set(routes.keys())).toEqual(new Set([CHANNELS.maskCount, CHANNELS.maskCountCancel, CHANNELS.maskServiceRetry, CHANNELS.maskPreview, CHANNELS.maskPreviewClear]));
     const call = (channel: string, ...args: unknown[]) => routes.get(channel)!({ sender: contents, senderFrame: mainFrame } as never, ...args);
     expect(await call(CHANNELS.maskCount, 'x', 0, [])).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
     expect(await call(CHANNELS.maskServiceRetry, -1)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
@@ -375,6 +407,15 @@ describe('UT-9529 registerMaskServiceIpc は 3 本を登録し、handle の形�
     expect(await call(CHANNELS.maskCountCancel)).toEqual({ ok: true, value: null });
     expect(await call(CHANNELS.maskServiceRetry, 3)).toEqual({ ok: true, value: null });
     expect(handlers.retry).toHaveBeenCalledWith(3);
+    // パノラマのプレビュー(§73.14.1): handle の形だけをここで見て、地点と区画はそのまま渡す。
+    expect(await call(CHANNELS.maskPreview, -1, P, [A])).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.maskPreviewClear, 'x')).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(handlers.preview).not.toHaveBeenCalled();
+    expect(handlers.previewClear).not.toHaveBeenCalled();
+    expect(await call(CHANNELS.maskPreview, 3, P, [A])).toEqual({ ok: true, value: { changed: 2 } });
+    expect(handlers.preview).toHaveBeenCalledWith(3, P, [A]);
+    expect(await call(CHANNELS.maskPreviewClear, 3)).toEqual({ ok: true, value: null });
+    expect(handlers.previewClear).toHaveBeenCalledWith(3);
   });
 });
 
@@ -442,5 +483,153 @@ describe('UT-9533 host.count が同期に投げても、今の数え上げを残
     expect(counts(w.events).at(-1)).toMatchObject({ request: 2, full: false });
     host.counts[1]!.resolve();
     expect(await next).toBeNull();
+  });
+});
+
+const tile = (region: number, byte = region): MaskPreviewTile => ({ region, mime: 'image/jpeg', bytes: Uint8Array.from([0xff, 0xd8, byte]) });
+const NONE: Volume = { ...volume('n', 6), panorama: { method: 'none' } };
+const MASK2D = (dataset: string, index: number, id = `${dataset}-${index}`) => ({ id, target: { dataset, index }, shape: { points: [] }, panorama: { method: 'fill' } });
+
+describe('UT-9551 preview は地点・区画の列・区画の形・bundle・区画のほかの中身を見て、守りの外はホストを作らずに断る', () => {
+  it('UT-9551 a. 地点が整数でない・一覧に無い、区画の列・形が合わない、extras が null は invalidArgument。bundle でなければ unsupported', async () => {
+    const w = world();
+    for (const bad of [-1, 1.5, '1000000', null, 999]) expect(await kindOf(w.backend.preview(1, bad, [A])), String(bad)).toBe('invalidArgument');
+    for (const bad of [null, {}, 'x']) expect(await kindOf(w.backend.preview(1, P, bad)), JSON.stringify(bad)).toBe('invalidArgument');
+    expect(await kindOf(w.backend.preview(1, P, Array.from({ length: MASK_MAX_VOLUMES + 1 }, () => A)))).toBe('invalidArgument');
+    for (const bad of [null, 3, { id: 1, shape: A.shape }, { ...A, shape: null }]) expect(await kindOf(w.backend.preview(1, P, [bad])), JSON.stringify(bad)).toBe('invalidArgument');
+    // パノラマの方式が「なし」の区画も確かめる(送らないが、形の読めない区画は頼み全体を断る)。
+    expect(await kindOf(w.backend.preview(1, P, [A, { ...NONE, shape: null }]))).toBe('invalidArgument');
+    expect(await kindOf(w.backend.preview(2, P, [A]))).toBe('invalidArgument');
+    w.state.extras = null;
+    expect(await kindOf(w.backend.preview(1, P, [A]))).toBe('invalidArgument');
+    w.state.current = null;
+    expect(await kindOf(w.backend.preview(1, P, [A]))).toBe('unsupported');
+    expect(await kindOf(w.backend.previewClear(1))).toBe('unsupported');
+    expect(w.hosts).toHaveLength(0);
+    expect(w.backend.panoPatches(1, P)).toBeNull();
+  });
+});
+
+describe('UT-9552 preview は方式「なし」でない区画とその地点の 2D のマスクと書き出しの設定を送り、返ったタイルを覚えて changed を返す。panoPatches は handle と地点が合うときだけ返す', () => {
+  it('UT-9552 a. 送るもの・覚えるもの・panoPatches', async () => {
+    const w = world();
+    const extras: MaskProjectExtras = { masks2d: [MASK2D('ds1', 1), MASK2D('ds1', 0), MASK2D('ds2', 1), { id: 'broken' }, null], export: { occlusion: { marginPx: 3 }, panorama: { method: 'fill' } } as ProjectExport };
+    w.state.extras = extras;
+    const pending = w.backend.preview(1, Q, [A, NONE, B]);
+    const host = w.host();
+    expect(host.previews).toHaveLength(1);
+    const args = host.previews[0]!.args;
+    expect(args.pano).toBe(Q);
+    expect(args.volumes.map((v) => v.id)).toEqual(['a', 'b']);
+    expect(args.masks2d).toEqual([MASK2D('ds1', 1)]);
+    expect(args.export).toBe(extras.export);
+    // 応えの前は覚えていない。
+    expect(w.backend.panoPatches(1, Q)).toBeNull();
+    host.previews[0]!.resolve([tile(3), tile(17)]);
+    expect(await pending).toEqual({ changed: 2 });
+    expect(w.backend.panoPatches(1, Q)).toEqual([
+      { region: 3, bytes: Uint8Array.from([0xff, 0xd8, 3]) },
+      { region: 17, bytes: Uint8Array.from([0xff, 0xd8, 17]) },
+    ]);
+    // handle か地点が違えば null。
+    expect(w.backend.panoPatches(2, Q)).toBeNull();
+    expect(w.backend.panoPatches(1, P)).toBeNull();
+    // ヘルパーの知らせ(count)は送らない。
+    expect(counts(w.events)).toEqual([]);
+  });
+  it('UT-9552 b. 当てるものが無い(方式「なし」だけ・その地点の 2D のマスクが無い)ならヘルパーを起こさず changed 0 で、空の覚えにする', async () => {
+    const w = world();
+    w.state.extras = { masks2d: [MASK2D('ds1', 1)], export: {} };
+    expect(await w.backend.preview(1, P, [NONE])).toEqual({ changed: 0 });
+    expect(await w.backend.preview(1, P, [])).toEqual({ changed: 0 });
+    expect(w.hosts).toHaveLength(0);
+    expect(w.backend.panoPatches(1, P)).toEqual([]);
+    // 区画が無くても、その地点の 2D のマスクがあれば頼む。
+    void w.backend.preview(1, Q, []);
+    expect(w.host().previews[0]!.args).toMatchObject({ pano: Q, volumes: [], masks2d: [MASK2D('ds1', 1)] });
+  });
+});
+
+describe('UT-9553 覚えは 1 地点ぶん: 別の地点の preview が始まると前の覚えを捨て、同じ地点は新しい応えが届くまで前の覚えを残す。previewClear・bundleClosed で捨てる', () => {
+  it('UT-9553 a. 地点を替える・同じ地点で出し直す', async () => {
+    const w = world();
+    const first = w.backend.preview(1, P, [A]);
+    w.host().previews[0]!.resolve([tile(1)]);
+    await first;
+    // 同じ地点の出し直し: 届くまでは前の覚え、届いたら置き換え。
+    const again = w.backend.preview(1, P, [B]);
+    expect(w.backend.panoPatches(1, P)?.map((p) => p.region)).toEqual([1]);
+    w.host().previews[1]!.resolve([tile(2), tile(5)]);
+    expect(await again).toEqual({ changed: 2 });
+    expect(w.backend.panoPatches(1, P)?.map((p) => p.region)).toEqual([2, 5]);
+    // 別の地点: 始めた時に前の覚えを捨てる。
+    const other = w.backend.preview(1, Q, [A]);
+    expect(w.backend.panoPatches(1, P)).toBeNull();
+    expect(w.backend.panoPatches(1, Q)).toBeNull();
+    w.host().previews[2]!.resolve([tile(9)]);
+    await other;
+    expect(w.backend.panoPatches(1, Q)?.map((p) => p.region)).toEqual([9]);
+    expect(w.backend.panoPatches(1, P)).toBeNull();
+  });
+  it('UT-9553 b. previewClear・bundleClosed で捨てる', async () => {
+    const w = world();
+    const first = w.backend.preview(1, P, [A]);
+    w.host().previews[0]!.resolve([tile(1)]);
+    await first;
+    expect(await w.backend.previewClear(1)).toBeNull();
+    expect(w.backend.panoPatches(1, P)).toBeNull();
+    const second = w.backend.preview(1, P, [A]);
+    w.host().previews[1]!.resolve([tile(1)]);
+    await second;
+    await w.backend.bundleClosed();
+    expect(w.backend.panoPatches(1, P)).toBeNull();
+  });
+});
+
+describe('UT-9554 応えを待つ間に bundle が替わる・取り消すと覚えずに aborted。新しい preview と previewClear は前の preview を取り消す。書き出しの間は送らずに aborted で、覚えはそのまま', () => {
+  it('UT-9554 a. bundle が替わった(Review Focus 1)', async () => {
+    const w = world();
+    const pending = w.backend.preview(1, P, [A]);
+    const host = w.host();
+    w.state.current = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
+    host.previews[0]!.resolve([tile(1)]);
+    expect(await kindOf(pending)).toBe('aborted');
+    expect(w.backend.panoPatches(1, P)).toBeNull();
+    expect(w.backend.panoPatches(2, P)).toBeNull();
+  });
+  it('UT-9554 b. 新しい preview・previewClear は前の頼みを取り消す(Review Focus 4)。取り消した後に解けた応えも覚えない', async () => {
+    const w = world();
+    const first = w.backend.preview(1, P, [A]);
+    const second = w.backend.preview(1, P, [B]);
+    const host = w.host();
+    expect(host.previews.map((p) => p.cancelled)).toEqual([1, 0]);
+    expect(await kindOf(first)).toBe('aborted');
+    expect(await kindOf(w.backend.previewClear(1))).toBeNull();
+    expect(host.previews[1]!.cancelled).toBe(1);
+    expect(await kindOf(second)).toBe('aborted');
+    // 取り消しを無視して解ける作り物でも、取り消した頼みの応えは覚えない。
+    const third = w.backend.preview(1, P, [A]);
+    host.previews[2]!.call.cancel = () => undefined;
+    void w.backend.previewClear(1);
+    host.previews[2]!.resolve([tile(4)]);
+    expect(await kindOf(third)).toBe('aborted');
+    expect(w.backend.panoPatches(1, P)).toBeNull();
+    // ほかのヘルパーの誤りは invalid、使えないは unsupported(数え上げと同じ写し)。
+    const failed = w.backend.preview(1, P, [A]);
+    host.previews[3]!.reject({ code: 'PANO_READ_FAILED' });
+    expect(await kindOf(failed)).toBe('invalid');
+    const down = w.backend.preview(1, P, [A]);
+    host.previews[4]!.reject({ code: 'MASK_SERVICE_UNAVAILABLE' });
+    expect(await kindOf(down)).toBe('unsupported');
+  });
+  it('UT-9554 c. 書き出しの間(Review Focus 2)', async () => {
+    const w = world();
+    const first = w.backend.preview(1, P, [A]);
+    w.host().previews[0]!.resolve([tile(1)]);
+    await first;
+    w.state.busy = true;
+    expect(await kindOf(w.backend.preview(1, Q, [A]))).toBe('aborted');
+    expect(w.host().previews).toHaveLength(1);
+    expect(w.backend.panoPatches(1, P)?.map((p) => p.region)).toEqual([1]);
   });
 });

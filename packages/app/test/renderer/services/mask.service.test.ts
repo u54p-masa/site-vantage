@@ -1,4 +1,4 @@
-// マスクの一覧と編集と書き出し(詳細設計 §73.4・§73.9。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414・UT-9419・UT-9420・UT-9436〜UT-9438・UT-9466〜UT-9473、mask-3.yml の UT-9492〜UT-9496)。
+// マスクの一覧と編集と書き出し(詳細設計 §73.4・§73.9。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414・UT-9419・UT-9420・UT-9436〜UT-9438・UT-9466〜UT-9473、mask-3.yml の UT-9492〜UT-9496、mask-5.yml の UT-9558)。
 // bridge は作り物(応答を試験が返す)。hide は本物の HideVolumeService を、hide-volume-guest.test.ts と同じ組み立て(実物の SettingsService と NoticeService)で使う。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,7 +11,7 @@ import { applyMaskShape, maskShapeOf, newMaskVolume, type MaskShape } from '../.
 import type { Box3 } from '../../../src/shared/node-box.ts';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
 import { HideVolumeService } from '../../../src/renderer/services/hide-volume.service.ts';
-import { MASK_TEXT_KEYS, MaskService, maskOverwriteAsk, type MaskOverwrite } from '../../../src/renderer/services/mask.service.ts';
+import { MASK_TEXT_KEYS, MaskService, maskOverwriteAsk, sameMaskVolumes, type MaskOverwrite } from '../../../src/renderer/services/mask.service.ts';
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
 import { SettingsService, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
@@ -1161,5 +1161,78 @@ describe('UT-9496 maskExportAbort が reject・Result の失敗なら、同じ�
     answer(err('server'));
     await flush();
     expect(late.mask.exportState()).toMatchObject({ kind: 'running', aborting: true });
+  });
+});
+
+describe('UT-9558 effectiveVolumes はセッションが無ければ volumes と同じ参照。編集のセッションはその区画だけ形と属性が替わり、追加のセッションは置いた後に 1 つ増える(詳細設計 §73.14.4)', () => {
+  it('UT-9558 a. セッションが無い・スペースクリアのセッションは volumes と同じ参照', async () => {
+    const h = harness();
+    const before = [hRect(), vertical()];
+    await h.open(ready(before));
+    expect(h.mask.effectiveVolumes()).toBe(h.mask.volumes());
+    // スペースクリア(客でない)のセッションは当てない。
+    h.hide.startCreate([1, 2, 0]);
+    expect(h.hide.session()).not.toBeNull();
+    expect(h.mask.effectiveVolumes()).toBe(h.mask.volumes());
+  });
+  it('UT-9558 b. 編集のセッション: 形を動かす・処理を替えるとその区画だけ替わり、ほかは同じ物。形や処理に触らない操作では同じ参照のまま', async () => {
+    const h = harness();
+    const before = [hRect(), vertical()];
+    await h.open(ready(before));
+    h.mask.startEdit('a');
+    // 始めただけ(形・処理に触っていない)なら、中身は保存してある列と同じ。
+    expect(h.mask.effectiveVolumes()).toEqual(before);
+    const untouched = h.mask.effectiveVolumes();
+    h.hide.setName('名前だけ');
+    expect(h.mask.effectiveVolumes()).toBe(untouched);
+    h.hide.nudgeMove('x', 1);
+    const shape = h.hide.session()!.shape! as MaskShape;
+    const moved = h.mask.effectiveVolumes();
+    expect(moved[0]).toEqual(applyMaskShape(before[0]!, shape));
+    expect(moved[0]!.name).toBe(before[0]!.name);
+    expect(moved[1]).toBe(before[1]);
+    h.mask.setPanorama({ method: 'fill', fillColor: '#FF0000' });
+    const filled = h.mask.effectiveVolumes()[0]!;
+    expect(filled.panorama).toMatchObject({ method: 'fill', fillColor: '#ff0000' });
+    expect(maskShapeOf(filled)).toEqual(maskShapeOf(applyMaskShape(before[0]!, shape)));
+    // 保存前の volumes は替わらない。セッションを取り消すと、volumes と同じ参照へ戻る。
+    expect(h.mask.volumes()).toEqual(before);
+    h.hide.cancel();
+    expect(h.mask.effectiveVolumes()).toBe(h.mask.volumes());
+  });
+  it('UT-9558 c. 追加のセッション: 置く前は volumes と同じ参照、置いた後は後ろに 1 つ(形はセッションの形、処理は処理の欄)', async () => {
+    const h = harness();
+    const before = [hRect()];
+    await h.open(ready(before));
+    h.mask.startCreate(null);
+    expect(h.hide.session()!.shape).toBeNull();
+    expect(h.mask.effectiveVolumes()).toBe(h.mask.volumes());
+    h.hide.cancel();
+    h.mask.startCreate([1, 2, 0], [0, 0, 1]);
+    h.mask.setPanorama({ method: 'mosaic' });
+    const shape = h.hide.session()!.shape! as MaskShape;
+    const list = h.mask.effectiveVolumes();
+    expect(list).toHaveLength(2);
+    expect(list[0]).toBe(before[0]);
+    expect(maskShapeOf(list[1]!)).toEqual(maskShapeOf(newMaskVolume('x', 'x', shape)));
+    expect(list[1]!.panorama.method).toBe('mosaic');
+    expect(new Set(list.map((v) => v.id)).size).toBe(2);
+  });
+});
+
+describe('UT-9558 d. 保存した後(セッションが終わった)は volumes と同じ参照へ戻り、sameMaskVolumes は中身で比べる', () => {
+  it('UT-9558 d. 保存の後', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    h.mask.startEdit('a');
+    h.hide.nudgeMove('x', 1);
+    const during = h.mask.effectiveVolumes();
+    h.hide.save();
+    await flush();
+    await h.save(ok(null));
+    expect(h.mask.effectiveVolumes()).toBe(h.mask.volumes());
+    expect(sameMaskVolumes(during, h.mask.volumes())).toBe(true);
+    expect(sameMaskVolumes(during, [hRect()])).toBe(false);
+    expect(sameMaskVolumes([], [hRect()])).toBe(false);
   });
 });

@@ -188,3 +188,35 @@ describe('UT-5513 panoDepth は写真と同じ目次から奥行きの段(エン
     expect(await s.panoDepth({ handle: 7, imageId: 1 })).toEqual({ ok: true, value: null });
   });
 });
+
+describe('UT-9555 正距円筒の応えは panoPatches が値を返すと patches を添え、null・空・deps が無いときは今と同じ(patches の鍵が無い。詳細設計 §73.14.2)', () => {
+  const PATCHES = [{ region: 3, bytes: Uint8Array.from([0xff, 0xd8, 1]) }];
+  it('UT-9555 a. 覚えているプレビューの地点は、どの段でも patches を添える。panoPatches には handle と imageId を渡す', async () => {
+    const { src } = source({ [P1]: EQ });
+    const asked: [number, number][] = [];
+    const s = new ViewerService({ createWorker: noWorker, panoPatches: (handle, imageId) => (asked.push([handle, imageId]), PATCHES) });
+    s.siteOpened({ siteId: 1, handle: 5, source: src, pinned: null, offline: false });
+    for (const stage of ['coarse', 'medium', 'fine'] as const) {
+      const r = await s.panoImage({ handle: 5, imageId: 1, stage });
+      expect(r.ok && r.value.kind === 'tiles' && r.value.patches, stage).toEqual(PATCHES);
+    }
+    expect(asked).toEqual([
+      [5, 1],
+      [5, 1],
+      [5, 1],
+    ]);
+  });
+  it('UT-9555 b. null・空の列・deps が無い(IVION のサイトと同じ)ときは鍵ごと無く、応えは deps の無いときと同じ', async () => {
+    const plain = new ViewerService({ createWorker: noWorker });
+    plain.siteOpened({ siteId: 7, handle: 5, source: source({ [P1]: EQ }).src, pinned: null, offline: false });
+    const base = await plain.panoImage({ handle: 5, imageId: 1, stage: 'medium' });
+    expect(base.ok && Object.keys(base.value).sort()).toEqual(['columns', 'kind', 'level', 'rows', 'tileHeight', 'tileWidth', 'tiles']);
+    for (const value of [null, []]) {
+      const s = new ViewerService({ createWorker: noWorker, panoPatches: () => value });
+      s.siteOpened({ siteId: 7, handle: 5, source: source({ [P1]: EQ }).src, pinned: null, offline: false });
+      const r = await s.panoImage({ handle: 5, imageId: 1, stage: 'medium' });
+      expect(r, JSON.stringify(value)).toEqual(base);
+      expect(r.ok && 'patches' in r.value).toBe(false);
+    }
+  });
+});

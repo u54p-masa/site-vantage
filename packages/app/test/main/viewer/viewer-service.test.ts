@@ -462,3 +462,15 @@ function pngTile(): Uint8Array {
   ihdr[9] = 2;
   return new Uint8Array(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.from([0, 232, 3, 0]))), chunk('IEND', new Uint8Array())]));
 }
+
+describe('UT-9555 c. キューブの型の応えには patches を添えず、panoPatches を引かない(キューブのプレビューは後の段。詳細設計 §73.14.2)', () => {
+  it('UT-9555 c. キューブの型', async () => {
+    const w = worker();
+    let asked = 0;
+    const s = new ViewerService({ createWorker: () => w.port, panoPatches: () => (asked++, [{ region: 0, bytes: Uint8Array.from([1]) }]) });
+    s.siteOpened({ siteId: 1, handle: 5, source: source([row(1)]), pinned: pinned({ pano: async (id) => (id === 1 ? CUBE : null) }), offline: false });
+    const r = await s.panoImage({ handle: 5, imageId: 1, stage: 'coarse' });
+    expect(r).toEqual({ ok: true, value: { kind: 'jpeg', level: null, jpeg: Uint8Array.from([lenByte(CUBE)]), width: 1024, height: 512 } });
+    expect(asked).toBe(0);
+  });
+});

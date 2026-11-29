@@ -13,7 +13,7 @@ import type { ViewerStats } from '../../shared/test-probe.ts';
 import { NVR_HEAD_GUESS_BYTES, type NvrIndex, levelFor, levelRange, parseNvrIndex, sliceRange, splitLevel, tailRange } from './pano-nvr-index.ts';
 import { NVR_DEPTH_FIRST, depthMmFromTiles } from '../ai/nvr-depth.ts';
 import { err, ok, type Result } from '../../shared/result.ts';
-import { VIEW_PANO_WIDTH, type FloorMapList, type TiledMapInfo, type TiledMapRequest, type TiledMapTiles, type ViewPano, type ViewPanoDepth, type ViewPanoDepthRequest, type ViewPanoImage, type ViewPanoImageRequest, type ViewPanoList } from '../../shared/viewer-api.ts';
+import { VIEW_PANO_WIDTH, type FloorMapList, type TiledMapInfo, type TiledMapRequest, type TiledMapTiles, type ViewPano, type ViewPanoDepth, type ViewPanoDepthRequest, type ViewPanoImage, type ViewPanoImageRequest, type ViewPanoList, type ViewPanoPatch } from '../../shared/viewer-api.ts';
 import { IvionError } from '../ivion-client.ts';
 import { TILED_FETCH_CONCURRENCY, VIEWER_TILED_KEEP, fetchTiledEntry, readTiledIndex, readTiledMapList, splitTiledMap, tiledInfo, type TiledIndex, type TiledMapRow } from './tiled-map.ts';
 import { onlineGridmapReader, pinnedGridmapReader, readFloorMaps, type GridmapFiles, type GridmapReader, type GridmapSource } from './gridmap.ts';
@@ -81,6 +81,11 @@ export interface ViewerBackendHooks {
 
 export interface ViewerServiceDeps {
   readonly createWorker: () => PanoWorkerPort;
+  /**
+   * マスクのパノラマのプレビュー(詳細設計 §73.14.2。MaskServiceBackend.panoPatches)。正距円筒の応えにだけ、値があれば patches として添える。
+   * IVION のサイト・覚えていない地点は null(応えは今と同じで、patches の鍵を持たない)。
+   */
+  readonly panoPatches?: (handle: number, imageId: number) => readonly ViewPanoPatch[] | null;
 }
 
 interface SiteState extends ViewerOpenSite {
@@ -263,7 +268,10 @@ export class ViewerService implements ViewerBackendHooks {
       tiles = deeper.value;
     }
     const tile = size0.width * 2 ** level;
-    return ok({ kind: 'tiles', level, columns: 8, rows: 4, tileWidth: tile, tileHeight: tile, tiles: tiles.map((t) => t.slice()) });
+    const value: ViewPanoImage = { kind: 'tiles', level, columns: 8, rows: 4, tileWidth: tile, tileHeight: tile, tiles: tiles.map((t) => t.slice()) };
+    // マスクのプレビュー(§73.14.2)は、どの段にも一番細かい段のタイルのまま添える(レンダラが段の大きさに縮めて描く)。
+    const patches = this.#deps.panoPatches?.(request.handle, request.imageId) ?? null;
+    return ok(patches === null || patches.length === 0 ? value : { ...value, patches });
   }
 
   /** キューブの型: 今までどおり .nvr の全体を引き、worker で正距円筒の JPEG にする。 */

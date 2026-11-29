@@ -2049,6 +2049,7 @@ export class Viewport implements OnDestroy {
       preview: this.#maskOutline.probePreview(),
       service: this.#maskPreview.serviceState(),
       counts: [...this.#maskPreview.counts()].map(([id, c]) => ({ id, kind: c.kind, done: c.kind === 'done' ? c.total : c.done, total: c.total, found: [...c.found], unreadable: c.unreadable })),
+      panoPreview: this.#maskPreview.probePano(),
     };
   }
 

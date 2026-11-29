@@ -50,8 +50,27 @@ export interface ViewPanoImageRequest {
  * jpeg はキューブの型を組み直した JPEG。level は .nvr の段(jpeg は null)。
  */
 export type ViewPanoImage =
-  | { readonly kind: 'tiles'; readonly level: number; readonly columns: number; readonly rows: number; readonly tileWidth: number; readonly tileHeight: number; readonly tiles: readonly Uint8Array[] }
+  | {
+      readonly kind: 'tiles';
+      readonly level: number;
+      readonly columns: number;
+      readonly rows: number;
+      readonly tileWidth: number;
+      readonly tileHeight: number;
+      readonly tiles: readonly Uint8Array[];
+      /** マスクのパノラマのプレビュー(詳細設計 §73.14.2)。bundle で覚えているプレビューの地点のときだけ付く(IVION のサイト・無いときは鍵ごと無い)。 */
+      readonly patches?: readonly ViewPanoPatch[];
+    }
   | { readonly kind: 'jpeg'; readonly level: null; readonly jpeg: Uint8Array; readonly width: number; readonly height: number };
+
+/**
+ * マスクのプレビューのタイル 1 枚(詳細設計 §73.14.1)。region は columns × rows の行優先の番号、bytes は .nvr の一番細かい段の大きさのタイル(JPEG か WebP)。
+ * レンダラは土台の段のタイルの大きさに縮めて、土台の上に描く。
+ */
+export interface ViewPanoPatch {
+  readonly region: number;
+  readonly bytes: Uint8Array;
+}
 
 /** パノラマ 1 枚の奥行きの画像の要求(詳細設計 §21.4.16)。 */
 export interface ViewPanoDepthRequest {

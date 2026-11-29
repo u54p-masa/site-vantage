@@ -82,6 +82,12 @@ export class PanoViewService {
   prefetchCount: number;
   /** 先読みした粗い段の絵(画像 ID → 絵と段)。 */
   readonly #shelf = new PanoShelf<Shelved>();
+  /** 段を読み進めている open の世代(読み終えた・読んでいなければ null。§73.14.4)。 */
+  #staging: number | null = null;
+  /** 段を読み進めている間に refreshImage を頼まれた(読み終えた後に読み直す)。 */
+  #refreshAfterStages = false;
+  /** refreshImage の番号(後の読み直しだけを載せる)。 */
+  #refreshSeq = 0;
 
   /** 表示するパノラマ(非表示と、表示していないデータセットのものを除く)。 */
   readonly panos = computed<readonly ViewPano[]>(() => {
@@ -185,6 +191,8 @@ export class PanoViewService {
       port.setDepth(imageId, r.ok ? r.value : null);
     });
     const alive = (): boolean => gen === this.#gen && this.#port === port && this.current()?.imageId === imageId;
+    this.#staging = gen;
+    this.#refreshAfterStages = false;
     for (const stage of ['medium', 'fine'] as const) {
       const next = await this.#image(handle, imageId, stage);
       if (!alive()) {
@@ -199,8 +207,40 @@ export class PanoViewService {
       } else next.bitmap.close();
       this.stage.set(stage);
     }
+    this.#staging = null;
+    // 段を読む間に頼まれた読み直し(マスクのプレビューが届いた。§73.14.4)は、頼みより前に出した段の応えで上書きされないよう、読み終えてから行う。
+    if (this.#refreshAfterStages) {
+      this.#refreshAfterStages = false;
+      void this.refreshImage();
+    }
     void this.#prefetch(handle, pano, gen);
     return true;
+  }
+
+  /**
+   * 今の地点の画像を、今の段でもう一度読んで載せ直す(マスクのプレビューの出し直し・取り消し。詳細設計 §73.14.4)。地点が変わっていたら何もしない。
+   * open が段を読み進めている間は、読み終えた後に行う。続けて頼まれたら、最後の読み直しの応えだけを載せる。読めなければ前の画像のまま。
+   */
+  async refreshImage(): Promise<void> {
+    const handle = this.#handle;
+    const port = this.#port;
+    const pano = this.current();
+    const stage = this.stage();
+    if (handle === null || port === null || pano === null || stage === null || this.kind() !== 'pano') return;
+    const gen = this.#gen;
+    if (this.#staging === gen) {
+      this.#refreshAfterStages = true;
+      return;
+    }
+    const seq = ++this.#refreshSeq;
+    const imageId = pano.imageId;
+    const next = await this.#image(handle, imageId, stage);
+    if (next === null) return;
+    if (seq !== this.#refreshSeq || gen !== this.#gen || this.#port !== port || this.#handle !== handle || this.current()?.imageId !== imageId) {
+      next.close();
+      return;
+    }
+    port.setImage(imageId, next.bitmap);
   }
 
   /** プライマリ以外の 3D 表示のペインのパノラマの写真(詳細設計 §58.16)。今のサイトの写真の段を読んで返す(読めなければ null)。 */
