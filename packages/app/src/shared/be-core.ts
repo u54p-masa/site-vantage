@@ -15,7 +15,9 @@ export {
   frameOf,
   fromLocal,
   newVolumeProcesses,
+  normalizeVolume,
   rectPolygon,
+  resolveExportSettings,
   resolveVolumePanorama,
   resolveVolumePointCloud,
   rotateByQuat,
@@ -27,4 +29,36 @@ export {
   wrapCubePixel,
   wrapEquirectPixel,
 } from '../../../core/src/geometry.ts';
-export type { CloudProcess, FacePosition, MaskProjectData, NvrFormat, Quat, Vec3, Volume, VolumePanorama, VolumePanoramaMethod, VolumePointCloud, VolumeShape } from '../../../core/src/geometry.ts';
+export type {
+  CloudProcess,
+  ErrorCode,
+  FacePosition,
+  Mask2d,
+  MaskProjectData,
+  NvrFormat,
+  ProjectExport,
+  Quat,
+  Vec3,
+  Volume,
+  VolumePanorama,
+  VolumePanoramaMethod,
+  VolumePointCloud,
+  VolumeShape,
+} from '../../../core/src/geometry.ts';
+// マスクのヘルパーの行の型(core の mask/service-protocol.ts。詳細設計 §73.12.3)。出力先の確かめ(checkOutput)は使わない。
+export type {
+  CloudPreviewArgs,
+  CloudPreviewPaintLine,
+  CloudPreviewValue,
+  CountArgs,
+  OverlayArgs,
+  OverlayValue,
+  PreviewArgs,
+  PreviewValue,
+  ServiceError,
+  ServiceOverlayRect,
+  ServicePano,
+  ServiceRequest,
+  ServiceResponse,
+  ServiceVolume,
+} from '../../../core/src/geometry.ts';

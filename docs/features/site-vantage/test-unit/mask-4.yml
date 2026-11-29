@@ -1,0 +1,197 @@
+# test-unit.yml の分割パーツ(マスクの続き 3。統合の手順 4b: プレビューと数え上げ)。帯は UT-9500 から。前は mask-3.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# タスク 1(UT-9500〜UT-9515): ヘルパーの土台(§73.12.1〜§73.12.3)。鍵・台帳・順は純関数。ホストは偽の spawn(子ごとに pid を振り、標準入力の行を記録し、標準出力へ塊を流し、close を外から起こす)と偽の locate。
+# bundle-editor の edit-keys.test.ts・hit-ledger.test.ts・hit-counter.test.ts・mask-service-host.test.ts を、地点を imageId にして移したもの。
+cases:
+  - id: UT-9500
+    type: blackbox
+    title: "maskShapeKey は形・高さ・解決した隠れの設定だけで決まり、名前・id・処理・キーの順では変わらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-keys.ts の maskShapeKey"
+    design_ref: "detailed-design.md §73.12.1"
+    spec_file: packages/app/test/shared/mask-keys.test.ts
+    implemented: true
+    input: "矩形の区画 B に、名前・id・点群の方式 4 つ・パノラマ none・shape のキーの逆順・既定値と同じ隠れの設定。中心 x・y・幅・奥行き・回転・zBottom・zTop・隠れの設定・多角形を 1 つずつ変えた 9 つ"
+    expected: "前者は B と同じ鍵。後者と B の 10 個の鍵は互いに違う"
+  - id: UT-9501
+    type: blackbox
+    title: "maskShapeKey は水平(向きを省いたものを含む)で bundle-editor と同じ文字列、垂直・自由は末尾に面を足す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-keys.ts の maskShapeKey"
+    design_ref: "detailed-design.md §73.12.1"
+    spec_file: packages/app/test/shared/mask-keys.test.ts
+    implemented: true
+    input: "向きを省いた矩形と orientation horizontal。垂直の V1(面の点 (2, 1)・向き 90°)と、向き 91°・面の点 (2, 1.5)。自由の面(origin (2,1,0)・u (1,0,0)・w (0,1,0))"
+    expected: "水平は '[[\"rect\",1,1,2,2,0],0,1,2,0.1]'。V1 は末尾に [\"vertical\",2,1,90]、自由は [\"free\",2,1,0,1,0,0,0,1,0]。V1 と面を変えた 2 つの鍵は互いに違う"
+  - id: UT-9502
+    type: blackbox
+    title: "maskPaintKey は形と点群の方式・塗りに効く値で決まり、パノラマの設定・名前・使わない値では変わらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-keys.ts の maskPaintKey"
+    design_ref: "detailed-design.md §73.12.1"
+    spec_file: packages/app/test/shared/mask-keys.test.ts
+    implemented: true
+    input: "切り取り・ぼかす 10・20・モザイク 10・べた塗り #ff0000・average・高さ違い。パノラマ none・名前・id・使わない強さと色・色の大文字・省いた強さ。向きを省いたもの・horizontal・垂直・向き 91°"
+    expected: "前の 7 つは互いに違う。パノラマ・名前・id・使わない値・大文字・省いた既定値(5 cm)では同じ。向きを省いたものと horizontal は同じで、垂直と向き 91° はそれぞれ違う"
+  - id: UT-9503
+    type: blackbox
+    title: "HitLedger は (imageId, 鍵) ごとに当たる・当たらない・読めないを持ち、残りの組と鍵ごとの数えた数・全数・写る地点を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/hit-ledger.ts の HitLedger"
+    design_ref: "detailed-design.md §73.12.2"
+    spec_file: packages/app/test/main/mask/hit-ledger.test.ts
+    implemented: true
+    input: "地点 P・Q・R。P に k1 hit・k2 miss、Q に k1 unreadable"
+    expected: "remaining(k1,k2) は Q/k2・R/k1・R/k2。status(k1) は done 2・total 3・found [P]、k2 は done 1・found []、知らない鍵は done 0"
+  - id: UT-9504
+    type: blackbox
+    title: "countItems は地点を数え直しの要る区画の中心との水平の距離の最小の昇順に並べ、台帳に無い鍵だけを組にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/hit-counter.ts の countItems"
+    design_ref: "detailed-design.md §73.12.2"
+    spec_file: packages/app/test/main/mask/hit-counter.test.ts
+    implemented: true
+    input: "地点 P1 (0,0)・P2 (10,0)・P3 (3,0)、区画 V1 中心 (9,0)・V2 中心 (−2,0)。台帳に P2/kV1。V1 だけ、V1 を 2 つ、全地点の kV1 を記した後"
+    expected: "[P2 kV2]・[P1 kV1 kV2]・[P3 kV1 kV2]。V1 だけは [P3]・[P1]。2 つでも 1 つと同じ。数え終えたら []"
+  - id: UT-9505
+    type: blackbox
+    title: "volumeCenter は volumeCorners の隅の x・y の平均(サイトの座標)を返し、垂直の区画は局所の座標でない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/mask/hit-counter.ts の volumeCenter"
+    design_ref: "detailed-design.md §73.12.2"
+    spec_file: packages/app/test/main/mask/hit-counter.test.ts
+    implemented: true
+    input: "回転 30° の矩形(中心 (1,2))、多角形 (0,0)(4,0)(4,2)(1,6)、垂直の V1(shape の中心 (0,1.5)、サイトの箱 x 1.75〜2.125・y 0〜2)"
+    expected: "(1,2)、(2.25,2)、(1.9375,1)"
+  - id: UT-9506
+    type: blackbox
+    title: "ヘルパーは最初の頼みで locate() の Node で mask-service を起こし、ok: false なら unavailable にして断り、次の頼みで確かめ直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost(起こし方・状態)"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "作った直後、overlay を 1 つ、ready。locate が nodeNotFound のとき overlay と count、その後 locate を通るようにして overlay"
+    expected: "作った直後は idle で spawn も locate も 0。頼みで spawn('/n/node', ['/c/main.js','mask-service',bundle], windowsHide・shell 偽・pipe 3 つ・process.env)、状態 starting → ready。失敗では 2 つとも MASK_SERVICE_UNAVAILABLE で unavailable、次の頼みで locate 2 回目と spawn 1 回"
+  - id: UT-9507
+    type: blackbox
+    title: "ready の前の頼みは溜めて ready で順に送り、区画に maskShapeKey の鍵を付け、地点を { dataset, index } に直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost.overlay・preview・cloudPreview"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "ready の前に overlay(P)・preview(Q、export.occlusion marginPx 3)、ready、その後 cloudPreview"
+    expected: "ready まで書かない。ready で overlay・preview の順。overlay の args は pano {ds-a,0}・[{id,key,volume}]・occlusion・level・coarse、preview の鍵は marginPx 3 で作る。ready の後の頼みはすぐ書く"
+  - id: UT-9508
+    type: blackbox
+    title: "落ちるたびに数を 1 足し、res か counted で 0 に戻し(ready では戻さない)、2 で stopped にして待っている頼みと以後の頼みを MASK_SERVICE_UNAVAILABLE にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost(起こし直し)"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "a: ready をはさんで 2 回落ちる。b: 落ちる → 誤りの res → 2 回落ちる / 落ちる → 成功の res → 1 回落ちる。c: ready の前に 2 回。d: 落ちる → counted だけ → 落ちる"
+    expected: "a は starting・ready・starting・ready・stopped で、待っていた頼みと後の overlay・count は MASK_SERVICE_UNAVAILABLE、spawn 2。b は前が stopped(spawn 3)、後が starting。c は stopped。d は starting(spawn 3)"
+  - id: UT-9509
+    type: blackbox
+    title: "retry() は stopped のときだけ落ちた数を 0 に戻して idle にし、次の頼みでもう一度起こす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost.retry"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "idle で retry、2 回落ちて stopped にした後 retry、overlay、ready、1 回落ちる"
+    expected: "idle の retry は何も知らせない。stopped の後の retry で idle(spawn は増えない)、頼みで spawn 3 回目と overlay の行。1 回落ちても starting"
+  - id: UT-9510
+    type: blackbox
+    title: "落ちたら待っている overlay・preview を新しい子へ送り直し、count は台帳に無い分だけで組み直し、残りが無ければ null で応える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost(送り直し)"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "a: overlay・preview を送った後に落ち、新しい子が overlay に応える。b: count(A,B) で P の counted の後に落ちる。c: count(A) で全地点の counted の後、res の前に落ちる"
+    expected: "a は同じ op と args を送り直し、応えが元の頼みに届く。b の items は Q・R・K で鍵は A・B。c は新しい子へ書かずに null"
+  - id: UT-9511
+    type: blackbox
+    title: "子への id はホストが振って応えを頼みに返し、cancel は送る前なら送らず、送った後は cancel の行を送り、どちらも ABORTED"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost(id・cancel)"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "a: overlay 2 つに後のものから応え、前のものは誤り ABORTED。b: ready の前に cancel、送った preview を cancel、その後の res と 2 度目の cancel。c: 送った count を cancel、その後に Q の counted"
+    expected: "a は後が成功、前が ABORTED。b は前を書かずに ABORTED、後は {t:'cancel', id} を 1 行だけ書いて ABORTED。c は ABORTED で、台帳の status は done 1・found [Q]、onCounted は呼ばない"
+  - id: UT-9512
+    type: blackbox
+    title: "JSON でない行を捨て、かけらに分かれた数十 MB の 1 行を 1 つの応えにし、プレビューの tiles[].index を region に直す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/mask/service-host.ts の MaskServiceHost(行の読み・preview の値)"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "'not json' の行と、3 つに割った 30 MB の classes の重ね表示の res。正距円筒 P の tiles index 101(jpeg)、キューブ K の index 191(webp、空の data)"
+    expected: "重ね表示の値は送ったものと同じ。P は region 5・bytes が元のバイト列、K は region 47・長さ 0 の Uint8Array"
+  - id: UT-9513
+    type: blackbox
+    title: "shutdown は待っている頼みを ABORTED にして標準入力を閉じ、2 秒で止まらなければ SIGKILL し、以後は起こさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost.shutdown"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "偽の時計。a: 1.5 秒で close。b: close しない(1,999 ms・2,000 ms を見る)、止めた後に overlay。c: locate を待つ間に shutdown、その後 locate が通る"
+    expected: "標準入力の end 1 回、待っていた頼みは ABORTED。a は kill しない。b は 2,000 ms で SIGKILL、止めた後の頼みは ABORTED で spawn・locate は増えない。どちらも stopped にならない。c は spawn しない"
+  - id: UT-9514
+    type: blackbox
+    title: "count は区画を鍵でまとめ、counted を台帳に記して onCounted で知らせ、読めない地点も数えた数に入れ、res で null を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost.count"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "a〜d: count(A, B, A と同じ形の a2) に、P hits [A]・Q 誤り・知らない地点・R hits []・K hits [B]、res、同じ count。e: 数えている途中の count(A) と前の頼みの ABORTED。f: 起こす前に台帳を埋めた C の count"
+    expected: "volumes は鍵 2 つ、items は Q・P・R・K の順。onCounted は 4 回(知らない地点は捨てる)で、P は hit P、Q は done 2・hit null、最後は found [P]・[K]。res で null。同じ count は書かずに null。e の items は Q・R・K で鍵 A だけ。f は spawn も locate もせずに null"
+  - id: UT-9515
+    type: whitebox
+    title: "MaskServiceHost の残りの枝: 標準エラー・fatal の後の終了・頼みの無いときの落ち・知らない地点・点群のプレビュー・kill・error の後の close・spawn の例外・locate の reject"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/mask/service-host.ts の MaskServiceHost"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "標準エラーへ res の行、fatal と終了コード 2、頼みの無い ready の後の落ち。知らない imageId の overlay・preview。cloudPreview の応え。kill。子の error の後の close。投げる spawn。reject する locate"
+    expected: "標準エラーの行は応えにしない。fatal の後は starting で spawn 2、次の落ちで stopped。知らない地点は起こさずに INTERNAL。cloudPreview は args と値をそのまま。kill は SIGKILL で落ちたと数える。error と close は 1 回に数える。投げる spawn は 2 回で stopped。reject は unavailable"
