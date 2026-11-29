@@ -1,15 +1,15 @@
 // 右パネル「マスク」の区画(詳細設計 §73.5、統合の手順 4 の設計 §5.5)。作りはスペースクリアの区画(hide-volume-panel.ts。詳細設計 §62.10)に合わせる:
-// 上から 見出し(題・名前の絞り込み欄)・コマンドバー・状態の行・一覧・2D のマスクの件数・埋め込みの操作パネル(客が mask で埋め込みの姿のとき。§62.28.4)・知らせの行。
+// 上から 見出し(題・名前の絞り込み欄)・コマンドバー・書き出しの進み具合と結果の行(§73.9)・状態の行・一覧・2D のマスクの件数・埋め込みの操作パネル(客が mask で埋め込みの姿のとき。§62.28.4)・知らせの行。
 // 一覧の状態は MaskService が持ち、この部品はチェック・名前の絞り込み・並べ替え・埋め込みの高さのドラッグの暫定値だけを持つ。
 // 押せないボタンは aria-disabled で淡く描き、押下はハンドラの先頭で捨てる(スペースクリアの区画と同じ)。
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal } from '@angular/core';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
-import { MaskService, type MaskRow } from '../services/mask.service.ts';
+import { MaskService, type MaskExportState, type MaskRow } from '../services/mask.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { HideVolumeEmbed } from './hide-volume-embed.ts';
 import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SORT, bulkDeleteTargets, checkedHideIds, toggleChecked, visibleHideVolumes, type TitleSort } from './hide-volume-ui.ts';
-import { maskRowSummary } from './mask-ui.ts';
+import { MASK_EXPORT_PHASE_KEYS, elapsedParts, maskExportErrorKey, maskExportWarningKey, maskRowSummary } from './mask-ui.ts';
 import { SvTooltip } from './tooltip.ts';
 
 @Component({
@@ -65,7 +65,53 @@ import { SvTooltip } from './tooltip.ts';
         <button type="button" class="cmd-btn" data-testid="mask-add" [svTooltip]="i18n.t('hideVolume.command.add')" [attr.aria-label]="i18n.t('hideVolume.command.add')" [attr.aria-disabled]="!mask.canEdit() || null" (click)="add()">
           <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of icons.add; track $index) {<path [attr.d]="d" />}</svg>
         </button>
+        <!-- 書き出し(押せないときは理由をツールチップに出す。§73.9.3) -->
+        <span class="group-gap"></span>
+        <button type="button" class="cmd-btn text" data-testid="mask-export" [svTooltip]="exportBlockText()" [attr.aria-disabled]="mask.exportBlock() !== null || null" (click)="runExport()">{{ i18n.t('mask.export.button') }}</button>
       </div>
+
+      <!-- 書き出しの進み具合(段の名前・棒・取り消し。total が 0 なら不定の棒)と結果の行(§73.9.3) -->
+      @switch (exportState().kind) {
+        @case ('running') {
+          @if (running(); as r) {
+            <div class="export-row" role="status" data-testid="mask-export-progress">
+              <span class="export-phase" data-testid="mask-export-phase">{{ phaseText(r) }}</span>
+              <div class="bar" [class.indeterminate]="r.total === 0"><div class="fill" [style.width.%]="r.total === 0 ? null : (r.done / r.total) * 100"></div></div>
+              @if (r.total > 0) {
+                <span class="export-count" data-testid="mask-export-count">{{ i18n.t('mask.export.count', { done: r.done, total: r.total }) }}</span>
+              }
+              <button type="button" class="btn" data-testid="mask-export-abort" [disabled]="r.aborting" (click)="mask.exportAbort()">{{ i18n.t('mask.export.abort') }}</button>
+            </div>
+          }
+        }
+        @case ('idle') {}
+        @default {
+          <div class="export-row result" role="status" data-testid="mask-export-result" [attr.data-kind]="exportState().kind" [class.problem]="exportState().kind === 'failed'">
+            <div class="export-result-line">
+              <span class="export-message" data-testid="mask-export-message">{{ resultText() }}</span>
+              <button type="button" class="head-search-clear" data-testid="mask-export-dismiss" [svTooltip]="i18n.t('mask.export.dismiss')" [attr.aria-label]="i18n.t('mask.export.dismiss')" (click)="mask.exportDismiss()">
+                <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">@for (d of icons.close; track $index) {<path [attr.d]="d" />}</svg>
+              </button>
+            </div>
+            @if (exportState().kind === 'done') {
+              <div class="state-actions">
+                <button type="button" class="btn" data-testid="mask-export-reveal" (click)="mask.exportReveal()">{{ i18n.t('mask.export.reveal') }}</button>
+                <button type="button" class="btn" data-testid="mask-export-open" (click)="mask.exportOpen()">{{ i18n.t('mask.export.open') }}</button>
+              </div>
+            }
+            @if (warningLines().length > 0) {
+              <details class="export-warnings" data-testid="mask-export-warnings">
+                <summary>{{ i18n.t('mask.export.warnings', { count: warningLines().length }) }}</summary>
+                <ul>
+                  @for (w of warningLines(); track $index) {
+                    <li>{{ w }}</li>
+                  }
+                </ul>
+              </details>
+            }
+          </div>
+        }
+      }
 
       <!-- 状態の行(読み込み中・別の bundle・読めない・失敗。§73.5.3) -->
       @switch (mask.status()) {
@@ -210,6 +256,21 @@ import { SvTooltip } from './tooltip.ts';
     .status-icon[aria-disabled='true'] { opacity: 0.4; cursor: default; }
     .status-icon.on { color: var(--accent); }
     .masks2d { flex: none; margin: 0; padding: 6px 8px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
+    .cmd-btn.text { width: auto; padding: 0 8px; font-size: 12px; }
+    .export-row { flex: none; display: flex; align-items: center; gap: 6px; margin: 0 8px 6px; font-size: 12px; }
+    .export-row.result { flex-direction: column; align-items: stretch; gap: 4px; }
+    .export-row.problem .export-message { color: var(--state-danger-text); }
+    .export-phase { flex: none; }
+    .export-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .export-result-line { display: flex; align-items: flex-start; gap: 4px; }
+    .export-message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .export-warnings summary { cursor: pointer; color: var(--muted); }
+    .export-warnings ul { margin: 4px 0 0; padding-left: 16px; }
+    /* 進み具合の棒は AI のラベル付けの区画(ai-label-section.ts)と同じ値。total が 0 のときは不定の棒 */
+    .bar { flex: 1; min-width: 40px; height: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+    .bar .fill { height: 100%; background: var(--accent); }
+    .bar.indeterminate .fill { width: 30%; animation: mask-export-indeterminate 1.2s ease-in-out infinite; }
+    @keyframes mask-export-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
     .notice { flex: none; margin: 0; padding: 6px 8px; font-size: 12px; color: var(--app-fg); border-top: 1px solid var(--border); }
   `,
 })
@@ -257,6 +318,39 @@ export class MaskPanel {
   protected readonly embedTitle = computed(() => this.i18n.t(this.hide.textKey(this.hide.session()?.kind === 'edit' ? 'titleEdit' : 'titleCreate')));
   /** 埋め込みの操作パネルを出すか(客が mask で、埋め込みの姿。§62.28.4)。 */
   protected readonly embedShown = computed(() => this.hide.session() !== null && this.hide.guest()?.key === 'mask' && this.#settings.settings().panels.hideVolume.dock === 'embed');
+  protected readonly exportState = this.mask.exportState;
+  /** running の書き出しの状態(running でなければ null)。 */
+  protected readonly running = computed(() => {
+    const s = this.mask.exportState();
+    return s.kind === 'running' ? s : null;
+  });
+  /** 「書き出し…」を押せない理由の文(押せれば null でツールチップを出さない)。 */
+  protected readonly exportBlockText = computed(() => {
+    const block = this.mask.exportBlock();
+    return block === null ? null : this.i18n.t(`mask.export.block.${block}`);
+  });
+  /** 結果の行の文(done はファイル名と掛かった時間、aborted は取りやめ、failed は誤りの符号の訳。§73.9.3)。 */
+  protected readonly resultText = computed(() => {
+    const s = this.mask.exportState();
+    switch (s.kind) {
+      case 'done': {
+        const { minutes, seconds } = elapsedParts(s.elapsedMs);
+        return this.i18n.t('mask.export.done', { name: s.outputName, elapsed: this.i18n.t('mask.export.elapsed', { minutes, seconds }) });
+      }
+      case 'aborted':
+        return this.i18n.t('mask.export.aborted');
+      case 'failed':
+        return this.i18n.t(maskExportErrorKey(s.code), { code: s.code });
+      default:
+        return '';
+    }
+  });
+  /** 結果の行の注意の文(届いた順)。 */
+  protected readonly warningLines = computed(() => {
+    const s = this.mask.exportState();
+    const codes = s.kind === 'done' || s.kind === 'failed' ? s.warnings : [];
+    return codes.map((code) => this.i18n.t(maskExportWarningKey(code), { code }));
+  });
   /** 区画の本体の高さ(ResizeObserver で読む。埋め込みの枠 sv-hide-volume-embed が高さを決めるのに使う)。 */
   protected readonly bodyHeight = signal(0);
 
@@ -267,6 +361,17 @@ export class MaskPanel {
     observer?.observe(host);
     read();
     inject(DestroyRef).onDestroy(() => observer?.disconnect());
+  }
+
+  /** 進み具合の行の段の文(段がまだ届いていなければ「書き出し中」だけ)。 */
+  protected phaseText(r: Extract<MaskExportState, { kind: 'running' }>): string {
+    return r.phase === null ? this.i18n.t('mask.export.running') : this.i18n.t('mask.export.runningPhase', { phase: this.i18n.t(MASK_EXPORT_PHASE_KEYS[r.phase]) });
+  }
+
+  /** 「書き出し…」: 押せないときは捨てる(§73.9.2)。 */
+  protected runExport(): void {
+    if (this.mask.exportBlock() !== null) return;
+    void this.mask.exportRun();
   }
 
   /** 行の処理の要約(パノラマ / 点群)。 */

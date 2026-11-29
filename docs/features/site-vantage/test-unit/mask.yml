@@ -5,6 +5,7 @@
 # タスク 3(UT-9397〜UT-9420。UT-9419・UT-9420 は見直しの直し): MaskBackend は作り物の読み取りプロセスの口、UT-9401 は backend-bundle.test.ts の本物の BundleReader。MaskService は作り物の bridge と本物の HideVolumeService(実物の SettingsService・NoticeService)。UT-9415〜UT-9418 はタスク 1・2 の見直しの分。
 # タスク 4(UT-9421〜UT-9441。UT-9439〜UT-9441 は見直しで足した共有の埋め込みの枠): 区画・属性の欄は TestBed を使わず、MaskService・HideVolumeService の作り物で部品を注入の文脈で作り、出す条件と押下の結び付けは原文で見る。UT-9436〜UT-9438 はタスク 3 の見直しの分(本物の HideVolumeService の上の MaskService)。
 # タスク 5(UT-9442〜UT-9465): 書き出しの道具の見つけ方と子プロセス。UT-9442〜UT-9454 は bundle-editor の node-locator・export-host・export-cleanup・progress-throttle・export-lines の試験を移したもの(偽の spawn・偽の時計)。CLI の原文は型を辿らせずに読むか、文面を読む(UT-9450。core の dist に頼らない)。
+# タスク 6(UT-9466〜UT-9478): 書き出しの画面。MaskService は作り物の bridge(pick と start は試験が応える)と本物の HideVolumeService。区画は MaskService の作り物で部品を作り、出す条件は原文で見る。
 cases:
   - id: UT-9357
     type: blackbox
@@ -1315,3 +1316,159 @@ cases:
     implemented: true
     input: "bundle を開く・siteClose・選び替え・行の削除。同じパスを bundleAddPath と bundlesAdd。本物の BundleReader で入力と同じ・無いフォルダ・別の名前の出力先を exportPick"
     expected: "どれも bundleClosed を 1 回ずつ呼ぶ。同じ行。rejected OUTPUT_SAME_AS_INPUT・OUTPUT_DIR_NOT_FOUND、別の名前は { output, report, existing: [] }"
+  - id: UT-9466
+    type: blackbox
+    title: "exportBlock は notReady・empty・editing・道具の理由の順に理由を返し、押せれば null。tools は mask が真のサイトで 1 度だけ引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportBlock・tools"
+    design_ref: "detailed-design.md §73.9.1"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "loading・none・区画 0 件で 2D 2 件・区画 1 件・編集中・mismatch・invalid・mask 偽。tools が { ok: false, reason: 'nodeNotFound' }・Result の失敗の後に別のサイト"
+    expected: "notReady・empty・null・null・editing・notReady・notReady・notReady。'nodeNotFound'。mask 偽では maskTools を呼ばず、成功の後は引き直さず、失敗の後は次の follow で引き直す"
+  - id: UT-9467
+    type: blackbox
+    title: "exportRun は選ぶ → (レポートだけなら)上書きの確かめ → 始める。busy・unavailable・失敗は failed"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportRun"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "pick が null・existing []・['bundle','report']・['report'](確認が真・偽)。start が busy・unavailable・invalidArgument。区画 0 件で exportRun"
+    expected: "null は start を呼ばず idle。[] は start(5, false)、['bundle','report'] は確認なしで start(5, true)、['report'] は確認(レポートのパス)の後、真なら start(5, true)・偽なら呼ばない。failed の code は busy・unavailable・invalidArgument で locked は偽。押せないときは pick を呼ばない"
+  - id: UT-9468
+    type: blackbox
+    title: "pick が { rejected } なら始めず、その符号の failed にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportRun"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "pick が { rejected: 'OUTPUT_SAME_AS_INPUT' }"
+    expected: "start と確認を呼ばず、{ failed, code: 'OUTPUT_SAME_AS_INPUT', warnings: [] }。locked は偽で、また押せる"
+  - id: UT-9469
+    type: blackbox
+    title: "running の間 locked が真で canEdit が偽。done・aborted・failed で locked が偽に戻る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.locked・canEdit"
+    design_ref: "detailed-design.md §73.9.1"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "running にして startCreate・removeMany の後、done・aborted・failed のそれぞれを受ける"
+    expected: "running の間 locked 真・canEdit 偽・exportBlock running で、追加も削除も受けない。終わりの出来事で locked 偽・canEdit 真"
+  - id: UT-9470
+    type: blackbox
+    title: "progress は phase・done・total を写し、warning を 2 つ受けて done → warnings が 2 件"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportEvent"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "progress(transform・412・980)、warning × 2、done。done の後の progress。次の書き出しで warning × 1 と failed"
+    expected: "running の値が写る。done の warnings は届いた順の 2 件。running でない間の出来事は捨てる。次の failed の warnings は次の 1 件だけ"
+  - id: UT-9471
+    type: blackbox
+    title: "exportAbort は maskExportAbort を 1 回呼んで aborting を真にし、2 度目は呼ばない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportAbort"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "idle で exportAbort。running で 2 回、その後に progress と aborted"
+    expected: "idle では呼ばない。running で 1 回だけ呼び、aborting が真のまま進み具合を写し、aborted で { aborted }"
+  - id: UT-9472
+    type: blackbox
+    title: "follow(別のサイト)で exportState が idle、locked が偽。後から届いた出来事と応えは捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.follow・exportRun"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "running で follow(handle 6) の後に aborted。pick を待つ間に follow(null)。start を待つ間に follow して busy"
+    expected: "idle・locked 偽で、aborted は捨てる。pick の応えの後に start を呼ばない。start の応えを捨てて idle のまま"
+  - id: UT-9473
+    type: blackbox
+    title: "exportReveal・exportOpen は done のときだけ。exportOpen は足した行を openInstance で開く。× で idle に戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportReveal・exportOpen・exportDismiss"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "running で reveal・open・dismiss。done の後に reveal・open、open が null を返す、dismiss"
+    expected: "running では bridge を呼ばず dismiss も効かない。done で reveal 1 回、open は行を返して openInstance(行)、null なら開かない。dismiss で idle"
+  - id: UT-9474
+    type: blackbox
+    title: "maskExportErrorKey・maskExportWarningKey は符号の鍵を返し、知らない符号は other。返す鍵と段・押せない理由の鍵は全部 ja と en にある"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-ui.ts の maskExportErrorKey・maskExportWarningKey・MASK_EXPORT_*"
+    design_ref: "detailed-design.md §73.9.3"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "OUTPUT_SAME_AS_INPUT・PROJECT_LEGACY_MIGRATED・知らない符号。表の全部の符号と core の errors.ts の原文"
+    expected: "'mask.export.error.OUTPUT_SAME_AS_INPUT'・'mask.export.warning.PROJECT_LEGACY_MIGRATED'・other。設計で名指しした符号を含み、アプリの符号のほかは core の符号。鍵は全部 ja・en にある"
+  - id: UT-9475
+    type: blackbox
+    title: "elapsedParts は分と秒(切り捨て)に分ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-ui.ts の elapsedParts"
+    design_ref: "detailed-design.md §73.9.3"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "192000・999・59999・3600000・NaN・-5"
+    expected: "{3, 12}・{0, 0}・{0, 59}・{60, 0}・{0, 0}・{0, 0}"
+  - id: UT-9476
+    type: blackbox
+    title: "「書き出し…」は exportBlock が null のときだけ押せ、押せないときツールチップに理由。押すと exportRun()"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel(mask-export のボタン・exportBlockText・runExport)"
+    design_ref: "detailed-design.md §73.9.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "exportBlock が null と 7 つの理由で runExport と exportBlockText"
+    expected: "null のときだけ exportRun を呼び、ツールチップは null。理由ごとに 'mask.export.block.<理由>'。ボタンは追加の後ろで aria-disabled とツールチップの結び付けがある"
+  - id: UT-9477
+    type: blackbox
+    title: "running → 段の名前・棒・[取り消し]。done → ファイル名・時間・2 つのボタン・注意の件数。aborted・failed → その文"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel(進み具合の行・結果の行)"
+    design_ref: "detailed-design.md §73.9.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "running(transform・412 / 980 と phase null)。done(192000 ms・注意 2 件のうち 1 件は知らない符号)・aborted・failed(OUTPUT_SAME_AS_INPUT・知らない符号)"
+    expected: "段の文と「書き出し中」、不定の棒の条件、件数、aborting で押せない取り消し。done の文はファイル名と 3 分 12 秒、フォルダを開く・この bundle を開く、注意はたたんだ件数と 1 件ずつの文。aborted・failed の文。× で exportDismiss"
+  - id: UT-9478
+    type: blackbox
+    title: "app.config.ts は onMaskExport を exportEvent へつなぎ、上書きの確認と「この bundle を開く」を渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app.config.ts の MaskService の組み立てと instance.service.ts の openBundleRow"
+    design_ref: "detailed-design.md §73.9.1"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "原文"
+    expected: "onMaskExport → exportEvent、openInstance は instances.openBundleRow、confirmOverwriteReport は mask.export.overwrite.* とレポートのパスの行。addBundle は openBundleRow を通る"

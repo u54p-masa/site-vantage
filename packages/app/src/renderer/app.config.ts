@@ -277,8 +277,10 @@ export const appConfig: ApplicationConfig = {
         const i18n = inject(I18nService);
         const confirm = inject(ConfirmRequests);
         const settings = inject(SettingsService);
+        const instances = inject(InstanceService);
+        const bridge = inject(BridgeService).api;
         const mask = new MaskService({
-          bridge: inject(BridgeService).api,
+          bridge,
           hide: inject(HideVolumeService),
           // 属性編集のモードに足す処理の欄(詳細設計 §73.5.4)。
           attributes: MaskAttributes,
@@ -297,7 +299,19 @@ export const appConfig: ApplicationConfig = {
               confirmLabel: i18n.t('mask.dialog.resetConfirm'),
               layout: 'framed',
             }),
+          // レポートだけが既にあるときの上書きの確認(bundle があるときは保存のダイアログが確かめている。詳細設計 §73.9.2)。
+          confirmOverwriteReport: (report) =>
+            confirm.ask({
+              title: i18n.t('mask.export.overwrite.title'),
+              body: i18n.t('mask.export.overwrite.body'),
+              lines: [report],
+              confirmLabel: i18n.t('mask.export.overwrite.confirm'),
+            }),
+          // 「この bundle を開く」は「bundle を開く」と同じ道で選ぶ(詳細設計 §73.9.2)。
+          openInstance: (row) => instances.openBundleRow(row),
         });
+        // 書き出しの出来事(詳細設計 §73.9.2)。MaskService は root と同じだけ生きるので解除しない。
+        bridge.onMaskExport((event) => mask.exportEvent(event));
         // サイトの切り替えへの追従(HideVolumeService.follow と同じ契機。詳細設計 §73.4.2)。機能の口が偽のサイトでは IPC を出さない。
         effect(() => {
           const handle = site.openHandle();

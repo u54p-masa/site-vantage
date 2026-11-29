@@ -2946,6 +2946,81 @@
         "navy": "紺",
         "secret": "㊙ の模様"
       }
+    },
+    "export": {
+      "button": "書き出し…",
+      "block": {
+        "notReady": "プロジェクトのファイルを読めていないため、書き出せません",
+        "empty": "マスクが無いため、書き出せません",
+        "editing": "マスクの編集中は書き出せません",
+        "running": "書き出し中です",
+        "nodeNotFound": "書き出しに使う Node が見つかりません",
+        "nodeTooOld": "書き出しに使う Node が古いため、書き出せません(22.18 以上が要ります)",
+        "cliNotFound": "書き出しに使う CLI が見つかりません"
+      },
+      "overwrite": {
+        "title": "上書きの確認",
+        "body": "書き出し先に同じ名前のレポートがあります。上書きしますか?",
+        "confirm": "上書きする"
+      },
+      "running": "書き出し中",
+      "runningPhase": "書き出し中 — {phase}",
+      "phase": {
+        "open": "開く",
+        "aggregate": "色の集計",
+        "transform": "変換",
+        "write": "書き込み",
+        "verify": "確かめ"
+      },
+      "count": "{done} / {total}",
+      "abort": "取り消し",
+      "done": "書き出しました: {name}{elapsed}",
+      "elapsed": "({minutes} 分 {seconds} 秒)",
+      "reveal": "フォルダを開く",
+      "open": "この bundle を開く",
+      "aborted": "書き出しを取りやめました",
+      "dismiss": "閉じる",
+      "warnings": "注意 {count} 件",
+      "error": {
+        "OUTPUT_SAME_AS_INPUT": "書き出しに失敗しました。出力先が元の bundle と同じです",
+        "OUTPUT_SAME_AS_PROJECT": "書き出しに失敗しました。出力先がプロジェクトのファイルと同じです",
+        "OUTPUT_DIR_NOT_FOUND": "書き出しに失敗しました。出力先のフォルダがありません",
+        "OUTPUT_EXISTS": "書き出しに失敗しました。出力先が既にあります",
+        "PROJECT_SOURCE_MISMATCH": "書き出しに失敗しました。bundle の serial がプロジェクトのファイルの記録と違います",
+        "PROJECT_BUNDLE_NOT_FOUND": "書き出しに失敗しました。プロジェクトのファイルの隣に記録の bundle がありません",
+        "PROJECT_NOT_FOUND": "書き出しに失敗しました。プロジェクトのファイルがありません(マスクを保存してから書き出してください)",
+        "PROJECT_VERSION": "書き出しに失敗しました。プロジェクトのファイルの版を読めません",
+        "PROJECT_INVALID": "書き出しに失敗しました。プロジェクトのファイルの中身が正しくありません",
+        "ZIP_CORRUPT": "書き出しに失敗しました。bundle が壊れているか、読めないエントリがあります",
+        "NVR_FORMAT": "書き出しに失敗しました。bundle に読めないエントリがあります(nvr の形式が正しくありません)",
+        "NVR_HASH": "書き出しに失敗しました。bundle に読めないエントリがあります(nvr の SHA-256 が合いません)",
+        "TILE_FORMAT": "書き出しに失敗しました。パノラマの画像タイルを読めません",
+        "POTREE_FORMAT": "書き出しに失敗しました。点群の形式が正しくありません",
+        "POTREE_NODE": "書き出しに失敗しました。点群のノードを読めません",
+        "VOLUME_SELF_INTERSECT": "書き出しに失敗しました。マスクの底面の多角形が自己交差しています",
+        "VOXEL_LIMIT": "書き出しに失敗しました。点群のぼかしのボクセルが上限を超えました。マスクを小さくするか、点群のぼかしの強さを大きくしてください",
+        "INTERNAL": "書き出しに失敗しました(想定外の誤り。ディスクの空きが足りないことがあります)",
+        "EXPORT_PROCESS_EXITED": "書き出しに失敗しました。書き出しのプロセスが止まりました",
+        "busy": "書き出しを始められません。ほかの書き出しが動いています",
+        "unavailable": "書き出しを始められません。書き出しに使う Node が使えません",
+        "other": "書き出しに失敗しました({code})"
+      },
+      "warning": {
+        "PROJECT_SOURCE_NAME_DIFFERS": "bundle のファイル名がプロジェクトのファイルの記録と違います",
+        "PROJECT_SOURCE_SIZE_DIFFERS": "bundle の大きさがプロジェクトのファイルの記録と違います",
+        "PROJECT_LEGACY_MIGRATED": "前の版のプロジェクトのファイルを読み替えました",
+        "DUPLICATE_ENTRY_NAME": "同じ名前のエントリが複数あります(最初のものを使いました)",
+        "PANO_NVR_MISSING": "一覧にあるパノラマの nvr がありません",
+        "PANO_INFO_MISSING": "一覧にあるパノラマの info がありません(一覧から外しました)",
+        "NVR_NOT_LISTED": "一覧に無い nvr があります",
+        "VISIBILITY_MISSING": "パノラマの表示の可否がありません",
+        "MASK2D_NVR_MISSING": "パノラマに描いたマスクの対象のパノラマに nvr がありません(そのマスクは当てていません)",
+        "MASK2D_NOT_VISIBLE": "パノラマに描いたマスクがどの段の画素にも当たりませんでした",
+        "VOLUME_NOT_VISIBLE": "マスクがどのパノラマにも見えませんでした",
+        "VOLUME_NO_POINTS": "マスクの中に点群の点がありませんでした",
+        "VOLUME_NO_POINTS_GRAY": "マスクの中に点群の点が無いため、平均の色の代わりに灰色にしました",
+        "other": "注意({code})"
+      }
     }
   },
   "project": {

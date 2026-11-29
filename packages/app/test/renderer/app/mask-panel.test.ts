@@ -1,4 +1,4 @@
-// 右パネル「マスク」の区画(詳細設計 §73.5。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430)。
+// 右パネル「マスク」の区画(詳細設計 §73.5・§73.9。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478)。
 // MaskService と HideVolumeService は作り物(signal と記録する関数)。部品は TestBed なしで注入の文脈で作り、押下の口と computed を試験から呼ぶ。
 // テンプレートは起こさないので、出す条件・押せない条件・押下の結び付けは原文で見る(スペースクリアの区画の試験 hide-volume-sources.test.ts と同じ流儀)。
 import { readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MaskPanel } from '../../../src/renderer/app/mask-panel.ts';
 import { HideVolumeService, type HideGuest } from '../../../src/renderer/services/hide-volume.service.ts';
 import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
-import { MaskService, type MaskNotice, type MaskRow, type MaskStatus } from '../../../src/renderer/services/mask.service.ts';
+import { MaskService, type MaskExportBlock, type MaskExportState, type MaskNotice, type MaskRow, type MaskStatus } from '../../../src/renderer/services/mask.service.ts';
 import { SettingsService, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
 import type { MaskShape } from '../../../src/shared/mask-volume.ts';
@@ -43,6 +43,11 @@ interface PanelView {
   embedShown(): boolean;
   embedTitle(): string;
   editingId(): string | null;
+  exportBlockText(): string | null;
+  resultText(): string;
+  warningLines(): readonly string[];
+  phaseText(r: Extract<MaskExportState, { kind: 'running' }>): string;
+  runExport(): void;
   checked: { (): ReadonlySet<string>; set(v: ReadonlySet<string>): void };
   sort: { (): string; set(v: 'default' | 'asc' | 'desc'): void };
   query: { (): string; set(v: string): void };
@@ -59,6 +64,8 @@ interface Fakes {
   session: WritableSignal<HideSession | null>;
   guest: WritableSignal<HideGuest | null>;
   settings: WritableSignal<AppSettings>;
+  exportState: WritableSignal<MaskExportState>;
+  exportBlock: WritableSignal<MaskExportBlock | null>;
   calls: ReturnType<typeof vi.fn>;
   patches: SettingsPatch[];
 }
@@ -77,6 +84,8 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     session: signal(null),
     guest: signal(null),
     settings: signal(mergeSettings(DEFAULT_SETTINGS, { panels: { hideVolume: { dock: opts.dock ?? 'embed' } } })),
+    exportState: signal<MaskExportState>({ kind: 'idle' }),
+    exportBlock: signal<MaskExportBlock | null>(null),
     calls,
     patches,
   };
@@ -102,6 +111,13 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     viewVolume: (...a: unknown[]) => void calls('viewVolume', ...a),
     reset: async () => void calls('reset'),
     reload: () => void calls('reload'),
+    exportState: f.exportState,
+    exportBlock: f.exportBlock,
+    exportRun: async () => void calls('exportRun'),
+    exportAbort: () => void calls('exportAbort'),
+    exportReveal: () => void calls('exportReveal'),
+    exportOpen: async () => (calls('exportOpen'), null),
+    exportDismiss: () => void calls('exportDismiss'),
   };
   const hide = {
     session: f.session,
@@ -307,5 +323,87 @@ describe('UT-9430 notice が saveFailed/denied なら「bundle のあるフォ�
     expect(lookup(dict('ja'), 'mask.notice.saveDenied')).toContain('bundle のあるフォルダに書けません');
     for (const l of ['ja', 'en']) for (const k of ['saveDenied', 'saveFailed', 'migrated', 'unreadable']) expect(typeof lookup(dict(l), `mask.notice.${k}`)).toBe('string');
     expect(TPL).toMatch(/@if \(noticeKey\(\); as n\) \{\s*<p class="notice" role="status" data-testid="mask-notice" \[attr\.data-kind\]="n\.kind">\{\{ i18n\.t\(n\.key, n\.params\) \}\}<\/p>/);
+  });
+});
+
+/** テンプレートの書き出しの @switch の case の中身。 */
+const exportCase = (name: string): string => new RegExp(`@switch \\(exportState\\(\\)\\.kind\\) \\{[\\s\\S]*?@${name === 'default' ? 'default' : `case \\('${name}'\\)`} \\{([\\s\\S]*?)\\n {8}\\}\\n`).exec(TPL)?.[1] ?? '';
+
+describe('UT-9476 「書き出し…」は exportBlock が null のときだけ押せ、押せないときツールチップに理由。押すと exportRun()', () => {
+  it('ボタン', () => {
+    const { panel, f } = makePanel({ rows: [row('a', 'A')] });
+    const button = block('mask-export');
+    expect(button).toContain('[attr.aria-disabled]="mask.exportBlock() !== null || null"');
+    expect(button).toContain('[svTooltip]="exportBlockText()"');
+    expect(button).toContain('(click)="runExport()"');
+    expect(TPL).toContain(`(click)="runExport()">{{ i18n.t('mask.export.button') }}</button>`);
+    // 追加の後ろ(コマンドバーの右端)。
+    expect(TPL.indexOf('data-testid="mask-export"')).toBeGreaterThan(TPL.indexOf('data-testid="mask-add"'));
+    expect(panel.exportBlockText()).toBeNull();
+    panel.runExport();
+    expect(f.calls.mock.calls).toEqual([['exportRun']]);
+    for (const reason of ['notReady', 'empty', 'editing', 'running', 'nodeNotFound', 'nodeTooOld', 'cliNotFound'] as const) {
+      f.exportBlock.set(reason);
+      expect(panel.exportBlockText()).toBe(`mask.export.block.${reason}`);
+    }
+    f.calls.mockClear();
+    panel.runExport();
+    expect(f.calls.mock.calls).toEqual([]);
+  });
+});
+
+describe('UT-9477 running → 段の名前・棒・[取り消し]。done → ファイル名・時間・2 つのボタン・注意の件数。aborted・failed → その文。× で消す', () => {
+  it('進み具合の行', () => {
+    const { panel } = makePanel();
+    const running = exportCase('running');
+    expect(running).toContain('data-testid="mask-export-progress"');
+    expect(running).toContain('{{ phaseText(r) }}');
+    expect(running).toContain('<div class="bar" [class.indeterminate]="r.total === 0"><div class="fill" [style.width.%]="r.total === 0 ? null : (r.done / r.total) * 100"></div></div>');
+    expect(running).toMatch(/@if \(r\.total > 0\) \{\s*<span class="export-count" data-testid="mask-export-count">\{\{ i18n\.t\('mask\.export\.count', \{ done: r\.done, total: r\.total \}\) \}\}<\/span>/);
+    expect(running).toContain(`data-testid="mask-export-abort" [disabled]="r.aborting" (click)="mask.exportAbort()">{{ i18n.t('mask.export.abort') }}`);
+    const r = { kind: 'running', phase: 'transform', done: 412, total: 980, aborting: false } as const;
+    expect(panel.phaseText(r)).toBe('mask.export.runningPhase{"phase":"mask.export.phase.transform"}');
+    expect(panel.phaseText({ ...r, phase: null })).toBe('mask.export.running');
+    // idle は何も出さない。
+    expect(TPL).toContain("@case ('idle') {}");
+  });
+
+  it('結果の行', () => {
+    const { panel, f } = makePanel();
+    expect(panel.resultText()).toBe('');
+    f.exportState.set({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 192000, warnings: ['VOLUME_NOT_VISIBLE', 'NEW_CODE'] });
+    expect(panel.resultText()).toBe('mask.export.done{"name":"site_masked.bundle","elapsed":"mask.export.elapsed{\\"minutes\\":3,\\"seconds\\":12}"}');
+    expect(panel.warningLines()).toEqual(['mask.export.warning.VOLUME_NOT_VISIBLE{"code":"VOLUME_NOT_VISIBLE"}', 'mask.export.warning.other{"code":"NEW_CODE"}']);
+    f.exportState.set({ kind: 'aborted' });
+    expect(panel.resultText()).toBe('mask.export.aborted');
+    expect(panel.warningLines()).toEqual([]);
+    f.exportState.set({ kind: 'failed', code: 'OUTPUT_SAME_AS_INPUT', warnings: [] });
+    expect(panel.resultText()).toBe('mask.export.error.OUTPUT_SAME_AS_INPUT{"code":"OUTPUT_SAME_AS_INPUT"}');
+    f.exportState.set({ kind: 'failed', code: 'WHAT', warnings: ['PROJECT_LEGACY_MIGRATED'] });
+    expect(panel.resultText()).toBe('mask.export.error.other{"code":"WHAT"}');
+    expect(panel.warningLines()).toHaveLength(1);
+    const result = exportCase('default');
+    expect(result).toContain('data-testid="mask-export-result" [attr.data-kind]="exportState().kind"');
+    expect(result).toContain('{{ resultText() }}');
+    expect(result).toContain('data-testid="mask-export-dismiss"');
+    expect(result).toContain('(click)="mask.exportDismiss()"');
+    expect(result).toMatch(/@if \(exportState\(\)\.kind === 'done'\) \{[\s\S]*data-testid="mask-export-reveal" \(click\)="mask\.exportReveal\(\)"[\s\S]*data-testid="mask-export-open" \(click\)="mask\.exportOpen\(\)"/);
+    expect(result).toMatch(/@if \(warningLines\(\)\.length > 0\) \{\s*<details class="export-warnings" data-testid="mask-export-warnings">\s*<summary>\{\{ i18n\.t\('mask\.export\.warnings', \{ count: warningLines\(\)\.length \}\) \}\}<\/summary>/);
+    // 文の形(設計 §5.5 の見本)。
+    expect(lookup(dict('ja'), 'mask.export.done')).toBe('書き出しました: {name}{elapsed}');
+    expect(lookup(dict('ja'), 'mask.export.elapsed')).toBe('({minutes} 分 {seconds} 秒)');
+    expect(lookup(dict('ja'), 'mask.export.aborted')).toBe('書き出しを取りやめました');
+    expect(lookup(dict('ja'), 'mask.export.runningPhase')).toBe('書き出し中 — {phase}');
+  });
+});
+
+describe('UT-9478 app.config.ts は onMaskExport を exportEvent へつなぎ、上書きの確認と「この bundle を開く」を渡す', () => {
+  it('配線', () => {
+    const cfg = read('app.config.ts');
+    expect(cfg).toContain('bridge.onMaskExport((event) => mask.exportEvent(event));');
+    expect(cfg).toContain('openInstance: (row) => instances.openBundleRow(row),');
+    expect(cfg).toMatch(/confirmOverwriteReport: \(report\) =>\s*confirm\.ask\(\{\s*title: i18n\.t\('mask\.export\.overwrite\.title'\),\s*body: i18n\.t\('mask\.export\.overwrite\.body'\),\s*lines: \[report\],/);
+    // 「bundle を開く」と同じ道(一覧に足して select)。
+    expect(read('services/instance.service.ts')).toMatch(/async addBundle\(\)[\s\S]*?await this\.openBundleRow\(row\);/);
   });
 });

@@ -1,11 +1,11 @@
 // マスクの一覧と編集(詳細設計 §73.4、統合の手順 4 の設計 §5.3)。プロジェクトのファイル(core の MaskProjectData)の区画の列を持ち、
 // 区画の編集はスペースクリアの編集のセッションを客として借りる(§62.28)。保存はプロジェクトの全体の volumes を mask:save で書く。
 // 触っていない区画は読んだ物をそのまま持ち続け、保存した区画も、形・名前・処理のうちセッションで変えた項目だけを置き換える(§73.4.4)。
-// 機能の口(capabilities.mask)が偽のサイトでは IPC を 1 つも出さない(§73.4.2)。
+// 機能の口(capabilities.mask)が偽のサイトでは IPC を 1 つも出さない(§73.4.2)。書き出しの状態と操作も持つ(§73.9)。
 import { computed, signal, type Signal, type Type, type WritableSignal } from '@angular/core';
 import { defaultStrengthDeg, resolveVolumePanorama, resolveVolumePointCloud, type CloudProcess, type Volume, type VolumePanorama, type VolumePanoramaMethod, type VolumePointCloud, newVolumeProcesses } from '../../shared/be-core.ts';
-import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
-import type { MaskProjectView } from '../../shared/mask-api.ts';
+import type { InstanceView, SiteVantageBridge } from '../../shared/bridge-api.ts';
+import type { MaskExportEvent, MaskExportPhase, MaskProjectView, MaskToolsStatus } from '../../shared/mask-api.ts';
 import { applyMaskShape, maskEditTarget, maskShapeOf, newMaskVolume, sameMaskShape, type MaskShape } from '../../shared/mask-volume.ts';
 import type { RightSectionId } from '../../shared/right-sections.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
@@ -32,8 +32,21 @@ export interface MaskDraft {
   readonly pointCloud: VolumePointCloud;
 }
 
+/** 書き出しの状態(§73.9.1)。warnings は CLI の注意の符号(届いた順)。 */
+export type MaskExportState =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'running'; readonly phase: MaskExportPhase | null; readonly done: number; readonly total: number; readonly aborting: boolean }
+  | { readonly kind: 'done'; readonly outputName: string; readonly elapsedMs: number; readonly warnings: readonly string[] }
+  | { readonly kind: 'aborted' }
+  | { readonly kind: 'failed'; readonly code: string; readonly warnings: readonly string[] };
+
+/** 「書き出し…」を押せない理由(§73.9.1)。 */
+export type MaskExportBlock = 'notReady' | 'empty' | 'editing' | 'running' | NonNullable<MaskToolsStatus['reason']>;
+
+type MaskBridge = Pick<SiteVantageBridge, 'maskLoad' | 'maskSave' | 'maskReset' | 'maskTools' | 'maskExportPick' | 'maskExportStart' | 'maskExportAbort' | 'maskExportReveal' | 'maskExportOpen'>;
+
 export interface MaskServiceDeps {
-  readonly bridge: Pick<SiteVantageBridge, 'maskLoad' | 'maskSave' | 'maskReset'>;
+  readonly bridge: MaskBridge;
   readonly hide: Pick<HideVolumeService, 'canStart' | 'startGuest' | 'guest' | 'session' | 'viewShape'>;
   /** 既定の名前(N → 名前)。 */
   nameFor(n: number): string;
@@ -41,6 +54,10 @@ export interface MaskServiceDeps {
   confirmRemoveMany(count: number): Promise<boolean>;
   /** 「新しく始める」(空のプロジェクトで置き換える)の確認。 */
   confirmReset(): Promise<boolean>;
+  /** レポートだけが既にあるときの上書きの確認(report は表示のためのパス。確定で真。§73.9.2)。 */
+  confirmOverwriteReport(report: string): Promise<boolean>;
+  /** 「この bundle を開く」: main が足した行を、「bundle を開く」と同じ道で一覧に足して選ぶ(§73.9.2)。 */
+  openInstance(row: InstanceView): Promise<void>;
   newId?(): string;
   /** 属性編集のモードに足す部品(客の attributes。§62.28.1)。無ければ null。 */
   readonly attributes?: Type<unknown> | null;
@@ -152,8 +169,20 @@ export class MaskService {
   readonly draft: Signal<MaskDraft | null> = this.#draft.asReadonly();
   /** 編集中か(客が自分)。 */
   readonly editing: Signal<boolean>;
-  /** 書き出しの間の錠(タスク 6 が使う)。 */
+  /** 書き出しの間の錠(running の間だけ真。§73.9.1)。 */
   readonly locked: WritableSignal<boolean> = signal(false);
+  readonly #tools = signal<MaskToolsStatus | null>(null);
+  /** 書き出しの道具の確かめ(mask が真のサイトを最初に開いたときに 1 度引く。引けるまでは null)。 */
+  readonly tools: Signal<MaskToolsStatus | null> = this.#tools.asReadonly();
+  #toolsAsked = false;
+  readonly #exportState = signal<MaskExportState>({ kind: 'idle' });
+  readonly exportState: Signal<MaskExportState> = this.#exportState.asReadonly();
+  /** 出力先を選ぶ・上書きを確かめる間(exportRun の始めから maskExportStart の応えまで)。 */
+  readonly #starting = signal(false);
+  /** running の間に届いた注意の符号。 */
+  #warnings: string[] = [];
+  /** 「書き出し…」を押せない理由(押せれば null。§73.9.1)。 */
+  readonly exportBlock: Signal<MaskExportBlock | null>;
   /** 追加・編集・削除を始められるか(status が none か ready、hide.canStart() が真、locked が偽)。 */
   readonly canEdit: Signal<boolean>;
 
@@ -172,6 +201,16 @@ export class MaskService {
       const s = this.#status();
       return (s === 'none' || s === 'ready') && deps.hide.canStart() && !this.locked();
     });
+    this.exportBlock = computed<MaskExportBlock | null>(() => {
+      const s = this.#status();
+      if (s !== 'none' && s !== 'ready') return 'notReady';
+      if (this.#volumes().length === 0 && this.#masks2dCount() === 0) return 'empty';
+      if (this.editing()) return 'editing';
+      if (this.#starting() || this.#exportState().kind === 'running') return 'running';
+      const tools = this.#tools();
+      if (tools !== null && !tools.ok) return tools.reason ?? 'nodeNotFound';
+      return null;
+    });
   }
 
   /** 開いているサイトが変わった(§73.4.2)。mask が偽か null なら off にして IPC を出さない。同じ handle・mask なら何もしない。 */
@@ -181,7 +220,25 @@ export class MaskService {
     this.#site = site;
     this.#outlined.set(new Set());
     this.#hoverId.set(null);
+    // サイトが替わる前に main が書き出しを止めている(§73.8.5)。後から届く出来事は running でないので捨てる。
+    this.#setExport({ kind: 'idle' });
+    if (site !== null && site.mask) this.#askTools();
     this.#reload();
+  }
+
+  /** 書き出しの道具を 1 度だけ引く(失敗・reject なら次の follow で引き直す)。 */
+  #askTools(): void {
+    if (this.#toolsAsked) return;
+    this.#toolsAsked = true;
+    this.#deps.bridge.maskTools().then(
+      (r) => {
+        if (r.ok) this.#tools.set(r.value);
+        else this.#toolsAsked = false;
+      },
+      () => {
+        this.#toolsAsked = false;
+      },
+    );
   }
 
   /** 読み直す(世代を進め、前の値を消す)。mask が偽のサイト・閉じている間は off。 */
@@ -450,5 +507,105 @@ export class MaskService {
     }
     const shape = this.rows().find((r) => r.id === id)?.shape ?? null;
     if (shape !== null) this.#deps.hide.viewShape(shape);
+  }
+
+  // ---- 書き出し(§73.9) ----
+
+  /** 書き出しの状態を替える。running の間だけ錠を掛け、running に入るときに注意の控えを空にする。 */
+  #setExport(state: MaskExportState): void {
+    if (state.kind === 'running' && this.#exportState().kind !== 'running') this.#warnings = [];
+    this.#exportState.set(state);
+    this.locked.set(state.kind === 'running');
+  }
+
+  /**
+   * 「書き出し…」(§73.9.2): 出力先を選ぶ → レポートだけが既にあれば上書きを確かめる → 始める。
+   * 毎回 maskExportPick から始める(main が覚えた出力先の existing は done の後に古くなるため)。
+   */
+  async exportRun(): Promise<void> {
+    const site = this.#site;
+    if (site === null || this.exportBlock() !== null) return;
+    const generation = this.#generation;
+    this.#starting.set(true);
+    try {
+      const picked = await this.#deps.bridge.maskExportPick(site.handle);
+      if (generation !== this.#generation) return;
+      if (!picked.ok) {
+        // aborted はダイアログの間に bundle が替わったとき(follow が idle に戻す)。
+        if (picked.error.kind !== 'aborted') this.#setExport({ kind: 'failed', code: picked.error.kind, warnings: [] });
+        return;
+      }
+      const target = picked.value;
+      if (target === null) return;
+      if ('rejected' in target) {
+        this.#setExport({ kind: 'failed', code: target.rejected, warnings: [] });
+        return;
+      }
+      // bundle が既にあるときは保存のダイアログが上書きを確かめている。レポートだけのときはアプリが確かめる。
+      if (!target.existing.includes('bundle') && target.existing.includes('report')) {
+        const ok = await this.#deps.confirmOverwriteReport(target.report);
+        if (!ok || generation !== this.#generation) return;
+      }
+      // 始める前に running にする(maskExportStart の応えより先に届く出来事を受けるため)。
+      this.#setExport({ kind: 'running', phase: null, done: 0, total: 0, aborting: false });
+      const started = await this.#deps.bridge.maskExportStart(site.handle, target.existing.length > 0);
+      if (generation !== this.#generation || this.#exportState().kind !== 'running') return;
+      if (!started.ok) this.#setExport({ kind: 'failed', code: started.error.kind, warnings: [] });
+      else if (started.value !== 'started') this.#setExport({ kind: 'failed', code: started.value, warnings: [] });
+    } catch {
+      if (generation === this.#generation) this.#setExport({ kind: 'failed', code: 'other', warnings: [] });
+    } finally {
+      this.#starting.set(false);
+    }
+  }
+
+  /** 取り消し: running で中止を頼んでいなければ、aborting にして maskExportAbort を 1 回呼ぶ。 */
+  exportAbort(): void {
+    const state = this.#exportState();
+    if (state.kind !== 'running' || state.aborting) return;
+    this.#exportState.set({ ...state, aborting: true });
+    void this.#deps.bridge.maskExportAbort().catch(() => undefined);
+  }
+
+  /** 「フォルダを開く」(done のときだけ)。 */
+  exportReveal(): void {
+    if (this.#exportState().kind === 'done') void this.#deps.bridge.maskExportReveal().catch(() => undefined);
+  }
+
+  /** 「この bundle を開く」(done のときだけ): main が入口の一覧に足した行を、openInstance で選んで開く。足せなければ null。 */
+  async exportOpen(): Promise<InstanceView | null> {
+    if (this.#exportState().kind !== 'done') return null;
+    const r = await this.#deps.bridge.maskExportOpen();
+    if (!r.ok || r.value === null) return null;
+    await this.#deps.openInstance(r.value);
+    return r.value;
+  }
+
+  /** 結果の行の ×: idle に戻す(running の間はしない)。 */
+  exportDismiss(): void {
+    if (this.#exportState().kind !== 'running') this.#setExport({ kind: 'idle' });
+  }
+
+  /** main からの書き出しの出来事(app.config.ts が onMaskExport からつなぐ)。running でなければ捨てる。 */
+  exportEvent(event: MaskExportEvent): void {
+    const state = this.#exportState();
+    if (state.kind !== 'running') return;
+    switch (event.kind) {
+      case 'progress':
+        this.#exportState.set({ ...state, phase: event.phase, done: event.done, total: event.total });
+        break;
+      case 'warning':
+        this.#warnings.push(event.code);
+        break;
+      case 'done':
+        this.#setExport({ kind: 'done', outputName: event.outputName, elapsedMs: event.elapsedMs, warnings: [...this.#warnings] });
+        break;
+      case 'aborted':
+        this.#setExport({ kind: 'aborted' });
+        break;
+      case 'failed':
+        this.#setExport({ kind: 'failed', code: event.code, warnings: [...this.#warnings] });
+        break;
+    }
   }
 }

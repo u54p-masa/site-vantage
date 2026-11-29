@@ -123,6 +123,11 @@ export class InstanceService {
     }
     const row = result.value;
     if (row === null) return;
+    await this.openBundleRow(row);
+  }
+
+  /** main が足した bundle の行を一覧に足して(同じ行なら置き換えて)接続する(「bundle を開く」と、マスクの「この bundle を開く」。詳細設計 §72.7.1・§73.9.2)。 */
+  async openBundleRow(row: InstanceView): Promise<void> {
     this.instances.update((list) => (list.some((i) => i.id === row.id) ? list.map((i) => (i.id === row.id ? row : i)) : [...list, row]));
     await this.select(row.id);
   }

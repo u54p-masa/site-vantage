@@ -2946,6 +2946,81 @@
         "navy": "Navy",
         "secret": "Confidential pattern"
       }
+    },
+    "export": {
+      "button": "Export…",
+      "block": {
+        "notReady": "Cannot export: the project file has not been read",
+        "empty": "Cannot export: there are no masks",
+        "editing": "Cannot export while a mask is being edited",
+        "running": "Exporting",
+        "nodeNotFound": "The Node used for export was not found",
+        "nodeTooOld": "Cannot export: the Node used for export is too old (22.18 or later is required)",
+        "cliNotFound": "The CLI used for export was not found"
+      },
+      "overwrite": {
+        "title": "Confirm overwrite",
+        "body": "A report with the same name already exists at the destination. Overwrite it?",
+        "confirm": "Overwrite"
+      },
+      "running": "Exporting",
+      "runningPhase": "Exporting — {phase}",
+      "phase": {
+        "open": "Opening",
+        "aggregate": "Averaging colors",
+        "transform": "Converting",
+        "write": "Writing",
+        "verify": "Verifying"
+      },
+      "count": "{done} / {total}",
+      "abort": "Cancel",
+      "done": "Exported: {name}{elapsed}",
+      "elapsed": " ({minutes} min {seconds} s)",
+      "reveal": "Show in folder",
+      "open": "Open this bundle",
+      "aborted": "Export cancelled",
+      "dismiss": "Close",
+      "warnings": "{count} warning(s)",
+      "error": {
+        "OUTPUT_SAME_AS_INPUT": "Export failed: the destination is the same as the source bundle",
+        "OUTPUT_SAME_AS_PROJECT": "Export failed: the destination is the same as the project file",
+        "OUTPUT_DIR_NOT_FOUND": "Export failed: the destination folder does not exist",
+        "OUTPUT_EXISTS": "Export failed: the destination already exists",
+        "PROJECT_SOURCE_MISMATCH": "Export failed: the bundle serial differs from the one recorded in the project file",
+        "PROJECT_BUNDLE_NOT_FOUND": "Export failed: the recorded bundle is not next to the project file",
+        "PROJECT_NOT_FOUND": "Export failed: the project file does not exist (save a mask before exporting)",
+        "PROJECT_VERSION": "Export failed: the version of the project file cannot be read",
+        "PROJECT_INVALID": "Export failed: the contents of the project file are invalid",
+        "ZIP_CORRUPT": "Export failed: the bundle is corrupt or has an unreadable entry",
+        "NVR_FORMAT": "Export failed: the bundle has an unreadable entry (invalid nvr format)",
+        "NVR_HASH": "Export failed: the bundle has an unreadable entry (nvr SHA-256 mismatch)",
+        "TILE_FORMAT": "Export failed: a panorama image tile cannot be read",
+        "POTREE_FORMAT": "Export failed: the point cloud format is invalid",
+        "POTREE_NODE": "Export failed: a point cloud node cannot be read",
+        "VOLUME_SELF_INTERSECT": "Export failed: the base polygon of a mask intersects itself",
+        "VOXEL_LIMIT": "Export failed: the point cloud blur exceeded the voxel limit. Make the mask smaller or increase the point cloud blur strength",
+        "INTERNAL": "Export failed (unexpected error; the disk may be out of space)",
+        "EXPORT_PROCESS_EXITED": "Export failed: the export process stopped",
+        "busy": "Cannot start the export: another export is running",
+        "unavailable": "Cannot start the export: the Node used for export is not available",
+        "other": "Export failed ({code})"
+      },
+      "warning": {
+        "PROJECT_SOURCE_NAME_DIFFERS": "The bundle file name differs from the one recorded in the project file",
+        "PROJECT_SOURCE_SIZE_DIFFERS": "The bundle size differs from the one recorded in the project file",
+        "PROJECT_LEGACY_MIGRATED": "A project file of an older version was converted",
+        "DUPLICATE_ENTRY_NAME": "There are several entries with the same name (the first was used)",
+        "PANO_NVR_MISSING": "The nvr of a listed panorama is missing",
+        "PANO_INFO_MISSING": "The info of a listed panorama is missing (removed from the list)",
+        "NVR_NOT_LISTED": "There is an nvr that is not listed",
+        "VISIBILITY_MISSING": "Panorama visibility is missing",
+        "MASK2D_NVR_MISSING": "The target panorama of a panorama mask has no nvr (that mask was not applied)",
+        "MASK2D_NOT_VISIBLE": "A panorama mask did not cover any pixel at any level",
+        "VOLUME_NOT_VISIBLE": "A mask was not visible from any panorama",
+        "VOLUME_NO_POINTS": "A mask contained no point cloud points",
+        "VOLUME_NO_POINTS_GRAY": "A mask contained no point cloud points, so gray was used instead of the average color",
+        "other": "Warning ({code})"
+      }
     }
   },
   "project": {

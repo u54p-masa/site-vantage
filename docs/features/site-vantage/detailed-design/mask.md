@@ -170,7 +170,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 - `follow(site)`: `app.config.ts` の effect が、`SiteService.openHandle()` と `capabilities().mask` から `{ handle, mask }`(`handle` が null なら null)を渡す。前と同じ `handle`・`mask` なら何もしない。変わったら世代を進め、値を消し、輪郭とホバーを外す。`mask` が偽か null なら `off` にして IPC を出さない(UT-9402)。真なら `loading` にして `mask:load` を呼ぶ。応えが届く前に別の `follow`(・`reset` の読み直し)が走っていたら捨てる(UT-9404)。
 - `notice`: 読めない形の行があれば `{ unreadable, count }`、無くて読み替えたなら `migrated`(読めない形の方を先に知らせる。編集を押せない行があるため)。保存の失敗は `{ saveFailed, reason }`(`forbidden` は `denied`、ほかは `other`)。保存に成功したら `saveFailed` だけを消す。
 - `rows`: `volumes` の順に `{ id, name, shape: maskShapeOf(v), panorama: v.panorama.method, pointCloud: v.pointCloud.method }`。`shape` が null(§73.1.3 の読めない形)の行も出す(UT-9412)。
-- `canEdit`: `status` が `none` か `ready`、`hide.canStart()` が真、`locked` が偽(UT-9405)。`locked` は書き出しの間の錠(統合の手順 4a のタスク 6 が使う)。
+- `canEdit`: `status` が `none` か `ready`、`hide.canStart()` が真、`locked` が偽(UT-9405)。`locked` は書き出しの間の錠(`exportState` が `running` の間だけ真。§73.9.1)。
 
 #### 73.4.3. 一覧の操作
 
@@ -207,7 +207,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 
 ### 73.5. 区画「マスク」と属性の欄(レンダラ)
 
-統合の手順 4 の設計 §5.5 の画面のうち、書き出し(統合の手順 4a のタスク 6)を除いたもの。作りはスペースクリアの区画(§62.10・§62.21.3)に合わせ、編集のセッションと操作パネルはスペースクリアのもの(§62.28 の客)をそのまま使う。
+統合の手順 4 の設計 §5.5 の画面のうち、書き出し(§73.9)を除いたもの。作りはスペースクリアの区画(§62.10・§62.21.3)に合わせ、編集のセッションと操作パネルはスペースクリアのもの(§62.28 の客)をそのまま使う。
 
 #### 73.5.1. ファイル構成と区画の登録
 
@@ -398,3 +398,68 @@ renderer の口 `mask()`(`shared/test-probe.ts` の `MaskRendererProbe`。式は
 | UT-9463 | preload の 6 つの関数と `onMaskExport`(§73.8.1・§73.8.4) | 偽の `ipcRenderer` |
 | UT-9464 | `scripts/build.ts` の CLI のビルド(§73.7.1) | `spawnSync` を偽物にする |
 | UT-9465 | `Backend` の `bundleClosed`・`bundleAddPath` と、本物の読み取りプロセスの出力先の確かめ(§73.8.2・§73.8.5) | `backend-bundle.test.ts` の本物の BundleReader |
+
+### 73.9. 書き出しの画面(レンダラ)
+
+統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果の行を足し、§73.8 の口を `MaskService` から呼ぶ。進み具合の行の作り(段の名前・棒・取り消し)は AI のラベル付けの区画(機能設計 §14.5.2)に合わせる。
+
+#### 73.9.1. ファイル構成と状態
+
+| ファイル | 中身 |
+|---|---|
+| `src/renderer/services/mask.service.ts` | 型 `MaskExportState`・`MaskExportBlock`。`MaskService` の `tools`・`exportState`・`exportBlock`・`exportRun`・`exportAbort`・`exportReveal`・`exportOpen`・`exportDismiss`・`exportEvent`。`MaskServiceDeps` の `confirmOverwriteReport(report)`・`openInstance(row)` と、`bridge` の `maskTools`・`maskExport*` |
+| `src/renderer/services/instance.service.ts` | `openBundleRow(row)`(`addBundle` の「行が返った後」を出したもの: 一覧に足して(同じ行なら置き換えて)`select`) |
+| `src/renderer/app.config.ts` | `confirmOverwriteReport`(`ConfirmRequests`。文言は `mask.export.overwrite.*`、本文の下にレポートのパス)、`openInstance: (row) => instances.openBundleRow(row)`、`bridge.onMaskExport((event) => mask.exportEvent(event))` |
+| `src/renderer/app/mask-ui.ts` | `MASK_EXPORT_ERROR_CODES`・`MASK_EXPORT_WARNING_CODES`・`maskExportErrorKey`・`maskExportWarningKey`・`elapsedParts`・`MASK_EXPORT_PHASE_KEYS` |
+| `src/renderer/app/mask-panel.ts` | 「書き出し…」・進み具合の行・結果の行(§73.9.3) |
+| `src/renderer/i18n/ja.json`・`en.json` | `mask.export.*` |
+
+`exportState`:
+
+| `kind` | とき | 持つ値 |
+|---|---|---|
+| `idle` | 始める前・× で消した後・サイトが替わった後 | なし |
+| `running` | `maskExportStart` を呼ぶ直前から、`done`・`aborted`・`failed` が届くまで | `phase`(届くまで null)・`done`・`total`・`aborting` |
+| `done` | `done` の出来事 | `outputName`・`elapsedMs`・`warnings` |
+| `aborted` | `aborted` の出来事 | なし |
+| `failed` | `failed` の出来事、出力先を断られた(`rejected`)、`maskExportStart` が `'busy'`・`'unavailable'`・失敗 | `code`・`warnings` |
+
+- `locked` は `running` の間だけ真(追加・編集・削除・読み直し・新しく始めるを受けない。§73.4.3・§73.4.4)。`done`・`aborted`・`failed`・`idle` で偽。
+- `warnings` は `running` の間に届いた `warning` の符号を、届いた順に持つ(次の `running` で空にする)。
+- `tools`: `follow` が `mask` が真のサイトを受けたとき、`mask:tools` を 1 度だけ引く。失敗(Result の失敗・reject)なら null のままにし、次の `follow` で引き直す。null の間は押せない理由にしない(道具が無ければ `maskExportStart` が `'unavailable'` を返す)。
+- `exportBlock`(押せない理由。押せれば null。理由の文はボタンのツールチップに出す): `status` が `none`・`ready` 以外は `notReady`、区画が 0 件で `masks2dCount` も 0 なら `empty`、編集のセッションの間は `editing`、`exportRun` の途中か `running` なら `running`、`tools` が `ok: false` ならその `reason`(`nodeNotFound`・`nodeTooOld`・`cliNotFound`)。この順に見る。
+
+#### 73.9.2. 操作
+
+- `exportRun()`: `exportBlock` が null のときだけ。毎回 `mask:export-pick` から始める(`done` の後は main が覚えた出力先の `existing` が古いので、選び直さずに `mask:export-start` を呼ばない)。
+  1. `maskExportPick(handle)`。null(取りやめ)なら何もしない。`{ rejected }` なら始めず、`failed`(`code` はその符号)。Result の失敗は、`aborted`(ダイアログの間に bundle が替わった)なら何もせず、ほかは `failed`(`code` は失敗の種別)。
+  2. `existing` が `'bundle'` を含まず `'report'` を含むときだけ、`confirmOverwriteReport(report)` で確かめる(偽なら何もしない)。`'bundle'` を含むときは保存のダイアログ(`showOverwriteConfirmation`)が既に確かめたので、重ねて聞かない。
+  3. `running`(`phase` null)にしてから `maskExportStart(handle, existing が空でない)`。応えが `'busy'`・`'unavailable'`・失敗なら `failed`(`code` は `'busy'`・`'unavailable'`・失敗の種別)。
+  - どの待ちの後も、待つ間に `follow` が走った(世代が進んだ)なら、応えを捨てて何もしない。
+- `exportEvent(event)`: `running` でなければ捨てる(サイトの切り替えで main が止めた書き出しの `aborted` が、`idle` に戻した後に届くため)。`progress` は `phase`・`done`・`total` を写し(`aborting` は残す)、`warning` は控え、`done`・`aborted`・`failed` でその状態にする。
+- `exportAbort()`: `running` で `aborting` が偽なら、`aborting` を真にして `maskExportAbort()` を 1 回呼ぶ。
+- `exportReveal()`: `done` のときだけ `maskExportReveal()`。
+- `exportOpen()`: `done` のときだけ `maskExportOpen()`。行が返れば `openInstance(row)`(「bundle を開く」と同じ道。入口を選び替えるので、未保存の確認を通ってサイトを閉じ、書き出した bundle を開く)で開いて、その行を返す。返らなければ null。
+- `exportDismiss()`: 結果の行の ×。`running` でなければ `idle` に戻す。
+- `follow` でサイトが替わったら `idle` に戻し、錠を外す(main はその前に `bundleClosed` で書き出しを止めている。§73.8.5)。
+
+#### 73.9.3. 区画の行と文言
+
+- 「書き出し…」: コマンドバーの右端(追加の後ろ)の文字のボタン。`exportBlock()` が null でなければ `aria-disabled` で淡く描き、ツールチップに `mask.export.block.<理由>` を出し、押下を捨てる。押すと `exportRun()`。
+- 進み具合の行(コマンドバーの下。`running` のとき): 「書き出し中 — <段>」(段が届く前は「書き出し中」)、棒(`done / total`。`total` が 0 なら不定の棒)、`total` が 0 でなければ「done / total」、[取り消し](`aborting` の間は押せない)。段の名前は `open` 開く・`aggregate` 色の集計・`transform` 変換・`write` 書き込み・`verify` 確かめ。
+- 結果の行(`done`・`aborted`・`failed` のとき。× で消せる):
+  - `done`: 「書き出しました: <ファイル名>(m 分 s 秒)」(`elapsedParts`。秒は切り捨て)と、[フォルダを開く](`exportReveal`)・[この bundle を開く](`exportOpen`)。
+  - `aborted`: 「書き出しを取りやめました」。
+  - `failed`: `maskExportErrorKey(code)` の文(知らない符号は「書き出しに失敗しました(<符号>)」)。
+  - 注意があれば(`done`・`failed`)、たたんだ「注意 N 件」の下に、1 件ずつ `maskExportWarningKey(code)` の文(知らない符号は「注意(<符号>)」)。
+- 誤りの文を持つ符号(`MASK_EXPORT_ERROR_CODES`): core の `ERROR_CODES` のうち書き出しで出るもの(`OUTPUT_SAME_AS_INPUT`・`OUTPUT_SAME_AS_PROJECT`・`OUTPUT_DIR_NOT_FOUND`・`OUTPUT_EXISTS`・`PROJECT_SOURCE_MISMATCH`・`PROJECT_BUNDLE_NOT_FOUND`・`PROJECT_NOT_FOUND`・`PROJECT_VERSION`・`PROJECT_INVALID`、読めないエントリの `ZIP_CORRUPT`・`NVR_FORMAT`・`NVR_HASH`・`TILE_FORMAT`・`POTREE_FORMAT`・`POTREE_NODE`、`VOLUME_SELF_INTERSECT`・`VOXEL_LIMIT`、`INTERNAL`)と、アプリの `EXPORT_PROCESS_EXITED`・`busy`・`unavailable`。空きの不足は core に符号が無く、CLI は `INTERNAL` で知らせるので、`INTERNAL` の文で空きの不足に触れる。
+- 注意の文を持つ符号(`MASK_EXPORT_WARNING_CODES`): core の `WARNING_CODES` のうち書き出しで出るもの(`PROJECT_SOURCE_NAME_DIFFERS`・`PROJECT_SOURCE_SIZE_DIFFERS`・`PROJECT_LEGACY_MIGRATED`・`DUPLICATE_ENTRY_NAME`・`PANO_NVR_MISSING`・`PANO_INFO_MISSING`・`NVR_NOT_LISTED`・`VISIBILITY_MISSING`・`MASK2D_NVR_MISSING`・`MASK2D_NOT_VISIBLE`・`VOLUME_NOT_VISIBLE`・`VOLUME_NO_POINTS`・`VOLUME_NO_POINTS_GRAY`)。レンダラには `params` が届かないので(§73.8.4)、文は差し込みを持たない。文は bundle-editor・CLI の辞書を元に、SiteVantage の言い方(「点群マスク」は「マスク」、「Panoマスク」は「パノラマに描いたマスク」)にした。
+
+#### 73.9.4. 単体試験の区分
+
+| 範囲 | 中身 | 組み立て |
+|---|---|---|
+| UT-9466〜UT-9473 | `MaskService` の書き出し(§73.9.1・§73.9.2) | `mask.service.test.ts` の作り物の bridge(pick と start は試験が応える)と本物の `HideVolumeService` |
+| UT-9474・UT-9475 | 符号の鍵・辞書・`elapsedParts`(§73.9.3) | 純関数と辞書、core の `errors.ts` の原文 |
+| UT-9476・UT-9477 | 区画のボタン・進み具合の行・結果の行(§73.9.3) | `mask-panel.test.ts` の作り物で部品を作り、原文で出す条件を見る |
+| UT-9478 | `app.config.ts` の配線と `openBundleRow`(§73.9.1) | 原文 |

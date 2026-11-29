@@ -1,12 +1,12 @@
-// マスクの一覧と編集(詳細設計 §73.4。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414・UT-9419・UT-9420・UT-9436〜UT-9438)。
+// マスクの一覧と編集と書き出し(詳細設計 §73.4・§73.9。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414・UT-9419・UT-9420・UT-9436〜UT-9438・UT-9466〜UT-9473)。
 // bridge は作り物(応答を試験が返す)。hide は本物の HideVolumeService を、hide-volume-guest.test.ts と同じ組み立て(実物の SettingsService と NoticeService)で使う。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { defaultStrengthDeg, newVolumeProcesses, resolveVolumePanorama, resolveVolumePointCloud, type Volume } from '../../../src/shared/be-core.ts';
 import { hideOrientationMatrix } from '../../../src/shared/hide-volume-pose.ts';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
-import { DEFAULT_SETTINGS, type AppSettings, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
-import type { MaskProjectView } from '../../../src/shared/mask-api.ts';
+import { DEFAULT_SETTINGS, type AppSettings, type InstanceView, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
+import type { MaskExportRejected, MaskExportTarget, MaskProjectView, MaskToolsStatus } from '../../../src/shared/mask-api.ts';
 import { applyMaskShape, maskShapeOf, newMaskVolume, type MaskShape } from '../../../src/shared/mask-volume.ts';
 import type { Box3 } from '../../../src/shared/node-box.ts';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
@@ -79,11 +79,37 @@ function fakeBridge() {
   const maskLoad = vi.fn((_h: number) => new Promise<Result<MaskProjectView>>((r) => loads.push(r)));
   const maskSave = vi.fn((_h: number, _v: readonly Volume[]) => new Promise<Result<null>>((r) => saves.push(r)));
   const maskReset = vi.fn((_h: number) => new Promise<Result<null>>((r) => resets.push(r)));
+  // 書き出しの口: tools・reveal・abort・open はすぐ応える。pick と start は試験が応える。
+  const picks: ((r: Result<MaskExportTarget | MaskExportRejected | null>) => void)[] = [];
+  const starts: ((r: Result<'started' | 'busy' | 'unavailable'>) => void)[] = [];
+  const maskTools = vi.fn(async (): Promise<Result<MaskToolsStatus>> => ok({ ok: true }));
+  const maskExportPick = vi.fn((_h: number) => new Promise<Result<MaskExportTarget | MaskExportRejected | null>>((r) => picks.push(r)));
+  const maskExportStart = vi.fn((_h: number, _force: boolean) => new Promise<Result<'started' | 'busy' | 'unavailable'>>((r) => starts.push(r)));
+  const maskExportAbort = vi.fn(async (): Promise<Result<null>> => ok(null));
+  const maskExportReveal = vi.fn(async (): Promise<Result<null>> => ok(null));
+  const maskExportOpen = vi.fn(async (): Promise<Result<InstanceView | null>> => ok(EXPORTED_ROW));
   return {
-    bridge: { maskLoad, maskSave, maskReset } satisfies Pick<SiteVantageBridge, 'maskLoad' | 'maskSave' | 'maskReset'>,
+    bridge: { maskLoad, maskSave, maskReset, maskTools, maskExportPick, maskExportStart, maskExportAbort, maskExportReveal, maskExportOpen } satisfies Pick<
+      SiteVantageBridge,
+      'maskLoad' | 'maskSave' | 'maskReset' | 'maskTools' | 'maskExportPick' | 'maskExportStart' | 'maskExportAbort' | 'maskExportReveal' | 'maskExportOpen'
+    >,
     maskLoad,
     maskSave,
     maskReset,
+    maskTools,
+    maskExportPick,
+    maskExportStart,
+    maskExportAbort,
+    maskExportReveal,
+    maskExportOpen,
+    pick: async (r: Result<MaskExportTarget | MaskExportRejected | null>) => {
+      picks.shift()!(r);
+      await flush();
+    },
+    start: async (r: Result<'started' | 'busy' | 'unavailable'>) => {
+      starts.shift()!(r);
+      await flush();
+    },
     load: async (r: Result<MaskProjectView>) => {
       loads.shift()!(r);
       await flush();
@@ -99,7 +125,10 @@ function fakeBridge() {
   };
 }
 
-function harness(options: { confirmRemove?: boolean; confirmReset?: boolean } = {}) {
+/** 「この bundle を開く」で main が足す行。 */
+const EXPORTED_ROW: InstanceView = { id: 'bundle:x', kind: 'bundle', url: '', name: 'site_masked.bundle', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null };
+
+function harness(options: { confirmRemove?: boolean; confirmReset?: boolean; confirmOverwrite?: boolean } = {}) {
   let current: () => AppSettings = () => DEFAULT_SETTINGS;
   const settingsUpdate = vi.fn<SiteVantageBridge['settingsUpdate']>(async (p) => ok({ settings: mergeSettings(current(), p), saved: true }));
   const settings = new SettingsService({ settingsGet: vi.fn(), settingsUpdate });
@@ -121,14 +150,16 @@ function harness(options: { confirmRemove?: boolean; confirmReset?: boolean } = 
   const b = fakeBridge();
   const confirmRemoveMany = vi.fn(async (_n: number) => options.confirmRemove ?? true);
   const confirmReset = vi.fn(async () => options.confirmReset ?? true);
+  const confirmOverwriteReport = vi.fn(async (_report: string) => options.confirmOverwrite ?? true);
+  const openInstance = vi.fn(async (_row: InstanceView) => undefined);
   let n = 0;
-  const mask = new MaskService({ bridge: b.bridge, hide, nameFor: (k) => `マスク ${k}`, confirmRemoveMany, confirmReset, newId: () => `new-${++n}` });
+  const mask = new MaskService({ bridge: b.bridge, hide, nameFor: (k) => `マスク ${k}`, confirmRemoveMany, confirmReset, confirmOverwriteReport, openInstance, newId: () => `new-${++n}` });
   /** handle 5 の bundle を開いて view を返す。 */
   const open = async (view: MaskProjectView, handle = 5) => {
     mask.follow({ handle, mask: true });
     await b.load(ok(view));
   };
-  return { mask, hide, place, confirmRemoveMany, confirmReset, setBusy: (v: boolean) => busy.set(v), ...b, open };
+  return { mask, hide, place, confirmRemoveMany, confirmReset, confirmOverwriteReport, openInstance, setBusy: (v: boolean) => busy.set(v), ...b, open };
 }
 
 /** maskSave に n 回目に渡った区画の列。 */
@@ -639,3 +670,259 @@ describe('UT-9438 maskLoad の約束が reject したら status は error(loadin
   });
 });
 
+
+// ---- 書き出し(§73.9) ----
+
+const target = (existing: MaskExportTarget['existing'] = []): MaskExportTarget => ({ output: '/out/site_masked.bundle', report: '/out/site_masked.report.json', existing });
+
+/** ready の bundle を開き、書き出しを running まで進める(existing は空)。 */
+async function running(h: ReturnType<typeof harness>): Promise<void> {
+  await h.open(ready([hRect()]));
+  void h.mask.exportRun();
+  await h.pick(ok(target()));
+  await h.start(ok('started'));
+}
+
+describe('UT-9466 exportBlock は notReady・empty・editing・道具の理由の順に理由を返し、押せれば null', () => {
+  it('理由', async () => {
+    const h = harness();
+    h.mask.follow({ handle: 5, mask: true });
+    expect(h.mask.exportBlock()).toBe('notReady');
+    await h.load(ok({ kind: 'none', path: PATH }));
+    expect(h.mask.exportBlock()).toBe('empty');
+    const only2d = harness();
+    await only2d.open(ready([], { masks2dCount: 2 }));
+    expect(only2d.mask.exportBlock()).toBeNull();
+    const vols = harness();
+    await vols.open(ready([hRect()]));
+    expect(vols.mask.exportBlock()).toBeNull();
+    vols.mask.startEdit('a');
+    expect(vols.mask.editing()).toBe(true);
+    expect(vols.mask.exportBlock()).toBe('editing');
+    for (const status of ['mismatch', 'invalid'] as const) {
+      const x = harness();
+      await x.open(status === 'mismatch' ? { kind: 'mismatch', path: PATH, fields: ['size'] } : { kind: 'invalid', path: PATH, code: 'PROJECT_VERSION' });
+      expect(x.mask.exportBlock()).toBe('notReady');
+    }
+    const off = harness();
+    off.mask.follow({ handle: 5, mask: false });
+    expect(off.mask.exportBlock()).toBe('notReady');
+  });
+
+  it('tools は mask が真のサイトで 1 度だけ引き、失敗の理由を返す。mask が偽のサイトでは引かない', async () => {
+    const h = harness();
+    h.mask.follow({ handle: 5, mask: false });
+    await flush();
+    expect(h.maskTools).not.toHaveBeenCalled();
+    expect(h.mask.tools()).toBeNull();
+    h.maskTools.mockResolvedValueOnce(ok({ ok: false, reason: 'nodeNotFound' }));
+    await h.open(ready([hRect()]));
+    expect(h.maskTools).toHaveBeenCalledTimes(1);
+    expect(h.mask.tools()).toEqual({ ok: false, reason: 'nodeNotFound' });
+    expect(h.mask.exportBlock()).toBe('nodeNotFound');
+    h.mask.follow({ handle: 6, mask: true });
+    await h.load(ok(ready([hRect()])));
+    expect(h.maskTools).toHaveBeenCalledTimes(1);
+    // 引けなかったら次の follow で引き直す。
+    const retry = harness();
+    retry.maskTools.mockResolvedValueOnce(err('server'));
+    await retry.open(ready([hRect()]));
+    expect(retry.mask.tools()).toBeNull();
+    expect(retry.mask.exportBlock()).toBeNull();
+    retry.mask.follow({ handle: 6, mask: true });
+    await retry.load(ok(ready([hRect()])));
+    expect(retry.maskTools).toHaveBeenCalledTimes(2);
+    expect(retry.mask.tools()).toEqual({ ok: true });
+  });
+});
+
+describe('UT-9467 exportRun は選ぶ → (レポートだけなら)上書きの確かめ → 始める。busy・unavailable は failed', () => {
+  it('pick が null なら start を呼ばない', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    void h.mask.exportRun();
+    expect(h.mask.exportBlock()).toBe('running');
+    expect(h.maskExportPick).toHaveBeenCalledWith(5);
+    await h.pick(ok(null));
+    expect(h.maskExportStart).not.toHaveBeenCalled();
+    expect(h.mask.exportState()).toEqual({ kind: 'idle' });
+    expect(h.mask.exportBlock()).toBeNull();
+  });
+  it('existing [] → start(handle, false)', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    void h.mask.exportRun();
+    await h.pick(ok(target()));
+    expect(h.confirmOverwriteReport).not.toHaveBeenCalled();
+    expect(h.maskExportStart).toHaveBeenCalledWith(5, false);
+    expect(h.mask.exportState()).toEqual({ kind: 'running', phase: null, done: 0, total: 0, aborting: false });
+    await h.start(ok('started'));
+    expect(h.mask.exportState().kind).toBe('running');
+  });
+  it("['bundle','report'] → 確認を出さず start(handle, true)", async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    void h.mask.exportRun();
+    await h.pick(ok(target(['bundle', 'report'])));
+    expect(h.confirmOverwriteReport).not.toHaveBeenCalled();
+    expect(h.maskExportStart).toHaveBeenCalledWith(5, true);
+  });
+  it("['report'] → 確認を出し、真なら start(handle, true)、偽なら start を呼ばない", async () => {
+    const yes = harness();
+    await yes.open(ready([hRect()]));
+    void yes.mask.exportRun();
+    await yes.pick(ok(target(['report'])));
+    expect(yes.confirmOverwriteReport).toHaveBeenCalledWith('/out/site_masked.report.json');
+    expect(yes.maskExportStart).toHaveBeenCalledWith(5, true);
+    const no = harness({ confirmOverwrite: false });
+    await no.open(ready([hRect()]));
+    void no.mask.exportRun();
+    await no.pick(ok(target(['report'])));
+    expect(no.confirmOverwriteReport).toHaveBeenCalledTimes(1);
+    expect(no.maskExportStart).not.toHaveBeenCalled();
+    expect(no.mask.exportState()).toEqual({ kind: 'idle' });
+  });
+  it('busy・unavailable・start の失敗は failed の行。押せないときは pick を呼ばない', async () => {
+    for (const [answer, code] of [[ok('busy'), 'busy'], [ok('unavailable'), 'unavailable'], [err('invalidArgument'), 'invalidArgument']] as const) {
+      const h = harness();
+      await h.open(ready([hRect()]));
+      void h.mask.exportRun();
+      await h.pick(ok(target()));
+      await h.start(answer as Result<'started' | 'busy' | 'unavailable'>);
+      expect(h.mask.exportState()).toEqual({ kind: 'failed', code, warnings: [] });
+      expect(h.mask.locked()).toBe(false);
+    }
+    const empty = harness();
+    await empty.open({ kind: 'none', path: PATH });
+    await empty.mask.exportRun();
+    expect(empty.maskExportPick).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-9468 pick が { rejected } なら始めず、その符号の failed にする', () => {
+  it('rejected', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    void h.mask.exportRun();
+    await h.pick(ok({ rejected: 'OUTPUT_SAME_AS_INPUT' }));
+    expect(h.maskExportStart).not.toHaveBeenCalled();
+    expect(h.confirmOverwriteReport).not.toHaveBeenCalled();
+    expect(h.mask.exportState()).toEqual({ kind: 'failed', code: 'OUTPUT_SAME_AS_INPUT', warnings: [] });
+    expect(h.mask.locked()).toBe(false);
+    expect(h.mask.exportBlock()).toBeNull();
+  });
+});
+
+describe('UT-9469 running の間 locked が真で canEdit が偽。done・aborted・failed で locked が偽に戻る', () => {
+  it('錠', async () => {
+    for (const end of [{ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 1000 }, { kind: 'aborted' }, { kind: 'failed', code: 'EXPORT_PROCESS_EXITED' }] as const) {
+      const h = harness();
+      await running(h);
+      expect(h.mask.locked()).toBe(true);
+      expect(h.mask.canEdit()).toBe(false);
+      expect(h.mask.exportBlock()).toBe('running');
+      // 錠の間は追加・削除・読み直し・新しく始めるを受けない。
+      h.mask.startCreate(null);
+      expect(h.mask.editing()).toBe(false);
+      expect(await h.mask.removeMany(['a'])).toBe(false);
+      h.mask.exportEvent(end);
+      expect(h.mask.exportState().kind).toBe(end.kind);
+      expect(h.mask.locked()).toBe(false);
+      expect(h.mask.canEdit()).toBe(true);
+    }
+  });
+});
+
+describe('UT-9470 progress は phase・done・total を写し、warning を 2 つ受けて done → warnings が 2 件', () => {
+  it('出来事', async () => {
+    const h = harness();
+    await running(h);
+    h.mask.exportEvent({ kind: 'progress', phase: 'transform', done: 412, total: 980 });
+    expect(h.mask.exportState()).toEqual({ kind: 'running', phase: 'transform', done: 412, total: 980, aborting: false });
+    h.mask.exportEvent({ kind: 'warning', code: 'VOLUME_NOT_VISIBLE' });
+    h.mask.exportEvent({ kind: 'warning', code: 'PROJECT_SOURCE_NAME_DIFFERS' });
+    h.mask.exportEvent({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 192000 });
+    expect(h.mask.exportState()).toEqual({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 192000, warnings: ['VOLUME_NOT_VISIBLE', 'PROJECT_SOURCE_NAME_DIFFERS'] });
+    // running でない間に届いた出来事は捨てる。
+    h.mask.exportEvent({ kind: 'progress', phase: 'write', done: 1, total: 2 });
+    expect(h.mask.exportState().kind).toBe('done');
+    // 次の書き出しは注意を持ち越さない。failed にも注意が載る。
+    void h.mask.exportRun();
+    await h.pick(ok(target()));
+    await h.start(ok('started'));
+    h.mask.exportEvent({ kind: 'warning', code: 'VOLUME_NO_POINTS' });
+    h.mask.exportEvent({ kind: 'failed', code: 'VOXEL_LIMIT' });
+    expect(h.mask.exportState()).toEqual({ kind: 'failed', code: 'VOXEL_LIMIT', warnings: ['VOLUME_NO_POINTS'] });
+  });
+});
+
+describe('UT-9471 exportAbort は maskExportAbort を 1 回呼んで aborting を真にし、2 度目は呼ばない', () => {
+  it('取り消し', async () => {
+    const h = harness();
+    h.mask.exportAbort();
+    expect(h.maskExportAbort).not.toHaveBeenCalled();
+    await running(h);
+    h.mask.exportEvent({ kind: 'progress', phase: 'open', done: 0, total: 0 });
+    h.mask.exportAbort();
+    expect(h.maskExportAbort).toHaveBeenCalledTimes(1);
+    expect(h.mask.exportState()).toMatchObject({ kind: 'running', aborting: true });
+    h.mask.exportAbort();
+    expect(h.maskExportAbort).toHaveBeenCalledTimes(1);
+    // 中止を頼んだ後の進み具合でも aborting は残る。
+    h.mask.exportEvent({ kind: 'progress', phase: 'transform', done: 3, total: 9 });
+    expect(h.mask.exportState()).toMatchObject({ aborting: true, done: 3 });
+    h.mask.exportEvent({ kind: 'aborted' });
+    expect(h.mask.exportState()).toEqual({ kind: 'aborted' });
+  });
+});
+
+describe('UT-9472 follow(別のサイト)で exportState が idle、locked が偽。後から届いた出来事と応えは捨てる', () => {
+  it('サイトの切り替え', async () => {
+    const h = harness();
+    await running(h);
+    h.mask.follow({ handle: 6, mask: true });
+    expect(h.mask.exportState()).toEqual({ kind: 'idle' });
+    expect(h.mask.locked()).toBe(false);
+    h.mask.exportEvent({ kind: 'aborted' });
+    expect(h.mask.exportState()).toEqual({ kind: 'idle' });
+    // 選ぶ・始めるを待つ間に切り替わったら、応えを捨てる。
+    const p = harness();
+    await p.open(ready([hRect()]));
+    void p.mask.exportRun();
+    p.mask.follow(null);
+    await p.pick(ok(target()));
+    expect(p.maskExportStart).not.toHaveBeenCalled();
+    const s = harness();
+    await s.open(ready([hRect()]));
+    void s.mask.exportRun();
+    await s.pick(ok(target()));
+    s.mask.follow({ handle: 6, mask: true });
+    await s.start(ok('busy'));
+    expect(s.mask.exportState()).toEqual({ kind: 'idle' });
+    expect(s.mask.locked()).toBe(false);
+  });
+});
+
+describe('UT-9473 exportReveal・exportOpen は done のときだけ。exportOpen は足した行を openInstance で開く。× で idle に戻す', () => {
+  it('結果の行の操作', async () => {
+    const h = harness();
+    await running(h);
+    h.mask.exportReveal();
+    expect(await h.mask.exportOpen()).toBeNull();
+    h.mask.exportDismiss();
+    expect(h.mask.exportState().kind).toBe('running');
+    expect(h.maskExportReveal).not.toHaveBeenCalled();
+    expect(h.maskExportOpen).not.toHaveBeenCalled();
+    h.mask.exportEvent({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 5 });
+    h.mask.exportReveal();
+    expect(h.maskExportReveal).toHaveBeenCalledTimes(1);
+    expect(await h.mask.exportOpen()).toBe(EXPORTED_ROW);
+    expect(h.openInstance).toHaveBeenCalledWith(EXPORTED_ROW);
+    // main が null を返したら開かない。
+    h.maskExportOpen.mockResolvedValueOnce(ok(null));
+    expect(await h.mask.exportOpen()).toBeNull();
+    expect(h.openInstance).toHaveBeenCalledTimes(1);
+    h.mask.exportDismiss();
+    expect(h.mask.exportState()).toEqual({ kind: 'idle' });
+  });
+});

@@ -1,8 +1,9 @@
-// 右パネル「マスク」の区画と属性の欄の純関数と表(詳細設計 §73.5・§73.6)。Angular に依存しない。
+// 右パネル「マスク」の区画と属性の欄の純関数と表(詳細設計 §73.5・§73.6・§73.9)。Angular に依存しない。
 // 並べ替え・絞り込み・チェック・埋め込みの高さは、スペースクリアの区画の関数(hide-volume-ui.ts)を使い回す。
 import { STRENGTH_CM_MAX, STRENGTH_CM_MIN, STRENGTH_DEG_MAX, defaultStrengthDeg, resolveVolumePointCloud, type CloudProcess, type VolumePanoramaMethod } from '../../shared/be-core.ts';
 import type { MaskRow } from '../services/mask.service.ts';
 import type { HideFillMode } from '../../shared/bridge-api.ts';
+import type { MaskExportPhase } from '../../shared/mask-api.ts';
 import { hideOutlineSession, type HideVolumeLayerState } from '../view/hide-volume.ts';
 import type { HideSession } from '../view/hide-volume-session.ts';
 
@@ -85,3 +86,74 @@ export function maskOutlineState(rows: readonly MaskRow[], outlined: ReadonlySet
 export function maskMenuShown(clear: unknown, canEdit: boolean): boolean {
   return clear !== null && clear !== undefined && canEdit;
 }
+
+/**
+ * 文言を用意した CLI の誤りの符号(§73.9.3)。core の ERROR_CODES のうち書き出しで出るもの(出力先・プロジェクト・読めないエントリ・
+ * 区画の形と点群のボクセルの上限・想定外。空きの不足は core の符号が無く INTERNAL で届く)と、アプリの符号(子が止まった・
+ * 書き出し中・道具が無い)。
+ */
+export const MASK_EXPORT_ERROR_CODES: readonly string[] = [
+  'OUTPUT_SAME_AS_INPUT',
+  'OUTPUT_SAME_AS_PROJECT',
+  'OUTPUT_DIR_NOT_FOUND',
+  'OUTPUT_EXISTS',
+  'PROJECT_SOURCE_MISMATCH',
+  'PROJECT_BUNDLE_NOT_FOUND',
+  'PROJECT_NOT_FOUND',
+  'PROJECT_VERSION',
+  'PROJECT_INVALID',
+  'ZIP_CORRUPT',
+  'NVR_FORMAT',
+  'NVR_HASH',
+  'TILE_FORMAT',
+  'POTREE_FORMAT',
+  'POTREE_NODE',
+  'VOLUME_SELF_INTERSECT',
+  'VOXEL_LIMIT',
+  'INTERNAL',
+  'EXPORT_PROCESS_EXITED',
+  'busy',
+  'unavailable',
+];
+
+/** 文言を用意した CLI の注意の符号(§73.9.3)。core の WARNING_CODES のうち書き出しで出るもの。 */
+export const MASK_EXPORT_WARNING_CODES: readonly string[] = [
+  'PROJECT_SOURCE_NAME_DIFFERS',
+  'PROJECT_SOURCE_SIZE_DIFFERS',
+  'PROJECT_LEGACY_MIGRATED',
+  'DUPLICATE_ENTRY_NAME',
+  'PANO_NVR_MISSING',
+  'PANO_INFO_MISSING',
+  'NVR_NOT_LISTED',
+  'VISIBILITY_MISSING',
+  'MASK2D_NVR_MISSING',
+  'MASK2D_NOT_VISIBLE',
+  'VOLUME_NOT_VISIBLE',
+  'VOLUME_NO_POINTS',
+  'VOLUME_NO_POINTS_GRAY',
+];
+
+/** CLI の誤りの符号 → 文言の鍵(知らない符号は 'mask.export.error.other'。その文は符号を {code} で差し込む)。 */
+export function maskExportErrorKey(code: string): string {
+  return MASK_EXPORT_ERROR_CODES.includes(code) ? `mask.export.error.${code}` : 'mask.export.error.other';
+}
+
+/** CLI の注意の符号 → 文言の鍵(知らない符号は 'mask.export.warning.other'。その文は符号を {code} で差し込む)。 */
+export function maskExportWarningKey(code: string): string {
+  return MASK_EXPORT_WARNING_CODES.includes(code) ? `mask.export.warning.${code}` : 'mask.export.warning.other';
+}
+
+/** 掛かった時間の表示(例: 192000 → { minutes: 3, seconds: 12 })。秒は切り捨て。 */
+export function elapsedParts(ms: number): { readonly minutes: number; readonly seconds: number } {
+  const total = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0;
+  return { minutes: Math.floor(total / 60), seconds: total % 60 };
+}
+
+/** 書き出しの段の文言の鍵(§73.9.3)。 */
+export const MASK_EXPORT_PHASE_KEYS: Readonly<Record<MaskExportPhase, string>> = {
+  open: 'mask.export.phase.open',
+  aggregate: 'mask.export.phase.aggregate',
+  transform: 'mask.export.phase.transform',
+  write: 'mask.export.phase.write',
+  verify: 'mask.export.phase.verify',
+};
