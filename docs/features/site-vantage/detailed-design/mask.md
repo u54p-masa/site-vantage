@@ -463,3 +463,82 @@ renderer の口 `mask()`(`shared/test-probe.ts` の `MaskRendererProbe`。式は
 | UT-9474・UT-9475 | 符号の鍵・辞書・`elapsedParts`(§73.9.3) | 純関数と辞書、core の `errors.ts` の原文 |
 | UT-9476・UT-9477 | 区画のボタン・進み具合の行・結果の行(§73.9.3) | `mask-panel.test.ts` の作り物で部品を作り、原文で出す条件を見る |
 | UT-9478 | `app.config.ts` の配線と `openBundleRow`(§73.9.1) | 原文 |
+
+### 73.10. 配布物(書き出しの道具の同梱)
+
+配布物(Windows の exe と Ubuntu の AppImage・.deb)は、§73.7 の見つけ方が配布物で探す Node と CLI と、その依存を `resources/bundle-tools/` に同梱する(統合の設計 §5.4)。`sharp` はここにだけ置き、Electron のプロセス(main・レンダラ・読み取りプロセス)の束には入れない。Electron のプロセスは子プロセスの引数にパスを渡すだけで、`bundle-tools` の中を読まない。
+
+```
+resources/bundle-tools/
+  node/          node(Windows は node.exe)、LICENSE
+  cli/           package.json、dist/
+  node_modules/  @bundle-editor/core(package.json と dist/)、sharp、@img/sharp-<その OS>、ほかの依存
+```
+
+CLI は `cli/dist/main.js` から親へ辿って `bundle-tools/node_modules` の依存を読む。`cli/node_modules` は作らない。
+
+#### 73.10.1. ファイル構成
+
+| ファイル | 中身 |
+|---|---|
+| `scripts/package/fetch-node.ts`(新規) | `BUNDLED_NODE_VERSION`(`22.23.4`。bundle-editor の配布物と同じ)・`ToolsTarget`(`'win32'`・`'linux'`)・`nodeArtifact`・`nodeCacheDir`(`.package/cache/node/v<版>`)・`readTarGzEntries`・`archiveNodeSha256`・`ensureNode` |
+| `scripts/package/bundle-tools.ts`(新規) | `BUNDLE_TOOLS_DIR`(`bundle-tools`。`MASK_TOOLS_DIR` と同じ)・`BUNDLE_TOOLS_NPM_CI_ARGS`・`ALLOWED_SHARP_NATIVE`・`expectedToolPackages`・`stageBundleTools`・`verifyBundleTools` |
+| `scripts/package/fetch.ts` | `findShasum`(SHASUMS256 の行から値を引き、無ければ null)を足し、`parseShasums` はそれの無ければ止める形にした |
+| `scripts/package/stage.ts` | `copyTree` に写さない相対パスの集合 `skip` を足す。`createBuildInfo` の汚れの確かめに `packages/cli` と直下の `package-lock.json` を足す |
+| `scripts/package/builder-config.ts` | `extraResources` に `bundle-tools` と `bundle-tools/node_modules` の 2 項目を足す(Linux の設定も引き継ぐ)。electron-builder は写し元の直下の `node_modules` を `filter` に関わらず落とすので、`node_modules` はそれ自体を写し元にした項目で写す |
+| `scripts/package/verify.ts` | 項目「書き出しの道具」を足す。`verifyUnpacked` の「依存」の決まりを §73.10.4 のとおりに変える |
+| `scripts/package-win.ts`・`scripts/package-linux.ts` | 配置の段で `stageBundleTools`、確かめの段で `verifyBundleTools` の違反を項目「書き出しの道具」で集める |
+
+#### 73.10.2. Node の取得(`fetch-node.ts`)
+
+- `nodeArtifact(target, version?)`: 取得元は `https://nodejs.org/dist/v<版>/`。win32 は `node-v<版>-win-x64.zip`(中の `node-v<版>-win-x64/node.exe` と `LICENSE`)、linux は `node-v<版>-linux-x64.tar.gz`(中の `node-v<版>-linux-x64/bin/node` と `LICENSE`)。照合の元は同じフォルダの `SHASUMS256.txt`。
+- `ensureNode(target, dest, options?)`: Electron と同じ `ensureVerified`(§1.6)で書庫を `.package/cache/node/v<版>/` に取り(在ればそれを)、sha256 を `SHASUMS256.txt` と比べる。合わないキャッシュは取り直さずに止める。合えば `node`(か `node.exe`)と `LICENSE` だけを `dest` へ出す。win32 は出した `node.exe` を `SHASUMS256.txt` の `win-x64/node.exe` の行とも比べる。linux は実行の印(0755)を付ける。返すのは 2 つのパスと node の sha256。`options` は試験の口(`cacheDir`・`fetchFn`・`version`・`log`)。
+- tar.gz は子プロセスを使わず `readTarGzEntries` で読む(gunzip して ustar の見出しを辿る。GNU の長い名前 `L` と pax の `path` を読む)。確かめも同じ読み方を使う。
+
+#### 73.10.3. 依存の入れ方と置き方(`bundle-tools.ts` の `stageBundleTools`)
+
+1. `<resources>/bundle-tools` を作り直し、`ensureNode` で `node/` を置く。
+2. 作業フォルダ(`<work>/bundle-tools-deps`)に、直下の `package-lock.json` と `package.json`、`packages/core`・`packages/cli` の `package.json` だけを写し、`npm ci --workspace=@bundle-editor/cli --omit=dev --os=<win32|linux> --cpu=x64 --ignore-scripts --no-audit --no-fund` を流す(linux は `--libc=glibc` を足す)。0 以外で止める。
+3. `expectedToolPackages` の集合のパッケージだけを作業フォルダから `bundle-tools/node_modules/<置き場>` へ写す(パッケージの中の入れ子の `node_modules` は集合の別の項目として写す)。`@bundle-editor/core` は作業フォルダのリンクを写さず、リポジトリの `packages/core` の `package.json` と `dist/` を写す。集合の外で入ったもの(今は `tslib`)は写さず、名前を出す。
+4. `cli/` へ `packages/cli` の `package.json` と `dist/` を写す。
+- 写すときは `.map`・`.d.ts`・`.tsbuildinfo` を外し(`isExcludedFile`)、シンボリックリンクがあれば止める。集合のパッケージを npm ci が入れていなければ止める。
+
+`expectedToolPackages(lockfile, target)`: lockfile の `packages` の `packages/cli` から `dependencies` と `optionalDependencies` を Node の解決と同じく親へ辿り、`dev` を除き、`os`・`cpu`・`libc`(否定の `!` を含む)が対象(x64。linux は glibc。win32 は `libc` の指定があれば外す)に合うものだけを集める。ワークスペースのリンクは先を辿る。置き場は `bundle-tools/node_modules` からの相対パス(`node_modules/x` は `x`、`packages/core` は `@bundle-editor/core`、`packages/core/node_modules/x` は `@bundle-editor/core/node_modules/x`)。`packages/cli/node_modules/x` は置けないので止める。lockfile に無い必須の依存も止める。並べて返す。
+
+#### 73.10.4. 確かめ
+
+`verifyUnpacked`(項目「依存」):
+
+- `resources/` の下の `node_modules` は `resources/bundle-tools/node_modules`(とその中の入れ子)だけを許す。ほかの場所(`resources/app/node_modules`・`resources/bundle-tools/cli/node_modules` など)は今までどおり外れ。
+- `resources/app/dist/main/*.mjs` に `bundle-tools/node_modules` の文字列があれば外れ(パスの組み立ての `'bundle-tools'` は在ってよい)。
+- 今ある native の決まり(win32 は ELF・Mach-O・リンク、linux は PE・Mach-O・リンクを置かない)と `.map`・`.d.ts` の決まりは `resources/` の全体に掛かるので、`bundle-tools` にもそのまま掛かる。
+
+`verifyBundleTools({ target, resourcesDir, repoRoot, nodeCacheDir? })`(項目「書き出しの道具」。違反の文の配列を返し、投げない):
+
+- `bundle-tools/` の直下は `node`・`cli`・`node_modules` だけで、3 つとも在る。
+- `node/` は実行ファイルと `LICENSE` だけ。実行ファイルは対象の OS の x64(win32 は PE、linux は ELF)で、linux は実行の印が付いている。sha256 が照合の元と同じ: win32 は `SHASUMS256.txt` の `win-x64/node.exe` の値、linux は `SHASUMS256.txt` の値と合う書庫の中の `bin/node` の値(linux の `SHASUMS256.txt` は `bin/node` だけの行を持たない)。照合の元はキャッシュの `SHASUMS256.txt` と書庫で、無い・合わないも違反。
+- `cli/` は `package.json` と `dist/` だけで、`cli/dist/main.js` が在る。
+- `node_modules/` のパッケージの集合が `expectedToolPackages` とちょうど同じ。`@img/sharp-*` は対象の OS のものだけ(win32 は `sharp-win32-x64`、linux は `sharp-linux-x64` と `sharp-libvips-linux-x64`。別の OS のものは「集合に無い」でなくこの違反 1 件にする)。
+- `bundle-tools` の下にシンボリックリンク・`.map`・`.d.ts` が無い。
+
+AppImage と .deb の中身が展開済みのフォルダと同じ、という確かめ(§29.6)はそのまま `bundle-tools` を含めて当たる。
+
+#### 73.10.5. 大きさ
+
+展開済みのフォルダは Node の実行ファイルと sharp の native(libvips)の分だけ増える。上限の既定(250 MiB。§1.6 の `SITE_VANTAGE_PACKAGE_MAX_MB`)は変えない。2026-11-29 の実測:
+
+| 配布物 | `bundle-tools` の全体(うち `node/`・`node_modules/`) | 展開済みのフォルダ(前 → 後) | 外側の成果物 |
+|---|---|---|---|
+| Windows | 110.1 MiB(83.1・26.9) | 417.3 → 527.4 MiB | exe 141.7 MiB |
+| Linux | 145.6 MiB(119.3・26.2) | 338.3 → 483.8 MiB | AppImage 180.9 MiB |
+
+#### 73.10.6. 単体試験の区分
+
+| 範囲 | 中身 | 組み立て |
+|---|---|---|
+| UT-9479〜UT-9481 | `nodeArtifact`・`findShasum`・`ensureNode`・`readTarGzEntries`(§73.10.2) | 偽の `fetch`・一時フォルダのキャッシュに合成の zip と tar.gz |
+| UT-9482 | `expectedToolPackages`(§73.10.3) | 本物の直下の `package-lock.json` と、合成の lockfile |
+| UT-9483 | `verifyUnpacked` の「依存」の決まり(§73.10.4) | `verify.test.ts` の合成の展開済みフォルダ |
+| UT-9484・UT-9485 | `verifyBundleTools`(§73.10.4) | 一時フォルダに合成した置き場の木(集合は本物の lockfile から)と Node のキャッシュ |
+| UT-9486 | `stageBundleTools`(§73.10.3) | 偽の `run`(npm ci の代わりにパッケージ・余分・リンクを作る)とキャッシュの合成の書庫 |
+| UT-9487 | `builderConfig`・`linuxBuilderConfig` の `extraResources`(§73.10.1) | 設定の値 |

@@ -26,7 +26,16 @@ export function builderConfig(input: BuilderConfigInput): BuilderConfig {
     forceCodeSigning: false,
     // 推論の部品の配布物とガイド(詳細設計 §15.5.6)と、Python の環境を作る同梱の uv(詳細設計 §66。入口が resources/uv/ へ OS の uv を写す)。
     // CAD 変換の部品の変換スクリプトと lock(詳細設計 §67.1.5。導入のときに導入先の版の環境へ写す)。
-    extraResources: [resource('build-info.json', 'build-info.json'), resource('inference', 'inference'), resource('uv', 'uv'), resource('cad', 'cad')],
+    // マスクの書き出しが子プロセスで起こす Node・CLI・依存(詳細設計 §73.10。node_modules を置くのはここだけ)。electron-builder は写し元の直下の
+    // node_modules を filter に関わらず落とすので、bundle-tools/node_modules はそれ自体を写し元にした項目で別に写す。
+    extraResources: [
+      resource('build-info.json', 'build-info.json'),
+      resource('inference', 'inference'),
+      resource('uv', 'uv'),
+      resource('cad', 'cad'),
+      resource('bundle-tools', 'bundle-tools'),
+      resource('bundle-tools/node_modules', 'bundle-tools/node_modules'),
+    ],
     electronVersion: input.electronVersion,
     electronDist: input.electronDist,
     npmRebuild: false,

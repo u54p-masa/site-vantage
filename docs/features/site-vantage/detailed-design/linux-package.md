@@ -26,16 +26,16 @@
 1. `process.platform === 'linux'` かつ `process.arch === 'x64'` でなければ `PackageError`。`parsePackageOptions`(Windows と同じ)。`readElectronVersion`。`createBuildInfo({ …, target: 'linux-x64' })`。
 2. 作業フォルダ `.package/work-linux/` を作り直し、`scripts/build.ts --production` を流す。
 3. `ensureVerified(electronArtifact(cacheRoot, 版, 'linux'))`。
-4. `stageApp`・`stageResources`・`stageInference`・`stageUv(…, 'linux')`(Windows と同じ。uv は §66.5)。
+4. `stageApp`・`stageResources`・`stageUv(…, 'linux')`・`stageCad`・`stageBundleTools({ target: 'linux', … })`・`stageInference`(Windows と同じ。uv は §66.5、cad は §67.1.5、書き出しの道具は §73.10.3)。
 5. `builderEnv` を当て、`build({ targets: Platform.LINUX.createTarget('dir', Arch.x64), config: linuxBuilderConfig(…) })` で `out/linux-unpacked` を作る。
 6. `out/linux-unpacked` を `out/appimage-dir` へ写し(`cpSync`、リンクを保つ)、`installLauncher(out/appimage-dir, 包みのパス)`。
 7. `build({ targets: Platform.LINUX.createTarget('AppImage', Arch.x64), prepackaged: out/appimage-dir, … })`、続けて `build({ targets: …('deb', …), prepackaged: out/linux-unpacked, … })`。
-8. `verifyUnpacked({ platform: 'linux', unpacked: out/linux-unpacked, … })`・`verifyInferenceBundle`・`verifyUvBundle`(§66.5)・`verifyAppImage`・`verifyDeb` の外れを全部集め、1 件でもあれば `PackageError`(`release/` を変えない)。
+8. `verifyUnpacked({ platform: 'linux', unpacked: out/linux-unpacked, … })`・`verifyInferenceBundle`・`verifyUvBundle`(§66.5)・`verifyCadBundle`(§67.1.5)・`verifyBundleTools`(§73.10.4)・`verifyAppImage`・`verifyDeb` の外れを全部集め、1 件でもあれば `PackageError`(`release/` を変えない)。
 9. `release/` へ AppImage と .deb を移し、パス・大きさ・Electron の版・コミット・所要時間を出す。`--keep-work` が無ければ作業フォルダを消す(中断でも消す)。
 
 ### 29.3. electron-builder の設定(`linuxBuilderConfig`)
 
-Windows の `builderConfig` と同じ値(`directories`・`asar: false`・`extraResources`(`build-info.json`・`inference`・`uv`。uv は §66.5)・`electronVersion`・`electronDist`・依存の作り直しをしない・`executableName`・`productName`・`publish: null`)に、次を足す。
+Windows の `builderConfig` と同じ値(`directories`・`asar: false`・`extraResources`(`build-info.json`・`inference`・`uv`・`cad`・`bundle-tools`・`bundle-tools/node_modules`。uv は §66.5、cad は §67.1.5、書き出しの道具は §73.10)・`electronVersion`・`electronDist`・依存の作り直しをしない・`executableName`・`productName`・`publish: null`)に、次を足す。
 
 | キー | 値 | 理由 |
 |---|---|---|

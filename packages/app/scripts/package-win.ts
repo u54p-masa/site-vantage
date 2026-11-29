@@ -1,4 +1,5 @@
 // Windows x64 の配布物(自己展開の exe 1 本)を組み立てる入口(詳細設計 §1.6)。配線だけで、判定は package/ の部品に置く。
+// マスクの書き出しの道具(Node・CLI・sharp ほかの依存)を resources/bundle-tools/ に同梱する(詳細設計 §73.10)。
 // 推論の部品の配布物(zip)とガイドを resources/inference/ に同梱する(詳細設計 §15.5.6)。
 // node scripts/package-win.ts [--keep-work]   (packages/app/ で npm run package:win)
 // 終了コード: 0 は release/ に exe を置いた、1 はそれ以外のすべて(release/ は変えない)。
@@ -14,6 +15,7 @@ import { parsePackageOptions } from './package/options.ts';
 import { stageInference } from './package/inference-bundle.ts';
 import { ensureUv } from './fetch-uv.ts';
 import { stageUv, verifyUvBundle } from './package/uv-bundle.ts';
+import { stageBundleTools, verifyBundleTools } from './package/bundle-tools.ts';
 import { createBuildInfo, stageApp, stageCad, stageResources, workPaths, type RunLike } from './package/stage.ts';
 import { verifyArtifact, verifyInferenceBundle, verifyCadBundle, verifyUnpacked, type Problem } from './package/verify.ts';
 
@@ -86,6 +88,9 @@ async function main(): Promise<void> {
   stageUv(root, work, 'win32');
   // CAD 変換の部品の変換スクリプトと lock(詳細設計 §67.1.5)。
   stageCad(root, work);
+  // マスクの書き出しが子プロセスで起こす Node・CLI・依存(詳細設計 §73.10)。Node は nodejs.org から取って照合し、依存は win32 向けに npm ci で入れる。
+  step('取得と照合・配置(書き出しの道具の Node・CLI・依存)');
+  await stageBundleTools({ target: 'win32', resourcesDir: workPaths(work).resources, repoRoot, workDir: join(work, 'bundle-tools-deps'), run, fetchFn, log: (line) => console.log(line) });
   const inference = stageInference(join(root, 'inference'), work);
   console.log(`推論の部品の配布物: ${inference.zipPath}(版 ${inference.version})`);
 
@@ -140,6 +145,7 @@ async function main(): Promise<void> {
     ...verifyInferenceBundle({ dir: join(unpacked, 'resources', 'inference'), version: inference.version }),
     ...(await verifyUvBundle({ dir: join(unpacked, 'resources', 'uv'), platform: 'win32', appRoot: root })),
     ...verifyCadBundle(join(unpacked, 'resources', 'cad')),
+    ...(await verifyBundleTools({ target: 'win32', resourcesDir: join(unpacked, 'resources'), repoRoot })).map((detail): Problem => ({ item: '書き出しの道具', detail })),
   ];
   if (problems.length > 0) {
     for (const p of problems) console.error(`確かめの外れ [${p.item}] ${p.detail}`);

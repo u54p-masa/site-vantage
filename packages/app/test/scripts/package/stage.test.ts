@@ -75,10 +75,10 @@ describe('createBuildInfo', () => {
     expect(await createBuildInfo(input(ok(' M site-vantage/x.ts\n')))).toStrictEqual({ ...V, dirty: true });
   });
 
-  it('汚れは packages/app/ と packages/core/ の下だけを見る', async () => {
+  it('汚れは packages/app/・packages/core/・packages/cli/ の下と直下の package-lock.json だけを見る(cli と lock は書き出しの道具。詳細設計 §73.10)', async () => {
     const calls: (readonly string[])[] = [];
     await createBuildInfo(input(async (_c, args) => (calls.push(args), { status: 0, stdout: args[0] === 'rev-parse' ? V.commit : '' })));
-    expect(calls[1]).toEqual(['status', '--porcelain', '--', 'packages/app', 'packages/core']);
+    expect(calls[1]).toEqual(['status', '--porcelain', '--', 'packages/app', 'packages/core', 'packages/cli', 'package-lock.json']);
   });
 
   it('git を起こせない・失敗・コミットの形の誤りで止まる', async () => {

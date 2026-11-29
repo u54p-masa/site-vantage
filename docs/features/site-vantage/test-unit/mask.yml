@@ -6,6 +6,7 @@
 # タスク 4(UT-9421〜UT-9441。UT-9439〜UT-9441 は見直しで足した共有の埋め込みの枠): 区画・属性の欄は TestBed を使わず、MaskService・HideVolumeService の作り物で部品を注入の文脈で作り、出す条件と押下の結び付けは原文で見る。UT-9436〜UT-9438 はタスク 3 の見直しの分(本物の HideVolumeService の上の MaskService)。
 # タスク 5(UT-9442〜UT-9465): 書き出しの道具の見つけ方と子プロセス。UT-9442〜UT-9454 は bundle-editor の node-locator・export-host・export-cleanup・progress-throttle・export-lines の試験を移したもの(偽の spawn・偽の時計)。CLI の原文は型を辿らせずに読むか、文面を読む(UT-9450。core の dist に頼らない)。
 # タスク 6(UT-9466〜UT-9478): 書き出しの画面。MaskService は作り物の bridge(pick と start は試験が応える)と本物の HideVolumeService。区画は MaskService の作り物で部品を作り、出す条件は原文で見る。
+# タスク 7(UT-9479〜UT-9487): 配布物の書き出しの道具(§73.10)。Node は偽の fetch と一時フォルダのキャッシュの合成の書庫、依存の集合は本物の直下の package-lock.json、npm ci は偽の run。置き場の木は一時フォルダに合成する。
 cases:
   - id: UT-9357
     type: blackbox
@@ -1472,3 +1473,111 @@ cases:
     implemented: true
     input: "原文"
     expected: "onMaskExport → exportEvent、openInstance は instances.openBundleRow、confirmOverwriteReport は mask.export.overwrite.* とレポートのパスの行。addBundle は openBundleRow を通る"
+  - id: UT-9479
+    type: blackbox
+    title: "nodeArtifact は版を固定した nodejs.org の配布物(win32 は zip、linux は tar.gz)と SHASUMS256.txt を指す"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/fetch-node.ts の nodeArtifact・BUNDLED_NODE_VERSION"
+    design_ref: "detailed-design.md §73.10.2"
+    spec_file: packages/app/test/scripts/package/fetch-node.test.ts
+    implemented: true
+    input: "'win32'・'linux'・版 24.1.0"
+    expected: "url・file・shasumsUrl・書庫の中の node(.exe)と LICENSE のパス。版を渡せばその版"
+  - id: UT-9480
+    type: blackbox
+    title: "findShasum は SHASUMS256.txt から zip・tar.gz・win-x64/node.exe の値を引き、無い名前は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/fetch.ts の findShasum(parseShasums の無ければ null の形)"
+    design_ref: "detailed-design.md §73.10.2"
+    spec_file: packages/app/test/scripts/package/fetch-node.test.ts
+    implemented: true
+    input: "見本の SHASUMS256.txt と、在る名前 3 つ・無い名前 3 つ"
+    expected: "在る名前は小文字の 64 桁、無い名前は null"
+  - id: UT-9481
+    type: blackbox
+    title: "ensureNode は照合した書庫から node と LICENSE だけを出し、合わなければ取り直さずに止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/fetch-node.ts の ensureNode・readTarGzEntries"
+    design_ref: "detailed-design.md §73.10.2"
+    spec_file: packages/app/test/scripts/package/fetch-node.test.ts
+    implemented: true
+    input: "キャッシュの合成の zip・tar.gz(正しい・1 バイト違う)、空のキャッシュ、win-x64/node.exe の行が違う、長い名前の tar"
+    expected: "照合して出し(取得しない)、linux は実行の印、sha256 は出した node のもの。合わなければ止めて取得せず何も出さない。無ければ SHASUMS256.txt と書庫を取る。node.exe の行が違えば止める。GNU の L と pax の path を読み、無い名前で止める"
+  - id: UT-9482
+    type: blackbox
+    title: "expectedToolPackages は lockfile の CLI の本番の依存を対象の OS で辿った置き場の集合"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/bundle-tools.ts の expectedToolPackages"
+    design_ref: "detailed-design.md §73.10.3"
+    spec_file: packages/app/test/scripts/package/bundle-tools.test.ts
+    implemented: true
+    input: "直下の package-lock.json と 'linux'・'win32'、入れ子・core の入れ子・dev・cli の入れ子・無い依存の合成の lockfile"
+    expected: "linux は sharp・@img/sharp-linux-x64・@img/sharp-libvips-linux-x64・@img/colour・commander・yauzl・zod・fast-png・@bundle-editor/core を含み、win32・musl・wasm の sharp を含まない。win32 は逆。入れ子の置き場、dev を外す、cli の入れ子と無い必須の依存と packages/cli の無い lockfile は止める"
+  - id: UT-9483
+    type: blackbox
+    title: "verifyUnpacked は resources の下の node_modules を resources/bundle-tools/node_modules だけ許し、main の束の bundle-tools/node_modules を外れにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts の verifyUnpacked(項目「依存」)"
+    design_ref: "detailed-design.md §73.10.4"
+    spec_file: packages/app/test/scripts/package/verify.test.ts
+    implemented: true
+    input: "bundle-tools/node_modules(入れ子を含む)、app/node_modules・bundle-tools/cli/node_modules/x・resources/node_modules・bundle-tools/node/node_modules、main の束の文字列"
+    expected: "bundle-tools/node_modules は外れ 0 件、ほかは依存の外れ 1 件。'bundle-tools' だけの束は通り、bundle-tools/node_modules の文字列の束は外れ 1 件"
+  - id: UT-9484
+    type: blackbox
+    title: "verifyBundleTools は node_modules の集合を expectedToolPackages とちょうど同じかで見る"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/bundle-tools.ts の verifyBundleTools"
+    design_ref: "detailed-design.md §73.10.4"
+    spec_file: packages/app/test/scripts/package/bundle-tools.test.ts
+    implemented: true
+    input: "win32・linux のそろった木と、余分なパッケージ・足りないパッケージ・別の OS の @img/sharp-*・.map・.d.ts の 1 つずつ"
+    expected: "そろっていれば違反 0 件、壊すとそれぞれ違反 1 件"
+  - id: UT-9485
+    type: blackbox
+    title: "verifyBundleTools は node・cli の置き場と node の sha256・実行の印を見る"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/bundle-tools.ts の verifyBundleTools"
+    design_ref: "detailed-design.md §73.10.4"
+    spec_file: packages/app/test/scripts/package/bundle-tools.test.ts
+    implemented: true
+    input: "node の中身の差し替え・node/ の余分・LICENSE の欠け・cli/dist/main.js の欠け・cli/node_modules・直下の余分・リンク・linux の実行の印・合わない書庫・OS の違う形・置き場の不在"
+    expected: "それぞれ違反(1 件を見るものは 1 件)。投げない"
+  - id: UT-9486
+    type: blackbox
+    title: "stageBundleTools は Node・CLI・lockfile の集合の依存だけを bundle-tools に置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/bundle-tools.ts の stageBundleTools・BUNDLE_TOOLS_NPM_CI_ARGS"
+    design_ref: "detailed-design.md §73.10.3"
+    spec_file: packages/app/test/scripts/package/bundle-tools.test.ts
+    implemented: true
+    input: "偽の npm ci(集合のパッケージ・tslib・.bin・ワークスペースのリンク・.map を作る)と、0 以外・リンク・欠けの 3 つ"
+    expected: "作業フォルダには lockfile と 3 つの package.json だけ、npm ci の引数は対象の OS のもの。置き場は node・cli・node_modules で verifyBundleTools に通り、tslib・.bin・.map・core の d.ts と map を置かず、写さなかった名前を出す。npm ci の失敗・リンク・欠けで止める"
+  - id: UT-9487
+    type: blackbox
+    title: "electron-builder の設定の extraResources に bundle-tools と bundle-tools/node_modules が在り、Linux の設定も引き継ぐ"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/builder-config.ts の builderConfig、linux-config.ts の linuxBuilderConfig"
+    design_ref: "detailed-design.md §73.10.1"
+    spec_file: packages/app/test/scripts/package/builder-config.test.ts
+    implemented: true
+    input: "builderConfig と linuxBuilderConfig"
+    expected: "2 つの設定の両方に {from: <work>/resources/bundle-tools, to: bundle-tools} と {from: <work>/resources/bundle-tools/node_modules, to: bundle-tools/node_modules}(filter は **/*)"

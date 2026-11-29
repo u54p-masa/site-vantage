@@ -10,14 +10,19 @@ export type RunLike = (command: string, args: readonly string[], options: { read
 /** 配布物に置かないファイル(ソースマップ・型定義・tsbuildinfo)。 */
 export const isExcludedFile = (name: string): boolean => name.endsWith('.map') || name.endsWith('.d.ts') || name.endsWith('.tsbuildinfo');
 
-/** フォルダを再帰で写す(除外を当てる)。シンボリックリンクは写さずに止める(自己展開の書庫と Windows はリンクを保てない)。 */
-export function copyTree(from: string, to: string): void {
+/**
+ * フォルダを再帰で写す(除外を当てる)。シンボリックリンクは写さずに止める(自己展開の書庫と Windows はリンクを保てない)。
+ * skip は from からの / 区切りの相対パスで写さないもの(書き出しの道具の依存の入れ子の node_modules。詳細設計 §73.10)。
+ */
+export function copyTree(from: string, to: string, skip: ReadonlySet<string> = new Set(), rel = ''): void {
   mkdirSync(to, { recursive: true });
   for (const entry of readdirSync(from, { withFileTypes: true })) {
+    const relPath = rel === '' ? entry.name : `${rel}/${entry.name}`;
+    if (skip.has(relPath)) continue;
     const src = join(from, entry.name);
     const dest = join(to, entry.name);
     if (entry.isSymbolicLink()) throw new PackageError(`シンボリックリンクは配布物に置けません: ${src}`);
-    if (entry.isDirectory()) copyTree(src, dest);
+    if (entry.isDirectory()) copyTree(src, dest, skip, relPath);
     else if (entry.isFile() && !isExcludedFile(entry.name)) copyFileSync(src, dest);
   }
 }
@@ -77,7 +82,11 @@ export interface BuildInfoInput {
   readonly target?: string;
 }
 
-/** 出自の記録を作る。汚れは packages/app/ と、ソースを読む packages/core/ の下だけを見る。git が使えなければ止める(出自の分からない配布物を作らない)。node の欄は Node を同梱しないので印だけ。 */
+/**
+ * 出自の記録を作る。汚れは packages/app/ と、ソースを読む packages/core/ と、書き出しの道具として同梱する packages/cli/ と、その依存を決める
+ * 直下の package-lock.json だけを見る(詳細設計 §73.10)。git が使えなければ止める(出自の分からない配布物を作らない)。
+ * node の欄はアプリを動かす Node(Electron の中の Node)の印だけ(書き出しの道具の Node の版は fetch-node.ts の BUNDLED_NODE_VERSION で決まる)。
+ */
 export async function createBuildInfo(input: BuildInfoInput): Promise<BuildInfo> {
   const git = async (args: readonly string[]): Promise<string> => {
     let result;
@@ -91,7 +100,7 @@ export async function createBuildInfo(input: BuildInfoInput): Promise<BuildInfo>
   };
   const commit = (await git(['rev-parse', 'HEAD'])).trim();
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new PackageError(`git rev-parse HEAD の値が 40 桁の 16 進ではありません: ${commit}`);
-  const status = await git(['status', '--porcelain', '--', 'packages/app', 'packages/core']);
+  const status = await git(['status', '--porcelain', '--', 'packages/app', 'packages/core', 'packages/cli', 'package-lock.json']);
   return {
     name: 'site-vantage',
     version: input.version,

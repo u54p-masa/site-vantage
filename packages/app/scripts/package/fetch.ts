@@ -43,13 +43,20 @@ export function readElectronVersion(appPackageJson: unknown): string {
   return v;
 }
 
-/** SHASUMS256 の行(`<64 桁> <名前>` と `<64 桁> *<名前>` の両方)から name の hash を引く。無ければ止める。 */
-export function parseShasums(text: string, name: string): string {
+/** SHASUMS256 の行(`<64 桁> <名前>` と `<64 桁> *<名前>` の両方)から name の hash を引く。無ければ null(同梱の Node の確かめも使う。詳細設計 §73.10)。 */
+export function findShasum(text: string, name: string): string | null {
   for (const line of text.split(/\r?\n/)) {
     const m = /^([0-9a-fA-F]{64}) [ *]?(.+)$/.exec(line.trim());
     if (m !== null && m[2] === name) return (m[1] as string).toLowerCase();
   }
-  throw new PackageError(`${SHASUMS_FILE} に ${name} の行がありません`);
+  return null;
+}
+
+/** findShasum の、無ければ止める形。 */
+export function parseShasums(text: string, name: string): string {
+  const found = findShasum(text, name);
+  if (found === null) throw new PackageError(`${SHASUMS_FILE} に ${name} の行がありません`);
+  return found;
 }
 
 /** ファイルの sha256(ストリームで取る。zip は 100 MB を超えるので全体を 1 度に読まない)。 */

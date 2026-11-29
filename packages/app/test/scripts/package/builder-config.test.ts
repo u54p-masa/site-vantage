@@ -27,8 +27,15 @@ describe('は win の dir・x64 だけを対象にし、asar・署名と exe の
     const extra = c.extraResources as { from: string; to: string; filter: string[] }[];
     expect(new Set(extra.map((e) => `${e.from}→${e.to}`))).toEqual(
       // UT-2820 推論の部品の配布物とガイドの置き場(詳細設計 §15.5.6)。
-      // UT-7111 同梱の uv の置き場(詳細設計 §66.5)。UT-7172 CAD 変換の部品の置き場(詳細設計 §67.1.5)。
-      new Set([`${join(work, 'resources/build-info.json')}→build-info.json`, `${join(work, 'resources/inference')}→inference`, `${join(work, 'resources/uv')}→uv`, `${join(work, 'resources/cad')}→cad`]),
+      // UT-7111 同梱の uv の置き場(詳細設計 §66.5)。UT-7172 CAD 変換の部品の置き場(詳細設計 §67.1.5)。UT-9487 書き出しの道具の置き場(詳細設計 §73.10)。
+      new Set([
+        `${join(work, 'resources/build-info.json')}→build-info.json`,
+        `${join(work, 'resources/inference')}→inference`,
+        `${join(work, 'resources/uv')}→uv`,
+        `${join(work, 'resources/cad')}→cad`,
+        `${join(work, 'resources/bundle-tools')}→bundle-tools`,
+        `${join(work, 'resources/bundle-tools/node_modules')}→bundle-tools/node_modules`,
+      ]),
     );
     for (const e of extra) expect(e.filter).toEqual(['**/*']);
     // 4. 設定しないキー。
@@ -57,8 +64,19 @@ describe('UT-7111 electron-builder の設定の extraResources に uv の置き�
     const input = { work: '/w', electronVersion: '44.7.2', electronDist: '/c' };
     for (const c of [builderConfig(input), linuxBuilderConfig(input)]) {
       const extra = c.extraResources as { from: string; to: string }[];
-      expect(extra.map((e) => e.to)).toEqual(['build-info.json', 'inference', 'uv', 'cad']);
+      expect(extra.map((e) => e.to)).toEqual(['build-info.json', 'inference', 'uv', 'cad', 'bundle-tools', 'bundle-tools/node_modules']);
       expect(extra.find((e) => e.to === 'uv')).toMatchObject({ from: join('/w', 'resources', 'uv'), to: 'uv' });
+    }
+  });
+});
+
+describe('UT-9487 electron-builder の設定の extraResources に書き出しの道具の置き場と、その node_modules を写し元にした項目が在り、Linux の設定も引き継ぐ(詳細設計 §73.10)', () => {
+  it('builderConfig と linuxBuilderConfig の両方に bundle-tools と bundle-tools/node_modules(electron-builder は写し元の直下の node_modules を落とす)', () => {
+    const input = { work: '/w', electronVersion: '44.7.2', electronDist: '/c' };
+    for (const c of [builderConfig(input), linuxBuilderConfig(input)]) {
+      const extra = c.extraResources as { from: string; to: string; filter: string[] }[];
+      expect(extra.find((e) => e.to === 'bundle-tools')).toEqual({ from: join('/w', 'resources', 'bundle-tools'), to: 'bundle-tools', filter: ['**/*'] });
+      expect(extra.find((e) => e.to === 'bundle-tools/node_modules')).toEqual({ from: join('/w', 'resources', 'bundle-tools', 'node_modules'), to: 'bundle-tools/node_modules', filter: ['**/*'] });
     }
   });
 });

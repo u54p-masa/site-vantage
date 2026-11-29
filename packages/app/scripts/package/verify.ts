@@ -132,7 +132,9 @@ export type VerifyItem =
   // 同梱の uv(詳細設計 §66.5)。
   | 'uv'
   // CAD 変換の部品の同梱の置き場(詳細設計 §67.1.5)。
-  | 'CAD 変換の部品';
+  | 'CAD 変換の部品'
+  // マスクの書き出しの道具の置き場(詳細設計 §73.10。bundle-tools.ts の verifyBundleTools の違反を入口がこの項目で集める)。
+  | '書き出しの道具';
 
 export interface Problem {
   readonly item: VerifyItem;
@@ -204,6 +206,9 @@ export const TEST_HOOK_STRINGS = [
   'SITE_VANTAGE_TEST_CAD_ROOT',
 ] as const;
 
+/** resources の下で node_modules を許す唯一の置き場(詳細設計 §73.10)。 */
+export const BUNDLE_TOOLS_NODE_MODULES = 'resources/bundle-tools/node_modules';
+
 /** 推論の部品の Python とモデルの重み(展開して置かない。要件 REQ-159・詳細設計 §15.1.3。同梱の zip は §15.5.6 の verifyInferenceBundle が見る)。 */
 export const INFERENCE_FILE_RE = /(^|\/)sv_inference(\/|$)|\.(py|pyc|pyd|safetensors|gguf|pt|pth|ckpt|onnx)$/i;
 
@@ -240,8 +245,18 @@ export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Proble
   // app の置き場: ファイルが在る。
   for (const f of APP_FILES) if (!existsSync(join(resources, 'app', f))) add('app の置き場', `resources/app/${f} がありません`);
 
-  // 依存: 束ねるので resources の下に node_modules を置かない。
-  for (const e of entries) if (e.rel.startsWith('resources/') && e.kind === 'dir' && e.rel.endsWith('node_modules')) add('依存', `${e.rel} は置きません`);
+  // 依存: アプリは束ねるので resources の下に node_modules を置かない。許すのは書き出しの道具の resources/bundle-tools/node_modules の 1 か所
+  // (その中の入れ子を含む。中身の集合は verifyBundleTools が見る。詳細設計 §73.10)。
+  for (const e of entries) {
+    if (!e.rel.startsWith('resources/') || e.kind !== 'dir' || !e.rel.endsWith('node_modules')) continue;
+    if (e.rel === BUNDLE_TOOLS_NODE_MODULES || e.rel.startsWith(`${BUNDLE_TOOLS_NODE_MODULES}/`)) continue;
+    add('依存', `${e.rel} は置きません`);
+  }
+  // 依存: Electron の main の束が書き出しの道具の依存(sharp ほか)を読まない(子プロセスの引数にパスを渡すだけ。詳細設計 §73.10)。
+  for (const e of entries) {
+    if (e.kind !== 'file' || !/^resources\/app\/dist\/main\/[^/]+\.mjs$/.test(e.rel)) continue;
+    if (readFileSync(e.abs, 'utf8').includes('bundle-tools/node_modules')) add('依存', `${e.rel} に bundle-tools/node_modules があります(Electron のプロセスは書き出しの道具の依存を読みません)`);
+  }
 
   // 混入: Windows は ELF・Mach-O・シンボリックリンク、Linux は PE・Mach-O・シンボリックリンクが無い(Linux の ELF は在ってよい)。
   for (const e of entries) {

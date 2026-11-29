@@ -349,3 +349,34 @@ describe('UT-9343 配布物の app の置き場に bundle の読み取りプロ�
     expect(missing[0]!.detail).toContain('bundle-reader.mjs');
   });
 });
+
+describe('UT-9483 verify は resources の下の node_modules を resources/bundle-tools/node_modules の 1 か所だけ許し、Electron の束が bundle-tools の中を指さないことを見る(詳細設計 §73.10)', () => {
+  const deps = async (t: ReturnType<typeof goodTree>) => (await verifyUnpacked(t.input)).filter((p) => p.item === '依存');
+  it('a resources/bundle-tools/node_modules(入れ子を含む)は通る', async () => {
+    const t = goodTree();
+    put(join(t.unpacked, 'resources/bundle-tools/node_modules/sharp/package.json'), '{}');
+    put(join(t.unpacked, 'resources/bundle-tools/node_modules/a/node_modules/b/package.json'), '{}');
+    expect(await verifyUnpacked(t.input)).toEqual([]);
+  });
+  it.each([
+    ['b resources/app/node_modules', 'resources/app/node_modules/x/index.js'],
+    ['c resources/bundle-tools/cli/node_modules/x', 'resources/bundle-tools/cli/node_modules/x/index.js'],
+    ['d resources/node_modules', 'resources/node_modules/x/index.js'],
+    ['e resources/bundle-tools/node/node_modules', 'resources/bundle-tools/node/node_modules/x/index.js'],
+  ])('%s は依存の外れ 1 件', async (_label, file) => {
+    const t = goodTree();
+    put(join(t.unpacked, file), 'x');
+    const got = await deps(t);
+    expect(got).toHaveLength(1);
+    expect(got[0]?.detail).toContain(file.replace(/\/x\/index\.js$/, ''));
+  });
+  it("f main の束に 'bundle-tools/node_modules' があれば依存の外れ。パスの組み立ての 'bundle-tools' だけなら通る", async () => {
+    const t = goodTree();
+    put(join(t.unpacked, 'resources/app/dist/main/main.mjs'), "const d = join(resourcesPath, 'bundle-tools', 'cli', 'dist', 'main.js');");
+    expect(await deps(t)).toEqual([]);
+    put(join(t.unpacked, 'resources/app/dist/main/bundle-reader.mjs'), 'import "../../bundle-tools/node_modules/sharp/lib/index.js";');
+    const got = await deps(t);
+    expect(got).toHaveLength(1);
+    expect(got[0]?.detail).toContain('bundle-reader.mjs');
+  });
+});
