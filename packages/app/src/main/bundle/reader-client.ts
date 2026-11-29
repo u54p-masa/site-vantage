@@ -1,7 +1,7 @@
-// main の側の、読み取りプロセスとの話し口(詳細設計 §72.5.1)。要求に番号を付けて送り、同じ番号の応答で Promise を終える。
+// main の側の、読み取りプロセスとの話し口(詳細設計 §72.5.1・§73.2)。要求に番号を付けて送り、同じ番号の応答で Promise を終える。
 // 読み取りプロセスが応答の前に終わったら、待っている要求を invalid で終える(アプリは落とさない)。
 import { IvionError } from '../ivion-client.ts';
-import type { BundleFileRef, BundleSummary, FromReader, ReaderError, ToReader } from './reader-protocol.ts';
+import type { BundleFileRef, BundleSummary, FromReader, ReaderError, ReaderOutputCheck, ReaderProjectState, ToReader } from './reader-protocol.ts';
 
 /** close を送ってから closed か終わりを待つ時間。過ぎたら kill する(§72.5.1)。 */
 export const READER_CLOSE_TIMEOUT_MS = 3000;
@@ -22,7 +22,7 @@ export interface ReaderChild {
 
 export type ExtractEvent = Extract<FromReader, { t: 'extract' }>;
 
-/** ReaderError → IvionError(§72.5.1)。internal は invalid、noSpace は needBytes・freeBytes を stats に載せる。 */
+/** ReaderError → IvionError(§72.5.1)。internal は invalid、noSpace は needBytes・freeBytes を stats に載せる。denied(書けない。§73.2)は forbidden。 */
 export function readerFailure(error: ReaderError): IvionError {
   switch (error.kind) {
     case 'noSpace':
@@ -33,13 +33,15 @@ export function readerFailure(error: ReaderError): IvionError {
     case 'unsupported':
     case 'aborted':
       return new IvionError(error.kind);
+    case 'denied':
+      return new IvionError('forbidden');
     default:
       return new IvionError('invalid');
   }
 }
 
 interface Pending {
-  readonly expect: 'opened' | 'bytes';
+  readonly expect: 'opened' | 'bytes' | 'project' | 'saved' | 'outputChecked';
   resolve(message: FromReader): void;
   reject(error: IvionError): void;
 }
@@ -81,6 +83,29 @@ export class BundleReaderClient {
 
   read(file: BundleFileRef, offset: number, length: number, signal: AbortSignal): Promise<Uint8Array> {
     return this.#request('bytes', (id) => ({ t: 'read', id, file, offset, length }), signal).then((m) => (m as Extract<FromReader, { t: 'bytes' }>).bytes);
+  }
+
+  /** 開いている bundle の隣のプロジェクトのファイルを読む(§73.2)。path は表示のためのパス。 */
+  projectLoad(): Promise<{ readonly path: string; readonly state: ReaderProjectState }> {
+    return this.#request('project', (id) => ({ t: 'projectLoad', id }), null).then((m) => {
+      const { path, state } = m as Extract<FromReader, { t: 'project' }>;
+      return { path, state };
+    });
+  }
+
+  /** 読んだプロジェクトの volumes だけを替えて書く(§73.2。中身の検査は読み取りプロセスの core)。 */
+  projectSave(volumes: unknown): Promise<void> {
+    return this.#request('saved', (id) => ({ t: 'projectSave', id, volumes }), null).then(() => undefined);
+  }
+
+  /** 空のプロジェクトで置き換えて書く(§73.2)。 */
+  projectReset(): Promise<void> {
+    return this.#request('saved', (id) => ({ t: 'projectReset', id }), null).then(() => undefined);
+  }
+
+  /** 書き出しの出力先を確かめる(§73.2)。 */
+  checkOutput(output: string): Promise<ReaderOutputCheck> {
+    return this.#request('outputChecked', (id) => ({ t: 'checkOutput', id, output }), null).then((m) => (m as Extract<FromReader, { t: 'outputChecked' }>).check);
   }
 
   /** close を送り、READER_CLOSE_TIMEOUT_MS の間に closed も exit も来なければ kill する。待っている要求は aborted で終える。2 度目からは何もしない。 */
@@ -155,6 +180,9 @@ export class BundleReaderClient {
         return;
       case 'opened':
       case 'bytes':
+      case 'project':
+      case 'saved':
+      case 'outputChecked':
         this.#settle(message.id, message, null);
         return;
       case 'failed':

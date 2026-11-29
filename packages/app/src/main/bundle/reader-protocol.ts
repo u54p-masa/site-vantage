@@ -66,7 +66,8 @@ export interface BundleSummary {
   readonly warnings: readonly string[];
 }
 
-export type ReaderErrorKind = 'notFound' | 'invalid' | 'unsupported' | 'noSpace' | 'aborted' | 'internal';
+/** denied は書けない(EACCES・EPERM・EROFS。プロジェクトの保存。§73.2)。 */
+export type ReaderErrorKind = 'notFound' | 'invalid' | 'unsupported' | 'noSpace' | 'aborted' | 'denied' | 'internal';
 /** code は core の ErrorCode(NVD を断るときは 'NVD')。needBytes・freeBytes は noSpace のときだけ。 */
 export interface ReaderError {
   readonly kind: ReaderErrorKind;
@@ -75,11 +76,30 @@ export interface ReaderError {
   readonly freeBytes?: number;
 }
 
+/** bundle の隣のプロジェクトのファイルの状態(§73.2)。data は core の MaskProjectData、code は core の ErrorCode。 */
+export type ReaderProjectState =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'ready'; readonly data: unknown; readonly migrated: boolean }
+  | { readonly kind: 'mismatch'; readonly fields: readonly ('fileName' | 'size' | 'serial')[] }
+  | { readonly kind: 'invalid'; readonly code: string };
+
+/** 書き出しの出力先の確かめ(core の checkExportOutput。§73.2)。 */
+export interface ReaderOutputCheck {
+  readonly output: string;
+  readonly report: string;
+  readonly existing: readonly ('bundle' | 'report')[];
+}
+
 export type ToReader =
   | { readonly t: 'open'; readonly id: number; readonly path: string; readonly workRoot: string; readonly workLimitBytes: number }
   | { readonly t: 'read'; readonly id: number; readonly file: BundleFileRef; readonly offset: number; readonly length: number }
   | { readonly t: 'cancel'; readonly id: number }
-  | { readonly t: 'close' };
+  | { readonly t: 'close' }
+  // プロジェクトのファイル(§73.2)。開いている bundle の隣のファイルだけを扱う(パスを受け取らない)。
+  | { readonly t: 'projectLoad'; readonly id: number }
+  | { readonly t: 'projectSave'; readonly id: number; readonly volumes: unknown }
+  | { readonly t: 'projectReset'; readonly id: number }
+  | { readonly t: 'checkOutput'; readonly id: number; readonly output: string };
 
 export type FromReader =
   /** 起動の合図。入口が parentPort に聞き手を置いた後に 1 度だけ送る(§72.5.1。main は READER_START_TIMEOUT_MS の間これを待つ)。 */
@@ -88,4 +108,8 @@ export type FromReader =
   | { readonly t: 'bytes'; readonly id: number; readonly bytes: Uint8Array }
   | { readonly t: 'failed'; readonly id: number; readonly error: ReaderError }
   | { readonly t: 'extract'; readonly dataset: number; readonly done: number; readonly total: number; readonly state: 'running' | 'done' | 'failed'; readonly error?: ReaderError }
-  | { readonly t: 'closed' };
+  | { readonly t: 'closed' }
+  // プロジェクトのファイル(§73.2)。path は表示のためのパス。
+  | { readonly t: 'project'; readonly id: number; readonly path: string; readonly state: ReaderProjectState }
+  | { readonly t: 'saved'; readonly id: number }
+  | { readonly t: 'outputChecked'; readonly id: number; readonly check: ReaderOutputCheck };

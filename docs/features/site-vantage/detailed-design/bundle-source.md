@@ -100,6 +100,10 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 | `close` | 解凍を止め、待っている要求を全部 `failed`(`aborted`)にしてから `closed` |
 | — | `extract`(解凍の進み具合。§72.4) |
 | — | `ready`(起動の合図。入口が送る。§72.5.1) |
+| `projectLoad`(`id`) | `project`(`path`・`state: ReaderProjectState`)か `failed`。開いている bundle の隣のプロジェクトのファイルを読む(§73.2) |
+| `projectSave`(`id`・`volumes`) | `saved` か `failed`。読んだプロジェクトの `volumes` だけを替えて書く(§73.2) |
+| `projectReset`(`id`) | `saved` か `failed`。空のプロジェクトで置き換えて書く(§73.2) |
+| `checkOutput`(`id`・`output`) | `outputChecked`(`check: ReaderOutputCheck`)か `failed`。書き出しの出力先の確かめ(§73.2) |
 
 - `BundleFileRef` の位置: `dataset` は `summary.datasets`、`pano` は `datasets[dataset].panoramas`、`map` は `summary.tiledMaps` の位置。
 - 要約: データセットの行は `dataset.json` の name(空ならフォルダ名)、`site_transform`(r11…tz)、点群の metadata のバイト列と `hierarchy.bin`・`octree.bin` の解凍後の大きさと解凍済みか(`ready`)、パノラマ(`info.list` の番号・`.nvr` の大きさ・core の `sitePosition`・`siteQuaternion`・`siteFootprint`・hidden。不明は false)、グリッドマップの 2 ファイルの大きさ。階は core の `readSiteModel`(`building` は `buildingName`)、カラーの地図は `readSiteMaps` で階と対応したものだけ(`floor` は階の位置、`size` は `maps-<floor_id>.nvr` の解凍後の大きさ)。
@@ -112,7 +116,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 - **開く**: `Bundle.open` → NVD(`bundle.kind === 'nvd'`)は `unsupported`(`code: 'NVD'`)→ serial が空(前後の空白を除いて空)なら `invalid`(`code: 'SERIAL'`。記録の鍵が全部同じになるため。§72.6.1。作業フォルダは作らない。UT-9351)→ `readSiteModel`・`readSiteMaps`・`mapEntries` → `WorkStore` の `sweepParts`・`prepare`・`evict`(§72.4)→ 空きの確かめ(足りなければ古い作業フォルダを消して確かめ直す。§72.4)→ `opened` を送る → 点群を持つデータセットを位置の順に 1 つずつ解凍する。1 つの読み手が同時に開く bundle は 1 つで、開いている(開いている途中の)ときの `open` は `invalid`。開いている途中に `close` が来たら、開いた bundle を閉じて `aborted` を返す。
 - **範囲を読む**: `cloud` はそのデータセットの解凍が済むのを待ち、開いたままのファイル(データセットとファイルごとに 1 つ)から範囲で読む。`pano`・`tiledMap` はエントリを丸ごと解凍して、最近使ったものから `NVR_KEEP`(4)本まで持つ(読み込み中の Promise を共有し、失敗は控えない)。`gridmap` はエントリを丸ごと読む。返すバイト列は範囲だけを写したもの(`postMessage` は元の大きな `ArrayBuffer` ごと写すため)。範囲がファイルの外・負・整数でない・知らない位置・`cloud` の `file` が `hierarchy`・`octree` でない・`gridmap` の `file` が `png`・`yaml` でない(UT-9352)・開いていないときは `invalid`。解凍に失敗したデータセットの `cloud` の読みは、その解凍の誤りで返る。
 - **閉じる**: bundle を閉じる(解凍のストリームが壊れて解凍が止まる)→ 解凍が終わるのを待つ → 開いたファイルを閉じ、作業フォルダの**自分の名前の** `.part`(§72.4)を消す → `closed`。同じ作業フォルダで解凍しているほかの読み手(同じ bundle を選び直したときの新しい読み取りプロセス)の書きかけは消さない(UT-9348)。製品の解凍の道(`extractToFile`)のまま途中で閉じても、`closed` が来て `.part` は残らない(UT-9349)。
-- **誤り**: core の `BundleEditorError` は `INPUT_NOT_FOUND` を `notFound`、ほかを `invalid` にし、`code` に core のコードを入れる。知らない例外は `internal`。`handle` は例外を外へ投げない(読み取りプロセスを落とさない)。`send` が投げても握りつぶす。
+- **誤り**: core の `BundleEditorError` は `INPUT_NOT_FOUND` を `notFound`、ほかを `invalid` にし、`code` に core のコードを入れる。プロジェクトの口の `denied`(書けない)と `PROJECT_NOT_LOADED` は §73.2。知らない例外は `internal`。`handle` は例外を外へ投げない(読み取りプロセスを落とさない)。`send` が投げても握りつぶす。
 - **差し込み口**(`BundleReaderDeps`): `store` は作業フォルダを作る関数(試験が空きを偽物にする。UT-9274)。`extract` は 1 エントリを `.part` へ解凍する関数で、既定は `ZipReader.extractToFile`。試験が解凍を途中で止めるため(閉じたときの後始末 UT-9273、取り消し UT-9278、読みの順 UT-9279)だけに差し替える。製品の入口(`reader-entry.ts`)はどちらも渡さない。
 
 ### 72.4. 作業フォルダ

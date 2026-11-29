@@ -195,3 +195,292 @@ cases:
     implemented: true
     input: "埋め込みの姿で、実物の HideVolumeService を区画に注入し、スペースクリアの編集のセッション → cancel → 客のセッションで embedShown を読み、add()・edit('b') を押す。区画の原文を読む"
     expected: "スペースクリアのセッションでは embedShown 真、客のセッションでは偽で canStart 偽、押しても session と guest は客のまま。「追加」と編集の aria-disabled は !hide.canStart() を見る"
+  # タスク 2(UT-9373〜UT-9396): 区画の形の換算(mask-volume.ts)と、読み取りプロセスのプロジェクトの口(project-ops.ts・reader-client.ts)。
+  - id: UT-9373
+    type: blackbox
+    title: "maskShapeOf の形の隅が、4 つの見本で core の volumeCorners と同じ並びで 1e-6 m 以内"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-volume.ts の maskShapeOf"
+    design_ref: "detailed-design.md §73.1.3"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "水平の矩形(rotationDeg 30)・水平の多角形(5 頂点)・垂直(headingDeg 40、矩形)・自由(姿勢 [25, −35, 60] の u・w、多角形)。どれも validateProject を通り、知らない項目を持つ"
+    expected: "頂点 × 下・上の隅のサイト座標が、volumeCorners と同じ並びでどの成分も 1e-6 m 以内"
+  - id: UT-9374
+    type: blackbox
+    title: "maskShapeOf: 矩形の見本は kind rect で局所の矩形、多角形の見本は kind polygon"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-volume.ts の maskShapeOf"
+    design_ref: "detailed-design.md §73.1.3"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "水平の矩形・垂直の矩形・水平の多角形・自由の多角形"
+    expected: "矩形は kind rect で isHideLocalRect(vertices) が真。多角形は kind polygon"
+  - id: UT-9375
+    type: blackbox
+    title: "maskShapeOf の姿勢と基準の点"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-volume.ts の maskShapeOf"
+    design_ref: "detailed-design.md §73.1.3"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "UT-9373 の 4 つの見本"
+    expected: "水平の矩形 [0, 0, 30]・水平の多角形 [0, 0, 0]・垂直 [90, 0, 40]・自由は列が u・w × u・w の行列を canonicalHideOrientation で寄せた値。基準の点は 1e-6 m に丸めた (中心か重心, zBottom)・(plane.origin, v の最小)・plane.origin"
+  - id: UT-9376
+    type: blackbox
+    title: "applyMaskShape(v, maskShapeOf(v)) は向きが元と同じで、隅が 1e-5 m 以内"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-volume.ts の applyMaskShape"
+    design_ref: "detailed-design.md §73.1.4"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "UT-9373 の 4 つの見本"
+    expected: "水平は orientation を持たないか horizontal で plane が無い。垂直は headingDeg が 40 と 1e-4 以内。自由は |u·w| < 1e-9 で u・w の長さが 1 と 1e-9 以内。隅は元と 1e-5 m 以内で validateProject を通る。向きを省いた水平は省いたまま"
+  - id: UT-9377
+    type: blackbox
+    title: "applyMaskShape は id・name・panorama・pointCloud と知らない項目を元の物のまま持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-volume.ts の applyMaskShape"
+    design_ref: "detailed-design.md §73.1.4"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "UT-9373 の 4 つの見本を maskShapeOf の形で置き換える"
+    expected: "id・name・panorama・pointCloud・volume.x-note・panorama.x-keep が元と toBe で同じ。shape.x-tag も残る"
+  - id: UT-9378
+    type: blackbox
+    title: "applyMaskShape は姿勢の角で向きを選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-volume.ts の applyMaskShape"
+    design_ref: "detailed-design.md §73.1.4"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "多角形の形の姿勢を [0, 0, 15]・[90, 0, −123.4567]・[10, 20, 30] にして当てる"
+    expected: "[0, 0, 15] は水平で plane が無い。[90, 0, h] は垂直で headingDeg === h。[10, 20, 30] は自由で、隅が形の隅と 1e-9 m 以内"
+  - id: UT-9379
+    type: blackbox
+    title: "applyMaskShape は多角形にした矩形を polygon で書き、水平の矩形は幅・奥行を保つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-volume.ts の applyMaskShape"
+    design_ref: "detailed-design.md §73.1.4"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "水平の矩形・垂直の矩形の形を kind polygon にして当てる。水平の矩形をそのまま当てる"
+    expected: "kind polygon は type polygon で隅が 1e-5 m 以内。水平の矩形は rect のままで width・depth が元と 1e-9 以内、rotationDeg は 30"
+  - id: UT-9380
+    type: blackbox
+    title: "sameMaskShape は同じ区画から読んだ形どうしで真、頂点・上・種類が違えば偽"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/shared/mask-volume.ts の sameMaskShape"
+    design_ref: "detailed-design.md §73.1.2"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "4 つの見本で maskShapeOf を 2 回。頂点 1 を 1e-9 動かす・top を 1e-9 上げる・kind を替える"
+    expected: "2 回読んだ形どうしは真、ほかは偽"
+  - id: UT-9381
+    type: blackbox
+    title: "newMaskVolume は処理を省くと core の newVolumeProcesses() と同じで、validateProject を通る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-volume.ts の newMaskVolume"
+    design_ref: "detailed-design.md §73.1.2"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "垂直の見本の形で処理を省く。水平の矩形の形でパノラマだけ渡す"
+    expected: "省くとパノラマ gaussian 1.0°・点群 cut 5 cm で newVolumeProcesses() と等しく、orientation vertical、隅が元と 1e-5 m 以内。渡したパノラマは同じ物で、点群は既定。どちらも validateProject を通る"
+  - id: UT-9382
+    type: blackbox
+    title: "maskEditTarget の値で startEditSession → toSavedVolume を通した形が、元の形と sameMaskShape で真"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-volume.ts の maskEditTarget"
+    design_ref: "detailed-design.md §73.1.2"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "4 つの見本の形で maskEditTarget → startEditSession → toSavedVolume"
+    expected: "立体は version 2・enabled 偽で id・name を持つ。保存した立体から作った形は元の形と sameMaskShape で真"
+  - id: UT-9383
+    type: blackbox
+    title: "向きに合う plane が無い区画は maskShapeOf が null(投げない)"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/shared/mask-volume.ts の maskShapeOf"
+    design_ref: "detailed-design.md §73.1.3"
+    spec_file: packages/app/test/shared/mask-volume.test.ts
+    implemented: true
+    input: "垂直で plane が無い・自由の形の plane。自由で plane が無い・垂直の形の plane"
+    expected: "どれも null"
+  - id: UT-9384
+    type: blackbox
+    title: "ファイルが無ければ none で、path は <名前>.mask.json"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.load・path"
+    design_ref: "detailed-design.md §73.2.2"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "一時フォルダの site.bundle だけ"
+    expected: "path は隣の site.mask.json、load は { kind: none }"
+  - id: UT-9385
+    type: blackbox
+    title: "同一性の 3 つが合う版 3 は ready(migrated 偽)、版 2 は読み替えて ready(migrated 真)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.load"
+    design_ref: "detailed-design.md §73.2.2"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "同一性の合う版 3 のファイル、版 2 のファイル"
+    expected: "版 3 は data が書いた値のまま migrated 偽。版 2 は data が版 3 で validateProject を通り migrated 真"
+  - id: UT-9386
+    type: blackbox
+    title: "serial・大きさ・ファイル名のどれかが違えば mismatch で、fields がその項目"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.load"
+    design_ref: "detailed-design.md §73.2.2"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "serial・size・fileName を 1 つずつ違えたファイルと、全部違えたファイル"
+    expected: "{ kind: mismatch, fields } で、fields は違えた項目(fileName・size・serial の順)"
+  - id: UT-9387
+    type: blackbox
+    title: "JSON でない・版 99・形が違うファイルは invalid(code は core の符号)で投げない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.load"
+    design_ref: "detailed-design.md §73.2.2"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "{ だけのファイル、version 99、volumes がオブジェクト"
+    expected: "PROJECT_INVALID・PROJECT_VERSION・PROJECT_INVALID の invalid を返す"
+  - id: UT-9388
+    type: blackbox
+    title: "none からの保存はファイルを作り、source が同一性の 3 つ、volumes が渡した値で validateProject を通る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.save"
+    design_ref: "detailed-design.md §73.2.3"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "ファイル無しで、読んでから・読まずに save([区画])。続けて save([])"
+    expected: "{ version 3, source: 同一性, volumes: [区画], masks2d: [], export: {} } で validateProject を通る。続けての保存で volumes が空になる"
+  - id: UT-9389
+    type: blackbox
+    title: "ready からの保存は volumes だけを替え、masks2d・export・知らない項目(トップ・区画の中)を元のまま持つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.save"
+    design_ref: "detailed-design.md §73.2.3"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "知らない項目を持つ版 3 を読み、読んだ区画と新しい区画を save"
+    expected: "書いたファイルは元の値の volumes だけを替えた物で、トップのキーの順も元のまま"
+  - id: UT-9390
+    type: blackbox
+    title: "検査を通らない volumes の保存は failed invalid で、ファイルは元のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.save"
+    design_ref: "detailed-design.md §73.2.3"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "ready の後に頂点 2 つの多角形の区画、オブジェクトの volumes を save"
+    expected: "{ kind: invalid, code: PROJECT_INVALID } で、ファイルの文字列が変わらない"
+  - id: UT-9391
+    type: blackbox
+    title: "mismatch・invalid の状態では書かずに failed(code PROJECT_NOT_LOADED)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.save"
+    design_ref: "detailed-design.md §73.2.3"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "serial 違いのファイルと { だけのファイルで、読んでから・読まずに save"
+    expected: "{ kind: invalid, code: PROJECT_NOT_LOADED } で、ファイルの文字列が変わらない"
+  - id: UT-9392
+    type: blackbox
+    title: "書けないフォルダへの保存・置き換えは failed denied で、書きかけ(.tmp)が残らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.save・reset"
+    design_ref: "detailed-design.md §73.2.3"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "bundle を置いたフォルダを chmod 0o555 にして save・reset(root で流すときは飛ばす)"
+    expected: "どちらも { kind: denied } で、フォルダには site.bundle だけが残る"
+  - id: UT-9393
+    type: blackbox
+    title: "projectReset は mismatch のファイルを空のプロジェクトで置き換え、その後は保存できる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.reset"
+    design_ref: "detailed-design.md §73.2.3"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "serial 違いのファイルを読んで reset、読み直して save"
+    expected: "ファイルは { version 3, source: 同一性, volumes: [], masks2d: [], export: {} }。読み直すと ready、save が書ける"
+  - id: UT-9394
+    type: blackbox
+    title: "checkOutput は既にあるものを返し、入力・プロジェクトと同じ・フォルダが無いは failed invalid"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.checkOutput"
+    design_ref: "detailed-design.md §73.2.3"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "無い out.bundle、out.bundle と out.report.json を置いた後、bundle のパス、プロジェクトのパス、無いフォルダの下"
+    expected: "existing は [] → [bundle, report]。誤りは OUTPUT_SAME_AS_INPUT・OUTPUT_SAME_AS_PROJECT・OUTPUT_DIR_NOT_FOUND の invalid。フォルダを作らない"
+  - id: UT-9395
+    type: blackbox
+    title: "be-project.ts から値の import で辿れるモジュールは sharp を import しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/be-project.ts"
+    design_ref: "detailed-design.md §73.2.1"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "be-project.ts を esbuild で束ねて metafile の入力を見る"
+    expected: "sharp が無く、mask-project.ts・output-guard.ts を含み、zod は直下の node_modules から来て packages/app/node_modules を使わない"
+  - id: UT-9396
+    type: blackbox
+    title: "プロジェクトの 4 つの口は、open の前は failed、open の後は bundle の隣のファイルを読み書きし、close の後は failed"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader-client.ts の BundleReaderClient.projectLoad・projectSave・projectReset・checkOutput と bundle-reader.ts"
+    design_ref: "detailed-design.md §73.2.3, detailed-design.md §73.2.4"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "本物の BundleReader をつないだ偽の子(reader-harness)で見本の bundle を開く前・開いた後・閉じた後に 4 つの口を呼ぶ"
+    expected: "開く前はどれも invalid。開いた後は none → 保存でファイル(source は sample.bundle・大きさ・serial)→ ready → 検査を通らない保存は invalid → 置き換えで空 → 出力先は existing [] で bundle のパスは invalid。denied は forbidden。閉じた後に届いた projectLoad は failed invalid、話し口は aborted"

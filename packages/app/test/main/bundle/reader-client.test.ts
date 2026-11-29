@@ -1,9 +1,16 @@
-// main の側の、読み取りプロセスとの話し口(詳細設計 §72.5.1)。偽の ReaderChild に手で応答する。
+// main の側の、読み取りプロセスとの話し口(詳細設計 §72.5.1・§73.2)。偽の ReaderChild に手で応答する。プロジェクトの口は本物の BundleReader をつなぐ。
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BundleReaderClient, type ExtractEvent, READER_CLOSE_TIMEOUT_MS, READER_START_TIMEOUT_MS } from '../../../src/main/bundle/reader-client.ts';
+import { SAMPLE_SERIAL, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
+import { BundleReaderClient, type ExtractEvent, READER_CLOSE_TIMEOUT_MS, READER_START_TIMEOUT_MS, readerFailure } from '../../../src/main/bundle/reader-client.ts';
 import type { BundleSummary, ReaderErrorKind } from '../../../src/main/bundle/reader-protocol.ts';
+import { BUNDLE_WORK_LIMIT_BYTES } from '../../../src/main/bundle/reader/work-store.ts';
 import { IvionError } from '../../../src/main/ivion-client.ts';
-import { ManualChild } from './reader-harness.ts';
+import { useTmp } from '../helpers.ts';
+import { ManualChild, ReaderBackedChild, placeSample } from './reader-harness.ts';
+
+const tmp = useTmp();
 
 const SUMMARY: BundleSummary = { serial: 's', datasets: [], floors: [], tiledMaps: [], warnings: [] };
 const CLOUD = { kind: 'cloud', dataset: 0, file: 'hierarchy' } as const;
@@ -240,5 +247,43 @@ describe('UT-9338 起動の合図(ready)が READER_START_TIMEOUT_MS の間に来
     expect(child.kills).toBe(1);
     vi.advanceTimersByTime(READER_START_TIMEOUT_MS * 2);
     expect(child.kills).toBe(1);
+  });
+});
+
+describe('UT-9396 プロジェクトの 4 つの口: open の前は failed、open の後は bundle の隣のファイルを読み書きし、close の後は failed(詳細設計 §73.2)', () => {
+  it('none → 保存 → ready → 置き換え・出力先の確かめ、検査を通らない保存は invalid、denied は forbidden', { timeout: 120_000 }, async () => {
+    const sample = await makeSampleBundle();
+    const where = placeSample(tmp(), sample);
+    const child = new ReaderBackedChild();
+    const client = new BundleReaderClient(child, () => undefined);
+    // open の前(開いている bundle が無い)は failed(invalid)。
+    expect(await kindOf(client.projectLoad())).toBe('invalid');
+    expect(await kindOf(client.projectSave([]))).toBe('invalid');
+    expect(await kindOf(client.projectReset())).toBe('invalid');
+    expect(await kindOf(client.checkOutput(join(where.path, '..', 'out.bundle')))).toBe('invalid');
+
+    await client.open(where.path, where.workRoot, BUNDLE_WORK_LIMIT_BYTES);
+    const path = join(where.path, '..', 'sample.mask.json');
+    expect(await client.projectLoad()).toEqual({ path, state: { kind: 'none' } });
+    const volume = { id: 'v1', name: '区画 1', shape: { type: 'rect', center: [0, 0], width: 1, depth: 1, rotationDeg: 0 }, zBottom: 0, zTop: 1, pointCloud: { method: 'cut' }, panorama: { method: 'none' } };
+    await client.projectSave([volume]);
+    const source = { fileName: 'sample.bundle', size: statSync(where.path).size, serial: SAMPLE_SERIAL };
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 3, source, volumes: [volume], masks2d: [], export: {} });
+    expect(await client.projectLoad()).toEqual({ path, state: { kind: 'ready', data: { version: 3, source, volumes: [volume], masks2d: [], export: {} }, migrated: false } });
+    expect(await kindOf(client.projectSave([{ ...volume, zTop: -1 }]))).toBe('invalid');
+    await client.projectReset();
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 3, source, volumes: [], masks2d: [], export: {} });
+    const output = join(where.path, '..', 'out.bundle');
+    expect(await client.checkOutput(output)).toEqual({ output: resolve(output), report: resolve(join(where.path, '..', 'out.report.json')), existing: [] });
+    expect(await kindOf(client.checkOutput(where.path))).toBe('invalid');
+    expect(readerFailure({ kind: 'denied' }).kind).toBe('forbidden');
+
+    client.close();
+    await child.closed;
+    // close の後に届いた口は failed(invalid)。話し口は close の後は送らずに aborted で終える。
+    await child.reader.handle({ t: 'projectLoad', id: 999 });
+    expect(child.received.at(-1)).toEqual({ t: 'failed', id: 999, error: { kind: 'invalid' } });
+    expect(await kindOf(client.projectLoad())).toBe('aborted');
+    expect(existsSync(path)).toBe(true);
   });
 });

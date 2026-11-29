@@ -10,8 +10,14 @@ export {
   cubePosition,
   equirectDirection,
   equirectPosition,
+  frameOf,
+  fromLocal,
+  newVolumeProcesses,
+  rectPolygon,
   rotateByQuat,
+  volumeCorners,
+  volumeOrientation,
   wrapCubePixel,
   wrapEquirectPixel,
 } from '../../../core/src/geometry.ts';
-export type { FacePosition, NvrFormat, Quat, Vec3 } from '../../../core/src/geometry.ts';
+export type { FacePosition, MaskProjectData, NvrFormat, Quat, Vec3, Volume, VolumePanorama, VolumePointCloud, VolumeShape } from '../../../core/src/geometry.ts';

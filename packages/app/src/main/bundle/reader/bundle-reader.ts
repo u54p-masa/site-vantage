@@ -1,12 +1,13 @@
-// bundle の読み取りプロセスの中身(詳細設計 §72.3・§72.4・§72.8)。Electron に依らず、メッセージを受けて send で返す。
+// bundle の読み取りプロセスの中身(詳細設計 §72.3・§72.4・§72.8・§73.2)。Electron に依らず、メッセージを受けて send で返す。
 // 要求は待ち行列に並べず、来た順にそれぞれ非同期に処理する(点群のノードの読みが、パノラマの読みや解凍の後ろに並ばない)。
 // handle は例外を外へ投げない(全部 failed にする)。読み取りプロセスを落とさないため。
 import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { BundleFileRef, BundleSummary, BundleSummaryDataset, BundleSummaryMap, FromReader, ReaderError, ReaderErrorKind, ToReader } from '../reader-protocol.ts';
 import { Bundle, BundleEditorError, ERROR_CODES, type MapEntries, type ZipEntry, type ZipReader, mapEntries, readSiteMaps, readSiteModel } from './be-read.ts';
+import { ProjectFailure, ProjectFile } from './project-ops.ts';
 import { WORK_FREE_MARGIN_BYTES, WorkStore, partFileName, workFileName } from './work-store.ts';
 
 /** メモリに持つ .nvr の本数(パノラマとカラーの地図で共通。§72.3)。 */
@@ -34,9 +35,9 @@ class ReaderFailure extends Error {
 const invalid = (): ReaderFailure => new ReaderFailure({ kind: 'invalid' });
 const aborted = (): ReaderFailure => new ReaderFailure({ kind: 'aborted' });
 
-/** 例外 → 応答の誤り(§72.3)。core の INPUT_NOT_FOUND は notFound、ほかの core の誤りは invalid、知らない例外は internal。 */
+/** 例外 → 応答の誤り(§72.3)。ReaderFailure・ProjectFailure(§73.2)は持つ誤りのまま、core の INPUT_NOT_FOUND は notFound、ほかの core の誤りは invalid、知らない例外は internal。 */
 export function toReaderError(error: unknown): ReaderError {
-  if (error instanceof ReaderFailure) return error.error;
+  if (error instanceof ReaderFailure || error instanceof ProjectFailure) return error.error;
   if (error instanceof BundleEditorError) {
     const kind: ReaderErrorKind = error.code === ERROR_CODES.INPUT_NOT_FOUND ? 'notFound' : 'invalid';
     return { kind, code: error.code };
@@ -81,6 +82,8 @@ interface OpenState {
   readonly tiledEntries: readonly ZipEntry[];
   /** エントリの番号 → 丸ごと解凍した .nvr(古い順。読み込み中の Promise を共有する)。 */
   readonly nvr: Map<number, Promise<Buffer>>;
+  /** bundle の隣のプロジェクトのファイル(§73.2)。 */
+  readonly project: ProjectFile;
   closed: boolean;
   extraction: Promise<void>;
 }
@@ -137,6 +140,27 @@ export class BundleReader {
           return;
         case 'close':
           await this.#close();
+          return;
+        case 'projectLoad':
+          await this.#request(message.id, async () => {
+            const project = this.#project();
+            return { t: 'project', id: message.id, path: project.path, state: await project.load() };
+          });
+          return;
+        case 'projectSave':
+          await this.#request(message.id, async () => {
+            await this.#project().save(message.volumes);
+            return { t: 'saved', id: message.id };
+          });
+          return;
+        case 'projectReset':
+          await this.#request(message.id, async () => {
+            await this.#project().reset();
+            return { t: 'saved', id: message.id };
+          });
+          return;
+        case 'checkOutput':
+          await this.#request(message.id, async () => ({ t: 'outputChecked', id: message.id, check: await this.#project().checkOutput(message.output) }));
           return;
       }
     } catch {
@@ -262,13 +286,21 @@ export class BundleReader {
         warnings,
       };
       if (epoch !== this.#epoch) throw aborted();
-      state = { bundle, dir, clouds, maps, tiledEntries, nvr: new Map(), closed: false, extraction: Promise.resolve() };
+      // プロジェクトの同一性は、ファイル名・開いたときの大きさ・serial(§73.2)。
+      const project = new ProjectFile({ path, fileName: basename(path), size: stat.size, serial: bundle.site.serial });
+      state = { bundle, dir, clouds, maps, tiledEntries, nvr: new Map(), project, closed: false, extraction: Promise.resolve() };
       this.#state = state;
       return { summary, state };
     } catch (error) {
       if (state === null) await bundle.close();
       throw error;
     }
+  }
+
+  /** 開いている bundle のプロジェクトのファイル。開いていなければ invalid(§73.2)。 */
+  #project(): ProjectFile {
+    if (this.#state === null) throw invalid();
+    return this.#state.project;
   }
 
   /** 点群を持つデータセットを位置の順に 1 つずつ解凍する(§72.4)。閉じたら止める。 */
