@@ -300,12 +300,12 @@
 | | 　41.4. `<sv-floor-map>` に足すもの (L52) | 1.6KB | #floorPois = computed(() = floorPois(poi.shownPois… |
 | | 　41.5. 単体試験の方針 (L62) | 0.4KB | map-poi.ts の 3 つの関数(階の絞り込み・画面の外・重なりの順・描く順・当たりの重なり)… |
 | | 　41.6. 対応関係 (L67) | 0.4KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
-| [detailed-design/mask-export.md](detailed-design/mask-export.md) | (全体) | 38.2KB | 書き出しは core の sharp(native)を使うので、Electron のプロセスでは動か… |
+| [detailed-design/mask-export.md](detailed-design/mask-export.md) | (全体) | 41.7KB | 書き出しは core の sharp(native)を使うので、Electron のプロセスでは動か… |
 | | 　73.7. 書き出しの道具の見つけ方 (L3) | 2.7KB |  |
 | | 　73.8. 書き出し (L28) | 11.0KB | ファイル | 中身 | |
 | | 　73.9. 書き出しの画面(レンダラ) (L110) | 10.6KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
 | | 　73.10. 配布物(書き出しの道具の同梱) (L175) | 9.2KB | 配布物(Windows の exe と Ubuntu の AppImage・.deb)は、§73.7… |
-| | 　73.11. 機能試験(E2E)の見本と手順 (L254) | 4.3KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
+| | 　73.11. 機能試験(E2E)の見本と手順 (L254) | 7.8KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
 | [detailed-design/mask.md](detailed-design/mask.md) | (全体) | 37.5KB | 上位は統合の手順 4 の設計(docs/integration-step4-design.md)の … |
 | | 73. マスク (L3) | 0.4KB |  |
 | | 　73.1. 区画の形の換算 (L7) | 5.9KB | core の区画(Volume)と、スペースクリアと同じ編集の形(姿勢と局所の多角形)を行き来する純… |

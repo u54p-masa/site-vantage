@@ -260,6 +260,7 @@ AppImage と .deb の中身が展開済みのフォルダと同じ、という�
 | ファイル | 中身 |
 |---|---|
 | `e2e/mask.spec.ts`(新規) | FT-5044〜FT-5055 |
+| `e2e/packaged/mask-export.spec.ts`(新規) | 配布物からの書き出しの手での確かめ(§73.11.4。`SITE_VANTAGE_PACKAGED_APP` があるときだけ流れる) |
 | `e2e/support/mask.ts`(新規) | `launchMaskBundle`・`openMaskSection`・`addMaskAtCenter`・`saveMaskSession`・`maskRows`・`maskJsonPath`・`readMaskJson`・`runExport`・`maskProbe`、環境変数の名前 `TEST_MASK_OUTPUT_ENV`・`MASK_NODE_ENV`(製品のコードを読まないので写す) |
 | `e2e/fake-ivion/sample-bundle.ts` | `makeSampleBundle` の `panoLevels`(下) |
 | `e2e/fake-ivion/pano-map-site.ts` | `panoMapSite` の `levels` に `'doubling'` を足す |
@@ -280,3 +281,28 @@ AppImage と .deb の中身が展開済みのフォルダと同じ、という�
 - 書き出しの子の確かめ: `pgrep -f 'export.*<出力のファイル名>'`(CLI の引数に出力のパスが入る)。アプリを終えた後・取り消した後に 0 件になるまで待つ。
 - Node が無いとき(FT-5055)は `SITE_VANTAGE_NODE` に無いパスを入れて起こす(§73.7.2。PATH も見ないので必ず `nodeNotFound`)。
 - 書き出しのケースは、リポジトリの `packages/cli/dist`(SiteVantage のビルドが作る。§73.7.1)と PATH の Node(22.18 以上)を使う。
+
+#### 73.11.4. 配布物からの書き出しの確かめ(`e2e/packaged/mask-export.spec.ts`)
+
+組み立てた配布物で書き出しが通ることを 1 回通して見る、手での確かめ(番号の付いた FT ではない。統合の手順 4 の設計 §6 の「配布物」)。環境変数 `SITE_VANTAGE_PACKAGED_APP` に実行形式のパスを置いたときだけ流れ、無ければ飛ばす(ふだんの `npx playwright test` では skipped の 1 件)。
+
+- 配布物には試験の口が無い(`__SV_TEST_HOOKS__` が偽)ので、`SITE_VANTAGE_TEST_BUNDLE_PICK`・`SITE_VANTAGE_TEST_MASK_OUTPUT` と口 `mask()` は使えない。起こした後に main の `dialog.showOpenDialog`・`dialog.showSaveDialog` を `electronApp.evaluate` で、見本の bundle と出力先を返すものに差し替え、画面は `data-testid` だけで操作する。置けたことは操作パネルの[保存]が押せるようになる(`aria-disabled` が外れる。`saveBlock` が `notPlaced` でなくなる)ことで見る。
+- 流れ: `makeSampleBundle({ panoLevels: 'doubling' })` を開く → 区画「マスク」→「追加」→ 3D 表示の中央から外へ格子にクリック → 保存 → 行の要約が「ぼかす / 切り取り」→「書き出し…」→ 結果の行が `done`。出力とレポートが在り、レポートの区画が置いた 1 つで、FT-5051 と同じ効き目(`removedPoints` > 0・`panoramas` > 0、`VOLUME_NO_POINTS`・`VOLUME_NOT_VISIBLE` が無い)。
+- 同梱の Node が書き出したことの確かめ: `SITE_VANTAGE_*` を外し、PATH から `node`(Windows は `node.exe`)の在るフォルダを除いて起こす(その PATH で `node --version` が `ENOENT` になることを先に確かめる)。Linux では書き出しの間に `pgrep -af 'export.*<出力のパス>'` で子のコマンド行を拾い、`<resourcesPath>/bundle-tools/node/node ` で始まることを確かめる(Windows では見ない)。
+- 作業フォルダは `temp/site-vantage-ft/packaged-mask-export/`。Linux は `HOME`・`XDG_CONFIG_HOME` をその下へ向ける。Windows の userData は利用者の `%APPDATA%` のままなので、SiteVantage を閉じてから流す(多重起動は 1 つに絞られる)。
+- Linux(コンテナ。`npm run package:linux -- --keep-work` の後。.deb の段で止まっても展開済みのフォルダと AppImage はできている):
+
+  ```
+  cd packages/app
+  SITE_VANTAGE_PACKAGED_APP=$PWD/.package/work-linux/out/linux-unpacked/site-vantage xvfb-run -a npx playwright test e2e/packaged/mask-export.spec.ts --reporter=list
+  SITE_VANTAGE_PACKAGED_APP=$PWD/.package/work-linux/out/site-vantage-0.1.0-linux-x86_64.AppImage xvfb-run -a npx playwright test e2e/packaged/mask-export.spec.ts --reporter=list
+  ```
+
+  AppImage は FUSE が無ければ `APPIMAGE_EXTRACT_AND_RUN=1` を付けて起こす(試験が付ける)。
+- Windows(リポジトリで `npm ci` を直下と `packages/app` で流した後。外側の exe は中の exe を `ExecWait` で起こすだけで Playwright が中の出力を読めないので、外側の exe を 1 度起こして展開された中の exe を指す。PowerShell):
+
+  ```
+  cd packages\app
+  $env:SITE_VANTAGE_PACKAGED_APP = "$env:LOCALAPPDATA\site-vantage\app-<ID>\site-vantage.exe"
+  npx playwright test e2e/packaged/mask-export.spec.ts --reporter=list
+  ```

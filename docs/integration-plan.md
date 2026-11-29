@@ -35,7 +35,7 @@ docs/
 | 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。E2E はコンテナで動き、480 件が通る。落ちる 56 件は組み替えの前の基準として残した(§4.2。うち 12 件は原因を言い切れていない) |
 | 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 済み。フォルダの組み替え(§4.4)と、core の写しの置き換え(§4.5)。bundle-editor のアプリの写しは手順 5 で無くなる |
 | 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 済み(2026-11-29。設計 [integration-step3-design.md](integration-step3-design.md)、計画 [integration-step3-plan.md](integration-step3-plan.md)、ブランチ `integration-step3`)。段 1〜6(§4.6〜§4.9)。左パネルの「bundle を開く」で手元の bundle を開き、点群・パノラマ・フロアマップ・階が IVION のサイトと同じ画面に出る。E2E 9 件(FT-5035〜FT-5043)が通る。ブランチ全体のレビューを受けて直した(§4.9)。残りは、実物の bundle での確かめ(手元に無い。利用者に頼む。§4.9) |
-| 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 段 4a は済み(2026-11-29。設計 [integration-step4-design.md](integration-step4-design.md)(了承済み 2026-11-29)、計画 [integration-step4a-plan.md](integration-step4a-plan.md)、ブランチ `integration-step4`)。4 つの段(4a: 区画の編集と書き出し、4b: プレビューと数え上げ、4c: 2D のマスク、4d: 重なりの整理)に分けた。4a(§4.10): bundle を開くと右の区画「マスク」で区画を置き・整え・保存し(bundle の隣の `<名前>.mask.json`。bundle-editor と同じ形)、マスクを当てた bundle を同梱の Node と CLI で書き出せる。E2E 12 件(FT-5044〜FT-5055)が通る。4b〜4d は未(§6) |
+| 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 段 4a は済み(2026-11-29。設計 [integration-step4-design.md](integration-step4-design.md)(了承済み 2026-11-29)、計画 [integration-step4a-plan.md](integration-step4a-plan.md)、ブランチ `integration-step4`)。4 つの段(4a: 区画の編集と書き出し、4b: プレビューと数え上げ、4c: 2D のマスク、4d: 重なりの整理)に分けた。4a(§4.10): bundle を開くと右の区画「マスク」で区画を置き・整え・保存し(bundle の隣の `<名前>.mask.json`。bundle-editor と同じ形)、マスクを当てた bundle を同梱の Node と CLI で書き出せる。E2E 12 件(FT-5044〜FT-5055)が通る。Linux の配布物(展開済みのフォルダと AppImage)から、同梱の Node で書き出せることを確かめた(`e2e/packaged/mask-export.spec.ts`。Windows の配布物では未。§4.10・§6)。4b〜4d は未(§6) |
 | 5 | bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる | 未 |
 
 ## 4. 手順 1〜4 の記録と残り
@@ -323,11 +323,20 @@ E2E(`npx playwright test e2e/mask.spec.ts`。devcontainer、Electron は SwiftSh
 
 12 件が通った実行は 2 回(1 回は `bundle-open.spec.ts` と一緒に)。書いている途中の失敗は、どれも試験の側の誤りだった(区画は隠して置いてあるので数でなく見え方で見る、閉じたアプリを後片付けで閉じ直していた)。製品の不具合は見つからなかった。
 
-近い spec: `bundle-open.spec.ts`(手順 3。見本の既定の形は変えていない)は 9 件すべて通る。スペースクリアの spec 全部(`hide-volume*.spec.ts` の 8 つ、57 件)は、このブランチで 48 件が通り 9 件が落ちた。落ちた 9 件は、手順 1 の基準([e2e-known-failures.md](e2e-known-failures.md))のスペースクリアの 9 件とちょうど同じ(FT-4414・FT-4415・FT-4417・FT-4418・FT-4419・FT-4420・FT-4423・FT-4447・`hide-volume-3` の参考)。main(`e3679517`)を `git worktree` で取り出して同じ spec を流した結果とも、通る・落ちるの組が 57 件すべてで同じだった。
+近い spec: `bundle-open.spec.ts`(手順 3。見本の既定の形は変えていない)は 9 件すべて通る。スペースクリアの spec 全部(`hide-volume*.spec.ts` の 8 つ、57 件)は、このブランチで 48 件が通り 9 件が落ちた。落ちた 9 件は、手順 1 の基準([e2e-known-failures.md](e2e-known-failures.md))のスペースクリアの 9 件とちょうど同じ(FT-4414・FT-4415・FT-4417・FT-4418・FT-4419・FT-4420・FT-4423・FT-4447・`hide-volume-3` の参考)。main(`e3679517`)を `git worktree` で取り出して同じ spec を流した結果とも、通る・落ちるの組が 57 件すべてで同じだった。(FT-4447 はその後、両側で揺らぐと分かった。下の「確かめの穴を埋めた」)
 
 確かめたこと: `packages/app` の型検査とビルドは通る。単体試験は 8,549 件すべて通る(全体の実行で揺らぐ試験は今回は落ちなかった)。タスク 8 で足した単体試験は UT-9488・UT-9489(試験の口 `mask()` の値の確かめと main の口)、書き直した既存の試験は UT-372(main の試験の口の数が 29 から 30)。
 
 全体のレビューの直し(2026-11-30): 行に載せた輪郭はマスクでもマゼンタで強調する、書き出しの始め(出力先を選ぶ・上書きを確かめる間)も編集の錠を掛ける、保存・「新しく始める」・「この bundle を開く」・取り消しの約束の失敗を画面に出す(取り消しは押し直せる)、上書きの確かめを Linux の保存のダイアログに頼らない(`MaskExportTarget.confirmed`)、配布物では `SITE_VANTAGE_NODE` を見ない、読み込みの失敗の行は「読み直す」だけ、`INTERNAL` の文に書き込みの権限を足す、配布物の確かめで `@img/sharp` も見る。単体試験は UT-9490〜UT-9499 を足し、8,576 件すべて通る。`mask.spec.ts` の 12 件が通る(FT-5049 に載せたときの色、FT-5051 にレポートの区画の効き、FT-5053・FT-5054 に一時フォルダの作業フォルダを足した)。設計から変わった点は設計の §10。
+
+**確かめの穴を埋めた(2026-11-30。全体のレビューの I-3・I-4)**
+
+- 配布物からの書き出し(I-3): HEAD `e6b4e404` で `npm run package:linux -- --keep-work`(.deb の段で止まるのは今までどおり。展開済みのフォルダと AppImage はできる。`build-info.json` の commit は HEAD、`dirty: false`)。手での確かめ `e2e/packaged/mask-export.spec.ts`(詳細設計 §73.11.4。`SITE_VANTAGE_PACKAGED_APP` があるときだけ流れる)を `xvfb-run -a` で流し、`linux-unpacked/site-vantage`(23.9 秒)と AppImage(FUSE が無いので `APPIMAGE_EXTRACT_AND_RUN=1`。26.0 秒)の両方で通った。試験の口の無い配布物で、ダイアログを main の `dialog` の差し替えで答え、画面の操作だけで、見本(`panoLevels: 'doubling'`)を開いて区画を 1 つ置いて保存し、書き出して結果の行が「書き出しました: masked.bundle」、レポートの区画が置いた 1 つで点 441 を除きパノラマ 3 枚に当たった(FT-5051 と同じ判定)。同梱の Node が書き出したことは 2 つで見た: `SITE_VANTAGE_*` を外し node の無い PATH で起こした(その PATH で `node --version` が `ENOENT`)。書き出しの間の `pgrep -af` の子のコマンド行が `<resourcesPath>/bundle-tools/node/node <resourcesPath>/bundle-tools/cli/dist/main.js export … -o …/masked.bundle --json --progress-json` だった(AppImage では `/tmp/appimage_extracted_…/resources/…`)。Windows の配布物では流していない(§6)。
+- スペースクリアの、このコンテナで落ちる 9 件(I-4): 落ちる所の前後で、ブランチの変えたセッションの処理(`#apply`・`cancel()`・`removeMany`・× を `sv-hide-volume-embed` へ移したこと)が見えているかを確かめた。試験の口つきのビルドで 9 件だけを、ブランチ(`e6b4e404`)と main(`e3679517` の worktree)で流した。
+  - 8 件(FT-4414・FT-4415・FT-4417〜FT-4420・FT-4423・`hide-volume-3` の参考)は、落ちた確かめの行と受け取った値が両側で同じだった(FT-4417 の上面のずれ 0.118 なども同じ)。参考を除く 7 件は、値を集めてから終わりに `expect.soft` で見る作りで、落ちたのはどれも soft だけなので、手順は最後まで流れ、途中の待ち(セッションが始まる・終わるなど)と、落ちていない soft の確かめは両側で通っている。試験が書き出す値の行(`[FT-44xx] {…}`)も、ID を除いて 7 件とも両側で一字一句同じだった。
+  - 参考は 520 行(1 行目の除去を切って `aria-pressed` が `false` になるのを待つ。受け取りは `true`)で、待ちが 120 秒で切れて止まる。両側で同じ。その後の編集のセッション・Z の移動・保存は両側とも流れていない。
+  - FT-4447 は、すべてを選んだ直後に読む「まとめての削除」の `aria-disabled`(451 行。期待は偽)だけで揺らぐ: main は 4 回中 3 回が `true` で落ち、ブランチは 4 回とも通った(タスク 8 の全体の実行ではブランチでも落ちた)。クリックの直後に変更の検出を待たずに読む試験の側の競り合いで、そのほかの値(確認の題・本文・件数・Esc と背景で閉じない・取り消し・削除の後に直している立体が残る・セッションが `edit` のまま)は両側で同じだった。
+  - 見えた手順と見えない手順は §6。
 
 ## 5. 切り出したもの
 
@@ -362,9 +371,13 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
     - `hide-volume-panel.ts:212` と `project-ports.ts:263/384` は `session.targetId` を、客かどうかを見ずに読む(ID がぶつかったときだけ効く)。
     - CLI が `--force` の出力を名前を替えて置いた後に取り消すと、古いものも新しいものも残らないことがある(bundle-editor の後片付けの決まりを引き継いだ)。
   - 配布物の確かめ: `verifyBundleTools` が `node_modules` の頭の点で始まる項目(`.bin`)とばらのファイルを見ない。パッケージの根でない深い `node_modules` が確かめを通る。lockfile のリンクの先が無いと `expectedToolPackages` が `PackageError` でなく `TypeError` で落ちる。
-  - 配布物: .deb はコンテナで組み立てられない(イメージに `ar`(binutils)が無い。手順 3 と同じ)。Linux は残した作業フォルダで確かめを手で当てた(外れ 0 件。AppImage を含む)。Windows の配布物(`package:win`)は組み立てと確かめまで通る(exe 141.7 MiB)が、Windows の上で起こしていない(書き出しの子プロセス・`node.exe`・sharp の native が Windows で動くことは未確認)。展開済みのフォルダは Windows で 110.1 MiB(417.3 → 527.4 MiB)、Linux で 145.6 MiB(338.3 → 483.8 MiB)増えた(詳細設計 §73.10.5)。
+  - 配布物: .deb はコンテナで組み立てられない(イメージに `ar`(binutils)が無い。手順 3 と同じ)。Linux は残した作業フォルダで確かめを手で当てた(外れ 0 件。AppImage を含む)。Linux の展開済みのフォルダと AppImage からの書き出しは、同梱の Node で通ることを確かめた(§4.10 の「確かめの穴を埋めた」)。Windows の配布物(`package:win`)は組み立てと確かめまで通る(exe 141.7 MiB)が、Windows の上で起こしていない(書き出しの子プロセス・`node.exe`・sharp の native が Windows で動くことは未確認)。Windows の機械で確かめるには、リポジトリで `npm ci` を直下と `packages/app` で流し、外側の exe を 1 度起こして展開させ(`%LOCALAPPDATA%\site-vantage\app-<ID>\`)、SiteVantage を閉じてから、PowerShell で `cd packages\app; $env:SITE_VANTAGE_PACKAGED_APP = "$env:LOCALAPPDATA\site-vantage\app-<ID>\site-vantage.exe"; npx playwright test e2e/packaged/mask-export.spec.ts --reporter=list` を流す(外側の exe は中の exe を `ExecWait` で起こすだけで Playwright が中の出力を読めないので、中の exe を指す。userData は利用者の `%APPDATA%` のまま。詳細設計 §73.11.4)。展開済みのフォルダは Windows で 110.1 MiB(417.3 → 527.4 MiB)、Linux で 145.6 MiB(338.3 → 483.8 MiB)増えた(詳細設計 §73.10.5)。
   - 単体試験の揺らぎ: 時計に頼る既存の試験 3 件が、全体の実行の負荷で 1 回ずつ落ちた(単独では通る): `test/main/auth-flow.test.ts` の UT-41、`tiled-service.test.ts` の UT-2477 d、`model3d-backend.test.ts` の UT-1311 b。4a で試験の数が増えて負荷が上がったための揺らぎと見ている。
   - 実物の bundle での確かめ: GB 級の bundle での書き出しの所要時間と、bundle-editor のアプリで作ったプロジェクトのファイル(斜めに置いた自由の区画を含む)を開いて書き出した結果が bundle-editor と同じになること。手元に実物が無い。利用者に頼む。
+  - スペースクリアの、このコンテナで落ちる 9 件で見えていない所(§4.10 の「確かめの穴を埋めた」。ブランチと main で落ち方が同じ):
+    - 見えている: 追加のセッションの始まり(9 件すべて)、保存(FT-4414・FT-4415・FT-4423・FT-4447・参考)、追加の途中の[キャンセル](FT-4423。保存されない・セッションが消える・行が 0)、編集の途中の ×(FT-4423。ダイアログが出ない・セッションが消える・行の頂点 4・除去が切れたまま・保存した形が直す前のまま)、セッション中のまとめての削除(FT-4447。直している立体が残りセッションが `edit` のまま)、ドラッグの途中の Esc(FT-4417・FT-4419)。`#apply` を通る形の変更は 7 件のどれでも流れている。
+    - 見えていない(落ちる確かめそのもの。両側で同じ値): 辺の中点のドラッグで足した頂点の位置とプレビュー(FT-4414)、頂点を消した後に保存した形(FT-4415)、垂直の取っ手の上面の高さ(FT-4417)、移動の欄と OBJECT の座標系(FT-4418)、回転のモードの X・Y の押せなさ(FT-4419)、再配置の「水平にする」の押せなさ(FT-4420)、× の後の輪郭の形(FT-4423 の 699 行)、すべてを選んだ直後の削除の押せる状態(FT-4447 の 451 行。揺らぐ)。
+    - 流れていない: 参考の 520 行より後(除去を切った後の画素、2 度目の編集のセッション・Z の移動・保存)。
   - E2E の前提: 書き出しの E2E は、リポジトリの `packages/cli/dist`(SiteVantage のビルドが作る)と PATH の Node(22.18 以上)を使う。
 - **手順 3 から残したもの**:
   - 実物の bundle での測定と確かめ(§4.9。違う現場の bundle の serial が違うことを含む)。利用者に頼む。
