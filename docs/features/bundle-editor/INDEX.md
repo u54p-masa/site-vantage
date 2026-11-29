@@ -518,7 +518,7 @@
 | [test-unit/app-dataset-list.yml](test-unit/app-dataset-list.yml) | 定義 | 10 | UT-1010 〜 UT-1018 |
 | [test-unit/app-dataset-style.yml](test-unit/app-dataset-style.yml) | 定義 | 24 | UT-830 〜 UT-W293 |
 | [test-unit/app-edit-branches.yml](test-unit/app-edit-branches.yml) | 定義 | 30 | UT-W170 〜 UT-W191 |
-| [test-unit/app-edit-core.yml](test-unit/app-edit-core.yml) | 定義 | 14 | UT-550 〜 UT-W203 |
+| [test-unit/app-edit-core.yml](test-unit/app-edit-core.yml) | 定義 | 17 | UT-550 〜 UT-2081 |
 | [test-unit/app-edit-draft.yml](test-unit/app-edit-draft.yml) | 定義 | 17 | UT-706 〜 UT-1262 |
 | [test-unit/app-edit-helper.yml](test-unit/app-edit-helper.yml) | 定義 | 9 | UT-660 〜 UT-W185 |
 | [test-unit/app-edit-ports.yml](test-unit/app-edit-ports.yml) | 定義 | 5 | UT-627 〜 UT-W192 |

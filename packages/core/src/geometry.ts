@@ -43,6 +43,9 @@ export {
 export { reportPathFor } from './mask/report.ts';
 // 点群のプレビューの判定(詳細設計 §4.50)
 export { CLOUD_PREVIEW_CUT, CLOUD_PREVIEW_KEEP, CloudPreviewJudge, localCloudPaint, needsCloudCollect } from './mask/cloud-preview.ts';
+// サイト地図の四分木(詳細設計 §1.37)。site/site-map.ts を経由せず、純粋な site/quadtree.ts から出す。
+export { parseQuadtree } from './site/quadtree.ts';
+export type { QuadNode, SiteMapInfo } from './site/quadtree.ts';
 export type { VolumePaint } from './mask/types.ts';
 export type { VoxelColorTable, VoxelGrid } from './mask/voxel.ts';
 

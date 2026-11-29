@@ -1,8 +1,8 @@
-// 幾何の入口 @bundle-editor/core/geometry(詳細設計 §1.9・§5.27。単体試験仕様 test-unit/app-edit-core.yml の UT-550・UT-551。test-unit/core-vertical-volume.yml の UT-1176)。
+// 幾何の入口 @bundle-editor/core/geometry(詳細設計 §1.9・§5.27。単体試験仕様 test-unit/app-edit-core.yml の UT-550・UT-551。test-unit/core-vertical-volume.yml の UT-1176)。辿る関数は trace-imports.ts(UT-2079 と共有)。
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as g from '@bundle-editor/core/geometry';
 import * as transform from '../src/bundle/transform.ts';
@@ -14,6 +14,8 @@ import * as frame from '../src/mask/frame.ts';
 import * as layout from '../src/nvr/layout.ts';
 import * as report from '../src/mask/report.ts';
 import * as settings from '../src/mask/settings.ts';
+import * as quadtree from '../src/site/quadtree.ts';
+import { trace } from './trace-imports.ts';
 
 /** §1.9 の表の値の名前と元のモジュール。 */
 const EXPECTED: Record<string, Record<string, unknown>> = {
@@ -72,11 +74,13 @@ const EXPECTED: Record<string, Record<string, unknown>> = {
   fromLocal: frame,
   dirToLocal: frame,
   volumeCorners: frame,
+  // サイト地図の四分木(§1.37。bundle-editor のレンダラが使う)
+  parseQuadtree: quadtree,
 };
 
 describe('UT-550 幾何の入口 @bundle-editor/core/geometry は §1.9 の表の値だけを出し、どれも元のモジュールと同じ参照', () => {
-  it('UT-550 1. 値の名前の集合が §1.9 の表の 54 個と完全一致する', () => {
-    expect(Object.keys(EXPECTED)).toHaveLength(54);
+  it('UT-550 1. 値の名前の集合が §1.9 の表の 55 個と完全一致する', () => {
+    expect(Object.keys(EXPECTED)).toHaveLength(55);
     expect(Object.keys(g).sort()).toEqual(Object.keys(EXPECTED).sort());
   });
 
@@ -86,48 +90,14 @@ describe('UT-550 幾何の入口 @bundle-editor/core/geometry は §1.9 の表�
     }
   });
 
-  it('UT-550 3. exports のキーの集合が {".", "./geometry"} と完全一致する', () => {
+  it('UT-550 3. exports のキーの集合が {".", "./geometry", "./read"} と完全一致する', () => {
     const pkg = JSON.parse(readFileSync(join(process.cwd(), 'packages/core/package.json'), 'utf8')) as { exports: Record<string, unknown> };
-    expect(Object.keys(pkg.exports).sort()).toEqual(['.', './geometry']);
+    expect(Object.keys(pkg.exports).sort()).toEqual(['.', './geometry', './read']);
   });
 });
 
 /** 禁じた指定子(node: で始まるもの・sharp・yauzl・zod・fast-png)。 */
-const FORBIDDEN = (spec: string): boolean => spec.startsWith('node:') || ['sharp', 'yauzl', 'zod', 'fast-png'].includes(spec);
-
-/** 値の import の指定子を拾う(import type・export type は飛ばす)。 */
-function valueSpecifiers(text: string): string[] {
-  const out: string[] = [];
-  const statement = /(^|\n)\s*(import|export)\s+(type\s+)?([^'";]*?)\s*from\s*['"]([^'"]+)['"]/g;
-  for (const m of text.matchAll(statement)) {
-    if (m[3] !== undefined) continue;
-    out.push(m[5] as string);
-  }
-  for (const m of text.matchAll(/(^|\n)\s*import\s+['"]([^'"]+)['"]/g)) out.push(m[2] as string);
-  for (const m of text.matchAll(/import\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) out.push(m[1] as string);
-  return out;
-}
-
-/** 起点から値の import を辿り、辿ったファイルと禁じた指定子(どのファイルからか)を返す。 */
-function trace(entry: string): { readonly files: Set<string>; readonly forbidden: { readonly file: string; readonly spec: string }[] } {
-  const files = new Set<string>();
-  const forbidden: { file: string; spec: string }[] = [];
-  const queue = [resolve(entry)];
-  while (queue.length > 0) {
-    const file = queue.pop() as string;
-    if (files.has(file)) continue;
-    files.add(file);
-    for (const spec of valueSpecifiers(readFileSync(file, 'utf8'))) {
-      if (spec.startsWith('.')) {
-        const next = resolve(dirname(file), spec);
-        queue.push(next.endsWith('.ts') ? next : `${next}.ts`);
-      } else if (FORBIDDEN(spec)) {
-        forbidden.push({ file, spec });
-      }
-    }
-  }
-  return { files, forbidden };
-}
+const FORBIDDEN = ['node:', 'sharp', 'yauzl', 'zod', 'fast-png'];
 
 describe('UT-551 入口から値の import で辿れるモジュールは node:・sharp・yauzl・zod・fast-png を import しない(型だけの import は辿らない)', () => {
   let tmp: string;
@@ -145,7 +115,7 @@ describe('UT-551 入口から値の import で辿れるモジュールは node:�
 
   it('UT-551 1. 入口から辿った禁じた指定子は 0 件で、表のモジュールを含み project/schema.ts を含まない', () => {
     const src = join(process.cwd(), 'packages/core/src');
-    const { files, forbidden } = trace(join(src, 'geometry.ts'));
+    const { files, forbidden } = trace(join(src, 'geometry.ts'), FORBIDDEN);
     expect(forbidden).toEqual([]);
     for (const m of ['mask/projection.ts', 'mask/geometry.ts', 'mask/normalize.ts', 'mask/settings.ts', 'mask/report.ts', 'bundle/transform.ts']) {
       expect(files.has(join(src, m)), m).toBe(true);
@@ -154,10 +124,10 @@ describe('UT-551 入口から値の import で辿れるモジュールは node:�
   });
 
   it('UT-551 2. 辿る関数は値の import の違反だけを報告する(a は b 経由の node:fs、e は yauzl、c・d は 0 件)', () => {
-    expect(trace(join(tmp, 'a.ts')).forbidden).toEqual([{ file: join(tmp, 'b.ts'), spec: 'node:fs' }]);
-    expect(trace(join(tmp, 'c.ts')).forbidden).toEqual([]);
-    expect(trace(join(tmp, 'd.ts')).forbidden).toEqual([]);
-    expect(trace(join(tmp, 'e.ts')).forbidden).toEqual([{ file: join(tmp, 'e.ts'), spec: 'yauzl' }]);
+    expect(trace(join(tmp, 'a.ts'), FORBIDDEN).forbidden).toEqual([{ file: join(tmp, 'b.ts'), spec: 'node:fs' }]);
+    expect(trace(join(tmp, 'c.ts'), FORBIDDEN).forbidden).toEqual([]);
+    expect(trace(join(tmp, 'd.ts'), FORBIDDEN).forbidden).toEqual([]);
+    expect(trace(join(tmp, 'e.ts'), FORBIDDEN).forbidden).toEqual([{ file: join(tmp, 'e.ts'), spec: 'yauzl' }]);
   });
 });
 
@@ -170,7 +140,7 @@ describe('UT-1176 幾何の入口は frame.ts の 6 つの値を元のモジュ�
 
   it('UT-1176 2. 辿った集合は mask/frame.ts を含み、禁じた指定子は 0 件', () => {
     const src = join(process.cwd(), 'packages/core/src');
-    const { files, forbidden } = trace(join(src, 'geometry.ts'));
+    const { files, forbidden } = trace(join(src, 'geometry.ts'), FORBIDDEN);
     expect(files.has(join(src, 'mask/frame.ts'))).toBe(true);
     expect(forbidden).toEqual([]);
   });

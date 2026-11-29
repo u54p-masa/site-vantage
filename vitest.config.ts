@@ -19,9 +19,10 @@ const TIMEOUT_SCALE = process.argv.some((a) => a.startsWith('--coverage')) ? 3 :
 // @bundle-editor/core はソースへ alias し、試験の前にビルドを要らなくする。
 export default defineConfig({
   resolve: {
-    // 幾何の入口を先に置き、完全一致で引く(@bundle-editor/core は前方一致で部分パスまで掴むため。詳細設計 §1.9)。
+    // 幾何の入口と読むだけの入口を先に置き、完全一致で引く(@bundle-editor/core は前方一致で部分パスまで掴むため。詳細設計 §1.9・§1.37)。
     alias: [
       { find: /^@bundle-editor\/core\/geometry$/, replacement: fileURLToPath(new URL('./packages/core/src/geometry.ts', import.meta.url)) },
+      { find: /^@bundle-editor\/core\/read$/, replacement: fileURLToPath(new URL('./packages/core/src/read.ts', import.meta.url)) },
       { find: /^@bundle-editor\/core$/, replacement: fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)) },
     ],
   },

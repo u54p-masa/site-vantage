@@ -64,3 +64,11 @@
 | オフラインの切り替え(`#evaluate` の `goOffline`・`goOnline`・`offline`)・PIN が無くなったときの閉じ(`#closeIfOfflinePinGone`) | `#ivion`(null なら何もしない) |
 | AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM への `siteOpened` | `#ivion` が null なら知らせない |
 | ビューア(`ViewerService`)への `siteOpened` | `#session`(出所に依らない) |
+
+### 72.2. core を読む口
+
+bundle の読み取りプロセスが bundle-editor の core から使うものは、`src/main/bundle/reader/be-read.ts` の 1 ファイルを通して import する(ほかのファイルは core のパスを書かない)。
+
+- 読むのは core の読むだけの入口 `packages/core/src/read.ts` だけ。この入口は sharp を辿らないので、SiteVantage の束に native の依存が入らない。
+- 別名(alias)ではなく相対パスで読む(§15.13 の `shared/be-core.ts` と同じ理由: ビルドのスクリプトと E2E は src を Node でそのまま読むので、別名は解決できない)。`@bundle-editor/core` を `packages/app` の依存に足さない。
+- 中身は値の再 export と型の再 export だけ。出すものと core の側の決まりは bundle-editor の詳細設計 §1.37。core の読み方を変えるときは、このファイルだけを直す。

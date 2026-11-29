@@ -9,6 +9,7 @@
     "sourceMap": false,
     "paths": {
       "@bundle-editor/core/geometry": ["./packages/core/src/geometry.ts"],
+      "@bundle-editor/core/read": ["./packages/core/src/read.ts"],
       "@bundle-editor/core": ["./packages/core/src/index.ts"]
     }
   },

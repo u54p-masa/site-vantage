@@ -1,4 +1,4 @@
-<!-- detailed-design.md の分割パーツ(デスクトップアプリの編集。1. ファイル構成 1.8.〜1.10. / 2. データ 2.11.〜2.12. / 3. I/F 3.12.〜3.16. / 4. プログラム 4.26.〜4.29. / 5. 処理フロー 5.19.〜5.27.)。目次: ../detailed-design.md -->
+<!-- detailed-design.md の分割パーツ(デスクトップアプリの編集。1. ファイル構成 1.8.〜1.10.・1.37.(core の読むだけの入口)/ 2. データ 2.11.〜2.12. / 3. I/F 3.12.〜3.16. / 4. プログラム 4.26.〜4.29. / 5. 処理フロー 5.19.〜5.27.)。目次: ../detailed-design.md -->
 
 ### 1.8. 編集で足すファイル
 
@@ -24,7 +24,7 @@ packages/bundle-editor-app/src/
   renderer/app/       edit-toolbar.ts・mask-list-panel.ts・mask-attributes.ts・export-dialog.ts・edit-view-ref.ts
 ```
 
-- 依存の向き(§1.5 を改める): core の公開 API(`@bundle-editor/core`)を import するのは `reader/` だけ。幾何の入口(`@bundle-editor/core/geometry`)は `shared/`・`renderer/`・`reader/` が import してよい。`main/` はどちらも import しない(`import type` も含めて)。アプリは CLI のコードを import しない(CLI はプロセスとして起こすだけ)。
+- 依存の向き(§1.5 を改める): core の公開 API(`@bundle-editor/core`)と読むだけの入口(`@bundle-editor/core/read`。§1.37)を import するのは `reader/` だけ。幾何の入口(`@bundle-editor/core/geometry`)は `shared/`・`renderer/`・`reader/` が import してよい。`main/` はどちらも import しない(`import type` も含めて)。アプリは CLI のコードを import しない(CLI はプロセスとして起こすだけ)。
 - 不変条件: `reader/` は公開 API のうち sharp を辿る口(`PanoramaMaskSession`・`checkExportOutput`・`exportBundle`)を呼ばない。Electron の中で sharp を読み込むと Linux で落ちるため(機能設計 §1.5)。
 - `--progress-json` の行の型は CLI の書き手とアプリの読み手(`shared/export-lines.ts`)に 1 つずつ持つ(メインが core を import しないため)。食い違いは単体試験で書き手の出力を読み手に通して見る。mask-service の行の型は core の 1 か所に置く(読み取りプロセスは core を import できる)。
 - `renderer/edit/` は Angular・DOM・three に依存しない純粋な判定と値の操作だけを置き、vitest で試す。three の数学のクラスを要る判定(当たり・カメラ)は `view/` の純粋なクラスに置く(§1.5 と同じ規則)。
@@ -42,6 +42,7 @@ packages/bundle-editor-app/src/
 - 解決の設定: レンダラは `tsconfig.renderer.json` の `paths` で、`reader` は esbuild の `alias` で、試験はルートの `vitest.config.ts` の `alias` で、どれも `packages/core/src/geometry.ts` へ向ける。既存の `@bundle-editor/core` の別名は前方一致で部分パスまで掴み `index.ts/geometry` に化けるので、`@bundle-editor/core/geometry` の別名を先に(vitest は配列の先頭に)置き、完全一致で引く。
 - 移す関数は移す前と同じ値を返す(移した先を元のモジュールが import する)。
 - SiteVantage(`packages/app`)もこの入口を使う(統合の手順 2。2026-11-29)。写して持っていた式をやめるために、面の番号 `FACE`・画素の折り返し `wrapEquirectPixel`・`wrapCubePixel`(`mask/projection.ts`)と、.nvr の型ごとのエントリ数 `NVR_ENTRY_COUNT`(`nvr/layout.ts`)を入口に足した。SiteVantage は別名ではなく相対パスで読み、読む口を `packages/app/src/shared/be-core.ts` の 1 ファイルにまとめる(SiteVantage の詳細設計 §15.13)。
+- サイト地図の四分木 `parseQuadtree`(型 `QuadNode`・`SiteMapInfo`)を入口に足した(統合の手順 3。2026-11-29)。本体を `packages/bundle-editor-app/src/shared/site-map.ts` から core の `site/quadtree.ts`(何も import しない純粋なファイル)へ移し、入口はそこからだけ出す(`site/site-map.ts` を経由しない。§1.37)。アプリの `shared/site-map.ts` はこの入口の再 export になる。
 
 ### 1.10. `shared/pano-geometry.ts` の置き換え
 
@@ -49,6 +50,27 @@ packages/bundle-editor-app/src/
 
 - 再 export に替えるのは §3.9 の式(方向と画素の往復・四元数の回転・段の数)。残すのは区画の割り当てと視野の区画・深度を引く位置・ベクトルの補助で、これらはアプリの表示の都合だけを持つ(逆回転は core の `rotateByQuat` に共役を渡す)。
 - 依存の検査の規則は §1.8 の向き: `shared/` は `./` と `@bundle-editor/core/geometry` だけ、`@bundle-editor/core` は `reader` だけ、`main` は core のどちらの入口も指さない。
+
+### 1.37. core の読むだけの入口
+
+`packages/core/src/read.ts` を入口にし、`package.json` の `exports` に `"./read"` を足す(統合の手順 3。2026-11-29)。bundle を読むだけの呼び手(SiteVantage の読み取りプロセス)のための口で、`"."` の一覧は変えない。出す値の集合の正は `read.ts` で、UT-2081 が下の表と完全一致で固定する。型は `export type` で自由に出す。
+
+| 値 | 元のモジュール |
+|---|---|
+| `Bundle`・`ZipReader`・`NvrArchive`・`PotreeCloud` | `bundle/bundle.ts`・`zip/reader.ts`・`nvr/nvr-archive.ts`・`potree/potree-cloud.ts` |
+| `siteTransformOf`・`toSitePose` | `bundle/transform.ts` |
+| `BundleEditorError`・`ERROR_CODES`・`WARNING_CODES` | `errors.ts` |
+| `parseQuadtree` | `site/quadtree.ts`(何も import しない。§1.9 の入口からも出す) |
+| `parseSiteModelFloors`・`readSiteModel` | `site/site-model.ts` |
+| `parseInfoXml`・`matchInfoFloor`・`matchInfoFloors`・`readSiteMaps` | `site/site-map.ts`(`NvrArchive` を使わない) |
+| `parseMapYaml`・`mapEntries` | `site/map-assets.ts` |
+
+- 不変条件: 入口から値の import で辿れるモジュールは `sharp` を import しない(書き出し・マスクの適用を辿らない)。§1.9 と同じ辿る関数(`test/trace-imports.ts`)で確かめる(UT-2079)。
+- 解決の設定は §1.9 と同じ仕組みで、アプリの `tsconfig.node.json`・`tsconfig.test.json`、ルートの `tsconfig.test.json`、`vitest.config.ts`、`scripts/build.ts` に足す。レンダラ(`tsconfig.renderer.json`)には足さない(Node に依る口を読まない)。
+- `site/` は `reader/site-model.ts`・`site-map.ts`・`map-assets.ts` と `shared/site-map.ts` の本体を移したもので、読み方(§2.9)は変えない。`SiteModelFloor.buildingName` だけを足した: 親の `BUILDING` の名前で、建物が 1 つでも持つ(`floor.building` は今のまま、2 つ以上のときだけ)。SiteVantage が階の親の建物を出すのに使う。
+- core はアプリの警告の型を返さず、読めなかったエントリ名を `readSiteModel` は `unreadable`(null か 1 つ)、`readSiteMaps` は `unreadable[]` で返す。アプリの 3 ファイルは `@bundle-editor/core/read` を包み、今の名前と戻りの型(`SummaryFloor`・`ProtocolError`)を保つ。アプリの型と誤りのコードに依る `SiteMapStore`・`siteMapCacheSize`・`loadSiteMapEntries`・`readMapYaml`・`readMapAssets` はアプリに残す。
+- アプリの試験(`test/reader/site-model.test.ts`・`site-map.test.ts`・`map-assets.test.ts`・`test/shared/site-map.test.ts`)は書き換えずに通す。core へ移すのは統合の手順 5。
+- SiteVantage は相対パスで読み、口を `packages/app/src/main/bundle/reader/be-read.ts` の 1 ファイルにまとめる(SiteVantage の詳細設計 §72.2)。
 
 ### 2.11. 編集の状態
 

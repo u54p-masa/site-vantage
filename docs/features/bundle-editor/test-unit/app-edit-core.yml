@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(編集のために core へ足す口: 幾何の入口・正規化と設定の移動・PanoramaMaskSession の 3 段の口と examinedTiles・checkExportOutput・exportBundle の onCommitted UT-550〜UT-561 / UT-W150・UT-W203。詳細設計 §1.9・§3.12・§5.27)。呼び手は CLI の mask-service と export(cli-edit.yml)。
+# test-unit.yml の分割パーツ(編集のために core へ足す口: 幾何の入口・正規化と設定の移動・PanoramaMaskSession の 3 段の口と examinedTiles・checkExportOutput・exportBundle の onCommitted UT-550〜UT-561 / UT-W150・UT-W203、統合の手順 3 で足す読むだけの入口 UT-2079〜UT-2081。詳細設計 §1.9・§1.37・§3.12・§5.27)。呼び手は CLI の mask-service と export(cli-edit.yml)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: 3 段の口の期待は、同じ入力を書き出しの側(nvrMask を InlinePool で回した結果・maskPanoramaWith の段の関数)に通した結果と照らし、手で決めた値は既存の UT-258 の列を使う。合成データは makeMaskNvr・sceneDepth(詳細設計 §5.7)。
 # 「壁」は sceneDepth の平面 x = 100。V1 は柱 [2,4] × [−1,1] z −1〜1(壁の手前・UT-258 と同じ)、V2 は柱 [150,152] × [−1,1] z −1〜1(壁の向こう)、V3 は柱 [−0.01,0.01] × [−0.01,0.01] z 100〜100.01(画素の中心の視線が当たらない。UT-257 b)。
@@ -14,11 +14,11 @@ cases:
     spec_file: packages/core/test/geometry.test.ts
     implemented: true
     input: |-
-      import * as g from '@bundle-editor/core/geometry' の値の名前の集合と、各名前を元のモジュール(mask/projection・mask/geometry・mask/normalize・mask/settings・mask/report・bundle/transform・nvr/layout)から直に import した値。packages/core/package.json の exports のキー。
+      import * as g from '@bundle-editor/core/geometry' の値の名前の集合と、各名前を元のモジュール(mask/projection・mask/geometry・mask/normalize・mask/settings・mask/report・bundle/transform・nvr/layout・site/quadtree)から直に import した値。packages/core/package.json の exports のキー。
     expected: |-
-      1. 値の名前の集合が §1.9 の表の 54 個(rotateByQuat〜reportPathFor と、SiteVantage が使う FACE・wrapEquirectPixel・wrapCubePixel・NVR_ENTRY_COUNT、§4.50 の点群のプレビューの判定の CLOUD_PREVIEW_CUT・CLOUD_PREVIEW_KEEP・CloudPreviewJudge・localCloudPaint・needsCloudCollect、§4.55 の局所座標の frameOf・volumeOrientation・toLocal・fromLocal・dirToLocal・volumeCorners)と完全一致する(型は数えない)。
+      1. 値の名前の集合が §1.9 の表の 55 個(rotateByQuat〜reportPathFor と、SiteVantage が使う FACE・wrapEquirectPixel・wrapCubePixel・NVR_ENTRY_COUNT、§1.37 のサイト地図の四分木の parseQuadtree、§4.50 の点群のプレビューの判定の CLOUD_PREVIEW_CUT・CLOUD_PREVIEW_KEEP・CloudPreviewJudge・localCloudPaint・needsCloudCollect、§4.55 の局所座標の frameOf・volumeOrientation・toLocal・fromLocal・dirToLocal・volumeCorners)と完全一致する(型は数えない)。
       2. 各値が元のモジュールの値と === で等しい(写しでなく再 export)。
-      3. exports のキーの集合が {".", "./geometry"} と完全一致する。
+      3. exports のキーの集合が {".", "./geometry", "./read"} と完全一致する。
 
   - id: UT-551
     type: blackbox
@@ -234,3 +234,50 @@ cases:
     expected: |-
       1. どの形式でも、a・b・c の区分 1 の画素の集合が、それぞれの広げる前の対象と完全一致し、区分 2 は 0 画素。
       2. a の区分 1 は段の全画素(面の数 × 幅 × 高さ)。b・c の区分 1 は 1 画素以上で段の全画素より少ない(近道に入っていない)。
+
+  - id: UT-2079
+    type: blackbox
+    title: "読むだけの入口から値の import で辿れるモジュールは sharp を import しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/read.ts から辿れるモジュールの import の原文"
+    design_ref: "detailed-design.md §1.37"
+    spec_file: packages/core/test/read.test.ts
+    implemented: true
+    input: |-
+      UT-551 と同じ辿る関数(packages/core/test/trace-imports.ts)に、禁じる指定子を sharp だけにして、join(process.cwd(), 'packages/core/src/read.ts') から辿る。
+    expected: |-
+      1. 禁じた指定子は 0 件。
+      2. 辿った集合が bundle/bundle.ts・zip/reader.ts・site/site-model.ts・site/site-map.ts・site/map-assets.ts を含み、pipeline/pipeline.ts を含まない。
+
+  - id: UT-2080
+    type: blackbox
+    title: "buildingName は建物が 1 つでも名前を持ち、floor.building は null のまま"
+    origin: agent
+    status: active
+    priority: normal
+    target: "site/site-model.ts parseSiteModelFloors(入口から)"
+    design_ref: "detailed-design.md §1.37、detailed-design.md §2.9"
+    spec_file: packages/core/test/read.test.ts
+    implemented: true
+    input: |-
+      入口の parseSiteModelFloors に、BUILDING(id 1、name 'A 棟')の下に FLOOR(id 2、name '1F'、scs_z_min 0、scs_z_max 3)が 1 つの木を JSON の文字列で渡す。
+    expected: |-
+      1. 階は 1 つで、buildingName が 'A 棟'、floor が building null・id '2'・name '1F'・zMin 0・zMax 3。
+
+  - id: UT-2081
+    type: blackbox
+    title: "読むだけの入口 @bundle-editor/core/read は §1.37 の表の値だけを出し、どれも元のモジュールと同じ参照"
+    origin: agent
+    status: active
+    priority: high
+    target: "packages/core/src/read.ts"
+    design_ref: "detailed-design.md §1.37"
+    spec_file: packages/core/test/read.test.ts
+    implemented: true
+    input: |-
+      import * as r from '../src/read.ts' の値の名前の集合と、各名前を元のモジュール(bundle/bundle・zip/reader・nvr/nvr-archive・potree/potree-cloud・bundle/transform・errors・site/quadtree・site/site-model・site/site-map・site/map-assets)から直に import した値。
+    expected: |-
+      1. 値の名前の並び(整列したもの)が §1.37 の表の 18 個(Bundle・ZipReader・NvrArchive・PotreeCloud・siteTransformOf・toSitePose・BundleEditorError・ERROR_CODES・WARNING_CODES・parseQuadtree・parseSiteModelFloors・readSiteModel・parseInfoXml・matchInfoFloor・matchInfoFloors・readSiteMaps・parseMapYaml・mapEntries)と一致する(型は数えない)。
+      2. 各値が元のモジュールの値と === で等しい(写しでなく再 export)。

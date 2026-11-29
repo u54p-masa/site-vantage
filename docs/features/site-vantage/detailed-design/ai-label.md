@@ -52,7 +52,7 @@
 | ファイル | 責務(持たないもの) |
 |---|---|
 | `shared/ai-api.ts` | `ai:*`・`labels:*` のチャネル・DTO・引数の検証関数・理由のコード(§15.9) |
-| `shared/be-core.ts` | BE の core を読む口(§15.13)。core の幾何の入口 `packages/core/src/geometry.ts` から、SiteVantage が使う値と型だけを再 export する。core を読むのはこのファイルだけ |
+| `shared/be-core.ts` | BE の core を読む口(§15.13)。core の幾何の入口 `packages/core/src/geometry.ts` から、SiteVantage が使う値と型だけを再 export する。core の幾何の入口を読むのはこのファイルだけ(bundle の読み取りプロセスが core の読むだけの入口を読む口は §72.2 の `main/bundle/reader/be-read.ts`) |
 | `shared/pano-geometry.ts` | 方向と画素の式(BE の core `mask/projection.ts` の `equirectDirection`・`equirectPosition`・`cubeDirection`・`cubePosition`・`wrapEquirectPixel`・`wrapCubePixel`・`rotateByQuat`・`FACE` を `be-core.ts` から再 export する。写しは持たない)と、視野を広げた面の式(§15.6.2)。main の worker thread とラベルの worker が同じものを使う |
 | `shared/label-codec.ts` | 点の指しの符号化と復号(§15.8.2) |
 | `shared/bit-grid.ts` | 1 ビットの格子の読み書きと、行の区間(RLE)との行き来 |

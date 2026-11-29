@@ -12,6 +12,7 @@ const appRoot = fileURLToPath(new URL('..', import.meta.url));
 const production = process.argv.includes('--production');
 const core = join(appRoot, '..', 'core', 'src', 'index.ts');
 const coreGeometry = join(appRoot, '..', 'core', 'src', 'geometry.ts');
+const coreRead = join(appRoot, '..', 'core', 'src', 'read.ts');
 const external = ['electron', 'yauzl', 'zod', 'fast-png', 'sharp'];
 
 mergeI18n(appRoot);
@@ -25,8 +26,8 @@ const common = {
   sourcemap: !production,
   minify: false,
   target: 'node24',
-  // 幾何の入口を先に置く(@bundle-editor/core の別名は前方一致で部分パスまで掴むため。詳細設計 §1.9)。
-  alias: { '@bundle-editor/core/geometry': coreGeometry, '@bundle-editor/core': core },
+  // 幾何の入口と読むだけの入口を先に置く(@bundle-editor/core の別名は前方一致で部分パスまで掴むため。詳細設計 §1.9・§1.37)。
+  alias: { '@bundle-editor/core/geometry': coreGeometry, '@bundle-editor/core/read': coreRead, '@bundle-editor/core': core },
   external,
   logLevel: 'warning' as const,
 };

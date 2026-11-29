@@ -11,6 +11,10 @@
     "./geometry": {
       "types": "./dist/geometry.d.ts",
       "default": "./dist/geometry.js"
+    },
+    "./read": {
+      "types": "./dist/read.d.ts",
+      "default": "./dist/read.js"
     }
   },
   "files": [

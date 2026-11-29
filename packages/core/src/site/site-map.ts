@@ -1,0 +1,167 @@
+// サイト地図の諸元と階との対応(bundle-editor の詳細設計 §1.37・§2.9・§4.21)。info.xml は依存を足さず要素ごとに中身を取り出して読む。
+// 警告はアプリの型で返さず、読めなかった info.xml のエントリ名だけを返す。nvr の解凍と控え(SiteMapStore)はアプリに残す。
+import type { Bundle } from '../bundle/bundle.ts';
+import type { ZipEntry } from '../zip/reader.ts';
+import { parseQuadtree, type SiteMapInfo } from './quadtree.ts';
+import type { SiteModelFloor } from './site-model.ts';
+
+export type { SiteMapInfo } from './quadtree.ts';
+
+/** info.xml の階(floor)。 */
+export interface InfoXmlFloor {
+  readonly depth: number;
+  readonly quadtree: string;
+  readonly tileSize: number;
+  readonly tileSizePx: number;
+  readonly floorId: string;
+  readonly geometryHash: number;
+  /** 四分木のノードの数。 */
+  readonly nodeCount: number;
+}
+
+/** info.xml の諸元。 */
+export interface InfoXml {
+  readonly buildingId: string;
+  readonly offset: readonly [number, number];
+  readonly pixelSize: number;
+  /** 最上位の orientation(無ければ 0)。 */
+  readonly orientation: number;
+  readonly floors: readonly InfoXmlFloor[];
+}
+
+/** 要素 tag の中身(最初のもの。空の要素 <tag/> は空文字。無ければ null)。 */
+function element(xml: string, tag: string): string | null {
+  return elements(xml, tag)[0] ?? null;
+}
+
+/** 要素 tag の中身を全部(入れ子は考えない)。 */
+function elements(xml: string, tag: string): string[] {
+  const out: string[] = [];
+  for (const m of xml.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?(?:/>|>([\\s\\S]*?)</${tag}\\s*>)`, 'g'))) out.push(m[1] ?? '');
+  return out;
+}
+
+/** 数の要素(欠ける・数でなければ null)。 */
+function numberOf(xml: string, tag: string): number | null {
+  const text = element(xml, tag);
+  if (text === null || text.trim() === '') return null;
+  const v = Number(text.trim());
+  return Number.isFinite(v) ? v : null;
+}
+
+/** info.xml の文字列 → 諸元。要る値が欠ける・数でない・quadtree が四分木として読めなければ null(詳細設計 §2.9)。 */
+export function parseInfoXml(text: string): InfoXml | null {
+  const building = element(text, 'building');
+  if (building === null) return null;
+  const id = element(building, 'id');
+  const offset = element(building, 'offset');
+  const x = offset === null ? null : numberOf(offset, 'x');
+  const y = offset === null ? null : numberOf(offset, 'y');
+  const pixelSize = numberOf(building, 'pixel_size');
+  if (id === null || id.trim() === '' || x === null || y === null || pixelSize === null) return null;
+  // 最上位の orientation(building と floor の中は見ない)。
+  const top = text.replace(/<building[\s>][\s\S]*?<\/building\s*>/g, '').replace(/<floor[\s>][\s\S]*?<\/floor\s*>/g, '');
+  let orientation = 0;
+  if (element(top, 'orientation') !== null) {
+    const v = numberOf(top, 'orientation');
+    if (v === null) return null;
+    orientation = v;
+  }
+  const floors: InfoXmlFloor[] = [];
+  for (const block of elements(text, 'floor')) {
+    const depth = numberOf(block, 'depth');
+    const quadtree = element(block, 'quadtree')?.trim() ?? null;
+    const tileSize = numberOf(block, 'tile_size');
+    const tileSizePx = numberOf(block, 'tile_size_px');
+    const floorId = element(block, 'floor_id')?.trim() ?? '';
+    const geometryHash = numberOf(block, 'geometry_hash');
+    if (depth === null || quadtree === null || tileSize === null || tileSizePx === null || floorId === '' || geometryHash === null) return null;
+    if (!(tileSize > 0) || !(tileSizePx > 0)) return null;
+    const nodes = parseQuadtree(quadtree, depth);
+    if (nodes === null) return null;
+    floors.push({ depth, quadtree, tileSize, tileSizePx, floorId, geometryHash, nodeCount: nodes.length });
+  }
+  return { buildingId: id.trim(), offset: [x, y], pixelSize, orientation, floors };
+}
+
+/** 階との対応に使うハッシュ(SiteModelFloor のうち、対応に要る 2 つ)。 */
+export type FloorHashes = Pick<SiteModelFloor, 'geometryHash' | 'scsGeometryHash'>;
+
+/**
+ * info.xml の floor の hash に対応する階の位置: geometry_hash が同じ FLOOR、それが 1 つも無ければ scs_geometry_hash が同じ FLOOR を候補にし、
+ * 候補がちょうど 1 つのときだけ対応させる(2 つ以上なら対応させず、scs_geometry_hash へも落ちない)。
+ */
+export function matchInfoFloor(floors: readonly FloorHashes[], hash: number): number | null {
+  let candidates = floors.flatMap((x, i) => (x.geometryHash === hash ? [i] : []));
+  if (candidates.length === 0) candidates = floors.flatMap((x, i) => (x.scsGeometryHash === hash ? [i] : []));
+  return candidates.length === 1 ? candidates[0]! : null;
+}
+
+/** floor の列を順に階と対応させる。同じ階に当たった 2 つめ以降(taken にある階)は捨てて null。対応させた階を taken に足す。 */
+export function matchInfoFloors(floors: readonly FloorHashes[], infoFloors: readonly Pick<InfoXmlFloor, 'geometryHash'>[], taken = new Set<number>()): (number | null)[] {
+  return infoFloors.map((f) => {
+    const index = matchInfoFloor(floors, f.geometryHash);
+    if (index === null || taken.has(index)) return null;
+    taken.add(index);
+    return index;
+  });
+}
+
+export interface SiteMapsResult {
+  /** 階の位置ごとのサイト地図(使えなければ null)。 */
+  readonly maps: readonly (SiteMapInfo | null)[];
+  /** 階の位置ごとの nvr のエントリ(使えなければ null)。 */
+  readonly entries: readonly (ZipEntry | null)[];
+  /** 読めなかった info.xml のエントリ名(読んだ順)。 */
+  readonly unreadable: readonly string[];
+}
+
+/** maps/ の下の info.xml(info.xml.bak は読まない)。 */
+const INFO_XML = /^(building_[^/]+)\/info\.xml$/;
+
+/**
+ * bundle_<serial>/maps/building_<id>/info.xml を全部読み、階と対応させる(§2.9)。geometry_hash が同じ FLOOR、それが無ければ
+ * scs_geometry_hash が同じ FLOOR を候補にし、候補がちょうど 1 つのときだけ対応させる(同じ階に 2 つ当たれば先のもの)。
+ * 対応する階が無い floor・maps-<floor_id>.nvr が無い floor は捨てる。読めない info.xml はエントリ名を unreadable に足す。
+ */
+export async function readSiteMaps(bundle: Bundle, floors: readonly FloorHashes[]): Promise<SiteMapsResult> {
+  const maps: (SiteMapInfo | null)[] = floors.map(() => null);
+  const entries: (ZipEntry | null)[] = floors.map(() => null);
+  const unreadable: string[] = [];
+  const prefix = `bundle_${bundle.site.serial}/maps/`;
+  const byName = new Map(bundle.reader.entries.map((e) => [e.name, e]));
+  const taken = new Set<number>();
+  for (const entry of bundle.reader.entries) {
+    const m = entry.name.startsWith(prefix) ? INFO_XML.exec(entry.name.slice(prefix.length)) : null;
+    if (m === null) continue;
+    const folder = `${prefix}${m[1]}/`;
+    const info = parseInfoXml((await bundle.reader.readBuffer(entry)).toString('utf8'));
+    if (info === null) {
+      unreadable.push(entry.name);
+      continue;
+    }
+    // nvr の無い floor は先に捨ててから階と対応させる。
+    const withNvr = info.floors.flatMap((f) => {
+      const nvr = byName.get(`${folder}maps-${f.floorId}.nvr`);
+      return nvr === undefined ? [] : [{ f, nvr }];
+    });
+    const targets = matchInfoFloors(floors, withNvr.map((x) => x.f), taken);
+    withNvr.forEach(({ f, nvr }, i) => {
+      const index = targets[i]!;
+      if (index === null) return;
+      maps[index] = {
+        offset: info.offset,
+        orientation: info.orientation,
+        pixelSize: info.pixelSize,
+        depth: f.depth,
+        quadtree: f.quadtree,
+        tileSize: f.tileSize,
+        tileSizePx: f.tileSizePx,
+        floorId: f.floorId,
+        nodeCount: f.nodeCount,
+      };
+      entries[index] = nvr;
+    });
+  }
+  return { maps, entries, unreadable };
+}
