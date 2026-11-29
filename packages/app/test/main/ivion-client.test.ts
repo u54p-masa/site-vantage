@@ -55,6 +55,10 @@ describe('分類', () => {
     expect([401, 403, 404, 429, 500, 418].map((s) => statusError(s).kind)).toEqual(['forbidden', 'forbidden', 'notFound', 'server', 'server', 'invalid']);
     expect(statusError(503).toResultError()).toEqual({ kind: 'server', status: 503 });
   });
+  it('UT-9325 stats は toResultError に載り、無ければ項目を置かない', () => {
+    expect(new IvionError('noSpace', { stats: { needBytes: 10, freeBytes: 3 } }).toResultError()).toEqual({ kind: 'noSpace', stats: { needBytes: 10, freeBytes: 3 } });
+    expect('stats' in new IvionError('noSpace').toResultError()).toBe(false);
+  });
   it('JWT と principal', () => {
     expect(jwtClaims(jwt({ exp: 5, iat: 1 }))).toEqual({ exp: 5, iat: 1 });
     expect(jwtClaims('nope')).toEqual({ exp: null, iat: null });

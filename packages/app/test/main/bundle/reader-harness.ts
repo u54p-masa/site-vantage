@@ -92,6 +92,12 @@ export class ReaderBackedChild extends FakeChildBase {
     }, deps);
   }
 
+  /** 読み取りプロセスが落ちる様子: main へ exit を送り、中の読み手は後始末をして(closed は main へ届かない)止まる。 */
+  crash(): void {
+    this.exit();
+    void this.reader.handle({ t: 'close' });
+  }
+
   postMessage(message: ToReader): void {
     if (this.exited) throw new Error('終わっている');
     this.sent.push(structuredClone(message));

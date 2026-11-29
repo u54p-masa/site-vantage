@@ -54,7 +54,11 @@ async function openSession(opts: { readonly deps?: BundleReaderDeps; readonly wh
   let session: BundleSession | null = null;
   // 要約が届いてからセッションを作るまでに来た通知は、作った後に渡す。
   const early: ExtractEvent[] = [];
-  const client = new BundleReaderClient(child, (e) => (session === null ? early.push(e) : session.noteExtract(e)));
+  const client = new BundleReaderClient(
+    child,
+    (e) => (session === null ? early.push(e) : session.noteExtract(e)),
+    () => session?.noteReaderExit(),
+  );
   cleanups.push(async () => {
     if (session !== null) session.close();
     else client.close();
@@ -268,6 +272,20 @@ describe('UT-9296 解凍が failed で終わると openDataset が失敗し、�
     const listed = await listPanoramas(session);
     expect(listed.ok && listed.value.images.length).toBe(MAP_PANOS.length);
     expect(await readTiledMapList(session, null, false, BUNDLE_SITE_ID)).toHaveLength(1);
+  });
+});
+
+describe('UT-9326 解凍の途中で読み取りプロセスが落ちると、待っている openDataset が invalid で終わる', () => {
+  it('落ちた後の openDataset も invalid', T, async () => {
+    const stall = stallExtract('octree.bin');
+    const { session, child } = await openSession({ deps: { extract: stall.extract }, release: stall.release });
+    await stall.started;
+    const opening = session.openDataset(1);
+    const reading = session.readHierarchy(hierarchyRequest(22, 1));
+    child.crash();
+    expect(await kindOf(opening)).toBe('invalid');
+    expect(await kindOf(reading)).toBe('invalid');
+    expect(await kindOf(session.openDataset(1))).toBe('invalid');
   });
 });
 

@@ -24,7 +24,9 @@ export class IvionError extends Error {
   readonly detail: number | undefined;
   /** インスタンスのオリジンへの要求が届かなかった(isUnreachable の判定。署名付き URL の先の失敗は偽。詳細設計 §8.10.1)。 */
   readonly fromInstance: boolean;
-  constructor(kind: ErrorKind, detail: { readonly status?: number; readonly reason?: InvalidReason; readonly detail?: number; readonly fromInstance?: boolean } = {}) {
+  /** 数の補足(bundle の空きの不足の needBytes・freeBytes。詳細設計 §72.5.1)。 */
+  readonly stats: ResultError['stats'];
+  constructor(kind: ErrorKind, detail: { readonly status?: number; readonly reason?: InvalidReason; readonly detail?: number; readonly fromInstance?: boolean; readonly stats?: ResultError['stats'] } = {}) {
     super(kind);
     this.name = 'IvionError';
     this.kind = kind;
@@ -32,9 +34,10 @@ export class IvionError extends Error {
     this.reason = detail.reason;
     this.detail = detail.detail;
     this.fromInstance = detail.fromInstance === true;
+    this.stats = detail.stats;
   }
   toResultError(): ResultError {
-    return { kind: this.kind, ...(this.status === undefined ? {} : { status: this.status }), ...(this.reason === undefined ? {} : { reason: this.reason }), ...(this.detail === undefined ? {} : { detail: this.detail }) };
+    return { kind: this.kind, ...(this.status === undefined ? {} : { status: this.status }), ...(this.reason === undefined ? {} : { reason: this.reason }), ...(this.detail === undefined ? {} : { detail: this.detail }), ...(this.stats === undefined ? {} : { stats: this.stats }) };
   }
 }
 

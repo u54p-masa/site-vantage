@@ -109,8 +109,6 @@ describe('UT-9283 site_model の本文を parseSiteModel が解ける', () => {
 });
 
 const EMPTY: BundleSummary = { serial: 's', name: 'n', datasets: [], floors: [], tiledMaps: [], warnings: [] };
-const PANO: BundleSummaryPano = { index: 1, size: 10, position: [1, 2, 3], quaternion: [1, 0, 0, 0], hidden: false, floor: null };
-const TRANSFORM = { r11: 1, r12: 0, r13: 0, r21: 0, r22: 1, r23: 0, r31: 0, r32: 0, r33: 1, tx: 0, ty: 0, tz: 0 };
 
 /** 階 1 つと地図 1 つの要約。 */
 function withMap(orientation: number, floorId = 'f1'): BundleSummary {
@@ -121,42 +119,35 @@ function withMap(orientation: number, floorId = 'f1'): BundleSummary {
   };
 }
 
-describe('UT-9284 行にしないもの', () => {
+describe('UT-9284 行にしないもの(見本の要約を書き換えた値)', () => {
   it('.nvr の無いパノラマと、index が IMAGE_ID_STRIDE 以上のパノラマは行にならない', () => {
-    const s: BundleSummary = {
-      ...EMPTY,
-      datasets: [{ name: 'd', siteTransform: TRANSFORM, cloud: null, gridmap: null, panoramas: [{ ...PANO, index: 1, size: null }, { ...PANO, index: IMAGE_ID_STRIDE }, { ...PANO, index: IMAGE_ID_STRIDE - 1 }, { ...PANO, index: 7, floor: [1, 2, 0] }] }],
-    };
+    const ds = summary.datasets[0]!;
+    const [p0, p1, p2] = ds.panoramas as [BundleSummaryPano, BundleSummaryPano, BundleSummaryPano];
+    const s: BundleSummary = { ...summary, datasets: [{ ...ds, panoramas: [{ ...p0, size: null }, { ...p1, index: IMAGE_ID_STRIDE }, { ...p1, index: IMAGE_ID_STRIDE - 1 }, { ...p2, floor: null }] }] };
     const rows = buildBundleRows(s);
     const body = json(rows.imagesBody) as Record<string, unknown>[];
-    expect(body.map((r) => r['id'])).toEqual([IMAGE_ID_STRIDE + IMAGE_ID_STRIDE - 1, IMAGE_ID_STRIDE + 7]);
+    expect(body.map((r) => r['id'])).toEqual([IMAGE_ID_STRIDE + IMAGE_ID_STRIDE - 1, IMAGE_ID_STRIDE + p2.index]);
+    expect(body[0]!['scs_floor_location']).toEqual([...p1.floor!]);
     // floor が null の行は scs_floor_location を置かない。
-    expect('scs_floor_location' in body[0]!).toBe(false);
-    expect(body[1]!['scs_floor_location']).toEqual([1, 2, 0]);
+    expect('scs_floor_location' in body[1]!).toBe(false);
     expect([...rows.panoByPath.entries()]).toEqual([
       [`d0/pano/${IMAGE_ID_STRIDE - 1}.nvr`, { dataset: 0, pano: 2 }],
-      ['d0/pano/7.nvr', { dataset: 0, pano: 3 }],
+      [`d0/pano/${p2.index}.nvr`, { dataset: 0, pano: 3 }],
     ]);
   });
 
   it('階の id が空の地図は行にならない', () => {
-    const rows = buildBundleRows(withMap(0, ''));
+    expect(json(buildBundleRows(summary).tiledMapsBody)).toHaveLength(1);
+    const rows = buildBundleRows({ ...summary, floors: [{ ...summary.floors[0]!, id: '' }] });
     expect(json(rows.tiledMapsBody)).toEqual([]);
     expect(rows.mapByPath.size).toBe(0);
   });
 
   it('点群の無いデータセットは streamable が false(notPotree2)、在れば true。ID は位置 + 1、label は name', () => {
-    const cloud = { metadata: new Uint8Array(), hierarchySize: 1, octreeSize: 1, ready: true };
-    const s: BundleSummary = {
-      ...EMPTY,
-      datasets: [
-        { name: 'a', siteTransform: TRANSFORM, cloud: null, gridmap: null, panoramas: [] },
-        { name: 'b', siteTransform: TRANSFORM, cloud, gridmap: null, panoramas: [] },
-      ],
-    };
-    expect(buildBundleRows(s).datasets).toEqual([
-      { id: 1, label: 'a', streamable: false, reason: 'notPotree2' },
-      { id: 2, label: 'b', streamable: true },
+    const ds = summary.datasets[0]!;
+    expect(buildBundleRows({ ...summary, datasets: [{ ...ds, cloud: null }, ds] }).datasets).toEqual([
+      { id: 1, label: 'map-room', streamable: false, reason: 'notPotree2' },
+      { id: 2, label: 'map-room', streamable: true },
     ]);
   });
 });

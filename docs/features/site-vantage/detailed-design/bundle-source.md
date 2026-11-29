@@ -139,9 +139,9 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 - `ReaderChild` は読み取りプロセスを包んだもの(`postMessage`・`message` と `exit` の聞き手・`kill`)。製品では `utilityProcess` を包み(§72.6)、試験は偽物(`test/main/bundle/reader-harness.ts`。値を `structuredClone` で写して次のマイクロタスクで届ける)を渡す。
 - `open`・`read` は番号を付けて送り、同じ番号の `opened`・`bytes`・`failed` で終える。応答が送った呼び出しの中で返っても受けられるよう、控えてから送る。`extract` は `onExtract` へ渡す(閉じた後は渡さない)。
 - `read` の `signal` で切ると `cancel` を送り、その場で `aborted` で終える(後から来た応答は捨てる)。切ってある `signal` では送らない。
-- 子が `exit` したら、待っている要求を全部 `invalid` で終え、その後の要求も `invalid`(アプリは落とさない)。
+- 子が `exit` したら、待っている要求を全部 `invalid` で終え、その後の要求も `invalid`(アプリは落とさない)。コンストラクタの 3 つ目の引数 `onExit` を 1 度だけ呼ぶ(`close` の後の `exit` でも)。呼び手は `BundleSession.noteReaderExit` へつなぐ(§72.5.3)。
 - `close()`: 待っている要求を `aborted` で終え、`close` を送る。`closed` か `exit` が来るか、`READER_CLOSE_TIMEOUT_MS`(3 秒)が過ぎるまで待ち、時間切れのときだけ `kill` する。読み取りプロセスの入口は `closed` を送った直後に終わるので、`closed` が届かずに `exit` だけが来ることがある。`exit` の後は `kill` を呼ばない。2 度目からは何もしない。閉じた後の要求は `aborted`。
-- `ReaderError` → `IvionError`(`readerFailure`): `notFound`・`invalid`・`unsupported`・`noSpace`・`aborted` は同じ種類、`internal` は `invalid`。
+- `ReaderError` → `IvionError`(`readerFailure`): `notFound`・`invalid`・`unsupported`・`aborted` は同じ種類、`internal` は `invalid`。`noSpace` は `needBytes`・`freeBytes` を `stats`(`{ needBytes, freeBytes }`)に載せる(画面が要る大きさと空きを出すため。数が無ければ `stats` を置かない)。`IvionError` は `stats` を持ち、`toResultError()` がそのまま載せる。
 
 #### 72.5.2. IVION と同じ形の本文 `bundle-rows.ts`
 
@@ -181,6 +181,8 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 | `close` | 待っている読みと `openDataset` を `aborted` で終わらせ(門の待ちも外れる)、`reader.close()` を呼ぶ。2 度目からは何もしない。閉じた後の非同期の口は全部 `aborted` |
 
 - `noteExtract(event)`: 読み取りプロセスの解凍の通知(`Backend` が `BundleReaderClient` の `onExtract` から渡す)。`done` で待ちを解き、`failed` は以後の `openDataset` をその誤りで失敗させる。ほかの口(パノラマ・地図・グリッドマップ)は使える。
+- `opened` から `BundleSession` を作るまでの間に届く `extract` の通知は、呼び手(`Backend`)が控えて、作った後に `noteExtract` へ渡す(`done` を落とすと `openDataset` が閉じるまで返らない)。
+- `noteReaderExit()`: 読み取りプロセスが終わった(`BundleReaderClient` の `onExit` から渡す)。解凍の済んでいないデータセットの待っている `openDataset` と、その後の `openDataset` を `invalid` で終える(読みの口も client が `invalid` を返す)。
 - 読みの失敗は、切られていれば `aborted`、`IvionError` はそのまま、ほかは `invalid`。
 
 ### 72.8. 守り

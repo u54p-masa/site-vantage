@@ -61,6 +61,20 @@ describe('UT-9286 open・read は番号を付けて送り、同じ番号の応�
     expect(await kindOf(reading)).toBe(ivion);
   });
 
+  it('noSpace は needBytes と freeBytes を stats に持つ。数の無い noSpace は stats を持たない', async () => {
+    const child = new ManualChild();
+    const client = new BundleReaderClient(child, () => undefined);
+    const opening = client.open('/b.zip', '/work', 1);
+    child.emit({ t: 'failed', id: lastId(child), error: { kind: 'noSpace', needBytes: 900, freeBytes: 100 } });
+    const e = await opening.catch((error: unknown) => error);
+    expect(e).toBeInstanceOf(IvionError);
+    expect((e as IvionError).toResultError()).toEqual({ kind: 'noSpace', stats: { needBytes: 900, freeBytes: 100 } });
+    const reading = client.read(CLOUD, 0, 1, new AbortController().signal);
+    child.emit({ t: 'failed', id: lastId(child), error: { kind: 'noSpace' } });
+    const bare = await reading.catch((error: unknown) => error);
+    expect((bare as IvionError).toResultError()).toEqual({ kind: 'noSpace' });
+  });
+
   it('extract は onExtract へ渡す', async () => {
     const child = new ManualChild();
     const events: ExtractEvent[] = [];
@@ -104,6 +118,21 @@ describe('UT-9288 子が exit すると、待っている要求が全部 invalid
     expect(await kindOf(opening)).toBe('invalid');
     expect(await kindOf(reading)).toBe('invalid');
     expect(await kindOf(client.read(CLOUD, 0, 1, new AbortController().signal))).toBe('invalid');
+  });
+
+  it('exit は onExit へ 1 度だけ知らせる。close の後の exit も知らせる', async () => {
+    const child = new ManualChild();
+    const onExit = vi.fn();
+    const client = new BundleReaderClient(child, () => undefined, onExit);
+    child.exit();
+    await vi.waitFor(() => expect(onExit).toHaveBeenCalledTimes(1));
+    const other = new ManualChild();
+    const onOtherExit = vi.fn();
+    const closing = new BundleReaderClient(other, () => undefined, onOtherExit);
+    closing.close();
+    other.exit();
+    await vi.waitFor(() => expect(onOtherExit).toHaveBeenCalledTimes(1));
+    void client;
   });
 });
 

@@ -16,13 +16,15 @@ export interface ReaderChild {
 
 export type ExtractEvent = Extract<FromReader, { t: 'extract' }>;
 
-/** ReaderError → IvionError(§72.5.1)。internal は invalid にする。 */
+/** ReaderError → IvionError(§72.5.1)。internal は invalid、noSpace は needBytes・freeBytes を stats に載せる。 */
 export function readerFailure(error: ReaderError): IvionError {
   switch (error.kind) {
+    case 'noSpace':
+      // 数は画面が「必要 X・空き Y」を出すために stats で運ぶ。
+      return new IvionError('noSpace', error.needBytes === undefined || error.freeBytes === undefined ? {} : { stats: { needBytes: error.needBytes, freeBytes: error.freeBytes } });
     case 'notFound':
     case 'invalid':
     case 'unsupported':
-    case 'noSpace':
     case 'aborted':
       return new IvionError(error.kind);
     default:
@@ -39,6 +41,7 @@ interface Pending {
 export class BundleReaderClient {
   readonly #child: ReaderChild;
   readonly #onExtract: (event: ExtractEvent) => void;
+  readonly #onExit: () => void;
   readonly #pending = new Map<number, Pending>();
   #nextId = 1;
   /** 子が終わった(exit を受けた)。 */
@@ -47,9 +50,11 @@ export class BundleReaderClient {
   #closing = false;
   #closeTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(child: ReaderChild, onExtract: (event: ExtractEvent) => void) {
+  /** onExit は子が終わったとき 1 度だけ呼ぶ(close の後でも。BundleSession の noteReaderExit へつなぐ)。 */
+  constructor(child: ReaderChild, onExtract: (event: ExtractEvent) => void, onExit: () => void = () => undefined) {
     this.#child = child;
     this.#onExtract = onExtract;
+    this.#onExit = onExit;
     child.on('message', (message) => this.#receive(message));
     child.on('exit', () => this.#exit());
   }
@@ -143,9 +148,11 @@ export class BundleReaderClient {
   }
 
   #exit(): void {
+    if (this.#exited) return;
     this.#exited = true;
     this.#clearCloseTimer();
     this.#failAll(() => new IvionError('invalid'));
+    this.#onExit();
   }
 
   #failAll(error: () => IvionError): void {

@@ -82,6 +82,11 @@ export class BundleSession implements SiteSource {
     else if (event.state === 'failed') e.reject(event.error === undefined ? new IvionError('invalid') : readerFailure(event.error));
   }
 
+  /** 読み取りプロセスが終わった(Backend が BundleReaderClient の onExit から渡す)。解凍の済んでいない openDataset を invalid で終える。 */
+  noteReaderExit(): void {
+    for (const e of this.#extractions.values()) e.reject(new IvionError('invalid'));
+  }
+
   get #closed(): boolean {
     return this.#abort.signal.aborted;
   }
