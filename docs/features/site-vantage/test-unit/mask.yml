@@ -4,6 +4,7 @@
 # 操作パネル・窓・区画は TestBed を使わず、原文を読むか、部品を偽の注入で作る(hide-volume-sources.test.ts と同じ形)。客の section は今ある区画の ID で代える('mask' の区画はタスク 4 で足す)。
 # タスク 3(UT-9397〜UT-9420。UT-9419・UT-9420 は見直しの直し): MaskBackend は作り物の読み取りプロセスの口、UT-9401 は backend-bundle.test.ts の本物の BundleReader。MaskService は作り物の bridge と本物の HideVolumeService(実物の SettingsService・NoticeService)。UT-9415〜UT-9418 はタスク 1・2 の見直しの分。
 # タスク 4(UT-9421〜UT-9441。UT-9439〜UT-9441 は見直しで足した共有の埋め込みの枠): 区画・属性の欄は TestBed を使わず、MaskService・HideVolumeService の作り物で部品を注入の文脈で作り、出す条件と押下の結び付けは原文で見る。UT-9436〜UT-9438 はタスク 3 の見直しの分(本物の HideVolumeService の上の MaskService)。
+# タスク 5(UT-9442〜UT-9465): 書き出しの道具の見つけ方と子プロセス。UT-9442〜UT-9454 は bundle-editor の node-locator・export-host・export-cleanup・progress-throttle・export-lines の試験を移したもの(偽の spawn・偽の時計)。CLI の原文は型を辿らせずに読む(UT-9450 は core の dist を要る)。
 cases:
   - id: UT-9357
     type: blackbox
@@ -485,7 +486,7 @@ cases:
     spec_file: packages/app/test/main/bundle/reader-client.test.ts
     implemented: true
     input: "本物の BundleReader をつないだ偽の子(reader-harness)で見本の bundle を開く前・開いた後・閉じた後に 4 つの口を呼ぶ"
-    expected: "開く前はどれも invalid。開いた後は none → 保存でファイル(source は sample.bundle・大きさ・serial)→ ready → 検査を通らない保存は invalid → 置き換えで空 → 出力先は existing [] で bundle のパスは invalid。denied は forbidden。閉じた後に届いた projectLoad は failed invalid、話し口は aborted"
+    expected: "開く前はどれも invalid。開いた後は none → 保存でファイル(source は sample.bundle・大きさ・serial)→ ready → 検査を通らない保存は invalid → 置き換えで空 → 出力先は existing [] で bundle のパスは { rejected: 'OUTPUT_SAME_AS_INPUT' }(タスク 5 で投げる形から変えた)。denied は forbidden。閉じた後に届いた projectLoad は failed invalid、話し口は aborted"
   - id: UT-9397
     type: blackbox
     title: "load は読み取りプロセスの none・ready・mismatch・invalid を MaskProjectView へ写す"
@@ -1026,3 +1027,291 @@ cases:
     implemented: true
     input: "3 つの原文"
     expected: "題は {{ heading() }}、本体に sv-hide-volume-ops-panel、:host は display: contents。2 つの区画は <sv-hide-volume-embed [heading]=\"embedTitle()\" [bodyHeight]=\"bodyHeight()\" /> を置き、startSplit・undock・枠の CSS を持たない"
+  - id: UT-9442
+    type: blackbox
+    title: "Node の見つけ方: SITE_VANTAGE_NODE があればそれだけ、無ければ配布物は同梱の Node だけ、ソースからは PATH(win32 は PATHEXT)。無ければ nodeNotFound"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-tools.ts の MaskTools.locate"
+    design_ref: "detailed-design.md §73.7.2"
+    spec_file: packages/app/test/main/mask/mask-tools.test.ts
+    implemented: true
+    input: "SITE_VANTAGE_NODE が在る・無いファイル、PATH の 3 つのフォルダ、win32 の PATHEXT、配布物の同梱の Node(posix・win32)、配布物で同梱が無く PATH に在る、空の SITE_VANTAGE_NODE、配布物で SITE_VANTAGE_NODE"
+    expected: "SITE_VANTAGE_NODE のファイル、PATH の最初に在るもの、同梱の Node(PATH は見ない)。無ければ nodeNotFound。--version を起こすのは見つけた Node だけで shell は偽"
+  - id: UT-9443
+    type: blackbox
+    title: "Node の版は --version で確かめ、22.18 以上を使い、22.18 未満は nodeTooOld、起こせない・読めない・5 秒の時間切れは nodeNotFound(子を kill する)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-tools.ts の MaskTools の版の確かめ"
+    design_ref: "detailed-design.md §73.7.2"
+    spec_file: packages/app/test/main/mask/mask-tools.test.ts
+    implemented: true
+    input: "v22.18.0・v24.17.0 など、v22.17.9・v22.9.0 など、'hello'・空・error、応えない子(偽の時計で 4,999 ms と 5,000 ms)"
+    expected: "22.18 以上は ok、未満は nodeTooOld、ほかは nodeNotFound。5,000 ms で nodeNotFound になり子の kill を 1 回呼ぶ(4,999 ms では呼ばない)"
+  - id: UT-9444
+    type: blackbox
+    title: "CLI の入口は配布物 <resourcesPath>/bundle-tools/cli/dist/main.js、ソース <appRoot>/../cli/dist/main.js で、無ければ cliNotFound。成功だけを覚える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-tools.ts の MaskTools.locate"
+    design_ref: "detailed-design.md §73.7.2"
+    spec_file: packages/app/test/main/mask/mask-tools.test.ts
+    implemented: true
+    input: "入口が無い・ソースなのに配布物の入口だけ在る・配布物なのにソースの入口だけ在る。成功を 3 つ重ねて呼び、もう 1 回呼ぶ。失敗の後に入口を置いて呼び直す"
+    expected: "3 つとも cliNotFound。成功の後の --version は 1 回だけ。失敗は覚えず、入口を置いた後の locate は ok(--version は 2 回)"
+  - id: UT-9445
+    type: blackbox
+    title: "exportStart は Node と CLI の入口で export を --json --progress-json 付きで起こし、--force は確認したときだけ付け、書き出し中は busy、Node が使えなければ unavailable"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-host.ts の ExportHost.start"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-host.test.ts
+    implemented: true
+    input: "偽の spawn で start(force 偽・真)、書き出し中にもう 1 回、locate が nodeTooOld"
+    expected: "引数は [cliEntry, export, 入力, --project, プロジェクト, -o, 出力, --json, --progress-json](force で末尾に --force)。shell は偽・windowsHide・pipe 3 つ・env は process.env。2 回目は busy で起こさない。使えなければ unavailable で起こさない"
+  - id: UT-9446
+    type: blackbox
+    title: "終わりは close で判定し、0 は done・2 は error の行の失敗(行が無ければ EXPORT_PROCESS_EXITED)・130 は aborted、ほかのコード・シグナル・起こせないは後片付けの後に EXPORT_PROCESS_EXITED"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-host.ts の ExportHost の終わり"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-host.test.ts
+    implemented: true
+    input: "renamed 2 行・result の後に close(0)・error の行と close(2)・close(2)・close(130)・close(1)・SIGKILL・error"
+    expected: "done(改名の後のパスと所要時間)・failed(NVR_FORMAT と params)・failed(EXPORT_PROCESS_EXITED)・aborted・後片付けの後の EXPORT_PROCESS_EXITED × 3。後片付けは 1・SIGKILL・error だけ"
+  - id: UT-9447
+    type: blackbox
+    title: "中止は子の標準入力を閉じ、10 秒で終わらなければ kill して後片付けの後に aborted、中止の後の 0・2 はそのまま done・failed"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-host.ts の ExportHost.abort"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-host.test.ts
+    implemented: true
+    input: "中止の後に 3 秒で close(130)・10 秒待つ・close(0)・error の行と close(2)・close(3)・中止を 2 回。書き出し中でない中止"
+    expected: "標準入力の end は 1 回で kill はまだ無い。10,000 ms で SIGKILL、後片付けの後に aborted。0・2 は done・failed。終わった後のタイマーは何もしない。書き出し中でなければ投げない"
+  - id: UT-9448
+    type: blackbox
+    title: "exit の後に届いた標準出力・標準エラーの残りも読んでから close で決め、塊に割れた行は 1 行に、JSON でない行は捨て、長い行も読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-host.ts の ExportHost の行の読み"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-host.test.ts
+    implemented: true
+    input: "exit の後の renamed と result、exit(2) の後の error の行、3 つに割れた renamed・JSON でない行・10 MB の entry の progress"
+    expected: "done は遅れて届いた report と所要時間、failed は遅れて届いた符号。割れた行は 1 行で読み、10 MB の行も 1 通の progress"
+  - id: UT-9449
+    type: blackbox
+    title: "ExportHost の残りの枝: 中止中の 10 秒前の異常終了・進捗と警告の受け渡し・後片付けに渡す値・終わりの後の出来事"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-host.ts の ExportHost"
+    design_ref: "detailed-design.md §73.8.3, detailed-design.md §73.8.4"
+    spec_file: packages/app/test/main/mask/export-host.test.ts
+    implemented: true
+    input: "中止の後に close(3)。30 ms ごとの進捗 10 通と警告 2 通。kill の後に pid を消してから SIGKILL で close、その後の exit・close"
+    expected: "後片付けの後に aborted。進捗は 10 通より少なく最後は done 10 で done より前、警告はそのまま。後片付けは spawn の時点の pid 700 と renamed のパス。終わりは 1 通だけ"
+  - id: UT-9450
+    type: blackbox
+    title: "後片付けは出力先と OS の一時フォルダから CLI の pid の .partial と bundle-editor-<pid>- の作業領域を消し、renamed のパスを消し、残りは CLI の removeLeftoversSync と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-cleanup.ts の cleanupExport"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-cleanup.test.ts
+    implemented: true
+    input: "pid 700・701 の .partial と作業フォルダ、bundle-editor-app-700-c、ファイルの bundle-editor-700-f を置いた 2 つのフォルダに、cleanupExport と CLI の removeLeftoversSync を当てる"
+    expected: "700 の .partial と作業フォルダと renamed の out.bundle が消え、ほかは残る。CLI の規則と残りが一致する。renamed が空なら out.bundle は残る"
+  - id: UT-9451
+    type: blackbox
+    title: "進捗は 100 ms に 1 回までにまとめ、終わりのメッセージの前に保留中の最後の進捗を必ず送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/progress-throttle.ts の ProgressThrottle"
+    design_ref: "detailed-design.md §73.8.4"
+    spec_file: packages/app/test/main/mask/progress-throttle.test.ts
+    implemented: true
+    input: "偽の時計で 0・30・60・99・150・250 ms に push、260 ms に flush。別の throttle で push の 10 ms 後に flush"
+    expected: "p1@0・p4@100・p5@200・p6@260・終わり@260。q1・終わりの後は何も送らない"
+  - id: UT-9452
+    type: blackbox
+    title: "--progress-json の行の読み手は CLI の書き手が出す 5 種類の行を同じ値に読み戻し、JSON でない行は捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-lines.ts の parseExportLine・LineSplitter"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-lines.test.ts
+    implemented: true
+    input: "CLI の ProgressJsonWriter で 6 行を書く。JSON でない行・Node の警告・空の行・知らない t・形の違う行。割れた塊"
+    expected: "6 行が同じ値に読める。捨てる行は null で投げない。割れた塊は 1 行に戻り、改行で終わらない残りは end で返る"
+  - id: UT-9453
+    type: blackbox
+    title: "行の読み手は種類ごとの欄の形が違う行を捨て、同じ種類の正しい形の行だけを読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-lines.ts の parseExportLine"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-lines.test.ts
+    implemented: true
+    input: "warning・error の params が物でない、renamed の kind が違う、result の数が文字列。それぞれを直した行"
+    expected: "違う形は null、直した行は読める"
+  - id: UT-9454
+    type: blackbox
+    title: "行の読み手は改行を含まない塊を溜め、改行が来た塊でだけつなぐ(返す行は全体をつないで分け直す形と同じ)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-lines.ts の LineSplitter"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-lines.test.ts
+    implemented: true
+    input: "空・改行だけ・改行で終わる・1 塊に複数の改行・改行の無い塊の連続。乱数で 1〜7 文字に割った 200 行"
+    expected: "前の形と同じ行。改行の無い塊では行を返さない"
+  - id: UT-9455
+    type: blackbox
+    title: "tools: 道具の確かめの成功は { ok: true }、失敗は理由だけ(パスを含まない)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.tools"
+    design_ref: "detailed-design.md §73.8.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "locate が ok(パスつき)・nodeNotFound・nodeTooOld・cliNotFound"
+    expected: "{ ok: true } と { ok: false, reason } だけ"
+  - id: UT-9456
+    type: blackbox
+    title: "exportPick: 既定のパスは <dir>/<name>_masked.bundle。取りやめは null、checkOutput の値をそのまま返し、断られたら { rejected } で覚えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.exportPick"
+    design_ref: "detailed-design.md §73.8.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "/data/site.bundle と /d/x.y.zip でダイアログを出す。取りやめ。checkOutput が rejected。current が null・handle 違い"
+    expected: "既定のパスは /data/site_masked.bundle・/d/x.y_masked.bundle。existing をそのまま返す。取りやめは null で checkOutput を呼ばず前の出力先が残る。rejected は符号だけで覚えない。unsupported・invalidArgument でダイアログを出さない"
+  - id: UT-9457
+    type: blackbox
+    title: "exportStart: 出力先を選んでいない・existing があって force 偽は invalidArgument。道具が無ければ unavailable で子を起こさない。引数は bundle・projectLoad の path・出力・force"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.exportStart"
+    design_ref: "detailed-design.md §73.8.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "選ぶ前、existing [report] で force 偽、handle 違い、locate が nodeTooOld。選んで start、書き出し中にもう 1 回、終わった後に force 真"
+    expected: "invalidArgument × 3、unavailable で start を呼ばない。start の引数は { input: bundle, project: projectLoad の path, output, force }。2 回目は busy で start は 1 回"
+  - id: UT-9458
+    type: blackbox
+    title: "出来事の写し: warning・failed は符号だけ(params もパスも含まない)、done の outputName はファイル名だけ、progress は entry を持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.exportEvent・toMaskExportEvent"
+    design_ref: "detailed-design.md §73.8.4"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "パスを含む entry・params・output の 6 つの出来事(知らない段の progress を含む)"
+    expected: "5 通を送り、知らない段は捨てる。送った値の文字列にパスが無い"
+  - id: UT-9459
+    type: blackbox
+    title: "bundleClosed: 動いている書き出しを abort し、止まるまで待つ。出力先と最後の出力を忘れ、その後の exportReveal・exportOpen は何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.bundleClosed"
+    design_ref: "detailed-design.md §73.8.5"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "done の後に 2 つめの書き出しを動かしたまま bundleClosed。閉じた後に done、その後に書き出しが終わる"
+    expected: "abort を 1 回呼び、終わるまで待つ。閉じた後の done は覚えない。exportReveal・exportOpen は何もせず、exportStart は invalidArgument"
+  - id: UT-9460
+    type: blackbox
+    title: "exportOpen・exportReveal: 最後の書き出しが done なら、その出力のパスで addBundle・reveal を呼ぶ。done でなければ何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.exportOpen・exportReveal"
+    design_ref: "detailed-design.md §73.8.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "選ぶ前・書き出し中・done の後・次の書き出しが failed で終わった後"
+    expected: "done の後だけ addBundle・reveal を done の output で呼ぶ。ほかは null で呼ばない"
+  - id: UT-9461
+    type: blackbox
+    title: "registerMaskIpc は書き出しの 6 本を登録し、handle と force の形を見る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の registerMaskIpc"
+    design_ref: "detailed-design.md §73.8.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "force が文字列・handle が文字列・handle が −1、正しい引数"
+    expected: "9 本を登録。形が違えば invalidArgument で手前を呼ばない。正しければ値をそのまま返す"
+  - id: UT-9462
+    type: blackbox
+    title: "checkOutput は failed の invalid で符号を持つものを { rejected: 符号 } で返し、符号の無い invalid・ほかの failed は IvionError で投げる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader-client.ts の BundleReaderClient.checkOutput"
+    design_ref: "detailed-design.md §73.2.4"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "手で応える偽の子に、invalid と 3 つの符号・符号の無い invalid・空の符号・denied・notFound・outputChecked を返す。projectLoad に符号つきの invalid。閉じた後"
+    expected: "rejected × 3、invalid × 2・forbidden・notFound で投げる。outputChecked はそのまま。projectLoad は invalid で投げる。閉じた後は aborted"
+  - id: UT-9463
+    type: blackbox
+    title: "マスクの書き出しの口は handle と force だけを渡し、onMaskExport は形の違う出来事を落として sender を渡さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/preload/preload.ts の maskExport* と onMaskExport"
+    design_ref: "detailed-design.md §73.8.1, detailed-design.md §73.8.4"
+    spec_file: packages/app/test/main/preload.test.ts
+    implemented: true
+    input: "余分なパスの引数を付けて maskExportPick・maskExportStart・maskExportOpen。5 種類の正しい出来事と 6 つの形の違う出来事を送る"
+    expected: "invoke は handle と force だけ。正しい 5 通だけを出来事だけの引数で渡し、解除の後は聞き手が残らない"
+  - id: UT-9464
+    type: blackbox
+    title: "ビルドは esbuild の前に tsc -b ../cli で CLI(と参照で core)を作り、失敗したらビルドを止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/build.ts"
+    design_ref: "detailed-design.md §73.7.1"
+    spec_file: packages/app/test/scripts/build.test.ts
+    implemented: true
+    input: "spawnSync を偽物にしてビルドを流す。1 つめの spawnSync を status 2 にする"
+    expected: "1 つめは packages/app で npx tsc -b ../cli(shell を付けない)。失敗なら exit(2) で esbuild も ng build も流さない"
+  - id: UT-9465
+    type: blackbox
+    title: "Backend はサイトを閉じるたびに bundleClosed を呼び、bundleAddPath は bundlesAdd と同じ行を足す。本物の読み取りプロセスで出力先の確かめが符号を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.siteClose・bundleAddPath と mask-backend.ts の exportPick"
+    design_ref: "detailed-design.md §73.8.2, detailed-design.md §73.8.5"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "bundle を開く・siteClose・選び替え・行の削除。同じパスを bundleAddPath と bundlesAdd。本物の BundleReader で入力と同じ・無いフォルダ・別の名前の出力先を exportPick"
+    expected: "どれも bundleClosed を 1 回ずつ呼ぶ。同じ行。rejected OUTPUT_SAME_AS_INPUT・OUTPUT_DIR_NOT_FOUND、別の名前は { output, report, existing: [] }"

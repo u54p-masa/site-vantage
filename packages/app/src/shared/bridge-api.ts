@@ -22,7 +22,7 @@ import type { PoiBridge } from './poi-api.ts';
 import type { ProjectBridge } from './project-api.ts';
 import type { ViewPresetBridge } from './view-preset-api.ts';
 import type { Volume } from './be-core.ts';
-import type { MaskProjectView } from './mask-api.ts';
+import type { MaskExportEvent, MaskExportRejected, MaskExportTarget, MaskProjectView, MaskToolsStatus } from './mask-api.ts';
 import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
@@ -91,6 +91,13 @@ export const CHANNELS = {
   maskLoad: 'mask:load',
   maskSave: 'mask:save',
   maskReset: 'mask:reset',
+  /** マスクの書き出し(詳細設計 §73.7・§73.8)。出力先は main の保存のダイアログで決めて main が覚え、レンダラからパスを受け取らない。 */
+  maskTools: 'mask:tools',
+  maskExportPick: 'mask:export-pick',
+  maskExportStart: 'mask:export-start',
+  maskExportAbort: 'mask:export-abort',
+  maskExportReveal: 'mask:export-reveal',
+  maskExportOpen: 'mask:export-open',
 } as const;
 
 /** 解凍の進み具合の知らせ(詳細設計 §72.6.5)。 */
@@ -1018,6 +1025,20 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   maskSave(handle: number, volumes: readonly Volume[]): Promise<Result<null>>;
   /** 空のプロジェクトで置き換える(§73.3)。 */
   maskReset(handle: number): Promise<Result<null>>;
+  /** 書き出しに使う Node と CLI の確かめ(§73.7)。 */
+  maskTools(): Promise<Result<MaskToolsStatus>>;
+  /** 保存のダイアログで書き出しの出力先を選ぶ(§73.8)。null は取りやめ、rejected は core が断った符号(覚えない)。 */
+  maskExportPick(handle: number): Promise<Result<MaskExportTarget | MaskExportRejected | null>>;
+  /** 選んだ出力先へ書き出す(§73.8)。force は既にあるものを上書きしてよいとき。 */
+  maskExportStart(handle: number, force: boolean): Promise<Result<'started' | 'busy' | 'unavailable'>>;
+  /** 書き出しを中止する(書き出し中でなければ何もしない)。 */
+  maskExportAbort(): Promise<Result<null>>;
+  /** 最後の出力をフォルダで見せる(§73.8)。 */
+  maskExportReveal(): Promise<Result<null>>;
+  /** 最後の出力を入口(bundle の行)に足す(§73.8)。最後の書き出しが done でなければ null。 */
+  maskExportOpen(): Promise<Result<InstanceView | null>>;
+  /** 書き出しの出来事(§73.8)。戻りの関数で解除する。 */
+  onMaskExport(listener: (event: MaskExportEvent) => void): () => void;
   /** 戻りの関数で解除する。 */
   onBundleProgress(listener: (event: BundleProgress) => void): () => void;
 }

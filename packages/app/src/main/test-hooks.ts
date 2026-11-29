@@ -63,6 +63,8 @@ export const TEST_INFERENCE_BUNDLE_ENV = 'SITE_VANTAGE_TEST_INFERENCE_BUNDLE';
 export const TEST_CENTER_LAYOUT_ENV = 'SITE_VANTAGE_TEST_CENTER_LAYOUT';
 /** bundle のファイルを選ぶダイアログの代わりに返すパス(詳細設計 §72.6.6)。 */
 export const TEST_BUNDLE_PICK_ENV = 'SITE_VANTAGE_TEST_BUNDLE_PICK';
+/** マスクの書き出しの出力先を選ぶダイアログの代わりに返すパス(詳細設計 §73.8)。 */
+export const TEST_MASK_OUTPUT_ENV = 'SITE_VANTAGE_TEST_MASK_OUTPUT';
 
 export const TEST_STORAGE_KINDS = ['memory-a', 'memory-b', 'unknown'] as const;
 export type TestStorageKind = (typeof TEST_STORAGE_KINDS)[number];

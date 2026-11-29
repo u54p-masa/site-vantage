@@ -106,9 +106,11 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 | `projectLoad()` | `{ path, state }` |
 | `projectSave(volumes)` | `saved` で終わる(`void`) |
 | `projectReset()` | `saved` で終わる(`void`) |
-| `checkOutput(output)` | `ReaderOutputCheck` |
+| `checkOutput(output)` | `ReaderOutputCheck`、または `{ rejected: 符号 }` |
 
 `failed` は `readerFailure` で `IvionError` にする。`denied` は `forbidden`(レンダラの保存の失敗の「書けない」に当てる。統合の手順 4a のタスク 3)。
+
+`checkOutput` だけは、core が断った出力先(`failed` の `invalid` で `code` を持つもの: `OUTPUT_SAME_AS_INPUT`・`OUTPUT_SAME_AS_PROJECT`・`OUTPUT_DIR_NOT_FOUND`)を投げずに `{ rejected: code }` で返す。レンダラが断った理由を出すため(§73.8.2)。`code` の無い `invalid` とほかの種類の `failed` は、ほかの口と同じく `readerFailure` で投げる。待ちの控え(`Pending`)の `acceptFailed` が真の要求だけ、`failed` の応答を `resolve` へ渡す(UT-9462)。
 
 ### 73.3. 機能の口と IPC
 
@@ -120,7 +122,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 | `src/shared/mask-api.ts`(新規) | 型 `MaskProjectView` と `MASK_MAX_VOLUMES`(10 000) |
 | `src/main/mask/mask-backend.ts`(新規) | 型 `MaskBundle`・`MaskBackendDeps`、`MaskBackend`(`load`・`save`・`reset`)、受け口の登録 `registerMaskIpc` |
 | `src/main/ipc.ts` | `Backend.#maskBundle`(開いている bundle の `{ handle, path, reader }`)と `maskBundle()` |
-| `src/main/main.ts` | `registerMaskIpc(…, new MaskBackend({ current: () => backend.maskBundle() }), record)` |
+| `src/main/main.ts` | `MaskBackend` を作って `registerMaskIpc(…, mask, record)`(書き出しの依存は §73.8.1) |
 | `src/preload/preload.ts` | 3 つの関数。`handle` と区画の列だけを渡す |
 
 #### 73.3.2. 開いている bundle の控え
@@ -292,3 +294,107 @@ renderer の口 `mask()`(`shared/test-probe.ts` の `MaskRendererProbe`。式は
 | UT-9439〜UT-9441 | 共有の埋め込みの枠 `sv-hide-volume-embed`(§62.21.3・§73.5.2) | 偽の注入で部品を作り、入力は試験の値を返す関数に置き換える |
 | UT-9434・UT-9435 | 輪郭の層へ渡す状態とメニューの条件、viewport・pane-3d・メニューの配線(§73.6) | 純関数と原文 |
 
+### 73.7. 書き出しの道具の見つけ方
+
+書き出しは core の `sharp`(native)を使うので、Electron のプロセスでは動かせない。bundle-editor のアプリと同じく、CLI(`packages/cli`)を Electron の外の Node の子プロセスで起こす(統合の設計 §5.4。bundle-editor の機能設計 06 §4.17・§4.22)。その Node と CLI の入口を `MaskTools` が見つける。中身は bundle-editor の `node-locator.ts` を移し、見つけ方の段と結果の形だけを変えた。
+
+#### 73.7.1. ファイル構成
+
+| ファイル | 中身 |
+|---|---|
+| `src/main/mask/mask-tools.ts`(新規) | `MASK_NODE_ENV`(`SITE_VANTAGE_NODE`)・`MASK_NODE_MIN_VERSION`(22.18)・`MASK_TOOLS_DIR`(`bundle-tools`)・`VERSION_TIMEOUT_MS`(5 秒)、子の口 `ChildLike`・`SpawnLike`・`spawnChild`(`node:child_process` の `spawn` を包む)、型 `MaskToolsLocation`・`MaskToolsDeps`、`MaskTools` |
+| `src/shared/mask-api.ts` | `MaskToolsStatus`(`{ ok, reason? }`) |
+| `scripts/build.ts` | esbuild の前に `npx tsc -b ../cli` を流す(CLI の `dist` と、参照で core の `dist`)。失敗したらビルドを止める(UT-9464) |
+
+#### 73.7.2. 見つけ方
+
+| 起こし方 | Node | CLI の入口 |
+|---|---|---|
+| `SITE_VANTAGE_NODE` がある(空でない) | そのファイルだけ(無ければ `nodeNotFound`。PATH も同梱も見ない) | 下の 2 行のとおり |
+| 配布物(`app.isPackaged`) | `<resourcesPath>/bundle-tools/node/node`(win32 は `node.exe`)だけ。PATH は見ない | `<resourcesPath>/bundle-tools/cli/dist/main.js` |
+| ソースから | PATH を順に(win32 は `PATHEXT` の拡張子を付ける。既定は `.COM;.EXE;.BAT;.CMD`)。シェルの `which`・`where` は使わない | `<appRoot>/../cli/dist/main.js`(`appRoot` は `main.ts` の `APP_ROOT`) |
+
+- 見つけた Node を `--version`(`shell: false`、標準出力だけ)で起こし、版が 22.18 以上なら使う。22.18 未満は `nodeTooOld`。起こせない・読めない・5 秒で返らない(子を kill する)は `nodeNotFound`(UT-9442・UT-9443)。
+- CLI の入口のファイルが無ければ `cliNotFound`(UT-9444)。
+- 結果 `MaskToolsLocation` は `{ ok: true, node, cliEntry }` か `{ ok: false, reason }`。`locate()` は成功だけを覚える(確かめの途中の呼び出しは同じ結果を待つ)。失敗は覚えず、次の `locate()` で確かめ直す(Node や CLI を入れた後に、アプリを起こし直さずに通る)。
+- レンダラへは `mask:tools` で `{ ok }` と `reason` だけを渡し、パスは渡さない(§73.8.2)。
+
+### 73.8. 書き出し
+
+#### 73.8.1. ファイル構成
+
+| ファイル | 中身 |
+|---|---|
+| `src/main/mask/export-host.ts`(新規) | `ExportHost`(bundle-editor の `export-host.ts` を移したもの)。`EXPORT_ABORT_TIMEOUT_MS`(10 秒)・`EXPORT_PROCESS_EXITED`、main の中の出来事の型 `ExportEvent`(パスと `params` を含む)・`ExportStartArgs`・`ExportStartResult` |
+| `src/main/mask/export-cleanup.ts`(新規) | kill・異常終了の後片付け `cleanupExport`(bundle-editor のものを移した。規則は CLI の `removeLeftoversSync` と同じ) |
+| `src/main/mask/export-lines.ts`(新規) | `--progress-json` の行の読み手 `parseExportLine`・`LineSplitter`(bundle-editor の `shared/export-lines.ts` を移した) |
+| `src/main/mask/progress-throttle.ts`(新規) | 進捗の間引き `ProgressThrottle`(100 ms に 1 回) |
+| `src/main/mask/mask-backend.ts` | `MaskBackend` に書き出しの口(下)と `exportEvent`・`bundleClosed`、写しの関数 `toMaskExportEvent`。`registerMaskIpc` に 6 本 |
+| `src/shared/mask-api.ts` | `MaskExportTarget`・`MaskExportRejected`・`MaskExportPhase`・`MaskExportEvent`・`MASK_EXPORT_EVENT`(`mask:export-event`)・`isMaskExportEvent` |
+| `src/shared/bridge-api.ts` | `CHANNELS` の `maskTools`・`maskExportPick`・`maskExportStart`・`maskExportAbort`・`maskExportReveal`・`maskExportOpen` と、`SiteVantageBridge` の同じ名前の 6 つの関数と `onMaskExport` |
+| `src/preload/preload.ts` | 6 つの関数は `handle` と `force` だけを渡す。`onMaskExport` は `isMaskExportEvent` で形を見て、`sender` を渡さない |
+| `src/main/ipc.ts` | `Backend.bundleAddPath(path)`(`bundlesAdd` の「パスを決めた後」を出したもの)。`BackendDeps.bundleClosed` を `siteClose` のたびに呼ぶ(待たない) |
+| `src/main/main.ts` | `MaskTools`(`appRoot: APP_ROOT`・`spawn: spawnChild`)・`ExportHost`(`send` を `mask.exportEvent` へ、`cleanup: cleanupExport`・`tmpDir: os.tmpdir()`)・`MaskBackend` を作り、`Backend` の `bundleClosed` と `before-quit` へつなぐ |
+| `src/main/test-hooks.ts` | `TEST_MASK_OUTPUT_ENV`(`SITE_VANTAGE_TEST_MASK_OUTPUT`) |
+
+`MaskBackendDeps` に足した依存: `tools`(`MaskTools.locate`)、`exportHost`(`start`・`abort`・`busy`・`whenIdle`)、`pickSave(defaultPath)`(`dialog.showSaveDialog`。絞り込みは `.bundle`、`properties: ['showOverwriteConfirmation']`。取りやめは null)、`reveal(path)`(`shell.showItemInFolder`)、`addBundle(path)`(`Backend.bundleAddPath`)、`send(event)`(`MASK_EXPORT_EVENT` でレンダラへ)。
+
+#### 73.8.2. 受け口
+
+| チャネル | 引数 | 値 | 中身 |
+|---|---|---|---|
+| `mask:tools` | なし | `MaskToolsStatus` | `tools.locate()` の `ok` と `reason`(UT-9455) |
+| `mask:export-pick` | `handle` | `MaskExportTarget`・`{ rejected }`・`null` | 保存のダイアログの既定は bundle と同じフォルダの `<bundle の名前(拡張子を除く)>_masked.bundle`。取りやめは null。選ばれたら `reader.checkOutput` を通し、通れば `{ handle, output, existing }` を覚えて `{ output, report, existing }`(表示の値)を返す。断られたら覚えずに `{ rejected: 符号 }`(パスを含まない。§73.2.4)。取りやめ・断られたときは前に選んだ出力先を残す。ダイアログの間に bundle が替わったら `aborted`(UT-9456) |
+| `mask:export-start` | `handle`、`force`(真偽) | `'started'`・`'busy'`・`'unavailable'` | 覚えた出力先が無い(または別の `handle` のもの)・`existing` が空でないのに `force` が偽は `invalidArgument`。書き出し中は `'busy'`。`tools.locate()` が失敗なら `'unavailable'` で子を起こさない。プロジェクトは `reader.projectLoad()` が返す `path`。`exportHost.start({ input: bundle のパス, project, output, force })`(UT-9457) |
+| `mask:export-abort` | なし | `null` | `exportHost.abort()`(書き出し中でなければ何もしない) |
+| `mask:export-reveal` | なし | `null` | 最後に `done` になった書き出しの出力を `reveal`。無ければ何もしない(UT-9460) |
+| `mask:export-open` | なし | `InstanceView`・`null` | 最後に `done` になった書き出しの出力で `addBundle`(入口の一覧に足す)。無ければ null(UT-9460) |
+
+- `handle` は `isIntId`、`force` は真偽でなければ `invalidArgument`(UT-9461)。`handle` の守り(`unsupported`・`invalidArgument`)は §73.3.3 と同じ。
+- 最後の出力は、`exportStart` が `'started'` を返したときに忘れ、その書き出しの `done` の `output`(CLI が改名の後に知らせたパス)で覚える。
+
+#### 73.8.3. 子プロセス
+
+- 引数は bundle-editor と同じ配列: `[cliEntry, 'export', bundle, '--project', project, '-o', output, '--json', '--progress-json']`、上書きなら末尾に `'--force'`。`shell: false`・`windowsHide: true`・標準入出力は 3 つとも pipe。同時に動く書き出しは 1 つ(UT-9445)。
+- 終わりは `close` で決める(`exit` の後に届く残りの行も読む)。終了コード 0 は `done`、2 は標準エラーの `error` の行の符号の `failed`(行が無ければ `EXPORT_PROCESS_EXITED`)、130 は `aborted`。ほかのコード・シグナル・起こせないは、後片付けの後に、中止中なら `aborted`、それ以外は `failed`(`EXPORT_PROCESS_EXITED`)(UT-9446・UT-9448)。
+- 中止は子の標準入力を閉じる(CLI は標準入力の終わりを 1 度目の SIGINT と同じ中断として扱う)。10 秒(`EXPORT_ABORT_TIMEOUT_MS`)で終わらなければ `SIGKILL` し、出力のフォルダと OS の一時フォルダから、その pid の `.partial` と `bundle-editor-<pid>-` の作業フォルダ、`renamed` で知らされたパスを消す(UT-9447・UT-9449・UT-9450)。
+- 標準エラーの行は 1 行 1 JSON(`progress`・`warning`・`renamed`・`error`・`result`)。JSON でない行・形の違う行は捨てる。読み手は CLI の書き手 `ProgressJsonWriter` の出力で突き合わせる(UT-9452〜UT-9454)。
+
+#### 73.8.4. 出来事の写し
+
+`ExportHost` の出来事(main の中の形)を `MaskBackend.exportEvent` が受け、`toMaskExportEvent` でレンダラの形 `MaskExportEvent` に写して `mask:export-event` で送る(UT-9458)。
+
+| main の中 | レンダラへ |
+|---|---|
+| `progress`(`phase`・`done`・`total`・`entry`) | `{ kind: 'progress', phase, done, total }`。100 ms に 1 回に間引く(`ProgressThrottle`。終わりの前に保留中の最後のものを送る。UT-9451)。`entry`(bundle の中のパス)は渡さない。段が `open`・`aggregate`・`transform`・`write`・`verify` のどれでもなければ捨てる |
+| `warning`(`code`・`params`) | `{ kind: 'warning', code }` |
+| `done`(`output`・`report`・`elapsedMs`) | `{ kind: 'done', outputName: 出力のファイル名(フォルダを含まない), elapsedMs }` |
+| `aborted` | `{ kind: 'aborted' }` |
+| `failed`(`code`・`params`) | `{ kind: 'failed', code }` |
+
+- `params` はパスを含みうるので、レンダラへも記録(試験の口の IPC の記録)へも出さない。preload は `isMaskExportEvent` で形を見て、違うものを落とす(UT-9463)。
+
+#### 73.8.5. 閉じるとき・終えるとき
+
+- `MaskBackend.bundleClosed()`: 選んだ出力先・最後の出力を忘れ、閉じた後に届く `done` を覚えないようにしてから、`exportHost.abort()` し、`whenIdle()` で止まるまで待つ(UT-9459)。
+- `Backend.siteClose` が毎回 `BackendDeps.bundleClosed` を呼ぶ(待たない)。入口の選び替え(`instancesSelect`)・行の削除(`instancesRemove`)・別のサイトを開く(`siteOpen`)は `siteClose` を通る(UT-9465)。
+- アプリを終えるとき(`before-quit`)は、ほかの仕事と同じ `Promise.all` に `bundleClosed()` を入れ、最長で `EXPORT_ABORT_TIMEOUT_MS` + 2 秒だけ待つ。
+
+#### 73.8.6. 試験の口
+
+`SITE_VANTAGE_TEST_MASK_OUTPUT`: 試験の口つきのビルドで試験の口が有効なときだけ、値があれば `pickSave` はダイアログを出さずにその値を返す(`SITE_VANTAGE_TEST_BUNDLE_PICK` と同じ作り。偽のビルドでは分岐ごと落ちる)。試験の口が有効なとき、`reveal` は OS のフォルダを開かず、`mask:export-reveal` の出来事(`{ revealed: true }`。パスを含まない)を記録に残す。
+
+#### 73.8.7. 単体試験の区分
+
+| 範囲 | 中身 | 組み立て |
+|---|---|---|
+| UT-9442〜UT-9444 | `MaskTools`(§73.7) | 環境変数・在るファイルの集合・platform を差し替え、`--version` は偽の子 |
+| UT-9445〜UT-9449 | `ExportHost`(§73.8.3) | 偽の `spawn`(pid 700。標準入力の `end`・`kill` を記録し、行を流す) |
+| UT-9450 | `cleanupExport` と CLI の `removeLeftoversSync`(§73.8.3) | 一時フォルダに同じ配置を 2 つ作って両方を当てる。CLI の原文は型を辿らせずに読む(core の `dist` を要る) |
+| UT-9451 | `ProgressThrottle`(§73.8.4) | 偽の時計 |
+| UT-9452〜UT-9454 | 行の読み手と CLI の書き手(§73.8.3) | CLI の `ProgressJsonWriter` の原文を型を辿らせずに読む |
+| UT-9455〜UT-9461 | `MaskBackend` の書き出しの口と `registerMaskIpc`(§73.8.2・§73.8.4・§73.8.5) | 作り物の読み取りプロセス・道具・`ExportHost`・ダイアログ |
+| UT-9462 | `BundleReaderClient.checkOutput` の `rejected`(§73.2.4) | 手で応える偽の子 |
+| UT-9463 | preload の 6 つの関数と `onMaskExport`(§73.8.1・§73.8.4) | 偽の `ipcRenderer` |
+| UT-9464 | `scripts/build.ts` の CLI のビルド(§73.7.1) | `spawnSync` を偽物にする |
+| UT-9465 | `Backend` の `bundleClosed`・`bundleAddPath` と、本物の読み取りプロセスの出力先の確かめ(§73.8.2・§73.8.5) | `backend-bundle.test.ts` の本物の BundleReader |

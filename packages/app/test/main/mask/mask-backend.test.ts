@@ -1,11 +1,17 @@
-// マスクのプロジェクトの IPC の main の側(詳細設計 §73.3。単体試験仕様 test-unit/mask.yml の UT-9397〜UT-9400)。
+// マスクのプロジェクトと書き出しの IPC の main の側(詳細設計 §73.3・§73.8。単体試験仕様 test-unit/mask.yml の UT-9397〜UT-9400・UT-9455〜UT-9461)。
 // 読み取りプロセスの口は作り物(呼ばれた回数と引数を記録する)。誤りは readerFailure で、本物の BundleReaderClient と同じ形にする。
+// 書き出しは、道具の確かめ・ExportHost・ダイアログ・フォルダの表示・行の足し方を作り物にする。
+import type { WebContents } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import type { Volume } from '../../../src/shared/be-core.ts';
-import { MASK_MAX_VOLUMES } from '../../../src/shared/mask-api.ts';
+import { CHANNELS, type InstanceView } from '../../../src/shared/bridge-api.ts';
+import { MASK_MAX_VOLUMES, type MaskExportEvent } from '../../../src/shared/mask-api.ts';
 import { readerFailure } from '../../../src/main/bundle/reader-client.ts';
-import type { ReaderProjectState } from '../../../src/main/bundle/reader-protocol.ts';
-import { MaskBackend, type MaskBundle } from '../../../src/main/mask/mask-backend.ts';
+import type { ReaderOutputCheck, ReaderProjectState } from '../../../src/main/bundle/reader-protocol.ts';
+import type { ExportEvent, ExportStartArgs, ExportStartResult } from '../../../src/main/mask/export-host.ts';
+import { MaskBackend, registerMaskIpc, type MaskBundle } from '../../../src/main/mask/mask-backend.ts';
+import type { MaskToolsLocation } from '../../../src/main/mask/mask-tools.ts';
+import { fakeIpcMain } from '../fake-electron.ts';
 
 const PATH = '/data/site.mask.json';
 const VOLUME: Volume = { id: 'v1', name: '区画 1', shape: { type: 'rect', center: [0, 0], width: 1, depth: 1, rotationDeg: 0 }, zBottom: 0, zTop: 1, pointCloud: { method: 'cut' }, panorama: { method: 'none' } };
@@ -15,12 +21,40 @@ function fakeReader(state: ReaderProjectState = { kind: 'none' }) {
     projectLoad: vi.fn(async () => ({ path: PATH, state })),
     projectSave: vi.fn(async (_v: unknown) => undefined),
     projectReset: vi.fn(async () => undefined),
-    checkOutput: vi.fn(async () => ({ output: '', report: '', existing: [] as const })),
+    checkOutput: vi.fn(async (_output: string): Promise<ReaderOutputCheck | { readonly rejected: string }> => ({ output: '', report: '', existing: [] })),
   };
 }
 
-function backend(bundle: { current: MaskBundle | null }) {
-  return new MaskBackend({ current: () => bundle.current });
+/** 書き出しの作り物(ExportHost の 4 つの口・道具の確かめ・ダイアログ・フォルダの表示・行の足し方・送った出来事)。 */
+function exportFakes() {
+  let idle: (() => void) | null = null;
+  const host = {
+    busy: false,
+    start: vi.fn(async (_args: ExportStartArgs): Promise<ExportStartResult> => {
+      host.busy = true;
+      return 'started';
+    }),
+    abort: vi.fn(() => undefined),
+    whenIdle: vi.fn(() => (host.busy ? new Promise<void>((resolve) => (idle = resolve)) : Promise.resolve())),
+    /** 書き出しが終わったことにする(whenIdle の待ちを解く)。 */
+    finish: () => {
+      host.busy = false;
+      idle?.();
+      idle = null;
+    },
+  };
+  const tools = { locate: vi.fn(async (): Promise<MaskToolsLocation> => ({ ok: true, node: '/n/node', cliEntry: '/c/main.js' })) };
+  const picked: { value: string | null } = { value: '/out/site_masked.bundle' };
+  const pickSave = vi.fn(async (_defaultPath: string) => picked.value);
+  const reveal = vi.fn((_path: string) => undefined);
+  const view: InstanceView = { id: 'b9', url: '', name: 'x', kind: 'bundle' } as unknown as InstanceView;
+  const addBundle = vi.fn(async (_path: string): Promise<InstanceView | null> => view);
+  const sent: MaskExportEvent[] = [];
+  return { host, tools, picked, pickSave, reveal, view, addBundle, sent, send: (e: MaskExportEvent) => void sent.push(e) };
+}
+
+function backend(bundle: { current: MaskBundle | null }, fakes = exportFakes()) {
+  return new MaskBackend({ current: () => bundle.current, tools: fakes.tools, exportHost: fakes.host, pickSave: fakes.pickSave, reveal: fakes.reveal, addBundle: fakes.addBundle, send: fakes.send });
 }
 
 const kindOf = async (p: Promise<unknown>): Promise<string | null> =>
@@ -90,5 +124,198 @@ describe('UT-9400 save: 読み取りプロセスの failed は、その種類の
     expect(await kindOf(b.reset(1))).toBe('forbidden');
     reader.projectLoad.mockRejectedValueOnce(readerFailure({ kind: 'internal' }));
     expect(await kindOf(b.load(1))).toBe('invalid');
+  });
+});
+
+// ---- 書き出し(§73.7・§73.8)----
+
+const BUNDLE_PATH = '/data/site.bundle';
+const CHECKED: ReaderOutputCheck = { output: '/out/site_masked.bundle', report: '/out/site_masked.report.json', existing: [] };
+
+/** handle 1 の bundle を開いた MaskBackend と作り物。 */
+function exporting(check: ReaderOutputCheck | { readonly rejected: string } = CHECKED) {
+  const reader = fakeReader();
+  reader.checkOutput.mockImplementation(async () => check);
+  const bundle: { current: MaskBundle | null } = { current: { handle: 1, path: BUNDLE_PATH, reader } };
+  const fakes = exportFakes();
+  const b = backend(bundle, fakes);
+  return { b, bundle, reader, ...fakes };
+}
+
+describe('UT-9455 tools: 道具の確かめの成功は { ok: true }、失敗は理由だけ(パスを含まない)', () => {
+  it('ok・nodeNotFound・nodeTooOld・cliNotFound', async () => {
+    const s = exporting();
+    expect(await s.b.tools()).toEqual({ ok: true });
+    for (const reason of ['nodeNotFound', 'nodeTooOld', 'cliNotFound'] as const) {
+      s.tools.locate.mockResolvedValueOnce({ ok: false, reason });
+      expect(await s.b.tools()).toEqual({ ok: false, reason });
+    }
+  });
+});
+
+describe('UT-9456 exportPick: 既定のパスは <dir>/<name>_masked.bundle。取りやめは null、checkOutput の値をそのまま返し、断られたら { rejected } で覚えない', () => {
+  it('a. 既定のパスと checkOutput の existing', async () => {
+    const s = exporting({ ...CHECKED, existing: ['bundle', 'report'] });
+    expect(await s.b.exportPick(1)).toEqual({ output: CHECKED.output, report: CHECKED.report, existing: ['bundle', 'report'] });
+    expect(s.pickSave).toHaveBeenCalledWith('/data/site_masked.bundle');
+    expect(s.reader.checkOutput).toHaveBeenCalledWith('/out/site_masked.bundle');
+    // 拡張子が zip でも、拡張子を除いた名前に _masked.bundle を付ける。
+    s.bundle.current = { handle: 1, path: '/d/x.y.zip', reader: s.reader };
+    await s.b.exportPick(1);
+    expect(s.pickSave).toHaveBeenLastCalledWith('/d/x.y_masked.bundle');
+  });
+
+  it('b. 取りやめは null で checkOutput を呼ばない。前に選んだ出力先は残る', async () => {
+    const s = exporting();
+    await s.b.exportPick(1);
+    s.picked.value = null;
+    expect(await s.b.exportPick(1)).toBeNull();
+    expect(s.reader.checkOutput).toHaveBeenCalledTimes(1);
+    expect(await s.b.exportStart(1, false)).toBe('started');
+  });
+
+  it('c. 断られた出力先は符号だけを返して覚えない(出力先を選んでいなければ exportStart は invalidArgument)', async () => {
+    const s = exporting({ rejected: 'OUTPUT_SAME_AS_INPUT' });
+    s.picked.value = BUNDLE_PATH;
+    expect(await s.b.exportPick(1)).toEqual({ rejected: 'OUTPUT_SAME_AS_INPUT' });
+    expect(await kindOf(s.b.exportStart(1, true))).toBe('invalidArgument');
+    expect(s.host.start).not.toHaveBeenCalled();
+  });
+
+  it('d. IVION(current が null)は unsupported、handle 違いは invalidArgument でダイアログを出さない', async () => {
+    const s = exporting();
+    expect(await kindOf(s.b.exportPick(2))).toBe('invalidArgument');
+    s.bundle.current = null;
+    expect(await kindOf(s.b.exportPick(1))).toBe('unsupported');
+    expect(s.pickSave).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-9457 exportStart: 出力先を選んでいない・existing があって force 偽は invalidArgument。道具が無ければ unavailable で子を起こさない。引数は bundle・projectLoad の path・出力・force', () => {
+  it('a. 守り', async () => {
+    const s = exporting({ ...CHECKED, existing: ['report'] });
+    expect(await kindOf(s.b.exportStart(1, false))).toBe('invalidArgument');
+    await s.b.exportPick(1);
+    expect(await kindOf(s.b.exportStart(1, false))).toBe('invalidArgument');
+    expect(await kindOf(s.b.exportStart(2, true))).toBe('invalidArgument');
+    s.tools.locate.mockResolvedValueOnce({ ok: false, reason: 'nodeTooOld' });
+    expect(await s.b.exportStart(1, true)).toBe('unavailable');
+    expect(s.host.start).not.toHaveBeenCalled();
+  });
+
+  it('b. 引数と busy', async () => {
+    const s = exporting();
+    await s.b.exportPick(1);
+    expect(await s.b.exportStart(1, false)).toBe('started');
+    expect(s.host.start).toHaveBeenCalledWith({ input: BUNDLE_PATH, project: PATH, output: CHECKED.output, force: false });
+    expect(await s.b.exportStart(1, false)).toBe('busy');
+    expect(s.host.start).toHaveBeenCalledTimes(1);
+    s.host.finish();
+    expect(await s.b.exportStart(1, true)).toBe('started');
+    expect(s.host.start).toHaveBeenLastCalledWith({ input: BUNDLE_PATH, project: PATH, output: CHECKED.output, force: true });
+  });
+});
+
+describe('UT-9458 出来事の写し: warning・failed は符号だけ(params もパスも含まない)、done の outputName はファイル名だけ、progress は entry を持たない', () => {
+  it('5 種類と知らない段', () => {
+    const s = exporting();
+    const events: ExportEvent[] = [
+      { kind: 'progress', phase: 'write', done: 3, total: 9, entry: '/secret/d0/pano/00000.nvr' },
+      { kind: 'progress', phase: 'unknown', done: 1, total: 1 },
+      { kind: 'warning', code: 'VOLUME_NOT_VISIBLE', params: { volume: 'v1', path: '/secret/x' } },
+      { kind: 'failed', code: 'OUTPUT_EXISTS', params: { path: '/secret/out.bundle' } },
+      { kind: 'aborted' },
+      { kind: 'done', output: '/secret/dir/out.bundle', report: '/secret/dir/out.report.json', elapsedMs: 1500 },
+    ];
+    for (const e of events) s.b.exportEvent(e);
+    expect(s.sent).toEqual([
+      { kind: 'progress', phase: 'write', done: 3, total: 9 },
+      { kind: 'warning', code: 'VOLUME_NOT_VISIBLE' },
+      { kind: 'failed', code: 'OUTPUT_EXISTS' },
+      { kind: 'aborted' },
+      { kind: 'done', outputName: 'out.bundle', elapsedMs: 1500 },
+    ]);
+    expect(JSON.stringify(s.sent)).not.toContain('/secret');
+  });
+});
+
+describe('UT-9459 bundleClosed: 動いている書き出しを abort し、止まるまで待つ。出力先と最後の出力を忘れ、その後の exportReveal・exportOpen は何もしない', () => {
+  it('abort と待ち、忘れる', async () => {
+    const s = exporting();
+    await s.b.exportPick(1);
+    await s.b.exportStart(1, false);
+    s.b.exportEvent({ kind: 'done', output: CHECKED.output, report: CHECKED.report, elapsedMs: 1 });
+    // 2 つめの書き出しを動かしたまま閉じる。
+    s.host.busy = false;
+    await s.b.exportStart(1, false);
+    let closed = false;
+    const closing = s.b.bundleClosed().then(() => (closed = true));
+    await Promise.resolve();
+    expect(s.host.abort).toHaveBeenCalledTimes(1);
+    expect(closed).toBe(false);
+    // 閉じた後に届いた done は最後の出力にしない。
+    s.b.exportEvent({ kind: 'done', output: '/late/out.bundle', report: '', elapsedMs: 1 });
+    s.host.finish();
+    await closing;
+    expect(closed).toBe(true);
+    expect(await s.b.exportReveal()).toBeNull();
+    expect(await s.b.exportOpen()).toBeNull();
+    expect(s.reveal).not.toHaveBeenCalled();
+    expect(s.addBundle).not.toHaveBeenCalled();
+    expect(await kindOf(s.b.exportStart(1, false))).toBe('invalidArgument');
+    // 書き出しが無いときも待たずに終わる。
+    await s.b.bundleClosed();
+  });
+});
+
+describe('UT-9460 exportOpen・exportReveal: 最後の書き出しが done なら、その出力のパスで addBundle・reveal を呼ぶ。done でなければ何もしない', () => {
+  it('done の前後と、次の書き出しを始めた後', async () => {
+    const s = exporting();
+    await s.b.exportPick(1);
+    expect(await s.b.exportOpen()).toBeNull();
+    await s.b.exportStart(1, false);
+    expect(await s.b.exportOpen()).toBeNull();
+    // CLI が改名した後のパス(renamed の bundle)を使う。
+    s.b.exportEvent({ kind: 'done', output: '/out/site_masked.bundle', report: '/out/site_masked.report.json', elapsedMs: 5 });
+    expect(await s.b.exportOpen()).toBe(s.view);
+    expect(s.addBundle).toHaveBeenCalledWith('/out/site_masked.bundle');
+    expect(await s.b.exportReveal()).toBeNull();
+    expect(s.reveal).toHaveBeenCalledWith('/out/site_masked.bundle');
+    // 次の書き出しを始めたら、終わるまで前の出力は使わない。失敗で終われば null のまま。
+    s.host.finish();
+    await s.b.exportStart(1, false);
+    s.b.exportEvent({ kind: 'failed', code: 'X', params: {} });
+    expect(await s.b.exportOpen()).toBeNull();
+    expect(s.addBundle).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('UT-9461 registerMaskIpc は書き出しの 6 本を登録し、handle と force の形を見る', () => {
+  it('チャネルと引数の守り', async () => {
+    const { ipcMain, routes } = fakeIpcMain();
+    const mainFrame = { url: 'app://site-vantage/index.html' };
+    const contents = { mainFrame } as unknown as WebContents;
+    const handlers = {
+      load: vi.fn(),
+      save: vi.fn(),
+      reset: vi.fn(),
+      tools: vi.fn(async () => ({ ok: true })),
+      exportPick: vi.fn(async () => null),
+      exportStart: vi.fn(async () => 'started' as const),
+      exportAbort: vi.fn(async () => null),
+      exportReveal: vi.fn(async () => null),
+      exportOpen: vi.fn(async () => null),
+    };
+    registerMaskIpc(ipcMain, () => contents, handlers);
+    expect(new Set(routes.keys())).toEqual(new Set([CHANNELS.maskLoad, CHANNELS.maskSave, CHANNELS.maskReset, CHANNELS.maskTools, CHANNELS.maskExportPick, CHANNELS.maskExportStart, CHANNELS.maskExportAbort, CHANNELS.maskExportReveal, CHANNELS.maskExportOpen]));
+    const call = (channel: string, ...args: unknown[]) => routes.get(channel)!({ sender: contents, senderFrame: mainFrame } as never, ...args);
+    expect(await call(CHANNELS.maskExportStart, 1, 'yes')).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.maskExportStart, 'x', true)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.maskExportPick, -1)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(handlers.exportStart).not.toHaveBeenCalled();
+    expect(await call(CHANNELS.maskExportStart, 1, true)).toEqual({ ok: true, value: 'started' });
+    expect(handlers.exportStart).toHaveBeenCalledWith(1, true);
+    expect(await call(CHANNELS.maskTools)).toEqual({ ok: true, value: { ok: true } });
+    for (const channel of [CHANNELS.maskExportAbort, CHANNELS.maskExportReveal, CHANNELS.maskExportOpen]) expect(await call(channel)).toEqual({ ok: true, value: null });
   });
 });

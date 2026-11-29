@@ -275,7 +275,8 @@ describe('UT-9396 プロジェクトの 4 つの口: open の前は failed、ope
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 3, source, volumes: [], masks2d: [], export: {} });
     const output = join(where.path, '..', 'out.bundle');
     expect(await client.checkOutput(output)).toEqual({ output: resolve(output), report: resolve(join(where.path, '..', 'out.report.json')), existing: [] });
-    expect(await kindOf(client.checkOutput(where.path))).toBe('invalid');
+    // 入力と同じ出力先は投げずに core の符号を返す(§73.2.4)。
+    expect(await client.checkOutput(where.path)).toEqual({ rejected: 'OUTPUT_SAME_AS_INPUT' });
     expect(readerFailure({ kind: 'denied' }).kind).toBe('forbidden');
 
     client.close();
@@ -285,5 +286,37 @@ describe('UT-9396 プロジェクトの 4 つの口: open の前は failed、ope
     expect(child.received.at(-1)).toEqual({ t: 'failed', id: 999, error: { kind: 'invalid' } });
     expect(await kindOf(client.projectLoad())).toBe('aborted');
     expect(existsSync(path)).toBe(true);
+  });
+});
+
+describe('UT-9462 checkOutput は failed の invalid で符号を持つものを { rejected: 符号 } で返し、符号の無い invalid・ほかの failed は IvionError で投げる(詳細設計 §73.2.4)', () => {
+  it('rejected・invalid・forbidden・aborted。ほかの口の failed は今までどおり投げる', async () => {
+    const child = new ManualChild();
+    const client = new BundleReaderClient(child, () => undefined);
+    const reply = async (error: { kind: ReaderErrorKind; code?: string }): Promise<unknown> => {
+      const checking = client.checkOutput('/o/out.bundle');
+      expect(child.sent.at(-1)).toEqual({ t: 'checkOutput', id: expect.any(Number), output: '/o/out.bundle' });
+      child.emit({ t: 'failed', id: lastId(child), error });
+      return checking.then(
+        (value) => value,
+        (e: unknown) => (e instanceof IvionError ? `throw:${e.kind}` : e),
+      );
+    };
+    for (const code of ['OUTPUT_SAME_AS_INPUT', 'OUTPUT_SAME_AS_PROJECT', 'OUTPUT_DIR_NOT_FOUND']) expect(await reply({ kind: 'invalid', code })).toEqual({ rejected: code });
+    expect(await reply({ kind: 'invalid' })).toBe('throw:invalid');
+    expect(await reply({ kind: 'invalid', code: '' })).toBe('throw:invalid');
+    expect(await reply({ kind: 'denied', code: 'X' })).toBe('throw:forbidden');
+    expect(await reply({ kind: 'notFound', code: 'INPUT_NOT_FOUND' })).toBe('throw:notFound');
+    // 成功の応答はそのまま。
+    const ok = client.checkOutput('/o/out.bundle');
+    child.emit({ t: 'outputChecked', id: lastId(child), check: { output: '/o/out.bundle', report: '/o/out.report.json', existing: ['bundle'] } });
+    expect(await ok).toEqual({ output: '/o/out.bundle', report: '/o/out.report.json', existing: ['bundle'] });
+    // ほかの口の failed(符号つきの invalid)は今までどおり投げる。
+    const loading = client.projectLoad();
+    child.emit({ t: 'failed', id: lastId(child), error: { kind: 'invalid', code: 'PROJECT_INVALID' } });
+    expect(await kindOf(loading)).toBe('invalid');
+    // 閉じた後は aborted で投げる。
+    client.close();
+    expect(await kindOf(client.checkOutput('/o/out.bundle'))).toBe('aborted');
   });
 });

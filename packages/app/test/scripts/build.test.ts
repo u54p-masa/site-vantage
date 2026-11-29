@@ -98,7 +98,8 @@ describe('UT-332 --test-hooks なしの束に差し込み口の文字列が残�
 
 describe('UT-374 --test-hooks のときだけ ng build に testHooks の構成を足し、レンダラの define を真にする', () => {
   const ngConfiguration = (): string => {
-    const args = (fakes.spawnSync.mock.calls as unknown as [string, string[]][])[0]![1];
+    // 1 つめの spawnSync は CLI のビルド(UT-9464)。ng build はその後。
+    const args = (fakes.spawnSync.mock.calls as unknown as [string, string[]][]).find(([, a]) => a[0] === 'ng')![1];
     return args[args.indexOf('--configuration') + 1]!;
   };
 
@@ -155,5 +156,31 @@ describe('UT-9337 ビルドは読み取りプロセスの束の先頭にだけ r
     expect(reader?.banner).toEqual({ js: ESM_REQUIRE_BANNER });
     expect(ESM_REQUIRE_BANNER).toContain('createRequire');
     expect(options.filter((o) => o !== reader).map((o) => o.banner)).toEqual(options.filter((o) => o !== reader).map(() => undefined));
+  });
+});
+
+describe('UT-9464 ビルドは esbuild の前に tsc -b ../cli で CLI(と参照で core)を作り、失敗したらビルドを止める(詳細設計 §73.7)', () => {
+  it('a. 先頭で packages/app から npx tsc -b ../cli をシェルを通さずに流す', async () => {
+    const options = await runBuild([]);
+    const calls = fakes.spawnSync.mock.calls as unknown as [string, string[], { cwd?: string; shell?: unknown }][];
+    expect(calls[0]![0]).toBe('npx');
+    expect(calls[0]![1]).toEqual(['tsc', '-b', '../cli']);
+    expect(calls[0]![2].cwd?.replaceAll('\\', '/').replace(/\/$/, '')).toMatch(/packages\/app$/);
+    expect(calls[0]![2].shell).toBeUndefined();
+    expect(options.length).toBe(5);
+  });
+
+  it('b. tsc が失敗したら esbuild も ng build も流さずに終える', async () => {
+    fakes.spawnSync.mockReturnValueOnce({ status: 2 });
+    const exit = vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
+      throw new Error(`exit ${code}`);
+    }) as never);
+    try {
+      await expect(runBuild([])).rejects.toThrow('exit 2');
+      expect(fakes.build).not.toHaveBeenCalled();
+      expect(fakes.spawnSync).toHaveBeenCalledTimes(1);
+    } finally {
+      exit.mockRestore();
+    }
   });
 });

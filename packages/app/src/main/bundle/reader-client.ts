@@ -42,6 +42,8 @@ export function readerFailure(error: ReaderError): IvionError {
 
 interface Pending {
   readonly expect: 'opened' | 'bytes' | 'project' | 'saved' | 'outputChecked';
+  /** 真なら failed の応答も resolve へ渡す(呼び手が core の符号を読む。checkOutput だけ。§73.2.4)。 */
+  readonly acceptFailed: boolean;
   resolve(message: FromReader): void;
   reject(error: IvionError): void;
 }
@@ -103,9 +105,16 @@ export class BundleReaderClient {
     return this.#request('saved', (id) => ({ t: 'projectReset', id }), null).then(() => undefined);
   }
 
-  /** 書き出しの出力先を確かめる(§73.2)。 */
-  checkOutput(output: string): Promise<ReaderOutputCheck> {
-    return this.#request('outputChecked', (id) => ({ t: 'checkOutput', id, output }), null).then((m) => (m as Extract<FromReader, { t: 'outputChecked' }>).check);
+  /**
+   * 書き出しの出力先を確かめる(§73.2・§73.2.4)。core が断った出力先(failed の invalid で符号を持つ: 入力と同じ・プロジェクトと同じ・フォルダが無い)は
+   * 投げずに { rejected: 符号 } で返す(レンダラが理由を出すため)。ほかの failed はほかの口と同じく readerFailure で投げる。
+   */
+  checkOutput(output: string): Promise<ReaderOutputCheck | { readonly rejected: string }> {
+    return this.#request('outputChecked', (id) => ({ t: 'checkOutput', id, output }), null, true).then((m) => {
+      if (m.t !== 'failed') return (m as Extract<FromReader, { t: 'outputChecked' }>).check;
+      if (m.error.kind === 'invalid' && typeof m.error.code === 'string' && m.error.code !== '') return { rejected: m.error.code };
+      throw readerFailure(m.error);
+    });
   }
 
   /** close を送り、READER_CLOSE_TIMEOUT_MS の間に closed も exit も来なければ kill する。待っている要求は aborted で終える。2 度目からは何もしない。 */
@@ -123,7 +132,7 @@ export class BundleReaderClient {
     }, READER_CLOSE_TIMEOUT_MS);
   }
 
-  #request(expect: Pending['expect'], make: (id: number) => ToReader, signal: AbortSignal | null): Promise<FromReader> {
+  #request(expect: Pending['expect'], make: (id: number) => ToReader, signal: AbortSignal | null, acceptFailed = false): Promise<FromReader> {
     if (this.#closing) return Promise.reject(new IvionError('aborted'));
     if (this.#exited) return Promise.reject(new IvionError('invalid'));
     if (signal?.aborted === true) return Promise.reject(new IvionError('aborted'));
@@ -138,6 +147,7 @@ export class BundleReaderClient {
       const done = (): void => signal?.removeEventListener('abort', onAbort);
       this.#pending.set(id, {
         expect,
+        acceptFailed,
         resolve: (m) => {
           done();
           resolve(m);
@@ -168,7 +178,7 @@ export class BundleReaderClient {
     if (pending === undefined) return;
     this.#pending.delete(id);
     if (error !== null) pending.reject(error);
-    else if (message !== null && message.t === pending.expect) pending.resolve(message);
+    else if (message !== null && (message.t === pending.expect || (message.t === 'failed' && pending.acceptFailed))) pending.resolve(message);
     else pending.reject(new IvionError('invalid'));
   }
 
@@ -186,7 +196,8 @@ export class BundleReaderClient {
         this.#settle(message.id, message, null);
         return;
       case 'failed':
-        this.#settle(message.id, null, readerFailure(message.error));
+        if (this.#pending.get(message.id)?.acceptFailed === true) this.#settle(message.id, message, null);
+        else this.#settle(message.id, null, readerFailure(message.error));
         return;
       case 'extract':
         if (!this.#closing) this.#onExtract(message);

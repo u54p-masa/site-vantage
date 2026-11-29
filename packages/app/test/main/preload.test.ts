@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BUNDLE_PROGRESS_EVENT, CHANNELS, type SiteVantageBridge } from '../../src/shared/bridge-api.ts';
+import { MASK_EXPORT_EVENT } from '../../src/shared/mask-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS } from '../../src/shared/ai-api.ts';
 import { PLATE_CHANNELS as P, PLATE_EVENTS } from '../../src/shared/plate-api.ts';
@@ -196,7 +197,7 @@ describe('preload', () => {
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
     const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged'], BIM_METHODS.map(([k]) => k), ['onBimProgress', 'onBimChanged'], ['viewerPanoramas', 'viewerPanoImage', 'viewerPanoDepth', 'viewerFloorMaps', 'viewerTiledMaps', 'viewerTiledMap'], ['poisCreate', 'poisUpdate', 'poisDelete', 'poisGroups', 'poiFileOpen', 'poiFileSave'], ['measureExportFile', 'measureExportPdf'], ['projectGet', 'projectPut', 'projectPeek'], ['viewPresetList', 'viewPresetPut', 'viewPresetRemove'], CAD_METHODS.map(([k]) => k), ['onCadChanged', 'onCadInstallProgress'], ['onBundleProgress']);
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged'], BIM_METHODS.map(([k]) => k), ['onBimProgress', 'onBimChanged'], ['viewerPanoramas', 'viewerPanoImage', 'viewerPanoDepth', 'viewerFloorMaps', 'viewerTiledMaps', 'viewerTiledMap'], ['poisCreate', 'poisUpdate', 'poisDelete', 'poisGroups', 'poiFileOpen', 'poiFileSave'], ['measureExportFile', 'measureExportPdf'], ['projectGet', 'projectPut', 'projectPeek'], ['viewPresetList', 'viewPresetPut', 'viewPresetRemove'], CAD_METHODS.map(([k]) => k), ['onCadChanged', 'onCadInstallProgress'], ['onBundleProgress', 'onMaskExport']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -257,6 +258,12 @@ describe('preload', () => {
     await bridge.maskLoad(4);
     await bridge.maskSave(4, []);
     await bridge.maskReset(4);
+    await bridge.maskTools();
+    await bridge.maskExportPick(4);
+    await bridge.maskExportStart(4, true);
+    await bridge.maskExportAbort();
+    await bridge.maskExportReveal();
+    await bridge.maskExportOpen();
     const eventChannels: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => !eventChannels.includes(c)));
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cachePin, 3, true);
@@ -266,6 +273,8 @@ describe('preload', () => {
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cacheOpenLog, 'p');
     expect(invoke).toHaveBeenCalledWith(CHANNELS.maskSave, 4, []);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.maskReset, 4);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.maskExportPick, 4);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.maskExportStart, 4, true);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeSave, 1, save);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeLoad, 1, 'r');
     expect(invoke).toHaveBeenCalledWith(CHANNELS.datasetOpen, 1, 2);
@@ -334,6 +343,27 @@ describe('preload', () => {
     expect(seen).toEqual([[event]]);
     off();
     expect(emitter.listenerCount(BUNDLE_PROGRESS_EVENT)).toBe(0);
+  });
+  it('UT-9463 マスクの書き出しの口は handle と force だけを渡し、onMaskExport は形の違う出来事を落として sender を渡さない(詳細設計 §73.8)', async () => {
+    const { bridge, invoke, emitter } = await load();
+    await (bridge.maskExportPick as unknown as (...a: unknown[]) => Promise<unknown>)(4, '/etc/passwd');
+    await (bridge.maskExportStart as unknown as (...a: unknown[]) => Promise<unknown>)(4, false, '/etc/passwd');
+    await (bridge.maskExportOpen as unknown as (...a: unknown[]) => Promise<unknown>)('/etc/passwd');
+    expect(invoke.mock.calls).toEqual([[CHANNELS.maskExportPick, 4], [CHANNELS.maskExportStart, 4, false], [CHANNELS.maskExportOpen]]);
+    const seen: unknown[][] = [];
+    const off = bridge.onMaskExport((...a: unknown[]) => void seen.push(a));
+    const good = [
+      { kind: 'progress', phase: 'write', done: 1, total: 2 },
+      { kind: 'warning', code: 'VOLUME_NOT_VISIBLE' },
+      { kind: 'done', outputName: 'out.bundle', elapsedMs: 3 },
+      { kind: 'aborted' },
+      { kind: 'failed', code: 'EXPORT_PROCESS_EXITED' },
+    ];
+    for (const e of good) emitter.emit(MASK_EXPORT_EVENT, { sender: { secret: true } }, e);
+    for (const bad of [null, { kind: 'x' }, { kind: 'progress', phase: 'nope', done: 1, total: 2 }, { kind: 'progress', phase: 'write', done: -1, total: 2 }, { kind: 'warning' }, { kind: 'done', outputName: 1, elapsedMs: 3 }]) emitter.emit(MASK_EXPORT_EVENT, {}, bad);
+    expect(seen).toEqual(good.map((e) => [e]));
+    off();
+    expect(emitter.listenerCount(MASK_EXPORT_EVENT)).toBe(0);
   });
   it('UT-1053 preload は site:model を handle だけで呼ぶ口として公開する', async () => {
     const { bridge, invoke } = await load();

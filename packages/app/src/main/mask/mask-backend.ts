@@ -1,13 +1,17 @@
 // マスクのプロジェクトの IPC(詳細設計 §73.3)。開いている bundle の読み取りプロセス(§73.2)へ読み書きを渡す。
 // パスは main だけが持つ(bundle のパスは Backend が開いたときに控え、プロジェクトのファイルのパスは読み取りプロセスが bundle から決める)。
 // レンダラへは表示のためのパスの文字列だけを返す。IVION のサイトでは unsupported、今の bundle でない handle は invalidArgument。
+// 書き出し(§73.8): 出力先は main が出す保存のダイアログで決めて main が覚え、CLI は ExportHost が Electron の外の Node で起こす。
+import { basename, dirname, extname, join } from 'node:path';
 import type { IpcMain, WebContents } from 'electron';
 import type { MaskProjectData } from '../../shared/be-core.ts';
-import { CHANNELS, isIntId } from '../../shared/bridge-api.ts';
-import { MASK_MAX_VOLUMES, type MaskProjectView } from '../../shared/mask-api.ts';
+import { CHANNELS, type InstanceView, isIntId } from '../../shared/bridge-api.ts';
+import { MASK_MAX_VOLUMES, isMaskExportPhase, type MaskExportEvent, type MaskExportRejected, type MaskExportTarget, type MaskProjectView, type MaskToolsStatus } from '../../shared/mask-api.ts';
 import type { BundleReaderClient } from '../bundle/reader-client.ts';
 import { IvionError } from '../ivion-client.ts';
 import { type IpcRecord, createRegistrar } from '../ipc.ts';
+import type { ExportEvent, ExportHost } from './export-host.ts';
+import type { MaskTools } from './mask-tools.ts';
 
 /** 開いている bundle(Backend が渡す。§73.3)。path は bundle のパス(main の中だけで使う)。 */
 export interface MaskBundle {
@@ -19,12 +23,54 @@ export interface MaskBundle {
 export interface MaskBackendDeps {
   /** 開いている bundle(IVION のサイト・閉じている間は null)。 */
   current(): MaskBundle | null;
+  /** Node と CLI の入口(§73.7)。 */
+  readonly tools: Pick<MaskTools, 'locate'>;
+  /** 書き出しの CLI(§73.8)。出来事は main.ts が exportEvent へつなぐ。 */
+  readonly exportHost: Pick<ExportHost, 'start' | 'abort' | 'busy' | 'whenIdle'>;
+  /** 保存のダイアログ(.bundle、上書きの確認つき)。取りやめは null。 */
+  pickSave(defaultPath: string): Promise<string | null>;
+  /** フォルダで見せる(shell.showItemInFolder)。 */
+  reveal(path: string): void;
+  /** bundle の行を足す(Backend.bundleAddPath)。 */
+  addBundle(path: string): Promise<InstanceView | null>;
+  /** レンダラへ書き出しの出来事を送る(MASK_EXPORT_EVENT)。 */
+  send(event: MaskExportEvent): void;
+}
+
+/** 選んだ出力先(main の中だけ。§73.8)。 */
+interface ChosenTarget {
+  readonly handle: number;
+  readonly output: string;
+  readonly existing: readonly ('bundle' | 'report')[];
+}
+
+/** 書き出しの出来事をレンダラの形へ写す(§73.8)。警告と失敗は符号だけ、done は出力のファイル名だけ。進捗の entry(パス)は渡さない。 */
+export function toMaskExportEvent(event: ExportEvent): MaskExportEvent | null {
+  switch (event.kind) {
+    case 'progress':
+      // 知らない段は捨てる(CLI と core の段の集合は同じ。§73.8)。
+      return isMaskExportPhase(event.phase) ? { kind: 'progress', phase: event.phase, done: event.done, total: event.total } : null;
+    case 'warning':
+      return { kind: 'warning', code: event.code };
+    case 'done':
+      return { kind: 'done', outputName: basename(event.output), elapsedMs: event.elapsedMs };
+    case 'aborted':
+      return { kind: 'aborted' };
+    case 'failed':
+      return { kind: 'failed', code: event.code };
+  }
 }
 
 const badArgument = (): IvionError => new IvionError('invalidArgument');
 
 export class MaskBackend {
   readonly #deps: MaskBackendDeps;
+  /** 選んだ出力先(bundleClosed で忘れる)。 */
+  #target: ChosenTarget | null = null;
+  /** 今の書き出しの done を最後の出力として覚えるか(exportStart で真、bundleClosed で偽。閉じた後に届いた done を覚えない)。 */
+  #remember = false;
+  /** 最後に done になった書き出しの出力のパス(exportReveal・exportOpen が使う)。 */
+  #lastOutput: string | null = null;
 
   constructor(deps: MaskBackendDeps) {
     this.#deps = deps;
@@ -62,6 +108,87 @@ export class MaskBackend {
     return null;
   }
 
+  /** 書き出しの道具の確かめ(§73.7)。理由だけを返し、パスは返さない。 */
+  async tools(): Promise<MaskToolsStatus> {
+    const located = await this.#deps.tools.locate();
+    return located.ok ? { ok: true } : { ok: false, reason: located.reason };
+  }
+
+  /**
+   * 保存のダイアログで出力先を選ぶ(§73.8)。既定は bundle と同じフォルダの <名前>_masked.bundle。取りやめは null。
+   * 選ばれたら読み取りプロセスの checkOutput を通し、通れば覚えて表示の値を返す。断られたら覚えず { rejected: 符号 } を返す。
+   * 取りやめ・断られたときは前に選んだ出力先をそのまま残す。
+   */
+  async exportPick(handle: number): Promise<MaskExportTarget | MaskExportRejected | null> {
+    const bundle = this.#bundle(handle);
+    const name = basename(bundle.path, extname(bundle.path));
+    const picked = await this.#deps.pickSave(join(dirname(bundle.path), `${name}_masked.bundle`));
+    if (picked === null) return null;
+    const check = await bundle.reader.checkOutput(picked);
+    if ('rejected' in check) return { rejected: check.rejected };
+    // ダイアログを待つ間に bundle が替わっていれば覚えない。
+    if (this.#deps.current() !== bundle) throw new IvionError('aborted');
+    this.#target = { handle, output: check.output, existing: check.existing };
+    return { output: check.output, report: check.report, existing: check.existing };
+  }
+
+  /**
+   * 書き出しを始める(§73.8)。出力先を選んでいない・既にあるのに force が偽は invalidArgument。道具が無ければ 'unavailable' で子を起こさない。
+   * プロジェクトのファイルは projectLoad が返す path(読み取りプロセスが bundle から決めたもの)。
+   */
+  async exportStart(handle: number, force: boolean): Promise<'started' | 'busy' | 'unavailable'> {
+    const bundle = this.#bundle(handle);
+    const target = this.#target;
+    if (target === null || target.handle !== handle) throw badArgument();
+    if (target.existing.length > 0 && !force) throw badArgument();
+    if (this.#deps.exportHost.busy) return 'busy';
+    const located = await this.#deps.tools.locate();
+    if (!located.ok) return 'unavailable';
+    const { path: project } = await bundle.reader.projectLoad();
+    if (this.#deps.current() !== bundle || this.#target !== target) throw new IvionError('aborted');
+    const started = await this.#deps.exportHost.start({ input: bundle.path, project, output: target.output, force });
+    // 子の終わりは後の I/O で届くので、ここで替えれば新しい書き出しの done より前になる。
+    if (started === 'started') {
+      this.#remember = true;
+      this.#lastOutput = null;
+    }
+    return started;
+  }
+
+  /** 書き出しを中止する(書き出し中でなければ何もしない)。 */
+  async exportAbort(): Promise<null> {
+    this.#deps.exportHost.abort();
+    return null;
+  }
+
+  /** 最後の出力をフォルダで見せる(最後の書き出しが done でなければ何もしない)。 */
+  async exportReveal(): Promise<null> {
+    if (this.#lastOutput !== null) this.#deps.reveal(this.#lastOutput);
+    return null;
+  }
+
+  /** 最後の出力を入口(bundle の行)に足す。最後の書き出しが done でなければ null。 */
+  async exportOpen(): Promise<InstanceView | null> {
+    const last = this.#lastOutput;
+    return last === null ? null : this.#deps.addBundle(last);
+  }
+
+  /** ExportHost の出来事を受ける(main.ts がつなぐ)。done なら出力を覚え、レンダラの形へ写して送る。 */
+  exportEvent(event: ExportEvent): void {
+    if (event.kind === 'done' && this.#remember) this.#lastOutput = event.output;
+    const mapped = toMaskExportEvent(event);
+    if (mapped !== null) this.#deps.send(mapped);
+  }
+
+  /** bundle を閉じる・入口を替える・アプリを終えるとき。書き出しを中止し、選んだ出力先と最後の出力を忘れる。止まるまで待つ。 */
+  async bundleClosed(): Promise<void> {
+    this.#target = null;
+    this.#remember = false;
+    this.#lastOutput = null;
+    this.#deps.exportHost.abort();
+    await this.#deps.exportHost.whenIdle();
+  }
+
   /** 開いている bundle。無ければ unsupported、handle が違えば invalidArgument。 */
   #bundle(handle: number): MaskBundle {
     const bundle = this.#deps.current();
@@ -72,7 +199,12 @@ export class MaskBackend {
 }
 
 /** マスクの受け口(§73.3)。handle の形だけをここで見て、ほかは MaskBackend が見る。 */
-export function registerMaskIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebContents | null, handlers: Pick<MaskBackend, 'load' | 'save' | 'reset'>, record?: (entry: IpcRecord) => void): void {
+export function registerMaskIpc(
+  ipcMain: Pick<IpcMain, 'handle'>,
+  getApp: () => WebContents | null,
+  handlers: Pick<MaskBackend, 'load' | 'save' | 'reset' | 'tools' | 'exportPick' | 'exportStart' | 'exportAbort' | 'exportReveal' | 'exportOpen'>,
+  record?: (entry: IpcRecord) => void,
+): void {
   const handle = createRegistrar(ipcMain, getApp, record);
   const h = (v: unknown): number => {
     if (!isIntId(v)) throw badArgument();
@@ -81,4 +213,13 @@ export function registerMaskIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => 
   handle(CHANNELS.maskLoad, (v) => handlers.load(h(v)));
   handle(CHANNELS.maskSave, (v, volumes) => handlers.save(h(v), volumes));
   handle(CHANNELS.maskReset, (v) => handlers.reset(h(v)));
+  handle(CHANNELS.maskTools, () => handlers.tools());
+  handle(CHANNELS.maskExportPick, (v) => handlers.exportPick(h(v)));
+  handle(CHANNELS.maskExportStart, (v, force) => {
+    if (typeof force !== 'boolean') throw badArgument();
+    return handlers.exportStart(h(v), force);
+  });
+  handle(CHANNELS.maskExportAbort, () => handlers.exportAbort());
+  handle(CHANNELS.maskExportReveal, () => handlers.exportReveal());
+  handle(CHANNELS.maskExportOpen, () => handlers.exportOpen());
 }

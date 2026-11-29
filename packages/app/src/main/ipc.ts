@@ -502,6 +502,8 @@ export interface BackendDeps {
   readonly fileExists?: (path: string) => Promise<boolean>;
   /** bundle:progress(§72.6.5)。 */
   readonly sendBundleProgress?: (event: BundleProgress) => void;
+  /** サイトを閉じるたびに呼ぶ(マスクの書き出しを中止し、出力先と最後の出力を忘れる。MaskBackend.bundleClosed。§73.8)。待たない。 */
+  readonly bundleClosed?: () => void;
 }
 
 interface Connection {
@@ -714,6 +716,13 @@ export class Backend implements IpcHandlers, SiteScopes {
     if (bundles === undefined || pickBundle === undefined) throw new IvionError('unsupported');
     const path = await pickBundle();
     if (path === null) return null;
+    return this.bundleAddPath(path);
+  }
+
+  /** パスを決めた後の bundle の行の足し方(bundlesAdd と、マスクの書き出しの出力を入口に足す口。§72.6.4・§73.8)。同じパスの行があればそれを返す。 */
+  async bundleAddPath(path: string): Promise<InstanceView> {
+    const { bundles } = this.#deps;
+    if (bundles === undefined) throw new IvionError('unsupported');
     const row = bundles.add(path);
     return bundleView(row, await this.#bundleExists(row.path));
   }
@@ -1034,6 +1043,8 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#recordKey = null;
     this.#volumeTarget = null;
     this.#scope = null;
+    // マスクの書き出しを中止し、出力先と最後の出力を忘れる(§73.8)。止まるのは待たない。
+    this.#deps.bundleClosed?.();
     if (wasOpen) this.#emitSite(null);
   }
 

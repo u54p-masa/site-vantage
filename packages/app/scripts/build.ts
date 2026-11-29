@@ -1,5 +1,6 @@
 // アプリのビルド(詳細設計 §1.6): esbuild(main・preload・パノラマの worker・プレートのデータベースの worker・bundle の読み取りプロセス)→ ng build(レンダラ)。依存は electron だけを外して束ねる(プレートのデータベースの worker は node:sqlite も外す)。
 // パノラマの worker が読む復号器の .wasm は node_modules から dist/main/wasm/ へ写す(詳細設計 §15.1.4)。
+// esbuild の前に、マスクの書き出しが子プロセスで起こす CLI(packages/cli/dist。core の dist も参照で一緒にできる)を tsc -b で作る(詳細設計 §73.7)。
 // node scripts/build.ts [--production] [--test-hooks]
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs';
@@ -12,6 +13,10 @@ import { DECODER_WASM_FILES, DECODER_WASM_SOURCES, ENCODER_WASM_FILE, ENCODER_WA
 const appRoot = fileURLToPath(new URL('..', import.meta.url));
 const production = process.argv.includes('--production');
 const testHooks = process.argv.includes('--test-hooks');
+
+// CLI のビルド(§73.7)。失敗したらビルドを止める。
+const cli = spawnSync('npx', ['tsc', '-b', '../cli'], { cwd: appRoot, stdio: 'inherit' });
+if (cli.status !== 0) process.exit(cli.status ?? 1);
 
 for (const dir of ['main', 'preload']) rmSync(join(appRoot, 'dist', dir), { recursive: true, force: true });
 

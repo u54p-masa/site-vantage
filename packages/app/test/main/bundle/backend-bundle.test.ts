@@ -50,7 +50,7 @@ interface Harness extends BackendHarness {
   readonly clients: BundleReaderClient[];
   readonly progress: BundleProgress[];
   readonly connectivity: ConnectivityChanged[];
-  readonly hooks: { readonly viewer: Hook; readonly ai: Hook; readonly mesh: Hook };
+  readonly hooks: { readonly viewer: Hook; readonly ai: Hook; readonly mesh: Hook; readonly bundleClosed: ReturnType<typeof vi.fn> };
   pick: string | null;
   /** 次の openReader で使う子を作る(既定は本物の BundleReader)。 */
   makeChild: () => ReaderBackedChild | ManualChild;
@@ -75,7 +75,7 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
   const clients: BundleReaderClient[] = [];
   const progress: BundleProgress[] = [];
   const connectivity: ConnectivityChanged[] = [];
-  const hooks = { viewer: hook(), ai: { ...hook(), instanceRemoved: vi.fn(async () => undefined), settingsChanged: vi.fn() }, mesh: hook() };
+  const hooks = { viewer: hook(), ai: { ...hook(), instanceRemoved: vi.fn(async () => undefined), settingsChanged: vi.fn() }, mesh: hook(), bundleClosed: vi.fn() };
   let bundles!: BundleStore;
   // 試験が後から替える値(openReader と pickBundle はこれを読む)。
   const state = { pick: null as string | null, makeChild: (): ReaderBackedChild | ManualChild => new ReaderBackedChild(options.readerDeps) };
@@ -100,6 +100,7 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
         viewer: hooks.viewer as unknown as NonNullable<BackendDeps['viewer']>,
         ai: hooks.ai as unknown as NonNullable<BackendDeps['ai']>,
         mesh: hooks.mesh as unknown as NonNullable<BackendDeps['mesh']>,
+        bundleClosed: hooks.bundleClosed,
       };
     },
   });
@@ -627,6 +628,19 @@ describe('UT-9356 instancesList の IVION の行と選択は、bundle の行の�
   });
 });
 
+/** 書き出しの口は使わない(作り物)MaskBackend。pick はダイアログが返すパス。 */
+function maskBackendOf(h: Harness, pick: () => string | null = () => null): MaskBackend {
+  return new MaskBackend({
+    current: () => h.b.maskBundle(),
+    tools: { locate: async () => ({ ok: false, reason: 'nodeNotFound' }) },
+    exportHost: { busy: false, start: async () => 'unavailable', abort: () => undefined, whenIdle: async () => undefined },
+    pickSave: async () => pick(),
+    reveal: () => undefined,
+    addBundle: (path) => h.b.bundleAddPath(path),
+    send: () => undefined,
+  });
+}
+
 describe('UT-9401 マスクの IPC は開いた bundle にだけ通る(詳細設計 §73.3)', () => {
   it('bundle を開いた後 maskLoad が通り、閉じた後・IVION のサイトでは unsupported。capabilities.mask は bundle で真、IVION で偽', T, async () => {
     const h = harness();
@@ -634,7 +648,7 @@ describe('UT-9401 マスクの IPC は開いた bundle にだけ通る(詳細設
     const mainFrame = { url: 'app://site-vantage/index.html' };
     const contents = { mainFrame } as unknown as WebContents;
     registerIpc(ipcMain, () => contents, h.b);
-    registerMaskIpc(ipcMain, () => contents, new MaskBackend({ current: () => h.b.maskBundle() }));
+    registerMaskIpc(ipcMain, () => contents, maskBackendOf(h));
     const call = (ch: string, ...a: unknown[]) => routes.get(ch)!({ sender: contents, senderFrame: mainFrame } as unknown as IpcMainInvokeEvent, ...a);
     const view = await addAndSelect(h);
     const opened = await h.b.siteOpen(BUNDLE_SITE_ID);
@@ -657,5 +671,46 @@ describe('UT-9401 マスクの IPC は開いた bundle にだけ通る(詳細設
     expect(await call(CHANNELS.maskLoad, site.handle)).toEqual({ ok: false, error: { kind: 'unsupported' } });
     expect(await call(CHANNELS.maskSave, site.handle, [])).toEqual({ ok: false, error: { kind: 'unsupported' } });
     expect(await call(CHANNELS.maskReset, site.handle)).toEqual({ ok: false, error: { kind: 'unsupported' } });
+  });
+});
+
+describe('UT-9465 Backend はサイトを閉じるたび(siteClose・入口の選び替え・行の削除・別のサイトを開く)に bundleClosed を呼び、bundleAddPath は bundlesAdd と同じ行を足す。本物の読み取りプロセスで出力先の確かめが符号を返す(詳細設計 §73.8)', () => {
+  it('bundleClosed の呼び出しと bundleAddPath・exportPick', T, async () => {
+    const h = harness();
+    const view = await addAndSelect(h);
+    const count = (): number => h.hooks.bundleClosed.mock.calls.length;
+    const before = count();
+    const opened = await h.b.siteOpen(BUNDLE_SITE_ID);
+    // 開く前に siteClose を通る。
+    expect(count()).toBeGreaterThan(before);
+    let n = count();
+    h.b.siteClose();
+    expect(count()).toBe(n + 1);
+    await h.b.siteOpen(BUNDLE_SITE_ID);
+    n = count();
+    h.b.instancesSelect(view.id);
+    expect(count()).toBe(n + 1);
+    n = count();
+    await h.b.instancesRemove(view.id);
+    expect(count()).toBe(n + 1);
+    expect(opened.handle).toBeGreaterThan(0);
+
+    // bundleAddPath は bundlesAdd と同じ行(同じパスなら同じ行)。
+    const path = h.place(sample.bytes, 'out.bundle');
+    const added = await h.b.bundleAddPath(path);
+    expect(added).toMatchObject({ path, kind: 'bundle' });
+    h.pick = path;
+    expect((await h.b.bundlesAdd())!.id).toBe(added.id);
+
+    // 本物の読み取りプロセスの checkOutput: 入力と同じ出力先は rejected、別の名前は通る。
+    h.b.instancesSelect(added.id);
+    const site = await h.b.siteOpen(BUNDLE_SITE_ID);
+    let pick: string | null = path;
+    const mask = maskBackendOf(h, () => pick);
+    expect(await mask.exportPick(site.handle)).toEqual({ rejected: 'OUTPUT_SAME_AS_INPUT' });
+    pick = join(h.dir, 'none', 'x.bundle');
+    expect(await mask.exportPick(site.handle)).toEqual({ rejected: 'OUTPUT_DIR_NOT_FOUND' });
+    pick = join(h.dir, 'out_masked.bundle');
+    expect(await mask.exportPick(site.handle)).toEqual({ output: pick, report: join(h.dir, 'out_masked.report.json'), existing: [] });
   });
 });

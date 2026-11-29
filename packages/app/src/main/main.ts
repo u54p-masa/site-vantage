@@ -1,6 +1,6 @@
 // メインプロセスの入口(詳細設計 §1.2)。ready の前に app:// の特権を決め、ready の後に部品を配線してウィンドウを作る。
 import { readFile, readlink, stat, statfs, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -61,6 +61,10 @@ import { MeasureStore } from './measure-store.ts';
 import { ProjectStore } from './project-store.ts';
 import { ProjectBackend, registerProjectIpc } from './project-ipc.ts';
 import { MaskBackend, registerMaskIpc } from './mask/mask-backend.ts';
+import { cleanupExport } from './mask/export-cleanup.ts';
+import { EXPORT_ABORT_TIMEOUT_MS, ExportHost } from './mask/export-host.ts';
+import { MaskTools, spawnChild } from './mask/mask-tools.ts';
+import { MASK_EXPORT_EVENT } from '../shared/mask-api.ts';
 import { ViewPresetStore } from './view-preset-store.ts';
 import { ViewPresetBackend, registerViewPresetIpc } from './view-preset-ipc.ts';
 import { Model3dBackend } from './model3d/model3d-backend.ts';
@@ -94,6 +98,7 @@ import {
   installTestHooks,
   readTestOptions,
   TEST_BUNDLE_PICK_ENV,
+  TEST_MASK_OUTPUT_ENV,
   testHooksEnabled,
   watchInferenceKey,
   type TestOptions,
@@ -439,6 +444,28 @@ async function start(): Promise<void> {
     };
     return new BundleReaderClient(wrapped, hooks.onExtract, hooks.onExit);
   };
+  // マスクの書き出し(詳細設計 §73.7・§73.8)。sharp は Electron の中で読めないので、CLI を Electron の外の Node で起こす。
+  // 出力先は保存のダイアログで決める。試験の口が有効なら環境変数のパスを返す(SITE_VANTAGE_TEST_BUNDLE_PICK と同じ作り)。
+  let pickMaskOutput = async (defaultPath: string): Promise<string | null> => {
+    const r = await dialog.showSaveDialog(win, { defaultPath, filters: [{ name: 'bundle', extensions: ['bundle'] }], properties: ['showOverwriteConfirmation'] });
+    return r.canceled ? null : (r.filePath ?? null);
+  };
+  if (__SV_TEST_HOOKS__ && testOptions !== null) {
+    const picked = process.env[TEST_MASK_OUTPUT_ENV];
+    if (picked !== undefined && picked !== '') pickMaskOutput = async () => picked;
+  }
+  const maskTools = new MaskTools({ env: process.env, platform, packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: APP_ROOT, spawn: spawnChild });
+  const maskExportHost = new ExportHost({ locate: () => maskTools.locate(), spawn: spawnChild, send: (event) => mask.exportEvent(event), cleanup: cleanupExport, tmpDir: tmpdir() });
+  const mask = new MaskBackend({
+    current: () => backend.maskBundle(),
+    tools: maskTools,
+    exportHost: maskExportHost,
+    pickSave: (defaultPath) => pickMaskOutput(defaultPath),
+    // 試験では OS のフォルダを開かず、開こうとしたことだけを記録に残す(パスは残さない)。
+    reveal: testOptions !== null ? () => void probe?.log.event(CHANNELS.maskExportReveal, { revealed: true }) : (path) => shell.showItemInFolder(path),
+    addBundle: (path) => backend.bundleAddPath(path),
+    send: (event) => send(MASK_EXPORT_EVENT, event),
+  });
   // 作業フォルダの根(詳細設計 §72.4)。前の起動で途中で止まった解凍の書きかけ(*.part)を起動のときに消す。待たずに流し、失敗は握りつぶす。
   const bundleWorkRoot = join(userData, 'bundle-work');
   void new WorkStore(bundleWorkRoot).sweepParts().catch(() => undefined);
@@ -479,12 +506,13 @@ async function start(): Promise<void> {
     openReader,
     bundleWorkRoot,
     sendBundleProgress: (event) => send(BUNDLE_PROGRESS_EVENT, event),
+    bundleClosed: () => void mask.bundleClosed(),
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
   const record = probe === null ? undefined : (entry: Parameters<IpcLog['invoke']>[0]) => probe.log.invoke(entry);
   registerIpc(ipcMain, appContents, backend, record);
-  // マスクのプロジェクト(詳細設計 §73.3)。開いている bundle の読み取りプロセスへ渡す。
-  registerMaskIpc(ipcMain, appContents, new MaskBackend({ current: () => backend.maskBundle() }), record);
+  // マスクのプロジェクト(詳細設計 §73.3)と書き出し(§73.8)。プロジェクトは開いている bundle の読み取りプロセスへ渡す。
+  registerMaskIpc(ipcMain, appContents, mask, record);
   registerAiIpc(ipcMain, appContents, ai, record);
   // CAD 変換の部品(詳細設計 §67.1.1)。推論の部品とは導入先・記録・ジョブ・IPC のどれも共有しない。導入先は差し込み口が有効なときだけ替えられる。
   let cadRootDir = platformCadRoot({ platform, env: process.env, home: homedir() });
@@ -642,12 +670,14 @@ async function start(): Promise<void> {
     viewer.siteClosed();
     // bundle を開いていれば閉じて読み取りプロセスを止める(詳細設計 §72.6.6)。
     backend.closeBundle();
+    // マスクの書き出しを中止し、止まるまで最長で中止の時間切れ + 2 秒だけ待つ(§73.8)。
+    const maskDown = Promise.race([mask.bundleClosed().catch(() => undefined), new Promise<void>((resolve) => setTimeout(resolve, EXPORT_ABORT_TIMEOUT_MS + 2000).unref())]);
     // 簡易物理の索引の書きかけを捨てる(詳細設計 §65.5.2)。
     physicsIndex.abortPut();
     // プレートの実行を捨て、データベースの worker に close を送って最大 2 秒待つ(§16.8.6)。
     const platesDown = plates.shutdown().catch(() => undefined).then(() => plateStore.shutdown().catch(() => undefined));
     // CAD 変換の部品は導入のジョブと変換の子を木ごと止め、子の停止だけを待つ(§67.4.1)。
-    void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined), cad.shutdown().catch(() => undefined), platesDown]).finally(() => app.quit());
+    void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined), cad.shutdown().catch(() => undefined), platesDown, maskDown]).finally(() => app.quit());
   });
   app.on('second-instance', () => {
     if (win.isMinimized()) win.restore();
