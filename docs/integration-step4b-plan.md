@@ -153,6 +153,8 @@ export type MaskHostError = { readonly code: string };       // ヘルパーの�
 export class MaskServiceHost {
   constructor(deps: MaskHostDeps);
   get state(): MaskHostState;
+  /** 数え上げの台帳(このホストの bundle のもの。起こし直しても残る)。 */
+  readonly ledger: HitLedger;
   get pid(): number | null;                                   // 試験の口
   kill(): boolean;                                            // 試験の口(SIGKILL。落ちたものとして数える)
   /** 止まっている(stopped)ときに、落ちた数を 0 に戻して起こし直せるようにする。 */
@@ -208,7 +210,8 @@ export const MASK_SERVICE_EVENT = 'mask:service-event';
 export function isMaskServiceEvent(v: unknown): v is MaskServiceEvent;
 
 // bridge(preload)に足す口
-maskCount(handle: number, volumes: readonly Volume[]): Promise<Result<{ readonly request: number }>>;   // 数え終わったら応える。途中は知らせ
+/** request はレンダラが付ける番号(知らせに同じ番号が返る)。数え終わったら応える。途中は知らせ。 */
+maskCount(handle: number, request: number, volumes: readonly Volume[]): Promise<Result<null>>;
 maskCountCancel(): Promise<Result<null>>;
 maskServiceRetry(handle: number): Promise<Result<null>>;
 onMaskService(listener: (event: MaskServiceEvent) => void): () => void;
@@ -231,7 +234,7 @@ export interface MaskServiceBackendDeps {
 }
 export class MaskServiceBackend {
   constructor(deps: MaskServiceBackendDeps);
-  count(handle: number, volumes: unknown): Promise<{ request: number }>;
+  count(handle: number, request: unknown, volumes: unknown): Promise<null>;
   countCancel(): Promise<null>;
   retry(handle: number): Promise<null>;
   /** bundle を閉じた・替えた。ヘルパーを止め、台帳を捨てる。 */
@@ -245,7 +248,7 @@ export function registerMaskServiceIpc(ipcMain, getApp, handlers, record?): void
 
 - [ ] **Step 1: 読み取りプロセスの試験を足す。** 要約のデータセットに `folder`(bundle の中のフォルダ名)と `panoramaFormat` が入る。`projectLoad` の `ready` は `extras`(ファイルの `masks2d` と `export` そのまま)、`none` は空のプロジェクト(`MaskProject.createEmpty`)の `extras` を返す。`MaskBackend.load` がレンダラへ返す値(`MaskProjectView`)は今と同じ(`extras` を渡さない)。
 - [ ] **Step 2: `maskPanosOf` と `MaskServiceBackend` の試験を書く**(ホストは作り物)。
-  - `count`: 区画が配列でない・`MASK_MAX_VOLUMES` を越える → `invalidArgument`。handle が今の bundle と違う・bundle でない → 4a と同じ誤り。`extras` が null → `invalidArgument`。
+  - `count`: `request` が 0 以上の整数でない・区画が配列でない・`MASK_MAX_VOLUMES` を越える → `invalidArgument`。handle が今の bundle と違う・bundle でない → 4a と同じ誤り。`extras` が null → `invalidArgument`。
   - 最初に `full: true` の知らせ(台帳の今)を送り、`counted` のたびに `full: false` を送る。鍵が同じ区画が 2 つあれば、両方の id の行を送る。
   - 新しい `count` は前の `count` を取り消す(前の頼みは `aborted`)。`countCancel` も同じ。
   - 書き出しが動いている間(`exportBusy()`)の `count` は、ヘルパーへ送らずに `aborted`。
@@ -438,7 +441,7 @@ readonly overlayLayer: Signal<{ readonly value: MaskOverlayValue; readonly editi
 setOverlay(on: boolean): void;
 ```
 
-段は main が決める(落ち着いたとき: 段 2 から下へ、幅が 4,096 以下になる一番細かい段。`coarse` のとき: 段 0 と粗い隠れの判定)。
+段は main が決める。`coarse` のときは段 0 と粗い隠れの判定。落ち着いたときは段 2 で頼み、応えの幅が 4,096 を越えたら 1 つ粗い段で頼み直して、そのデータセットで使う段として覚える(次からは覚えた段で頼む)。
 
 - [ ] **Step 1: `overlayPixels` の試験を書く**(移す元の `overlay-layer.ts` の色の決まり)。見えている所の中 0.35・縁 0.9、隠れている所の中 0.1・縁 0.5(縁 = 上下左右の隣と区分が違う画素)。`edgeOnly` は縁だけ(濃さ 0.8)。2 つの区画が重なる画素は濃い方。範囲の外は透明。キューブは面ごと。
 - [ ] **Step 2: main とレンダラのサービスの試験を書く。**
