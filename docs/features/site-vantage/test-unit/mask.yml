@@ -4,7 +4,7 @@
 # 操作パネル・窓・区画は TestBed を使わず、原文を読むか、部品を偽の注入で作る(hide-volume-sources.test.ts と同じ形)。客の section は今ある区画の ID で代える('mask' の区画はタスク 4 で足す)。
 # タスク 3(UT-9397〜UT-9420。UT-9419・UT-9420 は見直しの直し): MaskBackend は作り物の読み取りプロセスの口、UT-9401 は backend-bundle.test.ts の本物の BundleReader。MaskService は作り物の bridge と本物の HideVolumeService(実物の SettingsService・NoticeService)。UT-9415〜UT-9418 はタスク 1・2 の見直しの分。
 # タスク 4(UT-9421〜UT-9441。UT-9439〜UT-9441 は見直しで足した共有の埋め込みの枠): 区画・属性の欄は TestBed を使わず、MaskService・HideVolumeService の作り物で部品を注入の文脈で作り、出す条件と押下の結び付けは原文で見る。UT-9436〜UT-9438 はタスク 3 の見直しの分(本物の HideVolumeService の上の MaskService)。
-# タスク 5(UT-9442〜UT-9465): 書き出しの道具の見つけ方と子プロセス。UT-9442〜UT-9454 は bundle-editor の node-locator・export-host・export-cleanup・progress-throttle・export-lines の試験を移したもの(偽の spawn・偽の時計)。CLI の原文は型を辿らせずに読む(UT-9450 は core の dist を要る)。
+# タスク 5(UT-9442〜UT-9465): 書き出しの道具の見つけ方と子プロセス。UT-9442〜UT-9454 は bundle-editor の node-locator・export-host・export-cleanup・progress-throttle・export-lines の試験を移したもの(偽の spawn・偽の時計)。CLI の原文は型を辿らせずに読むか、文面を読む(UT-9450。core の dist に頼らない)。
 cases:
   - id: UT-9357
     type: blackbox
@@ -1133,8 +1133,8 @@ cases:
     design_ref: "detailed-design.md §73.8.3"
     spec_file: packages/app/test/main/mask/export-cleanup.test.ts
     implemented: true
-    input: "pid 700・701 の .partial と作業フォルダ、bundle-editor-app-700-c、ファイルの bundle-editor-700-f を置いた 2 つのフォルダに、cleanupExport と CLI の removeLeftoversSync を当てる"
-    expected: "700 の .partial と作業フォルダと renamed の out.bundle が消え、ほかは残る。CLI の規則と残りが一致する。renamed が空なら out.bundle は残る"
+    input: "pid 700・701 の .partial と作業フォルダ、bundle-editor-app-700-c、ファイルの bundle-editor-700-f を置いた 2 つのフォルダに、cleanupExport と、CLI の原文から読んだ core の WORK_DIR_PREFIX・CLI の PARTIAL_NAME で組んだ CLI の規則を当てる。core の tempSiblingPath で作った .partial(この試験の pid)"
+    expected: "700 の .partial と作業フォルダと renamed の out.bundle が消え、ほかは残る。CLI の規則と残りが一致する。renamed が空なら out.bundle は残る。CLI の値・判定の行は app と同じ。tempSiblingPath の .partial は消える"
   - id: UT-9451
     type: blackbox
     title: "進捗は 100 ms に 1 回までにまとめ、終わりのメッセージの前に保留中の最後の進捗を必ず送る"

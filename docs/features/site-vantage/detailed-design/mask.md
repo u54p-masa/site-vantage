@@ -326,7 +326,7 @@ renderer の口 `mask()`(`shared/test-probe.ts` の `MaskRendererProbe`。式は
 | ファイル | 中身 |
 |---|---|
 | `src/main/mask/export-host.ts`(新規) | `ExportHost`(bundle-editor の `export-host.ts` を移したもの)。`EXPORT_ABORT_TIMEOUT_MS`(10 秒)・`EXPORT_PROCESS_EXITED`、main の中の出来事の型 `ExportEvent`(パスと `params` を含む)・`ExportStartArgs`・`ExportStartResult` |
-| `src/main/mask/export-cleanup.ts`(新規) | kill・異常終了の後片付け `cleanupExport`(bundle-editor のものを移した。規則は CLI の `removeLeftoversSync` と同じ) |
+| `src/main/mask/export-cleanup.ts`(新規) | kill・異常終了の後片付け `cleanupExport`(bundle-editor のものを移した。規則は CLI の `removeLeftoversSync` と同じ)。規則の値 `CLI_WORK_DIR_PREFIX`・`PARTIAL_NAME` |
 | `src/main/mask/export-lines.ts`(新規) | `--progress-json` の行の読み手 `parseExportLine`・`LineSplitter`(bundle-editor の `shared/export-lines.ts` を移した) |
 | `src/main/mask/progress-throttle.ts`(新規) | 進捗の間引き `ProgressThrottle`(100 ms に 1 回) |
 | `src/main/mask/mask-backend.ts` | `MaskBackend` に書き出しの口(下)と `exportEvent`・`bundleClosed`、写しの関数 `toMaskExportEvent`。`registerMaskIpc` に 6 本 |
@@ -390,7 +390,7 @@ renderer の口 `mask()`(`shared/test-probe.ts` の `MaskRendererProbe`。式は
 |---|---|---|
 | UT-9442〜UT-9444 | `MaskTools`(§73.7) | 環境変数・在るファイルの集合・platform を差し替え、`--version` は偽の子 |
 | UT-9445〜UT-9449 | `ExportHost`(§73.8.3) | 偽の `spawn`(pid 700。標準入力の `end`・`kill` を記録し、行を流す) |
-| UT-9450 | `cleanupExport` と CLI の `removeLeftoversSync`(§73.8.3) | 一時フォルダに同じ配置を 2 つ作って両方を当てる。CLI の原文は型を辿らせずに読む(core の `dist` を要る) |
+| UT-9450 | `cleanupExport` と CLI の `removeLeftoversSync`(§73.8.3) | 一時フォルダに同じ配置を 2 つ作り、app の規則と、CLI の原文から読んだ値(core の `WORK_DIR_PREFIX`・CLI の `PARTIAL_NAME`)で組んだ CLI の規則を当てる。判定の行が CLI の原文と同じことも見る。`.partial` は core の `tempSiblingPath` で作る。CLI の入口(`@bundle-editor/core` を `dist` から読む)は import しない |
 | UT-9451 | `ProgressThrottle`(§73.8.4) | 偽の時計 |
 | UT-9452〜UT-9454 | 行の読み手と CLI の書き手(§73.8.3) | CLI の `ProgressJsonWriter` の原文を型を辿らせずに読む |
 | UT-9455〜UT-9461 | `MaskBackend` の書き出しの口と `registerMaskIpc`(§73.8.2・§73.8.4・§73.8.5) | 作り物の読み取りプロセス・道具・`ExportHost`・ダイアログ |

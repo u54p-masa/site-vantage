@@ -6,8 +6,8 @@ import { dirname, join } from 'node:path';
 
 /** CLI の作業領域の名前の頭(core の WORK_DIR_PREFIX)。 */
 export const CLI_WORK_DIR_PREFIX = 'bundle-editor-';
-/** 出力の一時ファイルの名前 .<出力名>.<pid>-<乱数>.partial(core の tempSiblingPath の形)から pid を取る。 */
-const PARTIAL_NAME = /^\..+\.([0-9]+)-[^.]+\.partial$/;
+/** 出力の一時ファイルの名前 .<出力名>.<pid>-<乱数>.partial(core の tempSiblingPath の形)から pid を取る(CLI の PARTIAL_NAME と同じ。試験が突き合わせる)。 */
+export const PARTIAL_NAME = /^\..+\.([0-9]+)-[^.]+\.partial$/;
 
 /** dirs の直下から、名前に pid を持つ .partial のファイルと bundle-editor-<pid>- で始まるフォルダを消す。消せないものは飛ばす。 */
 export function removeExportLeftovers(dirs: readonly string[], pid: number): void {
