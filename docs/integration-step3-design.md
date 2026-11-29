@@ -1,6 +1,6 @@
 # 統合の手順 3 の設計: データの入口を 2 つにする
 
-状態: **案(了承の前)**。了承をもらうまで、製品のコードは書かない。
+状態: **了承済み(2026-11-29)**。実装の計画は [integration-step3-plan.md](integration-step3-plan.md)。
 書いた日: 2026-11-29。上位の計画は [integration-plan.md](integration-plan.md) §3 の手順 3。
 
 ## 1. 何をするか、なぜか
