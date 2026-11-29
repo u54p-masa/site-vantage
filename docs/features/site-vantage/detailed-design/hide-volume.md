@@ -1,8 +1,8 @@
-<!-- detailed-design.md のパーツ(§62 スペースクリア)。節番号(§)は通し番号。§62.15〜§62.23 はパーツ hide-volume-session.md、§62.24 はパーツ hide-volume-fill.md、§62.25 はパーツ hide-volume-orientation.md、§62.26 はパーツ hide-volume-point-display.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§62 スペースクリア)。節番号(§)は通し番号。§62.15〜§62.23 はパーツ hide-volume-session.md、§62.24 はパーツ hide-volume-fill.md、§62.25 はパーツ hide-volume-orientation.md、§62.26 はパーツ hide-volume-point-display.md、§62.27 はパーツ hide-volume-map.md、§62.28 はパーツ hide-volume-guest.md。目次: ../detailed-design.md -->
 
 ## 62. スペースクリア(立体の中の点群を描かない)
 
-機能設計は functional-design.md §62(パーツ hide-volume.md・hide-volume-session.md・hide-volume-3d.md)。移植元は mmview2 の pointcloud-hide-volume で、操作と見え方の正は mmview2 のコード(`pc-hide-volume-*`・`cad/cad-transform-gizmo.ts`・lib の `LibTooltip`)とする。判定の式・形の表の詰め方・上限は移植元と同じにし、差し込み(IVION の素材への `onBeforeCompile`)は自前の材質の原文に置き換える。立体を置いて整えるセッション(状態・幾何・持ち手・ハンドル・操作パネル・窓)はパーツ hide-volume-session.md の §62.15〜§62.23、縞の塗りと塗る範囲はパーツ hide-volume-fill.md の §62.24、立体の向き(基準の点・向き・局所座標の形と写像)はパーツ hide-volume-orientation.md の §62.25、作成・編集中の点群の見せ方はパーツ hide-volume-point-display.md の §62.26 に置く。
+機能設計は functional-design.md §62(パーツ hide-volume.md・hide-volume-session.md・hide-volume-3d.md)。移植元は mmview2 の pointcloud-hide-volume で、操作と見え方の正は mmview2 のコード(`pc-hide-volume-*`・`cad/cad-transform-gizmo.ts`・lib の `LibTooltip`)とする。判定の式・形の表の詰め方・上限は移植元と同じにし、差し込み(IVION の素材への `onBeforeCompile`)は自前の材質の原文に置き換える。立体を置いて整えるセッション(状態・幾何・持ち手・ハンドル・操作パネル・窓)はパーツ hide-volume-session.md の §62.15〜§62.23、縞の塗りと塗る範囲はパーツ hide-volume-fill.md の §62.24、立体の向き(基準の点・向き・局所座標の形と写像)はパーツ hide-volume-orientation.md の §62.25、作成・編集中の点群の見せ方はパーツ hide-volume-point-display.md の §62.26 に置く。編集のセッションをほかの機能(客)へ貸す口はパーツ hide-volume-guest.md の §62.28 に置く。
 
 ### 62.1. ファイル構成
 

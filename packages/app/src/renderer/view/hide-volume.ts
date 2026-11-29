@@ -4,11 +4,12 @@
 import { depthClipPlanes, type DepthSlab } from './crop-mode.ts';
 import { DataTexture, FloatType, NearestFilter, RGBAFormat } from 'three';
 import type { AffineMatrix12, HideFillMode } from '../../shared/bridge-api.ts';
-import { HIDE_VOLUME_LIMITS, type HideVolume } from '../../shared/hide-volume.ts';
+import { HIDE_VOLUME_LIMITS } from '../../shared/hide-volume.ts';
 import { applyHideLocalMap, hideLocalMap, hideOrientationMatrix, type HideLocalMap, type HidePose } from '../../shared/hide-volume-pose.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { Vec2 } from '../volume/polygon.ts';
 import type { CloudCamera } from './cloud-camera.ts';
+import type { HideSession } from './hide-volume-session.ts';
 import { cropAxes, type CropBox } from './crop-box.ts';
 
 export const HIDE_MAX_VOLUMES = HIDE_VOLUME_LIMITS.maxEnabled;
@@ -264,9 +265,12 @@ export interface HideOutlineSession extends HidePose {
   readonly top: number;
 }
 
+/** 輪郭の層が描く立体(HideVolume はこの形を含む。客の立体もこの形で渡す。詳細設計 §62.28.5)。 */
+export type HideOutlineVolume = HidePose & { readonly id: string; readonly vertices: readonly Vec2[]; readonly bottom: number; readonly top: number };
+
 /** 枠線の層へ渡す状態(詳細設計 §62.14.2)。 */
 export interface HideVolumeLayerState {
-  readonly volumes: readonly HideVolume[];
+  readonly volumes: readonly HideOutlineVolume[];
   /** 形状の表示が入っている立体の ID。 */
   readonly outlined: ReadonlySet<string>;
   readonly hoverId: string | null;
@@ -293,6 +297,13 @@ export interface HideOutlineStyle {
 
 /** three の Plane の形 [nx, ny, nz, constant](n · p + constant ≥ 0 を残す)。 */
 export type HideClipPlane = readonly [number, number, number, number];
+
+/** viewport の輪郭の effect が使う: セッションの形(置く前・セッション無し・客のセッションは null。客の形は客の層が描く。詳細設計 §62.28.5)。 */
+export function hideOutlineSession(session: HideSession | null, guest: boolean): HideOutlineSession | null {
+  const shape = session?.shape ?? null;
+  if (session === null || shape === null || guest) return null;
+  return { id: session.targetId, origin: shape.origin, orientationDeg: shape.orientationDeg, vertices: shape.vertices, bottom: shape.bottom, top: shape.top };
+}
 
 /** 描く項目: 一覧の順に、形状の表示が入っている立体とホバーの立体を並べ、ホバーの立体を最後へ回す(除去の入切は見ない)。
  * 直している立体は形状の表示によらずその位置でセッションの形(プレビュー)に置き換え、追加のセッションは末尾にプレビューで足す。 */

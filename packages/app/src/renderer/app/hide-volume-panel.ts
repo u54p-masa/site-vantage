@@ -247,8 +247,8 @@ export class HideVolumePanel {
   protected readonly maxEnabled = HIDE_VOLUME_LIMITS.maxEnabled;
   /** 埋め込みの見出しの題(追加か編集か)。 */
   protected readonly embedTitle = computed(() => this.i18n.t(this.hide.session()?.kind === 'edit' ? 'hideVolume.editor.titleEdit' : 'hideVolume.editor.titleCreate'));
-  /** 埋め込みの操作パネルを出すか(セッションがあり、埋め込みの姿)。 */
-  protected readonly embedShown = computed(() => this.hide.session() !== null && this.#settings.settings().panels.hideVolume.dock === 'embed');
+  /** 埋め込みの操作パネルを出すか(スペースクリアのセッションがあり、埋め込みの姿。客のセッションは客の区画に埋め込む。§62.28.4)。 */
+  protected readonly embedShown = computed(() => this.hide.session() !== null && this.hide.guest() === null && this.#settings.settings().panels.hideVolume.dock === 'embed');
   /** 区画の本体の高さ(ResizeObserver で読む)。 */
   readonly #bodyHeight = signal(0);
   /** 分割ハンドルのドラッグの暫定値(ドラッグしていなければ null)。 */

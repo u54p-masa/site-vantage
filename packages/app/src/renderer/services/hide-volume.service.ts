@@ -1,7 +1,9 @@
 // スペースクリアの一覧・除去の入切・形状の表示・知らせ・セッション(置いて整える)・保存・ホバー・視点(詳細設計 §62.7、機能設計 §62.3・§62.4・§62.8)。
 // 立体の正はこの signal で、保存は保存・削除・除去の入切で settings:update の hideVolume で列を丸ごと書く。形状の表示は画面の状態で、設定に書かない。
 // セッションの状態と遷移は hide-volume-session.ts の純関数で、このサービスは signal に載せて当てるだけにする。
-import { computed, signal } from '@angular/core';
+// セッションはほかの機能(客)にも貸す(詳細設計 §62.28)。客のセッションの間も editing・placing・session は真の値を返し、保存は客の口へ渡す。
+import { computed, signal, type Type } from '@angular/core';
+import type { RightSectionId } from '../../shared/right-sections.ts';
 import { HIDE_VOLUME_LIMITS, findHideVolumes, type HideVolume } from '../../shared/hide-volume.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
 import type { RelocationAction } from '../app/model3d/model3d-ui.ts';
@@ -51,6 +53,33 @@ export interface HideVolumeViewPort {
 /** 区画の知らせの行の理由。 */
 export type HidePanelNotice = 'hideLimit';
 
+/** 客が替えられる、機能の名前を含む文言(詳細設計 §62.28.2)。 */
+export type HideGuestText = 'titleCreate' | 'titleEdit' | 'guideBeforePlace' | 'pointsInsideOnly' | 'pointsHighlight';
+/** HideGuestText → スペースクリアの鍵。 */
+export const HIDE_TEXT_KEYS: Readonly<Record<HideGuestText, string>> = {
+  titleCreate: 'hideVolume.editor.titleCreate',
+  titleEdit: 'hideVolume.editor.titleEdit',
+  guideBeforePlace: 'hideVolume.editor.guide.beforePlace',
+  pointsInsideOnly: 'hideVolume.editor.pointDisplay.insideOnly',
+  pointsHighlight: 'hideVolume.editor.pointDisplay.highlight',
+};
+
+/** セッションを借りる機能(詳細設計 §62.28.1)。 */
+export interface HideGuest {
+  /** 機能の名前('mask')。 */
+  readonly key: string;
+  /** 操作パネルを埋め込む右の区画。 */
+  readonly section: RightSectionId;
+  /** 機能ごとに替える文言の鍵(無いものはスペースクリアの鍵)。 */
+  readonly textKeys: Partial<Record<HideGuestText, string>>;
+  /** 属性編集のモードで、名前の欄の下に出す部品(無ければ null)。 */
+  readonly attributes: Type<unknown> | null;
+  /** [保存]。真を返したらセッションを終える。偽なら終えない(知らせは客が出す)。 */
+  save(session: HideSession): Promise<boolean>;
+  /** セッションが終わった(保存・キャンセル・サイトの切り替え)。 */
+  ended?(): void;
+}
+
 export interface HideSiteKey {
   readonly instanceId: string;
   readonly siteId: number;
@@ -81,8 +110,13 @@ export class HideVolumeService {
   readonly outlined = signal<ReadonlySet<string>>(new Set());
   /** 区画の知らせの行の理由。 */
   readonly notice = signal<HidePanelNotice | null>(null);
-  /** 置いて整えているセッション(§62.15)。 */
+  /** 置いて整えているセッション(§62.15)。客のセッションもここに置く(§62.28)。 */
   readonly session = signal<HideSession | null>(null);
+  readonly #guest = signal<HideGuest | null>(null);
+  /** 客のセッションの持ち主(スペースクリアのセッションと、セッションが無いときは null。§62.28)。 */
+  readonly guest = this.#guest.asReadonly();
+  /** 客の保存を待っているセッション(待つ間の 2 度目の保存を捨てる。§62.28.3)。 */
+  #guestSaving: HideSession | null = null;
   /** 2D フロアマップでドラッグしているもの(地図が置き、3D 表示の持ち手が読む。ドラッグは 3D 表示と地図を合わせて同時に 1 つ。§62.27.4)。 */
   readonly mapDrag = signal<'corner' | 'vertex' | 'mid' | 'rotate' | 'inside' | 'gizmo' | null>(null);
   /** 右パネルの行にマウスを載せている立体の ID。 */
@@ -105,9 +139,9 @@ export class HideVolumeService {
   });
   /** 除去が入っている立体の数。 */
   readonly enabledCount = computed(() => this.volumes().filter((v) => v.enabled).length);
-  /** 3D 表示で描かない立体(除去が入っていて、セッションで直している最中でないもの。一覧の順に上限まで)。 */
+  /** 3D 表示で描かない立体(除去が入っていて、セッションで直している最中でないもの。一覧の順に上限まで)。客のセッションの立体はスペースクリアの立体でないので外さない(§62.28.4)。 */
   readonly shapes = computed<readonly HideShape[]>(() => {
-    const editingId = this.session()?.targetId ?? null;
+    const editingId = this.#editingId();
     return this.volumes()
       .filter((v) => v.enabled && v.id !== editingId)
       .slice(0, HIDE_VOLUME_LIMITS.maxEnabled)
@@ -145,6 +179,7 @@ export class HideVolumeService {
     const cur = this.#site();
     if (cur === key || (cur !== null && key !== null && cur.instanceId === key.instanceId && cur.siteId === key.siteId)) return;
     this.session.set(null);
+    this.#endGuest();
     this.#site.set(key);
     this.outlined.set(new Set());
     this.hoverId.set(null);
@@ -153,6 +188,35 @@ export class HideVolumeService {
   }
 
   // ---- セッション ----
+
+  /** 客のセッションを始める(§62.28.3)。canStart() が偽なら何もせず偽。真なら beforeStart() を呼んで session と guest を入れる。 */
+  startGuest(guest: HideGuest, session: HideSession): boolean {
+    if (!this.canStart()) return false;
+    this.#deps.beforeStart();
+    this.#guestSaving = null;
+    this.#guest.set(guest);
+    this.session.set(session);
+    return true;
+  }
+
+  /** 今のセッションの文言の鍵(客の鍵があればそれ、無ければ HIDE_TEXT_KEYS。§62.28.2)。 */
+  textKey(name: HideGuestText): string {
+    return this.#guest()?.textKeys[name] ?? HIDE_TEXT_KEYS[name];
+  }
+
+  /** スペースクリアのセッションで直している立体の ID(追加・セッション無し・客のセッションは null。客の立体は一覧の立体でない。§62.28.4)。 */
+  #editingId(): string | null {
+    return this.#guest() === null ? (this.session()?.targetId ?? null) : null;
+  }
+
+  /** 客を外して ended を呼ぶ(客がいなければ何もしない)。 */
+  #endGuest(): void {
+    const g = this.#guest();
+    if (g === null) return;
+    this.#guest.set(null);
+    this.#guestSaving = null;
+    g.ended?.();
+  }
 
   /** 追加のセッションを始める(at が null なら置く前、点ならその点と面の法線 normal で矩形を置いた状態。§62.25.11)。 */
   startCreate(at: Vec3 | null, normal: Vec3 | null = null): void {
@@ -240,10 +304,16 @@ export class HideVolumeService {
     if (next !== s) this.session.set(next);
   }
 
-  /** 保存: 追加は除去 OFF・形状 非表示で末尾に足し、編集は同じ行を置き換える(除去の入切と形状の表示は前のまま)。保存してセッションを終える。 */
+  /** 保存: 追加は除去 OFF・形状 非表示で末尾に足し、編集は同じ行を置き換える(除去の入切と形状の表示は前のまま)。保存してセッションを終える。
+   * 客のセッションは客の save へ渡し、一覧・設定・created に触らない(§62.28.3)。 */
   save(): void {
     const s = this.session();
     if (s === null || saveBlock(s) !== null) return;
+    const guest = this.#guest();
+    if (guest !== null) {
+      this.#saveGuest(guest, s);
+      return;
+    }
     const list = this.volumes();
     const id = s.targetId ?? this.#deps.newId?.() ?? crypto.randomUUID();
     const enabled = s.targetId === null ? false : (list.find((v) => v.id === s.targetId)?.enabled ?? false);
@@ -266,15 +336,31 @@ export class HideVolumeService {
     void this.#deps.settings.patch({ panels: { hideVolume: { pointsHighlight: !this.pointDisplay().highlight } } });
   }
 
-  /** やめる(保存しない)。 */
+  /** 客の保存: 待つ間の 2 度目は捨てる。真が返り、セッションと客が呼んだときのままなら、セッションを終えて ended を呼ぶ(§62.28.3)。 */
+  #saveGuest(guest: HideGuest, s: HideSession): void {
+    if (this.#guestSaving !== null) return;
+    this.#guestSaving = s;
+    void guest
+      .save(s)
+      .catch(() => false)
+      .then((done) => {
+        if (this.#guestSaving === s) this.#guestSaving = null;
+        if (!done || this.session() !== s || this.#guest() !== guest) return;
+        this.session.set(null);
+        this.#endGuest();
+      });
+  }
+
+  /** やめる(保存しない)。客のセッションなら ended を呼ぶ。 */
   cancel(): void {
     if (this.session() !== null) this.session.set(null);
+    this.#endGuest();
   }
 
   /** 置いた後なら、セッションの形を見る視点へ移す(題・移動ハンドルのダブルクリック)。 */
   viewSession(): void {
     const shape = this.session()?.shape ?? null;
-    if (shape !== null) this.#viewShape(shape);
+    if (shape !== null) this.viewShape(shape);
   }
 
   /** その立体(セッションで直している立体ならセッションの形)を見る視点へ移す。選択・入切・形状の表示は変えない(行のダブルクリック)。 */
@@ -282,10 +368,11 @@ export class HideVolumeService {
     const v = this.volumes().find((x) => x.id === id);
     if (v === undefined) return;
     const s = this.session();
-    this.#viewShape(s !== null && s.targetId === id && s.shape !== null ? s.shape : v);
+    this.viewShape(s !== null && this.#editingId() === id && s.shape !== null ? s.shape : v);
   }
 
-  #viewShape(shape: HideShape): void {
+  /** その形を見る視点へ移す(客が行のダブルクリックで使う。§62.28.4)。 */
+  viewShape(shape: HideShape): void {
     const view = this.#view;
     const camera = view?.camera() ?? null;
     if (view === null || camera === null) return;
@@ -316,7 +403,7 @@ export class HideVolumeService {
 
   /** まとめての除去の入切(直している立体を除く)。ON は一覧の順に上限まで入れ、入れられなかった立体があれば知らせを出す。変わる立体が無ければ保存しない。 */
   setEnabled(ids: readonly string[], on: boolean): void {
-    const editingId = this.session()?.targetId ?? null;
+    const editingId = this.#editingId();
     const set = new Set(ids.filter((id) => id !== editingId));
     let count = this.enabledCount();
     let refused = false;
@@ -346,7 +433,7 @@ export class HideVolumeService {
 
   /** まとめての形状の表示(直している立体を除く)。 */
   setOutlinedMany(ids: readonly string[], on: boolean): void {
-    const editingId = this.session()?.targetId ?? null;
+    const editingId = this.#editingId();
     const known = new Set(this.volumes().map((v) => v.id));
     const targets = ids.filter((id) => id !== editingId && known.has(id));
     if (targets.length === 0) return;
@@ -368,13 +455,13 @@ export class HideVolumeService {
   /** まとめての削除(セッションの間も行う)。直している立体を除いた対象が無ければ偽。確認(件数と外した数)の後に除いて保存し、真を返す。
    * excluded は区画が bulkDeleteTargets で外した数(ids に直している立体が残っていればそれも数える)。 */
   async removeMany(ids: readonly string[], excluded = 0): Promise<boolean> {
-    const editingId = this.session()?.targetId ?? null;
+    const editingId = this.#editingId();
     const set = new Set(ids);
     const targets = this.volumes().filter((v) => set.has(v.id) && v.id !== editingId);
     if (targets.length === 0) return false;
     const left = editingId !== null && set.has(editingId) && this.volumes().some((v) => v.id === editingId) ? 1 : 0;
     if (!(await this.#deps.confirmRemoveMany(targets.length, excluded + left))) return false;
-    const now = this.session()?.targetId ?? null;
+    const now = this.#editingId();
     const drop = new Set(targets.map((v) => v.id).filter((id) => id !== now));
     if (drop.size === 0) return false;
     this.#put(this.volumes().filter((v) => !drop.has(v.id)));
@@ -385,7 +472,7 @@ export class HideVolumeService {
   focus(id: string): void {
     const v = this.volumes().find((x) => x.id === id);
     if (v === undefined) return;
-    if (this.session()?.targetId !== id && !v.enabled) this.toggle(id, true);
+    if (this.#editingId() !== id && !v.enabled) this.toggle(id, true);
     this.viewVolume(id);
   }
 

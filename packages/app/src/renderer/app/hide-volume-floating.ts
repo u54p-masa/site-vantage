@@ -1,6 +1,6 @@
 // スペースクリアの操作パネルの浮いた窓(詳細設計 §62.21.2、機能設計 §62.4.2)。アプリの外枠に sv-model3d-floating と並べて 1 つ置く。
 // 構成・CSS・中央パネルの箱の読み方・位置と幅の挟み方・ドラッグと伸縮の保存の契機は 3D モデルの窓(model3d-floating.ts、§64.5)の写しで、純関数は model3d-dock/floating-layout.ts を共有する。
-// 違い: 移動ハンドルの題はセッションの題、ロック・表示は置かない(「右パネルへ埋め込む」と閉じるだけ)、閉じるはキャンセル(ツールチップは「閉じる」)、移動ハンドルのダブルクリックはその形を見る視点へ移る(viewSession)、保存先は panels.hideVolume。
+// 違い: 移動ハンドルの題はセッションの題(客のセッションは客の鍵。§62.28.2)、ロック・表示は置かない(「右パネルへ埋め込む」と閉じるだけ)、閉じるはキャンセル(ツールチップは「閉じる」)、移動ハンドルのダブルクリックはその形を見る視点へ移る(viewSession)、保存先は panels.hideVolume。
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FLOAT_MIN_HEIGHT_PX, FLOAT_WIDTH_PX, clampFloat, dragFloat, floatMaxHeight, floatWidthToSave, type FloatPos } from '../model3d-dock/floating-layout.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
@@ -91,7 +91,7 @@ export class HideVolumeFloating {
 
   /** 窓を出す: セッションがあり、浮いた姿で、サイトを開いている(詳細設計 §62.21.2)。 */
   protected readonly shown = computed(() => this.hide.session() !== null && this.#settings.settings().panels.hideVolume.dock === 'float' && this.#site.openHandle() !== null);
-  protected readonly title = computed(() => this.i18n.t(this.hide.session()?.kind === 'edit' ? 'hideVolume.editor.titleEdit' : 'hideVolume.editor.titleCreate'));
+  protected readonly title = computed(() => this.i18n.t(this.hide.textKey(this.hide.session()?.kind === 'edit' ? 'titleEdit' : 'titleCreate')));
   protected readonly width = computed(() => this.#settings.settings().panels.hideVolume.width);
   protected readonly pos = computed<FloatPos>(() => {
     const d = this.#drag();

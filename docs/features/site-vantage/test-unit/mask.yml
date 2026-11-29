@@ -1,0 +1,197 @@
+# test-unit.yml の分割パーツ(マスク: 統合の手順 4a。スペースクリアの編集のセッションを客に貸す口から)。帯は UT-9357 から(手順 4a のタスクが順に足す)。core に足す試験は UT-2082 から。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通(タスク 1。UT-9357〜UT-9372): HideVolumeService は hide-volume.service.test.ts と同じく、実物の SettingsService と NoticeService を偽の bridge の上で作る。輪郭の層は WebGL を持たない Scene の上に直接作る(hide-volume-layer.test.ts と同じ形)。
+# 操作パネル・窓・区画は TestBed を使わず、原文を読むか、部品を偽の注入で作る(hide-volume-sources.test.ts と同じ形)。客の section は今ある区画の ID で代える('mask' の区画はタスク 4 で足す)。
+cases:
+  - id: UT-9357
+    type: blackbox
+    title: "startGuest は canStart が偽(サイト無し・箱無し・busy・セッション中)なら何もせず偽を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の HideVolumeService.startGuest"
+    design_ref: "detailed-design.md §62.28.1, detailed-design.md §62.28.3"
+    spec_file: packages/app/test/renderer/services/hide-volume-guest.test.ts
+    implemented: true
+    input: "サイトを開かない・箱を null・busy を真・追加のセッション中、の 4 つで startGuest(客, 編集のセッション)"
+    expected: "どれも偽で、session は前のまま、guest は null、beforeStart の回数は変わらない"
+  - id: UT-9358
+    type: blackbox
+    title: "startGuest は真のとき beforeStart を 1 回呼び、session と guest に渡した物を入れる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の HideVolumeService.startGuest・guest"
+    design_ref: "detailed-design.md §62.28.1, detailed-design.md §62.28.3"
+    spec_file: packages/app/test/renderer/services/hide-volume-guest.test.ts
+    implemented: true
+    input: "サイト A/1 を開いて startGuest(客, 編集のセッション)"
+    expected: "真。beforeStart 1 回、session() は渡したセッション、guest() は渡した客、editing() 真、canStart() 偽"
+  - id: UT-9359
+    type: blackbox
+    title: "客のセッションの save は guest.save を session で 1 回呼び、真なら session と guest を外して ended を 1 回呼び、一覧・設定・created に触らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の HideVolumeService.save(客)"
+    design_ref: "detailed-design.md §62.28.3"
+    spec_file: packages/app/test/renderer/services/hide-volume-guest.test.ts
+    implemented: true
+    input: "客のセッションで save() し、guest.save に真を返す"
+    expected: "guest.save は 1 回でそのセッションを受け、session・guest は null、ended 1 回、settingsUpdate は呼ばれず、volumes は同じ配列、created は null"
+  - id: UT-9360
+    type: blackbox
+    title: "客のセッションの save は guest.save が偽(reject を含む)なら session と guest をそのままにし、ended を呼ばない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の HideVolumeService.save(客)"
+    design_ref: "detailed-design.md §62.28.3"
+    spec_file: packages/app/test/renderer/services/hide-volume-guest.test.ts
+    implemented: true
+    input: "a. 客のセッションで save() し、guest.save に偽を返す b. guest.save が reject し、もう一度 save()"
+    expected: "a. session・guest は前のまま、ended は呼ばれない b. a と同じで、2 度目の save は guest.save を呼ぶ"
+  - id: UT-9361
+    type: blackbox
+    title: "客のセッションの save は待つ間の 2 度目を捨て、待つ間に cancel されたら真が返っても何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の HideVolumeService.save(客)・cancel"
+    design_ref: "detailed-design.md §62.28.3"
+    spec_file: packages/app/test/renderer/services/hide-volume-guest.test.ts
+    implemented: true
+    input: "a. save() を 2 回続けてから真を返す b. save() の後に cancel()、次の客のセッションを始めてから前の答えに真を返し、今の客で save()"
+    expected: "a. guest.save 1 回、ended 1 回 b. ended は cancel の 1 回だけ、session と guest は次の客のもの、次の客の ended は呼ばれず、次の客の save は呼べる"
+  - id: UT-9362
+    type: blackbox
+    title: "客のセッションの save は saveBlock があれば guest.save を呼ばない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の HideVolumeService.save(客)"
+    design_ref: "detailed-design.md §62.28.3"
+    spec_file: packages/app/test/renderer/services/hide-volume-guest.test.ts
+    implemented: true
+    input: "名前を空にした編集のセッション・置く前の追加のセッションを客で始めて save()"
+    expected: "どちらも guest.save は呼ばれない"
+  - id: UT-9363
+    type: blackbox
+    title: "cancel と follow(別のサイト)は guest を外して ended を 1 回呼ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の HideVolumeService.cancel・follow"
+    design_ref: "detailed-design.md §62.28.3"
+    spec_file: packages/app/test/renderer/services/hide-volume-guest.test.ts
+    implemented: true
+    input: "a. 客のセッションで cancel() を 2 回 b. 同じサイトで follow、次に別のサイトで follow"
+    expected: "a. session・guest は null、ended 1 回(2 度目では増えない) b. 同じサイトでは終えず、別のサイトで session・guest が null、ended 1 回"
+  - id: UT-9364
+    type: blackbox
+    title: "textKey は客がいなければ HIDE_TEXT_KEYS の値、客の textKeys にある名前はその鍵、無い名前は HIDE_TEXT_KEYS の値"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の HIDE_TEXT_KEYS・HideVolumeService.textKey"
+    design_ref: "detailed-design.md §62.28.2"
+    spec_file: packages/app/test/renderer/services/hide-volume-guest.test.ts
+    implemented: true
+    input: "HIDE_TEXT_KEYS を読み、客なし・titleCreate と pointsHighlight を持つ客・cancel の後で textKey を引く"
+    expected: "HIDE_TEXT_KEYS は 5 つのスペースクリアの鍵。客なしと cancel の後はその値、客の間は titleCreate・pointsHighlight が客の鍵で、ほかは HIDE_TEXT_KEYS の値"
+  - id: UT-9365
+    type: blackbox
+    title: "客のセッションの間 shapes() は除去が入っている立体を全部含み(客の targetId で外さない)、viewShape は視点の口の placeViewAt を 1 回呼ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の HideVolumeService.shapes・viewShape"
+    design_ref: "detailed-design.md §62.28.1, detailed-design.md §62.28.4"
+    spec_file: packages/app/test/renderer/services/hide-volume-guest.test.ts
+    implemented: true
+    input: "除去が入った x・y と切りの z の一覧で、targetId が x の客のセッションを始め、shapes() を読み viewShape(形) を呼ぶ"
+    expected: "shapes は始める前も後も 2 つ。placeViewAt は 1 回で、hideViewpoint(hideVolumeBox(形)) の camera と target"
+  - id: UT-9366
+    type: blackbox
+    title: "options 無しの輪郭の層は今の群の名前と色"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-layer.ts の HideVolumeLayer(options 無し)"
+    design_ref: "detailed-design.md §62.28.5"
+    spec_file: packages/app/test/renderer/view/hide-volume-layer-options.test.ts
+    implemented: true
+    input: "立体 2 つ(片方はホバー)とプレビューを描き、setTopFill(true)"
+    expected: "group.name は HIDE_OUTLINE_GROUP_NAME、fillGroup.name は HIDE_FILL_GROUP_NAME、probe の色は HIDE_OUTLINE_COLOR とホバーの HIDE_OUTLINE_HOVER_COLOR、プレビューは HIDE_OUTLINE_COLOR と HIDE_PREVIEW_PX、水色の上面は HIDE_OUTLINE_COLOR"
+  - id: UT-9367
+    type: blackbox
+    title: "options の名前と色を渡すと、群の名前が替わり、立体の線・ホバー・プレビュー・塗りの縞・水色の上面にその色を使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume-layer.ts の HideVolumeLayerOptions・HideVolumeLayer、src/renderer/view/hide-volume-fill.ts の drawHideStripes"
+    design_ref: "detailed-design.md §62.28.5"
+    spec_file: packages/app/test/renderer/view/hide-volume-layer-options.test.ts
+    implemented: true
+    input: "a. { groupName: 'sv-mask-outline', fillGroupName: 'sv-mask-fill', color: 0x00a0ff } で UT-9366 と同じに描く b. 縞の canvas を塗った色を記録する偽物にして、options 無しと { color: 0x00a0ff } で塗りを作る"
+    expected: "a. 名前が替わり、probe の色・線の材質の色・プレビューの色・水色の上面の色が 0x00a0ff、プレビューの太さは HIDE_PREVIEW_PX b. 塗る色は黒の後に、options 無しは HIDE_FILL_STRIPE_COLORS の黄、色ありは #00a0ff"
+  - id: UT-9368
+    type: blackbox
+    title: "hideOutlineSession はセッションの形を返し、置く前・セッション無し・客のセッションは null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume.ts の hideOutlineSession"
+    design_ref: "detailed-design.md §62.28.5"
+    spec_file: packages/app/test/renderer/view/hide-volume-layer-options.test.ts
+    implemented: true
+    input: "(null, false)・置く前・置いた後の追加・編集を、客でない・客で渡す"
+    expected: "null・null・形(追加は id null、編集は id が targetId)・客なら null"
+  - id: UT-9369
+    type: blackbox
+    title: "hideOutlineItems は { id, origin, orientationDeg, vertices, bottom, top } だけの volumes を受け、ほかの項目を読まない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/hide-volume.ts の HideOutlineVolume・hideOutlineItems"
+    design_ref: "detailed-design.md §62.28.5"
+    spec_file: packages/app/test/renderer/view/hide-volume-layer-options.test.ts
+    implemented: true
+    input: "読んだ項目を記録する Proxy の立体と、もう 1 つの立体をホバー付きで渡す"
+    expected: "ホバーの立体が最後で、項目は渡した形に hover・preview を足したもの。読んだ項目は 6 つの中だけ"
+  - id: UT-9370
+    type: whitebox
+    title: "客の attributes があるとき、属性編集のモードの名前の欄の下にその部品を出す。無いとき属性編集のモードの DOM は今と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-ops-panel.ts のテンプレートと placeGuestAttributes"
+    design_ref: "detailed-design.md §62.28.2"
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "a. 操作パネルの原文の属性編集のモードを読む b. 記録する偽の置き場で placeGuestAttributes(null, 部品)・(置き場, 部品)・(置き場, null)"
+    expected: "a. 名前の欄・名前の誤り・@if (hide.guest()?.attributes)・置き場の順で、その @if を除くと今の属性編集のモードと同じ原文 b. 置き場が無ければ何もせず、あれば clear の後に部品を作り、部品が無ければ clear だけ"
+  - id: UT-9371
+    type: whitebox
+    title: "客の textKeys.titleCreate があるとき、浮かせる窓の題はその鍵の文言になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-floating.ts の title・src/renderer/app/hide-volume-ops-panel.ts の文言の引き方"
+    design_ref: "detailed-design.md §62.28.2"
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "窓と操作パネルの原文を読み、実物の HideVolumeService で titleCreate を持つ客のセッションを始めて textKey を引く。ja・en の辞書を読む"
+    expected: "窓の題は i18n.t(hide.textKey(…)) で、textKey('titleCreate') は客の鍵、titleEdit はスペースクリアの鍵。操作パネルは点の見せ方の 2 つと置く前の案内を hide.textKey で引く。HIDE_TEXT_KEYS の鍵は ja・en に在る"
+  - id: UT-9372
+    type: blackbox
+    title: "客のセッションの間、スペースクリアの区画は埋め込みの操作パネルを出さず、「追加」と行の編集が押せない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-panel.ts の embedShown・add・edit"
+    design_ref: "detailed-design.md §62.28.4"
+    spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
+    implemented: true
+    input: "埋め込みの姿で、実物の HideVolumeService を区画に注入し、スペースクリアの編集のセッション → cancel → 客のセッションで embedShown を読み、add()・edit('b') を押す。区画の原文を読む"
+    expected: "スペースクリアのセッションでは embedShown 真、客のセッションでは偽で canStart 偽、押しても session と guest は客のまま。「追加」と編集の aria-disabled は !hide.canStart() を見る"

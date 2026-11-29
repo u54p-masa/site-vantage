@@ -26,9 +26,10 @@ export type HideStripeContext = Pick<CanvasRenderingContext2D, 'fillStyle' | 'fi
 /**
  * 1 辺 size px の正方形に、黄と黒を交互にした斜め 45 度の縞を描く。帯の境は x + y が帯の長さの倍数の線で、
  * 1 枚の x + y の範囲が 1 組の長さの倍数なので、縦横に並べても継ぎ目で色が食い違わない(移植元の drawFillStripes と同じ手順)。
+ * light は黄の帯の代わりの色(客の層が渡す。詳細設計 §62.28.5)。
  */
-export function drawHideStripes(ctx: HideStripeContext, size: number): void {
-  const [yellow, black] = HIDE_FILL_STRIPE_COLORS.map((c) => `#${c.toString(16).padStart(6, '0')}`);
+export function drawHideStripes(ctx: HideStripeContext, size: number, light: number = HIDE_FILL_STRIPE_COLORS[0]): void {
+  const [yellow, black] = [light, HIDE_FILL_STRIPE_COLORS[1]].map((c) => `#${c.toString(16).padStart(6, '0')}`);
   const band = size / (2 * HIDE_FILL_PAIRS_PER_TILE);
   ctx.fillStyle = black!;
   ctx.fillRect(0, 0, size, size);

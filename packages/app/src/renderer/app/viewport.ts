@@ -27,7 +27,7 @@ import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { ViewPresetService } from '../services/view-preset.service.ts';
-import { hideClipPlanes, hideOutlinePoints } from '../view/hide-volume.ts';
+import { hideClipPlanes, hideOutlinePoints, hideOutlineSession } from '../view/hide-volume.ts';
 import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.ts';
 import { hideBoxCenter, hideModelOrigin, saveBlock as hideSaveBlock, pointDisplayBlock, shortcutBlock as hideShortcutBlock } from '../view/hide-volume-session.ts';
 import { HideVolumeLayer } from '../view/hide-volume-layer.ts';
@@ -1043,10 +1043,11 @@ export class Viewport implements OnDestroy {
       const outlined = this.hide.outlined();
       const hoverId = this.hide.hoverId();
       const session = this.hide.session();
+      const guest = this.hide.guest();
       const fill = this.#hideFill();
       untracked(() => {
-        const shape = session?.shape ?? null;
-        const s = session === null || shape === null ? null : { id: session.targetId, origin: shape.origin, orientationDeg: shape.orientationDeg, vertices: shape.vertices, bottom: shape.bottom, top: shape.top };
+        // 客のセッションの形はスペースクリアの層に描かない(客の層が描く。詳細設計 §62.28.5)。
+        const s = hideOutlineSession(session, guest !== null);
         this.#hideOutline.update(c === null ? null : { volumes, outlined, hoverId, session: s, fill });
         this.#engine?.requestRender();
       });
@@ -1943,7 +1944,8 @@ export class Viewport implements OnDestroy {
     const panelSettings = this.#settings.settings().panels;
     const p = panelSettings.hideVolume;
     const right = panelSettings.right;
-    const shown = s === null ? null : p.dock === 'float' ? 'float' : right.open && right.section === 'hideVolume' ? 'embed' : null;
+    // 埋め込みの区画は客のセッションなら客の区画(詳細設計 §62.28.5)。
+    const shown = s === null ? null : p.dock === 'float' ? 'float' : right.open && right.section === (this.hide.guest()?.section ?? 'hideVolume') ? 'embed' : null;
     const gizmo = this.#hideGizmo;
     return {
       outlines: this.#hideOutline.probe(),

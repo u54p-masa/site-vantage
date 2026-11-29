@@ -264,3 +264,4 @@ meta:
     - test-unit/map-gizmo.yml          # 2D フロアマップのギズモ: 部品の軸・矢印・円弧・当たり・ドラッグの量・描き方、スペースクリアと 3D モデルの置き方とドラッグ、地図の配線(帯は UT-9181〜UT-9210)
     - test-unit/floor-map-rotate.yml   # 2D フロアマップの回転と方位のボタン: 角度の丸め・回した写しと操作の純関数・回した地図のクロップの取っ手・設定 panels.map.rotation・FloorMapService の回転・部品の原文と辞書(帯は UT-7800〜UT-7899。UT-7815 以降は予備)
     - test-unit/bundle-source.yml      # 手元の bundle を開く: サイトの読み込みの口 SiteSource と機能の有無 SiteCapabilities・読み取りプロセス・作業フォルダ・見本の bundle・BundleSession(帯は UT-9261 から)
+    - test-unit/mask.yml               # マスク(統合の手順 4a): スペースクリアの編集のセッションを客に貸す口・輪郭の層の名前と色(帯は UT-9357 から)

@@ -420,7 +420,7 @@ cases:
     spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "viewport: 1 つの effect が controller()・hide.volumes()・hide.outlined()・hide.hoverId()・hide.session() を読み、untracked の中で HideVolumeLayer の update と requestRender を呼ぶ(hide.selectedId を読まない)。#start に scene.add と beforeEachRender の setView(hideClipPlanes(c.view.crop, c.view.depth), engine.width, engine.height)、ngOnDestroy に dispose、Pane3dHost の実装に hideOutline、installRendererProbe の並びに hideVolume。pane-3d: only に hideOutline の群、before に pushView、after に popView。view-engine: localClippingEnabled = true"
+    expected: "viewport: 1 つの effect が controller()・hide.volumes()・hide.outlined()・hide.hoverId()・hide.session()・hide.guest()(客のセッションの形は描かない。§62.28.5)を読み、untracked の中で HideVolumeLayer の update と requestRender を呼ぶ(hide.selectedId を読まない)。#start に scene.add と beforeEachRender の setView(hideClipPlanes(c.view.crop, c.view.depth), engine.width, engine.height)、ngOnDestroy に dispose、Pane3dHost の実装に hideOutline、installRendererProbe の並びに hideVolume。pane-3d: only に hideOutline の群、before に pushView、after に popView。view-engine: localClippingEnabled = true"
     note: "2026-11-09: 選択を形状の表示に替え、2D フロアマップの配線を外した(地図が持たないことは UT-7489)"
 
   - id: UT-6881

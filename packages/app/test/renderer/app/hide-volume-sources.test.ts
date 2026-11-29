@@ -1,17 +1,17 @@
-// スペースクリアの区画と配線の原文と辞書(詳細設計 §62.8・§62.10・§62.11・§62.21.3・§62.24。塗りは hide-volume-4.yml の UT-7267・UT-7272・UT-7273・UT-7275。単体試験仕様 test-unit/hide-volume.yml の UT-6864)。3D 表示の枠線の層の配線(詳細設計 §62.14.7・§62.14.8。UT-6880)。操作パネル・窓・埋め込み・メニュー・入口・排他の原文と辞書(詳細設計 §62.18〜§62.23。hide-volume-3.yml の UT-7247・UT-7248)。セッション中の排他と 3D モデルのギズモの配線(詳細設計 §62.22。hide-volume-5.yml の UT-7461)。区画・操作パネル・埋め込み・窓・確認・辞書・2D フロアマップの撤去(hide-volume-6.yml の UT-7469〜UT-7476・UT-7485〜UT-7487・UT-7489)。一覧の場所 .list-area(§62.21.3。hide-volume-8.yml の UT-8973)。
+// スペースクリアの区画と配線の原文と辞書(詳細設計 §62.8・§62.10・§62.11・§62.21.3・§62.24。塗りは hide-volume-4.yml の UT-7267・UT-7272・UT-7273・UT-7275。単体試験仕様 test-unit/hide-volume.yml の UT-6864)。3D 表示の枠線の層の配線(詳細設計 §62.14.7・§62.14.8。UT-6880)。操作パネル・窓・埋め込み・メニュー・入口・排他の原文と辞書(詳細設計 §62.18〜§62.23。hide-volume-3.yml の UT-7247・UT-7248)。セッション中の排他と 3D モデルのギズモの配線(詳細設計 §62.22。hide-volume-5.yml の UT-7461)。区画・操作パネル・埋め込み・窓・確認・辞書・2D フロアマップの撤去(hide-volume-6.yml の UT-7469〜UT-7476・UT-7485〜UT-7487・UT-7489)。一覧の場所 .list-area(§62.21.3。hide-volume-8.yml の UT-8973)。客のセッションの操作パネル・窓・区画(§62.28。mask.yml の UT-9370〜UT-9372)。
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DestroyRef, ElementRef, Injector, computed, runInInjectionContext, signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { HideVolumePanel } from '../../../src/renderer/app/hide-volume-panel.ts';
-import { HideVolumeService } from '../../../src/renderer/services/hide-volume.service.ts';
+import { HIDE_TEXT_KEYS, HideVolumeService, type HideGuest } from '../../../src/renderer/services/hide-volume.service.ts';
 import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
 import { SettingsService, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 import { DEFAULT_SETTINGS, type AppSettings, type HideFillMode, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
 import type { HideVolume } from '../../../src/shared/hide-volume.ts';
-import { startEditSession } from '../../../src/renderer/view/hide-volume-session.ts';
+import { startCreateSession, startEditSession } from '../../../src/renderer/view/hide-volume-session.ts';
 import { HideVolumeOpsPanel } from '../../../src/renderer/app/hide-volume-ops-panel.ts';
-import { HIDE_MODE_LABEL_KEYS, HIDE_NOTICE_KEYS, HIDE_SAVE_BLOCK_KEYS } from '../../../src/renderer/app/hide-volume-ops-panel.ts';
+import { HIDE_MODE_LABEL_KEYS, HIDE_NOTICE_KEYS, HIDE_SAVE_BLOCK_KEYS, placeGuestAttributes } from '../../../src/renderer/app/hide-volume-ops-panel.ts';
 
 const ROOT = join(process.cwd(), 'src', 'renderer');
 const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
@@ -247,7 +247,7 @@ describe('UT-6880 枠線の層の配線: viewport の effect と描く前の同�
   it('UT-6880 viewport は 1 つの effect で volumes・outlined・hoverId・session を読み、untracked で update と requestRender を呼ぶ', () => {
     const vp = read('app/viewport.ts');
     expect(vp).toMatch(
-      /effect\(\(\) => \{\s*const c = this\.controller\(\);\s*const volumes = this\.hide\.volumes\(\);\s*const outlined = this\.hide\.outlined\(\);\s*const hoverId = this\.hide\.hoverId\(\);\s*const session = this\.hide\.session\(\);\s*const fill = this\.#hideFill\(\);\s*untracked\(\(\) => \{[\s\S]*?this\.#hideOutline\.update\(c === null \? null : \{ volumes, outlined, hoverId, session: s, fill \}\);\s*this\.#engine\?\.requestRender\(\);/,
+      /effect\(\(\) => \{\s*const c = this\.controller\(\);\s*const volumes = this\.hide\.volumes\(\);\s*const outlined = this\.hide\.outlined\(\);\s*const hoverId = this\.hide\.hoverId\(\);\s*const session = this\.hide\.session\(\);\s*const guest = this\.hide\.guest\(\);\s*const fill = this\.#hideFill\(\);\s*untracked\(\(\) => \{[\s\S]*?this\.#hideOutline\.update\(c === null \? null : \{ volumes, outlined, hoverId, session: s, fill \}\);\s*this\.#engine\?\.requestRender\(\);/,
     );
     expect(vp).not.toContain('hide.selectedId');
     expect(vp).toContain('readonly #hideOutline = new HideVolumeLayer();');
@@ -358,7 +358,7 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
   });
   it('4. 埋め込みは分割ハンドルのドラッグを離す・取り消し・捕捉を失ったときに 1 回だけ embedHeight へ保存する', () => {
     const s = read('app/hide-volume-panel.ts');
-    expect(s).toContain("this.hide.session() !== null && this.#settings.settings().panels.hideVolume.dock === 'embed'");
+    expect(s).toContain("this.hide.session() !== null && this.hide.guest() === null && this.#settings.settings().panels.hideVolume.dock === 'embed'");
     expect(s).toContain('resolveHideEmbedHeight(this.#dragHeight() ?? this.#settings.settings().panels.hideVolume.embedHeight, this.#bodyHeight())');
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) expect(s, ev).toContain(`handle.addEventListener('${ev}', end);`);
     expect(s).toContain('if (done) return;');
@@ -785,7 +785,7 @@ describe('UT-7476 浮く窓は既定で 3D 表示の左上から (12, 12)、移�
     expect(s).toContain("const el = document.querySelector('sv-viewport');");
     expect(s).toContain('[style.left.px]="a.left + p.x"');
     expect(s).toContain('[style.top.px]="a.top + p.y"');
-    expect(s).toContain("this.i18n.t(this.hide.session()?.kind === 'edit' ? 'hideVolume.editor.titleEdit' : 'hideVolume.editor.titleCreate')");
+    expect(s).toContain("this.i18n.t(this.hide.textKey(this.hide.session()?.kind === 'edit' ? 'titleEdit' : 'titleCreate'))");
     expect(s).toMatch(/data-testid="hide-volume-floating-head"[^>]*\(dblclick\)="hide\.viewSession\(\)"/);
     const tpl = template(s);
     const buttons = (tpl.match(/<button[^>]*data-testid="([^"]+)"/g) ?? []).map((b) => /data-testid="([^"]+)"/.exec(b)![1]);
@@ -961,5 +961,121 @@ describe('UT-8973 区画は一覧の状態(空・該当なし・行)を一覧の
     expect(tpl.indexOf('data-testid="hide-volume-notice"')).toBeGreaterThan(split);
     // 3. CSS(MM pc-hide-volume-panel.scss の .list-area と同じ値)
     expect(s).toContain('.list-area { display: flex; flex-direction: column; flex: 1; min-height: 0; }');
+  });
+});
+
+// ---- 客のセッション(詳細設計 §62.28。mask.yml の UT-9370〜UT-9372)----
+
+/** 客の部品の代わり(型として渡すだけ)。 */
+class GuestAttributes {}
+
+/** 実物の HideVolumeService(サイト A/1 を開き、立体 a・b がある)。 */
+function realHide(settings: FakeSettings): HideVolumeService {
+  const hide = new HideVolumeService({
+    settings,
+    notices: { report: () => {}, clear: () => {} },
+    bounds: () => ({ min: [0, 0, 0], max: [10, 10, 10] }),
+    busy: () => false,
+    nameFor: (k) => `スペースクリア ${k}`,
+    confirmRemoveMany: async () => true,
+    beforeStart: () => {},
+  });
+  hide.follow({ instanceId: 'A', siteId: 1 });
+  return hide;
+}
+
+const guestOf = (over: Partial<HideGuest> = {}): HideGuest => ({ key: 'mask', section: 'models', textKeys: {}, attributes: null, save: async () => true, ...over });
+
+describe('UT-9370 客の attributes があるとき、属性編集のモードの名前の欄の下にその部品を出す。無いとき属性編集のモードの DOM は今と同じ', () => {
+  it('a. テンプレート: 名前の欄・名前の誤りの後に、客の部品があるときだけ置き場を置く', () => {
+    const tpl = template(read('app/hide-volume-ops-panel.ts'));
+    const block = /@case \('attributes'\) \{([\s\S]*?)\n {12}\}\n/.exec(tpl)![1]!;
+    const at = ['data-testid="hide-volume-name-input"', 'data-testid="hide-volume-name-error"', '@if (hide.guest()?.attributes) {', '<ng-container #guestAttributes />'].map((t) => block.indexOf(t));
+    expect(at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]!))).toBe(true);
+    // 客の部品の @if を除くと、今の属性編集のモードと同じ(客がいなければ @if は何も出さない)。
+    const without = block.replace(/\n\s*<!-- 客の部品[^\n]*-->\n\s*@if \(hide\.guest\(\)\?\.attributes\) \{\s*<ng-container #guestAttributes \/>\s*\}/, '');
+    expect(without).toBe(`
+              <!-- 属性編集は名前だけ(maxlength を付けない: 100 文字を超えた誤りを出す) -->
+              <div class="op-block attr-block">
+                <label class="field name-field">
+                  <span>{{ i18n.t('hideVolume.editor.nameLabel') }} <span class="required">*</span></span>
+                  <input type="text" data-testid="hide-volume-name-input" [value]="s.name" (input)="hide.setName(value($event))" />
+                </label>
+                @if (nameError(); as k) {
+                  <p class="problem" data-testid="hide-volume-name-error">{{ i18n.t(k) }}</p>
+                }
+              </div>`);
+    expect(read('app/hide-volume-ops-panel.ts')).toContain("viewChild('guestAttributes', { read: ViewContainerRef })");
+  });
+  it('b. 置き場があれば作り直し、客の部品があればそれを作る。置き場が無ければ何もしない', () => {
+    const calls: unknown[][] = [];
+    const host = { clear: () => void calls.push(['clear']), createComponent: ((t: unknown) => (calls.push(['create', t]), null)) as never };
+    placeGuestAttributes(null, GuestAttributes);
+    expect(calls).toEqual([]);
+    placeGuestAttributes(host, GuestAttributes);
+    expect(calls).toEqual([['clear'], ['create', GuestAttributes]]);
+    calls.length = 0;
+    placeGuestAttributes(host, null);
+    expect(calls).toEqual([['clear']]);
+  });
+});
+
+describe('UT-9371 客の textKeys.titleCreate があるとき、浮かせる窓の題はその鍵の文言になる', () => {
+  it('窓の題は hide.textKey で引き、客の鍵を返す', () => {
+    const s = read('app/hide-volume-floating.ts');
+    expect(s).toContain("protected readonly title = computed(() => this.i18n.t(this.hide.textKey(this.hide.session()?.kind === 'edit' ? 'titleEdit' : 'titleCreate')));");
+    expect(template(s)).toContain('<span class="drag-title">{{ title() }}</span>');
+    const settings: FakeSettings = { settings: signal<AppSettings>({ ...DEFAULT_SETTINGS, hideVolumes: [{ instanceId: 'A', siteId: 1, volumes: [hv('a')] }] }), patch: async () => true };
+    const hide = realHide(settings);
+    expect(hide.startGuest(guestOf({ textKeys: { titleCreate: 'mask.editor.titleCreate' } }), startCreateSession('マスク 1', null))).toBe(true);
+    expect(hide.textKey('titleCreate')).toBe('mask.editor.titleCreate');
+    expect(hide.textKey('titleEdit')).toBe(HIDE_TEXT_KEYS.titleEdit);
+    // 客の鍵の無い文言(点の見せ方の 2 つ・置く前の案内)も操作パネルは hide.textKey で引く。
+    const ops = read('app/hide-volume-ops-panel.ts');
+    expect(ops).toContain("{{ i18n.t(hide.textKey('pointsInsideOnly')) }}");
+    expect(ops).toContain("{{ i18n.t(hide.textKey('pointsHighlight')) }}");
+    expect(ops).toContain("return s === null || s.shape === null ? this.hide.textKey('guideBeforePlace') : hideSessionGuideKey(s);");
+    // スペースクリアの鍵は ja / en に在る。
+    for (const l of ['ja', 'en']) {
+      const d = JSON.parse(read(`i18n/${l}.json`)) as unknown;
+      for (const k of Object.values(HIDE_TEXT_KEYS)) expect(typeof lookup(d, k), `${l} ${k}`).toBe('string');
+    }
+  });
+});
+
+describe('UT-9372 客のセッションの間、スペースクリアの区画は埋め込みの操作パネルを出さず、「追加」と行の編集が押せない', () => {
+  it('埋め込みの姿・客のセッション', () => {
+    const settings: FakeSettings = {
+      settings: signal<AppSettings>(mergeSettings({ ...DEFAULT_SETTINGS, hideVolumes: [{ instanceId: 'A', siteId: 1, volumes: [hv('a'), hv('b')] }] }, { panels: { hideVolume: { dock: 'embed' } } })),
+      patch: async () => true,
+    };
+    const hide = realHide(settings);
+    const injector = Injector.create({
+      providers: [
+        { provide: SettingsService, useValue: settings },
+        { provide: HideVolumeService, useValue: hide },
+        { provide: I18nService, useValue: { t: (k: string) => k } satisfies Pick<I18nService, 't'> },
+        { provide: ElementRef, useValue: new ElementRef({ getBoundingClientRect: () => ({ height: 0 }) }) },
+        { provide: DestroyRef, useValue: { onDestroy: () => () => {} } satisfies Pick<DestroyRef, 'onDestroy'> },
+      ],
+    });
+    const panel = runInInjectionContext(injector, () => new HideVolumePanel()) as unknown as PanelView & { embedShown(): boolean; add(): void; edit(id: string, editing: boolean): void };
+    // スペースクリアのセッションなら埋め込む(今のまま)。
+    hide.startEdit('a');
+    expect(panel.embedShown()).toBe(true);
+    hide.cancel();
+    // 客のセッション。
+    const s = startEditSession(hv('m'));
+    expect(hide.startGuest(guestOf(), s)).toBe(true);
+    expect(panel.embedShown()).toBe(false);
+    expect(hide.canStart()).toBe(false);
+    panel.add();
+    panel.edit('b', false);
+    expect(hide.session()).toBe(s);
+    expect(hide.guest()).not.toBeNull();
+    const tpl = template(read('app/hide-volume-panel.ts'));
+    expect(tpl).toMatch(/data-testid="hide-volume-add"[^>]*\[attr\.aria-disabled\]="!hide\.canStart\(\) \|\| null"/);
+    expect(tpl).toMatch(/data-testid="hide-volume-edit" \[attr\.aria-disabled\]="!hide\.canStart\(\) \|\| editing \|\| null"/);
+    expect(tpl.indexOf('@if (embedShown())')).toBeLessThan(tpl.indexOf('<sv-hide-volume-ops-panel />'));
   });
 });

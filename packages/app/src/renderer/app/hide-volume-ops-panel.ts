@@ -2,7 +2,8 @@
 // 中身・class・CSS の値は mmview2 の pc-hide-volume-op-body.html・.scss の並びと値(3D モデルの操作パネルと同じ型)。見出し(題・姿の切り替え・閉じる)は宿が持つ(窓は移動ハンドル、埋め込みは区画の .embed-header)。
 // ショートカットの並べ方は mode-shortcut-layout.ts、プリセット・アイコンは model3d-ui.ts を共有する。状態は HideVolumeService の session() を読み、操作はサービスの口を呼ぶ。
 // 部品が持つのはショートカットの行の位置と展開だけ。押せないボタンは aria-disabled で描き、クリックのハンドラの先頭で捨てる。名前と理由の吹き出しは svTooltip、理由の文は .float-btn-reason を aria-describedby で指す。
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+// 客のセッション(詳細設計 §62.28)では、置く前の案内と点の見せ方の 2 つのチェックの文言を hide.textKey で客の鍵に替え、属性編集のモードの名前の欄の下に客の部品を出す(ViewContainerRef で作る)。
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewContainerRef, computed, effect, type Type, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
@@ -57,6 +58,13 @@ function stepValue(e: Event): number | null {
 export function deletePointReasonKey(selected: number | null, vertexCount: number): string | null {
   if (selected === null) return 'hideVolume.editor.reason.selectPoint';
   return vertexCount <= 3 ? 'hideVolume.editor.reason.minVertices' : null;
+}
+
+/** 客の部品を置き場に作り直す(置き場が無ければ何もしない。§62.28.2)。 */
+export function placeGuestAttributes(host: Pick<ViewContainerRef, 'clear' | 'createComponent'> | null, type: Type<unknown> | null): void {
+  if (host === null) return;
+  host.clear();
+  if (type !== null) host.createComponent(type);
 }
 
 @Component({
@@ -228,6 +236,10 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
                 @if (nameError(); as k) {
                   <p class="problem" data-testid="hide-volume-name-error">{{ i18n.t(k) }}</p>
                 }
+                <!-- 客の部品(客のセッションで客が渡したときだけ。§62.28.2) -->
+                @if (hide.guest()?.attributes) {
+                  <ng-container #guestAttributes />
+                }
               </div>
             }
           }
@@ -257,11 +269,11 @@ export function deletePointReasonKey(selected: number | null, vertexCount: numbe
           <div class="point-display-checks" data-testid="hide-volume-point-display-checks" [svTooltip]="pointDisplayReason()">
             <label class="point-display-row" [class.disabled]="pointDisplayReason() !== null">
               <input type="checkbox" class="point-display-check" data-testid="hide-volume-points-inside-only" [checked]="hide.pointDisplay().insideOnly" [attr.aria-disabled]="pointDisplayReason() !== null || null" [attr.aria-describedby]="pointDisplayReason() === null ? null : reasonId('pointDisplay')" (change)="toggleInsideOnly($event)" />
-              <span class="point-display-text">{{ i18n.t('hideVolume.editor.pointDisplay.insideOnly') }}</span>
+              <span class="point-display-text">{{ i18n.t(hide.textKey('pointsInsideOnly')) }}</span>
             </label>
             <label class="point-display-row" [class.disabled]="pointDisplayReason() !== null">
               <input type="checkbox" class="point-display-check" data-testid="hide-volume-points-highlight" [checked]="hide.pointDisplay().highlight" [attr.aria-disabled]="pointDisplayReason() !== null || null" [attr.aria-describedby]="pointDisplayReason() === null ? null : reasonId('pointDisplay')" (change)="toggleHighlight($event)" />
-              <span class="point-display-text">{{ i18n.t('hideVolume.editor.pointDisplay.highlight') }}</span>
+              <span class="point-display-text">{{ i18n.t(hide.textKey('pointsHighlight')) }}</span>
             </label>
           </div>
         </div>
@@ -407,7 +419,7 @@ export class HideVolumeOpsPanel {
 
   protected readonly guideKey = computed(() => {
     const s = this.hide.session();
-    return s === null ? 'hideVolume.editor.guide.beforePlace' : hideSessionGuideKey(s);
+    return s === null || s.shape === null ? this.hide.textKey('guideBeforePlace') : hideSessionGuideKey(s);
   });
   /** ショートカットを押せない理由の文(押せれば null)。 */
   protected readonly shortcutReason = computed(() => {
@@ -439,6 +451,8 @@ export class HideVolumeOpsPanel {
   /** 1 行に並ぶ数(並べる箱の幅から求める。測れないあいだは 4)。 */
   protected readonly shortcutsPerRow = signal(4);
   private readonly shortcutViewport = viewChild<ElementRef<HTMLElement>>('shortcutViewport');
+  /** 客の部品の置き場(属性編集のモードで客が部品を渡したときだけある。§62.28.2)。 */
+  private readonly guestAttributes = viewChild('guestAttributes', { read: ViewContainerRef });
   protected readonly shortcutRowCount = computed(() => Math.ceil(HIDE_MODE_SHORTCUTS.length / this.shortcutsPerRow()));
   protected readonly shortcutColumns = computed(() => Math.min(this.shortcutsPerRow(), HIDE_MODE_SHORTCUTS.length));
   protected readonly shortcutsExpanded = signal(false);
@@ -451,6 +465,13 @@ export class HideVolumeOpsPanel {
   #wheelAt = 0;
 
   constructor() {
+    // 客の部品を置き場に作る(@angular/common の NgComponentOutlet は単体試験の環境で読めないので、ViewContainerRef で作る。§62.28.2)。
+    // 置き場は @if の中なので、モードを外れる・客が替わると置き場ごと消え、作った部品も一緒に壊れる。
+    effect(() => {
+      const host = this.guestAttributes() ?? null;
+      const type = this.hide.guest()?.attributes ?? null;
+      untracked(() => placeGuestAttributes(host, type));
+    });
     // 並べる箱の幅から 1 行の数を求める(窓の伸縮に追随。3D モデルの操作パネルと同じ)。
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.#measureShortcuts());
     effect(() => {
