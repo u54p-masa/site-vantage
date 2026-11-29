@@ -1,0 +1,545 @@
+# test-unit.yml の分割パーツ(マスクの続き: 区画「マスク」・属性の欄・輪郭とメニュー・共有の埋め込みの枠、書き出しの道具の見つけ方と子プロセス)。帯は UT-9421〜UT-9465。前は mask.yml、続きは mask-3.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# タスク 4(UT-9421〜UT-9441。UT-9439〜UT-9441 は見直しで足した共有の埋め込みの枠): 区画・属性の欄は TestBed を使わず、MaskService・HideVolumeService の作り物で部品を注入の文脈で作り、出す条件と押下の結び付けは原文で見る。UT-9436〜UT-9438 はタスク 3 の見直しの分(本物の HideVolumeService の上の MaskService)。
+# タスク 5(UT-9442〜UT-9465): 書き出しの道具の見つけ方と子プロセス。UT-9442〜UT-9454 は bundle-editor の node-locator・export-host・export-cleanup・progress-throttle・export-lines の試験を移したもの(偽の spawn・偽の時計)。CLI の原文は型を辿らせずに読むか、文面を読む(UT-9450。core の dist に頼らない)。
+cases:
+  - id: UT-9421
+    type: blackbox
+    title: "maskRowSummary は (パノラマ, 点群) の方式の鍵を返し、16 の組の鍵がどれも ja・en にある"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/mask-ui.ts の maskRowSummary"
+    design_ref: "detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "('gaussian', 'cut') と、4 × 4 の全部の組"
+    expected: "['mask.method.gaussian', 'mask.cloud.cut']。全部の組の鍵が ja・en に文字列で在る。ja の mask.method.none は「なし」"
+  - id: UT-9422
+    type: blackbox
+    title: "clampStrengthDeg は 0.1〜5.0 の 0.1 刻みへ、clampStrengthCm は 1〜30 の整数へ寄せ、数でなければ既定。色の見本は 11 色"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-ui.ts の clampStrengthDeg・clampStrengthCm・MASK_SWATCHES・maskSwatches"
+    design_ref: "detailed-design.md §73.5.4"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "度: 0・5.04・1.26・NaN・99・−3・0.14・∞。cm: 0・31・5.6・NaN・1・30・1.4"
+    expected: "度は 0.1・5・1.3・1・5・0.1・0.1・1。cm は 1・30・6・5・1・30・1。見本は 11 色で末尾が secret、点群の見本は先頭の 10 色。見本の名前の鍵が ja・en に在る"
+  - id: UT-9423
+    type: blackbox
+    title: "disabledRightSections は mask が偽なら mask を含み、真なら含まない。RIGHT_SECTIONS で mask は hideVolume のすぐ後ろ。押せないときの title は「マスク — bundle を開くと使えます」"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/right-toolbar-layout.ts の disabledRightSections・RIGHT_TOOLBAR_GROUPS・RIGHT_SECTION_UNSUPPORTED_KEYS、src/shared/right-sections.ts"
+    design_ref: "detailed-design.md §73.5.1"
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "BUNDLE_CAPABILITIES とその mask を偽にしたもの、IVION_CAPABILITIES"
+    expected: "mask 偽・IVION は mask を含み、bundle は含まない。mask の位置は hideVolume + 1、上段の 3 つ目のまとまりは models・library・hideVolume・mask・viewPreset。IVION で覚えた区画 mask は poi へ寄せる。title の鍵は mask.unsupported で、ja は「マスク — bundle を開くと使えます」"
+  - id: UT-9424
+    type: blackbox
+    title: "ready: 行が rows の順に出て、名前・要約・目・編集がある。絞り込みと並べ替えが効く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel(rows・summary と行のテンプレート)"
+    design_ref: "detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "rows が c(Beta、fill / blur)・a(alpha)・b(beta 2)。絞り込み ' BETA '、並べ替え asc・desc"
+    expected: "既定は rows と同じ参照。要約は 'mask.method.fill / mask.cloud.blur'。絞り込みで c・b、asc で c・a・b、desc で b・a・c。行はチェック・名前・要約・目・編集の順で、ダブルクリック・載せる・離れるの結び付けがあり、除去の入切は無い"
+  - id: UT-9425
+    type: blackbox
+    title: "「追加」は canEdit 偽で押せず、押すと startCreate(null)。編集は startEdit(id)。shape が null の行・直している行の編集は押せない。status が off・loading の間は追加を押せず一覧を出さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel.add・edit・editDisabled・listed・editingId"
+    design_ref: "detailed-design.md §73.5.1, detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "canEdit 真・偽、行 a と shape が null の行 u、status off・loading、客が mask の編集のセッション"
+    expected: "canEdit 真で startCreate(null) と startEdit('a') だけ(u は押せない)。偽では何も呼ばない。off・loading は listed 偽。editingId は editing が真のときだけ 'a'"
+  - id: UT-9426
+    type: blackbox
+    title: "チェックを付けて「削除」は removeMany(ids)、「表示」「隠す」は setOutlinedMany。直している行は削除から外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel.bulkDelete・bulkOutline・selectAll"
+    design_ref: "detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "選ばずに押す。a・c と一覧に無い gone をチェックして表示・隠す・削除。a を直している間に a・b をチェックして削除"
+    expected: "選ばなければ何も呼ばない。setOutlinedMany([a, c], 真・偽)、removeMany([a, c])、消した ID のチェックを外す(gone は残る)。直している間は removeMany([b])"
+  - id: UT-9427
+    type: blackbox
+    title: "mismatch: 知らせと「新しく始める」が出て、押すと reset()。invalid は「新しく始める」、error は「読み直す」も。この間「追加」は押せない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の状態の行"
+    design_ref: "detailed-design.md §73.5.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "status mismatch(fileName・serial)、invalid・error のテンプレート"
+    expected: "一覧を出さず、項目の文は fileName と serial を区切りでつなぐ。mismatch・invalid・error に reset、error だけに reload の結び付け。追加は呼ばない。文言が ja・en に在る"
+  - id: UT-9428
+    type: blackbox
+    title: "masks2dCount が 0 より大きいときだけ件数の行を出す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/mask-panel.ts の 2D のマスクの件数の行"
+    design_ref: "detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "テンプレートと辞書"
+    expected: "@if (mask.masks2dCount() > 0) の中に mask.panel.masks2d の行。ja は「パノラマに描いたマスク {count} 件(書き出しには当たります)」"
+  - id: UT-9429
+    type: blackbox
+    title: "客が mask で dock が embed なら区画の中に操作パネルを出す。客がいない・客が別・dock が float なら出さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel.embedShown・embedTitle"
+    design_ref: "detailed-design.md §73.5.2, detailed-design.md §62.28.4"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "セッション無し、追加のセッションで客なし・客 other・客 mask、dock float"
+    expected: "客が mask で embed のときだけ真で、題は mask.editor.titleCreate。高さは panels.hideVolume.embedHeight を読む"
+  - id: UT-9430
+    type: blackbox
+    title: "notice が saveFailed/denied なら「bundle のあるフォルダに書けません」の行を出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel.noticeKey"
+    design_ref: "detailed-design.md §73.5.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "notice が null・saveFailed(denied・other)・migrated・unreadable(2)"
+    expected: "null・mask.notice.saveDenied・saveFailed・migrated・unreadable(count 2)。ja の saveDenied は「bundle のあるフォルダに書けません」を含む"
+  - id: UT-9431
+    type: blackbox
+    title: "パノラマ: gaussian・mosaic は強さ(0.1〜5.0)だけ、fill は色だけ、none はどちらも出さない。数値の欄は持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-attributes.ts の MaskAttributes"
+    design_ref: "detailed-design.md §73.5.4"
+    spec_file: packages/app/test/renderer/app/mask-attributes.test.ts
+    implemented: true
+    input: "draft のパノラマの方式を gaussian・mosaic・fill・none・null(セッション無し)"
+    expected: "強さと色の出す条件がその通りで、範囲は 0.1・5。テンプレートに type=\"number\" が無い"
+  - id: UT-9432
+    type: blackbox
+    title: "パノラマの方式・強さ・色の押下は setPanorama へ渡す。強さ 1.26 は 1.3、㊙ の模様はパノラマの見本にある"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-attributes.ts の MaskAttributes(パノラマ)"
+    design_ref: "detailed-design.md §73.5.4"
+    spec_file: packages/app/test/renderer/app/mask-attributes.test.ts
+    implemented: true
+    input: "方式 mosaic、強さ 1.26、色 #000000 と secret"
+    expected: "setPanorama({ method: 'mosaic' })・({ strengthDeg: 1.3 })・({ fillColor: '#000000' })・({ fillColor: 'secret' })。見本に secret と average"
+  - id: UT-9433
+    type: blackbox
+    title: "点群: cut は強さも色も出さない、blur・mosaic は強さ(1〜30)、fill は色(㊙ の模様は出さず受けない)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-attributes.ts の MaskAttributes(点群)、src/renderer/app.config.ts の attributes"
+    design_ref: "detailed-design.md §73.5.4"
+    spec_file: packages/app/test/renderer/app/mask-attributes.test.ts
+    implemented: true
+    input: "点群の方式 cut・blur・mosaic・fill。方式 blur、強さ 5.6・99、色 average・secret"
+    expected: "出す条件がその通りで範囲は 1・30、見本は 10 色。setPointCloud は method blur・strengthCm 6・30・fillColor average の 4 回で、secret は渡さない。app.config は attributes: MaskAttributes"
+  - id: UT-9434
+    type: blackbox
+    title: "マスクの輪郭の層へ渡す状態は shape が null の行を含まず、session は客が mask のときだけ置いた後の形。viewport・pane-3d の配線"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-ui.ts の maskOutlineState、src/renderer/app/viewport.ts・pane-3d.ts"
+    design_ref: "detailed-design.md §73.6.1"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "行 a・u(shape null)・b、a の編集のセッション、客 mask・null・other、置く前のセッション、セッション無し"
+    expected: "volumes は a・b(形の項目だけ)、outlined・hoverId・fill はそのまま。session は客 mask のときだけ a の形。viewport は名前と色を替えた層を持ち、同じ契機で update・setView・setTopFill・dispose、pane-3d は only・pushView・popView"
+  - id: UT-9435
+    type: blackbox
+    title: "メニューの「マスクを追加」は当たりがあり canEdit が真のときだけ出し、選ぶと startCreate(点, 法線) と区画 mask を開く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-ui.ts の maskMenuShown、src/renderer/app/model3d/view-menu.ts、src/renderer/app/viewport.ts の menuChosen"
+    design_ref: "detailed-design.md §73.6.2"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "当たりの有無と canEdit の 4 つの組。メニューと viewport の原文"
+    expected: "当たりがあり canEdit 真のときだけ真。項目はスペースクリアの項目の後ろ・ビューの保存の前。viewport は maskMenuShown(m.clear, mask.canEdit()) で出し、選ぶと startCreate の後、埋め込みなら right の section を mask にする。ja は「マスクを追加」"
+  - id: UT-9436
+    type: blackbox
+    title: "setPanorama・setPointCloud は bundle-editor の patch の規則に従う(色は小文字、方式を替えて強さが前の方式の既定のままなら新しい方式の既定)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の patchMaskPanorama・patchMaskPointCloud・setPanorama・setPointCloud"
+    design_ref: "detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "defaultStrengthDeg を gaussian 1・mosaic 2 に差し替え、区画 a(gaussian 1)を編集: mosaic へ、強さ 3.5 で gaussian へ、mosaic と強さ 1、同じ方式、色 #ABCDEF と点群 fill #FFAA00、保存"
+    expected: "強さは 2 → 3.5 のまま → 1 → 1。色は #abcdef・#ffaa00。保存した panorama は mosaic・1・#abcdef、pointCloud は fill・#ffaa00"
+  - id: UT-9437
+    type: blackbox
+    title: "保存した名前が前後の空白を持つ区画は、名前に触らなければ名前を書き換えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の客の save"
+    design_ref: "detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "名前 '  受付の机 ' の区画を何も変えずに保存。次に名前を '  新しい名前  ' にして保存"
+    expected: "1 回目の列の区画は元の物と同じ参照。2 回目の名前は '新しい名前'"
+  - id: UT-9438
+    type: blackbox
+    title: "maskLoad の約束が reject したら status は error。reload で読み直せる。古い reject は捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService の読み込み・reload"
+    design_ref: "detailed-design.md §73.4.2, detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "maskLoad が reject。reload の後 ready。handle 6 の読み込みの reject を handle 7 へ移った後に返す。mask 偽のサイトで reload"
+    expected: "error、reload で loading → ready。古い reject の後も loading のままで、応えで none。mask 偽では maskLoad を呼ばず off"
+  - id: UT-9439
+    type: blackbox
+    title: "分割ハンドルのドラッグは移動の間は保存せず、離したときに挟んだ高さを panels.hideVolume.embedHeight へ 1 回だけ書く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-embed.ts の HideVolumeEmbed.startSplit・embedHeight"
+    design_ref: "detailed-design.md §62.21.3, detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/hide-volume-embed.test.ts
+    implemented: true
+    input: "embedHeight 300・本体 600。clientY 500 で押し、400・−2000 へ動かし、pointerup と lostpointercapture。右ボタンの押下。本体 6"
+    expected: "移動の間は 400・494 で保存しない。離すと embedHeight 494 を 1 回だけ書き、後の lostpointercapture・右ボタンでは書かない。離した後は 300。本体 6 なら null"
+  - id: UT-9440
+    type: blackbox
+    title: "「フローティング表示にする」は panels.hideVolume.dock を float にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-embed.ts の HideVolumeEmbed.undock"
+    design_ref: "detailed-design.md §62.21.3, detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/hide-volume-embed.test.ts
+    implemented: true
+    input: "undock"
+    expected: "patch は { panels: { hideVolume: { dock: 'float' } } } の 1 回"
+  - id: UT-9441
+    type: blackbox
+    title: "見出しの題は入力 heading を出し、スペースクリアとマスクの区画はどちらもこの枠を置き、枠の要素は display: contents"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-embed.ts、hide-volume-panel.ts、mask-panel.ts"
+    design_ref: "detailed-design.md §62.21.3, detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/hide-volume-embed.test.ts
+    implemented: true
+    input: "3 つの原文"
+    expected: "題は {{ heading() }}、本体に sv-hide-volume-ops-panel、:host は display: contents。2 つの区画は <sv-hide-volume-embed [heading]=\"embedTitle()\" [bodyHeight]=\"bodyHeight()\" /> を置き、startSplit・undock・枠の CSS を持たない"
+  - id: UT-9442
+    type: blackbox
+    title: "Node の見つけ方: SITE_VANTAGE_NODE があればそれだけ、無ければ配布物は同梱の Node だけ、ソースからは PATH(win32 は PATHEXT)。無ければ nodeNotFound"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-tools.ts の MaskTools.locate"
+    design_ref: "detailed-design.md §73.7.2"
+    spec_file: packages/app/test/main/mask/mask-tools.test.ts
+    implemented: true
+    input: "SITE_VANTAGE_NODE が在る・無いファイル、PATH の 3 つのフォルダ、win32 の PATHEXT、配布物の同梱の Node(posix・win32)、配布物で同梱が無く PATH に在る、空の SITE_VANTAGE_NODE、配布物で SITE_VANTAGE_NODE"
+    expected: "SITE_VANTAGE_NODE のファイル、PATH の最初に在るもの、同梱の Node(PATH は見ない)。無ければ nodeNotFound。--version を起こすのは見つけた Node だけで shell は偽"
+  - id: UT-9443
+    type: blackbox
+    title: "Node の版は --version で確かめ、22.18 以上を使い、22.18 未満は nodeTooOld、起こせない・読めない・5 秒の時間切れは nodeNotFound(子を kill する)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-tools.ts の MaskTools の版の確かめ"
+    design_ref: "detailed-design.md §73.7.2"
+    spec_file: packages/app/test/main/mask/mask-tools.test.ts
+    implemented: true
+    input: "v22.18.0・v24.17.0 など、v22.17.9・v22.9.0 など、'hello'・空・error、応えない子(偽の時計で 4,999 ms と 5,000 ms)"
+    expected: "22.18 以上は ok、未満は nodeTooOld、ほかは nodeNotFound。5,000 ms で nodeNotFound になり子の kill を 1 回呼ぶ(4,999 ms では呼ばない)"
+  - id: UT-9444
+    type: blackbox
+    title: "CLI の入口は配布物 <resourcesPath>/bundle-tools/cli/dist/main.js、ソース <appRoot>/../cli/dist/main.js で、無ければ cliNotFound。成功だけを覚える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-tools.ts の MaskTools.locate"
+    design_ref: "detailed-design.md §73.7.2"
+    spec_file: packages/app/test/main/mask/mask-tools.test.ts
+    implemented: true
+    input: "入口が無い・ソースなのに配布物の入口だけ在る・配布物なのにソースの入口だけ在る。成功を 3 つ重ねて呼び、もう 1 回呼ぶ。失敗の後に入口を置いて呼び直す"
+    expected: "3 つとも cliNotFound。成功の後の --version は 1 回だけ。失敗は覚えず、入口を置いた後の locate は ok(--version は 2 回)"
+  - id: UT-9445
+    type: blackbox
+    title: "exportStart は Node と CLI の入口で export を --json --progress-json 付きで起こし、--force は確認したときだけ付け、書き出し中は busy、Node が使えなければ unavailable"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-host.ts の ExportHost.start"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-host.test.ts
+    implemented: true
+    input: "偽の spawn で start(force 偽・真)、書き出し中にもう 1 回、locate が nodeTooOld"
+    expected: "引数は [cliEntry, export, 入力, --project, プロジェクト, -o, 出力, --json, --progress-json](force で末尾に --force)。shell は偽・windowsHide・pipe 3 つ・env は process.env。2 回目は busy で起こさない。使えなければ unavailable で起こさない"
+  - id: UT-9446
+    type: blackbox
+    title: "終わりは close で判定し、0 は done・2 は error の行の失敗(行が無ければ EXPORT_PROCESS_EXITED)・130 は aborted、ほかのコード・シグナル・起こせないは後片付けの後に EXPORT_PROCESS_EXITED"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-host.ts の ExportHost の終わり"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-host.test.ts
+    implemented: true
+    input: "renamed 2 行・result の後に close(0)・error の行と close(2)・close(2)・close(130)・close(1)・SIGKILL・error"
+    expected: "done(改名の後のパスと所要時間)・failed(NVR_FORMAT と params)・failed(EXPORT_PROCESS_EXITED)・aborted・後片付けの後の EXPORT_PROCESS_EXITED × 3。後片付けは 1・SIGKILL・error だけ"
+  - id: UT-9447
+    type: blackbox
+    title: "中止は子の標準入力を閉じ、10 秒で終わらなければ kill して後片付けの後に aborted、中止の後の 0・2 はそのまま done・failed"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-host.ts の ExportHost.abort"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-host.test.ts
+    implemented: true
+    input: "中止の後に 3 秒で close(130)・10 秒待つ・close(0)・error の行と close(2)・close(3)・中止を 2 回。書き出し中でない中止"
+    expected: "標準入力の end は 1 回で kill はまだ無い。10,000 ms で SIGKILL、後片付けの後に aborted。0・2 は done・failed。終わった後のタイマーは何もしない。書き出し中でなければ投げない"
+  - id: UT-9448
+    type: blackbox
+    title: "exit の後に届いた標準出力・標準エラーの残りも読んでから close で決め、塊に割れた行は 1 行に、JSON でない行は捨て、長い行も読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-host.ts の ExportHost の行の読み"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-host.test.ts
+    implemented: true
+    input: "exit の後の renamed と result、exit(2) の後の error の行、3 つに割れた renamed・JSON でない行・10 MB の entry の progress"
+    expected: "done は遅れて届いた report と所要時間、failed は遅れて届いた符号。割れた行は 1 行で読み、10 MB の行も 1 通の progress"
+  - id: UT-9449
+    type: blackbox
+    title: "ExportHost の残りの枝: 中止中の 10 秒前の異常終了・進捗と警告の受け渡し・後片付けに渡す値・終わりの後の出来事"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-host.ts の ExportHost"
+    design_ref: "detailed-design.md §73.8.3, detailed-design.md §73.8.4"
+    spec_file: packages/app/test/main/mask/export-host.test.ts
+    implemented: true
+    input: "中止の後に close(3)。30 ms ごとの進捗 10 通と警告 2 通。kill の後に pid を消してから SIGKILL で close、その後の exit・close"
+    expected: "後片付けの後に aborted。進捗は 10 通より少なく最後は done 10 で done より前、警告はそのまま。後片付けは spawn の時点の pid 700 と renamed のパス。終わりは 1 通だけ"
+  - id: UT-9450
+    type: blackbox
+    title: "後片付けは出力先と OS の一時フォルダから CLI の pid の .partial と bundle-editor-<pid>- の作業領域を消し、renamed のパスを消し、残りは CLI の removeLeftoversSync と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-cleanup.ts の cleanupExport"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-cleanup.test.ts
+    implemented: true
+    input: "pid 700・701 の .partial と作業フォルダ、bundle-editor-app-700-c、ファイルの bundle-editor-700-f を置いた 2 つのフォルダに、cleanupExport と、CLI の原文から読んだ core の WORK_DIR_PREFIX・CLI の PARTIAL_NAME で組んだ CLI の規則を当てる。core の tempSiblingPath で作った .partial(この試験の pid)"
+    expected: "700 の .partial と作業フォルダと renamed の out.bundle が消え、ほかは残る。CLI の規則と残りが一致する。renamed が空なら out.bundle は残る。CLI の値・判定の行は app と同じ。tempSiblingPath の .partial は消える"
+  - id: UT-9451
+    type: blackbox
+    title: "進捗は 100 ms に 1 回までにまとめ、終わりのメッセージの前に保留中の最後の進捗を必ず送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/progress-throttle.ts の ProgressThrottle"
+    design_ref: "detailed-design.md §73.8.4"
+    spec_file: packages/app/test/main/mask/progress-throttle.test.ts
+    implemented: true
+    input: "偽の時計で 0・30・60・99・150・250 ms に push、260 ms に flush。別の throttle で push の 10 ms 後に flush"
+    expected: "p1@0・p4@100・p5@200・p6@260・終わり@260。q1・終わりの後は何も送らない"
+  - id: UT-9452
+    type: blackbox
+    title: "--progress-json の行の読み手は CLI の書き手が出す 5 種類の行を同じ値に読み戻し、JSON でない行は捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-lines.ts の parseExportLine・LineSplitter"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-lines.test.ts
+    implemented: true
+    input: "CLI の ProgressJsonWriter で 6 行を書く。JSON でない行・Node の警告・空の行・知らない t・形の違う行。割れた塊"
+    expected: "6 行が同じ値に読める。捨てる行は null で投げない。割れた塊は 1 行に戻り、改行で終わらない残りは end で返る"
+  - id: UT-9453
+    type: blackbox
+    title: "行の読み手は種類ごとの欄の形が違う行を捨て、同じ種類の正しい形の行だけを読む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-lines.ts の parseExportLine"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-lines.test.ts
+    implemented: true
+    input: "warning・error の params が物でない、renamed の kind が違う、result の数が文字列。それぞれを直した行"
+    expected: "違う形は null、直した行は読める"
+  - id: UT-9454
+    type: blackbox
+    title: "行の読み手は改行を含まない塊を溜め、改行が来た塊でだけつなぐ(返す行は全体をつないで分け直す形と同じ)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/export-lines.ts の LineSplitter"
+    design_ref: "detailed-design.md §73.8.3"
+    spec_file: packages/app/test/main/mask/export-lines.test.ts
+    implemented: true
+    input: "空・改行だけ・改行で終わる・1 塊に複数の改行・改行の無い塊の連続。乱数で 1〜7 文字に割った 200 行"
+    expected: "前の形と同じ行。改行の無い塊では行を返さない"
+  - id: UT-9455
+    type: blackbox
+    title: "tools: 道具の確かめの成功は { ok: true }、失敗は理由だけ(パスを含まない)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.tools"
+    design_ref: "detailed-design.md §73.8.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "locate が ok(パスつき)・nodeNotFound・nodeTooOld・cliNotFound"
+    expected: "{ ok: true } と { ok: false, reason } だけ"
+  - id: UT-9456
+    type: blackbox
+    title: "exportPick: 既定のパスは <dir>/<name>_masked.bundle。取りやめは null、checkOutput の値をそのまま返し、断られたら { rejected } で覚えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.exportPick"
+    design_ref: "detailed-design.md §73.8.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "/data/site.bundle と /d/x.y.zip でダイアログを出す。取りやめ。checkOutput が rejected。current が null・handle 違い"
+    expected: "既定のパスは /data/site_masked.bundle・/d/x.y_masked.bundle。existing をそのまま返す。取りやめは null で checkOutput を呼ばず前の出力先が残る。rejected は符号だけで覚えない。unsupported・invalidArgument でダイアログを出さない"
+  - id: UT-9457
+    type: blackbox
+    title: "exportStart: 出力先を選んでいない・existing があって force 偽は invalidArgument。道具が無ければ unavailable で子を起こさない。引数は bundle・projectLoad の path・出力・force"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.exportStart"
+    design_ref: "detailed-design.md §73.8.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "選ぶ前、existing [report] で force 偽、handle 違い、locate が nodeTooOld。選んで start、書き出し中にもう 1 回、終わった後に force 真"
+    expected: "invalidArgument × 3、unavailable で start を呼ばない。start の引数は { input: bundle, project: projectLoad の path, output, force }。2 回目は busy で start は 1 回"
+  - id: UT-9458
+    type: blackbox
+    title: "出来事の写し: warning・failed は符号だけ(params もパスも含まない)、done の outputName はファイル名だけ、progress は entry を持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.exportEvent・toMaskExportEvent"
+    design_ref: "detailed-design.md §73.8.4"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "パスを含む entry・params・output の 6 つの出来事(知らない段の progress を含む)"
+    expected: "5 通を送り、知らない段は捨てる。送った値の文字列にパスが無い"
+  - id: UT-9459
+    type: blackbox
+    title: "bundleClosed: 動いている書き出しを abort し、止まるまで待つ。出力先と最後の出力を忘れ、その後の exportReveal・exportOpen は何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.bundleClosed"
+    design_ref: "detailed-design.md §73.8.5"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "done の後に 2 つめの書き出しを動かしたまま bundleClosed。閉じた後に done、その後に書き出しが終わる"
+    expected: "abort を 1 回呼び、終わるまで待つ。閉じた後の done は覚えない。exportReveal・exportOpen は何もせず、exportStart は invalidArgument"
+  - id: UT-9460
+    type: blackbox
+    title: "exportOpen・exportReveal: 最後の書き出しが done なら、その出力のパスで addBundle・reveal を呼ぶ。done でなければ何もしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.exportOpen・exportReveal"
+    design_ref: "detailed-design.md §73.8.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "選ぶ前・書き出し中・done の後・次の書き出しが failed で終わった後"
+    expected: "done の後だけ addBundle・reveal を done の output で呼ぶ。ほかは null で呼ばない"
+  - id: UT-9461
+    type: blackbox
+    title: "registerMaskIpc は書き出しの 6 本を登録し、handle と force の形を見る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の registerMaskIpc"
+    design_ref: "detailed-design.md §73.8.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "force が文字列・handle が文字列・handle が −1、正しい引数"
+    expected: "9 本を登録。形が違えば invalidArgument で手前を呼ばない。正しければ値をそのまま返す"
+  - id: UT-9462
+    type: blackbox
+    title: "checkOutput は failed の invalid で符号を持つものを { rejected: 符号 } で返し、符号の無い invalid・ほかの failed は IvionError で投げる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader-client.ts の BundleReaderClient.checkOutput"
+    design_ref: "detailed-design.md §73.2.4"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "手で応える偽の子に、invalid と 3 つの符号・符号の無い invalid・空の符号・denied・notFound・outputChecked を返す。projectLoad に符号つきの invalid。閉じた後"
+    expected: "rejected × 3、invalid × 2・forbidden・notFound で投げる。outputChecked はそのまま。projectLoad は invalid で投げる。閉じた後は aborted"
+  - id: UT-9463
+    type: blackbox
+    title: "マスクの書き出しの口は handle と force だけを渡し、onMaskExport は形の違う出来事を落として sender を渡さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/preload/preload.ts の maskExport* と onMaskExport"
+    design_ref: "detailed-design.md §73.8.1, detailed-design.md §73.8.4"
+    spec_file: packages/app/test/main/preload.test.ts
+    implemented: true
+    input: "余分なパスの引数を付けて maskExportPick・maskExportStart・maskExportOpen。5 種類の正しい出来事と 6 つの形の違う出来事を送る"
+    expected: "invoke は handle と force だけ。正しい 5 通だけを出来事だけの引数で渡し、解除の後は聞き手が残らない"
+  - id: UT-9464
+    type: blackbox
+    title: "ビルドは esbuild の前に tsc -b ../cli で CLI(と参照で core)を作り、失敗したらビルドを止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/build.ts"
+    design_ref: "detailed-design.md §73.7.1"
+    spec_file: packages/app/test/scripts/build.test.ts
+    implemented: true
+    input: "spawnSync を偽物にしてビルドを流す。1 つめの spawnSync を status 2 にする"
+    expected: "1 つめは packages/app で npx tsc -b ../cli(shell を付けない)。失敗なら exit(2) で esbuild も ng build も流さない"
+  - id: UT-9465
+    type: blackbox
+    title: "Backend はサイトを閉じるたびに bundleClosed を呼び、bundleAddPath は bundlesAdd と同じ行を足す。本物の読み取りプロセスで出力先の確かめが符号を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.siteClose・bundleAddPath と mask-backend.ts の exportPick"
+    design_ref: "detailed-design.md §73.8.2, detailed-design.md §73.8.5"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "bundle を開く・siteClose・選び替え・行の削除。同じパスを bundleAddPath と bundlesAdd。本物の BundleReader で入力と同じ・無いフォルダ・別の名前の出力先を exportPick"
+    expected: "どれも bundleClosed を 1 回ずつ呼ぶ。同じ行。rejected OUTPUT_SAME_AS_INPUT・OUTPUT_DIR_NOT_FOUND、別の名前は { output, report, existing: [] }"

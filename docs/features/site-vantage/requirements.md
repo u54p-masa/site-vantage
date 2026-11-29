@@ -66,6 +66,7 @@ updated: 2026-11-21
 | 3.76・5.76・6.76. 2D フロアマップでの計測の編集 | [measure-map-edit.md](requirements/measure-map-edit.md) |
 | 3.77・5.77・6.77. 計測の座標系 | [measure-coords.md](requirements/measure-coords.md) |
 | 3.78・5.78・6.78. 手元の bundle を開く | [bundle-source.md](requirements/bundle-source.md) |
+| 3.79・5.79・6.79. マスク(手元の bundle の区画の編集と書き出し) | [mask.md](requirements/mask.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |

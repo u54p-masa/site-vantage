@@ -21,13 +21,17 @@ export interface SampleBundle {
   readonly files: ReadonlyMap<string, Buffer>;
 }
 
-/** panoMapSite() は .nvr の符号化に数秒かかるので、プロセスの中で 1 度だけ作る。 */
+/** panoMapSite() は .nvr の符号化に数秒かかるので、パノラマの段の形ごとにプロセスの中で 1 度だけ作る。 */
 let site: Promise<SiteDef> | null = null;
+let doublingSite: Promise<SiteDef> | null = null;
 
-/** 見本の bundle を作る。nvd は bundle_<serial>.json と bundle_<serial>/ を入れない。omit は名前の一致するエントリを入れない。 */
-export async function makeSampleBundle(opts: { readonly serial?: string; readonly nvd?: boolean; readonly omit?: readonly string[] } = {}): Promise<SampleBundle> {
+/**
+ * 見本の bundle を作る。nvd は bundle_<serial>.json と bundle_<serial>/ を入れない。omit は名前の一致するエントリを入れない。
+ * panoLevels: 'doubling' は、パノラマの 4 つの段のタイルの大きさが 2 倍ずつ(core の書き出しが通る形。詳細設計 §73.11)。省けば今の形(手順 3 の E2E が使う)。
+ */
+export async function makeSampleBundle(opts: { readonly serial?: string; readonly nvd?: boolean; readonly omit?: readonly string[]; readonly panoLevels?: 'doubling' } = {}): Promise<SampleBundle> {
   const serial = opts.serial ?? SAMPLE_SERIAL;
-  const def = await (site ??= panoMapSite());
+  const def = await (opts.panoLevels === 'doubling' ? (doublingSite ??= panoMapSite({ levels: 'doubling' })) : (site ??= panoMapSite()));
   const dataset = def.datasets[0]!;
   const t = dataset.transform!;
   // 見本の site_transform は平行移動だけ(panoMapSite の translate)。回しがあると下の逆の当て方が合わないので断る。

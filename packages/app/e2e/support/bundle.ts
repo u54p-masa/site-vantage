@@ -23,15 +23,16 @@ export function sampleRecordKey(serial: string = SAMPLE_SERIAL): string {
 
 /**
  * 作業フォルダを消して作り直し、bundle のファイル(既定は見本の bundle)を書いてから起こす。
- * content を渡せばその中身を書く(zip でないファイルなど)。
+ * content を渡せばその中身を書く(zip でないファイルなど)。beforeLaunch は bundle を書いた後・起こす前に呼ぶ(隣にファイルを置くなど)。
  */
-export async function launchWithBundle(options: LaunchOptions & { readonly content?: Buffer; readonly fileName?: string }): Promise<BundleApp> {
+export async function launchWithBundle(options: LaunchOptions & { readonly content?: Buffer; readonly fileName?: string; readonly beforeLaunch?: (path: string) => void }): Promise<BundleApp> {
   const probe = new AppHandle(options);
   rmSync(probe.workDir, { recursive: true, force: true });
   const dir = join(probe.workDir, 'bundles');
   mkdirSync(dir, { recursive: true });
   const path = join(dir, options.fileName ?? 'sample-office.bundle');
   writeFileSync(path, options.content ?? (await makeSampleBundle()).bytes);
+  options.beforeLaunch?.(path);
   const app = new AppHandle({ ...options, extraEnv: { ...options.extraEnv, [TEST_BUNDLE_PICK_ENV]: path } });
   await app.launch();
   return { app, path };

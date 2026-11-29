@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FloorView } from '../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../src/shared/crop.ts';
 import type { ViewMode } from '../../src/shared/dollhouse.ts';
-import { type HideVolumeProbe, type MeasureProbeSource, RENDERER_BUDGET_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, parseHideVolumeProbe, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parsePoiMarkers, parseRendererBudget, type RendererBudgetSource, type RendererCropSource, type RendererDollhouseSource, parseVolumeProbe, type VolumeProbe, type VolumeProbeSource } from '../../src/shared/test-probe.ts';
+import { type HideVolumeProbe, type MeasureProbeSource, RENDERER_BUDGET_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, parseHideVolumeProbe, type MaskProbe, parseMaskProbe, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parsePoiMarkers, parseRendererBudget, type RendererBudgetSource, type RendererCropSource, type RendererDollhouseSource, parseVolumeProbe, type VolumeProbe, type VolumeProbeSource } from '../../src/shared/test-probe.ts';
 import type { PlacedCropHandle } from '../../src/renderer/view/crop-box.ts';
 import type { Measurement } from '../../src/shared/measure.ts';
 import { measureValues } from '../../src/renderer/view/measure-math.ts';
@@ -559,6 +559,44 @@ describe('UT-8649 parseHideVolumeProbe は姿勢・サイト座標の点・モ�
       { ...Pb, proxy: { position: [1, 2, 3], orientationDeg: [0, 30] } },
       { ...Pb, proxy: { position: [1, 2, 3], orientationDeg: [0, 0, 30], deg: 30 } },
       { ...Pb, outlines: [{ id: 'a', segments: 3, points: [], origin: [0, 0, 0], color: 1, widthPx: 1 }] },
+    ];
+    for (const v of bad) expect(roundTrip(v), JSON.stringify(v)).toBeNull();
+  });
+});
+
+describe('UT-9488 試験の口: parseMaskProbe は形の合う値だけを受け、キーの過不足・知らない状態・行・輪郭・プレビューの形が合わない値で null(詳細設計 §73.6.3)', () => {
+  const row = { id: 'm1', name: 'マスク 1', summary: ['mask.method.gaussian', 'mask.cloud.cut'] as const, readable: true, outlined: true };
+  const outline = { id: 'm1', segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0] as const), origin: [0, 0, 0] as const, orientationDeg: [0, 0, 0] as const, color: 0xff8c00, widthPx: 1.5 };
+  const preview = { id: null, segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0] as const), origin: [0, 0, 0] as const, orientationDeg: [0, 0, 0] as const, color: 0xff8c00, widthPx: { bottom: 4, rest: 1.5 } };
+  const base: MaskProbe = { status: 'ready', rows: [row], masks2dCount: 2, editing: true, hoverId: 'm1', outlines: [outline], preview };
+  const roundTrip = (v: unknown): MaskProbe | null => parseMaskProbe(JSON.parse(JSON.stringify(v)));
+  it('UT-9488 a. 形の合う値はそのまま受ける(行・輪郭が空、プレビューと hoverId が null、7 つの状態のどれでも)', () => {
+    expect(roundTrip(base)).toEqual(base);
+    const empty: MaskProbe = { ...base, rows: [], outlines: [], preview: null, hoverId: null, editing: false, masks2dCount: 0 };
+    expect(roundTrip(empty)).toEqual(empty);
+    for (const status of ['off', 'loading', 'none', 'ready', 'mismatch', 'invalid', 'error'] as const) expect(roundTrip({ ...empty, status }), status).toEqual({ ...empty, status });
+  });
+  it('UT-9488 b. 未知のキー・欠けたキー・知らない状態・行の形・件数・輪郭・プレビューが合わない値は null', () => {
+    const { hoverId: _h, ...noHover } = base;
+    const bad: unknown[] = [
+      null,
+      [],
+      { ...base, extra: 1 },
+      noHover,
+      { ...base, status: 'busy' },
+      { ...base, rows: 1 },
+      { ...base, rows: [{ ...row, extra: 1 }] },
+      { ...base, rows: [{ ...row, id: 1 }] },
+      { ...base, rows: [{ ...row, summary: ['a'] }] },
+      { ...base, rows: [{ ...row, summary: ['a', 1] }] },
+      { ...base, rows: [{ ...row, readable: 'yes' }] },
+      { ...base, masks2dCount: -1 },
+      { ...base, masks2dCount: 1.5 },
+      { ...base, editing: 1 },
+      { ...base, hoverId: 3 },
+      { ...base, outlines: [{ ...outline, widthPx: 0 }] },
+      { ...base, outlines: null },
+      { ...base, preview: { ...preview, widthPx: 4 } },
     ];
     for (const v of bad) expect(roundTrip(v), JSON.stringify(v)).toBeNull();
   });

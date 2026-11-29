@@ -119,12 +119,19 @@ function depthTile(camera: Vec3, yawDeg: number, k: number, partitionX?: number)
 /**
  * 正距円筒の型の .nvr。エントリ 128〜159 に奥行きの段を置く。写真は既定で段 0 だけ中身を持つ(ai-pano.ts と同じ。段 0 が横 4,096)。
  * levels が真なら kke の実物と同じ段の形にする: 段 0〜2 を一辺 128・256・512 px のタイル 8 × 4(横 1,024・2,048・4,096)、段 3 は段 2 と同じタイル(詳細設計 §43.8)。
+ * levels が 'doubling' なら、段 0〜3 を一辺 64・128・256・512 px のタイル 8 × 4(横 512〜4,096)にする。段ごとにタイルが 2 倍になる形で、
+ * core のマスクの書き出しが読める(詳細設計 §73.11)。
  */
-async function panoNvr(camera: Vec3, yawDeg: number, partitionX?: number, levels = false): Promise<Buffer> {
+async function panoNvr(camera: Vec3, yawDeg: number, partitionX?: number, levels: boolean | 'doubling' = false): Promise<Buffer> {
   await initEncoder();
   const image = renderPano(camera, yawDeg);
   const entries: Uint8Array[] = [];
-  if (!levels) {
+  if (levels === 'doubling') {
+    for (const k of [8, 4, 2, 1]) {
+      const src = k === 1 ? image : shrink(image, k);
+      for (let m = 0; m < 32; m++) entries.push(await encodeTileSized(src, EQ_W / k, 512 / k, m % 8, Math.floor(m / 8)));
+    }
+  } else if (!levels) {
     for (let m = 0; m < 32; m++) entries.push(await encodeTile(image, m % 8, Math.floor(m / 8)));
     while (entries.length < 128) entries.push(new Uint8Array([0]));
   } else {
@@ -298,9 +305,9 @@ export function mapSiteModel(): unknown {
   return [{ id: 1401, name: 'Building', children: [{ id: 14001, name: '1F', scs_z_min: MAP_SHIFT[2] - 0.5, scs_z_max: MAP_SHIFT[2] + 3.5, scs_polygon: corners }, { id: 14002, name: '2F', scs_z_min: MAP_SHIFT[2] + 3.5, scs_z_max: MAP_SHIFT[2] + 7, scs_polygon: corners }] }];
 }
 
-/** 見本のサイト(FakeIvion の extraSites に渡す)。.nvr を作るので非同期。levels が真なら .nvr の写真の段を kke と同じ形にする(panoNvr)。 */
+/** 見本のサイト(FakeIvion の extraSites に渡す)。.nvr を作るので非同期。levels が真なら .nvr の写真の段を kke と同じ形に、'doubling' なら段ごとに 2 倍の形にする(panoNvr)。 */
 /** shift はサイト座標へのずらし(既定 MAP_SHIFT)。原点から遠いサイト(本物の kke のように数万 m)の再現に使う(機能設計 §58.6)。点群・パノラマ・カラーの地図の中心をずらす(site_model は mapSiteModel のまま)。 */
-export async function panoMapSite(opts: { readonly partitionX?: number; readonly levels?: boolean; readonly shift?: Vec3 } = {}): Promise<SiteDef> {
+export async function panoMapSite(opts: { readonly partitionX?: number; readonly levels?: boolean | 'doubling'; readonly shift?: Vec3 } = {}): Promise<SiteDef> {
   const shift = opts.shift ?? MAP_SHIFT;
   const box = { min: [0, 0, 0] as Vec3, max: [ROOM.x, ROOM.y, ROOM.z] as Vec3 };
   const scene = roomPoints(0.1, opts.partitionX);
@@ -326,7 +333,7 @@ export async function panoMapSite(opts: { readonly partitionX?: number; readonly
   for (const p of MAP_PANOS) {
     const q = quatOf(p.yawDeg);
     const site: Vec3 = [p.camera[0] + shift[0], p.camera[1] + shift[1], p.camera[2] + shift[2]];
-    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg, opts.partitionX, opts.levels === true), pose: { scs_location: [site[0], site[1], site[2]], scs_orientation: [q[0], q[1], q[2], q[3]], scs_floor_location: [site[0], site[1], shift[2]] } });
+    panoramas.push({ datasetKey: 'MAP1', number: p.number, bytes: await panoNvr(p.camera, p.yawDeg, opts.partitionX, opts.levels ?? false), pose: { scs_location: [site[0], site[1], site[2]], scs_orientation: [q[0], q[1], q[2], q[3]], scs_floor_location: [site[0], site[1], shift[2]] } });
   }
   const tiled: TiledMapDef = { ...MAP_TILED, nvr: tiledNvr(), center: [shift[0] + ROOM.x / 2, shift[1] + ROOM.y / 2, shift[2]] };
   return { id: MAP_SITE_ID, name: MAP_SITE_NAME, datasets: [dataset], panoramas, tiledMaps: [tiled] };

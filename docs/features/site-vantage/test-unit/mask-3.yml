@@ -1,0 +1,294 @@
+# test-unit.yml の分割パーツ(マスクの続き 2: 書き出しの画面・配布物の書き出しの道具・E2E のための試験の口)。帯は UT-9466〜UT-9489。前は mask-2.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# タスク 6(UT-9466〜UT-9478): 書き出しの画面。MaskService は作り物の bridge(pick と start は試験が応える)と本物の HideVolumeService。区画は MaskService の作り物で部品を作り、出す条件は原文で見る。
+# タスク 7(UT-9479〜UT-9487): 配布物の書き出しの道具(§73.10)。Node は偽の fetch と一時フォルダのキャッシュの合成の書庫、依存の集合は本物の直下の package-lock.json、npm ci は偽の run。置き場の木は一時フォルダに合成する。
+# タスク 8(UT-9488・UT-9489): E2E が読むマスクの試験の口(§73.6.3)。renderer の口の値の確かめは純関数、main の口は試験の口つきで起こした main の executeJavaScript を偽物にする(UT-6882 と同じ形)。
+cases:
+  - id: UT-9466
+    type: blackbox
+    title: "exportBlock は notReady・empty・editing・道具の理由の順に理由を返し、押せれば null。tools は mask が真のサイトで 1 度だけ引く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportBlock・tools"
+    design_ref: "detailed-design.md §73.9.1"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "loading・none・区画 0 件で 2D 2 件・区画 1 件・編集中・mismatch・invalid・mask 偽。tools が { ok: false, reason: 'nodeNotFound' }・Result の失敗の後に別のサイト"
+    expected: "notReady・empty・null・null・editing・notReady・notReady・notReady。'nodeNotFound'。mask 偽では maskTools を呼ばず、成功の後は引き直さず、失敗の後は次の follow で引き直す"
+  - id: UT-9467
+    type: blackbox
+    title: "exportRun は選ぶ → (レポートだけなら)上書きの確かめ → 始める。busy・unavailable・失敗は failed"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportRun"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "pick が null・existing []・['bundle','report']・['report'](確認が真・偽)。start が busy・unavailable・invalidArgument。区画 0 件で exportRun"
+    expected: "null は start を呼ばず idle。[] は start(5, false)、['bundle','report'] は確認なしで start(5, true)、['report'] は確認(レポートのパス)の後、真なら start(5, true)・偽なら呼ばない。failed の code は busy・unavailable・invalidArgument で locked は偽。押せないときは pick を呼ばない"
+  - id: UT-9468
+    type: blackbox
+    title: "pick が { rejected } なら始めず、その符号の failed にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportRun"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "pick が { rejected: 'OUTPUT_SAME_AS_INPUT' }"
+    expected: "start と確認を呼ばず、{ failed, code: 'OUTPUT_SAME_AS_INPUT', warnings: [] }。locked は偽で、また押せる"
+  - id: UT-9469
+    type: blackbox
+    title: "running の間 locked が真で canEdit が偽。done・aborted・failed で locked が偽に戻る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.locked・canEdit"
+    design_ref: "detailed-design.md §73.9.1"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "running にして startCreate・removeMany の後、done・aborted・failed のそれぞれを受ける"
+    expected: "running の間 locked 真・canEdit 偽・exportBlock running で、追加も削除も受けない。終わりの出来事で locked 偽・canEdit 真"
+  - id: UT-9470
+    type: blackbox
+    title: "progress は phase・done・total を写し、warning を 2 つ受けて done → warnings が 2 件"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportEvent"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "progress(transform・412・980)、warning × 2、done。done の後の progress。次の書き出しで warning × 1 と failed"
+    expected: "running の値が写る。done の warnings は届いた順の 2 件。running でない間の出来事は捨てる。次の failed の warnings は次の 1 件だけ"
+  - id: UT-9471
+    type: blackbox
+    title: "exportAbort は maskExportAbort を 1 回呼んで aborting を真にし、2 度目は呼ばない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportAbort"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "idle で exportAbort。running で 2 回、その後に progress と aborted"
+    expected: "idle では呼ばない。running で 1 回だけ呼び、aborting が真のまま進み具合を写し、aborted で { aborted }"
+  - id: UT-9472
+    type: blackbox
+    title: "follow(別のサイト)で exportState が idle、locked が偽。後から届いた出来事と応えは捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.follow・exportRun"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "running で follow(handle 6) の後に aborted。pick を待つ間に follow(null)。start を待つ間に follow して busy"
+    expected: "idle・locked 偽で、aborted は捨てる。pick の応えの後に start を呼ばない。start の応えを捨てて idle のまま"
+  - id: UT-9473
+    type: blackbox
+    title: "exportReveal・exportOpen は done のときだけ。exportOpen は足した行を openInstance で開く。× で idle に戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.exportReveal・exportOpen・exportDismiss"
+    design_ref: "detailed-design.md §73.9.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "running で reveal・open・dismiss。done の後に reveal・open、open が null を返す、dismiss"
+    expected: "running では bridge を呼ばず dismiss も効かない。done で reveal 1 回、open は行を返して openInstance(行)、null なら開かない。dismiss で idle"
+  - id: UT-9474
+    type: blackbox
+    title: "maskExportErrorKey・maskExportWarningKey は符号の鍵を返し、知らない符号は other。返す鍵と段・押せない理由の鍵は全部 ja と en にある"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-ui.ts の maskExportErrorKey・maskExportWarningKey・MASK_EXPORT_*"
+    design_ref: "detailed-design.md §73.9.3"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "OUTPUT_SAME_AS_INPUT・PROJECT_LEGACY_MIGRATED・知らない符号。表の全部の符号と core の errors.ts の原文"
+    expected: "'mask.export.error.OUTPUT_SAME_AS_INPUT'・'mask.export.warning.PROJECT_LEGACY_MIGRATED'・other。設計で名指しした符号を含み、アプリの符号のほかは core の符号。鍵は全部 ja・en にある"
+  - id: UT-9475
+    type: blackbox
+    title: "elapsedParts は分と秒(切り捨て)に分ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-ui.ts の elapsedParts"
+    design_ref: "detailed-design.md §73.9.3"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "192000・999・59999・3600000・NaN・-5"
+    expected: "{3, 12}・{0, 0}・{0, 59}・{60, 0}・{0, 0}・{0, 0}"
+  - id: UT-9476
+    type: blackbox
+    title: "「書き出し…」は exportBlock が null のときだけ押せ、押せないときツールチップに理由。押すと exportRun()"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel(mask-export のボタン・exportBlockText・runExport)"
+    design_ref: "detailed-design.md §73.9.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "exportBlock が null と 7 つの理由で runExport と exportBlockText"
+    expected: "null のときだけ exportRun を呼び、ツールチップは null。理由ごとに 'mask.export.block.<理由>'。ボタンは追加の後ろで aria-disabled とツールチップの結び付けがある"
+  - id: UT-9477
+    type: blackbox
+    title: "running → 段の名前・棒・[取り消し]。done → ファイル名・時間・2 つのボタン・注意の件数。aborted・failed → その文"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel(進み具合の行・結果の行)"
+    design_ref: "detailed-design.md §73.9.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "running(transform・412 / 980 と phase null)。done(192000 ms・注意 2 件のうち 1 件は知らない符号)・aborted・failed(OUTPUT_SAME_AS_INPUT・知らない符号)"
+    expected: "段の文と「書き出し中」、不定の棒の条件、件数、aborting で押せない取り消し。done の文はファイル名と 3 分 12 秒、フォルダを開く・この bundle を開く、注意はたたんだ件数と 1 件ずつの文。aborted・failed の文。× で exportDismiss"
+  - id: UT-9478
+    type: blackbox
+    title: "app.config.ts は onMaskExport を exportEvent へつなぎ、上書きの確認と「この bundle を開く」を渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app.config.ts の MaskService の組み立てと instance.service.ts の openBundleRow"
+    design_ref: "detailed-design.md §73.9.1"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "原文"
+    expected: "onMaskExport → exportEvent、openInstance は instances.openBundleRow、confirmOverwriteReport は mask.export.overwrite.* とレポートのパスの行。addBundle は openBundleRow を通る"
+  - id: UT-9479
+    type: blackbox
+    title: "nodeArtifact は版を固定した nodejs.org の配布物(win32 は zip、linux は tar.gz)と SHASUMS256.txt を指す"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/fetch-node.ts の nodeArtifact・BUNDLED_NODE_VERSION"
+    design_ref: "detailed-design.md §73.10.2"
+    spec_file: packages/app/test/scripts/package/fetch-node.test.ts
+    implemented: true
+    input: "'win32'・'linux'・版 24.1.0"
+    expected: "url・file・shasumsUrl・書庫の中の node(.exe)と LICENSE のパス。版を渡せばその版"
+  - id: UT-9480
+    type: blackbox
+    title: "findShasum は SHASUMS256.txt から zip・tar.gz・win-x64/node.exe の値を引き、無い名前は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/fetch.ts の findShasum(parseShasums の無ければ null の形)"
+    design_ref: "detailed-design.md §73.10.2"
+    spec_file: packages/app/test/scripts/package/fetch-node.test.ts
+    implemented: true
+    input: "見本の SHASUMS256.txt と、在る名前 3 つ・無い名前 3 つ"
+    expected: "在る名前は小文字の 64 桁、無い名前は null"
+  - id: UT-9481
+    type: blackbox
+    title: "ensureNode は照合した書庫から node と LICENSE だけを出し、合わなければ取り直さずに止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/fetch-node.ts の ensureNode・readTarGzEntries"
+    design_ref: "detailed-design.md §73.10.2"
+    spec_file: packages/app/test/scripts/package/fetch-node.test.ts
+    implemented: true
+    input: "キャッシュの合成の zip・tar.gz(正しい・1 バイト違う)、空のキャッシュ、win-x64/node.exe の行が違う、長い名前の tar"
+    expected: "照合して出し(取得しない)、linux は実行の印、sha256 は出した node のもの。合わなければ止めて取得せず何も出さない。無ければ SHASUMS256.txt と書庫を取る。node.exe の行が違えば止める。GNU の L と pax の path を読み、無い名前で止める"
+  - id: UT-9482
+    type: blackbox
+    title: "expectedToolPackages は lockfile の CLI の本番の依存を対象の OS で辿った置き場の集合"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/bundle-tools.ts の expectedToolPackages"
+    design_ref: "detailed-design.md §73.10.3"
+    spec_file: packages/app/test/scripts/package/bundle-tools.test.ts
+    implemented: true
+    input: "直下の package-lock.json と 'linux'・'win32'、入れ子・core の入れ子・dev・cli の入れ子・無い依存の合成の lockfile"
+    expected: "linux は sharp・@img/sharp-linux-x64・@img/sharp-libvips-linux-x64・@img/colour・commander・yauzl・zod・fast-png・@bundle-editor/core を含み、win32・musl・wasm の sharp を含まない。win32 は逆。入れ子の置き場、dev を外す、cli の入れ子と無い必須の依存と packages/cli の無い lockfile は止める"
+  - id: UT-9483
+    type: blackbox
+    title: "verifyUnpacked は resources の下の node_modules を resources/bundle-tools/node_modules だけ許し、main の束の bundle-tools/node_modules を外れにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/verify.ts の verifyUnpacked(項目「依存」)"
+    design_ref: "detailed-design.md §73.10.4"
+    spec_file: packages/app/test/scripts/package/verify.test.ts
+    implemented: true
+    input: "bundle-tools/node_modules(入れ子を含む)、app/node_modules・bundle-tools/cli/node_modules/x・resources/node_modules・bundle-tools/node/node_modules、main の束の文字列"
+    expected: "bundle-tools/node_modules は外れ 0 件、ほかは依存の外れ 1 件。'bundle-tools' だけの束は通り、bundle-tools/node_modules の文字列の束は外れ 1 件"
+  - id: UT-9484
+    type: blackbox
+    title: "verifyBundleTools は node_modules の集合を expectedToolPackages とちょうど同じかで見る"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/bundle-tools.ts の verifyBundleTools"
+    design_ref: "detailed-design.md §73.10.4"
+    spec_file: packages/app/test/scripts/package/bundle-tools.test.ts
+    implemented: true
+    input: "win32・linux のそろった木と、余分なパッケージ・足りないパッケージ・別の OS の @img/sharp-*・.map・.d.ts の 1 つずつ"
+    expected: "そろっていれば違反 0 件、壊すとそれぞれ違反 1 件"
+  - id: UT-9485
+    type: blackbox
+    title: "verifyBundleTools は node・cli の置き場と node の sha256・実行の印を見る"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/bundle-tools.ts の verifyBundleTools"
+    design_ref: "detailed-design.md §73.10.4"
+    spec_file: packages/app/test/scripts/package/bundle-tools.test.ts
+    implemented: true
+    input: "node の中身の差し替え・node/ の余分・LICENSE の欠け・cli/dist/main.js の欠け・cli/node_modules・直下の余分・リンク・linux の実行の印・合わない書庫・OS の違う形・置き場の不在"
+    expected: "それぞれ違反(1 件を見るものは 1 件)。投げない"
+  - id: UT-9486
+    type: blackbox
+    title: "stageBundleTools は Node・CLI・lockfile の集合の依存だけを bundle-tools に置く"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/bundle-tools.ts の stageBundleTools・BUNDLE_TOOLS_NPM_CI_ARGS"
+    design_ref: "detailed-design.md §73.10.3"
+    spec_file: packages/app/test/scripts/package/bundle-tools.test.ts
+    implemented: true
+    input: "偽の npm ci(集合のパッケージ・tslib・.bin・ワークスペースのリンク・.map を作る)と、0 以外・リンク・欠けの 3 つ"
+    expected: "作業フォルダには lockfile と 3 つの package.json だけ、npm ci の引数は対象の OS のもの。置き場は node・cli・node_modules で verifyBundleTools に通り、tslib・.bin・.map・core の d.ts と map を置かず、写さなかった名前を出す。npm ci の失敗・リンク・欠けで止める"
+  - id: UT-9487
+    type: blackbox
+    title: "electron-builder の設定の extraResources に bundle-tools と bundle-tools/node_modules が在り、Linux の設定も引き継ぐ"
+    origin: agent
+    status: active
+    priority: high
+    target: "scripts/package/builder-config.ts の builderConfig、linux-config.ts の linuxBuilderConfig"
+    design_ref: "detailed-design.md §73.10.1"
+    spec_file: packages/app/test/scripts/package/builder-config.test.ts
+    implemented: true
+    input: "builderConfig と linuxBuilderConfig"
+    expected: "2 つの設定の両方に {from: <work>/resources/bundle-tools, to: bundle-tools} と {from: <work>/resources/bundle-tools/node_modules, to: bundle-tools/node_modules}(filter は **/*)"
+  - id: UT-9488
+    type: blackbox
+    title: "試験の口: parseMaskProbe は形の合う値だけを受け、キーの過不足・知らない状態・行・輪郭・プレビューの形が合わない値で null"
+    origin: agent
+    status: active
+    priority: medium
+    target: "shared/test-probe.ts の parseMaskProbe"
+    design_ref: "detailed-design.md §73.6.3"
+    spec_file: packages/app/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. 行 1 つ・輪郭 1 つ・プレビューのある値、行・輪郭が空でプレビューと hoverId が null の値を 7 つの状態で(JSON を通す) b. 未知のキー・hoverId の欠け・知らない状態・行が配列でない・行の未知のキー・id が数・要約が 1 つ・要約に数・readable が文字列・masks2dCount が負と小数・editing が数・hoverId が数・輪郭の widthPx が 0・輪郭が null・プレビューの widthPx が数"
+    expected: "a. どれも同じ値を返す b. どれも null"
+  - id: UT-9489
+    type: blackbox
+    title: "main の試験の口 mask() はレンダラの式を評価して parseMaskProbe を通した値を返し、層が無い・形が合わないときは null"
+    origin: agent
+    status: active
+    priority: medium
+    target: "main/test-hooks.ts の createTestHooks の mask、main.ts の readRendererMask の配線"
+    design_ref: "detailed-design.md §73.6.3"
+    spec_file: packages/app/test/main/test-hooks.test.ts
+    implemented: true
+    input: "試験の口つきで main を起こし、executeJavaScript が a. 形の合う値 b. null c. 行の要約が 1 つだけの値 を返す"
+    expected: "a. 同じ値で、評価した式は RENDERER_MASK_EXPRESSION b. null c. null"

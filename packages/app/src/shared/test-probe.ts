@@ -695,12 +695,11 @@ function parseHideSessionProbe(v: unknown): HideSessionProbe | null | undefined 
   };
 }
 
-/** hideVolume の戻りを確かめる。形が合わない・キーが欠ける・未知のキー・名前の列にない値は null。 */
-export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
-  const v = probeRecord(value, PROBE_KEYS);
-  if (v === null || !Array.isArray(v['outlines'])) return null;
+/** 輪郭の列(hideVolume().outlines と mask().outlines)を確かめる。列でない・どれかの形が合わなければ null。 */
+function parseHideOutlines(value: unknown): HideOutlineProbe[] | null {
+  if (!Array.isArray(value)) return null;
   const outlines: HideOutlineProbe[] = [];
-  for (const o of v['outlines'] as unknown[]) {
+  for (const o of value as unknown[]) {
     const r = probeRecord(o, OUTLINE_KEYS);
     if (r === null) return null;
     const { id, segments, points, origin, orientationDeg, color, widthPx } = r;
@@ -708,15 +707,28 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
     if (!probeColor(color) || !probeFinite(widthPx) || widthPx <= 0) return null;
     outlines.push({ id, segments, points: points.map(point3), origin: point3(origin), orientationDeg: point3(orientationDeg), color, widthPx });
   }
-  let preview: HidePreviewProbeValue | null = null;
-  if (v['preview'] !== null) {
-    const r = probeRecord(v['preview'], PREVIEW_KEYS);
-    if (r === null) return null;
-    const { id, segments, points, origin, orientationDeg, color, widthPx } = r;
-    const w = probeRecord(widthPx, ['bottom', 'rest']);
-    if (!probeIdOrNull(id) || !probeCount(segments) || !probePoints3(points) || !probePoint3(origin) || !probePoint3(orientationDeg) || !probeColor(color) || w === null || !probeFinite(w['bottom']) || !probeFinite(w['rest'])) return null;
-    preview = { id, segments, points: points.map(point3), origin: point3(origin), orientationDeg: point3(orientationDeg), color, widthPx: { bottom: w['bottom'], rest: w['rest'] } };
-  }
+  return outlines;
+}
+
+/** プレビュー(hideVolume().preview と mask().preview)を確かめる。null はそのまま null、形が合わなければ undefined。 */
+function parseHidePreview(value: unknown): HidePreviewProbeValue | null | undefined {
+  if (value === null) return null;
+  const r = probeRecord(value, PREVIEW_KEYS);
+  if (r === null) return undefined;
+  const { id, segments, points, origin, orientationDeg, color, widthPx } = r;
+  const w = probeRecord(widthPx, ['bottom', 'rest']);
+  if (!probeIdOrNull(id) || !probeCount(segments) || !probePoints3(points) || !probePoint3(origin) || !probePoint3(orientationDeg) || !probeColor(color) || w === null || !probeFinite(w['bottom']) || !probeFinite(w['rest'])) return undefined;
+  return { id, segments, points: points.map(point3), origin: point3(origin), orientationDeg: point3(orientationDeg), color, widthPx: { bottom: w['bottom'], rest: w['rest'] } };
+}
+
+/** hideVolume の戻りを確かめる。形が合わない・キーが欠ける・未知のキー・名前の列にない値は null。 */
+export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
+  const v = probeRecord(value, PROBE_KEYS);
+  if (v === null) return null;
+  const outlines = parseHideOutlines(v['outlines']);
+  if (outlines === null) return null;
+  const preview = parseHidePreview(v['preview']);
+  if (preview === undefined) return null;
   const session = parseHideSessionProbe(v['session']);
   if (session === undefined) return null;
   if (!Array.isArray(v['handles']) || !Array.isArray(v['gizmoHandles'])) return null;
@@ -763,6 +775,35 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
   const points = parseHidePointsProbe(v['points']);
   if (points === null) return null;
   return { outlines, preview, session, handles, grip, gizmoHandles, proxy, plate, axes, hoverId, panel: { dock, x, y, width, embedHeight, shown }, fill, points };
+}
+
+const MASK_PROBE_KEYS = ['status', 'rows', 'masks2dCount', 'editing', 'hoverId', 'outlines', 'preview'] as const;
+const MASK_ROW_KEYS = ['id', 'name', 'summary', 'readable', 'outlined'] as const;
+const MASK_PROBE_STATUSES: readonly MaskProbe['status'][] = ['off', 'loading', 'none', 'ready', 'mismatch', 'invalid', 'error'];
+
+/**
+ * mask の戻りを確かめる(詳細設計 §73.6.3)。キーの過不足・知らない状態・行の形(要約は文字列 2 つ)・輪郭とプレビューの形
+ * (parseHideVolumeProbe と同じ確かめ)が合わなければ null。
+ */
+export function parseMaskProbe(value: unknown): MaskProbe | null {
+  const v = probeRecord(value, MASK_PROBE_KEYS);
+  if (v === null || !probeOneOf(MASK_PROBE_STATUSES, v['status']) || !Array.isArray(v['rows'])) return null;
+  const rows: MaskProbe['rows'][number][] = [];
+  for (const row of v['rows'] as unknown[]) {
+    const r = probeRecord(row, MASK_ROW_KEYS);
+    if (r === null) return null;
+    const { id, name, summary, readable, outlined } = r;
+    if (typeof id !== 'string' || typeof name !== 'string' || typeof readable !== 'boolean' || typeof outlined !== 'boolean') return null;
+    if (!Array.isArray(summary) || summary.length !== 2 || !summary.every((k) => typeof k === 'string')) return null;
+    rows.push({ id, name, summary: [summary[0] as string, summary[1] as string], readable, outlined });
+  }
+  const { status, masks2dCount, editing, hoverId } = v;
+  if (!probeCount(masks2dCount) || typeof editing !== 'boolean' || !probeIdOrNull(hoverId)) return null;
+  const outlines = parseHideOutlines(v['outlines']);
+  if (outlines === null) return null;
+  const preview = parseHidePreview(v['preview']);
+  if (preview === undefined) return null;
+  return { status, rows, masks2dCount, editing, hoverId, outlines, preview };
 }
 
 /** hideVolume().points を確かめる(詳細設計 §62.26.7)。キーの過不足・真偽でない値・知らない理由は null。 */

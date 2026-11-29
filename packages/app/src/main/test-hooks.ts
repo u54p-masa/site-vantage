@@ -20,12 +20,14 @@ import {
   type BimLayerProbe,
   type CadConvertProbe,
   type HideVolumeProbe,
+  type MaskProbe,
   type BimRunProbe,
   parseAiWorkFiles,
   parseFrameTimes,
   parseBimLayerProbe,
   parseCadConvertProbe,
   parseHideVolumeProbe,
+  parseMaskProbe,
   parseMeshLayerProbe,
   parseMeshRunProbe,
   parseMeshTiledLayerProbe,
@@ -431,7 +433,10 @@ export interface TestHooks {
   /** レンダラの部材の重ねの口(meshLayer と同じ形。詳細設計 §18.1.5)。読めなければ null。 */
   bimLayer(): Promise<BimLayerProbe | null>;
   /** レンダラのスペースクリアの枠線の口(bimLayer と同じ形。詳細設計 §62.14.8)。読めなければ null。 */
-  hideVolume(): Promise<HideVolumeProbe | null>;  /** レンダラの CAD 変換の部品の口(aiRun と同じ作り。詳細設計 §67.9)。読めなければ null。 */
+  hideVolume(): Promise<HideVolumeProbe | null>;
+  /** レンダラのマスクの口(hideVolume と同じ作り。詳細設計 §73.6.3)。読めなければ null。 */
+  mask(): Promise<MaskProbe | null>;
+  /** レンダラの CAD 変換の部品の口(aiRun と同じ作り。詳細設計 §67.9)。読めなければ null。 */
   cadConvert(): Promise<CadConvertProbe | null>;
 }
 
@@ -475,6 +480,8 @@ export interface TestHookDeps {
   readonly readRendererBim?: () => Promise<unknown>;
   /** レンダラのスペースクリアの枠線の口を読む(式は test-probe.ts の RENDERER_HIDE_VOLUME_EXPRESSION)。配線していなければ省く(口は null を返す)。 */
   readonly readRendererHideVolume?: () => Promise<unknown>;
+  /** レンダラのマスクの口を読む(式は test-probe.ts の RENDERER_MASK_EXPRESSION)。配線していなければ省く(口は null を返す)。 */
+  readonly readRendererMask?: () => Promise<unknown>;
   /** レンダラの CAD 変換の部品の口を読む(式は test-probe.ts の RENDERER_CAD_CONVERT_EXPRESSION)。配線していなければ省く(口は null を返す)。 */
   readonly readRendererCad?: () => Promise<unknown>;
   /** 写真・地図の通信と引き当ての数(ViewerService.stats)。配線していなければ省く。 */
@@ -542,6 +549,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     viewerStats: () => deps.viewer?.stats() ?? null,
     bimLayer: () => readParsed(() => deps.readRendererBim?.() ?? Promise.resolve(null), parseBimLayerProbe),
     hideVolume: () => readParsed(() => deps.readRendererHideVolume?.() ?? Promise.resolve(null), parseHideVolumeProbe),
+    mask: () => readParsed(() => deps.readRendererMask?.() ?? Promise.resolve(null), parseMaskProbe),
     cadConvert: () => readParsed(() => deps.readRendererCad?.() ?? Promise.resolve(null), parseCadConvertProbe),
   };
 }

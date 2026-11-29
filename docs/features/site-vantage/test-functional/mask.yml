@@ -1,0 +1,217 @@
+# test-functional.yml の分割パーツ(マスク: 区画の編集と書き出し。FT-5044〜FT-5055 の帯。見本は packages/app/e2e/mask.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)と bundle-source.yml の手順 BO。共通の部品は e2e/support/mask.ts(詳細設計 §73.11)。
+# 手順 MO(準備): 手順 BO と同じく見本の bundle(既定の形。D と書いたケースは panoLevels: 'doubling')を書き、P と書いたケースは隣に sample-office.mask.json を書く。
+#   SITE_VANTAGE_TEST_MASK_OUTPUT に作業フォルダの out/masked.bundle を入れて起こし、bundle を開いて落ち着くのを待ち、右パネルの区画 mask を開いて口 mask() の status が off・loading でなくなるのを待つ。
+# 手順 MA(追加): mask-add を押し、口 hideVolume() の session の placed が偽になるのを待ち、3D 表示の中央(当たらなければ中央から外へ格子に探した点群の当たり)をクリックし、
+#   placed が真になるのを待ち、操作パネルの hide-volume-save を押して、口 mask() の editing が偽になり mask-row が 1 つ増えるのを待つ。
+# 操作パネルの data-testid はスペースクリアと同じ hide-volume-*(マスクはスペースクリアの編集のセッションを客として借りる。詳細設計 §62.28)。
+
+cases:
+  - id: FT-5044
+    title: bundle を開くと区画「マスク」が押せ、空の一覧が出る。IVION のサイトでは押せず、ツールチップに「bundle を開くと使えます」
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1217, REQ-1222"
+    design_ref: "機能設計 §73.1、機能設計 §73.2"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO。"
+    steps:
+      - "right-section-mask、mask-empty の文字、mask-row の数、口 mask() の status、bundle の隣の sample-office.mask.json の有無を読む。"
+      - "後片付けの後、偽 IVION の地図棟で手順 G を行い、日本語にしてサイトを開き、落ち着くのを待つ。"
+      - "right-tool-mask(畳まれていれば「⋯」の right-toolbar-more-mask)の押せる・押せない、title、right-section-mask の見え方、ipcLog の mask: で始まるチャネルを読む。"
+    expected:
+      - "区画が見え、mask-empty は「マスクはありません」、行は 0、status は none、ファイルはまだ無い。"
+      - "サイトが開く。"
+      - "ボタンは押せず、title は「マスク — bundle を開くと使えます」、区画は隠れていて、mask: のチャネルは 1 つも無い。"
+    cleanup: "§2.6"
+
+  - id: FT-5045
+    title: 追加 → 点群をクリック → 保存で行が 1 つ増え、bundle の隣に <名前>.mask.json ができる(version 3、volumes 1 件、source.serial が見本の serial)
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1217, REQ-1219"
+    design_ref: "機能設計 §73.2、機能設計 §73.3"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO。"
+    steps:
+      - "手順 MA。"
+      - "行の data-id・mask-name・mask-summary と、sample-office.mask.json を読む。口 mask() の status を読む。"
+    expected:
+      - "行が 1 つになる。"
+      - "名前は「マスク 1」、要約は「ぼかす / 切り取り」。ファイルは version 3、volumes は 1 件で id が行と同じ・name が「マスク 1」、source の serial は sv-sample-0001・fileName は sample-office.bundle。status は ready。"
+    cleanup: "§2.6"
+
+  - id: FT-5046
+    title: アプリを開き直すと行が残っている。編集で名前を変え、パノラマをモザイク・点群をべた塗りにして保存すると、ファイルの name・panorama.method・pointCloud.method が替わり、形の項目は替わらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1217, REQ-1218, REQ-1219"
+    design_ref: "機能設計 §73.3、詳細設計 §73.4.4"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO、手順 MA。ファイルの区画を控える。"
+    steps:
+      - "閉じて同じ user-data で起こし直し、bundle の行の instance-open を押して開き、区画 mask を開いて行を読む。"
+      - "行の mask-edit を押し、session の kind が edit になるのを待ち、属性編集のモードにする。hide-volume-name-input に「入口のマスク」を入れ、mask-attr-panorama-mosaic と mask-attr-cloud-fill を押し、hide-volume-save を押す。"
+      - "mask-name・mask-summary と、ファイルの区画を読む。"
+    expected:
+      - "行は起こし直す前と同じ(id・名前・要約)。"
+      - "セッションが終わる。"
+      - "名前は「入口のマスク」、要約は「モザイク / べた塗り」。ファイルの id は同じ、name・panorama.method(mosaic)・pointCloud.method(fill)が替わり、orientation・plane・shape・zBottom・zTop は控えと同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-5047
+    title: スペースクリアのセッションの間は、マスクの「追加」と編集が押せない。マスクのセッションの間は、スペースクリアの「追加」と編集が押せない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1221"
+    design_ref: "機能設計 §73.3"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO、手順 MA。区画 hideVolume でスペースクリアの立体を 1 つ置いて保存する。"
+    steps:
+      - "区画 mask で mask-add を押し、口 mask() の editing が真になるのを待つ。区画 hideVolume を開き、hide-volume-add と行の hide-volume-edit の aria-disabled を読み、hide-volume-add を押す。"
+      - "区画 mask に戻って操作パネルの hide-volume-cancel を押す。区画 hideVolume で hide-volume-add を押し、区画 mask で mask-add と行の mask-edit の aria-disabled を読み、mask-add を押す。"
+    expected:
+      - "どちらも aria-disabled が true。押してもセッションは mask のまま(editing 真)で、スペースクリアの行は増えない。"
+      - "どちらも aria-disabled が true。押しても mask の editing は偽のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-5048
+    title: チェックを付けて「削除」→ 確認 → 行が消え、ファイルの volumes が 0 件になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1217"
+    design_ref: "機能設計 §73.2"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO、手順 MA。"
+    steps:
+      - "行の mask-row-check を入れ、mask-delete-selected を押し、dialog の文を読んで dialog-confirm を押す。"
+      - "mask-row の数、mask-empty、ファイルの volumes を読む。"
+    expected:
+      - "dialog は「選んだ 1 件のマスクを削除します。」を含み、押すと閉じる。"
+      - "行は 0、mask-empty が見え、volumes は 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-5049
+    title: bundle-editor の形の見本(水平の矩形・垂直・自由の 3 つ)を隣に置いて開くと、3 行が出て輪郭が描かれる。垂直の区画の名前だけ変えて保存すると、3 つとも形の項目が元のまま
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1219, REQ-1221"
+    design_ref: "機能設計 §73.1、機能設計 §73.4、詳細設計 §73.1"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO(P: 版 3、source は見本の bundle の識別、volumes は水平の矩形 be-h・垂直 be-v(plane の origin [56, 68]・headingDeg 0)・自由 be-f(plane の u [1, 0, 0]・w [0, −0.6, 0.8])の 3 つ)。"
+    steps:
+      - "行の名前と、口 mask() の rows の readable を読む。mask-select-all と mask-show-outline-selected を押し、口 mask() の outlines を読む。ファイルの区画を控える。"
+      - "2 行目の mask-edit を押し、属性編集のモードで名前を「垂直の壁」にして保存する。"
+      - "ファイルの区画を読む。"
+    expected:
+      - "行は 水平・垂直・自由 の順で、どれも readable。outlines は be-f・be-h・be-v の 3 つで、どれも segments が 0 より多い。"
+      - "2 行目の名前が「垂直の壁」になる。"
+      - "名前は 水平・垂直の壁・自由。3 つとも orientation・plane・shape・zBottom・zTop が控えと同じ。be-h・be-f は区画の全体が控えと同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-5050
+    title: 別の serial の .mask.json を隣に置いて開くと、「別の bundle のプロジェクトです」が出て「追加」が押せず、ファイルは元のまま。「新しく始める」→ 確認で空の一覧になり、ファイルの source が見本のものになる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1219"
+    design_ref: "機能設計 §73.2、詳細設計 §73.2.2"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO(P: source の serial を other-serial-9999 にした版 3、区画 1 つ)。ファイルのバイト列を控える。"
+    steps:
+      - "mask-mismatch の文、口 mask() の status、mask-add の aria-disabled を読み、mask-add を押す。ファイルのバイト列を読む。"
+      - "mask-reset を押し、dialog の文を読んで dialog-confirm を押す。mask-empty・mask-mismatch とファイルを読む。"
+    expected:
+      - "「別の bundle のプロジェクトです」と serial を含む。status は mismatch、追加は押せず、押してもセッションは始まらない。ファイルは控えと同じ。"
+      - "dialog は「空のプロジェクトで置き換えます」を含む。mask-empty が見え、mask-mismatch は無い。ファイルの source は serial sv-sample-0001・fileName sample-office.bundle、volumes は空。追加が押せる。"
+    cleanup: "§2.6"
+
+  - id: FT-5051
+    title: "書き出し(panoLevels: 'doubling' の見本、区画 1 つ): 進み具合の行が出て、結果の行にファイル名が出る。出力とレポートができ、レポートの volumes が 1 件。書き出しの間、「追加」が押せない"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1220"
+    design_ref: "機能設計 §73.5、詳細設計 §73.9"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO(D)、手順 MA。"
+    steps:
+      - "mask-export を押し、mask-export-progress が出たら、mask-add と mask-export の aria-disabled を読む。"
+      - "mask-export-result が出るのを待ち、data-kind と mask-export-message、出力とレポート(masked.report.json)、出力先のフォルダの .partial、mask-add の aria-disabled を読む。"
+    expected:
+      - "どちらも aria-disabled が true。"
+      - "data-kind は done、文は「書き出しました: masked.bundle」を含む。出力とレポートが在り、レポートの volumes は 1 件。.partial は無く、追加が押せる。"
+    cleanup: "§2.6"
+
+  - id: FT-5052
+    title: 結果の行の「この bundle を開く」で、書き出した bundle が入口に足されて開き、データセットの一覧が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1220"
+    design_ref: "機能設計 §73.5、詳細設計 §73.9.2"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO(D)、手順 MA。mask-export を押し、結果の行が done になるのを待つ。"
+    steps:
+      - "mask-export-open を押し、接続先とサイトの節の bundle の行と、データセットの行、描いた点の数を読む。"
+    expected:
+      - "bundle の行は 2 つで、masked の行が open になり、パスは masked.bundle を含む。データセットの行は 1 件で、描いた点は 0 より多い。"
+    cleanup: "§2.6"
+
+  - id: FT-5053
+    title: "書き出しの途中で [取り消し]: 「書き出しを取りやめました」が出て、出力・レポート・出力先のフォルダの .partial が残らない"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1220"
+    design_ref: "機能設計 §73.5、詳細設計 §73.8.3"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO(D)、手順 MA。"
+    steps:
+      - "mask-export を押し、mask-export-progress が出たら mask-export-abort を押す。"
+      - "結果の行の data-kind と文、書き出しの子(pgrep -f 'export.*masked.bundle')、出力・レポート・.partial、mask-add の aria-disabled を読む。"
+    expected:
+      - "結果の行が出る。"
+      - "data-kind は aborted、文は「書き出しを取りやめました」。子は 30 秒以内に 0 件になり、出力・レポート・.partial は無く、追加が押せる。"
+    cleanup: "§2.6"
+
+  - id: FT-5054
+    title: "書き出しの途中でアプリを終える: 出力・.partial が残らず、子プロセス(node … export)が残っていない"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1220"
+    design_ref: "機能設計 §73.5、詳細設計 §73.8.5"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO(D)、手順 MA。"
+    steps:
+      - "mask-export を押し、mask-export-progress が出て、書き出しの子(pgrep -f 'export.*masked.bundle')が 1 つ以上になるのを待つ。"
+      - "アプリを閉じる(§2.1 の閉じ方)。書き出しの子、出力、.partial を読む。"
+    expected:
+      - "子が見つかる。"
+      - "子は 30 秒以内に 0 件になり、出力と .partial は無い。"
+    cleanup: "作業フォルダを消す(アプリは閉じてある)。"
+
+  - id: FT-5055
+    title: "SITE_VANTAGE_NODE に無いパスを入れて起こす: 「書き出し…」が押せず、ツールチップに理由。追加と保存は使える"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1223"
+    design_ref: "機能設計 §73.5、詳細設計 §73.7.2"
+    spec_file: packages/app/e2e/mask.spec.ts
+    precondition: "手順 MO(SITE_VANTAGE_NODE に /nonexistent/site-vantage-node を足す)。"
+    steps:
+      - "手順 MA。ファイルの volumes を読む。"
+      - "mask-export の aria-disabled と、載せて 1.2 秒後のツールチップ(§2.20 の読み方)を読み、mask-export を押す。mask-export-progress と mask-export-result の数を読む。"
+    expected:
+      - "行が 1 つ増え、volumes は 1 件。"
+      - "aria-disabled は true、ツールチップは「書き出しに使う Node が見つかりません」。押しても進み具合の行と結果の行は出ない。"
+    cleanup: "§2.6"
