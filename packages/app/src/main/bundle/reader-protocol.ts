@@ -83,6 +83,8 @@ export type ToReader =
   | { readonly t: 'close' };
 
 export type FromReader =
+  /** 起動の合図。入口が parentPort に聞き手を置いた後に 1 度だけ送る(§72.5.1。main は READER_START_TIMEOUT_MS の間これを待つ)。 */
+  | { readonly t: 'ready' }
   | { readonly t: 'opened'; readonly id: number; readonly summary: BundleSummary }
   | { readonly t: 'bytes'; readonly id: number; readonly bytes: Uint8Array }
   | { readonly t: 'failed'; readonly id: number; readonly error: ReaderError }

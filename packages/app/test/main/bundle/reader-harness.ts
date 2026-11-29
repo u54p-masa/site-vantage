@@ -19,6 +19,11 @@ abstract class FakeChildBase implements ReaderChild {
   exited = false;
   protected readonly listeners: Listeners = { message: [], exit: [] };
 
+  /** ready が偽でなければ、本物の入口と同じく起動の合図({ t: 'ready' })を送る(作った直後に聞き手を置く呼び手に届くよう、次のマイクロタスクで。§72.5.1)。 */
+  constructor(options: { readonly ready?: boolean } = {}) {
+    if (options.ready !== false) this.emit({ t: 'ready' });
+  }
+
   abstract postMessage(message: ToReader): void;
 
   on(event: 'message', listener: (message: FromReader) => void): void;

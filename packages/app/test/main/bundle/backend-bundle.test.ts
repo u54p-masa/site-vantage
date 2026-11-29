@@ -7,7 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SAMPLE_SERIAL, type SampleBundle, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
 import { BUNDLE_SITE_ID } from '../../../src/main/bundle/bundle-rows.ts';
 import { BundleStore, bundleRecordKey } from '../../../src/main/bundle/bundle-store.ts';
-import { BundleReaderClient, type ExtractEvent } from '../../../src/main/bundle/reader-client.ts';
+import { BundleReaderClient, type ExtractEvent, READER_START_TIMEOUT_MS } from '../../../src/main/bundle/reader-client.ts';
 import type { BundleSummary } from '../../../src/main/bundle/reader-protocol.ts';
 import { BundleReader, type BundleReaderDeps } from '../../../src/main/bundle/reader/bundle-reader.ts';
 import { WORK_FREE_MARGIN_BYTES, WorkStore } from '../../../src/main/bundle/reader/work-store.ts';
@@ -477,5 +477,28 @@ describe('UT-9330 読めないパスの bundle の行があっても入口の一
     } finally {
       chmodSync(locked, 0o700);
     }
+  });
+});
+
+describe('UT-9340 読み取りプロセスが起動の合図を返さないと、siteOpen は時間切れで invalid を返し、その後に別の bundle を開ける(詳細設計 §72.6.4)', () => {
+  it('合図の無い子は kill され、選び直した bundle は開く', T, async () => {
+    const h = harness();
+    await addAndSelect(h);
+    const silent = new ManualChild({ ready: false });
+    h.makeChild = () => silent;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const opening = kindOf(() => h.b.siteOpen(BUNDLE_SITE_ID));
+      vi.advanceTimersByTime(READER_START_TIMEOUT_MS);
+      expect(await opening).toBe('invalid');
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(silent.kills).toBe(1);
+    h.makeChild = () => new ReaderBackedChild();
+    const other = await addAndSelect(h, sample.bytes, 'other.bundle');
+    expect(h.b.instancesList().selectedId).toBe(other.id);
+    const opened = await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(opened.datasets).toHaveLength(1);
   });
 });

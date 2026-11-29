@@ -6,6 +6,12 @@ import type { BundleFileRef, BundleSummary, FromReader, ReaderError, ToReader } 
 /** close を送ってから closed か終わりを待つ時間。過ぎたら kill する(§72.5.1)。 */
 export const READER_CLOSE_TIMEOUT_MS = 3000;
 
+/**
+ * 起こしてから起動の合図(ready)を待つ時間。過ぎても合図も終わりも来なければ kill して、待っている要求を invalid で終える(§72.5.1)。
+ * 入口が読み込みで落ちれば exit が先に来る。落ちずに応答しない(聞き手を置けない)子だけがこれで終わる。open そのものには時間切れを付けない(大きい bundle は遅い)。
+ */
+export const READER_START_TIMEOUT_MS = 10_000;
+
 /** 読み取りプロセス(utilityProcess を包んだもの。試験は偽物を渡す)。 */
 export interface ReaderChild {
   postMessage(message: ToReader): void;
@@ -49,6 +55,9 @@ export class BundleReaderClient {
   /** close を呼んだ。 */
   #closing = false;
   #closeTimer: ReturnType<typeof setTimeout> | null = null;
+  /** 起動の合図を受けた。 */
+  #ready = false;
+  #startTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** onExit は子が終わったとき 1 度だけ呼ぶ(close の後でも。BundleSession の noteReaderExit へつなぐ)。 */
   constructor(child: ReaderChild, onExtract: (event: ExtractEvent) => void, onExit: () => void = () => undefined) {
@@ -57,6 +66,13 @@ export class BundleReaderClient {
     this.#onExit = onExit;
     child.on('message', (message) => this.#receive(message));
     child.on('exit', () => this.#exit());
+    this.#startTimer = setTimeout(() => {
+      this.#startTimer = null;
+      if (this.#ready || this.#exited) return;
+      this.#child.kill();
+      // kill の後の exit を待たずに終える(exit は後で届いても 2 度目は何もしない)。
+      this.#exit();
+    }, READER_START_TIMEOUT_MS);
   }
 
   open(path: string, workRoot: string, workLimitBytes: number): Promise<BundleSummary> {
@@ -73,6 +89,8 @@ export class BundleReaderClient {
     this.#closing = true;
     this.#failAll(() => new IvionError('aborted'));
     if (this.#exited) return;
+    // 合図の前でも close を送る(子は聞き手を置くまで溜める)。止まらなければ READER_CLOSE_TIMEOUT_MS で kill する。起動の時間切れはもう要らない。
+    this.#clearStartTimer();
     this.#post({ t: 'close' });
     this.#closeTimer = setTimeout(() => {
       this.#closeTimer = null;
@@ -131,6 +149,10 @@ export class BundleReaderClient {
 
   #receive(message: FromReader): void {
     switch (message.t) {
+      case 'ready':
+        this.#ready = true;
+        this.#clearStartTimer();
+        return;
       case 'opened':
       case 'bytes':
         this.#settle(message.id, message, null);
@@ -151,12 +173,19 @@ export class BundleReaderClient {
     if (this.#exited) return;
     this.#exited = true;
     this.#clearCloseTimer();
+    this.#clearStartTimer();
     this.#failAll(() => new IvionError('invalid'));
     this.#onExit();
   }
 
   #failAll(error: () => IvionError): void {
     for (const id of [...this.#pending.keys()]) this.#settle(id, null, error());
+  }
+
+  #clearStartTimer(): void {
+    if (this.#startTimer === null) return;
+    clearTimeout(this.#startTimer);
+    this.#startTimer = null;
   }
 
   #clearCloseTimer(): void {

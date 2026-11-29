@@ -45,3 +45,20 @@ describe('UT-9336 束ねた読み取りプロセスは、依存の CommonJS の 
     }
   });
 });
+
+describe('UT-9339 読み取りプロセスの入口は、聞き手を置いた後に起動の合図(ready)を送る(詳細設計 §72.5.1)', () => {
+  it('束ねた .mjs を node で読み込むと、parentPort へ最初に { t: ready } を送る', { timeout: 60_000 }, async () => {
+    const { ESM_REQUIRE_BANNER } = await import('../scripts/esm-require.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'sv-reader-'));
+    try {
+      const outfile = join(dir, 'bundle-reader.mjs');
+      await build({ entryPoints: [join(process.cwd(), 'src/main/bundle/reader/reader-entry.ts')], bundle: true, outfile, external: ['electron'], platform: 'node', target: 'node24', format: 'esm', banner: { js: ESM_REQUIRE_BANNER }, logLevel: 'silent' });
+      const script = `const log = []; process.parentPort = { on: (e) => log.push('on:' + e), postMessage: (m) => log.push('post:' + JSON.stringify(m)) }; await import(${JSON.stringify(pathToFileURL(outfile).href)}); console.log(JSON.stringify(log));`;
+      const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30_000 });
+      expect(r.status).toBe(0);
+      expect(JSON.parse(r.stdout.trim().split('\n').at(-1)!)).toEqual(['on:message', 'post:{"t":"ready"}']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

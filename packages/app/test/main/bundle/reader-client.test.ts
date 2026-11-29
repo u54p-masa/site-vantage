@@ -1,6 +1,6 @@
 // main の側の、読み取りプロセスとの話し口(詳細設計 §72.5.1)。偽の ReaderChild に手で応答する。
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BundleReaderClient, type ExtractEvent, READER_CLOSE_TIMEOUT_MS } from '../../../src/main/bundle/reader-client.ts';
+import { BundleReaderClient, type ExtractEvent, READER_CLOSE_TIMEOUT_MS, READER_START_TIMEOUT_MS } from '../../../src/main/bundle/reader-client.ts';
 import type { BundleSummary, ReaderErrorKind } from '../../../src/main/bundle/reader-protocol.ts';
 import { IvionError } from '../../../src/main/ivion-client.ts';
 import { ManualChild } from './reader-harness.ts';
@@ -183,5 +183,62 @@ describe('UT-9289 close は close を送り、READER_CLOSE_TIMEOUT_MS の間に 
     client.close();
     expect(child.sent).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('UT-9338 起動の合図(ready)が READER_START_TIMEOUT_MS の間に来なければ kill して待っている要求を invalid で終える(詳細設計 §72.5.1)', () => {
+  it('a 合図も終わりも来ない: 時間切れで kill され、open は invalid、onExit は 1 度。その後の要求も invalid', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const child = new ManualChild({ ready: false });
+    const onExit = vi.fn();
+    const client = new BundleReaderClient(child, () => undefined, onExit);
+    const opening = kindOf(client.open('/b.zip', '/work', 1));
+    // open は合図の前でも送る(本物の子は聞き手を置くまで届いたものを溜める)。
+    expect(child.sent[0]?.t).toBe('open');
+    vi.advanceTimersByTime(READER_START_TIMEOUT_MS - 1);
+    expect(child.kills).toBe(0);
+    vi.advanceTimersByTime(1);
+    expect(child.kills).toBe(1);
+    expect(await opening).toBe('invalid');
+    await Promise.resolve();
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(await kindOf(client.read(CLOUD, 0, 1, new AbortController().signal))).toBe('invalid');
+  });
+
+  it('b 合図の前に子が終わる: 時間切れを待たずに invalid で、kill しない', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const child = new ManualChild({ ready: false });
+    const client = new BundleReaderClient(child, () => undefined);
+    const opening = kindOf(client.open('/b.zip', '/work', 1));
+    child.exit();
+    expect(await opening).toBe('invalid');
+    vi.advanceTimersByTime(READER_START_TIMEOUT_MS * 2);
+    expect(child.kills).toBe(0);
+  });
+
+  it('c 合図が来た後は時間切れが無く、open はいくら待っても応答で終わる', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const child = new ManualChild({ ready: false });
+    const client = new BundleReaderClient(child, () => undefined);
+    const opening = client.open('/b.zip', '/work', 1);
+    const id = lastId(child);
+    child.emit({ t: 'ready' });
+    await Promise.resolve();
+    vi.advanceTimersByTime(READER_START_TIMEOUT_MS * 10);
+    expect(child.kills).toBe(0);
+    child.emit({ t: 'opened', id, summary: SUMMARY });
+    expect(await opening).toEqual(SUMMARY);
+  });
+
+  it('d 合図の前に close すると close を送り、READER_CLOSE_TIMEOUT_MS で 1 度だけ kill する(起動の時間切れでは kill しない)', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const child = new ManualChild({ ready: false });
+    const client = new BundleReaderClient(child, () => undefined);
+    client.close();
+    expect(child.sent).toEqual([{ t: 'close' }]);
+    vi.advanceTimersByTime(READER_CLOSE_TIMEOUT_MS);
+    expect(child.kills).toBe(1);
+    vi.advanceTimersByTime(READER_START_TIMEOUT_MS * 2);
+    expect(child.kills).toBe(1);
   });
 });

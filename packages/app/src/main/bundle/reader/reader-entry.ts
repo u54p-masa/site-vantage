@@ -18,3 +18,6 @@ const reader = new BundleReader((message) => {
 parentPort.on('message', (event) => {
   void reader.handle(event.data);
 });
+
+// 聞き手を置いたので、起動の合図を送る(§72.5.1)。合図が来ないまま時間が過ぎると、main はこのプロセスを kill する。
+parentPort.postMessage({ t: 'ready' });

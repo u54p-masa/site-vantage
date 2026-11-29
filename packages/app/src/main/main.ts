@@ -426,7 +426,11 @@ async function start(): Promise<void> {
       postMessage: (message) => child.postMessage(message),
       on: (event: 'message' | 'exit', listener: (message: never) => void) => {
         if (event === 'message') child.on('message', (message) => listener(message as never));
-        else child.on('exit', () => (listener as () => void)());
+        else {
+          // error(致命的な失敗)も終わりとして渡す。client は 2 度目の終わりを無視する(§72.6.6)。
+          child.on('exit', () => (listener as () => void)());
+          child.on('error', () => (listener as () => void)());
+        }
       },
       kill: () => child.kill(),
     };
