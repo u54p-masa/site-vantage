@@ -49,6 +49,8 @@ export default defineConfig({
         // 簡易物理の worker の入口と、接触点・上掛けの three のオブジェクト(詳細設計 §65.1)。中身は physics-protocol.ts・model3d-layer.ts で数える。
         'src/renderer/physics/physics.worker.ts',
         'src/renderer/view/model3d/physics-marks.ts',
+        // bundle の読み取りプロセスの入口(詳細設計 §72.3)。中身は bundle-reader.ts で数える。
+        'src/main/bundle/reader/reader-entry.ts',
       ],
       reportsDirectory: 'coverage',
     },

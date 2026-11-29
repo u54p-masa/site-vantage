@@ -1,6 +1,7 @@
-# test-unit.yml の分割パーツ(手元の bundle を開く: サイトの読み込みの口 SiteSource と機能の有無)。帯は UT-9261 から(統合の手順 3 のタスクが順に足す)。
+# test-unit.yml の分割パーツ(手元の bundle を開く: サイトの読み込みの口 SiteSource と機能の有無、読み取りプロセス・作業フォルダ・見本の bundle)。帯は UT-9261 から(統合の手順 3 のタスクが順に足す)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(vitest): SiteSession は site-session.test.ts と同じ偽の通信(test/main/site-fixture.ts の siteFixture)で作る(詳細設計 §72.1)。
+# 読み取りプロセスの試験(UT-9262〜UT-9280)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
 cases:
   - id: UT-9261
     type: blackbox
@@ -14,3 +15,231 @@ cases:
     implemented: true
     input: "siteFixture の SiteSession を SiteSource の型の変数に入れる"
     expected: "型検査が通り、capabilities は IVION_CAPABILITIES と等しく、その値は全部 true。BUNDLE_CAPABILITIES は IVION_CAPABILITIES と同じ項目で、値は全部 false"
+  - id: UT-9262
+    type: blackbox
+    title: "見本の bundle は core で開けて、階と地図が対応し、パノラマの位置と向きが偽の IVION と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "e2e/fake-ivion/sample-bundle.ts の makeSampleBundle"
+    design_ref: "detailed-design.md §72.9"
+    spec_file: packages/app/test/main/bundle/sample-bundle.test.ts
+    implemented: true
+    input: "makeSampleBundle() を一時ファイルへ書いて Bundle.open・readSiteModel・readSiteMaps・mapEntries で読む。nvd: true・omit・serial も作る"
+    expected: "site は kind bundle・SAMPLE_SERIAL・SAMPLE_NAME、データセット 1 つ・パノラマ 3 枚・点群あり・警告なし、階 1 件、地図の tileSize・tileSizePx・depth・quadtree は MAP_TILED と同じで offset は偽の IVION の tiled の中心、sitePosition は mapPanoSite と等しく siteQuaternion は scs_orientation と符号を除いて等しく、.nvr は偽の IVION のものと同じバイト列。nvd は bundle_ のエントリを持たず kind nvd で開け、omit したエントリは files に無い"
+  - id: UT-9263
+    type: blackbox
+    title: "同じパス・大きさ・更新時刻なら同じ作業フォルダを使い回し、どれかが違えば別のフォルダになる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/work-store.ts の workKey・workFileName・WorkStore.prepare"
+    design_ref: "detailed-design.md §72.4"
+    spec_file: packages/app/test/main/bundle/work-store.test.ts
+    implemented: true
+    input: "同じ BundleIdentity と、path・size・mtimeMs をそれぞれ変えたもので workKey と prepare を呼ぶ"
+    expected: "workKey は 16 進 32 字で、同じ値なら等しく、どれかが違えば違う。prepare は <root>/<workKey> を返し、2 度目は中身を残したまま lastUsed だけを今にする。上限と余裕の定数は 20 GiB と 512 MiB"
+  - id: UT-9264
+    type: blackbox
+    title: "sweepParts は全部のフォルダの *.part だけを消し、済んだファイルと meta.json を残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/work-store.ts の WorkStore.sweepParts"
+    design_ref: "detailed-design.md §72.4"
+    spec_file: packages/app/test/main/bundle/work-store.test.ts
+    implemented: true
+    input: "root が無い状態で呼び、2 つのフォルダに *.part と済んだファイルを置いて呼ぶ"
+    expected: "root が無くても投げない。*.part は消え、ほかは残る"
+  - id: UT-9265
+    type: blackbox
+    title: "evict は合計が上限を越えたら lastUsed の古いフォルダから消し、keepDir は上限を越えていても消さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/work-store.ts の WorkStore.evict"
+    design_ref: "detailed-design.md §72.4"
+    spec_file: packages/app/test/main/bundle/work-store.test.ts
+    implemented: true
+    input: "lastUsed の違う 4 つのフォルダ(約 1,000 バイトずつ)を上限 2,500 で、meta.json の無いフォルダと大きい keepDir を上限 100 で消す"
+    expected: "古い 2 つだけが消え、上限に収まっていれば消さない。meta.json の無いフォルダは一番古いものとして消え、keepDir は残る"
+  - id: UT-9266
+    type: blackbox
+    title: "has は名前と大きさが一致するファイルのときだけ真。freeBytes は差し込んだ関数か statfs の値"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/work-store.ts の WorkStore.has・freeBytes"
+    design_ref: "detailed-design.md §72.4"
+    spec_file: packages/app/test/main/bundle/work-store.test.ts
+    implemented: true
+    input: "在るファイル・大きさ違い・無い名前・同じ名前のフォルダで has を呼び、freeBytes を差し込みありとなしで呼ぶ"
+    expected: "一致するときだけ真。freeBytes は差し込んだ値、既定は正の数"
+  - id: UT-9267
+    type: blackbox
+    title: "開くと要約が返る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(open)"
+    design_ref: "detailed-design.md §72.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "見本の bundle を open する"
+    expected: "serial・name・警告なし、データセット 1 つ(name・site_transform・cloud.ready は false・大きさは files と一致・metadata は metadata.json のバイト列・gridmap の大きさ)、パノラマの番号・大きさ・位置はサイト座標・hidden false・floor、floors 1 件(1F・建物名)、tiledMaps 1 件(floor 0・offset・諸元・nvr の大きさ)"
+  - id: UT-9268
+    type: blackbox
+    title: "解凍が済むと extract が done になり、cloud の範囲の読み出しが zip の中身と一致する。閉じると開いたファイルが残らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(解凍・cloud の read)"
+    design_ref: "detailed-design.md §72.3、§72.4"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "open の後、extract の done を待ち、hierarchy の先頭・octree の途中・末尾を読み、close する"
+    expected: "done は done = total = 2 ファイルの合計。読んだバイト列は files の同じ範囲と等しい。running は 1 度以上来て done は total を越えない。close の後、作業フォルダの下のファイルを開いたままにしない(Linux の /proc/self/fd で確かめる)"
+  - id: UT-9269
+    type: blackbox
+    title: "pano・tiledMap・gridmap の範囲の読み出しが zip の中身と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(pano・tiledMap・gridmap の read)"
+    design_ref: "detailed-design.md §72.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "パノラマ 2 枚の途中と末尾、同じ .nvr の 2 度目、カラーの地図の先頭、グリッドマップの png の全体と yaml の途中を読む"
+    expected: "どれも files の同じ範囲と等しい"
+  - id: UT-9270
+    type: blackbox
+    title: "範囲がファイルの外・負・整数でない・知らない位置は failed(invalid)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(read の検査)"
+    design_ref: "detailed-design.md §72.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "cloud・pano・tiledMap・gridmap のそれぞれで、末尾を越える範囲・負と小数の offset・無いデータセット・パノラマ・地図の位置を読む"
+    expected: "全部 failed で error は { kind: 'invalid' }"
+  - id: UT-9271
+    type: blackbox
+    title: "2 回目に開くと解凍済みを使い回す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader・work-store.ts"
+    design_ref: "detailed-design.md §72.4"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "1 つ目の読み手で開いて解凍を待って閉じ、新しい読み手で同じパスを開く"
+    expected: "cloud.ready が true で、extract の running が 1 度も来ず、octree の全体を読める。作業フォルダは 1 つ"
+  - id: UT-9272
+    type: blackbox
+    title: "ファイルの更新時刻を変えてから開くと、別の作業フォルダで解凍し直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader・work-store.ts"
+    design_ref: "detailed-design.md §72.4"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "解凍して閉じた後に utimes で更新時刻を変え、開き直す"
+    expected: "cloud.ready が false で解凍が done まで進み、読める。作業フォルダは 2 つ"
+  - id: UT-9273
+    type: blackbox
+    title: "解凍の途中で close すると closed が来て、*.part と開いたファイルが残らない。開き直すと解凍をやり直して読める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(close)"
+    design_ref: "detailed-design.md §72.3、§72.4"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "差し込み口 extract で octree の解凍を最初の塊を書いたところで止め、.part ができてから close し、新しい読み手で開き直す"
+    expected: "最後のメッセージが closed、*.part が無く、作業フォルダの下のファイルを開いたままにせず、done は来ない。開き直すと ready が false で解凍が done まで進み、octree の全体を読める"
+  - id: UT-9274
+    type: blackbox
+    title: "空きが足りないと failed(noSpace)で、needBytes と freeBytes を持ち、何も解凍しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(空きの確かめ)"
+    design_ref: "detailed-design.md §72.4"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "差し込み口 store で freeBytes が 1,000 を返す WorkStore を渡して開く"
+    expected: "failed で error は { kind: 'noSpace', needBytes: 2 ファイルの合計 + 512 MiB, freeBytes: 1000 }。作業フォルダに .bin も .part も無く、extract は来ない"
+  - id: UT-9275
+    type: blackbox
+    title: "NVD は failed(unsupported、code は NVD)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(open)"
+    design_ref: "detailed-design.md §72.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "makeSampleBundle({ nvd: true }) を開く"
+    expected: "failed で error は { kind: 'unsupported', code: 'NVD' }"
+  - id: UT-9276
+    type: blackbox
+    title: "zip でないファイルは failed(invalid)、無いパスは failed(notFound)。どちらも例外を投げない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader・toReaderError"
+    design_ref: "detailed-design.md §72.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "文字列だけのファイルと、無いパスを開く。開いていないときに read する"
+    expected: "{ kind: 'invalid', code: 'ZIP_CORRUPT' }・{ kind: 'notFound', code: 'INPUT_NOT_FOUND' }・{ kind: 'invalid' }。handle は投げずに返る"
+  - id: UT-9277
+    type: blackbox
+    title: "エントリの名前に ../ を含む zip を開いても、作業フォルダの外にファイルができない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(解凍の置き先)"
+    design_ref: "detailed-design.md §72.8"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "見本の files に '../evil.bin' を足して zipSync で作り直した zip を開き、解凍を待って閉じる"
+    expected: "yauzl は名前を検査しないので開けて解凍が済む。根・作業フォルダ・その上・一時フォルダに evil.bin が無く、作業フォルダの中は d0-hierarchy.bin・d0-octree.bin・meta.json だけ"
+  - id: UT-9278
+    type: blackbox
+    title: "cancel した read は failed(aborted)で返る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(cancel)"
+    design_ref: "detailed-design.md §72.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "解凍を止めた状態で解凍を待つ cloud の read と、読み込み中の pano の read をそれぞれ cancel する"
+    expected: "どちらも failed で error は { kind: 'aborted' }。その番号への応答は 1 つだけ(後から出た結果は送らない)"
+  - id: UT-9279
+    type: blackbox
+    title: "解凍を待っている cloud の読みがあっても、pano の読みは先に返る。閉じると待っていた読みは aborted"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(要求の並べ方)"
+    design_ref: "detailed-design.md §72.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "解凍を止めた状態で cloud の read を送り、続けて pano の read を送り、その後 close する"
+    expected: "pano の bytes が来た時点で cloud の番号への応答は無い。close の後、cloud の番号は failed(aborted)"
+  - id: UT-9280
+    type: blackbox
+    title: "読み取りプロセスの入口を esbuild で束ねられ(external は electron だけ)、束に sharp が入らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/reader-entry.ts・scripts/build.ts の束ね方"
+    design_ref: "detailed-design.md §72.2、§72.3"
+    spec_file: packages/app/test/build-reader.test.ts
+    implemented: true
+    input: "実物の esbuild を write: false・metafile: true で reader-entry.ts に流す"
+    expected: "誤りなく束ねられ、metafile の inputs に node_modules/sharp を含むパスが無く、core の read.ts を含み、yauzl と fast-png は直下の node_modules から来て、packages/app/node_modules からは何も来ない"

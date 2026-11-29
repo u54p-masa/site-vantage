@@ -1,0 +1,350 @@
+// bundle の読み取りプロセスの中身(詳細設計 §72.3・§72.4・§72.8)。見本の bundle を一時フォルダへ書き、BundleReader をメッセージで動かす。
+import { createWriteStream, existsSync, readdirSync, readlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { zipSync } from 'fflate';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { MAP_PANOS, mapPanoSite } from '../../../e2e/fake-ivion/pano-map-site.ts';
+import { SAMPLE_NAME, SAMPLE_SERIAL, type SampleBundle, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
+import type { BundleFileRef, BundleSummary, FromReader, ReaderError } from '../../../src/main/bundle/reader-protocol.ts';
+import { BundleReader, type BundleReaderDeps } from '../../../src/main/bundle/reader/bundle-reader.ts';
+import { BUNDLE_WORK_LIMIT_BYTES, WORK_FREE_MARGIN_BYTES, WorkStore } from '../../../src/main/bundle/reader/work-store.ts';
+import { useTmp } from '../helpers.ts';
+
+const tmp = useTmp();
+let sample: SampleBundle;
+beforeAll(async () => {
+  sample = await makeSampleBundle();
+}, 120_000);
+
+const folder = (): string => sample.datasetFolder;
+const file = (name: string): Buffer => sample.files.get(`${folder()}/${name}`)!;
+const T = { timeout: 30_000 };
+
+/** 見本を書いた一時フォルダ(bundle のパスと作業フォルダの根)。 */
+function place(bytes: Buffer = sample.bytes): { readonly path: string; readonly workRoot: string; readonly root: string } {
+  const root = tmp();
+  const path = join(root, 'sample.bundle');
+  writeFileSync(path, bytes);
+  return { path, workRoot: join(root, 'work'), root };
+}
+
+/** send を記録する BundleReader と、メッセージを待つ口。 */
+function harness(deps?: BundleReaderDeps) {
+  const messages: FromReader[] = [];
+  const reader = new BundleReader((m) => messages.push(m), deps);
+  const waitFor = <M extends FromReader>(pred: (m: FromReader) => m is M): Promise<M> =>
+    vi.waitFor(
+      () => {
+        const found = messages.find(pred);
+        if (found === undefined) throw new Error('まだ来ない');
+        return found;
+      },
+      { timeout: 20_000, interval: 5 },
+    );
+  const reply = (id: number) => waitFor((m): m is Extract<FromReader, { id: number }> => 'id' in m && m.id === id);
+  const open = async (where: { path: string; workRoot: string }, id = 1): Promise<Extract<FromReader, { id: number }>> => {
+    await reader.handle({ t: 'open', id, path: where.path, workRoot: where.workRoot, workLimitBytes: BUNDLE_WORK_LIMIT_BYTES });
+    return reply(id);
+  };
+  const summaryOf = async (where: { path: string; workRoot: string }): Promise<BundleSummary> => {
+    const m = await open(where);
+    if (m.t !== 'opened') throw new Error(`開けない: ${JSON.stringify(m)}`);
+    return m.summary;
+  };
+  let nextId = 100;
+  const read = async (ref: BundleFileRef, offset: number, length: number): Promise<Extract<FromReader, { id: number }>> => {
+    const id = nextId++;
+    await reader.handle({ t: 'read', id, file: ref, offset, length });
+    return reply(id);
+  };
+  const bytes = async (ref: BundleFileRef, offset: number, length: number): Promise<Buffer> => {
+    const m = await read(ref, offset, length);
+    if (m.t !== 'bytes') throw new Error(`読めない: ${JSON.stringify(m)}`);
+    return Buffer.from(m.bytes);
+  };
+  const extractDone = () => waitFor((m): m is Extract<FromReader, { t: 'extract' }> => m.t === 'extract' && m.state === 'done');
+  const close = async (): Promise<void> => {
+    await reader.handle({ t: 'close' });
+    expect(messages.at(-1)).toEqual({ t: 'closed' });
+  };
+  return { reader, messages, waitFor, reply, open, summaryOf, read, bytes, extractDone, close };
+}
+
+/** 作業フォルダの根の下の全部のファイル(フォルダ/名前)。 */
+function workFiles(workRoot: string): string[] {
+  if (!existsSync(workRoot)) return [];
+  return readdirSync(workRoot).flatMap((d) => readdirSync(join(workRoot, d)).map((n) => `${d}/${n}`));
+}
+
+/** このプロセスが開いているファイルのうち、dir の下のもの(Linux だけ。ほかでは空)。 */
+function openFilesUnder(dir: string): string[] {
+  if (process.platform !== 'linux') return [];
+  return readdirSync('/proc/self/fd').flatMap((fd) => {
+    try {
+      const target = readlinkSync(`/proc/self/fd/${fd}`);
+      return target.startsWith(dir) ? [target] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/**
+ * octree.bin の解凍を最初の塊を書いたところで止める差し込み口(.part は作る)。bundle を閉じると元のストリームが壊れ(close)、書きかけを閉じて失敗で終わる。
+ * 止めた変換を pipeline に挟むと、元が壊れても pipeline が終わらないので、元の close を自分で待つ。
+ */
+const stallOctree: BundleReaderDeps['extract'] = async (zip, entry, dest) => {
+  if (!entry.name.endsWith('octree.bin')) return zip.extractToFile(entry, dest);
+  const source = await zip.openReadStream(entry);
+  const out = createWriteStream(dest);
+  return new Promise<never>((_resolve, reject) => {
+    source.once('data', (chunk: Buffer) => {
+      source.pause();
+      out.write(chunk);
+    });
+    source.once('close', () => out.end(() => reject(new Error('閉じた'))));
+  });
+};
+
+const failedError = (m: FromReader): ReaderError => {
+  if (m.t !== 'failed') throw new Error(`failed でない: ${JSON.stringify(m)}`);
+  return m.error;
+};
+
+describe('UT-9267 開くと要約が返る', () => {
+  it('serial・name・データセット・パノラマ・階・地図', T, async () => {
+    const h = harness();
+    const s = await h.summaryOf(place());
+    expect(s).toMatchObject({ serial: SAMPLE_SERIAL, name: SAMPLE_NAME, warnings: [] });
+    expect(s.datasets).toHaveLength(1);
+    const ds = s.datasets[0]!;
+    expect(ds.name).toBe('map-room');
+    expect(ds.siteTransform).toMatchObject({ r11: 1, r22: 1, r33: 1, tx: 50, ty: 60, tz: 0 });
+    expect(ds.cloud).toMatchObject({ ready: false, hierarchySize: file('cloud/hierarchy.bin').length, octreeSize: file('cloud/octree.bin').length });
+    expect(Buffer.from(ds.cloud!.metadata)).toEqual(file('cloud/metadata.json'));
+    expect(ds.gridmap).toEqual({ pngSize: file('maps/map.2cm.png').length, yamlSize: file('maps/map.2cm.yaml').length });
+    expect(ds.panoramas.map((p) => p.index)).toEqual(MAP_PANOS.map((p) => p.number));
+    for (const [i, p] of ds.panoramas.entries()) {
+      expect(p.position).toEqual(mapPanoSite(MAP_PANOS[i]!.number));
+      expect(p.size).toBe(file(`pano/0000${MAP_PANOS[i]!.number}.nvr`).length);
+      expect(p.hidden).toBe(false);
+      expect(p.floor).toEqual([p.position[0], p.position[1], 0]);
+      expect(p.quaternion).toHaveLength(4);
+    }
+    expect(s.floors).toHaveLength(1);
+    expect(s.floors[0]).toMatchObject({ name: '1F', building: 'Building', zMin: -0.5, zMax: 3.5 });
+    expect(s.tiledMaps).toHaveLength(1);
+    expect(s.tiledMaps[0]).toMatchObject({ floor: 0, offset: [56, 64], tileSize: 16, tileSizePx: 256, depth: 2, quadtree: 'fffff', orientation: 0, size: sample.files.get(`bundle_${SAMPLE_SERIAL}/maps/building_1/maps-1.nvr`)!.length });
+    await h.close();
+  });
+});
+
+describe('UT-9268 解凍が済むと extract が done になり、cloud の範囲が zip の中身と一致する', () => {
+  it('hierarchy の先頭・octree の途中・末尾', T, async () => {
+    const where = place();
+    const h = harness();
+    await h.summaryOf(where);
+    const done = await h.extractDone();
+    const total = file('cloud/hierarchy.bin').length + file('cloud/octree.bin').length;
+    expect(done).toEqual({ t: 'extract', dataset: 0, done: total, total, state: 'done' });
+    const hierarchy = file('cloud/hierarchy.bin');
+    const octree = file('cloud/octree.bin');
+    expect(await h.bytes({ kind: 'cloud', dataset: 0, file: 'hierarchy' }, 0, 10)).toEqual(hierarchy.subarray(0, 10));
+    expect(await h.bytes({ kind: 'cloud', dataset: 0, file: 'octree' }, 1000, 5000)).toEqual(octree.subarray(1000, 6000));
+    expect(await h.bytes({ kind: 'cloud', dataset: 0, file: 'octree' }, octree.length - 100, 100)).toEqual(octree.subarray(-100));
+    // running は 1 度以上来て、done は書いたバイト数を越えない。
+    const running = h.messages.filter((m) => m.t === 'extract' && m.state === 'running');
+    expect(running.length).toBeGreaterThan(0);
+    for (const m of running) if (m.t === 'extract') expect(m.done).toBeLessThanOrEqual(total);
+    await h.close();
+    expect(openFilesUnder(where.workRoot)).toEqual([]);
+  });
+});
+
+describe('UT-9269 pano・tiledMap・gridmap の範囲が zip の中身と一致する', () => {
+  it('範囲で読む', T, async () => {
+    const h = harness();
+    await h.summaryOf(place());
+    const pano1 = file('pano/00001.nvr');
+    const pano3 = file('pano/00003.nvr');
+    expect(await h.bytes({ kind: 'pano', dataset: 0, pano: 0 }, 100, 1000)).toEqual(pano1.subarray(100, 1100));
+    expect(await h.bytes({ kind: 'pano', dataset: 0, pano: 2 }, pano3.length - 50, 50)).toEqual(pano3.subarray(-50));
+    // 同じ .nvr を 2 度目に読んでも同じ。
+    expect(await h.bytes({ kind: 'pano', dataset: 0, pano: 0 }, 0, 16)).toEqual(pano1.subarray(0, 16));
+    const tiled = sample.files.get(`bundle_${SAMPLE_SERIAL}/maps/building_1/maps-1.nvr`)!;
+    expect(await h.bytes({ kind: 'tiledMap', map: 0 }, 0, 500)).toEqual(tiled.subarray(0, 500));
+    expect(await h.bytes({ kind: 'gridmap', dataset: 0, file: 'png' }, 0, file('maps/map.2cm.png').length)).toEqual(file('maps/map.2cm.png'));
+    expect(await h.bytes({ kind: 'gridmap', dataset: 0, file: 'yaml' }, 5, 10)).toEqual(file('maps/map.2cm.yaml').subarray(5, 15));
+    await h.close();
+  });
+});
+
+describe('UT-9270 範囲がファイルの外・知らない位置は failed(invalid)', () => {
+  it('外・負・知らない位置', T, async () => {
+    const h = harness();
+    await h.summaryOf(place());
+    await h.extractDone();
+    const octree = file('cloud/octree.bin').length;
+    const pano = file('pano/00001.nvr').length;
+    const cases: [BundleFileRef, number, number][] = [
+      [{ kind: 'cloud', dataset: 0, file: 'octree' }, octree, 1],
+      [{ kind: 'cloud', dataset: 0, file: 'octree' }, octree - 10, 11],
+      [{ kind: 'cloud', dataset: 0, file: 'hierarchy' }, -1, 2],
+      [{ kind: 'cloud', dataset: 0, file: 'hierarchy' }, 0.5, 2],
+      [{ kind: 'cloud', dataset: 1, file: 'hierarchy' }, 0, 1],
+      [{ kind: 'pano', dataset: 0, pano: 0 }, pano, 1],
+      [{ kind: 'pano', dataset: 0, pano: 3 }, 0, 1],
+      [{ kind: 'pano', dataset: 2, pano: 0 }, 0, 1],
+      [{ kind: 'tiledMap', map: 1 }, 0, 1],
+      [{ kind: 'gridmap', dataset: 0, file: 'png' }, 0, file('maps/map.2cm.png').length + 1],
+      [{ kind: 'gridmap', dataset: 1, file: 'yaml' }, 0, 1],
+    ];
+    for (const [ref, offset, length] of cases) expect(failedError(await h.read(ref, offset, length)), JSON.stringify([ref, offset, length])).toEqual({ kind: 'invalid' });
+    await h.close();
+  });
+});
+
+describe('UT-9271 2 回目に開くと解凍済みを使い回す', () => {
+  it('cloud.ready が true で、running が来ない', T, async () => {
+    const where = place();
+    const first = harness();
+    await first.summaryOf(where);
+    await first.extractDone();
+    await first.close();
+    const second = harness();
+    const s = await second.summaryOf(where);
+    expect(s.datasets[0]!.cloud!.ready).toBe(true);
+    const octree = file('cloud/octree.bin');
+    expect(await second.bytes({ kind: 'cloud', dataset: 0, file: 'octree' }, 0, octree.length)).toEqual(octree);
+    expect(second.messages.filter((m) => m.t === 'extract' && m.state === 'running')).toEqual([]);
+    await second.close();
+    expect(readdirSync(where.workRoot)).toHaveLength(1);
+  });
+});
+
+describe('UT-9272 更新時刻が変わると別の作業フォルダで解凍し直す', () => {
+  it('ready が false で、フォルダが 2 つになる', T, async () => {
+    const where = place();
+    const first = harness();
+    await first.summaryOf(where);
+    await first.extractDone();
+    await first.close();
+    utimesSync(where.path, new Date(2_000_000_000_000), new Date(2_000_000_000_000));
+    const second = harness();
+    const s = await second.summaryOf(where);
+    expect(s.datasets[0]!.cloud!.ready).toBe(false);
+    await second.extractDone();
+    expect(await second.bytes({ kind: 'cloud', dataset: 0, file: 'hierarchy' }, 0, 4)).toEqual(file('cloud/hierarchy.bin').subarray(0, 4));
+    await second.close();
+    expect(readdirSync(where.workRoot)).toHaveLength(2);
+  });
+});
+
+describe('UT-9273 解凍の途中で閉じると書きかけが残らず、開き直すと解凍をやり直す', () => {
+  it('close → closed、*.part なし、開いたファイルなし → 開き直して読める', T, async () => {
+    const where = place();
+    const h = harness({ extract: stallOctree });
+    await h.summaryOf(where);
+    await vi.waitFor(() => expect(workFiles(where.workRoot).some((n) => n.endsWith('.part'))).toBe(true), { timeout: 20_000, interval: 5 });
+    await h.close();
+    expect(workFiles(where.workRoot).filter((n) => n.endsWith('.part'))).toEqual([]);
+    expect(openFilesUnder(where.workRoot)).toEqual([]);
+    expect(h.messages.some((m) => m.t === 'extract' && m.state === 'done')).toBe(false);
+
+    const again = harness();
+    const s = await again.summaryOf(where);
+    expect(s.datasets[0]!.cloud!.ready).toBe(false);
+    await again.extractDone();
+    const octree = file('cloud/octree.bin');
+    expect(await again.bytes({ kind: 'cloud', dataset: 0, file: 'octree' }, 0, octree.length)).toEqual(octree);
+    await again.close();
+  });
+});
+
+describe('UT-9274 空きが足りないと failed(noSpace)で、何も解凍しない', () => {
+  it('needBytes と freeBytes', T, async () => {
+    const where = place();
+    const h = harness({ store: (root) => new WorkStore(root, { freeBytes: async () => 1000 }) });
+    const m = await h.open(where);
+    const need = file('cloud/hierarchy.bin').length + file('cloud/octree.bin').length + WORK_FREE_MARGIN_BYTES;
+    expect(failedError(m)).toEqual({ kind: 'noSpace', needBytes: need, freeBytes: 1000 });
+    expect(workFiles(where.workRoot).filter((n) => n.endsWith('.bin') || n.endsWith('.part'))).toEqual([]);
+    expect(h.messages.some((x) => x.t === 'extract')).toBe(false);
+    await h.close();
+  });
+});
+
+describe('UT-9275 NVD は failed(unsupported、code は NVD)', () => {
+  it('断る', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleBundle({ nvd: true });
+    const h = harness();
+    expect(failedError(await h.open(place(nvd.bytes)))).toEqual({ kind: 'unsupported', code: 'NVD' });
+    await h.close();
+  });
+});
+
+describe('UT-9276 zip でないファイルは invalid、無いパスは notFound。どちらも例外を投げない', () => {
+  it('断る', T, async () => {
+    const h = harness();
+    const where = place(Buffer.from('これは zip ではない'));
+    expect(failedError(await h.open(where, 1))).toEqual({ kind: 'invalid', code: 'ZIP_CORRUPT' });
+    expect(failedError(await h.open({ path: join(where.root, 'none.bundle'), workRoot: where.workRoot }, 2))).toEqual({ kind: 'notFound', code: 'INPUT_NOT_FOUND' });
+    // 開いていないときの read も failed で返る。
+    expect(failedError(await h.read({ kind: 'tiledMap', map: 0 }, 0, 1))).toEqual({ kind: 'invalid' });
+    await h.close();
+  });
+});
+
+describe('UT-9277 エントリの名前に ../ を含む zip を開いても、作業フォルダの外にファイルができない', () => {
+  it('../evil.bin', T, async () => {
+    const input: Record<string, Uint8Array> = {};
+    for (const [name, bytes] of sample.files) input[name] = new Uint8Array(bytes);
+    input['../evil.bin'] = new Uint8Array([1, 2, 3]);
+    const where = place(Buffer.from(zipSync(input)));
+    const h = harness();
+    const m = await h.open(where);
+    // yauzl は decodeStrings: false で開くので名前を検査しない。開けて、解凍は workFileName の名前だけに書く。
+    expect(m.t).toBe('opened');
+    await h.extractDone();
+    await h.close();
+    const evil = (dir: string): boolean => existsSync(join(dir, 'evil.bin'));
+    expect([where.root, where.workRoot, join(where.root, '..'), tmpdir(), ...readdirSync(where.workRoot).map((d) => join(where.workRoot, d))].filter(evil)).toEqual([]);
+    expect(workFiles(where.workRoot).map((n) => n.split('/')[1]).sort()).toEqual(['d0-hierarchy.bin', 'd0-octree.bin', 'meta.json']);
+  });
+});
+
+describe('UT-9278 cancel した read は failed(aborted)で返る', () => {
+  it('解凍を待つ cloud と、読み込み中の pano', T, async () => {
+    const h = harness({ extract: stallOctree });
+    await h.summaryOf(place());
+    // handle は応答を送り終えるまで返らないので、解凍を待つ読みは待たずに次を送る。
+    const waiting = h.reader.handle({ t: 'read', id: 5, file: { kind: 'cloud', dataset: 0, file: 'octree' }, offset: 0, length: 10 });
+    await h.reader.handle({ t: 'cancel', id: 5 });
+    expect(failedError(await h.reply(5))).toEqual({ kind: 'aborted' });
+    const reading = h.reader.handle({ t: 'read', id: 6, file: { kind: 'pano', dataset: 0, pano: 1 }, offset: 0, length: 10 });
+    await h.reader.handle({ t: 'cancel', id: 6 });
+    await reading;
+    expect(failedError(await h.reply(6))).toEqual({ kind: 'aborted' });
+    await h.close();
+    await waiting;
+    // 取り消した番号には応答が 1 つだけ。
+    for (const id of [5, 6]) expect(h.messages.filter((m) => 'id' in m && m.id === id)).toHaveLength(1);
+  });
+});
+
+describe('UT-9279 解凍を待つ cloud の読みがあっても、pano の読みは先に返る', () => {
+  it('pano が先', T, async () => {
+    const h = harness({ extract: stallOctree });
+    await h.summaryOf(place());
+    const waiting = h.reader.handle({ t: 'read', id: 10, file: { kind: 'cloud', dataset: 0, file: 'octree' }, offset: 0, length: 10 });
+    await h.reader.handle({ t: 'read', id: 11, file: { kind: 'pano', dataset: 0, pano: 0 }, offset: 0, length: 10 });
+    const pano = await h.reply(11);
+    expect(pano.t).toBe('bytes');
+    expect(h.messages.some((m) => 'id' in m && m.id === 10)).toBe(false);
+    await h.close();
+    await waiting;
+    // 閉じると、待っていた読みは aborted で返る。
+    expect(failedError(await h.reply(10))).toEqual({ kind: 'aborted' });
+  });
+});

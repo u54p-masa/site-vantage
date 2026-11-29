@@ -38,7 +38,7 @@ describe('UT-330 --test-hooks を付けたビルドだけ __SV_TEST_HOOKS__ が�
     ['c --production --test-hooks', ['--production', '--test-hooks'], 'true'],
   ] as const)('%s', async (_label, args, expected) => {
     const options = await runBuild(args);
-    expect(options.length).toBe(4);
+    expect(options.length).toBe(5);
     for (const o of options) expect(o.define?.['__SV_TEST_HOOKS__']).toBe(expected);
   });
 });

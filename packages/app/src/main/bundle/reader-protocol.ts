@@ -1,0 +1,90 @@
+// main と bundle の読み取りプロセスの間の型(詳細設計 §72.3)。utilityProcess の postMessage だけで送る(MessagePort は使わない)。
+// 読み取りプロセスは復号した値ではなくバイト列を返す(復号は IVION のサイトと同じ道を通す)。
+import type { SiteTransformJson } from './reader/be-read.ts';
+
+/** dataset は summary.datasets の位置、pano は datasets[dataset].panoramas の位置、map は summary.tiledMaps の位置。 */
+export type BundleFileRef =
+  | { readonly kind: 'cloud'; readonly dataset: number; readonly file: 'hierarchy' | 'octree' }
+  | { readonly kind: 'pano'; readonly dataset: number; readonly pano: number }
+  | { readonly kind: 'gridmap'; readonly dataset: number; readonly file: 'png' | 'yaml' }
+  | { readonly kind: 'tiledMap'; readonly map: number };
+
+export interface BundleSummaryPano {
+  /** info.list の番号。 */
+  readonly index: number;
+  /** .nvr の解凍後の大きさ。.nvr が無ければ null。 */
+  readonly size: number | null;
+  /** サイト座標(core の sitePosition)。 */
+  readonly position: readonly [number, number, number];
+  /** [w, x, y, z]。サイト座標(siteQuaternion)。 */
+  readonly quaternion: readonly [number, number, number, number];
+  /** 不明(null)は false。 */
+  readonly hidden: boolean;
+  /** siteFootprint。 */
+  readonly floor: readonly [number, number, number] | null;
+}
+
+export interface BundleSummaryDataset {
+  /** dataset.json の name。空ならフォルダ名。 */
+  readonly name: string;
+  /** r11…tz(core の型)。 */
+  readonly siteTransform: SiteTransformJson;
+  /** ready は解凍済み。 */
+  readonly cloud: { readonly metadata: Uint8Array; readonly hierarchySize: number; readonly octreeSize: number; readonly ready: boolean } | null;
+  readonly panoramas: readonly BundleSummaryPano[];
+  readonly gridmap: { readonly pngSize: number; readonly yamlSize: number } | null;
+}
+
+/** building は core の buildingName。 */
+export interface BundleSummaryFloor {
+  readonly id: string;
+  readonly name: string;
+  readonly building: string | null;
+  readonly zMin: number;
+  readonly zMax: number;
+  readonly polygon: readonly (readonly [number, number])[];
+}
+
+/** floor は floors の位置。size は maps-<floor_id>.nvr の解凍後の大きさ。 */
+export interface BundleSummaryMap {
+  readonly floor: number;
+  readonly offset: readonly [number, number];
+  readonly orientation: number;
+  readonly tileSize: number;
+  readonly tileSizePx: number;
+  readonly depth: number;
+  readonly quadtree: string;
+  readonly size: number;
+}
+
+export interface BundleSummary {
+  readonly serial: string;
+  readonly name: string;
+  readonly datasets: readonly BundleSummaryDataset[];
+  readonly floors: readonly BundleSummaryFloor[];
+  readonly tiledMaps: readonly BundleSummaryMap[];
+  /** 開いたときの警告(§72.3 の書き方の文字列)。 */
+  readonly warnings: readonly string[];
+}
+
+export type ReaderErrorKind = 'notFound' | 'invalid' | 'unsupported' | 'noSpace' | 'aborted' | 'internal';
+/** code は core の ErrorCode(NVD を断るときは 'NVD')。needBytes・freeBytes は noSpace のときだけ。 */
+export interface ReaderError {
+  readonly kind: ReaderErrorKind;
+  readonly code?: string;
+  readonly needBytes?: number;
+  readonly freeBytes?: number;
+}
+
+export type ToReader =
+  | { readonly t: 'open'; readonly id: number; readonly path: string; readonly workRoot: string; readonly workLimitBytes: number }
+  | { readonly t: 'read'; readonly id: number; readonly file: BundleFileRef; readonly offset: number; readonly length: number }
+  | { readonly t: 'cancel'; readonly id: number }
+  | { readonly t: 'close' };
+
+export type FromReader =
+  | { readonly t: 'opened'; readonly id: number; readonly summary: BundleSummary }
+  | { readonly t: 'bytes'; readonly id: number; readonly bytes: Uint8Array }
+  | { readonly t: 'failed'; readonly id: number; readonly error: ReaderError }
+  | { readonly t: 'extract'; readonly dataset: number; readonly done: number; readonly total: number; readonly state: 'running' | 'done' | 'failed'; readonly error?: ReaderError }
+  | { readonly t: 'closed' };
