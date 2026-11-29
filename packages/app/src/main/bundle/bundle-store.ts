@@ -16,7 +16,10 @@ export function bundleRecordKey(serial: string): string {
   return BUNDLE_KEY_PREFIX + createHash('sha256').update(serial, 'utf8').digest('hex').slice(0, 32);
 }
 
-export const isBundleRecordKey = (id: string): boolean => /^bundle-[0-9a-f]{32}$/.test(id);
+const RECORD_KEY_RE = new RegExp(`^${BUNDLE_KEY_PREFIX}[0-9a-f]{32}$`);
+
+/** bundleRecordKey の形か(頭は BUNDLE_KEY_PREFIX の 1 か所だけで持つ)。 */
+export const isBundleRecordKey = (id: string): boolean => RECORD_KEY_RE.test(id);
 
 /** 在るかの確かめの時間切れ(§72.6.4)。届かないネットワークの置き場(切れた NAS・応答しない NFS・SMB)でも、入口の一覧と開く道を止めない。 */
 export const BUNDLE_STAT_TIMEOUT_MS = 2000;

@@ -140,7 +140,7 @@ describe('UT-9290(続き)点群の無いデータセット', () => {
   it('openDataset と点群の読みは invalidArgument、グリッドマップも無い。close は読み取りプロセスを 1 度だけ閉じる', async () => {
     const reader = { read: vi.fn(), close: vi.fn() };
     const transform = { r11: 1, r12: 0, r13: 0, r21: 0, r22: 1, r23: 0, r31: 0, r32: 0, r33: 1, tx: 0, ty: 0, tz: 0 };
-    const summary: BundleSummary = { serial: 's', name: 'n', datasets: [{ name: 'a', siteTransform: transform, cloud: null, panoramas: [], gridmap: null }], floors: [], tiledMaps: [], warnings: [] };
+    const summary: BundleSummary = { serial: 's', datasets: [{ name: 'a', siteTransform: transform, cloud: null, panoramas: [], gridmap: null }], floors: [], tiledMaps: [], warnings: [] };
     const session = new BundleSession({ handle: 1, summary, reader, gate: new ReadGate() });
     expect(session.datasetViews()).toEqual([{ id: 1, label: 'a', streamable: false, reason: 'notPotree2' }]);
     expect(await kindOf(session.openDataset(1))).toBe('invalidArgument');

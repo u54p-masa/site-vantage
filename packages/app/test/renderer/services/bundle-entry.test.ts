@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BUNDLE_CAPABILITIES, IVION_CAPABILITIES, type InstanceView } from '../../../src/shared/bridge-api.ts';
-import { BUNDLE_ERROR_KINDS, bundleErrorParams, entryHasCache, extractPercent, geoCoordsState, isBundleEntry, openFailureText, settingsKey, shortenPath, shouldAutoOpen, siteCapabilities, unsupportedTitle } from '../../../src/renderer/services/bundle-entry.ts';
+import { BUNDLE_ERROR_KINDS, bundleErrorParams, entryHasCache, extractPercent, geoCoordsState, isBundleEntry, openFailureText, physicsSite, settingsKey, shortenPath, shouldAutoOpen, siteCapabilities, unsupportedTitle } from '../../../src/renderer/services/bundle-entry.ts';
 import { instanceInfoRows } from '../../../src/renderer/app/info-rows.ts';
 import { I1 } from './service-fakes.ts';
 
@@ -143,5 +143,17 @@ describe('UT-9345 計測の地理座標の切り替えと、押せないボタ�
     const t = (key: string, params?: Readonly<Record<string, string | number>>): string => (key === 'bundle.unsupported' ? `${String(params?.['name'])} — bundle では使えません` : key);
     expect(unsupportedTitle(t, 'POI', true)).toBe('POI — bundle では使えません');
     expect(unsupportedTitle(t, 'POI', false)).toBe('POI');
+  });
+});
+
+describe('UT-9355 簡易物理へ渡すサイトは、3D モデルを使えるサイト(IVION)のときだけ。bundle では null(詳細設計 §72.7.6)', () => {
+  it('IVION は今と同じ値、bundle・開いていない・鍵が無いときは null', () => {
+    const site = { id: 7 };
+    expect(physicsSite(3, 'a', site, IVION_CAPABILITIES)).toEqual({ handle: 3, instanceId: 'a', siteId: 7 });
+    expect(physicsSite(3, 'bundle-0123', SITE, BUNDLE_CAPABILITIES)).toBeNull();
+    expect(physicsSite(3, 'a', site, { ...IVION_CAPABILITIES, model3d: false })).toBeNull();
+    expect(physicsSite(null, 'a', site, IVION_CAPABILITIES)).toBeNull();
+    expect(physicsSite(3, null, site, IVION_CAPABILITIES)).toBeNull();
+    expect(physicsSite(3, 'a', null, IVION_CAPABILITIES)).toBeNull();
   });
 });

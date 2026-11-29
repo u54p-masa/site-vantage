@@ -95,8 +95,8 @@ export class LeftPanel {
   protected readonly bundle = computed(() => isBundleEntry(this.#instances.selected()));
   protected readonly parts = computed(() => {
     const s = this.#instances.selected();
-    // bundle の行はログインを持たない(ログインの節を出さない。詳細設計 §72.7.2)。
-    return leftPanelParts({ selected: s !== null, loggedIn: s?.auth === 'loggedIn' || isBundleEntry(s), offlineSites: this.site.sites().length > 0 || this.site.selectedSite() !== null });
+    // bundle の行は main が auth: 'loggedIn' を返すので、ログインの節を出さない(詳細設計 §72.6.1・§72.7.2)。
+    return leftPanelParts({ selected: s !== null, loggedIn: s?.auth === 'loggedIn', offlineSites: this.site.sites().length > 0 || this.site.selectedSite() !== null });
   });
   /** 解凍中のデータセット(詳細設計 §72.7.3)。 */
   protected readonly extracting = computed(() => extractingRows(this.site.datasets()));

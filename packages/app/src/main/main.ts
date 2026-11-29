@@ -26,6 +26,7 @@ import { RunLock } from './ai/run-lock.ts';
 import { BUNDLE_PROGRESS_EVENT, CHANNELS } from '../shared/bridge-api.ts';
 import { BundleStore } from './bundle/bundle-store.ts';
 import { BundleReaderClient, type ReaderChild } from './bundle/reader-client.ts';
+import { WorkStore } from './bundle/reader/work-store.ts';
 import { AiService } from './ai/ai-service.ts';
 import { bundledPlace, openGuide } from './ai/bundled-package.ts';
 import { loadTileDecoder } from './ai/image-decode.ts';
@@ -437,6 +438,9 @@ async function start(): Promise<void> {
     };
     return new BundleReaderClient(wrapped, hooks.onExtract, hooks.onExit);
   };
+  // 作業フォルダの根(詳細設計 §72.4)。前の起動で途中で止まった解凍の書きかけ(*.part)を起動のときに消す。待たずに流し、失敗は握りつぶす。
+  const bundleWorkRoot = join(userData, 'bundle-work');
+  void new WorkStore(bundleWorkRoot).sweepParts().catch(() => undefined);
   const backend = new Backend({
     cache,
     sendConnectivity: (event) => {
@@ -472,7 +476,7 @@ async function start(): Promise<void> {
     bundles: new BundleStore(settings),
     pickBundle: () => pickBundle(),
     openReader,
-    bundleWorkRoot: join(userData, 'bundle-work'),
+    bundleWorkRoot,
     sendBundleProgress: (event) => send(BUNDLE_PROGRESS_EVENT, event),
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });

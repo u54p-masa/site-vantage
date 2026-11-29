@@ -33,6 +33,7 @@ import { Model3dSceneService } from './services/model3d-scene.service.ts';
 import { ModelCollisionService } from './services/model-collision.service.ts';
 import { runCollision } from './model-collision/collision-run.ts';
 import { ModelPhysicsService } from './services/model-physics.service.ts';
+import { physicsSite } from './services/bundle-entry.ts';
 import { runPhysicsIndex } from './physics/index-run.ts';
 import { PhysicsIndexCache } from './physics/index-cache.ts';
 import { ShapeCache, buildModelShape, type ModelShape } from './physics/model-shape.ts';
@@ -917,13 +918,8 @@ export const appConfig: ApplicationConfig = {
         const service = new ModelPhysicsService({
           settings: inject(SettingsService),
           crop: { settled: () => crop.settled(), box: () => crop.box() },
-          site: () => {
-            const handle = site.openHandle();
-            // 簡易物理のサイトの鍵も記録の鍵(詳細設計 §72.7.4)。
-            const instanceId = site.settingsKey();
-            const opened = site.selectedSite();
-            return handle === null || instanceId === null || opened === null ? null : { handle, instanceId, siteId: opened.id };
-          },
+          // 簡易物理のサイトの鍵も記録の鍵(詳細設計 §72.7.4)。3D モデルを使えないサイト(bundle)では null(§72.7.6)。
+          site: () => physicsSite(site.openHandle(), site.settingsKey(), site.selectedSite(), site.capabilities()),
           sources: () => site.volumeSources(),
           clouds: () => site.physicsClouds(),
           ready: () => site.volumeReady(),

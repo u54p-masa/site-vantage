@@ -1,5 +1,6 @@
 // Backend の bundle の入口(詳細設計 §72.6)。見本の bundle と本物の BundleReader を、偽の ReaderChild で BundleReaderClient につなぐ。
 import { brotliDecompressSync } from 'node:zlib';
+import { zipSync } from 'fflate';
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
@@ -556,6 +557,30 @@ describe('UT-9347 応答しない置き場の bundle の行があっても、時
       expect(h.children).toHaveLength(0);
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe('UT-9353 開けた bundle の警告の件数と種類(コードだけ)を main の記録へ 1 行出す(詳細設計 §72.6.4)', () => {
+  it('読めない site_model.json は SITE_MODEL_UNREADABLE。パスとエントリ名は出さない。警告が無ければ出さない', T, async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const h = harness();
+      await addAndSelect(h);
+      await h.b.siteOpen(BUNDLE_SITE_ID);
+      expect(errors.mock.calls.filter(([line]) => String(line).includes('bundleWarnings'))).toEqual([]);
+
+      const input: Record<string, Uint8Array> = {};
+      for (const [name, bytes] of sample.files) input[name] = new Uint8Array(bytes);
+      input[`bundle_${SAMPLE_SERIAL}/site_model.json`] = new TextEncoder().encode('これは JSON ではない');
+      const view = await addAndSelect(h, Buffer.from(zipSync(input)), 'warn.bundle');
+      await h.b.siteOpen(BUNDLE_SITE_ID);
+      const lines = errors.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('bundleWarnings'));
+      expect(lines).toEqual(['[site-vantage] bundleWarnings count=1 codes=SITE_MODEL_UNREADABLE']);
+      expect(lines.join('\n')).not.toContain(view.path!);
+      expect(lines.join('\n')).not.toContain('site_model.json');
+    } finally {
+      errors.mockRestore();
     }
   });
 });

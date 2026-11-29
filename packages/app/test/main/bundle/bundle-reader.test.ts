@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { zipSync } from 'fflate';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAP_PANOS, mapPanoSite } from '../../../e2e/fake-ivion/pano-map-site.ts';
-import { SAMPLE_NAME, SAMPLE_SERIAL, type SampleBundle, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
+import { SAMPLE_SERIAL, type SampleBundle, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
 import type { BundleFileRef, BundleSummary, FromReader, ReaderError } from '../../../src/main/bundle/reader-protocol.ts';
 import { BundleReader, type BundleReaderDeps } from '../../../src/main/bundle/reader/bundle-reader.ts';
 import { BUNDLE_WORK_LIMIT_BYTES, WORK_FREE_MARGIN_BYTES, WorkStore } from '../../../src/main/bundle/reader/work-store.ts';
@@ -113,10 +113,11 @@ const failedError = (m: FromReader): ReaderError => {
 };
 
 describe('UT-9267 開くと要約が返る', () => {
-  it('serial・name・データセット・パノラマ・階・地図', T, async () => {
+  it('serial・データセット・パノラマ・階・地図', T, async () => {
     const h = harness();
     const s = await h.summaryOf(place());
-    expect(s).toMatchObject({ serial: SAMPLE_SERIAL, name: SAMPLE_NAME, warnings: [] });
+    expect(s).toMatchObject({ serial: SAMPLE_SERIAL, warnings: [] });
+    expect(s).not.toHaveProperty('name');
     expect(s.datasets).toHaveLength(1);
     const ds = s.datasets[0]!;
     expect(ds.name).toBe('map-room');

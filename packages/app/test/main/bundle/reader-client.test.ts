@@ -5,7 +5,7 @@ import type { BundleSummary, ReaderErrorKind } from '../../../src/main/bundle/re
 import { IvionError } from '../../../src/main/ivion-client.ts';
 import { ManualChild } from './reader-harness.ts';
 
-const SUMMARY: BundleSummary = { serial: 's', name: 'n', datasets: [], floors: [], tiledMaps: [], warnings: [] };
+const SUMMARY: BundleSummary = { serial: 's', datasets: [], floors: [], tiledMaps: [], warnings: [] };
 const CLOUD = { kind: 'cloud', dataset: 0, file: 'hierarchy' } as const;
 
 /** 送ったもののうち、番号つきの最後の 1 つ。 */

@@ -954,6 +954,8 @@ export class Backend implements IpcHandlers, SiteScopes {
       if (event === null) s.noteReaderExit();
       else deliver(s, event);
     }
+    // 警告は件数と種類(コード)だけを記録に出す。パス・エントリ名を含む params は出さない(§72.6.4・§5.8)。
+    if (summary.warnings.length > 0) safeLog('bundleWarnings', { count: summary.warnings.length, codes: [...new Set(summary.warnings.map((w) => w.split(' ', 1)[0] ?? ''))] });
     const recordKey = bundleRecordKey(summary.serial);
     this.#session = s;
     this.#bundle = s;

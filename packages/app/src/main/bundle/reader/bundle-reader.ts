@@ -256,7 +256,6 @@ export class BundleReader {
       ];
       const summary: BundleSummary = {
         serial: bundle.site.serial,
-        name: bundle.site.name,
         datasets,
         floors: model.floors.map((f) => ({ id: f.floor.id, name: f.floor.name, building: f.buildingName, zMin: f.floor.zMin, zMax: f.floor.zMax, polygon: f.floor.polygon })),
         tiledMaps,

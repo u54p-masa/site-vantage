@@ -59,11 +59,10 @@ export interface BundleSummaryMap {
 
 export interface BundleSummary {
   readonly serial: string;
-  readonly name: string;
   readonly datasets: readonly BundleSummaryDataset[];
   readonly floors: readonly BundleSummaryFloor[];
   readonly tiledMaps: readonly BundleSummaryMap[];
-  /** 開いたときの警告(§72.3 の書き方の文字列)。 */
+  /** 開いたときの警告(§72.3 の書き方の文字列。先頭の語がコード)。main は件数とコードだけを記録に出す(§72.6.4)。 */
   readonly warnings: readonly string[];
 }
 

@@ -21,6 +21,12 @@ describe('safe-log', () => {
     const withError = logLine('ipcFailed', { kind: new Error('ERRORMARK') } as unknown as LogFields);
     expect(withError).toBe('[site-vantage] ipcFailed');
   });
+  it('UT-9354 bundle の警告の件数とコードだけを出し、コードの形でないものは落とす(詳細設計 §5.8・§72.6.4)', () => {
+    expect(logLine('bundleWarnings', { count: 3, codes: ['SITE_MODEL_UNREADABLE', 'PANO_INFO_MISSING'] })).toBe('[site-vantage] bundleWarnings count=3 codes=SITE_MODEL_UNREADABLE,PANO_INFO_MISSING');
+    const bad = { count: '/home/a.bundle', codes: ['/home/a.bundle', 'OK_1', 'x y', 7] } as unknown as LogFields;
+    expect(logLine('bundleWarnings', bad)).toBe('[site-vantage] bundleWarnings codes=OK_1');
+    expect(logLine('bundleWarnings', { codes: 'SITE' } as unknown as LogFields)).toBe('[site-vantage] bundleWarnings');
+  });
   it('型を外して渡された秘密を落とす', () => {
     const bad = { kind: 'https://x/?sig=secret', status: 'Bearer secret', datasetId: 'secret' } as unknown as LogFields;
     expect(logLine('ipcFailed', bad)).toBe('[site-vantage] ipcFailed');

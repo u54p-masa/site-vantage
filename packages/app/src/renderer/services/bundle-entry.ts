@@ -103,3 +103,12 @@ export function geoCoordsState(c: SiteCapabilities, toGeo: unknown): 'ok' | 'una
 export function unsupportedTitle(t: (key: string, params?: Readonly<Record<string, string | number>>) => string, name: string, unsupported: boolean): string {
   return unsupported ? t('bundle.unsupported', { name }) : name;
 }
+
+/**
+ * 簡易物理(§65.12)へ渡すサイト。3D モデルを使えないサイト(bundle)では null にして索引を作らない(3D モデルを置けず、区画も押せないので使い道が無い。§72.7.6)。
+ * IVION では今までどおり、開いている番号・設定の鍵・選んでいるサイトがそろえばその組。
+ */
+export function physicsSite(handle: number | null, key: string | null, opened: { readonly id: number } | null, c: SiteCapabilities): { readonly handle: number; readonly instanceId: string; readonly siteId: number } | null {
+  if (!c.model3d || handle === null || key === null || opened === null) return null;
+  return { handle, instanceId: key, siteId: opened.id };
+}
