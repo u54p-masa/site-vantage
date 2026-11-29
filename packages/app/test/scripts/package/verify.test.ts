@@ -335,3 +335,17 @@ describe('UT-7965 組み立ての確かめは同梱の配布物に面張りの�
     expect(problems.filter((p) => p.detail.includes('面張りの見本の基準 samples/mesh/reference.json'))).toEqual([{ item: '推論の部品', detail: 'site-vantage-inference-0.4.0.zip に面張りの見本の基準 samples/mesh/reference.json がありません' }]);
   });
 });
+
+describe('UT-9343 配布物の app の置き場に bundle の読み取りプロセスの束(dist/main/bundle-reader.mjs)が要る(詳細設計 §72.6.6)', () => {
+  it('ビルドがその名前で出力し、APP_FILES に在り、無ければ verify が app の置き場の問題にする', async () => {
+    const src = readFileSync(join(process.cwd(), 'scripts/build.ts'), 'utf8');
+    expect(src).toMatch(/entryPoints: \[join\(appRoot, 'src\/main\/bundle\/reader\/reader-entry\.ts'\)\], outfile: join\(appRoot, 'dist\/main\/bundle-reader\.mjs'\)/);
+    expect(APP_FILES).toContain('dist/main/bundle-reader.mjs');
+    const tree = goodTree();
+    expect(await verifyUnpacked(tree.input)).toEqual([]);
+    unlinkSync(join(tree.unpacked, 'resources/app/dist/main/bundle-reader.mjs'));
+    const missing = await verifyUnpacked(tree.input);
+    expect(missing.map((p) => p.item)).toEqual(['app の置き場']);
+    expect(missing[0]!.detail).toContain('bundle-reader.mjs');
+  });
+});
