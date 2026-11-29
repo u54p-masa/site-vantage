@@ -1,6 +1,6 @@
 // Backend の bundle の入口(詳細設計 §72.6)。見本の bundle と本物の BundleReader を、偽の ReaderChild で BundleReaderClient につなぐ。
 import { brotliDecompressSync } from 'node:zlib';
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -450,5 +450,32 @@ describe('UT-9329 空きの不足の数字が IPC の戻りに載る(詳細設�
     h.pick = null;
     expect(await call(CHANNELS.bundlesAdd, '/etc/passwd')).toEqual({ ok: true, value: null });
     expect(existsSync(join(h.dir, 'bundle-work'))).toBe(true);
+  });
+});
+
+describe('UT-9330 読めないパスの bundle の行があっても入口の一覧を返す(詳細設計 §72.6.4)', () => {
+  it('権限の無いフォルダの中の行は missing が真で、IVION の行も返り、siteOpen は notFound', T, async () => {
+    const h = harness();
+    const ivion = h.b.instancesAdd('https://x.example/iv', 'X');
+    const locked = join(h.dir, 'locked');
+    mkdirSync(locked);
+    const path = join(locked, 'in.bundle');
+    writeFileSync(path, sample.bytes);
+    h.pick = path;
+    const view = (await h.b.bundlesAdd())!;
+    expect(view.missing).toBe(false);
+    chmodSync(locked, 0o000);
+    try {
+      const list = h.b.instancesList();
+      expect(list.instances.map((i) => i.id)).toEqual([ivion.id, view.id]);
+      expect(list.instances[1]!.missing).toBe(true);
+      // 同じパスを足し直しても例外にならない。
+      expect((await h.b.bundlesAdd())?.missing).toBe(true);
+      h.b.instancesSelect(view.id);
+      expect(await kindOf(h.b.siteOpen(BUNDLE_SITE_ID))).toBe('notFound');
+      expect(h.children).toHaveLength(0);
+    } finally {
+      chmodSync(locked, 0o700);
+    }
   });
 });

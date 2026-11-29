@@ -723,3 +723,15 @@ cases:
     implemented: true
     input: "作業フォルダの空きを 1000 にした読み手で、IPC の受け口を通して bundles:add・instances:select・site:open。pickBundle が null のときにパスを付けて bundles:add"
     expected: "site:open は { ok: false, error: { kind: noSpace, stats: { needBytes: 点群の合計 + 512 MiB, freeBytes: 1000 } } } で、読み取りプロセスの close が呼ばれる。引数付きの bundles:add は { ok: true, value: null }"
+  - id: UT-9330
+    type: blackbox
+    title: "読めないパスの bundle の行があっても入口の一覧を返し、その行は missing、siteOpen は notFound"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-store.ts の bundleFileExists・src/main/ipc.ts の Backend.instancesList・bundlesAdd・siteOpen"
+    design_ref: "detailed-design.md §72.6.3、§72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "IVION のインスタンスと、フォルダの中の bundle の行を足し、フォルダの権限を外す(stat が EACCES)。instancesList・同じパスで bundlesAdd・選んで siteOpen"
+    expected: "instancesList は IVION の行と bundle の行を返し、bundle の行の missing は真。bundlesAdd は例外を投げず missing が真の行を返す。siteOpen は notFound で、読み取りプロセスを起こさない"

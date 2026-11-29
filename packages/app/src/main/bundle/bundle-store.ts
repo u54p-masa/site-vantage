@@ -18,8 +18,14 @@ export function bundleRecordKey(serial: string): string {
 
 export const isBundleRecordKey = (id: string): boolean => /^bundle-[0-9a-f]{32}$/.test(id);
 
-/** 普通のファイルとしてあるか(行の missing と siteOpen の notFound)。 */
-export const bundleFileExists = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+/** 普通のファイルとしてあるか(行の missing と siteOpen の notFound)。権限が無いなど読めないものも「無い」とする(§72.6.4。一覧の口を落とさない)。 */
+export function bundleFileExists(path: string): boolean {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * bundle の行の InstanceView(§72.6.1)。今の画面の「ログイン済みならサイトの一覧を読む」流れをそのまま通すため、

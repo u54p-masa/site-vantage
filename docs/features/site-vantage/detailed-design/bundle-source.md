@@ -223,7 +223,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 | `pickBundle()` | ファイルを選ぶダイアログ。取り消しは null |
 | `openReader({ onExtract, onExit })` | 読み取りプロセスを起こし、`BundleReaderClient` を返す |
 | `bundleWorkRoot` | 作業フォルダの根(§72.4) |
-| `fileExists(path)` | 既定は `bundleFileExists`(普通のファイルとしてあるか) |
+| `fileExists(path)` | 既定は `bundleFileExists`(普通のファイルとしてあるか。権限が無いなどで調べられないものも「無い」として偽を返し、例外を投げない。`instancesList` が IVION の行ごと失敗しないため。UT-9330) |
 | `sendBundleProgress(event)` | `bundle:progress` を送る |
 
 #### 72.6.4. `Backend` の分岐
@@ -231,7 +231,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 | 口 | bundle の行のとき |
 |---|---|
 | `bundlesAdd()` | `pickBundle()` → null なら null → `bundles.add(path)` → その行の `InstanceView`。中身は確かめない(確かめは開くとき) |
-| `instancesList()` | IVION の行の後に bundle の行を並べる。`missing` はその場でファイルを見る |
+| `instancesList()` | IVION の行の後に bundle の行を並べる。`missing` はその場でファイルを見る(読めないパスも `missing`。UT-9330) |
 | `instancesSelect(id)` | 開いているサイトを閉じ、選んで、`{ state: 'loggedIn' }` を返す。通信をしない |
 | `instancesRemove(id)` | 選んでいれば閉じて選択を外し、行だけを消す。IVION の行の後始末(キャッシュ・トークン・計測・体積・プロジェクト・ビュープリセット・簡易物理の索引・AI・プレート)は呼ばない |
 | `sitesList()` | `{ sites: [{ id: BUNDLE_SITE_ID, name: 行の name, description: '' }] }` |
