@@ -59,8 +59,8 @@ const CLI = '/a/cli/dist/main.js';
 const PACKED_CLI = '/r/bundle-tools/cli/dist/main.js';
 const PACKED_NODE = '/r/bundle-tools/node/node';
 
-describe('UT-9442 Node の見つけ方: SITE_VANTAGE_NODE があればそれだけ、無ければ配布物は同梱の Node だけ、ソースからは PATH(win32 は PATHEXT)。無ければ nodeNotFound', () => {
-  it('a〜h', async () => {
+describe('UT-9442 Node の見つけ方: 配布物は同梱の Node だけ(SITE_VANTAGE_NODE も見ない)、ソースからは SITE_VANTAGE_NODE があればそれだけ、無ければ PATH(win32 は PATHEXT)。無ければ nodeNotFound', () => {
+  it('a〜k', async () => {
     expect(MASK_NODE_ENV).toBe('SITE_VANTAGE_NODE');
     // ソースから起こすときは同梱の Node が在っても見ない。
     const BUNDLED = [PACKED_NODE, '/r/bundle-tools/node/node.exe'];
@@ -73,9 +73,10 @@ describe('UT-9442 Node の見つけ方: SITE_VANTAGE_NODE があればそれだ�
     const f = tools({ env: { PATH: '/p1' }, files: [PACKED_NODE, '/p1/node', PACKED_CLI], packaged: true });
     const g = tools({ env: { PATH: '/p1' }, files: ['/p1/node', PACKED_CLI], packaged: true });
     const h = tools({ env: { PATH: 'C:\\p1', PATHEXT: '.EXE' }, platform: 'win32', files: ['C:\\r\\bundle-tools\\node\\node.exe', 'C:\\r\\bundle-tools\\cli\\dist\\main.js'], packaged: true, resourcesPath: 'C:\\r' });
-    // 空の SITE_VANTAGE_NODE は無いものとして扱う。配布物でも SITE_VANTAGE_NODE を先に見る。
+    // 空の SITE_VANTAGE_NODE は無いものとして扱う。配布物は SITE_VANTAGE_NODE を見ない(j: 同梱の Node を使う、k: 同梱の Node が無ければ在る変数の先も使わない)。
     const i = tools({ env: { SITE_VANTAGE_NODE: '', PATH: '/p1' }, files: ['/p1/node', CLI] });
     const j = tools({ env: { SITE_VANTAGE_NODE: '/x/node' }, files: [PACKED_NODE, '/x/node', PACKED_CLI], packaged: true });
+    const k = tools({ env: { SITE_VANTAGE_NODE: '/x/node' }, files: ['/x/node', PACKED_CLI], packaged: true });
     expect(await a.t.locate()).toEqual({ ok: true, node: '/x/node', cliEntry: CLI });
     expect(await b.t.locate()).toEqual({ ok: false, reason: 'nodeNotFound' });
     expect(await c.t.locate()).toEqual({ ok: true, node: '/p1/node', cliEntry: CLI });
@@ -85,12 +86,16 @@ describe('UT-9442 Node の見つけ方: SITE_VANTAGE_NODE があればそれだ�
     expect(await g.t.locate()).toEqual({ ok: false, reason: 'nodeNotFound' });
     expect(await h.t.locate()).toEqual({ ok: true, node: 'C:\\r\\bundle-tools\\node\\node.exe', cliEntry: 'C:\\r\\bundle-tools\\cli\\dist\\main.js' });
     expect(await i.t.locate()).toEqual({ ok: true, node: '/p1/node', cliEntry: CLI });
-    expect(await j.t.locate()).toEqual({ ok: true, node: '/x/node', cliEntry: PACKED_CLI });
-    expect([a, b, c, d, e, f, g, h, i, j].map((x) => x.paths())).toEqual([['/x/node'], [], ['/p1/node'], ['C:\\p1\\node.EXE'], [], [PACKED_NODE], [], ['C:\\r\\bundle-tools\\node\\node.exe'], ['/p1/node'], ['/x/node']]);
+    expect(await j.t.locate()).toEqual({ ok: true, node: PACKED_NODE, cliEntry: PACKED_CLI });
+    expect(await k.t.locate()).toEqual({ ok: false, reason: 'nodeNotFound' });
+    expect([a, b, c, d, e, f, g, h, i, j, k].map((x) => x.paths())).toEqual([['/x/node'], [], ['/p1/node'], ['C:\\p1\\node.EXE'], [], [PACKED_NODE], [], ['C:\\r\\bundle-tools\\node\\node.exe'], ['/p1/node'], [PACKED_NODE], []]);
     // b・e は同梱の Node を問わず、g は PATH を問わない。
     expect(b.asked).not.toContain(PACKED_NODE);
     expect(e.asked).not.toContain(PACKED_NODE);
     expect(g.asked).not.toContain('/p1/node');
+    // j・k は SITE_VANTAGE_NODE の先を問わない。
+    expect(j.asked).not.toContain('/x/node');
+    expect(k.asked).not.toContain('/x/node');
     // which・where を起こさない(起こすのは見つけた Node の --version だけ)。シェルを通さない。
     for (const x of [a, c, d, f, h, i, j]) for (const s of x.spawned) expect(s).toMatchObject({ args: ['--version'], shell: false });
   });

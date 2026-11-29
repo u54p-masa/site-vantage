@@ -170,12 +170,12 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 - `follow(site)`: `app.config.ts` の effect が、`SiteService.openHandle()` と `capabilities().mask` から `{ handle, mask }`(`handle` が null なら null)を渡す。前と同じ `handle`・`mask` なら何もしない。変わったら世代を進め、値を消し、輪郭とホバーを外す。`mask` が偽か null なら `off` にして IPC を出さない(UT-9402)。真なら `loading` にして `mask:load` を呼ぶ。応えが届く前に別の `follow`(・`reset` の読み直し)が走っていたら捨てる(UT-9404)。
 - `notice`: 読めない形の行があれば `{ unreadable, count }`、無くて読み替えたなら `migrated`(読めない形の方を先に知らせる。編集を押せない行があるため)。保存の失敗は `{ saveFailed, reason }`(`forbidden` は `denied`、ほかは `other`)。保存に成功したら `saveFailed` だけを消す。
 - `rows`: `volumes` の順に `{ id, name, shape: maskShapeOf(v), panorama: v.panorama.method, pointCloud: v.pointCloud.method }`。`shape` が null(§73.1.3 の読めない形)の行も出す(UT-9412)。
-- `canEdit`: `status` が `none` か `ready`、`hide.canStart()` が真、`locked` が偽(UT-9405)。`locked` は書き出しの間の錠(`exportState` が `running` の間だけ真。§73.9.1)。
+- `canEdit`: `status` が `none` か `ready`、`hide.canStart()` が真、書き出しの錠が無い(UT-9405・UT-9494)。書き出しの錠は `locked`(`exportState` が `running` の間だけ真。§73.9.1)と、`exportRun` が出力先を選ぶ・上書きを確かめる間(`maskExportStart` の応えまで)の 2 つ。main の `exportStart` はプロジェクトのファイルを読むので、その前後に保存・削除・置き換えを走らせない。
 
 #### 73.4.3. 一覧の操作
 
-- `removeMany(ids)`: 編集中の区画を外した対象が無ければ偽。`confirmRemoveMany(件数)` が真なら、残りの列を `mask:save` し、成功で真(UT-9413)。確認を待つ間に読み直したら何もしない。
-- `reset()`: 編集中・`locked` の間はしない。`confirmReset()` が真なら `mask:reset` を呼び、成功したら `follow` と同じ読み直しをする(UT-9414)。失敗は `saveFailed`。
+- `removeMany(ids)`: 書き出しの錠の間・編集中の区画を外した対象が無ければ偽。`confirmRemoveMany(件数)` が真なら、残りの列を `mask:save` し、成功で真(UT-9413)。確認を待つ間に読み直した・書き出しを始めたら何もしない(UT-9494)。
+- `reset()`: 編集中・書き出しの錠の間はしない(確認を待つ間にそうなったときも)。`confirmReset()` が真なら `mask:reset` を呼び、成功したら `follow` と同じ読み直しをする(UT-9414)。失敗(約束の reject を含む)は `saveFailed`(reject は `other`。UT-9495)。
 - `setOutlined`・`setOutlinedMany`・`setHover`: 一覧に無い ID は受けない(保存しない)。保存で消えた区画の輪郭とホバーは外す。
 - `viewVolume(id)`: 編集中の区画ならセッションの形、ほかは行の `shape` で `hide.viewShape`。`shape` が null なら何もしない。
 
@@ -184,11 +184,11 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 - `startCreate(at, normal)`: `canEdit()` が真なら、`hide.startGuest(客, startCreateSession(名前, at, normal))`。名前は `nextHideName`(スペースクリアと同じ決まり)で `nameFor(n)` の今の名前に無い最小の n(UT-9406)。`draft` は core の `newVolumeProcesses()`。
 - `startEdit(id)`: `shape` が null でなく `canEdit()` が真なら、`hide.startGuest(客, startEditSession(maskEditTarget(id, name, shape)))`。`draft` は区画の `panorama`・`pointCloud` を core の `resolveVolumePanorama`・`resolveVolumePointCloud` で埋めた値。始めたときの形と `draft` を控える。
 - `setPanorama(patch)`・`setPointCloud(patch)`: `draft` の項目を替える(客のセッションの間だけ)。規則は bundle-editor の `patchPanorama`・`patchPointCloud`(`edit/mask-ops.ts`)と同じで、`patchMaskPanorama`・`patchMaskPointCloud` が持つ: 色は小文字にそろえる。パノラマの方式を替えたとき、同じ patch で強さを渡さず、強さが前の方式の既定(core の `defaultStrengthDeg`)のままなら、新しい方式の既定に替える(UT-9436)。
-- `reload()`: 区画の `error` の行の「読み直す」(§73.5.3)。`mask` が真のサイトを開いていて、編集中・`locked` の間でなければ、`follow` と同じく読み直す(UT-9438)。
+- `reload()`: 区画の `error` の行の「読み直す」(§73.5.3)。`mask` が真のサイトを開いていて、編集中・書き出しの錠の間でなければ、`follow` と同じく読み直す(UT-9438)。
 - 客の `save(session)`(名前は直したときだけ前後の空白を除いて当てる。セッションの名前が始めたときの名前のままなら、元の名前を残す。前後の空白を持つ名前を、触っていないのに書き換えない。UT-9437):
   - 追加: `newMaskVolume(newId(), 名前, 形, draft)` を末尾に足す(UT-9407)。
   - 編集: 名前は変わったときだけ当てる。形は、セッションの形が始めたときの形と `sameMaskShape` で同じなら形の項目に触らず、違えば `applyMaskShape`(UT-9408・UT-9409)。処理は、`draft` の項目のうち始めたときと変わった項目だけを元の `panorama`・`pointCloud` に当てる(省いてあった強さと色を、触っていないのに書き足さない。変わらなければ元の物のまま。UT-9410)。ほかの区画は元の物のまま。
-  - `mask:save` が成功したら `volumes` を替えて真(`none` からなら `ready` にする)。失敗したら `notice` に `saveFailed` を入れて偽で、`volumes` は変えずセッションは閉じない(UT-9411)。待つ間に読み直しが走ったら偽。`status` が `none`・`ready` でないとき、直す区画が無くなっていたときも `saveFailed`(`other`)で偽。
+  - `mask:save` が成功したら `volumes` を替えて真(`none` からなら `ready` にする)。失敗したら(`mask:save` の約束の reject は `other`。UT-9495)`notice` に `saveFailed` を入れて偽で、`volumes` は変えずセッションは閉じない(UT-9411)。待つ間に読み直しが走ったら偽。`status` が `none`・`ready` でないとき、直す区画が無くなっていたときも `saveFailed`(`other`)で偽。
 - 書き込み(`mask:save`・`mask:reset`)は 1 つずつ順に流す(`#queue`)。次の書き込みは前の応えを待ってから始め、列はそのときの `volumes` から作る(保存を待つ間に確定した削除は、保存の後に、直した区画を含む列で書く。UT-9419)。前の書き込みの失敗は次を止めない(UT-9420)。書き始める前・待つ間に読み直し(`follow`・`reset`)が走ったら、その書き込みは捨てて偽。
 - 客の `ended`: `draft` と控えを消す。
 - 客の定数: `key: 'mask'`、`section: 'mask'`、`textKeys` は `MASK_TEXT_KEYS`(`mask.editor.titleCreate`・`titleEdit`・`guide.beforePlace`・`pointDisplay.insideOnly`・`pointDisplay.highlight`)、`attributes` は `MaskServiceDeps.attributes`(無ければ null。`app.config.ts` が `MaskAttributes` を渡す。§73.5.4)。`'mask'` は `RIGHT_SECTIONS` の区画(§73.5.1)。
@@ -202,7 +202,9 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 | UT-9402〜UT-9414 | `MaskService`(§73.4.2〜§73.4.4) | 作り物の bridge と、本物の `HideVolumeService` |
 | UT-9419・UT-9420 | 書き込みの順(§73.4.4) | 同上 |
 | UT-9436〜UT-9438 | 処理の欄の patch の規則・名前の空白・`mask:load` の reject と `reload`(§73.4.2・§73.4.4) | 同上(UT-9436 は `defaultStrengthDeg` を方式ごとに違う値へ差し替える) |
+| UT-9494・UT-9495 | 書き出しの始めの錠と、書き込みの約束の reject(§73.4.2〜§73.4.4) | 同上 |
 | UT-9417 | 局所で回った矩形の書き方(§73.1.4) | `mask-volume.test.ts` |
+| UT-9498 | 換算の端(格子に乗らない自由・headingDeg 270・回った垂直の矩形・傾けた垂直。§73.1) | `mask-volume.test.ts` |
 | UT-9418 | 在るかの確かめの失敗(§73.2.3) | `project-ops.test.ts` |
 
 ### 73.5. 区画「マスク」と属性の欄(レンダラ)
@@ -241,9 +243,9 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 | `status` | 出すもの |
 |---|---|
 | `loading` | 「プロジェクトのファイルを読み込んでいます…」の行 |
-| `mismatch` | 「別の bundle のプロジェクトです(合わない項目: …)」と、プロジェクトのファイルのパス、「新しく始める」(`reset()`) |
+| `mismatch` | 「別の bundle のプロジェクトです(合わない項目: …)」と、プロジェクトのファイルのパス、「新しく始める」(`reset()`。約束の reject は捨てる。失敗は知らせの行に出る) |
 | `invalid` | 「プロジェクトのファイルを読めません(符号)」と、パス、「新しく始める」 |
-| `error` | 「プロジェクトのファイルを読み込めませんでした」と、「読み直す」(`reload()`)・「新しく始める」 |
+| `error` | 「プロジェクトのファイルを読み込めませんでした」と、「読み直す」(`reload()`)だけ(読み込みの失敗は一時のことがあり、正しいファイルを置き換えないよう「新しく始める」は出さない) |
 
 これらの間は一覧を出さず、「追加」は押せない(`canEdit()` が偽)。知らせの行(区画の最下段): `migrated` は「古い版のプロジェクトを読み替えました。次の保存で新しい版になります」、`saveFailed` は `denied` なら「保存できませんでした。bundle のあるフォルダに書けません」・ほかは「保存できませんでした」、`unreadable` は「形を読めないマスクが N 件あります(編集できません)」。
 
@@ -291,7 +293,7 @@ main の口 `mask()`(`main/test-hooks.ts`。`hideVolume()` と同じ作り): `ma
 |---|---|---|
 | UT-9421・UT-9422 | `maskRowSummary`・強さの欄の値・色の見本(§73.5.2・§73.5.4) | 純関数と辞書 |
 | UT-9423 | 区画の登録と押せない区画(§73.5.1) | `right-toolbar-layout.test.ts` |
-| UT-9424〜UT-9430 | 区画の部品(§73.5.2・§73.5.3) | `MaskService`・`HideVolumeService` の作り物で部品を作り、原文で出す条件を見る |
+| UT-9424〜UT-9430・UT-9497 | 区画の部品(§73.5.2・§73.5.3。UT-9497 は「この bundle を開く」の失敗の知らせと「新しく始める」の reject) | `MaskService`・`HideVolumeService` の作り物で部品を作り、原文で出す条件を見る |
 | UT-9431〜UT-9433 | 属性の欄(§73.5.4) | `MaskService` の作り物 |
 | UT-9439〜UT-9441 | 共有の埋め込みの枠 `sv-hide-volume-embed`(§62.21.3・§73.5.2) | 偽の注入で部品を作り、入力は試験の値を返す関数に置き換える |
 | UT-9434・UT-9435 | 輪郭の層へ渡す状態とメニューの条件、viewport・pane-3d・メニューの配線(§73.6) | 純関数と原文 |

@@ -350,7 +350,7 @@ describe('UT-9343 配布物の app の置き場に bundle の読み取りプロ�
   });
 });
 
-describe('UT-9483 verify は resources の下の node_modules を resources/bundle-tools/node_modules の 1 か所だけ許し、Electron の束が bundle-tools の中を指さないことを見る(詳細設計 §73.10)', () => {
+describe('UT-9483 verify は resources の下の node_modules を resources/bundle-tools/node_modules の 1 か所だけ許し、Electron の束が bundle-tools の中も @img/sharp も指さないことを見る(詳細設計 §73.10)', () => {
   const deps = async (t: ReturnType<typeof goodTree>) => (await verifyUnpacked(t.input)).filter((p) => p.item === '依存');
   it('a resources/bundle-tools/node_modules(入れ子を含む)は通る', async () => {
     const t = goodTree();
@@ -378,5 +378,13 @@ describe('UT-9483 verify は resources の下の node_modules を resources/bund
     const got = await deps(t);
     expect(got).toHaveLength(1);
     expect(got[0]?.detail).toContain('bundle-reader.mjs');
+  });
+  it("g main の束に '@img/sharp' があれば依存の外れ(bundle-tools の中を指さなくても)", async () => {
+    const t = goodTree();
+    put(join(t.unpacked, 'resources/app/dist/main/main.mjs'), 'const sharp = require("@img/sharp-linux-x64/sharp.node");');
+    const got = await deps(t);
+    expect(got).toHaveLength(1);
+    expect(got[0]?.detail).toContain('main.mjs');
+    expect(got[0]?.detail).toContain('@img/sharp');
   });
 });

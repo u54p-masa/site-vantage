@@ -127,7 +127,7 @@ cases:
     expected: "group.name は HIDE_OUTLINE_GROUP_NAME、fillGroup.name は HIDE_FILL_GROUP_NAME、probe の色は HIDE_OUTLINE_COLOR とホバーの HIDE_OUTLINE_HOVER_COLOR、プレビューは HIDE_OUTLINE_COLOR と HIDE_PREVIEW_PX、水色の上面は HIDE_OUTLINE_COLOR"
   - id: UT-9367
     type: blackbox
-    title: "options の名前と色を渡すと、群の名前が替わり、立体の線・ホバー・プレビュー・塗りの縞・水色の上面にその色を使う"
+    title: "options の名前と色を渡すと、群の名前が替わり、立体の線・プレビュー・塗りの縞・水色の上面にその色を使う(ホバーの線はマゼンタのまま)"
     origin: agent
     status: active
     priority: high
@@ -136,7 +136,7 @@ cases:
     spec_file: packages/app/test/renderer/view/hide-volume-layer-options.test.ts
     implemented: true
     input: "a. { groupName: 'sv-mask-outline', fillGroupName: 'sv-mask-fill', color: 0x00a0ff } で UT-9366 と同じに描く b. 縞の canvas を塗った色を記録する偽物にして、options 無しと { color: 0x00a0ff } で塗りを作る"
-    expected: "a. 名前が替わり、probe の色・線の材質の色・プレビューの色・水色の上面の色が 0x00a0ff、プレビューの太さは HIDE_PREVIEW_PX b. 塗る色は黒の後に、options 無しは HIDE_FILL_STRIPE_COLORS の黄、色ありは #00a0ff"
+    expected: "a. 名前が替わり、probe の色はホバーでない a が 0x00a0ff・ホバーの b が HIDE_OUTLINE_HOVER_COLOR。線の材質はホバーの b の 2 段(手前・奥)だけがマゼンタで、ほかは 0x00a0ff。プレビューの色・水色の上面の色が 0x00a0ff、プレビューの太さは HIDE_PREVIEW_PX b. 塗る色は黒の後に、options 無しは HIDE_FILL_STRIPE_COLORS の黄、色ありは #00a0ff"
   - id: UT-9368
     type: blackbox
     title: "hideOutlineSession はセッションの形を返し、置く前・セッション無し・客のセッションは null"

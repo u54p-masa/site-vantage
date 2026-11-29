@@ -4,7 +4,8 @@
 // 書き出しのケースは、パノラマの段のタイルが 2 倍ずつの見本(panoLevels: 'doubling')を使う(core はそうでない段を断る)。
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
-import { basename, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname } from 'node:path';
 import { type Locator, expect, test } from '@playwright/test';
 import { MAP_SITE_NAME, panoMapSite } from './fake-ivion/pano-map-site.ts';
 import { SAMPLE_SERIAL } from './fake-ivion/sample-bundle.ts';
@@ -71,11 +72,17 @@ async function maskTool(a: AppHandle): Promise<Locator> {
 const partials = (output: string): string[] => (existsSync(dirname(output)) ? readdirSync(dirname(output)).filter((n) => n.endsWith('.partial')) : []);
 /** 出力のレポート(<出力名>.report.json)。 */
 const reportOf = (output: string): string => output.replace(/\.bundle$/, '.report.json');
-/** 出力先を引数に持つ書き出しの子(node … export … -o <output>)の pid。 */
+/** OS の一時フォルダの、書き出しの子の作業フォルダ(core の bundle-editor-<pid>-*。設計 §2.4)の名前。 */
+const workDirs = (): Set<string> => new Set(readdirSync(tmpdir()).filter((n) => n.startsWith('bundle-editor-')));
+/** before の後に増えた作業フォルダ(ほかのセッションの bundle-editor の物は before に入っているか、後から増えても名前の pid が違う)。 */
+const newWorkDirs = (before: ReadonlySet<string>): string[] => [...workDirs()].filter((n) => !before.has(n)).sort();
+/** 正規表現の特別な文字を逃がす(pgrep -f の型に出力先のパスをそのまま入れるため)。 */
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** 出力先を引数に持つ書き出しの子(node … export … -o <output>)の pid。型はこのケースの出力先の完全なパス。 */
 function exportChildren(output: string): number[] {
   let out = '';
   try {
-    out = execFileSync('pgrep', ['-f', `export.*${basename(output)}`], { encoding: 'utf8' });
+    out = execFileSync('pgrep', ['-f', `export.*${escapeRe(output)}`], { encoding: 'utf8' });
   } catch {
     return [];
   }
@@ -258,6 +265,19 @@ test('FT-5049 bundle-editor の形の見本(水平の矩形・垂直・自由の
   await expect.poll(async () => (await maskProbe(a))?.outlines.map((o) => o.id).sort() ?? [], { message: '輪郭が 3 つ描かれない' }).toEqual(['be-f', 'be-h', 'be-v']);
   for (const o of (await maskProbe(a))!.outlines) expect(o.segments, o.id ?? '').toBeGreaterThan(0);
   await a.shot('outlines');
+  // 輪郭を出している行に載せると、その輪郭だけ色が替わる(ホバーはマゼンタ、ほかはマスクの層の色。詳細設計 §62.28.5)。
+  const colors = async (): Promise<Record<string, number>> => Object.fromEntries((await maskProbe(a))!.outlines.map((o) => [o.id ?? '', o.color]));
+  const normal = await colors();
+  expect(new Set(Object.values(normal)).size, '載せる前は 3 つとも同じ色').toBe(1);
+  await a.testId('mask-row').nth(0).hover();
+  await expect.poll(async () => (await maskProbe(a))?.hoverId ?? null, { timeout: 15_000 }).toBe('be-h');
+  await expect.poll(async () => (await colors())['be-h'], { message: '載せた輪郭の色が替わらない', timeout: 15_000 }).not.toBe(normal['be-h']);
+  const hovered = await colors();
+  expect(hovered['be-v']).toBe(normal['be-v']);
+  expect(hovered['be-f']).toBe(normal['be-f']);
+  await a.shot('hover');
+  await a.testId('mask-panel-head').hover();
+  await expect.poll(async () => (await colors())['be-h'], { timeout: 15_000 }).toBe(normal['be-h']);
   const before = (await project(path)).volumes;
 
   await a.testId('mask-row').nth(1).getByTestId('mask-edit').click();
@@ -300,10 +320,13 @@ test('FT-5050 別の serial の .mask.json を隣に置いて開くと、「別�
   expect(await ariaDisabled(a.testId('mask-add'))).toBe(false);
 });
 
-test("FT-5051 書き出し(panoLevels: 'doubling' の見本、区画 1 つ): 進み具合の行が出て、結果の行にファイル名が出る。出力とレポートができ、レポートの volumes が 1 件。書き出しの間、「追加」が押せない", async () => {
+test("FT-5051 書き出し(panoLevels: 'doubling' の見本、区画 1 つ): 進み具合の行が出て、結果の行にファイル名が出る。出力とレポートができ、レポートでその区画が点を除きパノラマに当たっている(注意が無い)。書き出しの間、「追加」が押せない", async () => {
   test.setTimeout(8 * 60_000);
   const { app: a, output } = await openWithMask('FT-5051', { panoLevels: 'doubling' });
   await addMaskAtCenter(a);
+  // 点群とパノラマの両方を処理する区画にする(既定のぼかす・切り取り)。
+  const [placed] = await maskRows(a);
+  expect(placed!.summary).toBe('ぼかす / 切り取り');
   await startExport(a);
   expect(await ariaDisabled(a.testId('mask-add'))).toBe(true);
   expect(await ariaDisabled(a.testId('mask-export'))).toBe(true);
@@ -313,9 +336,14 @@ test("FT-5051 書き出し(panoLevels: 'doubling' の見本、区画 1 つ): 進
   await expect(a.testId('mask-export-message')).toContainText('書き出しました: masked.bundle');
   expect(existsSync(output)).toBe(true);
   expect(existsSync(reportOf(output))).toBe(true);
-  const report = JSON.parse(readFileSync(reportOf(output), 'utf8')) as { volumes: unknown[]; panoramas: unknown[] };
-  expect(report.volumes).toHaveLength(1);
-  console.log(`FT-5051: パノラマ ${report.panoramas.length} 件`);
+  // SiteVantage で置いた区画が書き出しに効いている(ビューアと CLI の座標が合っている): レポートのその区画で、除いた点が 1 つ以上、
+  // 当たったパノラマが 1 枚以上(core の ReportVolume)。区画に点が無い・どのパノラマにも見えない注意(VOLUME_NO_POINTS・VOLUME_NOT_VISIBLE)が出ない。
+  const report = JSON.parse(readFileSync(reportOf(output), 'utf8')) as { volumes: { id: string; removedPoints: number; panoramas: number }[]; warnings: { code: string }[] };
+  expect(report.volumes.map((v) => v.id)).toEqual([placed!.id]);
+  expect(report.volumes[0]!.removedPoints, '区画の中の点が除かれない').toBeGreaterThan(0);
+  expect(report.volumes[0]!.panoramas, '区画がどのパノラマにも当たらない').toBeGreaterThan(0);
+  expect(report.warnings.map((w) => w.code).filter((c) => c === 'VOLUME_NO_POINTS' || c === 'VOLUME_NOT_VISIBLE')).toEqual([]);
+  await expect(a.testId('mask-export-warnings')).toHaveCount(0);
   expect(partials(output)).toEqual([]);
   expect(await ariaDisabled(a.testId('mask-add'))).toBe(false);
   await a.shot('done');
@@ -339,10 +367,11 @@ test('FT-5052 結果の行の「この bundle を開く」で、書き出した 
   await a.shot('opened');
 });
 
-test('FT-5053 書き出しの途中で [取り消し]: 「書き出しを取りやめました」が出て、出力・レポート・出力先のフォルダの .partial が残らない', async () => {
+test('FT-5053 書き出しの途中で [取り消し]: 「書き出しを取りやめました」が出て、出力・レポート・出力先のフォルダの .partial・OS の一時フォルダの作業フォルダが残らない', async () => {
   test.setTimeout(8 * 60_000);
   const { app: a, output } = await openWithMask('FT-5053', { panoLevels: 'doubling' });
   await addMaskAtCenter(a);
+  const before = workDirs();
   await startExport(a);
   await a.testId('mask-export-abort').click();
   await expect(a.testId('mask-export-result')).toHaveAttribute('data-kind', 'aborted', { timeout: WAIT_MS });
@@ -351,14 +380,17 @@ test('FT-5053 書き出しの途中で [取り消し]: 「書き出しを取り�
   expect(existsSync(output)).toBe(false);
   expect(existsSync(reportOf(output))).toBe(false);
   expect(partials(output)).toEqual([]);
+  // 書き出しの子の作業フォルダ(bundle-editor-<pid>-*。設計 §2.4)が残らない。
+  await expect.poll(() => newWorkDirs(before), { message: '作業フォルダが残る', timeout: 30_000 }).toEqual([]);
   expect(await ariaDisabled(a.testId('mask-add'))).toBe(false);
   await a.shot('aborted');
 });
 
-test('FT-5054 書き出しの途中でアプリを終える: 出力・.partial が残らず、子プロセス(node … export)が残っていない', async () => {
+test('FT-5054 書き出しの途中でアプリを終える: 出力・.partial・OS の一時フォルダの作業フォルダが残らず、子プロセス(node … export)が残っていない', async () => {
   test.setTimeout(8 * 60_000);
   const { app: a, output } = await openWithMask('FT-5054', { panoLevels: 'doubling' });
   await addMaskAtCenter(a);
+  const before = workDirs();
   await startExport(a);
   await expect.poll(() => exportChildren(output).length, { message: '書き出しの子が見つからない', timeout: 30_000 }).toBeGreaterThan(0);
   await a.close();
@@ -367,6 +399,7 @@ test('FT-5054 書き出しの途中でアプリを終える: 出力・.partial �
   await expect.poll(() => exportChildren(output), { message: '書き出しの子が残る', timeout: 30_000 }).toEqual([]);
   expect(existsSync(output)).toBe(false);
   expect(partials(output)).toEqual([]);
+  await expect.poll(() => newWorkDirs(before), { message: '作業フォルダが残る', timeout: 30_000 }).toEqual([]);
   rmSync(a.workDir, { recursive: true, force: true });
 });
 

@@ -1,4 +1,4 @@
-// マスクの区画の形の換算(詳細設計 §73.1。単体試験仕様 test-unit/mask.yml の UT-9373〜UT-9383)。正解の隅は core の volumeCorners。
+// マスクの区画の形の換算(詳細設計 §73.1。単体試験仕様 test-unit/mask.yml の UT-9373〜UT-9383、mask-3.yml の UT-9498)。正解の隅は core の volumeCorners。
 import { describe, expect, it } from 'vitest';
 import { validateProject } from '../../../core/src/project/schema.ts';
 import { newVolumeProcesses, volumeCorners, type Volume } from '../../src/shared/be-core.ts';
@@ -261,5 +261,64 @@ describe('UT-9417 applyMaskShape: kind rect でも頂点が局所の軸に沿わ
       expect(out.shape.type, label).toBe('polygon');
       expectClose(corners(out), shapeCorners(shape), 1e-9, label);
     }
+  });
+});
+
+describe('UT-9498 換算の端の 4 つ: 格子に乗らない自由・headingDeg 270・回った垂直の矩形・傾けた垂直', () => {
+  it('a. 姿勢が 1e-4° の格子に乗らない自由の区画: 寄せた姿勢で読み、隅は core と 1e-5 m 以内。書き戻しても自由のまま 1e-5 m 以内', () => {
+    const r = hideOrientationMatrix([25.123456789, -35.98765432, 60.55555555]);
+    const v: Volume = {
+      id: 'off',
+      name: '格子の外',
+      orientation: 'free',
+      plane: { origin: [1.23456789, 2.3456789, 3.456789], u: [r[0], r[3], r[6]], w: [r[2], r[5], r[8]] },
+      shape: { type: 'polygon', points: [[0.1234567, 0], [2.7654321, 0.3333333], [1, 2.2222222]] },
+      zBottom: 0.0123456,
+      zTop: 0.3456789,
+      ...PROCESSES,
+    };
+    const s = shapeOf(v);
+    expect(s.kind).toBe('polygon');
+    expect(s.orientationDeg).toEqual([25.1235, -35.9877, 60.5556]);
+    expectClose(shapeCorners(s), corners(v), 1e-5, 'read');
+    const out = applyMaskShape(v, s);
+    expect(out.orientation).toBe('free');
+    expectClose(corners(out), corners(v), 1e-5, 'write');
+    expect(() => validateProject(project([out]))).not.toThrow();
+  });
+  it('b. headingDeg 270 の垂直: 姿勢は [90, 0, -90] で、隅は core と 1e-9 m 以内。書き戻すと垂直の矩形で headingDeg は −90(同じ向き)', () => {
+    const v: Volume = { ...SAMPLES.vertical, plane: { origin: [3, 4], headingDeg: 270 } };
+    const s = shapeOf(v);
+    expect(s.kind).toBe('rect');
+    expect(s.orientationDeg).toEqual([90, 0, -90]);
+    expectClose(shapeCorners(s), corners(v), 1e-9, 'read');
+    const out = applyMaskShape(v, s);
+    expect(out.orientation).toBe('vertical');
+    expect(out.plane!.headingDeg).toBe(-90);
+    expect(out.shape.type).toBe('rect');
+    expectClose(corners(out), corners(v), 1e-9, 'write');
+  });
+  it('c. rotationDeg が 0 でない垂直の矩形: 多角形で読み(回りは頂点に残る)、書き戻すと polygon で隅は 1e-9 m 以内', () => {
+    const v: Volume = { ...SAMPLES.vertical, shape: { type: 'rect', center: [1, 1.5], width: 2, depth: 1, rotationDeg: 25 } };
+    const s = shapeOf(v);
+    expect(s.kind).toBe('polygon');
+    expect(s.orientationDeg).toEqual([90, 0, 40]);
+    expect(isHideLocalRect(s.vertices)).toBe(false);
+    expectClose(shapeCorners(s), corners(v), 1e-9, 'read');
+    const out = applyMaskShape(v, s);
+    expect(out.orientation).toBe('vertical');
+    expect(out.shape.type).toBe('polygon');
+    expectClose(corners(out), corners(v), 1e-9, 'write');
+  });
+  it('d. 垂直を傾けた(X を 70°)形は自由で書き、隅は形と 1e-9 m 以内。形の外の項目は残る', () => {
+    const v = SAMPLES.vertical;
+    const tilted: MaskShape = { ...shapeOf(v), orientationDeg: [70, 0, 40] };
+    const out = applyMaskShape(v, tilted);
+    expect(out.orientation).toBe('free');
+    expect(out.plane!.headingDeg).toBeUndefined();
+    expect(out.shape.type).toBe('rect');
+    expectClose(corners(out), shapeCorners(tilted), 1e-9, 'tilted');
+    expect(out['x-note']).toBe(v['x-note']);
+    expect(() => validateProject(project([out]))).not.toThrow();
   });
 });

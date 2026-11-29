@@ -266,4 +266,4 @@ meta:
     - test-unit/bundle-source.yml      # 手元の bundle を開く: サイトの読み込みの口 SiteSource と機能の有無 SiteCapabilities・読み取りプロセス・作業フォルダ・見本の bundle・BundleSession(帯は UT-9261 から)
     - test-unit/mask.yml               # マスク(統合の手順 4a): スペースクリアの編集のセッションを客に貸す口・輪郭の層・区画の形の換算・読み取りプロセスのプロジェクトの口・MaskBackend・MaskService(UT-9357〜UT-9420)
     - test-unit/mask-2.yml             # マスクの続き: 区画「マスク」・属性の欄・輪郭とメニュー・共有の埋め込みの枠・書き出しの道具の見つけ方と子プロセス(UT-9421〜UT-9465)
-    - test-unit/mask-3.yml             # マスクの続き 2: 書き出しの画面・配布物の書き出しの道具・E2E の試験の口(UT-9466〜UT-9489)
+    - test-unit/mask-3.yml             # マスクの続き 2: 書き出しの画面・配布物の書き出しの道具・E2E の試験の口・全体のレビューの直し(UT-9466〜UT-9499)

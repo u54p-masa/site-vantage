@@ -634,7 +634,10 @@ function maskBackendOf(h: Harness, pick: () => string | null = () => null): Mask
     current: () => h.b.maskBundle(),
     tools: { locate: async () => ({ ok: false, reason: 'nodeNotFound' }) },
     exportHost: { busy: false, start: async () => 'unavailable', abort: () => undefined, whenIdle: async () => undefined },
-    pickSave: async () => pick(),
+    pickSave: async () => {
+      const path = pick();
+      return path === null ? null : { path, confirmed: false };
+    },
     reveal: () => undefined,
     addBundle: (path) => h.b.bundleAddPath(path),
     send: () => undefined,
@@ -711,6 +714,6 @@ describe('UT-9465 Backend はサイトを閉じるたび(siteClose・入口の�
     pick = join(h.dir, 'none', 'x.bundle');
     expect(await mask.exportPick(site.handle)).toEqual({ rejected: 'OUTPUT_DIR_NOT_FOUND' });
     pick = join(h.dir, 'out_masked.bundle');
-    expect(await mask.exportPick(site.handle)).toEqual({ output: pick, report: join(h.dir, 'out_masked.report.json'), existing: [] });
+    expect(await mask.exportPick(site.handle)).toEqual({ output: pick, report: join(h.dir, 'out_masked.report.json'), existing: [], confirmed: false });
   });
 });

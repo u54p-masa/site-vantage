@@ -17,11 +17,15 @@ export interface MaskToolsStatus {
   readonly reason?: 'nodeNotFound' | 'nodeTooOld' | 'cliNotFound';
 }
 
-/** 選んだ書き出しの出力先(mask:export-pick。§73.8)。output・report は表示のためのパス、existing は既にあるもの。 */
+/**
+ * 選んだ書き出しの出力先(mask:export-pick。§73.8)。output・report は表示のためのパス、existing は既にあるもの。
+ * confirmed は、bundle の上書きを OS の保存のダイアログが確かめたと信じてよいか(Linux と試験の口は偽。§73.9.2)。
+ */
 export interface MaskExportTarget {
   readonly output: string;
   readonly report: string;
   readonly existing: readonly ('bundle' | 'report')[];
+  readonly confirmed: boolean;
 }
 
 /** 選んだ出力先を断ったとき(mask:export-pick。§73.8)。rejected は core の誤りの符号(OUTPUT_SAME_AS_INPUT など)。パスを含まない。 */
@@ -43,7 +47,8 @@ export type MaskExportEvent =
 /** 書き出しの出来事のチャネル(§73.8)。 */
 export const MASK_EXPORT_EVENT = 'mask:export-event';
 
-const MASK_EXPORT_PHASES: readonly string[] = ['open', 'aggregate', 'transform', 'write', 'verify'] satisfies readonly MaskExportPhase[];
+/** 書き出しの段の並び(core の PROGRESS_PHASES と同じ。core を値で読まないので写しを持ち、単体試験で突き合わせる)。 */
+export const MASK_EXPORT_PHASES: readonly string[] = ['open', 'aggregate', 'transform', 'write', 'verify'] satisfies readonly MaskExportPhase[];
 
 /** 書き出しの段か。 */
 export function isMaskExportPhase(v: unknown): v is MaskExportPhase {

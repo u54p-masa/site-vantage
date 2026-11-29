@@ -39,7 +39,7 @@ describe('UT-9366 options 無しの層は今の名前と色', () => {
   });
 });
 
-describe('UT-9367 options の名前と色を渡すと、群の名前が替わり、立体の線・ホバー・塗りの縞・水色の上面にその色を使う', () => {
+describe('UT-9367 options の名前と色を渡すと、群の名前が替わり、立体の線・塗りの縞・水色の上面にその色を使う(ホバーの線はマゼンタのまま)', () => {
   it("{ groupName: 'sv-mask-outline', fillGroupName: 'sv-mask-fill', color: 0x00a0ff }", () => {
     const scene = new Scene();
     const layer = new HideVolumeLayer(scene, { groupName: 'sv-mask-outline', fillGroupName: 'sv-mask-fill', color: 0x00a0ff });
@@ -49,9 +49,12 @@ describe('UT-9367 options の名前と色を渡すと、群の名前が替わり
     expect(layer.fillGroup.name).toBe('sv-mask-fill');
     expect(layer.probe().map((p) => [p.id, p.color])).toEqual([
       ['a', 0x00a0ff],
-      ['b', 0x00a0ff],
+      ['b', HIDE_OUTLINE_HOVER_COLOR],
     ]);
-    expect(lineColors(layer).every((c) => c === 0x00a0ff)).toBe(true);
+    // 線の材質: ホバーの区画 b の 2 段(手前・奥)だけがマゼンタ、ほか(a とプレビュー)は options の色。
+    const colors = lineColors(layer);
+    expect(colors.filter((c) => c === HIDE_OUTLINE_HOVER_COLOR)).toHaveLength(2);
+    expect(colors.filter((c) => c !== HIDE_OUTLINE_HOVER_COLOR).every((c) => c === 0x00a0ff)).toBe(true);
     // プレビューの線の決まり(立体の線と同じ色・底面の太さ)は今のまま。
     expect(layer.probePreview()).toMatchObject({ color: 0x00a0ff, widthPx: HIDE_PREVIEW_PX });
     layer.setTopFill(true);

@@ -51,7 +51,7 @@
 
 - `HideOutlineVolume`(`view/hide-volume.ts`)= 姿勢と `{ id, vertices, bottom, top }`。`HideVolumeLayerState.volumes` はこの形の列で、`HideVolume` はそのまま渡せる。`hideOutlineItems` はほかの項目を読まない。
 - `hideOutlineSession(session, guest)`: 置いた後のセッションの形(`HideOutlineSession`)。置く前・セッション無し・`guest` が真なら null。viewport の輪郭の effect は `guest()` も読み、スペースクリアの層へ `hideOutlineSession(session, guest !== null)` を渡す(客の形は客の層が描く)。
-- `HideVolumeLayer(scene?, options?)`: `HideVolumeLayerOptions` の `groupName`・`fillGroupName` で群の名前を替え、`color` を渡すと、立体の線・ホバーの線・プレビューの線・塗りの縞の明るい帯(`drawHideStripes` の `light`)・高さのドラッグ中の上面にその色を使う。プレビューの決まり(立体の線と同じ色・太さは `HIDE_PREVIEW_PX`)は今のまま。渡さなければ今と同じ。
+- `HideVolumeLayer(scene?, options?)`: `HideVolumeLayerOptions` の `groupName`・`fillGroupName` で群の名前を替え、`color` を渡すと、立体の線・プレビューの線・塗りの縞の明るい帯(`drawHideStripes` の `light`)・高さのドラッグ中の上面にその色を使う。ホバーの線(プレビューでない)は `color` を渡しても `hideOutlineStyle` のマゼンタ(`HIDE_OUTLINE_HOVER_COLOR`)のまま(太さは同じなので、色を替えないと輪郭を出している区画で行に載せたことが分からない)。プレビューの決まり(立体の線と同じ色・太さは `HIDE_PREVIEW_PX`)は今のまま。渡さなければ今と同じ。
 - 試験の口 `hideVolume`(§62.23)の `panel.shown` の埋め込みの判定の区画は `guest?.section ?? 'hideVolume'`。
 
 #### 62.28.6. 単体試験の区分

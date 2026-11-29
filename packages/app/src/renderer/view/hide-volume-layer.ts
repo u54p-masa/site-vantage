@@ -64,7 +64,7 @@ export function applyHideLineDepthPull(material: LineMaterial): void {
 export interface HideVolumeLayerOptions {
   readonly groupName?: string;
   readonly fillGroupName?: string;
-  /** 立体の線・ホバーの線・プレビューの線・塗りの縞の明るい帯・高さのドラッグ中の上面の色。 */
+  /** 立体の線・プレビューの線・塗りの縞の明るい帯・高さのドラッグ中の上面の色(ホバーの線はマゼンタのまま)。 */
   readonly color?: number;
 }
 
@@ -255,10 +255,13 @@ export class HideVolumeLayer {
     return { id: item.id, ...probeShape(item), color: this.#style(item).color, widthPx: { ...HIDE_PREVIEW_PX } };
   }
 
-  /** 線の見た目(hideOutlineStyle の太さに、options の色があればその色)。 */
+  /**
+   * 線の見た目(hideOutlineStyle の太さに、options の色があればその色)。ホバーの線(プレビューでない)は options の色があっても
+   * hideOutlineStyle のマゼンタのまま(輪郭を出している区画でも行に載せたことが分かるように。詳細設計 §62.28.5)。
+   */
   #style(item: HideOutlineItem): HideOutlineStyle {
     const style = hideOutlineStyle(item);
-    return this.#color === null ? style : { ...style, color: this.#color };
+    return this.#color === null || (item.hover && !item.preview) ? style : { ...style, color: this.#color };
   }
 
   /** 群の下の材質(試験で描き方を確かめる)。 */

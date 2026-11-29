@@ -96,8 +96,12 @@ import { SvTooltip } from './tooltip.ts';
             @if (exportState().kind === 'done') {
               <div class="state-actions">
                 <button type="button" class="btn" data-testid="mask-export-reveal" (click)="mask.exportReveal()">{{ i18n.t('mask.export.reveal') }}</button>
-                <button type="button" class="btn" data-testid="mask-export-open" (click)="mask.exportOpen()">{{ i18n.t('mask.export.open') }}</button>
+                <button type="button" class="btn" data-testid="mask-export-open" (click)="openExport()">{{ i18n.t('mask.export.open') }}</button>
               </div>
+              <!-- 「この bundle を開く」が失敗した(reject・Result の失敗・足せない)ときの知らせ。この結果の行の間だけ出す -->
+              @if (openFailed()) {
+                <p class="export-open-failed" data-testid="mask-export-open-failed">{{ i18n.t('mask.export.openFailed') }}</p>
+              }
             }
             @if (warningLines().length > 0) {
               <details class="export-warnings" data-testid="mask-export-warnings">
@@ -113,7 +117,7 @@ import { SvTooltip } from './tooltip.ts';
         }
       }
 
-      <!-- 状態の行(読み込み中・別の bundle・読めない・失敗。§73.5.3) -->
+      <!-- 状態の行(読み込み中・別の bundle・読めない・失敗。§73.5.3)。「新しく始める」は別の bundle・読めないときだけ(失敗は一時のことがあるので「読み直す」だけ) -->
       @switch (mask.status()) {
         @case ('loading') {
           <p class="state" role="status" data-testid="mask-loading">{{ i18n.t('mask.panel.loading') }}</p>
@@ -125,7 +129,7 @@ import { SvTooltip } from './tooltip.ts';
               <p class="path" data-testid="mask-path">{{ p }}</p>
             }
             <div class="state-actions">
-              <button type="button" class="btn" data-testid="mask-reset" (click)="mask.reset()">{{ i18n.t('mask.panel.reset') }}</button>
+              <button type="button" class="btn" data-testid="mask-reset" (click)="resetProject()">{{ i18n.t('mask.panel.reset') }}</button>
             </div>
           </div>
         }
@@ -136,7 +140,7 @@ import { SvTooltip } from './tooltip.ts';
               <p class="path" data-testid="mask-path">{{ p }}</p>
             }
             <div class="state-actions">
-              <button type="button" class="btn" data-testid="mask-reset" (click)="mask.reset()">{{ i18n.t('mask.panel.reset') }}</button>
+              <button type="button" class="btn" data-testid="mask-reset" (click)="resetProject()">{{ i18n.t('mask.panel.reset') }}</button>
             </div>
           </div>
         }
@@ -145,7 +149,6 @@ import { SvTooltip } from './tooltip.ts';
             <p>{{ i18n.t('mask.panel.error') }}</p>
             <div class="state-actions">
               <button type="button" class="btn" data-testid="mask-reload" (click)="mask.reload()">{{ i18n.t('mask.panel.reload') }}</button>
-              <button type="button" class="btn" data-testid="mask-reset" (click)="mask.reset()">{{ i18n.t('mask.panel.reset') }}</button>
             </div>
           </div>
         }
@@ -264,6 +267,7 @@ import { SvTooltip } from './tooltip.ts';
     .export-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
     .export-result-line { display: flex; align-items: flex-start; gap: 4px; }
     .export-message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .export-open-failed { margin: 0; color: var(--state-danger-text); }
     .export-warnings summary { cursor: pointer; color: var(--muted); }
     .export-warnings ul { margin: 4px 0 0; padding-left: 16px; }
     /* 進み具合の棒は AI のラベル付けの区画(ai-label-section.ts)と同じ値。total が 0 のときは不定の棒 */
@@ -351,6 +355,9 @@ export class MaskPanel {
     const codes = s.kind === 'done' || s.kind === 'failed' ? s.warnings : [];
     return codes.map((code) => this.i18n.t(maskExportWarningKey(code), { code }));
   });
+  /** 「この bundle を開く」が失敗した結果の行の状態(その状態の間だけ知らせを出す。状態が替われば消える)。 */
+  readonly #openFailedFor = signal<MaskExportState | null>(null);
+  protected readonly openFailed = computed(() => this.#openFailedFor() !== null && this.#openFailedFor() === this.mask.exportState());
   /** 区画の本体の高さ(ResizeObserver で読む。埋め込みの枠 sv-hide-volume-embed が高さを決めるのに使う)。 */
   protected readonly bodyHeight = signal(0);
 
@@ -366,6 +373,21 @@ export class MaskPanel {
   /** 進み具合の行の段の文(段がまだ届いていなければ「書き出し中」だけ)。 */
   protected phaseText(r: Extract<MaskExportState, { kind: 'running' }>): string {
     return r.phase === null ? this.i18n.t('mask.export.running') : this.i18n.t('mask.export.runningPhase', { phase: this.i18n.t(MASK_EXPORT_PHASE_KEYS[r.phase]) });
+  }
+
+  /** 「新しく始める」(§73.5.3)。失敗は MaskService が知らせの行に出すので、ここでは約束の失敗を捨てるだけ。 */
+  protected resetProject(): void {
+    void this.mask.reset().catch(() => undefined);
+  }
+
+  /** 「この bundle を開く」(§73.9.3)。開けなかった(reject・Result の失敗・足せない null)ら、押したときの結果の行に知らせを出す。 */
+  protected openExport(): void {
+    const state = this.mask.exportState();
+    this.#openFailedFor.set(null);
+    const failed = (): void => this.#openFailedFor.set(state);
+    void this.mask.exportOpen().then((row) => {
+      if (row === null) failed();
+    }, failed);
   }
 
   /** 「書き出し…」: 押せないときは捨てる(§73.9.2)。 */

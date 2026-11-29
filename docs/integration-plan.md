@@ -287,7 +287,7 @@ E2E(`npm run test:e2e -- e2e/bundle-open.spec.ts`。devcontainer の GPU の構�
 
 ### 4.10. 手順 4 の段 4a: マスクの区画の編集と書き出し(2026-11-29。ブランチ `integration-step4`)
 
-設計 [integration-step4-design.md](integration-step4-design.md)(了承済み 2026-11-29)の段 4a を、計画 [integration-step4a-plan.md](integration-step4a-plan.md) の 8 つのタスクで実装した。bundle を開くと、右の区画「マスク」(スペースクリアの隣)で区画を置き・整え・保存し、マスクを当てた bundle を書き出せる。区画の編集はスペースクリアの編集のセッションを「客」として借り、操作パネル・浮かせる窓・ハンドル・地図・点の見せ方はスペースクリアの部品がそのまま働く。設計書は SiteVantage の要件 §3.79、機能設計 §73、詳細設計 §73(`detailed-design/mask.md`・`mask-export.md`)と §62.28(`detailed-design/hide-volume-guest.md`)、試験の一覧は `test-unit/mask.yml`・`mask-2.yml`・`mask-3.yml`(UT-9357〜UT-9489)と `test-functional/mask.yml`(FT-5044〜FT-5055)。設計から変わった点は設計の §10。
+設計 [integration-step4-design.md](integration-step4-design.md)(了承済み 2026-11-29)の段 4a を、計画 [integration-step4a-plan.md](integration-step4a-plan.md) の 8 つのタスクで実装した。bundle を開くと、右の区画「マスク」(スペースクリアの隣)で区画を置き・整え・保存し、マスクを当てた bundle を書き出せる。区画の編集はスペースクリアの編集のセッションを「客」として借り、操作パネル・浮かせる窓・ハンドル・地図・点の見せ方はスペースクリアの部品がそのまま働く。設計書は SiteVantage の要件 §3.79、機能設計 §73、詳細設計 §73(`detailed-design/mask.md`・`mask-export.md`)と §62.28(`detailed-design/hide-volume-guest.md`)、試験の一覧は `test-unit/mask.yml`・`mask-2.yml`・`mask-3.yml`(UT-9357〜UT-9499)と `test-functional/mask.yml`(FT-5044〜FT-5055)。設計から変わった点は設計の §10。
 
 | タスク | 中身 | コミット |
 |---|---|---|
@@ -327,6 +327,8 @@ E2E(`npx playwright test e2e/mask.spec.ts`。devcontainer、Electron は SwiftSh
 
 確かめたこと: `packages/app` の型検査とビルドは通る。単体試験は 8,549 件すべて通る(全体の実行で揺らぐ試験は今回は落ちなかった)。タスク 8 で足した単体試験は UT-9488・UT-9489(試験の口 `mask()` の値の確かめと main の口)、書き直した既存の試験は UT-372(main の試験の口の数が 29 から 30)。
 
+全体のレビューの直し(2026-11-30): 行に載せた輪郭はマスクでもマゼンタで強調する、書き出しの始め(出力先を選ぶ・上書きを確かめる間)も編集の錠を掛ける、保存・「新しく始める」・「この bundle を開く」・取り消しの約束の失敗を画面に出す(取り消しは押し直せる)、上書きの確かめを Linux の保存のダイアログに頼らない(`MaskExportTarget.confirmed`)、配布物では `SITE_VANTAGE_NODE` を見ない、読み込みの失敗の行は「読み直す」だけ、`INTERNAL` の文に書き込みの権限を足す、配布物の確かめで `@img/sharp` も見る。単体試験は UT-9490〜UT-9499 を足し、8,576 件すべて通る。`mask.spec.ts` の 12 件が通る(FT-5049 に載せたときの色、FT-5051 にレポートの区画の効き、FT-5053・FT-5054 に一時フォルダの作業フォルダを足した)。設計から変わった点は設計の §10。
+
 ## 5. 切り出したもの
 
 rvc の `site-vantage` ブランチ(コミット `59b1ebf8d`)から、次のパスに触れた 1,122 コミットを、パスを変えずに取り出した。取り出した 3,108 ファイルが元と同じ中身であることを確かめてある。
@@ -347,11 +349,19 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
 - **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決め、実装した(§4.8・§4.9)。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。Linux の展開済みの配布物と AppImage に `bundle-reader.mjs` が入り、配布物で見本の bundle が開くことは確かめた(§4.9)。.deb(イメージに binutils が無く組み立てられない)と Windows の配布物(`package:win`)では確かめていない。
 - **次(手順 4 の段 4b)**: プレビュー(マスクを当てた点群とパノラマの見え方)と、区画ごとに写るパノラマの枚数の数え上げ。設計 [integration-step4-design.md](integration-step4-design.md) §5.7。4a と同じく、`sharp` を辿る処理は main から起こす同梱の Node の子プロセス(CLI の `mask-service`)で動かす。計画は未。その後に 4c(2D のマスク。§5.8)・4d(重なりの整理。§5.9)。NVD は手順 4 に入れない案で、手順 5 の前に入れるかを利用者に確かめている(設計 §9)。手順 3 で押せなくした機能(AI のラベル付け・メッシュ・BIM・プレート・3D モデルの配置)を bundle で使えるようにするかは、手順 4 の後で扱う。
 - **手順 4 の段 4a から残したもの**(§4.10。各タスクのレビューで後に回した小さな指摘は、ブランチ全体のレビューで扱う。ここには 4a を終えた時点で残っている分を並べる):
-  - 動きの小さな穴: 並んだ書き込みが始まるとき状態が `none`・`ready` でなければ黙って偽を返す(世代の確かめで実際には届かない)。書き出しが `done` の後も main が覚えた出力先の「既にあるもの」が古いまま(画面は毎回選び直すので届かない)。`ExportHost.abort()` は起こしている途中では何もしない(元の bundle-editor と同じ)。出力先を選ぶ・上書きを確かめる間は編集の錠が掛かっていない(「書き出し…」は押せない)。「この bundle を開く」の失敗を受けていない(約束の reject が未処理になる)。取り消しの IPC が失敗すると [取り消し] を押し直せない。
+  - 動きの小さな穴: 並んだ書き込みが始まるとき状態が `none`・`ready` でなければ黙って偽を返す(世代の確かめで実際には届かない)。書き出しが `done` の後も main が覚えた出力先の「既にあるもの」が古いまま(画面は毎回選び直すので届かない)。`ExportHost.abort()` は起こしている途中では何もしない(元の bundle-editor と同じ)。
   - 見た目: [取り消し] だけ `disabled` を使う(区画のほかのボタンは `aria-disabled`)。bundle を開く途中に右ツールバーのマスクのボタンが一瞬押せる(区画の中は押せない)。
-  - 試験の穴: 形の換算の境目(格子に乗らない自由の角のずれの上限、`headingDeg` 270、垂直の矩形で `rotationDeg` ≠ 0、垂直 → 自由で `headingDeg` が落ちること)。UT-9400 は即時の reject だけ(落ちた・応えない読み取りプロセスは時間切れに頼る)。開く途中の区画の姿は作り物の `canEdit` だけ。UT-9428(2D の件数の行)と区画の部品の試験の多くは原文の正規表現。UT-6864 の並びの確かめが 1 つの目印になった。書き出しの段の一覧が core の `PROGRESS_PHASES` と比べられていない。出力先を選ぶ・始めるの `aborted` の枝と reject に試験が無い。UT-9450 は CLI の原文から値を取り出せないと `TypeError` で落ちる(分かりにくい落ち方)。操作パネルの題は、E2E が埋め込みの姿で見る(FT-5045 で「マスクを追加」、FT-5046・FT-5049 で「マスクを編集」、FT-5047 でスペースクリアのセッションが「スペースクリアを追加」のまま)。浮かせた窓の題は、E2E でも DOM を描く単体試験でも見ていない(UT-9371 は原文と `textKey` だけ)。
+  - 試験の穴: UT-9400 は即時の reject だけ(落ちた・応えない読み取りプロセスは時間切れに頼る)。開く途中の区画の姿は作り物の `canEdit` だけ。UT-9428(2D の件数の行)と区画の部品の試験の多くは原文の正規表現。UT-6864 の並びの確かめが 1 つの目印になった。UT-9450 は CLI の原文から値を取り出せないと `TypeError` で落ちる(分かりにくい落ち方)。操作パネルの題は、E2E が埋め込みの姿で見る(FT-5045 で「マスクを追加」、FT-5046・FT-5049 で「マスクを編集」、FT-5047 でスペースクリアのセッションが「スペースクリアを追加」のまま)。浮かせた窓の題は、E2E でも DOM を描く単体試験でも見ていない(UT-9371 は原文と `textKey` だけ)。
   - 小さな直し: `patchMaskPanorama` は patch の明示の `undefined` で値を消す(bundle-editor の `set` は無視する。今の呼び手は渡さない)。
-  - 配布物の確かめ: `verifyBundleTools` が `node_modules` の頭の点で始まる項目(`.bin`)とばらのファイルを見ない。パッケージの根でない深い `node_modules` が確かめを通る。lockfile のリンクの先が無いと `expectedToolPackages` が `PackageError` でなく `TypeError` で落ちる。Electron の束の確かめは `bundle-tools/node_modules` の文字列だけ(`@img/sharp` も見れば、sharp が束に入ったことを直に捕まえられる)。
+  - 全体のレビューの直しの後に残したもの:
+    - `exportStart` はパスを得るためだけに `projectLoad()` を呼ぶので、ファイルを読み直し、読み取りプロセスの基(触っていない区画を残すための元)を替える(`src/main/mask/mask-backend.ts:164` の `exportStart`)。
+    - 書き出しの道具が無いという答えは、レンダラが起こし直すまで覚えている(`mask.service.ts:255` の `#askTools`。ソースから起こすときだけ)。
+    - 保存の失敗の知らせはマスクの区画の中にしか出ない。操作パネルを浮かせて区画を閉じていると、[保存] が何もしないように見える。
+    - 読み取りプロセスへのプロジェクトの頼みに時間切れが無い(書き込みが応えないと、サイトを替えるまで保存が待ったままになる)。
+    - 保存したばかりのマスクは、目を入れるまで 3D に描かれない(スペースクリアと同じ。4b のプレビューで見直す)。
+    - `hide-volume-panel.ts:212` と `project-ports.ts:263/384` は `session.targetId` を、客かどうかを見ずに読む(ID がぶつかったときだけ効く)。
+    - CLI が `--force` の出力を名前を替えて置いた後に取り消すと、古いものも新しいものも残らないことがある(bundle-editor の後片付けの決まりを引き継いだ)。
+  - 配布物の確かめ: `verifyBundleTools` が `node_modules` の頭の点で始まる項目(`.bin`)とばらのファイルを見ない。パッケージの根でない深い `node_modules` が確かめを通る。lockfile のリンクの先が無いと `expectedToolPackages` が `PackageError` でなく `TypeError` で落ちる。
   - 配布物: .deb はコンテナで組み立てられない(イメージに `ar`(binutils)が無い。手順 3 と同じ)。Linux は残した作業フォルダで確かめを手で当てた(外れ 0 件。AppImage を含む)。Windows の配布物(`package:win`)は組み立てと確かめまで通る(exe 141.7 MiB)が、Windows の上で起こしていない(書き出しの子プロセス・`node.exe`・sharp の native が Windows で動くことは未確認)。展開済みのフォルダは Windows で 110.1 MiB(417.3 → 527.4 MiB)、Linux で 145.6 MiB(338.3 → 483.8 MiB)増えた(詳細設計 §73.10.5)。
   - 単体試験の揺らぎ: 時計に頼る既存の試験 3 件が、全体の実行の負荷で 1 回ずつ落ちた(単独では通る): `test/main/auth-flow.test.ts` の UT-41、`tiled-service.test.ts` の UT-2477 d、`model3d-backend.test.ts` の UT-1311 b。4a で試験の数が増えて負荷が上がったための揺らぎと見ている。
   - 実物の bundle での確かめ: GB 級の bundle での書き出しの所要時間と、bundle-editor のアプリで作ったプロジェクトのファイル(斜めに置いた自由の区画を含む)を開いて書き出した結果が bundle-editor と同じになること。手元に実物が無い。利用者に頼む。

@@ -16,9 +16,9 @@
 
 | 起こし方 | Node | CLI の入口 |
 |---|---|---|
-| `SITE_VANTAGE_NODE` がある(空でない) | そのファイルだけ(無ければ `nodeNotFound`。PATH も同梱も見ない) | 下の 2 行のとおり |
-| 配布物(`app.isPackaged`) | `<resourcesPath>/bundle-tools/node/node`(win32 は `node.exe`)だけ。PATH は見ない | `<resourcesPath>/bundle-tools/cli/dist/main.js` |
-| ソースから | PATH を順に(win32 は `PATHEXT` の拡張子を付ける。既定は `.COM;.EXE;.BAT;.CMD`)。シェルの `which`・`where` は使わない | `<appRoot>/../cli/dist/main.js`(`appRoot` は `main.ts` の `APP_ROOT`) |
+| 配布物(`app.isPackaged`) | `<resourcesPath>/bundle-tools/node/node`(win32 は `node.exe`)だけ。`SITE_VANTAGE_NODE` も PATH も見ない(残った変数が同梱の Node を差し置いて書き出しを止めたり、名指しの別の実行ファイルを起こしたりしないため) | `<resourcesPath>/bundle-tools/cli/dist/main.js` |
+| ソースから、`SITE_VANTAGE_NODE` がある(空でない) | そのファイルだけ(無ければ `nodeNotFound`。PATH は見ない) | `<appRoot>/../cli/dist/main.js`(`appRoot` は `main.ts` の `APP_ROOT`) |
+| ソースから | PATH を順に(win32 は `PATHEXT` の拡張子を付ける。既定は `.COM;.EXE;.BAT;.CMD`)。シェルの `which`・`where` は使わない | 同上 |
 
 - 見つけた Node を `--version`(`shell: false`、標準出力だけ)で起こし、版が 22.18 以上なら使う。22.18 未満は `nodeTooOld`。起こせない・読めない・5 秒で返らない(子を kill する)は `nodeNotFound`(UT-9442・UT-9443)。
 - CLI の入口のファイルが無ければ `cliNotFound`(UT-9444)。
@@ -36,22 +36,22 @@
 | `src/main/mask/export-lines.ts`(新規) | `--progress-json` の行の読み手 `parseExportLine`・`LineSplitter`(bundle-editor の `shared/export-lines.ts` を移した) |
 | `src/main/mask/progress-throttle.ts`(新規) | 進捗の間引き `ProgressThrottle`(100 ms に 1 回) |
 | `src/main/mask/mask-backend.ts` | `MaskBackend` に書き出しの口(下)と `exportEvent`・`bundleClosed`、写しの関数 `toMaskExportEvent`。`registerMaskIpc` に 6 本 |
-| `src/shared/mask-api.ts` | `MaskExportTarget`・`MaskExportRejected`・`MaskExportPhase`・`MaskExportEvent`・`MASK_EXPORT_EVENT`(`mask:export-event`)・`isMaskExportEvent` |
+| `src/shared/mask-api.ts` | `MaskExportTarget`(`output`・`report`・`existing`・`confirmed`)・`MaskExportRejected`・`MaskExportPhase`・`MASK_EXPORT_PHASES`(core の `PROGRESS_PHASES` の写し。UT-9499)・`MaskExportEvent`・`MASK_EXPORT_EVENT`(`mask:export-event`)・`isMaskExportEvent` |
 | `src/shared/bridge-api.ts` | `CHANNELS` の `maskTools`・`maskExportPick`・`maskExportStart`・`maskExportAbort`・`maskExportReveal`・`maskExportOpen` と、`SiteVantageBridge` の同じ名前の 6 つの関数と `onMaskExport` |
 | `src/preload/preload.ts` | 6 つの関数は `handle` と `force` だけを渡す。`onMaskExport` は `isMaskExportEvent` で形を見て、`sender` を渡さない |
 | `src/main/ipc.ts` | `Backend.bundleAddPath(path)`(`bundlesAdd` の「パスを決めた後」を出したもの)。`BackendDeps.bundleClosed` を `siteClose` のたびに呼ぶ(待たない) |
 | `src/main/main.ts` | `MaskTools`(`appRoot: APP_ROOT`・`spawn: spawnChild`)・`ExportHost`(`send` を `mask.exportEvent` へ、`cleanup: cleanupExport`・`tmpDir: os.tmpdir()`)・`MaskBackend` を作り、`Backend` の `bundleClosed` と `before-quit` へつなぐ |
 | `src/main/test-hooks.ts` | `TEST_MASK_OUTPUT_ENV`(`SITE_VANTAGE_TEST_MASK_OUTPUT`) |
 
-`MaskBackendDeps` に足した依存: `tools`(`MaskTools.locate`)、`exportHost`(`start`・`abort`・`busy`・`whenIdle`)、`pickSave(defaultPath)`(`dialog.showSaveDialog`。絞り込みは `.bundle`、`properties: ['showOverwriteConfirmation']`。取りやめは null)、`reveal(path)`(`shell.showItemInFolder`)、`addBundle(path)`(`Backend.bundleAddPath`)、`send(event)`(`MASK_EXPORT_EVENT` でレンダラへ)。
+`MaskBackendDeps` に足した依存: `tools`(`MaskTools.locate`)、`exportHost`(`start`・`abort`・`busy`・`whenIdle`)、`pickSave(defaultPath)`(`dialog.showSaveDialog`。作りは `maskOutputDialog(defaultPath, platform)`: 絞り込みは `.bundle`、Linux 以外は `properties: ['showOverwriteConfirmation']` で `confirmed` 真、Linux は渡さず `confirmed` 偽。値は `{ path, confirmed }`(`PickedOutput`)、取りやめは null。試験の口の `SITE_VANTAGE_TEST_MASK_OUTPUT` は `confirmed` 偽。UT-9490)、`reveal(path)`(`shell.showItemInFolder`)、`addBundle(path)`(`Backend.bundleAddPath`)、`send(event)`(`MASK_EXPORT_EVENT` でレンダラへ)。
 
 #### 73.8.2. 受け口
 
 | チャネル | 引数 | 値 | 中身 |
 |---|---|---|---|
 | `mask:tools` | なし | `MaskToolsStatus` | `tools.locate()` の `ok` と `reason`(UT-9455) |
-| `mask:export-pick` | `handle` | `MaskExportTarget`・`{ rejected }`・`null` | 保存のダイアログの既定は bundle と同じフォルダの `<bundle の名前(拡張子を除く)>_masked.bundle`。取りやめは null。選ばれたら `reader.checkOutput` を通し、通れば `{ handle, output, existing }` を覚えて `{ output, report, existing }`(表示の値)を返す。断られたら覚えずに `{ rejected: 符号 }`(パスを含まない。§73.2.4)。取りやめ・断られたときは前に選んだ出力先を残す。ダイアログの間に bundle が替わったら `aborted`(UT-9456) |
-| `mask:export-start` | `handle`、`force`(真偽) | `'started'`・`'busy'`・`'unavailable'` | 覚えた出力先が無い(または別の `handle` のもの)・`existing` が空でないのに `force` が偽は `invalidArgument`。書き出し中は `'busy'`。`tools.locate()` が失敗なら `'unavailable'` で子を起こさない。プロジェクトは `reader.projectLoad()` が返す `path`。`exportHost.start({ input: bundle のパス, project, output, force })`(UT-9457) |
+| `mask:export-pick` | `handle` | `MaskExportTarget`・`{ rejected }`・`null` | 保存のダイアログの既定は bundle と同じフォルダの `<bundle の名前(拡張子を除く)>_masked.bundle`。取りやめは null。選ばれたら `reader.checkOutput` を通し、通れば `{ handle, output, existing }` を覚えて `{ output, report, existing, confirmed }`(表示の値と、ダイアログの `confirmed`。§73.9.2)を返す。断られたら覚えずに `{ rejected: 符号 }`(パスを含まない。§73.2.4)。取りやめ・断られたときは前に選んだ出力先を残す。ダイアログの間に bundle が替わったら `aborted`(UT-9456・UT-9491) |
+| `mask:export-start` | `handle`、`force`(真偽) | `'started'`・`'busy'`・`'unavailable'` | 覚えた出力先が無い(または別の `handle` のもの)・`existing` が空でないのに `force` が偽は `invalidArgument`。書き出し中は `'busy'`。`tools.locate()` が失敗なら `'unavailable'` で子を起こさない。プロジェクトは `reader.projectLoad()` が返す `path`。`exportHost.start({ input: bundle のパス, project, output, force })`(UT-9457)。道具の確かめ・`projectLoad` を待つ間に bundle が替わった・出力先を忘れたら `aborted` で子を起こさない(UT-9491) |
 | `mask:export-abort` | なし | `null` | `exportHost.abort()`(書き出し中でなければ何もしない) |
 | `mask:export-reveal` | なし | `null` | 最後に `done` になった書き出しの出力を `reveal`。無ければ何もしない(UT-9460) |
 | `mask:export-open` | なし | `InstanceView`・`null` | 最後に `done` になった書き出しの出力で `addBundle`(入口の一覧に足す)。無ければ null(UT-9460) |
@@ -88,7 +88,7 @@
 
 #### 73.8.6. 試験の口
 
-`SITE_VANTAGE_TEST_MASK_OUTPUT`: 試験の口つきのビルドで試験の口が有効なときだけ、値があれば `pickSave` はダイアログを出さずにその値を返す(`SITE_VANTAGE_TEST_BUNDLE_PICK` と同じ作り。偽のビルドでは分岐ごと落ちる)。試験の口が有効なとき、`reveal` は OS のフォルダを開かず、`mask:export-reveal` の出来事(`{ revealed: true }`。パスを含まない)を記録に残す。
+`SITE_VANTAGE_TEST_MASK_OUTPUT`: 試験の口つきのビルドで試験の口が有効なときだけ、値があれば `pickSave` はダイアログを出さずにその値を `confirmed` 偽で返す(ダイアログが確かめていないので、既にある出力にはアプリが確かめる。`SITE_VANTAGE_TEST_BUNDLE_PICK` と同じ作り。偽のビルドでは分岐ごと落ちる)。試験の口が有効なとき、`reveal` は OS のフォルダを開かず、`mask:export-reveal` の出来事(`{ revealed: true }`。パスを含まない)を記録に残す。
 
 #### 73.8.7. 単体試験の区分
 
@@ -99,7 +99,9 @@
 | UT-9450 | `cleanupExport` と CLI の `removeLeftoversSync`(§73.8.3) | 一時フォルダに同じ配置を 2 つ作り、app の規則と、CLI の原文から読んだ値(core の `WORK_DIR_PREFIX`・CLI の `PARTIAL_NAME`)で組んだ CLI の規則を当てる。判定の行が CLI の原文と同じことも見る。`.partial` は core の `tempSiblingPath` で作る。CLI の入口(`@bundle-editor/core` を `dist` から読む)は import しない |
 | UT-9451 | `ProgressThrottle`(§73.8.4) | 偽の時計 |
 | UT-9452〜UT-9454 | 行の読み手と CLI の書き手(§73.8.3) | CLI の `ProgressJsonWriter` の原文を型を辿らせずに読む |
-| UT-9455〜UT-9461 | `MaskBackend` の書き出しの口と `registerMaskIpc`(§73.8.2・§73.8.4・§73.8.5) | 作り物の読み取りプロセス・道具・`ExportHost`・ダイアログ |
+| UT-9455〜UT-9461・UT-9491 | `MaskBackend` の書き出しの口と `registerMaskIpc`(§73.8.2・§73.8.4・§73.8.5。UT-9491 は待つ間に bundle が替わったときの `aborted`) | 作り物の読み取りプロセス・道具・`ExportHost`・ダイアログ |
+| UT-9490 | `maskOutputDialog`(platform ごとの `showOverwriteConfirmation` と `confirmed`。§73.8.1) | 純関数 |
+| UT-9499 | `MASK_EXPORT_PHASES` と core の `PROGRESS_PHASES`(§73.8.1) | core の `pipeline/progress.ts` を相対パスで読む(`dist` に頼らない) |
 | UT-9462 | `BundleReaderClient.checkOutput` の `rejected`(§73.2.4) | 手で応える偽の子 |
 | UT-9463 | preload の 6 つの関数と `onMaskExport`(§73.8.1・§73.8.4) | 偽の `ipcRenderer` |
 | UT-9464 | `scripts/build.ts` の CLI のビルド(§73.7.1) | `spawnSync` を偽物にする |
@@ -113,9 +115,9 @@
 
 | ファイル | 中身 |
 |---|---|
-| `src/renderer/services/mask.service.ts` | 型 `MaskExportState`・`MaskExportBlock`。`MaskService` の `tools`・`exportState`・`exportBlock`・`exportRun`・`exportAbort`・`exportReveal`・`exportOpen`・`exportDismiss`・`exportEvent`。`MaskServiceDeps` の `confirmOverwriteReport(report)`・`openInstance(row)` と、`bridge` の `maskTools`・`maskExport*` |
+| `src/renderer/services/mask.service.ts` | 型 `MaskExportState`・`MaskExportBlock`・`MaskOverwrite`、`maskOverwriteAsk`。`MaskService` の `tools`・`exportState`・`exportBlock`・`exportRun`・`exportAbort`・`exportReveal`・`exportOpen`・`exportDismiss`・`exportEvent`。`MaskServiceDeps` の `confirmOverwrite(what, paths)`・`openInstance(row)` と、`bridge` の `maskTools`・`maskExport*` |
 | `src/renderer/services/instance.service.ts` | `openBundleRow(row)`(`addBundle` の「行が返った後」を出したもの: 一覧に足して(同じ行なら置き換えて)`select`) |
-| `src/renderer/app.config.ts` | `confirmOverwriteReport`(`ConfirmRequests`。文言は `mask.export.overwrite.*`、本文の下にレポートのパス)、`openInstance: (row) => instances.openBundleRow(row)`、`bridge.onMaskExport((event) => mask.exportEvent(event))` |
+| `src/renderer/app.config.ts` | `confirmOverwrite`(`ConfirmRequests`。題と押すボタンは `mask.export.overwrite.*`、本文は上書きするものの鍵 `MASK_OVERWRITE_BODY_KEYS`(`mask-ui.ts`。レポートだけは前からの `mask.export.overwrite.body`、bundle は `bodyBundle`、両方は `bodyBoth`)、本文の下にそのパス)、`openInstance: (row) => instances.openBundleRow(row)`、`bridge.onMaskExport((event) => mask.exportEvent(event))` |
 | `src/renderer/app/mask-ui.ts` | `MASK_EXPORT_ERROR_CODES`・`MASK_EXPORT_WARNING_CODES`・`maskExportErrorKey`・`maskExportWarningKey`・`elapsedParts`・`MASK_EXPORT_PHASE_KEYS` |
 | `src/renderer/app/mask-panel.ts` | 「書き出し…」・進み具合の行・結果の行(§73.9.3) |
 | `src/renderer/i18n/ja.json`・`en.json` | `mask.export.*` |
@@ -130,7 +132,7 @@
 | `aborted` | `aborted` の出来事 | なし |
 | `failed` | `failed` の出来事、出力先を断られた(`rejected`)、`maskExportStart` が `'busy'`・`'unavailable'`・失敗 | `code`・`warnings` |
 
-- `locked` は `running` の間だけ真(追加・編集・削除・読み直し・新しく始めるを受けない。§73.4.3・§73.4.4)。`done`・`aborted`・`failed`・`idle` で偽。
+- `locked` は `running` の間だけ真(追加・編集・削除・読み直し・新しく始めるを受けない。§73.4.3・§73.4.4)。`done`・`aborted`・`failed`・`idle` で偽。`exportRun` の始めから `maskExportStart` の応えまでの間も、同じ操作を受けない(`canEdit` が偽。§73.4.2)。
 - `warnings` は `running` の間に届いた `warning` の符号を、届いた順に持つ(次の `running` で空にする)。
 - `tools`: `follow` が `mask` が真のサイトを受けたとき、`mask:tools` を 1 度だけ引く。失敗(Result の失敗・reject)なら null のままにし、次の `follow` で引き直す。null の間は押せない理由にしない(道具が無ければ `maskExportStart` が `'unavailable'` を返す)。
 - `exportBlock`(押せない理由。押せれば null。理由の文はボタンのツールチップに出す): `status` が `none`・`ready` 以外は `notReady`、区画が 0 件で `masks2dCount` も 0 なら `empty`、編集のセッションの間は `editing`、`exportRun` の途中か `running` なら `running`、`tools` が `ok: false` ならその `reason`(`nodeNotFound`・`nodeTooOld`・`cliNotFound`)。この順に見る。
@@ -138,12 +140,12 @@
 #### 73.9.2. 操作
 
 - `exportRun()`: `exportBlock` が null のときだけ。毎回 `mask:export-pick` から始める(`done` の後は main が覚えた出力先の `existing` が古いので、選び直さずに `mask:export-start` を呼ばない)。
-  1. `maskExportPick(handle)`。null(取りやめ)なら何もしない。`{ rejected }` なら始めず、`failed`(`code` はその符号)。Result の失敗は、`aborted`(ダイアログの間に bundle が替わった)なら何もせず、ほかは `failed`(`code` は失敗の種別)。
-  2. `existing` が `'bundle'` を含まず `'report'` を含むときだけ、`confirmOverwriteReport(report)` で確かめる(偽なら何もしない)。`'bundle'` を含むときは保存のダイアログ(`showOverwriteConfirmation`)が既に確かめたので、重ねて聞かない。
-  3. `running`(`phase` null)にしてから `maskExportStart(handle, existing が空でない)`。応えが `'busy'`・`'unavailable'`・失敗なら `failed`(`code` は `'busy'`・`'unavailable'`・失敗の種別)。
+  1. `maskExportPick(handle)`。null(取りやめ)なら何もしない。約束の reject は `failed`(`code` は `other`)。`{ rejected }` なら始めず、`failed`(`code` はその符号)。Result の失敗は、`aborted`(ダイアログの間に bundle が替わった)なら何もせず、ほかは `failed`(`code` は失敗の種別)。
+  2. `maskOverwriteAsk(target)` が null でなければ、`confirmOverwrite(what, paths)` で確かめる(偽なら何もせず `idle` のまま)。`what` は `existing` が `'bundle'` と `'report'` の両方なら `both`、片方ならその方で、`paths` はその表示のパス(`output`・`report`)。聞かないのは、既にあるものが無いときと、`'bundle'` を含み `confirmed` が真(保存のダイアログの `showOverwriteConfirmation` が確かめた。Windows・macOS)のときだけ。Linux は GTK のダイアログが確かめた後に Electron が絞り込みの拡張子を名前に足すことがあり、足した名前の bundle は確かめていないので、`confirmed` が偽でアプリが聞く(ダイアログには確かめを出させず、1 度だけ聞く。UT-9492)。
+  3. `running`(`phase` null)にしてから `maskExportStart(handle, existing が空でない)`。応えが `'busy'`・`'unavailable'`・失敗なら `failed`(`code` は `'busy'`・`'unavailable'`・失敗の種別。約束の reject は `other`)で、錠を外す(UT-9493)。
   - どの待ちの後も、待つ間に `follow` が走った(世代が進んだ)なら、応えを捨てて何もしない。
 - `exportEvent(event)`: `running` でなければ捨てる(サイトの切り替えで main が止めた書き出しの `aborted` が、`idle` に戻した後に届くため)。`progress` は `phase`・`done`・`total` を写し(`aborting` は残す)、`warning` は控え、`done`・`aborted`・`failed` でその状態にする。
-- `exportAbort()`: `running` で `aborting` が偽なら、`aborting` を真にして `maskExportAbort()` を 1 回呼ぶ。
+- `exportAbort()`: `running` で `aborting` が偽なら、`aborting` を真にして `maskExportAbort()` を 1 回呼ぶ。頼めなかった(reject・Result の失敗)ときは、同じ書き出し(`running` に入った回数で見分ける)の `running` のままなら `aborting` を偽に戻す(もう一度押せる。UT-9496)。
 - `exportReveal()`: `done` のときだけ `maskExportReveal()`。
 - `exportOpen()`: `done` のときだけ `maskExportOpen()`。行が返れば `openInstance(row)`(「bundle を開く」と同じ道。入口を選び替えるので、未保存の確認を通ってサイトを閉じ、書き出した bundle を開く)で開いて、その行を返す。返らなければ null。
 - `exportDismiss()`: 結果の行の ×。`running` でなければ `idle` に戻す。
@@ -154,18 +156,18 @@
 - 「書き出し…」: コマンドバーの右端(追加の後ろ)の文字のボタン。`exportBlock()` が null でなければ `aria-disabled` で淡く描き、ツールチップに `mask.export.block.<理由>` を出し、押下を捨てる。押すと `exportRun()`。
 - 進み具合の行(コマンドバーの下。`running` のとき): 「書き出し中 — <段>」(段が届く前は「書き出し中」)、棒(`done / total`。`total` が 0 なら不定の棒)、`total` が 0 でなければ「done / total」、[取り消し](`aborting` の間は押せない)。段の名前は `open` 開く・`aggregate` 色の集計・`transform` 変換・`write` 書き込み・`verify` 確かめ。
 - 結果の行(`done`・`aborted`・`failed` のとき。× で消せる):
-  - `done`: 「書き出しました: <ファイル名>(m 分 s 秒)」(`elapsedParts`。秒は切り捨て)と、[フォルダを開く](`exportReveal`)・[この bundle を開く](`exportOpen`)。
+  - `done`: 「書き出しました: <ファイル名>(m 分 s 秒)」(`elapsedParts`。秒は切り捨て)と、[フォルダを開く](`exportReveal`)・[この bundle を開く](`exportOpen`)。[この bundle を開く] で開けなかった(reject・Result の失敗・main が行を足せない null)ら、その結果の行に「書き出した bundle を開けませんでした」(`mask.export.openFailed`)を出す。押したときの状態の間だけ出し、× で消す・次の書き出しで消える(UT-9497)。
   - `aborted`: 「書き出しを取りやめました」。
   - `failed`: `maskExportErrorKey(code)` の文(知らない符号は「書き出しに失敗しました(<符号>)」)。
   - 注意があれば(`done`・`failed`)、たたんだ「注意 N 件」の下に、1 件ずつ `maskExportWarningKey(code)` の文(知らない符号は「注意(<符号>)」)。
-- 誤りの文を持つ符号(`MASK_EXPORT_ERROR_CODES`): core の `ERROR_CODES` のうち書き出しで出るもの(`OUTPUT_SAME_AS_INPUT`・`OUTPUT_SAME_AS_PROJECT`・`OUTPUT_DIR_NOT_FOUND`・`OUTPUT_EXISTS`・`PROJECT_SOURCE_MISMATCH`・`PROJECT_BUNDLE_NOT_FOUND`・`PROJECT_NOT_FOUND`・`PROJECT_VERSION`・`PROJECT_INVALID`、読めないエントリの `ZIP_CORRUPT`・`NVR_FORMAT`・`NVR_HASH`・`TILE_FORMAT`・`POTREE_FORMAT`・`POTREE_NODE`、`VOLUME_SELF_INTERSECT`・`VOXEL_LIMIT`、`INTERNAL`)と、アプリの `EXPORT_PROCESS_EXITED`・`busy`・`unavailable`。空きの不足は core に符号が無く、CLI は `INTERNAL` で知らせるので、`INTERNAL` の文で空きの不足に触れる。
+- 誤りの文を持つ符号(`MASK_EXPORT_ERROR_CODES`): core の `ERROR_CODES` のうち書き出しで出るもの(`OUTPUT_SAME_AS_INPUT`・`OUTPUT_SAME_AS_PROJECT`・`OUTPUT_DIR_NOT_FOUND`・`OUTPUT_EXISTS`・`PROJECT_SOURCE_MISMATCH`・`PROJECT_BUNDLE_NOT_FOUND`・`PROJECT_NOT_FOUND`・`PROJECT_VERSION`・`PROJECT_INVALID`、読めないエントリの `ZIP_CORRUPT`・`NVR_FORMAT`・`NVR_HASH`・`TILE_FORMAT`・`POTREE_FORMAT`・`POTREE_NODE`、`VOLUME_SELF_INTERSECT`・`VOXEL_LIMIT`、`INTERNAL`)と、アプリの `EXPORT_PROCESS_EXITED`・`busy`・`unavailable`。空きの不足と書き込みの権限が無いこと(読み取りだけのフォルダへの書き出しなど)は core に符号が無く、CLI は `INTERNAL` で知らせるので、`INTERNAL` の文で両方に触れる。
 - 注意の文を持つ符号(`MASK_EXPORT_WARNING_CODES`): core の `WARNING_CODES` のうち書き出しで出るもの(`PROJECT_SOURCE_NAME_DIFFERS`・`PROJECT_SOURCE_SIZE_DIFFERS`・`PROJECT_LEGACY_MIGRATED`・`DUPLICATE_ENTRY_NAME`・`PANO_NVR_MISSING`・`PANO_INFO_MISSING`・`NVR_NOT_LISTED`・`VISIBILITY_MISSING`・`MASK2D_NVR_MISSING`・`MASK2D_NOT_VISIBLE`・`VOLUME_NOT_VISIBLE`・`VOLUME_NO_POINTS`・`VOLUME_NO_POINTS_GRAY`)。レンダラには `params` が届かないので(§73.8.4)、文は差し込みを持たない。文は bundle-editor・CLI の辞書を元に、SiteVantage の言い方(「点群マスク」は「マスク」、「Panoマスク」は「パノラマに描いたマスク」)にした。
 
 #### 73.9.4. 単体試験の区分
 
 | 範囲 | 中身 | 組み立て |
 |---|---|---|
-| UT-9466〜UT-9473 | `MaskService` の書き出し(§73.9.1・§73.9.2) | `mask.service.test.ts` の作り物の bridge(pick と start は試験が応える)と本物の `HideVolumeService` |
+| UT-9466〜UT-9473・UT-9492・UT-9493・UT-9496 | `MaskService` の書き出し(§73.9.1・§73.9.2。UT-9492 は上書きの確かめ、UT-9493 は失敗の道、UT-9496 は取り消しの失敗) | `mask.service.test.ts` の作り物の bridge(pick と start は試験が応える)と本物の `HideVolumeService` |
 | UT-9474・UT-9475 | 符号の鍵・辞書・`elapsedParts`(§73.9.3) | 純関数と辞書、core の `errors.ts` の原文 |
 | UT-9476・UT-9477 | 区画のボタン・進み具合の行・結果の行(§73.9.3) | `mask-panel.test.ts` の作り物で部品を作り、原文で出す条件を見る |
 | UT-9478 | `app.config.ts` の配線と `openBundleRow`(§73.9.1) | 原文 |
@@ -216,7 +218,7 @@ CLI は `cli/dist/main.js` から親へ辿って `bundle-tools/node_modules` の
 `verifyUnpacked`(項目「依存」):
 
 - `resources/` の下の `node_modules` は `resources/bundle-tools/node_modules`(とその中の入れ子)だけを許す。ほかの場所(`resources/app/node_modules`・`resources/bundle-tools/cli/node_modules` など)は今までどおり外れ。
-- `resources/app/dist/main/*.mjs` に `bundle-tools/node_modules` の文字列があれば外れ(パスの組み立ての `'bundle-tools'` は在ってよい)。
+- `resources/app/dist/main/*.mjs` に `bundle-tools/node_modules` か `@img/sharp`(sharp の作り済みの部品の名前)の文字列があれば外れ(`ELECTRON_BUNDLE_FORBIDDEN`。パスの組み立ての `'bundle-tools'` は在ってよい)。
 - 今ある native の決まり(win32 は ELF・Mach-O・リンク、linux は PE・Mach-O・リンクを置かない)と `.map`・`.d.ts` の決まりは `resources/` の全体に掛かるので、`bundle-tools` にもそのまま掛かる。
 
 `verifyBundleTools({ target, resourcesDir, repoRoot, nodeCacheDir? })`(項目「書き出しの道具」。違反の文の配列を返し、投げない):

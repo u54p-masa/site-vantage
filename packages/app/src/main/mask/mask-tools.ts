@@ -1,7 +1,7 @@
 // マスクの書き出しに使う Node と CLI の入口の見つけ方(詳細設計 §73.7。bundle-editor の node-locator.ts を移したもの)。
 // sharp は Electron の中で読めないので、書き出しは Electron の外の Node で CLI を起こす(統合の設計 §5.4)。
-// Node: SITE_VANTAGE_NODE があればそれだけを見る。無ければ、配布物は <resourcesPath>/bundle-tools/node/node(win32 は node.exe)だけ、
-// ソースからは PATH を順に探す(win32 は PATHEXT を付ける)。シェルの which・where は使わない。版は --version で起こして 22.18 以上を要る(5 秒で打ち切る)。
+// Node: 配布物は <resourcesPath>/bundle-tools/node/node(win32 は node.exe)だけを見る(SITE_VANTAGE_NODE も見ない)。
+// ソースからは SITE_VANTAGE_NODE があればそれだけ、無ければ PATH を順に探す(win32 は PATHEXT を付ける)。シェルの which・where は使わない。版は --version で起こして 22.18 以上を要る(5 秒で打ち切る)。
 // CLI の入口: 配布物は <resourcesPath>/bundle-tools/cli/dist/main.js、ソースからは <appRoot>/../cli/dist/main.js。
 import { spawn, type StdioOptions } from 'node:child_process';
 import { statSync } from 'node:fs';
@@ -119,16 +119,19 @@ export class MaskTools {
     return { ok: true, node, cliEntry };
   }
 
-  /** Node の候補(SITE_VANTAGE_NODE → 配布物は同梱の Node、ソースからは PATH)。無ければ null。 */
+  /**
+   * Node の候補(配布物は同梱の Node だけ、ソースからは SITE_VANTAGE_NODE → PATH。詳細設計 §73.7)。無ければ null。
+   * 配布物で SITE_VANTAGE_NODE を見ないのは、残った変数が同梱の Node を差し置いて書き出しを止めたり、名指しの別の実行ファイルを起こしたりしないため。
+   */
   #findNode(): string | null {
-    const explicit = this.#deps.env[MASK_NODE_ENV];
-    if (explicit !== undefined && explicit !== '') return this.#isFile(explicit) ? explicit : null;
     const p = this.#path;
     const win = this.#deps.platform === 'win32';
     if (this.#deps.packaged) {
       const bundled = p.join(this.#deps.resourcesPath, MASK_TOOLS_DIR, 'node', win ? 'node.exe' : 'node');
       return this.#isFile(bundled) ? bundled : null;
     }
+    const explicit = this.#deps.env[MASK_NODE_ENV];
+    if (explicit !== undefined && explicit !== '') return this.#isFile(explicit) ? explicit : null;
     const names = win ? (this.#deps.env['PATHEXT'] ?? DEFAULT_PATHEXT).split(';').filter((e) => e !== '').map((e) => `node${e}`) : ['node'];
     const dirs = (this.#deps.env['PATH'] ?? (win ? this.#deps.env['Path'] : undefined) ?? '').split(p.delimiter).filter((d) => d !== '');
     for (const dir of dirs) {

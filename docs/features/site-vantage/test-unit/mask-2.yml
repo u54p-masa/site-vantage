@@ -77,7 +77,7 @@ cases:
     expected: "選ばなければ何も呼ばない。setOutlinedMany([a, c], 真・偽)、removeMany([a, c])、消した ID のチェックを外す(gone は残る)。直している間は removeMany([b])"
   - id: UT-9427
     type: blackbox
-    title: "mismatch: 知らせと「新しく始める」が出て、押すと reset()。invalid は「新しく始める」、error は「読み直す」も。この間「追加」は押せない"
+    title: "mismatch・invalid: 知らせと「新しく始める」が出て、押すと reset()。error は「読み直す」だけ。この間「追加」は押せない"
     origin: agent
     status: active
     priority: high
@@ -86,7 +86,7 @@ cases:
     spec_file: packages/app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: "status mismatch(fileName・serial)、invalid・error のテンプレート"
-    expected: "一覧を出さず、項目の文は fileName と serial を区切りでつなぐ。mismatch・invalid・error に reset、error だけに reload の結び付け。追加は呼ばない。文言が ja・en に在る"
+    expected: "一覧を出さず、項目の文は fileName と serial を区切りでつなぐ。mismatch・invalid に resetProject()(reset を呼ぶ)、error は reload だけで reset のボタンが無い。追加は呼ばない。文言が ja・en に在る"
   - id: UT-9428
     type: blackbox
     title: "masks2dCount が 0 より大きいときだけ件数の行を出す"
@@ -257,7 +257,7 @@ cases:
     expected: "題は {{ heading() }}、本体に sv-hide-volume-ops-panel、:host は display: contents。2 つの区画は <sv-hide-volume-embed [heading]=\"embedTitle()\" [bodyHeight]=\"bodyHeight()\" /> を置き、startSplit・undock・枠の CSS を持たない"
   - id: UT-9442
     type: blackbox
-    title: "Node の見つけ方: SITE_VANTAGE_NODE があればそれだけ、無ければ配布物は同梱の Node だけ、ソースからは PATH(win32 は PATHEXT)。無ければ nodeNotFound"
+    title: "Node の見つけ方: 配布物は同梱の Node だけ(SITE_VANTAGE_NODE も見ない)、ソースからは SITE_VANTAGE_NODE があればそれだけ、無ければ PATH(win32 は PATHEXT)。無ければ nodeNotFound"
     origin: agent
     status: active
     priority: high
@@ -265,8 +265,8 @@ cases:
     design_ref: "detailed-design.md §73.7.2"
     spec_file: packages/app/test/main/mask/mask-tools.test.ts
     implemented: true
-    input: "SITE_VANTAGE_NODE が在る・無いファイル、PATH の 3 つのフォルダ、win32 の PATHEXT、配布物の同梱の Node(posix・win32)、配布物で同梱が無く PATH に在る、空の SITE_VANTAGE_NODE、配布物で SITE_VANTAGE_NODE"
-    expected: "SITE_VANTAGE_NODE のファイル、PATH の最初に在るもの、同梱の Node(PATH は見ない)。無ければ nodeNotFound。--version を起こすのは見つけた Node だけで shell は偽"
+    input: "SITE_VANTAGE_NODE が在る・無いファイル、PATH の 3 つのフォルダ、win32 の PATHEXT、配布物の同梱の Node(posix・win32)、配布物で同梱が無く PATH に在る、空の SITE_VANTAGE_NODE、配布物で SITE_VANTAGE_NODE(同梱が在る・無い)"
+    expected: "SITE_VANTAGE_NODE のファイル、PATH の最初に在るもの、同梱の Node(PATH は見ない)。配布物は SITE_VANTAGE_NODE の先を問わず、同梱が在れば同梱、無ければ nodeNotFound。無ければ nodeNotFound。--version を起こすのは見つけた Node だけで shell は偽"
   - id: UT-9443
     type: blackbox
     title: "Node の版は --version で確かめ、22.18 以上を使い、22.18 未満は nodeTooOld、起こせない・読めない・5 秒の時間切れは nodeNotFound(子を kill する)"
@@ -425,7 +425,7 @@ cases:
     expected: "{ ok: true } と { ok: false, reason } だけ"
   - id: UT-9456
     type: blackbox
-    title: "exportPick: 既定のパスは <dir>/<name>_masked.bundle。取りやめは null、checkOutput の値をそのまま返し、断られたら { rejected } で覚えない"
+    title: "exportPick: 既定のパスは <dir>/<name>_masked.bundle。取りやめは null、checkOutput の値とダイアログの confirmed を返し、断られたら { rejected } で覚えない"
     origin: agent
     status: active
     priority: high
@@ -434,7 +434,7 @@ cases:
     spec_file: packages/app/test/main/mask/mask-backend.test.ts
     implemented: true
     input: "/data/site.bundle と /d/x.y.zip でダイアログを出す。取りやめ。checkOutput が rejected。current が null・handle 違い"
-    expected: "既定のパスは /data/site_masked.bundle・/d/x.y_masked.bundle。existing をそのまま返す。取りやめは null で checkOutput を呼ばず前の出力先が残る。rejected は符号だけで覚えない。unsupported・invalidArgument でダイアログを出さない"
+    expected: "既定のパスは /data/site_masked.bundle・/d/x.y_masked.bundle。existing とダイアログの confirmed(真・偽)をそのまま返す。取りやめは null で checkOutput を呼ばず前の出力先が残る。rejected は符号だけで覚えない。unsupported・invalidArgument でダイアログを出さない"
   - id: UT-9457
     type: blackbox
     title: "exportStart: 出力先を選んでいない・existing があって force 偽は invalidArgument。道具が無ければ unavailable で子を起こさない。引数は bundle・projectLoad の path・出力・force"
@@ -542,4 +542,4 @@ cases:
     spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
     implemented: true
     input: "bundle を開く・siteClose・選び替え・行の削除。同じパスを bundleAddPath と bundlesAdd。本物の BundleReader で入力と同じ・無いフォルダ・別の名前の出力先を exportPick"
-    expected: "どれも bundleClosed を 1 回ずつ呼ぶ。同じ行。rejected OUTPUT_SAME_AS_INPUT・OUTPUT_DIR_NOT_FOUND、別の名前は { output, report, existing: [] }"
+    expected: "どれも bundleClosed を 1 回ずつ呼ぶ。同じ行。rejected OUTPUT_SAME_AS_INPUT・OUTPUT_DIR_NOT_FOUND、別の名前は { output, report, existing: [], confirmed: false }(試験の作り物のダイアログは confirmed 偽)"

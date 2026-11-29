@@ -19,6 +19,7 @@ import { BridgeService, getBridge } from './services/bridge.service.ts';
 import { CropService } from './services/crop.service.ts';
 import { HideVolumeService } from './services/hide-volume.service.ts';
 import { MaskService } from './services/mask.service.ts';
+import { MASK_OVERWRITE_BODY_KEYS } from './app/mask-ui.ts';
 import { MaskAttributes } from './app/mask-attributes.ts';
 import { DollhouseService } from './services/dollhouse.service.ts';
 import { CacheService } from './services/cache.service.ts';
@@ -299,12 +300,12 @@ export const appConfig: ApplicationConfig = {
               confirmLabel: i18n.t('mask.dialog.resetConfirm'),
               layout: 'framed',
             }),
-          // レポートだけが既にあるときの上書きの確認(bundle があるときは保存のダイアログが確かめている。詳細設計 §73.9.2)。
-          confirmOverwriteReport: (report) =>
+          // 上書きの確認(本文は上書きするもの。bundle・レポート・両方。本文の下にそのパス。詳細設計 §73.9.2)。
+          confirmOverwrite: (what, paths) =>
             confirm.ask({
               title: i18n.t('mask.export.overwrite.title'),
-              body: i18n.t('mask.export.overwrite.body'),
-              lines: [report],
+              body: i18n.t(MASK_OVERWRITE_BODY_KEYS[what]),
+              lines: [...paths],
               confirmLabel: i18n.t('mask.export.overwrite.confirm'),
             }),
           // 「この bundle を開く」は「bundle を開く」と同じ道で選ぶ(詳細設計 §73.9.2)。

@@ -5,7 +5,7 @@
 import { computed, signal, type Signal, type Type, type WritableSignal } from '@angular/core';
 import { defaultStrengthDeg, resolveVolumePanorama, resolveVolumePointCloud, type CloudProcess, type Volume, type VolumePanorama, type VolumePanoramaMethod, type VolumePointCloud, newVolumeProcesses } from '../../shared/be-core.ts';
 import type { InstanceView, SiteVantageBridge } from '../../shared/bridge-api.ts';
-import type { MaskExportEvent, MaskExportPhase, MaskProjectView, MaskToolsStatus } from '../../shared/mask-api.ts';
+import type { MaskExportEvent, MaskExportPhase, MaskExportTarget, MaskProjectView, MaskToolsStatus } from '../../shared/mask-api.ts';
 import { applyMaskShape, maskEditTarget, maskShapeOf, newMaskVolume, sameMaskShape, type MaskShape } from '../../shared/mask-volume.ts';
 import type { RightSectionId } from '../../shared/right-sections.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
@@ -40,6 +40,21 @@ export type MaskExportState =
   | { readonly kind: 'aborted' }
   | { readonly kind: 'failed'; readonly code: string; readonly warnings: readonly string[] };
 
+/** 上書きを確かめる対象(§73.9.2)。both は bundle とレポートの両方。 */
+export type MaskOverwrite = 'bundle' | 'report' | 'both';
+
+/**
+ * アプリが上書きを確かめる対象(§73.9.2)。既にあるものが無ければ null。bundle が既にあり、保存のダイアログが確かめたと main が
+ * 言うとき(confirmed)は聞かない(ダイアログと重ねて聞かない)。それ以外は既にあるものを全部挙げて聞く。
+ */
+export function maskOverwriteAsk(target: Pick<MaskExportTarget, 'existing' | 'confirmed'>): MaskOverwrite | null {
+  const bundle = target.existing.includes('bundle');
+  const report = target.existing.includes('report');
+  if (!bundle && !report) return null;
+  if (bundle && target.confirmed) return null;
+  return bundle && report ? 'both' : bundle ? 'bundle' : 'report';
+}
+
 /** 「書き出し…」を押せない理由(§73.9.1)。 */
 export type MaskExportBlock = 'notReady' | 'empty' | 'editing' | 'running' | NonNullable<MaskToolsStatus['reason']>;
 
@@ -54,8 +69,8 @@ export interface MaskServiceDeps {
   confirmRemoveMany(count: number): Promise<boolean>;
   /** 「新しく始める」(空のプロジェクトで置き換える)の確認。 */
   confirmReset(): Promise<boolean>;
-  /** レポートだけが既にあるときの上書きの確認(report は表示のためのパス。確定で真。§73.9.2)。 */
-  confirmOverwriteReport(report: string): Promise<boolean>;
+  /** 上書きの確認(what は上書きするもの、paths はその表示のためのパス。確定で真。§73.9.2)。 */
+  confirmOverwrite(what: MaskOverwrite, paths: readonly string[]): Promise<boolean>;
   /** 「この bundle を開く」: main が足した行を、「bundle を開く」と同じ道で一覧に足して選ぶ(§73.9.2)。 */
   openInstance(row: InstanceView): Promise<void>;
   newId?(): string;
@@ -181,9 +196,11 @@ export class MaskService {
   readonly #starting = signal(false);
   /** running の間に届いた注意の符号。 */
   #warnings: string[] = [];
+  /** running に入った回数(取り消しの失敗を、同じ書き出しのときだけ戻すため)。 */
+  #exportSeq = 0;
   /** 「書き出し…」を押せない理由(押せれば null。§73.9.1)。 */
   readonly exportBlock: Signal<MaskExportBlock | null>;
-  /** 追加・編集・削除を始められるか(status が none か ready、hide.canStart() が真、locked が偽)。 */
+  /** 追加・編集・削除を始められるか(status が none か ready、hide.canStart() が真、書き出しの錠が無い。§73.9.1)。 */
   readonly canEdit: Signal<boolean>;
 
   constructor(deps: MaskServiceDeps) {
@@ -199,7 +216,7 @@ export class MaskService {
     this.editing = computed(() => deps.hide.guest() === this.#guest);
     this.canEdit = computed(() => {
       const s = this.#status();
-      return (s === 'none' || s === 'ready') && deps.hide.canStart() && !this.locked();
+      return (s === 'none' || s === 'ready') && deps.hide.canStart() && !this.#busy();
     });
     this.exportBlock = computed<MaskExportBlock | null>(() => {
       const s = this.#status();
@@ -211,6 +228,14 @@ export class MaskService {
       if (tools !== null && !tools.ok) return tools.reason ?? 'nodeNotFound';
       return null;
     });
+  }
+
+  /**
+   * 書き込みを止める間か(§73.9.1): running の錠(locked)に加え、出力先を選ぶ・上書きを確かめる間(#starting)も含める。
+   * main の exportStart がプロジェクトのファイルを読むので、その前後に保存・削除・置き換えを走らせない。
+   */
+  #busy(): boolean {
+    return this.locked() || this.#starting();
   }
 
   /** 開いているサイトが変わった(§73.4.2)。mask が偽か null なら off にして IPC を出さない。同じ handle・mask なら何もしない。 */
@@ -272,7 +297,7 @@ export class MaskService {
   /** 「読み直す」(区画の error の行。§73.5.3)。mask が真のサイトを開いていて、編集中・書き出しの間でなければ、follow と同じく読み直す。 */
   reload(): void {
     const site = this.#site;
-    if (site === null || !site.mask || this.editing() || this.locked()) return;
+    if (site === null || !site.mask || this.editing() || this.#busy()) return;
     this.#outlined.set(new Set());
     this.#hoverId.set(null);
     void this.#reload();
@@ -388,7 +413,7 @@ export class MaskService {
 
   /**
    * 列を書く(順に流す)。build は書き始めるときの volumes から列を作る(null なら書かずに偽)。
-   * 待つ間・書き始める前に読み直し(サイトの切り替え・reset)が走ったら捨てて偽。成功したら volumes を替え(none なら ready にする)、輪郭を残る区画に絞る。
+   * 待つ間・書き始める前に読み直し(サイトの切り替え・reset)が走ったら捨てて偽。失敗(reject を含む)は notice に saveFailed を入れて偽。成功したら volumes を替え(none なら ready にする)、輪郭を残る区画に絞る。
    */
   #write(site: MaskSite, build: (list: readonly Volume[]) => readonly Volume[] | null): Promise<boolean> {
     const generation = this.#generation;
@@ -398,10 +423,11 @@ export class MaskService {
       if (status !== 'none' && status !== 'ready') return false;
       const next = build(this.#volumes());
       if (next === null) return false;
-      const r = await this.#deps.bridge.maskSave(site.handle, next);
+      // 約束そのものの失敗(bridge の reject)も、Result の失敗と同じく saveFailed(other)にする(黙って何もしない姿にしない)。
+      const r = await this.#deps.bridge.maskSave(site.handle, next).catch(() => null);
       if (generation !== this.#generation) return false;
-      if (!r.ok) {
-        this.#notice.set(saveFailed(r.error.kind));
+      if (r === null || !r.ok) {
+        this.#notice.set(saveFailed(r === null ? 'other' : r.error.kind));
         return false;
       }
       if (status === 'none') this.#status.set('ready');
@@ -438,32 +464,35 @@ export class MaskService {
   async removeMany(ids: readonly string[]): Promise<boolean> {
     const site = this.#site;
     const status = this.#status();
-    if (site === null || !site.mask || (status !== 'none' && status !== 'ready') || this.locked()) return false;
+    if (site === null || !site.mask || (status !== 'none' && status !== 'ready') || this.#busy()) return false;
     const set = new Set(ids);
     const editingId = this.#editingId();
     const targets = this.#volumes().filter((v) => set.has(v.id) && v.id !== editingId);
     if (targets.length === 0) return false;
     const generation = this.#generation;
     if (!(await this.#deps.confirmRemoveMany(targets.length))) return false;
-    // 確認を待つ間に読み直した・編集を始めた区画は消さない。
-    if (generation !== this.#generation) return false;
+    // 確認を待つ間に読み直した・書き出しを始めたら消さない。編集を始めた区画は消さない。
+    if (generation !== this.#generation || this.#busy()) return false;
     const now = this.#editingId();
     const drop = new Set(targets.map((v) => v.id).filter((id) => id !== now));
     if (drop.size === 0) return false;
     return this.#write(site, (list) => list.filter((v) => !drop.has(v.id)));
   }
 
-  /** 「新しく始める」(§73.4.3): 確認が真なら空のプロジェクトで置き換え、follow と同じく読み直す。編集中・書き出しの間はしない。 */
+  /**
+   * 「新しく始める」(§73.4.3): 確認が真なら空のプロジェクトで置き換え、follow と同じく読み直す。編集中・書き出しの間はしない。
+   * maskReset の失敗(reject を含む)は notice に saveFailed を入れる。
+   */
   async reset(): Promise<void> {
     const site = this.#site;
-    if (site === null || !site.mask || this.editing() || this.locked()) return;
+    if (site === null || !site.mask || this.editing() || this.#busy()) return;
     const generation = this.#generation;
     if (!(await this.#deps.confirmReset())) return;
+    if (generation !== this.#generation || this.editing() || this.#busy()) return;
+    const r = await this.#enqueue(() => this.#deps.bridge.maskReset(site.handle)).catch(() => null);
     if (generation !== this.#generation) return;
-    const r = await this.#enqueue(() => this.#deps.bridge.maskReset(site.handle));
-    if (generation !== this.#generation) return;
-    if (!r.ok) {
-      this.#notice.set(saveFailed(r.error.kind));
+    if (r === null || !r.ok) {
+      this.#notice.set(saveFailed(r === null ? 'other' : r.error.kind));
       return;
     }
     await this.#reload();
@@ -513,13 +542,16 @@ export class MaskService {
 
   /** 書き出しの状態を替える。running の間だけ錠を掛け、running に入るときに注意の控えを空にする。 */
   #setExport(state: MaskExportState): void {
-    if (state.kind === 'running' && this.#exportState().kind !== 'running') this.#warnings = [];
+    if (state.kind === 'running' && this.#exportState().kind !== 'running') {
+      this.#warnings = [];
+      this.#exportSeq++;
+    }
     this.#exportState.set(state);
     this.locked.set(state.kind === 'running');
   }
 
   /**
-   * 「書き出し…」(§73.9.2): 出力先を選ぶ → レポートだけが既にあれば上書きを確かめる → 始める。
+   * 「書き出し…」(§73.9.2): 出力先を選ぶ → 既にあるものがあれば上書きを確かめる(maskOverwriteAsk) → 始める。
    * 毎回 maskExportPick から始める(main が覚えた出力先の existing は done の後に古くなるため)。
    */
   async exportRun(): Promise<void> {
@@ -541,9 +573,11 @@ export class MaskService {
         this.#setExport({ kind: 'failed', code: target.rejected, warnings: [] });
         return;
       }
-      // bundle が既にあるときは保存のダイアログが上書きを確かめている。レポートだけのときはアプリが確かめる。
-      if (!target.existing.includes('bundle') && target.existing.includes('report')) {
-        const ok = await this.#deps.confirmOverwriteReport(target.report);
+      // 保存のダイアログが bundle の上書きを確かめたと main が言うとき(confirmed)だけ聞かない。ほかはアプリが確かめる。
+      const ask = maskOverwriteAsk(target);
+      if (ask !== null) {
+        const paths = ask === 'both' ? [target.output, target.report] : [ask === 'bundle' ? target.output : target.report];
+        const ok = await this.#deps.confirmOverwrite(ask, paths);
         if (!ok || generation !== this.#generation) return;
       }
       // 始める前に running にする(maskExportStart の応えより先に届く出来事を受けるため)。
@@ -559,12 +593,22 @@ export class MaskService {
     }
   }
 
-  /** 取り消し: running で中止を頼んでいなければ、aborting にして maskExportAbort を 1 回呼ぶ。 */
+  /**
+   * 取り消し: running で中止を頼んでいなければ、aborting にして maskExportAbort を 1 回呼ぶ。
+   * 頼めなかった(reject・Result の失敗)ときは、同じ書き出しの running のままなら aborting を偽に戻す(もう一度押せるように)。
+   */
   exportAbort(): void {
     const state = this.#exportState();
     if (state.kind !== 'running' || state.aborting) return;
     this.#exportState.set({ ...state, aborting: true });
-    void this.#deps.bridge.maskExportAbort().catch(() => undefined);
+    const seq = this.#exportSeq;
+    const undo = (): void => {
+      const now = this.#exportState();
+      if (now.kind === 'running' && now.aborting && this.#exportSeq === seq) this.#exportState.set({ ...now, aborting: false });
+    };
+    this.#deps.bridge.maskExportAbort().then((r) => {
+      if (!r.ok) undo();
+    }, undo);
   }
 
   /** 「フォルダを開く」(done のときだけ)。 */

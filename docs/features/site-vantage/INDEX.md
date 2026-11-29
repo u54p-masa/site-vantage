@@ -208,8 +208,8 @@
 | | 　12.14. 背景色 (L301) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
 | [detailed-design/hide-volume-fill.md](detailed-design/hide-volume-fill.md) | (全体) | 23.4KB | 機能設計 §62.14.10〜§62.14.12(塗りの見え方)・§62.3(トグル hide-vo… |
 | | 　62.24. 塗り(縞の面と塗る範囲) (L3) | 23.0KB |  |
-| [detailed-design/hide-volume-guest.md](detailed-design/hide-volume-guest.md) | (全体) | 8.3KB | 統合の手順 4a(docs/integration-step4-design.md §5.6)。マス… |
-| | 　62.28. 客のセッション (L3) | 7.9KB |  |
+| [detailed-design/hide-volume-guest.md](detailed-design/hide-volume-guest.md) | (全体) | 8.5KB | 統合の手順 4a(docs/integration-step4-design.md §5.6)。マス… |
+| | 　62.28. 客のセッション (L3) | 8.1KB |  |
 | [detailed-design/hide-volume-map.md](detailed-design/hide-volume-map.md) | (全体) | 8.7KB | 機能設計 §62.7(パーツ hide-volume.md)と、そこから直した §62.4.3・§6… |
 | | 　62.27. 2D フロアマップでの表示と操作 (L3) | 8.3KB |  |
 | [detailed-design/hide-volume-orientation.md](detailed-design/hide-volume-orientation.md) | (全体) | 23.8KB | 機能設計 §62.15(パーツ hide-volume-orientation.md)と、そこから直… |
@@ -300,20 +300,20 @@
 | | 　41.4. `<sv-floor-map>` に足すもの (L52) | 1.6KB | #floorPois = computed(() = floorPois(poi.shownPois… |
 | | 　41.5. 単体試験の方針 (L62) | 0.4KB | map-poi.ts の 3 つの関数(階の絞り込み・画面の外・重なりの順・描く順・当たりの重なり)… |
 | | 　41.6. 対応関係 (L67) | 0.4KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
-| [detailed-design/mask-export.md](detailed-design/mask-export.md) | (全体) | 35.2KB | 書き出しは core の sharp(native)を使うので、Electron のプロセスでは動か… |
-| | 　73.7. 書き出しの道具の見つけ方 (L3) | 2.5KB |  |
-| | 　73.8. 書き出し (L28) | 9.9KB | ファイル | 中身 | |
-| | 　73.9. 書き出しの画面(レンダラ) (L108) | 8.8KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
-| | 　73.10. 配布物(書き出しの道具の同梱) (L173) | 9.1KB | 配布物(Windows の exe と Ubuntu の AppImage・.deb)は、§73.7… |
-| | 　73.11. 機能試験(E2E)の見本と手順 (L252) | 4.3KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
-| [detailed-design/mask.md](detailed-design/mask.md) | (全体) | 36.5KB | 上位は統合の手順 4 の設計(docs/integration-step4-design.md)の … |
+| [detailed-design/mask-export.md](detailed-design/mask-export.md) | (全体) | 38.2KB | 書き出しは core の sharp(native)を使うので、Electron のプロセスでは動か… |
+| | 　73.7. 書き出しの道具の見つけ方 (L3) | 2.7KB |  |
+| | 　73.8. 書き出し (L28) | 11.0KB | ファイル | 中身 | |
+| | 　73.9. 書き出しの画面(レンダラ) (L110) | 10.6KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
+| | 　73.10. 配布物(書き出しの道具の同梱) (L175) | 9.2KB | 配布物(Windows の exe と Ubuntu の AppImage・.deb)は、§73.7… |
+| | 　73.11. 機能試験(E2E)の見本と手順 (L254) | 4.3KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
+| [detailed-design/mask.md](detailed-design/mask.md) | (全体) | 37.5KB | 上位は統合の手順 4 の設計(docs/integration-step4-design.md)の … |
 | | 73. マスク (L3) | 0.4KB |  |
 | | 　73.1. 区画の形の換算 (L7) | 5.9KB | core の区画(Volume)と、スペースクリアと同じ編集の形(姿勢と局所の多角形)を行き来する純… |
 | | 　73.2. 読み取りプロセスのプロジェクトの口 (L61) | 5.8KB | プロジェクトのファイルは、bundle を開いている読み取りプロセス(§72.3)が読み書きする。m… |
 | | 　73.3. 機能の口と IPC (L115) | 3.0KB | ファイル | 中身 | |
-| | 　73.4. `MaskService`(レンダラ) (L146) | 7.9KB | ファイル | 中身 | |
-| | 　73.5. 区画「マスク」と属性の欄(レンダラ) (L208) | 8.5KB | 統合の手順 4 の設計 §5.5 の画面のうち、書き出し(§73.9)を除いたもの。作りはスペースク… |
-| | 　73.6. 輪郭とメニュー(3D 表示) (L266) | 4.4KB | viewport は HideVolumeLayer をもう 1 つ持つ: groupName: M… |
+| | 　73.4. `MaskService`(レンダラ) (L146) | 8.6KB | ファイル | 中身 | |
+| | 　73.5. 区画「マスク」と属性の欄(レンダラ) (L210) | 8.7KB | 統合の手順 4 の設計 §5.5 の画面のうち、書き出し(§73.9)を除いたもの。作りはスペースク… |
+| | 　73.6. 輪郭とメニュー(3D 表示) (L268) | 4.5KB | viewport は HideVolumeLayer をもう 1 つ持つ: groupName: M… |
 | [detailed-design/measure-2.md](detailed-design/measure-2.md) | (全体) | 22.6KB | 上位は機能設計 §12.4・§12.5・§12.7・§12.8・§12.16。種類を 17 に増やし… |
 | | 　13.16. IVION にそろえた種類とキー操作 (L3) | 9.7KB |  |
 | | 　13.18. 計測の編集と表示の操作 (L62) | 12.5KB | 上位は機能設計 §12.18。編集の計算(移動・回転・複製・色・入力の確かめ・フォルダの並び・補助平… |
@@ -970,15 +970,15 @@
 | | 　41.3. 描き方 (L31) | 1.6KB | 描く順(§20.5.3 に足す): 地 → 地図 → パノラマの印 → POI の印 → 選んだ P… |
 | | 　41.4. 操作と当たり (L40) | 1.1KB | 当たり: 描いた POI の四角(32 px)の中。重なれば上に描いたもの。POI の当たりをパノラ… |
 | | 　41.5. 試験の口 (L48) | 0.3KB | 口 F(floorMap())の drawn に、描いた POI の印の列 pois(ID・画面の中… |
-| [functional-design/mask.md](functional-design/mask.md) | (全体) | 11.3KB | 要件 §3.79(REQ-1217〜REQ-1223)を実現する。詳細設計は detailed-de… |
+| [functional-design/mask.md](functional-design/mask.md) | (全体) | 12.1KB | 要件 §3.79(REQ-1217〜REQ-1223)を実現する。詳細設計は detailed-de… |
 | | 73. マスク (L3) | 0.4KB |  |
 | | 　73.1. 構成 (L7) | 2.3KB | レンダラ                               main           … |
-| | 　73.2. 区画「マスク」 (L30) | 3.0KB | 右ツールバーのスペースクリアの隣に置く。IVION のサイトでは押せず、ツールチップは「マスク — … |
+| | 　73.2. 区画「マスク」 (L30) | 3.2KB | 右ツールバーのスペースクリアの隣に置く。IVION のサイトでは押せず、ツールチップは「マスク — … |
 | | 　73.3. 編集のセッション (L58) | 1.6KB | スペースクリアのセッション(§62.4)をそのまま使う。置き方(「追加」→ 点群をクリック、または … |
 | | 　73.4. 輪郭 (L77) | 0.4KB | 3D 表示(パノラマの表示を含む)に、スペースクリアの輪郭の層をもう 1 つ、橙で出す。出すのは輪郭… |
-| | 　73.5. 書き出し (L83) | 1.6KB | 1. 「書き出し…」を押すと保存のダイアログが出る(既定は <名前_masked.bundle)。同… |
-| | 　73.6. 守り (L100) | 0.5KB | bundle・プロジェクトのファイル・出力先のパスは main だけが持つ。レンダラからパスを受け取… |
-| | 　73.7. 試験 (L106) | 1.1KB | 要件 | 本書 | 機能試験 | |
+| | 　73.5. 書き出し (L83) | 2.2KB | 1. 「書き出し…」を押すと保存のダイアログが出る(既定は <名前_masked.bundle)。同… |
+| | 　73.6. 守り (L101) | 0.5KB | bundle・プロジェクトのファイル・出力先のパスは main だけが持つ。レンダラからパスを受け取… |
+| | 　73.7. 試験 (L107) | 1.1KB | 要件 | 本書 | 機能試験 | |
 | [functional-design/measure-2.md](functional-design/measure-2.md) | (全体) | 9.0KB | IVION の計測にある編集の操作(全体の移動・回転、複製、色、説明、フォルダ)と表示の設定(名前・… |
 | | 　12.18. 計測の編集と表示の操作 (L3) | 8.7KB |  |
 | [functional-design/measure-coords.md](functional-design/measure-coords.md) | (全体) | 5.5KB | 計測の座標をサイト座標か地理座標(WGS 84 の経度・緯度と高さ)で出す(REQ-1200〜REQ… |
@@ -1811,7 +1811,7 @@
 | [test-unit/map-gizmo.yml](test-unit/map-gizmo.yml) | 定義 | 13 | UT-9181 〜 UT-9193 |
 | [test-unit/map-poi.yml](test-unit/map-poi.yml) | 定義 | 13 | UT-5300 〜 UT-5312 |
 | [test-unit/mask-2.yml](test-unit/mask-2.yml) | 定義 | 45 | UT-9421 〜 UT-9465 |
-| [test-unit/mask-3.yml](test-unit/mask-3.yml) | 定義 | 24 | UT-9466 〜 UT-9489 |
+| [test-unit/mask-3.yml](test-unit/mask-3.yml) | 定義 | 34 | UT-9466 〜 UT-9499 |
 | [test-unit/mask.yml](test-unit/mask.yml) | 定義 | 64 | UT-9357 〜 UT-9420 |
 | [test-unit/measure-coords.yml](test-unit/measure-coords.yml) | 定義 | 20 | UT-9211 〜 UT-9230 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |

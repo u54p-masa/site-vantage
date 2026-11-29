@@ -2961,6 +2961,8 @@
       "overwrite": {
         "title": "Confirm overwrite",
         "body": "A report with the same name already exists at the destination. Overwrite it?",
+        "bodyBundle": "A bundle with the same name already exists at the destination. Overwrite it?",
+        "bodyBoth": "A bundle and a report with the same name already exist at the destination. Overwrite them?",
         "confirm": "Overwrite"
       },
       "running": "Exporting",
@@ -2978,6 +2980,7 @@
       "elapsed": " ({minutes} min {seconds} s)",
       "reveal": "Show in folder",
       "open": "Open this bundle",
+      "openFailed": "Could not open the exported bundle",
       "aborted": "Export cancelled",
       "dismiss": "Close",
       "warnings": "{count} warning(s)",
@@ -2999,7 +3002,7 @@
         "POTREE_NODE": "Export failed: a point cloud node cannot be read",
         "VOLUME_SELF_INTERSECT": "Export failed: the base polygon of a mask intersects itself",
         "VOXEL_LIMIT": "Export failed: the point cloud blur exceeded the voxel limit. Make the mask smaller or increase the point cloud blur strength",
-        "INTERNAL": "Export failed (unexpected error; the disk may be out of space)",
+        "INTERNAL": "Export failed (unexpected error; the disk may be out of space, or the destination may not be writable)",
         "EXPORT_PROCESS_EXITED": "Export failed: the export process stopped",
         "busy": "Cannot start the export: another export is running",
         "unavailable": "Cannot start the export: the Node used for export is not available",

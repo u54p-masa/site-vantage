@@ -1,4 +1,4 @@
-// 右パネル「マスク」の区画(詳細設計 §73.5・§73.9。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478)。
+// 右パネル「マスク」の区画(詳細設計 §73.5・§73.9。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478・UT-9497)。
 // MaskService と HideVolumeService は作り物(signal と記録する関数)。部品は TestBed なしで注入の文脈で作り、押下の口と computed を試験から呼ぶ。
 // テンプレートは起こさないので、出す条件・押せない条件・押下の結び付けは原文で見る(スペースクリアの区画の試験 hide-volume-sources.test.ts と同じ流儀)。
 import { readFileSync } from 'node:fs';
@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DestroyRef, ElementRef, Injector, computed, runInInjectionContext, signal, type WritableSignal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { MaskPanel } from '../../../src/renderer/app/mask-panel.ts';
+import { MASK_OVERWRITE_BODY_KEYS } from '../../../src/renderer/app/mask-ui.ts';
 import { HideVolumeService, type HideGuest } from '../../../src/renderer/services/hide-volume.service.ts';
 import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
 import { MaskService, type MaskExportBlock, type MaskExportState, type MaskNotice, type MaskRow, type MaskStatus } from '../../../src/renderer/services/mask.service.ts';
@@ -48,6 +49,9 @@ interface PanelView {
   warningLines(): readonly string[];
   phaseText(r: Extract<MaskExportState, { kind: 'running' }>): string;
   runExport(): void;
+  openExport(): void;
+  resetProject(): void;
+  openFailed(): boolean;
   checked: { (): ReadonlySet<string>; set(v: ReadonlySet<string>): void };
   sort: { (): string; set(v: 'default' | 'asc' | 'desc'): void };
   query: { (): string; set(v: string): void };
@@ -67,6 +71,9 @@ interface Fakes {
   exportState: WritableSignal<MaskExportState>;
   exportBlock: WritableSignal<MaskExportBlock | null>;
   calls: ReturnType<typeof vi.fn>;
+  /** mask.exportOpen と mask.reset の作り物(試験が応えを替える)。 */
+  exportOpen: ReturnType<typeof vi.fn<() => Promise<unknown>>>;
+  reset: ReturnType<typeof vi.fn<() => Promise<void>>>;
   patches: SettingsPatch[];
 }
 
@@ -87,6 +94,8 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     exportState: signal<MaskExportState>({ kind: 'idle' }),
     exportBlock: signal<MaskExportBlock | null>(null),
     calls,
+    exportOpen: vi.fn(async () => (calls('exportOpen'), null)),
+    reset: vi.fn(async () => void calls('reset')),
     patches,
   };
   const mask = {
@@ -109,14 +118,14 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     setOutlinedMany: (...a: unknown[]) => void calls('setOutlinedMany', ...a),
     setHover: (...a: unknown[]) => void calls('setHover', ...a),
     viewVolume: (...a: unknown[]) => void calls('viewVolume', ...a),
-    reset: async () => void calls('reset'),
+    reset: f.reset,
     reload: () => void calls('reload'),
     exportState: f.exportState,
     exportBlock: f.exportBlock,
     exportRun: async () => void calls('exportRun'),
     exportAbort: () => void calls('exportAbort'),
     exportReveal: () => void calls('exportReveal'),
-    exportOpen: async () => (calls('exportOpen'), null),
+    exportOpen: f.exportOpen,
     exportDismiss: () => void calls('exportDismiss'),
   };
   const hide = {
@@ -258,7 +267,7 @@ describe('UT-9426 チェックを付けて「削除」→ removeMany(ids)。「�
   });
 });
 
-describe('UT-9427 mismatch: 知らせと「新しく始める」が出て、押すと reset()。「追加」は押せない', () => {
+describe('UT-9427 mismatch・invalid: 知らせと「新しく始める」が出て、押すと reset()。error は「読み直す」だけ。「追加」は押せない', () => {
   it('mismatch・invalid・error の姿', () => {
     const { panel, f } = makePanel({ status: 'mismatch' });
     f.mismatch.set(['fileName', 'serial']);
@@ -267,13 +276,14 @@ describe('UT-9427 mismatch: 知らせと「新しく始める」が出て、押�
     expect(panel.mismatchText()).toBe('mask.field.fileNamemask.field.separatormask.field.serial');
     const mismatch = /@case \('mismatch'\) \{([\s\S]*?)\n {8}\}\n/.exec(TPL)![1]!;
     expect(mismatch).toContain("i18n.t('mask.panel.mismatch', { fields: mismatchText() })");
-    expect(mismatch).toContain('data-testid="mask-reset" (click)="mask.reset()"');
+    expect(mismatch).toContain('data-testid="mask-reset" (click)="resetProject()"');
     const invalid = /@case \('invalid'\) \{([\s\S]*?)\n {8}\}\n/.exec(TPL)![1]!;
-    expect(invalid).toContain('data-testid="mask-reset" (click)="mask.reset()"');
+    expect(invalid).toContain('data-testid="mask-reset" (click)="resetProject()"');
     expect(invalid).not.toContain('mask-reload');
     const error = /@case \('error'\) \{([\s\S]*?)\n {8}\}\n/.exec(TPL)![1]!;
     expect(error).toContain('data-testid="mask-reload" (click)="mask.reload()"');
-    expect(error).toContain('data-testid="mask-reset" (click)="mask.reset()"');
+    // 読み込みの失敗は一時のことがあるので、正しいファイルを置き換える「新しく始める」は出さない。
+    expect(error).not.toContain('mask-reset');
     panel.add();
     expect(f.calls.mock.calls).toEqual([]);
     for (const l of ['ja', 'en']) for (const k of ['mask.panel.mismatch', 'mask.panel.invalid', 'mask.panel.error', 'mask.panel.reset', 'mask.panel.reload', 'mask.panel.loading', 'mask.field.fileName', 'mask.field.size', 'mask.field.serial']) expect(typeof lookup(dict(l), k), `${l} ${k}`).toBe('string');
@@ -387,7 +397,7 @@ describe('UT-9477 running → 段の名前・棒・[取り消し]。done → フ
     expect(result).toContain('{{ resultText() }}');
     expect(result).toContain('data-testid="mask-export-dismiss"');
     expect(result).toContain('(click)="mask.exportDismiss()"');
-    expect(result).toMatch(/@if \(exportState\(\)\.kind === 'done'\) \{[\s\S]*data-testid="mask-export-reveal" \(click\)="mask\.exportReveal\(\)"[\s\S]*data-testid="mask-export-open" \(click\)="mask\.exportOpen\(\)"/);
+    expect(result).toMatch(/@if \(exportState\(\)\.kind === 'done'\) \{[\s\S]*data-testid="mask-export-reveal" \(click\)="mask\.exportReveal\(\)"[\s\S]*data-testid="mask-export-open" \(click\)="openExport\(\)"/);
     expect(result).toMatch(/@if \(warningLines\(\)\.length > 0\) \{\s*<details class="export-warnings" data-testid="mask-export-warnings">\s*<summary>\{\{ i18n\.t\('mask\.export\.warnings', \{ count: warningLines\(\)\.length \}\) \}\}<\/summary>/);
     // 文の形(設計 §5.5 の見本)。
     expect(lookup(dict('ja'), 'mask.export.done')).toBe('書き出しました: {name}{elapsed}');
@@ -402,8 +412,69 @@ describe('UT-9478 app.config.ts は onMaskExport を exportEvent へつなぎ、
     const cfg = read('app.config.ts');
     expect(cfg).toContain('bridge.onMaskExport((event) => mask.exportEvent(event));');
     expect(cfg).toContain('openInstance: (row) => instances.openBundleRow(row),');
-    expect(cfg).toMatch(/confirmOverwriteReport: \(report\) =>\s*confirm\.ask\(\{\s*title: i18n\.t\('mask\.export\.overwrite\.title'\),\s*body: i18n\.t\('mask\.export\.overwrite\.body'\),\s*lines: \[report\],/);
+    expect(cfg).toMatch(/confirmOverwrite: \(what, paths\) =>\s*confirm\.ask\(\{\s*title: i18n\.t\('mask\.export\.overwrite\.title'\),\s*body: i18n\.t\(MASK_OVERWRITE_BODY_KEYS\[what\]\),\s*lines: \[\.\.\.paths\],/);
+    // 本文の鍵は上書きするもの(レポートだけは前からの鍵)。ja・en の両方に在る。
+    expect(MASK_OVERWRITE_BODY_KEYS).toEqual({ report: 'mask.export.overwrite.body', bundle: 'mask.export.overwrite.bodyBundle', both: 'mask.export.overwrite.bodyBoth' });
+    for (const l of ['ja', 'en']) for (const k of Object.values(MASK_OVERWRITE_BODY_KEYS)) expect(typeof lookup(dict(l), k), `${l} ${k}`).toBe('string');
+    expect(lookup(dict('ja'), 'mask.export.overwrite.bodyBundle')).toBe('書き出し先に同じ名前の bundle があります。上書きしますか?');
+    expect(lookup(dict('ja'), 'mask.export.overwrite.bodyBoth')).toBe('書き出し先に同じ名前の bundle とレポートがあります。上書きしますか?');
     // 「bundle を開く」と同じ道(一覧に足して select)。
     expect(read('services/instance.service.ts')).toMatch(/async addBundle\(\)[\s\S]*?await this\.openBundleRow\(row\);/);
+  });
+});
+
+describe('UT-9497 「この bundle を開く」が開けない(null・reject)と結果の行に知らせを出し、状態が替われば消える。「新しく始める」の reject を捨てる', () => {
+  const flush = async (): Promise<void> => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+  const DONE: MaskExportState = { kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 5, warnings: [] };
+  it('null・reject は知らせ、行が返れば出さない', async () => {
+    for (const answer of ['null', 'reject'] as const) {
+      const { panel, f } = makePanel();
+      f.exportState.set(DONE);
+      if (answer === 'reject') f.exportOpen.mockRejectedValueOnce(new Error('ipc'));
+      panel.openExport();
+      await flush();
+      expect(f.exportOpen, answer).toHaveBeenCalledTimes(1);
+      expect(panel.openFailed(), answer).toBe(true);
+      // 同じ状態のまま、もう一度押して開ければ消える。
+      f.exportOpen.mockResolvedValueOnce({ id: 'bundle:x' });
+      panel.openExport();
+      expect(panel.openFailed()).toBe(false);
+      await flush();
+      expect(panel.openFailed()).toBe(false);
+    }
+  });
+  it('状態が替われば(× で閉じる・次の書き出し)知らせは消える', async () => {
+    const { panel, f } = makePanel();
+    f.exportState.set(DONE);
+    panel.openExport();
+    await flush();
+    expect(panel.openFailed()).toBe(true);
+    f.exportState.set({ kind: 'idle' });
+    expect(panel.openFailed()).toBe(false);
+    f.exportState.set({ ...DONE });
+    expect(panel.openFailed()).toBe(false);
+  });
+  it('原文と文言', () => {
+    const result = exportCase('default');
+    expect(result).toMatch(/@if \(openFailed\(\)\) \{\s*<p class="export-open-failed" data-testid="mask-export-open-failed">\{\{ i18n\.t\('mask\.export\.openFailed'\) \}\}<\/p>/);
+    expect(lookup(dict('ja'), 'mask.export.openFailed')).toBe('書き出した bundle を開けませんでした');
+    expect(typeof lookup(dict('en'), 'mask.export.openFailed')).toBe('string');
+  });
+  it('resetProject は reset() を呼び、reject を捨てる', async () => {
+    const { panel, f } = makePanel({ status: 'mismatch' });
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      f.reset.mockRejectedValueOnce(new Error('ipc'));
+      panel.resetProject();
+      await flush();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(f.reset).toHaveBeenCalledTimes(1);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
   });
 });

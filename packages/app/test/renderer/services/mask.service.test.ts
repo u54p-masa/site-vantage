@@ -1,4 +1,4 @@
-// マスクの一覧と編集と書き出し(詳細設計 §73.4・§73.9。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414・UT-9419・UT-9420・UT-9436〜UT-9438・UT-9466〜UT-9473)。
+// マスクの一覧と編集と書き出し(詳細設計 §73.4・§73.9。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414・UT-9419・UT-9420・UT-9436〜UT-9438・UT-9466〜UT-9473、mask-3.yml の UT-9492〜UT-9496)。
 // bridge は作り物(応答を試験が返す)。hide は本物の HideVolumeService を、hide-volume-guest.test.ts と同じ組み立て(実物の SettingsService と NoticeService)で使う。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,7 +11,7 @@ import { applyMaskShape, maskShapeOf, newMaskVolume, type MaskShape } from '../.
 import type { Box3 } from '../../../src/shared/node-box.ts';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
 import { HideVolumeService } from '../../../src/renderer/services/hide-volume.service.ts';
-import { MASK_TEXT_KEYS, MaskService } from '../../../src/renderer/services/mask.service.ts';
+import { MASK_TEXT_KEYS, MaskService, maskOverwriteAsk, type MaskOverwrite } from '../../../src/renderer/services/mask.service.ts';
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
 import { SettingsService, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
@@ -150,16 +150,16 @@ function harness(options: { confirmRemove?: boolean; confirmReset?: boolean; con
   const b = fakeBridge();
   const confirmRemoveMany = vi.fn(async (_n: number) => options.confirmRemove ?? true);
   const confirmReset = vi.fn(async () => options.confirmReset ?? true);
-  const confirmOverwriteReport = vi.fn(async (_report: string) => options.confirmOverwrite ?? true);
+  const confirmOverwrite = vi.fn(async (_what: MaskOverwrite, _paths: readonly string[]) => options.confirmOverwrite ?? true);
   const openInstance = vi.fn(async (_row: InstanceView) => undefined);
   let n = 0;
-  const mask = new MaskService({ bridge: b.bridge, hide, nameFor: (k) => `マスク ${k}`, confirmRemoveMany, confirmReset, confirmOverwriteReport, openInstance, newId: () => `new-${++n}` });
+  const mask = new MaskService({ bridge: b.bridge, hide, nameFor: (k) => `マスク ${k}`, confirmRemoveMany, confirmReset, confirmOverwrite, openInstance, newId: () => `new-${++n}` });
   /** handle 5 の bundle を開いて view を返す。 */
   const open = async (view: MaskProjectView, handle = 5) => {
     mask.follow({ handle, mask: true });
     await b.load(ok(view));
   };
-  return { mask, hide, place, confirmRemoveMany, confirmReset, confirmOverwriteReport, openInstance, setBusy: (v: boolean) => busy.set(v), ...b, open };
+  return { mask, hide, place, confirmRemoveMany, confirmReset, confirmOverwrite, openInstance, setBusy: (v: boolean) => busy.set(v), ...b, open };
 }
 
 /** maskSave に n 回目に渡った区画の列。 */
@@ -673,7 +673,8 @@ describe('UT-9438 maskLoad の約束が reject したら status は error(loadin
 
 // ---- 書き出し(§73.9) ----
 
-const target = (existing: MaskExportTarget['existing'] = []): MaskExportTarget => ({ output: '/out/site_masked.bundle', report: '/out/site_masked.report.json', existing });
+/** 選んだ出力先(confirmed は保存のダイアログが bundle の上書きを確かめたか。既定は偽で Linux と試験の口の値)。 */
+const target = (existing: MaskExportTarget['existing'] = [], confirmed = false): MaskExportTarget => ({ output: '/out/site_masked.bundle', report: '/out/site_masked.report.json', existing, confirmed });
 
 /** ready の bundle を開き、書き出しを running まで進める(existing は空)。 */
 async function running(h: ReturnType<typeof harness>): Promise<void> {
@@ -736,7 +737,7 @@ describe('UT-9466 exportBlock は notReady・empty・editing・道具の理由�
   });
 });
 
-describe('UT-9467 exportRun は選ぶ → (レポートだけなら)上書きの確かめ → 始める。busy・unavailable は failed', () => {
+describe('UT-9467 exportRun は選ぶ → (既にあるものがあれば maskOverwriteAsk で)上書きの確かめ → 始める。busy・unavailable は failed', () => {
   it('pick が null なら start を呼ばない', async () => {
     const h = harness();
     await h.open(ready([hRect()]));
@@ -753,18 +754,18 @@ describe('UT-9467 exportRun は選ぶ → (レポートだけなら)上書きの
     await h.open(ready([hRect()]));
     void h.mask.exportRun();
     await h.pick(ok(target()));
-    expect(h.confirmOverwriteReport).not.toHaveBeenCalled();
+    expect(h.confirmOverwrite).not.toHaveBeenCalled();
     expect(h.maskExportStart).toHaveBeenCalledWith(5, false);
     expect(h.mask.exportState()).toEqual({ kind: 'running', phase: null, done: 0, total: 0, aborting: false });
     await h.start(ok('started'));
     expect(h.mask.exportState().kind).toBe('running');
   });
-  it("['bundle','report'] → 確認を出さず start(handle, true)", async () => {
+  it("['bundle','report'] で confirmed 真 → 確認を出さず start(handle, true)", async () => {
     const h = harness();
     await h.open(ready([hRect()]));
     void h.mask.exportRun();
-    await h.pick(ok(target(['bundle', 'report'])));
-    expect(h.confirmOverwriteReport).not.toHaveBeenCalled();
+    await h.pick(ok(target(['bundle', 'report'], true)));
+    expect(h.confirmOverwrite).not.toHaveBeenCalled();
     expect(h.maskExportStart).toHaveBeenCalledWith(5, true);
   });
   it("['report'] → 確認を出し、真なら start(handle, true)、偽なら start を呼ばない", async () => {
@@ -772,13 +773,13 @@ describe('UT-9467 exportRun は選ぶ → (レポートだけなら)上書きの
     await yes.open(ready([hRect()]));
     void yes.mask.exportRun();
     await yes.pick(ok(target(['report'])));
-    expect(yes.confirmOverwriteReport).toHaveBeenCalledWith('/out/site_masked.report.json');
+    expect(yes.confirmOverwrite).toHaveBeenCalledWith('report', ['/out/site_masked.report.json']);
     expect(yes.maskExportStart).toHaveBeenCalledWith(5, true);
     const no = harness({ confirmOverwrite: false });
     await no.open(ready([hRect()]));
     void no.mask.exportRun();
     await no.pick(ok(target(['report'])));
-    expect(no.confirmOverwriteReport).toHaveBeenCalledTimes(1);
+    expect(no.confirmOverwrite).toHaveBeenCalledTimes(1);
     expect(no.maskExportStart).not.toHaveBeenCalled();
     expect(no.mask.exportState()).toEqual({ kind: 'idle' });
   });
@@ -806,7 +807,7 @@ describe('UT-9468 pick が { rejected } なら始めず、その符号の failed
     void h.mask.exportRun();
     await h.pick(ok({ rejected: 'OUTPUT_SAME_AS_INPUT' }));
     expect(h.maskExportStart).not.toHaveBeenCalled();
-    expect(h.confirmOverwriteReport).not.toHaveBeenCalled();
+    expect(h.confirmOverwrite).not.toHaveBeenCalled();
     expect(h.mask.exportState()).toEqual({ kind: 'failed', code: 'OUTPUT_SAME_AS_INPUT', warnings: [] });
     expect(h.mask.locked()).toBe(false);
     expect(h.mask.exportBlock()).toBeNull();
@@ -924,5 +925,241 @@ describe('UT-9473 exportReveal・exportOpen は done のときだけ。exportOpe
     expect(h.openInstance).toHaveBeenCalledTimes(1);
     h.mask.exportDismiss();
     expect(h.mask.exportState()).toEqual({ kind: 'idle' });
+  });
+});
+
+describe('UT-9492 上書きの確かめ: 既にあるものがあれば聞き、bundle が既にあり confirmed 真のときだけ聞かない。断れば始めず idle のまま', () => {
+  it('maskOverwriteAsk の組み合わせ', () => {
+    const cases: readonly [MaskExportTarget['existing'], boolean, MaskOverwrite | null][] = [
+      [[], false, null],
+      [[], true, null],
+      [['report'], false, 'report'],
+      [['report'], true, 'report'],
+      [['bundle'], false, 'bundle'],
+      [['bundle'], true, null],
+      [['bundle', 'report'], false, 'both'],
+      [['bundle', 'report'], true, null],
+    ];
+    for (const [existing, confirmed, want] of cases) expect(maskOverwriteAsk({ existing, confirmed }), `${existing.join('+')} ${confirmed}`).toBe(want);
+  });
+  it('exportRun は聞く対象と、そのパスを渡す', async () => {
+    const cases: readonly [MaskExportTarget['existing'], boolean, [MaskOverwrite, string[]] | null][] = [
+      [['bundle'], false, ['bundle', ['/out/site_masked.bundle']]],
+      [['bundle', 'report'], false, ['both', ['/out/site_masked.bundle', '/out/site_masked.report.json']]],
+      [['report'], true, ['report', ['/out/site_masked.report.json']]],
+      [['bundle'], true, null],
+      [['bundle', 'report'], true, null],
+    ];
+    for (const [existing, confirmed, want] of cases) {
+      const h = harness();
+      await h.open(ready([hRect()]));
+      void h.mask.exportRun();
+      await h.pick(ok(target(existing, confirmed)));
+      const label = `${existing.join('+')} ${confirmed}`;
+      if (want === null) expect(h.confirmOverwrite, label).not.toHaveBeenCalled();
+      else expect(h.confirmOverwrite, label).toHaveBeenCalledWith(...want);
+      expect(h.maskExportStart, label).toHaveBeenCalledWith(5, true);
+    }
+  });
+  it('断れば maskExportStart を呼ばず idle のまま、錠も掛けない', async () => {
+    for (const existing of [['bundle'], ['bundle', 'report'], ['report']] as const) {
+      const h = harness({ confirmOverwrite: false });
+      await h.open(ready([hRect()]));
+      void h.mask.exportRun();
+      await h.pick(ok(target(existing, false)));
+      expect(h.confirmOverwrite).toHaveBeenCalledTimes(1);
+      expect(h.maskExportStart).not.toHaveBeenCalled();
+      expect(h.mask.exportState()).toEqual({ kind: 'idle' });
+      expect(h.mask.locked()).toBe(false);
+      expect(h.mask.exportBlock()).toBeNull();
+      expect(h.mask.canEdit()).toBe(true);
+    }
+  });
+});
+
+describe('UT-9493 exportRun の失敗の道: pick・start の reject は failed/other で錠を外す。pick の aborted は idle で失敗の行を出さない。ほかの失敗はその種類の failed', () => {
+  it('maskExportPick の reject', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    h.maskExportPick.mockRejectedValueOnce(new Error('ipc'));
+    await h.mask.exportRun();
+    expect(h.mask.exportState()).toEqual({ kind: 'failed', code: 'other', warnings: [] });
+    expect(h.mask.locked()).toBe(false);
+    expect(h.mask.exportBlock()).toBeNull();
+    expect(h.maskExportStart).not.toHaveBeenCalled();
+  });
+  it('maskExportStart の reject', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    h.maskExportStart.mockRejectedValueOnce(new Error('ipc'));
+    const run = h.mask.exportRun();
+    await h.pick(ok(target()));
+    await run;
+    expect(h.mask.exportState()).toEqual({ kind: 'failed', code: 'other', warnings: [] });
+    expect(h.mask.locked()).toBe(false);
+    expect(h.mask.canEdit()).toBe(true);
+    expect(h.mask.exportBlock()).toBeNull();
+  });
+  it('pick の aborted は idle のまま(失敗の行を出さない)', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    const run = h.mask.exportRun();
+    await h.pick(err('aborted'));
+    await run;
+    expect(h.mask.exportState()).toEqual({ kind: 'idle' });
+    expect(h.mask.locked()).toBe(false);
+    expect(h.mask.exportBlock()).toBeNull();
+    expect(h.maskExportStart).not.toHaveBeenCalled();
+  });
+  it('pick のほかの失敗はその種類の failed', async () => {
+    for (const kind of ['unsupported', 'invalidArgument', 'server', 'network'] as const) {
+      const h = harness();
+      await h.open(ready([hRect()]));
+      const run = h.mask.exportRun();
+      await h.pick(err(kind));
+      await run;
+      expect(h.mask.exportState(), kind).toEqual({ kind: 'failed', code: kind, warnings: [] });
+      expect(h.mask.locked(), kind).toBe(false);
+      expect(h.maskExportStart, kind).not.toHaveBeenCalled();
+    }
+  });
+});
+
+describe('UT-9494 出力先を選ぶ・上書きを確かめる間(書き出しの始め)は canEdit が偽で、追加・削除・新しく始める・読み直しを受けない', () => {
+  it('pick を待つ間', async () => {
+    const h = harness();
+    await h.open(ready([hRect(), vertical()]));
+    expect(h.mask.canEdit()).toBe(true);
+    const run = h.mask.exportRun();
+    expect(h.mask.locked()).toBe(false);
+    expect(h.mask.canEdit()).toBe(false);
+    h.mask.startCreate(null);
+    h.mask.startEdit('a');
+    expect(h.mask.editing()).toBe(false);
+    expect(await h.mask.removeMany(['a'])).toBe(false);
+    await h.mask.reset();
+    h.mask.reload();
+    expect(h.confirmRemoveMany).not.toHaveBeenCalled();
+    expect(h.confirmReset).not.toHaveBeenCalled();
+    expect(h.maskSave).not.toHaveBeenCalled();
+    expect(h.maskReset).not.toHaveBeenCalled();
+    expect(h.maskLoad).toHaveBeenCalledTimes(1);
+    // 取りやめれば戻る。
+    await h.pick(ok(null));
+    await run;
+    expect(h.mask.canEdit()).toBe(true);
+  });
+  it('上書きの確かめを待つ間も同じ', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    let answer: (v: boolean) => void = () => undefined;
+    h.confirmOverwrite.mockImplementationOnce(() => new Promise<boolean>((r) => (answer = r)));
+    const run = h.mask.exportRun();
+    await h.pick(ok(target(['report'])));
+    expect(h.confirmOverwrite).toHaveBeenCalledTimes(1);
+    expect(h.mask.canEdit()).toBe(false);
+    expect(await h.mask.removeMany(['a'])).toBe(false);
+    answer(false);
+    await run;
+    expect(h.mask.canEdit()).toBe(true);
+  });
+  it('削除・新しく始めるの確認を待つ間に書き出しが始まったら、書かない', async () => {
+    const h = harness();
+    await h.open(ready([hRect(), vertical()]));
+    let yes: (v: boolean) => void = () => undefined;
+    h.confirmRemoveMany.mockImplementationOnce(() => new Promise<boolean>((r) => (yes = r)));
+    const removing = h.mask.removeMany(['a']);
+    await flush();
+    void h.mask.exportRun();
+    yes(true);
+    expect(await removing).toBe(false);
+    expect(h.maskSave).not.toHaveBeenCalled();
+    const r = harness();
+    await r.open(ready([hRect()]));
+    let yesReset: (v: boolean) => void = () => undefined;
+    r.confirmReset.mockImplementationOnce(() => new Promise<boolean>((res) => (yesReset = res)));
+    const resetting = r.mask.reset();
+    await flush();
+    void r.mask.exportRun();
+    yesReset(true);
+    await resetting;
+    expect(r.maskReset).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-9495 maskSave・maskReset の約束の reject は、Result の失敗と同じく notice が saveFailed/other', () => {
+  it('客の保存(セッションは閉じない)・removeMany・reset', async () => {
+    const h = harness();
+    const before = [hRect(), vertical()];
+    await h.open(ready(before));
+    h.mask.startEdit('a');
+    h.hide.setName('x');
+    h.maskSave.mockRejectedValueOnce(new Error('ipc'));
+    h.hide.save();
+    await flush();
+    expect(h.mask.notice()).toEqual({ kind: 'saveFailed', reason: 'other' });
+    expect(h.mask.volumes()).toBe(before);
+    expect(h.mask.editing()).toBe(true);
+    h.hide.cancel();
+    const del = harness();
+    await del.open(ready(before));
+    del.maskSave.mockRejectedValueOnce(new Error('ipc'));
+    expect(await del.mask.removeMany(['a'])).toBe(false);
+    expect(del.mask.notice()).toEqual({ kind: 'saveFailed', reason: 'other' });
+    expect(del.mask.volumes()).toBe(before);
+    // 次の書き込みは止まらない。
+    const again = del.mask.removeMany(['a']);
+    await flush();
+    await del.save(ok(null));
+    expect(await again).toBe(true);
+    expect(del.mask.notice()).toBeNull();
+    const rs = harness();
+    await rs.open({ kind: 'mismatch', path: PATH, fields: ['serial'] });
+    rs.maskReset.mockRejectedValueOnce(new Error('ipc'));
+    await rs.mask.reset();
+    expect(rs.mask.notice()).toEqual({ kind: 'saveFailed', reason: 'other' });
+    expect(rs.maskLoad).toHaveBeenCalledTimes(1);
+    expect(rs.mask.status()).toBe('mismatch');
+  });
+});
+
+describe('UT-9496 maskExportAbort が reject・Result の失敗なら、同じ書き出しの running のまま aborting を偽に戻し、もう一度押せる', () => {
+  it('reject と失敗', async () => {
+    for (const fail of ['reject', 'result'] as const) {
+      const h = harness();
+      await running(h);
+      if (fail === 'reject') h.maskExportAbort.mockRejectedValueOnce(new Error('ipc'));
+      else h.maskExportAbort.mockResolvedValueOnce(err('server'));
+      h.mask.exportAbort();
+      expect(h.mask.exportState()).toMatchObject({ kind: 'running', aborting: true });
+      await flush();
+      expect(h.mask.exportState(), fail).toMatchObject({ kind: 'running', aborting: false });
+      h.mask.exportAbort();
+      expect(h.maskExportAbort).toHaveBeenCalledTimes(2);
+      await flush();
+      expect(h.mask.exportState()).toMatchObject({ kind: 'running', aborting: true });
+    }
+  });
+  it('成功なら aborting のまま。応えの前に別の書き出しに替わっていたら触らない', async () => {
+    const h = harness();
+    await running(h);
+    h.mask.exportAbort();
+    await flush();
+    expect(h.mask.exportState()).toMatchObject({ kind: 'running', aborting: true });
+    const late = harness();
+    await running(late);
+    let answer: (r: Result<null>) => void = () => undefined;
+    late.maskExportAbort.mockImplementationOnce(() => new Promise<Result<null>>((r) => (answer = r)));
+    late.mask.exportAbort();
+    late.mask.exportEvent({ kind: 'aborted' });
+    void late.mask.exportRun();
+    await late.pick(ok(target()));
+    await late.start(ok('started'));
+    late.mask.exportAbort();
+    late.maskExportAbort.mockClear();
+    // 2 つ目の書き出しで中止を頼んだ後に、1 つ目の取り消しの失敗が届いても aborting を戻さない。
+    answer(err('server'));
+    await flush();
+    expect(late.mask.exportState()).toMatchObject({ kind: 'running', aborting: true });
   });
 });

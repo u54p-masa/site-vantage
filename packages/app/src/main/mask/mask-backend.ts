@@ -3,7 +3,7 @@
 // レンダラへは表示のためのパスの文字列だけを返す。IVION のサイトでは unsupported、今の bundle でない handle は invalidArgument。
 // 書き出し(§73.8): 出力先は main が出す保存のダイアログで決めて main が覚え、CLI は ExportHost が Electron の外の Node で起こす。
 import { basename, dirname, extname, join } from 'node:path';
-import type { IpcMain, WebContents } from 'electron';
+import type { IpcMain, SaveDialogOptions, WebContents } from 'electron';
 import type { MaskProjectData } from '../../shared/be-core.ts';
 import { CHANNELS, type InstanceView, isIntId } from '../../shared/bridge-api.ts';
 import { MASK_MAX_VOLUMES, isMaskExportPhase, type MaskExportEvent, type MaskExportRejected, type MaskExportTarget, type MaskProjectView, type MaskToolsStatus } from '../../shared/mask-api.ts';
@@ -27,14 +27,31 @@ export interface MaskBackendDeps {
   readonly tools: Pick<MaskTools, 'locate'>;
   /** 書き出しの CLI(§73.8)。出来事は main.ts が exportEvent へつなぐ。 */
   readonly exportHost: Pick<ExportHost, 'start' | 'abort' | 'busy' | 'whenIdle'>;
-  /** 保存のダイアログ(.bundle、上書きの確認つき)。取りやめは null。 */
-  pickSave(defaultPath: string): Promise<string | null>;
+  /** 保存のダイアログ(.bundle。maskOutputDialog の作り)。取りやめは null。 */
+  pickSave(defaultPath: string): Promise<PickedOutput | null>;
   /** フォルダで見せる(shell.showItemInFolder)。 */
   reveal(path: string): void;
   /** bundle の行を足す(Backend.bundleAddPath)。 */
   addBundle(path: string): Promise<InstanceView | null>;
   /** レンダラへ書き出しの出来事を送る(MASK_EXPORT_EVENT)。 */
   send(event: MaskExportEvent): void;
+}
+
+/** 保存のダイアログで選んだパスと、bundle の上書きをダイアログが確かめたと信じてよいか(§73.9.2)。 */
+export interface PickedOutput {
+  readonly path: string;
+  readonly confirmed: boolean;
+}
+
+/**
+ * 出力先の保存のダイアログの作り(§73.8・§73.9.2)。Linux 以外は OS のダイアログが上書きを確かめる(confirmed が真)。
+ * Linux は GTK のダイアログが確かめた後に Electron が絞り込みの拡張子を名前に足すことがあり、足した名前の bundle は確かめていないので、
+ * showOverwriteConfirmation を渡さず(確かめを 2 度出さない)、confirmed を偽にしてアプリが確かめる。
+ */
+export function maskOutputDialog(defaultPath: string, platform: NodeJS.Platform): { readonly options: SaveDialogOptions; readonly confirmed: boolean } {
+  const confirmed = platform !== 'linux';
+  const options: SaveDialogOptions = { defaultPath, filters: [{ name: 'bundle', extensions: ['bundle'] }], ...(confirmed ? { properties: ['showOverwriteConfirmation'] } : {}) };
+  return { options, confirmed };
 }
 
 /** 選んだ出力先(main の中だけ。§73.8)。 */
@@ -116,7 +133,7 @@ export class MaskBackend {
 
   /**
    * 保存のダイアログで出力先を選ぶ(§73.8)。既定は bundle と同じフォルダの <名前>_masked.bundle。取りやめは null。
-   * 選ばれたら読み取りプロセスの checkOutput を通し、通れば覚えて表示の値を返す。断られたら覚えず { rejected: 符号 } を返す。
+   * 選ばれたら読み取りプロセスの checkOutput を通し、通れば覚えて表示の値(とダイアログの confirmed)を返す。断られたら覚えず { rejected: 符号 } を返す。
    * 取りやめ・断られたときは前に選んだ出力先をそのまま残す。
    */
   async exportPick(handle: number): Promise<MaskExportTarget | MaskExportRejected | null> {
@@ -124,12 +141,12 @@ export class MaskBackend {
     const name = basename(bundle.path, extname(bundle.path));
     const picked = await this.#deps.pickSave(join(dirname(bundle.path), `${name}_masked.bundle`));
     if (picked === null) return null;
-    const check = await bundle.reader.checkOutput(picked);
+    const check = await bundle.reader.checkOutput(picked.path);
     if ('rejected' in check) return { rejected: check.rejected };
     // ダイアログを待つ間に bundle が替わっていれば覚えない。
     if (this.#deps.current() !== bundle) throw new IvionError('aborted');
     this.#target = { handle, output: check.output, existing: check.existing };
-    return { output: check.output, report: check.report, existing: check.existing };
+    return { output: check.output, report: check.report, existing: check.existing, confirmed: picked.confirmed };
   }
 
   /**

@@ -111,11 +111,11 @@ cases:
     spec_file: packages/app/e2e/mask.spec.ts
     precondition: "手順 MO(P: 版 3、source は見本の bundle の識別、volumes は水平の矩形 be-h・垂直 be-v(plane の origin [56, 68]・headingDeg 0)・自由 be-f(plane の u [1, 0, 0]・w [0, −0.6, 0.8])の 3 つ)。"
     steps:
-      - "行の名前と、口 mask() の rows の readable を読む。mask-select-all と mask-show-outline-selected を押し、口 mask() の outlines を読む。ファイルの区画を控える。"
+      - "行の名前と、口 mask() の rows の readable を読む。mask-select-all と mask-show-outline-selected を押し、口 mask() の outlines を読む。1 行目(be-h)にマウスを載せ、口 mask() の hoverId と outlines の color を読み、見出しへマウスを外して color を読む。ファイルの区画を控える。"
       - "2 行目の mask-edit を押し、hide-volume-ops-title の文字を読み、属性編集のモードで名前を「垂直の壁」にして保存する。"
       - "ファイルの区画を読む。"
     expected:
-      - "行は 水平・垂直・自由 の順で、どれも readable。outlines は be-f・be-h・be-v の 3 つで、どれも segments が 0 より多い。"
+      - "行は 水平・垂直・自由 の順で、どれも readable。outlines は be-f・be-h・be-v の 3 つで、どれも segments が 0 より多い。載せる前は 3 つとも同じ color。載せると hoverId は be-h で、be-h の color だけが替わり(マゼンタ。詳細設計 §62.28.5)、外すと元の色に戻る。"
       - "題は「マスクを編集」。2 行目の名前が「垂直の壁」になる。"
       - "名前は 水平・垂直の壁・自由。3 つとも orientation・plane・shape・zBottom・zTop が控えと同じ。be-h・be-f は区画の全体が控えと同じ。"
     cleanup: "§2.6"
@@ -138,7 +138,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-5051
-    title: "書き出し(panoLevels: 'doubling' の見本、区画 1 つ): 進み具合の行が出て、結果の行にファイル名が出る。出力とレポートができ、レポートの volumes が 1 件。書き出しの間、「追加」が押せない"
+    title: "書き出し(panoLevels: 'doubling' の見本、区画 1 つ): 進み具合の行が出て、結果の行にファイル名が出る。出力とレポートができ、レポートでその区画が点を除きパノラマに当たっている(注意が無い)。書き出しの間、「追加」が押せない"
     origin: agent
     status: active
     priority: high
@@ -147,11 +147,11 @@ cases:
     spec_file: packages/app/e2e/mask.spec.ts
     precondition: "手順 MO(D)、手順 MA。"
     steps:
-      - "mask-export を押し、mask-export-progress が出たら、mask-add と mask-export の aria-disabled を読む。"
-      - "mask-export-result が出るのを待ち、data-kind と mask-export-message、出力とレポート(masked.report.json)、出力先のフォルダの .partial、mask-add の aria-disabled を読む。"
+      - "行の mask-summary を読む(点群とパノラマの両方を処理する区画か)。mask-export を押し、mask-export-progress が出たら、mask-add と mask-export の aria-disabled を読む。"
+      - "mask-export-result が出るのを待ち、data-kind と mask-export-message、出力とレポート(masked.report.json)、mask-export-warnings の有無、出力先のフォルダの .partial、mask-add の aria-disabled を読む。"
     expected:
-      - "どちらも aria-disabled が true。"
-      - "data-kind は done、文は「書き出しました: masked.bundle」を含む。出力とレポートが在り、レポートの volumes は 1 件。.partial は無く、追加が押せる。"
+      - "要約は「ぼかす / 切り取り」(既定)。どちらも aria-disabled が true。"
+      - "data-kind は done、文は「書き出しました: masked.bundle」を含む。出力とレポートが在り、レポートの volumes は置いた区画の 1 件で、removedPoints が 0 より多く、panoramas が 1 以上(SiteVantage で置いた区画が書き出しに効いている。見本の site_transform (50, 60, 0) の座標の取り違えがあれば外れる)。レポートの warnings に VOLUME_NO_POINTS・VOLUME_NOT_VISIBLE が無く、mask-export-warnings は無い。.partial は無く、追加が押せる。"
     cleanup: "§2.6"
 
   - id: FT-5052
@@ -170,7 +170,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-5053
-    title: "書き出しの途中で [取り消し]: 「書き出しを取りやめました」が出て、出力・レポート・出力先のフォルダの .partial が残らない"
+    title: "書き出しの途中で [取り消し]: 「書き出しを取りやめました」が出て、出力・レポート・出力先のフォルダの .partial・OS の一時フォルダの作業フォルダが残らない"
     origin: agent
     status: active
     priority: high
@@ -179,15 +179,15 @@ cases:
     spec_file: packages/app/e2e/mask.spec.ts
     precondition: "手順 MO(D)、手順 MA。"
     steps:
-      - "mask-export を押し、mask-export-progress が出たら mask-export-abort を押す。"
-      - "結果の行の data-kind と文、書き出しの子(pgrep -f 'export.*masked.bundle')、出力・レポート・.partial、mask-add の aria-disabled を読む。"
+      - "OS の一時フォルダの bundle-editor-* を控える。mask-export を押し、mask-export-progress が出たら mask-export-abort を押す。"
+      - "結果の行の data-kind と文、書き出しの子(pgrep -f 'export.*<このケースの出力先の完全なパス>')、出力・レポート・.partial、OS の一時フォルダで控えから増えた bundle-editor-*、mask-add の aria-disabled を読む。"
     expected:
       - "結果の行が出る。"
-      - "data-kind は aborted、文は「書き出しを取りやめました」。子は 30 秒以内に 0 件になり、出力・レポート・.partial は無く、追加が押せる。"
+      - "data-kind は aborted、文は「書き出しを取りやめました」。子は 30 秒以内に 0 件になり、出力・レポート・.partial は無く、増えた作業フォルダ(書き出しの子の bundle-editor-<pid>-*。統合の設計 §2.4)は 30 秒以内に 0 件、追加が押せる。"
     cleanup: "§2.6"
 
   - id: FT-5054
-    title: "書き出しの途中でアプリを終える: 出力・.partial が残らず、子プロセス(node … export)が残っていない"
+    title: "書き出しの途中でアプリを終える: 出力・.partial・OS の一時フォルダの作業フォルダが残らず、子プロセス(node … export)が残っていない"
     origin: agent
     status: active
     priority: high
@@ -196,11 +196,11 @@ cases:
     spec_file: packages/app/e2e/mask.spec.ts
     precondition: "手順 MO(D)、手順 MA。"
     steps:
-      - "mask-export を押し、mask-export-progress が出て、書き出しの子(pgrep -f 'export.*masked.bundle')が 1 つ以上になるのを待つ。"
-      - "アプリを閉じる(§2.1 の閉じ方)。書き出しの子、出力、.partial を読む。"
+      - "OS の一時フォルダの bundle-editor-* を控える。mask-export を押し、mask-export-progress が出て、書き出しの子(pgrep -f 'export.*<このケースの出力先の完全なパス>')が 1 つ以上になるのを待つ。"
+      - "アプリを閉じる(§2.1 の閉じ方)。書き出しの子、出力、.partial、OS の一時フォルダで控えから増えた bundle-editor-* を読む。"
     expected:
       - "子が見つかる。"
-      - "子は 30 秒以内に 0 件になり、出力と .partial は無い。"
+      - "子は 30 秒以内に 0 件になり、出力と .partial は無い。増えた作業フォルダは 30 秒以内に 0 件。"
     cleanup: "作業フォルダを消す(アプリは閉じてある)。"
 
   - id: FT-5055

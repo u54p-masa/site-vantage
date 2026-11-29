@@ -208,6 +208,8 @@ export const TEST_HOOK_STRINGS = [
 
 /** resources の下で node_modules を許す唯一の置き場(詳細設計 §73.10)。 */
 export const BUNDLE_TOOLS_NODE_MODULES = 'resources/bundle-tools/node_modules';
+/** Electron の main の束に在ってはならない文字列(書き出しの道具の依存を読んでいる印。詳細設計 §73.10)。 */
+export const ELECTRON_BUNDLE_FORBIDDEN = ['bundle-tools/node_modules', '@img/sharp'] as const;
 
 /** 推論の部品の Python とモデルの重み(展開して置かない。要件 REQ-159・詳細設計 §15.1.3。同梱の zip は §15.5.6 の verifyInferenceBundle が見る)。 */
 export const INFERENCE_FILE_RE = /(^|\/)sv_inference(\/|$)|\.(py|pyc|pyd|safetensors|gguf|pt|pth|ckpt|onnx)$/i;
@@ -253,9 +255,11 @@ export async function verifyUnpacked(input: VerifyUnpackedInput): Promise<Proble
     add('依存', `${e.rel} は置きません`);
   }
   // 依存: Electron の main の束が書き出しの道具の依存(sharp ほか)を読まない(子プロセスの引数にパスを渡すだけ。詳細設計 §73.10)。
+  // bundle-tools の中を指す文字列と、sharp の作り済みの部品(@img/sharp-*)の名前のどちらかがあれば外れ。
   for (const e of entries) {
     if (e.kind !== 'file' || !/^resources\/app\/dist\/main\/[^/]+\.mjs$/.test(e.rel)) continue;
-    if (readFileSync(e.abs, 'utf8').includes('bundle-tools/node_modules')) add('依存', `${e.rel} に bundle-tools/node_modules があります(Electron のプロセスは書き出しの道具の依存を読みません)`);
+    const text = readFileSync(e.abs, 'utf8');
+    for (const marker of ELECTRON_BUNDLE_FORBIDDEN) if (text.includes(marker)) add('依存', `${e.rel} に ${marker} があります(Electron のプロセスは書き出しの道具の依存を読みません)`);
   }
 
   // 混入: Windows は ELF・Mach-O・シンボリックリンク、Linux は PE・Mach-O・シンボリックリンクが無い(Linux の ELF は在ってよい)。

@@ -60,7 +60,7 @@ import { IvionError } from './ivion-client.ts';
 import { MeasureStore } from './measure-store.ts';
 import { ProjectStore } from './project-store.ts';
 import { ProjectBackend, registerProjectIpc } from './project-ipc.ts';
-import { MaskBackend, registerMaskIpc } from './mask/mask-backend.ts';
+import { MaskBackend, maskOutputDialog, registerMaskIpc, type PickedOutput } from './mask/mask-backend.ts';
 import { cleanupExport } from './mask/export-cleanup.ts';
 import { EXPORT_ABORT_TIMEOUT_MS, ExportHost } from './mask/export-host.ts';
 import { MaskTools, spawnChild } from './mask/mask-tools.ts';
@@ -446,14 +446,16 @@ async function start(): Promise<void> {
     return new BundleReaderClient(wrapped, hooks.onExtract, hooks.onExit);
   };
   // マスクの書き出し(詳細設計 §73.7・§73.8)。sharp は Electron の中で読めないので、CLI を Electron の外の Node で起こす。
-  // 出力先は保存のダイアログで決める。試験の口が有効なら環境変数のパスを返す(SITE_VANTAGE_TEST_BUNDLE_PICK と同じ作り)。
-  let pickMaskOutput = async (defaultPath: string): Promise<string | null> => {
-    const r = await dialog.showSaveDialog(win, { defaultPath, filters: [{ name: 'bundle', extensions: ['bundle'] }], properties: ['showOverwriteConfirmation'] });
-    return r.canceled ? null : (r.filePath ?? null);
+  // 出力先は保存のダイアログで決める(作りと confirmed は maskOutputDialog。§73.9.2)。試験の口が有効なら環境変数のパスを返し、
+  // ダイアログが確かめていないので confirmed は偽(SITE_VANTAGE_TEST_BUNDLE_PICK と同じ作り)。
+  let pickMaskOutput = async (defaultPath: string): Promise<PickedOutput | null> => {
+    const { options, confirmed } = maskOutputDialog(defaultPath, platform);
+    const r = await dialog.showSaveDialog(win, options);
+    return r.canceled || r.filePath === undefined || r.filePath === '' ? null : { path: r.filePath, confirmed };
   };
   if (__SV_TEST_HOOKS__ && testOptions !== null) {
     const picked = process.env[TEST_MASK_OUTPUT_ENV];
-    if (picked !== undefined && picked !== '') pickMaskOutput = async () => picked;
+    if (picked !== undefined && picked !== '') pickMaskOutput = async () => ({ path: picked, confirmed: false });
   }
   const maskTools = new MaskTools({ env: process.env, platform, packaged: app.isPackaged, resourcesPath: process.resourcesPath, appRoot: APP_ROOT, spawn: spawnChild });
   const maskExportHost = new ExportHost({ locate: () => maskTools.locate(), spawn: spawnChild, send: (event) => mask.exportEvent(event), cleanup: cleanupExport, tmpDir: tmpdir() });

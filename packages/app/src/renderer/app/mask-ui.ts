@@ -1,7 +1,7 @@
 // 右パネル「マスク」の区画と属性の欄の純関数と表(詳細設計 §73.5・§73.6・§73.9)。Angular に依存しない。
 // 並べ替え・絞り込み・チェック・埋め込みの高さは、スペースクリアの区画の関数(hide-volume-ui.ts)を使い回す。
 import { STRENGTH_CM_MAX, STRENGTH_CM_MIN, STRENGTH_DEG_MAX, defaultStrengthDeg, resolveVolumePointCloud, type CloudProcess, type VolumePanoramaMethod } from '../../shared/be-core.ts';
-import type { MaskRow } from '../services/mask.service.ts';
+import type { MaskOverwrite, MaskRow } from '../services/mask.service.ts';
 import type { HideFillMode } from '../../shared/bridge-api.ts';
 import type { MaskExportPhase } from '../../shared/mask-api.ts';
 import { hideOutlineSession, type HideVolumeLayerState } from '../view/hide-volume.ts';
@@ -89,7 +89,7 @@ export function maskMenuShown(clear: unknown, canEdit: boolean): boolean {
 
 /**
  * 文言を用意した CLI の誤りの符号(§73.9.3)。core の ERROR_CODES のうち書き出しで出るもの(出力先・プロジェクト・読めないエントリ・
- * 区画の形と点群のボクセルの上限・想定外。空きの不足は core の符号が無く INTERNAL で届く)と、アプリの符号(子が止まった・
+ * 区画の形と点群のボクセルの上限・想定外。空きの不足・書き込みの権限が無いことは core の符号が無く INTERNAL で届く)と、アプリの符号(子が止まった・
  * 書き出し中・道具が無い)。
  */
 export const MASK_EXPORT_ERROR_CODES: readonly string[] = [
@@ -148,6 +148,13 @@ export function elapsedParts(ms: number): { readonly minutes: number; readonly s
   const total = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0;
   return { minutes: Math.floor(total / 60), seconds: total % 60 };
 }
+
+/** 上書きの確認の本文の鍵(上書きするもの。§73.9.2)。レポートだけは前からの鍵。 */
+export const MASK_OVERWRITE_BODY_KEYS: Readonly<Record<MaskOverwrite, string>> = {
+  report: 'mask.export.overwrite.body',
+  bundle: 'mask.export.overwrite.bodyBundle',
+  both: 'mask.export.overwrite.bodyBoth',
+};
 
 /** 書き出しの段の文言の鍵(§73.9.3)。 */
 export const MASK_EXPORT_PHASE_KEYS: Readonly<Record<MaskExportPhase, string>> = {
