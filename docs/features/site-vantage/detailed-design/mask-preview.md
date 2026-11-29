@@ -17,7 +17,7 @@
 | `src/main/mask/service-host.ts`(新規) | `MaskServiceHost`・`MASK_SERVICE_STOP_MS`(2 秒)・`MASK_SERVICE_MAX_CRASHES`(2)・型 `MaskHostState`・`MaskHostPano`・`MaskHostDeps`・`MaskHostCall`・`MaskHostError`(§73.12.3) |
 | `src/shared/be-core.ts` | 値 `resolveExportSettings`・`normalizeVolume`、型 `ProjectExport`・`Mask2d`・`ErrorCode` と、`service-protocol.ts` の行の型(`checkOutput` の分を除く)を足す |
 | `src/main/mask/mask-panos.ts`(新規) | `maskPanosOf`(§73.12.4。純粋) |
-| `src/main/mask/service-backend.ts`(新規) | `MaskServiceBackend`・`MaskServiceBackendDeps`・`registerMaskServiceIpc`・`toServiceError`(§73.12.5) |
+| `src/main/mask/service-backend.ts`(新規) | `MaskServiceBackend`・`MaskServiceBackendDeps`・`registerMaskServiceIpc`・`toServiceError`・`checkedVolumeKey`(§73.12.5) |
 | `src/shared/mask-service-api.ts`(新規) | `MaskServiceState`・`MASK_SERVICE_STATES`・`MaskCountRow`・`MaskServiceEvent`・`MASK_SERVICE_EVENT`・`isMaskServiceEvent`(§73.12.5。純粋) |
 | `src/main/bundle/reader-protocol.ts`・`reader/bundle-reader.ts`・`reader/project-ops.ts` | 要約のデータセットに `folder`・`panoramaFormat`、`ReaderProjectState` の `ready`・`none` に `extras`(§73.12.4) |
 | `src/main/mask/mask-backend.ts`・`src/main/ipc.ts` | `MaskBundle.panos`・`MaskProjectExtras`・`MaskBackend.extras`(§73.12.4) |
@@ -170,14 +170,14 @@ type MaskServiceEvent =
 
 **数え上げ(`count`)**
 
-1. 守り: `request` が 0 以上の安全な整数でない・区画が配列でない・`MASK_MAX_VOLUMES` を越える・区画の形から鍵を作れない(オブジェクトでない・`id` が文字列でない・形が読めない)は `invalidArgument`。bundle でなければ `unsupported`、handle が今の bundle と違えば `invalidArgument`(4a と同じ。§73.3)。`extras(handle)` が null も `invalidArgument`。どれもホストを作らない(UT-9523)。
+1. 守り: `request` が 0 以上の安全な整数でない・区画が配列でない・`MASK_MAX_VOLUMES` を越える・区画が `checkedVolumeKey` を通らないは `invalidArgument`。`checkedVolumeKey(volume, occlusion)` はオブジェクトで `id` が文字列かを見て、ホストが使う計算(`maskShapeKey` と数える順の中心 `volumeCenter`)を先に通し、投げたら `invalidArgument`(鍵は作れても中心で投げる区画、たとえば面の無い垂直の区画もここで断る。UT-9532)。プレビュー・重ね表示・点群のプレビューの頼みも、ホストへ渡す前にこれを通す。区画は全部、前の数え上げの取り消しと知らせの前に確かめる(形の読めない頼みで数えている途中の頼みを取り消さない)。bundle でなければ `unsupported`、handle が今の bundle と違えば `invalidArgument`(4a と同じ。§73.3)。`extras(handle)` が null も `invalidArgument`。どれもホストを作らない(UT-9523)。
 2. 区画ごとに `maskShapeKey(volume, extras.export.occlusion)` を作り、鍵 → id の並びを覚える(1 つの鍵に id が複数あってよい)。
 3. 前の数え上げを取り消す(前の頼みは `aborted`。UT-9525)。
 4. 書き出しの間(`exportBusy()`)は、ヘルパーへ送らずに `aborted`(ホストも作らない。UT-9526)。
 5. 今の bundle のホストを引く(無ければ作る)。台帳の今を `full: true` で送る(行は区画の id ごと。鍵が同じ区画は同じ値。UT-9524)。
 6. `host.count({ volumes, occlusion: extras.export.occlusion })` を頼む(鍵でまとめて台帳の残りだけを数えるのはホスト。§73.12.3)。
 7. `onCounted` のたびに、頼みが今のものなら `full: false` の足しを送る: 行は鍵の id ごとに `{ id, done, total, found: 当たったときだけその imageId, unreadable: その地点が読めなかったとき 1、ほかは 0 }`。取り消した頼み・前のホストの知らせは送らない(UT-9524・UT-9525)。
-8. 応え: `null`。ホストの誤りは `ABORTED` → `aborted`、`MASK_SERVICE_UNAVAILABLE`(道具が無い・続けて落ちた)→ `unsupported`、ほかのヘルパーの誤り → `invalid`(`toServiceError`。UT-9528)。応えを待つ間にホストが替わった(bundle を閉じた・替えた)ら `aborted`(古い応えを新しい台帳に入れない。統合の計画の Review Focus 1。UT-9527)。
+8. 応え: `null`。`host.count` が同期に投げても(確かめの漏れ)、今の数え上げを残さずに `invalid` で応える(UT-9533)。ホストの誤りは `ABORTED` → `aborted`、`MASK_SERVICE_UNAVAILABLE`(道具が無い・続けて落ちた)→ `unsupported`、ほかのヘルパーの誤り → `invalid`(`toServiceError`。UT-9528)。応えを待つ間にホストが替わった(bundle を閉じた・替えた)ら `aborted`(古い応えを新しい台帳に入れない。統合の計画の Review Focus 1。UT-9527)。
 
 **状態の知らせ**: ホストの `onState` を、そのホストが今のものの間だけ受け、変わったときだけ `{ kind: 'state' }` を送る。bundle を閉じると `idle`(UT-9527・UT-9528)。`send` が投げても数え上げは続ける。
 

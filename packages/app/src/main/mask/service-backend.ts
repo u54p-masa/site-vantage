@@ -2,13 +2,14 @@
 // 数え上げの頼みを中継して、レンダラへ状態と数の知らせ(MASK_SERVICE_EVENT)を送る。台帳はホストが持つので、bundle を閉じるとホストごと捨てる。
 // 区画の id と形の鍵(maskShapeKey)は多対 1。台帳は鍵で引き、知らせは id ごとの行にする。地点は imageId だけを渡す(フォルダ名は渡さない)。
 import type { IpcMain, WebContents } from 'electron';
-import type { Volume } from '../../shared/be-core.ts';
+import type { ProjectExport, Volume } from '../../shared/be-core.ts';
 import { CHANNELS, isIntId } from '../../shared/bridge-api.ts';
 import { MASK_MAX_VOLUMES } from '../../shared/mask-api.ts';
 import { maskShapeKey } from '../../shared/mask-keys.ts';
 import type { MaskCountRow, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
 import { IvionError } from '../ivion-client.ts';
 import { type IpcRecord, createRegistrar } from '../ipc.ts';
+import { volumeCenter } from './hit-counter.ts';
 import type { KeyStatus } from './hit-ledger.ts';
 import type { MaskBundle, MaskProjectExtras } from './mask-backend.ts';
 import type { MaskHostCall, MaskHostCounted, MaskHostDeps, MaskServiceHost } from './service-host.ts';
@@ -44,6 +45,22 @@ export function toServiceError(error: unknown): IvionError {
   return new IvionError('invalid');
 }
 
+/**
+ * レンダラから届いた区画 1 つを確かめ、形の鍵を返す(§73.12.5)。ホストが使う計算(鍵と、数える順の中心 volumeCenter。
+ * 中心は core の volumeCorners を通るので、面の無い垂直の区画などはここで投げる)を先に通し、投げたら invalidArgument。
+ * 数え上げのほか、プレビュー・重ね表示・点群のプレビューの頼みでも、ホストへ渡す前にこれを通す。
+ */
+export function checkedVolumeKey(volume: unknown, occlusion: ProjectExport['occlusion']): string {
+  if (typeof volume !== 'object' || volume === null || typeof (volume as { id?: unknown }).id !== 'string') throw badArgument();
+  try {
+    const key = maskShapeKey(volume as Volume, occlusion);
+    volumeCenter(volume as Volume);
+    return key;
+  } catch {
+    throw badArgument();
+  }
+}
+
 const rowOf = (id: string, status: KeyStatus): MaskCountRow => ({ id, done: status.done, total: status.total, found: status.found, unreadable: status.unreadable });
 
 export class MaskServiceBackend {
@@ -74,18 +91,13 @@ export class MaskServiceBackend {
     const extras = this.#deps.extras(handle);
     if (extras === null) throw badArgument();
     const occlusion = extras.export.occlusion;
+    // 区画は取り消し・送りの前に全部確かめる(形の読めない頼みで、数えている途中の頼みを取り消さない)。
     const ids = new Map<string, string[]>();
-    try {
-      for (const volume of volumes as Volume[]) {
-        if (typeof volume !== 'object' || volume === null || typeof volume.id !== 'string') throw badArgument();
-        const key = maskShapeKey(volume, occlusion);
-        const list = ids.get(key);
-        if (list === undefined) ids.set(key, [volume.id]);
-        else list.push(volume.id);
-      }
-    } catch {
-      // 形の読めない区画(鍵を作れない)。
-      throw badArgument();
+    for (const volume of volumes as Volume[]) {
+      const key = checkedVolumeKey(volume, occlusion);
+      const list = ids.get(key);
+      if (list === undefined) ids.set(key, [volume.id]);
+      else list.push(volume.id);
     }
     this.#cancelCount();
     if (this.#deps.exportBusy()) throw new IvionError('aborted');
@@ -93,9 +105,10 @@ export class MaskServiceBackend {
     const run: CountRun = { host, request: request as number, ids, call: null };
     this.#count = run;
     this.#send({ kind: 'count', request: run.request, full: true, rows: [...ids].flatMap(([key, list]) => list.map((id) => rowOf(id, host.ledger.status(key)))) });
-    const call = host.count({ volumes: volumes as Volume[], occlusion });
-    run.call = call;
     try {
+      // ホストが同期に投げても(確かめの漏れ)、今の数え上げを残さない。
+      const call = host.count({ volumes: volumes as Volume[], occlusion });
+      run.call = call;
       await call.promise;
     } catch (error) {
       throw toServiceError(error);

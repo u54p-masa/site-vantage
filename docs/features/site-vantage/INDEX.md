@@ -306,8 +306,8 @@
 | | 　73.9. 書き出しの画面(レンダラ) (L110) | 10.6KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
 | | 　73.10. 配布物(書き出しの道具の同梱) (L175) | 9.2KB | 配布物(Windows の exe と Ubuntu の AppImage・.deb)は、§73.7… |
 | | 　73.11. 機能試験(E2E)の見本と手順 (L254) | 7.8KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
-| [detailed-design/mask-preview.md](detailed-design/mask-preview.md) | (全体) | 24.2KB | パノラマのプレビュー・重ね表示・点群のプレビュー・写るパノラマの数え上げは、どれも core の s… |
-| | 　73.12. マスクのヘルパー(プレビューと数え上げの土台) (L3) | 23.9KB |  |
+| [detailed-design/mask-preview.md](detailed-design/mask-preview.md) | (全体) | 24.9KB | パノラマのプレビュー・重ね表示・点群のプレビュー・写るパノラマの数え上げは、どれも core の s… |
+| | 　73.12. マスクのヘルパー(プレビューと数え上げの土台) (L3) | 24.5KB |  |
 | [detailed-design/mask.md](detailed-design/mask.md) | (全体) | 37.5KB | 上位は統合の手順 4 の設計(docs/integration-step4-design.md)の … |
 | | 73. マスク (L3) | 0.4KB |  |
 | | 　73.1. 区画の形の換算 (L7) | 5.9KB | core の区画(Volume)と、スペースクリアと同じ編集の形(姿勢と局所の多角形)を行き来する純… |
@@ -1814,7 +1814,7 @@
 | [test-unit/map-poi.yml](test-unit/map-poi.yml) | 定義 | 13 | UT-5300 〜 UT-5312 |
 | [test-unit/mask-2.yml](test-unit/mask-2.yml) | 定義 | 45 | UT-9421 〜 UT-9465 |
 | [test-unit/mask-3.yml](test-unit/mask-3.yml) | 定義 | 34 | UT-9466 〜 UT-9499 |
-| [test-unit/mask-4.yml](test-unit/mask-4.yml) | 定義 | 32 | UT-9500 〜 UT-9531 |
+| [test-unit/mask-4.yml](test-unit/mask-4.yml) | 定義 | 34 | UT-9500 〜 UT-9533 |
 | [test-unit/mask.yml](test-unit/mask.yml) | 定義 | 64 | UT-9357 〜 UT-9420 |
 | [test-unit/measure-coords.yml](test-unit/measure-coords.yml) | 定義 | 20 | UT-9211 〜 UT-9230 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |

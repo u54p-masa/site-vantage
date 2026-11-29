@@ -1,10 +1,11 @@
-// main/mask/service-backend.ts MaskServiceBackend・registerMaskServiceIpc(詳細設計 §73.12.5・§73.12.6。単体試験仕様 test-unit/mask-4.yml の UT-9523〜UT-9530)。
+// main/mask/service-backend.ts MaskServiceBackend・registerMaskServiceIpc(詳細設計 §73.12.5・§73.12.6。単体試験仕様 test-unit/mask-4.yml の UT-9523〜UT-9529・UT-9532・UT-9533)。
 // ホストは作り物(本物の HitLedger を持ち、count の頼みを記録して、試験が onCounted・応え・状態を外から起こす)。
 import type { WebContents } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { HitLedger } from '../../../src/main/mask/hit-ledger.ts';
 import type { MaskBundle, MaskProjectExtras } from '../../../src/main/mask/mask-backend.ts';
 import { MaskServiceBackend, registerMaskServiceIpc } from '../../../src/main/mask/service-backend.ts';
+import { MaskServiceHost as RealHost } from '../../../src/main/mask/service-host.ts';
 import type { MaskHostCall, MaskHostCounted, MaskHostDeps, MaskHostError, MaskHostState, MaskServiceHost } from '../../../src/main/mask/service-host.ts';
 import type { ProjectExport, Volume } from '../../../src/shared/be-core.ts';
 import { CHANNELS } from '../../../src/shared/bridge-api.ts';
@@ -374,5 +375,72 @@ describe('UT-9529 registerMaskServiceIpc は 3 本を登録し、handle の形�
     expect(await call(CHANNELS.maskCountCancel)).toEqual({ ok: true, value: null });
     expect(await call(CHANNELS.maskServiceRetry, 3)).toEqual({ ok: true, value: null });
     expect(handlers.retry).toHaveBeenCalledWith(3);
+  });
+});
+
+describe('UT-9532 鍵は作れてもホストの計算(数える順の中心)で投げる区画は、取り消しと送りの前に invalidArgument', () => {
+  /** 面の無い垂直の区画: maskShapeKey は作れるが、volumeCenter(core の volumeCorners)は投げる。 */
+  const noPlane = { ...A, id: 'np', orientation: 'vertical' } as Volume;
+  it('UT-9532 a. 本物の MaskServiceHost: 子を起こさず、full: true を送らず、ホストの数え上げも始まらない', async () => {
+    const spawns: unknown[] = [];
+    const events: MaskServiceEvent[] = [];
+    let locates = 0;
+    const bundle: MaskBundle = { handle: 1, path: '/d/a.bundle', reader: {} as MaskBundle['reader'], panos: [{ imageId: P, dataset: 'ds', index: 0, format: 'equirect', position: [0, 0, 1.5] }] };
+    const backend = new MaskServiceBackend({
+      current: () => bundle,
+      extras: () => EXTRAS,
+      createHost: (b, hooks) =>
+        new RealHost({
+          locate: async () => {
+            locates++;
+            return { ok: false, reason: 'nodeNotFound' };
+          },
+          spawn: (...a) => {
+            spawns.push(a);
+            throw new Error('spawn');
+          },
+          bundlePath: b.path,
+          panos: b.panos,
+          ...hooks,
+        }),
+      exportBusy: () => false,
+      send: (event) => void events.push(event),
+    });
+    expect(() => maskShapeKey(noPlane, EXTRAS.export.occlusion)).not.toThrow();
+    expect(await kindOf(backend.count(1, 0, [A, noPlane]))).toBe('invalidArgument');
+    expect([events, spawns.length, locates]).toEqual([[], 0, 0]);
+    expect(backend.probe()).toEqual({ state: 'idle', pid: null });
+  });
+  it('UT-9532 b. 数えている途中の頼みを取り消さない(作り物のホスト)', async () => {
+    const w = world();
+    const running = w.backend.count(1, 1, [A]);
+    const before = w.events.length;
+    expect(await kindOf(w.backend.count(1, 2, [noPlane]))).toBe('invalidArgument');
+    expect([w.host().counts[0]!.cancelled, w.events.length, w.host().counts.length]).toEqual([0, before, 1]);
+    w.host().counts[0]!.resolve();
+    expect(await running).toBeNull();
+  });
+});
+
+describe('UT-9533 host.count が同期に投げても、今の数え上げを残さず invalid で応える', () => {
+  it('UT-9533 投げた後の countCancel・次の count', async () => {
+    const w = world();
+    void w.backend.count(1, 0, [B]).catch(() => undefined);
+    const host = w.host();
+    host.counts[0]!.resolve();
+    await settle();
+    const original = host.count.bind(host);
+    host.count = () => {
+      throw new Error('同期の誤り');
+    };
+    expect(await kindOf(w.backend.count(1, 1, [A]))).toBe('invalid');
+    host.count = original;
+    // 残った頼みが無いので、取り消しは何もせず、次の count は普通に通る。
+    expect(await w.backend.countCancel()).toBeNull();
+    const next = w.backend.count(1, 2, [A]);
+    host.counted(host.counts[1]!.call.id, P, { [keyOf(A)]: 'hit' });
+    expect(counts(w.events).at(-1)).toMatchObject({ request: 2, full: false });
+    host.counts[1]!.resolve();
+    expect(await next).toBeNull();
   });
 });

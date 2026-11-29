@@ -2,7 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 1(UT-9500〜UT-9515): ヘルパーの土台(§73.12.1〜§73.12.3)。鍵・台帳・順は純関数。ホストは偽の spawn(子ごとに pid を振り、標準入力の行を記録し、標準出力へ塊を流し、close を外から起こす)と偽の locate。
 # bundle-editor の edit-keys.test.ts・hit-ledger.test.ts・hit-counter.test.ts・mask-service-host.test.ts を、地点を imageId にして移したもの。
-# タスク 2(UT-9516〜UT-9531): main の配線と IPC(§73.12.3 の残り・§73.12.4〜§73.12.6)。ホストの聞き手の守りと古い子の行、要約とプロジェクトから渡すもの、MaskServiceBackend(ホストは作り物)、橋の口、試験の口。
+# タスク 2(UT-9516〜UT-9533。UT-9532・UT-9533 は見直しの直し): main の配線と IPC(§73.12.3 の残り・§73.12.4〜§73.12.6)。ホストの聞き手の守りと古い子の行、要約とプロジェクトから渡すもの、MaskServiceBackend(ホストは作り物)、橋の口、試験の口。
 cases:
   - id: UT-9500
     type: blackbox
@@ -388,3 +388,27 @@ cases:
     implemented: true
     input: "余分な引数(パス)を付けて 3 つの口を呼ぶ。状態と数え上げの知らせ 2 つと、形の違う知らせ 3 つを送る。解除"
     expected: "チャネルへ handle・番号・区画だけ。知らせは形の合う 2 つだけを sender 抜きで渡し、解除で聞き手が 0"
+  - id: UT-9532
+    type: blackbox
+    title: "鍵は作れてもホストの計算(数える順の中心)で投げる区画は、取り消しと送りの前に invalidArgument"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の checkedVolumeKey・MaskServiceBackend.count"
+    design_ref: "detailed-design.md §73.12.5"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "面の無い垂直の区画(maskShapeKey は作れる)。a: 本物の MaskServiceHost で A と合わせて count。b: 作り物のホストで A を数えている途中に count"
+    expected: "どちらも invalidArgument。a は知らせ・spawn・locate が無く状態は idle。b は数えている頼みを取り消さず、知らせも増えず、前の頼みはその後 null で応える"
+  - id: UT-9533
+    type: whitebox
+    title: "host.count が同期に投げても、今の数え上げを残さず invalid で応える"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.count"
+    design_ref: "detailed-design.md §73.12.5"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "count が同期に投げるホストで count。その後 countCancel と次の count"
+    expected: "invalid で応える。countCancel は null、次の count の足しの知らせは request 2 で、null で応える"
