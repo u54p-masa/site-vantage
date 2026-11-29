@@ -19,7 +19,7 @@
 meta:
   feature: site-vantage
   kind: functional
-  updated: 2026-11-29
+  updated: 2026-11-30
   parts:                            # この順で連結して読む(規約: writing-conventions.md §4)
     - test-functional/shell.yml     # 3 パネルとトップバー、開閉と幅、ja/en、ライト/ダーク、設定の保存(FT-1〜FT-16)、起動直後のロゴ(FT-4200〜FT-4209)
     - test-functional/instance-login.yml  # インスタンス、ログイン、トークンの更新と復元(FT-17〜FT-41)
@@ -88,5 +88,6 @@ meta:
     - test-functional/cad-convert.yml  # CAD 変換の部品(STEP・IGES・BREP のネイティブ変換)、主なケースと中止・点検・配置 1 回 1 変換・閉じるときの子の停止(FT-4712〜FT-4725)
     - test-functional/bundle-source.yml  # 手元の bundle を開く(開く・パノラマ・フロアマップ・階・記録の共有・押せない機能・読めないファイル・通信しない)(FT-5035〜FT-5043)
     - test-functional/mask.yml  # マスク(区画の追加・編集・削除・起こし直し・スペースクリアとの排他・bundle-editor の形・別の bundle のプロジェクト・書き出し・取り消し・終了・Node が無いとき)(FT-5044〜FT-5055)
+    - test-functional/mask-preview.yml  # マスクのプレビューと数え上げ(行の数・当たるパノラマの一覧・パノラマのプレビュー・重ね表示・点群のプレビュー・ヘルパーの起こし直しとあきらめ・子の後片付け・Node が無いとき・書き出しとの兼ね合い)(FT-5056〜FT-5064)
 
 cases: []

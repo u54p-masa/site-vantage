@@ -1,13 +1,15 @@
 // マスクの機能試験の共通の手順(機能試験仕様 mask.yml、詳細設計 §73)。見本は e2e/mask.spec.ts(FT-5044〜FT-5055)。
 // 区画の編集はスペースクリアのセッションを客として借りるので、操作パネルの data-testid はスペースクリアと同じ hide-volume-*(§62.28)。
 // 書き出しの出力先は、保存のダイアログの代わりに SITE_VANTAGE_TEST_MASK_OUTPUT のパスを使う(main が起動のときに読むので、起動の前に決める)。
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { expect } from '@playwright/test';
-import type { MaskProbe } from '../../src/shared/test-probe.ts';
+import type { MaskProbe, PanoViewProbe } from '../../src/shared/test-probe.ts';
 import { makeSampleBundle } from '../fake-ivion/sample-bundle.ts';
 import { pickAt } from '../physics-helpers.ts';
+import { type Image, type Rect, type Rgb, decodePng } from './pixels.ts';
 import { AppHandle, type LaunchOptions, WAIT_MS } from './app.ts';
 import { type BundleApp, launchWithBundle, pressBundleOpen, waitBundleOpened } from './bundle.ts';
 import { op, session } from './hide-volume.ts';
@@ -129,4 +131,151 @@ export async function runExport(a: AppHandle, output: string): Promise<void> {
   await expect(button).not.toHaveAttribute('aria-disabled', 'true');
   await button.click();
   await expect(a.page.locator('[data-testid=mask-export-result][data-kind=done], [data-testid=mask-export-result][data-kind=failed]')).toBeVisible({ timeout: WAIT_MS });
+}
+
+// ---- 段 4b: マスクのヘルパー・数え上げ・プレビュー(機能試験仕様 mask-preview.yml、詳細設計 §73.12〜§73.17) ----
+
+/** main の試験の口 maskService()(ヘルパーの状態と子の pid。詳細設計 §73.12.6)。bundle を開いていなければ null。 */
+export function maskService(a: AppHandle): Promise<{ readonly state: string; readonly pid: number | null } | null> {
+  return a.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { maskService(): { state: string; pid: number | null } | null } }).__siteVantageTest.maskService());
+}
+
+/** main の試験の口 maskServiceKill()(今のヘルパーの子を SIGKILL で止める。子が無ければ偽)。 */
+export function maskServiceKill(a: AppHandle): Promise<boolean> {
+  return a.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { maskServiceKill(): boolean } }).__siteVantageTest.maskServiceKill());
+}
+
+/** 正規表現の特別な文字を逃がす(pgrep -f の型にパスをそのまま入れるため)。 */
+export const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** bundle のパスを引数に持つマスクのヘルパーの子(node <CLI> mask-service <bundle>)の pid。型はこのケースの bundle の完全なパス(Linux の pgrep)。 */
+export function helperChildren(bundlePath: string): number[] {
+  let out = '';
+  try {
+    out = execFileSync('pgrep', ['-f', `mask-service.*${escapeRe(bundlePath)}`], { encoding: 'utf8' });
+  } catch {
+    return [];
+  }
+  return out.split('\n').filter((l) => l.trim() !== '').map(Number).filter((pid) => pid !== process.pid);
+}
+
+/** 区画 1 つの .mask.json(版 3)を書く project の関数を作る(launchMaskBundle の project に渡す)。 */
+export const projectOf = (...volumes: readonly unknown[]) => (source: { readonly fileName: string; readonly size: number; readonly serial: string }): unknown => ({ version: 3, source, volumes, masks2d: [], export: {} });
+
+/** 行の数の文(mask-count)。行が無ければ null。 */
+export async function countText(a: AppHandle, row = 0): Promise<string | null> {
+  const l = a.testId('mask-row').nth(row).getByTestId('mask-count');
+  return (await l.count()) === 0 ? null : (await l.innerText()).trim();
+}
+
+/**
+ * 行の数の文(mask-count)が替わるたびに覚える(MutationObserver)。「数え中」が短い間しか出ないので、ポーリングでなく DOM の替わりで拾う。
+ * countTexts で覚えた文を古い順に読む(同じ文が続くときは 1 つ)。
+ */
+export async function recordCountTexts(a: AppHandle): Promise<void> {
+  await a.page.evaluate(() => {
+    const w = window as unknown as { __maskCountTexts?: string[]; __maskCountTimes?: number[] };
+    w.__maskCountTexts = [];
+    w.__maskCountTimes = [];
+    const read = (): void => {
+      const text = [...document.querySelectorAll('[data-testid=mask-count]')].map((e) => (e.textContent ?? '').trim()).join(' | ');
+      const list = w.__maskCountTexts!;
+      if (text !== '' && list[list.length - 1] !== text) {
+        list.push(text);
+        w.__maskCountTimes!.push(Date.now());
+      }
+    };
+    new MutationObserver(read).observe(document.body, { subtree: true, childList: true, characterData: true });
+    read();
+  });
+}
+
+export function countTexts(a: AppHandle): Promise<string[]> {
+  return a.page.evaluate(() => [...((window as unknown as { __maskCountTexts?: string[] }).__maskCountTexts ?? [])]);
+}
+
+/** countTexts の各文が出た時刻(ms。最初の文からの経過)。 */
+export function countTextTimes(a: AppHandle): Promise<number[]> {
+  return a.page.evaluate(() => {
+    const t = (window as unknown as { __maskCountTimes?: number[] }).__maskCountTimes ?? [];
+    return t.map((v) => v - (t[0] ?? v));
+  });
+}
+
+/** レンダラのパノラマの表示の口(panoView。詳細設計 §43)。 */
+export function panoView(a: AppHandle): Promise<PanoViewProbe> {
+  return a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { panoView(): PanoViewProbe | null } }).__siteVantageTestRenderer.panoView()!);
+}
+
+/** 上部の切り替えで、今の視点に近いパノラマへ入る(入り終えるまで待つ)。 */
+export async function enterPano(a: AppHandle): Promise<void> {
+  await expect.poll(async () => (await panoView(a)).panos, { message: 'パノラマが載らない', timeout: WAIT_MS }).toBeGreaterThan(0);
+  await a.testId('view-kind-pano').click();
+  await expect.poll(async () => (await panoView(a)).kind, { message: 'パノラマの表示に入らない', timeout: WAIT_MS }).toBe('pano');
+}
+
+/** パノラマの表示で、ドラッグで向きを yaw・pitch(度)へ変える(見ている向きの probe の値から、画面の縦の画角で割り戻す)。 */
+export async function turnTo(a: AppHandle, yaw: number, pitch: number): Promise<void> {
+  const box = (await a.testId('view-canvas').boundingBox())!;
+  const look = (await panoView(a)).look!;
+  const k = look.fov / box.height;
+  const dyaw = ((yaw - look.yaw + 540) % 360) - 180;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await a.page.mouse.move(x, y);
+  await a.page.mouse.down();
+  for (let i = 1; i <= 10; i++) await a.page.mouse.move(x + (dyaw / k) * (i / 10), y + ((pitch - look.pitch) / k) * (i / 10));
+  await a.page.mouse.up();
+}
+
+/** 3D ビューの画面の写し。 */
+export async function viewImage(a: AppHandle): Promise<Image> {
+  return decodePng(await a.testId('view-canvas').screenshot());
+}
+
+/** 画面の中央 5 × 5 画素の平均の色。 */
+export async function centerColor(a: AppHandle): Promise<Rgb> {
+  const img = await viewImage(a);
+  const cx = Math.floor(img.width / 2);
+  const cy = Math.floor(img.height / 2);
+  const sum = [0, 0, 0];
+  for (let y = cy - 2; y <= cy + 2; y++) for (let x = cx - 2; x <= cx + 2; x++) for (let k = 0; k < 3; k++) sum[k]! += img.rgb[(y * img.width + x) * 3 + k]!;
+  return [sum[0]! / 25, sum[1]! / 25, sum[2]! / 25];
+}
+
+/** 2 色の RGB の距離。 */
+export const colorDistance = (a: Rgb, b: Rgb): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** 条件に合う画素の数。 */
+export function countPixels(img: Image, pick: (r: number, g: number, b: number) => boolean): number {
+  let n = 0;
+  for (let i = 0; i < img.rgb.length; i += 3) if (pick(img.rgb[i]!, img.rgb[i + 1]!, img.rgb[i + 2]!)) n++;
+  return n;
+}
+
+/** 2 枚の写しで、RGB の差の和が threshold を越える画素の数と外接矩形。 */
+export function changedPixels(a: Image, b: Image, threshold = 40): { readonly count: number; readonly bounds: Rect | null } {
+  let count = 0;
+  let x0 = Infinity;
+  let y0 = Infinity;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < a.height; y++)
+    for (let x = 0; x < a.width; x++) {
+      const i = (y * a.width + x) * 3;
+      if (Math.abs(a.rgb[i]! - b.rgb[i]!) + Math.abs(a.rgb[i + 1]! - b.rgb[i + 1]!) + Math.abs(a.rgb[i + 2]! - b.rgb[i + 2]!) <= threshold) continue;
+      count++;
+      x0 = Math.min(x0, x);
+      y0 = Math.min(y0, y);
+      x1 = Math.max(x1, x);
+      y1 = Math.max(y1, y);
+    }
+  return { count, bounds: count === 0 ? null : { x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1 } };
+}
+
+/** プレビューの入切の aria-pressed を on にそろえる(違えば押す)。 */
+export async function setToggle(a: AppHandle, id: 'mask-toggle-pano-preview' | 'mask-toggle-overlay' | 'mask-toggle-cloud-preview', on: boolean): Promise<void> {
+  const t = a.testId(id);
+  if (((await t.getAttribute('aria-pressed')) === 'true') !== on) await t.click();
+  await expect(t).toHaveAttribute('aria-pressed', String(on));
 }

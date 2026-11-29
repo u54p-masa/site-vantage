@@ -6,6 +6,8 @@
 // 画面は data-testid で操作する(e2e/mask.spec.ts の FT-5051 と同じ流れと同じ効き目の判定)。
 // 同梱の Node が書き出したことは 2 つで見る: SITE_VANTAGE_NODE を外し、node の無い PATH で起こす(その PATH で node が見つからないことも確かめる)。
 // Linux では書き出しの間に pgrep -af で子のコマンド行を拾い、<resourcesPath>/bundle-tools/node/node で始まることを確かめる。
+// 段 4b(詳細設計 §73.17.4): 区画を保存した後に、行に写るパノラマの数(mask-count の「写る N 枚」)が出て、N がレポートの数と同じこと。
+// 数えたマスクのヘルパー(node <CLI> mask-service <bundle>)も同梱の Node で動いていることを、Linux では pgrep -af の子のコマンド行で見る。
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
@@ -79,9 +81,19 @@ async function stubDialogs(app: ElectronApplication, paths: { readonly bundle: s
 
 /** 書き出しの子(<node> <cli> export … <output> …)のコマンド行(Linux だけ。pgrep -af の pid を除いた残り)。 */
 function exportCommandLines(output: string): string[] {
+  return commandLines(`export.*${output.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+}
+
+/** マスクのヘルパーの子(<node> <cli> mask-service <bundle>)のコマンド行(Linux だけ)。 */
+function helperCommandLines(bundle: string): string[] {
+  return commandLines(`mask-service.*${bundle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+}
+
+/** pgrep -af の型に合うプロセスのコマンド行(自分の pid を除く)。 */
+function commandLines(pattern: string): string[] {
   let out = '';
   try {
-    out = execFileSync('pgrep', ['-af', `export.*${output.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`], { encoding: 'utf8' });
+    out = execFileSync('pgrep', ['-af', pattern], { encoding: 'utf8' });
   } catch {
     return [];
   }
@@ -92,7 +104,7 @@ function exportCommandLines(output: string): string[] {
     .map((m) => m[2]!);
 }
 
-test('配布物から書き出す: 見本の bundle を開き、点群の上にマスクを 1 つ置いて保存し、書き出すと出力とレポートができ、区画が点を除く。書き出したのは同梱の Node', async () => {
+test('配布物から書き出す: 見本の bundle を開き、点群の上にマスクを 1 つ置いて保存すると行に写る枚数が出て、書き出すと出力とレポートができ、区画が点を除く。数えたのも書き出したのも同梱の Node', async () => {
   test.setTimeout(10 * 60_000);
   const a = new AppHandle({ caseId: CASE_ID });
   handle = a;
@@ -163,6 +175,16 @@ test('配布物から書き出す: 見本の bundle を開き、点群の上に�
   expect(placedId).not.toBe('');
   // 点群とパノラマの両方を処理する区画(既定のぼかす・切り取り)。
   await expect(row.getByTestId('mask-summary')).toHaveText('ぼかす / 切り取り');
+  // 保存の後、マスクのヘルパーが数え、行に写るパノラマの数が出る(試験の口が無いので画面の文で見る。§73.17.4)。
+  await expect(row.getByTestId('mask-count')).toHaveText(/^写る \d+ 枚$/, { timeout: WAIT_MS });
+  const counted = Number(/^写る (\d+) 枚$/.exec((await row.getByTestId('mask-count').innerText()).trim())![1]);
+  if (IS_LINUX) {
+    // 数えたヘルパーは同梱の Node と CLI で動いている(bundle を開いている間は止まらない)。
+    const helpers = helperCommandLines(bundle);
+    console.log(`マスクのヘルパー: ${JSON.stringify(helpers)}`);
+    expect(helpers, 'マスクのヘルパーの子が 1 つでない').toHaveLength(1);
+    expect(helpers[0]!.startsWith(`${bundledNode} ${join(info.resources, 'bundle-tools', 'cli', 'dist', 'main.js')} mask-service `), `同梱の Node でないヘルパー: ${helpers[0]}`).toBe(true);
+  }
 
   // 書き出し: 進み具合の行が出ている間に、子のコマンド行を拾う(Linux)。
   await expect(a.testId('mask-export')).not.toHaveAttribute('aria-disabled', 'true');
@@ -195,6 +217,8 @@ test('配布物から書き出す: 見本の bundle を開き、点群の上に�
   expect(r.volumes.map((v) => v.id)).toEqual([placedId]);
   expect(r.volumes[0]!.removedPoints, '区画の中の点が除かれない').toBeGreaterThan(0);
   expect(r.volumes[0]!.panoramas, '区画がどのパノラマにも当たらない').toBeGreaterThan(0);
+  // 行の数は、書き出したレポートのその区画のパノラマの数と同じ(FT-5056 と同じ判定)。
+  expect(counted).toBe(r.volumes[0]!.panoramas);
   expect(r.warnings.map((w) => w.code).filter((c) => c === 'VOLUME_NO_POINTS' || c === 'VOLUME_NOT_VISIBLE')).toEqual([]);
   await expect(a.testId('mask-export-warnings')).toHaveCount(0);
   expect(readdirSync(dirname(output)).filter((n) => n.endsWith('.partial'))).toEqual([]);

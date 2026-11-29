@@ -1,0 +1,186 @@
+# test-functional.yml の分割パーツ(マスク: プレビューと数え上げ(統合の手順 4b)。FT-5056〜FT-5064 の帯。見本は packages/app/e2e/mask-preview.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は mask.yml の手順 MO・MA(どのケースも D: panoLevels: 'doubling' の見本)。共通の部品は e2e/support/mask.ts(詳細設計 §73.17)。
+# 区画 PW: +x の壁(赤)の一部を包む区画(中心 (61.75, 64)・幅 1.5・奥行き 2・z 0.5〜2.5、パノラマはべた塗り #00ff00、点群は切り取り)。3 つの地点のどれにも写る。
+# 区画 CW: 赤い壁を丸ごと包む区画(中心 (62, 64)・幅 1・奥行き 8.6・z −0.3〜3.3、パノラマは処理なし、点群は切り取り)。P(PW) と書いたケースは、その区画 1 つの sample-office.mask.json を起こす前に置く。
+# 手順 MP(パノラマ): 上部の view-kind-pano でパノラマの表示に入り、口 panoView() の向きを見ながらドラッグで yaw 0°・pitch 0°(+x の壁)へ向ける。画素は 3D ビューの写しの中央 5 × 5 の平均で見る(±60)。
+# 口 MS: main の試験の口 maskService()({ state, pid })と maskServiceKill()。ヘルパーの子は pgrep -f の型 mask-service.*<bundle の完全なパス> で数える(Linux)。
+# プレビューと数え上げは区画「マスク」を開いている間だけ動くので、画素を見る間は区画を開いたままにする(機能設計 §73.8)。
+
+cases:
+  - id: FT-5056
+    title: 区画「マスク」を開くと、置いてある区画の行に「数え中」の後「写る N 枚」が出る。N は、同じ区画で書き出したレポートの volumes[0].panoramas と同じ
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1224"
+    design_ref: "機能設計 §73.8、詳細設計 §73.13"
+    spec_file: packages/app/e2e/mask-preview.spec.ts
+    precondition: "手順 MO(D・P(PW))のうち、区画 mask を開く前まで。"
+    steps:
+      - "2 秒待って口 MS の pid を読む。mask-count の文の替わりを覚え始め、区画 mask を開く。"
+      - "mask-count が「写る N 枚」になるまで待ち、覚えた文と口 mask() の counts を読む。"
+      - "mask-export を押して結果の行を待ち、masked.report.json の volumes を読む。"
+    expected:
+      - "pid は null(開くまではヘルパーを起こさない)。"
+      - "「数え中…」か「数え中 k / M」が「写る N 枚」より前に出る。N は 1 以上、counts は 1 行で kind が done・unreadable が 0・found が N 個。"
+      - "結果は done。volumes は区画の 1 件で、panoramas が N。"
+    cleanup: "§2.6"
+
+  - id: FT-5057
+    title: 編集の属性のモードに当たるパノラマの一覧が出て、行を押すとそのパノラマへ移る。データセットを隠すと、行が移れない姿になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1225"
+    design_ref: "機能設計 §73.8、詳細設計 §73.13.4"
+    spec_file: packages/app/e2e/mask-preview.spec.ts
+    precondition: "手順 MO(D・P(PW))。mask-count が「写る N 枚」になるまで待つ。"
+    steps:
+      - "行の mask-edit を押し、属性編集のモードにする。操作パネルの mask-attr-pano の数・data-image-id・aria-disabled・文字と mask-attr-panos-count を読む。"
+      - "最後の mask-attr-pano を押し、口 panoView() を読む。"
+      - "左パネルの節 dataset でデータセットの行の dataset-toggle を外し、mask-attr-pano の aria-disabled とツールチップを読み、1 つ目を押して口 panoView() を読む。"
+      - "dataset-toggle を付け直す。"
+    expected:
+      - "行は N 個で、data-image-id の並びは口 mask() の counts の found と同じ。どれも押せる。文字は「<データセット名> #<番号>」、数は「写る N 枚」。"
+      - "パノラマの表示で、currentId が押した行の data-image-id。セッションは edit のまま。"
+      - "どの行も aria-disabled が true、ツールチップは「表示していないパノラマのため移れません」。押しても currentId は替わらない。"
+      - "どの行も押せる姿に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-5058
+    title: パノラマの方式を「べた塗り」にした区画が当たる地点に入ると、区画の所の画素が塗りの色になる。プレビューを切にすると元の色に戻り、入れ直すとまた変わる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1226, REQ-1229"
+    design_ref: "機能設計 §73.9、詳細設計 §73.14"
+    spec_file: packages/app/e2e/mask-preview.spec.ts
+    precondition: "手順 MO(D・P(PW))。mask-toggle-pano-preview の aria-pressed を読む(既定)。"
+    steps:
+      - "手順 MP。中央の色と口 mask() の panoPreview を読む。yaw 90° へ向けて中央を読み、yaw 0° へ戻す。"
+      - "mask-toggle-pano-preview を押して切にし、中央と panoPreview を読む。もう一度押して入にし、中央を読む。"
+      - "右パネルの区画 hideVolume を開いて中央を読む。区画 mask を開き直し、入切の aria-pressed と中央を読む。"
+    expected:
+      - "既定は入。中央は塗りの緑(0, 255, 0)になり、panoPreview は on・busy が偽・imageId が今の地点・changed が 1 以上。yaw 90° は +y の壁の青(40, 80, 220)のまま。"
+      - "切で中央は元の赤(220, 40, 40)に戻り、panoPreview の imageId・changed は null。入で緑に戻る。"
+      - "区画を閉じると赤に戻る。開き直すと入切は入のまま、中央が緑に戻る。"
+    cleanup: "§2.6"
+
+  - id: FT-5059
+    title: 重ね表示を入れると、区画の当たる所に色が乗る。切にすると消える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1227"
+    design_ref: "機能設計 §73.10、詳細設計 §73.15"
+    spec_file: packages/app/e2e/mask-preview.spec.ts
+    precondition: "手順 MO(D・P(PW))。mask-toggle-pano-preview を切にする。"
+    steps:
+      - "mask-toggle-overlay の aria-pressed を読む。手順 MP で中央が赤になるのを待ち、落ち着いた写しを控える。"
+      - "mask-toggle-overlay を押し、口 mask() の overlay を待ち、落ち着いた写しと控えの差(RGB の差の和が 40 を越える画素)を数える。"
+      - "もう一度押して切にし、overlay と、落ち着いた写しと控えの差を読む。"
+    expected:
+      - "既定は切。中央は赤。"
+      - "overlay は on・imageId が今の地点・coarse が偽・volumes が 1。差のある画素は 100 より多く、その外接矩形は画面の中央を含み、中央の色は赤から 20 より離れる。"
+      - "overlay は on が偽・imageId と coarse が null・volumes が 0。差のある画素は入のときの 2 % 未満。"
+    cleanup: "§2.6"
+
+  - id: FT-5060
+    title: 点群のプレビューを入れると、切り取りの区画の中の点が描かれなくなる。切にすると戻る。点群の方式をべた塗りにすると、中の点がその色になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1228"
+    design_ref: "機能設計 §73.11、詳細設計 §73.16"
+    spec_file: packages/app/e2e/mask-preview.spec.ts
+    precondition: "手順 MO(D・P(CW))。mask-toggle-pano-preview を切にし、落ち着くのを待つ。"
+    steps:
+      - "mask-toggle-cloud-preview の aria-pressed と、写しの赤い画素(R > 180・G < 90・B < 90)の数 R0 を読む。"
+      - "mask-toggle-cloud-preview を押し、口 mask() の cloudPreview を待って赤い画素を数える。もう一度押して切にし、cloudPreview と赤い画素を読む。"
+      - "行の mask-edit を押して属性編集のモードにし、mask-attr-cloud-fill を押し、mask-attr-cloud-color-other に #00ffff を入れて保存する。ファイルの pointCloud を読む。"
+      - "mask-toggle-cloud-preview を入にし、cloudPreview を待って水色(G > 200・B > 200・R が 0 から 60 以内)と赤の画素を数える。"
+    expected:
+      - "既定は切。R0 は 200 より多い。"
+      - "入で cloudPreview は { on: true, busy: false, applied: true }、赤い画素は R0 の 10 % 未満。切で { on: false, busy: false, applied: false }、赤い画素は R0 の 90 % より多い。"
+      - "pointCloud は method が fill・fillColor が #00ffff。"
+      - "cloudPreview は applied が真。水色の画素は R0 の半分より多く、赤い画素は R0 の 10 % 未満。"
+    cleanup: "§2.6"
+
+  - id: FT-5061
+    title: 数え上げの途中でヘルパーを止めても(試験の口)、起こし直して数え終わる。続けて 2 回止めると知らせが出て、「もう一度試す」で戻る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1229"
+    design_ref: "機能設計 §73.8、詳細設計 §73.12.3"
+    spec_file: packages/app/e2e/mask-preview.spec.ts
+    precondition: "手順 MO(D・P(PW))のうち、区画 mask を開く前まで。"
+    steps:
+      - "区画 mask を開き、口 MS の pid が null でなくなるのを待つ(20 ms おき)。口 mask() の counts を読み、maskServiceKill() を呼ぶ。"
+      - "pid が替わるのを待ち、mask-count が「写る N 枚」になるのを待つ。mask-service-notice の有無と口 MS の state を読む。"
+      - "maskServiceKill() を呼び、pid が替わるのを待ち、口 MS を読んで、もう一度 maskServiceKill() を呼ぶ。state が stopped になるのを待つ。"
+      - "mask-service-notice・mask-service-retry・口 mask() の service・mask-count・3 つの入切の aria-disabled・ヘルパーの子・mask-add の aria-disabled を読む。"
+      - "mask-service-retry を押す。mask-count を待ち、手順 MA で区画を足し、2 行目の mask-count と口 MS の state を読む。"
+    expected:
+      - "counts に done の行は無い(数え終える前に止めた)。呼び出しは真。"
+      - "別の pid で起こし直し、N は 1 以上。知らせは無く、state は ready。"
+      - "起こし直した子の state は starting(まだ何も応えていない)。2 回目の後に stopped になり、pid は null。"
+      - "知らせは「マスクのヘルパーが続けて止まったため、写るパノラマを数えられません。」、ボタンは「もう一度試す」。service は stopped、数は「—」、入切はどれも aria-disabled が true、子は 0。追加は押せる。"
+      - "知らせが消え、数は「写る N 枚」に戻る。2 行目は「写る M 枚」か「写らない」になり、state は ready。"
+    cleanup: "§2.6"
+
+  - id: FT-5062
+    title: bundle を閉じる・アプリを終えると、ヘルパーの子プロセスが残らない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1230"
+    design_ref: "機能設計 §73.8、詳細設計 §73.12.6"
+    spec_file: packages/app/e2e/mask-preview.spec.ts
+    precondition: "手順 MO(D・P(PW))。mask-count が「写る N 枚」になるまで待つ。"
+    steps:
+      - "ヘルパーの子を数える。左パネルの節 site で bundle の行の instance-menu → instance-remove → dialog-remove で行を外す。子と口 MS を読む。"
+      - "後片付けの後、同じ準備でもう 1 度起こし、数え終えたら子を数え、アプリを閉じて子を数える。"
+    expected:
+      - "子は 1 つ。行を外すと 30 秒以内に 0 になり、口 MS は { state: idle, pid: null }。"
+      - "閉じる前は 1 つ、閉じると 30 秒以内に 0。"
+    cleanup: "§2.6(2 度目はアプリを閉じたので作業フォルダだけを消す)"
+
+  - id: FT-5063
+    title: "SITE_VANTAGE_NODE に無いパスを入れて起こすと、行の数が「—」で、3 つの入切が押せず理由が出る。追加と保存は使える。mask: の数え上げ・プレビューの IPC が出ない"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1229"
+    design_ref: "機能設計 §73.8、詳細設計 §73.13.2"
+    spec_file: packages/app/e2e/mask-preview.spec.ts
+    precondition: "手順 MO(D)。SITE_VANTAGE_NODE に /nonexistent/site-vantage-node を入れて起こす。手順 MA。"
+    steps:
+      - "ファイルの volumes、mask-count の文とツールチップを読む。"
+      - "3 つの入切の aria-disabled とツールチップを読む。mask-toggle-overlay を force で押し、aria-pressed を読む。"
+      - "手順 MP のうちパノラマの表示に入るまでを行い、2 秒待って、ipcLog のチャネル・ヘルパーの子・口 MS の pid を読む。"
+    expected:
+      - "volumes は 1 件。数は「—」、ツールチップは「マスクのヘルパーに使う Node が見つからないため、数えられません」。"
+      - "どれも aria-disabled が true、ツールチップは「マスクのヘルパーに使う Node が見つからないため、プレビューを出せません」。aria-pressed は押す前のまま。"
+      - "mask:count・mask:count-cancel・mask:service-retry・mask:preview・mask:preview-clear・mask:overlay・mask:cloud-preview が 1 つも無く、mask:tools と mask:save はある。子は 0、pid は null。"
+    cleanup: "§2.6"
+
+  - id: FT-5064
+    title: 書き出しの間は数え上げが止まり、終わると続きから数える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1224"
+    design_ref: "機能設計 §73.8、詳細設計 §73.13.2"
+    spec_file: packages/app/e2e/mask-preview.spec.ts
+    precondition: "手順 MO(D・P(PW))のうち、区画 mask を開く前まで。mask-count の文の替わりを覚え始める。"
+    steps:
+      - "ページの中で、mask-count が「数え中 k / M」(k ≥ 1)になったのと同じ時に mask-export を押す仕掛けを置き、区画 mask を開く。進み具合か結果の行を待ち、口 mask() の counts を読む。"
+      - "進み具合の行が出ている間、100 ms おきに counts を読む。結果の行の data-kind を読む。"
+      - "mask-count が「写る N 枚」になるのを待ち、覚えた文と masked.report.json の volumes を読む。"
+    expected:
+      - "counts は kind が counting で done が 1 以上(書き出しの始まりに数え終えていない)。"
+      - "どの時も kind は counting で、done は total より小さい。結果は done。"
+      - "N はレポートの panoramas と同じ。覚えた「数え中 k / M」の k は前より小さくならず、書き出しの始めの done を含む(数え終えた地点を数え直さない)。"
+    cleanup: "§2.6"
