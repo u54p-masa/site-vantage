@@ -57,7 +57,7 @@ cases:
     steps:
       - "口 floorMap の drawn の tiles・pending・maps、reason、rotation、panos の imageId を読む。"
       - "floor-map-canvas の、部屋の中 (4.5, 6.5) と部屋の外 (−3, 4)(地図棟のデータセット座標をサイト座標へ移した点)の画素を読む。"
-      - "同じパスの bundle を、bundle_<serial>/maps/building_*/ の 2 つのエントリを除いたものへ書き直し、bundle の行の instance-open を押して開き直す。floorMap の drawn の maps・tiles と、部屋の中と壁(y = 0 の辺)の画素を読む。"
+      - "アプリを閉じ、同じパスへ bundle_<serial>/maps/building_*/ の 2 つのエントリを除いた bundle を書き直して、同じ user-data で起こし、bundle の行の instance-open を押して開き終えるのを待つ(選んでいる行の instance-open は接続し直さないので、起こし直してから押す)。floorMap の drawn の maps・tiles と、部屋の中と壁(y = 0 の辺)の画素を読む。"
     expected:
       - "tiles は 1 以上で pending は 0、maps は 0、reason は null、rotation は 0、印は 1000001〜1000003。"
       - "部屋の中は地図棟の床の色 (200, 180, 150) との距離が 40 未満、部屋の外は 60 を越える。"
