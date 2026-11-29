@@ -686,12 +686,13 @@ export class Backend implements IpcHandlers, SiteScopes {
   }
 
   async instancesList(): Promise<InstanceList> {
-    // IVION の行の後に bundle の行を並べる(§72.6.4)。IVION の行と選択は呼ばれた時点の値。
-    // bundle の行のファイルの確かめは非同期で並べて流し、行ごとに時間切れを付ける(届かない置き場で main を止めない)。
+    // IVION の行の後に bundle の行を並べる(§72.6.4)。bundle の行のファイルの確かめは非同期で並べて流し、行ごとに時間切れを付ける
+    // (届かない置き場で main を止めない)。IVION の行・選択・bundle の行の一覧は、確かめを待った後のその時点の値で組む
+    // (待つ間のログインと通信の変化を古い写しで上書きしない)。待つ間に消えた行は入れず、足された行は確かめていないので missing を偽にする。
+    const checked = new Map(await Promise.all((this.#deps.bundles?.list() ?? []).map(async (r) => [r.id, await this.#bundleExists(r.path)] as const)));
     const ivion = this.#deps.instances.list().map((i) => this.#view(i.id, i.url, i.name));
-    const selectedId = this.#selectedId;
-    const bundles = await Promise.all((this.#deps.bundles?.list() ?? []).map(async (r) => bundleView(r, await this.#bundleExists(r.path))));
-    return { instances: [...ivion, ...bundles], selectedId };
+    const bundles = (this.#deps.bundles?.list() ?? []).map((r) => bundleView(r, checked.get(r.id) ?? true));
+    return { instances: [...ivion, ...bundles], selectedId: this.#selectedId };
   }
 
   /** bundle のファイルがあるか(§72.6.4)。時間切れと例外は「無い」。 */
@@ -908,7 +909,8 @@ export class Backend implements IpcHandlers, SiteScopes {
 
   /**
    * 手元の bundle を開く(詳細設計 §72.6.4)。読み取りプロセスを起こして open を送り、要約から BundleSession を作る。
-   * 待っている間に別の siteOpen・選択・行の削除・閉じるが走ったら(siteClose が #pendingReader を閉じる)aborted。開けなければ読み取りプロセスを閉じて誤りをそのまま返す。
+   * ファイルの確かめを待つ間に別の siteOpen・選択・行の削除が走ったら(世代と選択で見る。IVION の siteOpen と同じ)aborted。この間の siteClose だけは効かず、確かめの後に開く(読み取りプロセスがまだ無いので)。
+   * 読み取りプロセスの open を待つ間に別の siteOpen・選択・行の削除・閉じるが走ったら(siteClose が #pendingReader を閉じる)aborted。開けなければ読み取りプロセスを閉じて誤りをそのまま返す。
    */
   async #openBundle(row: BundleRecord, siteId: number): Promise<SiteOpened> {
     const { openReader, bundleWorkRoot } = this.#deps;

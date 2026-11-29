@@ -584,3 +584,34 @@ describe('UT-9353 開けた bundle の警告の件数と種類(コードだけ)�
     }
   });
 });
+
+describe('UT-9356 instancesList の IVION の行と選択は、bundle の行の確かめを待った後の状態(詳細設計 §72.6.4)', () => {
+  it('待つ間のログインと選択の変化が戻りに入る。待つ間に消えた行は入らず、足された行は missing が偽で入る', T, async () => {
+    const hung = new Set<string>();
+    const h = harness({ fileExists: (path) => (hung.has(path) ? new Promise<boolean>(() => undefined) : isRegularFile(path)) });
+    const ivion = h.b.instancesAdd('https://x.example/iv', 'X');
+    const gone = await addAndSelect(h, sample.bytes, 'gone.bundle');
+    const far = join(h.dir, 'far.bundle');
+    hung.add(far);
+    h.pick = far;
+    const farRow = (await h.b.bundlesAdd())!;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let list: Awaited<ReturnType<typeof h.b.instancesList>> | undefined;
+      void h.b.instancesList().then((v) => void (list = v));
+      // 確かめを待つ間に、IVION のインスタンスがログイン済みになって選ばれ、bundle の行が 1 つ消えて 1 つ足される。
+      h.b.setTokensForTest('https://x.example/iv', { accessToken: 'opaque', refreshToken: 'r' });
+      h.b.instancesSelect(ivion.id);
+      await h.b.instancesRemove(gone.id);
+      h.pick = h.place(sample.bytes, 'late.bundle');
+      const late = (await h.b.bundlesAdd())!;
+      await vi.advanceTimersByTimeAsync(BUNDLE_STAT_TIMEOUT_MS);
+      expect(list?.instances[0]).toMatchObject({ id: ivion.id, auth: 'loggedIn' });
+      expect(list?.selectedId).toBe(ivion.id);
+      expect(list?.instances.map((i) => i.id)).toEqual([ivion.id, farRow.id, late.id]);
+      expect(list?.instances.map((i) => i.missing)).toEqual([undefined, true, false]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

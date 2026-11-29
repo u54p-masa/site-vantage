@@ -73,14 +73,14 @@
 | | 　18.3. I/F (L195) | 9.4KB | 口の一覧と役割の正は機能設計 §17.8。送り手の検査と Result は §3.2・§3.3 のと… |
 | | 　18.4. main (L273) | 8.0KB | 状態は idle・preparing・reading・fitting・fitted(結果を持ち保存を… |
 | | 　18.5. renderer (L315) | 11.0KB | 状態 | 持ち主 | 備考 | |
-| [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 59.8KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
+| [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 60.1KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
 | | 72. 手元の bundle を開く (L3) | 0.4KB |  |
 | | 　72.1. サイトの読み込みの口 `SiteSource` (L7) | 4.3KB | ファイル | 中身 | |
 | | 　72.2. core を読む口 (L69) | 1.1KB | bundle の読み取りプロセスが bundle-editor の core から使うものは、src… |
 | | 　72.3. 読み取りプロセスと、main との間の型 (L77) | 6.6KB | bundle の zip を読むのは、main が Electron の utilityProces… |
 | | 　72.4. 作業フォルダ (L118) | 3.9KB | hierarchy.bin・octree.bin を解凍して置く所。workRoot(main が決… |
 | | 　72.5. main の側: `BundleSession` (L132) | 10.2KB | 読み取りプロセス(§72.3)への要求を、サイトの読み込みの口 SiteSource(§72.1)へ… |
-| | 　72.6. 入口の一覧と `Backend` の分岐 (L194) | 14.3KB | bundle を IVION のインスタンスと同じ入口の一覧に並べ、Backend(src/main… |
+| | 　72.6. 入口の一覧と `Backend` の分岐 (L194) | 14.6KB | bundle を IVION のインスタンスと同じ入口の一覧に並べ、Backend(src/main… |
 | | 　72.7. 画面: 「bundle を開く」と bundle の行 (L281) | 15.2KB | 左パネルの入口の一覧に「bundle を開く」と bundle の行を足し、bundle の行を選ん… |
 | | 　72.8. 守り (L371) | 0.8KB | 読み取りプロセスが開くのは、main が open で渡したパスだけ(パスを決めるのは main。レ… |
 | | 　72.9. 試験用の見本の bundle (L378) | 2.3KB | e2e/fake-ivion/sample-bundle.ts の makeSampleBundle… |
@@ -1738,7 +1738,7 @@
 | [test-unit/bim-residual-store.yml](test-unit/bim-residual-store.yml) | 定義 | 19 | UT-2660 〜 UT-W1422 |
 | [test-unit/bim-shared.yml](test-unit/bim-shared.yml) | 定義 | 29 | UT-2200 〜 UT-W1203 |
 | [test-unit/bim-store.yml](test-unit/bim-store.yml) | 定義 | 21 | UT-2260 〜 UT-W1222 |
-| [test-unit/bundle-source.yml](test-unit/bundle-source.yml) | 定義 | 95 | UT-9261 〜 UT-9355 |
+| [test-unit/bundle-source.yml](test-unit/bundle-source.yml) | 定義 | 96 | UT-9261 〜 UT-9356 |
 | [test-unit/cache-delete.yml](test-unit/cache-delete.yml) | 定義 | 11 | UT-4500 〜 UT-4550 |
 | [test-unit/cache-download.yml](test-unit/cache-download.yml) | 定義 | 29 | UT-6100 〜 UT-6155 |
 | [test-unit/cache-ipc.yml](test-unit/cache-ipc.yml) | 定義 | 29 | UT-520 〜 UT-W205 |

@@ -236,7 +236,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 | 口 | bundle の行のとき |
 |---|---|
 | `bundlesAdd()` | `pickBundle()` → null なら null → `bundles.add(path)` → その行の `InstanceView`(`missing` は `bundleFileExists` の時間切れ付きの確かめ)。中身は確かめない(確かめは開くとき) |
-| `instancesList()` | 非同期(`Promise<InstanceList>`)。IVION の行と選択は呼ばれた時点の値で、その後に bundle の行を並べる。`missing` はその場でファイルを見る: 行ごとの `bundleFileExists` を並べて(`Promise.all`)流し、読めないパス・時間切れ(`BUNDLE_STAT_TIMEOUT_MS`)も `missing`(UT-9330・UT-9347)。行は最大 50 本なので、待つのは長くても時間切れの 1 回分 |
+| `instancesList()` | 非同期(`Promise<InstanceList>`)。IVION の行の後に bundle の行を並べる。IVION の行・選択・bundle の行の一覧は、bundle の行の確かめを待った**後**のその時点の値で組む(待つ間のログインと通信の変化を古い写しで上書きしない。待つ間に消えた行は入れず、足された行は確かめていないので `missing` を偽にする。UT-9356)。`missing` はその場でファイルを見る: 行ごとの `bundleFileExists` を並べて(`Promise.all`)流し、読めないパス・時間切れ(`BUNDLE_STAT_TIMEOUT_MS`)も `missing`(UT-9330・UT-9347)。行は最大 50 本なので、待つのは長くても時間切れの 1 回分 |
 | `instancesSelect(id)` | 開いているサイトを閉じ、選んで、`{ state: 'loggedIn' }` を返す。通信をしない |
 | `instancesRemove(id)` | 選んでいれば閉じて選択を外し、行だけを消す。IVION の行の後始末(キャッシュ・トークン・計測・体積・プロジェクト・ビュープリセット・簡易物理の索引・AI・プレート)は呼ばない |
 | `sitesList()` | `{ sites: [{ id: BUNDLE_SITE_ID, name: 行の name, description: '' }] }` |

@@ -1,7 +1,7 @@
 # test-unit.yml の分割パーツ(手元の bundle を開く: サイトの読み込みの口 SiteSource と機能の有無、読み取りプロセス・作業フォルダ・見本の bundle)。帯は UT-9261 から(統合の手順 3 のタスクが順に足す)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(vitest): SiteSession は site-session.test.ts と同じ偽の通信(test/main/site-fixture.ts の siteFixture)で作る(詳細設計 §72.1)。
-# 読み取りプロセスの試験(UT-9262〜UT-9280・UT-9348〜UT-9352)と BundleSession の試験(UT-9281〜UT-9297。偽の読み取りプロセスは test/main/bundle/reader-harness.ts)と Backend の bundle の入口の試験(UT-9302〜UT-9313・UT-9327〜UT-9329・UT-9347・UT-9353。test/main/backend-harness.ts に偽の読み取りプロセスを渡す)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
+# 読み取りプロセスの試験(UT-9262〜UT-9280・UT-9348〜UT-9352)と BundleSession の試験(UT-9281〜UT-9297。偽の読み取りプロセスは test/main/bundle/reader-harness.ts)と Backend の bundle の入口の試験(UT-9302〜UT-9313・UT-9327〜UT-9329・UT-9347・UT-9353・UT-9356。test/main/backend-harness.ts に偽の読み取りプロセスを渡す)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
 # 画面の試験(UT-9315〜UT-9318・UT-9331〜UT-9335・UT-9341・UT-9342・UT-9344・UT-9346)は test/renderer/services の偽の bridge(service-fakes.ts の instanceHarness・siteHarness)で見る(詳細設計 §72.7)。
 # bundle で使えない機能の試験(UT-9319〜UT-9323・UT-9344〜UT-9346)は、ツールバーの表・プロジェクトの木・計測の書き出しの純関数と、SiteService・ProjectService を偽の口で見る(詳細設計 §72.7.6)。
 cases:
@@ -1145,3 +1145,15 @@ cases:
     implemented: true
     input: "physicsSite に IVION_CAPABILITIES・BUNDLE_CAPABILITIES・model3d だけ偽と、番号・鍵・サイトのどれかが null の組"
     expected: "IVION で 3 つがそろえば { handle, instanceId: 鍵, siteId: サイトの ID }(今と同じ値)。bundle・model3d が偽・どれかが null なら null"
+  - id: UT-9356
+    type: blackbox
+    title: "instancesList の IVION の行と選択は、bundle の行の確かめを待った後の状態"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.instancesList"
+    design_ref: "detailed-design.md §72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "fileExists に、1 つのパスだけ解決しない Promise を返す差し込み口。ログインしていない IVION のインスタンス・読める bundle の行・応答しないパスの行。偽のタイマーで instancesList を呼び、待つ間にトークンを入れて IVION を loggedIn にして選び、読める行を消し、新しい bundle の行を足してから、時間を BUNDLE_STAT_TIMEOUT_MS 進める"
+    expected: "IVION の行は auth が loggedIn、selectedId は IVION のインスタンス。行は [IVION, 応答しない行, 足した行] で、消した行は入らない。missing は [undefined, true, false]"
