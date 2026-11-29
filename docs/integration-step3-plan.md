@@ -18,7 +18,7 @@
 - 点群・パノラマ・地図の復号と描画に、bundle 用の別の道を作らない。読み取りプロセスは復号した値ではなくバイト列を返す。
 - 読み取りプロセスは通信に出ない。作業フォルダの外へ書かない。zip のエントリの名前をファイルのパスに使わない。
 - native の依存(`sharp`)を SiteVantage の束に入れない。core は `packages/core/src/read.ts` からだけ読む。
-- コードのコメントと設計書は日本語。コメントは設計書の節番号を指す。SiteVantage の新しい節は**詳細設計 §72**(`docs/features/site-vantage/detailed-design/bundle-source.md`)、core の新しい節は **bundle-editor の詳細設計 §1.12**(`docs/features/bundle-editor/detailed-design/08-app-edit.md`)。
+- コードのコメントと設計書は日本語。コメントは設計書の節番号を指す。SiteVantage の新しい節は**詳細設計 §72**(`docs/features/site-vantage/detailed-design/bundle-source.md`)、core の新しい節は **bundle-editor の詳細設計 §1.37**(`docs/features/bundle-editor/detailed-design/08-app-edit.md`)。
 - 単体試験の番号は、SiteVantage が **UT-9261 から**、bundle-editor(core)が **UT-2079 から**、E2E が **FT-5035 から**。足した試験は `docs/features/site-vantage/test-unit/bundle-source.yml`(新規)・`docs/features/bundle-editor/test-unit/`・`docs/features/site-vantage/test-functional/` の一覧に載せる。
 - タスクごとに、型検査・単体試験・ビルドを通してからコミットする。コミットのメッセージは日本語で、`feat(site-vantage): …` のように種類と対象を頭に付ける。
 - 作業ツリーは別のセッションと共有している。`git add -A`・`git stash`・`git clean` を使わず、自分が変えたファイルを名指しで add する。`packages/app/inference/` に触らない。
@@ -137,7 +137,7 @@ it('UT-9261', async () => {
 **ファイル:**
 - 新規: `packages/core/src/site/quadtree.ts`・`site-model.ts`・`site-map.ts`・`map-assets.ts`、`packages/core/src/read.ts`、`packages/core/test/read.test.ts`、`packages/core/test/trace-imports.ts`(`geometry.test.ts` の `trace` を出して共有する)、`packages/app/src/main/bundle/reader/be-read.ts`
 - 変更: `packages/core/src/geometry.ts`(`parseQuadtree` を足す)、`packages/core/package.json`(`exports` に `./read`)、`packages/core/test/geometry.test.ts`(UT-550 を 55 個に)、`packages/bundle-editor-app/src/reader/site-model.ts`・`site-map.ts`・`map-assets.ts`、`packages/bundle-editor-app/src/shared/site-map.ts`
-- 設計書: bundle-editor の詳細設計 `08-app-edit.md` に §1.12、§1.9 の表に `parseQuadtree`、`01-03-app.md` §2.9 の置き場の記述、`test-unit/` の一覧
+- 設計書: bundle-editor の詳細設計 `08-app-edit.md` に §1.37、§1.9 の表に `parseQuadtree`、`01-03-app.md` §2.9 の置き場の記述、`test-unit/` の一覧
 
 **口(作るもの):**
 
@@ -190,7 +190,7 @@ it('UT-2080', () => {
   const [f] = parseSiteModelFloors(JSON.stringify([{ type: 'BUILDING', id: 1, name: 'A 棟', children: [{ type: 'FLOOR', id: 2, name: '1F', scs_z_min: 0, scs_z_max: 3 }] }]));
   expect(f).toMatchObject({ buildingName: 'A 棟', floor: { building: null, id: '2', name: '1F', zMin: 0, zMax: 3 } });
 });
-// UT-2081 入口が出す値の名前は §1.12 の表と一致する(名前の並びを toEqual で比べる)
+// UT-2081 入口が出す値の名前は §1.37 の表と一致する(名前の並びを toEqual で比べる)
 ```
 
 `trace` は `geometry.test.ts` から `test/trace-imports.ts` へ出し、禁じる指定子の一覧を引数で受ける(UT-551 は今の一覧を渡す)。
@@ -199,7 +199,7 @@ it('UT-2080', () => {
 - [ ] **手順 3: core に 4 ファイルと `read.ts` を作り、アプリの 3 ファイルと `shared/site-map.ts` を包みに替える。**
 - [ ] **手順 4: `packages/app/src/main/bundle/reader/be-read.ts` を作る。** `shared/be-core.ts` と同じ形で、`../../../../../core/src/read.ts` から、タスク 3 が使う値と型を再 export するだけ。ここで `cd packages/app && npm run typecheck` を流す。core の読む道のファイルが、`packages/app` の tsconfig の下で型検査を通ることを早めに確かめるため。通らなければ core の側を直す(`packages/app` の tsconfig を緩めない)。
 - [ ] **手順 5: 全部の確かめを流す。** 期待: 直下は今の件数 + 3 件が通り、UT-550 は 55 個。bundle-editor のアプリの試験は書き換えなしで通る。
-- [ ] **手順 6: 設計書を直す**(§1.12 に入口の表と「sharp を辿らない」決まり、§1.9 の表、§2.9 の置き場)。
+- [ ] **手順 6: 設計書を直す**(§1.37 に入口の表と「sharp を辿らない」決まり、§1.9 の表、§2.9 の置き場)。
 - [ ] **手順 7: コミット** — `refactor(bundle-editor): 階と地図の読み手を core へ移し、読むだけの入口を足す(統合の手順 3 の段 2)`
 
 ---
