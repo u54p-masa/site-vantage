@@ -85,11 +85,18 @@ interface PanoKey {
 
 const samePanoKey = (a: PanoKey | null, b: PanoKey): boolean => a !== null && a.handle === b.handle && a.imageId === b.imageId && sameMaskVolumes(a.volumes, b.volumes);
 
-/** 数え上げを進めるか(§73.13.2)。 */
-const countActive = (i: PreviewInput): boolean => i.handle !== null && i.enabled && i.open && i.block === null && i.toolsOk && !i.exporting;
+/**
+ * ヘルパーに頼んでよいか(数え上げとプレビューの共通の条件。§73.13.2・§73.14.4): サイトが開いていて機能の口が真・区画「マスク」を開いている・
+ * 使えない理由が無い・道具の確かめが通った。書き出しの間は、数え上げは止め、プレビューは今の表示を保つので、ここでは見ない。
+ * 重ね表示・点群のプレビューも同じ条件に入切を足して使う。
+ */
+const previewUsable = (i: PreviewInput): boolean => i.handle !== null && i.enabled && i.open && i.block === null && i.toolsOk;
 
-/** パノラマのプレビューを出すか(§73.14.4。書き出しの間は出したまま止めるので、ここでは見ない)。区画「マスク」を開いていなくても出す。 */
-const panoActive = (i: PreviewInput): boolean => i.handle !== null && i.enabled && i.block === null && i.toolsOk && i.panoOn && i.imageId !== null;
+/** 数え上げを進めるか(§73.13.2)。 */
+const countActive = (i: PreviewInput): boolean => previewUsable(i) && !i.exporting;
+
+/** パノラマのプレビューを出すか(§73.14.4。書き出しの間は出したまま止めるので、ここでは見ない)。 */
+const panoActive = (i: PreviewInput): boolean => previewUsable(i) && i.panoOn && i.imageId !== null;
 
 /** 形の読める区画だけ(形の読めない区画はヘルパーも断り、頼みの全体が断られる。§73.13.2)。 */
 const readableVolumes = (volumes: readonly Volume[]): readonly Volume[] => volumes.filter((v) => maskShapeOf(v) !== null);
@@ -370,6 +377,9 @@ export class MaskPreviewService {
     }
     const key: PanoKey = { handle: input.handle!, imageId: input.imageId!, volumes: readableVolumes(input.effective) };
     if (!samePanoKey(this.#panoKey, key)) {
+      // 地点が替わったら、前の地点の覚えをすぐ捨てさせる(待ちの後まで残すと、先読みの棚に前の地点のプレビューつきの粗い段が入る)。
+      // 同じ地点で区画だけ替わったときは、新しい応えが届くまで前の覚えを残す。
+      if (this.#panoKey !== null && this.#panoKey.imageId !== key.imageId && (this.#panoHeld || this.#panoInflight !== null)) this.#dropPano(key.handle);
       this.#panoKey = key;
       this.#panoNeeded = true;
       this.#stopPanoTimer();
@@ -394,11 +404,7 @@ export class MaskPreviewService {
     const handle = this.#site?.handle ?? null;
     const shown = this.#panoShown();
     const refresh = input.imageId !== null && (shown === null || shown.imageId === input.imageId);
-    this.#panoInflight = null;
-    this.#panoHeld = false;
-    this.#panoBusy.set(false);
-    this.#panoFailed.set(false);
-    this.#panoShown.set(null);
+    this.#forgetPano();
     if (handle === null || !input.enabled) return;
     this.#deps.bridge.maskPreviewClear(handle).then(
       () => {
@@ -406,6 +412,21 @@ export class MaskPreviewService {
       },
       () => undefined,
     );
+  }
+
+  /** 待ちの印と覚えを消す(取り消しの IPC は呼ぶ側が送る)。 */
+  #forgetPano(): void {
+    this.#panoInflight = null;
+    this.#panoHeld = false;
+    this.#panoBusy.set(false);
+    this.#panoFailed.set(false);
+    this.#panoShown.set(null);
+  }
+
+  /** 地点が替わった: 前の地点の頼みと覚えをすぐ捨てさせる(画像は読み直さない。新しい地点の画像は覚えの無いまま読まれる)。 */
+  #dropPano(handle: number): void {
+    this.#forgetPano();
+    this.#deps.bridge.maskPreviewClear(handle).catch(() => undefined);
   }
 
   #startPanoTimer(): void {

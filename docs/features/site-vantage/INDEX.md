@@ -306,8 +306,8 @@
 | | 　73.9. 書き出しの画面(レンダラ) (L110) | 10.6KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
 | | 　73.10. 配布物(書き出しの道具の同梱) (L175) | 9.2KB | 配布物(Windows の exe と Ubuntu の AppImage・.deb)は、§73.7… |
 | | 　73.11. 機能試験(E2E)の見本と手順 (L254) | 7.8KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
-| [detailed-design/mask-preview-2.md](detailed-design/mask-preview-2.md) | (全体) | 12.2KB | 区画の処理(ぼかし・モザイク・べた塗り)を、書き出しと同じ計算で今のパノラマに当てて見せる(統合の設… |
-| | 　73.14. パノラマのプレビュー(正距円筒) (L3) | 11.9KB |  |
+| [detailed-design/mask-preview-2.md](detailed-design/mask-preview-2.md) | (全体) | 13.4KB | 区画の処理(ぼかし・モザイク・べた塗り)を、書き出しと同じ計算で今のパノラマに当てて見せる(統合の設… |
+| | 　73.14. パノラマのプレビュー(正距円筒) (L3) | 13.1KB |  |
 | [detailed-design/mask-preview.md](detailed-design/mask-preview.md) | (全体) | 36.6KB | パノラマのプレビュー・重ね表示・点群のプレビュー・写るパノラマの数え上げは、どれも core の s… |
 | | 　73.12. マスクのヘルパー(プレビューと数え上げの土台) (L3) | 24.7KB |  |
 | | 　73.13. 写るパノラマの数え上げ(レンダラ) (L194) | 11.4KB | §73.12 のヘルパーに数え上げを頼むきっかけと、届いた数の表示(機能設計 §73.8)。プレビュ… |
@@ -975,7 +975,7 @@
 | | 　41.3. 描き方 (L31) | 1.6KB | 描く順(§20.5.3 に足す): 地 → 地図 → パノラマの印 → POI の印 → 選んだ P… |
 | | 　41.4. 操作と当たり (L40) | 1.1KB | 当たり: 描いた POI の四角(32 px)の中。重なれば上に描いたもの。POI の当たりをパノラ… |
 | | 　41.5. 試験の口 (L48) | 0.3KB | 口 F(floorMap())の drawn に、描いた POI の印の列 pois(ID・画面の中… |
-| [functional-design/mask.md](functional-design/mask.md) | (全体) | 18.3KB | 要件 §3.79(REQ-1217〜REQ-1223)を実現する。詳細設計は detailed-de… |
+| [functional-design/mask.md](functional-design/mask.md) | (全体) | 18.7KB | 要件 §3.79(REQ-1217〜REQ-1223)を実現する。詳細設計は detailed-de… |
 | | 73. マスク (L3) | 0.4KB |  |
 | | 　73.1. 構成 (L7) | 2.3KB | レンダラ                               main           … |
 | | 　73.2. 区画「マスク」 (L30) | 3.2KB | 右ツールバーのスペースクリアの隣に置く。IVION のサイトでは押せず、ツールチップは「マスク — … |
@@ -985,7 +985,7 @@
 | | 　73.6. 守り (L101) | 0.5KB | bundle・プロジェクトのファイル・出力先のパスは main だけが持つ。レンダラからパスを受け取… |
 | | 　73.7. 試験 (L107) | 1.6KB | 要件 | 本書 | 機能試験 | |
 | | 　73.8. 写るパノラマの数え上げ (L124) | 3.2KB | 統合の手順 4 の設計 §5.7 のうち、行の数と当たるパノラマの一覧(段 4b)。数えるのは ma… |
-| | 　73.9. パノラマのプレビュー(正距円筒) (L136) | 2.5KB | 統合の手順 4 の設計 §5.7 のうち、正距円筒のパノラマのぼかしのプレビュー(段 4b)。キュー… |
+| | 　73.9. パノラマのプレビュー(正距円筒) (L136) | 2.9KB | 統合の手順 4 の設計 §5.7 のうち、正距円筒のパノラマのぼかしのプレビュー(段 4b)。キュー… |
 | [functional-design/measure-2.md](functional-design/measure-2.md) | (全体) | 9.0KB | IVION の計測にある編集の操作(全体の移動・回転、複製、色、説明、フォルダ)と表示の設定(名前・… |
 | | 　12.18. 計測の編集と表示の操作 (L3) | 8.7KB |  |
 | [functional-design/measure-coords.md](functional-design/measure-coords.md) | (全体) | 5.5KB | 計測の座標をサイト座標か地理座標(WGS 84 の経度・緯度と高さ)で出す(REQ-1200〜REQ… |
@@ -1820,7 +1820,7 @@
 | [test-unit/mask-2.yml](test-unit/mask-2.yml) | 定義 | 45 | UT-9421 〜 UT-9465 |
 | [test-unit/mask-3.yml](test-unit/mask-3.yml) | 定義 | 34 | UT-9466 〜 UT-9499 |
 | [test-unit/mask-4.yml](test-unit/mask-4.yml) | 定義 | 51 | UT-9500 〜 UT-9550 |
-| [test-unit/mask-5.yml](test-unit/mask-5.yml) | 定義 | 19 | UT-9551 〜 UT-9569 |
+| [test-unit/mask-5.yml](test-unit/mask-5.yml) | 定義 | 22 | UT-9551 〜 UT-9572 |
 | [test-unit/mask.yml](test-unit/mask.yml) | 定義 | 64 | UT-9357 〜 UT-9420 |
 | [test-unit/measure-coords.yml](test-unit/measure-coords.yml) | 定義 | 20 | UT-9211 〜 UT-9230 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |

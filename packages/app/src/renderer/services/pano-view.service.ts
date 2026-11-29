@@ -193,21 +193,25 @@ export class PanoViewService {
     const alive = (): boolean => gen === this.#gen && this.#port === port && this.current()?.imageId === imageId;
     this.#staging = gen;
     this.#refreshAfterStages = false;
-    for (const stage of ['medium', 'fine'] as const) {
-      const next = await this.#image(handle, imageId, stage);
-      if (!alive()) {
-        next?.bitmap.close();
-        return true;
+    // 途中で抜ける(古い世代になった)・投げたときも、段を読む印を残さない(残ると refreshImage が後回しのままになる)。
+    try {
+      for (const stage of ['medium', 'fine'] as const) {
+        const next = await this.#image(handle, imageId, stage);
+        if (!alive()) {
+          next?.bitmap.close();
+          return true;
+        }
+        // 読めない段は飛ばす(前の段のまま続ける)。前の段より深くなければ絵を捨て、段の名前だけを替える(その段の横は既に満たしている)。
+        if (next === null) continue;
+        if (next.level > shown) {
+          port.setImage(imageId, next.bitmap);
+          shown = next.level;
+        } else next.bitmap.close();
+        this.stage.set(stage);
       }
-      // 読めない段は飛ばす(前の段のまま続ける)。前の段より深くなければ絵を捨て、段の名前だけを替える(その段の横は既に満たしている)。
-      if (next === null) continue;
-      if (next.level > shown) {
-        port.setImage(imageId, next.bitmap);
-        shown = next.level;
-      } else next.bitmap.close();
-      this.stage.set(stage);
+    } finally {
+      if (this.#staging === gen) this.#staging = null;
     }
-    this.#staging = null;
     // 段を読む間に頼まれた読み直し(マスクのプレビューが届いた。§73.14.4)は、頼みより前に出した段の応えで上書きされないよう、読み終えてから行う。
     if (this.#refreshAfterStages) {
       this.#refreshAfterStages = false;

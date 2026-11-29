@@ -445,3 +445,18 @@ describe('UT-9557 refreshImage は今の地点の画像を今の段でもう一�
     expect(p2.log[0]).not.toContain('old');
   });
 });
+
+describe('UT-9572 open の段の読みが投げても・古い世代で抜けても、段を読む印を残さず、後の refreshImage は後回しにならない', () => {
+  it('UT-9572 投げる', async () => {
+    let fail = true;
+    const h = harness({ image: async (r) => (fail && r.stage === 'medium' ? Promise.reject(new Error('ipc')) : jpegImage(`${r.imageId}-${r.stage}`)) });
+    const p = await opened(h);
+    await expect(h.service.open(1)).rejects.toThrow('ipc');
+    fail = false;
+    p.log.length = 0;
+    const before = h.requests.length;
+    await h.service.refreshImage();
+    expect(h.requests.slice(before)).toEqual([{ handle: 5, imageId: 1, stage: 'coarse' }]);
+    expect(p.log).toEqual(['image 1 1-coarse']);
+  });
+});

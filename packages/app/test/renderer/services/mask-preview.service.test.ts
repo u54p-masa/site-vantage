@@ -439,8 +439,8 @@ describe('UT-9559 パノラマのプレビューは、パノラマの表示・�
     t.svc.sync();
     expect(t.livePreview().map((p) => p.ms)).toEqual([MASK_PREVIEW_DEBOUNCE_MS]);
     expect(MASK_PREVIEW_DEBOUNCE_MS).toBe(400);
-    // 何度 sync しても待ちは 1 つ。区画「マスク」を閉じていても頼む(プレビューはパノラマの表示に出す)。
-    t.svc.setSectionOpen(false);
+    // 何度 sync しても待ちは 1 つ(区画「マスク」を閉じたときは UT-9570)。
+    t.svc.sync();
     t.svc.sync();
     expect(t.livePreview()).toHaveLength(1);
     expect(t.bridge.maskPreview).not.toHaveBeenCalled();
@@ -736,5 +736,90 @@ describe('UT-9565 道具の確かめは通ったのにヘルパーが unavailabl
     expect(t.svc.block()).toBe('unavailable');
     t.tools.set({ ok: false, reason: 'nodeTooOld' });
     expect(t.svc.block()).toBe('nodeTooOld');
+  });
+});
+
+describe('UT-9570 パノラマのプレビューは区画「マスク」を開いている間だけ頼む。閉じると取り消して元の画像へ戻し(設定は替えない)、開き直すと 400 ms の後に頼み直す', () => {
+  it('UT-9570 a. 閉じている間は、入切が入でパノラマを見ていても頼まない', () => {
+    const t = setup({ open: false, imageId: 1000001 });
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.livePreview()).toHaveLength(0);
+    expect(t.bridge.maskPreview).not.toHaveBeenCalled();
+    t.svc.setSectionOpen(true);
+    expect(t.livePreview()).toHaveLength(1);
+    t.tickPreview();
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(1);
+  });
+  it('UT-9570 b. 出している・待っている間に閉じると、取り消し・refreshImage・待ちの印を消す。設定は入のまま。開き直すと頼み直す', async () => {
+    const t = setup({ imageId: 1000001 });
+    t.tickPreview();
+    t.previews[0]!(ok({ changed: 2 }));
+    await flush();
+    t.refreshImage.mockClear();
+    t.svc.setSectionOpen(false);
+    expect(t.bridge.maskPreviewClear).toHaveBeenCalledWith(7);
+    t.clears[0]!(ok(null));
+    await flush();
+    expect(t.refreshImage).toHaveBeenCalledTimes(1);
+    expect(t.svc.probePano()).toEqual({ on: true, busy: false, imageId: null, changed: null });
+    expect(t.patches).toEqual([]);
+    // 開き直す: 400 ms の後に頼み直す。待っている間に閉じても同じく取り消す。
+    t.svc.setSectionOpen(true);
+    expect(t.livePreview()).toHaveLength(1);
+    t.tickPreview();
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(2);
+    expect(t.svc.panoPreviewBusy()).toBe(true);
+    t.svc.setSectionOpen(false);
+    expect(t.svc.panoPreviewBusy()).toBe(false);
+    expect(t.bridge.maskPreviewClear).toHaveBeenCalledTimes(2);
+    t.previews[1]!(ok({ changed: 2 }));
+    await flush();
+    expect(t.svc.probePano().imageId).toBeNull();
+    // 待ちの間引き(頼む前)に閉じると、頼まず、取り消しも送らない。
+    t.svc.setSectionOpen(true);
+    t.svc.setSectionOpen(false);
+    t.tickPreview();
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(2);
+    expect(t.bridge.maskPreviewClear).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('UT-9571 地点が替わると、前の地点の覚えを待ちの前にすぐ捨てさせ(maskPreviewClear)、新しい地点は 400 ms の後に頼む。同じ地点で区画だけ替わったときは捨てさせない', () => {
+  it('UT-9571 順', async () => {
+    const t = setup({ imageId: 1000001 });
+    t.tickPreview();
+    t.previews[0]!(ok({ changed: 2 }));
+    await flush();
+    t.refreshImage.mockClear();
+    // 同じ地点で区画だけ: 取り消しは送らない(新しい応えまで前の覚えを残す)。
+    t.effective.set([vol('a', MOVED)]);
+    t.svc.sync();
+    expect(t.bridge.maskPreviewClear).not.toHaveBeenCalled();
+    t.tickPreview();
+    t.previews[1]!(ok({ changed: 1 }));
+    await flush();
+    t.refreshImage.mockClear();
+    // 別の地点: sync の時点で取り消しを送り、待ちの印と覚えを消す。頼みは 400 ms の後。
+    t.imageId.set(2000001);
+    t.svc.sync();
+    expect(t.bridge.maskPreviewClear).toHaveBeenCalledTimes(1);
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(2);
+    expect(t.svc.probePano().imageId).toBeNull();
+    expect(t.livePreview()).toHaveLength(1);
+    t.clears[0]!(ok(null));
+    await flush();
+    expect(t.refreshImage).not.toHaveBeenCalled();
+    t.tickPreview();
+    expect(t.bridge.maskPreview.mock.calls.at(-1)![1]).toBe(2000001);
+    // 応えを待っている間に移っても、すぐ取り消す(前の応えは採らない)。
+    t.imageId.set(3000001);
+    t.svc.sync();
+    expect(t.bridge.maskPreviewClear).toHaveBeenCalledTimes(2);
+    expect(t.svc.panoPreviewBusy()).toBe(false);
+    // 頼む前の地点の替わり(覚えも頼みも無い)では送らない。
+    t.imageId.set(1000001);
+    t.svc.sync();
+    expect(t.bridge.maskPreviewClear).toHaveBeenCalledTimes(2);
   });
 });

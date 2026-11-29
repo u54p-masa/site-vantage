@@ -3,6 +3,7 @@
 # タスク 4(UT-9551〜UT-9569): パノラマのプレビュー(正距円筒。§73.14)。MaskServiceBackend(ホストは作り物)、ViewerService(通信の口は偽物)、
 # 土台の上に描く関数(canvas と復号は作り物)、PanoViewService.refreshImage・MaskService.effectiveVolumes・MaskPreviewService(bridge は作り物、時計は偽)、
 # 区画の部品(作り物の注入。テンプレートは原文で見る)、配線の原文、試験の口、preload。タスク 3 の見直しの直し(UT-9563〜UT-9565)もここに置く。
+# タスク 4 の見直しの直し(UT-9570〜UT-9572): 区画を開いている間だけ出す・地点の替わりですぐ捨てさせる・段を読む印の外し。
 cases:
   - id: UT-9551
     type: blackbox
@@ -110,7 +111,7 @@ cases:
     design_ref: "detailed-design.md §73.14.4"
     spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
     implemented: true
-    input: "a. 入切が切でパノラマ、入で点群、入でパノラマ(区画を閉じても)。形の読めない区画を混ぜる。応える b. 形を 3 回続けて替える。中身の同じ列。別の地点へ移る c. 待つ間に別の地点へ移ってから応える。移った先の頼みを待つ間に点群へ戻ってから応える"
+    input: "a. 入切が切でパノラマ、入で点群、入でパノラマ(区画を閉じたときは UT-9570)。形の読めない区画を混ぜる。応える b. 形を 3 回続けて替える。中身の同じ列。別の地点へ移る c. 待つ間に別の地点へ移ってから応える。移った先の頼みを待つ間に点群へ戻ってから応える"
     expected: "a. パノラマで入のときだけ 400 ms の待ちが 1 つ、送るのは (7, 地点, 形の読める区画だけ)。待つ間は busy、応えで busy が消え refreshImage 1 回、試験の口に地点と changed。同じ入力では頼み直さない b. 待ちは始め直され 1 回だけ最後の形で頼む。同じ中身では頼まない。移ると新しい地点で頼む c. refreshImage を呼ばず、点群へ戻った後の応えは採らない"
   - id: UT-9560
     type: blackbox
@@ -232,3 +233,39 @@ cases:
     implemented: true
     input: "maskPreview(4, 1000001, [], '/etc/passwd')、maskPreviewClear(4, '/etc/passwd')"
     expected: "invoke は [mask:preview, 4, 1000001, []] と [mask:preview-clear, 4] だけ"
+  - id: UT-9570
+    type: blackbox
+    title: "パノラマのプレビューは区画「マスク」を開いている間だけ頼む。閉じると取り消して元の画像へ戻し(設定は替えない)、開き直すと 400 ms の後に頼み直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(パノラマのプレビュー・previewUsable)"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "a. 区画を閉じたまま、入切が入でパノラマを見て時計を進める。区画を開く b. 覚えた後に閉じて取り消しに応える。開き直して頼み、応えの前に閉じて前の頼みに応える。開いてすぐ閉じてから時計を進める"
+    expected: "a. 閉じている間は待ちも頼みも無く、開くと 400 ms の後に 1 回 b. maskPreviewClear(7) と応えの後の refreshImage、試験の口は on のまま他は空、設定は書かない。開き直すと頼み、閉じると busy が消えて取り消しが 2 回目、前の応えは採らない。頼む前に閉じれば頼みも取り消しも無い"
+  - id: UT-9571
+    type: blackbox
+    title: "地点が替わると前の地点の覚えを待ちの前にすぐ捨てさせ(maskPreviewClear)、新しい地点は 400 ms の後に頼む。同じ地点で区画だけ替わったときは捨てさせない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(パノラマのプレビュー)"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "覚えた後に同じ地点で区画を替えて応える。別の地点へ移って sync、取り消しに応え、時計を進める。応えを待つ間に別の地点へ移る。頼む前に地点を替える"
+    expected: "同じ地点では取り消しを送らない。移ると sync の時点で取り消しを送り(頼みは 400 ms の後)、試験の口の地点が消え、refreshImage を呼ばない。待つ間に移るとすぐ取り消して busy が消える。頼む前の替わりでは送らない"
+  - id: UT-9572
+    type: whitebox
+    title: "PanoViewService.open の段の読みが投げても段を読む印を残さず、後の refreshImage は後回しにならない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/pano-view.service.ts の PanoViewService.open・refreshImage"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "中くらいの段の読みが reject する bridge でパノラマ 1 を開き、読めるように戻して refreshImage"
+    expected: "open は reject。refreshImage は今の段(粗い)をすぐ読んで setImage する"
