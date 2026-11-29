@@ -243,3 +243,15 @@ cases:
     implemented: true
     input: "実物の esbuild を write: false・metafile: true で reader-entry.ts に流す"
     expected: "誤りなく束ねられ、metafile の inputs に node_modules/sharp を含むパスが無く、core の read.ts を含み、yauzl と fast-png は直下の node_modules から来て、packages/app/node_modules からは何も来ない"
+  - id: UT-9324
+    type: blackbox
+    title: "open を cancel すると aborted が返り、bundle を閉じて状態を残さず、解凍を始めない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(取り消された open)"
+    design_ref: "detailed-design.md §72.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "open を送り、その応答を待たずに同じ番号の cancel を送る。open の処理が終わった後に、同じ読み手で別の番号の open を送る"
+    expected: "番号 1 への応答は failed(aborted)の 1 つだけ。extract は 1 つも来ず、bundle のファイルも作業フォルダの下のファイルも開いたままにしない(Linux の /proc/self/fd で確かめる)。2 度目の open は opened で、解凍が done まで進む"

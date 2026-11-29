@@ -348,3 +348,23 @@ describe('UT-9279 解凍を待つ cloud の読みがあっても、pano の読�
     expect(failedError(await h.reply(10))).toEqual({ kind: 'aborted' });
   });
 });
+
+describe('UT-9324 open を cancel すると bundle を閉じて状態を残さず、解凍を始めない', () => {
+  it('aborted → extract なし・開いたファイルなし → もう一度開ける', T, async () => {
+    const where = place();
+    const h = harness();
+    // handle は応答を送り終えるまで返らないので、待たずに cancel を送る。
+    const opening = h.reader.handle({ t: 'open', id: 1, path: where.path, workRoot: where.workRoot, workLimitBytes: BUNDLE_WORK_LIMIT_BYTES });
+    await h.reader.handle({ t: 'cancel', id: 1 });
+    await opening;
+    expect(failedError(await h.reply(1))).toEqual({ kind: 'aborted' });
+    expect(h.messages.filter((m) => 'id' in m && m.id === 1)).toHaveLength(1);
+    expect(h.messages.some((m) => m.t === 'extract')).toBe(false);
+    // bundle(zip)も作業フォルダの下のファイルも開いたままにしない。
+    expect(openFilesUnder(where.root)).toEqual([]);
+    const m = await h.open(where, 2);
+    expect(m.t).toBe('opened');
+    await h.extractDone();
+    await h.close();
+  });
+});

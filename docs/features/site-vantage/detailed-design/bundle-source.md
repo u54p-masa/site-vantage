@@ -95,7 +95,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 |---|---|
 | `open`(`id`・`path`・`workRoot`・`workLimitBytes`) | `opened`(要約 `BundleSummary`)か `failed` |
 | `read`(`id`・`file: BundleFileRef`・`offset`・`length`) | `bytes` か `failed` |
-| `cancel`(`id`) | その番号へ `failed`(`aborted`)。後から出た結果は捨てる |
+| `cancel`(`id`) | その番号へ `failed`(`aborted`)。後から出た結果は捨てる。取り消された `open` は、開き終えた bundle を閉じて状態を残さず、解凍を始めない(次の `open` で開ける。UT-9324) |
 | `close` | 解凍を止め、待っている要求を全部 `failed`(`aborted`)にしてから `closed` |
 | — | `extract`(解凍の進み具合。§72.4) |
 

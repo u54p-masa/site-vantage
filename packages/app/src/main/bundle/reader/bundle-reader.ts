@@ -108,18 +108,27 @@ export class BundleReader {
       switch (message.t) {
         case 'open': {
           let opened: OpenState | null = null;
-          await this.#request(message.id, async () => {
+          const sent = await this.#request(message.id, async () => {
             const result = await this.#open(message.path, message.workRoot, message.workLimitBytes);
             opened = result.state;
             return { t: 'opened', id: message.id, summary: result.summary };
           });
-          // opened を送った後に解凍を始める(§72.4)。
           const state = opened as OpenState | null;
-          if (state !== null && !state.closed) state.extraction = this.#extractAll(state);
+          if (state === null || state.closed) return;
+          if (!sent) {
+            // 取り消された open(§72.3): 開いた bundle を閉じて状態を残さず、解凍を始めない。
+            if (this.#state === state) this.#state = null;
+            state.closed = true;
+            await state.bundle.close().catch(() => undefined);
+            return;
+          }
+          // opened を送った後に解凍を始める(§72.4)。
+          state.extraction = this.#extractAll(state);
           return;
         }
         case 'read':
-          return await this.#request(message.id, async () => ({ t: 'bytes', id: message.id, bytes: await this.#read(message.file, message.offset, message.length) }));
+          await this.#request(message.id, async () => ({ t: 'bytes', id: message.id, bytes: await this.#read(message.file, message.offset, message.length) }));
+          return;
         case 'cancel':
           if (this.#pending.delete(message.id)) this.#post({ t: 'failed', id: message.id, error: { kind: 'aborted' } });
           return;
@@ -132,8 +141,8 @@ export class BundleReader {
     }
   }
 
-  /** 番号つきの要求を処理し、待っている番号なら結果か failed を送る。 */
-  async #request(id: number, run: () => Promise<FromReader>): Promise<void> {
+  /** 番号つきの要求を処理し、待っている番号なら結果か failed を送る。送ったら真(取り消し・閉じで送らなかったら偽)。 */
+  async #request(id: number, run: () => Promise<FromReader>): Promise<boolean> {
     this.#pending.add(id);
     let reply: FromReader;
     try {
@@ -141,7 +150,9 @@ export class BundleReader {
     } catch (error) {
       reply = { t: 'failed', id, error: toReaderError(error) };
     }
-    if (this.#pending.delete(id)) this.#post(reply);
+    if (!this.#pending.delete(id)) return false;
+    this.#post(reply);
+    return true;
   }
 
   #post(message: FromReader): void {
