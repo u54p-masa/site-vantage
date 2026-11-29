@@ -503,7 +503,7 @@ describe('UT-9489 main の試験の口 mask() はレンダラの式を評価し�
     const hooks = hooksGlobal()!;
     const exec = vi.mocked(fake.webContents()!.executeJavaScript);
     const row = { id: 'm1', name: 'マスク 1', summary: ['mask.method.gaussian', 'mask.cloud.cut'], readable: true, outlined: false };
-    const value = { status: 'ready', rows: [row], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'idle', counts: [], panoPreview: { on: true, busy: false, imageId: null, changed: null }, overlay: { on: false, imageId: null, coarse: null, volumes: 0 }, cloudPreview: { on: false, busy: false, applied: false } };
+    const value = { status: 'ready', rows: [row], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'idle', counts: [], panoPreview: { on: true, busy: false, imageId: null, changed: null }, overlay: { on: false, imageId: null, coarse: null, volumes: 0, failed: false }, cloudPreview: { on: false, busy: false, failed: false, applied: false } };
     exec.mockResolvedValueOnce(value);
     expect(await hooks.mask()).toEqual(value);
     expect(exec).toHaveBeenLastCalledWith(RENDERER_MASK_EXPRESSION);

@@ -67,8 +67,13 @@ const MASK_PAINT_KEY_MAX = 100_000;
 /** 重ね表示の段(§73.15.1。統合の計画の決めた値)。落ち着いたときは段 2、粗い追従は段 0 と粗い隠れの判定。 */
 export const MASK_OVERLAY_FINE_LEVEL = 2;
 export const MASK_OVERLAY_COARSE_LEVEL = 0;
-/** 重ね表示の幅の上限(画素。テクスチャを 4,096 × 2,048 までにする)。越えたら 1 つ粗い段で頼み直す。 */
+/**
+ * 重ね表示の大きさの上限(画素。§73.15.1)。正距円筒は幅 4,096 × 高さ 2,048、キューブは面の一辺 1,024(6 面で正距円筒と同じ角の細かさ)。
+ * 越えたら、上限に収まるまで何段下げるかを最初の応えの大きさから 1 度に決めて頼み直す。段 0 でも越えるなら invalid。
+ */
 export const MASK_OVERLAY_MAX_WIDTH = 4096;
+export const MASK_OVERLAY_MAX_HEIGHT = 2048;
+export const MASK_OVERLAY_MAX_FACE = 1024;
 
 /** 覚えているプレビュー(1 地点ぶん。§73.14.1)。 */
 interface RememberedPreview {
@@ -142,6 +147,46 @@ function cloudPaintOf(line: CloudPreviewPaintLine): MaskCloudPaint {
   const keys = typedFromBase64(line.keys, capacity, (n) => new Float64Array(n));
   if (!keys.includes(VOXEL_EMPTY)) throw new IvionError('invalid');
   return { key: line.id, kind: 'voxel', grid: line.grid, capacity, keys, colors: typedFromBase64(line.colors, capacity, (n) => new Uint32Array(n)) };
+}
+
+/** 重ね表示の応えの大きさ(幅・高さ)が上限に収まるまでに下げる段の数(§73.15.1。段を 1 つ下げると幅と高さは半分。収まっていれば 0)。 */
+function overlayLevelsOver(value: OverlayValue): number {
+  const [maxW, maxH] = value.format === 'cubemap' ? [MASK_OVERLAY_MAX_FACE, MASK_OVERLAY_MAX_FACE] : [MASK_OVERLAY_MAX_WIDTH, MASK_OVERLAY_MAX_HEIGHT];
+  let down = 0;
+  while (value.width / 2 ** down > maxW || value.height / 2 ** down > maxH) down++;
+  return down;
+}
+
+const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+const isSize = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
+
+/** 重ね表示の応えの大きさを確かめる(§73.15.1): 方式が正距円筒かキューブ、幅・高さが正の整数。合わなければ invalid。 */
+function checkedOverlaySize(value: OverlayValue): OverlayValue {
+  if ((value.format !== 'equirect' && value.format !== 'cubemap') || !isSize(value.width) || !isSize(value.height)) throw new IvionError('invalid');
+  return value;
+}
+
+/**
+ * ヘルパーの重ね表示の値 → IPC の値(§73.15.1)。矩形はどれも面の中(正距円筒は面 0 の幅 × 高さ、キューブは面 0〜5 の一辺 × 一辺)にあり、
+ * 区分のバイト列の長さは矩形の幅 × 高さでなければ invalid(レンダラが面ごとに幅 × 高さ × 4 の画素を作るため)。区画の id と invalid は文字列。
+ */
+function overlayOf(imageId: number, value: OverlayValue): MaskOverlayValue {
+  const W = value.width;
+  const H = value.format === 'equirect' ? value.height : value.width;
+  const faces = value.format === 'equirect' ? 1 : 6;
+  if (!value.invalid.every((id) => typeof id === 'string')) throw new IvionError('invalid');
+  const volumes = value.volumes.map((v) => {
+    if (typeof v !== 'object' || v === null || typeof v.id !== 'string' || !Array.isArray(v.rects)) throw new IvionError('invalid');
+    const rects = v.rects.map((r) => {
+      if (typeof r !== 'object' || r === null || !isCount(r.face) || r.face >= faces || !isCount(r.x) || !isCount(r.y) || !isSize(r.width) || !isSize(r.height)) throw new IvionError('invalid');
+      if (r.x + r.width > W || r.y + r.height > H || typeof r.classes !== 'string') throw new IvionError('invalid');
+      const classes = fromBase64(r.classes);
+      if (classes.length !== r.width * r.height) throw new IvionError('invalid');
+      return { face: r.face, x: r.x, y: r.y, width: r.width, height: r.height, classes };
+    });
+    return { id: v.id, rects };
+  });
+  return { imageId, format: value.format, width: value.width, height: value.height, volumes, invalid: [...value.invalid] };
 }
 
 const rowOf = (id: string, status: KeyStatus): MaskCountRow => ({ id, done: status.done, total: status.total, found: status.found, unreadable: status.unreadable });
@@ -219,6 +264,7 @@ export class MaskServiceBackend {
    * ヘルパーに頼み、返った一番細かい段のタイル(変わる所だけ)を覚えて、その数を返す。区画は送る前に全部確かめる(数え上げと同じ)。
    * 前のプレビューの頼みは取り消す(前の頼みは aborted)。別の地点の頼みが来たら前の覚えを捨て、同じ地点なら新しい応えが届くまで前の覚えを残す。
    * 書き出しの間はヘルパーへ送らずに aborted(覚えはそのまま)。応えを待つ間に bundle が替わった・閉じた・取り消したら、覚えずに aborted。
+   * ヘルパーの失敗(aborted のほか)は、その地点の前の覚えを捨ててから断る(前の結果を失敗の横に残さない)。
    */
   async preview(handle: number, imageId: unknown, volumes: unknown): Promise<MaskPreviewResult> {
     if (!Number.isSafeInteger(imageId) || (imageId as number) < 0) throw badArgument();
@@ -248,7 +294,10 @@ export class MaskServiceBackend {
       run.call = call;
       tiles = await call.promise;
     } catch (error) {
-      throw toServiceError(error);
+      const failure = toServiceError(error);
+      // 失敗(取りやめのほか)は、その地点の前の覚えを捨てる(レンダラは画像を読み直して、失敗の印の横に元の画像を出す。§73.14.1)。
+      if (failure.kind !== 'aborted' && !run.cancelled && this.#remembered?.bundle === bundle && this.#remembered.imageId === pano.imageId) this.#remembered = null;
+      throw failure;
     } finally {
       if (this.#preview === run) this.#preview = null;
     }
@@ -259,8 +308,9 @@ export class MaskServiceBackend {
 
   /**
    * 当たる範囲の重ね表示(§73.15.1)。地点・区画の確かめはプレビューと同じ。パノラマの方式が「なし」の区画も送る(縁だけを描くため)。
-   * 段は main が決める: coarse は段 0 と粗い隠れの判定、偽は段 2 で頼み、応えの幅が 4,096 を越えたら 1 つ粗い段で頼み直して、
-   * そのデータセットで使う段として覚える(次からは覚えた段で頼む)。前の重ね表示の頼みは取り消す(前の頼みは aborted)。
+   * 段は main が決める: coarse は段 0 と粗い隠れの判定、偽は段 2 で頼み、応えの大きさが上限(正距円筒は 4,096 × 2,048、キューブは面の一辺 1,024)を
+   * 越えたら、収まるまでの段の数を 1 度に求めて下げた段で 1 回だけ頼み直し、そのデータセットで使う段として覚える(次からは覚えた段で頼む)。
+   * 段 0 でも越える・応えの形が合わない(大きさが正の整数でない・矩形が面の外・区分の長さが違う)なら invalid。前の重ね表示の頼みは取り消す(前の頼みは aborted)。
    * 書き出しの間はヘルパーへ送らずに aborted。応えを待つ間に bundle が替わった・閉じた・取り消したら aborted。
    */
   async overlay(handle: number, imageId: unknown, volumes: unknown, coarse: unknown): Promise<MaskOverlayValue> {
@@ -281,31 +331,31 @@ export class MaskServiceBackend {
     const host = this.#hostFor(bundle);
     const run: OverlayRun = { call: null, cancelled: false };
     this.#overlay = run;
-    let level = coarse ? MASK_OVERLAY_COARSE_LEVEL : (levels.get(pano.dataset) ?? MASK_OVERLAY_FINE_LEVEL);
+    const level = coarse ? MASK_OVERLAY_COARSE_LEVEL : (levels.get(pano.dataset) ?? MASK_OVERLAY_FINE_LEVEL);
+    const ask = async (at: number): Promise<OverlayValue> => {
+      const call = host.overlay({ pano: pano.imageId, volumes: volumes as Volume[], occlusion, level: at, coarse });
+      run.call = call;
+      try {
+        return await call.promise;
+      } catch (error) {
+        throw toServiceError(error);
+      }
+    };
     let value: OverlayValue;
     try {
-      for (;;) {
-        const call = host.overlay({ pano: pano.imageId, volumes: volumes as Volume[], occlusion, level, coarse });
-        run.call = call;
-        value = await call.promise;
-        if (run.cancelled || coarse || value.width <= MASK_OVERLAY_MAX_WIDTH || level === 0) break;
-        level -= 1;
-        levels.set(pano.dataset, level);
+      value = await ask(level);
+      const down = run.cancelled ? 0 : overlayLevelsOver(checkedOverlaySize(value));
+      if (down > 0) {
+        if (coarse || level - down < 0) throw new IvionError('invalid');
+        levels.set(pano.dataset, level - down);
+        value = await ask(level - down);
+        if (!run.cancelled && overlayLevelsOver(checkedOverlaySize(value)) > 0) throw new IvionError('invalid');
       }
-    } catch (error) {
-      throw toServiceError(error);
     } finally {
       if (this.#overlay === run) this.#overlay = null;
     }
     if (run.cancelled || this.#host !== host || this.#deps.current() !== bundle) throw new IvionError('aborted');
-    return {
-      imageId: pano.imageId,
-      format: value.format,
-      width: value.width,
-      height: value.height,
-      volumes: value.volumes.map((v) => ({ id: v.id, rects: v.rects.map((r) => ({ face: r.face, x: r.x, y: r.y, width: r.width, height: r.height, classes: fromBase64(r.classes) })) })),
-      invalid: value.invalid,
-    };
+    return overlayOf(pano.imageId, value);
   }
 
   /**

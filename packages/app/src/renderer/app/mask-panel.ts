@@ -88,6 +88,13 @@ type MaskPreviewToggle = 'panoPreview' | 'overlay' | 'cloudPreview';
         } @else if (preview.panoPreviewFailed()) {
           <span class="preview-failed" role="status" data-testid="mask-preview-failed">{{ i18n.t('mask.preview.failed') }}</span>
         }
+        <!-- 重ね表示・点群のプレビューの失敗の印(パノラマのプレビューと同じ姿。§73.15.2・§73.16.2) -->
+        @if (preview.overlayFailed()) {
+          <span class="preview-failed" role="status" data-testid="mask-overlay-failed">{{ i18n.t('mask.preview.overlayFailed') }}</span>
+        }
+        @if (preview.cloudPreviewFailed()) {
+          <span class="preview-failed" role="status" data-testid="mask-cloud-preview-failed">{{ i18n.t('mask.preview.cloudFailed') }}</span>
+        }
       </div>
 
       <!-- 書き出しの進み具合(段の名前・棒・取り消し。total が 0 なら不定の棒)と結果の行(§73.9.3) -->

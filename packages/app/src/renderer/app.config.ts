@@ -343,7 +343,7 @@ export const appConfig: ApplicationConfig = {
         bridge.onMaskService((event) => preview.serviceEvent(event));
         // サイト・区画の列・状態・道具・書き出し・パノラマの表示・入切の替わりに合わせて頼む・取り消す(§73.13.2・§73.14.4)。
         effect(() => preview.sync());
-        // 区画「マスク」を開いている間だけ数える(行のホバーを外す effect と同じ値を読む。§73.13.2)。
+        // 区画「マスク」を開いているかを入れる(行のホバーを外す effect と同じ値を読む。マスクの編集のセッションの間は、閉じていても MaskPreviewService が続ける。§73.13.2)。
         effect(() => {
           const right = settings.settings().panels.right;
           const open = right.open && right.section === 'mask';

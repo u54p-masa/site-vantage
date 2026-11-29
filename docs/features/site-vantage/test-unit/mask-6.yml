@@ -2,6 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 6 の続き(UT-9596〜UT-9596): 当たる範囲の重ね表示(§73.15)。
 # タスク 7(UT-9597〜UT-9622): 点群のプレビュー(§73.16)と、パノラマのプレビュー・重ね表示の取りやめの後の 1 回の頼み直し(§73.14.4・§73.15.2)。
+# 全体のレビューの直し(UT-9623〜UT-9639): 子の行の確かめ・重ね表示の大きさ・失敗の印・頼む条件・点群の印の外し・機能をまたぐ sync(§73.12〜§73.16)。
 cases:
   - id: UT-9596
     type: blackbox
@@ -257,7 +258,7 @@ cases:
     expected: "待ちなし、maskCloudPreview を呼ばず、cloudJudge は null"
   - id: UT-9617
     type: blackbox
-    title: "試験の口: parseMaskProbe は点群のプレビュー(cloudPreview の on・busy・applied)を受け、鍵の過不足・型の違う値で null"
+    title: "試験の口: parseMaskProbe は点群のプレビュー(cloudPreview の on・busy・failed・applied)を受け、鍵の過不足・型の違う値で null"
     origin: agent
     status: active
     priority: high
@@ -265,7 +266,7 @@ cases:
     design_ref: "detailed-design.md §73.16.2"
     spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
-    input: "合う値 2 つと、欠けた鍵・余分な鍵・型の違う値 7 つ"
+    input: "合う値 2 つと、欠けた鍵・余分な鍵・型の違う値 9 つ(全体のレビューの直しで failed の型違いと欠けを足した)"
     expected: "そのまま受ける。null"
   - id: UT-9618
     type: blackbox
@@ -327,3 +328,207 @@ cases:
     implemented: true
     input: "頼みを走らせて空の列を頼む。ホストの無い間に空の列を頼む"
     expected: "前の頼みは取り消されて aborted、空で応え、ホストも頼みも増えない。ホストを作らない"
+  - id: UT-9623
+    type: blackbox
+    title: "形の合わない子の行は捨てて投げない。頼みの id を持つ失敗の res は誤りの形が読めなくても INTERNAL で断り、overlay・cloudPreview の値がオブジェクトでなければ INTERNAL"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost(#line・#dispatch・convert)"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "a. 数え上げの間に pano の無い・null・dataset が数の・hits も error も無い・hits が数の並び・id が文字列の counted b. JSON の素の値・id の無い res・ok の無い res・ok が文字列の res、error の無い失敗の res、error.code が数の失敗の res c. overlay の値が文字列・null・volumes が文字列、cloudPreview の値が配列"
+    expected: "a. どれも投げず、台帳も onCounted も動かない。その後の形の合う counted は届く b. 捨てた行では頼みは解けず、形の合う応えで解ける。失敗の res の 2 つは INTERNAL c. 4 つとも INTERNAL、状態は ready のまま"
+  - id: UT-9624
+    type: blackbox
+    title: "overlay は応えの大きさ・矩形・区分の長さを確かめ、合わなければ invalid"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.overlay(checkedOverlaySize・overlayOf)"
+    design_ref: "detailed-design.md §73.15.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "a. 幅 0・高さ −4・幅 8.5・高さ '4'・幅が安全な整数の外・方式 cylinder b. 幅 8 × 高さ 4 の正距円筒とキューブ(一辺 8)に、右へはみ出す・下へはみ出す・x が −1・正距円筒の面 1・キューブの面 6・キューブの下へはみ出す・幅 0・区分の長さ違い・区分が数の矩形、id が数・rects が文字列・区画が null・invalid に数。右下の隅とキューブの面 5 の下の行にちょうど収まる矩形"
+    expected: "a. どれも invalid b. 外れはどれも invalid、ちょうど収まる 2 つは通る"
+  - id: UT-9625
+    type: blackbox
+    title: "overlay の段は最初の応えの大きさから 1 度に決める: 上限に収まるまで下げる段の数を求めて 1 回だけ頼み直し、段 0 でも越えれば invalid"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.overlay(overlayLevelsOver)"
+    design_ref: "detailed-design.md §73.15.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "a. 段 2 の幅 16,384 → 頼み直しに 4,096、同じデータセットの別の地点 b. 段 2 の幅 32,768。別の地点で 8,192 → 頼み直しも 8,192 c. キューブの一辺 2,048 → 1,024。正距円筒の幅 4,096 × 高さ 4,096 → 2,048"
+    expected: "a. 頼みの段は [2, 0] で幅 4,096、次は段 0 b. 頼み直さずに invalid。頼み直しは段 1 で、まだ越えるので invalid c. 段 [2, 1] でキューブの 1,024 を返す。高さで越えた正距円筒は段 0 で頼み直す"
+  - id: UT-9626
+    type: blackbox
+    title: "preview のヘルパーの失敗(aborted のほか)は、その地点の覚えを捨ててから断る。aborted では覚えを残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.preview"
+    design_ref: "detailed-design.md §73.14.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "地点 P を覚えた後、同じ地点の頼みを ABORTED・NVR_FORMAT・MASK_SERVICE_UNAVAILABLE で断る"
+    expected: "ABORTED は aborted で覚えは残る。NVR_FORMAT は invalid、MASK_SERVICE_UNAVAILABLE は unsupported で、どちらも panoPatches(1, P) が null"
+  - id: UT-9627
+    type: blackbox
+    title: "取り消しを無視して後から解けるホストでも、ホストを替えた後の古い応え・知らせは、新しいホストの台帳にもレンダラにも届かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend(#hostFor・count・preview)"
+    design_ref: "detailed-design.md §73.12.5・§73.12.6"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "取り消しと shutdown で頼みを断らない作り物のホストで count と preview を待つ間に、別の bundle の count。古いホストが counted・状態・count の解決・preview の解決を起こす"
+    expected: "古いホストは止めて count を 1 回取り消す。古い count・preview は aborted、知らせは増えず、新しい台帳は done 0、覚えは無く、状態は idle。新しい count は null"
+  - id: UT-9628
+    type: blackbox
+    title: "点群のプレビュー: 頼みを待つ間に集めが要らなくなる(ぼかしを切り取りに替える・区画を消す)と、空の列の maskCloudPreview で main の頼みを 1 回取り消し、元の頼みの aborted で頼み直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#runCloud・#cloudCancelFor)"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cross.service.test.ts
+    implemented: true
+    input: "切り取りとぼかしで頼みを待つ間に、ぼかしを切り取りに替える・ぼかしを消す。400 ms の後、元の頼みに aborted、取り消しに空で応える。待っていないときに区画を消す"
+    expected: "待ちの間は送らず、400 ms の後に [7, []] を 1 回、busy は偽で判定は作る。応えの後も待ちと頼みは増えない。待っていなければ送らない"
+  - id: UT-9629
+    type: blackbox
+    title: "パノラマのプレビューの応えが changed 0 で、その地点に前に出したプレビューが無い・changed 0 だったなら refreshImage を呼ばない。変わるタイルがあった後の 0 は呼ぶ"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#sendPano)"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/services/mask-preview-cross.service.test.ts
+    implemented: true
+    input: "同じ地点で応えを 0・0・3・0・0 と返し、別の地点へ移って 0"
+    expected: "refreshImage の回数は 0・0・1・2・2、別の地点の 0 でも 2 のまま。probePano の changed は 0"
+  - id: UT-9630
+    type: blackbox
+    title: "パノラマのプレビューの失敗は、印を立て、最後の応えを捨て、その地点を見たままなら refreshImage で元の画像へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#failPano)"
+    design_ref: "detailed-design.md §73.14.4"
+    spec_file: packages/app/test/renderer/services/mask-preview-cross.service.test.ts
+    implemented: true
+    input: "変わる 4 枚の応えの後、次の頼みを invalid の Result と reject で失敗させる。パノラマを出た後に失敗する"
+    expected: "panoPreviewFailed が真、probePano の imageId・changed は null、refreshImage は 2 回目。出た後の失敗は読み直さない"
+  - id: UT-9631
+    type: blackbox
+    title: "重ね表示の失敗(aborted のほか)で overlayFailed を立てる。次の頼み・入切を切・区画を閉じる・bundle を替えると偽に戻し、probe の failed に出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#sendOverlay・#stopOverlay)"
+    design_ref: "detailed-design.md §73.15.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cross.service.test.ts
+    implemented: true
+    input: "invalid で失敗、次の頼み・成功・aborted、失敗の後に入切を切・区画を閉じる・bundle を替える、bridge が reject する"
+    expected: "失敗で真(probeOverlay の failed も真)、次の頼みで偽、成功と aborted は偽、切・閉じ・bundle の替わりで偽、reject は真"
+  - id: UT-9632
+    type: blackbox
+    title: "点群のプレビューの塗り方の頼みの失敗(aborted のほか)で cloudPreviewFailed を立てる。次の頼み・入切を切・区画を閉じる・bundle を替えると偽に戻し、probe の failed に出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#runCloud・#stopCloud)"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cross.service.test.ts
+    implemented: true
+    input: "invalid の Result と reject で失敗、次の頼みと成功、失敗の後に入切を切・区画を閉じる・bundle を替える"
+    expected: "失敗で真(probeCloud は { on: true, busy: false, failed: true })、次の頼みで偽、成功で偽、切・閉じ・bundle の替わりで偽"
+  - id: UT-9633
+    type: blackbox
+    title: "頼みの条件は「区画「マスク」を開いている、またはマスクの編集のセッションの間」: 閉じたまま浮かせた枠で編集する間は数え上げとプレビューを続け、セッションが終わると止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#input の open)"
+    design_ref: "detailed-design.md §73.13.2・§73.14.4"
+    spec_file: packages/app/test/renderer/services/mask-preview-cross.service.test.ts
+    implemented: true
+    input: "区画を閉じたまま editing を真にする・偽にする。セッション無しで区画を開く。開いたまま editing を真・偽にする"
+    expected: "閉じたままの editing で maskPreview と maskCount を 1 回ずつ、終わると maskCountCancel と maskPreviewClear を 1 回ずつで以後は頼まない。開くと 2 回目を頼む。開いたままの editing の替わりでは取り消さない"
+  - id: UT-9634
+    type: blackbox
+    title: "失敗した数え上げは、区画を開き直す・書き出しが終わると試し直す(開いたままでは同じ入力で頼み直さない)"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#applyCount)"
+    design_ref: "detailed-design.md §73.13.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cross.service.test.ts
+    implemented: true
+    input: "maskCount を invalid で失敗させて sync、閉じて開く、もう一度失敗させて書き出しの始まりと終わり、成功の後に閉じて開く"
+    expected: "開いたままは待ちなし、開き直すと 2 回目(countFailed は偽へ)、書き出しの後に 3 回目、成功の後の開き直しでは頼まない"
+  - id: UT-9635
+    type: blackbox
+    title: "写るパノラマが 1 枚・読めない地点が 1 つなら単数の鍵、2 枚からは複数の鍵"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/mask-count-ui.ts の maskCountText・maskCountNotes と i18n"
+    design_ref: "detailed-design.md §73.13.3"
+    spec_file: packages/app/test/renderer/app/mask-count-ui.test.ts
+    implemented: true
+    input: "found が 1 つ・2 つ、unreadable が 1・2。en・ja の辞書"
+    expected: "mask.count.foundOne・found、unreadableOne・unreadable(params はそのまま)。en は「In 1 panorama」「In {count} panoramas」「(1 unreadable panorama)」、ja は「写る 1 枚」「(読めないパノラマ 1 枚)」"
+  - id: UT-9636
+    type: whitebox
+    title: "入切の行に重ね表示・点群のプレビューの失敗の印をパノラマのプレビューの失敗の印と同じ姿で出す。ヘルパーの止まりの知らせの文言"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/mask-panel.ts のテンプレートと i18n"
+    design_ref: "detailed-design.md §73.15.2・§73.16.2・§73.13.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "テンプレートの mask-preview-row の原文と ja・en の辞書"
+    expected: "overlayFailed・cloudPreviewFailed の @if の中に preview-failed の span(mask-overlay-failed・mask-cloud-preview-failed)が mask-preview-failed の後に並ぶ。文言は「当たる範囲を出せません」「点群のプレビューを作れません」と英語、mask.service.stopped の英語は counting and the previews"
+  - id: UT-9637
+    type: blackbox
+    title: "判定を替えると、全部のノードの前の世代の印をすぐ外し(属性は使い直すので残す)、見えていないノードは見えて判定し直すまで素のまま描く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の CloudView.setMaskJudge"
+    design_ref: "detailed-design.md §73.16.4"
+    spec_file: packages/app/test/renderer/view/cloud-view-mask.test.ts
+    implemented: true
+    input: "r・r0 に切り取りの印を付けた後、r0 を見えなくして塗りの判定に替え、flushUploads、r0 を見せて flushUploads"
+    expected: "替えた直後は r・r0 とも svMask が無い。flushUploads で r だけ塗りの印(判定は 2 点)、r0 は無いまま。見えると r0 は前と同じ属性で塗りの印"
+  - id: UT-9638
+    type: blackbox
+    title: "機能をまたぐ sync: 点群の頼みを待つ間にパノラマの頼みを出し、区画を閉じると、取り消しはちょうど点群 1 回・プレビューの覚え 1 回・数え上げ 1 回で、待ちの印は残らず、その後は何も送らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(sync・#applyCount・#applyPano・#applyCloud)"
+    design_ref: "detailed-design.md §73.13.2・§73.14.4・§73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cross.service.test.ts
+    implemented: true
+    input: "点群とパノラマのプレビューを入、点群の頼みと数え上げを待つ間にパノラマへ入って頼み、区画を閉じる。前の応え(aborted)と取り消しの応えを返して sync と時計"
+    expected: "閉じたときの送りは maskCloudPreview:7・maskCountCancel・maskPreviewClear:7 の 3 つだけ(点群は [7, []])。busy と失敗の印はどれも偽。その後の送りと待ちは無く、判定は null"
+  - id: UT-9639
+    type: blackbox
+    title: "機能をまたぐ sync: 入切を 3 つとも入にして 4 つの頼みを待つ間に bundle を替えると、前の handle へは何も送らず、前の応えでは頼み直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#reset)"
+    design_ref: "detailed-design.md §73.13.2・§73.14.4・§73.15.2・§73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cross.service.test.ts
+    implemented: true
+    input: "数え上げ・パノラマのプレビュー・重ね表示・点群のプレビューの頼みを 1 つずつ待つ間に handle を 7 から 8 へ。前の 4 つに aborted で応えて sync と時計"
+    expected: "替えたときは何も送らない。その後の送りは maskCloudPreview・maskCount・maskOverlay・maskPreview の 4 つで、どれも handle 8。失敗の印はどれも偽"

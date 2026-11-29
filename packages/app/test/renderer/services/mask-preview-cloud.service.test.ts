@@ -43,6 +43,9 @@ function setup(opts: { volumes?: readonly Volume[]; cloudPreview?: boolean; pano
   const imageId = signal<number | null>(opts.imageId ?? null);
   const settings = signal<AppSettings>(mergeSettings(DEFAULT_SETTINGS, { panels: { mask: { panoPreview: opts.panoPreview ?? false, overlay: opts.overlay ?? false, cloudPreview: opts.cloudPreview ?? true } } }));
   const editingId = signal<string | null>(null);
+  /** 編集のセッションの間か(MaskService.editing。既定は editingId が null でない間。試験が上書きできる)。 */
+  const editingOverride = signal<boolean | null>(null);
+  const editing = computed(() => editingOverride() ?? editingId() !== null);
   const tools = signal<MaskToolsStatus | null>({ ok: true });
   const exportState = signal<MaskExportState>({ kind: 'idle' });
   const handle = signal<number | null>(7);
@@ -63,7 +66,7 @@ function setup(opts: { volumes?: readonly Volume[]; cloudPreview?: boolean; pano
   const serviceState = (state: MaskServiceState) => svc.serviceEvent({ kind: 'state', state });
   const svc = new MaskPreviewService({
     bridge,
-    mask: { status, volumes, tools, exportState, effectiveVolumes, editingId },
+    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId },
     site: { handle, mask: enabled },
     settings: {
       settings,
@@ -128,7 +131,7 @@ describe('UT-9610 集めの要らない区画(切り取り・決まった色の�
     expect(t.judgeAt(0)).toBe(CLOUD_PREVIEW_CUT);
     expect(t.judgeAt(12)).toBe(0xff0000);
     expect(t.judgeAt(10)).toBe(CLOUD_PREVIEW_KEEP);
-    expect(t.svc.probeCloud()).toEqual({ on: true, busy: false });
+    expect(t.svc.probeCloud()).toEqual({ on: true, busy: false, failed: false });
     // 名前だけの変更では作り直さない。
     const judge = t.svc.cloudJudge();
     t.effective.set([{ ...CUT(), name: '別名' }, RED(12)]);
@@ -160,7 +163,7 @@ describe('UT-9611 平均色・ぼかし・モザイクは maskPaintKey ごとに
     expect(asked.map((a) => a.volume.id)).toEqual(['avg', 'blur']);
     expect(asked.map((a) => a.key)).toEqual([maskPaintKey(AVG()), maskPaintKey(BLUR())]);
     expect(t.svc.cloudPreviewBusy()).toBe(true);
-    expect(t.svc.probeCloud()).toEqual({ on: true, busy: true });
+    expect(t.svc.probeCloud()).toEqual({ on: true, busy: true, failed: false });
     // 届くまで前の判定のまま。
     expect(t.svc.cloudJudge()).toBe(before);
     // ぼかしの表: 2 のべきの表に鍵 1 つ(z = 1 の点 (30, 0, 1) のボクセル)。

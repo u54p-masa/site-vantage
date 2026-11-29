@@ -82,8 +82,8 @@ cases:
       - "もう一度押して切にし、overlay と、落ち着いた写しと控えの差を読む。"
     expected:
       - "既定は切。中央は赤。"
-      - "overlay は on・imageId が今の地点・coarse が偽・volumes が 1。差のある画素は 100 より多く、その外接矩形は画面の中央を含み、中央の色は赤から 20 より離れる。"
-      - "overlay は on が偽・imageId と coarse が null・volumes が 0。差のある画素は入のときの 2 % 未満。"
+      - "overlay は on・imageId が今の地点・coarse が偽・volumes が 1・failed が偽。差のある画素は 100 より多く、その外接矩形は画面の中央を含み、中央の色は赤から 20 より離れる。"
+      - "overlay は on が偽・imageId と coarse が null・volumes が 0・failed が偽。差のある画素は入のときの 2 % 未満。"
     cleanup: "§2.6"
 
   - id: FT-5060
@@ -102,7 +102,7 @@ cases:
       - "mask-toggle-cloud-preview を入にし、cloudPreview を待って水色(G > 200・B > 200・R が 0 から 60 以内)と赤の画素を数える。"
     expected:
       - "既定は切。R0 は 200 より多い。"
-      - "入で cloudPreview は { on: true, busy: false, applied: true }、赤い画素は R0 の 10 % 未満。切で { on: false, busy: false, applied: false }、赤い画素は R0 の 90 % より多い。"
+      - "入で cloudPreview は { on: true, busy: false, failed: false, applied: true }、赤い画素は R0 の 10 % 未満。切で { on: false, busy: false, failed: false, applied: false }、赤い画素は R0 の 90 % より多い。"
       - "pointCloud は method が fill・fillColor が #00ffff。"
       - "cloudPreview は applied が真。水色の画素は R0 の半分より多く、赤い画素は R0 の 10 % 未満。"
     cleanup: "§2.6"
@@ -118,15 +118,15 @@ cases:
     precondition: "手順 MO(D・P(PW))のうち、区画 mask を開く前まで。"
     steps:
       - "区画 mask を開き、口 MS の pid が null でなくなるのを待つ(20 ms おき)。口 mask() の counts を読み、maskServiceKill() を呼ぶ。"
-      - "pid が替わるのを待ち、mask-count が「写る N 枚」になるのを待つ。mask-service-notice の有無と口 MS の state を読む。"
+      - "pid が替わるのを待ち、すぐ口 mask() の counts と mask-count の文を読む。mask-count が「写る N 枚」になるのを待つ。mask-service-notice の有無と口 MS の state を読む。"
       - "maskServiceKill() を呼び、pid が替わるのを待ち、口 MS を読んで、もう一度 maskServiceKill() を呼ぶ。state が stopped になるのを待つ。"
       - "mask-service-notice・mask-service-retry・口 mask() の service・mask-count・3 つの入切の aria-disabled・ヘルパーの子・mask-add の aria-disabled を読む。"
       - "mask-service-retry を押す。mask-count を待ち、手順 MA で区画を足し、2 行目の mask-count と口 MS の state を読む。"
     expected:
       - "counts に done の行は無い(数え終える前に止めた)。呼び出しは真。"
-      - "別の pid で起こし直し、N は 1 以上。知らせは無く、state は ready。"
+      - "別の pid で起こし直す。その時の counts は 1 行以上でどれも counting・done < total、mask-count は「数え中 k / M」で k < M(数えている途中で起こし直した)。N は 1 以上。知らせは無く、state は ready。"
       - "起こし直した子の state は starting(まだ何も応えていない)。2 回目の後に stopped になり、pid は null。"
-      - "知らせは「マスクのヘルパーが続けて止まったため、写るパノラマを数えられません。」、ボタンは「もう一度試す」。service は stopped、数は「—」、入切はどれも aria-disabled が true、子は 0。追加は押せる。"
+      - "知らせは「マスクのヘルパーが続けて止まったため、数え上げとプレビューを使えません。」、ボタンは「もう一度試す」。service は stopped、数は「—」、入切はどれも aria-disabled が true、子は 0。追加は押せる。"
       - "知らせが消え、数は「写る N 枚」に戻る。2 行目は「写る M 枚」か「写らない」になり、state は ready。"
     cleanup: "§2.6"
 
@@ -181,6 +181,6 @@ cases:
       - "mask-count が「写る N 枚」になるのを待ち、覚えた文と masked.report.json の volumes を読む。"
     expected:
       - "counts は kind が counting で done が 1 以上(書き出しの始まりに数え終えていない)。"
-      - "どの時も kind は counting で、done は total より小さい。結果は done。"
+      - "読んだ標本は 1 つ以上。どの時も kind は counting で、done は始めの done + 1 以下(取り消しの前に届いた 1 地点ぶんまで)かつ total より小さい。結果は done。"
       - "N はレポートの panoramas と同じ。覚えた「数え中 k / M」の k は前より小さくならず、書き出しの始めの done を含む(数え終えた地点を数え直さない)。"
     cleanup: "§2.6"

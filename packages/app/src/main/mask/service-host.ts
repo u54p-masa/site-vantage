@@ -5,7 +5,7 @@
 // 落ちた数は落ちるたびに 1 足し、ヘルパーの res か counted の行を受けるたびに 0 に戻す(ready では戻さない。長い数え上げの途中の 2 回で止めないため counted も数える)。
 // 2 で stopped にし、retry() で 0 に戻して idle へ戻す。落ちたら、待っている overlay・preview・cloudPreview を新しい子へ送り直し、count は台帳の残りで組み直す。
 // 標準入力の終わりが止める合図(export-host.ts と同じ)。子の終わりは close で決める。
-import type { CloudPreviewValue, Mask2d, OverlayValue, ProjectExport, ServiceResponse, Volume } from '../../shared/be-core.ts';
+import type { CloudPreviewValue, Mask2d, OverlayValue, ProjectExport, Volume } from '../../shared/be-core.ts';
 import { maskShapeKey } from '../../shared/mask-keys.ts';
 import { LineSplitter } from './export-lines.ts';
 import { countItems, volumeCenter } from './hit-counter.ts';
@@ -151,7 +151,11 @@ export class MaskServiceHost {
         level: args.level,
         coarse: args.coarse,
       }),
-      convert: (value) => value as OverlayValue,
+      // 大きさと矩形の中身は MaskServiceBackend.overlay が確かめる(§73.15.1)。ここは形の外枠だけを見る。
+      convert: (value) => {
+        if (!isObject(value) || !Array.isArray(value['volumes']) || !Array.isArray(value['invalid'])) throw new Error('overlay');
+        return value as unknown as OverlayValue;
+      },
     });
   }
 
@@ -175,7 +179,11 @@ export class MaskServiceHost {
   cloudPreview(args: { volumes: readonly { readonly id: string; readonly volume: Volume }[] }): MaskHostCall<CloudPreviewValue> {
     return this.#call<CloudPreviewValue>('cloudPreview', {
       build: () => ({ volumes: args.volumes.map((v) => ({ id: v.id, volume: v.volume })) }),
-      convert: (value) => value as CloudPreviewValue,
+      // 塗り方の中身は MaskServiceBackend.cloudPreview が確かめる(§73.16.1)。ここは形の外枠だけを見る。
+      convert: (value) => {
+        if (!isObject(value) || !Array.isArray(value['paints']) || !Array.isArray(value['invalid'])) throw new Error('cloudPreview');
+        return value as unknown as CloudPreviewValue;
+      },
     });
   }
 
@@ -345,45 +353,64 @@ export class MaskServiceHost {
     }
   }
 
+  /**
+   * 子の 1 行(§73.12.3)。JSON でない行と、形の合わない行(古い CLI の dist など)は捨てる。ただし頼みの id を持つ失敗の res は、誤りの形が
+   * 読めなくても INTERNAL でその頼みを断る(呼ぶ側を待たせたままにしない)。子の data・close の聞き手の中で呼ぶので、何があっても投げない(§5.10)。
+   */
   #line(text: string): void {
-    let message: ServiceResponse;
+    let message: unknown;
     try {
-      message = JSON.parse(text) as ServiceResponse;
+      message = JSON.parse(text);
     } catch {
       return;
     }
+    try {
+      this.#dispatch(message);
+    } catch {
+      // 確かめの漏れでも main の捕まえない例外にしない。
+    }
+  }
+
+  #dispatch(message: unknown): void {
     if (typeof message !== 'object' || message === null) return;
-    switch (message.t) {
+    const m = message as Record<string, unknown>;
+    switch (m['t']) {
       case 'ready':
         if (this.#state !== 'starting' || this.#stopping) return;
         this.#setState('ready');
         for (const p of [...this.#pending.values()]) if (p.childId === null) this.#send(p);
         return;
       case 'res':
-        this.#onResponse(message);
+        if (!isLineId(m['id']) || typeof m['ok'] !== 'boolean') return;
+        this.#onResponse(m['id'], m['ok'] ? { ok: true, value: m['value'] } : { ok: false, code: errorCodeOf(m['error']) });
         return;
-      case 'counted':
-        this.#onCounted(message);
+      case 'counted': {
+        const pano = servicePanoOf(m['pano']);
+        if (!isLineId(m['id']) || pano === null) return;
+        if (Array.isArray(m['hits']) && m['hits'].every((k) => typeof k === 'string')) this.#onCounted(m['id'], pano, m['hits'] as string[]);
+        else if (typeof m['error'] === 'object' && m['error'] !== null) this.#onCounted(m['id'], pano, null);
         return;
+      }
       default:
-        // fatal はこの後の close で落ちたものとして扱う。
+        // fatal はこの後の close で落ちたものとして扱う。知らない行は捨てる。
         return;
     }
   }
 
-  #onResponse(message: Extract<ServiceResponse, { t: 'res' }>): void {
+  /** res の行(形は #dispatch が確かめた)。失敗の code は読めなければ INTERNAL。 */
+  #onResponse(id: number, reply: { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly code: string }): void {
     this.#crashes = 0;
-    const p = this.#byChild.get(message.id);
+    const p = this.#byChild.get(id);
     if (p === undefined) return;
-    this.#byChild.delete(message.id);
+    this.#byChild.delete(id);
     if (p.cancelled || this.#pending.get(p.id) !== p) return;
-    if (!message.ok) {
-      this.#settleReject(p, error(message.error.code));
+    if (!reply.ok) {
+      this.#settleReject(p, error(reply.code));
       return;
     }
     let value: unknown;
     try {
-      value = p.convert(message.value);
+      value = p.convert(reply.value);
     } catch {
       this.#settleReject(p, error('INTERNAL'));
       return;
@@ -392,14 +419,15 @@ export class MaskServiceHost {
     p.resolve(value);
   }
 
-  #onCounted(message: Extract<ServiceResponse, { t: 'counted' }>): void {
+  /** counted の行(形は #dispatch が確かめた)。hits が null はその地点を読めなかった(error の行)。 */
+  #onCounted(id: number, pano: { readonly dataset: string; readonly index: number }, hitList: readonly string[] | null): void {
     this.#crashes = 0;
-    const p = this.#byChild.get(message.id);
-    const imageId = this.#imageIdOf.get(`${message.pano.dataset}/${message.pano.index}`);
+    const p = this.#byChild.get(id);
+    const imageId = this.#imageIdOf.get(`${pano.dataset}/${pano.index}`);
     if (p?.count === undefined || imageId === undefined) return;
     const keys = p.count.items.get(imageId) ?? [];
-    const hits = new Set('hits' in message ? message.hits : []);
-    const unreadable = 'error' in message;
+    const hits = new Set(hitList ?? []);
+    const unreadable = hitList === null;
     for (const key of keys) this.ledger.record(imageId, key, unreadable ? 'unreadable' : hits.has(key) ? 'hit' : 'miss');
     if (p.cancelled || this.#pending.get(p.id) !== p) return;
     const statuses = keys.map((key) => ({ key, status: this.ledger.status(key), hit: hits.has(key) ? imageId : null, unreadable }));
@@ -453,6 +481,25 @@ export class MaskServiceHost {
 }
 
 const servicePano = (pano: MaskHostPano): { readonly dataset: string; readonly index: number } => ({ dataset: pano.dataset, index: pano.index });
+
+/** 子の行の id(ホストが振った正の整数)。 */
+const isLineId = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) > 0;
+
+/** 子の行の地点({ dataset, index })。形が違えば null。 */
+function servicePanoOf(v: unknown): { readonly dataset: string; readonly index: number } | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const { dataset, index } = v as { dataset?: unknown; index?: unknown };
+  return typeof dataset === 'string' && Number.isSafeInteger(index) ? { dataset, index: index as number } : null;
+}
+
+/** 失敗の res の誤りの符号(読めなければ INTERNAL)。 */
+function errorCodeOf(v: unknown): string {
+  const code = typeof v === 'object' && v !== null ? (v as { code?: unknown }).code : undefined;
+  return typeof code === 'string' && code.length > 0 ? code : 'INTERNAL';
+}
+
+/** 値が JSON のオブジェクトか(ヘルパーの値の形の確かめ。配列は除く)。 */
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** base64 をバイト列に戻す(Buffer の共有の領域を丸ごと写さないよう、ちょうどの大きさに写す)。 */
 const fromBase64 = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, 'base64'));

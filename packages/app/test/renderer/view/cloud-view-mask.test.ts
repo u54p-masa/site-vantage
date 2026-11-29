@@ -245,3 +245,32 @@ describe('UT-9619 Viewport は controller と cloudJudge を読む新しい effe
     expect(v).toContain('cloudPreview: { ...this.#maskPreview.probeCloud(), applied: this.controller()?.view.maskJudgeApplied ?? false },');
   });
 });
+
+describe('UT-9637 判定を替えると、全部のノードの前の世代の印をすぐ外し(属性は使い直すので残す)、見えていないノードは見えて判定し直すまで素のまま描く', () => {
+  it('UT-9637', async () => {
+    const h = harness();
+    h.select(['r', 'r0']);
+    await h.load('r', [0, 0, 0, 1, 0, 0]);
+    await h.load('r0', [0, 0, 0, 1, 0, 0]);
+    h.view.setMaskJudge(fakeJudge({ cutX: 1000 }).judge);
+    h.view.flushUploads();
+    const kept = h.mask('r0')!;
+    expect(kept).toBeDefined();
+    // r0 を見えなくしてから判定を替える: r0 は前の切り取りの印を持ったまま残さない。
+    h.select(['r']);
+    const j2 = fakeJudge({ paintX: 1001 });
+    h.view.setMaskJudge(j2.judge);
+    expect(h.mask('r0')).toBeUndefined();
+    expect(h.mask('r')).toBeUndefined();
+    h.view.flushUploads();
+    // 見えている r は次の描画の前に判定し直し、見えていない r0 は判定しない(点を見ない)。
+    expect([...(h.mask('r')!.array as Uint8Array)]).toEqual([0, 0, 0, 255, 0x10, 0x20, 0x30, 128]);
+    expect(h.mask('r0')).toBeUndefined();
+    expect(j2.calls.judge).toHaveBeenCalledTimes(2);
+    // 見えたら判定し直し、外した属性を使い直す(GPU の写しを増やさない)。
+    h.select(['r', 'r0']);
+    h.view.flushUploads();
+    expect(h.mask('r0')).toBe(kept);
+    expect([...(kept.array as Uint8Array)]).toEqual([0, 0, 0, 255, 0x10, 0x20, 0x30, 128]);
+  });
+});

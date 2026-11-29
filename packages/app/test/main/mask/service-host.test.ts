@@ -752,3 +752,65 @@ describe('UT-9517 今の子でなくなった子の標準出力の行は読ま�
     expect(await call.promise).toEqual(overlayValue);
   });
 });
+
+describe('UT-9623 形の合わない子の行は捨てて投げない。頼みの id を持つ失敗の res は誤りの形が読めなくても INTERNAL で断り、overlay・cloudPreview の値がオブジェクトでなければ INTERNAL', () => {
+  it('UT-9623 a. pano の無い counted・hits も error も無い counted・文字列でない hits は台帳にも onCounted にも届かない', async () => {
+    const w = world();
+    const count = w.host.count({ volumes: [A], occlusion: {} });
+    await started(w);
+    const cid = w.child().reqs('count')[0]!['id'];
+    for (const line of [
+      { t: 'counted', id: cid, hits: [keyOf(A)], examinedTiles: 1 },
+      { t: 'counted', id: cid, pano: null, hits: [keyOf(A)] },
+      { t: 'counted', id: cid, pano: { dataset: 1, index: 0 }, hits: [keyOf(A)] },
+      { t: 'counted', id: cid, pano: servicePano(P) },
+      { t: 'counted', id: cid, pano: servicePano(P), hits: [1] },
+      { t: 'counted', id: 'x', pano: servicePano(P), hits: [keyOf(A)] },
+    ]) {
+      expect(() => w.child().send(line), JSON.stringify(line)).not.toThrow();
+    }
+    await settle();
+    expect(w.host.ledger.status(keyOf(A)).done).toBe(0);
+    expect(w.counted).toEqual([]);
+    // 形の合う行はその後も読む。
+    w.child().send({ t: 'counted', id: cid, pano: servicePano(P), hits: [keyOf(A)], examinedTiles: 1 });
+    await settle();
+    expect(w.counted).toHaveLength(1);
+    count.cancel();
+    await codeOf(count);
+  });
+
+  it('UT-9623 b. 失敗の res の error が無い・code が文字列でないときは INTERNAL。id の無い res・ok の無い res・JSON の素の値は捨てる', async () => {
+    const w = world();
+    const noError = w.host.overlay(overlayArgs());
+    const badCode = w.host.preview(previewArgs());
+    const waiting = w.host.overlay(overlayArgs());
+    await started(w);
+    const [c1, c2, c3] = w.child().reqs().map((r) => r['id']);
+    for (const text of ['5', 'null', '[]', '"res"', JSON.stringify({ t: 'res', ok: false }), JSON.stringify({ t: 'res', id: c3, value: overlayValue }), JSON.stringify({ t: 'res', id: c3, ok: 'yes', value: overlayValue })]) {
+      expect(() => w.child().stdout.emit('data', `${text}\n`), text).not.toThrow();
+    }
+    w.child().send({ t: 'res', id: c1, ok: false });
+    w.child().send({ t: 'res', id: c2, ok: false, error: { code: 5 } });
+    expect(await codeOf(noError)).toBe('INTERNAL');
+    expect(await codeOf(badCode)).toBe('INTERNAL');
+    // 捨てた行では c3 は解けない(待ったまま)。形の合う応えで解ける。
+    let settled = false;
+    void waiting.promise.then(() => (settled = true), () => (settled = true));
+    await settle();
+    expect(settled).toBe(false);
+    w.child().send({ t: 'res', id: c3, ok: true, value: overlayValue });
+    expect(await waiting.promise).toEqual(overlayValue);
+  });
+
+  it('UT-9623 c. overlay の値が文字列・null・配列の欠けたもの、cloudPreview の値が配列なら INTERNAL', async () => {
+    const w = world();
+    const calls = [w.host.overlay(overlayArgs()), w.host.overlay(overlayArgs()), w.host.overlay(overlayArgs()), w.host.cloudPreview({ volumes: [{ id: 'k', volume: A }] })];
+    await started(w);
+    const ids = w.child().reqs().map((r) => r['id']);
+    const values: unknown[] = ['x', null, { format: 'equirect', width: 1, height: 1, volumes: 'no', invalid: [] }, []];
+    ids.forEach((id, i) => expect(() => w.child().send({ t: 'res', id, ok: true, value: values[i] })).not.toThrow());
+    for (const call of calls) expect(await codeOf(call)).toBe('INTERNAL');
+    expect(w.host.state).toBe('ready');
+  });
+});

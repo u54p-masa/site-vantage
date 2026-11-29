@@ -629,10 +629,10 @@ export interface MaskProbe {
   readonly counts: readonly MaskCountProbe[];
   /** パノラマのプレビュー(MaskPreviewService.probePano。§73.14.4)。imageId・changed は最後に届いた応え(無ければ null)。 */
   readonly panoPreview: { readonly on: boolean; readonly busy: boolean; readonly imageId: number | null; readonly changed: number | null };
-  /** 当たる範囲の重ね表示(MaskPreviewService.probeOverlay。§73.15.2)。imageId・coarse・volumes は描いている区分(無ければ null・null・0)。 */
-  readonly overlay: { readonly on: boolean; readonly imageId: number | null; readonly coarse: boolean | null; readonly volumes: number };
-  /** 点群のプレビュー(MaskPreviewService.probeCloud と CloudView.maskJudgeApplied。§73.16.2)。applied は点群に判定を置いているか。 */
-  readonly cloudPreview: { readonly on: boolean; readonly busy: boolean; readonly applied: boolean };
+  /** 当たる範囲の重ね表示(MaskPreviewService.probeOverlay。§73.15.2)。imageId・coarse・volumes は描いている区分(無ければ null・null・0)。failed は overlayFailed。 */
+  readonly overlay: { readonly on: boolean; readonly imageId: number | null; readonly coarse: boolean | null; readonly volumes: number; readonly failed: boolean };
+  /** 点群のプレビュー(MaskPreviewService.probeCloud と CloudView.maskJudgeApplied。§73.16.2)。applied は点群に判定を置いているか。failed は cloudPreviewFailed。 */
+  readonly cloudPreview: { readonly on: boolean; readonly busy: boolean; readonly failed: boolean; readonly applied: boolean };
 }
 
 /** マスクの口の数え上げの行(§73.13.5)。found は写る地点の imageId、unreadable は読めなかった地点の数。 */
@@ -800,8 +800,8 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
 
 const MASK_PROBE_KEYS = ['status', 'rows', 'masks2dCount', 'editing', 'hoverId', 'outlines', 'preview', 'service', 'counts', 'panoPreview', 'overlay', 'cloudPreview'] as const;
 const MASK_PANO_PREVIEW_KEYS = ['on', 'busy', 'imageId', 'changed'] as const;
-const MASK_OVERLAY_KEYS = ['on', 'imageId', 'coarse', 'volumes'] as const;
-const MASK_CLOUD_PREVIEW_KEYS = ['on', 'busy', 'applied'] as const;
+const MASK_OVERLAY_KEYS = ['on', 'imageId', 'coarse', 'volumes', 'failed'] as const;
+const MASK_CLOUD_PREVIEW_KEYS = ['on', 'busy', 'failed', 'applied'] as const;
 const MASK_COUNT_KEYS = ['id', 'kind', 'done', 'total', 'found', 'unreadable'] as const;
 const MASK_ROW_KEYS = ['id', 'name', 'summary', 'readable', 'outlined'] as const;
 const MASK_PROBE_STATUSES: readonly MaskProbe['status'][] = ['off', 'loading', 'none', 'ready', 'mismatch', 'invalid', 'error'];
@@ -844,11 +844,11 @@ export function parseMaskProbe(value: unknown): MaskProbe | null {
   if (!countOrNull(pano['imageId']) || !countOrNull(pano['changed'])) return null;
   const panoPreview = { on: pano['on'], busy: pano['busy'], imageId: pano['imageId'], changed: pano['changed'] };
   const o = probeRecord(v['overlay'], MASK_OVERLAY_KEYS);
-  if (o === null || typeof o['on'] !== 'boolean' || !countOrNull(o['imageId']) || !(o['coarse'] === null || typeof o['coarse'] === 'boolean') || !probeCount(o['volumes'])) return null;
-  const overlay = { on: o['on'], imageId: o['imageId'], coarse: o['coarse'], volumes: o['volumes'] };
+  if (o === null || typeof o['on'] !== 'boolean' || !countOrNull(o['imageId']) || !(o['coarse'] === null || typeof o['coarse'] === 'boolean') || !probeCount(o['volumes']) || typeof o['failed'] !== 'boolean') return null;
+  const overlay = { on: o['on'], imageId: o['imageId'], coarse: o['coarse'], volumes: o['volumes'], failed: o['failed'] };
   const c = probeRecord(v['cloudPreview'], MASK_CLOUD_PREVIEW_KEYS);
-  if (c === null || typeof c['on'] !== 'boolean' || typeof c['busy'] !== 'boolean' || typeof c['applied'] !== 'boolean') return null;
-  const cloudPreview = { on: c['on'], busy: c['busy'], applied: c['applied'] };
+  if (c === null || typeof c['on'] !== 'boolean' || typeof c['busy'] !== 'boolean' || typeof c['failed'] !== 'boolean' || typeof c['applied'] !== 'boolean') return null;
+  const cloudPreview = { on: c['on'], busy: c['busy'], failed: c['failed'], applied: c['applied'] };
   return { status, rows, masks2dCount, editing, hoverId, outlines, preview, service: v['service'], counts, panoPreview, overlay, cloudPreview };
 }
 

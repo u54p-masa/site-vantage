@@ -36,6 +36,9 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
   const settings = signal<AppSettings>(mergeSettings(DEFAULT_SETTINGS, { panels: { mask: { panoPreview: opts.panoPreview ?? true, overlay: opts.overlay ?? false } } }));
   /** 編集中の区画の id(MaskService.editingId)。 */
   const editingId = signal<string | null>(null);
+  /** 編集のセッションの間か(MaskService.editing。既定は editingId が null でない間。試験が上書きできる)。 */
+  const editingOverride = signal<boolean | null>(null);
+  const editing = computed(() => editingOverride() ?? editingId() !== null);
   /** maskOverlay の応えの約束と引数(呼ばれた順)。 */
   const overlays: { readonly args: readonly [number, number, readonly Volume[], boolean]; readonly resolve: (r: Result<MaskOverlayValue>) => void }[] = [];
   const patches: SettingsPatch[] = [];
@@ -61,7 +64,7 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
   const timers: Pending[] = [];
   const svc = new MaskPreviewService({
     bridge,
-    mask: { status, volumes, tools, exportState, effectiveVolumes, editingId },
+    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId },
     site: { handle, mask: enabled },
     settings: {
       settings,
@@ -885,7 +888,7 @@ describe('UT-9589 重ね表示は、パノラマの表示・入切が入・使�
     await flush();
     expect(t.svc.overlayLayer()?.value.volumes.map((v) => v.id)).toEqual(['a', 'b']);
     expect(t.svc.overlayLayer()?.editingId).toBeNull();
-    expect(t.svc.probeOverlay()).toEqual({ on: true, imageId: 1000001, coarse: false, volumes: 2 });
+    expect(t.svc.probeOverlay()).toEqual({ on: true, imageId: 1000001, coarse: false, volumes: 2, failed: false });
     // 同じ入力のままなら頼み直さない。
     t.svc.sync();
     expect(t.livePreview()).toHaveLength(0);
@@ -1000,7 +1003,7 @@ describe('UT-9591 応えの地点が今の地点と違えば捨てる。invalid 
     t.overlays[1]!.resolve(ok(overlayAnswer(1000001, ['a', 'b'], ['b'])));
     await flush();
     expect(t.svc.overlayLayer()?.value.volumes.map((v) => v.id)).toEqual(['a']);
-    expect(t.svc.probeOverlay()).toEqual({ on: true, imageId: 1000001, coarse: false, volumes: 1 });
+    expect(t.svc.probeOverlay()).toEqual({ on: true, imageId: 1000001, coarse: false, volumes: 1, failed: false });
     t.editingId.set('sv-mask-draft');
     expect(t.svc.overlayLayer()?.editingId).toBe('sv-mask-draft');
   });
@@ -1024,7 +1027,7 @@ describe('UT-9592 入切を切・パノラマを出る・区画「マスク」�
     await flush();
     t.svc.sync();
     expect(t.svc.overlayLayer()).toBeNull();
-    expect(t.svc.probeOverlay()).toEqual({ on: false, imageId: null, coarse: null, volumes: 0 });
+    expect(t.svc.probeOverlay()).toEqual({ on: false, imageId: null, coarse: null, volumes: 0, failed: false });
     t.overlays[1]!.resolve(ok(overlayAnswer(1000001, ['a'])));
     await flush();
     expect(t.svc.overlayLayer()).toBeNull();

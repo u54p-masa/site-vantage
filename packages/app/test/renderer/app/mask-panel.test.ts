@@ -1,5 +1,5 @@
 // 右パネル「マスク」の区画(詳細設計 §73.5・§73.9・§73.13・§73.14。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478・UT-9497、mask-4.yml の UT-9546・UT-9550、
-// mask-5.yml の UT-9566・UT-9568)。
+// mask-5.yml の UT-9566・UT-9568、mask-6.yml の UT-9636)。
 // MaskService と HideVolumeService は作り物(signal と記録する関数)。部品は TestBed なしで注入の文脈で作り、押下の口と computed を試験から呼ぶ。
 // テンプレートは起こさないので、出す条件・押せない条件・押下の結び付けは原文で見る(スペースクリアの区画の試験 hide-volume-sources.test.ts と同じ流儀)。
 import { readFileSync } from 'node:fs';
@@ -90,6 +90,8 @@ interface Fakes {
   panoFailed: WritableSignal<boolean>;
   cloudPreview: WritableSignal<boolean>;
   cloudBusy: WritableSignal<boolean>;
+  overlayFailed: WritableSignal<boolean>;
+  cloudFailed: WritableSignal<boolean>;
 }
 
 function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?: 'embed' | 'float' } = {}): { panel: PanelView; f: Fakes } {
@@ -121,6 +123,8 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     panoFailed: signal(false),
     cloudPreview: signal(false),
     cloudBusy: signal(false),
+    overlayFailed: signal(false),
+    cloudFailed: signal(false),
   };
   const preview = {
     counts: f.counts,
@@ -135,6 +139,8 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     setOverlay: (on: boolean) => void calls('setOverlay', on),
     cloudPreview: f.cloudPreview,
     cloudPreviewBusy: f.cloudBusy,
+    overlayFailed: f.overlayFailed,
+    cloudPreviewFailed: f.cloudFailed,
     setCloudPreview: (on: boolean) => void calls('setCloudPreview', on),
   };
   const mask = {
@@ -530,7 +536,7 @@ describe('UT-9546 行の 2 行目の下に写るパノラマの数(mask-count)�
         ['b', { kind: 'counting', done: 1, total: 4, found: [], unreadable: 0 }],
       ]),
     );
-    expect(panel.countText(rows[0]!)).toBe('mask.count.found{"count":2} mask.count.unreadable{"count":1}');
+    expect(panel.countText(rows[0]!)).toBe('mask.count.found{"count":2} mask.count.unreadableOne{"count":1}');
     expect(panel.countText(rows[1]!)).toBe('mask.count.counting{"done":1,"total":4} mask.count.panoramaNone');
     expect(panel.countBlockText()).toBeNull();
     f.countFailed.set(true);
@@ -545,7 +551,7 @@ describe('UT-9546 行の 2 行目の下に写るパノラマの数(mask-count)�
     expect(li).toMatch(/@if \(v\.shape !== null\) \{\s*<span class="volume-meta volume-count" data-testid="mask-count" \[svTooltip\]="countBlockText\(\)" svTooltipPosition="left">\{\{ countText\(v\) \}\}<\/span>/);
     expect(TPL).toMatch(/@if \(preview\.block\(\) === 'stopped'\) \{\s*<div class="state problem" role="alert" data-testid="mask-service-notice">/);
     expect(block('mask-service-retry')).toContain('(click)="preview.retry()"');
-    expect(lookup(dict('ja'), 'mask.service.stopped')).toBe('マスクのヘルパーが続けて止まったため、写るパノラマを数えられません。');
+    expect(lookup(dict('ja'), 'mask.service.stopped')).toBe('マスクのヘルパーが続けて止まったため、数え上げとプレビューを使えません。');
     expect(lookup(dict('ja'), 'mask.service.retry')).toBe('もう一度試す');
     for (const l of ['ja', 'en']) for (const k of ['mask.service.stopped', 'mask.service.retry']) expect(typeof lookup(dict(l), k), `${l} ${k}`).toBe('string');
   });
@@ -673,5 +679,22 @@ describe('UT-9568 app.config.ts はパノラマの表示の地点と refreshImag
     expect(decode.indexOf('await drawPanoPatches(ctx, image, decodeBitmap);')).toBeGreaterThan(decode.indexOf('ctx.drawImage(b!'));
     expect(decode.indexOf('await drawPanoPatches(ctx, image, decodeBitmap);')).toBeLessThan(decode.indexOf('canvas.transferToImageBitmap()'));
     expect(decode).toContain('decodeBitmap(t, panoTileMime(t))');
+  });
+});
+
+describe('UT-9636 入切の行に重ね表示・点群のプレビューの失敗の印(mask-overlay-failed・mask-cloud-preview-failed)をパノラマのプレビューの失敗の印と同じ姿で出す。辞書', () => {
+  it('UT-9636', () => {
+    const row = /<div class="preview-row" data-testid="mask-preview-row">[\s\S]*?\n {6}<\/div>/.exec(TPL)![0];
+    expect(row).toMatch(/@if \(preview\.overlayFailed\(\)\) \{\s*<span class="preview-failed" role="status" data-testid="mask-overlay-failed">\{\{ i18n\.t\('mask\.preview\.overlayFailed'\) \}\}<\/span>\s*\}/);
+    expect(row).toMatch(/@if \(preview\.cloudPreviewFailed\(\)\) \{\s*<span class="preview-failed" role="status" data-testid="mask-cloud-preview-failed">\{\{ i18n\.t\('mask\.preview\.cloudFailed'\) \}\}<\/span>\s*\}/);
+    // パノラマのプレビューの印の後(待ちの印の @if の外。待ちの間も別の機能の失敗は出す)。
+    expect(row.indexOf('mask-overlay-failed')).toBeGreaterThan(row.indexOf('mask-preview-failed'));
+    expect(row.indexOf('mask-cloud-preview-failed')).toBeGreaterThan(row.indexOf('mask-overlay-failed'));
+    expect(lookup(dict('ja'), 'mask.preview.overlayFailed')).toBe('当たる範囲を出せません');
+    expect(lookup(dict('ja'), 'mask.preview.cloudFailed')).toBe('点群のプレビューを作れません');
+    expect(lookup(dict('en'), 'mask.preview.overlayFailed')).toBe('Could not show the hit range');
+    expect(lookup(dict('en'), 'mask.preview.cloudFailed')).toBe('Could not build the point cloud preview');
+    expect(lookup(dict('en'), 'mask.service.stopped')).toBe('The mask helper stopped repeatedly, so counting and the previews cannot be used.');
+    expect(lookup(dict('en'), 'mask.service.retry')).toBe('Try again');
   });
 });

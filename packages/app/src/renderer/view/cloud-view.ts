@@ -519,12 +519,12 @@ export class CloudView {
     this.#events.changed();
   }
 
-  /** マスクの点群のプレビューの判定を替える(§73.16.4)。見えているノードは次の描画の前から点の上限ずつ判定し、見えていないノードは見えたときに判定する。null で全ノードの印を外す。 */
+  /** マスクの点群のプレビューの判定を替える(§73.16.4)。全ノードの前の世代の印を外し(判定し直すまで素のまま描く)、見えているノードは次の描画の前から点の上限ずつ、見えていないノードは見えたときに判定する。 */
   setMaskJudge(judge: CloudPreviewJudge | null): void {
     this.#maskJudge = judge;
     this.#maskGeneration++;
     this.#maskStale = judge !== null;
-    if (judge === null) for (const n of this.#cache.values()) detachNodeMask(n.value);
+    for (const n of this.#cache.values()) detachNodeMask(n.value);
     this.#events.changed();
   }
 

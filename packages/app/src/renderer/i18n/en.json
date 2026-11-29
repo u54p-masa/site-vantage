@@ -3034,12 +3034,14 @@
     },
     "count": {
       "found": "In {count} panoramas",
+      "foundOne": "In 1 panorama",
       "none": "In no panorama",
       "counting": "Counting {done} / {total}",
       "waiting": "Counting…",
       "blocked": "—",
       "failed": "Could not count",
       "unreadable": "({count} unreadable panoramas)",
+      "unreadableOne": "(1 unreadable panorama)",
       "panoramaNone": "(Panorama: none)",
       "block": {
         "notReady": "Cannot count because the project file is not loaded",
@@ -3051,7 +3053,7 @@
       }
     },
     "service": {
-      "stopped": "The mask helper stopped repeatedly, so panoramas cannot be counted.",
+      "stopped": "The mask helper stopped repeatedly, so counting and the previews cannot be used.",
       "retry": "Try again"
     },
     "preview": {
@@ -3067,6 +3069,8 @@
       },
       "busy": "Building the preview…",
       "failed": "Could not build the preview",
+      "overlayFailed": "Could not show the hit range",
+      "cloudFailed": "Could not build the point cloud preview",
       "block": {
         "notReady": "Cannot preview because the project file is not loaded",
         "stopped": "Cannot preview because the mask helper stopped",

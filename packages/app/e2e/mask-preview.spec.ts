@@ -211,7 +211,7 @@ test('FT-5059 重ね表示を入れると、区画の当たる所に色が乗る
   await waitCenter(a, WALL_RED, '赤い壁が見えない');
   const base = await stableImage(a);
   await setToggle(a, 'mask-toggle-overlay', true);
-  await expect.poll(async () => (await maskProbe(a))?.overlay, { message: '重ね表示が届かない', timeout: WAIT_MS }).toMatchObject({ on: true, imageId: (await panoView(a)).currentId, coarse: false, volumes: 1 });
+  await expect.poll(async () => (await maskProbe(a))?.overlay, { message: '重ね表示が届かない', timeout: WAIT_MS }).toMatchObject({ on: true, imageId: (await panoView(a)).currentId, coarse: false, volumes: 1, failed: false });
   const on = await stableImage(a);
   const changed = changedPixels(on, base);
   console.log(`[FT-5059] ${JSON.stringify({ changed, size: [base.width, base.height] })}`);
@@ -223,7 +223,7 @@ test('FT-5059 重ね表示を入れると、区画の当たる所に色が乗る
   await a.shot('overlay-on');
   // 切にすると消える(元の画素に戻る)。
   await setToggle(a, 'mask-toggle-overlay', false);
-  await expect.poll(async () => (await maskProbe(a))?.overlay).toEqual({ on: false, imageId: null, coarse: null, volumes: 0 });
+  await expect.poll(async () => (await maskProbe(a))?.overlay).toEqual({ on: false, imageId: null, coarse: null, volumes: 0, failed: false });
   const off = await stableImage(a);
   const left = changedPixels(off, base);
   console.log(`[FT-5059] ${JSON.stringify({ left })}`);
@@ -241,7 +241,7 @@ test('FT-5060 点群のプレビューを入れると、切り取りの区画の
   const redOff = countPixels(base, red);
   expect(redOff, '赤い壁の点が見えない').toBeGreaterThan(200);
   await setToggle(a, 'mask-toggle-cloud-preview', true);
-  await expect.poll(async () => (await maskProbe(a))?.cloudPreview, { message: '点群のプレビューが置かれない', timeout: WAIT_MS }).toEqual({ on: true, busy: false, applied: true });
+  await expect.poll(async () => (await maskProbe(a))?.cloudPreview, { message: '点群のプレビューが置かれない', timeout: WAIT_MS }).toEqual({ on: true, busy: false, failed: false, applied: true });
   const on = await stableImage(a);
   const redOn = countPixels(on, red);
   console.log(`[FT-5060] ${JSON.stringify({ redOff, redOn })}`);
@@ -249,7 +249,7 @@ test('FT-5060 点群のプレビューを入れると、切り取りの区画の
   await a.shot('cut-on');
   // 切にすると戻る。
   await setToggle(a, 'mask-toggle-cloud-preview', false);
-  await expect.poll(async () => (await maskProbe(a))?.cloudPreview).toEqual({ on: false, busy: false, applied: false });
+  await expect.poll(async () => (await maskProbe(a))?.cloudPreview).toEqual({ on: false, busy: false, failed: false, applied: false });
   const back = countPixels(await stableImage(a), red);
   expect(back, '切にしても点が戻らない').toBeGreaterThan(redOff * 0.9);
   // 点群の方式をべた塗り(水色)にして保存すると、入れた点群のプレビューで中の点がその色になる。
@@ -261,7 +261,7 @@ test('FT-5060 点群のプレビューを入れると、切り取りの区画の
   await saveMaskSession(a);
   expect(((await readMaskJson(path)) as { volumes: { pointCloud: { method: string; fillColor: string } }[] }).volumes[0]!.pointCloud).toMatchObject({ method: 'fill', fillColor: '#00ffff' });
   await setToggle(a, 'mask-toggle-cloud-preview', true);
-  await expect.poll(async () => (await maskProbe(a))?.cloudPreview, { timeout: WAIT_MS }).toEqual({ on: true, busy: false, applied: true });
+  await expect.poll(async () => (await maskProbe(a))?.cloudPreview, { timeout: WAIT_MS }).toEqual({ on: true, busy: false, failed: false, applied: true });
   await expect.poll(async () => countPixels(await viewImage(a), cyan), { message: '中の点が塗りの色にならない', timeout: WAIT_MS }).toBeGreaterThan(redOff * 0.5);
   const filled = await stableImage(a);
   console.log(`[FT-5060] ${JSON.stringify({ cyan: countPixels(filled, cyan), red: countPixels(filled, red) })}`);
@@ -279,8 +279,15 @@ test('FT-5061 数え上げの途中でヘルパーを止めても(試験の口)�
   const first = (await maskService(a))!.pid!;
   expect((await maskProbe(a))!.counts.map((c) => c.kind), '止める前に数え終えていた').not.toContain('done');
   expect(await maskServiceKill(a)).toBe(true);
-  // 起こし直して(別の子)、数え終える。
+  // 起こし直して(別の子)、数え終える。起こし直した子には、まだ数える地点が残っている(数えている途中で止めた。行は「数え中 k / M」で k < M)。
   await expect.poll(async () => (await maskService(a))?.pid ?? null, { message: '起こし直さない', timeout: WAIT_MS, intervals: [20] }).not.toBe(first);
+  const restarted = (await maskProbe(a))!.counts;
+  expect(restarted.length, '起こし直した時に数え上げの行が無い').toBeGreaterThan(0);
+  expect(restarted.every((c) => c.kind === 'counting' && c.done < c.total), `起こし直した時に数え終えていた: ${JSON.stringify(restarted)}`).toBe(true);
+  const rowText = ((await a.testId('mask-count').first().textContent()) ?? '').trim();
+  const progress = /^数え中 (\d+) \/ (\d+)$/.exec(rowText);
+  expect(progress, `起こし直した時の行: ${rowText}`).not.toBeNull();
+  expect(Number(progress![1])).toBeLessThan(Number(progress![2]));
   const n = await waitFound(a);
   expect(n).toBeGreaterThan(0);
   await expect(a.testId('mask-service-notice')).toHaveCount(0);
@@ -295,7 +302,7 @@ test('FT-5061 数え上げの途中でヘルパーを止めても(試験の口)�
   expect(await maskServiceKill(a)).toBe(true);
   await expect.poll(async () => (await maskService(a))?.state, { message: 'あきらめない', timeout: WAIT_MS }).toBe('stopped');
   expect((await maskService(a))!.pid).toBeNull();
-  await expect(a.testId('mask-service-notice')).toContainText('マスクのヘルパーが続けて止まったため、写るパノラマを数えられません。', { timeout: WAIT_MS });
+  await expect(a.testId('mask-service-notice')).toContainText('マスクのヘルパーが続けて止まったため、数え上げとプレビューを使えません。', { timeout: WAIT_MS });
   await expect(a.testId('mask-service-retry')).toHaveText('もう一度試す');
   expect((await maskProbe(a))!.service).toBe('stopped');
   expect(await countText(a)).toBe('—');
@@ -401,7 +408,9 @@ test('FT-5064 書き出しの間は数え上げが止まり、終わると続き
   }
   await expect(a.testId('mask-export-result')).toHaveAttribute('data-kind', 'done', { timeout: WAIT_MS });
   const total = atStart.kind === 'counting' ? atStart.total : 0;
-  expect(Math.max(...during), JSON.stringify(during)).toBeLessThan(total);
+  // 標本が 1 つも無いと上の確かめは素通りになる。どの標本も、始めの数 + 1(取り消しの前に届いた 1 地点ぶん)を越えない。
+  expect(during.length, '書き出しの間に数え上げの姿を 1 度も見ていない').toBeGreaterThan(0);
+  for (const done of during) expect(done, JSON.stringify(during)).toBeLessThanOrEqual(Math.min(atStart.done + 1, total - 1));
   // 終わると続きから数え、書き出したレポートと同じ数になる。
   const n = await waitFound(a);
   const seen = await countTexts(a);

@@ -45,12 +45,13 @@ export interface MaskPanoPreviewProbe {
   readonly changed: number | null;
 }
 
-/** 重ね表示の試験の口(§73.15.2)。imageId・coarse・volumes は描いている区分(無ければ null・null・0)。volumes は区分のある区画の数。 */
+/** 重ね表示の試験の口(§73.15.2)。imageId・coarse・volumes は描いている区分(無ければ null・null・0)。volumes は区分のある区画の数。failed は overlayFailed。 */
 export interface MaskOverlayProbe {
   readonly on: boolean;
   readonly imageId: number | null;
   readonly coarse: boolean | null;
   readonly volumes: number;
+  readonly failed: boolean;
 }
 
 /** 重ね表示に描く区分と、編集中の区画の id(§73.15.2)。 */
@@ -61,7 +62,7 @@ export interface MaskOverlayLayer {
 
 export interface MaskPreviewDeps {
   readonly bridge: MaskPreviewBridge;
-  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes' | 'editingId'>;
+  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes' | 'editing' | 'editingId'>;
   /** 開いているサイト(handle は openHandle、mask は capabilities().mask)。 */
   readonly site: { handle(): number | null; mask(): boolean };
   /** 設定(panels.mask の入切を読み書きする)。 */
@@ -81,6 +82,7 @@ const defaultSchedule = (run: () => void, ms: number): (() => void) => {
 interface PreviewInput {
   readonly handle: number | null;
   readonly enabled: boolean;
+  /** 区画「マスク」を開いているか、マスクの編集のセッションの間か(§73.13.2。浮かせた編集の枠で右の枠が別の区画でも止めない)。 */
   readonly open: boolean;
   readonly block: MaskPreviewBlock | null;
   readonly toolsOk: boolean;
@@ -110,8 +112,8 @@ interface PanoKey {
 const samePanoKey = (a: PanoKey | null, b: PanoKey): boolean => a !== null && a.handle === b.handle && a.imageId === b.imageId && sameMaskVolumes(a.volumes, b.volumes);
 
 /**
- * ヘルパーに頼んでよいか(数え上げとプレビューの共通の条件。§73.13.2・§73.14.4): サイトが開いていて機能の口が真・区画「マスク」を開いている・
- * 使えない理由が無い・道具の確かめが通った。書き出しの間は、数え上げは止め、プレビューは今の表示を保つので、ここでは見ない。
+ * ヘルパーに頼んでよいか(数え上げとプレビューの共通の条件。§73.13.2・§73.14.4): サイトが開いていて機能の口が真・区画「マスク」を開いているか
+ * マスクの編集のセッションの間・使えない理由が無い・道具の確かめが通った。書き出しの間は、数え上げは止め、プレビューは今の表示を保つので、ここでは見ない。
  * 重ね表示・点群のプレビューも同じ条件に入切を足して使う。
  */
 const previewUsable = (i: PreviewInput): boolean => i.handle !== null && i.enabled && i.open && i.block === null && i.toolsOk;
@@ -203,6 +205,9 @@ export class MaskPreviewService {
   /** 重ね表示の入切(設定 panels.mask.overlay の値。§73.15.2)。 */
   readonly overlay: Signal<boolean>;
   readonly #overlayShown = signal<{ readonly value: MaskOverlayValue; readonly coarse: boolean } | null>(null);
+  readonly #overlayFailed = signal(false);
+  /** 直前の重ね表示の頼みが失敗した(取り消し・差し替え・aborted を除く)。次の頼み・入切を切・区画を閉じる・bundle を替えると偽に戻す(§73.15.2)。 */
+  readonly overlayFailed: Signal<boolean> = this.#overlayFailed.asReadonly();
   /** 重ね表示に描く区分(invalid の区画は除いてある)と編集中の区画の id。描かないときは null(§73.15.2)。 */
   readonly overlayLayer: Signal<MaskOverlayLayer | null>;
   /** 点群のプレビューの入切(設定 panels.mask.cloudPreview の値。§73.16.2)。 */
@@ -210,6 +215,9 @@ export class MaskPreviewService {
   readonly #cloudBusy = signal(false);
   /** 点群のプレビューの塗り方の応えを待っている。 */
   readonly cloudPreviewBusy: Signal<boolean> = this.#cloudBusy.asReadonly();
+  readonly #cloudFailed = signal(false);
+  /** 直前の点群のプレビューの塗り方の頼みが失敗した(aborted を除く)。次の頼み・判定を作り直す・入切を切・区画を閉じる・bundle を替えると偽に戻す(§73.16.2)。 */
+  readonly cloudPreviewFailed: Signal<boolean> = this.#cloudFailed.asReadonly();
   readonly #cloudJudge = signal<CloudPreviewJudge | null>(null);
   /** 点群に当てる判定(当てないときは null。viewport の effect が CloudView.setMaskJudge へ渡す)。 */
   readonly cloudJudge: Signal<CloudPreviewJudge | null> = this.#cloudJudge.asReadonly();
@@ -296,7 +304,7 @@ export class MaskPreviewService {
     this.#input = computed<PreviewInput>(() => ({
       handle: deps.site.handle(),
       enabled: deps.site.mask(),
-      open: this.#sectionOpen(),
+      open: this.#sectionOpen() || deps.mask.editing(),
       block: this.block(),
       toolsOk: deps.mask.tools()?.ok === true,
       exporting: deps.mask.exportState().kind === 'running',
@@ -322,7 +330,7 @@ export class MaskPreviewService {
   /** 重ね表示の試験の口(§73.15.2)。 */
   probeOverlay(): MaskOverlayProbe {
     const shown = this.#overlayShown();
-    return { on: this.overlay(), imageId: shown?.value.imageId ?? null, coarse: shown?.coarse ?? null, volumes: shown?.value.volumes.filter((v) => v.rects.length > 0).length ?? 0 };
+    return { on: this.overlay(), imageId: shown?.value.imageId ?? null, coarse: shown?.coarse ?? null, volumes: shown?.value.volumes.filter((v) => v.rects.length > 0).length ?? 0, failed: this.#overlayFailed() };
   }
 
   /** 点群のプレビューの入切を設定に書く(§73.16.2)。 */
@@ -331,8 +339,8 @@ export class MaskPreviewService {
   }
 
   /** 点群のプレビューの試験の口(§73.16.2。当てたかは CloudView が持つので viewport が足す)。 */
-  probeCloud(): { readonly on: boolean; readonly busy: boolean } {
-    return { on: this.cloudPreview(), busy: this.#cloudBusy() };
+  probeCloud(): { readonly on: boolean; readonly busy: boolean; readonly failed: boolean } {
+    return { on: this.cloudPreview(), busy: this.#cloudBusy(), failed: this.#cloudFailed() };
   }
 
   /** パノラマのプレビューの入切を設定に書く(§73.14.4)。書けた設定から sync が読む。 */
@@ -346,7 +354,7 @@ export class MaskPreviewService {
     return { on: this.panoPreview(), busy: this.#panoBusy(), imageId: shown?.imageId ?? null, changed: shown?.changed ?? null };
   }
 
-  /** 区画「マスク」を開いている間だけ真にする(app.config の effect が入れる)。 */
+  /** 区画「マスク」を開いている間だけ真にする(app.config の effect が入れる)。マスクの編集のセッションの間は、閉じていても頼む(§73.13.2)。 */
   setSectionOpen(open: boolean): void {
     this.#sectionOpen.set(open);
     untracked(() => this.sync());
@@ -407,6 +415,8 @@ export class MaskPreviewService {
         this.#resume = false;
         this.#needed = true;
       }
+      // 失敗した数え上げは、区画を開き直す・書き出しが終わる(次に進められる)ときに試し直す(一時の失敗のまま「数えられません」を残さない)。
+      if (this.#countFailed()) this.#needed = true;
       if (this.#inflight !== null) {
         // 区画を閉じた・書き出しが始まった・使えなくなった: 取り消して、次に進められるときに続きから数える(台帳は main が持つ)。
         this.#inflight = null;
@@ -627,17 +637,27 @@ export class MaskPreviewService {
               this.#panoNeeded = true;
               if (this.#panoCancelTimer === null) this.#startPanoTimer();
             }
-          } else this.#panoFailed.set(true);
+          } else this.#failPano(key);
           return;
         }
         this.#panoRetried = false;
+        // 変わるタイルが無く、その地点に前に出したプレビューも無い(または変わるタイルが無かった)なら、画像は今のままなので読み直さない(§73.14.4)。
+        const before = this.#panoShown();
+        const unchanged = r.value.changed === 0 && (before === null || before.imageId !== key.imageId || before.changed === 0);
         this.#panoShown.set({ imageId: key.imageId, changed: r.value.changed });
-        if (untracked(() => this.#deps.pano.imageId()) === key.imageId) void this.#deps.pano.refreshImage();
+        if (!unchanged && untracked(() => this.#deps.pano.imageId()) === key.imageId) void this.#deps.pano.refreshImage();
       },
       () => {
-        if (settle()) this.#panoFailed.set(true);
+        if (settle()) this.#failPano(key);
       },
     );
+  }
+
+  /** パノラマのプレビューの失敗(§73.14.4): 印を出し、main が捨てたその地点の覚えに合わせて、見たままなら元の画像へ読み直す。 */
+  #failPano(key: PanoKey): void {
+    this.#panoFailed.set(true);
+    this.#panoShown.set(null);
+    if (untracked(() => this.#deps.pano.imageId()) === key.imageId) void this.#deps.pano.refreshImage();
   }
 
   // ---- 重ね表示(§73.15.2) ----
@@ -683,7 +703,7 @@ export class MaskPreviewService {
     if (this.#overlayNeeded && this.#overlayCancelTimer === null) this.#startOverlayTimer();
   }
 
-  /** 重ね表示をやめる(入切を切・区画を閉じる・パノラマを出る・使えなくなる・bundle を替える): 待ちを止め、待つ応えを採らず、面を消す。 */
+  /** 重ね表示をやめる(入切を切・区画を閉じる・パノラマを出る・使えなくなる・bundle を替える): 待ちを止め、待つ応えを採らず、面と失敗の印を消す。 */
   #stopOverlay(): void {
     this.#stopOverlayTimer();
     this.#overlayCancelGate?.();
@@ -694,6 +714,7 @@ export class MaskPreviewService {
     this.#overlayRetried = false;
     this.#overlayInflight = null;
     if (this.#overlayShown() !== null) this.#overlayShown.set(null);
+    this.#overlayFailed.set(false);
   }
 
   #startOverlayTimer(): void {
@@ -720,6 +741,7 @@ export class MaskPreviewService {
   #sendOverlay(key: OverlayKey, volumes: readonly Volume[], coarse: boolean): void {
     const seq = ++this.#overlaySeq;
     this.#overlayInflight = seq;
+    this.#overlayFailed.set(false);
     this.#deps.bridge.maskOverlay(key.handle, key.imageId, volumes, coarse).then(
       (r) => {
         if (this.#overlayInflight !== seq) return;
@@ -733,7 +755,10 @@ export class MaskPreviewService {
               this.#overlayNeeded = true;
               if (this.#overlayCancelTimer === null) this.#startOverlayTimer();
             }
-          } else this.#overlayShown.set(null);
+          } else {
+            this.#overlayShown.set(null);
+            this.#overlayFailed.set(true);
+          }
           return;
         }
         this.#overlayRetried = false;
@@ -742,7 +767,9 @@ export class MaskPreviewService {
         this.#overlayShown.set({ value: { ...r.value, volumes: r.value.volumes.filter((v) => !invalid.has(v.id)) }, coarse });
       },
       () => {
-        if (this.#overlayInflight === seq) this.#overlayInflight = null;
+        if (this.#overlayInflight !== seq) return;
+        this.#overlayInflight = null;
+        this.#overlayFailed.set(true);
       },
     );
   }
@@ -755,11 +782,9 @@ export class MaskPreviewService {
    */
   #applyCloud(input: PreviewInput): void {
     if (!cloudActive(input)) {
-      // 待っている頼みは main で取り消す(ヘルパーは 1 つずつ処理するので、走り続ける集めがパノラマのプレビュー・重ね表示を待たせる)。
-      const handle = this.#site?.handle ?? null;
-      const cancel = this.#cloudInflight !== null && input.enabled && handle !== null && handle === input.handle;
+      const cancel = this.#cloudCancelFor(input);
       this.#stopCloud(!input.cloudOn);
-      if (cancel) this.#deps.bridge.maskCloudPreview(handle, []).catch(() => undefined);
+      cancel?.();
       return;
     }
     const sig = cloudSignature(input.handle!, cloudEntries(input.effective));
@@ -781,8 +806,19 @@ export class MaskPreviewService {
   }
 
   /**
+   * 待っている点群のプレビューの頼みを main で取り消す送りを返す(待っていない・bundle が替わった・機能の口が偽なら null)。
+   * ヘルパーは急ぐ頼みを 1 つずつ割り込まずに処理するので、要らなくなった集めを走らせ続けると、後のパノラマのプレビュー・重ね表示を待たせる。
+   * 送りは空の列の maskCloudPreview で、その応えは採らない(待ちの印は呼ぶ側が先に消すので、元の頼みの aborted も頼み直しにしない)。
+   */
+  #cloudCancelFor(input: PreviewInput): (() => void) | null {
+    const handle = this.#site?.handle ?? null;
+    if (this.#cloudInflight === null || !input.enabled || handle === null || handle !== input.handle) return null;
+    return () => void this.#deps.bridge.maskCloudPreview(handle, []).catch(() => undefined);
+  }
+
+  /**
    * 判定を外して待ち・頼みを捨てる(待つ応えは採らない)。drop なら覚えた塗り方も捨てる(入切を切・bundle を替える)。
-   * main への取り消し(空の列の maskCloudPreview)は #applyCloud が送る。bundle を替えたときは main がヘルパーを止めるので送らない。
+   * main への取り消し(空の列の maskCloudPreview。#cloudCancelFor)は呼ぶ側が送る。bundle を替えたときは main がヘルパーを止めるので送らない。
    */
   #stopCloud(drop: boolean): void {
     this.#stopCloudTimer();
@@ -792,6 +828,7 @@ export class MaskPreviewService {
     this.#cloudRetried = false;
     this.#cloudInflight = null;
     this.#cloudBusy.set(false);
+    this.#cloudFailed.set(false);
     if (this.#cloudJudge() !== null) this.#cloudJudge.set(null);
     if (drop) {
       this.#cloudPaints.clear();
@@ -808,7 +845,7 @@ export class MaskPreviewService {
       const entries = cloudEntries(input.effective);
       const sig = cloudSignature(input.handle!, entries);
       if (sig !== this.#cloudSig) return;
-      this.#runCloud(input.handle!, sig, entries);
+      this.#runCloud(input, sig, entries);
     }, MASK_PREVIEW_DEBOUNCE_MS);
   }
 
@@ -819,15 +856,21 @@ export class MaskPreviewService {
 
   /**
    * 集めの要る区画の塗り方が全部そろっていればすぐ判定を作る。足りなければ足りない鍵だけを(同じ鍵は 1 度)頼み、届いてから作る(前の判定はそのまま)。
-   * 前の頼みは main が取り消す。失敗は、集めの要らない区画と覚えた塗り方で作り、残りは塗らない(同じ入力では頼み直さない)。
+   * 前の頼みは main が取り消す。頼むものが無くなったのに前の頼みが走っていれば、main で取り消す(#cloudCancelFor)。
+   * 失敗は、集めの要らない区画と覚えた塗り方で作り、残りは塗らず、cloudPreviewFailed を立てる(同じ入力では頼み直さない)。
    */
-  #runCloud(handle: number, sig: string, entries: readonly CloudEntry[]): void {
+  #runCloud(input: PreviewInput, sig: string, entries: readonly CloudEntry[]): void {
+    const handle = input.handle!;
     this.#cloudNeeded = false;
     this.#cloudResume = false;
+    this.#cloudFailed.set(false);
     const asks = entries.filter((e, i) => e.collect && !this.#cloudPaints.has(e.key) && !this.#cloudInvalid.has(e.key) && entries.findIndex((m) => m.key === e.key) === i);
     if (asks.length === 0) {
+      // 区画を消した・ぼかしを切り取りに替えたなどで集めが要らなくなった: 走っている集めを取り消す(待ちの印を先に消すので、その応えは採らない)。
+      const cancel = this.#cloudCancelFor(input);
       this.#cloudInflight = null;
       this.#cloudBusy.set(false);
+      cancel?.();
       this.#makeCloudJudge(entries);
       return;
     }
@@ -857,12 +900,14 @@ export class MaskPreviewService {
           this.#cloudRetried = false;
           for (const p of r.value.paints) this.#cloudPaints.set(p.key, volumePaintOf(p));
           for (const key of r.value.invalid) this.#cloudInvalid.add(key);
-        }
+        } else this.#cloudFailed.set(true);
         // 待つ間に中身が替わっていれば作らない(替わった分の待ちが、覚えた塗り方で作る)。
         if (this.#cloudSig === sig) this.#makeCloudJudge(entries);
       },
       () => {
-        if (settle() && this.#cloudSig === sig) this.#makeCloudJudge(entries);
+        if (!settle()) return;
+        this.#cloudFailed.set(true);
+        if (this.#cloudSig === sig) this.#makeCloudJudge(entries);
       },
     );
   }

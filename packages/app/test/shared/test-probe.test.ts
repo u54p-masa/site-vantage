@@ -568,7 +568,7 @@ describe('UT-9488 試験の口: parseMaskProbe は形の合う値だけを受け
   const row = { id: 'm1', name: 'マスク 1', summary: ['mask.method.gaussian', 'mask.cloud.cut'] as const, readable: true, outlined: true };
   const outline = { id: 'm1', segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0] as const), origin: [0, 0, 0] as const, orientationDeg: [0, 0, 0] as const, color: 0xff8c00, widthPx: 1.5 };
   const preview = { id: null, segments: 12, points: Array.from({ length: 8 }, () => [0, 0, 0] as const), origin: [0, 0, 0] as const, orientationDeg: [0, 0, 0] as const, color: 0xff8c00, widthPx: { bottom: 4, rest: 1.5 } };
-  const base: MaskProbe = { status: 'ready', rows: [row], masks2dCount: 2, editing: true, hoverId: 'm1', outlines: [outline], preview, service: 'ready', counts: [], panoPreview: { on: true, busy: false, imageId: null, changed: null }, overlay: { on: false, imageId: null, coarse: null, volumes: 0 }, cloudPreview: { on: false, busy: false, applied: false } };
+  const base: MaskProbe = { status: 'ready', rows: [row], masks2dCount: 2, editing: true, hoverId: 'm1', outlines: [outline], preview, service: 'ready', counts: [], panoPreview: { on: true, busy: false, imageId: null, changed: null }, overlay: { on: false, imageId: null, coarse: null, volumes: 0, failed: false }, cloudPreview: { on: false, busy: false, failed: false, applied: false } };
   const roundTrip = (v: unknown): MaskProbe | null => parseMaskProbe(JSON.parse(JSON.stringify(v)));
   it('UT-9488 a. 形の合う値はそのまま受ける(行・輪郭が空、プレビューと hoverId が null、7 つの状態のどれでも)', () => {
     expect(roundTrip(base)).toEqual(base);
@@ -603,7 +603,7 @@ describe('UT-9488 試験の口: parseMaskProbe は形の合う値だけを受け
 });
 
 describe('UT-9549 試験の口: parseMaskProbe はヘルパーの状態(service)と数(counts)を受け、形の合わない値で null(詳細設計 §73.13.5)', () => {
-  const base: MaskProbe = { status: 'ready', rows: [], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'idle', counts: [], panoPreview: { on: true, busy: false, imageId: null, changed: null }, overlay: { on: false, imageId: null, coarse: null, volumes: 0 }, cloudPreview: { on: false, busy: false, applied: false } };
+  const base: MaskProbe = { status: 'ready', rows: [], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'idle', counts: [], panoPreview: { on: true, busy: false, imageId: null, changed: null }, overlay: { on: false, imageId: null, coarse: null, volumes: 0, failed: false }, cloudPreview: { on: false, busy: false, failed: false, applied: false } };
   const count = { id: 'm1', kind: 'counting' as const, done: 2, total: 5, found: [1000003, 2000001], unreadable: 1 };
   const roundTrip = (v: unknown): MaskProbe | null => parseMaskProbe(JSON.parse(JSON.stringify(v)));
   it('a. 5 つの状態と、数えている・終わった行を受ける', () => {
@@ -636,7 +636,7 @@ describe('UT-9549 試験の口: parseMaskProbe はヘルパーの状態(service)
 
 describe('UT-9567 試験の口: parseMaskProbe はパノラマのプレビュー(panoPreview)を受け、鍵の過不足・型の違う値で null(詳細設計 §73.14.4)', () => {
   const pano = { on: true, busy: true, imageId: 1000003, changed: 4 };
-  const base: MaskProbe = { status: 'ready', rows: [], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'ready', counts: [], panoPreview: pano, overlay: { on: false, imageId: null, coarse: null, volumes: 0 }, cloudPreview: { on: false, busy: false, applied: false } };
+  const base: MaskProbe = { status: 'ready', rows: [], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'ready', counts: [], panoPreview: pano, overlay: { on: false, imageId: null, coarse: null, volumes: 0, failed: false }, cloudPreview: { on: false, busy: false, failed: false, applied: false } };
   const roundTrip = (v: unknown): MaskProbe | null => parseMaskProbe(JSON.parse(JSON.stringify(v)));
   it('UT-9567 a. 合う値(imageId・changed が null を含む)はそのまま受ける', () => {
     expect(roundTrip(base)).toEqual(base);
@@ -662,12 +662,12 @@ describe('UT-9567 試験の口: parseMaskProbe はパノラマのプレビュー
 });
 
 describe('UT-9594 試験の口: parseMaskProbe は重ね表示(overlay)を受け、鍵の過不足・型の違う値で null(詳細設計 §73.15.2)', () => {
-  const overlay = { on: true, imageId: 1000003, coarse: true, volumes: 2 };
-  const base: MaskProbe = { status: 'ready', rows: [], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'ready', counts: [], panoPreview: { on: false, busy: false, imageId: null, changed: null }, overlay, cloudPreview: { on: false, busy: false, applied: false } };
+  const overlay = { on: true, imageId: 1000003, coarse: true, volumes: 2, failed: true };
+  const base: MaskProbe = { status: 'ready', rows: [], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'ready', counts: [], panoPreview: { on: false, busy: false, imageId: null, changed: null }, overlay, cloudPreview: { on: false, busy: false, failed: false, applied: false } };
   const roundTrip = (v: unknown): MaskProbe | null => parseMaskProbe(JSON.parse(JSON.stringify(v)));
   it('UT-9594 a. 合う値(imageId・coarse が null を含む)はそのまま受ける', () => {
     expect(roundTrip(base)).toEqual(base);
-    for (const o of [{ on: false, imageId: null, coarse: null, volumes: 0 }, { ...overlay, coarse: false }]) expect(roundTrip({ ...base, overlay: o })).toEqual({ ...base, overlay: o });
+    for (const o of [{ on: false, imageId: null, coarse: null, volumes: 0, failed: false }, { ...overlay, coarse: false }]) expect(roundTrip({ ...base, overlay: o })).toEqual({ ...base, overlay: o });
   });
   it('UT-9594 b. 欠けた鍵・余分な鍵・型の違う値は null', () => {
     const { overlay: _o, ...noOverlay } = base;
@@ -682,24 +682,26 @@ describe('UT-9594 試験の口: parseMaskProbe は重ね表示(overlay)を受け
       { ...base, overlay: { ...overlay, coarse: 'yes' } },
       { ...base, overlay: { ...overlay, volumes: 1.5 } },
       { ...base, overlay: { ...overlay, volumes: null } },
+      { ...base, overlay: { ...overlay, failed: 1 } },
+      { ...base, overlay: { on: true, imageId: 1000003, coarse: true, volumes: 2 } },
     ];
     for (const v of bad) expect(roundTrip(v), JSON.stringify(v)).toBeNull();
   });
 });
 
 describe('UT-9617 試験の口: parseMaskProbe は点群のプレビュー(cloudPreview)を受け、鍵の過不足・型の違う値で null(詳細設計 §73.16.2)', () => {
-  const cloud = { on: true, busy: true, applied: true };
-  const base: MaskProbe = { status: 'ready', rows: [], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'ready', counts: [], panoPreview: { on: false, busy: false, imageId: null, changed: null }, overlay: { on: false, imageId: null, coarse: null, volumes: 0 }, cloudPreview: cloud };
+  const cloud = { on: true, busy: true, failed: true, applied: true };
+  const base: MaskProbe = { status: 'ready', rows: [], masks2dCount: 0, editing: false, hoverId: null, outlines: [], preview: null, service: 'ready', counts: [], panoPreview: { on: false, busy: false, imageId: null, changed: null }, overlay: { on: false, imageId: null, coarse: null, volumes: 0, failed: false }, cloudPreview: cloud };
   const roundTrip = (v: unknown): MaskProbe | null => parseMaskProbe(JSON.parse(JSON.stringify(v)));
   it('UT-9617 a. 合う値はそのまま受ける', () => {
     expect(roundTrip(base)).toEqual(base);
-    const off: MaskProbe = { ...base, cloudPreview: { on: false, busy: false, applied: false } };
+    const off: MaskProbe = { ...base, cloudPreview: { on: false, busy: false, failed: false, applied: false } };
     expect(roundTrip(off)).toEqual(off);
   });
   it('UT-9617 b. 欠けた鍵・余分な鍵・型の違う値は null', () => {
     const { cloudPreview: _c, ...noCloud } = base;
     const { applied: _a, ...noApplied } = cloud;
-    const bad: unknown[] = [noCloud, { ...base, cloudPreview: null }, { ...base, cloudPreview: noApplied }, { ...base, cloudPreview: { ...cloud, extra: 1 } }, { ...base, cloudPreview: { ...cloud, on: 1 } }, { ...base, cloudPreview: { ...cloud, busy: 'no' } }, { ...base, cloudPreview: { ...cloud, applied: null } }];
+    const bad: unknown[] = [noCloud, { ...base, cloudPreview: null }, { ...base, cloudPreview: noApplied }, { ...base, cloudPreview: { ...cloud, extra: 1 } }, { ...base, cloudPreview: { ...cloud, on: 1 } }, { ...base, cloudPreview: { ...cloud, busy: 'no' } }, { ...base, cloudPreview: { ...cloud, applied: null } }, { ...base, cloudPreview: { ...cloud, failed: 'no' } }, { ...base, cloudPreview: { on: true, busy: true, applied: true } }];
     for (const v of bad) expect(roundTrip(v), JSON.stringify(v)).toBeNull();
   });
 });

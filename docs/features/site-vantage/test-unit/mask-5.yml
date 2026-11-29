@@ -347,7 +347,7 @@ cases:
     expected: "bundle でないときだけ unsupported、ほかは invalidArgument。ホストを 1 つも作らない"
   - id: UT-9579
     type: blackbox
-    title: "overlay は方式「なし」の区画も送り、落ち着いたときは段 2・coarse は段 0 で頼み、区分を Uint8Array に直して imageId を付けて返す。幅が 4,096 を越えたら 1 つ粗い段で頼み直し、データセットで覚える"
+    title: "overlay は方式「なし」の区画も送り、落ち着いたときは段 2・coarse は段 0 で頼み、区分を Uint8Array に直して imageId を付けて返す。幅が 4,096 を越えたら 1 つ粗い段で頼み直し、データセットで覚える。粗い頼みは頼み直さず、上限を越えれば invalid"
     origin: agent
     status: active
     priority: high
@@ -356,7 +356,7 @@ cases:
     spec_file: packages/app/test/main/mask/service-backend.test.ts
     implemented: true
     input: "a. 地点 Q へ区画 A と方式「なし」の区画を coarse 偽で頼み、幅 2,048 の値(classes は base64 の [1, 2]、invalid ['x'])で応える。続けて地点 P を coarse 真 b. 地点 P を coarse 偽で頼み幅 8,192 で応え、頼み直しに 4,096 で応える。同じデータセットの地点 Q を頼む。coarse 真に 8,192 で応える。bundle を閉じて別の bundle で頼む"
-    expected: "a. ホストへの args は { pano: Q, volumes: [A, なし], occlusion, level: 2, coarse: false }。応えは imageId Q・classes は Uint8Array [1, 2]・invalid ['x']。粗い頼みは level 0・coarse true で imageId P。count の知らせは送らない b. 2 回目の頼みは level 1 で、応えの幅は 4,096。地点 Q も level 1。粗い頼みは頼み直さずに幅 8,192 を返す。別の bundle は level 2 に戻る"
+    expected: "a. ホストへの args は { pano: Q, volumes: [A, なし], occlusion, level: 2, coarse: false }。応えは imageId Q・classes は Uint8Array [1, 2]・invalid ['x']。粗い頼みは level 0・coarse true で imageId P。count の知らせは送らない b. 2 回目の頼みは level 1 で、応えの幅は 4,096。地点 Q も level 1。粗い頼みは頼み直さずに invalid(全体のレビューの直しで書き直した。前は幅 8,192 を返した)。別の bundle は level 2 に戻る"
   - id: UT-9580
     type: blackbox
     title: "新しい overlay は前の overlay を取り消し、応えを待つ間に bundle が替わると aborted。書き出しの間は送らずに aborted。ヘルパーの誤りは数え上げと同じ写し。bundleClosed は待つ頼みを取り消す"
@@ -535,7 +535,7 @@ cases:
     design_ref: "detailed-design.md §73.15.2"
     spec_file: packages/app/test/shared/test-probe.test.ts
     implemented: true
-    input: "a. overlay が { on: true, imageId: 1000003, coarse: true, volumes: 2 }・{ on: false, imageId: null, coarse: null, volumes: 0 }・coarse 偽 b. overlay の鍵が無い・null・volumes が無い・余分な鍵・on が 1・imageId が −1・coarse が 'yes'・volumes が 1.5・null"
+    input: "a. overlay が { on: true, imageId: 1000003, coarse: true, volumes: 2, failed: true }・{ on: false, imageId: null, coarse: null, volumes: 0, failed: false }・coarse 偽 b. overlay の鍵が無い・null・volumes が無い・余分な鍵・on が 1・imageId が −1・coarse が 'yes'・volumes が 1.5・null・failed が 1・failed が無い(全体のレビューの直しで failed を足した)"
     expected: "a. どれもそのまま b. どれも null"
   - id: UT-9595
     type: blackbox

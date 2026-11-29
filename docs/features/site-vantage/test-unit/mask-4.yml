@@ -544,7 +544,7 @@ cases:
     spec_file: packages/app/test/renderer/app/mask-count-ui.test.ts
     implemented: true
     input: "done(写る 3・写らない)・counting・数が無い・5 つの理由・失敗。添え書きは読めない 0・2・1 とパノラマ none、理由・失敗・数が無いとき。ja・en の鍵"
-    expected: "鍵と数が期待のとおり。使えないは失敗と数より、失敗は数より強い。読めない地点は使えない・失敗のときは添えない。ja の文言と、ja・en の鍵がある"
+    expected: "鍵と数が期待のとおり(読めない 1 は単数の鍵 unreadableOne)。使えないは失敗と数より、失敗は数より強い。読めない地点は使えない・失敗のときは添えない。ja の文言と、ja・en の鍵がある"
   - id: UT-9545
     type: blackbox
     title: "maskHitRows は found の順に「データセット名 #番号」の行を作り、表示していない・一覧に無い地点は移れない。データセットを表示に戻すと移れる"
@@ -568,7 +568,7 @@ cases:
     spec_file: packages/app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: "数が無い・done(写る 2・読めない 1)・counting(パノラマ none)・失敗・nodeTooOld。テンプレートの原文と ja・en の辞書"
-    expected: "waiting・found と unreadable・counting と panoramaNone・failed・blocked の文言、ツールチップは nodeTooOld のときだけ。mask-count は mask-summary の下で形の読めない行に無い。stopped で mask-service-notice と retry() のボタン"
+    expected: "waiting・found と unreadableOne(読めない 1 は単数の鍵。全体のレビューの直しで書き直した)・counting と panoramaNone・failed・blocked の文言、ツールチップは nodeTooOld のときだけ。mask-count は mask-summary の下で形の読めない行に無い。stopped で mask-service-notice と retry() のボタン。知らせの ja は「マスクのヘルパーが続けて止まったため、数え上げとプレビューを使えません。」"
   - id: UT-9547
     type: blackbox
     title: "属性編集のモードに直している区画の写るパノラマの一覧を出し、移れない行は押せず理由を出し、押すと open(imageId)。追加のセッションは「保存すると数えます」"

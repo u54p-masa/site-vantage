@@ -55,6 +55,8 @@ class FakeHost {
   /** shutdown の待ちを解く(null なら待たずに済む)。 */
   release: (() => void) | null = null;
   holdShutdown = false;
+  /** 真なら cancel と shutdown は頼みを断らない(取り消しを無視して後から解けるホスト。B1)。 */
+  inert = false;
   #nextId = 1;
   readonly bundle: MaskBundle;
   readonly hooks: Pick<MaskHostDeps, 'onState' | 'onCounted'>;
@@ -70,7 +72,7 @@ class FakeHost {
       reject = rej;
     });
     const entry: FakeCount = {
-      call: { id: this.#nextId++, promise, cancel: () => (entry.cancelled++, reject({ code: 'ABORTED' })) },
+      call: { id: this.#nextId++, promise, cancel: () => (entry.cancelled++, this.inert || reject({ code: 'ABORTED' })) },
       args,
       cancelled: 0,
       resolve,
@@ -87,7 +89,7 @@ class FakeHost {
       reject = rej;
     });
     const entry: FakePreview = {
-      call: { id: this.#nextId++, promise, cancel: () => (entry.cancelled++, reject({ code: 'ABORTED' })) },
+      call: { id: this.#nextId++, promise, cancel: () => (entry.cancelled++, this.inert || reject({ code: 'ABORTED' })) },
       args,
       cancelled: 0,
       resolve,
@@ -104,7 +106,7 @@ class FakeHost {
       reject = rej;
     });
     const entry: FakeOverlay = {
-      call: { id: this.#nextId++, promise, cancel: () => (entry.cancelled++, reject({ code: 'ABORTED' })) },
+      call: { id: this.#nextId++, promise, cancel: () => (entry.cancelled++, this.inert || reject({ code: 'ABORTED' })) },
       args,
       cancelled: 0,
       resolve,
@@ -122,9 +124,11 @@ class FakeHost {
   }
   shutdown(): Promise<void> {
     this.shutdowns++;
-    for (const c of this.counts) c.reject({ code: 'ABORTED' });
-    for (const c of this.previews) c.reject({ code: 'ABORTED' });
-    for (const c of this.overlays) c.reject({ code: 'ABORTED' });
+    if (!this.inert) {
+      for (const c of this.counts) c.reject({ code: 'ABORTED' });
+      for (const c of this.previews) c.reject({ code: 'ABORTED' });
+      for (const c of this.overlays) c.reject({ code: 'ABORTED' });
+    }
     if (!this.holdShutdown) return Promise.resolve();
     return new Promise((resolve) => (this.release = resolve));
   }
@@ -351,7 +355,7 @@ describe('UT-9527 bundle を閉じる・替えると、ヘルパーを止めて�
     w.host().counts[0]!.resolve();
     expect(await next).toBeNull();
   });
-  it('UT-9527 b. 応えを待つ間に bundle が替わった(bundleClosed の前に応えが来た)ら、その応えは aborted', async () => {
+  it('UT-9527 b. bundleClosed を経ずに別の bundle の count が来ると、古いホストを止めて前の count は aborted。古いホストの数えた地点は新しい台帳に入らない', async () => {
     const w = world();
     const pending = w.backend.count(1, 1, [A]);
     const old = w.host();
@@ -703,7 +707,7 @@ describe('UT-9579 overlay は方式「なし」の区画も送り、落ち着い
     // ヘルパーの知らせ(count)は送らない。
     expect(counts(w.events)).toEqual([]);
   });
-  it('UT-9579 b. 落ち着いたときの応えの幅が 4,096 を越えたら 1 つ粗い段で頼み直し、そのデータセットでは次から覚えた段で頼む。粗い頼みは頼み直さない。bundle を替えると覚えを捨てる', async () => {
+  it('UT-9579 b. 落ち着いたときの応えの幅が 4,096 を越えたら 1 つ粗い段で頼み直し、そのデータセットでは次から覚えた段で頼む。粗い頼みは頼み直さず、上限を越えれば invalid。bundle を替えると覚えを捨てる', async () => {
     const w = world();
     const first = w.backend.overlay(1, P, [A], false);
     const host = w.host();
@@ -718,10 +722,10 @@ describe('UT-9579 overlay は方式「なし」の区画も送り、落ち着い
     expect(host.overlays[2]!.args.level).toBe(1);
     host.overlays[2]!.resolve(overlayValue(4096));
     await next;
-    // 粗い頼みは段 0 のまま、幅を見ない。
+    // 粗い頼みは段 0 のまま頼み直さない。段 0 で上限を越えれば invalid(§73.15.1)。
     const coarse = w.backend.overlay(1, P, [A], true);
     host.overlays[3]!.resolve(overlayValue(8192));
-    expect((await coarse).width).toBe(8192);
+    expect(await kindOf(coarse)).toBe('invalid');
     expect(host.overlays).toHaveLength(4);
     await w.backend.bundleClosed();
     w.state.current = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
@@ -781,5 +785,148 @@ describe('UT-9581 registerMaskServiceIpc の mask:overlay は handle の形だ�
     expect(handlers.overlay).not.toHaveBeenCalled();
     expect(await call(CHANNELS.maskOverlay, 3, P, [A], true)).toEqual({ ok: true, value: OVERLAY_ANSWER });
     expect(handlers.overlay).toHaveBeenCalledWith(3, P, [A], true);
+  });
+});
+
+describe('UT-9624 overlay は応えの大きさ・矩形・区分の長さを確かめ、合わなければ invalid(レンダラが面ごとに幅 × 高さ × 4 の画素を作るため)', () => {
+  const rect = (r: Partial<OverlayValue['volumes'][number]['rects'][number]> = {}) => ({ face: 0, x: 0, y: 0, width: 2, height: 1, classes: b64([1, 2]), ...r });
+  const answer = async (value: unknown): Promise<string | null> => {
+    const w = world();
+    const p = w.backend.overlay(1, P, [A], false);
+    w.host().overlays[0]!.resolve(value as OverlayValue);
+    return kindOf(p);
+  };
+  it('UT-9624 a. 大きさが正の整数でない・方式が知らないものは invalid', async () => {
+    for (const bad of [
+      { ...overlayValue(8), width: 0 },
+      { ...overlayValue(8), height: -4 },
+      { ...overlayValue(8), width: 8.5 },
+      { ...overlayValue(8), height: '4' },
+      { ...overlayValue(8), width: Number.MAX_SAFE_INTEGER + 1 },
+      { ...overlayValue(8), format: 'cylinder' },
+    ]) expect(await answer(bad), JSON.stringify(bad)).toBe('invalid');
+  });
+  it('UT-9624 b. 矩形が面の外・面の番号が違う・区分の長さが幅 × 高さでない・id が文字列でないなら invalid。面の端にちょうど収まる矩形は通す', async () => {
+    const with_ = (r: unknown, format: 'equirect' | 'cubemap' = 'equirect') => ({ ...overlayValue(8, [{ id: 'a', rects: [r] }] as OverlayValue['volumes']), format });
+    for (const bad of [
+      with_(rect({ x: 7 })),
+      with_(rect({ y: 4 })),
+      with_(rect({ x: -1 })),
+      with_(rect({ face: 1 })),
+      with_(rect({ face: 6 }), 'cubemap'),
+      with_(rect({ y: 7, height: 2, classes: b64([1, 1, 1, 1]) }), 'cubemap'),
+      with_(rect({ width: 0, classes: '' })),
+      with_(rect({ classes: b64([1, 2, 3]) })),
+      with_(rect({ classes: 5 as unknown as string })),
+      { ...overlayValue(8, [{ id: 3, rects: [] }] as unknown as OverlayValue['volumes']) },
+      { ...overlayValue(8, [{ id: 'a', rects: 'x' }] as unknown as OverlayValue['volumes']) },
+      { ...overlayValue(8, [null] as unknown as OverlayValue['volumes']) },
+      { ...overlayValue(8), invalid: [1] },
+    ]) expect(await answer(bad), JSON.stringify(bad)).toBe('invalid');
+    // 正距円筒の右下の隅(8 × 4)・キューブの面 5 の下の行(一辺 8)にちょうど収まる矩形は通す。
+    expect(await answer(with_(rect({ x: 6, y: 3 })))).toBeNull();
+    expect(await answer(with_(rect({ face: 5, x: 6, y: 7 }), 'cubemap'))).toBeNull();
+  });
+});
+
+describe('UT-9625 overlay の段は最初の応えの大きさから 1 度に決める: 上限(正距円筒 4,096 × 2,048、キューブの面 1,024)に収まるまで下げる段の数を求めて 1 回だけ頼み直し、段 0 でも越えれば invalid', () => {
+  const cube = (edge: number): OverlayValue => ({ format: 'cubemap', width: edge, height: edge, volumes: [], invalid: [] });
+  it('UT-9625 a. 正距円筒: 幅 16,384(段 2)は段 0 で 1 回だけ頼み直し、覚えた段 0 を次から使う', async () => {
+    const w = world();
+    const p = w.backend.overlay(1, P, [A], false);
+    const host = w.host();
+    host.overlays[0]!.resolve(overlayValue(16384));
+    await settle();
+    expect(host.overlays.map((o) => o.args.level)).toEqual([2, 0]);
+    host.overlays[1]!.resolve(overlayValue(4096));
+    expect((await p).width).toBe(4096);
+    const next = w.backend.overlay(1, Q, [A], false);
+    expect(host.overlays[2]!.args.level).toBe(0);
+    host.overlays[2]!.resolve(overlayValue(4096));
+    await next;
+  });
+  it('UT-9625 b. 段 0 でも越える(段 2 で幅 32,768)なら頼み直さずに invalid。頼み直しの応えがまだ越えていても invalid', async () => {
+    const w = world();
+    const p = w.backend.overlay(1, P, [A], false);
+    w.host().overlays[0]!.resolve(overlayValue(32768));
+    expect(await kindOf(p)).toBe('invalid');
+    expect(w.host().overlays).toHaveLength(1);
+    const q = w.backend.overlay(1, Q, [A], false);
+    w.host().overlays[1]!.resolve(overlayValue(8192));
+    await settle();
+    expect(w.host().overlays[2]!.args.level).toBe(1);
+    w.host().overlays[2]!.resolve(overlayValue(8192));
+    expect(await kindOf(q)).toBe('invalid');
+  });
+  it('UT-9625 c. キューブは面の一辺 1,024 が上限(一辺 2,048 は 1 段下げる、1,024 は通す)。正距円筒は高さ 2,048 も上限', async () => {
+    const w = world();
+    const p = w.backend.overlay(1, P, [A], false);
+    const host = w.host();
+    host.overlays[0]!.resolve(cube(2048));
+    await settle();
+    expect(host.overlays.map((o) => o.args.level)).toEqual([2, 1]);
+    host.overlays[1]!.resolve(cube(1024));
+    expect(await p).toMatchObject({ format: 'cubemap', width: 1024, height: 1024 });
+    const tall = w.backend.overlay(1, P, [A], false);
+    host.overlays[2]!.resolve({ ...overlayValue(4096), height: 4096 });
+    await settle();
+    expect(host.overlays[3]!.args.level).toBe(0);
+    host.overlays[3]!.resolve(overlayValue(2048));
+    expect((await tall).width).toBe(2048);
+  });
+});
+
+describe('UT-9626 preview のヘルパーの失敗(aborted のほか)は、その地点の覚えを捨ててから断る。aborted では覚えを残す', () => {
+  it('UT-9626', async () => {
+    const w = world();
+    const first = w.backend.preview(1, P, [A]);
+    w.host().previews[0]!.resolve([tile(1)]);
+    await first;
+    // ヘルパーが取りやめた(ABORTED): 覚えは残す。
+    const aborted = w.backend.preview(1, P, [B]);
+    w.host().previews[1]!.reject({ code: 'ABORTED' });
+    expect(await kindOf(aborted)).toBe('aborted');
+    expect(w.backend.panoPatches(1, P)?.map((p) => p.region)).toEqual([1]);
+    // ほかの失敗: 前の覚えを捨てる(画像の応えに前の結果を添えない)。
+    const failed = w.backend.preview(1, P, [B]);
+    w.host().previews[2]!.reject({ code: 'NVR_FORMAT' });
+    expect(await kindOf(failed)).toBe('invalid');
+    expect(w.backend.panoPatches(1, P)).toBeNull();
+    // ヘルパーを使えない(unsupported)も失敗として捨てる。
+    const again = w.backend.preview(1, P, [A]);
+    w.host().previews[3]!.resolve([tile(2)]);
+    await again;
+    const unavailable = w.backend.preview(1, P, [B]);
+    w.host().previews[4]!.reject({ code: 'MASK_SERVICE_UNAVAILABLE' });
+    expect(await kindOf(unavailable)).toBe('unsupported');
+    expect(w.backend.panoPatches(1, P)).toBeNull();
+  });
+});
+
+describe('UT-9627 取り消しを無視して後から解けるホストでも、ホストを替えた後の古い応え・知らせは、新しいホストの台帳にもレンダラにも届かない', () => {
+  it('UT-9627', async () => {
+    const w = world();
+    const pending = w.backend.count(1, 1, [A]);
+    const preview = w.backend.preview(1, P, [A]);
+    const old = w.host();
+    old.inert = true;
+    const bundle2: MaskBundle = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
+    w.state.current = bundle2;
+    const next = w.backend.count(2, 2, [A]);
+    expect([old.shutdowns, old.counts[0]!.cancelled, w.hosts.length]).toEqual([1, 1, 2]);
+    const before = w.events.length;
+    // 古いホストが取り消しを無視して数え続け、後から解ける。
+    old.counted(old.counts[0]!.call.id, P, { [keyOf(A)]: 'hit' });
+    old.setState('stopped');
+    old.counts[0]!.resolve();
+    old.previews[0]!.resolve([tile(3)]);
+    expect(await kindOf(pending)).toBe('aborted');
+    expect(await kindOf(preview)).toBe('aborted');
+    expect(w.events).toHaveLength(before);
+    expect(w.host().ledger.status(keyOf(A)).done).toBe(0);
+    expect(w.backend.panoPatches(2, P)).toBeNull();
+    expect(w.backend.probe().state).toBe('idle');
+    w.host().counts[0]!.resolve();
+    expect(await next).toBeNull();
   });
 });

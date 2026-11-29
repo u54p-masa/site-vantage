@@ -1,4 +1,4 @@
-// マスクの写るパノラマの数の表示(詳細設計 §73.13.3・§73.13.4。単体試験仕様 test-unit/mask-4.yml の UT-9544・UT-9545)。純粋な関数と辞書。
+// マスクの写るパノラマの数の表示(詳細設計 §73.13.3・§73.13.4。単体試験仕様 test-unit/mask-4.yml の UT-9544・UT-9545、mask-6.yml の UT-9635)。純粋な関数と辞書。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -24,7 +24,7 @@ describe('UT-9544 行の数の文言: 写る N 枚・写らない・数え中 k 
   it('maskCountNotes', () => {
     expect(maskCountNotes(done([1]), null, false, 'gaussian')).toEqual([]);
     expect(maskCountNotes(done([], 2), null, false, 'gaussian')).toEqual([{ key: 'mask.count.unreadable', params: { count: 2 } }]);
-    expect(maskCountNotes(counting, null, false, 'none')).toEqual([{ key: 'mask.count.unreadable', params: { count: 1 } }, { key: 'mask.count.panoramaNone' }]);
+    expect(maskCountNotes(counting, null, false, 'none')).toEqual([{ key: 'mask.count.unreadableOne', params: { count: 1 } }, { key: 'mask.count.panoramaNone' }]);
     expect(maskCountNotes(counting, 'stopped', false, 'none')).toEqual([{ key: 'mask.count.panoramaNone' }]);
     expect(maskCountNotes(counting, null, true, 'fill')).toEqual([]);
     expect(maskCountNotes(undefined, null, false, 'mosaic')).toEqual([]);
@@ -66,5 +66,21 @@ describe('UT-9545 maskHitRows: found の順、「データセット名 #番号�
     const shownAgain = maskHitRows([2000007], datasets, new Set([1000003, 2000007]));
     expect(hidden[0]!.navigable).toBe(false);
     expect(shownAgain[0]!.navigable).toBe(true);
+  });
+});
+
+describe('UT-9635 写るパノラマが 1 枚・読めない地点が 1 つなら単数の鍵(英語の "In 1 panorama")、2 枚からは複数の鍵', () => {
+  it('UT-9635', () => {
+    expect(maskCountText(done([1]), null, false)).toEqual({ key: 'mask.count.foundOne', params: { count: 1 } });
+    expect(maskCountText(done([1, 2]), null, false)).toEqual({ key: 'mask.count.found', params: { count: 2 } });
+    expect(maskCountNotes(done([], 1), null, false, 'gaussian')).toEqual([{ key: 'mask.count.unreadableOne', params: { count: 1 } }]);
+    expect(maskCountNotes(done([], 2), null, false, 'gaussian')).toEqual([{ key: 'mask.count.unreadable', params: { count: 2 } }]);
+    const en = dict('en');
+    expect(lookup(en, 'mask.count.foundOne')).toBe('In 1 panorama');
+    expect(lookup(en, 'mask.count.found')).toBe('In {count} panoramas');
+    expect(lookup(en, 'mask.count.unreadableOne')).toBe('(1 unreadable panorama)');
+    const ja = dict('ja');
+    expect(lookup(ja, 'mask.count.foundOne')).toBe('写る 1 枚');
+    expect(lookup(ja, 'mask.count.unreadableOne')).toBe('(読めないパノラマ 1 枚)');
   });
 });
