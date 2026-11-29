@@ -519,9 +519,15 @@ describe('UT-9347 応答しない置き場の bundle の行があっても、時
   it('その行は missing が真で、IVION の行も返る。bundlesAdd も時間切れで missing、siteOpen は notFound', T, async () => {
     // 応答しない stat の置き場(切れた NAS など)。そのパスの確かめは解決しない。
     const hung = new Set<string>();
-    const h = harness({ fileExists: (path) => (hung.has(path) ? new Promise<boolean>(() => undefined) : isRegularFile(path)) });
+    // 偽のタイマーの間は本物の stat の完了を待てない(負荷が高いと時間切れが先に来る)ので、応答する行の確かめは
+    // 偽のタイマーの前に本物の stat で済ませた値を返す。
+    const checked = new Map<string, boolean>();
+    const h = harness({
+      fileExists: (path) => (hung.has(path) ? new Promise<boolean>(() => undefined) : checked.has(path) ? Promise.resolve(checked.get(path)!) : isRegularFile(path)),
+    });
     const ivion = h.b.instancesAdd('https://x.example/iv', 'X');
     const ok = await addAndSelect(h, sample.bytes, 'ok.bundle');
+    checked.set(ok.path!, await isRegularFile(ok.path!));
     const far = join(h.dir, 'far.bundle');
     hung.add(far);
     h.pick = far;
