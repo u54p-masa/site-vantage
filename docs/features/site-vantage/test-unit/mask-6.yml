@@ -1,0 +1,16 @@
+# test-unit.yml の分割パーツ(マスクの続き 5。統合の手順 4b: プレビューと数え上げ)。帯は UT-9596 から。前は mask-5.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# タスク 6 の続き(UT-9596〜UT-9596): 当たる範囲の重ね表示(§73.15)。
+cases:
+  - id: UT-9596
+    type: blackbox
+    title: "MaskService.editingId は編集のセッションでその区画の id、追加のセッションで sv-mask-draft、セッションが無い・スペースクリアのセッションでは null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.editingId"
+    design_ref: "detailed-design.md §73.15.2"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "区画 a を読んだ後、スペースクリアの追加・取り消し・a の編集・取り消し・マスクの追加・取り消し"
+    expected: "null・null・'a'・sv-mask-draft・null"

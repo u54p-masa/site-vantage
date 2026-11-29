@@ -1,4 +1,4 @@
-<!-- detailed-design.md のパーツ(§73 マスクの続き 3。§73.14〜 のパノラマのプレビュー(統合の手順 4b))。節番号(§)は通し番号。§73.12〜§73.13 は mask-preview.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§73 マスクの続き 3。§73.14〜 のパノラマのプレビュー・§73.15 の当たる範囲の重ね表示(統合の手順 4b))。節番号(§)は通し番号。§73.12〜§73.13 は mask-preview.md。目次: ../detailed-design.md -->
 
 ### 73.14. パノラマのプレビュー(正距円筒・キューブ)
 
@@ -97,3 +97,87 @@ SiteVantage はキューブのパノラマのタイルをレンダラへ渡さ�
 - **復号**(`readNvrLevel`): `replace` が空でなければ、`minWidth`(頼まれた横)によらず一番細かい段(段 `LEVEL_COUNT − 1`。ヘルパーの返すタイルはこの段のもの)を選び、`decodeLevel` が名指しの m のエントリの代わりに `bytes` を復号する(同じ region が並べば後のもの)。region が型の段の項目の数の外(正距円筒の `.nvr` に 32 以上が来たとき)・整数でないときは null。差し替えのタイルが読めない・大きさが段と違うと、段ごと null(どちらも worker は `panoCorrupt` を返し、レンダラは前の画像のまま。UT-9574・UT-9576 b)。`replace` が無い・空なら、段の選びも復号するバイト列も今と同じ(UT-9575)。
 - **直す**: 差し替えた一番細かい段から `buildEquirect(level, width)` で頼まれた横(粗い 1,024・中くらい 2,048・細かい 4,096)の正距円筒にし、JPEG にする(UT-9576 a)。プレビューを覚えている間は、粗い段・中くらいの段の頼みでも一番細かい段の 48 枚を復号するので、プレビューの無いときより遅い(正距円筒と同じく、どの段にもプレビューを乗せるための引き換え)。
 - **確かめ**: E2E の見本(`e2e/fake-ivion`・見本の bundle)にキューブのパノラマが無いので、キューブのプレビューは単体試験(UT-9555 c・UT-9573〜UT-9577)だけで確かめている。実データ(キューブの bundle)での見え方・速さは確かめていない。
+
+### 73.15. 当たる範囲の重ね表示
+
+区画ごとに、今のパノラマの画素のうち区画が当たる所と、当たって見えているか隠れているかを、パノラマの表示の写真の球の内側に重ねた面へ色で出す(統合の設計 §5.7、機能設計 §73.10)。区分はヘルパーの `overlay`(core の `PanoramaMaskSession.overlay`)が求め、塗り方は bundle-editor の `overlay-layer.ts`、頼む時機は `overlay.service.ts` を写す。bundle-editor と違い、SiteVantage はどのパノラマも 1 つの球に正距円筒の画像として見せるので、正距円筒の型は球 1 つにテクスチャ 1 枚、キューブの型はヘルパーが面ごとに返すので面ごとの四角 6 枚にする。2D のマスクは段 4c で足す(この段では描かない)。bundle-editor の「選んだ区画」は「今のマスクの編集のセッションで直している区画」に読み替える。
+
+| ファイル | 中身 |
+|---|---|
+| `src/main/mask/service-backend.ts` | `overlay`・段の決め方・`registerMaskServiceIpc` の `mask:overlay`(§73.15.1) |
+| `src/shared/mask-service-api.ts`・`bridge-api.ts`・`src/preload/preload.ts` | `MaskOverlayRect`・`MaskOverlayValue`、チャネル `maskOverlay` と橋の口(§73.15.1) |
+| `src/renderer/services/mask-preview.service.ts`・`mask.service.ts` | 重ね表示の頼み・`overlayLayer`・入切、`MaskService.editingId`(§73.15.2) |
+| `src/renderer/view/pano-overlay-pixels.ts`(新規) | `overlayPixels`・`overlayPaints`(§73.15.3) |
+| `src/renderer/view/pano-overlay.ts`(新規)・`pano-view-controller.ts`・`src/renderer/app/viewport.ts` | `PanoOverlay`、`PanoViewController.setOverlay`、渡す effect(§73.15.4) |
+| `src/renderer/app/mask-panel.ts`・`src/shared/test-probe.ts`・i18n | 入切 `mask-toggle-overlay`、`MaskProbe.overlay`(§73.15.2) |
+
+#### 73.15.1. main の頼み(`MaskServiceBackend.overlay`)
+
+```ts
+interface MaskOverlayRect { face; x; y; width; height; classes: Uint8Array }   // 0 当たらない・1 見えている・2 隠れている(width × height の行優先)
+interface MaskOverlayValue { imageId; format: 'equirect' | 'cubemap'; width; height; volumes: { id; rects }[]; invalid: string[] }
+backend.overlay(handle, imageId, volumes, coarse): Promise<MaskOverlayValue>
+// チャネル mask:overlay(handle, imageId, volumes, coarse)。橋の口 maskOverlay
+export const MASK_OVERLAY_FINE_LEVEL = 2, MASK_OVERLAY_COARSE_LEVEL = 0, MASK_OVERLAY_MAX_WIDTH = 4096;
+```
+
+1. 守り: 地点・区画はプレビュー(§73.14.1 の 1)と同じ(区画は全部 `checkedVolumeKey` を通す)。`coarse` が真偽でなければ `invalidArgument`。どれもホストを作らない(UT-9578)。
+2. 書き出しの間は、ヘルパーへ送らずに `aborted`(レンダラは今の面を保つ。Review Focus 2。UT-9580 b)。
+3. 前の重ね表示の頼みを取り消す(前の頼みは `aborted`。Review Focus 4)。
+4. 区画は方式が「なし」のものも送る(区分は方式を見ない。レンダラが灰の縁だけで描く。UT-9579 a)。
+5. **段**(レンダラは段を名指ししない。統合の計画の決めた値): `coarse` は段 0 と粗い隠れの判定。偽は段 2 で頼み、応えの `width` が 4,096 を越えたら 1 つ粗い段で頼み直し、その段を地点のデータセット(フォルダ名)で使う段として覚える(同じデータセットの次の頼みは覚えた段で頼む)。段 0 まで下げたらそのまま返す。覚えは bundle ごとで、bundle を替える・閉じると捨てる。粗い頼みは幅を見ない(UT-9579 b)。テクスチャを 4,096 × 2,048 までにするため。
+6. 応え: 取り消した頼み(応えが先に解けていても)・待つ間にホストか bundle が替わった頼みは `aborted`(Review Focus 1。UT-9580 a)。ほかは `classes` を base64 から `Uint8Array` に直し、`imageId` を付けて返す(覚えない)。ホストの誤りの写しは数え上げと同じ(`toServiceError`)。`bundleClosed` は待っている頼みを取り消す。
+- `registerMaskServiceIpc` は handle の形だけを見て、地点・区画・`coarse` をそのまま渡す(UT-9529・UT-9581)。preload は 4 つの引数だけを渡す(UT-9582)。
+
+#### 73.15.2. レンダラの頼み(`MaskPreviewService`)
+
+```ts
+export const MASK_OVERLAY_DRAG_MS = 100;
+// deps に足す: bridge.maskOverlay、mask.editingId
+overlay: Signal<boolean>                        // 設定 panels.mask.overlay の値
+overlayLayer: Signal<{ value: MaskOverlayValue; editingId: string | null } | null>   // invalid の区画は除いてある
+setOverlay(on): void                            // 設定に書く
+probeOverlay(): { on; imageId: number | null; coarse: boolean | null; volumes: number }   // 描いている区分。volumes は区分のある区画の数
+// MaskService に足す
+editingId: Signal<string | null>                // 編集のセッションは session.targetId、追加のセッションは MASK_DRAFT_VOLUME_ID、ほかは null
+```
+
+- **出す条件**: `previewUsable`(§73.14.4。区画「マスク」を開いていることを含む)に、入切が入・パノラマの表示(`pano.imageId()` が null でない)を足したもの。崩れたら(入切を切・区画を閉じる・パノラマを出る・使えなくなる)、待ちを止め、応えを待つ頼みを採らず、面を消す。main への取り消しは送らない(次の頼みが前を取り消す)。区画を閉じても設定は替えず、開き直すと 400 ms の後に頼み直す(UT-9589 a・UT-9592)。
+- **出したい中身**: `{ handle, imageId, signature }`。signature は `effectiveVolumes` のうち形の読める区画の `[id, maskShapeKey(v, 既定の隠れ), 方式が「なし」か]` の列(bundle-editor の `signatureOf`。名前・強さ・色・点群の方式では替わらない。隠れの設定はレンダラが持たないので既定で作り、main は本当の設定で求める)。形の読めない区画は送らない(main が頼み全体を断るため)。中身が替われば落ち着いたときの頼みの印を付けて 400 ms(`MASK_PREVIEW_DEBOUNCE_MS`)の待ちを始め直し、鳴ったら入力を読み直して、中身が同じで出す条件が続いていれば `coarse: false` で頼む(UT-9589 b)。
+- **地点が替わる**: 前の地点の面をすぐ消し、待つ頼みの応えを採らない。同じ地点で中身だけ替わったときは、新しい応えが届くまで前の面を残す(UT-9589 b)。
+- **セッションの間の粗い追従**: `editingId` が null でない間に、同じ地点で中身が替わったとき、応えを待っておらず、前の粗い頼みから 100 ms(`MASK_OVERLAY_DRAG_MS`。`schedule` の待ち)が過ぎていれば、すぐ `coarse: true` で頼む。間隔の中・応えを待つ間の替わりは飛ばす(最後の形は 400 ms の後の `coarse: false` が拾う。粗い応えを待っていても頼み、前の頼みは main が取り消す)。セッションの外の替わり(保存した区画)は粗く頼まない(UT-9590)。
+- **応え**: 今の頼みの応えだけを採る(取って代わられた粗い頼みの応えは捨てる)。応えの `imageId` が今の地点と違えば捨てる。`invalid` の区画を除いて `overlayLayer` に入れる(UT-9591)。`aborted` は書き出しの間を経たら頼み直す。ほかの失敗は面を消し、同じ入力では頼み直さない(UT-9593)。
+- **書き出しの間**: 新しく頼まず(待ちも止める)、今の面を保つ(UT-9593)。
+- **bundle を替える**: 数え上げ・プレビューと一緒に、待ち・頼み・面を IPC を出さずに捨てる(UT-9592 c)。
+- **区画の入切の行**: `mask-toggle-pano-preview` の次の行に `mask-toggle-overlay`(文言 `mask.preview.toggle.overlay`「当たる範囲」、ツールチップ `mask.preview.tip.overlay`、使えないときは §73.14.4 と同じ `mask.preview.block.<理由>`)。`previewToggles` に `overlay` を足す(UT-9595)。
+- **試験の口**: `MaskProbe.overlay = MaskPreviewService.probeOverlay()`(`parseMaskProbe` は鍵の過不足と型を確かめる。UT-9594)。
+- `MaskService.editingId`: 客が mask のセッションの間だけ、`HideVolumeService.session().targetId`(追加のセッションは `null` なので `MASK_DRAFT_VOLUME_ID`)。スペースクリアのセッションは null(UT-9596)。
+
+#### 73.15.3. 画素(`pano-overlay-pixels.ts`)
+
+```ts
+interface OverlayPaint { id: string; rgb: readonly [number, number, number]; edgeOnly: boolean }
+overlayPaints(volumes, editingId): OverlayPaint[]
+overlayPixels(value: MaskOverlayValue, paints): Uint8ClampedArray[]   // 面ごと(正距円筒は 1 面 W × H、キューブは 6 面 W × W)の RGBA
+```
+
+- 色(統合の計画の決めた値): 編集中の区画 `[255,140,26]`(マスクの輪郭の橙 `MASK_OUTLINE_COLOR`)、ほか `[77,148,255]`、方式「なし」の区画 `[170,170,170]` で縁だけ(編集中でも灰)(UT-9585 b)。
+- 濃さ: 見えている所(区分 1)の中 0.35・縁 0.9、隠れている所(区分 2)の中 0.1・縁 0.5、縁だけの区画は縁を 0.8。縁は、上下左右の隣の区分が違う画素(矩形の外は 0 とみなす)。濃さは `round(α × 255)` のバイト(UT-9583・UT-9584 a)。
+- 重なった画素は濃い方(同じ濃さなら先に塗った方。bundle-editor と同じ)(UT-9584 b)。塗り方の無い区画・`invalid` の区画は描かない。段の外へはみ出す画素は捨てる。矩形の外は透明(UT-9583 a・UT-9584 c)。キューブは `rect.face` の面に塗る(UT-9585 a)。
+
+#### 73.15.4. 面(`PanoOverlay`)と配線
+
+```ts
+export const PANO_OVERLAY_RENDER_ORDER = -9;
+equirectSurface(columns = 128, rows = 64): OverlaySurface   // 頂点 = equirectDirection(1, 1, u, v)、UV = (u, v)
+cubeFaceSurface(face): OverlaySurface                        // 隅 = cubeDirection(1, face, u, v)、UV = (u, v)
+class PanoOverlay { constructor(scene); setPano(quaternion); place(position, radius); update(value | null, paints); get visible(); dispose() }
+PanoViewController.setOverlay(value: MaskOverlayValue | null, paints): void
+```
+
+- **形**: 頂点はパノラマの局所の向きで置き、群(`group`)をパノラマの向き(局所 → サイト `[w, x, y, z]`)で回す(core の `rotateByQuat` と同じ回転。UT-9587 c)。正距円筒は経度・緯度の格子 128 × 64 の球で、UV (u, v) の頂点は core の `equirectDirection(1, 1, u, v)`。テクスチャは `flipY` を切るので、段の画素 (x, y) の中心は UV ((x + 0.5) / W, (y + 0.5) / H) に出て、その向きは core の `pixelDirection`(ヘルパーが区分を求めた向き)と同じ。写真の球の式(経度 = 180° − x / W × 360°、緯度 = 90° − y / H × 180°。`ViewPanoImage`)とも同じ(UT-9586 a)。キューブは面ごとに 1 枚の四角で、隅は `cubeDirection(1, face, u, v)`(長さ 1。4 隅が同じ割合なので四角は面の平面のままで、UV は面の上で線形)。面の中の画素 (a, b) の中心は同じ面の (a + 0.5, b + 0.5) に戻る(UT-9586 b)。
+- **材質**: `ShaderMaterial`(テクスチャの色をそのまま出す。写真の球と同じく色空間の変換をしない。α が 0 の画素は捨てる)、透明、`depthTest: false`・`depthWrite: false`、両面。`renderOrder` は −9(写真の球の −10 の後)。テクスチャは `DataTexture`(RGBA・`flipY: false`・線形・ミップマップなし)。面の形は使い回し、テクスチャと材質は `update` のたびに作り直す。塗る画素の無い面は置かない(UT-9587 a)。`update(null)` はテクスチャと材質を捨てて見えなくする。`dispose()` は形も捨ててシーンから外す(UT-9587 b)。
+- **置き方**: `place(position, radius)` は写真の球と同じ値を受け、0.9 倍の大きさにする(写真の球の内側)。
+- **PanoViewController**: 面を 1 つ持つ。`setOverlay(value, paints)` は描きたい値を覚え、`value.imageId` が今のパノラマのときだけ描いて `requestRender()`。`enter` で向きを合わせ、描いている地点と違えば覚えた値で描き直す(先に届いていた新しい地点の区分はここで出る。前の地点の区分は消える)。`beforeEachRender` で写真の球と同じ位置・半径に置く。`exit` で消す。`dispose` で捨てる(UT-9588 a)。
+- **Viewport**: 新しい effect を 1 つ足す。`this.controller()` と `MaskPreviewService.overlayLayer()` を読み(controller の作り直しでも当て直す)、`overlayPaints(MaskService.effectiveVolumes(), layer.editingId)` を untracked で作って `setOverlay` に渡す。区画の列は読むだけにする(方式「なし」の替わりは求め直しで新しい区分が届くので、そのとき塗り方も作り直る。形のドラッグのたびに描き直さない)。マスクの輪郭の effect には手を入れない(UT-9588 b)。
+- **確かめ**: 手での確かめ(本物のヘルパー・正距円筒の見本の bundle)で、入にすると区画が見える所に色が乗り、パノラマの表示の橙の輪郭と重なり、切で消えることを見た。キューブの面は単体試験(UT-9585 a・UT-9586 b・UT-9587 a)だけで確かめている(E2E の見本にキューブが無い)。

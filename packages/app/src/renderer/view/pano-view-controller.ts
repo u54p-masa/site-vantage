@@ -16,6 +16,9 @@ import type { OrthographicCamera, PerspectiveCamera, Scene } from 'three';
 import type { ViewPanoDepth } from '../../shared/viewer-api.ts';
 import { MarkOverlay } from './mark-overlay.ts';
 import { PanoDepthSphere } from './pano-depth-sphere.ts';
+import { PanoOverlay } from './pano-overlay.ts';
+import type { OverlayPaint } from './pano-overlay-pixels.ts';
+import type { MaskOverlayValue } from '../../shared/mask-service-api.ts';
 import { PanoCursor } from './pano-cursor.ts';
 import { type PanoSurface, panoSurfaceAlong } from './pano-surface.ts';
 import type { PickHit } from './pick.ts';
@@ -110,6 +113,8 @@ export class PanoViewController {
    * 深度を比べる 3D モデル・メッシュ化の結果・部材などが、写真の奥行きより奥の所で隠れる(遮蔽の設定に関わらない。機能設計 §20.3.5、詳細設計 §21.4.19)。
    */
   readonly #modelDepth: PanoDepthSphere;
+  /** マスクの当たる範囲の重ね表示(写真の球の内側の面。詳細設計 §73.15.4)。今のパノラマの区分だけを描く。 */
+  readonly #maskOverlay: PanoOverlay;
   /** カーソルの位置の面に置く円盤(機能設計 §20.3.8)。 */
   readonly #cursor: PanoCursor;
   /** 計測の拡大鏡と、それが写す 3D 表示の canvas(attach で受ける)・canvas の上の最新のカーソル(詳細設計 §13.15.3)。 */
@@ -129,6 +134,9 @@ export class PanoViewController {
   /** 遮蔽の入切(設定 markerOcclusion。機能設計 §20.5.12)と、今のパノラマの奥行きの画像。 */
   #occlusion = false;
   #depth: { readonly imageId: number; readonly depth: ViewPanoDepth } | null = null;
+  /** 重ね表示に描きたい区分(setOverlay の値)と、描いている区分の地点(描いていなければ null)。 */
+  #maskOverlayWanted: { readonly value: MaskOverlayValue; readonly paints: readonly OverlayPaint[] } | null = null;
+  #maskOverlayShown: number | null = null;
   #show = true;
   #drawCloud = true;
   /** 切り替わりの途中(始めた時刻。performance.now() の ms)。 */
@@ -151,6 +159,7 @@ export class PanoViewController {
     this.#deps = deps;
     this.#sphere = new PanoSphere(deps.engine.scene);
     this.#modelDepth = new PanoDepthSphere(deps.engine.scene, { bias: PANO_MODEL_OCCLUDE_BIAS_M, name: 'pano-model-depth-sphere' });
+    this.#maskOverlay = new PanoOverlay(deps.engine.scene);
     this.#overlay = new MarkOverlay(deps.overlay, deps.engine);
     this.#depthSphere = new PanoDepthSphere(this.#overlay.scene);
     this.#markers = new PanoDiscs(this.#overlay.scene);
@@ -173,6 +182,7 @@ export class PanoViewController {
         const p = camera.position;
         this.#sphere.place([p.x, p.y, p.z], (camera.near + camera.far) / 2);
         if (this.#modelDepth.visible) this.#modelDepth.place([p.x, p.y, p.z], (camera.near + camera.far) / 2);
+        if (this.#maskOverlay.visible) this.#maskOverlay.place([p.x, p.y, p.z], (camera.near + camera.far) / 2);
       }),
       deps.engine.afterEachRender(() => {
         this.#drawMagnifier();
@@ -255,6 +265,9 @@ export class PanoViewController {
     this.#sphere.visible = true;
     this.#depthSphere.setPano(pano.position, pano.quaternion);
     this.#modelDepth.setPano(pano.position, pano.quaternion);
+    // 重ね表示は地点ごと(前の地点の区分を新しい写真に重ねない。先に届いていた新しい地点の区分はここで描く。§73.15.4)。
+    this.#maskOverlay.setPano(pano.quaternion);
+    if (this.#maskOverlayShown !== pano.imageId) this.#applyMaskOverlay();
     if (this.#depth !== null && this.#depth.imageId !== pano.imageId) {
       this.#depth = null;
       this.#depthSphere.setDepth(null);
@@ -322,6 +335,23 @@ export class PanoViewController {
     return this.#current === null ? null : this.#sphere.analyze();
   }
 
+  /**
+   * マスクの当たる範囲の重ね表示(詳細設計 §73.15.4)。今のパノラマの区分だけを描き(別の地点・点群の表示のときは消す)、描き直しを頼む。
+   * null で消す。
+   */
+  setOverlay(value: MaskOverlayValue | null, paints: readonly OverlayPaint[]): void {
+    this.#maskOverlayWanted = value === null ? null : { value, paints };
+    this.#applyMaskOverlay();
+    this.#deps.engine.requestRender();
+  }
+
+  #applyMaskOverlay(): void {
+    const w = this.#maskOverlayWanted;
+    const show = w !== null && w.value.imageId === this.#current?.imageId ? w : null;
+    this.#maskOverlayShown = show?.value.imageId ?? null;
+    this.#maskOverlay.update(show?.value ?? null, show?.paints ?? []);
+  }
+
   /** 点群の表示へ戻る(視点は撮影位置・向き・画角のまま)。 */
   exit(): void {
     this.#cursor.set(null);
@@ -333,6 +363,7 @@ export class PanoViewController {
     this.#endWipe();
     this.#sphere.visible = false;
     this.#modelDepth.visible = false;
+    this.#applyMaskOverlay();
     this.#deps.site.setPanoMode(false);
     this.#updateComposite();
     this.#drawMarkers();
@@ -869,6 +900,7 @@ export class PanoViewController {
     this.#cursor.dispose();
     this.#depthSphere.dispose();
     this.#modelDepth.dispose();
+    this.#maskOverlay.dispose();
     this.#overlay.dispose();
   }
 }

@@ -1,12 +1,13 @@
 // マスクのプレビューと数え上げ(詳細設計 §73.13、統合の手順 4 の設計 §5.7)。main のマスクのヘルパー(§73.12)に頼むきっかけと、届いた結果の状態を持つ。
-// 写るパノラマの数え上げ(§73.13.2)と、正距円筒のパノラマのプレビュー(§73.14.4)を持つ。重ね表示・点群のプレビューは後の段で足す。
+// 写るパノラマの数え上げ(§73.13.2)と、パノラマのプレビュー(§73.14.4)と、当たる範囲の重ね表示(§73.15.2)を持つ。点群のプレビューは後の段で足す。
 // 機能の口(capabilities.mask)が偽のサイトでは IPC を 1 つも出さない。ヘルパーが使えない(道具が無い・続けて落ちた)間も頼まない(§73.13.2)。
 // Angular の effect を持たない素の部品で、app.config の工場が sync() を effect から呼ぶ(試験は sync() を直に呼ぶ)。
 import { computed, signal, untracked, type Signal } from '@angular/core';
 import type { Volume } from '../../shared/be-core.ts';
 import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
 import type { MaskToolsStatus } from '../../shared/mask-api.ts';
-import type { MaskCountRow, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
+import { maskShapeKey } from '../../shared/mask-keys.ts';
+import type { MaskCountRow, MaskOverlayValue, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
 import { maskShapeOf, sameMaskShape, type MaskShape } from '../../shared/mask-volume.ts';
 import { sameMaskVolumes, type MaskService } from './mask.service.ts';
 import type { SettingsService } from './settings.service.ts';
@@ -16,6 +17,9 @@ export const MASK_COUNT_DEBOUNCE_MS = 500;
 
 /** 区画・地点・入切が変わってから、パノラマのプレビューを頼むまでの静かな間(ms。統合の計画の決めた値。§73.14.4)。 */
 export const MASK_PREVIEW_DEBOUNCE_MS = 400;
+
+/** 重ね表示: セッションで形が動いている間の粗い追従の間隔(ms。応えを待っていないときだけ。統合の計画の決めた値。§73.15.2)。 */
+export const MASK_OVERLAY_DRAG_MS = 100;
 
 /**
  * 区画 1 つの写るパノラマの数(§73.13.2)。found は写る地点の imageId(届いた順)。unreadable はヘルパーが読めなかった地点の数。
@@ -31,7 +35,7 @@ export type MaskCount =
  */
 export type MaskPreviewBlock = 'notReady' | 'stopped' | 'unavailable' | NonNullable<MaskToolsStatus['reason']>;
 
-type MaskPreviewBridge = Pick<SiteVantageBridge, 'maskCount' | 'maskCountCancel' | 'maskServiceRetry' | 'maskPreview' | 'maskPreviewClear'>;
+type MaskPreviewBridge = Pick<SiteVantageBridge, 'maskCount' | 'maskCountCancel' | 'maskServiceRetry' | 'maskPreview' | 'maskPreviewClear' | 'maskOverlay'>;
 
 /** パノラマのプレビューの試験の口(§73.14.4)。imageId・changed は最後に届いた応え(取り消した・まだ無ければ null)。 */
 export interface MaskPanoPreviewProbe {
@@ -41,9 +45,23 @@ export interface MaskPanoPreviewProbe {
   readonly changed: number | null;
 }
 
+/** 重ね表示の試験の口(§73.15.2)。imageId・coarse・volumes は描いている区分(無ければ null・null・0)。volumes は区分のある区画の数。 */
+export interface MaskOverlayProbe {
+  readonly on: boolean;
+  readonly imageId: number | null;
+  readonly coarse: boolean | null;
+  readonly volumes: number;
+}
+
+/** 重ね表示に描く区分と、編集中の区画の id(§73.15.2)。 */
+export interface MaskOverlayLayer {
+  readonly value: MaskOverlayValue;
+  readonly editingId: string | null;
+}
+
 export interface MaskPreviewDeps {
   readonly bridge: MaskPreviewBridge;
-  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes'>;
+  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes' | 'editingId'>;
   /** 開いているサイト(handle は openHandle、mask は capabilities().mask)。 */
   readonly site: { handle(): number | null; mask(): boolean };
   /** 設定(panels.mask の入切を読み書きする)。 */
@@ -74,6 +92,10 @@ interface PreviewInput {
   readonly imageId: number | null;
   /** セッションの形と属性を当てた区画の列(MaskService.effectiveVolumes)。 */
   readonly effective: readonly Volume[];
+  /** 重ね表示の入切(設定の値)。 */
+  readonly overlayOn: boolean;
+  /** マスクの編集のセッションの間か(MaskService.editingId が null でない)。 */
+  readonly editing: boolean;
 }
 
 /** パノラマのプレビューで出したい中身(§73.14.4)。volumes は形の読める区画だけ。 */
@@ -97,6 +119,24 @@ const countActive = (i: PreviewInput): boolean => previewUsable(i) && !i.exporti
 
 /** パノラマのプレビューを出すか(§73.14.4。書き出しの間は出したまま止めるので、ここでは見ない)。 */
 const panoActive = (i: PreviewInput): boolean => previewUsable(i) && i.panoOn && i.imageId !== null;
+
+/** 重ね表示を出すか(§73.15.2。書き出しの間は出したまま止めるので、ここでは見ない)。 */
+const overlayActive = (i: PreviewInput): boolean => previewUsable(i) && i.overlayOn && i.imageId !== null;
+
+/** 重ね表示で出したい中身(§73.15.2)。signature は区画の id・形の鍵・方式が「なし」か(名前・強さ・色では替わらない)。 */
+interface OverlayKey {
+  readonly handle: number;
+  readonly imageId: number;
+  readonly signature: string;
+}
+
+/**
+ * 重ね表示を求め直す鍵(bundle-editor の overlay.service.ts の signatureOf を写したもの)。形の鍵の隠れの設定は既定で作る
+ * (レンダラは書き出しの設定を持たない。main は本当の設定で求める)。
+ */
+const overlaySignature = (volumes: readonly Volume[]): string => JSON.stringify(volumes.map((v) => [v.id, maskShapeKey(v, undefined), v.panorama.method === 'none']));
+
+const sameOverlayKey = (a: OverlayKey | null, b: OverlayKey): boolean => a !== null && a.handle === b.handle && a.imageId === b.imageId && a.signature === b.signature;
 
 /** 形の読める区画だけ(形の読めない区画はヘルパーも断り、頼みの全体が断られる。§73.13.2)。 */
 const readableVolumes = (volumes: readonly Volume[]): readonly Volume[] => volumes.filter((v) => maskShapeOf(v) !== null);
@@ -126,6 +166,11 @@ export class MaskPreviewService {
   /** 直前のパノラマのプレビューが失敗した(取り消し・差し替えを除く)。次の頼みで偽に戻す。 */
   readonly panoPreviewFailed: Signal<boolean> = this.#panoFailed.asReadonly();
   readonly #panoShown = signal<{ readonly imageId: number; readonly changed: number } | null>(null);
+  /** 重ね表示の入切(設定 panels.mask.overlay の値。§73.15.2)。 */
+  readonly overlay: Signal<boolean>;
+  readonly #overlayShown = signal<{ readonly value: MaskOverlayValue; readonly coarse: boolean } | null>(null);
+  /** 重ね表示に描く区分(invalid の区画は除いてある)と編集中の区画の id。描かないときは null(§73.15.2)。 */
+  readonly overlayLayer: Signal<MaskOverlayLayer | null>;
 
   // ---- 数え上げ(§73.13.2) ----
   /** 今の bundle(handle と mask の組)。替わったら数と状態を捨てる。 */
@@ -159,6 +204,20 @@ export class MaskPreviewService {
   /** main がプレビューを覚えているかもしれない(頼んでから取り消していない)。 */
   #panoHeld = false;
 
+  // ---- 重ね表示(§73.15.2) ----
+  /** 出したい中身(出さない間は null)。 */
+  #overlayKey: OverlayKey | null = null;
+  /** 落ち着いたときの頼み(coarse: false)が要る。 */
+  #overlayNeeded = false;
+  /** main が先に取りやめた頼みの続き(パノラマのプレビューの #panoResume と同じ)。 */
+  #overlayResume = false;
+  #overlayCancelTimer: (() => void) | null = null;
+  /** 粗い追従の間隔の待ち(待っている間は粗く頼まない)。 */
+  #overlayCancelGate: (() => void) | null = null;
+  /** 応えを待っている頼みの番号(無ければ null)。 */
+  #overlayInflight: number | null = null;
+  #overlaySeq = 0;
+
   constructor(deps: MaskPreviewDeps) {
     this.#deps = deps;
     this.#schedule = deps.schedule ?? defaultSchedule;
@@ -174,6 +233,7 @@ export class MaskPreviewService {
       return null;
     });
     this.panoPreview = computed(() => deps.settings.settings().panels.mask.panoPreview);
+    this.overlay = computed(() => deps.settings.settings().panels.mask.overlay);
     this.#input = computed<PreviewInput>(() => ({
       handle: deps.site.handle(),
       enabled: deps.site.mask(),
@@ -185,7 +245,24 @@ export class MaskPreviewService {
       panoOn: this.panoPreview(),
       imageId: deps.pano.imageId(),
       effective: deps.mask.effectiveVolumes(),
+      overlayOn: this.overlay(),
+      editing: deps.mask.editingId() !== null,
     }));
+    this.overlayLayer = computed(() => {
+      const shown = this.#overlayShown();
+      return shown === null ? null : { value: shown.value, editingId: deps.mask.editingId() };
+    });
+  }
+
+  /** 重ね表示の入切を設定に書く(§73.15.2)。 */
+  setOverlay(on: boolean): void {
+    void this.#deps.settings.patch({ panels: { mask: { overlay: on } } });
+  }
+
+  /** 重ね表示の試験の口(§73.15.2)。 */
+  probeOverlay(): MaskOverlayProbe {
+    const shown = this.#overlayShown();
+    return { on: this.overlay(), imageId: shown?.value.imageId ?? null, coarse: shown?.coarse ?? null, volumes: shown?.value.volumes.filter((v) => v.rects.length > 0).length ?? 0 };
   }
 
   /** パノラマのプレビューの入切を設定に書く(§73.14.4)。書けた設定から sync が読む。 */
@@ -249,6 +326,7 @@ export class MaskPreviewService {
     this.#observe(input.volumes);
     this.#applyCount(input);
     this.#applyPano(input);
+    this.#applyOverlay(input);
   }
 
   #applyCount(input: PreviewInput): void {
@@ -291,6 +369,8 @@ export class MaskPreviewService {
     this.#panoBusy.set(false);
     this.#panoFailed.set(false);
     this.#panoShown.set(null);
+    // 重ね表示: 前の bundle の頼みは main が bundle を閉じるときに取り消す。
+    this.#stopOverlay();
   }
 
   /** 保存してある区画を見る: 消えた区画の数を捨て、新しい形(新しい id か、形の欄が違う)が出たら数え直しの印を付けて間引きを始め直す。 */
@@ -474,6 +554,104 @@ export class MaskPreviewService {
       },
       () => {
         if (settle()) this.#panoFailed.set(true);
+      },
+    );
+  }
+
+  // ---- 重ね表示(§73.15.2) ----
+
+  /**
+   * 出す条件が崩れたら面を消し(応えを待つ頼みは採らない)、出したい中身(bundle・地点・区画の形と方式「なし」か)が替われば 400 ms の待ちを始め直す。
+   * 地点が替わったら前の地点の面をすぐ消す。マスクの編集のセッションで形が動いている間は、応えを待っていなければ 100 ms に 1 回まで粗く頼む。
+   * 書き出しの間は新しく頼まず、今の面を保つ。
+   */
+  #applyOverlay(input: PreviewInput): void {
+    if (!overlayActive(input)) {
+      this.#stopOverlay();
+      return;
+    }
+    const volumes = readableVolumes(input.effective);
+    const key: OverlayKey = { handle: input.handle!, imageId: input.imageId!, signature: overlaySignature(volumes) };
+    const prev = this.#overlayKey;
+    if (!sameOverlayKey(prev, key)) {
+      const moved = prev === null || prev.handle !== key.handle || prev.imageId !== key.imageId;
+      if (moved) {
+        this.#overlayInflight = null;
+        this.#overlayShown.set(null);
+      }
+      this.#overlayKey = key;
+      this.#overlayNeeded = true;
+      this.#stopOverlayTimer();
+      if (!moved && input.editing && !input.exporting && this.#overlayInflight === null && this.#overlayCancelGate === null) {
+        this.#sendOverlay(key, volumes, true);
+        this.#overlayCancelGate = this.#schedule(() => {
+          this.#overlayCancelGate = null;
+        }, MASK_OVERLAY_DRAG_MS);
+      }
+    }
+    if (input.exporting) {
+      this.#stopOverlayTimer();
+      if (this.#overlayResume) {
+        this.#overlayResume = false;
+        this.#overlayNeeded = true;
+      }
+      return;
+    }
+    if (this.#overlayNeeded && this.#overlayCancelTimer === null) this.#startOverlayTimer();
+  }
+
+  /** 重ね表示をやめる(入切を切・区画を閉じる・パノラマを出る・使えなくなる・bundle を替える): 待ちを止め、待つ応えを採らず、面を消す。 */
+  #stopOverlay(): void {
+    this.#stopOverlayTimer();
+    this.#overlayCancelGate?.();
+    this.#overlayCancelGate = null;
+    this.#overlayKey = null;
+    this.#overlayNeeded = false;
+    this.#overlayResume = false;
+    this.#overlayInflight = null;
+    if (this.#overlayShown() !== null) this.#overlayShown.set(null);
+  }
+
+  #startOverlayTimer(): void {
+    this.#overlayCancelTimer = this.#schedule(() => {
+      this.#overlayCancelTimer = null;
+      // 時計が effect より先に鳴ったときは、入力を読み直して、出す条件が崩れた・中身が替わったなら頼まずに印を残す。
+      const input = untracked(() => this.#input());
+      const key = this.#overlayKey;
+      if (key === null || !overlayActive(input) || input.exporting || input.handle !== this.#site?.handle) return;
+      const volumes = readableVolumes(input.effective);
+      if (!sameOverlayKey(key, { handle: input.handle!, imageId: input.imageId!, signature: overlaySignature(volumes) })) return;
+      this.#overlayNeeded = false;
+      this.#overlayResume = false;
+      this.#sendOverlay(key, volumes, false);
+    }, MASK_PREVIEW_DEBOUNCE_MS);
+  }
+
+  #stopOverlayTimer(): void {
+    this.#overlayCancelTimer?.();
+    this.#overlayCancelTimer = null;
+  }
+
+  /** 重ね表示を頼む(前の頼みは main が取り消す)。応えの地点が今の地点と違えば捨てる。invalid の区画は描かない。 */
+  #sendOverlay(key: OverlayKey, volumes: readonly Volume[], coarse: boolean): void {
+    const seq = ++this.#overlaySeq;
+    this.#overlayInflight = seq;
+    this.#deps.bridge.maskOverlay(key.handle, key.imageId, volumes, coarse).then(
+      (r) => {
+        if (this.#overlayInflight !== seq) return;
+        this.#overlayInflight = null;
+        if (!r.ok) {
+          // main が取りやめた(書き出しが始まった): 書き出しの後に頼み直す。ほかの失敗は面を消す(同じ入力のまま頼み直さない)。
+          if (r.error.kind === 'aborted') this.#overlayResume = true;
+          else this.#overlayShown.set(null);
+          return;
+        }
+        if (r.value.imageId !== this.#overlayKey?.imageId || r.value.imageId !== untracked(() => this.#deps.pano.imageId())) return;
+        const invalid = new Set(r.value.invalid);
+        this.#overlayShown.set({ value: { ...r.value, volumes: r.value.volumes.filter((v) => !invalid.has(v.id)) }, coarse });
+      },
+      () => {
+        if (this.#overlayInflight === seq) this.#overlayInflight = null;
       },
     );
   }

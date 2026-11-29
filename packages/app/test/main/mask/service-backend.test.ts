@@ -1,5 +1,5 @@
 // main/mask/service-backend.ts MaskServiceBackend・registerMaskServiceIpc(詳細設計 §73.12.5・§73.12.6・§73.14.1。単体試験仕様 test-unit/mask-4.yml の UT-9523〜UT-9529・UT-9532・UT-9533、
-// mask-5.yml の UT-9551〜UT-9554)。ホストは作り物(本物の HitLedger を持ち、count・preview の頼みを記録して、試験が onCounted・応え・状態を外から起こす)。
+// mask-5.yml の UT-9551〜UT-9554・UT-9578〜UT-9581)。ホストは作り物(本物の HitLedger を持ち、count・preview・overlay の頼みを記録して、試験が onCounted・応え・状態を外から起こす)。
 import type { WebContents } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { HitLedger } from '../../../src/main/mask/hit-ledger.ts';
@@ -7,7 +7,7 @@ import type { MaskBundle, MaskProjectExtras } from '../../../src/main/mask/mask-
 import { MaskServiceBackend, registerMaskServiceIpc } from '../../../src/main/mask/service-backend.ts';
 import { MaskServiceHost as RealHost } from '../../../src/main/mask/service-host.ts';
 import type { MaskHostCall, MaskHostCounted, MaskHostDeps, MaskHostError, MaskHostPano, MaskHostState, MaskPreviewTile, MaskServiceHost } from '../../../src/main/mask/service-host.ts';
-import type { ProjectExport, Volume } from '../../../src/shared/be-core.ts';
+import type { OverlayValue, ProjectExport, Volume } from '../../../src/shared/be-core.ts';
 import { CHANNELS } from '../../../src/shared/bridge-api.ts';
 import { MASK_MAX_VOLUMES } from '../../../src/shared/mask-api.ts';
 import { maskShapeKey } from '../../../src/shared/mask-keys.ts';
@@ -33,6 +33,14 @@ interface FakePreview {
   reject(error: MaskHostError): void;
 }
 
+interface FakeOverlay {
+  readonly call: MaskHostCall<OverlayValue>;
+  readonly args: { readonly pano: number; readonly volumes: readonly Volume[]; readonly occlusion: ProjectExport['occlusion']; readonly level: number; readonly coarse: boolean };
+  cancelled: number;
+  resolve(value: OverlayValue): void;
+  reject(error: MaskHostError): void;
+}
+
 /** 作り物のホスト。hooks は createHost に渡された聞き手。 */
 class FakeHost {
   readonly ledger = new HitLedger([P, Q]);
@@ -40,6 +48,7 @@ class FakeHost {
   pid: number | null = 4321;
   readonly counts: FakeCount[] = [];
   readonly previews: FakePreview[] = [];
+  readonly overlays: FakeOverlay[] = [];
   retries = 0;
   kills = 0;
   shutdowns = 0;
@@ -87,6 +96,23 @@ class FakeHost {
     this.previews.push(entry);
     return entry.call;
   }
+  overlay(args: FakeOverlay['args']): MaskHostCall<OverlayValue> {
+    let resolve!: (value: OverlayValue) => void;
+    let reject!: (error: MaskHostError) => void;
+    const promise = new Promise<OverlayValue>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    const entry: FakeOverlay = {
+      call: { id: this.#nextId++, promise, cancel: () => (entry.cancelled++, reject({ code: 'ABORTED' })) },
+      args,
+      cancelled: 0,
+      resolve,
+      reject,
+    };
+    this.overlays.push(entry);
+    return entry.call;
+  }
   retry(): void {
     this.retries++;
   }
@@ -98,6 +124,7 @@ class FakeHost {
     this.shutdowns++;
     for (const c of this.counts) c.reject({ code: 'ABORTED' });
     for (const c of this.previews) c.reject({ code: 'ABORTED' });
+    for (const c of this.overlays) c.reject({ code: 'ABORTED' });
     if (!this.holdShutdown) return Promise.resolve();
     return new Promise((resolve) => (this.release = resolve));
   }
@@ -389,14 +416,17 @@ describe('UT-9528 状態は変わったときだけ送り、試験の口・起�
   });
 });
 
-describe('UT-9529 registerMaskServiceIpc は 5 本を登録し、handle の形を見る', () => {
+/** 重ね表示の作り物の応え(IPC の試験)。 */
+const OVERLAY_ANSWER = { imageId: P, format: 'equirect' as const, width: 8, height: 4, volumes: [], invalid: [] };
+
+describe('UT-9529 registerMaskServiceIpc は 6 本を登録し、handle の形を見る', () => {
   it('UT-9529 チャネルと引数の守り', async () => {
     const { ipcMain, routes } = fakeIpcMain();
     const mainFrame = { url: 'app://site-vantage/index.html' };
     const contents = { mainFrame } as unknown as WebContents;
-    const handlers = { count: vi.fn(async () => null), countCancel: vi.fn(async () => null), retry: vi.fn(async () => null), preview: vi.fn(async () => ({ changed: 2 })), previewClear: vi.fn(async () => null) };
+    const handlers = { count: vi.fn(async () => null), countCancel: vi.fn(async () => null), retry: vi.fn(async () => null), preview: vi.fn(async () => ({ changed: 2 })), previewClear: vi.fn(async () => null), overlay: vi.fn(async () => OVERLAY_ANSWER) };
     registerMaskServiceIpc(ipcMain, () => contents, handlers);
-    expect(new Set(routes.keys())).toEqual(new Set([CHANNELS.maskCount, CHANNELS.maskCountCancel, CHANNELS.maskServiceRetry, CHANNELS.maskPreview, CHANNELS.maskPreviewClear]));
+    expect(new Set(routes.keys())).toEqual(new Set([CHANNELS.maskCount, CHANNELS.maskCountCancel, CHANNELS.maskServiceRetry, CHANNELS.maskPreview, CHANNELS.maskPreviewClear, CHANNELS.maskOverlay]));
     const call = (channel: string, ...args: unknown[]) => routes.get(channel)!({ sender: contents, senderFrame: mainFrame } as never, ...args);
     expect(await call(CHANNELS.maskCount, 'x', 0, [])).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
     expect(await call(CHANNELS.maskServiceRetry, -1)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
@@ -631,5 +661,125 @@ describe('UT-9554 応えを待つ間に bundle が替わる・取り消すと覚
     expect(await kindOf(w.backend.preview(1, Q, [A]))).toBe('aborted');
     expect(w.host().previews).toHaveLength(1);
     expect(w.backend.panoPatches(1, P)?.map((p) => p.region)).toEqual([1]);
+  });
+});
+
+/** ヘルパーの重ね表示の値(classes は base64)。 */
+const overlayValue = (width: number, volumes: OverlayValue['volumes'] = [], invalid: readonly string[] = []): OverlayValue => ({ format: 'equirect', width, height: width / 2, volumes, invalid });
+const b64 = (bytes: readonly number[]): string => Buffer.from(bytes).toString('base64');
+
+describe('UT-9578 overlay は地点・区画の列・区画の形・coarse・bundle・区画のほかの中身を見て、守りの外はホストを作らずに断る', () => {
+  it('UT-9578 a. 地点・区画・coarse が合わない、extras が null は invalidArgument。bundle でなければ unsupported', async () => {
+    const w = world();
+    for (const bad of [-1, 1.5, '1000000', null, 999]) expect(await kindOf(w.backend.overlay(1, bad, [A], false)), String(bad)).toBe('invalidArgument');
+    for (const bad of [null, {}, 'x']) expect(await kindOf(w.backend.overlay(1, P, bad, false)), JSON.stringify(bad)).toBe('invalidArgument');
+    expect(await kindOf(w.backend.overlay(1, P, Array.from({ length: MASK_MAX_VOLUMES + 1 }, () => A), false))).toBe('invalidArgument');
+    for (const bad of [null, 3, { id: 1, shape: A.shape }, { ...A, shape: null }]) expect(await kindOf(w.backend.overlay(1, P, [bad], false)), JSON.stringify(bad)).toBe('invalidArgument');
+    expect(await kindOf(w.backend.overlay(1, P, [A, { ...NONE, shape: null }], false))).toBe('invalidArgument');
+    for (const bad of [undefined, 1, 'true', null]) expect(await kindOf(w.backend.overlay(1, P, [A], bad)), String(bad)).toBe('invalidArgument');
+    expect(await kindOf(w.backend.overlay(2, P, [A], false))).toBe('invalidArgument');
+    w.state.extras = null;
+    expect(await kindOf(w.backend.overlay(1, P, [A], false))).toBe('invalidArgument');
+    w.state.current = null;
+    expect(await kindOf(w.backend.overlay(1, P, [A], false))).toBe('unsupported');
+    expect(w.hosts).toHaveLength(0);
+  });
+});
+
+describe('UT-9579 overlay は方式「なし」の区画も送り、落ち着いたときは段 2、coarse は段 0 で頼み、区分を Uint8Array に直して地点の imageId を付けて返す', () => {
+  it('UT-9579 a. 送るもの・段・返す値', async () => {
+    const w = world();
+    const fine = w.backend.overlay(1, Q, [A, NONE], false);
+    const host = w.host();
+    expect(host.overlays[0]!.args).toEqual({ pano: Q, volumes: [A, NONE], occlusion: EXTRAS.export.occlusion, level: 2, coarse: false });
+    host.overlays[0]!.resolve(overlayValue(2048, [{ id: 'a', rects: [{ face: 0, x: 3, y: 1, width: 2, height: 1, classes: b64([1, 2]) }] }, { id: 'n', rects: [] }], ['x']));
+    const value = await fine;
+    expect(value).toEqual({ imageId: Q, format: 'equirect', width: 2048, height: 1024, volumes: [{ id: 'a', rects: [{ face: 0, x: 3, y: 1, width: 2, height: 1, classes: Uint8Array.from([1, 2]) }] }, { id: 'n', rects: [] }], invalid: ['x'] });
+    expect(value.volumes[0]!.rects[0]!.classes).toBeInstanceOf(Uint8Array);
+    const coarse = w.backend.overlay(1, P, [A], true);
+    expect(host.overlays[1]!.args).toMatchObject({ pano: P, level: 0, coarse: true });
+    host.overlays[1]!.resolve(overlayValue(256));
+    expect((await coarse).imageId).toBe(P);
+    // ヘルパーの知らせ(count)は送らない。
+    expect(counts(w.events)).toEqual([]);
+  });
+  it('UT-9579 b. 落ち着いたときの応えの幅が 4,096 を越えたら 1 つ粗い段で頼み直し、そのデータセットでは次から覚えた段で頼む。粗い頼みは頼み直さない。bundle を替えると覚えを捨てる', async () => {
+    const w = world();
+    const first = w.backend.overlay(1, P, [A], false);
+    const host = w.host();
+    host.overlays[0]!.resolve(overlayValue(8192));
+    await settle();
+    expect(host.overlays).toHaveLength(2);
+    expect(host.overlays[1]!.args).toMatchObject({ level: 1, coarse: false });
+    host.overlays[1]!.resolve(overlayValue(4096));
+    expect((await first).width).toBe(4096);
+    // 同じデータセットの別の地点も、覚えた段で頼む。
+    const next = w.backend.overlay(1, Q, [A], false);
+    expect(host.overlays[2]!.args.level).toBe(1);
+    host.overlays[2]!.resolve(overlayValue(4096));
+    await next;
+    // 粗い頼みは段 0 のまま、幅を見ない。
+    const coarse = w.backend.overlay(1, P, [A], true);
+    host.overlays[3]!.resolve(overlayValue(8192));
+    expect((await coarse).width).toBe(8192);
+    expect(host.overlays).toHaveLength(4);
+    await w.backend.bundleClosed();
+    w.state.current = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
+    w.state.extras = EXTRAS;
+    void w.backend.overlay(2, P, [A], false);
+    expect(w.host().overlays[0]!.args.level).toBe(2);
+  });
+});
+
+describe('UT-9580 新しい overlay は前の overlay を取り消す。応えを待つ間に bundle が替わると aborted。書き出しの間は送らずに aborted。ヘルパーの誤りは数え上げと同じ写し', () => {
+  it('UT-9580 a. 取り消し(Review Focus 4)・bundle の替わり(Review Focus 1)', async () => {
+    const w = world();
+    const first = w.backend.overlay(1, P, [A], true);
+    const second = w.backend.overlay(1, P, [A], false);
+    const host = w.host();
+    expect(host.overlays.map((o) => o.cancelled)).toEqual([1, 0]);
+    expect(await kindOf(first)).toBe('aborted');
+    // 取り消しを無視して解ける作り物でも、取り消した頼みの応えは返さない(幅の頼み直しもしない)。
+    host.overlays[1]!.call.cancel = () => undefined;
+    const third = w.backend.overlay(1, P, [A], false);
+    host.overlays[1]!.resolve(overlayValue(8192));
+    expect(await kindOf(second)).toBe('aborted');
+    expect(host.overlays).toHaveLength(3);
+    w.state.current = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
+    host.overlays[2]!.resolve(overlayValue(2048));
+    expect(await kindOf(third)).toBe('aborted');
+  });
+  it('UT-9580 b. 書き出しの間(Review Focus 2)・誤りの写し・bundleClosed', async () => {
+    const w = world();
+    w.state.busy = true;
+    expect(await kindOf(w.backend.overlay(1, P, [A], false))).toBe('aborted');
+    expect(w.hosts).toHaveLength(0);
+    w.state.busy = false;
+    const failed = w.backend.overlay(1, P, [A], false);
+    const host = w.host();
+    host.overlays[0]!.reject({ code: 'PANO_READ_FAILED' });
+    expect(await kindOf(failed)).toBe('invalid');
+    const down = w.backend.overlay(1, P, [A], false);
+    host.overlays[1]!.reject({ code: 'MASK_SERVICE_UNAVAILABLE' });
+    expect(await kindOf(down)).toBe('unsupported');
+    const pending = w.backend.overlay(1, P, [A], false);
+    await w.backend.bundleClosed();
+    expect(host.overlays[2]!.cancelled).toBe(1);
+    expect(await kindOf(pending)).toBe('aborted');
+  });
+});
+
+describe('UT-9581 registerMaskServiceIpc の mask:overlay は handle の形だけを見て、地点・区画・coarse をそのまま渡す', () => {
+  it('UT-9581 引数の守りと受け渡し', async () => {
+    const { ipcMain, routes } = fakeIpcMain();
+    const mainFrame = { url: 'app://site-vantage/index.html' };
+    const contents = { mainFrame } as unknown as WebContents;
+    const handlers = { count: vi.fn(async () => null), countCancel: vi.fn(async () => null), retry: vi.fn(async () => null), preview: vi.fn(async () => ({ changed: 0 })), previewClear: vi.fn(async () => null), overlay: vi.fn(async () => OVERLAY_ANSWER) };
+    registerMaskServiceIpc(ipcMain, () => contents, handlers);
+    const call = (channel: string, ...args: unknown[]) => routes.get(channel)!({ sender: contents, senderFrame: mainFrame } as never, ...args);
+    expect(await call(CHANNELS.maskOverlay, 'x', P, [A], true)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(handlers.overlay).not.toHaveBeenCalled();
+    expect(await call(CHANNELS.maskOverlay, 3, P, [A], true)).toEqual({ ok: true, value: OVERLAY_ANSWER });
+    expect(handlers.overlay).toHaveBeenCalledWith(3, P, [A], true);
   });
 });

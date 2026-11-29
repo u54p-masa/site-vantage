@@ -16,8 +16,8 @@ import { maskCountNotes, maskCountText } from './mask-count-ui.ts';
 import { MASK_EXPORT_PHASE_KEYS, elapsedParts, maskExportErrorKey, maskExportWarningKey, maskRowSummary } from './mask-ui.ts';
 import { SvTooltip } from './tooltip.ts';
 
-/** 区画の入切の行のプレビュー(§73.14.4。重ね表示・点群のプレビューは後の段で足す)。 */
-type MaskPreviewToggle = 'panoPreview';
+/** 区画の入切の行のプレビュー(§73.14.4・§73.15.2。点群のプレビューは後の段で足す)。 */
+type MaskPreviewToggle = 'panoPreview' | 'overlay';
 
 @Component({
   selector: 'sv-mask-panel',
@@ -80,6 +80,7 @@ type MaskPreviewToggle = 'panoPreview';
       <!-- プレビューの入切の行(§73.14.4)。使えないときは押せない姿で、理由をツールチップに出す。入切は 1 行に 1 つ(足すときは行と previewToggles を 1 つずつ足す) -->
       <div class="preview-row" data-testid="mask-preview-row">
         <button type="button" class="toggle-btn" data-testid="mask-toggle-pano-preview" [class.on]="previewToggles.panoPreview.on()" [attr.aria-pressed]="previewToggles.panoPreview.on()" [attr.aria-disabled]="preview.block() !== null || null" [svTooltip]="previewTip('panoPreview')" (click)="togglePreview('panoPreview')">{{ i18n.t('mask.preview.toggle.panoPreview') }}</button>
+        <button type="button" class="toggle-btn" data-testid="mask-toggle-overlay" [class.on]="previewToggles.overlay.on()" [attr.aria-pressed]="previewToggles.overlay.on()" [attr.aria-disabled]="preview.block() !== null || null" [svTooltip]="previewTip('overlay')" (click)="togglePreview('overlay')">{{ i18n.t('mask.preview.toggle.overlay') }}</button>
         <span class="spacer"></span>
         @if (preview.panoPreviewBusy()) {
           <span class="preview-busy" role="status" data-testid="mask-preview-busy">{{ i18n.t('mask.preview.busy') }}</span>
@@ -462,6 +463,7 @@ export class MaskPanel {
   /** プレビューの入切(§73.14.4)。鍵ごとに今の値と書き方。 */
   protected readonly previewToggles: Readonly<Record<MaskPreviewToggle, { readonly on: Signal<boolean>; set(on: boolean): void }>> = {
     panoPreview: { on: this.preview.panoPreview, set: (on) => this.preview.setPanoPreview(on) },
+    overlay: { on: this.preview.overlay, set: (on) => this.preview.setOverlay(on) },
   };
 
   /** 入切のツールチップ: 使えないときは理由(mask.preview.block.<理由>)、使えるときは入切の説明。 */

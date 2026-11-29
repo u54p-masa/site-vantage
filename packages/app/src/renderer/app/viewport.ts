@@ -124,6 +124,7 @@ import { isUnregistered } from '../../shared/poi-api.ts';
 import { sightLine } from '../view/poi-sight.ts';
 import { FloorMapService } from '../services/floor-map.service.ts';
 import { PanoViewController } from '../view/pano-view-controller.ts';
+import { overlayPaints } from '../view/pano-overlay-pixels.ts';
 import { FloorMap, type FloorMapHost } from './floor-map.ts';
 
 /** scripts/build.ts --test-hooks のときだけ真(angular.json の define。詳細設計 §3.4)。 */
@@ -1081,6 +1082,13 @@ export class Viewport implements OnDestroy {
         this.#maskOutline.update(c === null ? null : maskOutlineState(rows, outlined, hoverId, session, guestKey, fill));
         this.#engine?.requestRender();
       });
+    });
+    // マスクの当たる範囲の重ね表示をパノラマの表示の面へ渡す(詳細設計 §73.15.4)。controller の作り直しでも当て直す。
+    // 塗り方は区分が届いた・編集中の区画が替わったときだけ作る(方式「なし」の替わりは求め直しで区分が届く。区画の列は読むだけにする)。
+    effect(() => {
+      this.controller();
+      const layer = this.#maskPreview.overlayLayer();
+      untracked(() => this.#panoController?.setOverlay(layer?.value ?? null, layer === null ? [] : overlayPaints(this.mask.effectiveVolumes(), layer.editingId)));
     });
     // 2D フロアマップでドラッグを始めたら描き直し、3D 表示の隅の取っ手を消す(描く前に持ち手が mapDragging を見る。詳細設計 §62.27.4)。
     effect(() => {
@@ -2050,6 +2058,7 @@ export class Viewport implements OnDestroy {
       service: this.#maskPreview.serviceState(),
       counts: [...this.#maskPreview.counts()].map(([id, c]) => ({ id, kind: c.kind, done: c.kind === 'done' ? c.total : c.done, total: c.total, found: [...c.found], unreadable: c.unreadable })),
       panoPreview: this.#maskPreview.probePano(),
+      overlay: this.#maskPreview.probeOverlay(),
     };
   }
 

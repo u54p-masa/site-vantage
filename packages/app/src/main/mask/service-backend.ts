@@ -2,12 +2,13 @@
 // 数え上げの頼みを中継して、レンダラへ状態と数の知らせ(MASK_SERVICE_EVENT)を送る。台帳はホストが持つので、bundle を閉じるとホストごと捨てる。
 // 区画の id と形の鍵(maskShapeKey)は多対 1。台帳は鍵で引き、知らせは id ごとの行にする。地点は imageId だけを渡す(フォルダ名は渡さない)。
 // パノラマのプレビュー(§73.14.1)は 1 地点ぶんの結果のタイルを覚え、ViewerService が viewer:pano-image の応えに添える(panoPatches)。
+// 当たる範囲の重ね表示(§73.15.1)は段を main が決め、区分のバイト列を Uint8Array に直して返す(覚えない)。
 import type { IpcMain, WebContents } from 'electron';
-import type { ProjectExport, Volume } from '../../shared/be-core.ts';
+import type { OverlayValue, ProjectExport, Volume } from '../../shared/be-core.ts';
 import { CHANNELS, isIntId } from '../../shared/bridge-api.ts';
 import { MASK_MAX_VOLUMES } from '../../shared/mask-api.ts';
 import { maskShapeKey } from '../../shared/mask-keys.ts';
-import type { MaskCountRow, MaskPreviewResult, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
+import type { MaskCountRow, MaskOverlayValue, MaskPreviewResult, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
 import type { ViewPanoPatch } from '../../shared/viewer-api.ts';
 import { IvionError } from '../ivion-client.ts';
 import { type IpcRecord, createRegistrar } from '../ipc.ts';
@@ -44,6 +45,19 @@ interface PreviewRun {
   /** 取り消した(応えが先に解けていても覚えない)。 */
   cancelled: boolean;
 }
+
+/** 今の重ね表示の頼み(1 つまで。§73.15.1)。 */
+interface OverlayRun {
+  call: MaskHostCall<OverlayValue> | null;
+  /** 取り消した(応えが先に解けていても返さない)。 */
+  cancelled: boolean;
+}
+
+/** 重ね表示の段(§73.15.1。統合の計画の決めた値)。落ち着いたときは段 2、粗い追従は段 0 と粗い隠れの判定。 */
+export const MASK_OVERLAY_FINE_LEVEL = 2;
+export const MASK_OVERLAY_COARSE_LEVEL = 0;
+/** 重ね表示の幅の上限(画素。テクスチャを 4,096 × 2,048 までにする)。越えたら 1 つ粗い段で頼み直す。 */
+export const MASK_OVERLAY_MAX_WIDTH = 4096;
 
 /** 覚えているプレビュー(1 地点ぶん。§73.14.1)。 */
 interface RememberedPreview {
@@ -91,6 +105,9 @@ export function checkedVolumeKey(volume: unknown, occlusion: ProjectExport['occl
   }
 }
 
+/** ヘルパーの base64(区分のバイト列)→ バイト列。 */
+const fromBase64 = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, 'base64'));
+
 const rowOf = (id: string, status: KeyStatus): MaskCountRow => ({ id, done: status.done, total: status.total, found: status.found, unreadable: status.unreadable });
 
 export class MaskServiceBackend {
@@ -104,6 +121,9 @@ export class MaskServiceBackend {
   #count: CountRun | null = null;
   #preview: PreviewRun | null = null;
   #remembered: RememberedPreview | null = null;
+  #overlay: OverlayRun | null = null;
+  /** 重ね表示の落ち着いたときの段を下げたデータセット(フォルダ名 → 段。§73.15.1)。bundle を替えると捨てる。 */
+  #overlayLevels: { readonly bundle: MaskBundle; readonly levels: Map<string, number> } | null = null;
   /** 止めているホストの shutdown の全部(bundleClosed が 2 度呼ばれても、終了のときに前の止まりを待てるように)。 */
   #down: Promise<void> = Promise.resolve();
 
@@ -200,6 +220,57 @@ export class MaskServiceBackend {
     return { changed: tiles.length };
   }
 
+  /**
+   * 当たる範囲の重ね表示(§73.15.1)。地点・区画の確かめはプレビューと同じ。パノラマの方式が「なし」の区画も送る(縁だけを描くため)。
+   * 段は main が決める: coarse は段 0 と粗い隠れの判定、偽は段 2 で頼み、応えの幅が 4,096 を越えたら 1 つ粗い段で頼み直して、
+   * そのデータセットで使う段として覚える(次からは覚えた段で頼む)。前の重ね表示の頼みは取り消す(前の頼みは aborted)。
+   * 書き出しの間はヘルパーへ送らずに aborted。応えを待つ間に bundle が替わった・閉じた・取り消したら aborted。
+   */
+  async overlay(handle: number, imageId: unknown, volumes: unknown, coarse: unknown): Promise<MaskOverlayValue> {
+    if (!Number.isSafeInteger(imageId) || (imageId as number) < 0) throw badArgument();
+    if (!Array.isArray(volumes) || volumes.length > MASK_MAX_VOLUMES) throw badArgument();
+    if (typeof coarse !== 'boolean') throw badArgument();
+    const bundle = this.#bundle(handle);
+    const pano = bundle.panos.find((p) => p.imageId === imageId);
+    if (pano === undefined) throw badArgument();
+    const extras = this.#deps.extras(handle);
+    if (extras === null) throw badArgument();
+    const occlusion = extras.export.occlusion;
+    for (const volume of volumes as unknown[]) checkedVolumeKey(volume, occlusion);
+    if (this.#deps.exportBusy()) throw new IvionError('aborted');
+    this.#cancelOverlay();
+    if (this.#overlayLevels?.bundle !== bundle) this.#overlayLevels = { bundle, levels: new Map() };
+    const levels = this.#overlayLevels.levels;
+    const host = this.#hostFor(bundle);
+    const run: OverlayRun = { call: null, cancelled: false };
+    this.#overlay = run;
+    let level = coarse ? MASK_OVERLAY_COARSE_LEVEL : (levels.get(pano.dataset) ?? MASK_OVERLAY_FINE_LEVEL);
+    let value: OverlayValue;
+    try {
+      for (;;) {
+        const call = host.overlay({ pano: pano.imageId, volumes: volumes as Volume[], occlusion, level, coarse });
+        run.call = call;
+        value = await call.promise;
+        if (run.cancelled || coarse || value.width <= MASK_OVERLAY_MAX_WIDTH || level === 0) break;
+        level -= 1;
+        levels.set(pano.dataset, level);
+      }
+    } catch (error) {
+      throw toServiceError(error);
+    } finally {
+      if (this.#overlay === run) this.#overlay = null;
+    }
+    if (run.cancelled || this.#host !== host || this.#deps.current() !== bundle) throw new IvionError('aborted');
+    return {
+      imageId: pano.imageId,
+      format: value.format,
+      width: value.width,
+      height: value.height,
+      volumes: value.volumes.map((v) => ({ id: v.id, rects: v.rects.map((r) => ({ face: r.face, x: r.x, y: r.y, width: r.width, height: r.height, classes: fromBase64(r.classes) })) })),
+      invalid: value.invalid,
+    };
+  }
+
   /** パノラマのプレビューの頼みを取り消し、覚えを捨てる(§73.14.1)。 */
   async previewClear(handle: number): Promise<null> {
     this.#bundle(handle);
@@ -226,6 +297,8 @@ export class MaskServiceBackend {
   async bundleClosed(): Promise<void> {
     this.#cancelCount();
     this.#cancelPreview();
+    this.#cancelOverlay();
+    this.#overlayLevels = null;
     this.#remembered = null;
     const host = this.#host;
     this.#host = null;
@@ -299,6 +372,14 @@ export class MaskServiceBackend {
     run.call?.cancel();
   }
 
+  #cancelOverlay(): void {
+    const run = this.#overlay;
+    this.#overlay = null;
+    if (run === null) return;
+    run.cancelled = true;
+    run.call?.cancel();
+  }
+
   #setState(state: MaskServiceState): void {
     if (this.#state === state) return;
     this.#state = state;
@@ -314,11 +395,11 @@ export class MaskServiceBackend {
   }
 }
 
-/** ヘルパーの受け口(§73.12.5・§73.14.1)。handle の形だけをここで見て、ほかは MaskServiceBackend が見る。 */
+/** ヘルパーの受け口(§73.12.5・§73.14.1・§73.15.1)。handle の形だけをここで見て、ほかは MaskServiceBackend が見る。 */
 export function registerMaskServiceIpc(
   ipcMain: Pick<IpcMain, 'handle'>,
   getApp: () => WebContents | null,
-  handlers: Pick<MaskServiceBackend, 'count' | 'countCancel' | 'retry' | 'preview' | 'previewClear'>,
+  handlers: Pick<MaskServiceBackend, 'count' | 'countCancel' | 'retry' | 'preview' | 'previewClear' | 'overlay'>,
   record?: (entry: IpcRecord) => void,
 ): void {
   const handle = createRegistrar(ipcMain, getApp, record);
@@ -331,4 +412,5 @@ export function registerMaskServiceIpc(
   handle(CHANNELS.maskServiceRetry, (v) => handlers.retry(h(v)));
   handle(CHANNELS.maskPreview, (v, imageId, volumes) => handlers.preview(h(v), imageId, volumes));
   handle(CHANNELS.maskPreviewClear, (v) => handlers.previewClear(h(v)));
+  handle(CHANNELS.maskOverlay, (v, imageId, volumes, coarse) => handlers.overlay(h(v), imageId, volumes, coarse));
 }

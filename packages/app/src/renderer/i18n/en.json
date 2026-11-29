@@ -3056,10 +3056,12 @@
     },
     "preview": {
       "toggle": {
-        "panoPreview": "Panorama preview"
+        "panoPreview": "Panorama preview",
+        "overlay": "Hit range"
       },
       "tip": {
-        "panoPreview": "Shows the blur and fill of the export on the panorama view"
+        "panoPreview": "Shows the blur and fill of the export on the panorama view",
+        "overlay": "Tints the panorama pixels each mask volume hits (strong where visible, faint where hidden)"
       },
       "busy": "Building the preview…",
       "failed": "Could not build the preview",

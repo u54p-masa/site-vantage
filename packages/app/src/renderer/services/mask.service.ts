@@ -192,6 +192,8 @@ export class MaskService {
   readonly draft: Signal<MaskDraft | null> = this.#draft.asReadonly();
   /** 編集中か(客が自分)。 */
   readonly editing: Signal<boolean>;
+  /** 編集中の区画の id(追加のセッションは MASK_DRAFT_VOLUME_ID。編集していなければ null。重ね表示の色が読む。§73.15.2)。 */
+  readonly editingId: Signal<string | null>;
   /** 書き出しの間の錠(running の間だけ真。§73.9.1)。 */
   readonly locked: WritableSignal<boolean> = signal(false);
   readonly #tools = signal<MaskToolsStatus | null>(null);
@@ -227,6 +229,11 @@ export class MaskService {
       ended: () => this.#ended(),
     };
     this.editing = computed(() => deps.hide.guest() === this.#guest);
+    this.editingId = computed(() => {
+      if (!this.editing()) return null;
+      const s = deps.hide.session();
+      return s === null ? null : (s.targetId ?? MASK_DRAFT_VOLUME_ID);
+    });
     // 中身が前と同じなら前の参照を返す(セッションが無いときは volumes そのもの)。
     let last: readonly Volume[] = [];
     this.effectiveVolumes = computed(() => {

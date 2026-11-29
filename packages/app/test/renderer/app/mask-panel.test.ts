@@ -48,8 +48,8 @@ interface PanelView {
   editingId(): string | null;
   countText(r: MaskRow): string;
   countBlockText(): string | null;
-  previewTip(key: 'panoPreview'): string;
-  togglePreview(key: 'panoPreview'): void;
+  previewTip(key: 'panoPreview' | 'overlay'): string;
+  togglePreview(key: 'panoPreview' | 'overlay'): void;
   exportBlockText(): string | null;
   resultText(): string;
   warningLines(): readonly string[];
@@ -85,6 +85,7 @@ interface Fakes {
   previewBlock: WritableSignal<MaskPreviewBlock | null>;
   countFailed: WritableSignal<boolean>;
   panoPreview: WritableSignal<boolean>;
+  overlay: WritableSignal<boolean>;
   panoBusy: WritableSignal<boolean>;
   panoFailed: WritableSignal<boolean>;
 }
@@ -113,6 +114,7 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     previewBlock: signal(null),
     countFailed: signal(false),
     panoPreview: signal(true),
+    overlay: signal(false),
     panoBusy: signal(false),
     panoFailed: signal(false),
   };
@@ -125,6 +127,8 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     panoPreviewBusy: f.panoBusy,
     panoPreviewFailed: f.panoFailed,
     setPanoPreview: (on: boolean) => void calls('setPanoPreview', on),
+    overlay: f.overlay,
+    setOverlay: (on: boolean) => void calls('setOverlay', on),
   };
   const mask = {
     status: f.status,
@@ -585,6 +589,39 @@ describe('UT-9566 コマンドバーの下に入切の行(mask-toggle-pano-previ
     const keys = ['mask.preview.toggle.panoPreview', 'mask.preview.tip.panoPreview', 'mask.preview.busy', 'mask.preview.failed', 'mask.count.block.unavailable'];
     for (const b of ['notReady', 'stopped', 'unavailable', 'nodeNotFound', 'nodeTooOld', 'cliNotFound']) keys.push(`mask.preview.block.${b}`, `mask.count.block.${b}`);
     for (const l of ['ja', 'en']) for (const k of keys) expect(typeof lookup(dict(l), k), `${l} ${k}`).toBe('string');
+  });
+});
+
+describe('UT-9595 入切の行の重ね表示(mask-toggle-overlay)はパノラマのプレビューの隣。押すと setOverlay、使えないときは押せない姿で理由のツールチップ、押下を捨てる', () => {
+  it('UT-9595 a. 押下・ツールチップ', () => {
+    const { panel, f } = makePanel();
+    expect(panel.previewTip('overlay')).toBe('mask.preview.tip.overlay');
+    panel.togglePreview('overlay');
+    expect(f.calls).toHaveBeenLastCalledWith('setOverlay', true);
+    f.overlay.set(true);
+    panel.togglePreview('overlay');
+    expect(f.calls).toHaveBeenLastCalledWith('setOverlay', false);
+    f.calls.mockClear();
+    for (const b of ['notReady', 'stopped', 'unavailable', 'nodeNotFound', 'nodeTooOld', 'cliNotFound'] as const) {
+      f.previewBlock.set(b);
+      expect(panel.previewTip('overlay'), b).toBe(`mask.preview.block.${b}`);
+      panel.togglePreview('overlay');
+    }
+    expect(f.calls).not.toHaveBeenCalled();
+  });
+  it('UT-9595 b. 原文: パノラマのプレビューの次の行のボタン 1 つ。辞書', () => {
+    const lines = TPL.split('\n');
+    const at = lines.findIndex((l) => l.includes('data-testid="mask-toggle-overlay"'));
+    expect(lines[at - 1]).toContain('data-testid="mask-toggle-pano-preview"');
+    const line = lines[at]!;
+    expect(line.trim()).toMatch(/^<button type="button" class="toggle-btn" data-testid="mask-toggle-overlay" .*<\/button>$/);
+    expect(line).toContain('[class.on]="previewToggles.overlay.on()"');
+    expect(line).toContain('[attr.aria-pressed]="previewToggles.overlay.on()"');
+    expect(line).toContain('[attr.aria-disabled]="preview.block() !== null || null"');
+    expect(line).toContain(`[svTooltip]="previewTip('overlay')"`);
+    expect(line).toContain(`(click)="togglePreview('overlay')"`);
+    expect(lookup(dict('ja'), 'mask.preview.toggle.overlay')).toBe('当たる範囲');
+    for (const l of ['ja', 'en']) for (const k of ['mask.preview.toggle.overlay', 'mask.preview.tip.overlay']) expect(typeof lookup(dict(l), k), `${l} ${k}`).toBe('string');
   });
 });
 

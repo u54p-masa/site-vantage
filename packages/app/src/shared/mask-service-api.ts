@@ -28,6 +28,30 @@ export interface MaskPreviewResult {
   readonly changed: number;
 }
 
+/** 重ね表示の区分の矩形(mask:overlay。§73.15.1)。classes は width × height の行優先で 0 当たらない・1 当たって見えている・2 当たって隠れている。 */
+export interface MaskOverlayRect {
+  /** キューブの面(core の FACE。正距円筒は 0)。 */
+  readonly face: number;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+  readonly classes: Uint8Array;
+}
+
+/**
+ * 重ね表示の応え(mask:overlay。§73.15.1)。width・height は区分を出した段の大きさ(キューブは面の一辺)で、矩形はその段の画素で表す。
+ * volumes は渡した順(当たる画素の無い区画は rects が空)。invalid は正規化できなかった区画の id(描かない)。
+ */
+export interface MaskOverlayValue {
+  readonly imageId: number;
+  readonly format: 'equirect' | 'cubemap';
+  readonly width: number;
+  readonly height: number;
+  readonly volumes: readonly { readonly id: string; readonly rects: readonly MaskOverlayRect[] }[];
+  readonly invalid: readonly string[];
+}
+
 /** ヘルパーの知らせのチャネル(§73.12.5)。 */
 export const MASK_SERVICE_EVENT = 'mask:service-event';
 

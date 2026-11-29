@@ -1,13 +1,13 @@
-// マスクの写るパノラマの数え上げとパノラマのプレビュー(詳細設計 §73.13.2・§73.13.3・§73.14.4。単体試験仕様 test-unit/mask-4.yml の UT-9536〜UT-9543、mask-5.yml の UT-9559〜UT-9565)。
+// マスクの写るパノラマの数え上げとパノラマのプレビューと重ね表示(詳細設計 §73.13.2・§73.13.3・§73.14.4・§73.15.2。単体試験仕様 test-unit/mask-4.yml の UT-9536〜UT-9543、mask-5.yml の UT-9559〜UT-9565・UT-9589〜UT-9594)。
 // bridge は作り物(応えを試験が返す)、時計は偽(schedule に渡した関数を試験が呼ぶ)、MaskService・サイト・設定・パノラマの表示は signal の作り物。sync() は app.config の effect の代わりに試験が呼ぶ。
 import { computed, signal, type WritableSignal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { Volume } from '../../../src/shared/be-core.ts';
 import type { MaskToolsStatus } from '../../../src/shared/mask-api.ts';
-import type { MaskServiceEvent } from '../../../src/shared/mask-service-api.ts';
+import type { MaskOverlayValue, MaskServiceEvent } from '../../../src/shared/mask-service-api.ts';
 import { newMaskVolume, type MaskShape } from '../../../src/shared/mask-volume.ts';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
-import { MASK_COUNT_DEBOUNCE_MS, MASK_PREVIEW_DEBOUNCE_MS, MaskPreviewService } from '../../../src/renderer/services/mask-preview.service.ts';
+import { MASK_COUNT_DEBOUNCE_MS, MASK_OVERLAY_DRAG_MS, MASK_PREVIEW_DEBOUNCE_MS, MaskPreviewService } from '../../../src/renderer/services/mask-preview.service.ts';
 import type { MaskExportState, MaskStatus } from '../../../src/renderer/services/mask.service.ts';
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
 import { mergeSettings } from '../../../src/renderer/services/settings.service.ts';
@@ -25,7 +25,7 @@ interface Pending {
   cancelled: boolean;
 }
 
-function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: number | null; panoPreview?: boolean } = {}) {
+function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: number | null; panoPreview?: boolean; overlay?: boolean } = {}) {
   const status: WritableSignal<MaskStatus> = signal('ready');
   const volumes = signal<readonly Volume[]>(opts.volumes ?? [vol('a'), vol('b', MOVED)]);
   /** セッションの形を当てた列(null なら volumes のまま)。 */
@@ -33,7 +33,11 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
   const effectiveVolumes = computed(() => effective() ?? volumes());
   /** パノラマの表示の今の地点(点群の表示は null)。 */
   const imageId = signal<number | null>(opts.imageId ?? null);
-  const settings = signal<AppSettings>(mergeSettings(DEFAULT_SETTINGS, { panels: { mask: { panoPreview: opts.panoPreview ?? true } } }));
+  const settings = signal<AppSettings>(mergeSettings(DEFAULT_SETTINGS, { panels: { mask: { panoPreview: opts.panoPreview ?? true, overlay: opts.overlay ?? false } } }));
+  /** 編集中の区画の id(MaskService.editingId)。 */
+  const editingId = signal<string | null>(null);
+  /** maskOverlay の応えの約束と引数(呼ばれた順)。 */
+  const overlays: { readonly args: readonly [number, number, readonly Volume[], boolean]; readonly resolve: (r: Result<MaskOverlayValue>) => void }[] = [];
   const patches: SettingsPatch[] = [];
   const refreshImage = vi.fn(async () => undefined);
   /** maskPreview の応えの約束(呼ばれた順)。 */
@@ -51,11 +55,12 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
     maskServiceRetry: vi.fn(async (_h: number): Promise<Result<null>> => ok(null)),
     maskPreview: vi.fn((_h: number, _imageId: number, _v: readonly Volume[]) => new Promise<Result<{ changed: number }>>((resolve) => previews.push(resolve))),
     maskPreviewClear: vi.fn((_h: number) => new Promise<Result<null>>((resolve) => clears.push(resolve))),
+    maskOverlay: vi.fn((h: number, imageId: number, v: readonly Volume[], coarse: boolean) => new Promise<Result<MaskOverlayValue>>((resolve) => overlays.push({ args: [h, imageId, v, coarse], resolve }))),
   };
   const timers: Pending[] = [];
   const svc = new MaskPreviewService({
     bridge,
-    mask: { status, volumes, tools, exportState, effectiveVolumes },
+    mask: { status, volumes, tools, exportState, effectiveVolumes, editingId },
     site: { handle, mask: enabled },
     settings: {
       settings,
@@ -96,7 +101,14 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
     }
   };
   const livePreview = (): Pending[] => live().filter((p) => p.ms === MASK_PREVIEW_DEBOUNCE_MS);
-  return { svc, bridge, status, volumes, effective, imageId, settings, patches, refreshImage, previews, clears, tools, exportState, handle, enabled, answers, timers, tick, tickPreview, live, livePreview, lastRequest, count };
+  /** 待っている(取り消していない)重ね表示の粗い追従の間隔(100 ms)を進める。 */
+  const tickGate = (): void => {
+    for (const p of timers.filter((x) => !x.cancelled && x.ms === MASK_OVERLAY_DRAG_MS)) {
+      timers.splice(timers.indexOf(p), 1);
+      p.run();
+    }
+  };
+  return { svc, bridge, status, volumes, effective, imageId, settings, patches, refreshImage, previews, clears, overlays, editingId, tools, exportState, handle, enabled, answers, timers, tick, tickPreview, tickGate, live, livePreview, lastRequest, count };
 }
 
 describe('UT-9536 区画を開いていない間は maskCount を呼ばない。開くと、ready・道具がある・書き出していないときに 500 ms の後で 1 回呼ぶ', () => {
@@ -821,5 +833,282 @@ describe('UT-9571 地点が替わると、前の地点の覚えを待ちの前�
     t.imageId.set(1000001);
     t.svc.sync();
     expect(t.bridge.maskPreviewClear).toHaveBeenCalledTimes(2);
+  });
+});
+
+/** 重ね表示の応え(区画ごとに 1 画素の矩形)。 */
+const overlayAnswer = (imageId: number, ids: readonly string[], invalid: readonly string[] = []): MaskOverlayValue => ({
+  imageId,
+  format: 'equirect',
+  width: 8,
+  height: 4,
+  volumes: ids.map((id) => ({ id, rects: [{ face: 0, x: 0, y: 0, width: 1, height: 1, classes: Uint8Array.from([1]) }] })),
+  invalid,
+});
+const NONE_A = (shape: MaskShape = SHAPE): Volume => ({ ...vol('a', shape), panorama: { method: 'none' } });
+
+describe('UT-9589 重ね表示は、パノラマの表示・入切が入・使える(区画「マスク」を開いている)ときだけ、地点に入って 400 ms の後に coarse: false で頼む。形の読めない区画は送らず、方式「なし」の区画は送る', () => {
+  it('UT-9589 a. 入切が切・点群の表示・区画を閉じている間は頼まない。地点に入ると 400 ms の後に 1 回', async () => {
+    const broken: Volume = { id: 'x', name: 'x', orientation: 'vertical', shape: { type: 'polygon', points: [[0, 0], [1, 0], [1, 1]] }, zBottom: 0, zTop: 1, panorama: { method: 'gaussian' }, pointCloud: { method: 'cut' } };
+    const t = setup({ volumes: [vol('a'), broken, { ...vol('b', MOVED), panorama: { method: 'none' } }], panoPreview: false, imageId: 1000001 });
+    t.tickPreview();
+    expect(t.bridge.maskOverlay).not.toHaveBeenCalled();
+    expect(t.svc.overlay()).toBe(false);
+    t.svc.setOverlay(true);
+    expect(t.patches).toEqual([{ panels: { mask: { overlay: true } } }]);
+    await flush();
+    t.imageId.set(null);
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.bridge.maskOverlay).not.toHaveBeenCalled();
+    t.svc.setSectionOpen(false);
+    t.imageId.set(1000001);
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.bridge.maskOverlay).not.toHaveBeenCalled();
+    t.svc.setSectionOpen(true);
+    expect(t.livePreview()).toHaveLength(1);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(1);
+    t.tickPreview();
+    expect(t.bridge.maskOverlay).toHaveBeenCalledTimes(1);
+    const [handle, imageId, volumes, coarse] = t.overlays[0]!.args;
+    expect([handle, imageId, volumes.map((v) => v.id), coarse]).toEqual([7, 1000001, ['a', 'b'], false]);
+    expect(t.svc.overlayLayer()).toBeNull();
+    t.overlays[0]!.resolve(ok(overlayAnswer(1000001, ['a', 'b'])));
+    await flush();
+    expect(t.svc.overlayLayer()?.value.volumes.map((v) => v.id)).toEqual(['a', 'b']);
+    expect(t.svc.overlayLayer()?.editingId).toBeNull();
+    expect(t.svc.probeOverlay()).toEqual({ on: true, imageId: 1000001, coarse: false, volumes: 2 });
+    // 同じ入力のままなら頼み直さない。
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
+  });
+  it('UT-9589 b. 形・方式「なし」への替わりで頼み直す。名前・強さ・色・点群の方式だけでは頼まない。地点を移ると前の面をすぐ消して頼み直す', async () => {
+    const t = setup({ panoPreview: false, overlay: true, imageId: 1000001, volumes: [vol('a')] });
+    t.tickPreview();
+    t.overlays[0]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    const a = vol('a');
+    for (const v of [{ ...a, name: '別名' }, { ...a, panorama: { method: 'fill', fillColor: '#ff0000' } }, { ...a, panorama: { method: 'gaussian', strengthDeg: 3 } }, { ...a, pointCloud: { method: 'fill' } }] as Volume[]) {
+      t.volumes.set([v]);
+      t.svc.sync();
+      expect(t.livePreview(), JSON.stringify(v)).toHaveLength(0);
+    }
+    t.volumes.set([NONE_A()]);
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.bridge.maskOverlay).toHaveBeenCalledTimes(2);
+    t.overlays[1]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    t.volumes.set([NONE_A(MOVED)]);
+    t.svc.sync();
+    // 同じ地点で形だけ替わったときは、新しい応えまで前の面を残す。
+    expect(t.svc.overlayLayer()).not.toBeNull();
+    t.tickPreview();
+    expect(t.overlays[2]!.args[2][0]!.shape).toEqual(NONE_A(MOVED).shape);
+    t.imageId.set(2000001);
+    t.svc.sync();
+    expect(t.svc.overlayLayer()).toBeNull();
+    // 前の地点の応えは採らない。
+    t.overlays[2]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    expect(t.svc.overlayLayer()).toBeNull();
+    t.tickPreview();
+    expect(t.overlays[3]!.args.slice(1)).toEqual([2000001, [NONE_A(MOVED)], false]);
+  });
+});
+
+describe('UT-9590 マスクの編集のセッションで形が動いている間は、応えを待っていなければ 100 ms に 1 回まで coarse: true で頼み、最後の変更から 400 ms の後に coarse: false で頼む', () => {
+  it('UT-9590 a. 粗い追従の間隔と応えの待ち', async () => {
+    const t = setup({ panoPreview: false, overlay: true, imageId: 1000001, volumes: [vol('a')] });
+    t.tickPreview();
+    t.overlays[0]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    t.editingId.set('a');
+    const move = (x: number): void => {
+      t.effective.set([vol('a', { ...SHAPE, origin: [x, 2, 3] })]);
+      t.svc.sync();
+    };
+    // セッションを始めただけ(形が同じ)では頼まない。
+    t.svc.sync();
+    expect(t.bridge.maskOverlay).toHaveBeenCalledTimes(1);
+    move(5);
+    expect(t.overlays.map((o) => o.args[3])).toEqual([false, true]);
+    expect(t.overlays[1]!.args[2][0]!.shape).toEqual(vol('a', { ...SHAPE, origin: [5, 2, 3] }).shape);
+    expect(MASK_OVERLAY_DRAG_MS).toBe(100);
+    // 応えを待つ間は、間隔が過ぎても頼まない。
+    t.tickGate();
+    move(6);
+    expect(t.overlays).toHaveLength(2);
+    t.overlays[1]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    expect(t.svc.probeOverlay()).toMatchObject({ coarse: true, imageId: 1000001 });
+    // 応えの後で、間隔の中は頼まない。
+    move(7);
+    expect(t.overlays).toHaveLength(3);
+    expect(t.overlays[2]!.args[3]).toBe(true);
+    t.overlays[2]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    move(8);
+    expect(t.overlays).toHaveLength(3);
+    t.tickGate();
+    move(9);
+    expect(t.overlays).toHaveLength(4);
+    // 静かになったら最後の形で coarse: false(粗い応えを待っていても頼む。前の頼みは main が取り消す)。
+    expect(t.livePreview()).toHaveLength(1);
+    t.tickPreview();
+    expect(t.overlays).toHaveLength(5);
+    expect(t.overlays[4]!.args[3]).toBe(false);
+    expect(t.overlays[4]!.args[2][0]!.shape).toEqual(vol('a', { ...SHAPE, origin: [9, 2, 3] }).shape);
+    // 取って代わられた粗い頼みの応えは採らない。
+    t.overlays[3]!.resolve(ok(overlayAnswer(1000001, ['stale'])));
+    await flush();
+    expect(t.svc.overlayLayer()?.value.volumes.map((v) => v.id)).toEqual(['a']);
+    t.overlays[4]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    expect(t.svc.probeOverlay()).toMatchObject({ coarse: false });
+    expect(t.svc.overlayLayer()?.editingId).toBe('a');
+  });
+  it('UT-9590 b. セッションの外の変更(保存した区画が替わった)は粗く頼まず、400 ms の後だけ', () => {
+    const t = setup({ panoPreview: false, overlay: true, imageId: 1000001, volumes: [vol('a')] });
+    t.tickPreview();
+    t.volumes.set([vol('a', MOVED)]);
+    t.svc.sync();
+    expect(t.overlays).toHaveLength(1);
+    t.tickPreview();
+    expect(t.overlays.map((o) => o.args[3])).toEqual([false, false]);
+  });
+});
+
+describe('UT-9591 応えの地点が今の地点と違えば捨てる。invalid の区画は描かない。overlayLayer の editingId は編集中の区画の id', () => {
+  it('UT-9591', async () => {
+    const t = setup({ panoPreview: false, overlay: true, imageId: 1000001, volumes: [vol('a'), vol('b', MOVED)] });
+    t.tickPreview();
+    t.overlays[0]!.resolve(ok(overlayAnswer(3000001, ['a', 'b'])));
+    await flush();
+    expect(t.svc.overlayLayer()).toBeNull();
+    t.volumes.set([vol('a'), vol('b', { ...MOVED, top: 5 })]);
+    t.svc.sync();
+    t.tickPreview();
+    t.overlays[1]!.resolve(ok(overlayAnswer(1000001, ['a', 'b'], ['b'])));
+    await flush();
+    expect(t.svc.overlayLayer()?.value.volumes.map((v) => v.id)).toEqual(['a']);
+    expect(t.svc.probeOverlay()).toEqual({ on: true, imageId: 1000001, coarse: false, volumes: 1 });
+    t.editingId.set('sv-mask-draft');
+    expect(t.svc.overlayLayer()?.editingId).toBe('sv-mask-draft');
+  });
+});
+
+describe('UT-9592 入切を切・パノラマを出る・区画「マスク」を閉じる・使えなくなる・bundle を替えると面を消し、待つ頼みを採らない。区画を閉じても設定は替えず、開き直すと頼み直す', () => {
+  const shown = async () => {
+    const t = setup({ panoPreview: false, overlay: true, imageId: 1000001, volumes: [vol('a')] });
+    t.tickPreview();
+    t.overlays[0]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    expect(t.svc.overlayLayer()).not.toBeNull();
+    return t;
+  };
+  it('UT-9592 a. 入切を切: 面を消し、待っていた頼みの応えは採らない。入にすると 400 ms の後に頼み直す', async () => {
+    const t = await shown();
+    t.volumes.set([vol('a', MOVED)]);
+    t.svc.sync();
+    t.tickPreview();
+    t.svc.setOverlay(false);
+    await flush();
+    t.svc.sync();
+    expect(t.svc.overlayLayer()).toBeNull();
+    expect(t.svc.probeOverlay()).toEqual({ on: false, imageId: null, coarse: null, volumes: 0 });
+    t.overlays[1]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    expect(t.svc.overlayLayer()).toBeNull();
+    t.svc.setOverlay(true);
+    await flush();
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(1);
+    t.tickPreview();
+    expect(t.overlays).toHaveLength(3);
+  });
+  it('UT-9592 b. パノラマを出る・区画を閉じる(設定はそのまま。待ちの 400 ms も取り消す)・開き直す', async () => {
+    const t = await shown();
+    t.imageId.set(null);
+    t.svc.sync();
+    expect(t.svc.overlayLayer()).toBeNull();
+    t.imageId.set(1000001);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(1);
+    t.svc.setSectionOpen(false);
+    expect(t.livePreview()).toHaveLength(0);
+    expect(t.svc.overlay()).toBe(true);
+    expect(t.patches).toEqual([]);
+    t.svc.setSectionOpen(true);
+    t.tickPreview();
+    t.overlays[1]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    expect(t.svc.overlayLayer()).not.toBeNull();
+    t.svc.setSectionOpen(false);
+    expect(t.svc.overlayLayer()).toBeNull();
+    t.svc.setSectionOpen(true);
+    t.tickPreview();
+    expect(t.overlays).toHaveLength(3);
+  });
+  it('UT-9592 c. 使えなくなる(stopped)と面を消して頼まない(Review Focus 3)。bundle を替えると面を消し、前の bundle の応えを採らない', async () => {
+    const t = await shown();
+    t.svc.serviceEvent({ kind: 'state', state: 'stopped' });
+    expect(t.svc.overlayLayer()).toBeNull();
+    t.volumes.set([vol('a', MOVED)]);
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.overlays).toHaveLength(1);
+    const u = await shown();
+    u.volumes.set([vol('a', MOVED)]);
+    u.svc.sync();
+    u.tickPreview();
+    u.handle.set(8);
+    u.svc.sync();
+    expect(u.svc.overlayLayer()).toBeNull();
+    u.overlays[1]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    expect(u.svc.overlayLayer()).toBeNull();
+    // 新しい bundle では 400 ms の後に頼み直す。
+    u.tickPreview();
+    expect(u.overlays.at(-1)!.args[0]).toBe(8);
+  });
+});
+
+describe('UT-9593 書き出しの間は新しく頼まず今の面を保つ(Review Focus 2)。aborted は書き出しの後に頼み直し、ほかの失敗は面を消して同じ入力では頼み直さない', () => {
+  it('UT-9593', async () => {
+    const t = setup({ panoPreview: false, overlay: true, imageId: 1000001, volumes: [vol('a')] });
+    t.tickPreview();
+    t.overlays[0]!.resolve(ok(overlayAnswer(1000001, ['a'])));
+    await flush();
+    t.exportState.set(RUNNING);
+    t.volumes.set([vol('a', MOVED)]);
+    t.editingId.set('a');
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.overlays).toHaveLength(1);
+    expect(t.svc.overlayLayer()).not.toBeNull();
+    t.exportState.set({ kind: 'idle' });
+    t.editingId.set(null);
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.overlays).toHaveLength(2);
+    t.overlays[1]!.resolve(err('aborted'));
+    await flush();
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
+    // 書き出しの間を経たら頼み直す。
+    t.exportState.set(RUNNING);
+    t.svc.sync();
+    t.exportState.set({ kind: 'idle' });
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.overlays).toHaveLength(3);
+    t.overlays[2]!.resolve(err('invalid'));
+    await flush();
+    expect(t.svc.overlayLayer()).toBeNull();
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
   });
 });

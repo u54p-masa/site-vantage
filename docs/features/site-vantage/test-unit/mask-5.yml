@@ -6,6 +6,8 @@
 # タスク 4 の見直しの直し(UT-9570〜UT-9572): 区画を開いている間だけ出す・地点の替わりですぐ捨てさせる・段を読む印の外し。
 # タスク 5(UT-9573〜UT-9577): パノラマのプレビュー(キューブ。§73.14.5)。worker の viewPano の replace(復号器・符号化器は偽物)、nvr.ts の差し替え、
 # ViewerService のキューブの頼み(worker は偽物)。E2E の見本にキューブが無いので、キューブはここだけで確かめる。
+# タスク 6(UT-9578〜): 当たる範囲の重ね表示(§73.15)。MaskServiceBackend.overlay(ホストは作り物)、preload、画素の関数、面(WebGL を持たない three の Scene)、
+# 配線の原文、MaskPreviewService の頼み(bridge は作り物、時計は偽)、試験の口、区画の部品、MaskService.editingId。 UT-9596 からは mask-6.yml。
 cases:
   - id: UT-9551
     type: blackbox
@@ -331,3 +333,219 @@ cases:
     implemented: true
     input: "a. キューブの .nvr で panoPatches が地点 1 に region 3・47 の列を返す。粗い・中くらい・細かいを頼む b. panoPatches が null・空の列を返す ViewerService と deps の無い ViewerService で粗いを頼む"
     expected: "a. 応えは patches の鍵の無い JPEG、panoPatches は (5, 1) で 3 回。頼みは横 1,024・2,048・4,096 のどれにも同じ中身の replace が付き、bytes は覚えとは別のバッファで、transfer は .nvr の写しと replace の写しのバッファ。覚えの中身は変わらない b. 頼みの鍵は generation・nvr・requestId・type・width だけで、応えは 3 つとも同じ"
+  - id: UT-9578
+    type: blackbox
+    title: "overlay は地点・区画の列・区画の形・coarse・bundle・区画のほかの中身を見て、守りの外はホストを作らずに断る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.overlay"
+    design_ref: "detailed-design.md §73.15.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "地点が -1・1.5・文字・null・一覧に無い 999。区画の列が null・{}・文字・上限 + 1。区画が null・数・id が数・shape が null。方式「なし」で形の読めない区画を混ぜる。coarse が undefined・1・'true'・null。handle 違い、extras が null、bundle でない"
+    expected: "bundle でないときだけ unsupported、ほかは invalidArgument。ホストを 1 つも作らない"
+  - id: UT-9579
+    type: blackbox
+    title: "overlay は方式「なし」の区画も送り、落ち着いたときは段 2・coarse は段 0 で頼み、区分を Uint8Array に直して imageId を付けて返す。幅が 4,096 を越えたら 1 つ粗い段で頼み直し、データセットで覚える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.overlay(段の決め方)"
+    design_ref: "detailed-design.md §73.15.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "a. 地点 Q へ区画 A と方式「なし」の区画を coarse 偽で頼み、幅 2,048 の値(classes は base64 の [1, 2]、invalid ['x'])で応える。続けて地点 P を coarse 真 b. 地点 P を coarse 偽で頼み幅 8,192 で応え、頼み直しに 4,096 で応える。同じデータセットの地点 Q を頼む。coarse 真に 8,192 で応える。bundle を閉じて別の bundle で頼む"
+    expected: "a. ホストへの args は { pano: Q, volumes: [A, なし], occlusion, level: 2, coarse: false }。応えは imageId Q・classes は Uint8Array [1, 2]・invalid ['x']。粗い頼みは level 0・coarse true で imageId P。count の知らせは送らない b. 2 回目の頼みは level 1 で、応えの幅は 4,096。地点 Q も level 1。粗い頼みは頼み直さずに幅 8,192 を返す。別の bundle は level 2 に戻る"
+  - id: UT-9580
+    type: blackbox
+    title: "新しい overlay は前の overlay を取り消し、応えを待つ間に bundle が替わると aborted。書き出しの間は送らずに aborted。ヘルパーの誤りは数え上げと同じ写し。bundleClosed は待つ頼みを取り消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.overlay・#cancelOverlay・bundleClosed"
+    design_ref: "detailed-design.md §73.15.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "a. 2 つ続けて頼む。取り消しを無視する作り物の頼みを、次の頼みの後に幅 8,192 で解く。待つ間に bundle を替えて解く b. exportBusy の間に頼む。ホストが PANO_READ_FAILED・MASK_SERVICE_UNAVAILABLE で断る。待つ間に bundleClosed"
+    expected: "a. 前の頼みは取り消されて aborted。取り消した頼みは頼み直さずに aborted。bundle が替わった頼みは aborted b. 書き出しの間はホストを作らずに aborted。invalid・unsupported。bundleClosed で待つ頼みは取り消されて aborted"
+  - id: UT-9581
+    type: blackbox
+    title: "registerMaskServiceIpc の mask:overlay は handle の形だけを見て、地点・区画・coarse をそのまま渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の registerMaskServiceIpc"
+    design_ref: "detailed-design.md §73.15.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "handle が 'x' の頼みと、handle 3・地点 P・区画 [A]・coarse 真の頼み"
+    expected: "前者は invalidArgument で overlay を呼ばない。後者は overlay(3, P, [A], true) の値をそのまま ok で返す"
+  - id: UT-9582
+    type: blackbox
+    title: "preload の maskOverlay は handle・地点・区画・coarse だけを mask:overlay へ渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/preload/preload.ts の maskOverlay"
+    design_ref: "detailed-design.md §73.15.1"
+    spec_file: packages/app/test/main/preload.test.ts
+    implemented: true
+    input: "maskOverlay(4, 1000001, [], false, '/etc/passwd')"
+    expected: "invoke は [mask:overlay, 4, 1000001, [], false] の 1 回だけ"
+  - id: UT-9583
+    type: blackbox
+    title: "overlayPixels は見えている所を中 0.35・縁 0.9、隠れている所を中 0.1・縁 0.5 で塗り(縁は上下左右の隣と区分が違う画素、矩形の外は 0)、範囲の外は透明"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-overlay-pixels.ts の overlayPixels"
+    design_ref: "detailed-design.md §73.15.3"
+    spec_file: packages/app/test/renderer/view/pano-overlay-pixels.test.ts
+    implemented: true
+    input: "a. 8 × 6 の段に、(1, 1) から 5 × 5 の区分 1 の矩形(青) b. 4 × 3 の段に、左 3 列が区分 2・右 1 列が区分 1 の矩形"
+    expected: "a. 外周の画素は α 230、中の 3 × 3 は α 89 で色 [77,148,255]、矩形の外は [0,0,0,0] b. 区分 2 は外周 α 128・中 α 26、区分 1 の列は境を含めて α 230"
+  - id: UT-9584
+    type: blackbox
+    title: "overlayPixels は edgeOnly の区画を縁だけ 0.8 で塗り、重なった画素は濃い方(同じなら先)。塗り方の無い・invalid の区画と段の外の画素は描かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-overlay-pixels.ts の overlayPixels"
+    design_ref: "detailed-design.md §73.15.3"
+    spec_file: packages/app/test/renderer/view/pano-overlay-pixels.test.ts
+    implemented: true
+    input: "a. 3 × 3 の区分 1 を灰の edgeOnly で b. 3 × 3 の青 a と、1 つずらした橙 b c. 段の右下へはみ出す矩形・塗り方の無い区画 z・invalid の区画 x"
+    expected: "a. 外周 α 204、真ん中は透明 b. (2,2) は a の縁で青、(1,1) は b の縁で橙、(2,1) は両方の縁で先の青、(3,3) は橙 c. 段の内の (3, 1) だけが α 230 で、ほかは透明"
+  - id: UT-9585
+    type: blackbox
+    title: "overlayPixels はキューブを面ごとに 6 枚(一辺 × 一辺)、正距円筒を 1 枚にする。overlayPaints は編集中の区画を橙・ほかを青・方式「なし」を灰の縁だけにする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-overlay-pixels.ts の overlayPixels・overlayPaints"
+    design_ref: "detailed-design.md §73.15.3"
+    spec_file: packages/app/test/renderer/view/pano-overlay-pixels.test.ts
+    implemented: true
+    input: "a. 一辺 4 のキューブに面 3 の区分 1・面 5 の区分 2 の 1 画素。8 × 4 の正距円筒で区画なし b. 区画 a・b・方式「なし」の n で editingId 'b'、n だけで editingId 'n'"
+    expected: "a. 6 枚(各 64 バイト)で、面 3 の (1,2) が青 α 230、面 5 の (0,0) が α 128、ほかの面は全部 0。正距円筒は 128 バイトの透明 1 枚 b. a は [77,148,255]、b は [255,140,26]、n は [170,170,170] で edgeOnly。編集中でも n は灰"
+  - id: UT-9586
+    type: blackbox
+    title: "正距円筒の球の頂点は UV の位置の core の equirectDirection で写真の球と同じ経度・緯度の決まり、キューブの面の隅は core の cubeDirection で、画素の中心の向きが core の向きと合う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-overlay.ts の equirectSurface・cubeFaceSurface"
+    design_ref: "detailed-design.md §73.15.4"
+    spec_file: packages/app/test/renderer/view/pano-overlay.test.ts
+    implemented: true
+    input: "a. equirectSurface(16, 8) の頂点、2,048 × 1,024 の画素 5 つの中心の向き(core の equirectDirection)、u 0.5・0.75・v 0 の向き b. 6 面の cubeFaceSurface の隅と、一辺 512 の画素 3 つの中心の UV を四角の上で双線形に取った点"
+    expected: "a. 頂点は 17 × 9 で、どれも equirectDirection(1, 1, u, v)。写真の球の式(fract(0.5 − atan2(y, x) / 2π), 0.5 − asin(z) / π)で UV に戻る。画素の中心の向きの UV は ((x + 0.5) / W, (y + 0.5) / H)。u 0.5 は +x、u 0.75 は −y、v 0 は +z b. 隅は cubeDirection(1, face, u, v) で長さ 1。点の向きは cubeDirection(512, face, a + 0.5, b + 0.5) と同じで、cubePosition で同じ面の (a + 0.5, b + 0.5) に戻る"
+  - id: UT-9587
+    type: blackbox
+    title: "PanoOverlay は正距円筒を球 1 つ・キューブを塗る面だけの四角にし、−9 の順・深度を比べず書かない・透明で描く。update(null) と dispose で捨て、setPano はパノラマの向きで回す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-overlay.ts の PanoOverlay"
+    design_ref: "detailed-design.md §73.15.4"
+    spec_file: packages/app/test/renderer/view/pano-overlay.test.ts
+    implemented: true
+    input: "a. 8 × 4 の正距円筒の区分・面 2 と面 4 に塗るキューブの区分・区画の無い区分で update b. update(null)、もう一度 update して dispose c. setPano(回転の四元数)・place([10, -2, 1.5], 50)"
+    expected: "a. 正距円筒は 129 × 65 の頂点の Mesh 1 つで renderOrder −9(写真の球より後)、transparent・depthTest 偽・depthWrite 偽・両面、テクスチャは 8 × 4・flipY 偽で画素 (2, 1) に α。キューブは面 2・4 の 4 頂点の四角だけ。区画の無い区分は見えない b. 見えなくなり、テクスチャと材質の dispose が 1 回ずつ。dispose は形とテクスチャを捨て、シーンが空 c. 群の回転が core の rotateByQuat と同じ、位置はそのまま、大きさは 45"
+  - id: UT-9588
+    type: whitebox
+    title: "PanoViewController は重ね表示の面を 1 つ持ち、今のパノラマの区分だけを写真の球と同じ置き方で描いてパノラマを出ると消す。Viewport は controller と overlayLayer を読む新しい effect で渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-view-controller.ts の setOverlay・#applyMaskOverlay、src/renderer/app/viewport.ts の重ね表示の effect・#probeMask"
+    design_ref: "detailed-design.md §73.15.4"
+    spec_file: packages/app/test/renderer/view/pano-overlay.test.ts
+    implemented: true
+    input: "a. pano-view-controller.ts の原文 b. viewport.ts の原文"
+    expected: "a. 面を engine.scene に作り、beforeEachRender で写真の球と同じ位置・半径に置き、enter で setPano、今のパノラマの imageId のときだけ描き、exit で #applyMaskOverlay、setOverlay は requestRender、dispose で捨てる b. this.controller() と overlayLayer() を読み、untracked で overlayPaints(effectiveVolumes(), editingId) を setOverlay に渡す effect がある。試験の口に overlay: probeOverlay()"
+  - id: UT-9589
+    type: blackbox
+    title: "重ね表示はパノラマの表示・入切が入・使える(区画「マスク」を開いている)ときだけ、地点に入って 400 ms の後に coarse: false で頼む。形の読めない区画は送らず方式「なし」は送る。形・方式「なし」の替わりで頼み直し、名前・強さ・色・点群の方式では頼まない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#applyOverlay・#startOverlayTimer・#sendOverlay)"
+    design_ref: "detailed-design.md §73.15.2"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "a. 区画 a・形の読めない x・方式「なし」の b。入切が切・点群の表示・区画を閉じた間に時計を進める。setOverlay(true)、開いて時計を進め、応える b. 応えの後、名前・べた塗りの色・強さ・点群の方式だけを替える。方式を「なし」に、形を替える。地点を移る"
+    expected: "a. 条件が揃うまで maskOverlay を呼ばない。setOverlay は設定に { overlay: true } を書く。揃うと待ち 1 つで、(7, 1000001, [a, b], false) を 1 回。応えの後 overlayLayer に a・b、editingId null、probeOverlay は { on: true, imageId: 1000001, coarse: false, volumes: 2 } b. 名前・色・強さ・点群では待ちを始めない。「なし」・形の替わりで頼み直す。形だけ替わった間は前の面を残す。地点を移ると面をすぐ消し、前の地点の応えを採らず、新しい地点を coarse 偽で頼む"
+  - id: UT-9590
+    type: blackbox
+    title: "編集のセッションで形が動いている間は、応えを待っていなければ 100 ms に 1 回まで coarse: true で頼み、最後の変更から 400 ms の後に coarse: false。セッションの外の替わりは粗く頼まない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(粗い追従)"
+    design_ref: "detailed-design.md §73.15.2"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "a. editingId 'a' で effective の a の形を 5・6・7・8・9 と動かし、間に間隔(100 ms)と応えを挟む。最後に 400 ms を進め、取って代わられた粗い頼みに応える b. セッションの外で保存した区画の形を替える"
+    expected: "a. 始めただけでは頼まない。5 で coarse 真、応えを待つ間の 6 は飛ばす、応えの後でも間隔の中の 8 は飛ばす。9 で 4 回目の粗い頼み。400 ms の後に 9 の形で coarse 偽。古い粗い応えは採らず、細かい応えの後 probeOverlay の coarse は偽で editingId は 'a' b. 粗く頼まず、400 ms の後の coarse 偽だけ"
+  - id: UT-9591
+    type: blackbox
+    title: "重ね表示の応えの地点が今の地点と違えば捨て、invalid の区画は描かない。overlayLayer の editingId は MaskService.editingId"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の #sendOverlay・overlayLayer・probeOverlay"
+    design_ref: "detailed-design.md §73.15.2"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "地点 1000001 の頼みに imageId 3000001 で応える。次の頼みに invalid ['b'] で応える。editingId を sv-mask-draft にする"
+    expected: "前者は overlayLayer が null のまま。後者は a だけで、probeOverlay の volumes は 1。editingId は sv-mask-draft"
+  - id: UT-9592
+    type: blackbox
+    title: "入切を切・パノラマを出る・区画を閉じる・使えなくなる・bundle を替えると面を消し、待つ頼みを採らない。区画を閉じても設定は替えず、開き直すと頼み直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の #stopOverlay・#reset"
+    design_ref: "detailed-design.md §73.15.2"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "a. 面を出した後、応えを待つ間に setOverlay(false)、遅れて応える。入に戻す b. パノラマを出る・戻る、待ちの間に区画を閉じる・開く、面を出してから閉じる・開く c. stopped の知らせ、待つ間に handle を 8 に替えて遅れて応える"
+    expected: "a. 面が消え、probeOverlay は { on: false, imageId: null, coarse: null, volumes: 0 }、遅れた応えは採らない。入に戻すと 400 ms の後に頼む b. 出ると消える。閉じると待ちが消え、設定は入のまま(書かない)。開き直すと頼み、閉じると面が消える c. stopped で面が消え、以後頼まない。bundle の替わりで面が消え、前の応えを採らず、新しい handle で頼み直す"
+  - id: UT-9593
+    type: blackbox
+    title: "書き出しの間は新しく頼まず今の面を保つ。aborted は書き出しの間を経たら頼み直し、ほかの失敗は面を消して同じ入力では頼み直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の #applyOverlay(書き出し)・#sendOverlay"
+    design_ref: "detailed-design.md §73.15.2"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "面を出した後、書き出しの間に形を替え(セッションの間を含む)、書き出しを終える。応えを aborted で返し、もう一度書き出しの間を経る。次の応えを invalid で返す"
+    expected: "書き出しの間は頼まず面を保つ。終わると頼む。aborted の後は同じ入力では頼まず、書き出しの間を経たら頼む。invalid の後は面が消え、頼み直さない"
+  - id: UT-9594
+    type: blackbox
+    title: "試験の口: parseMaskProbe は重ね表示(overlay)を受け、鍵の過不足・型の違う値で null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/test-probe.ts の parseMaskProbe"
+    design_ref: "detailed-design.md §73.15.2"
+    spec_file: packages/app/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. overlay が { on: true, imageId: 1000003, coarse: true, volumes: 2 }・{ on: false, imageId: null, coarse: null, volumes: 0 }・coarse 偽 b. overlay の鍵が無い・null・volumes が無い・余分な鍵・on が 1・imageId が −1・coarse が 'yes'・volumes が 1.5・null"
+    expected: "a. どれもそのまま b. どれも null"
+  - id: UT-9595
+    type: blackbox
+    title: "入切の行の重ね表示(mask-toggle-overlay)はパノラマのプレビューの次の行。押すと setOverlay、使えないときは押せない姿で理由のツールチップ、押下を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の previewToggles・previewTip・togglePreview・テンプレート"
+    design_ref: "detailed-design.md §73.15.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "a. 切で押す・入で押す。block を 6 つの理由にして押す b. テンプレートの原文・ja と en の辞書"
+    expected: "a. setOverlay(true)・setOverlay(false)。理由のある間はツールチップが mask.preview.block.<理由> で、押下は何も呼ばない b. mask-toggle-pano-preview の次の行のボタン 1 つで、class.on・aria-pressed・aria-disabled・ツールチップ・押下を overlay でつなぐ。ja の文言は「当たる範囲」、両方の辞書に toggle・tip がある"

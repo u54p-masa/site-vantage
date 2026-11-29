@@ -11,7 +11,7 @@ import { applyMaskShape, maskShapeOf, newMaskVolume, type MaskShape } from '../.
 import type { Box3 } from '../../../src/shared/node-box.ts';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
 import { HideVolumeService } from '../../../src/renderer/services/hide-volume.service.ts';
-import { MASK_TEXT_KEYS, MaskService, maskOverwriteAsk, sameMaskVolumes, type MaskOverwrite } from '../../../src/renderer/services/mask.service.ts';
+import { MASK_DRAFT_VOLUME_ID, MASK_TEXT_KEYS, MaskService, maskOverwriteAsk, sameMaskVolumes, type MaskOverwrite } from '../../../src/renderer/services/mask.service.ts';
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
 import { SettingsService, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
@@ -1217,6 +1217,25 @@ describe('UT-9558 effectiveVolumes はセッションが無ければ volumes と
     expect(maskShapeOf(list[1]!)).toEqual(maskShapeOf(newMaskVolume('x', 'x', shape)));
     expect(list[1]!.panorama.method).toBe('mosaic');
     expect(new Set(list.map((v) => v.id)).size).toBe(2);
+  });
+});
+
+describe('UT-9596 editingId は編集のセッションでその区画の id、追加のセッションで sv-mask-draft、セッションが無い・スペースクリアのセッションでは null(詳細設計 §73.15.2)', () => {
+  it('UT-9596', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    expect(h.mask.editingId()).toBeNull();
+    h.hide.startCreate([1, 2, 0]);
+    expect(h.mask.editingId()).toBeNull();
+    h.hide.cancel();
+    h.mask.startEdit('a');
+    expect(h.mask.editingId()).toBe('a');
+    h.hide.cancel();
+    h.mask.startCreate(null);
+    expect(h.mask.editingId()).toBe(MASK_DRAFT_VOLUME_ID);
+    expect(MASK_DRAFT_VOLUME_ID).toBe('sv-mask-draft');
+    h.hide.cancel();
+    expect(h.mask.editingId()).toBeNull();
   });
 });
 
