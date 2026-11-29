@@ -4,7 +4,7 @@
 // 書き出し(§73.8): 出力先は main が出す保存のダイアログで決めて main が覚え、CLI は ExportHost が Electron の外の Node で起こす。
 import { basename, dirname, extname, join } from 'node:path';
 import type { IpcMain, SaveDialogOptions, WebContents } from 'electron';
-import type { MaskProjectData } from '../../shared/be-core.ts';
+import type { MaskProjectData, ProjectExport } from '../../shared/be-core.ts';
 import { CHANNELS, type InstanceView, isIntId } from '../../shared/bridge-api.ts';
 import { MASK_MAX_VOLUMES, isMaskExportPhase, type MaskExportEvent, type MaskExportRejected, type MaskExportTarget, type MaskProjectView, type MaskToolsStatus } from '../../shared/mask-api.ts';
 import type { BundleReaderClient } from '../bundle/reader-client.ts';
@@ -12,13 +12,24 @@ import { IvionError } from '../ivion-client.ts';
 import { type IpcRecord, createRegistrar } from '../ipc.ts';
 import type { ExportEvent, ExportHost } from './export-host.ts';
 import type { MaskTools } from './mask-tools.ts';
+import type { MaskHostPano } from './service-host.ts';
 
-/** 開いている bundle(Backend が渡す。§73.3)。path は bundle のパス(main の中だけで使う)。 */
+/** 開いている bundle(Backend が渡す。§73.3)。path は bundle のパス(main の中だけで使う)。panos はマスクのヘルパーが数える地点(maskPanosOf。§73.12.4)。 */
 export interface MaskBundle {
   readonly handle: number;
   readonly path: string;
   readonly reader: Pick<BundleReaderClient, 'projectLoad' | 'projectSave' | 'projectReset' | 'checkOutput'>;
+  readonly panos: readonly MaskHostPano[];
 }
+
+/** プロジェクトの区画のほかの中身(§73.12.4)。マスクのヘルパーのプレビューと数え上げに渡す。レンダラへは渡さない。 */
+export interface MaskProjectExtras {
+  readonly masks2d: readonly unknown[];
+  readonly export: ProjectExport;
+}
+
+/** 空のプロジェクトの中身(core の MaskProject.createEmpty と同じ。reset の後に使う)。 */
+const EMPTY_EXTRAS: MaskProjectExtras = Object.freeze({ masks2d: Object.freeze([]), export: Object.freeze({}) });
 
 export interface MaskBackendDeps {
   /** 開いている bundle(IVION のサイト・閉じている間は null)。 */
@@ -88,6 +99,8 @@ export class MaskBackend {
   #remember = false;
   /** 最後に done になった書き出しの出力のパス(exportReveal・exportOpen が使う)。 */
   #lastOutput: string | null = null;
+  /** 最後の load・reset の区画のほかの中身(§73.12.4)。mismatch・invalid・読めなかったときは value が null。bundleClosed で忘れる。 */
+  #extras: { readonly bundle: MaskBundle; readonly value: MaskProjectExtras | null } | null = null;
 
   constructor(deps: MaskBackendDeps) {
     this.#deps = deps;
@@ -95,7 +108,12 @@ export class MaskBackend {
 
   /** プロジェクトを読む(§73.3)。読み取りプロセスの状態をレンダラの形へ写す(ready は区画の列と 2D のマスクの件数)。 */
   async load(handle: number): Promise<MaskProjectView> {
-    const { path, state } = await this.#bundle(handle).reader.projectLoad();
+    const bundle = this.#bundle(handle);
+    // 読めなかったときに前の中身を残さない。
+    if (this.#extras?.bundle === bundle) this.#extras = { bundle, value: null };
+    const { path, state } = await bundle.reader.projectLoad();
+    // 区画のほかの中身はヘルパーのために覚え、レンダラへは渡さない(§73.12.4)。待つ間に bundle が替わっていれば覚えない。
+    if (this.#deps.current() === bundle) this.#extras = { bundle, value: state.kind === 'none' || state.kind === 'ready' ? state.extras : null };
     switch (state.kind) {
       case 'none':
         return { kind: 'none', path };
@@ -121,8 +139,19 @@ export class MaskBackend {
 
   /** 空のプロジェクトで置き換える(§73.3)。 */
   async reset(handle: number): Promise<null> {
-    await this.#bundle(handle).reader.projectReset();
+    const bundle = this.#bundle(handle);
+    await bundle.reader.projectReset();
+    // 置き換えたのは空のプロジェクト(§73.12.4)。
+    if (this.#deps.current() === bundle) this.#extras = { bundle, value: EMPTY_EXTRAS };
     return null;
+  }
+
+  /** 最後の load・reset の区画のほかの中身(§73.12.4)。まだ読んでいない・mismatch・invalid・handle が今の bundle でなければ null。 */
+  extras(handle: number): MaskProjectExtras | null {
+    const remembered = this.#extras;
+    const bundle = this.#deps.current();
+    if (remembered === null || bundle === null || remembered.bundle !== bundle || bundle.handle !== handle) return null;
+    return remembered.value;
   }
 
   /** 書き出しの道具の確かめ(§73.7)。理由だけを返し、パスは返さない。 */
@@ -197,11 +226,12 @@ export class MaskBackend {
     if (mapped !== null) this.#deps.send(mapped);
   }
 
-  /** bundle を閉じる・入口を替える・アプリを終えるとき。書き出しを中止し、選んだ出力先と最後の出力を忘れる。止まるまで待つ。 */
+  /** bundle を閉じる・入口を替える・アプリを終えるとき。書き出しを中止し、選んだ出力先と最後の出力と区画のほかの中身を忘れる。止まるまで待つ。 */
   async bundleClosed(): Promise<void> {
     this.#target = null;
     this.#remember = false;
     this.#lastOutput = null;
+    this.#extras = null;
     this.#deps.exportHost.abort();
     await this.#deps.exportHost.whenIdle();
   }

@@ -93,7 +93,7 @@ const B = volume('b', 4);
 const C = volume('c', 6);
 const keyOf = (v: Volume): string => maskShapeKey(v, {});
 
-type Counted = { request: number; statuses: readonly { readonly key: string; readonly status: KeyStatus; readonly hit: number | null }[] };
+type Counted = { request: number; statuses: readonly { readonly key: string; readonly status: KeyStatus; readonly hit: number | null; readonly unreadable: boolean }[] };
 
 interface World {
   readonly host: MaskServiceHost;
@@ -436,7 +436,7 @@ describe('UT-9511 子への id はホストが振り、応えは id で頼みに
     expect(w.child().cancels()).toEqual([{ t: 'cancel', id: cid }]);
     w.child().send({ t: 'counted', id: cid, pano: servicePano(Q), hits: [keyOf(A)], examinedTiles: 1 });
     await settle();
-    expect(w.host.ledger.status(keyOf(A))).toEqual({ done: 1, total: 4, found: [Q] });
+    expect(w.host.ledger.status(keyOf(A))).toEqual({ done: 1, total: 4, found: [Q], unreadable: 0 });
     expect(w.counted).toEqual([]);
   });
 });
@@ -553,17 +553,17 @@ describe('UT-9514 count は区画を鍵で 1 つにまとめ、counted を台帳
     await settle();
     expect(w.counted.map((c) => c.request)).toEqual([first.id, first.id, first.id, first.id]);
     expect(w.counted[0]!.statuses).toEqual([
-      { key: k1, status: { done: 1, total: 4, found: [P] }, hit: P },
-      { key: k2, status: { done: 1, total: 4, found: [] }, hit: null },
+      { key: k1, status: { done: 1, total: 4, found: [P], unreadable: 0 }, hit: P, unreadable: false },
+      { key: k2, status: { done: 1, total: 4, found: [], unreadable: 0 }, hit: null, unreadable: false },
     ]);
-    // 読めない地点は数えた数に入り、当たらない。
-    expect(w.counted[1]!.statuses.map((s) => [s.status.done, s.hit])).toEqual([
-      [2, null],
-      [2, null],
+    // 読めない地点は数えた数に入り、当たらない。その地点は unreadable が真で、鍵ごとの読めない数に入る。
+    expect(w.counted[1]!.statuses.map((s) => [s.status.done, s.hit, s.unreadable, s.status.unreadable])).toEqual([
+      [2, null, true, 1],
+      [2, null, true, 1],
     ]);
     expect(w.counted[3]!.statuses).toEqual([
-      { key: k1, status: { done: 4, total: 4, found: [P] }, hit: null },
-      { key: k2, status: { done: 4, total: 4, found: [K] }, hit: K },
+      { key: k1, status: { done: 4, total: 4, found: [P], unreadable: 1 }, hit: null, unreadable: false },
+      { key: k2, status: { done: 4, total: 4, found: [K], unreadable: 1 }, hit: K, unreadable: false },
     ]);
     w.child().send({ t: 'res', id: cid, ok: true, value: null });
     expect(await first.promise).toBeNull();
@@ -688,5 +688,67 @@ describe('UT-9515 MaskServiceHost の残りの枝: 標準エラーの行・fatal
     const u = world({ locate: () => Promise.reject(new Error('x')) });
     expect(await codeOf(u.host.overlay(overlayArgs()))).toBe('MASK_SERVICE_UNAVAILABLE');
     expect(u.host.state).toBe('unavailable');
+  });
+});
+
+describe('UT-9516 onState・onCounted が投げても、子の聞き手の外へ出さずにホストは続ける', () => {
+  it('UT-9516 投げる聞き手のまま起こし・数え・応えまで進む', async () => {
+    const children: FakeChild[] = [];
+    let states = 0;
+    let counts = 0;
+    const host = new MaskServiceHost({
+      locate: async () => OK,
+      spawn: () => {
+        const child = new FakeChild();
+        children.push(child);
+        return child;
+      },
+      bundlePath: BUNDLE,
+      panos: PANOS,
+      onState: () => {
+        states++;
+        throw new Error('onState');
+      },
+      onCounted: () => {
+        counts++;
+        throw new Error('onCounted');
+      },
+    });
+    const call = host.count({ volumes: [A], occlusion: {} });
+    await settle();
+    // ready の行は子の data の聞き手の中で onState を呼ぶ。投げても外へ出ない。
+    expect(() => children[0]!.ready()).not.toThrow();
+    await settle();
+    expect(host.state).toBe('ready');
+    const cid = children[0]!.reqs('count')[0]!['id'];
+    expect(() => children[0]!.send({ t: 'counted', id: cid, pano: servicePano(P), hits: [keyOf(A)], examinedTiles: 1 })).not.toThrow();
+    children[0]!.send({ t: 'res', id: cid, ok: true, value: null });
+    expect(await call.promise).toBeNull();
+    expect([states, counts]).toEqual([2, 1]);
+    expect(host.ledger.status(keyOf(A)).found).toEqual([P]);
+  });
+});
+
+describe('UT-9517 今の子でなくなった子の標準出力の行は読まない', () => {
+  it('UT-9517 error で落ちたと数えた古い子の ready・res は状態も頼みも替えない', async () => {
+    const w = world();
+    const call = w.host.overlay(overlayArgs());
+    await started(w);
+    const old = w.child();
+    const oldId = old.reqs('overlay')[0]!['id'];
+    old.emit('error', new Error('EPIPE'));
+    await settle();
+    expect([w.host.state, w.spawns.length]).toEqual(['starting', 2]);
+    // 古い子の ready と、古い頼みの応え。
+    old.ready();
+    old.send({ t: 'res', id: oldId, ok: true, value: overlayValue });
+    await settle();
+    expect(w.host.state).toBe('starting');
+    expect(w.child().reqs('overlay')).toHaveLength(0);
+    w.child().ready();
+    await settle();
+    const newId = w.child().reqs('overlay')[0]!['id'];
+    w.child().send({ t: 'res', id: newId, ok: true, value: overlayValue });
+    expect(await call.promise).toEqual(overlayValue);
   });
 });

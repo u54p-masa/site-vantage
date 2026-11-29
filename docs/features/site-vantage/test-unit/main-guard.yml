@@ -169,7 +169,7 @@ cases:
     spec_file: packages/app/test/main/preload.test.ts
     implemented: true
     input: "偽の contextBridge と ipcRenderer で読み込み、公開された値を見る"
-    expected: "1. 公開名が siteVantage の 1 つ。2. 値が関数と auth:changed・cache:changed・connectivity:changed・model3d:changed・model3d:progress・app:close-requested・ai:changed・ai:install-progress の購読だけで、ipcRenderer そのものと invoke の素通しが無い。3. measureList・measurePut・measureRemove と 3D モデルの口と AI の口を含む各関数が決まったチャネルへ決まった引数だけを渡す。4. 購読の解除ができ、event の sender を渡さない。5. MessagePort を受け渡さない"
+    expected: "1. 公開名が siteVantage の 1 つ。2. 値が関数と auth:changed・cache:changed・connectivity:changed・model3d:changed・model3d:progress・app:close-requested・ai:changed・ai:install-progress・mask:service-event(onMaskService。§73.12.5)などの購読だけで、ipcRenderer そのものと invoke の素通しが無い。3. measureList・measurePut・measureRemove と 3D モデルの口と AI の口を含む各関数が決まったチャネルへ決まった引数だけを渡す。4. 購読の解除ができ、event の sender を渡さない。5. MessagePort を受け渡さない"
 
   - id: UT-183
     type: blackbox
@@ -560,7 +560,7 @@ cases:
     spec_file: packages/app/test/main/test-hooks.test.ts
     implemented: true
     input: "判定を真にして起こし、setTokens に目印のトークンを渡して instances:list・instances:select・sites:list を呼び、各口を読む。executeJavaScript の戻りを null と値で替える"
-    expected: "1. 口は 27(本体の 8 つと cacheStats・volumeResult・storageFault・storageStats・storageRecover と、詳細設計 §15.11 の ai・aiRun・frameTimes・aiWorkFiles と、詳細設計 §16.13 の plates・failNextDbWrite・plateRun と、§17.1.6 の meshRun・meshLayer と、§19.1.5 の meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、§43.6 の viewerStats)。2. ipcLog に 3 つのチャネルが toMain で順に並び、auth:changed が toRenderer にある。3. ipcLog の直列化の secretProbe は発行 1・一致 0。4. allowlist はインスタンスだけ、tokenStats は回数 0。5. memoryBudget は決まった式で executeJavaScript を呼び、null ならレンダラの値が null。6. どの戻りにも目印が無い"
+    expected: "1. 口は 32(本体の 8 つと cacheStats・volumeResult・storageFault・storageStats・storageRecover と、詳細設計 §15.11 の ai・aiRun・frameTimes・aiWorkFiles と、詳細設計 §16.13 の plates・failNextDbWrite・plateRun と、§17.1.6 の meshRun・meshLayer と、§19.1.5 の meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、§43.6 の viewerStats と、§62.14.8 の hideVolume と、§73.6.3 の mask と、§73.12.6 の maskService・maskServiceKill と、§67.9 の cadConvert)。2. ipcLog に 3 つのチャネルが toMain で順に並び、auth:changed が toRenderer にある。3. ipcLog の直列化の secretProbe は発行 1・一致 0。4. allowlist はインスタンスだけ、tokenStats は回数 0。5. memoryBudget は決まった式で executeJavaScript を呼び、null ならレンダラの値が null。6. どの戻りにも目印が無い"
 
   - id: UT-373
     type: blackbox

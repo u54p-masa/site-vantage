@@ -64,7 +64,10 @@ import { MaskBackend, maskOutputDialog, registerMaskIpc, type PickedOutput } fro
 import { cleanupExport } from './mask/export-cleanup.ts';
 import { EXPORT_ABORT_TIMEOUT_MS, ExportHost } from './mask/export-host.ts';
 import { MaskTools, spawnChild } from './mask/mask-tools.ts';
+import { MaskServiceBackend, registerMaskServiceIpc } from './mask/service-backend.ts';
+import { MASK_SERVICE_STOP_MS, MaskServiceHost } from './mask/service-host.ts';
 import { MASK_EXPORT_EVENT } from '../shared/mask-api.ts';
+import { MASK_SERVICE_EVENT } from '../shared/mask-service-api.ts';
 import { ViewPresetStore } from './view-preset-store.ts';
 import { ViewPresetBackend, registerViewPresetIpc } from './view-preset-ipc.ts';
 import { Model3dBackend } from './model3d/model3d-backend.ts';
@@ -469,6 +472,14 @@ async function start(): Promise<void> {
     addBundle: (path) => backend.bundleAddPath(path),
     send: (event) => send(MASK_EXPORT_EVENT, event),
   });
+  // マスクのヘルパー(詳細設計 §73.12.5・§73.12.6)。開いている bundle ごとに、最初の頼みで CLI の mask-service を Electron の外の Node で起こす。
+  const maskService = new MaskServiceBackend({
+    current: () => backend.maskBundle(),
+    extras: (handle) => mask.extras(handle),
+    createHost: (bundle, hooks) => new MaskServiceHost({ locate: () => maskTools.locate(), spawn: spawnChild, bundlePath: bundle.path, panos: bundle.panos, ...hooks }),
+    exportBusy: () => maskExportHost.busy,
+    send: (event) => send(MASK_SERVICE_EVENT, event),
+  });
   // 作業フォルダの根(詳細設計 §72.4)。前の起動で途中で止まった解凍の書きかけ(*.part)を起動のときに消す。待たずに流し、失敗は握りつぶす。
   const bundleWorkRoot = join(userData, 'bundle-work');
   void new WorkStore(bundleWorkRoot).sweepParts().catch(() => undefined);
@@ -509,13 +520,19 @@ async function start(): Promise<void> {
     openReader,
     bundleWorkRoot,
     sendBundleProgress: (event) => send(BUNDLE_PROGRESS_EVENT, event),
-    bundleClosed: () => void mask.bundleClosed(),
+    // ヘルパーは bundle のファイルを開いたままにするので、bundle を閉じるのと同じときに止める(Windows でファイルを放すため。§73.12.6)。
+    bundleClosed: () => {
+      void mask.bundleClosed();
+      void maskService.bundleClosed();
+    },
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
   const record = probe === null ? undefined : (entry: Parameters<IpcLog['invoke']>[0]) => probe.log.invoke(entry);
   registerIpc(ipcMain, appContents, backend, record);
   // マスクのプロジェクト(詳細設計 §73.3)と書き出し(§73.8)。プロジェクトは開いている bundle の読み取りプロセスへ渡す。
   registerMaskIpc(ipcMain, appContents, mask, record);
+  // マスクのヘルパーの数え上げと起こし直し(§73.12.5)。
+  registerMaskServiceIpc(ipcMain, appContents, maskService, record);
   registerAiIpc(ipcMain, appContents, ai, record);
   // CAD 変換の部品(詳細設計 §67.1.1)。推論の部品とは導入先・記録・ジョブ・IPC のどれも共有しない。導入先は差し込み口が有効なときだけ替えられる。
   let cadRootDir = platformCadRoot({ platform, env: process.env, home: homedir() });
@@ -657,6 +674,7 @@ async function start(): Promise<void> {
         readRendererCad,
         readRendererMeshTiled,
         viewer,
+        maskService,
       }),
     );
   }
@@ -677,12 +695,14 @@ async function start(): Promise<void> {
     backend.closeBundle();
     // マスクの書き出しを中止し、止まるまで最長で中止の時間切れ + 2 秒だけ待つ(§73.8)。
     const maskDown = Promise.race([mask.bundleClosed().catch(() => undefined), new Promise<void>((resolve) => setTimeout(resolve, EXPORT_ABORT_TIMEOUT_MS + 2000).unref())]);
+    // マスクのヘルパーを止め、最長で止める時間の 2 倍(標準入力を閉じた後と SIGKILL の後)+ 1 秒だけ待つ(§73.12.6)。
+    const maskServiceDown = Promise.race([maskService.bundleClosed().catch(() => undefined), new Promise<void>((resolve) => setTimeout(resolve, MASK_SERVICE_STOP_MS * 2 + 1000).unref())]);
     // 簡易物理の索引の書きかけを捨てる(詳細設計 §65.5.2)。
     physicsIndex.abortPut();
     // プレートの実行を捨て、データベースの worker に close を送って最大 2 秒待つ(§16.8.6)。
     const platesDown = plates.shutdown().catch(() => undefined).then(() => plateStore.shutdown().catch(() => undefined));
     // CAD 変換の部品は導入のジョブと変換の子を木ごと止め、子の停止だけを待つ(§67.4.1)。
-    void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined), cad.shutdown().catch(() => undefined), platesDown, maskDown]).finally(() => app.quit());
+    void Promise.all([cache.close().catch(() => safeLog('cacheIndexWriteFailed')), ai.shutdown().catch(() => undefined), cad.shutdown().catch(() => undefined), platesDown, maskDown, maskServiceDown]).finally(() => app.quit());
   });
   app.on('second-instance', () => {
     if (win.isMinimized()) win.restore();

@@ -31,11 +31,12 @@ export interface MaskHostPano {
   readonly position: readonly [number, number, number];
 }
 
-/** 数え上げの 1 地点ぶんの知らせの、鍵ごとの行。hit は当たったときだけその地点の imageId。 */
+/** 数え上げの 1 地点ぶんの知らせの、鍵ごとの行。hit は当たったときだけその地点の imageId。unreadable はその地点をヘルパーが読めなかったとき真。 */
 export interface MaskHostCounted {
   readonly key: string;
   readonly status: KeyStatus;
   readonly hit: number | null;
+  readonly unreadable: boolean;
 }
 
 export interface MaskHostDeps {
@@ -45,17 +46,20 @@ export interface MaskHostDeps {
   /** 開いた bundle の絶対パス。 */
   readonly bundlePath: string;
   readonly panos: readonly MaskHostPano[];
-  /** 状態が変わったとき。 */
+  /** 状態が変わったとき。投げても握りつぶす(子の data・close の聞き手の中で呼ぶので、main の捕まえない例外にしない)。 */
   onState(state: MaskHostState): void;
-  /** 数え上げの 1 地点ぶん(request は count の頼みの id)。取り消した頼みには呼ばない。 */
+  /** 数え上げの 1 地点ぶん(request は count の頼みの id)。取り消した頼みには呼ばない。投げても握りつぶす(onState と同じ)。 */
   onCounted(request: number, statuses: readonly MaskHostCounted[]): void;
   readonly env?: NodeJS.ProcessEnv;
 }
 
-/** 頼みの誤り。ヘルパーの誤りの符号(core の ErrorCode)か、MASK_SERVICE_UNAVAILABLE・MASK_SERVICE_EXITED・ABORTED。 */
+/** 頼みの誤り。ヘルパーの誤りの符号(core の ErrorCode)か、MASK_SERVICE_UNAVAILABLE・ABORTED。 */
 export type MaskHostError = { readonly code: string };
 
-/** promise は誤りのとき MaskHostError で reject する。cancel は、まだ送っていなければ捨て、送っていれば cancel の行を送る。 */
+/**
+ * promise は誤りのとき MaskHostError で reject する。cancel は、まだ送っていなければ捨て、送っていれば cancel の行を送る。
+ * cancel() と shutdown() は promise を ABORTED で reject するので、呼ぶ側は必ず拒否の聞き手を付ける。
+ */
 export interface MaskHostCall<T> {
   readonly id: number;
   readonly promise: Promise<T>;
@@ -114,6 +118,7 @@ export class MaskServiceHost {
     this.ledger = new HitLedger(deps.panos.map((p) => p.imageId));
   }
 
+  /** 今の状態。shutdown() の後は替わらない(止めた後の値を「使える」と読まない)。 */
   get state(): MaskHostState {
     return this.#state;
   }
@@ -223,7 +228,11 @@ export class MaskServiceHost {
   #setState(state: MaskHostState): void {
     if (this.#state === state) return;
     this.#state = state;
-    this.#deps.onState(state);
+    try {
+      this.#deps.onState(state);
+    } catch {
+      // 聞き手の誤りでホストを止めない(子の聞き手の中から呼ぶことがある)。
+    }
   }
 
   #rejected<T>(reason: MaskHostError, id: number = this.#nextId++): MaskHostCall<T> {
@@ -314,15 +323,16 @@ export class MaskServiceHost {
     // 書き込み先の子が先に終えたとき(EPIPE)の error で落ちないようにする。
     child.stdin?.on('error', () => undefined);
     child.stdout?.setEncoding('utf8');
+    // 今の子でなくなった子(落ちたと数えて起こし直した後の古い子)の行は読まない。古い ready で状態を替えないため。
     child.stdout?.on('data', (chunk) => {
-      for (const line of lines.push(chunk)) this.#line(line);
+      for (const line of lines.push(chunk)) if (this.#child === child) this.#line(line);
     });
     // 標準エラーには何も約束されない(読み捨てる。読まないとパイプが詰まる)。
     child.stderr?.setEncoding('utf8');
     child.stderr?.on('data', () => undefined);
     child.on('error', onEnd);
     child.on('close', () => {
-      for (const line of lines.end()) this.#line(line);
+      for (const line of lines.end()) if (this.#child === child) this.#line(line);
       onEnd();
     });
   }
@@ -389,12 +399,15 @@ export class MaskServiceHost {
     if (p?.count === undefined || imageId === undefined) return;
     const keys = p.count.items.get(imageId) ?? [];
     const hits = new Set('hits' in message ? message.hits : []);
-    for (const key of keys) this.ledger.record(imageId, key, 'error' in message ? 'unreadable' : hits.has(key) ? 'hit' : 'miss');
+    const unreadable = 'error' in message;
+    for (const key of keys) this.ledger.record(imageId, key, unreadable ? 'unreadable' : hits.has(key) ? 'hit' : 'miss');
     if (p.cancelled || this.#pending.get(p.id) !== p) return;
-    this.#deps.onCounted(
-      p.id,
-      keys.map((key) => ({ key, status: this.ledger.status(key), hit: hits.has(key) ? imageId : null })),
-    );
+    const statuses = keys.map((key) => ({ key, status: this.ledger.status(key), hit: hits.has(key) ? imageId : null, unreadable }));
+    try {
+      this.#deps.onCounted(p.id, statuses);
+    } catch {
+      // 聞き手の誤りでホストを止めない(#setState と同じ)。
+    }
   }
 
   /** 子が終えた。止めている途中でなければ落ちたものとして数える。 */

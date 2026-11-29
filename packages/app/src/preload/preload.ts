@@ -16,6 +16,7 @@ import { MEASURE_EXPORT_CHANNELS as ME } from '../shared/measure-export-api.ts';
 import { PROJECT_CHANNELS as PJ } from '../shared/project-api.ts';
 import { VIEW_PRESET_CHANNELS as VP } from '../shared/view-preset-api.ts';
 import { MASK_EXPORT_EVENT, isMaskExportEvent } from '../shared/mask-api.ts';
+import { MASK_SERVICE_EVENT, isMaskServiceEvent } from '../shared/mask-service-api.ts';
 
 /** 形を確かめて渡し、event(sender を含む)を渡さない購読。戻りの関数で解除する。 */
 function subscribe<T>(channel: string, accept: (v: unknown) => v is T, listener: (event: T) => void): () => void {
@@ -106,6 +107,10 @@ const bridge: SiteVantageBridge = {
   maskExportReveal: () => ipcRenderer.invoke(CHANNELS.maskExportReveal),
   maskExportOpen: () => ipcRenderer.invoke(CHANNELS.maskExportOpen),
   onMaskExport: (listener) => subscribe(MASK_EXPORT_EVENT, isMaskExportEvent, listener),
+  maskCount: (handle, request, volumes) => ipcRenderer.invoke(CHANNELS.maskCount, handle, request, volumes),
+  maskCountCancel: () => ipcRenderer.invoke(CHANNELS.maskCountCancel),
+  maskServiceRetry: (handle) => ipcRenderer.invoke(CHANNELS.maskServiceRetry, handle),
+  onMaskService: (listener) => subscribe(MASK_SERVICE_EVENT, isMaskServiceEvent, listener),
   onBundleProgress: (listener) => subscribe(BUNDLE_PROGRESS_EVENT, isBundleProgress, listener),
 
   model3dStatus: () => ipcRenderer.invoke(M.status),

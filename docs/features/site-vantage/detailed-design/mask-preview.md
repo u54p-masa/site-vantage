@@ -7,7 +7,7 @@
 - 行の形は core の `mask/service-protocol.ts` のまま(1 行 1 JSON、バイト列は base64)。使う頼みは `overlay`・`preview`・`cloudPreview`・`count` の 4 つ。出力先の確かめ(`checkOutput`)は、ヘルパーを使わず読み取りプロセスで行う(§73.2.4。4a で要るため)。
 - 地点は main とレンダラの間では `imageId`(`(データセットの位置 + 1) × 1,000,000 + info.list の番号`)で表し、ヘルパーへ渡すときだけ main が `{ dataset: フォルダ名, index }` に直す。bundle の中の名前はレンダラへ出さない。
 - 区画・地点・設定は頼みごとに渡し、ヘルパーは状態を持たない。台帳はホストが持つ(ヘルパーを起こし直しても数え終えた分を失わない)。
-- §73.12.1〜§73.12.3 は Electron に依らない土台(鍵・台帳と順・ホスト)。配線(IPC・読み取りプロセスからの地点の一覧)は §73.12.4 から。
+- §73.12.1〜§73.12.3 は Electron に依らない土台(鍵・台帳と順・ホスト)。配線は §73.12.4(要約とプロジェクトから渡すもの)・§73.12.5(`MaskServiceBackend` と IPC)・§73.12.6(止めるときと試験の口)。
 
 | ファイル | 中身 |
 |---|---|
@@ -16,6 +16,12 @@
 | `src/main/mask/hit-counter.ts`(新規) | `countItems`・`volumeCenter`・`CountPano`・`CountVolume`・`CountItem`(§73.12.2) |
 | `src/main/mask/service-host.ts`(新規) | `MaskServiceHost`・`MASK_SERVICE_STOP_MS`(2 秒)・`MASK_SERVICE_MAX_CRASHES`(2)・型 `MaskHostState`・`MaskHostPano`・`MaskHostDeps`・`MaskHostCall`・`MaskHostError`(§73.12.3) |
 | `src/shared/be-core.ts` | 値 `resolveExportSettings`・`normalizeVolume`、型 `ProjectExport`・`Mask2d`・`ErrorCode` と、`service-protocol.ts` の行の型(`checkOutput` の分を除く)を足す |
+| `src/main/mask/mask-panos.ts`(新規) | `maskPanosOf`(§73.12.4。純粋) |
+| `src/main/mask/service-backend.ts`(新規) | `MaskServiceBackend`・`MaskServiceBackendDeps`・`registerMaskServiceIpc`・`toServiceError`(§73.12.5) |
+| `src/shared/mask-service-api.ts`(新規) | `MaskServiceState`・`MASK_SERVICE_STATES`・`MaskCountRow`・`MaskServiceEvent`・`MASK_SERVICE_EVENT`・`isMaskServiceEvent`(§73.12.5。純粋) |
+| `src/main/bundle/reader-protocol.ts`・`reader/bundle-reader.ts`・`reader/project-ops.ts` | 要約のデータセットに `folder`・`panoramaFormat`、`ReaderProjectState` の `ready`・`none` に `extras`(§73.12.4) |
+| `src/main/mask/mask-backend.ts`・`src/main/ipc.ts` | `MaskBundle.panos`・`MaskProjectExtras`・`MaskBackend.extras`(§73.12.4) |
+| `src/main/main.ts`・`src/main/test-hooks.ts`・`src/shared/bridge-api.ts`・`src/preload/preload.ts` | 組み立て・止め方・試験の口(§73.12.6)、チャネルと橋の口(§73.12.5) |
 
 #### 73.12.1. 区画の鍵
 
@@ -36,7 +42,7 @@ main(台帳・ヘルパーへ渡す区画の鍵)とレンダラ(数の行・点�
 |---|---|
 | `new HitLedger(panos)` | 数える地点の `imageId` の並び(.nvr を持つ全地点。隠した地点を含む)。並びが `found` の順になる |
 | `record(pano, key, result)`・`has(pano, key)` | 記す・あるか |
-| `status(key)` | `{ done, total, found }`。`done` は記した地点の数(読めない地点を含む)、`total` は地点の全数、`found` は `'hit'` の地点(並びの順。UT-9503) |
+| `status(key)` | `{ done, total, found, unreadable }`。`done` は記した地点の数(読めない地点を含む)、`total` は地点の全数、`found` は `'hit'` の地点(並びの順)、`unreadable` は `'unreadable'` の地点の数(読めない地点を「当たらない」と区別して見せるため。UT-9503) |
 | `remaining(keys)` | 記していない (地点, 鍵) の組(地点の順、地点の中は渡した鍵の順) |
 
 **数える順(`countItems`)**: 数え直しの要る区画(どれかの地点で台帳に無い鍵)の集合について、各地点の「区画の中心との水平の距離の最小」の昇順に並べ、地点ごとに台帳に無い鍵の組 `{ pano, keys }` を作る。残りの無い地点は出さず、距離の等しい地点は渡した順のまま。同じ鍵の区画は 1 つに数える(UT-9504)。写りそうな地点から先に数えて、行の数が早く埋まるようにする(結果は順に依らない)。
@@ -46,7 +52,7 @@ main(台帳・ヘルパーへ渡す区画の鍵)とレンダラ(数の行・点�
 
 #### 73.12.3. ヘルパーのホスト(`MaskServiceHost`)
 
-開いた bundle ごとに 1 つ作る(作るのは §73.12.4 の `MaskServiceBackend`)。ヘルパーを 1 つまで持ち、4 つの頼みを中継する。差し替え(同じ種類の新しい頼みが来たら前のものを `ABORTED` にする)はヘルパーが決め、ホストは取り消しと応えを中継するだけ。頼みごとの時間切れは置かない。
+開いた bundle ごとに 1 つ作る(作るのは §73.12.5 の `MaskServiceBackend`)。ヘルパーを 1 つまで持ち、4 つの頼みを中継する。差し替え(同じ種類の新しい頼みが来たら前のものを `ABORTED` にする)はヘルパーが決め、ホストは取り消しと応えを中継するだけ。頼みごとの時間切れは置かない。
 
 ```ts
 new MaskServiceHost({ locate, spawn, bundlePath, panos, onState, onCounted, env? })
@@ -58,6 +64,10 @@ host.retry() / host.shutdown() / host.state / host.ledger / host.pid・host.kill
 // MaskHostCall<T> = { id, promise, cancel() }。promise は誤りのとき { code } で reject する
 ```
 
+- 誤りの符号は、ヘルパーの誤りの符号(core の `ErrorCode`)か、`MASK_SERVICE_UNAVAILABLE`・`ABORTED`。
+- 呼ぶ側は、頼みの `promise` に必ず拒否の聞き手を付ける(`cancel()` と `shutdown()` は `ABORTED` で reject する)。
+- `state` は `shutdown()` の後は替わらない(止めた後の値を「使える」と読まない。止めたかどうかは呼ぶ側が持つ)。
+
 **状態と起こし方**
 
 | 状態 | いつ |
@@ -68,7 +78,8 @@ host.retry() / host.shutdown() / host.state / host.ledger / host.pid・host.kill
 | `unavailable` | `locate()` が `ok: false`(か reject)。待っている頼みは `MASK_SERVICE_UNAVAILABLE`。次の頼みで `locate()` を確かめ直す(UT-9506) |
 | `stopped` | 続けて 2 回落ちた。待っている頼みと以後の頼みは `MASK_SERVICE_UNAVAILABLE` で、子を起こさない(UT-9508) |
 
-- 状態が変わったときだけ `onState` を呼ぶ。
+- 状態が変わったときだけ `onState` を呼ぶ。`onState`・`onCounted` が投げても握りつぶす(子の `data`・`close` の聞き手の中で呼ぶので、main の捕まえない例外にしない。UT-9516)。
+- 今の子でなくなった子(`error` で落ちたと数えて起こし直した後の古い子)の標準出力の行は読まない。古い `ready` で状態を替えず、古い応えを頼みに返さない(UT-9517)。
 - 起こし方: `spawn(node, [cliEntry, 'mask-service', bundlePath], { windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'], env })`(`env` は既定で `process.env`。malloc の環境変数は CLI の入口が付ける)。標準出力を `LineSplitter`(§73.8.1)で行に分け、標準エラーは読み捨てる(読まないとパイプが詰まる)。標準入力に `error` の受け手を付ける(子が先に終えたときの EPIPE)。子の終わりは `close` か `error` の早い方で 1 回だけ決める。
 - `ready` の前の頼みは溜め、`ready` で受けた順に送る。`ready` の後の頼みはすぐ送る(UT-9507)。
 
@@ -90,7 +101,7 @@ host.retry() / host.shutdown() / host.state / host.ledger / host.pid・host.kill
 - 子へ送る id はホストが振る(頼みの id とは別。送り直すたびに新しい id)。応えは子の id で頼みに返す(UT-9511)。ヘルパーの誤りは、その符号を `{ code }` にして reject する(`params` は渡さない)。
 - 知らない `imageId` の `overlay`・`preview` は、子を起こさずに `INTERNAL`(UT-9515)。
 - 数え終えた区画だけの `count` は、子を起こさず(起こしていても送らず)に `null` で応える(UT-9514)。
-- `counted` の行: 子の id から頼みを引き、地点(`フォルダ名/番号`)を `imageId` に直して、送った鍵ごとに台帳へ記す(`hits` にあれば `'hit'`、無ければ `'miss'`、`error` なら `'unreadable'`)。頼みが生きていれば `onCounted(頼みの id, [{ key, status: ledger.status(key), hit }])` を呼ぶ(`hit` は当たったときだけその `imageId`、ほかは null)。知らない地点は捨てる(UT-9514)。
+- `counted` の行: 子の id から頼みを引き、地点(`フォルダ名/番号`)を `imageId` に直して、送った鍵ごとに台帳へ記す(`hits` にあれば `'hit'`、無ければ `'miss'`、`error` なら `'unreadable'`)。頼みが生きていれば `onCounted(頼みの id, [{ key, status: ledger.status(key), hit, unreadable }])` を呼ぶ(`hit` は当たったときだけその `imageId`、ほかは null。`unreadable` はその地点が `error` の行だったとき真)。知らない地点は捨てる(UT-9514)。
 - `cancel()`: まだ送っていなければ捨てる。送っていれば `{ t: 'cancel', id }` を書く。どちらも `ABORTED` で reject する。数え上げは子の id の対を残し、取り消した後に届いた `counted` も台帳に記す(`onCounted` は呼ばない)。応え済みの頼みの `cancel()` は何もしない(UT-9511)。
 - JSON でない行・`fatal` の行は捨てる(`fatal` の後の `close` で落ちたと数える)。数十 MB の 1 行(重ね表示)も `LineSplitter` が塊の数 × 行の長さの写しを作らずに 1 行にする(UT-9512)。
 
@@ -98,4 +109,83 @@ host.retry() / host.shutdown() / host.state / host.ledger / host.pid・host.kill
 
 - 待っている頼みを `ABORTED` にし、子の標準入力を閉じて `MASK_SERVICE_STOP_MS`(2 秒)待ち、止まらなければ `SIGKILL` してもう 2 秒まで `close` を待つ。止めた後の `close` は落ちたと数えない(UT-9513)。
 - `shutdown()` の後は起こさない: 以後の頼みは `ABORTED`。`locate()` を待つ間に止めたら、結果が来ても起こさない。
-- bundle を閉じるときは、読み取りプロセスが bundle を閉じる前にホストを止める(ヘルパーの worker も bundle を開いているため。Windows のファイルの錠)。呼ぶのは §73.12.4。
+- ヘルパーの worker も bundle のファイルを開いているので(Windows のファイルの錠)、bundle を閉じるのと同じときに止める。呼ぶのは §73.12.6。
+
+#### 73.12.4. 要約とプロジェクトから渡すもの
+
+ヘルパーは地点を `{ dataset: データセットのフォルダ名, index }` で引き、プレビューと数え上げには区画のほかに 2D のマスクと書き出しの設定が要る。どちらも 4a の読み取りプロセスの応えに無かったので足す。足したものは main の中だけで使い、レンダラへは渡さない。
+
+**要約のデータセット(`BundleSummaryDataset`)に足す項目**
+
+| 項目 | 中身 |
+|---|---|
+| `folder` | bundle の中のデータセットのフォルダ名(core の `DatasetInfo.folder`。M6 は `<dataset_id>`、VLX は `<uuid>=<dataset_id>`)。`name` が空のときの表示名と同じ値だが、`name` が入っていても別に持つ(UT-9518) |
+| `panoramaFormat` | core の正規化した型(`panorama_format` が無ければ `equirect`、`equirectangular` は `equirect`)のうち、`equirect`・`cubemap` はそのまま、ほかの型(core が知らない文字列)は null(UT-9518) |
+
+**ヘルパーの地点(`maskPanosOf(summary)`)**
+
+- 並びはデータセットの位置の順、その中は `info.list` の順。`imageId` は `datasetIdOf(位置) × IMAGE_ID_STRIDE + index`(`bundle-rows.ts` の値を使う)。
+- 捨てる地点は表示の一覧(`buildBundleRows` の `images`)と同じ: `.nvr` が無い(`size === null`)、`index` が 0 以上の安全な整数でない・`IMAGE_ID_STRIDE`(1,000,000)以上、同じデータセットで同じ番号の 2 つ目。だから `imageId` の集合は表示の一覧と同じになる(UT-9521)。
+- 表示の一覧と違い、点群の無いデータセットの地点も入れる(数える地点は `.nvr` を持つ全地点。隠した地点を含む。統合の設計 §5.7)。
+- `panoramaFormat` が null のデータセットの地点も入れる。ヘルパーは読めずに `error` の `counted` を返し、台帳では `'unreadable'` になるので、使う人には「当たらない」と区別して見える。`MaskHostPano.format` はプレビューのタイルの番号を直すためだけに使い、読めない地点では使わないので `equirect` を置く。
+- `Backend.#openBundle` が開いたときに 1 度作り、`MaskBundle.panos` に入れる(`maskBundle()` が返す値。§73.3)。
+
+**プロジェクトの区画のほかの中身(`extras`)**
+
+- `ReaderProjectState` の `ready`・`none` に `extras: { masks2d, export }` を足す。`ready` はファイルの `masks2d` と `export` をそのまま(知らない項目を含む。core で検査済み)、`none` は空のプロジェクト(`MaskProject.createEmpty`)のもの(`{ masks2d: [], export: {} }`)。`mismatch`・`invalid` は持たない(UT-9519)。
+- `MaskBackend.load` は `extras` を覚え、レンダラへ返す `MaskProjectView` には入れない(UT-9397 の値は 4a のまま)。
+- `MaskBackend.extras(handle): MaskProjectExtras | null` は、最後の `load`・`reset` の中身を返す。`reset` の後は空のプロジェクトの中身。`mismatch`・`invalid`・読めなかった `load`・まだ読んでいない・handle が今の bundle でない・`bundleClosed` の後は null。`load` を待つ間に bundle が替わったら覚えない(UT-9520)。`save` は区画だけを替えるので、中身は替わらない。
+
+#### 73.12.5. `MaskServiceBackend` と IPC
+
+`MaskServiceBackend` は開いている bundle ごとに `MaskServiceHost` を 1 つ持ち(最初の頼みで作る)、レンダラの頼みを中継して、状態と数え上げの知らせを `MASK_SERVICE_EVENT`(`mask:service-event`)で送る。台帳はホストが持つので、bundle を閉じるとホストごと捨てる。
+
+```ts
+new MaskServiceBackend({ current, extras, createHost, exportBusy, send })
+// current: MaskBackend と同じ口(Backend.maskBundle)。extras: MaskBackend.extras。createHost(bundle, { onState, onCounted }): ホストを作る。
+// exportBusy: ExportHost.busy。send: レンダラへ MaskServiceEvent を送る
+backend.count(handle, request, volumes): Promise<null>
+backend.countCancel(): Promise<null>
+backend.retry(handle): Promise<null>
+backend.bundleClosed(): Promise<void>
+backend.probe(): { state, pid } / backend.kill(): boolean   // 試験の口(§73.12.6)
+```
+
+**チャネルと橋の口**(`registerMaskServiceIpc` が登録する。handle の形だけをここで見る。UT-9529・UT-9531)
+
+| チャネル | 橋の口 | 中身 |
+|---|---|---|
+| `mask:count` | `maskCount(handle, request, volumes)` | 数え上げ。`request` はレンダラが付ける番号で、知らせに同じ番号が付く。数え終わったら `null` で応え、途中は知らせ |
+| `mask:count-cancel` | `maskCountCancel()` | 今の数え上げを取り消す(数えていなければ何もしない) |
+| `mask:service-retry` | `maskServiceRetry(handle)` | あきらめた(`stopped`)ヘルパーを、次の頼みで起こし直せるようにする(`host.retry()`。ホストが無い・`stopped` でなければ何もしない) |
+| `mask:service-event`(知らせ) | `onMaskService(listener)` | `MaskServiceEvent`。preload が `isMaskServiceEvent` で形を確かめてから渡す(UT-9522) |
+
+```ts
+type MaskServiceState = 'idle' | 'starting' | 'ready' | 'stopped' | 'unavailable';   // ホストの状態と同じ。ホストが無いときは idle
+interface MaskCountRow { id; done; total; found: readonly number[]; unreadable: number }   // found は imageId
+type MaskServiceEvent =
+  | { kind: 'state'; state: MaskServiceState }
+  | { kind: 'count'; request: number; full: boolean; rows: readonly MaskCountRow[] };
+```
+
+**数え上げ(`count`)**
+
+1. 守り: `request` が 0 以上の安全な整数でない・区画が配列でない・`MASK_MAX_VOLUMES` を越える・区画の形から鍵を作れない(オブジェクトでない・`id` が文字列でない・形が読めない)は `invalidArgument`。bundle でなければ `unsupported`、handle が今の bundle と違えば `invalidArgument`(4a と同じ。§73.3)。`extras(handle)` が null も `invalidArgument`。どれもホストを作らない(UT-9523)。
+2. 区画ごとに `maskShapeKey(volume, extras.export.occlusion)` を作り、鍵 → id の並びを覚える(1 つの鍵に id が複数あってよい)。
+3. 前の数え上げを取り消す(前の頼みは `aborted`。UT-9525)。
+4. 書き出しの間(`exportBusy()`)は、ヘルパーへ送らずに `aborted`(ホストも作らない。UT-9526)。
+5. 今の bundle のホストを引く(無ければ作る)。台帳の今を `full: true` で送る(行は区画の id ごと。鍵が同じ区画は同じ値。UT-9524)。
+6. `host.count({ volumes, occlusion: extras.export.occlusion })` を頼む(鍵でまとめて台帳の残りだけを数えるのはホスト。§73.12.3)。
+7. `onCounted` のたびに、頼みが今のものなら `full: false` の足しを送る: 行は鍵の id ごとに `{ id, done, total, found: 当たったときだけその imageId, unreadable: その地点が読めなかったとき 1、ほかは 0 }`。取り消した頼み・前のホストの知らせは送らない(UT-9524・UT-9525)。
+8. 応え: `null`。ホストの誤りは `ABORTED` → `aborted`、`MASK_SERVICE_UNAVAILABLE`(道具が無い・続けて落ちた)→ `unsupported`、ほかのヘルパーの誤り → `invalid`(`toServiceError`。UT-9528)。応えを待つ間にホストが替わった(bundle を閉じた・替えた)ら `aborted`(古い応えを新しい台帳に入れない。統合の計画の Review Focus 1。UT-9527)。
+
+**状態の知らせ**: ホストの `onState` を、そのホストが今のものの間だけ受け、変わったときだけ `{ kind: 'state' }` を送る。bundle を閉じると `idle`(UT-9527・UT-9528)。`send` が投げても数え上げは続ける。
+
+**ホストの作り方**(main.ts): `new MaskServiceHost({ locate: () => maskTools.locate(), spawn: spawnChild, bundlePath: bundle.path, panos: bundle.panos, onState, onCounted })`。`bundleClosed` を経ずに別の bundle の頼みが来たら、前のホストを止めてから作る(UT-9527 b)。
+
+#### 73.12.6. 止めるときと試験の口
+
+- bundle を閉じる・替える: `Backend` の `bundleClosed`(`siteClose` のたびに呼ぶ。§73.8)から、`MaskBackend.bundleClosed()` と並べて `MaskServiceBackend.bundleClosed()` を呼ぶ(待たない)。ヘルパーの worker も bundle のファイルを開いているので、bundle を閉じるのと同じときに止める(Windows のファイルの錠)。
+- `bundleClosed()`: 数え上げを取り消し、ホストを外して `idle` を送り、`host.shutdown()`(標準入力を閉じて 2 秒、だめなら SIGKILL。§73.12.3)を待つ。台帳はホストごと捨てる。前に止めたホストの止まりも待つ(終了のときに 2 度呼ばれても、1 度目の止まりを待てる。UT-9527 c)。
+- アプリを終える(`before-quit`): `backend.closeBundle()` の後、`maskDown` と同じ形で `maskServiceDown = Promise.race([maskService.bundleClosed(), MASK_SERVICE_STOP_MS × 2 + 1 秒])` を作り、終了の `Promise.all` に足す(UT-9530)。
+- 試験の口(`test-hooks.ts`。差し込み口が有効なときだけ): `maskService()` は `MaskServiceBackend.probe()`(`{ state, pid }`。ホストが無ければ `{ state: 'idle', pid: null }`)、`maskServiceKill()` は今のヘルパーを SIGKILL する(落ちたものとして数える。動いていなければ偽)。配線していなければ null と偽(UT-9530)。口の数は 32(UT-372)。

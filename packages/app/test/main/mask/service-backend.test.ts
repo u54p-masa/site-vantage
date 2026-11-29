@@ -1,0 +1,378 @@
+// main/mask/service-backend.ts MaskServiceBackend・registerMaskServiceIpc(詳細設計 §73.12.5・§73.12.6。単体試験仕様 test-unit/mask-4.yml の UT-9523〜UT-9530)。
+// ホストは作り物(本物の HitLedger を持ち、count の頼みを記録して、試験が onCounted・応え・状態を外から起こす)。
+import type { WebContents } from 'electron';
+import { describe, expect, it, vi } from 'vitest';
+import { HitLedger } from '../../../src/main/mask/hit-ledger.ts';
+import type { MaskBundle, MaskProjectExtras } from '../../../src/main/mask/mask-backend.ts';
+import { MaskServiceBackend, registerMaskServiceIpc } from '../../../src/main/mask/service-backend.ts';
+import type { MaskHostCall, MaskHostCounted, MaskHostDeps, MaskHostError, MaskHostState, MaskServiceHost } from '../../../src/main/mask/service-host.ts';
+import type { ProjectExport, Volume } from '../../../src/shared/be-core.ts';
+import { CHANNELS } from '../../../src/shared/bridge-api.ts';
+import { MASK_MAX_VOLUMES } from '../../../src/shared/mask-api.ts';
+import { maskShapeKey } from '../../../src/shared/mask-keys.ts';
+import type { MaskServiceEvent } from '../../../src/shared/mask-service-api.ts';
+import { fakeIpcMain } from '../fake-electron.ts';
+
+const P = 1_000_000;
+const Q = 1_000_001;
+
+interface FakeCount {
+  readonly call: MaskHostCall<null>;
+  readonly args: { readonly volumes: readonly Volume[]; readonly occlusion: ProjectExport['occlusion'] };
+  cancelled: number;
+  resolve(): void;
+  reject(error: MaskHostError): void;
+}
+
+/** 作り物のホスト。hooks は createHost に渡された聞き手。 */
+class FakeHost {
+  readonly ledger = new HitLedger([P, Q]);
+  state: MaskHostState = 'idle';
+  pid: number | null = 4321;
+  readonly counts: FakeCount[] = [];
+  retries = 0;
+  kills = 0;
+  shutdowns = 0;
+  /** shutdown の待ちを解く(null なら待たずに済む)。 */
+  release: (() => void) | null = null;
+  holdShutdown = false;
+  #nextId = 1;
+  readonly bundle: MaskBundle;
+  readonly hooks: Pick<MaskHostDeps, 'onState' | 'onCounted'>;
+  constructor(bundle: MaskBundle, hooks: Pick<MaskHostDeps, 'onState' | 'onCounted'>) {
+    this.bundle = bundle;
+    this.hooks = hooks;
+  }
+  count(args: FakeCount['args']): MaskHostCall<null> {
+    let resolve!: () => void;
+    let reject!: (error: MaskHostError) => void;
+    const promise = new Promise<null>((res, rej) => {
+      resolve = () => res(null);
+      reject = rej;
+    });
+    const entry: FakeCount = {
+      call: { id: this.#nextId++, promise, cancel: () => (entry.cancelled++, reject({ code: 'ABORTED' })) },
+      args,
+      cancelled: 0,
+      resolve,
+      reject,
+    };
+    this.counts.push(entry);
+    return entry.call;
+  }
+  retry(): void {
+    this.retries++;
+  }
+  kill(): boolean {
+    this.kills++;
+    return true;
+  }
+  shutdown(): Promise<void> {
+    this.shutdowns++;
+    for (const c of this.counts) c.reject({ code: 'ABORTED' });
+    if (!this.holdShutdown) return Promise.resolve();
+    return new Promise((resolve) => (this.release = resolve));
+  }
+  /** 状態を替えて聞き手へ知らせる。 */
+  setState(state: MaskHostState): void {
+    this.state = state;
+    this.hooks.onState(state);
+  }
+  /** 地点 1 つぶんを台帳に記して聞き手へ知らせる。 */
+  counted(call: number, imageId: number, results: Record<string, 'hit' | 'miss' | 'unreadable'>): void {
+    const statuses: MaskHostCounted[] = Object.entries(results).map(([key, result]) => {
+      this.ledger.record(imageId, key, result);
+      return { key, status: this.ledger.status(key), hit: result === 'hit' ? imageId : null, unreadable: result === 'unreadable' };
+    });
+    this.hooks.onCounted(call, statuses);
+  }
+}
+
+const volume = (id: string, x: number, name = id): Volume => ({
+  id,
+  name,
+  shape: { type: 'rect', center: [x, 0], width: 1, depth: 1, rotationDeg: 0 },
+  zBottom: 0,
+  zTop: 2,
+  pointCloud: { method: 'cut' },
+  panorama: { method: 'gaussian' },
+});
+const A = volume('a', 2);
+const B = volume('b', 4);
+/** A と同じ形で id・名前の違う区画(鍵が同じ)。 */
+const A2 = volume('a2', 2, '別名');
+const EXTRAS: MaskProjectExtras = { masks2d: [], export: { occlusion: { marginPx: 3 } } };
+const keyOf = (v: Volume): string => maskShapeKey(v, EXTRAS.export.occlusion);
+
+function world() {
+  const bundle1: MaskBundle = { handle: 1, path: '/d/a.bundle', reader: {} as MaskBundle['reader'], panos: [] };
+  const state = { current: bundle1 as MaskBundle | null, extras: EXTRAS as MaskProjectExtras | null, busy: false };
+  const hosts: FakeHost[] = [];
+  const events: MaskServiceEvent[] = [];
+  const backend = new MaskServiceBackend({
+    current: () => state.current,
+    extras: (handle) => (state.current?.handle === handle ? state.extras : null),
+    createHost: (bundle, hooks) => {
+      const host = new FakeHost(bundle, hooks);
+      hosts.push(host);
+      return host as unknown as MaskServiceHost;
+    },
+    exportBusy: () => state.busy,
+    send: (event) => void events.push(event),
+  });
+  return { backend, state, hosts, events, bundle1, host: () => hosts.at(-1)! };
+}
+
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+};
+const kindOf = async (p: Promise<unknown>): Promise<string | null> =>
+  p.then(
+    () => null,
+    (e: unknown) => (e as { kind?: string }).kind ?? 'unknown',
+  );
+const counts = (events: MaskServiceEvent[]) => events.filter((e): e is Extract<MaskServiceEvent, { kind: 'count' }> => e.kind === 'count');
+
+describe('UT-9523 count は引数の形・bundle・区画のほかの中身を見て、守りの外はホストを作らずに断る', () => {
+  it('UT-9523 a. request・区画の列・区画の形は invalidArgument。上限ちょうどは通す', async () => {
+    const w = world();
+    for (const bad of [-1, 1.5, '1', null, Number.MAX_SAFE_INTEGER + 1]) expect(await kindOf(w.backend.count(1, bad, [A])), String(bad)).toBe('invalidArgument');
+    for (const bad of [null, {}, 'x', { length: 1 }]) expect(await kindOf(w.backend.count(1, 0, bad)), JSON.stringify(bad)).toBe('invalidArgument');
+    expect(await kindOf(w.backend.count(1, 0, Array.from({ length: MASK_MAX_VOLUMES + 1 }, () => A)))).toBe('invalidArgument');
+    for (const bad of [null, 3, { id: 1, shape: A.shape }, { ...A, shape: null }]) expect(await kindOf(w.backend.count(1, 0, [bad])), JSON.stringify(bad)).toBe('invalidArgument');
+    expect(w.hosts).toHaveLength(0);
+    expect(w.events).toEqual([]);
+    const max = w.backend.count(1, 0, Array.from({ length: MASK_MAX_VOLUMES }, () => A));
+    expect(w.hosts).toHaveLength(1);
+    w.host().counts[0]!.resolve();
+    expect(await max).toBeNull();
+  });
+  it('UT-9523 b. bundle でない・handle 違い・extras が null(mismatch・invalid・まだ読んでいない)', async () => {
+    const w = world();
+    expect(await kindOf(w.backend.count(2, 0, [A]))).toBe('invalidArgument');
+    w.state.extras = null;
+    expect(await kindOf(w.backend.count(1, 0, [A]))).toBe('invalidArgument');
+    w.state.current = null;
+    expect(await kindOf(w.backend.count(1, 0, [A]))).toBe('unsupported');
+    expect(await kindOf(w.backend.retry(1))).toBe('unsupported');
+    expect(w.hosts).toHaveLength(0);
+  });
+});
+
+describe('UT-9524 count は台帳の今を full: true で送り、地点ごとに full: false の足しを id ごとの行で送り、数え終わったら null', () => {
+  it('UT-9524 同じ鍵の 2 つの区画・読めない地点・隠れの設定', async () => {
+    const w = world();
+    const done = w.backend.count(1, 7, [A, B, A2]);
+    const host = w.host();
+    // ホストには区画の列と、区画のほかの中身の隠れの設定をそのまま渡す(鍵でまとめるのはホスト)。
+    expect(host.counts[0]!.args).toEqual({ volumes: [A, B, A2], occlusion: { marginPx: 3 } });
+    expect(counts(w.events)).toEqual([
+      {
+        kind: 'count',
+        request: 7,
+        full: true,
+        rows: [
+          { id: 'a', done: 0, total: 2, found: [], unreadable: 0 },
+          { id: 'a2', done: 0, total: 2, found: [], unreadable: 0 },
+          { id: 'b', done: 0, total: 2, found: [], unreadable: 0 },
+        ],
+      },
+    ]);
+    const cid = host.counts[0]!.call.id;
+    host.counted(cid, P, { [keyOf(A)]: 'hit', [keyOf(B)]: 'miss' });
+    host.counted(cid, Q, { [keyOf(A)]: 'unreadable', [keyOf(B)]: 'unreadable' });
+    expect(counts(w.events).slice(1)).toEqual([
+      {
+        kind: 'count',
+        request: 7,
+        full: false,
+        rows: [
+          { id: 'a', done: 1, total: 2, found: [P], unreadable: 0 },
+          { id: 'a2', done: 1, total: 2, found: [P], unreadable: 0 },
+          { id: 'b', done: 1, total: 2, found: [], unreadable: 0 },
+        ],
+      },
+      {
+        kind: 'count',
+        request: 7,
+        full: false,
+        rows: [
+          { id: 'a', done: 2, total: 2, found: [], unreadable: 1 },
+          { id: 'a2', done: 2, total: 2, found: [], unreadable: 1 },
+          { id: 'b', done: 2, total: 2, found: [], unreadable: 1 },
+        ],
+      },
+    ]);
+    host.counts[0]!.resolve();
+    expect(await done).toBeNull();
+    // 次の count の full: true は台帳の今(それまでの全部)。ホストは作り直さない。
+    const again = w.backend.count(1, 8, [A2]);
+    expect(counts(w.events).at(-1)).toEqual({ kind: 'count', request: 8, full: true, rows: [{ id: 'a2', done: 2, total: 2, found: [P], unreadable: 1 }] });
+    expect(w.hosts).toHaveLength(1);
+    host.counts[1]!.resolve();
+    await again;
+  });
+});
+
+describe('UT-9525 新しい count と countCancel は前の count を取り消し、前の頼みは aborted で、その後の知らせを送らない', () => {
+  it('UT-9525 新しい count・countCancel・数えていないときの countCancel', async () => {
+    const w = world();
+    const first = w.backend.count(1, 1, [A]);
+    const host = w.host();
+    const second = w.backend.count(1, 2, [B]);
+    expect(host.counts[0]!.cancelled).toBe(1);
+    expect(await kindOf(first)).toBe('aborted');
+    // 取り消した頼みの知らせ(ホストが遅れて呼んだもの)は送らない。
+    const before = w.events.length;
+    host.counted(host.counts[0]!.call.id, P, { [keyOf(A)]: 'hit' });
+    expect(w.events).toHaveLength(before);
+    host.counted(host.counts[1]!.call.id, P, { [keyOf(B)]: 'hit' });
+    expect(counts(w.events).at(-1)).toMatchObject({ request: 2, full: false });
+    expect(await w.backend.countCancel()).toBeNull();
+    expect(host.counts[1]!.cancelled).toBe(1);
+    expect(await kindOf(second)).toBe('aborted');
+    expect(await w.backend.countCancel()).toBeNull();
+  });
+});
+
+describe('UT-9526 書き出しの間の count はヘルパーへ送らずに aborted で、前の count は取り消す', () => {
+  it('UT-9526 exportBusy の間と、終わった後', async () => {
+    const w = world();
+    const first = w.backend.count(1, 1, [A]);
+    w.state.busy = true;
+    expect(await kindOf(w.backend.count(1, 2, [A]))).toBe('aborted');
+    expect(await kindOf(first)).toBe('aborted');
+    expect(w.host().counts).toHaveLength(1);
+    expect(counts(w.events).map((e) => e.request)).toEqual([1]);
+    w.state.busy = false;
+    const next = w.backend.count(1, 3, [A]);
+    expect(w.host().counts).toHaveLength(2);
+    w.host().counts[1]!.resolve();
+    expect(await next).toBeNull();
+  });
+  it('UT-9526 b. 起こす前の書き出しの間はホストを作らない', async () => {
+    const w = world();
+    w.state.busy = true;
+    expect(await kindOf(w.backend.count(1, 0, [A]))).toBe('aborted');
+    expect(w.hosts).toHaveLength(0);
+  });
+});
+
+describe('UT-9527 bundle を閉じる・替えると、ヘルパーを止めて台帳を捨て、待っていた count は aborted。次の bundle は新しいホストと台帳', () => {
+  it('UT-9527 a. bundleClosed は shutdown を待ち、古いホストの知らせを送らない', async () => {
+    const w = world();
+    const pending = w.backend.count(1, 1, [A]);
+    const old = w.host();
+    old.counted(old.counts[0]!.call.id, P, { [keyOf(A)]: 'hit' });
+    old.setState('ready');
+    old.holdShutdown = true;
+    let closed = false;
+    const closing = w.backend.bundleClosed().then(() => (closed = true));
+    expect(await kindOf(pending)).toBe('aborted');
+    await settle();
+    expect([old.shutdowns, closed]).toEqual([1, false]);
+    old.release!();
+    await closing;
+    expect(closed).toBe(true);
+    expect(w.events.filter((e) => e.kind === 'state').map((e) => (e as { state: string }).state)).toEqual(['ready', 'idle']);
+    // 止めた後の古いホストの知らせは捨てる。
+    const before = w.events.length;
+    old.setState('stopped');
+    old.counted(old.counts[0]!.call.id, Q, { [keyOf(A)]: 'hit' });
+    expect(w.events).toHaveLength(before);
+    expect(w.backend.probe()).toEqual({ state: 'idle', pid: null });
+    // 次の bundle: 新しいホストの台帳は空。
+    const bundle2: MaskBundle = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: [] };
+    w.state.current = bundle2;
+    const next = w.backend.count(2, 2, [A]);
+    expect(w.hosts).toHaveLength(2);
+    expect(w.host().bundle).toBe(bundle2);
+    expect(counts(w.events).at(-1)!.rows).toEqual([{ id: 'a', done: 0, total: 2, found: [], unreadable: 0 }]);
+    w.host().counts[0]!.resolve();
+    expect(await next).toBeNull();
+  });
+  it('UT-9527 b. 応えを待つ間に bundle が替わった(bundleClosed の前に応えが来た)ら、その応えは aborted', async () => {
+    const w = world();
+    const pending = w.backend.count(1, 1, [A]);
+    const old = w.host();
+    const bundle2: MaskBundle = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: [] };
+    w.state.current = bundle2;
+    // bundleClosed を経ずに新しい bundle の count が来ると、古いホストを止めて新しいホストを作る。
+    const next = w.backend.count(2, 2, [B]);
+    expect(old.shutdowns).toBe(1);
+    expect(await kindOf(pending)).toBe('aborted');
+    expect(w.hosts).toHaveLength(2);
+    w.host().counts[0]!.resolve();
+    expect(await next).toBeNull();
+    // 古いホストの数えた地点は新しい台帳に入らない。
+    expect(w.host().ledger.status(keyOf(A)).done).toBe(0);
+  });
+  it('UT-9527 c. bundleClosed を 2 度呼ぶと、2 度目も 1 度目の止まりを待つ(終了の道)', async () => {
+    const w = world();
+    void w.backend.count(1, 1, [A]).catch(() => undefined);
+    const host = w.host();
+    host.holdShutdown = true;
+    void w.backend.bundleClosed();
+    let second = false;
+    const again = w.backend.bundleClosed().then(() => (second = true));
+    await settle();
+    expect([host.shutdowns, second]).toEqual([1, false]);
+    host.release!();
+    await again;
+    expect(second).toBe(true);
+    // ホストを作っていなければ待たずに済む。
+    await world().backend.bundleClosed();
+  });
+});
+
+describe('UT-9528 状態は変わったときだけ送り、試験の口・起こし直し・誤りの写しはホストへつなぐ', () => {
+  it('UT-9528 状態・probe・kill・retry・誤りの写し', async () => {
+    const w = world();
+    expect(w.backend.probe()).toEqual({ state: 'idle', pid: null });
+    expect(w.backend.kill()).toBe(false);
+    // ホストが無ければ retry は何もしない。
+    expect(await w.backend.retry(1)).toBeNull();
+    expect(await kindOf(w.backend.retry(2))).toBe('invalidArgument');
+    const p1 = w.backend.count(1, 1, [A]);
+    const host = w.host();
+    host.setState('starting');
+    host.setState('starting');
+    host.setState('ready');
+    expect(w.events.filter((e) => e.kind === 'state')).toEqual([
+      { kind: 'state', state: 'starting' },
+      { kind: 'state', state: 'ready' },
+    ]);
+    expect(w.backend.probe()).toEqual({ state: 'ready', pid: 4321 });
+    expect(w.backend.kill()).toBe(true);
+    expect(host.kills).toBe(1);
+    expect(await w.backend.retry(1)).toBeNull();
+    expect(host.retries).toBe(1);
+    // ヘルパーを使えない(続けて落ちた・道具が無い)は unsupported、ほかのヘルパーの誤りは invalid。
+    host.counts[0]!.reject({ code: 'MASK_SERVICE_UNAVAILABLE' });
+    expect(await kindOf(p1)).toBe('unsupported');
+    const p2 = w.backend.count(1, 2, [A]);
+    host.counts[1]!.reject({ code: 'PROJECT_INVALID' });
+    expect(await kindOf(p2)).toBe('invalid');
+  });
+});
+
+describe('UT-9529 registerMaskServiceIpc は 3 本を登録し、handle の形を見る', () => {
+  it('UT-9529 チャネルと引数の守り', async () => {
+    const { ipcMain, routes } = fakeIpcMain();
+    const mainFrame = { url: 'app://site-vantage/index.html' };
+    const contents = { mainFrame } as unknown as WebContents;
+    const handlers = { count: vi.fn(async () => null), countCancel: vi.fn(async () => null), retry: vi.fn(async () => null) };
+    registerMaskServiceIpc(ipcMain, () => contents, handlers);
+    expect(new Set(routes.keys())).toEqual(new Set([CHANNELS.maskCount, CHANNELS.maskCountCancel, CHANNELS.maskServiceRetry]));
+    const call = (channel: string, ...args: unknown[]) => routes.get(channel)!({ sender: contents, senderFrame: mainFrame } as never, ...args);
+    expect(await call(CHANNELS.maskCount, 'x', 0, [])).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(await call(CHANNELS.maskServiceRetry, -1)).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
+    expect(handlers.count).not.toHaveBeenCalled();
+    expect(handlers.retry).not.toHaveBeenCalled();
+    expect(await call(CHANNELS.maskCount, 3, 9, [A])).toEqual({ ok: true, value: null });
+    expect(handlers.count).toHaveBeenCalledWith(3, 9, [A]);
+    expect(await call(CHANNELS.maskCountCancel)).toEqual({ ok: true, value: null });
+    expect(await call(CHANNELS.maskServiceRetry, 3)).toEqual({ ok: true, value: null });
+    expect(handlers.retry).toHaveBeenCalledWith(3);
+  });
+});

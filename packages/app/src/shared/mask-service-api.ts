@@ -1,0 +1,49 @@
+// マスクのヘルパーの IPC の型・知らせの名前・値の確かめ(詳細設計 §73.12.5)。main・preload・レンダラが読む。純粋。
+// 地点はレンダラの番号(imageId)だけでやり取りし、bundle の中の名前(データセットのフォルダ名)は渡さない。
+
+/** ヘルパーの状態(main の MaskServiceHost の状態と同じ。bundle を開いていない・まだ起こしていないときは idle)。 */
+export type MaskServiceState = 'idle' | 'starting' | 'ready' | 'stopped' | 'unavailable';
+
+export const MASK_SERVICE_STATES: readonly MaskServiceState[] = ['idle', 'starting', 'ready', 'stopped', 'unavailable'];
+
+/** 区画 1 つの数え上げの行。found は写る地点の imageId。unreadable はヘルパーが読めなかった地点の数(done に含む)。 */
+export interface MaskCountRow {
+  readonly id: string;
+  readonly done: number;
+  readonly total: number;
+  readonly found: readonly number[];
+  readonly unreadable: number;
+}
+
+export type MaskServiceEvent =
+  | { readonly kind: 'state'; readonly state: MaskServiceState }
+  /**
+   * full が真なら、この頼みの区画の今の全部(found・unreadable はそれまでの全部)。
+   * 偽なら、1 地点ぶんの足し(done・total はその後の値、found は当たったときだけその地点、unreadable はその地点が読めなかったとき 1、ほかは 0)。
+   */
+  | { readonly kind: 'count'; readonly request: number; readonly full: boolean; readonly rows: readonly MaskCountRow[] };
+
+/** ヘルパーの知らせのチャネル(§73.12.5)。 */
+export const MASK_SERVICE_EVENT = 'mask:service-event';
+
+const count = (x: unknown): x is number => Number.isSafeInteger(x) && (x as number) >= 0;
+
+function isCountRow(v: unknown): v is MaskCountRow {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  return typeof o['id'] === 'string' && count(o['done']) && count(o['total']) && Array.isArray(o['found']) && o['found'].every(count) && count(o['unreadable']);
+}
+
+/** main から届いたヘルパーの知らせの形を確かめる(preload が渡す前に見る。§73.12.5)。 */
+export function isMaskServiceEvent(v: unknown): v is MaskServiceEvent {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  switch (o['kind']) {
+    case 'state':
+      return MASK_SERVICE_STATES.includes(o['state'] as MaskServiceState);
+    case 'count':
+      return count(o['request']) && typeof o['full'] === 'boolean' && Array.isArray(o['rows']) && o['rows'].every(isCountRow);
+    default:
+      return false;
+  }
+}

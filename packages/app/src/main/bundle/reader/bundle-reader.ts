@@ -266,6 +266,9 @@ export class BundleReader {
         const grid = maps[i] ?? null;
         datasets.push({
           name: ds.name === '' ? ds.folder : ds.name,
+          folder: ds.folder,
+          // ヘルパーが読める型だけを渡し、知らない型は null(§73.12.4)。
+          panoramaFormat: panoramaFormatOf(ds.panoramaFormat),
           siteTransform: { r11, r12, r13, r21, r22, r23, r31, r32, r33, tx, ty, tz },
           cloud: ds.cloud === null ? null : { metadata: new Uint8Array(await bundle.reader.readBuffer(ds.cloud.metadata)), hierarchySize: ds.cloud.hierarchy.uncompressedSize, octreeSize: ds.cloud.octree.uncompressedSize, ready: ready[i] === true },
           panoramas: ds.panoramas.map((p) => ({ index: p.index, size: p.nvrEntry === null ? null : p.nvrEntry.uncompressedSize, position: p.sitePosition, quaternion: p.siteQuaternion, hidden: p.hidden === true, floor: p.siteFootprint })),
@@ -447,6 +450,11 @@ export class BundleReader {
     }
     this.#post({ t: 'closed' });
   }
+}
+
+/** パノラマの型(§73.12.4)。core の正規化した型のうち、ヘルパーが読める equirect・cubemap だけを返し、ほかは null。 */
+function panoramaFormatOf(format: string): 'equirect' | 'cubemap' | null {
+  return format === 'equirect' || format === 'cubemap' ? format : null;
 }
 
 function checkRange(size: number, offset: number, length: number): void {

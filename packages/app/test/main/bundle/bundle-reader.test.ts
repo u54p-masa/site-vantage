@@ -485,3 +485,27 @@ describe('UT-9352 cloud・gridmap の file が知らない値の read は failed
     await h.close();
   });
 });
+
+describe('UT-9518 要約のデータセットに、bundle の中のフォルダ名と、ヘルパーが読めるパノラマの型が入る(詳細設計 §73.12.4)', () => {
+  /** dataset.json の panorama_format だけを替えた見本(null は項目を消す)。 */
+  const withFormat = (format: string | null): Buffer => {
+    const input: Record<string, Uint8Array> = {};
+    for (const [name, bytes] of sample.files) input[name] = new Uint8Array(bytes);
+    const json = JSON.parse(Buffer.from(input[`${folder()}/dataset.json`]!).toString('utf8')) as { artifacts: Record<string, unknown> };
+    if (format === null) delete json.artifacts['panorama_format'];
+    else json.artifacts['panorama_format'] = format;
+    input[`${folder()}/dataset.json`] = new Uint8Array(Buffer.from(JSON.stringify(json)));
+    return Buffer.from(zipSync(input));
+  };
+  it.each<[string, string | null, 'equirect' | 'cubemap' | null]>([
+    ['equirectangular', 'equirectangular', 'equirect'],
+    ['cubemap', 'cubemap', 'cubemap'],
+    ['項目なし(core は equirect に読む)', null, 'equirect'],
+    ['知らない型', 'fisheye', null],
+  ])('%s', T, async (_name, format, expected) => {
+    const h = harness();
+    const s = await h.summaryOf(place(format === 'equirectangular' ? sample.bytes : withFormat(format)));
+    expect(s.datasets.map((d) => [d.folder, d.panoramaFormat])).toEqual([[folder(), expected]]);
+    await h.close();
+  });
+});

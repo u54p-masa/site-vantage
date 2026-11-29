@@ -2,6 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 1(UT-9500〜UT-9515): ヘルパーの土台(§73.12.1〜§73.12.3)。鍵・台帳・順は純関数。ホストは偽の spawn(子ごとに pid を振り、標準入力の行を記録し、標準出力へ塊を流し、close を外から起こす)と偽の locate。
 # bundle-editor の edit-keys.test.ts・hit-ledger.test.ts・hit-counter.test.ts・mask-service-host.test.ts を、地点を imageId にして移したもの。
+# タスク 2(UT-9516〜UT-9531): main の配線と IPC(§73.12.3 の残り・§73.12.4〜§73.12.6)。ホストの聞き手の守りと古い子の行、要約とプロジェクトから渡すもの、MaskServiceBackend(ホストは作り物)、橋の口、試験の口。
 cases:
   - id: UT-9500
     type: blackbox
@@ -41,7 +42,7 @@ cases:
     expected: "前の 7 つは互いに違う。パノラマ・名前・id・使わない値・大文字・省いた既定値(5 cm)では同じ。向きを省いたものと horizontal は同じで、垂直と向き 91° はそれぞれ違う"
   - id: UT-9503
     type: blackbox
-    title: "HitLedger は (imageId, 鍵) ごとに当たる・当たらない・読めないを持ち、残りの組と鍵ごとの数えた数・全数・写る地点を返す"
+    title: "HitLedger は (imageId, 鍵) ごとに当たる・当たらない・読めないを持ち、残りの組と鍵ごとの数えた数・全数・写る地点・読めない地点の数を返す"
     origin: agent
     status: active
     priority: high
@@ -50,7 +51,7 @@ cases:
     spec_file: packages/app/test/main/mask/hit-ledger.test.ts
     implemented: true
     input: "地点 P・Q・R。P に k1 hit・k2 miss、Q に k1 unreadable"
-    expected: "remaining(k1,k2) は Q/k2・R/k1・R/k2。status(k1) は done 2・total 3・found [P]、k2 は done 1・found []、知らない鍵は done 0"
+    expected: "remaining(k1,k2) は Q/k2・R/k1・R/k2。status(k1) は done 2・total 3・found [P]・unreadable 1、k2 は done 1・found []・unreadable 0、知らない鍵は done 0・unreadable 0"
   - id: UT-9504
     type: blackbox
     title: "countItems は地点を数え直しの要る区画の中心との水平の距離の最小の昇順に並べ、台帳に無い鍵だけを組にする"
@@ -146,7 +147,7 @@ cases:
     spec_file: packages/app/test/main/mask/service-host.test.ts
     implemented: true
     input: "a: overlay 2 つに後のものから応え、前のものは誤り ABORTED。b: ready の前に cancel、送った preview を cancel、その後の res と 2 度目の cancel。c: 送った count を cancel、その後に Q の counted"
-    expected: "a は後が成功、前が ABORTED。b は前を書かずに ABORTED、後は {t:'cancel', id} を 1 行だけ書いて ABORTED。c は ABORTED で、台帳の status は done 1・found [Q]、onCounted は呼ばない"
+    expected: "a は後が成功、前が ABORTED。b は前を書かずに ABORTED、後は {t:'cancel', id} を 1 行だけ書いて ABORTED。c は ABORTED で、台帳の status は done 1・found [Q]・unreadable 0、onCounted は呼ばない"
   - id: UT-9512
     type: blackbox
     title: "JSON でない行を捨て、かけらに分かれた数十 MB の 1 行を 1 つの応えにし、プレビューの tiles[].index を region に直す"
@@ -182,7 +183,7 @@ cases:
     spec_file: packages/app/test/main/mask/service-host.test.ts
     implemented: true
     input: "a〜d: count(A, B, A と同じ形の a2) に、P hits [A]・Q 誤り・知らない地点・R hits []・K hits [B]、res、同じ count。e: 数えている途中の count(A) と前の頼みの ABORTED。f: 起こす前に台帳を埋めた C の count"
-    expected: "volumes は鍵 2 つ、items は Q・P・R・K の順。onCounted は 4 回(知らない地点は捨てる)で、P は hit P、Q は done 2・hit null、最後は found [P]・[K]。res で null。同じ count は書かずに null。e の items は Q・R・K で鍵 A だけ。f は spawn も locate もせずに null"
+    expected: "volumes は鍵 2 つ、items は Q・P・R・K の順。onCounted は 4 回(知らない地点は捨てる)で、P は hit P・unreadable 偽、Q は done 2・hit null・unreadable 真・鍵の unreadable 1、最後は found [P]・[K]。res で null。同じ count は書かずに null。e の items は Q・R・K で鍵 A だけ。f は spawn も locate もせずに null"
   - id: UT-9515
     type: whitebox
     title: "MaskServiceHost の残りの枝: 標準エラー・fatal の後の終了・頼みの無いときの落ち・知らない地点・点群のプレビュー・kill・error の後の close・spawn の例外・locate の reject"
@@ -195,3 +196,195 @@ cases:
     implemented: true
     input: "標準エラーへ res の行、fatal と終了コード 2、頼みの無い ready の後の落ち。知らない imageId の overlay・preview。cloudPreview の応え。kill。子の error の後の close。投げる spawn。reject する locate"
     expected: "標準エラーの行は応えにしない。fatal の後は starting で spawn 2、次の落ちで stopped。知らない地点は起こさずに INTERNAL。cloudPreview は args と値をそのまま。kill は SIGKILL で落ちたと数える。error と close は 1 回に数える。投げる spawn は 2 回で stopped。reject は unavailable"
+  - id: UT-9516
+    type: whitebox
+    title: "onState・onCounted が投げても、子の聞き手の外へ出さずにホストは続ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "投げる onState・onCounted のホストで count。子の ready・counted・res"
+    expected: "ready と counted の送りが投げず、状態は ready、count は null で応え、onState 2 回・onCounted 1 回、台帳の found は [P]"
+  - id: UT-9517
+    type: whitebox
+    title: "今の子でなくなった子の標準出力の行は読まない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "overlay を送った子が error で落ちたと数えられた後(starting・spawn 2)に、古い子が ready と古い頼みの res を書く。その後に新しい子の ready と res"
+    expected: "古い子の行では starting のままで、新しい子へは送らず、頼みも応えない。新しい子の ready で送り、その res の値で応える"
+  - id: UT-9518
+    type: blackbox
+    title: "要約のデータセットに、bundle の中のフォルダ名と、ヘルパーが読めるパノラマの型が入る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(open)"
+    design_ref: "detailed-design.md §73.12.4"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "見本の bundle の dataset.json の panorama_format を equirectangular・cubemap・項目なし・fisheye にして開く"
+    expected: "folder は見本のデータセットのフォルダ名。panoramaFormat は equirect・cubemap・equirect・null"
+  - id: UT-9519
+    type: blackbox
+    title: "load の ready・none は区画のほかの中身(extras)を添える: ready はファイルの masks2d と export をそのまま、none は空のプロジェクトのもの"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.load"
+    design_ref: "detailed-design.md §73.12.4"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "知らない項目を持つ export のファイル。serial の違うファイル。JSON でないファイル。reset の後の load"
+    expected: "ready の extras はファイルの masks2d と export(masks2d は data と同じもの)。mismatch・invalid は extras を持たない。reset の後は { masks2d: [], export: {} }"
+  - id: UT-9520
+    type: blackbox
+    title: "MaskBackend.extras は最後の load・reset の区画のほかの中身を覚え、レンダラへの値には入れない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.extras"
+    design_ref: "detailed-design.md §73.12.4"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "読む前、ready の load、handle 違い、reset、mismatch、none、失敗する load、bundleClosed、待つ間に bundle が替わる load"
+    expected: "読む前は null。ready は extras で、load の値は extras を持たない。handle 違いは null。reset は空。mismatch は null、none は読み取りプロセスの値。失敗の後は null。閉じた後は null。替わった bundle には覚えない"
+  - id: UT-9521
+    type: blackbox
+    title: "maskPanosOf は .nvr のある地点を表示の一覧と同じ imageId で並べ、点群の無いデータセットと型の分からないデータセットの地点も入れる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-panos.ts の maskPanosOf"
+    design_ref: "detailed-design.md §73.12.4"
+    spec_file: packages/app/test/main/mask/mask-panos.test.ts
+    implemented: true
+    input: "データセット 3 つ: fa(.nvr なし・同じ番号・1,000,000・負・1.5・隠した地点を含む)、fb(点群なし・cubemap)、fc(型 null)"
+    expected: "fa の 0・5・7、fb の 3(cubemap)、fc の 0(equirect)の 5 地点で、imageId・フォルダ名・位置が合い、imageId の並びが buildBundleRows の images と同じ。データセットが無ければ空"
+  - id: UT-9522
+    type: blackbox
+    title: "isMaskServiceEvent は状態の知らせと数え上げの知らせの形だけを通す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/shared/mask-service-api.ts の isMaskServiceEvent"
+    design_ref: "detailed-design.md §73.12.5"
+    spec_file: packages/app/test/shared/mask-service-api.test.ts
+    implemented: true
+    input: "a: 5 つの状態、full 真・偽の数え上げ(行が空も)。b: null・文字列・知らない kind・知らない状態・request の負と小数・full の型違い・rows の型違い・行の各項目の型違いと欠け(unreadable を含む)"
+    expected: "a は通し、b は全部通さない"
+  - id: UT-9523
+    type: blackbox
+    title: "count は引数の形・bundle・区画のほかの中身を見て、守りの外はホストを作らずに断る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.count"
+    design_ref: "detailed-design.md §73.12.5"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "a: request の -1・1.5・文字列・null・安全でない整数、区画の列の null・{}・文字列・length だけ、MASK_MAX_VOLUMES + 1 件、形の読めない区画 4 つ、上限ちょうど。b: handle 違い、extras が null、bundle でない(count・retry)"
+    expected: "a は invalidArgument でホストも知らせも無く、上限ちょうどはホストを作って null。b は invalidArgument・invalidArgument・unsupported でホストを作らない"
+  - id: UT-9524
+    type: blackbox
+    title: "count は台帳の今を full: true で送り、地点ごとに full: false の足しを id ごとの行で送り、数え終わったら null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.count"
+    design_ref: "detailed-design.md §73.12.5"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "区画 A・B と A と同じ形の a2 を request 7 で数える。P で A hit・B miss、Q で両方 unreadable。応えの後に a2 だけを request 8 で数える"
+    expected: "ホストへ区画の列と extras の隠れの設定。full: true は a・a2・b の done 0。P の足しは a・a2 が found [P]、Q の足しは done 2・unreadable 1。null で応える。次の full: true は a2 の done 2・found [P]・unreadable 1 で、ホストは作り直さない"
+  - id: UT-9525
+    type: blackbox
+    title: "新しい count と countCancel は前の count を取り消し、前の頼みは aborted で、その後の知らせを送らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.count・countCancel"
+    design_ref: "detailed-design.md §73.12.5"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "count 1 の途中で count 2、取り消した頼みへの遅れた onCounted、count 2 の onCounted、countCancel、数えていないときの countCancel"
+    expected: "前の頼みは cancel 1 回で aborted、遅れた知らせは送らない。count 2 の足しは request 2。countCancel で count 2 も aborted。数えていないときは null"
+  - id: UT-9526
+    type: blackbox
+    title: "書き出しの間の count はヘルパーへ送らずに aborted で、前の count は取り消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.count"
+    design_ref: "detailed-design.md §73.12.5"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "a: 数えている途中に書き出しが始まって count。終わってから count。b: 起こす前の書き出しの間の count"
+    expected: "a は新しい頼みも前の頼みも aborted で、ホストへの頼みは 1 つのまま、full: true は前の頼みの分だけ。終わった後は送って null。b はホストを作らない"
+  - id: UT-9527
+    type: blackbox
+    title: "bundle を閉じる・替えると、ヘルパーを止めて台帳を捨て、待っていた count は aborted。次の bundle は新しいホストと台帳"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.bundleClosed・count"
+    design_ref: "detailed-design.md §73.12.5・§73.12.6"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "a: 数えている途中に bundleClosed(shutdown を止めておく)。その後の古いホストの知らせ。次の bundle の count。b: bundleClosed を経ずに別の bundle の count。c: bundleClosed を 2 度"
+    expected: "a は待っていた count が aborted、shutdown が済むまで bundleClosed は済まず、状態は ready・idle、古いホストの知らせは送らず、probe は idle・null、次の bundle は新しいホストで done 0。b は古いホストを止めて前の count は aborted、新しい台帳は空。c は 2 度目も 1 度目の止まりを待つ"
+  - id: UT-9528
+    type: blackbox
+    title: "状態は変わったときだけ送り、試験の口・起こし直し・誤りの写しはホストへつなぐ"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend"
+    design_ref: "detailed-design.md §73.12.5・§73.12.6"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "ホストの無いときの probe・kill・retry と handle 違いの retry。starting・starting・ready。probe・kill・retry。MASK_SERVICE_UNAVAILABLE と PROJECT_INVALID の reject"
+    expected: "ホストが無ければ idle・null・偽・null、handle 違いは invalidArgument。状態の知らせは starting・ready の 2 つ。probe は ready・pid、kill と retry はホストへ 1 回ずつ。誤りは unsupported と invalid"
+  - id: UT-9529
+    type: blackbox
+    title: "registerMaskServiceIpc は 3 本を登録し、handle の形を見る"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/mask/service-backend.ts の registerMaskServiceIpc"
+    design_ref: "detailed-design.md §73.12.5"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "登録したチャネル。mask:count の handle 'x'、mask:service-retry の -1。正しい引数の 3 本"
+    expected: "mask:count・mask:count-cancel・mask:service-retry の 3 本。形の違う handle は invalidArgument で本体を呼ばない。正しい引数はそのまま渡して null"
+  - id: UT-9530
+    type: blackbox
+    title: "試験の口 maskService・maskServiceKill はヘルパーの状態・pid と kill をつなぎ、main.ts はヘルパーを配線して bundle を閉じる・終えるときに止める"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/test-hooks.ts の createTestHooks、src/main/main.ts"
+    design_ref: "detailed-design.md §73.12.6"
+    spec_file: packages/app/test/main/test-hooks.test.ts
+    implemented: true
+    input: "a: maskService を渡した口と渡さない口。b: main.ts のソース"
+    expected: "a は probe の値と kill の真、渡さなければ null と偽。b は Backend の bundleClosed が mask.bundleClosed と maskService.bundleClosed を並べて呼び、registerMaskServiceIpc と試験の口へ渡し、before-quit が maskServiceDown を上限つきで作って Promise.all に足す"
+  - id: UT-9531
+    type: blackbox
+    title: "マスクのヘルパーの口は handle・番号・区画だけを渡し、onMaskService は形の違う知らせを落として sender を渡さない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/preload/preload.ts の maskCount・maskCountCancel・maskServiceRetry・onMaskService"
+    design_ref: "detailed-design.md §73.12.5"
+    spec_file: packages/app/test/main/preload.test.ts
+    implemented: true
+    input: "余分な引数(パス)を付けて 3 つの口を呼ぶ。状態と数え上げの知らせ 2 つと、形の違う知らせ 3 つを送る。解除"
+    expected: "チャネルへ handle・番号・区画だけ。知らせは形の合う 2 つだけを sender 抜きで渡し、解除で聞き手が 0"

@@ -1,0 +1,219 @@
+// マスクのヘルパーの IPC の main の側(詳細設計 §73.12.5・§73.12.6)。開いている bundle ごとに MaskServiceHost を 1 つ作り(最初の頼みで)、
+// 数え上げの頼みを中継して、レンダラへ状態と数の知らせ(MASK_SERVICE_EVENT)を送る。台帳はホストが持つので、bundle を閉じるとホストごと捨てる。
+// 区画の id と形の鍵(maskShapeKey)は多対 1。台帳は鍵で引き、知らせは id ごとの行にする。地点は imageId だけを渡す(フォルダ名は渡さない)。
+import type { IpcMain, WebContents } from 'electron';
+import type { Volume } from '../../shared/be-core.ts';
+import { CHANNELS, isIntId } from '../../shared/bridge-api.ts';
+import { MASK_MAX_VOLUMES } from '../../shared/mask-api.ts';
+import { maskShapeKey } from '../../shared/mask-keys.ts';
+import type { MaskCountRow, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
+import { IvionError } from '../ivion-client.ts';
+import { type IpcRecord, createRegistrar } from '../ipc.ts';
+import type { KeyStatus } from './hit-ledger.ts';
+import type { MaskBundle, MaskProjectExtras } from './mask-backend.ts';
+import type { MaskHostCall, MaskHostCounted, MaskHostDeps, MaskServiceHost } from './service-host.ts';
+
+export interface MaskServiceBackendDeps {
+  /** 開いている bundle(IVION のサイト・閉じている間は null。MaskBackend と同じ口)。 */
+  current(): MaskBundle | null;
+  /** 最後の load・reset の区画のほかの中身(MaskBackend.extras)。 */
+  extras(handle: number): MaskProjectExtras | null;
+  /** bundle のヘルパーのホストを作る(main.ts は MaskServiceHost を作る。試験は作り物)。 */
+  createHost(bundle: MaskBundle, hooks: Pick<MaskHostDeps, 'onState' | 'onCounted'>): MaskServiceHost;
+  /** 書き出しが動いているか(ExportHost.busy)。 */
+  exportBusy(): boolean;
+  /** レンダラへ知らせを送る(MASK_SERVICE_EVENT)。 */
+  send(event: MaskServiceEvent): void;
+}
+
+/** 今の数え上げ(1 つまで)。request はレンダラの番号、ids は鍵 → その鍵の区画の id(受けた順)。 */
+interface CountRun {
+  readonly host: MaskServiceHost;
+  readonly request: number;
+  readonly ids: ReadonlyMap<string, readonly string[]>;
+  call: MaskHostCall<null> | null;
+}
+
+const badArgument = (): IvionError => new IvionError('invalidArgument');
+
+/** ホストの誤り → IPC の誤り(§73.12.5)。ABORTED は aborted、ヘルパーを使えない(MASK_SERVICE_UNAVAILABLE)は unsupported、ほかのヘルパーの誤りは invalid。 */
+export function toServiceError(error: unknown): IvionError {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+  if (code === 'ABORTED') return new IvionError('aborted');
+  if (code === 'MASK_SERVICE_UNAVAILABLE') return new IvionError('unsupported');
+  return new IvionError('invalid');
+}
+
+const rowOf = (id: string, status: KeyStatus): MaskCountRow => ({ id, done: status.done, total: status.total, found: status.found, unreadable: status.unreadable });
+
+export class MaskServiceBackend {
+  readonly #deps: MaskServiceBackendDeps;
+  /** 今の bundle のホスト(まだ頼みが無い・閉じた後は null)。 */
+  #host: MaskServiceHost | null = null;
+  /** #host の bundle。 */
+  #hostBundle: MaskBundle | null = null;
+  /** レンダラへ最後に送った状態(変わったときだけ送る)。 */
+  #state: MaskServiceState = 'idle';
+  #count: CountRun | null = null;
+  /** 止めているホストの shutdown の全部(bundleClosed が 2 度呼ばれても、終了のときに前の止まりを待てるように)。 */
+  #down: Promise<void> = Promise.resolve();
+
+  constructor(deps: MaskServiceBackendDeps) {
+    this.#deps = deps;
+  }
+
+  /**
+   * 数え上げ(§73.12.5)。request はレンダラの番号で、知らせに同じ番号を付ける。前の数え上げは取り消す(前の頼みは aborted)。
+   * 台帳の今を full: true で送ってからヘルパーへ頼み、地点ごとに full: false を送る。数え終わったら null で応える。
+   * 書き出しの間はヘルパーへ送らずに aborted。応えを待つ間に bundle が替わった・閉じたら aborted(古い応えを新しい台帳に入れない)。
+   */
+  async count(handle: number, request: unknown, volumes: unknown): Promise<null> {
+    if (!Number.isSafeInteger(request) || (request as number) < 0) throw badArgument();
+    if (!Array.isArray(volumes) || volumes.length > MASK_MAX_VOLUMES) throw badArgument();
+    const bundle = this.#bundle(handle);
+    const extras = this.#deps.extras(handle);
+    if (extras === null) throw badArgument();
+    const occlusion = extras.export.occlusion;
+    const ids = new Map<string, string[]>();
+    try {
+      for (const volume of volumes as Volume[]) {
+        if (typeof volume !== 'object' || volume === null || typeof volume.id !== 'string') throw badArgument();
+        const key = maskShapeKey(volume, occlusion);
+        const list = ids.get(key);
+        if (list === undefined) ids.set(key, [volume.id]);
+        else list.push(volume.id);
+      }
+    } catch {
+      // 形の読めない区画(鍵を作れない)。
+      throw badArgument();
+    }
+    this.#cancelCount();
+    if (this.#deps.exportBusy()) throw new IvionError('aborted');
+    const host = this.#hostFor(bundle);
+    const run: CountRun = { host, request: request as number, ids, call: null };
+    this.#count = run;
+    this.#send({ kind: 'count', request: run.request, full: true, rows: [...ids].flatMap(([key, list]) => list.map((id) => rowOf(id, host.ledger.status(key)))) });
+    const call = host.count({ volumes: volumes as Volume[], occlusion });
+    run.call = call;
+    try {
+      await call.promise;
+    } catch (error) {
+      throw toServiceError(error);
+    } finally {
+      if (this.#count === run) this.#count = null;
+    }
+    if (this.#host !== host) throw new IvionError('aborted');
+    return null;
+  }
+
+  /** 数え上げを取り消す(数えていなければ何もしない)。 */
+  async countCancel(): Promise<null> {
+    this.#cancelCount();
+    return null;
+  }
+
+  /** あきらめた(stopped)ヘルパーを、次の頼みで起こし直せるようにする(§73.12.5)。ホストが無い・stopped でなければ何もしない。 */
+  async retry(handle: number): Promise<null> {
+    const bundle = this.#bundle(handle);
+    if (this.#hostBundle === bundle) this.#host?.retry();
+    return null;
+  }
+
+  /** bundle を閉じた・替えた(§73.12.6)。数え上げを取り消し、ヘルパーを止め、台帳を捨てる。止まるまで待つ(前に止めたものも)。 */
+  async bundleClosed(): Promise<void> {
+    this.#cancelCount();
+    const host = this.#host;
+    this.#host = null;
+    this.#hostBundle = null;
+    this.#setState('idle');
+    if (host !== null) this.#down = Promise.all([this.#down, host.shutdown().catch(() => undefined)]).then(() => undefined);
+    await this.#down;
+  }
+
+  /** 試験の口: 今のヘルパーの状態と pid(§73.12.6)。 */
+  probe(): { readonly state: MaskServiceState; readonly pid: number | null } {
+    return { state: this.#state, pid: this.#host?.pid ?? null };
+  }
+
+  /** 試験の口: 今のヘルパーを SIGKILL する(落ちたものとして数える)。動いていなければ偽。 */
+  kill(): boolean {
+    return this.#host?.kill() ?? false;
+  }
+
+  /** 開いている bundle。無ければ unsupported、handle が違えば invalidArgument(MaskBackend と同じ)。 */
+  #bundle(handle: number): MaskBundle {
+    const bundle = this.#deps.current();
+    if (bundle === null) throw new IvionError('unsupported');
+    if (bundle.handle !== handle) throw badArgument();
+    return bundle;
+  }
+
+  /** 今の bundle のホスト。無ければ作る。前の bundle のホストが残っていれば止める(bundleClosed を経ずに替わったとき)。 */
+  #hostFor(bundle: MaskBundle): MaskServiceHost {
+    if (this.#host !== null && this.#hostBundle === bundle) return this.#host;
+    const old = this.#host;
+    if (old !== null) this.#down = Promise.all([this.#down, old.shutdown().catch(() => undefined)]).then(() => undefined);
+    let host: MaskServiceHost | null = null;
+    // 聞き手はこのホストが今のものの間だけ働く(止めた後・替えた後の知らせを捨てる)。
+    host = this.#deps.createHost(bundle, {
+      onState: (state) => {
+        if (host !== null && this.#host === host) this.#setState(state);
+      },
+      onCounted: (call, statuses) => {
+        if (host !== null && this.#host === host) this.#counted(host, call, statuses);
+      },
+    });
+    this.#host = host;
+    this.#hostBundle = bundle;
+    this.#setState(host.state);
+    return host;
+  }
+
+  /** 地点 1 つぶんの数え上げを、今の頼みの id ごとの行にして送る。 */
+  #counted(host: MaskServiceHost, call: number, statuses: readonly MaskHostCounted[]): void {
+    const run = this.#count;
+    if (run === null || run.host !== host || run.call?.id !== call) return;
+    const rows: MaskCountRow[] = [];
+    for (const s of statuses) {
+      for (const id of run.ids.get(s.key) ?? []) rows.push({ id, done: s.status.done, total: s.status.total, found: s.hit === null ? [] : [s.hit], unreadable: s.unreadable ? 1 : 0 });
+    }
+    if (rows.length > 0) this.#send({ kind: 'count', request: run.request, full: false, rows });
+  }
+
+  #cancelCount(): void {
+    const run = this.#count;
+    this.#count = null;
+    run?.call?.cancel();
+  }
+
+  #setState(state: MaskServiceState): void {
+    if (this.#state === state) return;
+    this.#state = state;
+    this.#send({ kind: 'state', state });
+  }
+
+  #send(event: MaskServiceEvent): void {
+    try {
+      this.#deps.send(event);
+    } catch {
+      // 送れない(ウィンドウが無い)ときも数え上げは続ける。
+    }
+  }
+}
+
+/** ヘルパーの受け口(§73.12.5)。handle の形だけをここで見て、ほかは MaskServiceBackend が見る。 */
+export function registerMaskServiceIpc(
+  ipcMain: Pick<IpcMain, 'handle'>,
+  getApp: () => WebContents | null,
+  handlers: Pick<MaskServiceBackend, 'count' | 'countCancel' | 'retry'>,
+  record?: (entry: IpcRecord) => void,
+): void {
+  const handle = createRegistrar(ipcMain, getApp, record);
+  const h = (v: unknown): number => {
+    if (!isIntId(v)) throw badArgument();
+    return v;
+  };
+  handle(CHANNELS.maskCount, (v, request, volumes) => handlers.count(h(v), request, volumes));
+  handle(CHANNELS.maskCountCancel, () => handlers.countCancel());
+  handle(CHANNELS.maskServiceRetry, (v) => handlers.retry(h(v)));
+}

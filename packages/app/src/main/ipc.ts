@@ -100,6 +100,7 @@ import type { BundleSummary } from './bundle/reader-protocol.ts';
 import { BUNDLE_WORK_LIMIT_BYTES } from './bundle/reader/work-store.ts';
 import type { BundleRecord } from './settings-store.ts';
 import type { MaskBundle } from './mask/mask-backend.ts';
+import { maskPanosOf } from './mask/mask-panos.ts';
 
 export interface IpcHandlers {
   settingsGet(): SettingsInfo;
@@ -502,7 +503,7 @@ export interface BackendDeps {
   readonly fileExists?: (path: string) => Promise<boolean>;
   /** bundle:progress(§72.6.5)。 */
   readonly sendBundleProgress?: (event: BundleProgress) => void;
-  /** サイトを閉じるたびに呼ぶ(マスクの書き出しを中止し、出力先と最後の出力を忘れる。MaskBackend.bundleClosed。§73.8)。待たない。 */
+  /** サイトを閉じるたびに呼ぶ(マスクの書き出しを中止し、出力先と最後の出力を忘れる。MaskBackend.bundleClosed。§73.8。マスクのヘルパーを止める。§73.12.6)。待たない。 */
   readonly bundleClosed?: () => void;
 }
 
@@ -973,7 +974,8 @@ export class Backend implements IpcHandlers, SiteScopes {
     const recordKey = bundleRecordKey(summary.serial);
     this.#session = s;
     this.#bundle = s;
-    this.#maskBundle = { handle, path: row.path, reader };
+    // panos はマスクのヘルパーが数える地点(詳細設計 §73.12.4)。
+    this.#maskBundle = { handle, path: row.path, reader, panos: maskPanosOf(summary) };
     this.#recordKey = recordKey;
     this.#sessionSiteId = BUNDLE_SITE_ID;
     this.#volumeTarget = { handle, instanceId: recordKey, siteId: BUNDLE_SITE_ID };

@@ -264,12 +264,12 @@ describe('UT-9396 プロジェクトの 4 つの口: open の前は failed、ope
 
     await client.open(where.path, where.workRoot, BUNDLE_WORK_LIMIT_BYTES);
     const path = join(where.path, '..', 'sample.mask.json');
-    expect(await client.projectLoad()).toEqual({ path, state: { kind: 'none' } });
+    expect(await client.projectLoad()).toEqual({ path, state: { kind: 'none', extras: { masks2d: [], export: {} } } });
     const volume = { id: 'v1', name: '区画 1', shape: { type: 'rect', center: [0, 0], width: 1, depth: 1, rotationDeg: 0 }, zBottom: 0, zTop: 1, pointCloud: { method: 'cut' }, panorama: { method: 'none' } };
     await client.projectSave([volume]);
     const source = { fileName: 'sample.bundle', size: statSync(where.path).size, serial: SAMPLE_SERIAL };
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 3, source, volumes: [volume], masks2d: [], export: {} });
-    expect(await client.projectLoad()).toEqual({ path, state: { kind: 'ready', data: { version: 3, source, volumes: [volume], masks2d: [], export: {} }, migrated: false } });
+    expect(await client.projectLoad()).toEqual({ path, state: { kind: 'ready', data: { version: 3, source, volumes: [volume], masks2d: [], export: {} }, migrated: false, extras: { masks2d: [], export: {} } } });
     expect(await kindOf(client.projectSave([{ ...volume, zTop: -1 }]))).toBe('invalid');
     await client.projectReset();
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({ version: 3, source, volumes: [], masks2d: [], export: {} });

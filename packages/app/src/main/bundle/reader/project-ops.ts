@@ -2,7 +2,7 @@
 // 読み取りプロセスが開いている bundle ごとに 1 つ持つ。パスは bundle のパスから決め、外から受け取らない。
 // 最後に読んだ・書いた MaskProjectData を土台に持ち、保存は土台の volumes だけを替えて書く(2D のマスク・書き出しの設定・知らない項目は土台のまま)。
 import { promises as fsp } from 'node:fs';
-import type { ReaderError, ReaderOutputCheck, ReaderProjectState } from '../reader-protocol.ts';
+import type { ReaderError, ReaderOutputCheck, ReaderProjectExtras, ReaderProjectState } from '../reader-protocol.ts';
 import { BundleEditorError } from './be-read.ts';
 import { MaskProject, checkExportOutput, defaultProjectPath, type MaskProjectData } from './be-project.ts';
 
@@ -31,6 +31,9 @@ export class ProjectFailure extends Error {
 
 /** 土台: null はファイルが無い、blocked は読めなかった(mismatch・invalid)。 */
 type ProjectBase = MaskProjectData | null | 'blocked';
+
+/** プロジェクトの区画のほかの中身(§73.12.4)。ファイルの masks2d と export をそのまま渡す。 */
+const extrasOf = (data: MaskProjectData): ReaderProjectExtras => ({ masks2d: data.masks2d, export: data.export });
 
 const errnoOf = (error: unknown): unknown => (typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined);
 
@@ -68,12 +71,13 @@ export class ProjectFile {
     this.path = defaultProjectPath(bundle.path);
   }
 
-  /** 読む(§73.2)。無ければ none、同一性の 3 つが合えば ready、合わなければ mismatch、読めなければ invalid。
+  /** 読む(§73.2)。ready・none は区画のほかの中身(extras。§73.12.4)を添える。無ければ none、同一性の 3 つが合えば ready、合わなければ mismatch、読めなければ invalid。
    * 在るかの確かめが ENOENT のほかで失敗したときだけ投げる(ProjectFailure の denied・internal。土台は替えない)。 */
   async load(): Promise<ReaderProjectState> {
     if (!(await exists(this.path))) {
       this.#base = null;
-      return { kind: 'none' };
+      // 無いときは空のプロジェクトの中身(§73.12.4)。
+      return { kind: 'none', extras: extrasOf(MaskProject.createEmpty(this.#bundle).data) };
     }
     let project: MaskProject;
     try {
@@ -93,7 +97,7 @@ export class ProjectFile {
     }
     // 版 1・2 の読み替え(core の migrate)は MaskProject.load の中で済む。
     this.#base = project.data;
-    return { kind: 'ready', data: project.data, migrated: project.migration !== null };
+    return { kind: 'ready', data: project.data, migrated: project.migration !== null, extras: extrasOf(project.data) };
   }
 
   /** 土台の volumes だけを替え、core で検査してから書く(§73.2)。まだ読んでいなければ先に読む。mismatch・invalid では書かない。 */

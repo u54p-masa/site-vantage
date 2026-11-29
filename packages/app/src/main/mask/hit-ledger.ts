@@ -11,6 +11,8 @@ export interface KeyStatus {
   readonly total: number;
   /** 写る地点の imageId(数える地点の順)。 */
   readonly found: readonly number[];
+  /** 数えた地点のうち、ヘルパーが読めなかった地点の数(done に含む。当たらないと区別して見せるため)。 */
+  readonly unreadable: number;
 }
 
 export class HitLedger {
@@ -44,17 +46,19 @@ export class HitLedger {
     return out;
   }
 
-  /** 鍵の数えた数・全数・写る地点。 */
+  /** 鍵の数えた数・全数・写る地点・読めなかった地点の数。 */
   status(key: string): KeyStatus {
     const byPano = this.#byKey.get(key);
     let done = 0;
+    let unreadable = 0;
     const found: number[] = [];
     for (const pano of this.panos) {
       const result = byPano?.get(pano);
       if (result === undefined) continue;
       done++;
       if (result === 'hit') found.push(pano);
+      else if (result === 'unreadable') unreadable++;
     }
-    return { done, total: this.panos.length, found };
+    return { done, total: this.panos.length, found, unreadable };
   }
 }

@@ -23,6 +23,7 @@ import type { ProjectBridge } from './project-api.ts';
 import type { ViewPresetBridge } from './view-preset-api.ts';
 import type { Volume } from './be-core.ts';
 import type { MaskExportEvent, MaskExportRejected, MaskExportTarget, MaskProjectView, MaskToolsStatus } from './mask-api.ts';
+import type { MaskServiceEvent } from './mask-service-api.ts';
 import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
@@ -98,6 +99,10 @@ export const CHANNELS = {
   maskExportAbort: 'mask:export-abort',
   maskExportReveal: 'mask:export-reveal',
   maskExportOpen: 'mask:export-open',
+  /** マスクのヘルパーの数え上げと起こし直し(詳細設計 §73.12.5)。地点は imageId だけでやり取りする。 */
+  maskCount: 'mask:count',
+  maskCountCancel: 'mask:count-cancel',
+  maskServiceRetry: 'mask:service-retry',
 } as const;
 
 /** 解凍の進み具合の知らせ(詳細設計 §72.6.5)。 */
@@ -1039,6 +1044,14 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   maskExportOpen(): Promise<Result<InstanceView | null>>;
   /** 書き出しの出来事(§73.8)。戻りの関数で解除する。 */
   onMaskExport(listener: (event: MaskExportEvent) => void): () => void;
+  /** 区画の写るパノラマを数える(§73.12.5)。request はレンダラが付ける番号(知らせに同じ番号が返る)。数え終わったら応える。途中は知らせ。 */
+  maskCount(handle: number, request: number, volumes: readonly Volume[]): Promise<Result<null>>;
+  /** 数え上げを取り消す(§73.12.5)。数えていなければ何もしない。 */
+  maskCountCancel(): Promise<Result<null>>;
+  /** あきらめたヘルパーを、次の頼みで起こし直せるようにする(§73.12.5)。 */
+  maskServiceRetry(handle: number): Promise<Result<null>>;
+  /** ヘルパーの状態と数え上げの知らせ(§73.12.5)。戻りの関数で解除する。 */
+  onMaskService(listener: (event: MaskServiceEvent) => void): () => void;
   /** 戻りの関数で解除する。 */
   onBundleProgress(listener: (event: BundleProgress) => void): () => void;
 }

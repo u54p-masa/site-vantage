@@ -1,5 +1,6 @@
 // main と bundle の読み取りプロセスの間の型(詳細設計 §72.3)。utilityProcess の postMessage だけで送る(MessagePort は使わない)。
 // 読み取りプロセスは復号した値ではなくバイト列を返す(復号は IVION のサイトと同じ道を通す)。
+import type { ProjectExport } from '../../shared/be-core.ts';
 import type { SiteTransformJson } from './reader/be-read.ts';
 
 /** dataset は summary.datasets の位置、pano は datasets[dataset].panoramas の位置、map は summary.tiledMaps の位置。 */
@@ -27,6 +28,10 @@ export interface BundleSummaryPano {
 export interface BundleSummaryDataset {
   /** dataset.json の name。空ならフォルダ名。 */
   readonly name: string;
+  /** bundle の中のデータセットのフォルダ名(core の DatasetInfo.folder)。マスクのヘルパーが地点を引く名前で、main の中だけで使う(詳細設計 §73.12.4)。 */
+  readonly folder: string;
+  /** パノラマの型(core の panoramaFormat)。core が知らない型は null(§73.12.4)。 */
+  readonly panoramaFormat: 'equirect' | 'cubemap' | null;
   /** r11…tz(core の型)。 */
   readonly siteTransform: SiteTransformJson;
   /** ready は解凍済み。 */
@@ -76,10 +81,16 @@ export interface ReaderError {
   readonly freeBytes?: number;
 }
 
-/** bundle の隣のプロジェクトのファイルの状態(§73.2)。data は core の MaskProjectData、code は core の ErrorCode。 */
+/** プロジェクトの区画のほかの中身(§73.12.4)。マスクのヘルパーのプレビューと数え上げに渡す。masks2d は core の Mask2d の列(検査済み)。 */
+export interface ReaderProjectExtras {
+  readonly masks2d: readonly unknown[];
+  readonly export: ProjectExport;
+}
+
+/** bundle の隣のプロジェクトのファイルの状態(§73.2)。data は core の MaskProjectData、code は core の ErrorCode。extras は §73.12.4(none は空のプロジェクトのもの)。 */
 export type ReaderProjectState =
-  | { readonly kind: 'none' }
-  | { readonly kind: 'ready'; readonly data: unknown; readonly migrated: boolean }
+  | { readonly kind: 'none'; readonly extras: ReaderProjectExtras }
+  | { readonly kind: 'ready'; readonly data: unknown; readonly migrated: boolean; readonly extras: ReaderProjectExtras }
   | { readonly kind: 'mismatch'; readonly fields: readonly ('fileName' | 'size' | 'serial')[] }
   | { readonly kind: 'invalid'; readonly code: string };
 

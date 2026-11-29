@@ -93,7 +93,7 @@ describe('UT-6507 readTestOptions は SITE_VANTAGE_TEST_CENTER_LAYOUT が legacy
 
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
 const HOOK_NAMES = [
-  'ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'bimLayer', 'bimRun', 'blocked', 'cacheStats', 'cadConvert', 'failNextDbWrite', 'frameTimes', 'hideVolume', 'ipcLog', 'mask', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'plateRun',
+  'ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'bimLayer', 'bimRun', 'blocked', 'cacheStats', 'cadConvert', 'failNextDbWrite', 'frameTimes', 'hideVolume', 'ipcLog', 'mask', 'maskService', 'maskServiceKill', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'plateRun',
   'plates', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'viewerStats', 'volumeResult',
 ];
 const NO_MODEL3D_STATS = { writers: 0, copies: 0, watches: 0, recovered: { runs: 0, removed: 0, completed: 0 } };
@@ -428,12 +428,12 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('30 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、写真と地図の viewerStats と、スペースクリアの枠線の hideVolume と、マスクの mask と、CAD 変換の部品の cadConvert)を置き、どの戻りにも秘密の値が無い', async () => {
+  it('32 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、写真と地図の viewerStats と、スペースクリアの枠線の hideVolume と、マスクの mask・maskService・maskServiceKill と、CAD 変換の部品の cadConvert)を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(HOOK_NAMES).toHaveLength(30);
+    expect(HOOK_NAMES).toHaveLength(32);
     expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
@@ -996,5 +996,29 @@ describe('UT-7166 試験の口 cadConvert', () => {
   it('c 差し込み口が無効なら口が無い', async () => {
     await bootMain({ buildFlag: false, userData: tmp(), fetch: fakeFetch({}).fetch });
     expect(hooksGlobal()).toBeUndefined();
+  });
+});
+
+describe('UT-9530 試験の口 maskService・maskServiceKill はマスクのヘルパーの状態・pid と kill をつなぎ、main.ts はヘルパーを配線して bundle を閉じる・終えるときに止める(詳細設計 §73.12.6)', () => {
+  it('a 配線していれば probe と kill をそのまま返し、していなければ null と偽', () => {
+    const probe = vi.fn(() => ({ state: 'ready' as const, pid: 77 }));
+    const kill = vi.fn(() => true);
+    const hooks = createTestHooks(hookDeps({ maskService: { probe, kill } }));
+    expect(hooks.maskService()).toEqual({ state: 'ready', pid: 77 });
+    expect(hooks.maskServiceKill()).toBe(true);
+    expect(kill).toHaveBeenCalledTimes(1);
+    const bare = createTestHooks(hookDeps());
+    expect(bare.maskService()).toBeNull();
+    expect(bare.maskServiceKill()).toBe(false);
+  });
+
+  it('b main.ts: 試験の口へ渡し、Backend の bundleClosed で MaskBackend と並べて止め、before-quit で上限つきで待つ', () => {
+    const src = readFileSync(join(process.cwd(), 'src/main/main.ts'), 'utf8');
+    expect(src).toMatch(/bundleClosed: \(\) => \{\n\s+void mask\.bundleClosed\(\);\n\s+void maskService\.bundleClosed\(\);\n\s+\}/);
+    expect(src).toMatch(/registerMaskServiceIpc\(ipcMain, appContents, maskService, record\)/);
+    expect(src).toMatch(/viewer,\n\s+maskService,\n\s+\}\),/);
+    const quit = src.slice(src.indexOf("app.on('before-quit'"), src.indexOf("app.on('second-instance'"));
+    expect(quit).toContain('const maskServiceDown = Promise.race([maskService.bundleClosed().catch(() => undefined), new Promise<void>((resolve) => setTimeout(resolve, MASK_SERVICE_STOP_MS * 2 + 1000).unref())]);');
+    expect(quit).toMatch(/Promise\.all\(\[[^\]]*maskDown, maskServiceDown\]\)\.finally\(\(\) => app\.quit\(\)\)/);
   });
 });

@@ -341,7 +341,7 @@ cases:
     spec_file: packages/app/test/main/bundle/project-ops.test.ts
     implemented: true
     input: "一時フォルダの site.bundle だけ"
-    expected: "path は隣の site.mask.json、load は { kind: none }"
+    expected: "path は隣の site.mask.json、load は { kind: none, extras: { masks2d: [], export: {} } }(extras は §73.12.4)"
   - id: UT-9385
     type: blackbox
     title: "同一性の 3 つが合う版 3 は ready(migrated 偽)、版 2 は読み替えて ready(migrated 真)"
@@ -353,7 +353,7 @@ cases:
     spec_file: packages/app/test/main/bundle/project-ops.test.ts
     implemented: true
     input: "同一性の合う版 3 のファイル、版 2 のファイル"
-    expected: "版 3 は data が書いた値のまま migrated 偽。版 2 は data が版 3 で validateProject を通り migrated 真"
+    expected: "版 3 は data が書いた値のまま migrated 偽で、extras はファイルの masks2d と export(§73.12.4)。版 2 は data が版 3 で validateProject を通り migrated 真"
   - id: UT-9386
     type: blackbox
     title: "serial・大きさ・ファイル名のどれかが違えば mismatch で、fields がその項目"

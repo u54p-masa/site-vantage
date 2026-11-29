@@ -39,6 +39,8 @@ import {
 import type { ChildLike, ChildStdin, ProcessSnapshot, SpawnFn } from './ai/inference-process.ts';
 import type { AdminInfo, InferenceProvider } from './ai/provider/inference-provider.ts';
 import type { Backend, IpcRecord } from './ipc.ts';
+import type { MaskServiceBackend } from './mask/service-backend.ts';
+import type { MaskServiceState } from '../shared/mask-service-api.ts';
 import type { PlateStorageReason } from '../shared/plate-api.ts';
 import type { Result } from '../shared/result.ts';
 import type { LoginTokens, SecretKind } from './ivion-client.ts';
@@ -438,6 +440,10 @@ export interface TestHooks {
   mask(): Promise<MaskProbe | null>;
   /** レンダラの CAD 変換の部品の口(aiRun と同じ作り。詳細設計 §67.9)。読めなければ null。 */
   cadConvert(): Promise<CadConvertProbe | null>;
+  /** マスクのヘルパーの状態と pid(詳細設計 §73.12.6)。配線していなければ null。 */
+  maskService(): { readonly state: MaskServiceState; readonly pid: number | null } | null;
+  /** マスクのヘルパーを SIGKILL する(落ちたものとして数える。§73.12.6)。動いていない・配線していなければ偽。 */
+  maskServiceKill(): boolean;
 }
 
 /** plates() と failNextDbWrite が読む元(PlateService と PlateStore)。 */
@@ -486,6 +492,8 @@ export interface TestHookDeps {
   readonly readRendererCad?: () => Promise<unknown>;
   /** 写真・地図の通信と引き当ての数(ViewerService.stats)。配線していなければ省く。 */
   readonly viewer?: { stats(): ViewerStats };
+  /** マスクのヘルパー(MaskServiceBackend の probe・kill)。配線していなければ省く。 */
+  readonly maskService?: Pick<MaskServiceBackend, 'probe' | 'kill'>;
 }
 
 async function readParsed<T>(read: () => Promise<unknown>, parse: (v: unknown) => T | null): Promise<T | null> {
@@ -551,6 +559,8 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     hideVolume: () => readParsed(() => deps.readRendererHideVolume?.() ?? Promise.resolve(null), parseHideVolumeProbe),
     mask: () => readParsed(() => deps.readRendererMask?.() ?? Promise.resolve(null), parseMaskProbe),
     cadConvert: () => readParsed(() => deps.readRendererCad?.() ?? Promise.resolve(null), parseCadConvertProbe),
+    maskService: () => deps.maskService?.probe() ?? null,
+    maskServiceKill: () => deps.maskService?.kill() ?? false,
   };
 }
 

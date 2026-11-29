@@ -60,7 +60,7 @@ describe('UT-9384 ファイルが無ければ none。path は <名前>.mask.json
     const file = new ProjectFile(b);
     expect(file.path).toBe(projectPath(b));
     expect(file.path.endsWith('site.mask.json')).toBe(true);
-    expect(await file.load()).toEqual({ kind: 'none' });
+    expect(await file.load()).toEqual({ kind: 'none', extras: { masks2d: [], export: {} } });
   });
 });
 
@@ -68,7 +68,7 @@ describe('UT-9385 同一性の 3 つが合う版 3 は ready で migrated 偽。
   it('版 3', async () => {
     const b = place();
     write(b, project(sourceOf(b)));
-    expect(await new ProjectFile(b).load()).toEqual({ kind: 'ready', data: project(sourceOf(b)), migrated: false });
+    expect(await new ProjectFile(b).load()).toEqual({ kind: 'ready', data: project(sourceOf(b)), migrated: false, extras: { masks2d: [MASK2D], export: { occlusion: { marginPx: 2 } } } });
   });
   it('版 2', async () => {
     const b = place();
@@ -254,5 +254,25 @@ describe('UT-9418 在るかの確かめが ENOENT のほかで失敗したら no
     const path = join(dir, 'not-a-dir', 'site.bundle');
     const file = new ProjectFile({ path, fileName: 'site.bundle', size: BYTES.length, serial: SERIAL });
     expect(await failure(file.load())).toEqual({ kind: 'internal' });
+  });
+});
+
+describe('UT-9519 load の ready・none は区画のほかの中身(extras)を添える: ready はファイルの masks2d と export をそのまま、none は空のプロジェクトのもの(詳細設計 §73.12.4)', () => {
+  it('知らない項目を持つ masks2d・export はそのまま。mismatch・invalid は extras を持たない。reset の後の load は空', async () => {
+    const b = place();
+    const exportValue = { occlusion: { marginPx: 3, toleranceM: 0.2 }, panorama: { method: 'mosaic' }, 'x-in-export': [1] };
+    write(b, project(sourceOf(b), { export: exportValue }));
+    const file = new ProjectFile(b);
+    const state = await file.load();
+    if (state.kind !== 'ready') throw new Error('ready でない');
+    expect(state.extras).toEqual({ masks2d: [MASK2D], export: exportValue });
+    expect(state.extras.masks2d).toBe((state.data as { masks2d: unknown }).masks2d);
+    write(b, project({ ...sourceOf(b), serial: 'other' }));
+    expect(await file.load()).not.toHaveProperty('extras');
+    write(b, 'not json');
+    expect(await file.load()).not.toHaveProperty('extras');
+    await file.reset();
+    const after = await file.load();
+    expect(after.kind === 'ready' ? after.extras : null).toEqual({ masks2d: [], export: {} });
   });
 });
