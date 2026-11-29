@@ -588,6 +588,27 @@ export interface DatasetView {
   readonly reason?: DatasetUnavailableReason;
 }
 
+/** 開いているサイトの出所で使える機能(詳細設計 §72.1)。IVION のサイトは全部、bundle は全部無い。 */
+export interface SiteCapabilities {
+  /** POI の表示と書き込み。 */
+  readonly poi: boolean;
+  /** 地理座標。 */
+  readonly geoRef: boolean;
+  /** キャッシュ・PIN・オフライン。 */
+  readonly cache: boolean;
+  readonly aiLabel: boolean;
+  /** メッシュ化とタイル化メッシュ。 */
+  readonly mesh: boolean;
+  readonly bim: boolean;
+  readonly plate: boolean;
+  /** 3D モデルの配置・ライブラリ・簡易物理。 */
+  readonly model3d: boolean;
+}
+
+export const IVION_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: true, geoRef: true, cache: true, aiLabel: true, mesh: true, bim: true, plate: true, model3d: true });
+
+export const BUNDLE_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: false, geoRef: false, cache: false, aiLabel: false, mesh: false, bim: false, plate: false, model3d: false });
+
 /** sites:list の値。offline はキャッシュ(PIN)から返したときの理由で、オンラインなら無し。 */
 export interface SiteList {
   readonly sites: SiteView[];

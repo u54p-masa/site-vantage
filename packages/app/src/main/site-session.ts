@@ -2,9 +2,10 @@
 // 表示の読みはキャッシュ(点群の DiskCache)を先に引き、PIN の仕事には PinSource の口を出す。メインが階層を読むのは PIN の走査だけ(hierarchy-walk.ts)。
 import { tiledMapPrefix } from './viewer/tiled-map.ts';
 import { createHash } from 'node:crypto';
-import { MAX_POI_ICON_BYTES, type AffineMatrix12, type CloudReadNodeRequest, type CloudReadRequest, type DatasetOpened, type DatasetUnavailableReason, type DatasetView, type Layer, type PoiIcon, type PoiList, type SiteModel, type VisibilityMetadata } from '../shared/bridge-api.ts';
+import { IVION_CAPABILITIES, MAX_POI_ICON_BYTES, type AffineMatrix12, type CloudReadNodeRequest, type CloudReadRequest, type DatasetOpened, type DatasetUnavailableReason, type DatasetView, type Layer, type PoiIcon, type PoiList, type SiteCapabilities, type SiteModel, type VisibilityMetadata } from '../shared/bridge-api.ts';
 import type { Box3 } from '../shared/node-box.ts';
 import type { ResultError } from '../shared/result.ts';
+import type { SiteSource } from './site-source.ts';
 import { type ResolveHost, checkSignedUrl, isIvionCdnUrl } from './address-policy.ts';
 import { type CacheKey, type CloudFileKind, cloudKey } from './cache/cache-key.ts';
 import type { DiskCache } from './cache/disk-cache.ts';
@@ -302,9 +303,11 @@ export interface SiteSessionDeps {
   readonly onDecompressed?: () => void;
 }
 
-export class SiteSession implements PinSource {
+export class SiteSession implements PinSource, SiteSource {
   readonly handle: number;
   readonly siteId: number;
+  /** IVION のサイトは全部の機能を使える(詳細設計 §72.1)。 */
+  readonly capabilities: SiteCapabilities = IVION_CAPABILITIES;
   readonly #deps: SiteSessionDeps;
   readonly #now: () => number;
   readonly #abort = new AbortController();

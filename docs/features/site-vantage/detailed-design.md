@@ -65,6 +65,7 @@ updated: 2026-11-22
 | 69. 3D 表示で描く多角形・矩形の立体 | [detailed-design/model3d-draw.md](detailed-design/model3d-draw.md) |
 | 70. ビュープリセット | [detailed-design/view-preset.md](detailed-design/view-preset.md) |
 | 71. 2D フロアマップのギズモ | [detailed-design/map-gizmo.md](detailed-design/map-gizmo.md) |
+| 72. 手元の bundle を開く | [detailed-design/bundle-source.md](detailed-design/bundle-source.md) |
 
 ## 1. ファイル構成設計
 

@@ -11,7 +11,7 @@
 | | 2. 関連タスク (L26) | 29.9KB | 1 行 1 タスク。何を変えたかの一言と、そのタスクにあるレビュー記録・実施記録の有無。 |
 | [detailed-design/ai-label-provider.md](detailed-design/ai-label-provider.md) | (全体) | 11.9KB | 上位は機能設計 §14.16(functional-design/ai-label-provider… |
 | | 　15.17. 推論の口 (L3) | 11.6KB |  |
-| [detailed-design/ai-label-run.md](detailed-design/ai-label-run.md) | (全体) | 49.7KB | 一覧: GET {instance}/api/site/{siteId}/images を認証付きで… |
+| [detailed-design/ai-label-run.md](detailed-design/ai-label-run.md) | (全体) | 50.4KB | 一覧: GET {instance}/api/site/{siteId}/images を認証付きで… |
 | | 　15.6. パノラマの切り出し(main) (L3) | 6.0KB |  |
 | | 　15.7. 点群への写し(ラベルの worker) (L52) | 5.7KB | 読み取り: 体積の計測の全解像度の読み取り(§11.4 の volume-reader.ts)を、交… |
 | | 　15.8. ラベルの保存の形式と版 (L97) | 3.9KB | 保存先の口(機能設計 §13.3)に置き場「ラベル」を足し、範囲(インスタンスの URL とサイト … |
@@ -19,17 +19,17 @@
 | | 　15.10. サービスと画面の部品 (L190) | 4.6KB | 状態 | 持ち主 | 備考 | |
 | | 　15.11. 試験の読み取りの口と偽の推論の部品 (L229) | 3.3KB | §3.4 の有効の条件に従い、口を足す。 |
 | | 　15.12. 定数 (L254) | 1.6KB | 機能設計で決めた値(距離・割合・格子の大きさ・時間の上限・予算)は機能設計 §14 が正で、置き場だ… |
-| | 　15.13. なぜその構造か (L270) | 3.4KB | 方式の選択と理由は機能設計 §14.1。ここにはプログラムの構造の判断だけを書く。 |
+| | 　15.13. なぜその構造か (L270) | 4.1KB | 方式の選択と理由は機能設計 §14.1。ここにはプログラムの構造の判断だけを書く。 |
 | | 　15.14. 単体試験の対象とカバレッジの除外 (L289) | 3.3KB | 単位 | 対象 | 入力の作り方 | |
 | | 　15.15. 対応関係 (L310) | 1.5KB | 機能設計 § | 実装対象 | 本章 | |
 | | 　15.16. 既知の制約と未決 (L328) | 9.1KB | main の時間の上限(訳 60 秒・切り出し 5 分・プレートの read-text の vlm … |
-| [detailed-design/ai-label.md](detailed-design/ai-label.md) | (全体) | 64.0KB | 上位は機能設計 §14(functional-design/ai-label.md・ai-label… |
+| [detailed-design/ai-label.md](detailed-design/ai-label.md) | (全体) | 67.0KB | 上位は機能設計 §14(functional-design/ai-label.md・ai-label… |
 | | 15. パノラマの物の切り出しと点群のラベル付け (L3) | 1.5KB |  |
-| | 　15.1. ファイル構成 (L17) | 15.9KB | !AI のラベル付けのモジュールと境界 |
-| | 　15.2. 推論の部品との HTTP の口 (L135) | 7.3KB | 本節の口を使うのは推論の口の local の実装(§15.17.4)だけとする。 |
-| | 　15.3. 起動・相手の確かめ・停止 (L215) | 5.4KB | 状態と遷移の正は機能設計 §14.3.7 の図で、ここには状態ごとの時計と受け付けるもの、遷移の決め… |
-| | 　15.4. WSL2 の形の起動 (L275) | 2.6KB | 決まったスクリプトはディストリビューションの中の /home/sv/inference/bin/ に… |
-| | 　15.5. 導入のジョブ (L294) | 30.8KB | 置き場は %LOCALAPPDATA%\SiteVantage\inference(試験では §15… |
+| | 　15.1. ファイル構成 (L17) | 18.8KB | !AI のラベル付けのモジュールと境界 |
+| | 　15.2. 推論の部品との HTTP の口 (L139) | 7.3KB | 本節の口を使うのは推論の口の local の実装(§15.17.4)だけとする。 |
+| | 　15.3. 起動・相手の確かめ・停止 (L219) | 5.4KB | 状態と遷移の正は機能設計 §14.3.7 の図で、ここには状態ごとの時計と受け付けるもの、遷移の決め… |
+| | 　15.4. WSL2 の形の起動 (L279) | 2.6KB | 決まったスクリプトはディストリビューションの中の /home/sv/inference/bin/ に… |
+| | 　15.5. 導入のジョブ (L298) | 30.9KB | 置き場は %LOCALAPPDATA%\SiteVantage\inference(試験では §15… |
 | [detailed-design/base-s05.md](detailed-design/base-s05.md) | (全体) | 23.6KB | 状態遷移の正は機能設計 §2.9.2、応答の扱いは §4.2。実装上の決めごとは次のとおり。 |
 | | 5. 主要な処理のプログラムレベル処理フロー (L3) | 0.0KB |  |
 | | 　5.1. ログイン (L5) | 1.3KB |  |
@@ -73,6 +73,9 @@
 | | 　18.3. I/F (L195) | 9.4KB | 口の一覧と役割の正は機能設計 §17.8。送り手の検査と Result は §3.2・§3.3 のと… |
 | | 　18.4. main (L273) | 8.0KB | 状態は idle・preparing・reading・fitting・fitted(結果を持ち保存を… |
 | | 　18.5. renderer (L315) | 11.0KB | 状態 | 持ち主 | 備考 | |
+| [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 4.5KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
+| | 72. 手元の bundle を開く (L3) | 0.4KB |  |
+| | 　72.1. サイトの読み込みの口 `SiteSource` (L7) | 3.9KB | ファイル | 中身 | |
 | [detailed-design/cache-delete.md](detailed-design/cache-delete.md) | (全体) | 13.3KB | 機能設計 §35 を実装の単位へ落とす。要件は §3.35(REQ-600〜REQ-605)。キャッ… |
 | | 35. キャッシュのインスタンス単位・サイト単位の削除 (L3) | 0.3KB |  |
 | | 　35.1. ファイル構成 (L7) | 1.9KB | ファイル | 新規 / 変更 | 中身 | |
@@ -643,35 +646,35 @@
 | | 　11.15. 既知の制約 (L242) | 0.4KB | 見積もりは外接箱の矩形で柱の中の割合を取るので、データセットが回っていると多めに出る。見積もりで止ま… |
 | | 　11.16. 単体試験の分け方 (L247) | 1.3KB | 単体試験は次の単位で分け、DOM・WebGL・worker の起動を要さずに入力 → 出力で確かめら… |
 | [detailed-design.md](detailed-design.md) | (全体) | 46.8KB | feature: site-vantage |
-| | 1. ファイル構成設計 (L69) | 0.0KB |  |
-| | 　1.1. 全体 (L71) | 1.4KB | site-vantage/ は単独の npm パッケージで、bundle-editor のワークスペ… |
-| | 　1.2. メインプロセス `src/main/` (L90) | 2.5KB | ファイル | 移植元 | 変更点・責務 | |
-| | 　1.3. プリロードと共有 `src/preload/`・`src/shared/` (L114) | 0.6KB | ファイル | 移植元 | 変更点・責務 | |
-| | 　1.4. レンダラ `src/renderer/` (L125) | 4.0KB | ファイル | 移植元 | 変更点・責務 | |
-| | 　1.5. 描画 `src/renderer/view/` (L147) | 2.8KB | ファイル | 移植元(BE src/renderer/view/) | 変更点 | |
-| | 　1.6. ビルド・配布・試験 (L167) | 3.3KB | ファイル | 移植元 | 変更点 | |
-| | 　1.7. 既存コードとの結合点 (L178) | 0.1KB | 実行時の結合は無い。ng-apps/projects/lib/styles/ はビルド時に Sass… |
-| | 2. データ詳細設計 (L182) | 0.0KB |  |
-| | 　2.1. `settings.json` (L184) | 2.6KB | 置き場は app.getPath('userData')。メインだけが読み書きする。 |
-| | 　2.2. `tokens.json` (L214) | 0.8KB | 形は {version: 1, refreshTokens: {<instanceId: <base… |
-| | 　2.3. メモリの持ち方とライフサイクル (L222) | 0.9KB | データ | 持ち主 | 捨てる時機 | |
-| | 　2.4. ノードのデータ形式 (L234) | 1.3KB | 段 | 形式 | |
-| | 3. I/F 詳細設計 (L248) | 0.0KB |  |
-| | 　3.1. IVION の API (L250) | 1.3KB | 事実の正は Point Streaming API Usage Guide。すべて ses.fetc… |
-| | 　3.2. IPC (L270) | 2.9KB | 口の一覧の正は機能設計 §1.3。すべて ipcRenderer.invoke で、戻りは §3.3… |
-| | 　3.3. 結果とエラー (L300) | 1.4KB | Result<T は {ok: true, value} か {ok: false, error: … |
-| | 　3.4. テストの差し込み口 (L319) | 2.8KB | BE test-hooks.ts の形を写す。有効になるのは次の 3 つがすべて成り立つときだけで、… |
-| | 4. 関数・クラス等プログラムレベル設計 (L345) | 0.0KB |  |
-| | 　4.1. 同時実行の上限とメモリの予算 (L347) | 1.3KB | 読み込み 1 本は cloud:read-hierarchy か cloud:read-node の… |
-| | 　4.2. 主な責務と境界 (L365) | 1.4KB | IvionClient はトークンを持つ唯一のクラスで、認証付きの要求はすべて authorized… |
-| | 　4.3. なぜその構造か (L374) | 1.0KB | 方式の選択と理由は機能設計 §4.1。 |
-| | 　4.4. 定数の一覧 (L385) | 1.7KB | 定数 | 値 | 置き場 | |
-| | 6. 対応関係 (L406) | 2.2KB | 単体試験のケースは単体試験仕様の各パーツの design_ref から引く。 |
-| | 7. 既知の制約 (L439) | 0.0KB |  |
-| | 　7.1. mandate の拒否の検知 (L441) | 0.0KB | 機能設計 §6 のとおり。 |
-| | 　7.2. 無い可視性のファイルの応答 (L445) | 0.4KB | 可視性の metadata.json が無いことは 404 でだけ判定する。無いオブジェクトへの署名… |
-| | 　7.3. 点の大きさ (L449) | 0.3KB | 点の大きさは固定か減衰(機能設計 §2.5.2・§12.13)。固定は距離で変わらず、近づくと点の間… |
-| | 　7.4. 署名付き URL の先の検証 (L453) | 0.4KB | 私設ネットワークの CDN を使う環境では、インスタンスと別のオリジンの署名付き URL が拒まれて… |
+| | 1. ファイル構成設計 (L70) | 0.0KB |  |
+| | 　1.1. 全体 (L72) | 1.4KB | packages/app/ は単独の npm パッケージで、bundle-editor のワークスペ… |
+| | 　1.2. メインプロセス `src/main/` (L91) | 2.5KB | ファイル | 移植元 | 変更点・責務 | |
+| | 　1.3. プリロードと共有 `src/preload/`・`src/shared/` (L115) | 0.6KB | ファイル | 移植元 | 変更点・責務 | |
+| | 　1.4. レンダラ `src/renderer/` (L126) | 4.0KB | ファイル | 移植元 | 変更点・責務 | |
+| | 　1.5. 描画 `src/renderer/view/` (L148) | 2.8KB | ファイル | 移植元(BE src/renderer/view/) | 変更点 | |
+| | 　1.6. ビルド・配布・試験 (L168) | 3.3KB | ファイル | 移植元 | 変更点 | |
+| | 　1.7. 既存コードとの結合点 (L179) | 0.1KB | 実行時の結合は無い。ng-apps/projects/lib/styles/ はビルド時に Sass… |
+| | 2. データ詳細設計 (L183) | 0.0KB |  |
+| | 　2.1. `settings.json` (L185) | 2.6KB | 置き場は app.getPath('userData')。メインだけが読み書きする。 |
+| | 　2.2. `tokens.json` (L215) | 0.8KB | 形は {version: 1, refreshTokens: {<instanceId: <base… |
+| | 　2.3. メモリの持ち方とライフサイクル (L223) | 0.9KB | データ | 持ち主 | 捨てる時機 | |
+| | 　2.4. ノードのデータ形式 (L235) | 1.3KB | 段 | 形式 | |
+| | 3. I/F 詳細設計 (L249) | 0.0KB |  |
+| | 　3.1. IVION の API (L251) | 1.3KB | 事実の正は Point Streaming API Usage Guide。すべて ses.fetc… |
+| | 　3.2. IPC (L271) | 2.9KB | 口の一覧の正は機能設計 §1.3。すべて ipcRenderer.invoke で、戻りは §3.3… |
+| | 　3.3. 結果とエラー (L301) | 1.4KB | Result<T は {ok: true, value} か {ok: false, error: … |
+| | 　3.4. テストの差し込み口 (L320) | 2.8KB | BE test-hooks.ts の形を写す。有効になるのは次の 3 つがすべて成り立つときだけで、… |
+| | 4. 関数・クラス等プログラムレベル設計 (L346) | 0.0KB |  |
+| | 　4.1. 同時実行の上限とメモリの予算 (L348) | 1.3KB | 読み込み 1 本は cloud:read-hierarchy か cloud:read-node の… |
+| | 　4.2. 主な責務と境界 (L366) | 1.4KB | IvionClient はトークンを持つ唯一のクラスで、認証付きの要求はすべて authorized… |
+| | 　4.3. なぜその構造か (L375) | 1.0KB | 方式の選択と理由は機能設計 §4.1。 |
+| | 　4.4. 定数の一覧 (L386) | 1.7KB | 定数 | 値 | 置き場 | |
+| | 6. 対応関係 (L407) | 2.2KB | 単体試験のケースは単体試験仕様の各パーツの design_ref から引く。 |
+| | 7. 既知の制約 (L440) | 0.0KB |  |
+| | 　7.1. mandate の拒否の検知 (L442) | 0.0KB | 機能設計 §6 のとおり。 |
+| | 　7.2. 無い可視性のファイルの応答 (L446) | 0.4KB | 可視性の metadata.json が無いことは 404 でだけ判定する。無いオブジェクトへの署名… |
+| | 　7.3. 点の大きさ (L450) | 0.3KB | 点の大きさは固定か減衰(機能設計 §2.5.2・§12.13)。固定は距離で変わらず、近づくと点の間… |
+| | 　7.4. 署名付き URL の先の検証 (L454) | 0.4KB | 私設ネットワークの CDN を使う環境では、インスタンスと別のオリジンの署名付き URL が拒まれて… |
 | [functional-design/ai-label-provider.md](functional-design/ai-label-provider.md) | (全体) | 14.8KB | アプリの側(実行の順番、面の切り出しと正距円筒への戻し、点群への写し、ラベルの保存)は、推論を推論の… |
 | | 　14.16. 推論の口 (L3) | 14.5KB |  |
 | [functional-design/ai-label-run.md](functional-design/ai-label-run.md) | (全体) | 41.4KB | §1.3 の表に次を加える。受け口の検証は §1.3 に従う。ラベルの対象は選択中のインスタンスと、… |
@@ -687,11 +690,11 @@
 | | 　14.13. 品質と性能の測り方 (L337) | 1.6KB | 固定の試験データ: kke インスタンスのサイト RVCテスト２ から、次を含むパノラマを 6 枚程… |
 | | 　14.14. 対応関係 (L346) | 1.5KB | 要件 (REQ) | 本書での実現方針 | 機能試験 | 未充足・要確認 | |
 | | 　14.15. 未解決の事項 (L374) | 2.7KB | 実装の判断を左右するものだけを置く。 |
-| [functional-design/ai-label.md](functional-design/ai-label.md) | (全体) | 52.2KB | パノラマ写真に写る物を SAM(語の指示)か Qwen3-VL と SAM(文の指示)で切り出し、点… |
+| [functional-design/ai-label.md](functional-design/ai-label.md) | (全体) | 55.3KB | パノラマ写真に写る物を SAM(語の指示)か Qwen3-VL と SAM(文の指示)で切り出し、点… |
 | | 14. パノラマの物の切り出しと点群のラベル付け (L3) | 1.0KB |  |
 | | 　14.1. 構成と方式 (L9) | 6.6KB | !AI のラベル付けの構成 |
-| | 　14.2. 導入と管理 (L36) | 30.0KB | !推論の部品の導入と検出 |
-| | 　14.3. 推論の部品との口 (L213) | 14.2KB | 本節は、推論の口(§14.16)の local の実装が推論の部品と話す口である。アプリの側はこの口… |
+| | 　14.2. 導入と管理 (L36) | 33.1KB | !推論の部品の導入と検出 |
+| | 　14.3. 推論の部品との口 (L217) | 14.2KB | 本節は、推論の口(§14.16)の local の実装が推論の部品と話す口である。アプリの側はこの口… |
 | [functional-design/base-s04.md](functional-design/base-s04.md) | (全体) | 16.8KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 4. 主要な処理の処理方式・シーケンス (L3) | 0.0KB |  |
 | | 　4.1. 方式の選択 (L5) | 2.0KB |  |
@@ -883,7 +886,7 @@
 | | 　62.13. 他の機能との関係 (L237) | 2.4KB | ドールハウス(§11.6): 点を拾う側の描かない点の条件は 1 つの純関数にまとめ、スペースクリア… |
 | [functional-design/left-select.md](functional-design/left-select.md) | (全体) | 11.3KB | 要件 §3.57(REQ-940〜REQ-946)を実現する。左パネルの「接続先とサイト」の節(§2… |
 | | 57. 左パネルの選択と開く・情報のサブパネル (L3) | 0.5KB |  |
-| | 　57.1. UI イメージ (L7) | 0.8KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。図は E2E の見本(site-van… |
+| | 　57.1. UI イメージ (L7) | 0.8KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。図は E2E の見本(packages… |
 | | 　57.2. 選ぶと開く (L23) | 2.0KB | 操作 | インスタンスの行 | サイトの行 | |
 | | 　57.3. 行の見た目 (L37) | 1.6KB | 状態 | 地 | 名前 | 印 | |
 | | 　57.4. 情報のサブパネル (L49) | 2.1KB | 置き場: 「接続先とサイト」の節の中で、インスタンスの一覧の下にインスタンスの情報、サイトの一覧の下… |
@@ -1196,7 +1199,7 @@
 | | 　53.1. BE との対応 (L7) | 4.0KB | BE のコード(cloud-camera.ts の CloudProjection・orthoHei… |
 | | 　53.2. 切り替え (L28) | 6.3KB | 投影とカメラの種類は独立(2026-11-06 ユーザー指示。以前は平行投影の間はカメラの種類によら… |
 | | 　53.3. 平行投影の間の表示と操作 (L43) | 2.7KB | カメラ: 視線の向きの平行投影で、画面の上をカメラの上の向きにする。カメラは注視点の 300 m 手… |
-| | 　53.4. UI イメージ (L56) | 1.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。図は E2E の見本(site-van… |
+| | 　53.4. UI イメージ (L56) | 1.4KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。図は E2E の見本(packages… |
 | | 　53.5. 保存 (L65) | 0.7KB | 置き場: 設定のファイル(§3.3)の利用者の表示の設定(点の色やエッジの強調と同じ階層)に、投影(… |
 | | 　53.6. 対応関係 (L72) | 0.3KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | [functional-design/python-env.md](functional-design/python-env.md) | (全体) | 6.7KB | 要件 REQ-1034 を実現する。詳細設計は detailed-design.md §66。Pyt… |
@@ -1273,7 +1276,7 @@
 | [functional-design.md](functional-design.md) | (全体) | 51.7KB | feature: site-vantage |
 | | 1. アーキテクチャ設計 (L66) | 0.0KB |  |
 | | 　1.1. プロセス構成と責務 (L68) | 1.3KB | SiteVantage はリポジトリ直下の packages/app/ に置く独立した Electr… |
-| | 　1.2. 全体アーキとの関係 (L83) | 1.2KB | ng-apps のワークスペースにも bundle-editor のパッケージにも入れず、依存は s… |
+| | 　1.2. 全体アーキとの関係 (L83) | 1.2KB | ng-apps のワークスペースにも bundle-editor のパッケージにも入れず、依存は p… |
 | | 　1.3. IPC の口 (L90) | 4.1KB | レンダラから呼べる操作はこの表と §8.2 の表と計測の口(§12.10)と 3D モデルの口(§1… |
 | | 　1.4. Electron の守り (L131) | 2.4KB | ウィンドウ: sandbox・contextIsolation を有効にし、nodeIntegrat… |
 | | 　1.5. パッケージ (L142) | 0.8KB | Windows x64 向けに、bundle-editor の package:win と同じ形の手… |
@@ -1547,7 +1550,7 @@
 | | 　4.5. 体積の精度 (L359) | 1.2KB | 確かめ方: 体積が既知の形を点群にして求め、真の値と比べる。地面は水平の平面とし、点は形の表面と地面… |
 | | 6. 制約・前提 (L368) | 0.0KB |  |
 | | 　6.1. 外部依存 (L370) | 0.6KB | IVION の REST API、IVION が使う HTTP 通信、Point Streaming… |
-| | 　6.2. 実装の前提 (L377) | 1.6KB | 置き場はリポジトリ直下の site-vantage/、構成は Electron + Angular … |
+| | 　6.2. 実装の前提 (L377) | 1.6KB | 置き場はリポジトリの packages/app/、構成は Electron + Angular 22… |
 | | 　6.3. 既知の制約 (L390) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
 | | 　6.4. 本書で補った値 (L398) | 5.5KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
 | [test-functional.md](test-functional.md) | (全体) | 91.2KB | feature: site-vantage |
@@ -1565,7 +1568,7 @@
 | | 　2.10. タイル化メッシュの試験(FT-1300〜FT-1349) (L206) | 1.3KB | 見本は packages/app/e2e/mesh-tiled.spec.ts。偽 IVION のサ… |
 | | 　2.11. 部材の当てはめとオブジェクト化の試験(FT-1200〜FT-1249・FT-1400〜FT-1449) (L217) | 6.5KB | 部屋の点: packages/app/inference で python -m tests.bim… |
 | | 　2.12. パノラマの表示と 2D フロアマップの試験(FT-1500〜FT-1549) (L237) | 4.5KB | 見本は packages/app/e2e/pano-map.spec.ts。 |
-| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L250) | 4.0KB | 見本は packages/app/e2e/dollhouse.spec.ts(偽)と site-va… |
+| | 　2.13. ドールハウス・オービット・階の切り取り・点の大きさ・背景色の試験(FT-1600〜FT-1649) (L250) | 4.0KB | 見本は packages/app/e2e/dollhouse.spec.ts(偽)と package… |
 | | 　2.14. 右パネルの右ツールバーの試験(FT-1700〜FT-1749) (L263) | 5.9KB | 見本は packages/app/e2e/right-toolbar.spec.ts。 |
 | | 　2.15. 左パネルの左ツールバーの試験(FT-1800〜FT-1849) (L276) | 1.0KB | 見本は packages/app/e2e/left-toolbar.spec.ts。 |
 | | 　2.16. POI の表示の木の試験(FT-2000〜FT-2019) (L284) | 0.8KB | 見本は packages/app/e2e/poi-tree.spec.ts(FT-2003 は e2… |
@@ -1696,10 +1699,10 @@
 | [test-unit/ai-label-install.yml](test-unit/ai-label-install.yml) | 定義 | 46 | UT-1660 〜 UT-W906 |
 | [test-unit/ai-label-ipc.yml](test-unit/ai-label-ipc.yml) | 定義 | 35 | UT-1770 〜 UT-W907 |
 | [test-unit/ai-label-pano.yml](test-unit/ai-label-pano.yml) | 定義 | 44 | UT-1700 〜 UT-W938 |
-| [test-unit/ai-label-sam.yml](test-unit/ai-label-sam.yml) | 定義 | 11 | UT-9241 〜 UT-9251 |
 | [test-unit/ai-label-points.yml](test-unit/ai-label-points.yml) | 定義 | 34 | UT-1740 〜 UT-W953 |
 | [test-unit/ai-label-process.yml](test-unit/ai-label-process.yml) | 定義 | 33 | UT-1630 〜 UT-W912 |
 | [test-unit/ai-label-proto.yml](test-unit/ai-label-proto.yml) | 定義 | 36 | UT-1600 〜 UT-W905 |
+| [test-unit/ai-label-sam.yml](test-unit/ai-label-sam.yml) | 定義 | 11 | UT-9241 〜 UT-9251 |
 | [test-unit/bim-infer-io.yml](test-unit/bim-infer-io.yml) | 定義 | 26 | UT-2370 〜 UT-W1262 |
 | [test-unit/bim-infer.yml](test-unit/bim-infer.yml) | 定義 | 38 | UT-2330 〜 UT-W1243 |
 | [test-unit/bim-main.yml](test-unit/bim-main.yml) | 定義 | 31 | UT-2230 〜 UT-W1212 |
@@ -1712,6 +1715,7 @@
 | [test-unit/bim-residual-store.yml](test-unit/bim-residual-store.yml) | 定義 | 19 | UT-2660 〜 UT-W1422 |
 | [test-unit/bim-shared.yml](test-unit/bim-shared.yml) | 定義 | 29 | UT-2200 〜 UT-W1203 |
 | [test-unit/bim-store.yml](test-unit/bim-store.yml) | 定義 | 21 | UT-2260 〜 UT-W1222 |
+| [test-unit/bundle-source.yml](test-unit/bundle-source.yml) | 定義 | 1 | UT-9261 〜 UT-9261 |
 | [test-unit/cache-delete.yml](test-unit/cache-delete.yml) | 定義 | 11 | UT-4500 〜 UT-4550 |
 | [test-unit/cache-download.yml](test-unit/cache-download.yml) | 定義 | 29 | UT-6100 〜 UT-6155 |
 | [test-unit/cache-ipc.yml](test-unit/cache-ipc.yml) | 定義 | 29 | UT-520 〜 UT-W205 |

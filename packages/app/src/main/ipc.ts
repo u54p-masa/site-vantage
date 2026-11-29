@@ -86,6 +86,7 @@ import { safeLog } from './safe-log.ts';
 import type { SettingsStore } from './settings-store.ts';
 import { isOlderThanMinimum } from './dataset-compat.ts';
 import { type OfflineStore, SiteSession, readJsonArray } from './site-session.ts';
+import type { SiteSource } from './site-source.ts';
 import type { VolumeStore } from './volume-store.ts';
 import type { ViewerBackendHooks } from './viewer/viewer-service.ts';
 
@@ -497,7 +498,10 @@ export class Backend implements IpcHandlers, SiteScopes {
   /** sites:list で控えたサイトの行(PIN の表示名。インスタンス ID|サイト ID)。 */
   readonly #siteRows = new Map<string, SiteView>();
   #selectedId: string | null = null;
-  #session: SiteSession | null = null;
+  /** 開いているサイトの読み込みの口(詳細設計 §72.1)。 */
+  #session: SiteSource | null = null;
+  /** 開いているサイトが IVION のサイトのときだけ #session と同じもの。IVION にしか無い操作はこちらから呼ぶ(§72.1)。 */
+  #ivion: SiteSession | null = null;
   /** 開いているサイトの取り回し番号・インスタンス ID・サイト ID の組(体積の記録の対象。§11.1)。 */
   #volumeTarget: { readonly handle: number; readonly instanceId: string; readonly siteId: number } | null = null;
   /** 開いているサイトの ID(計測の口が引く)。 */
@@ -546,7 +550,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     if (before === undefined || before === reason) return;
     const client = connection.client;
     const event: { -readonly [K in keyof ConnectivityChanged]: ConnectivityChanged[K] } = { instanceId: id, connectivity: reason === null ? 'online' : 'offline', reason, lastOnlineAt: client.lastOnlineAt };
-    const session = this.#selectedId === id ? this.#session : null;
+    const session = this.#selectedId === id ? this.#ivion : null;
     if (reason !== null && before === null) {
       this.#deps.cache.stopInstance(id);
       if (this.#selectedId === id && (session === null || !session.offline)) {
@@ -775,6 +779,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     if (generation !== this.#openGeneration || this.#selectedId !== instanceId) throw new IvionError('aborted');
     const session = this.#newSession(client, instanceId, siteId, this.#gate, this.#openGate, null);
     this.#session = session;
+    this.#ivion = session;
     this.#sessionSiteId = siteId;
     this.#scope = { instanceUrl: this.#deps.instances.get(instanceId)?.url ?? '', siteId };
     try {
@@ -798,6 +803,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     if (pin === undefined) throw badArgument();
     const session = this.#newSession(client, instanceId, siteId, this.#gate, this.#openGate, this.#deps.cache.offlineStore(pin));
     this.#session = session;
+    this.#ivion = session;
     // 計測の記録もこの PC にあるので、キャッシュから開いたサイトでも引く。
     this.#sessionSiteId = siteId;
     // 3D モデルの保存先(ローカル)もこの PC にあるので、キャッシュから開いたサイトでも配置の範囲を渡す。
@@ -863,6 +869,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#deps.physicsIndex?.abortPut();
     this.#session?.close();
     this.#session = null;
+    this.#ivion = null;
     this.#volumeTarget = null;
     this.#scope = null;
     if (wasOpen) this.#emitSite(null);
@@ -878,13 +885,15 @@ export class Backend implements IpcHandlers, SiteScopes {
       this.#deps.bim?.siteClosed();
       this.#deps.viewer?.siteClosed();
     } else if (this.#session !== null) {
-      this.#deps.ai?.siteOpened({ ...site, source: this.#session });
+      // AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM は IVION のサイトにだけ知らせる(§72.1)。
+      const ivion = this.#ivion;
+      if (ivion !== null) this.#deps.ai?.siteOpened({ ...site, source: ivion });
       if (this.#selectedId !== null) {
         const instanceId = this.#selectedId;
         const pin = this.#deps.cache.offlinePins(instanceId).find((p) => p.siteId === site.scope.siteId);
         this.#deps.viewer?.siteOpened({ handle: site.handle, siteId: site.scope.siteId, source: this.#session, pinned: pin === undefined ? null : this.#deps.cache.viewerStore(pin), offline: this.#reasonOf(instanceId) !== null, disk: this.#deps.cache.viewerDisk(instanceId, site.scope.siteId) });
       }
-      if (this.#selectedId !== null) this.#deps.plates?.siteOpened({ ...site, instanceId: this.#selectedId, source: this.#session });
+      if (ivion !== null && this.#selectedId !== null) this.#deps.plates?.siteOpened({ ...site, instanceId: this.#selectedId, source: ivion });
       const instanceId = this.#volumeTarget?.instanceId ?? null;
       const siteId = site.scope.siteId;
       const crop = (): CropBox | null => (instanceId === null ? null : findCrop(this.#deps.settings.settings.crops, instanceId, siteId));
@@ -897,11 +906,13 @@ export class Backend implements IpcHandlers, SiteScopes {
           return { ok: false, error: e instanceof IvionError ? e.toResultError() : { kind: 'network' } };
         }
       };
-      this.#deps.mesh?.siteOpened({ ...site, source: session, crop, readFloors });
-      this.#deps.tiled?.siteOpened({ ...site, source: session, crop, readFloors });
-      const selected = this.#selectedId;
-      const siteName = (): string => (selected === null ? undefined : this.#siteRows.get(`${selected}|${siteId}`)?.name) ?? String(siteId);
-      this.#deps.bim?.siteOpened({ ...site, source: session, crop, readFloors, siteName });
+      if (ivion !== null) {
+        this.#deps.mesh?.siteOpened({ ...site, source: ivion, crop, readFloors });
+        this.#deps.tiled?.siteOpened({ ...site, source: ivion, crop, readFloors });
+        const selected = this.#selectedId;
+        const siteName = (): string => (selected === null ? undefined : this.#siteRows.get(`${selected}|${siteId}`)?.name) ?? String(siteId);
+        this.#deps.bim?.siteOpened({ ...site, source: ivion, crop, readFloors, siteName });
+      }
     }
   }
 
@@ -918,9 +929,16 @@ export class Backend implements IpcHandlers, SiteScopes {
   }
 
   /** 開いているサイトの番号でなければ aborted(機能設計 §1.3)。 */
-  #open(handle: number): SiteSession {
+  #open(handle: number): SiteSource {
     if (this.#session === null || this.#session.handle !== handle) throw new IvionError('aborted');
     return this.#session;
+  }
+
+  /** IVION にしか無い操作の口(詳細設計 §72.1)。開いているサイトの番号でなければ aborted、IVION のサイトでなければ unsupported。 */
+  #openIvion(handle: number): SiteSession {
+    this.#open(handle);
+    if (this.#ivion === null) throw new IvionError('unsupported');
+    return this.#ivion;
   }
 
   /** 応答の直前に handle を照合する(詳細設計 §5.7)。 */
@@ -983,8 +1001,9 @@ export class Backend implements IpcHandlers, SiteScopes {
       if (reason === 'unreachable') throw new IvionError('offline');
     }
     if (session === null || session.handle !== handle || instanceId === null) throw badArgument();
-    const name = this.#siteRows.get(`${instanceId}|${session.siteId}`)?.name ?? '';
-    return this.#deps.cache.createPin(instanceId, session.siteId, name, includePois);
+    const ivion = this.#openIvion(handle);
+    const name = this.#siteRows.get(`${instanceId}|${ivion.siteId}`)?.name ?? '';
+    return this.#deps.cache.createPin(instanceId, ivion.siteId, name, includePois);
   }
 
   cacheResume(pinId: string): Promise<void> {
@@ -1032,7 +1051,7 @@ export class Backend implements IpcHandlers, SiteScopes {
 
   /** キャッシュから開いているサイトの PIN が無くなったら閉じる(詳細設計 §8.10.4・§35.3)。 */
   #closeIfOfflinePinGone(instanceId: string, siteId: number): void {
-    if (this.#session?.offline !== true || this.#selectedId !== instanceId || this.#session.siteId !== siteId) return;
+    if (this.#ivion?.offline !== true || this.#selectedId !== instanceId || this.#ivion.siteId !== siteId) return;
     this.siteClose();
     const client = this.#connections.get(instanceId)?.client;
     const reason = this.#reasonOf(instanceId);
@@ -1179,19 +1198,19 @@ export class Backend implements IpcHandlers, SiteScopes {
 
   /** POIツールの書き込み(詳細設計 §26.8)。閉じた handle は aborted、オフラインは offline。 */
   poisCreate(handle: number, creates: readonly PoiCreate[]): Promise<PoiWriteResult> {
-    return this.#current(handle, this.#open(handle).createPois(creates));
+    return this.#current(handle, this.#openIvion(handle).createPois(creates));
   }
 
   poisUpdate(handle: number, updates: readonly PoiUpdate[]): Promise<PoiWriteResult> {
-    return this.#current(handle, this.#open(handle).updatePois(updates));
+    return this.#current(handle, this.#openIvion(handle).updatePois(updates));
   }
 
   poisDelete(handle: number, ids: readonly number[]): Promise<PoiDeleteResult> {
-    return this.#current(handle, this.#open(handle).deletePois(ids));
+    return this.#current(handle, this.#openIvion(handle).deletePois(ids));
   }
 
   poisGroups(handle: number): Promise<PoiGroupTree> {
-    return this.#current(handle, this.#open(handle).listPoiGroups());
+    return this.#current(handle, this.#openIvion(handle).listPoiGroups());
   }
 
   #idForUrl(url: string): string | undefined {

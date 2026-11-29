@@ -1,0 +1,16 @@
+# test-unit.yml の分割パーツ(手元の bundle を開く: サイトの読み込みの口 SiteSource と機能の有無)。帯は UT-9261 から(統合の手順 3 のタスクが順に足す)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通(vitest): SiteSession は site-session.test.ts と同じ偽の通信(test/main/site-fixture.ts の siteFixture)で作る(詳細設計 §72.1)。
+cases:
+  - id: UT-9261
+    type: blackbox
+    title: "SiteSession は SiteSource を満たし、capabilities は IVION のもの(全部 true)。BUNDLE_CAPABILITIES は同じ項目で全部 false"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/site-source.ts の SiteSource・src/main/site-session.ts の SiteSession.capabilities・src/shared/bridge-api.ts の IVION_CAPABILITIES・BUNDLE_CAPABILITIES"
+    design_ref: "detailed-design.md §72.1"
+    spec_file: packages/app/test/main/site-source.test.ts
+    implemented: true
+    input: "siteFixture の SiteSession を SiteSource の型の変数に入れる"
+    expected: "型検査が通り、capabilities は IVION_CAPABILITIES と等しく、その値は全部 true。BUNDLE_CAPABILITIES は IVION_CAPABILITIES と同じ項目で、値は全部 false"
