@@ -1,6 +1,6 @@
 # 統合の手順 3 の設計: データの入口を 2 つにする
 
-状態: **了承済み(2026-11-29)**。実装の計画は [integration-step3-plan.md](integration-step3-plan.md)。
+状態: **実装済み(2026-11-29)**。了承は 2026-11-29。実装で設計から変わった点は §10。実物の bundle での測定(§6 の「手で確かめる」)は未実施([integration-plan.md](integration-plan.md) §4.9)。実装の計画は [integration-step3-plan.md](integration-step3-plan.md)。
 書いた日: 2026-11-29。上位の計画は [integration-plan.md](integration-plan.md) §3 の手順 3。
 
 ## 1. 何をするか、なぜか
@@ -192,3 +192,23 @@ A を採る。B の整理は、要るようになったとき(手順 4 で bundl
 6. **解凍した点群を、閉じても残して使い回す**(§5.3)。開くたびの GB 級の解凍を避けるため。ディスクを使うので、上限を持って古いものから消す。
 7. **階と地図の読み手を、bundle-editor のアプリから core へ移す**(§5.3)。core に手を入れることになる。
 8. **SiteVantage のビルドが、直下の導入にも依るようになる**。読み取りプロセスを束ねるときに、core の依存(`yauzl`・`fast-png`)を直下の `node_modules` から読むため。今も「`npm ci` は直下と `packages/app` の両方で流す」決まりなので、手順は変わらない。
+
+## 10. 実装で変わったこと
+
+本文(§1〜§9)は了承したときのまま残し、実装で変わった点をここに並べる。今の作りの正は SiteVantage の機能設計・詳細設計 §72(`docs/features/site-vantage/functional-design/bundle-source.md`・`detailed-design/bundle-source.md`)と、bundle-editor の詳細設計 §1.37。
+
+| 設計の節 | 設計 | 実装 | なぜ |
+|---|---|---|---|
+| §5.1 の図 | main と読み取りプロセスの間は `MessagePort` | `utilityProcess` の `postMessage`(main ↔ 子)だけ。`MessagePort` は受け渡さない | 相手が main だけなので、口を増やさない(計画で決めた) |
+| §5.3(core の節) | — (計画は bundle-editor の詳細設計 §1.12) | §1.37 | §1.12 は配布物の節が使っていた |
+| §5.5 設定の鍵 | bundle の serial から作る | `bundle-` + serial の SHA-256 の 16 進の先頭 32 字(`bundleRecordKey`) | serial に記号や日本語があっても、保存先のフォルダ名の決まり(英数字とハイフン、64 字まで)を満たす |
+| §5.3 読み取りプロセスの起動 | (定めていない) | 入口が聞き手を置いた後に起動の合図 `ready` を送り、main は 10 秒(`READER_START_TIMEOUT_MS`)の間に `ready` も終了も来なければ `kill` して `invalid` で返す。`open` そのものには時間を限らない | 起動したまま応答しない子(中身の無い入口など)で、開く操作が返らなかった |
+| §5.3 束ね方 | (定めていない) | 読み取りプロセスの ESM の束の先頭にだけ `createRequire` で `require` を置く | core の依存の yauzl が CommonJS で `fs` を `require` し、そのままでは読み込みの時点で落ちた |
+| §5.3 空きの確かめ | 要る大きさと空きを出す | 読み取りプロセスの `noSpace` の `needBytes`・`freeBytes` を、main の `IvionError` の `stats` に載せて IPC の戻りで画面へ運び、画面が GB(10^9 バイト、小数 1 桁)で出す | 今の誤りの形(種類と `stats`)に足すだけで運べる |
+| §5.5 入口の行 | `InstanceView` に種類を足す | 1 つの型 `InstanceView` に `kind`(`ivion`・`bundle`)と、bundle の行だけの `path`・`missing` を足した。bundle の行は `auth: 'loggedIn'`・`connectivity: 'online'` を持ち、画面は `kind` を見てログインと通信の表示を出さない | 今の画面の「ログイン済みならサイトの一覧を読む」流れをそのまま通せる |
+| §5.6 使えない機能 | bundle を開いている間は押せない | 開いている途中も押せない(`SiteService.capabilities` は開き終える前も bundle の値) | 開き終えるまで押せない区画が一瞬押せるのを避けた |
+| §5.4 `tiled_maps` の高さ | — | カラーの地図の `scs_location` の z は階の床の範囲の下端(`zMin`) | `info.xml` は地図の高さを持たない。読み手と画面は xy だけを使う |
+| §5.3 読み取りプロセスの通信 | 読み取りプロセスは通信に出ない | `utilityProcess` は既定で Node の通信を使える。通信を断つ設定はせず、読み取りの側のコード(core の読むだけの入口)に通信の口が無いことで守る(E2E の FT-5043 が束の中身で見る) | Electron の `utilityProcess` に通信だけを断つ設定が無い |
+| §5.6 画面の図 | — | `docs/features/site-vantage/ui/` の図は足していない。詳細設計 §72.7 の文章と表が画面の説明 | 手順 3 は今の画面に入口を足しただけ |
+| §6 手で確かめる | 実物の見本の bundle(640 MB の級)で、点群とパノラマが出るまでの時間と作業フォルダの大きさを測る | 未実施。この機械に実物の bundle が無い。利用者に頼む | — |
+

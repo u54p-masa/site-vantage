@@ -419,7 +419,8 @@ async function start(): Promise<void> {
     const picked = process.env[TEST_BUNDLE_PICK_ENV];
     if (picked !== undefined && picked !== '') pickBundle = async () => picked;
   }
-  // 読み取りプロセスは utilityProcess で起こし、ReaderChild の形に包む。通信の権限は与えない(既定のまま)。
+  // 読み取りプロセスは utilityProcess で起こし、ReaderChild の形に包む。utilityProcess は既定で Node の通信を使えるが、
+  // 読み取りプロセスの束(core の読むだけの入口)は通信の口を持たないので通信に出ない(§72.6.6・§72.8)。
   const openReader: NonNullable<BackendDeps['openReader']> = (hooks) => {
     const child = utilityProcess.fork(BUNDLE_READER, [], { serviceName: 'site-vantage-bundle-reader' });
     const wrapped: ReaderChild = {

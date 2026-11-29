@@ -73,14 +73,17 @@
 | | 　18.3. I/F (L195) | 9.4KB | 口の一覧と役割の正は機能設計 §17.8。送り手の検査と Result は §3.2・§3.3 のと… |
 | | 　18.4. main (L273) | 8.0KB | 状態は idle・preparing・reading・fitting・fitted(結果を持ち保存を… |
 | | 　18.5. renderer (L315) | 11.0KB | 状態 | 持ち主 | 備考 | |
-| [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 16.6KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
+| [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 54.8KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
 | | 72. 手元の bundle を開く (L3) | 0.4KB |  |
-| | 　72.1. サイトの読み込みの口 `SiteSource` (L7) | 3.9KB | ファイル | 中身 | |
-| | 　72.2. core を読む口 (L68) | 0.9KB | bundle の読み取りプロセスが bundle-editor の core から使うものは、src… |
-| | 　72.3. 読み取りプロセスと、main との間の型 (L76) | 5.5KB | bundle の zip を読むのは、main が Electron の utilityProces… |
-| | 　72.4. 作業フォルダ (L115) | 2.4KB | hierarchy.bin・octree.bin を解凍して置く所。workRoot(main が決… |
-| | 　72.8. 守り (L127) | 0.8KB | 読み取りプロセスが開くのは、main が open で渡したパスだけ(パスを決めるのは main。レ… |
-| | 　72.9. 試験用の見本の bundle (L134) | 2.3KB | e2e/fake-ivion/sample-bundle.ts の makeSampleBundle… |
+| | 　72.1. サイトの読み込みの口 `SiteSource` (L7) | 4.3KB | ファイル | 中身 | |
+| | 　72.2. core を読む口 (L69) | 0.9KB | bundle の読み取りプロセスが bundle-editor の core から使うものは、src… |
+| | 　72.3. 読み取りプロセスと、main との間の型 (L77) | 5.7KB | bundle の zip を読むのは、main が Electron の utilityProces… |
+| | 　72.4. 作業フォルダ (L117) | 2.4KB | hierarchy.bin・octree.bin を解凍して置く所。workRoot(main が決… |
+| | 　72.5. main の側: `BundleSession` (L129) | 10.2KB | 読み取りプロセス(§72.3)への要求を、サイトの読み込みの口 SiteSource(§72.1)へ… |
+| | 　72.6. 入口の一覧と `Backend` の分岐 (L191) | 12.5KB | bundle を IVION のインスタンスと同じ入口の一覧に並べ、Backend(src/main… |
+| | 　72.7. 画面: 「bundle を開く」と bundle の行 (L278) | 14.8KB | 左パネルの入口の一覧に「bundle を開く」と bundle の行を足し、bundle の行を選ん… |
+| | 　72.8. 守り (L368) | 0.8KB | 読み取りプロセスが開くのは、main が open で渡したパスだけ(パスを決めるのは main。レ… |
+| | 　72.9. 試験用の見本の bundle (L375) | 2.3KB | e2e/fake-ivion/sample-bundle.ts の makeSampleBundle… |
 | [detailed-design/cache-delete.md](detailed-design/cache-delete.md) | (全体) | 13.3KB | 機能設計 §35 を実装の単位へ落とす。要件は §3.35(REQ-600〜REQ-605)。キャッ… |
 | | 35. キャッシュのインスタンス単位・サイト単位の削除 (L3) | 0.3KB |  |
 | | 　35.1. ファイル構成 (L7) | 1.9KB | ファイル | 新規 / 変更 | 中身 | |
@@ -746,6 +749,16 @@
 | | 　17.5. 分割と当てはめ (L133) | 10.3KB | 値はどれも仮置きで、§17.14 の合成の部屋と実データの 1 階分で決め直す。値は実行の記録に条件… |
 | | 　17.6. 部材のデータの型 (L215) | 3.0KB | 項目 | 中身 | |
 | | 　17.7. IFC4 と GLB への対応 (L268) | 4.2KB | スキーマは IFC4(ADD2 TC1)、単位はメートルとラジアン、座標はサイト座標とし、地理参照(… |
+| [functional-design/bundle-source.md](functional-design/bundle-source.md) | (全体) | 12.0KB | 要件 §3.78(REQ-1210〜REQ-1216)を実現する。詳細設計は detailed-de… |
+| | 72. 手元の bundle を開く (L3) | 0.4KB |  |
+| | 　72.1. 構成 (L7) | 2.0KB | レンダラ ──IPC(今のまま + bundles:add・bundle:progress)── m… |
+| | 　72.2. 画面の流れ (L25) | 2.1KB | 1. bundle を開く: 左パネルの接続先とサイトの節の、入口の一覧の見出しに「bundle を… |
+| | 　72.3. bundle で使えるもの・使えないもの (L35) | 2.0KB | 区分 | 機能 | |
+| | 　72.4. 開けないときの出し方 (L47) | 1.3KB | 開けなかった理由は、データセットの節と左パネルの bundle の状態に「bundle を開けません… |
+| | 　72.5. 記録の共有(serial) (L62) | 1.2KB | 計測・体積の計測・プロジェクト・ビュープリセット・サイトごとの設定(クロップ・スペースクリア・表示の… |
+| | 　72.6. 作業フォルダと空き (L69) | 0.6KB | 解凍した点群は、アプリのデータの置き場の下の bundle-work/ に bundle ごとのフォ… |
+| | 　72.7. 守り (L75) | 0.8KB | 読み取りプロセスが開くのは、main のファイルを選ぶ画面が返したパスと、覚えてある行のパスだけ。レ… |
+| | 　72.8. 試験 (L82) | 1.1KB | 要件 | 本書 | 機能試験 | |
 | [functional-design/cache-delete.md](functional-design/cache-delete.md) | (全体) | 10.6KB | 要件 §3.35(REQ-600〜REQ-605)を実現する。キャッシュの置き場・索引・PIN の台… |
 | | 35. キャッシュのインスタンス単位・サイト単位の削除 (L3) | 0.6KB |  |
 | | 　35.1. UI イメージ (L7) | 0.9KB | !キャッシュの削除の UI イメージ |
@@ -1278,42 +1291,42 @@
 | | 　10.10. エラー (L224) | 1.6KB | 失敗は体積の計測の節に出し、上端の帯は使わない。文言にトークン・URL を含めない。 |
 | | 　10.11. 対応関係 (L241) | 0.7KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
 | | 　10.12. 既知の制約 (L258) | 0.9KB | 上面の高さ: 上位 5% の値を使うので、格子の中で高さが変わる斜面と縁では高めに数える(要件 §4… |
-| [functional-design.md](functional-design.md) | (全体) | 51.7KB | feature: site-vantage |
-| | 1. アーキテクチャ設計 (L66) | 0.0KB |  |
-| | 　1.1. プロセス構成と責務 (L68) | 1.3KB | SiteVantage はリポジトリ直下の packages/app/ に置く独立した Electr… |
-| | 　1.2. 全体アーキとの関係 (L83) | 1.2KB | ng-apps のワークスペースにも bundle-editor のパッケージにも入れず、依存は p… |
-| | 　1.3. IPC の口 (L90) | 4.1KB | レンダラから呼べる操作はこの表と §8.2 の表と計測の口(§12.10)と 3D モデルの口(§1… |
-| | 　1.4. Electron の守り (L131) | 2.4KB | ウィンドウ: sandbox・contextIsolation を有効にし、nodeIntegrat… |
-| | 　1.5. パッケージ (L142) | 0.8KB | Windows x64 向けに、bundle-editor の package:win と同じ形の手… |
-| | 2. フロントエンド・UI 機能設計 (L148) | 0.0KB |  |
-| | 　2.1. UI イメージ (L150) | 1.1KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
-| | 　2.2. 画面の構成 (L180) | 0.5KB | 画面は 1 つで、ルーターを使わない。上からトップバー、その下に左ツールバー(§23)・左パネル・中… |
-| | 　2.3. トップバー (L186) | 1.4KB | 左から順に次を置く。意匠は §1.2 の値に従い、ボタンはアイコンのみで、名前をツールチップに出す。 |
-| | 　2.4. 左パネル (L200) | 4.5KB | 節は左ツールバー(§23)で 1 つずつ切り替える。「接続先とサイト」の節に上からインスタンス、ログ… |
-| | 　2.5. 中央パネル (L241) | 6.7KB | 中央パネルは上下・左右に分けたペインからなり(§58)、上の段の左のペイン(プライマリビュー)が 3… |
-| | 　2.6. 右パネル (L276) | 3.0KB | 節の見出しと操作の部品は §1.2 の比較の対象に合わせる。右ツールバー(§21)のアイコンで区画を… |
-| | 　2.7. パネルの開閉と幅 (L294) | 0.9KB | | 既定の幅 | 下限 | 上限 | |
-| | 　2.8. ダイアログ (L307) | 0.6KB | インスタンスの追加: URL と表示名の入力欄、キャンセル、追加。追加の押下でメインが判定し、拒否の… |
-| | 　2.9. 状態の持ち方 (L314) | 3.1KB | 状態 | 置き場所 | 永続化 | |
-| | 　2.10. エラー時の表示 (L387) | 2.8KB | 通信の失敗はメインが次の種別に分けて返し、レンダラが文言へ引く。文言にトークン・URL を含めない。… |
-| | 　2.11. i18n とテーマ (L420) | 0.8KB | 言語: Transloco で ja / en の辞書を持ち、画面の文言・知らせ・確認をすべて辞書か… |
-| | 3. サーバサイド機能設計 (L427) | 0.0KB |  |
-| | 　3.1. サーバの位置づけ (L429) | 0.3KB | 自前のサーバを持たない。外部のサーバは IVION インスタンスと、IVION が返す署名付き UR… |
-| | 　3.2. 使う IVION の口 (L433) | 2.0KB | {instance} は §2.4.1 で正規化した URL とする。認証は X-Authoriza… |
-| | 　3.3. 設定と保存の項目 (L459) | 2.2KB | 設定のファイルとトークンのファイルを Electron の userData の下に別々に持ち、どち… |
-| | 　3.4. 認証・認可 (L487) | 0.2KB | アクセストークンはメインのメモリにだけ持つ。JWT の exp で期限を読む。 |
-| | 5. 対応関係 (L492) | 2.0KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
-| | 6. 既知の制約 (L539) | 1.5KB | 拒否の見分け: 利用ガイドの確認の応答(authorized・exchanged・expired)に… |
+| [functional-design.md](functional-design.md) | (全体) | 51.8KB | feature: site-vantage |
+| | 1. アーキテクチャ設計 (L67) | 0.0KB |  |
+| | 　1.1. プロセス構成と責務 (L69) | 1.3KB | SiteVantage はリポジトリ直下の packages/app/ に置く独立した Electr… |
+| | 　1.2. 全体アーキとの関係 (L84) | 1.2KB | ng-apps のワークスペースにも bundle-editor のパッケージにも入れず、依存は p… |
+| | 　1.3. IPC の口 (L91) | 4.1KB | レンダラから呼べる操作はこの表と §8.2 の表と計測の口(§12.10)と 3D モデルの口(§1… |
+| | 　1.4. Electron の守り (L132) | 2.4KB | ウィンドウ: sandbox・contextIsolation を有効にし、nodeIntegrat… |
+| | 　1.5. パッケージ (L143) | 0.8KB | Windows x64 向けに、bundle-editor の package:win と同じ形の手… |
+| | 2. フロントエンド・UI 機能設計 (L149) | 0.0KB |  |
+| | 　2.1. UI イメージ (L151) | 1.1KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
+| | 　2.2. 画面の構成 (L181) | 0.5KB | 画面は 1 つで、ルーターを使わない。上からトップバー、その下に左ツールバー(§23)・左パネル・中… |
+| | 　2.3. トップバー (L187) | 1.4KB | 左から順に次を置く。意匠は §1.2 の値に従い、ボタンはアイコンのみで、名前をツールチップに出す。 |
+| | 　2.4. 左パネル (L201) | 4.5KB | 節は左ツールバー(§23)で 1 つずつ切り替える。「接続先とサイト」の節に上からインスタンス、ログ… |
+| | 　2.5. 中央パネル (L242) | 6.7KB | 中央パネルは上下・左右に分けたペインからなり(§58)、上の段の左のペイン(プライマリビュー)が 3… |
+| | 　2.6. 右パネル (L277) | 3.0KB | 節の見出しと操作の部品は §1.2 の比較の対象に合わせる。右ツールバー(§21)のアイコンで区画を… |
+| | 　2.7. パネルの開閉と幅 (L295) | 0.9KB | | 既定の幅 | 下限 | 上限 | |
+| | 　2.8. ダイアログ (L308) | 0.6KB | インスタンスの追加: URL と表示名の入力欄、キャンセル、追加。追加の押下でメインが判定し、拒否の… |
+| | 　2.9. 状態の持ち方 (L315) | 3.1KB | 状態 | 置き場所 | 永続化 | |
+| | 　2.10. エラー時の表示 (L388) | 2.8KB | 通信の失敗はメインが次の種別に分けて返し、レンダラが文言へ引く。文言にトークン・URL を含めない。… |
+| | 　2.11. i18n とテーマ (L421) | 0.8KB | 言語: Transloco で ja / en の辞書を持ち、画面の文言・知らせ・確認をすべて辞書か… |
+| | 3. サーバサイド機能設計 (L428) | 0.0KB |  |
+| | 　3.1. サーバの位置づけ (L430) | 0.3KB | 自前のサーバを持たない。外部のサーバは IVION インスタンスと、IVION が返す署名付き UR… |
+| | 　3.2. 使う IVION の口 (L434) | 2.0KB | {instance} は §2.4.1 で正規化した URL とする。認証は X-Authoriza… |
+| | 　3.3. 設定と保存の項目 (L460) | 2.2KB | 設定のファイルとトークンのファイルを Electron の userData の下に別々に持ち、どち… |
+| | 　3.4. 認証・認可 (L488) | 0.2KB | アクセストークンはメインのメモリにだけ持つ。JWT の exp で期限を読む。 |
+| | 5. 対応関係 (L493) | 2.1KB | 要件 (REQ) | 本書での実現方針 | 機能試験(test-functional.yml のケー… |
+| | 6. 既知の制約 (L541) | 1.5KB | 拒否の見分け: 利用ガイドの確認の応答(authorized・exchanged・expired)に… |
 | [model3d-porting.md](model3d-porting.md) | (全体) | 20.3KB | mmview2 の model3d-cad(3Dモデル配置)と model3d-library(3D… |
 | | 1. 見方 (L5) | 0.9KB | 扱いは次の 3 つのどれか 1 つにする。 |
 | | 2. 3Dモデル配置(model3d-cad) (L14) | 13.5KB | REQ | 題 | 扱い | SiteVantage での扱い | |
 | | 3. 3Dモデルライブラリ(model3d-library) (L149) | 5.1KB | REQ | 題 | 扱い | SiteVantage での扱い | |
 | | 4. 件数 (L206) | 0.2KB | 機能 | そのまま | 置き換え | 対象外 | 計 | |
-| [requirements/ai-label.md](requirements/ai-label.md) | (全体) | 49.9KB | 利用者は、パノラマ写真に写る物を語か文で指示して切り出し、その物にあたる点群の点に名前(ラベル)を付… |
+| [requirements/ai-label.md](requirements/ai-label.md) | (全体) | 50.4KB | 利用者は、パノラマ写真に写る物を語か文で指示して切り出し、その物にあたる点群の点に名前(ラベル)を付… |
 | | 　3.14. パノラマの物の切り出しと点群のラベル付け (L3) | 22.4KB |  |
-| | 　4.14. AI のラベル付けの非機能要件 (L198) | 8.7KB | OS: Windows x64(アプリと同じ)。推論の部品は Windows で直接動かし、互換の表… |
-| | 　5.14. AI のラベル付けの受入基準 (L272) | 13.5KB | ID | 受入基準 | 対応する総合試験 | |
-| | 　6.14. AI のラベル付けの制約・前提 (L343) | 4.9KB | SAM 3.1(Meta、2026-03-27 公開。Hugging Face facebook/s… |
+| | 　4.14. AI のラベル付けの非機能要件 (L198) | 9.1KB | OS: Windows x64(アプリと同じ)。推論の部品は Windows で直接動かし、互換の表… |
+| | 　5.14. AI のラベル付けの受入基準 (L273) | 13.5KB | ID | 受入基準 | 対応する総合試験 | |
+| | 　6.14. AI のラベル付けの制約・前提 (L344) | 4.9KB | SAM 3.1(Meta、2026-03-27 公開。Hugging Face facebook/s… |
 | [requirements/bim-residual.md](requirements/bim-residual.md) | (全体) | 28.1KB | 利用者は、部材の当てはめ(§3.17)をした範囲で、部材で説明できた点を除いた残りの点群を物ごとの塊… |
 | | 　3.19. 部材の残りの点群のオブジェクト化 (L3) | 13.6KB |  |
 | | 　4.19. オブジェクト化の非機能要件 (L146) | 3.1KB | 推論の部品の条件と互換の表は、部材の当てはめ(§4.17.1)に従う。GPU を要さない。 |
@@ -1324,6 +1337,10 @@
 | | 　4.17. 部材の当てはめの非機能要件 (L212) | 3.3KB | 推論の部品の条件は、メッシュ化(§3.16)が定める CPU のみの形の条件に従う。GPU を要さな… |
 | | 　5.17. 部材の当てはめの受入基準 (L257) | 9.6KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.17. 部材の当てはめの制約・前提 (L318) | 4.5KB | 推論の部品の導入・起動・通信の守りは AI のラベル付け(§3.14・§4.14・§6.14)に、C… |
+| [requirements/bundle-source.md](requirements/bundle-source.md) | (全体) | 6.9KB | IVION のサーバのサイトに加えて、手元の bundle のファイル(NavVis の機器が書き出… |
+| | 　3.78. 手元の bundle を開く (L3) | 4.5KB |  |
+| | 　5.78. 手元の bundle を開くの受入基準 (L52) | 1.4KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.78. 手元の bundle を開くの制約・前提 (L64) | 0.6KB | NVD(1 データセット分の zip。.nvd)は開かない。サイトの情報(階・地図)を持たず、扱いを… |
 | [requirements/cache-delete.md](requirements/cache-delete.md) | (全体) | 6.7KB | 利用者は、左パネルの「接続先とサイト」の節のインスタンスの行とサイトの行から、そのインスタンス全体(… |
 | | 　3.35. キャッシュのインスタンス単位・サイト単位の削除 (L3) | 4.1KB |  |
 | | 　4.35. キャッシュの削除の非機能要件 (L48) | 0.5KB | 消している間も画面は固まらない(ファイルの削除はメインのイベントループを止めずに 1 件ずつ行う)。 |
@@ -1534,30 +1551,30 @@
 | | 　4.70. ビュープリセットの非機能要件 (L53) | 0.3KB | 一覧の読み込みはローカルのファイルなので、読み込み中の帯を出さない。 |
 | | 　5.70. ビュープリセットの受入基準 (L59) | 1.6KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.70. ビュープリセットの制約・前提 (L71) | 1.2KB | 保存はこの PC のローカルだけで、他の PC や他の利用者とは共有しない。IVION の権限(表示… |
-| [requirements.md](requirements.md) | (全体) | 43.4KB | feature: site-vantage |
-| | 本文の分割(目次) (L13) | 6.4KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
-| | 1. 目的・背景 (L77) | 0.7KB | SiteVantage は、IVION の点群・パノラマ・POI をデータソースにして、ローカル P… |
-| | 2. スコープ (L84) | 0.0KB |  |
-| | 　2.1. 対象に含むもの (L86) | 2.4KB | 接続先の IVION インスタンスの追加・選択・削除 |
-| | 　2.2. 対象に含まないもの (L110) | 0.9KB | IVION のサイト地図(四分木のタイル)と点群から作る上面図の表示(パノラマの表示と 2D フロア… |
-| | 3. 機能要件 (L122) | 0.5KB | 要件に対応する総合試験のケース ID は「対応する総合試験」に示す。ケースが未作成のものは「未定」と… |
-| | 　3.1. 接続先のインスタンス (L128) | 1.7KB | REQ-1 インスタンスを追加する |
-| | 　3.2. ログイン (L151) | 2.6KB | REQ-4 ブラウザの承認でログインする |
-| | 　3.3. サイトとデータセット (L186) | 1.6KB | REQ-8 サイトを探して選ぶ |
-| | 　3.4. 点群の表示 (L204) | 4.7KB | REQ-10 点群をストリーミングで表示する |
-| | 　3.5. 画面 (L252) | 4.1KB | REQ-15 トップバーと 3 つのパネルで使う |
-| | 　3.6. 通信の失敗 (L291) | 1.6KB | REQ-20 サイトとデータセットの読み込みの失敗 |
-| | 4. 非機能要件 (L315) | 0.0KB |  |
-| | 　4.1. 性能 (L317) | 1.8KB | 測定の条件: GPU のある実機で、kke インスタンスのサイト RVCテスト２を、点の上限を既定の… |
-| | 　4.2. セキュリティ (L331) | 2.1KB | トークン: アクセストークン・refresh token・署名付き URL を、レンダラへ渡さない。 |
-| | 　4.3. 可用性・運用 (L345) | 1.0KB | Windows x64 を主な動作環境とする。Ubuntu 22.04 / 24.04 の x64 … |
-| | 　4.4. その他 (L354) | 0.2KB | i18n: 日本語と英語の辞書を持ち、画面の文言をコードに直接書かない(REQ-17)。 |
-| | 　4.5. 体積の精度 (L359) | 1.2KB | 確かめ方: 体積が既知の形を点群にして求め、真の値と比べる。地面は水平の平面とし、点は形の表面と地面… |
-| | 6. 制約・前提 (L368) | 0.0KB |  |
-| | 　6.1. 外部依存 (L370) | 0.6KB | IVION の REST API、IVION が使う HTTP 通信、Point Streaming… |
-| | 　6.2. 実装の前提 (L377) | 1.6KB | 置き場はリポジトリの packages/app/、構成は Electron + Angular 22… |
-| | 　6.3. 既知の制約 (L390) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
-| | 　6.4. 本書で補った値 (L398) | 5.5KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
+| [requirements.md](requirements.md) | (全体) | 43.5KB | feature: site-vantage |
+| | 本文の分割(目次) (L13) | 6.5KB | 本文は下表のファイルへ分けてある(規約: writing-conventions.md §4)。節番… |
+| | 1. 目的・背景 (L78) | 0.7KB | SiteVantage は、IVION の点群・パノラマ・POI をデータソースにして、ローカル P… |
+| | 2. スコープ (L85) | 0.0KB |  |
+| | 　2.1. 対象に含むもの (L87) | 2.4KB | 接続先の IVION インスタンスの追加・選択・削除 |
+| | 　2.2. 対象に含まないもの (L111) | 0.9KB | IVION のサイト地図(四分木のタイル)と点群から作る上面図の表示(パノラマの表示と 2D フロア… |
+| | 3. 機能要件 (L123) | 0.5KB | 要件に対応する総合試験のケース ID は「対応する総合試験」に示す。ケースが未作成のものは「未定」と… |
+| | 　3.1. 接続先のインスタンス (L129) | 1.7KB | REQ-1 インスタンスを追加する |
+| | 　3.2. ログイン (L152) | 2.6KB | REQ-4 ブラウザの承認でログインする |
+| | 　3.3. サイトとデータセット (L187) | 1.6KB | REQ-8 サイトを探して選ぶ |
+| | 　3.4. 点群の表示 (L205) | 4.7KB | REQ-10 点群をストリーミングで表示する |
+| | 　3.5. 画面 (L253) | 4.1KB | REQ-15 トップバーと 3 つのパネルで使う |
+| | 　3.6. 通信の失敗 (L292) | 1.6KB | REQ-20 サイトとデータセットの読み込みの失敗 |
+| | 4. 非機能要件 (L316) | 0.0KB |  |
+| | 　4.1. 性能 (L318) | 1.8KB | 測定の条件: GPU のある実機で、kke インスタンスのサイト RVCテスト２を、点の上限を既定の… |
+| | 　4.2. セキュリティ (L332) | 2.1KB | トークン: アクセストークン・refresh token・署名付き URL を、レンダラへ渡さない。 |
+| | 　4.3. 可用性・運用 (L346) | 1.0KB | Windows x64 を主な動作環境とする。Ubuntu 22.04 / 24.04 の x64 … |
+| | 　4.4. その他 (L355) | 0.2KB | i18n: 日本語と英語の辞書を持ち、画面の文言をコードに直接書かない(REQ-17)。 |
+| | 　4.5. 体積の精度 (L360) | 1.2KB | 確かめ方: 体積が既知の形を点群にして求め、真の値と比べる。地面は水平の平面とし、点は形の表面と地面… |
+| | 6. 制約・前提 (L369) | 0.0KB |  |
+| | 　6.1. 外部依存 (L371) | 0.6KB | IVION の REST API、IVION が使う HTTP 通信、Point Streaming… |
+| | 　6.2. 実装の前提 (L378) | 1.6KB | 置き場はリポジトリの packages/app/、構成は Electron + Angular 22… |
+| | 　6.3. 既知の制約 (L391) | 1.3KB | IVION が発行した refresh token を持たないセッション(Cognito の ID … |
+| | 　6.4. 本書で補った値 (L399) | 5.5KB | 次の要件の細部は確定事項に無く本書で仮に置いたもので、ユーザーが変えられる。 |
 | [test-functional.md](test-functional.md) | (全体) | 91.2KB | feature: site-vantage |
 | | 1. テストケース (L11) | 8.6KB | ケースの正は test-functional.yml の meta.parts が指す次のパーツ(こ… |
 | | 2. 前提環境 (L65) | 0.0KB |  |
@@ -1615,6 +1632,7 @@
 |---|---|---|---|
 | [test-functional/bim-residual.yml](test-functional/bim-residual.yml) | 定義 | 15 | FT-1400 〜 FT-1414 |
 | [test-functional/bim.yml](test-functional/bim.yml) | 定義 | 18 | FT-1200 〜 FT-1217 |
+| [test-functional/bundle-source.yml](test-functional/bundle-source.yml) | 定義 | 9 | FT-5035 〜 FT-5043 |
 | [test-functional/cache-delete.yml](test-functional/cache-delete.yml) | 定義 | 3 | FT-2300 〜 FT-2302 |
 | [test-functional/cache-diff.yml](test-functional/cache-diff.yml) | 定義 | 10 | FT-217 〜 FT-226 |
 | [test-functional/cache-download.yml](test-functional/cache-download.yml) | 定義 | 5 | FT-3100 〜 FT-3104 |
@@ -1720,7 +1738,7 @@
 | [test-unit/bim-residual-store.yml](test-unit/bim-residual-store.yml) | 定義 | 19 | UT-2660 〜 UT-W1422 |
 | [test-unit/bim-shared.yml](test-unit/bim-shared.yml) | 定義 | 29 | UT-2200 〜 UT-W1203 |
 | [test-unit/bim-store.yml](test-unit/bim-store.yml) | 定義 | 21 | UT-2260 〜 UT-W1222 |
-| [test-unit/bundle-source.yml](test-unit/bundle-source.yml) | 定義 | 21 | UT-9261 〜 UT-9324 |
+| [test-unit/bundle-source.yml](test-unit/bundle-source.yml) | 定義 | 86 | UT-9261 〜 UT-9346 |
 | [test-unit/cache-delete.yml](test-unit/cache-delete.yml) | 定義 | 11 | UT-4500 〜 UT-4550 |
 | [test-unit/cache-download.yml](test-unit/cache-download.yml) | 定義 | 29 | UT-6100 〜 UT-6155 |
 | [test-unit/cache-ipc.yml](test-unit/cache-ipc.yml) | 定義 | 29 | UT-520 〜 UT-W205 |

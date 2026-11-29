@@ -34,7 +34,7 @@ docs/
 |---|---|---|
 | 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。E2E はコンテナで動き、480 件が通る。落ちる 56 件は組み替えの前の基準として残した(§4.2。うち 12 件は原因を言い切れていない) |
 | 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 済み。フォルダの組み替え(§4.4)と、core の写しの置き換え(§4.5)。bundle-editor のアプリの写しは手順 5 で無くなる |
-| 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 設計は了承済み(2026-11-29。[integration-step3-design.md](integration-step3-design.md))。実装の計画を書いた([integration-step3-plan.md](integration-step3-plan.md)。8 タスク)。ブランチ `integration-step3` で実装中。段 1(`SiteSource` の切り出し。§4.6)と段 2(core の読むだけの入口と、階と地図の読み手の移動。§4.7)は済み。段 3(読み取りプロセスの中身・作業フォルダ・見本の bundle と、main の側の `BundleSession`。§4.8)まで済み。段 4(main の側の入口の一覧と `Backend` の分岐・IPC、画面の「bundle を開く」と bundle の行。§4.8)まで済み。製品の起動で見本の bundle が開くことを手で確かめた。段 5(bundle で使えない機能を押せなくする。§4.8)まで済み。残りは E2E |
+| 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 済み(2026-11-29。設計 [integration-step3-design.md](integration-step3-design.md)、計画 [integration-step3-plan.md](integration-step3-plan.md)、ブランチ `integration-step3`)。段 1〜6(§4.6〜§4.9)。左パネルの「bundle を開く」で手元の bundle を開き、点群・パノラマ・フロアマップ・階が IVION のサイトと同じ画面に出る。E2E 9 件(FT-5035〜FT-5043)が通る。残りは、実物の bundle での測定(手元に無い。利用者に頼む。§4.9)と、最後の全体のレビュー |
 | 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 未 |
 | 5 | bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる | 未 |
 
@@ -230,6 +230,48 @@ bundle の zip を読む読み取りプロセスの中身(`BundleReader`。Elect
 
 確かめたこと: `packages/app` の型検査とビルドは通る。単体試験は 8,283 件すべて通る(足したのは UT-9319〜UT-9323・UT-9344〜UT-9346)。
 
+### 4.9. 手順 3 の段 6: E2E・配布物・設計書のまとめ(2026-11-29。ブランチ `integration-step3`)
+
+見本の bundle(`e2e/fake-ivion/sample-bundle.ts`。偽の IVION の地図棟と同じ部屋)を「bundle を開く」で開く E2E を足し(`packages/app/e2e/bundle-open.spec.ts`・`e2e/support/bundle.ts`)、Linux の配布物に読み取りプロセスが入ることを確かめ、設計書をまとめた(SiteVantage の要件 §3.78・機能設計 §72・詳細設計 §72・機能試験の一覧 `test-functional/bundle-source.yml`)。
+
+手順 3 で決めた値(どれも作る人に任せた値。理由は SiteVantage の詳細設計 §72):
+
+| 項目 | 値 |
+|---|---|
+| `BUNDLE_SITE_ID`(bundle のサイトの ID) | 1 |
+| 記録の鍵 | `bundle-` + serial の SHA-256 の 16 進の先頭 32 字 |
+| `BUNDLE_WORK_LIMIT_BYTES`(作業フォルダの全体の上限) | 20 GiB |
+| `WORK_FREE_MARGIN_BYTES`(空きの余裕) | 512 MiB |
+| `NVR_KEEP`(メモリに持つ `.nvr`) | 4 本 |
+| `MAX_BUNDLE_ROWS`(bundle の行の上限) | 50 |
+| `READER_START_TIMEOUT_MS`(読み取りプロセスの起動の合図を待つ時間) | 10 秒 |
+| `READER_CLOSE_TIMEOUT_MS`(閉じるのを待つ時間) | 3 秒 |
+| 通信の型 | `utilityProcess` の `postMessage`(main ↔ 子)だけ |
+
+E2E(`npm run test:e2e -- e2e/bundle-open.spec.ts`。devcontainer の GPU の構成、Electron は SwiftShader):
+
+| ケース | 見ること | 結果 |
+|---|---|---|
+| FT-5035 | 「bundle を開く」でサイトの選択を経ずにデータセット 1 件と点群(22,325 点)が出る | 通る |
+| FT-5036 | パノラマの印 3 つ、印のクリックで撮影位置へ動き、パノラマの中央の画素が壁の色(偽の IVION の地図棟と同じ期待) | 通る |
+| FT-5037 | カラーの地図の部屋の中が床の色。カラーの地図を除いた bundle ではグリッドマップ(中が白・壁が黒) | 通る |
+| FT-5038 | 階の一覧に 1F | 通る |
+| FT-5039 | 計測が serial の鍵で保存され、起こし直して行から開くと戻る | 通る |
+| FT-5040 | 右の poi・models・library・aiLabel・plate・mesh・bim と左の poi・cache、計測の地理座標が押せず、ツールチップに理由 | 通る |
+| FT-5041 | 行を外しても記録は消えず、開き直すと計測が戻る | 通る |
+| FT-5042 | zip でないファイルで「bundle として読めません」、その後 IVION にログインできる | 通る |
+| FT-5043 | bundle を開いている間、偽の IVION(127.0.0.1)・遮断・レンダラ・main の Node のどれにも通信が 0 件。読み取りプロセスの束は通信のモジュールを読まない | 通る |
+
+最後の形で 9 件がそろって通った実行は 3 回(最後は `npm run test:e2e` の作り直しから)。書いている途中の失敗は、どれも試験の側の誤りだった: 選んでいる行の「開く」は接続し直さないこと(FT-5037)、計測の点を置く前に落ち着くのを待っていなかったこと(FT-5039)、レンダラから外への要求は CSP が要求の前に断つので遮断の数に出ないこと(FT-5043 の口の確かめ)。製品の不具合は見つからなかった。FT-5043 は、読み取りプロセス(`utilityProcess`)の中の通信を main から数えられないので、子の束の中身で見ている。解凍の進み具合の表示と空きの不足は、見本の bundle が小さく E2E では起こせないので、単体試験で見ている。
+
+今の E2E(手順 3 で触った所に近い spec を 1 つずつ): `ft-shell` 16・`ft-instance` 18・`ft-site` 9・`ft-view` 18・`pano-map` 7・`measure` 1・`crop` 1・`project-explorer` 2・`left-toolbar` 2・`cache` 2 がすべて通り、`right-toolbar` は 5 件のうち 1 件(右ツールバーの見本。基準の一覧にあり、理由も同じ `viewPreset` の期待の欠け)が落ちた。基準([e2e-known-failures.md](e2e-known-failures.md))に無い失敗は無い。基準の FT-29(`ft-instance`)は今回は通った。ほかの spec は流していない。
+
+配布物(`npm run package:linux`): AppImage まで組み立てたが、.deb の組み立てで止まった(electron-builder の fpm が `ar` を要し、devcontainer のイメージに binutils が無い)。そのため配布物の確かめ(`verify.ts`)は流れず、release/ は変わっていない。`--keep-work` で作業フォルダを残し、確かめのうち .deb の分を除いた全部(展開済みフォルダ・推論の部品・uv・CAD・AppImage)を同じ関数で当てると外れは 0 件だった。展開済みフォルダと AppImage の元に `dist/main/bundle-reader.mjs` が入り、ビルドの出力と同じ中身だった。試験の口の無い展開済みの配布物を起こし、main の `dialog.showOpenDialog` を Playwright から差し替えて見本の bundle を選ばせると、読み取りプロセスが起きて点群(22,325 点)が出た。Windows の配布物(`package:win`)は作っていない。.deb を作るには、イメージ([Dockerfile](../.devcontainer/Dockerfile))に binutils を足す必要がある(足していない)。
+
+**実物の bundle での測定は未実施**: 実物の bundle での測定(初回と 2 回目に点群が出るまでの時間、パノラマが出るまでの時間、作業フォルダの大きさ、カラーの地図の向きが点群と合うこと)は未実施。実物の bundle が手元に無いため(この機械に 100 MB を越える `.bundle`・`.zip` は無い)。利用者に頼む。値は作っていない。カラーの地図の向き(`info.xml` の向き)の符号は、見本の向きが 0 なので確かめられていない(`bundle-rows.ts` の `scs_orientation` の式は、偽の IVION の地図と同じ読み手で戻ることだけを単体試験 UT-9282 で見ている)。待ち時間の合格の線は、測った値を見て決める(設計 §6)。
+
+設計書で直したこと: 詳細設計 §72.7.1 の表の列のずれ、§72.6.4 の手順 4 の句点、§72.6.6 と `main.ts` のコメントの「子には通信の権限を与えない(既定のまま)」(`utilityProcess` は既定で Node の通信を使える。読み取りプロセスが通信に出ないのは、読み取りの側のコードに通信の口が無いから、と事実に合わせた)、§72.6.6 の `fork` の引数。設計 [integration-step3-design.md](integration-step3-design.md) は状態を「実装済み」にし、実装で変わった点を §10 に並べた(本文は変えていない)。
+
 ## 5. 切り出したもの
 
 rvc の `site-vantage` ブランチ(コミット `59b1ebf8d`)から、次のパスに触れた 1,122 コミットを、パスを変えずに取り出した。取り出した 3,108 ファイルが元と同じ中身であることを確かめてある。
@@ -246,6 +288,12 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
 
 - **rvc の開発の仕組み**: 設計書の検査のスクリプト(rvc の `tests/check_*.py`)、rvc の `CLAUDE.md` の規則、開発フローのプラグイン(rvc-dev-model)は持ってきていない。統合の手順 5 まではプラグインの流れを通さずに進め、一区切りついてから流れに乗せる(2026-11-29 に決めた)。検査のスクリプトと規則をどこまで持ってくるかは、そのときに決める。設計書には rvc のほかの文書(`docs/testing/README.md` など)へのリンクが少し残っている。
 - **`ng-apps/` の置き場**: `occt-import-js` の tgz と共有のスタイル(ビルドに要る)、mmview2 の辞書とソースの写し(試験の期待値)は、rvc と同じパスに置いてある。手順 2 の組み替えでは動かさなかった。このリポジトリの中の置き場(例: `vendor/`)へ移すかを決める。移すなら、参照している `package.json`・`styles.scss`・試験のパスを一緒に直す。
-- **階と地図の読み手の試験の置き場**: 段 2 で本体を core へ移したが、試験(bundle-editor のアプリの `test/reader/site-model.test.ts`・`site-map.test.ts`・`map-assets.test.ts` と `test/shared/site-map.test.ts`)はアプリに残した。core へ移すのは手順 5(アプリを消すとき)。
-- **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決めた。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。中身と、main の側の話し口・`BundleSession` は段 3 で作り、`utilityProcess` を起こして `Backend` へつなぐ所は段 4 の main の側で作った(§4.8)。試験用のビルドの起動で見本の bundle が開くことは段 4 の画面のタスクで手で確かめた(束ね方を 1 か所直した。§4.8)。配布物(`package:linux`・`package:win`)での起動と、配布物の検査(`scripts/package/verify.ts` の必須のファイル)に `bundle-reader.mjs` を足すかは、E2E(タスク 8)で見る。
+- **階と地図の読み手の試験の置き場(手順 5 へ送った)**: 段 2 で本体を core へ移したが、試験(bundle-editor のアプリの `test/reader/site-model.test.ts`・`site-map.test.ts`・`map-assets.test.ts` と `test/shared/site-map.test.ts`)はアプリに残した。core へ移すのは手順 5(アプリを消すとき)。
+- **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決め、実装した(§4.8・§4.9)。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。Linux の展開済みの配布物と AppImage に `bundle-reader.mjs` が入り、配布物で見本の bundle が開くことは確かめた(§4.9)。.deb(イメージに binutils が無く組み立てられない)と Windows の配布物(`package:win`)では確かめていない。
+- **次(手順 4)**: 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage へ移植する。操作体系は §2.1。core を動かすプロセスは、手順 3 の読み取りプロセス(`utilityProcess`。SiteVantage の詳細設計 §72.3)を土台にする。NVD を編集の対象にするか(手順 3 では開かない)も、ここで決める。手順 3 で押せなくした機能(AI のラベル付け・メッシュ・BIM・プレート・3D モデルの配置)を bundle で使えるようにするかは、手順 4 の後で扱う。
+- **手順 3 から残したもの**:
+  - 実物の bundle での測定(§4.9)。利用者に頼む。
+  - 最後の全体のレビュー(手順 3 のブランチ全体)。
+- **手順 5 へ送ったもの**: 階と地図の読み手の試験を core へ移す(上の「階と地図の読み手の試験の置き場」)。
+- **別に直すとよいもの**: `packages/app/test/main/ivion-client.test.ts` の UT-18 b は、手順 3 と関係なく main でも 10 回中 2 回ほど落ちるゆらぎ(タスク 6〜8 の確かめで何度か出て、流し直すと通った)。
 - **Mac 向けの配布物**: 今あるのは Windows と Linux の配布物だけ。

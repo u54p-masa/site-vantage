@@ -251,7 +251,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 1. `siteClose()` で前のサイトと開いている途中の読み取りプロセスを閉じ、`site:open` の世代を進める。
 2. ファイルが無ければ `notFound`(読み取りプロセスを起こさない)。
 3. `openReader` で読み取りプロセスを起こし、`#pendingReader` に置いて `open(path, bundleWorkRoot, BUNDLE_WORK_LIMIT_BYTES)` を送る。ここまでは同期で進める(待たない)。
-4. 開けなければ読み取りプロセスを閉じ、誤りをそのまま返す(`noSpace` の `stats` も IPC の戻りに載る。UT-9329)読み取りプロセスが起動の合図を返さなければ、`open` は `READER_START_TIMEOUT_MS` の後に `invalid` で返り、子は `kill` されている(§72.5.1)。選び直した別の bundle は開ける(UT-9340)。
+4. 開けなければ読み取りプロセスを閉じ、誤りをそのまま返す(`noSpace` の `stats` も IPC の戻りに載る。UT-9329)。読み取りプロセスが起動の合図を返さなければ、`open` は `READER_START_TIMEOUT_MS` の後に `invalid` で返り、子は `kill` されている(§72.5.1)。選び直した別の bundle は開ける(UT-9340)。
 5. 待っている間に別の `siteOpen`・選択・行の削除・`siteClose` が走っていれば(`siteClose` が `#pendingReader` を閉じるので `open` は `aborted` で返る。届いた後でも世代と選択が違えば)読み取りプロセスを閉じて `aborted`(UT-9311)。
 6. 要約から `BundleSession` を作り(門は IVION の表示と同じ `#gate`)、控えた通知を渡す(§72.5.3)。`#session`・`#bundle`・`#recordKey`・体積の対象を置く。
 7. ビューアにだけ `siteOpened({ handle, siteId: BUNDLE_SITE_ID, source: session, pinned: null, offline: false, disk: null })` を知らせる。AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM と、`onSiteChanged` の聞き手(3D モデル)には知らせない。閉じた知らせは今と同じに全部へ送る。
@@ -268,7 +268,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 #### 72.6.6. `main.ts` の配線
 
 - `pickBundle`: `dialog.showOpenDialog`(`properties: ['openFile']`、絞り込みは `bundle` と `zip`)。試験用のビルドで試験の口が有効なとき、環境変数 `SITE_VANTAGE_TEST_BUNDLE_PICK`(`test-hooks.ts` の `TEST_BUNDLE_PICK_ENV`)があれば、ダイアログを出さずにその値を返す(ほかの試験の口と同じ分岐の中)。
-- `openReader`: `utilityProcess.fork(join(APP_ROOT, 'dist', 'main', 'bundle-reader.mjs'))` を `ReaderChild`(§72.5.1)に合わせて包む(`postMessage`、`message` はメッセージそのもの、`exit` は終了の符号を捨てる、`kill`)。`utilityProcess` の `error`(致命的な失敗)も `exit` の聞き手へ渡す(client は 2 度目の終わりを無視する)。子には通信の権限を与えない(既定のまま)。
+- `openReader`: `utilityProcess.fork(join(APP_ROOT, 'dist', 'main', 'bundle-reader.mjs'), [], { serviceName: 'site-vantage-bundle-reader' })` を `ReaderChild`(§72.5.1)に合わせて包む(`postMessage`、`message` はメッセージそのもの、`exit` は終了の符号を捨てる、`kill`)。`utilityProcess` の `error`(致命的な失敗)も `exit` の聞き手へ渡す(client は 2 度目の終わりを無視する)。`utilityProcess` は既定で Node の通信を使えるので、通信を断つ設定はしていない。読み取りプロセスが通信に出ないのは、束ねる読み取りの側のコード(`reader-entry.ts` から辿れる core の読むだけの入口)に通信の口が無いから(§72.8。E2E の FT-5043 が束の中身で見る)。
 - `bundleWorkRoot`: `join(userData, 'bundle-work')`。`bundles` は `new BundleStore(settings)`。`sendBundleProgress` はほかの知らせと同じ `send`(試験の口の記録を通る)。
 - アプリを終えるとき(`before-quit`): `Backend.closeBundle()` が、bundle を開いている(開いている途中の)ときだけ `siteClose()` を呼び、読み取りプロセスを止める。IVION のサイトは今までどおり触らない。
 - `main.ts` は単体試験の対象外。包みは小さく保ち、起動できることは手での確かめと E2E で見る。
@@ -300,8 +300,8 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 | 見出しの下 | 「bundle を開く」の失敗(`bundleError`。次の `addBundle` で消す) | `bundle.addFailed`(`{reason}` は `errors.<kind>`) |
 | bundle の行(`data-kind="bundle"`) | 1 行目に名前、2 行目にパス(40 字を越えれば先頭を「…」にして末尾を残す。全体はツールチップ。`data-testid="bundle-path"`)。`missing` なら 3 行目に「ファイルが見つかりません」(`bundle-missing`) | `bundle.missing` |
 | 行のメニューの「削除」 | 今と同じ確認(`dialog`)。題は「「{name}」を一覧から外す」、本文は「一覧から外します。bundle のファイルと、計測などの記録は消えません。」、ボタンは「外す」。押すと今の `instancesRemove(id)` | `bundle.removeTitle`・`bundle.removeBody`・`bundle.remove` |
-| 入口の情報のサブパネル | 表示名・ファイル(パスの全体)・ファイルの状態(あり / ファイルが見つかりません)。URL・接続・ログイン・ユーザー名・通信・キャッシュは出さない(`instanceInfoRows`。UT-9342) |
-| サイトの情報のサブパネル | 今と同じ行から、ダウンロードとキャッシュの行を除く(`entryHasCache` が偽。UT-9342) | `bundle.info.path`・`bundle.info.file`・`bundle.info.fileFound` |
+| 入口の情報のサブパネル | 表示名・ファイル(パスの全体)・ファイルの状態(あり / ファイルが見つかりません)。URL・接続・ログイン・ユーザー名・通信・キャッシュは出さない(`instanceInfoRows`。UT-9342) | `bundle.info.path`・`bundle.info.file`・`bundle.info.fileFound`・`bundle.missing` |
+| サイトの情報のサブパネル | 今と同じ行から、ダウンロードとキャッシュの行を除く(`entryHasCache` が偽。UT-9342) | 今と同じ |
 
 - `addBundle()`: `bundlesAdd()` → 取り消し(null)なら何もしない。行が返れば一覧に足し(同じ ID の行があれば置き換え)、`select(id)` で接続する(未保存の確認を含めて今の接続と同じ道。UT-9315)。失敗は種別を `bundleError` に置く(`aborted` は置かない)。パスはレンダラから渡さない(ファイルは main がダイアログで選ぶ。§72.6.5)。
 - bundle の行はログインの状態を持たない(main が `auth: 'loggedIn'`・`connectivity: 'online'` を返す。§72.6.1)。上端のオフラインの印は出ない。上端の帯は、bundle の行を選んでいる間はユーザーメニュー(「ログイン中」)でなく、未ログインのときと同じ言語とテーマのボタンを出す(`top-bar.ts` の `loggedIn` が bundle の行では偽)。行のキャッシュの大きさは 0 なので出ない。

@@ -8,7 +8,7 @@ rvc リポジトリの `site-vantage` ブランチから、履歴つきで切り
 
 | フォルダ | 中身 |
 |---|---|
-| [packages/app/](packages/app/) | SiteVantage のアプリ(統合の土台)。独立した導入で、自分の `package-lock.json` と `node_modules` を持つ |
+| [packages/app/](packages/app/) | SiteVantage のアプリ(統合の土台)。IVION のサイトに加えて、手元の bundle を開いて見られる(統合の手順 3。左パネルの「bundle を開く」)。独立した導入で、自分の `package-lock.json` と `node_modules` を持つ |
 | [packages/core/](packages/core/) | bundle-editor の core ライブラリ(`@bundle-editor/core`) |
 | [packages/cli/](packages/cli/) | bundle-editor の CLI(`@bundle-editor/cli`) |
 | [packages/bundle-editor-app/](packages/bundle-editor-app/) | bundle-editor のアプリ(`@bundle-editor/app`)。編集の機能を SiteVantage へ移植し終えたら消す(統合の手順 5) |

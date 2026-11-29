@@ -62,6 +62,7 @@ updated: 2026-11-22
 | 69. 3D 表示で描く多角形・矩形の立体 | [functional-design/model3d-draw.md](functional-design/model3d-draw.md) |
 | 70. ビュープリセット | [functional-design/view-preset.md](functional-design/view-preset.md) |
 | 71. 2D フロアマップのギズモ | [functional-design/map-gizmo.md](functional-design/map-gizmo.md) |
+| 72. 手元の bundle を開く | [functional-design/bundle-source.md](functional-design/bundle-source.md) |
 
 ## 1. アーキテクチャ設計
 
@@ -524,6 +525,7 @@ stateDiagram-v2
 | REQ-1041〜REQ-1042 | §20 | §20.3.8・§20.3.9 |
 | REQ-1043〜REQ-1046 | §68 | §68.7 |
 | REQ-1060〜REQ-1069 | §69 | §69.11 |
+| REQ-1210〜REQ-1216 | §72 | §72.8 |
 | REQ-40〜REQ-47 | §8 | §8.6 |
 | REQ-50〜REQ-56 | §9 | §9.9 |
 | REQ-60〜REQ-69 | §10 | §10.11 |
