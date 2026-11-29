@@ -1,0 +1,170 @@
+# test-functional.yml の分割パーツ(手元の bundle を開く。FT-5035〜FT-5044 の帯。見本は packages/app/e2e/bundle-open.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
+# 見本の bundle は e2e/fake-ivion/sample-bundle.ts の makeSampleBundle()(偽 IVION の地図棟と同じ部屋・パノラマ 3 枚・カラーの地図・階 1F。詳細設計 §72.9)。
+# 手順 BO(準備): 作業フォルダの bundles/sample-office.bundle に見本の bundle を書き、SITE_VANTAGE_TEST_BUNDLE_PICK にそのパスを入れて手順 L で起こし(e2e/support/bundle.ts の launchWithBundle)、
+# 言語を日本語にし、左パネルの接続先とサイトの節で bundle-open を押す。bundle の行(instance-row の data-kind=bundle)の data-state が open になり、データセットの行が 1 件出て、落ち着くのを待つ。
+# 期待の値(撮影位置・壁の色・地図の床の色)は偽 IVION の地図棟(pano-map.yml)と同じ。bundle の画像の ID はデータセットの ID 1 × 1,000,000 + パノラマの番号(詳細設計 §72.5.2)。
+
+cases:
+  - id: FT-5035
+    title: 「bundle を開く」で見本の bundle を選ぶと、サイトの選択を経ずにデータセットの一覧が 1 件出て、点群が描かれる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1210"
+    design_ref: "機能設計 §72.2"
+    spec_file: packages/app/e2e/bundle-open.spec.ts
+    precondition: "手順 BO。"
+    steps:
+      - "site-list の数、bundle の行の文字と bundle-path、bundle-open-error の数を読む。"
+      - "データセットの節を出し、dataset-row の数と文字、dataset-toggle、dataset-extracting の数、view-drawn の点の数を読む。"
+    expected:
+      - "site-list は無い。行は sample-office を含み、パスは sample-office.bundle を含む。bundle-open-error は無い。"
+      - "dataset-row は 1 件で map-room を含み、表示が入っている。dataset-extracting は無く、描いた点は 0 より多い。"
+    cleanup: "§2.6"
+
+  - id: FT-5036
+    title: パノラマの印が 3 つ出て、印を押すと撮影位置へ動き、パノラマに入ると中央の画素が壁の色
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1210"
+    design_ref: "機能設計 §72.1、機能設計 §20.3"
+    spec_file: packages/app/e2e/bundle-open.spec.ts
+    precondition: "手順 BO。"
+    steps:
+      - "口 panoView の panos と markers の imageId を読む。"
+      - "画像 1000002 の印をクリックし、panoView の position を読む。"
+      - "view-kind-pano を押し、kind・currentId・stage を読む。"
+      - "ドラッグで向きを (yaw, pitch) = (0, 0)・(90, 0)・(180, −60) へ合わせ、3D 表示の中央 5 × 5 の画素の平均を読む。"
+    expected:
+      - "panos は 3、印の imageId は 1000001・1000002・1000003。"
+      - "position は地図棟のパノラマ 2 の撮影位置(サイト座標)から 0.01 m 以内。"
+      - "kind は pano、currentId は 1000002、stage は fine になる。"
+      - "中央の色は、撮影位置からその向きに見える部屋の面の色(+x は赤、+y は青、下は床の灰)との距離が 40 未満。"
+    cleanup: "§2.6"
+
+  - id: FT-5037
+    title: フロアマップにカラーの地図が出て部屋の床の色で、カラーの地図を持たない bundle ではグリッドマップが出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1210"
+    design_ref: "機能設計 §72.1、機能設計 §20.5"
+    spec_file: packages/app/e2e/bundle-open.spec.ts
+    precondition: "手順 BO。"
+    steps:
+      - "口 floorMap の drawn の tiles・pending・maps、reason、rotation、panos の imageId を読む。"
+      - "floor-map-canvas の、部屋の中 (4.5, 6.5) と部屋の外 (−3, 4)(地図棟のデータセット座標をサイト座標へ移した点)の画素を読む。"
+      - "同じパスの bundle を、bundle_<serial>/maps/building_*/ の 2 つのエントリを除いたものへ書き直し、bundle の行の instance-open を押して開き直す。floorMap の drawn の maps・tiles と、部屋の中と壁(y = 0 の辺)の画素を読む。"
+    expected:
+      - "tiles は 1 以上で pending は 0、maps は 0、reason は null、rotation は 0、印は 1000001〜1000003。"
+      - "部屋の中は地図棟の床の色 (200, 180, 150) との距離が 40 未満、部屋の外は 60 を越える。"
+      - "maps は 1、tiles は 0。部屋の中はカラーの地図の床の色から 30 を越えて離れ、壁より明るい(3 成分の和が 60 を越えて大きい)。"
+    cleanup: "§2.6"
+
+  - id: FT-5038
+    title: フロアマップの階の一覧に見本の階 1F が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1210"
+    design_ref: "機能設計 §72.1、機能設計 §20.5"
+    spec_file: packages/app/e2e/bundle-open.spec.ts
+    precondition: "手順 BO。"
+    steps:
+      - "口 floorMap の floors・floor・auto と、floor-map-floor の選択肢の文字を読む。"
+    expected:
+      - "floors は 1、floor は 0、auto は真。選択肢は自動と 1F の 2 つ。"
+    cleanup: "§2.6"
+
+  - id: FT-5039
+    title: 計測を 1 本置いてアプリを閉じ、起こし直して同じ行を選ぶと、bundle が開いて計測が残っている
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1211、REQ-1212"
+    design_ref: "機能設計 §72.5"
+    spec_file: packages/app/e2e/bundle-open.spec.ts
+    precondition: "手順 BO。"
+    steps:
+      - "計測の区画を出し、口 measurePick で点群に当たる 2 点を探して measure-kind-polyline で距離を 1 本置く(Enter で終える)。user-data の measurements/<鍵>/1.json を読む(鍵は bundle- + 見本の serial の SHA-256 の先頭 32 字)。"
+      - "アプリを閉じ、同じ user-data で起こす。bundle の行の instance-open を押し、開き終えるのを待つ。計測の区画の measure-row の数と、口 measure() の計測の ID と値を読む。"
+    expected:
+      - "1.json に計測が 1 件ある。"
+      - "bundle の行が 1 つあり、開ける。measure-row は 1 件で、ID と値は置いた計測と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-5040
+    title: bundle を開いている間、右の区画 poi・models・library・aiLabel・plate・mesh・bim と左の節 poi・cache が押せず、ツールチップに理由が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1215"
+    design_ref: "機能設計 §72.3"
+    spec_file: packages/app/e2e/bundle-open.spec.ts
+    precondition: "偽の推論の部品を導入済みにする(e2e/fake-inference/install.ts の writeFakeInstall。プレートとメッシュ化の区画を出すため)。手順 BO。"
+    steps:
+      - "right-tool-plate と right-tool-mesh が出るのを待ち、right-tool-<区画> の disabled と title を読む(poi・models・library・aiLabel・plate・mesh・bim と、measure・volume・hideVolume・viewPreset)。right-section-poi が見えるかを読む。"
+      - "left-tool-<節> の disabled と title を読む(poi・cache と site・dataset・project)。"
+      - "計測の区画を出し、measure-coords の geo の選択肢の disabled と、measure-coords の title を読む。"
+    expected:
+      - "poi・models・library・aiLabel・plate・mesh・bim は押せず、title は「{名前} — bundle では使えません」。measure・volume・hideVolume・viewPreset は押せ、title にその文は無い。right-section-poi は見えない。"
+      - "poi・cache は押せず、title は「{名前} — bundle では使えません」。site・dataset・project は押せる。"
+      - "geo は選べず、title は「… — bundle では使えません」。"
+    cleanup: "§2.6。導入の置き場(temp/site-vantage-ft/FT-5040-inference)も消す。"
+
+  - id: FT-5041
+    title: 行を消すと一覧から消え、もう一度同じ bundle を開くと計測が残っている
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1211、REQ-1212"
+    design_ref: "機能設計 §72.2、機能設計 §72.5"
+    spec_file: packages/app/e2e/bundle-open.spec.ts
+    precondition: "手順 BO。FT-5039 と同じ手順で距離を 1 本置き、measurements/<鍵>/1.json ができるのを待つ。"
+    steps:
+      - "bundle の行の instance-menu → instance-remove を押し、dialog の文字を読んで dialog-remove を押す。bundle の行の数、settings.json の bundles、1.json があるかを読む。"
+      - "bundle-open を押し、開き終えるのを待つ。計測の区画の measure-row の数と、口 measure() の計測の ID を読む。"
+    expected:
+      - "dialog は「bundle のファイルと、計測などの記録は消えません」を含む。bundle の行は無く、bundles は空、1.json は残っている。"
+      - "measure-row は 1 件で、ID は置いた計測と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-5042
+    title: zip でないファイルを選ぶと、理由が出て、アプリは落ちず、IVION の入口を選べる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1214"
+    design_ref: "機能設計 §72.4"
+    spec_file: packages/app/e2e/bundle-open.spec.ts
+    precondition: "接続先: 偽(§2.3 の表)。手順 BO の見本の bundle の代わりに、作業フォルダの bundles/broken.bundle に zip でない文字列を書く。手順 L で起こし、言語を日本語にして bundle-open を押す。"
+    steps:
+      - "bundle-open-error の文字、bundle-retry が見えるか、dataset-row の数を読む。"
+      - "F1 に手順 G を行い、site-list が見えるか、IVION の行の data-state、bundle の行の数を読む。"
+    expected:
+      - "bundle-open-error は「bundle として読めません」を含み、bundle-retry が見え、dataset-row は無い。"
+      - "site-list が見え、IVION の行は open、bundle の行は 1 つ残る。"
+    cleanup: "§2.6"
+
+  - id: FT-5043
+    title: bundle を開いている間、127.0.0.1 と外への通信が 1 件も出ない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1216"
+    design_ref: "機能設計 §72.7"
+    spec_file: packages/app/e2e/bundle-open.spec.ts
+    precondition: "接続先: 偽(§2.3 の表)。手順 BO の見本の bundle を書いて手順 L で起こし、F1 に手順 G を行う(127.0.0.1 の偽 IVION への要求が通る状態)。"
+    steps:
+      - "記録の口を置く: 偽 IVION の要求の記録、口 H の blocked、レンダラの要求(app:・blob:・data:・devtools: 以外)、main の diagnostics_channel の net.client.socket・undici:request:create・http.client.request.start。口が数えることを確かめるため、main から偽 IVION のポートへソケットを 1 本つなぎ、main の通信専用のセッション(ivion)で https://example.invalid/ へ fetch し、レンダラから自分の画面の URL を fetch する。その後に記録を 0 から始める。"
+      - "bundle-open を押して開き終えるのを待ち、パノラマの一覧と地図のタイルが出そろうのを待つ。画像 1000001 の印をクリックして view-kind-pano を押し、細かい写真まで待ってから view-kind-cloud で戻り、落ち着いてから 3 秒待つ。"
+      - "記録を読む。dist/main/bundle-reader.mjs が読み込むモジュールの名前と中身を読む。"
+    expected:
+      - "偽 IVION の記録はログインの分があり、main のソケットは 1 件以上、blocked は 1 増え、レンダラの要求の記録は 1 件以上(app: の URL)。"
+      - "—"
+      - "偽 IVION への要求は 0 件、blocked は増えず、レンダラの要求は 0 件、main の通信は 0 件。読み取りプロセスの束は http・https・http2・net・tls・dgram・dns を読み込まず、fetch(・WebSocket・XMLHttpRequest を含まない。"
+    note: "読み取りプロセス(utilityProcess)の中の通信は main から見えないので、束の中身で見る(実行中の子のソケットは数えていない)。"
+    cleanup: "§2.6"
