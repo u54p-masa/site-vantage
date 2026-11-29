@@ -1,6 +1,6 @@
 // site.service.ts(詳細設計 §4.2・§5.4・§5.7)。
 import { describe, expect, it, vi } from 'vitest';
-import type { ConnectivityChanged, SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
+import { BUNDLE_CAPABILITIES, IVION_CAPABILITIES, type ConnectivityChanged, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
 import { BridgeService } from '../../../src/renderer/services/bridge.service.ts';
 import { NodeDecoderService } from '../../../src/renderer/services/node-decoder.service.ts';
@@ -988,5 +988,35 @@ describe('UT-9341 解凍中の行が ready・failed になると、done・failed
         { ...base, id: 5, state: 'preparing' },
       ]),
     ).toEqual([{ id: 1, label: 'x', percent: 42 }]);
+  });
+});
+
+describe('UT-9344 SiteService.capabilities は開いているサイトのもので、開いていなければ IVION_CAPABILITIES(詳細設計 §72.7.6)', () => {
+  it('IVION: 開く前・開いた後・閉じた後', async () => {
+    const h = siteHarness({ siteOpen: vi.fn(async () => ok({ handle: 7, datasets: [], recordKey: 'a', capabilities: IVION_CAPABILITIES })) } as unknown as Partial<SiteVantageBridge>);
+    await flush();
+    expect(h.s.capabilities()).toEqual(IVION_CAPABILITIES);
+    await h.s.openSite(SITE);
+    expect(h.s.capabilities()).toEqual(IVION_CAPABILITIES);
+    h.s.closeSite();
+    expect(h.s.capabilities()).toEqual(IVION_CAPABILITIES);
+  });
+
+  it('bundle: 開いている途中から BUNDLE_CAPABILITIES、閉じると IVION_CAPABILITIES', async () => {
+    let finish!: () => void;
+    const siteOpen = vi.fn(() => new Promise((resolve) => (finish = () => resolve(ok({ handle: 9, datasets: [], recordKey: 'bundle-k', capabilities: BUNDLE_CAPABILITIES })))));
+    const h = siteHarness({ sitesList: vi.fn(async () => ok({ sites: [BUNDLE_SITE] })), siteOpen } as unknown as Partial<SiteVantageBridge>);
+    await flush();
+    h.s.selectionChanged(BUNDLE_ENTRY);
+    expect(h.s.capabilities()).toEqual(IVION_CAPABILITIES);
+    await flush();
+    expect(siteOpen).toHaveBeenCalledTimes(1);
+    expect(h.s.capabilities()).toEqual(BUNDLE_CAPABILITIES);
+    finish();
+    await flush();
+    expect(h.s.recordKey()).toBe('bundle-k');
+    expect(h.s.capabilities()).toEqual(BUNDLE_CAPABILITIES);
+    h.s.closeSite();
+    expect(h.s.capabilities()).toEqual(IVION_CAPABILITIES);
   });
 });

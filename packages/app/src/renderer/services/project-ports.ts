@@ -1,6 +1,6 @@
 // プロジェクトエクスプローラーの配線(詳細設計 §63.6)。他の機能のサービスから ProjectSources・ProjectActions を組む。
 // 各サービスは必要な口だけを Pick で受ける(試験で偽にする)。他の機能の画面と保存には手を入れない。
-import type { InstanceView, SiteView } from '../../shared/bridge-api.ts';
+import { IVION_CAPABILITIES, type InstanceView, type SiteCapabilities, type SiteView } from '../../shared/bridge-api.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import type { CameraKind } from '../../shared/dollhouse.ts';
 import type { RelatedLink, RefItemKind, SavedView } from '../../shared/project-api.ts';
@@ -50,8 +50,8 @@ export interface ProjectPortDeps {
   };
   readonly dollhouse: { camera(): { readonly value: CameraKind }; setCamera(kind: CameraKind): void };
   readonly pano: { kind(): string; back(): void };
-  /** settingsKey は開いているサイトの記録の鍵(詳細設計 §72.7.4。IVION はインスタンスの ID)。 */
-  readonly site: { readonly lookPort: LookPort | null; sites(): readonly SiteView[]; openSite(site: SiteView): Promise<void>; settingsKey(): string | null };
+  /** settingsKey は開いているサイトの記録の鍵(詳細設計 §72.7.4。IVION はインスタンスの ID)。capabilities は開いているサイトの機能の有無(§72.7.6)。 */
+  readonly site: { readonly lookPort: LookPort | null; sites(): readonly SiteView[]; openSite(site: SiteView): Promise<void>; settingsKey(): string | null; capabilities?(): SiteCapabilities };
   readonly instance: { selected(): Pick<InstanceView, 'id'> | null };
   /** 投影とカメラの種類の切り替えが当たるのを待つ(既定は 2 フレーム)。 */
   settle(): Promise<void>;
@@ -76,6 +76,7 @@ export function projectSources(d: ProjectPortDeps): ProjectSources {
   };
   return {
     candidates: (kind) => list(kind).sort((a, b) => a.name.localeCompare(b.name)),
+    ...(d.site.capabilities === undefined ? {} : { capabilities: () => d.site.capabilities?.() ?? IVION_CAPABILITIES }),
     nameOf: (kind: RefItemKind, ref: string): string | null => {
       switch (kind) {
         case 'poi':

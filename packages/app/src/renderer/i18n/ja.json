@@ -3100,6 +3100,7 @@
   },
   "bundle": {
     "open": "bundle を開く",
+    "unsupported": "{name} — bundle では使えません",
     "missing": "ファイルが見つかりません",
     "extracting": "解凍中 {percent}%",
     "opening": "bundle を開いています…",

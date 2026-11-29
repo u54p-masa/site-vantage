@@ -6,7 +6,8 @@ import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { SiteService } from '../services/site.service.ts';
-import { LEFT_SECTION_ICONS, LEFT_SECTION_LABEL_KEYS, LEFT_TOOLBAR_ITEMS, disabledLeftSections, leftPanelParts, shownLeftSection } from './left-toolbar-layout.ts';
+import { unsupportedTitle } from '../services/bundle-entry.ts';
+import { LEFT_SECTION_ICONS, LEFT_SECTION_LABEL_KEYS, LEFT_TOOLBAR_ITEMS, disabledLeftSections, leftPanelParts, shownLeftSection, unsupportedLeftSections } from './left-toolbar-layout.ts';
 import { pressSection } from './right-toolbar-layout.ts';
 
 @Component({
@@ -15,7 +16,7 @@ import { pressSection } from './right-toolbar-layout.ts';
   template: `
     <div class="top" role="toolbar" aria-orientation="vertical" [attr.aria-label]="i18n.t('leftToolbar.label')">
       @for (id of items; track id) {
-        <button type="button" class="tool" [class.selected]="shown() === id" [attr.data-testid]="'left-tool-' + id" [disabled]="disabled().has(id)" [title]="i18n.t(labels[id])" [attr.aria-label]="i18n.t(labels[id])" [attr.aria-pressed]="shown() === id" (click)="press(id)">
+        <button type="button" class="tool" [class.selected]="shown() === id" [attr.data-testid]="'left-tool-' + id" [disabled]="disabled().has(id)" [title]="title(id)" [attr.aria-label]="title(id)" [attr.aria-pressed]="shown() === id" (click)="press(id)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons[id]" /></svg>
         </button>
       }
@@ -46,9 +47,16 @@ export class LeftToolbar {
     const s = this.#instances.selected();
     return leftPanelParts({ selected: s !== null, loggedIn: s?.auth === 'loggedIn', offlineSites: this.#site.sites().length > 0 || this.#site.selectedSite() !== null });
   });
-  protected readonly disabled = computed(() => disabledLeftSections(this.#parts(), this.#site.selectedSite() !== null));
+  protected readonly disabled = computed(() => disabledLeftSections(this.#parts(), this.#site.selectedSite() !== null, this.#site.capabilities()));
+  /** 開いているサイトが持たない機能の節(ツールチップに理由を出す。詳細設計 §72.7.6)。 */
+  readonly #unsupported = computed(() => unsupportedLeftSections(this.#site.capabilities()));
   /** 出している節(閉じている間は null)。 */
   protected readonly shown = computed<LeftSectionId | null>(() => (this.#left().open ? shownLeftSection(this.#left().section, this.disabled()) : null));
+
+  /** ボタンの title(機能の有無で押せない節は「名前 — bundle では使えません」。詳細設計 §72.7.6)。 */
+  protected title(id: LeftSectionId): string {
+    return unsupportedTitle((k, p) => this.i18n.t(k, p), this.i18n.t(this.labels[id]), this.#unsupported().has(id));
+  }
 
   /** アイコンの押下(機能設計 §23.4)。開閉と節を設定へ書く。閉じるときは覚えた節を書き換えない(§23.6)。 */
   protected press(id: LeftSectionId): void {

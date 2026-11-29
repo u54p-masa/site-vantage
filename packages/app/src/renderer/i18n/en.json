@@ -3100,6 +3100,7 @@
   },
   "bundle": {
     "open": "Open bundle",
+    "unsupported": "{name} — not available for bundles",
     "missing": "File not found",
     "extracting": "Extracting {percent}%",
     "opening": "Opening the bundle…",

@@ -5,7 +5,9 @@ import { MEASURE_EXPORT_FORMATS, type MeasureExportFormat } from '../../shared/m
 import { MeasureExportService } from '../services/measure-export.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MeasureService } from '../services/measure.service.ts';
+import { geoCoordsState, unsupportedTitle } from '../services/bundle-entry.ts';
 import { SettingsService } from '../services/settings.service.ts';
+import { SiteService } from '../services/site.service.ts';
 import { areaUnit, coordParts, formatAngle, formatArea, formatLength, formatNumber, formatSignedLength, lengthUnit, mainValue, measureFormatOf, pointText, reasonOf } from '../view/measure-format.ts';
 import { groupByFolder } from '../view/measure-edit.ts';
 import { measureValues } from '../view/measure-math.ts';
@@ -202,7 +204,7 @@ interface DetailRow {
         </div>
         <div class="units">
           <span class="digits-name">{{ i18n.t('measure.coords.title') }}</span>
-          <select data-testid="measure-coords" (change)="onCoords($event)" [attr.title]="measure.geo() === null ? i18n.t('measure.coords.unavailable') : null">
+          <select data-testid="measure-coords" (change)="onCoords($event)" [attr.title]="coordsTitle()">
             @for (c of coordOptions; track c) {
               <option [value]="c" [selected]="c === coords()" [disabled]="c === 'geo' && measure.geo() === null">{{ i18n.t('measure.coords.' + c) }}</option>
             }
@@ -280,6 +282,16 @@ export class MeasurePanel {
   /** 今出している座標系(地理基準の無いサイトは設定によらず site。機能設計 §12.22.2)。 */
   protected readonly coords = computed<MeasureCoords>(() => (this.format().geo === undefined ? 'site' : 'geo'));
   protected readonly coordOptions = MEASURE_COORDS;
+  readonly #site = inject(SiteService);
+  /**
+   * 座標系の選択のツールチップ。地理基準の無いサイトは今までどおりの案内(§13.22.4)、地理座標を持たないサイト(bundle)は
+   * 「地理座標 — bundle では使えません」(詳細設計 §72.7.6。bundle の地理基準は null なので、地理座標の選択肢は今の条件で押せない)。
+   */
+  protected readonly coordsTitle = computed<string | null>(() => {
+    const state = geoCoordsState(this.#site.capabilities(), this.measure.geo());
+    if (state === 'unsupported') return unsupportedTitle((k, p) => this.i18n.t(k, p), this.i18n.t('measure.coords.geo'), true);
+    return state === 'unavailable' ? this.i18n.t('measure.coords.unavailable') : null;
+  });
   protected readonly unitOptions = MEASURE_UNITS;
   protected readonly digitOptions = {
     length: range(MEASURE_DIGITS_LIMITS.length),

@@ -7,7 +7,9 @@ import { MeshService } from '../services/mesh.service.ts';
 import { Model3dStorageService } from '../services/model3d-storage.service.ts';
 import { PlateService } from '../services/plate.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
-import { RIGHT_SECTION_ICONS, RIGHT_SECTION_LABEL_KEYS, RIGHT_TOOLBAR_BOTTOM, RIGHT_TOOLBAR_MORE_ICON, bottomHeight, foldTopItems, hiddenSections, pressSection, shownSection, topItems } from './right-toolbar-layout.ts';
+import { unsupportedTitle } from '../services/bundle-entry.ts';
+import { SiteService } from '../services/site.service.ts';
+import { RIGHT_SECTION_ICONS, RIGHT_SECTION_LABEL_KEYS, RIGHT_TOOLBAR_BOTTOM, RIGHT_TOOLBAR_MORE_ICON, bottomHeight, disabledRightSections, foldTopItems, hiddenSections, pressSection, shownSection, topItems } from './right-toolbar-layout.ts';
 
 @Component({
   selector: 'sv-right-toolbar',
@@ -20,7 +22,7 @@ import { RIGHT_SECTION_ICONS, RIGHT_SECTION_LABEL_KEYS, RIGHT_TOOLBAR_BOTTOM, RI
           @if (item.divider) {
             <div class="divider" data-testid="right-toolbar-divider" aria-hidden="true"></div>
           }
-          <button type="button" class="tool" [class.selected]="shown() === item.id" [attr.data-testid]="'right-tool-' + item.id" [title]="i18n.t(labels[item.id])" [attr.aria-label]="i18n.t(labels[item.id])" [attr.aria-pressed]="shown() === item.id" (click)="press(item.id)">
+          <button type="button" class="tool" [class.selected]="shown() === item.id" [attr.data-testid]="'right-tool-' + item.id" [disabled]="disabled().has(item.id)" [title]="title(item.id)" [attr.aria-label]="title(item.id)" [attr.aria-pressed]="shown() === item.id" (click)="press(item.id)">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons[item.id]" /></svg>
           </button>
         }
@@ -33,7 +35,7 @@ import { RIGHT_SECTION_ICONS, RIGHT_SECTION_LABEL_KEYS, RIGHT_TOOLBAR_BOTTOM, RI
           @if (moreOpen()) {
             <div class="menu" role="menu">
               @for (item of overflow(); track item.id) {
-                <button type="button" role="menuitem" [class.selected]="shown() === item.id" [attr.data-testid]="'right-toolbar-more-' + item.id" (click)="press(item.id)">
+                <button type="button" role="menuitem" [class.selected]="shown() === item.id" [attr.data-testid]="'right-toolbar-more-' + item.id" [disabled]="disabled().has(item.id)" [title]="disabled().has(item.id) ? title(item.id) : null" (click)="press(item.id)">
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons[item.id]" /></svg>
                   <span>{{ i18n.t(labels[item.id]) }}</span>
                 </button>
@@ -46,7 +48,7 @@ import { RIGHT_SECTION_ICONS, RIGHT_SECTION_LABEL_KEYS, RIGHT_TOOLBAR_BOTTOM, RI
     @if (bottom.length > 0) {
     <div class="bottom" role="toolbar" aria-orientation="vertical" [attr.aria-label]="i18n.t('rightToolbar.label')">
       @for (id of bottom; track id) {
-        <button type="button" class="tool" [class.selected]="shown() === id" [attr.data-testid]="'right-tool-' + id" [title]="i18n.t(labels[id])" [attr.aria-label]="i18n.t(labels[id])" [attr.aria-pressed]="shown() === id" (click)="press(id)">
+        <button type="button" class="tool" [class.selected]="shown() === id" [attr.data-testid]="'right-tool-' + id" [disabled]="disabled().has(id)" [title]="title(id)" [attr.aria-label]="title(id)" [attr.aria-pressed]="shown() === id" (click)="press(id)">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path [attr.d]="icons[id]" /></svg>
         </button>
       }
@@ -61,14 +63,15 @@ import { RIGHT_SECTION_ICONS, RIGHT_SECTION_LABEL_KEYS, RIGHT_TOOLBAR_BOTTOM, RI
     .divider { flex: none; height: 1px; margin: 4px 0; background: var(--border); }
     button { padding: 0; color: var(--app-fg); background: transparent; border: none; cursor: pointer; }
     .tool { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; }
-    .tool:hover { background: var(--hover-bg); }
+    .tool:hover:not(:disabled) { background: var(--hover-bg); }
+    .tool:disabled, .menu button:disabled { opacity: 0.35; cursor: default; }
     .tool.selected { background: var(--active-bg); color: var(--accent); }
     svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
     svg .dots { stroke-width: 2.2; }
     .more-wrap { position: relative; }
     .menu { position: absolute; right: calc(100% + 2px); top: 0; min-width: 180px; padding: 4px 0; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 4px; box-shadow: 0 8px 24px var(--shadow); }
     .menu button { display: flex; align-items: center; column-gap: 8px; width: 100%; padding: 5px 12px; font-size: 12px; text-align: left; white-space: nowrap; }
-    .menu button:hover { background: var(--hover-bg); }
+    .menu button:hover:not(:disabled) { background: var(--hover-bg); }
     .menu button.selected { color: var(--accent); }
     .menu svg { width: 16px; height: 16px; flex: none; }
   `,
@@ -79,6 +82,7 @@ export class RightToolbar {
   readonly #storage = inject(Model3dStorageService);
   readonly #plate = inject(PlateService);
   readonly #mesh = inject(MeshService);
+  readonly #site = inject(SiteService);
   readonly #host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly labels = RIGHT_SECTION_LABEL_KEYS;
   protected readonly icons = RIGHT_SECTION_ICONS;
@@ -90,8 +94,10 @@ export class RightToolbar {
 
   readonly #right = computed(() => this.#settings.settings().panels.right);
   readonly #hidden = computed(() => hiddenSections({ plate: this.#plate.section().kind, mesh: this.#mesh.kind() }));
+  /** 開いているサイトが持たない機能の区画(押せない。詳細設計 §72.7.6)。 */
+  protected readonly disabled = computed(() => disabledRightSections(this.#site.capabilities()));
   /** 出している区画(閉じている間は null)。 */
-  protected readonly shown = computed<RightSectionId | null>(() => (this.#right().open ? shownSection(this.#right().section, this.#hidden()) : null));
+  protected readonly shown = computed<RightSectionId | null>(() => (this.#right().open ? shownSection(this.#right().section, this.#hidden(), this.disabled()) : null));
   protected readonly items = computed(() => topItems(this.#hidden()));
   protected readonly fold = computed(() => foldTopItems(this.items(), this.#height() - bottomHeight()));
   protected readonly overflow = computed(() => this.items().slice(this.fold().visibleCount));
@@ -101,6 +107,11 @@ export class RightToolbar {
     const observer = new ResizeObserver(() => this.#height.set(this.#host.clientHeight));
     observer.observe(this.#host);
     inject(DestroyRef).onDestroy(() => observer.disconnect());
+  }
+
+  /** ボタンの title(押せない区画は「名前 — bundle では使えません」。詳細設計 §72.7.6)。 */
+  protected title(id: RightSectionId): string {
+    return unsupportedTitle((k, p) => this.i18n.t(k, p), this.i18n.t(this.labels[id]), this.disabled().has(id));
   }
 
   /** アイコンの押下(機能設計 §21.4)。開閉と区画を設定へ書き、3D モデルとライブラリを出すときは保存先の状態を読み直す。 */

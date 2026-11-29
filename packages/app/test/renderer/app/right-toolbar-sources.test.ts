@@ -13,7 +13,9 @@ describe('右ツールバーの部品', () => {
     expect(src).toContain(`[attr.data-testid]="'right-tool-' + item.id"`);
     expect(src).toContain(`[attr.data-testid]="'right-tool-' + id"`);
     expect(src).toContain('[attr.aria-pressed]="shown() === item.id"');
-    expect(src).toContain('[title]="i18n.t(labels[item.id])" [attr.aria-label]="i18n.t(labels[item.id])"');
+    // title と aria-label は区画の名前。機能の有無で押せない区画(bundle)は disabled で「名前 — bundle では使えません」(詳細設計 §72.7.6)。
+    expect(src).toContain('[disabled]="disabled().has(item.id)" [title]="title(item.id)" [attr.aria-label]="title(item.id)"');
+    expect(src).toContain('unsupportedTitle((k, p) => this.i18n.t(k, p), this.i18n.t(this.labels[id]), this.disabled().has(id))');
     expect(src).toContain('role="toolbar" aria-orientation="vertical"');
     expect(src).toContain('data-testid="right-toolbar-more"');
     expect(src).toContain(`[attr.data-testid]="'right-toolbar-more-' + item.id"`);

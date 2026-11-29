@@ -2,8 +2,8 @@
 // bridge.service.ts と node-decoder.service.ts を NodeLoader でつなぎ、CloudView は Angular も IPC も知らない。
 import type { PhysicsKeyCloud } from '../../shared/model-physics.ts';
 import { datasetColorMap } from '../../shared/cloud-display.ts';
-import { computed, signal } from '@angular/core';
-import type { BundleProgress, ConnectivityChanged, DatasetOpened, InstanceView, OfflineReason, SiteView } from '../../shared/bridge-api.ts';
+import { computed, signal, type Signal } from '@angular/core';
+import type { BundleProgress, ConnectivityChanged, DatasetOpened, InstanceView, OfflineReason, SiteCapabilities, SiteView } from '../../shared/bridge-api.ts';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
 import { err, ok, type ErrorKind, type Result, type ResultError } from '../../shared/result.ts';
 import type { CloudStats, NodeLoader } from '../view/cloud-view.ts';
@@ -16,7 +16,7 @@ import { affineMatrix, siteBox, unionBoxes } from '../view/site-fit.ts';
 import type { SiteViewController } from '../view/site-view-controller.ts';
 import type { NodeBytes, ReadPlan, VolumeSource } from '../volume/volume-reader.ts';
 import type { BridgeService } from './bridge.service.ts';
-import { bundleErrorParams, isBundleEntry, settingsKey, shouldAutoOpen, type ExtractProgress } from './bundle-entry.ts';
+import { bundleErrorParams, isBundleEntry, settingsKey, shouldAutoOpen, siteCapabilities, type ExtractProgress } from './bundle-entry.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
 
 export const NOTICE_SITES = 'sites';
@@ -149,6 +149,10 @@ export class SiteService {
   readonly isBundle = computed(() => isBundleEntry(this.#entry()));
   /** 設定とプロジェクトを引く鍵(開いている(開いている途中を含む)サイトがあるときだけ。詳細設計 §72.7.4)。 */
   readonly settingsKey = computed(() => (this.selectedSite() === null ? null : settingsKey(this.recordKey(), this.#entry())));
+  /** site:open の戻りの capabilities(開く前・開いている途中・閉じた後は null)。 */
+  readonly #openedCapabilities = signal<SiteCapabilities | null>(null);
+  /** 開いているサイトの機能の有無(詳細設計 §72.7.6)。開いていないときは IVION_CAPABILITIES、bundle を開いている途中は BUNDLE_CAPABILITIES。 */
+  readonly capabilities: Signal<SiteCapabilities> = computed(() => siteCapabilities(this.#openedCapabilities(), this.#entry(), this.selectedSite() !== null));
   /** 一覧をキャッシュ(PIN)から返したときの理由。オンラインの一覧なら null(機能設計 §7.15.6)。 */
   readonly offline = signal<OfflineReason | null>(null);
   /** オフラインになって PIN していないサイトを閉じた(サイトの節に案内を出す。次に開くか選び直すまで)。 */
@@ -422,6 +426,7 @@ export class SiteService {
     this.#handle = opened.value.handle;
     this.openHandle.set(opened.value.handle);
     this.recordKey.set(opened.value.recordKey);
+    this.#openedCapabilities.set(opened.value.capabilities);
     this.#handleListener(this.#handle);
     this.#openContext = { handle: opened.value.handle, siteId: site.id, instanceUrl: this.#instance.url };
     this.datasetsState.set('ready');
@@ -539,6 +544,7 @@ export class SiteService {
     this.#handle = null;
     this.openHandle.set(null);
     this.recordKey.set(null);
+    this.#openedCapabilities.set(null);
     this.#preparing = 0;
     this.#siteAbort.abort();
     this.#siteAbort = new AbortController();

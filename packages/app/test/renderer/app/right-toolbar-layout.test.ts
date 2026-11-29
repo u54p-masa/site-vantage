@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { BUNDLE_CAPABILITIES, IVION_CAPABILITIES } from '../../../src/shared/bridge-api.ts';
 import { RIGHT_SECTIONS, type RightSectionId } from '../../../src/shared/right-sections.ts';
 import { KIND_ICONS } from '../../../src/renderer/app/measure-panel.ts';
 import {
@@ -13,6 +14,7 @@ import {
   RIGHT_TOOLBAR_PX,
   RIGHT_TOOL_PX,
   bottomHeight,
+  disabledRightSections,
   foldTopItems,
   hiddenSections,
   pressSection,
@@ -106,5 +108,37 @@ describe('右ツールバーの並び', () => {
       expect(typeof lookup(ja, key)).toBe('string');
       expect(typeof lookup(en, key)).toBe('string');
     }
+  });
+});
+
+describe('bundle で使えない区画(詳細設計 §72.7.6)', () => {
+  it('UT-9319 disabledRightSections は IVION では空、bundle では poi・models・library・aiLabel・plate・mesh・bim で、計測・体積・スペースクリア・ビュープリセットを含まない。理由の文言は ja と en にある', () => {
+    expect(disabledRightSections(IVION_CAPABILITIES).size).toBe(0);
+    const off = disabledRightSections(BUNDLE_CAPABILITIES);
+    expect([...off].sort()).toEqual(['aiLabel', 'bim', 'library', 'mesh', 'models', 'plate', 'poi']);
+    for (const id of ['measure', 'volume', 'hideVolume', 'viewPreset'] as const) expect(off.has(id)).toBe(false);
+    // 1 つずつ: その機能だけが偽なら、その区画だけ。
+    expect([...disabledRightSections({ ...IVION_CAPABILITIES, model3d: false })].sort()).toEqual(['library', 'models']);
+    expect([...disabledRightSections({ ...IVION_CAPABILITIES, geoRef: false, cache: false })]).toEqual([]);
+    for (const lang of ['ja', 'en']) {
+      const text = lookup(dict(lang), 'bundle.unsupported');
+      expect(typeof text, lang).toBe('string');
+      expect(text as string).toContain('{name}');
+    }
+    expect(lookup(dict('ja'), 'bundle.unsupported')).toBe('{name} — bundle では使えません');
+  });
+
+  it('UT-9321 覚えた区画が押せない区画なら、既定の区画、それも押せなければ並びで最初の押せる区画(measure)を出す', () => {
+    const off = disabledRightSections(BUNDLE_CAPABILITIES);
+    expect(shownSection('poi', set(), off)).toBe('measure');
+    expect(shownSection('models', set(), off)).toBe('measure');
+    expect(shownSection('plate', set('plate'), off)).toBe('measure');
+    expect(shownSection('volume', set(), off)).toBe('volume');
+    expect(shownSection('viewPreset', set('plate', 'mesh'), off)).toBe('viewPreset');
+    // IVION は今と同じ(押せない区画は無い)。
+    const none = disabledRightSections(IVION_CAPABILITIES);
+    expect(shownSection('poi', set(), none)).toBe('poi');
+    expect(shownSection('plate', set('plate'), none)).toBe('poi');
+    expect(shownSection('bim', set('plate', 'mesh'), none)).toBe('bim');
   });
 });

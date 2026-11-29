@@ -1,5 +1,6 @@
 // 左ツールバーの並び・出し分け・押せない節(詳細設計 §24.3、機能設計 §23.3〜§23.6)。Angular に依存しない。
 // 押下は右ツールバーと同じ pressSection(right-toolbar-layout.ts)を使う。
+import type { SiteCapabilities } from '../../shared/bridge-api.ts';
 import { DEFAULT_LEFT_SECTION, LEFT_SECTIONS, type LeftSectionId } from '../../shared/left-sections.ts';
 
 /** 並び(上から。区切りと「⋯」は持たない)。 */
@@ -41,14 +42,26 @@ export function leftPanelParts(s: { readonly selected: boolean; readonly loggedI
   return { login: true, sites: s.offlineSites };
 }
 
-/** 押せない節(機能設計 §23.5・§33.3・§63.3)。データセットの節はサイトの節を出していない間、POI とプロジェクトの節はサイトを開いていない間だけ押せない。キャッシュの節は常に押せる。 */
-export function disabledLeftSections(parts: LeftPanelParts, siteOpen: boolean): ReadonlySet<LeftSectionId> {
+/**
+ * 押せない節(機能設計 §23.5・§33.3・§63.3)。データセットの節はサイトの節を出していない間、POI とプロジェクトの節はサイトを開いていない間だけ押せない。
+ * キャッシュの節は IVION のサイトでは常に押せる。開いているサイトが持たない機能の節(bundle の poi・cache)も押せない(詳細設計 §72.7.6)。
+ */
+export function disabledLeftSections(parts: LeftPanelParts, siteOpen: boolean, c: SiteCapabilities): ReadonlySet<LeftSectionId> {
   const out = new Set<LeftSectionId>();
   if (!parts.sites) out.add('dataset');
   if (!siteOpen) {
     out.add('poi');
     out.add('project');
   }
+  for (const id of unsupportedLeftSections(c)) out.add(id);
+  return out;
+}
+
+/** 機能の有無で押せない節(詳細設計 §72.7.6)。ツールチップに理由を出すのはこの節だけ(サイトを開いていないことで押せない節には出さない)。 */
+export function unsupportedLeftSections(c: SiteCapabilities): ReadonlySet<LeftSectionId> {
+  const out = new Set<LeftSectionId>();
+  if (!c.poi) out.add('poi');
+  if (!c.cache) out.add('cache');
   return out;
 }
 

@@ -153,3 +153,18 @@ describe('UT-9230 画面・書き出し・地図・3D の配線と辞書', () =>
     expect(lookup(ja, 'measure.coords.geo')).toBe('地理座標(WGS 84)');
   });
 });
+
+describe('UT-9323 地理基準が null なら、座標系の設定が geo でも書き出しに地理座標の列を持たない(詳細設計 §72.7.6。bundle が通る今の道)', () => {
+  it('measureFormatOf は geo を持たず、CSV の頭と行はサイト座標の x・y・z', () => {
+    const settings = { measureDigits: { length: 3, area: 2, angle: 1 }, measureUnits: 'metric' as const, measureCoords: 'geo' as const };
+    const d = measureFormatOf(settings, null);
+    expect(d.geo).toBeUndefined();
+    const list = [meas('polyline', [[0, 0, 0], [1000, 500, 1.5]])];
+    const lines = dec(measureCsv(list, d.units, d.geo)).split('\r\n');
+    expect(lines[0]).toBe('name,kind,value,unit,point,x,y,z,color,folder,note');
+    expect(lines[0]).not.toBe(CSV_GEO_HEADER.join(','));
+    expect(lines[1]).toBe('polyline 1,polyline,1118.0350,m,1,0.0000,0.0000,0.0000,#f57c00,,');
+    // 地理基準があれば同じ設定で lon・lat・z になる(比べのため)。
+    expect(dec(measureCsv(list, 'metric', measureFormatOf(settings, geo).geo)).split('\r\n')[0]).toBe(CSV_GEO_HEADER.join(','));
+  });
+});

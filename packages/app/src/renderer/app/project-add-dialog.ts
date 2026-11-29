@@ -4,7 +4,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output, si
 import type { RefItemKind } from '../../shared/project-api.ts';
 import { refKey } from '../../shared/project-tree.ts';
 import { I18nService } from '../services/i18n.service.ts';
-import { CANDIDATE_KINDS, type CandidateKind, ProjectService } from '../services/project.service.ts';
+import { type CandidateKind, ProjectService } from '../services/project.service.ts';
 import { SiteService } from '../services/site.service.ts';
 
 type Tab = CandidateKind | 'related';
@@ -92,8 +92,10 @@ export class ProjectAddDialog {
   readonly nodeId = input.required<string>();
   readonly closed = output<void>();
 
-  protected readonly tabs = computed<readonly Tab[]>(() => [...CANDIDATE_KINDS, 'related']);
-  protected readonly tab = signal<Tab>('poi');
+  /** 種類のタブ。開いているサイトが持たない機能の種類(bundle の POI・3D モデル)は出さない(詳細設計 §72.7.6)。 */
+  protected readonly tabs = computed<readonly Tab[]>(() => [...this.#projects.candidateKinds(), 'related']);
+  /** 初めのタブは先頭の種類(IVION は poi。bundle はスペースクリア)。 */
+  protected readonly tab = signal<Tab>(this.tabs()[0] ?? 'related');
   protected readonly filter = signal('');
   protected readonly unassigned = signal(true);
   protected readonly checked = signal<ReadonlySet<string>>(new Set());

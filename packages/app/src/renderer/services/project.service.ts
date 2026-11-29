@@ -1,7 +1,7 @@
 // プロジェクトエクスプローラーのサービス(詳細設計 §63.5、機能設計 §63)。今のサイトの文書の写し・保存の列・取り込み先・各機能からの通知・アイテムを開く。
 // 判断は shared/project-tree.ts の純関数に寄せ、ここは「写しを替える → 保存する → 知らせる」だけを持つ。Angular の DI に依らない(試験で直接作る)。
 import { computed, signal } from '@angular/core';
-import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
+import { IVION_CAPABILITIES, type SiteCapabilities, type SiteVantageBridge } from '../../shared/bridge-api.ts';
 import { type ProjectDoc, type ProjectItem, type ProjectNode, type RefItemKind, type RelatedLink, type SavedView, normalizeProjectName } from '../../shared/project-api.ts';
 import * as tree from '../../shared/project-tree.ts';
 import { APP_TARGET_PREFIX, type NoticeService } from './notice.service.ts';
@@ -36,6 +36,8 @@ export interface ProjectSources {
   known(kind: RefItemKind): ReadonlySet<string> | null;
   /** 選択中の 3D モデルの ID(詳細設計 §63.5.1。正は Model3dSceneService.selectedId)。 */
   selectedModel(): string | null;
+  /** 開いているサイトの機能の有無(詳細設計 §72.7.6。正は SiteService.capabilities)。無ければ IVION_CAPABILITIES。 */
+  capabilities?(): SiteCapabilities;
 }
 
 /** 他の機能の操作の口(詳細設計 §63.6)。 */
@@ -115,9 +117,16 @@ export class ProjectService {
     const d = this.doc();
     return d === null || d.selectedProjectId === null ? null : (d.nodes.find((n) => n.id === d.selectedProjectId) ?? null);
   });
+  /** 開いているサイトの機能の有無(詳細設計 §72.7.6)。 */
+  readonly #capabilities = computed(() => this.#deps.sources.capabilities?.() ?? IVION_CAPABILITIES);
+  /** アイテムを足すダイアログの種類のタブ(関連プロジェクトを除く)。開いているサイトが持たない機能の種類は出さない(詳細設計 §72.7.6)。 */
+  readonly candidateKinds = computed<readonly CandidateKind[]>(() => {
+    const kinds = new Set<string>(tree.refKindsFor(this.#capabilities()));
+    return CANDIDATE_KINDS.filter((k) => kinds.has(k));
+  });
   readonly rows = computed(() => {
     const d = this.doc();
-    return d === null ? [] : tree.treeRows(d, d.selectedProjectId);
+    return d === null ? [] : tree.treeRows(d, d.selectedProjectId, this.#capabilities());
   });
   readonly intakePath = computed(() => {
     const d = this.doc();

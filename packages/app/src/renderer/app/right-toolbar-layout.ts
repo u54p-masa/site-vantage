@@ -1,5 +1,6 @@
 // 右ツールバーの並び・押下・畳み(詳細設計 §22.3、機能設計 §21.3・§21.4・§21.8)。Angular に依存しない。
 // 押下は mmview2 の right-toolbar-entry.util.ts の rightToolPress、畳みは right-toolbar-fold.util.ts の foldRightToolbarTopByHeight を写す。
+import type { SiteCapabilities } from '../../shared/bridge-api.ts';
 import { DEFAULT_RIGHT_SECTION, type RightSectionId } from '../../shared/right-sections.ts';
 
 /** 上段のまとまり(この順に並べ、まとまりの間に区切りを引く)。表示(display)は 2026-11-07 にペインの帯の表示設定へ移して除き、断面(clip)も 2026-11-07 に帯のクロップの設定(詳細設計 §10.15.5)へ移して除いた。 */
@@ -68,9 +69,32 @@ export function pressSection<T extends string = RightSectionId>(open: boolean, s
   return section === pressed ? { open: false, section } : { open: true, section: pressed };
 }
 
-/** 出す区画。覚えた区画のアイコンを出していない間は既定の区画(機能設計 §21.6)。 */
-export function shownSection(saved: RightSectionId, hidden: ReadonlySet<RightSectionId>): RightSectionId {
-  return hidden.has(saved) ? DEFAULT_RIGHT_SECTION : saved;
+const NO_SECTIONS: ReadonlySet<RightSectionId> = new Set();
+
+/**
+ * 出す区画。覚えた区画のアイコンを出していない・押せない間は既定の区画(機能設計 §21.6)。
+ * 既定の区画も押せない(bundle の poi)ときは、右ツールバーの並びで最初の押せる区画(詳細設計 §72.7.6)。覚えた区画は書き換えない。
+ */
+export function shownSection(saved: RightSectionId, hidden: ReadonlySet<RightSectionId>, disabled: ReadonlySet<RightSectionId> = NO_SECTIONS): RightSectionId {
+  const usable = (id: RightSectionId): boolean => !hidden.has(id) && !disabled.has(id);
+  if (usable(saved)) return saved;
+  if (usable(DEFAULT_RIGHT_SECTION)) return DEFAULT_RIGHT_SECTION;
+  return [...RIGHT_TOOLBAR_GROUPS.flat(), ...RIGHT_TOOLBAR_BOTTOM].find(usable) ?? DEFAULT_RIGHT_SECTION;
+}
+
+/** 機能の有無で押せない区画(詳細設計 §72.7.6)。IVION のサイト(全部真)では空。 */
+export function disabledRightSections(c: SiteCapabilities): ReadonlySet<RightSectionId> {
+  const out = new Set<RightSectionId>();
+  if (!c.poi) out.add('poi');
+  if (!c.model3d) {
+    out.add('models');
+    out.add('library');
+  }
+  if (!c.aiLabel) out.add('aiLabel');
+  if (!c.plate) out.add('plate');
+  if (!c.mesh) out.add('mesh');
+  if (!c.bim) out.add('bim');
+  return out;
 }
 
 export interface RightToolbarItem {

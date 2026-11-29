@@ -741,10 +741,10 @@ export class Viewport implements OnDestroy {
   #pickHint: DropHint | undefined = undefined;
   readonly #off: (() => void)[] = [];
 
-  /** 3D モデルを置けるか(サイトを開いていて、保存先が使えて配置に書ける。機能設計 §13.11.1)。 */
+  /** 3D モデルを置けるか(サイトを開いていて、保存先が使えて配置に書ける。機能設計 §13.11.1)。3D モデルを持たないサイト(bundle)では置けない(右クリックのメニューの項目とライブラリからのドロップ。詳細設計 §72.7.6)。 */
   protected readonly canPlace = computed(() => {
     const s = this.#storage.status();
-    return this.site.selectedSite() !== null && s !== null && s.state === 'ready' && s.placementsWritable;
+    return this.site.selectedSite() !== null && this.site.capabilities().model3d && s !== null && s.state === 'ready' && s.placementsWritable;
   });
 
   protected paneOf(slot: PaneSlot): PaneSetting {

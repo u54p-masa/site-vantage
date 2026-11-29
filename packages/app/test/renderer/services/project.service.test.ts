@@ -1,5 +1,6 @@
 // ProjectService(詳細設計 §63.5)。偽の bridge・sources・actions で試す。
 import { describe, expect, it, vi } from 'vitest';
+import { BUNDLE_CAPABILITIES, IVION_CAPABILITIES } from '../../../src/shared/bridge-api.ts';
 import { EMPTY_PROJECT_DOC, type ProjectDoc, type ProjectItem, type SavedView } from '../../../src/shared/project-api.ts';
 import type { Result } from '../../../src/shared/result.ts';
 import { NOTICE_PROJECT_LOAD, NOTICE_PROJECT_OPEN, NOTICE_PROJECT_SAVE, type ProjectActions, ProjectService, type ProjectSources } from '../../../src/renderer/services/project.service.ts';
@@ -597,5 +598,28 @@ describe('ProjectService の選んだ行と 3D モデルの選択', () => {
     enter('g');
     await s.siteChanged(1, 7);
     expect(s.picking()).toBe(false);
+  });
+});
+
+describe('UT-9346 ProjectService は開いているサイトの機能の有無で、木の行と足すダイアログの種類を絞る(詳細設計 §72.7.6)', () => {
+  const items = (): ProjectItem[] => [
+    { id: 'i1', nodeId: 'p', kind: 'poi', ref: '1', name: '1', createdAt: 0 },
+    { id: 'i2', nodeId: 'p', kind: 'model3d', ref: 'm', name: 'm', createdAt: 0 },
+    measureItem('i3', 'p', 'x'),
+  ];
+  it('capabilities が無い・IVION なら今の行と 6 種類、bundle なら計測・体積・スペースクリア・ビュープリセットだけ', async () => {
+    const plain = make({ ...base(), items: items() });
+    await plain.s.siteChanged(1, 7);
+    expect(plain.s.rows().map((r) => r.id)).toEqual(['f', 'g', 'i1', 'i2', 'i3']);
+    expect(plain.s.candidateKinds()).toEqual(['poi', 'model3d', 'hideVolume', 'viewPreset', 'measure', 'volume']);
+    let caps = IVION_CAPABILITIES;
+    const m = make({ ...base(), items: items() }, { sources: { capabilities: () => caps } });
+    await m.s.siteChanged(1, 7);
+    expect(m.s.rows().map((r) => r.id)).toEqual(['f', 'g', 'i1', 'i2', 'i3']);
+    caps = BUNDLE_CAPABILITIES;
+    const b = make({ ...base(), items: items() }, { sources: { capabilities: () => caps } });
+    await b.s.siteChanged(1, 7);
+    expect(b.s.rows().map((r) => r.id)).toEqual(['f', 'g', 'i3']);
+    expect(b.s.candidateKinds()).toEqual(['hideVolume', 'viewPreset', 'measure', 'volume']);
   });
 });

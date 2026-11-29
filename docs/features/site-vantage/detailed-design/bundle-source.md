@@ -287,8 +287,10 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 | `src/renderer/app.config.ts`・`services/project-ports.ts` | 設定とプロジェクトの鍵を `site.settingsKey()` へ替える。`onBundleProgress` を `site.bundleProgress` へつなぐ |
 | `src/renderer/app/instance-panel.ts`・`info-rows.ts`・`confirm-dialog.ts`・`left-panel.ts`・`dataset-list.ts`・`top-bar.ts`・`site-info.ts` | 表示と配線だけ(判断は上の純関数とサービス) |
 | `src/renderer/i18n/ja.json`・`en.json` | `bundle.*` |
+| `src/renderer/app/right-toolbar-layout.ts`・`left-toolbar-layout.ts`・`src/shared/project-tree.ts` | bundle で使えない区画・節・プロジェクトの枝の純関数(§72.7.6) |
+| `src/renderer/app/right-toolbar.ts`・`right-panel.ts`・`left-toolbar.ts`・`left-panel.ts`・`measure-panel.ts`・`project-add-dialog.ts`・`viewport.ts`、`services/project.service.ts`・`project-ports.ts` | §72.7.6 の配線と表示 |
 
-画面の部品(`src/renderer/app/*.ts`)はカバレッジの対象外なので、判断は `bundle-entry.ts` とサービスに置いて単体試験で見る(UT-9315〜UT-9318・UT-9331〜UT-9335・UT-9341・UT-9342)。
+画面の部品(`src/renderer/app/*.ts`)はカバレッジの対象外なので、判断は `bundle-entry.ts` とサービスに置いて単体試験で見る(UT-9315〜UT-9318・UT-9331〜UT-9335・UT-9341・UT-9342。§72.7.6 は UT-9319〜UT-9323・UT-9344〜UT-9346)。
 
 #### 72.7.1. 入口の一覧
 
@@ -336,6 +338,32 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 | `unsupported` | `bundle.errors.unsupported` | この形式(NVD)は開けません |
 | `invalid` | `bundle.errors.invalid` | bundle として読めません |
 | `notFound` | `bundle.errors.notFound` | ファイルが見つかりません |
+
+#### 72.7.6. bundle で使えない機能を押せなくする
+
+bundle には IVION にしか無い情報・機能(POI、地理座標、キャッシュ、AI のラベル付け、メッシュ、BIM、プレート、3D モデルの配置)が無い。bundle を開いている間は、その入口のボタンを `disabled` にして理由をツールチップに出し、プロジェクトエクスプローラーの木からその枝を外す。IVION のサイトを開いているときと、サイトを開いていないときの画面は変えない(`IVION_CAPABILITIES` は全部真で、どの関数も今と同じ値を返す)。main の側は、IVION にしか無い操作を `unsupported` で断る(§72.1.4・§72.6.4)ので、画面の守りが漏れても書き込みは起きない。
+
+- `SiteService.capabilities`(`Signal<SiteCapabilities>`): `siteCapabilities(開いたときの値, 入口, サイトを選んでいるか)`(`bundle-entry.ts`)。`site:open` の戻りの `capabilities` があればそれ。無い間(開く前・開いている途中・閉じた後)は、bundle の入口でサイトを開いている途中なら `BUNDLE_CAPABILITIES`(開き終える前に押せない区画が一瞬押せるようにならないため)、ほかは `IVION_CAPABILITIES`(UT-9344)。
+
+| できること | 偽のときに押せなくするもの |
+|---|---|
+| `poi` | 右の区画 `poi`、左の節 `poi` |
+| `cache` | 左の節 `cache` |
+| `model3d` | 右の区画 `models`・`library`、3D 表示の右クリックのメニューの 3D モデルの項目とライブラリからのドロップ(`viewport.ts` の `canPlace`) |
+| `aiLabel` | 右の区画 `aiLabel` |
+| `plate` | 右の区画 `plate` |
+| `mesh` | 右の区画 `mesh` |
+| `bim` | 右の区画 `bim` |
+| `geoRef` | 計測の区画の、地理座標への切り替え |
+
+- 右: `disabledRightSections(c)`(UT-9319)。押せない区画のボタン(「⋯」のメニューの項目も)は `disabled`。区画は出したまま(`hiddenSections` のように除かない)。
+- 左: `disabledLeftSections(parts, siteOpen, c)` が今の決まりに `unsupportedLeftSections(c)`(`poi`・`cache`)を足す(UT-9320)。ツールチップに理由を出すのは `unsupportedLeftSections` の節だけ(サイトを開いていないことで押せない節には出さない)。
+- ツールチップ: 押せないボタンの `title`(と `aria-label`)は `unsupportedTitle(t, 名前, 押せないか)` で「{name} — bundle では使えません」(辞書の鍵 `bundle.unsupported`。`name` は今の `title` の文言)。押せるボタンは今の文言(UT-9345)。
+- 出す区画・節: 覚えた区画・節(設定の `panels.right.section`・`panels.left.section`)は書き換えない。押せないものなら、出すときだけ寄せる。右は `shownSection(覚えた区画, hidden, disabled)`: 覚えた区画が出せなければ既定の `poi`、それも押せなければ右ツールバーの並びで最初の押せる区画(bundle では `measure`。UT-9321)。左は今の `shownLeftSection`(既定の `site`)。bundle を閉じて IVION のサイトを開けば、覚えた区画に戻る。
+- 計測の座標系: bundle の地理基準は null(`BundleSession.readGeoRef`)なので、今の条件(地理基準が無ければ「地理座標」の選択肢を押せず、設定が `geo` でもサイト座標で出し、書き出しに地理座標の列を持たない。§13.22.4。UT-9323)をそのまま通る。選択のツールチップは `geoCoordsState(c, 地理基準)` が `unsupported` のとき「地理座標(WGS 84) — bundle では使えません」、`unavailable` のとき今の案内(UT-9345)。
+- プロジェクトの木: `refKindsFor(c)` は実体の種類(`REF_ITEM_KINDS`)から、`poi` が偽なら POI、`model3d` が偽なら 3D モデルを除く(bundle では スペースクリア・ビュープリセット・計測・体積)。`treeRows(doc, projectId, c)` はその種類のアイテムだけを出し(文書には残す)、フォルダの「子がある」もそれで数える。視点と関連プロジェクトは機能の一覧ではないので出す(UT-9322)。`ProjectService.rows` と `candidateKinds`(アイテムを足すダイアログの種類のタブ)は `ProjectSources.capabilities`(`project-ports.ts` が `SiteService.capabilities` をつなぐ。無ければ `IVION_CAPABILITIES`)で絞る(UT-9346)。ダイアログの初めのタブは先頭の種類(IVION は今と同じ `poi`)。
+
+ほかの入口(上端の帯・ビューのツールバー・ペインのメニュー・ショートカット・表示の設定・データセットの一覧とサイトの情報)は、IVION にしか無い機能へ入る道を持たないか、§72.7.1・§72.7.2 で bundle では出さない(サイトの一覧の PIN、サイトの情報のダウンロードとキャッシュ)。
 
 ### 72.8. 守り
 

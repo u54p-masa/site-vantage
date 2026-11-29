@@ -13,7 +13,9 @@ describe('左ツールバーの部品', () => {
     expect(src).toContain(`[attr.data-testid]="'left-tool-' + id"`);
     expect(src).toContain('[disabled]="disabled().has(id)"');
     expect(src).toContain('[attr.aria-pressed]="shown() === id"');
-    expect(src).toContain('[title]="i18n.t(labels[id])" [attr.aria-label]="i18n.t(labels[id])"');
+    // title と aria-label は節の名前。機能の有無で押せない節(bundle)は「名前 — bundle では使えません」(詳細設計 §72.7.6)。
+    expect(src).toContain('[title]="title(id)" [attr.aria-label]="title(id)"');
+    expect(src).toContain('unsupportedTitle((k, p) => this.i18n.t(k, p), this.i18n.t(this.labels[id]), this.#unsupported().has(id))');
     expect(src).toContain('role="toolbar" aria-orientation="vertical"');
     expect(src).toContain("i18n.t('leftToolbar.label')");
     for (const name of ['pressSection<LeftSectionId>(', 'shownLeftSection(', 'disabledLeftSections(', 'leftPanelParts(']) expect(src).toContain(name);

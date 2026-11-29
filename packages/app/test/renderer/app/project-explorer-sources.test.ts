@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { IVION_CAPABILITIES } from '../../../src/shared/bridge-api.ts';
 import { LEFT_SECTIONS } from '../../../src/shared/left-sections.ts';
 import { LEFT_SECTION_ICONS, LEFT_SECTION_LABEL_KEYS, disabledLeftSections } from '../../../src/renderer/app/left-toolbar-layout.ts';
 import { MeasureService } from '../../../src/renderer/services/measure.service.ts';
@@ -21,8 +22,8 @@ describe('プロジェクトエクスプローラーの区画', () => {
     expect(LEFT_SECTION_LABEL_KEYS.project).toBe('leftToolbar.section.project');
     expect(LEFT_SECTION_ICONS.project.length).toBeGreaterThan(0);
     for (const id of ['site', 'dataset', 'poi'] as const) expect(LEFT_SECTION_ICONS.project).not.toBe(LEFT_SECTION_ICONS[id]);
-    expect([...disabledLeftSections({ login: false, sites: true }, false)]).toEqual(['poi', 'project']);
-    expect(disabledLeftSections({ login: false, sites: true }, true).has('project')).toBe(false);
+    expect([...disabledLeftSections({ login: false, sites: true }, false, IVION_CAPABILITIES)]).toEqual(['poi', 'project']);
+    expect(disabledLeftSections({ login: false, sites: true }, true, IVION_CAPABILITIES).has('project')).toBe(false);
   });
 
   it('UT-6941 左パネルの区画と部品のテスト ID と、原文が引く辞書キーが ja と en にある', () => {

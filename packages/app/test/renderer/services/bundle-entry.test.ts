@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { InstanceView } from '../../../src/shared/bridge-api.ts';
-import { BUNDLE_ERROR_KINDS, bundleErrorParams, entryHasCache, extractPercent, isBundleEntry, openFailureText, settingsKey, shortenPath, shouldAutoOpen } from '../../../src/renderer/services/bundle-entry.ts';
+import { BUNDLE_CAPABILITIES, IVION_CAPABILITIES, type InstanceView } from '../../../src/shared/bridge-api.ts';
+import { BUNDLE_ERROR_KINDS, bundleErrorParams, entryHasCache, extractPercent, geoCoordsState, isBundleEntry, openFailureText, settingsKey, shortenPath, shouldAutoOpen, siteCapabilities, unsupportedTitle } from '../../../src/renderer/services/bundle-entry.ts';
 import { instanceInfoRows } from '../../../src/renderer/app/info-rows.ts';
 import { I1 } from './service-fakes.ts';
 
@@ -116,5 +116,32 @@ describe('UT-9342 bundle の入口では情報のサブパネルに接続・ダ�
     expect(entryHasCache(BUNDLE)).toBe(false);
     expect(entryHasCache(I1)).toBe(true);
     expect(entryHasCache(null)).toBe(false);
+  });
+});
+
+describe('UT-9344 開いているサイトの機能の有無(詳細設計 §72.7.6)', () => {
+  it('開き終えたら site:open の capabilities、bundle を開いている途中は BUNDLE_CAPABILITIES、ほかは IVION_CAPABILITIES', () => {
+    expect(siteCapabilities(BUNDLE_CAPABILITIES, BUNDLE, true)).toBe(BUNDLE_CAPABILITIES);
+    expect(siteCapabilities(IVION_CAPABILITIES, I1, true)).toBe(IVION_CAPABILITIES);
+    expect(siteCapabilities(null, BUNDLE, true)).toBe(BUNDLE_CAPABILITIES);
+    // サイトを開いていない間は、bundle の入口を選んでいても今の画面(IVION)。
+    expect(siteCapabilities(null, BUNDLE, false)).toBe(IVION_CAPABILITIES);
+    expect(siteCapabilities(null, I1, true)).toBe(IVION_CAPABILITIES);
+    expect(siteCapabilities(null, null, false)).toBe(IVION_CAPABILITIES);
+  });
+});
+
+describe('UT-9345 計測の地理座標の切り替えと、押せないボタンのツールチップ(詳細設計 §72.7.6)', () => {
+  const toGeo = (): [number, number, number] => [0, 0, 0];
+  it('geoCoordsState は geoRef が偽なら unsupported、地理基準が無ければ unavailable、あれば ok', () => {
+    expect(geoCoordsState(BUNDLE_CAPABILITIES, null)).toBe('unsupported');
+    expect(geoCoordsState(BUNDLE_CAPABILITIES, toGeo)).toBe('unsupported');
+    expect(geoCoordsState(IVION_CAPABILITIES, null)).toBe('unavailable');
+    expect(geoCoordsState(IVION_CAPABILITIES, toGeo)).toBe('ok');
+  });
+  it('unsupportedTitle は押せないときだけ「名前 — bundle では使えません」にする', () => {
+    const t = (key: string, params?: Readonly<Record<string, string | number>>): string => (key === 'bundle.unsupported' ? `${String(params?.['name'])} — bundle では使えません` : key);
+    expect(unsupportedTitle(t, 'POI', true)).toBe('POI — bundle では使えません');
+    expect(unsupportedTitle(t, 'POI', false)).toBe('POI');
   });
 });

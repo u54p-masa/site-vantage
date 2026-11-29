@@ -2,7 +2,8 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(vitest): SiteSession は site-session.test.ts と同じ偽の通信(test/main/site-fixture.ts の siteFixture)で作る(詳細設計 §72.1)。
 # 読み取りプロセスの試験(UT-9262〜UT-9280)と BundleSession の試験(UT-9281〜UT-9297。偽の読み取りプロセスは test/main/bundle/reader-harness.ts)と Backend の bundle の入口の試験(UT-9302〜UT-9313・UT-9327〜UT-9329。test/main/backend-harness.ts に偽の読み取りプロセスを渡す)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
-# 画面の試験(UT-9315〜UT-9318・UT-9331〜UT-9335・UT-9341・UT-9342)は test/renderer/services の偽の bridge(service-fakes.ts の instanceHarness・siteHarness)で見る(詳細設計 §72.7)。
+# 画面の試験(UT-9315〜UT-9318・UT-9331〜UT-9335・UT-9341・UT-9342・UT-9344・UT-9346)は test/renderer/services の偽の bridge(service-fakes.ts の instanceHarness・siteHarness)で見る(詳細設計 §72.7)。
+# bundle で使えない機能の試験(UT-9319〜UT-9323・UT-9344〜UT-9346)は、ツールバーの表・プロジェクトの木・計測の書き出しの純関数と、SiteService・ProjectService を偽の口で見る(詳細設計 §72.7.6)。
 cases:
   - id: UT-9261
     type: blackbox
@@ -940,3 +941,99 @@ cases:
     implemented: true
     input: "scripts/build.ts の本文、APP_FILES、揃った展開済みの木と、そこから bundle-reader.mjs を消した木"
     expected: "build.ts は reader-entry.ts を dist/main/bundle-reader.mjs へ出力し、APP_FILES に在り、揃った木は問題 0、消した木は app の置き場の問題で detail に bundle-reader.mjs"
+  - id: UT-9319
+    type: blackbox
+    title: "disabledRightSections は IVION では空、bundle では poi・models・library・aiLabel・plate・mesh・bim で、計測・体積・スペースクリア・ビュープリセットを含まない。理由の文言 bundle.unsupported が ja と en にある"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/right-toolbar-layout.ts の disabledRightSections、src/renderer/i18n/ja.json・en.json の bundle.unsupported"
+    design_ref: "detailed-design.md §72.7.6"
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "IVION_CAPABILITIES・BUNDLE_CAPABILITIES・model3d だけ偽・geoRef と cache だけ偽。ja と en の辞書"
+    expected: "IVION は空。bundle は [aiLabel, bim, library, mesh, models, plate, poi](並べ替えて)で measure・volume・hideVolume・viewPreset を含まない。model3d だけ偽は [library, models]、geoRef と cache だけ偽は空。bundle.unsupported は {name} を含み、ja は「{name} — bundle では使えません」"
+  - id: UT-9320
+    type: blackbox
+    title: "disabledLeftSections は bundle でサイトを開いているとき poi と cache を含み、site・dataset・project を含まない。IVION では今の結果と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/left-toolbar-layout.ts の disabledLeftSections・unsupportedLeftSections・shownLeftSection"
+    design_ref: "detailed-design.md §72.7.6"
+    spec_file: packages/app/test/renderer/app/left-toolbar-layout.test.ts
+    implemented: true
+    input: "({ login: false, sites: true }, true, BUNDLE_CAPABILITIES)。unsupportedLeftSections に両方。IVION_CAPABILITIES で parts 4 通り × siteOpen 真偽"
+    expected: "bundle は [cache, poi](並べ替えて)で、覚えた節 poi・cache は site、project は project。unsupportedLeftSections は bundle で [cache, poi]、IVION で空。IVION は今の表(サイトの節が無ければ dataset、サイトを開いていなければ poi・project)と同じ"
+  - id: UT-9321
+    type: blackbox
+    title: "覚えた区画が押せない区画なら、既定の区画、それも押せなければ右ツールバーの並びで最初の押せる区画(measure)を出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/right-toolbar-layout.ts の shownSection(第 3 引数 disabled)"
+    design_ref: "detailed-design.md §72.7.6"
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "disabled = disabledRightSections(BUNDLE_CAPABILITIES) で poi・models・plate(hidden にも plate)・volume・viewPreset。disabledRightSections(IVION_CAPABILITIES) で poi・plate(hidden)・bim"
+    expected: "bundle は poi・models・plate が measure、volume・viewPreset はそのまま。IVION は poi・poi・bim(今と同じ)"
+  - id: UT-9322
+    type: blackbox
+    title: "プロジェクトの木は、bundle では計測・体積・スペースクリア・ビュープリセットの枝だけになり、IVION では今の木と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/project-tree.ts の refKindsFor・treeRows(第 3 引数 c)"
+    design_ref: "detailed-design.md §72.7.6"
+    spec_file: packages/app/test/shared/project-tree.test.ts
+    implemented: true
+    input: "プロジェクトの直下に 6 種の実体・視点・関連、フォルダ A に POI だけ、フォルダ B に計測。refKindsFor に IVION・bundle・poi だけ偽"
+    expected: "refKindsFor は IVION で REF_ITEM_KINDS、bundle で [hideVolume, viewPreset, measure, volume]、poi だけ偽で POI を除く 5 種。IVION の treeRows は引数なしと同じ。bundle の行は POI と 3D モデルを出さず(視点と関連は残す)、A は子が無い扱い、B は子がある。文書は変えない"
+  - id: UT-9323
+    type: blackbox
+    title: "地理基準が null なら、座標系の設定が geo でも書き出しに地理座標の列を持たない(bundle が通る今の道の確かめ)"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/measure-format.ts の measureFormatOf、src/renderer/view/measure-export.ts の measureCsv"
+    design_ref: "detailed-design.md §72.7.6"
+    spec_file: packages/app/test/renderer/view/measure-coords.test.ts
+    implemented: true
+    input: "measureCoords が geo の設定と null の地理基準で measureFormatOf し、その units・geo で measureCsv。比べに同じ設定と偽の ToGeo"
+    expected: "geo を持たず、CSV の頭は name,kind,value,unit,point,x,y,z,color,folder,note(CSV_GEO_HEADER でない)で、行はサイト座標。ToGeo があれば頭は CSV_GEO_HEADER"
+  - id: UT-9344
+    type: blackbox
+    title: "SiteService.capabilities は開いているサイトのもので、開いていなければ IVION_CAPABILITIES。bundle を開いている途中は BUNDLE_CAPABILITIES"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/bundle-entry.ts の siteCapabilities、src/renderer/services/site.service.ts の SiteService.capabilities"
+    design_ref: "detailed-design.md §72.7.6"
+    spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
+    implemented: true
+    input: "(SiteService の部分は packages/app/test/renderer/services/site.service.test.ts)siteCapabilities に (開いたときの値 / null) × (bundle / IVION / null の入口) × (サイトを選んでいるか)。SiteService で IVION のサイトを開いて閉じる。bundle の入口を選び、site:open が返る前・返った後・閉じた後"
+    expected: "開いたときの値があればそれ、無ければ bundle の入口でサイトを選んでいるときだけ BUNDLE_CAPABILITIES、ほかは IVION_CAPABILITIES。SiteService は IVION で常に IVION_CAPABILITIES、bundle は選んだ直後は IVION、開いている途中と開いた後は BUNDLE、閉じると IVION"
+  - id: UT-9345
+    type: blackbox
+    title: "計測の地理座標の選択肢の状態と、押せないボタンのツールチップ"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/bundle-entry.ts の geoCoordsState・unsupportedTitle"
+    design_ref: "detailed-design.md §72.7.6"
+    spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
+    implemented: true
+    input: "geoCoordsState に BUNDLE / IVION と地理基準の有無。unsupportedTitle に 'POI' と真偽"
+    expected: "geoRef が偽なら地理基準によらず unsupported、IVION は地理基準が無ければ unavailable、あれば ok。unsupportedTitle は真で「POI — bundle では使えません」、偽で「POI」"
+  - id: UT-9346
+    type: blackbox
+    title: "ProjectService は開いているサイトの機能の有無で、木の行と足すダイアログの種類を絞る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/project.service.ts の ProjectService.rows・candidateKinds、ProjectSources.capabilities"
+    design_ref: "detailed-design.md §72.7.6"
+    spec_file: packages/app/test/renderer/services/project.service.test.ts
+    implemented: true
+    input: "POI・3D モデル・計測の 3 件を持つ文書を、capabilities の無い sources・IVION・bundle で読む"
+    expected: "capabilities が無い・IVION は今と同じ行(フォルダ 2 つと 3 件)と 6 種類。bundle は計測の行だけ(POI と 3D モデルを出さない)で、種類は [hideVolume, viewPreset, measure, volume]"

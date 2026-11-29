@@ -1,6 +1,8 @@
 // プロジェクトのツリーの純関数(詳細設計 §63.4)。
 import { describe, expect, it } from 'vitest';
 import { EMPTY_PROJECT_DOC, PROJECT_LIMITS, type ProjectDoc, type ProjectItem, type ProjectNode } from '../../src/shared/project-api.ts';
+import { BUNDLE_CAPABILITIES, IVION_CAPABILITIES } from '../../src/shared/bridge-api.ts';
+import { REF_ITEM_KINDS } from '../../src/shared/project-api.ts';
 import * as t from '../../src/shared/project-tree.ts';
 
 const node = (id: string, parentId: string | null, name = id): ProjectNode => ({ id, parentId, name, createdAt: 0 });
@@ -117,5 +119,35 @@ describe('プロジェクトのツリーの純関数', () => {
     expect(t.modelItemIn(d, 'P', 'z')).toBeUndefined();
     expect(t.modelItemIn(d, null, 'a')).toBeUndefined();
     expect(d).toEqual(before);
+  });
+});
+
+describe('bundle のプロジェクトの木(詳細設計 §72.7.6)', () => {
+  const item = (id: string, nodeId: string, kind: (typeof REF_ITEM_KINDS)[number]): ProjectItem => ({ id, nodeId, kind, ref: id, name: id, createdAt: 0 });
+  const related: ProjectItem = { id: 'r', nodeId: 'p', kind: 'related', name: 'r', createdAt: 0, link: { instanceId: 'i', siteId: 7, projectId: 'p1' } };
+  const d = doc(
+    [node('p', null), node('A', 'p'), node('B', 'p')],
+    [item('poi1', 'p', 'poi'), item('m3d', 'p', 'model3d'), item('hv', 'p', 'hideVolume'), item('vp', 'p', 'viewPreset'), item('me', 'p', 'measure'), item('vo', 'p', 'volume'), vp('v', 'p'), related, item('poi2', 'A', 'poi'), item('me2', 'B', 'measure')],
+    { expanded: ['A', 'B'] },
+  );
+
+  it('UT-9322 bundle では計測・体積・スペースクリア・ビュープリセットの枝だけになり、IVION では今の木と同じ', () => {
+    expect(t.refKindsFor(IVION_CAPABILITIES)).toEqual(REF_ITEM_KINDS);
+    expect(t.refKindsFor(BUNDLE_CAPABILITIES)).toEqual(['hideVolume', 'viewPreset', 'measure', 'volume']);
+    expect(t.refKindsFor({ ...IVION_CAPABILITIES, poi: false })).toEqual(['model3d', 'hideVolume', 'viewPreset', 'measure', 'volume']);
+    // IVION: 引数を渡しても渡さなくても今の木。
+    expect(t.treeRows(d, 'p', IVION_CAPABILITIES)).toEqual(t.treeRows(d, 'p'));
+    expect(t.treeRows(d, 'p').map((r) => r.id)).toEqual(['A', 'poi2', 'B', 'me2', 'poi1', 'm3d', 'hv', 'vp', 'me', 'vo', 'v', 'r']);
+    // bundle: POI と 3D モデルの行を出さず、POI だけを持つフォルダは子が無い扱い。視点と関連は機能の一覧ではないので残す。
+    const rows = t.treeRows(d, 'p', BUNDLE_CAPABILITIES);
+    expect(rows.map((r) => r.id)).toEqual(['A', 'B', 'me2', 'hv', 'vp', 'me', 'vo', 'v', 'r']);
+    const kinds = new Set(rows.flatMap((r) => (r.type === 'item' && r.item.kind !== 'viewpoint' && r.item.kind !== 'related' ? [r.item.kind] : [])));
+    expect([...kinds].sort()).toEqual(['hideVolume', 'measure', 'viewPreset', 'volume']);
+    const a = rows.find((r) => r.id === 'A');
+    expect(a?.type === 'node' && a.hasChildren).toBe(false);
+    const b = rows.find((r) => r.id === 'B');
+    expect(b?.type === 'node' && b.hasChildren).toBe(true);
+    // 文書は書き換えない。
+    expect(d.items).toHaveLength(10);
   });
 });

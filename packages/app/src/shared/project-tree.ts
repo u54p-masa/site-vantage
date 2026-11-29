@@ -1,6 +1,7 @@
 // プロジェクトのツリーの純関数(詳細設計 §63.4)。文書を替える関数は新しい文書を返し、引数を書き換えない。DOM も Angular も持たない。
 // 移植元は mmview2 の project-explorer-tree.ts の組み立ての考え方と、同じアイテムは 1 か所だけの鍵(itemKey)。
-import { PROJECT_LIMITS, type ProjectDoc, type ProjectItem, type ProjectNode, type RefItemKind, normalizeProjectName, projectItemKey } from './project-api.ts';
+import { IVION_CAPABILITIES, type SiteCapabilities } from './bridge-api.ts';
+import { PROJECT_LIMITS, REF_ITEM_KINDS, type ProjectDoc, type ProjectItem, type ProjectNode, type RefItemKind, normalizeProjectName, projectItemKey } from './project-api.ts';
 import { type Result, err, ok } from './result.ts';
 
 export const itemKey = projectItemKey;
@@ -225,19 +226,29 @@ export type TreeRow =
   | { readonly type: 'node'; readonly id: string; readonly depth: number; readonly node: ProjectNode; readonly expanded: boolean; readonly hasChildren: boolean }
   | { readonly type: 'item'; readonly id: string; readonly depth: number; readonly item: ProjectItem };
 
-/** 表示行。ノードの直下はフォルダを先、アイテムを後に並べ、展開していないフォルダの下は出さない。深さはプロジェクトの直下を 0 とする。 */
-export function treeRows(doc: ProjectDoc, projectId: string | null): TreeRow[] {
+/** 実体の種類のうち、その機能を持つサイトで出すもの(詳細設計 §72.7.6)。POI は poi、3D モデルは model3d が真のときだけ。並びは REF_ITEM_KINDS の順。 */
+export function refKindsFor(c: SiteCapabilities): readonly RefItemKind[] {
+  return REF_ITEM_KINDS.filter((k) => (k === 'poi' ? c.poi : k === 'model3d' ? c.model3d : true));
+}
+
+/**
+ * 表示行。ノードの直下はフォルダを先、アイテムを後に並べ、展開していないフォルダの下は出さない。深さはプロジェクトの直下を 0 とする。
+ * 開いているサイトが持たない機能のアイテム(bundle の POI・3D モデル)は出さない(文書には残す。詳細設計 §72.7.6)。視点と関連は機能の一覧ではないので出す。
+ */
+export function treeRows(doc: ProjectDoc, projectId: string | null, c: SiteCapabilities = IVION_CAPABILITIES): TreeRow[] {
   if (projectId === null || nodeOf(doc, projectId) === undefined) return [];
   const expanded = new Set(doc.expanded);
+  const kinds = new Set<string>(refKindsFor(c));
+  const shown = (i: ProjectItem): boolean => i.kind === 'viewpoint' || i.kind === 'related' || kinds.has(i.kind);
   const rows: TreeRow[] = [];
   const walk = (parentId: string, depth: number): void => {
     if (depth >= PROJECT_LIMITS.depth) return;
     for (const node of childNodes(doc, parentId)) {
       const open = expanded.has(node.id);
-      rows.push({ type: 'node', id: node.id, depth, node, expanded: open, hasChildren: doc.nodes.some((n) => n.parentId === node.id) || doc.items.some((i) => i.nodeId === node.id) });
+      rows.push({ type: 'node', id: node.id, depth, node, expanded: open, hasChildren: doc.nodes.some((n) => n.parentId === node.id) || doc.items.some((i) => i.nodeId === node.id && shown(i)) });
       if (open) walk(node.id, depth + 1);
     }
-    for (const item of childItems(doc, parentId)) rows.push({ type: 'item', id: item.id, depth, item });
+    for (const item of childItems(doc, parentId)) if (shown(item)) rows.push({ type: 'item', id: item.id, depth, item });
   };
   walk(projectId, 0);
   return rows;

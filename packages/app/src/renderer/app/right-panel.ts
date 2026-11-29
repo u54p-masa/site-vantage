@@ -23,7 +23,7 @@ import { Model3dIcon } from './model3d/model3d-icon.ts';
 import { Model3dSettingsPanel } from './model3d/model3d-settings.ts';
 import { PlateSection } from './plate-section.ts';
 import { PoiTools } from './poi-tools.ts';
-import { hiddenSections, shownSection } from './right-toolbar-layout.ts';
+import { disabledRightSections, hiddenSections, shownSection } from './right-toolbar-layout.ts';
 import { ViewPresetPanel } from './view-preset-panel.ts';
 import { VolumePanel } from './volume-panel.ts';
 
@@ -97,8 +97,8 @@ export class RightPanel {
   readonly #plate = inject(PlateService);
   readonly #mesh = inject(MeshService);
   readonly #hidden = computed(() => hiddenSections({ plate: this.#plate.section().kind, mesh: this.#mesh.kind() }));
-  /** 出している区画(右パネルは開いているときだけ置かれる)。 */
-  protected readonly shown = computed<RightSectionId>(() => shownSection(this.#settings.settings().panels.right.section, this.#hidden()));
+  /** 出している区画(右パネルは開いているときだけ置かれる)。開いているサイトが持たない機能の区画は出さず、押せる区画へ寄せる(詳細設計 §72.7.6)。 */
+  protected readonly shown = computed<RightSectionId>(() => shownSection(this.#settings.settings().panels.right.section, this.#hidden(), disabledRightSections(this.site.capabilities())));
   /** 保存先が使えない理由(使えるなら null)。 */
   protected readonly storageBlocked = computed(() => {
     const s = this.storage.status();

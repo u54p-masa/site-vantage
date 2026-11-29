@@ -108,7 +108,7 @@ export class LeftPanel {
   /** インスタンスが 1 件以上あるか(無ければインスタンスの情報のサブパネルを置かない)。 */
   protected readonly hasInstances = computed(() => this.#instances.instances().length > 0);
   /** 出している節(左パネルは開いているときだけ置かれる)。 */
-  protected readonly shown = computed<LeftSectionId>(() => shownLeftSection(this.#settings.settings().panels.left.section, disabledLeftSections(this.parts(), this.site.selectedSite() !== null)));
+  protected readonly shown = computed<LeftSectionId>(() => shownLeftSection(this.#settings.settings().panels.left.section, disabledLeftSections(this.parts(), this.site.selectedSite() !== null, this.site.capabilities())));
 
   constructor() {
     // 区画「プロジェクト」以外を出した・左パネルを閉じた(この部品が消えた)ら、画面から拾うモードを抜ける(機能設計 §63.6.1)。

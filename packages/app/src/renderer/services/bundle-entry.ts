@@ -1,6 +1,6 @@
 // bundle の入口の画面の判断(詳細設計 §72.7)。画面の部品は配線と表示だけを持ち、入口の種類で何を出すか・自動で開く条件・解凍の割合・開けなかった理由の文言はここで決める。
 import { GB_BYTES } from '../../shared/cache-api.ts';
-import type { InstanceView, SiteView } from '../../shared/bridge-api.ts';
+import { BUNDLE_CAPABILITIES, IVION_CAPABILITIES, type InstanceView, type SiteCapabilities, type SiteView } from '../../shared/bridge-api.ts';
 import type { ErrorKind, ResultError } from '../../shared/result.ts';
 import type { NoticeParams } from './notice.service.ts';
 import type { DatasetRow } from './site.service.ts';
@@ -82,4 +82,24 @@ export function openFailureText(n: { readonly kind: string; readonly params?: No
   if (!bundle) return { key: 'datasets.failed', reasonKey: `errors.${n.kind}`, params };
   const own = BUNDLE_ERROR_KINDS.includes(n.kind as ErrorKind) && (n.kind !== 'noSpace' || n.params !== undefined);
   return { key: 'bundle.openFailed', reasonKey: own ? `bundle.errors.${n.kind}` : `errors.${n.kind}`, params };
+}
+
+/**
+ * 開いているサイトの機能の有無(§72.7.6)。開き終えたら site:open の capabilities。bundle の入口でサイトを開いている途中は BUNDLE_CAPABILITIES
+ * (開き終える前に押せない区画が一瞬押せるようにならないため)。サイトを開いていない間と、IVION のサイトを開いている途中は IVION_CAPABILITIES(今の画面)。
+ */
+export function siteCapabilities(opened: SiteCapabilities | null, entry: Pick<InstanceView, 'kind'> | null, siteSelected: boolean): SiteCapabilities {
+  if (opened !== null) return opened;
+  return siteSelected && isBundleEntry(entry) ? BUNDLE_CAPABILITIES : IVION_CAPABILITIES;
+}
+
+/** 計測の座標系の「地理座標」の選択肢の状態(§72.7.6)。サイトが地理座標を持たない(bundle)なら unsupported、地理基準が読めていなければ unavailable(§13.22.4)。 */
+export function geoCoordsState(c: SiteCapabilities, toGeo: unknown): 'ok' | 'unavailable' | 'unsupported' {
+  if (!c.geoRef) return 'unsupported';
+  return toGeo === null ? 'unavailable' : 'ok';
+}
+
+/** 押せないボタンのツールチップ(§72.7.6)。押せないときだけ「{name} — bundle では使えません」(bundle.unsupported)。name は今の title の文言。 */
+export function unsupportedTitle(t: (key: string, params?: Readonly<Record<string, string | number>>) => string, name: string, unsupported: boolean): string {
+  return unsupported ? t('bundle.unsupported', { name }) : name;
 }

@@ -131,7 +131,7 @@ cases:
     spec_file: packages/app/test/renderer/app/left-toolbar-sources.test.ts
     implemented: true
     input: "join(process.cwd(), 'src/renderer') の app/left-toolbar.ts を読む"
-    expected: "left-tool-<ID> の testId・[disabled]・[attr.aria-pressed]・title と aria-label の辞書引き・role=\"toolbar\" aria-orientation=\"vertical\"・leftToolbar.label を持ち、pressSection・shownLeftSection・disabledLeftSections を使う"
+    expected: "left-tool-<ID> の testId・[disabled]・[attr.aria-pressed]・title と aria-label(title(id)。節の名前の辞書引きで、機能の有無で押せない節は unsupportedTitle で「名前 — bundle では使えません」。詳細設計 §72.7.6)・role=\"toolbar\" aria-orientation=\"vertical\"・leftToolbar.label を持ち、pressSection・shownLeftSection・disabledLeftSections を使う"
 
   - id: UT-3221
     type: blackbox
