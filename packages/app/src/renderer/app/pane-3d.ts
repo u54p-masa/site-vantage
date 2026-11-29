@@ -46,6 +46,8 @@ export interface Pane3dHost {
   aspect(): number;
   /** スペースクリアの立体の枠線の層(3D 表示ができる前は null。詳細設計 §62.14.7)。 */
   hideOutline(): HideVolumeLayer | null;
+  /** マスクの輪郭の層(3D 表示ができる前は null。詳細設計 §73.6.1)。 */
+  maskOutline(): HideVolumeLayer | null;
   /** プライマリと同じロケーションマーカーの印(3D 表示ができる前は null。詳細設計 §58.7)。 */
   marks(): SubViewMarks | null;
 }
@@ -397,6 +399,9 @@ export class Pane3d implements OnDestroy {
     // 立体の枠線は点群・パノラマのどちらでも描く(詳細設計 §62.14.7)。
     const hideOutline = this.host().hideOutline();
     if (hideOutline !== null) only.push(hideOutline.group);
+    // マスクの輪郭もスペースクリアと同じ描き方(詳細設計 §73.6.1)。
+    const maskOutline = this.host().maskOutline();
+    if (maskOutline !== null) only.push(maskOutline.group);
     // own の箱: 辺を線で描き、平行投影のサイドの固定の間だけ矩形の辺の取っ手を 2D で重ねる(詳細設計 §58.15・§58.16)。
     const outlines: { box: CropBox; color: string }[] = [];
     // 線と取っ手は矩形のモードの自分の箱だけ(フロア・奥行きは出さない。プライマリと同じ)。
@@ -479,10 +484,12 @@ export class Pane3d implements OnDestroy {
           pushed = true;
         }
         hideOutline?.pushView(hideClipPlanes(c.view.crop, slab), w * scale, h * scale);
+        maskOutline?.pushView(hideClipPlanes(c.view.crop, slab), w * scale, h * scale);
         this.#appliedBox = box === undefined ? this.#crop.viewBox() : box;
       },
       after: () => {
         hideOutline?.popView();
+        maskOutline?.popView();
         if (pushed) c.view.popCrop();
         c.view.popDepth();
         if (saved !== null) {

@@ -14,6 +14,7 @@ import { AiLabelSection } from './ai-label-section.ts';
 import { BimSection } from './bim/bim-section.ts';
 import { HideVolumePanel } from './hide-volume-panel.ts';
 import { InferenceDialog } from './inference-dialog.ts';
+import { MaskPanel } from './mask-panel.ts';
 import { CadConvertDialog } from './model3d/cad-convert-dialog.ts';
 import { MeasurePanel } from './measure-panel.ts';
 import { MeshSection } from './mesh/mesh-section.ts';
@@ -30,12 +31,13 @@ import { VolumePanel } from './volume-panel.ts';
 @Component({
   selector: 'sv-right-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PoiTools, HideVolumePanel, ViewPresetPanel, InferenceDialog, CadConvertDialog, VolumePanel, MeasurePanel, AiLabelSection, PlateSection, MeshSection, BimSection, Model3dPanel, LibraryPanel, Model3dIcon, Model3dSettingsPanel],
+  imports: [PoiTools, HideVolumePanel, MaskPanel, ViewPresetPanel, InferenceDialog, CadConvertDialog, VolumePanel, MeasurePanel, AiLabelSection, PlateSection, MeshSection, BimSection, Model3dPanel, LibraryPanel, Model3dIcon, Model3dSettingsPanel],
   template: `
     <div class="section fill" data-testid="right-section-poi" [hidden]="shown() !== 'poi'"><sv-poi-tools class="grow" /></div>
     <div class="section" data-testid="right-section-measure" [hidden]="shown() !== 'measure'"><sv-measure-panel /></div>
     <div class="section" data-testid="right-section-volume" [hidden]="shown() !== 'volume'"><sv-volume-panel /></div>
     <div class="section fill" data-testid="right-section-hideVolume" [hidden]="shown() !== 'hideVolume'"><sv-hide-volume-panel class="grow" /></div>
+    <div class="section fill" data-testid="right-section-mask" [hidden]="shown() !== 'mask'"><sv-mask-panel class="grow" /></div>
     <div class="section fill" data-testid="right-section-viewPreset" [hidden]="shown() !== 'viewPreset'"><sv-view-preset-panel class="grow" /></div>
     <div class="section" data-testid="right-section-aiLabel" [hidden]="shown() !== 'aiLabel'"><sv-ai-label-section /></div>
     <div class="section" data-testid="right-section-plate" [hidden]="shown() !== 'plate'"><sv-plate-section /></div>

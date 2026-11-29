@@ -9,7 +9,7 @@ import { PlateService } from '../services/plate.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { unsupportedTitle } from '../services/bundle-entry.ts';
 import { SiteService } from '../services/site.service.ts';
-import { RIGHT_SECTION_ICONS, RIGHT_SECTION_LABEL_KEYS, RIGHT_TOOLBAR_BOTTOM, RIGHT_TOOLBAR_MORE_ICON, bottomHeight, disabledRightSections, foldTopItems, hiddenSections, pressSection, shownSection, topItems } from './right-toolbar-layout.ts';
+import { RIGHT_SECTION_ICONS, RIGHT_SECTION_LABEL_KEYS, RIGHT_SECTION_UNSUPPORTED_KEYS, RIGHT_TOOLBAR_BOTTOM, RIGHT_TOOLBAR_MORE_ICON, bottomHeight, disabledRightSections, foldTopItems, hiddenSections, pressSection, shownSection, topItems } from './right-toolbar-layout.ts';
 
 @Component({
   selector: 'sv-right-toolbar',
@@ -109,8 +109,10 @@ export class RightToolbar {
     inject(DestroyRef).onDestroy(() => observer.disconnect());
   }
 
-  /** ボタンの title(押せない区画は「名前 — bundle では使えません」。詳細設計 §72.7.6)。 */
+  /** ボタンの title(押せない区画は「名前 — bundle では使えません」。詳細設計 §72.7.6。マスクは「名前 — bundle を開くと使えます」。§73.5.1)。 */
   protected title(id: RightSectionId): string {
+    const own = RIGHT_SECTION_UNSUPPORTED_KEYS[id];
+    if (own !== undefined && this.disabled().has(id)) return this.i18n.t(own, { name: this.i18n.t(this.labels[id]) });
     return unsupportedTitle((k, p) => this.i18n.t(k, p), this.i18n.t(this.labels[id]), this.disabled().has(id));
   }
 

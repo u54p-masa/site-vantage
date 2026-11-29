@@ -8,6 +8,7 @@ import { KIND_ICONS } from '../../../src/renderer/app/measure-panel.ts';
 import {
   RIGHT_SECTION_ICONS,
   RIGHT_SECTION_LABEL_KEYS,
+  RIGHT_SECTION_UNSUPPORTED_KEYS,
   RIGHT_TOOLBAR_BOTTOM,
   RIGHT_TOOLBAR_GAP_PX,
   RIGHT_TOOLBAR_GROUPS,
@@ -44,23 +45,23 @@ describe('右ツールバーの押下と出す区画', () => {
 describe('右ツールバーの並び', () => {
   const dividers = (items: ReturnType<typeof topItems>): RightSectionId[] => items.filter((i) => i.divider).map((i) => i.id);
 
-  it('UT-3012 topItems は上段の 11 区画を 4 つのまとまりの順に並べ、2 つ目以降のまとまりの先頭に区切りを付ける', () => {
+  it('UT-3012 topItems は上段の 12 区画を 4 つのまとまりの順に並べ、2 つ目以降のまとまりの先頭に区切りを付ける', () => {
     const items = topItems(set());
-    expect(items.map((i) => i.id)).toEqual(['poi', 'measure', 'volume', 'models', 'library', 'hideVolume', 'viewPreset', 'aiLabel', 'plate', 'mesh', 'bim']);
+    expect(items.map((i) => i.id)).toEqual(['poi', 'measure', 'volume', 'models', 'library', 'hideVolume', 'mask', 'viewPreset', 'aiLabel', 'plate', 'mesh', 'bim']);
     expect(dividers(items)).toEqual(['measure', 'models', 'aiLabel']);
   });
 
   it('UT-3013 topItems は出さない区画を除き、まとまりの先頭が除かれたら残りの先頭に区切りを付け、空のまとまりは数えない', () => {
     const a = topItems(set('plate', 'mesh'));
-    expect(a).toHaveLength(9);
+    expect(a).toHaveLength(10);
     expect(dividers(a)).toEqual(['measure', 'models', 'aiLabel']);
     expect(a.at(-1)).toEqual({ id: 'bim', divider: false });
     const b = topItems(set('poi'));
-    expect(b).toHaveLength(10);
+    expect(b).toHaveLength(11);
     expect(b[0]).toEqual({ id: 'measure', divider: false });
     expect(dividers(b)).toEqual(['models', 'aiLabel']);
     const c = topItems(set('aiLabel', 'plate', 'mesh', 'bim'));
-    expect(c).toHaveLength(7);
+    expect(c).toHaveLength(8);
     expect(dividers(c)).toEqual(['measure', 'models']);
   });
 
@@ -70,12 +71,12 @@ describe('右ツールバーの並び', () => {
       const f = foldTopItems(items, available);
       return [f.visibleCount, f.overflowCount];
     };
-    expect(fold(467)).toEqual([11, 0]);
-    expect(fold(466)).toEqual([9, 2]);
-    expect(fold(80)).toEqual([1, 10]);
-    expect(fold(79)).toEqual([0, 11]);
-    for (const v of [0, -5, Number.NaN]) expect(fold(v)).toEqual([0, 11]);
-    expect(fold(Number.POSITIVE_INFINITY)).toEqual([11, 0]);
+    expect(fold(507)).toEqual([12, 0]);
+    expect(fold(506)).toEqual([10, 2]);
+    expect(fold(80)).toEqual([1, 11]);
+    expect(fold(79)).toEqual([0, 12]);
+    for (const v of [0, -5, Number.NaN]) expect(fold(v)).toEqual([0, 12]);
+    expect(fold(Number.POSITIVE_INFINITY)).toEqual([12, 0]);
   });
 
   it('UT-3015 hiddenSections はプレートとメッシュ化のうち節の状態が hidden の区画だけを集め、AI のラベル付けは集めない', () => {
@@ -86,7 +87,7 @@ describe('右ツールバーの並び', () => {
     expect(topItems(hiddenSections({ plate: 'hidden', mesh: 'hidden' })).map((i) => i.id)).toContain('aiLabel');
   });
 
-  it('UT-3016 上段と下段で 11 の区画を 1 度ずつ持ち、下段は空で高さは 0 px', () => {
+  it('UT-3016 上段と下段で 12 の区画を 1 度ずつ持ち、下段は空で高さは 0 px', () => {
     const all = [...RIGHT_TOOLBAR_GROUPS.flat(), ...RIGHT_TOOLBAR_BOTTOM];
     expect(new Set(all).size).toBe(all.length);
     expect([...all].sort()).toEqual([...RIGHT_SECTIONS].sort());
@@ -112,14 +113,14 @@ describe('右ツールバーの並び', () => {
 });
 
 describe('bundle で使えない区画(詳細設計 §72.7.6)', () => {
-  it('UT-9319 disabledRightSections は IVION では空、bundle では poi・models・library・aiLabel・plate・mesh・bim で、計測・体積・スペースクリア・ビュープリセットを含まない。理由の文言は ja と en にある', () => {
-    expect(disabledRightSections(IVION_CAPABILITIES).size).toBe(0);
+  it('UT-9319 disabledRightSections は IVION では mask だけ、bundle では poi・models・library・aiLabel・plate・mesh・bim で、計測・体積・スペースクリア・ビュープリセットを含まない。理由の文言は ja と en にある', () => {
+    expect([...disabledRightSections(IVION_CAPABILITIES)]).toEqual(['mask']);
     const off = disabledRightSections(BUNDLE_CAPABILITIES);
     expect([...off].sort()).toEqual(['aiLabel', 'bim', 'library', 'mesh', 'models', 'plate', 'poi']);
     for (const id of ['measure', 'volume', 'hideVolume', 'viewPreset'] as const) expect(off.has(id)).toBe(false);
     // 1 つずつ: その機能だけが偽なら、その区画だけ。
-    expect([...disabledRightSections({ ...IVION_CAPABILITIES, model3d: false })].sort()).toEqual(['library', 'models']);
-    expect([...disabledRightSections({ ...IVION_CAPABILITIES, geoRef: false, cache: false })]).toEqual([]);
+    expect([...disabledRightSections({ ...IVION_CAPABILITIES, mask: true, model3d: false })].sort()).toEqual(['library', 'models']);
+    expect([...disabledRightSections({ ...IVION_CAPABILITIES, mask: true, geoRef: false, cache: false })]).toEqual([]);
     for (const lang of ['ja', 'en']) {
       const text = lookup(dict(lang), 'bundle.unsupported');
       expect(typeof text, lang).toBe('string');
@@ -135,10 +136,29 @@ describe('bundle で使えない区画(詳細設計 §72.7.6)', () => {
     expect(shownSection('plate', set('plate'), off)).toBe('measure');
     expect(shownSection('volume', set(), off)).toBe('volume');
     expect(shownSection('viewPreset', set('plate', 'mesh'), off)).toBe('viewPreset');
-    // IVION は今と同じ(押せない区画は無い)。
+    // IVION は今と同じ(押せない区画はマスクだけ)。
     const none = disabledRightSections(IVION_CAPABILITIES);
     expect(shownSection('poi', set(), none)).toBe('poi');
     expect(shownSection('plate', set('plate'), none)).toBe('poi');
     expect(shownSection('bim', set('plate', 'mesh'), none)).toBe('bim');
+  });
+});
+
+describe('区画「マスク」(詳細設計 §73.5.1)', () => {
+  it('UT-9423 disabledRightSections は mask が偽なら mask を含み、真なら含まない。RIGHT_SECTIONS で mask は hideVolume のすぐ後ろ。押せないときの title は「マスク — bundle を開くと使えます」', () => {
+    expect(disabledRightSections({ ...BUNDLE_CAPABILITIES, mask: false }).has('mask')).toBe(true);
+    expect(disabledRightSections(BUNDLE_CAPABILITIES).has('mask')).toBe(false);
+    expect(disabledRightSections(IVION_CAPABILITIES).has('mask')).toBe(true);
+    expect(RIGHT_SECTIONS.indexOf('mask')).toBe(RIGHT_SECTIONS.indexOf('hideVolume') + 1);
+    expect(RIGHT_TOOLBAR_GROUPS[2]).toEqual(['models', 'library', 'hideVolume', 'mask', 'viewPreset']);
+    // 押せない区画を選んでいたら、押せる区画へ寄せる(IVION の既定は poi)。
+    expect(shownSection('mask', set(), disabledRightSections(IVION_CAPABILITIES))).toBe('poi');
+    expect(shownSection('mask', set(), disabledRightSections(BUNDLE_CAPABILITIES))).toBe('mask');
+    expect(RIGHT_SECTION_UNSUPPORTED_KEYS).toEqual({ mask: 'mask.unsupported' });
+    expect(lookup(dict('ja'), 'rightToolbar.section.mask')).toBe('マスク');
+    expect((lookup(dict('ja'), 'mask.unsupported') as string).replace('{name}', 'マスク')).toBe('マスク — bundle を開くと使えます');
+    expect(lookup(dict('en'), 'mask.unsupported') as string).toContain('{name}');
+    const toolbar = readFileSync(join(process.cwd(), 'src/renderer/app/right-toolbar.ts'), 'utf8');
+    expect(toolbar).toContain('if (own !== undefined && this.disabled().has(id)) return this.i18n.t(own, { name: this.i18n.t(this.labels[id]) });');
   });
 });

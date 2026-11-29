@@ -2633,6 +2633,7 @@
       "models": "3D models",
       "library": "Library",
       "hideVolume": "Clear Space",
+      "mask": "Masks",
       "viewPreset": "View Presets",
       "aiLabel": "AI labeling",
       "plate": "Plate reading",
@@ -2875,6 +2876,76 @@
       "resetTitle": "Start a New Project",
       "resetMessage": "The project file will be replaced with an empty project. Its volumes, the masks drawn on panoramas and the export settings will be lost. Continue?",
       "resetConfirm": "Replace"
+    },
+    "unsupported": "{name} — available when a bundle is open",
+    "menu": {
+      "add": "Add Mask here"
+    },
+    "method": {
+      "gaussian": "Blur",
+      "mosaic": "Mosaic",
+      "fill": "Fill",
+      "none": "None"
+    },
+    "cloud": {
+      "cut": "Cut",
+      "blur": "Blur",
+      "mosaic": "Mosaic",
+      "fill": "Fill"
+    },
+    "panel": {
+      "nameFilterPlaceholder": "Filter by name (partial match)",
+      "empty": "There are no masks.",
+      "noMatch": "No masks match the filters.",
+      "loading": "Loading the project file…",
+      "mismatch": "The project file belongs to another bundle (mismatched: {fields}).",
+      "invalid": "The project file cannot be read ({code}).",
+      "error": "The project file could not be loaded.",
+      "reset": "Start a new project",
+      "reload": "Reload",
+      "masks2d": "{count} mask(s) drawn on panoramas (applied on export)"
+    },
+    "field": {
+      "fileName": "file name",
+      "size": "size",
+      "serial": "serial",
+      "separator": ", "
+    },
+    "command": {
+      "deleteSelected": "Delete selected masks"
+    },
+    "row": {
+      "unreadable": "Cannot be edited because its shape cannot be read"
+    },
+    "notice": {
+      "migrated": "The project was converted from an older version. It will be saved in the new version next time.",
+      "saveDenied": "Could not save. The folder that holds the bundle is not writable.",
+      "saveFailed": "Could not save.",
+      "unreadable": "{count} mask(s) have shapes that cannot be read (they cannot be edited)."
+    },
+    "attr": {
+      "panorama": "Panorama",
+      "pointCloud": "Point cloud",
+      "strength": "Strength",
+      "color": "Color",
+      "deg": "{value} °",
+      "cm": "{value} cm"
+    },
+    "fill": {
+      "other": "Custom color",
+      "swatch": {
+        "gray": "Gray (default)",
+        "average": "Average color",
+        "black": "Black",
+        "white": "White",
+        "darkGray": "Dark gray",
+        "lightGray": "Light gray",
+        "offWhite": "Off-white",
+        "beige": "Beige",
+        "brown": "Brown",
+        "navy": "Navy",
+        "secret": "Confidential pattern"
+      }
     }
   },
   "project": {

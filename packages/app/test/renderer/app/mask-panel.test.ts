@@ -1,0 +1,312 @@
+// 右パネル「マスク」の区画(詳細設計 §73.5。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430)。
+// MaskService と HideVolumeService は作り物(signal と記録する関数)。部品は TestBed なしで注入の文脈で作り、押下の口と computed を試験から呼ぶ。
+// テンプレートは起こさないので、出す条件・押せない条件・押下の結び付けは原文で見る(スペースクリアの区画の試験 hide-volume-sources.test.ts と同じ流儀)。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DestroyRef, ElementRef, Injector, computed, runInInjectionContext, signal, type WritableSignal } from '@angular/core';
+import { describe, expect, it, vi } from 'vitest';
+import { MaskPanel } from '../../../src/renderer/app/mask-panel.ts';
+import { HideVolumeService, type HideGuest } from '../../../src/renderer/services/hide-volume.service.ts';
+import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
+import { MaskService, type MaskNotice, type MaskRow, type MaskStatus } from '../../../src/renderer/services/mask.service.ts';
+import { SettingsService, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
+import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
+import type { MaskShape } from '../../../src/shared/mask-volume.ts';
+import { startCreateSession, startEditSession, type HideSession } from '../../../src/renderer/view/hide-volume-session.ts';
+import { maskEditTarget } from '../../../src/shared/mask-volume.ts';
+
+const ROOT = join(process.cwd(), 'src', 'renderer');
+const read = (p: string): string => readFileSync(join(ROOT, p), 'utf8');
+/** 部品の原文のテンプレートの部分。 */
+const template = (src: string): string => /template: `([\s\S]*?)`,\n  styles:/.exec(src)![1]!;
+const TPL = template(read('app/mask-panel.ts'));
+const lookup = (d: unknown, key: string): unknown => key.split('.').reduce<unknown>((o, k) => (typeof o === 'object' && o !== null ? (o as Record<string, unknown>)[k] : undefined), d);
+const dict = (l: string): unknown => JSON.parse(read(`i18n/${l}.json`)) as unknown;
+
+const SHAPE: MaskShape = { kind: 'rect', origin: [1, 2, 3], orientationDeg: [0, 0, 0], vertices: [[-1, -1], [1, -1], [1, 1], [-1, 1]], bottom: 0, top: 2 };
+const row = (id: string, name: string, over: Partial<MaskRow> = {}): MaskRow => ({ id, name, shape: SHAPE, panorama: 'gaussian', pointCloud: 'cut', ...over });
+
+/** 部品の押下の口と画面の間の状態(protected を試験から読む)。 */
+interface PanelView {
+  rows(): readonly MaskRow[];
+  summary(r: MaskRow): string;
+  editDisabled(r: MaskRow, editing: boolean): boolean;
+  add(): void;
+  edit(r: MaskRow, editing: boolean): void;
+  selectAll(): void;
+  bulkOutline(on: boolean): void;
+  bulkDelete(): void;
+  noneChecked(): boolean;
+  listed(): boolean;
+  mismatchText(): string;
+  noticeKey(): { kind: string; key: string; params?: Record<string, number> } | null;
+  embedShown(): boolean;
+  embedTitle(): string;
+  editingId(): string | null;
+  checked: { (): ReadonlySet<string>; set(v: ReadonlySet<string>): void };
+  sort: { (): string; set(v: 'default' | 'asc' | 'desc'): void };
+  query: { (): string; set(v: string): void };
+}
+
+interface Fakes {
+  status: WritableSignal<MaskStatus>;
+  rows: WritableSignal<readonly MaskRow[]>;
+  canEdit: WritableSignal<boolean>;
+  notice: WritableSignal<MaskNotice | null>;
+  masks2dCount: WritableSignal<number>;
+  mismatch: WritableSignal<readonly string[]>;
+  editing: WritableSignal<boolean>;
+  session: WritableSignal<HideSession | null>;
+  guest: WritableSignal<HideGuest | null>;
+  settings: WritableSignal<AppSettings>;
+  calls: ReturnType<typeof vi.fn>;
+  patches: SettingsPatch[];
+}
+
+function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?: 'embed' | 'float' } = {}): { panel: PanelView; f: Fakes } {
+  const calls = vi.fn();
+  const patches: SettingsPatch[] = [];
+  const f: Fakes = {
+    status: signal(opts.status ?? 'ready'),
+    rows: signal(opts.rows ?? []),
+    canEdit: signal(true),
+    notice: signal(null),
+    masks2dCount: signal(0),
+    mismatch: signal([]),
+    editing: signal(false),
+    session: signal(null),
+    guest: signal(null),
+    settings: signal(mergeSettings(DEFAULT_SETTINGS, { panels: { hideVolume: { dock: opts.dock ?? 'embed' } } })),
+    calls,
+    patches,
+  };
+  const mask = {
+    status: f.status,
+    rows: f.rows,
+    canEdit: computed(() => f.canEdit()),
+    notice: f.notice,
+    masks2dCount: f.masks2dCount,
+    mismatch: f.mismatch,
+    editing: computed(() => f.editing()),
+    locked: signal(false),
+    outlined: signal<ReadonlySet<string>>(new Set()),
+    hoverId: signal(null),
+    path: signal('/data/site.mask.json'),
+    invalidCode: signal(null),
+    startCreate: (...a: unknown[]) => void calls('startCreate', ...a),
+    startEdit: (...a: unknown[]) => void calls('startEdit', ...a),
+    removeMany: async (...a: unknown[]) => (calls('removeMany', ...a), true),
+    setOutlined: (...a: unknown[]) => void calls('setOutlined', ...a),
+    setOutlinedMany: (...a: unknown[]) => void calls('setOutlinedMany', ...a),
+    setHover: (...a: unknown[]) => void calls('setHover', ...a),
+    viewVolume: (...a: unknown[]) => void calls('viewVolume', ...a),
+    reset: async () => void calls('reset'),
+    reload: () => void calls('reload'),
+  };
+  const hide = {
+    session: f.session,
+    guest: f.guest,
+    textKey: (name: string) => (f.guest()?.key === 'mask' ? `mask.editor.${name}` : `hideVolume.editor.${name}`),
+    cancel: () => void calls('cancel'),
+    viewSession: () => void calls('viewSession'),
+  };
+  const settings = { settings: f.settings, patch: async (p: SettingsPatch) => (patches.push(p), true) };
+  const injector = Injector.create({
+    providers: [
+      { provide: SettingsService, useValue: settings },
+      { provide: MaskService, useValue: mask },
+      { provide: HideVolumeService, useValue: hide },
+      { provide: I18nService, useValue: { t: (k: string, p?: Record<string, unknown>) => (p === undefined ? k : `${k}${JSON.stringify(p)}`) } satisfies Pick<I18nService, 't'> },
+      { provide: ElementRef, useValue: new ElementRef({ getBoundingClientRect: () => ({ height: 600 }) }) },
+      { provide: DestroyRef, useValue: { onDestroy: () => () => {} } satisfies Pick<DestroyRef, 'onDestroy'> },
+    ],
+  });
+  const panel = runInInjectionContext(injector, () => new MaskPanel()) as unknown as PanelView;
+  return { panel, f };
+}
+
+const guest = (key: string): HideGuest => ({ key, section: 'mask', textKeys: {}, attributes: null, save: async () => true });
+const block = (testId: string): string => new RegExp(`<[a-z]+ [^>]*data-testid="${testId}"[^>]*>`).exec(TPL)?.[0] ?? '';
+
+describe('UT-9424 ready: 行が rows の順に出て、名前・要約・目・編集がある。絞り込みと並べ替えが効く', () => {
+  it('行の順・要約・絞り込み・並べ替え', () => {
+    const rows = [row('c', 'Beta', { panorama: 'fill', pointCloud: 'blur' }), row('a', 'alpha'), row('b', 'beta 2')];
+    const { panel } = makePanel({ rows });
+    expect(panel.listed()).toBe(true);
+    expect(panel.rows()).toBe(rows);
+    expect(panel.summary(rows[0]!)).toBe('mask.method.fill / mask.cloud.blur');
+    panel.query.set(' BETA ');
+    expect(panel.rows().map((r) => r.id)).toEqual(['c', 'b']);
+    panel.query.set('');
+    panel.sort.set('asc');
+    expect(panel.rows().map((r) => r.id)).toEqual(['c', 'a', 'b']);
+    panel.sort.set('desc');
+    expect(panel.rows().map((r) => r.id)).toEqual(['b', 'a', 'c']);
+    // 行の中身: チェック・名前・要約・目・編集の順。ダブルクリックで viewVolume、載せると setHover。
+    const li = /<li class="volume-row" data-testid="mask-row"[\s\S]*?<\/li>/.exec(TPL)![0];
+    const at = ['data-testid="mask-row-check"', 'data-testid="mask-name"', 'data-testid="mask-summary"', 'data-testid="mask-outline-toggle"', 'data-testid="mask-edit"'].map((t) => li.indexOf(t));
+    expect(at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]!))).toBe(true);
+    expect(li).toContain('(dblclick)="onRowDblclick(v, $event)" (mouseenter)="mask.setHover(v.id)" (mouseleave)="mask.setHover(null)"');
+    expect(li).toContain('{{ summary(v) }}');
+    // スペースクリアの「除去」の入切に当たる列は無い。
+    expect(li).not.toContain('hide-toggle');
+    expect(TPL).toContain('@for (v of rows(); track v.id)');
+  });
+});
+
+describe('UT-9425 「追加」は canEdit 偽で押せず、押すと startCreate(null)。編集のボタンは startEdit(id)。shape が null の行の編集は押せない', () => {
+  it('追加と編集', () => {
+    const rows = [row('a', 'A'), row('u', 'U', { shape: null })];
+    const { panel, f } = makePanel({ rows });
+    expect(block('mask-add')).toContain('[attr.aria-disabled]="!mask.canEdit() || null"');
+    expect(block('mask-add')).toContain('(click)="add()"');
+    expect(block('mask-edit')).toContain('[attr.aria-disabled]="editDisabled(v, editing) || null"');
+    expect(block('mask-edit')).toContain('(click)="edit(v, editing)"');
+    panel.add();
+    panel.edit(rows[0]!, false);
+    panel.edit(rows[1]!, false);
+    expect(panel.editDisabled(rows[1]!, false)).toBe(true);
+    expect(panel.editDisabled(rows[0]!, false)).toBe(false);
+    expect(panel.editDisabled(rows[0]!, true)).toBe(true);
+    expect(f.calls.mock.calls).toEqual([
+      ['startCreate', null],
+      ['startEdit', 'a'],
+    ]);
+    f.canEdit.set(false);
+    f.calls.mockClear();
+    panel.add();
+    panel.edit(rows[0]!, false);
+    expect(panel.editDisabled(rows[0]!, false)).toBe(true);
+    expect(f.calls.mock.calls).toEqual([]);
+  });
+
+  it('bundle を開いている途中(status が off・loading)は「追加」が押せず、一覧を出さない', () => {
+    for (const status of ['off', 'loading'] as const) {
+      const { panel, f } = makePanel({ status });
+      // canEdit は status が none・ready でなければ偽(MaskService の決まり。ここでは作り物で同じ値にする)。
+      f.canEdit.set(false);
+      panel.add();
+      expect(f.calls.mock.calls).toEqual([]);
+      expect(panel.listed()).toBe(false);
+    }
+    expect(TPL).toMatch(/@case \('loading'\) \{\s*<p class="state" role="status" data-testid="mask-loading">/);
+  });
+
+  it('編集中の行は editingId で、客が mask の編集のセッションのときだけ', () => {
+    const rows = [row('a', 'A')];
+    const { panel, f } = makePanel({ rows });
+    f.session.set(startEditSession(maskEditTarget('a', 'A', SHAPE)));
+    expect(panel.editingId()).toBeNull();
+    f.editing.set(true);
+    expect(panel.editingId()).toBe('a');
+  });
+});
+
+describe('UT-9426 チェックを付けて「削除」→ removeMany(ids)。「表示」「隠す」→ setOutlinedMany', () => {
+  it('まとめての操作', async () => {
+    const rows = [row('a', 'A'), row('b', 'B'), row('c', 'C')];
+    const { panel, f } = makePanel({ rows });
+    // 選んでいなければ捨てる。
+    panel.bulkDelete();
+    panel.bulkOutline(true);
+    expect(f.calls.mock.calls).toEqual([]);
+    panel.checked.set(new Set(['a', 'c', 'gone']));
+    panel.bulkOutline(true);
+    panel.bulkOutline(false);
+    panel.bulkDelete();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(f.calls.mock.calls).toEqual([
+      ['setOutlinedMany', ['a', 'c'], true],
+      ['setOutlinedMany', ['a', 'c'], false],
+      ['removeMany', ['a', 'c']],
+    ]);
+    // 消せた ID のチェックは外す。
+    expect([...panel.checked()]).toEqual(['gone']);
+    panel.selectAll();
+    expect([...panel.checked()].sort()).toEqual(['a', 'b', 'c', 'gone']);
+    expect(block('mask-show-outline-selected')).toContain('(click)="bulkOutline(true)"');
+    expect(block('mask-hide-outline-selected')).toContain('(click)="bulkOutline(false)"');
+    expect(block('mask-delete-selected')).toContain('(click)="bulkDelete()"');
+  });
+
+  it('直している行はまとめての削除から外す', async () => {
+    const rows = [row('a', 'A'), row('b', 'B')];
+    const { panel, f } = makePanel({ rows });
+    f.session.set(startEditSession(maskEditTarget('a', 'A', SHAPE)));
+    f.editing.set(true);
+    panel.checked.set(new Set(['a', 'b']));
+    panel.bulkDelete();
+    await Promise.resolve();
+    expect(f.calls.mock.calls).toEqual([['removeMany', ['b']]]);
+  });
+});
+
+describe('UT-9427 mismatch: 知らせと「新しく始める」が出て、押すと reset()。「追加」は押せない', () => {
+  it('mismatch・invalid・error の姿', () => {
+    const { panel, f } = makePanel({ status: 'mismatch' });
+    f.mismatch.set(['fileName', 'serial']);
+    f.canEdit.set(false);
+    expect(panel.listed()).toBe(false);
+    expect(panel.mismatchText()).toBe('mask.field.fileNamemask.field.separatormask.field.serial');
+    const mismatch = /@case \('mismatch'\) \{([\s\S]*?)\n {8}\}\n/.exec(TPL)![1]!;
+    expect(mismatch).toContain("i18n.t('mask.panel.mismatch', { fields: mismatchText() })");
+    expect(mismatch).toContain('data-testid="mask-reset" (click)="mask.reset()"');
+    const invalid = /@case \('invalid'\) \{([\s\S]*?)\n {8}\}\n/.exec(TPL)![1]!;
+    expect(invalid).toContain('data-testid="mask-reset" (click)="mask.reset()"');
+    expect(invalid).not.toContain('mask-reload');
+    const error = /@case \('error'\) \{([\s\S]*?)\n {8}\}\n/.exec(TPL)![1]!;
+    expect(error).toContain('data-testid="mask-reload" (click)="mask.reload()"');
+    expect(error).toContain('data-testid="mask-reset" (click)="mask.reset()"');
+    panel.add();
+    expect(f.calls.mock.calls).toEqual([]);
+    for (const l of ['ja', 'en']) for (const k of ['mask.panel.mismatch', 'mask.panel.invalid', 'mask.panel.error', 'mask.panel.reset', 'mask.panel.reload', 'mask.panel.loading', 'mask.field.fileName', 'mask.field.size', 'mask.field.serial']) expect(typeof lookup(dict(l), k), `${l} ${k}`).toBe('string');
+    expect(lookup(dict('ja'), 'mask.panel.mismatch')).toContain('別の bundle のプロジェクトです');
+    expect(lookup(dict('ja'), 'mask.panel.reset')).toBe('新しく始める');
+  });
+});
+
+describe('UT-9428 masks2dCount が 2 なら件数の行が出て、0 なら出ない', () => {
+  it('件数の行', () => {
+    expect(TPL).toMatch(/@if \(mask\.masks2dCount\(\) > 0\) \{\s*<p class="masks2d" data-testid="mask-masks2d">\{\{ i18n\.t\('mask\.panel\.masks2d', \{ count: mask\.masks2dCount\(\) \}\) \}\}<\/p>/);
+    expect(lookup(dict('ja'), 'mask.panel.masks2d')).toBe('パノラマに描いたマスク {count} 件(書き出しには当たります)');
+    expect(typeof lookup(dict('en'), 'mask.panel.masks2d')).toBe('string');
+  });
+});
+
+describe('UT-9429 客が mask で dock が embed なら区画の中に操作パネルを出す。客がいない・客が別・dock が float なら出さない', () => {
+  it('embedShown', () => {
+    const { panel, f } = makePanel();
+    expect(panel.embedShown()).toBe(false);
+    f.session.set(startCreateSession('マスク 1', null, null));
+    expect(panel.embedShown()).toBe(false);
+    f.guest.set(guest('other'));
+    expect(panel.embedShown()).toBe(false);
+    f.guest.set(guest('mask'));
+    expect(panel.embedShown()).toBe(true);
+    expect(panel.embedTitle()).toBe('mask.editor.titleCreate');
+    f.settings.set(mergeSettings(DEFAULT_SETTINGS, { panels: { hideVolume: { dock: 'float' } } }));
+    expect(panel.embedShown()).toBe(false);
+    expect(TPL.indexOf('@if (embedShown())')).toBeLessThan(TPL.indexOf('<sv-hide-volume-ops-panel />'));
+    // 高さはスペースクリアと共有の embedHeight。
+    expect(read('app/mask-panel.ts')).toContain('this.#settings.settings().panels.hideVolume.embedHeight');
+  });
+});
+
+describe('UT-9430 notice が saveFailed/denied なら「bundle のあるフォルダに書けません」の行を出す', () => {
+  it('知らせの鍵', () => {
+    const { panel, f } = makePanel();
+    expect(panel.noticeKey()).toBeNull();
+    f.notice.set({ kind: 'saveFailed', reason: 'denied' });
+    expect(panel.noticeKey()).toEqual({ kind: 'saveFailed', key: 'mask.notice.saveDenied' });
+    f.notice.set({ kind: 'saveFailed', reason: 'other' });
+    expect(panel.noticeKey()?.key).toBe('mask.notice.saveFailed');
+    f.notice.set({ kind: 'migrated' });
+    expect(panel.noticeKey()?.key).toBe('mask.notice.migrated');
+    f.notice.set({ kind: 'unreadable', count: 2 });
+    expect(panel.noticeKey()).toEqual({ kind: 'unreadable', key: 'mask.notice.unreadable', params: { count: 2 } });
+    expect(lookup(dict('ja'), 'mask.notice.saveDenied')).toContain('bundle のあるフォルダに書けません');
+    for (const l of ['ja', 'en']) for (const k of ['saveDenied', 'saveFailed', 'migrated', 'unreadable']) expect(typeof lookup(dict(l), `mask.notice.${k}`)).toBe('string');
+    expect(TPL).toMatch(/@if \(noticeKey\(\); as n\) \{\s*<p class="notice" role="status" data-testid="mask-notice" \[attr\.data-kind\]="n\.kind">\{\{ i18n\.t\(n\.key, n\.params\) \}\}<\/p>/);
+  });
+});

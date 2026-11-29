@@ -3,11 +3,13 @@
 // 別名(alias)ではなく相対パスで読む: ビルドのスクリプトと E2E は src を Node でそのまま読むので、別名は解決できない。
 // core の読み方を変えるとき(パッケージの依存にするなど)は、このファイルだけを直す。
 export {
+  EXPORT_DEFAULTS,
   FACE,
   LEVEL_COUNT,
   NVR_ENTRY_COUNT,
   cubeDirection,
   cubePosition,
+  defaultStrengthDeg,
   equirectDirection,
   equirectPosition,
   frameOf,
@@ -17,6 +19,9 @@ export {
   resolveVolumePanorama,
   resolveVolumePointCloud,
   rotateByQuat,
+  STRENGTH_CM_MAX,
+  STRENGTH_CM_MIN,
+  STRENGTH_DEG_MAX,
   volumeCorners,
   volumeOrientation,
   wrapCubePixel,

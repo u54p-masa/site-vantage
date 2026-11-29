@@ -13,7 +13,7 @@ import type { Object3D } from 'three';
 import { type CadConvertRecord, cadUsable } from '../../shared/cad-api.ts';
 import { CadStatusService } from '../services/cad-status.service.ts';
 import type { Point3 } from '../../shared/model3d-api.ts';
-import { type AiWorkFilesProbe, type HideVolumeProbe, type Model3dProbe, type PhysicsProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
+import { type AiWorkFilesProbe, type HideVolumeProbe, type MaskProbe, type Model3dProbe, type PhysicsProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
 import { WORK_DIR } from '../ai/work-files.ts';
 import { AiLabelService, type PanoMarkerState } from '../services/ai-label.service.ts';
 import { LabelService } from '../services/label.service.ts';
@@ -26,6 +26,7 @@ import { flyTarget } from '../view/plate-fly.ts';
 import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
+import { MaskService } from '../services/mask.service.ts';
 import { ViewPresetService } from '../services/view-preset.service.ts';
 import { hideClipPlanes, hideOutlinePoints, hideOutlineSession } from '../view/hide-volume.ts';
 import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.ts';
@@ -92,6 +93,7 @@ import { CadConvertBadge } from './model3d/cad-convert-badge.ts';
 import { Model3dUiState } from './model3d/model3d-ops-panel.ts';
 import { PlaceDialog, type PlaceDialogRequest, rejectPickedModelFile } from './model3d/place-dialog.ts';
 import { ViewMenu, type ViewMenuItem } from './model3d/view-menu.ts';
+import { maskMenuShown, maskOutlineState, maskRowSummary } from './mask-ui.ts';
 // 3D 表示で描く多角形・矩形の立体(詳細設計 §69.9)。
 import { DrawPanel } from './model3d/draw-panel.ts';
 import { Model3dDrawService } from '../services/model3d-draw.service.ts';
@@ -263,9 +265,15 @@ interface MenuState {
   readonly hit: PickHit | null;
   /** 3D モデルの項目を出す。 */
   readonly place: boolean;
-  /** スペースクリアの項目の当たり(点群の源だけ。無ければ null。詳細設計 §62.22)。 */
+  /** スペースクリアの項目の当たり(点群の源だけ。無ければ null。詳細設計 §62.22)。「マスクを追加」も同じ当たりを使う(詳細設計 §73.6.2)。 */
   readonly clear: PickHit | null;
 }
+
+/** マスクの輪郭の層の群の名前(詳細設計 §73.6.1。スペースクリアの層は HIDE_OUTLINE_GROUP_NAME・HIDE_FILL_GROUP_NAME)。 */
+export const MASK_OUTLINE_GROUP_NAME = 'sv-mask-outline';
+export const MASK_FILL_GROUP_NAME = 'sv-mask-fill';
+/** マスクの輪郭の色(スペースクリアの水色・マゼンタ・黄と見分けがつく橙。§73.6.1)。 */
+export const MASK_OUTLINE_COLOR = 0xff8c1a;
 
 @Component({
   selector: 'sv-viewport',
@@ -417,7 +425,7 @@ interface MenuState {
         <sv-cad-convert-badge />
       </div>
       @if (menu(); as m) {
-        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [place]="m.place" [draw]="panoView.kind() === 'cloud'" [clearSpace]="m.clear !== null" [savePreset]="true" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
+        <sv-view-menu [x]="m.x" [y]="m.y" [hit]="m.hit !== null" [place]="m.place" [draw]="panoView.kind() === 'cloud'" [clearSpace]="m.clear !== null" [addMask]="maskMenuShown(m.clear, mask.canEdit())" [savePreset]="true" (chosen)="menuChosen($event)" (closed)="closeMenu()" />
       }
       <sv-model3d-draw-panel />
     </div>
@@ -614,6 +622,11 @@ export class Viewport implements OnDestroy {
   protected readonly dollhouseRow = computed(() => ({ on: this.dollhouse.isDollhouse(), disabled: !this.dollhouse.canToggle() || this.viewLock() !== 'none' }));
   /** 立体の枠線の層(詳細設計 §62.14)。 */
   readonly #hideOutline = new HideVolumeLayer();
+  /** マスク(詳細設計 §73.6)と、その輪郭の層(スペースクリアの層を、名前と色を替えてもう 1 つ。§62.28.5)。 */
+  protected readonly mask = inject(MaskService);
+  /** メニューの「マスクを追加」を出す条件(詳細設計 §73.6.2)。 */
+  protected readonly maskMenuShown = maskMenuShown;
+  readonly #maskOutline = new HideVolumeLayer(undefined, { groupName: MASK_OUTLINE_GROUP_NAME, fillGroupName: MASK_FILL_GROUP_NAME, color: MASK_OUTLINE_COLOR });
   protected readonly measure = inject(MeasureService);
   protected readonly poi = inject(PoiService);
   /** 画面から拾うモードの案内と、POI の印・計測のラベルのクリックの受け(機能設計 §63.6.1)。 */
@@ -660,6 +673,7 @@ export class Viewport implements OnDestroy {
     controller: this.controllerSignal(),
     aspect: () => (this.#engine === null ? 1 : this.#engine.width / Math.max(1, this.#engine.height)),
     hideOutline: () => (this.#engine === null ? null : this.#hideOutline),
+    maskOutline: () => (this.#engine === null ? null : this.#maskOutline),
     marks: () => this.#panoController?.subViewMarks() ?? null,
   };
   private readonly panes3d = viewChildren(Pane3d);
@@ -1052,6 +1066,20 @@ export class Viewport implements OnDestroy {
         this.#engine?.requestRender();
       });
     });
+    // マスクの輪郭を描き直す(形の読める行・輪郭の目・ホバー・客が mask のときのセッションの形。塗る範囲はスペースクリアと同じ設定。詳細設計 §73.6.1)。
+    effect(() => {
+      const c = this.controller();
+      const rows = this.mask.rows();
+      const outlined = this.mask.outlined();
+      const hoverId = this.mask.hoverId();
+      const session = this.hide.session();
+      const guestKey = this.hide.guest()?.key ?? null;
+      const fill = this.#hideFill();
+      untracked(() => {
+        this.#maskOutline.update(c === null ? null : maskOutlineState(rows, outlined, hoverId, session, guestKey, fill));
+        this.#engine?.requestRender();
+      });
+    });
     // 2D フロアマップでドラッグを始めたら描き直し、3D 表示の隅の取っ手を消す(描く前に持ち手が mapDragging を見る。詳細設計 §62.27.4)。
     effect(() => {
       if (this.hide.mapDrag() !== null) untracked(() => this.#engine?.requestRender());
@@ -1312,6 +1340,14 @@ export class Viewport implements OnDestroy {
         this.#hideOutline.setTopFill(this.#hideInput?.topFill ?? false);
       }),
     );
+    // マスクの輪郭の層も同じ当て方(詳細設計 §73.6.1)。
+    engine.scene.add(this.#maskOutline.group);
+    this.#off.push(
+      engine.beforeEachRender(() => {
+        this.#maskOutline.setView(hideClipPlanes(controller.view.crop, controller.view.depth), engine.width, engine.height);
+        this.#maskOutline.setTopFill(this.#hideInput?.topFill ?? false);
+      }),
+    );
     hide.attachView({
       camera: () => controller.navigator.camera,
       aspect: () => {
@@ -1389,6 +1425,7 @@ export class Viewport implements OnDestroy {
         meshTiledLayer: () => this.#tiledLayer?.probe() ?? null,
         bimLayer: () => this.#bimController?.probe() ?? null,
         hideVolume: () => this.#probeHideVolume(),
+        mask: () => this.#probeMask(),
         cadConvert: () => {
           const last = this.#cad.lastConvert();
           return {
@@ -1997,6 +2034,20 @@ export class Viewport implements OnDestroy {
     };
   }
 
+  /** マスクの試験の口(詳細設計 §73.6.3)。3D 表示が無ければ null。 */
+  #probeMask(): MaskProbe | null {
+    if (this.#engine === null || this.controller() === null) return null;
+    return {
+      status: this.mask.status(),
+      rows: this.mask.rows().map((r) => ({ id: r.id, name: r.name, summary: maskRowSummary(r), readable: r.shape !== null, outlined: this.mask.outlined().has(r.id) })),
+      masks2dCount: this.mask.masks2dCount(),
+      editing: this.mask.editing(),
+      hoverId: this.mask.hoverId(),
+      outlines: this.#maskOutline.probe(),
+      preview: this.#maskOutline.probePreview(),
+    };
+  }
+
   // ---- メニュー(機能設計 §13.11.1) ----
 
   /** 投影を切り替えて保存する(機能設計 §53.5)。 */
@@ -2060,6 +2111,11 @@ export class Viewport implements OnDestroy {
       if (m.clear === null) return;
       this.hide.startCreate(m.clear.point, m.clear.normal ?? null);
       if (this.hide.editing() && this.#settings.settings().panels.hideVolume.dock === 'embed') void this.#settings.patch({ panels: { right: { open: true, section: 'hideVolume' } } });
+    } else if (item === 'mask') {
+      // マスクを追加: スペースクリアと同じ当たりで始め、埋め込みなら右パネルの区画「マスク」を出す(詳細設計 §73.6.2)。
+      if (m.clear === null || !maskMenuShown(m.clear, this.mask.canEdit())) return;
+      this.mask.startCreate(m.clear.point, m.clear.normal ?? null);
+      if (this.mask.editing() && this.#settings.settings().panels.hideVolume.dock === 'embed') void this.#settings.patch({ panels: { right: { open: true, section: 'mask' } } });
     } else if (item === 'drawPolygon' || item === 'drawRect') {
       // 描画を始める(詳細設計 §69.9)。計測の道具を選んでいれば外す。
       if (this.measure.tool() !== null) this.measure.tool.set(null);
@@ -2279,6 +2335,7 @@ export class Viewport implements OnDestroy {
     this.#overlay?.dispose();
     for (const l of this.#paneOutlines.splice(0)) l.dispose();
     this.#hideOutline.dispose();
+    this.#maskOutline.dispose();
     this.hide.detachView();
   }
 }

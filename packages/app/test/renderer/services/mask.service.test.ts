@@ -1,8 +1,8 @@
-// マスクの一覧と編集(詳細設計 §73.4。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414)。
+// マスクの一覧と編集(詳細設計 §73.4。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414・UT-9419・UT-9420・UT-9436〜UT-9438)。
 // bridge は作り物(応答を試験が返す)。hide は本物の HideVolumeService を、hide-volume-guest.test.ts と同じ組み立て(実物の SettingsService と NoticeService)で使う。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
-import { newVolumeProcesses, resolveVolumePanorama, resolveVolumePointCloud, type Volume } from '../../../src/shared/be-core.ts';
+import { defaultStrengthDeg, newVolumeProcesses, resolveVolumePanorama, resolveVolumePointCloud, type Volume } from '../../../src/shared/be-core.ts';
 import { hideOrientationMatrix } from '../../../src/shared/hide-volume-pose.ts';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { DEFAULT_SETTINGS, type AppSettings, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
@@ -15,6 +15,12 @@ import { MASK_TEXT_KEYS, MaskService } from '../../../src/renderer/services/mask
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
 import { SettingsService, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 import type { CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
+
+// 方式ごとの強さの既定は core ではどれも 1.0 で、方式を替えたときの強さの寄せ方(UT-9436)が見分けられない。試験の間だけ値を差し替えられるようにする。
+vi.mock(import('../../../src/shared/be-core.ts'), async (orig) => {
+  const actual = await orig();
+  return { ...actual, defaultStrengthDeg: vi.fn(actual.defaultStrengthDeg) };
+});
 
 const SITE_BOX: Box3 = { min: [0, 0, -1], max: [50, 20, 16] };
 const CAMERA: CloudCamera = { position: [11, 1, 1], yaw: 180, pitch: 0, fov: 60 };
@@ -537,3 +543,99 @@ describe('UT-9420 前の書き込みが失敗しても、次の書き込みは�
     expect(h.mask.editing()).toBe(true);
   });
 });
+
+describe('UT-9436 setPanorama・setPointCloud は bundle-editor の patch の規則に従う(色は小文字、方式を替えて強さが前の方式の既定のままなら新しい方式の既定)', () => {
+  it('強さの寄せ方と色', async () => {
+    // gaussian の既定 1、mosaic の既定 2 に差し替える(fill・none は gaussian と同じ)。
+    vi.mocked(defaultStrengthDeg).mockImplementation((m) => (m === 'mosaic' ? 2 : 1));
+    try {
+      const h = harness();
+      await h.open(ready([hRect(), vertical()]));
+      h.mask.startEdit('a');
+      expect(h.mask.draft()!.panorama.strengthDeg).toBe(1);
+      // 既定のまま方式を替えると、新しい方式の既定へ。
+      h.mask.setPanorama({ method: 'mosaic' });
+      expect(h.mask.draft()!.panorama).toEqual({ method: 'mosaic', strengthDeg: 2, fillColor: '#808080' });
+      // 既定でない強さは方式を替えても残す。
+      h.mask.setPanorama({ strengthDeg: 3.5 });
+      h.mask.setPanorama({ method: 'gaussian' });
+      expect(h.mask.draft()!.panorama.strengthDeg).toBe(3.5);
+      // 同じ patch で強さを渡したら、その値。
+      h.mask.setPanorama({ method: 'mosaic', strengthDeg: 1 });
+      expect(h.mask.draft()!.panorama).toMatchObject({ method: 'mosaic', strengthDeg: 1 });
+      // 同じ方式を渡しても強さは変えない。
+      h.mask.setPanorama({ method: 'mosaic' });
+      expect(h.mask.draft()!.panorama.strengthDeg).toBe(1);
+      // 色は小文字にそろえる。
+      h.mask.setPanorama({ fillColor: '#ABCDEF' });
+      h.mask.setPointCloud({ fillColor: '#FFAA00', method: 'fill' });
+      expect(h.mask.draft()!.panorama.fillColor).toBe('#abcdef');
+      expect(h.mask.draft()!.pointCloud).toEqual({ method: 'fill', strengthCm: 5, fillColor: '#ffaa00' });
+      h.hide.save();
+      await flush();
+      const saved = savedAt(h)[0]!;
+      expect(saved.panorama).toEqual({ method: 'mosaic', strengthDeg: 1, fillColor: '#abcdef' });
+      expect(saved.pointCloud).toEqual({ method: 'fill', fillColor: '#ffaa00' });
+    } finally {
+      vi.mocked(defaultStrengthDeg).mockReset();
+      const actual = await vi.importActual<typeof import('../../../src/shared/be-core.ts')>('../../../src/shared/be-core.ts');
+      vi.mocked(defaultStrengthDeg).mockImplementation(actual.defaultStrengthDeg);
+    }
+  });
+});
+
+describe('UT-9437 保存した名前が前後の空白を持つ区画は、名前に触らなければ名前を書き換えない', () => {
+  it('触らない・直す', async () => {
+    const h = harness();
+    const spaced: Volume = { ...hRect(), name: '  受付の机 ' };
+    const before = [spaced, vertical()];
+    await h.open(ready(before));
+    h.mask.startEdit('a');
+    expect(h.hide.session()!.name).toBe('  受付の机 ');
+    h.hide.save();
+    await flush();
+    // 何も変えていないので、区画は元の物のまま。
+    expect(savedAt(h)[0]).toBe(spaced);
+    await h.save(ok(null));
+    // 名前を直したときは前後の空白を除いて書く。
+    h.mask.startEdit('a');
+    h.hide.setName('  新しい名前  ');
+    h.hide.save();
+    await flush();
+    expect(savedAt(h, 1)[0]!.name).toBe('新しい名前');
+  });
+});
+
+describe('UT-9438 maskLoad の約束が reject したら status は error(loading のまま残さない)。reload で読み直せる', () => {
+  it('reject・古い reject・読み直し', async () => {
+    const h = harness();
+    h.maskLoad.mockImplementationOnce(() => Promise.reject(new Error('reader gone')));
+    h.mask.follow({ handle: 5, mask: true });
+    expect(h.mask.status()).toBe('loading');
+    await flush();
+    expect(h.mask.status()).toBe('error');
+    // 読み直す: loading の後、応えで ready。
+    h.mask.reload();
+    expect(h.mask.status()).toBe('loading');
+    expect(h.maskLoad).toHaveBeenCalledTimes(2);
+    await h.load(ok(ready([hRect()])));
+    expect(h.mask.status()).toBe('ready');
+    // 別のサイトへ移った後に届いた古い reject は捨てる。
+    let rejectOld: (e: unknown) => void = () => {};
+    h.maskLoad.mockImplementationOnce(() => new Promise((_r, j) => (rejectOld = j)));
+    h.mask.follow({ handle: 6, mask: true });
+    h.mask.follow({ handle: 7, mask: true });
+    rejectOld(new Error('late'));
+    await flush();
+    expect(h.mask.status()).toBe('loading');
+    await h.load(ok({ kind: 'none', path: PATH }));
+    expect(h.mask.status()).toBe('none');
+    // 機能の口が偽のサイトでは reload は IPC を出さない。
+    const off = harness();
+    off.mask.follow({ handle: 5, mask: false });
+    off.mask.reload();
+    expect(off.maskLoad).not.toHaveBeenCalled();
+    expect(off.mask.status()).toBe('off');
+  });
+});
+

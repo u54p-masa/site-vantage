@@ -370,7 +370,7 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
 describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の ja / en', () => {
   it('1. メニューは項目 hideVolume を clearSpace のとき place によらず最後に出す', () => {
     const s = read('app/model3d/view-menu.ts');
-    expect(s).toContain("export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect' | 'hideVolume' | 'savePreset';");
+    expect(s).toContain("export type ViewMenuItem = 'load' | 'fromLibrary' | 'drawPolygon' | 'drawRect' | 'hideVolume' | 'mask' | 'savePreset';");
     expect(s).toContain('readonly clearSpace = input(false);');
     expect(s).toContain(`<button type="button" role="menuitem" data-testid="view-menu-hide-volume" (click)="chosen.emit('hideVolume')"><sv-m3d-icon name="clearSpace" /><span>{{ i18n.t('hideVolume.menu.add') }}</span></button>`);
     // place の @if の外で、描画の項目より後。

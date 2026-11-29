@@ -19,6 +19,7 @@ import { BridgeService, getBridge } from './services/bridge.service.ts';
 import { CropService } from './services/crop.service.ts';
 import { HideVolumeService } from './services/hide-volume.service.ts';
 import { MaskService } from './services/mask.service.ts';
+import { MaskAttributes } from './app/mask-attributes.ts';
 import { DollhouseService } from './services/dollhouse.service.ts';
 import { CacheService } from './services/cache.service.ts';
 import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18n.service.ts';
@@ -275,9 +276,12 @@ export const appConfig: ApplicationConfig = {
         const site = inject(SiteService);
         const i18n = inject(I18nService);
         const confirm = inject(ConfirmRequests);
+        const settings = inject(SettingsService);
         const mask = new MaskService({
           bridge: inject(BridgeService).api,
           hide: inject(HideVolumeService),
+          // 属性編集のモードに足す処理の欄(詳細設計 §73.5.4)。
+          attributes: MaskAttributes,
           nameFor: (n) => i18n.t('mask.defaultName', { n }),
           confirmRemoveMany: (count) =>
             confirm.ask({
@@ -299,6 +303,11 @@ export const appConfig: ApplicationConfig = {
           const handle = site.openHandle();
           const enabled = site.capabilities().mask;
           untracked(() => mask.follow(handle === null ? null : { handle, mask: enabled }));
+        });
+        // 区画を隠したら一覧の行のホバーを外す(行の mouseleave が届かないため。スペースクリアと同じ。詳細設計 §73.5.2)。
+        effect(() => {
+          const right = settings.settings().panels.right;
+          if (!right.open || right.section !== 'mask') untracked(() => mask.setHover(null));
         });
         return mask;
       },

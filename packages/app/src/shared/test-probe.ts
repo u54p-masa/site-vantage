@@ -612,6 +612,25 @@ export interface HideVolumeRendererProbe {
   hideVolume(): HideVolumeProbe | null;
 }
 
+/** マスクの口(詳細設計 §73.6.3)。行は MaskService.rows の順、輪郭とプレビューはマスクの輪郭の層の値(スペースクリアの口と同じ形)。 */
+export interface MaskProbe {
+  readonly status: 'off' | 'loading' | 'none' | 'ready' | 'mismatch' | 'invalid' | 'error';
+  readonly rows: readonly { readonly id: string; readonly name: string; readonly summary: readonly [string, string]; readonly readable: boolean; readonly outlined: boolean }[];
+  readonly masks2dCount: number;
+  /** 客が mask のセッションか。 */
+  readonly editing: boolean;
+  readonly hoverId: string | null;
+  readonly outlines: readonly HideOutlineProbe[];
+  readonly preview: HidePreviewProbeValue | null;
+}
+
+/** renderer のマスクの口(層が無ければ null)。 */
+export interface MaskRendererProbe {
+  mask(): MaskProbe | null;
+}
+
+export const RENDERER_MASK_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.mask?.() ?? null';
+
 const OUTLINE_KEYS = ['id', 'segments', 'points', 'origin', 'orientationDeg', 'color', 'widthPx'] as const;
 const PROBE_KEYS = ['outlines', 'preview', 'session', 'handles', 'grip', 'gizmoHandles', 'proxy', 'plate', 'axes', 'hoverId', 'panel', 'fill', 'points'] as const;
 const FILL_FACE_KEYS = ['id', 'preview', 'bottom', 'top', 'sides'] as const;
@@ -985,7 +1004,7 @@ export interface CenterLayoutRendererProbe {
   panes3d(): Pane3dProbe[];
 }
 
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<HideVolumeRendererProbe>, Partial<CadConvertRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<HideVolumeRendererProbe>, Partial<MaskRendererProbe>, Partial<CadConvertRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */

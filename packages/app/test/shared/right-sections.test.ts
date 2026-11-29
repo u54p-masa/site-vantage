@@ -10,8 +10,8 @@ beforeEach(() => void vi.spyOn(console, 'error').mockImplementation(() => undefi
 afterEach(() => void vi.restoreAllMocks());
 
 describe('右パネルの区画', () => {
-  it('UT-3000 isRightSection は 11 の区画の ID だけを受け、既定の区画は poi', () => {
-    expect(RIGHT_SECTIONS).toEqual(['poi', 'measure', 'volume', 'models', 'library', 'hideVolume', 'viewPreset', 'aiLabel', 'plate', 'mesh', 'bim']);
+  it('UT-3000 isRightSection は 12 の区画の ID だけを受け、既定の区画は poi', () => {
+    expect(RIGHT_SECTIONS).toEqual(['poi', 'measure', 'volume', 'models', 'library', 'hideVolume', 'mask', 'viewPreset', 'aiLabel', 'plate', 'mesh', 'bim']);
     for (const id of RIGHT_SECTIONS) expect(isRightSection(id)).toBe(true);
     for (const v of ['view', 'tabs', '', 'Settings', 'site', 'display', 'clip', 1, null, undefined, {}]) expect(isRightSection(v)).toBe(false);
     expect(DEFAULT_RIGHT_SECTION).toBe('poi');

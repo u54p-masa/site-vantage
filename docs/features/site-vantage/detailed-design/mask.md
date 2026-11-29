@@ -163,7 +163,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 | `ready` | 読めた | `path`・`volumes`・`masks2dCount` |
 | `mismatch` | 別の bundle のプロジェクト | `path`・`mismatch`(合わなかった項目) |
 | `invalid` | 読めない・形が違う | `path`・`invalidCode` |
-| `error` | `mask:load` が失敗した | 全部空 |
+| `error` | `mask:load` が失敗した(失敗の `Result` も、約束の reject も。UT-9438) | 全部空 |
 
 - `follow(site)`: `app.config.ts` の effect が、`SiteService.openHandle()` と `capabilities().mask` から `{ handle, mask }`(`handle` が null なら null)を渡す。前と同じ `handle`・`mask` なら何もしない。変わったら世代を進め、値を消し、輪郭とホバーを外す。`mask` が偽か null なら `off` にして IPC を出さない(UT-9402)。真なら `loading` にして `mask:load` を呼ぶ。応えが届く前に別の `follow`(・`reset` の読み直し)が走っていたら捨てる(UT-9404)。
 - `notice`: 読めない形の行があれば `{ unreadable, count }`、無くて読み替えたなら `migrated`(読めない形の方を先に知らせる。編集を押せない行があるため)。保存の失敗は `{ saveFailed, reason }`(`forbidden` は `denied`、ほかは `other`)。保存に成功したら `saveFailed` だけを消す。
@@ -181,14 +181,15 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 
 - `startCreate(at, normal)`: `canEdit()` が真なら、`hide.startGuest(客, startCreateSession(名前, at, normal))`。名前は `nextHideName`(スペースクリアと同じ決まり)で `nameFor(n)` の今の名前に無い最小の n(UT-9406)。`draft` は core の `newVolumeProcesses()`。
 - `startEdit(id)`: `shape` が null でなく `canEdit()` が真なら、`hide.startGuest(客, startEditSession(maskEditTarget(id, name, shape)))`。`draft` は区画の `panorama`・`pointCloud` を core の `resolveVolumePanorama`・`resolveVolumePointCloud` で埋めた値。始めたときの形と `draft` を控える。
-- `setPanorama(patch)`・`setPointCloud(patch)`: `draft` の項目を替える(客のセッションの間だけ)。
-- 客の `save(session)`(名前は前後の空白を除く):
+- `setPanorama(patch)`・`setPointCloud(patch)`: `draft` の項目を替える(客のセッションの間だけ)。規則は bundle-editor の `patchPanorama`・`patchPointCloud`(`edit/mask-ops.ts`)と同じで、`patchMaskPanorama`・`patchMaskPointCloud` が持つ: 色は小文字にそろえる。パノラマの方式を替えたとき、同じ patch で強さを渡さず、強さが前の方式の既定(core の `defaultStrengthDeg`)のままなら、新しい方式の既定に替える(UT-9436)。
+- `reload()`: 区画の `error` の行の「読み直す」(§73.5.3)。`mask` が真のサイトを開いていて、編集中・`locked` の間でなければ、`follow` と同じく読み直す(UT-9438)。
+- 客の `save(session)`(名前は直したときだけ前後の空白を除いて当てる。セッションの名前が始めたときの名前のままなら、元の名前を残す。前後の空白を持つ名前を、触っていないのに書き換えない。UT-9437):
   - 追加: `newMaskVolume(newId(), 名前, 形, draft)` を末尾に足す(UT-9407)。
   - 編集: 名前は変わったときだけ当てる。形は、セッションの形が始めたときの形と `sameMaskShape` で同じなら形の項目に触らず、違えば `applyMaskShape`(UT-9408・UT-9409)。処理は、`draft` の項目のうち始めたときと変わった項目だけを元の `panorama`・`pointCloud` に当てる(省いてあった強さと色を、触っていないのに書き足さない。変わらなければ元の物のまま。UT-9410)。ほかの区画は元の物のまま。
   - `mask:save` が成功したら `volumes` を替えて真(`none` からなら `ready` にする)。失敗したら `notice` に `saveFailed` を入れて偽で、`volumes` は変えずセッションは閉じない(UT-9411)。待つ間に読み直しが走ったら偽。`status` が `none`・`ready` でないとき、直す区画が無くなっていたときも `saveFailed`(`other`)で偽。
 - 書き込み(`mask:save`・`mask:reset`)は 1 つずつ順に流す(`#queue`)。次の書き込みは前の応えを待ってから始め、列はそのときの `volumes` から作る(保存を待つ間に確定した削除は、保存の後に、直した区画を含む列で書く。UT-9419)。前の書き込みの失敗は次を止めない(UT-9420)。書き始める前・待つ間に読み直し(`follow`・`reset`)が走ったら、その書き込みは捨てて偽。
 - 客の `ended`: `draft` と控えを消す。
-- 客の定数: `key: 'mask'`、`section: 'mask'`、`textKeys` は `MASK_TEXT_KEYS`(`mask.editor.titleCreate`・`titleEdit`・`guide.beforePlace`・`pointDisplay.insideOnly`・`pointDisplay.highlight`)、`attributes` は `MaskServiceDeps.attributes`(無ければ null。部品はタスク 4 が入れる)。`'mask'` を `RIGHT_SECTIONS` に足すのはタスク 4 で、それまでは区画の ID の型だけを合わせる(どの区画とも合わないので、操作パネルを埋め込まない)。
+- 客の定数: `key: 'mask'`、`section: 'mask'`、`textKeys` は `MASK_TEXT_KEYS`(`mask.editor.titleCreate`・`titleEdit`・`guide.beforePlace`・`pointDisplay.insideOnly`・`pointDisplay.highlight`)、`attributes` は `MaskServiceDeps.attributes`(無ければ null。`app.config.ts` が `MaskAttributes` を渡す。§73.5.4)。`'mask'` は `RIGHT_SECTIONS` の区画(§73.5.1)。
 
 #### 73.4.5. 単体試験の区分
 
@@ -198,5 +199,94 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 | UT-9401 | 開いた bundle にだけ通る IPC と `capabilities.mask`(§73.3.2・§73.3.3) | `backend-bundle.test.ts` の本物の `BundleReader` |
 | UT-9402〜UT-9414 | `MaskService`(§73.4.2〜§73.4.4) | 作り物の bridge と、本物の `HideVolumeService` |
 | UT-9419・UT-9420 | 書き込みの順(§73.4.4) | 同上 |
+| UT-9436〜UT-9438 | 処理の欄の patch の規則・名前の空白・`mask:load` の reject と `reload`(§73.4.2・§73.4.4) | 同上(UT-9436 は `defaultStrengthDeg` を方式ごとに違う値へ差し替える) |
 | UT-9417 | 局所で回った矩形の書き方(§73.1.4) | `mask-volume.test.ts` |
 | UT-9418 | 在るかの確かめの失敗(§73.2.3) | `project-ops.test.ts` |
+
+### 73.5. 区画「マスク」と属性の欄(レンダラ)
+
+統合の手順 4 の設計 §5.5 の画面のうち、書き出し(統合の手順 4a のタスク 6)を除いたもの。作りはスペースクリアの区画(§62.10・§62.21.3)に合わせ、編集のセッションと操作パネルはスペースクリアのもの(§62.28 の客)をそのまま使う。
+
+#### 73.5.1. ファイル構成と区画の登録
+
+| ファイル | 中身 |
+|---|---|
+| `src/shared/right-sections.ts` | `RIGHT_SECTIONS` に `'mask'` を、`'hideVolume'` のすぐ後ろに足す |
+| `src/renderer/app/right-toolbar-layout.ts` | 上段のまとまり `[models, library, hideVolume, mask, viewPreset]`、名前の鍵 `rightToolbar.section.mask`、絵柄(点の入った箱に 2 × 2 の升目)。`disabledRightSections` は `capabilities.mask` が偽なら `'mask'` を含める(IVION のサイトとサイトを開いていない間)。`RIGHT_SECTION_UNSUPPORTED_KEYS`(押せないときの title の鍵。`mask` は `mask.unsupported` =「{name} — bundle を開くと使えます」、ほかは今の `bundle.unsupported`) |
+| `src/renderer/app/right-toolbar.ts` | `title(id)` が `RIGHT_SECTION_UNSUPPORTED_KEYS` を先に見る |
+| `src/renderer/app/right-panel.ts` | `<div class="section fill" data-testid="right-section-mask">` に `<sv-mask-panel class="grow" />`(ほかの区画と同じく置いたまま隠す) |
+| `src/renderer/app/mask-ui.ts`(新規) | 純関数と表: `maskRowSummary`・`clampStrengthDeg`・`clampStrengthCm`・`MASK_SWATCHES`・`maskSwatches`・`maskOutlineState`・`maskMenuShown` ほか |
+| `src/renderer/app/mask-panel.ts`(新規) | 区画の部品 `sv-mask-panel`(入力なし。`MaskService`・`HideVolumeService`・`SettingsService` を inject) |
+| `src/renderer/app/mask-attributes.ts`(新規) | 処理の欄の部品 `sv-mask-attributes`(入力なし。`MaskService` を inject)。`app.config.ts` が `MaskServiceDeps.attributes` に渡す |
+| `src/renderer/app.config.ts` | `attributes: MaskAttributes`。右パネルが閉じる・区画が `mask` でなくなったら `mask.setHover(null)`(スペースクリアと同じ) |
+| `src/renderer/i18n/ja.json`・`en.json` | `rightToolbar.section.mask`、`mask.unsupported`・`mask.menu.*`・`mask.method.*`・`mask.cloud.*`・`mask.panel.*`・`mask.field.*`・`mask.command.*`・`mask.row.*`・`mask.notice.*`・`mask.attr.*`・`mask.fill.*` |
+
+- bundle を開いている途中は、`capabilities.mask` が既に真でも開いている番号がまだ null のことがある(UT-9344 の今の動き)。そのとき `MaskService.status` は `off`(番号が入ると `loading`)なので `canEdit()` は偽で、区画の「追加」は押せず一覧も出さない。右ツールバーのボタンは押せてよい。
+
+#### 73.5.2. 区画の並び
+
+- 見出し: 題(`rightToolbar.section.mask`)と名前の絞り込みの欄。
+- コマンドバー: 全選択・選択解除・並べ替え(左寄せ)、選択した輪郭を表示・非表示、選択したマスクを削除(行があるときだけ。書き出しの間は押せない)、追加(右寄せ)。スペースクリアの除去の入切と塗りのトグルは持たない(塗る範囲はスペースクリアの設定を共有する)。
+- 「追加」は `canEdit()` が偽なら押せない。押すと `mask.startCreate(null)`(置く前のセッション。次のクリックで置く道はスペースクリアと同じ)。
+- 一覧(`status` が `none`・`ready` のときだけ): 行は `rows` を名前の絞り込みと並べ替え(`visibleHideVolumes`。`hide-volume-ui.ts` の関数は `{ id, name }` を持つ行なら受ける形にした)を通した順。行はチェック、名前、処理の要約(`maskRowSummary` の 2 つの鍵の文を「 / 」でつなぐ)、輪郭の目(`setOutlined`)、編集のボタン。編集は `canEdit()` が偽・`shape` が null・直している行なら押せない。押すと `startEdit(id)`。行のダブルクリックで `viewVolume`(チェックボックス・ボタンの上は除く)、載せると `setHover(id)`、離れると `setHover(null)`。
+- まとめての削除: 見せている行のうちチェックした行で、直している行を除いたもの(`bulkDeleteTargets`)を `removeMany(ids)`。真が返れば消した ID のチェックを外す。確認は `MaskService` の `confirmRemoveMany`。
+- 一覧の下: `masks2dCount() > 0` のとき「パノラマに描いたマスク N 件(書き出しには当たります)」を 1 行。
+- 埋め込みの操作パネル: `hide.session()` があり、`hide.guest()?.key === 'mask'` で、`panels.hideVolume.dock` が `'embed'` のとき、一覧の下に分割ハンドルと `<sv-hide-volume-ops-panel />` を置く。高さは `panels.hideVolume.embedHeight` をスペースクリアと共有する。見出しの題は `hide.textKey('titleCreate' | 'titleEdit')`。浮かせる窓は今の `<sv-hide-volume-floating />` が客のセッションでもそのまま出す。
+
+#### 73.5.3. 状態の行と知らせの行
+
+| `status` | 出すもの |
+|---|---|
+| `loading` | 「プロジェクトのファイルを読み込んでいます…」の行 |
+| `mismatch` | 「別の bundle のプロジェクトです(合わない項目: …)」と、プロジェクトのファイルのパス、「新しく始める」(`reset()`) |
+| `invalid` | 「プロジェクトのファイルを読めません(符号)」と、パス、「新しく始める」 |
+| `error` | 「プロジェクトのファイルを読み込めませんでした」と、「読み直す」(`reload()`)・「新しく始める」 |
+
+これらの間は一覧を出さず、「追加」は押せない(`canEdit()` が偽)。知らせの行(区画の最下段): `migrated` は「古い版のプロジェクトを読み替えました。次の保存で新しい版になります」、`saveFailed` は `denied` なら「保存できませんでした。bundle のあるフォルダに書けません」・ほかは「保存できませんでした」、`unreadable` は「形を読めないマスクが N 件あります(編集できません)」。
+
+#### 73.5.4. 属性の欄(`sv-mask-attributes`)
+
+属性編集のモードの名前の欄の下に、客の `attributes` として置かれる(§62.28.2)。`MaskService.draft()` が null なら何も出さない。
+
+| 欄 | 中身 |
+|---|---|
+| パノラマの方式 | ぼかす(`gaussian`)/ モザイク / べた塗り / なし のボタン。押すと `setPanorama({ method })` |
+| 点群の方式 | 切り取り / ぼかす / モザイク / べた塗り のボタン。押すと `setPointCloud({ method })` |
+| 強さ | 方式がぼかす・モザイクのとき。スライダーと値の文字(パノラマは 0.1〜5.0°・0.1 刻み、点群は 1〜30 cm・整数)。動かすと `clampStrengthDeg`・`clampStrengthCm` で寄せた値を `setPanorama({ strengthDeg })`・`setPointCloud({ strengthCm })` |
+| 色 | 方式がべた塗りのとき。見本 `MASK_SWATCHES`(bundle-editor の `pano-blur-settings.ts` の並び: 10 色(「平均の色」= `'average'` を含む)と、後ろに「㊙ の模様」= `'secret'`)と、任意の色(`<input type="color">`)。点群は ㊙ の模様を出さず、受けない。押すと `setPanorama({ fillColor })`・`setPointCloud({ fillColor })` |
+
+- 「なし」と「切り取り」では強さも色も出さない。使わない強さと色は `draft` に持ち続ける(core の決まり)。
+- 数値の欄は持たない(持ち込まない操作。統合の手順 4 の設計 §2.2)。強さの値はスライダーの横に文字で出す。
+- `clampStrengthDeg(v)`: 数でなければ gaussian の既定(1.0)、ほかは [0.1, 5.0] に挟んで 0.1 に丸める。`clampStrengthCm(v)`: 数でなければ core の既定(5)、ほかは [1, 30] に挟んで整数に丸める。
+- ㊙ の模様の値は core の `FILL_SECRET` と同じ `'secret'`。幾何の入口(`be-core.ts`)が `FILL_SECRET` を出さないので、bundle-editor の `blur-settings.ts` と同じく `mask-ui.ts` に `MASK_FILL_SECRET` として写す。強さの範囲の `STRENGTH_DEG_MAX`・`STRENGTH_CM_MIN`・`STRENGTH_CM_MAX` と `defaultStrengthDeg` は `be-core.ts` から読む。
+
+### 73.6. 輪郭とメニュー(3D 表示)
+
+#### 73.6.1. 輪郭の層
+
+- viewport は `HideVolumeLayer` をもう 1 つ持つ: `groupName: MASK_OUTLINE_GROUP_NAME`(`'sv-mask-outline'`)、`fillGroupName: MASK_FILL_GROUP_NAME`(`'sv-mask-fill'`)、`color: MASK_OUTLINE_COLOR`(橙 `0xff8c1a`。スペースクリアの水色・マゼンタ・黄と見分けがつく色)。
+- 渡す状態は `maskOutlineState(rows, outlined, hoverId, session, guestKey, fill)`: `volumes` は `rows` のうち `shape` が null でない行(一覧の順。`{ id, 姿勢, vertices, bottom, top }`)、`outlined`・`hoverId` は `MaskService` の値、`session` は客が `'mask'` のときだけ `hideOutlineSession(session, false)`(置いた後の形。置く前・客が別・客がいないなら null)、`fill` はスペースクリアと同じ設定 `panels.hideVolume.fill`。viewport の effect が、これらの signal の変化で `update` して描き直す。
+- 描く直前の `setView`(プライマリの切り取りと線の解像度)と `setTopFill`(高さのドラッグ中の上面)は、スペースクリアの層と同じ値を、別の `beforeEachRender` で当てる。
+- サブの 3D ペイン(`pane-3d.ts`): `Pane3dHost.maskOutline()` を足し、スペースクリアの層と同じく、描く物(`only`)に群を足して `before` で `pushView`、`after` で `popView` する。
+- 消すときは `dispose()`。
+
+#### 73.6.2. 右クリックのメニュー
+
+- `ViewMenuItem` に `'mask'`、`ViewMenu` に入力 `addMask = input(false)`。項目「マスクを追加」(`mask.menu.add`)を「スペースクリアを追加」の下、「現在のビューを保存」の上に出す。
+- 出す条件は `maskMenuShown(m.clear, mask.canEdit())`: スペースクリアの項目と同じ当たり(`clear`。点群の表示は点群の源の当たり、パノラマの表示は奥行きの面の当たり)があり、`canEdit()` が真のとき。メニューの状態(`MenuState`)は今のままで、テンプレートが開いている間の `canEdit()` で決める。
+- 選ぶと `mask.startCreate(当たりの点, 法線)`。始まって(`editing()` が真)操作パネルが埋め込みの姿なら、右パネルを開いて区画 `mask` を出す。
+
+#### 73.6.3. 試験の口
+
+renderer の口 `mask()`(`shared/test-probe.ts` の `MaskRendererProbe`。式は `RENDERER_MASK_EXPRESSION`)。3D 表示ができる前は null。値は `status`、`rows`(`{ id, name, summary: maskRowSummary の鍵の組, readable, outlined }` を `rows` の順)、`masks2dCount`、`editing`、`hoverId`、`outlines`・`preview`(マスクの輪郭の層の `probe()`・`probePreview()`。スペースクリアの口と同じ形)。E2E(統合の手順 4a のタスク 8)が使う。
+
+#### 73.6.4. 単体試験の区分
+
+| 範囲 | 中身 | 組み立て |
+|---|---|---|
+| UT-9421・UT-9422 | `maskRowSummary`・強さの欄の値・色の見本(§73.5.2・§73.5.4) | 純関数と辞書 |
+| UT-9423 | 区画の登録と押せない区画(§73.5.1) | `right-toolbar-layout.test.ts` |
+| UT-9424〜UT-9430 | 区画の部品(§73.5.2・§73.5.3) | `MaskService`・`HideVolumeService` の作り物で部品を作り、原文で出す条件を見る |
+| UT-9431〜UT-9433 | 属性の欄(§73.5.4) | `MaskService` の作り物 |
+| UT-9434・UT-9435 | 輪郭の層へ渡す状態とメニューの条件、viewport・pane-3d・メニューの配線(§73.6) | 純関数と原文 |
+

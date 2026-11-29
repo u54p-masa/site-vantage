@@ -1,6 +1,5 @@
 // 右パネル「スペースクリア」の区画の絵柄・並べ替え・絞り込み・埋め込みの高さの純関数と表(詳細設計 §62.10・§62.21.3)。Angular に依存しない。
 // 絵柄は mmview2 の pc-hide-volume-icons.ts と right-panel/list-command-icons.ts の図形データ(24 × 24 の線画)を path の d に写す。
-import { type HideVolume } from '../../shared/hide-volume.ts';
 import { NEXT_TITLE_SORT, circlePath, rectPath, type TitleSort } from './model3d/model3d-ui.ts';
 
 export { NEXT_TITLE_SORT, type TitleSort };
@@ -47,8 +46,14 @@ export const HIDE_SORT_LABEL_KEYS: Readonly<Record<TitleSort, string>> = {
 /** UTF-16 のコード単位の順(3D モデルの一覧と同じ比べ方)。 */
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+/** 一覧の行の要る項目(スペースクリアの立体とマスクの行が共有する。詳細設計 §73.5.2)。 */
+export interface NamedRow {
+  readonly id: string;
+  readonly name: string;
+}
+
 /** 見せる行: 名前の部分一致(前後の空白を除き、大文字と小文字を区別しない)で絞り、名前の順に並べる(同じ名前は ID の順)。元の並びは保存の順。 */
-export function visibleHideVolumes(volumes: readonly HideVolume[], query: string, sort: TitleSort): readonly HideVolume[] {
+export function visibleHideVolumes<T extends NamedRow>(volumes: readonly T[], query: string, sort: TitleSort): readonly T[] {
   const q = query.trim().toLowerCase();
   const rows = q === '' ? volumes : volumes.filter((v) => v.name.toLowerCase().includes(q));
   if (sort === 'default') return rows;
@@ -57,7 +62,7 @@ export function visibleHideVolumes(volumes: readonly HideVolume[], query: string
 }
 
 /** チェックの付いた行のうち、今の一覧に残っている ID(一覧の順)。 */
-export function checkedHideIds(volumes: readonly HideVolume[], checked: ReadonlySet<string>): readonly string[] {
+export function checkedHideIds(volumes: readonly NamedRow[], checked: ReadonlySet<string>): readonly string[] {
   return volumes.filter((v) => checked.has(v.id)).map((v) => v.id);
 }
 
@@ -65,7 +70,7 @@ export function checkedHideIds(volumes: readonly HideVolume[], checked: Readonly
  * まとめての削除の対象: 見せている行のうちチェックした行で、直している行を除いたもの(ids)と、
  * チェックしたが対象から外した数(excluded。絞り込みで隠れている行・直している行)。checked は一覧に残る ID だけを渡す(checkedHideIds の値)。
  */
-export function bulkDeleteTargets(visible: readonly HideVolume[], checked: ReadonlySet<string>, editingId: string | null): { readonly ids: readonly string[]; readonly excluded: number } {
+export function bulkDeleteTargets(visible: readonly NamedRow[], checked: ReadonlySet<string>, editingId: string | null): { readonly ids: readonly string[]; readonly excluded: number } {
   const ids = visible.filter((v) => checked.has(v.id) && v.id !== editingId).map((v) => v.id);
   return { ids, excluded: checked.size - ids.length };
 }

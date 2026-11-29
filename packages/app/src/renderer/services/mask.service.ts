@@ -3,7 +3,7 @@
 // 触っていない区画は読んだ物をそのまま持ち続け、保存した区画も、形・名前・処理のうちセッションで変えた項目だけを置き換える(§73.4.4)。
 // 機能の口(capabilities.mask)が偽のサイトでは IPC を 1 つも出さない(§73.4.2)。
 import { computed, signal, type Signal, type Type, type WritableSignal } from '@angular/core';
-import { resolveVolumePanorama, resolveVolumePointCloud, type CloudProcess, type Volume, type VolumePanorama, type VolumePanoramaMethod, type VolumePointCloud, newVolumeProcesses } from '../../shared/be-core.ts';
+import { defaultStrengthDeg, resolveVolumePanorama, resolveVolumePointCloud, type CloudProcess, type Volume, type VolumePanorama, type VolumePanoramaMethod, type VolumePointCloud, newVolumeProcesses } from '../../shared/be-core.ts';
 import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
 import type { MaskProjectView } from '../../shared/mask-api.ts';
 import { applyMaskShape, maskEditTarget, maskShapeOf, newMaskVolume, sameMaskShape, type MaskShape } from '../../shared/mask-volume.ts';
@@ -55,8 +55,8 @@ export const MASK_TEXT_KEYS: Readonly<Record<HideGuestText, string>> = {
   pointsHighlight: 'mask.editor.pointDisplay.highlight',
 };
 
-/** 操作パネルを埋め込む右の区画。'mask' を RIGHT_SECTIONS に足すのは統合の手順 4a のタスク 4 で、それまでは型だけを合わせる(どの区画とも合わないので埋め込まない)。 */
-const MASK_SECTION = 'mask' as RightSectionId;
+/** 操作パネルを埋め込む右の区画(詳細設計 §73.5.1)。 */
+const MASK_SECTION: RightSectionId = 'mask';
 
 /** 開いているサイト(follow の引数)。 */
 interface MaskSite {
@@ -64,11 +64,32 @@ interface MaskSite {
   readonly mask: boolean;
 }
 
-/** 客のセッションで直している区画(追加は id が null)。shape と draft は始めたときの値(保存で「触っていない」を見分ける)。 */
+/** 客のセッションで直している区画(追加は id が null)。name・shape・draft は始めたときの値(保存で「触っていない」を見分ける)。 */
 interface MaskEdit {
   readonly id: string | null;
+  /** セッションを始めたときの名前(前後の空白を除く前の値)。 */
+  readonly name: string;
   readonly shape: MaskShape | null;
   readonly draft: MaskDraft;
+}
+
+/**
+ * パノラマの処理の欄を替えた値(bundle-editor の patchPanorama と同じ規則。§73.4.4)。色は小文字にそろえる。
+ * 方式を変えたとき、強さが前の方式の既定のままで、同じ patch で強さを渡していなければ、新しい方式の既定に替える。
+ */
+export function patchMaskPanorama(current: VolumePanorama, patch: Partial<VolumePanorama>): VolumePanorama {
+  const next: { -readonly [K in keyof VolumePanorama]: VolumePanorama[K] } = { ...current, ...patch };
+  if (patch.method !== undefined && patch.method !== current.method && patch.strengthDeg === undefined) {
+    const strength = current.strengthDeg ?? defaultStrengthDeg(current.method);
+    if (strength === defaultStrengthDeg(current.method)) next.strengthDeg = defaultStrengthDeg(patch.method);
+  }
+  if (patch.fillColor !== undefined) next.fillColor = patch.fillColor.toLowerCase();
+  return next;
+}
+
+/** 点群の処理の欄を替えた値(bundle-editor の patchPointCloud と同じ規則。色は小文字にそろえる。§73.4.4)。 */
+export function patchMaskPointCloud(current: VolumePointCloud, patch: Partial<VolumePointCloud>): VolumePointCloud {
+  return patch.fillColor === undefined ? { ...current, ...patch } : { ...current, ...patch, fillColor: patch.fillColor.toLowerCase() };
 }
 
 /** start から now で変わった項目だけを orig に当てる(変わらなければ orig のまま)。 */
@@ -178,11 +199,26 @@ export class MaskService {
       return Promise.resolve();
     }
     this.#status.set('loading');
-    return this.#deps.bridge.maskLoad(site.handle).then((r) => {
-      if (generation !== this.#generation) return;
-      if (!r.ok) this.#status.set('error');
-      else this.#apply(r.value);
-    });
+    // 応えが Result の失敗でも、約束そのものの失敗(bridge の reject)でも error にする(loading のまま残さない)。
+    return this.#deps.bridge.maskLoad(site.handle).then(
+      (r) => {
+        if (generation !== this.#generation) return;
+        if (!r.ok) this.#status.set('error');
+        else this.#apply(r.value);
+      },
+      () => {
+        if (generation === this.#generation) this.#status.set('error');
+      },
+    );
+  }
+
+  /** 「読み直す」(区画の error の行。§73.5.3)。mask が真のサイトを開いていて、編集中・書き出しの間でなければ、follow と同じく読み直す。 */
+  reload(): void {
+    const site = this.#site;
+    if (site === null || !site.mask || this.editing() || this.locked()) return;
+    this.#outlined.set(new Set());
+    this.#hoverId.set(null);
+    void this.#reload();
   }
 
   #apply(view: MaskProjectView): void {
@@ -215,7 +251,7 @@ export class MaskService {
     if (!this.canEdit()) return;
     const name = nextHideName(this.#volumes().map((v) => v.name), this.#deps.nameFor);
     const processes = newVolumeProcesses();
-    this.#begin({ id: null, shape: null, draft: draftOf(processes.panorama, processes.pointCloud) }, startCreateSession(name, at, normal));
+    this.#begin({ id: null, name, shape: null, draft: draftOf(processes.panorama, processes.pointCloud) }, startCreateSession(name, at, normal));
   }
 
   /** 編集のセッションを始める(読めない形の区画は何もしない)。処理の欄は省いた強さと色を core の既定で埋めた値。 */
@@ -223,7 +259,7 @@ export class MaskService {
     const v = this.#volumes().find((x) => x.id === id);
     const shape = v === undefined ? null : maskShapeOf(v);
     if (v === undefined || shape === null || !this.canEdit()) return;
-    this.#begin({ id, shape, draft: draftOf(v.panorama, v.pointCloud) }, startEditSession(maskEditTarget(id, v.name, shape)));
+    this.#begin({ id, name: v.name, shape, draft: draftOf(v.panorama, v.pointCloud) }, startEditSession(maskEditTarget(id, v.name, shape)));
   }
 
   #begin(edit: MaskEdit, session: HideSession): void {
@@ -232,14 +268,16 @@ export class MaskService {
     this.#draft.set(edit.draft);
   }
 
+  /** パノラマの処理の欄を替える(patchMaskPanorama の規則)。 */
   setPanorama(patch: Partial<VolumePanorama>): void {
     const d = this.#draft();
-    if (d !== null) this.#draft.set({ ...d, panorama: { ...d.panorama, ...patch } });
+    if (d !== null) this.#draft.set({ ...d, panorama: patchMaskPanorama(d.panorama, patch) });
   }
 
+  /** 点群の処理の欄を替える(patchMaskPointCloud の規則)。 */
   setPointCloud(patch: Partial<VolumePointCloud>): void {
     const d = this.#draft();
-    if (d !== null) this.#draft.set({ ...d, pointCloud: { ...d.pointCloud, ...patch } });
+    if (d !== null) this.#draft.set({ ...d, pointCloud: patchMaskPointCloud(d.pointCloud, patch) });
   }
 
   /** 客の save(§73.4.4)。成功したら volumes を替えて真。失敗は notice に saveFailed を入れて偽(volumes は変えない)。 */
@@ -255,11 +293,12 @@ export class MaskService {
       this.#notice.set(saveFailed('other'));
       return false;
     }
-    const name = session.name.trim();
+    // 名前に触っていなければ(始めたときの名前のまま)、元の名前を残す(前後の空白を持つ名前を書き換えない)。
+    const name = session.name === edit.name ? null : session.name.trim();
     const id = edit.id === null ? (this.#deps.newId?.() ?? crypto.randomUUID()) : null;
     // 列は書き始めるときの volumes から作る(前の書き込みの結果に重ねる。§73.4.4)。
     return this.#write(site, (list) => {
-      if (id !== null) return [...list, newMaskVolume(id, name, shape, draft)];
+      if (id !== null) return [...list, newMaskVolume(id, name ?? edit.name.trim(), shape, draft)];
       const target = list.find((v) => v.id === edit.id);
       if (target === undefined) {
         this.#notice.set(saveFailed('other'));
@@ -270,9 +309,9 @@ export class MaskService {
     });
   }
 
-  /** 直した区画: 名前は変わったときだけ、形は始めたときと違うときだけ、処理は変わった項目だけを当てる(§73.4.4)。 */
-  #updated(target: Volume, edit: MaskEdit, name: string, shape: MaskShape, draft: MaskDraft): Volume {
-    let v = name === target.name ? target : { ...target, name };
+  /** 直した区画: 名前は直したときだけ(name が null は触っていない)、形は始めたときと違うときだけ、処理は変わった項目だけを当てる(§73.4.4)。 */
+  #updated(target: Volume, edit: MaskEdit, name: string | null, shape: MaskShape, draft: MaskDraft): Volume {
+    let v = name === null || name === target.name ? target : { ...target, name };
     if (edit.shape === null || !sameMaskShape(edit.shape, shape)) v = applyMaskShape(v, shape);
     const panorama = patchChanged(target.panorama, edit.draft.panorama, draft.panorama);
     const pointCloud = patchChanged(target.pointCloud, edit.draft.pointCloud, draft.pointCloud);

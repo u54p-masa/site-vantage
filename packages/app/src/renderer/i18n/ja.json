@@ -2633,6 +2633,7 @@
       "models": "3D モデル",
       "library": "ライブラリ",
       "hideVolume": "スペースクリア",
+      "mask": "マスク",
       "viewPreset": "ビュープリセット",
       "aiLabel": "AI のラベル付け",
       "plate": "プレートの読み取り",
@@ -2875,6 +2876,76 @@
       "resetTitle": "プロジェクトを新しく始める",
       "resetMessage": "プロジェクトのファイルを、空のプロジェクトで置き換えます。今のファイルの区画・パノラマに描いたマスク・書き出しの設定は消えます。よろしいですか?",
       "resetConfirm": "置き換える"
+    },
+    "unsupported": "{name} — bundle を開くと使えます",
+    "menu": {
+      "add": "マスクを追加"
+    },
+    "method": {
+      "gaussian": "ぼかす",
+      "mosaic": "モザイク",
+      "fill": "べた塗り",
+      "none": "なし"
+    },
+    "cloud": {
+      "cut": "切り取り",
+      "blur": "ぼかす",
+      "mosaic": "モザイク",
+      "fill": "べた塗り"
+    },
+    "panel": {
+      "nameFilterPlaceholder": "名前の文字列絞込(部分一致)",
+      "empty": "マスクはありません",
+      "noMatch": "条件に合うマスクはありません",
+      "loading": "プロジェクトのファイルを読み込んでいます…",
+      "mismatch": "別の bundle のプロジェクトです(合わない項目: {fields})。",
+      "invalid": "プロジェクトのファイルを読めません({code})。",
+      "error": "プロジェクトのファイルを読み込めませんでした。",
+      "reset": "新しく始める",
+      "reload": "読み直す",
+      "masks2d": "パノラマに描いたマスク {count} 件(書き出しには当たります)"
+    },
+    "field": {
+      "fileName": "ファイル名",
+      "size": "大きさ",
+      "serial": "serial",
+      "separator": "・"
+    },
+    "command": {
+      "deleteSelected": "選択したマスクを削除"
+    },
+    "row": {
+      "unreadable": "形を読めないため編集できません"
+    },
+    "notice": {
+      "migrated": "古い版のプロジェクトを読み替えました。次の保存で新しい版になります。",
+      "saveDenied": "保存できませんでした。bundle のあるフォルダに書けません。",
+      "saveFailed": "保存できませんでした。",
+      "unreadable": "形を読めないマスクが {count} 件あります(編集できません)。"
+    },
+    "attr": {
+      "panorama": "パノラマ",
+      "pointCloud": "点群",
+      "strength": "強さ",
+      "color": "色",
+      "deg": "{value} °",
+      "cm": "{value} cm"
+    },
+    "fill": {
+      "other": "任意の色",
+      "swatch": {
+        "gray": "灰(既定)",
+        "average": "平均の色",
+        "black": "黒",
+        "white": "白",
+        "darkGray": "濃い灰",
+        "lightGray": "明るい灰",
+        "offWhite": "オフホワイト",
+        "beige": "ベージュ",
+        "brown": "茶",
+        "navy": "紺",
+        "secret": "㊙ の模様"
+      }
     }
   },
   "project": {

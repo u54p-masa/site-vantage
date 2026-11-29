@@ -3,6 +3,7 @@
 # 共通(タスク 1。UT-9357〜UT-9372): HideVolumeService は hide-volume.service.test.ts と同じく、実物の SettingsService と NoticeService を偽の bridge の上で作る。輪郭の層は WebGL を持たない Scene の上に直接作る(hide-volume-layer.test.ts と同じ形)。
 # 操作パネル・窓・区画は TestBed を使わず、原文を読むか、部品を偽の注入で作る(hide-volume-sources.test.ts と同じ形)。客の section は今ある区画の ID で代える('mask' の区画はタスク 4 で足す)。
 # タスク 3(UT-9397〜UT-9420。UT-9419・UT-9420 は見直しの直し): MaskBackend は作り物の読み取りプロセスの口、UT-9401 は backend-bundle.test.ts の本物の BundleReader。MaskService は作り物の bridge と本物の HideVolumeService(実物の SettingsService・NoticeService)。UT-9415〜UT-9418 はタスク 1・2 の見直しの分。
+# タスク 4(UT-9421〜UT-9438): 区画・属性の欄は TestBed を使わず、MaskService・HideVolumeService の作り物で部品を注入の文脈で作り、出す条件と押下の結び付けは原文で見る。UT-9436〜UT-9438 はタスク 3 の見直しの分(本物の HideVolumeService の上の MaskService)。
 cases:
   - id: UT-9357
     type: blackbox
@@ -773,3 +774,219 @@ cases:
     implemented: true
     input: "UT-9419 と同じ順で、1 回目の maskSave を forbidden で失敗させる"
     expected: "notice は saveFailed/denied。2 回目の maskSave は元の b・c(同じ参照)で出て、成功で removeMany は真、volumes は 2 回目の列、notice は null。編集のセッションは閉じない"
+  - id: UT-9421
+    type: blackbox
+    title: "maskRowSummary は (パノラマ, 点群) の方式の鍵を返し、16 の組の鍵がどれも ja・en にある"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/mask-ui.ts の maskRowSummary"
+    design_ref: "detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "('gaussian', 'cut') と、4 × 4 の全部の組"
+    expected: "['mask.method.gaussian', 'mask.cloud.cut']。全部の組の鍵が ja・en に文字列で在る。ja の mask.method.none は「なし」"
+  - id: UT-9422
+    type: blackbox
+    title: "clampStrengthDeg は 0.1〜5.0 の 0.1 刻みへ、clampStrengthCm は 1〜30 の整数へ寄せ、数でなければ既定。色の見本は 11 色"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-ui.ts の clampStrengthDeg・clampStrengthCm・MASK_SWATCHES・maskSwatches"
+    design_ref: "detailed-design.md §73.5.4"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "度: 0・5.04・1.26・NaN・99・−3・0.14・∞。cm: 0・31・5.6・NaN・1・30・1.4"
+    expected: "度は 0.1・5・1.3・1・5・0.1・0.1・1。cm は 1・30・6・5・1・30・1。見本は 11 色で末尾が secret、点群の見本は先頭の 10 色。見本の名前の鍵が ja・en に在る"
+  - id: UT-9423
+    type: blackbox
+    title: "disabledRightSections は mask が偽なら mask を含み、真なら含まない。RIGHT_SECTIONS で mask は hideVolume のすぐ後ろ。押せないときの title は「マスク — bundle を開くと使えます」"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/right-toolbar-layout.ts の disabledRightSections・RIGHT_TOOLBAR_GROUPS・RIGHT_SECTION_UNSUPPORTED_KEYS、src/shared/right-sections.ts"
+    design_ref: "detailed-design.md §73.5.1"
+    spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
+    implemented: true
+    input: "BUNDLE_CAPABILITIES とその mask を偽にしたもの、IVION_CAPABILITIES"
+    expected: "mask 偽・IVION は mask を含み、bundle は含まない。mask の位置は hideVolume + 1、上段の 3 つ目のまとまりは models・library・hideVolume・mask・viewPreset。IVION で覚えた区画 mask は poi へ寄せる。title の鍵は mask.unsupported で、ja は「マスク — bundle を開くと使えます」"
+  - id: UT-9424
+    type: blackbox
+    title: "ready: 行が rows の順に出て、名前・要約・目・編集がある。絞り込みと並べ替えが効く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel(rows・summary と行のテンプレート)"
+    design_ref: "detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "rows が c(Beta、fill / blur)・a(alpha)・b(beta 2)。絞り込み ' BETA '、並べ替え asc・desc"
+    expected: "既定は rows と同じ参照。要約は 'mask.method.fill / mask.cloud.blur'。絞り込みで c・b、asc で c・a・b、desc で b・a・c。行はチェック・名前・要約・目・編集の順で、ダブルクリック・載せる・離れるの結び付けがあり、除去の入切は無い"
+  - id: UT-9425
+    type: blackbox
+    title: "「追加」は canEdit 偽で押せず、押すと startCreate(null)。編集は startEdit(id)。shape が null の行・直している行の編集は押せない。status が off・loading の間は追加を押せず一覧を出さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel.add・edit・editDisabled・listed・editingId"
+    design_ref: "detailed-design.md §73.5.1, detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "canEdit 真・偽、行 a と shape が null の行 u、status off・loading、客が mask の編集のセッション"
+    expected: "canEdit 真で startCreate(null) と startEdit('a') だけ(u は押せない)。偽では何も呼ばない。off・loading は listed 偽。editingId は editing が真のときだけ 'a'"
+  - id: UT-9426
+    type: blackbox
+    title: "チェックを付けて「削除」は removeMany(ids)、「表示」「隠す」は setOutlinedMany。直している行は削除から外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel.bulkDelete・bulkOutline・selectAll"
+    design_ref: "detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "選ばずに押す。a・c と一覧に無い gone をチェックして表示・隠す・削除。a を直している間に a・b をチェックして削除"
+    expected: "選ばなければ何も呼ばない。setOutlinedMany([a, c], 真・偽)、removeMany([a, c])、消した ID のチェックを外す(gone は残る)。直している間は removeMany([b])"
+  - id: UT-9427
+    type: blackbox
+    title: "mismatch: 知らせと「新しく始める」が出て、押すと reset()。invalid は「新しく始める」、error は「読み直す」も。この間「追加」は押せない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の状態の行"
+    design_ref: "detailed-design.md §73.5.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "status mismatch(fileName・serial)、invalid・error のテンプレート"
+    expected: "一覧を出さず、項目の文は fileName と serial を区切りでつなぐ。mismatch・invalid・error に reset、error だけに reload の結び付け。追加は呼ばない。文言が ja・en に在る"
+  - id: UT-9428
+    type: blackbox
+    title: "masks2dCount が 0 より大きいときだけ件数の行を出す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/mask-panel.ts の 2D のマスクの件数の行"
+    design_ref: "detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "テンプレートと辞書"
+    expected: "@if (mask.masks2dCount() > 0) の中に mask.panel.masks2d の行。ja は「パノラマに描いたマスク {count} 件(書き出しには当たります)」"
+  - id: UT-9429
+    type: blackbox
+    title: "客が mask で dock が embed なら区画の中に操作パネルを出す。客がいない・客が別・dock が float なら出さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel.embedShown・embedTitle"
+    design_ref: "detailed-design.md §73.5.2, detailed-design.md §62.28.4"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "セッション無し、追加のセッションで客なし・客 other・客 mask、dock float"
+    expected: "客が mask で embed のときだけ真で、題は mask.editor.titleCreate。高さは panels.hideVolume.embedHeight を読む"
+  - id: UT-9430
+    type: blackbox
+    title: "notice が saveFailed/denied なら「bundle のあるフォルダに書けません」の行を出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel.noticeKey"
+    design_ref: "detailed-design.md §73.5.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "notice が null・saveFailed(denied・other)・migrated・unreadable(2)"
+    expected: "null・mask.notice.saveDenied・saveFailed・migrated・unreadable(count 2)。ja の saveDenied は「bundle のあるフォルダに書けません」を含む"
+  - id: UT-9431
+    type: blackbox
+    title: "パノラマ: gaussian・mosaic は強さ(0.1〜5.0)だけ、fill は色だけ、none はどちらも出さない。数値の欄は持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-attributes.ts の MaskAttributes"
+    design_ref: "detailed-design.md §73.5.4"
+    spec_file: packages/app/test/renderer/app/mask-attributes.test.ts
+    implemented: true
+    input: "draft のパノラマの方式を gaussian・mosaic・fill・none・null(セッション無し)"
+    expected: "強さと色の出す条件がその通りで、範囲は 0.1・5。テンプレートに type=\"number\" が無い"
+  - id: UT-9432
+    type: blackbox
+    title: "パノラマの方式・強さ・色の押下は setPanorama へ渡す。強さ 1.26 は 1.3、㊙ の模様はパノラマの見本にある"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-attributes.ts の MaskAttributes(パノラマ)"
+    design_ref: "detailed-design.md §73.5.4"
+    spec_file: packages/app/test/renderer/app/mask-attributes.test.ts
+    implemented: true
+    input: "方式 mosaic、強さ 1.26、色 #000000 と secret"
+    expected: "setPanorama({ method: 'mosaic' })・({ strengthDeg: 1.3 })・({ fillColor: '#000000' })・({ fillColor: 'secret' })。見本に secret と average"
+  - id: UT-9433
+    type: blackbox
+    title: "点群: cut は強さも色も出さない、blur・mosaic は強さ(1〜30)、fill は色(㊙ の模様は出さず受けない)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-attributes.ts の MaskAttributes(点群)、src/renderer/app.config.ts の attributes"
+    design_ref: "detailed-design.md §73.5.4"
+    spec_file: packages/app/test/renderer/app/mask-attributes.test.ts
+    implemented: true
+    input: "点群の方式 cut・blur・mosaic・fill。方式 blur、強さ 5.6・99、色 average・secret"
+    expected: "出す条件がその通りで範囲は 1・30、見本は 10 色。setPointCloud は method blur・strengthCm 6・30・fillColor average の 4 回で、secret は渡さない。app.config は attributes: MaskAttributes"
+  - id: UT-9434
+    type: blackbox
+    title: "マスクの輪郭の層へ渡す状態は shape が null の行を含まず、session は客が mask のときだけ置いた後の形。viewport・pane-3d の配線"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-ui.ts の maskOutlineState、src/renderer/app/viewport.ts・pane-3d.ts"
+    design_ref: "detailed-design.md §73.6.1"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "行 a・u(shape null)・b、a の編集のセッション、客 mask・null・other、置く前のセッション、セッション無し"
+    expected: "volumes は a・b(形の項目だけ)、outlined・hoverId・fill はそのまま。session は客 mask のときだけ a の形。viewport は名前と色を替えた層を持ち、同じ契機で update・setView・setTopFill・dispose、pane-3d は only・pushView・popView"
+  - id: UT-9435
+    type: blackbox
+    title: "メニューの「マスクを追加」は当たりがあり canEdit が真のときだけ出し、選ぶと startCreate(点, 法線) と区画 mask を開く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-ui.ts の maskMenuShown、src/renderer/app/model3d/view-menu.ts、src/renderer/app/viewport.ts の menuChosen"
+    design_ref: "detailed-design.md §73.6.2"
+    spec_file: packages/app/test/renderer/app/mask-ui.test.ts
+    implemented: true
+    input: "当たりの有無と canEdit の 4 つの組。メニューと viewport の原文"
+    expected: "当たりがあり canEdit 真のときだけ真。項目はスペースクリアの項目の後ろ・ビューの保存の前。viewport は maskMenuShown(m.clear, mask.canEdit()) で出し、選ぶと startCreate の後、埋め込みなら right の section を mask にする。ja は「マスクを追加」"
+  - id: UT-9436
+    type: blackbox
+    title: "setPanorama・setPointCloud は bundle-editor の patch の規則に従う(色は小文字、方式を替えて強さが前の方式の既定のままなら新しい方式の既定)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の patchMaskPanorama・patchMaskPointCloud・setPanorama・setPointCloud"
+    design_ref: "detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "defaultStrengthDeg を gaussian 1・mosaic 2 に差し替え、区画 a(gaussian 1)を編集: mosaic へ、強さ 3.5 で gaussian へ、mosaic と強さ 1、同じ方式、色 #ABCDEF と点群 fill #FFAA00、保存"
+    expected: "強さは 2 → 3.5 のまま → 1 → 1。色は #abcdef・#ffaa00。保存した panorama は mosaic・1・#abcdef、pointCloud は fill・#ffaa00"
+  - id: UT-9437
+    type: blackbox
+    title: "保存した名前が前後の空白を持つ区画は、名前に触らなければ名前を書き換えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の客の save"
+    design_ref: "detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "名前 '  受付の机 ' の区画を何も変えずに保存。次に名前を '  新しい名前  ' にして保存"
+    expected: "1 回目の列の区画は元の物と同じ参照。2 回目の名前は '新しい名前'"
+  - id: UT-9438
+    type: blackbox
+    title: "maskLoad の約束が reject したら status は error。reload で読み直せる。古い reject は捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService の読み込み・reload"
+    design_ref: "detailed-design.md §73.4.2, detailed-design.md §73.4.4"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "maskLoad が reject。reload の後 ready。handle 6 の読み込みの reject を handle 7 へ移った後に返す。mask 偽のサイトで reload"
+    expected: "error、reload で loading → ready。古い reject の後も loading のままで、応えで none。mask 偽では maskLoad を呼ばず off"
