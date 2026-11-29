@@ -270,6 +270,7 @@ $env:HF_HOME = "<導入先>\models"; $env:HF_HUB_OFFLINE = "1"; $env:PYTHONPATH 
 - WSL2 の中の `nvidia-smi` が「ほとんど使っていない」と出るのに、段が下がる・SAM が遅いと出る: WSL2 の中の `nvidia-smi` は Windows 側の使用を出しません。開発の PC(RTX 2060、6,143 MiB)の実測では、`nvidia-smi` の使用が 14 MiB でも CUDA の空きは 5,105 MiB でした。アプリの段と SAM の速さの判定は CUDA の空きの量で行います。ブラウザや他の GPU を使うアプリを閉じると空きが増えます。
 - 確かめの理由ごとの対処: 「PyTorch を読み込めません」は版の環境の作り直し(導入し直し)、「CUDA で計算できません」は次の項目のドライバの確かめ、「SAM 3.1 のコードを読み込めません」は版の環境の `triton-windows`(Windows)・`triton`(Linux)が入っているかの確かめ、「llama.cpp が CUDA の GPU を認めません」は §4.4 の CUDA の実行時の部品が `llama` のフォルダにあるかの確かめ、「Open3D(メッシュ化の部品)を読み込めません」は CPU のみの形の版の環境の作り直しです。
 - `verify env` が通らない: 多くは CUDA とドライバの組み合わせの問題です(コンテナの中の Codex のサンドボックス `bwrap` の失敗とは別の話です)。Windows の `nvidia-smi` の右上の「CUDA Version」が 12.6 以上で、ドライバが 560 以上かを確かめ、古ければ NVIDIA のドライバを更新します。WSL2 の形では、Windows 側のドライバだけを入れ、WSL2 の中に Linux 用の NVIDIA のドライバや CUDA のドライバを入れないでください(WSL2 の中で `nvidia-smi -L` が GPU を返すことを確かめます)。
+- WSL2 の形で、SAM 3.1 の箱からの切り出しのマスクに小さな穴が残る: 専用のディストリビューションを、C コンパイラを入れない前の版(2026-11-29 より前の配布物)で作った PC です。動作はしますが、穴を埋める処理が省かれます。アプリを閉じてから、PowerShell で `wsl.exe -d SiteVantage-Inference -u root -- apt-get update` と `wsl.exe -d SiteVantage-Inference -u root -- apt-get install -y --no-install-recommends gcc libc6-dev` を流すと入ります(外への通信が要ります)。取り除いて入れ直しても入ります。
 - Qwen3-VL の問いが時間切れになる: 1 回の問いの時間切れは既定 300 秒です。遅い PC では、アプリを起動する前に環境変数 `SV_QWEN_TIMEOUT_SEC` に 30〜1,800 の秒を置くと延ばせます(範囲の外の値は無視されます)。WSL2 の形では中へ渡らず、既定の 300 秒になります。llama-server の初回の読み込みは 1〜2 分かかることがあります。
 - プロキシの内側の PC: アプリを起動するシェル(または Windows のユーザーの環境変数)に `HTTPS_PROXY`(と `HTTP_PROXY`・`NO_PROXY`)を設定します。アプリの画面からの導入とインストールスクリプトは、取得する子(uv・curl.exe・WSL2 の準備のスクリプト・モデルの取得)にだけプロキシの変数を渡します(WSL2 へは `WSLENV` で名前を足して渡します)。推論の部品の実行(推論)には渡しません。
 - 「申請の承認が要ります」と出る: §5.2 の申請が承認されていないか、別のアカウントの token です。承認の後に流し直すか、アプリの画面から取り直します。
@@ -317,6 +318,7 @@ Ubuntu では、アプリの画面からは推論の部品を入れられませ�
 
 - GPU を使うとき: NVIDIA の GPU と、Ubuntu の NVIDIA のドライバ(`nvidia-smi` が GPU を返すこと。§1 の計算能力とドライバの条件)。
 - `python3-venv` と `curl`(`sudo apt install python3-venv curl`)。Python 3.12 は導入のときに uv が取ります。
+- `gcc` と `libc6-dev`(`sudo apt install gcc libc6-dev`)。SAM 3.1 が、箱から切り出したマスクの小さな穴を埋める処理を、初めて使うときに PC の上でコンパイルします。無くても動きますが、穴埋めが省かれ、マスクに小さな穴が残ります。
 
 同梱の配布物の取り出し:
 

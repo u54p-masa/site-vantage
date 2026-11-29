@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(AI のラベル付け — SAM の GPU のメモリの抑え方: 全体の注意の分割・語の特徴の使い回し・SAM 3.1 の重みの名前の対応づけと読み込みの検査)。帯は UT-9241〜UT-9260。
+# test-unit.yml の分割パーツ(AI のラベル付け — SAM の GPU のメモリの抑え方: 全体の注意の分割・語の特徴の使い回し・SAM 3.1 の重みの名前の対応づけと読み込みの検査・実行時のコンパイルを切る環境変数と WSL2 の C コンパイラ)。帯は UT-9241〜UT-9260。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: torch と GPU を使わない。注意の本体は numpy の参照の実装(softmax(q k^T / sqrt(d) + mask) v)を渡し、期待値は分けずに参照の実装へ渡した結果とする。重みの名前は sam3.1_multiplex.pt と静止画のモデルを実際に突き合わせて得たもの(機能設計 §14.2.3)で、値は文字列で代える。models/sam.py への当てはめは GPU の PC の確かめ(機能設計 §14.2.4)で見る。
 cases:
@@ -144,3 +144,42 @@ cases:
     implemented: true
     input: "欠けた名前が a. 画像の部分 b. 捨てない層(convs.2.) c. 箱から切り出す部品の sam_mask_decoder d. sam_prompt_encoder e. no_mem_embed f. 接頭辞の無い convs.3. のそれぞれ 1 個、g. 欠けは無く余分が 1 個"
     expected: "a〜g のどれも ModelLoadError"
+
+  - id: UT-9252
+    type: blackbox
+    title: "実行時のコンパイルを切る変数を、無いときも、入にする値が入っているときも 1 にし、ほかの変数は変えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/torch_env.py の prepare"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_torch_env.py
+    implemented: true
+    input: "a. PATH だけを持つ表 b. TORCH_DISABLE_NATIVE_JIT が 0 で HF_HOME を持つ表"
+    expected: "a は PATH がそのままで TORCH_DISABLE_NATIVE_JIT が 1。b は TORCH_DISABLE_NATIVE_JIT が 1 になり HF_HOME はそのまま"
+
+  - id: UT-9253
+    type: blackbox
+    title: "推論の部品のパッケージを読むだけで変数が立ち、その時点で torch はまだ読まれていない"
+    origin: agent
+    status: active
+    priority: high
+    target: "inference/src/sv_inference/__init__.py"
+    design_ref: "detailed-design.md §15.1.3、functional-design.md §14.2.3"
+    spec_file: packages/app/inference/tests/test_torch_env.py
+    implemented: true
+    input: "TORCH_DISABLE_NATIVE_JIT を持たない環境の別のプロセスで、import sv_inference だけを行う"
+    expected: "os.environ の TORCH_DISABLE_NATIVE_JIT が 1 で、sys.modules に torch が無い"
+
+  - id: UT-9254
+    type: whitebox
+    title: "WSL2 の root の準備が、C コンパイラと C のヘッダを入れる"
+    origin: agent
+    status: active
+    priority: medium
+    target: "inference/wsl/setup-root.sh の apt-get install の行"
+    design_ref: "functional-design.md §14.2.3・§14.2.6"
+    spec_file: packages/app/inference/install/tests/install-sh.test.sh
+    implemented: true
+    input: "setup-root.sh の apt-get install の行(字句の確かめ。apt は流さない)"
+    expected: "パッケージの並びに gcc と libc6-dev がある(--no-install-recommends では libc6-dev が gcc に付いて来ない)"

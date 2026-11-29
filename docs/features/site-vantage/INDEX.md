@@ -23,13 +23,13 @@
 | | 　15.14. 単体試験の対象とカバレッジの除外 (L289) | 3.3KB | 単位 | 対象 | 入力の作り方 | |
 | | 　15.15. 対応関係 (L310) | 1.5KB | 機能設計 § | 実装対象 | 本章 | |
 | | 　15.16. 既知の制約と未決 (L328) | 9.1KB | main の時間の上限(訳 60 秒・切り出し 5 分・プレートの read-text の vlm … |
-| [detailed-design/ai-label.md](detailed-design/ai-label.md) | (全体) | 67.0KB | 上位は機能設計 §14(functional-design/ai-label.md・ai-label… |
+| [detailed-design/ai-label.md](detailed-design/ai-label.md) | (全体) | 67.8KB | 上位は機能設計 §14(functional-design/ai-label.md・ai-label… |
 | | 15. パノラマの物の切り出しと点群のラベル付け (L3) | 1.5KB |  |
-| | 　15.1. ファイル構成 (L17) | 18.8KB | !AI のラベル付けのモジュールと境界 |
-| | 　15.2. 推論の部品との HTTP の口 (L139) | 7.3KB | 本節の口を使うのは推論の口の local の実装(§15.17.4)だけとする。 |
-| | 　15.3. 起動・相手の確かめ・停止 (L219) | 5.4KB | 状態と遷移の正は機能設計 §14.3.7 の図で、ここには状態ごとの時計と受け付けるもの、遷移の決め… |
-| | 　15.4. WSL2 の形の起動 (L279) | 2.6KB | 決まったスクリプトはディストリビューションの中の /home/sv/inference/bin/ に… |
-| | 　15.5. 導入のジョブ (L298) | 30.9KB | 置き場は %LOCALAPPDATA%\SiteVantage\inference(試験では §15… |
+| | 　15.1. ファイル構成 (L17) | 19.6KB | !AI のラベル付けのモジュールと境界 |
+| | 　15.2. 推論の部品との HTTP の口 (L140) | 7.3KB | 本節の口を使うのは推論の口の local の実装(§15.17.4)だけとする。 |
+| | 　15.3. 起動・相手の確かめ・停止 (L220) | 5.4KB | 状態と遷移の正は機能設計 §14.3.7 の図で、ここには状態ごとの時計と受け付けるもの、遷移の決め… |
+| | 　15.4. WSL2 の形の起動 (L280) | 2.6KB | 決まったスクリプトはディストリビューションの中の /home/sv/inference/bin/ に… |
+| | 　15.5. 導入のジョブ (L299) | 30.9KB | 置き場は %LOCALAPPDATA%\SiteVantage\inference(試験では §15… |
 | [detailed-design/base-s05.md](detailed-design/base-s05.md) | (全体) | 23.6KB | 状態遷移の正は機能設計 §2.9.2、応答の扱いは §4.2。実装上の決めごとは次のとおり。 |
 | | 5. 主要な処理のプログラムレベル処理フロー (L3) | 0.0KB |  |
 | | 　5.1. ログイン (L5) | 1.3KB |  |
@@ -73,9 +73,14 @@
 | | 　18.3. I/F (L195) | 9.4KB | 口の一覧と役割の正は機能設計 §17.8。送り手の検査と Result は §3.2・§3.3 のと… |
 | | 　18.4. main (L273) | 8.0KB | 状態は idle・preparing・reading・fitting・fitted(結果を持ち保存を… |
 | | 　18.5. renderer (L315) | 11.0KB | 状態 | 持ち主 | 備考 | |
-| [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 4.5KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
+| [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 16.6KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
 | | 72. 手元の bundle を開く (L3) | 0.4KB |  |
 | | 　72.1. サイトの読み込みの口 `SiteSource` (L7) | 3.9KB | ファイル | 中身 | |
+| | 　72.2. core を読む口 (L68) | 0.9KB | bundle の読み取りプロセスが bundle-editor の core から使うものは、src… |
+| | 　72.3. 読み取りプロセスと、main との間の型 (L76) | 5.5KB | bundle の zip を読むのは、main が Electron の utilityProces… |
+| | 　72.4. 作業フォルダ (L115) | 2.4KB | hierarchy.bin・octree.bin を解凍して置く所。workRoot(main が決… |
+| | 　72.8. 守り (L127) | 0.8KB | 読み取りプロセスが開くのは、main が open で渡したパスだけ(パスを決めるのは main。レ… |
+| | 　72.9. 試験用の見本の bundle (L134) | 2.3KB | e2e/fake-ivion/sample-bundle.ts の makeSampleBundle… |
 | [detailed-design/cache-delete.md](detailed-design/cache-delete.md) | (全体) | 13.3KB | 機能設計 §35 を実装の単位へ落とす。要件は §3.35(REQ-600〜REQ-605)。キャッ… |
 | | 35. キャッシュのインスタンス単位・サイト単位の削除 (L3) | 0.3KB |  |
 | | 　35.1. ファイル構成 (L7) | 1.9KB | ファイル | 新規 / 変更 | 中身 | |
@@ -690,11 +695,11 @@
 | | 　14.13. 品質と性能の測り方 (L337) | 1.6KB | 固定の試験データ: kke インスタンスのサイト RVCテスト２ から、次を含むパノラマを 6 枚程… |
 | | 　14.14. 対応関係 (L346) | 1.5KB | 要件 (REQ) | 本書での実現方針 | 機能試験 | 未充足・要確認 | |
 | | 　14.15. 未解決の事項 (L374) | 2.7KB | 実装の判断を左右するものだけを置く。 |
-| [functional-design/ai-label.md](functional-design/ai-label.md) | (全体) | 55.3KB | パノラマ写真に写る物を SAM(語の指示)か Qwen3-VL と SAM(文の指示)で切り出し、点… |
+| [functional-design/ai-label.md](functional-design/ai-label.md) | (全体) | 57.5KB | パノラマ写真に写る物を SAM(語の指示)か Qwen3-VL と SAM(文の指示)で切り出し、点… |
 | | 14. パノラマの物の切り出しと点群のラベル付け (L3) | 1.0KB |  |
 | | 　14.1. 構成と方式 (L9) | 6.6KB | !AI のラベル付けの構成 |
-| | 　14.2. 導入と管理 (L36) | 33.1KB | !推論の部品の導入と検出 |
-| | 　14.3. 推論の部品との口 (L217) | 14.2KB | 本節は、推論の口(§14.16)の local の実装が推論の部品と話す口である。アプリの側はこの口… |
+| | 　14.2. 導入と管理 (L36) | 35.3KB | !推論の部品の導入と検出 |
+| | 　14.3. 推論の部品との口 (L221) | 14.2KB | 本節は、推論の口(§14.16)の local の実装が推論の部品と話す口である。アプリの側はこの口… |
 | [functional-design/base-s04.md](functional-design/base-s04.md) | (全体) | 16.8KB | 論点 | 採る方式 | 理由 | 採らない方式 | |
 | | 4. 主要な処理の処理方式・シーケンス (L3) | 0.0KB |  |
 | | 　4.1. 方式の選択 (L5) | 2.0KB |  |
@@ -1364,11 +1369,11 @@
 | | 　4.23. 左パネルの左ツールバーの非機能要件 (L49) | 0.2KB | 言語(ja / en)とテーマ(ライト / ダーク)の切り替えにそのまま追従する。 |
 | | 　5.23. 左パネルの左ツールバーの受入基準 (L54) | 1.3KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.23. 左パネルの左ツールバーの制約・前提 (L65) | 0.8KB | 節の中身(インスタンス・ログイン・サイト・データセットの各部品)は変えない。並べ方と切り替えの枠だけ… |
-| [requirements/linux-package.md](requirements/linux-package.md) | (全体) | 8.0KB | 開発者は、Windows の exe(§4.3)に加えて、Ubuntu(x64)の PC で動く実行… |
+| [requirements/linux-package.md](requirements/linux-package.md) | (全体) | 8.2KB | 開発者は、Windows の exe(§4.3)に加えて、Ubuntu(x64)の PC で動く実行… |
 | | 　3.28. Ubuntu 向けの実行形式 (L3) | 4.4KB |  |
 | | 　4.28. Ubuntu 向けの実行形式の非機能要件 (L56) | 0.9KB | 大きさ: AppImage と .deb は、それぞれ Windows の exe と同じ上限(既定… |
 | | 　5.28. Ubuntu 向けの実行形式の受入基準 (L64) | 1.3KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.28. Ubuntu 向けの実行形式の制約・前提 (L77) | 1.0KB | 対象は Ubuntu 22.04 / 24.04 の x64 とする。他の配布(Debian・Fed… |
+| | 　6.28. Ubuntu 向けの実行形式の制約・前提 (L77) | 1.2KB | 対象は Ubuntu 22.04 / 24.04 の x64 とする。他の配布(Debian・Fed… |
 | [requirements/map-fast.md](requirements/map-fast.md) | (全体) | 4.2KB | 利用者は、サイトを開いてから待たずに 2D フロアマップ(§3.20 のフロアマップ。以下、地図)の… |
 | | 　3.37. 2D フロアマップの速い表示 (L3) | 1.7KB |  |
 | | 　4.37. 2D フロアマップの速い表示の非機能要件 (L15) | 0.7KB | 時間: kke のサイト「RVCテスト２」で、サイトの行を押してから地図に最初のタイルが描かれるまで… |
@@ -1702,7 +1707,7 @@
 | [test-unit/ai-label-points.yml](test-unit/ai-label-points.yml) | 定義 | 34 | UT-1740 〜 UT-W953 |
 | [test-unit/ai-label-process.yml](test-unit/ai-label-process.yml) | 定義 | 33 | UT-1630 〜 UT-W912 |
 | [test-unit/ai-label-proto.yml](test-unit/ai-label-proto.yml) | 定義 | 36 | UT-1600 〜 UT-W905 |
-| [test-unit/ai-label-sam.yml](test-unit/ai-label-sam.yml) | 定義 | 11 | UT-9241 〜 UT-9251 |
+| [test-unit/ai-label-sam.yml](test-unit/ai-label-sam.yml) | 定義 | 14 | UT-9241 〜 UT-9254 |
 | [test-unit/bim-infer-io.yml](test-unit/bim-infer-io.yml) | 定義 | 26 | UT-2370 〜 UT-W1262 |
 | [test-unit/bim-infer.yml](test-unit/bim-infer.yml) | 定義 | 38 | UT-2330 〜 UT-W1243 |
 | [test-unit/bim-main.yml](test-unit/bim-main.yml) | 定義 | 31 | UT-2230 〜 UT-W1212 |
@@ -1715,7 +1720,7 @@
 | [test-unit/bim-residual-store.yml](test-unit/bim-residual-store.yml) | 定義 | 19 | UT-2660 〜 UT-W1422 |
 | [test-unit/bim-shared.yml](test-unit/bim-shared.yml) | 定義 | 29 | UT-2200 〜 UT-W1203 |
 | [test-unit/bim-store.yml](test-unit/bim-store.yml) | 定義 | 21 | UT-2260 〜 UT-W1222 |
-| [test-unit/bundle-source.yml](test-unit/bundle-source.yml) | 定義 | 1 | UT-9261 〜 UT-9261 |
+| [test-unit/bundle-source.yml](test-unit/bundle-source.yml) | 定義 | 21 | UT-9261 〜 UT-9324 |
 | [test-unit/cache-delete.yml](test-unit/cache-delete.yml) | 定義 | 11 | UT-4500 〜 UT-4550 |
 | [test-unit/cache-download.yml](test-unit/cache-download.yml) | 定義 | 29 | UT-6100 〜 UT-6155 |
 | [test-unit/cache-ipc.yml](test-unit/cache-ipc.yml) | 定義 | 29 | UT-520 〜 UT-W205 |

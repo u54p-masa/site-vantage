@@ -77,7 +77,7 @@ packages/app/inference/
     __main__.py  server.py  auth.py  frames.py  protocol.py
     segment.py  boxes.py  translate.py  residency.py  llama_server.py
     models/sam.py  models/qwen.py
-    sam_memory.py  sam_weights.py
+    sam_memory.py  sam_weights.py  torch_env.py
     probe.py  verify.py  fetch.py
   wsl/  setup-root.sh  setup-user.sh  setup-ocr.sh  serve  run  check-listen  stop-leftover
   install/  install.ps1  install-wsl.ps1  common.ps1  install.sh  (アプリの外からの導入。§15.5.7)
@@ -100,6 +100,7 @@ packages/app/inference/
 | `llama_server.py` | llama-server の子プロセスの起動の引数と環境・ポートと待ち受けの持ち主の確かめ・準備の待ち・親への結び付け・止め(下記)。モデルを持たないので偽の実行ファイルで試験する |
 | `sam_memory.py` | SAM の GPU のメモリを抑える部品(機能設計 §14.2.3)。torch に依らず、注意の関数と連結の関数を外から受け取る。`query_slices` は行を空の区間なしに分け、`chunked_attention` は `scaled_dot_product_attention` と同じ引数で、問い合わせの行を 8 つ(`ATTENTION_CHUNKS`)に分けて計算する関数を作る。行が 2,048(`ATTENTION_MIN_TOKENS`)未満の呼び出し(窓の注意 576 行・問い合わせの注意 200 行)と、dropout・因果のマスク・追加の引数つきの呼び出しは分けずに流し、行ごとに違うマスクは区間に合わせて切る。`FunctionalProxy` は `torch.nn.functional` の代わりに置く口で、注意の関数だけを替える。`PhraseCache` は語(の組)ごとの値を、使った順に 64 個まで覚え、求めるのに失敗した語は覚えない |
 | `sam_weights.py` | SAM 3.1 の重みの名前の対応づけ(機能設計 §14.2.3 の SAM の重みの名前)。torch に依らず、名前だけを見る。`image_model_state` は `detector.` を外し、`detector.backbone.vision_backbone.interactive_convs.` を `backbone.vision_backbone.sam2_convs.` へ、`tracker.model.` の `interactive_sam_mask_decoder.`・`interactive_sam_prompt_encoder.`・`interactive_obj_ptr_proj.`・`interactive_mask_downsample.`・`interactivity_no_mem_embed` を `inst_interactive_predictor.model.` の `sam_mask_decoder.`・`sam_prompt_encoder.`・`obj_ptr_proj.`・`mask_downsample.`・`no_mem_embed` へ直し、対応の無い重み(`propagation_convs` と、ほかの `tracker.model.*`)を捨てる。`check_missing` は、欠けた重みが、捨てる層(`backbone.vision_backbone.convs.3.`・`sam2_convs.3.`)と追跡の部品(`inst_interactive_predictor.model.` の `transformer.`・`maskmem_backbone.`・`obj_ptr_tpos_proj.`・`maskmem_tpos_enc`・`no_mem_pos_enc`・`no_obj_ptr`・`no_obj_embed_spatial`)だけで、余分が無いことを確かめ、違えば読み込みの失敗にする |
+| `torch_env.py`・`__init__.py` | torch を読む前に決める環境変数(機能設計 §14.2.3 の実行時のコンパイル)。`torch_env.prepare` は `TORCH_DISABLE_NATIVE_JIT` を `1` にし(PC の側で入にする値が入っていても切る)、ほかの変数を変えない。PyTorch はこの変数を torch を読むときに 1 回だけ見るので、パッケージの入口 `__init__.py` が `os.environ` に対して呼ぶ(下位のコマンドと子プロセスのどの入口も、まずパッケージを読む)。torch に依らない。起動のスクリプトや Electron の側の環境変数には置かない(3 つの形で同じ 1 か所にする) |
 | `models/sam.py`・`models/qwen.py` | 公式の実装の呼び出しの薄い包み。`sam.py` は重みのファイルを明示して読み(Hugging Face から自動で取らない。名前の対応づけと欠けてよいキーは `sam_weights.py`)、FP32 の重みに BF16 の autocast(`half()` を使わない)。読み込みのときに、SAM のコードの 3 つのモジュール(`sam3.model.vitdet`・`model_misc`・`decoder`)が見ている `torch.nn.functional` の名前を `sam_memory.py` の口へ替えて全体の注意を分け、語の特徴を求める口(`backbone.forward_text`)を、語の部分を求める間だけ GPU に置いて語ごとに覚えるものへ替える(公式の `set_text_prompt`・`add_geometric_prompt` の呼び方は変えない)。GPU へ置くときは語の部分を除き、PC のメモリへ退かすときは覚えた語の特徴を捨てる。`qwen.py` は llama-server の OpenAI 互換の口への問いと生成の設定(決まった手順・出力の長さの上限・2B の繰り返しの抑制)を持つ。Transformers の代わりの実装も `qwen.py` の同じ口の裏に置く |
 | `probe.py`・`verify.py`・`fetch.py` | 調べ・確かめ(環境と見本)・モデルの取得。進みは標準出力の JSON の行(§15.5.3) |
 

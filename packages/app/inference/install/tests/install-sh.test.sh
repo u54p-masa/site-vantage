@@ -403,5 +403,11 @@ env HOME="$h" LOCALAPPDATA="$l" XDG_DATA_HOME="$x" bash "$pkg/install/install.sh
 check UT-3913 "LOCALAPPDATA が先" grep -qF "置き場: $l/SiteVantage/inference /" "$log/d"
 check UT-3913 "どれも書かない" test ! -e "$h/.local" -a ! -e "$x" -a ! -e "$l"
 
+# ---- UT-9254 setup-root.sh が C コンパイラを入れる(機能設計 §14.2.3 の実行時のコンパイル) ----
+apt_line="$(grep -E '^apt-get install ' "$app/inference/wsl/setup-root.sh")"
+has_pkg() { [[ " $apt_line " == *" $1 "* ]]; }
+check UT-9254 "setup-root.sh が gcc を入れる" has_pkg gcc
+check UT-9254 "setup-root.sh が C のヘッダ(libc6-dev)を入れる(--no-install-recommends では gcc に付いて来ない)" has_pkg libc6-dev
+
 printf '\n%d 件合格、%d 件不合格\n' "$pass" "$fail"
 ((fail == 0))
