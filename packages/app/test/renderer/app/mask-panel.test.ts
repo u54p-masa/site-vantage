@@ -287,9 +287,8 @@ describe('UT-9429 客が mask で dock が embed なら区画の中に操作パ�
     expect(panel.embedTitle()).toBe('mask.editor.titleCreate');
     f.settings.set(mergeSettings(DEFAULT_SETTINGS, { panels: { hideVolume: { dock: 'float' } } }));
     expect(panel.embedShown()).toBe(false);
-    expect(TPL.indexOf('@if (embedShown())')).toBeLessThan(TPL.indexOf('<sv-hide-volume-ops-panel />'));
-    // 高さはスペースクリアと共有の embedHeight。
-    expect(read('app/mask-panel.ts')).toContain('this.#settings.settings().panels.hideVolume.embedHeight');
+    // 枠はスペースクリアと共有の部品(高さ・置き場の設定もその部品が読み書きする)。
+    expect(TPL).toMatch(/@if \(embedShown\(\)\) \{\s*<sv-hide-volume-embed \[heading\]="embedTitle\(\)" \[bodyHeight\]="bodyHeight\(\)" \/>/);
   });
 });
 

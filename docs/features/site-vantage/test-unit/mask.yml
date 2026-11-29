@@ -3,7 +3,7 @@
 # 共通(タスク 1。UT-9357〜UT-9372): HideVolumeService は hide-volume.service.test.ts と同じく、実物の SettingsService と NoticeService を偽の bridge の上で作る。輪郭の層は WebGL を持たない Scene の上に直接作る(hide-volume-layer.test.ts と同じ形)。
 # 操作パネル・窓・区画は TestBed を使わず、原文を読むか、部品を偽の注入で作る(hide-volume-sources.test.ts と同じ形)。客の section は今ある区画の ID で代える('mask' の区画はタスク 4 で足す)。
 # タスク 3(UT-9397〜UT-9420。UT-9419・UT-9420 は見直しの直し): MaskBackend は作り物の読み取りプロセスの口、UT-9401 は backend-bundle.test.ts の本物の BundleReader。MaskService は作り物の bridge と本物の HideVolumeService(実物の SettingsService・NoticeService)。UT-9415〜UT-9418 はタスク 1・2 の見直しの分。
-# タスク 4(UT-9421〜UT-9438): 区画・属性の欄は TestBed を使わず、MaskService・HideVolumeService の作り物で部品を注入の文脈で作り、出す条件と押下の結び付けは原文で見る。UT-9436〜UT-9438 はタスク 3 の見直しの分(本物の HideVolumeService の上の MaskService)。
+# タスク 4(UT-9421〜UT-9441。UT-9439〜UT-9441 は見直しで足した共有の埋め込みの枠): 区画・属性の欄は TestBed を使わず、MaskService・HideVolumeService の作り物で部品を注入の文脈で作り、出す条件と押下の結び付けは原文で見る。UT-9436〜UT-9438 はタスク 3 の見直しの分(本物の HideVolumeService の上の MaskService)。
 cases:
   - id: UT-9357
     type: blackbox
@@ -990,3 +990,39 @@ cases:
     implemented: true
     input: "maskLoad が reject。reload の後 ready。handle 6 の読み込みの reject を handle 7 へ移った後に返す。mask 偽のサイトで reload"
     expected: "error、reload で loading → ready。古い reject の後も loading のままで、応えで none。mask 偽では maskLoad を呼ばず off"
+  - id: UT-9439
+    type: blackbox
+    title: "分割ハンドルのドラッグは移動の間は保存せず、離したときに挟んだ高さを panels.hideVolume.embedHeight へ 1 回だけ書く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-embed.ts の HideVolumeEmbed.startSplit・embedHeight"
+    design_ref: "detailed-design.md §62.21.3, detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/hide-volume-embed.test.ts
+    implemented: true
+    input: "embedHeight 300・本体 600。clientY 500 で押し、400・−2000 へ動かし、pointerup と lostpointercapture。右ボタンの押下。本体 6"
+    expected: "移動の間は 400・494 で保存しない。離すと embedHeight 494 を 1 回だけ書き、後の lostpointercapture・右ボタンでは書かない。離した後は 300。本体 6 なら null"
+  - id: UT-9440
+    type: blackbox
+    title: "「フローティング表示にする」は panels.hideVolume.dock を float にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-embed.ts の HideVolumeEmbed.undock"
+    design_ref: "detailed-design.md §62.21.3, detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/hide-volume-embed.test.ts
+    implemented: true
+    input: "undock"
+    expected: "patch は { panels: { hideVolume: { dock: 'float' } } } の 1 回"
+  - id: UT-9441
+    type: blackbox
+    title: "見出しの題は入力 heading を出し、スペースクリアとマスクの区画はどちらもこの枠を置き、枠の要素は display: contents"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-embed.ts、hide-volume-panel.ts、mask-panel.ts"
+    design_ref: "detailed-design.md §62.21.3, detailed-design.md §73.5.2"
+    spec_file: packages/app/test/renderer/app/hide-volume-embed.test.ts
+    implemented: true
+    input: "3 つの原文"
+    expected: "題は {{ heading() }}、本体に sv-hide-volume-ops-panel、:host は display: contents。2 つの区画は <sv-hide-volume-embed [heading]=\"embedTitle()\" [bodyHeight]=\"bodyHeight()\" /> を置き、startSplit・undock・枠の CSS を持たない"

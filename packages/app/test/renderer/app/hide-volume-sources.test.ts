@@ -136,17 +136,21 @@ describe('UT-6864 区画・配線の原文と辞書', () => {
   });
   it('2. 区画の要素は mmview2 の右パネル「スペースクリア」と同じ構成・順・class(追加は 1 つで、平面図で描く入口と高さの欄・下書きの欄は持たない)', () => {
     const s = read('app/hide-volume-panel.ts');
-    for (const id of ['panel-head', 'search', 'select-all', 'clear-selection', 'sort', 'hide-selected', 'unhide-selected', 'show-outline-selected', 'hide-outline-selected', 'fill', 'delete-selected', 'add', 'empty', 'no-match', 'list', 'row', 'row-check', 'name', 'editing', 'toggle', 'outline-toggle', 'edit', 'embed-split', 'embed', 'ops-title', 'panel-float', 'ops-close', 'notice'])
+    // 埋め込みの枠(分割ハンドル・箱・見出し・本体)はマスクの区画と共有の部品 hide-volume-embed.ts に移した(§62.21.3・§73.5.2)。
+    const e = read('app/hide-volume-embed.ts');
+    for (const id of ['panel-head', 'search', 'select-all', 'clear-selection', 'sort', 'hide-selected', 'unhide-selected', 'show-outline-selected', 'hide-outline-selected', 'fill', 'delete-selected', 'add', 'empty', 'no-match', 'list', 'row', 'row-check', 'name', 'editing', 'toggle', 'outline-toggle', 'edit', 'notice'])
       expect(s, id).toContain(`data-testid="hide-volume-${id}"`);
+    for (const id of ['embed-split', 'embed', 'ops-title', 'panel-float', 'ops-close']) expect(e, id).toContain(`data-testid="hide-volume-${id}"`);
     for (const gone of ['new-polygon', 'new-rect', 'draft', 'draft-title', 'draft-close', 'draft-name', 'bottom', 'top', 'draft-vertices', 'height-invalid', 'rejected'])
       expect(s, gone).not.toContain(`data-testid="hide-volume-${gone}"`);
     // 見出し → コマンドバー → 一覧 → 分割ハンドル → 埋め込み → 知らせの行の順。コマンドバーは 全選択・解除・並べ替え・(空き)・除去 ON・OFF・形状表示・非表示・塗り・削除・追加 の順。
     // 行のボタンは 除去・形状の表示・編集 の順。
-    const order = ['hide-volume-panel-head', 'class="command-bar"', 'hide-volume-select-all', 'hide-volume-clear-selection', 'hide-volume-sort', 'class="spacer"', 'hide-volume-hide-selected', 'hide-volume-unhide-selected', 'hide-volume-show-outline-selected', 'hide-volume-hide-outline-selected', 'hide-volume-fill', 'hide-volume-delete-selected', 'hide-volume-add', 'class="volume-list"', 'data-testid="hide-volume-toggle"', 'data-testid="hide-volume-outline-toggle"', 'data-testid="hide-volume-edit"', 'hide-volume-embed-split', 'data-testid="hide-volume-embed"', 'data-testid="hide-volume-notice"'].map((t) => s.indexOf(t));
+    const order = ['hide-volume-panel-head', 'class="command-bar"', 'hide-volume-select-all', 'hide-volume-clear-selection', 'hide-volume-sort', 'class="spacer"', 'hide-volume-hide-selected', 'hide-volume-unhide-selected', 'hide-volume-show-outline-selected', 'hide-volume-hide-outline-selected', 'hide-volume-fill', 'hide-volume-delete-selected', 'hide-volume-add', 'class="volume-list"', 'data-testid="hide-volume-toggle"', 'data-testid="hide-volume-outline-toggle"', 'data-testid="hide-volume-edit"', '<sv-hide-volume-embed ', 'data-testid="hide-volume-notice"'].map((t) => s.indexOf(t));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    for (const cls of ['pc-hide-panel', 'cmd-btn cmd-select-all', 'cmd-btn cmd-clear-selection', 'cmd-btn cmd-sort', 'cmd-btn cmd-hide', 'cmd-btn cmd-unhide', 'cmd-btn cmd-show-outline', 'cmd-btn cmd-hide-outline', 'cmd-btn cmd-fill', 'cmd-btn cmd-delete', 'cmd-btn cmd-add', 'group-gap', 'volume-row', 'volume-row-top', 'row-check', 'poi-icon poi-icon-fallback', 'volume-info', 'volume-title-line', 'volume-name', 'editing-mark', 'volume-meta', 'row-actions', 'status-icon hide-toggle', 'status-icon outline-toggle', 'status-icon edit', 'embed-splitter', 'embed-header', 'embed-title', 'embed-body'])
+    for (const cls of ['pc-hide-panel', 'cmd-btn cmd-select-all', 'cmd-btn cmd-clear-selection', 'cmd-btn cmd-sort', 'cmd-btn cmd-hide', 'cmd-btn cmd-unhide', 'cmd-btn cmd-show-outline', 'cmd-btn cmd-hide-outline', 'cmd-btn cmd-fill', 'cmd-btn cmd-delete', 'cmd-btn cmd-add', 'group-gap', 'volume-row', 'volume-row-top', 'row-check', 'poi-icon poi-icon-fallback', 'volume-info', 'volume-title-line', 'volume-name', 'editing-mark', 'volume-meta', 'row-actions', 'status-icon hide-toggle', 'status-icon outline-toggle', 'status-icon edit'])
       expect(s, cls).toContain(cls);
+    for (const cls of ['embed-splitter', 'embed-header', 'embed-title', 'embed-body']) expect(e, cls).toContain(cls);
     expect(s).toContain('[class.removing]="v.enabled"');
     expect(s).toContain('[class.selected]="checked().has(v.id)"');
     expect(s).toContain(`[class.title-sort-active]="sort() !== 'default'"`);
@@ -168,15 +172,17 @@ describe('UT-6864 区画・配線の原文と辞書', () => {
     expect(s).toContain('svTooltipPosition="left"');
     expect(s).toContain(`(mouseenter)="hide.setHover(v.id)" (mouseleave)="hide.setHover(null)"`);
     expect(s).toContain("this.hide.session()?.targetId ?? null");
-    expect(s).toContain('<div class="embed-body">\n              <sv-hide-volume-ops-panel />');
-    expect(s).toContain('(dblclick)="hide.viewSession()"');
+    expect(s).toContain('<sv-hide-volume-embed [heading]="embedTitle()" [bodyHeight]="bodyHeight()" />');
+    expect(e).toContain('<div class="embed-body">\n          <sv-hide-volume-ops-panel />');
+    expect(e).toContain('(dblclick)="hide.viewSession()"');
     expect(s).not.toMatch(/startPolygon|startRect|setBottom|setTop|canSave/);
     // 行の削除・「すべて」のスイッチは持たない(mmview2 の右パネルに無い)。
     expect(s).not.toContain('hide-volume-all');
     expect(s).not.toContain('data-testid="hide-volume-delete"');
   });
   it('3. CSS の値は mmview2 の pc-hide-volume-panel.scss・poi-list-panel.scss・panel-embed-split.ts と同じ', () => {
-    const s = read('app/hide-volume-panel.ts');
+    // 埋め込みの枠の CSS は共有の部品 hide-volume-embed.ts にある(§62.21.3)。
+    const s = read('app/hide-volume-panel.ts') + read('app/hide-volume-embed.ts');
     for (const rule of [
       '.command-bar { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px; margin: 8px 8px 6px; }',
       '.cmd-btn { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; color: var(--muted); background: none; border: 1px solid var(--border); border-radius: 4px;',
@@ -358,11 +364,13 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
   });
   it('4. 埋め込みは分割ハンドルのドラッグを離す・取り消し・捕捉を失ったときに 1 回だけ embedHeight へ保存する', () => {
     const s = read('app/hide-volume-panel.ts');
+    // ドラッグと保存は共有の部品 hide-volume-embed.ts、本体の高さの読み取りは区画が持つ(§62.21.3)。
+    const e = read('app/hide-volume-embed.ts');
     expect(s).toContain("this.hide.session() !== null && this.hide.guest() === null && this.#settings.settings().panels.hideVolume.dock === 'embed'");
-    expect(s).toContain('resolveHideEmbedHeight(this.#dragHeight() ?? this.#settings.settings().panels.hideVolume.embedHeight, this.#bodyHeight())');
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) expect(s, ev).toContain(`handle.addEventListener('${ev}', end);`);
-    expect(s).toContain('if (done) return;');
-    expect(s).toContain('panels: { hideVolume: { embedHeight:');
+    expect(e).toContain('resolveHideEmbedHeight(this.#dragHeight() ?? this.#settings.settings().panels.hideVolume.embedHeight, this.bodyHeight())');
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) expect(e, ev).toContain(`handle.addEventListener('${ev}', end);`);
+    expect(e).toContain('if (done) return;');
+    expect(e).toContain('panels: { hideVolume: { embedHeight:');
     expect(s).toContain('new ResizeObserver(read)');
   });
 });
@@ -607,7 +615,7 @@ describe('UT-7469 行の右端は除去・形状の表示の目・編集の順�
     const tpl = template(s);
     expect(tpl.match(/data-testid="hide-volume-notice"/g)).toHaveLength(1);
     expect(tpl).toMatch(/@if \(hide\.notice\(\) === 'hideLimit'\) \{\s*<p class="notice" role="status" data-testid="hide-volume-notice">\{\{ i18n\.t\('hideVolume\.notice\.hideLimit', \{ max: maxEnabled \}\) \}\}<\/p>/);
-    expect(tpl.indexOf('data-testid="hide-volume-notice"')).toBeGreaterThan(tpl.indexOf('data-testid="hide-volume-embed"'));
+    expect(tpl.indexOf('data-testid="hide-volume-notice"')).toBeGreaterThan(tpl.indexOf('<sv-hide-volume-embed '));
     expect(s).toContain('protected readonly maxEnabled = HIDE_VOLUME_LIMITS.maxEnabled;');
     // 5.
     expect(s).toContain('.notice { flex: none; margin: 0; padding: 6px 8px; font-size: 12px; color: var(--app-fg); border-top: 1px solid var(--border); }');
@@ -763,7 +771,8 @@ describe('UT-7474 押せないボタンは aria-disabled で描いてクリッ�
 
 describe('UT-7475 埋め込みの見出しはスクロールの外で 26 px・題の右余白 56 px・題の dblclick で viewSession、閉じるは「閉じる」、分割ハンドルは 10 px の当たりに 1 px の線と 24 × 2 px の握り', () => {
   it('UT-7475 1〜4', () => {
-    const s = read('app/hide-volume-panel.ts');
+    // 埋め込みの枠は共有の部品 hide-volume-embed.ts(§62.21.3)。
+    const s = read('app/hide-volume-embed.ts');
     const tpl = template(s);
     expect(tpl).toMatch(/<div class="embed-header">[\s\S]*?<\/div>\s*<div class="embed-body">\s*<sv-hide-volume-ops-panel \/>/);
     expect(s).toContain('.embed-header { flex: none; display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px 0 6px; border-bottom: 1px solid var(--border); background: var(--surface); }');
@@ -955,8 +964,11 @@ describe('UT-8973 区画は一覧の状態(空・該当なし・行)を一覧の
     const inner = after.slice(0, close);
     for (const id of ['hide-volume-empty', 'hide-volume-no-match', 'hide-volume-list']) expect(inner).toContain(`data-testid="${id}"`);
     // 2. 箱の後ろに埋め込みの分割ハンドルと箱、その後に知らせの行
-    const split = tpl.indexOf('data-testid="hide-volume-embed-split"');
+    // 分割ハンドルと箱は共有の部品 sv-hide-volume-embed の中(§62.21.3。部品の要素は display: contents)。
+    const split = tpl.indexOf('<sv-hide-volume-embed ');
     expect(split).toBeGreaterThan(open + close);
+    expect(template(read('app/hide-volume-embed.ts'))).toMatch(/^\s*@if \(embedHeight\(\); as h\) \{\s*<div class="embed-splitter" data-testid="hide-volume-embed-split"/);
+    expect(read('app/hide-volume-embed.ts')).toContain(':host { display: contents; }');
     expect(tpl.slice(open + close, tpl.lastIndexOf('<', split))).not.toMatch(/<(p|ul|div) /);
     expect(tpl.indexOf('data-testid="hide-volume-notice"')).toBeGreaterThan(split);
     // 3. CSS(MM pc-hide-volume-panel.scss の .list-area と同じ値)
@@ -1076,6 +1088,6 @@ describe('UT-9372 客のセッションの間、スペースクリアの区画�
     const tpl = template(read('app/hide-volume-panel.ts'));
     expect(tpl).toMatch(/data-testid="hide-volume-add"[^>]*\[attr\.aria-disabled\]="!hide\.canStart\(\) \|\| null"/);
     expect(tpl).toMatch(/data-testid="hide-volume-edit" \[attr\.aria-disabled\]="!hide\.canStart\(\) \|\| editing \|\| null"/);
-    expect(tpl.indexOf('@if (embedShown())')).toBeLessThan(tpl.indexOf('<sv-hide-volume-ops-panel />'));
+    expect(tpl.indexOf('@if (embedShown())')).toBeLessThan(tpl.indexOf('<sv-hide-volume-embed '));
   });
 });

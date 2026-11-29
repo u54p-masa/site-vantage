@@ -7,16 +7,15 @@ import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MaskService, type MaskRow } from '../services/mask.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
-import { HideVolumeOpsPanel } from './hide-volume-ops-panel.ts';
-import { HIDE_EMBED_SPLIT, HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SORT, bulkDeleteTargets, checkedHideIds, resolveHideEmbedHeight, toggleChecked, visibleHideVolumes, type TitleSort } from './hide-volume-ui.ts';
+import { HideVolumeEmbed } from './hide-volume-embed.ts';
+import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SORT, bulkDeleteTargets, checkedHideIds, toggleChecked, visibleHideVolumes, type TitleSort } from './hide-volume-ui.ts';
 import { maskRowSummary } from './mask-ui.ts';
-import { Model3dIcon } from './model3d/model3d-icon.ts';
 import { SvTooltip } from './tooltip.ts';
 
 @Component({
   selector: 'sv-mask-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HideVolumeOpsPanel, Model3dIcon, SvTooltip],
+  imports: [HideVolumeEmbed, SvTooltip],
   template: `
     <!-- 見出し(スペースクリアの区画と同じ: 題と名前の文字列絞込の欄) -->
     <div class="mask-panel-head" data-testid="mask-panel-head">
@@ -154,23 +153,9 @@ import { SvTooltip } from './tooltip.ts';
         <p class="masks2d" data-testid="mask-masks2d">{{ i18n.t('mask.panel.masks2d', { count: mask.masks2dCount() }) }}</p>
       }
 
-      <!-- 埋め込みの操作パネル(客が mask で、埋め込みの姿のとき。高さはスペースクリアと共有の panels.hideVolume.embedHeight。§62.28.4) -->
+      <!-- 埋め込みの操作パネル(客が mask で、埋め込みの姿のとき。枠はスペースクリアと共有の sv-hide-volume-embed で、高さの設定も共有する。§62.28.4) -->
       @if (embedShown()) {
-        @if (embedHeight(); as h) {
-          <div class="embed-splitter" data-testid="mask-embed-split" role="separator" aria-orientation="horizontal" (pointerdown)="startSplit($event)"></div>
-          <div class="embed-host" data-testid="mask-embed" [style.height.px]="h">
-            <div class="embed-header">
-              <span class="embed-title" data-testid="mask-ops-title" (dblclick)="hide.viewSession()">{{ embedTitle() }}</span>
-              <button type="button" class="embed-pop-btn" data-testid="mask-panel-float" [svTooltip]="i18n.t('model3d.dock.undock')" svTooltipPosition="left" [attr.aria-label]="i18n.t('model3d.dock.undock')" (click)="undock()"><sv-m3d-icon name="undock" /></button>
-              <button type="button" class="embed-close-btn" data-testid="mask-ops-close" [svTooltip]="i18n.t('hideVolume.editor.close')" svTooltipPosition="left" [attr.aria-label]="i18n.t('hideVolume.editor.close')" (click)="hide.cancel()">
-                <svg class="embed-close-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">@for (d of icons.close; track $index) {<path [attr.d]="d" />}</svg>
-              </button>
-            </div>
-            <div class="embed-body">
-              <sv-hide-volume-ops-panel />
-            </div>
-          </div>
-        }
+        <sv-hide-volume-embed [heading]="embedTitle()" [bodyHeight]="bodyHeight()" />
       }
 
       <!-- 知らせの行(区画の最下段。§73.5.3) -->
@@ -225,21 +210,6 @@ import { SvTooltip } from './tooltip.ts';
     .status-icon[aria-disabled='true'] { opacity: 0.4; cursor: default; }
     .status-icon.on { color: var(--accent); }
     .masks2d { flex: none; margin: 0; padding: 6px 8px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
-    .embed-splitter { flex: none; position: relative; height: 10px; margin: -2px 0; cursor: row-resize; touch-action: none; }
-    .embed-splitter::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--border); }
-    .embed-splitter::after { content: ''; position: absolute; left: 50%; top: 50%; width: 24px; height: 2px; margin: -1px 0 0 -12px; border-radius: 1px; background: var(--muted); }
-    .embed-splitter:hover::after { background: var(--accent); }
-    .embed-host { flex: none; position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--panel-bg); }
-    .embed-header { flex: none; display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 4px 0 6px; border-bottom: 1px solid var(--border); background: var(--surface); }
-    .embed-title { flex: 1; min-width: 0; margin-right: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: normal; color: var(--app-fg); cursor: default; }
-    .embed-pop-btn, .embed-close-btn { flex: none; display: flex; align-items: center; justify-content: center; height: 22px; padding: 0; border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--muted); cursor: pointer; }
-    .embed-pop-btn { width: 24px; }
-    .embed-close-btn { width: 22px; }
-    .embed-pop-btn:hover, .embed-close-btn:hover { border-color: var(--accent); color: var(--accent); }
-    .embed-pop-btn:focus-visible, .embed-close-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
-    .embed-pop-btn sv-m3d-icon { width: 14px; height: 14px; }
-    .embed-close-icon { width: 13px; height: 13px; pointer-events: none; }
-    .embed-body { flex: 1; min-height: 0; padding-top: 4px; overflow-y: auto; display: flex; flex-direction: column; }
     .notice { flex: none; margin: 0; padding: 6px 8px; font-size: 12px; color: var(--app-fg); border-top: 1px solid var(--border); }
   `,
 })
@@ -287,16 +257,12 @@ export class MaskPanel {
   protected readonly embedTitle = computed(() => this.i18n.t(this.hide.textKey(this.hide.session()?.kind === 'edit' ? 'titleEdit' : 'titleCreate')));
   /** 埋め込みの操作パネルを出すか(客が mask で、埋め込みの姿。§62.28.4)。 */
   protected readonly embedShown = computed(() => this.hide.session() !== null && this.hide.guest()?.key === 'mask' && this.#settings.settings().panels.hideVolume.dock === 'embed');
-  /** 区画の本体の高さ(ResizeObserver で読む)。 */
-  readonly #bodyHeight = signal(0);
-  /** 分割ハンドルのドラッグの暫定値(ドラッグしていなければ null)。 */
-  readonly #dragHeight = signal<number | null>(null);
-  /** 出す高さ(px。出せなければ null)。スペースクリアと同じ panels.hideVolume.embedHeight。 */
-  protected readonly embedHeight = computed(() => resolveHideEmbedHeight(this.#dragHeight() ?? this.#settings.settings().panels.hideVolume.embedHeight, this.#bodyHeight()));
+  /** 区画の本体の高さ(ResizeObserver で読む。埋め込みの枠 sv-hide-volume-embed が高さを決めるのに使う)。 */
+  protected readonly bodyHeight = signal(0);
 
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-    const read = (): void => this.#bodyHeight.set(host.getBoundingClientRect().height);
+    const read = (): void => this.bodyHeight.set(host.getBoundingClientRect().height);
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
     observer?.observe(host);
     read();
@@ -352,38 +318,5 @@ export class MaskPanel {
   protected onRowDblclick(row: MaskRow, event: Event): void {
     if (event.target instanceof Element && event.target.closest('button, input, select, textarea') !== null) return;
     this.mask.viewVolume(row.id);
-  }
-
-  /** 分割ハンドルのドラッグ(スペースクリアの区画と同じ。離す・取り消し・捕捉を失ったときに 1 回だけ保存する)。 */
-  protected startSplit(e: PointerEvent): void {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const handle = e.currentTarget as HTMLElement;
-    handle.setPointerCapture?.(e.pointerId);
-    const startY = e.clientY;
-    const start = this.embedHeight() ?? HIDE_EMBED_SPLIT.min;
-    this.#dragHeight.set(start);
-    let done = false;
-    const move = (ev: PointerEvent): void => this.#dragHeight.set(start + (startY - ev.clientY));
-    const end = (): void => {
-      if (done) return;
-      done = true;
-      handle.removeEventListener('pointermove', move);
-      handle.removeEventListener('pointerup', end);
-      handle.removeEventListener('pointercancel', end);
-      handle.removeEventListener('lostpointercapture', end);
-      const shown = this.embedHeight();
-      this.#dragHeight.set(null);
-      if (shown !== null) void this.#settings.patch({ panels: { hideVolume: { embedHeight: Math.min(Math.max(Math.round(shown), HIDE_EMBED_SPLIT.min), 20000) } } });
-    };
-    handle.addEventListener('pointermove', move);
-    handle.addEventListener('pointerup', end);
-    handle.addEventListener('pointercancel', end);
-    handle.addEventListener('lostpointercapture', end);
-  }
-
-  /** 埋め込みの「フローティング表示にする」。 */
-  protected undock(): void {
-    void this.#settings.patch({ panels: { hideVolume: { dock: 'float' } } });
   }
 }

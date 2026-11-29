@@ -31,6 +31,7 @@
 | `src/renderer/services/project-ports.ts` | 変更 | 領域削除の候補・名前・開く(§62.13、§63.6) |
 | `src/renderer/app.config.ts` | 変更 | `HideVolumeService` の提供、サイトの追従、始める前の片付けと排他の effect、確認の口(§62.7・§62.22) |
 | `src/renderer/app/hide-volume-panel.ts`・`hide-volume-ui.ts` | 新規 | 右パネルの区画と埋め込み、区画の純関数と絵柄(§62.10・§62.21.3・§62.24.8) |
+| `src/renderer/app/hide-volume-embed.ts` | 新規(統合の手順 4a) | 区画に埋め込む操作パネルの枠。マスクの区画と共有(§62.21.3) |
 | `src/renderer/app/hide-volume-ops-panel.ts`・`hide-volume-floating.ts` | 新規 | 操作パネルと浮く窓(§62.20・§62.21.2) |
 | `src/renderer/app/tooltip.ts` | 新規 | ツールチップの部品 `SvTooltip`(§62.10.2) |
 | `src/renderer/app/confirm-dialog.ts` | 変更 | 確認の見た目 `layout: 'framed'`(§62.10.1) |

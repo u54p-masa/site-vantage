@@ -217,6 +217,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 | `src/renderer/app/right-panel.ts` | `<div class="section fill" data-testid="right-section-mask">` に `<sv-mask-panel class="grow" />`(ほかの区画と同じく置いたまま隠す) |
 | `src/renderer/app/mask-ui.ts`(新規) | 純関数と表: `maskRowSummary`・`clampStrengthDeg`・`clampStrengthCm`・`MASK_SWATCHES`・`maskSwatches`・`maskOutlineState`・`maskMenuShown` ほか |
 | `src/renderer/app/mask-panel.ts`(新規) | 区画の部品 `sv-mask-panel`(入力なし。`MaskService`・`HideVolumeService`・`SettingsService` を inject) |
+| `src/renderer/app/hide-volume-embed.ts`(新規) | 区画に埋め込む操作パネルの枠 `sv-hide-volume-embed`(スペースクリアとマスクで共有。§62.21.3) |
 | `src/renderer/app/mask-attributes.ts`(新規) | 処理の欄の部品 `sv-mask-attributes`(入力なし。`MaskService` を inject)。`app.config.ts` が `MaskServiceDeps.attributes` に渡す |
 | `src/renderer/app.config.ts` | `attributes: MaskAttributes`。右パネルが閉じる・区画が `mask` でなくなったら `mask.setHover(null)`(スペースクリアと同じ) |
 | `src/renderer/i18n/ja.json`・`en.json` | `rightToolbar.section.mask`、`mask.unsupported`・`mask.menu.*`・`mask.method.*`・`mask.cloud.*`・`mask.panel.*`・`mask.field.*`・`mask.command.*`・`mask.row.*`・`mask.notice.*`・`mask.attr.*`・`mask.fill.*` |
@@ -231,7 +232,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 - 一覧(`status` が `none`・`ready` のときだけ): 行は `rows` を名前の絞り込みと並べ替え(`visibleHideVolumes`。`hide-volume-ui.ts` の関数は `{ id, name }` を持つ行なら受ける形にした)を通した順。行はチェック、名前、処理の要約(`maskRowSummary` の 2 つの鍵の文を「 / 」でつなぐ)、輪郭の目(`setOutlined`)、編集のボタン。編集は `canEdit()` が偽・`shape` が null・直している行なら押せない。押すと `startEdit(id)`。行のダブルクリックで `viewVolume`(チェックボックス・ボタンの上は除く)、載せると `setHover(id)`、離れると `setHover(null)`。
 - まとめての削除: 見せている行のうちチェックした行で、直している行を除いたもの(`bulkDeleteTargets`)を `removeMany(ids)`。真が返れば消した ID のチェックを外す。確認は `MaskService` の `confirmRemoveMany`。
 - 一覧の下: `masks2dCount() > 0` のとき「パノラマに描いたマスク N 件(書き出しには当たります)」を 1 行。
-- 埋め込みの操作パネル: `hide.session()` があり、`hide.guest()?.key === 'mask'` で、`panels.hideVolume.dock` が `'embed'` のとき、一覧の下に分割ハンドルと `<sv-hide-volume-ops-panel />` を置く。高さは `panels.hideVolume.embedHeight` をスペースクリアと共有する。見出しの題は `hide.textKey('titleCreate' | 'titleEdit')`。浮かせる窓は今の `<sv-hide-volume-floating />` が客のセッションでもそのまま出す。
+- 埋め込みの操作パネル: `hide.session()` があり、`hide.guest()?.key === 'mask'` で、`panels.hideVolume.dock` が `'embed'` のとき、一覧の下にスペースクリアの区画と共有の枠 `<sv-hide-volume-embed [heading] [bodyHeight] />`(§62.21.3)を置く。分割ハンドル・箱・見出し・本体(`<sv-hide-volume-ops-panel />`)・ドラッグ・`panels.hideVolume.embedHeight`・`dock` の読み書きは枠が持ち、`data-testid` もスペースクリアと同じ(`hide-volume-embed` ほか。セッションは 1 つなので、2 つの区画が同時に枠を出すことは無い)。見出しの題は `hide.textKey('titleCreate' | 'titleEdit')`。浮かせる窓は今の `<sv-hide-volume-floating />` が客のセッションでもそのまま出す。
 
 #### 73.5.3. 状態の行と知らせの行
 
@@ -288,5 +289,6 @@ renderer の口 `mask()`(`shared/test-probe.ts` の `MaskRendererProbe`。式は
 | UT-9423 | 区画の登録と押せない区画(§73.5.1) | `right-toolbar-layout.test.ts` |
 | UT-9424〜UT-9430 | 区画の部品(§73.5.2・§73.5.3) | `MaskService`・`HideVolumeService` の作り物で部品を作り、原文で出す条件を見る |
 | UT-9431〜UT-9433 | 属性の欄(§73.5.4) | `MaskService` の作り物 |
+| UT-9439〜UT-9441 | 共有の埋め込みの枠 `sv-hide-volume-embed`(§62.21.3・§73.5.2) | 偽の注入で部品を作り、入力は試験の値を返す関数に置き換える |
 | UT-9434・UT-9435 | 輪郭の層へ渡す状態とメニューの条件、viewport・pane-3d・メニューの配線(§73.6) | 純関数と原文 |
 
