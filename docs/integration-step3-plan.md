@@ -65,7 +65,7 @@ cd /workspace && npm run typecheck && npm test && npm run build
 
 ---
 
-### タスク 1: `SiteSource` を切り出す(設計 §7 の段 1。動きを変えない)
+### Task 1: `SiteSource` を切り出す(設計 §7 の段 1。動きを変えない)
 
 **ファイル:**
 - 新規: `packages/app/src/main/site-source.ts`
@@ -132,7 +132,7 @@ it('UT-9261', async () => {
 
 ---
 
-### タスク 2: core に読むだけの入口を足し、階と地図の読み手を core へ移す(段 2)
+### Task 2: core に読むだけの入口を足し、階と地図の読み手を core へ移す(段 2)
 
 **ファイル:**
 - 新規: `packages/core/src/site/quadtree.ts`・`site-model.ts`・`site-map.ts`・`map-assets.ts`、`packages/core/src/read.ts`、`packages/core/test/read.test.ts`、`packages/core/test/trace-imports.ts`(`geometry.test.ts` の `trace` を出して共有する)、`packages/app/src/main/bundle/reader/be-read.ts`
@@ -204,7 +204,7 @@ it('UT-2080', () => {
 
 ---
 
-### タスク 3: 読み取りプロセスと、見本の bundle(段 3 の前半)
+### Task 3: 読み取りプロセスと、見本の bundle(段 3 の前半)
 
 **ファイル:**
 - 新規: `packages/app/src/main/bundle/reader-protocol.ts`、`reader/work-store.ts`、`reader/bundle-reader.ts`、`reader/reader-entry.ts`、`packages/app/e2e/fake-ivion/sample-bundle.ts`
@@ -365,7 +365,7 @@ it('UT-9262', async () => {
 
 ---
 
-### タスク 4: `BundleSession`(段 3 の後半)
+### Task 4: `BundleSession`(段 3 の後半)
 
 **ファイル:**
 - 新規: `packages/app/src/main/bundle/reader-client.ts`・`bundle-rows.ts`・`bundle-session.ts`
@@ -480,7 +480,7 @@ export class BundleSession implements SiteSource {
 
 ---
 
-### タスク 5: 入口の一覧と、`Backend` の分岐(段 4 の main の側)
+### Task 5: 入口の一覧と、`Backend` の分岐(段 4 の main の側)
 
 **ファイル:**
 - 新規: `packages/app/src/main/bundle/bundle-store.ts`
@@ -587,7 +587,7 @@ readonly sendBundleProgress?: (event: BundleProgress) => void;
 
 ---
 
-### タスク 6: 画面に「bundle を開く」を足す(段 4 の画面の側)
+### Task 6: 画面に「bundle を開く」を足す(段 4 の画面の側)
 
 **ファイル:**
 - 変更: `packages/app/src/renderer/services/instance.service.ts`・`site.service.ts`・`project-ports.ts`、`renderer/app.config.ts`、`renderer/app/instance-panel.ts`・`instance-info.ts`・`login-section.ts`・`site-list.ts`・`dataset-list.ts`、`renderer/i18n/ja.json`・`en.json`
@@ -635,7 +635,7 @@ readonly extract: { readonly done: number; readonly total: number } | null;   //
 
 ---
 
-### タスク 7: bundle で使えない機能を押せなくする(段 5)
+### Task 7: bundle で使えない機能を押せなくする(段 5)
 
 **ファイル:**
 - 変更: `packages/app/src/renderer/services/site.service.ts`、`renderer/app/left-toolbar-layout.ts`・`left-toolbar.ts`・`right-toolbar-layout.ts`・`right-toolbar.ts`・`measure-panel.ts`、`packages/app/src/shared/project-tree.ts`、`renderer/i18n/ja.json`・`en.json`
@@ -690,7 +690,7 @@ export function disabledLeftSections(parts: LeftPanelParts, siteOpen: boolean, c
 
 ---
 
-### タスク 8: E2E・測定・設計書のまとめ(段 6)
+### Task 8: E2E・測定・設計書のまとめ(段 6)
 
 **ファイル:**
 - 新規: `packages/app/e2e/bundle-open.spec.ts`、`packages/app/e2e/support/bundle.ts`(見本の bundle を一時フォルダへ書き、`SITE_VANTAGE_TEST_BUNDLE_PICK` を付けてアプリを起こす)
