@@ -1,0 +1,302 @@
+// bundle 用のサイトの読み込み(詳細設計 §72.5.3)。見本の bundle と本物の BundleReader を、偽の ReaderChild で BundleReaderClient につなぐ。
+import { createHash } from 'node:crypto';
+import { brotliDecompressSync } from 'node:zlib';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { MAP_PANOS, MAP_TILED } from '../../../e2e/fake-ivion/pano-map-site.ts';
+import { SAMPLE_SERIAL, type SampleBundle, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
+import { fetchNvr, listPanoramas } from '../../../src/main/ai/pano-source.ts';
+import { BUNDLE_SITE_ID } from '../../../src/main/bundle/bundle-rows.ts';
+import { BundleSession, GRIDMAP_PATH } from '../../../src/main/bundle/bundle-session.ts';
+import { BundleReaderClient, type ExtractEvent } from '../../../src/main/bundle/reader-client.ts';
+import type { BundleSummary } from '../../../src/main/bundle/reader-protocol.ts';
+import type { BundleReaderDeps } from '../../../src/main/bundle/reader/bundle-reader.ts';
+import { BUNDLE_WORK_LIMIT_BYTES } from '../../../src/main/bundle/reader/work-store.ts';
+import { parseCloudMetadata } from '../../../src/main/dataset-compat.ts';
+import { IvionError } from '../../../src/main/ivion-client.ts';
+import { ReadGate } from '../../../src/main/node-fetcher.ts';
+import type { ByteSink } from '../../../src/main/site-session.ts';
+import { gridmapYamlPath, onlineGridmapReader } from '../../../src/main/viewer/gridmap.ts';
+import { fetchTiledEntry, readTiledIndex, readTiledMapList, splitTiledMap } from '../../../src/main/viewer/tiled-map.ts';
+import { BUNDLE_CAPABILITIES } from '../../../src/shared/bridge-api.ts';
+import { readHierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
+import { useTmp } from '../helpers.ts';
+import { ReaderBackedChild, placeSample, stallExtract } from './reader-harness.ts';
+
+const tmp = useTmp();
+let sample: SampleBundle;
+beforeAll(async () => {
+  sample = await makeSampleBundle();
+}, 120_000);
+
+const file = (name: string): Buffer => sample.files.get(`${sample.datasetFolder}/${name}`)!;
+const T = { timeout: 30_000 };
+const signal = (): AbortSignal => new AbortController().signal;
+
+/** 試験の終わりに閉じて、読み取りの側の後始末(closed)を待つもの。 */
+let cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const c of cleanups.splice(0)) await c();
+});
+
+type Where = ReturnType<typeof placeSample>;
+
+interface Opened {
+  readonly session: BundleSession;
+  readonly child: ReaderBackedChild;
+  readonly summary: BundleSummary;
+  readonly gate: ReadGate;
+}
+
+/** 見本を開いて BundleSession を作る。where を渡せば同じファイルを同じ作業フォルダで開き直す。release は閉じた後に止めた解凍を放す。 */
+async function openSession(opts: { readonly deps?: BundleReaderDeps; readonly where?: Where; readonly release?: () => void; readonly onDecompressed?: () => void } = {}): Promise<Opened & { readonly where: Where }> {
+  const where = opts.where ?? placeSample(tmp(), sample);
+  const child = new ReaderBackedChild(opts.deps);
+  let session: BundleSession | null = null;
+  // 要約が届いてからセッションを作るまでに来た通知は、作った後に渡す。
+  const early: ExtractEvent[] = [];
+  const client = new BundleReaderClient(child, (e) => (session === null ? early.push(e) : session.noteExtract(e)));
+  cleanups.push(async () => {
+    if (session !== null) session.close();
+    else client.close();
+    opts.release?.();
+    await child.closed;
+  });
+  const summary = await client.open(where.path, where.workRoot, BUNDLE_WORK_LIMIT_BYTES);
+  const gate = new ReadGate();
+  const s = new BundleSession({ handle: 7, summary, reader: client, gate, ...(opts.onDecompressed === undefined ? {} : { onDecompressed: opts.onDecompressed }) });
+  session = s;
+  for (const e of early) s.noteExtract(e);
+  return { session: s, child, summary, gate, where };
+}
+
+const kindOf = async (p: Promise<unknown>): Promise<string> => {
+  const e = await p.then(
+    () => null,
+    (error: unknown) => error,
+  );
+  if (!(e instanceof IvionError)) throw new Error(`IvionError でない: ${String(e)}`);
+  return e.kind;
+};
+
+/** 受けたものを繋げる受け手。 */
+function collect(): ByteSink & { bytes(): Buffer } {
+  let chunks: Uint8Array[] = [];
+  return {
+    async write(chunk) {
+      chunks.push(chunk);
+    },
+    async reset() {
+      chunks = [];
+    },
+    bytes: () => Buffer.concat(chunks),
+  };
+}
+
+const hierarchyRequest = (size: number, requestId: number) => ({ handle: 7, datasetId: 1, layer: 'cloud' as const, offset: 0, size, requestId });
+
+describe('UT-9290 listDatasets は 1 件。openDataset は解凍が済んでから返り、metadata と matrix が見本の値', () => {
+  it('解凍の done の後に返る', T, async () => {
+    const { session, child, summary } = await openSession();
+    expect(session.siteId).toBe(BUNDLE_SITE_ID);
+    expect(session.capabilities).toBe(BUNDLE_CAPABILITIES);
+    expect(session.handle).toBe(7);
+    expect(await session.listDatasets()).toEqual([{ id: 1, label: 'map-room', streamable: true }]);
+    expect(session.datasetViews()).toEqual([{ id: 1, label: 'map-room', streamable: true }]);
+    expect(summary.datasets[0]!.cloud!.ready).toBe(false);
+    let doneBefore: boolean | null = null;
+    const opened = await session.openDataset(1).then((v) => {
+      doneBefore = child.received.some((m) => m.t === 'extract' && m.state === 'done');
+      return v;
+    });
+    expect(doneBefore).toBe(true);
+    const metadata = parseCloudMetadata(JSON.parse(file('cloud/metadata.json').toString('utf8')));
+    expect(opened.metadata.points).toBe(metadata.points);
+    expect(opened.metadata).toEqual(metadata);
+    expect(opened.contentBox).toEqual(metadata.boundingBox);
+    expect(opened.visibility).toBeNull();
+    expect(opened.matrix).toEqual([1, 0, 0, 50, 0, 1, 0, 60, 0, 0, 1, 0]);
+    expect(session.datasetVersionOf(1)).toBeNull();
+  });
+
+  it('解凍済み(ready)の要約なら通知を待たずに返る。知らない ID は invalidArgument', T, async () => {
+    const first = await openSession();
+    await first.session.openDataset(1);
+    first.session.close();
+    await first.child.closed;
+    const again = await openSession({ where: first.where });
+    expect(again.summary.datasets[0]!.cloud!.ready).toBe(true);
+    expect((await again.session.openDataset(1)).matrix).toEqual([1, 0, 0, 50, 0, 1, 0, 60, 0, 0, 1, 0]);
+    expect(again.child.received.some((m) => m.t === 'extract')).toBe(false);
+    expect(await kindOf(again.session.openDataset(2))).toBe('invalidArgument');
+    expect(await kindOf(again.session.openDataset(0))).toBe('invalidArgument');
+  });
+});
+
+describe('UT-9290(続き)点群の無いデータセット', () => {
+  it('openDataset と点群の読みは invalidArgument、グリッドマップも無い。close は読み取りプロセスを 1 度だけ閉じる', async () => {
+    const reader = { read: vi.fn(), close: vi.fn() };
+    const transform = { r11: 1, r12: 0, r13: 0, r21: 0, r22: 1, r23: 0, r31: 0, r32: 0, r33: 1, tx: 0, ty: 0, tz: 0 };
+    const summary: BundleSummary = { serial: 's', name: 'n', datasets: [{ name: 'a', siteTransform: transform, cloud: null, panoramas: [], gridmap: null }], floors: [], tiledMaps: [], warnings: [] };
+    const session = new BundleSession({ handle: 1, summary, reader, gate: new ReadGate() });
+    expect(session.datasetViews()).toEqual([{ id: 1, label: 'a', streamable: false, reason: 'notPotree2' }]);
+    expect(await kindOf(session.openDataset(1))).toBe('invalidArgument');
+    expect(await kindOf(session.readHierarchy(hierarchyRequest(22, 1)))).toBe('invalidArgument');
+    expect(await kindOf(session.probe(1, { layer: 'cloud', file: 'hierarchy' }))).toBe('notFound');
+    expect(session.gridmapPath(1)).toBeNull();
+    expect(reader.read).not.toHaveBeenCalled();
+    session.close();
+    session.close();
+    expect(reader.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('UT-9291readHierarchy・readNode は点群のファイルの範囲を返す', () => {
+  it('階層は hierarchy.bin の同じ範囲、ノードは octree.bin の範囲を解凍した値', T, async () => {
+    const onDecompressed = vi.fn();
+    const { session, gate } = await openSession({ onDecompressed });
+    const opened = await session.openDataset(1);
+    const size = opened.metadata.firstChunkSize;
+    const root = await session.readHierarchy(hierarchyRequest(size, 1));
+    expect(Buffer.from(root)).toEqual(file('cloud/hierarchy.bin').subarray(0, size));
+    const node = readHierarchyChunk(root, 'r', false).nodes.find((n) => n.size !== null && n.size > 0)!;
+    const compressed = file('cloud/octree.bin').subarray(node.offset!, node.offset! + node.size!);
+    const expected = brotliDecompressSync(compressed);
+    const out = await session.readNode({ ...hierarchyRequest(node.size!, 2), offset: node.offset!, expectedBytes: expected.byteLength });
+    expect(Buffer.from(out)).toEqual(expected);
+    expect(onDecompressed).toHaveBeenCalledTimes(1);
+    expect(gate.active).toBe(0);
+    expect(await kindOf(session.readHierarchy({ ...hierarchyRequest(size, 3), layer: 'visibility' }))).toBe('invalidArgument');
+    expect(await kindOf(session.readNode({ ...hierarchyRequest(size, 4), layer: 'visibility', expectedBytes: 1 }))).toBe('invalidArgument');
+    expect(await kindOf(session.readHierarchy({ ...hierarchyRequest(size, 5), datasetId: 9 }))).toBe('invalidArgument');
+  });
+
+  it('cancel で切った読みは aborted', T, async () => {
+    const { session } = await openSession();
+    await session.openDataset(1);
+    const reading = session.readHierarchy(hierarchyRequest(22, 11));
+    session.cancel([11]);
+    expect(await kindOf(reading)).toBe('aborted');
+  });
+});
+
+describe('UT-9292 今の読み手をそのまま通せる(パノラマ)', () => {
+  it('listPanoramas が全部のパノラマを返し、fetchNvr が pano/<n>.nvr と一致する', T, async () => {
+    const { session } = await openSession();
+    const listed = await listPanoramas(session);
+    if (!listed.ok) throw new Error(JSON.stringify(listed.error));
+    expect(listed.value.dropped).toBe(0);
+    expect(listed.value.images.map((i) => i.imageId % 1_000_000)).toEqual(MAP_PANOS.map((p) => p.number));
+    for (const image of listed.value.images) {
+      const got = await fetchNvr(session, image, signal());
+      if (!got.ok) throw new Error(JSON.stringify(got.error));
+      const number = image.imageId % 1_000_000;
+      expect(Buffer.from(got.value)).toEqual(file(`pano/${String(number).padStart(5, '0')}.nvr`));
+    }
+    expect(await kindOf(session.probe(1, { storagePath: 'd0/pano/99.nvr' }))).toBe('notFound');
+  });
+});
+
+describe('UT-9293 グリッドマップを probe・fetchTo で読める', () => {
+  it('gridmapPath の先が map.2cm.png、yaml も読め、今の読み手(onlineGridmapReader)が通る', T, async () => {
+    const { session } = await openSession();
+    expect(session.gridmapPath(1)).toBe(GRIDMAP_PATH);
+    expect(session.gridmapPath(2)).toBeNull();
+    const png = file('maps/map.2cm.png');
+    expect(await session.probe(1, { prefixPath: GRIDMAP_PATH })).toEqual({ size: png.length, etag: null });
+    const sink = collect();
+    const got = await session.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 0, png.length, sink, signal());
+    expect(sink.bytes()).toEqual(png);
+    expect(got).toEqual({ length: png.length, sha256: createHash('sha256').update(png).digest('hex'), etag: null, total: png.length });
+    const part = collect();
+    const range = await session.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 8, 16, part, signal());
+    expect(part.bytes()).toEqual(png.subarray(8, 24));
+    expect(range.total).toBe(png.length);
+    const yaml = file('maps/map.2cm.yaml');
+    expect(await session.probe(1, { prefixPath: gridmapYamlPath(GRIDMAP_PATH) })).toEqual({ size: yaml.length, etag: null });
+    const read = await onlineGridmapReader(session, signal()).read(1);
+    if (typeof read === 'string') throw new Error(read);
+    expect(Buffer.from(read.png)).toEqual(png);
+    expect(Buffer.from(read.yaml)).toEqual(yaml);
+    expect(await kindOf(session.probe(1, { prefixPath: 'maps/other.png' }))).toBe('notFound');
+    expect(await kindOf(session.probe(2, { prefixPath: GRIDMAP_PATH }))).toBe('notFound');
+  });
+});
+
+describe('UT-9294 カラーの地図を今の読み手で読める', () => {
+  it('readTiledMapList が 1 件を返し、readTiledIndex と fetchTiledEntry でタイルが読める', T, async () => {
+    const { session } = await openSession();
+    const rows = await readTiledMapList(session, null, false, BUNDLE_SITE_ID);
+    expect(rows).toHaveLength(1);
+    const row = rows[0]!;
+    const index = await readTiledIndex(session, row, signal());
+    expect(index).not.toBeNull();
+    const nvr = sample.files.get(`bundle_${SAMPLE_SERIAL}/${MAP_TILED.file}`)!;
+    expect(index!.probe).toEqual({ size: nvr.length, etag: null });
+    const entries = splitTiledMap(nvr, row.nodeCount)!;
+    for (let k = 0; k < row.nodeCount; k++) {
+      const tile = await fetchTiledEntry(session, row, index!, k, signal());
+      expect(Buffer.from(tile)).toEqual(Buffer.from(entries[k]!));
+    }
+    expect(await kindOf(session.probe(-1, { sitePath: `${BUNDLE_SITE_ID}/maps/b/1.nvr` }))).toBe('notFound');
+  });
+});
+
+describe('UT-9295 POI・地理座標・ほかの一覧', () => {
+  it('listPois は空、readGeoRef は null、readApi の POI の 3 つは [] の本文、アイコンは notFound、階は 1 件', T, async () => {
+    const { session } = await openSession();
+    expect(await session.listPois()).toEqual({ pois: [], types: [], groups: [], typesError: null, groupsError: null });
+    expect(await session.readGeoRef()).toBeNull();
+    for (const kind of ['pois', 'poi_types', 'poi_type_groups'] as const) expect(new TextDecoder().decode(await session.readApi(kind))).toBe('[]');
+    expect(await kindOf(session.readPoiIcon(1))).toBe('notFound');
+    const model = await session.readSiteModel();
+    expect(model.floors.map((f) => [f.name, f.building, f.id])).toEqual([['1F', 'Building', String(MAP_TILED.floorId)]]);
+  });
+});
+
+describe('UT-9296 解凍が failed で終わると openDataset が失敗し、ほかの口は使える', () => {
+  it('openDataset は invalid、listPanoramas と地図は読める', T, async () => {
+    const deps: BundleReaderDeps = {
+      extract: async (zip, entry, dest) => {
+        if (entry.name.endsWith('octree.bin')) throw new Error('壊れた');
+        return zip.extractToFile(entry, dest);
+      },
+    };
+    const { session } = await openSession({ deps });
+    expect(await kindOf(session.openDataset(1))).toBe('invalid');
+    // 失敗の後に開いても同じ誤り(待たない)。
+    expect(await kindOf(session.openDataset(1))).toBe('invalid');
+    const listed = await listPanoramas(session);
+    expect(listed.ok && listed.value.images.length).toBe(MAP_PANOS.length);
+    expect(await readTiledMapList(session, null, false, BUNDLE_SITE_ID)).toHaveLength(1);
+  });
+});
+
+describe('UT-9297 close すると、待っている openDataset と read が aborted で終わり、その後の呼び出しも aborted', () => {
+  it('解凍を止めた間に close する', T, async () => {
+    const stall = stallExtract('octree.bin');
+    const { session, gate } = await openSession({ deps: { extract: stall.extract }, release: stall.release });
+    await stall.started;
+    const opening = session.openDataset(1);
+    const reading = session.readHierarchy(hierarchyRequest(22, 1));
+    await vi.waitFor(() => expect(gate.active).toBe(1));
+    session.close();
+    session.close();
+    expect(await kindOf(opening)).toBe('aborted');
+    expect(await kindOf(reading)).toBe('aborted');
+    expect(gate.active).toBe(0);
+    const sink = collect();
+    const after: Promise<unknown>[] = [
+      session.openDataset(1),
+      session.readHierarchy(hierarchyRequest(22, 2)),
+      session.readNode({ ...hierarchyRequest(22, 3), expectedBytes: 1 }),
+      session.listDatasets(),
+      session.readApi('images'),
+      session.probe(1, { prefixPath: GRIDMAP_PATH }),
+      session.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 0, 1, sink, signal()),
+      session.readSiteModel(),
+      session.readGeoRef(),
+      session.listPois(),
+    ];
+    for (const p of after) expect(await kindOf(p)).toBe('aborted');
+  });
+});

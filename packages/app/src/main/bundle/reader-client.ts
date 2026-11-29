@@ -1,0 +1,160 @@
+// main の側の、読み取りプロセスとの話し口(詳細設計 §72.5.1)。要求に番号を付けて送り、同じ番号の応答で Promise を終える。
+// 読み取りプロセスが応答の前に終わったら、待っている要求を invalid で終える(アプリは落とさない)。
+import { IvionError } from '../ivion-client.ts';
+import type { BundleFileRef, BundleSummary, FromReader, ReaderError, ToReader } from './reader-protocol.ts';
+
+/** close を送ってから closed か終わりを待つ時間。過ぎたら kill する(§72.5.1)。 */
+export const READER_CLOSE_TIMEOUT_MS = 3000;
+
+/** 読み取りプロセス(utilityProcess を包んだもの。試験は偽物を渡す)。 */
+export interface ReaderChild {
+  postMessage(message: ToReader): void;
+  on(event: 'message', listener: (message: FromReader) => void): void;
+  on(event: 'exit', listener: () => void): void;
+  kill(): boolean;
+}
+
+export type ExtractEvent = Extract<FromReader, { t: 'extract' }>;
+
+/** ReaderError → IvionError(§72.5.1)。internal は invalid にする。 */
+export function readerFailure(error: ReaderError): IvionError {
+  switch (error.kind) {
+    case 'notFound':
+    case 'invalid':
+    case 'unsupported':
+    case 'noSpace':
+    case 'aborted':
+      return new IvionError(error.kind);
+    default:
+      return new IvionError('invalid');
+  }
+}
+
+interface Pending {
+  readonly expect: 'opened' | 'bytes';
+  resolve(message: FromReader): void;
+  reject(error: IvionError): void;
+}
+
+export class BundleReaderClient {
+  readonly #child: ReaderChild;
+  readonly #onExtract: (event: ExtractEvent) => void;
+  readonly #pending = new Map<number, Pending>();
+  #nextId = 1;
+  /** 子が終わった(exit を受けた)。 */
+  #exited = false;
+  /** close を呼んだ。 */
+  #closing = false;
+  #closeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor(child: ReaderChild, onExtract: (event: ExtractEvent) => void) {
+    this.#child = child;
+    this.#onExtract = onExtract;
+    child.on('message', (message) => this.#receive(message));
+    child.on('exit', () => this.#exit());
+  }
+
+  open(path: string, workRoot: string, workLimitBytes: number): Promise<BundleSummary> {
+    return this.#request('opened', (id) => ({ t: 'open', id, path, workRoot, workLimitBytes }), null).then((m) => (m as Extract<FromReader, { t: 'opened' }>).summary);
+  }
+
+  read(file: BundleFileRef, offset: number, length: number, signal: AbortSignal): Promise<Uint8Array> {
+    return this.#request('bytes', (id) => ({ t: 'read', id, file, offset, length }), signal).then((m) => (m as Extract<FromReader, { t: 'bytes' }>).bytes);
+  }
+
+  /** close を送り、READER_CLOSE_TIMEOUT_MS の間に closed も exit も来なければ kill する。待っている要求は aborted で終える。2 度目からは何もしない。 */
+  close(): void {
+    if (this.#closing) return;
+    this.#closing = true;
+    this.#failAll(() => new IvionError('aborted'));
+    if (this.#exited) return;
+    this.#post({ t: 'close' });
+    this.#closeTimer = setTimeout(() => {
+      this.#closeTimer = null;
+      if (!this.#exited) this.#child.kill();
+    }, READER_CLOSE_TIMEOUT_MS);
+  }
+
+  #request(expect: Pending['expect'], make: (id: number) => ToReader, signal: AbortSignal | null): Promise<FromReader> {
+    if (this.#closing) return Promise.reject(new IvionError('aborted'));
+    if (this.#exited) return Promise.reject(new IvionError('invalid'));
+    if (signal?.aborted === true) return Promise.reject(new IvionError('aborted'));
+    const id = this.#nextId++;
+    return new Promise<FromReader>((resolve, reject) => {
+      const onAbort = (): void => {
+        if (!this.#pending.has(id)) return;
+        this.#pending.delete(id);
+        this.#post({ t: 'cancel', id });
+        reject(new IvionError('aborted'));
+      };
+      const done = (): void => signal?.removeEventListener('abort', onAbort);
+      this.#pending.set(id, {
+        expect,
+        resolve: (m) => {
+          done();
+          resolve(m);
+        },
+        reject: (e) => {
+          done();
+          reject(e);
+        },
+      });
+      signal?.addEventListener('abort', onAbort, { once: true });
+      // 応答が同じ呼び出しの中で返っても受けられるよう、控えてから送る。
+      if (!this.#post(make(id))) this.#settle(id, null, new IvionError('invalid'));
+    });
+  }
+
+  /** 送れたら真(子が居なければ偽)。 */
+  #post(message: ToReader): boolean {
+    try {
+      this.#child.postMessage(message);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  #settle(id: number, message: FromReader | null, error: IvionError | null): void {
+    const pending = this.#pending.get(id);
+    if (pending === undefined) return;
+    this.#pending.delete(id);
+    if (error !== null) pending.reject(error);
+    else if (message !== null && message.t === pending.expect) pending.resolve(message);
+    else pending.reject(new IvionError('invalid'));
+  }
+
+  #receive(message: FromReader): void {
+    switch (message.t) {
+      case 'opened':
+      case 'bytes':
+        this.#settle(message.id, message, null);
+        return;
+      case 'failed':
+        this.#settle(message.id, null, readerFailure(message.error));
+        return;
+      case 'extract':
+        if (!this.#closing) this.#onExtract(message);
+        return;
+      case 'closed':
+        this.#clearCloseTimer();
+        return;
+    }
+  }
+
+  #exit(): void {
+    this.#exited = true;
+    this.#clearCloseTimer();
+    this.#failAll(() => new IvionError('invalid'));
+  }
+
+  #failAll(error: () => IvionError): void {
+    for (const id of [...this.#pending.keys()]) this.#settle(id, null, error());
+  }
+
+  #clearCloseTimer(): void {
+    if (this.#closeTimer === null) return;
+    clearTimeout(this.#closeTimer);
+    this.#closeTimer = null;
+  }
+}

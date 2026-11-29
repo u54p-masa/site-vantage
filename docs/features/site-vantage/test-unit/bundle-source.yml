@@ -1,7 +1,7 @@
 # test-unit.yml の分割パーツ(手元の bundle を開く: サイトの読み込みの口 SiteSource と機能の有無、読み取りプロセス・作業フォルダ・見本の bundle)。帯は UT-9261 から(統合の手順 3 のタスクが順に足す)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(vitest): SiteSession は site-session.test.ts と同じ偽の通信(test/main/site-fixture.ts の siteFixture)で作る(詳細設計 §72.1)。
-# 読み取りプロセスの試験(UT-9262〜UT-9280)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
+# 読み取りプロセスの試験(UT-9262〜UT-9280)と BundleSession の試験(UT-9281〜UT-9297。偽の読み取りプロセスは test/main/bundle/reader-harness.ts)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
 cases:
   - id: UT-9261
     type: blackbox
@@ -243,6 +243,210 @@ cases:
     implemented: true
     input: "実物の esbuild を write: false・metafile: true で reader-entry.ts に流す"
     expected: "誤りなく束ねられ、metafile の inputs に node_modules/sharp を含むパスが無く、core の read.ts を含み、yauzl と fast-png は直下の node_modules から来て、packages/app/node_modules からは何も来ない"
+  - id: UT-9281
+    type: blackbox
+    title: "images の本文を今の読み手(parseImageRow)が全部の行について解け、位置が偽の IVION と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-rows.ts の buildBundleRows(images)"
+    design_ref: "detailed-design.md §72.5.2"
+    spec_file: packages/app/test/main/bundle/bundle-rows.test.ts
+    implemented: true
+    input: "見本の bundle を BundleReader で開いた要約から buildBundleRows を作り、imagesBody の各行を parseImageRow に通す"
+    expected: "3 行とも解け、imageId は 1 × 1,000,000 + 番号、datasetId は 1、storagePath は d0/pano/<番号>.nvr、position は mapPanoSite(番号)と偽の IVION の scs_location に等しく、四元数は scs_orientation と一致し、hidden は false、floorZ は scs_floor_location の z"
+  - id: UT-9282
+    type: blackbox
+    title: "tiled_maps の本文を parseTiledMaps が解け、偽の IVION の同じ地図と一致する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-rows.ts の buildBundleRows(tiled_maps)"
+    design_ref: "detailed-design.md §72.5.2"
+    spec_file: packages/app/test/main/bundle/bundle-rows.test.ts
+    implemented: true
+    input: "見本の要約の tiledMapsBody と、偽の IVION の地図棟の tiled_maps の行(server.ts と同じ組み方)を、どちらも parseTiledMaps(body, BUNDLE_SITE_ID) に通す。orientation 0.7 の要約も作る"
+    expected: "1 行で、center の xy・yaw・sizeM・nodeCount・floorId が偽の IVION の行と等しく、sizeM・tilePx・depth・quadtree は MAP_TILED、floorId は siteModelBody の階の id。center の z は階の zMin(−0.5。偽の IVION は 0。§72.5.2)。orientation 0.7 は yaw 0.7 に戻る"
+  - id: UT-9283
+    type: blackbox
+    title: "site_model の本文を parseSiteModel が解ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-rows.ts の buildBundleRows(site_model)"
+    design_ref: "detailed-design.md §72.5.2"
+    spec_file: packages/app/test/main/bundle/bundle-rows.test.ts
+    implemented: true
+    input: "見本の要約の siteModelBody を parseSiteModel に通す。建物 A の 2 階・建物の無い階・建物 C の階を交ぜた要約も通す"
+    expected: "見本は 1 件で { name: 1F, building: Building, floor: −0.5, top: 3.5, id: 14001, region: 部屋の外周 }。交ぜた要約は建物ごとにまとまり(A の 2 階が続く)、建物の無い階は building が null"
+  - id: UT-9284
+    type: blackbox
+    title: ".nvr の無いパノラマ・index が IMAGE_ID_STRIDE 以上のパノラマ・階の id が空の地図は行にならない。点群の無いデータセットは streamable が false"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-rows.ts の buildBundleRows"
+    design_ref: "detailed-design.md §72.5.2"
+    spec_file: packages/app/test/main/bundle/bundle-rows.test.ts
+    implemented: true
+    input: "見本の要約を書き換えた値: size が null のパノラマ、index が IMAGE_ID_STRIDE と IMAGE_ID_STRIDE − 1 のパノラマ、floor が在るパノラマ、id が空の階の地図、点群の有るデータセットと無いデータセット"
+    expected: "images は IMAGE_ID_STRIDE − 1 と 7 の 2 行で、floor が null の行は scs_floor_location を持たない。panoByPath はその 2 つだけ。地図は行にならず mapByPath は空。データセットは点群の無い方が streamable false・reason notPotree2、在る方が true。ID は位置 + 1、label は name"
+  - id: UT-9285
+    type: blackbox
+    title: "panoByPath と mapByPath の鍵は今の読み手のパスの検査を通る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-rows.ts の buildBundleRows"
+    design_ref: "detailed-design.md §72.5.2"
+    spec_file: packages/app/test/main/bundle/bundle-rows.test.ts
+    implemented: true
+    input: "見本の要約の panoByPath・mapByPath の鍵を isPanoPath・tiledMapPrefix(path, BUNDLE_SITE_ID) に通す"
+    expected: "どれも通り、鍵は images・tiled_maps の行の storage_file_path と同じ並び。mapByPath は 1/maps/b/0.nvr → 0、panoByPath の先のパノラマはどれも .nvr を持つ"
+  - id: UT-9286
+    type: blackbox
+    title: "open・read は番号を付けて送り、同じ番号の応答で終わる。failed は IvionError になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader-client.ts の BundleReaderClient"
+    design_ref: "detailed-design.md §72.5.1"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "手で応答する偽の ReaderChild。open と read を送り、read の応答を先に返す。failed の 6 種類の誤りを返す。extract を送る"
+    expected: "open と read は別の番号で、それぞれの応答で終わる。failed の notFound・invalid・unsupported・noSpace・aborted は同じ種類、internal は invalid の IvionError。extract は onExtract へ渡る"
+  - id: UT-9287
+    type: blackbox
+    title: "signal で切ると cancel を送り、aborted で終わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader-client.ts の BundleReaderClient(read の取り消し)"
+    design_ref: "detailed-design.md §72.5.1"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "待っている read の signal を切る。切ってある signal で read する"
+    expected: "切ると同じ番号の cancel を送り aborted で終わる(後から来た応答は捨てる)。切ってある signal では何も送らずに aborted"
+  - id: UT-9288
+    type: blackbox
+    title: "子が exit すると、待っている要求が全部 invalid で終わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader-client.ts の BundleReaderClient(子の終わり)"
+    design_ref: "detailed-design.md §72.5.1"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "open と read を待っている間に子が exit する。その後に read する"
+    expected: "open・read とも invalid で終わり、その後の read も invalid"
+  - id: UT-9289
+    type: blackbox
+    title: "close は close を送り、READER_CLOSE_TIMEOUT_MS の間に closed も exit も来なければ kill を呼ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader-client.ts の BundleReaderClient(close)"
+    design_ref: "detailed-design.md §72.5.1"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "偽のタイマー。close を 2 度呼ぶ(応答なし)。closed が来る場合。closed が来ずに exit が来る場合。exit の後に close する場合"
+    expected: "close は 1 度だけ送り、待っている read とその後の open は aborted。応答が無ければ 3,000 ms で kill を 1 度呼ぶ(2,999 ms では呼ばない)。closed か exit が来れば kill を呼ばず、タイマーも残らない。exit の後の close は何も送らない"
+  - id: UT-9290
+    type: blackbox
+    title: "listDatasets は 1 件。openDataset は解凍が済んでから返り、metadata と matrix が見本の値"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession(データセット)"
+    design_ref: "detailed-design.md §72.5.3"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "見本の bundle と本物の BundleReader を偽の ReaderChild でつなぐ。初回(ready が偽)と、同じファイルを同じ作業フォルダで開き直した回(ready が真)に openDataset。知らない ID。点群の無いデータセットの要約(偽の reader)"
+    expected: "siteId は 1、capabilities は BUNDLE_CAPABILITIES、一覧は { id: 1, label: map-room, streamable: true }。初回は extract の done の後に返り、metadata は parseCloudMetadata の値、matrix は [1,0,0,50, 0,1,0,60, 0,0,1,0]、contentBox は metadata.boundingBox、visibility は null。開き直しは extract が来ずに返る。知らない ID・点群の無いデータセットは invalidArgument、点群の probe は notFound、gridmapPath は null。close は reader.close を 1 度だけ呼ぶ"
+  - id: UT-9291
+    type: blackbox
+    title: "readHierarchy・readNode は点群のファイルの範囲を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession(点群の読み)"
+    design_ref: "detailed-design.md §72.5.3"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "openDataset の後、firstChunkSize の階層を読み、そこから大きさの在るノードを 1 つ選んで readNode。visibility の層・知らないデータセット。待っている読みを cancel"
+    expected: "階層は hierarchy.bin の同じ範囲、ノードは octree.bin のその範囲を brotli で解凍した値と等しく、onDecompressed が 1 度呼ばれ、門の予約は残らない。visibility・知らないデータセットは invalidArgument。cancel した読みは aborted"
+  - id: UT-9292
+    type: blackbox
+    title: "今の読み手をそのまま通せる(パノラマ)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession(images・pano)"
+    design_ref: "detailed-design.md §72.5.3"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "listPanoramas(session) と、各画像の fetchNvr(session, image)。知らないパスを probe"
+    expected: "3 枚が返り(dropped は 0)、番号は MAP_PANOS の順。fetchNvr は pano/<5 桁>.nvr と同じバイト列。知らないパスは notFound"
+  - id: UT-9293
+    type: blackbox
+    title: "グリッドマップを probe・fetchTo で読める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession(prefixPath)"
+    design_ref: "detailed-design.md §72.5.3"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "gridmapPath(1) の先を probe・fetchTo(全体と一部)、yaml を probe、onlineGridmapReader(session).read(1)。ほかのパスとほかのデータセット"
+    expected: "gridmapPath(1) は maps/map.2cm.png、2 は null。probe は { size, etag: null }、fetchTo は map.2cm.png と同じバイト列で sha256 と total(全長)が合い、一部も同じ範囲。yaml も読め、onlineGridmapReader は png と yaml を返す。ほかのパス・データセットは notFound"
+  - id: UT-9294
+    type: blackbox
+    title: "カラーの地図を今の読み手で読める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession(sitePath)"
+    design_ref: "detailed-design.md §72.5.3"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "readTiledMapList(session, null, false, BUNDLE_SITE_ID)、readTiledIndex、全部のノードの fetchTiledEntry。知らない sitePath"
+    expected: "1 件で、目次の probe は maps-1.nvr の大きさと etag null、各ノードのタイルは splitTiledMap の同じエントリと等しい。知らない sitePath は notFound"
+  - id: UT-9295
+    type: blackbox
+    title: "listPois は空、readGeoRef は null、readApi の POI の 3 つは [] の本文"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession(POI・地理座標・階)"
+    design_ref: "detailed-design.md §72.5.3"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "listPois・readGeoRef・readApi(pois・poi_types・poi_type_groups)・readPoiIcon・readSiteModel"
+    expected: "listPois は行も種類も無く誤りも null、readGeoRef は null、readApi は [] の本文、readPoiIcon は notFound、readSiteModel は 1F(Building・14001)の 1 件"
+  - id: UT-9296
+    type: blackbox
+    title: "解凍が failed で終わると openDataset が失敗し、ほかの口は使える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession(noteExtract の failed)"
+    design_ref: "detailed-design.md §72.5.3"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "octree.bin の解凍が失敗する差し込み口で開き、openDataset を 2 度。listPanoramas と readTiledMapList"
+    expected: "openDataset はどちらも invalid(読み取りの internal)。パノラマは 3 枚、地図は 1 件読める"
+  - id: UT-9297
+    type: blackbox
+    title: "close すると、待っている openDataset と read が aborted で終わり、その後の呼び出しも aborted"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession(close)"
+    design_ref: "detailed-design.md §72.5.3"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "octree.bin の解凍を止めた間に openDataset と readHierarchy を待たせて close を 2 度。その後に非同期の口を全部呼ぶ"
+    expected: "待っていた 2 つは aborted で、門の予約は残らない。その後の openDataset・readHierarchy・readNode・listDatasets・readApi・probe・fetchTo・readSiteModel・readGeoRef・listPois は全部 aborted。止めた解凍を放すと読み取りの側は closed まで進む"
   - id: UT-9324
     type: blackbox
     title: "open を cancel すると aborted が返り、bundle を閉じて状態を残さず、解凍を始めない"

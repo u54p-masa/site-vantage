@@ -124,6 +124,65 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 - 空きの確かめ: まだ解凍していないファイルの解凍後の大きさの合計を `need` とし、`need > 0` で `need + WORK_FREE_MARGIN_BYTES`(512 MiB)が空き(`statfs` の `bavail × bsize`)より大きければ、bundle を開かずに `noSpace` を返す(`needBytes` は `need + 512 MiB`、`freeBytes` は空き)。全部が解凍済みなら確かめない。
 - 進み具合: データセットの解凍を始めるときに `extract`(`running`)を 1 つ送り、その後は `EXTRACT_NOTIFY_MS`(200 ms)ごとに `.part` の大きさを見て送る。`done` は書いたバイト数(済んでいるファイルの分を含む)、`total` はそのデータセットの 2 ファイルの解凍後の大きさの合計。済めば `done`、失敗すれば `failed`(`error` つき)。閉じて止まったときは送らない。全部が解凍済みのデータセットは何も送らない(要約の `ready` が真)。
 
+### 72.5. main の側: `BundleSession`
+
+読み取りプロセス(§72.3)への要求を、サイトの読み込みの口 `SiteSource`(§72.1)へ当てはめる。`Backend` への配線は §72.6。
+
+| ファイル | 中身 |
+|---|---|
+| `src/main/bundle/reader-client.ts` | `BundleReaderClient`(読み取りプロセスとの話し口)・`ReaderChild`・`ExtractEvent`・`READER_CLOSE_TIMEOUT_MS`・`readerFailure` |
+| `src/main/bundle/bundle-rows.ts` | 要約 → IVION の応答と同じ形の本文(`buildBundleRows`)・`BUNDLE_SITE_ID`・`IMAGE_ID_STRIDE`・`datasetIdOf` |
+| `src/main/bundle/bundle-session.ts` | `BundleSession`(`SiteSource` を満たす)・`GRIDMAP_PATH` |
+
+#### 72.5.1. 読み取りプロセスとの話し口 `BundleReaderClient`
+
+- `ReaderChild` は読み取りプロセスを包んだもの(`postMessage`・`message` と `exit` の聞き手・`kill`)。製品では `utilityProcess` を包み(§72.6)、試験は偽物(`test/main/bundle/reader-harness.ts`。値を `structuredClone` で写して次のマイクロタスクで届ける)を渡す。
+- `open`・`read` は番号を付けて送り、同じ番号の `opened`・`bytes`・`failed` で終える。応答が送った呼び出しの中で返っても受けられるよう、控えてから送る。`extract` は `onExtract` へ渡す(閉じた後は渡さない)。
+- `read` の `signal` で切ると `cancel` を送り、その場で `aborted` で終える(後から来た応答は捨てる)。切ってある `signal` では送らない。
+- 子が `exit` したら、待っている要求を全部 `invalid` で終え、その後の要求も `invalid`(アプリは落とさない)。
+- `close()`: 待っている要求を `aborted` で終え、`close` を送る。`closed` か `exit` が来るか、`READER_CLOSE_TIMEOUT_MS`(3 秒)が過ぎるまで待ち、時間切れのときだけ `kill` する。読み取りプロセスの入口は `closed` を送った直後に終わるので、`closed` が届かずに `exit` だけが来ることがある。`exit` の後は `kill` を呼ばない。2 度目からは何もしない。閉じた後の要求は `aborted`。
+- `ReaderError` → `IvionError`(`readerFailure`): `notFound`・`invalid`・`unsupported`・`noSpace`・`aborted` は同じ種類、`internal` は `invalid`。
+
+#### 72.5.2. IVION と同じ形の本文 `bundle-rows.ts`
+
+今の読み手(`pano-source.ts` の `parseImageRow`・`listPanoramas`、`tiled-map.ts` の `parseTiledMaps`、`site-model.ts` の `parseSiteModel`)は IVION の JSON を解く。`buildBundleRows(summary)` が、要約からそれと同じ形の本文を作る。
+
+| 作るもの | 値 |
+|---|---|
+| データセットの行 | `id` は `datasetIdOf(位置)`(位置 + 1)、`label` は `name`。`cloud` があれば `streamable: true`、無ければ `streamable: false`・`reason: 'notPotree2'` |
+| `images` の行 | `id` は `datasetIdOf(位置) × IMAGE_ID_STRIDE(1,000,000) + index`、`dataset_id`、`storage_file_path` は `d<位置>/pano/<index>.nvr`、`hidden`、`scs_location` は `position`、`scs_orientation` は `quaternion`、`scs_floor_location` は `floor`(null なら項目を置かない)。`.nvr` の無い(`size` が null)パノラマ、`index` が `IMAGE_ID_STRIDE` 以上のパノラマ(ID が隣のデータセットと重なる)、同じデータセットで同じ `index` の 2 つ目は行にしない |
+| `tiled_maps` の行 | `id` は地図の位置 + 1、`floor_id` は `floors[map.floor].id`、`type: 'TILED_PYRAMID'`、`outdoor: false`、`storage_file_path` は `<BUNDLE_SITE_ID>/maps/b/<地図の位置>.nvr`、`map_size_m` は `tileSize`、`tile_size_px` は `tileSizePx`、`max_depth` は `depth`、`quadtree`、`scs_location` は `[offset[0], offset[1], floors[map.floor].zMin]`、`scs_orientation` は `[cos(orientation / 2), 0, 0, sin(orientation / 2)]`(読み手の `yaw = 2 atan2(qz, qw)` で `orientation` に戻る)。階の `id` が空の地図は行にしない |
+| `site_model` | 建物の名前(`building`)ごとに `{ name, children: [階…] }` にまとめる(最初に出た順)。`building` が null の階は最上位に置く。階は `{ id, name, scs_z_min: zMin, scs_z_max: zMax, scs_polygon: polygon }` |
+
+- パスは zip のエントリの名前ではなく、位置から作る(今の読み手の `isPanoPath` と `tiledMapPrefix(path, BUNDLE_SITE_ID)` を通る形)。`panoByPath`・`mapByPath` がパスから要約の位置を引く。
+- **組み直しを 1 ファイルに閉じる理由**: 型付きの行を返す口を作ると、IVION の側と PIN の側の読み手も作り直すことになる。IVION と同じ形の本文にして今の読み手を通せば、IVION と bundle で同じ解き方・同じ検査になり、bundle の要約の形を知るのはこのファイルだけで済む。
+- `tiled_maps` の `scs_location` の z: bundle の `info.xml` は地図の高さを持たないので、階の床の範囲の下端(`zMin`)を置く。偽の IVION の地図棟は部屋の床(0)を置くので、見本の bundle では z だけが違う(`zMin` は −0.5)。今の読み手と画面は地図の中心の xy だけを使う(`floor-map-tiles.ts`)ので、表示は同じになる(UT-9282)。
+
+#### 72.5.3. `BundleSession` の当てはめ
+
+`new BundleSession({ handle, summary, reader, gate, onDecompressed? })`。`reader` は `BundleReaderClient` の `read`・`close`、`gate` は IVION のサイトと同じ読みの門(`ReadGate`)。ディスクのキャッシュは通さない(手元のファイルを二重に持たない)。
+
+| 口 | 動き |
+|---|---|
+| `siteId`・`capabilities` | `BUNDLE_SITE_ID`(1)・`BUNDLE_CAPABILITIES` |
+| `listDatasets`・`datasetViews` | `rows.datasets` |
+| `openDataset(id)` | そのデータセットの解凍が済むのを待つ(要約の `ready` が真か、`noteExtract` の `done`。`failed` ならその誤りを `IvionError` にして投げる)。`metadata` は `parseCloudMetadata`(IVION と同じ関数)、`matrix` は `parseSiteTransform({ site_transform })`、`contentBox` は `metadata.boundingBox`、`visibility` は null。知らない ID・点群の無いデータセットは `invalidArgument` |
+| `readHierarchy`・`readNode` | `gate.run` の中で `reader.read({ kind: 'cloud', … })`。`readNode` は読んだ後に `decompressNode(bytes, expectedBytes)`(IVION と同じ関数)を通し、`onDecompressed` を呼ぶ。`layer` が `visibility`・点群の無いデータセットは `invalidArgument`。`requestId` ごとに `AbortController` を持ち(重なれば `invalidArgument`)、`cancel` で切る |
+| `probe(datasetId, ref)` | `ref` を `BundleFileRef` に引き、`{ size, etag: null }` を返す。引けなければ `notFound` |
+| `fetchTo(datasetId, ref, offset, size, sink, signal)` | `sink.reset()` → `reader.read` → `sink.write`。`{ length, sha256, etag: null, total: ファイルの大きさ }` を返す。門は通さない |
+| `ref` の引き方 | `{ layer: 'cloud', file }` → `cloud`(`datasetId` のデータセット)。`{ storagePath }` → `rows.panoByPath`(行のデータセットと `datasetId` が違えば `notFound`)。`{ prefixPath }` → `GRIDMAP_PATH`(`maps/map.2cm.png`)なら `gridmap` の `png`、`gridmapYamlPath(GRIDMAP_PATH)` なら `yaml`。`{ sitePath }` → `rows.mapByPath` |
+| `gridmapPath(id)` | グリッドマップを持つデータセットは `GRIDMAP_PATH`、ほかは null |
+| `readApi(kind)` | `images`・`tiled_maps`・`site_model` は `rows` の本文。`pois`・`poi_types`・`poi_type_groups` は `[]` の本文 |
+| `readSiteModel` | `rows.siteModelBody` を、IVION と同じ `parseSiteModel` で解く |
+| `readGeoRef` | null |
+| `listPois` | 行も種類も無い `PoiList` |
+| `readPoiIcon` | `notFound` |
+| `datasetVersionOf` | null |
+| `close` | 待っている読みと `openDataset` を `aborted` で終わらせ(門の待ちも外れる)、`reader.close()` を呼ぶ。2 度目からは何もしない。閉じた後の非同期の口は全部 `aborted` |
+
+- `noteExtract(event)`: 読み取りプロセスの解凍の通知(`Backend` が `BundleReaderClient` の `onExtract` から渡す)。`done` で待ちを解き、`failed` は以後の `openDataset` をその誤りで失敗させる。ほかの口(パノラマ・地図・グリッドマップ)は使える。
+- 読みの失敗は、切られていれば `aborted`、`IvionError` はそのまま、ほかは `invalid`。
+
 ### 72.8. 守り
 
 - 読み取りプロセスが開くのは、main が `open` で渡したパスだけ(パスを決めるのは main。レンダラからは受け取らない)。

@@ -26,7 +26,7 @@ docs/
 |---|---|---|
 | 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。E2E はコンテナで動き、480 件が通る。落ちる 56 件は組み替えの前の基準として残した(§4.2。うち 12 件は原因を言い切れていない) |
 | 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 済み。フォルダの組み替え(§4.4)と、core の写しの置き換え(§4.5)。bundle-editor のアプリの写しは手順 5 で無くなる |
-| 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 設計は了承済み(2026-11-29。[integration-step3-design.md](integration-step3-design.md))。実装の計画を書いた([integration-step3-plan.md](integration-step3-plan.md)。8 タスク)。ブランチ `integration-step3` で実装中。段 1(`SiteSource` の切り出し。§4.6)と段 2(core の読むだけの入口と、階と地図の読み手の移動。§4.7)は済み。段 3 は前半(読み取りプロセスの中身・作業フォルダ・見本の bundle。§4.8)まで済み、main の側(`BundleSession`)はまだ |
+| 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 設計は了承済み(2026-11-29。[integration-step3-design.md](integration-step3-design.md))。実装の計画を書いた([integration-step3-plan.md](integration-step3-plan.md)。8 タスク)。ブランチ `integration-step3` で実装中。段 1(`SiteSource` の切り出し。§4.6)と段 2(core の読むだけの入口と、階と地図の読み手の移動。§4.7)は済み。段 3(読み取りプロセスの中身・作業フォルダ・見本の bundle と、main の側の `BundleSession`。§4.8)まで済み。段 4(入口の一覧と `Backend` の分岐・画面)はまだ |
 | 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 未 |
 | 5 | bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる | 未 |
 
@@ -165,6 +165,18 @@ bundle の zip を読む読み取りプロセスの中身(`BundleReader`。Elect
 
 確かめたこと: `packages/app` の型検査とビルドは通り、`dist/main/bundle-reader.mjs` ができる(束に sharp は入らない。UT-9280)。単体試験は 8,170 件のうち 8,169 件が通る(足したのは UT-9262〜UT-9280 の 19 ケース・21 件。UT-330 のビルドの数は 4 から 5 へ直した)。落ちる 1 件は前からの UT-2822(§4.6)。
 
+**段 3 の後半(タスク 4)**: main の側に、読み取りプロセスとの話し口(`BundleReaderClient`。`src/main/bundle/reader-client.ts`)、要約から IVION と同じ形の本文(`images`・`tiled_maps`・`site_model`・データセットの行)を作る所(`bundle-rows.ts`)、`SiteSource` を満たす `BundleSession`(`bundle-session.ts`)を足した。SiteVantage の詳細設計 §72.5。今の読み手(パノラマ・カラーの地図・グリッドマップ・階)と点群の解凍は、IVION のサイトと同じ関数をそのまま通る。`Backend` への配線と画面は段 4(タスク 5・6)。
+
+| 項目 | 値 |
+|---|---|
+| `BUNDLE_SITE_ID` | 1 |
+| データセットの ID | 要約の位置 + 1 |
+| 画像の ID | データセットの ID × 1,000,000(`IMAGE_ID_STRIDE`)+ パノラマの番号。番号が 1,000,000 以上のパノラマは行にしない |
+| `READER_CLOSE_TIMEOUT_MS` | 3 秒。`closed` か子の `exit` が来なければ `kill` する |
+| カラーの地図の `scs_location` の z | 階の `zMin`(`info.xml` は高さを持たない。読み手と画面は xy だけを使う) |
+
+確かめたこと: `packages/app` の型検査とビルドは通る。単体試験は 8,206 件のうち 8,205 件が通る(足したのは UT-9281〜UT-9297 の 17 ケース・35 件)。全体で流したときに落ちた 1 件(UT-477。`pin-job.test.ts`。このタスクで触れていない)は、そのファイルだけを 3 回流し直すと 3 回とも通った。前から落ちていた UT-2822 は今回の全体の実行では通った。
+
 ## 5. 切り出したもの
 
 rvc の `site-vantage` ブランチ(コミット `59b1ebf8d`)から、次のパスに触れた 1,122 コミットを、パスを変えずに取り出した。取り出した 3,108 ファイルが元と同じ中身であることを確かめてある。
@@ -182,5 +194,5 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
 - **rvc の開発の仕組み**: 設計書の検査のスクリプト(rvc の `tests/check_*.py`)、rvc の `CLAUDE.md` の規則、開発フローのプラグイン(rvc-dev-model)は持ってきていない。統合の手順 5 まではプラグインの流れを通さずに進め、一区切りついてから流れに乗せる(2026-11-29 に決めた)。検査のスクリプトと規則をどこまで持ってくるかは、そのときに決める。設計書には rvc のほかの文書(`docs/testing/README.md` など)へのリンクが少し残っている。
 - **`ng-apps/` の置き場**: `occt-import-js` の tgz と共有のスタイル(ビルドに要る)、mmview2 の辞書とソースの写し(試験の期待値)は、rvc と同じパスに置いてある。手順 2 の組み替えでは動かさなかった。このリポジトリの中の置き場(例: `vendor/`)へ移すかを決める。移すなら、参照している `package.json`・`styles.scss`・試験のパスを一緒に直す。
 - **階と地図の読み手の試験の置き場**: 段 2 で本体を core へ移したが、試験(bundle-editor のアプリの `test/reader/site-model.test.ts`・`site-map.test.ts`・`map-assets.test.ts` と `test/shared/site-map.test.ts`)はアプリに残した。core へ移すのは手順 5(アプリを消すとき)。
-- **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決めた。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。中身は段 3 の前半で作った(§4.8)。main から起こして使う側は段 3 の後半で作る。
+- **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決めた。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。中身と、main の側の話し口・`BundleSession` は段 3 で作った(§4.8)。`utilityProcess` を起こして `Backend` へつなぐのは段 4。
 - **Mac 向けの配布物**: 今あるのは Windows と Linux の配布物だけ。
