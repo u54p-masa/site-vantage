@@ -43,6 +43,7 @@ export function mergeSettings(base: AppSettings, patch: SettingsPatch): AppSetti
       hideVolume: { ...base.panels.hideVolume, ...patch.panels?.hideVolume },
       viewOps: { ...base.panels.viewOps, ...patch.panels?.viewOps },
       viewPreset: { ...base.panels.viewPreset, ...patch.panels?.viewPreset },
+      mask: { ...base.panels.mask, ...patch.panels?.mask },
     },
     // メインの SettingsStore.patch と同じ関数で当てる(詳細設計 §10.3.1)。
     crops: patch.crop === undefined ? base.crops : applyCropPatch(base.crops, patch.crop),

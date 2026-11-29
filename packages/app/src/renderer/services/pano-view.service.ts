@@ -2,7 +2,7 @@
 // 開く・移る・戻るを PanoViewController(PanoViewPort)へ伝える。写真はまず粗い段を求め、届いたら入る(前の表示を出したまま待つ)。続けて中くらい・細かい段を
 // 求め、深い段のときだけ差し替える。細かい段の後に近くのパノラマの粗い段を先読みして棚に置き、棚にあるパノラマへは待たずに入る(詳細設計 §43.5.3)。
 // 要求には世代を付け、届く前に別のパノラマを選ぶ・戻る・サイトを替えると古い結果を捨てる。
-import { computed, signal } from '@angular/core';
+import { computed, signal, type Signal } from '@angular/core';
 import type { FloorView } from '../../shared/bridge-api.ts';
 import type { Result } from '../../shared/result.ts';
 import type { ViewerBridge, ViewPano, ViewPanoDepth, ViewPanoImage, ViewPanoStage } from '../../shared/viewer-api.ts';
@@ -66,6 +66,8 @@ export class PanoViewService {
   #gen = 0;
   #handle: number | null = null;
   readonly #all = signal<readonly ViewPano[]>([]);
+  /** main が送ったパノラマの全部(非表示と、表示していないデータセットのものを含む。読むだけ。詳細設計 §73.13.4)。 */
+  readonly all: Signal<readonly ViewPano[]> = this.#all.asReadonly();
   readonly #listReason = signal<'notPinned' | 'failed' | 'loading' | null>('loading');
   readonly kind = signal<ViewKind>('cloud');
   readonly current = signal<ViewPano | null>(null);

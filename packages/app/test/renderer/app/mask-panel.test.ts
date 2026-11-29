@@ -1,4 +1,4 @@
-// 右パネル「マスク」の区画(詳細設計 §73.5・§73.9。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478・UT-9497)。
+// 右パネル「マスク」の区画(詳細設計 §73.5・§73.9・§73.13。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478・UT-9497、mask-4.yml の UT-9546・UT-9550)。
 // MaskService と HideVolumeService は作り物(signal と記録する関数)。部品は TestBed なしで注入の文脈で作り、押下の口と computed を試験から呼ぶ。
 // テンプレートは起こさないので、出す条件・押せない条件・押下の結び付けは原文で見る(スペースクリアの区画の試験 hide-volume-sources.test.ts と同じ流儀)。
 import { readFileSync } from 'node:fs';
@@ -10,6 +10,7 @@ import { MASK_OVERWRITE_BODY_KEYS } from '../../../src/renderer/app/mask-ui.ts';
 import { HideVolumeService, type HideGuest } from '../../../src/renderer/services/hide-volume.service.ts';
 import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
 import { MaskService, type MaskExportBlock, type MaskExportState, type MaskNotice, type MaskRow, type MaskStatus } from '../../../src/renderer/services/mask.service.ts';
+import { MaskPreviewService, type MaskCount, type MaskPreviewBlock } from '../../../src/renderer/services/mask-preview.service.ts';
 import { SettingsService, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
 import type { MaskShape } from '../../../src/shared/mask-volume.ts';
@@ -44,6 +45,8 @@ interface PanelView {
   embedShown(): boolean;
   embedTitle(): string;
   editingId(): string | null;
+  countText(r: MaskRow): string;
+  countBlockText(): string | null;
   exportBlockText(): string | null;
   resultText(): string;
   warningLines(): readonly string[];
@@ -75,6 +78,9 @@ interface Fakes {
   exportOpen: ReturnType<typeof vi.fn<() => Promise<unknown>>>;
   reset: ReturnType<typeof vi.fn<() => Promise<void>>>;
   patches: SettingsPatch[];
+  counts: WritableSignal<ReadonlyMap<string, MaskCount>>;
+  previewBlock: WritableSignal<MaskPreviewBlock | null>;
+  countFailed: WritableSignal<boolean>;
 }
 
 function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?: 'embed' | 'float' } = {}): { panel: PanelView; f: Fakes } {
@@ -97,7 +103,11 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     exportOpen: vi.fn(async () => (calls('exportOpen'), null)),
     reset: vi.fn(async () => void calls('reset')),
     patches,
+    counts: signal(new Map()),
+    previewBlock: signal(null),
+    countFailed: signal(false),
   };
+  const preview = { counts: f.counts, block: f.previewBlock, countFailed: f.countFailed, retry: () => void calls('retry') };
   const mask = {
     status: f.status,
     rows: f.rows,
@@ -140,6 +150,7 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     providers: [
       { provide: SettingsService, useValue: settings },
       { provide: MaskService, useValue: mask },
+      { provide: MaskPreviewService, useValue: preview },
       { provide: HideVolumeService, useValue: hide },
       { provide: I18nService, useValue: { t: (k: string, p?: Record<string, unknown>) => (p === undefined ? k : `${k}${JSON.stringify(p)}`) } satisfies Pick<I18nService, 't'> },
       { provide: ElementRef, useValue: new ElementRef({ getBoundingClientRect: () => ({ height: 600 }) }) },
@@ -476,5 +487,48 @@ describe('UT-9497 「この bundle を開く」が開けない(null・reject)と
     } finally {
       process.off('unhandledRejection', unhandled);
     }
+  });
+});
+
+describe('UT-9546 行の 2 行目の下に写るパノラマの数(mask-count)。使えないときは「—」と理由のツールチップ。stopped なら知らせと「もう一度試す」', () => {
+  it('数の文言と添え書き', () => {
+    const rows = [row('a', 'A'), row('b', 'B', { panorama: 'none' }), row('u', 'U', { shape: null })];
+    const { panel, f } = makePanel({ rows });
+    expect(panel.countText(rows[0]!)).toBe('mask.count.waiting');
+    f.counts.set(
+      new Map<string, MaskCount>([
+        ['a', { kind: 'done', total: 4, found: [1000001, 1000002], unreadable: 1 }],
+        ['b', { kind: 'counting', done: 1, total: 4, found: [], unreadable: 0 }],
+      ]),
+    );
+    expect(panel.countText(rows[0]!)).toBe('mask.count.found{"count":2} mask.count.unreadable{"count":1}');
+    expect(panel.countText(rows[1]!)).toBe('mask.count.counting{"done":1,"total":4} mask.count.panoramaNone');
+    expect(panel.countBlockText()).toBeNull();
+    f.countFailed.set(true);
+    expect(panel.countText(rows[0]!)).toBe('mask.count.failed');
+    f.previewBlock.set('nodeTooOld');
+    expect(panel.countText(rows[0]!)).toBe('mask.count.blocked');
+    expect(panel.countBlockText()).toBe('mask.count.block.nodeTooOld');
+  });
+  it('原文: 要約の下に置き、形の読めない行には出さない。知らせと「もう一度試す」', () => {
+    const li = /<li class="volume-row" data-testid="mask-row"[\s\S]*?<\/li>/.exec(TPL)![0];
+    expect(li.indexOf('data-testid="mask-count"')).toBeGreaterThan(li.indexOf('data-testid="mask-summary"'));
+    expect(li).toMatch(/@if \(v\.shape !== null\) \{\s*<span class="volume-meta volume-count" data-testid="mask-count" \[svTooltip\]="countBlockText\(\)" svTooltipPosition="left">\{\{ countText\(v\) \}\}<\/span>/);
+    expect(TPL).toMatch(/@if \(preview\.block\(\) === 'stopped'\) \{\s*<div class="state problem" role="alert" data-testid="mask-service-notice">/);
+    expect(block('mask-service-retry')).toContain('(click)="preview.retry()"');
+    expect(lookup(dict('ja'), 'mask.service.stopped')).toBe('マスクのヘルパーが続けて止まったため、写るパノラマを数えられません。');
+    expect(lookup(dict('ja'), 'mask.service.retry')).toBe('もう一度試す');
+    for (const l of ['ja', 'en']) for (const k of ['mask.service.stopped', 'mask.service.retry']) expect(typeof lookup(dict(l), k), `${l} ${k}`).toBe('string');
+  });
+});
+
+describe('UT-9550 app.config.ts は MaskPreviewService を組み立て、ヘルパーの知らせ・sync・区画の開閉をつなぎ、先に作る', () => {
+  it('配線', () => {
+    const src = read('app.config.ts');
+    expect(src).toContain("const preview = new MaskPreviewService({ bridge, mask: inject(MaskService), site: { handle: () => site.openHandle(), mask: () => site.capabilities().mask } });");
+    expect(src).toContain('bridge.onMaskService((event) => preview.serviceEvent(event));');
+    expect(src).toContain('effect(() => preview.sync());');
+    expect(src).toMatch(/const right = settings\.settings\(\)\.panels\.right;\s*const open = right\.open && right\.section === 'mask';\s*untracked\(\(\) => preview\.setSectionOpen\(open\)\);/);
+    expect(src).toMatch(/inject\(MaskService\);\s*inject\(MaskPreviewService\);/);
   });
 });

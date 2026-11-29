@@ -19,6 +19,7 @@ import { BridgeService, getBridge } from './services/bridge.service.ts';
 import { CropService } from './services/crop.service.ts';
 import { HideVolumeService } from './services/hide-volume.service.ts';
 import { MaskService } from './services/mask.service.ts';
+import { MaskPreviewService } from './services/mask-preview.service.ts';
 import { MASK_OVERWRITE_BODY_KEYS } from './app/mask-ui.ts';
 import { MaskAttributes } from './app/mask-attributes.ts';
 import { DollhouseService } from './services/dollhouse.service.ts';
@@ -325,6 +326,26 @@ export const appConfig: ApplicationConfig = {
           if (!right.open || right.section !== 'mask') untracked(() => mask.setHover(null));
         });
         return mask;
+      },
+    },
+    {
+      // マスクのプレビューと数え上げ(詳細設計 §73.13)。ヘルパーの知らせは root と同じだけ生きるので解除しない。
+      provide: MaskPreviewService,
+      useFactory: () => {
+        const site = inject(SiteService);
+        const settings = inject(SettingsService);
+        const bridge = inject(BridgeService).api;
+        const preview = new MaskPreviewService({ bridge, mask: inject(MaskService), site: { handle: () => site.openHandle(), mask: () => site.capabilities().mask } });
+        bridge.onMaskService((event) => preview.serviceEvent(event));
+        // サイト・区画の列・状態・道具・書き出しの替わりに合わせて頼む・取り消す(§73.13.2)。
+        effect(() => preview.sync());
+        // 区画「マスク」を開いている間だけ数える(行のホバーを外す effect と同じ値を読む。§73.13.2)。
+        effect(() => {
+          const right = settings.settings().panels.right;
+          const open = right.open && right.section === 'mask';
+          untracked(() => preview.setSectionOpen(open));
+        });
+        return preview;
       },
     },
     {
@@ -1241,6 +1262,7 @@ export const appConfig: ApplicationConfig = {
       inject(CropService);
       inject(HideVolumeService);
       inject(MaskService);
+      inject(MaskPreviewService);
       inject(DollhouseService);
       inject(VolumeService);
       inject(MeasureService);

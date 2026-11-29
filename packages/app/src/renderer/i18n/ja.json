@@ -2929,7 +2929,14 @@
       "strength": "強さ",
       "color": "色",
       "deg": "{value} °",
-      "cm": "{value} cm"
+      "cm": "{value} cm",
+      "hits": {
+        "title": "写るパノラマ",
+        "unsaved": "保存すると数えます",
+        "hidden": "表示していないパノラマのため移れません",
+        "open": "このパノラマへ移る",
+        "dataset": "データセット {id}"
+      }
     },
     "fill": {
       "other": "任意の色",
@@ -3024,6 +3031,27 @@
         "VOLUME_NO_POINTS_GRAY": "マスクの中に点群の点が無いため、平均の色の代わりに灰色にしました",
         "other": "注意({code})"
       }
+    },
+    "count": {
+      "found": "写る {count} 枚",
+      "none": "写らない",
+      "counting": "数え中 {done} / {total}",
+      "waiting": "数え中…",
+      "blocked": "—",
+      "failed": "数えられません",
+      "unreadable": "(読めないパノラマ {count} 枚)",
+      "panoramaNone": "(パノラマ: なし)",
+      "block": {
+        "notReady": "プロジェクトのファイルを読めていないため、数えられません",
+        "stopped": "マスクのヘルパーが止まったため、数えられません",
+        "nodeNotFound": "マスクのヘルパーに使う Node が見つからないため、数えられません",
+        "nodeTooOld": "マスクのヘルパーに使う Node が古いため、数えられません(22.18 以上が要ります)",
+        "cliNotFound": "マスクのヘルパーに使う CLI が見つからないため、数えられません"
+      }
+    },
+    "service": {
+      "stopped": "マスクのヘルパーが続けて止まったため、写るパノラマを数えられません。",
+      "retry": "もう一度試す"
     }
   },
   "project": {

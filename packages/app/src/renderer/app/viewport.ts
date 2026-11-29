@@ -27,6 +27,7 @@ import type { PlateMarkerDraw } from '../view/plate-markers.ts';
 import { CropService } from '../services/crop.service.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { MaskService } from '../services/mask.service.ts';
+import { MaskPreviewService } from '../services/mask-preview.service.ts';
 import { ViewPresetService } from '../services/view-preset.service.ts';
 import { hideClipPlanes, hideOutlinePoints, hideOutlineSession } from '../view/hide-volume.ts';
 import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.ts';
@@ -624,6 +625,7 @@ export class Viewport implements OnDestroy {
   readonly #hideOutline = new HideVolumeLayer();
   /** マスク(詳細設計 §73.6)と、その輪郭の層(スペースクリアの層を、名前と色を替えてもう 1 つ。§62.28.5)。 */
   protected readonly mask = inject(MaskService);
+  readonly #maskPreview = inject(MaskPreviewService);
   /** メニューの「マスクを追加」を出す条件(詳細設計 §73.6.2)。 */
   protected readonly maskMenuShown = maskMenuShown;
   readonly #maskOutline = new HideVolumeLayer(undefined, { groupName: MASK_OUTLINE_GROUP_NAME, fillGroupName: MASK_FILL_GROUP_NAME, color: MASK_OUTLINE_COLOR });
@@ -2045,6 +2047,8 @@ export class Viewport implements OnDestroy {
       hoverId: this.mask.hoverId(),
       outlines: this.#maskOutline.probe(),
       preview: this.#maskOutline.probePreview(),
+      service: this.#maskPreview.serviceState(),
+      counts: [...this.#maskPreview.counts()].map(([id, c]) => ({ id, kind: c.kind, done: c.kind === 'done' ? c.total : c.done, total: c.total, found: [...c.found], unreadable: c.unreadable })),
     };
   }
 

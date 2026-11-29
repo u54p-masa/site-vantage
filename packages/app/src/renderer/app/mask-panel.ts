@@ -1,14 +1,17 @@
 // 右パネル「マスク」の区画(詳細設計 §73.5、統合の手順 4 の設計 §5.5)。作りはスペースクリアの区画(hide-volume-panel.ts。詳細設計 §62.10)に合わせる:
 // 上から 見出し(題・名前の絞り込み欄)・コマンドバー・書き出しの進み具合と結果の行(§73.9)・状態の行・一覧・2D のマスクの件数・埋め込みの操作パネル(客が mask で埋め込みの姿のとき。§62.28.4)・知らせの行。
+// 行の 3 行目に写るパノラマの数を出し、ヘルパーがあきらめた後は知らせと「もう一度試す」を出す(数は MaskPreviewService。§73.13.3)。
 // 一覧の状態は MaskService が持ち、この部品はチェック・名前の絞り込み・並べ替え・埋め込みの高さのドラッグの暫定値だけを持つ。
 // 押せないボタンは aria-disabled で淡く描き、押下はハンドラの先頭で捨てる(スペースクリアの区画と同じ)。
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal } from '@angular/core';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
+import { MaskPreviewService } from '../services/mask-preview.service.ts';
 import { MaskService, type MaskExportState, type MaskRow } from '../services/mask.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import { HideVolumeEmbed } from './hide-volume-embed.ts';
 import { HIDE_SORT_ICONS, HIDE_SORT_LABEL_KEYS, HIDE_VOLUME_ICONS, NEXT_TITLE_SORT, bulkDeleteTargets, checkedHideIds, toggleChecked, visibleHideVolumes, type TitleSort } from './hide-volume-ui.ts';
+import { maskCountNotes, maskCountText } from './mask-count-ui.ts';
 import { MASK_EXPORT_PHASE_KEYS, elapsedParts, maskExportErrorKey, maskExportWarningKey, maskRowSummary } from './mask-ui.ts';
 import { SvTooltip } from './tooltip.ts';
 
@@ -154,6 +157,16 @@ import { SvTooltip } from './tooltip.ts';
         }
       }
 
+      <!-- ヘルパーがあきらめた(続けて落ちた)ときの知らせと「もう一度試す」(§73.13.3) -->
+      @if (preview.block() === 'stopped') {
+        <div class="state problem" role="alert" data-testid="mask-service-notice">
+          <p>{{ i18n.t('mask.service.stopped') }}</p>
+          <div class="state-actions">
+            <button type="button" class="btn" data-testid="mask-service-retry" (click)="preview.retry()">{{ i18n.t('mask.service.retry') }}</button>
+          </div>
+        </div>
+      }
+
       <!-- 一覧の場所(行が 0 件でも残りの高さを取り、埋め込みの宿を区画の下端へ押し下げる。§62.21.3 と同じ) -->
       <div class="list-area" data-testid="mask-list-area">
         @if (listed()) {
@@ -179,6 +192,10 @@ import { SvTooltip } from './tooltip.ts';
                       </div>
                       <!-- 2 行目: 処理の要約(パノラマ / 点群) -->
                       <span class="volume-meta" data-testid="mask-summary">{{ summary(v) }}</span>
+                      <!-- 3 行目: 写るパノラマの数(§73.13.3)。形の読めない区画は数えない。使えないときは「—」で、理由をツールチップに出す -->
+                      @if (v.shape !== null) {
+                        <span class="volume-meta volume-count" data-testid="mask-count" [svTooltip]="countBlockText()" svTooltipPosition="left">{{ countText(v) }}</span>
+                      }
                     </div>
                     <!-- 行のボタン: 輪郭の目・編集 -->
                     <div class="row-actions">
@@ -281,6 +298,7 @@ import { SvTooltip } from './tooltip.ts';
 export class MaskPanel {
   protected readonly i18n = inject(I18nService);
   protected readonly mask = inject(MaskService);
+  protected readonly preview = inject(MaskPreviewService);
   protected readonly hide = inject(HideVolumeService);
   readonly #settings = inject(SettingsService);
   protected readonly icons = HIDE_VOLUME_ICONS;
@@ -402,6 +420,20 @@ export class MaskPanel {
       .map((k) => this.i18n.t(k))
       .join(' / ');
   }
+
+  /** 行の写るパノラマの数と添え書き(§73.13.3)。 */
+  protected countText(row: MaskRow): string {
+    const count = this.preview.counts().get(row.id);
+    const block = this.preview.block();
+    const failed = this.preview.countFailed();
+    return [maskCountText(count, block, failed), ...maskCountNotes(count, block, failed, row.panorama)].map((t) => this.i18n.t(t.key, t.params)).join(' ');
+  }
+
+  /** 数を出せない理由(ツールチップ。使えるなら null)。 */
+  protected readonly countBlockText = computed(() => {
+    const block = this.preview.block();
+    return block === null ? null : this.i18n.t(`mask.count.block.${block}`);
+  });
 
   /** 行の編集が押せないか(始められない・読めない形・直している行)。 */
   protected editDisabled(row: MaskRow, editing: boolean): boolean {

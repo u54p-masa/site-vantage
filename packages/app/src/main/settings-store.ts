@@ -11,6 +11,7 @@ import {
   type MapPanelSettings,
   type Model3dPanelSettings,
   type HideVolumePanelSettings,
+  type MaskPanelSettings,
   type ViewPresetPanelSettings,
   type ViewOpsPanelSettings,
   isHideFillMode,
@@ -124,6 +125,17 @@ export function readHideVolumePanel(v: unknown): HideVolumePanelSettings {
   };
 }
 
+/** マスクの区画のプレビューの入切(詳細設計 §73.13.1)。真偽でなければ鍵ごとに既定へ落とし、書き戻さない。無い(古い設定)も既定。 */
+export function readMaskPanel(v: unknown): MaskPanelSettings {
+  const d = DEFAULT_SETTINGS.panels.mask;
+  const o = isRecord(v) ? v : {};
+  return {
+    panoPreview: typeof o['panoPreview'] === 'boolean' ? o['panoPreview'] : d.panoPreview,
+    overlay: typeof o['overlay'] === 'boolean' ? o['overlay'] : d.overlay,
+    cloudPreview: typeof o['cloudPreview'] === 'boolean' ? o['cloudPreview'] : d.cloudPreview,
+  };
+}
+
 /** ビュープリセットの保存・編集のパネルの姿・窓の位置・埋め込みの高さ(詳細設計 §70.4)。readHideVolumePanel と同じ落とし方。 */
 export function readViewPresetPanel(v: unknown): ViewPresetPanelSettings {
   const d = DEFAULT_SETTINGS.panels.viewPreset;
@@ -213,7 +225,7 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
   return {
     language: language === 'ja' || language === 'en' ? language : null,
     theme: theme === 'light' || theme === 'dark' ? theme : null,
-    panels: { left: readLeftPanel(panels['left']), right: readRightPanel(panels['right']), map: readMapPanel(panels['map']), model3d: readModel3dPanel(panels['model3d']), hideVolume: readHideVolumePanel(panels['hideVolume']), viewOps: readViewOpsPanel(panels['viewOps']), viewPreset: readViewPresetPanel(panels['viewPreset']) },
+    panels: { left: readLeftPanel(panels['left']), right: readRightPanel(panels['right']), map: readMapPanel(panels['map']), model3d: readModel3dPanel(panels['model3d']), hideVolume: readHideVolumePanel(panels['hideVolume']), viewOps: readViewOpsPanel(panels['viewOps']), viewPreset: readViewPresetPanel(panels['viewPreset']), mask: readMaskPanel(panels['mask']) },
     pointBudget: (SETTINGS_LIMITS.pointBudget.options as readonly unknown[]).includes(budget) ? (budget as number) : SETTINGS_LIMITS.pointBudget.default,
     pointSize: isPointSize(size) ? size : SETTINGS_LIMITS.pointSize.default,
     pointSizeMode: isPointSizeMode(o['pointSizeMode']) ? o['pointSizeMode'] : DEFAULT_SETTINGS.pointSizeMode,
@@ -400,7 +412,7 @@ export class SettingsStore {
     this.#settings = {
       language: patch.language === undefined ? cur.language : patch.language,
       theme: patch.theme === undefined ? cur.theme : patch.theme,
-      panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right }, map: { ...cur.panels.map, ...patch.panels?.map }, model3d: { ...cur.panels.model3d, ...patch.panels?.model3d }, hideVolume: { ...cur.panels.hideVolume, ...patch.panels?.hideVolume }, viewOps: { ...cur.panels.viewOps, ...patch.panels?.viewOps }, viewPreset: { ...cur.panels.viewPreset, ...patch.panels?.viewPreset } },
+      panels: { left: { ...cur.panels.left, ...patch.panels?.left }, right: { ...cur.panels.right, ...patch.panels?.right }, map: { ...cur.panels.map, ...patch.panels?.map }, model3d: { ...cur.panels.model3d, ...patch.panels?.model3d }, hideVolume: { ...cur.panels.hideVolume, ...patch.panels?.hideVolume }, viewOps: { ...cur.panels.viewOps, ...patch.panels?.viewOps }, viewPreset: { ...cur.panels.viewPreset, ...patch.panels?.viewPreset }, mask: { ...cur.panels.mask, ...patch.panels?.mask } },
       pointBudget: patch.pointBudget ?? cur.pointBudget,
       pointSize: patch.pointSize ?? cur.pointSize,
       pointSizeMode: patch.pointSizeMode ?? cur.pointSizeMode,

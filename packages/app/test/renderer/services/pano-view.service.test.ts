@@ -347,3 +347,20 @@ describe('UT-8782 open は look を渡せばその向きと画角で入り、cur
     expect(h.service.currentLook()).toBeNull();
   });
 });
+
+describe('UT-9548 all は main が送ったパノラマの全部(非表示と表示していないデータセットのものを含む)を読むだけの signal で出す(詳細設計 §73.13.4)', () => {
+  it('全部・読み直し・書けない', async () => {
+    const h = harness({ panos: [pano(1, 1, 0), pano(2, 1, 5, 0, { hidden: true }), pano(3, 2, 30)] });
+    expect(h.service.all()).toEqual([]);
+    await opened(h);
+    h.datasets.set([
+      { id: 1, visible: true },
+      { id: 2, visible: false },
+    ]);
+    expect(h.service.all().map((p) => p.imageId)).toEqual([1, 2, 3]);
+    expect(h.service.panos().map((p) => p.imageId)).toEqual([1]);
+    expect('set' in h.service.all).toBe(false);
+    await h.service.handleChanged(null);
+    expect(h.service.all()).toEqual([]);
+  });
+});

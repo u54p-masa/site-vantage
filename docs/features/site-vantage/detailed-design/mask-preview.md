@@ -189,3 +189,77 @@ type MaskServiceEvent =
 - `bundleClosed()`: 数え上げを取り消し、ホストを外して `idle` を送り、`host.shutdown()`(標準入力を閉じて 2 秒、だめなら SIGKILL。§73.12.3)を待つ。台帳はホストごと捨てる。前に止めたホストの止まりも待つ(終了のときに 2 度呼ばれても、1 度目の止まりを待てる。UT-9527 c)。
 - アプリを終える(`before-quit`): `backend.closeBundle()` の後、`maskDown` と同じ形で `maskServiceDown = Promise.race([maskService.bundleClosed(), MASK_SERVICE_STOP_MS × 2 + 1 秒])` を作り、終了の `Promise.all` に足す(UT-9530)。
 - 試験の口(`test-hooks.ts`。差し込み口が有効なときだけ): `maskService()` は `MaskServiceBackend.probe()`(`{ state, pid }`。ホストが無ければ `{ state: 'idle', pid: null }`)、`maskServiceKill()` は今のヘルパーを SIGKILL する(落ちたものとして数える。動いていなければ偽)。配線していなければ null と偽(UT-9530)。口の数は 32(UT-372)。
+
+### 73.13. 写るパノラマの数え上げ(レンダラ)
+
+§73.12 のヘルパーに数え上げを頼むきっかけと、届いた数の表示(機能設計 §73.8)。プレビュー・重ね表示・点群のプレビュー(後の段)も同じ `MaskPreviewService` に足す。
+
+| ファイル | 中身 |
+|---|---|
+| `src/renderer/services/mask-preview.service.ts`(新規) | `MaskPreviewService`・`MaskPreviewDeps`・`MASK_COUNT_DEBOUNCE_MS`(500)・型 `MaskCount`・`MaskPreviewBlock`(§73.13.2) |
+| `src/renderer/app/mask-count-ui.ts`(新規) | `maskCountText`・`maskCountNotes`・`maskHitRows`・型 `MaskCountText`・`MaskHitRow`(§73.13.3・§73.13.4。純粋) |
+| `src/shared/bridge-api.ts`・`src/main/settings-store.ts`・`src/renderer/services/settings.service.ts` | `panels.mask`(§73.13.1) |
+| `src/renderer/app.config.ts` | `MaskPreviewService` の工場と配線(§73.13.2) |
+| `src/renderer/app/mask-panel.ts`・`mask-attributes.ts` | 行の数・ヘルパーの知らせ(§73.13.3)、当たるパノラマの一覧(§73.13.4) |
+| `src/renderer/services/pano-view.service.ts` | `all`(§73.13.4) |
+| `src/shared/test-probe.ts`・`src/renderer/app/viewport.ts` | `MaskProbe` の `service`・`counts`(§73.13.5) |
+
+#### 73.13.1. 設定 `panels.mask`
+
+```ts
+interface MaskPanelSettings { readonly panoPreview: boolean; readonly overlay: boolean; readonly cloudPreview: boolean }
+// DEFAULT_SETTINGS.panels.mask = { panoPreview: true, overlay: false, cloudPreview: false }
+```
+
+- `parseMaskPanelPatch(v)`: 3 つの鍵だけを受け、値は真偽だけ。知らない鍵・型違い・オブジェクトでない値は `null`(`parseSettingsPatch` の全体を拒む。panels の鍵の一覧に `mask` を足す。UT-9534)。
+- `readMaskPanel(v)`(settings-store): 真偽でない鍵は鍵ごとに既定へ落とし、書き戻さない。`panels.mask` の無い古い設定は既定(UT-9535)。`SettingsStore.patch` とレンダラの `mergeSettings` は鍵ごとに重ねる。
+- 入切のボタンと使い方は後の段(パノラマのプレビュー・重ね表示・点群のプレビュー)。操作パネルの置き場は `panels.hideVolume` のまま。
+
+#### 73.13.2. `MaskPreviewService` の数え上げ
+
+```ts
+new MaskPreviewService({ bridge, mask, site, schedule? })
+// bridge: maskCount・maskCountCancel・maskServiceRetry。mask: MaskService の status・volumes・tools・exportState。
+// site: { handle(), mask() }(openHandle と capabilities().mask)。schedule(run, ms): 取り消しの関数を返す時計(既定は setTimeout)
+serviceState: Signal<MaskServiceState>            // main の知らせのまま(bundle を替えると idle)
+block: Signal<MaskPreviewBlock | null>            // 'notReady' | 'stopped' | 'nodeNotFound' | 'nodeTooOld' | 'cliNotFound'
+counts: Signal<ReadonlyMap<string, MaskCount>>    // 区画の id → 数
+countFailed: Signal<boolean>
+setSectionOpen(open) / sync() / retry() / serviceEvent(event)
+type MaskCount =
+  | { kind: 'counting'; done; total; found: readonly number[]; unreadable }
+  | { kind: 'done'; total; found: readonly number[]; unreadable };   // found は写る地点の imageId(届いた順)
+```
+
+- Angular の effect を持たない素の部品。app.config の工場が作り、`bridge.onMaskService` を `serviceEvent` へつなぎ(解除しない)、`effect(() => preview.sync())` と、右パネルの区画が `mask` で開いているかを `setSectionOpen` へ入れる effect(行のホバーを外す effect と同じ値)を置く。root の始めに作る(`inject(MaskPreviewService)`。UT-9550)。`sync()` は入力の signal(サイト・区画の開閉・`block`・道具・書き出し・区画の列)を読んで頼む・取り消す。何度呼んでもよい。
+- **使えない理由(`block`)**: 機能の口が偽か、状態が `ready`・`none` でなければ `notReady`。道具の確かめ(`MaskService.tools`)が `ok: false` ならその理由(無ければ `nodeNotFound`)。ヘルパーが `stopped` なら `stopped`。`unavailable`(main が道具を見つけられない)なら道具の理由か `nodeNotFound`。理由は状態の知らせと `tools()` から取り、`maskCount` の誤り(ヘルパーが使えないときも IVION のサイトと同じ `unsupported`)からは決めない(UT-9540)。
+- **進める条件**: サイトが開いていて機能の口が真・区画「マスク」を開いている・`block` が null・道具の確かめが `ok: true`(まだ引けていなければ待つ)・書き出していない(`exportState` が `running` でない)。
+- **数える区画**: 保存してある区画(`MaskService.volumes`)のうち、形の読める(`maskShapeOf` が null でない)もの。形の読めない区画はヘルパーも断り、頼みの全体が `invalidArgument` になるので送らない(行に数を出さない)。区画が無ければ頼まない(UT-9536)。
+- **数え直しのきっかけ**: 区画の列を見るたびに、前に見た形(id → `MaskShape`)と `sameMaskShape` で比べ、新しい id か形の違う区画があれば数え直しの印を付けて間引きを始め直す。名前・処理だけの変更では頼まない。消えた区画の数は捨てる(UT-9537)。進める条件が揃っていて印があれば、`MASK_COUNT_DEBOUNCE_MS` の後に、その時の区画の全部を新しい番号で `maskCount(handle, request, volumes)` へ送る(数え終えた形の分は main の台帳が `full` で返す)。数えている途中に新しい形が出ても同じく間引きの後に送り直す(前の頼みは main が取り消す)。番号はアプリの間ずっと増やす。
+- **知らせ**: `count` は今の頼みの番号のものだけを採り、今の区画にある id の行だけを当てる。`full: true` は置き換え、`full: false` は `done`・`total` を知らせの値にし、`found` を後ろへ足し `unreadable` を足す。`done >= total` で `done` の姿(地点が 0 なら 0 / 0 で `done`。UT-9538)。`state` は `serviceState` に入れ、`sync()` する。
+- **止めると続き(統合の計画の Review Focus 2)**: 進める条件が崩れたとき(区画を閉じる・書き出しが始まる・使えなくなる)、間引きの待ちを捨て、応えを待つ頼みがあれば `maskCountCancel()` を送って印を残す(待ちだけなら取り消しは送らない)。条件が戻ると、間引きの後に頼み直す(main の台帳が残りだけを数える)。取り消した頼みの後から届く知らせ・応えは捨て、数は残す(UT-9539)。
+- **応え**: 今の頼みの応えだけを採る。成功は何もしない。`aborted` は main が先に取りやめた(書き出しが始まった・bundle が替わった)もので、失敗にせず、進める条件が一度崩れた後に続きを頼む(同じ入力のまま頼み直しを繰り返さない)。ほかの失敗と reject は `countFailed` を真にし、次の新しい形で頼み直す(頼むときに偽へ戻す。UT-9541)。
+- **bundle を替える(Review Focus 1)**: handle か機能の口が替わったら、待ち・頼み・前に見た形・数・`countFailed` を捨て、`serviceState` を `idle` に戻してから入力を読み直す(前の bundle の `stopped` で止めたままにしない)。前の頼みの取り消しは送らない(main が bundle を閉じるときに止める。機能の口が偽のサイトへ IPC を出さない。UT-9542)。
+- **`retry()`**: `serviceState` が `stopped` で、機能の口が真のサイトを開いているときだけ、印を付け `countFailed` を偽にして `maskServiceRetry(handle)` を送る(応えは待たず、reject は捨てる)。main が起こし直せるようにすると `idle` を知らせ、`block` が外れて頼む(UT-9543)。
+
+#### 73.13.3. 行の数とヘルパーの知らせ
+
+- `maskCountText(count, block, failed)`: `block` があれば `mask.count.blocked`(「—」)、`failed` なら `mask.count.failed`(「数えられません」)、数が無ければ `mask.count.waiting`(「数え中…」)、`counting` は `mask.count.counting`(「数え中 {done} / {total}」)、`done` は写る地点が無ければ `mask.count.none`(「写らない」)、あれば `mask.count.found`(「写る {count} 枚」)。
+- `maskCountNotes(count, block, failed, panorama)`: 添え書きの列。使えない・失敗でなく、読めなかった地点があれば `mask.count.unreadable`(「(読めないパノラマ {count} 枚)」。写らないと見分ける)、パノラマの方式が `none` なら `mask.count.panoramaNone`(「(パノラマ: なし)」)(UT-9544)。
+- 区画の行(`mask-panel.ts`): 2 行目の処理の要約(`mask-summary`)の下に `mask-count`(文言と添え書きを空白でつなぐ)。形の読めない行には出さない。ツールチップは `block` の理由(`mask.count.block.<理由>`。使えるなら無し)。
+- `block` が `stopped` の間、状態の行の下に `mask-service-notice`(`mask.service.stopped`)と `mask-service-retry`(`mask.service.retry`。押すと `retry()`)を出す(UT-9546)。
+
+#### 73.13.4. 当たるパノラマの一覧
+
+- `maskHitRows(found, datasets, shown, unknownLabel?)`: `found` の順に `{ imageId, label, index, navigable }`。`imageId` を `データセットの番号 × 1,000,000 + 番号` に分け、ラベルは「データセット名 #番号」(データセットの行が無ければ `unknownLabel(番号)` を名前にする。既定は番号の文字)。`navigable` は `shown`(表示しているパノラマの imageId)にあるときだけ真(UT-9545)。
+- 属性編集のモードの部品(`mask-attributes.ts`)の処理の欄の下に `mask-attr-panos`。編集のセッション(`HideVolumeService.session().targetId`)なら、行と同じ数の文言(`mask-attr-panos-count`。添え書きのパノラマの方式は処理の欄の今の値)と、行 `mask-attr-pano`(`data-image-id`)。`shown` は `PanoViewService.panos()` の imageId、データセットは `SiteService.datasets()`、行の無いデータセットは `mask.attr.hits.dataset`(「データセット {id}」)。移れない行は `aria-disabled` で、ツールチップに `mask.attr.hits.hidden`(移れる行は `mask.attr.hits.open`)。押すと移れる行だけ `PanoViewService.open(imageId)`。データセットを表示に戻すと移れる行になる(統合の計画の Review Focus 5)。追加のセッションは `mask-attr-panos-unsaved`(「保存すると数えます」。UT-9547)。
+- `PanoViewService.all`: main が送ったパノラマの全部(非表示と、表示していないデータセットのものを含む)を読むだけの signal で出す(点群の無いデータセットの地点は main が送らないので入らない。UT-9548)。
+
+#### 73.13.5. 試験の口
+
+`MaskProbe`(§73.6.3)に 2 つの鍵を足す(`parseMaskProbe` は鍵の過不足を断る。UT-9488・UT-9549):
+
+```ts
+service: MaskServiceState                       // MaskPreviewService.serviceState
+counts: readonly { id; kind: 'counting' | 'done'; done; total; found: readonly number[]; unreadable }[]   // counts の行(done の姿は done = total)
+```

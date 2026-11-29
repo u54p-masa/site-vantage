@@ -2929,7 +2929,14 @@
       "strength": "Strength",
       "color": "Color",
       "deg": "{value} °",
-      "cm": "{value} cm"
+      "cm": "{value} cm",
+      "hits": {
+        "title": "Panoramas showing this mask",
+        "unsaved": "Counted after saving",
+        "hidden": "Cannot go to a panorama that is not shown",
+        "open": "Go to this panorama",
+        "dataset": "Dataset {id}"
+      }
     },
     "fill": {
       "other": "Custom color",
@@ -3024,6 +3031,27 @@
         "VOLUME_NO_POINTS_GRAY": "A mask contained no point cloud points, so gray was used instead of the average color",
         "other": "Warning ({code})"
       }
+    },
+    "count": {
+      "found": "In {count} panoramas",
+      "none": "In no panorama",
+      "counting": "Counting {done} / {total}",
+      "waiting": "Counting…",
+      "blocked": "—",
+      "failed": "Could not count",
+      "unreadable": "({count} unreadable panoramas)",
+      "panoramaNone": "(Panorama: none)",
+      "block": {
+        "notReady": "Cannot count because the project file is not loaded",
+        "stopped": "Cannot count because the mask helper stopped",
+        "nodeNotFound": "Cannot count because the Node for the mask helper was not found",
+        "nodeTooOld": "Cannot count because the Node for the mask helper is too old (22.18 or later is required)",
+        "cliNotFound": "Cannot count because the CLI for the mask helper was not found"
+      }
+    },
+    "service": {
+      "stopped": "The mask helper stopped repeatedly, so panoramas cannot be counted.",
+      "retry": "Try again"
     }
   },
   "project": {

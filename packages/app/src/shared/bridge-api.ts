@@ -171,6 +171,16 @@ export interface HideVolumePanelSettings {
   readonly pointsHighlight: boolean;
 }
 
+/** マスクの区画のプレビューの入切(詳細設計 §73.13.1。統合の手順 4 の設計 §5.7・§8)。操作パネルの置き場は panels.hideVolume のまま。 */
+export interface MaskPanelSettings {
+  /** パノラマのプレビュー(既定 入)。 */
+  readonly panoPreview: boolean;
+  /** パノラマの重ね表示(既定 切)。 */
+  readonly overlay: boolean;
+  /** 点群のプレビュー(既定 切)。 */
+  readonly cloudPreview: boolean;
+}
+
 /** ビュープリセットの保存・編集のパネルの姿と浮いた窓の位置・幅・埋め込みの高さ(HideVolumePanelSettings と同じ範囲と意味。詳細設計 §70.4)。 */
 export interface ViewPresetPanelSettings {
   readonly dock: Model3dPanelDock;
@@ -249,7 +259,7 @@ export interface AppSettings {
   readonly language: Language | null;
   /** null は OS の設定。切り替えて初めて値を持つ。 */
   readonly theme: Theme | null;
-  readonly panels: { readonly left: LeftPanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings; readonly model3d: Model3dPanelSettings; readonly hideVolume: HideVolumePanelSettings; readonly viewOps: ViewOpsPanelSettings; readonly viewPreset: ViewPresetPanelSettings };
+  readonly panels: { readonly left: LeftPanelSettings; readonly right: RightPanelSettings; readonly map: MapPanelSettings; readonly model3d: Model3dPanelSettings; readonly hideVolume: HideVolumePanelSettings; readonly viewOps: ViewOpsPanelSettings; readonly viewPreset: ViewPresetPanelSettings; readonly mask: MaskPanelSettings };
   readonly pointBudget: number;
   /** 固定の px。 */
   readonly pointSize: number;
@@ -333,7 +343,7 @@ export interface Model3dSettingsPatch {
 export interface SettingsPatch {
   readonly language?: Language | null;
   readonly theme?: Theme | null;
-  readonly panels?: { readonly left?: Partial<LeftPanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings>; readonly model3d?: Partial<Model3dPanelSettings>; readonly hideVolume?: Partial<HideVolumePanelSettings>; readonly viewOps?: Partial<ViewOpsPanelSettings>; readonly viewPreset?: Partial<ViewPresetPanelSettings> };
+  readonly panels?: { readonly left?: Partial<LeftPanelSettings>; readonly right?: Partial<RightPanelSettings>; readonly map?: Partial<MapPanelSettings>; readonly model3d?: Partial<Model3dPanelSettings>; readonly hideVolume?: Partial<HideVolumePanelSettings>; readonly viewOps?: Partial<ViewOpsPanelSettings>; readonly viewPreset?: Partial<ViewPresetPanelSettings>; readonly mask?: Partial<MaskPanelSettings> };
   readonly pointBudget?: number;
   readonly pointSize?: number;
   readonly pointSizeMode?: PointSizeModeSetting;
@@ -439,6 +449,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     hideVolume: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null, fill: 'bottom', pointsInsideOnly: false, pointsHighlight: false },
     viewOps: { open: false, x: null, y: null },
     viewPreset: { dock: 'embed', x: 12, y: 12, width: 280, embedHeight: null },
+    mask: { panoPreview: true, overlay: false, cloudPreview: false },
   },
   pointBudget: SETTINGS_LIMITS.pointBudget.default,
   pointSize: SETTINGS_LIMITS.pointSize.default,
@@ -1189,6 +1200,18 @@ export function parseHideVolumePanelPatch(v: unknown): Partial<HideVolumePanelSe
   };
 }
 
+/** panels.mask の変更(詳細設計 §73.13.1)。知らないキー・真偽でない値は null。 */
+export function parseMaskPanelPatch(v: unknown): Partial<MaskPanelSettings> | null {
+  if (!isRecord(v)) return null;
+  if (Object.keys(v).some((k) => k !== 'panoPreview' && k !== 'overlay' && k !== 'cloudPreview')) return null;
+  for (const k of ['panoPreview', 'overlay', 'cloudPreview'] as const) if (v[k] !== undefined && typeof v[k] !== 'boolean') return null;
+  return {
+    ...(v['panoPreview'] === undefined ? {} : { panoPreview: v['panoPreview'] as boolean }),
+    ...(v['overlay'] === undefined ? {} : { overlay: v['overlay'] as boolean }),
+    ...(v['cloudPreview'] === undefined ? {} : { cloudPreview: v['cloudPreview'] as boolean }),
+  };
+}
+
 /** panels.viewPreset の変更(詳細設計 §70.4)。知らないキー・範囲の外は null。 */
 export function parseViewPresetPanelPatch(v: unknown): Partial<ViewPresetPanelSettings> | null {
   if (!isRecord(v)) return null;
@@ -1337,7 +1360,7 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   }
   if (v['panels'] !== undefined) {
     const p = v['panels'];
-    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map' && k !== 'model3d' && k !== 'hideVolume' && k !== 'viewOps' && k !== 'viewPreset')) return null;
+    if (!isRecord(p) || Object.keys(p).some((k) => k !== 'left' && k !== 'right' && k !== 'map' && k !== 'model3d' && k !== 'hideVolume' && k !== 'viewOps' && k !== 'viewPreset' && k !== 'mask')) return null;
     const left = p['left'] === undefined ? undefined : parseLeftPanelPatch(p['left']);
     const right = p['right'] === undefined ? undefined : parseRightPanelPatch(p['right']);
     const map = p['map'] === undefined ? undefined : parseMapPanelPatch(p['map']);
@@ -1345,7 +1368,8 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
     const hideVolume = p['hideVolume'] === undefined ? undefined : parseHideVolumePanelPatch(p['hideVolume']);
     const viewOps = p['viewOps'] === undefined ? undefined : parseViewOpsPanelPatch(p['viewOps']);
     const viewPreset = p['viewPreset'] === undefined ? undefined : parseViewPresetPanelPatch(p['viewPreset']);
-    if (left === null || right === null || map === null || model3d === null || hideVolume === null || viewOps === null || viewPreset === null) return null;
+    const mask = p['mask'] === undefined ? undefined : parseMaskPanelPatch(p['mask']);
+    if (left === null || right === null || map === null || model3d === null || hideVolume === null || viewOps === null || viewPreset === null || mask === null) return null;
     out.panels = {
       ...(left === undefined ? {} : { left }),
       ...(right === undefined ? {} : { right }),
@@ -1354,6 +1378,7 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
       ...(hideVolume === undefined ? {} : { hideVolume }),
       ...(viewOps === undefined ? {} : { viewOps }),
       ...(viewPreset === undefined ? {} : { viewPreset }),
+      ...(mask === undefined ? {} : { mask }),
     };
   }
   if (v['crop'] !== undefined) {

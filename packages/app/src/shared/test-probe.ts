@@ -7,6 +7,7 @@ import { cropHandleId, type PlacedCropHandle } from '../renderer/view/crop-box.t
 import type { CropController } from '../renderer/view/crop-controller.ts';
 import { isHideFillMode, type HideFillMode } from './bridge-api.ts';
 import type { CropBox } from './crop.ts';
+import { MASK_SERVICE_STATES, type MaskServiceState } from './mask-service-api.ts';
 import type { MeasureController } from '../renderer/view/measure-controller.ts';
 import type { MeasureValues } from '../renderer/view/measure-math.ts';
 import type { MeasureKind, MeasurePoint, Measurement } from './measure.ts';
@@ -622,6 +623,20 @@ export interface MaskProbe {
   readonly hoverId: string | null;
   readonly outlines: readonly HideOutlineProbe[];
   readonly preview: HidePreviewProbeValue | null;
+  /** マスクのヘルパーの状態(MaskPreviewService.serviceState。§73.13.5)。 */
+  readonly service: MaskServiceState;
+  /** 写るパノラマの数(MaskPreviewService.counts の行。done の姿は done = total。§73.13.5)。 */
+  readonly counts: readonly MaskCountProbe[];
+}
+
+/** マスクの口の数え上げの行(§73.13.5)。found は写る地点の imageId、unreadable は読めなかった地点の数。 */
+export interface MaskCountProbe {
+  readonly id: string;
+  readonly kind: 'counting' | 'done';
+  readonly done: number;
+  readonly total: number;
+  readonly found: readonly number[];
+  readonly unreadable: number;
 }
 
 /** renderer のマスクの口(層が無ければ null)。 */
@@ -777,7 +792,8 @@ export function parseHideVolumeProbe(value: unknown): HideVolumeProbe | null {
   return { outlines, preview, session, handles, grip, gizmoHandles, proxy, plate, axes, hoverId, panel: { dock, x, y, width, embedHeight, shown }, fill, points };
 }
 
-const MASK_PROBE_KEYS = ['status', 'rows', 'masks2dCount', 'editing', 'hoverId', 'outlines', 'preview'] as const;
+const MASK_PROBE_KEYS = ['status', 'rows', 'masks2dCount', 'editing', 'hoverId', 'outlines', 'preview', 'service', 'counts'] as const;
+const MASK_COUNT_KEYS = ['id', 'kind', 'done', 'total', 'found', 'unreadable'] as const;
 const MASK_ROW_KEYS = ['id', 'name', 'summary', 'readable', 'outlined'] as const;
 const MASK_PROBE_STATUSES: readonly MaskProbe['status'][] = ['off', 'loading', 'none', 'ready', 'mismatch', 'invalid', 'error'];
 
@@ -803,7 +819,17 @@ export function parseMaskProbe(value: unknown): MaskProbe | null {
   if (outlines === null) return null;
   const preview = parseHidePreview(v['preview']);
   if (preview === undefined) return null;
-  return { status, rows, masks2dCount, editing, hoverId, outlines, preview };
+  if (!probeOneOf(MASK_SERVICE_STATES, v['service']) || !Array.isArray(v['counts'])) return null;
+  const counts: MaskCountProbe[] = [];
+  for (const row of v['counts'] as unknown[]) {
+    const c = probeRecord(row, MASK_COUNT_KEYS);
+    if (c === null) return null;
+    const { id, kind, done, total, found, unreadable } = c;
+    if (typeof id !== 'string' || (kind !== 'counting' && kind !== 'done') || !probeCount(done) || !probeCount(total) || !probeCount(unreadable)) return null;
+    if (!Array.isArray(found) || !found.every(probeCount)) return null;
+    counts.push({ id, kind, done, total, found: [...found] as number[], unreadable });
+  }
+  return { status, rows, masks2dCount, editing, hoverId, outlines, preview, service: v['service'], counts };
 }
 
 /** hideVolume().points を確かめる(詳細設計 §62.26.7)。キーの過不足・真偽でない値・知らない理由は null。 */

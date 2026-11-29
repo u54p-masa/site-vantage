@@ -3,6 +3,7 @@
 # タスク 1(UT-9500〜UT-9515): ヘルパーの土台(§73.12.1〜§73.12.3)。鍵・台帳・順は純関数。ホストは偽の spawn(子ごとに pid を振り、標準入力の行を記録し、標準出力へ塊を流し、close を外から起こす)と偽の locate。
 # bundle-editor の edit-keys.test.ts・hit-ledger.test.ts・hit-counter.test.ts・mask-service-host.test.ts を、地点を imageId にして移したもの。
 # タスク 2(UT-9516〜UT-9533。UT-9532・UT-9533 は見直しの直し): main の配線と IPC(§73.12.3 の残り・§73.12.4〜§73.12.6)。ホストの聞き手の守りと古い子の行、要約とプロジェクトから渡すもの、MaskServiceBackend(ホストは作り物)、橋の口、試験の口。
+# タスク 3(UT-9534〜UT-9550): 数え上げの画面(§73.13)。設定 panels.mask、MaskPreviewService(bridge は作り物、時計は偽)、行の数の文言と当たるパノラマの行(純関数)、区画と属性の部品(作り物の注入で作り、テンプレートは原文で見る)、配線、試験の口。
 cases:
   - id: UT-9500
     type: blackbox
@@ -412,3 +413,207 @@ cases:
     implemented: true
     input: "count が同期に投げるホストで count。その後 countCancel と次の count"
     expected: "invalid で応える。countCancel は null、次の count の足しの知らせは request 2 で、null で応える"
+  - id: UT-9534
+    type: blackbox
+    title: "panels.mask の既定はパノラマのプレビュー 入・重ね表示 切・点群のプレビュー 切で、parseMaskPanelPatch は 3 つの鍵の真偽だけを受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts の DEFAULT_SETTINGS・parseMaskPanelPatch・parseSettingsPatch"
+    design_ref: "detailed-design.md §73.13.1"
+    spec_file: packages/app/test/main/mask-panel-settings.test.ts
+    implemented: true
+    input: "既定。{}・1 つ・2 つ・3 つの鍵。知らない鍵・数・文字・null の値・鍵の混じり・真偽・null・配列・文字。parseSettingsPatch の panels.mask(ほかの panels と並べる)・型違い・知らない鍵・masks"
+    expected: "既定は { panoPreview: true, overlay: false, cloudPreview: false }。合う値は渡したとおり、合わない値は null。parseSettingsPatch は mask を受け、合わない値で全体を null"
+  - id: UT-9535
+    type: blackbox
+    title: "readMaskPanel は真偽でない鍵を鍵ごとに既定へ落とし、panels.mask の無い古い設定も既定で読む。SettingsStore・mergeSettings は鍵ごとに重ねる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の readMaskPanel・normalizeSettings・SettingsStore.patch、src/renderer/services/settings.service.ts の mergeSettings"
+    design_ref: "detailed-design.md §73.13.1"
+    spec_file: packages/app/test/main/mask-panel-settings.test.ts
+    implemented: true
+    input: "undefined・文字・3 つとも反転・型違いの混じり。panels.mask の無い settings.json。patch を 2 回当てて読み直す。mergeSettings で cloudPreview だけ"
+    expected: "合う鍵だけ採り、ほかは既定。古い設定は既定。patch は他の panels を保ち、ファイルに書かれ、読み直しても残る。mergeSettings は鍵ごとに重ね、ほかの patch では既定のまま"
+  - id: UT-9536
+    type: blackbox
+    title: "区画を開いていない間は maskCount を呼ばず、開くと 500 ms の後で 1 回呼ぶ。形の読めない区画は送らず、区画が無ければ頼まない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService.setSectionOpen・sync"
+    design_ref: "detailed-design.md §73.13.2"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "ready・道具 ok・書き出していない。区画を閉じたまま sync、開いて sync を 2 回、時計を進める。形の読めない区画を混ぜる。区画が 0 件"
+    expected: "開く前は待ちも頼みも無い。開くと 500 ms の待ちが 1 つだけで、進めると handle 7・番号・区画 a・b で 1 回。読めない区画は送らない。0 件は頼まない"
+  - id: UT-9537
+    type: blackbox
+    title: "新しい形の区画が保存されると間引きの後で数え直し、名前・処理だけの変更では呼ばない。区画を消すとその id の数を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#observe)"
+    design_ref: "detailed-design.md §73.13.2"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "数え終えた後に名前・パノラマの方式を替える。形を替え、待つ間にもう一度替えて区画を足す。区画を 1 つ消す"
+    expected: "名前・処理では待ちが無い。形の替わりは待ちを始め直し(前の待ちを取り消し)、進めると 3 つの区画で 2 回目。消すとその id の数が消え、頼まない"
+  - id: UT-9538
+    type: blackbox
+    title: "full の知らせで置き換え、足しの知らせで done・found・unreadable を足し、done === total で done の姿。前の頼みと知らない区画の行は捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService.serviceEvent"
+    design_ref: "detailed-design.md §73.13.2"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "前の番号の full・知らない id の行。今の番号の full(数えている・読めない 1 の終わり)、足し 2 つ、もう一度 full、0 / 0"
+    expected: "前の番号と知らない id は数に入らない。足しは found を後ろへ足し unreadable を足して done の姿。full は置き換え。0 / 0 は done で found は空"
+  - id: UT-9539
+    type: blackbox
+    title: "区画を閉じる・書き出しが始まると maskCountCancel を送り、開き直す・書き出しが終わると続きから数える。main の aborted で頼み直しを繰り返さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#apply・#send)"
+    design_ref: "detailed-design.md §73.13.2(統合の計画の Review Focus 2)"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "数えている途中に閉じる(もう一度閉じる)・開き直す。待ちの間に閉じる。書き出しが running になり aborted で応え、形を替え、done になる。aborted で応えた後に sync、閉じて開く"
+    expected: "途中で閉じると取り消しが 1 回で、後の知らせは捨て数は残る。開き直すと新しい番号で頼む。待ちの間なら取り消しは送らない。書き出しの間は頼まず、終わると頼む。aborted は失敗にしない。aborted の後の sync では頼まず、閉じて開くと頼む"
+  - id: UT-9540
+    type: blackbox
+    title: "機能の口が偽・状態が ready/none でない・道具が無い・ヘルパーが stopped/unavailable のとき IPC を出さず、block に理由が入る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService.block"
+    design_ref: "detailed-design.md §73.13.2(統合の計画の Review Focus 3)"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "mask 偽・loading・mismatch・nodeTooOld・理由の無い失敗・stopped・unavailable のそれぞれで開いて時計を進める。道具がまだ null。数えている途中の stopped と、その後の新しい形"
+    expected: "block は notReady・notReady・notReady・nodeTooOld・nodeNotFound・stopped・nodeNotFound で、maskCount・取り消し・retry は 0 回。道具が null の間は理由無しで待たず、ok で頼む。途中の stopped は取り消しを 1 回送り、以後は頼まない"
+  - id: UT-9541
+    type: blackbox
+    title: "maskCount の失敗(aborted のほか)で countFailed が真になり、次の新しい形で試し直す。差し替えた前の頼みの失敗は採らない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService.countFailed"
+    design_ref: "detailed-design.md §73.13.2"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "unsupported の応えと reject のそれぞれ。失敗の後に sync、形を替える。前の頼みを差し替えた後に前の頼みが invalid で応える"
+    expected: "失敗で真、sync だけでは頼まない、新しい形で頼み偽に戻る。前の頼みの失敗では偽のまま"
+  - id: UT-9542
+    type: blackbox
+    title: "bundle を替えると数とヘルパーの状態を捨て、前の頼みの知らせを捨てる。mask 偽のサイトへは何も送らない。前の bundle の stopped を持ち越さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#reset)"
+    design_ref: "detailed-design.md §73.13.2(統合の計画の Review Focus 1)"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "handle 7 で数え ready を受けた後に handle 8。前の番号の足し。新しい bundle の区画。mask 偽・handle 9。stopped の後に handle 8"
+    expected: "数は空・状態は idle・countFailed は偽。前の知らせは捨て、取り消しは送らない。新しい bundle は handle 8・次の番号で頼む。mask 偽では頼みも取り消しも無い。stopped の後の新しい bundle は block が null で頼む"
+  - id: UT-9543
+    type: blackbox
+    title: "「もう一度試す」は stopped のときだけ maskServiceRetry を呼び、idle の知らせで数え直す。mask 偽では呼ばず、reject を捨てる"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService.retry"
+    design_ref: "detailed-design.md §73.13.3"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "stopped でない retry。数えている途中に stopped と unsupported の応え、retry、idle の知らせ。mask 偽の retry。reject する retry"
+    expected: "stopped でなければ呼ばない。stopped で handle 7 を渡し countFailed は偽、idle の知らせの後に頼む。mask 偽では呼ばない。reject は捕まえない拒否にならない"
+  - id: UT-9544
+    type: blackbox
+    title: "行の数の文言は 写る N 枚・写らない・数え中 k / M・数え中…・—・数えられません で、読めない地点とパノラマ「なし」を添える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-count-ui.ts の maskCountText・maskCountNotes と i18n"
+    design_ref: "detailed-design.md §73.13.3"
+    spec_file: packages/app/test/renderer/app/mask-count-ui.test.ts
+    implemented: true
+    input: "done(写る 3・写らない)・counting・数が無い・5 つの理由・失敗。添え書きは読めない 0・2・1 とパノラマ none、理由・失敗・数が無いとき。ja・en の鍵"
+    expected: "鍵と数が期待のとおり。使えないは失敗と数より、失敗は数より強い。読めない地点は使えない・失敗のときは添えない。ja の文言と、ja・en の鍵がある"
+  - id: UT-9545
+    type: blackbox
+    title: "maskHitRows は found の順に「データセット名 #番号」の行を作り、表示していない・一覧に無い地点は移れない。データセットを表示に戻すと移れる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-count-ui.ts の maskHitRows"
+    design_ref: "detailed-design.md §73.13.4(統合の計画の Review Focus 5)"
+    spec_file: packages/app/test/renderer/app/mask-count-ui.test.ts
+    implemented: true
+    input: "データセット 1・2 の行と、データセット 3 の地点を含む 4 つ。表示は 2 つ。unknownLabel を渡す。空。2 階の地点を表示に足す前後"
+    expected: "順は found のまま、ラベルは名前 #番号(行の無いデータセットは番号か unknownLabel)、移れるのは表示の 2 つだけ。表示に足すと移れる"
+  - id: UT-9546
+    type: blackbox
+    title: "区画の行の要約の下に写るパノラマの数を出し、使えないときは「—」と理由のツールチップ。stopped なら知らせと「もう一度試す」"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の countText・countBlockText とテンプレート"
+    design_ref: "detailed-design.md §73.13.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "数が無い・done(写る 2・読めない 1)・counting(パノラマ none)・失敗・nodeTooOld。テンプレートの原文と ja・en の辞書"
+    expected: "waiting・found と unreadable・counting と panoramaNone・failed・blocked の文言、ツールチップは nodeTooOld のときだけ。mask-count は mask-summary の下で形の読めない行に無い。stopped で mask-service-notice と retry() のボタン"
+  - id: UT-9547
+    type: blackbox
+    title: "属性編集のモードに直している区画の写るパノラマの一覧を出し、移れない行は押せず理由を出し、押すと open(imageId)。追加のセッションは「保存すると数えます」"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-attributes.ts の hitTarget・hitCountText・hitRows・openHit とテンプレート"
+    design_ref: "detailed-design.md §73.13.4(統合の計画の Review Focus 5)"
+    spec_file: packages/app/test/renderer/app/mask-attributes.test.ts
+    implemented: true
+    input: "編集のセッション(区画 a)で数が無い・counting(3 地点: 隠した 2 階・表示の 1 階・行の無い 4)。3 つの行を押す。2 階を表示に足す。パノラマ none・stopped。追加のセッション。原文と辞書"
+    expected: "waiting、counting の文言、行はラベルと移れるかが期待のとおり。移れない行の押下は捨て、1 階の行だけ open(1000003)。表示に足すと移れる。添え書きと「—」。追加は hitTarget が null で行が無い。原文は aria-disabled と理由のツールチップ、unsaved の文言"
+  - id: UT-9548
+    type: blackbox
+    title: "PanoViewService.all は main が送ったパノラマの全部(非表示と、表示していないデータセットのものを含む)を読むだけの signal で出す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/pano-view.service.ts の PanoViewService.all"
+    design_ref: "detailed-design.md §73.13.4"
+    spec_file: packages/app/test/renderer/services/pano-view.service.test.ts
+    implemented: true
+    input: "非表示の地点を含む 3 つの一覧を読み、データセット 2 の表示を切る。サイトを閉じる"
+    expected: "読む前は空。all は 3 つとも、panos は 1 つ。all は set を持たない。閉じると空"
+  - id: UT-9549
+    type: blackbox
+    title: "試験の口: parseMaskProbe はヘルパーの状態(service)と数(counts)を受け、知らない状態・欠けた鍵・行の形の合わない値で null"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/shared/test-probe.ts の parseMaskProbe・MaskCountProbe"
+    design_ref: "detailed-design.md §73.13.5"
+    spec_file: packages/app/test/shared/test-probe.test.ts
+    implemented: true
+    input: "5 つの状態。counting と done の行。service・counts・unreadable の欠け、知らない状態・counts が null・余分な鍵・id が数・知らない kind・負・小数・found の小数と数・unreadable が文字"
+    expected: "合う値はそのまま。合わない値は null"
+  - id: UT-9550
+    type: whitebox
+    title: "app.config.ts は MaskPreviewService を組み立て、ヘルパーの知らせ・sync・区画の開閉をつなぎ、root の始めに作る"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app.config.ts の MaskPreviewService の工場"
+    design_ref: "detailed-design.md §73.13.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "app.config.ts の原文"
+    expected: "工場の組み立て(bridge・MaskService・openHandle・capabilities().mask)、onMaskService から serviceEvent、effect の sync、右パネルが開いて区画が mask かを setSectionOpen へ入れる effect、inject(MaskService) の後の inject(MaskPreviewService) がある"
