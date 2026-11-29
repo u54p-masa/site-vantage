@@ -72,7 +72,7 @@ bundle の読み取りプロセスが bundle-editor の core から使うもの�
 
 - 読むのは core の読むだけの入口 `packages/core/src/read.ts` だけ。この入口は sharp を辿らないので、SiteVantage の束に native の依存が入らない。
 - 別名(alias)ではなく相対パスで読む(§15.13 の `shared/be-core.ts` と同じ理由: ビルドのスクリプトと E2E は src を Node でそのまま読むので、別名は解決できない)。`@bundle-editor/core` を `packages/app` の依存に足さない。
-- 中身は値の再 export と型の再 export だけ。出すものと core の側の決まりは bundle-editor の詳細設計 §1.37。core の読み方を変えるときは、このファイルだけを直す。
+- 中身は値の再 export と型の再 export だけで、読み取りプロセスと試験が使うものだけを出す: 値は `Bundle`・`BundleEditorError`・`ERROR_CODES`・`ZipReader`・`mapEntries`・`readSiteMaps`・`readSiteModel`、型は `MapEntries`・`SiteTransformJson`・`ZipEntry`。core の側の決まりは bundle-editor の詳細設計 §1.37。core の読み方を変えるときは、このファイルだけを直す。
 
 ### 72.3. 読み取りプロセスと、main との間の型
 
@@ -103,14 +103,15 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 
 - `BundleFileRef` の位置: `dataset` は `summary.datasets`、`pano` は `datasets[dataset].panoramas`、`map` は `summary.tiledMaps` の位置。
 - 要約: データセットの行は `dataset.json` の name(空ならフォルダ名)、`site_transform`(r11…tz)、点群の metadata のバイト列と `hierarchy.bin`・`octree.bin` の解凍後の大きさと解凍済みか(`ready`)、パノラマ(`info.list` の番号・`.nvr` の大きさ・core の `sitePosition`・`siteQuaternion`・`siteFootprint`・hidden。不明は false)、グリッドマップの 2 ファイルの大きさ。階は core の `readSiteModel`(`building` は `buildingName`)、カラーの地図は `readSiteMaps` で階と対応したものだけ(`floor` は階の位置、`size` は `maps-<floor_id>.nvr` の解凍後の大きさ)。
-- 警告は文字列で返す: core の警告は `<code> <params の JSON>`、読めない `site_model.json` は `SITE_MODEL_UNREADABLE {"entry":…}`、読めない `info.xml` は `SITE_MAP_INFO_UNREADABLE {"entry":…}`(bundle-editor のアプリと同じ名前)。
+- 警告は文字列で返す: core の警告は `<code> <params の JSON>`、読めない `site_model.json` は `SITE_MODEL_UNREADABLE {"entry":…}`、読めない `info.xml` は `SITE_MAP_INFO_UNREADABLE {"entry":…}`(bundle-editor のアプリと同じ名前)。先頭の語がコードで、main は件数とコードだけを記録に出す(§72.6.4)。
+- 要約は bundle の名前(`bundle_<serial>.json` の `name`)を持たない(main の誰も使わない。入口の行の名前はファイル名。§72.6.2)。
 
 #### 72.3.3. `BundleReader` の動き
 
 - 要求は待ち行列に並べず、来た順にそれぞれ非同期に処理する。点群のノードの読みが、パノラマの読みや解凍の後ろに並ばない(UT-9279)。`handle` は応答を送り終えてから返る(入口は返りを待たない)。
-- **開く**: `Bundle.open` → NVD(`bundle.kind === 'nvd'`)は `unsupported`(`code: 'NVD'`)→ `readSiteModel`・`readSiteMaps`・`mapEntries` → `WorkStore` の `sweepParts`・`prepare`・`evict`(§72.4)→ 空きの確かめ(§72.4)→ `opened` を送る → 点群を持つデータセットを位置の順に 1 つずつ解凍する。1 つの読み手が同時に開く bundle は 1 つで、開いている(開いている途中の)ときの `open` は `invalid`。開いている途中に `close` が来たら、開いた bundle を閉じて `aborted` を返す。
-- **範囲を読む**: `cloud` はそのデータセットの解凍が済むのを待ち、開いたままのファイル(データセットとファイルごとに 1 つ)から範囲で読む。`pano`・`tiledMap` はエントリを丸ごと解凍して、最近使ったものから `NVR_KEEP`(4)本まで持つ(読み込み中の Promise を共有し、失敗は控えない)。`gridmap` はエントリを丸ごと読む。返すバイト列は範囲だけを写したもの(`postMessage` は元の大きな `ArrayBuffer` ごと写すため)。範囲がファイルの外・負・整数でない・知らない位置・開いていないときは `invalid`。解凍に失敗したデータセットの `cloud` の読みは、その解凍の誤りで返る。
-- **閉じる**: bundle を閉じる(解凍のストリームが壊れて解凍が止まる)→ 解凍が終わるのを待つ → 開いたファイルを閉じ、作業フォルダの `*.part` を消す → `closed`。
+- **開く**: `Bundle.open` → NVD(`bundle.kind === 'nvd'`)は `unsupported`(`code: 'NVD'`)→ serial が空(前後の空白を除いて空)なら `invalid`(`code: 'SERIAL'`。記録の鍵が全部同じになるため。§72.6.1。作業フォルダは作らない。UT-9351)→ `readSiteModel`・`readSiteMaps`・`mapEntries` → `WorkStore` の `sweepParts`・`prepare`・`evict`(§72.4)→ 空きの確かめ(足りなければ古い作業フォルダを消して確かめ直す。§72.4)→ `opened` を送る → 点群を持つデータセットを位置の順に 1 つずつ解凍する。1 つの読み手が同時に開く bundle は 1 つで、開いている(開いている途中の)ときの `open` は `invalid`。開いている途中に `close` が来たら、開いた bundle を閉じて `aborted` を返す。
+- **範囲を読む**: `cloud` はそのデータセットの解凍が済むのを待ち、開いたままのファイル(データセットとファイルごとに 1 つ)から範囲で読む。`pano`・`tiledMap` はエントリを丸ごと解凍して、最近使ったものから `NVR_KEEP`(4)本まで持つ(読み込み中の Promise を共有し、失敗は控えない)。`gridmap` はエントリを丸ごと読む。返すバイト列は範囲だけを写したもの(`postMessage` は元の大きな `ArrayBuffer` ごと写すため)。範囲がファイルの外・負・整数でない・知らない位置・`cloud` の `file` が `hierarchy`・`octree` でない・`gridmap` の `file` が `png`・`yaml` でない(UT-9352)・開いていないときは `invalid`。解凍に失敗したデータセットの `cloud` の読みは、その解凍の誤りで返る。
+- **閉じる**: bundle を閉じる(解凍のストリームが壊れて解凍が止まる)→ 解凍が終わるのを待つ → 開いたファイルを閉じ、作業フォルダの**自分の名前の** `.part`(§72.4)を消す → `closed`。同じ作業フォルダで解凍しているほかの読み手(同じ bundle を選び直したときの新しい読み取りプロセス)の書きかけは消さない(UT-9348)。製品の解凍の道(`extractToFile`)のまま途中で閉じても、`closed` が来て `.part` は残らない(UT-9349)。
 - **誤り**: core の `BundleEditorError` は `INPUT_NOT_FOUND` を `notFound`、ほかを `invalid` にし、`code` に core のコードを入れる。知らない例外は `internal`。`handle` は例外を外へ投げない(読み取りプロセスを落とさない)。`send` が投げても握りつぶす。
 - **差し込み口**(`BundleReaderDeps`): `store` は作業フォルダを作る関数(試験が空きを偽物にする。UT-9274)。`extract` は 1 エントリを `.part` へ解凍する関数で、既定は `ZipReader.extractToFile`。試験が解凍を途中で止めるため(閉じたときの後始末 UT-9273、取り消し UT-9278、読みの順 UT-9279)だけに差し替える。製品の入口(`reader-entry.ts`)はどちらも渡さない。
 
@@ -120,10 +121,12 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 
 - `workKey`: `sha256("<path>\n<size>\n<mtimeMs>")` の 16 進の先頭 32 字。パス・大きさ・更新時刻が同じなら同じ bundle とみなし、どれかが違えば別のフォルダで解凍し直す(古いフォルダは上限で消える)。
 - フォルダの中: `meta.json`(`lastUsed`・パス・大きさ・更新時刻)と `d<データセットの位置>-hierarchy.bin`・`d<…>-octree.bin`(`workFileName`)。名前は `workFileName` だけで決め、zip のエントリの名前を使わない(§72.8)。
-- 解凍は `<名前>.part` へ書き、済んだら名前を替える。済んだかどうかは、名前が在って大きさが解凍後の大きさと一致するか(`has`)で見る。
-- 開くとき: `sweepParts`(根の下の全部のフォルダの `*.part` を消す。前に途中で止まった解凍の残り)→ `prepare`(フォルダを作り、`lastUsed` を今にする)→ `evict`(合計が `workLimitBytes` を越えていたら、`lastUsed` の古いフォルダから消す。開くフォルダは越えていても消さない。`meta.json` の無いフォルダは一番古いものとして扱う)。
+- 解凍は `<名前>.<tag>.part`(`partFileName`)へ書き、済んだら名前を替える。`tag` は読み手(`BundleReader`)ごとに生成のときに 1 つ決める値(`<pid>-<乱数 8 桁の 16 進>`)。同じ bundle は同じフォルダ・同じ名前を使うので、読み手ごとの値を入れて、前の読み手の後始末(閉じるときと解凍の `finally` の削除)が新しい読み手の書きかけを消さないようにする。読み手が消すのは自分の `tag` の `.part` だけ。済んだかどうかは、名前が在って大きさが解凍後の大きさと一致するか(`has`)で見る。
+- 置き場: `workRoot` は `userData/bundle-work`(§72.6.6)。
+- アプリの起動のとき: main が `WorkStore.sweepParts` を 1 回呼び、根の下の全部の `*.part`(前の起動で途中で止まった解凍の残り)を消す。待たずに流し、失敗は握りつぶす(§72.6.6)。
+- 開くとき: `sweepParts`(根の下の全部のフォルダの `*.part` を消す。名前の `tag` に依らず全部。起動の後に止まった解凍の残り)→ `prepare`(フォルダを作り、`lastUsed` を今にする)→ `evict`(合計が `workLimitBytes` を越えていたら、`lastUsed` の古いフォルダから消す。開くフォルダは越えていても消さない。`meta.json` の無いフォルダは一番古いものとして扱う)。
 - 上限は `BUNDLE_WORK_LIMIT_BYTES`(20 GiB)。main が `open` の `workLimitBytes` で渡す。
-- 空きの確かめ: まだ解凍していないファイルの解凍後の大きさの合計を `need` とし、`need > 0` で `need + WORK_FREE_MARGIN_BYTES`(512 MiB)が空き(`statfs` の `bavail × bsize`)より大きければ、bundle を開かずに `noSpace` を返す(`needBytes` は `need + 512 MiB`、`freeBytes` は空き)。全部が解凍済みなら確かめない。
+- 空きの確かめ: まだ解凍していないファイルの解凍後の大きさの合計を `need` とし、`need > 0` のとき `need + WORK_FREE_MARGIN_BYTES`(512 MiB)を空き(`statfs` の `bavail × bsize`)と比べる(`WorkStore.reclaim`)。足りなければ、開くフォルダ以外の作業フォルダを `lastUsed` の古い順に 1 つずつ消し(`meta.json` の無いフォルダは一番古い)、そのたびに空きを確かめ直す。足りた所で止める。全部消しても足りなければ、bundle を開かずに `noSpace` を返す(`needBytes` は `need + 512 MiB`、`freeBytes` は最後に確かめた空き)。断るときは、`prepare` が作った開くフォルダも、`meta.json` のほかに何も無ければ消す(`WorkStore.removeIfEmpty`。UT-9350)。全部が解凍済みなら確かめない。作業フォルダの合計が上限(`evict`)未満でディスクが詰まっていても、使い回し用の古い解凍物を消して開けるようにするため(作業フォルダを画面から見る・消す手段は無い)。
 - 進み具合: データセットの解凍を始めるときに `extract`(`running`)を 1 つ送り、その後は `EXTRACT_NOTIFY_MS`(200 ms)ごとに `.part` の大きさを見て送る。`done` は書いたバイト数(済んでいるファイルの分を含む)、`total` はそのデータセットの 2 ファイルの解凍後の大きさの合計。済めば `done`、失敗すれば `failed`(`error` つき)。閉じて止まったときは送らない。全部が解凍済みのデータセットは何も送らない(要約の `ready` が真)。
 
 ### 72.5. main の側: `BundleSession`
@@ -194,7 +197,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 
 | ファイル | 中身 |
 |---|---|
-| `src/main/bundle/bundle-store.ts` | `BundleStore`(行の一覧)・`MAX_BUNDLE_ROWS`・`BUNDLE_KEY_PREFIX`・`bundleRecordKey`・`isBundleRecordKey`・`bundleView`(行の `InstanceView`)・`bundleFileExists` |
+| `src/main/bundle/bundle-store.ts` | `BundleStore`(行の一覧)・`MAX_BUNDLE_ROWS`・`BUNDLE_KEY_PREFIX`・`bundleRecordKey`・`isBundleRecordKey`・`bundleView`(行の `InstanceView`)・`bundleFileExists`・`isRegularFile`・`BUNDLE_STAT_TIMEOUT_MS` |
 | `src/main/settings-store.ts` | `BundleRecord`・`SettingsStore.bundles`・`setBundles`(§72.6.2) |
 | `src/main/ipc.ts` | `BackendDeps` の bundle の口と、`Backend` の分岐(§72.6.4)。`Backend` の状態に依らない処理は `bundle-store.ts` に置き、ここには分岐と配線だけを置く |
 | `src/shared/bridge-api.ts` | `EntryKind`・`InstanceView.kind`・`path`・`missing`・`SiteOpened.recordKey`・`capabilities`・`BundleProgress`・`isBundleProgress`・`CHANNELS.bundlesAdd`・`BUNDLE_PROGRESS_EVENT` |
@@ -205,7 +208,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 
 - 入口の ID: IVION の行はインスタンスの ID、bundle の行は `BundleStore` が振る ID(UUID)。`InstanceView.kind` が `ivion` か `bundle`。選択中の ID(`Backend` の `#selectedId`)はどちらの行の ID も取る。
 - bundle の行の `InstanceView`: `kind: 'bundle'`・`url: ''`・`auth: 'loggedIn'`・`connectivity: 'online'`・`reason: null`・`lastOnlineAt: null`・`path`・`missing`(ファイルが無い)。今の画面の「ログイン済みならサイトの一覧を読む」流れをそのまま通すための値で、画面は `kind` を見てログインとオンラインの表示を出さない。IVION の行は `path`・`missing` を持たない。
-- 記録の鍵(`SiteOpened.recordKey`): IVION はインスタンスの ID、bundle は `bundleRecordKey(serial)`(`bundle-` + serial の SHA-256 の 16 進の先頭 32 字)。serial に記号や日本語があっても保存先のフォルダ名の決まり(`/^[0-9A-Za-z-]{1,64}$/`)を満たす(UT-9299)。鍵は bundle を開くたびに要約の serial から求めるので、覚えたパスのファイルが別の serial の bundle に替わっても前の記録を取り違えない(UT-9310)。同じ serial の bundle は、パスが違っても記録を共有する(UT-9305)。
+- 記録の鍵(`SiteOpened.recordKey`): IVION はインスタンスの ID、bundle は `bundleRecordKey(serial)`(`bundle-` + serial の SHA-256 の 16 進の先頭 32 字。頭は `BUNDLE_KEY_PREFIX` の 1 か所で持ち、`isBundleRecordKey` の形もそこから作る)。serial が空の bundle は読み取りプロセスが開かない(§72.3.3。全部が同じ鍵になり別の現場の記録が混ざるため)。serial に記号や日本語があっても保存先のフォルダ名の決まり(`/^[0-9A-Za-z-]{1,64}$/`)を満たす(UT-9299)。鍵は bundle を開くたびに要約の serial から求めるので、覚えたパスのファイルが別の serial の bundle に替わっても前の記録を取り違えない(UT-9310)。同じ serial の bundle は、パスが違っても記録を共有する(UT-9305)。
 - 計測・体積・プロジェクト・ビュープリセット・サイトごとの設定(クロップなど)は、この鍵とサイトの ID で引く。`Backend` は開いているサイトの鍵を `#recordKey` に持ち、計測の口(`#measureSite`)・`localSite`・体積の対象(`#volumeTarget`)はこれを返す。閉じると null にし、閉じた番号の口は今までどおり `aborted`。
 - `selectedInstanceId()`(プロジェクトの `peek`): IVION の行を選んでいれば今までどおりその ID、bundle の行を選んでいれば開いている bundle の鍵(開いていなければ null で、呼び手は `aborted`)。
 
@@ -225,15 +228,15 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 | `pickBundle()` | ファイルを選ぶダイアログ。取り消しは null |
 | `openReader({ onExtract, onExit })` | 読み取りプロセスを起こし、`BundleReaderClient` を返す |
 | `bundleWorkRoot` | 作業フォルダの根(§72.4) |
-| `fileExists(path)` | 既定は `bundleFileExists`(普通のファイルとしてあるか。権限が無いなどで調べられないものも「無い」として偽を返し、例外を投げない。`instancesList` が IVION の行ごと失敗しないため。UT-9330) |
+| `fileExists(path)` | 普通のファイルとしてあるかを返す非同期の関数(`Promise<boolean>`)。既定は `isRegularFile`(`fs.promises.stat` の `isFile()`)。`Backend` は直に呼ばず、`bundleFileExists(path, fileExists)` が `BUNDLE_STAT_TIMEOUT_MS`(2 秒)の時間切れを付けて流す。時間切れ・例外(権限が無いなど)・偽は「無い」とし、例外を投げない(`instancesList` が IVION の行ごと失敗しないため。UT-9330)。届かないネットワークの置き場(切れた NAS・応答しない NFS・SMB)でも、同期の `stat` で main を止めない(UT-9347) |
 | `sendBundleProgress(event)` | `bundle:progress` を送る |
 
 #### 72.6.4. `Backend` の分岐
 
 | 口 | bundle の行のとき |
 |---|---|
-| `bundlesAdd()` | `pickBundle()` → null なら null → `bundles.add(path)` → その行の `InstanceView`。中身は確かめない(確かめは開くとき) |
-| `instancesList()` | IVION の行の後に bundle の行を並べる。`missing` はその場でファイルを見る(読めないパスも `missing`。UT-9330) |
+| `bundlesAdd()` | `pickBundle()` → null なら null → `bundles.add(path)` → その行の `InstanceView`(`missing` は `bundleFileExists` の時間切れ付きの確かめ)。中身は確かめない(確かめは開くとき) |
+| `instancesList()` | 非同期(`Promise<InstanceList>`)。IVION の行と選択は呼ばれた時点の値で、その後に bundle の行を並べる。`missing` はその場でファイルを見る: 行ごとの `bundleFileExists` を並べて(`Promise.all`)流し、読めないパス・時間切れ(`BUNDLE_STAT_TIMEOUT_MS`)も `missing`(UT-9330・UT-9347)。行は最大 50 本なので、待つのは長くても時間切れの 1 回分 |
 | `instancesSelect(id)` | 開いているサイトを閉じ、選んで、`{ state: 'loggedIn' }` を返す。通信をしない |
 | `instancesRemove(id)` | 選んでいれば閉じて選択を外し、行だけを消す。IVION の行の後始末(キャッシュ・トークン・計測・体積・プロジェクト・ビュープリセット・簡易物理の索引・AI・プレート)は呼ばない |
 | `sitesList()` | `{ sites: [{ id: BUNDLE_SITE_ID, name: 行の name, description: '' }] }` |
@@ -249,11 +252,11 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 **bundle を開く**(`#openBundle`):
 
 1. `siteClose()` で前のサイトと開いている途中の読み取りプロセスを閉じ、`site:open` の世代を進める。
-2. ファイルが無ければ `notFound`(読み取りプロセスを起こさない)。
-3. `openReader` で読み取りプロセスを起こし、`#pendingReader` に置いて `open(path, bundleWorkRoot, BUNDLE_WORK_LIMIT_BYTES)` を送る。ここまでは同期で進める(待たない)。
+2. ファイルがあるかを `bundleFileExists`(時間切れ付き。§72.6.3)で確かめる。待つ間に別の `siteOpen`・選択が走っていれば(世代と選択が違えば。IVION の `siteOpen` と同じ条件)`aborted`。無ければ(時間切れを含む)`notFound`。どちらも読み取りプロセスを起こさない(UT-9347)。
+3. `openReader` で読み取りプロセスを起こし、`#pendingReader` に置いて `open(path, bundleWorkRoot, BUNDLE_WORK_LIMIT_BYTES)` を送る。確かめの後は、ここまで同期で進める(待たない)。
 4. 開けなければ読み取りプロセスを閉じ、誤りをそのまま返す(`noSpace` の `stats` も IPC の戻りに載る。UT-9329)。読み取りプロセスが起動の合図を返さなければ、`open` は `READER_START_TIMEOUT_MS` の後に `invalid` で返り、子は `kill` されている(§72.5.1)。選び直した別の bundle は開ける(UT-9340)。
 5. 待っている間に別の `siteOpen`・選択・行の削除・`siteClose` が走っていれば(`siteClose` が `#pendingReader` を閉じるので `open` は `aborted` で返る。届いた後でも世代と選択が違えば)読み取りプロセスを閉じて `aborted`(UT-9311)。
-6. 要約から `BundleSession` を作り(門は IVION の表示と同じ `#gate`)、控えた通知を渡す(§72.5.3)。`#session`・`#bundle`・`#recordKey`・体積の対象を置く。
+6. 要約から `BundleSession` を作り(門は IVION の表示と同じ `#gate`)、控えた通知を渡す(§72.5.3)。要約に警告があれば、件数と種類(警告の先頭の語のコード。重なりは 1 つ)だけを `safeLog('bundleWarnings', { count, codes })` で 1 行出す(パス・エントリ名を含む params は出さない。§5.8。UT-9353)。`#session`・`#bundle`・`#recordKey`・体積の対象を置く。
 7. ビューアにだけ `siteOpened({ handle, siteId: BUNDLE_SITE_ID, source: session, pinned: null, offline: false, disk: null })` を知らせる。AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM と、`onSiteChanged` の聞き手(3D モデル)には知らせない。閉じた知らせは今と同じに全部へ送る。
 8. `{ handle, datasets, recordKey, capabilities: BUNDLE_CAPABILITIES }` を返す。IVION の `siteOpen`(キャッシュから開くときも)は `recordKey` にインスタンスの ID、`capabilities` に `IVION_CAPABILITIES` を足して返す(UT-9313)。
 
@@ -269,7 +272,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 
 - `pickBundle`: `dialog.showOpenDialog`(`properties: ['openFile']`、絞り込みは `bundle` と `zip`)。試験用のビルドで試験の口が有効なとき、環境変数 `SITE_VANTAGE_TEST_BUNDLE_PICK`(`test-hooks.ts` の `TEST_BUNDLE_PICK_ENV`)があれば、ダイアログを出さずにその値を返す(ほかの試験の口と同じ分岐の中)。
 - `openReader`: `utilityProcess.fork(join(APP_ROOT, 'dist', 'main', 'bundle-reader.mjs'), [], { serviceName: 'site-vantage-bundle-reader' })` を `ReaderChild`(§72.5.1)に合わせて包む(`postMessage`、`message` はメッセージそのもの、`exit` は終了の符号を捨てる、`kill`)。`utilityProcess` の `error`(致命的な失敗)も `exit` の聞き手へ渡す(client は 2 度目の終わりを無視する)。`utilityProcess` は既定で Node の通信を使えるので、通信を断つ設定はしていない。読み取りプロセスが通信に出ないのは、束ねる読み取りの側のコード(`reader-entry.ts` から辿れる core の読むだけの入口)に通信の口が無いから(§72.8。E2E の FT-5043 が束の中身で見る)。
-- `bundleWorkRoot`: `join(userData, 'bundle-work')`。`bundles` は `new BundleStore(settings)`。`sendBundleProgress` はほかの知らせと同じ `send`(試験の口の記録を通る)。
+- `bundleWorkRoot`: `join(userData, 'bundle-work')`。起動のとき(`Backend` を作る前)に `new WorkStore(bundleWorkRoot).sweepParts()` を待たずに流し、失敗は握りつぶす(§72.4。前の起動で途中で止まった解凍の `.part` を、bundle を開かなくても消す)。`work-store.ts` は読み取りプロセスの側のフォルダにあるが、Electron に依らない Node のコードなので main から読む。`bundles` は `new BundleStore(settings)`。`sendBundleProgress` はほかの知らせと同じ `send`(試験の口の記録を通る)。
 - アプリを終えるとき(`before-quit`): `Backend.closeBundle()` が、bundle を開いている(開いている途中の)ときだけ `siteClose()` を呼び、読み取りプロセスを止める。IVION のサイトは今までどおり触らない。
 - `main.ts` は単体試験の対象外。包みは小さく保ち、起動できることは手での確かめと E2E で見る。
 - 束ね方: `scripts/build.ts` は読み取りプロセスを ESM(`dist/main/bundle-reader.mjs`)に束ねる。core の依存の yauzl は CommonJS で `fs` などを `require` するので、ESM の束のままでは読み込みの時点で「Dynamic require of "fs" is not supported」で落ちる(タスク 6 の手での確かめで見つけた)。読み取りプロセスの束の先頭にだけ `createRequire` で `require` を置く(`scripts/esm-require.ts` の `ESM_REQUIRE_BANNER`。UT-9336・UT-9337)。
@@ -281,7 +284,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 
 | ファイル | 中身 |
 |---|---|
-| `src/renderer/services/bundle-entry.ts` | 画面の判断の純関数: `isBundleEntry`・`entryHasCache`・`shouldAutoOpen`・`settingsKey`・`extractPercent`・`extractingRows`・`shortenPath`・`BUNDLE_ERROR_KINDS`・`bundleErrorParams`・`openFailureText` |
+| `src/renderer/services/bundle-entry.ts` | 画面の判断の純関数: `isBundleEntry`・`entryHasCache`・`shouldAutoOpen`・`settingsKey`・`extractPercent`・`extractingRows`・`shortenPath`・`BUNDLE_ERROR_KINDS`・`bundleErrorParams`・`openFailureText`・`physicsSite`(§72.7.4) |
 | `src/renderer/services/instance.service.ts` | `addBundle()`・`bundleError` |
 | `src/renderer/services/site.service.ts` | `recordKey`・`isBundle`・`settingsKey`・`bundleProgress(event)`・`DatasetRow.extract`・自動で開く(`loadSites`)・空きの不足の数字を知らせに添える(`openSite`) |
 | `src/renderer/app.config.ts`・`services/project-ports.ts` | 設定とプロジェクトの鍵を `site.settingsKey()` へ替える。`onBundleProgress` を `site.bundleProgress` へつなぐ |
@@ -290,7 +293,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 | `src/renderer/app/right-toolbar-layout.ts`・`left-toolbar-layout.ts`・`src/shared/project-tree.ts` | bundle で使えない区画・節・プロジェクトの枝の純関数(§72.7.6) |
 | `src/renderer/app/right-toolbar.ts`・`right-panel.ts`・`left-toolbar.ts`・`left-panel.ts`・`measure-panel.ts`・`project-add-dialog.ts`・`viewport.ts`、`services/project.service.ts`・`project-ports.ts` | §72.7.6 の配線と表示 |
 
-画面の部品(`src/renderer/app/*.ts`)はカバレッジの対象外なので、判断は `bundle-entry.ts` とサービスに置いて単体試験で見る(UT-9315〜UT-9318・UT-9331〜UT-9335・UT-9341・UT-9342。§72.7.6 は UT-9319〜UT-9323・UT-9344〜UT-9346)。
+画面の部品(`src/renderer/app/*.ts`)はカバレッジの対象外なので、判断は `bundle-entry.ts` とサービスに置いて単体試験で見る(UT-9315〜UT-9318・UT-9331〜UT-9335・UT-9341・UT-9342。§72.7.6 は UT-9319〜UT-9323・UT-9344〜UT-9346、簡易物理のサイトは UT-9355)。
 
 #### 72.7.1. 入口の一覧
 
@@ -309,7 +312,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 
 #### 72.7.2. bundle の行を選んだとき
 
-- ログインの節を出さない(`leftPanelParts` の `loggedIn` を、bundle の行では真として渡す)。
+- ログインの節を出さない(bundle の行は main が `auth: 'loggedIn'` を返す(§72.6.1)ので、`leftPanelParts` の `loggedIn` は真になる)。
 - サイトの一覧の節(`sv-site-list`)を出さない。代わりに同じ場所へ bundle の状態(`data-testid="bundle-status"`)を置く: 開いている途中(`datasetsState` が `loading`)は「bundle を開いています…」(`bundle.opening`)、解凍中のデータセットごとに「{label} — 解凍中 42%」(`bundle-extracting`)、開けなかったら理由と「再試行」(`bundle-open-error`・`bundle-retry`。§72.7.5)。サイトの情報のサブパネルは今と同じに出す。データセットの節は今と同じ。
 - 自動で開く: `SiteService.loadSites()` が一覧を読み終えたとき、`shouldAutoOpen(入口, 一覧)`(入口が bundle で、サイトが 1 件)が真で、開いている(開いている途中の)サイトが無ければ、そのサイトを `openSite` する(UT-9316)。IVION の入口では 1 件でも開かない。一覧を読み直しても開いているサイトを開き直さない。
 
@@ -325,7 +328,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 - `SiteService.recordKey`: `site:open` の戻りの `recordKey`。開く前・開いている途中・閉じた後は null(UT-9317)。
 - `SiteService.settingsKey`(computed): 開いている(開いている途中を含む)サイトが無ければ null、あれば `settingsKey(recordKey, 入口)`。`settingsKey` は `recordKey` があればそれ、無ければ IVION の入口はインスタンスの ID、bundle の入口は null(UT-9331)。
 - 今の IVION の画面は、サイトを選んだ時点(`site:open` の戻りの前)にインスタンスの ID とサイトの ID で設定を引いていた。`recordKey` だけを見ると、引く時機が `site:open` の戻りの後へずれるので、IVION の入口では開き終える前もインスタンスの ID を返す(開き終えた後の `recordKey` も同じ値なので、computed の値は変わらず、追従の effect は走り直さない)。bundle の鍵は serial から求めるので開き終えるまで決まらず、その間は null(設定を引かない)。
-- `app.config.ts` の `filter.follow`・`crop.follow`・`hide.follow`・`dollhouse.follow` の `instanceId` と、簡易物理の `site()` の `instanceId` は `site.settingsKey()`。`project-ports.ts` の `instanceId()`(関連の行の鍵)も `site.settingsKey()`。関連の行を押してサイトを開く口(`openSite`)は今のまま選択中の入口の ID と比べる(bundle の関連の行からは開かない)。
+- `app.config.ts` の `filter.follow`・`crop.follow`・`hide.follow`・`dollhouse.follow` の `instanceId` と、簡易物理の `site()` の `instanceId` は `site.settingsKey()`。簡易物理の `site()` は `physicsSite(openHandle, settingsKey, selectedSite, capabilities)`(`bundle-entry.ts`)で、`capabilities.model3d` が偽(bundle)なら null にして索引を作らない(3D モデルを置けず区画も押せないので使い道が無く、止める手段も無い。IVION では今と同じ値。UT-9355)。`project-ports.ts` の `instanceId()`(関連の行の鍵)も `site.settingsKey()`。関連の行を押してサイトを開く口(`openSite`)は今のまま選択中の入口の ID と比べる(bundle の関連の行からは開かない)。
 
 #### 72.7.5. 開けなかった理由の文言
 

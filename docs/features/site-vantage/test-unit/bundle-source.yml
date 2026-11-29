@@ -1,7 +1,7 @@
 # test-unit.yml の分割パーツ(手元の bundle を開く: サイトの読み込みの口 SiteSource と機能の有無、読み取りプロセス・作業フォルダ・見本の bundle)。帯は UT-9261 から(統合の手順 3 のタスクが順に足す)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(vitest): SiteSession は site-session.test.ts と同じ偽の通信(test/main/site-fixture.ts の siteFixture)で作る(詳細設計 §72.1)。
-# 読み取りプロセスの試験(UT-9262〜UT-9280)と BundleSession の試験(UT-9281〜UT-9297。偽の読み取りプロセスは test/main/bundle/reader-harness.ts)と Backend の bundle の入口の試験(UT-9302〜UT-9313・UT-9327〜UT-9329。test/main/backend-harness.ts に偽の読み取りプロセスを渡す)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
+# 読み取りプロセスの試験(UT-9262〜UT-9280・UT-9348〜UT-9352)と BundleSession の試験(UT-9281〜UT-9297。偽の読み取りプロセスは test/main/bundle/reader-harness.ts)と Backend の bundle の入口の試験(UT-9302〜UT-9313・UT-9327〜UT-9329・UT-9347・UT-9353。test/main/backend-harness.ts に偽の読み取りプロセスを渡す)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
 # 画面の試験(UT-9315〜UT-9318・UT-9331〜UT-9335・UT-9341・UT-9342・UT-9344・UT-9346)は test/renderer/services の偽の bridge(service-fakes.ts の instanceHarness・siteHarness)で見る(詳細設計 §72.7)。
 # bundle で使えない機能の試験(UT-9319〜UT-9323・UT-9344〜UT-9346)は、ツールバーの表・プロジェクトの木・計測の書き出しの純関数と、SiteService・ProjectService を偽の口で見る(詳細設計 §72.7.6)。
 cases:
@@ -88,7 +88,7 @@ cases:
     spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
     implemented: true
     input: "見本の bundle を open する"
-    expected: "serial・name・警告なし、データセット 1 つ(name・site_transform・cloud.ready は false・大きさは files と一致・metadata は metadata.json のバイト列・gridmap の大きさ)、パノラマの番号・大きさ・位置はサイト座標・hidden false・floor、floors 1 件(1F・建物名)、tiledMaps 1 件(floor 0・offset・諸元・nvr の大きさ)"
+    expected: "serial・警告なし(要約は name を持たない)、データセット 1 つ(name・site_transform・cloud.ready は false・大きさは files と一致・metadata は metadata.json のバイト列・gridmap の大きさ)、パノラマの番号・大きさ・位置はサイト座標・hidden false・floor、floors 1 件(1F・建物名)、tiledMaps 1 件(floor 0・offset・諸元・nvr の大きさ)"
   - id: UT-9268
     type: blackbox
     title: "解凍が済むと extract が done になり、cloud の範囲の読み出しが zip の中身と一致する。閉じると開いたファイルが残らない"
@@ -1037,3 +1037,111 @@ cases:
     implemented: true
     input: "POI・3D モデル・計測の 3 件を持つ文書を、capabilities の無い sources・IVION・bundle で読む"
     expected: "capabilities が無い・IVION は今と同じ行(フォルダ 2 つと 3 件)と 6 種類。bundle は計測の行だけ(POI と 3D モデルを出さない)で、種類は [hideVolume, viewPreset, measure, volume]"
+  - id: UT-9347
+    type: blackbox
+    title: "応答しない置き場の bundle の行があっても、instancesList は時間切れの後に IVION の行と一緒に返り、その行は missing"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-store.ts の bundleFileExists・BUNDLE_STAT_TIMEOUT_MS、src/main/ipc.ts の Backend.instancesList・bundlesAdd・siteOpen(#openBundle)"
+    design_ref: "detailed-design.md §72.6.3、§72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "fileExists に、1 つのパスだけ解決しない Promise を返す差し込み口(ほかは isRegularFile)。IVION のインスタンス・読める bundle の行・応答しないパスの行。偽のタイマー(setTimeout)で bundlesAdd・instancesList・選んで siteOpen を呼び、時間を BUNDLE_STAT_TIMEOUT_MS 進める。確かめを待つ間に選択を替える siteOpen"
+    expected: "bundlesAdd と instancesList は BUNDLE_STAT_TIMEOUT_MS − 1 では返らず、時間切れで返る。一覧は [IVION, 読める行, 応答しない行] の順で missing は [undefined, false, true]、selectedId は選んだ行。siteOpen は notFound で読み取りプロセスを起こさない。確かめの間に選択が変わった siteOpen は aborted で、読み取りプロセスを起こさない"
+  - id: UT-9348
+    type: blackbox
+    title: "同じ作業フォルダで、前の読み手の後始末が新しい読み手の解凍の後に走っても、新しい読み手の解凍は済んで読める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(.part の名前・#close)、src/main/bundle/reader/work-store.ts の partFileName"
+    design_ref: "detailed-design.md §72.3.3、§72.4"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "同じ bundle・同じ workRoot で BundleReader を 2 つ。1 つ目は octree の解凍を .part の途中で止める。2 つ目の octree の解凍は .part へ書き終えた後に 1 つ目を閉じ(後始末が済むまで待ち)、それから rename へ進む"
+    expected: "2 つ目の extract が done になり、octree の全体が zip の中身と一致する。閉じた後に *.part が残らない"
+  - id: UT-9349
+    type: blackbox
+    title: "製品の解凍の道(extractToFile)のまま解凍の途中で閉じると、closed が来て .part が残らない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(#extractAll・#close)"
+    design_ref: "detailed-design.md §72.3.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "差し込み口(deps.extract)を渡さずに開き、opened の直後(解凍が始まった直後)に close"
+    expected: "最後の知らせは closed。extract の done は来ない。作業フォルダに *.part が無く、作業フォルダの下に開いたファイルが無い"
+  - id: UT-9350
+    type: blackbox
+    title: "空きが足りないとき、開くフォルダ以外の作業フォルダを古い順に消して空きを作り、全部消しても足りなければ noSpace で開こうとしたフォルダも残さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/work-store.ts の WorkStore.reclaim・removeIfEmpty、src/main/bundle/reader/bundle-reader.ts の開く手順"
+    design_ref: "detailed-design.md §72.4"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "作業の根に、ほかの bundle の解凍済みのフォルダを 2 つ(lastUsed 10・20)。a. 一番古いフォルダが在る間だけ空きが 1000 の freeBytes。b. 確かめるたびに 1000・1001・1002 を返す freeBytes"
+    expected: "a. 一番古いフォルダだけが消え、次に古いフォルダは残り、開けて解凍が済む。b. failed(noSpace、needBytes は未解凍の合計 + 512 MiB、freeBytes は最後に確かめた 1002)、2 つのフォルダは消え、作業の根は空(開こうとしたフォルダも無い)"
+  - id: UT-9351
+    type: blackbox
+    title: "serial が空の bundle は failed(invalid、code は SERIAL)で、作業フォルダへ何も解凍しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の開く手順"
+    design_ref: "detailed-design.md §72.3.3、§72.6.1"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "見本の bundle_<serial>.json の中の serial だけを '' と '  ' に替えた zip を開く"
+    expected: "どちらも { kind: 'invalid', code: 'SERIAL' }。extract の知らせは来ず、作業の根の下にファイルが無い"
+  - id: UT-9352
+    type: blackbox
+    title: "cloud・gridmap の file が知らない値の read は failed(invalid)"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/bundle/reader/bundle-reader.ts の #read"
+    design_ref: "detailed-design.md §72.3.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "開いて解凍が済んだ後に、cloud の file が constructor・png、gridmap の file が toString・hierarchy の read"
+    expected: "どれも { kind: 'invalid' }(internal にならない)"
+  - id: UT-9353
+    type: blackbox
+    title: "開けた bundle の警告の件数と種類(コードだけ)を main の記録へ 1 行出し、パスとエントリ名は出さない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/ipc.ts の Backend.siteOpen(#openBundle)"
+    design_ref: "detailed-design.md §72.6.4、§5.8"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "console.error を見張り、見本の bundle を開く。次に site_model.json を JSON でない中身にした bundle を開く"
+    expected: "見本では bundleWarnings の行が無い。読めない site_model.json では '[site-vantage] bundleWarnings count=1 codes=SITE_MODEL_UNREADABLE' の 1 行だけで、bundle のパスも site_model.json も含まない"
+  - id: UT-9354
+    type: blackbox
+    title: "safe-log の bundleWarnings は件数とコードの形の語だけを出す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/safe-log.ts の logLine(count・codes)"
+    design_ref: "detailed-design.md §5.8、§72.6.4"
+    spec_file: packages/app/test/main/safe-log.test.ts
+    implemented: true
+    input: "count 3 と 2 つのコード。型を外して count にパス、codes にパス・OK_1・空白を含む語・数。codes に文字列"
+    expected: "'count=3 codes=A,B' の形。パスや形の違う語は落とし codes=OK_1 だけ。codes が配列でなければ何も足さない"
+  - id: UT-9355
+    type: blackbox
+    title: "簡易物理へ渡すサイトは、3D モデルを使えるサイト(IVION)のときだけで、bundle では null"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/bundle-entry.ts の physicsSite"
+    design_ref: "detailed-design.md §72.7.4、§72.7.6"
+    spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
+    implemented: true
+    input: "physicsSite に IVION_CAPABILITIES・BUNDLE_CAPABILITIES・model3d だけ偽と、番号・鍵・サイトのどれかが null の組"
+    expected: "IVION で 3 つがそろえば { handle, instanceId: 鍵, siteId: サイトの ID }(今と同じ値)。bundle・model3d が偽・どれかが null なら null"

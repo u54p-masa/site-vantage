@@ -30,7 +30,7 @@
 | | 　15.3. 起動・相手の確かめ・停止 (L220) | 5.4KB | 状態と遷移の正は機能設計 §14.3.7 の図で、ここには状態ごとの時計と受け付けるもの、遷移の決め… |
 | | 　15.4. WSL2 の形の起動 (L280) | 2.6KB | 決まったスクリプトはディストリビューションの中の /home/sv/inference/bin/ に… |
 | | 　15.5. 導入のジョブ (L299) | 30.9KB | 置き場は %LOCALAPPDATA%\SiteVantage\inference(試験では §15… |
-| [detailed-design/base-s05.md](detailed-design/base-s05.md) | (全体) | 23.6KB | 状態遷移の正は機能設計 §2.9.2、応答の扱いは §4.2。実装上の決めごとは次のとおり。 |
+| [detailed-design/base-s05.md](detailed-design/base-s05.md) | (全体) | 23.7KB | 状態遷移の正は機能設計 §2.9.2、応答の扱いは §4.2。実装上の決めごとは次のとおり。 |
 | | 5. 主要な処理のプログラムレベル処理フロー (L3) | 0.0KB |  |
 | | 　5.1. ログイン (L5) | 1.3KB |  |
 | | 　5.2. 認証付きの要求 (L18) | 2.2KB | authorizedFetch(request) の順序は次のとおり。 |
@@ -39,7 +39,7 @@
 | | 　5.5. ノードの読み込み (L91) | 2.3KB | 選択(lod-selector.ts): |
 | | 　5.6. 座標変換と視点 (L115) | 8.6KB | 全体表示と範囲の表示の箱は、一覧の bounding_box_ を parseContentBox … |
 | | 　5.7. キャンセルと失敗の扱い (L160) | 1.3KB | 世代: 照合する段と破棄の範囲は機能設計 §4.7。サイトの世代は handle で使い回さない。デ… |
-| | 　5.8. ログ (L168) | 0.4KB | safe-log.ts の引数は固定の事象名と kind・status・データセット ID だけで、… |
+| | 　5.8. ログ (L168) | 0.5KB | safe-log.ts の引数は固定の事象名と kind・status・データセット ID・件数(c… |
 | | 　5.9. 接続先の検証と通信先の判定 (L174) | 1.1KB | normalizeInstanceUrl(input) の規則は機能設計 §2.4.1。形の誤りは … |
 | [detailed-design/bim-infer.md](detailed-design/bim-infer.md) | (全体) | 49.8KB | 当てはめの実行(読み取りから保存まで): |
 | | 　18.6. 処理フロー (L3) | 2.7KB |  |
@@ -73,17 +73,17 @@
 | | 　18.3. I/F (L195) | 9.4KB | 口の一覧と役割の正は機能設計 §17.8。送り手の検査と Result は §3.2・§3.3 のと… |
 | | 　18.4. main (L273) | 8.0KB | 状態は idle・preparing・reading・fitting・fitted(結果を持ち保存を… |
 | | 　18.5. renderer (L315) | 11.0KB | 状態 | 持ち主 | 備考 | |
-| [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 54.8KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
+| [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 59.8KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
 | | 72. 手元の bundle を開く (L3) | 0.4KB |  |
 | | 　72.1. サイトの読み込みの口 `SiteSource` (L7) | 4.3KB | ファイル | 中身 | |
-| | 　72.2. core を読む口 (L69) | 0.9KB | bundle の読み取りプロセスが bundle-editor の core から使うものは、src… |
-| | 　72.3. 読み取りプロセスと、main との間の型 (L77) | 5.7KB | bundle の zip を読むのは、main が Electron の utilityProces… |
-| | 　72.4. 作業フォルダ (L117) | 2.4KB | hierarchy.bin・octree.bin を解凍して置く所。workRoot(main が決… |
-| | 　72.5. main の側: `BundleSession` (L129) | 10.2KB | 読み取りプロセス(§72.3)への要求を、サイトの読み込みの口 SiteSource(§72.1)へ… |
-| | 　72.6. 入口の一覧と `Backend` の分岐 (L191) | 12.5KB | bundle を IVION のインスタンスと同じ入口の一覧に並べ、Backend(src/main… |
-| | 　72.7. 画面: 「bundle を開く」と bundle の行 (L278) | 14.8KB | 左パネルの入口の一覧に「bundle を開く」と bundle の行を足し、bundle の行を選ん… |
-| | 　72.8. 守り (L368) | 0.8KB | 読み取りプロセスが開くのは、main が open で渡したパスだけ(パスを決めるのは main。レ… |
-| | 　72.9. 試験用の見本の bundle (L375) | 2.3KB | e2e/fake-ivion/sample-bundle.ts の makeSampleBundle… |
+| | 　72.2. core を読む口 (L69) | 1.1KB | bundle の読み取りプロセスが bundle-editor の core から使うものは、src… |
+| | 　72.3. 読み取りプロセスと、main との間の型 (L77) | 6.6KB | bundle の zip を読むのは、main が Electron の utilityProces… |
+| | 　72.4. 作業フォルダ (L118) | 3.9KB | hierarchy.bin・octree.bin を解凍して置く所。workRoot(main が決… |
+| | 　72.5. main の側: `BundleSession` (L132) | 10.2KB | 読み取りプロセス(§72.3)への要求を、サイトの読み込みの口 SiteSource(§72.1)へ… |
+| | 　72.6. 入口の一覧と `Backend` の分岐 (L194) | 14.3KB | bundle を IVION のインスタンスと同じ入口の一覧に並べ、Backend(src/main… |
+| | 　72.7. 画面: 「bundle を開く」と bundle の行 (L281) | 15.2KB | 左パネルの入口の一覧に「bundle を開く」と bundle の行を足し、bundle の行を選ん… |
+| | 　72.8. 守り (L371) | 0.8KB | 読み取りプロセスが開くのは、main が open で渡したパスだけ(パスを決めるのは main。レ… |
+| | 　72.9. 試験用の見本の bundle (L378) | 2.3KB | e2e/fake-ivion/sample-bundle.ts の makeSampleBundle… |
 | [detailed-design/cache-delete.md](detailed-design/cache-delete.md) | (全体) | 13.3KB | 機能設計 §35 を実装の単位へ落とす。要件は §3.35(REQ-600〜REQ-605)。キャッ… |
 | | 35. キャッシュのインスタンス単位・サイト単位の削除 (L3) | 0.3KB |  |
 | | 　35.1. ファイル構成 (L7) | 1.9KB | ファイル | 新規 / 変更 | 中身 | |
@@ -749,16 +749,16 @@
 | | 　17.5. 分割と当てはめ (L133) | 10.3KB | 値はどれも仮置きで、§17.14 の合成の部屋と実データの 1 階分で決め直す。値は実行の記録に条件… |
 | | 　17.6. 部材のデータの型 (L215) | 3.0KB | 項目 | 中身 | |
 | | 　17.7. IFC4 と GLB への対応 (L268) | 4.2KB | スキーマは IFC4(ADD2 TC1)、単位はメートルとラジアン、座標はサイト座標とし、地理参照(… |
-| [functional-design/bundle-source.md](functional-design/bundle-source.md) | (全体) | 12.0KB | 要件 §3.78(REQ-1210〜REQ-1216)を実現する。詳細設計は detailed-de… |
+| [functional-design/bundle-source.md](functional-design/bundle-source.md) | (全体) | 13.1KB | 要件 §3.78(REQ-1210〜REQ-1216)を実現する。詳細設計は detailed-de… |
 | | 72. 手元の bundle を開く (L3) | 0.4KB |  |
 | | 　72.1. 構成 (L7) | 2.0KB | レンダラ ──IPC(今のまま + bundles:add・bundle:progress)── m… |
 | | 　72.2. 画面の流れ (L25) | 2.1KB | 1. bundle を開く: 左パネルの接続先とサイトの節の、入口の一覧の見出しに「bundle を… |
 | | 　72.3. bundle で使えるもの・使えないもの (L35) | 2.0KB | 区分 | 機能 | |
-| | 　72.4. 開けないときの出し方 (L47) | 1.3KB | 開けなかった理由は、データセットの節と左パネルの bundle の状態に「bundle を開けません… |
-| | 　72.5. 記録の共有(serial) (L62) | 1.2KB | 計測・体積の計測・プロジェクト・ビュープリセット・サイトごとの設定(クロップ・スペースクリア・表示の… |
-| | 　72.6. 作業フォルダと空き (L69) | 0.6KB | 解凍した点群は、アプリのデータの置き場の下の bundle-work/ に bundle ごとのフォ… |
-| | 　72.7. 守り (L75) | 0.8KB | 読み取りプロセスが開くのは、main のファイルを選ぶ画面が返したパスと、覚えてある行のパスだけ。レ… |
-| | 　72.8. 試験 (L82) | 1.1KB | 要件 | 本書 | 機能試験 | |
+| | 　72.4. 開けないときの出し方 (L47) | 1.5KB | 開けなかった理由は、データセットの節と左パネルの bundle の状態に「bundle を開けません… |
+| | 　72.5. 記録の共有(serial) (L62) | 1.4KB | 計測・体積の計測・プロジェクト・ビュープリセット・サイトごとの設定(クロップ・スペースクリア・表示の… |
+| | 　72.6. 作業フォルダと空き (L70) | 1.1KB | 解凍した点群は、アプリのデータの置き場(userData)の下の bundle-work/ に bu… |
+| | 　72.7. 守り (L77) | 0.8KB | 読み取りプロセスが開くのは、main のファイルを選ぶ画面が返したパスと、覚えてある行のパスだけ。レ… |
+| | 　72.8. 試験 (L84) | 1.3KB | 要件 | 本書 | 機能試験 | |
 | [functional-design/cache-delete.md](functional-design/cache-delete.md) | (全体) | 10.6KB | 要件 §3.35(REQ-600〜REQ-605)を実現する。キャッシュの置き場・索引・PIN の台… |
 | | 35. キャッシュのインスタンス単位・サイト単位の削除 (L3) | 0.6KB |  |
 | | 　35.1. UI イメージ (L7) | 0.9KB | !キャッシュの削除の UI イメージ |
@@ -1738,7 +1738,7 @@
 | [test-unit/bim-residual-store.yml](test-unit/bim-residual-store.yml) | 定義 | 19 | UT-2660 〜 UT-W1422 |
 | [test-unit/bim-shared.yml](test-unit/bim-shared.yml) | 定義 | 29 | UT-2200 〜 UT-W1203 |
 | [test-unit/bim-store.yml](test-unit/bim-store.yml) | 定義 | 21 | UT-2260 〜 UT-W1222 |
-| [test-unit/bundle-source.yml](test-unit/bundle-source.yml) | 定義 | 86 | UT-9261 〜 UT-9346 |
+| [test-unit/bundle-source.yml](test-unit/bundle-source.yml) | 定義 | 95 | UT-9261 〜 UT-9355 |
 | [test-unit/cache-delete.yml](test-unit/cache-delete.yml) | 定義 | 11 | UT-4500 〜 UT-4550 |
 | [test-unit/cache-download.yml](test-unit/cache-download.yml) | 定義 | 29 | UT-6100 〜 UT-6155 |
 | [test-unit/cache-ipc.yml](test-unit/cache-ipc.yml) | 定義 | 29 | UT-520 〜 UT-W205 |

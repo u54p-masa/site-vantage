@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(手元の bundle を開く。FT-5035〜FT-5044 の帯。見本は packages/app/e2e/bundle-open.spec.ts)。
+# test-functional.yml の分割パーツ(手元の bundle を開く。FT-5035〜FT-5043 の帯。見本は packages/app/e2e/bundle-open.spec.ts)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
 # 見本の bundle は e2e/fake-ivion/sample-bundle.ts の makeSampleBundle()(偽 IVION の地図棟と同じ部屋・パノラマ 3 枚・カラーの地図・階 1F。詳細設計 §72.9)。
