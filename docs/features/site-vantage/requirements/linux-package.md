@@ -81,7 +81,7 @@
 - 対象は Ubuntu 22.04 / 24.04 の x64 とする。他の配布(Debian・Fedora など)と arm64 は対象外とする。
 - 組み立ては Linux(x64)の上で行う(AppImage と .deb を作る道具は Linux で動く)。Windows の exe は今までどおり同じ devcontainer で作る。
 - 開発用のコンテナには FUSE と GPU が無い。起動の確認は展開した形と `--appimage-extract-and-run` で xvfb の上で行い、Ubuntu の実機(FUSE・GPU・AppArmor の制限のある 24.04)での起動は利用者が確かめる。
-- 推論の部品の Ubuntu での導入には、NVIDIA のドライバ(GPU を使う形のとき)と `python3-venv`・`curl` が要る。
+- 推論の部品の Ubuntu での導入には、NVIDIA のドライバ(GPU を使う形のとき)と `python3-venv`・`curl` が要る。SAM 3.1 の箱からの切り出しの穴埋めには `gcc`・`libc6-dev` も要る(無いときは穴埋めだけが省かれる。機能設計 §14.2.3 の実行時のコンパイル)。
 
 #### 6.28.2. 対象外
 

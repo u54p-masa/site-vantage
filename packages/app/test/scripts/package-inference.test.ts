@@ -36,7 +36,7 @@ describe('UT-2822 manifest の基の値が検証に通り、段とモデルが�
     expect(ocrModels(m).map((x) => x.id)).toEqual(['PP-OCRv5_mobile_det', 'PP-OCRv5_server_rec', 'PP-LCNet_x1_0_textline_ori']);
     for (const p of [m.ocr!.requirements.native, m.ocr!.requirements.wsl]) expect(existsSync(join(process.cwd(), 'inference', p)), p).toBe(true);
     for (const h of [m.llama!.native.sha256, m.llama!.wsl!.sha256, m.wslImage.sha256]) expect(h).toMatch(/^[0-9a-f]{64}$/);
-    expect(m.samFastMiB).toBe(7_680);
+    expect(m.samFastMiB).toBe(4_608);
   });
 });
 

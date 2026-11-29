@@ -166,7 +166,7 @@ meta:
     - test-unit/ai-label-process.yml    # AI のラベル付け: 起動・確かめ・停止の状態機械・待ち受け・WSL2・推論の口の local(帯は UT-1630〜UT-1659 / UT-W910〜UT-W919)
     - test-unit/ai-label-install.yml    # AI のラベル付け: 記録・配布物・導入のジョブ・片付け・token・判定・窓口・推論の口の能力と差し替え(帯は UT-1660〜UT-1699 / UT-W920〜UT-W934)
     - test-unit/ai-label-pano.yml       # AI のラベル付け: パノラマ・面・戻しと結合・切り出しの段取りと箱(帯は UT-1700〜UT-1739 / UT-W935〜UT-W949)
-    - test-unit/ai-label-sam.yml        # AI のラベル付け: SAM の GPU のメモリの抑え方(全体の注意の分割・語の特徴の使い回し)と SAM 3.1 の重みの名前の対応づけ(帯は UT-9241〜UT-9260)
+    - test-unit/ai-label-sam.yml        # AI のラベル付け: SAM の GPU のメモリの抑え方(全体の注意の分割・語の特徴の使い回し)と SAM 3.1 の重みの名前の対応づけ・実行時のコンパイルを切る環境変数(帯は UT-9241〜UT-9260)
     - test-unit/ai-label-points.yml     # AI のラベル付け: 点群への写し・合算・作業の置き場・保存の形式・置き換え・点群の版・推論の口の境界(帯は UT-1740〜UT-1769 / UT-W950〜UT-W964)
     - test-unit/ai-label-ipc.yml        # AI のラベル付け: IPC・設定・実行の段取り・色・印・サービス・試験の口・ビルド(帯は UT-1770〜UT-1799 / UT-W965〜UT-W979)
     - test-unit/ai-label-bundle.yml     # AI のラベル付け: 推論の部品の同梱・同梱の版での導入と古さの問い・ガイド・組み立ての確かめ・manifest の基の値・インストールスクリプト(帯は UT-2800〜UT-2849 / UT-W1500〜UT-W1519)
