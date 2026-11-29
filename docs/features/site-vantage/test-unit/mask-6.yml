@@ -1,7 +1,7 @@
 # test-unit.yml の分割パーツ(マスクの続き 5。統合の手順 4b: プレビューと数え上げ)。帯は UT-9596 から。前は mask-5.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 6 の続き(UT-9596〜UT-9596): 当たる範囲の重ね表示(§73.15)。
-# タスク 7(UT-9597〜UT-9620): 点群のプレビュー(§73.16)と、パノラマのプレビュー・重ね表示の取りやめの後の 1 回の頼み直し(§73.14.4・§73.15.2)。
+# タスク 7(UT-9597〜UT-9622): 点群のプレビュー(§73.16)と、パノラマのプレビュー・重ね表示の取りやめの後の 1 回の頼み直し(§73.14.4・§73.15.2)。
 cases:
   - id: UT-9596
     type: blackbox
@@ -303,3 +303,27 @@ cases:
     implemented: true
     input: "be-core.ts を esbuild で platform: browser に束ねた metafile"
     expected: "値がある。core の cloud-preview.ts を含み、node_modules・node:・sharp を含まない"
+  - id: UT-9621
+    type: blackbox
+    title: "点群のプレビューの頼みを待つ間に入切を切る・区画を閉じる・使えなくなると、空の列の maskCloudPreview で main の頼みを 1 回取り消し、その応えと元の頼みの aborted は採らない。待っていない・bundle を替えた・機能の口が偽のときは送らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(#applyCloud)"
+    design_ref: "detailed-design.md §73.16.2"
+    spec_file: packages/app/test/renderer/services/mask-preview-cloud.service.test.ts
+    implemented: true
+    input: "頼みを待つ間の切・閉じ・stopped、応えの後の閉じと切、判定だけの間の切、待つ間の handle の替わり・mask が偽"
+    expected: "取り消し [7, []] を 1 回だけ、busy は偽、応えと aborted の後も待ちなし・判定 null。ほかは送らない"
+  - id: UT-9622
+    type: blackbox
+    title: "空の列の cloudPreview は走っている点群のプレビューの頼みを取り消し(前は aborted)、ホストを作らず起こさずに空で応える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.cloudPreview"
+    design_ref: "detailed-design.md §73.16.1"
+    spec_file: packages/app/test/main/mask/service-backend-cloud.test.ts
+    implemented: true
+    input: "頼みを走らせて空の列を頼む。ホストの無い間に空の列を頼む"
+    expected: "前の頼みは取り消されて aborted、空で応え、ホストも頼みも増えない。ホストを作らない"

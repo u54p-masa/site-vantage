@@ -755,7 +755,11 @@ export class MaskPreviewService {
    */
   #applyCloud(input: PreviewInput): void {
     if (!cloudActive(input)) {
+      // 待っている頼みは main で取り消す(ヘルパーは 1 つずつ処理するので、走り続ける集めがパノラマのプレビュー・重ね表示を待たせる)。
+      const handle = this.#site?.handle ?? null;
+      const cancel = this.#cloudInflight !== null && input.enabled && handle !== null && handle === input.handle;
       this.#stopCloud(!input.cloudOn);
+      if (cancel) this.#deps.bridge.maskCloudPreview(handle, []).catch(() => undefined);
       return;
     }
     const sig = cloudSignature(input.handle!, cloudEntries(input.effective));
@@ -776,7 +780,10 @@ export class MaskPreviewService {
     if (this.#cloudNeeded && this.#cloudCancelTimer === null) this.#startCloudTimer();
   }
 
-  /** 判定を外して待ち・頼みを捨てる(待つ応えは採らない。main への取り消しは送らない)。drop なら覚えた塗り方も捨てる(入切を切・bundle を替える)。 */
+  /**
+   * 判定を外して待ち・頼みを捨てる(待つ応えは採らない)。drop なら覚えた塗り方も捨てる(入切を切・bundle を替える)。
+   * main への取り消し(空の列の maskCloudPreview)は #applyCloud が送る。bundle を替えたときは main がヘルパーを止めるので送らない。
+   */
   #stopCloud(drop: boolean): void {
     this.#stopCloudTimer();
     this.#cloudSig = null;

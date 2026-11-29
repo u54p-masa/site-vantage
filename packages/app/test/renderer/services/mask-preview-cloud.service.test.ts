@@ -403,3 +403,60 @@ describe('UT-9616 機能の口が偽のサイト・使えない間・区画を�
     }
   });
 });
+
+describe('UT-9621 頼みを待つ間に入切を切る・区画を閉じる・使えなくなると、空の列の maskCloudPreview で main の頼みを 1 回取り消す。待っていない・bundle を替えた・機能の口が偽のときは送らない', () => {
+  const asked = async (t: ReturnType<typeof setup>): Promise<void> => {
+    t.tickPreview();
+    expect(t.clouds).toHaveLength(1);
+  };
+  it('UT-9621 a. 入切を切・区画を閉じる・使えなくなる: 取り消しを 1 回だけ送り、その応えと元の頼みの aborted は採らない(頼み直さない)', async () => {
+    for (const how of ['toggle', 'close', 'blocked'] as const) {
+      const t = setup({ volumes: [CUT(), AVG()] });
+      await asked(t);
+      if (how === 'toggle') {
+        t.svc.setCloudPreview(false);
+        t.svc.sync();
+      } else if (how === 'close') t.svc.setSectionOpen(false);
+      else t.serviceState('stopped');
+      expect(t.clouds, how).toHaveLength(2);
+      expect(t.clouds[1]!.args, how).toEqual([7, []]);
+      expect(t.svc.cloudPreviewBusy(), how).toBe(false);
+      // 続けて sync しても送り直さない。
+      t.svc.sync();
+      expect(t.clouds, how).toHaveLength(2);
+      t.clouds[0]!.resolve(err('aborted'));
+      t.clouds[1]!.resolve(ok({ paints: [], invalid: [] }));
+      await flush();
+      expect(t.livePreview(), how).toHaveLength(0);
+      expect(t.svc.cloudJudge(), how).toBeNull();
+      expect(t.svc.cloudPreviewBusy(), how).toBe(false);
+    }
+  });
+  it('UT-9621 b. 待っていない間に切る・閉じると送らない', async () => {
+    const t = setup({ volumes: [CUT(), AVG()] });
+    await asked(t);
+    t.clouds[0]!.resolve(ok({ paints: [], invalid: [] }));
+    await flush();
+    t.svc.setSectionOpen(false);
+    t.svc.setCloudPreview(false);
+    t.svc.sync();
+    expect(t.clouds).toHaveLength(1);
+    const idle = setup({ volumes: [CUT()] });
+    idle.tickPreview();
+    idle.svc.setCloudPreview(false);
+    idle.svc.sync();
+    expect(idle.bridge.maskCloudPreview).not.toHaveBeenCalled();
+  });
+  it('UT-9621 c. bundle を替える・機能の口が偽になる: 前の handle へ取り消しを送らない', async () => {
+    const t = setup({ volumes: [CUT(), AVG()] });
+    await asked(t);
+    t.handle.set(8);
+    t.svc.sync();
+    expect(t.clouds.filter((c) => c.args[0] === 7)).toHaveLength(1);
+    const off = setup({ volumes: [CUT(), AVG()] });
+    await asked(off);
+    off.enabled.set(false);
+    off.svc.sync();
+    expect(off.clouds).toHaveLength(1);
+  });
+});

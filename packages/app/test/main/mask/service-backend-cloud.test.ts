@@ -203,3 +203,20 @@ describe('UT-9607 registerMaskServiceIpc は mask:cloud-preview を足して 7 �
     expect(handlers.cloudPreview).toHaveBeenCalledWith(3, volumes);
   });
 });
+
+describe('UT-9622 空の列の cloudPreview は走っている点群のプレビューの頼みを取り消し(前は aborted)、ホストを作らず起こさずに空で応える', () => {
+  it('UT-9622', async () => {
+    const w = world();
+    const running = w.backend.cloudPreview(1, [{ key: 'k', volume: BLUR }]);
+    expect(w.hosts).toHaveLength(1);
+    expect(await w.backend.cloudPreview(1, [])).toEqual({ paints: [], invalid: [] });
+    expect(w.host().clouds[0]!.cancelled).toBe(1);
+    expect(await kindOf(running)).toBe('aborted');
+    expect(w.hosts).toHaveLength(1);
+    expect(w.host().clouds).toHaveLength(1);
+    // ホストの無い間の空の列はホストを作らない。
+    const fresh = world();
+    expect(await fresh.backend.cloudPreview(1, [])).toEqual({ paints: [], invalid: [] });
+    expect(fresh.hosts).toHaveLength(0);
+  });
+});
