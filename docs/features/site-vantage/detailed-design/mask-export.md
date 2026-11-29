@@ -273,7 +273,7 @@ AppImage と .deb の中身が展開済みのフォルダと同じ、という�
 #### 73.11.3. 手順と口
 
 - 起こし方: `launchMaskBundle(caseId, { output?, panoLevels?, project?, extraEnv? })` が見本を作業フォルダの `bundles/sample-office.bundle` に書き、`project` があれば隣に `sample-office.mask.json` を書き(引数は見本の `{ fileName, size, serial }`)、`SITE_VANTAGE_TEST_BUNDLE_PICK` と `SITE_VANTAGE_TEST_MASK_OUTPUT`(既定は作業フォルダの `out/masked.bundle`)を入れて起こし、「bundle を開く」で開く。main は `SITE_VANTAGE_TEST_MASK_OUTPUT` を起動のときに読むので(§73.8.6)、出力先は起動ごとに 1 つ。`runExport(a, output)` は起動のときの値と違う `output` を受けない。
-- 区画の編集はスペースクリアの客のセッションなので、操作パネルの `data-testid` はスペースクリアと同じ `hide-volume-*`。追加は「追加」→ 3D 表示の中央(当たらなければ中央から外へ格子に探した最初の点群の当たり)をクリック → 操作パネルの保存。保存の終わりは口 `mask()` の `editing` が偽になることで待つ。
+- 区画の編集はスペースクリアの客のセッションなので、操作パネルの `data-testid` はスペースクリアと同じ `hide-volume-*`。追加は「追加」→ 3D 表示の中央(当たらなければ中央から外へ格子に探した最初の点群の当たり)をクリック → 操作パネルの保存。保存の終わりは口 `mask()` の `editing` が偽になることで待つ。操作パネルの題(`hide-volume-ops-title`)は、マスクのセッションで「マスクを追加」「マスクを編集」、スペースクリアのセッションで「スペースクリアを追加」を見る(§62.28.2 の客の文言。埋め込みの姿だけで、浮かせた窓の題は見ない)。
 - 口: マスクの状態は main の口 `mask()`(§73.6.3)、セッションはスペースクリアの renderer の口 `hideVolume()` の `session`、IPC の記録は `ipcLog()`。
 - 書き出しの子の確かめ: `pgrep -f 'export.*<出力のファイル名>'`(CLI の引数に出力のパスが入る)。アプリを終えた後・取り消した後に 0 件になるまで待つ。
 - Node が無いとき(FT-5055)は `SITE_VANTAGE_NODE` に無いパスを入れて起こす(§73.7.2。PATH も見ないので必ず `nodeNotFound`)。

@@ -37,9 +37,11 @@ cases:
     spec_file: packages/app/e2e/mask.spec.ts
     precondition: "手順 MO。"
     steps:
+      - "mask-add を押し、操作パネルの hide-volume-ops-title の文字を読み、hide-volume-cancel を押す。"
       - "手順 MA。"
       - "行の data-id・mask-name・mask-summary と、sample-office.mask.json を読む。口 mask() の status を読む。"
     expected:
+      - "題は「マスクを追加」。キャンセルで口 mask() の editing が偽になり、行は増えない。"
       - "行が 1 つになる。"
       - "名前は「マスク 1」、要約は「ぼかす / 切り取り」。ファイルは version 3、volumes は 1 件で id が行と同じ・name が「マスク 1」、source の serial は sv-sample-0001・fileName は sample-office.bundle。status は ready。"
     cleanup: "§2.6"
@@ -55,11 +57,11 @@ cases:
     precondition: "手順 MO、手順 MA。ファイルの区画を控える。"
     steps:
       - "閉じて同じ user-data で起こし直し、bundle の行の instance-open を押して開き、区画 mask を開いて行を読む。"
-      - "行の mask-edit を押し、session の kind が edit になるのを待ち、属性編集のモードにする。hide-volume-name-input に「入口のマスク」を入れ、mask-attr-panorama-mosaic と mask-attr-cloud-fill を押し、hide-volume-save を押す。"
+      - "行の mask-edit を押し、session の kind が edit になるのを待ち、hide-volume-ops-title の文字を読み、属性編集のモードにする。hide-volume-name-input に「入口のマスク」を入れ、mask-attr-panorama-mosaic と mask-attr-cloud-fill を押し、hide-volume-save を押す。"
       - "mask-name・mask-summary と、ファイルの区画を読む。"
     expected:
       - "行は起こし直す前と同じ(id・名前・要約)。"
-      - "セッションが終わる。"
+      - "題は「マスクを編集」。保存でセッションが終わる。"
       - "名前は「入口のマスク」、要約は「モザイク / べた塗り」。ファイルの id は同じ、name・panorama.method(mosaic)・pointCloud.method(fill)が替わり、orientation・plane・shape・zBottom・zTop は控えと同じ。"
     cleanup: "§2.6"
 
@@ -71,11 +73,13 @@ cases:
     req_ref: "REQ-1221"
     design_ref: "機能設計 §73.3"
     spec_file: packages/app/e2e/mask.spec.ts
-    precondition: "手順 MO、手順 MA。区画 hideVolume でスペースクリアの立体を 1 つ置いて保存する。"
+    precondition: "手順 MO、手順 MA。"
     steps:
+      - "区画 hideVolume で hide-volume-add を押し、hide-volume-ops-title の文字を読む。3D 表示の中央をクリックして置き、hide-volume-save で保存する。"
       - "区画 mask で mask-add を押し、口 mask() の editing が真になるのを待つ。区画 hideVolume を開き、hide-volume-add と行の hide-volume-edit の aria-disabled を読み、hide-volume-add を押す。"
       - "区画 mask に戻って操作パネルの hide-volume-cancel を押す。区画 hideVolume で hide-volume-add を押し、区画 mask で mask-add と行の mask-edit の aria-disabled を読み、mask-add を押す。"
     expected:
+      - "題は「スペースクリアを追加」(マスクの区画を使った後でも、客の文言が出ない)。行が 1 つになる。"
       - "どちらも aria-disabled が true。押してもセッションは mask のまま(editing 真)で、スペースクリアの行は増えない。"
       - "どちらも aria-disabled が true。押しても mask の editing は偽のまま。"
     cleanup: "§2.6"
@@ -108,11 +112,11 @@ cases:
     precondition: "手順 MO(P: 版 3、source は見本の bundle の識別、volumes は水平の矩形 be-h・垂直 be-v(plane の origin [56, 68]・headingDeg 0)・自由 be-f(plane の u [1, 0, 0]・w [0, −0.6, 0.8])の 3 つ)。"
     steps:
       - "行の名前と、口 mask() の rows の readable を読む。mask-select-all と mask-show-outline-selected を押し、口 mask() の outlines を読む。ファイルの区画を控える。"
-      - "2 行目の mask-edit を押し、属性編集のモードで名前を「垂直の壁」にして保存する。"
+      - "2 行目の mask-edit を押し、hide-volume-ops-title の文字を読み、属性編集のモードで名前を「垂直の壁」にして保存する。"
       - "ファイルの区画を読む。"
     expected:
       - "行は 水平・垂直・自由 の順で、どれも readable。outlines は be-f・be-h・be-v の 3 つで、どれも segments が 0 より多い。"
-      - "2 行目の名前が「垂直の壁」になる。"
+      - "題は「マスクを編集」。2 行目の名前が「垂直の壁」になる。"
       - "名前は 水平・垂直の壁・自由。3 つとも orientation・plane・shape・zBottom・zTop が控えと同じ。be-h・be-f は区画の全体が控えと同じ。"
     cleanup: "§2.6"
 

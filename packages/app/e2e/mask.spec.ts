@@ -124,6 +124,11 @@ test('FT-5044 bundle を開くと区画「マスク」が押せ、空の一覧�
 test('FT-5045 追加 → 点群をクリック → 保存で行が 1 つ増え、bundle の隣に <名前>.mask.json ができる(version 3、volumes 1 件、source.serial が見本の serial)', async () => {
   test.setTimeout(6 * 60_000);
   const { app: a, path } = await openWithMask('FT-5045');
+  // 共有の操作パネルの題は客(マスク)の文言(詳細設計 §62.28.2)。置く前のセッションで見て、キャンセルしてから追加の手順を通す。
+  await a.testId('mask-add').click();
+  await expect(op(a, 'hide-volume-ops-title')).toHaveText('マスクを追加');
+  await op(a, 'hide-volume-cancel').click();
+  await expect.poll(async () => (await maskProbe(a))?.editing ?? null, { timeout: 15_000 }).toBe(false);
   await addMaskAtCenter(a);
   const rows = await maskRows(a);
   expect(rows).toHaveLength(1);
@@ -158,6 +163,7 @@ test('FT-5046 アプリを開き直すと行が残っている。編集で名前
 
   await a.testId('mask-row').first().getByTestId('mask-edit').click();
   await expect.poll(async () => (await session(a))?.kind ?? null, { timeout: 15_000 }).toBe('edit');
+  await expect(op(a, 'hide-volume-ops-title')).toHaveText('マスクを編集');
   await mode(a, 'attributes');
   await op(a, 'hide-volume-name-input').fill('入口のマスク');
   await op(a, 'mask-attr-panorama-mosaic').click();
@@ -182,6 +188,8 @@ test('FT-5047 スペースクリアのセッションの間は、マスクの「
   await a.openSection('hideVolume');
   await a.testId('hide-volume-add').click();
   await expect.poll(async () => (await session(a))?.placed ?? null, { timeout: 15_000 }).toBe(false);
+  // マスクの区画を開いた後でも、スペースクリアのセッションの題はスペースクリアの文言のまま(客の文言が漏れない)。
+  await expect(op(a, 'hide-volume-ops-title')).toHaveText('スペースクリアを追加');
   const box = (await a.testId('view-canvas').boundingBox())!;
   await a.page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect.poll(async () => (await session(a))?.placed ?? null, { timeout: 15_000 }).toBe(true);
@@ -254,6 +262,7 @@ test('FT-5049 bundle-editor の形の見本(水平の矩形・垂直・自由の
 
   await a.testId('mask-row').nth(1).getByTestId('mask-edit').click();
   await expect.poll(async () => (await session(a))?.kind ?? null, { timeout: 15_000 }).toBe('edit');
+  await expect(op(a, 'hide-volume-ops-title')).toHaveText('マスクを編集');
   await mode(a, 'attributes');
   await op(a, 'hide-volume-name-input').fill('垂直の壁');
   await saveMaskSession(a);

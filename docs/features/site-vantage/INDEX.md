@@ -300,12 +300,12 @@
 | | 　41.4. `<sv-floor-map>` に足すもの (L52) | 1.6KB | #floorPois = computed(() = floorPois(poi.shownPois… |
 | | 　41.5. 単体試験の方針 (L62) | 0.4KB | map-poi.ts の 3 つの関数(階の絞り込み・画面の外・重なりの順・描く順・当たりの重なり)… |
 | | 　41.6. 対応関係 (L67) | 0.4KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
-| [detailed-design/mask-export.md](detailed-design/mask-export.md) | (全体) | 34.9KB | 書き出しは core の sharp(native)を使うので、Electron のプロセスでは動か… |
+| [detailed-design/mask-export.md](detailed-design/mask-export.md) | (全体) | 35.2KB | 書き出しは core の sharp(native)を使うので、Electron のプロセスでは動か… |
 | | 　73.7. 書き出しの道具の見つけ方 (L3) | 2.5KB |  |
 | | 　73.8. 書き出し (L28) | 9.9KB | ファイル | 中身 | |
 | | 　73.9. 書き出しの画面(レンダラ) (L108) | 8.8KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
 | | 　73.10. 配布物(書き出しの道具の同梱) (L173) | 9.1KB | 配布物(Windows の exe と Ubuntu の AppImage・.deb)は、§73.7… |
-| | 　73.11. 機能試験(E2E)の見本と手順 (L252) | 4.0KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
+| | 　73.11. 機能試験(E2E)の見本と手順 (L252) | 4.3KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
 | [detailed-design/mask.md](detailed-design/mask.md) | (全体) | 36.5KB | 上位は統合の手順 4 の設計(docs/integration-step4-design.md)の … |
 | | 73. マスク (L3) | 0.4KB |  |
 | | 　73.1. 区画の形の換算 (L7) | 5.9KB | core の区画(Volume)と、スペースクリアと同じ編集の形(姿勢と局所の多角形)を行き来する純… |
@@ -970,7 +970,7 @@
 | | 　41.3. 描き方 (L31) | 1.6KB | 描く順(§20.5.3 に足す): 地 → 地図 → パノラマの印 → POI の印 → 選んだ P… |
 | | 　41.4. 操作と当たり (L40) | 1.1KB | 当たり: 描いた POI の四角(32 px)の中。重なれば上に描いたもの。POI の当たりをパノラ… |
 | | 　41.5. 試験の口 (L48) | 0.3KB | 口 F(floorMap())の drawn に、描いた POI の印の列 pois(ID・画面の中… |
-| [functional-design/mask.md](functional-design/mask.md) | (全体) | 11.1KB | 要件 §3.79(REQ-1217〜REQ-1223)を実現する。詳細設計は detailed-de… |
+| [functional-design/mask.md](functional-design/mask.md) | (全体) | 11.3KB | 要件 §3.79(REQ-1217〜REQ-1223)を実現する。詳細設計は detailed-de… |
 | | 73. マスク (L3) | 0.4KB |  |
 | | 　73.1. 構成 (L7) | 2.3KB | レンダラ                               main           … |
 | | 　73.2. 区画「マスク」 (L30) | 3.0KB | 右ツールバーのスペースクリアの隣に置く。IVION のサイトでは押せず、ツールチップは「マスク — … |
@@ -978,7 +978,7 @@
 | | 　73.4. 輪郭 (L77) | 0.4KB | 3D 表示(パノラマの表示を含む)に、スペースクリアの輪郭の層をもう 1 つ、橙で出す。出すのは輪郭… |
 | | 　73.5. 書き出し (L83) | 1.6KB | 1. 「書き出し…」を押すと保存のダイアログが出る(既定は <名前_masked.bundle)。同… |
 | | 　73.6. 守り (L100) | 0.5KB | bundle・プロジェクトのファイル・出力先のパスは main だけが持つ。レンダラからパスを受け取… |
-| | 　73.7. 試験 (L106) | 1.0KB | 要件 | 本書 | 機能試験 | |
+| | 　73.7. 試験 (L106) | 1.1KB | 要件 | 本書 | 機能試験 | |
 | [functional-design/measure-2.md](functional-design/measure-2.md) | (全体) | 9.0KB | IVION の計測にある編集の操作(全体の移動・回転、複製、色、説明、フォルダ)と表示の設定(名前・… |
 | | 　12.18. 計測の編集と表示の操作 (L3) | 8.7KB |  |
 | [functional-design/measure-coords.md](functional-design/measure-coords.md) | (全体) | 5.5KB | 計測の座標をサイト座標か地理座標(WGS 84 の経度・緯度と高さ)で出す(REQ-1200〜REQ… |
