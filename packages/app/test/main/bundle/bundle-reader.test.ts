@@ -368,3 +368,119 @@ describe('UT-9324 open を cancel すると bundle を閉じて状態を残さ�
     await h.close();
   });
 });
+
+describe('UT-9348 同じ作業フォルダで前の読み手の後始末が新しい読み手の解凍の後に走っても、新しい読み手の解凍は済む(詳細設計 §72.4)', () => {
+  it('2 つ目の解凍が done になり、読める', T, async () => {
+    const where = place();
+    const first = harness({ extract: stallOctree });
+    await first.summaryOf(where);
+    await vi.waitFor(() => expect(workFiles(where.workRoot).some((n) => n.endsWith('.part'))).toBe(true), { timeout: 20_000, interval: 5 });
+    // 2 つ目の octree は .part へ書き終えた後、1 つ目を閉じて(後始末が済むまで)から rename へ進む。
+    let firstClosed = false;
+    const second = harness({
+      extract: async (zip, entry, dest) => {
+        const result = await zip.extractToFile(entry, dest);
+        if (entry.name.endsWith('octree.bin')) {
+          await first.close();
+          firstClosed = true;
+        }
+        return result;
+      },
+    });
+    const s = await second.summaryOf(where);
+    expect(s.datasets[0]!.cloud!.ready).toBe(false);
+    const done = await second.extractDone();
+    expect(done.state).toBe('done');
+    expect(firstClosed).toBe(true);
+    const octree = file('cloud/octree.bin');
+    expect(await second.bytes({ kind: 'cloud', dataset: 0, file: 'octree' }, 0, octree.length)).toEqual(octree);
+    await second.close();
+    expect(workFiles(where.workRoot).filter((n) => n.endsWith('.part'))).toEqual([]);
+  });
+});
+
+describe('UT-9349 製品の解凍の道のまま、解凍の途中で閉じると closed が来て .part が残らない(詳細設計 §72.3.3)', () => {
+  it('opened の直後に close', T, async () => {
+    const where = place();
+    const h = harness();
+    await h.summaryOf(where);
+    // opened を送った直後に解凍が始まる(.part を作る前に close が届く)。
+    await h.close();
+    expect(h.messages.some((m) => m.t === 'extract' && m.state === 'done')).toBe(false);
+    expect(workFiles(where.workRoot).filter((n) => n.endsWith('.part'))).toEqual([]);
+    expect(openFilesUnder(where.workRoot)).toEqual([]);
+  });
+});
+
+describe('UT-9350 空きが足りないとき、開くフォルダ以外の作業フォルダを古い順に消して空きを作る(詳細設計 §72.4)', () => {
+  /** 作業の根に、ほかの bundle の解凍済みのフォルダを lastUsed つきで作る。 */
+  const oldDir = async (workRoot: string, size: number, lastUsed: number): Promise<string> => {
+    const dir = await new WorkStore(workRoot, { now: () => lastUsed }).prepare({ path: `/other/${size}.bundle`, size, mtimeMs: 1 });
+    writeFileSync(join(dir, 'd0-octree.bin'), Buffer.alloc(size));
+    return dir;
+  };
+
+  it('一番古いフォルダを消して足りれば、次に古いフォルダは残して開く', T, async () => {
+    const where = place();
+    const oldest = await oldDir(where.workRoot, 100, 10);
+    const older = await oldDir(where.workRoot, 200, 20);
+    // 一番古いフォルダが残っている間だけ空きが足りない。
+    const h = harness({ store: (root) => new WorkStore(root, { freeBytes: async () => (existsSync(oldest) ? 1000 : 1e15) }) });
+    const m = await h.open(where);
+    expect(m.t).toBe('opened');
+    expect(existsSync(oldest)).toBe(false);
+    expect(existsSync(older)).toBe(true);
+    await h.extractDone();
+    await h.close();
+  });
+
+  it('全部消しても足りなければ noSpace(数は最後に確かめた値)で、開こうとしたフォルダも残らない', T, async () => {
+    const where = place();
+    const a = await oldDir(where.workRoot, 100, 10);
+    const b = await oldDir(where.workRoot, 200, 20);
+    let checks = 0;
+    const h = harness({ store: (root) => new WorkStore(root, { freeBytes: async () => 1000 + checks++ }) });
+    const m = await h.open(where);
+    const need = file('cloud/hierarchy.bin').length + file('cloud/octree.bin').length + WORK_FREE_MARGIN_BYTES;
+    // 消す前・a を消した後・b を消した後の 3 回確かめる。
+    expect(failedError(m)).toEqual({ kind: 'noSpace', needBytes: need, freeBytes: 1002 });
+    expect([existsSync(a), existsSync(b)]).toEqual([false, false]);
+    expect(workFiles(where.workRoot)).toEqual([]);
+    expect(readdirSync(where.workRoot)).toEqual([]);
+    await h.close();
+  });
+});
+
+describe('UT-9351 serial が空の bundle は failed(invalid、code は SERIAL)で、作業フォルダへ何も解凍しない(詳細設計 §72.3.3)', () => {
+  it('空の文字列と空白だけ', T, async () => {
+    for (const serial of ['', '  ']) {
+      // bundle_<serial>.json の名前は見本のまま、中の serial だけを替える(core は中の serial が文字列ならそれを使う)。
+      const input: Record<string, Uint8Array> = {};
+      for (const [name, bytes] of sample.files) input[name] = new Uint8Array(bytes);
+      const site = `bundle_${SAMPLE_SERIAL}.json`;
+      input[site] = new TextEncoder().encode(JSON.stringify({ ...JSON.parse(sample.files.get(site)!.toString('utf8')), serial }));
+      const where = place(Buffer.from(zipSync(input)));
+      const h = harness();
+      expect(failedError(await h.open(where)), JSON.stringify(serial)).toEqual({ kind: 'invalid', code: 'SERIAL' });
+      expect(h.messages.some((m) => m.t === 'extract')).toBe(false);
+      expect(workFiles(where.workRoot)).toEqual([]);
+      await h.close();
+    }
+  });
+});
+
+describe('UT-9352 cloud・gridmap の file が知らない値の read は failed(invalid)(詳細設計 §72.3.3)', () => {
+  it('constructor・png・toString・hierarchy', T, async () => {
+    const h = harness();
+    await h.summaryOf(place());
+    await h.extractDone();
+    const cases = [
+      { kind: 'cloud', dataset: 0, file: 'constructor' },
+      { kind: 'cloud', dataset: 0, file: 'png' },
+      { kind: 'gridmap', dataset: 0, file: 'toString' },
+      { kind: 'gridmap', dataset: 0, file: 'hierarchy' },
+    ] as unknown as BundleFileRef[];
+    for (const ref of cases) expect(failedError(await h.read(ref, 0, 1)), JSON.stringify(ref)).toEqual({ kind: 'invalid' });
+    await h.close();
+  });
+});

@@ -1,12 +1,13 @@
 // bundle の読み取りプロセスの中身(詳細設計 §72.3・§72.4・§72.8)。Electron に依らず、メッセージを受けて send で返す。
 // 要求は待ち行列に並べず、来た順にそれぞれ非同期に処理する(点群のノードの読みが、パノラマの読みや解凍の後ろに並ばない)。
 // handle は例外を外へ投げない(全部 failed にする)。読み取りプロセスを落とさないため。
+import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { BundleFileRef, BundleSummary, BundleSummaryDataset, BundleSummaryMap, FromReader, ReaderError, ReaderErrorKind, ToReader } from '../reader-protocol.ts';
 import { Bundle, BundleEditorError, ERROR_CODES, type MapEntries, type ZipEntry, type ZipReader, mapEntries, readSiteMaps, readSiteModel } from './be-read.ts';
-import { PART_SUFFIX, WORK_FREE_MARGIN_BYTES, WorkStore, workFileName } from './work-store.ts';
+import { WORK_FREE_MARGIN_BYTES, WorkStore, partFileName, workFileName } from './work-store.ts';
 
 /** メモリに持つ .nvr の本数(パノラマとカラーの地図で共通。§72.3)。 */
 export const NVR_KEEP = 4;
@@ -95,6 +96,8 @@ export class BundleReader {
   #opening = false;
   /** close のたびに 1 増やす。開いている途中に閉じられたら、開いた bundle を捨てる。 */
   #epoch = 0;
+  /** この読み手の書きかけの名前に入れる値(§72.4)。同じ作業フォルダを使うほかの読み手の .part と取り合わない。 */
+  readonly #partTag = `${process.pid}-${randomBytes(4).toString('hex')}`;
 
   constructor(send: (message: FromReader) => void, deps: BundleReaderDeps = {}) {
     this.#send = send;
@@ -179,6 +182,8 @@ export class BundleReader {
     let state: OpenState | null = null;
     try {
       if (bundle.kind === 'nvd') throw new ReaderFailure({ kind: 'unsupported', code: 'NVD' });
+      // 記録の鍵は serial から作るので、空の serial の bundle は全部が同じ鍵になり、別の現場の記録が混ざる。開かない(§72.3.3・§72.6.1)。
+      if (bundle.site.serial.trim() === '') throw new ReaderFailure({ kind: 'invalid', code: 'SERIAL' });
       const model = await readSiteModel(bundle);
       const siteMaps = await readSiteMaps(bundle, model.floors);
       const maps = bundle.datasets.map((ds) => mapEntries(bundle, ds));
@@ -212,8 +217,13 @@ export class BundleReader {
         ready.push(missing.length === 0);
       }
       if (needBytes > 0) {
-        const freeBytes = await store.freeBytes();
-        if (needBytes + WORK_FREE_MARGIN_BYTES > freeBytes) throw new ReaderFailure({ kind: 'noSpace', needBytes: needBytes + WORK_FREE_MARGIN_BYTES, freeBytes });
+        // 足りなければ、開くフォルダ以外の作業フォルダを古い順に消して空きを作る。それでも足りなければ、作ったフォルダも残さずに断る(§72.4)。
+        const required = needBytes + WORK_FREE_MARGIN_BYTES;
+        const freeBytes = await store.reclaim(required, dir);
+        if (required > freeBytes) {
+          await store.removeIfEmpty(dir);
+          throw new ReaderFailure({ kind: 'noSpace', needBytes: required, freeBytes });
+        }
       }
 
       const tiledMaps: BundleSummaryMap[] = [];
@@ -282,7 +292,7 @@ export class BundleReader {
       try {
         for (const f of files) {
           const name = workFileName(dataset, f);
-          const part = join(state.dir, name + PART_SUFFIX);
+          const part = join(state.dir, partFileName(name, this.#partTag));
           current = part;
           try {
             await this.#extract(state.bundle.reader, cloud.entries[f], part);
@@ -317,6 +327,8 @@ export class BundleReader {
     if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0) throw invalid();
     switch (ref.kind) {
       case 'cloud': {
+        // file は型の外の値(constructor など)で引かない。
+        if (ref.file !== 'hierarchy' && ref.file !== 'octree') throw invalid();
         const cloud = state.clouds[ref.dataset];
         const entry = cloud?.entries[ref.file];
         if (cloud === null || cloud === undefined || entry === undefined) throw invalid();
@@ -337,6 +349,7 @@ export class BundleReader {
         return copyRange(await this.#nvr(state, entry), offset, length);
       }
       case 'gridmap': {
+        if (ref.file !== 'png' && ref.file !== 'yaml') throw invalid();
         const entry = state.maps[ref.dataset]?.[ref.file];
         if (entry === undefined) throw invalid();
         checkRange(entry.uncompressedSize, offset, length);
@@ -377,7 +390,7 @@ export class BundleReader {
     return loading;
   }
 
-  /** 閉じる(§72.3): 解凍を止めて .part を消し、開いたファイルと bundle を閉じ、待っている要求を aborted にして closed を送る。 */
+  /** 閉じる(§72.3): 解凍を止めて自分の .part を消し、開いたファイルと bundle を閉じ、待っている要求を aborted にして closed を送る。 */
   async #close(): Promise<void> {
     const state = this.#state;
     this.#state = null;
@@ -396,8 +409,9 @@ export class BundleReader {
         cloud.handles.clear();
       }
       state.nvr.clear();
-      for (const name of await fsp.readdir(state.dir).catch(() => [] as string[])) {
-        if (name.endsWith(PART_SUFFIX)) await fsp.rm(join(state.dir, name), { force: true }).catch(() => undefined);
+      // 自分の名前の .part だけを消す(同じフォルダで解凍しているほかの読み手の書きかけを消さない。§72.4)。
+      for (const name of [...new Set(state.clouds.flatMap((cloud, dataset) => (cloud === null ? [] : cloud.missing.map((f) => workFileName(dataset, f)))))]) {
+        await fsp.rm(join(state.dir, partFileName(name, this.#partTag)), { force: true }).catch(() => undefined);
       }
     }
     this.#post({ t: 'closed' });

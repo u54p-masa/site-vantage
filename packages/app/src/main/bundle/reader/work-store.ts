@@ -26,6 +26,9 @@ export const workFileName = (dataset: number, file: 'hierarchy' | 'octree'): str
 
 /** 書きかけの接尾辞(§72.4)。 */
 export const PART_SUFFIX = '.part';
+
+/** 書きかけの名前: `<名前>.<tag>.part`。tag は読み手ごとの値(`<pid>-<乱数>`)で、読み手は自分の tag の .part だけを消す(§72.4)。 */
+export const partFileName = (name: string, tag: string): string => `${name}.${tag}${PART_SUFFIX}`;
 const META_FILE = 'meta.json';
 
 export class WorkStore {
@@ -78,6 +81,30 @@ export class WorkStore {
       await fsp.rm(e.dir, { recursive: true, force: true });
       total -= e.size;
     }
+  }
+
+  /**
+   * 空きが requiredBytes に足りるまで、keepDir 以外のフォルダを lastUsed の古い順に 1 つずつ消し、そのたびに空きを確かめ直す(§72.4)。
+   * 最後に確かめた空きを返す(全部消しても足りなければ、足りないままの値)。meta.json が読めないフォルダは一番古いものとして扱う。
+   */
+  async reclaim(requiredBytes: number, keepDir: string): Promise<number> {
+    let free = await this.freeBytes();
+    if (requiredBytes <= free) return free;
+    const entries: { dir: string; lastUsed: number }[] = [];
+    for (const dir of await this.#dirs()) if (dir !== keepDir) entries.push({ dir, lastUsed: await lastUsedOf(dir) });
+    entries.sort((a, b) => a.lastUsed - b.lastUsed);
+    for (const e of entries) {
+      await fsp.rm(e.dir, { recursive: true, force: true });
+      free = await this.freeBytes();
+      if (requiredBytes <= free) break;
+    }
+    return free;
+  }
+
+  /** フォルダに meta.json のほか何も無ければ消す(開けなかったときに、prepare が作ったフォルダを残さない。§72.4)。 */
+  async removeIfEmpty(dir: string): Promise<void> {
+    const names = await readdirOrEmpty(dir);
+    if (names.every((n) => n === META_FILE)) await fsp.rm(dir, { recursive: true, force: true });
   }
 
   /** root のある所の空き。既定は fs.statfs の bavail × bsize。 */
