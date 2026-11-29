@@ -2,6 +2,8 @@
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron';
 import {
   type AuthView,
+  BUNDLE_CAPABILITIES,
+  type BundleProgress,
   CHANNELS,
   type ConnectivityChanged,
   type OfflineReason,
@@ -14,6 +16,7 @@ import {
   type DatasetOpened,
   type InstanceList,
   type InstanceView,
+  IVION_CAPABILITIES,
   type PoiIcon,
   type PoiList,
   type SettingsInfo,
@@ -89,6 +92,13 @@ import { type OfflineStore, SiteSession, readJsonArray } from './site-session.ts
 import type { SiteSource } from './site-source.ts';
 import type { VolumeStore } from './volume-store.ts';
 import type { ViewerBackendHooks } from './viewer/viewer-service.ts';
+import { BUNDLE_SITE_ID, datasetIdOf } from './bundle/bundle-rows.ts';
+import { BundleSession } from './bundle/bundle-session.ts';
+import { type BundleStore, bundleFileExists, bundleRecordKey, bundleView } from './bundle/bundle-store.ts';
+import type { BundleReaderClient, ExtractEvent } from './bundle/reader-client.ts';
+import type { BundleSummary } from './bundle/reader-protocol.ts';
+import { BUNDLE_WORK_LIMIT_BYTES } from './bundle/reader/work-store.ts';
+import type { BundleRecord } from './settings-store.ts';
 
 export interface IpcHandlers {
   settingsGet(): SettingsInfo;
@@ -143,6 +153,8 @@ export interface IpcHandlers {
   poisUpdate(handle: number, updates: readonly PoiUpdate[]): Promise<PoiWriteResult>;
   poisDelete(handle: number, ids: readonly number[]): Promise<PoiDeleteResult>;
   poisGroups(handle: number): Promise<PoiGroupTree>;
+  /** 手元の bundle の行を足す(詳細設計 §72.6.4)。取り消しは null。 */
+  bundlesAdd(): Promise<InstanceView | null>;
 }
 
 /** 送り手の検査: アプリのウィンドウの主フレームで、URL が app://site-vantage/ で始まる。 */
@@ -359,6 +371,8 @@ export function registerIpc(ipcMain: Pick<IpcMain, 'handle'>, getApp: () => WebC
     return handlers.poisDelete(handleId, need(parsePoiIds(v)));
   });
   handle(POI_CHANNELS.groups, (h) => handlers.poisGroups(intId(h)));
+  // 手元の bundle(詳細設計 §72.6.5)。パスは main がダイアログで決めるので、レンダラの引数は見ない。
+  handle(CHANNELS.bundlesAdd, () => handlers.bundlesAdd());
 }
 
 /**
@@ -475,6 +489,18 @@ export interface BackendDeps {
   readonly plates?: PlateBackendHooks;
   /** パノラマの表示と 2D フロアマップ(詳細設計 §21.3.4): 開いたサイトと PIN の読み手を渡し、閉じる・ログイン状態の喪失を伝える。 */
   readonly viewer?: ViewerBackendHooks;
+  /** 手元の bundle の行(詳細設計 §72.6.4)。下の bundle の口と同じく省ける。無ければ bundle の入口は使えない。 */
+  readonly bundles?: BundleStore;
+  /** ファイルを選ぶダイアログ。取り消しは null。 */
+  readonly pickBundle?: () => Promise<string | null>;
+  /** 読み取りプロセスを起こす(§72.5.1)。onExtract は解凍の通知、onExit は子の終了。 */
+  readonly openReader?: (hooks: { readonly onExtract: (event: ExtractEvent) => void; readonly onExit: () => void }) => BundleReaderClient;
+  /** 作業フォルダの根(userData/bundle-work。§72.4)。 */
+  readonly bundleWorkRoot?: string;
+  /** ファイルがあるか(既定は bundleFileExists)。 */
+  readonly fileExists?: (path: string) => boolean;
+  /** bundle:progress(§72.6.5)。 */
+  readonly sendBundleProgress?: (event: BundleProgress) => void;
 }
 
 interface Connection {
@@ -502,6 +528,12 @@ export class Backend implements IpcHandlers, SiteScopes {
   #session: SiteSource | null = null;
   /** 開いているサイトが IVION のサイトのときだけ #session と同じもの。IVION にしか無い操作はこちらから呼ぶ(§72.1)。 */
   #ivion: SiteSession | null = null;
+  /** 開いているサイトが bundle のときだけ #session と同じもの(§72.6.4)。 */
+  #bundle: BundleSession | null = null;
+  /** bundle を開いている途中の読み取りプロセス(siteClose で閉じる。§72.6.4)。 */
+  #pendingReader: BundleReaderClient | null = null;
+  /** 開いているサイトの記録の鍵(IVION はインスタンスの ID、bundle は bundleRecordKey(serial)。§72.6.1)。 */
+  #recordKey: string | null = null;
   /** 開いているサイトの取り回し番号・インスタンス ID・サイト ID の組(体積の記録の対象。§11.1)。 */
   #volumeTarget: { readonly handle: number; readonly instanceId: string; readonly siteId: number } | null = null;
   /** 開いているサイトの ID(計測の口が引く)。 */
@@ -621,21 +653,26 @@ export class Backend implements IpcHandlers, SiteScopes {
   #view(id: string, url: string, name: string): InstanceView {
     const client = this.#connections.get(id)?.client;
     const reason = this.#reasonOf(id);
-    return { id, url, name, auth: client?.view.state ?? 'loggedOut', connectivity: reason === null ? 'online' : 'offline', reason, lastOnlineAt: client?.lastOnlineAt ?? null };
+    return { id, kind: 'ivion', url, name, auth: client?.view.state ?? 'loggedOut', connectivity: reason === null ? 'online' : 'offline', reason, lastOnlineAt: client?.lastOnlineAt ?? null };
   }
 
   settingsGet(): SettingsInfo {
     return { settings: this.#deps.settings.settings, osLanguage: this.#deps.osLanguage, encryptionAvailable: this.#deps.tokens.encryptionAvailable, loadFailed: this.#deps.settings.loadFailed };
   }
 
-  /** クロップの箱とドールハウスの状態はインスタンスが登録済みのときだけ受け、タイル化の条件は今の値と合わせて確かめる(詳細設計 §10.3.1・§12.3.2・§19.2.2)。キャッシュの上限は確かめてから当てる(§8.3)。 */
+  /** サイトごとの設定の鍵: 登録済みの IVION のインスタンスか、今開いている bundle の記録の鍵(詳細設計 §72.6.4)。 */
+  #acceptsRecordKey(id: string): boolean {
+    return this.#deps.instances.get(id) !== undefined || (this.#bundle !== null && this.#recordKey === id);
+  }
+
+  /** クロップの箱とドールハウスの状態はインスタンスが登録済み(か開いている bundle の鍵)のときだけ受け、タイル化の条件は今の値と合わせて確かめる(詳細設計 §10.3.1・§12.3.2・§19.2.2)。キャッシュの上限は確かめてから当てる(§8.3)。 */
   async settingsUpdate(patch: SettingsPatch): Promise<SettingsUpdated> {
-    if (patch.crop !== undefined && this.#deps.instances.get(patch.crop.instanceId) === undefined) throw badArgument();
-    if (patch.paneCrop !== undefined && this.#deps.instances.get(patch.paneCrop.instanceId) === undefined) throw badArgument();
-    if (patch.hideVolume !== undefined && this.#deps.instances.get(patch.hideVolume.instanceId) === undefined) throw badArgument();
-    if (patch.physicsVoxel !== undefined && this.#deps.instances.get(patch.physicsVoxel.instanceId) === undefined) throw badArgument();
-    if (patch.dollhouse !== undefined && this.#deps.instances.get(patch.dollhouse.instanceId) === undefined) throw badArgument();
-    if (patch.poiFilter !== undefined && this.#deps.instances.get(patch.poiFilter.instanceId) === undefined) throw badArgument();
+    if (patch.crop !== undefined && !this.#acceptsRecordKey(patch.crop.instanceId)) throw badArgument();
+    if (patch.paneCrop !== undefined && !this.#acceptsRecordKey(patch.paneCrop.instanceId)) throw badArgument();
+    if (patch.hideVolume !== undefined && !this.#acceptsRecordKey(patch.hideVolume.instanceId)) throw badArgument();
+    if (patch.physicsVoxel !== undefined && !this.#acceptsRecordKey(patch.physicsVoxel.instanceId)) throw badArgument();
+    if (patch.dollhouse !== undefined && !this.#acceptsRecordKey(patch.dollhouse.instanceId)) throw badArgument();
+    if (patch.poiFilter !== undefined && !this.#acceptsRecordKey(patch.poiFilter.instanceId)) throw badArgument();
     if (!this.#deps.settings.acceptsTiledPatch(patch)) throw badArgument();
     if (!this.#deps.settings.acceptsBimPatch(patch)) throw badArgument();
     if (patch.cacheLimits !== undefined) {
@@ -649,7 +686,25 @@ export class Backend implements IpcHandlers, SiteScopes {
   }
 
   instancesList(): InstanceList {
-    return { instances: this.#deps.instances.list().map((i) => this.#view(i.id, i.url, i.name)), selectedId: this.#selectedId };
+    // IVION の行の後に bundle の行を並べる(§72.6.4)。
+    const exists = this.#deps.fileExists ?? bundleFileExists;
+    const bundles = (this.#deps.bundles?.list() ?? []).map((r) => bundleView(r, exists(r.path)));
+    return { instances: [...this.#deps.instances.list().map((i) => this.#view(i.id, i.url, i.name)), ...bundles], selectedId: this.#selectedId };
+  }
+
+  /** 選んでいる bundle の行(IVION のインスタンスを選んでいれば undefined)。 */
+  #selectedBundle(): BundleRecord | undefined {
+    return this.#selectedId === null ? undefined : this.#deps.bundles?.get(this.#selectedId);
+  }
+
+  /** bundle の行を足す(§72.6.4)。中身は確かめない(確かめは開くとき)。 */
+  async bundlesAdd(): Promise<InstanceView | null> {
+    const { bundles, pickBundle } = this.#deps;
+    if (bundles === undefined || pickBundle === undefined) throw new IvionError('unsupported');
+    const path = await pickBundle();
+    if (path === null) return null;
+    const row = bundles.add(path);
+    return bundleView(row, (this.#deps.fileExists ?? bundleFileExists)(row.path));
   }
 
   instancesAdd(url: string, name: string | undefined): InstanceView {
@@ -661,6 +716,15 @@ export class Backend implements IpcHandlers, SiteScopes {
   }
 
   async instancesRemove(instanceId: string): Promise<void> {
+    if (this.#deps.bundles?.get(instanceId) !== undefined) {
+      // bundle の行は行だけを消す。記録と作業フォルダは消さない(§72.6.4)。
+      if (this.#selectedId === instanceId) {
+        this.siteClose();
+        this.#selectedId = null;
+      }
+      this.#deps.bundles.remove(instanceId);
+      return;
+    }
     const url = this.#deps.instances.get(instanceId)?.url;
     if (url === undefined) throw badArgument();
     const removing = Promise.all([this.#deps.cache.removeInstance(instanceId), this.#deps.ai?.instanceRemoved(url), this.#deps.plates?.instanceRemoved(instanceId)]);
@@ -686,6 +750,13 @@ export class Backend implements IpcHandlers, SiteScopes {
   }
 
   instancesSelect(instanceId: string | null): AuthView {
+    if (instanceId !== null && this.#deps.bundles?.get(instanceId) !== undefined) {
+      // bundle の行は通信をしない。今の画面の流れを通すため loggedIn を返す(§72.6.4)。
+      this.siteClose();
+      this.#selectedId = instanceId;
+      this.#siteIds = new Set();
+      return { state: 'loggedIn' };
+    }
     if (instanceId !== null && !this.#connections.has(instanceId)) throw badArgument();
     this.siteClose();
     this.#selectedId = instanceId;
@@ -725,6 +796,8 @@ export class Backend implements IpcHandlers, SiteScopes {
   }
 
   async sitesList(): Promise<SiteList> {
+    const bundle = this.#selectedBundle();
+    if (bundle !== undefined) return { sites: [{ id: BUNDLE_SITE_ID, name: bundle.name, description: '' }] };
     const { client } = this.#selected();
     const selected = this.#selectedId as string;
     const reason = this.#reasonOf(selected);
@@ -766,6 +839,8 @@ export class Backend implements IpcHandlers, SiteScopes {
   }
 
   async siteOpen(siteId: number): Promise<SiteOpened> {
+    const bundle = this.#selectedBundle();
+    if (bundle !== undefined) return this.#openBundle(bundle, siteId);
     const { client } = this.#selected();
     if (!this.#siteIds.has(siteId)) throw badArgument();
     this.siteClose();
@@ -780,11 +855,12 @@ export class Backend implements IpcHandlers, SiteScopes {
     const session = this.#newSession(client, instanceId, siteId, this.#gate, this.#openGate, null);
     this.#session = session;
     this.#ivion = session;
+    this.#recordKey = instanceId;
     this.#sessionSiteId = siteId;
     this.#scope = { instanceUrl: this.#deps.instances.get(instanceId)?.url ?? '', siteId };
     try {
       const old = this.#oldVersion.get(instanceId) === true;
-      const opened = { handle: session.handle, datasets: await session.listDatasets(old) };
+      const opened = { handle: session.handle, datasets: await session.listDatasets(old), recordKey: instanceId, capabilities: IVION_CAPABILITIES };
       this.#deps.cache.scheduleAutoCheck(instanceId, siteId);
       if (this.#session === session) {
         this.#volumeTarget = { handle: session.handle, instanceId, siteId };
@@ -804,12 +880,13 @@ export class Backend implements IpcHandlers, SiteScopes {
     const session = this.#newSession(client, instanceId, siteId, this.#gate, this.#openGate, this.#deps.cache.offlineStore(pin));
     this.#session = session;
     this.#ivion = session;
+    this.#recordKey = instanceId;
     // 計測の記録もこの PC にあるので、キャッシュから開いたサイトでも引く。
     this.#sessionSiteId = siteId;
     // 3D モデルの保存先(ローカル)もこの PC にあるので、キャッシュから開いたサイトでも配置の範囲を渡す。
     this.#scope = { instanceUrl: this.#deps.instances.get(instanceId)?.url ?? '', siteId };
     try {
-      const opened = { handle: session.handle, datasets: await session.listDatasets(), offline: reason };
+      const opened = { handle: session.handle, datasets: await session.listDatasets(), offline: reason, recordKey: instanceId, capabilities: IVION_CAPABILITIES };
       // 体積の記録はこの PC にあるので、キャッシュから開いたサイトでも読み書きできる。
       if (this.#session === session) {
         this.#volumeTarget = { handle: session.handle, instanceId, siteId };
@@ -820,6 +897,62 @@ export class Backend implements IpcHandlers, SiteScopes {
       if (this.#session === session) this.siteClose();
       throw error;
     }
+  }
+
+  /**
+   * 手元の bundle を開く(詳細設計 §72.6.4)。読み取りプロセスを起こして open を送り、要約から BundleSession を作る。
+   * 待っている間に別の siteOpen・選択・行の削除・閉じるが走ったら(siteClose が #pendingReader を閉じる)aborted。開けなければ読み取りプロセスを閉じて誤りをそのまま返す。
+   */
+  async #openBundle(row: BundleRecord, siteId: number): Promise<SiteOpened> {
+    const { openReader, bundleWorkRoot } = this.#deps;
+    if (siteId !== BUNDLE_SITE_ID) throw badArgument();
+    if (openReader === undefined || bundleWorkRoot === undefined) throw new IvionError('unsupported');
+    this.siteClose();
+    const generation = ++this.#openGeneration;
+    if (!(this.#deps.fileExists ?? bundleFileExists)(row.path)) throw new IvionError('notFound');
+    const handle = this.#nextHandle++;
+    // opened からセッションを作るまでに届く解凍の通知と子の終了は控え、作った後に順に渡す(§72.5.3)。
+    let session: BundleSession | null = null;
+    const early: (ExtractEvent | null)[] = [];
+    const deliver = (s: BundleSession, event: ExtractEvent): void => {
+      s.noteExtract(event);
+      this.#deps.sendBundleProgress?.({ handle, datasetId: datasetIdOf(event.dataset), done: event.done, total: event.total, state: event.state });
+    };
+    const reader = openReader({
+      onExtract: (event) => (session === null ? void early.push(event) : deliver(session, event)),
+      onExit: () => (session === null ? void early.push(null) : session.noteReaderExit()),
+    });
+    this.#pendingReader = reader;
+    let summary: BundleSummary;
+    try {
+      summary = await reader.open(row.path, bundleWorkRoot, BUNDLE_WORK_LIMIT_BYTES);
+    } catch (error) {
+      reader.close();
+      if (this.#pendingReader === reader) this.#pendingReader = null;
+      throw error;
+    }
+    // 待つ間に siteClose が読み取りプロセスを閉じていれば open は aborted で返るが、届いた後の取り消しもここで捨てる。
+    if (this.#pendingReader !== reader || generation !== this.#openGeneration || this.#selectedId !== row.id) {
+      if (this.#pendingReader === reader) this.#pendingReader = null;
+      reader.close();
+      throw new IvionError('aborted');
+    }
+    this.#pendingReader = null;
+    const s = new BundleSession({ handle, summary, reader, gate: this.#gate, onDecompressed: () => void this.#decompressed++ });
+    session = s;
+    for (const event of early.splice(0)) {
+      if (event === null) s.noteReaderExit();
+      else deliver(s, event);
+    }
+    const recordKey = bundleRecordKey(summary.serial);
+    this.#session = s;
+    this.#bundle = s;
+    this.#recordKey = recordKey;
+    this.#sessionSiteId = BUNDLE_SITE_ID;
+    this.#volumeTarget = { handle, instanceId: recordKey, siteId: BUNDLE_SITE_ID };
+    // ビューアにだけ知らせる。AI・メッシュ・BIM・プレートと 3D モデルの聞き手には知らせない(§72.6.4)。
+    this.#deps.viewer?.siteOpened({ handle, siteId: BUNDLE_SITE_ID, source: s, pinned: null, offline: false, disk: null });
+    return { handle, datasets: await s.listDatasets(), recordKey, capabilities: BUNDLE_CAPABILITIES };
   }
 
   #newSession(client: IvionClient, instanceId: string, siteId: number, gate: ReadGate, openGate: ReadGate, offline: OfflineStore | null): SiteSession {
@@ -868,8 +1001,13 @@ export class Backend implements IpcHandlers, SiteScopes {
     // 簡易物理の索引の書きかけを捨てる(詳細設計 §65.5.2)。
     this.#deps.physicsIndex?.abortPut();
     this.#session?.close();
+    // bundle を開いている途中なら読み取りプロセスを閉じる(open は aborted で返る。§72.6.4)。
+    this.#pendingReader?.close();
+    this.#pendingReader = null;
     this.#session = null;
     this.#ivion = null;
+    this.#bundle = null;
+    this.#recordKey = null;
     this.#volumeTarget = null;
     this.#scope = null;
     if (wasOpen) this.#emitSite(null);
@@ -925,6 +1063,8 @@ export class Backend implements IpcHandlers, SiteScopes {
   /** 開いているサイトの番号を配置の範囲へ引く。閉じた番号は aborted(詳細設計 §14.4.1)。 */
   placementScope(handle: number): PlacementScope {
     this.#open(handle);
+    // bundle のサイトは 3D モデルを持たない(§72.6.4)。
+    if (this.#bundle !== null) throw new IvionError('unsupported');
     return this.#scope as PlacementScope;
   }
 
@@ -992,6 +1132,8 @@ export class Backend implements IpcHandlers, SiteScopes {
   }
 
   async cachePin(handle: number, includePois: boolean): Promise<string> {
+    // bundle の行を選んでいれば、開いている番号なら unsupported、でなければ aborted(§72.6.4)。
+    if (this.#selectedBundle() !== undefined) this.#openIvion(handle);
     const session = this.#session;
     const instanceId = this.#selectedId;
     // ログインが無ければ forbidden、接続できなければ offline を先に返す(ログアウト・オフラインで PIN していないサイトは閉じているため)。
@@ -1016,6 +1158,7 @@ export class Backend implements IpcHandlers, SiteScopes {
 
   /** サイトごとのダウンロード(詳細設計 §49.3)。開いていないサイトでもよく、POI を含める。名前は sites:list で控えた行から取り、一覧に無いサイトは拒む。 */
   async cacheDownload(request: CacheDownloadRequest): Promise<string> {
+    if (this.#deps.bundles?.get(request.instanceId) !== undefined) throw new IvionError('unsupported');
     const reason = this.#reasonOf(request.instanceId);
     if (reason === 'notLoggedIn') throw new IvionError('forbidden');
     if (reason === 'unreachable') throw new IvionError('offline');
@@ -1064,6 +1207,7 @@ export class Backend implements IpcHandlers, SiteScopes {
 
   /** インスタンス単位・サイト単位の削除(詳細設計 §35.3)。PIN の行を除いたら、オフラインで開いているそのサイトを閉じる。 */
   async cacheDeleteScope(request: CacheDeleteRequest): Promise<CacheDeleteResult> {
+    if (this.#deps.bundles?.get(request.instanceId) !== undefined) throw new IvionError('unsupported');
     const { removedPinRecords, ...result } = await this.#deps.cache.deleteScope(request);
     for (const pin of removedPinRecords) this.#closeIfOfflinePinGone(pin.instanceId, pin.siteId);
     return result;
@@ -1151,11 +1295,11 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#deps.volumes.delete(t.instanceId, t.siteId, id);
   }
 
-  /** 計測の口のサイト: 開いているサイトの handle を、選択中のインスタンスとサイト ID に引く(§13.4)。 */
+  /** 計測の口のサイト: 開いているサイトの handle を、記録の鍵(IVION はインスタンスの ID)とサイト ID に引く(§13.4・§72.6.1)。 */
   #measureSite(handle: number): { readonly instanceId: string; readonly siteId: number } {
     this.#open(handle);
-    if (this.#selectedId === null) throw new IvionError('aborted');
-    return { instanceId: this.#selectedId, siteId: this.#sessionSiteId };
+    if (this.#recordKey === null) throw new IvionError('aborted');
+    return { instanceId: this.#recordKey, siteId: this.#sessionSiteId };
   }
 
   /** 開いているサイトの handle を選択中のインスタンスとサイト ID に引く(プロジェクトの口。詳細設計 §63.3.2)。閉じた番号は aborted。 */
@@ -1163,9 +1307,15 @@ export class Backend implements IpcHandlers, SiteScopes {
     return this.#measureSite(handle);
   }
 
-  /** 選択中のインスタンス ID(詳細設計 §63.3.2)。 */
+  /** 選択中のインスタンス ID(詳細設計 §63.3.2)。bundle の行を選んでいれば、開いている bundle の記録の鍵(開いていなければ null。§72.6.4)。 */
   selectedInstanceId(): string | null {
+    if (this.#selectedBundle() !== undefined) return this.#bundle === null ? null : this.#recordKey;
     return this.#selectedId;
+  }
+
+  /** アプリを終えるとき: bundle を開いている(開いている途中)なら閉じて読み取りプロセスを止める(§72.6.6)。IVION のサイトは今までどおり触らない。 */
+  closeBundle(): void {
+    if (this.#bundle !== null || this.#pendingReader !== null) this.siteClose();
   }
 
   measureList(handle: number): MeasureList {

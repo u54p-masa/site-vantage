@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CHANNELS, type SiteVantageBridge } from '../../src/shared/bridge-api.ts';
+import { BUNDLE_PROGRESS_EVENT, CHANNELS, type SiteVantageBridge } from '../../src/shared/bridge-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS } from '../../src/shared/ai-api.ts';
 import { PLATE_CHANNELS as P, PLATE_EVENTS } from '../../src/shared/plate-api.ts';
@@ -196,7 +196,7 @@ describe('preload', () => {
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
     const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged'], BIM_METHODS.map(([k]) => k), ['onBimProgress', 'onBimChanged'], ['viewerPanoramas', 'viewerPanoImage', 'viewerPanoDepth', 'viewerFloorMaps', 'viewerTiledMaps', 'viewerTiledMap'], ['poisCreate', 'poisUpdate', 'poisDelete', 'poisGroups', 'poiFileOpen', 'poiFileSave'], ['measureExportFile', 'measureExportPdf'], ['projectGet', 'projectPut', 'projectPeek'], ['viewPresetList', 'viewPresetPut', 'viewPresetRemove'], CAD_METHODS.map(([k]) => k), ['onCadChanged', 'onCadInstallProgress']);
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged'], BIM_METHODS.map(([k]) => k), ['onBimProgress', 'onBimChanged'], ['viewerPanoramas', 'viewerPanoImage', 'viewerPanoDepth', 'viewerFloorMaps', 'viewerTiledMaps', 'viewerTiledMap'], ['poisCreate', 'poisUpdate', 'poisDelete', 'poisGroups', 'poiFileOpen', 'poiFileSave'], ['measureExportFile', 'measureExportPdf'], ['projectGet', 'projectPut', 'projectPeek'], ['viewPresetList', 'viewPresetPut', 'viewPresetRemove'], CAD_METHODS.map(([k]) => k), ['onCadChanged', 'onCadInstallProgress'], ['onBundleProgress']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -253,6 +253,7 @@ describe('preload', () => {
     await bridge.cacheDownload({ instanceId: 'i', siteId: 7, extra: 'x' } as unknown as { instanceId: string; siteId: number });
     await bridge.cacheRefresh('p');
     await bridge.cacheOpenLog('p');
+    await bridge.bundlesAdd();
     const eventChannels: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => !eventChannels.includes(c)));
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cachePin, 3, true);
@@ -314,6 +315,20 @@ describe('preload', () => {
     // MessagePort を受け渡す口が無い。
     const source = readFileSync(join(process.cwd(), 'src/preload/preload.ts'), 'utf8');
     expect(source).not.toMatch(/MessagePort|MessageChannel|postMessage|\.ports/);
+  });
+  it('UT-9314 bundlesAdd と onBundleProgress が橋に出ていて、引数にパスを取らない(詳細設計 §72.6.5)', async () => {
+    const { bridge, invoke, emitter } = await load();
+    await (bridge.bundlesAdd as unknown as (...a: unknown[]) => Promise<unknown>)('/etc/passwd');
+    expect(invoke.mock.calls).toEqual([[CHANNELS.bundlesAdd]]);
+    const seen: unknown[][] = [];
+    const off = bridge.onBundleProgress((...a: unknown[]) => void seen.push(a));
+    const event = { handle: 1, datasetId: 1, done: 2, total: 4, state: 'running' };
+    emitter.emit(BUNDLE_PROGRESS_EVENT, { sender: { secret: true } }, event);
+    emitter.emit(BUNDLE_PROGRESS_EVENT, {}, { ...event, state: 'bad' });
+    emitter.emit(BUNDLE_PROGRESS_EVENT, {}, { ...event, done: -1 });
+    expect(seen).toEqual([[event]]);
+    off();
+    expect(emitter.listenerCount(BUNDLE_PROGRESS_EVENT)).toBe(0);
   });
   it('UT-1053 preload は site:model を handle だけで呼ぶ口として公開する', async () => {
     const { bridge, invoke } = await load();

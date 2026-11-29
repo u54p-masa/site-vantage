@@ -1,0 +1,68 @@
+// 手元の bundle の行の一覧と記録の鍵(詳細設計 §72.6.1・§72.6.2)。行は settings.json の bundles に持つ。
+// Backend の状態に依らない処理(行の InstanceView を作る所など)もここに置き、ipc.ts には分岐と配線だけを置く。
+import { createHash, randomUUID } from 'node:crypto';
+import { statSync } from 'node:fs';
+import { basename, extname } from 'node:path';
+import type { InstanceView } from '../../shared/bridge-api.ts';
+import type { BundleRecord, SettingsStore } from '../settings-store.ts';
+
+/** 行の上限(§72.6.2)。越えたら一番古い行を落とす(記録は残る)。 */
+export const MAX_BUNDLE_ROWS = 50;
+/** 記録の鍵の頭(§72.6.1)。 */
+export const BUNDLE_KEY_PREFIX = 'bundle-';
+
+/** 記録の鍵: BUNDLE_KEY_PREFIX + sha256(serial) の 16 進の先頭 32 字。serial に記号があっても保存先のフォルダ名の決まり(英数字とハイフン、64 字まで)を満たす。 */
+export function bundleRecordKey(serial: string): string {
+  return BUNDLE_KEY_PREFIX + createHash('sha256').update(serial, 'utf8').digest('hex').slice(0, 32);
+}
+
+export const isBundleRecordKey = (id: string): boolean => /^bundle-[0-9a-f]{32}$/.test(id);
+
+/** 普通のファイルとしてあるか(行の missing と siteOpen の notFound)。 */
+export const bundleFileExists = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
+
+/**
+ * bundle の行の InstanceView(§72.6.1)。今の画面の「ログイン済みならサイトの一覧を読む」流れをそのまま通すため、
+ * auth は loggedIn・connectivity は online にする。画面は kind を見てログインとオンラインの表示を出さない。
+ */
+export function bundleView(row: BundleRecord, exists: boolean): InstanceView {
+  return { id: row.id, kind: 'bundle', url: '', name: row.name, path: row.path, missing: !exists, auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null };
+}
+
+export class BundleStore {
+  readonly #settings: Pick<SettingsStore, 'bundles' | 'setBundles'>;
+  readonly #newId: () => string;
+
+  constructor(settings: Pick<SettingsStore, 'bundles' | 'setBundles'>, options: { readonly newId?: () => string } = {}) {
+    this.#settings = settings;
+    this.#newId = options.newId ?? randomUUID;
+  }
+
+  list(): readonly BundleRecord[] {
+    return this.#settings.bundles;
+  }
+
+  get(id: string): BundleRecord | undefined {
+    return this.#settings.bundles.find((r) => r.id === id);
+  }
+
+  /** 同じパスの行があればそれを返す。name は拡張子を除いたファイル名。MAX_BUNDLE_ROWS を越えたら一番古い行(先頭)を落とす。 */
+  add(path: string): BundleRecord {
+    const rows = this.#settings.bundles;
+    const same = rows.find((r) => r.path === path);
+    if (same !== undefined) return same;
+    const file = basename(path);
+    const row: BundleRecord = { id: this.#newId(), path, name: file.slice(0, file.length - extname(file).length) };
+    const next = [...rows, row];
+    this.#settings.setBundles(next.length > MAX_BUNDLE_ROWS ? next.slice(next.length - MAX_BUNDLE_ROWS) : next);
+    return row;
+  }
+
+  /** 行だけを消す(記録と作業フォルダは消さない)。無ければ偽。 */
+  remove(id: string): boolean {
+    const rows = this.#settings.bundles;
+    if (!rows.some((r) => r.id === id)) return false;
+    this.#settings.setBundles(rows.filter((r) => r.id !== id));
+    return true;
+  }
+}

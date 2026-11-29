@@ -53,7 +53,7 @@
 
 #### 72.1.4. `Backend` の持ち方と、IVION にしか無い操作
 
-- `#session: SiteSource | null` が開いているサイトの口で、`#ivion: SiteSession | null` は IVION のサイトのときだけ同じものを指す。サイトを開くと両方に入れ、閉じると両方を null にする。今は IVION のサイトしか開けないので、2 つはいつも同じものを指す。
+- `#session: SiteSource | null` が開いているサイトの口で、`#ivion: SiteSession | null` は IVION のサイトのときだけ、`#bundle: BundleSession | null` は bundle のときだけ同じものを指す(§72.6.4)。サイトを開くと `#session` と出所の方に入れ、閉じると全部を null にする。
 - `#open(handle): SiteSource` は今までどおり、開いているサイトの番号でなければ `aborted`。
 - IVION にしか無い操作は `#ivion` から呼ぶ。手で番号を受ける操作は `#openIvion(handle): SiteSession` を通し、開いているサイトの番号でなければ `aborted`、サイトは開いているが `#ivion` が null なら `unsupported` で断る。
 
@@ -61,7 +61,8 @@
 |---|---|
 | `pois:create`・`pois:update`・`pois:delete`・`pois:groups` | `#openIvion` |
 | `cache:pin` | 番号の照合(`invalidArgument`)の後に `#openIvion` |
-| オフラインの切り替え(`#evaluate` の `goOffline`・`goOnline`・`offline`)・PIN が無くなったときの閉じ(`#closeIfOfflinePinGone`) | `#ivion`(null なら何もしない) |
+| オフラインの切り替え(`#evaluate` の `goOffline`・`goOnline`・`offline`) | 選択中の入口がそのインスタンスのときだけ `#ivion` を使う。オフラインへ移るとき `#ivion` が null(サイトを開いていない)か PIN の無いサイトならサイトを閉じる。bundle を選んでいる間は選択中の ID が bundle の行の ID なので、IVION のインスタンスの状態が変わっても bundle は閉じない(UT-9328) |
+| PIN が無くなったときの閉じ(`#closeIfOfflinePinGone`) | `#ivion`(null なら何もしない) |
 | AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM への `siteOpened` | `#ivion` が null なら知らせない |
 | ビューア(`ViewerService`)への `siteOpened` | `#session`(出所に依らない) |
 
@@ -181,9 +182,94 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 | `close` | 待っている読みと `openDataset` を `aborted` で終わらせ(門の待ちも外れる)、`reader.close()` を呼ぶ。2 度目からは何もしない。閉じた後の非同期の口は全部 `aborted` |
 
 - `noteExtract(event)`: 読み取りプロセスの解凍の通知(`Backend` が `BundleReaderClient` の `onExtract` から渡す)。`done` で待ちを解き、`failed` は以後の `openDataset` をその誤りで失敗させる。ほかの口(パノラマ・地図・グリッドマップ)は使える。
-- `opened` から `BundleSession` を作るまでの間に届く `extract` の通知は、呼び手(`Backend`)が控えて、作った後に `noteExtract` へ渡す(`done` を落とすと `openDataset` が閉じるまで返らない)。
+- `opened` から `BundleSession` を作るまでの間に届く `extract` の通知は、呼び手(`Backend`)が控えて、作った後に `noteExtract` へ渡す(`done` を落とすと `openDataset` が閉じるまで返らない)。子の終了(`onExit`)も同じく控え、届いた順に `noteReaderExit` へ渡す(UT-9327)。
 - `noteReaderExit()`: 読み取りプロセスが終わった(`BundleReaderClient` の `onExit` から渡す)。解凍の済んでいないデータセットの待っている `openDataset` と、その後の `openDataset` を `invalid` で終える(読みの口も client が `invalid` を返す)。
 - 読みの失敗は、切られていれば `aborted`、`IvionError` はそのまま、ほかは `invalid`。
+
+### 72.6. 入口の一覧と `Backend` の分岐
+
+bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backend`(`src/main/ipc.ts`)のサイトを開く道を入口の種類で分ける。IVION のサイトを開く動きは変えない。
+
+| ファイル | 中身 |
+|---|---|
+| `src/main/bundle/bundle-store.ts` | `BundleStore`(行の一覧)・`MAX_BUNDLE_ROWS`・`BUNDLE_KEY_PREFIX`・`bundleRecordKey`・`isBundleRecordKey`・`bundleView`(行の `InstanceView`)・`bundleFileExists` |
+| `src/main/settings-store.ts` | `BundleRecord`・`SettingsStore.bundles`・`setBundles`(§72.6.2) |
+| `src/main/ipc.ts` | `BackendDeps` の bundle の口と、`Backend` の分岐(§72.6.4)。`Backend` の状態に依らない処理は `bundle-store.ts` に置き、ここには分岐と配線だけを置く |
+| `src/shared/bridge-api.ts` | `EntryKind`・`InstanceView.kind`・`path`・`missing`・`SiteOpened.recordKey`・`capabilities`・`BundleProgress`・`isBundleProgress`・`CHANNELS.bundlesAdd`・`BUNDLE_PROGRESS_EVENT` |
+| `src/preload/preload.ts` | `bundlesAdd`・`onBundleProgress`(§72.6.5) |
+| `src/main/main.ts` | ダイアログ・読み取りプロセスの起こし方・作業フォルダの根(§72.6.6) |
+
+#### 72.6.1. 入口の ID と記録の鍵
+
+- 入口の ID: IVION の行はインスタンスの ID、bundle の行は `BundleStore` が振る ID(UUID)。`InstanceView.kind` が `ivion` か `bundle`。選択中の ID(`Backend` の `#selectedId`)はどちらの行の ID も取る。
+- bundle の行の `InstanceView`: `kind: 'bundle'`・`url: ''`・`auth: 'loggedIn'`・`connectivity: 'online'`・`reason: null`・`lastOnlineAt: null`・`path`・`missing`(ファイルが無い)。今の画面の「ログイン済みならサイトの一覧を読む」流れをそのまま通すための値で、画面は `kind` を見てログインとオンラインの表示を出さない。IVION の行は `path`・`missing` を持たない。
+- 記録の鍵(`SiteOpened.recordKey`): IVION はインスタンスの ID、bundle は `bundleRecordKey(serial)`(`bundle-` + serial の SHA-256 の 16 進の先頭 32 字)。serial に記号や日本語があっても保存先のフォルダ名の決まり(`/^[0-9A-Za-z-]{1,64}$/`)を満たす(UT-9299)。鍵は bundle を開くたびに要約の serial から求めるので、覚えたパスのファイルが別の serial の bundle に替わっても前の記録を取り違えない(UT-9310)。同じ serial の bundle は、パスが違っても記録を共有する(UT-9305)。
+- 計測・体積・プロジェクト・ビュープリセット・サイトごとの設定(クロップなど)は、この鍵とサイトの ID で引く。`Backend` は開いているサイトの鍵を `#recordKey` に持ち、計測の口(`#measureSite`)・`localSite`・体積の対象(`#volumeTarget`)はこれを返す。閉じると null にし、閉じた番号の口は今までどおり `aborted`。
+- `selectedInstanceId()`(プロジェクトの `peek`): IVION の行を選んでいれば今までどおりその ID、bundle の行を選んでいれば開いている bundle の鍵(開いていなければ null で、呼び手は `aborted`)。
+
+#### 72.6.2. 行の持ち方
+
+- `settings.json` の `bundles` に `BundleRecord`(`id`・`path`・`name`)の列で持つ。行が無ければ項目を書かない。読むときは、`id` が空でない文字列、`path` が絶対パスの文字列、`name` が文字列の行だけを残し、`id` の重なりは後のものを捨てる(UT-9300)。
+- `BundleStore.add(path)`: 同じパスの行があればそれを返す(書き込まない)。`name` は拡張子を除いたファイル名。`MAX_BUNDLE_ROWS`(50)を越えたら一番古い行(先頭)を落とす。`remove(id)` は行だけを消す(UT-9298)。
+- 行を消しても記録(計測などのファイル、サイトごとの設定の行)と作業フォルダは消さない。そのため `SettingsStore.setInstances` が一覧に無いインスタンスの行を落とすときも、読み込みのときも、`isBundleRecordKey` を満たす鍵の行は残す(UT-9301)。
+
+#### 72.6.3. `BackendDeps` の口
+
+どれも省ける。無ければ bundle の入口は使えない(`bundlesAdd` と bundle の `siteOpen` は `unsupported`)。
+
+| 口 | 中身 |
+|---|---|
+| `bundles` | `BundleStore` |
+| `pickBundle()` | ファイルを選ぶダイアログ。取り消しは null |
+| `openReader({ onExtract, onExit })` | 読み取りプロセスを起こし、`BundleReaderClient` を返す |
+| `bundleWorkRoot` | 作業フォルダの根(§72.4) |
+| `fileExists(path)` | 既定は `bundleFileExists`(普通のファイルとしてあるか) |
+| `sendBundleProgress(event)` | `bundle:progress` を送る |
+
+#### 72.6.4. `Backend` の分岐
+
+| 口 | bundle の行のとき |
+|---|---|
+| `bundlesAdd()` | `pickBundle()` → null なら null → `bundles.add(path)` → その行の `InstanceView`。中身は確かめない(確かめは開くとき) |
+| `instancesList()` | IVION の行の後に bundle の行を並べる。`missing` はその場でファイルを見る |
+| `instancesSelect(id)` | 開いているサイトを閉じ、選んで、`{ state: 'loggedIn' }` を返す。通信をしない |
+| `instancesRemove(id)` | 選んでいれば閉じて選択を外し、行だけを消す。IVION の行の後始末(キャッシュ・トークン・計測・体積・プロジェクト・ビュープリセット・簡易物理の索引・AI・プレート)は呼ばない |
+| `sitesList()` | `{ sites: [{ id: BUNDLE_SITE_ID, name: 行の name, description: '' }] }` |
+| `siteOpen(siteId)` | `BUNDLE_SITE_ID` でなければ `invalidArgument`。下の「bundle を開く」 |
+| `authStart` など | 今のまま `invalidArgument`(接続が無いので) |
+| `siteClose()` | セッションの `close`(読み取りプロセスも止まる)。開いている途中の読み取りプロセスも閉じる |
+| `settingsUpdate` | サイトごとの設定(`crop`・`paneCrop`・`hideVolume`・`physicsVoxel`・`dollhouse`・`poiFilter`)の `instanceId` は、登録済みの IVION のインスタンスか、今開いている bundle の鍵なら受ける(UT-9308) |
+| `cachePin` | bundle の行を選んでいれば、開いている番号は `unsupported`、ほかは `aborted` |
+| `cacheDownload`・`cacheDeleteScope` | `instanceId` が bundle の行の ID なら `unsupported` |
+| `placementScope(handle)` | 開いている番号でも `unsupported`(3D モデルを持たない) |
+| `poisCreate` など IVION にしか無い口 | `#openIvion` が `unsupported`(§72.1.4)。`poisList` は空、`siteGeoRef` は null(`BundleSession` の値) |
+
+**bundle を開く**(`#openBundle`):
+
+1. `siteClose()` で前のサイトと開いている途中の読み取りプロセスを閉じ、`site:open` の世代を進める。
+2. ファイルが無ければ `notFound`(読み取りプロセスを起こさない)。
+3. `openReader` で読み取りプロセスを起こし、`#pendingReader` に置いて `open(path, bundleWorkRoot, BUNDLE_WORK_LIMIT_BYTES)` を送る。ここまでは同期で進める(待たない)。
+4. 開けなければ読み取りプロセスを閉じ、誤りをそのまま返す(`noSpace` の `stats` も IPC の戻りに載る。UT-9329)。
+5. 待っている間に別の `siteOpen`・選択・行の削除・`siteClose` が走っていれば(`siteClose` が `#pendingReader` を閉じるので `open` は `aborted` で返る。届いた後でも世代と選択が違えば)読み取りプロセスを閉じて `aborted`(UT-9311)。
+6. 要約から `BundleSession` を作り(門は IVION の表示と同じ `#gate`)、控えた通知を渡す(§72.5.3)。`#session`・`#bundle`・`#recordKey`・体積の対象を置く。
+7. ビューアにだけ `siteOpened({ handle, siteId: BUNDLE_SITE_ID, source: session, pinned: null, offline: false, disk: null })` を知らせる。AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM と、`onSiteChanged` の聞き手(3D モデル)には知らせない。閉じた知らせは今と同じに全部へ送る。
+8. `{ handle, datasets, recordKey, capabilities: BUNDLE_CAPABILITIES }` を返す。IVION の `siteOpen`(キャッシュから開くときも)は `recordKey` にインスタンスの ID、`capabilities` に `IVION_CAPABILITIES` を足して返す(UT-9313)。
+
+- 解凍の通知: `openReader` に渡す `onExtract` で、セッションの `noteExtract` を呼び、`sendBundleProgress({ handle, datasetId: datasetIdOf(event.dataset), done, total, state })` を送る(UT-9312)。セッションを作る前に届いた分は、作った後に同じ順で渡す。
+- IVION のインスタンスの接続とログインの状態が変わっても、選択中の入口が bundle の行なら bundle を閉じない(§72.1.4。UT-9328)。
+
+#### 72.6.5. IPC と preload
+
+- `bundles:add`(`CHANNELS.bundlesAdd`): 引数を取らない。受け口はレンダラの引数を見ずに `bundlesAdd()` を呼ぶ。preload の `bundlesAdd()` も引数を渡さない(UT-9314)。パスを決めるのは main(ダイアログと覚えた行)だけで、レンダラからパスを受け取る口は無い。
+- `bundle:progress`(`BUNDLE_PROGRESS_EVENT`): main → レンダラの知らせ。preload の `onBundleProgress` は `isBundleProgress`(`handle`・`datasetId`・`done`・`total` が 0 以上の整数、`state` が `running`・`done`・`failed`)を満たす値だけを渡し、`event`(sender)は渡さない。
+
+#### 72.6.6. `main.ts` の配線
+
+- `pickBundle`: `dialog.showOpenDialog`(`properties: ['openFile']`、絞り込みは `bundle` と `zip`)。試験用のビルドで試験の口が有効なとき、環境変数 `SITE_VANTAGE_TEST_BUNDLE_PICK`(`test-hooks.ts` の `TEST_BUNDLE_PICK_ENV`)があれば、ダイアログを出さずにその値を返す(ほかの試験の口と同じ分岐の中)。
+- `openReader`: `utilityProcess.fork(join(APP_ROOT, 'dist', 'main', 'bundle-reader.mjs'))` を `ReaderChild`(§72.5.1)に合わせて包む(`postMessage`、`message` はメッセージそのもの、`exit` は終了の符号を捨てる、`kill`)。子には通信の権限を与えない(既定のまま)。
+- `bundleWorkRoot`: `join(userData, 'bundle-work')`。`bundles` は `new BundleStore(settings)`。`sendBundleProgress` はほかの知らせと同じ `send`(試験の口の記録を通る)。
+- アプリを終えるとき(`before-quit`): `Backend.closeBundle()` が、bundle を開いている(開いている途中の)ときだけ `siteClose()` を呼び、読み取りプロセスを止める。IVION のサイトは今までどおり触らない。
+- `main.ts` は単体試験の対象外。包みは小さく保ち、起動できることは手での確かめと E2E で見る。
 
 ### 72.8. 守り
 

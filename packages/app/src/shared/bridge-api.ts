@@ -83,7 +83,12 @@ export const CHANNELS = {
   cacheOpenLog: 'cache:open-log',
   cacheChanged: 'cache:changed',
   connectivityChanged: 'connectivity:changed',
+  /** 手元の bundle の行を足す(詳細設計 §72.6.5)。パスは main がダイアログで決め、引数を取らない。 */
+  bundlesAdd: 'bundles:add',
 } as const;
+
+/** 解凍の進み具合の知らせ(詳細設計 §72.6.5)。 */
+export const BUNDLE_PROGRESS_EVENT = 'bundle:progress';
 
 // ---- 設定(詳細設計 §2.1) ----
 
@@ -507,8 +512,12 @@ export interface AuthChanged extends AuthView {
   readonly instanceId: string;
 }
 
+/** 入口の種類(詳細設計 §72.6.1)。ivion は IVION のインスタンス、bundle は手元の bundle の行。 */
+export type EntryKind = 'ivion' | 'bundle';
+
 export interface InstanceView {
   readonly id: string;
+  readonly kind: EntryKind;
   /** 利用者が入力したインスタンスの URL(正規化後)で、秘密を含まない。 */
   readonly url: string;
   readonly name: string;
@@ -517,6 +526,26 @@ export interface InstanceView {
   readonly reason: OfflineReason | null;
   /** 最後にオンラインだった時刻(ミリ秒)。無ければ null。 */
   readonly lastOnlineAt: number | null;
+  /** bundle の行だけ: ファイルのパス(表示のため。レンダラから main へは渡さない)。 */
+  readonly path?: string;
+  /** bundle の行だけ: ファイルが無い。 */
+  readonly missing?: boolean;
+}
+
+/** bundle の解凍の進み具合(詳細設計 §72.6.5)。done・total はバイト数。 */
+export interface BundleProgress {
+  readonly handle: number;
+  readonly datasetId: number;
+  readonly done: number;
+  readonly total: number;
+  readonly state: 'running' | 'done' | 'failed';
+}
+
+export function isBundleProgress(v: unknown): v is BundleProgress {
+  if (typeof v !== 'object' || v === null) return false;
+  const o = v as Record<string, unknown>;
+  const count = (x: unknown): boolean => typeof x === 'number' && Number.isSafeInteger(x) && x >= 0;
+  return count(o['handle']) && count(o['datasetId']) && count(o['done']) && count(o['total']) && (o['state'] === 'running' || o['state'] === 'done' || o['state'] === 'failed');
 }
 
 // ---- オフライン(詳細設計 §8.10) ----
@@ -622,6 +651,10 @@ export interface SiteOpened {
   readonly datasets: DatasetView[];
   /** キャッシュ(PIN)から開いたときの理由。 */
   readonly offline?: OfflineReason;
+  /** 記録の鍵(詳細設計 §72.6.1)。IVION はインスタンスの ID、bundle は bundleRecordKey(serial)。計測・設定などはこの鍵とサイトの ID で引く。 */
+  readonly recordKey: string;
+  /** 出所で使える機能(§72.1.3)。 */
+  readonly capabilities: SiteCapabilities;
 }
 
 /** site:model の階の 1 つ(詳細設計 §12.2.1)。高さはサイト座標 m。 */
@@ -969,6 +1002,10 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   onCacheChanged(listener: (view: CacheView) => void): () => void;
   /** 戻りの関数で解除する。 */
   onConnectivityChanged(listener: (event: ConnectivityChanged) => void): () => void;
+  /** 手元の bundle をダイアログで選んで行を足す(詳細設計 §72.6.5)。取り消しは null。同じパスの行があればそれを返す。 */
+  bundlesAdd(): Promise<Result<InstanceView | null>>;
+  /** 戻りの関数で解除する。 */
+  onBundleProgress(listener: (event: BundleProgress) => void): () => void;
 }
 
 // ---- 引数の検証 ----

@@ -1,7 +1,7 @@
 // settings.json(詳細設計 §2.1、機能設計 §3.3)。メインだけが読み書きする。
 import { readCropDepth, readCropFloor, readCropMode } from '../shared/crop-mode.ts';
 import { existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import {
   type AppSettings,
   type CenterLayout,
@@ -51,6 +51,7 @@ import { DEFAULT_LEFT_SECTION, isLeftSection } from '../shared/left-sections.ts'
 import { DEFAULT_RIGHT_SECTION, isRightSection } from '../shared/right-sections.ts';
 import { normalizeMapRotation } from '../shared/map-rotation.ts';
 import { CLOUD_PROJECTION_DEFAULT, EDL_DEFAULT, POINT_COLOR_MODE_DEFAULT, POINT_TRANSPARENCY, isCloudProjection, isPointColorMode, isPointTransparency, readCloudQuality } from '../shared/cloud-display.ts';
+import { isBundleRecordKey } from './bundle/bundle-store.ts';
 import { normalizeInstanceUrl } from './instance-store.ts';
 import { writeJsonAtomic } from './json-file.ts';
 import { safeLog } from './safe-log.ts';
@@ -65,7 +66,21 @@ export interface InstanceRecord {
   readonly name: string;
 }
 
+/** 手元の bundle の行(詳細設計 §72.6.2)。path は main がダイアログで決めた絶対パス。 */
+export interface BundleRecord {
+  readonly id: string;
+  readonly path: string;
+  readonly name: string;
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** サイトごとの行(クロップなど)を残すインスタンスの ID: 登録済みの IVION のインスタンスと、bundle の記録の鍵(§72.6.2。bundle の行を消しても記録を消さない)。 */
+class RecordKeys extends Set<string> {
+  override has(id: string): boolean {
+    return super.has(id) || isBundleRecordKey(id);
+  }
+}
 
 /** 地図の区画(詳細設計 §21.4.11)。範囲の外は既定へ戻す。 */
 function readMapPanel(v: unknown): MapPanelSettings {
@@ -272,11 +287,27 @@ function readInstances(v: unknown, allowLoopbackHttp: boolean): InstanceRecord[]
   return out;
 }
 
+/** 不正な行は読み飛ばす: id が空でない文字列、path が絶対パスの文字列、name が文字列の行だけ。id の重なりは後のものを捨てる(§72.6.2)。 */
+function readBundles(v: unknown): BundleRecord[] {
+  if (!Array.isArray(v)) return [];
+  const out: BundleRecord[] = [];
+  const seen = new Set<string>();
+  for (const row of v) {
+    if (!isRecord(row)) continue;
+    const { id, path, name } = row;
+    if (typeof id !== 'string' || id === '' || typeof path !== 'string' || !isAbsolute(path) || typeof name !== 'string' || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, path, name });
+  }
+  return out;
+}
+
 export class SettingsStore {
   readonly #path: string;
   readonly #brokenPath: string;
   #settings: AppSettings = DEFAULT_SETTINGS;
   #instances: InstanceRecord[] = [];
+  #bundles: BundleRecord[] = [];
   #reset = false;
   /** 保存先の項目(詳細設計 §14.8.5)。形を見ずに持ち、書くときにそのまま戻す。レンダラへ出さない。無ければ undefined。 */
   #storage: unknown = undefined;
@@ -306,6 +337,17 @@ export class SettingsStore {
     return this.#instances;
   }
 
+  /** 手元の bundle の行(詳細設計 §72.6.2)。bundle-store.ts だけが書く。 */
+  get bundles(): readonly BundleRecord[] {
+    return this.#bundles;
+  }
+
+  /** bundle の行を置き換えて保存する。記録(クロップなど)は消さない。 */
+  setBundles(rows: readonly BundleRecord[]): void {
+    this.#bundles = [...rows];
+    this.#save();
+  }
+
   /** 保存先の項目の原文(storage-registry が種類と接続の情報を確かめる)。 */
   get storage(): unknown {
     return this.#storage;
@@ -325,7 +367,8 @@ export class SettingsStore {
       return;
     }
     this.#instances = readInstances(parsed['instances'], this.#allowLoopbackHttp);
-    this.#settings = normalizeSettings(parsed, new Set(this.#instances.map((i) => i.id)), this.#centerDefault);
+    this.#bundles = readBundles(parsed['bundles']);
+    this.#settings = normalizeSettings(parsed, new RecordKeys(this.#instances.map((i) => i.id)), this.#centerDefault);
     this.#storage = parsed['storage'];
   }
 
@@ -410,10 +453,10 @@ export class SettingsStore {
     return { settings: this.#settings, saved };
   }
 
-  /** instance-store.ts だけが呼ぶ(settings:update から instances を変えない: 詳細設計 §2.1)。今の instances に無いインスタンスのクロップの箱とドールハウスの状態を同じ書き込みで落とす(§10.2.2・§12.2.3)。 */
+  /** instance-store.ts だけが呼ぶ(settings:update から instances を変えない: 詳細設計 §2.1)。今の instances に無いインスタンスのクロップの箱とドールハウスの状態を同じ書き込みで落とす(§10.2.2・§12.2.3)。bundle の記録の鍵の行は落とさない(§72.6.2)。 */
   setInstances(instances: readonly InstanceRecord[]): void {
     this.#instances = [...instances];
-    const ids = new Set(instances.map((i) => i.id));
+    const ids = new RecordKeys(instances.map((i) => i.id));
     const { crops, paneCrops, hideVolumes, dollhouses, poiFilters, physicsVoxels } = this.#settings;
     if ([...crops, ...paneCrops, ...hideVolumes, ...dollhouses, ...poiFilters, ...physicsVoxels].some((r) => !ids.has(r.instanceId)))
       this.#settings = {
@@ -431,7 +474,7 @@ export class SettingsStore {
   /** 書けたら真。 */
   #save(): boolean {
     try {
-      writeJsonAtomic(this.#path, { version: SETTINGS_VERSION, ...this.#settings, instances: this.#instances, ...(this.#storage === undefined ? {} : { storage: this.#storage }) });
+      writeJsonAtomic(this.#path, { version: SETTINGS_VERSION, ...this.#settings, instances: this.#instances, ...(this.#bundles.length === 0 ? {} : { bundles: this.#bundles }), ...(this.#storage === undefined ? {} : { storage: this.#storage }) });
       return true;
     } catch {
       // 保存の失敗で操作は止めない(次の変更で書き直す)。

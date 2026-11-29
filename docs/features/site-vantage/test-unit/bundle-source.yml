@@ -1,7 +1,7 @@
 # test-unit.yml の分割パーツ(手元の bundle を開く: サイトの読み込みの口 SiteSource と機能の有無、読み取りプロセス・作業フォルダ・見本の bundle)。帯は UT-9261 から(統合の手順 3 のタスクが順に足す)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通(vitest): SiteSession は site-session.test.ts と同じ偽の通信(test/main/site-fixture.ts の siteFixture)で作る(詳細設計 §72.1)。
-# 読み取りプロセスの試験(UT-9262〜UT-9280)と BundleSession の試験(UT-9281〜UT-9297。偽の読み取りプロセスは test/main/bundle/reader-harness.ts)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
+# 読み取りプロセスの試験(UT-9262〜UT-9280)と BundleSession の試験(UT-9281〜UT-9297。偽の読み取りプロセスは test/main/bundle/reader-harness.ts)と Backend の bundle の入口の試験(UT-9302〜UT-9313・UT-9327〜UT-9329。test/main/backend-harness.ts に偽の読み取りプロセスを渡す)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
 cases:
   - id: UT-9261
     type: blackbox
@@ -483,3 +483,243 @@ cases:
     implemented: true
     input: "octree.bin の解凍を止めた間に openDataset と readHierarchy を待たせ、偽の読み取りプロセスを落とす(main へ exit を送る)。その後に openDataset"
     expected: "待っていた openDataset と readHierarchy は invalid で終わり、その後の openDataset も invalid"
+  - id: UT-9298
+    type: blackbox
+    title: "BundleStore.add は行を足して保存し、同じパスは同じ行を返し、上限を越えたら一番古い行を落とす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-store.ts の BundleStore"
+    design_ref: "detailed-design.md §72.6.2"
+    spec_file: packages/app/test/main/bundle/bundle-store.test.ts
+    implemented: true
+    input: "偽の保存に 1 行足し、同じパスで 2 度目を足す。拡張子の違う・無いファイル名。50 行まで足してから 51 本目。remove を 2 度。実物の SettingsStore に足して読み直す"
+    expected: "name は拡張子を除いたファイル名、同じパスは同じ行で書き込まない。51 本目で先頭の行が落ちて 50 行。remove は真、2 度目は偽。読み直した行が同じ"
+  - id: UT-9299
+    type: blackbox
+    title: "bundleRecordKey は serial で決まり、保存の ID の形を満たす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-store.ts の bundleRecordKey・isBundleRecordKey"
+    design_ref: "detailed-design.md §72.6.1"
+    spec_file: packages/app/test/main/bundle/bundle-store.test.ts
+    implemented: true
+    input: "英数字・記号・日本語・空・500 字の serial"
+    expected: "どれも /^[0-9A-Za-z-]{1,64}$/ と isBundleRecordKey を満たし、同じ serial で同じ値、違う serial で違う値。頭だけ・UUID・33 字は isBundleRecordKey が偽"
+  - id: UT-9300
+    type: blackbox
+    title: "SettingsStore の bundles は保存して読み直せ、形の違う行・相対パスの行を読み飛ばす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の SettingsStore.bundles・setBundles"
+    design_ref: "detailed-design.md §72.6.2"
+    spec_file: packages/app/test/main/settings-store.test.ts
+    implemented: true
+    input: "setBundles で 2 行を書いて読み直す。空にする。id が空・相対パス・name が無い・id が数・null・文字列・id の重なりを含むファイル"
+    expected: "2 行を読み直せ、空にすると settings.json に bundles の項目を書かない。読み飛ばしの後は正しい 1 行だけで loadFailed は偽"
+  - id: UT-9301
+    type: blackbox
+    title: "setInstances は一覧に無い IVION のインスタンスのクロップを落とし、bundle の鍵のクロップを残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/settings-store.ts の SettingsStore.setInstances と読み込み"
+    design_ref: "detailed-design.md §72.6.2"
+    spec_file: packages/app/test/main/settings-store.test.ts
+    implemented: true
+    input: "インスタンス A・B と bundle の鍵のクロップを持つファイルを読み、setInstances([A])。読み直す。bundle の鍵の形でない ID のクロップ"
+    expected: "B の行だけが落ち、A と bundle の鍵の行は読み直しても残る。形の違う ID の行は読むときに落ちる"
+  - id: UT-9302
+    type: blackbox
+    title: "bundlesAdd は pickBundle のパスで行を足し、instancesList に kind が bundle の行が出る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.bundlesAdd・instancesList"
+    design_ref: "detailed-design.md §72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "pickBundle が null・見本のパス・zip でないファイルのパスを返す。IVION のインスタンスも足す"
+    expected: "null は行を足さずに null。行の InstanceView は kind: bundle・url 空・auth loggedIn・connectivity online・path・missing 偽。一覧は IVION の行の後に bundle の行。中身は確かめない(読み取りプロセスを起こさない)"
+  - id: UT-9303
+    type: blackbox
+    title: "bundle の行を選んで開くと、サイトは 1 件、datasets 1 件・recordKey・capabilities は全部 false。通信は 0 回"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.instancesSelect・sitesList・siteOpen"
+    design_ref: "detailed-design.md §72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "見本の行を選び、sitesList・siteOpen(BUNDLE_SITE_ID)・siteOpen(7)・authStart"
+    expected: "選ぶと { state: loggedIn }。サイトは id BUNDLE_SITE_ID・name は行の name の 1 件。recordKey は bundleRecordKey(SAMPLE_SERIAL)、capabilities は BUNDLE_CAPABILITIES。siteOpen(7) と authStart は invalidArgument。偽の通信の呼び出しは 0 回"
+  - id: UT-9304
+    type: blackbox
+    title: "bundle を開いた後の読みは見本の値で、サイトを開いた知らせはビューアにだけ届く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend(datasetOpen・cloudReadHierarchy・cloudReadNode・siteModel・サイトの知らせ)"
+    design_ref: "detailed-design.md §72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "開いて datasetOpen・cloudReadHierarchy・cloudReadNode・siteModel を呼び、onSiteChanged の聞き手を付けて siteClose"
+    expected: "階層とノードは見本の hierarchy.bin・octree.bin の範囲(ノードは解凍後)、階は 1F。viewer の siteOpened は 1 回、ai・mesh の siteOpened は 0 回。聞き手は開いたときに呼ばれず、閉じたときに null で 1 回。閉じると読み取りプロセスの close が呼ばれ、閉じた番号の datasetOpen は aborted"
+  - id: UT-9305
+    type: blackbox
+    title: "同じ serial の別のパスの bundle は記録を共有する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend(記録の鍵 #recordKey)"
+    design_ref: "detailed-design.md §72.6.1"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "計測を足して閉じ、閉じた番号で measureList。同じ中身を別のパスに置いて行を足し、開く"
+    expected: "閉じた番号は aborted。行は 2 つ、recordKey は同じで、同じ計測が出る。localSite と selectedInstanceId は記録の鍵を返す"
+  - id: UT-9306
+    type: blackbox
+    title: "bundle の行を消しても記録と作業フォルダは残る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.instancesRemove(bundle の行)"
+    design_ref: "detailed-design.md §72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "開いて計測を足し、行を消す。同じパスで行を足し直して開く。消した行をもう一度消す"
+    expected: "消すとサイトが閉じ(読み取りプロセスの close)、一覧は空で選択は null。measurements/<鍵>/ と作業フォルダは残り、足し直して開くと計測が出る。2 度目の削除は invalidArgument"
+  - id: UT-9307
+    type: blackbox
+    title: "bundle を開いている間、IVION にしか無い口は unsupported"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend(poisCreate・cachePin・placementScope・poisList・siteGeoRef・cacheDownload・cacheDeleteScope)"
+    design_ref: "detailed-design.md §72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "開いた番号で poisCreate・cachePin・placementScope・poisList・siteGeoRef。行の ID で cacheDownload・cacheDeleteScope。開いていない番号で cachePin"
+    expected: "poisCreate・cachePin・placementScope・cacheDownload・cacheDeleteScope は unsupported、poisList は空、siteGeoRef は null、開いていない番号の cachePin は aborted"
+  - id: UT-9308
+    type: blackbox
+    title: "settingsUpdate のクロップは、開いている bundle の鍵なら受け、開いていない鍵は invalidArgument"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.settingsUpdate"
+    design_ref: "detailed-design.md §72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "開く前・開いた後・閉じた後に bundle の鍵でクロップを書く。別の鍵でクロップとドールハウス"
+    expected: "開いている間の自分の鍵だけを受けて保存し、ほかは invalidArgument"
+  - id: UT-9309
+    type: blackbox
+    title: "ファイルの無い行・zip でないファイル・NVD は開けず、その後も IVION のサイトを開ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.instancesList(missing)・siteOpen"
+    design_ref: "detailed-design.md §72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "行を足してからファイルを消す。zip でないファイル・NVD の見本の行を開く。その後に IVION のインスタンスでログインして開く"
+    expected: "消した行は missing が真で siteOpen は notFound(読み取りプロセスを起こさない)。zip でないファイルは invalid、NVD は unsupported で、どちらも読み取りプロセスの close が呼ばれる。IVION のサイトは開け、IVION の行は missing を持たない"
+  - id: UT-9310
+    type: blackbox
+    title: "覚えたパスのファイルが別の serial の bundle に替わると、記録の鍵も替わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend(記録の鍵)"
+    design_ref: "detailed-design.md §72.6.1"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "開いて計測を足して閉じ、同じパスへ別の serial の見本を書いて開き直す"
+    expected: "recordKey は新しい serial の鍵で、前の計測は出ない"
+  - id: UT-9311
+    type: blackbox
+    title: "siteOpen の途中で選択・2 度目の siteOpen・行の削除が走ると、siteOpen は aborted で読み取りプロセスが残らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.#openBundle・siteClose(#pendingReader)"
+    design_ref: "detailed-design.md §72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "siteOpen を待たずに instancesSelect(null)。siteOpen を 2 つ続けて呼ぶ。siteOpen を待たずに行を消す"
+    expected: "途中の siteOpen は aborted で、その読み取りプロセスの close はその場で呼ばれ、viewer には知らせない。2 つ目の siteOpen は開ける。起こした読み取りプロセスは全部 close が呼ばれている"
+  - id: UT-9312
+    type: blackbox
+    title: "解凍の通知が sendBundleProgress に datasetId 付きで届く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.#openBundle(onExtract)"
+    design_ref: "detailed-design.md §72.6.5"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "見本を開いて datasetOpen を待つ"
+    expected: "最初の知らせは handle・datasetId 1・running、最後は done で done と total が hierarchy.bin と octree.bin の大きさの合計"
+  - id: UT-9313
+    type: blackbox
+    title: "IVION の siteOpen の戻りは recordKey がインスタンスの ID、capabilities は全部 true"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.siteOpen(IVION)"
+    design_ref: "detailed-design.md §72.6.1"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "ログインしたインスタンスでサイト 7 を開く"
+    expected: "recordKey はインスタンスの ID、capabilities は IVION_CAPABILITIES"
+  - id: UT-9314
+    type: blackbox
+    title: "preload の bundlesAdd と onBundleProgress は引数にパスを取らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/preload/preload.ts の bundlesAdd・onBundleProgress"
+    design_ref: "detailed-design.md §72.6.5"
+    spec_file: packages/app/test/main/preload.test.ts
+    implemented: true
+    input: "bundlesAdd を引数付きで呼ぶ。bundle:progress に正しい値・state の違う値・負の done を送り、解除する"
+    expected: "invoke は bundles:add だけ(引数なし)。聞き手は sender を受けず、正しい値だけを受け、解除の後は聞き手が残らない"
+  - id: UT-9327
+    type: blackbox
+    title: "セッションを作る前に届いた解凍の通知と子の終了を、作った後に渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.#openBundle(早い通知の控え)"
+    design_ref: "detailed-design.md §72.5.3、§72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "手で動かす偽の読み取りプロセスで、opened の直後に extract(done)を送る / opened が届いた直後に子を終わらせる(どちらも Backend がセッションを作る前に届く)"
+    expected: "前者は datasetOpen が返り、bundle:progress が 1 つ届く。後者は datasetOpen が invalid で返る(どちらも閉じるまで待たない)"
+  - id: UT-9328
+    type: blackbox
+    title: "bundle を開いている間に IVION のインスタンスのログインと接続の状態が変わっても bundle を閉じない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.#evaluate"
+    design_ref: "detailed-design.md §72.1.4、§72.6.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "bundle を開いた後に、選んでいない IVION のインスタンスをログインさせ、利用者の情報の読みを届かなくする"
+    expected: "connectivity:changed は offline を含み、closedSiteId を持たない。bundle の datasetOpen は返り、読み取りプロセスの close と viewer の siteClosed は呼ばれない"
+  - id: UT-9329
+    type: blackbox
+    title: "空きの不足の数字が IPC の戻りに載り、bundles:add はレンダラの引数を見ない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の registerIpc(site:open・bundles:add)"
+    design_ref: "detailed-design.md §72.5.1、§72.6.5"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "作業フォルダの空きを 1000 にした読み手で、IPC の受け口を通して bundles:add・instances:select・site:open。pickBundle が null のときにパスを付けて bundles:add"
+    expected: "site:open は { ok: false, error: { kind: noSpace, stats: { needBytes: 点群の合計 + 512 MiB, freeBytes: 1000 } } } で、読み取りプロセスの close が呼ばれる。引数付きの bundles:add は { ok: true, value: null }"

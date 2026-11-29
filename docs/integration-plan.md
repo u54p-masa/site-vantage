@@ -26,7 +26,7 @@ docs/
 |---|---|---|
 | 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。E2E はコンテナで動き、480 件が通る。落ちる 56 件は組み替えの前の基準として残した(§4.2。うち 12 件は原因を言い切れていない) |
 | 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 済み。フォルダの組み替え(§4.4)と、core の写しの置き換え(§4.5)。bundle-editor のアプリの写しは手順 5 で無くなる |
-| 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 設計は了承済み(2026-11-29。[integration-step3-design.md](integration-step3-design.md))。実装の計画を書いた([integration-step3-plan.md](integration-step3-plan.md)。8 タスク)。ブランチ `integration-step3` で実装中。段 1(`SiteSource` の切り出し。§4.6)と段 2(core の読むだけの入口と、階と地図の読み手の移動。§4.7)は済み。段 3(読み取りプロセスの中身・作業フォルダ・見本の bundle と、main の側の `BundleSession`。§4.8)まで済み。段 4(入口の一覧と `Backend` の分岐・画面)はまだ |
+| 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 設計は了承済み(2026-11-29。[integration-step3-design.md](integration-step3-design.md))。実装の計画を書いた([integration-step3-plan.md](integration-step3-plan.md)。8 タスク)。ブランチ `integration-step3` で実装中。段 1(`SiteSource` の切り出し。§4.6)と段 2(core の読むだけの入口と、階と地図の読み手の移動。§4.7)は済み。段 3(読み取りプロセスの中身・作業フォルダ・見本の bundle と、main の側の `BundleSession`。§4.8)まで済み。段 4 は main の側(入口の一覧と `Backend` の分岐・IPC。§4.8)まで済み、画面はまだ |
 | 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 未 |
 | 5 | bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる | 未 |
 
@@ -177,6 +177,17 @@ bundle の zip を読む読み取りプロセスの中身(`BundleReader`。Elect
 
 確かめたこと: `packages/app` の型検査とビルドは通る。単体試験は 8,206 件のうち 8,205 件が通る(足したのは UT-9281〜UT-9297 の 17 ケース・35 件)。全体で流したときに落ちた 1 件(UT-477。`pin-job.test.ts`。このタスクで触れていない)は、そのファイルだけを 3 回流し直すと 3 回とも通った。前から落ちていた UT-2822 は今回の全体の実行では通った。
 
+**段 4 の main の側(タスク 5)**: bundle の行の一覧(`BundleStore`。`settings.json` の `bundles`)、記録の鍵、`Backend` のサイトを開く道の入口の種類での分岐、`bundles:add` と `bundle:progress` の IPC と preload、`main.ts` で読み取りプロセスを `utilityProcess` で起こす所を足した。SiteVantage の詳細設計 §72.6。IVION のサイトを開く動きは変えていない(`SiteOpened` に `recordKey`・`capabilities`、`InstanceView` に `kind` を足しただけ)。画面は次のタスク(タスク 6)。
+
+| 項目 | 決めたこと |
+|---|---|
+| 記録の鍵 | IVION はインスタンスの ID、bundle は `bundle-` + serial の SHA-256 の 16 進の先頭 32 字(`bundleRecordKey`)。開くたびに要約の serial から求める。同じ serial はパスが違っても記録を共有する。行を消しても記録は消さず、設定の読み込みと `setInstances` は鍵の形(`isBundleRecordKey`)の行を残す |
+| 行の上限 | `MAX_BUNDLE_ROWS` = 50。越えたら一番古い行を落とす(記録は残る)。同じパスは同じ行 |
+| `openReader` の形 | `(hooks: { onExtract, onExit }) => BundleReaderClient`(計画の `(onExtract) => …` から、子の終了の通知を足した)。セッションを作る前に届いた解凍の通知と子の終了は `Backend` が控え、作った後に順に渡す |
+| 開く途中の取り消し | `siteClose` が開いている途中の読み取りプロセスも閉じる(別の `siteOpen`・選択・行の削除・アプリの終了)。開いている途中の `siteOpen` は `aborted` |
+
+確かめたこと: `packages/app` の型検査とビルドは通る。単体試験は 8,233 件すべて通る(足したのは UT-9298〜UT-9314・UT-9327〜UT-9329 の 20 ケース。今の試験は、足した項目(`kind`・`recordKey`・`capabilities`・`bundles:add`)のために期待とチャネルの数だけを直した)。`main.ts` の配線(ダイアログと `utilityProcess`)は単体試験の対象外で、起動できることは次のタスクの手での確かめと E2E(タスク 8)で見る。
+
 ## 5. 切り出したもの
 
 rvc の `site-vantage` ブランチ(コミット `59b1ebf8d`)から、次のパスに触れた 1,122 コミットを、パスを変えずに取り出した。取り出した 3,108 ファイルが元と同じ中身であることを確かめてある。
@@ -194,5 +205,5 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
 - **rvc の開発の仕組み**: 設計書の検査のスクリプト(rvc の `tests/check_*.py`)、rvc の `CLAUDE.md` の規則、開発フローのプラグイン(rvc-dev-model)は持ってきていない。統合の手順 5 まではプラグインの流れを通さずに進め、一区切りついてから流れに乗せる(2026-11-29 に決めた)。検査のスクリプトと規則をどこまで持ってくるかは、そのときに決める。設計書には rvc のほかの文書(`docs/testing/README.md` など)へのリンクが少し残っている。
 - **`ng-apps/` の置き場**: `occt-import-js` の tgz と共有のスタイル(ビルドに要る)、mmview2 の辞書とソースの写し(試験の期待値)は、rvc と同じパスに置いてある。手順 2 の組み替えでは動かさなかった。このリポジトリの中の置き場(例: `vendor/`)へ移すかを決める。移すなら、参照している `package.json`・`styles.scss`・試験のパスを一緒に直す。
 - **階と地図の読み手の試験の置き場**: 段 2 で本体を core へ移したが、試験(bundle-editor のアプリの `test/reader/site-model.test.ts`・`site-map.test.ts`・`map-assets.test.ts` と `test/shared/site-map.test.ts`)はアプリに残した。core へ移すのは手順 5(アプリを消すとき)。
-- **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決めた。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。中身と、main の側の話し口・`BundleSession` は段 3 で作った(§4.8)。`utilityProcess` を起こして `Backend` へつなぐのは段 4。
+- **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決めた。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。中身と、main の側の話し口・`BundleSession` は段 3 で作り、`utilityProcess` を起こして `Backend` へつなぐ所は段 4 の main の側で作った(§4.8)。製品の起動で動くことの確かめは、画面のタスクと E2E に残っている。
 - **Mac 向けの配布物**: 今あるのは Windows と Linux の配布物だけ。

@@ -12,8 +12,8 @@ export const flush = async (): Promise<void> => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 
-export const I1: InstanceView = { id: 'a', url: 'https://a', name: 'A', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null };
-export const I2: InstanceView = { id: 'b', url: 'https://b', name: 'B', auth: 'loggedOut', connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: null };
+export const I1: InstanceView = { id: 'a', kind: 'ivion', url: 'https://a', name: 'A', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null };
+export const I2: InstanceView = { id: 'b', kind: 'ivion', url: 'https://b', name: 'B', auth: 'loggedOut', connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: null };
 
 export function instanceHarness(over: Partial<SiteVantageBridge> = {}) {
   let fire!: (e: AuthChanged) => void;

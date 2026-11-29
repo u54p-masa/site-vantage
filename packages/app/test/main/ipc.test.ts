@@ -16,7 +16,7 @@ import { Backend, isTrustedSender, registerIpc, type IpcHandlers } from '../../s
 import { IvionError } from '../../src/main/ivion-client.ts';
 import { StorageError } from '../../src/main/model3d/storage-provider.ts';
 import { APP_BG } from '../../src/main/window.ts';
-import { CHANNELS } from '../../src/shared/bridge-api.ts';
+import { CHANNELS, IVION_CAPABILITIES } from '../../src/shared/bridge-api.ts';
 import { POI_CHANNELS } from '../../src/shared/poi-api.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, leakedMarks, loggedIn as loggedInHarness, makeBackend, secretRoutes, settle } from './backend-harness.ts';
 import { bootMain, fakeIpcMain, fakeSafeStorage } from './fake-electron.ts';
@@ -147,7 +147,7 @@ describe('registerIpc', () => {
     const e = make();
     const handlers = allHandlers();
     registerIpc(ipcMain, getApp ?? (() => e.sender), handlers as unknown as IpcHandlers);
-    expect(routes.size).toBe(51);
+    expect(routes.size).toBe(52);
     for (const [channel, route] of routes) await expect(route(e, ...validArgs(channel)), channel).rejects.toThrow();
     for (const fn of Object.values(handlers)) expect(fn).not.toHaveBeenCalled();
   });
@@ -479,10 +479,10 @@ describe('受け口と Backend を通す', () => {
     const call = overIpc(m.b);
     const r = (await call(CHANNELS.instancesList)).value as { instances: Record<string, unknown>[]; selectedId: string };
     expect(r.selectedId).toBe(a.id);
-    for (const row of r.instances) expect(Object.keys(row).sort()).toEqual(['auth', 'connectivity', 'id', 'lastOnlineAt', 'name', 'reason', 'url']);
+    for (const row of r.instances) expect(Object.keys(row).sort()).toEqual(['auth', 'connectivity', 'id', 'kind', 'lastOnlineAt', 'name', 'reason', 'url']);
     expect(r.instances).toEqual([
-      { id: a.id, url: 'https://x.example/iv', name: 'X', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null },
-      { id: other.id, url: 'https://y.example', name: 'Y', auth: 'loggedOut', connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: null },
+      { id: a.id, kind: 'ivion', url: 'https://x.example/iv', name: 'X', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null },
+      { id: other.id, kind: 'ivion', url: 'https://y.example', name: 'Y', auth: 'loggedOut', connectivity: 'offline', reason: 'notLoggedIn', lastOnlineAt: null },
     ]);
   });
 
@@ -1183,7 +1183,7 @@ describe('UT-594 真の site:open は版の確認を飛ばし、PIN の datasets
     expect((await m.b.sitesList()).sites.map((s) => s.id)).toEqual([1]);
     const opened = await m.b.siteOpen(1);
     // 控えに無いデータセット(2)はキャッシュから描けないので streamable が偽(詳細設計 §8.10.3)。
-    expect(opened).toEqual({ handle: opened.handle, datasets: [{ id: 1, label: 'T1', streamable: true }, { id: 2, label: 'n2', streamable: false }], offline: 'unreachable' });
+    expect(opened).toEqual({ handle: opened.handle, datasets: [{ id: 1, label: 'T1', streamable: true }, { id: 2, label: 'n2', streamable: false }], offline: 'unreachable', recordKey: m.ids.A, capabilities: IVION_CAPABILITIES });
     const since = m.f.calls.slice(before).map((c) => c.url);
     expect(since.filter((u) => u.includes('version.json') || u.includes('/datasets'))).toEqual([]);
     await vi.advanceTimersByTimeAsync(5_000);

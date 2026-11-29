@@ -826,7 +826,7 @@ describe('UT-73 version.json を読めなければ判定を飛ばして次の si
     for (const site of [7, 8]) {
       const r = (await m.call(CHANNELS.siteOpen, site)) as { ok: boolean; value: { handle: number; datasets: { reason?: string }[] } };
       expect(r.ok).toBe(true);
-      expect(Object.keys(r.value).sort()).toEqual(['datasets', 'handle']);
+      expect(Object.keys(r.value).sort()).toEqual(['capabilities', 'datasets', 'handle', 'recordKey']);
       expect(r.value.datasets.some((d) => d.reason === 'oldVersion')).toBe(false);
     }
     expect(callsTo(m.f, 'version.json')).toHaveLength(2);

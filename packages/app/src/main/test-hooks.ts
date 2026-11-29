@@ -61,6 +61,8 @@ export const TEST_INFERENCE_COMMAND_ENV = 'SITE_VANTAGE_TEST_INFERENCE_COMMAND';
 export const TEST_INFERENCE_BUNDLE_ENV = 'SITE_VANTAGE_TEST_INFERENCE_BUNDLE';
 /** 中央パネルのレイアウトの既定の種(詳細設計 §58.12)。legacy・default。 */
 export const TEST_CENTER_LAYOUT_ENV = 'SITE_VANTAGE_TEST_CENTER_LAYOUT';
+/** bundle のファイルを選ぶダイアログの代わりに返すパス(詳細設計 §72.6.6)。 */
+export const TEST_BUNDLE_PICK_ENV = 'SITE_VANTAGE_TEST_BUNDLE_PICK';
 
 export const TEST_STORAGE_KINDS = ['memory-a', 'memory-b', 'unknown'] as const;
 export type TestStorageKind = (typeof TEST_STORAGE_KINDS)[number];

@@ -2,7 +2,7 @@
 import { BufferGeometry, Group, PerspectiveCamera, Points, Scene, Matrix4, OrthographicCamera, type ShaderMaterial } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
-import type { AffineMatrix12, CloudReadNodeRequest, CloudReadRequest, DatasetOpened, SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
+import { IVION_CAPABILITIES, type AffineMatrix12, type CloudReadNodeRequest, type CloudReadRequest, type DatasetOpened, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import { BridgeService } from '../../../src/renderer/services/bridge.service.ts';
 import { NodeDecoderService, type DecoderWorker } from '../../../src/renderer/services/node-decoder.service.ts';
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
@@ -785,7 +785,7 @@ async function realStack(root: { cloud: Uint8Array; visibility: Uint8Array | nul
   };
   const api: Pick<SiteVantageBridge, 'sitesList' | 'siteOpen' | 'siteClose' | 'datasetOpen' | 'cloudReadHierarchy' | 'cloudReadNode' | 'cloudCancel'> = {
     sitesList: async () => ok({ sites: [] }),
-    siteOpen: async () => ok({ handle: 7, datasets: datasets.map((id) => ({ id, label: `d${id}`, streamable: true })) }),
+    siteOpen: async () => ok({ handle: 7, datasets: datasets.map((id) => ({ id, label: `d${id}`, streamable: true })), recordKey: 'i', capabilities: IVION_CAPABILITIES }),
     siteClose: async () => ok(undefined),
     datasetOpen: async () => ok(opened),
     cloudReadHierarchy: (request) => {
@@ -823,7 +823,7 @@ async function realStack(root: { cloud: Uint8Array; visibility: Uint8Array | nul
     dropDataset: (id) => view.dropDataset(id),
   };
   site.attachView(port);
-  site.selectionChanged({ id: 'i', url: 'https://example.test', name: 'i', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null });
+  site.selectionChanged({ id: 'i', kind: 'ivion', url: 'https://example.test', name: 'i', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null });
   await site.openSite({ id: 1, name: 's', description: '' });
   await flushAll();
   const camera = new PerspectiveCamera();

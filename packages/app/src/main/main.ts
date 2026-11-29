@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, powerMonitor, protocol, safeStorage, session, shell } from 'electron';
+import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, powerMonitor, protocol, safeStorage, session, shell, utilityProcess } from 'electron';
 import { MeshPanoPreparer } from './mesh/mesh-pano.ts';
 import { registerMeshIpc } from './mesh/mesh-ipc.ts';
 import { registerViewerIpc } from './viewer/viewer-ipc.ts';
@@ -23,7 +23,9 @@ import { TiledRepository } from './mesh-tiled/tiled-repository.ts';
 import { TiledService } from './mesh-tiled/tiled-service.ts';
 import { TiledStore } from './mesh-tiled/tiled-store.ts';
 import { RunLock } from './ai/run-lock.ts';
-import { CHANNELS } from '../shared/bridge-api.ts';
+import { BUNDLE_PROGRESS_EVENT, CHANNELS } from '../shared/bridge-api.ts';
+import { BundleStore } from './bundle/bundle-store.ts';
+import { BundleReaderClient, type ReaderChild } from './bundle/reader-client.ts';
 import { AiService } from './ai/ai-service.ts';
 import { bundledPlace, openGuide } from './ai/bundled-package.ts';
 import { loadTileDecoder } from './ai/image-decode.ts';
@@ -52,7 +54,7 @@ import { AppCloseState } from './app-close.ts';
 import { APP_BASE_URL, APP_SCHEME, APP_SCHEME_PRIVILEGES, createAppHandler } from './app-protocol.ts';
 import { CacheService } from './cache/cache-service.ts';
 import { InstanceStore } from './instance-store.ts';
-import { Backend, registerIpc, registerModel3dIpc } from './ipc.ts';
+import { Backend, type BackendDeps, registerIpc, registerModel3dIpc } from './ipc.ts';
 import { IvionError } from './ivion-client.ts';
 import { MeasureStore } from './measure-store.ts';
 import { ProjectStore } from './project-store.ts';
@@ -89,6 +91,7 @@ import {
   createTestStorage,
   installTestHooks,
   readTestOptions,
+  TEST_BUNDLE_PICK_ENV,
   testHooksEnabled,
   watchInferenceKey,
   type TestOptions,
@@ -107,6 +110,8 @@ const RENDERER_ROOT = join(APP_ROOT, 'dist', 'renderer', 'browser');
 /** パノラマの worker thread(scripts/build.ts が束ねる。詳細設計 §15.6.2)。 */
 const PANO_WORKER = join(APP_ROOT, 'dist', 'main', 'pano-worker.mjs');
 const PLATE_DB_WORKER = join(APP_ROOT, 'dist', 'main', 'plate-db-worker.mjs');
+/** bundle の読み取りプロセスの入口(scripts/build.ts が束ねる。詳細設計 §72.3.1)。 */
+const BUNDLE_READER = join(APP_ROOT, 'dist', 'main', 'bundle-reader.mjs');
 /** パノラマの worker と同じ wasm の置き場(scripts/build.ts が束の隣に写す)。 */
 const WASM_DIR = join(APP_ROOT, 'dist', 'main', 'wasm');
 
@@ -405,6 +410,28 @@ async function start(): Promise<void> {
 
   const projects = new ProjectStore(userData);
   const viewPresets = new ViewPresetStore(userData);
+  // 手元の bundle(詳細設計 §72.6.6)。パスはダイアログで決める。試験の口が有効なら環境変数のパスを返す。
+  let pickBundle = async (): Promise<string | null> => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'bundle', extensions: ['bundle', 'zip'] }] });
+    return r.canceled ? null : (r.filePaths[0] ?? null);
+  };
+  if (__SV_TEST_HOOKS__ && testOptions !== null) {
+    const picked = process.env[TEST_BUNDLE_PICK_ENV];
+    if (picked !== undefined && picked !== '') pickBundle = async () => picked;
+  }
+  // 読み取りプロセスは utilityProcess で起こし、ReaderChild の形に包む。通信の権限は与えない(既定のまま)。
+  const openReader: NonNullable<BackendDeps['openReader']> = (hooks) => {
+    const child = utilityProcess.fork(BUNDLE_READER, [], { serviceName: 'site-vantage-bundle-reader' });
+    const wrapped: ReaderChild = {
+      postMessage: (message) => child.postMessage(message),
+      on: (event: 'message' | 'exit', listener: (message: never) => void) => {
+        if (event === 'message') child.on('message', (message) => listener(message as never));
+        else child.on('exit', () => (listener as () => void)());
+      },
+      kill: () => child.kill(),
+    };
+    return new BundleReaderClient(wrapped, hooks.onExtract, hooks.onExit);
+  };
   const backend = new Backend({
     cache,
     sendConnectivity: (event) => {
@@ -437,6 +464,11 @@ async function start(): Promise<void> {
     tiled,
     plates,
     bim,
+    bundles: new BundleStore(settings),
+    pickBundle: () => pickBundle(),
+    openReader,
+    bundleWorkRoot: join(userData, 'bundle-work'),
+    sendBundleProgress: (event) => send(BUNDLE_PROGRESS_EVENT, event),
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
   const record = probe === null ? undefined : (entry: Parameters<IpcLog['invoke']>[0]) => probe.log.invoke(entry);
@@ -596,6 +628,8 @@ async function start(): Promise<void> {
     mesh.shutdown();
     bim.shutdown();
     viewer.siteClosed();
+    // bundle を開いていれば閉じて読み取りプロセスを止める(詳細設計 §72.6.6)。
+    backend.closeBundle();
     // 簡易物理の索引の書きかけを捨てる(詳細設計 §65.5.2)。
     physicsIndex.abortPut();
     // プレートの実行を捨て、データベースの worker に close を送って最大 2 秒待つ(§16.8.6)。

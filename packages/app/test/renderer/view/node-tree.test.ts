@@ -78,7 +78,7 @@ describe('node-tree', () => {
       parseHierarchy: async () => ok(chunk([{ name: 'r', points: 100, offset: 0, size: 1 }])),
       clearDecoders: () => undefined,
     });
-    s.selectionChanged({ id: 'a', url: 'https://a', name: 'A', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null });
+    s.selectionChanged({ id: 'a', kind: 'ivion', url: 'https://a', name: 'A', auth: 'loggedIn', connectivity: 'online', reason: null, lastOnlineAt: null });
     await s.openSite({ id: 5, name: 'S', description: '' });
     await flush();
     if (plan.kind !== 'read') throw new Error('plan');

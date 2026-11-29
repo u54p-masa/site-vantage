@@ -1,7 +1,7 @@
 // preload(sandbox。CommonJS に束ねる)。型付きの口を contextBridge で出し、ipcRenderer そのものは出さない(詳細設計 §1.3・§3.2)。
 // 引数の検証はメインが行い、ここは決まったチャネルへ渡すだけ。3D モデルの口と知らせは詳細設計 §14.1.2・§14.4.1。
 import { contextBridge, ipcRenderer } from 'electron';
-import { CHANNELS, type SiteVantageBridge, isAuthChanged, isConnectivityChanged } from '../shared/bridge-api.ts';
+import { BUNDLE_PROGRESS_EVENT, CHANNELS, type SiteVantageBridge, isAuthChanged, isBundleProgress, isConnectivityChanged } from '../shared/bridge-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS, isAiInstallProgress, isAiStatus } from '../shared/ai-api.ts';
 import { CAD_CHANNELS as CD, CAD_EVENTS, isCadInstallProgress, isCadStatus } from '../shared/cad-api.ts';
 import { BIM_CHANNELS as B, BIM_EVENTS, isBimChanged, isBimProgress } from '../shared/bim-api.ts';
@@ -92,6 +92,9 @@ const bridge: SiteVantageBridge = {
   cacheOpenLog: (pinId) => ipcRenderer.invoke(CHANNELS.cacheOpenLog, pinId),
   onCacheChanged: (listener) => subscribe(CHANNELS.cacheChanged, isCacheView, listener),
   onConnectivityChanged: (listener) => subscribe(CHANNELS.connectivityChanged, isConnectivityChanged, listener),
+  // 手元の bundle(詳細設計 §72.6.5)。パスは main がダイアログで決めるので、引数を渡さない。
+  bundlesAdd: () => ipcRenderer.invoke(CHANNELS.bundlesAdd),
+  onBundleProgress: (listener) => subscribe(BUNDLE_PROGRESS_EVENT, isBundleProgress, listener),
 
   model3dStatus: () => ipcRenderer.invoke(M.status),
   model3dAuthStart: () => ipcRenderer.invoke(M.authStart),

@@ -12,6 +12,7 @@ import { CHANNELS, DEFAULT_MODEL3D_SETTINGS, DEFAULT_SETTINGS, type CenterLayout
 import type { CropBox } from '../../src/shared/crop.ts';
 import { readPlateSettings, withExistingGroups } from '../../src/shared/plate-api.ts';
 import { BIM_OBJECTS_DEFAULTS } from '../../src/shared/bim-object-api.ts';
+import { bundleRecordKey } from '../../src/main/bundle/bundle-store.ts';
 import { makeBackend } from './backend-harness.ts';
 import { fakeIpcMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -1063,5 +1064,49 @@ describe('UT-9224 計測の座標系を読み書きし、知らない値・無�
     expect(await call(CHANNELS.settingsUpdate, { measureCoords: 'latlon' })).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
     expect(readFileSync(join(d, SETTINGS_FILE), 'utf8')).toBe(before);
     expect(new SettingsStore(d).settings.measureCoords).toBe('geo');
+  });
+});
+
+describe('UT-9300 bundles は保存して読み直せ、形の違う行・相対パスの行は読み飛ばす(詳細設計 §72.6.2)', () => {
+  it('読み書き', () => {
+    const d = tmp();
+    const s = new SettingsStore(d);
+    expect(s.bundles).toEqual([]);
+    const rows = [{ id: 'b1', path: join(d, 'a.bundle'), name: 'a' }, { id: 'b2', path: join(d, 'b.zip'), name: 'b' }];
+    s.setBundles(rows);
+    expect(s.bundles).toEqual(rows);
+    expect(fileOf(d)['bundles']).toEqual(rows);
+    expect(new SettingsStore(d).bundles).toEqual(rows);
+    // 最後の行を消せば項目ごと書かない。
+    s.setBundles([]);
+    expect(fileOf(d)['bundles']).toBeUndefined();
+    expect(new SettingsStore(d).bundles).toEqual([]);
+  });
+
+  it('読み飛ばす行', () => {
+    const d = tmp();
+    const good = { id: 'b1', path: join(d, 'a.bundle'), name: 'a' };
+    const s = new SettingsStore(withFile({
+      version: 1,
+      bundles: [good, { id: '', path: join(d, 'x.bundle'), name: 'x' }, { id: 'b3', path: 'rel/x.bundle', name: 'x' }, { id: 'b4', path: join(d, 'y.bundle') }, { id: 5, path: join(d, 'y.bundle'), name: 'y' }, null, 'b6', { ...good, path: join(d, 'dup.bundle') }],
+    }));
+    expect(s.bundles).toEqual([good]);
+    expect(s.loadFailed).toBe(false);
+    expect(new SettingsStore(withFile({ version: 1, bundles: { a: 1 } })).bundles).toEqual([]);
+  });
+});
+
+describe('UT-9301 setInstances は一覧に無い IVION のインスタンスのクロップを落とし、bundle の鍵のクロップを残す(詳細設計 §72.6.2)', () => {
+  it('落とす行と残す行。読み直しても bundle の鍵の行は残る', () => {
+    const key = bundleRecordKey('serial-1');
+    const d = withFile({ version: 1, instances: [INST_A, { id: 'B', url: 'https://b.example', name: 'B' }], crops: [{ instanceId: 'A', siteId: 1, box: BOX }, { instanceId: 'B', siteId: 1, box: BOX }, { instanceId: key, siteId: 1, box: BOX }] });
+    const s = new SettingsStore(d);
+    expect(s.settings.crops.map((r) => r.instanceId)).toEqual(['A', 'B', key]);
+    s.setInstances([INST_A]);
+    expect(s.settings.crops.map((r) => r.instanceId)).toEqual(['A', key]);
+    expect(new SettingsStore(d).settings.crops.map((r) => r.instanceId)).toEqual(['A', key]);
+    // bundle の鍵の形でない知らない ID は読むときに落ちる。
+    const other = new SettingsStore(withFile({ version: 1, instances: [], crops: [{ instanceId: 'bundle-x', siteId: 1, box: BOX }] }));
+    expect(other.settings.crops).toEqual([]);
   });
 });
