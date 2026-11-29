@@ -61,7 +61,7 @@ describe('TokenStore', () => {
     m.b.instancesSelect(v.id);
     await m.b.authStart();
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(m.b.instancesList().instances[0]!.auth).toBe('loggedIn');
+    expect((await m.b.instancesList()).instances[0]!.auth).toBe('loggedIn');
     await m.b.sitesList();
     const { handle } = await m.b.siteOpen(7);
     await settle(m.b.datasetOpen(handle, 1));

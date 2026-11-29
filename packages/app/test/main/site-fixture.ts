@@ -261,7 +261,7 @@ export async function backendFixture(routes: Readonly<Record<string, Route>> = {
     }
   };
   const select = async (url: string): Promise<void> => {
-    const id = backend.instancesList().instances.find((i) => i.url === url)!.id;
+    const id = (await backend.instancesList()).instances.find((i) => i.url === url)!.id;
     backend.instancesSelect(id);
     await backend.sitesList();
   };

@@ -84,7 +84,7 @@ describe('InstanceStore', () => {
     expect(store.remove('id1')).toBe(true);
     expect(store.list()).toEqual([]);
   });
-  it('UT-126 削除は接続先とそのインスタンスのトークンを消す', () => {
+  it('UT-126 削除は接続先とそのインスタンスのトークンを消す', async () => {
     const d = tmp();
     const m = makeBackend(d);
     const a = m.b.instancesAdd('https://site-a.example', 'NAME_A');
@@ -102,7 +102,7 @@ describe('InstanceStore', () => {
     expect(settings).toContain('NAME_B');
     expect(tokens).toContain(b.id);
     const again = makeBackend(d);
-    expect(again.b.instancesList().instances.map((i) => i.id)).toEqual([b.id]);
+    expect((await again.b.instancesList()).instances.map((i) => i.id)).toEqual([b.id]);
     expect(again.tokens.load(a.id)).toBeUndefined();
     expect(again.tokens.load(b.id)).toBe('refresh-b');
   });

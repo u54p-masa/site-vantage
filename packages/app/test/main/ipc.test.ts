@@ -248,10 +248,10 @@ describe('Backend', () => {
     first.tokens.save(v.id, 'stored');
     const m = backend({ refresh_access_token: () => json({ access_token: 'a' }), update_refresh_token: () => new Response('', { status: 400 }) }, first.dir);
     expect(m.allowlist.isAllowed('https://x.example/')).toBe(true);
-    expect(m.b.instancesList()).toEqual({ instances: [{ ...v }], selectedId: null });
+    expect(await m.b.instancesList()).toEqual({ instances: [{ ...v }], selectedId: null });
     expect(m.b.instancesSelect(v.id)).toEqual({ state: 'restoring' });
     await vi.waitFor(() => expect(m.events.at(-1)).toMatchObject({ instanceId: v.id, state: 'loggedIn', refresh: 'fresh' }));
-    expect(m.b.instancesList().selectedId).toBe(v.id);
+    expect((await m.b.instancesList()).selectedId).toBe(v.id);
   });
   it('選択が無い・状態が合わない操作は invalidArgument', async () => {
     const m = backend();
@@ -352,9 +352,9 @@ describe('Backend', () => {
     const { handle } = await m.b.siteOpen(7);
     m.b.authLogout();
     expect(() => m.b.datasetOpen(handle, 1)).toThrow('aborted');
-    expect(m.b.instancesList().instances[0]).toMatchObject({ id: v.id, auth: 'loggedOut' });
+    expect((await m.b.instancesList()).instances[0]).toMatchObject({ id: v.id, auth: 'loggedOut' });
     m.b.instancesRemove(v.id);
-    expect(m.b.instancesList()).toEqual({ instances: [], selectedId: null });
+    expect(await m.b.instancesList()).toEqual({ instances: [], selectedId: null });
   });
   it('別のインスタンスの選択でサイトを閉じる。応答にトークンが載らない', async () => {
     const m = backend();
@@ -364,13 +364,13 @@ describe('Backend', () => {
     const other = m.b.instancesAdd('https://y.example', undefined);
     m.b.instancesSelect(other.id);
     expect(() => m.b.datasetOpen(handle, 1)).toThrow('aborted');
-    expect(JSON.stringify([m.b.instancesList(), m.events])).not.toContain('opaque');
+    expect(JSON.stringify([await m.b.instancesList(), m.events])).not.toContain('opaque');
   });
-  it('試験の口は無ければ追加し、persist が真でなければ書かない', () => {
+  it('試験の口は無ければ追加し、persist が真でなければ書かない', async () => {
     const m = backend();
     m.b.setTokensForTest('https://z.example', { accessToken: 'a', refreshToken: 'SECRET' });
-    expect(m.b.instancesList().instances[0]).toMatchObject({ url: 'https://z.example', auth: 'loggedIn' });
-    expect(m.tokens.has(m.b.instancesList().instances[0]!.id)).toBe(false);
+    expect((await m.b.instancesList()).instances[0]).toMatchObject({ url: 'https://z.example', auth: 'loggedIn' });
+    expect(m.tokens.has((await m.b.instancesList()).instances[0]!.id)).toBe(false);
     expect(() => m.b.setTokensForTest('nope', {})).toThrow('invalidArgument');
   });
 });
@@ -508,7 +508,7 @@ describe('受け口と Backend を通す', () => {
     expect(a.b.instancesSelect(other.id)).toEqual({ state: 'loggedOut' });
     await expect(ra.reading).rejects.toMatchObject({ kind: 'aborted' });
     expect(() => a.b.datasetOpen(ra.handle, 1)).toThrow('aborted');
-    expect(a.b.instancesList().selectedId).toBe(other.id);
+    expect((await a.b.instancesList()).selectedId).toBe(other.id);
     // sites:list と auth:start は引数なしで選択中を対象にする。
     expect(await a.b.sitesList()).toEqual({ sites: [], offline: 'notLoggedIn' });
     await a.b.authStart();
@@ -520,14 +520,14 @@ describe('受け口と Backend を通す', () => {
     const rb = await pendingRead(b);
     expect(b.b.instancesSelect(null)).toEqual({ state: 'loggedOut' });
     await expect(rb.reading).rejects.toMatchObject({ kind: 'aborted' });
-    expect(b.b.instancesList().selectedId).toBeNull();
+    expect((await b.b.instancesList()).selectedId).toBeNull();
     // 未選択では invalidArgument
     await expect(b.b.sitesList()).rejects.toMatchObject({ kind: 'invalidArgument' });
     await expect(b.b.authStart()).rejects.toMatchObject({ kind: 'invalidArgument' });
     // c. 一覧に無い ID は選択を変えない
     b.b.instancesSelect(selected.id);
     expect(() => b.b.instancesSelect('none')).toThrow('invalidArgument');
-    expect(b.b.instancesList().selectedId).toBe(selected.id);
+    expect((await b.b.instancesList()).selectedId).toBe(selected.id);
   });
 
   it('UT-199 選択中のインスタンスの削除は未選択へ戻し、許可とトークンを消す', async () => {
@@ -541,7 +541,7 @@ describe('受け口と Backend を通す', () => {
     await m.b.instancesRemove(v.id);
     await expect(reading).rejects.toMatchObject({ kind: 'aborted' });
     expect(() => m.b.datasetOpen(handle, 1)).toThrow('aborted');
-    expect(m.b.instancesList().selectedId).toBeNull();
+    expect((await m.b.instancesList()).selectedId).toBeNull();
     expect(m.allowlist.isAllowed('https://x.example/')).toBe(false);
     expect(m.allowlist.isAllowed('https://cdn.example/')).toBe(false);
     expect(m.tokens.has(v.id)).toBe(false);
@@ -750,7 +750,7 @@ describe('キャッシュと PIN の口(詳細設計 §8.4、fork C)', () => {
     const opened = await g.m.b.siteOpen(7);
     down = true;
     await g.m.b.siteOpen(8).catch(() => undefined);
-    expect(g.m.b.instancesList().instances[0]).toMatchObject({ connectivity: 'offline', reason: 'unreachable' });
+    expect((await g.m.b.instancesList()).instances[0]).toMatchObject({ connectivity: 'offline', reason: 'unreachable' });
     expect(await g.call(CHANNELS.cachePin, opened.handle)).toMatchObject({ ok: false, error: { kind: 'offline' } });
     expect(g.m.cache.pins).toHaveLength(0);
     // f. 未ログイン(ログアウト)。
@@ -808,12 +808,12 @@ describe('キャッシュと PIN の口(詳細設計 §8.4、fork C)', () => {
   ] as const)('UT-527 インスタンスの削除はキャッシュも消し、ログアウトでは消さない(%s)', async (_n, how) => {
     const jobs = heldJob(true);
     const { m } = await withPins((i) => [row(i, 'done', 8, 'done')], { '/api/sites': () => new Response('', { status: 401 }), refresh_access_token: () => new Response('', { status: 401 }) }, { runJob: jobs.runJob });
-    const fetching = await m.cache.createPin(m.b.instancesList().selectedId!, 7, 'S', false);
+    const fetching = await m.cache.createPin((await m.b.instancesList()).selectedId!, 7, 'S', false);
     await waitIo();
     expect(m.cache.pin(fetching)!.state).toBe('fetching');
     if (how === 'logout') m.b.authLogout();
     else await m.b.sitesList().catch(() => undefined);
-    expect(m.b.instancesList().instances[0]!.auth).toBe('loggedOut');
+    expect((await m.b.instancesList()).instances[0]!.auth).toBe('loggedOut');
     expect(jobs.runs[0]!.signal.aborted).toBe(true);
     expect(m.cache.pin(fetching)!.state).toBe('stopped');
     expect(m.cache.pin('done')!.state).toBe('done');
@@ -861,7 +861,7 @@ describe('キャッシュと PIN の口(詳細設計 §8.4、fork C)', () => {
     // キャッシュから開くための datasets の記録(空の一覧)を s1 の PIN の所属で置く。
     const body = new TextEncoder().encode('[]');
     const sha = createHash('sha256').update(body).digest('hex');
-    const w = await m.cache.cloudCache()!.beginWrite(apiKey({ instanceId: m.b.instancesList().selectedId!, siteId: 7, datasetId: null, kind: 'datasets', sha256: sha }), 's1');
+    const w = await m.cache.cloudCache()!.beginWrite(apiKey({ instanceId: (await m.b.instancesList()).selectedId!, siteId: 7, datasetId: null, kind: 'datasets', sha256: sha }), 's1');
     await w.write(body);
     await w.commit({ length: body.byteLength, sha256: sha });
     m.cache.pin('s1')!.site = { ...m.cache.pin('s1')!.site, datasetsSha: sha };
@@ -1346,7 +1346,7 @@ describe('体積の記録の口(詳細設計 §11.10)', () => {
     expect(await call(CHANNELS.volumeDelete, b, 'none')).toEqual({ ok: false, error: { kind: 'notFound' } });
     // 作り直した Backend(再起動)でも A の記録が残る。
     const again = backend({}, dir);
-    again.b.instancesSelect(again.b.instancesList().instances[0]!.id);
+    again.b.instancesSelect((await again.b.instancesList()).instances[0]!.id);
     again.b.setTokensForTest('https://x.example/iv', { accessToken: 'opaque', refreshToken: 'r' });
     const a2 = await open(again.b, 7);
     expect((again.b.volumeList(a2).items)).toHaveLength(1);

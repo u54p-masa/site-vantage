@@ -6,7 +6,7 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SAMPLE_SERIAL, type SampleBundle, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
 import { BUNDLE_SITE_ID } from '../../../src/main/bundle/bundle-rows.ts';
-import { BundleStore, bundleRecordKey } from '../../../src/main/bundle/bundle-store.ts';
+import { BUNDLE_STAT_TIMEOUT_MS, BundleStore, bundleRecordKey, isRegularFile } from '../../../src/main/bundle/bundle-store.ts';
 import { BundleReaderClient, type ExtractEvent, READER_START_TIMEOUT_MS } from '../../../src/main/bundle/reader-client.ts';
 import type { BundleSummary } from '../../../src/main/bundle/reader-protocol.ts';
 import { BundleReader, type BundleReaderDeps } from '../../../src/main/bundle/reader/bundle-reader.ts';
@@ -67,7 +67,7 @@ afterEach(async () => {
   }
 });
 
-function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly routes?: Parameters<typeof makeBackend>[1] } = {}): Harness {
+function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly routes?: Parameters<typeof makeBackend>[1]; readonly fileExists?: BackendDeps['fileExists'] } = {}): Harness {
   const dir = tmp();
   const children: Harness['children'] = [];
   const clients: BundleReaderClient[] = [];
@@ -93,6 +93,7 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
         },
         bundleWorkRoot: join(dir, 'bundle-work'),
         sendBundleProgress: (e) => void progress.push(e),
+        ...(options.fileExists === undefined ? {} : { fileExists: options.fileExists }),
         sendConnectivity: (e) => void connectivity.push(e),
         viewer: hooks.viewer as unknown as NonNullable<BackendDeps['viewer']>,
         ai: hooks.ai as unknown as NonNullable<BackendDeps['ai']>,
@@ -122,6 +123,9 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
   return h;
 }
 
+/** siteOpen がファイルの確かめ(非同期。§72.6.4)を終えて n 個目の読み取りプロセスを起こすまで待つ。 */
+const untilReaders = (h: Harness, n: number) => vi.waitFor(() => expect(h.clients).toHaveLength(n), { timeout: 5000, interval: 1 });
+
 /** 見本を置いて行を足し、選ぶ。 */
 async function addAndSelect(h: Harness, bytes: Buffer = sample.bytes, name?: string) {
   h.pick = h.place(bytes, name);
@@ -142,8 +146,8 @@ describe('UT-9302 bundlesAdd は pickBundle のパスで行を足し、instances
     const ivion = h.b.instancesAdd('https://x.example/iv', 'X');
     expect(ivion.kind).toBe('ivion');
     // IVION の行の後に bundle の行。
-    expect(h.b.instancesList().instances.map((i) => i.kind)).toEqual(['ivion', 'bundle']);
-    expect(h.b.instancesList().instances[1]).toEqual(view);
+    expect((await h.b.instancesList()).instances.map((i) => i.kind)).toEqual(['ivion', 'bundle']);
+    expect((await h.b.instancesList()).instances[1]).toEqual(view);
     // 中身は確かめない(確かめは開くとき)。
     h.pick = h.place(Buffer.from('zip ではない'), 'bad.bundle');
     expect((await h.b.bundlesAdd())?.name).toBe('bad');
@@ -157,7 +161,7 @@ describe('UT-9303 bundle の行を選んで開く', () => {
     h.pick = h.place(sample.bytes);
     const view = (await h.b.bundlesAdd())!;
     expect(h.b.instancesSelect(view.id)).toEqual({ state: 'loggedIn' });
-    expect(h.b.instancesList().selectedId).toBe(view.id);
+    expect((await h.b.instancesList()).selectedId).toBe(view.id);
     expect(await h.b.sitesList()).toEqual({ sites: [{ id: BUNDLE_SITE_ID, name: view.name, description: '' }] });
     const opened = await h.b.siteOpen(BUNDLE_SITE_ID);
     expect(opened.datasets).toHaveLength(1);
@@ -231,7 +235,7 @@ describe('UT-9306 bundle の行を消しても記録は残る', () => {
     const opened = await h.b.siteOpen(BUNDLE_SITE_ID);
     h.b.measurePut(opened.handle, measurement);
     await h.b.instancesRemove(view.id);
-    expect(h.b.instancesList()).toEqual({ instances: [], selectedId: null });
+    expect(await h.b.instancesList()).toEqual({ instances: [], selectedId: null });
     expect(h.clients[0]!.close).toHaveBeenCalled();
     expect(readdirSync(join(h.dir, MEASURE_DIR, opened.recordKey))).not.toEqual([]);
     // 作業フォルダも消さない。
@@ -283,7 +287,7 @@ describe('UT-9309 開けない bundle', () => {
     const h = harness();
     const gone = await addAndSelect(h, sample.bytes, 'gone.bundle');
     rmSync(gone.path!);
-    expect(h.b.instancesList().instances.find((i) => i.id === gone.id)?.missing).toBe(true);
+    expect((await h.b.instancesList()).instances.find((i) => i.id === gone.id)?.missing).toBe(true);
     expect(await kindOf(h.b.siteOpen(BUNDLE_SITE_ID))).toBe('notFound');
     expect(h.children).toHaveLength(0);
     await addAndSelect(h, Buffer.from('zip ではない'), 'bad.bundle');
@@ -297,7 +301,7 @@ describe('UT-9309 開けない bundle', () => {
     await h.b.sitesList();
     const opened = await h.b.siteOpen(7);
     expect(opened.datasets).toHaveLength(1);
-    expect(h.b.instancesList().instances.find((i) => i.kind === 'ivion')?.missing).toBeUndefined();
+    expect((await h.b.instancesList()).instances.find((i) => i.kind === 'ivion')?.missing).toBeUndefined();
   });
 });
 
@@ -321,7 +325,7 @@ describe('UT-9311 siteOpen の途中で instancesSelect を呼ぶ', () => {
     const h = harness();
     await addAndSelect(h);
     const opening = h.b.siteOpen(BUNDLE_SITE_ID);
-    expect(h.clients).toHaveLength(1);
+    await untilReaders(h, 1);
     h.b.instancesSelect(null);
     expect(h.clients[0]!.close).toHaveBeenCalled();
     expect(await kindOf(opening)).toBe('aborted');
@@ -329,6 +333,7 @@ describe('UT-9311 siteOpen の途中で instancesSelect を呼ぶ', () => {
     // 2 つ目の siteOpen も前の読み取りプロセスを閉じる。
     const view = await addAndSelect(h);
     const a = h.b.siteOpen(BUNDLE_SITE_ID);
+    await untilReaders(h, 2);
     const b = h.b.siteOpen(BUNDLE_SITE_ID);
     expect(h.clients[1]!.close).toHaveBeenCalled();
     expect(await kindOf(a)).toBe('aborted');
@@ -336,6 +341,7 @@ describe('UT-9311 siteOpen の途中で instancesSelect を呼ぶ', () => {
     // 開く途中で行を消しても残らない。
     h.b.siteClose();
     const c = h.b.siteOpen(BUNDLE_SITE_ID);
+    await untilReaders(h, 4);
     await h.b.instancesRemove(view.id);
     expect(await kindOf(c)).toBe('aborted');
     expect(h.clients.every((x) => vi.mocked(x.close).mock.calls.length > 0)).toBe(true);
@@ -388,6 +394,7 @@ describe('UT-9327 セッションを作る前に届いた解凍の通知と子�
     const child = new ManualChild();
     h.makeChild = () => child;
     const opening = h.b.siteOpen(BUNDLE_SITE_ID);
+    await untilReaders(h, 1);
     const open = child.sent[0] as { t: 'open'; id: number };
     expect(open.t).toBe('open');
     const done: ExtractEvent = { t: 'extract', dataset: 0, done: 10, total: 10, state: 'done' };
@@ -407,6 +414,7 @@ describe('UT-9327 セッションを作る前に届いた解凍の通知と子�
     const child = new ManualChild();
     h.makeChild = () => child;
     const opening = h.b.siteOpen(BUNDLE_SITE_ID);
+    await untilReaders(h, 1);
     const open = child.sent[0] as { t: 'open'; id: number };
     child.emit({ t: 'opened', id: open.id, summary });
     // opened が届いた直後(Backend がセッションを作る前)に子が終わる。exit は届いていない知らせを捨てるので、届いた後に呼ぶ。
@@ -466,7 +474,7 @@ describe('UT-9330 読めないパスの bundle の行があっても入口の一
     expect(view.missing).toBe(false);
     chmodSync(locked, 0o000);
     try {
-      const list = h.b.instancesList();
+      const list = await h.b.instancesList();
       expect(list.instances.map((i) => i.id)).toEqual([ivion.id, view.id]);
       expect(list.instances[1]!.missing).toBe(true);
       // 同じパスを足し直しても例外にならない。
@@ -482,13 +490,16 @@ describe('UT-9330 読めないパスの bundle の行があっても入口の一
 
 describe('UT-9340 読み取りプロセスが起動の合図を返さないと、siteOpen は時間切れで invalid を返し、その後に別の bundle を開ける(詳細設計 §72.6.4)', () => {
   it('合図の無い子は kill され、選び直した bundle は開く', T, async () => {
-    const h = harness();
+    // ファイルの確かめは待たずに済ませる(偽のタイマーで確かめの時間切れが先に来ないように。§72.6.4)。
+    const h = harness({ fileExists: async () => true });
     await addAndSelect(h);
     const silent = new ManualChild({ ready: false });
     h.makeChild = () => silent;
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       const opening = kindOf(() => h.b.siteOpen(BUNDLE_SITE_ID));
+      for (let i = 0; i < 20 && h.clients.length === 0; i++) await Promise.resolve();
+      expect(h.clients).toHaveLength(1);
       vi.advanceTimersByTime(READER_START_TIMEOUT_MS);
       expect(await opening).toBe('invalid');
     } finally {
@@ -497,8 +508,54 @@ describe('UT-9340 読み取りプロセスが起動の合図を返さないと�
     expect(silent.kills).toBe(1);
     h.makeChild = () => new ReaderBackedChild();
     const other = await addAndSelect(h, sample.bytes, 'other.bundle');
-    expect(h.b.instancesList().selectedId).toBe(other.id);
+    expect((await h.b.instancesList()).selectedId).toBe(other.id);
     const opened = await h.b.siteOpen(BUNDLE_SITE_ID);
     expect(opened.datasets).toHaveLength(1);
+  });
+});
+
+describe('UT-9347 応答しない置き場の bundle の行があっても、時間切れの後に入口の一覧を返す(詳細設計 §72.6.4)', () => {
+  it('その行は missing が真で、IVION の行も返る。bundlesAdd も時間切れで missing、siteOpen は notFound', T, async () => {
+    // 応答しない stat の置き場(切れた NAS など)。そのパスの確かめは解決しない。
+    const hung = new Set<string>();
+    const h = harness({ fileExists: (path) => (hung.has(path) ? new Promise<boolean>(() => undefined) : isRegularFile(path)) });
+    const ivion = h.b.instancesAdd('https://x.example/iv', 'X');
+    const ok = await addAndSelect(h, sample.bytes, 'ok.bundle');
+    const far = join(h.dir, 'far.bundle');
+    hung.add(far);
+    h.pick = far;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let added: Awaited<ReturnType<typeof h.b.bundlesAdd>> | undefined;
+      void h.b.bundlesAdd().then((v) => void (added = v));
+      await vi.advanceTimersByTimeAsync(BUNDLE_STAT_TIMEOUT_MS - 1);
+      expect(added).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(added?.missing).toBe(true);
+
+      let list: Awaited<ReturnType<typeof h.b.instancesList>> | undefined;
+      void h.b.instancesList().then((v) => void (list = v));
+      await vi.advanceTimersByTimeAsync(BUNDLE_STAT_TIMEOUT_MS - 1);
+      // 時間切れの前は返らない(返らないのは応答しない行の確かめだけで、ほかの行は待たずに済んでいる)。
+      expect(list).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(list?.instances.map((i) => i.id)).toEqual([ivion.id, ok.id, added!.id]);
+      expect(list?.instances.map((i) => i.missing)).toEqual([undefined, false, true]);
+      expect(list?.selectedId).toBe(ok.id);
+
+      h.b.instancesSelect(added!.id);
+      const opening = kindOf(h.b.siteOpen(BUNDLE_SITE_ID));
+      await vi.advanceTimersByTimeAsync(BUNDLE_STAT_TIMEOUT_MS);
+      expect(await opening).toBe('notFound');
+      expect(h.children).toHaveLength(0);
+      // 確かめを待つ間に選択が変われば、確かめの後に aborted で、読み取りプロセスを起こさない。
+      const waiting = kindOf(h.b.siteOpen(BUNDLE_SITE_ID));
+      h.b.instancesSelect(ok.id);
+      await vi.advanceTimersByTimeAsync(BUNDLE_STAT_TIMEOUT_MS);
+      expect(await waiting).toBe('aborted');
+      expect(h.children).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -485,7 +485,7 @@ describe('主経路と待ち', () => {
     expect(count(m.calls, 'mandate/validate')).toBe(2);
     expect(m.calls.every((c) => c.url.startsWith(URL_A))).toBe(true);
     expect(m.events.at(-1)).toEqual({ instanceId: ID_A, state: 'loggedIn', refresh: 'fresh', username: 'u' });
-    expect(m.b.instancesList().selectedId).toBe(ID_B);
+    expect((await m.b.instancesList()).selectedId).toBe(ID_B);
   });
 
   it('UT-42 拒否を区別できない応答は期限まで待ちを続ける', async () => {

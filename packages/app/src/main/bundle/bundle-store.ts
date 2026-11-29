@@ -1,7 +1,7 @@
 // 手元の bundle の行の一覧と記録の鍵(詳細設計 §72.6.1・§72.6.2)。行は settings.json の bundles に持つ。
 // Backend の状態に依らない処理(行の InstanceView を作る所など)もここに置き、ipc.ts には分岐と配線だけを置く。
 import { createHash, randomUUID } from 'node:crypto';
-import { statSync } from 'node:fs';
+import { promises as fsp } from 'node:fs';
 import { basename, extname } from 'node:path';
 import type { InstanceView } from '../../shared/bridge-api.ts';
 import type { BundleRecord, SettingsStore } from '../settings-store.ts';
@@ -18,13 +18,34 @@ export function bundleRecordKey(serial: string): string {
 
 export const isBundleRecordKey = (id: string): boolean => /^bundle-[0-9a-f]{32}$/.test(id);
 
-/** 普通のファイルとしてあるか(行の missing と siteOpen の notFound)。権限が無いなど読めないものも「無い」とする(§72.6.4。一覧の口を落とさない)。 */
-export function bundleFileExists(path: string): boolean {
-  try {
-    return statSync(path, { throwIfNoEntry: false })?.isFile() === true;
-  } catch {
-    return false;
-  }
+/** 在るかの確かめの時間切れ(§72.6.4)。届かないネットワークの置き場(切れた NAS・応答しない NFS・SMB)でも、入口の一覧と開く道を止めない。 */
+export const BUNDLE_STAT_TIMEOUT_MS = 2000;
+
+/** 普通のファイルとしてあるか(bundleFileExists の既定の確かめ)。調べられなければ投げる。 */
+export async function isRegularFile(path: string): Promise<boolean> {
+  return (await fsp.stat(path)).isFile();
+}
+
+/**
+ * 行のファイルがあるか(行の missing と siteOpen の notFound。§72.6.4)。check を timeoutMs の時間切れを付けて流す。
+ * 時間切れ・例外(権限が無いなど)・偽は「無い」とし、投げない(一覧の口を落とさない)。
+ */
+export function bundleFileExists(path: string, check: (path: string) => Promise<boolean> = isRegularFile, timeoutMs = BUNDLE_STAT_TIMEOUT_MS): Promise<boolean> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(false), timeoutMs);
+    const settle = (exists: boolean): void => {
+      clearTimeout(timer);
+      resolve(exists);
+    };
+    try {
+      check(path).then(
+        (exists) => settle(exists === true),
+        () => settle(false),
+      );
+    } catch {
+      settle(false);
+    }
+  });
 }
 
 /**

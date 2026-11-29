@@ -103,7 +103,7 @@ import type { BundleRecord } from './settings-store.ts';
 export interface IpcHandlers {
   settingsGet(): SettingsInfo;
   settingsUpdate(patch: SettingsPatch): Promise<SettingsUpdated>;
-  instancesList(): InstanceList;
+  instancesList(): Promise<InstanceList>;
   instancesAdd(url: string, name: string | undefined): InstanceView;
   instancesRemove(instanceId: string): Promise<void>;
   instancesSelect(instanceId: string | null): AuthView;
@@ -497,8 +497,8 @@ export interface BackendDeps {
   readonly openReader?: (hooks: { readonly onExtract: (event: ExtractEvent) => void; readonly onExit: () => void }) => BundleReaderClient;
   /** 作業フォルダの根(userData/bundle-work。§72.4)。 */
   readonly bundleWorkRoot?: string;
-  /** ファイルがあるか(既定は bundleFileExists)。 */
-  readonly fileExists?: (path: string) => boolean;
+  /** 普通のファイルとしてあるか(既定は isRegularFile)。bundleFileExists が時間切れ(BUNDLE_STAT_TIMEOUT_MS)を付けて呼ぶ(§72.6.3)。 */
+  readonly fileExists?: (path: string) => Promise<boolean>;
   /** bundle:progress(§72.6.5)。 */
   readonly sendBundleProgress?: (event: BundleProgress) => void;
 }
@@ -685,11 +685,18 @@ export class Backend implements IpcHandlers, SiteScopes {
     return updated;
   }
 
-  instancesList(): InstanceList {
-    // IVION の行の後に bundle の行を並べる(§72.6.4)。
-    const exists = this.#deps.fileExists ?? bundleFileExists;
-    const bundles = (this.#deps.bundles?.list() ?? []).map((r) => bundleView(r, exists(r.path)));
-    return { instances: [...this.#deps.instances.list().map((i) => this.#view(i.id, i.url, i.name)), ...bundles], selectedId: this.#selectedId };
+  async instancesList(): Promise<InstanceList> {
+    // IVION の行の後に bundle の行を並べる(§72.6.4)。IVION の行と選択は呼ばれた時点の値。
+    // bundle の行のファイルの確かめは非同期で並べて流し、行ごとに時間切れを付ける(届かない置き場で main を止めない)。
+    const ivion = this.#deps.instances.list().map((i) => this.#view(i.id, i.url, i.name));
+    const selectedId = this.#selectedId;
+    const bundles = await Promise.all((this.#deps.bundles?.list() ?? []).map(async (r) => bundleView(r, await this.#bundleExists(r.path))));
+    return { instances: [...ivion, ...bundles], selectedId };
+  }
+
+  /** bundle のファイルがあるか(§72.6.4)。時間切れと例外は「無い」。 */
+  #bundleExists(path: string): Promise<boolean> {
+    return bundleFileExists(path, this.#deps.fileExists);
   }
 
   /** 選んでいる bundle の行(IVION のインスタンスを選んでいれば undefined)。 */
@@ -704,7 +711,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     const path = await pickBundle();
     if (path === null) return null;
     const row = bundles.add(path);
-    return bundleView(row, (this.#deps.fileExists ?? bundleFileExists)(row.path));
+    return bundleView(row, await this.#bundleExists(row.path));
   }
 
   instancesAdd(url: string, name: string | undefined): InstanceView {
@@ -909,7 +916,10 @@ export class Backend implements IpcHandlers, SiteScopes {
     if (openReader === undefined || bundleWorkRoot === undefined) throw new IvionError('unsupported');
     this.siteClose();
     const generation = ++this.#openGeneration;
-    if (!(this.#deps.fileExists ?? bundleFileExists)(row.path)) throw new IvionError('notFound');
+    const exists = await this.#bundleExists(row.path);
+    // 確かめを待つ間に別の site:open・選択が走っていたら古い要求として捨てる(IVION の siteOpen と同じ条件)。
+    if (generation !== this.#openGeneration || this.#selectedId !== row.id) throw new IvionError('aborted');
+    if (!exists) throw new IvionError('notFound');
     const handle = this.#nextHandle++;
     // opened からセッションを作るまでに届く解凍の通知と子の終了は控え、作った後に順に渡す(§72.5.3)。
     let session: BundleSession | null = null;
