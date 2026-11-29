@@ -7,6 +7,7 @@ import { NodeDecoderService } from '../../../src/renderer/services/node-decoder.
 import { NoticeService } from '../../../src/renderer/services/notice.service.ts';
 import { NOTICE_CLOUD, NOTICE_DATASETS, NOTICE_ONLINE, NOTICE_SITES, SiteService, filterSites, sortSites, unavailableReason, type SiteViewPort } from '../../../src/renderer/services/site.service.ts';
 import { I1, I2, META, NODE, OPENED, SITE, fakeWorker, flush, siteHarness } from './service-fakes.ts';
+import { extractingRows } from '../../../src/renderer/services/bundle-entry.ts';
 
 describe('site.service', () => {
   it('並びと絞り込み', () => {
@@ -951,5 +952,41 @@ describe('UT-9318 解凍の進み具合は handle が合う通知だけが行の
     h.s.closeSite();
     h.s.bundleProgress({ handle: 7, datasetId: 1, done: 1, total: 2, state: 'running' });
     expect(h.s.datasets()).toEqual([]);
+  });
+});
+
+describe('UT-9341 解凍中の行が ready・failed になると、done・failed の知らせが無くても extract を null に戻す(詳細設計 §72.7.3)', () => {
+  it('dataset:open の成功で ready、失敗で failed になった行は extract が null。IVION の行には extract を足さない', async () => {
+    const opens = new Map<number, { resolve: (v: unknown) => void }>();
+    const h = siteHarness({
+      siteOpen: vi.fn(async () => ok({ handle: 7, datasets: [{ id: 1, label: 'd1', streamable: true }, { id: 2, label: 'd2', streamable: true }], recordKey: 'bundle-k', capabilities: {} })),
+      sitesList: vi.fn(async () => ok({ sites: [BUNDLE_SITE] })),
+      datasetOpen: vi.fn((_h: number, id: number) => new Promise((resolve) => opens.set(id, { resolve }))),
+    } as unknown as Partial<SiteVantageBridge>);
+    h.s.selectionChanged(BUNDLE_ENTRY);
+    await flush();
+    h.s.bundleProgress({ handle: 7, datasetId: 1, done: 4, total: 10, state: 'running' });
+    h.s.bundleProgress({ handle: 7, datasetId: 2, done: 6, total: 10, state: 'running' });
+    // 読み取りプロセスが落ちると main は failed の知らせを送らず、dataset:open が invalid で返る。
+    opens.get(2)!.resolve(err('invalid'));
+    opens.get(1)!.resolve(ok(OPENED));
+    await flush();
+    const row = (id: number) => h.s.datasets().find((d) => d.id === id)!;
+    expect(row(1)).toMatchObject({ state: 'ready', extract: null });
+    expect(row(2)).toMatchObject({ state: 'failed', extract: null });
+    expect(extractingRows(h.s.datasets())).toEqual([]);
+  });
+
+  it('extractingRows は準備中で extract のある行だけを、割合を付けて返す', () => {
+    const base = { label: 'x', visible: true, error: null, reason: null };
+    expect(
+      extractingRows([
+        { ...base, id: 1, state: 'preparing', extract: { done: 42, total: 100 } },
+        { ...base, id: 2, state: 'failed', extract: { done: 5, total: 10 } },
+        { ...base, id: 3, state: 'ready', extract: { done: 10, total: 10 } },
+        { ...base, id: 4, state: 'preparing', extract: null },
+        { ...base, id: 5, state: 'preparing' },
+      ]),
+    ).toEqual([{ id: 1, label: 'x', percent: 42 }]);
   });
 });

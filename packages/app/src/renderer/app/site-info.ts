@@ -2,6 +2,7 @@
 // 内容は一覧で選んだサイト。データセット数・点数・範囲は開いているサイトでしか分からないので、選んだサイトが開いているときだけ出す。
 // キャッシュの状況(ダウンロードの状態と大きさ、キャッシュ全体と内訳)は開いていなくても出す(機能設計 §57.8)。見出しで開閉する(機能設計 §57.7)。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { entryHasCache } from '../services/bundle-entry.ts';
 import { CacheService, donePercent, formatCacheSize } from '../services/cache.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
@@ -38,7 +39,8 @@ export class SiteInfo {
   readonly #cacheRows = computed<readonly InfoRow[]>(() => {
     const site = this.#site.pickedSite();
     const instanceId = this.#instances.selectedId();
-    if (site === null || instanceId === null) return [];
+    // bundle の入口はダウンロードとキャッシュを持たない(詳細設計 §72.7.1)。
+    if (site === null || instanceId === null || !entryHasCache(this.#instances.selected())) return [];
     const pin = this.#cache.pinOf(instanceId, site.id);
     const usage = this.#cache.usageOf({ instanceId, siteId: site.id });
     return siteCacheRows({ pin, percent: pin === null ? 0 : donePercent(pin), usedBytes: usage.usedBytes, pinnedBytes: usage.pinnedBytes }, this.#t, formatCacheSize);

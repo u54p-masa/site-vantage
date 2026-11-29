@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { InstanceView } from '../../../src/shared/bridge-api.ts';
-import { BUNDLE_ERROR_KINDS, bundleErrorParams, extractPercent, isBundleEntry, openFailureText, settingsKey, shortenPath, shouldAutoOpen } from '../../../src/renderer/services/bundle-entry.ts';
+import { BUNDLE_ERROR_KINDS, bundleErrorParams, entryHasCache, extractPercent, isBundleEntry, openFailureText, settingsKey, shortenPath, shouldAutoOpen } from '../../../src/renderer/services/bundle-entry.ts';
 import { instanceInfoRows } from '../../../src/renderer/app/info-rows.ts';
 import { I1 } from './service-fakes.ts';
 
@@ -84,9 +84,9 @@ describe('UT-9334 開けなかった理由の文言の鍵と、空きの不足�
 describe('UT-9335 bundle の行の情報と、文言の鍵が日本語と英語の辞書の両方にある', () => {
   const t = (key: string, params?: Readonly<Record<string, unknown>>): string => (params === undefined ? key : `${key}${JSON.stringify(params)}`);
 
-  it('bundle の行の情報は名前・パス・接続・ファイルの状態で、URL・ログイン・ユーザー名・通信・キャッシュを出さない', () => {
+  it('bundle の行の情報は名前・パス・ファイルの状態で、URL・接続・ログイン・ユーザー名・通信・キャッシュを出さない(UT-9342 で接続を外した)', () => {
     const rows = instanceInfoRows(BUNDLE, { state: 'loggedIn', username: 'u' }, true, '1 GB', t)!;
-    expect(rows.map((r) => r.key)).toEqual(['name', 'path', 'connection', 'file']);
+    expect(rows.map((r) => r.key)).toEqual(['name', 'path', 'file']);
     expect(rows.find((r) => r.key === 'path')?.value).toBe('/data/scans/office.zip');
     expect(rows.find((r) => r.key === 'file')?.value).toBe('bundle.info.fileFound');
     expect(instanceInfoRows({ ...BUNDLE, missing: true }, null, false, null, t)!.find((r) => r.key === 'file')?.value).toBe('bundle.missing');
@@ -103,5 +103,18 @@ describe('UT-9335 bundle の行の情報と、文言の鍵が日本語と英語�
     expect(keys.filter((k) => typeof at(k) !== 'string' || (at(k) as string).trim() === '')).toEqual([]);
     expect(at('bundle.errors.noSpace')).toMatch(/\{need\}.*\{free\}/);
     expect(at('bundle.extracting')).toMatch(/\{percent\}/);
+  });
+});
+
+describe('UT-9342 bundle の入口では情報のサブパネルに接続・ダウンロード・キャッシュを出さず、IVION の入口は今までどおり(詳細設計 §72.7.1)', () => {
+  const t = (key: string): string => key;
+  it('instanceInfoRows: bundle は connection を持たず、IVION は connection を持つ', () => {
+    expect(instanceInfoRows(BUNDLE, null, true, null, t)!.some((r) => r.key === 'connection')).toBe(false);
+    expect(instanceInfoRows(I1, null, true, null, t)!.some((r) => r.key === 'connection')).toBe(true);
+  });
+  it('entryHasCache: サイトの情報にダウンロードとキャッシュの行を出すのは IVION の入口だけ', () => {
+    expect(entryHasCache(BUNDLE)).toBe(false);
+    expect(entryHasCache(I1)).toBe(true);
+    expect(entryHasCache(null)).toBe(false);
   });
 });

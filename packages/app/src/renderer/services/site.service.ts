@@ -562,7 +562,14 @@ export class SiteService {
   }
 
   #patchRow(id: number, patch: Partial<DatasetRow>): void {
-    this.datasets.update((rows) => rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
+    this.datasets.update((rows) =>
+      rows.map((r) => {
+        if (r.id !== id) return r;
+        // 準備を抜けた行(ready・failed など)は解凍の進み具合を消す。読み取りプロセスが落ちると main は failed の知らせを送らないため(§72.7.3)。解凍を知らない行(IVION)には項目を足さない。
+        const leftPreparing = patch.state !== undefined && patch.state !== 'preparing' && r.extract != null && !('extract' in patch);
+        return leftPreparing ? { ...r, ...patch, extract: null } : { ...r, ...patch };
+      }),
+    );
   }
 
   /** ノードを読む(表示と同じ cloud:read-node。復号しない。§11.1)。点群とマスクの片方が失敗したら、もう片方を切る。 */

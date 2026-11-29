@@ -116,12 +116,11 @@ export function siteCacheRows(info: SiteCacheInfo, t: Translate, size: SizeForma
 /** インスタンスの情報の行。選んでいなければ null。cacheText は formatCacheSize の結果(0 なら null)。 */
 export function instanceInfoRows(instance: InstanceView | null, auth: AuthView | null, connected: boolean, cacheText: string | null, t: Translate): readonly InfoRow[] | null {
   if (instance === null) return null;
-  // bundle の行: ログイン・ユーザー名・通信・キャッシュを持たないので出さず、パスとファイルの有無を出す(詳細設計 §72.7.1)。
+  // bundle の行: 接続・ログイン・ユーザー名・通信・キャッシュを持たないので出さず、パスとファイルの有無を出す(詳細設計 §72.7.1)。
   if (instance.kind === 'bundle') {
     return [
       { key: 'name', label: t('instanceInfo.name'), value: instance.name },
       { key: 'path', label: t('bundle.info.path'), value: instance.path ?? '' },
-      { key: 'connection', label: t('instanceInfo.connection'), value: t(connected ? 'instanceInfo.connected' : 'instanceInfo.notConnected') },
       { key: 'file', label: t('bundle.info.file'), value: t(instance.missing === true ? 'bundle.missing' : 'bundle.info.fileFound') },
     ];
   }

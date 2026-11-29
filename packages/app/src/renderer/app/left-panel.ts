@@ -2,7 +2,7 @@
 // 出し分けの条件を満たす部品は左パネルが開いている間すべて置いたままにし、出していない節は隠す(中身の状態を失わないため)。
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, untracked } from '@angular/core';
 import type { LeftSectionId } from '../../shared/left-sections.ts';
-import { extractPercent, isBundleEntry, openFailureText } from '../services/bundle-entry.ts';
+import { extractingRows, isBundleEntry, openFailureText } from '../services/bundle-entry.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { InstanceService } from '../services/instance.service.ts';
 import { NoticeService } from '../services/notice.service.ts';
@@ -99,7 +99,7 @@ export class LeftPanel {
     return leftPanelParts({ selected: s !== null, loggedIn: s?.auth === 'loggedIn' || isBundleEntry(s), offlineSites: this.site.sites().length > 0 || this.site.selectedSite() !== null });
   });
   /** 解凍中のデータセット(詳細設計 §72.7.3)。 */
-  protected readonly extracting = computed(() => this.site.datasets().flatMap((d) => (d.extract == null ? [] : [{ id: d.id, label: d.label, percent: extractPercent(d.extract) }])));
+  protected readonly extracting = computed(() => extractingRows(this.site.datasets()));
   /** 開けなかった理由(詳細設計 §72.7.5)。 */
   protected readonly failure = computed(() => {
     const n = this.#notices.of(NOTICE_DATASETS);

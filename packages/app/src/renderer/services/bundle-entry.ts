@@ -3,10 +3,16 @@ import { GB_BYTES } from '../../shared/cache-api.ts';
 import type { InstanceView, SiteView } from '../../shared/bridge-api.ts';
 import type { ErrorKind, ResultError } from '../../shared/result.ts';
 import type { NoticeParams } from './notice.service.ts';
+import type { DatasetRow } from './site.service.ts';
 
 /** 入口が bundle の行か(§72.6.1)。 */
 export function isBundleEntry(entry: Pick<InstanceView, 'kind'> | null): boolean {
   return entry?.kind === 'bundle';
+}
+
+/** サイトの情報にダウンロードとキャッシュの行を出す入口か(IVION だけ。bundle はキャッシュを持たない。§72.7.1)。 */
+export function entryHasCache(entry: Pick<InstanceView, 'kind'> | null): boolean {
+  return entry !== null && !isBundleEntry(entry);
 }
 
 /** サイトの一覧を読んだ後に自動で開くか。bundle の入口で、サイトが 1 件のときだけ(IVION の入口は 1 件でも開かない。§72.7.2)。 */
@@ -34,6 +40,11 @@ export interface ExtractProgress {
 export function extractPercent(p: ExtractProgress): number {
   if (!(p.total > 0)) return 0;
   return Math.min(100, Math.max(0, Math.floor((p.done / p.total) * 100)));
+}
+
+/** 左パネルに出す解凍中のデータセット(準備中で extract のある行だけ。§72.7.3)。 */
+export function extractingRows(rows: readonly DatasetRow[]): { readonly id: number; readonly label: string; readonly percent: number }[] {
+  return rows.flatMap((d) => (d.state === 'preparing' && d.extract != null ? [{ id: d.id, label: d.label, percent: extractPercent(d.extract) }] : []));
 }
 
 /** パスを max 字に収める。越えれば先頭を「…」にして末尾(ファイル名の側)を残す。 */

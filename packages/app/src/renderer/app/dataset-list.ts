@@ -36,7 +36,7 @@ import { NOTICE_DATASETS, SiteService } from '../services/site.service.ts';
               }
               <span class="label">{{ d.label }}</span>
             </label>
-            @if (d.extract) {
+            @if (d.state === 'preparing' && d.extract) {
               <span class="progress" data-testid="dataset-extracting">{{ i18n.t('bundle.extracting', { percent: percentOf(d.extract) }) }}</span>
             } @else if (d.state === 'preparing') {
               <span class="progress">{{ i18n.t('datasets.preparing') }}</span>
