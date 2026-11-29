@@ -121,15 +121,15 @@ export type LevelImage =
 /** タイルの縦横比が型のとおりか(正距円筒は正方形、キューブは幅 = 高さ × 2)。 */
 const aspectOk = (format: NvrFormat, w: number, h: number): boolean => w > 0 && h > 0 && (format === 'equirect' ? w === h : w === h * 2);
 
-/** 段 level のタイルだけを復号して並べる。復号できない・大きさがそろわない・縦横比が型と違えば null。 */
-export async function decodeLevel(archive: NvrArchive, level: number, decoder: TileDecoder): Promise<LevelImage | null> {
+/** 段 level のタイルだけを復号して並べる。復号できない・大きさがそろわない・縦横比が型と違えば null。replace は段の中の m → 代わりに復号するバイト列(§73.14.5)。 */
+export async function decodeLevel(archive: NvrArchive, level: number, decoder: TileDecoder, replace?: ReadonlyMap<number, Uint8Array>): Promise<LevelImage | null> {
   const { format } = archive;
   let tileW = 0;
   let tileH = 0;
   let canvases: Uint8Array[] = [];
   let canvasW = 0;
   for (let m = 0; m < LEVEL_ENTRIES[format]; m++) {
-    const tile = await decoder.decode(archive.entries[levelEntryIndex(format, level, m)] as Uint8Array);
+    const tile = await decoder.decode(replace?.get(m) ?? (archive.entries[levelEntryIndex(format, level, m)] as Uint8Array));
     if (tile === null) return null;
     if (m === 0) {
       if (!aspectOk(format, tile.width, tile.height)) return null;
@@ -154,10 +154,25 @@ export async function decodeLevel(archive: NvrArchive, level: number, decoder: T
   return format === 'equirect' ? { format, width: canvasW, height: canvasW / 2, rgb: canvases[0] as Uint8Array } : { format, size: canvasW, faces: canvases };
 }
 
-/** 分解・段の選び・復号をまとめて行う。minWidth は selectLevel の下限(既定 4,096)。どこかで読めなければ null。 */
-export async function readNvrLevel(bytes: Uint8Array, decoder: TileDecoder, minWidth: number = EQUIRECT_WIDTH): Promise<LevelImage | null> {
+/** 一番細かい段のタイル 1 枚の差し替え(マスクのパノラマのプレビュー。詳細設計 §73.14.5)。region は段の中の m。 */
+export interface LevelReplacement {
+  readonly region: number;
+  readonly bytes: Uint8Array;
+}
+
+/**
+ * 分解・段の選び・復号をまとめて行う。minWidth は selectLevel の下限(既定 4,096)。どこかで読めなければ null。
+ * replace が空でなければ(§73.14.5)、minWidth によらず一番細かい段(段 LEVEL_COUNT − 1。ヘルパーのタイルはこの段のもの)を選び、
+ * 名指しの m のエントリの代わりに bytes を復号する。region が整数でない・型の段の項目の数の外なら null。同じ region は後のものを使う。
+ */
+export async function readNvrLevel(bytes: Uint8Array, decoder: TileDecoder, minWidth: number = EQUIRECT_WIDTH, replace?: readonly LevelReplacement[]): Promise<LevelImage | null> {
   const archive = parseNvr(bytes);
   if (archive === null) return null;
+  if (replace !== undefined && replace.length > 0) {
+    const count = LEVEL_ENTRIES[archive.format];
+    if (!replace.every((r) => Number.isInteger(r.region) && r.region >= 0 && r.region < count)) return null;
+    return decodeLevel(archive, LEVEL_COUNT - 1, decoder, new Map(replace.map((r) => [r.region, r.bytes])));
+  }
   const level = selectLevel(archive, minWidth);
   if (level === null) return null;
   return decodeLevel(archive, level, decoder);

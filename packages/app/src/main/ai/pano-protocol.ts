@@ -16,7 +16,7 @@ import { mergeFaces, mergePlates, type FaceMasks, type PlateFaceMasks, type Plat
 import { JPEG_OPTIONS, type JpegEncoder, type TileDecoder } from './image-decode.ts';
 import { PHOTO_JPEG_OPTIONS } from './jpeg-encode.ts';
 import { readNvrDepth } from './nvr-depth.ts';
-import { decodeLevel, parseNvr, readNvrLevel, selectLevel, type NvrArchive } from './nvr.ts';
+import { LEVEL_ENTRIES, decodeLevel, parseNvr, readNvrLevel, selectLevel, type LevelReplacement, type NvrArchive } from './nvr.ts';
 import { cropPlates, type PlateCropItem, type PlateCropResult } from './plate-crop.ts';
 
 /** 面ごとの物のマスクと確からしさ(推論の応答の塊のまま。mask は FACE_SIZE² / 8 バイト)。 */
@@ -64,8 +64,11 @@ export type PanoRequest =
       readonly keep?: boolean;
     }
   | { readonly type: 'release'; readonly generation: number; readonly requestId: number }
-  /** パノラマの表示の写真(§21.3.3)。width は正距円筒の横(縦はその半分)。 */
-  | { readonly type: 'viewPano'; readonly generation: number; readonly requestId: number; readonly nvr: Uint8Array; readonly width: number };
+  /**
+   * パノラマの表示の写真(§21.3.3)。width は正距円筒の横(縦はその半分)。
+   * replace はマスクのプレビュー(§73.14.5。キューブの型だけ main が添える): 一番細かい段の差し替えのタイル(region は段の中の 0〜47)。
+   */
+  | { readonly type: 'viewPano'; readonly generation: number; readonly requestId: number; readonly nvr: Uint8Array; readonly width: number; readonly replace?: readonly LevelReplacement[] };
 
 
 /**
@@ -162,7 +165,7 @@ function isRequest(m: unknown): m is PanoRequest {
     case 'meshDepth':
       return r['depth'] instanceof Float32Array && isCount(r['width']) && isCount(r['height']) && isQuat(r['quaternion']);
     case 'viewPano':
-      return r['nvr'] instanceof Uint8Array && isCount(r['width']) && (r['width'] as number) % 2 === 0;
+      return r['nvr'] instanceof Uint8Array && isCount(r['width']) && (r['width'] as number) % 2 === 0 && (r['replace'] === undefined || isReplace(r['replace']));
     case 'meshFaces': {
       const p = r['photo'] as Record<string, unknown> | null;
       return typeof p === 'object' && p !== null && (p['kind'] === 'jpeg' || p['kind'] === 'rgb') && p['bytes'] instanceof Uint8Array;
@@ -190,6 +193,16 @@ function isCropItem(v: unknown): v is PlateCropItem {
   if (typeof v !== 'object' || v === null) return false;
   const c = v as Record<string, unknown>;
   return typeof c['cropId'] === 'string' && isShape(c['shape']) && isFiniteTuple(c['panoPosition'], 3) && isFiniteTuple(c['q'], 4);
+}
+
+/** viewPano の差し替えの列の形(§73.14.5): 要素は region が 0〜47(キューブの段の項目の数の内)の整数、bytes が Uint8Array。 */
+function isReplace(v: unknown): v is readonly LevelReplacement[] {
+  if (!Array.isArray(v)) return false;
+  return v.every((p) => {
+    if (typeof p !== 'object' || p === null) return false;
+    const e = p as Record<string, unknown>;
+    return Number.isInteger(e['region']) && (e['region'] as number) >= 0 && (e['region'] as number) < LEVEL_ENTRIES.cubemap && e['bytes'] instanceof Uint8Array;
+  });
 }
 
 const isQuat = (v: unknown): v is QuatTuple => Array.isArray(v) && v.length === 4 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
@@ -497,7 +510,10 @@ async function runMeshFaces(state: PanoWorkerState, message: Extract<PanoRequest
   post({ type: 'meshFaces', requestId, faces }, buffersOf(faces));
 }
 
-/** パノラマの表示の写真(§21.3.3): 横 width 以上の最も浅い段を復号し、横 width の正距円筒の JPEG にする。読めなければ panoCorrupt。 */
+/**
+ * パノラマの表示の写真(§21.3.3): 横 width 以上の最も浅い段を復号し、横 width の正距円筒の JPEG にする。読めなければ panoCorrupt。
+ * replace が空でなければ、一番細かい段を差し替えて復号してから横 width にする(マスクのプレビュー。§73.14.5)。
+ */
 async function runViewPano(state: PanoWorkerState, message: Extract<PanoRequest, { type: 'viewPano' }>, post: PanoPost, current: () => boolean): Promise<void> {
   const { requestId, width } = message;
   const fail = (): void => post({ type: 'failure', requestId, reason: 'panoCorrupt' }, []);
@@ -505,7 +521,7 @@ async function runViewPano(state: PanoWorkerState, message: Extract<PanoRequest,
   if (decoder === null) return fail();
   let level;
   try {
-    level = await readNvrLevel(message.nvr, decoder, width);
+    level = await readNvrLevel(message.nvr, decoder, width, message.replace);
   } catch {
     level = null;
   }

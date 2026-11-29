@@ -4,6 +4,8 @@
 # 土台の上に描く関数(canvas と復号は作り物)、PanoViewService.refreshImage・MaskService.effectiveVolumes・MaskPreviewService(bridge は作り物、時計は偽)、
 # 区画の部品(作り物の注入。テンプレートは原文で見る)、配線の原文、試験の口、preload。タスク 3 の見直しの直し(UT-9563〜UT-9565)もここに置く。
 # タスク 4 の見直しの直し(UT-9570〜UT-9572): 区画を開いている間だけ出す・地点の替わりですぐ捨てさせる・段を読む印の外し。
+# タスク 5(UT-9573〜UT-9577): パノラマのプレビュー(キューブ。§73.14.5)。worker の viewPano の replace(復号器・符号化器は偽物)、nvr.ts の差し替え、
+# ViewerService のキューブの頼み(worker は偽物)。E2E の見本にキューブが無いので、キューブはここだけで確かめる。
 cases:
   - id: UT-9551
     type: blackbox
@@ -55,16 +57,16 @@ cases:
     expected: "a. aborted で、どちらの handle でも null b. 前の頼みは 1 回取り消して aborted、previewClear で後の頼みも aborted、解けた応えも覚えずに aborted。誤りは invalid と unsupported c. aborted でヘルパーへ送らず、前の覚えが残る"
   - id: UT-9555
     type: blackbox
-    title: "ViewerService.panoImage は正距円筒で panoPatches が値を返すと patches を添え、null・空・deps が無いときは今と同じ(鍵が無い)。キューブの型は添えず、引かない"
+    title: "ViewerService.panoImage は正距円筒で panoPatches が値を返すと patches を添え、null・空・deps が無いときは今と同じ(鍵が無い)。キューブの型の応えには添えない"
     origin: agent
     status: active
     priority: high
     target: "src/main/viewer/viewer-service.ts の ViewerService.panoImage・ViewerServiceDeps.panoPatches"
-    design_ref: "detailed-design.md §73.14.2"
+    design_ref: "detailed-design.md §73.14.2・§73.14.5"
     spec_file: packages/app/test/main/viewer/viewer-pano-fast.test.ts・packages/app/test/main/viewer/viewer-service.test.ts
     implemented: true
     input: "a. 正距円筒の .nvr で、panoPatches が列を返す。粗い・中くらい・細かいを頼む b. deps の無い ViewerService と、null・空の列を返す ViewerService で中くらいを頼む c. キューブの型の .nvr で panoPatches が列を返す"
-    expected: "a. どの段にも同じ列が patches として付き、panoPatches は (5, 1) で 3 回 b. deps の無い応えの鍵は 7 つで、null・空の列の応えはそれと同じで patches の鍵が無い c. 今の JPEG の応えのまま、panoPatches を引かない"
+    expected: "a. どの段にも同じ列が patches として付き、panoPatches は (5, 1) で 3 回 b. deps の無い応えの鍵は 7 つで、null・空の列の応えはそれと同じで patches の鍵が無い c. 今の JPEG の応えのまま(patches の鍵が無い)、panoPatches は 1 回引く(差し替えは UT-9577)"
   - id: UT-9556
     type: blackbox
     title: "drawPanoPatches は土台のタイル(8 × 4)の上に、region の場所へ土台のタイルの大きさに縮めて描き、壊れたタイル・範囲の外は飛ばし、復号した絵を閉じる"
@@ -269,3 +271,63 @@ cases:
     implemented: true
     input: "中くらいの段の読みが reject する bridge でパノラマ 1 を開き、読めるように戻して refreshImage"
     expected: "open は reject。refreshImage は今の段(粗い)をすぐ読んで setImage する"
+  - id: UT-9573
+    type: blackbox
+    title: "worker の viewPano の replace は配列で、region が 0〜47 の整数・bytes が Uint8Array の要素だけを受け、違えば頼みごと捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/pano-protocol.ts の handlePanoMessage(isRequest・isReplace)"
+    design_ref: "detailed-design.md §73.14.5"
+    spec_file: packages/app/test/main/ai/pano-view-replace.test.ts
+    implemented: true
+    input: "a. キューブの .nvr の viewPano に、replace が {}・文字列・null・[null]・region が -1・48・1.5・'1'・無い・bytes が数の配列・Uint16Array・2 つ目の要素の bytes が無いもの b. region 0 と 47 の列・空の列・replace の鍵の無い頼み"
+    expected: "a. 何も返さず、復号器を呼ばない b. 3 通とも viewPano を返す"
+  - id: UT-9574
+    type: blackbox
+    title: "readNvrLevel は差し替えがあると minWidth によらず一番細かい段を復号し、名指しのエントリだけを渡されたバイト列に替える。region が型の段の外・整数でない・差し替えの大きさが違うと null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/nvr.ts の readNvrLevel・decodeLevel(replace)"
+    design_ref: "detailed-design.md §73.14.5"
+    spec_file: packages/app/test/main/ai/pano-view-replace.test.ts
+    implemented: true
+    input: "a. 段のタイルの幅 64・128・256・512 のキューブを minWidth 1,024 で、region 0・9・47 の差し替えつきで読む b. 正距円筒の .nvr に region 32、キューブに region 0.5 c. キューブに一番細かい段と大きさの違う(256 × 128)タイルの差し替え"
+    expected: "a. 面の一辺 1,024(段 3)で、復号器に渡る 48 枚は m 0・9・47 が渡したバイト列そのもの、ほかは段 3 の元のエントリ b. どちらも null で、復号器を呼ばない c. null"
+  - id: UT-9575
+    type: blackbox
+    title: "readNvrLevel は差し替えが無い・空のとき、選ぶ段も復号するバイト列も今と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/nvr.ts の readNvrLevel"
+    design_ref: "detailed-design.md §73.14.5"
+    spec_file: packages/app/test/main/ai/pano-view-replace.test.ts
+    implemented: true
+    input: "キューブの .nvr を minWidth 1,024 で、4 つ目の引数を省く・undefined・空の列で読む"
+    expected: "3 つとも面の一辺 256(段 1)の 6 面で、復号器に渡るのは段 1 の 48 枚のエントリ"
+  - id: UT-9576
+    type: blackbox
+    title: "worker の viewPano は replace があると一番細かい段を差し替えて復号し、頼まれた横の正距円筒の JPEG を返す。差し替えが読めない・大きさが違うと panoCorrupt"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/pano-protocol.ts の runViewPano"
+    design_ref: "detailed-design.md §73.14.5"
+    spec_file: packages/app/test/main/ai/pano-view-replace.test.ts
+    implemented: true
+    input: "a. キューブの .nvr の横 1,024 の viewPano を、region 5 の差し替えつき・空の列・鍵なしで頼む b. 差し替えが読めないバイト列・256 × 128 のタイル"
+    expected: "a. 差し替えつきは段 3 の 48 枚を復号し(m 5 は渡したバイト列、m 6 は元のエントリ)、空の列と鍵なしは同じ段 1 の 48 枚。符号化は 3 回とも 1,024 × 512 で、viewPano の応えを返す b. どちらも failure(panoCorrupt)"
+  - id: UT-9577
+    type: blackbox
+    title: "ViewerService はキューブの型で panoPatches が値を返すと worker の頼みに replace を写しで渡し、null・空・deps が無いときは replace の鍵を持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/viewer/viewer-service.ts の ViewerService.#cubemapImage・#decode"
+    design_ref: "detailed-design.md §73.14.5"
+    spec_file: packages/app/test/main/viewer/viewer-service.test.ts
+    implemented: true
+    input: "a. キューブの .nvr で panoPatches が地点 1 に region 3・47 の列を返す。粗い・中くらい・細かいを頼む b. panoPatches が null・空の列を返す ViewerService と deps の無い ViewerService で粗いを頼む"
+    expected: "a. 応えは patches の鍵の無い JPEG、panoPatches は (5, 1) で 3 回。頼みは横 1,024・2,048・4,096 のどれにも同じ中身の replace が付き、bytes は覚えとは別のバッファで、transfer は .nvr の写しと replace の写しのバッファ。覚えの中身は変わらない b. 頼みの鍵は generation・nvr・requestId・type・width だけで、応えは 3 つとも同じ"

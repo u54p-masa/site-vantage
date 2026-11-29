@@ -208,7 +208,7 @@ export class MaskServiceBackend {
     return null;
   }
 
-  /** ViewerService が読む(§73.14.2)。今覚えているプレビューが、この handle・地点のものなら返す。ほか(IVION のサイトを含む)は null。 */
+  /** ViewerService が読む(§73.14.2・§73.14.5)。今覚えているプレビューが、この handle・地点のものなら返す。ほか(IVION のサイトを含む)は null。 */
   panoPatches(handle: number, imageId: number): readonly ViewPanoPatch[] | null {
     const r = this.#remembered;
     if (r === null || r.bundle.handle !== handle || r.imageId !== imageId || this.#deps.current() !== r.bundle) return null;

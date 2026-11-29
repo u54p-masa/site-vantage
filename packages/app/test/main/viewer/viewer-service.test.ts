@@ -463,7 +463,7 @@ function pngTile(): Uint8Array {
   return new Uint8Array(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.from([0, 232, 3, 0]))), chunk('IEND', new Uint8Array())]));
 }
 
-describe('UT-9555 c. キューブの型の応えには patches を添えず、panoPatches を引かない(キューブのプレビューは後の段。詳細設計 §73.14.2)', () => {
+describe('UT-9555 c. キューブの型の応えには patches を添えない(差し替えは worker の中で済ませ、JPEG だけを返す。詳細設計 §73.14.5)', () => {
   it('UT-9555 c. キューブの型', async () => {
     const w = worker();
     let asked = 0;
@@ -471,6 +471,49 @@ describe('UT-9555 c. キューブの型の応えには patches を添えず、pa
     s.siteOpened({ siteId: 1, handle: 5, source: source([row(1)]), pinned: pinned({ pano: async (id) => (id === 1 ? CUBE : null) }), offline: false });
     const r = await s.panoImage({ handle: 5, imageId: 1, stage: 'coarse' });
     expect(r).toEqual({ ok: true, value: { kind: 'jpeg', level: null, jpeg: Uint8Array.from([lenByte(CUBE)]), width: 1024, height: 512 } });
-    expect(asked).toBe(0);
+    expect(asked).toBe(1);
+  });
+});
+
+describe('UT-9577 キューブの型は panoPatches が値を返すと worker の頼みに replace を写しで渡し、null・空・deps が無いときは replace の鍵を持たない(詳細設計 §73.14.5)', () => {
+  const cubeSite = (s: ViewerService): void => s.siteOpened({ siteId: 1, handle: 5, source: source([row(1), row(2)]), pinned: pinned({ pano: async (id) => (id <= 2 ? CUBE : null) }), offline: false });
+  it('a どの段でも、覚えている地点の頼みに同じ中身の replace を添える。panoPatches には handle と imageId を渡し、覚えのバイト列は写しを transfer して手放さない', async () => {
+    const w = worker();
+    const kept = [{ region: 3, bytes: Uint8Array.from([9, 8, 7]) }, { region: 47, bytes: Uint8Array.from([6]) }];
+    const asked: [number, number][] = [];
+    const transfers: ArrayBuffer[][] = [];
+    const post = w.port.postMessage.bind(w.port);
+    w.port.postMessage = ((message: PanoRequest, transfer: ArrayBuffer[]) => (transfers.push(transfer), post(message, transfer))) as typeof w.port.postMessage;
+    const s = new ViewerService({ createWorker: () => w.port, panoPatches: (handle, imageId) => (asked.push([handle, imageId]), imageId === 1 ? kept : null) });
+    cubeSite(s);
+    for (const stage of ['coarse', 'medium', 'fine'] as const) {
+      const r = await s.panoImage({ handle: 5, imageId: 1, stage });
+      expect(r.ok && r.value.kind === 'jpeg' && !('patches' in r.value)).toBe(true);
+    }
+    expect(asked).toEqual([[5, 1], [5, 1], [5, 1]]);
+    const views = w.posted.filter((m) => m.type === 'viewPano');
+    expect(views.map((m) => [m.width, m.replace?.map((p) => [p.region, ...p.bytes])])).toEqual([
+      [1024, [[3, 9, 8, 7], [47, 6]]],
+      [2048, [[3, 9, 8, 7], [47, 6]]],
+      [4096, [[3, 9, 8, 7], [47, 6]]],
+    ]);
+    for (const [i, m] of views.entries()) {
+      expect(m.replace?.every((p, j) => p.bytes !== kept[j]?.bytes && p.bytes.buffer !== kept[j]?.bytes.buffer)).toBe(true);
+      expect(transfers[i]).toEqual([m.nvr.buffer, ...(m.replace ?? []).map((p) => p.bytes.buffer)]);
+    }
+    expect(kept.map((p) => [...p.bytes])).toEqual([[9, 8, 7], [6]]);
+  });
+  it('b null・空の列・deps が無いときは頼みに replace の鍵が無く、応えは deps の無いときと同じ', async () => {
+    const replies: unknown[] = [];
+    const posted: PanoRequest[] = [];
+    for (const deps of [{ panoPatches: () => null }, { panoPatches: () => [] }, {}]) {
+      const w = worker();
+      const s = new ViewerService({ createWorker: () => w.port, ...deps });
+      cubeSite(s);
+      replies.push(await s.panoImage({ handle: 5, imageId: 1, stage: 'coarse' }));
+      posted.push(...w.posted);
+    }
+    expect(replies).toEqual([replies[2], replies[2], replies[2]]);
+    expect(posted.map((m) => Object.keys(m).sort())).toEqual(Array.from({ length: 3 }, () => ['generation', 'nvr', 'requestId', 'type', 'width']));
   });
 });

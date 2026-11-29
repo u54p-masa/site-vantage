@@ -82,8 +82,8 @@ export interface ViewerBackendHooks {
 export interface ViewerServiceDeps {
   readonly createWorker: () => PanoWorkerPort;
   /**
-   * マスクのパノラマのプレビュー(詳細設計 §73.14.2。MaskServiceBackend.panoPatches)。正距円筒の応えにだけ、値があれば patches として添える。
-   * IVION のサイト・覚えていない地点は null(応えは今と同じで、patches の鍵を持たない)。
+   * マスクのパノラマのプレビュー(詳細設計 §73.14.2・§73.14.5。MaskServiceBackend.panoPatches)。値があれば、正距円筒は応えに patches として添え、
+   * キューブは worker の頼みに replace として渡す(応えは JPEG のまま)。IVION のサイト・覚えていない地点は null(応えも頼みも今と同じ)。
    */
   readonly panoPatches?: (handle: number, imageId: number) => readonly ViewPanoPatch[] | null;
 }
@@ -274,12 +274,16 @@ export class ViewerService implements ViewerBackendHooks {
     return ok(patches === null || patches.length === 0 ? value : { ...value, patches });
   }
 
-  /** キューブの型: 今までどおり .nvr の全体を引き、worker で正距円筒の JPEG にする。 */
+  /**
+   * キューブの型: 今までどおり .nvr の全体を引き、worker で正距円筒の JPEG にする。
+   * マスクのプレビュー(§73.14.5)を覚えている地点は、どの段でも一番細かい段の差し替えを worker へ渡す。
+   */
   async #cubemapImage(site: SiteState, image: PanoImage, request: ViewPanoImageRequest): Promise<Result<ViewPanoImage>> {
     const nvr = await this.#nvrOf(site, image);
     if (this.#site !== site) return err('aborted');
     if (!nvr.ok) return nvr;
-    const reply = await this.#decode(nvr.value, VIEW_PANO_WIDTH[request.stage]);
+    const patches = this.#deps.panoPatches?.(request.handle, request.imageId) ?? null;
+    const reply = await this.#decode(nvr.value, VIEW_PANO_WIDTH[request.stage], patches);
     if (this.#site !== site || reply === null) return err('aborted');
     if (reply.type !== 'viewPano') return err('skipped', { reason: 'panoCorrupt' });
     return ok({ kind: 'jpeg', level: null, jpeg: reply.jpeg, width: reply.width, height: reply.height });
@@ -482,15 +486,20 @@ export class ViewerService implements ViewerBackendHooks {
     while (site.nvr.size > VIEWER_NVR_KEEP) site.nvr.delete(site.nvr.keys().next().value as number);
   }
 
-  /** worker で復号する(.nvr は写しを渡す。持っている .nvr を手放さないため)。worker が落ちた・止めたら null。 */
-  #decode(nvr: Uint8Array, width: number): Promise<PanoResponse | null> {
+  /**
+   * worker で復号する(.nvr は写しを渡す。持っている .nvr を手放さないため)。worker が落ちた・止めたら null。
+   * patches が空でなければ、その写しを replace として渡す(覚えは後の段でも使うので手放さない。§73.14.5)。null・空なら replace の鍵を持たない。
+   */
+  #decode(nvr: Uint8Array, width: number, patches: readonly ViewPanoPatch[] | null = null): Promise<PanoResponse | null> {
     const worker = this.#ensureWorker();
     const requestId = ++this.#requestId;
     const copy = nvr.slice();
-    const message: PanoRequest = { type: 'viewPano', generation: 0, requestId, nvr: copy, width };
+    const replace = patches === null || patches.length === 0 ? null : patches.map((p) => ({ region: p.region, bytes: p.bytes.slice() }));
+    const message: PanoRequest = { type: 'viewPano', generation: 0, requestId, nvr: copy, width, ...(replace === null ? {} : { replace }) };
+    const transfer = [copy.buffer as ArrayBuffer, ...(replace ?? []).map((p) => p.bytes.buffer as ArrayBuffer)];
     return new Promise((resolve) => {
       this.#waits.set(requestId, resolve);
-      worker.postMessage(message, [copy.buffer as ArrayBuffer]);
+      worker.postMessage(message, transfer);
     });
   }
 

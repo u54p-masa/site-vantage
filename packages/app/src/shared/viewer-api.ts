@@ -64,7 +64,7 @@ export type ViewPanoImage =
   | { readonly kind: 'jpeg'; readonly level: null; readonly jpeg: Uint8Array; readonly width: number; readonly height: number };
 
 /**
- * マスクのプレビューのタイル 1 枚(詳細設計 §73.14.1)。region は columns × rows の行優先の番号、bytes は .nvr の一番細かい段の大きさのタイル(JPEG か WebP)。
+ * マスクのプレビューのタイル 1 枚(詳細設計 §73.14.1)。region は columns × rows の行優先の番号(キューブの型は段の中の 0〜47。§73.14.5)、bytes は .nvr の一番細かい段の大きさのタイル(JPEG か WebP)。
  * レンダラは土台の段のタイルの大きさに縮めて、土台の上に描く。
  */
 export interface ViewPanoPatch {
