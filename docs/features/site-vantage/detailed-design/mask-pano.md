@@ -193,9 +193,9 @@ test-unit/mask-7.yml の UT-9661〜UT-9676。
 
 ### 73.22. パノラマの 2D マスクの操作パネル
 
-新規 `src/renderer/app/mask-pano-ops.ts`(`MaskPanoOps`、セレクタ `sv-mask-pano-ops`)。`HideForeignSession.body`(§73.21.5)として宿の `sv-hide-foreign-body` が置き、`app.config.ts` が `MaskService` の `panoBody` に渡す。状態は `MaskService.panoSession()` を読み、操作は `MaskPanoSession` の口を呼ぶ。見た目の class と値はスペースクリアの操作パネル(§62.20)と同じで、新しい色・大きさを足さない(試験で、部品の CSS の行がスペースクリアのものに含まれることを確かめる)。
+新規 `src/renderer/app/mask-pano-ops.ts`(`MaskPanoOps`、セレクタ `sv-mask-pano-ops`)。`HideForeignSession.body`(§73.21.5)として宿の `sv-hide-foreign-body` が置き、`app.config.ts` が `MaskService` の `panoBody` に渡す。状態は `MaskService.panoSession()` を読み、操作は `MaskPanoSession` の口を呼ぶ。見た目の class と値はスペースクリアの操作パネル(§62.20)と同じで、新しい色・大きさを足さない(`hide-volume-ops-panel.ts` が `HIDE_OPS_PANEL_CSS` として出す CSS をそのまま使う)。
 
-上から次を並べる。
+上から次を並べる。並び(モードの欄・案内文・形の欄・知らせの行・[キャンセル][保存])はスペースクリアの操作パネルの並び(機能設計 §62.4.2)に従う。属性の欄はモードの欄の直下、away は形の欄の直下に置く。
 
 | 欄 | 中身 |
 |---|---|
@@ -222,4 +222,4 @@ test-unit/mask-7.yml の UT-9677〜UT-9682。`test/renderer/app/mask-pano-ops.te
 | UT-9679 | 形の欄(領域をポリゴンにする・選んだ点を削除) |
 | UT-9680 | 属性編集(名前・方式 3 つ・共有の部品の結び付け) |
 | UT-9681 | away の表示と[そのパノラマへ戻る] |
-| UT-9682 | [保存]の押せない理由の順・[キャンセル][保存]の行・CSS が新しい値を足さないこと |
+| UT-9682 | [保存]の押せない理由の順・[キャンセル][保存]の行・CSS をスペースクリアと共有すること |

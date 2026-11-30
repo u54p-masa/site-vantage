@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
-import { HIDE_MODE_ICONS, HIDE_MODE_LABEL_KEYS, HIDE_MODE_SHORTCUTS } from '../../../src/renderer/app/hide-volume-ops-panel.ts';
+import { HIDE_OPS_PANEL_CSS, HIDE_MODE_ICONS, HIDE_MODE_LABEL_KEYS, HIDE_MODE_SHORTCUTS } from '../../../src/renderer/app/hide-volume-ops-panel.ts';
 import {
   MASK_PANO_NOTICE_KEYS,
   MASK_PANO_SAVE_BLOCK_KEYS,
@@ -216,11 +216,10 @@ describe('UT-9682 [保存]の押せない理由は 置く前 → 形 → 名前 
     expect(TPL).toMatch(/<div class="save-row">\s*<button[^>]*class="save-btn cancel-btn"[^>]*\(click\)="s\.cancel\(\)"[\s\S]*?<button[^>]*class="save-btn"[^>]*\[attr\.aria-disabled\]="saveReason\(\) !== null \|\| null" \[svTooltip\]="saveReason\(\)"/);
   });
 
-  it('見た目はスペースクリアの操作パネルの CSS を写し、新しい色・大きさを足さない', () => {
-    const css = /styles: `([\s\S]*?)`,\n\}\)/.exec(SRC)![1]!;
-    const hide = /styles: `([\s\S]*?)`,\n\}\)/.exec(read('app/hide-volume-ops-panel.ts'))![1]!;
-    const norm = (s: string): string[] => s.split('\n').map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('/*'));
-    const hideLines = new Set(norm(hide));
-    for (const line of norm(css)) expect(hideLines.has(line), line).toBe(true);
+  it('見た目はスペースクリアの操作パネルの CSS(HIDE_OPS_PANEL_CSS)をそのまま共有し、新しい色・大きさを足さない', () => {
+    expect(SRC).toContain('styles: HIDE_OPS_PANEL_CSS,');
+    expect(read('app/hide-volume-ops-panel.ts')).toContain('styles: HIDE_OPS_PANEL_CSS,');
+    expect(HIDE_OPS_PANEL_CSS).toContain('.save-row {');
+    expect(HIDE_OPS_PANEL_CSS).toContain('.mode-shortcut-grid {');
   });
 });

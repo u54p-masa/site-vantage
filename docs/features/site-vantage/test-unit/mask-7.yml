@@ -521,4 +521,4 @@ cases:
     spec_file: packages/app/test/renderer/app/mask-pano-ops.test.ts
     implemented: true
     input: "置く前・不正な形・空の名前・正しい値で saveReason と save。CSS の行を照合"
-    expected: "理由は notPlaced → invalidShape → nameEmpty の順。押せないときは save を呼ばず、押せれば 1 回呼ぶ。styles の全行がスペースクリアの styles に在る"
+    expected: "理由は notPlaced → invalidShape → nameEmpty の順。押せないときは save を呼ばず、押せれば 1 回呼ぶ。styles は HIDE_OPS_PANEL_CSS(スペースクリアと同じ定数)"

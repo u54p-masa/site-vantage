@@ -67,6 +67,104 @@ export function placeGuestAttributes(host: Pick<ViewContainerRef, 'clear' | 'cre
   if (type !== null) host.createComponent(type);
 }
 
+/** スペースクリアの操作パネルの CSS(パノラマの 2D マスクの操作パネル mask-pano-ops.ts も同じ値を使う。§73.22)。 */
+export const HIDE_OPS_PANEL_CSS = `
+    :host { display: flex; flex-direction: column; min-height: 0; background: var(--panel-bg); }
+    .menu-root { display: flex; flex-direction: column; gap: 5px; padding: 0 6px 6px; font-size: 13px; color: var(--app-fg); flex: 1 1 auto; min-height: 0; }
+    .menu-root > * { flex: none; }
+    .row { display: flex; align-items: center; gap: 4px; }
+    .icon-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--muted); cursor: pointer; transition: transform 0.05s ease, background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease; }
+    .icon-btn:hover:not([aria-disabled='true']):not(.on) { border-color: var(--accent); color: var(--accent); }
+    .icon-btn:active:not([aria-disabled='true']) { transform: scale(0.9); }
+    .icon-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+    .icon-btn sv-m3d-icon { width: 14px; height: 14px; }
+    .float-btn-reason { display: none; }
+    /* 操作モードのショートカット(3D モデルの .mode-shortcuts と同じ値) */
+    .mode-shortcuts { display: flex; gap: 4px; }
+    .mode-shortcut-viewport { flex: 1; min-width: 0; height: 44px; overflow: hidden; }
+    .mode-shortcuts.expanded .mode-shortcut-viewport { height: auto; }
+    .mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; transition: transform 0.15s ease; }
+    .mode-shortcut-nav { flex: none; display: flex; flex-direction: column; justify-content: space-between; height: 44px; }
+    .mode-shortcut-nav .icon-btn { width: 20px; height: 20px; }
+    .mode-shortcut-expand { align-self: stretch; padding: 0; font-size: 12px; color: var(--muted); background: transparent; border: none; cursor: pointer; }
+    .mode-shortcut-expand:hover { color: var(--accent); }
+    .reloc-btn .mode-shortcut-label { width: 100%; white-space: nowrap; overflow: hidden; }
+    .mode-shortcut-divider { width: 100%; margin: 0; border: none; border-top: 1px solid var(--border); }
+    .mode-shortcut[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+    /* 案内文(MM pc-hide-volume-op-body.scss の .guide) */
+    .guide { margin: 0; font-size: 12px; color: var(--muted); }
+    /* 座標系(3D モデルの .coord-row と同じ値) */
+    .coord-row { gap: 8px; }
+    .coord-label { flex: none; font-size: 13px; color: var(--muted); white-space: nowrap; }
+    .coord-radio { flex: 1; min-width: 0; display: flex; gap: 4px; }
+    .reloc-btn.coord-radio-btn { flex-direction: row; justify-content: center; gap: 6px; height: 32px; padding: 0 6px; }
+    .reloc-btn.coord-radio-btn .coord-radio-label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
+    /* 数値入力の区画(3D モデルの .op-block ほかと同じ値) */
+    .op-block { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 6px; background: var(--surface); }
+    .op-input { flex: none; width: 148px; display: flex; flex-direction: column; gap: 4px; }
+    .op-input label { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .op-input input { width: 100%; box-sizing: border-box; padding: 3px 6px; font-size: 13px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+    .amount-presets { display: flex; gap: 2px; }
+    .amount-presets button { flex: 1; min-width: 0; padding: 2px 0; font-size: 13px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; transition: transform 0.05s ease, border-color 0.1s ease; }
+    .amount-presets button:hover:not(.active) { border-color: var(--accent); }
+    .amount-presets button:active { transform: scale(0.92); }
+    .amount-presets button.active { background: var(--accent-emphasis); border-color: var(--accent-emphasis); color: #fff; }
+    .axis-grid { flex: 1; min-width: 0; align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(32px, 1fr)); grid-template-rows: repeat(2, 1fr); gap: 4px; }
+    /* 水平の回転の +Z / −Z は 1 列(mmview2 の .axis-grid.axis-grid-single の写し) */
+    .axis-grid.axis-grid-single { grid-template-columns: minmax(32px, 1fr); }
+    .axis-btn { display: flex; align-items: center; justify-content: center; height: 100%; box-sizing: border-box; padding: 3px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--app-fg); cursor: pointer; white-space: nowrap; transition: transform 0.05s ease, border-color 0.1s ease; }
+    .axis-btn:hover:not([aria-disabled='true']) { border-color: var(--accent); }
+    .axis-btn:active:not([aria-disabled='true']) { transform: scale(0.92); }
+    .axis-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+    .axis-x { color: var(--axis-x); }
+    .axis-y { color: var(--axis-y); }
+    .axis-z { color: var(--axis-z); }
+    /* 再配置(3D モデルの .reloc-block・.reloc-btn と同じ値) */
+    .reloc-block { flex-direction: column; align-items: stretch; gap: 5px; }
+    .reloc-row { display: flex; gap: 4px; }
+    .reloc-btn { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 1px 3px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--app-fg); cursor: pointer; transition: transform 0.05s ease, border-color 0.1s ease; }
+    .reloc-btn:hover:not(.active):not([aria-disabled='true']) { border-color: var(--accent); }
+    .reloc-btn:active:not([aria-disabled='true']) { transform: scale(0.96); }
+    .reloc-btn.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
+    .reloc-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+    .reloc-btn .reloc-icon { width: 18px; height: 18px; }
+    .reloc-btn span { max-width: 100%; white-space: pre-line; overflow-wrap: anywhere; text-align: center; line-height: 1.15; font-size: 10px; color: var(--muted); }
+    .reloc-btn.active span { color: var(--app-fg); }
+    .reloc-hint { font-size: 12px; color: var(--muted); text-align: left; }
+    /* 本機能だけの部分(MM pc-hide-volume-op-body.scss の .guide・.field・.name-field・.problem・.shape-block・.convert-polygon・.deform-block・.req・.notice) */
+    .attr-block { flex-direction: column; align-items: stretch; gap: 5px; }
+    .field { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .name-field input { flex: 1; min-width: 0; padding: 3px 6px; font-size: 13px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+    .problem { margin: 0; font-size: 12px; color: var(--state-danger-text); }
+    .required { color: var(--state-danger-text); }
+    .shape-block { display: flex; flex-direction: column; gap: 4px; }
+    .convert-polygon { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; }
+    .convert-polygon .icon { width: 14px; height: 14px; pointer-events: none; }
+    .convert-polygon span { font-size: 10px; }
+    .deform-block .delete-selected { flex: 1; }
+    .deform-block .delete-selected span { font-size: 13px; color: var(--app-fg); }
+    .notice { margin: 0; font-size: 12px; padding: 4px 6px; background: var(--hover-bg); border-radius: 4px; }
+    /* 区画「点群の表示」(MM pc-hide-volume-op-body.scss の .point-display と同じ値。上に線を引かない。見出しは座標系のラベルと同じ 13px・var(--muted)) */
+    .point-display { display: flex; flex-direction: column; gap: 5px; }
+    .point-display-label { font-size: 13px; line-height: 19px; color: var(--muted); }
+    .point-display-checks { display: flex; flex-direction: column; }
+    .point-display-row { display: flex; align-items: center; gap: 6px; min-height: 23px; font-size: 13px; cursor: pointer; }
+    .point-display-row.disabled { opacity: 0.4; cursor: default; }
+    .point-display-check { flex: none; margin: 0; cursor: inherit; }
+    .point-display-text { min-width: 0; }
+    /* 保存の行(3D モデルの .save-row・.save-btn と同じ値) */
+    .save-row { display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); margin-top: -3px; }
+    .save-row .save-btn { flex: 1; min-width: 0; }
+    .save-btn { width: 100%; box-sizing: border-box; padding: 5px 0; border: 1px solid var(--accent-emphasis); border-radius: 6px; background: var(--accent-emphasis); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; transition: transform 0.05s ease, filter 0.1s ease; }
+    .save-btn.cancel-btn { background: var(--surface); color: var(--app-fg); border: 1px solid var(--border); }
+    .save-btn:hover:not([aria-disabled='true']) { background-image: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%)); }
+    .save-btn:active:not([aria-disabled='true']) { transform: scale(0.98); filter: brightness(0.95); }
+    .save-btn[aria-disabled='true'] { opacity: 0.6; cursor: default; }
+    .icon-btn:focus-visible, .axis-btn:focus-visible, .reloc-btn:focus-visible, .amount-presets button:focus-visible, .mode-shortcut-expand:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+    .amount-presets button.active:focus-visible, .save-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--surface); outline: none; }
+    .save-btn.cancel-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+`;
+
 @Component({
   selector: 'sv-hide-volume-ops-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -297,102 +395,7 @@ export function placeGuestAttributes(host: Pick<ViewContainerRef, 'clear' | 'cre
       </div>
     }
   `,
-  styles: `
-    :host { display: flex; flex-direction: column; min-height: 0; background: var(--panel-bg); }
-    .menu-root { display: flex; flex-direction: column; gap: 5px; padding: 0 6px 6px; font-size: 13px; color: var(--app-fg); flex: 1 1 auto; min-height: 0; }
-    .menu-root > * { flex: none; }
-    .row { display: flex; align-items: center; gap: 4px; }
-    .icon-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--muted); cursor: pointer; transition: transform 0.05s ease, background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease; }
-    .icon-btn:hover:not([aria-disabled='true']):not(.on) { border-color: var(--accent); color: var(--accent); }
-    .icon-btn:active:not([aria-disabled='true']) { transform: scale(0.9); }
-    .icon-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
-    .icon-btn sv-m3d-icon { width: 14px; height: 14px; }
-    .float-btn-reason { display: none; }
-    /* 操作モードのショートカット(3D モデルの .mode-shortcuts と同じ値) */
-    .mode-shortcuts { display: flex; gap: 4px; }
-    .mode-shortcut-viewport { flex: 1; min-width: 0; height: 44px; overflow: hidden; }
-    .mode-shortcuts.expanded .mode-shortcut-viewport { height: auto; }
-    .mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; transition: transform 0.15s ease; }
-    .mode-shortcut-nav { flex: none; display: flex; flex-direction: column; justify-content: space-between; height: 44px; }
-    .mode-shortcut-nav .icon-btn { width: 20px; height: 20px; }
-    .mode-shortcut-expand { align-self: stretch; padding: 0; font-size: 12px; color: var(--muted); background: transparent; border: none; cursor: pointer; }
-    .mode-shortcut-expand:hover { color: var(--accent); }
-    .reloc-btn .mode-shortcut-label { width: 100%; white-space: nowrap; overflow: hidden; }
-    .mode-shortcut-divider { width: 100%; margin: 0; border: none; border-top: 1px solid var(--border); }
-    .mode-shortcut[aria-disabled='true'] { opacity: 0.4; cursor: default; }
-    /* 案内文(MM pc-hide-volume-op-body.scss の .guide) */
-    .guide { margin: 0; font-size: 12px; color: var(--muted); }
-    /* 座標系(3D モデルの .coord-row と同じ値) */
-    .coord-row { gap: 8px; }
-    .coord-label { flex: none; font-size: 13px; color: var(--muted); white-space: nowrap; }
-    .coord-radio { flex: 1; min-width: 0; display: flex; gap: 4px; }
-    .reloc-btn.coord-radio-btn { flex-direction: row; justify-content: center; gap: 6px; height: 32px; padding: 0 6px; }
-    .reloc-btn.coord-radio-btn .coord-radio-label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; }
-    /* 数値入力の区画(3D モデルの .op-block ほかと同じ値) */
-    .op-block { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 6px; background: var(--surface); }
-    .op-input { flex: none; width: 148px; display: flex; flex-direction: column; gap: 4px; }
-    .op-input label { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .op-input input { width: 100%; box-sizing: border-box; padding: 3px 6px; font-size: 13px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
-    .amount-presets { display: flex; gap: 2px; }
-    .amount-presets button { flex: 1; min-width: 0; padding: 2px 0; font-size: 13px; color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; transition: transform 0.05s ease, border-color 0.1s ease; }
-    .amount-presets button:hover:not(.active) { border-color: var(--accent); }
-    .amount-presets button:active { transform: scale(0.92); }
-    .amount-presets button.active { background: var(--accent-emphasis); border-color: var(--accent-emphasis); color: #fff; }
-    .axis-grid { flex: 1; min-width: 0; align-self: stretch; display: grid; grid-template-columns: repeat(3, minmax(32px, 1fr)); grid-template-rows: repeat(2, 1fr); gap: 4px; }
-    /* 水平の回転の +Z / −Z は 1 列(mmview2 の .axis-grid.axis-grid-single の写し) */
-    .axis-grid.axis-grid-single { grid-template-columns: minmax(32px, 1fr); }
-    .axis-btn { display: flex; align-items: center; justify-content: center; height: 100%; box-sizing: border-box; padding: 3px 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); font-size: 13px; font-weight: 600; color: var(--app-fg); cursor: pointer; white-space: nowrap; transition: transform 0.05s ease, border-color 0.1s ease; }
-    .axis-btn:hover:not([aria-disabled='true']) { border-color: var(--accent); }
-    .axis-btn:active:not([aria-disabled='true']) { transform: scale(0.92); }
-    .axis-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
-    .axis-x { color: var(--axis-x); }
-    .axis-y { color: var(--axis-y); }
-    .axis-z { color: var(--axis-z); }
-    /* 再配置(3D モデルの .reloc-block・.reloc-btn と同じ値) */
-    .reloc-block { flex-direction: column; align-items: stretch; gap: 5px; }
-    .reloc-row { display: flex; gap: 4px; }
-    .reloc-btn { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 1px 3px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--app-fg); cursor: pointer; transition: transform 0.05s ease, border-color 0.1s ease; }
-    .reloc-btn:hover:not(.active):not([aria-disabled='true']) { border-color: var(--accent); }
-    .reloc-btn:active:not([aria-disabled='true']) { transform: scale(0.96); }
-    .reloc-btn.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
-    .reloc-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
-    .reloc-btn .reloc-icon { width: 18px; height: 18px; }
-    .reloc-btn span { max-width: 100%; white-space: pre-line; overflow-wrap: anywhere; text-align: center; line-height: 1.15; font-size: 10px; color: var(--muted); }
-    .reloc-btn.active span { color: var(--app-fg); }
-    .reloc-hint { font-size: 12px; color: var(--muted); text-align: left; }
-    /* 本機能だけの部分(MM pc-hide-volume-op-body.scss の .guide・.field・.name-field・.problem・.shape-block・.convert-polygon・.deform-block・.req・.notice) */
-    .attr-block { flex-direction: column; align-items: stretch; gap: 5px; }
-    .field { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .name-field input { flex: 1; min-width: 0; padding: 3px 6px; font-size: 13px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
-    .problem { margin: 0; font-size: 12px; color: var(--state-danger-text); }
-    .required { color: var(--state-danger-text); }
-    .shape-block { display: flex; flex-direction: column; gap: 4px; }
-    .convert-polygon { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; }
-    .convert-polygon .icon { width: 14px; height: 14px; pointer-events: none; }
-    .convert-polygon span { font-size: 10px; }
-    .deform-block .delete-selected { flex: 1; }
-    .deform-block .delete-selected span { font-size: 13px; color: var(--app-fg); }
-    .notice { margin: 0; font-size: 12px; padding: 4px 6px; background: var(--hover-bg); border-radius: 4px; }
-    /* 区画「点群の表示」(MM pc-hide-volume-op-body.scss の .point-display と同じ値。上に線を引かない。見出しは座標系のラベルと同じ 13px・var(--muted)) */
-    .point-display { display: flex; flex-direction: column; gap: 5px; }
-    .point-display-label { font-size: 13px; line-height: 19px; color: var(--muted); }
-    .point-display-checks { display: flex; flex-direction: column; }
-    .point-display-row { display: flex; align-items: center; gap: 6px; min-height: 23px; font-size: 13px; cursor: pointer; }
-    .point-display-row.disabled { opacity: 0.4; cursor: default; }
-    .point-display-check { flex: none; margin: 0; cursor: inherit; }
-    .point-display-text { min-width: 0; }
-    /* 保存の行(3D モデルの .save-row・.save-btn と同じ値) */
-    .save-row { display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); margin-top: -3px; }
-    .save-row .save-btn { flex: 1; min-width: 0; }
-    .save-btn { width: 100%; box-sizing: border-box; padding: 5px 0; border: 1px solid var(--accent-emphasis); border-radius: 6px; background: var(--accent-emphasis); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; transition: transform 0.05s ease, filter 0.1s ease; }
-    .save-btn.cancel-btn { background: var(--surface); color: var(--app-fg); border: 1px solid var(--border); }
-    .save-btn:hover:not([aria-disabled='true']) { background-image: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%)); }
-    .save-btn:active:not([aria-disabled='true']) { transform: scale(0.98); filter: brightness(0.95); }
-    .save-btn[aria-disabled='true'] { opacity: 0.6; cursor: default; }
-    .icon-btn:focus-visible, .axis-btn:focus-visible, .reloc-btn:focus-visible, .amount-presets button:focus-visible, .mode-shortcut-expand:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
-    .amount-presets button.active:focus-visible, .save-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--surface); outline: none; }
-    .save-btn.cancel-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-  `,
+  styles: HIDE_OPS_PANEL_CSS,
 })
 export class HideVolumeOpsPanel {
   protected readonly i18n = inject(I18nService);

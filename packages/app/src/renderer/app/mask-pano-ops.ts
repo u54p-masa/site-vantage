@@ -1,6 +1,6 @@
 // パノラマの 2D マスクの操作パネルの中身(詳細設計 §73.22、統合の手順 4 の設計 §5.11)。スペースクリアの操作パネル(hide-volume-ops-panel.ts)の宿に、
 // よそのセッション(HideForeignSession.body。§62.28.7)として置かれる。上から モードの欄・案内文・形の欄・知らせの行・[キャンセル][保存]。
-// 見た目の class と値はスペースクリアの操作パネルと同じ(新しい色・大きさを足さない)。モードの欄は スペースクリアの並び・アイコン・文言の定数と ▲▼・すべて表示の算出をそのまま使い、
+// 見た目の class と値はスペースクリアの操作パネルと同じ(HIDE_OPS_PANEL_CSS を共有し、新しい色・大きさを足さない)。モードの欄は スペースクリアの並び・アイコン・文言の定数と ▲▼・すべて表示の算出をそのまま使い、
 // 部品として切り出されていないので同じ作りをこの部品が持つ。パノラマの処理の欄は 3D のマスクの属性の欄と共有する部品(mask-panorama-process.ts)に、方式を 3 つ(なし を除く)に絞って渡す。
 // 状態は MaskService.panoSession() の MaskPanoSession を読み、操作はその口を呼ぶ。押せないボタンは aria-disabled で描き、クリックのハンドラの先頭で捨てる。
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, linkedSignal, signal, untracked, viewChild, type AfterViewChecked } from '@angular/core';
@@ -12,7 +12,7 @@ import { nameIssue, type HideOpMode } from '../view/hide-volume-session.ts';
 import { FitTextDirective } from './model3d/fit-text.ts';
 import { MODE_SHORTCUT_ROW_STEP, modeShortcutRowFor, modeShortcutVisible, modeShortcutWheel, modeShortcutsPerRow } from './model3d/mode-shortcut-layout.ts';
 import { Model3dIcon } from './model3d/model3d-icon.ts';
-import { HIDE_MODE_ICONS, HIDE_MODE_LABEL_KEYS, HIDE_MODE_SHORTCUTS, HIDE_SAVE_BLOCK_KEYS, deletePointReasonKey } from './hide-volume-ops-panel.ts';
+import { HIDE_OPS_PANEL_CSS, HIDE_MODE_ICONS, HIDE_MODE_LABEL_KEYS, HIDE_MODE_SHORTCUTS, HIDE_SAVE_BLOCK_KEYS, deletePointReasonKey } from './hide-volume-ops-panel.ts';
 import { MaskPanoramaProcess } from './mask-panorama-process.ts';
 import { SvTooltip } from './tooltip.ts';
 
@@ -151,62 +151,7 @@ let reasonSeq = 0;
       </div>
     }
   `,
-  styles: `
-    :host { display: flex; flex-direction: column; min-height: 0; background: var(--panel-bg); }
-    .menu-root { display: flex; flex-direction: column; gap: 5px; padding: 0 6px 6px; font-size: 13px; color: var(--app-fg); flex: 1 1 auto; min-height: 0; }
-    .menu-root > * { flex: none; }
-    .row { display: flex; align-items: center; gap: 4px; }
-    .icon-btn { flex: none; display: flex; align-items: center; justify-content: center; width: 24px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--muted); cursor: pointer; transition: transform 0.05s ease, background-color 0.1s ease, border-color 0.1s ease, color 0.1s ease; }
-    .icon-btn:hover:not([aria-disabled='true']):not(.on) { border-color: var(--accent); color: var(--accent); }
-    .icon-btn:active:not([aria-disabled='true']) { transform: scale(0.9); }
-    .icon-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
-    .icon-btn sv-m3d-icon { width: 14px; height: 14px; }
-    .float-btn-reason { display: none; }
-    .mode-shortcuts { display: flex; gap: 4px; }
-    .mode-shortcut-viewport { flex: 1; min-width: 0; height: 44px; overflow: hidden; }
-    .mode-shortcuts.expanded .mode-shortcut-viewport { height: auto; }
-    .mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; transition: transform 0.15s ease; }
-    .mode-shortcut-nav { flex: none; display: flex; flex-direction: column; justify-content: space-between; height: 44px; }
-    .mode-shortcut-nav .icon-btn { width: 20px; height: 20px; }
-    .mode-shortcut-expand { align-self: stretch; padding: 0; font-size: 12px; color: var(--muted); background: transparent; border: none; cursor: pointer; }
-    .mode-shortcut-expand:hover { color: var(--accent); }
-    .reloc-btn .mode-shortcut-label { width: 100%; white-space: nowrap; overflow: hidden; }
-    .mode-shortcut-divider { width: 100%; margin: 0; border: none; border-top: 1px solid var(--border); }
-    .mode-shortcut[aria-disabled='true'] { opacity: 0.4; cursor: default; }
-    .guide { margin: 0; font-size: 12px; color: var(--muted); }
-    .op-block { display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 6px; background: var(--surface); }
-    .reloc-btn { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 1px 3px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--app-fg); cursor: pointer; transition: transform 0.05s ease, border-color 0.1s ease; }
-    .reloc-btn:hover:not(.active):not([aria-disabled='true']) { border-color: var(--accent); }
-    .reloc-btn:active:not([aria-disabled='true']) { transform: scale(0.96); }
-    .reloc-btn.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--surface)); }
-    .reloc-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
-    .reloc-btn .reloc-icon { width: 18px; height: 18px; }
-    .reloc-btn span { max-width: 100%; white-space: pre-line; overflow-wrap: anywhere; text-align: center; line-height: 1.15; font-size: 10px; color: var(--muted); }
-    .reloc-btn.active span { color: var(--app-fg); }
-    .reloc-hint { font-size: 12px; color: var(--muted); text-align: left; }
-    .attr-block { flex-direction: column; align-items: stretch; gap: 5px; }
-    .field { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .name-field input { flex: 1; min-width: 0; padding: 3px 6px; font-size: 13px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
-    .problem { margin: 0; font-size: 12px; color: var(--state-danger-text); }
-    .required { color: var(--state-danger-text); }
-    .shape-block { display: flex; flex-direction: column; gap: 4px; }
-    .convert-polygon { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; }
-    .convert-polygon .icon { width: 14px; height: 14px; pointer-events: none; }
-    .convert-polygon span { font-size: 10px; }
-    .deform-block .delete-selected { flex: 1; }
-    .deform-block .delete-selected span { font-size: 13px; color: var(--app-fg); }
-    .notice { margin: 0; font-size: 12px; padding: 4px 6px; background: var(--hover-bg); border-radius: 4px; }
-    .save-row { display: flex; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border); margin-top: -3px; }
-    .save-row .save-btn { flex: 1; min-width: 0; }
-    .save-btn { width: 100%; box-sizing: border-box; padding: 5px 0; border: 1px solid var(--accent-emphasis); border-radius: 6px; background: var(--accent-emphasis); color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; transition: transform 0.05s ease, filter 0.1s ease; }
-    .save-btn.cancel-btn { background: var(--surface); color: var(--app-fg); border: 1px solid var(--border); }
-    .save-btn:hover:not([aria-disabled='true']) { background-image: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%)); }
-    .save-btn:active:not([aria-disabled='true']) { transform: scale(0.98); filter: brightness(0.95); }
-    .save-btn[aria-disabled='true'] { opacity: 0.6; cursor: default; }
-    .icon-btn:focus-visible, .axis-btn:focus-visible, .reloc-btn:focus-visible, .amount-presets button:focus-visible, .mode-shortcut-expand:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
-    .save-btn.cancel-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-    .amount-presets button.active:focus-visible, .save-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--surface); outline: none; }
-  `,
+  styles: HIDE_OPS_PANEL_CSS,
 })
 export class MaskPanoOps implements AfterViewChecked {
   protected readonly i18n = inject(I18nService);
