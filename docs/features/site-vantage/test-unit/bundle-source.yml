@@ -7,7 +7,7 @@
 cases:
   - id: UT-9261
     type: blackbox
-    title: "SiteSession は SiteSource を満たし、capabilities は IVION のもの(mask のほか全部 true)。BUNDLE_CAPABILITIES は同じ項目で mask のほか全部 false"
+    title: "SiteSession は SiteSource を満たし、capabilities は IVION のもの(mask・overlap のほか全部 true)。BUNDLE_CAPABILITIES は同じ項目で mask・overlap のほか全部 false"
     origin: agent
     status: active
     priority: high
@@ -16,7 +16,7 @@ cases:
     spec_file: packages/app/test/main/site-source.test.ts
     implemented: true
     input: "siteFixture の SiteSession を SiteSource の型の変数に入れる"
-    expected: "型検査が通り、capabilities は IVION_CAPABILITIES と等しく、その値は mask(偽)のほか全部 true。BUNDLE_CAPABILITIES は IVION_CAPABILITIES と同じ項目で、値は mask(真)のほか全部 false"
+    expected: "型検査が通り、capabilities は IVION_CAPABILITIES と等しく、その値は mask・overlap(偽)のほか全部 true。BUNDLE_CAPABILITIES は IVION_CAPABILITIES と同じ項目で、値は mask・overlap(真。overlap は詳細設計 §74.3.3)のほか全部 false"
   - id: UT-9262
     type: blackbox
     title: "見本の bundle は core で開けて、階と地図が対応し、パノラマの位置と向きが偽の IVION と一致する"
@@ -547,7 +547,7 @@ cases:
     expected: "null は行を足さずに null。行の InstanceView は kind: bundle・url 空・auth loggedIn・connectivity online・path・missing 偽。一覧は IVION の行の後に bundle の行。中身は確かめない(読み取りプロセスを起こさない)"
   - id: UT-9303
     type: blackbox
-    title: "bundle の行を選んで開くと、サイトは 1 件、datasets 1 件・recordKey・capabilities は mask のほか全部 false(mask は真)。通信は 0 回"
+    title: "bundle の行を選んで開くと、サイトは 1 件、datasets 1 件・recordKey・capabilities は mask・overlap のほか全部 false(mask・overlap は真。overlap は詳細設計 §74.3.3)。通信は 0 回"
     origin: agent
     status: active
     priority: high
@@ -667,7 +667,7 @@ cases:
     expected: "最初の知らせは handle・datasetId 1・running、最後は done で done と total が hierarchy.bin と octree.bin の大きさの合計"
   - id: UT-9313
     type: blackbox
-    title: "IVION の siteOpen の戻りは recordKey がインスタンスの ID、capabilities は mask のほか全部 true(mask は偽)"
+    title: "IVION の siteOpen の戻りは recordKey がインスタンスの ID、capabilities は mask・overlap のほか全部 true(mask・overlap は偽)"
     origin: agent
     status: active
     priority: high

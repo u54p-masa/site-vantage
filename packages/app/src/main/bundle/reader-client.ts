@@ -1,5 +1,6 @@
 // main の側の、読み取りプロセスとの話し口(詳細設計 §72.5.1・§73.2)。要求に番号を付けて送り、同じ番号の応答で Promise を終える。
 // 読み取りプロセスが応答の前に終わったら、待っている要求を invalid で終える(アプリは落とさない)。
+import type { ReaderOverlapMessage } from '../../shared/overlap-api.ts';
 import { IvionError } from '../ivion-client.ts';
 import type { BundleFileRef, BundleSummary, FromReader, ReaderError, ReaderOutputCheck, ReaderProjectState, ToReader } from './reader-protocol.ts';
 
@@ -52,6 +53,7 @@ export class BundleReaderClient {
   readonly #child: ReaderChild;
   readonly #onExtract: (event: ExtractEvent) => void;
   readonly #onExit: () => void;
+  readonly #onOverlap: (message: ReaderOverlapMessage) => void;
   readonly #pending = new Map<number, Pending>();
   #nextId = 1;
   /** 子が終わった(exit を受けた)。 */
@@ -63,11 +65,15 @@ export class BundleReaderClient {
   #ready = false;
   #startTimer: ReturnType<typeof setTimeout> | null = null;
 
-  /** onExit は子が終わったとき 1 度だけ呼ぶ(close の後でも。BundleSession の noteReaderExit へつなぐ)。 */
-  constructor(child: ReaderChild, onExtract: (event: ExtractEvent) => void, onExit: () => void = () => undefined) {
+  /**
+   * onExit は子が終わったとき 1 度だけ呼ぶ(close の後でも。BundleSession の noteReaderExit へつなぐ)。
+   * onOverlap は重なりの整理の知らせ(§74.3.1。onExtract と同じく close の後は渡さない)。
+   */
+  constructor(child: ReaderChild, onExtract: (event: ExtractEvent) => void, onExit: () => void = () => undefined, onOverlap: (message: ReaderOverlapMessage) => void = () => undefined) {
     this.#child = child;
     this.#onExtract = onExtract;
     this.#onExit = onExit;
+    this.#onOverlap = onOverlap;
     child.on('message', (message) => this.#receive(message));
     child.on('exit', () => this.#exit());
     this.#startTimer = setTimeout(() => {
@@ -115,6 +121,16 @@ export class BundleReaderClient {
       if (m.error.kind === 'invalid' && typeof m.error.code === 'string' && m.error.code !== '') return { rejected: m.error.code };
       throw readerFailure(m.error);
     });
+  }
+
+  /** 重なりの整理を始める(§74.3.1)。返事を待たない。2 度目からは読み取りプロセスが何もしない。close・終わりの後は送らない。 */
+  overlapStart(): void {
+    if (!this.#closing && !this.#exited) this.#post({ t: 'overlapStart' });
+  }
+
+  /** 隠したデータセットの要約の位置の列を渡す(§74.3.1)。返事を待たない。隠すだけでは始めない。close・終わりの後は送らない。 */
+  overlapHidden(positions: readonly number[]): void {
+    if (!this.#closing && !this.#exited) this.#post({ t: 'overlapHidden', datasets: [...positions] });
   }
 
   /** close を送り、READER_CLOSE_TIMEOUT_MS の間に closed も exit も来なければ kill する。待っている要求は aborted で終える。2 度目からは何もしない。 */
@@ -201,6 +217,9 @@ export class BundleReaderClient {
         return;
       case 'extract':
         if (!this.#closing) this.#onExtract(message);
+        return;
+      case 'overlap':
+        if (!this.#closing) this.#onOverlap(message);
         return;
       case 'closed':
         this.#clearCloseTimer();

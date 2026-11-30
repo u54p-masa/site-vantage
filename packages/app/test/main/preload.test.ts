@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BUNDLE_PROGRESS_EVENT, CHANNELS, type SiteVantageBridge } from '../../src/shared/bridge-api.ts';
 import { MASK_EXPORT_EVENT } from '../../src/shared/mask-api.ts';
 import { MASK_SERVICE_EVENT } from '../../src/shared/mask-service-api.ts';
+import { OVERLAP_EVENT } from '../../src/shared/overlap-api.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS as M, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
 import { AI_CHANNELS as A, AI_EVENTS } from '../../src/shared/ai-api.ts';
 import { PLATE_CHANNELS as P, PLATE_EVENTS } from '../../src/shared/plate-api.ts';
@@ -198,7 +199,7 @@ describe('preload', () => {
     expect(exposed.map(([n]) => n)).toEqual(['siteVantage']);
     const keys = Object.keys(bridge);
     const events = ['authChanged', 'cacheChanged', 'connectivityChanged'];
-    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged'], BIM_METHODS.map(([k]) => k), ['onBimProgress', 'onBimChanged'], ['viewerPanoramas', 'viewerPanoImage', 'viewerPanoDepth', 'viewerFloorMaps', 'viewerTiledMaps', 'viewerTiledMap'], ['poisCreate', 'poisUpdate', 'poisDelete', 'poisGroups', 'poiFileOpen', 'poiFileSave'], ['measureExportFile', 'measureExportPdf'], ['projectGet', 'projectPut', 'projectPeek'], ['viewPresetList', 'viewPresetPut', 'viewPresetRemove'], CAD_METHODS.map(([k]) => k), ['onCadChanged', 'onCadInstallProgress'], ['onBundleProgress', 'onMaskExport', 'onMaskService']);
+    const expectedKeys = Object.keys(CHANNELS).filter((k) => !events.includes(k)).concat('onAuthChanged', 'onCacheChanged', 'onConnectivityChanged', MODEL3D_METHODS.map(([k]) => k), ['onModel3dChanged', 'onModel3dProgress', 'onAppCloseRequested'], AI_METHODS.map(([k]) => k), ['onAiChanged', 'onAiInstallProgress'], PLATE_METHODS.map(([k]) => k), ['onPlatesChanged'], MESH_METHODS.map(([k]) => k), ['onMeshProgress'], MESH_TILED_METHODS.map(([k]) => k), ['onMeshTiledChanged'], BIM_METHODS.map(([k]) => k), ['onBimProgress', 'onBimChanged'], ['viewerPanoramas', 'viewerPanoImage', 'viewerPanoDepth', 'viewerFloorMaps', 'viewerTiledMaps', 'viewerTiledMap'], ['poisCreate', 'poisUpdate', 'poisDelete', 'poisGroups', 'poiFileOpen', 'poiFileSave'], ['measureExportFile', 'measureExportPdf'], ['projectGet', 'projectPut', 'projectPeek'], ['viewPresetList', 'viewPresetPut', 'viewPresetRemove'], CAD_METHODS.map(([k]) => k), ['onCadChanged', 'onCadInstallProgress'], ['onBundleProgress', 'onMaskExport', 'onMaskService', 'onOverlap']);
     expect(keys.sort()).toEqual(expectedKeys.sort());
     for (const v of Object.values(bridge)) expect(typeof v).toBe('function');
     expect(Object.values(bridge)).not.toContain(ipcRenderer);
@@ -272,6 +273,9 @@ describe('preload', () => {
     await bridge.maskPreviewClear(4);
     await bridge.maskOverlay(4, 1000001, [], true);
     await bridge.maskCloudPreview(4, []);
+    await bridge.overlapStart(4);
+    await bridge.overlapHidden(4, [1, 3]);
+    await bridge.overlapTable(4);
     const eventChannels: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(Object.values(CHANNELS).filter((c) => !eventChannels.includes(c)));
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cachePin, 3, true);
@@ -285,6 +289,9 @@ describe('preload', () => {
     expect(invoke).toHaveBeenCalledWith(CHANNELS.maskExportStart, 4, true);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.maskCount, 4, 9, []);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.maskServiceRetry, 4);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.overlapStart, 4);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.overlapHidden, 4, [1, 3]);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.overlapTable, 4);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeSave, 1, save);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.volumeLoad, 1, 'r');
     expect(invoke).toHaveBeenCalledWith(CHANNELS.datasetOpen, 1, 2);
@@ -411,6 +418,21 @@ describe('preload', () => {
     const { bridge, invoke } = await load();
     await (bridge.maskCloudPreview as unknown as (...a: unknown[]) => Promise<unknown>)(4, [], '/etc/passwd');
     expect(invoke.mock.calls).toEqual([[CHANNELS.maskCloudPreview, 4, []]]);
+  });
+  it('UT-9769 重なりの整理の口は handle と id の列だけを渡し、onOverlap は形の違う知らせを落として sender を渡さない(詳細設計 §74.3.1)', async () => {
+    const { bridge, invoke, emitter } = await load();
+    await (bridge.overlapStart as unknown as (...a: unknown[]) => Promise<unknown>)(4, '/etc/passwd');
+    await (bridge.overlapHidden as unknown as (...a: unknown[]) => Promise<unknown>)(4, [2], '/etc/passwd');
+    await (bridge.overlapTable as unknown as (...a: unknown[]) => Promise<unknown>)(4, '/etc/passwd');
+    expect(invoke.mock.calls).toEqual([[CHANNELS.overlapStart, 4], [CHANNELS.overlapHidden, 4, [2]], [CHANNELS.overlapTable, 4]]);
+    const seen: unknown[][] = [];
+    const off = bridge.onOverlap((...a: unknown[]) => void seen.push(a));
+    const good = { handle: 4, generation: 1, state: 'counting', percent: 37, levelsDone: 2, levelsTotal: 5 };
+    emitter.emit(OVERLAP_EVENT, { sender: { secret: true } }, good);
+    for (const bad of [null, { ...good, state: 'x' }, { ...good, percent: -1 }]) emitter.emit(OVERLAP_EVENT, {}, bad);
+    expect(seen).toEqual([[good]]);
+    off();
+    expect(emitter.listenerCount(OVERLAP_EVENT)).toBe(0);
   });
   it('UT-1053 preload は site:model を handle だけで呼ぶ口として公開する', async () => {
     const { bridge, invoke } = await load();

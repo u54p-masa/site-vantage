@@ -67,6 +67,8 @@ import { MaskTools, spawnChild } from './mask/mask-tools.ts';
 import { MaskServiceBackend, registerMaskServiceIpc } from './mask/service-backend.ts';
 import { MASK_SERVICE_STOP_MS, MaskServiceHost } from './mask/service-host.ts';
 import { MASK_EXPORT_EVENT } from '../shared/mask-api.ts';
+import { OVERLAP_EVENT } from '../shared/overlap-api.ts';
+import { OverlapBackend, registerOverlapIpc } from './bundle/overlap-backend.ts';
 import { MASK_SERVICE_EVENT } from '../shared/mask-service-api.ts';
 import type { ViewPanoPatch } from '../shared/viewer-api.ts';
 import { ViewPresetStore } from './view-preset-store.ts';
@@ -448,7 +450,7 @@ async function start(): Promise<void> {
       },
       kill: () => child.kill(),
     };
-    return new BundleReaderClient(wrapped, hooks.onExtract, hooks.onExit);
+    return new BundleReaderClient(wrapped, hooks.onExtract, hooks.onExit, hooks.onOverlap);
   };
   // マスクの書き出し(詳細設計 §73.7・§73.8)。sharp は Electron の中で読めないので、CLI を Electron の外の Node で起こす。
   // 出力先は保存のダイアログで決める(作りと confirmed は maskOutputDialog。§73.9.2)。試験の口が有効なら環境変数のパスを返し、
@@ -481,6 +483,11 @@ async function start(): Promise<void> {
     createHost: (bundle, hooks) => new MaskServiceHost({ locate: () => maskTools.locate(), spawn: spawnChild, bundlePath: bundle.path, panos: bundle.panos, ...hooks }),
     exportBusy: () => maskExportHost.busy,
     send: (event) => send(MASK_SERVICE_EVENT, event),
+  });
+  // 点群の重なりの整理の中継(詳細設計 §74.3)。開いている bundle の読み取りプロセスへ始める・隠すを渡し、最後の表を持って知らせだけを送る。
+  const overlap = new OverlapBackend({
+    current: () => backend.overlapBundle(),
+    send: (event) => send(OVERLAP_EVENT, event),
   });
   // 作業フォルダの根(詳細設計 §72.4)。前の起動で途中で止まった解凍の書きかけ(*.part)を起動のときに消す。待たずに流し、失敗は握りつぶす。
   const bundleWorkRoot = join(userData, 'bundle-work');
@@ -522,10 +529,12 @@ async function start(): Promise<void> {
     openReader,
     bundleWorkRoot,
     sendBundleProgress: (event) => send(BUNDLE_PROGRESS_EVENT, event),
+    overlapReceived: (handle, message) => overlap.received(handle, message),
     // ヘルパーは bundle のファイルを開いたままにするので、bundle を閉じるのと同じときに止める(Windows でファイルを放すため。§73.12.6)。
     bundleClosed: () => {
       void mask.bundleClosed();
       void maskService.bundleClosed();
+      overlap.bundleClosed();
     },
     ...(probe === null ? {} : { onSecret: (kind, value) => probe.ledger.add(kind, value) }),
   });
@@ -535,6 +544,8 @@ async function start(): Promise<void> {
   registerMaskIpc(ipcMain, appContents, mask, record);
   // マスクのヘルパーの数え上げと起こし直し(§73.12.5)、パノラマのプレビュー(§73.14.1)。
   registerMaskServiceIpc(ipcMain, appContents, maskService, record);
+  // 点群の重なりの整理(§74.3.1)。
+  registerOverlapIpc(ipcMain, appContents, overlap, record);
   registerAiIpc(ipcMain, appContents, ai, record);
   // CAD 変換の部品(詳細設計 §67.1.1)。推論の部品とは導入先・記録・ジョブ・IPC のどれも共有しない。導入先は差し込み口が有効なときだけ替えられる。
   let cadRootDir = platformCadRoot({ platform, env: process.env, home: homedir() });

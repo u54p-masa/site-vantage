@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { registerIpc, type IpcHandlers } from '../../src/main/ipc.ts';
-import { CHANNELS, DEFAULT_SETTINGS, isAuthChanged, isIntId, parseCloudRead, parseCloudReadNode, parseSettingsPatch, parseVolumeSave, DEFAULT_PANE_DISPLAY } from '../../src/shared/bridge-api.ts';
+import { BUNDLE_CAPABILITIES, CHANNELS, DEFAULT_SETTINGS, IVION_CAPABILITIES, OVERLAP_EVENT, isAuthChanged, isIntId, parseCloudRead, parseCloudReadNode, parseSettingsPatch, parseVolumeSave, DEFAULT_PANE_DISPLAY } from '../../src/shared/bridge-api.ts';
 import { volumeRecordInput } from './volume-fixtures.ts';
 import { fakeIpcMain } from '../main/fake-electron.ts';
 import { APP_CLOSE_CHANNELS, MODEL3D_CHANNELS, MODEL3D_EVENTS } from '../../src/shared/model3d-api.ts';
@@ -17,9 +17,9 @@ const read = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, req
 describe('チャネル', () => {
   it('UT-175 チャネルの集合が決めたものと完全一致する', () => {
     expect(Object.values(CHANNELS).sort()).toEqual(
-      ['settings:get', 'settings:update', 'instances:list', 'instances:add', 'instances:remove', 'instances:select', 'auth:start', 'auth:reopen', 'auth:cancel', 'auth:retry', 'auth:logout', 'sites:list', 'site:open', 'site:close', 'site:model', 'site:geo-ref', 'dataset:open', 'cloud:read-hierarchy', 'cloud:read-node', 'cloud:cancel', 'volume:list', 'volume:load', 'volume:save', 'volume:delete', 'physics:index-open', 'physics:index-read', 'physics:index-put-begin', 'physics:index-put-chunk', 'physics:index-put-end', 'physics:index-delete', 'measure:list', 'measure:put', 'measure:remove', 'pois:list', 'poi:icon', 'cache:get', 'cache:clear', 'cache:pin', 'cache:resume', 'cache:check', 'cache:cancel-pin', 'cache:unpin', 'cache:usage', 'cache:delete-scope', 'cache:download', 'cache:refresh', 'cache:open-log', 'auth:changed', 'cache:changed', 'connectivity:changed', 'bundles:add', 'mask:load', 'mask:save', 'mask:reset', 'mask:tools', 'mask:export-pick', 'mask:export-start', 'mask:export-abort', 'mask:export-reveal', 'mask:export-open', 'mask:count', 'mask:count-cancel', 'mask:service-retry', 'mask:preview', 'mask:preview-clear', 'mask:overlay', 'mask:cloud-preview'].sort(),
+      ['settings:get', 'settings:update', 'instances:list', 'instances:add', 'instances:remove', 'instances:select', 'auth:start', 'auth:reopen', 'auth:cancel', 'auth:retry', 'auth:logout', 'sites:list', 'site:open', 'site:close', 'site:model', 'site:geo-ref', 'dataset:open', 'cloud:read-hierarchy', 'cloud:read-node', 'cloud:cancel', 'volume:list', 'volume:load', 'volume:save', 'volume:delete', 'physics:index-open', 'physics:index-read', 'physics:index-put-begin', 'physics:index-put-chunk', 'physics:index-put-end', 'physics:index-delete', 'measure:list', 'measure:put', 'measure:remove', 'pois:list', 'poi:icon', 'cache:get', 'cache:clear', 'cache:pin', 'cache:resume', 'cache:check', 'cache:cancel-pin', 'cache:unpin', 'cache:usage', 'cache:delete-scope', 'cache:download', 'cache:refresh', 'cache:open-log', 'auth:changed', 'cache:changed', 'connectivity:changed', 'bundles:add', 'mask:load', 'mask:save', 'mask:reset', 'mask:tools', 'mask:export-pick', 'mask:export-start', 'mask:export-abort', 'mask:export-reveal', 'mask:export-open', 'mask:count', 'mask:count-cancel', 'mask:service-retry', 'mask:preview', 'mask:preview-clear', 'mask:overlay', 'mask:cloud-preview', 'overlap:start', 'overlap:hidden', 'overlap:table'].sort(),
     );
-    // 2. invoke は本体の 43 本(site:geo-ref・cache:open-log・簡易物理の physics:index-* 6 本を含む。詳細設計 §49.10・§65.5.2)と、詳細設計 §14.4.1 の model3d の 23 本と app:close と、UT-1770 の ai と labels の 18 本(ai:open-install-log を含む。詳細設計 §15.5.8)と、UT-1920 の plates の 19 本と、bundle の bundles:add(詳細設計 §72.6.5)と、マスクの mask:load・mask:save・mask:reset(詳細設計 §73.3)と書き出しの mask:tools・mask:export-*(5 本。§73.8)と、マスクのヘルパーの mask:count・mask:count-cancel・mask:service-retry(§73.12.5)と、パノラマのプレビューの mask:preview・mask:preview-clear(§73.14.1)と、重ね表示の mask:overlay(§73.15.1)と、点群のプレビューの mask:cloud-preview(§73.16.1)の計 125 本。
+    // 2. invoke は本体の 43 本(site:geo-ref・cache:open-log・簡易物理の physics:index-* 6 本を含む。詳細設計 §49.10・§65.5.2)と、詳細設計 §14.4.1 の model3d の 23 本と app:close と、UT-1770 の ai と labels の 18 本(ai:open-install-log を含む。詳細設計 §15.5.8)と、UT-1920 の plates の 19 本と、bundle の bundles:add(詳細設計 §72.6.5)と、マスクの mask:load・mask:save・mask:reset(詳細設計 §73.3)と書き出しの mask:tools・mask:export-*(5 本。§73.8)と、マスクのヘルパーの mask:count・mask:count-cancel・mask:service-retry(§73.12.5)と、パノラマのプレビューの mask:preview・mask:preview-clear(§73.14.1)と、重ね表示の mask:overlay(§73.15.1)と、点群のプレビューの mask:cloud-preview(§73.16.1)と、重なりの整理の overlap:start・overlap:hidden・overlap:table(§74.3.1)の計 128 本。
     const model3d = [
       'model3d:status', 'model3d:auth-start', 'model3d:placements-list', 'model3d:placement-get', 'model3d:placement-put', 'model3d:placement-remove',
       'model3d:library-list', 'model3d:library-put', 'model3d:library-remove', 'model3d:category-add', 'model3d:category-rename', 'model3d:category-remove',
@@ -28,11 +28,11 @@ describe('チャネル', () => {
     ];
     const events: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
     const invokes = [...Object.values(CHANNELS).filter((c) => !events.includes(c)), ...Object.values(MODEL3D_CHANNELS), APP_CLOSE_CHANNELS.close, ...Object.values(AI_CHANNELS), ...Object.values(PLATE_CHANNELS)];
-    expect(invokes).toHaveLength(125);
+    expect(invokes).toHaveLength(128);
     expect(Object.values(MODEL3D_CHANNELS).sort()).toEqual(model3d.sort());
     expect(Object.values(AI_CHANNELS)).toHaveLength(18);
     expect(Object.values(PLATE_CHANNELS)).toHaveLength(19);
-    expect(new Set(invokes).size).toBe(125);
+    expect(new Set(invokes).size).toBe(128);
     // 3. メインからの知らせは 9 本。
     expect([...events, ...Object.values(MODEL3D_EVENTS), APP_CLOSE_CHANNELS.closeRequested, ...Object.values(AI_EVENTS), ...Object.values(PLATE_EVENTS)].sort()).toEqual(
       ['ai:changed', 'ai:install-progress', 'app:close-requested', 'auth:changed', 'cache:changed', 'connectivity:changed', 'model3d:changed', 'model3d:progress', 'plates:changed'],
@@ -225,6 +225,7 @@ describe('parseSettingsPatch', () => {
       physicsVoxels: [],
       // パノラマの画質調整(詳細設計 §68.3)。切り・無調整・プリセットなし。
       panoAdjust: { enabled: false, values: { gamma: 1, exposure: 1, contrast: 1, sharpen: 0, saturation: 1, shadows: 0, highlights: 0, blackPoint: 0, whitePoint: 1, autoTone: 0, denoise: 0, compress: 0, wb: 0 }, preset: null },
+      cloudOverlap: true,
     });
   });
 });
@@ -353,5 +354,16 @@ describe('UT-7431 settings:update の cropGizmo は真偽値だけを通す', ()
     expect(parseSettingsPatch({ cropGizmo: 1 })).toBeNull();
     expect(parseSettingsPatch({ cropGizmo: 'true' })).toBeNull();
     expect(parseSettingsPatch({ cropGizmo: null })).toBeNull();
+  });
+});
+
+describe('UT-9768 重なりの整理の機能の口と知らせの名前(詳細設計 §74.3.3)', () => {
+  it('BUNDLE_CAPABILITIES.overlap は真、IVION_CAPABILITIES.overlap は偽。知らせは overlap:event で、overlap-api の名前と同じ', async () => {
+    expect(BUNDLE_CAPABILITIES.overlap).toBe(true);
+    expect(IVION_CAPABILITIES.overlap).toBe(false);
+    expect(OVERLAP_EVENT).toBe('overlap:event');
+    const api = await import('../../src/shared/overlap-api.ts');
+    expect(api.OVERLAP_EVENT).toBe(OVERLAP_EVENT);
+    expect(Object.values(CHANNELS)).not.toContain(OVERLAP_EVENT);
   });
 });

@@ -22,6 +22,7 @@ import {
   type LeftPanelSettings,
   type RightPanelSettings,
   SETTINGS_LIMITS,
+  CLOUD_OVERLAP_DEFAULT,
   type SettingsPatch,
   type SettingsUpdated,
   isLibraryView,
@@ -241,6 +242,8 @@ export function normalizeSettings(o: Record<string, unknown>, instanceIds: Reado
     markerOcclusion: o['markerOcclusion'] === true,
     // クロップのギズモ(詳細設計 §10.14.4)。真のときだけ真(前の版のファイルは持たないので偽)。
     cropGizmo: o['cropGizmo'] === true,
+    // 重なりの整理の入切(詳細設計 §74.3.3)。真偽値でなければ既定(真)で読む。書き戻さない。
+    cloudOverlap: typeof o['cloudOverlap'] === 'boolean' ? o['cloudOverlap'] : CLOUD_OVERLAP_DEFAULT,
     // クロップのモード(詳細設計 §10.15.1)。前の版のファイルは持たないので既定。
     cropMode: readCropMode(o['cropMode']),
     cropFloor: readCropFloor(o['cropFloor']),
@@ -425,6 +428,7 @@ export class SettingsStore {
       cloudQuality: { ...cur.cloudQuality, ...patch.cloudQuality },
       markerOcclusion: patch.markerOcclusion ?? cur.markerOcclusion,
       cropGizmo: patch.cropGizmo ?? cur.cropGizmo,
+      cloudOverlap: patch.cloudOverlap ?? cur.cloudOverlap,
       cropMode: patch.cropMode ?? cur.cropMode,
       cropFloor: patch.cropFloor ?? cur.cropFloor,
       cropDepth: patch.cropDepth ?? cur.cropDepth,

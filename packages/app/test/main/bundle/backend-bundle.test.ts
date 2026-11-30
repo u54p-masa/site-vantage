@@ -16,6 +16,7 @@ import { type BackendDeps, registerIpc } from '../../../src/main/ipc.ts';
 import { MaskBackend, registerMaskIpc } from '../../../src/main/mask/mask-backend.ts';
 import { MEASURE_DIR } from '../../../src/main/measure-store.ts';
 import { BUNDLE_CAPABILITIES, type BundleProgress, CHANNELS, type ConnectivityChanged, IVION_CAPABILITIES } from '../../../src/shared/bridge-api.ts';
+import type { ReaderOverlapMessage } from '../../../src/shared/overlap-api.ts';
 import { readHierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
 import { type BackendHarness, loggedIn, makeBackend } from '../backend-harness.ts';
 import { fakeIpcMain } from '../fake-electron.ts';
@@ -49,6 +50,8 @@ interface Harness extends BackendHarness {
   readonly children: (ReaderBackedChild | ManualChild)[];
   readonly clients: BundleReaderClient[];
   readonly progress: BundleProgress[];
+  /** overlapReceived に届いた組(handle と読み取りプロセスの知らせ。§74.3.1)。 */
+  readonly overlaps: (readonly [number, ReaderOverlapMessage])[];
   readonly connectivity: ConnectivityChanged[];
   readonly hooks: { readonly viewer: Hook; readonly ai: Hook; readonly mesh: Hook; readonly bundleClosed: ReturnType<typeof vi.fn> };
   pick: string | null;
@@ -74,6 +77,7 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
   const children: Harness['children'] = [];
   const clients: BundleReaderClient[] = [];
   const progress: BundleProgress[] = [];
+  const overlaps: (readonly [number, ReaderOverlapMessage])[] = [];
   const connectivity: ConnectivityChanged[] = [];
   const hooks = { viewer: hook(), ai: { ...hook(), instanceRemoved: vi.fn(async () => undefined), settingsChanged: vi.fn() }, mesh: hook(), bundleClosed: vi.fn() };
   let bundles!: BundleStore;
@@ -85,16 +89,17 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
       return {
         bundles,
         pickBundle: async () => state.pick,
-        openReader: ({ onExtract, onExit }) => {
+        openReader: ({ onExtract, onExit, onOverlap }) => {
           const child = state.makeChild();
           children.push(child);
-          const client = new BundleReaderClient(child, onExtract, onExit);
+          const client = new BundleReaderClient(child, onExtract, onExit, onOverlap);
           vi.spyOn(client, 'close');
           clients.push(client);
           return client;
         },
         bundleWorkRoot: join(dir, 'bundle-work'),
         sendBundleProgress: (e) => void progress.push(e),
+        overlapReceived: (handle, message) => void overlaps.push([handle, message]),
         ...(options.fileExists === undefined ? {} : { fileExists: options.fileExists }),
         sendConnectivity: (e) => void connectivity.push(e),
         viewer: hooks.viewer as unknown as NonNullable<BackendDeps['viewer']>,
@@ -110,6 +115,7 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
     children,
     clients,
     progress,
+    overlaps,
     connectivity,
     hooks,
     place(bytes: Buffer, name = `b${++n}.bundle`): string {
@@ -159,7 +165,7 @@ describe('UT-9302 bundlesAdd は pickBundle のパスで行を足し、instances
 });
 
 describe('UT-9303 bundle の行を選んで開く', () => {
-  it('sitesList は 1 件、siteOpen は datasets 1 件・recordKey・capabilities は mask のほか全部 false。通信は 0 回', T, async () => {
+  it('sitesList は 1 件、siteOpen は datasets 1 件・recordKey・capabilities は mask と overlap のほか全部 false。通信は 0 回', T, async () => {
     const h = harness();
     h.pick = h.place(sample.bytes);
     const view = (await h.b.bundlesAdd())!;
@@ -170,8 +176,8 @@ describe('UT-9303 bundle の行を選んで開く', () => {
     expect(opened.datasets).toHaveLength(1);
     expect(opened.recordKey).toBe(bundleRecordKey(SAMPLE_SERIAL));
     expect(opened.capabilities).toEqual(BUNDLE_CAPABILITIES);
-    const { mask, ...others } = opened.capabilities;
-    expect(mask).toBe(true);
+    const { mask, overlap, ...others } = opened.capabilities;
+    expect([mask, overlap]).toEqual([true, true]);
     expect(Object.values(others).every((v) => v === false)).toBe(true);
     // 開く口の誤り: ほかのサイトの ID・認証の口。
     expect(await kindOf(h.b.siteOpen(7))).toBe('invalidArgument');
@@ -366,15 +372,15 @@ describe('UT-9312 解凍の通知が sendBundleProgress に datasetId 付きで�
 });
 
 describe('UT-9313 IVION の siteOpen の戻り', () => {
-  it('recordKey はインスタンスの ID、capabilities は mask のほか全部 true', async () => {
+  it('recordKey はインスタンスの ID、capabilities は mask・overlap のほか全部 true', async () => {
     const h = harness();
     const v = loggedIn(h);
     await h.b.sitesList();
     const opened = await h.b.siteOpen(7);
     expect(opened.recordKey).toBe(v.id);
     expect(opened.capabilities).toEqual(IVION_CAPABILITIES);
-    const { mask, ...others } = opened.capabilities;
-    expect(mask).toBe(false);
+    const { mask, overlap, ...others } = opened.capabilities;
+    expect([mask, overlap]).toEqual([false, false]);
     expect(Object.values(others).every((x) => x === true)).toBe(true);
   });
 });
@@ -715,5 +721,48 @@ describe('UT-9465 Backend はサイトを閉じるたび(siteClose・入口の�
     expect(await mask.exportPick(site.handle)).toEqual({ rejected: 'OUTPUT_DIR_NOT_FOUND' });
     pick = join(h.dir, 'out_masked.bundle');
     expect(await mask.exportPick(site.handle)).toEqual({ output: pick, report: join(h.dir, 'out_masked.report.json'), existing: [], confirmed: false });
+  });
+});
+
+describe('UT-9766 Backend は overlap の知らせに handle を付けて overlapReceived へ渡し、セッションを作る前に届いたものは控えて後で渡す。overlapBundle は開いた bundle の handle・読み取りプロセス・データセットの数を返す(詳細設計 §74.3.1)', () => {
+  const PREPARING: ReaderOverlapMessage = { t: 'overlap', generation: 0, state: 'preparing', percent: 0, levelsDone: 0, levelsTotal: 0, table: null };
+  const DONE: ReaderOverlapMessage = { ...PREPARING, state: 'done', percent: 100 };
+
+  it('a opened の直後の知らせを落とさず、作った後の知らせもそのまま渡す。overlapBundle は閉じると null', T, async () => {
+    const summary = await freshSummary();
+    const h = harness();
+    await addAndSelect(h);
+    const child = new ManualChild();
+    h.makeChild = () => child;
+    const opening = h.b.siteOpen(BUNDLE_SITE_ID);
+    await untilReaders(h, 1);
+    expect(h.b.overlapBundle()).toBeNull();
+    const open = child.sent[0] as { t: 'open'; id: number };
+    child.emit({ t: 'opened', id: open.id, summary });
+    child.emit(PREPARING);
+    const { handle, capabilities } = await opening;
+    expect(capabilities.overlap).toBe(true);
+    expect(h.overlaps).toEqual([[handle, PREPARING]]);
+    child.emit(DONE);
+    await vi.waitFor(() => expect(h.overlaps).toEqual([[handle, PREPARING], [handle, DONE]]));
+    const bundle = h.b.overlapBundle();
+    expect(bundle).toEqual({ handle, reader: h.clients[0], datasetCount: summary.datasets.length });
+    // 読み取りプロセスへの口は本物の client(id − 1 の位置を送る相手)。
+    bundle!.reader.overlapHidden([0]);
+    expect(child.sent.at(-1)).toEqual({ t: 'overlapHidden', datasets: [0] });
+    h.b.siteClose();
+    expect(h.b.overlapBundle()).toBeNull();
+    child.exit();
+  });
+
+  it('b IVION のサイトでは overlapBundle は null、capabilities.overlap は偽', T, async () => {
+    const h = harness();
+    const ivion = loggedIn(h);
+    h.b.instancesSelect(ivion.id);
+    await h.b.sitesList();
+    const site = await h.b.siteOpen(7);
+    expect(site.capabilities.overlap).toBe(false);
+    expect(h.b.overlapBundle()).toBeNull();
+    expect(h.overlaps).toEqual([]);
   });
 });

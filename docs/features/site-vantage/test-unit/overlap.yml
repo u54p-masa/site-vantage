@@ -2,6 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 1(UT-9706〜UT-9742): 数える本体(格子・勝者の表・点数と勝者・段ごとの数え・キャッシュ。§74.1)。UT-9706〜UT-9740 は bundle-editor の overlap-grid・overlap-counts・overlap-engine・overlap-cache の試験を、import の先と番号だけ替えて移したもの(元の番号は各ケースの note)。
 # タスク 2(UT-9743〜UT-9758): 読み取りプロセスの数え(worker の口・知らせ・キャッシュの書き時・閉じ方・worker の束。§74.2)。UT-9743〜UT-9752 は bundle-editor の UT-1878 を元にし、UT-9753 は UT-1879 を元にした。
+# タスク 3(UT-9759〜UT-9769): main の中継・IPC・設定・機能の口(§74.3)。どれも新しく作った(bundle-editor は main を通さずに表を渡していた)。
 cases:
   - id: UT-9706
     type: blackbox
@@ -679,3 +680,135 @@ cases:
     implemented: true
     input: "build.ts と同じ設定で束ねた worker、点群 2 つの見本、overlapHidden の後の overlapStart、閉じて開き直す"
     expected: "1 度目は preparing・段 0 の counting・100 % の done、.overlap.bin ができ .tmp が無い。2 度目の最初の結果の段は総数で、ファイルの時刻が変わらない"
+  - id: UT-9759
+    type: blackbox
+    title: "parseOverlapTableView は形の合う表だけを受け、合わない表を null にする。isOverlapEvent は知らせの形だけを受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/overlap-api.ts の parseOverlapTableView・isOverlapEvent"
+    design_ref: "detailed-design.md §74.3.2"
+    spec_file: packages/app/test/shared/overlap-api.test.ts
+    implemented: true
+    input: "正しい表(階 2 つ・残す格子 1 組)と、世代・keys・values・heights・size・survivors・格子の dims・interval・origin・階を 1 つずつ壊した表。長さだけを上限の 2 倍に見せた keys。知らせの各項目を壊したもの"
+    expected: "正しい表は知らない項目を落とした写しで、WinnerTable を作れる(階の無い格子も受ける)。壊した表はどれも null(keys の長さが 16 以上の 2 のべき乗でない・入っている数が size と違う・空きが無い・dims が 0 か積が上限を越える・多角形が数の組でない を含む)。上限を越える keys は中を見ずに null。知らせは 5 つの状態と 0〜100 の percent だけを受ける"
+  - id: UT-9760
+    type: blackbox
+    title: "start は handle ごとに読み取りプロセスへ 1 度だけ送り、開いていない handle は aborted"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/overlap-backend.ts の OverlapBackend.start"
+    design_ref: "detailed-design.md §74.3.1"
+    spec_file: packages/app/test/main/bundle/overlap-backend.test.ts
+    implemented: true
+    input: "同じ handle に 2 度・別の handle・閉じている間の start、bundleClosed の後に別の handle で開いて 2 度"
+    expected: "overlapStart は 1 度。別の handle・閉じている間は aborted で送らない。新しい handle では 1 度だけ送る"
+  - id: UT-9761
+    type: blackbox
+    title: "hidden はデータセットの id を要約の位置(id − 1)にして送り、範囲の外・整数でない id は invalidArgument"
+    origin: agent
+    status: active
+    priority: normal
+    target: "OverlapBackend.hidden"
+    design_ref: "detailed-design.md §74.3.1"
+    spec_file: packages/app/test/main/bundle/overlap-backend.test.ts
+    implemented: true
+    input: "データセット 3 つで [1, 3]・[]・[2, 2, 1]、0・4・1.5・−1・\"1\"、開いていない handle"
+    expected: "[0, 2]・[]・[1, 0](同じ id は 1 つ)を送り、start は送らない。範囲の外・整数でない id は invalidArgument、開いていない handle は aborted で、どれも送らない"
+  - id: UT-9762
+    type: blackbox
+    title: "received は表のある知らせで最後の表を替え、表の無い知らせ・形の合わない表では替えず、どの知らせも持っている表の世代で送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "OverlapBackend.received"
+    design_ref: "detailed-design.md §74.3.1・§74.3.2"
+    spec_file: packages/app/test/main/bundle/overlap-backend.test.ts
+    implemented: true
+    input: "表の無い preparing、世代 1 の表、表の無い done、keys の長さを 24 にした世代 2 の表、正しい世代 3 の表。別の handle・状態や percent の壊れた知らせ・閉じている間の知らせ"
+    expected: "知らせの世代は 0 → 1 → 1 → 1(壊れた表は捨てて前の表のまま、記録 overlapTableRejected を 1 行)→ 3。別の handle・壊れた知らせ・閉じている間は捨てて送らず、表も替えない"
+  - id: UT-9763
+    type: blackbox
+    title: "table は持っている最後の表を返し、bundleClosed で表を捨てる。開いていない handle は aborted"
+    origin: agent
+    status: active
+    priority: normal
+    target: "OverlapBackend.table・bundleClosed"
+    design_ref: "detailed-design.md §74.3.1"
+    spec_file: packages/app/test/main/bundle/overlap-backend.test.ts
+    implemented: true
+    input: "表の前・世代 2 の表の後・bundleClosed の後・別の bundle を開いた後・閉じている間"
+    expected: "null → 世代 2 の表 → null。新しい handle では前の表を返さず null、前の handle と閉じている間は aborted"
+  - id: UT-9764
+    type: blackbox
+    title: "registerOverlapIpc は overlap:start・overlap:hidden・overlap:table を受け、引数の型の違いは invalidArgument"
+    origin: agent
+    status: active
+    priority: normal
+    target: "registerOverlapIpc"
+    design_ref: "detailed-design.md §74.3.1"
+    spec_file: packages/app/test/main/bundle/overlap-backend.test.ts
+    implemented: true
+    input: "偽の ipcMain で 3 本を呼ぶ。handle が文字・負、datasetIds が配列でない・範囲の外"
+    expected: "登録は 3 本だけ。Result の ok で null・表を返し、handle の型の違いと datasetIds の違いは invalidArgument、開いていない handle は aborted。記録に残る"
+  - id: UT-9765
+    type: blackbox
+    title: "reader-client の overlapStart・overlapHidden は番号なしで送り、overlap の知らせは onOverlap へ渡す。閉じている間は送らず渡さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader-client.ts の BundleReaderClient.overlapStart・overlapHidden・作り口の onOverlap"
+    design_ref: "detailed-design.md §74.3.1"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "偽の子に送り、overlap の知らせを返す。onOverlap を省いた作り、close の後、子が終わった後"
+    expected: "{ t: overlapStart }・{ t: overlapHidden; datasets: [0, 2] } を送り、知らせは onOverlap へ(onExtract へは渡さない)。省いても落ちない。close の後は送らず渡さない。終わった後に呼んでも投げない"
+  - id: UT-9766
+    type: blackbox
+    title: "Backend は overlap の知らせに handle を付けて overlapReceived へ渡し、セッションを作る前に届いたものは控えて後で渡す。overlapBundle は handle・読み取りプロセス・データセットの数を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend の openReader の hooks・overlapReceived・overlapBundle"
+    design_ref: "detailed-design.md §74.3.1"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "手で応答する子で opened の直後に preparing を返し、開いた後に done を返す。閉じる。IVION のサイトを開く"
+    expected: "開いた時に [handle, preparing] が届いていて、後の done も続く。overlapBundle は { handle, reader: その client, datasetCount: 要約のデータセットの数 } で、reader の overlapHidden が子へ届く。開く途中・閉じた後・IVION では null、IVION の capabilities.overlap は偽"
+  - id: UT-9767
+    type: blackbox
+    title: "設定の cloudOverlap は既定が真で、真偽値でなければ既定で読み(書き戻さない)、settings:update の真偽値でない値は拒む"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/settings-store.ts・src/shared/bridge-api.ts の CLOUD_OVERLAP_DEFAULT・parseSettingsPatch・src/renderer/services/settings.service.ts の mergeSettings"
+    design_ref: "detailed-design.md §74.3.3"
+    spec_file: packages/app/test/main/settings-store.test.ts
+    implemented: true
+    input: "ファイルに無い・偽・\"yes\"、patch の偽と真、parseSettingsPatch の 1・null、settings:update の IPC の cloudOverlap: 1"
+    expected: "真・偽・真(ファイルは \"yes\" のまま)。patch は保存して読み直せ、ほかの patch で変わらない。1・null は拒み、IPC は invalidArgument で書かない。mergeSettings も同じに当てる"
+  - id: UT-9768
+    type: blackbox
+    title: "機能の口 overlap は bundle で真・IVION で偽、知らせの名前は overlap:event"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/bridge-api.ts の BUNDLE_CAPABILITIES・IVION_CAPABILITIES・OVERLAP_EVENT の再 export"
+    design_ref: "detailed-design.md §74.3.3"
+    spec_file: packages/app/test/shared/bridge-api.test.ts
+    implemented: true
+    input: "2 つの機能の口と OVERLAP_EVENT を読む"
+    expected: "BUNDLE_CAPABILITIES.overlap は真、IVION_CAPABILITIES.overlap は偽。OVERLAP_EVENT は overlap:event で overlap-api.ts の値と同じ、CHANNELS に入らない"
+  - id: UT-9769
+    type: blackbox
+    title: "preload の重なりの整理の口は handle と id の列だけを渡し、onOverlap は形の違う知らせを落として sender を渡さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/preload/preload.ts の overlapStart・overlapHidden・overlapTable・onOverlap"
+    design_ref: "detailed-design.md §74.3.1"
+    spec_file: packages/app/test/main/preload.test.ts
+    implemented: true
+    input: "余分な引数を付けて 3 本を呼ぶ。正しい知らせと、null・知らない状態・負の percent を送る"
+    expected: "invoke は [overlap:start, 4]・[overlap:hidden, 4, [2]]・[overlap:table, 4] だけ。聞き手には正しい知らせだけが届き sender を含まない。解除すると聞き手が 0"

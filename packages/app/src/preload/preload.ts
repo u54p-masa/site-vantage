@@ -17,6 +17,7 @@ import { PROJECT_CHANNELS as PJ } from '../shared/project-api.ts';
 import { VIEW_PRESET_CHANNELS as VP } from '../shared/view-preset-api.ts';
 import { MASK_EXPORT_EVENT, isMaskExportEvent } from '../shared/mask-api.ts';
 import { MASK_SERVICE_EVENT, isMaskServiceEvent } from '../shared/mask-service-api.ts';
+import { OVERLAP_EVENT, isOverlapEvent } from '../shared/overlap-api.ts';
 
 /** 形を確かめて渡し、event(sender を含む)を渡さない購読。戻りの関数で解除する。 */
 function subscribe<T>(channel: string, accept: (v: unknown) => v is T, listener: (event: T) => void): () => void {
@@ -116,6 +117,11 @@ const bridge: SiteVantageBridge = {
   maskCloudPreview: (handle, volumes) => ipcRenderer.invoke(CHANNELS.maskCloudPreview, handle, volumes),
   onMaskService: (listener) => subscribe(MASK_SERVICE_EVENT, isMaskServiceEvent, listener),
   onBundleProgress: (listener) => subscribe(BUNDLE_PROGRESS_EVENT, isBundleProgress, listener),
+  // 重なりの整理(詳細設計 §74.3.1)。handle と id の列だけを渡し、知らせは形を確かめてから渡す。
+  overlapStart: (handle) => ipcRenderer.invoke(CHANNELS.overlapStart, handle),
+  overlapHidden: (handle, datasetIds) => ipcRenderer.invoke(CHANNELS.overlapHidden, handle, datasetIds),
+  overlapTable: (handle) => ipcRenderer.invoke(CHANNELS.overlapTable, handle),
+  onOverlap: (listener) => subscribe(OVERLAP_EVENT, isOverlapEvent, listener),
 
   model3dStatus: () => ipcRenderer.invoke(M.status),
   model3dAuthStart: () => ipcRenderer.invoke(M.authStart),

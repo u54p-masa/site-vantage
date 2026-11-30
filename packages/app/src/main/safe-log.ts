@@ -30,7 +30,9 @@ export type LogEvent =
   | 'physicsIndexReadFailed'
   | 'physicsIndexWriteFailed'
   | 'storageFailed'
-  | 'bundleWarnings';
+  | 'bundleWarnings'
+  /** 読み取りプロセスから届いた重なりの整理の表の形が合わず捨てた(詳細設計 §74.3.2)。 */
+  | 'overlapTableRejected';
 
 export interface LogFields {
   readonly kind?: ErrorKind;

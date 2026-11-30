@@ -16,7 +16,7 @@
 |---|---|---|
 | `shared/overlap-grid.ts` | 格子・升の番号・高さの区間・広げ方・印の値・上限(§74.1.1)。型は `shared/node-box.ts` の `Box3`・`Vec3` | `shared/overlap-grid.ts` |
 | `shared/overlap-table.ts` | `WinnerTable`・`WinnerTableWire`・`plainWinnerWire` と探し方(§74.1.2) | `reader/overlap-counts.ts` の一部 |
-| `shared/overlap-api.ts` | `OverlapState`・`OverlapTableView`・`OverlapEvent`・`ReaderOverlapMessage`・`OVERLAP_TABLE_MAX_SLOTS`(§74.1.2)。形の確かめと知らせの名前は IPC の段で足す | (新規) |
+| `shared/overlap-api.ts` | `OverlapState`・`OverlapTableView`・`OverlapEvent`・`ReaderOverlapMessage`・`OVERLAP_TABLE_MAX_SLOTS`(§74.1.2)。形の確かめと知らせの名前は §74.3.2・§74.3.1 | (新規) |
 | `main/bundle/reader/overlap-counts.ts` | `SparseCounts`・`countsCapacity`・`OverlapSource`・`decideWinners`・`LevelCoverage` と値の定数(§74.1.3) | `reader/overlap-counts.ts` の残り |
 | `main/bundle/reader/overlap-engine.ts` | `OverlapEngine`・`OverlapDataset`・`OverlapUpdate`・`siteBoxOf`・送る間隔の定数(§74.1.4) | `reader/overlap-engine.ts` |
 | `main/bundle/reader/overlap-cache.ts` | `.overlap.bin`(版 4)の符号化と復号・名前(§74.1.5) | `reader/overlap-cache.ts` |
@@ -131,3 +131,50 @@ worker の `update` を受けると、`winners` が null でなければ世代�
 - 読み取りプロセスの `close`(§72.3)は、待っている要求を `aborted` にした後、bundle を閉じる前に `OverlapHost.shutdown()` を待つ。
 - `shutdown()`(2 度目は同じ終わりを待つ): 閉じ始めの印を立てる。**起動の途中(解凍を待つ `prepare`)は待たない**(`#close` が bundle を閉じた後で `ready` が拒否され、起動は印を見て起こさずに終わる。待つと解凍が済むまで閉じられず、main の `READER_CLOSE_TIMEOUT_MS` = 3,000 ms を越える)。worker があれば、返事を待っている保存と、要るときの閉じるときの保存(§74.2.3)の返事を待ってから `stop` を送り、`exit` を待つ。
 - 全部で `OVERLAP_CLOSE_MS` = 2,000 ms を越えたら `terminate` し、`<bundle の名前>.overlap.bin.tmp` を消す(打ち切った worker は自分の一時ファイルを消せない)。閉じた後は知らせを送らない。
+
+### 74.3. main の中継・IPC・設定・機能の口
+
+main は数えに触れず、読み取りプロセスの知らせを受けて **handle ごとに最後の勝ちの表だけ**を持ち、レンダラへは進み具合の知らせだけを送る(表を添えない)。レンダラは知らせの世代が持っている世代より新しければ `overlap:table` で最後の表を引く(途中の表は飛ぶ)。30 秒ごとの決め直しで大きな表を溜めず、レンダラが後から始まっても最後の表を引ける。`.overlap.bin` のパスは扱わない(読み取りプロセスの中だけで求める。§74.2.3)。
+
+| ファイル(`packages/app/src/`) | 持つもの |
+|---|---|
+| `main/bundle/overlap-backend.ts` | `OverlapBundle`・`OverlapBackendDeps`・`OverlapBackend`(最後の表・始めた handle)・`registerOverlapIpc` |
+| `main/bundle/reader-client.ts` | `overlapStart()`・`overlapHidden(positions)`(番号なしで送る)と、作り口の 4 つ目 `onOverlap`(既定は何もしない) |
+| `main/ipc.ts` | `BackendDeps.openReader` の hooks の `onOverlap`、`BackendDeps.overlapReceived`、`Backend.overlapBundle()` |
+| `main/main.ts` | `OverlapBackend` を作り、`bundleClosed` の束に足し、`registerOverlapIpc` を登録する |
+| `shared/overlap-api.ts` | `OVERLAP_EVENT`・`isOverlapState`・`isOverlapEvent`・`isReaderOverlapProgress`・`parseOverlapTableView` |
+| `shared/bridge-api.ts`・`preload/preload.ts` | `CHANNELS.overlapStart`・`overlapHidden`・`overlapTable`、`OVERLAP_EVENT` の再 export、ブリッジの 4 つの口、`SiteCapabilities.overlap`、`AppSettings.cloudOverlap`・`CLOUD_OVERLAP_DEFAULT` |
+
+#### 74.3.1. 中継と IPC
+
+- 開いている bundle は `Backend.overlapBundle()` が渡す `OverlapBundle { handle; reader: Pick<BundleReaderClient, 'overlapStart' | 'overlapHidden'>; datasetCount }`(`datasetCount` は要約のデータセットの数)。`#maskBundle` と同時に置き、同時に消す。マスクの区画を変えないよう `MaskBundle` は広げない。IVION のサイト・開いている途中・閉じている間は null。
+- 読み取りプロセスの知らせ: `BundleReaderClient` は `overlap` を `onOverlap` へ渡す(`extract` と同じく close の後は渡さない)。`Backend.#openBundle` は `onOverlap` に handle を付けて `overlapReceived` へ渡す。opened からセッションを作るまでに届いたものは解凍の通知と同じ `early` に控え、作った後に届いた順に渡す(§72.5.3)。
+- `OverlapBackend.received(handle, message)`: handle が開いている bundle の handle でなければ捨てる。状態・数(`isReaderOverlapProgress`)が合わなければ捨てる。`table` があれば `parseOverlapTableView`(§74.3.2)で確かめて最後の表を替え、合わなければ捨てて前の表のまま、記録 `overlapTableRejected` を 1 行出す。知らせ `OverlapEvent { handle; generation; state; percent; levelsDone; levelsTotal }` はどれも送り、`generation` は **main が持っている表の世代**(無ければ 0)。読み取りプロセスの世代をそのまま渡すと、捨てた表の世代でレンダラが引き、前の表を新しいと取り違える。
+- `start(handle)`: handle ごとに 1 度だけ `reader.overlapStart()` を送る(読み取りプロセスも 2 度目は何もしない。§74.2.1)。切にしても止めない。
+- `hidden(handle, datasetIds)`: id は 1〜`datasetCount` の整数でなければ `invalidArgument`。同じ id は 1 つにし、`id − 1`(要約の位置)の列を `reader.overlapHidden` で送る。隠すだけでは始めない。
+- `table(handle)`: 最後の表(まだ無ければ null)。
+- `bundleClosed()`: 最後の表と始めた handle を忘れる。`Backend` の `bundleClosed`(サイトを閉じるたび)から呼ぶ。数えは読み取りプロセスの close で止まる(§74.2.5)。
+- どの口も handle が開いている bundle の handle でなければ `aborted`(4b の `mask:` の口と同じ作り。表を引くのが閉じるのと競っても、レンダラは引かずに捨てるだけ)。
+
+| チャネル | 引数 | 戻り |
+|---|---|---|
+| `overlap:start` | `handle` | `Result<null>` |
+| `overlap:hidden` | `handle`, `datasetIds: readonly number[]` | `Result<null>` |
+| `overlap:table` | `handle` | `Result<OverlapTableView \| null>` |
+| 知らせ `overlap:event`(`OVERLAP_EVENT`) | `OverlapEvent` | — |
+
+`registerOverlapIpc` は handle が `isIntId` でなければ、`datasetIds` が整数の配列でなければ `invalidArgument`。preload は handle と id の列だけを渡し、知らせは `isOverlapEvent`(5 つの状態・0〜100 の `percent`・0 以上の整数)を通ったものだけを聞き手へ渡す。
+
+#### 74.3.2. 表の確かめ(`parseOverlapTableView`)
+
+読み取りプロセスの壊れた値で main とレンダラを落とさないため、届いた表を main が確かめる。合わなければ null(表を捨てる)。
+
+- `generation` は 0 以上の整数。
+- 格子: `origin` は 3 つの有限の数、`interval` は有限で正、`dims` は 3 つの 1 以上の整数で積が `OVERLAP_MAX_CELLS` 以下。`floors` は無いか、各階が有限の `zMin`・`zMax` と、2 つの有限の数の組の列 `polygon`。
+- 表: `keys`・`heights` は `Uint32Array`、`values` は `Uint8Array` で、3 つの長さが同じ。`keys` の長さは 16 以上の 2 のべき乗で `OVERLAP_TABLE_MAX_SLOTS`(2^26)以下(越えれば中を見ない)。`size` は `keys.length / 2` 以下で、`keys` の 0 でない枠の数と同じ(空きの無い表は引く探索が終わらないので、`size` の値だけを信じない)。`survivors` は配列で、各組は 0 以上の整数の `position` と、同じ決まりの `keys`・`size`。
+- 返すのは知らない項目を落とした写し(配列は写さない)。
+
+#### 74.3.3. 設定と機能の口
+
+- `AppSettings.cloudOverlap: boolean`(アプリ全体で 1 つ。`PaneDisplay` に入れない)。既定 `CLOUD_OVERLAP_DEFAULT = true`。ファイルの値が真偽値でなければ既定で読み、書き戻さない。`settings:update` の `cloudOverlap` は真偽値でなければ断る(`invalidArgument`)。レンダラの写し(`mergeSettings`)も同じに当てる。
+- `SiteCapabilities.overlap`: `BUNDLE_CAPABILITIES` は真、`IVION_CAPABILITIES` は偽。偽のサイトでは、レンダラは `overlap:` の IPC を 1 つも出さない(IVION は読み取りプロセスを持たない)。

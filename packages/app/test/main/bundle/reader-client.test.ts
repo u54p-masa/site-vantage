@@ -320,3 +320,50 @@ describe('UT-9462 checkOutput は failed の invalid で符号を持つものを
     expect(await kindOf(client.checkOutput('/o/out.bundle'))).toBe('aborted');
   });
 });
+
+describe('UT-9765 overlapStart・overlapHidden は番号なしで送り、overlap の知らせは onOverlap へ渡す。閉じている間は送らず渡さない(詳細設計 §74.3.1)', () => {
+  const OVERLAP = { t: 'overlap', generation: 0, state: 'preparing', percent: 0, levelsDone: 0, levelsTotal: 0, table: null } as const;
+
+  it('a 送るものは id を持たず、overlapHidden は位置の列をそのまま渡す。知らせは onOverlap へ、onExtract へは渡さない', async () => {
+    const child = new ManualChild();
+    const extracts: unknown[] = [];
+    const overlaps: unknown[] = [];
+    const client = new BundleReaderClient(child, (e) => extracts.push(e), () => undefined, (m) => overlaps.push(m));
+    client.overlapStart();
+    client.overlapHidden([0, 2]);
+    expect(child.sent).toEqual([{ t: 'overlapStart' }, { t: 'overlapHidden', datasets: [0, 2] }]);
+    child.emit(OVERLAP);
+    await vi.waitFor(() => expect(overlaps).toEqual([OVERLAP]));
+    expect(extracts).toEqual([]);
+  });
+
+  it('b 4 つ目を省いても知らせで落ちない。close の後は送らず、届いた知らせを渡さない。子が終わった後に呼んでも投げない', async () => {
+    const bare = new ManualChild();
+    new BundleReaderClient(bare, () => undefined);
+    bare.emit(OVERLAP);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const child = new ManualChild();
+    const overlaps: unknown[] = [];
+    const client = new BundleReaderClient(child, () => undefined, () => undefined, (m) => overlaps.push(m));
+    client.close();
+    const before = child.sent.length;
+    client.overlapStart();
+    client.overlapHidden([1]);
+    expect(child.sent).toHaveLength(before);
+    child.emit(OVERLAP);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(overlaps).toEqual([]);
+
+    const gone = new ManualChild();
+    const c2 = new BundleReaderClient(gone, () => undefined);
+    gone.exit();
+    await vi.waitFor(() => expect(gone.exited).toBe(true));
+    expect(() => {
+      c2.overlapStart();
+      c2.overlapHidden([0]);
+    }).not.toThrow();
+  });
+});

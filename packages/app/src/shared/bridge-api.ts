@@ -25,6 +25,8 @@ import type { Volume } from './be-core.ts';
 import type { MaskExportEvent, MaskExportRejected, MaskExportTarget, MaskProjectView, MaskToolsStatus } from './mask-api.ts';
 import type { MaskPanoPreview, MaskPanoSave } from './mask-pano.ts';
 import type { MaskCloudPaint, MaskOverlayValue, MaskPreviewResult, MaskServiceEvent } from './mask-service-api.ts';
+import type { OverlapEvent, OverlapTableView } from './overlap-api.ts';
+export { OVERLAP_EVENT } from './overlap-api.ts';
 import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
 import type { Result, ResultError } from './result.ts';
@@ -111,6 +113,10 @@ export const CHANNELS = {
   maskOverlay: 'mask:overlay',
   /** 点群のプレビューの塗り方(詳細設計 §73.16.1)。集めの要る区画だけを鍵と組で渡す。 */
   maskCloudPreview: 'mask:cloud-preview',
+  /** 点群の重なりの整理(詳細設計 §74.3.1)。始める・隠したデータセットの id・最後の表を引く。知らせは OVERLAP_EVENT(表を添えない)。 */
+  overlapStart: 'overlap:start',
+  overlapHidden: 'overlap:hidden',
+  overlapTable: 'overlap:table',
 } as const;
 
 /** 解凍の進み具合の知らせ(詳細設計 §72.6.5)。 */
@@ -336,7 +342,12 @@ export interface AppSettings {
   readonly physicsVoxels: readonly PhysicsVoxelRow[];
   /** パノラマの画質調整のモード・値・プリセット(アプリ全体で 1 組。詳細設計 §68.3)。 */
   readonly panoAdjust: PanoAdjustSettings;
+  /** 点群の重なりの整理の入切(アプリ全体で 1 つ。ペインごとに持たない。詳細設計 §74.3.3)。 */
+  readonly cloudOverlap: boolean;
 }
+
+/** 重なりの整理の入切の既定(詳細設計 §74.3.3)。 */
+export const CLOUD_OVERLAP_DEFAULT = true;
 
 /** settings:update の 3D モデルの項目。どの項目も省いてよい。 */
 export interface Model3dSettingsPatch {
@@ -365,6 +376,8 @@ export interface SettingsPatch {
   readonly cloudQuality?: Partial<CloudQualitySettings>;
   readonly markerOcclusion?: boolean;
   readonly cropGizmo?: boolean;
+  /** 真偽値だけを受ける(詳細設計 §74.3.3)。 */
+  readonly cloudOverlap?: boolean;
   readonly cropMode?: CropMode;
   /** 2 項目そろえて渡す(詳細設計 §10.15.1)。 */
   readonly cropFloor?: CropFloorSetting;
@@ -494,6 +507,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   modelPhysics: DEFAULT_MODEL_PHYSICS,
   physicsVoxels: [],
   panoAdjust: DEFAULT_PANO_ADJUST,
+  cloudOverlap: CLOUD_OVERLAP_DEFAULT,
 };
 
 /** settings:get の値。 */
@@ -654,7 +668,7 @@ export interface DatasetView {
   readonly reason?: DatasetUnavailableReason;
 }
 
-/** 開いているサイトの出所で使える機能(詳細設計 §72.1)。IVION のサイトは mask のほか全部、bundle は mask だけ。 */
+/** 開いているサイトの出所で使える機能(詳細設計 §72.1)。IVION のサイトは mask・overlap のほか全部、bundle は mask と overlap だけ。 */
 export interface SiteCapabilities {
   /** POI の表示と書き込み。 */
   readonly poi: boolean;
@@ -671,11 +685,13 @@ export interface SiteCapabilities {
   readonly model3d: boolean;
   /** マスクの編集と書き出し(bundle-editor のプロジェクト。詳細設計 §73.3)。 */
   readonly mask: boolean;
+  /** 点群の重なりの整理(読み取りプロセスで数える。偽なら overlap: の IPC を出さない。詳細設計 §74.3.3)。 */
+  readonly overlap: boolean;
 }
 
-export const IVION_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: true, geoRef: true, cache: true, aiLabel: true, mesh: true, bim: true, plate: true, model3d: true, mask: false });
+export const IVION_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: true, geoRef: true, cache: true, aiLabel: true, mesh: true, bim: true, plate: true, model3d: true, mask: false, overlap: false });
 
-export const BUNDLE_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: false, geoRef: false, cache: false, aiLabel: false, mesh: false, bim: false, plate: false, model3d: false, mask: true });
+export const BUNDLE_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: false, geoRef: false, cache: false, aiLabel: false, mesh: false, bim: false, plate: false, model3d: false, mask: true, overlap: true });
 
 /** sites:list の値。offline はキャッシュ(PIN)から返したときの理由で、オンラインなら無し。 */
 export interface SiteList {
@@ -1090,6 +1106,14 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   onMaskService(listener: (event: MaskServiceEvent) => void): () => void;
   /** 戻りの関数で解除する。 */
   onBundleProgress(listener: (event: BundleProgress) => void): () => void;
+  /** 点群の重なりの整理を始める(詳細設計 §74.3.1)。handle ごとに 1 度だけ読み取りプロセスへ送る。開いている bundle でなければ aborted。 */
+  overlapStart(handle: number): Promise<Result<null>>;
+  /** 隠したデータセットの id の列(SiteService の visible が偽の行)を渡す(§74.3.1)。隠すだけでは始めない。 */
+  overlapHidden(handle: number, datasetIds: readonly number[]): Promise<Result<null>>;
+  /** main が持つ最後の勝ちの表(§74.3.1)。まだ無ければ null。知らせの世代が進んだときに引く。 */
+  overlapTable(handle: number): Promise<Result<OverlapTableView | null>>;
+  /** 進み具合の知らせ(§74.3.1。表を添えない)。戻りの関数で解除する。 */
+  onOverlap(listener: (event: OverlapEvent) => void): () => void;
 }
 
 // ---- 引数の検証 ----
@@ -1278,7 +1302,7 @@ export function parseViewOpsPanelPatch(v: unknown): Partial<ViewOpsPanelSettings
 /** 設定の変更の引数。型や範囲が違う・知らないキー(instances を含む)があれば null(機能設計 §1.3)。 */
 export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (!isRecord(v)) return null;
-  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'cropGizmo', 'cropMode', 'cropFloor', 'cropDepth', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'measureDisplay', 'measureUnits', 'measureCoords', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel', 'panoAdjust']);
+  const known = new Set(['language', 'theme', 'panels', 'pointBudget', 'pointSize', 'pointSizeMode', 'attenuatedPointSize', 'background', 'pointColorMode', 'edl', 'projection', 'pointTransparency', 'cloudQuality', 'markerOcclusion', 'cropGizmo', 'cropMode', 'cropFloor', 'cropDepth', 'crop', 'paneCrop', 'hideVolume', 'dollhouse', 'cacheLimits', 'measureDigits', 'measureDisplay', 'measureUnits', 'measureCoords', 'poiFilter', 'model3d', 'aiLabel', 'plates', 'mesh', 'meshTiled', 'bim', 'center', 'modelPhysics', 'physicsVoxel', 'panoAdjust', 'cloudOverlap']);
   if (Object.keys(v).some((k) => !known.has(k))) return null;
   const out: { -readonly [K in keyof SettingsPatch]: SettingsPatch[K] } = {};
   if (v['language'] !== undefined) {
@@ -1334,6 +1358,11 @@ export function parseSettingsPatch(v: unknown): SettingsPatch | null {
   if (v['markerOcclusion'] !== undefined) {
     if (typeof v['markerOcclusion'] !== 'boolean') return null;
     out.markerOcclusion = v['markerOcclusion'];
+  }
+  // 重なりの整理の入切(詳細設計 §74.3.3)。
+  if (v['cloudOverlap'] !== undefined) {
+    if (typeof v['cloudOverlap'] !== 'boolean') return null;
+    out.cloudOverlap = v['cloudOverlap'];
   }
   if (v['cropGizmo'] !== undefined) {
     if (typeof v['cropGizmo'] !== 'boolean') return null;

@@ -100,6 +100,8 @@ import type { BundleSummary } from './bundle/reader-protocol.ts';
 import { BUNDLE_WORK_LIMIT_BYTES } from './bundle/reader/work-store.ts';
 import type { BundleRecord } from './settings-store.ts';
 import type { MaskBundle } from './mask/mask-backend.ts';
+import type { OverlapBundle } from './bundle/overlap-backend.ts';
+import type { ReaderOverlapMessage } from '../shared/overlap-api.ts';
 import { maskPanosOf } from './mask/mask-panos.ts';
 
 export interface IpcHandlers {
@@ -495,8 +497,10 @@ export interface BackendDeps {
   readonly bundles?: BundleStore;
   /** ファイルを選ぶダイアログ。取り消しは null。 */
   readonly pickBundle?: () => Promise<string | null>;
-  /** 読み取りプロセスを起こす(§72.5.1)。onExtract は解凍の通知、onExit は子の終了。 */
-  readonly openReader?: (hooks: { readonly onExtract: (event: ExtractEvent) => void; readonly onExit: () => void }) => BundleReaderClient;
+  /** 読み取りプロセスを起こす(§72.5.1)。onExtract は解凍の通知、onExit は子の終了、onOverlap は重なりの整理の知らせ(§74.3.1)。 */
+  readonly openReader?: (hooks: { readonly onExtract: (event: ExtractEvent) => void; readonly onExit: () => void; readonly onOverlap: (message: ReaderOverlapMessage) => void }) => BundleReaderClient;
+  /** 重なりの整理の知らせに開いた bundle の handle を付けて渡す(OverlapBackend.received。§74.3.1)。 */
+  readonly overlapReceived?: (handle: number, message: ReaderOverlapMessage) => void;
   /** 作業フォルダの根(userData/bundle-work。§72.4)。 */
   readonly bundleWorkRoot?: string;
   /** 普通のファイルとしてあるか(既定は isRegularFile)。bundleFileExists が時間切れ(BUNDLE_STAT_TIMEOUT_MS)を付けて呼ぶ(§72.6.3)。 */
@@ -536,6 +540,8 @@ export class Backend implements IpcHandlers, SiteScopes {
   #bundle: BundleSession | null = null;
   /** 開いている bundle の取り回し番号・パス・読み取りプロセス(#bundle と同時に置き、同時に消す。マスクの口が引く。§73.3)。 */
   #maskBundle: MaskBundle | null = null;
+  /** 開いている bundle の取り回し番号・読み取りプロセス・データセットの数(#maskBundle と同時に置き、同時に消す。重なりの整理の口が引く。§74.3.1)。 */
+  #overlapBundle: OverlapBundle | null = null;
   /** bundle を開いている途中の読み取りプロセス(siteClose で閉じる。§72.6.4)。 */
   #pendingReader: BundleReaderClient | null = null;
   /** 開いているサイトの記録の鍵(IVION はインスタンスの ID、bundle は bundleRecordKey(serial)。§72.6.1)。 */
@@ -936,16 +942,21 @@ export class Backend implements IpcHandlers, SiteScopes {
     if (generation !== this.#openGeneration || this.#selectedId !== row.id) throw new IvionError('aborted');
     if (!exists) throw new IvionError('notFound');
     const handle = this.#nextHandle++;
-    // opened からセッションを作るまでに届く解凍の通知と子の終了は控え、作った後に順に渡す(§72.5.3)。
+    // opened からセッションを作るまでに届く解凍の通知・重なりの整理の知らせ(§74.3.1)と子の終了は控え、作った後に順に渡す(§72.5.3)。
     let session: BundleSession | null = null;
-    const early: (ExtractEvent | null)[] = [];
-    const deliver = (s: BundleSession, event: ExtractEvent): void => {
+    const early: (ExtractEvent | ReaderOverlapMessage | null)[] = [];
+    const deliver = (s: BundleSession, event: ExtractEvent | ReaderOverlapMessage): void => {
+      if (event.t === 'overlap') {
+        this.#deps.overlapReceived?.(handle, event);
+        return;
+      }
       s.noteExtract(event);
       this.#deps.sendBundleProgress?.({ handle, datasetId: datasetIdOf(event.dataset), done: event.done, total: event.total, state: event.state });
     };
     const reader = openReader({
       onExtract: (event) => (session === null ? void early.push(event) : deliver(session, event)),
       onExit: () => (session === null ? void early.push(null) : session.noteReaderExit()),
+      onOverlap: (message) => (session === null ? void early.push(message) : deliver(session, message)),
     });
     this.#pendingReader = reader;
     let summary: BundleSummary;
@@ -976,6 +987,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#bundle = s;
     // panos はマスクのヘルパーが数える地点(詳細設計 §73.12.4)。
     this.#maskBundle = { handle, path: row.path, reader, panos: maskPanosOf(summary) };
+    this.#overlapBundle = { handle, reader, datasetCount: summary.datasets.length };
     this.#recordKey = recordKey;
     this.#sessionSiteId = BUNDLE_SITE_ID;
     this.#volumeTarget = { handle, instanceId: recordKey, siteId: BUNDLE_SITE_ID };
@@ -1030,6 +1042,11 @@ export class Backend implements IpcHandlers, SiteScopes {
     return this.#maskBundle;
   }
 
+  /** 開いている bundle(重なりの整理の口へ渡す。§74.3.1)。MaskBundle を広げず別に持つ。IVION のサイト・開いている途中・閉じている間は null。 */
+  overlapBundle(): OverlapBundle | null {
+    return this.#overlapBundle;
+  }
+
   siteClose(): void {
     const wasOpen = this.#session !== null;
     // 簡易物理の索引の書きかけを捨てる(詳細設計 §65.5.2)。
@@ -1042,6 +1059,7 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#ivion = null;
     this.#bundle = null;
     this.#maskBundle = null;
+    this.#overlapBundle = null;
     this.#recordKey = null;
     this.#volumeTarget = null;
     this.#scope = null;

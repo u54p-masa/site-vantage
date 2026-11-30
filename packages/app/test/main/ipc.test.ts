@@ -15,6 +15,7 @@ import type { PinState } from '../../src/shared/cache-api.ts';
 import { Backend, isTrustedSender, registerIpc, type IpcHandlers } from '../../src/main/ipc.ts';
 import { registerMaskIpc } from '../../src/main/mask/mask-backend.ts';
 import { registerMaskServiceIpc } from '../../src/main/mask/service-backend.ts';
+import { registerOverlapIpc } from '../../src/main/bundle/overlap-backend.ts';
 import { IvionError } from '../../src/main/ivion-client.ts';
 import { StorageError } from '../../src/main/model3d/storage-provider.ts';
 import { APP_BG } from '../../src/main/window.ts';
@@ -129,19 +130,23 @@ describe('registerIpc', () => {
   };
   const read = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 };
 
-  it('イベント以外の全チャネルを登録する(マスクの 9 本は registerMaskIpc、マスクのヘルパーの 7 本は registerMaskServiceIpc が登録する。詳細設計 §73.3・§73.8・§73.12.5・§73.14.1・§73.15.1・§73.16.1)', () => {
+  it('イベント以外の全チャネルを登録する(マスクの 9 本は registerMaskIpc、マスクのヘルパーの 7 本は registerMaskServiceIpc、重なりの整理の 3 本は registerOverlapIpc が登録する。詳細設計 §73.3・§73.8・§73.12.5・§73.14.1・§73.15.1・§73.16.1・§74.3.1)', () => {
     const { routes } = setup();
     const events: string[] = [CHANNELS.authChanged, CHANNELS.cacheChanged, CHANNELS.connectivityChanged];
     const mask: string[] = [CHANNELS.maskLoad, CHANNELS.maskSave, CHANNELS.maskReset, CHANNELS.maskTools, CHANNELS.maskExportPick, CHANNELS.maskExportStart, CHANNELS.maskExportAbort, CHANNELS.maskExportReveal, CHANNELS.maskExportOpen];
     const maskService: string[] = [CHANNELS.maskCount, CHANNELS.maskCountCancel, CHANNELS.maskServiceRetry, CHANNELS.maskPreview, CHANNELS.maskPreviewClear, CHANNELS.maskOverlay, CHANNELS.maskCloudPreview];
+    const overlap: string[] = [CHANNELS.overlapStart, CHANNELS.overlapHidden, CHANNELS.overlapTable];
     const poiTools = [POI_CHANNELS.create, POI_CHANNELS.update, POI_CHANNELS.remove, POI_CHANNELS.groups];
-    expect(new Set(routes.keys())).toEqual(new Set([...Object.values(CHANNELS).filter((c) => !events.includes(c) && !mask.includes(c) && !maskService.includes(c)), ...poiTools]));
+    expect(new Set(routes.keys())).toEqual(new Set([...Object.values(CHANNELS).filter((c) => !events.includes(c) && !mask.includes(c) && !maskService.includes(c) && !overlap.includes(c)), ...poiTools]));
     const other = fakeIpcMain();
     registerMaskIpc(other.ipcMain, () => appContents, { load: vi.fn(), save: vi.fn(), reset: vi.fn(), tools: vi.fn(), exportPick: vi.fn(), exportStart: vi.fn(), exportAbort: vi.fn(), exportReveal: vi.fn(), exportOpen: vi.fn() });
     expect(new Set(other.routes.keys())).toEqual(new Set(mask));
     const service = fakeIpcMain();
     registerMaskServiceIpc(service.ipcMain, () => appContents, { count: vi.fn(), countCancel: vi.fn(), retry: vi.fn(), preview: vi.fn(), previewClear: vi.fn(), overlay: vi.fn(), cloudPreview: vi.fn() });
     expect(new Set(service.routes.keys())).toEqual(new Set(maskService));
+    const overlapRoutes = fakeIpcMain();
+    registerOverlapIpc(overlapRoutes.ipcMain, () => appContents, { start: vi.fn(), hidden: vi.fn(), table: vi.fn() });
+    expect(new Set(overlapRoutes.routes.keys())).toEqual(new Set(overlap));
   });
   it.each([
     ['a. 別の webContents', () => event({ sender: {} }), () => appContents],

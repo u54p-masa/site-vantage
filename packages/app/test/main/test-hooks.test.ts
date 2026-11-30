@@ -1014,7 +1014,7 @@ describe('UT-9530 試験の口 maskService・maskServiceKill はマスクのヘ�
 
   it('b main.ts: 試験の口へ渡し、Backend の bundleClosed で MaskBackend と並べて止め、before-quit で上限つきで待つ', () => {
     const src = readFileSync(join(process.cwd(), 'src/main/main.ts'), 'utf8');
-    expect(src).toMatch(/bundleClosed: \(\) => \{\n\s+void mask\.bundleClosed\(\);\n\s+void maskService\.bundleClosed\(\);\n\s+\}/);
+    expect(src).toMatch(/bundleClosed: \(\) => \{\n\s+void mask\.bundleClosed\(\);\n\s+void maskService\.bundleClosed\(\);\n\s+overlap\.bundleClosed\(\);\n\s+\}/);
     expect(src).toMatch(/registerMaskServiceIpc\(ipcMain, appContents, maskService, record\)/);
     expect(src).toMatch(/viewer,\n\s+maskService,\n\s+\}\),/);
     const quit = src.slice(src.indexOf("app.on('before-quit'"), src.indexOf("app.on('second-instance'"));
