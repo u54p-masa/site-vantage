@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { Injector, runInInjectionContext, signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import { MaskAttributes } from '../../../src/renderer/app/mask-attributes.ts';
+import { MaskPanoramaProcess } from '../../../src/renderer/app/mask-panorama-process.ts';
 import { MASK_FILL_SECRET } from '../../../src/renderer/app/mask-ui.ts';
 import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
 import { MaskService, type MaskDraft } from '../../../src/renderer/services/mask.service.ts';
@@ -71,42 +72,63 @@ function make(initial: MaskDraft | null) {
   return { view, d, setPanorama, setPointCloud, session, counts, block, countFailed, datasets, panos, open };
 }
 
+// パノラマの処理の欄は共有の部品(MaskPanoramaProcess)へ切り出した。値の入力は signal の入力なので、試験は value を作り物の signal に替えた派生で読む。
+const PTPL = /template: `([\s\S]*?)`,\n  styles:/.exec(read('app/mask-panorama-process.ts'))![1]!;
+
+function makeProcess(method: VolumePanoramaMethod) {
+  const value = signal({ method, strengthDeg: 1, fillColor: '#808080' });
+  const patches: unknown[] = [];
+  const injector = Injector.create({ providers: [{ provide: I18nService, useValue: { t: (k: string) => k } satisfies Pick<I18nService, 't'> }] });
+  class Probe extends MaskPanoramaProcess {
+    constructor() {
+      super();
+      (this as unknown as { value: unknown }).value = value;
+      this.patch.subscribe((p) => patches.push(p));
+    }
+  }
+  const view = runInInjectionContext(injector, () => new Probe()) as unknown as AttrView & { methods(): unknown };
+  return { view, value, patches };
+}
+
 describe('UT-9431 パノラマ: gaussian は強さ(0.1〜5.0)だけ、fill は色だけ、none はどちらも出さない', () => {
   it('方式ごとの欄', () => {
-    const { view, d } = make(draft('gaussian', 'cut'));
+    const { view, value } = makeProcess('gaussian');
     expect([view.panoramaStrengthShown(), view.panoramaColorShown()]).toEqual([true, false]);
     expect([view.degMin, view.degMax]).toEqual([0.1, 5]);
-    d.set(draft('mosaic', 'cut'));
+    value.set({ ...value(), method: 'mosaic' });
     expect([view.panoramaStrengthShown(), view.panoramaColorShown()]).toEqual([true, false]);
-    d.set(draft('fill', 'cut'));
+    value.set({ ...value(), method: 'fill' });
     expect([view.panoramaStrengthShown(), view.panoramaColorShown()]).toEqual([false, true]);
-    d.set(draft('none', 'cut'));
+    value.set({ ...value(), method: 'none' });
     expect([view.panoramaStrengthShown(), view.panoramaColorShown()]).toEqual([false, false]);
-    // セッションが無ければ何も出さない。
-    d.set(null);
-    expect([view.panoramaStrengthShown(), view.panoramaColorShown(), view.cloudStrengthShown(), view.cloudColorShown()]).toEqual([false, false, false, false]);
+    // セッションが無ければ何も出さない(3D の属性の欄は draft が無ければ全体を出さない)。
     expect(TPL).toMatch(/@if \(mask\.draft\(\); as d\) \{/);
-    expect(TPL).toMatch(/@if \(panoramaStrengthShown\(\)\) \{\s*<label class="strength">[\s\S]*?type="range" data-testid="mask-attr-panorama-strength" \[min\]="degMin" \[max\]="degMax" \[step\]="degStep"/);
-    expect(TPL).toMatch(/@if \(panoramaColorShown\(\)\) \{\s*<div class="swatches"[^>]*data-testid="mask-attr-panorama-colors"/);
+    expect(TPL).toMatch(/<sv-mask-panorama-process \[value\]="d\.panorama" \[methods\]="panoramaMethods" \(patch\)="mask\.setPanorama\(\$event\)" \/>/);
+    expect(PTPL).toMatch(/@if \(panoramaStrengthShown\(\)\) \{\s*<label class="strength">[\s\S]*?type="range" data-testid="mask-attr-panorama-strength" \[min\]="degMin" \[max\]="degMax" \[step\]="degStep"/);
+    expect(PTPL).toMatch(/@if \(panoramaColorShown\(\)\) \{\s*<div class="swatches"[^>]*data-testid="mask-attr-panorama-colors"/);
     // 数値の欄は持たない(値はスライダーの横に文字で出す)。
     expect(TPL).not.toContain('type="number"');
+    expect(PTPL).not.toContain('type="number"');
   });
 });
 
-describe('UT-9432 パノラマの方式・強さ・色の押下は setPanorama へ渡す。強さ 1.26 は 1.3、㊙ の模様はパノラマだけ', () => {
+describe('UT-9432 パノラマの方式・強さ・色の押下は patch(setPanorama)へ渡す。強さ 1.26 は 1.3、㊙ の模様はパノラマだけ', () => {
   it('押下', () => {
-    const { view, setPanorama } = make(draft('fill', 'cut'));
+    const { view, patches } = makeProcess('fill');
     view.setPanoramaMethod('mosaic');
     view.setPanoramaStrength(1.26);
     view.setPanoramaColor('#000000');
     view.setPanoramaColor(MASK_FILL_SECRET);
-    expect(setPanorama.mock.calls).toEqual([[{ method: 'mosaic' }], [{ strengthDeg: 1.3 }], [{ fillColor: '#000000' }], [{ fillColor: 'secret' }]]);
+    expect(patches).toEqual([{ method: 'mosaic' }, { strengthDeg: 1.3 }, { fillColor: '#000000' }, { fillColor: 'secret' }]);
     expect(view.panoramaSwatches).toContain('secret');
     expect(view.panoramaSwatches).toContain('average');
-    expect(TPL).toContain(`(click)="setPanoramaMethod(m)"`);
-    expect(TPL).toContain(`(input)="setPanoramaStrength(numberOf($event))"`);
-    expect(TPL).toContain(`(click)="setPanoramaColor(c)"`);
-    expect(TPL).toContain(`(change)="setPanoramaColor(textOf($event))"`);
+    expect(PTPL).toContain(`(click)="setPanoramaMethod(m)"`);
+    expect(PTPL).toContain(`(input)="setPanoramaStrength(numberOf($event))"`);
+    expect(PTPL).toContain(`(click)="setPanoramaColor(c)"`);
+    expect(PTPL).toContain(`(change)="setPanoramaColor(textOf($event))"`);
+    // 3D の属性の欄は patch を MaskService.setPanorama へ渡し、4 つの方式(なし を含む)を出す。
+    expect(TPL).toContain('(patch)="mask.setPanorama($event)"');
+    expect(read('app/mask-ui.ts')).toContain("MASK_PANORAMA_METHODS: readonly VolumePanoramaMethod[] = ['gaussian', 'mosaic', 'fill', 'none']");
   });
 });
 

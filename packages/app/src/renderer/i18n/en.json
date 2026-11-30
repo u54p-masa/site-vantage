@@ -2861,7 +2861,27 @@
     "pano": {
       "defaultName": "Panorama mask {n}",
       "titleCreate": "Add Panorama Mask",
-      "titleEdit": "Edit Panorama Mask"
+      "titleEdit": "Edit Panorama Mask",
+      "modeUnusable": "Not available for panorama masks",
+      "guide": {
+        "rect": "On the panorama, click the first corner of the rectangle, then click the opposite corner. Press Esc to cancel.",
+        "polygon": "On the panorama, click the vertices in order. Click the first point, double-click, or press Enter to close the shape. Press Backspace to remove the last point.",
+        "placed": "Adjust the shape with the handles. In Move mode, drag inside the shape to move it."
+      },
+      "notice": {
+        "selfIntersect": "The shape cannot have crossing edges",
+        "pole": "The shape cannot enclose a pole",
+        "limit": "Up to 64 vertices are allowed",
+        "tooFew": "A polygon needs at least 3 vertices",
+        "tooSmall": "The shape is too narrow (at least 0.2°)",
+        "lonSpan": "An edge is too long (keep the longitude difference under 180°)",
+        "panoChanged": "You moved to another panorama, so the placed points were discarded",
+        "saveFailed": "Could not save"
+      },
+      "away": {
+        "message": "This mask is on another panorama",
+        "back": "Back to that panorama"
+      }
     },
     "editor": {
       "titleCreate": "Add Mask",

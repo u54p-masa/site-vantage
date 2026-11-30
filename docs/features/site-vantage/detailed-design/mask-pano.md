@@ -190,3 +190,36 @@ test-unit/mask-7.yml の UT-9661〜UT-9676。
 | UT-9674 | プレビューの読む列(§73.21.4) | 原文の照合 |
 | UT-9675 | プレビューを頼む条件にパノラマのマスクのセッション(§73.21.4) | 作り物の MaskService の上の `MaskPreviewService` |
 | UT-9676 | `busySession` と、それを読む「描画を編集」・パノラマの右クリックのメニュー(§62.28.7) | 実物の `HideVolumeService` と原文の照合 |
+
+### 73.22. パノラマの 2D マスクの操作パネル
+
+新規 `src/renderer/app/mask-pano-ops.ts`(`MaskPanoOps`、セレクタ `sv-mask-pano-ops`)。`HideForeignSession.body`(§73.21.5)として宿の `sv-hide-foreign-body` が置き、`app.config.ts` が `MaskService` の `panoBody` に渡す。状態は `MaskService.panoSession()` を読み、操作は `MaskPanoSession` の口を呼ぶ。見た目の class と値はスペースクリアの操作パネル(§62.20)と同じで、新しい色・大きさを足さない(試験で、部品の CSS の行がスペースクリアのものに含まれることを確かめる)。
+
+上から次を並べる。
+
+| 欄 | 中身 |
+|---|---|
+| モードの欄 | `HIDE_MODE_SHORTCUTS`(移動・回転・再配置・形状編集・属性編集)・`HIDE_MODE_ICONS`・`HIDE_MODE_LABEL_KEYS` をそのまま使う。▲▼・すべて表示・ホイールの送りもスペースクリアと同じ算出(`mode-shortcut-layout.ts`)。スペースクリアの欄は部品に切り出されていないので、同じ作りをこの部品が持つ(`data-testid` は `mask-pano-mode-*`)。置く前は 5 つとも押せず、理由「形を置くと選べます」(`hideVolume.editor.reason.notPlaced`)。置いた後は回転・再配置(`MASK_PANO_UNUSABLE_MODES`)だけが押せず、理由「パノラマのマスクでは使えません」(`mask.pano.modeUnusable`)。押せないボタンは `aria-disabled` で描き、理由は各ボタンのツールチップ。押下は押せるときだけ `setMode` へ渡す |
+| 属性の欄(属性編集のときだけ) | 名前(`hideVolume.editor.nameLabel`。空・100 字超の誤りは `nameIssue` の文言を欄の下に出す)と、パノラマの処理(共有の `sv-mask-panorama-process`)。方式は `MASK_PANO_METHODS`(ぼかす・モザイク・べた塗り。なし を出さない)。点群の処理と「写るパノラマ」の一覧は持たない。変えた項目は `session.setPanorama` へ渡す |
+| 案内文 | `maskPanoGuideKey(placed, draft().kind)`: 置く前の矩形 `mask.pano.guide.rect`・置く前の多角形 `mask.pano.guide.polygon`・置いた後 `mask.pano.guide.placed` |
+| 形の欄 | 矩形で形状編集のとき「領域をポリゴンにする」(`toPolygon`。押すと 4 点の多角形)。多角形で形状編集のとき「選んだ点を削除」(`removeSelected`)。押せない理由は `deletePointReasonKey(選んだ点, 頂点の数)`(点を選ぶ・3 点) |
+| away | `session.away()` が真のとき、「このマスクは別のパノラマにあります」と[そのパノラマへ戻る](`session.view()`。描く先のパノラマを開く) |
+| 知らせの行 | `session.notice()` を `MASK_PANO_NOTICE_KEYS`(`mask.pano.notice.*`。`selfIntersect`・`pole`・`limit`・`tooFew`・`tooSmall`・`lonSpan`・`panoChanged`・`saveFailed`)の文言にして出す |
+| [キャンセル][保存] | スペースクリアの `.save-row` と同じ。[保存]は `saveBlock` が null でないとき `aria-disabled` で、理由(`MASK_PANO_SAVE_BLOCK_KEYS`)を `svTooltip` と `aria-describedby` に出す。理由の順は置く前 → 形(`hideVolume.editor.reason.invalidShape`)→ 名前(§73.21.3 の `saveBlock` の順) |
+
+押せない操作のハンドラは先頭で捨てる(`aria-disabled` は押下を止めない)。モードの欄の 1 行の数は、並べる箱の幅を `ResizeObserver` で測って決める(箱は `@if` の中なので `ngAfterViewChecked` で箱が替わったかを見て observe し直す。`effect` は単体試験の注入の文脈で動かないため使わない)。
+
+パノラマの処理の欄の共有(`src/renderer/app/mask-panorama-process.ts`、`MaskPanoramaProcess`、セレクタ `sv-mask-panorama-process`): 3D のマスクの属性の欄(`mask-attributes.ts`。§73.5.4)にあった パノラマの方式のボタン・強さのスライダー(ぼかす・モザイク)・色の見本と任意の色(べた塗り)を切り出した部品。入力は `value`(`VolumePanorama`)と `methods`(出す方式。既定は `MASK_PANORAMA_METHODS` の 4 つ)、出力は `patch`(変えた項目だけ)。`data-testid`・class・見た目は切り出す前と同じで、CSS は `MASK_PROCESS_CSS` を 3D の属性の欄(点群の処理の欄が使う)と共有する。3D の属性の欄は `[value]="d.panorama" [methods]="panoramaMethods" (patch)="mask.setPanorama($event)"` で使う。
+
+#### 73.22.1. 単体試験
+
+test-unit/mask-7.yml の UT-9677〜UT-9682。`test/renderer/app/mask-pano-ops.test.ts`(本物の `MaskPanoSession` と作り物の `MaskService`・`I18nService` の上で、部品を TestBed なしで作る。テンプレートと CSS は原文で見る)。切り出しに伴い、`test/renderer/app/mask-attributes.test.ts` の UT-9431・UT-9432(パノラマの処理の欄の試験)は、共有の部品を読む形に書き直した(値の入力を作り物の signal に替える派生で読む)。
+
+| ID | 対象 |
+|---|---|
+| UT-9677 | モードの欄(並び・押せない理由・押下)と、`app.config.ts` の `panoBody` |
+| UT-9678 | 案内文の鍵・知らせの文言(日・英) |
+| UT-9679 | 形の欄(領域をポリゴンにする・選んだ点を削除) |
+| UT-9680 | 属性編集(名前・方式 3 つ・共有の部品の結び付け) |
+| UT-9681 | away の表示と[そのパノラマへ戻る] |
+| UT-9682 | [保存]の押せない理由の順・[キャンセル][保存]の行・CSS が新しい値を足さないこと |

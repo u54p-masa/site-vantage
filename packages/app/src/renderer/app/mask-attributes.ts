@@ -12,6 +12,7 @@ import { MaskService } from '../services/mask.service.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
 import { SiteService } from '../services/site.service.ts';
 import { maskCountNotes, maskCountText, maskHitRows, type MaskHitRow } from './mask-count-ui.ts';
+import { MASK_PROCESS_CSS, MaskPanoramaProcess } from './mask-panorama-process.ts';
 import { SvTooltip } from './tooltip.ts';
 import {
   MASK_CLOUD_METHODS,
@@ -36,34 +37,12 @@ type Target = 'panorama' | 'pointCloud';
 @Component({
   selector: 'sv-mask-attributes',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SvTooltip],
+  imports: [SvTooltip, MaskPanoramaProcess],
   template: `
     @if (mask.draft(); as d) {
       <div class="mask-attributes" data-testid="mask-attributes">
-        <!-- パノラマの処理 -->
-        <div class="process" data-testid="mask-attr-panorama">
-          <span class="label">{{ i18n.t('mask.attr.panorama') }}</span>
-          <span class="methods" role="group" [attr.aria-label]="i18n.t('mask.attr.panorama')">
-            @for (m of panoramaMethods; track m) {
-              <button type="button" class="method" [attr.data-testid]="'mask-attr-panorama-' + m" [class.active]="d.panorama.method === m" [attr.aria-pressed]="d.panorama.method === m" (click)="setPanoramaMethod(m)">{{ i18n.t('mask.method.' + m) }}</button>
-            }
-          </span>
-          @if (panoramaStrengthShown()) {
-            <label class="strength">
-              <span>{{ i18n.t('mask.attr.strength') }}</span>
-              <input type="range" data-testid="mask-attr-panorama-strength" [min]="degMin" [max]="degMax" [step]="degStep" [value]="d.panorama.strengthDeg" (input)="setPanoramaStrength(numberOf($event))" />
-              <span class="value" data-testid="mask-attr-panorama-strength-value">{{ i18n.t('mask.attr.deg', { value: degText(d.panorama.strengthDeg) }) }}</span>
-            </label>
-          }
-          @if (panoramaColorShown()) {
-            <div class="swatches" role="group" data-testid="mask-attr-panorama-colors" [attr.aria-label]="i18n.t('mask.attr.color')">
-              @for (c of panoramaSwatches; track c) {
-                <button type="button" class="swatch" [attr.data-testid]="'mask-attr-panorama-color-' + swatchName(c)" [class.average]="c === average" [class.secret]="c === secret" [class.active]="d.panorama.fillColor === c" [attr.aria-pressed]="d.panorama.fillColor === c" [style.background]="swatchBackground(c)" [title]="swatchLabel(c)" [attr.aria-label]="swatchLabel(c)" (click)="setPanoramaColor(c)"></button>
-              }
-              <input type="color" class="other" data-testid="mask-attr-panorama-color-other" [title]="i18n.t('mask.fill.other')" [attr.aria-label]="i18n.t('mask.fill.other')" [value]="colorInput(d.panorama.fillColor)" (change)="setPanoramaColor(textOf($event))" />
-            </div>
-          }
-        </div>
+        <!-- パノラマの処理(パノラマのマスクの操作パネルと共有する部品。mask-panorama-process.ts) -->
+        <sv-mask-panorama-process [value]="d.panorama" [methods]="panoramaMethods" (patch)="mask.setPanorama($event)" />
         <!-- 点群の処理 -->
         <div class="process" data-testid="mask-attr-cloud">
           <span class="label">{{ i18n.t('mask.attr.pointCloud') }}</span>
@@ -107,34 +86,20 @@ type Target = 'panorama' | 'pointCloud';
       </div>
     }
   `,
-  styles: `
-    .mask-attributes { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; font-size: 12px; }
-    .process { display: flex; flex-direction: column; gap: 4px; }
-    .label { color: var(--muted); }
-    .methods { display: flex; flex-wrap: wrap; }
-    .method { padding: 2px 8px; font-size: 12px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 0; cursor: pointer; }
-    .method + .method { margin-left: -1px; }
-    .method:first-child { border-radius: 3px 0 0 3px; }
-    .method:last-child { border-radius: 0 3px 3px 0; }
-    .method.active { color: #fff; background: var(--accent); border-color: var(--accent); }
-    .method:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
-    .strength { display: flex; align-items: center; gap: 6px; }
-    .strength input { flex: 1; min-width: 60px; }
-    .value { flex: none; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
-    .swatches { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
-    .swatch { width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
-    .swatch.active { box-shadow: 0 0 0 2px var(--accent); }
-    .swatch.average { background: repeating-linear-gradient(45deg, #d8d8d8 0 3px, #f4f4f4 3px 6px); }
-    .swatch.secret { background: repeating-linear-gradient(0deg, #ffffff 0 4px, #d00000 4px 5px), #ffffff; }
-    .other { width: 26px; height: 20px; padding: 0; border: 1px solid var(--border); background: none; cursor: pointer; }
-    .hits { display: flex; flex-direction: column; gap: 4px; }
-    .hits-count { color: var(--muted); }
-    .hit-list { list-style: none; margin: 0; padding: 0; max-height: 160px; overflow-y: auto; }
-    .hit { display: block; width: 100%; padding: 2px 4px; font-size: 12px; text-align: left; color: var(--app-fg); background: none; border: none; border-radius: 3px; cursor: pointer; }
-    .hit:hover:not([aria-disabled='true']) { color: var(--accent); background: var(--hover-bg); }
-    .hit[aria-disabled='true'] { opacity: 0.5; cursor: default; }
-    .hit:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
-  `,
+  styles: [
+    MASK_PROCESS_CSS,
+    `
+      .mask-attributes { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; font-size: 12px; }
+      .label { color: var(--muted); }
+      .hits { display: flex; flex-direction: column; gap: 4px; }
+      .hits-count { color: var(--muted); }
+      .hit-list { list-style: none; margin: 0; padding: 0; max-height: 160px; overflow-y: auto; }
+      .hit { display: block; width: 100%; padding: 2px 4px; font-size: 12px; text-align: left; color: var(--app-fg); background: none; border: none; border-radius: 3px; cursor: pointer; }
+      .hit:hover:not([aria-disabled='true']) { color: var(--accent); background: var(--hover-bg); }
+      .hit[aria-disabled='true'] { opacity: 0.5; cursor: default; }
+      .hit:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+    `,
+  ],
 })
 export class MaskAttributes {
   protected readonly i18n = inject(I18nService);
@@ -145,17 +110,10 @@ export class MaskAttributes {
   readonly #panoView = inject(PanoViewService);
   protected readonly panoramaMethods = MASK_PANORAMA_METHODS;
   protected readonly cloudMethods = MASK_CLOUD_METHODS;
-  protected readonly panoramaSwatches = maskSwatches('panorama');
   protected readonly cloudSwatches = maskSwatches('pointCloud');
   protected readonly average = MASK_FILL_AVERAGE;
-  protected readonly secret = MASK_FILL_SECRET;
-  protected readonly degMin = MASK_STRENGTH_DEG_MIN;
-  protected readonly degMax = STRENGTH_DEG_MAX;
-  protected readonly degStep = MASK_STRENGTH_DEG_STEP;
   protected readonly cmMin = STRENGTH_CM_MIN;
   protected readonly cmMax = STRENGTH_CM_MAX;
-  protected readonly panoramaStrengthShown = computed(() => this.#shown('panorama', 'strength'));
-  protected readonly panoramaColorShown = computed(() => this.#shown('panorama', 'color'));
   protected readonly cloudStrengthShown = computed(() => this.#shown('pointCloud', 'strength'));
   protected readonly cloudColorShown = computed(() => this.#shown('pointCloud', 'color'));
 
@@ -189,18 +147,6 @@ export class MaskAttributes {
     if (d === null) return false;
     const method = target === 'panorama' ? d.panorama.method : d.pointCloud.method;
     return field === 'strength' ? maskHasStrength(method) : method === 'fill';
-  }
-
-  protected setPanoramaMethod(method: VolumePanoramaMethod): void {
-    this.mask.setPanorama({ method });
-  }
-
-  protected setPanoramaStrength(value: number): void {
-    this.mask.setPanorama({ strengthDeg: clampStrengthDeg(value) });
-  }
-
-  protected setPanoramaColor(fillColor: string): void {
-    this.mask.setPanorama({ fillColor });
   }
 
   protected setCloudMethod(method: CloudProcess): void {

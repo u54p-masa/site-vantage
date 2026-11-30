@@ -22,6 +22,7 @@ import { MaskService } from './services/mask.service.ts';
 import { MaskPreviewService } from './services/mask-preview.service.ts';
 import { MASK_OVERWRITE_BODY_KEYS } from './app/mask-ui.ts';
 import { MaskAttributes } from './app/mask-attributes.ts';
+import { MaskPanoOps } from './app/mask-pano-ops.ts';
 import { DollhouseService } from './services/dollhouse.service.ts';
 import { CacheService } from './services/cache.service.ts';
 import { AppTranslocoLoader, I18nService, resolveLanguage } from './services/i18n.service.ts';
@@ -286,8 +287,9 @@ export const appConfig: ApplicationConfig = {
         const mask = new MaskService({
           bridge,
           hide: inject(HideVolumeService),
-          // パノラマの 2D マスクのセッション(詳細設計 §73.21)。操作パネルの中身(panoBody)はまだ無い(宿は何も置かない)。
+          // パノラマの 2D マスクのセッション(詳細設計 §73.21)。操作パネルの中身(§73.22)は宿の sv-hide-foreign-body が置く。
           pano,
+          panoBody: MaskPanoOps,
           panoText: (key, params) => i18n.t(key, params),
           // 属性編集のモードに足す処理の欄(詳細設計 §73.5.4)。
           attributes: MaskAttributes,

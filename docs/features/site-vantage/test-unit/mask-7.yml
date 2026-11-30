@@ -4,6 +4,7 @@
 # タスク 2(UT-9649〜UT-9656): 形の操作と、画面 ↔ 緯度・経度(§73.19)。
 # タスク 3(UT-9657〜UT-9660): 置き方の状態機械(§73.20)。
 # タスク 4(UT-9661〜UT-9676): セッションと、スペースクリアとの排他(よそのセッション。§73.21・§62.28.7)。
+# タスク 5(UT-9677〜UT-9682): 操作パネルの中身(§73.22)。
 cases:
   - id: UT-9640
     type: blackbox
@@ -449,3 +450,75 @@ cases:
     implemented: true
     input: "無し・スペースクリアのセッション・よそのセッション。原文"
     expected: "偽・真(editing も真)・真(editing は偽)。drawEditDisabled と menu は busySession を読む"
+  - id: UT-9677
+    type: blackbox
+    title: "モードの欄は 5 つ(スペースクリアと同じ並び・アイコン・文言)。置く前は 5 つとも押せず、置いた後は回転・再配置だけが押せない。app.config は panoBody を渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-pano-ops.ts のモードの欄"
+    design_ref: "detailed-design.md §73.22"
+    spec_file: packages/app/test/renderer/app/mask-pano-ops.test.ts
+    implemented: true
+    input: "置く前・置いた後(矩形)に、modeReason と pickMode。原文"
+    expected: "置く前は全て「形を置くと選べます」で押下は捨てる。置いた後は 回転・再配置 だけ「パノラマのマスクでは使えません」。移動・形状編集・属性編集は setMode へ渡る。panoBody: MaskPanoOps"
+  - id: UT-9678
+    type: blackbox
+    title: "案内文は 置く前の矩形・置く前の多角形・置いた後 の 3 つ。知らせは 8 つぶんの文言を持ち、日・英の鍵が揃う"
+    origin: agent
+    status: active
+    priority: high
+    target: "maskPanoGuideKey・MASK_PANO_NOTICE_KEYS・ja.json・en.json の mask.pano"
+    design_ref: "detailed-design.md §73.22"
+    spec_file: packages/app/test/renderer/app/mask-pano-ops.test.ts
+    implemented: true
+    input: "各状態と notice を替える。原文"
+    expected: "鍵と日本語の文言が仕様どおり。英語は同じ鍵。知らせの行は notice を文言にする"
+  - id: UT-9679
+    type: blackbox
+    title: "矩形で形状編集のとき「領域をポリゴンにする」(押すと 4 点の多角形)、多角形で形状編集のとき「選んだ点を削除」(点を選ぶまで・3 点では押せない)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-pano-ops.ts の形の欄"
+    design_ref: "detailed-design.md §73.22"
+    spec_file: packages/app/test/renderer/app/mask-pano-ops.test.ts
+    implemented: true
+    input: "矩形を置いて形状編集 → ポリゴンにする → 点を選ぶ → 削除 → 3 点で選ぶ"
+    expected: "convertShown・deleteShown が排他で出る。削除の理由は selectPoint・minVertices。4 点が 3 点になる"
+  - id: UT-9680
+    type: blackbox
+    title: "属性編集は名前とパノラマの処理(方式は ぼかす・モザイク・べた塗り の 3 つ)。点群の処理と一覧は持たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-pano-ops.ts の属性の欄"
+    design_ref: "detailed-design.md §73.22"
+    spec_file: packages/app/test/renderer/app/mask-pano-ops.test.ts
+    implemented: true
+    input: "methods・名前の誤り。原文"
+    expected: "methods は gaussian・mosaic・fill。名前が空なら nameEmpty の文言。共有の部品へ値と方式を渡し patch を setPanorama へ渡す。mask-attr-cloud・mask-attr-panos は無い"
+  - id: UT-9681
+    type: blackbox
+    title: "away のとき「このマスクは別のパノラマにあります」と[そのパノラマへ戻る]を出し、押すと描く先のパノラマを開く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-pano-ops.ts の away の欄"
+    design_ref: "detailed-design.md §73.22"
+    spec_file: packages/app/test/renderer/app/mask-pano-ops.test.ts
+    implemented: true
+    input: "置いた後に今のパノラマを描く先から替え、goBack。原文"
+    expected: "away が真になる。テンプレートに文言と戻るボタン。goBack は deps.open(描く先, 形の中心)を 1 回呼ぶ"
+  - id: UT-9682
+    type: blackbox
+    title: "[保存]の押せない理由は 置く前 → 形 → 名前 の順。[キャンセル][保存]の行と部品の CSS はスペースクリアの操作パネルの値だけを使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-pano-ops.ts の保存の行と styles"
+    design_ref: "detailed-design.md §73.22"
+    spec_file: packages/app/test/renderer/app/mask-pano-ops.test.ts
+    implemented: true
+    input: "置く前・不正な形・空の名前・正しい値で saveReason と save。CSS の行を照合"
+    expected: "理由は notPlaced → invalidShape → nameEmpty の順。押せないときは save を呼ばず、押せれば 1 回呼ぶ。styles の全行がスペースクリアの styles に在る"
