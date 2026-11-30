@@ -102,6 +102,10 @@ describe('UT-9772 頂点のシェーダは uOverlapOn のときだけ印を見�
     expect(OVERLAP_ATTRIBUTE).toBe('svOverlap');
     const src = CLOUD_VERTEX_SHADER;
     expect(src).toContain(OVERLAP_GLSL);
+    // 断片はコメントの行に続けず、宣言はそれぞれ行の頭から始まる(コメントに飲まれると実行時のリンクで落ちる)。
+    expect(src).toMatch(/^uniform bool uOverlapOn;$/m);
+    expect(src).toMatch(/^attribute float svOverlap;$/m);
+    expect(src).toMatch(/^varying vec3 vColor;$/m);
     for (const gone of ['aOverlap', 'sampler3D', 'texelFetch', 'uOverlapSelf', 'uOverlapGrid']) expect(src).not.toContain(gone);
     const order = ['if (svMask.a < 0.25) {', 'if (overlapDrops()) {', 'if (svMask.a < 0.75) vColor = svMask.rgb;', 'gl_PointSize = uFixedPx * uPixelRatio;', 'gl_PointSize *= overlapPointScale();'];
     const at = order.map((t) => src.indexOf(t));

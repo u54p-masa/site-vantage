@@ -52,6 +52,8 @@ interface Harness extends BackendHarness {
   readonly progress: BundleProgress[];
   /** overlapReceived に届いた組(handle と読み取りプロセスの知らせ。§74.3.1)。 */
   readonly overlaps: (readonly [number, ReaderOverlapMessage])[];
+  /** overlapReceived が呼ばれた時の overlapBundle()?.handle(本物の OverlapBackend が受け取る前提。§74.3.1)。 */
+  readonly overlapCurrent: (number | null)[];
   readonly connectivity: ConnectivityChanged[];
   readonly hooks: { readonly viewer: Hook; readonly ai: Hook; readonly mesh: Hook; readonly bundleClosed: ReturnType<typeof vi.fn> };
   pick: string | null;
@@ -78,6 +80,7 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
   const clients: BundleReaderClient[] = [];
   const progress: BundleProgress[] = [];
   const overlaps: (readonly [number, ReaderOverlapMessage])[] = [];
+  const overlapCurrent: (number | null)[] = [];
   const connectivity: ConnectivityChanged[] = [];
   const hooks = { viewer: hook(), ai: { ...hook(), instanceRemoved: vi.fn(async () => undefined), settingsChanged: vi.fn() }, mesh: hook(), bundleClosed: vi.fn() };
   let bundles!: BundleStore;
@@ -99,7 +102,10 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
         },
         bundleWorkRoot: join(dir, 'bundle-work'),
         sendBundleProgress: (e) => void progress.push(e),
-        overlapReceived: (handle, message) => void overlaps.push([handle, message]),
+        overlapReceived: (handle, message) => {
+          overlaps.push([handle, message]);
+          overlapCurrent.push(m.b.overlapBundle()?.handle ?? null);
+        },
         ...(options.fileExists === undefined ? {} : { fileExists: options.fileExists }),
         sendConnectivity: (e) => void connectivity.push(e),
         viewer: hooks.viewer as unknown as NonNullable<BackendDeps['viewer']>,
@@ -116,6 +122,7 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
     clients,
     progress,
     overlaps,
+    overlapCurrent,
     connectivity,
     hooks,
     place(bytes: Buffer, name = `b${++n}.bundle`): string {
@@ -743,8 +750,11 @@ describe('UT-9766 Backend は overlap の知らせに handle を付けて overla
     const { handle, capabilities } = await opening;
     expect(capabilities.overlap).toBe(true);
     expect(h.overlaps).toEqual([[handle, PREPARING]]);
+    // 控えた知らせを渡す時には overlapBundle が既にその handle を返す(本物の OverlapBackend は current() の handle で受け取るかを決める)。
+    expect(h.overlapCurrent).toEqual([handle]);
     child.emit(DONE);
     await vi.waitFor(() => expect(h.overlaps).toEqual([[handle, PREPARING], [handle, DONE]]));
+    expect(h.overlapCurrent).toEqual([handle, handle]);
     const bundle = h.b.overlapBundle();
     expect(bundle).toEqual({ handle, reader: h.clients[0], datasetCount: summary.datasets.length });
     // 読み取りプロセスへの口は本物の client(id − 1 の位置を送る相手)。

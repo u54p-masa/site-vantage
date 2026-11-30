@@ -69,7 +69,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-5075
-    title: 閉じると数えが止まり(知らせが来ず、書きかけが残らない)、開き直すとキャッシュの段から続けて全部の段を読んだ所で done になる
+    title: 数え終えた後に閉じると知らせが来ず、書きかけが残らず、書き直さない。開き直すとキャッシュの段から続けて全部の段を読んだ所で done になる
     origin: agent
     status: active
     priority: high

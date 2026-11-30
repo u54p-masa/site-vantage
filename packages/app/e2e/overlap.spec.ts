@@ -193,7 +193,7 @@ test('FT-5074 1 つ目のデータセットを隠すと、数え直さずに決�
   expect(await starts(a)).toBe(1);
 });
 
-test('FT-5075 閉じると数えが止まり(知らせが来ず、書きかけが残らない)、開き直すとキャッシュの段から続けて全部の段を読んだ所で done になる', async () => {
+test('FT-5075 数え終えた後に閉じると知らせが来ず、書きかけが残らず、書き直さない。開き直すとキャッシュの段から続けて全部の段を読んだ所で done になる', async () => {
   test.setTimeout(6 * 60_000);
   const { app: a, path } = await openSample('FT-5075');
   const first = await waitDone(a);

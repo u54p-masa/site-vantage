@@ -127,7 +127,9 @@ uniform bool uHideEditInside;
 uniform bool uHideEditHighlight;
 // マスクの点の印(詳細設計 §73.16.4): rgb = 塗る色、a = 1 そのまま・0.5 塗る・0 描かない。属性の無いノードは既定の (0, 0, 0, 1) でそのまま。
 attribute vec4 svMask;
-// 重なりの整理の点の印(詳細設計 §74.4.2): 0 なし・1 勝ち・2 負け。属性の無いノードは既定の 0。${OVERLAP_GLSL}varying vec3 vColor;
+// 重なりの整理の点の印(詳細設計 §74.4.2): 0 なし・1 勝ち・2 負け。属性の無いノードは既定の 0。
+${OVERLAP_GLSL}
+varying vec3 vColor;
 vec4 svHideTexel(int col, int row) {
   return texture2D(uHideTable, (vec2(float(col), float(row)) + 0.5) / vec2(${HIDE_TABLE_WIDTH.toFixed(1)}, ${HIDE_TABLE_HEIGHT.toFixed(1)}));
 }

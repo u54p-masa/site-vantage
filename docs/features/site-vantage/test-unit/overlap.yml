@@ -775,7 +775,7 @@ cases:
     spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
     implemented: true
     input: "手で応答する子で opened の直後に preparing を返し、開いた後に done を返す。閉じる。IVION のサイトを開く"
-    expected: "開いた時に [handle, preparing] が届いていて、後の done も続く。overlapBundle は { handle, reader: その client, datasetCount: 要約のデータセットの数 } で、reader の overlapHidden が子へ届く。開く途中・閉じた後・IVION では null、IVION の capabilities.overlap は偽"
+    expected: "開いた時に [handle, preparing] が届いていて、後の done も続く。どちらも渡す時に overlapBundle()?.handle が既にその handle(控えた知らせも、本物の OverlapBackend が捨てない)。overlapBundle は { handle, reader: その client, datasetCount: 要約のデータセットの数 } で、reader の overlapHidden が子へ届く。開く途中・閉じた後・IVION では null、IVION の capabilities.overlap は偽"
   - id: UT-9767
     type: blackbox
     title: "設定の cloudOverlap は既定が真で、真偽値でなければ既定で読み(書き戻さない)、settings:update の真偽値でない値は拒む"

@@ -41,7 +41,7 @@ cases:
     spec_file: packages/app/test/renderer/view/cloud-overlap.test.ts
     implemented: true
     input: "OVERLAP_GLSL と頂点のシェーダの原文、共有の uniform と材質"
-    expected: "svOverlap > 1.5 の捨てと 0.5〜1.5 の 1.50 倍。並びはマスクの切り取り → overlapDrops() → マスクの塗り → 固定 px → gl_PointSize *= overlapPointScale()。捨てる塊は切り取りの空間の外へ置いて返す。aOverlap・3D のテクスチャを持たない。uOverlapOn は 1 つで既定は偽、材質は共有の物を持ち、svOverlap の既定は [0]"
+    expected: "svOverlap > 1.5 の捨てと 0.5〜1.5 の 1.50 倍。並びはマスクの切り取り → overlapDrops() → マスクの塗り → 固定 px → gl_PointSize *= overlapPointScale()。捨てる塊は切り取りの空間の外へ置いて返す。aOverlap・3D のテクスチャを持たない。uniform bool uOverlapOn;・attribute float svOverlap;・varying vec3 vColor; はそれぞれ行の頭から始まる(コメントの行に続かない)。uOverlapOn は 1 つで既定は偽、材質は共有の物を持ち、svOverlap の既定は [0]"
     note: "bundle-editor の UT-1881 を移した(属性の名前を svOverlap に、並びを SiteVantage のシェーダに合わせた)"
   - id: UT-9773
     type: blackbox

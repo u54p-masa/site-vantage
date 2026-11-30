@@ -976,6 +976,8 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#pendingReader = null;
     const s = new BundleSession({ handle, summary, reader, gate: this.#gate, onDecompressed: () => void this.#decompressed++ });
     session = s;
+    // 控えた重なりの整理の知らせは OverlapBackend が current() の handle で受け取るかを決めるので、渡す前に置く(§74.3.1)。
+    this.#overlapBundle = { handle, reader, datasetCount: summary.datasets.length };
     for (const event of early.splice(0)) {
       if (event === null) s.noteReaderExit();
       else deliver(s, event);
@@ -987,7 +989,6 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#bundle = s;
     // panos はマスクのヘルパーが数える地点(詳細設計 §73.12.4)。
     this.#maskBundle = { handle, path: row.path, reader, panos: maskPanosOf(summary) };
-    this.#overlapBundle = { handle, reader, datasetCount: summary.datasets.length };
     this.#recordKey = recordKey;
     this.#sessionSiteId = BUNDLE_SITE_ID;
     this.#volumeTarget = { handle, instanceId: recordKey, siteId: BUNDLE_SITE_ID };

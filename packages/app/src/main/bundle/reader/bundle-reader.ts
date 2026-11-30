@@ -173,7 +173,10 @@ export class BundleReader {
           return;
         // 重なりの整理(§74.2)。開いていなければ何もしない。始めるのを待たない(解凍を待つので)。
         case 'overlapStart':
-          void this.#overlap()?.start();
+          // 今は start が拒まないが、拒んでも handle の外へ出さない(handle は例外を外へ投げない。§74.2)。
+          void this.#overlap()
+            ?.start()
+            .catch(() => undefined);
           return;
         case 'overlapHidden':
           this.#overlap()?.setHidden(message.datasets);
