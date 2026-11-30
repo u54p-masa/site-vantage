@@ -17,6 +17,7 @@ import type { ViewPanoDepth } from '../../shared/viewer-api.ts';
 import { MarkOverlay } from './mark-overlay.ts';
 import { PanoDepthSphere } from './pano-depth-sphere.ts';
 import { PanoOverlay } from './pano-overlay.ts';
+import { PanoMaskLayer } from './pano-mask-layer.ts';
 import type { OverlayPaint } from './pano-overlay-pixels.ts';
 import type { MaskOverlayValue } from '../../shared/mask-service-api.ts';
 import { PanoCursor } from './pano-cursor.ts';
@@ -49,6 +50,8 @@ export interface PanoViewDeps {
     readonly panoClaim?: PointerClaim | null;
     /** 計測(パノラマの表示でも点群の表示と同じく受ける。詳細設計 §13.15.2)。 */
     readonly measure?: Pick<MeasureController, 'active' | 'down' | 'move' | 'up' | 'cancel' | 'hover' | 'click' | 'key' | 'lookDelayPx'> | null;
+    /** パノラマのマスクの持ち手(置いている間のクリック・Escape・Enter を先に渡す。押下は panoClaim の列の先頭で問う。詳細設計 §73.23.2)。 */
+    readonly panoMask?: (PointerClaim & { active(): boolean }) | null;
   };
   /** 計測の拡大鏡の canvas(3D 表示の上に重ね、入力を受けない。無ければ出さない。詳細設計 §13.15.3)。 */
   readonly magnifier?: HTMLCanvasElement;
@@ -115,6 +118,8 @@ export class PanoViewController {
   readonly #modelDepth: PanoDepthSphere;
   /** マスクの当たる範囲の重ね表示(写真の球の内側の面。詳細設計 §73.15.4)。今のパノラマの区分だけを描く。 */
   readonly #maskOverlay: PanoOverlay;
+  /** パノラマのマスクの輪郭・置いている線・ハンドル・塗り(詳細設計 §73.23.5)。 */
+  readonly #maskLayer: PanoMaskLayer;
   /** カーソルの位置の面に置く円盤(機能設計 §20.3.8)。 */
   readonly #cursor: PanoCursor;
   /** 計測の拡大鏡と、それが写す 3D 表示の canvas(attach で受ける)・canvas の上の最新のカーソル(詳細設計 §13.15.3)。 */
@@ -160,6 +165,7 @@ export class PanoViewController {
     this.#sphere = new PanoSphere(deps.engine.scene);
     this.#modelDepth = new PanoDepthSphere(deps.engine.scene, { bias: PANO_MODEL_OCCLUDE_BIAS_M, name: 'pano-model-depth-sphere' });
     this.#maskOverlay = new PanoOverlay(deps.engine.scene);
+    this.#maskLayer = new PanoMaskLayer(deps.engine.scene, { camera: () => deps.engine.camera, size: () => ({ width: deps.engine.width, height: deps.engine.height }) });
     this.#overlay = new MarkOverlay(deps.overlay, deps.engine);
     this.#depthSphere = new PanoDepthSphere(this.#overlay.scene);
     this.#markers = new PanoDiscs(this.#overlay.scene);
@@ -183,6 +189,7 @@ export class PanoViewController {
         this.#sphere.place([p.x, p.y, p.z], (camera.near + camera.far) / 2);
         if (this.#modelDepth.visible) this.#modelDepth.place([p.x, p.y, p.z], (camera.near + camera.far) / 2);
         if (this.#maskOverlay.visible) this.#maskOverlay.place([p.x, p.y, p.z], (camera.near + camera.far) / 2);
+        this.#maskLayer.place([p.x, p.y, p.z], (camera.near + camera.far) / 2);
       }),
       deps.engine.afterEachRender(() => {
         this.#drawMagnifier();
@@ -230,6 +237,11 @@ export class PanoViewController {
 
   get current(): ViewPano | null {
     return this.#current;
+  }
+
+  /** パノラマのマスクの層(Viewport が描くたびに状態を渡す。詳細設計 §73.23.5)。 */
+  get maskLayer(): PanoMaskLayer {
+    return this.#maskLayer;
   }
 
   /** 点群の視点(パノラマの表示の間はパノラマの視点)。 */
@@ -591,13 +603,18 @@ export class PanoViewController {
     return this.#deps.site.measure?.active === true;
   }
 
+  /** 拡大鏡を出す間: 計測の道具を選んでいるか、パノラマのマスクを置いている(詳細設計 §73.23.2)。 */
+  #toolCursor(): boolean {
+    return this.#measuring() || this.#deps.site.panoMask?.active() === true;
+  }
+
   /** 拡大鏡を描き直す(パノラマの表示と点群の表示で道具を選び、拡大鏡を入れていて、カーソルが canvas の上にある間だけ。他は消す。詳細設計 §13.15.3・§13.18.5)。 */
   #drawMagnifier(): void {
     const mag = this.#magnifier;
     if (mag === null) return;
     const at = this.#magnifierAt;
     const canvas = this.#canvas;
-    if (at === null || canvas === null || !this.#measuring() || this.#deps.magnifierOn?.() === false) {
+    if (at === null || canvas === null || !this.#toolCursor() || this.#deps.magnifierOn?.() === false) {
       mag.hide();
       return;
     }
@@ -710,7 +727,7 @@ export class PanoViewController {
       if (this.#current === null) {
         // 点群の表示(平行投影を含む)でも、道具を選んでいる間は拡大鏡がカーソルを追う(詳細設計 §13.18.5)。
         this.#magnifierAt = onCanvas(e) ? local(e) : null;
-        if (this.#magnifier !== null && (this.#measuring() || this.#magnifier.shown !== null)) this.#deps.engine.requestRender();
+        if (this.#magnifier !== null && (this.#toolCursor() || this.#magnifier.shown !== null)) this.#deps.engine.requestRender();
         hoverAt(e);
         return;
       }
@@ -718,7 +735,7 @@ export class PanoViewController {
       this.#updateCursor(onCanvas(e) ? local(e) : null);
       // 拡大鏡はカーソルを追って描き直す(道具を選んでいる間。詳細設計 §13.15.3)。
       this.#magnifierAt = onCanvas(e) ? local(e) : null;
-      if (this.#magnifier !== null && (this.#measuring() || this.#magnifier.shown !== null)) this.#deps.engine.requestRender();
+      if (this.#magnifier !== null && (this.#toolCursor() || this.#magnifier.shown !== null)) this.#deps.engine.requestRender();
       if (menuPress !== null) {
         stop(e);
         const [mx, my] = local(e);
@@ -786,6 +803,12 @@ export class PanoViewController {
       const [x, y] = local(e);
       const measure = this.#deps.site.measure ?? null;
       const how = { button: e.button, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey, alt: e.altKey, pointerId: e.pointerId };
+      // パノラマのマスクを置いている間のクリックは点を置くだけ(計測・印・3D モデル・面・POI のクリックにしない。詳細設計 §73.23.2)。
+      const panoMask = this.#deps.site.panoMask ?? null;
+      if (panoMask !== null && panoMask.active()) {
+        if (isPlainLeft(how)) panoMask.click(x, y, performance.now(), how);
+        return;
+      }
       // 計測の道具を選んでいる間のクリックは点を置くだけ(印・3D モデル・面・POI のクリックにしない。詳細設計 §13.15.2)。
       if (measure !== null && measure.active) {
         if (isPlainLeft(how)) measure.click(x, y, performance.now(), how);
@@ -836,6 +859,8 @@ export class PanoViewController {
         // 計測の道具を選んでいる間のダブルクリックは計測を終えるだけ(終える判定はクリックの時刻で行う。詳細設計 §13.15.2)。
         if (this.#measuring()) return;
         const [px, py] = local(e);
+        // パノラマのマスクを置いている間と、置き終えたクリックに続くダブルクリックは持ち手が受けるだけ(POI へ移らない。詳細設計 §73.23.2)。
+        if (this.#deps.site.panoMask?.dblclick?.(px, py) === true) return;
         // スペースクリアの再配置のモードのダブルクリックは持ち手が受ける(点群の表示と同じく POI への移動も行う。機能設計 §20.3.5)。
         this.#deps.site.panoClaim?.dblclick?.(px, py);
         this.#deps.events.poiDouble?.(px, py);
@@ -853,6 +878,8 @@ export class PanoViewController {
       stop(e);
       if (e.key === 'Escape') {
         e.preventDefault();
+        // パノラマのマスクを置いている間の Escape は置くのをやめる(ほかの持ち手が取った押下の間は、先にそれを取り消す。詳細設計 §73.23.2)。
+        if (claimed === null && this.#deps.site.panoMask?.key('Escape') === true) return;
         // ギズモのドラッグ中は取り消して押した時の変形へ戻すだけ(機能設計 §13.11.3)。メニューが開いていれば閉じるだけ(点群の表示へは戻らない)。ポップオーバーが開いていても閉じるだけ(詳細設計 §68.10)。
         if (claimed !== null && claimed.dragging === true) {
           const c = claimed;
@@ -862,6 +889,9 @@ export class PanoViewController {
         // 計測(点のドラッグの取りやめ・置いている計測をやめる・道具を外す)を先に受ける(詳細設計 §13.15.2)。
         else if (this.#deps.site.measure?.key('Escape') === true) return;
         else if (this.#deps.events.escape?.() !== true) this.#deps.events.back();
+      } else if (e.code === 'Enter' && this.#deps.site.panoMask?.key('Enter') === true) {
+        // パノラマのマスクの多角形を閉じる(詳細設計 §73.23.2)。
+        e.preventDefault();
       } else if ((e.code === 'Delete' || e.code === 'Backspace') && this.#deps.site.panoClaim?.key(e.code) === true) {
         // スペースクリアの形状編集で選んだ頂点の削除は持ち手へ渡す(点群の表示と同じ。機能設計 §20.3.5)。
         e.preventDefault();
@@ -901,6 +931,7 @@ export class PanoViewController {
     this.#depthSphere.dispose();
     this.#modelDepth.dispose();
     this.#maskOverlay.dispose();
+    this.#maskLayer.dispose();
     this.#overlay.dispose();
   }
 }

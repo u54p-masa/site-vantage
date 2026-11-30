@@ -222,6 +222,8 @@ export class SiteViewController {
   #draw: (PointerClaim & { cursor(): string }) | null = null;
   /** スペースクリアのセッションの持ち手(詳細設計 §62.18)。 */
   #hide: SiteHideSession | null = null;
+  /** パノラマのマスクの持ち手(詳細設計 §73.23.2)。 */
+  #panoMask: (PointerClaim & { active(): boolean }) | null = null;
   readonly #now: () => number;
   readonly #schedule: (fn: () => void, ms: number) => unknown;
   #lastReselect = -Infinity;
@@ -555,6 +557,22 @@ export class SiteViewController {
       const pi = this.#panoClaims.indexOf(claim);
       if (pi >= 0) this.#panoClaims.splice(pi, 1);
       this.#applyCursor();
+    };
+  }
+
+  /** パノラマのマスクの持ち手(載せていなければ null)。PanoViewController が置いている間のクリック・キーを渡す(詳細設計 §73.23.2)。 */
+  get panoMask(): (PointerClaim & { active(): boolean }) | null {
+    return this.#panoMask;
+  }
+
+  /** パノラマのマスクの持ち手を、パノラマの表示の持ち手の列の先頭に入れる(ナビゲータの列には入れない。詳細設計 §73.23.2)。外す関数を返す。 */
+  usePanoMask(input: PointerClaim & { active(): boolean }): () => void {
+    this.#panoMask = input;
+    this.#panoClaims.unshift(input);
+    return () => {
+      const i = this.#panoClaims.indexOf(input);
+      if (i >= 0) this.#panoClaims.splice(i, 1);
+      if (this.#panoMask === input) this.#panoMask = null;
     };
   }
 

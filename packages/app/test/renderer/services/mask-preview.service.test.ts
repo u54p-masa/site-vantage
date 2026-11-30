@@ -1170,3 +1170,22 @@ describe('UT-9675 パノラマのマスクのセッションの間は、区画�
     expect(t.bridge.maskPreviewClear).toHaveBeenCalledWith(7);
   });
 });
+
+describe('UT-9695 panoMaskFill はパノラマのマスクの塗りを出すか(重ね表示の入切と同じ条件。§73.23.6)', () => {
+  it('入切・パノラマの表示・区画を開いているか(またはセッション)・道具の確かめに従う', () => {
+    const t = setup({ overlay: true, imageId: 1000001 });
+    expect(t.svc.panoMaskFill()).toBe(true);
+    t.imageId.set(null);
+    expect(t.svc.panoMaskFill()).toBe(false);
+    t.imageId.set(1000001);
+    t.settings.set(mergeSettings(t.settings(), { panels: { mask: { overlay: false } } }));
+    expect(t.svc.panoMaskFill()).toBe(false);
+    t.settings.set(mergeSettings(t.settings(), { panels: { mask: { overlay: true } } }));
+    t.svc.setSectionOpen(false);
+    expect(t.svc.panoMaskFill()).toBe(false);
+    t.panoSession.set({} as MaskPanoSession);
+    expect(t.svc.panoMaskFill()).toBe(true);
+    t.tools.set({ ok: false, reason: 'nodeNotFound' });
+    expect(t.svc.panoMaskFill()).toBe(false);
+  });
+});

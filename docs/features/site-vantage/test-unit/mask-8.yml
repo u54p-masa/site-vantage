@@ -1,0 +1,172 @@
+# test-unit.yml の分割パーツ(マスクの続き 7。統合の手順 4c: パノラマの 2D マスク)。帯は UT-9683 から。前は mask-7.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# タスク 6(UT-9683〜UT-9696): 写真の上の見せ方と入力(§73.23)。
+cases:
+  - id: UT-9683
+    type: blackbox
+    title: "置く前と置いている間は押下を取らず、3 px 以内の左の素のクリックで点を置く。4 px 動いた押下・左の素でないクリックは置かない。矩形は 2 回のクリックで置き、形状編集になる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-input.ts の active・down・click"
+    design_ref: "detailed-design.md §73.23.2"
+    spec_file: packages/app/test/renderer/view/pano-mask-input.test.ts
+    implemented: true
+    input: "置く前の矩形のセッションで down(400,300)→click(402,300)、click(404,300)、Shift・右ボタン、2 回のクリック"
+    expected: "active は真で down は偽。2 px は 1 つ目の隅を置き描く先が 7 に決まる。4 px・Shift・右は下書きが変わらない。2 回で shape が rect、mode が shape、active が偽"
+  - id: UT-9684
+    type: blackbox
+    title: "多角形は 3 点の後の最初の点から 8 px 以内のクリック・ダブルクリック・dblclick・Enter で閉じ、Backspace で最後の点を消し、Esc でセッションを閉じる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-input.ts の click・dblclick・key"
+    design_ref: "detailed-design.md §73.23.2"
+    spec_file: packages/app/test/renderer/view/pano-mask-input.test.ts
+    implemented: true
+    input: "3 点の後に 9.05 px・7.9 px のクリック、400 ms 以内の 2 回のクリック、dblclick、Enter・Backspace・Escape・Delete"
+    expected: "9.05 px は点を足し、7.9 px は閉じる。ダブルクリックは閉じ、続く dblclick は 1 回だけ真。置いている間の dblclick も閉じる。Enter は閉じ Backspace は 1 点消す(どちらも真)。Escape は真でセッションの end が呼ばれる。Delete は偽"
+  - id: UT-9685
+    type: blackbox
+    title: "形状編集はハンドルの 12 px の内の押下を取り外は取らない。移動は溜めて frame で 1 回だけ dragMaskPano を当て、継ぎ目を跨いでも裏返らない。断られた形は変えずに知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-input.ts の down・move・frame・up"
+    design_ref: "detailed-design.md §73.23.3"
+    spec_file: packages/app/test/renderer/view/pano-mask-input.test.ts
+    implemented: true
+    input: "矩形の隅から 12 px・13 px・形の真ん中・右ボタンの押下。2 回の move の後の frame 2 回と up。経度 160〜175° の辺を 5 px ずつ左へ 8 回。多角形の頂点を自己交差の位置へ"
+    expected: "12 px は取り、13 px・真ん中・右は取らない。setShape は frame で 1 回、up で 1 回。継ぎ目の後は lonMin 160・lonMax < 0 で幅 15〜60°。自己交差は形がそのままで notice が selfIntersect"
+  - id: UT-9686
+    type: blackbox
+    title: "移動のモードは形の中の押下だけを取って全体を動かし、属性編集のモードは何も取らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-input.ts の #hit"
+    design_ref: "detailed-design.md §73.23.3"
+    spec_file: packages/app/test/renderer/view/pano-mask-input.test.ts
+    implemented: true
+    input: "移動のモードで形の外・隅の外側・真ん中を押して経度 −5° へドラッグ。属性編集で真ん中と隅"
+    expected: "外・隅の外側は偽、真ん中は真で lonMin −15・lonMax 5。属性編集はどちらも偽"
+  - id: UT-9687
+    type: blackbox
+    title: "ドラッグ中の Esc は真を返して押した時の形へ戻し、pointercancel(cancel)も押した時の形へ戻して溜めた移動を捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-input.ts の key・cancel"
+    design_ref: "detailed-design.md §73.23.3"
+    spec_file: packages/app/test/renderer/view/pano-mask-input.test.ts
+    implemented: true
+    input: "ドラッグしていない Esc、ドラッグして frame の後の Esc、frame の後に move して cancel と frame"
+    expected: "していない Esc は偽。Esc は真で shape が読んだ形の参照に戻り dragging が偽。cancel の後も読んだ形"
+  - id: UT-9688
+    type: blackbox
+    title: "away の間は押下・キー・dblclick を取らず、ハンドルも渡さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-input.ts の #editable"
+    design_ref: "detailed-design.md §73.23.3"
+    spec_file: packages/app/test/renderer/view/pano-mask-input.test.ts
+    implemented: true
+    input: "置いた後に今のパノラマを 8 へ替え、頂点・真ん中の押下、Delete、dblclick、layerState"
+    expected: "どれも偽で形は変わらない。handles は空"
+  - id: UT-9689
+    type: blackbox
+    title: "頂点の押下で選び Delete・Backspace で消す。中点のドラッグは頂点を足し、離すと足した頂点を選ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-input.ts の down・up・key"
+    design_ref: "detailed-design.md §73.23.3"
+    spec_file: packages/app/test/renderer/view/pano-mask-input.test.ts
+    implemented: true
+    input: "5 点の多角形で選ぶ前の Delete、頂点の押下と Delete、別の頂点の押下と Backspace。4 点の多角形の辺 0 の中点を 20 px 下へ"
+    expected: "選ぶ前は偽。押下で selected が 2、Delete で 4 点、Backspace で 3 点。中点のドラッグで 5 点、selected が 1"
+  - id: UT-9690
+    type: blackbox
+    title: "layerState は今のパノラマのマスクだけを編集中・輪郭の目・ホバーの印と渡し、置いている間は点・カーソル・invalid・closable と最初の点の選んだハンドルを渡す。パノラマの表示でなければ空"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-input.ts の layerState"
+    design_ref: "detailed-design.md §73.23.4"
+    spec_file: packages/app/test/renderer/view/pano-mask-input.test.ts
+    implemented: true
+    input: "パノラマ 7・8・null のマスク、編集と追加のセッション、移動のモード、多角形の 3 点の後に最初の点の 5 px と自己交差の位置へのカーソル、矩形の隅の 1 px 下、パノラマの表示を外す"
+    expected: "7 のマスクだけで編集中は start.id か MASK_PANO_DRAFT_ID。矩形のハンドルは隅 4・辺 4、移動では空。5 px は closable で最初のハンドルが selected、交差は invalid、カーソルが外なら null。矩形は kind rect で invalid。表示が無ければ全部空"
+  - id: UT-9691
+    type: blackbox
+    title: "輪郭は outlineOf の点をパノラマの向きで回した向きに、視点から半径の 0.9 倍で載せる。目が切は出さず、ホバーはマゼンタで最後、編集中は橙の 4 px。奥行きと比べず、替わらなければ作り直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-layer.ts の PanoMaskLayer.update・panoMaskLines"
+    design_ref: "detailed-design.md §73.23.5"
+    spec_file: packages/app/test/renderer/view/pano-mask-layer.test.ts
+    implemented: true
+    input: "傾いた四元数のパノラマに継ぎ目を跨ぐ矩形、目が切・ホバー・編集中のマスク、同じ状態を 2 回、pano を null"
+    expected: "点が 1e-4 で合い、色は 0xff8c1a(viewport.ts の MASK_OUTLINE_COLOR と同じ)で 1.5 px。並びは e(4 px)→ h(マゼンタ)。depthTest は偽。同じ状態で builds が増えない。null で見えず線が無い"
+  - id: UT-9692
+    type: blackbox
+    title: "置いている線は置いた辺が実線、最後の点 → カーソル・カーソル → 最初の点が破線で、受け付けない位置は赤。矩形は隅からカーソルまでの破線の矩形。ハンドルはスペースクリアのハンドルの層で出す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-layer.ts の panoMaskLines・#placeHandles"
+    design_ref: "detailed-design.md §73.23.5"
+    spec_file: packages/app/test/renderer/view/pano-mask-layer.test.ts
+    implemented: true
+    input: "多角形の 3 点とカーソル(invalid の真偽・カーソル無し)、矩形の隅とカーソル、選んだ頂点と中点のハンドル"
+    expected: "draft(実線)と draft-cursor(破線)。invalid で 0xff0000。カーソル無しは draft だけ。矩形は draft-cursor だけ。ハンドルは 2 つで位置は球の内側、kind は vertex・mid、層の probe は 2。群 sv-hide-volume-handles はシーンに無い"
+  - id: UT-9693
+    type: blackbox
+    title: "塗りは正距円筒 1,024 × 512 の画素の中心で core の mask2dContains と合い(継ぎ目を跨ぐ矩形の両端の列)、編集中は橙・ほかは青・濃さ 0.35。fill が偽なら面を出さず、形が替わらなければ作り直さない。目が切も塗り、読めない形は塗らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-layer.ts の panoMaskFillPixels・#setFill"
+    design_ref: "detailed-design.md §73.23.6"
+    spec_file: packages/app/test/renderer/view/pano-mask-layer.test.ts
+    implemented: true
+    input: "継ぎ目を跨ぐ矩形と編集中の多角形の全画素、fill 真で同じ形・替えた形・fill 偽、目が切の矩形と自己交差の多角形"
+    expected: "全画素が mask2dContains と合い、列 0 と列 1023 に塗りがある。面は renderOrder −9・depthTest・depthWrite 偽。同じ形で builds が増えず、替えると 1 増える。偽で見えない。自己交差だけなら全部 0"
+  - id: UT-9694
+    type: blackbox
+    title: "usePanoMask は持ち手をパノラマの表示の持ち手の列の先頭(スペースクリアより先)に入れ、panoMask で読め、外す関数で列から消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/site-view-controller.ts の usePanoMask・panoMask"
+    design_ref: "detailed-design.md §73.23.2"
+    spec_file: packages/app/test/renderer/view/site-view-controller.test.ts
+    implemented: true
+    input: "スペースクリアの持ち手を載せた後に載せて押下、外して押下。持ち手が他に無いときに載せて外す"
+    expected: "載せる前は null、載せると同じ物でナビゲータの列に無く、押下は mask だけ。外すと null で押下は hide。他に無ければ panoClaim が null に戻る"
+  - id: UT-9695
+    type: blackbox
+    title: "panoMaskFill は重ね表示と同じ条件(入切・パノラマの表示・区画を開いているかセッション・道具の確かめ)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の panoMaskFill"
+    design_ref: "detailed-design.md §73.23.6"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "overlay 入でパノラマの表示、表示を外す、入切を切、区画を閉じる、セッションを入れる、道具の確かめを失敗"
+    expected: "真 → 偽 → 偽 → 偽 → 真 → 偽"
+  - id: UT-9696
+    type: blackbox
+    title: "PanoViewController は層を持って写真の球と同じ置き方で置き、拡大鏡にパノラマのマスクを置く間を足し、置く間のクリックを計測より先に渡し、Escape・Enter を先に問う。Viewport は計測のギズモの後に載せ、描くたびに frame と層の更新を行う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-view-controller.ts・src/renderer/app/viewport.ts の配線"
+    design_ref: "detailed-design.md §73.23.1"
+    spec_file: packages/app/test/renderer/view/pano-mask-wiring.test.ts
+    implemented: true
+    input: "原文"
+    expected: "層の生成・place・dispose・maskLayer。#toolCursor が拡大鏡の 3 か所。up の 3 px の後・計測の前にマスクのクリック。dblclick は計測の後・panoClaim の前にマスクの dblclick を問う。Escape は取った押下が無いときドラッグの取り消しより先、Enter の枝。#startPanoMask が #startMeasureGizmo の後で usePanoMask・frame・update(effectiveMasks2d・outlined・hoverId・panoMaskFill)"

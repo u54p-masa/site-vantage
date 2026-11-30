@@ -21,7 +21,7 @@ export function wrapLonHigh(lon: number): number {
 }
 
 /** 2 つの経度の差(短い方の弧。−180〜180)。 */
-function lonDelta(from: number, to: number): number {
+export function lonDelta(from: number, to: number): number {
   return ((((to - from + 540) % 360) + 360) % 360) - 180;
 }
 
@@ -177,7 +177,7 @@ export function rectToPolygon(shape: Mask2dShape): Mask2dShape {
 }
 
 /** 辺 p → q(緯度経度の直線。経度は短い方の弧)を分けた点の列(端の 2 点を含み、3 点以上)。 */
-function splitEdge(p: Point2, q: Point2): Point2[] {
+export function splitEdge(p: Point2, q: Point2): Point2[] {
   const dLon = lonDelta(p[1], q[1]);
   const dLat = q[0] - p[0];
   const n = Math.max(2, Math.ceil(Math.max(Math.abs(dLon), Math.abs(dLat)) / MASK_PANO_OUTLINE_STEP_DEG));

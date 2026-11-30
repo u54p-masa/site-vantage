@@ -222,6 +222,8 @@ export class MaskPreviewService {
   readonly overlayFailed: Signal<boolean> = this.#overlayFailed.asReadonly();
   /** 重ね表示に描く区分(invalid の区画は除いてある)と編集中の区画の id。描かないときは null(§73.15.2)。 */
   readonly overlayLayer: Signal<MaskOverlayLayer | null>;
+  /** パノラマのマスクの塗りを出すか(重ね表示と同じ条件: 入切が入で、使えるとき・パノラマの表示の間。§73.23.6)。 */
+  readonly panoMaskFill: Signal<boolean>;
   /** 点群のプレビューの入切(設定 panels.mask.cloudPreview の値。§73.16.2)。 */
   readonly cloudPreview: Signal<boolean>;
   readonly #cloudBusy = signal(false);
@@ -330,6 +332,7 @@ export class MaskPreviewService {
       cloudOn: this.cloudPreview(),
       masks2d: deps.mask.effectiveMasks2d(),
     }));
+    this.panoMaskFill = computed(() => overlayActive(this.#input()));
     this.overlayLayer = computed(() => {
       const shown = this.#overlayShown();
       return shown === null ? null : { value: shown.value, editingId: deps.mask.editingId() };

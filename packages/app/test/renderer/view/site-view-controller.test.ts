@@ -2413,3 +2413,29 @@ describe('UT-8854 パノラマの表示へ入っても計測の道具と置い�
     expect(m.active).toBe(false);
   });
 });
+
+describe('UT-9694 usePanoMask はパノラマのマスクの持ち手をパノラマの表示の持ち手の列の先頭に入れ、外す関数で列から消す(詳細設計 §73.23.2)', () => {
+  const hideOf = (claim: PointerClaim): SiteHideSession => ({ ...claim, active: () => false, placing: () => false, cursor: () => '' });
+  it('先頭に入り(スペースクリアより先)、panoMask で読め、ナビゲータの列には入れない。外すと消える', () => {
+    const log: string[] = [];
+    const h = cropHarness();
+    h.c.useHideSession(hideOf(claimOf('hide', true, log)));
+    expect(h.c.panoMask).toBeNull();
+    const input = { ...claimOf('mask', true, log), active: () => true };
+    const off = h.c.usePanoMask(input);
+    expect(h.c.panoMask).toBe(input);
+    expect(h.c.pointerClaims).not.toContain(input);
+    expect(h.c.panoClaim!.down(1, 2, 0, LEFT)).toBe(true);
+    expect(log).toEqual(['mask.down']);
+    off();
+    expect(h.c.panoMask).toBeNull();
+    log.length = 0;
+    h.c.panoClaim!.down(1, 2, 0, LEFT);
+    expect(log).toEqual(['hide.down']);
+    const only = cropHarness();
+    const off2 = only.c.usePanoMask(input);
+    expect(only.c.panoClaim).not.toBeNull();
+    off2();
+    expect(only.c.panoClaim).toBeNull();
+  });
+});

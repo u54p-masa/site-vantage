@@ -31,6 +31,7 @@ import { MaskPreviewService } from '../services/mask-preview.service.ts';
 import { ViewPresetService } from '../services/view-preset.service.ts';
 import { hideClipPlanes, hideOutlinePoints, hideOutlineSession } from '../view/hide-volume.ts';
 import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.ts';
+import { PanoMaskInput } from '../view/pano-mask-input.ts';
 import { hideBoxCenter, hideModelOrigin, saveBlock as hideSaveBlock, pointDisplayBlock, shortcutBlock as hideShortcutBlock } from '../view/hide-volume-session.ts';
 import { HideVolumeLayer } from '../view/hide-volume-layer.ts';
 import { TransformGizmo, gizmoProbeHandles } from '../view/model3d/gizmo.ts';
@@ -1392,6 +1393,7 @@ export class Viewport implements OnDestroy {
     this.#startModel3d(engine, controller);
     this.#startHideSession(engine, controller);
     this.#startMeasureGizmo(engine, controller);
+    this.#startPanoMask(engine, controller);
     this.#startDraw(engine, controller);
     this.#labels.attachView(controller.view);
     this.#aiLabel.attachView(controller.view);
@@ -1946,6 +1948,48 @@ export class Viewport implements OnDestroy {
       gizmo.dispose();
       layer.dispose();
     });
+  }
+
+  /**
+   * パノラマのマスクの持ち手と層を載せる(詳細設計 §73.23.1)。持ち手はパノラマの表示の持ち手の列の先頭(計測のギズモ・スペースクリアより先)。
+   * 描くたびに溜めたドラッグを当て、層へ今の状態を渡す(層は中身が替わったときだけ作り直す)。状態が替わったら描き直しを頼む。
+   */
+  #startPanoMask(engine: ViewEngine, controller: SiteViewController): void {
+    const pano = this.#panoController;
+    if (pano === null) return;
+    const input = new PanoMaskInput({
+      session: () => this.mask.panoSession(),
+      pano: () => pano.current,
+      camera: () => controller.navigator.camera,
+      size: () => controller.viewSize(),
+      requestRender: () => controller.requestRender(),
+    });
+    const ref = effect(
+      () => {
+        const s = this.mask.panoSession();
+        s?.draft();
+        s?.shape();
+        s?.mode();
+        s?.selected();
+        s?.away();
+        this.mask.effectiveMasks2d();
+        this.mask.outlined();
+        this.mask.hoverId();
+        this.#maskPreview.panoMaskFill();
+        untracked(() => controller.requestRender());
+      },
+      { injector: this.#injector },
+    );
+    this.#off.push(
+      controller.usePanoMask(input),
+      engine.beforeEachRender(() => {
+        input.frame();
+        pano.maskLayer.update(
+          input.layerState({ masks: this.mask.effectiveMasks2d(), outlined: this.mask.outlined(), hoverId: this.mask.hoverId(), fill: this.#maskPreview.panoMaskFill() }),
+        );
+      }),
+      () => ref.destroy(),
+    );
   }
 
   /**
