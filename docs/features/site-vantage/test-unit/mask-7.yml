@@ -170,7 +170,7 @@ cases:
     spec_file: packages/app/test/shared/mask-pano-shape.test.ts
     implemented: true
     input: "4 点・3 点の多角形、継ぎ目を跨ぐ矩形"
-    expected: "4 点は 1 点減る。3 点は {rejected:tooFew}。隅の順 (latMin,lonMin)・(latMin,lonMax)・(latMax,lonMax)・(latMax,lonMin)"
+    expected: "4 点は 1 点減る。3 点は {rejected:tooFew}。隅の順 (latMin,lonMin)・(latMin,lonMax)・(latMax,lonMax)・(latMax,lonMin)。幅 10°・179°・200°・350°(継ぎ目を跨ぐ矩形を含む)は緯度の辺を ceil(幅 ÷ 90°) 個に等分し、格子の点の内外が矩形と一致して maskPanoProblem は null"
   - id: UT-9654
     type: blackbox
     title: "outlineOf は矩形・多角形を 1° ごとに折った閉じた線にし(矩形の経度の辺は lonMin から東へ)、centerOf は継ぎ目の側・経度をほどいた平均を返す"
