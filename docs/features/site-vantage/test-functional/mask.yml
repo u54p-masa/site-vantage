@@ -3,7 +3,7 @@
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)と bundle-source.yml の手順 BO。共通の部品は e2e/support/mask.ts(詳細設計 §73.11)。
 # 手順 MO(準備): 手順 BO と同じく見本の bundle(既定の形。D と書いたケースは panoLevels: 'doubling')を書き、P と書いたケースは隣に sample-office.mask.json を書く。
 #   SITE_VANTAGE_TEST_MASK_OUTPUT に作業フォルダの out/masked.bundle を入れて起こし、bundle を開いて落ち着くのを待ち、右パネルの区画 mask を開いて口 mask() の status が off・loading でなくなるのを待つ。
-# 手順 MA(追加): mask-add を押し、口 hideVolume() の session の placed が偽になるのを待ち、3D 表示の中央(当たらなければ中央から外へ格子に探した点群の当たり)をクリックし、
+# 手順 MA(追加): mask-add を押して開いたメニュー(mask-add-menu)の mask-add-volume(区画(3D)。段 4c から「追加」はメニュー。詳細設計 §73.24.2)を押し、口 hideVolume() の session の placed が偽になるのを待ち、3D 表示の中央(当たらなければ中央から外へ格子に探した点群の当たり)をクリックし、
 #   placed が真になるのを待ち、操作パネルの hide-volume-save を押して、口 mask() の editing が偽になり mask-row が 1 つ増えるのを待つ。
 # 操作パネルの data-testid はスペースクリアと同じ hide-volume-*(マスクはスペースクリアの編集のセッションを客として借りる。詳細設計 §62.28)。
 
@@ -37,7 +37,7 @@ cases:
     spec_file: packages/app/e2e/mask.spec.ts
     precondition: "手順 MO。"
     steps:
-      - "mask-add を押し、操作パネルの hide-volume-ops-title の文字を読み、hide-volume-cancel を押す。"
+      - "mask-add → mask-add-volume を押し、操作パネルの hide-volume-ops-title の文字を読み、hide-volume-cancel を押す。"
       - "手順 MA。"
       - "行の data-id・mask-name・mask-summary と、sample-office.mask.json を読む。口 mask() の status を読む。"
     expected:
@@ -76,7 +76,7 @@ cases:
     precondition: "手順 MO、手順 MA。"
     steps:
       - "区画 hideVolume で hide-volume-add を押し、hide-volume-ops-title の文字を読む。3D 表示の中央をクリックして置き、hide-volume-save で保存する。"
-      - "区画 mask で mask-add を押し、口 mask() の editing が真になるのを待つ。区画 hideVolume を開き、hide-volume-add と行の hide-volume-edit の aria-disabled を読み、hide-volume-add を押す。"
+      - "区画 mask で mask-add → mask-add-volume を押し、口 mask() の editing が真になるのを待つ。区画 hideVolume を開き、hide-volume-add と行の hide-volume-edit の aria-disabled を読み、hide-volume-add を押す。"
       - "区画 mask に戻って操作パネルの hide-volume-cancel を押す。区画 hideVolume で hide-volume-add を押し、区画 mask で mask-add と行の mask-edit の aria-disabled を読み、mask-add を押す。"
     expected:
       - "題は「スペースクリアを追加」(マスクの区画を使った後でも、客の文言が出ない)。行が 1 つになる。"

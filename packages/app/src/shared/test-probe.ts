@@ -650,6 +650,33 @@ export interface MaskRendererProbe {
   mask(): MaskProbe | null;
 }
 
+/**
+ * パノラマの 2D マスクの口(詳細設計 §73.25。E2E の機能試験仕様 mask-pano.yml)。masks は MaskService.masks2d の順(読んだ値。name は持つマスクだけ)。
+ * session は MaskService.panoSession(無ければ null)。points は置いている途中の点の数(矩形の 1 つ目の隅は 1)。panos は開けるパノラマの imageId(PanoViewService.panos の順)。
+ */
+export interface MaskPanoProbe {
+  readonly panos: readonly number[];
+  readonly masks: readonly { readonly id: string; readonly name: string | null; readonly imageId: number | null; readonly shape: unknown }[];
+  readonly session: {
+    readonly kind: 'create' | 'edit';
+    readonly tool: 'rect' | 'polygon';
+    readonly imageId: number | null;
+    readonly points: number;
+    readonly shape: unknown;
+    readonly mode: string;
+    readonly notice: string | null;
+    readonly away: boolean;
+    readonly saveBlock: string | null;
+  } | null;
+}
+
+/** renderer のパノラマの 2D マスクの口(§73.25)。maskPanoScreen は今のパノラマの緯度・経度が写る描く面の CSS px(パノラマの表示でない・カメラの後ろは null)。panoOpen はパノラマの表示でそのパノラマを開く(PanoViewService.open)。 */
+export interface MaskPanoRendererProbe {
+  maskPano(): MaskPanoProbe | null;
+  maskPanoScreen(lat: number, lon: number): readonly [number, number] | null;
+  panoOpen(imageId: number): Promise<boolean>;
+}
+
 export const RENDERER_MASK_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.mask?.() ?? null';
 
 const OUTLINE_KEYS = ['id', 'segments', 'points', 'origin', 'orientationDeg', 'color', 'widthPx'] as const;
@@ -1091,7 +1118,7 @@ export interface CenterLayoutRendererProbe {
   panes3d(): Pane3dProbe[];
 }
 
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<HideVolumeRendererProbe>, Partial<MaskRendererProbe>, Partial<CadConvertRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<HideVolumeRendererProbe>, Partial<MaskRendererProbe>, Partial<MaskPanoRendererProbe>, Partial<CadConvertRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */

@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { expect } from '@playwright/test';
-import type { MaskProbe, PanoViewProbe } from '../../src/shared/test-probe.ts';
+import { type Locator, expect } from '@playwright/test';
+import type { MaskPanoProbe, MaskProbe, PanoViewProbe } from '../../src/shared/test-probe.ts';
 import { makeSampleBundle } from '../fake-ivion/sample-bundle.ts';
 import { pickAt } from '../physics-helpers.ts';
 import { type Image, type Rect, type Rgb, decodePng } from './pixels.ts';
@@ -280,4 +280,84 @@ export async function setToggle(a: AppHandle, id: 'mask-toggle-pano-preview' | '
   const t = a.testId(id);
   if (((await t.getAttribute('aria-pressed')) === 'true') !== on) await t.click();
   await expect(t).toHaveAttribute('aria-pressed', String(on));
+}
+
+// ---- 段 4c: パノラマの 2D マスク(機能試験仕様 mask-pano.yml、詳細設計 §73.18〜§73.25) ----
+
+/** レンダラのパノラマの 2D マスクの口(maskPano。§73.25)。 */
+export function maskPano(a: AppHandle): Promise<MaskPanoProbe> {
+  return a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: { maskPano(): MaskPanoProbe | null } }).__siteVantageTestRenderer.maskPano()!);
+}
+
+/** 今のパノラマの緯度・経度が写る、描く面の CSS px(口 maskPanoScreen。写らなければ null)。 */
+export function panoScreen(a: AppHandle, lat: number, lon: number): Promise<readonly [number, number] | null> {
+  return a.page.evaluate(([la, lo]) => (globalThis as unknown as { __siteVantageTestRenderer: { maskPanoScreen(lat: number, lon: number): readonly [number, number] | null } }).__siteVantageTestRenderer.maskPanoScreen(la!, lo!), [lat, lon]);
+}
+
+/**
+ * パノラマの表示のまま、そのパノラマを開く(口 panoOpen。PanoViewService.open)。置いている間のクリックは印の上でもマスクの点になる(§73.23.2)ので、
+ * パノラマを移るのに印を押せない。移り終えるまで待つ。
+ */
+export async function openPanoById(a: AppHandle, imageId: number): Promise<void> {
+  const ok = await a.page.evaluate((id) => (globalThis as unknown as { __siteVantageTestRenderer: { panoOpen(id: number): Promise<boolean> } }).__siteVantageTestRenderer.panoOpen(id), imageId);
+  expect(ok, `パノラマ ${imageId} を開けない`).toBe(true);
+  await expect.poll(async () => { const p = await panoView(a); return p.kind === 'pano' && !p.loading ? p.currentId : null; }, { message: 'パノラマを移らない', timeout: WAIT_MS }).toBe(imageId);
+}
+
+/** 区画「マスク」の「追加 ▾」→ 項目を押す(メニューを開いて押す)。 */
+export async function pickAddMenu(a: AppHandle, item: 'mask-add-volume' | 'mask-add-pano-rect' | 'mask-add-pano-polygon'): Promise<Locator> {
+  await a.testId('mask-add').click();
+  await expect(a.testId('mask-add-menu')).toBeVisible();
+  const l = a.testId(item);
+  await l.click();
+  return l;
+}
+
+/** 「パノラマに描く(矩形・多角形)」でセッションを始める(置く前のセッションが出るまで待つ)。 */
+export async function startPanoMask(a: AppHandle, tool: 'rect' | 'polygon'): Promise<void> {
+  await expect(a.testId('mask-add')).not.toHaveAttribute('aria-disabled', 'true');
+  await pickAddMenu(a, tool === 'rect' ? 'mask-add-pano-rect' : 'mask-add-pano-polygon');
+  await expect.poll(async () => (await maskPano(a)).session, { message: 'パノラマのマスクのセッションが始まらない', timeout: 15_000 }).toMatchObject({ kind: 'create', tool, points: 0, shape: null });
+  await expect(op(a, 'mask-pano-guide')).toBeVisible({ timeout: 15_000 });
+}
+
+/** 描く面の中央からのずれ(px)の位置をクリックする。続くクリックがダブルクリックにならないよう、押した後に少し待つ。 */
+export async function clickView(a: AppHandle, dx: number, dy: number): Promise<{ readonly x: number; readonly y: number }> {
+  const box = (await a.testId('view-canvas').boundingBox())!;
+  const x = Math.round(box.width / 2 + dx);
+  const y = Math.round(box.height / 2 + dy);
+  await a.page.mouse.click(box.x + x, box.y + y);
+  await a.page.waitForTimeout(500);
+  return { x, y };
+}
+
+/** パノラマのマスクの操作パネルのモードを替える(押せる所まで「すべて表示」を開く)。 */
+export async function panoMode(a: AppHandle, m: 'move' | 'shape' | 'attributes'): Promise<void> {
+  const b = op(a, `mask-pano-mode-${m}`);
+  if ((await b.count()) === 0 || !(await b.isVisible())) await op(a, 'mask-pano-mode-expand').click();
+  await b.click();
+  await expect.poll(async () => (await maskPano(a)).session?.mode ?? null, { timeout: 10_000 }).toBe(m);
+}
+
+/** 操作パネルの[保存]を押し、パノラマのマスクのセッションが終わるまで待つ。 */
+export async function savePanoMask(a: AppHandle): Promise<void> {
+  await expect(op(a, 'mask-pano-save')).not.toHaveAttribute('aria-disabled', 'true');
+  await op(a, 'mask-pano-save').click();
+  await expect.poll(async () => (await maskPano(a)).session, { message: '保存でセッションが終わらない', timeout: WAIT_MS }).toBeNull();
+}
+
+/** パノラマのマスクの行(画面の並び順)。 */
+export async function maskPanoRows(a: AppHandle): Promise<{ readonly id: string; readonly name: string; readonly summary: string; readonly place: string }[]> {
+  const rows = a.testId('mask-pano-row');
+  const out: { id: string; name: string; summary: string; place: string }[] = [];
+  for (let i = 0; i < (await rows.count()); i++) {
+    const row = rows.nth(i);
+    out.push({
+      id: (await row.getAttribute('data-id')) ?? '',
+      name: (await row.getByTestId('mask-pano-name').innerText()).trim(),
+      summary: (await row.getByTestId('mask-pano-summary').innerText()).trim(),
+      place: (await row.getByTestId('mask-pano-place').innerText()).trim(),
+    });
+  }
+  return out;
 }

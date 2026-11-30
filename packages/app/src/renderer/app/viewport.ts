@@ -13,7 +13,7 @@ import type { Object3D } from 'three';
 import { type CadConvertRecord, cadUsable } from '../../shared/cad-api.ts';
 import { CadStatusService } from '../services/cad-status.service.ts';
 import type { Point3 } from '../../shared/model3d-api.ts';
-import { type AiWorkFilesProbe, type HideVolumeProbe, type MaskProbe, type Model3dProbe, type PhysicsProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
+import { type AiWorkFilesProbe, type HideVolumeProbe, type MaskPanoProbe, type MaskProbe, type Model3dProbe, type PhysicsProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
 import { WORK_DIR } from '../ai/work-files.ts';
 import { AiLabelService, type PanoMarkerState } from '../services/ai-label.service.ts';
 import { LabelService } from '../services/label.service.ts';
@@ -32,6 +32,7 @@ import { ViewPresetService } from '../services/view-preset.service.ts';
 import { hideClipPlanes, hideOutlinePoints, hideOutlineSession } from '../view/hide-volume.ts';
 import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.ts';
 import { PanoMaskInput } from '../view/pano-mask-input.ts';
+import { latLonToScreen } from '../view/pano-mask-project.ts';
 import { hideBoxCenter, hideModelOrigin, saveBlock as hideSaveBlock, pointDisplayBlock, shortcutBlock as hideShortcutBlock } from '../view/hide-volume-session.ts';
 import { HideVolumeLayer } from '../view/hide-volume-layer.ts';
 import { TransformGizmo, gizmoProbeHandles } from '../view/model3d/gizmo.ts';
@@ -1447,6 +1448,15 @@ export class Viewport implements OnDestroy {
         bimLayer: () => this.#bimController?.probe() ?? null,
         hideVolume: () => this.#probeHideVolume(),
         mask: () => this.#probeMask(),
+        maskPano: () => this.#probeMaskPano(),
+        maskPanoScreen: (lat, lon) => {
+          const pano = this.#panoController?.current ?? null;
+          const cam = controller.navigator.camera;
+          if (pano === null || cam === null || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+          const { width, height } = controller.viewSize();
+          return latLonToScreen(cam, pano, [lat, lon], width, height);
+        },
+        panoOpen: (imageId) => this.panoView.open(imageId),
         cadConvert: () => {
           const last = this.#cad.lastConvert();
           return {
@@ -2113,6 +2123,22 @@ export class Viewport implements OnDestroy {
       panoPreview: this.#maskPreview.probePano(),
       overlay: this.#maskPreview.probeOverlay(),
       cloudPreview: { ...this.#maskPreview.probeCloud(), applied: this.controller()?.view.maskJudgeApplied ?? false },
+    };
+  }
+
+  /** パノラマの 2D マスクの試験の口(詳細設計 §73.25)。3D 表示が無ければ null。 */
+  #probeMaskPano(): MaskPanoProbe | null {
+    if (this.#engine === null || this.controller() === null) return null;
+    const s = this.mask.panoSession();
+    const draft = s?.draft() ?? null;
+    const points = draft === null ? 0 : draft.kind === 'polygon' ? draft.points.length : draft.phase === 'corner' ? 1 : 0;
+    return {
+      panos: this.panoView.panos().map((p) => p.imageId),
+      masks: this.mask.masks2d().map((m) => ({ id: m.id, name: m.mask.name ?? null, imageId: m.imageId, shape: m.mask.shape })),
+      session:
+        s === null
+          ? null
+          : { kind: s.kind, tool: s.start.tool, imageId: s.imageId(), points, shape: s.shape(), mode: s.mode(), notice: s.notice(), away: s.away(), saveBlock: s.saveBlock() },
     };
   }
 

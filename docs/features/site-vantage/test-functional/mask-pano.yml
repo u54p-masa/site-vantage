@@ -1,0 +1,142 @@
+# test-functional.yml の分割パーツ(マスク: パノラマの 2D マスク(統合の手順 4c)。FT-5065〜FT-5071 の帯。見本は packages/app/e2e/mask-pano.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は mask.yml の手順 MO(どのケースも D: panoLevels: 'doubling' の見本。.mask.json は置かない)。共通の部品は e2e/support/mask.ts(詳細設計 §73.17・§73.25)。
+# 手順 ML(水平のパノラマ): mask-preview.yml の手順 MP と同じくパノラマの表示に入り、yaw 0°・pitch 0° へ向け、口 panoView() の loading が偽になるのを待つ。currentId を「描く先」とする。
+# 手順 MR(矩形): mask-add → mask-add-pano-rect を押し、口 maskPano() の session が { kind: create, tool: rect, points: 0, shape: null } になるのを待つ。
+#   描く面の中央から (−90, −60) px をクリックし、points が 1 になるのを待ち、(+70, +50) px をクリックし、session.shape の type が rect になるのを待つ。クリックの後は 500 ms 待つ(続くクリックをダブルクリックにしない)。
+# 手順 MV(保存): 操作パネルの mask-pano-save を押し、口 maskPano() の session が null になるのを待つ。
+# 口 maskPano()(詳細設計 §73.25): { panos(開けるパノラマの imageId), masks(MaskService.masks2d の id・name・imageId・shape), session(kind・tool・imageId・points・shape・mode・notice・away・saveBlock か null) }。
+# 口 maskPanoScreen(lat, lon): 今のパノラマの緯度・経度が写る描く面の px。口 panoOpen(imageId): パノラマの表示のまま、そのパノラマを開く(PanoViewService.open)。
+#   置いている間のクリックは印の上でもマスクの点になる(詳細設計 §73.23.2)ので、置いている途中にパノラマを移るのはこの口で行う。
+# 操作パネルは区画 mask の埋め込みの宿(hide-volume-embed)に出る。中身の data-testid は mask-pano-*(詳細設計 §73.22)。
+
+cases:
+  - id: FT-5065
+    title: パノラマの表示で「追加 ▾」→「パノラマに描く(矩形)」→ 2 回クリックで矩形が置かれ、名前を替えて保存すると「パノラマのマスク」の行が出て、隣の .mask.json の masks2d に載る。アプリを開き直しても行が残る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1231"
+    design_ref: "機能設計 §73.13・§73.14・§73.16、詳細設計 §73.20・§73.21・§73.24"
+    spec_file: packages/app/e2e/mask-pano.spec.ts
+    precondition: "手順 MO(D)。手順 ML。"
+    steps:
+      - "手順 MR。口 maskPano() の session を読み、shape の 4 隅を口 maskPanoScreen で画面の px にする。"
+      - "操作パネルの mask-pano-mode-attributes を押し、mask-pano-name-input の値を読み、「窓の矩形」を入れる。手順 MV。"
+      - "mask-pano-heading・mask-pano-row(mask-pano-name・mask-pano-summary・mask-pano-place)と、隣の sample-office.mask.json の volumes・masks2d、口 maskPano() の masks を読む。"
+      - "アプリを閉じて起こし直し、入口の bundle の行の instance-open で開き、区画 mask を開く。同じものを読む。"
+    expected:
+      - "session は { kind: create, tool: rect, imageId: 描く先, mode: shape, notice: null, away: false, saveBlock: null }。押した 2 点は、それぞれ矩形の隅のどれかから 3 px 以内に写る。"
+      - "名前の欄の既定は「パノラマのマスク 1」。"
+      - "見出しは「パノラマのマスク」、行は 1 つで、名前「窓の矩形」・要約「ぼかす 1.0°」・パノラマの欄は「… #番号」。ファイルの volumes は 0 件、masks2d は 1 件で id が行の data-id、name「窓の矩形」、target.dataset が見本のデータセットのフォルダ(map-room)、panorama.method が gaussian、shape がセッションの形と同じ。masks の imageId は描く先。"
+      - "起こし直した後も、行・口 maskPano() の masks・ファイルの masks2d が保存の後と同じ。"
+    cleanup: "§2.6"
+
+  - id: FT-5066
+    title: 「パノラマに描く(多角形)」で 4 点を置いて Enter で閉じ、保存すると、masks2d に 4 頂点の多角形が載る。各頂点は押した位置に写る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1231"
+    design_ref: "機能設計 §73.13、詳細設計 §73.20.2・§73.23.2"
+    spec_file: packages/app/e2e/mask-pano.spec.ts
+    precondition: "手順 MO(D)。手順 ML。"
+    steps:
+      - "mask-add → mask-add-pano-polygon を押す。描く面の中央から (−80, −60)・(+80, −60)・(+90, +60)・(−70, +60) px を順にクリックし、そのたびに session.points を読む。"
+      - "session.shape を読み、Enter を押す。session.shape を読み、各頂点を口 maskPanoScreen で画面の px にする。"
+      - "手順 MV。行の名前とファイルの masks2d を読む。"
+    expected:
+      - "points は 1・2・3・4 と増え、4 点を置いた時点の shape は null(閉じていない)。"
+      - "Enter の後の shape は type polygon で points が 4 つ。i 番目の頂点は i 番目のクリックの位置から 3 px 以内に写る。"
+      - "行は 1 つで名前は「パノラマのマスク 1」。masks2d は 1 件で、name「パノラマのマスク 1」、target.dataset が map-room、shape がセッションの形と同じ。口 maskPano() の masks の imageId は描く先。"
+    cleanup: "§2.6"
+
+  - id: FT-5067
+    title: 別のパノラマにいるとき、パノラマのマスクの行をダブルクリックすると、描いたパノラマへ移って形の中心を向く。視野角は替わらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1232"
+    design_ref: "機能設計 §73.16、詳細設計 §73.24.3"
+    spec_file: packages/app/e2e/mask-pano.spec.ts
+    precondition: "手順 MO(D)。手順 ML。手順 MR・手順 MV で矩形を 1 つ保存する。"
+    steps:
+      - "口 maskPano() の panos のうち描く先でないものを口 panoOpen で開き、ドラッグで yaw 150°・pitch 20° へ向けて、口 panoView() の look を読む。"
+      - "行の mask-pano-name をダブルクリックし、口 panoView() の currentId を待つ。矩形の中心(緯度・経度の中点。経度は短い方)を口 maskPanoScreen で画面の px にし、look と口 maskPano() の session を読む。"
+    expected:
+      - "currentId が描く先になる。矩形の中心は描く面の中央から 4 px 以内に写る。look.fov はダブルクリックの前と同じ(小数 1 桁)。session は null(セッションは始めない)。"
+    cleanup: "§2.6"
+
+  - id: FT-5068
+    title: パノラマのマスクを 2 つ(矩形と多角形)置いて書き出すと、レポートの masks2d に 2 件が載り、どちらも panoramas が 1
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1234"
+    design_ref: "機能設計 §73.17、詳細設計 §73.18.3"
+    spec_file: packages/app/e2e/mask-pano.spec.ts
+    precondition: "手順 MO(D)。手順 ML。"
+    steps:
+      - "手順 MR・手順 MV。mask-add → mask-add-pano-polygon を押し、中央から (−60, +70)・(+60, +70)・(0, +130) px をクリックして Enter、手順 MV。"
+      - "行の名前を読む。mask-export を押して結果の行を待ち、masked.report.json の volumes・masks2d を読む。"
+    expected:
+      - "行の名前は「パノラマのマスク 1」「パノラマのマスク 2」。"
+      - "結果は done。volumes は 0 件、masks2d は 2 件で、id が行の data-id と同じ順、panoramas がどちらも 1。"
+    cleanup: "§2.6"
+
+  - id: FT-5069
+    title: 置いている途中に別のパノラマへ移ると、置いた点が捨てられ「パノラマを移ったので、置いた点を捨てました」が出る。セッションは続き、移った先で置ける
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1233"
+    design_ref: "機能設計 §73.15、詳細設計 §73.21.2"
+    spec_file: packages/app/e2e/mask-pano.spec.ts
+    precondition: "手順 MO(D)。手順 ML。"
+    steps:
+      - "mask-add → mask-add-pano-polygon を押し、中央から (−60, −40)・(+60, −40) px をクリックして、session を読む。"
+      - "口 maskPano() の panos のうち描く先でないもの(移った先)を口 panoOpen で開き、session と操作パネルの mask-pano-notice を読む。"
+      - "向きを替えずに中央から (−60, −40) px をクリックし、session と mask-pano-notice の有無を読む。mask-pano-cancel を押し、session と masks を読む。"
+    expected:
+      - "移る前は points 2・imageId が描く先。"
+      - "移った後は { kind: create, points: 0, imageId: null, shape: null, notice: panoChanged }。mask-pano-notice は「パノラマを移ったので、置いた点を捨てました」。"
+      - "クリックの後は points 1・imageId が移った先・notice null で、mask-pano-notice は無い。キャンセルの後は session が null、masks は空。"
+    cleanup: "§2.6"
+
+  - id: FT-5070
+    title: パノラマのマスクのセッションの間、スペースクリアの「追加」とマスクの「追加」が押せない。キャンセルすると押せる。スペースクリアのセッションの間は「パノラマに描く」が始まらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1235"
+    design_ref: "機能設計 §73.13、詳細設計 §73.21.1・§62.28.7"
+    spec_file: packages/app/e2e/mask-pano.spec.ts
+    precondition: "手順 MO(D)。手順 ML。"
+    steps:
+      - "mask-add → mask-add-pano-rect を押す(置く前)。mask-add の aria-disabled を読む。区画 hideVolume を開き、hide-volume-add の aria-disabled を読み、押して 800 ms 待ち、口 hideVolume() の session と口 maskPano() の session を読む。"
+      - "区画 mask に戻って mask-pano-cancel を押し、mask-add と(区画 hideVolume の)hide-volume-add の aria-disabled を読む。"
+      - "hide-volume-add を押してスペースクリアのセッションを始め、区画 mask で mask-add の aria-disabled を読み、押して mask-add-menu の有無と口 maskPano() の session を読む。"
+    expected:
+      - "mask-add・hide-volume-add の aria-disabled は true。押してもスペースクリアのセッションは始まらず(null)、パノラマのマスクのセッションは続く。"
+      - "キャンセルの後は、どちらの aria-disabled も true でない。"
+      - "スペースクリアのセッションの間、mask-add の aria-disabled は true で、押してもメニューが出ず、パノラマのマスクのセッションは null のまま。"
+    cleanup: "§2.6"
+
+  - id: FT-5071
+    title: 点群の表示では「パノラマに描く」の 2 つが押せず、ツールチップに「パノラマの表示で使えます」。押しても始まらない。パノラマの表示に入ると押せる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1235"
+    design_ref: "機能設計 §73.13、詳細設計 §73.24.2"
+    spec_file: packages/app/e2e/mask-pano.spec.ts
+    precondition: "手順 MO(D)。点群の表示のまま(口 panoView() の kind が cloud)。"
+    steps:
+      - "mask-add を押し、mask-add-volume・mask-add-pano-rect・mask-add-pano-polygon の aria-disabled と、mask-add-pano-rect のツールチップを読む。"
+      - "mask-add-pano-rect を押して 500 ms 待ち、口 maskPano() の session と mask-add-menu の有無を読む。Esc を押して mask-add-menu の有無を読む。"
+      - "手順 ML の後、mask-add → mask-add-pano-rect を押し、session を読む。"
+    expected:
+      - "mask-add-volume は押せ、パノラマの 2 つは aria-disabled が true。ツールチップは「パノラマの表示で使えます」。"
+      - "押しても session は null で、メニューは開いたまま。Esc でメニューが閉じる。"
+      - "パノラマの表示では session が { kind: create, tool: rect } になる。"
+    cleanup: "§2.6"

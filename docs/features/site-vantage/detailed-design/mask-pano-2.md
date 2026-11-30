@@ -1,4 +1,4 @@
-<!-- detailed-design.md のパーツ(§73 マスクの続き 6。§73.24〜 パノラマの 2D マスク(統合の手順 4c)の続き)。節番号(§)は通し番号。§73.18〜§73.23 は mask-pano.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§73 マスクの続き 6。§73.24〜§73.25 パノラマの 2D マスク(統合の手順 4c)の続きと E2E)。節番号(§)は通し番号。§73.18〜§73.23 は mask-pano.md。目次: ../detailed-design.md -->
 
 ### 73.24. 区画「マスク」の追加のメニューと、パノラマのマスクの一覧
 
@@ -85,3 +85,45 @@ test-unit/mask-8.yml の UT-9698〜UT-9704。区画の試験(`test/renderer/app/
 | UT-9704 | 埋め込みの区画を開いたままにする(§73.24.4) | 設定の patch を数える |
 
 書き直した 4a の試験: UT-9425(「追加」の押下は `toggleAddMenu()`、`add()` はメニューの `mask-add-volume`)、UT-9428(件数の行が無いこと)。
+
+### 73.25. パノラマの 2D マスクの E2E
+
+段 4c(§73.18〜§73.24)を、作ったアプリと本物の CLI で通して見る(機能試験 FT-5065〜FT-5071、`test-functional/mask-pano.yml`)。見本と前提は 4b の E2E(§73.17.1)と同じ(`makeSampleBundle({ panoLevels: 'doubling' })`。地点 3 つ、正距円筒、データセット 1 つ)。キューブのパノラマは見本に無いので、キューブの上の描き方は単体試験(画面の球は正距円筒の 1 枚。§73.23.6)だけで見る。
+
+| ファイル | 中身 |
+|---|---|
+| `packages/app/e2e/mask-pano.spec.ts`(新規) | FT-5065〜FT-5071 |
+| `packages/app/e2e/support/mask.ts` | 段 4c の部品(§73.25.2)を足す |
+| `src/shared/test-probe.ts`・`src/renderer/app/viewport.ts` | レンダラの試験の口(§73.25.1。`__SV_TEST_HOOKS__` のビルドだけ) |
+
+#### 73.25.1. レンダラの試験の口
+
+`RendererProbe` に `MaskPanoRendererProbe` を足す(main の口は通さず、E2E がページの中で直に呼ぶ)。
+
+| 口 | 中身 |
+|---|---|
+| `maskPano()` | `{ panos, masks, session }`。`panos` は開けるパノラマの `imageId`(`PanoViewService.panos` の順)。`masks` は `MaskService.masks2d` の `id`・`name`(持つマスクだけ。無ければ null)・`imageId`・`shape`。`session` は `panoSession()` の `kind`・`start.tool`・`imageId()`・`points`(置いている途中の点の数。矩形の 1 つ目の隅の後は 1)・`shape()`・`mode()`・`notice()`・`away()`・`saveBlock()`(セッションが無ければ null)。3D 表示ができる前は null |
+| `maskPanoScreen(lat, lon)` | 今のパノラマの緯度・経度が写る描く面の CSS px(`latLonToScreen`。§73.19.4)。パノラマの表示でない・カメラの後ろ・有限でない値は null。E2E は、押した画面の位置と保存した形の頂点・隅を、この口で突き合わせる(画素の色から推し量らない) |
+| `panoOpen(imageId)` | `PanoViewService.open(imageId)`(向きは今のまま)。置いている間の左クリックは印の上でもマスクの点になる(§73.23.2)ので、置いている途中にパノラマを移るのはこの口で行う |
+
+#### 73.25.2. 試験の部品(`e2e/support/mask.ts`)
+
+| 口 | 中身 |
+|---|---|
+| `maskPano(a)`・`panoScreen(a, lat, lon)`・`openPanoById(a, imageId)` | 上の 3 つの口。`openPanoById` は `currentId` が替わり `loading` が偽になるまで待つ |
+| `pickAddMenu(a, item)`・`startPanoMask(a, tool)` | 「追加 ▾」を開いて項目を押す。パノラマの 2 つは、置く前のセッション(`points` 0・`shape` null)と案内文が出るまで待つ |
+| `clickView(a, dx, dy)` | 描く面の中央からのずれの位置を押し、500 ms 待つ(続くクリックをダブルクリックにしない) |
+| `panoMode(a, m)`・`savePanoMask(a)` | 操作パネルの `mask-pano-mode-*`(見えなければ「すべて表示」を開く)、`mask-pano-save` を押してセッションが終わるまで待つ |
+| `maskPanoRows(a)` | 行の `data-id`・名前・要約・パノラマの欄 |
+
+#### 73.25.3. ケースの作り
+
+- 描く所は、パノラマの表示に入って yaw 0°・pitch 0° へ向けた画面の中央の近く(極から遠く、±180° の継ぎ目に掛からない)。継ぎ目と極の扱いは単体試験(§73.19)で見る。
+- 置いた後の向きの替えは見回しのドラッグで行う(`turnTo`)。動きが 3 px 以内のドラッグはクリックになり、置いている間なら点を置く(§73.23.2)。FT-5069 は、パノラマを移った後に向きを替えずにクリックする(`panoOpen` は向きを保つ)。
+- **FT-5065**: 置いた矩形の 4 隅を `maskPanoScreen` で画面へ写し、押した 2 点がどれかの隅から 3 px 以内。名前を替えて保存した後、ファイルの `masks2d[0]` の `target.dataset` が見本のフォルダ名(`map-room`。レンダラへは出さず、main が書く)、`panorama.method` が `gaussian`(core の `newMaskPanorama()`)、`shape` がセッションの形と同じ。起こし直し(`AppHandle.close()`・`launch()`・入口の行の `instance-open`)の後も行・口・ファイルが同じ。
+- **FT-5066**: 4 点を置いた時点では閉じず、Enter で閉じる。i 番目の頂点が i 番目のクリックから 3 px 以内。
+- **FT-5067**: 別のパノラマへ移って yaw 150°・pitch 20° を見た後、行の名前をダブルクリックする。描いたパノラマへ戻り、矩形の中心(緯度・経度の中点)が描く面の中央から 4 px 以内、視野角は前のまま(§73.24.3 の `{ target }` で開く)。
+- **FT-5068**: 矩形と多角形を 1 つずつ保存して書き出す。レポートの `masks2d` は行と同じ id の順の 2 件で、`panoramas` がどちらも 1(描いたパノラマだけに当たる)。
+- **FT-5069**: 多角形の 2 点の後に別のパノラマへ移ると、`points` 0・`imageId` null・`notice` `panoChanged` と知らせの行。移った先のクリックで描く先が移った先になり、知らせが消える。
+- **FT-5070**: 置く前のセッションの間、マスクの「追加」とスペースクリアの「追加」が `aria-disabled`(よそのセッション。§62.28.7)。キャンセルで両方押せる。逆に、スペースクリアのセッションの間はマスクの「追加」がメニューを開かない。
+- **FT-5071**: 点群の表示でメニューを開くと、区画(3D)は押せ、パノラマの 2 つは `aria-disabled` でツールチップ「パノラマの表示で使えます」。押しても始まらず、メニューは開いたまま、Esc で閉じる。パノラマの表示では始まる。
