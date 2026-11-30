@@ -163,10 +163,17 @@ export function removeVertex(shape: Mask2dShape, index: number): Mask2dShape | {
   return { type: 'polygon', points: shape.points.filter((_, i) => i !== index) };
 }
 
-/** 矩形を多角形にする(隅 0..3 の順。経度は (−180, 180] に畳む)。 */
+/**
+ * 矩形を多角形にする(隅 0 を始めに、隅の並びは 0..3。経度は (−180, 180] に畳む)。core は多角形の辺を短い弧で読むので、
+ * 経度の辺は幅 ÷ 90° を切り上げた数に等分して途中の点を足し、どの辺も経度の差が 180° 未満になるようにする(狭い矩形は 4 点のまま。§73.19.3)。
+ */
 export function rectToPolygon(shape: Mask2dShape): Mask2dShape {
   if (shape.type !== 'rect') return shape;
-  return { type: 'polygon', points: rectCornersContinuous(shape).map((c): Point2 => [c[0], wrapLonHigh(c[1])]) };
+  const [c0, c1, c2, c3] = rectCornersContinuous(shape) as [Point2, Point2, Point2, Point2];
+  const segs = Math.max(1, Math.ceil(rectLonSpan(shape) / 90 - EPS));
+  const along = (a: Point2, b: Point2): Point2[] => Array.from({ length: segs - 1 }, (_, i): Point2 => [a[0], a[1] + ((b[1] - a[1]) * (i + 1)) / segs]);
+  const all: Point2[] = [c0, ...along(c0, c1), c1, c2, ...along(c2, c3), c3];
+  return { type: 'polygon', points: all.map((c): Point2 => [c[0], wrapLonHigh(c[1])]) };
 }
 
 /** 辺 p → q(緯度経度の直線。経度は短い方の弧)を分けた点の列(端の 2 点を含み、3 点以上)。 */

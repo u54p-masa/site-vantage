@@ -12,7 +12,7 @@ import {
   rectToPolygon,
   removeVertex,
 } from '../../src/shared/mask-pano-shape.ts';
-import type { Mask2dShape, Point2 } from '../../src/shared/be-core.ts';
+import { mask2dContains, normalizeMask2dShape, type Mask2dShape, type Point2 } from '../../src/shared/be-core.ts';
 
 type Rect = Extract<Mask2dShape, { type: 'rect' }>;
 type Poly = Extract<Mask2dShape, { type: 'polygon' }>;
@@ -147,6 +147,20 @@ describe('UT-9653 removeVertex・rectToPolygon', () => {
   });
   it('b. 矩形を隅 0..3 の多角形にする(継ぎ目を跨げば経度を畳む)', () => {
     expect(rectToPolygon(rect(0, 10, 175, -175))).toEqual(poly([[0, 175], [0, -175], [10, -175], [10, 175]]));
+  });
+});
+
+describe('UT-9653 rectToPolygon: 幅の広い矩形でも矩形と同じ範囲(R8)', () => {
+  const inside = (shape: Mask2dShape, lat: number, lon: number): boolean => mask2dContains(normalizeMask2dShape({ id: 'x', shape }), lat, lon);
+  it('c. 幅 10°・179°・200°・350°(継ぎ目を跨ぐものを含む)で、格子の点の内外が矩形と多角形で一致し、多角形は問題なし', () => {
+    const cases: Rect[] = [rect(0, 10, 0, 10), rect(0, 10, 0, 179), rect(0, 10, 0, -160), rect(0, 10, 100, -110), rect(-5, 20, 10, 0), rect(0, 10, -170, 170)];
+    for (const r of cases) {
+      const p = rectToPolygon(r) as Poly;
+      expect(maskPanoProblem(p)).toBeNull();
+      for (let lat = -2; lat <= 12; lat += 1) for (let lon = -179; lon <= 180; lon += 7) expect([r, lat, lon, inside(p, lat, lon)]).toEqual([r, lat, lon, inside(r, lat, lon)]);
+    }
+    expect((rectToPolygon(rect(0, 10, 0, -160)) as Poly).points.length).toBe(8);
+    expect((rectToPolygon(rect(0, 10, 0, 90)) as Poly).points.length).toBe(4);
   });
 });
 
