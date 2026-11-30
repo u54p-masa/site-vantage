@@ -23,6 +23,7 @@ import { NodeCache } from './node-cache.ts';
 import type { DecodedNode } from './node-decode.ts';
 import type { NodePlan, NodeTree, ProxyPlan } from './node-tree.ts';
 import type { DrawnNode } from './pick.ts';
+import { cullNode, drawnNode, drawnNodeEntry, shownNodes } from './cloud-view-nodes.ts';
 import type { HierarchyChunk } from '../../shared/potree-hierarchy.ts';
 import { affineMatrix, siteBox, unionBoxes } from './site-fit.ts';
 import type { CloudPreviewJudge } from '../../shared/be-core.ts';
@@ -587,58 +588,17 @@ export class CloudView {
 
   /** 今見せているノード(詳細設計 §13.5.2)。配列は写さず参照を渡す。法線は拾う側の判定に使う(§12.12.3)。 */
   drawnNodes(): DrawnNode[] {
-    const out: DrawnNode[] = [];
-    for (const n of this.#cache.values()) {
-      const points = n.value;
-      if (!points.visible) continue;
-      const dataset = datasetOf(n.key);
-      const tree = this.#trees.get(dataset);
-      const group = this.#groups.get(dataset);
-      if (tree === undefined || group === undefined || !group.visible) continue;
-      const box = nodeBox(tree.rootBox, n.key.slice(n.key.indexOf('/') + 1));
-      const position = points.geometry.getAttribute('position');
-      const color = points.geometry.getAttribute('color');
-      const normal = points.geometry.getAttribute('normal');
-      out.push({ transform: group.matrix.elements, min: box.min, box, count: position.count, positions: position.array as Float32Array, colors: color.array, normals: normal === undefined ? null : (normal.array as Int8Array) });
-    }
-    return out;
+    return [...shownNodes(this.#cache.values(), this.#trees, this.#groups)].map(drawnNode);
   }
 
   /** 今見せているノードと法線(ドールハウスの試験の口が裏側の点を数える。詳細設計 §12.12.2)。 */
   cullNodes(): CullNode[] {
-    const out: CullNode[] = [];
-    for (const n of this.#cache.values()) {
-      const points = n.value;
-      if (!points.visible) continue;
-      const dataset = datasetOf(n.key);
-      const tree = this.#trees.get(dataset);
-      const group = this.#groups.get(dataset);
-      if (tree === undefined || group === undefined || !group.visible) continue;
-      const box = nodeBox(tree.rootBox, n.key.slice(n.key.indexOf('/') + 1));
-      const position = points.geometry.getAttribute('position');
-      const normal = points.geometry.getAttribute('normal');
-      out.push({ transform: group.matrix.elements, min: box.min, box, count: position.count, positions: position.array as Float32Array, colors: points.geometry.getAttribute('color').array, normals: normal === undefined ? null : (normal.array as Int8Array) });
-    }
-    return out;
+    return [...shownNodes(this.#cache.values(), this.#trees, this.#groups)].map(cullNode);
   }
 
   /** 今見せているノードをデータセットとノードの名前と組で(部材の残差の色。詳細設計 §18.5.5)。 */
   drawnNodeEntries(): { readonly dataset: number; readonly name: string; readonly node: DrawnNode }[] {
-    const out: { readonly dataset: number; readonly name: string; readonly node: DrawnNode }[] = [];
-    for (const n of this.#cache.values()) {
-      const points = n.value;
-      if (!points.visible) continue;
-      const dataset = datasetOf(n.key);
-      const tree = this.#trees.get(dataset);
-      const group = this.#groups.get(dataset);
-      if (tree === undefined || group === undefined || !group.visible) continue;
-      const name = n.key.slice(n.key.indexOf('/') + 1);
-      const box = nodeBox(tree.rootBox, name);
-      const position = points.geometry.getAttribute('position');
-      const color = points.geometry.getAttribute('color');
-      out.push({ dataset, name, node: { transform: group.matrix.elements, min: box.min, box, count: position.count, positions: position.array as Float32Array, colors: color.array } });
-    }
-    return out;
+    return [...shownNodes(this.#cache.values(), this.#trees, this.#groups)].map(drawnNodeEntry);
   }
 
   /** 見せているノードの組を数え直し、変わっていれば版を進める。 */
