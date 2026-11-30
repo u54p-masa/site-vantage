@@ -10,6 +10,7 @@ import { CropPopover } from './crop-popover.ts';
 import type { PaneSlot } from '../../shared/center-layout.ts';
 import type { CloudProjection } from '../../shared/cloud-display.ts';
 import type { OrientButton } from '../view/cloud-preset.ts';
+import { CloudOverlapService } from '../services/cloud-overlap.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { ViewOpsMenu, parseViewOp, viewOpsPairs, type ViewOpsContent } from './view-ops-menu.ts';
 
@@ -81,7 +82,7 @@ export type ViewToolbarAction =
             <!-- 表示設定の副ボタン。ドールハウス表示の入切はこのパネルのエッジの強調の上の行(プライマリと同じ。2026-11-07 ユーザー指示)。点群の表示の間だけ押せる。 -->
             <button type="button" class="btn caret" [attr.data-testid]="id('view-kind-cloud-settings')" data-display-toggle aria-haspopup="dialog" [class.on]="s().source === 'cloud'" [class.open]="displayOpen() && s().source === 'cloud'" [attr.aria-expanded]="displayOpen() && s().source === 'cloud'" [disabled]="s().source !== 'cloud'" [title]="i18n.t('view.displayMenu')" [attr.aria-label]="i18n.t('view.displayMenu')" (click)="displayOpen.set(!displayOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
             @if (displayOpen() && s().source === 'cloud') {
-              <sv-display-popover [prefix]="prefix()" [display]="s().display" [dollhouse]="dollhouseRow()" (displayChange)="emit({ kind: 'display', patch: $event })" (dollhouseChange)="onDollhouse($event)" (closed)="displayOpen.set(false)" />
+              <sv-display-popover [prefix]="prefix()" [display]="s().display" [dollhouse]="dollhouseRow()" [overlap]="overlap.row()" (displayChange)="emit({ kind: 'display', patch: $event })" (dollhouseChange)="onDollhouse($event)" (overlapChange)="overlap.setEnabled($event)" (closed)="displayOpen.set(false)" />
             }
           </div>
         </div>
@@ -188,6 +189,8 @@ export class ViewToolbar {
   /** パノラマの主ボタン(と副ボタン)が押せないか。 */
   protected readonly panoDisabled = computed(() => this.s().source !== 'pano' && !this.s().canPano);
   protected readonly i18n = inject(I18nService);
+  /** 重なりの整理(アプリ全体で 1 つの設定なので、ペインの状態でなくサービスの行をそのまま渡す。詳細設計 §74.5.2)。 */
+  protected readonly overlap = inject(CloudOverlapService);
   /** testid の前置き(pane-<位置>-)。 */
   readonly prefix = input.required<string>();
   readonly slot = input.required<string>();

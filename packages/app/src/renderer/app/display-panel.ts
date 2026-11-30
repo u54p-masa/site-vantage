@@ -1,7 +1,7 @@
 // 表示設定のパネル(機能設計 §2.6・§21.11・§47.2、詳細設計 §22.9・§47.6)。値は入力 display で受け、変更は displayChange で返す(2026-11-07 にペインごとの表示設定にした。帯の「⋯」は display-popover.ts が包む。右パネルの「表示」の区画(primary-display-panel.ts)は 2026-11-07 に除いた)。
 // 並び(2026-11-07 ユーザー指示): 「点群品質の設定」→ 表示クオリティのプリセット 4 つ(3D モデルの操作パネルのショートカット model3d-ops-panel.ts の .mode-shortcut-grid と同じ格子のボタン。アイコンの下に文字)→
 // 「詳細設定」で開閉する範囲・詳細度・最小ノードサイズ・上限 → 「点群表示の設定」→ 点群表示のプリセット 3 つ(カラー・データセット・X-Ray。pane-display.ts の DISPLAY_PRESETS)→ 「詳細設定」で開閉する点の色・透明度・点の大きさの方式・点の大きさ →
-// プリセットと別の項目(ドールハウス表示・エッジの強調・背景色。ドールハウスは入力 dollhouse を渡したときだけ出す)。上限もペインごと(全ペイン共通の項目は無い)。ロケーションマーカーの遮蔽はこのパネルでなく帯のアイコンボタン(§20.5.12)。2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。
+// プリセットと別の項目(ドールハウス表示・重なりの整理・エッジの強調・背景色。ドールハウスは入力 dollhouse、重なりの整理は入力 overlap を渡したときだけ出す。§74.5.2)。上限もペインごと(全ペイン共通の項目は無い)。ロケーションマーカーの遮蔽はこのパネルでなく帯のアイコンボタン(§20.5.12)。2026-11-05 に「表示の設定」の区画(settings-panel.ts)から分けた。
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { BACKGROUND_PRESETS, DEFAULT_BACKGROUND, SETTINGS_LIMITS } from '../../shared/bridge-api.ts';
 import {
@@ -21,6 +21,7 @@ import {
   presetPatch,
   qualityValuePatch,
 } from '../../shared/cloud-display.ts';
+import type { OverlapRow } from '../services/cloud-overlap.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { DISPLAY_PRESET_IDS, type DisplayPresetId, type PaneDisplay, type PaneDisplayPatch, POINT_BUDGET_OPTIONS, displayPresetPatch, matchingDisplayPreset } from '../../shared/pane-display.ts';
 
@@ -129,6 +130,16 @@ export interface DollhouseRow {
           <span>{{ i18n.t('view.dollhouseDisplay') }}</span>
         </label>
       }
+      <!-- 重なりの整理(アプリ全体で 1 つの設定。行は入力 overlap で受け、null(機能の口が偽のサイト・右パネル)なら出さない。進み具合はチェックの横。詳細設計 §74.5.2)。 -->
+      @if (overlap(); as o) {
+        <label class="field check" [title]="i18n.t('settings.cloudOverlapTitle')">
+          <input type="checkbox" data-testid="cloud-overlap" [checked]="o.on" (change)="onOverlap($event)" />
+          <span>{{ i18n.t('settings.cloudOverlap') }}</span>
+          @if (o.status; as st) {
+            <span data-testid="cloud-overlap-status">{{ overlapStatus(st) }}</span>
+          }
+        </label>
+      }
       <label class="field check">
         <input type="checkbox" data-testid="cloud-edl" [checked]="edl()" (change)="onEdl($event)" />
         <span>{{ i18n.t('settings.edl') }}</span>
@@ -186,6 +197,10 @@ export class DisplayPanel {
   readonly dollhouse = input<DollhouseRow | null>(null);
   /** ドールハウス表示の入切(真 = ドールハウス)。 */
   readonly dollhouseChange = output<boolean>();
+  /** 重なりの整理の行(CloudOverlapService.row)。null なら行を出さない(詳細設計 §74.5.2)。 */
+  readonly overlap = input<OverlapRow | null>(null);
+  /** 重なりの整理の入切。 */
+  readonly overlapChange = output<boolean>();
   protected readonly limits = SETTINGS_LIMITS;
   protected readonly colorModes = POINT_COLOR_MODES;
   protected readonly colorModeLabels: Readonly<Record<PointColorMode, string>> = { rgb: 'settings.pointColorRgb', dataset: 'settings.pointColorDataset', mono: 'settings.pointColorMono' };
@@ -245,6 +260,16 @@ export class DisplayPanel {
 
   protected onDollhouse(e: Event): void {
     this.dollhouseChange.emit((e.target as HTMLInputElement).checked);
+  }
+
+  protected onOverlap(e: Event): void {
+    this.overlapChange.emit((e.target as HTMLInputElement).checked);
+  }
+
+  /** 重なりの整理の進み具合と知らせの文(§74.5.2)。 */
+  protected overlapStatus(st: NonNullable<OverlapRow['status']>): string {
+    if (st.kind === 'counting') return this.i18n.t('settings.cloudOverlapCounting', { percent: st.percent });
+    return this.i18n.t(st.kind === 'tooMany' ? 'settings.cloudOverlapTooMany' : 'settings.cloudOverlapStopped');
   }
 
   /** 透明度の確定(範囲の端と刻みへ丸め、数でなければ今の値へ戻す)。 */

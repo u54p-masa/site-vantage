@@ -225,3 +225,59 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
 - `DrawnNode.drops?: Uint8Array | null`: `drawnNodes()` は入で表があり印の付いたノードにだけ、そのノードの `svOverlap` の配列(写さず参照)を添える。切・表なし・印なしのノードには添えない。
 - `pickCloudPoint`・平行投影の拾い(`pickCloudPointOrtho`)は `drops[i] === OVERLAP_MARK.drop` の点を飛ばす(なし・勝ちの点は拾う)。描いている印と同じ配列を見るので、当て直しの途中でも描いた通りに拾う。
 - 「拾う所」は点を拾う所(計測の点・クリックで当てる所。`cloudPickable` を通るもの)だけ。`drawnNodes()` を読むほかの所(断面の `SectionScan`、面の当てはめ `fitPlaneAt`、見通し `sightLine`)は負けの点を外さない。マスクの切り取りの点(§73.16.4)もこれらから外していないのと同じ扱い。`volumeDrawnNodes`・`cullNodes`・`drawnNodeEntries` には `drops` を添えない。
+
+### 74.5. レンダラのサービス・吹き出しの行・試験の口
+
+入切・始める・隠したデータセット・表を引く・進み具合と知らせ・吹き出しの行・試験の口を、レンダラのサービス `CloudOverlapService` が持つ。bundle-editor の `renderer/services/cloud-overlap.service.ts` は入切を localStorage に覚えていたが、SiteVantage は設定 `cloudOverlap`(§74.3.3。アプリ全体で 1 つ)に替えた。
+
+| ファイル(`packages/app/src/`) | 持つもの |
+|---|---|
+| `renderer/services/cloud-overlap.service.ts` | `OverlapRow`・`CloudOverlapDeps`・`CloudOverlapService`(§74.5.1・§74.5.2・§74.5.4)・`OverlapJudgeLink`(§74.5.3) |
+| `renderer/app.config.ts` | `CloudOverlapService` を作り、`bridge.onOverlap` を `event` へ、`effect(() => overlap.sync())` をつなぎ、起動の初めに作る(`MaskPreviewService` の後) |
+| `renderer/app/display-panel.ts`・`display-popover.ts` | 入力 `overlap: OverlapRow \| null` と出力 `overlapChange`(§74.5.2) |
+| `renderer/app/viewport.ts`・`view-toolbar.ts` | 吹き出しへ `[overlap]="overlap.row()"`・`(overlapChange)="overlap.setEnabled($event)"`。viewport は判定と入切を点群へ渡し(§74.5.3)、試験の口 `overlap()` を置く(§74.5.4) |
+| `shared/test-probe.ts`・`main/test-hooks.ts`・`main/main.ts` | `CloudOverlapProbe`・`parseOverlapProbe`・`RENDERER_OVERLAP_EXPRESSION`、main の口 `overlap()` と `readRendererOverlap` の配線(§74.5.4) |
+
+#### 74.5.1. 始める・隠す・表を引く
+
+`CloudOverlapService` は Angular の effect を持たない素の部品で、`app.config` の工場が `sync()` を effect から、`event()` を `onOverlap` から呼ぶ。サイトは `{ handle: openHandle, overlap: capabilities().overlap, datasets }` で受ける(`SiteService.handle` は signal でないので使わない)。
+
+- 追う handle は、`overlap()` が真なら `handle()`、偽なら null。**偽のサイト(IVION)では `overlap:` の IPC を 1 つも出さない**(知らせも捨てる)。
+- 追う handle が替わる・閉じる(null)と、判定・状態・進み具合・始めた印・送った隠した列・引いている表を捨てる。引いている途中の表の応えは、追い直すたびに進める番号で見分けて捨てる。
+- 隠す: `datasets()` の `visible` が偽の行の id(昇順)が、この handle で最後に送った列と違えば `overlapHidden(handle, ids)` を送る。**入切によらず**送り、隠すだけでは始めない(main・読み取りプロセスも始めない。§74.3.1)。読み取りプロセスは開くたびに何も隠さずに始まるので、送った列の初めは空(何も隠していなければ送らない)。
+- 始める: **入のときだけ**、handle ごとに 1 度 `overlapStart(handle)` を送る。開いたときに入なら開いてすぐ、切で開いたなら入にしたときに送る。切にしても止めず、入 → 切 → 入でも送り直さない(設計 §5.12「入のときだけ数える」)。
+- 知らせ `event(e)`: 追う handle でなければ捨てる。`state`・`percent` を写し、知らせで見た最も新しい世代を覚える。それが持っている判定の世代(無ければ 0)より新しければ `overlapTable(handle)` で引く。
+  - 引いている間に新しい世代が来たら、引き終えた後に**もう 1 度だけ**引く(途中の表は飛ぶ)。引いた表が待っている世代まで届いていれば引き直さない。
+  - 応えが失敗(閉じるのと競った `aborted` など)なら捨てる。知らせを出さず、引き直さない(次の知らせで引く)。
+  - 応えの表が持っている判定より新しければ、`{ generation, grid, table: new WinnerTable(view.table) }` を判定にする(wire から作るだけ。`build` を呼ばない。§74.1.2)。表が無い(null)なら判定は null のまま。
+- `setEnabled(on)`: 今と違えば設定へ `{ cloudOverlap: on }` を書く(`SettingsService.patch`)。`enabled` は設定の `cloudOverlap` の computed。
+
+#### 74.5.2. 吹き出しの行
+
+- `OverlapRow { on; status }`。`row()` は `overlap()` が偽なら null(行を出さない)。`status` は状態から決め、入切によらない(数えている間は切でも数えが進むため)。
+
+| 状態 | `status` | 出す文 |
+|---|---|---|
+| `preparing`・`counting` | `{ kind: 'counting', percent }` | `settings.cloudOverlapCounting`「数え中 {percent} %」 |
+| `tooMany` | `{ kind: 'tooMany' }` | `settings.cloudOverlapTooMany` |
+| `stopped` | `{ kind: 'stopped' }` | `settings.cloudOverlapStopped` |
+| `done`・まだ知らせが無い | null | 出さない |
+
+- 置き場は点群の表示の吹き出し(`sv-display-panel`)の、ドールハウス表示の行の後・「エッジの強調」の前。`@if (overlap(); as o)` の中の `label.field.check`(エッジの強調のチェックと同じ class。新しい色・大きさを足さない)に、`data-testid="cloud-overlap"` のチェック(`checked` は `o.on`)・名前 `settings.cloudOverlap`・ツールチップ `settings.cloudOverlapTitle`・`status` があるときだけその横に `data-testid="cloud-overlap-status"` の文を置く。右パネルの「表示」の区画は行を渡さないので出さない。
+- 主の画面(`viewport.ts`)とペインの帯(`view-toolbar.ts`)の吹き出しの両方に、同じ `overlap.row()` を渡し、`overlapChange` を `overlap.setEnabled` へつなぐ。設定はアプリ全体で 1 つなので、帯は `CloudOverlapService` を inject し、ペインの状態(`ViewToolbarState`)・操作(`ViewToolbarAction`)に項目を足さない。
+
+#### 74.5.3. 点群へ渡す
+
+CloudView は 1 つ(主の controller の `view`。ペインも同じ CloudView を描く)。viewport の 2 つの effect で渡し、controller の作り直しでも当て直す。
+
+- 判定: `controller()`・`site.openHandle()`・`overlap.judge()` を読み、`OverlapJudgeLink.apply(view, handle, judge)` を呼んで描き直しを求める。`OverlapJudgeLink` は handle が前と違えば(替わった・閉じた)先に `setOverlapJudge(null)` を渡して全ノードの印と世代を外し、それから `setOverlapJudge(judge)` を渡す。新しい handle の最初の表の世代(1 から)が、ノードに押した前の handle の世代と重なって古い印が残らないため(§74.4.3)。サービスも handle が替われば判定を null にするが、知らせと表の応えは非同期なので、effect が null を見ずに次の判定だけを見る場合に備える。
+- 入切: `controller()`・`overlap.enabled()` を読み、`view.setOverlapOn(on)`(uniform を書くだけ。§74.4.2)を呼んで描き直しを求める。
+
+#### 74.5.4. 試験の口
+
+- レンダラ `overlap(): CloudOverlapProbe | null`(3D 表示が無ければ null)= `{ ...CloudOverlapService.probe(), ...CloudView.overlapStats }`。
+- `CloudOverlapProbe { on; state: OverlapState | 'off'; percent; generation; resumedLevels: number | null; levelsTotal; applied; marked; dropped }`。
+  - `on` は設定の入切。`state` は今の handle の最後の知らせの状態(まだ無ければ `'off'`)、`percent`・`levelsTotal` も最後の知らせの値(無ければ 0)。
+  - `generation` は当てている判定の世代(無ければ 0)。`resumedLevels` は今の handle の最初の `counting`・`done` の知らせの `levelsDone`(キャッシュから読み直した段の数。まだ無ければ null)。
+  - `applied`・`marked`・`dropped` は `CloudView.overlapStats`(§74.4.3)。
+- main は `RENDERER_OVERLAP_EXPRESSION`(`globalThis.__siteVantageTestRenderer?.overlap?.() ?? null`)を `executeJavaScript` で読み(`main.ts` の `readRendererOverlap`)、`parseOverlapProbe` を通して返す(`mask()` と同じ作り)。`parseOverlapProbe` は鍵の過不足・知らない状態・0〜100 の整数でない `percent`・0 以上の整数でない数・真偽でない値で null。

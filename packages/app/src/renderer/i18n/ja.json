@@ -176,6 +176,11 @@
     "pointColorDataset": "データセットの色",
     "pointColorMono": "単色",
     "edl": "エッジの強調",
+    "cloudOverlap": "重なりの整理",
+    "cloudOverlapTitle": "データセットの点群が重なる所で、点の多いデータセットだけを描きます(表示だけ。書き出しには効きません)",
+    "cloudOverlapCounting": "数え中 {percent} %",
+    "cloudOverlapTooMany": "データセットが 254 を超えるので、重なりを整理できません",
+    "cloudOverlapStopped": "途中で止まりました",
     "pointTransparency": "点の透明度 (%)",
     "quality": "表示クオリティ",
     "qualityPreset": {

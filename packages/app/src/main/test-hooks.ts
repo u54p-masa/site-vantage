@@ -28,6 +28,8 @@ import {
   parseCadConvertProbe,
   parseHideVolumeProbe,
   parseMaskProbe,
+  parseOverlapProbe,
+  type CloudOverlapProbe,
   parseMeshLayerProbe,
   parseMeshRunProbe,
   parseMeshTiledLayerProbe,
@@ -438,6 +440,8 @@ export interface TestHooks {
   hideVolume(): Promise<HideVolumeProbe | null>;
   /** レンダラのマスクの口(hideVolume と同じ作り。詳細設計 §73.6.3)。読めなければ null。 */
   mask(): Promise<MaskProbe | null>;
+  /** レンダラの重なりの整理の口(mask と同じ作り。詳細設計 §74.5.4)。読めなければ null。 */
+  overlap(): Promise<CloudOverlapProbe | null>;
   /** レンダラの CAD 変換の部品の口(aiRun と同じ作り。詳細設計 §67.9)。読めなければ null。 */
   cadConvert(): Promise<CadConvertProbe | null>;
   /** マスクのヘルパーの状態と pid(詳細設計 §73.12.6)。配線していなければ null。 */
@@ -488,6 +492,8 @@ export interface TestHookDeps {
   readonly readRendererHideVolume?: () => Promise<unknown>;
   /** レンダラのマスクの口を読む(式は test-probe.ts の RENDERER_MASK_EXPRESSION)。配線していなければ省く(口は null を返す)。 */
   readonly readRendererMask?: () => Promise<unknown>;
+  /** レンダラの重なりの整理の口を読む(式は test-probe.ts の RENDERER_OVERLAP_EXPRESSION)。配線していなければ省く(口は null を返す)。 */
+  readonly readRendererOverlap?: () => Promise<unknown>;
   /** レンダラの CAD 変換の部品の口を読む(式は test-probe.ts の RENDERER_CAD_CONVERT_EXPRESSION)。配線していなければ省く(口は null を返す)。 */
   readonly readRendererCad?: () => Promise<unknown>;
   /** 写真・地図の通信と引き当ての数(ViewerService.stats)。配線していなければ省く。 */
@@ -558,6 +564,7 @@ export function createTestHooks(deps: TestHookDeps): TestHooks {
     bimLayer: () => readParsed(() => deps.readRendererBim?.() ?? Promise.resolve(null), parseBimLayerProbe),
     hideVolume: () => readParsed(() => deps.readRendererHideVolume?.() ?? Promise.resolve(null), parseHideVolumeProbe),
     mask: () => readParsed(() => deps.readRendererMask?.() ?? Promise.resolve(null), parseMaskProbe),
+    overlap: () => readParsed(() => deps.readRendererOverlap?.() ?? Promise.resolve(null), parseOverlapProbe),
     cadConvert: () => readParsed(() => deps.readRendererCad?.() ?? Promise.resolve(null), parseCadConvertProbe),
     maskService: () => deps.maskService?.probe() ?? null,
     maskServiceKill: () => deps.maskService?.kill() ?? false,

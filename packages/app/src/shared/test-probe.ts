@@ -8,6 +8,7 @@ import type { CropController } from '../renderer/view/crop-controller.ts';
 import { isHideFillMode, type HideFillMode } from './bridge-api.ts';
 import type { CropBox } from './crop.ts';
 import { MASK_SERVICE_STATES, type MaskServiceState } from './mask-service-api.ts';
+import { isOverlapState, type OverlapState } from './overlap-api.ts';
 import type { MeasureController } from '../renderer/view/measure-controller.ts';
 import type { MeasureValues } from '../renderer/view/measure-math.ts';
 import type { MeasureKind, MeasurePoint, Measurement } from './measure.ts';
@@ -679,6 +680,29 @@ export interface MaskPanoRendererProbe {
 
 export const RENDERER_MASK_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.mask?.() ?? null';
 
+/**
+ * 重なりの整理の口(詳細設計 §74.5.4)。on・state・percent・generation・resumedLevels・levelsTotal は CloudOverlapService.probe、applied・marked・dropped は CloudView.overlapStats。
+ * state はまだ知らせが無ければ 'off'。generation は当てている表の世代(無ければ 0)。resumedLevels は最初の counting・done の知らせの levelsDone(まだ無ければ null)。
+ */
+export interface CloudOverlapProbe {
+  readonly on: boolean;
+  readonly state: OverlapState | 'off';
+  readonly percent: number;
+  readonly generation: number;
+  readonly resumedLevels: number | null;
+  readonly levelsTotal: number;
+  readonly applied: boolean;
+  readonly marked: number;
+  readonly dropped: number;
+}
+
+/** renderer の重なりの整理の口(3D 表示が無ければ null)。 */
+export interface CloudOverlapRendererProbe {
+  overlap(): CloudOverlapProbe | null;
+}
+
+export const RENDERER_OVERLAP_EXPRESSION = 'globalThis.__siteVantageTestRenderer?.overlap?.() ?? null';
+
 const OUTLINE_KEYS = ['id', 'segments', 'points', 'origin', 'orientationDeg', 'color', 'widthPx'] as const;
 const PROBE_KEYS = ['outlines', 'preview', 'session', 'handles', 'grip', 'gizmoHandles', 'proxy', 'plate', 'axes', 'hoverId', 'panel', 'fill', 'points'] as const;
 const FILL_FACE_KEYS = ['id', 'preview', 'bottom', 'top', 'sides'] as const;
@@ -877,6 +901,18 @@ export function parseMaskProbe(value: unknown): MaskProbe | null {
   if (c === null || typeof c['on'] !== 'boolean' || typeof c['busy'] !== 'boolean' || typeof c['failed'] !== 'boolean' || typeof c['applied'] !== 'boolean') return null;
   const cloudPreview = { on: c['on'], busy: c['busy'], failed: c['failed'], applied: c['applied'] };
   return { status, rows, masks2dCount, editing, hoverId, outlines, preview, service: v['service'], counts, panoPreview, overlay, cloudPreview };
+}
+
+const OVERLAP_PROBE_KEYS = ['on', 'state', 'percent', 'generation', 'resumedLevels', 'levelsTotal', 'applied', 'marked', 'dropped'] as const;
+
+/** overlap の戻りを確かめる(詳細設計 §74.5.4)。キーの過不足・知らない状態・0〜100 でない percent・型の違う値は null。 */
+export function parseOverlapProbe(value: unknown): CloudOverlapProbe | null {
+  const v = probeRecord(value, OVERLAP_PROBE_KEYS);
+  if (v === null) return null;
+  const { on, state, percent, generation, resumedLevels, levelsTotal, applied, marked, dropped } = v;
+  if (typeof on !== 'boolean' || typeof applied !== 'boolean' || !(state === 'off' || isOverlapState(state))) return null;
+  if (!probeCount(percent) || percent > 100 || !probeCount(generation) || !(resumedLevels === null || probeCount(resumedLevels)) || !probeCount(levelsTotal) || !probeCount(marked) || !probeCount(dropped)) return null;
+  return { on, state, percent, generation, resumedLevels, levelsTotal, applied, marked, dropped };
 }
 
 /** hideVolume().points を確かめる(詳細設計 §62.26.7)。キーの過不足・真偽でない値・知らない理由は null。 */
@@ -1118,7 +1154,7 @@ export interface CenterLayoutRendererProbe {
   panes3d(): Pane3dProbe[];
 }
 
-export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<HideVolumeRendererProbe>, Partial<MaskRendererProbe>, Partial<MaskPanoRendererProbe>, Partial<CadConvertRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {
+export interface RendererProbe extends Partial<Model3dRendererProbe>, Partial<AiRendererProbe>, Partial<PlateRendererProbe>, Partial<MeshRendererProbe>, Partial<MeshTiledRendererProbe>, Partial<BimRendererProbe>, Partial<HideVolumeRendererProbe>, Partial<MaskRendererProbe>, Partial<MaskPanoRendererProbe>, Partial<CloudOverlapRendererProbe>, Partial<CadConvertRendererProbe>, Partial<PanoMapRendererProbe>, Partial<CloudDisplayRendererProbe>, Partial<CenterLayoutRendererProbe> {
   /** 3D 表示ができる前は null。 */
   memoryBudget(): RendererBudget | null;
   /** 3D 表示ができる前は null。 */

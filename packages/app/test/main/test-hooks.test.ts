@@ -22,7 +22,7 @@ import { FakeProvider } from './ai/fake-provider.ts';
 import { probeValue } from './ai/install-fixtures.ts';
 import { healthValue } from './ai/process-fakes.ts';
 import { ok } from '../../src/shared/result.ts';
-import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_CAD_CONVERT_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, RENDERER_MASK_EXPRESSION, RENDERER_PLATE_RUN_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
+import { RENDERER_AI_RUN_EXPRESSION, RENDERER_AI_WORK_FILES_EXPRESSION, RENDERER_BUDGET_EXPRESSION, RENDERER_CAD_CONVERT_EXPRESSION, RENDERER_FRAME_TIMES_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, RENDERER_MASK_EXPRESSION, RENDERER_OVERLAP_EXPRESSION, RENDERER_PLATE_RUN_EXPRESSION, RENDERER_VOLUME_EXPRESSION } from '../../src/shared/test-probe.ts';
 import { MARK, NODE_COMPRESSED, NODE_PLAIN, makeBackend, secretRoutes } from './backend-harness.ts';
 import { bootMain } from './fake-electron.ts';
 import { useTmp } from './helpers.ts';
@@ -93,7 +93,7 @@ describe('UT-6507 readTestOptions は SITE_VANTAGE_TEST_CENTER_LAYOUT が legacy
 
 const NO_STATS = { mainQueuedBytes: 0, completedRequests: 0, decompressedCount: 0 };
 const HOOK_NAMES = [
-  'ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'bimLayer', 'bimRun', 'blocked', 'cacheStats', 'cadConvert', 'failNextDbWrite', 'frameTimes', 'hideVolume', 'ipcLog', 'mask', 'maskService', 'maskServiceKill', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'plateRun',
+  'ai', 'aiRun', 'aiWorkFiles', 'allowlist', 'bimLayer', 'bimRun', 'blocked', 'cacheStats', 'cadConvert', 'failNextDbWrite', 'frameTimes', 'hideVolume', 'ipcLog', 'mask', 'maskService', 'maskServiceKill', 'memoryBudget', 'meshLayer', 'meshRun', 'meshTiledLayer', 'meshTiledRun', 'overlap', 'plateRun',
   'plates', 'secretProbe', 'setTokens', 'storageFault', 'storageRecover', 'storageStats', 'takeOpenedUrls', 'tokenStats', 'viewerStats', 'volumeResult',
 ];
 const NO_MODEL3D_STATS = { writers: 0, copies: 0, watches: 0, recovered: { runs: 0, removed: 0, completed: 0 } };
@@ -428,12 +428,12 @@ describe('UT-371 allowlist は通信専用セッションの許可のオリジ�
 });
 
 describe('UT-372 main.ts は有効のときだけ読み取りの口を配線し、IPC と auth:changed を伏せて控える', () => {
-  it('32 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、写真と地図の viewerStats と、スペースクリアの枠線の hideVolume と、マスクの mask・maskService・maskServiceKill と、CAD 変換の部品の cadConvert)を置き、どの戻りにも秘密の値が無い', async () => {
+  it('33 の口(本体の 8 つと volumeResult・cacheStats・storageFault・storageStats・storageRecover と、AI の ai・aiRun・frameTimes・aiWorkFiles と、プレートの plates・failNextDbWrite・plateRun と、メッシュ化の meshRun・meshLayer と、タイル化メッシュの meshTiledRun・meshTiledLayer と、部材の当てはめの bimRun・bimLayer と、写真と地図の viewerStats と、スペースクリアの枠線の hideVolume と、マスクの mask・maskService・maskServiceKill と、重なりの整理の overlap と、CAD 変換の部品の cadConvert)を置き、どの戻りにも秘密の値が無い', async () => {
     vi.stubEnv(TEST_HOOKS_ENV, '1');
     vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
     const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({ '/api/sites': () => json([{ id: 7, name: 'S', description: '' }]) }).fetch });
     const hooks = hooksGlobal()!;
-    expect(HOOK_NAMES).toHaveLength(32);
+    expect(HOOK_NAMES).toHaveLength(33);
     expect(Object.keys(hooks).sort()).toEqual(HOOK_NAMES);
     hooks.setTokens('https://x.example', { accessToken: MARK.access, refreshToken: MARK.refresh });
     const list = (await fake.invoke('instances:list')) as { value: { instances: { id: string }[] } };
@@ -511,6 +511,28 @@ describe('UT-9489 main の試験の口 mask() はレンダラの式を評価し�
     expect(await hooks.mask()).toBeNull();
     exec.mockResolvedValueOnce({ ...value, rows: [{ ...row, summary: ['x'] }] });
     expect(await hooks.mask()).toBeNull();
+  });
+});
+
+describe('UT-9793 main の試験の口 overlap() はレンダラの式を評価して parseOverlapProbe を通した値を返し、層が無い・形が合わないときは null。main.ts が式を配線する(詳細設計 §74.5.4)', () => {
+  it('UT-9793 a. 形の合う値 b. null c. 鍵の欠けた値', async () => {
+    vi.stubEnv(TEST_HOOKS_ENV, '1');
+    vi.stubEnv('SITE_VANTAGE_TEST_INFERENCE_ROOT', tmp());
+    const fake = await bootMain({ buildFlag: true, userData: tmp(), fetch: fakeFetch({}).fetch });
+    const hooks = hooksGlobal()!;
+    const exec = vi.mocked(fake.webContents()!.executeJavaScript);
+    const value = { on: true, state: 'counting', percent: 37, generation: 1, resumedLevels: 0, levelsTotal: 6, applied: true, marked: 10, dropped: 3 };
+    exec.mockResolvedValueOnce(value);
+    expect(await hooks.overlap()).toEqual(value);
+    expect(exec).toHaveBeenLastCalledWith(RENDERER_OVERLAP_EXPRESSION);
+    exec.mockResolvedValueOnce(null);
+    expect(await hooks.overlap()).toBeNull();
+    const { dropped: _d, ...partial } = value;
+    exec.mockResolvedValueOnce(partial);
+    expect(await hooks.overlap()).toBeNull();
+  });
+  it('UT-9793 d. 配線していなければ null', async () => {
+    expect(await createTestHooks(hookDeps()).overlap()).toBeNull();
   });
 });
 

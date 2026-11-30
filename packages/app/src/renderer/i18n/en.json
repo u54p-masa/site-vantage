@@ -176,6 +176,11 @@
     "pointColorDataset": "Dataset color",
     "pointColorMono": "Mono",
     "edl": "Edge enhancement (EDL)",
+    "cloudOverlap": "Overlap cleanup",
+    "cloudOverlapTitle": "Where dataset point clouds overlap, draw only the dataset with more points (display only; export is not affected)",
+    "cloudOverlapCounting": "Counting {percent} %",
+    "cloudOverlapTooMany": "Overlap cleanup is unavailable because there are more than 254 datasets",
+    "cloudOverlapStopped": "Stopped partway",
     "pointTransparency": "Transparency (%)",
     "quality": "Display quality",
     "qualityPreset": {

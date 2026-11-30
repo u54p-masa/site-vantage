@@ -2,6 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 4(UT-9770〜UT-9781): レンダラの点の印・描き分け・当て方・拾い方(§74.4)。UT-9770 は bundle-editor の UT-2063、UT-9772 は UT-1881 を移した。
 # UT-9773・UT-9775〜UT-9780 は bundle-editor の UT-1898・UT-1882・UT-1880 を元に新しい口で書き直した。読み取り側への問い直しの UT-1897・UT-2057 と、問い直しを捨てる UT-1882 の 3 つ目は、主題(読み取り側が印を作る)が無くなったので移さない。
+# タスク 5(UT-9782〜UT-9793): レンダラのサービス・吹き出しの行・配線・試験の口(§74.5)。bundle-editor の cloud-overlap.service.test.ts(localStorage の入切)は、入切を設定の cloudOverlap に替えたので移さない。
 cases:
   - id: UT-9770
     type: blackbox
@@ -155,3 +156,148 @@ cases:
     implemented: true
     input: "src/renderer の下の .ts を全部読む"
     expected: "WinnerTable.build・newKeys(・SharedArrayBuffer がどこにも無い。cloud-overlap.ts を読んでいる"
+  - id: UT-9782
+    type: blackbox
+    title: "機能の口(capabilities.overlap)が偽のサイトでは、行が null で overlap: の IPC を 1 つも出さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/cloud-overlap.service.ts の CloudOverlapService の sync・event・row"
+    design_ref: "detailed-design.md §74.5.1"
+    spec_file: packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    implemented: true
+    input: "overlap 偽・handle 7・入で、sync・データセット 1 を隠す・世代 1 の done の知らせ・切・入を順に"
+    expected: "row() は null、overlapStart・overlapHidden・overlapTable を 1 度も呼ばない、state・judge は null"
+  - id: UT-9783
+    type: blackbox
+    title: "overlapStart は入のときだけ handle ごとに 1 度送る(切にしても止めず、入 → 切 → 入でも送り直さない)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/cloud-overlap.service.ts の CloudOverlapService の sync"
+    design_ref: "detailed-design.md §74.5.1"
+    spec_file: packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    implemented: true
+    input: "a. 入で sync を 2 回 b. 切で sync、setEnabled(true) の後に sync c. 入 → 切 → 入、閉じて handle 8 を開く d. handle なし"
+    expected: "a. 1 度(handle 7) b. 切の間は 0、設定へ cloudOverlap: true を書いた後に 1 度 c. handle 7 で 1 度、handle 8 でもう 1 度 d. 0"
+  - id: UT-9784
+    type: blackbox
+    title: "隠した行の id が変わるたび、入切によらず overlapHidden を送り、隠すだけでは始めない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/cloud-overlap.service.ts の CloudOverlapService の sync"
+    design_ref: "detailed-design.md §74.5.1"
+    spec_file: packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    implemented: true
+    input: "a. 切で、何も隠さない → id 3・2 を隠す(sync 2 回)→ 全部見せる b. 入で id 1 を隠し、handle 9 へ替える"
+    expected: "a. 何も隠していなければ送らない。[2, 3] を 1 度(昇順)、全部見せると [] を 1 度。overlapStart は呼ばない b. (7, [1])・(9, [1])"
+  - id: UT-9785
+    type: blackbox
+    title: "知らせの世代が持っている表より新しいときだけ overlap:table で引き、wire から new WinnerTable で判定を作る(引いている間に来たら終えた後に 1 度だけ引き直す)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/cloud-overlap.service.ts の CloudOverlapService の event・judge"
+    design_ref: "detailed-design.md §74.5.1"
+    spec_file: packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    implemented: true
+    input: "a. 世代 0・1、表の世代 1、同じ世代の知らせ 2 回 b. 世代 1・2・3 を続けて、表 1・表 3 c. 世代 1・2 と表 2 d. 世代 1・2 で aborted、世代 2 で null e. 表 2 の後、世代 3 で古い表 1"
+    expected: "a. 世代 0 では引かず、世代 1 で 1 度(handle 7)。判定は世代 1・格子・WinnerTable(size 0)。同じ世代では引かない b. 引き終えた後に 1 度だけ引き直し(計 2 回)、判定は世代 3 c. 届いていれば引き直さない d. aborted は捨てて引き直さず、判定は null。次の知らせで引き、null なら判定は null のまま e. 判定を替えない"
+  - id: UT-9786
+    type: blackbox
+    title: "吹き出しの行: preparing・counting は入切によらず「数え中」と percent、tooMany・stopped は知らせ、done は status が null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/cloud-overlap.service.ts の CloudOverlapService の row・percent"
+    design_ref: "detailed-design.md §74.5.2"
+    spec_file: packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    implemented: true
+    input: "入で sync、preparing 0 %・counting 37 %・切・done・tooMany・stopped の知らせ"
+    expected: "{ on: true, status: null } → counting 0 → counting 37 → 切でも { on: false, counting 37 } → done で status null → tooMany → stopped"
+  - id: UT-9787
+    type: blackbox
+    title: "handle が替わる・閉じると判定と状態を捨て、別の handle の知らせと前の handle の表の応えを捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/cloud-overlap.service.ts の CloudOverlapService の sync・event"
+    design_ref: "detailed-design.md §74.5.1"
+    spec_file: packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    implemented: true
+    input: "a. handle 99 の知らせ b. 表 1 を当てた後に閉じ、handle 8 を開いて世代 1 の知らせ c. 引いている間に handle 8 へ替えて世代 1、前の応え(表 5)・新しい応え(表 1) d. 機能の口を偽にする"
+    expected: "a. 状態は null で引かない b. 判定・状態が null・percent 0、handle 8 で引く c. 前の応えは捨て、新しい応えで世代 1 d. 判定 null・行 null"
+  - id: UT-9788
+    type: blackbox
+    title: "OverlapJudgeLink は handle が替わる・閉じるたび、新しい判定の前に null を渡して前の印を外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/cloud-overlap.service.ts の OverlapJudgeLink"
+    design_ref: "detailed-design.md §74.5.3、detailed-design.md §74.4.3"
+    spec_file: packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    implemented: true
+    input: "作り物の CloudView に handle 7 で null・世代 1・世代 2、handle 8 で世代 1、閉じて null、view なしで handle 9"
+    expected: "[null, null] → [1, 2] → [null, 1] → [null, null]。view が無くても投げない"
+    note: "統合の手順 4d のタスク 4 の見直し: 新しい handle の最初の表の世代が、ノードに押した前の handle の世代と重なって古い印が残らないため"
+  - id: UT-9789
+    type: blackbox
+    title: "setEnabled は設定の cloudOverlap へ書き(同じ値は書かない)、probe は試験の口の形で返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/cloud-overlap.service.ts の CloudOverlapService の setEnabled・probe"
+    design_ref: "detailed-design.md §74.5.4"
+    spec_file: packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    implemented: true
+    input: "a. 入で setEnabled(true)・setEnabled(false) b. 知らせなし → preparing(levelsDone 0)→ counting 40 %(levelsDone 3)→ counting 70 %(5)と表 1"
+    expected: "a. true は書かず、false は { cloudOverlap: false } を書いて enabled が偽 b. はじめ { on: true, state: off, percent: 0, generation: 0, resumedLevels: null, levelsTotal: 0 }、preparing では resumedLevels が null、最後は counting・70・世代 1・resumedLevels 3・levelsTotal 6"
+  - id: UT-9790
+    type: whitebox
+    title: "表示設定の吹き出しの「重なりの整理」の行はエッジの強調と同じ class で、進み具合はチェックの横。主の画面とペインの帯の両方に CloudOverlapService の行を渡し、帯の状態・操作に項目を足さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/display-panel.ts・display-popover.ts・viewport.ts・view-toolbar.ts、src/renderer/i18n/ja.json・en.json"
+    design_ref: "detailed-design.md §74.5.2"
+    spec_file: packages/app/test/renderer/app/cloud-overlap-sources.test.ts
+    implemented: true
+    input: "4 つのファイルの原文と 2 つの辞書"
+    expected: "a. cloud-overlap のチェック(checked は o.on)・settings.cloudOverlap の名前・@if (o.status; as st) の中の cloud-overlap-status。label.field.check は 3 つ。文は cloudOverlapCounting({ percent })・TooMany・Stopped b. 吹き出しは [overlap]・(overlapChange) を中身へ渡す c. viewport と帯は [overlap]='overlap.row()'・(overlapChange)='overlap.setEnabled($event)'、帯は CloudOverlapService を inject し、ViewToolbarState・ViewToolbarAction に overlap が無い d. ja・en に 5 つの鍵({percent} を含む)、ja は「重なりの整理」「数え中 {percent} %」、en は 'Overlap cleanup'"
+  - id: UT-9791
+    type: whitebox
+    title: "app.config は CloudOverlapService を作って知らせと sync をつなぎ先に作る。viewport は判定(OverlapJudgeLink)と入切を点群へ渡し、試験の口 overlap は overlapStats と合わせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app.config.ts、src/renderer/app/viewport.ts"
+    design_ref: "detailed-design.md §74.5.3、detailed-design.md §74.5.4"
+    spec_file: packages/app/test/renderer/app/cloud-overlap-sources.test.ts
+    implemented: true
+    input: "2 つのファイルの原文"
+    expected: "a. site は openHandle・capabilities().overlap・datasets、onOverlap → event、effect(() => overlap.sync())、MaskPreviewService の後に inject b. controller・openHandle・judge の effect が #overlapLink.apply、enabled の effect が setOverlapOn、口は { ...overlap.probe(), ...view.overlapStats }"
+  - id: UT-9792
+    type: blackbox
+    title: "parseOverlapProbe は形の合う値だけを受け、足りない・余分な鍵・知らない状態・型の違う値・範囲の外で null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/shared/test-probe.ts の parseOverlapProbe・RENDERER_OVERLAP_EXPRESSION"
+    design_ref: "detailed-design.md §74.5.4"
+    spec_file: packages/app/test/shared/test-probe.test.ts
+    implemented: true
+    input: "a. 合う値(state off・resumedLevels null を含む、5 つの状態) b. 9 つの鍵をそれぞれ欠いた値・余分な鍵・state running・型の違う値・percent 101・−1・1.5 ほか"
+    expected: "a. そのまま受け、式は globalThis.__siteVantageTestRenderer?.overlap?.() ?? null b. どれも null"
+  - id: UT-9793
+    type: blackbox
+    title: "main の試験の口 overlap() はレンダラの式を評価して parseOverlapProbe を通した値を返し、層が無い・形が合わない・配線していないときは null"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/test-hooks.ts の overlap、src/main/main.ts の readRendererOverlap"
+    design_ref: "detailed-design.md §74.5.4"
+    spec_file: packages/app/test/main/test-hooks.test.ts
+    implemented: true
+    input: "a〜c. 試験の口を有効にして起こし、executeJavaScript の戻りを合う値・null・dropped の欠けた値に d. readRendererOverlap を渡さない口"
+    expected: "a. そのままの値で、式は RENDERER_OVERLAP_EXPRESSION b・c・d. null"

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FloorView } from '../../src/shared/bridge-api.ts';
 import type { CropBox } from '../../src/shared/crop.ts';
 import type { ViewMode } from '../../src/shared/dollhouse.ts';
-import { type HideVolumeProbe, type MeasureProbeSource, RENDERER_BUDGET_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, parseHideVolumeProbe, type MaskProbe, parseMaskProbe, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parsePoiMarkers, parseRendererBudget, type RendererBudgetSource, type RendererCropSource, type RendererDollhouseSource, parseVolumeProbe, type VolumeProbe, type VolumeProbeSource } from '../../src/shared/test-probe.ts';
+import { type CloudOverlapProbe, parseOverlapProbe, RENDERER_OVERLAP_EXPRESSION, type HideVolumeProbe, type MeasureProbeSource, RENDERER_BUDGET_EXPRESSION, RENDERER_HIDE_VOLUME_EXPRESSION, parseHideVolumeProbe, type MaskProbe, parseMaskProbe, RENDERER_PROBE_GLOBAL, createRendererProbe, installRendererProbe, parsePoiMarkers, parseRendererBudget, type RendererBudgetSource, type RendererCropSource, type RendererDollhouseSource, parseVolumeProbe, type VolumeProbe, type VolumeProbeSource } from '../../src/shared/test-probe.ts';
 import type { PlacedCropHandle } from '../../src/renderer/view/crop-box.ts';
 import type { Measurement } from '../../src/shared/measure.ts';
 import { measureValues } from '../../src/renderer/view/measure-math.ts';
@@ -702,6 +702,27 @@ describe('UT-9617 試験の口: parseMaskProbe は点群のプレビュー(cloud
     const { cloudPreview: _c, ...noCloud } = base;
     const { applied: _a, ...noApplied } = cloud;
     const bad: unknown[] = [noCloud, { ...base, cloudPreview: null }, { ...base, cloudPreview: noApplied }, { ...base, cloudPreview: { ...cloud, extra: 1 } }, { ...base, cloudPreview: { ...cloud, on: 1 } }, { ...base, cloudPreview: { ...cloud, busy: 'no' } }, { ...base, cloudPreview: { ...cloud, applied: null } }, { ...base, cloudPreview: { ...cloud, failed: 'no' } }, { ...base, cloudPreview: { on: true, busy: true, applied: true } }];
+    for (const v of bad) expect(roundTrip(v), JSON.stringify(v)).toBeNull();
+  });
+});
+
+describe('UT-9792 試験の口: parseOverlapProbe は形の合う値だけを受け、足りない・余分な鍵・知らない状態・型の違う値で null(詳細設計 §74.5.4)', () => {
+  const base: CloudOverlapProbe = { on: true, state: 'done', percent: 100, generation: 2, resumedLevels: 5, levelsTotal: 5, applied: true, marked: 120, dropped: 40 };
+  const roundTrip = (v: unknown): CloudOverlapProbe | null => parseOverlapProbe(JSON.parse(JSON.stringify(v)));
+  it('a. 合う値(state が off・resumedLevels が null を含む)はそのまま受け、式は overlap を読む', () => {
+    expect(roundTrip(base)).toEqual(base);
+    const off: CloudOverlapProbe = { on: false, state: 'off', percent: 0, generation: 0, resumedLevels: null, levelsTotal: 0, applied: false, marked: 0, dropped: 0 };
+    expect(roundTrip(off)).toEqual(off);
+    for (const state of ['preparing', 'counting', 'stopped', 'tooMany'] as const) expect(roundTrip({ ...base, state })?.state).toBe(state);
+    expect(RENDERER_OVERLAP_EXPRESSION).toBe('globalThis.__siteVantageTestRenderer?.overlap?.() ?? null');
+  });
+  it('b. 欠けた鍵・余分な鍵・知らない状態・型の違う値・範囲の外は null', () => {
+    const bad: unknown[] = [null, [], 'x'];
+    for (const k of Object.keys(base)) {
+      const { [k]: _gone, ...rest } = base as unknown as Record<string, unknown>;
+      bad.push(rest);
+    }
+    bad.push({ ...base, extra: 1 }, { ...base, state: 'running' }, { ...base, on: 1 }, { ...base, applied: 'yes' }, { ...base, percent: 101 }, { ...base, percent: -1 }, { ...base, percent: 1.5 }, { ...base, generation: null }, { ...base, resumedLevels: -1 }, { ...base, levelsTotal: '5' }, { ...base, marked: null }, { ...base, dropped: 0.5 });
     for (const v of bad) expect(roundTrip(v), JSON.stringify(v)).toBeNull();
   });
 });

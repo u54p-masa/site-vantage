@@ -20,6 +20,7 @@ import { CropService } from './services/crop.service.ts';
 import { HideVolumeService } from './services/hide-volume.service.ts';
 import { MaskService } from './services/mask.service.ts';
 import { MaskPreviewService } from './services/mask-preview.service.ts';
+import { CloudOverlapService } from './services/cloud-overlap.service.ts';
 import { MASK_OVERWRITE_BODY_KEYS } from './app/mask-ui.ts';
 import { MaskAttributes } from './app/mask-attributes.ts';
 import { MaskPanoOps } from './app/mask-pano-ops.ts';
@@ -362,6 +363,19 @@ export const appConfig: ApplicationConfig = {
           untracked(() => preview.setSectionOpen(open));
         });
         return preview;
+      },
+    },
+    {
+      // 重なりの整理(詳細設計 §74.5)。main の知らせは root と同じだけ生きるので解除しない。機能の口(capabilities.overlap)が偽のサイトでは IPC を出さない。
+      provide: CloudOverlapService,
+      useFactory: () => {
+        const site = inject(SiteService);
+        const bridge = inject(BridgeService).api;
+        const overlap = new CloudOverlapService({ bridge, site: { handle: () => site.openHandle(), overlap: () => site.capabilities().overlap, datasets: () => site.datasets() }, settings: inject(SettingsService) });
+        bridge.onOverlap((event) => overlap.event(event));
+        // サイト・入切・隠したデータセットの替わりに合わせて始める・隠す(§74.5.1)。
+        effect(() => overlap.sync());
+        return overlap;
       },
     },
     {
@@ -1279,6 +1293,7 @@ export const appConfig: ApplicationConfig = {
       inject(HideVolumeService);
       inject(MaskService);
       inject(MaskPreviewService);
+      inject(CloudOverlapService);
       inject(DollhouseService);
       inject(VolumeService);
       inject(MeasureService);

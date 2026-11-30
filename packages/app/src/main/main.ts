@@ -89,6 +89,7 @@ import {
   RENDERER_BIM_LAYER_EXPRESSION,
   RENDERER_HIDE_VOLUME_EXPRESSION,
   RENDERER_MASK_EXPRESSION,
+  RENDERER_OVERLAP_EXPRESSION,
   RENDERER_MESH_TILED_LAYER_EXPRESSION,
   RENDERER_MESH_TILED_RUN_EXPRESSION,
   RENDERER_MESH_RUN_EXPRESSION,
@@ -664,6 +665,7 @@ async function start(): Promise<void> {
     const readRendererBim = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_BIM_LAYER_EXPRESSION)) ?? null;
     const readRendererHideVolume = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_HIDE_VOLUME_EXPRESSION)) ?? null;
     const readRendererMask = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_MASK_EXPRESSION)) ?? null;
+    const readRendererOverlap = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_OVERLAP_EXPRESSION)) ?? null;
     const readRendererCad = async (): Promise<unknown> => (await appContents()?.executeJavaScript(RENDERER_CAD_CONVERT_EXPRESSION)) ?? null;
     installTestHooks(
       globalThis,
@@ -684,6 +686,7 @@ async function start(): Promise<void> {
         readRendererBim,
         readRendererHideVolume,
         readRendererMask,
+        readRendererOverlap,
         readRendererCad,
         readRendererMeshTiled,
         viewer,

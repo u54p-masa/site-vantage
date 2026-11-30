@@ -13,7 +13,7 @@ import type { Object3D } from 'three';
 import { type CadConvertRecord, cadUsable } from '../../shared/cad-api.ts';
 import { CadStatusService } from '../services/cad-status.service.ts';
 import type { Point3 } from '../../shared/model3d-api.ts';
-import { type AiWorkFilesProbe, type HideVolumeProbe, type MaskPanoProbe, type MaskProbe, type Model3dProbe, type PhysicsProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
+import { type AiWorkFilesProbe, type CloudOverlapProbe, type HideVolumeProbe, type MaskPanoProbe, type MaskProbe, type Model3dProbe, type PhysicsProbe, type PickProbe, createRendererProbe, installRendererProbe } from '../../shared/test-probe.ts';
 import { WORK_DIR } from '../ai/work-files.ts';
 import { AiLabelService, type PanoMarkerState } from '../services/ai-label.service.ts';
 import { LabelService } from '../services/label.service.ts';
@@ -28,6 +28,7 @@ import { CropService } from '../services/crop.service.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { MaskService } from '../services/mask.service.ts';
 import { MaskPreviewService } from '../services/mask-preview.service.ts';
+import { CloudOverlapService, OverlapJudgeLink } from '../services/cloud-overlap.service.ts';
 import { ViewPresetService } from '../services/view-preset.service.ts';
 import { hideClipPlanes, hideOutlinePoints, hideOutlineSession } from '../view/hide-volume.ts';
 import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.ts';
@@ -328,7 +329,7 @@ export const MASK_OUTLINE_COLOR = 0xff8c1a;
                 <!-- 表示設定(ペインごと。機能設計 §47.2)。押すと組の下にフローティングのパネルを開く。点群の表示の間だけ押せる。 -->
                 <button type="button" class="btn caret" data-testid="view-kind-cloud-settings" data-display-toggle aria-haspopup="dialog" [class.on]="panoView.kind() === 'cloud'" [class.open]="displayOpen() && panoView.kind() === 'cloud'" [attr.aria-expanded]="displayOpen() && panoView.kind() === 'cloud'" [disabled]="panoView.kind() !== 'cloud'" [title]="i18n.t('view.displayMenu')" [attr.aria-label]="i18n.t('view.displayMenu')" (click)="displayOpen.set(!displayOpen())"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4l2.5 2.5 2.5-2.5" /></svg></button>
                 @if (displayOpen() && panoView.kind() === 'cloud') {
-                  <sv-display-popover [display]="primaryDisplay()" [dollhouse]="dollhouseRow()" (displayChange)="patchDisplay($event)" (dollhouseChange)="dollhouse.setMode($event ? 'dollhouse' : 'normal')" (closed)="displayOpen.set(false)" />
+                  <sv-display-popover [display]="primaryDisplay()" [dollhouse]="dollhouseRow()" (displayChange)="patchDisplay($event)" (dollhouseChange)="dollhouse.setMode($event ? 'dollhouse' : 'normal')" [overlap]="overlap.row()" (overlapChange)="overlap.setEnabled($event)" (closed)="displayOpen.set(false)" />
                 }
               </div>
             </div>
@@ -629,6 +630,9 @@ export class Viewport implements OnDestroy {
   /** マスク(詳細設計 §73.6)と、その輪郭の層(スペースクリアの層を、名前と色を替えてもう 1 つ。§62.28.5)。 */
   protected readonly mask = inject(MaskService);
   readonly #maskPreview = inject(MaskPreviewService);
+  /** 重なりの整理(詳細設計 §74.5)。 */
+  protected readonly overlap = inject(CloudOverlapService);
+  readonly #overlapLink = new OverlapJudgeLink();
   /** メニューの「マスクを追加」を出す条件(詳細設計 §73.6.2)。 */
   protected readonly maskMenuShown = maskMenuShown;
   readonly #maskOutline = new HideVolumeLayer(undefined, { groupName: MASK_OUTLINE_GROUP_NAME, fillGroupName: MASK_FILL_GROUP_NAME, color: MASK_OUTLINE_COLOR });
@@ -1101,6 +1105,26 @@ export class Viewport implements OnDestroy {
         this.#engine?.requestRender();
       });
     });
+    // 重なりの整理の判定を点群へ渡す(詳細設計 §74.5.3)。CloudView は engine と一緒に作り直すので、controller の作り直しでも当て直す。
+    // handle が替わった・閉じたら、先に null を渡して前の handle の印と世代を外す(OverlapJudgeLink。§74.4.3)。
+    effect(() => {
+      const c = this.controller();
+      const handle = this.site.openHandle();
+      const judge = this.overlap.judge();
+      untracked(() => {
+        this.#overlapLink.apply(c?.view ?? null, handle, judge);
+        this.#engine?.requestRender();
+      });
+    });
+    // 重なりの整理の入切を点群へ渡す(uniform を書くだけ。§74.4.2・§74.5.3)。
+    effect(() => {
+      const c = this.controller();
+      const on = this.overlap.enabled();
+      untracked(() => {
+        c?.view.setOverlapOn(on);
+        this.#engine?.requestRender();
+      });
+    });
     // 2D フロアマップでドラッグを始めたら描き直し、3D 表示の隅の取っ手を消す(描く前に持ち手が mapDragging を見る。詳細設計 §62.27.4)。
     effect(() => {
       if (this.hide.mapDrag() !== null) untracked(() => this.#engine?.requestRender());
@@ -1448,6 +1472,7 @@ export class Viewport implements OnDestroy {
         bimLayer: () => this.#bimController?.probe() ?? null,
         hideVolume: () => this.#probeHideVolume(),
         mask: () => this.#probeMask(),
+        overlap: () => this.#probeOverlap(),
         maskPano: () => this.#probeMaskPano(),
         maskPanoScreen: (lat, lon) => {
           const pano = this.#panoController?.current ?? null;
@@ -2124,6 +2149,13 @@ export class Viewport implements OnDestroy {
       overlay: this.#maskPreview.probeOverlay(),
       cloudPreview: { ...this.#maskPreview.probeCloud(), applied: this.controller()?.view.maskJudgeApplied ?? false },
     };
+  }
+
+  /** 重なりの整理の試験の口(詳細設計 §74.5.4)。3D 表示が無ければ null。 */
+  #probeOverlap(): CloudOverlapProbe | null {
+    const c = this.controller();
+    if (this.#engine === null || c === null) return null;
+    return { ...this.overlap.probe(), ...c.view.overlapStats };
   }
 
   /** パノラマの 2D マスクの試験の口(詳細設計 §73.25)。3D 表示が無ければ null。 */
