@@ -79,3 +79,55 @@
 - `OverlapSourceId { fileName; size; serial }`: bundle の識別(プロジェクトファイルの `source` と同じ 3 つ)。
 - `overlapCachePath(projectPath)`: `.mask.json` を `.overlap.bin` に替え、ほかの名前には `.overlap.bin` を足す。
 - `decodeOverlapCache(bytes, expected)`: `expected.grid`(計画した格子)をファイルの間隔に届くまで `widenOverlapGrid` で広げて比べ、広げた格子を返す。印・版・識別・格子・段の数と範囲・データセットの位置の並びが合わない、長さや crc32 が合わない、番号が範囲の外・昇順でない、点数や高さが 0、余りがあるなら null。読めないときも投げない(呼び手は最初から数える)。
+
+### 74.2. 読み取りプロセスの数え(worker・キャッシュの書き時・閉じ方)
+
+数えは bundle の読み取りプロセス(§72.3)の中の worker スレッドで行う。読み取りプロセスの要求(パノラマ・点群の読み)を数えで止めない。main・レンダラは数えに触れず、読み取りプロセスの知らせ(`ReaderOverlapMessage`)を受けるだけ。
+
+| ファイル(`packages/app/src/main/bundle/reader/`) | 持つもの | 移した元(`packages/bundle-editor-app/src/`) |
+|---|---|---|
+| `overlap-host.ts` | `OverlapHost`・`spawnOverlapWorker`・`readOverlapMaterial`・worker との通信の型・`OVERLAP_CLOSE_MS` | `reader/overlap-host.ts`(印 `marks`・`warn`・`save` の口は持たない) |
+| `overlap-worker.ts` | worker スレッドの入口(配線だけ。処理は `OverlapEngine`) | `reader/overlap-worker.ts` |
+| `bundle-reader.ts` | `overlapStart`・`overlapHidden` の口と、`#close` の呼び出しだけ | (`reader/reader-service.ts` の該当の所) |
+| `be-read.ts` | core の `PotreeCloud`(`read.ts`)と `decodeNode`(`potree/node-codec.ts` を直に)を足した | — |
+
+#### 74.2.1. 通信
+
+- ToReader `{ t: 'overlapStart' }`・`{ t: 'overlapHidden'; datasets: readonly number[] }`(`datasets` は要約の位置)。どちらも `id` を持たず、返事を返さない(`extract` と同じ頼まれない知らせの組)。開いていなければ何もしない。何度送ってもよい。
+- FromReader `ReaderOverlapMessage`(§74.1.2)= `{ t: 'overlap'; generation; state; percent; levelsDone; levelsTotal; table: OverlapTableView | null }`。`table` は表が変わったときだけ添え、どの配列も `plainWinnerWire` で普通の `ArrayBuffer` に写す(§74.1.2)。
+- `BundleReader` は `overlapStart`・`overlapHidden` のどちらかを初めて受けたときに `OverlapHost` を作る(開いた bundle に 1 つ)。`overlapStart` で `start()`(2 度目は何もしない。解凍を待つので待たずに返る)、`overlapHidden` で `setHidden()`。**隠すだけでは始めない**(bundle-editor の `setHidden` は始めていた)。試験は `BundleReaderDeps.overlapSpawn` で worker を作り物にする(既定は `spawnOverlapWorker`)。
+- worker との通信は bundle-editor のまま。`OverlapToWorker` = `hidden`・`save { id; path }`・`stop`、`OverlapFromWorker` = `update { update: OverlapWorkerUpdate }`・`saved { id; error }`。`OverlapWorkerData { grid; source; cachePath; datasets: OverlapDatasetInit[] }`。
+
+#### 74.2.2. 始め方と状態
+
+`OverlapHost(options)`: `bundlePath`・`floors`(要約の `floors` の `zMin`・`zMax`・`polygon`)・`source`(`ProjectFile` と同じ 3 つ: ファイル名・開いたときの大きさ・serial)・`datasetCount`(点群の無いものも数える)・`clouds`(点群を持つデータセットの位置と、要約の `siteTransform` の回転・平行移動)・`prepare(position)`・`send`・`spawn`・`closeMs?`。
+
+`start()` の順:
+
+1. `datasetCount` > `OVERLAP_MAX_DATASETS`(254)なら起こさず `tooMany` を送って終わる。
+2. 点群が 2 つ未満なら、解凍を待たずに `done`(100 %、表なし)を 1 度送って終わる。
+3. `preparing`(0 %)を送り、点群を位置の順に `prepare` する。`prepare` は `CloudState.ready`(解凍の済み)を待ち、`readOverlapMaterial` で材料を作る: 箱は要約の点群の `metadata`(utf8)の `boundingBox`(min・max が 3 つの有限の数でなければ失敗)、`hierarchy` は作業フォルダの `d<位置>-hierarchy.bin` を読み、`octree` は作業フォルダのパスを渡す(worker が開く)。失敗したデータセット(解凍の失敗・閉じた・metadata が読めない)は候補から外す。全部の `prepare` が決まるのを待ってから次へ。
+4. **準備の後**の候補が 2 つ未満なら、worker を起こさず `done`(100 %、表なし)。キャッシュも書かない(候補が 1 つでは勝ちの表が空。bundle-editor と同じ結果で、全部の点を読む無駄を省く)。
+5. 候補の箱(`siteBoxOf`)と階で `planOverlapGrid` し、`spawn({ grid, source, cachePath: overlapCachePath(defaultProjectPath(bundlePath)), datasets })`。起こせなければ `stopped`。起こしたら、それまでに覚えた隠し方があれば `hidden` を渡す。
+
+途中で閉じ始めたら(§74.2.5)、どの段でも先へ進まず、起こさず、知らせない。
+
+worker の `update` を受けると、`winners` が null でなければ世代を 1 進め、`{ generation, grid, table: plainWinnerWire(winners) }` を添える。状態は `counting` が真なら `counting`、偽なら `done`。worker の `error`・`exit`(閉じる途中でないとき)は、最後の世代・進み具合のまま `stopped` を 1 度送り、以後は何もしない(最後の表のまま描く)。待っている保存は解く。
+
+#### 74.2.3. キャッシュの書き時
+
+- 読んだ段: worker の最初の結果の `levelsDone`(キャッシュを読んだ後に送る。無ければ 0)。worker は最初の結果を送るまで `hidden` を控え、その後に当てる(キャッシュを読む前に隠し方で結果を送ると、読んだ段を 0 と取り違えるため)。
+- 書くのは、数え終えたとき(`counting` が偽の結果)と閉じるとき(§74.2.5)で、どちらも「数え終えた段 > max(読んだ段, 前に書かせた段)」のときだけ。`save { id, path: defaultProjectPath(bundlePath) }` を送る(worker の `OverlapEngine.save` が `overlapCachePath` へ一時ファイル `<名前>.overlap.bin.tmp` を経て置き換え、失敗なら一時ファイルを消す)。数え終えた後の隠し方の替えで来る `done` の結果では書き直さない。
+- 書かせた段は送ったときに覚える。書けない(読むだけのフォルダなど。`saved` の `error`)ときも黙って続け(記録・知らせを出さない)、同じ段を書き直さない。
+
+#### 74.2.4. worker と束
+
+- `overlap-worker.ts`: `workerData` の材料で core の `PotreeCloud.open`(`be-read.ts` から)を開き、ノードを `decodeNode` で復号してデータセット座標(`scale`・`offset` を当てた倍精度)を `OverlapEngine` へ渡す。開けないデータセットは候補から外す。`stop` で `engine.stop()`、点群を閉じて `process.exit(0)`。
+- 束: `scripts/build.ts` が読み取りプロセスと同じ設定(`ESM_REQUIRE_BANNER`)で `dist/main/overlap-worker.mjs` を作る。`spawnOverlapWorker` は `new Worker(new URL('./overlap-worker.mjs', import.meta.url), { workerData })`(束ねた `bundle-reader.mjs` の隣)。配布物は `asar: false` なので隣のファイルを読める。`scripts/package/verify.ts` の `APP_FILES` に入れ、`dist/main/*.mjs` の全部に効く「Electron の束が書き出しの道具を読まない」の確かめも受ける。
+- `node-codec.ts` は `node:zlib`・誤りの型・`morton.ts`(import なし)だけを読み、`sharp` を辿らない(UT-9756)。
+
+#### 74.2.5. 閉じ方
+
+- 読み取りプロセスの `close`(§72.3)は、待っている要求を `aborted` にした後、bundle を閉じる前に `OverlapHost.shutdown()` を待つ。
+- `shutdown()`(2 度目は同じ終わりを待つ): 閉じ始めの印を立てる。**起動の途中(解凍を待つ `prepare`)は待たない**(`#close` が bundle を閉じた後で `ready` が拒否され、起動は印を見て起こさずに終わる。待つと解凍が済むまで閉じられず、main の `READER_CLOSE_TIMEOUT_MS` = 3,000 ms を越える)。worker があれば、返事を待っている保存と、要るときの閉じるときの保存(§74.2.3)の返事を待ってから `stop` を送り、`exit` を待つ。
+- 全部で `OVERLAP_CLOSE_MS` = 2,000 ms を越えたら `terminate` し、`<bundle の名前>.overlap.bin.tmp` を消す(打ち切った worker は自分の一時ファイルを消せない)。閉じた後は知らせを送らない。

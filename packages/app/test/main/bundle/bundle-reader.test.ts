@@ -1,5 +1,9 @@
-// bundle の読み取りプロセスの中身(詳細設計 §72.3・§72.4・§72.8)。見本の bundle を一時フォルダへ書き、BundleReader をメッセージで動かす。
-import { createWriteStream, existsSync, readdirSync, readlinkSync, utimesSync, writeFileSync } from 'node:fs';
+// bundle の読み取りプロセスの中身(詳細設計 §72.3・§72.4・§72.8・§74.2)。見本の bundle を一時フォルダへ書き、BundleReader をメッセージで動かす。
+import { EventEmitter } from 'node:events';
+import { createWriteStream, existsSync, readdirSync, readlinkSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { Worker } from 'node:worker_threads';
+import { build } from 'esbuild';
+import { ESM_REQUIRE_BANNER } from '../../../scripts/esm-require.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { zipSync } from 'fflate';
@@ -7,7 +11,9 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAP_PANOS, mapPanoSite } from '../../../e2e/fake-ivion/pano-map-site.ts';
 import { SAMPLE_SERIAL, type SampleBundle, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
 import type { BundleFileRef, BundleSummary, FromReader, ReaderError } from '../../../src/main/bundle/reader-protocol.ts';
+import { Bundle } from '../../../src/main/bundle/reader/be-read.ts';
 import { BundleReader, type BundleReaderDeps } from '../../../src/main/bundle/reader/bundle-reader.ts';
+import type { OverlapToWorker, OverlapWorkerData, OverlapWorkerLike } from '../../../src/main/bundle/reader/overlap-host.ts';
 import { BUNDLE_WORK_LIMIT_BYTES, WORK_FREE_MARGIN_BYTES, WorkStore } from '../../../src/main/bundle/reader/work-store.ts';
 import { useTmp } from '../helpers.ts';
 
@@ -507,5 +513,189 @@ describe('UT-9518 要約のデータセットに、bundle の中のフォルダ�
     const s = await h.summaryOf(place(format === 'equirectangular' ? sample.bytes : withFormat(format)));
     expect(s.datasets.map((d) => [d.folder, d.panoramaFormat])).toEqual([[folder(), expected]]);
     await h.close();
+  });
+});
+
+/** 見本のデータセットのフォルダを map-room-b へ写して、点群を 2 つにした bundle(重なりの整理。§74.2)。 */
+function twoClouds(): Buffer {
+  const input: Record<string, Uint8Array> = {};
+  const b = `${folder()}-b`;
+  for (const [name, bytes] of sample.files) {
+    input[name] = new Uint8Array(bytes);
+    if (name.startsWith(`${folder()}/`)) input[`${b}/${name.slice(folder().length + 1)}`] = new Uint8Array(bytes);
+  }
+  const site = `bundle_${SAMPLE_SERIAL}.json`;
+  input[site] = new TextEncoder().encode(JSON.stringify({ ...JSON.parse(sample.files.get(site)!.toString('utf8')), datasets: [folder(), b] }));
+  const ds = JSON.parse(sample.files.get(`${folder()}/dataset.json`)!.toString('utf8')) as { dataset: Record<string, unknown> };
+  input[`${b}/dataset.json`] = new TextEncoder().encode(JSON.stringify({ ...ds, dataset: { ...ds.dataset, dataset_id: b } }));
+  return Buffer.from(zipSync(input));
+}
+
+/** 重なりの整理の作り物の worker。stop で止まる(stuck なら止まらず、terminate でも exit を出さない)。 */
+class StubWorker extends EventEmitter {
+  readonly posted: OverlapToWorker[] = [];
+  terminated = false;
+  readonly stuck: boolean;
+  readonly log: string[];
+  constructor(stuck = false, log: string[] = []) {
+    super();
+    this.stuck = stuck;
+    this.log = log;
+  }
+  postMessage(message: OverlapToWorker): void {
+    this.posted.push(message);
+    this.log.push(message.t);
+    if (message.t === 'stop' && !this.stuck) this.emit('exit', 0);
+  }
+  terminate(): Promise<number> {
+    this.terminated = true;
+    return Promise.resolve(1);
+  }
+}
+
+function overlapHarness(worker: StubWorker, deps: BundleReaderDeps = {}) {
+  const spawned: OverlapWorkerData[] = [];
+  const h = harness({ ...deps, overlapSpawn: (d) => (spawned.push(d), worker as unknown as OverlapWorkerLike) });
+  const extracted = (n: number) => vi.waitFor(() => expect(h.messages.filter((m) => m.t === 'extract' && m.state === 'done')).toHaveLength(n), { timeout: 20_000 });
+  return { ...h, spawned, extracted };
+}
+const settle = (): Promise<void> => new Promise((r) => setTimeout(r, 50));
+
+describe('UT-9753 overlapStart で重なりの整理の worker を 1 度だけ起こし、解凍済みの点群の材料と識別を渡す(詳細設計 §74.2)', () => {
+  it('開く前・overlapStart の前(隠すだけ)は起こさない。2 度の overlapStart で 1 度起こし、隠し方と知らせを中継する', T, async () => {
+    const worker = new StubWorker();
+    const h = overlapHarness(worker);
+    await h.reader.handle({ t: 'overlapStart' });
+    const bytes = twoClouds();
+    const where = place(bytes);
+    const s = await h.summaryOf(where);
+    expect(s.datasets.map((d) => d.cloud !== null)).toEqual([true, true]);
+    await h.reader.handle({ t: 'overlapHidden', datasets: [1] });
+    await h.extracted(2);
+    await settle();
+    expect(h.spawned).toEqual([]);
+    expect(h.messages.some((m) => m.t === 'overlap')).toBe(false);
+    await h.reader.handle({ t: 'overlapStart' });
+    await h.reader.handle({ t: 'overlapStart' });
+    await vi.waitFor(() => expect(h.spawned).toHaveLength(1));
+    await settle();
+    expect(h.spawned).toHaveLength(1);
+    const data = h.spawned[0]!;
+    expect(data.source).toEqual({ fileName: 'sample.bundle', size: bytes.length, serial: SAMPLE_SERIAL });
+    expect(data.cachePath).toBe(join(where.root, 'sample.overlap.bin'));
+    expect(data.datasets.map((d) => d.position)).toEqual([0, 1]);
+    const metadata = JSON.parse(file('cloud/metadata.json').toString('utf8')) as { boundingBox: { min: number[]; max: number[] } };
+    for (const [position, d] of data.datasets.entries()) {
+      expect(d.box).toEqual(metadata.boundingBox);
+      expect(Buffer.from(d.hierarchyBytes).equals(file('cloud/hierarchy.bin'))).toBe(true);
+      expect(d.octreePath.startsWith(where.workRoot)).toBe(true);
+      expect(d.octreePath.endsWith(`d${position}-octree.bin`)).toBe(true);
+      const t = s.datasets[position]!.siteTransform;
+      expect([d.rotation, d.translation]).toEqual([[t.r11, t.r12, t.r13, t.r21, t.r22, t.r23, t.r31, t.r32, t.r33], [t.tx, t.ty, t.tz]]);
+    }
+    expect(data.grid.floors).toEqual(s.floors.map((f) => ({ zMin: f.zMin, zMax: f.zMax, polygon: f.polygon })));
+    expect(worker.posted).toEqual([{ t: 'hidden', datasets: [1] }]);
+    await h.reader.handle({ t: 'overlapHidden', datasets: [] });
+    expect(worker.posted.at(-1)).toEqual({ t: 'hidden', datasets: [] });
+    worker.emit('message', { t: 'update', update: { grid: data.grid, winners: null, levelsDone: 0, levelsTotal: 2, percent: 0, counting: true } });
+    expect(h.messages.filter((m) => m.t === 'overlap').map((m) => m.t === 'overlap' && m.state)).toEqual(['preparing', 'counting']);
+    await h.close();
+    expect(worker.posted.at(-1)).toEqual({ t: 'stop' });
+  });
+
+  it('点群が 1 つの bundle は起こさず done を送る', T, async () => {
+    const worker = new StubWorker();
+    const h = overlapHarness(worker);
+    await h.summaryOf(place());
+    await h.reader.handle({ t: 'overlapStart' });
+    await vi.waitFor(() => expect(h.messages.some((m) => m.t === 'overlap')).toBe(true));
+    expect(h.messages.filter((m) => m.t === 'overlap')).toEqual([{ t: 'overlap', generation: 0, state: 'done', percent: 100, levelsDone: 0, levelsTotal: 0, table: null }]);
+    expect(h.spawned).toEqual([]);
+    await h.close();
+  });
+});
+
+describe('UT-9754 close は重なりの整理を止めてから bundle を閉じる(詳細設計 §74.2.5)', () => {
+  it('stop が bundle の close より先', T, async () => {
+    const log: string[] = [];
+    const worker = new StubWorker(false, log);
+    const h = overlapHarness(worker);
+    await h.summaryOf(place(twoClouds()));
+    await h.reader.handle({ t: 'overlapStart' });
+    await vi.waitFor(() => expect(h.spawned).toHaveLength(1), { timeout: 20_000 });
+    const original = Bundle.prototype.close;
+    const spy = vi.spyOn(Bundle.prototype, 'close').mockImplementation(function (this: Bundle) {
+      log.push('bundle.close');
+      return original.call(this);
+    });
+    try {
+      await h.close();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(log).toEqual(['stop', 'bundle.close']);
+  });
+});
+
+describe('UT-9755 worker が止まらなくても、解凍の途中でも、close は 3 秒の内に closed を送る(詳細設計 §74.2.5)', () => {
+  it('止まらない作り物の worker', { timeout: 30_000 }, async () => {
+    const worker = new StubWorker(true);
+    const h = overlapHarness(worker);
+    await h.summaryOf(place(twoClouds()));
+    await h.reader.handle({ t: 'overlapStart' });
+    await vi.waitFor(() => expect(h.spawned).toHaveLength(1), { timeout: 20_000 });
+    const at = Date.now();
+    await h.close();
+    expect(Date.now() - at).toBeLessThan(3000);
+    expect(worker.terminated).toBe(true);
+  });
+
+  it('解凍を待っている間に閉じると、起動を待たずに閉じ、後で起こさない', T, async () => {
+    const worker = new StubWorker();
+    const h = overlapHarness(worker, { extract: stallOctree });
+    await h.summaryOf(place(twoClouds()));
+    await h.reader.handle({ t: 'overlapStart' });
+    await vi.waitFor(() => expect(h.messages.some((m) => m.t === 'overlap')).toBe(true));
+    const at = Date.now();
+    await h.close();
+    expect(Date.now() - at).toBeLessThan(3000);
+    await settle();
+    expect(h.spawned).toEqual([]);
+    expect(h.messages.at(-1)).toEqual({ t: 'closed' });
+    expect(h.messages.filter((m) => m.t === 'overlap').map((m) => m.t === 'overlap' && m.state)).toEqual(['preparing']);
+  });
+});
+
+describe('UT-9758 束ねた実物の worker で数え終え、.overlap.bin を 1 度書き、開き直すと続きの段から読んで書き直さない(詳細設計 §74.2.3・§74.2.4)', () => {
+  it('scripts/build.ts と同じ設定で束ねた overlap-worker.mjs', { timeout: 90_000 }, async () => {
+    const outfile = join(tmp(), 'overlap-worker.mjs');
+    await build({ entryPoints: [join(process.cwd(), 'src/main/bundle/reader/overlap-worker.ts')], bundle: true, outfile, external: ['electron'], platform: 'node', target: 'node24', format: 'esm', banner: { js: ESM_REQUIRE_BANNER }, logLevel: 'silent' });
+    const where = place(twoClouds());
+    const cache = join(where.root, 'sample.overlap.bin');
+    const run = async () => {
+      const h = harness({ overlapSpawn: (data) => new Worker(outfile, { workerData: data }) });
+      await h.summaryOf(where);
+      await h.reader.handle({ t: 'overlapHidden', datasets: [1] });
+      await h.reader.handle({ t: 'overlapStart' });
+      await vi.waitFor(() => expect(h.messages.some((m) => m.t === 'overlap' && m.state === 'done')).toBe(true), { timeout: 60_000, interval: 20 });
+      // 数え終えたときの保存の返事を待ってから閉じる(閉じるときは書き直さない)。
+      await vi.waitFor(() => expect(existsSync(cache)).toBe(true), { timeout: 10_000 });
+      await settle();
+      const overlap = h.messages.flatMap((m) => (m.t === 'overlap' ? [m] : []));
+      await h.close();
+      return overlap;
+    };
+    const first = await run();
+    expect(first[0]!.state).toBe('preparing');
+    const total = first.at(-1)!.levelsTotal;
+    expect(total).toBeGreaterThan(0);
+    expect(first.find((m) => m.state === 'counting')!.levelsDone).toBe(0);
+    expect(first.at(-1)).toMatchObject({ state: 'done', percent: 100, levelsDone: total });
+    const written = statSync(cache).mtimeMs;
+    expect(readdirSync(where.root).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+    const second = await run();
+    // キャッシュの全部の段を読んだので、最初の結果から数え終えた段が総数で、書き直さない。
+    expect(second.find((m) => m.state === 'counting' || m.state === 'done')!.levelsDone).toBe(total);
+    expect(statSync(cache).mtimeMs).toBe(written);
   });
 });

@@ -1,4 +1,4 @@
-// アプリのビルド(詳細設計 §1.6): esbuild(main・preload・パノラマの worker・プレートのデータベースの worker・bundle の読み取りプロセス)→ ng build(レンダラ)。依存は electron だけを外して束ねる(プレートのデータベースの worker は node:sqlite も外す)。
+// アプリのビルド(詳細設計 §1.6): esbuild(main・preload・パノラマの worker・プレートのデータベースの worker・bundle の読み取りプロセスと重なりの整理の worker)→ ng build(レンダラ)。依存は electron だけを外して束ねる(プレートのデータベースの worker は node:sqlite も外す)。
 // パノラマの worker が読む復号器の .wasm は node_modules から dist/main/wasm/ へ写す(詳細設計 §15.1.4)。
 // esbuild の前に、マスクの書き出しが子プロセスで起こす CLI(packages/cli/dist。core の dist も参照で一緒にできる)を tsc -b で作る(詳細設計 §73.7)。
 // node scripts/build.ts [--production] [--test-hooks]
@@ -38,6 +38,8 @@ await build({ ...common, external: ['electron', 'node:sqlite'], entryPoints: [jo
 // bundle の読み取りプロセス(詳細設計 §72.3)。core(packages/core/src)の依存の yauzl などは直下の node_modules から束ねる。sharp は辿らない(§72.2)。
 // yauzl は CommonJS で fs などを require するので、ESM の束の先頭に require を置く(§72.6.6)。
 await build({ ...common, banner: { js: ESM_REQUIRE_BANNER }, entryPoints: [join(appRoot, 'src/main/bundle/reader/reader-entry.ts')], outfile: join(appRoot, 'dist/main/bundle-reader.mjs'), platform: 'node', target: 'node24', format: 'esm' });
+// 重なりの整理の worker(詳細設計 §74.2.4)。読み取りプロセスと同じ設定で、bundle-reader.mjs の隣に置く(読み取りプロセスが隣のファイルとして起こす)。
+await build({ ...common, banner: { js: ESM_REQUIRE_BANNER }, entryPoints: [join(appRoot, 'src/main/bundle/reader/overlap-worker.ts')], outfile: join(appRoot, 'dist/main/overlap-worker.mjs'), platform: 'node', target: 'node24', format: 'esm' });
 mkdirSync(join(appRoot, 'dist/main/wasm'), { recursive: true });
 for (const format of ['jpeg', 'webp'] as const) copyFileSync(join(appRoot, DECODER_WASM_SOURCES[format]), join(appRoot, 'dist/main/wasm', DECODER_WASM_FILES[format]));
 // JPEG の符号化器(プレートの切り出し §16.5.4・見比べの写真 §17.1.2 で共有)。

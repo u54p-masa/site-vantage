@@ -859,7 +859,7 @@ cases:
     expected: "標準エラーに Dynamic require が無く、終了の符号が 0 で、parentPort に message の聞き手が置かれる(banner が空なら Dynamic require of fs で落ちる)"
   - id: UT-9337
     type: blackbox
-    title: "ビルドは読み取りプロセスの束の先頭にだけ require を置く"
+    title: "ビルドは読み取りプロセスと重なりの整理の worker の束の先頭にだけ require を置く"
     origin: agent
     status: active
     priority: medium
@@ -868,7 +868,7 @@ cases:
     spec_file: packages/app/test/scripts/build.test.ts
     implemented: true
     input: "esbuild を偽物にして scripts/build.ts を流す"
-    expected: "dist/main/bundle-reader.mjs の build の banner は { js: ESM_REQUIRE_BANNER }(createRequire を含む)で、ほかの入口の build は banner を持たない"
+    expected: "dist/main/bundle-reader.mjs と dist/main/overlap-worker.mjs(段 4d。§74.2.4)の build の banner は { js: ESM_REQUIRE_BANNER }(createRequire を含む)で、ほかの入口の build は banner を持たない"
   - id: UT-9338
     type: blackbox
     title: "起動の合図(ready)が READER_START_TIMEOUT_MS の間に来なければ kill して待っている要求を invalid で終える"

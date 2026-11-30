@@ -1,6 +1,7 @@
 // main と bundle の読み取りプロセスの間の型(詳細設計 §72.3)。utilityProcess の postMessage だけで送る(MessagePort は使わない)。
 // 読み取りプロセスは復号した値ではなくバイト列を返す(復号は IVION のサイトと同じ道を通す)。
 import type { ProjectExport } from '../../shared/be-core.ts';
+import type { ReaderOverlapMessage } from '../../shared/overlap-api.ts';
 import type { SiteTransformJson } from './reader/be-read.ts';
 
 /** dataset は summary.datasets の位置、pano は datasets[dataset].panoramas の位置、map は summary.tiledMaps の位置。 */
@@ -110,7 +111,10 @@ export type ToReader =
   | { readonly t: 'projectLoad'; readonly id: number }
   | { readonly t: 'projectSave'; readonly id: number; readonly volumes: unknown; readonly masks2d?: readonly unknown[] }
   | { readonly t: 'projectReset'; readonly id: number }
-  | { readonly t: 'checkOutput'; readonly id: number; readonly output: string };
+  | { readonly t: 'checkOutput'; readonly id: number; readonly output: string }
+  // 重なりの整理(§74.2)。どちらも id を持たない(返事を待たない)。何度送ってもよく、始めるのは 1 度だけ。datasets は要約の位置。
+  | { readonly t: 'overlapStart' }
+  | { readonly t: 'overlapHidden'; readonly datasets: readonly number[] };
 
 export type FromReader =
   /** 起動の合図。入口が parentPort に聞き手を置いた後に 1 度だけ送る(§72.5.1。main は READER_START_TIMEOUT_MS の間これを待つ)。 */
@@ -123,4 +127,6 @@ export type FromReader =
   // プロジェクトのファイル(§73.2)。path は表示のためのパス。
   | { readonly t: 'project'; readonly id: number; readonly path: string; readonly state: ReaderProjectState }
   | { readonly t: 'saved'; readonly id: number }
-  | { readonly t: 'outputChecked'; readonly id: number; readonly check: ReaderOutputCheck };
+  | { readonly t: 'outputChecked'; readonly id: number; readonly check: ReaderOutputCheck }
+  // 重なりの整理の知らせ(§74.2。extract と同じ頼まれない知らせ)。
+  | ReaderOverlapMessage;

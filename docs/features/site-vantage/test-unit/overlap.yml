@@ -1,6 +1,7 @@
 # test-unit.yml の分割パーツ(重なりの整理。統合の手順 4d)。帯は UT-9706 から。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 1(UT-9706〜UT-9742): 数える本体(格子・勝者の表・点数と勝者・段ごとの数え・キャッシュ。§74.1)。UT-9706〜UT-9740 は bundle-editor の overlap-grid・overlap-counts・overlap-engine・overlap-cache の試験を、import の先と番号だけ替えて移したもの(元の番号は各ケースの note)。
+# タスク 2(UT-9743〜UT-9758): 読み取りプロセスの数え(worker の口・知らせ・キャッシュの書き時・閉じ方・worker の束。§74.2)。UT-9743〜UT-9752 は bundle-editor の UT-1878 を元にし、UT-9753 は UT-1879 を元にした。
 cases:
   - id: UT-9706
     type: blackbox
@@ -481,3 +482,200 @@ cases:
     implemented: true
     input: "bundle-editor の encodeOverlapCache で 2026-11-30 に 1 度作った 339 バイト(base64 で試験に写した。段 2・2 データセット・高さのビット付き)"
     expected: "段・総数・格子・識別・データセットごとの点数と高さの区間のビットが、作った値と一致する"
+  - id: UT-9743
+    type: blackbox
+    title: "OverlapHost は準備を待って全データセットの外接箱の格子・階・キャッシュのパスで worker を起こし、待つ間は preparing を送る。2 度目の start は起こさない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/overlap-host.ts の OverlapHost.start"
+    design_ref: "detailed-design.md §74.2.2"
+    spec_file: packages/app/test/main/bundle/overlap-host.test.ts
+    implemented: true
+    input: "点群 2 つ(平行移動 0・10)・階なしと階 1 つ。start を 2 度"
+    expected: "起こすのは 1 度。格子は 0.05 m・[221, 21, 1]・全体で 1 段(階を渡せばその階)。cachePath は <名前>.overlap.bin。送るのは preparing(0 %)だけ"
+    note: "bundle-editor の UT-1878 を元にした(warn を外し、知らせを足した)"
+  - id: UT-9744
+    type: blackbox
+    title: "準備の後の候補が 2 つ未満なら worker を起こさず、done(100 %、表なし)を送る。点群が 1 つ以下なら準備もしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/overlap-host.ts の OverlapHost.start"
+    design_ref: "detailed-design.md §74.2.2"
+    spec_file: packages/app/test/main/bundle/overlap-host.test.ts
+    implemented: true
+    input: "点群 1 つ・0 個、2 つのうち 1 つの準備が失敗、3 つのうち 1 つの準備が失敗"
+    expected: "1 つ以下は prepare を呼ばず done だけ。残り 1 つは preparing → done で起こさない。残り 2 つはその 2 つで起こす"
+    note: "bundle-editor の UT-1878 を元にした"
+  - id: UT-9745
+    type: blackbox
+    title: "データセットが 254 を超えると起こさず tooMany を送り、隠す・閉じるも何もしない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/overlap-host.ts の OverlapHost.start・OVERLAP_MAX_DATASETS"
+    design_ref: "detailed-design.md §74.2.2"
+    spec_file: packages/app/test/main/bundle/overlap-host.test.ts
+    implemented: true
+    input: "datasetCount 254 と 255"
+    expected: "254 は起こす。255 は tooMany だけを送り、worker へ何も送らない"
+    note: "bundle-editor の UT-1878 を元にした(警告の代わりに tooMany)"
+  - id: UT-9746
+    type: blackbox
+    title: "setHidden だけでは起こさない。始める前の隠し方は起こした直後に渡し、始めた後はそのまま渡す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/overlap-host.ts の OverlapHost.setHidden"
+    design_ref: "detailed-design.md §74.2.1"
+    spec_file: packages/app/test/main/bundle/overlap-host.test.ts
+    implemented: true
+    input: "start の前の setHidden([1])、後の setHidden([])、何も隠さない"
+    expected: "前は起こさず、起こしたときに hidden [1]、後は hidden []。隠していなければ渡さない"
+  - id: UT-9747
+    type: blackbox
+    title: "worker の結果を知らせにし、表が変わったときだけ世代を進め、表は普通の ArrayBuffer の写しで添える"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/overlap-host.ts の OverlapHost(update の受け)"
+    design_ref: "detailed-design.md §74.2.2"
+    spec_file: packages/app/test/main/bundle/overlap-host.test.ts
+    implemented: true
+    input: "winners なし・あり(残す格子つき)・なし・空の表で counting 偽"
+    expected: "世代は表のあるときだけ進み、表の世代と格子が添う。どの配列も SharedArrayBuffer でなく、元の表と equals。counting 偽は done"
+  - id: UT-9748
+    type: blackbox
+    title: "数え終えたとき、読んだ段・前に書かせた段より多く数え終えていればキャッシュを 1 度書かせ、隠し方の替えの後の done・閉じるときは書き直さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/overlap-host.ts の OverlapHost(save の時)"
+    design_ref: "detailed-design.md §74.2.3"
+    spec_file: packages/app/test/main/bundle/overlap-host.test.ts
+    implemented: true
+    input: "最初の結果の段 1 → 段 3 で done、hidden の後の done、shutdown。最初から全段(キャッシュ)"
+    expected: "save は <名前>.mask.json で 1 度だけ。全段を読んだときは save を送らず stop だけ"
+  - id: UT-9749
+    type: blackbox
+    title: "shutdown は要れば保存の返事を待ってから stop を送って終わりを待ち、閉じた後は知らせない。解凍を待つ起動は待たない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/overlap-host.ts の OverlapHost.shutdown"
+    design_ref: "detailed-design.md §74.2.5"
+    spec_file: packages/app/test/main/bundle/overlap-host.test.ts
+    implemented: true
+    input: "段 2 まで数えた途中の shutdown、段が進む前の shutdown、prepare を止めたままの shutdown"
+    expected: "save → saved → stop の順で terminate しない。段が進む前は stop だけ。prepare を待たずに 500 ms 内に返り、後で起こさない(preparing だけ)"
+  - id: UT-9750
+    type: blackbox
+    title: "止まらない worker は closeMs で打ち切り、書きかけの <bundle の名前>.overlap.bin.tmp を消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/overlap-host.ts の OverlapHost.shutdown・OVERLAP_CLOSE_MS"
+    design_ref: "detailed-design.md §74.2.5"
+    spec_file: packages/app/test/main/bundle/overlap-host.test.ts
+    implemented: true
+    input: "saved も exit も返さない作り物(closeMs 100)。shutdown の前に .tmp を作る。shutdown を 2 度"
+    expected: "1 秒内に返り terminate、.tmp が無い。2 度目は同じ終わりで stop は 1 度"
+  - id: UT-9751
+    type: blackbox
+    title: "保存の失敗(書けないフォルダ)は投げずに数えを続け、同じ段を書き直さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/overlap-host.ts の OverlapHost(saved の受け)"
+    design_ref: "detailed-design.md §74.2.3"
+    spec_file: packages/app/test/main/bundle/overlap-host.test.ts
+    implemented: true
+    input: "saved の error(EACCES)、知らない id の saved、その後の隠し方の替えと shutdown"
+    expected: "投げず、done を送り続け、save は 1 度だけ"
+  - id: UT-9752
+    type: blackbox
+    title: "worker が起こせない・落ちたら最後の世代と進み具合で stopped を 1 度送り、以後は何もしない。待っていた保存は解く"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/overlap-host.ts の OverlapHost(error・exit・spawn の失敗)"
+    design_ref: "detailed-design.md §74.2.2"
+    spec_file: packages/app/test/main/bundle/overlap-host.test.ts
+    implemented: true
+    input: "世代 1 の後の error と exit、spawn が投げる、保存を待つ間の exit"
+    expected: "stopped は 1 度で世代 1・40 %。以後 worker へ送らない。spawn の失敗は preparing → stopped。shutdown は止まらない"
+    note: "bundle-editor の UT-1878 を元にした"
+  - id: UT-9753
+    type: blackbox
+    title: "読み取りプロセスは overlapStart で worker を 1 度だけ起こし、解凍済みの点群の材料と識別を渡し、隠し方と知らせを中継する。開く前・隠すだけでは起こさない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(overlapStart・overlapHidden)"
+    design_ref: "detailed-design.md §74.2.1"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "開く前の overlapStart、点群 2 つの見本(データセットを写した)の解凍の後の overlapHidden、overlapStart 2 度、作り物の worker の update。点群 1 つの見本"
+    expected: "起こすのは 1 度。識別はファイル名・大きさ・serial、cachePath は bundle の隣の sample.overlap.bin、箱は metadata の boundingBox、hierarchy は zip の中身と同じ、octree は作業フォルダ、行列は要約の siteTransform、格子の階は要約の階。hidden [1] → []、知らせは preparing → counting、閉じると stop。点群 1 つは done だけ"
+    note: "bundle-editor の UT-1879 を元にした(NOT_OPEN の返事と overlapSave の口は無くした)"
+  - id: UT-9754
+    type: blackbox
+    title: "close は重なりの整理を止めてから bundle を閉じる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader.#close"
+    design_ref: "detailed-design.md §74.2.5"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "worker を起こした後の close。Bundle.prototype.close を記録する"
+    expected: "stop が bundle の close より先"
+  - id: UT-9755
+    type: blackbox
+    title: "worker が止まらなくても、解凍の途中でも、close は 3 秒の内に closed を送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader.#close・OverlapHost.shutdown"
+    design_ref: "detailed-design.md §74.2.5"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "止まらない作り物の worker(既定の 2,000 ms)、octree の解凍を止めたままの overlapStart と close"
+    expected: "3 秒内に closed、terminate。解凍の途中は起こさず、知らせは preparing だけで最後は closed"
+  - id: UT-9756
+    type: blackbox
+    title: "重なりの整理の worker の入口を束ねられ、束に sharp が入らず、core の potree-cloud.ts と node-codec.ts が入る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/overlap-worker.ts の束"
+    design_ref: "detailed-design.md §74.2.4"
+    spec_file: packages/app/test/build-reader.test.ts
+    implemented: true
+    input: "esbuild の metafile(write: false)"
+    expected: "誤りなし、sharp なし、potree-cloud.ts・node-codec.ts あり、OverlapEngine を含む"
+  - id: UT-9757
+    type: blackbox
+    title: "配布物の app の置き場に dist/main/overlap-worker.mjs が要る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/build.ts・scripts/package/verify.ts の APP_FILES"
+    design_ref: "detailed-design.md §74.2.4"
+    spec_file: packages/app/test/scripts/package/verify.test.ts
+    implemented: true
+    input: "build.ts の文面、APP_FILES、そのファイルを消した展開済みフォルダ"
+    expected: "読み取りプロセスの隣にその名前で出力し、APP_FILES に在り、無ければ app の置き場の問題"
+  - id: UT-9758
+    type: blackbox
+    title: "束ねた実物の worker で数え終え、.overlap.bin を 1 度書き、開き直すと全段を読んで書き直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "overlap-worker.ts・OverlapHost・BundleReader"
+    design_ref: "detailed-design.md §74.2.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "build.ts と同じ設定で束ねた worker、点群 2 つの見本、overlapHidden の後の overlapStart、閉じて開き直す"
+    expected: "1 度目は preparing・段 0 の counting・100 % の done、.overlap.bin ができ .tmp が無い。2 度目の最初の結果の段は総数で、ファイルの時刻が変わらない"
