@@ -1834,7 +1834,7 @@
 | [test-unit/mask-4.yml](test-unit/mask-4.yml) | 定義 | 51 | UT-9500 〜 UT-9550 |
 | [test-unit/mask-5.yml](test-unit/mask-5.yml) | 定義 | 45 | UT-9551 〜 UT-9595 |
 | [test-unit/mask-6.yml](test-unit/mask-6.yml) | 定義 | 44 | UT-9596 〜 UT-9639 |
-| [test-unit/mask-7.yml](test-unit/mask-7.yml) | 定義 | 35 | UT-9640 〜 UT-9674 |
+| [test-unit/mask-7.yml](test-unit/mask-7.yml) | 定義 | 37 | UT-9640 〜 UT-9676 |
 | [test-unit/mask.yml](test-unit/mask.yml) | 定義 | 64 | UT-9357 〜 UT-9420 |
 | [test-unit/measure-coords.yml](test-unit/measure-coords.yml) | 定義 | 20 | UT-9211 〜 UT-9230 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |

@@ -63,7 +63,7 @@ export interface MaskOverlayLayer {
 
 export interface MaskPreviewDeps {
   readonly bridge: MaskPreviewBridge;
-  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes' | 'editing' | 'editingId' | 'effectiveMasks2d'>;
+  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes' | 'editing' | 'editingId' | 'effectiveMasks2d' | 'panoSession'>;
   /** 開いているサイト(handle は openHandle、mask は capabilities().mask)。 */
   readonly site: { handle(): number | null; mask(): boolean };
   /** 設定(panels.mask の入切を読み書きする)。 */
@@ -316,7 +316,8 @@ export class MaskPreviewService {
     this.#input = computed<PreviewInput>(() => ({
       handle: deps.site.handle(),
       enabled: deps.site.mask(),
-      open: this.#sectionOpen() || deps.mask.editing(),
+      // 区画を開いているか、編集のセッション(3D の区画の客か、パノラマのマスクのセッション。§73.21.4)の間。
+      open: this.#sectionOpen() || deps.mask.editing() || deps.mask.panoSession() !== null,
       block: this.block(),
       toolsOk: deps.mask.tools()?.ok === true,
       exporting: deps.mask.exportState().kind === 'running',

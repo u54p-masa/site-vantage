@@ -3,7 +3,7 @@
 # タスク 1(UT-9640〜UT-9648): データの通り道(読む・保存する・プレビューに渡す。§73.18)。
 # タスク 2(UT-9649〜UT-9656): 形の操作と、画面 ↔ 緯度・経度(§73.19)。
 # タスク 3(UT-9657〜UT-9660): 置き方の状態機械(§73.20)。
-# タスク 4(UT-9661〜UT-9674): セッションと、スペースクリアとの排他(よそのセッション。§73.21・§62.28.7)。
+# タスク 4(UT-9661〜UT-9676): セッションと、スペースクリアとの排他(よそのセッション。§73.21・§62.28.7)。
 cases:
   - id: UT-9640
     type: blackbox
@@ -425,3 +425,27 @@ cases:
     implemented: true
     input: "原文"
     expected: "masks2d: deps.mask.effectiveMasks2d() を読み、masks2d() は読まない(プレビューの振る舞いの試験は作り物の effectiveMasks2d で今のまま通る)"
+  - id: UT-9675
+    type: blackbox
+    title: "パノラマのマスクのセッションの間は、区画「マスク」を閉じていてもパノラマのプレビューを頼み、セッションが終わると取り消す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の入力の open"
+    design_ref: "detailed-design.md §73.21.4"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "区画を閉じ、パノラマを見ている所で panoSession を入れて 400 ms、次に null にする"
+    expected: "入れる前は maskPreview を呼ばず、入れると 1 回頼む。null にすると maskPreviewClear(7)"
+  - id: UT-9676
+    type: blackbox
+    title: "busySession はセッションかよそのセッションの間に真で、よそのセッションが無ければ editing と同じ。「描画を編集」とパノラマの右クリックのメニューはこれで止める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の busySession、app/model3d/model3d-row.ts の drawEditDisabled、app/viewport.ts の menu"
+    design_ref: "detailed-design.md §62.28.7"
+    spec_file: packages/app/test/renderer/services/hide-volume-foreign.test.ts
+    implemented: true
+    input: "無し・スペースクリアのセッション・よそのセッション。原文"
+    expected: "偽・真(editing も真)・真(editing は偽)。drawEditDisabled と menu は busySession を読む"

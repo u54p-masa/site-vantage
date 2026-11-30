@@ -148,6 +148,8 @@ export class HideVolumeService {
   readonly created = signal<{ readonly id: string; readonly name: string; readonly seq: number } | null>(null);
 
   readonly editing = computed(() => this.session() !== null);
+  /** セッションかよそのセッションの間(ほかの作業を始めさせない所が読む。§62.4.9・§62.28.7)。よそのセッションが無ければ editing と同じ。 */
+  readonly busySession = computed(() => this.session() !== null || this.#foreign() !== null);
   /** セッションがあって置く前。 */
   readonly placing = computed(() => {
     const s = this.session();

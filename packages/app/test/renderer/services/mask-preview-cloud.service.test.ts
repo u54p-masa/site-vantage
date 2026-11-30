@@ -67,7 +67,7 @@ function setup(opts: { volumes?: readonly Volume[]; cloudPreview?: boolean; pano
   const serviceState = (state: MaskServiceState) => svc.serviceEvent({ kind: 'state', state });
   const svc = new MaskPreviewService({
     bridge,
-    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId, effectiveMasks2d: signal<readonly MaskPanoView[]>([]) },
+    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId, effectiveMasks2d: signal<readonly MaskPanoView[]>([]), panoSession: signal(null) },
     site: { handle, mask: enabled },
     settings: {
       settings,

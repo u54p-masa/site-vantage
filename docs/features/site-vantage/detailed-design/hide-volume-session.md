@@ -270,7 +270,7 @@ stateDiagram-v2
 - `HideVolumeService` の口 `beforeStart()`(app.config.ts): `MeasureService.tool.set(null)` だけ(3D モデルの選択は外さない)。
 - 終わらせる effect(app.config.ts。`cancel()`): `VolumeService.measuring()` が真になった、`MeasureService.tool()` が null でなくなった。3D モデルの選択の変化では終えない。サイト・インスタンスの切り替えは `follow` が終える。
 - 始められない条件(`canStart`): サイトを開いていない・サイトの箱が無い・セッションの間・体積の計測の間・描画(§69)の間。区画の「追加」・行の編集・メニューの項目は全部 `canStart` を見る。
-- 描画の「描画を編集」(`model3d-row-draw-edit`)はセッションの間 `aria-disabled`。
+- 描画の「描画を編集」(`model3d-row-draw-edit`)はセッション・よそのセッション(パノラマのマスク。§62.28.7 の `busySession`)の間 `aria-disabled`。
 - ホバーを消す effect: 右パネルが閉じる・区画が `hideVolume` でなくなったら `setHover(null)`。
 - `dblclick` の配線: `PointerClaim.dblclick?(x, y): boolean` を足す。`CloudNavigator.attach` は canvas の `dblclick` で、入力が有効なら `pointerClaim.dblclick` を呼ぶ。`combineClaims` は列を先から問って最初に真を返した持ち手で止め、`SiteViewController` の包み(`#cursorAfter`・クロップの包み)は `dblclick` をそのまま渡す。3D モデルの持ち手は持たない(ダブルクリックの再配置は調停が押下と離すから判定する)。
 

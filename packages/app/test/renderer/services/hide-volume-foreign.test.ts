@@ -139,3 +139,26 @@ describe('UT-9662 §62.4.9 の終わる契機(cancel・サイトの切り替え�
     expect(h.hide.foreign()).toBeNull();
   });
 });
+
+describe('UT-9676 busySession はセッションかよそのセッションの間に真で、よそのセッションが無ければ editing と同じ。「描画を編集」とパノラマの右クリックのメニューはこれで止める', () => {
+  it('値と読む所', async () => {
+    const h = harness();
+    expect(h.hide.busySession()).toBe(false);
+    h.hide.startCreate(null);
+    expect(h.hide.busySession()).toBe(true);
+    expect(h.hide.editing()).toBe(true);
+    h.hide.cancel();
+    const f = foreign(h.hide);
+    h.hide.startForeign(f);
+    expect(h.hide.busySession()).toBe(true);
+    expect(h.hide.editing()).toBe(false);
+    h.hide.cancel();
+    expect(h.hide.busySession()).toBe(false);
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const read = (p: string): string => readFileSync(join(process.cwd(), 'src/renderer', p), 'utf8');
+    expect(read('app/model3d/model3d-row.ts')).toContain("this.row().load !== 'ready' || (this.#hide?.busySession() ?? false));");
+    expect(read('app/viewport.ts')).toContain('if (this.hide.busySession()) return;');
+    expect(read('app/viewport.ts')).not.toContain('if (this.hide.editing()) return;');
+  });
+});

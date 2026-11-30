@@ -25,7 +25,7 @@ describe('UT-7650 メニューの 2 項目(点群の表示のときだけ・ア�
     expect(row).toMatch(/@if \(writable\(\) && drawable\(\)\) \{\s*<button type="button" class="status-icon" data-testid="model3d-row-draw-edit"/);
     expect(row).toContain('<sv-m3d-icon name="drawEdit" />');
     expect(row).toContain("protected readonly drawable = computed(() => isDrawModelFile(attributeOf(this.row().working, FILE_NAME_ATTRIBUTE) ?? ''));");
-    expect(row).toContain("protected readonly drawEditDisabled = computed(() => this.editDisabled() || !this.row().visible || this.row().load !== 'ready' || (this.#hide?.editing() ?? false));");
+    expect(row).toContain("protected readonly drawEditDisabled = computed(() => this.editDisabled() || !this.row().visible || this.row().load !== 'ready' || (this.#hide?.busySession() ?? false));");
     // 描画を編集は属性編集の左(右端から属性編集・描画を編集の順)。
     expect(row.indexOf('model3d-row-draw-edit')).toBeLessThan(row.indexOf('data-testid="model3d-row-edit"'));
     const panel = read('app/model3d/model3d-panel.ts');

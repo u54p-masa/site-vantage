@@ -1655,8 +1655,8 @@ export class Viewport implements OnDestroy {
         },
         // パノラマの表示の右クリックのメニュー(機能設計 §20.3.9)。当たりは奥行きの画像の面。3D モデルを置けるときだけ開き、「パノラマで見る」は出さない。
         menu: (x, y, hit) => {
-          // セッションの間はメニューを開かない(詳細設計 §62.22)。
-          if (this.hide.editing()) return;
+          // セッション・よそのセッション(パノラマのマスク)の間はメニューを開かない(詳細設計 §62.22・§62.28.7)。
+          if (this.hide.busySession()) return;
           const place = this.canPlace();
           const clear = hit !== null && this.hide.canStart() ? hit : null;
           // 「現在のビューを保存」はいつも出すので、サイトを開いていればメニューを開く(詳細設計 §70.10)。

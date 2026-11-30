@@ -75,6 +75,7 @@
 | `HideForeignSession` | `key`(`'maskPano'`)・`section`(埋め込む右の区画)・`title: Signal<string>`(宿の題)・`body: Type<unknown> \| null`(宿の本体に置く部品。null なら何も置かない)・`cancel()`(保存せずに終える)・`view()`(題のダブルクリック) |
 | `foreign: Signal<HideForeignSession \| null>` | 今のよそのセッション。`editing()`・`placing()`・`session()` には出さない(スペースクリアの見せ方・ハンドル・地図・点の強調を変えない) |
 | `startForeign(s): boolean` | `canStart()` が偽なら何もせず偽。真なら `beforeStart()`(計測の道具を外す)を呼んで `foreign` に入れる |
+| `busySession` | computed: `session() !== null \|\| foreign() !== null`。よそのセッションが無ければ `editing()` と同じ値。ほかの作業を始めさせない所が `editing()` の代わりに読む(「描画を編集」(`model3d-row.ts` の `drawEditDisabled`。§69)・パノラマの表示の右クリックのメニュー(`viewport.ts` の `menu`))。持ち手の譲り(`gizmoOnly`)と区画を開く所は `editing()` のまま |
 | `endForeign(s)` | `foreign()` が `s` のときだけ外す(`cancel` は呼ばない)。持ち主が保存・キャンセルで終えたときに呼ぶ |
 
 - `canStart()` は `foreign() !== null` で偽。よそのセッションの間はスペースクリアの「追加」・行の編集・右クリックの「スペースクリアを追加」・客のセッション(マスクの 3D の区画)が始まらず、スペースクリア・客のセッションの間は `startForeign` が偽になる。
@@ -82,4 +83,4 @@
 - `viewSession()` は、よそのセッションがあれば `view()` を呼ぶ(スペースクリアの視点は動かさない)。
 - 宿: 埋め込み(`hide-volume-embed.ts`)と浮いた窓(`hide-volume-floating.ts`)は、本体の `<sv-hide-volume-ops-panel />` の後に `<sv-hide-foreign-body />`(`app/hide-foreign-body.ts`)を置く。スペースクリアの操作パネルは `session()` が null なら何も出さないので、よそのセッションの間はよその中身だけが出る。`HideForeignBody` は `foreign()?.body` を `placeGuestAttributes`(§62.28.2)と同じ置き方で作り、替われば作り直し、無ければ空にする。× と題のダブルクリックは `hide.cancel()`・`hide.viewSession()` のまま。
 - 浮いた窓は、スペースクリアの条件に加えて `foreign() !== null` でも同じ置き場(`dock === 'float'`)・サイトの条件で出す。題は `foreign()?.title() ?? title()`(スペースクリアの `title` は今のまま)。埋め込みの題と出す条件は置く側の区画が決める(マスクの区画は `foreign()?.section === 'mask'` のとき出し、題は `title()`)。
-- 単体試験は test-unit/mask-7.yml の UT-9661・UT-9662(サービス)・UT-9671〜UT-9673(宿)。スペースクリアの試験(`hide-volume.service`・`hide-volume-guest`・宿の原文)は書き換えない。
+- 単体試験は test-unit/mask-7.yml の UT-9661・UT-9662・UT-9676(サービス)・UT-9671〜UT-9673(宿)。`busySession` は UT-9676。スペースクリアの試験は、原文の照合 UT-7248 の 2 か所(`drawEditDisabled` と `menu` の 1 行)だけを `busySession` に書き直した。

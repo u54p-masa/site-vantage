@@ -172,7 +172,7 @@ Esc は下書きを捨てて `quit`(道具を外す)。`panoChanged` は点が�
 
 #### 73.21.4. `effectiveMasks2d`
 
-保存した `masks2d` に、セッションの置いた後の形と処理を当てた列。追加は `MASK_PANO_DRAFT_ID`(`'sv-mask-pano-draft'`)の行を描く先の `imageId` で末尾に足し、編集は同じ id の行の形・処理を替える(名前は当てない)。セッションが無い・置く前なら `masks2d` と同じ参照。パノラマのプレビュー(`mask-preview.service.ts`。§73.18.4)はこの列から今のパノラマの分を添える(400 ms 静かになったら出し直すのは今のまま)。塗りの層も後のタスクがこの列を読む。
+保存した `masks2d` に、セッションの置いた後の形と処理を当てた列。追加は `MASK_PANO_DRAFT_ID`(`'sv-mask-pano-draft'`)の行を描く先の `imageId` で末尾に足し、編集は同じ id の行の形・処理を替える(名前は当てない)。セッションが無い・置く前なら `masks2d` と同じ参照。パノラマのプレビュー(`mask-preview.service.ts`。§73.18.4)はこの列から今のパノラマの分を添える(400 ms 静かになったら出し直すのは今のまま)。プレビューを頼む条件の「区画を開いている、または編集のセッションの間」(§73.14.4)の後者に `panoSession() !== null` を足す(`MaskService.editing` は 3D の区画の客のままにして、ほかの読み手を変えない)。塗りの層も後のタスクがこの列を読む。
 
 #### 73.21.5. 宿
 
@@ -180,7 +180,7 @@ Esc は下書きを捨てて `quit`(道具を外す)。`panoChanged` は点が�
 
 #### 73.21.6. 単体試験
 
-test-unit/mask-7.yml の UT-9661〜UT-9674。
+test-unit/mask-7.yml の UT-9661〜UT-9676。
 
 | ID | 対象 | 方法 |
 |---|---|---|
@@ -188,3 +188,5 @@ test-unit/mask-7.yml の UT-9661〜UT-9674。
 | UT-9663〜UT-9670 | 始め方・排他・置き方・パノラマの移り・`saveBlock`・保存・`effectiveMasks2d`・`startPanoEdit`・形状編集(§73.21.1〜§73.21.4) | 実物の `HideVolumeService` と `MaskService`、作り物の bridge とパノラマの表示 |
 | UT-9671〜UT-9673 | 宿(§73.21.5・§62.28.7) | 部品を偽の注入で作る・原文の照合 |
 | UT-9674 | プレビューの読む列(§73.21.4) | 原文の照合 |
+| UT-9675 | プレビューを頼む条件にパノラマのマスクのセッション(§73.21.4) | 作り物の MaskService の上の `MaskPreviewService` |
+| UT-9676 | `busySession` と、それを読む「描画を編集」・パノラマの右クリックのメニュー(§62.28.7) | 実物の `HideVolumeService` と原文の照合 |

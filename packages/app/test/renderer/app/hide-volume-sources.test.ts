@@ -386,7 +386,8 @@ describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の j
     expect(s).toMatch(/\}\s*\}\s*@if \(clearSpace\(\)\) \{/);
   });
   it('2. 描画を編集はスペースクリアのセッションの間押せず、外枠に浮いた窓を置く', () => {
-    expect(read('app/model3d/model3d-row.ts')).toContain('(this.#hide?.editing() ?? false)');
+    // よそのセッション(パノラマのマスク)の間も押せない(busySession は、よそのセッションが無ければ editing と同じ。§62.28.7)。
+    expect(read('app/model3d/model3d-row.ts')).toContain('(this.#hide?.busySession() ?? false)');
     expect(read('app/app-shell.ts')).toMatch(/imports: \[[^\]]*HideVolumeFloating[^\]]*\]/);
   });
   it('3. 操作パネルが引く辞書のキーは ja / en に揃って在り、文言は機能設計 §62.4.10・詳細設計 §62.20.3 のとおり', () => {
@@ -426,7 +427,7 @@ describe('UT-7248 区画・メニュー・描画を編集の原文と辞書の j
     expect(vp).toContain('const clear = cloud !== null && this.hide.canStart() ? { ...cloud, ...(fit === null ? {} : { normal: fit }) } : null;');
     expect(vp).toContain('this.menu.set({ x, y, hit, place, clear });');
     expect(vp).toMatch(/surfaceClick: \(_x, _y, hit\) => \{\s*if \(!this\.hide\.placing\(\) \|\| hit === null\) return false;\s*this\.hide\.place\(hit\.point, hit\.normal \?\? null\);/);
-    expect(vp).toMatch(/menu: \(x, y, hit\) => \{\s*\/\/[^\n]*\n\s*if \(this\.hide\.editing\(\)\) return;/);
+    expect(vp).toMatch(/menu: \(x, y, hit\) => \{\s*\/\/[^\n]*\n\s*if \(this\.hide\.busySession\(\)\) return;/);
     // 3D モデルの持ち手は計測の道具・描画の間だけ退き、スペースクリアのセッションの間は gizmoOnly で譲る。
     expect(vp).toContain('measureTool: () => this.measure.tool() !== null || this.#draw.active(),');
     expect(vp).toContain('gizmoOnly: () => this.hide.editing(),');

@@ -175,8 +175,8 @@ export class Model3dRow {
   protected readonly drawable = computed(() => isDrawModelFile(attributeOf(this.row().working, FILE_NAME_ATTRIBUTE) ?? ''));
   /** スペースクリアのセッション(詳細設計 §62.22。提供されていなければ無いとみなす)。 */
   readonly #hide = inject(HideVolumeService, { optional: true });
-  /** 描画を編集はスペースクリアのセッションの間も押せない(§62.22)。 */
-  protected readonly drawEditDisabled = computed(() => this.editDisabled() || !this.row().visible || this.row().load !== 'ready' || (this.#hide?.editing() ?? false));
+  /** 描画を編集はスペースクリアのセッション・よそのセッション(パノラマのマスク)の間も押せない(§62.22・§62.28.7)。 */
+  protected readonly drawEditDisabled = computed(() => this.editDisabled() || !this.row().visible || this.row().load !== 'ready' || (this.#hide?.busySession() ?? false));
   readonly #iconKey = computed(
     () => {
       const r = this.row();

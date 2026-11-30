@@ -1,5 +1,6 @@
 // マスクの写るパノラマの数え上げとパノラマのプレビューと重ね表示(詳細設計 §73.13.2・§73.13.3・§73.14.4・§73.15.2。単体試験仕様 test-unit/mask-4.yml の UT-9536〜UT-9543、mask-5.yml の UT-9559〜UT-9565・UT-9589〜UT-9594)。
 // bridge は作り物(応えを試験が返す)、時計は偽(schedule に渡した関数を試験が呼ぶ)、MaskService・サイト・設定・パノラマの表示は signal の作り物。sync() は app.config の effect の代わりに試験が呼ぶ。
+import type { MaskPanoSession } from '../../../src/renderer/services/mask-pano-session.ts';
 import { computed, signal, type WritableSignal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { Volume } from '../../../src/shared/be-core.ts';
@@ -34,6 +35,8 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
   const effectiveVolumes = computed(() => effective() ?? volumes());
   /** 保存した 2D のマスク(MaskService.masks2d。§73.18.4)。 */
   const masks2d = signal<readonly MaskPanoView[]>([]);
+  /** パノラマのマスクのセッション(MaskService.panoSession。§73.21.4。中身は読まないので作り物の物でよい)。 */
+  const panoSession = signal<MaskPanoSession | null>(null);
   /** パノラマの表示の今の地点(点群の表示は null)。 */
   const imageId = signal<number | null>(opts.imageId ?? null);
   const settings = signal<AppSettings>(mergeSettings(DEFAULT_SETTINGS, { panels: { mask: { panoPreview: opts.panoPreview ?? true, overlay: opts.overlay ?? false } } }));
@@ -67,7 +70,7 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
   const timers: Pending[] = [];
   const svc = new MaskPreviewService({
     bridge,
-    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId, effectiveMasks2d: masks2d },
+    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId, effectiveMasks2d: masks2d, panoSession },
     site: { handle, mask: enabled },
     settings: {
       settings,
@@ -115,7 +118,7 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
       p.run();
     }
   };
-  return { svc, bridge, status, volumes, masks2d, effective, imageId, settings, patches, refreshImage, previews, clears, overlays, editingId, tools, exportState, handle, enabled, answers, timers, tick, tickPreview, tickGate, live, livePreview, lastRequest, count };
+  return { svc, bridge, status, volumes, masks2d, panoSession, effective, imageId, settings, patches, refreshImage, previews, clears, overlays, editingId, tools, exportState, handle, enabled, answers, timers, tick, tickPreview, tickGate, live, livePreview, lastRequest, count };
 }
 
 describe('UT-9536 区画を開いていない間は maskCount を呼ばない。開くと、ready・道具がある・書き出していないときに 500 ms の後で 1 回呼ぶ', () => {
@@ -1147,5 +1150,23 @@ describe('UT-9648 パノラマのプレビューは、今のパノラマに付�
     t.masks2d.set([view('m1', 1000001, { shape: { ...shape, lonMax: 30 } })]);
     t.svc.sync();
     expect(t.livePreview()).toHaveLength(1);
+  });
+});
+
+describe('UT-9675 パノラマのマスクのセッションの間は、区画「マスク」を閉じていてもパノラマのプレビューを頼む(3D の区画の編集のセッションと同じ。§73.21.4)', () => {
+  it('閉じた区画・セッションの有無', () => {
+    const t = setup({ open: false, imageId: 1000001 });
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.bridge.maskPreview).not.toHaveBeenCalled();
+    t.panoSession.set({} as MaskPanoSession);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(1);
+    t.tickPreview();
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(1);
+    // セッションが終わると、閉じた区画では取り消す。
+    t.panoSession.set(null);
+    t.svc.sync();
+    expect(t.bridge.maskPreviewClear).toHaveBeenCalledWith(7);
   });
 });
