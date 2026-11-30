@@ -1135,11 +1135,11 @@ describe('UT-9648 パノラマのプレビューは、今のパノラマに付�
   const view = (id: string, imageId: number | null, extra: object = {}): MaskPanoView => ({ id, imageId, mask: { id, shape, panorama: { method: 'fill', fillColor: '#112233' }, 'x-keep': 1, ...extra } });
   it('今のパノラマの分だけを {id, shape, panorama} で送り、別のパノラマ・引けないマスク・形の誤りは送らない。マスクが変われば頼み直す', () => {
     const t = setup({ imageId: 1000001 });
-    t.masks2d.set([view('m1', 1000001), view('m2', 1000002), view('m3', null), view('bad', 1000001, { shape: { type: 'rect', latMin: 0, latMax: 0.1, lonMin: 0, lonMax: 5 } })]);
+    t.masks2d.set([view('m1', 1000001), view('m2', 1000002), view('m3', null), view('sec', 1000001, { panorama: { method: 'fill', fillColor: 'secret' } }), view('badp', 1000001, { panorama: { method: 'nope' } }), view('bad', 1000001, { shape: { type: 'rect', latMin: 0, latMax: 0.1, lonMin: 0, lonMax: 5 } })]);
     t.svc.sync();
     t.tickPreview();
     expect(t.bridge.maskPreview).toHaveBeenCalledTimes(1);
-    expect(t.bridge.maskPreview.mock.calls[0]![3]).toEqual([{ id: 'm1', shape, panorama: { method: 'fill', fillColor: '#112233' } }]);
+    expect(t.bridge.maskPreview.mock.calls[0]![3]).toEqual([{ id: 'm1', shape, panorama: { method: 'fill', fillColor: '#112233' } }, { id: 'sec', shape, panorama: { method: 'fill', fillColor: 'secret' } }]);
     // 同じ内容の別の配列では頼み直さない。形が替われば待ちを始め直す。
     t.masks2d.set([...t.masks2d()]);
     t.svc.sync();

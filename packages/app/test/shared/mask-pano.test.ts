@@ -31,9 +31,9 @@ describe('UT-9640 maskPanoProblem: 矩形と多角形の問題の符号', () => 
   });
 });
 
-describe('UT-9640 isMaskPanoPanorama: 方式・強さ・色の値の確かめ', () => {
+describe('UT-9640 isMaskPanoPanorama: 方式・強さ・色(secret を含む)の値の確かめ', () => {
   it('通る値と通らない値', () => {
-    for (const ok of [{ method: 'gaussian' }, { method: 'mosaic', strengthDeg: 5 }, { method: 'fill', fillColor: '#A0b1C2' }, { method: 'fill', fillColor: 'average', 'x-extra': 1 }]) expect(isMaskPanoPanorama(ok), JSON.stringify(ok)).toBe(true);
+    for (const ok of [{ method: 'gaussian' }, { method: 'mosaic', strengthDeg: 5 }, { method: 'fill', fillColor: '#A0b1C2' }, { method: 'fill', fillColor: 'average', 'x-extra': 1 }, { method: 'fill', fillColor: 'secret' }]) expect(isMaskPanoPanorama(ok), JSON.stringify(ok)).toBe(true);
     for (const bad of [null, 3, {}, { method: 'none' }, { method: 'gaussian', strengthDeg: 0 }, { method: 'gaussian', strengthDeg: 5.1 }, { method: 'gaussian', strengthDeg: NaN }, { method: 'fill', fillColor: 'red' }, { method: 'fill', fillColor: 3 }]) expect(isMaskPanoPanorama(bad), JSON.stringify(bad)).toBe(false);
   });
 });

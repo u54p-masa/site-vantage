@@ -88,12 +88,12 @@ export function maskPanoProblem(shape: Mask2dShape): MaskPanoProblem | null {
   return coreProblem(shape);
 }
 
-/** パノラマへの処理の値を確かめる(方式・強さ 0 < s ≤ 5・色 #rrggbb か average)。core の書き出しがそのまま使う値なので、main が preview の前に見る。 */
+/** パノラマへの処理の値を確かめる(方式・強さ 0 < s ≤ 5・色 #rrggbb・average・secret。core の panoFillColor と同じ)。core の書き出しがそのまま使う値なので、main が preview の前に見る。 */
 export function isMaskPanoPanorama(v: unknown): v is Mask2dPanorama {
   if (typeof v !== 'object' || v === null) return false;
   const { method, strengthDeg, fillColor } = v as { method?: unknown; strengthDeg?: unknown; fillColor?: unknown };
   if (method !== 'gaussian' && method !== 'mosaic' && method !== 'fill') return false;
   if (strengthDeg !== undefined && !(finite(strengthDeg) && strengthDeg > 0 && strengthDeg <= STRENGTH_DEG_MAX)) return false;
-  if (fillColor !== undefined && !(typeof fillColor === 'string' && /^(#[0-9a-fA-F]{6}|average)$/.test(fillColor))) return false;
+  if (fillColor !== undefined && !(typeof fillColor === 'string' && /^(#[0-9a-fA-F]{6}|average|secret)$/.test(fillColor))) return false;
   return true;
 }

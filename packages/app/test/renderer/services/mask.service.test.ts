@@ -1263,6 +1263,18 @@ describe('UT-9558 d. 保存した後(セッションが終わった)は volumes 
   });
 });
 
+describe('UT-9647 b 保存後の masks2d は、読んだ id の imageId を前のまま保つ', () => {
+  it('送った imageId を採らない', async () => {
+    const h = harness();
+    await h.open(ready([], { masks2d: [PANO_A] }));
+    const done = h.mask.savePano([{ ...PANO_A, imageId: 2_000_000 }]);
+    await flush();
+    await h.save(ok(null));
+    expect(await done).toBe(true);
+    expect(h.mask.masks2d()[0]!.imageId).toBe(1_000_000);
+  });
+});
+
 describe('UT-9647 savePano: 2D のマスクの列を maskSave へ 3D の区画と一緒に 1 回で渡す。区画だけの保存は今の 2D のマスクをそのまま書き戻す(詳細設計 §73.18.3)', () => {
   const NEW: MaskPanoView = { id: 'n1', mask: { id: 'n1', shape: { type: 'rect', latMin: -1, latMax: 1, lonMin: 0, lonMax: 1 }, panorama: { method: 'gaussian' } }, imageId: 1_000_001 };
   it('savePano: volumes の既定は今の区画。成功したら masks2d と数が替わる', async () => {

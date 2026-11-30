@@ -479,7 +479,9 @@ export class MaskService {
       }
       if (status === 'none') this.#status.set('ready');
       this.#applySaved(next);
-      this.#masks2d.set(masks2d);
+      // 読んだ(知っている)id の imageId は、前の値を保つ(main は読んだ target を使い、送られた imageId は見ないため)。
+      const known = new Map(this.#masks2d().map((m) => [m.id, m.imageId]));
+      this.#masks2d.set(masks2d.map((m) => (known.has(m.id) ? { ...m, imageId: known.get(m.id)! } : m)));
       return true;
     });
   }

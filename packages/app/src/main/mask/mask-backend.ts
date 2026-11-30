@@ -127,7 +127,7 @@ function toPanoView(panos: readonly MaskHostPano[], mask: Mask2d): MaskPanoView 
 /**
  * 保存で届いたマスクの列 → ファイルへ書く Mask2d の列(§73.18.3)。レンダラの値を信じず、ここで全部確かめる。
  * target は、読んだマスクに同じ id があればその target(imageId は見ない)、無ければ imageId から作る。引けなければ MASK_PANO_TARGET。
- * 読んだまま触っていないマスクは形の確かめ(64 点・0.2°)を省く(読んだ値を変えて書かない。ほかの道具が作った形を止めない)。
+ * 読んだまま形が読んだ値のままのマスクは形の確かめ(64 点・0.2°・core)を省く(名前や処理だけを直しても、ほかの道具が作った形を止めない)。
  */
 function buildMasks2d(sent: unknown, read: readonly unknown[], panos: readonly MaskHostPano[]): Mask2d[] {
   if (!Array.isArray(sent) || sent.length > MASK_MAX_MASKS2D) throw badArgument();
@@ -150,9 +150,9 @@ function buildMasks2d(sent: unknown, read: readonly unknown[], panos: readonly M
       if (pano === undefined) throw new MaskPanoRefusal(MASK_PANO_TARGET);
       target = { dataset: pano.dataset, index: pano.index };
     }
-    const { target: _readTarget, ...readValue } = existing ?? {};
-    const untouched = existing !== undefined && isDeepStrictEqual(readValue, mask);
-    if (!untouched && maskPanoProblem(mask['shape'] as Mask2dShape) !== null) throw new MaskPanoRefusal(MASK_PANO_INVALID);
+    // 形が読んだ値のままなら、アプリだけの決まり(64 点・0.2°)も core の確かめも見ない(ファイルに元からあった形で、名前や処理だけの変更を止めない)。
+    const shapeUntouched = existing !== undefined && isDeepStrictEqual(existing['shape'], mask['shape']);
+    if (!shapeUntouched && maskPanoProblem(mask['shape'] as Mask2dShape) !== null) throw new MaskPanoRefusal(MASK_PANO_INVALID);
     // 読んだマスクのキーの順を保つ(触っていないマスクはファイルの並びも変えない)。
     const ordered: Record<string, unknown> = {};
     if (existing !== undefined) for (const key of Object.keys(existing)) if (key === 'target' || key in mask) ordered[key] = key === 'target' ? target : mask[key];

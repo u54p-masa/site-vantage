@@ -472,9 +472,13 @@ describe('UT-9642 save: 読んだマスクを触らずに渡すと、ファイ�
     const t = await panoWorld(tiny);
     await t.b.save(1, [], t.echo);
     expect(t.saved()).toEqual(tiny);
-    // 触れば断る。
-    const touched = [{ ...t.echo[0]!, mask: { ...t.echo[0]!.mask, name: 'x' } }];
-    expect(await kindOf(t.b.save(1, [], touched))).toBe('invalidArgument');
+    // 形はそのままで名前・処理だけを直しても断らない(形は読んだ値のまま)。
+    const renamed = [{ ...t.echo[0]!, mask: { ...t.echo[0]!.mask, name: 'x', panorama: { method: 'fill' } } }];
+    await t.b.save(1, [], renamed);
+    expect(t.saved(1)).toEqual([{ ...tiny[0]!, name: 'x', panorama: { method: 'fill' } }]);
+    // 形を触れば断る。
+    const reshaped = [{ ...t.echo[0]!, mask: { ...t.echo[0]!.mask, shape: { type: 'rect', latMin: 0, latMax: 0.1, lonMin: 0, lonMax: 2 } } }];
+    expect(await kindOf(t.b.save(1, [], reshaped))).toBe('invalidArgument');
   });
 });
 
