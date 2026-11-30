@@ -511,7 +511,7 @@ describe('UT-9705 形状編集: 頂点を除いた形が自己交差になるな
   });
 });
 
-describe('UT-9674パノラマのプレビューは MaskService.effectiveMasks2d(保存した値 + セッションの途中の形)から今のパノラマの分を添える', () => {
+describe('UT-9674 パノラマのプレビューは MaskService.effectiveMasks2d(保存した値 + セッションの途中の形)から今のパノラマの分を添える', () => {
   it('原文', async () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');
