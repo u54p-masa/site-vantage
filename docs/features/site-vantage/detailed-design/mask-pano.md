@@ -69,3 +69,42 @@ interface MaskPanoSave { id: string; mask: MaskPanoValue; imageId: number | null
 - `savePano(next: readonly MaskPanoSave[], volumes?: readonly Volume[]): Promise<boolean>`。`volumes` を省けば今の保存済みの区画。区画と 2D のマスクを 1 回の `mask:save` で書く(書き込みは今までの待ち行列に並ぶ)。失敗(断られた・書けない)は `notice` に `saveFailed` を入れて偽。成功で `volumes`・`masks2d` を替える(読んだ id の `imageId` は前の値を保つ。main は読んだ `target` を使うため)。書き出しの間は偽。
 - 区画だけの保存(追加・編集・削除)は、2D のマスクを書き始めるときの値のまま書き戻す。
 - `exportBlock` に `'mask2dTarget'`(`imageId === null` のマスクがある)。「空」「編集中」の次、「実行中」の前。文言の鍵は `mask.export.block.mask2dTarget`。
+
+### 73.19. パノラマの 2D マスクの形の操作と、画面 ↔ 緯度・経度
+
+段 4c の編集の画面が使う、形の操作と投影(純粋な関数。画面にも main にも依らない)。値は `[緯度, 経度]`(度)で、lat/lon の決まりは core の `Mask2d` と同じ(パノラマの局所で d = (cos lat cos lon, cos lat sin lon, sin lat)、正距円筒の経度 = 180 − x/W·360)。式は bundle-editor の `placement.ts`・`handles.ts`・`mask-ops.ts`・`pano-mask-raster.ts`・`mask-list.ts` から写し(import はしない)、次の 3 点だけ変える: 経度をドラッグの間ずっと連続の値で読む、矩形の隅・辺は反対側から 0.2° で止まる(反転しない)、中点の追加は 64 点を守る。
+
+| ファイル | 中身 |
+|---|---|
+| `src/shared/mask-pano-shape.ts`(新規) | 形の操作(§73.19.1〜§73.19.3) |
+| `src/renderer/view/pano-mask-project.ts`(新規) | 画面の px ↔ 緯度・経度(§73.19.4) |
+
+#### 73.19.1. 矩形の作成とハンドル
+
+- `rectFromCorners(a, b)`: 経度は a から b への短い弧(`lonDelta`)で読み、西の端を `lonMin`、東の端を `lonMax` にする(どちらも (−180, 180] に畳む)。±180° を跨げば `lonMin > lonMax`。緯度か経度の幅が 0.2° 未満(1e-9 の余裕を見る)なら `null`。
+- `maskPanoHandles(shape)`: 矩形は隅 0..3 = (latMin,lonMin)・(latMin,lonMax)・(latMax,lonMax)・(latMax,lonMin)、続けて辺 0..3(辺 i は隅 i と i+1 の間)。多角形は頂点 0..n−1、続けて中点 0..n−1(中点 i は頂点 i と i+1 の間。i = n−1 は閉じる辺)。位置の経度は (−180, 180] に畳み、中点の経度は 2 つの頂点の短い弧の真ん中。
+
+#### 73.19.2. ドラッグ
+
+`dragMaskPano(start, handle, from, to)`。`start` は押した時点の形、`from` は押した位置、`to` は今の位置。**`to` の経度は `from` から連続の値**で、呼ぶ側が短い弧の差を足し続けて渡す(継ぎ目を越えても 360° 飛ばない)。差は `(to − from)` で読み、結果の経度は (−180, 180] に畳む。
+
+- 矩形の隅・辺: `lonMin` から東へ続けた連続の経度で動かす。動く側が反対側から 0.2° 未満になる位置では 0.2° で止まる(緯度・経度とも。反転しない)。緯度は ±90° で止まる。連続の幅が 360° に届けば `{ rejected: 'lonSpan' }`。
+- 矩形の `body`: 緯度は ±90° に収まる所で止め、経度は連続の差を足して畳む。
+- 多角形の頂点: 押した位置の頂点に差を足す(緯度は ±90° で止める)。連続の経度で、隣り合う頂点(押した位置に最も近い 360° の倍数の写し)との差が 180° に届けば `lonSpan`。
+- 多角形の中点: 頂点を足し(`inserted` = 足した頂点の番号 = 中点の番号 + 1)、足した頂点を頂点と同じに動かす。頂点が既に 64 なら `limit`。`lonSpan` は 2 つの隣との差で見る。
+- 多角形の `body`: 緯度を ±90° に収まる所で止め、経度を畳む。
+- 結果の形は `maskPanoProblem`(§73.18.2)で確かめ、問題があれば `{ rejected: 問題の符号 }`(蝶の形は `selfIntersect`、極を囲めば `pole`)。経度の巻きを変えない緯度の移動は極を囲む・囲まないを変えないので、`body` の `pole` は、動かす前から極を囲む形でだけ起きる。
+
+#### 73.19.3. 頂点の除去・変換・輪郭・中心・名前
+
+- `removeVertex(shape, index)`: 多角形の頂点を除く。3 点なら `{ rejected: 'tooFew' }`。矩形はそのまま返す。除いた形の確かめは呼ぶ側が `maskPanoProblem` で行う。
+- `rectToPolygon(shape)`: 矩形を隅 0..3 の順の多角形にする。
+- `outlineOf(shape)`: 閉じた線(始めの点で終わる)。1° ごとに折る(多角形の辺は短い弧、矩形は連続の経度で、経度の辺は `lonMin` から東へ)。
+- `centerOf(shape)`: 矩形は緯度の真ん中と経度の真ん中(±180° を跨げば継ぎ目の側)、多角形は経度をほどいた平均。
+- `maskPanoDisplayName(index, name, t)`: 名前があればそれ、無ければ `t('mask.pano.defaultName', { n: index + 1 })`(ja 「パノラマのマスク {n}」・en 「Panorama mask {n}」)。
+- `nextMaskPanoNumber(names, prefix)`: 前後の空白を除いた名前のどれとも `prefix + N` が重ならない最小の正の整数 N(スペースクリアの `nextHideName`(§62.28)と同じ規則。`shared` から `renderer` を読まないため、同じ 3 行をここに持つ)。
+
+#### 73.19.4. 画面 ↔ 緯度・経度
+
+- `screenToLatLon(cam, pano, x, y, w, h)`: `screenRayDir` のサイトの視線を、`pano.quaternion`(局所 → サイト、[w,x,y,z])の共役で局所へ回し、`latLonOf` で緯度・経度にする(`pano-surface.ts` と同じ共役)。
+- `latLonToScreen(cam, pano, p, w, h)`: 緯度・経度の局所の方向を `quaternion` でサイトへ回し、視点から単位の距離の点を `projectToScreen` で写す(方向だけを使う)。奥行きが 0 以下(カメラの後ろ)なら `null`。

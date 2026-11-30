@@ -2858,6 +2858,9 @@
   },
   "mask": {
     "defaultName": "Mask {n}",
+    "pano": {
+      "defaultName": "Panorama mask {n}"
+    },
     "editor": {
       "titleCreate": "Add Mask",
       "titleEdit": "Edit Mask",

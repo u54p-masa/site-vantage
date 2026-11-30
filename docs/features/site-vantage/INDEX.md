@@ -308,6 +308,7 @@
 | | 　73.11. 機能試験(E2E)の見本と手順 (L254) | 7.8KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
 | [detailed-design/mask-pano.md](detailed-design/mask-pano.md) | (全体) | 8.7KB | 段 4c(統合の手順 4。設計 docs/integration-step4-design.md §… |
 | | 　73.18. パノラマの 2D マスクのデータの通り道 (L3) | 8.3KB |  |
+| | 　73.19. パノラマの 2D マスクの形の操作と画面の変換 (L3) | 5KB |  |
 | [detailed-design/mask-preview-2.md](detailed-design/mask-preview-2.md) | (全体) | 49.2KB | 区画の処理(ぼかし・モザイク・べた塗り)を、書き出しと同じ計算で今のパノラマに当てて見せる(統合の設… |
 | | 　73.14. パノラマのプレビュー(正距円筒・キューブ) (L3) | 18.3KB |  |
 | | 　73.15. 当たる範囲の重ね表示 (L101) | 14.9KB | 区画ごとに、今のパノラマの画素のうち区画が当たる所と、当たって見えているか隠れているかを、パノラマの… |
@@ -1831,7 +1832,7 @@
 | [test-unit/mask-4.yml](test-unit/mask-4.yml) | 定義 | 51 | UT-9500 〜 UT-9550 |
 | [test-unit/mask-5.yml](test-unit/mask-5.yml) | 定義 | 45 | UT-9551 〜 UT-9595 |
 | [test-unit/mask-6.yml](test-unit/mask-6.yml) | 定義 | 44 | UT-9596 〜 UT-9639 |
-| [test-unit/mask-7.yml](test-unit/mask-7.yml) | 定義 | 9 | UT-9640 〜 UT-9648 |
+| [test-unit/mask-7.yml](test-unit/mask-7.yml) | 定義 | 17 | UT-9640 〜 UT-9656 |
 | [test-unit/mask.yml](test-unit/mask.yml) | 定義 | 64 | UT-9357 〜 UT-9420 |
 | [test-unit/measure-coords.yml](test-unit/measure-coords.yml) | 定義 | 20 | UT-9211 〜 UT-9230 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |

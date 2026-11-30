@@ -1,6 +1,7 @@
 # test-unit.yml の分割パーツ(マスクの続き 6。統合の手順 4c: パノラマの 2D マスク)。帯は UT-9640 から。前は mask-6.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 1(UT-9640〜UT-9648): データの通り道(読む・保存する・プレビューに渡す。§73.18)。
+# タスク 2(UT-9649〜UT-9656): 形の操作と、画面 ↔ 緯度・経度(§73.19)。
 cases:
   - id: UT-9640
     type: blackbox
@@ -110,3 +111,99 @@ cases:
     implemented: true
     input: "imageId 1000001 の表示で、同じパノラマ・別のパノラマ・imageId が null・0.1° の矩形のマスクを持ち、同じ内容の別配列に替え、形を替える"
     expected: "maskPreview の第 4 引数は今のパノラマの形の通るマスク 1 つだけ。同じ内容では待ちを始め直さず、形が替われば始め直す"
+  - id: UT-9649
+    type: blackbox
+    title: "rectFromCorners は対角の 2 点から短い方の経度で矩形を作り、継ぎ目を跨げば lonMin > lonMax、幅 0.2° 未満は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-pano-shape.ts の rectFromCorners"
+    design_ref: "detailed-design.md §73.19.1"
+    spec_file: packages/app/test/shared/mask-pano-shape.test.ts
+    implemented: true
+    input: "[0,10]-[20,30]、[0,175]-[10,-175]、逆向きの対角、緯度・経度の幅 0.1°・0.2°"
+    expected: "継ぎ目は lonMin 175・lonMax -175(幅 10°)。0.2° 未満は null、ちょうど 0.2° は通す"
+  - id: UT-9650
+    type: blackbox
+    title: "maskPanoHandles は矩形の隅 0..3・辺 0..3、多角形の頂点と閉じる辺を含む中点を、経度を畳んで並べる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-pano-shape.ts の maskPanoHandles"
+    design_ref: "detailed-design.md §73.19.1"
+    spec_file: packages/app/test/shared/mask-pano-shape.test.ts
+    implemented: true
+    input: "継ぎ目を跨ぐ矩形、±180° を跨ぐ辺のある三角形"
+    expected: "矩形は隅・辺の順で 8 個、隅 i と i+1 の間が辺 i。中点の経度は短い弧の真ん中"
+  - id: UT-9651
+    type: blackbox
+    title: "dragMaskPano(矩形)は隅・辺を連続の経度で動かして継ぎ目を越えても幅が続き、対角の向こうでは 0.2° で止まり、緯度は ±90° で止まり、body は畳み、幅 360° 以上は lonSpan"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-pano-shape.ts の dragMaskPano"
+    design_ref: "detailed-design.md §73.19.2"
+    spec_file: packages/app/test/shared/mask-pano-shape.test.ts
+    implemented: true
+    input: "継ぎ目を越える隅のドラッグ、反対側を越える隅・辺、緯度 90° 越え、body、幅 360° に届く引き"
+    expected: "幅 20° → 30° に続く(350° にならない)。反対側から 0.2° で止まる。latMax 90。body は latMax 90 で止まり経度は (−180,180] に畳む。lonSpan"
+  - id: UT-9652
+    type: blackbox
+    title: "dragMaskPano(多角形)は頂点・中点(頂点を足して inserted)・body を動かし、64 点超は limit、蝶の形は selfIntersect、隣との連続の経度の差が 180° に届けば lonSpan"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-pano-shape.ts の dragMaskPano"
+    design_ref: "detailed-design.md §73.19.2"
+    spec_file: packages/app/test/shared/mask-pano-shape.test.ts
+    implemented: true
+    input: "正方形の頂点・中点、64 点の中点、蝶、経度 185° への頂点、継ぎ目を越える頂点、緯度 90° 近くの body、極を囲む形の body"
+    expected: "足した頂点は押した位置の差のまま動く。符号は maskPanoProblem と同じ。継ぎ目を越えても隣との差が 180° 未満なら通り、経度は畳む"
+  - id: UT-9653
+    type: blackbox
+    title: "removeVertex は頂点を 1 つ除き 3 点なら tooFew、rectToPolygon は隅 0..3 の順の多角形にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-pano-shape.ts の removeVertex・rectToPolygon"
+    design_ref: "detailed-design.md §73.19.3"
+    spec_file: packages/app/test/shared/mask-pano-shape.test.ts
+    implemented: true
+    input: "4 点・3 点の多角形、継ぎ目を跨ぐ矩形"
+    expected: "4 点は 1 点減る。3 点は {rejected:tooFew}。隅の順 (latMin,lonMin)・(latMin,lonMax)・(latMax,lonMax)・(latMax,lonMin)"
+  - id: UT-9654
+    type: blackbox
+    title: "outlineOf は矩形・多角形を 1° ごとに折った閉じた線にし(矩形の経度の辺は lonMin から東へ)、centerOf は継ぎ目の側・経度をほどいた平均を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-pano-shape.ts の outlineOf・centerOf"
+    design_ref: "detailed-design.md §73.19.3"
+    spec_file: packages/app/test/shared/mask-pano-shape.test.ts
+    implemented: true
+    input: "10° × 10° の矩形、178°〜-178° の矩形、±180° を跨ぐ三角形、継ぎ目を跨ぐ矩形・多角形"
+    expected: "矩形は 41 点で始めの点に戻る。継ぎ目の矩形の経度は 178,179,180,-179,-178。centerOf は 180"
+  - id: UT-9655
+    type: blackbox
+    title: "maskPanoDisplayName は名前があればそれ、無ければ mask.pano.defaultName(n = index + 1)。nextMaskPanoNumber は空白を除いた prefix + N と重ならない最小の正の整数"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-pano-shape.ts の maskPanoDisplayName・nextMaskPanoNumber"
+    design_ref: "detailed-design.md §73.19.3"
+    spec_file: packages/app/test/shared/mask-pano-shape.test.ts
+    implemented: true
+    input: "名前あり・なし、[P 1, " P 2 ", P 4, P 03, Q 3] と prefix "P ""
+    expected: "名前なしは鍵 mask.pano.defaultName に n = 3。番号は 3(先頭の 0 のある P 03 は数えない)"
+  - id: UT-9656
+    type: blackbox
+    title: "screenToLatLon・latLonToScreen は画面の px とパノラマの緯度・経度を、向きを付けた四元数でも 1e-6° で往復し、画面の真ん中は視線を局所へ回した値、カメラの後ろは null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-project.ts の screenToLatLon・latLonToScreen"
+    design_ref: "detailed-design.md §73.19.4"
+    spec_file: packages/app/test/renderer/view/pano-mask-project.test.ts
+    implemented: true
+    input: "傾けた四元数・向きなしの四元数、4 点の px の往復、後ろの方向"
+    expected: "真ん中は共役の四元数で回した視線の latLonOf(向きなしなら緯度 = pitch・経度 = yaw)。往復の差は 1e-6 未満。後ろは null"
