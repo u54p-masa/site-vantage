@@ -208,8 +208,8 @@
 | | 　12.14. 背景色 (L301) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
 | [detailed-design/hide-volume-fill.md](detailed-design/hide-volume-fill.md) | (全体) | 23.4KB | 機能設計 §62.14.10〜§62.14.12(塗りの見え方)・§62.3(トグル hide-vo… |
 | | 　62.24. 塗り(縞の面と塗る範囲) (L3) | 23.0KB |  |
-| [detailed-design/hide-volume-guest.md](detailed-design/hide-volume-guest.md) | (全体) | 12KB | 統合の手順 4a(docs/integration-step4-design.md §5.6)。マス… |
-| | 　62.28. 客のセッション (L3) | 11.6KB |  |
+| [detailed-design/hide-volume-guest.md](detailed-design/hide-volume-guest.md) | (全体) | 12.5KB | 統合の手順 4a(docs/integration-step4-design.md §5.6)。マス… |
+| | 　62.28. 客のセッション (L3) | 12.1KB |  |
 | [detailed-design/hide-volume-map.md](detailed-design/hide-volume-map.md) | (全体) | 8.7KB | 機能設計 §62.7(パーツ hide-volume.md)と、そこから直した §62.4.3・§6… |
 | | 　62.27. 2D フロアマップでの表示と操作 (L3) | 8.3KB |  |
 | [detailed-design/hide-volume-orientation.md](detailed-design/hide-volume-orientation.md) | (全体) | 23.8KB | 機能設計 §62.15(パーツ hide-volume-orientation.md)と、そこから直… |
@@ -224,7 +224,7 @@
 | | 　62.19. ハンドルの層(`view/hide-volume-handles.ts` の `HideHandleLayer`) (L178) | 2.4KB | 描くもの | 見た目(HIDE_HANDLE_STYLE。mmview2 pc-hide-volum… |
 | | 　62.20. 操作パネル(`app/hide-volume-ops-panel.ts`) (L195) | 5.6KB | 部品 sv-hide-volume-ops-panel(入力なし)。中身・class・CSS の値は… |
 | | 　62.21. 浮く窓と埋め込み (L238) | 4.6KB | HideVolumePanelSettings = dock('embed' \| 'float')… |
-| | 　62.22. メニュー・入口・排他 (L263) | 3.0KB | ViewMenu: ViewMenuItem に 'hideVolume'、入力 clearSpac… |
+| | 　62.22. メニュー・入口・排他 (L263) | 3.1KB | ViewMenu: ViewMenuItem に 'hideVolume'、入力 clearSpac… |
 | | 　62.23. 試験の口(セッション) (L277) | 2.2KB | HideVolumeProbe のキー: outlines・preview(§62.14.8)・se… |
 | [detailed-design/hide-volume.md](detailed-design/hide-volume.md) | (全体) | 49.8KB | 機能設計は functional-design.md §62(パーツ hide-volume.md・… |
 | | 62. スペースクリア(立体の中の点群を描かない) (L3) | 1.0KB |  |
@@ -306,11 +306,16 @@
 | | 　73.9. 書き出しの画面(レンダラ) (L110) | 10.6KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
 | | 　73.10. 配布物(書き出しの道具の同梱) (L175) | 9.2KB | 配布物(Windows の exe と Ubuntu の AppImage・.deb)は、§73.7… |
 | | 　73.11. 機能試験(E2E)の見本と手順 (L254) | 7.8KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
-| [detailed-design/mask-pano.md](detailed-design/mask-pano.md) | (全体) | 24.5KB | 段 4c(統合の手順 4。設計 docs/integration-step4-design.md §… |
-| | 　73.18. パノラマの 2D マスクのデータの通り道 (L3) | 8.3KB |  |
-| | 　73.19. パノラマの 2D マスクの形の操作と画面の変換 (L73) | 5KB |  |
-| | 　73.20. パノラマの 2D マスクの置き方(状態機械) (L112) | 2.6KB |  |
-| | 　73.21. パノラマの 2D マスクのセッション (L135) | 8.1KB |  |
+| [detailed-design/mask-pano-2.md](detailed-design/mask-pano-2.md) | (全体) | 16.2KB | 段 4c(設計 docs/integration-step4-design.md §5.11 の「入… |
+| | 　73.24. 区画「マスク」の追加のメニューと、パノラマのマスクの一覧 (L3) | 10.2KB |  |
+| | 　73.25. パノラマの 2D マスクの E2E (L89) | 5.6KB | 段 4c(§73.18〜§73.24)を、作ったアプリと本物の CLI で通して見る(機能試験 FT… |
+| [detailed-design/mask-pano.md](detailed-design/mask-pano.md) | (全体) | 43.2KB | 段 4c(統合の手順 4。設計 docs/integration-step4-design.md §… |
+| | 　73.18. パノラマの 2D マスクのデータの通り道 (L3) | 8.7KB |  |
+| | 　73.19. パノラマの 2D マスクの形の操作と、画面 ↔ 緯度・経度 (L73) | 5.3KB | 段 4c の編集の画面が使う、形の操作と投影(純粋な関数。画面にも main にも依らない)。値は … |
+| | 　73.20. パノラマの 2D マスクの置き方(状態機械) (L112) | 2.2KB | 新規 src/renderer/view/pano-mask-tool.ts。計測の step()(… |
+| | 　73.21. パノラマの 2D マスクのセッション (L135) | 8.5KB | 新規 src/renderer/services/mask-pano-session.ts(Mask… |
+| | 　73.22. パノラマの 2D マスクの操作パネル (L194) | 5.6KB | 新規 src/renderer/app/mask-pano-ops.ts(MaskPanoOps、セ… |
+| | 　73.23. 写真の上の見せ方と入力 (L227) | 12.3KB | パノラマの表示の上に、今のパノラマに付いたマスクの輪郭・置いている途中の線・ハンドル・塗りを出し、ポ… |
 | [detailed-design/mask-preview-2.md](detailed-design/mask-preview-2.md) | (全体) | 49.2KB | 区画の処理(ぼかし・モザイク・べた塗り)を、書き出しと同じ計算で今のパノラマに当てて見せる(統合の設… |
 | | 　73.14. パノラマのプレビュー(正距円筒・キューブ) (L3) | 18.3KB |  |
 | | 　73.15. 当たる範囲の重ね表示 (L101) | 14.9KB | 区画ごとに、今のパノラマの画素のうち区画が当たる所と、当たって見えているか隠れているかを、パノラマの… |
@@ -320,13 +325,13 @@
 | [detailed-design/mask-preview.md](detailed-design/mask-preview.md) | (全体) | 39.6KB | パノラマのプレビュー・重ね表示・点群のプレビュー・写るパノラマの数え上げは、どれも core の s… |
 | | 　73.12. マスクのヘルパー(プレビューと数え上げの土台) (L3) | 26.3KB |  |
 | | 　73.13. 写るパノラマの数え上げ(レンダラ) (L199) | 12.9KB | §73.12 のヘルパーに数え上げを頼むきっかけと、届いた数の表示(機能設計 §73.8)。プレビュ… |
-| [detailed-design/mask.md](detailed-design/mask.md) | (全体) | 37.5KB | 上位は統合の手順 4 の設計(docs/integration-step4-design.md)の … |
+| [detailed-design/mask.md](detailed-design/mask.md) | (全体) | 37.6KB | 上位は統合の手順 4 の設計(docs/integration-step4-design.md)の … |
 | | 73. マスク (L3) | 0.4KB |  |
 | | 　73.1. 区画の形の換算 (L7) | 5.9KB | core の区画(Volume)と、スペースクリアと同じ編集の形(姿勢と局所の多角形)を行き来する純… |
 | | 　73.2. 読み取りプロセスのプロジェクトの口 (L61) | 5.8KB | プロジェクトのファイルは、bundle を開いている読み取りプロセス(§72.3)が読み書きする。m… |
 | | 　73.3. 機能の口と IPC (L115) | 3.0KB | ファイル | 中身 | |
 | | 　73.4. `MaskService`(レンダラ) (L146) | 8.6KB | ファイル | 中身 | |
-| | 　73.5. 区画「マスク」と属性の欄(レンダラ) (L210) | 8.7KB | 統合の手順 4 の設計 §5.5 の画面のうち、書き出し(§73.9)を除いたもの。作りはスペースク… |
+| | 　73.5. 区画「マスク」と属性の欄(レンダラ) (L210) | 8.8KB | 統合の手順 4 の設計 §5.5 の画面のうち、書き出し(§73.9)を除いたもの。作りはスペースク… |
 | | 　73.6. 輪郭とメニュー(3D 表示) (L268) | 4.5KB | viewport は HideVolumeLayer をもう 1 つ持つ: groupName: M… |
 | [detailed-design/measure-2.md](detailed-design/measure-2.md) | (全体) | 22.6KB | 上位は機能設計 §12.4・§12.5・§12.7・§12.8・§12.16。種類を 17 に増やし… |
 | | 　13.16. IVION にそろえた種類とキー操作 (L3) | 9.7KB |  |
@@ -683,7 +688,7 @@
 | | 　11.14. 対応関係 (L227) | 1.1KB | 機能設計 | 実装対象 | 本章 | |
 | | 　11.15. 既知の制約 (L242) | 0.4KB | 見積もりは外接箱の矩形で柱の中の割合を取るので、データセットが回っていると多めに出る。見積もりで止ま… |
 | | 　11.16. 単体試験の分け方 (L247) | 1.3KB | 単体試験は次の単位で分け、DOM・WebGL・worker の起動を要さずに入力 → 出力で確かめら… |
-| [detailed-design.md](detailed-design.md) | (全体) | 47.8KB | feature: site-vantage |
+| [detailed-design.md](detailed-design.md) | (全体) | 47.9KB | feature: site-vantage |
 | | 1. ファイル構成設計 (L71) | 0.0KB |  |
 | | 　1.1. 全体 (L73) | 1.4KB | packages/app/ は単独の npm パッケージで、bundle-editor のワークスペ… |
 | | 　1.2. メインプロセス `src/main/` (L92) | 2.5KB | ファイル | 移植元 | 変更点・責務 | |
@@ -984,19 +989,25 @@
 | | 　41.3. 描き方 (L31) | 1.6KB | 描く順(§20.5.3 に足す): 地 → 地図 → パノラマの印 → POI の印 → 選んだ P… |
 | | 　41.4. 操作と当たり (L40) | 1.1KB | 当たり: 描いた POI の四角(32 px)の中。重なれば上に描いたもの。POI の当たりをパノラ… |
 | | 　41.5. 試験の口 (L48) | 0.3KB | 口 F(floorMap())の drawn に、描いた POI の印の列 pois(ID・画面の中… |
-| [functional-design/mask.md](functional-design/mask.md) | (全体) | 27.5KB | 要件 §3.79(REQ-1217〜REQ-1223)を実現する。詳細設計は detailed-de… |
-| | 73. マスク (L3) | 0.4KB |  |
+| [functional-design/mask.md](functional-design/mask.md) | (全体) | 39.2KB | 要件 §3.79(段 4a は REQ-1217〜REQ-1223、段 4b は REQ-1224〜… |
+| | 73. マスク (L3) | 0.5KB |  |
 | | 　73.1. 構成 (L7) | 2.3KB | レンダラ                               main           … |
-| | 　73.2. 区画「マスク」 (L30) | 3.2KB | 右ツールバーのスペースクリアの隣に置く。IVION のサイトでは押せず、ツールチップは「マスク — … |
-| | 　73.3. 編集のセッション (L58) | 1.6KB | スペースクリアのセッション(§62.4)をそのまま使う。置き方(「追加」→ 点群をクリック、または … |
-| | 　73.4. 輪郭 (L77) | 0.4KB | 3D 表示(パノラマの表示を含む)に、スペースクリアの輪郭の層をもう 1 つ、橙で出す。出すのは輪郭… |
-| | 　73.5. 書き出し (L83) | 2.2KB | 1. 「書き出し…」を押すと保存のダイアログが出る(既定は <名前_masked.bundle)。同… |
-| | 　73.6. 守り (L101) | 0.5KB | bundle・プロジェクトのファイル・出力先のパスは main だけが持つ。レンダラからパスを受け取… |
-| | 　73.7. 試験 (L107) | 3.1KB | 要件 | 本書 | 機能試験 | |
-| | 　73.8. 写るパノラマの数え上げ (L129) | 3.7KB | 統合の手順 4 の設計 §5.7 のうち、行の数と当たるパノラマの一覧(段 4b)。数えるのは ma… |
-| | 　73.9. パノラマのプレビュー(正距円筒・キューブ) (L141) | 3.3KB | 統合の手順 4 の設計 §5.7 のうち、パノラマのぼかしのプレビュー(段 4b)。正距円筒とキュー… |
-| | 　73.10. 当たる範囲の重ね表示 (L154) | 2.7KB | 統合の手順 4 の設計 §5.7 のうち、区画が当たる範囲の重ね表示(段 4b)。区画ごとに、今のパ… |
-| | 　73.11. 点群のプレビュー (L166) | 3.6KB | 統合の手順 4 の設計 §5.7 のうち、点群への処理のプレビュー(段 4b)。入の間、点群の表示で… |
+| | 　73.2. 区画「マスク」 (L30) | 3.7KB | 右ツールバーのスペースクリアの隣に置く。IVION のサイトでは押せず、ツールチップは「マスク — … |
+| | 　73.3. 編集のセッション (L61) | 1.6KB | スペースクリアのセッション(§62.4)をそのまま使う。置き方(「追加」→ 点群をクリック、または … |
+| | 　73.4. 輪郭 (L80) | 0.4KB | 3D 表示(パノラマの表示を含む)に、スペースクリアの輪郭の層をもう 1 つ、橙で出す。出すのは輪郭… |
+| | 　73.5. 書き出し (L86) | 2.2KB | 1. 「書き出し…」を押すと保存のダイアログが出る(既定は <名前_masked.bundle)。同… |
+| | 　73.6. 守り (L104) | 0.5KB | bundle・プロジェクトのファイル・出力先のパスは main だけが持つ。レンダラからパスを受け取… |
+| | 　73.7. 試験 (L110) | 4.9KB | 要件 | 本書 | 機能試験 | |
+| | 　73.8. 写るパノラマの数え上げ (L137) | 3.7KB | 統合の手順 4 の設計 §5.7 のうち、行の数と当たるパノラマの一覧(段 4b)。数えるのは ma… |
+| | 　73.9. パノラマのプレビュー(正距円筒・キューブ) (L149) | 3.3KB | 統合の手順 4 の設計 §5.7 のうち、パノラマのぼかしのプレビュー(段 4b)。正距円筒とキュー… |
+| | 　73.10. 当たる範囲の重ね表示 (L162) | 2.7KB | 統合の手順 4 の設計 §5.7 のうち、区画が当たる範囲の重ね表示(段 4b)。区画ごとに、今のパ… |
+| | 　73.11. 点群のプレビュー (L174) | 3.6KB | 統合の手順 4 の設計 §5.7 のうち、点群への処理のプレビュー(段 4b)。入の間、点群の表示で… |
+| | 　73.12. パノラマの 2D マスク(段 4c) (L187) | 1.9KB | 統合の手順 4 の設計 §5.11 の画面(段 4c)。パノラマの表示で、1 枚のパノラマの上に矩形… |
+| | 　73.13. 入口と置き方 (L203) | 2.0KB | 区画のコマンドバーの「追加」は、押すとメニューを開く「追加 ▾」: 区画(3D)(今の追加)・パノラ… |
+| | 　73.14. 整える・保存 (L214) | 1.8KB | 操作パネルはスペースクリアと同じ並び(モードの欄・属性の欄・案内文・形の欄・知らせの行・[キャンセル… |
+| | 　73.15. パノラマを移ったとき (L223) | 0.7KB | 置いている途中(矩形の 1 つ目の隅の後・多角形の点を置いている間)に別のパノラマへ移る・点群の表示… |
+| | 　73.16. 一覧 (L228) | 1.3KB | 3D の区画の行の後に、見出し「パノラマのマスク」と行を並べる(見せる行があるときだけ見出しを出す)… |
+| | 　73.17. 画面での見せ方・プレビュー・書き出し (L236) | 1.5KB | 今のパノラマに付いたマスクの輪郭を写真の上に出す(3D の区画の輪郭と同じ橙・行に載せるとマゼンタ・… |
 | [functional-design/measure-2.md](functional-design/measure-2.md) | (全体) | 9.0KB | IVION の計測にある編集の操作(全体の移動・回転、複製、色、説明、フォルダ)と表示の設定(名前・… |
 | | 　12.18. 計測の編集と表示の操作 (L3) | 8.7KB |  |
 | [functional-design/measure-coords.md](functional-design/measure-coords.md) | (全体) | 5.5KB | 計測の座標をサイト座標か地理座標(WGS 84 の経度・緯度と高さ)で出す(REQ-1200〜REQ… |
@@ -1448,10 +1459,10 @@
 | | 　4.41. 2D フロアマップの POI の非機能要件 (L16) | 0.5KB | 描画: 1 つの階に POI が数千件あっても、地図のドラッグ・ホイールが引っかからないこと(画面の… |
 | | 　5.41. 2D フロアマップの POI の受入基準 (L22) | 0.8KB | ID | 受入基準 | 対応する総合試験 | |
 | | 　6.41. 2D フロアマップの POI の制約・前提 (L32) | 0.5KB | 3D 表示で POI の印を隠すクロップの箱の外・天井より上の条件は、地図には当てない(地図は階で絞… |
-| [requirements/mask.md](requirements/mask.md) | (全体) | 13.3KB | 手元の bundle(§3.78)を開いた画面で、隠したい所に区画(マスク)を置き、マスクを当てた … |
-| | 　3.79. マスク(手元の bundle の区画の編集と書き出し) (L3) | 8.7KB |  |
-| | 　5.79. マスクの受入基準 (L88) | 3.2KB | ID | 基準 | 対応する総合試験 | |
-| | 　6.79. マスクの制約・前提 (L108) | 1.0KB | パノラマに描く 2D のマスクの編集(段 4c)、取り消し・やり直し・数値の欄・「別名で保存」(持ち… |
+| [requirements/mask.md](requirements/mask.md) | (全体) | 18.1KB | 手元の bundle(§3.78)を開いた画面で、隠したい所に区画(マスク)を置き、マスクを当てた … |
+| | 　3.79. マスク(手元の bundle の区画の編集と書き出し) (L3) | 12.0KB |  |
+| | 　5.79. マスクの受入基準 (L115) | 4.5KB | ID | 基準 | 対応する総合試験 | |
+| | 　6.79. マスクの制約・前提 (L141) | 1.2KB | 取り消し・やり直し・数値の欄・「別名で保存」、押してドラッグで矩形を描く・選ぶ道具・写真の上のクリッ… |
 | [requirements/measure-coords.md](requirements/measure-coords.md) | (全体) | 4.2KB | 計測(§3.12・§3.71〜§3.74)の座標を、サイト座標と地理座標(WGS 84 の経度・緯度… |
 | | 　3.77. 計測の座標系 (L3) | 2.5KB |  |
 | | 　5.77. 計測の座標系の受入基準 (L26) | 0.9KB | ID | 基準 | 対応する総合試験 | |
@@ -1706,6 +1717,7 @@
 | [test-functional/map-fast.yml](test-functional/map-fast.yml) | 定義 | 2 | FT-2400 〜 FT-2401 |
 | [test-functional/map-gizmo.yml](test-functional/map-gizmo.yml) | 定義 | 3 | FT-5015 〜 FT-5017 |
 | [test-functional/map-poi.yml](test-functional/map-poi.yml) | 定義 | 4 | FT-2700 〜 FT-2703 |
+| [test-functional/mask-pano.yml](test-functional/mask-pano.yml) | 定義 | 7 | FT-5065 〜 FT-5071 |
 | [test-functional/mask-preview.yml](test-functional/mask-preview.yml) | 定義 | 9 | FT-5056 〜 FT-5064 |
 | [test-functional/mask.yml](test-functional/mask.yml) | 定義 | 12 | FT-5044 〜 FT-5055 |
 | [test-functional/measure-coords.yml](test-functional/measure-coords.yml) | 定義 | 4 | FT-5025 〜 FT-5028 |
@@ -1835,6 +1847,7 @@
 | [test-unit/mask-5.yml](test-unit/mask-5.yml) | 定義 | 45 | UT-9551 〜 UT-9595 |
 | [test-unit/mask-6.yml](test-unit/mask-6.yml) | 定義 | 44 | UT-9596 〜 UT-9639 |
 | [test-unit/mask-7.yml](test-unit/mask-7.yml) | 定義 | 43 | UT-9640 〜 UT-9682 |
+| [test-unit/mask-8.yml](test-unit/mask-8.yml) | 定義 | 22 | UT-9683 〜 UT-9704 |
 | [test-unit/mask.yml](test-unit/mask.yml) | 定義 | 64 | UT-9357 〜 UT-9420 |
 | [test-unit/measure-coords.yml](test-unit/measure-coords.yml) | 定義 | 20 | UT-9211 〜 UT-9230 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |

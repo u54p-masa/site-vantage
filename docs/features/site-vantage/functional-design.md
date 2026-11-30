@@ -63,7 +63,7 @@ updated: 2026-11-22
 | 70. ビュープリセット | [functional-design/view-preset.md](functional-design/view-preset.md) |
 | 71. 2D フロアマップのギズモ | [functional-design/map-gizmo.md](functional-design/map-gizmo.md) |
 | 72. 手元の bundle を開く | [functional-design/bundle-source.md](functional-design/bundle-source.md) |
-| 73. マスク(統合の手順 4a) | [functional-design/mask.md](functional-design/mask.md) |
+| 73. マスク(統合の手順 4a・4b・4c) | [functional-design/mask.md](functional-design/mask.md) |
 
 ## 1. アーキテクチャ設計
 
