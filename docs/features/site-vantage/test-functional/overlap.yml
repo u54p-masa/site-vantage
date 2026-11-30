@@ -1,0 +1,142 @@
+# test-functional.yml の分割パーツ(重なりの整理(統合の手順 4d)。FT-5072〜FT-5078 の帯。見本は packages/app/e2e/overlap.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)と bundle-source.yml の手順 BO。見本と試験の口は詳細設計 §74.6・§74.5.4。
+# 手順 OO(準備): 手順 BO と同じく作業フォルダに見本の bundle を sample-office.bundle として書いて起こし、言語を ja にし、「bundle を開く」で開く。
+#   既定は重なる見本(makeSampleBundle({ overlap: true })。データセット 2 つ)。S と書いたケースは今の見本(データセット 1 つ)。bundle の行が open になり、データセットの行が見本の数だけ出て、落ち着くのを待つ。
+# 手順 OD(数え終え): main の口 overlap() の state・percent が done・100 になるのを待つ。手順 OM(負けの印): 口 overlap() の dropped が 0 より大きくなるのを待つ。
+# 手順 OS(入切): 点群の表示の吹き出し(view-kind-cloud-settings)を開き、view-display-panel の cloud-overlap を入れる・外し、口 overlap() の on が替わるのを待って吹き出しを閉じる。
+# 手順 OW(白の画素): 吹き出しを閉じて落ち着くのを待ち、3D 表示の canvas を撮り、上の 50 px と下の 40 px(ボタンと「表示 N 点」の帯)を除いた r・g・b がどれも 200 を越える画素を数える。
+# 口 overlap()(CloudOverlapProbe)の state 'off' は「今の handle の知らせがまだ無い」(設定は on)。generation は当てている判定の世代で知らせより遅れうるので、待つときは繰り返し読む。
+# 口 IPC(ipcLog)で overlap: で始まるチャネルを数える。overlap:start・overlap:hidden・overlap:table は toMain、overlap:event は toRenderer。
+
+cases:
+  - id: FT-5072
+    title: 重なる見本を開くと、吹き出しの「重なりの整理」が入で、数え終えて 2 つ目の点群の壁の点に負けの印が付き、bundle の隣に .overlap.bin ができる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1236・REQ-1237・REQ-1240"
+    design_ref: "機能設計 §74.2・§74.3・§74.6、詳細設計 §74.2.3・§74.5.2・§74.6"
+    spec_file: packages/app/e2e/overlap.spec.ts
+    precondition: "手順 OO。"
+    steps:
+      - "吹き出しを開き、cloud-overlap を読む。"
+      - "手順 OD。cloud-overlap-status の数を読む。手順 OM。口 overlap() と、口 IPC の overlap:start の数を読む。"
+      - "bundle のフォルダの sample-office.overlap.bin と .tmp で終わるファイルを読む。"
+    expected:
+      - "cloud-overlap は見えて、入。"
+      - "数え終えると cloud-overlap-status は無い。口 overlap() は on 真・state done・percent 100・applied 真、generation と levelsTotal は 1 以上、marked は dropped より多い。overlap:start は 1 つ。"
+      - "sample-office.overlap.bin ができて大きさが 0 でなく、.tmp は無い。"
+    cleanup: "§2.6"
+
+  - id: FT-5073
+    title: 切にすると負けの点が描き戻り(白の画素が増え)、数え直さず世代も変わらない。入に戻すとまた描かれなくなる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1236・REQ-1237"
+    design_ref: "機能設計 §74.2・§74.3、詳細設計 §74.4.2・§74.4.3"
+    spec_file: packages/app/e2e/overlap.spec.ts
+    precondition: "手順 OO。手順 OD・OM。"
+    steps:
+      - "手順 OW で入の白の画素の数 N1 を読む。"
+      - "手順 OS で切にし、手順 OW を白の画素が N1 × 1.25 + 50 を越えるまで繰り返し、その数 N2 と口 overlap()・overlap:start の数を読む。"
+      - "手順 OS で入にし、手順 OM。手順 OW を白の画素が N2 / 1.25 を下回るまで繰り返し、口 overlap()・overlap:start の数を読む。"
+    expected:
+      - "N1 は読める(2 つ目の点群の +x・+y の壁は格子の外で印が付かないので 0 ではない)。"
+      - "白の画素が N1 × 1.25 + 50 を越える(負けの点がまた描かれる。シェーダが動いている)。口 overlap() は on 偽・state done・applied 偽で、generation は入のときと同じ。overlap:start は 1 つのまま。"
+      - "白の画素が N2 / 1.25 を下回る。口 overlap() は on 真・applied 真で dropped は 0 より大きく、generation は同じ。overlap:start は 1 つのまま。"
+    note: "見本の実測は N1 = 3,944、N2 = 5,641(Electron は SwiftShader)。"
+    cleanup: "§2.6"
+
+  - id: FT-5074
+    title: 1 つ目のデータセットを隠すと、数え直さずに決め直して負けの点が無くなる。戻すとまた負けの点が出る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1239"
+    design_ref: "機能設計 §74.5、詳細設計 §74.2.1・§74.3.1・§74.5.1"
+    spec_file: packages/app/e2e/overlap.spec.ts
+    precondition: "手順 OO。手順 OD・OM。口 overlap() の generation を G0 とする。"
+    steps:
+      - "左パネルの節 dataset を開き、口 IPC の数を K とし、1 つ目の dataset-row の dataset-toggle を外す。"
+      - "口 overlap() の generation が G0 より大きく dropped が 0 になるのを待ち(G1)、口 overlap() と口 IPC の overlap:hidden の引数と、K 件目より後の overlap:event の state・percent を読む。"
+      - "dataset-toggle を入れ、generation が G1 より大きく dropped が 0 より大きくなるのを待ち、口 overlap() と overlap:start の数を読む。"
+    expected:
+      - "dataset-toggle が外れる。"
+      - "決め直した表が当たる(generation が進み dropped が 0)。state done・percent 100 のまま。overlap:hidden の id の列に [1] がある。K 件目より後の overlap:event は 1 つ以上あり、どれも done・100(数え直さない)。"
+      - "state done・percent 100 のまま、負けの点がまた出る。overlap:start は 1 つ(隠す・戻すでは始めない)。"
+    cleanup: "§2.6"
+
+  - id: FT-5075
+    title: 閉じると数えが止まり(知らせが来ず、書きかけが残らない)、開き直すとキャッシュの段から続けて全部の段を読んだ所で done になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1240・REQ-1241"
+    design_ref: "機能設計 §74.3・§74.6、詳細設計 §74.2.3・§74.2.5・§74.5.4"
+    spec_file: packages/app/e2e/overlap.spec.ts
+    precondition: "手順 OO。手順 OD。sample-office.overlap.bin ができるのを待ち、その更新の時刻を T とする。"
+    steps:
+      - "左パネルの節 site で bundle の行の instance-menu → instance-remove → dialog-remove を押し、行が消えるのを待つ。そのときの口 IPC の数を K とする。"
+      - "4 秒待ち、口 IPC の K 件目より後の overlap: のチャネルと、bundle のフォルダの .tmp で終わるファイルと、sample-office.overlap.bin の更新の時刻を読む。"
+      - "「bundle を開く」でもう一度開き、データセットの行が 2 つ出て落ち着くのを待つ。手順 OD。口 overlap() を読む。手順 OM。.tmp を読む。"
+    expected:
+      - "bundle の行が消える(bundle を閉じる)。"
+      - "overlap: のチャネルは 1 つも無い(数えの知らせが来ない)。.tmp は無い。更新の時刻は T のまま(数えた段が増えていないので閉じるときに書き直さない)。"
+      - "口 overlap() の resumedLevels は levelsTotal と同じで、levelsTotal は 1 回目と同じ。負けの印が付く。.tmp は無い。"
+    note: "見本は段が 1 つで数えるのが速く、閉じるときには数え終えている。数えている途中に閉じるときの打ち切りと後片付けは単体試験(UT-9749・UT-9750・UT-9755)。"
+    cleanup: "§2.6"
+
+  - id: FT-5076
+    title: 設定を切にして開くと overlap:start を出さず、入にすると始まって done になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1237"
+    design_ref: "機能設計 §74.3、詳細設計 §74.3.3・§74.5.1"
+    spec_file: packages/app/e2e/overlap.spec.ts
+    precondition: "手順 OO。手順 OD。手順 OS で切にする。"
+    steps:
+      - "アプリを閉じて同じ user-data で起こし直し、左パネルの節 site の bundle の行の instance-open で開き、データセットの行が 2 つ出て落ち着くのを待ち、2 秒待つ。"
+      - "口 overlap() と、口 IPC の overlap:start の数を読む。吹き出しを開いて cloud-overlap を読む。"
+      - "手順 OS で入にする。overlap:start の数が 1 になるのを待ち、手順 OD・OM。"
+    expected:
+      - "開ける。"
+      - "overlap:start は 0。口 overlap() は on 偽・state off・applied 偽・dropped 0。cloud-overlap は外れている。"
+      - "overlap:start が 1 つ出て、数え終え、負けの印が付く。"
+    cleanup: "§2.6"
+
+  - id: FT-5077
+    title: "IVION のサイトでは吹き出しに「重なりの整理」が無く、overlap: の IPC を 1 つも出さない"
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1241"
+    design_ref: "機能設計 §74.1・§74.7、詳細設計 §74.3.3・§74.5.1"
+    spec_file: packages/app/e2e/overlap.spec.ts
+    precondition: "偽 IVION(catalog: none)に地図棟(panoMapSite())を足して起こす。手順 L・G。言語を ja にし、地図棟を開いて落ち着くのを待つ。"
+    steps:
+      - "点群の表示の吹き出しを開き、cloud-edl・cloud-overlap・cloud-overlap-status を読む。"
+      - "2 秒待ち、口 IPC の overlap: で始まるチャネルと全体の数を読む。口 overlap() を読む。"
+    expected:
+      - "cloud-edl は見え、cloud-overlap と cloud-overlap-status は無い。"
+      - "overlap: のチャネルは 1 つも無く、口 IPC の数は 0 より多い。口 overlap() は state off・applied 偽・generation 0・dropped 0。"
+    cleanup: "§2.6"
+
+  - id: FT-5078
+    title: データセットが 1 つの見本では、チェックが出て数えずに done になり、.overlap.bin を書かない
+    origin: agent
+    status: active
+    priority: medium
+    req_ref: "REQ-1237・REQ-1240"
+    design_ref: "機能設計 §74.3・§74.6、詳細設計 §74.2.2"
+    spec_file: packages/app/e2e/overlap.spec.ts
+    precondition: "手順 OO(S)。"
+    steps:
+      - "吹き出しを開き、cloud-overlap を読む。"
+      - "手順 OD。口 overlap() と overlap:start の数を読む。2 秒待ち、bundle のフォルダの .overlap. を含む名前のファイルを読む。"
+    expected:
+      - "cloud-overlap は入。"
+      - "口 overlap() は on 真・state done・percent 100・applied 偽・marked 0・dropped 0。overlap:start は 1 つ。.overlap. を含むファイルは無い(数えず、キャッシュを書かない)。"
+    cleanup: "§2.6"

@@ -1,14 +1,17 @@
 // 試験用の見本の bundle(詳細設計 §72.9)。panoMapSite()(pano-map-site.ts)の部屋を、NavVis の機器が書き出す zip の形に詰める。
 // 点群・.nvr・グリッドマップ・カラーの地図は、偽の IVION が配るのと同じバイト列を使う。データセットは 1 つ、階は 1F だけ。
+// overlap が真なら、同じ部屋を粗く撮った点群だけのデータセット(map-room-b)を 2 つ目に足す(重なりの整理の見本。詳細設計 §74.6)。
 import { type Zippable, zipSync } from 'fflate';
 import type { SiteDef } from './catalog.ts';
-import type { Vec3 } from './cloud.ts';
-import { MAP_TILED, ROOM, panoMapSite } from './pano-map-site.ts';
+import type { Cloud, Vec3 } from './cloud.ts';
+import { MAP_TILED, OVERLAP_ROOM_NAME, ROOM, overlapRoomCloud, panoMapSite } from './pano-map-site.ts';
 
 export const SAMPLE_SERIAL = 'sv-sample-0001';
 export const SAMPLE_NAME = '見本の bundle';
 /** データセットのフォルダ名(dataset.json の dataset_id と同じ)。 */
 export const SAMPLE_DATASET_FOLDER = 'map-room';
+/** overlap のときの 2 つ目のデータセットのフォルダ名(点群だけ。パノラマ・地図なし。site_transform は 1 つ目と同じ)。 */
+export const SAMPLE_OVERLAP_FOLDER = OVERLAP_ROOM_NAME;
 /** site_model.json の FLOOR と info.xml の floor をつなぐ geometry_hash。 */
 export const SAMPLE_GEOMETRY_HASH = 140011;
 
@@ -28,8 +31,9 @@ let doublingSite: Promise<SiteDef> | null = null;
 /**
  * 見本の bundle を作る。nvd は bundle_<serial>.json と bundle_<serial>/ を入れない。omit は名前の一致するエントリを入れない。
  * panoLevels: 'doubling' は、パノラマの 4 つの段のタイルの大きさが 2 倍ずつ(core の書き出しが通る形。詳細設計 §73.11)。省けば今の形(手順 3 の E2E が使う)。
+ * overlap が真なら、2 つ目のデータセット SAMPLE_OVERLAP_FOLDER(overlapRoomCloud の点群だけ)を足す。
  */
-export async function makeSampleBundle(opts: { readonly serial?: string; readonly nvd?: boolean; readonly omit?: readonly string[]; readonly panoLevels?: 'doubling' } = {}): Promise<SampleBundle> {
+export async function makeSampleBundle(opts: { readonly serial?: string; readonly nvd?: boolean; readonly omit?: readonly string[]; readonly panoLevels?: 'doubling'; readonly overlap?: boolean } = {}): Promise<SampleBundle> {
   const serial = opts.serial ?? SAMPLE_SERIAL;
   const def = await (opts.panoLevels === 'doubling' ? (doublingSite ??= panoMapSite({ levels: 'doubling' })) : (site ??= panoMapSite()));
   const dataset = def.datasets[0]!;
@@ -44,9 +48,11 @@ export async function makeSampleBundle(opts: { readonly serial?: string; readonl
   const json = (value: unknown): Buffer => Buffer.from(JSON.stringify(value, null, 2), 'utf8');
   const files = new Map<string, Buffer>();
 
-  files.set(`bundle_${serial}.json`, json({ name: SAMPLE_NAME, serial, datasets: [folder] }));
+  const folders = opts.overlap === true ? [folder, SAMPLE_OVERLAP_FOLDER] : [folder];
+  files.set(`bundle_${serial}.json`, json({ name: SAMPLE_NAME, serial, datasets: folders }));
+  const alignment = json({ site_transform: { r11: t.r11, r12: t.r12, r13: t.r13, r21: t.r21, r22: t.r22, r23: t.r23, r31: t.r31, r32: t.r32, r33: t.r33, tx: t.tx, ty: t.ty, tz: t.tz } });
   files.set(`${folder}/dataset.json`, json({ dataset: { dataset_id: folder, name: dataset.name }, artifacts: { panorama_format: 'equirectangular' } }));
-  files.set(`${folder}/alignment.json`, json({ site_transform: { r11: t.r11, r12: t.r12, r13: t.r13, r21: t.r21, r22: t.r22, r23: t.r23, r31: t.r31, r32: t.r32, r33: t.r33, tx: t.tx, ty: t.ty, tz: t.tz } }));
+  files.set(`${folder}/alignment.json`, alignment);
 
   // パノラマ: info.list の名前は 5 桁(実物と同じ)。位置・向き・足元はデータセット座標で書く。
   const panoramas = def.panoramas ?? [];
@@ -62,14 +68,23 @@ export async function makeSampleBundle(opts: { readonly serial?: string; readonl
   files.set(`${folder}/panorama_visibility.json`, json(panoramas.map((p) => ({ id: p.number, hidden: false }))));
 
   // 点群: 偽の IVION が cloud/ の下で配る 3 つ。
-  const cloud = dataset.cloud();
-  const whole = (file: 'hierarchy.bin' | 'octree.bin'): Buffer => {
-    const source = cloud.file('cloud', file)!;
-    return Buffer.from(source.read(0, source.size));
+  const putCloud = (to: string, cloud: Cloud): void => {
+    const whole = (file: 'hierarchy.bin' | 'octree.bin'): Buffer => {
+      const source = cloud.file('cloud', file)!;
+      return Buffer.from(source.read(0, source.size));
+    };
+    files.set(`${to}/cloud/metadata.json`, Buffer.from(JSON.stringify(cloud.metadata), 'utf8'));
+    files.set(`${to}/cloud/hierarchy.bin`, whole('hierarchy.bin'));
+    files.set(`${to}/cloud/octree.bin`, whole('octree.bin'));
   };
-  files.set(`${folder}/cloud/metadata.json`, Buffer.from(JSON.stringify(cloud.metadata), 'utf8'));
-  files.set(`${folder}/cloud/hierarchy.bin`, whole('hierarchy.bin'));
-  files.set(`${folder}/cloud/octree.bin`, whole('octree.bin'));
+  putCloud(folder, dataset.cloud());
+  if (opts.overlap === true) {
+    files.set(`${SAMPLE_OVERLAP_FOLDER}/dataset.json`, json({ dataset: { dataset_id: SAMPLE_OVERLAP_FOLDER, name: SAMPLE_OVERLAP_FOLDER } }));
+    files.set(`${SAMPLE_OVERLAP_FOLDER}/alignment.json`, alignment);
+    // パノラマは無いが、可視性のファイルが無いと core が知らせ(VISIBILITY_MISSING)を出すので空で置く。
+    files.set(`${SAMPLE_OVERLAP_FOLDER}/panorama_visibility.json`, json([]));
+    putCloud(SAMPLE_OVERLAP_FOLDER, overlapRoomCloud());
+  }
 
   // グリッドマップ。
   files.set(`${folder}/maps/map.2cm.png`, dataset.gridmapImage!.png);

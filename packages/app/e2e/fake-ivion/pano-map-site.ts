@@ -145,19 +145,25 @@ async function panoNvr(camera: Vec3, yawDeg: number, partitionX?: number, levels
   return packNvr(entries);
 }
 
-/** 部屋の点(壁と床。間隔 step m)。 */
-function roomPoints(step: number, partitionX?: number): { readonly points: Vec3[]; readonly colors: Rgb[] } {
+/**
+ * 部屋の点(壁と床。横の間隔 step m)。wall は壁の点の縦の並び(既定は z = 0 から step おき)と色(既定は面ごとの MAP_COLORS)を替える
+ * (重なりの整理の見本の 2 つ目の点群。overlapRoomCloud)。
+ */
+function roomPoints(step: number, partitionX?: number, wall: { readonly zStep?: number; readonly zStart?: number; readonly color?: Rgb } = {}): { readonly points: Vec3[]; readonly colors: Rgb[] } {
   const points: Vec3[] = [];
   const colors: Rgb[] = [];
   const to16 = (c: Rgb): Rgb => [c[0] * 256, c[1] * 256, c[2] * 256];
-  const range = (hi: number): number[] => Array.from({ length: Math.floor(hi / step + 1e-9) + 1 }, (_, i) => i * step);
-  for (const a of range(ROOM.y)) for (const z of range(ROOM.z)) {
+  const range = (hi: number, by = step): number[] => Array.from({ length: Math.floor(hi / by + 1e-9) + 1 }, (_, i) => i * by);
+  const zStart = wall.zStart ?? 0;
+  const zs = range(ROOM.z - zStart, wall.zStep ?? step).map((z) => z + zStart);
+  const paint = (c: Rgb): Rgb => to16(wall.color ?? c);
+  for (const a of range(ROOM.y)) for (const z of zs) {
     points.push([ROOM.x, a, z], [0, a, z]);
-    colors.push(to16(MAP_COLORS.px), to16(MAP_COLORS.nx));
+    colors.push(paint(MAP_COLORS.px), paint(MAP_COLORS.nx));
   }
-  for (const a of range(ROOM.x)) for (const z of range(ROOM.z)) {
+  for (const a of range(ROOM.x)) for (const z of zs) {
     points.push([a, ROOM.y, z], [a, 0, z]);
-    colors.push(to16(MAP_COLORS.py), to16(MAP_COLORS.ny));
+    colors.push(paint(MAP_COLORS.py), paint(MAP_COLORS.ny));
   }
   for (const x of range(ROOM.x)) for (const y of range(ROOM.y)) {
     points.push([x, y, 0]);
@@ -303,6 +309,30 @@ export function mapSiteModel(): unknown {
     [MAP_SHIFT[0], MAP_SHIFT[1] + ROOM.y],
   ];
   return [{ id: 1401, name: 'Building', children: [{ id: 14001, name: '1F', scs_z_min: MAP_SHIFT[2] - 0.5, scs_z_max: MAP_SHIFT[2] + 3.5, scs_polygon: corners }, { id: 14002, name: '2F', scs_z_min: MAP_SHIFT[2] + 3.5, scs_z_max: MAP_SHIFT[2] + 7, scs_polygon: corners }] }];
+}
+
+/** 重なりの整理の見本の 2 つ目の点群のデータセットの名前(詳細設計 §74.6)。 */
+export const OVERLAP_ROOM_NAME = 'map-room-b';
+/**
+ * 2 つ目の点群の壁の点の縦の並び(m)と色。1 つ目(0.1 m おき)より粗いので、壁の四角柱 1 本の点は 1 つ目が 31、2 つ目が 10 で、1 つ目が勝つ。
+ * 1 つ目の点と同じ所に重ねないよう 0.05 m 上から並べ、どの壁も白で塗る(E2E は白の画素の数で、負けの点が描かれないことを見る)。
+ */
+export const OVERLAP_ROOM_WALL = { zStep: 0.3, zStart: 0.05, color: [255, 255, 255] } as const satisfies { readonly zStep: number; readonly zStart: number; readonly color: Rgb };
+
+/**
+ * 重なりの整理の見本の 2 つ目の点群(同じ部屋。横は 0.1 m おき、壁の縦は OVERLAP_ROOM_WALL。データセット座標)。
+ * 床は 1 つ目と同じ点で、四角柱 1 本に 1 点ずつなので 3 点に届かず、勝ちが無い。
+ */
+export function overlapRoomCloud(): MaterializedCloud {
+  const box = { min: [0, 0, 0] as Vec3, max: [ROOM.x, ROOM.y, ROOM.z] as Vec3 };
+  const scene = roomPoints(0.1, undefined, OVERLAP_ROOM_WALL);
+  return new MaterializedCloud({
+    name: OVERLAP_ROOM_NAME,
+    box,
+    seed: OVERLAP_ROOM_NAME,
+    rgbMax: [65280, 65280, 65280],
+    nodes: [{ name: 'r', count: scene.points.length, color: (i) => scene.colors[i]!, position: (i) => scene.points[i]! }],
+  });
 }
 
 /** 見本のサイト(FakeIvion の extraSites に渡す)。.nvr を作るので非同期。levels が真なら .nvr の写真の段を kke と同じ形に、'doubling' なら段ごとに 2 倍の形にする(panoNvr)。 */
