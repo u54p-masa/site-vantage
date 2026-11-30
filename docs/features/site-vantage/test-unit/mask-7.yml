@@ -2,6 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 1(UT-9640〜UT-9648): データの通り道(読む・保存する・プレビューに渡す。§73.18)。
 # タスク 2(UT-9649〜UT-9656): 形の操作と、画面 ↔ 緯度・経度(§73.19)。
+# タスク 3(UT-9657〜UT-9660): 置き方の状態機械(§73.20)。
 cases:
   - id: UT-9640
     type: blackbox
@@ -207,3 +208,51 @@ cases:
     implemented: true
     input: "傾けた四元数・向きなしの四元数、4 点の px の往復、後ろの方向"
     expected: "真ん中は共役の四元数で回した視線の latLonOf(向きなしなら緯度 = pitch・経度 = yaw)。往復の差は 1e-6 未満。後ろは null"
+  - id: UT-9657
+    type: blackbox
+    title: "矩形の置き方: 2 回のクリックで placed、0.2° 未満は tooSmall で corner のまま、経度は畳む、Backspace で before"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-tool.ts の stepPanoMaskTool"
+    design_ref: "detailed-design.md §73.20.1"
+    spec_file: packages/app/test/renderer/view/pano-mask-tool.test.ts
+    implemented: true
+    input: "矩形の 2 クリック・小さい 2 回目・継ぎ目の経度・Backspace"
+    expected: "placed は rect。tooSmall は draft 不変。first の経度は 180。Backspace は before、before では何もしない"
+  - id: UT-9658
+    type: blackbox
+    title: "多角形の置き方: 点を足す・3 点以上の onFirst/Enter/ダブルクリック/dblclick で閉じる・重ねない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-tool.ts の stepPanoMaskTool"
+    design_ref: "detailed-design.md §73.20.2"
+    spec_file: packages/app/test/renderer/view/pano-mask-tool.test.ts
+    implemented: true
+    input: "3 点・2 点の onFirst、Enter、時間と距離の近いクリック、同じ位置のクリック"
+    expected: "3 点で placed して空に戻る。2 点では閉じず(ダブルクリックと Enter は何も起きず、onFirst は点を足す)、同じ位置は足さない。PANO_MASK_CLOSE_PX は 8"
+  - id: UT-9659
+    type: blackbox
+    title: "多角形の断り: 65 点目は limit、自己交差は selfIntersect、継ぎ目を跨ぐ並びは経度をほどいて見る、極を囲めば閉じる時に pole"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-tool.ts の stepPanoMaskTool"
+    design_ref: "detailed-design.md §73.20.2"
+    spec_file: packages/app/test/renderer/view/pano-mask-tool.test.ts
+    implemented: true
+    input: "64 点の円、蝶になる点、継ぎ目を跨ぐ四角、極を囲む 3 点"
+    expected: "rejected が limit・selfIntersect・(なし)・pole。断りの下書きは変わらない"
+  - id: UT-9660
+    type: blackbox
+    title: "Backspace は最後の点を消して 0 点で始めに戻り、Esc は quit、panoChanged は点があれば discarded"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-tool.ts の stepPanoMaskTool"
+    design_ref: "detailed-design.md §73.20.3"
+    spec_file: packages/app/test/renderer/view/pano-mask-tool.test.ts
+    implemented: true
+    input: "3 点・1 点・0 点の多角形、corner・before の矩形"
+    expected: "Backspace は 1 点ずつ減る。Esc は quit で下書きを空に。panoChanged は点があれば discarded、無ければ何も起きない"

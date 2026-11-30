@@ -108,3 +108,26 @@ interface MaskPanoSave { id: string; mask: MaskPanoValue; imageId: number | null
 
 - `screenToLatLon(cam, pano, x, y, w, h)`: `screenRayDir` のサイトの視線を、`pano.quaternion`(局所 → サイト、[w,x,y,z])の共役で局所へ回し、`latLonOf` で緯度・経度にする(`pano-surface.ts` と同じ共役)。
 - `latLonToScreen(cam, pano, p, w, h)`: 緯度・経度の局所の方向を `quaternion` でサイトへ回し、視点から単位の距離の点を `projectToScreen` で写す(方向だけを使う)。奥行きが 0 以下(カメラの後ろ)なら `null`。
+
+### 73.20. パノラマの 2D マスクの置き方(状態機械)
+
+新規 `src/renderer/view/pano-mask-tool.ts`。計測の `step()`(§13.9.1)と同じく、事象を受けて次の下書きと結果を返す純粋な関数 `stepPanoMaskTool(draft, event, last)`。時計も画面も読まない。
+
+- 下書き `PanoMaskDraft`: 矩形は `before`(まだ置かない)・`corner`(1 つ目の隅 `first` を置いた)、多角形は置いた点の並び(0 点が始める前)。
+- 事象 `PanoMaskToolEvent`: `click`(`at` は緯度・経度、`onFirst` は呼び手が画面の距離 `PANO_MASK_CLOSE_PX = 8` px 以内で決める、`time`・`x`・`y` はダブルクリックの判定)・`dblclick`・`key`(Enter・Backspace・Escape)・`panoChanged`。
+- 結果: `{ draft, placed?, rejected?, quit?, discarded? }`。`rejected` のときは下書きを変えない。置き終えたら下書きは始めに戻る。
+- 置く点の経度は (−180, 180] に畳む。多角形の辺は短い弧(core の規約)なので、置く途中に経度の幅は見ない。
+
+#### 73.20.1. 矩形
+
+1 回目のクリックで `corner`。2 回目で `rectFromCorners`(§73.19.1)の形を `placed` にする。幅が 0.2° 未満なら `rejected: 'tooSmall'` で `corner` のまま。Backspace は `before` へ戻す。
+
+#### 73.20.2. 多角形
+
+- クリックは点を足す。最後の点と同じ位置(ダブルクリックの 2 回目)は足さない。65 点目は `rejected: 'limit'`。足した並びが自己交差(経度をほどいて見る)なら `rejected: 'selfIntersect'`。極を囲む並びは足す途中では問わず、閉じる時に見る。
+- 閉じるのは、3 点以上での `onFirst` のクリック・ダブルクリックの 2 回目(`last` から `DOUBLE_CLICK_MS`・`DOUBLE_CLICK_PX`(`measure-tool.ts` のもの)以内)・`dblclick`・Enter。3 点に満たなければ何もしない(点も足さない)。閉じる時に `maskPanoProblem`(§73.18.2)で確かめ、極を囲めば `rejected: 'pole'` で閉じない。
+- Backspace は最後の点を消し、0 点で始める前に戻る。
+
+#### 73.20.3. Esc・パノラマの切り替え
+
+Esc は下書きを捨てて `quit`(道具を外す)。`panoChanged` は点があれば下書きを捨てて `discarded`、点が無ければ何も起きない。
