@@ -7,6 +7,7 @@ import { hideOrientationMatrix } from '../../../src/shared/hide-volume-pose.ts';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
 import { DEFAULT_SETTINGS, type AppSettings, type InstanceView, type SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
 import type { MaskExportRejected, MaskExportTarget, MaskProjectView, MaskToolsStatus } from '../../../src/shared/mask-api.ts';
+import type { MaskPanoSave, MaskPanoView } from '../../../src/shared/mask-pano.ts';
 import { applyMaskShape, maskShapeOf, newMaskVolume, type MaskShape } from '../../../src/shared/mask-volume.ts';
 import type { Box3 } from '../../../src/shared/node-box.ts';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
@@ -69,7 +70,9 @@ const free = (): Volume => ({
 /** 向きに合う plane が無い(読めない形の)区画。 */
 const unreadable = (): Volume => ({ id: 'u', name: '読めない', orientation: 'vertical', shape: { type: 'polygon', points: [[0, 0], [1, 0], [1, 1]] }, zBottom: 0, zTop: 1, panorama: { method: 'none' }, pointCloud: { method: 'cut' } });
 
-const ready = (volumes: readonly Volume[], extra: Partial<{ masks2dCount: number; migrated: boolean }> = {}): MaskProjectView => ({ kind: 'ready', path: PATH, volumes, masks2dCount: extra.masks2dCount ?? 0, migrated: extra.migrated ?? false });
+const PANO_A: MaskPanoView = { id: 'p1', mask: { id: 'p1', shape: { type: 'rect', latMin: -10, latMax: 10, lonMin: 0, lonMax: 20 }, panorama: { method: 'gaussian' } }, imageId: 1_000_000 };
+const PANO_B: MaskPanoView = { id: 'p2', mask: { id: 'p2', shape: { type: 'rect', latMin: -5, latMax: 5, lonMin: 30, lonMax: 40 }, panorama: { method: 'gaussian' } }, imageId: null };
+const ready = (volumes: readonly Volume[], extra: Partial<{ masks2d: readonly MaskPanoView[]; migrated: boolean }> = {}): MaskProjectView => ({ kind: 'ready', path: PATH, volumes, masks2d: extra.masks2d ?? [], migrated: extra.migrated ?? false });
 
 /** 答えを試験が返す bridge(呼ばれた順に resolvers に積む)。 */
 function fakeBridge() {
@@ -77,7 +80,7 @@ function fakeBridge() {
   const saves: ((r: Result<null>) => void)[] = [];
   const resets: ((r: Result<null>) => void)[] = [];
   const maskLoad = vi.fn((_h: number) => new Promise<Result<MaskProjectView>>((r) => loads.push(r)));
-  const maskSave = vi.fn((_h: number, _v: readonly Volume[]) => new Promise<Result<null>>((r) => saves.push(r)));
+  const maskSave = vi.fn((_h: number, _v: readonly Volume[], _m: readonly MaskPanoSave[]) => new Promise<Result<null>>((r) => saves.push(r)));
   const maskReset = vi.fn((_h: number) => new Promise<Result<null>>((r) => resets.push(r)));
   // 書き出しの口: tools・reveal・abort・open はすぐ応える。pick と start は試験が応える。
   const picks: ((r: Result<MaskExportTarget | MaskExportRejected | null>) => void)[] = [];
@@ -195,7 +198,7 @@ describe('UT-9403 follow(mask 真)は loading の後、応えで none・ready・
   it('ready: rows は volumes の順、masks2dCount。migrated なら notice が migrated', async () => {
     const h = harness();
     const volumes = [hRect(), vertical(), free()];
-    await h.open(ready(volumes, { masks2dCount: 2, migrated: true }));
+    await h.open(ready(volumes, { masks2d: [PANO_A, PANO_B], migrated: true }));
     expect(h.mask.status()).toBe('ready');
     expect(h.mask.volumes()).toBe(volumes);
     expect(h.mask.rows().map((r) => r.id)).toEqual(['a', 'b', 'c']);
@@ -692,8 +695,12 @@ describe('UT-9466 exportBlock は notReady・empty・editing・道具の理由�
     await h.load(ok({ kind: 'none', path: PATH }));
     expect(h.mask.exportBlock()).toBe('empty');
     const only2d = harness();
-    await only2d.open(ready([], { masks2dCount: 2 }));
+    await only2d.open(ready([], { masks2d: [PANO_A] }));
     expect(only2d.mask.exportBlock()).toBeNull();
+    // パノラマが見つからないマスク(imageId が null)が 1 つでもあれば押せない(§73.18.5)。
+    const lost = harness();
+    await lost.open(ready([], { masks2d: [PANO_A, PANO_B] }));
+    expect(lost.mask.exportBlock()).toBe('mask2dTarget');
     const vols = harness();
     await vols.open(ready([hRect()]));
     expect(vols.mask.exportBlock()).toBeNull();
@@ -1253,5 +1260,52 @@ describe('UT-9558 d. 保存した後(セッションが終わった)は volumes 
     expect(sameMaskVolumes(during, h.mask.volumes())).toBe(true);
     expect(sameMaskVolumes(during, [hRect()])).toBe(false);
     expect(sameMaskVolumes([], [hRect()])).toBe(false);
+  });
+});
+
+describe('UT-9647 savePano: 2D のマスクの列を maskSave へ 3D の区画と一緒に 1 回で渡す。区画だけの保存は今の 2D のマスクをそのまま書き戻す(詳細設計 §73.18.3)', () => {
+  const NEW: MaskPanoView = { id: 'n1', mask: { id: 'n1', shape: { type: 'rect', latMin: -1, latMax: 1, lonMin: 0, lonMax: 1 }, panorama: { method: 'gaussian' } }, imageId: 1_000_001 };
+  it('savePano: volumes の既定は今の区画。成功したら masks2d と数が替わる', async () => {
+    const h = harness();
+    await h.open(ready([hRect()], { masks2d: [PANO_A] }));
+    const done = h.mask.savePano([PANO_A, NEW]);
+    await flush();
+    expect(h.maskSave).toHaveBeenCalledTimes(1);
+    expect(h.maskSave.mock.calls[0]![1]).toBe(h.mask.volumes());
+    expect(h.maskSave.mock.calls[0]![2]).toEqual([PANO_A, NEW]);
+    // 応えの前は替えない。
+    expect(h.mask.masks2d()).toEqual([PANO_A]);
+    await h.save(ok(null));
+    expect(await done).toBe(true);
+    expect(h.mask.masks2d()).toEqual([PANO_A, NEW]);
+    expect(h.mask.masks2dCount()).toBe(2);
+  });
+  it('volumes を渡せば、その列と一緒に 1 回で書く', async () => {
+    const h = harness();
+    await h.open(ready([hRect()], { masks2d: [PANO_A] }));
+    const volumes = [hRect(), { ...hRect(), id: 'z' }];
+    const done = h.mask.savePano([], volumes);
+    await flush();
+    expect(h.maskSave.mock.calls[0]![1]).toBe(volumes);
+    expect(h.maskSave.mock.calls[0]![2]).toEqual([]);
+    await h.save(ok(null));
+    expect(await done).toBe(true);
+    expect(h.mask.volumes()).toBe(volumes);
+    expect(h.mask.masks2d()).toEqual([]);
+  });
+  it('区画だけの保存(removeMany)は 2D のマスクを今の値のまま渡す。失敗(断られた・書けない)は notice が saveFailed で、列は替えない', async () => {
+    const h = harness();
+    await h.open(ready([hRect()], { masks2d: [PANO_A] }));
+    const failed = h.mask.savePano([NEW]);
+    await flush();
+    await h.save(err('invalidArgument'));
+    expect(await failed).toBe(false);
+    expect(h.mask.masks2d()).toEqual([PANO_A]);
+    expect(h.mask.notice()?.kind).toBe('saveFailed');
+    const del = h.mask.removeMany(['a']);
+    await flush();
+    expect(h.maskSave.mock.calls[1]![2]).toEqual([PANO_A]);
+    await h.save(ok(null));
+    await del;
   });
 });

@@ -3,10 +3,20 @@
 // レンダラへは表示のためのパスの文字列だけを返す。IVION のサイトでは unsupported、今の bundle でない handle は invalidArgument。
 // 書き出し(§73.8): 出力先は main が出す保存のダイアログで決めて main が覚え、CLI は ExportHost が Electron の外の Node で起こす。
 import { basename, dirname, extname, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import type { IpcMain, SaveDialogOptions, WebContents } from 'electron';
-import type { MaskProjectData, ProjectExport } from '../../shared/be-core.ts';
+import type { Mask2d, Mask2dShape, MaskProjectData, ProjectExport } from '../../shared/be-core.ts';
 import { CHANNELS, type InstanceView, isIntId } from '../../shared/bridge-api.ts';
 import { MASK_MAX_VOLUMES, isMaskExportPhase, type MaskExportEvent, type MaskExportRejected, type MaskExportTarget, type MaskProjectView, type MaskToolsStatus } from '../../shared/mask-api.ts';
+import {
+  MASK_MAX_MASKS2D,
+  MASK_PANO_DUPLICATE,
+  MASK_PANO_INVALID,
+  MASK_PANO_TARGET,
+  maskPanoProblem,
+  type MaskPanoSave,
+  type MaskPanoView,
+} from '../../shared/mask-pano.ts';
 import type { BundleReaderClient } from '../bundle/reader-client.ts';
 import { IvionError } from '../ivion-client.ts';
 import { type IpcRecord, createRegistrar } from '../ipc.ts';
@@ -22,7 +32,7 @@ export interface MaskBundle {
   readonly panos: readonly MaskHostPano[];
 }
 
-/** プロジェクトの区画のほかの中身(§73.12.4)。マスクのヘルパーのプレビューと数え上げに渡す。レンダラへは渡さない。 */
+/** プロジェクトの区画のほかの中身(§73.12.4)。書き出しの設定はマスクのヘルパーへ渡す。masks2d は保存で target を引くために覚える(プレビューは使わない。§73.18.4)。レンダラへは渡さない。 */
 export interface MaskProjectExtras {
   readonly masks2d: readonly unknown[];
   readonly export: ProjectExport;
@@ -91,6 +101,68 @@ export function toMaskExportEvent(event: ExportEvent): MaskExportEvent | null {
 
 const badArgument = (): IvionError => new IvionError('invalidArgument');
 
+/** パノラマのマスクの保存の断り(§73.18.3)。レンダラへは invalidArgument で返り、符号は main の記録と試験が読む。 */
+export class MaskPanoRefusal extends IvionError {
+  readonly code: string;
+  constructor(code: typeof MASK_PANO_TARGET | typeof MASK_PANO_INVALID | typeof MASK_PANO_DUPLICATE) {
+    super('invalidArgument');
+    this.code = code;
+  }
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** マスクの target(データセットのフォルダ名と番号)を、パノラマの一覧から imageId へ引く(§73.18.1)。引けなければ null。 */
+function imageIdOf(panos: readonly MaskHostPano[], target: unknown): number | null {
+  if (!isObject(target)) return null;
+  return panos.find((p) => p.dataset === target['dataset'] && p.index === target['index'])?.imageId ?? null;
+}
+
+/** 読んだ Mask2d → レンダラへ渡す形(target を除く。知らない項目は残す。§73.18.1)。 */
+function toPanoView(panos: readonly MaskHostPano[], mask: Mask2d): MaskPanoView {
+  const { target, ...value } = mask;
+  return { id: mask.id, mask: value, imageId: imageIdOf(panos, target) };
+}
+
+/**
+ * 保存で届いたマスクの列 → ファイルへ書く Mask2d の列(§73.18.3)。レンダラの値を信じず、ここで全部確かめる。
+ * target は、読んだマスクに同じ id があればその target(imageId は見ない)、無ければ imageId から作る。引けなければ MASK_PANO_TARGET。
+ * 読んだまま触っていないマスクは形の確かめ(64 点・0.2°)を省く(読んだ値を変えて書かない。ほかの道具が作った形を止めない)。
+ */
+function buildMasks2d(sent: unknown, read: readonly unknown[], panos: readonly MaskHostPano[]): Mask2d[] {
+  if (!Array.isArray(sent) || sent.length > MASK_MAX_MASKS2D) throw badArgument();
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const m of read) if (isObject(m) && typeof m['id'] === 'string') byId.set(m['id'], m);
+  const seen = new Set<string>();
+  const out: Mask2d[] = [];
+  for (const entry of sent as unknown[]) {
+    if (!isObject(entry) || typeof entry['id'] !== 'string' || !isObject(entry['mask'])) throw new MaskPanoRefusal(MASK_PANO_INVALID);
+    const { id, mask, imageId } = entry as unknown as { id: string; mask: Record<string, unknown>; imageId: unknown };
+    if (imageId !== null && !(Number.isSafeInteger(imageId) && (imageId as number) >= 0)) throw new MaskPanoRefusal(MASK_PANO_INVALID);
+    if (mask['id'] !== id || 'target' in mask || !isObject(mask['shape']) || !isObject(mask['panorama'])) throw new MaskPanoRefusal(MASK_PANO_INVALID);
+    if (seen.has(id)) throw new MaskPanoRefusal(MASK_PANO_DUPLICATE);
+    seen.add(id);
+    const existing = byId.get(id);
+    let target: unknown;
+    if (existing !== undefined) target = existing['target'];
+    else {
+      const pano = imageId === null ? undefined : panos.find((p) => p.imageId === imageId);
+      if (pano === undefined) throw new MaskPanoRefusal(MASK_PANO_TARGET);
+      target = { dataset: pano.dataset, index: pano.index };
+    }
+    const { target: _readTarget, ...readValue } = existing ?? {};
+    const untouched = existing !== undefined && isDeepStrictEqual(readValue, mask);
+    if (!untouched && maskPanoProblem(mask['shape'] as Mask2dShape) !== null) throw new MaskPanoRefusal(MASK_PANO_INVALID);
+    // 読んだマスクのキーの順を保つ(触っていないマスクはファイルの並びも変えない)。
+    const ordered: Record<string, unknown> = {};
+    if (existing !== undefined) for (const key of Object.keys(existing)) if (key === 'target' || key in mask) ordered[key] = key === 'target' ? target : mask[key];
+    for (const key of Object.keys(mask)) if (!(key in ordered)) ordered[key] = mask[key];
+    if (!('target' in ordered)) ordered['target'] = target;
+    out.push(ordered as unknown as Mask2d);
+  }
+  return out;
+}
+
 export class MaskBackend {
   readonly #deps: MaskBackendDeps;
   /** 選んだ出力先(bundleClosed で忘れる)。 */
@@ -120,7 +192,7 @@ export class MaskBackend {
       case 'ready': {
         // data は読み取りプロセスが core で検査した MaskProjectData(§73.2)。
         const data = state.data as MaskProjectData;
-        return { kind: 'ready', path, volumes: data.volumes, masks2dCount: data.masks2d.length, migrated: state.migrated };
+        return { kind: 'ready', path, volumes: data.volumes, masks2d: data.masks2d.map((m) => toPanoView(bundle.panos, m)), migrated: state.migrated };
       }
       case 'mismatch':
         return { kind: 'mismatch', path, fields: state.fields };
@@ -129,11 +201,20 @@ export class MaskBackend {
     }
   }
 
-  /** 区画の列を保存する(§73.3)。配列で MASK_MAX_VOLUMES 件までだけを渡す。中身の検査は読み取りプロセス(core)が行う。 */
-  async save(handle: number, volumes: unknown): Promise<null> {
+  /**
+   * 区画の列と 2D のマスクの列を保存する(§73.3・§73.18.3)。区画は配列で MASK_MAX_VOLUMES 件までだけを渡し、中身の検査は読み取りプロセス(core)が行う。
+   * 2D のマスクは main がここで確かめて Mask2d(target 付き)に直す(件数・id の重なり・target・形)。断ったらファイルに触らない。
+   */
+  async save(handle: number, volumes: unknown, masks2d: unknown): Promise<null> {
     const bundle = this.#bundle(handle);
     if (!Array.isArray(volumes) || volumes.length > MASK_MAX_VOLUMES) throw badArgument();
-    await bundle.reader.projectSave(volumes);
+    const remembered = this.#extras;
+    const read = remembered?.bundle === bundle && remembered.value !== null ? remembered.value.masks2d : [];
+    const built = buildMasks2d(masks2d, read, bundle.panos);
+    await bundle.reader.projectSave(volumes, built);
+    // 書けたマスクを覚える(次の保存が、今足したマスクの target を引けるように)。待つ間に bundle が替わっていれば覚えない。
+    const now = this.#extras;
+    if (this.#deps.current() === bundle && now?.bundle === bundle && now.value !== null) this.#extras = { bundle, value: { ...now.value, masks2d: built } };
     return null;
   }
 
@@ -258,7 +339,7 @@ export function registerMaskIpc(
     return v;
   };
   handle(CHANNELS.maskLoad, (v) => handlers.load(h(v)));
-  handle(CHANNELS.maskSave, (v, volumes) => handlers.save(h(v), volumes));
+  handle(CHANNELS.maskSave, (v, volumes, masks2d) => handlers.save(h(v), volumes, masks2d));
   handle(CHANNELS.maskReset, (v) => handlers.reset(h(v)));
   handle(CHANNELS.maskTools, () => handlers.tools());
   handle(CHANNELS.maskExportPick, (v) => handlers.exportPick(h(v)));

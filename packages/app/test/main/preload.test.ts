@@ -257,7 +257,7 @@ describe('preload', () => {
     await bridge.cacheOpenLog('p');
     await bridge.bundlesAdd();
     await bridge.maskLoad(4);
-    await bridge.maskSave(4, []);
+    await bridge.maskSave(4, [], []);
     await bridge.maskReset(4);
     await bridge.maskTools();
     await bridge.maskExportPick(4);
@@ -268,7 +268,7 @@ describe('preload', () => {
     await bridge.maskCount(4, 9, []);
     await bridge.maskCountCancel();
     await bridge.maskServiceRetry(4);
-    await bridge.maskPreview(4, 1000001, []);
+    await bridge.maskPreview(4, 1000001, [], []);
     await bridge.maskPreviewClear(4);
     await bridge.maskOverlay(4, 1000001, [], true);
     await bridge.maskCloudPreview(4, []);
@@ -279,7 +279,7 @@ describe('preload', () => {
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cacheDownload, { instanceId: 'i', siteId: 7 });
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cacheRefresh, 'p');
     expect(invoke).toHaveBeenCalledWith(CHANNELS.cacheOpenLog, 'p');
-    expect(invoke).toHaveBeenCalledWith(CHANNELS.maskSave, 4, []);
+    expect(invoke).toHaveBeenCalledWith(CHANNELS.maskSave, 4, [], []);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.maskReset, 4);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.maskExportPick, 4);
     expect(invoke).toHaveBeenCalledWith(CHANNELS.maskExportStart, 4, true);
@@ -393,12 +393,12 @@ describe('preload', () => {
     off();
     expect(emitter.listenerCount(MASK_SERVICE_EVENT)).toBe(0);
   });
-  it('UT-9569 パノラマのプレビューの口は handle・地点・区画だけを渡す(詳細設計 §73.14.1)', async () => {
+  it('UT-9569 パノラマのプレビューの口は handle・地点・区画・2D のマスクだけを渡す(詳細設計 §73.14.1)', async () => {
     const { bridge, invoke } = await load();
-    await (bridge.maskPreview as unknown as (...a: unknown[]) => Promise<unknown>)(4, 1000001, [], '/etc/passwd');
+    await (bridge.maskPreview as unknown as (...a: unknown[]) => Promise<unknown>)(4, 1000001, [], [], '/etc/passwd');
     await (bridge.maskPreviewClear as unknown as (...a: unknown[]) => Promise<unknown>)(4, '/etc/passwd');
     expect(invoke.mock.calls).toEqual([
-      [CHANNELS.maskPreview, 4, 1000001, []],
+      [CHANNELS.maskPreview, 4, 1000001, [], []],
       [CHANNELS.maskPreviewClear, 4],
     ]);
   });

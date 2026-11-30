@@ -4,6 +4,7 @@ import { computed, signal, type WritableSignal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { Volume } from '../../../src/shared/be-core.ts';
 import type { MaskToolsStatus } from '../../../src/shared/mask-api.ts';
+import type { MaskPanoPreview, MaskPanoView } from '../../../src/shared/mask-pano.ts';
 import type { MaskOverlayValue, MaskServiceEvent } from '../../../src/shared/mask-service-api.ts';
 import { newMaskVolume, type MaskShape } from '../../../src/shared/mask-volume.ts';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
@@ -31,6 +32,8 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
   /** セッションの形を当てた列(null なら volumes のまま)。 */
   const effective = signal<readonly Volume[] | null>(null);
   const effectiveVolumes = computed(() => effective() ?? volumes());
+  /** 保存した 2D のマスク(MaskService.masks2d。§73.18.4)。 */
+  const masks2d = signal<readonly MaskPanoView[]>([]);
   /** パノラマの表示の今の地点(点群の表示は null)。 */
   const imageId = signal<number | null>(opts.imageId ?? null);
   const settings = signal<AppSettings>(mergeSettings(DEFAULT_SETTINGS, { panels: { mask: { panoPreview: opts.panoPreview ?? true, overlay: opts.overlay ?? false } } }));
@@ -56,7 +59,7 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
     maskCount: vi.fn((_h: number, request: number, _v: readonly Volume[]) => new Promise<Result<null>>((resolve) => answers.set(request, resolve))),
     maskCountCancel: vi.fn(async (): Promise<Result<null>> => ok(null)),
     maskServiceRetry: vi.fn(async (_h: number): Promise<Result<null>> => ok(null)),
-    maskPreview: vi.fn((_h: number, _imageId: number, _v: readonly Volume[]) => new Promise<Result<{ changed: number }>>((resolve) => previews.push(resolve))),
+    maskPreview: vi.fn((_h: number, _imageId: number, _v: readonly Volume[], _m: readonly MaskPanoPreview[]) => new Promise<Result<{ changed: number }>>((resolve) => previews.push(resolve))),
     maskPreviewClear: vi.fn((_h: number) => new Promise<Result<null>>((resolve) => clears.push(resolve))),
     maskOverlay: vi.fn((h: number, imageId: number, v: readonly Volume[], coarse: boolean) => new Promise<Result<MaskOverlayValue>>((resolve) => overlays.push({ args: [h, imageId, v, coarse], resolve }))),
     maskCloudPreview: vi.fn(async (_h: number, _v: readonly { readonly key: string; readonly volume: Volume }[]) => ok({ paints: [], invalid: [] })),
@@ -64,7 +67,7 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
   const timers: Pending[] = [];
   const svc = new MaskPreviewService({
     bridge,
-    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId },
+    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId, masks2d },
     site: { handle, mask: enabled },
     settings: {
       settings,
@@ -112,7 +115,7 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
       p.run();
     }
   };
-  return { svc, bridge, status, volumes, effective, imageId, settings, patches, refreshImage, previews, clears, overlays, editingId, tools, exportState, handle, enabled, answers, timers, tick, tickPreview, tickGate, live, livePreview, lastRequest, count };
+  return { svc, bridge, status, volumes, masks2d, effective, imageId, settings, patches, refreshImage, previews, clears, overlays, editingId, tools, exportState, handle, enabled, answers, timers, tick, tickPreview, tickGate, live, livePreview, lastRequest, count };
 }
 
 describe('UT-9536 区画を開いていない間は maskCount を呼ばない。開くと、ready・道具がある・書き出していないときに 500 ms の後で 1 回呼ぶ', () => {
@@ -1124,5 +1127,25 @@ describe('UT-9593 書き出しの間は新しく頼まず今の面を保つ(Revi
     expect(t.svc.overlayLayer()).toBeNull();
     t.svc.sync();
     expect(t.livePreview()).toHaveLength(0);
+  });
+});
+
+describe('UT-9648 パノラマのプレビューは、今のパノラマに付いた保存済みの 2D のマスクを maskPreview に添える(詳細設計 §73.18.4)', () => {
+  const shape = { type: 'rect', latMin: -10, latMax: 10, lonMin: 0, lonMax: 20 } as const;
+  const view = (id: string, imageId: number | null, extra: object = {}): MaskPanoView => ({ id, imageId, mask: { id, shape, panorama: { method: 'fill', fillColor: '#112233' }, 'x-keep': 1, ...extra } });
+  it('今のパノラマの分だけを {id, shape, panorama} で送り、別のパノラマ・引けないマスク・形の誤りは送らない。マスクが変われば頼み直す', () => {
+    const t = setup({ imageId: 1000001 });
+    t.masks2d.set([view('m1', 1000001), view('m2', 1000002), view('m3', null), view('bad', 1000001, { shape: { type: 'rect', latMin: 0, latMax: 0.1, lonMin: 0, lonMax: 5 } })]);
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.bridge.maskPreview).toHaveBeenCalledTimes(1);
+    expect(t.bridge.maskPreview.mock.calls[0]![3]).toEqual([{ id: 'm1', shape, panorama: { method: 'fill', fillColor: '#112233' } }]);
+    // 同じ内容の別の配列では頼み直さない。形が替われば待ちを始め直す。
+    t.masks2d.set([...t.masks2d()]);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(0);
+    t.masks2d.set([view('m1', 1000001, { shape: { ...shape, lonMax: 30 } })]);
+    t.svc.sync();
+    expect(t.livePreview()).toHaveLength(1);
   });
 });

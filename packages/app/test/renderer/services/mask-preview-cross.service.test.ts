@@ -5,6 +5,7 @@ import { computed, signal, type WritableSignal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { Volume, VolumePointCloud } from '../../../src/shared/be-core.ts';
 import type { MaskToolsStatus } from '../../../src/shared/mask-api.ts';
+import type { MaskPanoView } from '../../../src/shared/mask-pano.ts';
 import type { MaskCloudPaint, MaskOverlayValue, MaskServiceState } from '../../../src/shared/mask-service-api.ts';
 import { newMaskVolume, type MaskShape } from '../../../src/shared/mask-volume.ts';
 import { err, ok, type Result } from '../../../src/shared/result.ts';
@@ -67,7 +68,7 @@ function setup(opts: { volumes?: readonly Volume[]; cloudPreview?: boolean; pano
   const serviceState = (state: MaskServiceState) => svc.serviceEvent({ kind: 'state', state });
   const svc = new MaskPreviewService({
     bridge,
-    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId },
+    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId, masks2d: signal<readonly MaskPanoView[]>([]) },
     site: { handle, mask: enabled },
     settings: {
       settings,

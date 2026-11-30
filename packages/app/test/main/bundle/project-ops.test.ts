@@ -141,6 +141,32 @@ describe('UT-9389 projectSave(ready から): masks2d・export・知らない項�
   });
 });
 
+describe('UT-9645 projectSave(volumes, masks2d): masks2d を渡せばそれに替え、渡さなければ土台のまま。export・知らない項目は土台のまま。検査を通らない masks2d は PROJECT_INVALID でファイルは元のまま(詳細設計 §73.18.3)', () => {
+  it('替える・替えない', async () => {
+    const b = place();
+    write(b, project(sourceOf(b)));
+    const file = new ProjectFile(b);
+    await file.load();
+    const added = { id: 'm2', target: { dataset: 'd', index: 1 }, shape: { type: 'polygon', points: [[0, 0], [10, 0], [10, 10]] }, panorama: { method: 'fill' } };
+    await file.save([VOLUME], [MASK2D, added]);
+    expect(readJson(b)).toEqual(project(sourceOf(b), { masks2d: [MASK2D, added] }));
+    // 渡さない保存は、前に書いた masks2d のまま。
+    await file.save([]);
+    expect(readJson(b)).toEqual(project(sourceOf(b), { volumes: [], masks2d: [MASK2D, added] }));
+    await file.save([], []);
+    expect(readJson(b)['masks2d']).toEqual([]);
+  });
+  it('検査を通らない masks2d', async () => {
+    const b = place();
+    const text = write(b, project(sourceOf(b)));
+    const file = new ProjectFile(b);
+    await file.load();
+    const bad = { ...MASK2D, shape: { type: 'polygon', points: [[0, 0], [1, 0]] } };
+    expect(await failure(file.save([VOLUME], [bad]))).toEqual({ kind: 'invalid', code: 'PROJECT_INVALID' });
+    expect(readFileSync(projectPath(b), 'utf8')).toBe(text);
+  });
+});
+
 describe('UT-9390 projectSave: 検査を通らない volumes(頂点 2 つ)は failed invalid で、ファイルは元のまま', () => {
   it('PROJECT_INVALID', async () => {
     const b = place();

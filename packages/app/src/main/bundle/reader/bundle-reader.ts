@@ -149,7 +149,7 @@ export class BundleReader {
           return;
         case 'projectSave':
           await this.#request(message.id, async () => {
-            await this.#project().save(message.volumes);
+            await this.#project().save(message.volumes, message.masks2d);
             return { t: 'saved', id: message.id };
           });
           return;

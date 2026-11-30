@@ -23,6 +23,7 @@ import type { ProjectBridge } from './project-api.ts';
 import type { ViewPresetBridge } from './view-preset-api.ts';
 import type { Volume } from './be-core.ts';
 import type { MaskExportEvent, MaskExportRejected, MaskExportTarget, MaskProjectView, MaskToolsStatus } from './mask-api.ts';
+import type { MaskPanoPreview, MaskPanoSave } from './mask-pano.ts';
 import type { MaskCloudPaint, MaskOverlayValue, MaskPreviewResult, MaskServiceEvent } from './mask-service-api.ts';
 import { DEFAULT_PLATE_SETTINGS, type PlateBridge, type PlateSettings, parsePlateSettingsPatch } from './plate-api.ts';
 import type { Box3, Vec3 } from './node-box.ts';
@@ -1044,8 +1045,8 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   bundlesAdd(): Promise<Result<InstanceView | null>>;
   /** マスクのプロジェクトを読む(詳細設計 §73.3)。handle は開いている bundle の取り回し番号。 */
   maskLoad(handle: number): Promise<Result<MaskProjectView>>;
-  /** 区画の列を保存する(プロジェクトの volumes だけを替える。§73.3)。 */
-  maskSave(handle: number, volumes: readonly Volume[]): Promise<Result<null>>;
+  /** 区画の列と 2D のマスクの列を保存する(プロジェクトの volumes と masks2d だけを替える。§73.3・§73.18.3)。 */
+  maskSave(handle: number, volumes: readonly Volume[], masks2d: readonly MaskPanoSave[]): Promise<Result<null>>;
   /** 空のプロジェクトで置き換える(§73.3)。 */
   maskReset(handle: number): Promise<Result<null>>;
   /** 書き出しに使う Node と CLI の確かめ(§73.7)。 */
@@ -1070,9 +1071,9 @@ export interface SiteVantageBridge extends Model3dBridge, AiBridge, PlateBridge,
   maskServiceRetry(handle: number): Promise<Result<null>>;
   /**
    * 地点 imageId のパノラマのプレビューを作る(§73.14.1)。main が結果を覚え、その地点の viewer:pano-image の応えに patches として添える。
-   * changed は変わるタイルの数。前のプレビューの頼みは取り消す(aborted)。
+   * masks2d は今のパノラマに当てる 2D のマスク(§73.18.4。main は target を付けてヘルパーへ渡す)。changed は変わるタイルの数。前のプレビューの頼みは取り消す(aborted)。
    */
-  maskPreview(handle: number, imageId: number, volumes: readonly Volume[]): Promise<Result<MaskPreviewResult>>;
+  maskPreview(handle: number, imageId: number, volumes: readonly Volume[], masks2d: readonly MaskPanoPreview[]): Promise<Result<MaskPreviewResult>>;
   /** パノラマのプレビューの頼みを取り消し、覚えを捨てる(§73.14.1)。 */
   maskPreviewClear(handle: number): Promise<Result<null>>;
   /**

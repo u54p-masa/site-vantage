@@ -9,6 +9,7 @@ import { MaskServiceHost as RealHost } from '../../../src/main/mask/service-host
 import type { MaskHostCall, MaskHostCounted, MaskHostDeps, MaskHostError, MaskHostPano, MaskHostState, MaskPreviewTile, MaskServiceHost } from '../../../src/main/mask/service-host.ts';
 import type { OverlayValue, ProjectExport, Volume } from '../../../src/shared/be-core.ts';
 import { CHANNELS } from '../../../src/shared/bridge-api.ts';
+import { MASK_MAX_MASKS2D } from '../../../src/shared/mask-pano.ts';
 import { MASK_MAX_VOLUMES } from '../../../src/shared/mask-api.ts';
 import { maskShapeKey } from '../../../src/shared/mask-keys.ts';
 import type { MaskServiceEvent } from '../../../src/shared/mask-service-api.ts';
@@ -446,8 +447,8 @@ describe('UT-9529 registerMaskServiceIpc は 7 本を登録し、handle の形�
     expect(await call(CHANNELS.maskPreviewClear, 'x')).toEqual({ ok: false, error: { kind: 'invalidArgument' } });
     expect(handlers.preview).not.toHaveBeenCalled();
     expect(handlers.previewClear).not.toHaveBeenCalled();
-    expect(await call(CHANNELS.maskPreview, 3, P, [A])).toEqual({ ok: true, value: { changed: 2 } });
-    expect(handlers.preview).toHaveBeenCalledWith(3, P, [A]);
+    expect(await call(CHANNELS.maskPreview, 3, P, [A], [])).toEqual({ ok: true, value: { changed: 2 } });
+    expect(handlers.preview).toHaveBeenCalledWith(3, P, [A], []);
     expect(await call(CHANNELS.maskPreviewClear, 3)).toEqual({ ok: true, value: null });
     expect(handlers.previewClear).toHaveBeenCalledWith(3);
   });
@@ -523,6 +524,8 @@ describe('UT-9533 host.count が同期に投げても、今の数え上げを残
 const tile = (region: number, byte = region): MaskPreviewTile => ({ region, mime: 'image/jpeg', bytes: Uint8Array.from([0xff, 0xd8, byte]) });
 const NONE: Volume = { ...volume('n', 6), panorama: { method: 'none' } };
 const MASK2D = (dataset: string, index: number, id = `${dataset}-${index}`) => ({ id, target: { dataset, index }, shape: { points: [] }, panorama: { method: 'fill' } });
+/** プレビューに添える 2D のマスク(レンダラの形。target を持たない。§73.18.4)。 */
+const SENT = (id: string, extra: object = {}) => ({ id, shape: { type: 'rect', latMin: -10, latMax: 10, lonMin: 0, lonMax: 20 }, panorama: { method: 'fill', fillColor: '#112233' }, ...extra });
 
 describe('UT-9551 preview は地点・区画の列・区画の形・bundle・区画のほかの中身を見て、守りの外はホストを作らずに断る', () => {
   it('UT-9551 a. 地点が整数でない・一覧に無い、区画の列・形が合わない、extras が null は invalidArgument。bundle でなければ unsupported', async () => {
@@ -549,13 +552,17 @@ describe('UT-9552 preview は方式「なし」でない区画とその地点の
     const w = world();
     const extras: MaskProjectExtras = { masks2d: [MASK2D('ds1', 1), MASK2D('ds1', 0), MASK2D('ds2', 1), { id: 'broken' }, null], export: { occlusion: { marginPx: 3 }, panorama: { method: 'fill' } } as ProjectExport };
     w.state.extras = extras;
-    const pending = w.backend.preview(1, Q, [A, NONE, B]);
+    const pending = w.backend.preview(1, Q, [A, NONE, B], [SENT('m1'), SENT('m2')]);
     const host = w.host();
     expect(host.previews).toHaveLength(1);
     const args = host.previews[0]!.args;
     expect(args.pano).toBe(Q);
     expect(args.volumes.map((v) => v.id)).toEqual(['a', 'b']);
-    expect(args.masks2d).toEqual([MASK2D('ds1', 1)]);
+    // main の覚えた masks2d(extras)は使わず、添えたマスクに今の地点の target を付けて渡す(§73.18.4)。
+    expect(args.masks2d).toEqual([
+      { ...SENT('m1'), target: { dataset: 'ds1', index: 1 } },
+      { ...SENT('m2'), target: { dataset: 'ds1', index: 1 } },
+    ]);
     expect(args.export).toBe(extras.export);
     // 応えの前は覚えていない。
     expect(w.backend.panoPatches(1, Q)).toBeNull();
@@ -573,14 +580,44 @@ describe('UT-9552 preview は方式「なし」でない区画とその地点の
   });
   it('UT-9552 b. 当てるものが無い(方式「なし」だけ・その地点の 2D のマスクが無い)ならヘルパーを起こさず changed 0 で、空の覚えにする', async () => {
     const w = world();
+    // main の覚えた masks2d はプレビューに使わない(添えなければ当てるものは無い)。
     w.state.extras = { masks2d: [MASK2D('ds1', 1)], export: {} };
     expect(await w.backend.preview(1, P, [NONE])).toEqual({ changed: 0 });
     expect(await w.backend.preview(1, P, [])).toEqual({ changed: 0 });
+    expect(await w.backend.preview(1, Q, [], [])).toEqual({ changed: 0 });
     expect(w.hosts).toHaveLength(0);
-    expect(w.backend.panoPatches(1, P)).toEqual([]);
-    // 区画が無くても、その地点の 2D のマスクがあれば頼む。
-    void w.backend.preview(1, Q, []);
-    expect(w.host().previews[0]!.args).toMatchObject({ pano: Q, volumes: [], masks2d: [MASK2D('ds1', 1)] });
+    expect(w.backend.panoPatches(1, Q)).toEqual([]);
+    // 区画が無くても、添えた 2D のマスクがあれば頼む(target は地点のもの)。
+    void w.backend.preview(1, Q, [], [SENT('m1')]);
+    expect(w.host().previews[0]!.args).toMatchObject({ pano: Q, volumes: [], masks2d: [{ ...SENT('m1'), target: { dataset: 'ds1', index: 1 } }] });
+  });
+});
+
+describe('UT-9646 preview に添える 2D のマスクは main が確かめ直す(件数・id・形・処理)。誤りはホストを作らずに invalidArgument。target は添えても受け取らない', () => {
+  it('UT-9646 a. 守りの外', async () => {
+    const w = world();
+    const bads: unknown[] = [
+      null,
+      {},
+      'x',
+      [null],
+      [{ ...SENT('m'), id: 1 }],
+      [SENT('m'), SENT('m')],
+      [SENT('m', { shape: null })],
+      [SENT('m', { panorama: 3 })],
+      [SENT('m', { shape: { type: 'rect', latMin: 0, latMax: 0.1, lonMin: 0, lonMax: 5 } })],
+      [SENT('m', { shape: { type: 'polygon', points: [[0, 0], [1, 1]] } })],
+      [SENT('m', { shape: { type: 'polygon', points: [[0, 0], [10, 10], [10, 0], [0, 10]] } })],
+      [SENT('m', { panorama: { method: 'nope' } })],
+      Array.from({ length: MASK_MAX_MASKS2D + 1 }, (_, i) => SENT(`m${i}`)),
+    ];
+    for (const bad of bads) expect(await kindOf(w.backend.preview(1, P, [A], bad)), JSON.stringify(bad)?.slice(0, 80)).toBe('invalidArgument');
+    expect(w.hosts).toHaveLength(0);
+  });
+  it('UT-9646 b. 添えた target は無視して地点の target を付ける', () => {
+    const w = world();
+    void w.backend.preview(1, P, [], [SENT('m', { target: { dataset: 'ds2', index: 9 } })]);
+    expect(w.host().previews[0]!.args.masks2d).toEqual([{ ...SENT('m'), target: { dataset: 'ds1', index: 0 } }]);
   });
 });
 

@@ -98,7 +98,7 @@ const bridge: SiteVantageBridge = {
   bundlesAdd: () => ipcRenderer.invoke(CHANNELS.bundlesAdd),
   // マスクのプロジェクト(詳細設計 §73.3)。パスは main が bundle から決めるので、handle と区画の列だけを渡す。
   maskLoad: (handle) => ipcRenderer.invoke(CHANNELS.maskLoad, handle),
-  maskSave: (handle, volumes) => ipcRenderer.invoke(CHANNELS.maskSave, handle, volumes),
+  maskSave: (handle, volumes, masks2d) => ipcRenderer.invoke(CHANNELS.maskSave, handle, volumes, masks2d),
   maskReset: (handle) => ipcRenderer.invoke(CHANNELS.maskReset, handle),
   maskTools: () => ipcRenderer.invoke(CHANNELS.maskTools),
   maskExportPick: (handle) => ipcRenderer.invoke(CHANNELS.maskExportPick, handle),
@@ -110,7 +110,7 @@ const bridge: SiteVantageBridge = {
   maskCount: (handle, request, volumes) => ipcRenderer.invoke(CHANNELS.maskCount, handle, request, volumes),
   maskCountCancel: () => ipcRenderer.invoke(CHANNELS.maskCountCancel),
   maskServiceRetry: (handle) => ipcRenderer.invoke(CHANNELS.maskServiceRetry, handle),
-  maskPreview: (handle, imageId, volumes) => ipcRenderer.invoke(CHANNELS.maskPreview, handle, imageId, volumes),
+  maskPreview: (handle, imageId, volumes, masks2d) => ipcRenderer.invoke(CHANNELS.maskPreview, handle, imageId, volumes, masks2d),
   maskPreviewClear: (handle) => ipcRenderer.invoke(CHANNELS.maskPreviewClear, handle),
   maskOverlay: (handle, imageId, volumes, coarse) => ipcRenderer.invoke(CHANNELS.maskOverlay, handle, imageId, volumes, coarse),
   maskCloudPreview: (handle, volumes) => ipcRenderer.invoke(CHANNELS.maskCloudPreview, handle, volumes),

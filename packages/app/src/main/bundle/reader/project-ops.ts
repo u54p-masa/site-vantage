@@ -1,6 +1,6 @@
 // bundle の隣のプロジェクトのファイルの読み書き(詳細設計 §73.2)。移植元は bundle-editor の reader/project-ops.ts(bundle-editor の詳細設計 §3.10)。
 // 読み取りプロセスが開いている bundle ごとに 1 つ持つ。パスは bundle のパスから決め、外から受け取らない。
-// 最後に読んだ・書いた MaskProjectData を土台に持ち、保存は土台の volumes だけを替えて書く(2D のマスク・書き出しの設定・知らない項目は土台のまま)。
+// 最後に読んだ・書いた MaskProjectData を土台に持ち、保存は土台の volumes と(渡されたときの)masks2d を替えて書く(書き出しの設定・知らない項目は土台のまま)。
 import { promises as fsp } from 'node:fs';
 import type { ReaderError, ReaderOutputCheck, ReaderProjectExtras, ReaderProjectState } from '../reader-protocol.ts';
 import { BundleEditorError } from './be-read.ts';
@@ -100,14 +100,17 @@ export class ProjectFile {
     return { kind: 'ready', data: project.data, migrated: project.migration !== null, extras: extrasOf(project.data) };
   }
 
-  /** 土台の volumes だけを替え、core で検査してから書く(§73.2)。まだ読んでいなければ先に読む。mismatch・invalid では書かない。 */
-  async save(volumes: unknown): Promise<void> {
+  /**
+   * 土台の volumes(と、渡せば masks2d)だけを替え、core で検査してから書く(§73.2・§73.18.3)。まだ読んでいなければ先に読む。mismatch・invalid では書かない。
+   * masks2d を渡さなければ土台のまま。export と知らない項目は土台のまま。
+   */
+  async save(volumes: unknown, masks2d?: readonly unknown[]): Promise<void> {
     if (this.#base === undefined) await this.load();
     const base = this.#base;
     if (base === 'blocked' || base === undefined) throw new ProjectFailure({ kind: 'invalid', code: PROJECT_NOT_LOADED });
     const data = base ?? MaskProject.createEmpty(this.#bundle).data;
     // 検査を通らなければ core の PROJECT_INVALID を投げる(ファイルに触らない)。
-    const project = MaskProject.fromValue({ ...data, volumes }, this.path);
+    const project = MaskProject.fromValue({ ...data, volumes, ...(masks2d === undefined ? {} : { masks2d }) }, this.path);
     await this.#write(project);
     this.#base = project.data;
   }

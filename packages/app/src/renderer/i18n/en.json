@@ -2960,6 +2960,7 @@
         "notReady": "Cannot export: the project file has not been read",
         "empty": "Cannot export: there are no masks",
         "editing": "Cannot export while a mask is being edited",
+        "mask2dTarget": "Some panorama masks have no matching panorama",
         "running": "Exporting",
         "nodeNotFound": "The Node used for export was not found",
         "nodeTooOld": "Cannot export: the Node used for export is too old (22.18 or later is required)",

@@ -1,0 +1,112 @@
+# test-unit.yml の分割パーツ(マスクの続き 6。統合の手順 4c: パノラマの 2D マスク)。帯は UT-9640 から。前は mask-6.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# タスク 1(UT-9640〜UT-9648): データの通り道(読む・保存する・プレビューに渡す。§73.18)。
+cases:
+  - id: UT-9640
+    type: blackbox
+    title: "maskPanoProblem は矩形の幅 0.2° から・継ぎ目を跨ぐ形・多角形の 3〜64 点・自己交差・極を囲む形を符号で分け、isMaskPanoPanorama は方式・強さ・色の値を確かめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/mask-pano.ts の maskPanoProblem・isMaskPanoPanorama"
+    design_ref: "detailed-design.md §73.18.2"
+    spec_file: packages/app/test/shared/mask-pano.test.ts
+    implemented: true
+    input: "矩形の幅 0.1°・0.2°・lonMin 170 lonMax -170・経度の幅 360°、多角形 2・3・64・65 点・蝶の形・緯度 80° で一周する形。方式 none・強さ 0 と 5.1・色 red など"
+    expected: "0.1° は tooSmall、0.2° と継ぎ目を跨ぐ形は null、360° は lonSpan、2 点は tooFew、65 点は limit、蝶は selfIntersect、一周は pole。処理は gaussian・mosaic・fill と #rrggbb・average だけ通る"
+  - id: UT-9641
+    type: blackbox
+    title: "MaskBackend.load は 2D のマスクを target を除いて(知らない項目は残して)返し、imageId は target をパノラマの一覧で引く。引けなければ null で、フォルダ名はどこにも出ない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.load"
+    design_ref: "detailed-design.md §73.18.1"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "target が一覧にあるマスクと無いマスク(知らない項目あり)を読む"
+    expected: "一覧にあるものは imageId が付き、無いものは null。mask に target が無く('target' in mask が偽)、JSON にフォルダ名が出ない"
+  - id: UT-9642
+    type: blackbox
+    title: "MaskBackend.save は読んだマスクを触らずに渡されると、ファイルへ読んだときと同じ値(知らない項目・target の中の項目・キーの順)を書く。読んだ id に違う imageId を付けても target は変わらず、触っていない形は 64 点・0.2° の確かめを受けない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.save(buildMasks2d)"
+    design_ref: "detailed-design.md §73.18.3"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "読んだ列をそのまま保存。id が読んだものの imageId を替えて保存。0.1° の矩形を読んでそのまま保存し、名前だけ足して保存"
+    expected: "1 つ目は projectSave の列が読んだ列と toEqual でキーの順も同じ。2 つ目は target が元のまま。3 つ目はそのまま書け、触ったものは invalidArgument"
+  - id: UT-9643
+    type: blackbox
+    title: "MaskBackend.save は新しいマスクに imageId から target を付け、引けない imageId は MASK_PANO_TARGET で断って書かない。書けた後は足したマスクの target を覚える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.save(buildMasks2d)"
+    design_ref: "detailed-design.md §73.18.3"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "新しいマスクを imageId 2000000 で保存、次に imageId を替えて保存。imageId が null・999・3000000・1.5・文字列・-1 の保存"
+    expected: "1 つ目は target が dsB の 0、次の保存でも同じ。null・一覧に無い値は MASK_PANO_TARGET、整数でない・負は MASK_PANO_INVALID。どれも projectSave を呼ばない"
+  - id: UT-9644
+    type: blackbox
+    title: "MaskBackend.save は届いた 2D のマスクを確かめ直す(配列・件数・id の重なり・mask.id の一致・target の混入・形・処理)。断りは書かず、読み取りプロセスの失敗はそのまま返り覚えを替えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.save"
+    design_ref: "detailed-design.md §73.18.3"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "null・{}・10,001 件・同じ id 2 つ・mask.id 違い・target 入り・形が 2 点/蝶/65 点/0.1°・読み取りプロセスの denied"
+    expected: "配列でない・件数超えは invalidArgument、重なりは MASK_PANO_DUPLICATE、ほかは MASK_PANO_INVALID で projectSave を呼ばない。継ぎ目を跨ぐ矩形は通る。denied は forbidden で、足したマスクの target は覚えない"
+  - id: UT-9645
+    type: blackbox
+    title: "ProjectFile.save は masks2d を渡せばそれに替えて書き、渡さなければ土台のまま。export・知らない項目は土台のままで、検査を通らない masks2d は PROJECT_INVALID でファイルを書かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile.save"
+    design_ref: "detailed-design.md §73.18.3"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "読んだ後に masks2d を 2 件にして保存、masks2d を渡さず保存、空で保存、頂点 2 つの多角形で保存"
+    expected: "書いたファイルの masks2d が渡した列、渡さない保存は前のまま、空なら []。export と x-top は元のまま。頂点 2 つは PROJECT_INVALID でファイルは元のまま"
+  - id: UT-9646
+    type: blackbox
+    title: "MaskServiceBackend.preview は添えられた 2D のマスクを確かめ直し(件数・id・形・処理)、地点の target を付けてヘルパーへ渡す。main の覚えた masks2d は使わず、添えられた target は受け取らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-backend.ts の checkedPanoMasks・MaskServiceBackend.preview"
+    design_ref: "detailed-design.md §73.18.4"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "extras の masks2d を持つ状態で masks2d を添えずに preview、添えて preview、不正な値(null・id 重なり・形・方式 nope・10,001 件)、target 入りのマスク"
+    expected: "添えなければヘルパーを起こさず changed 0。添えれば target が地点の dataset・index。不正は invalidArgument でホストを作らない。添えた target は捨てる"
+  - id: UT-9647
+    type: blackbox
+    title: "MaskService.savePano は 2D のマスクの列を 3D の区画と一緒に 1 回の maskSave で渡し、volumes を省けば今の区画。成功で masks2d と件数が替わり、区画だけの保存は今の 2D のマスクを書き戻す。パノラマが見つからないマスクがあれば exportBlock が mask2dTarget"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService.savePano・masks2d・exportBlock"
+    design_ref: "detailed-design.md §73.18.5"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "1 件読んだ後に savePano、volumes を渡して savePano、断られた保存、removeMany、imageId が null のマスクを読む"
+    expected: "maskSave の第 3 引数が渡した列で応えの後に masks2d・件数が替わる。volumes 指定は 1 回で書く。失敗は saveFailed で列は同じ。removeMany は今の 2D のマスクを渡す。exportBlock は mask2dTarget"
+  - id: UT-9648
+    type: blackbox
+    title: "パノラマのプレビューは今のパノラマに付いた保存済みの 2D のマスクを {id, shape, panorama} で maskPreview に添え、別のパノラマ・引けないマスク・形の誤りは添えず、内容が替われば頼み直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(panoMasks)"
+    design_ref: "detailed-design.md §73.18.4"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "imageId 1000001 の表示で、同じパノラマ・別のパノラマ・imageId が null・0.1° の矩形のマスクを持ち、同じ内容の別配列に替え、形を替える"
+    expected: "maskPreview の第 4 引数は今のパノラマの形の通るマスク 1 つだけ。同じ内容では待ちを始め直さず、形が替われば始め直す"

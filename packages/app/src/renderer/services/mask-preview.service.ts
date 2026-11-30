@@ -6,6 +6,7 @@ import { computed, signal, untracked, type Signal } from '@angular/core';
 import { CloudPreviewJudge, localCloudPaint, needsCloudCollect, normalizeVolume, type PlannedVolume, type Volume, type VolumePaint } from '../../shared/be-core.ts';
 import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
 import type { MaskToolsStatus } from '../../shared/mask-api.ts';
+import { maskPanoProblem, type MaskPanoPreview, type MaskPanoView } from '../../shared/mask-pano.ts';
 import { maskPaintKey, maskShapeKey } from '../../shared/mask-keys.ts';
 import type { MaskCloudPaint, MaskCountRow, MaskOverlayValue, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
 import { maskShapeOf, sameMaskShape, type MaskShape } from '../../shared/mask-volume.ts';
@@ -62,7 +63,7 @@ export interface MaskOverlayLayer {
 
 export interface MaskPreviewDeps {
   readonly bridge: MaskPreviewBridge;
-  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes' | 'editing' | 'editingId'>;
+  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes' | 'editing' | 'editingId' | 'masks2d'>;
   /** 開いているサイト(handle は openHandle、mask は capabilities().mask)。 */
   readonly site: { handle(): number | null; mask(): boolean };
   /** 設定(panels.mask の入切を読み書きする)。 */
@@ -100,6 +101,8 @@ interface PreviewInput {
   readonly editing: boolean;
   /** 点群のプレビューの入切(設定の値)。 */
   readonly cloudOn: boolean;
+  /** パノラマの 2D のマスク(保存した値。今のパノラマの分を panoMasks で取り出す。§73.18.4)。 */
+  readonly masks2d: readonly MaskPanoView[];
 }
 
 /** パノラマのプレビューで出したい中身(§73.14.4)。volumes は形の読める区画だけ。 */
@@ -107,9 +110,18 @@ interface PanoKey {
   readonly handle: number;
   readonly imageId: number;
   readonly volumes: readonly Volume[];
+  /** 今のパノラマに付いた 2D のマスク(保存した値。§73.18.4)。 */
+  readonly masks2d: readonly MaskPanoPreview[];
 }
 
-const samePanoKey = (a: PanoKey | null, b: PanoKey): boolean => a !== null && a.handle === b.handle && a.imageId === b.imageId && sameMaskVolumes(a.volumes, b.volumes);
+/** 今のパノラマ(imageId)に付いた保存済みの 2D のマスク(形の確かめを通るものだけ。通らない形は main が断るので送らない)。 */
+function panoMasks(masks2d: readonly MaskPanoView[], imageId: number): readonly MaskPanoPreview[] {
+  return masks2d.filter((m) => m.imageId === imageId && maskPanoProblem(m.mask.shape) === null).map((m) => ({ id: m.id, shape: m.mask.shape, panorama: m.mask.panorama }));
+}
+
+const sameMasks2d = (a: readonly MaskPanoPreview[], b: readonly MaskPanoPreview[]): boolean => a.length === b.length && (a.length === 0 || JSON.stringify(a) === JSON.stringify(b));
+
+const samePanoKey = (a: PanoKey | null, b: PanoKey): boolean => a !== null && a.handle === b.handle && a.imageId === b.imageId && sameMaskVolumes(a.volumes, b.volumes) && sameMasks2d(a.masks2d, b.masks2d);
 
 /**
  * ヘルパーに頼んでよいか(数え上げとプレビューの共通の条件。§73.13.2・§73.14.4): サイトが開いていて機能の口が真・区画「マスク」を開いているか
@@ -315,6 +327,7 @@ export class MaskPreviewService {
       overlayOn: this.overlay(),
       editing: deps.mask.editingId() !== null,
       cloudOn: this.cloudPreview(),
+      masks2d: deps.mask.masks2d(),
     }));
     this.overlayLayer = computed(() => {
       const shown = this.#overlayShown();
@@ -539,7 +552,7 @@ export class MaskPreviewService {
       if (this.#panoHeld || this.#panoInflight !== null) this.#clearPano(input);
       return;
     }
-    const key: PanoKey = { handle: input.handle!, imageId: input.imageId!, volumes: readableVolumes(input.effective) };
+    const key: PanoKey = { handle: input.handle!, imageId: input.imageId!, volumes: readableVolumes(input.effective), masks2d: panoMasks(input.masks2d, input.imageId!) };
     if (!samePanoKey(this.#panoKey, key)) {
       // 地点が替わったら、前の地点の覚えをすぐ捨てさせる(待ちの後まで残すと、先読みの棚に前の地点のプレビューつきの粗い段が入る)。
       // 同じ地点で区画だけ替わったときは、新しい応えが届くまで前の覚えを残す。
@@ -600,7 +613,7 @@ export class MaskPreviewService {
       // 時計が effect より先に鳴ったときは、入力を読み直して、出す条件が崩れた・中身が替わったなら頼まずに印を残す(次の sync が始め直す)。
       const input = untracked(() => this.#input());
       const key = this.#panoKey;
-      if (key === null || !panoActive(input) || input.exporting || input.handle !== this.#site?.handle || !samePanoKey(key, { handle: input.handle!, imageId: input.imageId!, volumes: readableVolumes(input.effective) })) return;
+      if (key === null || !panoActive(input) || input.exporting || input.handle !== this.#site?.handle || !samePanoKey(key, { handle: input.handle!, imageId: input.imageId!, volumes: readableVolumes(input.effective), masks2d: panoMasks(input.masks2d, input.imageId!) })) return;
       this.#sendPano(key);
     }, MASK_PREVIEW_DEBOUNCE_MS);
   }
@@ -625,7 +638,7 @@ export class MaskPreviewService {
       this.#panoBusy.set(false);
       return true;
     };
-    this.#deps.bridge.maskPreview(key.handle, key.imageId, key.volumes).then(
+    this.#deps.bridge.maskPreview(key.handle, key.imageId, key.volumes, key.masks2d).then(
       (r) => {
         if (!settle()) return;
         if (!r.ok) {

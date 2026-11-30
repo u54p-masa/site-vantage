@@ -95,9 +95,9 @@ export class BundleReaderClient {
     });
   }
 
-  /** 読んだプロジェクトの volumes だけを替えて書く(§73.2。中身の検査は読み取りプロセスの core)。 */
-  projectSave(volumes: unknown): Promise<void> {
-    return this.#request('saved', (id) => ({ t: 'projectSave', id, volumes }), null).then(() => undefined);
+  /** 読んだプロジェクトの volumes(と、渡せば masks2d)だけを替えて書く(§73.2・§73.18.3。中身の検査は読み取りプロセスの core)。 */
+  projectSave(volumes: unknown, masks2d?: readonly unknown[]): Promise<void> {
+    return this.#request('saved', (id) => ({ t: 'projectSave', id, volumes, ...(masks2d === undefined ? {} : { masks2d }) }), null).then(() => undefined);
   }
 
   /** 空のプロジェクトで置き換えて書く(§73.2)。 */

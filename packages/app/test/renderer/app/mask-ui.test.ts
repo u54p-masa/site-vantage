@@ -134,7 +134,7 @@ describe('UT-9474 maskExportErrorKey・maskExportWarningKey は符号の鍵を�
       ...[...MASK_EXPORT_ERROR_CODES, 'other'].map(maskExportErrorKey),
       ...[...MASK_EXPORT_WARNING_CODES, 'other'].map(maskExportWarningKey),
       ...Object.values(MASK_EXPORT_PHASE_KEYS),
-      ...['notReady', 'empty', 'editing', 'running', 'nodeNotFound', 'nodeTooOld', 'cliNotFound'].map((b) => `mask.export.block.${b}`),
+      ...['notReady', 'empty', 'editing', 'mask2dTarget', 'running', 'nodeNotFound', 'nodeTooOld', 'cliNotFound'].map((b) => `mask.export.block.${b}`),
       ...['button', 'running', 'runningPhase', 'count', 'abort', 'done', 'elapsed', 'reveal', 'open', 'aborted', 'dismiss', 'warnings', 'overwrite.title', 'overwrite.body', 'overwrite.confirm'].map((k) => `mask.export.${k}`),
     ];
     for (const lang of ['ja', 'en']) for (const k of keys) expect(typeof lookup(dict(lang), k), `${lang} ${k}`).toBe('string');

@@ -108,7 +108,7 @@ export type ToReader =
   | { readonly t: 'close' }
   // プロジェクトのファイル(§73.2)。開いている bundle の隣のファイルだけを扱う(パスを受け取らない)。
   | { readonly t: 'projectLoad'; readonly id: number }
-  | { readonly t: 'projectSave'; readonly id: number; readonly volumes: unknown }
+  | { readonly t: 'projectSave'; readonly id: number; readonly volumes: unknown; readonly masks2d?: readonly unknown[] }
   | { readonly t: 'projectReset'; readonly id: number }
   | { readonly t: 'checkOutput'; readonly id: number; readonly output: string };
 

@@ -5,10 +5,11 @@
 // 当たる範囲の重ね表示(§73.15.1)は段を main が決め、区分のバイト列を Uint8Array に直して返す(覚えない)。
 // 点群のプレビュー(§73.16.1)は集めの要る区画の塗り方を求め、ボクセルの表を Float64Array・Uint32Array に直して鍵で返す(覚えない)。
 import type { IpcMain, WebContents } from 'electron';
-import type { CloudPreviewPaintLine, CloudPreviewValue, OverlayValue, ProjectExport, Volume } from '../../shared/be-core.ts';
+import type { CloudPreviewPaintLine, CloudPreviewValue, Mask2d, Mask2dPanorama, Mask2dShape, OverlayValue, ProjectExport, Volume } from '../../shared/be-core.ts';
 import { CHANNELS, isIntId } from '../../shared/bridge-api.ts';
 import { MASK_MAX_VOLUMES } from '../../shared/mask-api.ts';
 import { maskShapeKey } from '../../shared/mask-keys.ts';
+import { MASK_MAX_MASKS2D, isMaskPanoPanorama, maskPanoProblem } from '../../shared/mask-pano.ts';
 import type { MaskCloudPaint, MaskCloudPreviewValue, MaskCountRow, MaskOverlayValue, MaskPreviewResult, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
 import type { ViewPanoPatch } from '../../shared/viewer-api.ts';
 import { IvionError } from '../ivion-client.ts';
@@ -84,14 +85,29 @@ interface RememberedPreview {
 
 const badArgument = (): IvionError => new IvionError('invalidArgument');
 
-/** 2D のマスクのうち、その地点を対象にするもの(target はデータセットのフォルダ名と番号。§73.14.1)。形の分からないものは除く。 */
-function masks2dFor(masks2d: readonly unknown[], pano: MaskHostPano): unknown[] {
-  return masks2d.filter((m) => {
-    const target = typeof m === 'object' && m !== null ? (m as { target?: unknown }).target : undefined;
-    if (typeof target !== 'object' || target === null) return false;
-    const t = target as { dataset?: unknown; index?: unknown };
-    return t.dataset === pano.dataset && t.index === pano.index;
-  });
+/**
+ * プレビューに添えて届いた 2D のマスクを確かめ、その地点を target にした Mask2d へ直す(§73.14.1・§73.18.4)。レンダラの値を信じない:
+ * 件数・id(文字列で重ならない)・形(maskPanoProblem)・処理(isMaskPanoPanorama)。1 つでも誤りなら invalidArgument。
+ * 添えたマスクは今のパノラマのものとして扱い、target は main が地点の dataset・index から付ける(別の地点の target を受け取らない)。
+ */
+export function checkedPanoMasks(masks2d: unknown, pano: MaskHostPano): Mask2d[] {
+  if (!Array.isArray(masks2d) || masks2d.length > MASK_MAX_MASKS2D) throw badArgument();
+  const seen = new Set<string>();
+  const out: Mask2d[] = [];
+  for (const m of masks2d as unknown[]) {
+    if (typeof m !== 'object' || m === null) throw badArgument();
+    const { id, shape, panorama } = m as { id?: unknown; shape?: unknown; panorama?: unknown };
+    if (typeof id !== 'string' || seen.has(id) || typeof shape !== 'object' || shape === null || typeof panorama !== 'object' || panorama === null) throw badArgument();
+    seen.add(id);
+    try {
+      if (maskPanoProblem(shape as Mask2dShape) !== null) throw badArgument();
+      if (!isMaskPanoPanorama(panorama)) throw badArgument();
+    } catch {
+      throw badArgument();
+    }
+    out.push({ id, target: { dataset: pano.dataset, index: pano.index }, shape: shape as Mask2dShape, panorama: panorama as Mask2dPanorama });
+  }
+  return out;
 }
 
 /** 区画のパノラマの方式が「なし」か(書き出しでパノラマに当てない区画。プレビューへ送らない)。 */
@@ -260,13 +276,13 @@ export class MaskServiceBackend {
   }
 
   /**
-   * パノラマのプレビュー(§73.14.1)。地点 imageId について、パノラマの方式が「なし」でない区画と、その地点の 2D のマスクと、書き出しの設定で
+   * パノラマのプレビュー(§73.14.1)。地点 imageId について、パノラマの方式が「なし」でない区画と、レンダラが添えた 2D のマスク(今のパノラマのもの。main の覚えた masks2d は使わない。§73.18.4)と、書き出しの設定で
    * ヘルパーに頼み、返った一番細かい段のタイル(変わる所だけ)を覚えて、その数を返す。区画は送る前に全部確かめる(数え上げと同じ)。
    * 前のプレビューの頼みは取り消す(前の頼みは aborted)。別の地点の頼みが来たら前の覚えを捨て、同じ地点なら新しい応えが届くまで前の覚えを残す。
    * 書き出しの間はヘルパーへ送らずに aborted(覚えはそのまま)。応えを待つ間に bundle が替わった・閉じた・取り消したら、覚えずに aborted。
    * ヘルパーの失敗(aborted のほか)は、その地点の前の覚えを捨ててから断る(前の結果を失敗の横に残さない)。
    */
-  async preview(handle: number, imageId: unknown, volumes: unknown): Promise<MaskPreviewResult> {
+  async preview(handle: number, imageId: unknown, volumes: unknown, masks2d: unknown = []): Promise<MaskPreviewResult> {
     if (!Number.isSafeInteger(imageId) || (imageId as number) < 0) throw badArgument();
     if (!Array.isArray(volumes) || volumes.length > MASK_MAX_VOLUMES) throw badArgument();
     const bundle = this.#bundle(handle);
@@ -275,13 +291,13 @@ export class MaskServiceBackend {
     const extras = this.#deps.extras(handle);
     if (extras === null) throw badArgument();
     for (const volume of volumes as unknown[]) checkedVolumeKey(volume, extras.export.occlusion);
+    const sentMasks2d = checkedPanoMasks(masks2d, pano);
     if (this.#deps.exportBusy()) throw new IvionError('aborted');
     this.#cancelPreview();
     if (this.#remembered !== null && (this.#remembered.bundle !== bundle || this.#remembered.imageId !== pano.imageId)) this.#remembered = null;
     const sent = (volumes as Volume[]).filter((v) => !panoramaNone(v));
-    const masks2d = masks2dFor(extras.masks2d, pano);
     // 当てるものが無ければヘルパーを起こさない(変わるタイルは無い)。
-    if (sent.length === 0 && masks2d.length === 0) {
+    if (sent.length === 0 && sentMasks2d.length === 0) {
       this.#remembered = { bundle, imageId: pano.imageId, patches: [] };
       return { changed: 0 };
     }
@@ -290,7 +306,7 @@ export class MaskServiceBackend {
     this.#preview = run;
     let tiles: readonly MaskPreviewTile[];
     try {
-      const call = host.preview({ pano: pano.imageId, volumes: sent, masks2d, export: extras.export });
+      const call = host.preview({ pano: pano.imageId, volumes: sent, masks2d: sentMasks2d, export: extras.export });
       run.call = call;
       tiles = await call.promise;
     } catch (error) {
@@ -543,7 +559,7 @@ export function registerMaskServiceIpc(
   handle(CHANNELS.maskCount, (v, request, volumes) => handlers.count(h(v), request, volumes));
   handle(CHANNELS.maskCountCancel, () => handlers.countCancel());
   handle(CHANNELS.maskServiceRetry, (v) => handlers.retry(h(v)));
-  handle(CHANNELS.maskPreview, (v, imageId, volumes) => handlers.preview(h(v), imageId, volumes));
+  handle(CHANNELS.maskPreview, (v, imageId, volumes, masks2d) => handlers.preview(h(v), imageId, volumes, masks2d));
   handle(CHANNELS.maskPreviewClear, (v) => handlers.previewClear(h(v)));
   handle(CHANNELS.maskOverlay, (v, imageId, volumes, coarse) => handlers.overlay(h(v), imageId, volumes, coarse));
   handle(CHANNELS.maskCloudPreview, (v, volumes) => handlers.cloudPreview(h(v), volumes));

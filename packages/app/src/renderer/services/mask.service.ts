@@ -5,6 +5,7 @@
 import { computed, signal, type Signal, type Type, type WritableSignal } from '@angular/core';
 import { defaultStrengthDeg, resolveVolumePanorama, resolveVolumePointCloud, type CloudProcess, type Volume, type VolumePanorama, type VolumePanoramaMethod, type VolumePointCloud, newVolumeProcesses } from '../../shared/be-core.ts';
 import type { InstanceView, SiteVantageBridge } from '../../shared/bridge-api.ts';
+import type { MaskPanoSave, MaskPanoView } from '../../shared/mask-pano.ts';
 import type { MaskExportEvent, MaskExportPhase, MaskExportTarget, MaskProjectView, MaskToolsStatus } from '../../shared/mask-api.ts';
 import { applyMaskShape, maskEditTarget, maskShapeOf, newMaskVolume, sameMaskShape, type MaskShape } from '../../shared/mask-volume.ts';
 import type { RightSectionId } from '../../shared/right-sections.ts';
@@ -56,7 +57,7 @@ export function maskOverwriteAsk(target: Pick<MaskExportTarget, 'existing' | 'co
 }
 
 /** 「書き出し…」を押せない理由(§73.9.1)。 */
-export type MaskExportBlock = 'notReady' | 'empty' | 'editing' | 'running' | NonNullable<MaskToolsStatus['reason']>;
+export type MaskExportBlock = 'notReady' | 'empty' | 'editing' | 'mask2dTarget' | 'running' | NonNullable<MaskToolsStatus['reason']>;
 
 type MaskBridge = Pick<SiteVantageBridge, 'maskLoad' | 'maskSave' | 'maskReset' | 'maskTools' | 'maskExportPick' | 'maskExportStart' | 'maskExportAbort' | 'maskExportReveal' | 'maskExportOpen'>;
 
@@ -172,9 +173,11 @@ export class MaskService {
   /** プロジェクトの区画(読んだ物をそのまま持つ)。 */
   readonly volumes: Signal<readonly Volume[]> = this.#volumes.asReadonly();
   readonly rows: Signal<readonly MaskRow[]> = computed(() => this.#volumes().map((v) => ({ id: v.id, name: v.name, shape: maskShapeOf(v), panorama: v.panorama.method, pointCloud: v.pointCloud.method })));
-  readonly #masks2dCount = signal(0);
-  /** 2D のマスクの件数(4a では編集しない)。 */
-  readonly masks2dCount: Signal<number> = this.#masks2dCount.asReadonly();
+  readonly #masks2d = signal<readonly MaskPanoView[]>([]);
+  /** パノラマの 2D のマスク(保存した値。target を除き、imageId は main が引いた値。§73.18.1)。 */
+  readonly masks2d: Signal<readonly MaskPanoView[]> = this.#masks2d.asReadonly();
+  /** 2D のマスクの件数(区画の下の件数の行と、書き出しの「空」の判定が読む)。 */
+  readonly masks2dCount: Signal<number> = computed(() => this.#masks2d().length);
   readonly #mismatch = signal<readonly string[]>([]);
   /** 合わなかった項目(status が mismatch のとき)。 */
   readonly mismatch: Signal<readonly string[]> = this.#mismatch.asReadonly();
@@ -249,8 +252,10 @@ export class MaskService {
     this.exportBlock = computed<MaskExportBlock | null>(() => {
       const s = this.#status();
       if (s !== 'none' && s !== 'ready') return 'notReady';
-      if (this.#volumes().length === 0 && this.#masks2dCount() === 0) return 'empty';
+      if (this.#volumes().length === 0 && this.#masks2d().length === 0) return 'empty';
       if (this.editing()) return 'editing';
+      // パノラマが見つからないマスク(imageId が null)は書き出しが当てられない(§73.18.5)。
+      if (this.#masks2d().some((m) => m.imageId === null)) return 'mask2dTarget';
       if (this.#starting() || this.#exportState().kind === 'running') return 'running';
       const tools = this.#tools();
       if (tools !== null && !tools.ok) return tools.reason ?? 'nodeNotFound';
@@ -299,7 +304,7 @@ export class MaskService {
     const generation = ++this.#generation;
     this.#volumes.set([]);
     this.#path.set(null);
-    this.#masks2dCount.set(0);
+    this.#masks2d.set([]);
     this.#mismatch.set([]);
     this.#invalidCode.set(null);
     this.#notice.set(null);
@@ -338,7 +343,7 @@ export class MaskService {
         break;
       case 'ready': {
         this.#volumes.set(view.volumes);
-        this.#masks2dCount.set(view.masks2dCount);
+        this.#masks2d.set(view.masks2d);
         // 読めない形の件数を先に知らせる(編集を押せない行があるため)。無ければ読み替えたこと。
         const unreadable = this.rows().filter((r) => r.shape === null).length;
         this.#notice.set(unreadable > 0 ? { kind: 'unreadable', count: unreadable } : view.migrated ? { kind: 'migrated' } : null);
@@ -455,7 +460,7 @@ export class MaskService {
    * 列を書く(順に流す)。build は書き始めるときの volumes から列を作る(null なら書かずに偽)。
    * 待つ間・書き始める前に読み直し(サイトの切り替え・reset)が走ったら捨てて偽。失敗(reject を含む)は notice に saveFailed を入れて偽。成功したら volumes を替え(none なら ready にする)、輪郭を残る区画に絞る。
    */
-  #write(site: MaskSite, build: (list: readonly Volume[]) => readonly Volume[] | null): Promise<boolean> {
+  #write(site: MaskSite, build: (list: readonly Volume[]) => readonly Volume[] | null, panoNext?: readonly MaskPanoSave[]): Promise<boolean> {
     const generation = this.#generation;
     return this.#enqueue(async () => {
       if (generation !== this.#generation) return false;
@@ -464,7 +469,9 @@ export class MaskService {
       const next = build(this.#volumes());
       if (next === null) return false;
       // 約束そのものの失敗(bridge の reject)も、Result の失敗と同じく saveFailed(other)にする(黙って何もしない姿にしない)。
-      const r = await this.#deps.bridge.maskSave(site.handle, next).catch(() => null);
+      // 2D のマスクは、渡されなければ今の値をそのまま書き戻す(書き始めるときの値。前の書き込みの結果に重ねる)。
+      const masks2d = panoNext ?? this.#masks2d();
+      const r = await this.#deps.bridge.maskSave(site.handle, next, masks2d).catch(() => null);
       if (generation !== this.#generation) return false;
       if (r === null || !r.ok) {
         this.#notice.set(saveFailed(r === null ? 'other' : r.error.kind));
@@ -472,8 +479,19 @@ export class MaskService {
       }
       if (status === 'none') this.#status.set('ready');
       this.#applySaved(next);
+      this.#masks2d.set(masks2d);
       return true;
     });
+  }
+
+  /**
+   * パノラマの 2D のマスクの列を保存する(§73.18.3)。3D の区画は volumes(省けば今の保存した値のまま)を一緒に送り、ファイルは 1 回で書く。
+   * 失敗(main の確かめの断り・書けない)は notice に saveFailed を入れて偽。成功したら masks2d(と volumes)を当てる。
+   */
+  savePano(next: readonly MaskPanoSave[], volumes?: readonly Volume[]): Promise<boolean> {
+    const site = this.#site;
+    if (site === null || !site.mask || this.#busy()) return Promise.resolve(false);
+    return this.#write(site, (list) => volumes ?? list, next);
   }
 
   /** 書けた列を当てる。 */
