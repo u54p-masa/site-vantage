@@ -208,8 +208,8 @@
 | | 　12.14. 背景色 (L301) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
 | [detailed-design/hide-volume-fill.md](detailed-design/hide-volume-fill.md) | (全体) | 23.4KB | 機能設計 §62.14.10〜§62.14.12(塗りの見え方)・§62.3(トグル hide-vo… |
 | | 　62.24. 塗り(縞の面と塗る範囲) (L3) | 23.0KB |  |
-| [detailed-design/hide-volume-guest.md](detailed-design/hide-volume-guest.md) | (全体) | 8.5KB | 統合の手順 4a(docs/integration-step4-design.md §5.6)。マス… |
-| | 　62.28. 客のセッション (L3) | 8.1KB |  |
+| [detailed-design/hide-volume-guest.md](detailed-design/hide-volume-guest.md) | (全体) | 12KB | 統合の手順 4a(docs/integration-step4-design.md §5.6)。マス… |
+| | 　62.28. 客のセッション (L3) | 11.6KB |  |
 | [detailed-design/hide-volume-map.md](detailed-design/hide-volume-map.md) | (全体) | 8.7KB | 機能設計 §62.7(パーツ hide-volume.md)と、そこから直した §62.4.3・§6… |
 | | 　62.27. 2D フロアマップでの表示と操作 (L3) | 8.3KB |  |
 | [detailed-design/hide-volume-orientation.md](detailed-design/hide-volume-orientation.md) | (全体) | 23.8KB | 機能設計 §62.15(パーツ hide-volume-orientation.md)と、そこから直… |
@@ -306,9 +306,11 @@
 | | 　73.9. 書き出しの画面(レンダラ) (L110) | 10.6KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
 | | 　73.10. 配布物(書き出しの道具の同梱) (L175) | 9.2KB | 配布物(Windows の exe と Ubuntu の AppImage・.deb)は、§73.7… |
 | | 　73.11. 機能試験(E2E)の見本と手順 (L254) | 7.8KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
-| [detailed-design/mask-pano.md](detailed-design/mask-pano.md) | (全体) | 8.7KB | 段 4c(統合の手順 4。設計 docs/integration-step4-design.md §… |
+| [detailed-design/mask-pano.md](detailed-design/mask-pano.md) | (全体) | 24.5KB | 段 4c(統合の手順 4。設計 docs/integration-step4-design.md §… |
 | | 　73.18. パノラマの 2D マスクのデータの通り道 (L3) | 8.3KB |  |
-| | 　73.19. パノラマの 2D マスクの形の操作と画面の変換 (L3) | 5KB |  |
+| | 　73.19. パノラマの 2D マスクの形の操作と画面の変換 (L73) | 5KB |  |
+| | 　73.20. パノラマの 2D マスクの置き方(状態機械) (L112) | 2.6KB |  |
+| | 　73.21. パノラマの 2D マスクのセッション (L135) | 8.1KB |  |
 | [detailed-design/mask-preview-2.md](detailed-design/mask-preview-2.md) | (全体) | 49.2KB | 区画の処理(ぼかし・モザイク・べた塗り)を、書き出しと同じ計算で今のパノラマに当てて見せる(統合の設… |
 | | 　73.14. パノラマのプレビュー(正距円筒・キューブ) (L3) | 18.3KB |  |
 | | 　73.15. 当たる範囲の重ね表示 (L101) | 14.9KB | 区画ごとに、今のパノラマの画素のうち区画が当たる所と、当たって見えているか隠れているかを、パノラマの… |
@@ -1832,7 +1834,7 @@
 | [test-unit/mask-4.yml](test-unit/mask-4.yml) | 定義 | 51 | UT-9500 〜 UT-9550 |
 | [test-unit/mask-5.yml](test-unit/mask-5.yml) | 定義 | 45 | UT-9551 〜 UT-9595 |
 | [test-unit/mask-6.yml](test-unit/mask-6.yml) | 定義 | 44 | UT-9596 〜 UT-9639 |
-| [test-unit/mask-7.yml](test-unit/mask-7.yml) | 定義 | 17 | UT-9640 〜 UT-9656 |
+| [test-unit/mask-7.yml](test-unit/mask-7.yml) | 定義 | 35 | UT-9640 〜 UT-9674 |
 | [test-unit/mask.yml](test-unit/mask.yml) | 定義 | 64 | UT-9357 〜 UT-9420 |
 | [test-unit/measure-coords.yml](test-unit/measure-coords.yml) | 定義 | 20 | UT-9211 〜 UT-9230 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |

@@ -369,10 +369,12 @@ export class MaskPanel {
     if (n.kind === 'unreadable') return { kind: n.kind, key: 'mask.notice.unreadable', params: { count: n.count } };
     return { kind: n.kind, key: n.reason === 'denied' ? 'mask.notice.saveDenied' : 'mask.notice.saveFailed' };
   });
-  /** 埋め込みの見出しの題(客の文言の鍵。§62.28.2)。 */
-  protected readonly embedTitle = computed(() => this.i18n.t(this.hide.textKey(this.hide.session()?.kind === 'edit' ? 'titleEdit' : 'titleCreate')));
-  /** 埋め込みの操作パネルを出すか(客が mask で、埋め込みの姿。§62.28.4)。 */
-  protected readonly embedShown = computed(() => this.hide.session() !== null && this.hide.guest()?.key === 'mask' && this.#settings.settings().panels.hideVolume.dock === 'embed');
+  /** 埋め込みの見出しの題(客の文言の鍵。§62.28.2。よそのセッションならその title。§62.28.7)。 */
+  protected readonly embedTitle = computed(() => this.hide.foreign()?.title() ?? this.i18n.t(this.hide.textKey(this.hide.session()?.kind === 'edit' ? 'titleEdit' : 'titleCreate')));
+  /** 埋め込みの操作パネルを出すか(客が mask か、よそのセッションの区画が mask で、埋め込みの姿。§62.28.4・§62.28.7)。 */
+  protected readonly embedShown = computed(
+    () => ((this.hide.session() !== null && this.hide.guest()?.key === 'mask') || this.hide.foreign()?.section === 'mask') && this.#settings.settings().panels.hideVolume.dock === 'embed',
+  );
   protected readonly exportState = this.mask.exportState;
   /** running の書き出しの状態(running でなければ null)。 */
   protected readonly running = computed(() => {

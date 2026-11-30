@@ -27,3 +27,11 @@ export function latLonToScreen(cam: CloudCamera, pano: PanoPose, p: Point2, w: n
   const s = projectToScreen(cam, site, w, h);
   return s.depth > 0 ? [s.x, s.y] : null;
 }
+
+/** 撮影位置から緯度・経度の方向へ 1 m の点(サイトの座標)。PanoViewService.open の target に渡し、その向きを見る(詳細設計 §73.21.5)。 */
+export function latLonTarget(pano: Pick<ViewPano, 'position' | 'quaternion'>, p: Point2): [number, number, number] {
+  const lat = p[0] * DEG;
+  const lon = p[1] * DEG;
+  const d = rotateByQuat(pano.quaternion, [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)]);
+  return [pano.position[0] + d[0], pano.position[1] + d[1], pano.position[2] + d[2]];
+}

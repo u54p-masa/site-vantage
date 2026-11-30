@@ -1,5 +1,5 @@
 // 右パネル「マスク」の区画(詳細設計 §73.5・§73.9・§73.13・§73.14。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478・UT-9497、mask-4.yml の UT-9546・UT-9550、
-// mask-5.yml の UT-9566・UT-9568、mask-6.yml の UT-9636)。
+// mask-5.yml の UT-9566・UT-9568、mask-6.yml の UT-9636、mask-7.yml の UT-9671)。
 // MaskService と HideVolumeService は作り物(signal と記録する関数)。部品は TestBed なしで注入の文脈で作り、押下の口と computed を試験から呼ぶ。
 // テンプレートは起こさないので、出す条件・押せない条件・押下の結び付けは原文で見る(スペースクリアの区画の試験 hide-volume-sources.test.ts と同じ流儀)。
 import { readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { DestroyRef, ElementRef, Injector, computed, runInInjectionContext, sign
 import { describe, expect, it, vi } from 'vitest';
 import { MaskPanel } from '../../../src/renderer/app/mask-panel.ts';
 import { MASK_OVERWRITE_BODY_KEYS } from '../../../src/renderer/app/mask-ui.ts';
-import { HideVolumeService, type HideGuest } from '../../../src/renderer/services/hide-volume.service.ts';
+import { HideVolumeService, type HideForeignSession, type HideGuest } from '../../../src/renderer/services/hide-volume.service.ts';
 import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
 import { MaskService, type MaskExportBlock, type MaskExportState, type MaskNotice, type MaskRow, type MaskStatus } from '../../../src/renderer/services/mask.service.ts';
 import { MaskPreviewService, type MaskCount, type MaskPreviewBlock } from '../../../src/renderer/services/mask-preview.service.ts';
@@ -73,6 +73,7 @@ interface Fakes {
   editing: WritableSignal<boolean>;
   session: WritableSignal<HideSession | null>;
   guest: WritableSignal<HideGuest | null>;
+  foreign: WritableSignal<HideForeignSession | null>;
   settings: WritableSignal<AppSettings>;
   exportState: WritableSignal<MaskExportState>;
   exportBlock: WritableSignal<MaskExportBlock | null>;
@@ -107,6 +108,7 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     editing: signal(false),
     session: signal(null),
     guest: signal(null),
+    foreign: signal(null),
     settings: signal(mergeSettings(DEFAULT_SETTINGS, { panels: { hideVolume: { dock: opts.dock ?? 'embed' } } })),
     exportState: signal<MaskExportState>({ kind: 'idle' }),
     exportBlock: signal<MaskExportBlock | null>(null),
@@ -176,6 +178,7 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
   const hide = {
     session: f.session,
     guest: f.guest,
+    foreign: f.foreign,
     textKey: (name: string) => (f.guest()?.key === 'mask' ? `mask.editor.${name}` : `hideVolume.editor.${name}`),
     cancel: () => void calls('cancel'),
     viewSession: () => void calls('viewSession'),
@@ -696,5 +699,19 @@ describe('UT-9636 入切の行に重ね表示・点群のプレビューの失�
     expect(lookup(dict('en'), 'mask.preview.cloudFailed')).toBe('Could not build the point cloud preview');
     expect(lookup(dict('en'), 'mask.service.stopped')).toBe('The mask helper stopped repeatedly, so counting and the previews cannot be used.');
     expect(lookup(dict('en'), 'mask.service.retry')).toBe('Try again');
+  });
+});
+
+describe('UT-9671 よそのセッション(section が mask)があり dock が embed なら区画の中に操作パネルを出し、題はよそのセッションの title', () => {
+  it('embedShown・embedTitle', () => {
+    const { panel, f } = makePanel();
+    const other: HideForeignSession = { key: 'x', section: 'hideVolume', title: signal('別'), body: null, cancel: () => {}, view: () => {} };
+    f.foreign.set(other);
+    expect(panel.embedShown()).toBe(false);
+    f.foreign.set({ ...other, key: 'maskPano', section: 'mask', title: signal('パノラマのマスクを追加') });
+    expect(panel.embedShown()).toBe(true);
+    expect(panel.embedTitle()).toBe('パノラマのマスクを追加');
+    f.settings.set(mergeSettings(DEFAULT_SETTINGS, { panels: { hideVolume: { dock: 'float' } } }));
+    expect(panel.embedShown()).toBe(false);
   });
 });

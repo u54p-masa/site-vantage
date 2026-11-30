@@ -67,7 +67,7 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
   const timers: Pending[] = [];
   const svc = new MaskPreviewService({
     bridge,
-    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId, masks2d },
+    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId, effectiveMasks2d: masks2d },
     site: { handle, mask: enabled },
     settings: {
       settings,

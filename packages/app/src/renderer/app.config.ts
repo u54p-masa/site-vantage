@@ -282,9 +282,13 @@ export const appConfig: ApplicationConfig = {
         const settings = inject(SettingsService);
         const instances = inject(InstanceService);
         const bridge = inject(BridgeService).api;
+        const pano = inject(PanoViewService);
         const mask = new MaskService({
           bridge,
           hide: inject(HideVolumeService),
+          // パノラマの 2D マスクのセッション(詳細設計 §73.21)。操作パネルの中身(panoBody)はまだ無い(宿は何も置かない)。
+          pano,
+          panoText: (key, params) => i18n.t(key, params),
           // 属性編集のモードに足す処理の欄(詳細設計 §73.5.4)。
           attributes: MaskAttributes,
           nameFor: (n) => i18n.t('mask.defaultName', { n }),
@@ -320,6 +324,12 @@ export const appConfig: ApplicationConfig = {
           const handle = site.openHandle();
           const enabled = site.capabilities().mask;
           untracked(() => mask.follow(handle === null ? null : { handle, mask: enabled }));
+        });
+        // パノラマの移り(表示の種類・今のパノラマ)をパノラマのマスクのセッションへ伝える(置いている途中なら点を捨てる。詳細設計 §73.21.2)。
+        effect(() => {
+          pano.kind();
+          pano.current();
+          untracked(() => mask.panoMoved());
         });
         // 区画を隠したら一覧の行のホバーを外す(行の mouseleave が届かないため。スペースクリアと同じ。詳細設計 §73.5.2)。
         effect(() => {

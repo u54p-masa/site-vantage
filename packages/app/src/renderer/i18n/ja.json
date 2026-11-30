@@ -2859,7 +2859,9 @@
   "mask": {
     "defaultName": "マスク {n}",
     "pano": {
-      "defaultName": "パノラマのマスク {n}"
+      "defaultName": "パノラマのマスク {n}",
+      "titleCreate": "パノラマのマスクを追加",
+      "titleEdit": "パノラマのマスクを編集"
     },
     "editor": {
       "titleCreate": "マスクを追加",

@@ -1,11 +1,14 @@
 // 右パネルの区画に埋め込む操作パネルの枠(詳細設計 §62.21.3・§62.28.4・§73.5.2)。スペースクリアの区画(hide-volume-panel.ts)とマスクの区画(mask-panel.ts)が共有する。
 // 移植元 MM panel-embed-split: 一覧の下に分割ハンドルと箱を置き、箱の見出し(題・フローティング表示にする・閉じる)と本体(<sv-hide-volume-ops-panel />)を持つ。
 // 置き場と高さの設定(panels.hideVolume.dock・embedHeight)はスペースクリアとマスクで同じものを読み書きする。出す条件は置く側の区画が決める。
+// よそのセッション(パノラマの 2D マスク。§62.28.7)の間は、スペースクリアの操作パネルは何も出さず、その後ろの sv-hide-foreign-body がよその中身を出す。
+// × と題のダブルクリックは hide.cancel・hide.viewSession のままで、サービスがよそのセッションの cancel・view へ渡す。題は置く側の区画が渡す。
 // 部品の要素は display: contents にして、分割ハンドルと箱を区画の縦の並びの子としてそのまま並べる(要素を 1 段足しても見た目と配置は今と同じ)。
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
+import { HideForeignBody } from './hide-foreign-body.ts';
 import { HideVolumeOpsPanel } from './hide-volume-ops-panel.ts';
 import { HIDE_EMBED_SPLIT, HIDE_VOLUME_ICONS, resolveHideEmbedHeight } from './hide-volume-ui.ts';
 import { Model3dIcon } from './model3d/model3d-icon.ts';
@@ -17,7 +20,7 @@ export const HIDE_EMBED_HEIGHT_MAX = 20000;
 @Component({
   selector: 'sv-hide-volume-embed',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [HideVolumeOpsPanel, Model3dIcon, SvTooltip],
+  imports: [HideVolumeOpsPanel, HideForeignBody, Model3dIcon, SvTooltip],
   template: `
     @if (embedHeight(); as h) {
       <div class="embed-splitter" data-testid="hide-volume-embed-split" role="separator" aria-orientation="horizontal" (pointerdown)="startSplit($event)"></div>
@@ -31,6 +34,7 @@ export const HIDE_EMBED_HEIGHT_MAX = 20000;
         </div>
         <div class="embed-body">
           <sv-hide-volume-ops-panel />
+          <sv-hide-foreign-body />
         </div>
       </div>
     }

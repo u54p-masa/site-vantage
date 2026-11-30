@@ -2,17 +2,22 @@
 // 区画の編集はスペースクリアの編集のセッションを客として借りる(§62.28)。保存はプロジェクトの全体の volumes を mask:save で書く。
 // 触っていない区画は読んだ物をそのまま持ち続け、保存した区画も、形・名前・処理のうちセッションで変えた項目だけを置き換える(§73.4.4)。
 // 機能の口(capabilities.mask)が偽のサイトでは IPC を 1 つも出さない(§73.4.2)。書き出しの状態と操作も持つ(§73.9)。
+// パノラマの 2D マスクのセッション(MaskPanoSession)は、スペースクリアの「よそのセッション」の枠を借りる(§73.21・§62.28.7)。
 import { computed, signal, type Signal, type Type, type WritableSignal } from '@angular/core';
-import { defaultStrengthDeg, resolveVolumePanorama, resolveVolumePointCloud, type CloudProcess, type Volume, type VolumePanorama, type VolumePanoramaMethod, type VolumePointCloud, newVolumeProcesses } from '../../shared/be-core.ts';
+import { defaultStrengthDeg, newMaskPanorama, resolveVolumePanorama, resolveVolumePointCloud, type CloudProcess, type Volume, type VolumePanorama, type VolumePanoramaMethod, type VolumePointCloud, newVolumeProcesses, type Mask2dPanorama, type Mask2dShape, type Point2 } from '../../shared/be-core.ts';
 import type { InstanceView, SiteVantageBridge } from '../../shared/bridge-api.ts';
-import type { MaskPanoSave, MaskPanoView } from '../../shared/mask-pano.ts';
+import type { MaskPanoSave, MaskPanoValue, MaskPanoView } from '../../shared/mask-pano.ts';
+import { centerOf, maskPanoDisplayName, nextMaskPanoNumber } from '../../shared/mask-pano-shape.ts';
 import type { MaskExportEvent, MaskExportPhase, MaskExportTarget, MaskProjectView, MaskToolsStatus } from '../../shared/mask-api.ts';
 import { applyMaskShape, maskEditTarget, maskShapeOf, newMaskVolume, sameMaskShape, type MaskShape } from '../../shared/mask-volume.ts';
 import type { RightSectionId } from '../../shared/right-sections.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import { nextHideName } from '../view/hide-volume.ts';
 import { startCreateSession, startEditSession, type HideSession } from '../view/hide-volume-session.ts';
+import { latLonTarget } from '../view/pano-mask-project.ts';
 import type { HideGuest, HideGuestText, HideVolumeService } from './hide-volume.service.ts';
+import { MASK_PANO_DRAFT_ID, MaskPanoSession, type MaskPanoStart } from './mask-pano-session.ts';
+import type { PanoViewService } from './pano-view.service.ts';
 
 export type MaskStatus = 'off' | 'loading' | 'none' | 'ready' | 'mismatch' | 'invalid' | 'error';
 
@@ -63,7 +68,7 @@ type MaskBridge = Pick<SiteVantageBridge, 'maskLoad' | 'maskSave' | 'maskReset' 
 
 export interface MaskServiceDeps {
   readonly bridge: MaskBridge;
-  readonly hide: Pick<HideVolumeService, 'canStart' | 'startGuest' | 'guest' | 'session' | 'viewShape'>;
+  readonly hide: Pick<HideVolumeService, 'canStart' | 'startGuest' | 'guest' | 'session' | 'viewShape' | 'startForeign' | 'endForeign'>;
   /** 既定の名前(N → 名前)。 */
   nameFor(n: number): string;
   /** まとめての削除の確認(count 件。確定で真)。 */
@@ -77,6 +82,12 @@ export interface MaskServiceDeps {
   newId?(): string;
   /** 属性編集のモードに足す部品(客の attributes。§62.28.1)。無ければ null。 */
   readonly attributes?: Type<unknown> | null;
+  /** パノラマの表示(無ければパノラマのマスクのセッションを始めない。§73.21)。 */
+  readonly pano?: Pick<PanoViewService, 'kind' | 'current' | 'open' | 'panos'>;
+  /** パノラマのマスクの操作パネルの中身(よそのセッションの body。§73.21.5)。無ければ null(宿は何も置かない)。 */
+  readonly panoBody?: Type<unknown> | null;
+  /** パノラマのマスクの文言(i18n の t。題と既定の名前)。無ければ鍵を返す。 */
+  panoText?(key: string, params?: Record<string, string | number>): string;
 }
 
 /** 客の文言の鍵(§73.4.5)。5 つとも mask.editor.*。 */
@@ -220,6 +231,11 @@ export class MaskService {
    * セッションが無ければ volumes と同じ参照。セッションの間は、中身が前と同じなら前の参照のまま(名前・選んだ頂点だけの変更では、読む側の effect を起こさない)。
    */
   readonly effectiveVolumes: Signal<readonly Volume[]>;
+  readonly #panoSession = signal<MaskPanoSession | null>(null);
+  /** パノラマの 2D マスクのセッション(無ければ null。§73.21)。 */
+  readonly panoSession: Signal<MaskPanoSession | null> = this.#panoSession.asReadonly();
+  /** 保存した 2D のマスクに、セッションの途中の形と処理を当てたもの(追加は MASK_PANO_DRAFT_ID で末尾に足す)。プレビューと塗りが読む(§73.21.4)。セッションが無ければ masks2d と同じ参照。 */
+  readonly effectiveMasks2d: Signal<readonly MaskPanoView[]> = computed(() => this.#effectiveMasks2d());
 
   constructor(deps: MaskServiceDeps) {
     this.#deps = deps;
@@ -253,7 +269,7 @@ export class MaskService {
       const s = this.#status();
       if (s !== 'none' && s !== 'ready') return 'notReady';
       if (this.#volumes().length === 0 && this.#masks2d().length === 0) return 'empty';
-      if (this.editing()) return 'editing';
+      if (this.editing() || this.#panoSession() !== null) return 'editing';
       // パノラマが見つからないマスク(imageId が null)は書き出しが当てられない(§73.18.5)。
       if (this.#masks2d().some((m) => m.imageId === null)) return 'mask2dTarget';
       if (this.#starting() || this.#exportState().kind === 'running') return 'running';
@@ -276,6 +292,8 @@ export class MaskService {
     const cur = this.#site;
     if (cur === site || (cur !== null && site !== null && cur.handle === site.handle && cur.mask === site.mask)) return;
     this.#site = site;
+    // パノラマのマスクのセッションは保存せずに終える(hide.follow も同じ契機で cancel を呼ぶ。§73.21)。
+    this.#panoSession()?.cancel();
     this.#outlined.set(new Set());
     this.#hoverId.set(null);
     // サイトが替わる前に main が書き出しを止めている(§73.8.5)。後から届く出来事は running でないので捨てる。
@@ -330,7 +348,7 @@ export class MaskService {
   /** 「読み直す」(区画の error の行。§73.5.3)。mask が真のサイトを開いていて、編集中・書き出しの間でなければ、follow と同じく読み直す。 */
   reload(): void {
     const site = this.#site;
-    if (site === null || !site.mask || this.editing() || this.#busy()) return;
+    if (site === null || !site.mask || this.editing() || this.#panoSession() !== null || this.#busy()) return;
     this.#outlined.set(new Set());
     this.#hoverId.set(null);
     void this.#reload();
@@ -518,6 +536,125 @@ export class MaskService {
     return this.editing() ? (this.#edit?.id ?? null) : null;
   }
 
+  // ---- パノラマの 2D マスクのセッション(§73.21) ----
+
+  #panoText(key: string, params?: Record<string, string | number>): string {
+    return this.#deps.panoText?.(key, params) ?? key;
+  }
+
+  /** 今のパノラマの imageId(パノラマの表示でなければ null)。 */
+  #currentPano(): number | null {
+    const pano = this.#deps.pano;
+    if (pano === undefined || pano.kind() !== 'pano') return null;
+    return pano.current()?.imageId ?? null;
+  }
+
+  /** そのパノラマへ移り、center を向く。既に今のパノラマで center が無ければ開き直さない。 */
+  #openPano(imageId: number, center: Point2 | null): Promise<boolean> {
+    const pano = this.#deps.pano;
+    if (pano === undefined) return Promise.resolve(false);
+    if (center === null && this.#currentPano() === imageId) return Promise.resolve(true);
+    const pose = pano.panos().find((p) => p.imageId === imageId);
+    return pano.open(imageId, pose === undefined || center === null ? {} : { target: latLonTarget(pose, center) });
+  }
+
+  /**
+   * 追加のセッションを始める(§73.21.1)。パノラマの表示でない・canEdit が偽なら偽。名前は「パノラマのマスク N」(N は今の名前と、名前の無いマスクの
+   * 表示の名前に無い最小の正の整数)、処理は core の newMaskPanorama()。描く先は 1 つ目の点で決める。
+   */
+  startPanoCreate(kind: 'rect' | 'polygon'): boolean {
+    if (!this.canEdit() || this.#currentPano() === null) return false;
+    const prefix = this.#panoText('mask.pano.defaultName', { n: '' });
+    const names = this.#masks2d().map((m, i) => maskPanoDisplayName(i, m.mask.name, (k, p) => this.#panoText(k, p)));
+    const name = this.#panoText('mask.pano.defaultName', { n: nextMaskPanoNumber(names, prefix) });
+    return this.#beginPano({ kind: 'create', id: null, tool: kind, name, shape: null, panorama: newMaskPanorama() as Mask2dPanorama, imageId: null });
+  }
+
+  /**
+   * 編集のセッションを始める(§73.21.1)。描く先のパノラマが今のパノラマでなければ、そこへ移って形の中心を向いてから始める。
+   * 見つからない(imageId が null)・開けない・始められなければ偽。名前の欄は表示の名前(名前の無いマスクは「パノラマのマスク N」)。
+   */
+  async startPanoEdit(id: string): Promise<boolean> {
+    const index = this.#masks2d().findIndex((m) => m.id === id);
+    const m = this.#masks2d()[index];
+    if (m === undefined || m.imageId === null || !this.canEdit() || this.#deps.pano === undefined) return false;
+    const imageId = m.imageId;
+    const generation = this.#generation;
+    if (this.#currentPano() !== imageId && !(await this.#openPano(imageId, centerOf(m.mask.shape)))) return false;
+    // 開く間に読み直した・ほかのセッションを始めた・マスクが替わったら始めない。
+    if (generation !== this.#generation || this.#masks2d()[index] !== m || !this.canEdit()) return false;
+    const name = maskPanoDisplayName(index, m.mask.name, (k, p) => this.#panoText(k, p));
+    return this.#beginPano({ kind: 'edit', id, tool: m.mask.shape.type, name, shape: m.mask.shape, panorama: m.mask.panorama, imageId });
+  }
+
+  #beginPano(start: MaskPanoStart): boolean {
+    const session = new MaskPanoSession(
+      start,
+      {
+        title: computed(() => this.#panoText(start.kind === 'create' ? 'mask.pano.titleCreate' : 'mask.pano.titleEdit')),
+        body: this.#deps.panoBody ?? null,
+        currentImageId: () => this.#currentPano(),
+        open: (imageId, center) => void this.#openPano(imageId, center),
+        save: (s) => this.#savePanoSession(s),
+        end: (s) => {
+          if (this.#panoSession() === s) this.#panoSession.set(null);
+          this.#deps.hide.endForeign(s);
+        },
+      },
+      (current, patch) => patchMaskPanorama(current, patch) as Mask2dPanorama,
+    );
+    if (!this.#deps.hide.startForeign(session)) return false;
+    this.#panoSession.set(session);
+    return true;
+  }
+
+  /** 表示しているパノラマが替わった(app.config.ts の effect が PanoViewService.kind・current の替わりで呼ぶ。§73.21.2)。 */
+  panoMoved(): void {
+    this.#panoSession()?.panoChanged();
+  }
+
+  /** セッションの値を読んだ値へ当てたマスク(追加は新しい値。§73.21.3)。名前は触ったときだけ、形は替えたときだけ、処理は変わった項目だけを当てる。 */
+  #panoValue(s: MaskPanoSession, orig: MaskPanoValue | null, id: string, shape: Mask2dShape, forSave: boolean): MaskPanoValue {
+    if (orig === null) {
+      // 追加の名前は書く(プレビューと塗りの間は名前を使わないので省く)。
+      return forSave ? { id, name: s.name().trim(), shape, panorama: s.panorama() } : { id, shape, panorama: s.panorama() };
+    }
+    let v: MaskPanoValue = orig;
+    if (forSave && s.name() !== s.start.name) v = { ...v, name: s.name().trim() };
+    if (shape !== s.start.shape) v = { ...v, shape };
+    const panorama = patchChanged(orig.panorama, s.start.panorama, s.panorama());
+    if (panorama !== orig.panorama) v = { ...v, panorama };
+    return v;
+  }
+
+  /** effectiveMasks2d の中身。 */
+  #effectiveMasks2d(): readonly MaskPanoView[] {
+    const list = this.#masks2d();
+    const s = this.#panoSession();
+    const shape = s?.shape() ?? null;
+    if (s === null || shape === null) return list;
+    if (s.start.id === null) return [...list, { id: MASK_PANO_DRAFT_ID, mask: this.#panoValue(s, null, MASK_PANO_DRAFT_ID, shape, false), imageId: s.imageId() }];
+    return list.map((m) => (m.id === s.start.id ? { ...m, mask: this.#panoValue(s, m.mask, m.id, shape, false) } : m));
+  }
+
+  /** セッションの保存(§73.21.3)。追加は末尾に足し、編集は同じ id の行を置き換える。対象が消えていれば書かずに偽。 */
+  #savePanoSession(s: MaskPanoSession): Promise<boolean> {
+    const shape = s.shape();
+    /* v8 ignore next -- saveBlock が null なら形がある */
+    if (shape === null) return Promise.resolve(false);
+    const list = this.#masks2d();
+    if (s.start.id === null) {
+      const id = this.#deps.newId?.() ?? crypto.randomUUID();
+      return this.savePano([...list, { id, mask: this.#panoValue(s, null, id, shape, true), imageId: s.imageId() }]);
+    }
+    const target = list.find((m) => m.id === s.start.id);
+    if (target === undefined) {
+      this.#notice.set(saveFailed('other'));
+      return Promise.resolve(false);
+    }
+    return this.savePano(list.map((m) => (m === target ? { ...m, mask: this.#panoValue(s, m.mask, m.id, shape, true) } : m)));
+  }
+
   // ---- 一覧 ----
 
   /** まとめての削除(§73.4.3)。編集中の区画は外す。確認が真なら残りを保存して真。 */
@@ -545,10 +682,10 @@ export class MaskService {
    */
   async reset(): Promise<void> {
     const site = this.#site;
-    if (site === null || !site.mask || this.editing() || this.#busy()) return;
+    if (site === null || !site.mask || this.editing() || this.#panoSession() !== null || this.#busy()) return;
     const generation = this.#generation;
     if (!(await this.#deps.confirmReset())) return;
-    if (generation !== this.#generation || this.editing() || this.#busy()) return;
+    if (generation !== this.#generation || this.editing() || this.#panoSession() !== null || this.#busy()) return;
     const r = await this.#enqueue(() => this.#deps.bridge.maskReset(site.handle)).catch(() => null);
     if (generation !== this.#generation) return;
     if (r === null || !r.ok) {

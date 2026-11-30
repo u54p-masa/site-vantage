@@ -63,7 +63,7 @@ export interface MaskOverlayLayer {
 
 export interface MaskPreviewDeps {
   readonly bridge: MaskPreviewBridge;
-  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes' | 'editing' | 'editingId' | 'masks2d'>;
+  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes' | 'editing' | 'editingId' | 'effectiveMasks2d'>;
   /** 開いているサイト(handle は openHandle、mask は capabilities().mask)。 */
   readonly site: { handle(): number | null; mask(): boolean };
   /** 設定(panels.mask の入切を読み書きする)。 */
@@ -101,7 +101,7 @@ interface PreviewInput {
   readonly editing: boolean;
   /** 点群のプレビューの入切(設定の値)。 */
   readonly cloudOn: boolean;
-  /** パノラマの 2D のマスク(保存した値。今のパノラマの分を panoMasks で取り出す。§73.18.4)。 */
+  /** パノラマの 2D のマスク(保存した値 + セッションの途中の形。MaskService.effectiveMasks2d。今のパノラマの分を panoMasks で取り出す。§73.18.4・§73.21.4)。 */
   readonly masks2d: readonly MaskPanoView[];
 }
 
@@ -327,7 +327,7 @@ export class MaskPreviewService {
       overlayOn: this.overlay(),
       editing: deps.mask.editingId() !== null,
       cloudOn: this.cloudPreview(),
-      masks2d: deps.mask.masks2d(),
+      masks2d: deps.mask.effectiveMasks2d(),
     }));
     this.overlayLayer = computed(() => {
       const shown = this.#overlayShown();

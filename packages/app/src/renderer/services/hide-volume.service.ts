@@ -2,7 +2,8 @@
 // 立体の正はこの signal で、保存は保存・削除・除去の入切で settings:update の hideVolume で列を丸ごと書く。形状の表示は画面の状態で、設定に書かない。
 // セッションの状態と遷移は hide-volume-session.ts の純関数で、このサービスは signal に載せて当てるだけにする。
 // セッションはほかの機能(客)にも貸す(詳細設計 §62.28)。客のセッションの間も editing・placing・session は真の値を返し、保存は客の口へ渡す。
-import { computed, signal, type Type } from '@angular/core';
+// HideSession の形に載らないセッション(パノラマの 2D マスク)は「よそのセッション」の枠(foreign)に置き、同時に 1 つと終わる契機だけを共にする(§62.28.7)。
+import { computed, signal, type Signal, type Type } from '@angular/core';
 import type { RightSectionId } from '../../shared/right-sections.ts';
 import { HIDE_VOLUME_LIMITS, findHideVolumes, type HideVolume } from '../../shared/hide-volume.ts';
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
@@ -80,6 +81,25 @@ export interface HideGuest {
   ended?(): void;
 }
 
+/**
+ * よそのセッション(HideSession を使わない機能のセッション。詳細設計 §62.28.7)。状態と操作は持ち主が持ち、
+ * このサービスは「同時に 1 つ」と §62.4.9 の終わる契機(cancel を呼ぶ)、宿の題・中身・×・題のダブルクリックの口だけを受け持つ。
+ */
+export interface HideForeignSession {
+  /** 機能の名前('maskPano')。 */
+  readonly key: string;
+  /** 操作パネルを埋め込む右の区画。 */
+  readonly section: RightSectionId;
+  /** 宿の題。 */
+  readonly title: Signal<string>;
+  /** 宿の本体に置く部品(placeGuestAttributes と同じ置き方。無ければ null で何も置かない)。 */
+  readonly body: Type<unknown> | null;
+  /** 保存せずに終える(×・§62.4.9 の契機)。持ち主は endForeign を呼ぶ(呼ばなくてもサービスは外す)。 */
+  cancel(): void;
+  /** 題のダブルクリック(形を見る所へ移る)。 */
+  view(): void;
+}
+
 export interface HideSiteKey {
   readonly instanceId: string;
   readonly siteId: number;
@@ -115,6 +135,9 @@ export class HideVolumeService {
   readonly #guest = signal<HideGuest | null>(null);
   /** 客のセッションの持ち主(スペースクリアのセッションと、セッションが無いときは null。§62.28)。 */
   readonly guest = this.#guest.asReadonly();
+  readonly #foreign = signal<HideForeignSession | null>(null);
+  /** よそのセッション(無ければ null。§62.28.7)。editing・placing・session には出さない(スペースクリアの見せ方を変えない)。 */
+  readonly foreign: Signal<HideForeignSession | null> = this.#foreign.asReadonly();
   /** 客の保存を待っているセッション(待つ間の 2 度目の保存を捨てる。§62.28.3)。 */
   #guestSaving: HideSession | null = null;
   /** 2D フロアマップでドラッグしているもの(地図が置き、3D 表示の持ち手が読む。ドラッグは 3D 表示と地図を合わせて同時に 1 つ。§62.27.4)。 */
@@ -130,8 +153,8 @@ export class HideVolumeService {
     const s = this.session();
     return s !== null && s.shape === null;
   });
-  /** 始められるか(サイトを開いていて箱があり、セッション・体積の計測・描画の間でない。立体の数では止めない。§62.22)。 */
-  readonly canStart = computed(() => this.#site() !== null && this.#deps.bounds() !== null && this.session() === null && !this.#deps.busy());
+  /** 始められるか(サイトを開いていて箱があり、セッション・よそのセッション・体積の計測・描画の間でない。立体の数では止めない。§62.22・§62.28.7)。 */
+  readonly canStart = computed(() => this.#site() !== null && this.#deps.bounds() !== null && this.session() === null && this.#foreign() === null && !this.#deps.busy());
   /** [保存]を押せない理由(セッションが無ければ null)。 */
   readonly saveBlock = computed(() => {
     const s = this.session();
@@ -180,6 +203,7 @@ export class HideVolumeService {
     if (cur === key || (cur !== null && key !== null && cur.instanceId === key.instanceId && cur.siteId === key.siteId)) return;
     this.session.set(null);
     this.#endGuest();
+    this.#cancelForeign();
     this.#site.set(key);
     this.outlined.set(new Set());
     this.hoverId.set(null);
@@ -197,6 +221,27 @@ export class HideVolumeService {
     this.#guest.set(guest);
     this.session.set(session);
     return true;
+  }
+
+  /** よそのセッションを始める(§62.28.7)。canStart() が偽なら何もせず偽。真なら beforeStart() を呼んで foreign に入れる。 */
+  startForeign(s: HideForeignSession): boolean {
+    if (!this.canStart()) return false;
+    this.#deps.beforeStart();
+    this.#foreign.set(s);
+    return true;
+  }
+
+  /** よそのセッションを外す(今のよそのセッションが s のときだけ。cancel は呼ばない)。 */
+  endForeign(s: HideForeignSession): void {
+    if (this.#foreign() === s) this.#foreign.set(null);
+  }
+
+  /** よそのセッションを外してから cancel を呼ぶ(§62.4.9 の契機。無ければ何もしない)。 */
+  #cancelForeign(): void {
+    const f = this.#foreign();
+    if (f === null) return;
+    this.#foreign.set(null);
+    f.cancel();
   }
 
   /** 今のセッションの文言の鍵(客の鍵があればそれ、無ければ HIDE_TEXT_KEYS。§62.28.2)。 */
@@ -356,14 +401,20 @@ export class HideVolumeService {
       });
   }
 
-  /** やめる(保存しない)。客のセッションなら ended を呼ぶ。 */
+  /** やめる(保存しない)。客のセッションなら ended を呼ぶ。よそのセッションなら cancel を呼ぶ(§62.28.7)。 */
   cancel(): void {
     if (this.session() !== null) this.session.set(null);
     this.#endGuest();
+    this.#cancelForeign();
   }
 
-  /** 置いた後なら、セッションの形を見る視点へ移す(題・移動ハンドルのダブルクリック)。 */
+  /** 置いた後なら、セッションの形を見る視点へ移す(題・移動ハンドルのダブルクリック)。よそのセッションなら view を呼ぶ(§62.28.7)。 */
   viewSession(): void {
+    const f = this.#foreign();
+    if (f !== null) {
+      f.view();
+      return;
+    }
     const shape = this.session()?.shape ?? null;
     if (shape !== null) this.viewShape(shape);
   }

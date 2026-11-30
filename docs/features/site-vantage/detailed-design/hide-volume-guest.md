@@ -65,3 +65,21 @@
 | UT-9366・UT-9367 | `HideVolumeLayerOptions`(§62.28.5) | WebGL を持たない Scene の上の層 |
 | UT-9368・UT-9369 | `hideOutlineSession`・`hideOutlineItems` の受ける形(§62.28.5) | 純関数 |
 | UT-9370〜UT-9372 | 操作パネル・浮かせる窓・区画(§62.28.2・§62.28.4) | 原文の照合と、部品を偽の注入で作る |
+
+#### 62.28.7. よそのセッション(`HideForeignSession`)
+
+統合の手順 4c。パノラマの 2D マスク(§73.21)のセッションは角柱の `HideSession` に載らないので、客(§62.28.1)にせず「よそのセッション」の枠を借りる。状態と操作は持ち主(`MaskPanoSession`)が持ち、`HideVolumeService` は「同時に 1 つ」と §62.4.9 の終わる契機、宿の口だけを受け持つ。よそのセッションが無いとき、スペースクリアと客のセッションは今と同じに動く。
+
+| 名前 | 中身 |
+|---|---|
+| `HideForeignSession` | `key`(`'maskPano'`)・`section`(埋め込む右の区画)・`title: Signal<string>`(宿の題)・`body: Type<unknown> \| null`(宿の本体に置く部品。null なら何も置かない)・`cancel()`(保存せずに終える)・`view()`(題のダブルクリック) |
+| `foreign: Signal<HideForeignSession \| null>` | 今のよそのセッション。`editing()`・`placing()`・`session()` には出さない(スペースクリアの見せ方・ハンドル・地図・点の強調を変えない) |
+| `startForeign(s): boolean` | `canStart()` が偽なら何もせず偽。真なら `beforeStart()`(計測の道具を外す)を呼んで `foreign` に入れる |
+| `endForeign(s)` | `foreign()` が `s` のときだけ外す(`cancel` は呼ばない)。持ち主が保存・キャンセルで終えたときに呼ぶ |
+
+- `canStart()` は `foreign() !== null` で偽。よそのセッションの間はスペースクリアの「追加」・行の編集・右クリックの「スペースクリアを追加」・客のセッション(マスクの 3D の区画)が始まらず、スペースクリア・客のセッションの間は `startForeign` が偽になる。
+- 終わる契機: `cancel()`(×・計測を始める・計測の道具を選ぶ。app.config.ts の effect が呼ぶ)と `follow()`(組が替わったとき。サイトの切り替え・閉じる・インスタンスの切り替え)は、よそのセッションがあれば先に `foreign` を null にしてから `cancel()` を呼ぶ(持ち主が `endForeign` を呼ばなくても外れる)。
+- `viewSession()` は、よそのセッションがあれば `view()` を呼ぶ(スペースクリアの視点は動かさない)。
+- 宿: 埋め込み(`hide-volume-embed.ts`)と浮いた窓(`hide-volume-floating.ts`)は、本体の `<sv-hide-volume-ops-panel />` の後に `<sv-hide-foreign-body />`(`app/hide-foreign-body.ts`)を置く。スペースクリアの操作パネルは `session()` が null なら何も出さないので、よそのセッションの間はよその中身だけが出る。`HideForeignBody` は `foreign()?.body` を `placeGuestAttributes`(§62.28.2)と同じ置き方で作り、替われば作り直し、無ければ空にする。× と題のダブルクリックは `hide.cancel()`・`hide.viewSession()` のまま。
+- 浮いた窓は、スペースクリアの条件に加えて `foreign() !== null` でも同じ置き場(`dock === 'float'`)・サイトの条件で出す。題は `foreign()?.title() ?? title()`(スペースクリアの `title` は今のまま)。埋め込みの題と出す条件は置く側の区画が決める(マスクの区画は `foreign()?.section === 'mask'` のとき出し、題は `title()`)。
+- 単体試験は test-unit/mask-7.yml の UT-9661・UT-9662(サービス)・UT-9671〜UT-9673(宿)。スペースクリアの試験(`hide-volume.service`・`hide-volume-guest`・宿の原文)は書き換えない。

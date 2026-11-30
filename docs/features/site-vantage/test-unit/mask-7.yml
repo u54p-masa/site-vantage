@@ -3,6 +3,7 @@
 # タスク 1(UT-9640〜UT-9648): データの通り道(読む・保存する・プレビューに渡す。§73.18)。
 # タスク 2(UT-9649〜UT-9656): 形の操作と、画面 ↔ 緯度・経度(§73.19)。
 # タスク 3(UT-9657〜UT-9660): 置き方の状態機械(§73.20)。
+# タスク 4(UT-9661〜UT-9674): セッションと、スペースクリアとの排他(よそのセッション。§73.21・§62.28.7)。
 cases:
   - id: UT-9640
     type: blackbox
@@ -194,7 +195,7 @@ cases:
     design_ref: "detailed-design.md §73.19.3"
     spec_file: packages/app/test/shared/mask-pano-shape.test.ts
     implemented: true
-    input: "名前あり・なし、[P 1, " P 2 ", P 4, P 03, Q 3] と prefix "P ""
+    input: '名前あり・なし、[P 1, " P 2 ", P 4, P 03, Q 3] と prefix "P "'
     expected: "名前なしは鍵 mask.pano.defaultName に n = 3。番号は 3(先頭の 0 のある P 03 は数えない)"
   - id: UT-9656
     type: blackbox
@@ -256,3 +257,171 @@ cases:
     implemented: true
     input: "3 点・1 点・0 点の多角形、corner・before の矩形"
     expected: "Backspace は 1 点ずつ減る。Esc は quit で下書きを空に。panoChanged は点があれば discarded、無ければ何も起きない"
+  - id: UT-9661
+    type: blackbox
+    title: "よそのセッションの間は canStart が偽で、スペースクリアの追加・編集・客のセッション・2 つ目のよそのセッションが始まらない。スペースクリア・客のセッションの間は startForeign が偽。endForeign は同じセッションだけ外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の startForeign・endForeign・canStart"
+    design_ref: "detailed-design.md §62.28.7"
+    spec_file: packages/app/test/renderer/services/hide-volume-foreign.test.ts
+    implemented: true
+    input: "よそのセッションを startForeign した後に startCreate・startEdit・startGuest・startForeign。startCreate の後と startGuest の後に startForeign。別のセッションで endForeign"
+    expected: "startForeign は真で beforeStart を 1 回、foreign に入り editing・placing・session は偽・null のまま。後の始めはどれも始まらない。スペースクリア・客の間の startForeign は偽で beforeStart を呼ばない。別のセッションの endForeign は外さない"
+  - id: UT-9662
+    type: blackbox
+    title: "§62.4.9 の終わる契機(cancel・follow で組が替わる)はよそのセッションの cancel を呼んで外し、viewSession は view を呼ぶ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/hide-volume.service.ts の cancel・follow・viewSession"
+    design_ref: "detailed-design.md §62.28.7"
+    spec_file: packages/app/test/renderer/services/hide-volume-foreign.test.ts
+    implemented: true
+    input: "よそのセッションの間に viewSession・cancel。follow で同じ組・別のサイト・null・別のインスタンス。endForeign を呼ばない cancel"
+    expected: "view と cancel が 1 回ずつで foreign は null、視点は動かない。同じ組では cancel を呼ばず、組が替わると 1 回。cancel が endForeign を呼ばなくても外れる"
+  - id: UT-9663
+    type: blackbox
+    title: "startPanoCreate はパノラマの表示で canEdit が真のときだけ始め、hide.foreign に入る。その間はスペースクリアとマスクの 3D の追加が始まらず、hide.cancel とサイトの切り替えで終わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の startPanoCreate・canEdit・exportBlock"
+    design_ref: "detailed-design.md §73.21.1"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "点群の表示・パノラマ無し・スペースクリアのセッション・マスクの 3D のセッションの間に startPanoCreate。名前の無いマスクと「パノラマのマスク 2」がある所で始め、hide.startCreate・mask.startCreate・hide.cancel・hide.follow"
+    expected: "始められない所では偽。始めると題・モード・名前「パノラマのマスク 3」・newMaskPanorama の処理で、canStart・canEdit が偽、exportBlock が editing、ほかのセッションは始まらない。cancel・follow で panoSession と foreign が null"
+  - id: UT-9664
+    type: blackbox
+    title: "置き方: 1 つ目の点で描く先を決める。置いている途中にパノラマが替わると点を捨てて notice が panoChanged、置いた後に替わると away が真で形は残り、戻れば偽。Esc はセッションを閉じ、view は描く先を形の中心へ向けて開く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-pano-session.ts の MaskPanoSession.input・panoChanged・away・view"
+    design_ref: "detailed-design.md §73.21.2"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "矩形の 2 回のクリック(間に幅の足りない点)、多角形の途中で別のパノラマ・点群の表示へ移る、Backspace、置いた後に移って戻る、Esc、view と hide.viewSession"
+    expected: "描く先は今のパノラマ、幅不足は tooSmall で形無し、2 回目で形とモード shape。途中の移りは点を捨てて panoChanged・描く先 null で、移った先で描ける。点群の表示のクリックは捨てる。置いた後は away が真で形と描く先は残る。view は open を描く先と中心の向き(target)で呼ぶ"
+  - id: UT-9665
+    type: blackbox
+    title: "[保存]を押せない理由は 置く前・形の誤り・名前が空・名前が 100 文字を越える。読んだ形のままなら形を確かめない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-pano-session.ts の MaskPanoSession.saveBlock"
+    design_ref: "detailed-design.md §73.21"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "追加の置く前、0.1° の矩形の読んだマスクの編集で名前を空白・101 文字・前後に空白の 100 文字、形を 0.15° に替える"
+    expected: "notPlaced・null・nameEmpty・nameTooLong・null・invalid"
+  - id: UT-9666
+    type: blackbox
+    title: "保存: 追加は名前・形・処理・描く先を末尾に足し、編集は変えた項目だけを読んだ値へ当てる。名前を触らなかった名前の無いマスクに name を書かず、知らない項目を残す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の #savePanoSession・#panoValue"
+    design_ref: "detailed-design.md §73.21.3"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "追加で矩形を置き処理を fill にして保存。名前の無いマスクの強さだけを替えて保存。名前のあるマスクの名前と形を替えて保存"
+    expected: "追加は new-1 の id・名前・形・処理・imageId で末尾に足し、応えの後に終わる。処理だけの編集は name を持たず、形は読んだ物(同じ参照)、処理は知らない項目を残して強さだけ替わる。名前と形の編集は名前(空白を除く)と形を当て、処理は読んだ物"
+  - id: UT-9667
+    type: blackbox
+    title: "保存の失敗は notice を saveFailed にしてセッションを続け、もう一度保存できる。応えを待つ間の 2 度目の保存は捨てる。対象が消えていれば書かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-pano-session.ts の MaskPanoSession.save"
+    design_ref: "detailed-design.md §73.21.3"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "名前を替えて 2 度保存し、invalidArgument で断る。もう一度保存して通す。別の書き込みで対象を消してから保存"
+    expected: "maskSave は 1 回、断りでセッションと foreign が残り notice は saveFailed、masks2d は前のまま。2 度目で書けて終わる。対象が無ければ maskSave を呼ばず saveFailed"
+  - id: UT-9668
+    type: blackbox
+    title: "effectiveMasks2d は保存した値にセッションの途中の形と処理を当てる(追加は MASK_PANO_DRAFT_ID で足す)。セッションが無い・置く前は masks2d と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の effectiveMasks2d"
+    design_ref: "detailed-design.md §73.21.4"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "セッション無し、追加の置く前と置いた後、編集で形と処理を替える"
+    expected: "無し・置く前は masks2d(無しは同じ参照)、置いた後は描く先の imageId で下書きの行が足される。編集は同じ id の行の形と処理が替わり知らない項目は残る"
+  - id: UT-9669
+    type: blackbox
+    title: "startPanoEdit は描く先のパノラマへ移ってから始め、今のパノラマなら開き直さない。開けない・見つからない・始められなければ偽"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の startPanoEdit"
+    design_ref: "detailed-design.md §73.21.1"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "今のパノラマのマスク、別のパノラマのマスク、open が偽、imageId が null・無い id、スペースクリアのセッションの間"
+    expected: "今のパノラマは open を呼ばずに真、別のパノラマは open の後に真で away が偽、ほかは偽で foreign は null"
+  - id: UT-9670
+    type: blackbox
+    title: "形状編集: 選んだ頂点の削除は 3 点より少なくしない、「領域をポリゴンにする」は矩形を 4 隅の多角形に、モードは置いた後だけ替わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-pano-session.ts の removeSelected・toPolygon・setMode"
+    design_ref: "detailed-design.md §73.21.3"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "3 点の多角形で頂点を消す、モードを move・attributes、矩形を多角形にして頂点を消す、置く前に setMode"
+    expected: "tooFew で形は変わらない、モードは替わる、多角形は 4 隅で 1 つ消すと 3 点・選択なし、置く前のモードは shape のまま"
+  - id: UT-9671
+    type: blackbox
+    title: "マスクの区画は、よそのセッションの区画が mask で dock が embed なら埋め込みの操作パネルを出し、題はよそのセッションの title"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の embedShown・embedTitle"
+    design_ref: "detailed-design.md §73.21.5"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "section が hideVolume と mask のよそのセッション、dock を float に"
+    expected: "hideVolume は出さない、mask は出して題が title、float では出さない"
+  - id: UT-9672
+    type: blackbox
+    title: "埋め込みと浮いた窓は、スペースクリアの操作パネルの後に sv-hide-foreign-body を置き、浮いた窓はよそのセッションでも同じ条件で出して題を title にする。× と題のダブルクリックは今のまま"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-volume-embed.ts・hide-volume-floating.ts・mask-panel.ts"
+    design_ref: "detailed-design.md §62.28.7"
+    spec_file: packages/app/test/renderer/app/hide-foreign-hosts.test.ts
+    implemented: true
+    input: "原文"
+    expected: "embed-body・floating-panel-body の中が ops-panel → foreign-body の順。浮いた窓の出す条件に foreign の段、題の @if と heading、× は hide.cancel。区画は section が mask を見る"
+  - id: UT-9673
+    type: blackbox
+    title: "HideForeignBody はよそのセッションの body を、客の属性の欄と同じ placeGuestAttributes で置き場に作り、無ければ空にする"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/hide-foreign-body.ts の HideForeignBody"
+    design_ref: "detailed-design.md §62.28.7"
+    spec_file: packages/app/test/renderer/app/hide-foreign-hosts.test.ts
+    implemented: true
+    input: "原文と、placeGuestAttributes に body と null を渡す"
+    expected: "原文は foreign()?.body を placeGuestAttributes へ渡す。body は前を消して作り、null は消すだけ"
+  - id: UT-9674
+    type: blackbox
+    title: "パノラマのプレビューは MaskService.effectiveMasks2d から今のパノラマの分を添える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の入力"
+    design_ref: "detailed-design.md §73.21.4"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "原文"
+    expected: "masks2d: deps.mask.effectiveMasks2d() を読み、masks2d() は読まない(プレビューの振る舞いの試験は作り物の effectiveMasks2d で今のまま通る)"

@@ -1,4 +1,4 @@
-<!-- detailed-design.md のパーツ(§73 マスクの続き 5。§73.18 パノラマの 2D マスクのデータの通り道(統合の手順 4c))。節番号(§)は通し番号。§73.12〜§73.13 は mask-preview.md、§73.14〜§73.16 は mask-preview-2.md、§73.17 は mask-preview-3.md。目次: ../detailed-design.md -->
+<!-- detailed-design.md のパーツ(§73 マスクの続き 5。§73.18〜§73.21 パノラマの 2D マスク(統合の手順 4c))。節番号(§)は通し番号。§73.12〜§73.13 は mask-preview.md、§73.14〜§73.16 は mask-preview-2.md、§73.17 は mask-preview-3.md。目次: ../detailed-design.md -->
 
 ### 73.18. パノラマの 2D マスクのデータの通り道
 
@@ -131,3 +131,60 @@ interface MaskPanoSave { id: string; mask: MaskPanoValue; imageId: number | null
 #### 73.20.3. Esc・パノラマの切り替え
 
 Esc は下書きを捨てて `quit`(道具を外す)。`panoChanged` は点があれば下書きを捨てて `discarded`、点が無ければ何も起きない。
+
+### 73.21. パノラマの 2D マスクのセッション
+
+新規 `src/renderer/services/mask-pano-session.ts`(`MaskPanoSession`)と、`MaskService` の入口。セッションの状態は signal で持ち、スペースクリアの「よそのセッション」(§62.28.7)を満たすので、スペースクリア・マスクの 3D の区画のセッションと同時に 1 つで、§62.4.9 の終わる契機(計測を始める・道具を選ぶ・サイトの切り替え・閉じる・インスタンスの切り替え)で保存せずに終わる。操作パネルの中身(`body`)は `MaskServiceDeps.panoBody` で渡す(無ければ null で宿は何も置かない)。
+
+| 名前 | 中身 |
+|---|---|
+| `kind` | `'create'`・`'edit'`。題は `mask.pano.titleCreate`・`mask.pano.titleEdit` |
+| `start: MaskPanoStart` | 始めたときの値(`id`・`tool`・`name`・`shape`・`panorama`・`imageId`)。保存で「触っていない」を見分ける |
+| `imageId` | 描く先。追加は null で、1 つ目の点を受けたときに今のパノラマで決め、点が無くなれば null に戻す。編集は読んだパノラマ |
+| `draft: PanoMaskDraft` | 置いている途中の下書き(§73.20) |
+| `shape: Mask2dShape \| null` | 置いた形(置く前は null) |
+| `mode` | `'move'`・`'shape'`(既定)・`'attributes'`。置いた後だけ替わる。替えると選んだ頂点を外す |
+| `name`・`panorama`・`selected` | 名前の欄・処理の欄・選んだ頂点 |
+| `notice` | `MaskPanoProblem`・`'panoChanged'`・`'saveFailed'`・null |
+| `away` | computed: 置いた後で、今のパノラマ(パノラマの表示でなければ null)が `imageId` でない |
+| `saveBlock` | `'notPlaced'`(形が無い)・`'invalid'`(形が `start.shape` と別の物で `maskPanoProblem` が問題を返す。読んだ形のままなら見ない。§73.18.3)・`nameIssue`(スペースクリアと同じ、前後の空白を除いて 1〜100 文字)・null |
+
+#### 73.21.1. 始め方(`MaskService`)
+
+- `startPanoCreate(kind: 'rect' | 'polygon'): boolean`: `canEdit()` が偽か、パノラマの表示でない(`pano.kind() !== 'pano'` か `current()` が null)なら偽。名前は `mask.pano.defaultName` の N に `nextMaskPanoNumber`(§73.19.3)を当てた値。並べる名前は各マスクの表示の名前(`maskPanoDisplayName`。名前の無いマスクは一覧の順の「パノラマのマスク N」)で、接頭は N を空にした文。処理は core の `newMaskPanorama()`。
+- `startPanoEdit(id): Promise<boolean>`: 見つからない・`imageId` が null・`canEdit()` が偽なら偽。描く先が今のパノラマでなければ、`PanoViewService.open(imageId, { target })` で移って形の中心(`centerOf`)を向く(`target` は `latLonTarget(pano, center)`: 撮影位置から局所の方向へ 1 m の点)。開けなければ偽。開く間に読み直した・マスクが替わった・始められなくなったら偽。名前の欄は表示の名前。
+- どちらも `hide.startForeign(session)` が真のときだけ `panoSession` に入れる。
+- `canEdit()` は `hide.canStart()` を読むので、よそのセッションの間はマスクの 3D の「追加」・行の編集も押せない。`exportBlock` はよそのセッションの間も `'editing'`。`reload()`・`reset()` はよそのセッションの間はしない。`follow()` はセッションを `cancel()` で終える。
+
+#### 73.21.2. 置き方とパノラマの移り
+
+- `input(event)`: 置く前・置いている途中だけ受ける(置いた後・保存を待つ間は捨てる)。パノラマの表示でないときのクリックは捨てる。描く先と違うパノラマのクリックは、先に `panoChanged()` を当ててから受ける。`stepPanoMaskTool`(§73.20)へ渡す `last` はセッションが持ち、受けたクリックで入れ、受けなかったクリック・キー・置き終えた後は消す。
+- 結果: `quit`(Esc)は `cancel()`。`rejected` は `notice` にその理由(下書きは変えない)。`placed` は `shape` に入れてモードを `'shape'`、知らせを消す。下書きが替われば知らせを消し、描く先を決める・外す。
+- `panoChanged()`(`MaskService.panoMoved()` から。app.config.ts の effect が `PanoViewService.kind`・`current` の替わりで呼ぶ): 置いている途中で今のパノラマが描く先でなければ、`panoChanged` の事象で点を捨て、描く先を null にし、捨てた点があれば `notice` を `'panoChanged'` にする。同じパノラマのままなら何もしない。置いた後は何もしない(`away` が追随する)。
+- `view()`(題のダブルクリック・「そのパノラマへ戻る」): 置いた後なら、描く先のパノラマへ移って形の中心を向く。
+
+#### 73.21.3. 整える・保存・終わり方
+
+- `setShape(shape, notice?)`(持ち手が `dragMaskPano` で受け付けた形。置く前は受けない)・`reject(problem)`・`selectVertex`・`removeSelected()`(多角形の形状編集で選んだ頂点。`removeVertex` が `tooFew` なら知らせだけ)・`toPolygon()`(矩形を `rectToPolygon`)・`setName`・`setPanorama(patch)`(`patchMaskPanorama` の規則。§73.4.4)。
+- `save()`: `saveBlock` が null のときだけ `MaskService` の保存を呼び、応えを待つ間の 2 度目と操作は捨てる。真なら終える。偽・失敗(reject は `console.error` に `maskPanoSaveFailed`)なら `notice` を `'saveFailed'` にしてセッションを続ける(もう一度押せる)。
+- 保存の中身(`MaskService`): 追加は `newId()` の id で `{ id, name: 名前の前後の空白を除いた値, shape, panorama }` を描く先の `imageId` と一緒に末尾へ足す。編集は同じ id の行を、読んだ値(知らない項目を含む)に変えた項目だけを当てて置き換える。名前は欄が始めの値(表示の名前)と違うときだけ書く(名前の無いマスクに、触らずに名前を書かない)。形は `start.shape` と別の物のときだけ当てる。処理は始めの値から変わった項目だけを読んだ値へ当てる(`patchChanged`)。`imageId` は読んだ値。対象が消えていれば書かずに `MaskService.notice` を `saveFailed` にして偽。書くのは `savePano`(§73.18.5)。
+- `cancel()`: 保存せずに終える。終えると `panoSession` を null にし、`hide.endForeign` を呼ぶ。
+
+#### 73.21.4. `effectiveMasks2d`
+
+保存した `masks2d` に、セッションの置いた後の形と処理を当てた列。追加は `MASK_PANO_DRAFT_ID`(`'sv-mask-pano-draft'`)の行を描く先の `imageId` で末尾に足し、編集は同じ id の行の形・処理を替える(名前は当てない)。セッションが無い・置く前なら `masks2d` と同じ参照。パノラマのプレビュー(`mask-preview.service.ts`。§73.18.4)はこの列から今のパノラマの分を添える(400 ms 静かになったら出し直すのは今のまま)。塗りの層も後のタスクがこの列を読む。
+
+#### 73.21.5. 宿
+
+`HideForeignSession` の `section` は `'mask'`。マスクの区画(`mask-panel.ts`)は、埋め込みの姿で `foreign()?.section === 'mask'` のとき埋め込みの枠を出し、題を `title()` にする。浮いた窓・中身の置き方は §62.28.7。
+
+#### 73.21.6. 単体試験
+
+test-unit/mask-7.yml の UT-9661〜UT-9674。
+
+| ID | 対象 | 方法 |
+|---|---|---|
+| UT-9661・UT-9662 | `HideVolumeService` のよそのセッションの枠と終わる契機(§62.28.7) | 実物の `HideVolumeService` |
+| UT-9663〜UT-9670 | 始め方・排他・置き方・パノラマの移り・`saveBlock`・保存・`effectiveMasks2d`・`startPanoEdit`・形状編集(§73.21.1〜§73.21.4) | 実物の `HideVolumeService` と `MaskService`、作り物の bridge とパノラマの表示 |
+| UT-9671〜UT-9673 | 宿(§73.21.5・§62.28.7) | 部品を偽の注入で作る・原文の照合 |
+| UT-9674 | プレビューの読む列(§73.21.4) | 原文の照合 |
