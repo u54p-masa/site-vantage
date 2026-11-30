@@ -1,4 +1,4 @@
-// CloudView の見せているノードの組み立て(詳細設計 §13.5.2・§12.12.2・§18.5.5)。cloud-view.ts を 1,000 行に収めるため、
+// CloudView の見せているノードの組み立て(詳細設計 §13.5.2・§12.12.2・§18.5.5・§74.4.4)。cloud-view.ts を 1,000 行に収めるため、
 // drawnNodes・cullNodes・drawnNodeEntries が共有する「見せているノードを選んで箱を求める」所と、DrawnNode の形を作る所をここに置く。
 import type { Group, Points } from 'three';
 import { nodeBox, type Box3 } from '../../shared/node-box.ts';
@@ -38,10 +38,13 @@ function drawnNodeOf(s: ShownNode, withNormals: boolean): DrawnNode {
   return { ...base, normals: normal === undefined ? null : (normal.array as Int8Array) };
 }
 
-/** 計測と拾う所の DrawnNode(法線つき)。 */
-export const drawnNode = (s: ShownNode): DrawnNode => drawnNodeOf(s, true);
+/** 計測と拾う所の DrawnNode(法線つき)。drops は重なりの整理の印(入で印のあるノードだけ。null なら添えない。§74.4.4)。 */
+export function drawnNode(s: ShownNode, drops: Uint8Array | null): DrawnNode {
+  const node = drawnNodeOf(s, true);
+  return drops === null ? node : { ...node, drops };
+}
 
-/** ドールハウスの試験の口の CullNode(法線つき)。 */
+/** ドールハウスの試験の口の CullNode(法線つき。重なりの整理の印は添えない)。 */
 export const cullNode = (s: ShownNode): CullNode => drawnNodeOf(s, true) as CullNode;
 
 /** 部材の残差の色の、データセットとノードの名前つきの DrawnNode(法線なし)。 */

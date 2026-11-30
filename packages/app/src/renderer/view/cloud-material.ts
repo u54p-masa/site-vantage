@@ -8,8 +8,10 @@
 // スペースクリア(詳細設計 §62.5・§62.25.4): 共有の形の表 uHideTable と個数 uHideCount、ノードの uHideMatrix(ノードの座標 → 表の原点からの相対のサイト座標)で、立体の中の点を描かない。
 // 作成・編集中の点群の見せ方(詳細設計 §62.26.2): 表の HIDE_EDIT_ROW の立体について、共有の uHideEditInside が真なら外の点を描かず、uHideEditHighlight が真なら中の点をマゼンタにする(除去の判定の後)。
 // マスクの点の印(詳細設計 §73.16.4): 点の属性 svMask の a が小さい点(切り取り)を除去の後で描かず、中くらいの点(塗り)を svMask.rgb で塗る(作成・編集中のマゼンタの前)。
+// 重なりの整理(詳細設計 §74.4.2): 共有の uOverlapOn が真のとき、点の属性 svOverlap が負けの点をマスクの切り取りの後で描かず、勝ちの点を大きさを決めた後で 1.5 倍にする(判定は cloud-overlap.ts の OVERLAP_GLSL)。
 import { Color, Matrix4, ShaderMaterial, Vector2, Vector4, type DataTexture, type IUniform } from 'three';
 import { DOLLHOUSE_BACKFACE_DOT } from './dollhouse-cull.ts';
+import { OVERLAP_ATTRIBUTE, OVERLAP_GLSL } from './cloud-overlap.ts';
 import { HIDE_EDIT_ROW, HIDE_HIGHLIGHT_RGB, HIDE_MAX_VERTICES, HIDE_MAX_VOLUMES, HIDE_TABLE_HEIGHT, HIDE_TABLE_WIDTH, createHideTexture } from './hide-volume.ts';
 import { ATTENUATED_MAX_PX, ATTENUATED_MIN_PX, attenuatedWorldSize } from './point-size.ts';
 
@@ -55,6 +57,8 @@ export interface SharedCloudUniforms {
   readonly uHideEditInside: IUniform<boolean>;
   /** 作成・編集中の立体の中の点をマゼンタにする(同上)。 */
   readonly uHideEditHighlight: IUniform<boolean>;
+  /** 重なりの整理の入切(偽なら svOverlap を見ない。詳細設計 §74.4.2)。 */
+  readonly uOverlapOn: IUniform<boolean>;
 }
 
 /** 点の色の選び方 → uColorMode の値。 */
@@ -94,6 +98,7 @@ export function createSharedUniforms(): SharedCloudUniforms {
     uHideTable: { value: createHideTexture() },
     uHideEditInside: { value: false },
     uHideEditHighlight: { value: false },
+    uOverlapOn: { value: false },
   };
 }
 
@@ -122,7 +127,7 @@ uniform bool uHideEditInside;
 uniform bool uHideEditHighlight;
 // マスクの点の印(詳細設計 §73.16.4): rgb = 塗る色、a = 1 そのまま・0.5 塗る・0 描かない。属性の無いノードは既定の (0, 0, 0, 1) でそのまま。
 attribute vec4 svMask;
-varying vec3 vColor;
+// 重なりの整理の点の印(詳細設計 §74.4.2): 0 なし・1 勝ち・2 負け。属性の無いノードは既定の 0。${OVERLAP_GLSL}varying vec3 vColor;
 vec4 svHideTexel(int col, int row) {
   return texture2D(uHideTable, (vec2(float(col), float(row)) + 0.5) / vec2(${HIDE_TABLE_WIDTH.toFixed(1)}, ${HIDE_TABLE_HEIGHT.toFixed(1)}));
 }
@@ -195,6 +200,12 @@ void main() {
     gl_PointSize = 0.0;
     return;
   }
+  if (overlapDrops()) {
+    // 重なりの整理の負けの点(マスクの切り取りの後。詳細設計 §74.4.2): クロップの外と同じく描かない。
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    return;
+  }
   // マスクの塗りの区画の中: 色のモード(データセットの色・単色)より強く、作成・編集中の立体のマゼンタより弱い。
   if (svMask.a < 0.75) vColor = svMask.rgb;
   if (uHideEditInside || uHideEditHighlight) {
@@ -222,6 +233,8 @@ void main() {
   } else {
     gl_PointSize = uFixedPx * uPixelRatio;
   }
+  // 重なりの整理の勝ちの点は固定 px・減衰のどちらでも 1.5 倍(詳細設計 §74.4.2)。
+  gl_PointSize *= overlapPointScale();
 }
 `;
 
@@ -251,6 +264,8 @@ export function createCloudMaterial(shared: SharedCloudUniforms, hasNormals = fa
   }) as ShaderMaterial & { uniforms: CloudNodeUniforms };
   // マスクの点の印の無いノードは「そのまま」(§73.16.4)。ほかの材質が同じ場所に残した既定の値を使わず、毎回 (0, 0, 0, 1) を置く。
   (material.defaultAttributeValues as Record<string, readonly number[]>)['svMask'] = [0, 0, 0, 1];
+  // 重なりの整理の印の無いノードは「なし」(§74.4.2)。
+  (material.defaultAttributeValues as Record<string, readonly number[]>)[OVERLAP_ATTRIBUTE] = [0];
   return material;
 }
 

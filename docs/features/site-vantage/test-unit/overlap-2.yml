@@ -1,0 +1,157 @@
+# test-unit.yml の分割パーツ(重なりの整理の続き 2。統合の手順 4d)。帯は UT-9770 から。前は overlap.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# タスク 4(UT-9770〜UT-9781): レンダラの点の印・描き分け・当て方・拾い方(§74.4)。UT-9770 は bundle-editor の UT-2063、UT-9772 は UT-1881 を移した。
+# UT-9773・UT-9775〜UT-9780 は bundle-editor の UT-1898・UT-1882・UT-1880 を元に新しい口で書き直した。読み取り側への問い直しの UT-1897・UT-2057 と、問い直しを捨てる UT-1882 の 3 つ目は、主題(読み取り側が印を作る)が無くなったので移さない。
+cases:
+  - id: UT-9770
+    type: blackbox
+    title: "overlapPointMarks は負けの点を、勝ちの点が近い高さ(約 ±0.5 m)に無ければ消さない。勝ちの点は高さによらず勝ち、8 m で折り返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-overlap.ts の overlapPointMarks、src/shared/overlap-grid.ts の overlapHeightSlot・overlapNearMask"
+    design_ref: "detailed-design.md §74.4.1"
+    spec_file: packages/app/test/renderer/view/cloud-overlap.test.ts
+    implemented: true
+    input: "升 1 つの格子で、データセット 1 が勝ち、勝ちの点は z = 2 の区間だけ。データセット 2 の z = 2.1・1.5・2.6・1.2・3・0.1、データセット 1 の z = 2.1・5、データセット 2 の 5・6、10.1"
+    expected: "区間 0.25 m・前後 2 区間。[負け, 負け, 負け, なし, なし, なし]、[勝ち, 勝ち]、全部なしは null、10.1 は負け"
+    note: "bundle-editor の UT-2063 を移した(overlap-marks-height.test.ts の overlapNodeMarks を overlapPointMarks に替え、整数の座標の代わりに位置 + 隅を渡す)"
+  - id: UT-9771
+    type: blackbox
+    title: "overlapPointMarks はサイト座標 = 行列 ×(位置 + 隅)を倍精度で求め、勝ちの値が datasetId なら 1、別のデータセットが勝ち残す格子でなければ 2。表が空・全部なしなら null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-overlap.ts の overlapPointMarks"
+    design_ref: "detailed-design.md §74.4.1"
+    spec_file: packages/app/test/renderer/view/cloud-overlap.test.ts
+    implemented: true
+    input: "a. 升 0 はデータセット 1、升 1・2 はデータセット 2 の勝ちで、データセット 1 は升 2 を残す。データセット 1・2・3 の点を升 0〜3・格子の外へ並べる。b. tx = 30000 の行列と、単精度で足すと隣の升になる位置 0.0499。c. z 軸まわり 90° と隅。d. 空の表・点なし・勝ちの無い升だけ"
+    expected: "a. [勝ち, 負け, なし, なし, なし, なし]・[負け, 勝ち, 勝ち, …]・[負け, 負け, 負け, …]。b. 升 0 として勝ち(別のデータセットは負け)。c. 回転と隅を当てた升で負け。d. どれも null で、空の表は引かない"
+  - id: UT-9772
+    type: blackbox
+    title: "頂点のシェーダは uOverlapOn のときだけ svOverlap を見て、マスクの切り取りの後で負けの点を描かず、点の大きさを決めた後で勝ちの点を 1.5 倍にする。uOverlapOn は共有で既定は偽、属性の既定は [0]"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-overlap.ts の OVERLAP_GLSL、src/renderer/view/cloud-material.ts の CLOUD_VERTEX_SHADER・createSharedUniforms・createCloudMaterial"
+    design_ref: "detailed-design.md §74.4.2"
+    spec_file: packages/app/test/renderer/view/cloud-overlap.test.ts
+    implemented: true
+    input: "OVERLAP_GLSL と頂点のシェーダの原文、共有の uniform と材質"
+    expected: "svOverlap > 1.5 の捨てと 0.5〜1.5 の 1.50 倍。並びはマスクの切り取り → overlapDrops() → マスクの塗り → 固定 px → gl_PointSize *= overlapPointScale()。捨てる塊は切り取りの空間の外へ置いて返す。aOverlap・3D のテクスチャを持たない。uOverlapOn は 1 つで既定は偽、材質は共有の物を持ち、svOverlap の既定は [0]"
+    note: "bundle-editor の UT-1881 を移した(属性の名前を svOverlap に、並びを SiteVantage のシェーダに合わせた)"
+  - id: UT-9773
+    type: blackbox
+    title: "syncNodeOverlap は印を svOverlap(1 点 1 バイト・正規化しない)に置いて世代を覚え、同じ世代では作り直さず、属性をノードごとに 1 つ使い直す。全部なしなら外し、捨てる前に形へ戻す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-overlap.ts の syncNodeOverlap・detachNodeOverlap・disposeNodeOverlap・nodeOverlapDrops(cloud-mask-preview.ts の setNodeMarks ほか)"
+    design_ref: "detailed-design.md §74.4.3"
+    spec_file: packages/app/test/renderer/view/cloud-overlap.test.ts
+    implemented: true
+    input: "a. 3 点のノードに世代 1 を 2 度、世代 2 を 1 度。b. 全部なしの表・印のある表・置き場 null・detachNodeOverlap の後の同じ世代。c. 外した後の disposeNodeOverlap と、印を付けたことの無いノード"
+    expected: "a. 長さは点の数・項目 1・正規化しない Uint8Array、nodeOverlapDrops は同じ配列。同じ世代は表を引かず版が進まない。次の世代は同じ属性を書き直す。b. 外れて nodeOverlapDrops は null、次に付けるとき同じ属性を使い直す。外すと同じ世代でも求め直す。c. 属性が形に戻る。付けたことの無いノードは変わらない"
+    note: "bundle-editor の UT-1898(applyOverlapMarks)を元にした"
+  - id: UT-9774
+    type: blackbox
+    title: "syncOverlapNodes は見えていて今の世代でないノードを、点の数の和が上限に届くまで当てる。上限の既定は 1,000,000 点"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/view/cloud-overlap.ts の syncOverlapNodes・OVERLAP_SYNC_POINTS_PER_FRAME(cloud-mask-preview.ts の syncMarkedNodes)"
+    design_ref: "detailed-design.md §74.4.3"
+    spec_file: packages/app/test/renderer/view/cloud-overlap.test.ts
+    implemented: true
+    input: "点の数 2・5(見えない)・2・2 のノードを上限 3 で 3 回。点の数 9 のノード 1 つを上限 1 で"
+    expected: "1 回目は 1・3 つ目を当てて真、2 回目は 4 つ目で偽、3 回目は何もしない。見えないノードは当てない。1 つ目のノードは上限を越えても当てる"
+  - id: UT-9775
+    type: blackbox
+    title: "CloudView.setOverlapJudge は前の印を外さずに置き、次の描画から見えているノードを点の上限ずつ当て直す。null なら全部の印を外す。捨てるときは外した属性も一緒に捨てる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の setOverlapJudge・flushUploads・#disposePoints、cloud-overlap.ts の OverlapMarker"
+    design_ref: "detailed-design.md §74.4.3"
+    spec_file: packages/app/test/renderer/view/cloud-view-overlap.test.ts
+    implemented: true
+    input: "a. 入で 2 点のノード 2 つに表を当て、勝ちを入れ替えた表を上限 2 点で置いて 2 回描き、null を置く。b. 既定の上限で点の数 1,000,000 のノード 2 つ。c. 印を外したノードを reset で捨てる"
+    expected: "a. 置いた時点では前の印のまま(描き直しを求める)、1 回目の描画で 1 つ目だけ(描き直しを求める)、2 回目で 2 つ目を当て直す。null で全部の印が外れ overlapStats は 0。b. 1 回の描画に 1 つずつ。c. dispose のとき属性は position・color・svOverlap"
+    note: "bundle-editor の UT-1897(表が替わったら印を問い直す)を元にした。読み取り側への問い直しは無く、レンダラで当て直す"
+  - id: UT-9776
+    type: blackbox
+    title: "CloudView.setOverlapOn は共有の uOverlapOn だけを書き、切の間は印を作らない。入にすると今の世代でない見えているノードを当て、同じ世代は求め直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の setOverlapOn・sharedUniforms"
+    design_ref: "detailed-design.md §74.4.2、detailed-design.md §74.4.3"
+    spec_file: packages/app/test/renderer/view/cloud-view-overlap.test.ts
+    implemented: true
+    input: "切のまま表を置いて描く → 入 → 描く → 切 → 入 → 描く → 切の間に新しい表を置いて描く → 入 → 描く"
+    expected: "既定は偽。切の間は印が無い。入で描き直しを求め、次の描画で印が付く。切でも印は残り、入に戻しても同じ世代は表を引かない。切の間の新しい表は当てず、入にした後の描画で当てる"
+    note: "bundle-editor の UT-1882(入切を uniform だけで替える)を元にした"
+  - id: UT-9777
+    type: blackbox
+    title: "表が来る前に見せていたノードにも来た後の描画で印が付き、見せる前のノードは上限によらず当てる。overlapStats は入で表があるとき、見えているノードの印だけを数える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の flushUploads・updateViews・overlapStats"
+    design_ref: "detailed-design.md §74.4.3"
+    spec_file: packages/app/test/renderer/view/cloud-view-overlap.test.ts
+    implemented: true
+    input: "a. 入で表の前にノードを見せ、表を置いて描く。b. 上限 0 点で、表の後にノード 2 つを載せる。c. 3 点と 2 点のノードで、表だけ・入・データセット 2 を隠す・切"
+    expected: "a. 表の後の描画で印が付く。b. どちらも載せたときに印が付く。c. {偽, 0, 0} → {真, 4, 3} → {真, 3, 2} → {偽, 0, 0}"
+  - id: UT-9778
+    type: blackbox
+    title: "drawnNodes は入で表があるとき、印のあるノードにだけ drops(svOverlap の配列)を添える。cullNodes と drawnNodeEntries には添えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/cloud-view.ts の drawnNodes、cloud-view-nodes.ts の drawnNode"
+    design_ref: "detailed-design.md §74.4.4"
+    spec_file: packages/app/test/renderer/view/cloud-view-overlap.test.ts
+    implemented: true
+    input: "印のあるノードと全部なしのノードで、入・切・表を外す・表を置き直す"
+    expected: "入なら印のあるノードだけが drops を持ち、属性の配列と同じ物。切・表なしでは持たない。cullNodes・drawnNodeEntries は持たない"
+    note: "bundle-editor の UT-1882 の 2 つ目(pickNodes は入のときだけ印を添える)を元にした"
+  - id: UT-9779
+    type: blackbox
+    title: "pickCloudPoint(透視)は drops が負けの点を飛ばし、なし・勝ちの点と drops の無いノードは拾う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pick.ts の pickCloudPoint・cloudPickable"
+    design_ref: "detailed-design.md §74.4.4"
+    spec_file: packages/app/test/renderer/view/pick.test.ts
+    implemented: true
+    input: "光線の上の手前と奥の 2 点のノードに、drops なし・null・[なし, 負け]・[勝ち, 負け]・[負け, 勝ち]・[負け, 負け]。cloudPickable に [負け, なし]"
+    expected: "手前・手前・手前・手前・奥・null。cloudPickable は奥"
+    note: "bundle-editor の UT-1880(pickFloorPoint)を元にした"
+  - id: UT-9780
+    type: blackbox
+    title: "平行投影の拾いも drops が負けの点を飛ばす"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pick.ts の pickCloudPoint(pickCloudPointOrtho)"
+    design_ref: "detailed-design.md §74.4.4"
+    spec_file: packages/app/test/renderer/view/pick.test.ts
+    implemented: true
+    input: "真下を向く平行投影の光線の上の手前と奥の 2 点に、null・[勝ち, なし]・[負け, なし]・[負け, 負け]"
+    expected: "手前・手前・奥・null"
+    note: "bundle-editor の UT-1880 を元にした"
+  - id: UT-9781
+    type: whitebox
+    title: "レンダラのソースは勝ちの表を作らず SharedArrayBuffer を使わない(表は wire から new WinnerTable で作るだけ)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer の全部の .ts"
+    design_ref: "detailed-design.md §74.1.2、detailed-design.md §74.4.1"
+    spec_file: packages/app/test/renderer/view/cloud-overlap.test.ts
+    implemented: true
+    input: "src/renderer の下の .ts を全部読む"
+    expected: "WinnerTable.build・newKeys(・SharedArrayBuffer がどこにも無い。cloud-overlap.ts を読んでいる"

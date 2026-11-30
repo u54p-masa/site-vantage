@@ -1,8 +1,11 @@
-// pick.ts(詳細設計 §13.5)。カメラは原点から +Y を向く縦の画角 90°・200 × 200 px(焦点距離 100 px、画面の中心が (100, 100))。
+// pick.ts(詳細設計 §13.5。重なりの整理の負けの点を飛ばすのは §74.4.4)。カメラは原点から +Y を向く縦の画角 90°・200 × 200 px(焦点距離 100 px、画面の中心が (100, 100))。
 import { describe, expect, it, vi } from 'vitest';
 import type { Vec3 } from '../../../src/shared/node-box.ts';
-import { type DrawnNode, PICK_RADIUS_PX, type PickQuery, type Pickable, cloudPickable, pickCloudPoint, pickNearest } from '../../../src/renderer/view/pick.ts';
+import { type DrawnNode, PICK_RADIUS_PX, type PickQuery, type Pickable, cloudPickable, multiply, pickCloudPoint, pickNearest } from '../../../src/renderer/view/pick.ts';
 import { nodeOf, queryAt } from './measure-fakes.ts';
+import { OVERLAP_MARK } from '../../../src/shared/overlap-grid.ts';
+import { type CloudCamera, cameraMetersPerPx, screenRay } from '../../../src/renderer/view/cloud-camera.ts';
+import { ViewCameras } from '../../../src/renderer/view/view-engine.ts';
 
 describe('pickCloudPoint', () => {
   it('UT-1111 ピックは画面の 6 px の中の点を拾い、超える点を拾わない', () => {
@@ -125,5 +128,46 @@ describe('pickNearest と cloudPickable', () => {
     expect(p.pick(queryAt(100, 100))).not.toBeNull();
     nodes = [];
     expect(p.pick(queryAt(100, 100))).toBeNull();
+  });
+});
+
+describe('重なりの整理の負けの点(詳細設計 §74.4.4。bundle-editor の UT-1880 を元にした)', () => {
+  const { none, winner, drop } = OVERLAP_MARK;
+  /** 光線の上の手前の点 near と奥の点 far を持つノード(drops はその順の印)。 */
+  const twoOnRay = (near: Vec3, far: Vec3, drops?: readonly number[] | null): DrawnNode => {
+    const node = nodeOf([near, far]);
+    return drops === undefined ? node : { ...node, drops: drops === null ? null : Uint8Array.from(drops) };
+  };
+  it('UT-9779 透視の拾いは drops が負け(2)の点を飛ばし、なし・勝ちの点と drops の無いノードは拾う', () => {
+    const q = queryAt(100, 100);
+    const near: Vec3 = [0, 5, 0];
+    const far: Vec3 = [0, 10, 0];
+    expect(pickCloudPoint([twoOnRay(near, far)], q)!.point).toEqual(near);
+    expect(pickCloudPoint([twoOnRay(near, far, null)], q)!.point).toEqual(near);
+    expect(pickCloudPoint([twoOnRay(near, far, [none, drop])], q)!.point).toEqual(near);
+    expect(pickCloudPoint([twoOnRay(near, far, [winner, drop])], q)!.point).toEqual(near);
+    // 2 点目の印は i で引く(位置の配列の o ÷ 3)。
+    expect(pickCloudPoint([twoOnRay(near, far, [drop, winner])], q)!.point).toEqual(far);
+    expect(pickCloudPoint([twoOnRay(near, far, [drop, drop])], q)).toBeNull();
+    // cloudPickable も drawnNodes の drops を見る。
+    expect(cloudPickable({ drawnNodes: () => [twoOnRay(near, far, [drop, none])] }).pick(q)!.point).toEqual(far);
+  });
+  it('UT-9780 平行投影の拾いも同じに負けの点を飛ばす', () => {
+    // 原点の上 10 m から真下を向く平行投影(1 px = 0.1 m)。
+    const cam: CloudCamera = { position: [0, 0, 10], yaw: 90, pitch: -89, fov: 90, orthoMpp: 0.1 };
+    const c = new ViewCameras();
+    c.resize(200, 200);
+    c.setCloudOrtho(cam);
+    const o = c.orthoCamera;
+    const ray = screenRay(cam, 100, 100, 200, 200);
+    const q: PickQuery = { x: 100, y: 100, radius: 6, width: 200, height: 200, viewProjection: multiply(o.projectionMatrix.elements, o.matrixWorldInverse.elements), near: 0, ray: { origin: ray.origin, direction: ray.dir }, focalPx: 100, ortho: { metersPerPx: cameraMetersPerPx(cam, 1, 200) } };
+    const at = (t: number): Vec3 => [ray.origin[0] + ray.dir[0] * t, ray.origin[1] + ray.dir[1] * t, ray.origin[2] + ray.dir[2] * t];
+    const near = at(4);
+    const far = at(8);
+    const close = (hit: ReturnType<typeof pickCloudPoint>, p: Vec3) => hit!.point.forEach((v, i) => expect(v).toBeCloseTo(p[i]!, 4));
+    close(pickCloudPoint([twoOnRay(near, far, null)], q), near);
+    close(pickCloudPoint([twoOnRay(near, far, [winner, none])], q), near);
+    close(pickCloudPoint([twoOnRay(near, far, [drop, none])], q), far);
+    expect(pickCloudPoint([twoOnRay(near, far, [drop, drop])], q)).toBeNull();
   });
 });

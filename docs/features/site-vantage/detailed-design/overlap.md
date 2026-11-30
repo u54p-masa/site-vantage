@@ -178,3 +178,50 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
 
 - `AppSettings.cloudOverlap: boolean`(アプリ全体で 1 つ。`PaneDisplay` に入れない)。既定 `CLOUD_OVERLAP_DEFAULT = true`。ファイルの値が真偽値でなければ既定で読み、書き戻さない。`settings:update` の `cloudOverlap` は真偽値でなければ断る(`invalidArgument`)。レンダラの写し(`mergeSettings`)も同じに当てる。
 - `SiteCapabilities.overlap`: `BUNDLE_CAPABILITIES` は真、`IVION_CAPABILITIES` は偽。偽のサイトでは、レンダラは `overlap:` の IPC を 1 つも出さない(IVION は読み取りプロセスを持たない)。
+
+### 74.4. 点の印・描き方・拾い方(レンダラ)
+
+勝ちの表から点ごとの印を求めるのはレンダラ(設計 §5.12)。bundle-editor は読み取り側(`reader/overlap-marks.ts` の `overlapNodeMarks`)で印を作ってノードと一緒に送り、表が替わるたびに読み取り側へ問い直していたが、SiteVantage はレンダラが引いた最後の表(§74.3.1)でノードの位置から印を作る。読み取り側へは問い直さない。
+
+| ファイル(`packages/app/src/renderer/view/`) | 持つもの | 移した元(`packages/bundle-editor-app/src/`) |
+|---|---|---|
+| `cloud-overlap.ts` | `OverlapJudge`・`overlapPointMarks`・`OVERLAP_ATTRIBUTE`・`OVERLAP_WINNER_POINT_SCALE`・`OVERLAP_SYNC_POINTS_PER_FRAME`・`OVERLAP_GLSL`・`syncNodeOverlap`・`syncOverlapNodes`・`detachNodeOverlap`・`disposeNodeOverlap`・`nodeOverlapDrops`・`countOverlapMarks`・`OverlapMarker`(§74.4.1〜§74.4.3) | `renderer/view/cloud-overlap.ts`(GLSL・倍率。属性の名前を `aOverlap` から `svOverlap` へ)と `reader/overlap-marks.ts`(`overlapNodeMarks` の式) |
+| `cloud-mask-preview.ts` | 印の付け外しと描画ごとの区切りを属性の名前と鍵の引数にした `NodeMarkKeys`・`syncMarkedNodes`・`setNodeMarks`・`detachNodeMarks`・`disposeNodeMarks` と、`siteTransform` の export(マスクの口 `syncMaskNodes`・`syncNodeMask`・`detachNodeMask`・`disposeNodeMask` はこれを使う薄い口。動きは §73.16.4 のまま) | — |
+| `cloud-material.ts` | 共有の uniform `uOverlapOn`、頂点のシェーダの描き分け、属性の既定 `svOverlap = [0]`(§74.4.2) | — |
+| `cloud-view.ts` | `setOverlapJudge`・`setOverlapOn`・`overlapStats` の口と呼び出し(§74.4.3) | — |
+| `cloud-view-nodes.ts` | `drawnNodes`・`cullNodes`・`drawnNodeEntries` の組み立て(`shownNodes`・`drawnNode`・`cullNode`・`drawnNodeEntry`)。`cloud-view.ts` を 1,000 行に収めるため出した(動きは §13.5.2・§12.12.2・§18.5.5 のまま) | — |
+| `pick.ts` | `DrawnNode.drops`、`pickCloudPoint`・平行投影の拾いで負けの点を飛ばす(§74.4.4) | `renderer/view/point-pick.ts` の `pickFloorPoint` の `marks` |
+
+`syncOverlapNodes`・`syncNodeOverlap` は `cloud-mask-preview.ts` の `syncMarkedNodes`・`setNodeMarks` に属性の名前 `svOverlap` と userData の鍵(`svOverlapGeneration`・`svOverlap`)を渡す薄い口で、マスクと同じ処理の写しを持たない。
+
+#### 74.4.1. 点の印(`overlapPointMarks`)
+
+- `OverlapJudge { generation; grid: OverlapGrid; table: WinnerTable }`。`table` は `overlap:table` で引いた `OverlapTableView` の wire から `new WinnerTable(wire)` で作る(§74.1.2。レンダラは `build` を呼ばず `SharedArrayBuffer` を作らない)。表が無いときは判定を null にする。
+- `overlapPointMarks(judge, datasetId, matrix, positions, nodeMin)`: 点 i のサイト座標 = `matrix` ×(`positions[i]` + `nodeMin`)。`matrix` は行優先 3×4 の `AffineMatrix12`(データセット → サイト。`siteTransform` で回転と平行移動にする)、`positions` はノードの箱の最小の角からの float32、`nodeMin` はその角(データセットの座標)。足し算と行列は倍精度で求める(サイトが原点から遠くても升を取り違えない)。マスクの点群のプレビュー(§73.16.4)と同じ材料。
+- 判定は bundle-editor の `overlapNodeMarks` と同じ。升が格子の外(−1)・表の勝ちが 0 なら「なし」。勝ちの値(データセットの位置 + 1)が `datasetId` と同じなら「勝ち」。別のデータセットが勝つ升で、`table.keeps(datasetId − 1, 升)`(残す格子)なら「なし」、勝ちの点のある高さの区間(`heightsAt`)と点の区間の近く(`overlapNearMask(overlapHeightSlot(grid, サイトの z))`。約 ±0.5 m、8 m で折り返す)が重ならなければ「なし」、ほかは「負け」。
+- 結果は `Uint8Array`(1 点 1 バイト。`OVERLAP_MARK` の 0 なし・1 勝ち・2 負け)。表が空(`size` 0)・点が無い・全部なしなら null。
+
+#### 74.4.2. 属性と描き分け
+
+- 点の属性 `svOverlap`(`OVERLAP_ATTRIBUTE`。`Uint8Array` × 点の数、項目 1、正規化しない)。属性の無いノードは材質の既定 `[0]`(なし)。`svMask` と並べる。
+- 共有の uniform `uOverlapOn`(`createSharedUniforms`。既定は偽)。入切は `CloudView.setOverlapOn` がこの値を書くだけで、点も属性も作り直さない。切の間の描き方は 4d の前と同じ。
+- 頂点のシェーダ(`OVERLAP_GLSL` を `svMask` の宣言の後に置く):
+  - `overlapDrops()` = `uOverlapOn && svOverlap > 1.5`。マスクの切り取り(`svMask.a < 0.25`)の後・マスクの塗りの前で、真なら切り取りの空間の外へ置いて描かない(描かない点の判定の並びはドールハウス → 奥行き → クロップ → スペースクリア → マスク → 重なりの整理)。
+  - `overlapPointScale()` = `uOverlapOn && svOverlap > 0.5 && svOverlap < 1.5` なら `OVERLAP_WINNER_POINT_SCALE`(1.5)、ほかは 1。点の大きさ(固定 px・減衰)を決めた後に `gl_PointSize` へ掛ける。
+
+#### 74.4.3. 当て方(`CloudView`)
+
+`CloudView` は口と呼び出しだけを持ち、表・入切・当て直しの区切りは `OverlapMarker`(`cloud-overlap.ts`)が持つ。印はノードの `userData` に世代(`svOverlapGeneration`)を押し、世代ごとに 1 回だけ求める。属性はノードごとに 1 つを使い直す(長さが同じなら書き直すだけ。`deleteAttribute` は GPU の写しを捨てないため)。
+
+- `setOverlapJudge(judge)`: 表を替える。**前の印は外さない**(当て直すまで前の印で描く。30 秒ごとの決め直しでちらつかない)。null は全ノードの印を外して世代を忘れる(handle が替わったとき)。描き直しを求める。マスクの `setMaskJudge` は判定を替えると前の印を外すが、重なりの整理は外さない(ここだけが違う)。
+- `setOverlapOn(on)`: `uOverlapOn` を書き、描き直しを求める。**切の間は印を作らない**。入にすると、今の世代でない見えているノードを次の描画から当てる。切にしても付いている印は外さない(入に戻したとき同じ世代なら求め直さない)。
+- 当てる量: 入で表があるとき、描画の前(`flushUploads`)に、見えているノード(載っている順)のうち今の世代でないものを点の数の和が `OVERLAP_SYNC_POINTS_PER_FRAME`(1,000,000)に届くまで当てる(1 つ目は越えても当てる)。残れば描き直しを求める。マスクの区切りとは別に数える。載せて見せる前のノードは上限によらず必ず当てる。選び直し(`updateViews`)で新しく見えたノードも次の描画の前から当てる。表が来る前に見せていたノードも、来た後の描画で当たる。
+- ノードの置き場はデータセットの id(`datasetOf` = 表の勝ちの値と同じ「位置 + 1」)・ノードの隅・データセットの `AffineMatrix12`(`addPrepared` の `matrix`)。データセットの木が無ければ印を外す。
+- ノードを捨てる(`#disposePoints`)前に `disposeNodeOverlap` で外してある属性を形に戻し、`geometry.dispose()` で GPU の写しも一緒に捨てる。
+- `overlapStats`(試験の口): `applied` は入で表があるか。`marked` は見えているノード(`drawnNodes` と同じ。隠したデータセット・見えていない Group のノードは数えない)の今付いている印のうち勝ちと負けの点の数、`dropped` は負けの点の数。`applied` が偽なら 0。
+
+#### 74.4.4. 拾い方
+
+- `DrawnNode.drops?: Uint8Array | null`: `drawnNodes()` は入で表があり印の付いたノードにだけ、そのノードの `svOverlap` の配列(写さず参照)を添える。切・表なし・印なしのノードには添えない。
+- `pickCloudPoint`・平行投影の拾い(`pickCloudPointOrtho`)は `drops[i] === OVERLAP_MARK.drop` の点を飛ばす(なし・勝ちの点は拾う)。描いている印と同じ配列を見るので、当て直しの途中でも描いた通りに拾う。
+- 「拾う所」は点を拾う所(計測の点・クリックで当てる所。`cloudPickable` を通るもの)だけ。`drawnNodes()` を読むほかの所(断面の `SectionScan`、面の当てはめ `fitPlaneAt`、見通し `sightLine`)は負けの点を外さない。マスクの切り取りの点(§73.16.4)もこれらから外していないのと同じ扱い。`volumeDrawnNodes`・`cullNodes`・`drawnNodeEntries` には `drops` を添えない。

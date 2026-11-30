@@ -3,6 +3,7 @@
 // 描くたびに 20 ノードずつ描ける印を付ける(flushUploads)。消したデータセットは選び直しから外し、読み込み済みのノードは捨てずに Group ごと隠す。
 // 読み込みはデータセットの世代を札に持ち、取り消されたものと世代が違うものは結果を捨てて予算を返す。失敗はノード単位で、読めた点は残す。
 // マスクの点群のプレビュー(§73.16.4)は、見えているノードに判定を世代ごとに 1 回だけ当てて点の属性 svMask に置く(計算は cloud-mask-preview.ts)。
+// 重なりの整理(§74.4.3)も同じく表の世代ごとに 1 回だけ印を当てて svOverlap に置く(計算は cloud-overlap.ts)。新しい表では前の印を外さず、入の間だけ当てる。
 // クロップの箱(§10.5・§10.6)は材質の行列と選択の有向の箱へ書き、点の配列と GPU の写しは作り直さない。切り取る高さ(§12.5・§12.6)も同じく材質の係数と選択の高さへ書く。ドールハウス(§12.12)と点の大きさの方式(§12.13)は共有の uniform だけを替える。
 import { BufferAttribute, BufferGeometry, Group, Points, type Matrix4, type OrthographicCamera, type PerspectiveCamera, type Scene, type ShaderMaterial } from 'three';
 import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
@@ -28,6 +29,7 @@ import type { HierarchyChunk } from '../../shared/potree-hierarchy.ts';
 import { affineMatrix, siteBox, unionBoxes } from './site-fit.ts';
 import type { CloudPreviewJudge } from '../../shared/be-core.ts';
 import { MASK_SYNC_POINTS_PER_FRAME, detachNodeMask, disposeNodeMask, syncMaskNodes, syncNodeMask } from './cloud-mask-preview.ts';
+import { OVERLAP_SYNC_POINTS_PER_FRAME, OverlapMarker, disposeNodeOverlap, type OverlapJudge, type OverlapPlace } from './cloud-overlap.ts';
 
 /** 読む口(site.service.ts がつなぐ。詳細設計 §4.2)。 */
 /** busy を受けたときに要求を止める時間(ms)。 */
@@ -170,15 +172,18 @@ export class CloudView {
   #maskGeneration = 0;
   readonly #maskPointsPerFrame: number;
   #maskStale = false;
+  /** 重なりの整理の表・入切(共有の uOverlapOn)・当て直しの区切り(§74.4.3)。 */
+  readonly #overlap: OverlapMarker;
 
   /** 後ろの引数は試験で差し替える。 */
   constructor(
     scene: Scene,
     loader: NodeLoader,
     events: CloudViewEvents,
-    options: { readonly selector?: Pick<LodSelector, 'select'>; readonly now?: () => number; readonly inFlightBytes?: number; readonly retainedBytes?: number; readonly maskPointsPerFrame?: number } = {},
+    options: { readonly selector?: Pick<LodSelector, 'select'>; readonly now?: () => number; readonly inFlightBytes?: number; readonly retainedBytes?: number; readonly maskPointsPerFrame?: number; readonly overlapPointsPerFrame?: number } = {},
   ) {
     this.#maskPointsPerFrame = options.maskPointsPerFrame ?? MASK_SYNC_POINTS_PER_FRAME;
+    this.#overlap = new OverlapMarker(this.#uniforms.uOverlapOn, options.overlapPointsPerFrame ?? OVERLAP_SYNC_POINTS_PER_FRAME);
     this.#selector = options.selector ?? new LodSelector();
     this.#now = options.now ?? Date.now;
     this.#inFlight = new LoadBudget(options.inFlightBytes);
@@ -546,6 +551,29 @@ export class CloudView {
     if (this.#maskJudge !== null) syncNodeMask(points, this.#maskJudge, this.#maskGeneration, tree === undefined || box === null ? null : { box: siteBox(box, tree.matrix), min: box.min, matrix: tree.source.matrix });
   }
 
+  /** 重なりの整理の表を替える(§74.4.3)。前の印は外さず、入の間は次の描画から見えているノードを点の上限ずつ当て直す。null は全ノードの印を外す。 */
+  setOverlapJudge(judge: OverlapJudge | null): void {
+    this.#overlap.setJudge(judge, [...this.#cache.values()].map((n) => n.value));
+    this.#events.changed();
+  }
+
+  /** 重なりの整理の入切(共有の uOverlapOn。§74.4.2)。切の間は印を作らず、入にすると今の世代でない見えているノードを当てる。 */
+  setOverlapOn(on: boolean): void {
+    this.#overlap.setOn(on);
+    this.#events.changed();
+  }
+
+  /** 見えているノードの重なりの整理の印(入で表があるときだけ数える。試験の口。§74.4.3)。 */
+  get overlapStats(): { applied: boolean; marked: number; dropped: number } {
+    return this.#overlap.stats([...shownNodes(this.#cache.values(), this.#trees, this.#groups)].map((s) => s.points));
+  }
+
+  /** ノードの重なりの整理の置き場(データセットの id・ノードの隅・データセットの行列)。 */
+  #overlapPlace(k: string): OverlapPlace {
+    const tree = this.#trees.get(datasetOf(k));
+    return tree === undefined ? null : { datasetId: datasetOf(k), min: nodeBox(tree.rootBox, k.slice(k.indexOf('/') + 1)).min, matrix: tree.source.matrix };
+  }
+
   /** 今描いているノード(仮の高さを求める。§11.7。計測の drawnNodes とは形が違う)。 */
   volumeDrawnNodes(): VolumeDrawnNode[] {
     const out: VolumeDrawnNode[] = [];
@@ -588,7 +616,7 @@ export class CloudView {
 
   /** 今見せているノード(詳細設計 §13.5.2)。配列は写さず参照を渡す。法線は拾う側の判定に使う(§12.12.3)。 */
   drawnNodes(): DrawnNode[] {
-    return [...shownNodes(this.#cache.values(), this.#trees, this.#groups)].map(drawnNode);
+    return [...shownNodes(this.#cache.values(), this.#trees, this.#groups)].map((s) => drawnNode(s, this.#overlap.drops(s.points)));
   }
 
   /** 今見せているノードと法線(ドールハウスの試験の口が裏側の点を数える。詳細設計 §12.12.2)。 */
@@ -677,6 +705,7 @@ export class CloudView {
     this.#cancelLoads((k, l) => !l.decoding && !selectedKeys.has(k) && !proxyKeys.has(k));
     for (const n of this.#cache.values()) n.value.visible = selectedKeys.has(n.key) && this.#uploaded.has(n.key);
     if (this.#maskJudge !== null) this.#maskStale = true; // 新しく見えたノードは次の描画の前にマスクの判定を当てる(§73.16.4)。
+    this.#overlap.touch(); // 重なりの整理の印も同じ(§74.4.3)。
     this.#evict(this.#retainedLimit - this.#treeBytes());
     this.#pump();
     this.#stats();
@@ -701,7 +730,8 @@ export class CloudView {
    */
   flushUploads(): number {
     if (this.#uploads.length === 0) {
-      if (this.#syncMaskStep()) this.#events.changed();
+      const maskLeft = this.#syncMaskStep();
+      if (this.#overlap.step(this.#cache.values(), (k) => this.#overlapPlace(k)) || maskLeft) this.#events.changed();
       return 0;
     }
     const batch = this.#uploads.splice(0, MAX_NODE_UPLOADS);
@@ -717,11 +747,13 @@ export class CloudView {
       this.#uploaded.add(u.key);
       n.value.visible = this.#selectedKeys.has(u.key) && !this.#hidden.has(datasetOf(u.key));
       if (n.value.visible) this.#syncMask(u.key, n.value); // 見せる前にマスクの判定を当てる(§73.16.4)。
+      if (n.value.visible && this.#overlap.applied) this.#overlap.sync(n.value, this.#overlapPlace(u.key)); // 重なりの整理の印も(§74.4.3)。
     }
     const maskLeft = this.#syncMaskStep();
+    const overlapLeft = this.#overlap.step(this.#cache.values(), (k) => this.#overlapPlace(k));
     this.#pump();
     this.#stats();
-    if (this.#uploads.length > 0 || maskLeft) this.#events.changed();
+    if (this.#uploads.length > 0 || maskLeft || overlapLeft) this.#events.changed();
     return batch.length;
   }
 
@@ -934,6 +966,7 @@ export class CloudView {
   #disposePoints(points: Points): void {
     this.#originals.delete(points.name);
     disposeNodeMask(points);
+    disposeNodeOverlap(points);
     points.removeFromParent();
     points.geometry.dispose();
     (points.material as ShaderMaterial).dispose();

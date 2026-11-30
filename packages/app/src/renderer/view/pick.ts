@@ -1,6 +1,7 @@
-// 点を拾う(詳細設計 §13.5、3D モデルのメッシュは §14.6.3、平行投影は §53.7、描画で描かない点を拾わないのは §12.12.3)。拾える形状を Pickable の口にまとめ、点群は描いているノードの点を CPU で画面へ写して、カーソルの半径の中で最も手前の点を選ぶ。
+// 点を拾う(詳細設計 §13.5、3D モデルのメッシュは §14.6.3、平行投影は §53.7、描画で描かない点を拾わないのは §12.12.3、重なりの整理の負けの点を拾わないのは §74.4.4)。拾える形状を Pickable の口にまとめ、点群は描いているノードの点を CPU で画面へ写して、カーソルの半径の中で最も手前の点を選ぶ。
 // 行列はノードごとに倍精度で合成してから点を写す(サイト座標が原点から遠くても画面の位置の誤差を px の桁に入れない)。three と DOM を持たない。
 import type { Box3, Vec3 } from '../../shared/node-box.ts';
+import { OVERLAP_MARK } from '../../shared/overlap-grid.ts';
 import { normalMatrix } from './dollhouse-cull.ts';
 import type { HideShape } from './hide-volume.ts';
 import { type DrawState, NO_HIDE, hideViewOf, hidesNothing, isPointHidden, siteNormal } from './pick-hidden.ts';
@@ -86,6 +87,8 @@ export interface DrawnNode {
   readonly colors: ArrayLike<number>;
   /** 点の法線(Int8 × 127、3 項目ずつ。データセット座標の向き)。無ければ null か省く(ドールハウスの判定を当てない。§12.12.3)。 */
   readonly normals?: Int8Array | null;
+  /** 重なりの整理の点の印(1 点 1 バイト。OVERLAP_MARK)。入で印のあるノードだけが持ち、負けの点は拾わない(詳細設計 §74.4.4)。 */
+  readonly drops?: Uint8Array | null;
 }
 
 /** 全部の当たりのうち奥行きが最小のもの。同じ奥行きなら列の先。 */
@@ -164,7 +167,9 @@ export function pickCloudPoint(nodes: readonly DrawnNode[], query: PickQuery, st
     const m = multiply(query.viewProjection, st);
     const p = node.positions;
     const hidden = hiddenTest(node, query, state);
+    const drops = node.drops ?? null;
     for (let i = 0, o = 0; i < node.count; i++, o += 3) {
+      if (drops !== null && drops[i] === OVERLAP_MARK.drop) continue;
       const lx = p[o]!;
       const ly = p[o + 1]!;
       const lz = p[o + 2]!;
@@ -200,7 +205,9 @@ function pickCloudPointOrtho(nodes: readonly DrawnNode[], query: PickQuery, mete
     const m = multiply(query.viewProjection, st);
     const p = node.positions;
     const hidden = hiddenTest(node, query, state);
+    const drops = node.drops ?? null;
     for (let i = 0, o = 0; i < node.count; i++, o += 3) {
+      if (drops !== null && drops[i] === OVERLAP_MARK.drop) continue;
       const lx = p[o]!;
       const ly = p[o + 1]!;
       const lz = p[o + 2]!;
