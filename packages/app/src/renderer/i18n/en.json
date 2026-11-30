@@ -2927,8 +2927,7 @@
       "invalid": "The project file cannot be read ({code}).",
       "error": "The project file could not be loaded.",
       "reset": "Start a new project",
-      "reload": "Reload",
-      "masks2d": "{count} mask(s) drawn on panoramas (applied on export)"
+      "reload": "Reload"
     },
     "field": {
       "fileName": "file name",
@@ -2939,8 +2938,20 @@
     "command": {
       "deleteSelected": "Delete selected masks"
     },
+    "add": {
+      "volume": "Volume (3D)",
+      "panoRect": "Draw on panorama (rectangle)",
+      "panoPolygon": "Draw on panorama (polygon)",
+      "panoOnly": "Available in the panorama view"
+    },
     "row": {
       "unreadable": "Cannot be edited because its shape cannot be read"
+    },
+    "panoRow": {
+      "heading": "Panorama masks",
+      "missing": "(Panorama not found)",
+      "hidden": "(Panorama not shown)",
+      "cannotOpen": "Not available because the panorama it was drawn on cannot be opened"
     },
     "notice": {
       "migrated": "The project was converted from an older version. It will be saved in the new version next time.",

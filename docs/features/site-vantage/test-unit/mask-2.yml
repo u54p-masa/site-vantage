@@ -53,15 +53,15 @@ cases:
     expected: "既定は rows と同じ参照。要約は 'mask.method.fill / mask.cloud.blur'。絞り込みで c・b、asc で c・a・b、desc で b・a・c。行はチェック・名前・要約・目・編集の順で、ダブルクリック・載せる・離れるの結び付けがあり、除去の入切は無い"
   - id: UT-9425
     type: blackbox
-    title: "「追加」は canEdit 偽で押せず、押すと startCreate(null)。編集は startEdit(id)。shape が null の行・直している行の編集は押せない。status が off・loading の間は追加を押せず一覧を出さない"
+    title: "「追加」は canEdit 偽で押せず、メニューの「区画(3D)」を押すと startCreate(null)(4c で「追加」はメニューを開く。§73.24.2)。編集は startEdit(id)。shape が null の行・直している行の編集は押せない。status が off・loading の間は追加を押せず一覧を出さない"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/app/mask-panel.ts の MaskPanel.add・edit・editDisabled・listed・editingId"
-    design_ref: "detailed-design.md §73.5.1, detailed-design.md §73.5.2"
+    design_ref: "detailed-design.md §73.5.1, detailed-design.md §73.5.2, detailed-design.md §73.24.2"
     spec_file: packages/app/test/renderer/app/mask-panel.test.ts
     implemented: true
-    input: "canEdit 真・偽、行 a と shape が null の行 u、status off・loading、客が mask の編集のセッション"
+    input: "mask-add・mask-add-volume の原文、canEdit 真・偽、行 a と shape が null の行 u、status off・loading、客が mask の編集のセッション"
     expected: "canEdit 真で startCreate(null) と startEdit('a') だけ(u は押せない)。偽では何も呼ばない。off・loading は listed 偽。editingId は editing が真のときだけ 'a'"
   - id: UT-9426
     type: blackbox
@@ -89,16 +89,16 @@ cases:
     expected: "一覧を出さず、項目の文は fileName と serial を区切りでつなぐ。mismatch・invalid に resetProject()(reset を呼ぶ)、error は reload だけで reset のボタンが無い。追加は呼ばない。文言が ja・en に在る"
   - id: UT-9428
     type: blackbox
-    title: "masks2dCount が 0 より大きいときだけ件数の行を出す"
+    title: "2D のマスクの件数の行を出さない(4c でパノラマのマスクの一覧に置き換えた)"
     origin: agent
     status: active
     priority: medium
     target: "src/renderer/app/mask-panel.ts の 2D のマスクの件数の行"
-    design_ref: "detailed-design.md §73.5.2"
+    design_ref: "detailed-design.md §73.5.2, detailed-design.md §73.24.1"
     spec_file: packages/app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: "テンプレートと辞書"
-    expected: "@if (mask.masks2dCount() > 0) の中に mask.panel.masks2d の行。ja は「パノラマに描いたマスク {count} 件(書き出しには当たります)」"
+    expected: "テンプレートに mask-masks2d と masks2dCount が無い。辞書(ja・en)に mask.panel.masks2d が無い"
   - id: UT-9429
     type: blackbox
     title: "客が mask で dock が embed なら区画の中に操作パネルを出す。客がいない・客が別・dock が float なら出さない"

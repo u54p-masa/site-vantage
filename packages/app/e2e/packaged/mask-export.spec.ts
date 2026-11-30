@@ -154,6 +154,7 @@ test('配布物から書き出す: 見本の bundle を開き、点群の上に�
   await expect(a.testId('mask-empty')).toBeVisible({ timeout: WAIT_MS });
   await expect(a.testId('mask-add')).not.toHaveAttribute('aria-disabled', 'true');
   await a.testId('mask-add').click();
+  await a.testId('mask-add-volume').click();
   const save = op(a, 'hide-volume-save');
   await expect(save).toHaveAttribute('aria-disabled', 'true');
   // 置く前は[保存]が押せない(notPlaced)。3D ビューの中央から外へ格子に押し、置けて[保存]が押せるようになったところで止める。

@@ -1,6 +1,7 @@
 # test-unit.yml の分割パーツ(マスクの続き 7。統合の手順 4c: パノラマの 2D マスク)。帯は UT-9683 から。前は mask-7.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 6(UT-9683〜UT-9697): 写真の上の見せ方と入力(§73.23)。
+# タスク 7(UT-9698〜UT-9704): 区画「マスク」の追加のメニューとパノラマのマスクの一覧(§73.24。detailed-design/mask-pano-2.md)。
 cases:
   - id: UT-9683
     type: blackbox
@@ -182,3 +183,87 @@ cases:
     implemented: true
     input: "中点のドラッグの途中にセッションを null・別のセッションへ替えて frame・up・cancel。頂点のドラッグの間の Delete・Backspace、離した後の Delete"
     expected: "setShape・reject・selectVertex は呼ばれず dragging が偽。ドラッグの間は偽で 5 点のまま、離した後は真で 4 点"
+  - id: UT-9698
+    type: blackbox
+    title: "パノラマのマスクの行は、名前の無いマスクを一覧の順の「パノラマのマスク N」、要約を「ぼかす 1.0°」「べた塗り」、描いたパノラマを「データセットの名前 #番号」・「(パノラマが見つかりません)」・「(表示していないパノラマ)」で書き、開けるのは ok だけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-pano-rows.ts の maskPanoRows・maskPanoSummary・maskPanoPlaceText"
+    design_ref: "detailed-design.md §73.24.1"
+    spec_file: packages/app/test/renderer/app/mask-pano-rows.test.ts
+    implemented: true
+    input: "名前の無い・名前のある・空の名前のマスク。ぼかす(強さ無し・0.25)・モザイク 2・べた塗り。imageId が開ける・null・開けない・データセットの行が無い"
+    expected: "名前は パノラマのマスク 1・社員の顔・パノラマのマスク 3。要約は ぼかす 1.0°・ぼかす 0.3°・モザイク 2.0°・べた塗り。欄は 1F 東 #12・2F #3・missing・hidden・データセット 9 #1、canOpen は ok だけ真。辞書に欄の文と見出し"
+  - id: UT-9699
+    type: blackbox
+    title: "「追加 ▾」は押すとメニューを開き、区画(3D)・パノラマに描く(矩形)・(多角形)の順に出す。パノラマの 2 つは点群の表示では押せず「パノラマの表示で使えます」。canEdit が偽なら開かない。外の押下で閉じる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の toggleAddMenu・add・addPano・panoAddDisabled・panoAddTip・onDocumentPointer"
+    design_ref: "detailed-design.md §73.24.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "点群の表示・パノラマの表示で各項目を押す。canEdit 偽。中・外の押下。原文と辞書"
+    expected: "点群の表示ではパノラマの項目が押せず呼ばない。区画(3D)は startCreate(null)、パノラマの表示では startPanoCreate(rect / polygon)を呼んでメニューを閉じる。canEdit 偽で開かない。外の押下で閉じ中では閉じない。原文の 3 項目の順・role・aria-disabled・ツールチップ。辞書の 4 つの文"
+  - id: UT-9700
+    type: blackbox
+    title: "一覧は 3D の区画の後に見出し「パノラマのマスク」(見せる行が 1 件以上のときだけ)と行を出す。見つからない・表示していない行はダブルクリックと編集を押せず、チェックと削除はできる。開ける行はダブルクリックで viewPano、編集で startPanoEdit"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の panoRows・panoPlace・panoEditDisabled・onPanoRowDblclick・editPano とテンプレート"
+    design_ref: "detailed-design.md §73.24.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "開ける・null・表示していないマスクの行でダブルクリック・編集・チェックして削除。ボタンの上のダブルクリック。直している行。原文"
+    expected: "開けない行は何も呼ばず、チェックした 2 つは removeMany へ。開ける行は viewPano(p1)・startPanoEdit(p1)、ボタンの上は捨てる、直している行と canEdit 偽は編集を押せない。原文の見出しの条件と位置、行の 6 つの欄の順、件数の行が無いこと"
+  - id: UT-9701
+    type: blackbox
+    title: "名前の絞り込み・並び・すべて・表示・隠す・削除は 3D の区画とパノラマのマスクを合わせた全体に効き、直しているパノラマのマスクは削除から外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の visiblePanoRows・hasAny・checkedIds・selectAll・bulkOutline・bulkDelete"
+    design_ref: "detailed-design.md §73.24.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "3D の区画 2 つとパノラマのマスク 3 つに絞り込み BETA・並び asc・絞り込みの上ですべて・表示・削除(p2 を直している)。3D の区画が 0 件"
+    expected: "絞り込みは a と p1、並びは a,b と p2,p1,p3。すべては両方の 5 つ、setOutlinedMany は 5 つ、removeMany は a,b,p1,p3 で p2 のチェックが残る。3D が 0 件でも hasAny が真"
+  - id: UT-9702
+    type: blackbox
+    title: "MaskService: removeMany は 3D の区画と 2D のマスクを合わせた数で確かめて 1 回の maskSave で両方から消し(直しているマスクは外す)、輪郭・ホバーはパノラマのマスクの id を受けて既定は出さない。viewPano は描いたパノラマを形の中心の向きで開く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の removeMany・setOutlined・setOutlinedMany・setHover・viewPano"
+    design_ref: "detailed-design.md §73.24.3"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "区画 v1・v2 とマスク p1・p2 で removeMany(v1, p2, gone)・(p1)。p1 を直す間の removeMany。輪郭・ホバーの入切と削除の後。viewPano(p2・lost・none・開けない)"
+    expected: "確かめは 2 件・1 件、maskSave は 1 回ずつで区画 v2 とマスク p1 → 空、残すマスクは読んだ値のまま。直しているマスクだけなら確かめず偽。輪郭は読んだ直後に空でパノラマの id を受け、消したマスクの輪郭とホバーは外れ区画だけの削除でマスクの輪郭は残る。viewPano は open(PANO_2, { target: latLonTarget(中心) })、今のパノラマでも開き直し、見つからない・開けないは偽"
+  - id: UT-9703
+    type: blackbox
+    title: "パノラマが見つからないマスクがあると(exportBlock が mask2dTarget)「書き出し…」を押せず、ツールチップに「パノラマが見つからないマスクがあります」"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の exportBlockText・runExport と辞書"
+    design_ref: "detailed-design.md §73.24.5"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "imageId が null のマスクと exportBlock mask2dTarget で runExport"
+    expected: "exportBlockText が mask.export.block.mask2dTarget で exportRun を呼ばない。日本語の文がその文"
+  - id: UT-9704
+    type: blackbox
+    title: "メニュー・行の編集からパノラマのマスクのセッションを始めたら、埋め込みの姿なら右パネルの区画「マスク」を開いたままにする(開いていれば書かない。float・始められなければ書かない)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の addPano・editPano・#showEmbedded"
+    design_ref: "detailed-design.md §73.24.4"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "右パネルが閉じている・mask・hideVolume の区画で addPano・editPano。始められない・dock が float"
+    expected: "閉じている・別の区画なら panels.right を { open: true, section: mask } にする patch が 1 回ずつ、mask の区画なら書かない。始められない・float は書かない"

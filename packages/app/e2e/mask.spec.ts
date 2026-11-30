@@ -133,6 +133,7 @@ test('FT-5045 追加 → 点群をクリック → 保存で行が 1 つ増え�
   const { app: a, path } = await openWithMask('FT-5045');
   // 共有の操作パネルの題は客(マスク)の文言(詳細設計 §62.28.2)。置く前のセッションで見て、キャンセルしてから追加の手順を通す。
   await a.testId('mask-add').click();
+  await a.testId('mask-add-volume').click();
   await expect(op(a, 'hide-volume-ops-title')).toHaveText('マスクを追加');
   await op(a, 'hide-volume-cancel').click();
   await expect.poll(async () => (await maskProbe(a))?.editing ?? null, { timeout: 15_000 }).toBe(false);
@@ -207,6 +208,7 @@ test('FT-5047 スペースクリアのセッションの間は、マスクの「
   // マスクのセッションの間: スペースクリアの「追加」と行の編集が押せない。
   await openMaskSection(a);
   await a.testId('mask-add').click();
+  await a.testId('mask-add-volume').click();
   await expect.poll(async () => (await maskProbe(a))?.editing ?? null, { timeout: 15_000 }).toBe(true);
   await a.openSection('hideVolume');
   expect(await ariaDisabled(a.testId('hide-volume-add'))).toBe(true);

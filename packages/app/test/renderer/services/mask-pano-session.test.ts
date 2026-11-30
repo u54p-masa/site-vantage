@@ -1,4 +1,4 @@
-// パノラマの 2D マスクのセッション(詳細設計 §73.21。単体試験仕様 test-unit/mask-7.yml の UT-9663〜UT-9670)。
+// パノラマの 2D マスクのセッション(詳細設計 §73.21。単体試験仕様 test-unit/mask-7.yml の UT-9663〜UT-9670)と、区画の一覧の操作(§73.24.3。mask-8.yml の UT-9702)。
 // MaskService の startPanoCreate・startPanoEdit・effectiveMasks2d と、MaskPanoSession の置き方・パノラマの移り・保存を、
 // 本物の HideVolumeService(実物の SettingsService と NoticeService)と作り物の bridge・パノラマの表示の上で確かめる。
 import { signal } from '@angular/core';
@@ -76,11 +76,12 @@ function harness() {
     return true;
   });
   let n = 0;
+  const confirmRemoveMany = vi.fn(async (_count: number) => true);
   const mask = new MaskService({
     bridge,
     hide,
     nameFor: (k) => `マスク ${k}`,
-    confirmRemoveMany: async () => true,
+    confirmRemoveMany,
     confirmReset: async () => true,
     confirmOverwrite: async () => true,
     openInstance: async () => undefined,
@@ -106,7 +107,7 @@ function harness() {
     saves.shift()!(r);
     await flush();
   };
-  return { mask, hide, kind, currentPano, open, maskSave, openSite, moveTo, answer, setOpenResult: (v: boolean) => (openResult = v) };
+  return { mask, hide, kind, currentPano, open, maskSave, confirmRemoveMany, openSite, moveTo, answer, setOpenResult: (v: boolean) => (openResult = v) };
 }
 
 /** n 回目の保存で渡った 2D のマスクの列。 */
@@ -496,5 +497,104 @@ describe('UT-9674 パノラマのプレビューは MaskService.effectiveMasks2d
     const src = readFileSync(join(process.cwd(), 'src/renderer/services/mask-preview.service.ts'), 'utf8');
     expect(src).toContain('masks2d: deps.mask.effectiveMasks2d(),');
     expect(src).not.toContain('deps.mask.masks2d()');
+  });
+});
+
+/** 3D の区画(まとめての削除で 2D のマスクと一緒に消す)。 */
+const VOL = (id: string): Volume => ({ id, name: id, shape: { type: 'rect', center: [1, 2], width: 2, depth: 1, rotationDeg: 0 }, zBottom: 0, zTop: 2, panorama: { method: 'gaussian' }, pointCloud: { method: 'cut' } });
+
+describe('UT-9702 区画の一覧の操作はパノラマのマスクにも効く: まとめての削除は 3D の区画と合わせた数で確かめ 1 回の保存で消す。輪郭・ホバーはパノラマのマスクの id を受ける。viewPano は描いたパノラマへ移り形の中心を向く(詳細設計 §73.24.3)', () => {
+  it('removeMany: 両方を合わせた数で確かめ、1 回の maskSave で両方から消す。直しているパノラマのマスクは外す', async () => {
+    const h = harness();
+    await h.openSite(ready([UNNAMED, NAMED], [VOL('v1'), VOL('v2')]));
+    const removing = h.mask.removeMany(['v1', 'p2', 'gone']);
+    await flush();
+    expect(h.confirmRemoveMany).toHaveBeenCalledWith(2);
+    expect(h.maskSave).toHaveBeenCalledTimes(1);
+    expect(h.maskSave.mock.calls[0]![1].map((v) => v.id)).toEqual(['v2']);
+    // 残す 2D のマスクは読んだ値のまま(知らない項目も残す)。
+    expect(savedPano(h)).toEqual([UNNAMED]);
+    await h.answer(ok(null));
+    expect(await removing).toBe(true);
+    expect(h.mask.volumes().map((v) => v.id)).toEqual(['v2']);
+    expect(h.mask.masks2d().map((m) => m.id)).toEqual(['p1']);
+    // 2D のマスクだけを消すときも 1 回で書き、3D の区画はそのまま。
+    const only = h.mask.removeMany(['p1']);
+    await flush();
+    expect(h.confirmRemoveMany).toHaveBeenLastCalledWith(1);
+    expect(h.maskSave.mock.calls[1]![1].map((v) => v.id)).toEqual(['v2']);
+    expect(savedPano(h, 1)).toEqual([]);
+    await h.answer(ok(null));
+    expect(await only).toBe(true);
+  });
+
+  it('removeMany: 直しているパノラマのマスクは数えず消さない(それだけなら確かめを出さない)', async () => {
+    const h = harness();
+    await h.openSite(ready([UNNAMED, NAMED]));
+    expect(await h.mask.startPanoEdit('p1')).toBe(true);
+    expect(await h.mask.removeMany(['p1'])).toBe(false);
+    expect(h.confirmRemoveMany).not.toHaveBeenCalled();
+    const removing = h.mask.removeMany(['p1', 'p2']);
+    await flush();
+    expect(h.confirmRemoveMany).toHaveBeenCalledWith(1);
+    expect(savedPano(h).map((m) => m.id)).toEqual(['p1']);
+    await h.answer(ok(null));
+    expect(await removing).toBe(true);
+  });
+
+  it('setOutlined・setOutlinedMany・setHover はパノラマのマスクの id を受け、読み込んだ直後は輪郭を出さない。消したマスクの輪郭とホバーは外す', async () => {
+    const h = harness();
+    await h.openSite(ready([UNNAMED, NAMED], [VOL('v1')]));
+    // 既定は新しく読んだ区画と同じ(出さない)。
+    expect([...h.mask.outlined()]).toEqual([]);
+    h.mask.setOutlined('p1', true);
+    expect([...h.mask.outlined()]).toEqual(['p1']);
+    h.mask.setOutlinedMany(['v1', 'p2', 'gone'], true);
+    expect([...h.mask.outlined()].sort()).toEqual(['p1', 'p2', 'v1']);
+    h.mask.setOutlinedMany(['p1', 'p2'], false);
+    expect([...h.mask.outlined()]).toEqual(['v1']);
+    h.mask.setOutlined('gone', true);
+    expect([...h.mask.outlined()]).toEqual(['v1']);
+    h.mask.setHover('p2');
+    expect(h.mask.hoverId()).toBe('p2');
+    h.mask.setHover('gone');
+    expect(h.mask.hoverId()).toBeNull();
+    h.mask.setOutlined('p2', true);
+    h.mask.setHover('p2');
+    // 消したマスクの輪郭とホバーは外し、残る区画の輪郭は残す。
+    const removing = h.mask.removeMany(['p2']);
+    await flush();
+    await h.answer(ok(null));
+    expect(await removing).toBe(true);
+    expect([...h.mask.outlined()]).toEqual(['v1']);
+    expect(h.mask.hoverId()).toBeNull();
+    // 3D の区画の保存(区画だけの削除)でも、パノラマのマスクの輪郭は残す。
+    h.mask.setOutlined('p1', true);
+    const vol = h.mask.removeMany(['v1']);
+    await flush();
+    await h.answer(ok(null));
+    expect(await vol).toBe(true);
+    expect([...h.mask.outlined()]).toEqual(['p1']);
+  });
+
+  it('viewPano: 描いたパノラマを形の中心の向き(target)で開く。見つからない・開けないなら偽', async () => {
+    const h = harness();
+    const lost: MaskPanoView = { ...NAMED, id: 'lost', mask: { ...NAMED.mask, id: 'lost' }, imageId: null };
+    await h.openSite(ready([UNNAMED, NAMED, lost]));
+    h.kind.set('cloud');
+    expect(await h.mask.viewPano('p2')).toBe(true);
+    // 中心 (lat 10/3, lon 35) を、四元数が単位の地点の位置から向く(latLonTarget と同じ点)。
+    const opts = h.open.mock.calls[0]![1] as { target: readonly [number, number, number] };
+    const { latLonTarget } = await import('../../../src/renderer/view/pano-mask-project.ts');
+    expect(h.open).toHaveBeenCalledWith(PANO_2, { target: latLonTarget(viewPano(PANO_2), [10 / 3, 35]) });
+    expect(opts.target.every(Number.isFinite)).toBe(true);
+    // 今のパノラマでも向きを替える(開き直す)。
+    expect(await h.mask.viewPano('p2')).toBe(true);
+    expect(h.open).toHaveBeenCalledTimes(2);
+    expect(await h.mask.viewPano('lost')).toBe(false);
+    expect(await h.mask.viewPano('none')).toBe(false);
+    expect(h.open).toHaveBeenCalledTimes(2);
+    h.setOpenResult(false);
+    expect(await h.mask.viewPano('p1')).toBe(false);
   });
 });

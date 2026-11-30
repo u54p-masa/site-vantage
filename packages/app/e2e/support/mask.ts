@@ -84,7 +84,9 @@ export async function openMaskSection(a: AppHandle): Promise<void> {
 export async function addMaskAtCenter(a: AppHandle): Promise<void> {
   const before = await a.testId('mask-row').count();
   await expect(a.testId('mask-add')).not.toHaveAttribute('aria-disabled', 'true');
+  // 「追加 ▾」のメニューの「区画(3D)」(詳細設計 §73.24.2)。
   await a.testId('mask-add').click();
+  await a.testId('mask-add-volume').click();
   await expect.poll(async () => (await session(a))?.placed ?? null, { message: '置く前のセッションが始まらない', timeout: 15_000 }).toBe(false);
   const box = (await a.testId('view-canvas').boundingBox())!;
   const w = Math.floor(box.width);

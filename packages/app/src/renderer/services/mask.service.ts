@@ -478,7 +478,7 @@ export class MaskService {
    * 列を書く(順に流す)。build は書き始めるときの volumes から列を作る(null なら書かずに偽)。
    * 待つ間・書き始める前に読み直し(サイトの切り替え・reset)が走ったら捨てて偽。失敗(reject を含む)は notice に saveFailed を入れて偽。成功したら volumes を替え(none なら ready にする)、輪郭を残る区画に絞る。
    */
-  #write(site: MaskSite, build: (list: readonly Volume[]) => readonly Volume[] | null, panoNext?: readonly MaskPanoSave[]): Promise<boolean> {
+  #write(site: MaskSite, build: (list: readonly Volume[]) => readonly Volume[] | null, panoNext?: readonly MaskPanoSave[] | ((list: readonly MaskPanoView[]) => readonly MaskPanoSave[])): Promise<boolean> {
     const generation = this.#generation;
     return this.#enqueue(async () => {
       if (generation !== this.#generation) return false;
@@ -488,7 +488,8 @@ export class MaskService {
       if (next === null) return false;
       // 約束そのものの失敗(bridge の reject)も、Result の失敗と同じく saveFailed(other)にする(黙って何もしない姿にしない)。
       // 2D のマスクは、渡されなければ今の値をそのまま書き戻す(書き始めるときの値。前の書き込みの結果に重ねる)。
-      const masks2d = panoNext ?? this.#masks2d();
+      // 関数なら書き始めるときの値から作る(まとめての削除。§73.24.3)。
+      const masks2d = typeof panoNext === 'function' ? panoNext(this.#masks2d()) : (panoNext ?? this.#masks2d());
       const r = await this.#deps.bridge.maskSave(site.handle, next, masks2d).catch(() => null);
       if (generation !== this.#generation) return false;
       if (r === null || !r.ok) {
@@ -496,10 +497,10 @@ export class MaskService {
         return false;
       }
       if (status === 'none') this.#status.set('ready');
-      this.#applySaved(next);
       // 読んだ(知っている)id の imageId は、前の値を保つ(main は読んだ target を使い、送られた imageId は見ないため)。
       const known = new Map(this.#masks2d().map((m) => [m.id, m.imageId]));
       this.#masks2d.set(masks2d.map((m) => (known.has(m.id) ? { ...m, imageId: known.get(m.id)! } : m)));
+      this.#applySaved(next);
       return true;
     });
   }
@@ -519,7 +520,8 @@ export class MaskService {
     // 保存の失敗の知らせだけを消す(読み替え・読めない形の知らせは残す)。
     if (this.#notice()?.kind === 'saveFailed') this.#notice.set(null);
     this.#volumes.set(next);
-    const ids = new Set(next.map((v) => v.id));
+    // 輪郭とホバーは 3D の区画とパノラマのマスクの両方の id を持つ(§73.24.3)。残る id に絞る。
+    const ids = this.#knownIds();
     const cur = this.#outlined();
     if ([...cur].some((id) => !ids.has(id))) this.#outlined.set(new Set([...cur].filter((id) => ids.has(id))));
     if (this.#hoverId() !== null && !ids.has(this.#hoverId()!)) this.#hoverId.set(null);
@@ -657,23 +659,32 @@ export class MaskService {
 
   // ---- 一覧 ----
 
-  /** まとめての削除(§73.4.3)。編集中の区画は外す。確認が真なら残りを保存して真。 */
+  /**
+   * まとめての削除(§73.4.3・§73.24.3)。ids は 3D の区画とパノラマのマスクの id を混ぜてよい。編集中の区画と、セッションで直しているパノラマのマスクは外す。
+   * 確認は両方を合わせた数で 1 回聞き、真なら残りを 1 回の mask:save で書いて真。パノラマのマスクを消さないときは、2D のマスクを今の値のまま書き戻す。
+   */
   async removeMany(ids: readonly string[]): Promise<boolean> {
     const site = this.#site;
     const status = this.#status();
     if (site === null || !site.mask || (status !== 'none' && status !== 'ready') || this.#busy()) return false;
     const set = new Set(ids);
-    const editingId = this.#editingId();
-    const targets = this.#volumes().filter((v) => set.has(v.id) && v.id !== editingId);
+    const targets = this.#removable(set);
     if (targets.length === 0) return false;
     const generation = this.#generation;
     if (!(await this.#deps.confirmRemoveMany(targets.length))) return false;
-    // 確認を待つ間に読み直した・書き出しを始めたら消さない。編集を始めた区画は消さない。
+    // 確認を待つ間に読み直した・書き出しを始めたら消さない。編集を始めた区画・マスクは消さない。
     if (generation !== this.#generation || this.#busy()) return false;
-    const now = this.#editingId();
-    const drop = new Set(targets.map((v) => v.id).filter((id) => id !== now));
+    const drop = new Set(this.#removable(new Set(targets)));
     if (drop.size === 0) return false;
-    return this.#write(site, (list) => list.filter((v) => !drop.has(v.id)));
+    const panoDrop = this.#masks2d().some((m) => drop.has(m.id));
+    return this.#write(site, (list) => list.filter((v) => !drop.has(v.id)), panoDrop ? (list) => list.filter((m) => !drop.has(m.id)) : undefined);
+  }
+
+  /** ids のうち今消せるもの(3D の区画は編集中の区画を、パノラマのマスクはセッションで直しているマスクを除く。一覧の順で、区画が先)。 */
+  #removable(ids: ReadonlySet<string>): readonly string[] {
+    const editingId = this.#editingId();
+    const panoEditing = this.#panoSession()?.start.id ?? null;
+    return [...this.#volumes().filter((v) => ids.has(v.id) && v.id !== editingId), ...this.#masks2d().filter((m) => ids.has(m.id) && m.id !== panoEditing)].map((x) => x.id);
   }
 
   /**
@@ -695,14 +706,19 @@ export class MaskService {
     await this.#reload();
   }
 
-  /** 輪郭の入切(一覧に無い ID は受けない)。 */
+  /** 輪郭の入切(一覧に無い ID は受けない。パノラマのマスクの id も受ける。§73.24.3)。 */
   setOutlined(id: string, on: boolean): void {
-    if (this.#volumes().some((v) => v.id === id)) this.#setOutlinedIds([id], on);
+    if (this.#knownIds().has(id)) this.#setOutlinedIds([id], on);
+  }
+
+  /** 3D の区画とパノラマのマスクの id(輪郭とホバーが受ける id。どちらも uuid で重ならない。§73.24.3)。 */
+  #knownIds(): ReadonlySet<string> {
+    return new Set([...this.#volumes().map((v) => v.id), ...this.#masks2d().map((m) => m.id)]);
   }
 
   /** まとめての輪郭の入切。 */
   setOutlinedMany(ids: readonly string[], on: boolean): void {
-    const known = new Set(this.#volumes().map((v) => v.id));
+    const known = this.#knownIds();
     const targets = ids.filter((id) => known.has(id));
     if (targets.length > 0) this.#setOutlinedIds(targets, on);
   }
@@ -720,7 +736,7 @@ export class MaskService {
 
   /** ホバーを替える(一覧に無い ID は null と同じ)。 */
   setHover(id: string | null): void {
-    const next = id !== null && this.#volumes().some((v) => v.id === id) ? id : null;
+    const next = id !== null && this.#knownIds().has(id) ? id : null;
     if (this.#hoverId() !== next) this.#hoverId.set(next);
   }
 
@@ -733,6 +749,16 @@ export class MaskService {
     }
     const shape = this.rows().find((r) => r.id === id)?.shape ?? null;
     if (shape !== null) this.#deps.hide.viewShape(shape);
+  }
+
+  /**
+   * パノラマのマスクの行のダブルクリック(§73.24.3): 描いたパノラマへ移り、形の中心を向く(視野角は今のまま)。今のパノラマでも向きを替える。
+   * 見つからない(imageId が null)・開けない(表示していないパノラマ)なら偽。
+   */
+  viewPano(id: string): Promise<boolean> {
+    const m = this.#masks2d().find((x) => x.id === id);
+    if (m === undefined || m.imageId === null) return Promise.resolve(false);
+    return this.#openPano(m.imageId, centerOf(m.mask.shape));
   }
 
   // ---- 書き出し(§73.9) ----

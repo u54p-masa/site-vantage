@@ -235,7 +235,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 - 「追加」は `canEdit()` が偽なら押せない。押すと `mask.startCreate(null)`(置く前のセッション。次のクリックで置く道はスペースクリアと同じ)。
 - 一覧(`status` が `none`・`ready` のときだけ): 行は `rows` を名前の絞り込みと並べ替え(`visibleHideVolumes`。`hide-volume-ui.ts` の関数は `{ id, name }` を持つ行なら受ける形にした)を通した順。行はチェック、名前、処理の要約(`maskRowSummary` の 2 つの鍵の文を「 / 」でつなぐ)、輪郭の目(`setOutlined`)、編集のボタン。編集は `canEdit()` が偽・`shape` が null・直している行なら押せない。押すと `startEdit(id)`。行のダブルクリックで `viewVolume`(チェックボックス・ボタンの上は除く)、載せると `setHover(id)`、離れると `setHover(null)`。
 - まとめての削除: 見せている行のうちチェックした行で、直している行を除いたもの(`bulkDeleteTargets`)を `removeMany(ids)`。真が返れば消した ID のチェックを外す。確認は `MaskService` の `confirmRemoveMany`。
-- 一覧の下: `masks2dCount() > 0` のとき「パノラマに描いたマスク N 件(書き出しには当たります)」を 1 行。
+- 一覧の下: (4a・4b)`masks2dCount() > 0` のとき「パノラマに描いたマスク N 件(書き出しには当たります)」を 1 行。4c でこの行を消し、一覧の 3D の区画の後にパノラマのマスクを並べた(詳細設計 §73.24)。
 - 埋め込みの操作パネル: `hide.session()` があり、`hide.guest()?.key === 'mask'` で、`panels.hideVolume.dock` が `'embed'` のとき、一覧の下にスペースクリアの区画と共有の枠 `<sv-hide-volume-embed [heading] [bodyHeight] />`(§62.21.3)を置く。分割ハンドル・箱・見出し・本体(`<sv-hide-volume-ops-panel />`)・ドラッグ・`panels.hideVolume.embedHeight`・`dock` の読み書きは枠が持ち、`data-testid` もスペースクリアと同じ(`hide-volume-embed` ほか。セッションは 1 つなので、2 つの区画が同時に枠を出すことは無い)。見出しの題は `hide.textKey('titleCreate' | 'titleEdit')`。浮かせる窓は今の `<sv-hide-volume-floating />` が客のセッションでもそのまま出す。
 
 #### 73.5.3. 状態の行と知らせの行

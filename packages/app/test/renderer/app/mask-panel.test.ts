@@ -1,5 +1,5 @@
 // 右パネル「マスク」の区画(詳細設計 §73.5・§73.9・§73.13・§73.14。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478・UT-9497、mask-4.yml の UT-9546・UT-9550、
-// mask-5.yml の UT-9566・UT-9568、mask-6.yml の UT-9636、mask-7.yml の UT-9671)。
+// mask-5.yml の UT-9566・UT-9568、mask-6.yml の UT-9636、mask-7.yml の UT-9671、mask-8.yml の UT-9699〜UT-9701・UT-9703・UT-9704)。
 // MaskService と HideVolumeService は作り物(signal と記録する関数)。部品は TestBed なしで注入の文脈で作り、押下の口と computed を試験から呼ぶ。
 // テンプレートは起こさないので、出す条件・押せない条件・押下の結び付けは原文で見る(スペースクリアの区画の試験 hide-volume-sources.test.ts と同じ流儀)。
 import { readFileSync } from 'node:fs';
@@ -13,6 +13,11 @@ import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
 import { MaskService, type MaskExportBlock, type MaskExportState, type MaskNotice, type MaskRow, type MaskStatus } from '../../../src/renderer/services/mask.service.ts';
 import { MaskPreviewService, type MaskCount, type MaskPreviewBlock } from '../../../src/renderer/services/mask-preview.service.ts';
 import { SettingsService, mergeSettings } from '../../../src/renderer/services/settings.service.ts';
+import { PanoViewService, type ViewKind } from '../../../src/renderer/services/pano-view.service.ts';
+import { SiteService } from '../../../src/renderer/services/site.service.ts';
+import type { MaskPanoRow } from '../../../src/renderer/app/mask-pano-rows.ts';
+import type { MaskPanoView } from '../../../src/shared/mask-pano.ts';
+import type { MaskPanoSession } from '../../../src/renderer/services/mask-pano-session.ts';
 import { DEFAULT_SETTINGS, type AppSettings, type SettingsPatch } from '../../../src/shared/bridge-api.ts';
 import type { MaskShape } from '../../../src/shared/mask-volume.ts';
 import { startCreateSession, startEditSession, type HideSession } from '../../../src/renderer/view/hide-volume-session.ts';
@@ -59,6 +64,23 @@ interface PanelView {
   resetProject(): void;
   openFailed(): boolean;
   checked: { (): ReadonlySet<string>; set(v: ReadonlySet<string>): void };
+  addMenu(): boolean;
+  toggleAddMenu(): void;
+  addPano(kind: 'rect' | 'polygon'): void;
+  panoAddDisabled(): boolean;
+  panoAddTip(): string | null;
+  panoRows(): readonly MaskPanoRow[];
+  visiblePanoRows(): readonly MaskPanoRow[];
+  panoPlace(r: MaskPanoRow): string;
+  panoEditDisabled(r: MaskPanoRow): boolean;
+  panoEditingId(): string | null;
+  editPano(r: MaskPanoRow): void;
+  onPanoRowDblclick(r: MaskPanoRow, e: Event): void;
+  onRowDblclick(r: MaskRow, e: Event): void;
+  hasAny(): boolean;
+  deleteDisabled(): boolean;
+  checkedIds(): readonly string[];
+  onDocumentPointer(e: Event): void;
   sort: { (): string; set(v: 'default' | 'asc' | 'desc'): void };
   query: { (): string; set(v: string): void };
 }
@@ -93,7 +115,17 @@ interface Fakes {
   cloudBusy: WritableSignal<boolean>;
   overlayFailed: WritableSignal<boolean>;
   cloudFailed: WritableSignal<boolean>;
+  masks2d: WritableSignal<readonly MaskPanoView[]>;
+  panoSession: WritableSignal<MaskPanoSession | null>;
+  panoKind: WritableSignal<ViewKind>;
+  /** 開けるパノラマの imageId(PanoViewService.panos())。 */
+  shown: WritableSignal<readonly number[]>;
+  /** startPanoCreate・startPanoEdit の応え。 */
+  panoStarts: WritableSignal<boolean>;
 }
+
+/** 「追加 ▾」の包み(外の押下でメニューを閉じるかの判定に使う。contains は中の印を持つ物だけ真)。 */
+const menuWrap = { contains: (n: unknown) => (n as { inside?: boolean } | null)?.inside === true };
 
 function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?: 'embed' | 'float' } = {}): { panel: PanelView; f: Fakes } {
   const calls = vi.fn();
@@ -127,6 +159,11 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     cloudBusy: signal(false),
     overlayFailed: signal(false),
     cloudFailed: signal(false),
+    masks2d: signal([]),
+    panoSession: signal(null),
+    panoKind: signal('cloud'),
+    shown: signal([]),
+    panoStarts: signal(true),
   };
   const preview = {
     counts: f.counts,
@@ -174,7 +211,14 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     exportReveal: () => void calls('exportReveal'),
     exportOpen: f.exportOpen,
     exportDismiss: () => void calls('exportDismiss'),
+    masks2d: f.masks2d,
+    panoSession: f.panoSession,
+    startPanoCreate: (...a: unknown[]) => (calls('startPanoCreate', ...a), f.panoStarts()),
+    startPanoEdit: async (...a: unknown[]) => (calls('startPanoEdit', ...a), f.panoStarts()),
+    viewPano: async (...a: unknown[]) => (calls('viewPano', ...a), true),
   };
+  const panoView = { kind: f.panoKind, panos: computed(() => f.shown().map((imageId) => ({ imageId }))) };
+  const site = { datasets: signal([{ id: 1, label: '1F 東' }]) };
   const hide = {
     session: f.session,
     guest: f.guest,
@@ -190,8 +234,10 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
       { provide: MaskService, useValue: mask },
       { provide: MaskPreviewService, useValue: preview },
       { provide: HideVolumeService, useValue: hide },
+      { provide: PanoViewService, useValue: panoView },
+      { provide: SiteService, useValue: site },
       { provide: I18nService, useValue: { t: (k: string, p?: Record<string, unknown>) => (p === undefined ? k : `${k}${JSON.stringify(p)}`) } satisfies Pick<I18nService, 't'> },
-      { provide: ElementRef, useValue: new ElementRef({ getBoundingClientRect: () => ({ height: 600 }) }) },
+      { provide: ElementRef, useValue: new ElementRef({ getBoundingClientRect: () => ({ height: 600 }), querySelector: () => menuWrap }) },
       { provide: DestroyRef, useValue: { onDestroy: () => () => {} } satisfies Pick<DestroyRef, 'onDestroy'> },
     ],
   });
@@ -233,7 +279,9 @@ describe('UT-9425 「追加」は canEdit 偽で押せず、押すと startCreat
     const rows = [row('a', 'A'), row('u', 'U', { shape: null })];
     const { panel, f } = makePanel({ rows });
     expect(block('mask-add')).toContain('[attr.aria-disabled]="!mask.canEdit() || null"');
-    expect(block('mask-add')).toContain('(click)="add()"');
+    // 「追加」はメニューを開き、今の追加はメニューの「区画(3D)」(§73.24.2。統合の手順 4c で書き直した)。
+    expect(block('mask-add')).toContain('(click)="toggleAddMenu()"');
+    expect(block('mask-add-volume')).toContain('(click)="add()"');
     expect(block('mask-edit')).toContain('[attr.aria-disabled]="editDisabled(v, editing) || null"');
     expect(block('mask-edit')).toContain('(click)="edit(v, editing)"');
     panel.add();
@@ -341,11 +389,12 @@ describe('UT-9427 mismatch・invalid: 知らせと「新しく始める」が出
   });
 });
 
-describe('UT-9428 masks2dCount が 2 なら件数の行が出て、0 なら出ない', () => {
-  it('件数の行', () => {
-    expect(TPL).toMatch(/@if \(mask\.masks2dCount\(\) > 0\) \{\s*<p class="masks2d" data-testid="mask-masks2d">\{\{ i18n\.t\('mask\.panel\.masks2d', \{ count: mask\.masks2dCount\(\) \}\) \}\}<\/p>/);
-    expect(lookup(dict('ja'), 'mask.panel.masks2d')).toBe('パノラマに描いたマスク {count} 件(書き出しには当たります)');
-    expect(typeof lookup(dict('en'), 'mask.panel.masks2d')).toBe('string');
+describe('UT-9428 2D のマスクの件数の行は出さない(4c でパノラマのマスクの一覧に置き換えた。§73.24.1)', () => {
+  it('件数の行が無い', () => {
+    expect(TPL).not.toContain('mask-masks2d');
+    expect(TPL).not.toContain('masks2dCount');
+    expect(lookup(dict('ja'), 'mask.panel.masks2d')).toBeUndefined();
+    expect(lookup(dict('en'), 'mask.panel.masks2d')).toBeUndefined();
   });
 });
 
@@ -713,5 +762,241 @@ describe('UT-9671 よそのセッション(section が mask)があり dock が e
     expect(panel.embedTitle()).toBe('パノラマのマスクを追加');
     f.settings.set(mergeSettings(DEFAULT_SETTINGS, { panels: { hideVolume: { dock: 'float' } } }));
     expect(panel.embedShown()).toBe(false);
+  });
+});
+
+// ---- 統合の手順 4c: パノラマのマスク(詳細設計 §73.24。単体試験仕様 test-unit/mask-8.yml の UT-9699〜UT-9704) ----
+
+const RECT = { type: 'rect', latMin: -10, latMax: 10, lonMin: 0, lonMax: 20 } as const;
+const pv = (id: string, imageId: number | null, name?: string): MaskPanoView => ({ id, mask: { id, ...(name === undefined ? {} : { name }), shape: RECT, panorama: { method: 'gaussian' } }, imageId });
+/** 原文の部分(印 from から to の手前まで)。 */
+const between = (from: string, to: string): string => TPL.slice(TPL.indexOf(from), TPL.indexOf(to, TPL.indexOf(from)));
+const fakeSession = (id: string | null): MaskPanoSession => ({ start: { id } }) as unknown as MaskPanoSession;
+
+describe('UT-9699 「追加 ▾」は押すとメニューを開き、区画(3D)・パノラマに描く(矩形)・(多角形)を出す。パノラマの 2 つは点群の表示では押せず「パノラマの表示で使えます」', () => {
+  it('メニューの開閉と項目の押下', () => {
+    const { panel, f } = makePanel();
+    expect(panel.addMenu()).toBe(false);
+    panel.toggleAddMenu();
+    expect(panel.addMenu()).toBe(true);
+    // 点群の表示: パノラマの 2 つは押せず、押しても始めない(メニューは開いたまま)。
+    expect(panel.panoAddDisabled()).toBe(true);
+    expect(panel.panoAddTip()).toBe('mask.add.panoOnly');
+    panel.addPano('rect');
+    expect(f.calls.mock.calls).toEqual([]);
+    expect(panel.addMenu()).toBe(true);
+    // 区画(3D)は今の「追加」と同じで、メニューを閉じる。
+    panel.add();
+    expect(panel.addMenu()).toBe(false);
+    expect(f.calls.mock.calls).toEqual([['startCreate', null]]);
+    // パノラマの表示: 押せて、startPanoCreate(kind) を呼んでメニューを閉じる。
+    f.panoKind.set('pano');
+    expect(panel.panoAddDisabled()).toBe(false);
+    expect(panel.panoAddTip()).toBeNull();
+    f.calls.mockClear();
+    panel.toggleAddMenu();
+    panel.addPano('rect');
+    panel.toggleAddMenu();
+    panel.addPano('polygon');
+    expect(f.calls.mock.calls).toEqual([
+      ['startPanoCreate', 'rect'],
+      ['startPanoCreate', 'polygon'],
+    ]);
+    expect(panel.addMenu()).toBe(false);
+    // canEdit が偽ならメニューを開かず、パノラマの 2 つも押せない。
+    f.canEdit.set(false);
+    panel.toggleAddMenu();
+    expect(panel.addMenu()).toBe(false);
+    expect(panel.panoAddDisabled()).toBe(true);
+  });
+
+  it('外の押下でメニューを閉じ、中の押下では閉じない', () => {
+    const { panel } = makePanel();
+    panel.toggleAddMenu();
+    panel.onDocumentPointer({ target: { inside: true } } as unknown as Event);
+    expect(panel.addMenu()).toBe(true);
+    panel.onDocumentPointer({ target: { inside: false } } as unknown as Event);
+    expect(panel.addMenu()).toBe(false);
+  });
+
+  it('原文と辞書: メニューの 3 項目の順、押せない姿、計測の区画のドロップダウンと同じ作り', () => {
+    expect(block('mask-add')).toContain('aria-haspopup="menu"');
+    expect(block('mask-add')).toContain('[attr.aria-expanded]="addMenu()"');
+    const menu = between('<div class="add-menu"', '</div>');
+    expect(menu).toContain('data-testid="mask-add-menu"');
+    expect(menu).toContain('role="menu"');
+    const at = ['mask-add-volume', 'mask-add-pano-rect', 'mask-add-pano-polygon'].map((id) => menu.indexOf(`data-testid="${id}"`));
+    expect(at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]!))).toBe(true);
+    expect(block('mask-add-volume')).toContain('[attr.aria-disabled]="!mask.canEdit() || null"');
+    for (const [id, kind] of [['mask-add-pano-rect', 'rect'], ['mask-add-pano-polygon', 'polygon']] as const) {
+      expect(block(id)).toContain('role="menuitem"');
+      expect(block(id)).toContain('[attr.aria-disabled]="panoAddDisabled() || null"');
+      expect(block(id)).toContain('[svTooltip]="panoAddTip()"');
+      expect(block(id)).toContain(`(click)="addPano('${kind}')"`);
+    }
+    const ja = dict('ja');
+    expect(lookup(ja, 'mask.add.volume')).toBe('区画(3D)');
+    expect(lookup(ja, 'mask.add.panoRect')).toBe('パノラマに描く(矩形)');
+    expect(lookup(ja, 'mask.add.panoPolygon')).toBe('パノラマに描く(多角形)');
+    expect(lookup(ja, 'mask.add.panoOnly')).toBe('パノラマの表示で使えます');
+    for (const k of ['volume', 'panoRect', 'panoPolygon', 'panoOnly']) expect(typeof lookup(dict('en'), `mask.add.${k}`)).toBe('string');
+  });
+});
+
+describe('UT-9700 一覧: 3D の区画の後に見出し「パノラマのマスク」(1 件以上のときだけ)と行。見つからない・表示していない行は欄にその文を出し、ダブルクリックと編集を押せない(チェックと削除はできる)', () => {
+  it('行の中身と開けない行', async () => {
+    const { panel, f } = makePanel({ rows: [row('a', 'A')] });
+    expect(panel.panoRows()).toEqual([]);
+    f.shown.set([1_000_012]);
+    f.masks2d.set([pv('p1', 1_000_012), pv('lost', null, '窓の外'), pv('hid', 1_000_015, '社員の顔')]);
+    expect(panel.panoRows().map((r) => r.name)).toEqual(['mask.pano.defaultName{"n":1}', '窓の外', '社員の顔']);
+    expect(panel.panoRows().map((r) => panel.panoPlace(r))).toEqual(['1F 東 #12', 'mask.panoRow.missing', 'mask.panoRow.hidden']);
+    const [ok, lost, hid] = panel.panoRows();
+    expect([ok, lost, hid].map((r) => panel.panoEditDisabled(r!))).toEqual([false, true, true]);
+    panel.onPanoRowDblclick(lost!, { target: null } as unknown as Event);
+    panel.onPanoRowDblclick(hid!, { target: null } as unknown as Event);
+    panel.editPano(lost!);
+    panel.editPano(hid!);
+    expect(f.calls.mock.calls).toEqual([]);
+    // チェックと削除はできる。
+    panel.checked.set(new Set(['lost', 'hid']));
+    expect(panel.deleteDisabled()).toBe(false);
+    panel.bulkDelete();
+    await Promise.resolve();
+    expect(f.calls.mock.calls).toEqual([['removeMany', ['lost', 'hid']]]);
+  });
+
+  it('開ける行: ダブルクリックで viewPano、編集で startPanoEdit。ボタン・チェックの上のダブルクリックは捨てる。直している行の編集は押せない', async () => {
+    const { panel, f } = makePanel();
+    f.shown.set([1_000_012]);
+    f.masks2d.set([pv('p1', 1_000_012)]);
+    const r = panel.panoRows()[0]!;
+    panel.onPanoRowDblclick(r, { target: { closest: () => ({}) } } as unknown as Event);
+    expect(f.calls.mock.calls).toEqual([]);
+    panel.onPanoRowDblclick(r, { target: null } as unknown as Event);
+    panel.editPano(r);
+    await Promise.resolve();
+    expect(f.calls.mock.calls).toEqual([
+      ['viewPano', 'p1'],
+      ['startPanoEdit', 'p1'],
+    ]);
+    f.panoSession.set(fakeSession('p1'));
+    expect(panel.panoEditingId()).toBe('p1');
+    expect(panel.panoEditDisabled(r)).toBe(true);
+    f.panoSession.set(null);
+    f.canEdit.set(false);
+    expect(panel.panoEditDisabled(r)).toBe(true);
+  });
+
+  it('原文: 見出しは表示する行が 1 件以上のときだけ、3D の区画の行の後。行はチェック・名前・要約・パノラマの欄・目・編集の順', () => {
+    const list = between('data-testid="mask-list"', '<!-- 埋め込みの操作パネル');
+    expect(list.indexOf('data-testid="mask-pano-heading"')).toBeGreaterThan(list.indexOf('data-testid="mask-row"'));
+    expect(list).toMatch(/@if \(visiblePanoRows\(\)\.length > 0\) \{\s*<li class="pano-heading" data-testid="mask-pano-heading"[^>]*>\{\{ i18n\.t\('mask\.panoRow\.heading'\) \}\}<\/li>/);
+    const li = /<li class="volume-row" data-testid="mask-pano-row"[\s\S]*?<\/li>/.exec(TPL)![0];
+    const at = ['mask-pano-row-check', 'mask-pano-name', 'mask-pano-summary', 'mask-pano-place', 'mask-pano-outline-toggle', 'mask-pano-edit'].map((t) => li.indexOf(`data-testid="${t}"`));
+    expect(at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]!))).toBe(true);
+    expect(list).toMatch(/@for \(p of visiblePanoRows\(\); track p\.id\) \{\s*@let editing = panoEditingId\(\) === p\.id;/);
+    expect(li).toContain('(dblclick)="onPanoRowDblclick(p, $event)" (mouseenter)="mask.setHover(p.id)" (mouseleave)="mask.setHover(null)"');
+    expect(li).toContain('[attr.data-can-open]="p.canOpen"');
+    expect(li).toContain('{{ panoPlace(p) }}');
+    expect(li).toContain('[attr.aria-disabled]="panoEditDisabled(p) || null"');
+    expect(li).toContain('(click)="editPano(p)"');
+    expect(li).toContain('mask.setOutlined(p.id, !outlined)');
+    expect(TPL).toContain('@for (v of rows(); track v.id)');
+    // 0 件・合わないの文は両方を合わせて見る。
+    expect(TPL).toContain('@if (!hasAny()) {');
+    expect(TPL).toContain('} @else if (rows().length === 0 && visiblePanoRows().length === 0) {');
+    expect(TPL).toContain('@if (hasAny()) {');
+  });
+});
+
+describe('UT-9701 名前の絞り込み・並び・すべて・表示・隠す・削除は 3D の区画とパノラマのマスクを合わせた全体に効く', () => {
+  it('絞り込み・並び・チェック・まとめての操作', async () => {
+    const { panel, f } = makePanel({ rows: [row('a', 'Beta'), row('b', 'alpha')] });
+    f.shown.set([1_000_012]);
+    f.masks2d.set([pv('p1', 1_000_012, 'beta face'), pv('p2', 1_000_012, 'Alpha window'), pv('p3', null)]);
+    expect(panel.hasAny()).toBe(true);
+    panel.query.set('BETA');
+    expect(panel.rows().map((r) => r.id)).toEqual(['a']);
+    expect(panel.visiblePanoRows().map((r) => r.id)).toEqual(['p1']);
+    panel.query.set('');
+    panel.sort.set('asc');
+    // 並びは 3D の区画と同じ比べ方(UT-9424 と同じく大文字が先)。
+    expect(panel.rows().map((r) => r.id)).toEqual(['a', 'b']);
+    expect(panel.visiblePanoRows().map((r) => r.id)).toEqual(['p2', 'p1', 'p3']);
+    panel.sort.set('default');
+    // すべて選ぶは見せている行の両方。輪郭・削除も両方。
+    panel.query.set('a');
+    panel.selectAll();
+    expect([...panel.checked()].sort()).toEqual(['a', 'b', 'p1', 'p2', 'p3']);
+    panel.query.set('');
+    expect(panel.checkedIds()).toEqual(['a', 'b', 'p1', 'p2', 'p3']);
+    panel.bulkOutline(true);
+    // 直しているパノラマのマスクは削除から外す。
+    f.panoSession.set(fakeSession('p2'));
+    panel.bulkDelete();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(f.calls.mock.calls).toEqual([
+      ['setOutlinedMany', ['a', 'b', 'p1', 'p2', 'p3'], true],
+      ['removeMany', ['a', 'b', 'p1', 'p3']],
+    ]);
+    expect([...panel.checked()]).toEqual(['p2']);
+  });
+
+  it('3D の区画が 0 件でもパノラマのマスクがあれば一覧と削除のボタンを出す。合う行が無ければ「条件に合う」の文', () => {
+    const { panel, f } = makePanel();
+    expect(panel.hasAny()).toBe(false);
+    f.masks2d.set([pv('p1', null, 'x')]);
+    expect(panel.hasAny()).toBe(true);
+    panel.query.set('zzz');
+    expect(panel.visiblePanoRows()).toEqual([]);
+  });
+});
+
+describe('UT-9703 パノラマが見つからないマスクがあると「書き出し…」を押せず、ツールチップに「パノラマが見つからないマスクがあります」', () => {
+  it('exportBlock が mask2dTarget', () => {
+    const { panel, f } = makePanel({ rows: [row('a', 'A')] });
+    f.masks2d.set([pv('lost', null)]);
+    f.exportBlock.set('mask2dTarget');
+    expect(panel.exportBlockText()).toBe('mask.export.block.mask2dTarget');
+    panel.runExport();
+    expect(f.calls.mock.calls).toEqual([]);
+    expect(lookup(dict('ja'), 'mask.export.block.mask2dTarget')).toBe('パノラマが見つからないマスクがあります');
+    expect(typeof lookup(dict('en'), 'mask.export.block.mask2dTarget')).toBe('string');
+  });
+});
+
+describe('UT-9704 メニュー・行の編集からパノラマのマスクのセッションを始めたら、埋め込みの姿なら右パネルの区画「マスク」を開いたままにする', () => {
+  it('embed: 区画が閉じている・別の区画なら開く。開いていれば書かない。float・始められなければ書かない', async () => {
+    const { panel, f } = makePanel();
+    f.panoKind.set('pano');
+    f.shown.set([1_000_012]);
+    f.masks2d.set([pv('p1', 1_000_012)]);
+    f.settings.set(mergeSettings(f.settings(), { panels: { right: { open: false, section: 'poi' } } }));
+    panel.addPano('rect');
+    expect(f.patches).toEqual([{ panels: { right: { open: true, section: 'mask' } } }]);
+    f.settings.set(mergeSettings(f.settings(), { panels: { right: { open: true, section: 'mask' } } }));
+    panel.addPano('polygon');
+    panel.editPano(panel.panoRows()[0]!);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(f.patches).toHaveLength(1);
+    // 行の編集: 開いた後に別の区画へ替わっていれば開き直す。
+    f.settings.set(mergeSettings(f.settings(), { panels: { right: { open: true, section: 'hideVolume' } } }));
+    panel.editPano(panel.panoRows()[0]!);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(f.patches).toHaveLength(2);
+    expect(f.patches[1]).toEqual({ panels: { right: { open: true, section: 'mask' } } });
+    // 始められなかった・float なら書かない。
+    f.settings.set(mergeSettings(f.settings(), { panels: { right: { open: false } } }));
+    f.panoStarts.set(false);
+    panel.addPano('rect');
+    f.panoStarts.set(true);
+    f.settings.set(mergeSettings(f.settings(), { panels: { hideVolume: { dock: 'float' } } }));
+    panel.addPano('rect');
+    await Promise.resolve();
+    expect(f.patches).toHaveLength(2);
   });
 });

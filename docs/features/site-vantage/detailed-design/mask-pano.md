@@ -65,9 +65,9 @@ interface MaskPanoSave { id: string; mask: MaskPanoValue; imageId: number | null
 
 #### 73.18.5. `MaskService`(レンダラ)
 
-- `masks2d: Signal<readonly MaskPanoView[]>`。`mask:load` の `ready` で入り、書き込みの成功で送った列に替わる。`masks2dCount` は `masks2d().length`。区画の下の 2D の件数の行は、後のタスクが替えるまで今の文のまま。
+- `masks2d: Signal<readonly MaskPanoView[]>`。`mask:load` の `ready` で入り、書き込みの成功で送った列に替わる。`masks2dCount` は `masks2d().length`。区画の下の 2D の件数の行は、§73.24 でパノラマのマスクの一覧に置き換えた。
 - `savePano(next: readonly MaskPanoSave[], volumes?: readonly Volume[]): Promise<boolean>`。`volumes` を省けば今の保存済みの区画。区画と 2D のマスクを 1 回の `mask:save` で書く(書き込みは今までの待ち行列に並ぶ)。失敗(断られた・書けない)は `notice` に `saveFailed` を入れて偽。成功で `volumes`・`masks2d` を替える(読んだ id の `imageId` は前の値を保つ。main は読んだ `target` を使うため)。書き出しの間は偽。
-- 区画だけの保存(追加・編集・削除)は、2D のマスクを書き始めるときの値のまま書き戻す。
+- 区画だけの保存(追加・編集・削除)は、2D のマスクを書き始めるときの値のまま書き戻す。まとめての削除が 2D のマスクも消すときは、書き始めるときの値から消した列を同じ 1 回で書く(§73.24.3)。
 - `exportBlock` に `'mask2dTarget'`(`imageId === null` のマスクがある)。「空」「編集中」の次、「実行中」の前。文言の鍵は `mask.export.block.mask2dTarget`。
 
 ### 73.19. パノラマの 2D マスクの形の操作と、画面 ↔ 緯度・経度
