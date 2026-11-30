@@ -208,8 +208,8 @@
 | | 　12.14. 背景色 (L301) | 1.1KB | 設定 background は #rrggbb(小文字の 16 進 6 桁)で、既定 #000000… |
 | [detailed-design/hide-volume-fill.md](detailed-design/hide-volume-fill.md) | (全体) | 23.4KB | 機能設計 §62.14.10〜§62.14.12(塗りの見え方)・§62.3(トグル hide-vo… |
 | | 　62.24. 塗り(縞の面と塗る範囲) (L3) | 23.0KB |  |
-| [detailed-design/hide-volume-guest.md](detailed-design/hide-volume-guest.md) | (全体) | 12.5KB | 統合の手順 4a(docs/integration-step4-design.md §5.6)。マス… |
-| | 　62.28. 客のセッション (L3) | 12.1KB |  |
+| [detailed-design/hide-volume-guest.md](detailed-design/hide-volume-guest.md) | (全体) | 12.6KB | 統合の手順 4a(docs/integration-step4-design.md §5.6)。マス… |
+| | 　62.28. 客のセッション (L3) | 12.2KB |  |
 | [detailed-design/hide-volume-map.md](detailed-design/hide-volume-map.md) | (全体) | 8.7KB | 機能設計 §62.7(パーツ hide-volume.md)と、そこから直した §62.4.3・§6… |
 | | 　62.27. 2D フロアマップでの表示と操作 (L3) | 8.3KB |  |
 | [detailed-design/hide-volume-orientation.md](detailed-design/hide-volume-orientation.md) | (全体) | 23.8KB | 機能設計 §62.15(パーツ hide-volume-orientation.md)と、そこから直… |
@@ -309,11 +309,11 @@
 | [detailed-design/mask-pano-2.md](detailed-design/mask-pano-2.md) | (全体) | 16.2KB | 段 4c(設計 docs/integration-step4-design.md §5.11 の「入… |
 | | 　73.24. 区画「マスク」の追加のメニューと、パノラマのマスクの一覧 (L3) | 10.2KB |  |
 | | 　73.25. パノラマの 2D マスクの E2E (L89) | 5.6KB | 段 4c(§73.18〜§73.24)を、作ったアプリと本物の CLI で通して見る(機能試験 FT… |
-| [detailed-design/mask-pano.md](detailed-design/mask-pano.md) | (全体) | 43.2KB | 段 4c(統合の手順 4。設計 docs/integration-step4-design.md §… |
+| [detailed-design/mask-pano.md](detailed-design/mask-pano.md) | (全体) | 43.5KB | 段 4c(統合の手順 4。設計 docs/integration-step4-design.md §… |
 | | 　73.18. パノラマの 2D マスクのデータの通り道 (L3) | 8.7KB |  |
-| | 　73.19. パノラマの 2D マスクの形の操作と、画面 ↔ 緯度・経度 (L73) | 5.3KB | 段 4c の編集の画面が使う、形の操作と投影(純粋な関数。画面にも main にも依らない)。値は … |
+| | 　73.19. パノラマの 2D マスクの形の操作と、画面 ↔ 緯度・経度 (L73) | 5.4KB | 段 4c の編集の画面が使う、形の操作と投影(純粋な関数。画面にも main にも依らない)。値は … |
 | | 　73.20. パノラマの 2D マスクの置き方(状態機械) (L112) | 2.2KB | 新規 src/renderer/view/pano-mask-tool.ts。計測の step()(… |
-| | 　73.21. パノラマの 2D マスクのセッション (L135) | 8.5KB | 新規 src/renderer/services/mask-pano-session.ts(Mask… |
+| | 　73.21. パノラマの 2D マスクのセッション (L135) | 8.7KB | 新規 src/renderer/services/mask-pano-session.ts(Mask… |
 | | 　73.22. パノラマの 2D マスクの操作パネル (L194) | 5.6KB | 新規 src/renderer/app/mask-pano-ops.ts(MaskPanoOps、セ… |
 | | 　73.23. 写真の上の見せ方と入力 (L227) | 12.3KB | パノラマの表示の上に、今のパノラマに付いたマスクの輪郭・置いている途中の線・ハンドル・塗りを出し、ポ… |
 | [detailed-design/mask-preview-2.md](detailed-design/mask-preview-2.md) | (全体) | 49.2KB | 区画の処理(ぼかし・モザイク・べた塗り)を、書き出しと同じ計算で今のパノラマに当てて見せる(統合の設… |
@@ -989,7 +989,7 @@
 | | 　41.3. 描き方 (L31) | 1.6KB | 描く順(§20.5.3 に足す): 地 → 地図 → パノラマの印 → POI の印 → 選んだ P… |
 | | 　41.4. 操作と当たり (L40) | 1.1KB | 当たり: 描いた POI の四角(32 px)の中。重なれば上に描いたもの。POI の当たりをパノラ… |
 | | 　41.5. 試験の口 (L48) | 0.3KB | 口 F(floorMap())の drawn に、描いた POI の印の列 pois(ID・画面の中… |
-| [functional-design/mask.md](functional-design/mask.md) | (全体) | 39.2KB | 要件 §3.79(段 4a は REQ-1217〜REQ-1223、段 4b は REQ-1224〜… |
+| [functional-design/mask.md](functional-design/mask.md) | (全体) | 39.3KB | 要件 §3.79(段 4a は REQ-1217〜REQ-1223、段 4b は REQ-1224〜… |
 | | 73. マスク (L3) | 0.5KB |  |
 | | 　73.1. 構成 (L7) | 2.3KB | レンダラ                               main           … |
 | | 　73.2. 区画「マスク」 (L30) | 3.7KB | 右ツールバーのスペースクリアの隣に置く。IVION のサイトでは押せず、ツールチップは「マスク — … |
@@ -1847,7 +1847,7 @@
 | [test-unit/mask-5.yml](test-unit/mask-5.yml) | 定義 | 45 | UT-9551 〜 UT-9595 |
 | [test-unit/mask-6.yml](test-unit/mask-6.yml) | 定義 | 44 | UT-9596 〜 UT-9639 |
 | [test-unit/mask-7.yml](test-unit/mask-7.yml) | 定義 | 43 | UT-9640 〜 UT-9682 |
-| [test-unit/mask-8.yml](test-unit/mask-8.yml) | 定義 | 22 | UT-9683 〜 UT-9704 |
+| [test-unit/mask-8.yml](test-unit/mask-8.yml) | 定義 | 23 | UT-9683 〜 UT-9705 |
 | [test-unit/mask.yml](test-unit/mask.yml) | 定義 | 64 | UT-9357 〜 UT-9420 |
 | [test-unit/measure-coords.yml](test-unit/measure-coords.yml) | 定義 | 20 | UT-9211 〜 UT-9230 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |

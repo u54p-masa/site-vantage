@@ -97,7 +97,7 @@ interface MaskPanoSave { id: string; mask: MaskPanoValue; imageId: number | null
 
 #### 73.19.3. 頂点の除去・変換・輪郭・中心・名前
 
-- `removeVertex(shape, index)`: 多角形の頂点を除く。3 点なら `{ rejected: 'tooFew' }`。矩形はそのまま返す。除いた形の確かめは呼ぶ側が `maskPanoProblem` で行う。
+- `removeVertex(shape, index)`: 多角形の頂点を除く。3 点なら `{ rejected: 'tooFew' }`。矩形はそのまま返す。除いた形の確かめは呼ぶ側が `maskPanoProblem` で行い、問題(自己交差など)があれば除くのを断る(§73.21.3 の `removeSelected`)。
 - `rectToPolygon(shape)`: 矩形を多角形にする。隅 0 を始めに隅 0..3 の順で並べ、core が多角形の辺を短い弧で読む(幅 180° 以上の矩形が補集合になる)のを避けるため、緯度の辺(隅 0→1、隅 2→3)を ceil(幅 ÷ 90°) 個に等分して途中の点を足し、どの辺も経度の差を 180° 未満にする(幅 90° 以下は 4 点のまま)。
 - `outlineOf(shape)`: 閉じた線(始めの点で終わる)。1° ごとに折る(多角形の辺は短い弧、矩形は連続の経度で、経度の辺は `lonMin` から東へ)。
 - `centerOf(shape)`: 矩形は緯度の真ん中と経度の真ん中(±180° を跨げば継ぎ目の側)、多角形は経度をほどいた平均。
@@ -165,7 +165,7 @@ Esc は下書きを捨てて `quit`(道具を外す)。`panoChanged` は点が�
 
 #### 73.21.3. 整える・保存・終わり方
 
-- `setShape(shape, notice?)`(持ち手が `dragMaskPano` で受け付けた形。置く前は受けない)・`reject(problem)`・`selectVertex`・`removeSelected()`(多角形の形状編集で選んだ頂点。`removeVertex` が `tooFew` なら知らせだけ)・`toPolygon()`(矩形を `rectToPolygon`)・`setName`・`setPanorama(patch)`(`patchMaskPanorama` の規則。§73.4.4)。
+- `setShape(shape, notice?)`(持ち手が `dragMaskPano` で受け付けた形。置く前は受けない)・`reject(problem)`・`selectVertex`・`removeSelected()`(多角形の形状編集で選んだ頂点。`removeVertex` が `tooFew` なら知らせだけ。除いた形が `maskPanoProblem` に掛かる(凹んだ多角形で自己交差になるなど)なら除くのを断り、その問題を `notice` にして形と選んだ頂点をそのままにする)・`toPolygon()`(矩形を `rectToPolygon`)・`setName`・`setPanorama(patch)`(`patchMaskPanorama` の規則。§73.4.4)。
 - `save()`: `saveBlock` が null のときだけ `MaskService` の保存を呼び、応えを待つ間の 2 度目と操作は捨てる。真なら終える。偽・失敗(reject は `console.error` に `maskPanoSaveFailed`)なら `notice` を `'saveFailed'` にしてセッションを続ける(もう一度押せる)。
 - 保存の中身(`MaskService`): 追加は `newId()` の id で `{ id, name: 名前の前後の空白を除いた値, shape, panorama }` を描く先の `imageId` と一緒に末尾へ足す。編集は同じ id の行を、読んだ値(知らない項目を含む)に変えた項目だけを当てて置き換える。名前は欄が始めの値(表示の名前)と違うときだけ書く(名前の無いマスクに、触らずに名前を書かない)。形は `start.shape` と別の物のときだけ当てる。処理は始めの値から変わった項目だけを読んだ値へ当てる(`patchChanged`)。`imageId` は読んだ値。対象が消えていれば書かずに `MaskService.notice` を `saveFailed` にして偽。書くのは `savePano`(§73.18.5)。
 - `cancel()`: 保存せずに終える。終えると `panoSession` を null にし、`hide.endForeign` を呼ぶ。

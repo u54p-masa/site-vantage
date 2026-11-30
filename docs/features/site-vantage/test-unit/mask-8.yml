@@ -2,6 +2,7 @@
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 6(UT-9683〜UT-9697): 写真の上の見せ方と入力(§73.23)。
 # タスク 7(UT-9698〜UT-9704): 区画「マスク」の追加のメニューとパノラマのマスクの一覧(§73.24。detailed-design/mask-pano-2.md)。
+# 最終レビューの直し(UT-9705): 頂点の除去で形を確かめる(§73.21.3)。
 cases:
   - id: UT-9683
     type: blackbox
@@ -267,3 +268,15 @@ cases:
     implemented: true
     input: "右パネルが閉じている・mask・hideVolume の区画で addPano・editPano。始められない・dock が float"
     expected: "閉じている・別の区画なら panels.right を { open: true, section: mask } にする patch が 1 回ずつ、mask の区画なら書かない。始められない・float は書かない"
+  - id: UT-9705
+    type: blackbox
+    title: "形状編集で選んだ頂点を除いた形が maskPanoProblem に掛かる(凹んだ多角形で自己交差になる)なら除かず、問題を知らせにして形と選んだ頂点をそのままにする。掛からなければ除いて選びを外す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-pano-session.ts の removeSelected"
+    design_ref: "detailed-design.md §73.21.3"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "凹んだ 5 点の多角形 [[0,0],[0,10],[10,10],[1,5],[10,0]] で頂点 0 を選んで removeSelected、続けて頂点 2 を選んで removeSelected"
+    expected: "頂点 0 は notice が selfIntersect で形は元のまま(同じ値)・選んだ頂点は 0 のまま。頂点 2 は notice が null で 4 点 [[0,0],[0,10],[1,5],[10,0]]、選びは null"

@@ -490,7 +490,28 @@ describe('UT-9670 形状編集: 選んだ頂点の削除(3 点より少なくし
   });
 });
 
-describe('UT-9674 パノラマのプレビューは MaskService.effectiveMasks2d(保存した値 + セッションの途中の形)から今のパノラマの分を添える', () => {
+describe('UT-9705 形状編集: 頂点を除いた形が自己交差になるなら除かず、知らせを出して形と選んだ頂点をそのままにする', () => {
+  it('凹んだ多角形の頂点の削除', async () => {
+    const CONCAVE: MaskPanoView = { id: 'p3', mask: { id: 'p3', shape: { type: 'polygon', points: [[0, 0], [0, 10], [10, 10], [1, 5], [10, 0]] }, panorama: { method: 'gaussian' } }, imageId: PANO_1 };
+    const h = harness();
+    await h.openSite(ready([CONCAVE]));
+    await h.mask.startPanoEdit('p3');
+    const s = h.mask.panoSession()!;
+    s.selectVertex(0);
+    s.removeSelected();
+    expect(s.notice()).toBe('selfIntersect');
+    expect(s.shape()).toBe(CONCAVE.mask.shape);
+    expect(s.selected()).toBe(0);
+    // 交差しない頂点は除ける。
+    s.selectVertex(2);
+    s.removeSelected();
+    expect(s.notice()).toBeNull();
+    expect(s.shape()).toEqual({ type: 'polygon', points: [[0, 0], [0, 10], [1, 5], [10, 0]] });
+    expect(s.selected()).toBeNull();
+  });
+});
+
+describe('UT-9674パノラマのプレビューは MaskService.effectiveMasks2d(保存した値 + セッションの途中の形)から今のパノラマの分を添える', () => {
   it('原文', async () => {
     const { readFileSync } = await import('node:fs');
     const { join } = await import('node:path');

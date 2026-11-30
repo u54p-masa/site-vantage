@@ -4,7 +4,7 @@
 // 数値の欄は持たない(持ち込まない操作。統合の手順 4 の設計 §2.2)。強さの値はスライダーの横に文字で出す。
 // 処理の欄の下に、直している区画が写るパノラマの一覧を出す(§73.13.4)。行を押すとそのパノラマへ移る。追加のセッション(まだ保存していない区画)は「保存すると数えます」。
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import type { CloudProcess, VolumePanoramaMethod } from '../../shared/be-core.ts';
+import type { CloudProcess } from '../../shared/be-core.ts';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MaskPreviewService } from '../services/mask-preview.service.ts';
@@ -19,20 +19,14 @@ import {
   MASK_FILL_AVERAGE,
   MASK_FILL_SECRET,
   MASK_PANORAMA_METHODS,
-  MASK_STRENGTH_DEG_MIN,
-  MASK_STRENGTH_DEG_STEP,
   MASK_SWATCH_NAMES,
   STRENGTH_CM_MAX,
   STRENGTH_CM_MIN,
-  STRENGTH_DEG_MAX,
   clampStrengthCm,
-  clampStrengthDeg,
   maskColorInputValue,
   maskHasStrength,
   maskSwatches,
 } from './mask-ui.ts';
-
-type Target = 'panorama' | 'pointCloud';
 
 @Component({
   selector: 'sv-mask-attributes',
@@ -114,8 +108,8 @@ export class MaskAttributes {
   protected readonly average = MASK_FILL_AVERAGE;
   protected readonly cmMin = STRENGTH_CM_MIN;
   protected readonly cmMax = STRENGTH_CM_MAX;
-  protected readonly cloudStrengthShown = computed(() => this.#shown('pointCloud', 'strength'));
-  protected readonly cloudColorShown = computed(() => this.#shown('pointCloud', 'color'));
+  protected readonly cloudStrengthShown = computed(() => this.#shown('strength'));
+  protected readonly cloudColorShown = computed(() => this.#shown('color'));
 
   /** 一覧を出す区画の id(編集のセッションの区画。追加のセッションは保存の前なので null)。 */
   protected readonly hitTarget = computed(() => this.#hide.session()?.targetId ?? null);
@@ -141,11 +135,11 @@ export class MaskAttributes {
     void this.#panoView.open(row.imageId);
   }
 
-  /** 強さはぼかす・モザイク、色はべた塗りのときだけ(なし・切り取りはどちらも出さない)。 */
-  #shown(target: Target, field: 'strength' | 'color'): boolean {
+  /** 点群の強さはぼかす・モザイク、色はべた塗りのときだけ(切り取りはどちらも出さない。パノラマの欄は mask-panorama-process.ts が決める)。 */
+  #shown(field: 'strength' | 'color'): boolean {
     const d = this.mask.draft();
     if (d === null) return false;
-    const method = target === 'panorama' ? d.panorama.method : d.pointCloud.method;
+    const method = d.pointCloud.method;
     return field === 'strength' ? maskHasStrength(method) : method === 'fill';
   }
 
@@ -169,11 +163,6 @@ export class MaskAttributes {
 
   protected textOf(e: Event): string {
     return (e.target as HTMLInputElement).value;
-  }
-
-  /** 度の値の表示(0.1 刻みなので小数 1 桁。draft は core の既定で埋めてあるので undefined は来ない)。 */
-  protected degText(value: number | undefined): string {
-    return (value ?? clampStrengthDeg(Number.NaN)).toFixed(1);
   }
 
   protected swatchName(color: string): string {

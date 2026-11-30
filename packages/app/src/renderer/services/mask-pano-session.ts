@@ -207,7 +207,10 @@ export class MaskPanoSession implements HideForeignSession {
     if (this.#open() && this.#placed()) this.selected.set(index);
   }
 
-  /** 選んだ頂点を消す(多角形の形状編集。3 個より少なくしない)。 */
+  /**
+   * 選んだ頂点を消す(多角形の形状編集。3 個より少なくしない)。除いた形が maskPanoProblem に掛かる(自己交差など)なら
+   * 除かず、その問題を知らせにして形と選んだ頂点をそのままにする(詳細設計 §73.21.3)。
+   */
   removeSelected(): void {
     const shape = this.shape();
     const i = this.selected();
@@ -216,6 +219,11 @@ export class MaskPanoSession implements HideForeignSession {
     // Mask2dShape は知らない項目の索引を持つので、'rejected' の有無では型が絞れない。値で見分ける。
     if (r.rejected === 'tooFew') {
       this.notice.set('tooFew');
+      return;
+    }
+    const problem = maskPanoProblem(r as Mask2dShape);
+    if (problem !== null) {
+      this.notice.set(problem);
       return;
     }
     this.shape.set(r as Mask2dShape);

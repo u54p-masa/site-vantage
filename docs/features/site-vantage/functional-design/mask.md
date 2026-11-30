@@ -2,7 +2,7 @@
 
 ## 73. マスク
 
-要件 §3.79(段 4a は REQ-1217〜REQ-1223、段 4b は REQ-1224〜REQ-1230、段 4c は REQ-1231〜REQ-1235)を実現する。詳細設計は detailed-design.md §73。上位は統合の手順 4 の設計(`docs/integration-step4-design.md`)の §5 のうち段 4a の所。bundle-editor の区画の編集と書き出しを、SiteVantage のスペースクリアの操作(§62)の上に作り直した。データは bundle-editor のプロジェクトのファイルのまま持つ。
+要件 §3.79(段 4a は REQ-1217〜REQ-1223、段 4b は REQ-1224〜REQ-1230、段 4c は REQ-1231〜REQ-1235)を実現する。詳細設計は detailed-design.md §73。上位は統合の手順 4 の設計(`docs/integration-step4-design.md`)の §5 のうち段 4a〜4c の所(4c は §5.11)。bundle-editor の区画の編集と書き出しを、SiteVantage のスペースクリアの操作(§62)の上に作り直した。データは bundle-editor のプロジェクトのファイルのまま持つ。
 
 ### 73.1. 構成
 
