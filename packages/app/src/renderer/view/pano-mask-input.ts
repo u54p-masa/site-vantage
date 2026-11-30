@@ -116,7 +116,7 @@ export class PanoMaskInput implements PointerClaim {
   }
 
   get dragging(): boolean {
-    return this.#drag !== null;
+    return this.#live() !== null;
   }
 
   /** 置いた後で、今のパノラマの上で整えられるセッション(away でない)。 */
@@ -203,8 +203,15 @@ export class PanoMaskInput implements PointerClaim {
 
   /** 描くたびに呼ぶ(beforeEachRender)。溜まった移動を 1 回だけ当てる。 */
   frame(): void {
-    const d = this.#drag;
+    const d = this.#live();
     if (d !== null && d.pending) this.#apply(d);
+  }
+
+  /** 今のドラッグ。押した時のセッションが終わった・替わったら捨てて null(閉じたセッションへ形を当てない。§73.23.3)。 */
+  #live(): Drag | null {
+    const d = this.#drag;
+    if (d !== null && this.#deps.session() !== d.session) this.#drag = null;
+    return this.#drag;
   }
 
   #apply(d: Drag): void {
@@ -219,7 +226,7 @@ export class PanoMaskInput implements PointerClaim {
   }
 
   up(x: number, y: number, _time: number): void {
-    const d = this.#drag;
+    const d = this.#live();
     if (d === null) return;
     this.move(x, y);
     if (d.pending) this.#apply(d);
@@ -230,7 +237,7 @@ export class PanoMaskInput implements PointerClaim {
 
   /** 取ったドラッグの取り消し(pointercancel・Esc): 押した時の形へ戻す。 */
   cancel(): void {
-    const d = this.#drag;
+    const d = this.#live();
     if (d === null) return;
     this.#drag = null;
     if (d.session.shape() !== d.start) d.session.setShape(d.start);
@@ -278,10 +285,13 @@ export class PanoMaskInput implements PointerClaim {
       this.#deps.requestRender();
       return true;
     }
-    if (code === 'Escape' && this.#drag !== null) {
+    const drag = this.#live();
+    if (code === 'Escape' && drag !== null) {
       this.cancel();
       return true;
     }
+    // ドラッグの間は頂点を消さない(ドラッグが押した時の形へ当て直し、消したことを黙って戻してしまう)。
+    if (drag !== null) return false;
     const e = this.#editable();
     if (e === null || (code !== 'Delete' && code !== 'Backspace')) return false;
     if (e.mode() !== 'shape' || e.shape()?.type !== 'polygon' || e.selected() === null) return false;

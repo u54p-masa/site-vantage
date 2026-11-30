@@ -237,6 +237,7 @@ test-unit/mask-7.yml の UT-9677〜UT-9682。`test/renderer/app/mask-pano-ops.te
 | `src/renderer/services/mask-preview.service.ts` | `panoMaskFill`(塗りを出す条件) |
 | `src/renderer/app/viewport.ts` | `#startPanoMask`(持ち手と層を載せる配線) |
 | `src/shared/mask-pano-shape.ts` | `lonDelta`・`splitEdge` を外へ出す(持ち手と層が使う。中身は変えない) |
+| `src/renderer/view/pano-overlay.ts` | 面のシェーダ・`geometryOf`・`textureOf` を外へ出す(層の塗りが使う。4b の重ね表示の動きは変えない) |
 
 #### 73.23.1. 載せ方(`Viewport.#startPanoMask`)
 
@@ -263,7 +264,8 @@ test-unit/mask-7.yml の UT-9677〜UT-9682。`test/renderer/app/mask-pano-ops.te
 - 当たらない押下は取らない(見回し・印のクリックのまま)。
 - ドラッグ: 押した時点の形(`start`)と位置(`from`)を持つ。移動ごとに `to` の経度へ前の位置からの短い弧の差(`lonDelta`)を足し続け、描き直しを頼む。`frame()` が溜まった移動を 1 回だけ `dragMaskPano(start, handle, from, to)` で当てる(描画のフレームごとに高々 1 回)。受けた形は `setShape`、断られたら `reject(理由)`(形は最後に受けたまま)。離すときは残りを当て、中点のドラッグで足した頂点を選ぶ。
 - 取り消し: ドラッグ中の Escape(`key('Escape')` が真。`PanoViewController` は `dragging` の持ち手の `cancel` を先に呼ぶ)と pointercancel(`cancel`)は、押した時点の形へ戻す(`setShape(start)`。読んだ形の参照に戻るので「触っていない」も戻る)。
-- Delete / Backspace: 形状編集の多角形で頂点を選んでいるとき `removeSelected()` で真。ほかは偽。
+- Delete / Backspace: 形状編集の多角形で頂点を選んでいるとき `removeSelected()` で真。ほかは偽。ドラッグの間は偽(ドラッグは押した時点の形へ当て直すので、消した頂点が黙って戻るため)。
+- ドラッグは押した時のセッションを持ち、`frame`・`up`・`cancel`・`dragging` で今のセッション(`deps.session()`)がそれでなければ(閉じた・替わった)、何も当てずにドラッグを捨てる。
 
 #### 73.23.4. 層へ渡す状態(`layerState`)
 
@@ -294,15 +296,15 @@ interface PanoMaskLayerState {
 
 - 出す条件は `MaskPreviewService.panoMaskFill`: 4b の重ね表示の入切(設定 `panels.mask.overlay`)と同じ条件(`overlayActive`: ヘルパーに頼めて、入切が入、パノラマの表示)。
 - `panoMaskFillPixels(masks, 1024, 512)`: 正距円筒の画素の中心(core の `equirectPixelLatLon` と同じ式)が core の `mask2dContains`(`normalizeMask2dShape` で正規化した形。読めない形は塗らない)で中なら塗る。編集中は `MASK_OVERLAY_EDITING_RGB`(橙)、ほかは `MASK_OVERLAY_OTHER_RGB`(青)、濃さ `MASK_OVERLAY_ALPHA.visible`(0.35)。重なった所は先に塗った方で、編集中を先に塗る。形の外接の範囲(経度は −360°・0・+360° の写しで見る)の外の画素は確かめない。輪郭の目が切のマスクも塗る(当たる範囲は全部)。
-- 面は `equirectSurface()`(§73.15.4)の球に貼り、`PanoOverlay` と同じシェーダ(色空間を変えない)・`PANO_OVERLAY_RENDER_ORDER`(−9)・深度を比べず書かない。マスクの id・形・編集中が前と同じなら作り直さない(ドラッグの間は描くたびに高々 1 回)。
+- 面は `equirectSurface()`(§73.15.4)の球に貼り、`pano-overlay.ts` が出す `geometryOf`・`textureOf`・`PANO_OVERLAY_VERTEX`・`PANO_OVERLAY_FRAGMENT`(4b の重ね表示と同じ物。色空間を変えない)・`PANO_OVERLAY_RENDER_ORDER`(−9)・深度を比べず書かない。マスクの id・形・編集中が前と同じなら作り直さない(ドラッグの間は描くたびに高々 1 回)。
 
 #### 73.23.7. 単体試験
 
-test-unit/mask-8.yml の UT-9683〜UT-9696。
+test-unit/mask-8.yml の UT-9683〜UT-9697。
 
 | ID | 対象 | 方法 |
 |---|---|---|
-| UT-9683〜UT-9690 | `PanoMaskInput`(§73.23.2〜§73.23.4) | 本物の `MaskPanoSession`(作り物の deps)。画面の px は `latLonToScreen` |
+| UT-9683〜UT-9690・UT-9697 | `PanoMaskInput`(§73.23.2〜§73.23.4) | 本物の `MaskPanoSession`(作り物の deps)。画面の px は `latLonToScreen` |
 | UT-9691〜UT-9693 | `PanoMaskLayer`・`panoMaskFillPixels`(§73.23.5・§73.23.6) | WebGL を持たない `Scene`。輪郭は `outlineOf` を四元数で回した点、塗りは core の `mask2dContains` |
 | UT-9694 | `SiteViewController.usePanoMask`(§73.23.2) | 作り物の持ち手 |
 | UT-9695 | `MaskPreviewService.panoMaskFill`(§73.23.6) | 作り物の MaskService の上の `MaskPreviewService` |

@@ -1,8 +1,8 @@
 // 写真の上のパノラマのマスクの層(詳細設計 §73.23.5・§73.23.6)。輪郭・置いている線・ハンドル・塗りを three で描く。
 // 置き方は当たる範囲の重ね表示(pano-overlay.ts)と同じ: 群をパノラマの向き(局所 → サイト)で回し、描くたびに視点の位置へ写真の球の半径の 0.9 倍で置く。
-// 線と塗りは群の子(局所の単位球の上。局所の方向 d = (cos lat cos lon, cos lat sin lon, sin lat))で、奥行きと比べず書かない(写真そのものに付く)。
+// 塗りの面・テクスチャ・シェーダは pano-overlay.ts のものを使う。線と塗りは群の子(局所の単位球の上。局所の方向 d = (cos lat cos lon, cos lat sin lon, sin lat))で、奥行きと比べず書かない(写真そのものに付く)。
 // ハンドルはスペースクリアのハンドルの層(HideHandleLayer)をそのまま使い、群の名前だけを替える(色・大きさ・選んだ見た目が同じ)。
-import { BufferAttribute, BufferGeometry, ClampToEdgeWrapping, Color, DataTexture, DoubleSide, Group, LinearFilter, Mesh, NoColorSpace, RGBAFormat, type OrthographicCamera, type PerspectiveCamera, type Scene, ShaderMaterial, UnsignedByteType, Vector3 } from 'three';
+import { type BufferGeometry, Color, type DataTexture, DoubleSide, Group, Mesh, type OrthographicCamera, type PerspectiveCamera, type Scene, ShaderMaterial, Vector3 } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
@@ -13,7 +13,7 @@ import type { Vec3 } from '../../shared/node-box.ts';
 import { HIDE_OUTLINE_HOVER_COLOR, HIDE_OUTLINE_PX, HIDE_PREVIEW_PX } from './hide-volume.ts';
 import { HideHandleLayer, type HideHandle } from './hide-volume-handles.ts';
 import type { PanoMaskLayerMask, PanoMaskLayerState } from './pano-mask-input.ts';
-import { PANO_OVERLAY_RENDER_ORDER, equirectSurface } from './pano-overlay.ts';
+import { PANO_OVERLAY_FRAGMENT, PANO_OVERLAY_RENDER_ORDER, PANO_OVERLAY_VERTEX, equirectSurface, geometryOf, textureOf } from './pano-overlay.ts';
 import { MASK_OVERLAY_ALPHA, MASK_OVERLAY_EDITING_RGB, MASK_OVERLAY_OTHER_RGB } from './pano-overlay-pixels.ts';
 
 export type { PanoMaskLayerState } from './pano-mask-input.ts';
@@ -34,25 +34,6 @@ const LINE_RENDER_ORDER = PANO_OVERLAY_RENDER_ORDER + 1;
 /** 写真の球の半径に対する大きさ(pano-overlay.ts と同じ)。 */
 const INSIDE = 0.9;
 const DEG = Math.PI / 180;
-
-const VERTEX = `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-// 色は塗りの値のまま出す(pano-overlay.ts と同じく色空間の変換をしない)。
-const FRAGMENT = `
-uniform sampler2D uMap;
-varying vec2 vUv;
-void main() {
-  vec4 c = texture2D(uMap, vUv);
-  if (c.a <= 0.0) discard;
-  gl_FragColor = c;
-}
-`;
 
 export interface PanoMaskLayerDeps {
   /** 描くカメラ(ハンドルを画面の px の大きさにする)。 */
@@ -211,11 +192,7 @@ export class PanoMaskLayer {
     scene.add(this.group);
     this.handleLayer = new HideHandleLayer(scene as Scene);
     this.handleLayer.group.name = PANO_MASK_HANDLES_NAME;
-    const s = equirectSurface();
-    this.#fillGeometry = new BufferGeometry();
-    this.#fillGeometry.setAttribute('position', new BufferAttribute(s.positions, 3));
-    this.#fillGeometry.setAttribute('uv', new BufferAttribute(s.uvs, 2));
-    this.#fillGeometry.setIndex(new BufferAttribute(s.index, 1));
+    this.#fillGeometry = geometryOf(equirectSurface());
   }
 
   /** パノラマの向き(局所 → サイト [w, x, y, z])。 */
@@ -309,16 +286,8 @@ export class PanoMaskLayer {
     const [W, H] = PANO_MASK_FILL_SIZE;
     const data = panoMaskFillPixels(masks, W, H);
     this.#fillBuilds++;
-    const texture = new DataTexture(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), W, H, RGBAFormat, UnsignedByteType);
-    texture.flipY = false;
-    texture.colorSpace = NoColorSpace;
-    texture.generateMipmaps = false;
-    texture.minFilter = LinearFilter;
-    texture.magFilter = LinearFilter;
-    texture.wrapS = ClampToEdgeWrapping;
-    texture.wrapT = ClampToEdgeWrapping;
-    texture.needsUpdate = true;
-    const material = new ShaderMaterial({ vertexShader: VERTEX, fragmentShader: FRAGMENT, uniforms: { uMap: { value: texture } }, transparent: true, depthTest: false, depthWrite: false, side: DoubleSide });
+    const texture = textureOf(data, W, H);
+    const material = new ShaderMaterial({ vertexShader: PANO_OVERLAY_VERTEX, fragmentShader: PANO_OVERLAY_FRAGMENT, uniforms: { uMap: { value: texture } }, transparent: true, depthTest: false, depthWrite: false, side: DoubleSide });
     const mesh = new Mesh(this.#fillGeometry, material);
     mesh.renderOrder = PANO_OVERLAY_RENDER_ORDER;
     mesh.frustumCulled = false;

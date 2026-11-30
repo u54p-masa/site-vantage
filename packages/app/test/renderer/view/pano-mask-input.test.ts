@@ -1,4 +1,4 @@
-// パノラマの表示のマスクの持ち手(詳細設計 §73.23.2〜§73.23.4。単体試験仕様 test-unit/mask-8.yml の UT-9683〜UT-9690)。
+// パノラマの表示のマスクの持ち手(詳細設計 §73.23.2〜§73.23.4。単体試験仕様 test-unit/mask-8.yml の UT-9683〜UT-9690・UT-9697)。
 // 本物の MaskPanoSession(作り物の deps)の上で、画面の px は pano-mask-project.ts の latLonToScreen で求める。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -373,3 +373,40 @@ describe('UT-9690 層へ渡す状態: 今のパノラマのマスク・置いて
     expect(s).toEqual({ pano: null, masks: [], draft: null, handles: [], fill: false });
   });
 });
+
+describe('UT-9697 ドラッグは押した時のセッションにだけ当て、ドラッグの間は Delete・Backspace を受けない(§73.23.3)', () => {
+  it('a. セッションが終わった・替わったら、frame・up・cancel はそのセッションへ何も当てずにドラッグを捨てる', () => {
+    for (const end of ['frame', 'up', 'cancel'] as const) {
+      const t = make({ kind: 'edit', id: 'm', tool: 'polygon', shape: POLY, imageId: 7 });
+      const from = t.px([-10, 0]);
+      expect(t.input.down(from[0], from[1], 0, LEFT)).toBe(true);
+      t.input.move(from[0], from[1] + 20);
+      const set = vi.spyOn(t.session, 'setShape');
+      const reject = vi.spyOn(t.session, 'reject');
+      const select = vi.spyOn(t.session, 'selectVertex');
+      t.holder.set(end === 'cancel' ? make().session : null);
+      if (end === 'frame') t.input.frame();
+      else if (end === 'up') t.input.up(from[0], from[1] + 20, 1);
+      else t.input.cancel();
+      expect(set).not.toHaveBeenCalled();
+      expect(reject).not.toHaveBeenCalled();
+      expect(select).not.toHaveBeenCalled();
+      expect(t.input.dragging).toBe(false);
+    }
+  });
+  it('b. ドラッグの間の Delete・Backspace は偽で頂点を消さず、離した後は消す', () => {
+    const shape: Mask2dShape = { type: 'polygon', points: [[-10, -10], [-10, 10], [10, 10], [10, -10], [0, -15]] };
+    const t = make({ kind: 'edit', id: 'm', tool: 'polygon', shape, imageId: 7 });
+    const v = t.px([10, 10]);
+    expect(t.input.down(v[0], v[1], 0, LEFT)).toBe(true);
+    t.input.move(v[0] - 10, v[1]);
+    t.input.frame();
+    expect(t.input.key('Delete')).toBe(false);
+    expect(t.input.key('Backspace')).toBe(false);
+    expect((t.session.shape() as { readonly points: readonly Point2[] }).points).toHaveLength(5);
+    t.input.up(v[0] - 10, v[1], 1);
+    expect(t.input.key('Delete')).toBe(true);
+    expect((t.session.shape() as { readonly points: readonly Point2[] }).points).toHaveLength(4);
+  });
+});
+

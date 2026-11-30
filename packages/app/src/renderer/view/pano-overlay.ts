@@ -19,7 +19,8 @@ const INSIDE = 0.9;
 const SPHERE_COLUMNS = 128;
 const SPHERE_ROWS = 64;
 
-const VERTEX = `
+/** 面のシェーダ(パノラマのマスクの塗り pano-mask-layer.ts も使う。§73.23.6)。 */
+export const PANO_OVERLAY_VERTEX = `
 varying vec2 vUv;
 void main() {
   vUv = uv;
@@ -28,7 +29,7 @@ void main() {
 `;
 
 // 色は塗りの値のまま出す(写真の球と同じく色空間の変換をしない)。
-const FRAGMENT = `
+export const PANO_OVERLAY_FRAGMENT = `
 uniform sampler2D uMap;
 varying vec2 vUv;
 void main() {
@@ -89,7 +90,8 @@ export function cubeFaceSurface(face: number): OverlaySurface {
   return grid(1, 1, (u, v) => cubeDirection(1, face, u, v));
 }
 
-function geometryOf(surface: OverlaySurface): BufferGeometry {
+/** 面の形の BufferGeometry(pano-mask-layer.ts も使う)。 */
+export function geometryOf(surface: OverlaySurface): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(surface.positions, 3));
   g.setAttribute('uv', new BufferAttribute(surface.uvs, 2));
@@ -97,7 +99,8 @@ function geometryOf(surface: OverlaySurface): BufferGeometry {
   return g;
 }
 
-function textureOf(data: Uint8ClampedArray, width: number, height: number): DataTexture {
+/** RGBA の DataTexture(flipY 切・色空間を変えない。pano-mask-layer.ts も使う)。 */
+export function textureOf(data: Uint8ClampedArray, width: number, height: number): DataTexture {
   const texture = new DataTexture(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), width, height, RGBAFormat, UnsignedByteType);
   texture.flipY = false;
   texture.colorSpace = NoColorSpace;
@@ -150,8 +153,8 @@ export class PanoOverlay {
       if (!hasAlpha(data)) return;
       const texture = textureOf(data, W, H);
       const material = new ShaderMaterial({
-        vertexShader: VERTEX,
-        fragmentShader: FRAGMENT,
+        vertexShader: PANO_OVERLAY_VERTEX,
+        fragmentShader: PANO_OVERLAY_FRAGMENT,
         uniforms: { uMap: { value: texture } },
         transparent: true,
         depthTest: false,

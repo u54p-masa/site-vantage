@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(マスクの続き 7。統合の手順 4c: パノラマの 2D マスク)。帯は UT-9683 から。前は mask-7.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# タスク 6(UT-9683〜UT-9696): 写真の上の見せ方と入力(§73.23)。
+# タスク 6(UT-9683〜UT-9697): 写真の上の見せ方と入力(§73.23)。
 cases:
   - id: UT-9683
     type: blackbox
@@ -170,3 +170,15 @@ cases:
     implemented: true
     input: "原文"
     expected: "層の生成・place・dispose・maskLayer。#toolCursor が拡大鏡の 3 か所。up の 3 px の後・計測の前にマスクのクリック。dblclick は計測の後・panoClaim の前にマスクの dblclick を問う。Escape は取った押下が無いときドラッグの取り消しより先、Enter の枝。#startPanoMask が #startMeasureGizmo の後で usePanoMask・frame・update(effectiveMasks2d・outlined・hoverId・panoMaskFill)"
+  - id: UT-9697
+    type: blackbox
+    title: "ドラッグは押した時のセッションにだけ当て、セッションが閉じた・替わったら frame・up・cancel は何もせずに捨てる。ドラッグの間の Delete・Backspace は受けない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/view/pano-mask-input.ts の frame・up・cancel・key"
+    design_ref: "detailed-design.md §73.23.3"
+    spec_file: packages/app/test/renderer/view/pano-mask-input.test.ts
+    implemented: true
+    input: "中点のドラッグの途中にセッションを null・別のセッションへ替えて frame・up・cancel。頂点のドラッグの間の Delete・Backspace、離した後の Delete"
+    expected: "setShape・reject・selectVertex は呼ばれず dragging が偽。ドラッグの間は偽で 5 点のまま、離した後は真で 4 点"
