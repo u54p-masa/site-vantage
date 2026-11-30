@@ -1,6 +1,6 @@
 # 統合の手順 4 の設計: マスクの編集と書き出しを SiteVantage へ移す
 
-状態: **了承済み(2026-11-29)。段 4a は実装済み(2026-11-29)、段 4b・4c は実装済み(2026-11-30)。どれもブランチ `integration-step4`。実装で変わったことは §10**。4c の画面の節(§5.11)は 2026-11-30 に足して了承された。4d の作りの節(§5.12)は 2026-11-30 に足した。4d の実装は未。実装の計画は段ごとに書く(4a: [integration-step4a-plan.md](integration-step4a-plan.md)、4b: [integration-step4b-plan.md](integration-step4b-plan.md)、4c: [integration-step4c-plan.md](integration-step4c-plan.md))。
+状態: **了承済み(2026-11-29)。段 4a は実装済み(2026-11-29)、段 4b・4c・4d は実装済み(2026-11-30)。どれもブランチ `integration-step4`。実装で変わったことは §10**。4c の画面の節(§5.11)は 2026-11-30 に足して了承された。4d の作りの節(§5.12)は 2026-11-30 に足した。実装の計画は段ごとに書く(4a: [integration-step4a-plan.md](integration-step4a-plan.md)、4b: [integration-step4b-plan.md](integration-step4b-plan.md)、4c: [integration-step4c-plan.md](integration-step4c-plan.md)、4d: [integration-step4d-plan.md](integration-step4d-plan.md))。
 書いた日: 2026-11-29。上位の計画は [integration-plan.md](integration-plan.md) §3 の手順 4。操作体系の決まりは同 §2.1。
 
 ## 1. 何をするか、なぜか
@@ -598,7 +598,7 @@ resources/bundle-tools/
 
 ## 10. 実装で変わったこと
 
-本文(§1〜§9)は了承したときのまま残し、段 4a・4b・4c の実装で変わった点をここに並べる(4b・4c の分は表の後ろの「段 4b」「段 4c」の行)。今の作りの正は SiteVantage の機能設計 §73(`docs/features/site-vantage/functional-design/mask.md`)と詳細設計 §73(`detailed-design/mask.md`・`mask-export.md`・`mask-preview.md`・`mask-preview-2.md`・`mask-preview-3.md`・`mask-pano.md`・`mask-pano-2.md`)、§62.28(`detailed-design/hide-volume-guest.md`)。計画で決めた値のうち §8 で作る人に任せたもの([integration-step4a-plan.md](integration-step4a-plan.md)・[integration-step4b-plan.md](integration-step4b-plan.md) の表)は挙げない。4b の計画の表の値のうち本文の §5.7 と違うもの、4c の計画の表の値と実装のうち §5.11 と違うものは挙げる。
+本文(§1〜§9)は了承したときのまま残し、段 4a・4b・4c・4d の実装で変わった点をここに並べる(4b・4c・4d の分は表の後ろの「段 4b」「段 4c」「段 4d」の行)。今の作りの正は SiteVantage の機能設計 §73(`docs/features/site-vantage/functional-design/mask.md`)と詳細設計 §73(`detailed-design/mask.md`・`mask-export.md`・`mask-preview.md`・`mask-preview-2.md`・`mask-preview-3.md`・`mask-pano.md`・`mask-pano-2.md`)、§62.28(`detailed-design/hide-volume-guest.md`)、4d は機能設計 §74(`functional-design/overlap.md`)と詳細設計 §74(`detailed-design/overlap.md`)。計画で決めた値のうち §8 で作る人に任せたもの([integration-step4a-plan.md](integration-step4a-plan.md)・[integration-step4b-plan.md](integration-step4b-plan.md) の表)は挙げない。4b の計画の表の値のうち本文の §5.7 と違うもの、4c の計画の表の値と実装のうち §5.11 と違うもの、4d の計画の表の値と実装のうち §5.12 と違うものは挙げる。
 
 | 設計の節 | 設計 | 実装 | なぜ |
 |---|---|---|---|
@@ -645,3 +645,12 @@ resources/bundle-tools/
 | 段 4c §5.11 行のダブルクリック | そのパノラマへ移り、形の中心を向く | 形の中心の向きを `PanoViewService.open(imageId, { target })` で開き、視野角は今のまま(`look` は画角も替えるので使わない)。今のパノラマの行でも向きを替えるために開き直す | 移るたびに画角が替わらないようにする(詳細設計 §73.24.3) |
 | 段 4c §5.11 塗り | 「当たる範囲」を入れているとき、パノラマのマスクの中も塗る | 見えている所と隠れている所を分けず、中を 35 %(4b の見えている所の濃さ)で塗る。縁の濃い線は輪郭の線(§5.11 の「画面での見せ方」)に任せる | 写真そのものに付くので、奥行きで隠れることが無い |
 | 段 4c §6 E2E | (定めていない) | FT-5065〜FT-5071(詳細設計 §73.25)。写真の上の位置はレンダラの試験の口 `maskPanoScreen`(緯度・経度 → 画面の px)で読み、置いている途中にパノラマを移るのは試験の口 `panoOpen` で行う | 置いている間のクリックは印の上でもマスクの点になるので、印を押してパノラマを移れない。画素の色から位置を推し量らない |
+| 段 4d §5.12 勝ちの表を送る | 決め直すたびに読み取りプロセス → main → レンダラへ送る(変わったときだけ) | 読み取りプロセス → main は表が変わったときだけ表を添える。main は handle ごとに最後の表だけを持ち、レンダラへは知らせ `overlap:event`(世代と進み具合だけ)を送る。レンダラは知らせの世代が持っている表より新しければ `overlap:table` で引く(途中の表は飛ぶ。引いている間に来た知らせには、引き終えてから 1 度だけ引き直す) | 30 秒ごとの決め直しで大きな表を main とレンダラに溜めない。レンダラが後から始まっても最後の表を引ける。IPC の往復が 1 つ増えるが「変わったときだけ」は保つ(計画の表・プリフライトの F18) |
+| 段 4d §5.12 数える時機 | 入のときだけ数える。bundle を開いたとき・切から入にしたときに始める | 解凍の後に候補(点群があり、解凍と metadata の読みに成功したデータセット)が 2 つ未満なら、worker を起こさずにすぐ `done`(100 %)にし、キャッシュを書かない。点群のあるデータセットが 1 つ以下なら解凍も待たない。データセットが 254 を超えるときも worker を起こさず `tooMany` | 候補が 1 つでは勝ちの表が空(bundle-editor と同じ結果)。全部の点を読む無駄を省く(計画の表・F8) |
+| 段 4d §5.12 データセットを隠したとき | 数え直さずに候補から外して決め直す(bundle-editor のまま) | 隠すだけでは数えを始めない(bundle-editor の `setHidden` は始めていた)。切の間も隠した列をレンダラが送り、読み取りプロセスが覚えて、worker を起こした直後に渡す。worker は最初の結果(キャッシュを読んだ後)を送るまで隠し方を控え、その後で当てる | 「入のときだけ数える」を守る。キャッシュを読む前に隠し方で結果を送ると、読み取りプロセスが「キャッシュから読んだ段」を取り違える(タスク 2) |
+| 段 4d §5.12 点ごとの印 | 表が変わった後の見えているノードに、1 コマあたりの点の数を区切って当てる(`svMask` と同じ) | 新しい表が来ても前の印を外さず、当て直すまで前の印で描く。表が無くなった(handle が替わる・閉じる)ときだけ全部のノードの印を外す。切の間は印を作らず、入にしたとき今の世代でない見えているノードから順に当てる | 30 秒ごとの決め直しでちらつかせない。4b の `svMask` は区画が変わると印を外す(計画の表・F12) |
+| 段 4d §5.12 点を拾う所 | 計測・クリックで当てる所も負けの点を飛ばす | 飛ばすのは点の拾い(`pickCloudPoint`・`pickCloudPointOrtho`)だけ。断面・面の当てはめ・見通しは負けの点も見る | マスクの点群のプレビューで切り取る点も同じ扱い(プリフライトの F19。詳細設計 §74.4.4) |
+| 段 4d §5.12 キャッシュの書き時 | すべての段を数え終えたときと、bundle を閉じるとき(数え終えた段まで) | どちらも、数え終えた段が「読んだキャッシュの段」と「前に書いた段」の大きい方より多いときだけ書く(数え終えたときに 1 度書けば、閉じるときは書かない)。閉じるときは保存 → `stop` → 終わりを待つ全体を 2,000 ms(`OVERLAP_CLOSE_MS`)で打ち切って worker を `terminate` し、書きかけの `.overlap.bin.tmp` を消す。準備や始めの途中で閉じても待たない | 全部読んだキャッシュを書き直さない。main の読み取りプロセスの終わりの待ち(3,000 ms)の内に閉じる(F4・F5) |
+| 段 4d §5.12 表の守り | (定めていない。§5.10 の「子がおかしくても画面を止めない」) | main は届いた表を `parseOverlapTableView` で確かめる: 1 つの配列の枠は `OVERLAP_TABLE_MAX_SLOTS`(2^26)まで、枠の数は 2 のべき、0 でない鍵の数が `size` と同じ(同じでないと探しが終わらない)、格子の形。合わない表は捨てて前の表のまま(記録 `overlapTableRejected`) | 読み取りプロセスの壊れた値で main とレンダラを止めない(タスク 3) |
+| 段 4d §5.12 決めの元 | レンダラの印は bundle-editor の判定と同じ | レンダラは表を作らない(`WinnerTable.build` を呼ばず、`SharedArrayBuffer` を使わない)。main から引いた wire から `new WinnerTable` で引くだけで、表が無いときは判定を null にする | レンダラに作り直しの重さと `SharedArrayBuffer` の要件を持ち込まない(F20) |
+| 段 4d §6 E2E | 重なる 2 つのデータセットの見本で点が減る | 見本に 2 つ目のデータセット `map-room-b`(点群だけ)を足す(`makeSampleBundle({ overlap: true })`。今の見本は変えない)。2 つ目の壁の点は縦 0.3 m おきで、1 つ目(0.1 m おき)の点と重ならないよう 0.05 m 上から並べ、白で塗る。点が減ったことは 3D 表示の白の画素の数で見る。格子は箱の上の端を含まないので、+x・+y の壁は印が付かない。FT-5072〜FT-5078(詳細設計 §74.6)。試験の口 `overlap()` の `state: 'off'` は「今の handle の知らせがまだ無い」(設定は `on`)、`generation` は当てている表の世代 | 計画の表は「横 0.1 m・縦 0.3 m おき」だけで、同じ所に重なる点と同じ色では描き分けが画素に出ない |

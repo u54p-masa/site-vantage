@@ -281,3 +281,17 @@ CloudView は 1 つ(主の controller の `view`。ペインも同じ CloudView 
   - `generation` は当てている判定の世代(無ければ 0)。`resumedLevels` は今の handle の最初の `counting`・`done` の知らせの `levelsDone`(キャッシュから読み直した段の数。まだ無ければ null)。
   - `applied`・`marked`・`dropped` は `CloudView.overlapStats`(§74.4.3)。
 - main は `RENDERER_OVERLAP_EXPRESSION`(`globalThis.__siteVantageTestRenderer?.overlap?.() ?? null`)を `executeJavaScript` で読み(`main.ts` の `readRendererOverlap`)、`parseOverlapProbe` を通して返す(`mask()` と同じ作り)。`parseOverlapProbe` は鍵の過不足・知らない状態・0〜100 の整数でない `percent`・0 以上の整数でない数・真偽でない値で null。
+
+### 74.6. 試験の見本と E2E
+
+- 見本: `makeSampleBundle({ overlap: true })`(`e2e/fake-ivion/sample-bundle.ts`。§72.9)は、今の見本に 2 つ目のデータセット `map-room-b`(`SAMPLE_OVERLAP_FOLDER`)を足す。点群だけで、パノラマ・地図は無い(`panorama_visibility.json` は空の配列。無いと core が `VISIBILITY_MISSING` を知らせる)。`site_transform` は 1 つ目と同じ。今の見本(データセット 1 つ)は変えない。
+- 2 つ目の点群は `overlapRoomCloud()`(`e2e/fake-ivion/pano-map-site.ts`)。同じ部屋を横 0.1 m おきに撮り、壁の点だけを `OVERLAP_ROOM_WALL`(縦 0.3 m おき・0.05 m から・白)にする。床は 1 つ目と同じ点。
+  - 壁の四角柱 1 本の点は 1 つ目が 31、2 つ目が 10 で 1 つ目が勝つ。床の内側は四角柱 1 本に 1 点で、3 点に届かず勝ちが無い。
+  - 2 つ目の壁の点は 1 つ目の点と同じ所に重ならず、白で塗るので、負けの点が描かれないことを 3D 表示の白の画素の数で見られる。
+  - 格子は箱の外接箱の上の端を含まない(bundle-editor と同じ)ので、+x(x = 12)・+y(y = 8)の壁は格子の外で印が付かない。負けるのは −x・−y の壁の四角柱の点(壁の点と、その下の床の点)。
+  - 部屋の点は `roomPoints(step, partitionX?, wall?)` が作る。`wall`(縦の間隔・始めの高さ・色)を省けば今の点と同じ。
+- 単体試験 UT-9794(`test/main/bundle/sample-bundle.test.ts`)が、見本を core で開き、読み取りプロセスと同じ材料(点群の 3 つのファイル・平行移動・要約の階)で `OverlapEngine` に数えさせ、wire から作り直した表で `overlapPointMarks` を当てて、負けの点の集まりが上の −x・−y の壁の四角柱の点と同じことを確かめる。
+- E2E(`e2e/overlap.spec.ts`。FT-5072〜FT-5078)は、main の試験の口 `overlap()`(§74.5.4)と口 IPC(`ipcLog`)と 3D 表示の画素で見る。
+  - 試験の口の `state` の `'off'` は「今の handle の知らせがまだ無い」で、設定は `on` で見る。`generation` は当てている判定の世代で、知らせより遅れることがあるので待つときは繰り返し読む。
+  - 白の画素は、3D 表示の上の帯(ボタン)と下の帯(「表示 N 点」の白地)を除いて数える。切で入の 1.25 倍を越えて増え、入に戻すと切の 1 / 1.25 を下回って減るのを待つ(シェーダが Electron で動き、読み直さずに描き分けることの確かめ)。
+  - 閉じるのは入口の行の削除(`instance-remove`)。閉じた後 4 秒の間に `overlap:` の IPC が無く、bundle のフォルダに `.tmp` が無く、`.overlap.bin` が書き直されない(数えた段が増えていない。§74.2.3)ことを見る。

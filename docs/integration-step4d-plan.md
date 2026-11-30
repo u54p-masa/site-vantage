@@ -82,7 +82,7 @@ cd /workspace/packages/app && npm run typecheck && npx vitest run && npm run bui
 | 進み具合と知らせ | チェックの横(`data-testid="cloud-overlap-status"`)。`preparing`・`counting` の間は入切によらず「数え中 37 %」、`tooMany` は上の知らせ、`stopped` は「途中で止まりました」、`done` は何も出さない | 数えている間は切でも数えが進むため |
 | 文言 | `settings.cloudOverlap`「重なりの整理」/ "Overlap cleanup"、`settings.cloudOverlapTitle`(ツールチップ)「データセットの点群が重なる所で、点の多いデータセットだけを描きます(表示だけ。書き出しには効きません)」、`settings.cloudOverlapCounting`「数え中 {percent} %」、`settings.cloudOverlapTooMany`、`settings.cloudOverlapStopped` | — |
 | 試験の口 | レンダラ `overlap(): CloudOverlapProbe \| null`、`CloudOverlapProbe { on; state: OverlapState \| 'off'; percent; generation; resumedLevels: number \| null; levelsTotal; applied: boolean; marked: number; dropped: number }`。`resumedLevels` は最初の `counting`・`done` の知らせの `levelsDone`、`marked`・`dropped` は見えているノードの印の数(CloudView)。main は `parseOverlapProbe`(`shared/test-probe.ts`)を通して読む | 4a の `mask()` と同じ作り |
-| E2E の見本 | `makeSampleBundle({ overlap: true })` で 2 つ目のデータセット `map-room-b`(点群だけ。パノラマ・地図なし。`site_transform` は 1 つ目と同じ)を足す。点は同じ部屋で、横は 0.1 m おき・縦は 0.3 m おき(`roomPoints(step, partitionX?, zStep = step)` に縦の間隔を足し、`overlapRoomCloud()` を `pano-map-site.ts` から出す)。1 つ目の壁の四角柱は 1 本に約 31 点、2 つ目は約 11 点で、1 つ目が勝ち、2 つ目の壁の点が負ける。今の見本(データセット 1 つ)は変えない | 同じ点数だと同数で勝ちが無い。床は四角柱 1 本に 1 点で 3 点に届かず勝ちなし |
+| E2E の見本 | `makeSampleBundle({ overlap: true })` で 2 つ目のデータセット `map-room-b`(点群だけ。パノラマ・地図なし。`site_transform` は 1 つ目と同じ。`panorama_visibility.json` は空の配列)を足す。点は同じ部屋で、横は 0.1 m おき。壁の点だけ縦 0.3 m おき・0.05 m から・白(実装の値。`roomPoints(step, partitionX?, wall?)` の `wall` に縦の間隔・始めの高さ・色を渡し、`OVERLAP_ROOM_WALL` と `overlapRoomCloud()` を `pano-map-site.ts` から出す)。1 つ目の壁の四角柱は 1 本に 31 点、2 つ目は 10 点で、1 つ目が勝ち、2 つ目の −x・−y の壁の点が負ける(+x・+y の壁は格子の上の端の外で印が付かない)。今の見本(データセット 1 つ)は変えない | 同じ点数だと同数で勝ちが無い。床は四角柱 1 本に 1 点で 3 点に届かず勝ちなし。0.05 m ずらして白で塗るのは、負けの点が描かれないことを画素で見るため(Task 6 で足した。設計 §10 の段 4d の行) |
 
 ## ファイルの構成
 
@@ -239,19 +239,19 @@ git commit -m "feat(site-vantage): 重なりの整理の数える本体を bundl
 
 ## 設計との対応
 
-単体試験の番号は Task 6 で埋める(タスクごとの番号は controller が渡す)。
+単体試験の番号は Task 6 で埋めた。
 
 | 設計 §5.12 の段落 | タスク | 単体試験 | 機能試験 |
 |---|---|---|---|
-| 決めの元にしたもの(bundle-editor の決まりと値、読み取りプロセスは点を解かない、`svMask` の前例) | 1・4 | 移した格子・数え・キャッシュ・印の試験 | FT-5072 |
-| 数える所(読み取りプロセスの `worker_threads`、移した先を正にする、`PotreeCloud`・`decodeNode`) | 1・2 | ホスト・束(`sharp` が入らない)・`verify` | FT-5072 |
-| 勝ちの表を送る(変わったときだけ、送る間隔) | 1・2・3・5 | `plainWinnerWire`、ホストの世代、中継の最後の表、サービスの引き方 | FT-5072・FT-5074 |
-| 点ごとの印はレンダラ(1 コマの区切り、升の境の食い違いを受ける) | 4 | `overlapPointMarks`・`syncNodeOverlap`・CloudView の区切り | FT-5072 |
-| 頂点の属性と uniform(切で読み直さない、負けを描かない、勝ち 1.5 倍、拾いで飛ばす) | 4・5 | シェーダ・材質・拾い | FT-5073 |
-| 入切(吹き出しのチェック、bundle だけ、既定は入、アプリ全体で 1 つ) | 3・5 | 設定・機能の口・吹き出し | FT-5072・FT-5077 |
-| 数える時機(入のときだけ、開いたとき・切 → 入で始める、切で止めない、閉じると止める) | 2・3・5 | 中継の 1 度だけ・サービスの始め方・閉じ方 | FT-5073・FT-5076 |
-| 進み具合(%) | 5 | 吹き出しの行 | FT-5072 |
-| 隠したデータセットは数え直さずに決め直す | 2・3・5 | 隠すだけでは始めない・位置の写し | FT-5074 |
-| キャッシュ(版 4、`<bundle>.overlap.bin`、数え終えたときと閉じるとき、書けなければ黙る、続きから) | 1・2 | キャッシュの往復・書く条件・閉じるときの打ち切り | FT-5072・FT-5075・FT-5078 |
-| 守り(書き出しに効かない、IVION で何も走らない、落ちたら最後の表、254 を超えたら知らせ) | 2・3・5 | `tooMany`・`stopped`・IVION で IPC を出さない | FT-5077、`mask*.spec.ts` |
-| 確かめ(§6 の 4d の行: 重なる 2 つのデータセットの見本で点が減る) | 6 | 見本の点群で負けが出る | FT-5072〜FT-5078 |
+| 決めの元にしたもの(bundle-editor の決まりと値、読み取りプロセスは点を解かない、`svMask` の前例) | 1・4 | 移した格子・数え・キャッシュ・印の試験(UT-9706〜UT-9742・UT-9770) | FT-5072 |
+| 数える所(読み取りプロセスの `worker_threads`、移した先を正にする、`PotreeCloud`・`decodeNode`) | 1・2 | ホスト・束(`sharp` が入らない)・`verify`(UT-9743・UT-9753・UT-9756〜UT-9758) | FT-5072 |
+| 勝ちの表を送る(変わったときだけ、送る間隔) | 1・2・3・5 | `plainWinnerWire`、ホストの世代、中継の最後の表、サービスの引き方(UT-9730・UT-9741・UT-9747・UT-9759・UT-9762・UT-9763・UT-9785) | FT-5072・FT-5074 |
+| 点ごとの印はレンダラ(1 コマの区切り、升の境の食い違いを受ける) | 4 | `overlapPointMarks`・`syncNodeOverlap`・CloudView の区切り(UT-9770・UT-9771・UT-9773〜UT-9777・UT-9781) | FT-5072 |
+| 頂点の属性と uniform(切で読み直さない、負けを描かない、勝ち 1.5 倍、拾いで飛ばす) | 4・5 | シェーダ・材質・拾い(UT-9772・UT-9778〜UT-9780、UT-252 を書き直し) | FT-5073 |
+| 入切(吹き出しのチェック、bundle だけ、既定は入、アプリ全体で 1 つ) | 3・5 | 設定・機能の口・吹き出し(UT-9767・UT-9768・UT-9782・UT-9789〜UT-9791) | FT-5072・FT-5077 |
+| 数える時機(入のときだけ、開いたとき・切 → 入で始める、切で止めない、閉じると止める) | 2・3・5 | 中継の 1 度だけ・サービスの始め方・閉じ方(UT-9754・UT-9755・UT-9760・UT-9783・UT-9787・UT-9788) | FT-5073・FT-5076 |
+| 進み具合(%) | 5 | 吹き出しの行(UT-9732・UT-9786) | FT-5072 |
+| 隠したデータセットは数え直さずに決め直す | 2・3・5 | 隠すだけでは始めない・位置の写し(UT-9724・UT-9746・UT-9761・UT-9784) | FT-5074 |
+| キャッシュ(版 4、`<bundle>.overlap.bin`、数え終えたときと閉じるとき、書けなければ黙る、続きから) | 1・2 | キャッシュの往復・書く条件・閉じるときの打ち切り(UT-9727・UT-9728・UT-9734・UT-9736〜UT-9742・UT-9748〜UT-9751・UT-9758) | FT-5072・FT-5075・FT-5078 |
+| 守り(書き出しに効かない、IVION で何も走らない、落ちたら最後の表、254 を超えたら知らせ) | 2・3・5 | `tooMany`・`stopped`・IVION で IPC を出さない(UT-9744・UT-9745・UT-9752・UT-9764〜UT-9766・UT-9769・UT-9782) | FT-5077、`mask*.spec.ts` |
+| 確かめ(§6 の 4d の行: 重なる 2 つのデータセットの見本で点が減る) | 6 | 見本の点群で負けが出る(UT-9794) | FT-5072〜FT-5078 |

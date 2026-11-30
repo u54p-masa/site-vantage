@@ -67,6 +67,7 @@ updated: 2026-11-22
 | 71. 2D フロアマップのギズモ | [detailed-design/map-gizmo.md](detailed-design/map-gizmo.md) |
 | 72. 手元の bundle を開く | [detailed-design/bundle-source.md](detailed-design/bundle-source.md) |
 | 73. マスク(統合の手順 4a・4b・4c) | [detailed-design/mask.md](detailed-design/mask.md)(〜§73.6)・[detailed-design/mask-export.md](detailed-design/mask-export.md)(§73.7〜§73.11)・[detailed-design/mask-preview.md](detailed-design/mask-preview.md)(§73.12〜§73.13)・[detailed-design/mask-preview-2.md](detailed-design/mask-preview-2.md)(§73.14〜§73.16)・[detailed-design/mask-preview-3.md](detailed-design/mask-preview-3.md)(§73.17)・[detailed-design/mask-pano.md](detailed-design/mask-pano.md)(§73.18〜§73.23)・[detailed-design/mask-pano-2.md](detailed-design/mask-pano-2.md)(§73.24〜) |
+| 74. 重なりの整理(統合の手順 4d) | [detailed-design/overlap.md](detailed-design/overlap.md) |
 
 ## 1. ファイル構成設計
 

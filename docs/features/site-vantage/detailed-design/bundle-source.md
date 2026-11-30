@@ -398,4 +398,5 @@ bundle には IVION にしか無い情報・機能(POI、地理座標、キャ�
 | `bundle_<serial>/maps/building_1/info.xml`・`maps-1.nvr` | `offset` は根のタイルの中心(偽の IVION の `MAP_TILED` の中心)、`tile_size` は根の一辺(16 m)、`tile_size_px`・`depth`・`quadtree` は `MAP_TILED` と同じ、`geometry_hash` で 1F と対応する |
 
 - 見本の `site_transform` は平行移動だけを扱う(回しがあれば作るときに例外)。
+- `overlap: true` は 2 つ目のデータセット `map-room-b`(点群だけ。重なりの整理の見本)を足し、`datasets` に並べる(§74.6)。
 - `nvd: true` は `bundle_<serial>.json` と `bundle_<serial>/` の下を入れない(NVD の形になる)。`omit` は名前の一致するエントリを入れない。戻りの `files` は zip に入れた名前 → 解凍後の中身。
