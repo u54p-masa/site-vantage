@@ -1,6 +1,6 @@
 # 統合の手順 4 の設計: マスクの編集と書き出しを SiteVantage へ移す
 
-状態: **了承済み(2026-11-29)。段 4a は実装済み(2026-11-29)、段 4b・4c・4d は実装済み(2026-11-30)。どれもブランチ `integration-step4`。実装で変わったことは §10**。4c の画面の節(§5.11)は 2026-11-30 に足して了承された。4d の作りの節(§5.12)は 2026-11-30 に足した。NVD(段 4e、§5.13)と上面図(段 4f、§5.14)の節は 2026-12-01 に足した(了承待ち)。実装の計画は段ごとに書く(4a: [integration-step4a-plan.md](integration-step4a-plan.md)、4b: [integration-step4b-plan.md](integration-step4b-plan.md)、4c: [integration-step4c-plan.md](integration-step4c-plan.md)、4d: [integration-step4d-plan.md](integration-step4d-plan.md))。
+状態: **了承済み(2026-11-29)。段 4a は実装済み(2026-11-29)、段 4b・4c・4d は実装済み(2026-11-30)。どれもブランチ `integration-step4`。実装で変わったことは §10**。4c の画面の節(§5.11)は 2026-11-30 に足して了承された。4d の作りの節(§5.12)は 2026-11-30 に足した。NVD(段 4e、§5.13)と上面図(段 4f、§5.14)の節は 2026-12-01 に足して了承された。実装の計画は段ごとに書く(4a: [integration-step4a-plan.md](integration-step4a-plan.md)、4b: [integration-step4b-plan.md](integration-step4b-plan.md)、4c: [integration-step4c-plan.md](integration-step4c-plan.md)、4d: [integration-step4d-plan.md](integration-step4d-plan.md))。
 書いた日: 2026-11-29。上位の計画は [integration-plan.md](integration-plan.md) §3 の手順 4。操作体系の決まりは同 §2.1。
 
 ## 1. 何をするか、なぜか
