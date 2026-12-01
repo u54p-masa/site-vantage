@@ -14,7 +14,7 @@ NVD(`.nvd`。IVION Processing が出す、データセット 1 つ分の zip)を
 
 **REQ-1243 NVD を bundle と同じに編集する**
 NVD を開いている間、マスクの区画・2D のマスク・プレビュー・数え上げ・重なりの整理を bundle と同じに使える。
-- プロジェクトのファイルは NVD の隣の `<名前>.mask.json`、重なりのキャッシュは `<名前>.overlap.bin`(bundle-editor と同じ名前と形。NVD の同一性の serial は `dataset.json` の `dataset_uuid`)。bundle-editor のアプリで作ったプロジェクトのファイルをそのまま読める。
+- プロジェクトのファイルは NVD の隣の `<名前>.mask.json`(bundle-editor と同じ名前と形。NVD の同一性の serial は `dataset.json` の `dataset_uuid`)。NVD は重なりのキャッシュ(`.overlap.bin`)を持たない(次の項)。bundle-editor のアプリで作ったプロジェクトのファイルをそのまま読める。
 - NVD はデータセットが 1 つなので、重なりの整理は数えずに終わる(チェックは出す。`.overlap.bin` は書かない。§3.80 の決まりのまま)。
 - 対応する総合試験: 未定
 
@@ -41,5 +41,5 @@ NVD を開いている間、マスクの区画・2D のマスク・プレビュ�
 - 上面図(`qualitymap.png` など)を地図に出すこと・書き出しで上面図にもマスクを当てることは段 4f(`docs/integration-step4-design.md` §5.14)で扱う。段 4e では上面図を元のまま写し、注記で知らせる。
 - 注記は、書き出した入力が NVD なら出す(core は NVD の書き出しで上面図を写した注記を必ず足す)。
 - 上書きの確かめの文言(「同じ名前の bundle があります」)は NVD でも替えない(確かめはパスも出す)。
-- serial の `dataset_uuid` が空白だけの NVD は開けない(「bundle として読めません」)。core は空の文字のときだけフォルダ名を使う。
+- serial の `dataset_uuid` が空白だけの NVD は開けない(「bundle として読めません」)。core は `dataset_uuid` が無い・文字列でない・空の文字のときはフォルダ名を使う。
 - 見本の NVD(データセット 1 つ、パノラマ 3 枚、段 1 つの点群)でだけ確かめた。実物の NVD(GB 級)での開く・書き出す時間と、bundle-editor と同じ NVD・プロジェクトのファイルを実物で行き来することは未確認(2026-12-01。`docs/integration-plan.md` §6)。

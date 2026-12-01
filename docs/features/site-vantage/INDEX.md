@@ -300,7 +300,7 @@
 | | 　41.4. `<sv-floor-map>` に足すもの (L52) | 1.6KB | #floorPois = computed(() = floorPois(poi.shownPois… |
 | | 　41.5. 単体試験の方針 (L62) | 0.4KB | map-poi.ts の 3 つの関数(階の絞り込み・画面の外・重なりの順・描く順・当たりの重なり)… |
 | | 　41.6. 対応関係 (L67) | 0.4KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
-| [detailed-design/mask-export.md](detailed-design/mask-export.md) | (全体) | 41.8KB | 書き出しは core の sharp(native)を使うので、Electron のプロセスでは動か… |
+| [detailed-design/mask-export.md](detailed-design/mask-export.md) | (全体) | 41.9KB | 書き出しは core の sharp(native)を使うので、Electron のプロセスでは動か… |
 | | 　73.7. 書き出しの道具の見つけ方 (L3) | 2.7KB |  |
 | | 　73.8. 書き出し (L28) | 11.1KB | ファイル | 中身 | |
 | | 　73.9. 書き出しの画面(レンダラ) (L110) | 10.6KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
@@ -1565,8 +1565,8 @@
 | | 　7.7. 可動モデル (L200) | 0.4KB | REQ-111 可動モデル(URDF) |
 | | 　7.8. 保存・複製・削除・属性 (L208) | 3.3KB | REQ-112 保存と未保存 |
 | | 　7.9. 3D 表示との連携 (L242) | 2.2KB | REQ-116 サイトとインスタンスの切り替え |
-| [requirements/nvd.md](requirements/nvd.md) | (全体) | 6.3KB | NVD(.nvd。IVION Processing が出す、データセット 1 つ分の zip)を、手… |
-| | 　3.81. NVD を開く・編集する・書き出す (L3) | 3.4KB |  |
+| [requirements/nvd.md](requirements/nvd.md) | (全体) | 6.4KB | NVD(.nvd。IVION Processing が出す、データセット 1 つ分の zip)を、手… |
+| | 　3.81. NVD を開く・編集する・書き出す (L3) | 3.5KB |  |
 | | 　5.81. NVD を開く・編集する・書き出すの受入基準 (L28) | 1.3KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.81. NVD を開く・編集する・書き出すの制約・前提 (L38) | 1.2KB | bundle と NVD の行き来(変換)、複数の NVD をまとめて 1 つのサイトとして開くこと… |
 | [requirements/overlap.md](requirements/overlap.md) | (全体) | 7.2KB | 手元の bundle(§3.78)を開いた画面で、複数のデータセットの点群が重なる所を、1 つのデー… |
