@@ -37,7 +37,7 @@ cd /workspace/packages/app && npm run typecheck && npx vitest run && npm run bui
 
 既に揺らぐと分かっている試験(直さない。落ちたら流し直す): `ivion-client.test.ts` の UT-18 b・c、`plate-csv.test.ts` の「書き込み・rename・open の失敗」、`pin-job.test.ts` の UT-477、`auth-flow` の UT-41、`tiled-service` の UT-2477 d、`model3d-backend` の UT-1311 b、UT-9293、`backend-bundle` の時間の試験、`mesh-pano.test.ts` の UT-2046 b(段 4e のタスク 2 で見つけた。単独で流すと通る)。
 
-スペースクリアの E2E で既に落ちているもの(直さない。main と比べて同じ所・同じ値で落ちることを見る): FT-4414・FT-4415・FT-4417〜FT-4420・FT-4423、揺らぐ FT-4447、参考の `hide-volume-3.spec.ts:520`(段 4e の時点で 511 行)。揺らぐ FT-4445(`hide-volume-4.spec.ts`。段 4e のタスク 3 で main でも同じ誤りで落ちることを見た。integration-plan §4.14)。
+スペースクリアの E2E で既に落ちているもの(直さない。main と比べて同じ所・同じ値で落ちることを見る): FT-4414・FT-4415・FT-4417〜FT-4420・FT-4423、揺らぐ FT-4447、参考の `hide-volume-3.spec.ts:520`(段 4e の時点で 511 行)。揺らぐ FT-4445(`hide-volume-4.spec.ts`。段 4e のタスク 3 で main でも同じ誤りで落ちることを見た。integration-plan §4.14)。重い通しの中でだけ揺らぐ FT-4845(`hide-volume-grips.spec.ts:116`。段 4e の最後の確かめで main・ブランチとも単独で通ることを見た。integration-plan §4.14)。
 
 ## Review Focus
 
