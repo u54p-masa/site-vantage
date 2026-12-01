@@ -58,7 +58,7 @@ describe('UT-9333 解凍の割合と、パスの先頭を省く表示', () => {
 });
 
 describe('UT-9334 開けなかった理由の文言の鍵と、空きの不足の数字', () => {
-  it('bundle の入口では noSpace・unsupported・invalid・notFound を bundle.errors から引き、外の文は bundle.openFailed', () => {
+  it('bundle の入口では noSpace・invalid・notFound を bundle.errors から引き、外の文は bundle.openFailed', () => {
     for (const kind of BUNDLE_ERROR_KINDS) {
       const params = kind === 'noSpace' ? { need: '2.5', free: '0.3' } : undefined;
       expect(openFailureText({ kind, ...(params === undefined ? {} : { params }) }, true)).toEqual({ key: 'bundle.openFailed', reasonKey: `bundle.errors.${kind}`, params: params ?? {} });
@@ -78,6 +78,16 @@ describe('UT-9334 開けなかった理由の文言の鍵と、空きの不足�
     expect(bundleErrorParams({ kind: 'noSpace' })).toBeNull();
     expect(bundleErrorParams({ kind: 'noSpace', stats: { needBytes: 1 } })).toBeNull();
     expect(bundleErrorParams({ kind: 'invalid', stats: { needBytes: 1, freeBytes: 1 } })).toBeNull();
+  });
+});
+
+describe('UT-9802 NVD を断る理由は無くなった: BUNDLE_ERROR_KINDS は noSpace・invalid・notFound で、辞書に bundle.errors.unsupported が無い(詳細設計 §75.1)', () => {
+  it('種類と辞書', () => {
+    expect(BUNDLE_ERROR_KINDS).toEqual(['noSpace', 'invalid', 'notFound']);
+    for (const lang of ['ja', 'en']) {
+      const dict = JSON.parse(readFileSync(join(process.cwd(), `src/renderer/i18n/${lang}.json`), 'utf8')) as { bundle: { errors: Record<string, string> } };
+      expect(Object.keys(dict.bundle.errors).sort(), lang).toEqual(['invalid', 'noSpace', 'notFound']);
+    }
   });
 });
 

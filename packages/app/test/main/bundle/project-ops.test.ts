@@ -1,15 +1,19 @@
-// bundle の隣のプロジェクトのファイルの読み書き(詳細設計 §73.2。単体試験仕様 test-unit/mask.yml の UT-9384〜UT-9395)。
+// bundle の隣のプロジェクトのファイルの読み書き(詳細設計 §73.2・§75.1。単体試験仕様 test-unit/mask.yml の UT-9384〜UT-9395、test-unit/nvd.yml の UT-9799)。
 // 一時フォルダに bundle の代わりのファイルと .mask.json を置き、ProjectFile を直に動かす。誤りは BundleReader の toReaderError で応答の形にして見る。
-import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 import { reportPathFor } from '../../../../core/src/mask/report.ts';
 import { validateProject } from '../../../../core/src/project/schema.ts';
+import { SAMPLE_NVD_UUID, makeSampleNvd } from '../../../e2e/fake-ivion/sample-bundle.ts';
+import { BundleReaderClient } from '../../../src/main/bundle/reader-client.ts';
 import type { ReaderError } from '../../../src/main/bundle/reader-protocol.ts';
 import { toReaderError } from '../../../src/main/bundle/reader/bundle-reader.ts';
 import { PROJECT_NOT_LOADED, ProjectFile, type BundleIdentity } from '../../../src/main/bundle/reader/project-ops.ts';
+import { BUNDLE_WORK_LIMIT_BYTES } from '../../../src/main/bundle/reader/work-store.ts';
 import { useTmp } from '../helpers.ts';
+import { ReaderBackedChild, placeSample } from './reader-harness.ts';
 
 const tmp = useTmp();
 
@@ -300,5 +304,28 @@ describe('UT-9519 load の ready・none は区画のほかの中身(extras)を�
     await file.reset();
     const after = await file.load();
     expect(after.kind === 'ready' ? after.extras : null).toEqual({ masks2d: [], export: {} });
+  });
+});
+
+describe('UT-9799 site.nvd を開いた projectLoad: 無ければ同じフォルダの site.mask.json で none。bundle-editor の形(serial が dataset_uuid)を置けば ready(詳細設計 §75.1)', () => {
+  it('none → bundle-editor のプロジェクトを置いて ready で区画 1 つ', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
+    const where = placeSample(tmp(), nvd, 'site.nvd');
+    const child = new ReaderBackedChild();
+    const client = new BundleReaderClient(child, () => undefined);
+    try {
+      expect((await client.open(where.path, where.workRoot, BUNDLE_WORK_LIMIT_BYTES)).kind).toBe('nvd');
+      const path = join(where.path, '..', 'site.mask.json');
+      expect(await client.projectLoad()).toEqual({ path, state: { kind: 'none', extras: { masks2d: [], export: {} } } });
+      const source = { fileName: 'site.nvd', size: statSync(where.path).size, serial: SAMPLE_NVD_UUID };
+      writeFileSync(path, JSON.stringify({ version: 3, source, volumes: [VOLUME], masks2d: [], export: {} }, null, 2) + '\n');
+      const loaded = await client.projectLoad();
+      expect(loaded.path).toBe(path);
+      if (loaded.state.kind !== 'ready') throw new Error(`ready でない: ${loaded.state.kind}`);
+      expect((loaded.state.data as { volumes: unknown[] }).volumes).toEqual([VOLUME]);
+    } finally {
+      client.close();
+      await child.closed;
+    }
   });
 });

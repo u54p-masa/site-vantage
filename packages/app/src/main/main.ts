@@ -24,7 +24,7 @@ import { TiledService } from './mesh-tiled/tiled-service.ts';
 import { TiledStore } from './mesh-tiled/tiled-store.ts';
 import { RunLock } from './ai/run-lock.ts';
 import { BUNDLE_PROGRESS_EVENT, CHANNELS } from '../shared/bridge-api.ts';
-import { BundleStore } from './bundle/bundle-store.ts';
+import { BUNDLE_OPEN_FILTERS, BundleStore } from './bundle/bundle-store.ts';
 import { BundleReaderClient, type ReaderChild } from './bundle/reader-client.ts';
 import { WorkStore } from './bundle/reader/work-store.ts';
 import { AiService } from './ai/ai-service.ts';
@@ -426,9 +426,9 @@ async function start(): Promise<void> {
 
   const projects = new ProjectStore(userData);
   const viewPresets = new ViewPresetStore(userData);
-  // 手元の bundle(詳細設計 §72.6.6)。パスはダイアログで決める。試験の口が有効なら環境変数のパスを返す。
+  // 手元の bundle と NVD(詳細設計 §72.6.6・§75.1)。パスはダイアログで決める。試験の口が有効なら環境変数のパスを返す。
   let pickBundle = async (): Promise<string | null> => {
-    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'bundle', extensions: ['bundle', 'zip'] }] });
+    const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: BUNDLE_OPEN_FILTERS.map((f) => ({ name: f.name, extensions: [...f.extensions] })) });
     return r.canceled ? null : (r.filePaths[0] ?? null);
   };
   if (__SV_TEST_HOOKS__ && testOptions !== null) {

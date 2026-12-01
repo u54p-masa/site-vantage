@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } 
 import { join } from 'node:path';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { SAMPLE_SERIAL, type SampleBundle, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
+import { SAMPLE_NVD_UUID, SAMPLE_SERIAL, type SampleBundle, makeSampleBundle, makeSampleNvd } from '../../../e2e/fake-ivion/sample-bundle.ts';
 import { BUNDLE_SITE_ID } from '../../../src/main/bundle/bundle-rows.ts';
 import { BUNDLE_STAT_TIMEOUT_MS, BundleStore, bundleRecordKey, isRegularFile } from '../../../src/main/bundle/bundle-store.ts';
 import { BundleReaderClient, type ExtractEvent, READER_START_TIMEOUT_MS } from '../../../src/main/bundle/reader-client.ts';
@@ -301,7 +301,7 @@ describe('UT-9308 settingsUpdate のクロップは、開いている bundle の
 });
 
 describe('UT-9309 開けない bundle', () => {
-  it('ファイルが無い行は missing で notFound。zip でないファイル・NVD は失敗し、その後も IVION のサイトを開ける', { timeout: 120_000 }, async () => {
+  it('ファイルが無い行は missing で notFound。zip でないファイルは失敗し、その後も IVION のサイトを開ける', { timeout: 120_000 }, async () => {
     const h = harness();
     const gone = await addAndSelect(h, sample.bytes, 'gone.bundle');
     rmSync(gone.path!);
@@ -311,15 +311,29 @@ describe('UT-9309 開けない bundle', () => {
     await addAndSelect(h, Buffer.from('zip ではない'), 'bad.bundle');
     expect(await kindOf(h.b.siteOpen(BUNDLE_SITE_ID))).toBe('invalid');
     expect(h.clients.at(-1)!.close).toHaveBeenCalled();
-    const nvd = await makeSampleBundle({ nvd: true });
-    await addAndSelect(h, nvd.bytes, 'nvd.bundle');
-    expect(await kindOf(h.b.siteOpen(BUNDLE_SITE_ID))).toBe('unsupported');
-    expect(h.clients.at(-1)!.close).toHaveBeenCalled();
     loggedIn(h);
     await h.b.sitesList();
     const opened = await h.b.siteOpen(7);
     expect(opened.datasets).toHaveLength(1);
     expect((await h.b.instancesList()).instances.find((i) => i.kind === 'ivion')?.missing).toBeUndefined();
+  });
+});
+
+describe('UT-9800 site.nvd の行を足して開く: 行の名前は site、データセット 1 つ、capabilities は bundle のもの、記録の鍵は dataset_uuid から。階と地図の本文は空(詳細設計 §75.1)', () => {
+  it('siteOpen・siteModel・ビューアの口の site_model と tiled_maps', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
+    const h = harness();
+    const view = await addAndSelect(h, nvd.bytes, 'site.nvd');
+    expect(view.name).toBe('site');
+    const opened = await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(opened.datasets).toHaveLength(1);
+    expect(opened.capabilities).toEqual(BUNDLE_CAPABILITIES);
+    expect(opened.recordKey).toBe(bundleRecordKey(SAMPLE_NVD_UUID));
+    expect((await h.b.siteModel(opened.handle)).floors).toEqual([]);
+    const site = h.hooks.viewer.siteOpened.mock.calls.at(-1)![0] as { readonly source: { readApi(kind: string): Promise<Uint8Array> } };
+    const body = async (kind: string): Promise<unknown> => JSON.parse(new TextDecoder().decode(await site.source.readApi(kind)));
+    expect(await body('site_model')).toEqual([]);
+    expect(await body('tiled_maps')).toEqual([]);
   });
 });
 

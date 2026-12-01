@@ -107,14 +107,14 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 | `checkOutput`(`id`・`output`) | `outputChecked`(`check: ReaderOutputCheck`)か `failed`。書き出しの出力先の確かめ(§73.2) |
 
 - `BundleFileRef` の位置: `dataset` は `summary.datasets`、`pano` は `datasets[dataset].panoramas`、`map` は `summary.tiledMaps` の位置。
-- 要約: データセットの行は `dataset.json` の name(空ならフォルダ名)、`site_transform`(r11…tz)、点群の metadata のバイト列と `hierarchy.bin`・`octree.bin` の解凍後の大きさと解凍済みか(`ready`)、パノラマ(`info.list` の番号・`.nvr` の大きさ・core の `sitePosition`・`siteQuaternion`・`siteFootprint`・hidden。不明は false)、グリッドマップの 2 ファイルの大きさ。階は core の `readSiteModel`(`building` は `buildingName`)、カラーの地図は `readSiteMaps` で階と対応したものだけ(`floor` は階の位置、`size` は `maps-<floor_id>.nvr` の解凍後の大きさ)。
+- 要約: 中身の種類 `kind`(`'bundle' | 'nvd'`。§75.1.1)。データセットの行は `dataset.json` の name(空ならフォルダ名)、`site_transform`(r11…tz)、点群の metadata のバイト列と `hierarchy.bin`・`octree.bin` の解凍後の大きさと解凍済みか(`ready`)、パノラマ(`info.list` の番号・`.nvr` の大きさ・core の `sitePosition`・`siteQuaternion`・`siteFootprint`・hidden。不明は false)、グリッドマップの 2 ファイルの大きさ。階は core の `readSiteModel`(`building` は `buildingName`)、カラーの地図は `readSiteMaps` で階と対応したものだけ(`floor` は階の位置、`size` は `maps-<floor_id>.nvr` の解凍後の大きさ)。
 - 警告は文字列で返す: core の警告は `<code> <params の JSON>`、読めない `site_model.json` は `SITE_MODEL_UNREADABLE {"entry":…}`、読めない `info.xml` は `SITE_MAP_INFO_UNREADABLE {"entry":…}`(bundle-editor のアプリと同じ名前)。先頭の語がコードで、main は件数とコードだけを記録に出す(§72.6.4)。
 - 要約は bundle の名前(`bundle_<serial>.json` の `name`)を持たない(main の誰も使わない。入口の行の名前はファイル名。§72.6.2)。
 
 #### 72.3.3. `BundleReader` の動き
 
 - 要求は待ち行列に並べず、来た順にそれぞれ非同期に処理する。点群のノードの読みが、パノラマの読みや解凍の後ろに並ばない(UT-9279)。`handle` は応答を送り終えてから返る(入口は返りを待たない)。
-- **開く**: `Bundle.open` → NVD(`bundle.kind === 'nvd'`)は `unsupported`(`code: 'NVD'`)→ serial が空(前後の空白を除いて空)なら `invalid`(`code: 'SERIAL'`。記録の鍵が全部同じになるため。§72.6.1。作業フォルダは作らない。UT-9351)→ `readSiteModel`・`readSiteMaps`・`mapEntries` → `WorkStore` の `sweepParts`・`prepare`・`evict`(§72.4)→ 空きの確かめ(足りなければ古い作業フォルダを消して確かめ直す。§72.4)→ `opened` を送る → 点群を持つデータセットを位置の順に 1 つずつ解凍する。1 つの読み手が同時に開く bundle は 1 つで、開いている(開いている途中の)ときの `open` は `invalid`。開いている途中に `close` が来たら、開いた bundle を閉じて `aborted` を返す。
+- **開く**: `Bundle.open`(NVD も同じ道で開く。§75.1)→ serial が空(前後の空白を除いて空)なら `invalid`(`code: 'SERIAL'`。記録の鍵が全部同じになるため。§72.6.1。作業フォルダは作らない。UT-9351)→ `readSiteModel`・`readSiteMaps`・`mapEntries` → `WorkStore` の `sweepParts`・`prepare`・`evict`(§72.4)→ 空きの確かめ(足りなければ古い作業フォルダを消して確かめ直す。§72.4)→ `opened` を送る → 点群を持つデータセットを位置の順に 1 つずつ解凍する。1 つの読み手が同時に開く bundle は 1 つで、開いている(開いている途中の)ときの `open` は `invalid`。開いている途中に `close` が来たら、開いた bundle を閉じて `aborted` を返す。
 - **範囲を読む**: `cloud` はそのデータセットの解凍が済むのを待ち、開いたままのファイル(データセットとファイルごとに 1 つ)から範囲で読む。`pano`・`tiledMap` はエントリを丸ごと解凍して、最近使ったものから `NVR_KEEP`(4)本まで持つ(読み込み中の Promise を共有し、失敗は控えない)。`gridmap` はエントリを丸ごと読む。返すバイト列は範囲だけを写したもの(`postMessage` は元の大きな `ArrayBuffer` ごと写すため)。範囲がファイルの外・負・整数でない・知らない位置・`cloud` の `file` が `hierarchy`・`octree` でない・`gridmap` の `file` が `png`・`yaml` でない(UT-9352)・開いていないときは `invalid`。解凍に失敗したデータセットの `cloud` の読みは、その解凍の誤りで返る。
 - **閉じる**: bundle を閉じる(解凍のストリームが壊れて解凍が止まる)→ 解凍が終わるのを待つ → 開いたファイルを閉じ、作業フォルダの**自分の名前の** `.part`(§72.4)を消す → `closed`。同じ作業フォルダで解凍しているほかの読み手(同じ bundle を選び直したときの新しい読み取りプロセス)の書きかけは消さない(UT-9348)。製品の解凍の道(`extractToFile`)のまま途中で閉じても、`closed` が来て `.part` は残らない(UT-9349)。
 - **誤り**: core の `BundleEditorError` は `INPUT_NOT_FOUND` を `notFound`、ほかを `invalid` にし、`code` に core のコードを入れる。プロジェクトの口の `denied`(書けない)と `PROJECT_NOT_LOADED` は §73.2。知らない例外は `internal`。`handle` は例外を外へ投げない(読み取りプロセスを落とさない)。`send` が投げても握りつぶす。
@@ -152,7 +152,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 - 子が `exit` したら、待っている要求を全部 `invalid` で終え、その後の要求も `invalid`(アプリは落とさない)。コンストラクタの 3 つ目の引数 `onExit` を 1 度だけ呼ぶ(`close` の後の `exit` でも)。呼び手は `BundleSession.noteReaderExit` へつなぐ(§72.5.3)。
 - 起動の合図: 作った時から `READER_START_TIMEOUT_MS`(10 秒)の間に `ready` も `exit` も来なければ、`kill` して `exit` と同じに終える(待っている要求とその後の要求は `invalid`、`onExit` を 1 度。UT-9338)。要求は合図の前でも送る(子は聞き手を置くまで届いたものを溜める)。`ready` の後は時間切れが無い(`open` そのものには時間を限らない。大きい bundle やネットワークのドライブで遅いことがあるため)。入口が読み込みで落ちる(例外・束の不具合・ファイルが無い)ときは `exit` が数十ミリ秒で来るのでそちらで終わり、落ちずに聞き手を置けない子(中身の無い入口など)だけがこの時間切れで終わる(タスク 6 の手での確かめで、空の入口は `exit` も `error` も来ないまま残ることを見た)。`close()` を呼べば時間切れは止める。
 - `close()`: 待っている要求を `aborted` で終え、`close` を送る(合図の前でも)。`closed` か `exit` が来るか、`READER_CLOSE_TIMEOUT_MS`(3 秒)が過ぎるまで待ち、時間切れのときだけ `kill` する。読み取りプロセスの入口は `closed` を送った直後に終わるので、`closed` が届かずに `exit` だけが来ることがある。`exit` の後は `kill` を呼ばない。2 度目からは何もしない。閉じた後の要求は `aborted`。
-- `ReaderError` → `IvionError`(`readerFailure`): `notFound`・`invalid`・`unsupported`・`aborted` は同じ種類、`internal` は `invalid`。`noSpace` は `needBytes`・`freeBytes` を `stats`(`{ needBytes, freeBytes }`)に載せる(画面が要る大きさと空きを出すため。数が無ければ `stats` を置かない)。`IvionError` は `stats` を持ち、`toResultError()` がそのまま載せる。
+- `ReaderError` → `IvionError`(`readerFailure`): `notFound`・`invalid`・`aborted` は同じ種類、`internal` は `invalid`(NVD を断る `unsupported` は §75.1.1 で消した)。`noSpace` は `needBytes`・`freeBytes` を `stats`(`{ needBytes, freeBytes }`)に載せる(画面が要る大きさと空きを出すため。数が無ければ `stats` を置かない)。`IvionError` は `stats` を持ち、`toResultError()` がそのまま載せる。
 
 #### 72.5.2. IVION と同じ形の本文 `bundle-rows.ts`
 
@@ -343,7 +343,6 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 | 種別 | 文言の鍵 | 日本語 |
 |---|---|---|
 | `noSpace` | `bundle.errors.noSpace` | 空きが足りません(必要 {need} GB、空き {free} GB) |
-| `unsupported` | `bundle.errors.unsupported` | この形式(NVD)は開けません |
 | `invalid` | `bundle.errors.invalid` | bundle として読めません |
 | `notFound` | `bundle.errors.notFound` | ファイルが見つかりません |
 
@@ -399,4 +398,4 @@ bundle には IVION にしか無い情報・機能(POI、地理座標、キャ�
 
 - 見本の `site_transform` は平行移動だけを扱う(回しがあれば作るときに例外)。
 - `overlap: true` は 2 つ目のデータセット `map-room-b`(点群だけ。重なりの整理の見本)を足し、`datasets` に並べる(§74.6)。
-- `nvd: true` は `bundle_<serial>.json` と `bundle_<serial>/` の下を入れない(NVD の形になる)。`omit` は名前の一致するエントリを入れない。戻りの `files` は zip に入れた名前 → 解凍後の中身。
+- `omit` は名前の一致するエントリを入れない。NVD の見本は `makeSampleNvd`(§75.1.7)。戻りの `files` は zip に入れた名前 → 解凍後の中身。

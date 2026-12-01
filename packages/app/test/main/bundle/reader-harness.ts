@@ -111,9 +111,9 @@ export class ReaderBackedChild extends FakeChildBase {
   }
 }
 
-/** 見本の bundle を dir に書き、bundle のパスと作業フォルダの根を返す。 */
-export function placeSample(dir: string, sample: SampleBundle): { readonly path: string; readonly workRoot: string } {
-  const path = join(dir, 'sample.bundle');
+/** 見本の bundle を dir に fileName(既定は sample.bundle)で書き、bundle のパスと作業フォルダの根を返す。 */
+export function placeSample(dir: string, sample: SampleBundle, fileName = 'sample.bundle'): { readonly path: string; readonly workRoot: string } {
+  const path = join(dir, fileName);
   writeFileSync(path, sample.bytes);
   return { path, workRoot: join(dir, 'work') };
 }

@@ -224,7 +224,6 @@ export class BundleReader {
     const bundle = await Bundle.open(path);
     let state: OpenState | null = null;
     try {
-      if (bundle.kind === 'nvd') throw new ReaderFailure({ kind: 'unsupported', code: 'NVD' });
       // 記録の鍵は serial から作るので、空の serial の bundle は全部が同じ鍵になり、別の現場の記録が混ざる。開かない(§72.3.3・§72.6.1)。
       if (bundle.site.serial.trim() === '') throw new ReaderFailure({ kind: 'invalid', code: 'SERIAL' });
       const model = await readSiteModel(bundle);
@@ -301,6 +300,8 @@ export class BundleReader {
         ...siteMaps.unreadable.map((entry) => `SITE_MAP_INFO_UNREADABLE ${JSON.stringify({ entry })}`),
       ];
       const summary: BundleSummary = {
+        // NVD も bundle と同じ道で開く。NVD は階・地図が空で、サイトの変換は恒等(core が決める。§75.1)。
+        kind: bundle.kind,
         serial: bundle.site.serial,
         datasets,
         floors: model.floors.map((f) => ({ id: f.floor.id, name: f.floor.name, building: f.buildingName, zMin: f.floor.zMin, zMax: f.floor.zMax, polygon: f.floor.polygon })),

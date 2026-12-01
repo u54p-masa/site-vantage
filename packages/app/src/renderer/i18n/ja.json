@@ -3384,7 +3384,6 @@
     },
     "errors": {
       "noSpace": "空きが足りません(必要 {need} GB、空き {free} GB)",
-      "unsupported": "この形式(NVD)は開けません",
       "invalid": "bundle として読めません",
       "notFound": "ファイルが見つかりません"
     }

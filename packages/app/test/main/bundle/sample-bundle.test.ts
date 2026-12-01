@@ -1,9 +1,9 @@
-// 試験用の見本の bundle(詳細設計 §72.9・§74.6)。core で開けて、偽の IVION の地図棟と同じ場所を指すこと。
+// 試験用の見本の bundle と NVD(詳細設計 §72.9・§74.6・§75.1)。core で開けて、偽の IVION の地図棟と同じ場所を指すこと。
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { MAP_PANOS, MAP_SHIFT, MAP_TILED, ROOM, mapPanoSite, panoMapSite } from '../../../e2e/fake-ivion/pano-map-site.ts';
-import { SAMPLE_DATASET_FOLDER, SAMPLE_NAME, SAMPLE_OVERLAP_FOLDER, SAMPLE_SERIAL, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
+import { SAMPLE_DATASET_FOLDER, SAMPLE_NAME, SAMPLE_NVD_FOLDER, SAMPLE_NVD_NAME, SAMPLE_NVD_UUID, SAMPLE_OVERLAP_FOLDER, SAMPLE_SERIAL, makeSampleBundle, makeSampleNvd } from '../../../e2e/fake-ivion/sample-bundle.ts';
 import { Bundle, PotreeCloud, decodeNode, mapEntries, readSiteMaps, readSiteModel } from '../../../src/main/bundle/reader/be-read.ts';
 import { OverlapEngine, siteBoxOf, type OverlapDataset, type OverlapUpdate } from '../../../src/main/bundle/reader/overlap-engine.ts';
 import { OVERLAP_MARK, planOverlapGrid } from '../../../src/shared/overlap-grid.ts';
@@ -56,19 +56,45 @@ describe('UT-9262 見本の bundle は core で開けて、階と地図が対応
     }
   });
 
-  it('nvd は bundle_<serial>.json と bundle_<serial>/ を入れず、omit は名前の一致するエントリを入れない', { timeout: 120_000 }, async () => {
-    const nvd = await makeSampleBundle({ nvd: true });
-    expect([...nvd.files.keys()].some((n) => n.startsWith('bundle_'))).toBe(false);
+  it('omit は名前の一致するエントリを入れない', { timeout: 120_000 }, async () => {
+    const omitted = await makeSampleBundle({ serial: 'other-1', omit: [`${SAMPLE_DATASET_FOLDER}/maps/map.2cm.png`] });
+    expect(omitted.serial).toBe('other-1');
+    expect(omitted.files.has(`${SAMPLE_DATASET_FOLDER}/maps/map.2cm.png`)).toBe(false);
+    expect(omitted.files.has('bundle_other-1.json')).toBe(true);
+  });
+});
+
+describe('UT-9795 見本の NVD は core で NVD として開けて、データセット 1 つにパノラマ 3 枚と点群を持ち、bundle にしか無いものを持たない(詳細設計 §75.1)', () => {
+  it('開いて読む。gridmap はあるときだけ', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
+    expect(nvd).toMatchObject({ serial: SAMPLE_NVD_UUID, name: SAMPLE_NVD_NAME, datasetFolder: SAMPLE_NVD_FOLDER });
+    const names = [...nvd.files.keys()];
+    expect(names.every((n) => n.startsWith(`${SAMPLE_NVD_FOLDER}/`))).toBe(true);
+    expect(names.some((n) => n.startsWith('bundle_'))).toBe(false);
+    expect(names.some((n) => n.endsWith('/alignment.json') || n.endsWith('/panorama_visibility.json') || n.includes('/maps/'))).toBe(false);
     const opened = await Bundle.open(writeTemp(nvd.bytes));
     try {
-      expect(opened.site.kind).toBe('nvd');
+      expect(opened.site).toMatchObject({ kind: 'nvd', serial: SAMPLE_NVD_UUID, name: SAMPLE_NVD_NAME });
+      expect(opened.datasets).toHaveLength(1);
+      expect(opened.datasets[0]!.folder).toBe(SAMPLE_NVD_FOLDER);
+      expect(opened.datasets[0]!.panoramas).toHaveLength(MAP_PANOS.length);
+      expect(opened.datasets[0]!.cloud).not.toBeNull();
+      expect(opened.warnings).toEqual([]);
+      expect(mapEntries(opened, opened.datasets[0]!)).toBeNull();
     } finally {
       await opened.close();
     }
-    const omitted = await makeSampleBundle({ serial: 'other-1', omit: [`${nvd.datasetFolder}/maps/map.2cm.png`] });
-    expect(omitted.serial).toBe('other-1');
-    expect(omitted.files.has(`${nvd.datasetFolder}/maps/map.2cm.png`)).toBe(false);
-    expect(omitted.files.has('bundle_other-1.json')).toBe(true);
+    const withMap = await makeSampleNvd({ gridmap: true });
+    expect(withMap.files.has(`${SAMPLE_NVD_FOLDER}/maps/map.2cm.png`)).toBe(true);
+    expect(withMap.files.has(`${SAMPLE_NVD_FOLDER}/maps/map.2cm.yaml`)).toBe(true);
+    const openedWithMap = await Bundle.open(writeTemp(withMap.bytes));
+    try {
+      expect(openedWithMap.site.kind).toBe('nvd');
+      expect(openedWithMap.warnings).toEqual([]);
+      expect(mapEntries(openedWithMap, openedWithMap.datasets[0]!)).not.toBeNull();
+    } finally {
+      await openedWithMap.close();
+    }
   });
 });
 

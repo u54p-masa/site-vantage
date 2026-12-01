@@ -108,7 +108,7 @@ describe('UT-9283 site_model の本文を parseSiteModel が解ける', () => {
   });
 });
 
-const EMPTY: BundleSummary = { serial: 's', datasets: [], floors: [], tiledMaps: [], warnings: [] };
+const EMPTY: BundleSummary = { kind: 'bundle', serial: 's', datasets: [], floors: [], tiledMaps: [], warnings: [] };
 
 /** 階 1 つと地図 1 つの要約。 */
 function withMap(orientation: number, floorId = 'f1'): BundleSummary {

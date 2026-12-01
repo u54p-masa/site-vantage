@@ -21,6 +21,9 @@ const RECORD_KEY_RE = new RegExp(`^${BUNDLE_KEY_PREFIX}[0-9a-f]{32}$`);
 /** bundleRecordKey の形か(頭は BUNDLE_KEY_PREFIX の 1 か所だけで持つ)。 */
 export const isBundleRecordKey = (id: string): boolean => RECORD_KEY_RE.test(id);
 
+/** 「bundle を開く」のダイアログの絞り込み(§75.1)。NVD も同じ入口で開く。中身の種類は拡張子でなく読み取りプロセスが決める。 */
+export const BUNDLE_OPEN_FILTERS: readonly { readonly name: string; readonly extensions: readonly string[] }[] = [{ name: 'bundle / NVD', extensions: ['bundle', 'zip', 'nvd'] }];
+
 /** 在るかの確かめの時間切れ(§72.6.4)。届かないネットワークの置き場(切れた NAS・応答しない NFS・SMB)でも、入口の一覧と開く道を止めない。 */
 export const BUNDLE_STAT_TIMEOUT_MS = 2000;
 

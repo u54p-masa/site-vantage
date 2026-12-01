@@ -3384,7 +3384,6 @@
     },
     "errors": {
       "noSpace": "Not enough free space (need {need} GB, free {free} GB)",
-      "unsupported": "This format (NVD) cannot be opened",
       "invalid": "Cannot read this file as a bundle",
       "notFound": "File not found"
     }

@@ -54,7 +54,7 @@ export function shortenPath(path: string, max: number): string {
 }
 
 /** bundle の入口で、辞書の bundle.errors に文言を持つ開けなかった理由(§72.7.5)。 */
-export const BUNDLE_ERROR_KINDS: readonly ErrorKind[] = ['noSpace', 'unsupported', 'invalid', 'notFound'];
+export const BUNDLE_ERROR_KINDS: readonly ErrorKind[] = ['noSpace', 'invalid', 'notFound'];
 
 /** 空きの不足の数字(GB、小数 1 桁)。noSpace で stats に needBytes と freeBytes があるときだけ。ほかは null。 */
 export function bundleErrorParams(error: Pick<ResultError, 'kind' | 'stats'>): NoticeParams | null {

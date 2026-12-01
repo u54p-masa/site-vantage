@@ -12,7 +12,7 @@ import { ManualChild, ReaderBackedChild, placeSample } from './reader-harness.ts
 
 const tmp = useTmp();
 
-const SUMMARY: BundleSummary = { serial: 's', datasets: [], floors: [], tiledMaps: [], warnings: [] };
+const SUMMARY: BundleSummary = { kind: 'bundle', serial: 's', datasets: [], floors: [], tiledMaps: [], warnings: [] };
 const CLOUD = { kind: 'cloud', dataset: 0, file: 'hierarchy' } as const;
 
 /** 送ったもののうち、番号つきの最後の 1 つ。 */
@@ -56,7 +56,6 @@ describe('UT-9286 open・read は番号を付けて送り、同じ番号の応�
   it.each<[ReaderErrorKind, string]>([
     ['notFound', 'notFound'],
     ['invalid', 'invalid'],
-    ['unsupported', 'unsupported'],
     ['noSpace', 'noSpace'],
     ['aborted', 'aborted'],
     ['internal', 'invalid'],
@@ -247,6 +246,26 @@ describe('UT-9338 起動の合図(ready)が READER_START_TIMEOUT_MS の間に来
     expect(child.kills).toBe(1);
     vi.advanceTimersByTime(READER_START_TIMEOUT_MS * 2);
     expect(child.kills).toBe(1);
+  });
+});
+
+describe('UT-9801 readerFailure は 6 つの種類を写し、internal は今までどおり invalid。open は要約の kind(nvd)をそのまま返す(詳細設計 §75.1)', () => {
+  it('写しと kind', async () => {
+    const kinds: readonly (readonly [ReaderErrorKind, string])[] = [
+      ['notFound', 'notFound'],
+      ['invalid', 'invalid'],
+      ['noSpace', 'noSpace'],
+      ['aborted', 'aborted'],
+      ['denied', 'forbidden'],
+      ['internal', 'invalid'],
+    ];
+    for (const [reader, ivion] of kinds) expect(readerFailure({ kind: reader }).kind, reader).toBe(ivion);
+    const child = new ManualChild();
+    const client = new BundleReaderClient(child, () => undefined);
+    const opening = client.open('/site.nvd', '/work', 1);
+    const nvd: BundleSummary = { ...SUMMARY, kind: 'nvd' };
+    child.emit({ t: 'opened', id: lastId(child), summary: nvd });
+    expect((await opening).kind).toBe('nvd');
   });
 });
 

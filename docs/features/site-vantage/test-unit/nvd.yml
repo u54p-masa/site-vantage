@@ -1,0 +1,114 @@
+# test-unit.yml の分割パーツ(NVD を開く・編集する・書き出す。統合の手順 4e)。帯は UT-9795 から。前は overlap-2.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# タスク 1(UT-9795〜UT-9803): 見本の NVD・読み取りプロセスで NVD を開く・要約の kind・空きの確かめ・プロジェクトのファイル・main の入口・開けない理由・開くダイアログ(§75.1)。
+# 書き直した既存の試験: UT-9275(NVD を断る → 開く)・UT-9309(NVD の行を外した)・UT-9262(nvd の確かめを UT-9795 へ移した)・UT-9286(unsupported の行を外した)・UT-9334(試験の文だけ)。どれも test-unit/bundle-source.yml の note に書いた。
+cases:
+  - id: UT-9795
+    type: blackbox
+    title: "見本の NVD は core で NVD として開けて、データセット 1 つにパノラマ 3 枚と点群を持ち、bundle にしか無いものを持たない。gridmap は指定したときだけ"
+    origin: agent
+    status: active
+    priority: high
+    target: "e2e/fake-ivion/sample-bundle.ts の makeSampleNvd・SAMPLE_NVD_UUID・SAMPLE_NVD_FOLDER・SAMPLE_NVD_NAME"
+    design_ref: "detailed-design.md §75.1.7"
+    spec_file: packages/app/test/main/bundle/sample-bundle.test.ts
+    implemented: true
+    input: "makeSampleNvd() と makeSampleNvd({ gridmap: true }) を一時ファイルへ書いて core の Bundle.open・mapEntries で読む"
+    expected: "戻りの serial は SAMPLE_NVD_UUID・name は SAMPLE_NVD_NAME・datasetFolder は SAMPLE_NVD_FOLDER。エントリは全部 SAMPLE_NVD_FOLDER の下で、bundle_ で始まるもの・alignment.json・panorama_visibility.json・maps/ が無い。site は kind nvd・serial SAMPLE_NVD_UUID・name SAMPLE_NVD_NAME、データセット 1 つ(folder は SAMPLE_NVD_FOLDER)でパノラマ 3 枚・点群あり・警告 0 件・mapEntries は null。gridmap: true は maps/map.2cm.png・.yaml を持ち、警告 0 件で mapEntries が null でない"
+  - id: UT-9796
+    type: blackbox
+    title: "見本の bundle の要約は kind bundle"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(open の要約)、src/main/bundle/reader-protocol.ts の BundleSummary.kind"
+    design_ref: "detailed-design.md §75.1.1"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "makeSampleBundle() を sample.bundle の名前で開く"
+    expected: "opened の要約の kind は bundle"
+  - id: UT-9797
+    type: blackbox
+    title: "中身が NVD なら名前が site.zip でも kind nvd で開く(拡張子でなく中身で決める)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(open の要約)"
+    design_ref: "detailed-design.md §75.1.1"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "makeSampleNvd() を site.zip の名前で開く"
+    expected: "opened の要約は kind nvd・serial SAMPLE_NVD_UUID"
+  - id: UT-9798
+    type: blackbox
+    title: "NVD も空きが足りないと failed(noSpace)で、needBytes と freeBytes を持ち、何も解凍しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(空きの確かめ)"
+    design_ref: "detailed-design.md §75.1.2"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "差し込み口 store で freeBytes が 1,000 を返す WorkStore を渡して、makeSampleNvd() を site.nvd の名前で開く(UT-9274 と同じ作りで見本を NVD に替えた)"
+    expected: "failed で error は { kind: 'noSpace', needBytes: NVD の hierarchy.bin と octree.bin の合計 + 512 MiB, freeBytes: 1000 }。作業フォルダに .bin も .part も無く、extract は来ない"
+  - id: UT-9799
+    type: blackbox
+    title: "site.nvd を開いた projectLoad: 無ければ同じフォルダの site.mask.json で none。bundle-editor の形(serial が dataset_uuid)を置けば ready"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/project-ops.ts の ProjectFile(NVD の同一性)、src/main/bundle/reader-client.ts の BundleReaderClient.projectLoad"
+    design_ref: "detailed-design.md §75.1.6"
+    spec_file: packages/app/test/main/bundle/project-ops.test.ts
+    implemented: true
+    input: "makeSampleNvd() を site.nvd の名前で置き、本物の BundleReader を ReaderBackedChild で BundleReaderClient につないで開き、projectLoad する。次に隣へ bundle-editor の形のプロジェクト(version 3、source は { fileName: 'site.nvd', size, serial: SAMPLE_NVD_UUID }、区画 1 つ)を書いて projectLoad する"
+    expected: "open の要約の kind は nvd。1 回目は path が同じフォルダの site.mask.json で state は none(extras は空)。2 回目は同じ path で ready、volumes は書いた区画 1 つ"
+  - id: UT-9800
+    type: blackbox
+    title: "site.nvd の行を足して開く: 行の名前は site、データセット 1 つ、capabilities は bundle のもの、記録の鍵は dataset_uuid から。階と地図の本文は空"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.bundlesAdd・siteOpen・siteModel、src/main/bundle/bundle-rows.ts の buildBundleRows(空の列)"
+    design_ref: "detailed-design.md §75.1.3・§75.1.4"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "makeSampleNvd() を site.nvd の名前で置いて bundlesAdd・instancesSelect し、siteOpen する。siteModel を引き、ビューアへ渡した source の readApi で site_model と tiled_maps を引く"
+    expected: "行の name は site。siteOpen の datasets は 1 つ、capabilities は BUNDLE_CAPABILITIES、recordKey は bundleRecordKey(SAMPLE_NVD_UUID)。siteModel の floors は []。site_model と tiled_maps の本文はどちらも []"
+  - id: UT-9801
+    type: blackbox
+    title: "readerFailure は 6 つの種類を写し、internal は今までどおり invalid。open は要約の kind(nvd)をそのまま返す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader-client.ts の readerFailure・BundleReaderClient.open、src/main/bundle/reader-protocol.ts の ReaderErrorKind"
+    design_ref: "detailed-design.md §75.1.1"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "readerFailure に notFound・invalid・noSpace・aborted・denied・internal を渡す。手で応答する偽の ReaderChild で open し、kind nvd の要約で opened を返す"
+    expected: "notFound・invalid・noSpace・aborted は同じ種類、denied は forbidden、internal は invalid。open の戻りの kind は nvd"
+    note: "ReaderErrorKind に unsupported が無いことは型検査が見る(UT-9286 の表から行を外した)"
+  - id: UT-9802
+    type: blackbox
+    title: "NVD を断る理由は無くなった: BUNDLE_ERROR_KINDS は noSpace・invalid・notFound で、辞書に bundle.errors.unsupported が無い"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/bundle-entry.ts の BUNDLE_ERROR_KINDS、src/renderer/i18n/ja.json・en.json の bundle.errors"
+    design_ref: "detailed-design.md §75.1.5"
+    spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
+    implemented: true
+    input: "BUNDLE_ERROR_KINDS と、ja.json・en.json の bundle.errors の鍵"
+    expected: "BUNDLE_ERROR_KINDS は ['noSpace', 'invalid', 'notFound']。どちらの辞書も bundle.errors の鍵は invalid・noSpace・notFound だけ"
+  - id: UT-9803
+    type: blackbox
+    title: "開くダイアログの絞り込みは 1 つで、bundle・zip・nvd を選べる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/bundle-store.ts の BUNDLE_OPEN_FILTERS(src/main/main.ts の pickBundle が使う)"
+    design_ref: "detailed-design.md §75.1.3"
+    spec_file: packages/app/test/main/bundle/bundle-store.test.ts
+    implemented: true
+    input: "BUNDLE_OPEN_FILTERS"
+    expected: "1 つで、name は 'bundle / NVD'、extensions は ['bundle', 'zip', 'nvd']"

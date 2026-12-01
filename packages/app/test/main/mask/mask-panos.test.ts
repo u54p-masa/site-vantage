@@ -20,6 +20,7 @@ describe('UT-9521 maskPanosOf は .nvr のある地点を表示の一覧と同�
   it('UT-9521 捨てる地点・imageId・フォルダ名・型・位置', () => {
     const hidden = { ...pano(7), hidden: true };
     const summary: BundleSummary = {
+      kind: 'bundle',
       serial: 's',
       datasets: [
         // .nvr が無い・番号が 1,000,000 以上・負・整数でない・同じ番号の 2 つ目は捨てる。隠した地点は入れる。

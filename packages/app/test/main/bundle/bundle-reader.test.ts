@@ -1,4 +1,4 @@
-// bundle の読み取りプロセスの中身(詳細設計 §72.3・§72.4・§72.8・§74.2)。見本の bundle を一時フォルダへ書き、BundleReader をメッセージで動かす。
+// bundle の読み取りプロセスの中身(詳細設計 §72.3・§72.4・§72.8・§74.2・§75.1)。見本の bundle を一時フォルダへ書き、BundleReader をメッセージで動かす。
 import { EventEmitter } from 'node:events';
 import { createWriteStream, existsSync, readdirSync, readlinkSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { zipSync } from 'fflate';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAP_PANOS, mapPanoSite } from '../../../e2e/fake-ivion/pano-map-site.ts';
-import { SAMPLE_SERIAL, type SampleBundle, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
+import { SAMPLE_NVD_FOLDER, SAMPLE_NVD_UUID, SAMPLE_SERIAL, type SampleBundle, makeSampleBundle, makeSampleNvd } from '../../../e2e/fake-ivion/sample-bundle.ts';
 import type { BundleFileRef, BundleSummary, FromReader, ReaderError } from '../../../src/main/bundle/reader-protocol.ts';
 import { Bundle } from '../../../src/main/bundle/reader/be-read.ts';
 import { BundleReader, type BundleReaderDeps } from '../../../src/main/bundle/reader/bundle-reader.ts';
@@ -28,9 +28,9 @@ const file = (name: string): Buffer => sample.files.get(`${folder()}/${name}`)!;
 const T = { timeout: 30_000 };
 
 /** 見本を書いた一時フォルダ(bundle のパスと作業フォルダの根)。 */
-function place(bytes: Buffer = sample.bytes): { readonly path: string; readonly workRoot: string; readonly root: string } {
+function place(bytes: Buffer = sample.bytes, fileName = 'sample.bundle'): { readonly path: string; readonly workRoot: string; readonly root: string } {
   const root = tmp();
-  const path = join(root, 'sample.bundle');
+  const path = join(root, fileName);
   writeFileSync(path, bytes);
   return { path, workRoot: join(root, 'work'), root };
 }
@@ -282,11 +282,57 @@ describe('UT-9274 空きが足りないと failed(noSpace)で、何も解凍し�
   });
 });
 
-describe('UT-9275 NVD は failed(unsupported、code は NVD)', () => {
-  it('断る', { timeout: 120_000 }, async () => {
-    const nvd = await makeSampleBundle({ nvd: true });
+describe('UT-9275 NVD は opened で、要約は kind nvd・階と地図なし・サイトの変換は恒等。その後に点群を解凍する(詳細設計 §75.1)', () => {
+  it('開いて解凍し、gridmap はあるときだけ', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
     const h = harness();
-    expect(failedError(await h.open(place(nvd.bytes)))).toEqual({ kind: 'unsupported', code: 'NVD' });
+    const s = await h.summaryOf(place(nvd.bytes, 'site.nvd'));
+    expect(s).toMatchObject({ kind: 'nvd', serial: SAMPLE_NVD_UUID, floors: [], tiledMaps: [], warnings: [] });
+    expect(s.datasets).toHaveLength(1);
+    const ds = s.datasets[0]!;
+    expect(ds.folder).toBe(SAMPLE_NVD_FOLDER);
+    expect(ds.siteTransform).toEqual({ r11: 1, r12: 0, r13: 0, r21: 0, r22: 1, r23: 0, r31: 0, r32: 0, r33: 1, tx: 0, ty: 0, tz: 0 });
+    expect(ds.gridmap).toBeNull();
+    expect(ds.panoramas).toHaveLength(MAP_PANOS.length);
+    expect(ds.cloud).not.toBeNull();
+    await h.extractDone();
+    await h.close();
+
+    const withMap = await makeSampleNvd({ gridmap: true });
+    const g = harness();
+    expect((await g.summaryOf(place(withMap.bytes, 'site.nvd'))).datasets[0]!.gridmap).not.toBeNull();
+    await g.close();
+  });
+});
+
+describe('UT-9796 見本の bundle の要約は kind bundle', () => {
+  it('kind', T, async () => {
+    const h = harness();
+    expect((await h.summaryOf(place())).kind).toBe('bundle');
+    await h.close();
+  });
+});
+
+describe('UT-9797 中身が NVD なら名前が site.zip でも kind nvd で開く(拡張子でなく中身で決める。詳細設計 §75.1)', () => {
+  it('site.zip', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
+    const h = harness();
+    expect(await h.summaryOf(place(nvd.bytes, 'site.zip'))).toMatchObject({ kind: 'nvd', serial: SAMPLE_NVD_UUID });
+    await h.close();
+  });
+});
+
+describe('UT-9798 NVD も空きが足りないと failed(noSpace)で、needBytes と freeBytes を持ち、何も解凍しない(詳細設計 §75.1)', () => {
+  it('needBytes と freeBytes', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
+    const where = place(nvd.bytes, 'site.nvd');
+    const h = harness({ store: (root) => new WorkStore(root, { freeBytes: async () => 1000 }) });
+    const m = await h.open(where);
+    const of = (name: string): number => nvd.files.get(`${SAMPLE_NVD_FOLDER}/${name}`)!.length;
+    const need = of('cloud/hierarchy.bin') + of('cloud/octree.bin') + WORK_FREE_MARGIN_BYTES;
+    expect(failedError(m)).toEqual({ kind: 'noSpace', needBytes: need, freeBytes: 1000 });
+    expect(workFiles(where.workRoot).filter((n) => n.endsWith('.bin') || n.endsWith('.part'))).toEqual([]);
+    expect(h.messages.some((x) => x.t === 'extract')).toBe(false);
     await h.close();
   });
 });

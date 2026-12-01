@@ -9,6 +9,9 @@ export type MaskProjectView =
   | { readonly kind: 'mismatch'; readonly path: string; readonly fields: readonly ('fileName' | 'size' | 'serial')[] }
   | { readonly kind: 'invalid'; readonly path: string; readonly code: string };
 
+/** 開いている入力の中身の種類(core の BundleKind と同じ値。レンダラは core を読めないのでここに置く。詳細設計 §75.1)。 */
+export type BundleKind = 'bundle' | 'nvd';
+
 /** 区画の数の上限(IPC の引数の守り)。 */
 export const MASK_MAX_VOLUMES = 10_000;
 

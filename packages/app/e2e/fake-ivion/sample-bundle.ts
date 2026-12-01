@@ -1,8 +1,9 @@
-// 試験用の見本の bundle(詳細設計 §72.9)。panoMapSite()(pano-map-site.ts)の部屋を、NavVis の機器が書き出す zip の形に詰める。
+// 試験用の見本の bundle と NVD(詳細設計 §72.9・§75.1)。panoMapSite()(pano-map-site.ts)の部屋を、NavVis の機器が書き出す zip の形に詰める。
 // 点群・.nvr・グリッドマップ・カラーの地図は、偽の IVION が配るのと同じバイト列を使う。データセットは 1 つ、階は 1F だけ。
 // overlap が真なら、同じ部屋を粗く撮った点群だけのデータセット(map-room-b)を 2 つ目に足す(重なりの整理の見本。詳細設計 §74.6)。
+// makeSampleNvd は同じ部屋の 1 つ目のデータセットを NVD の形(フォルダ 1 つ、階と地図なし)に詰める(詳細設計 §75.1)。
 import { type Zippable, zipSync } from 'fflate';
-import type { SiteDef } from './catalog.ts';
+import type { DatasetDef, SiteDef, SiteTransform } from './catalog.ts';
 import type { Cloud, Vec3 } from './cloud.ts';
 import { MAP_TILED, OVERLAP_ROOM_NAME, ROOM, overlapRoomCloud, panoMapSite } from './pano-map-site.ts';
 
@@ -14,6 +15,12 @@ export const SAMPLE_DATASET_FOLDER = 'map-room';
 export const SAMPLE_OVERLAP_FOLDER = OVERLAP_ROOM_NAME;
 /** site_model.json の FLOOR と info.xml の floor をつなぐ geometry_hash。 */
 export const SAMPLE_GEOMETRY_HASH = 140011;
+/** 見本の NVD の dataset_uuid(core はこれを serial にする。詳細設計 §75.1)。 */
+export const SAMPLE_NVD_UUID = 'sv-nvd-0001';
+/** 見本の NVD の dataset.json の name。 */
+export const SAMPLE_NVD_NAME = '見本の NVD';
+/** 見本の NVD のフォルダ名(実物と同じ <dataset_uuid>=<dataset_id>)。 */
+export const SAMPLE_NVD_FOLDER = `${SAMPLE_NVD_UUID}=map-room`;
 
 export interface SampleBundle {
   readonly bytes: Buffer;
@@ -28,14 +35,18 @@ export interface SampleBundle {
 let site: Promise<SiteDef> | null = null;
 let doublingSite: Promise<SiteDef> | null = null;
 
-/**
- * 見本の bundle を作る。nvd は bundle_<serial>.json と bundle_<serial>/ を入れない。omit は名前の一致するエントリを入れない。
- * panoLevels: 'doubling' は、パノラマの 4 つの段のタイルの大きさが 2 倍ずつ(core の書き出しが通る形。詳細設計 §73.11)。省けば今の形(手順 3 の E2E が使う)。
- * overlap が真なら、2 つ目のデータセット SAMPLE_OVERLAP_FOLDER(overlapRoomCloud の点群だけ)を足す。
- */
-export async function makeSampleBundle(opts: { readonly serial?: string; readonly nvd?: boolean; readonly omit?: readonly string[]; readonly panoLevels?: 'doubling'; readonly overlap?: boolean } = {}): Promise<SampleBundle> {
-  const serial = opts.serial ?? SAMPLE_SERIAL;
-  const def = await (opts.panoLevels === 'doubling' ? (doublingSite ??= panoMapSite({ levels: 'doubling' })) : (site ??= panoMapSite()));
+const json = (value: unknown): Buffer => Buffer.from(JSON.stringify(value, null, 2), 'utf8');
+
+/** 見本の部屋(panoMapSite)と、サイト座標 → データセット座標(site_transform の逆)。 */
+interface SampleRoom {
+  readonly def: SiteDef;
+  readonly dataset: DatasetDef;
+  readonly t: SiteTransform;
+  readonly toDataset: (p: readonly number[]) => Vec3;
+}
+
+async function sampleRoom(panoLevels: 'doubling' | undefined): Promise<SampleRoom> {
+  const def = await (panoLevels === 'doubling' ? (doublingSite ??= panoMapSite({ levels: 'doubling' })) : (site ??= panoMapSite()));
   const dataset = def.datasets[0]!;
   const t = dataset.transform!;
   // 見本の site_transform は平行移動だけ(panoMapSite の translate)。回しがあると下の逆の当て方が合わないので断る。
@@ -44,8 +55,56 @@ export async function makeSampleBundle(opts: { readonly serial?: string; readonl
   }
   // サイト座標 → データセット座標(site_transform の逆)。向きは回しが無いのでそのまま。
   const toDataset = (p: readonly number[]): Vec3 => [p[0]! - t.tx, p[1]! - t.ty, p[2]! - t.tz];
+  return { def, dataset, t, toDataset };
+}
+
+/** パノラマ: info.list の名前は 5 桁(実物と同じ)。位置・向き・足元はデータセット座標で書く。 */
+function putPanoramas(files: Map<string, Buffer>, folder: string, room: SampleRoom): void {
+  const panoramas = room.def.panoramas ?? [];
+  const nameOf = (n: number): string => String(n).padStart(5, '0');
+  files.set(`${folder}/pano/info.list`, Buffer.from(panoramas.map((p) => `${nameOf(p.number)}\n`).join(''), 'utf8'));
+  for (const p of panoramas) {
+    const name = nameOf(p.number);
+    const pose = p.pose;
+    files.set(`${folder}/pano/${name}.nvr`, p.bytes);
+    const footprint = pose.scs_floor_location === undefined ? {} : { footprint: { position: room.toDataset(pose.scs_floor_location) } };
+    files.set(`${folder}/info/${name}-info.json`, json({ cam_head: { position: room.toDataset(pose.scs_location), quaternion: [...pose.scs_orientation] }, ...footprint }));
+  }
+}
+
+/** 点群: 偽の IVION が cloud/ の下で配る 3 つ。 */
+function putCloud(files: Map<string, Buffer>, to: string, cloud: Cloud): void {
+  const whole = (file: 'hierarchy.bin' | 'octree.bin'): Buffer => {
+    const source = cloud.file('cloud', file)!;
+    return Buffer.from(source.read(0, source.size));
+  };
+  files.set(`${to}/cloud/metadata.json`, Buffer.from(JSON.stringify(cloud.metadata), 'utf8'));
+  files.set(`${to}/cloud/hierarchy.bin`, whole('hierarchy.bin'));
+  files.set(`${to}/cloud/octree.bin`, whole('octree.bin'));
+}
+
+/** グリッドマップ(占有地図)の 2 ファイル。 */
+function putGridmap(files: Map<string, Buffer>, folder: string, room: SampleRoom): void {
+  files.set(`${folder}/maps/map.2cm.png`, room.dataset.gridmapImage!.png);
+  files.set(`${folder}/maps/map.2cm.yaml`, Buffer.from(room.dataset.gridmapImage!.yaml, 'utf8'));
+}
+
+function zipOf(files: ReadonlyMap<string, Buffer>): Buffer {
+  const input: Zippable = {};
+  for (const [name, bytes] of files) input[name] = [new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), { level: 6 }];
+  return Buffer.from(zipSync(input));
+}
+
+/**
+ * 見本の bundle を作る。omit は名前の一致するエントリを入れない。
+ * panoLevels: 'doubling' は、パノラマの 4 つの段のタイルの大きさが 2 倍ずつ(core の書き出しが通る形。詳細設計 §73.11)。省けば今の形(手順 3 の E2E が使う)。
+ * overlap が真なら、2 つ目のデータセット SAMPLE_OVERLAP_FOLDER(overlapRoomCloud の点群だけ)を足す。
+ */
+export async function makeSampleBundle(opts: { readonly serial?: string; readonly omit?: readonly string[]; readonly panoLevels?: 'doubling'; readonly overlap?: boolean } = {}): Promise<SampleBundle> {
+  const serial = opts.serial ?? SAMPLE_SERIAL;
+  const room = await sampleRoom(opts.panoLevels);
+  const { def, dataset, t } = room;
   const folder = SAMPLE_DATASET_FOLDER;
-  const json = (value: unknown): Buffer => Buffer.from(JSON.stringify(value, null, 2), 'utf8');
   const files = new Map<string, Buffer>();
 
   const folders = opts.overlap === true ? [folder, SAMPLE_OVERLAP_FOLDER] : [folder];
@@ -54,41 +113,20 @@ export async function makeSampleBundle(opts: { readonly serial?: string; readonl
   files.set(`${folder}/dataset.json`, json({ dataset: { dataset_id: folder, name: dataset.name }, artifacts: { panorama_format: 'equirectangular' } }));
   files.set(`${folder}/alignment.json`, alignment);
 
-  // パノラマ: info.list の名前は 5 桁(実物と同じ)。位置・向き・足元はデータセット座標で書く。
+  putPanoramas(files, folder, room);
   const panoramas = def.panoramas ?? [];
-  const nameOf = (n: number): string => String(n).padStart(5, '0');
-  files.set(`${folder}/pano/info.list`, Buffer.from(panoramas.map((p) => `${nameOf(p.number)}\n`).join(''), 'utf8'));
-  for (const p of panoramas) {
-    const name = nameOf(p.number);
-    const pose = p.pose;
-    files.set(`${folder}/pano/${name}.nvr`, p.bytes);
-    const footprint = pose.scs_floor_location === undefined ? {} : { footprint: { position: toDataset(pose.scs_floor_location) } };
-    files.set(`${folder}/info/${name}-info.json`, json({ cam_head: { position: toDataset(pose.scs_location), quaternion: [...pose.scs_orientation] }, ...footprint }));
-  }
   files.set(`${folder}/panorama_visibility.json`, json(panoramas.map((p) => ({ id: p.number, hidden: false }))));
 
-  // 点群: 偽の IVION が cloud/ の下で配る 3 つ。
-  const putCloud = (to: string, cloud: Cloud): void => {
-    const whole = (file: 'hierarchy.bin' | 'octree.bin'): Buffer => {
-      const source = cloud.file('cloud', file)!;
-      return Buffer.from(source.read(0, source.size));
-    };
-    files.set(`${to}/cloud/metadata.json`, Buffer.from(JSON.stringify(cloud.metadata), 'utf8'));
-    files.set(`${to}/cloud/hierarchy.bin`, whole('hierarchy.bin'));
-    files.set(`${to}/cloud/octree.bin`, whole('octree.bin'));
-  };
-  putCloud(folder, dataset.cloud());
+  putCloud(files, folder, dataset.cloud());
   if (opts.overlap === true) {
     files.set(`${SAMPLE_OVERLAP_FOLDER}/dataset.json`, json({ dataset: { dataset_id: SAMPLE_OVERLAP_FOLDER, name: SAMPLE_OVERLAP_FOLDER } }));
     files.set(`${SAMPLE_OVERLAP_FOLDER}/alignment.json`, alignment);
     // パノラマは無いが、可視性のファイルが無いと core が知らせ(VISIBILITY_MISSING)を出すので空で置く。
     files.set(`${SAMPLE_OVERLAP_FOLDER}/panorama_visibility.json`, json([]));
-    putCloud(SAMPLE_OVERLAP_FOLDER, overlapRoomCloud());
+    putCloud(files, SAMPLE_OVERLAP_FOLDER, overlapRoomCloud());
   }
 
-  // グリッドマップ。
-  files.set(`${folder}/maps/map.2cm.png`, dataset.gridmapImage!.png);
-  files.set(`${folder}/maps/map.2cm.yaml`, Buffer.from(dataset.gridmapImage!.yaml, 'utf8'));
+  putGridmap(files, folder, room);
 
   // 階(1F だけ)とカラーの地図。info.xml の offset は根のタイルの中心(サイト座標の xy)、tile_size は根の一辺(m)。
   const tiled = def.tiledMaps![0]!;
@@ -110,11 +148,22 @@ export async function makeSampleBundle(opts: { readonly serial?: string; readonl
   files.set(`bundle_${serial}/maps/building_1/maps-${floorId}.nvr`, tiled.nvr);
 
   const omit = new Set(opts.omit ?? []);
-  for (const name of [...files.keys()]) {
-    const nvdDrop = opts.nvd === true && (name === `bundle_${serial}.json` || name.startsWith(`bundle_${serial}/`));
-    if (nvdDrop || omit.has(name)) files.delete(name);
-  }
-  const input: Zippable = {};
-  for (const [name, bytes] of files) input[name] = [new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength), { level: 6 }];
-  return { bytes: Buffer.from(zipSync(input)), serial, name: SAMPLE_NAME, datasetFolder: folder, files };
+  for (const name of [...files.keys()]) if (omit.has(name)) files.delete(name);
+  return { bytes: zipOf(files), serial, name: SAMPLE_NAME, datasetFolder: folder, files };
+}
+
+/**
+ * 見本の NVD を作る(詳細設計 §75.1)。見本の bundle の 1 つ目のデータセットの点群・.nvr・info.list・info/*-info.json を SAMPLE_NVD_FOLDER の下に置き直す。
+ * 実物の NVD の形: 全部が 1 つのフォルダの下で、bundle_*・alignment.json・panorama_visibility.json を持たない。サイトの変換は恒等になるので、位置はデータセット座標のまま。
+ * パノラマの段は 'doubling'(書き出しが通る形)。gridmap が真のときだけ maps/map.2cm.png・.yaml(占有地図)を入れる。
+ */
+export async function makeSampleNvd(opts: { readonly gridmap?: boolean } = {}): Promise<SampleBundle> {
+  const room = await sampleRoom('doubling');
+  const folder = SAMPLE_NVD_FOLDER;
+  const files = new Map<string, Buffer>();
+  files.set(`${folder}/dataset.json`, json({ dataset: { dataset_id: SAMPLE_DATASET_FOLDER, dataset_uuid: SAMPLE_NVD_UUID, name: SAMPLE_NVD_NAME }, artifacts: { panorama_format: 'equirectangular' } }));
+  putPanoramas(files, folder, room);
+  putCloud(files, folder, room.dataset.cloud());
+  if (opts.gridmap === true) putGridmap(files, folder, room);
+  return { bytes: zipOf(files), serial: SAMPLE_NVD_UUID, name: SAMPLE_NVD_NAME, datasetFolder: folder, files };
 }

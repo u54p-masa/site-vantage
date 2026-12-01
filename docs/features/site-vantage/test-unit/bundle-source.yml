@@ -27,8 +27,9 @@ cases:
     design_ref: "detailed-design.md §72.9"
     spec_file: packages/app/test/main/bundle/sample-bundle.test.ts
     implemented: true
-    input: "makeSampleBundle() を一時ファイルへ書いて Bundle.open・readSiteModel・readSiteMaps・mapEntries で読む。nvd: true・omit・serial も作る"
-    expected: "site は kind bundle・SAMPLE_SERIAL・SAMPLE_NAME、データセット 1 つ・パノラマ 3 枚・点群あり・警告なし、階 1 件、地図の tileSize・tileSizePx・depth・quadtree は MAP_TILED と同じで offset は偽の IVION の tiled の中心、sitePosition は mapPanoSite と等しく siteQuaternion は scs_orientation と符号を除いて等しく、.nvr は偽の IVION のものと同じバイト列。nvd は bundle_ のエントリを持たず kind nvd で開け、omit したエントリは files に無い"
+    input: "makeSampleBundle() を一時ファイルへ書いて Bundle.open・readSiteModel・readSiteMaps・mapEntries で読む。omit・serial も作る"
+    expected: "site は kind bundle・SAMPLE_SERIAL・SAMPLE_NAME、データセット 1 つ・パノラマ 3 枚・点群あり・警告なし、階 1 件、地図の tileSize・tileSizePx・depth・quadtree は MAP_TILED と同じで offset は偽の IVION の tiled の中心、sitePosition は mapPanoSite と等しく siteQuaternion は scs_orientation と符号を除いて等しく、.nvr は偽の IVION のものと同じバイト列。omit したエントリは files に無い"
+    note: "統合の手順 4e で makeSampleBundle の nvd を消し、NVD の見本の確かめを UT-9795(makeSampleNvd)へ移した"
   - id: UT-9263
     type: blackbox
     title: "同じパス・大きさ・更新時刻なら同じ作業フォルダを使い回し、どれかが違えば別のフォルダになる"
@@ -175,16 +176,17 @@ cases:
     expected: "failed で error は { kind: 'noSpace', needBytes: 2 ファイルの合計 + 512 MiB, freeBytes: 1000 }。作業フォルダに .bin も .part も無く、extract は来ない"
   - id: UT-9275
     type: blackbox
-    title: "NVD は failed(unsupported、code は NVD)"
+    title: "NVD は opened で、要約は kind nvd・階と地図なし・サイトの変換は恒等。その後に点群を解凍する"
     origin: agent
     status: active
     priority: high
     target: "src/main/bundle/reader/bundle-reader.ts の BundleReader(open)"
-    design_ref: "detailed-design.md §72.3"
+    design_ref: "detailed-design.md §72.3・§75.1.1"
     spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
     implemented: true
-    input: "makeSampleBundle({ nvd: true }) を開く"
-    expected: "failed で error は { kind: 'unsupported', code: 'NVD' }"
+    input: "makeSampleNvd() を site.nvd の名前で開く。makeSampleNvd({ gridmap: true }) も開く"
+    expected: "opened の要約は kind nvd・serial SAMPLE_NVD_UUID・floors []・tiledMaps []・warnings []、データセット 1 つ(folder は SAMPLE_NVD_FOLDER)で siteTransform は恒等(r11 = r22 = r33 = 1、ほかは 0)・gridmap null・パノラマ 3 枚・点群あり。その後に extract が done まで届く。gridmap: true では gridmap が null でない"
+    note: "統合の手順 4e で書き直した(前は NVD を failed(unsupported、code NVD)で断ることを見ていた)"
   - id: UT-9276
     type: blackbox
     title: "zip でないファイルは failed(invalid)、無いパスは failed(notFound)。どちらも例外を投げない"
@@ -315,8 +317,9 @@ cases:
     design_ref: "detailed-design.md §72.5.1"
     spec_file: packages/app/test/main/bundle/reader-client.test.ts
     implemented: true
-    input: "手で応答する偽の ReaderChild。open と read を送り、read の応答を先に返す。failed の 6 種類の誤りを返す。extract を送る。noSpace を needBytes・freeBytes つきと数なしで返す"
-    expected: "open と read は別の番号で、それぞれの応答で終わる。failed の notFound・invalid・unsupported・noSpace・aborted は同じ種類、internal は invalid の IvionError。extract は onExtract へ渡る。noSpace の toResultError は stats に { needBytes, freeBytes } を持ち、数なしは stats を持たない"
+    input: "手で応答する偽の ReaderChild。open と read を送り、read の応答を先に返す。failed の 5 種類の誤りを返す。extract を送る。noSpace を needBytes・freeBytes つきと数なしで返す"
+    expected: "open と read は別の番号で、それぞれの応答で終わる。failed の notFound・invalid・noSpace・aborted は同じ種類、internal は invalid の IvionError。extract は onExtract へ渡る。noSpace の toResultError は stats に { needBytes, freeBytes } を持ち、数なしは stats を持たない"
+    note: "統合の手順 4e で failed(unsupported)の行を外した(ReaderErrorKind から unsupported を消したため)"
   - id: UT-9287
     type: blackbox
     title: "signal で切ると cancel を送り、aborted で終わる"
@@ -619,7 +622,7 @@ cases:
     expected: "開いている間の自分の鍵だけを受けて保存し、ほかは invalidArgument"
   - id: UT-9309
     type: blackbox
-    title: "ファイルの無い行・zip でないファイル・NVD は開けず、その後も IVION のサイトを開ける"
+    title: "ファイルの無い行・zip でないファイルは開けず、その後も IVION のサイトを開ける"
     origin: agent
     status: active
     priority: high
@@ -627,8 +630,9 @@ cases:
     design_ref: "detailed-design.md §72.6.4"
     spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
     implemented: true
-    input: "行を足してからファイルを消す。zip でないファイル・NVD の見本の行を開く。その後に IVION のインスタンスでログインして開く"
-    expected: "消した行は missing が真で siteOpen は notFound(読み取りプロセスを起こさない)。zip でないファイルは invalid、NVD は unsupported で、どちらも読み取りプロセスの close が呼ばれる。IVION のサイトは開け、IVION の行は missing を持たない"
+    input: "行を足してからファイルを消す。zip でないファイルの行を開く。その後に IVION のインスタンスでログインして開く"
+    expected: "消した行は missing が真で siteOpen は notFound(読み取りプロセスを起こさない)。zip でないファイルは invalid で、読み取りプロセスの close が呼ばれる。IVION のサイトは開け、IVION の行は missing を持たない"
+    note: "統合の手順 4e で NVD の行(unsupported で断る)を外した。NVD を開くのは UT-9800"
   - id: UT-9310
     type: blackbox
     title: "覚えたパスのファイルが別の serial の bundle に替わると、記録の鍵も替わる"
@@ -831,8 +835,9 @@ cases:
     design_ref: "detailed-design.md §72.7.5"
     spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
     implemented: true
-    input: "bundle の入口で noSpace(数字あり・なし)・unsupported・invalid・notFound・server、IVION の入口で notFound・invalid。stats の needBytes 2,540,000,000・freeBytes 312,000,000 の noSpace と、数字の欠けた・別の種別のもの"
+    input: "bundle の入口で noSpace(数字あり・なし)・invalid・notFound・server、IVION の入口で notFound・invalid。stats の needBytes 2,540,000,000・freeBytes 312,000,000 の noSpace と、数字の欠けた・別の種別のもの"
     expected: "bundle は外が bundle.openFailed、理由が bundle.errors.<kind>(数字の無い noSpace と server は errors.<kind>)。IVION は datasets.failed と errors.<kind>。数字は { need: 2.5, free: 0.3 }、欠けた・別の種別は null"
+    note: "統合の手順 4e で試験の文から unsupported を外した(BUNDLE_ERROR_KINDS から消したため。試験の中身は BUNDLE_ERROR_KINDS を回すので変わらない)"
   - id: UT-9335
     type: blackbox
     title: "bundle の行の情報はパスとファイルの状態を出してログインと通信を出さず、画面の引く bundle.* の鍵が日本語と英語の辞書の両方にある"

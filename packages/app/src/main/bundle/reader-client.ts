@@ -31,7 +31,6 @@ export function readerFailure(error: ReaderError): IvionError {
       return new IvionError('noSpace', error.needBytes === undefined || error.freeBytes === undefined ? {} : { stats: { needBytes: error.needBytes, freeBytes: error.freeBytes } });
     case 'notFound':
     case 'invalid':
-    case 'unsupported':
     case 'aborted':
       return new IvionError(error.kind);
     case 'denied':

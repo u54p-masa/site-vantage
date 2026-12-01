@@ -1,7 +1,7 @@
 // bundle の行の一覧と記録の鍵(詳細設計 §72.6.2)。
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BUNDLE_KEY_PREFIX, BundleStore, MAX_BUNDLE_ROWS, bundleRecordKey, isBundleRecordKey } from '../../../src/main/bundle/bundle-store.ts';
+import { BUNDLE_KEY_PREFIX, BUNDLE_OPEN_FILTERS, BundleStore, MAX_BUNDLE_ROWS, bundleRecordKey, isBundleRecordKey } from '../../../src/main/bundle/bundle-store.ts';
 import { type BundleRecord, SettingsStore } from '../../../src/main/settings-store.ts';
 import { useTmp } from '../helpers.ts';
 
@@ -77,5 +77,13 @@ describe('UT-9299 bundleRecordKey', () => {
     expect(isBundleRecordKey('bundle-')).toBe(false);
     expect(isBundleRecordKey('3f2b9c1e-0000-4000-8000-000000000000')).toBe(false);
     expect(isBundleRecordKey(`${bundleRecordKey('a')}0`)).toBe(false);
+  });
+});
+
+describe('UT-9803 開くダイアログの絞り込みは 1 つで、bundle・zip・nvd を選べる(詳細設計 §75.1)', () => {
+  it('BUNDLE_OPEN_FILTERS', () => {
+    expect(BUNDLE_OPEN_FILTERS).toHaveLength(1);
+    expect(BUNDLE_OPEN_FILTERS[0]!.extensions).toEqual(['bundle', 'zip', 'nvd']);
+    expect(BUNDLE_OPEN_FILTERS[0]!.name).toBe('bundle / NVD');
   });
 });

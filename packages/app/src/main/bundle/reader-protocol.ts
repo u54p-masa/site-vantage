@@ -1,6 +1,7 @@
 // main と bundle の読み取りプロセスの間の型(詳細設計 §72.3)。utilityProcess の postMessage だけで送る(MessagePort は使わない)。
 // 読み取りプロセスは復号した値ではなくバイト列を返す(復号は IVION のサイトと同じ道を通す)。
 import type { ProjectExport } from '../../shared/be-core.ts';
+import type { BundleKind } from '../../shared/mask-api.ts';
 import type { ReaderOverlapMessage } from '../../shared/overlap-api.ts';
 import type { SiteTransformJson } from './reader/be-read.ts';
 
@@ -64,6 +65,8 @@ export interface BundleSummaryMap {
 }
 
 export interface BundleSummary {
+  /** 中身の種類(core の Bundle.kind。拡張子でなく中身で決まる。§75.1)。 */
+  readonly kind: BundleKind;
   readonly serial: string;
   readonly datasets: readonly BundleSummaryDataset[];
   readonly floors: readonly BundleSummaryFloor[];
@@ -73,8 +76,8 @@ export interface BundleSummary {
 }
 
 /** denied は書けない(EACCES・EPERM・EROFS。プロジェクトの保存。§73.2)。 */
-export type ReaderErrorKind = 'notFound' | 'invalid' | 'unsupported' | 'noSpace' | 'aborted' | 'denied' | 'internal';
-/** code は core の ErrorCode(NVD を断るときは 'NVD')。needBytes・freeBytes は noSpace のときだけ。 */
+export type ReaderErrorKind = 'notFound' | 'invalid' | 'noSpace' | 'aborted' | 'denied' | 'internal';
+/** code は core の ErrorCode。needBytes・freeBytes は noSpace のときだけ。 */
 export interface ReaderError {
   readonly kind: ReaderErrorKind;
   readonly code?: string;
