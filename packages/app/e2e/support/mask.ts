@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { type Locator, expect } from '@playwright/test';
 import type { MaskPanoProbe, MaskProbe, PanoViewProbe } from '../../src/shared/test-probe.ts';
-import { makeSampleBundle } from '../fake-ivion/sample-bundle.ts';
+import { makeSampleBundle, makeSampleNvd } from '../fake-ivion/sample-bundle.ts';
 import { pickAt } from '../physics-helpers.ts';
 import { type Image, type Rect, type Rgb, decodePng } from './pixels.ts';
 import { AppHandle, type LaunchOptions, WAIT_MS } from './app.ts';
@@ -24,9 +24,9 @@ export function maskProbe(a: AppHandle): Promise<MaskProbe | null> {
   return a.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { mask(): Promise<MaskProbe | null> } }).__siteVantageTest.mask());
 }
 
-/** bundle の隣のプロジェクトのファイル(<bundle 名>.mask.json。core の defaultProjectPath と同じ式)。 */
+/** bundle・NVD の隣のプロジェクトのファイル(<名前>.mask.json。core の defaultProjectPath と同じ式で .bundle・.nvd を外す。詳細設計 §75.1.6)。 */
 export function maskJsonPath(bundlePath: string): string {
-  return join(dirname(bundlePath), `${basename(bundlePath).replace(/\.bundle$/i, '')}.mask.json`);
+  return join(dirname(bundlePath), `${basename(bundlePath).replace(/\.(?:bundle|nvd)$/i, '')}.mask.json`);
 }
 
 /** 隣の .mask.json を読む(無ければ reject)。 */
@@ -35,10 +35,12 @@ export async function readMaskJson(bundlePath: string): Promise<unknown> {
 }
 
 export interface MaskBundleOptions extends Omit<LaunchOptions, 'caseId'> {
-  /** 書き出しの出力先(SITE_VANTAGE_TEST_MASK_OUTPUT)。省けば作業フォルダの out/masked.bundle。 */
+  /** 書き出しの出力先(SITE_VANTAGE_TEST_MASK_OUTPUT)。省けば作業フォルダの out/masked.bundle(nvd のときは out/masked.nvd)。 */
   readonly output?: string;
-  /** 見本のパノラマの段の形(makeSampleBundle の panoLevels)。 */
+  /** 見本のパノラマの段の形(makeSampleBundle の panoLevels)。nvd のときは見ない(見本の NVD は常に 'doubling')。 */
   readonly panoLevels?: 'doubling';
+  /** 渡せば見本の bundle の代わりに見本の NVD(makeSampleNvd。gridmap はその引数)を sample-site.nvd として書く(詳細設計 §75.3)。 */
+  readonly nvd?: { readonly gridmap?: boolean };
   /** bundle の隣に置く .mask.json の中身(起こす前に書く)。引数は見本の bundle の識別(core の ProjectSource と同じ形)。 */
   readonly project?: (source: { readonly fileName: string; readonly size: number; readonly serial: string }) => unknown;
 }
@@ -49,21 +51,21 @@ export interface MaskBundleApp extends BundleApp {
 }
 
 /**
- * 見本の bundle を書いて起こし、日本語にして「bundle を開く」で開く(落ち着くまで待つ)。出力先は試験の口で決めておく。
+ * 見本の bundle(nvd を渡せば見本の NVD)を書いて起こし、日本語にして「bundle を開く」で開く(落ち着くまで待つ)。出力先は試験の口で決めておく。
  * project を渡せば、起こす前に bundle の隣へ .mask.json を書く。
  */
 export async function launchMaskBundle(caseId: string, o: MaskBundleOptions = {}): Promise<MaskBundleApp> {
-  const { output: outputOpt, panoLevels, project, ...launch } = o;
-  const sample = await makeSampleBundle(panoLevels === undefined ? {} : { panoLevels });
+  const { output: outputOpt, panoLevels, project, nvd, ...launch } = o;
+  const sample = nvd !== undefined ? await makeSampleNvd(nvd) : await makeSampleBundle(panoLevels === undefined ? {} : { panoLevels });
   const content = sample.bytes;
-  const output = outputOpt ?? join(new AppHandle({ caseId }).workDir, 'out', 'masked.bundle');
+  const output = outputOpt ?? join(new AppHandle({ caseId }).workDir, 'out', nvd !== undefined ? 'masked.nvd' : 'masked.bundle');
   const extraEnv = { ...launch.extraEnv, [TEST_MASK_OUTPUT_ENV]: output };
   // 作業フォルダは launchWithBundle が消して作り直すので、出力先のフォルダと .mask.json は bundle を書いた後(起こす前)に作る。
   const beforeLaunch = (path: string): void => {
     mkdirSync(dirname(output), { recursive: true });
     if (project !== undefined) writeFileSync(maskJsonPath(path), JSON.stringify(project({ fileName: basename(path), size: content.byteLength, serial: sample.serial }), null, 2), 'utf8');
   };
-  const opened = await launchWithBundle({ caseId, ...launch, extraEnv, content, beforeLaunch });
+  const opened = await launchWithBundle({ caseId, ...launch, extraEnv, content, beforeLaunch, ...(nvd !== undefined ? { fileName: 'sample-site.nvd' } : {}) });
   await opened.app.setLanguage('ja');
   await pressBundleOpen(opened.app);
   await waitBundleOpened(opened.app);

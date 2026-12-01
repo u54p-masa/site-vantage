@@ -82,3 +82,25 @@ core は NVD を既に読み書きできる(`Bundle.open` が中身で見分け�
 - core は NVD の書き出しで、上面の図を写した注記 `NVD_TOP_IMAGES_COPIED` をレポートにだけ載せる(`.report.json` と、標準出力の `--json` の完了のレポート)。`--progress-json` の `warning` の出来事には出さない(`onWarning` を通さない。core の `pipeline/pipeline.ts` 335 行、bundle-editor の詳細設計 §4.75.3)。
 - アプリの `export-host.ts` は標準出力のレポートの JSON を読んでいる(経過の時間を取る)ので、注記をそこから拾うこともできる。それでも拾わず、書き出した入力の種類で決める。core は NVD の書き出しで注記を必ず(条件なしに)足すので、種類で決めるのと同じになり、書き出しの出来事(`ExportEvent`・`MaskExportEvent`)の形を広げずに済む。bundle-editor の結果の行(`nvdNote`)も種類で決めている。
 - core が注記を条件付きにしたら、アプリは要らない注記を出すことになる。そのときは core を変える段で直す。
+
+### 75.3. 見本と E2E
+
+#### 75.3.1. 見本と起こし方
+
+- 見本の NVD は `makeSampleNvd`(§75.1.7)。E2E(`e2e/nvd.spec.ts`)は作業フォルダの `bundles/sample-site.nvd` に書いて「bundle を開く」で開く(`launchWithBundle` の `fileName`)。
+- マスクを使うケースは `e2e/support/mask.ts` の `launchMaskBundle(caseId, { nvd: {} })`。`MaskBundleOptions.nvd?: { readonly gridmap?: boolean }` を渡すと、見本の bundle の代わりに `makeSampleNvd(nvd)` を `sample-site.nvd` として書き、出力の既定を `out/masked.nvd` にする。見本の NVD のパノラマの段は常に `'doubling'` なので、`nvd` を渡したときは `panoLevels` を見ない。
+- 同じ所の `maskJsonPath`(隣のプロジェクトのファイルのパス)は、core の `defaultProjectPath` と同じに `.bundle`・`.nvd` を外す(`/\.(?:bundle|nvd)$/i`。§75.1.6)。`sample-site.nvd` → `sample-site.mask.json`。`.bundle` の答えは今までと同じ。
+
+#### 75.3.2. E2E の判定(FT-5079〜FT-5083)
+
+| ID | 見ること | 判定 |
+|---|---|---|
+| FT-5079 | 開く・階 0 のサイト | bundle の行の名前が `sample-site`・開けない理由が出ない・データセットの行が 1 つ(`見本の NVD`)で点群が描かれる。地図のペインの口 `floorMap()` が `state: 'ready'`・`floors: 0`・`floor: null`・`reason: 'noMap'`。クロップの吹き出しを開いて閉じられ、階のモードの階の選び(`crop-floor`)は選択肢が「階なし」1 つで押せず、階の読み込みの失敗(`crop-floor-failed`)が出ない。ドールハウス表示を入れて切れ、`enterPano` でパノラマへ入れる。レンダラのコンソールに `error` の行と捕まえられなかった例外が無い |
+| FT-5080 | 占有地図のある NVD(`gridmap: true`) | `floorMap()` の `reason` が null・`drawn.maps` が 1・`drawn.panos` が 3 件。コンソールに `error` の行が無い |
+| FT-5081 | 編集とプロジェクトのファイル | 区画を 1 つ置いて保存すると `sample-site.mask.json` の `source.serial` が `SAMPLE_NVD_UUID`・`source.fileName` が `sample-site.nvd`。行に「写る N 枚」(N ≥ 1。マスクのヘルパーが NVD で数える)。起こし直して開くと行が残っている |
+| FT-5082 | 重なりの整理 | 吹き出しの `cloud-overlap` が入、口 `overlap()` が `done`・100 %・`dropped` 0(データセット 1 つなので数えない。§74.2)。`.overlap.` を含むファイルを書かない |
+| FT-5083 | 書き出しと開き直し | 結果の行が「書き出しました: masked.nvd」、`mask-export-nvd-note` が注記の文、`mask-export-open` が「この NVD を開く」。出力の zip のエントリの最上位が `SAMPLE_NVD_FOLDER` 1 つだけで、`bundle_` で始まる名前の部分が無い。`masked.report.json` の区画が 1 つ。「この NVD を開く」で `masked` の行が足されて開き、データセットの行が 1 つ出る |
+
+#### 75.3.3. 階の無いサイトで直した所
+
+- 直す所は無かった(FT-5079・FT-5080 が確かめ)。階も地図も無い NVD で、地図のペインは `noMap` を出し、クロップの階の選び(「階なし」で押せない)・ドールハウス表示・パノラマの印とパノラマの表示は例外なく動いた。占有地図のある NVD では今のまま占有地図とパノラマの印を描いた。

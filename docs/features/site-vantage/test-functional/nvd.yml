@@ -1,0 +1,102 @@
+# test-functional.yml の分割パーツ(NVD を開く・編集する・書き出す(統合の手順 4e)。FT-5079〜FT-5083 の帯。見本は packages/app/e2e/nvd.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、cleanup は §2.6)と bundle-source.yml の手順 BO、mask.yml・overlap.yml の手順。見本と判定は詳細設計 §75.3。
+# 見本の NVD は e2e/fake-ivion/sample-bundle.ts の makeSampleNvd()(見本の bundle の 1 つ目のデータセットを、フォルダ sv-nvd-0001=map-room 1 つの NVD に詰めたもの。
+#   dataset.json の name は「見本の NVD」、dataset_uuid は sv-nvd-0001。パノラマ 3 枚・段は doubling。階・地図なし。gridmap と書いたケースは maps/map.2cm.png・.yaml を足したもの。詳細設計 §75.1.7)。
+# 手順 NO(準備): 手順 BO と同じだが、作業フォルダの bundles/sample-site.nvd に見本の NVD を書く。起こした直後からレンダラのコンソールの error の行と捕まえられなかった例外を覚える。
+# 手順 NM(マスク): e2e/support/mask.ts の launchMaskBundle(…, { nvd: {} })。手順 NO に加え、書き出しの出力先を SITE_VANTAGE_TEST_MASK_OUTPUT で作業フォルダの out/masked.nvd にし、区画「マスク」を開いて読み終えるのを待つ。
+# 区画を置くのは mask.yml の手順(「追加」→ 区画(3D)→ 3D 表示の中央の近くの点群をクリック → 保存)。地図の口は floorMap()、重なりの整理の口は main の overlap()。
+
+cases:
+  - id: FT-5079
+    title: NVD を「bundle を開く」で開くと、行の名前が sample-site で理由が出ず、データセット 1 つの点群が描かれる。地図のペインは noMap(階 0)で、クロップの吹き出し・ドールハウス・パノラマが例外なく動く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1242"
+    design_ref: "機能設計 §75、詳細設計 §75.1・§75.3"
+    spec_file: packages/app/e2e/nvd.spec.ts
+    precondition: "手順 NO。"
+    steps:
+      - "bundle の行の文字・bundle-path・data-state と、bundle-open-error の数を読む。データセットの節を出し、dataset-row の数と文字、dataset-extracting の数、描いた点の数を読む。"
+      - "floor-map が見えるのを確かめ、口 floorMap() の state が ready になるのを待って読む。"
+      - "帯のクロップを入れ、▾ で crop-popover を開いて階のモード(crop-mode-floor)にし、crop-floor と crop-floor-failed を読む。矩形のモードに戻して閉じ、クロップを切る。"
+      - "表示の吹き出しの view-dollhouse-toggle でドールハウス表示を入れて切る。上部の切り替えでパノラマへ入り、点群へ戻る。"
+      - "覚えたコンソールの error の行を読む。"
+    expected:
+      - "行は sample-site を含み、パスは sample-site.nvd を含み、open。bundle-open-error は無い。dataset-row は 1 件で「見本の NVD」を含み、dataset-extracting は無く、描いた点は 0 より多い。"
+      - "口 floorMap() は state ready・floors 0・floor null・reason noMap。"
+      - "crop-popover が出て閉じる。crop-floor は押せず選択肢は 1 つ(階なし)、crop-floor-failed は無い。"
+      - "ドールハウス表示が入って切れる。パノラマの表示に入る(口 panoView() の kind が pano)。"
+      - "error の行は 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-5080
+    title: 占有地図のある NVD では、地図のペインに占有地図が 1 つとパノラマの印 3 つが描かれる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1242"
+    design_ref: "機能設計 §75、詳細設計 §75.1.4・§75.3"
+    spec_file: packages/app/e2e/nvd.spec.ts
+    precondition: "手順 NO(gridmap の見本)。"
+    steps:
+      - "floor-map が見えるのを確かめ、口 floorMap() の drawn.maps が 1、drawn.panos が 3 件になるのを待って読む。"
+      - "覚えたコンソールの error の行を読む。"
+    expected:
+      - "reason は null、drawn.maps は 1、drawn.panos は 3 件。"
+      - "error の行は 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-5081
+    title: NVD で区画を 1 つ置いて保存すると、隣に sample-site.mask.json ができ(serial は dataset_uuid)、行に「写る N 枚」が出る。開き直すと行が残っている
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1243"
+    design_ref: "機能設計 §75、詳細設計 §75.1.6・§75.3"
+    spec_file: packages/app/e2e/nvd.spec.ts
+    precondition: "手順 NM。"
+    steps:
+      - "区画を 1 つ置いて保存し、NVD の隣の sample-site.mask.json と mask-row を読む。行の mask-count が「写る N 枚」になるのを待つ。"
+      - "アプリを閉じて起こし直し、bundle の行の instance-open で開き、区画「マスク」を開いて mask-row を読む。"
+    expected:
+      - "sample-site.mask.json の source.serial は sv-nvd-0001、source.fileName は sample-site.nvd、volumes は置いた行の 1 件。N は 1 以上。"
+      - "行は開き直す前と同じ(ID・名前・要約)。"
+    cleanup: "§2.6"
+
+  - id: FT-5082
+    title: NVD では、吹き出しの「重なりの整理」が入で、数えずに done・100 % になり、負けの点が無く、.overlap.bin を書かない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1243"
+    design_ref: "機能設計 §75、詳細設計 §74.2・§75.3"
+    spec_file: packages/app/e2e/nvd.spec.ts
+    precondition: "手順 NO。"
+    steps:
+      - "点群の表示の吹き出しを開き、cloud-overlap を読む。口 overlap() の state・percent が done・100 になるのを待って読む。"
+      - "吹き出しを閉じ、2 秒待って NVD のフォルダの .overlap. を含むファイルを読む。"
+    expected:
+      - "cloud-overlap は入。口 overlap() は on 真・state done・percent 100・dropped 0。"
+      - ".overlap. を含むファイルは無い。"
+    cleanup: "§2.6"
+
+  - id: FT-5083
+    title: NVD を書き出すと masked.nvd ができ(最上位のフォルダは元の 1 つだけ、bundle_ なし)、結果の行に注記と「この NVD を開く」が出て、押すと書き出した NVD が開く
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1244"
+    design_ref: "機能設計 §75、詳細設計 §75.2・§75.3"
+    spec_file: packages/app/e2e/nvd.spec.ts
+    precondition: "手順 NM。"
+    steps:
+      - "区画を 1 つ置いて保存し、mask-export を押して結果の行を待つ。mask-export-result の data-kind、mask-export-message、mask-export-nvd-note、mask-export-open の文を読む。"
+      - "out/masked.nvd の zip のエントリと、隣の masked.report.json を読む。"
+      - "mask-export-open を押し、接続先とサイトの節で bundle の行と、dataset-row の数を読む。"
+    expected:
+      - "data-kind は done。メッセージは「書き出しました: masked.nvd」を含む。注記は「qualitymap.png などの上面の図は元のまま写しました。切り取った物の形が残っていることがあります」。ボタンは「この NVD を開く」。"
+      - "エントリの最上位は sv-nvd-0001=map-room の 1 つだけで、bundle_ で始まる名前の部分が無い。レポートの volumes は置いた区画の 1 件。"
+      - "bundle の行は 2 つで、masked を含む行が open でパスは masked.nvd を含む。dataset-row は 1 件で、描いた点は 0 より多い。"
+    cleanup: "§2.6"
