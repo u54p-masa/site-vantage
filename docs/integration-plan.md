@@ -35,7 +35,7 @@ docs/
 | 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。E2E はコンテナで動き、480 件が通る。落ちる 56 件は組み替えの前の基準として残した(§4.2。うち 12 件は原因を言い切れていない) |
 | 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 済み。フォルダの組み替え(§4.4)と、core の写しの置き換え(§4.5)。bundle-editor のアプリの写しは手順 5 で無くなる |
 | 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 済み(2026-11-29。設計 [integration-step3-design.md](integration-step3-design.md)、計画 [integration-step3-plan.md](integration-step3-plan.md)、ブランチ `integration-step3`)。段 1〜6(§4.6〜§4.9)。左パネルの「bundle を開く」で手元の bundle を開き、点群・パノラマ・フロアマップ・階が IVION のサイトと同じ画面に出る。E2E 9 件(FT-5035〜FT-5043)が通る。ブランチ全体のレビューを受けて直した(§4.9)。残りは、実物の bundle での確かめ(手元に無い。利用者に頼む。§4.9) |
-| 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 段 4a〜4d は済み(4a は 2026-11-29、4b・4c・4d は 2026-11-30。設計 [integration-step4-design.md](integration-step4-design.md)(了承済み 2026-11-29。4c の画面の §5.11 と 4d の作りの §5.12 は 2026-11-30)、計画 [integration-step4a-plan.md](integration-step4a-plan.md)・[integration-step4b-plan.md](integration-step4b-plan.md)・[integration-step4c-plan.md](integration-step4c-plan.md)・[integration-step4d-plan.md](integration-step4d-plan.md)、ブランチ `integration-step4`)。4 つの段(4a: 区画の編集と書き出し、4b: プレビューと数え上げ、4c: 2D のマスク、4d: 重なりの整理)に分けた。4a(§4.10): bundle を開くと右の区画「マスク」で区画を置き・整え・保存し(bundle の隣の `<名前>.mask.json`。bundle-editor と同じ形)、マスクを当てた bundle を同梱の Node と CLI で書き出せる。E2E 12 件(FT-5044〜FT-5055)が通る。4b(§4.11): main が起こすマスクのヘルパー(CLI の `mask-service`)で、行に写るパノラマの数、当たるパノラマの一覧、パノラマのプレビュー(正距円筒・キューブ)、当たる範囲の重ね表示、点群のプレビューを、区画「マスク」を開いている間(とマスクの編集のセッションの間)だけ出す。E2E 9 件(FT-5056〜FT-5064)が通る。ブランチ全体のレビューを受けて直した(§4.11)。Linux の配布物(展開済みのフォルダと AppImage)から、同梱の Node で書き出せること・数えられることを確かめた(`e2e/packaged/mask-export.spec.ts`。Windows の配布物では未。§6)。4c(§4.12): パノラマの表示で「追加 ▾」→「パノラマに描く(矩形・多角形)」からパノラマのマスク(`masks2d`)を描き・整え・保存し、一覧(3D の区画の後の「パノラマのマスク」)から描いたパノラマへ移り、書き出しとプレビュー・当たる範囲に当てる。スペースクリア・3D の区画のセッションと同時に 1 つ。E2E 7 件(FT-5065〜FT-5071)が通る。4d(§4.13): 点群の表示の吹き出しのチェック「重なりの整理」(bundle のときだけ。既定は入、アプリ全体で 1 つ)で、データセットの点群が重なる所を 5 cm の升ごとに 1 つのデータセットに決め、ほかの点を描かない(表示だけ)。数えるのは読み取りプロセスの worker スレッド(bundle-editor から移した本体)、点の印はレンダラ。結果は bundle の隣の `.overlap.bin`(bundle-editor と同じ形)。E2E 7 件(FT-5072〜FT-5078)が通る。段 4e(NVD)・4f(上面図)を 2026-12-01 に足した(設計 §5.13・§5.14)。残りは 4e・4f |
+| 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 段 4a〜4e は済み(4a は 2026-11-29、4b・4c・4d は 2026-11-30、4e は 2026-12-01。設計 [integration-step4-design.md](integration-step4-design.md)(了承済み 2026-11-29。4c の画面の §5.11 と 4d の作りの §5.12 は 2026-11-30)、計画 [integration-step4a-plan.md](integration-step4a-plan.md)・[integration-step4b-plan.md](integration-step4b-plan.md)・[integration-step4c-plan.md](integration-step4c-plan.md)・[integration-step4d-plan.md](integration-step4d-plan.md)・[integration-step4e-plan.md](integration-step4e-plan.md)、ブランチ `integration-step4`)。4 つの段(4a: 区画の編集と書き出し、4b: プレビューと数え上げ、4c: 2D のマスク、4d: 重なりの整理)に分けた。4a(§4.10): bundle を開くと右の区画「マスク」で区画を置き・整え・保存し(bundle の隣の `<名前>.mask.json`。bundle-editor と同じ形)、マスクを当てた bundle を同梱の Node と CLI で書き出せる。E2E 12 件(FT-5044〜FT-5055)が通る。4b(§4.11): main が起こすマスクのヘルパー(CLI の `mask-service`)で、行に写るパノラマの数、当たるパノラマの一覧、パノラマのプレビュー(正距円筒・キューブ)、当たる範囲の重ね表示、点群のプレビューを、区画「マスク」を開いている間(とマスクの編集のセッションの間)だけ出す。E2E 9 件(FT-5056〜FT-5064)が通る。ブランチ全体のレビューを受けて直した(§4.11)。Linux の配布物(展開済みのフォルダと AppImage)から、同梱の Node で書き出せること・数えられることを確かめた(`e2e/packaged/mask-export.spec.ts`。Windows の配布物では未。§6)。4c(§4.12): パノラマの表示で「追加 ▾」→「パノラマに描く(矩形・多角形)」からパノラマのマスク(`masks2d`)を描き・整え・保存し、一覧(3D の区画の後の「パノラマのマスク」)から描いたパノラマへ移り、書き出しとプレビュー・当たる範囲に当てる。スペースクリア・3D の区画のセッションと同時に 1 つ。E2E 7 件(FT-5065〜FT-5071)が通る。4d(§4.13): 点群の表示の吹き出しのチェック「重なりの整理」(bundle のときだけ。既定は入、アプリ全体で 1 つ)で、データセットの点群が重なる所を 5 cm の升ごとに 1 つのデータセットに決め、ほかの点を描かない(表示だけ)。数えるのは読み取りプロセスの worker スレッド(bundle-editor から移した本体)、点の印はレンダラ。結果は bundle の隣の `.overlap.bin`(bundle-editor と同じ形)。E2E 7 件(FT-5072〜FT-5078)が通る。段 4e(NVD)・4f(上面図)を 2026-12-01 に足した(設計 §5.13・§5.14)。4e(§4.14): 「bundle を開く」で NVD(`.nvd`。中身で見分ける)を開き、階 0 のサイトとして見せ、マスクと重なりの整理を bundle と同じに使い、`<名前>_masked.nvd` へ書き出す(結果の行に注記と「この NVD を開く」)。E2E 5 件(FT-5079〜FT-5083)が通る。残りは 4f |
 | 5 | bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる | 未 |
 
 ## 4. 手順 1〜4 の記録と残り
@@ -499,6 +499,52 @@ E2E(devcontainer、Electron は SwiftShader、試験の口つきのビルド):
 
 確かめたこと: `packages/app` の型検査・単体試験・ビルドは通る(単体試験は 610 ファイル・9,252 件。`backend-bundle` の時間の試験 UT-9347 が 1 回落ち、流し直しで通った。既知の揺らぎ)。単体試験は見本の試験 UT-9794 を足した。設計書は、要件 §3.80(REQ-1236〜REQ-1241・AC-1868〜AC-1875)、機能設計 §74(`functional-design/overlap.md`)、詳細設計 §74.6(試験の見本と E2E)、機能試験 `test-functional/overlap.yml`、索引の §74 の行(詳細設計・機能設計・要件・機能試験の一覧・機能設計の要件の表)、点群の表示の設定(要件 §6.47・機能設計 §47.1・§47.2)の「重なりの整理は置かない」を「bundle のときだけ出す」に、設計の状態の行と §10 の「段 4d」の行、計画の「設計との対応」の単体試験の番号と見本の行を書いた。INDEX.md は `build_doc_index.py` で作り直した。配布物の組み立ては、この段では流していない(`overlap-worker.mjs` が配布物の置き場に要ることは `verify` の試験 UT-9757 で見る)。
 
+### 4.14. 手順 4 の段 4e: NVD を開く・編集する・書き出す(2026-12-01。ブランチ `integration-step4`)
+
+設計 [integration-step4-design.md](integration-step4-design.md) §5.13(4e の節。2026-12-01 に足して了承された)を、計画 [integration-step4e-plan.md](integration-step4e-plan.md) の 4 つのタスクで実装した。core は NVD を既に読み書きできるので、core と CLI は変えていない。読み取りプロセスの NVD の断り(`bundle.kind === 'nvd'` → `unsupported`)を外し、要約(`BundleSummary`)に中身の種類 `kind`(`'bundle' | 'nvd'`。拡張子でなく中身で決める)を足した。「bundle を開く」のダイアログで `.nvd` も選べ、NVD は階 0 のサイト(地図のペインは「地図がありません」、占有地図があれば出す)として開く。マスクの区画・2D のマスク・プレビュー・数え上げ・重なりの整理は作りを変えずに NVD で動く(プロジェクトのファイルは `<名前>.mask.json`、bundle-editor と同じ)。書き出しは、main が開いた入力の種類で保存のダイアログの絞り込み(`.nvd`)と既定の名前(`<名前>_masked.nvd`)を替え、種類を出力先の答え(`MaskExportTarget.kind`)でレンダラへ渡す。レンダラは結果の行に注記(上面の図は元のまま写した)と「この NVD を開く」を出す。開けない理由の `unsupported` は消した。設計書は要件 §3.81(REQ-1242〜REQ-1244・AC-1876〜AC-1880)、機能設計 §75(`functional-design/nvd.md`)、詳細設計 §75(`detailed-design/nvd.md`)、試験の一覧は `test-unit/nvd.yml`(UT-9795〜UT-9808)と `test-functional/nvd.yml`(FT-5079〜FT-5083)。
+
+| タスク | 中身 | コミット |
+|---|---|---|
+| 1 | 読み取りプロセスで NVD を開き、要約に `kind` を足す。開くダイアログの絞り込み(`BUNDLE_OPEN_FILTERS`)、`unsupported` を消す、見本の NVD(`makeSampleNvd`。§75.1) | `34f89f1d` |
+| 2 | 書き出しの絞り込みと既定の名前を種類で替え(`maskOutputDialog`・`exportPick`)、結果の行の文言と注記を種類で替える(§75.2) | `2c6f54a6` |
+| 3 | E2E(`e2e/nvd.spec.ts`)と、マスクの E2E の起こし方に `nvd` を足す(§75.3)。階の無いサイトで直す所は無かった | `e81c5746` |
+| 4 | 要件 §3.81・機能設計 §75・機能試験の一覧、設計の §10・計画書の §3/§4/§6 と「設計との対応」 | この行を書いたコミット |
+
+計画で決めた値は計画の表(`BundleKind` の置き場、`BUNDLE_OPEN_FILTERS`、`MaskBundle.kind`、ダイアログの絞り込み、既定の名前、`MaskExportTarget.kind`、注記は種類で出す、文言の鍵、上書きの確かめの文言は替えない、見本 `makeSampleNvd`)。計画と違えた所・計画の後に決めた所は設計の §10 の「段 4e」の行(種類の渡し方、注記は種類で出す理由、開くボタンの文「この NVD を開く」、`unsupported` を消した、上書きの確かめ、階 0 で直す所が無かった、E2E の見本)。書き直した単体試験: タスク 1 で UT-9275(NVD を断る → 開く)・UT-9309(NVD の行を外した)・UT-9262(見本の NVD の確かめを UT-9795 へ移した)・UT-9286(`unsupported` の行を外した)・UT-9334(試験の文だけ)、タスク 2 で署名を替えた UT-9456・UT-9465・UT-9470・UT-9490・UT-9497(作り物に `kind`・`format` を足しただけのものは `test-unit/nvd.yml` の頭に挙げた)。
+
+E2E(devcontainer、Electron は SwiftShader、試験の口つきのビルド):
+
+| spec | 結果 |
+|---|---|
+| `e2e/nvd.spec.ts`(新規。FT-5079〜FT-5083) | 5 件すべて通る(4 回流した) |
+| `e2e/cloud-settings.spec.ts`・`bundle-open.spec.ts`・`mask.spec.ts`・`mask-preview.spec.ts`・`mask-pano.spec.ts`・`overlap.spec.ts`・`pano-map.spec.ts`(52 件) | 52 件すべて通る(16.7 分) |
+| `e2e/hide-volume*.spec.ts` の 8 つ(57 件) | 46 件が通り 11 件が落ちた(42.1 分)。下の「スペースクリアが変わっていないこと」 |
+
+| ケース | 見ること |
+|---|---|
+| FT-5079 | 「bundle を開く」で `sample-site.nvd` を開くと行の名前が `sample-site`、理由が出ず、データセットの行 1 つで点群が描かれる。地図のペインは `noMap`(階 0)、クロップの階の選びは「階なし」1 つで押せない。ドールハウス・パノラマが例外なく動き、コンソールに `error` が無い |
+| FT-5080 | 占有地図のある NVD で、地図のペインに占有地図 1 つとパノラマの印 3 つ |
+| FT-5081 | 区画を置いて保存すると `sample-site.mask.json`(serial は `dataset_uuid`)ができ、行に「写る N 枚」。起こし直して開くと行が残る |
+| FT-5082 | 重なりの整理は入で、数えずに `done`・100 %、`.overlap.bin` を書かない |
+| FT-5083 | 書き出すと `masked.nvd`(最上位のフォルダは元の 1 つだけ、`bundle_` なし)、結果の行に注記と「この NVD を開く」。押すと書き出した NVD が開く |
+
+**スペースクリアが変わっていないこと**: 段 4e はスペースクリアの部品に触れていない。§4.13 と同じやり方で、試験の口つきのビルドで `hide-volume*.spec.ts` の 8 つをブランチ(タスク 3 まで)で流し、`hide-volume-2`・`-3`・`-4`・`-grips` を main(`c4a71a9a` の `git worktree`)で流した(main は 34 件が通り 8 件が落ちた。28.3 分)。
+
+| ケース(落ちた行) | ブランチ | main |
+|---|---|---|
+| FT-4414・FT-4415・FT-4417〜FT-4420・FT-4423 | 落ちる(§4.13 と同じ所) | 同じ 7 件が落ちる |
+| FT-4447(`hide-volume-4.spec.ts`) | 落ちる(既知の揺らぎ) | 落ちる |
+| 参考(`hide-volume-3.spec.ts:511`。§4.13 の `:520` と同じ試験で、行が動いた) | 落ちる | この回は通った |
+| FT-4445(`hide-volume-4.spec.ts:299`) | 一緒に流すと落ちる: 「ギズモのハンドル x がありません([])」。単独で 5 回流すと 1 回同じ誤りで落ち、4 回通る | 一緒に流すと通った。単独で 3 回流すと通る・通る・落ちる(同じ誤り)。別の回でも落ちた |
+| FT-4845(`hide-volume-grips.spec.ts:116`) | 一緒に流すと落ちる(柔らかい確かめの `grip2` が null)。単独で 2 回流すと 2 回とも通る | 通る |
+
+- 既知の一覧の 9 件(FT-4414・FT-4415・FT-4417〜FT-4420・FT-4423、FT-4447、`hide-volume-3` の参考)は、両側で同じ所で落ちる(参考はこの回の main では通った)。
+- FT-4445 は両側で同じ誤りで揺らぐ(§4.13 でもブランチで 1 回見た)。段 4e のせいではないので、既知の揺らぎに足した([integration-step4e-plan.md](integration-step4e-plan.md) の Global Constraints)。
+- FT-4845 はブランチの 57 件の通しの中でだけ落ち、単独では 2 回とも通り、main では落ちていない。段 4e はスペースクリアのギズモに触れていない(タスク 1・2 は bundle の読み取り・マスクの書き出し・マスクの区画、タスク 3 は E2E と文書だけ)ので揺らぎと見ているが、段 4e の最後の確かめで `hide-volume-grips.spec.ts` を通しで流し直して確かめる(§6)。
+- ほかの 46 件はブランチで通った。
+
+確かめたこと: `packages/app` の型検査・単体試験・ビルドは通る(単体試験は 610 ファイル・9,266 件)。タスク 2 の通しで `pin-job` の UT-477 b(既知の揺らぎ)と、`mesh-pano.test.ts` の UT-2046 b(既知の一覧の外。単独で流し直すと通る。段 4e はメッシュに触れていない)が 1 回ずつ落ちた。UT-2046 b も既知の揺らぎに足した。設計書は、要件 §3.81(`requirements/nvd.md`)、機能設計 §75(`functional-design/nvd.md`)、機能試験 `test-functional/nvd.yml`(タスク 3 で書いた)、索引の §75・§3.81 の行と機能設計の要件の表、手元の bundle を開く(要件 §3.78・§5.78・§6.78、機能設計 §72.4・§72.8)の NVD を断る行を「§3.81 で開く」に、マスクと重なりの整理の要件の制約(§6.79・§6.80)の「NVD は開かない」を「NVD でも同じに使える」に、マスクの書き出し(要件 REQ-1220、機能設計 §73.5、詳細設計 §73.8.1・§73.8.2・§73.9.3)に NVD の節への参照を、詳細設計 §75.1.1 の serial の書き方(空白だけの `dataset_uuid` は通って `invalid` になる)を直し、設計の状態の行と §10 の「段 4e」の行、計画の「設計との対応」の単体試験の番号を書いた。INDEX.md は `build_doc_index.py` で作り直した。配布物の組み立ては、この段では流していない(配布物に足したファイルは無い)。
+
 ## 5. 切り出したもの
 
 rvc の `site-vantage` ブランチ(コミット `59b1ebf8d`)から、次のパスに触れた 1,122 コミットを、パスを変えずに取り出した。取り出した 3,108 ファイルが元と同じ中身であることを確かめてある。
@@ -517,7 +563,18 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
 - **`ng-apps/` の置き場**: `occt-import-js` の tgz と共有のスタイル(ビルドに要る)、mmview2 の辞書とソースの写し(試験の期待値)は、rvc と同じパスに置いてある。手順 2 の組み替えでは動かさなかった。このリポジトリの中の置き場(例: `vendor/`)へ移すかを決める。移すなら、参照している `package.json`・`styles.scss`・試験のパスを一緒に直す。
 - **階と地図の読み手の試験の置き場(手順 5 へ送った)**: 段 2 で本体を core へ移したが、試験(bundle-editor のアプリの `test/reader/site-model.test.ts`・`site-map.test.ts`・`map-assets.test.ts` と `test/shared/site-map.test.ts`)はアプリに残した。core へ移すのは手順 5(アプリを消すとき)。
 - **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決め、実装した(§4.8・§4.9)。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。Linux の展開済みの配布物と AppImage に `bundle-reader.mjs` が入り、配布物で見本の bundle が開くことは確かめた(§4.9)。.deb(イメージに binutils が無く組み立てられない)と Windows の配布物(`package:win`)では確かめていない。
-- **次(段 4e・4f)**: 手順 4 は段 4a〜4d まで済んだ(§4.10〜§4.13)。2026-12-01 に利用者が **NVD を足す**と決め、段 4e(NVD を開く・編集する・書き出す)と段 4f(上面図)を足した(設計 [integration-step4-design.md](integration-step4-design.md) §5.13・§5.14、了承済み 2026-12-01)。4e → 4f の順に計画・実装し、その後に手順 5(bundle-editor のアプリを消し、設計書を 1 つにまとめる)。手順 3 で押せなくした機能(AI のラベル付け・メッシュ・BIM・プレート・3D モデルの配置)を bundle で使えるようにするかは、手順 4 の後で扱う。
+- **次(段 4f)**: 手順 4 は段 4a〜4e まで済んだ(§4.10〜§4.14)。次は段 4f(上面図。設計 [integration-step4-design.md](integration-step4-design.md) §5.14、了承済み 2026-12-01)の計画を書き、実装する。その前に段 4e の最後の確かめ(ブランチ全体のレビューと、`hide-volume-grips.spec.ts` の通しの流し直し。§4.14 の FT-4845)を済ませる。4f の後に手順 5(bundle-editor のアプリを消し、設計書を 1 つにまとめる)。手順 3 で押せなくした機能(AI のラベル付け・メッシュ・BIM・プレート・3D モデルの配置)を bundle で使えるようにするかは、手順 4 の後で扱う。
+- **手順 4 の段 4e から残したもの**(§4.14。各タスクのレビューで後に回した小さな指摘と、確かめていないこと。台帳とレビューは `.superpowers/sdd/integration-step4e-plan/`(`progress.md`・`task-1-review.md`〜`task-3-review.md`・`task-4-report.md`)):
+  - 実物で確かめていないもの(見本は見本の bundle の 1 つ目のデータセットを詰めた小さな NVD。手元に実物が無い。利用者に頼む):
+    - 実物の NVD(GB 級)を開く・解凍する・書き出す時間と、空きの確かめが実物の大きさで働くこと。
+    - bundle-editor のアプリと、実物の NVD・プロジェクトのファイル(`<名前>.mask.json`)・書き出した NVD を行き来すること(bundle-editor の形のプロジェクトのファイルを読むのは単体試験 UT-9799 だけ)。
+    - Windows と配布物で NVD を開く・書き出すこと(保存のダイアログの `.nvd` の絞り込みと上書きの確かめを含む)。
+  - 動きの小さな穴:
+    - 空白だけの `dataset_uuid` の NVD は、bundle-editor は開けるが SiteVantage は「bundle として読めません」で断る(core は空の文字のときだけフォルダ名にする。詳細設計 §75.1.1。実物では起きにくいので違いのまま残す。タスク 1)。
+    - レンダラの `exportEvent` の `done` の `format: this.#exportKind ?? 'bundle'` の `?? 'bundle'` は届かない枝だが、順が崩れると NVD の書き出しを黙って bundle と出す。`follow` で種類を忘れる所に試験が無い(タスク 2)。
+    - E2E の起こし方で `nvd` と `panoLevels` を一緒に渡すと `panoLevels` を黙って捨てる(タスク 3)。
+  - 試験の穴: UT-9807 は NVD → bundle の向きだけ(bundle → NVD は書いていない)。UT-9801 は UT-9286 と一部重なる。UT-9802 は辞書を `process.cwd()` から読む(`packages/app` から流すときだけ通る。UT-9335 と同じ作り)。UT-9806 だけ時間の上限を自分で持つ(タスク 1・2)。FT-5079 のコンソールの `error` の聞き取りは起こした後から(起こす途中の誤りは見ない)、クロップの階の選びの文「階なし」を見ていない(数だけ。タスク 3)。タスク 2 は本体を試験より先に書いた(RED は本体を戻して見せた)。
+  - E2E の揺らぎ(既知の一覧の外): FT-4845(`hide-volume-grips.spec.ts:116`)がブランチの 57 件の通しで 1 回落ちた(単独で 2 回通る。main では落ちていない)。段 4e の最後の確かめで通しを流し直す。FT-4445 と単体試験の UT-2046 b(`mesh-pano`)は揺らぎとして既知の一覧に足した(§4.14)。
 - **手順 4 の段 4d から残したもの**(§4.13。各タスクのレビューで後に回した小さな指摘と、確かめていないこと。台帳とレビューは `.superpowers/sdd/integration-step4d-plan/`(`progress.md`・`task-1-review.md`〜`task-5-review.md`・`task-6-report.md`)):
   - 実物で確かめていないもの(見本は同じ部屋の 2 つのデータセット、段は 1 つ。手元に実物が無い。利用者に頼む):
     - GB 級・多数のデータセットの bundle での数える時間・worker のメモリ・表の大きさ(IPC の写し)と、描き分けの見た目。

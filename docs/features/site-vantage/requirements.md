@@ -68,6 +68,7 @@ updated: 2026-11-21
 | 3.78・5.78・6.78. 手元の bundle を開く | [bundle-source.md](requirements/bundle-source.md) |
 | 3.79・5.79・6.79. マスク(手元の bundle の区画の編集と書き出し) | [mask.md](requirements/mask.md) |
 | 3.80・5.80・6.80. 重なりの整理(手元の bundle の点群の重なり) | [overlap.md](requirements/overlap.md) |
+| 3.81・5.81・6.81. NVD を開く・編集する・書き出す | [nvd.md](requirements/nvd.md) |
 | 4. 非機能要件 | 本ファイル |
 | 5. 受入基準 | [s05.md](requirements/s05.md) |
 | 6. 制約・前提 | 本ファイル |

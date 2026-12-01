@@ -10,7 +10,7 @@ core は NVD を既に読み書きできる(`Bundle.open` が中身で見分け�
 
 #### 75.1.1. 読み取りプロセス(断りを外す・要約の `kind`)
 
-- `bundle-reader.ts` の開く道(§72.3.3)から NVD の断り(`bundle.kind === 'nvd'` → `unsupported`)を消した。NVD も bundle と同じ道で開く: serial の確かめ(NVD の serial は `dataset_uuid`。空ならフォルダ名で、空にならない)→ `readSiteModel`・`readSiteMaps`(NVD は `floors: []`・地図なし)→ `mapEntries` → 作業フォルダ → 空きの確かめ → `opened` → 点群の解凍。
+- `bundle-reader.ts` の開く道(§72.3.3)から NVD の断り(`bundle.kind === 'nvd'` → `unsupported`)を消した。NVD も bundle と同じ道で開く: serial の確かめ(NVD の serial は `dataset_uuid`。core は空の文字・文字でないときだけフォルダ名にする。空白だけの `dataset_uuid` はそのまま通り、§72.3.3 の確かめ(前後の空白を除いて空)で `invalid`(`code: 'SERIAL'`)になる。bundle-editor はこの NVD を開ける。実物の NVD では起きにくいので、違いのまま残す)→ `readSiteModel`・`readSiteMaps`(NVD は `floors: []`・地図なし)→ `mapEntries` → 作業フォルダ → 空きの確かめ → `opened` → 点群の解凍。
 - 要約(`BundleSummary`。§72.3.2)に `kind: BundleKind` を足した。値は core の `bundle.kind` のまま(`'bundle' | 'nvd'`)。中身で決まり、拡張子に依らない(`site.zip` の名前の NVD も `'nvd'`。UT-9797)。`BundleKind` は `src/shared/mask-api.ts` に置く(core の `BundleKind` と同じ値。レンダラは core を読めないため)。main の書き出しは §75.2 でこれを使う。
 - NVD の要約: `floors: []`・`tiledMaps: []`、データセット 1 つで `siteTransform` は恒等(`r11 = r22 = r33 = 1`、ほかは 0)、`gridmap` は `<フォルダ>/maps/map.2cm.png`・`.yaml` があるときだけ値(無いことが多い)。`panorama_visibility.json` が無いのは NVD では正常で、core は警告を出さない(`warnings: []`)。
 - `ReaderErrorKind` から `unsupported` を消し、`readerFailure`(§72.5.1)の `case 'unsupported'` も消した(作る所が無くなった)。ほかの口が投げる `IvionError('unsupported')`(IVION にしか無い口。§72.6)は今までどおりで、画面の `errors.unsupported` に落ちる。`internal` は今までどおり `invalid`(UT-9801)。

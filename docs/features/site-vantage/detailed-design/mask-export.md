@@ -43,14 +43,14 @@
 | `src/main/main.ts` | `MaskTools`(`appRoot: APP_ROOT`・`spawn: spawnChild`)・`ExportHost`(`send` を `mask.exportEvent` へ、`cleanup: cleanupExport`・`tmpDir: os.tmpdir()`)・`MaskBackend` を作り、`Backend` の `bundleClosed` と `before-quit` へつなぐ |
 | `src/main/test-hooks.ts` | `TEST_MASK_OUTPUT_ENV`(`SITE_VANTAGE_TEST_MASK_OUTPUT`) |
 
-`MaskBackendDeps` に足した依存: `tools`(`MaskTools.locate`)、`exportHost`(`start`・`abort`・`busy`・`whenIdle`)、`pickSave(defaultPath)`(`dialog.showSaveDialog`。作りは `maskOutputDialog(defaultPath, platform)`: 絞り込みは `.bundle`、Linux 以外は `properties: ['showOverwriteConfirmation']` で `confirmed` 真、Linux は渡さず `confirmed` 偽。値は `{ path, confirmed }`(`PickedOutput`)、取りやめは null。試験の口の `SITE_VANTAGE_TEST_MASK_OUTPUT` は `confirmed` 偽。UT-9490)、`reveal(path)`(`shell.showItemInFolder`)、`addBundle(path)`(`Backend.bundleAddPath`)、`send(event)`(`MASK_EXPORT_EVENT` でレンダラへ)。
+`MaskBackendDeps` に足した依存: `tools`(`MaskTools.locate`)、`exportHost`(`start`・`abort`・`busy`・`whenIdle`)、`pickSave(defaultPath)`(`dialog.showSaveDialog`。作りは `maskOutputDialog(defaultPath, platform)`: 絞り込みは `.bundle`(NVD は §75.2。種類の引数 `kind` を足した)、Linux 以外は `properties: ['showOverwriteConfirmation']` で `confirmed` 真、Linux は渡さず `confirmed` 偽。値は `{ path, confirmed }`(`PickedOutput`)、取りやめは null。試験の口の `SITE_VANTAGE_TEST_MASK_OUTPUT` は `confirmed` 偽。UT-9490)、`reveal(path)`(`shell.showItemInFolder`)、`addBundle(path)`(`Backend.bundleAddPath`)、`send(event)`(`MASK_EXPORT_EVENT` でレンダラへ)。
 
 #### 73.8.2. 受け口
 
 | チャネル | 引数 | 値 | 中身 |
 |---|---|---|---|
 | `mask:tools` | なし | `MaskToolsStatus` | `tools.locate()` の `ok` と `reason`(UT-9455) |
-| `mask:export-pick` | `handle` | `MaskExportTarget`・`{ rejected }`・`null` | 保存のダイアログの既定は bundle と同じフォルダの `<bundle の名前(拡張子を除く)>_masked.bundle`。取りやめは null。選ばれたら `reader.checkOutput` を通し、通れば `{ handle, output, existing }` を覚えて `{ output, report, existing, confirmed }`(表示の値と、ダイアログの `confirmed`。§73.9.2)を返す。断られたら覚えずに `{ rejected: 符号 }`(パスを含まない。§73.2.4)。取りやめ・断られたときは前に選んだ出力先を残す。ダイアログの間に bundle が替わったら `aborted`(UT-9456・UT-9491) |
+| `mask:export-pick` | `handle` | `MaskExportTarget`・`{ rejected }`・`null` | 保存のダイアログの既定は bundle と同じフォルダの `<bundle の名前(拡張子を除く)>_masked.bundle`(NVD は `_masked.nvd`、答えに `kind`。§75.2)。取りやめは null。選ばれたら `reader.checkOutput` を通し、通れば `{ handle, output, existing }` を覚えて `{ output, report, existing, confirmed }`(表示の値と、ダイアログの `confirmed`。§73.9.2)を返す。断られたら覚えずに `{ rejected: 符号 }`(パスを含まない。§73.2.4)。取りやめ・断られたときは前に選んだ出力先を残す。ダイアログの間に bundle が替わったら `aborted`(UT-9456・UT-9491) |
 | `mask:export-start` | `handle`、`force`(真偽) | `'started'`・`'busy'`・`'unavailable'` | 覚えた出力先が無い(または別の `handle` のもの)・`existing` が空でないのに `force` が偽は `invalidArgument`。書き出し中は `'busy'`。`tools.locate()` が失敗なら `'unavailable'` で子を起こさない。プロジェクトは `reader.projectLoad()` が返す `path`。`exportHost.start({ input: bundle のパス, project, output, force })`(UT-9457)。道具の確かめ・`projectLoad` を待つ間に bundle が替わった・出力先を忘れたら `aborted` で子を起こさない(UT-9491) |
 | `mask:export-abort` | なし | `null` | `exportHost.abort()`(書き出し中でなければ何もしない) |
 | `mask:export-reveal` | なし | `null` | 最後に `done` になった書き出しの出力を `reveal`。無ければ何もしない(UT-9460) |
@@ -156,7 +156,7 @@
 - 「書き出し…」: コマンドバーの右端(追加の後ろ)の文字のボタン。`exportBlock()` が null でなければ `aria-disabled` で淡く描き、ツールチップに `mask.export.block.<理由>` を出し、押下を捨てる。押すと `exportRun()`。
 - 進み具合の行(コマンドバーの下。`running` のとき): 「書き出し中 — <段>」(段が届く前は「書き出し中」)、棒(`done / total`。`total` が 0 なら不定の棒)、`total` が 0 でなければ「done / total」、[取り消し](`aborting` の間は押せない)。段の名前は `open` 開く・`aggregate` 色の集計・`transform` 変換・`write` 書き込み・`verify` 確かめ。
 - 結果の行(`done`・`aborted`・`failed` のとき。× で消せる):
-  - `done`: 「書き出しました: <ファイル名>(m 分 s 秒)」(`elapsedParts`。秒は切り捨て)と、[フォルダを開く](`exportReveal`)・[この bundle を開く](`exportOpen`)。[この bundle を開く] で開けなかった(reject・Result の失敗・main が行を足せない null)ら、その結果の行に「書き出した bundle を開けませんでした」(`mask.export.openFailed`)を出す。押したときの状態の間だけ出し、× で消す・次の書き出しで消える(UT-9497)。
+  - `done`: 「書き出しました: <ファイル名>(m 分 s 秒)」(`elapsedParts`。秒は切り捨て)と、[フォルダを開く](`exportReveal`)・[この bundle を開く](`exportOpen`)。NVD は [この NVD を開く] と注記(§75.2)。[この bundle を開く] で開けなかった(reject・Result の失敗・main が行を足せない null)ら、その結果の行に「書き出した bundle を開けませんでした」(`mask.export.openFailed`)を出す。押したときの状態の間だけ出し、× で消す・次の書き出しで消える(UT-9497)。
   - `aborted`: 「書き出しを取りやめました」。
   - `failed`: `maskExportErrorKey(code)` の文(知らない符号は「書き出しに失敗しました(<符号>)」)。
   - 注意があれば(`done`・`failed`)、たたんだ「注意 N 件」の下に、1 件ずつ `maskExportWarningKey(code)` の文(知らない符号は「注意(<符号>)」)。

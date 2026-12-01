@@ -1,6 +1,6 @@
 # 統合の手順 4 の設計: マスクの編集と書き出しを SiteVantage へ移す
 
-状態: **了承済み(2026-11-29)。段 4a は実装済み(2026-11-29)、段 4b・4c・4d は実装済み(2026-11-30)。どれもブランチ `integration-step4`。実装で変わったことは §10**。4c の画面の節(§5.11)は 2026-11-30 に足して了承された。4d の作りの節(§5.12)は 2026-11-30 に足した。NVD(段 4e、§5.13)と上面図(段 4f、§5.14)の節は 2026-12-01 に足して了承された。実装の計画は段ごとに書く(4a: [integration-step4a-plan.md](integration-step4a-plan.md)、4b: [integration-step4b-plan.md](integration-step4b-plan.md)、4c: [integration-step4c-plan.md](integration-step4c-plan.md)、4d: [integration-step4d-plan.md](integration-step4d-plan.md))。
+状態: **了承済み(2026-11-29)。段 4a は実装済み(2026-11-29)、段 4b・4c・4d は実装済み(2026-11-30)、段 4e は実装済み(2026-12-01)。どれもブランチ `integration-step4`。実装で変わったことは §10**。4c の画面の節(§5.11)は 2026-11-30 に足して了承された。4d の作りの節(§5.12)は 2026-11-30 に足した。NVD(段 4e、§5.13)と上面図(段 4f、§5.14)の節は 2026-12-01 に足して了承された。実装の計画は段ごとに書く(4a: [integration-step4a-plan.md](integration-step4a-plan.md)、4b: [integration-step4b-plan.md](integration-step4b-plan.md)、4c: [integration-step4c-plan.md](integration-step4c-plan.md)、4d: [integration-step4d-plan.md](integration-step4d-plan.md)、4e: [integration-step4e-plan.md](integration-step4e-plan.md))。
 書いた日: 2026-11-29。上位の計画は [integration-plan.md](integration-plan.md) §3 の手順 4。操作体系の決まりは同 §2.1。
 
 ## 1. 何をするか、なぜか
@@ -663,7 +663,7 @@ resources/bundle-tools/
 
 ## 10. 実装で変わったこと
 
-本文(§1〜§9)は了承したときのまま残し、段 4a・4b・4c・4d の実装で変わった点をここに並べる(4b・4c・4d の分は表の後ろの「段 4b」「段 4c」「段 4d」の行)。今の作りの正は SiteVantage の機能設計 §73(`docs/features/site-vantage/functional-design/mask.md`)と詳細設計 §73(`detailed-design/mask.md`・`mask-export.md`・`mask-preview.md`・`mask-preview-2.md`・`mask-preview-3.md`・`mask-pano.md`・`mask-pano-2.md`)、§62.28(`detailed-design/hide-volume-guest.md`)、4d は機能設計 §74(`functional-design/overlap.md`)と詳細設計 §74(`detailed-design/overlap.md`)。計画で決めた値のうち §8 で作る人に任せたもの([integration-step4a-plan.md](integration-step4a-plan.md)・[integration-step4b-plan.md](integration-step4b-plan.md) の表)は挙げない。4b の計画の表の値のうち本文の §5.7 と違うもの、4c の計画の表の値と実装のうち §5.11 と違うもの、4d の計画の表の値と実装のうち §5.12 と違うものは挙げる。
+本文(§1〜§9)は了承したときのまま残し、段 4a・4b・4c・4d・4e の実装で変わった点をここに並べる(4b・4c・4d・4e の分は表の後ろの「段 4b」「段 4c」「段 4d」「段 4e」の行)。今の作りの正は SiteVantage の機能設計 §73(`docs/features/site-vantage/functional-design/mask.md`)と詳細設計 §73(`detailed-design/mask.md`・`mask-export.md`・`mask-preview.md`・`mask-preview-2.md`・`mask-preview-3.md`・`mask-pano.md`・`mask-pano-2.md`)、§62.28(`detailed-design/hide-volume-guest.md`)、4d は機能設計 §74(`functional-design/overlap.md`)と詳細設計 §74(`detailed-design/overlap.md`)、4e は機能設計 §75(`functional-design/nvd.md`)と詳細設計 §75(`detailed-design/nvd.md`)。計画で決めた値のうち §8 で作る人に任せたもの([integration-step4a-plan.md](integration-step4a-plan.md)・[integration-step4b-plan.md](integration-step4b-plan.md) の表)は挙げない。4b の計画の表の値のうち本文の §5.7 と違うもの、4c の計画の表の値と実装のうち §5.11 と違うもの、4d の計画の表の値と実装のうち §5.12 と違うもの、4e の計画の表の値と実装のうち §5.13 と違うものは挙げる。
 
 | 設計の節 | 設計 | 実装 | なぜ |
 |---|---|---|---|
@@ -719,3 +719,10 @@ resources/bundle-tools/
 | 段 4d §5.12 表の守り | (定めていない。§5.10 の「子がおかしくても画面を止めない」) | main は届いた表を `parseOverlapTableView` で確かめる: 1 つの配列の枠は `OVERLAP_TABLE_MAX_SLOTS`(2^26)まで、枠の数は 2 のべき、0 でない鍵の数が `size` と同じ(同じでないと探しが終わらない)、格子の形。合わない表は捨てて前の表のまま(記録 `overlapTableRejected`) | 読み取りプロセスの壊れた値で main とレンダラを止めない(タスク 3) |
 | 段 4d §5.12 決めの元 | レンダラの印は bundle-editor の判定と同じ | レンダラは表を作らない(`WinnerTable.build` を呼ばず、`SharedArrayBuffer` を使わない)。main から引いた wire から `new WinnerTable` で引くだけで、表が無いときは判定を null にする | レンダラに作り直しの重さと `SharedArrayBuffer` の要件を持ち込まない(F20) |
 | 段 4d §6 E2E | 重なる 2 つのデータセットの見本で点が減る | 見本に 2 つ目のデータセット `map-room-b`(点群だけ)を足す(`makeSampleBundle({ overlap: true })`。今の見本は変えない)。2 つ目の壁の点は縦 0.3 m おきで、1 つ目(0.1 m おき)の点と重ならないよう 0.05 m 上から並べ、白で塗る。点が減ったことは 3D 表示の白の画素の数で見る。格子は箱の上の端を含まないので、+x・+y の壁は印が付かない。FT-5072〜FT-5078(詳細設計 §74.6)。試験の口 `overlap()` の `state: 'off'` は「今の handle の知らせがまだ無い」(設定は `on`)、`generation` は当てている表の世代 | 計画の表は「横 0.1 m・縦 0.3 m おき」だけで、同じ所に重なる点と同じ色では描き分けが画素に出ない |
+| 段 4e §5.13 種類の渡し方 | 要約に `kind` を足し、main とレンダラが書き出しの出し分けに使う | 読み取りプロセスの要約 `BundleSummary.kind` → main の開いた bundle `MaskBundle.kind`(省けない項目)→ レンダラへは書き出しの出力先の答え `MaskExportTarget.kind` でだけ渡す(`'bundle' \| 'nvd'` の値だけ)。サイトを開いた知らせ `SiteOpened` には足さない。レンダラは書き出すたびに答えの種類を覚え、`done` の `format` に入れる | 種類を使うのは書き出しの結果の行だけ。IVION と共通の型を広げない(計画の表) |
+| 段 4e §5.13 注記 | 書き出しが `NVD_TOP_IMAGES_COPIED` を知らせたら、結果の行に注記を出す | 書き出しの出来事から拾わず、書き出した入力の種類が NVD なら出す(`mask-export-nvd-note`。文は bundle-editor の `export.nvdNote` のまま) | core は注記をレポート(`.report.json` と `--json` の完了のレポート)にだけ載せ、`--progress-json` の `warning` の出来事に出さない(`pipeline.ts`)。NVD の書き出しで必ず足すので種類で決めるのと同じになり、出来事の形を広げずに済む(bundle-editor の `nvdNote` も種類で決める。詳細設計 §75.2.4) |
+| 段 4e §5.13 開くボタンの文 | 「書き出した bundle を開く」は、NVD のときは「書き出した NVD を開く」と読む | 「この NVD を開く」(開けなかったときは「書き出した NVD を開けませんでした」) | 本文の文言は bundle-editor のもの。SiteVantage の今のボタンは「この bundle を開く」なので、名詞だけを替えた(操作体系は SiteVantage に合わせる。§2.1) |
+| 段 4e §5.13 開けない理由 | `unsupported`(この形式(NVD)は開けません)を消す | 読み取りプロセスの誤りの種類 `ReaderErrorKind` から `unsupported` を消し(`readerFailure` の枝も)、画面の `BUNDLE_ERROR_KINDS` と `bundle.errors.unsupported` の文言を消した。IVION にしか無い口が投げる `IvionError('unsupported')` は今までどおり | 作る所が無くなった |
+| 段 4e §5.13 上書きの確かめ | (定めていない) | 「同じ名前の bundle があります」の文言は NVD でも替えない(確かめはパスも出す) | 本文が替えると言うのは開くボタンの文言だけ(計画の表) |
+| 段 4e §5.13 階 0 の見せ方 | 階の無いサイトで崩れる所は直す(作る人に任せる) | 直す所は無かった。地図のペインは「地図がありません」、クロップの階の選びは「階なし」で押せず、ドールハウス・パノラマの印・パノラマの表示は例外なく動く(E2E FT-5079・FT-5080) | — |
+| 段 4e §6 E2E の見本 | (定めていない) | `makeSampleNvd`(見本の bundle の 1 つ目のデータセットを、フォルダ `sv-nvd-0001=map-room` 1 つの NVD に詰めたもの。パノラマの段は 2 倍ずつ、`gridmap: true` で占有地図を足す)。`makeSampleBundle` の `nvd`(フォルダ名と `alignment.json` の残る NVD の形でない見本)は消した | 実物の NVD の形に合わせる(計画の表) |

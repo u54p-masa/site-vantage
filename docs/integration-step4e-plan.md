@@ -35,9 +35,9 @@
 cd /workspace/packages/app && npm run typecheck && npx vitest run && npm run build
 ```
 
-既に揺らぐと分かっている試験(直さない。落ちたら流し直す): `ivion-client.test.ts` の UT-18 b・c、`plate-csv.test.ts` の「書き込み・rename・open の失敗」、`pin-job.test.ts` の UT-477、`auth-flow` の UT-41、`tiled-service` の UT-2477 d、`model3d-backend` の UT-1311 b、UT-9293、`backend-bundle` の時間の試験。
+既に揺らぐと分かっている試験(直さない。落ちたら流し直す): `ivion-client.test.ts` の UT-18 b・c、`plate-csv.test.ts` の「書き込み・rename・open の失敗」、`pin-job.test.ts` の UT-477、`auth-flow` の UT-41、`tiled-service` の UT-2477 d、`model3d-backend` の UT-1311 b、UT-9293、`backend-bundle` の時間の試験、`mesh-pano.test.ts` の UT-2046 b(段 4e のタスク 2 で見つけた。単独で流すと通る)。
 
-スペースクリアの E2E で既に落ちているもの(直さない。main と比べて同じ所・同じ値で落ちることを見る): FT-4414・FT-4415・FT-4417〜FT-4420・FT-4423、揺らぐ FT-4447、参考の `hide-volume-3.spec.ts:520`。
+スペースクリアの E2E で既に落ちているもの(直さない。main と比べて同じ所・同じ値で落ちることを見る): FT-4414・FT-4415・FT-4417〜FT-4420・FT-4423、揺らぐ FT-4447、参考の `hide-volume-3.spec.ts:520`(段 4e の時点で 511 行)。揺らぐ FT-4445(`hide-volume-4.spec.ts`。段 4e のタスク 3 で main でも同じ誤りで落ちることを見た。integration-plan §4.14)。
 
 ## Review Focus
 
@@ -198,17 +198,17 @@ git commit -m "docs: 段 4e の要件・機能設計 §75・設計の §10・計
 
 ## 設計との対応
 
-単体試験の番号は Task 4 で埋める。
+単体試験の番号は Task 4 で埋めた。
 
 | 設計 §5.13 の段落 | タスク | 単体試験 | 機能試験 |
 |---|---|---|---|
-| 決めの元(core が読み書きできる、断りは 1 か所) | 1 | 見本の NVD を core で開く、読み取りプロセスが opened(UT-9275 を書き直し、UT-9795〜) | FT-5079 |
-| 開く: ダイアログの絞り込みに `nvd`、入口の名前はそのまま | 1 | `BUNDLE_OPEN_FILTERS` | FT-5079 |
-| 開く: 断りを外し、要約に `kind` | 1 | 要約の `kind`(NVD・bundle・`.zip` の名前の NVD) | FT-5079 |
-| 開く: 階 0 のサイト、占有地図はあれば出す | 1・3 | `site_model`・`tiled_maps` の空の行、`gridmap`(と Task 3 で足したもの) | FT-5079・FT-5080 |
-| 開く: `unsupported` を消す | 1 | `BUNDLE_ERROR_KINDS`・文言・UT-9309 | — |
-| 編集: 区画・2D のマスク・プレビュー・数え上げ、`<名前>.mask.json` | 1・3 | `projectLoad` の path と bundle-editor の形 | FT-5081 |
+| 決めの元(core が読み書きできる、断りは 1 か所) | 1 | 見本の NVD を core で開く(UT-9795)、読み取りプロセスが opened(UT-9275 を書き直し) | FT-5079 |
+| 開く: ダイアログの絞り込みに `nvd`、入口の名前はそのまま | 1 | `BUNDLE_OPEN_FILTERS`(UT-9803) | FT-5079 |
+| 開く: 断りを外し、要約に `kind` | 1 | 要約の `kind`(NVD は UT-9275、bundle は UT-9796、`.zip` の名前の NVD は UT-9797)、`kind` をそのまま返す(UT-9801) | FT-5079 |
+| 開く: 階 0 のサイト、占有地図はあれば出す | 1・3 | `site_model`・`tiled_maps` の空の行と行の名前・記録の鍵(UT-9800)、`gridmap`(UT-9795)。Task 3 で足した単体試験は無い | FT-5079・FT-5080 |
+| 開く: `unsupported` を消す | 1 | `BUNDLE_ERROR_KINDS`・文言(UT-9802)、`readerFailure`(UT-9801。UT-9286 を書き直し)、UT-9309 の NVD の行を外した | — |
+| 編集: 区画・2D のマスク・プレビュー・数え上げ、`<名前>.mask.json` | 1・3 | `projectLoad` の path と bundle-editor の形(UT-9799) | FT-5081 |
 | 編集: 重なりの整理は数えずに終わる | 3 | (4d の UT のまま) | FT-5082 |
-| 書き出す: 絞り込みと既定の名前 | 2 | `maskOutputDialog`・`exportPick`(UT-9490 を書き直し) | FT-5083 |
-| 書き出す: 注記と「この NVD を開く」 | 2 | サービスの `format`・結果の行 | FT-5083 |
-| 守り: IVION と bundle の動きを変えない、空きの確かめと進み具合 | 1・2・3 | NVD の `noSpace`・解凍の進み具合、bundle の既定の名前のまま | `bundle-open.spec.ts`・`mask*.spec.ts`・`overlap.spec.ts` |
+| 書き出す: 絞り込みと既定の名前 | 2 | `maskOutputDialog`(UT-9804。UT-9490 を書き直し)・`exportPick`(UT-9805。UT-9456・UT-9465 を書き直し)・開いた bundle の `kind`(UT-9806) | FT-5083 |
+| 書き出す: 注記と「この NVD を開く」 | 2 | サービスの `format`(UT-9807。UT-9470 を書き直し)・結果の行(UT-9808。UT-9497 を書き直し) | FT-5083 |
+| 守り: IVION と bundle の動きを変えない、空きの確かめと進み具合 | 1・2・3 | NVD の `noSpace`(UT-9798)・解凍の進み具合(UT-9275)、bundle の既定の名前のまま(UT-9456・UT-9490・UT-9805 a) | `bundle-open.spec.ts`・`mask*.spec.ts`・`overlap.spec.ts` |
