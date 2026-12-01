@@ -54,7 +54,7 @@ const GRID: VoxelGrid = { size: 0.05, bx: 0, by: 0, bz: 0, nx: 10, ny: 10, nz: 1
 const b64 = (a: ArrayBufferView): string => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64');
 
 function world() {
-  const bundle1: MaskBundle = { handle: 1, path: '/d/a.bundle', reader: {} as MaskBundle['reader'], panos: [] };
+  const bundle1: MaskBundle = { handle: 1, path: '/d/a.bundle', kind: 'bundle', reader: {} as MaskBundle['reader'], panos: [] };
   const state = { current: bundle1 as MaskBundle | null, extras: EXTRAS as MaskProjectExtras | null, busy: false };
   const hosts: FakeHost[] = [];
   const backend = new MaskServiceBackend({

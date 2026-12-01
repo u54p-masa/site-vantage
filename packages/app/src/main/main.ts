@@ -66,7 +66,7 @@ import { EXPORT_ABORT_TIMEOUT_MS, ExportHost } from './mask/export-host.ts';
 import { MaskTools, spawnChild } from './mask/mask-tools.ts';
 import { MaskServiceBackend, registerMaskServiceIpc } from './mask/service-backend.ts';
 import { MASK_SERVICE_STOP_MS, MaskServiceHost } from './mask/service-host.ts';
-import { MASK_EXPORT_EVENT } from '../shared/mask-api.ts';
+import { type BundleKind, MASK_EXPORT_EVENT } from '../shared/mask-api.ts';
 import { OVERLAP_EVENT } from '../shared/overlap-api.ts';
 import { OverlapBackend, registerOverlapIpc } from './bundle/overlap-backend.ts';
 import { MASK_SERVICE_EVENT } from '../shared/mask-service-api.ts';
@@ -456,8 +456,9 @@ async function start(): Promise<void> {
   // マスクの書き出し(詳細設計 §73.7・§73.8)。sharp は Electron の中で読めないので、CLI を Electron の外の Node で起こす。
   // 出力先は保存のダイアログで決める(作りと confirmed は maskOutputDialog。§73.9.2)。試験の口が有効なら環境変数のパスを返し、
   // ダイアログが確かめていないので confirmed は偽(SITE_VANTAGE_TEST_BUNDLE_PICK と同じ作り)。
-  let pickMaskOutput = async (defaultPath: string): Promise<PickedOutput | null> => {
-    const { options, confirmed } = maskOutputDialog(defaultPath, platform);
+  // 絞り込みは入力の中身の種類で決める(詳細設計 §75.2)。
+  let pickMaskOutput = async (defaultPath: string, kind: BundleKind): Promise<PickedOutput | null> => {
+    const { options, confirmed } = maskOutputDialog(defaultPath, platform, kind);
     const r = await dialog.showSaveDialog(win, options);
     return r.canceled || r.filePath === undefined || r.filePath === '' ? null : { path: r.filePath, confirmed };
   };
@@ -471,7 +472,7 @@ async function start(): Promise<void> {
     current: () => backend.maskBundle(),
     tools: maskTools,
     exportHost: maskExportHost,
-    pickSave: (defaultPath) => pickMaskOutput(defaultPath),
+    pickSave: (defaultPath, kind) => pickMaskOutput(defaultPath, kind),
     // 試験では OS のフォルダを開かず、開こうとしたことだけを記録に残す(パスは残さない)。
     reveal: testOptions !== null ? () => void probe?.log.event(CHANNELS.maskExportReveal, { revealed: true }) : (path) => shell.showItemInFolder(path),
     addBundle: (path) => backend.bundleAddPath(path),

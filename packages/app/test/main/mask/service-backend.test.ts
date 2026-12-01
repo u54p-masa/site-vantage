@@ -170,7 +170,7 @@ const PANOS: readonly MaskHostPano[] = [
 ];
 
 function world() {
-  const bundle1: MaskBundle = { handle: 1, path: '/d/a.bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
+  const bundle1: MaskBundle = { handle: 1, path: '/d/a.bundle', kind: 'bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
   const state = { current: bundle1 as MaskBundle | null, extras: EXTRAS as MaskProjectExtras | null, busy: false };
   const hosts: FakeHost[] = [];
   const events: MaskServiceEvent[] = [];
@@ -347,7 +347,7 @@ describe('UT-9527 bundle を閉じる・替えると、ヘルパーを止めて�
     expect(w.events).toHaveLength(before);
     expect(w.backend.probe()).toEqual({ state: 'idle', pid: null });
     // 次の bundle: 新しいホストの台帳は空。
-    const bundle2: MaskBundle = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: [] };
+    const bundle2: MaskBundle = { handle: 2, path: '/d/b.bundle', kind: 'bundle', reader: {} as MaskBundle['reader'], panos: [] };
     w.state.current = bundle2;
     const next = w.backend.count(2, 2, [A]);
     expect(w.hosts).toHaveLength(2);
@@ -360,7 +360,7 @@ describe('UT-9527 bundle を閉じる・替えると、ヘルパーを止めて�
     const w = world();
     const pending = w.backend.count(1, 1, [A]);
     const old = w.host();
-    const bundle2: MaskBundle = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: [] };
+    const bundle2: MaskBundle = { handle: 2, path: '/d/b.bundle', kind: 'bundle', reader: {} as MaskBundle['reader'], panos: [] };
     w.state.current = bundle2;
     // bundleClosed を経ずに新しい bundle の count が来ると、古いホストを止めて新しいホストを作る。
     const next = w.backend.count(2, 2, [B]);
@@ -461,7 +461,7 @@ describe('UT-9532 鍵は作れてもホストの計算(数える順の中心)で
     const spawns: unknown[] = [];
     const events: MaskServiceEvent[] = [];
     let locates = 0;
-    const bundle: MaskBundle = { handle: 1, path: '/d/a.bundle', reader: {} as MaskBundle['reader'], panos: [{ imageId: P, dataset: 'ds', index: 0, format: 'equirect', position: [0, 0, 1.5] }] };
+    const bundle: MaskBundle = { handle: 1, path: '/d/a.bundle', kind: 'bundle', reader: {} as MaskBundle['reader'], panos: [{ imageId: P, dataset: 'ds', index: 0, format: 'equirect', position: [0, 0, 1.5] }] };
     const backend = new MaskServiceBackend({
       current: () => bundle,
       extras: () => EXTRAS,
@@ -662,7 +662,7 @@ describe('UT-9554 応えを待つ間に bundle が替わる・取り消すと覚
     const w = world();
     const pending = w.backend.preview(1, P, [A]);
     const host = w.host();
-    w.state.current = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
+    w.state.current = { handle: 2, path: '/d/b.bundle', kind: 'bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
     host.previews[0]!.resolve([tile(1)]);
     expect(await kindOf(pending)).toBe('aborted');
     expect(w.backend.panoPatches(1, P)).toBeNull();
@@ -765,7 +765,7 @@ describe('UT-9579 overlay は方式「なし」の区画も送り、落ち着い
     expect(await kindOf(coarse)).toBe('invalid');
     expect(host.overlays).toHaveLength(4);
     await w.backend.bundleClosed();
-    w.state.current = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
+    w.state.current = { handle: 2, path: '/d/b.bundle', kind: 'bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
     w.state.extras = EXTRAS;
     void w.backend.overlay(2, P, [A], false);
     expect(w.host().overlays[0]!.args.level).toBe(2);
@@ -786,7 +786,7 @@ describe('UT-9580 新しい overlay は前の overlay を取り消す。応え�
     host.overlays[1]!.resolve(overlayValue(8192));
     expect(await kindOf(second)).toBe('aborted');
     expect(host.overlays).toHaveLength(3);
-    w.state.current = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
+    w.state.current = { handle: 2, path: '/d/b.bundle', kind: 'bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
     host.overlays[2]!.resolve(overlayValue(2048));
     expect(await kindOf(third)).toBe('aborted');
   });
@@ -947,7 +947,7 @@ describe('UT-9627 取り消しを無視して後から解けるホストでも�
     const preview = w.backend.preview(1, P, [A]);
     const old = w.host();
     old.inert = true;
-    const bundle2: MaskBundle = { handle: 2, path: '/d/b.bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
+    const bundle2: MaskBundle = { handle: 2, path: '/d/b.bundle', kind: 'bundle', reader: {} as MaskBundle['reader'], panos: PANOS };
     w.state.current = bundle2;
     const next = w.backend.count(2, 2, [A]);
     expect([old.shutdowns, old.counts[0]!.cancelled, w.hosts.length]).toEqual([1, 1, 2]);

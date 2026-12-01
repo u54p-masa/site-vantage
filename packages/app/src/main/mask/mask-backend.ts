@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { IpcMain, SaveDialogOptions, WebContents } from 'electron';
 import type { Mask2d, Mask2dShape, MaskProjectData, ProjectExport } from '../../shared/be-core.ts';
 import { CHANNELS, type InstanceView, isIntId } from '../../shared/bridge-api.ts';
-import { MASK_MAX_VOLUMES, isMaskExportPhase, type MaskExportEvent, type MaskExportRejected, type MaskExportTarget, type MaskProjectView, type MaskToolsStatus } from '../../shared/mask-api.ts';
+import { type BundleKind, MASK_MAX_VOLUMES, isMaskExportPhase, type MaskExportEvent, type MaskExportRejected, type MaskExportTarget, type MaskProjectView, type MaskToolsStatus } from '../../shared/mask-api.ts';
 import {
   MASK_MAX_MASKS2D,
   MASK_PANO_DUPLICATE,
@@ -24,10 +24,14 @@ import type { ExportEvent, ExportHost } from './export-host.ts';
 import type { MaskTools } from './mask-tools.ts';
 import type { MaskHostPano } from './service-host.ts';
 
-/** 開いている bundle(Backend が渡す。§73.3)。path は bundle のパス(main の中だけで使う)。panos はマスクのヘルパーが数える地点(maskPanosOf。§73.12.4)。 */
+/**
+ * 開いている bundle(Backend が渡す。§73.3)。path は bundle のパス(main の中だけで使う)。panos はマスクのヘルパーが数える地点(maskPanosOf。§73.12.4)。
+ * kind は中身の種類(書き出しの絞り込みと既定の名前を決める。詳細設計 §75.2)。
+ */
 export interface MaskBundle {
   readonly handle: number;
   readonly path: string;
+  readonly kind: BundleKind;
   readonly reader: Pick<BundleReaderClient, 'projectLoad' | 'projectSave' | 'projectReset' | 'checkOutput'>;
   readonly panos: readonly MaskHostPano[];
 }
@@ -48,8 +52,8 @@ export interface MaskBackendDeps {
   readonly tools: Pick<MaskTools, 'locate'>;
   /** 書き出しの CLI(§73.8)。出来事は main.ts が exportEvent へつなぐ。 */
   readonly exportHost: Pick<ExportHost, 'start' | 'abort' | 'busy' | 'whenIdle'>;
-  /** 保存のダイアログ(.bundle。maskOutputDialog の作り)。取りやめは null。 */
-  pickSave(defaultPath: string): Promise<PickedOutput | null>;
+  /** 保存のダイアログ(.bundle か .nvd を kind で決める。maskOutputDialog の作り。詳細設計 §75.2)。取りやめは null。 */
+  pickSave(defaultPath: string, kind: BundleKind): Promise<PickedOutput | null>;
   /** フォルダで見せる(shell.showItemInFolder)。 */
   reveal(path: string): void;
   /** bundle の行を足す(Backend.bundleAddPath)。 */
@@ -68,10 +72,12 @@ export interface PickedOutput {
  * 出力先の保存のダイアログの作り(§73.8・§73.9.2)。Linux 以外は OS のダイアログが上書きを確かめる(confirmed が真)。
  * Linux は GTK のダイアログが確かめた後に Electron が絞り込みの拡張子を名前に足すことがあり、足した名前の bundle は確かめていないので、
  * showOverwriteConfirmation を渡さず(確かめを 2 度出さない)、confirmed を偽にしてアプリが確かめる。
+ * 絞り込みは入力の中身の種類で決める(bundle は .bundle、NVD は .nvd。詳細設計 §75.2)。confirmed の決まりは種類によらない。
  */
-export function maskOutputDialog(defaultPath: string, platform: NodeJS.Platform): { readonly options: SaveDialogOptions; readonly confirmed: boolean } {
+export function maskOutputDialog(defaultPath: string, platform: NodeJS.Platform, kind: BundleKind): { readonly options: SaveDialogOptions; readonly confirmed: boolean } {
   const confirmed = platform !== 'linux';
-  const options: SaveDialogOptions = { defaultPath, filters: [{ name: 'bundle', extensions: ['bundle'] }], ...(confirmed ? { properties: ['showOverwriteConfirmation'] } : {}) };
+  const filter = kind === 'nvd' ? { name: 'NVD', extensions: ['nvd'] } : { name: 'bundle', extensions: ['bundle'] };
+  const options: SaveDialogOptions = { defaultPath, filters: [filter], ...(confirmed ? { properties: ['showOverwriteConfirmation'] } : {}) };
   return { options, confirmed };
 }
 
@@ -242,21 +248,22 @@ export class MaskBackend {
   }
 
   /**
-   * 保存のダイアログで出力先を選ぶ(§73.8)。既定は bundle と同じフォルダの <名前>_masked.bundle。取りやめは null。
+   * 保存のダイアログで出力先を選ぶ(§73.8)。既定は bundle と同じフォルダの <名前>_masked.bundle(NVD は <名前>_masked.nvd。
+   * 元の名前の最後の拡張子を外し、拡張子ではなく中身の種類で決める。詳細設計 §75.2)。取りやめは null。
    * 選ばれたら読み取りプロセスの checkOutput を通し、通れば覚えて表示の値(とダイアログの confirmed)を返す。断られたら覚えず { rejected: 符号 } を返す。
    * 取りやめ・断られたときは前に選んだ出力先をそのまま残す。
    */
   async exportPick(handle: number): Promise<MaskExportTarget | MaskExportRejected | null> {
     const bundle = this.#bundle(handle);
     const name = basename(bundle.path, extname(bundle.path));
-    const picked = await this.#deps.pickSave(join(dirname(bundle.path), `${name}_masked.bundle`));
+    const picked = await this.#deps.pickSave(join(dirname(bundle.path), `${name}_masked.${bundle.kind === 'nvd' ? 'nvd' : 'bundle'}`), bundle.kind);
     if (picked === null) return null;
     const check = await bundle.reader.checkOutput(picked.path);
     if ('rejected' in check) return { rejected: check.rejected };
     // ダイアログを待つ間に bundle が替わっていれば覚えない。
     if (this.#deps.current() !== bundle) throw new IvionError('aborted');
     this.#target = { handle, output: check.output, existing: check.existing };
-    return { output: check.output, report: check.report, existing: check.existing, confirmed: picked.confirmed };
+    return { output: check.output, report: check.report, existing: check.existing, confirmed: picked.confirmed, kind: bundle.kind };
   }
 
   /**

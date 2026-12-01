@@ -1,7 +1,10 @@
 # test-unit.yml の分割パーツ(NVD を開く・編集する・書き出す。統合の手順 4e)。帯は UT-9795 から。前は overlap-2.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # タスク 1(UT-9795〜UT-9803): 見本の NVD・読み取りプロセスで NVD を開く・要約の kind・空きの確かめ・プロジェクトのファイル・main の入口・開けない理由・開くダイアログ(§75.1)。
-# 書き直した既存の試験: UT-9275(NVD を断る → 開く)・UT-9309(NVD の行を外した)・UT-9262(nvd の確かめを UT-9795 へ移した)・UT-9286(unsupported の行を外した)・UT-9334(試験の文だけ)。どれも test-unit/bundle-source.yml の note に書いた。
+# タスク 2(UT-9804〜UT-9808): 書き出しの絞り込みと既定の名前・開いた bundle の kind・結果の行の format と文言と注記(§75.2)。
+# タスク 2 で署名を替えたために書き直した既存の試験: UT-9456(pickSave の 2 つ目の引数と答えの kind)・UT-9465(exportPick の答えの kind)・UT-9490(maskOutputDialog の 3 つ目の引数)・UT-9470(done の format)・UT-9497(DONE の format と、開けなかった文の鍵を種類で替える原文)、
+# 作り物に kind・format を足しただけ(期待は変えない): UT-9397〜UT-9400・UT-9491・UT-9520(mask-backend)、UT-9527・UT-9532・UT-9554・UT-9579・UT-9580・UT-9627 と world()(service-backend・service-backend-cloud)、UT-9477・UT-9539・UT-9561。
+# タスク 1 で書き直した既存の試験: UT-9275(NVD を断る → 開く)・UT-9309(NVD の行を外した)・UT-9262(nvd の確かめを UT-9795 へ移した)・UT-9286(unsupported の行を外した)・UT-9334(試験の文だけ)。どれも test-unit/bundle-source.yml の note に書いた。
 cases:
   - id: UT-9795
     type: blackbox
@@ -112,3 +115,63 @@ cases:
     implemented: true
     input: "BUNDLE_OPEN_FILTERS"
     expected: "1 つで、name は 'bundle / NVD'、extensions は ['bundle', 'zip', 'nvd']"
+  - id: UT-9804
+    type: blackbox
+    title: "maskOutputDialog の絞り込みは種類で決める(NVD は .nvd、bundle は .bundle)。confirmed の決まりは種類によらない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の maskOutputDialog"
+    design_ref: "detailed-design.md §75.2.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "maskOutputDialog('/d/site_masked.nvd', 'win32' と 'linux', 'nvd')、maskOutputDialog('/d/site_masked.bundle', 'win32', 'bundle')"
+    expected: "nvd の filters は [{ name: 'NVD', extensions: ['nvd'] }]。win32 は confirmed 真で properties ['showOverwriteConfirmation']、linux は confirmed 偽で properties 無し。bundle の filters は [{ name: 'bundle', extensions: ['bundle'] }]"
+  - id: UT-9805
+    type: blackbox
+    title: "exportPick の既定の名前と絞り込みは中身の種類で決め(拡張子によらない)、答えに kind を入れる。NVD を閉じて bundle を開くと前の種類が残らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/mask-backend.ts の MaskBackend.exportPick"
+    design_ref: "detailed-design.md §75.2.2"
+    spec_file: packages/app/test/main/mask/mask-backend.test.ts
+    implemented: true
+    input: "a. kind nvd の /d/site.nvd・kind nvd の /d/site.zip・kind bundle の /d/site.bundle で exportPick。b. kind nvd の /d/site.nvd で exportPick → bundleClosed → kind bundle の /d/other.bundle(handle 2)で exportPick"
+    expected: "a. pickSave は ('/d/site_masked.nvd', 'nvd')・('/d/site_masked.nvd', 'nvd')・('/d/site_masked.bundle', 'bundle') で呼ばれ、答えの kind は nvd・nvd・bundle。b. pickSave は ('/d/other_masked.bundle', 'bundle') で呼ばれ、答えの kind は bundle"
+  - id: UT-9806
+    type: blackbox
+    title: "開いた入力の中身の種類が maskBundle の kind に載る(NVD は nvd、見本の bundle は bundle)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/ipc.ts の Backend(#openBundle の #maskBundle・maskBundle)"
+    design_ref: "detailed-design.md §75.2.1"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "makeSampleNvd() を site.nvd の行で開き、siteClose の後に見本の bundle を開く"
+    expected: "NVD を開いた後の maskBundle()?.kind は nvd、見本の bundle を開いた後は bundle"
+  - id: UT-9807
+    type: blackbox
+    title: "done の format は maskExportPick の答えの kind。続けて bundle で書き出すと bundle に戻る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask.service.ts の MaskService(exportRun・exportEvent の done・#exportKind)"
+    design_ref: "detailed-design.md §75.2.3"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "maskExportPick が kind nvd を返した書き出しに done を送り、続けて kind bundle を返した書き出しに done を送る"
+    expected: "1 つ目の exportState は kind done・outputName site_masked.nvd・format nvd、2 つ目は format bundle"
+  - id: UT-9808
+    type: blackbox
+    title: "結果の行は NVD の書き出しなら「この NVD を開く」・開けなかった文・注記を出し、bundle なら今の文言で注記を出さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-panel.ts の MaskPanel(exportNvd・結果の行の原文・.export-nvd-note)、src/renderer/i18n/ja.json・en.json の mask.export.openNvd・openFailedNvd・nvdNote"
+    design_ref: "detailed-design.md §75.2.3"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "exportState を done(format nvd)・done(format bundle)・failed にし、原文と ja・en の辞書を読む"
+    expected: "exportNvd は nvd の done だけ真。原文は export-result-line の後・state-actions の前に @if (exportNvd()) で mask-export-nvd-note(mask.export.nvdNote)を出し、mask-export-open と mask-export-open-failed の文の鍵を exportNvd() で openNvd・openFailedNvd に替える。.export-nvd-note の色は var(--muted)。ja は「この NVD を開く」「書き出した NVD を開けませんでした」と注記の文、en も 3 つの文があり、mask.export.open は「この bundle を開く」のまま"

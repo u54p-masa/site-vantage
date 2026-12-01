@@ -136,13 +136,17 @@ type MaskPreviewToggle = 'panoPreview' | 'overlay' | 'cloudPreview';
               </button>
             </div>
             @if (exportState().kind === 'done') {
+              <!-- NVD の書き出しの注記(上面の図は元のまま写した)。書き出した入力が NVD のときだけ出す(詳細設計 §75.2) -->
+              @if (exportNvd()) {
+                <p class="export-nvd-note" data-testid="mask-export-nvd-note">{{ i18n.t('mask.export.nvdNote') }}</p>
+              }
               <div class="state-actions">
                 <button type="button" class="btn" data-testid="mask-export-reveal" (click)="mask.exportReveal()">{{ i18n.t('mask.export.reveal') }}</button>
-                <button type="button" class="btn" data-testid="mask-export-open" (click)="openExport()">{{ i18n.t('mask.export.open') }}</button>
+                <button type="button" class="btn" data-testid="mask-export-open" (click)="openExport()">{{ i18n.t(exportNvd() ? 'mask.export.openNvd' : 'mask.export.open') }}</button>
               </div>
-              <!-- 「この bundle を開く」が失敗した(reject・Result の失敗・足せない)ときの知らせ。この結果の行の間だけ出す -->
+              <!-- 「この bundle を開く」(NVD は「この NVD を開く」)が失敗した(reject・Result の失敗・足せない)ときの知らせ。この結果の行の間だけ出す -->
               @if (openFailed()) {
-                <p class="export-open-failed" data-testid="mask-export-open-failed">{{ i18n.t('mask.export.openFailed') }}</p>
+                <p class="export-open-failed" data-testid="mask-export-open-failed">{{ i18n.t(exportNvd() ? 'mask.export.openFailedNvd' : 'mask.export.openFailed') }}</p>
               }
             }
             @if (warningLines().length > 0) {
@@ -371,6 +375,8 @@ type MaskPreviewToggle = 'panoPreview' | 'overlay' | 'cloudPreview';
     .export-result-line { display: flex; align-items: flex-start; gap: 4px; }
     .export-message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     .export-open-failed { margin: 0; color: var(--state-danger-text); }
+    /* NVD の注記は注意の見出し(.export-warnings summary)と同じ色(詳細設計 §75.2) */
+    .export-nvd-note { margin: 0; color: var(--muted); }
     .export-warnings summary { cursor: pointer; color: var(--muted); }
     .export-warnings ul { margin: 4px 0 0; padding-left: 16px; }
     /* 進み具合の棒は AI のラベル付けの区画(ai-label-section.ts)と同じ値。total が 0 のときは不定の棒 */
@@ -480,6 +486,11 @@ export class MaskPanel {
     const s = this.mask.exportState();
     const codes = s.kind === 'done' || s.kind === 'failed' ? s.warnings : [];
     return codes.map((code) => this.i18n.t(maskExportWarningKey(code), { code }));
+  });
+  /** 結果の行が NVD の書き出しか(開くボタンの文言と注記を替える。詳細設計 §75.2)。 */
+  protected readonly exportNvd = computed(() => {
+    const s = this.mask.exportState();
+    return s.kind === 'done' && s.format === 'nvd';
   });
   /** 「この bundle を開く」が失敗した結果の行の状態(その状態の間だけ知らせを出す。状態が替われば消える)。 */
   readonly #openFailedFor = signal<MaskExportState | null>(null);

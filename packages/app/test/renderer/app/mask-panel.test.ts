@@ -1,5 +1,5 @@
 // 右パネル「マスク」の区画(詳細設計 §73.5・§73.9・§73.13・§73.14。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478・UT-9497、mask-4.yml の UT-9546・UT-9550、
-// mask-5.yml の UT-9566・UT-9568、mask-6.yml の UT-9636、mask-7.yml の UT-9671、mask-8.yml の UT-9699〜UT-9701・UT-9703・UT-9704)。
+// mask-5.yml の UT-9566・UT-9568、mask-6.yml の UT-9636、mask-7.yml の UT-9671、mask-8.yml の UT-9699〜UT-9701・UT-9703・UT-9704、nvd.yml の UT-9808)。
 // MaskService と HideVolumeService は作り物(signal と記録する関数)。部品は TestBed なしで注入の文脈で作り、押下の口と computed を試験から呼ぶ。
 // テンプレートは起こさないので、出す条件・押せない条件・押下の結び付けは原文で見る(スペースクリアの区画の試験 hide-volume-sources.test.ts と同じ流儀)。
 import { readFileSync } from 'node:fs';
@@ -63,6 +63,7 @@ interface PanelView {
   openExport(): void;
   resetProject(): void;
   openFailed(): boolean;
+  exportNvd(): boolean;
   checked: { (): ReadonlySet<string>; set(v: ReadonlySet<string>): void };
   addMenu(): boolean;
   toggleAddMenu(): void;
@@ -479,7 +480,7 @@ describe('UT-9477 running → 段の名前・棒・[取り消し]。done → フ
   it('結果の行', () => {
     const { panel, f } = makePanel();
     expect(panel.resultText()).toBe('');
-    f.exportState.set({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 192000, warnings: ['VOLUME_NOT_VISIBLE', 'NEW_CODE'] });
+    f.exportState.set({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 192000, warnings: ['VOLUME_NOT_VISIBLE', 'NEW_CODE'], format: 'bundle' });
     expect(panel.resultText()).toBe('mask.export.done{"name":"site_masked.bundle","elapsed":"mask.export.elapsed{\\"minutes\\":3,\\"seconds\\":12}"}');
     expect(panel.warningLines()).toEqual(['mask.export.warning.VOLUME_NOT_VISIBLE{"code":"VOLUME_NOT_VISIBLE"}', 'mask.export.warning.other{"code":"NEW_CODE"}']);
     f.exportState.set({ kind: 'aborted' });
@@ -525,7 +526,7 @@ describe('UT-9497 「この bundle を開く」が開けない(null・reject)と
   const flush = async (): Promise<void> => {
     for (let i = 0; i < 5; i++) await Promise.resolve();
   };
-  const DONE: MaskExportState = { kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 5, warnings: [] };
+  const DONE: MaskExportState = { kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 5, warnings: [], format: 'bundle' };
   it('null・reject は知らせ、行が返れば出さない', async () => {
     for (const answer of ['null', 'reject'] as const) {
       const { panel, f } = makePanel();
@@ -556,7 +557,8 @@ describe('UT-9497 「この bundle を開く」が開けない(null・reject)と
   });
   it('原文と文言', () => {
     const result = exportCase('default');
-    expect(result).toMatch(/@if \(openFailed\(\)\) \{\s*<p class="export-open-failed" data-testid="mask-export-open-failed">\{\{ i18n\.t\('mask\.export\.openFailed'\) \}\}<\/p>/);
+    // 文言の鍵は書き出した入力の種類で替わる(NVD は openFailedNvd。詳細設計 §75.2、UT-9808)。
+    expect(result).toMatch(/@if \(openFailed\(\)\) \{\s*<p class="export-open-failed" data-testid="mask-export-open-failed">\{\{ i18n\.t\(exportNvd\(\) \? 'mask\.export\.openFailedNvd' : 'mask\.export\.openFailed'\) \}\}<\/p>/);
     expect(lookup(dict('ja'), 'mask.export.openFailed')).toBe('書き出した bundle を開けませんでした');
     expect(typeof lookup(dict('en'), 'mask.export.openFailed')).toBe('string');
   });
@@ -998,5 +1000,34 @@ describe('UT-9704 メニュー・行の編集からパノラマのマスクの�
     panel.addPano('rect');
     await Promise.resolve();
     expect(f.patches).toHaveLength(2);
+  });
+});
+
+describe('UT-9808 結果の行は NVD の書き出しなら「この NVD を開く」・開けなかった文・注記を出し、bundle なら今の文言で注記を出さない(詳細設計 §75.2)', () => {
+  it('exportNvd・原文・文言', () => {
+    const { panel, f } = makePanel();
+    expect(panel.exportNvd()).toBe(false);
+    f.exportState.set({ kind: 'done', outputName: 'site_masked.nvd', elapsedMs: 5, warnings: [], format: 'nvd' });
+    expect(panel.exportNvd()).toBe(true);
+    f.exportState.set({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 5, warnings: [], format: 'bundle' });
+    expect(panel.exportNvd()).toBe(false);
+    f.exportState.set({ kind: 'failed', code: 'WHAT', warnings: [] });
+    expect(panel.exportNvd()).toBe(false);
+    const result = exportCase('default');
+    // 注記は結果の文の行の下・ボタンの前(done のときだけ)。
+    expect(result).toMatch(
+      /class="export-result-line"[\s\S]*@if \(exportState\(\)\.kind === 'done'\) \{[\s\S]*?@if \(exportNvd\(\)\) \{\s*<p class="export-nvd-note" data-testid="mask-export-nvd-note">\{\{ i18n\.t\('mask\.export\.nvdNote'\) \}\}<\/p>\s*\}\s*<div class="state-actions">/,
+    );
+    expect(result).toContain(`data-testid="mask-export-open" (click)="openExport()">{{ i18n.t(exportNvd() ? 'mask.export.openNvd' : 'mask.export.open') }}`);
+    expect(result).toContain(`{{ i18n.t(exportNvd() ? 'mask.export.openFailedNvd' : 'mask.export.openFailed') }}`);
+    // 注記の色は注意の見出しと同じ(新しい色・大きさを足さない)。
+    expect(read('app/mask-panel.ts')).toContain('.export-nvd-note { margin: 0; color: var(--muted); }');
+    expect(lookup(dict('ja'), 'mask.export.open')).toBe('この bundle を開く');
+    expect(lookup(dict('ja'), 'mask.export.openNvd')).toBe('この NVD を開く');
+    expect(lookup(dict('ja'), 'mask.export.openFailedNvd')).toBe('書き出した NVD を開けませんでした');
+    expect(lookup(dict('ja'), 'mask.export.nvdNote')).toBe('qualitymap.png などの上面の図は元のまま写しました。切り取った物の形が残っていることがあります');
+    expect(lookup(dict('en'), 'mask.export.openNvd')).toBe('Open this NVD');
+    expect(lookup(dict('en'), 'mask.export.openFailedNvd')).toBe('Could not open the exported NVD');
+    expect(lookup(dict('en'), 'mask.export.nvdNote')).toBe('Top-view images such as qualitymap.png were copied unchanged. Shapes of removed objects may remain in them.');
   });
 });

@@ -337,6 +337,20 @@ describe('UT-9800 site.nvd の行を足して開く: 行の名前は site、デ�
   });
 });
 
+describe('UT-9806 開いた入力の中身の種類が maskBundle の kind に載る(NVD は nvd、見本の bundle は bundle。詳細設計 §75.2)', () => {
+  it('site.nvd を開き、閉じて見本の bundle を開く', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
+    const h = harness();
+    await addAndSelect(h, nvd.bytes, 'site.nvd');
+    await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(h.b.maskBundle()?.kind).toBe('nvd');
+    h.b.siteClose();
+    await addAndSelect(h);
+    await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(h.b.maskBundle()?.kind).toBe('bundle');
+  });
+});
+
 describe('UT-9310 覚えたパスのファイルが別の serial の bundle に替わる', () => {
   it('recordKey が新しい serial のもので、前の計測は出ない', T, async () => {
     const h = harness();
@@ -741,7 +755,7 @@ describe('UT-9465 Backend はサイトを閉じるたび(siteClose・入口の�
     pick = join(h.dir, 'none', 'x.bundle');
     expect(await mask.exportPick(site.handle)).toEqual({ rejected: 'OUTPUT_DIR_NOT_FOUND' });
     pick = join(h.dir, 'out_masked.bundle');
-    expect(await mask.exportPick(site.handle)).toEqual({ output: pick, report: join(h.dir, 'out_masked.report.json'), existing: [], confirmed: false });
+    expect(await mask.exportPick(site.handle)).toEqual({ output: pick, report: join(h.dir, 'out_masked.report.json'), existing: [], confirmed: false, kind: 'bundle' });
   });
 });
 

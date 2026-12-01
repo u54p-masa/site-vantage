@@ -1,4 +1,4 @@
-// マスクの一覧と編集と書き出し(詳細設計 §73.4・§73.9。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414・UT-9419・UT-9420・UT-9436〜UT-9438・UT-9466〜UT-9473、mask-3.yml の UT-9492〜UT-9496、mask-5.yml の UT-9558)。
+// マスクの一覧と編集と書き出し(詳細設計 §73.4・§73.9。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414・UT-9419・UT-9420・UT-9436〜UT-9438・UT-9466〜UT-9473、mask-3.yml の UT-9492〜UT-9496、mask-5.yml の UT-9558、nvd.yml の UT-9807)。
 // bridge は作り物(応答を試験が返す)。hide は本物の HideVolumeService を、hide-volume-guest.test.ts と同じ組み立て(実物の SettingsService と NoticeService)で使う。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -677,7 +677,7 @@ describe('UT-9438 maskLoad の約束が reject したら status は error(loadin
 // ---- 書き出し(§73.9) ----
 
 /** 選んだ出力先(confirmed は保存のダイアログが bundle の上書きを確かめたか。既定は偽で Linux と試験の口の値)。 */
-const target = (existing: MaskExportTarget['existing'] = [], confirmed = false): MaskExportTarget => ({ output: '/out/site_masked.bundle', report: '/out/site_masked.report.json', existing, confirmed });
+const target = (existing: MaskExportTarget['existing'] = [], confirmed = false): MaskExportTarget => ({ output: '/out/site_masked.bundle', report: '/out/site_masked.report.json', existing, confirmed, kind: 'bundle' });
 
 /** ready の bundle を開き、書き出しを running まで進める(existing は空)。 */
 async function running(h: ReturnType<typeof harness>): Promise<void> {
@@ -850,7 +850,7 @@ describe('UT-9470 progress は phase・done・total を写し、warning を 2 �
     h.mask.exportEvent({ kind: 'warning', code: 'VOLUME_NOT_VISIBLE' });
     h.mask.exportEvent({ kind: 'warning', code: 'PROJECT_SOURCE_NAME_DIFFERS' });
     h.mask.exportEvent({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 192000 });
-    expect(h.mask.exportState()).toEqual({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 192000, warnings: ['VOLUME_NOT_VISIBLE', 'PROJECT_SOURCE_NAME_DIFFERS'] });
+    expect(h.mask.exportState()).toEqual({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 192000, warnings: ['VOLUME_NOT_VISIBLE', 'PROJECT_SOURCE_NAME_DIFFERS'], format: 'bundle' });
     // running でない間に届いた出来事は捨てる。
     h.mask.exportEvent({ kind: 'progress', phase: 'write', done: 1, total: 2 });
     expect(h.mask.exportState().kind).toBe('done');
@@ -1319,5 +1319,22 @@ describe('UT-9647 savePano: 2D のマスクの列を maskSave へ 3D の区画�
     expect(h.maskSave.mock.calls[1]![2]).toEqual([PANO_A]);
     await h.save(ok(null));
     await del;
+  });
+});
+
+describe('UT-9807 done の format は maskExportPick の答えの kind(NVD は nvd)。続けて bundle で書き出すと bundle に戻る(詳細設計 §75.2)', () => {
+  it('nvd → bundle', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    void h.mask.exportRun();
+    await h.pick(ok({ ...target(), output: '/out/site_masked.nvd', kind: 'nvd' }));
+    await h.start(ok('started'));
+    h.mask.exportEvent({ kind: 'done', outputName: 'site_masked.nvd', elapsedMs: 1000 });
+    expect(h.mask.exportState()).toMatchObject({ kind: 'done', outputName: 'site_masked.nvd', format: 'nvd' });
+    void h.mask.exportRun();
+    await h.pick(ok(target()));
+    await h.start(ok('started'));
+    h.mask.exportEvent({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 1000 });
+    expect(h.mask.exportState()).toMatchObject({ kind: 'done', format: 'bundle' });
   });
 });

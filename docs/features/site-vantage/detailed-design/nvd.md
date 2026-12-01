@@ -42,3 +42,43 @@ core は NVD を既に読み書きできる(`Bundle.open` が中身で見分け�
 - `e2e/fake-ivion/sample-bundle.ts` の `makeSampleNvd(opts: { readonly gridmap?: boolean } = {})`。見本の bundle(§72.9)の 1 つ目のデータセットの点群・`.nvr`・`info.list`・`info/*-info.json` を `SAMPLE_NVD_FOLDER`(`sv-nvd-0001=map-room`)の下に置き直し、`dataset.json` は `{ dataset: { dataset_id: 'map-room', dataset_uuid: SAMPLE_NVD_UUID, name: SAMPLE_NVD_NAME }, artifacts: { panorama_format: 'equirectangular' } }`(`SAMPLE_NVD_UUID = 'sv-nvd-0001'`、`SAMPLE_NVD_NAME = '見本の NVD'`)。パノラマの段は `'doubling'`(書き出しが通る形。§73.11)。
 - 入れないもの: `bundle_*`、`alignment.json`、`panorama_visibility.json`、`maps/`(`gridmap: true` のときだけ `maps/map.2cm.png`・`.yaml` を入れる)。サイトの変換は恒等になるので、位置はデータセット座標のまま(見本の中で点群とパノラマの位置は揃っている)。戻りの `serial` は `SAMPLE_NVD_UUID`、`name` は `SAMPLE_NVD_NAME`、`datasetFolder` は `SAMPLE_NVD_FOLDER`(UT-9795)。
 - `makeSampleBundle` の `nvd` は消した(NVD の形でない見本を残さない)。ファイルの組み立て(パノラマ・点群・占有地図)は内部の関数に分け、`makeSampleBundle` の作るエントリの並びと中身は分ける前と同じ(UT-9262 が守る)。
+
+### 75.2. 書き出し
+
+書き出しの道(§73.7〜§73.9)は bundle と同じ。入力の中身の種類(`BundleKind`)で、保存のダイアログの絞り込み・既定の名前・結果の行の文言と注記だけを替える。種類は拡張子でなく中身で決める(§75.1.1 の要約の `kind`。中身が NVD の `site.zip` も NVD)。
+
+#### 75.2.1. 種類の渡し方
+
+- main: `ipc.ts` の `#openBundle` が、開いた bundle(`MaskBundle`。§73.3)に要約の `kind` を `kind: summary.kind` で置く。`MaskBundle.kind: BundleKind` は省けない項目にした(置き忘れを型検査で見つける。省けると置き忘れた NVD が黙って `_masked.bundle` で書き出される)。
+- レンダラへは `MaskExportTarget.kind: BundleKind`(`mask:export-pick` の答え。§73.8)で `'bundle' | 'nvd'` の値だけを渡す。パスは今までどおり表示のための文字列だけ。`SiteOpened` などの IVION と共通の型には足さない(種類を使うのは書き出しの結果の行だけ)。
+
+#### 75.2.2. 保存のダイアログと既定の名前(main)
+
+- `maskOutputDialog(defaultPath, platform, kind)`(§73.9.2): 絞り込みは `bundle` が今のまま `[{ name: 'bundle', extensions: ['bundle'] }]`、`nvd` が `[{ name: 'NVD', extensions: ['nvd'] }]`(bundle-editor の `dialogs.ts` と同じ)。`confirmed` と `showOverwriteConfirmation` の決まり(Linux 以外は真)は種類によらない(UT-9490・UT-9804)。
+- `MaskBackendDeps.pickSave(defaultPath, kind)`。`main.ts` の `pickMaskOutput(defaultPath, kind)` が `maskOutputDialog(defaultPath, platform, kind)` を使う。試験の口(`SITE_VANTAGE_TEST_MASK_OUTPUT`)が有効なら、今までどおり環境変数のパスを `confirmed: false` で返す。
+- `exportPick` の既定のパスは bundle と同じフォルダの `<名前>_masked.<nvd か bundle>`。`<名前>` は元のファイル名から最後の拡張子を外したもの、拡張子は中身の種類で決める(`site.nvd`・`site.zip` の NVD → `site_masked.nvd`、`site.bundle` → `site_masked.bundle`。bundle-editor の `defaultOutputPath` と同じ)。答えに `kind` を入れる(UT-9456・UT-9805)。
+- 種類は開いている `MaskBundle` から毎回読むので、NVD を閉じて bundle を開いた後の書き出しに前の種類は残らない(UT-9805 b)。開いた bundle の `kind` は UT-9806 が確かめる。
+- 出力先の確かめ(読み取りプロセスの `checkOutput`。§73.8)とレポートの名前(`<出力の名前>.report.json`)は core のまま。上書きの確かめの文言(「同じ名前の bundle があります」)は変えない(確かめはパスも出す。設計 §5.13 が替えると言うのは開くボタンの文言だけ)。
+
+#### 75.2.3. 結果の行(レンダラ)
+
+- `MaskExportState` の `done` に `format: BundleKind` を足した(§73.9.1)。`MaskService` は `#exportKind: BundleKind | null` を持ち、`exportRun` の始めに `null` へ戻し、`maskExportPick` の答え(上書きの確かめを通った後)の `kind` を覚える。`exportEvent` の `done` が `format: this.#exportKind ?? 'bundle'` で入れる。`follow`(サイトが替わった)でも `null` へ戻す(前の入力の種類を次の結果の行に残さない。UT-9807)。
+- `mask-panel.ts` の結果の行は、`done` で `format` が `nvd` のとき(`exportNvd()`):
+  - `export-result-line` の下・ボタン(`state-actions`)の前に注記の段落(`data-testid="mask-export-nvd-note"`、`mask.export.nvdNote`)を出す。色は注意の見出し(`.export-warnings summary`)と同じ `var(--muted)` で、新しい色・大きさを足さない。
+  - 開くボタン(`mask-export-open`)の文を `mask.export.openNvd`(「この NVD を開く」)に、開けなかったときの知らせ(`mask-export-open-failed`)を `mask.export.openFailedNvd`(「書き出した NVD を開けませんでした」)にする。
+  - `bundle` は今の文言(「この bundle を開く」・「書き出した bundle を開けませんでした」)で注記を出さない(UT-9808)。
+- 開くボタンの文は、設計 §5.13 の「書き出した bundle を開く → 書き出した NVD を開く」(bundle-editor の文言)を、SiteVantage の今の文言「この bundle を開く」の名詞だけを替えた「この NVD を開く」にした(操作体系は SiteVantage に合わせる)。「この NVD を開く」の動き(main が入口の一覧に行を足して開く。§73.9.3)は bundle と同じで、書き出した `.nvd` も §75.1 の道で開ける。
+
+| 鍵 | ja | en |
+|---|---|---|
+| `mask.export.openNvd` | この NVD を開く | Open this NVD |
+| `mask.export.openFailedNvd` | 書き出した NVD を開けませんでした | Could not open the exported NVD |
+| `mask.export.nvdNote` | qualitymap.png などの上面の図は元のまま写しました。切り取った物の形が残っていることがあります | Top-view images such as qualitymap.png were copied unchanged. Shapes of removed objects may remain in them. |
+
+注記の文は bundle-editor の `export.nvdNote` のまま。
+
+#### 75.2.4. 注記を種類で決める理由
+
+- core は NVD の書き出しで、上面の図を写した注記 `NVD_TOP_IMAGES_COPIED` をレポートにだけ載せる(`.report.json` と、標準出力の `--json` の完了のレポート)。`--progress-json` の `warning` の出来事には出さない(`onWarning` を通さない。core の `pipeline/pipeline.ts` 335 行、bundle-editor の詳細設計 §4.75.3)。
+- アプリの `export-host.ts` は標準出力のレポートの JSON を読んでいる(経過の時間を取る)ので、注記をそこから拾うこともできる。それでも拾わず、書き出した入力の種類で決める。core は NVD の書き出しで注記を必ず(条件なしに)足すので、種類で決めるのと同じになり、書き出しの出来事(`ExportEvent`・`MaskExportEvent`)の形を広げずに済む。bundle-editor の結果の行(`nvdNote`)も種類で決めている。
+- core が注記を条件付きにしたら、アプリは要らない注記を出すことになる。そのときは core を変える段で直す。

@@ -987,8 +987,8 @@ export class Backend implements IpcHandlers, SiteScopes {
     const recordKey = bundleRecordKey(summary.serial);
     this.#session = s;
     this.#bundle = s;
-    // panos はマスクのヘルパーが数える地点(詳細設計 §73.12.4)。
-    this.#maskBundle = { handle, path: row.path, reader, panos: maskPanosOf(summary) };
+    // panos はマスクのヘルパーが数える地点(詳細設計 §73.12.4)。kind は書き出しの絞り込みと既定の名前に使う(§75.2)。
+    this.#maskBundle = { handle, path: row.path, kind: summary.kind, reader, panos: maskPanosOf(summary) };
     this.#recordKey = recordKey;
     this.#sessionSiteId = BUNDLE_SITE_ID;
     this.#volumeTarget = { handle, instanceId: recordKey, siteId: BUNDLE_SITE_ID };

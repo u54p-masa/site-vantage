@@ -65,6 +65,7 @@ cases:
     implemented: true
     input: "progress(transform・412・980)、warning × 2、done。done の後の progress。次の書き出しで warning × 1 と failed"
     expected: "running の値が写る。done の warnings は届いた順の 2 件。running でない間の出来事は捨てる。次の failed の warnings は次の 1 件だけ"
+    note: "統合の手順 4e で done の期待に format: 'bundle' を足した(詳細設計 §75.2.3。NVD は UT-9807)"
   - id: UT-9471
     type: blackbox
     title: "exportAbort は maskExportAbort を 1 回呼んで aborting を真にし、2 度目は呼ばない"
@@ -305,6 +306,7 @@ cases:
     implemented: true
     input: "既定のパス /d/site_masked.bundle で platform win32・darwin・linux"
     expected: "win32・darwin は confirmed 真で options は defaultPath・.bundle の絞り込み・properties ['showOverwriteConfirmation']。linux は confirmed 偽で properties が無い"
+    note: "統合の手順 4e で maskOutputDialog の 3 つ目の引数(種類 'bundle')を足した。期待は変えない(NVD の絞り込みは UT-9804)"
   - id: UT-9491
     type: blackbox
     title: "exportPick・exportStart: 待つ間に bundle が替わったら aborted で、出力先を覚えず子を起こさない"
@@ -389,6 +391,7 @@ cases:
     implemented: true
     input: "done で exportOpen が null・reject の後、行を返す。知らせの後に idle・別の done の値。テンプレートと辞書。mismatch で reset が reject"
     expected: "null・reject は openFailed 真、もう一度押して開ければ偽。状態が替われば偽。結果の行に mask-export-open-failed の行(mask.export.openFailed。ja は「書き出した bundle を開けませんでした」、en も在る)。resetProject は reset を 1 回呼び、捨てられない reject を出さない"
+    note: "統合の手順 4e で DONE に format: 'bundle' を足し、開けなかった文の鍵を exportNvd() で替える原文に合わせた(詳細設計 §75.2.3。NVD は UT-9808)"
   - id: UT-9498
     type: blackbox
     title: "換算の端の 4 つ: 格子に乗らない自由・headingDeg 270・回った垂直の矩形・傾けた垂直"

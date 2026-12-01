@@ -260,7 +260,7 @@ describe('UT-9539 区画を閉じる・書き出しが始まると maskCountCanc
     t.volumes.set([vol('a', MOVED)]);
     t.svc.sync();
     expect(t.live()).toHaveLength(0);
-    t.exportState.set({ kind: 'done', outputName: 'x.bundle', elapsedMs: 1, warnings: [] });
+    t.exportState.set({ kind: 'done', outputName: 'x.bundle', elapsedMs: 1, warnings: [], format: 'bundle' });
     t.svc.sync();
     t.tick();
     expect(t.bridge.maskCount).toHaveBeenCalledTimes(2);
@@ -639,7 +639,7 @@ describe('UT-9561 書き出しの間は新しく頼まず、今の表示を保�
     expect(t.livePreview()).toHaveLength(0);
     expect(t.bridge.maskPreviewClear).not.toHaveBeenCalled();
     expect(t.svc.probePano().imageId).toBe(1000001);
-    t.exportState.set({ kind: 'done', outputName: 'x.bundle', elapsedMs: 1, warnings: [] });
+    t.exportState.set({ kind: 'done', outputName: 'x.bundle', elapsedMs: 1, warnings: [], format: 'bundle' });
     t.svc.sync();
     t.tickPreview();
     expect(t.bridge.maskPreview).toHaveBeenCalledTimes(2);

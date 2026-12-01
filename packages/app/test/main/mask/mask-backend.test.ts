@@ -1,4 +1,4 @@
-// マスクのプロジェクトと書き出しの IPC の main の側(詳細設計 §73.3・§73.8。単体試験仕様 test-unit/mask.yml の UT-9397〜UT-9400・UT-9455〜UT-9461、mask-3.yml の UT-9490・UT-9491)。
+// マスクのプロジェクトと書き出しの IPC の main の側(詳細設計 §73.3・§73.8。単体試験仕様 test-unit/mask.yml の UT-9397〜UT-9400・UT-9455〜UT-9461、mask-3.yml の UT-9490・UT-9491、nvd.yml の UT-9804・UT-9805)。
 // 読み取りプロセスの口は作り物(呼ばれた回数と引数を記録する)。誤りは readerFailure で、本物の BundleReaderClient と同じ形にする。
 // 書き出しは、道具の確かめ・ExportHost・ダイアログ・フォルダの表示・行の足し方を作り物にする。
 import type { WebContents } from 'electron';
@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Volume } from '../../../src/shared/be-core.ts';
 import { CHANNELS, type InstanceView } from '../../../src/shared/bridge-api.ts';
 import { MASK_PANO_DUPLICATE, MASK_PANO_INVALID, MASK_PANO_TARGET } from '../../../src/shared/mask-pano.ts';
-import { MASK_MAX_VOLUMES, type MaskExportEvent } from '../../../src/shared/mask-api.ts';
+import { type BundleKind, MASK_MAX_VOLUMES, type MaskExportEvent } from '../../../src/shared/mask-api.ts';
 import { readerFailure } from '../../../src/main/bundle/reader-client.ts';
 import type { ReaderOutputCheck, ReaderProjectState } from '../../../src/main/bundle/reader-protocol.ts';
 import type { ExportEvent, ExportStartArgs, ExportStartResult } from '../../../src/main/mask/export-host.ts';
@@ -49,7 +49,7 @@ function exportFakes() {
   const tools = { locate: vi.fn(async (): Promise<MaskToolsLocation> => ({ ok: true, node: '/n/node', cliEntry: '/c/main.js' })) };
   // confirmed はダイアログが bundle の上書きを確かめたと信じてよいか(maskOutputDialog の値。試験の既定は真)。
   const picked: { value: string | null; confirmed: boolean } = { value: '/out/site_masked.bundle', confirmed: true };
-  const pickSave = vi.fn(async (_defaultPath: string): Promise<PickedOutput | null> => (picked.value === null ? null : { path: picked.value, confirmed: picked.confirmed }));
+  const pickSave = vi.fn(async (_defaultPath: string, _kind: BundleKind): Promise<PickedOutput | null> => (picked.value === null ? null : { path: picked.value, confirmed: picked.confirmed }));
   const reveal = vi.fn((_path: string) => undefined);
   const view: InstanceView = { id: 'b9', url: '', name: 'x', kind: 'bundle' } as unknown as InstanceView;
   const addBundle = vi.fn(async (_path: string): Promise<InstanceView | null> => view);
@@ -78,7 +78,7 @@ describe('UT-9397 load: 読み取りプロセスの none・ready・mismatch・in
     ];
     for (const [state, view] of cases) {
       const reader = fakeReader(state);
-      expect(await backend({ current: { handle: 3, path: '/data/site.bundle', reader, panos: [] } }).load(3), state.kind).toEqual(view);
+      expect(await backend({ current: { handle: 3, path: '/data/site.bundle', kind: 'bundle', reader, panos: [] } }).load(3), state.kind).toEqual(view);
       expect(reader.projectLoad).toHaveBeenCalledTimes(1);
     }
   });
@@ -91,7 +91,7 @@ describe('UT-9398 load・save・reset: 開いている bundle が無ければ un
     expect(await kindOf(none.load(1))).toBe('unsupported');
     expect(await kindOf(none.save(1, [], []))).toBe('unsupported');
     expect(await kindOf(none.reset(1))).toBe('unsupported');
-    const other = backend({ current: { handle: 2, path: '/data/site.bundle', reader, panos: [] } });
+    const other = backend({ current: { handle: 2, path: '/data/site.bundle', kind: 'bundle', reader, panos: [] } });
     expect(await kindOf(other.load(1))).toBe('invalidArgument');
     expect(await kindOf(other.save(1, [], []))).toBe('invalidArgument');
     expect(await kindOf(other.reset(1))).toBe('invalidArgument');
@@ -104,7 +104,7 @@ describe('UT-9398 load・save・reset: 開いている bundle が無ければ un
 describe('UT-9399 save: 配列でない・件数が MASK_MAX_VOLUMES + 1 は invalidArgument。読み取りプロセスを呼ばない', () => {
   it('守りの外は呼ばず、上限ちょうどは渡す', async () => {
     const reader = fakeReader();
-    const b = backend({ current: { handle: 1, path: '/data/site.bundle', reader, panos: [] } });
+    const b = backend({ current: { handle: 1, path: '/data/site.bundle', kind: 'bundle', reader, panos: [] } });
     for (const bad of [null, {}, 'x', 3, { length: 1 }]) expect(await kindOf(b.save(1, bad, [])), JSON.stringify(bad)).toBe('invalidArgument');
     expect(await kindOf(b.save(1, Array.from({ length: MASK_MAX_VOLUMES + 1 }, () => VOLUME), []))).toBe('invalidArgument');
     expect(reader.projectSave).not.toHaveBeenCalled();
@@ -119,7 +119,7 @@ describe('UT-9399 save: 配列でない・件数が MASK_MAX_VOLUMES + 1 は inv
 describe('UT-9400 save: 読み取りプロセスの failed は、その種類のまま返る(denied は forbidden、internal は invalid)。待ち続けない', () => {
   it('denied・internal', async () => {
     const reader = fakeReader();
-    const b = backend({ current: { handle: 1, path: '/data/site.bundle', reader, panos: [] } });
+    const b = backend({ current: { handle: 1, path: '/data/site.bundle', kind: 'bundle', reader, panos: [] } });
     reader.projectSave.mockRejectedValueOnce(readerFailure({ kind: 'denied' }));
     expect(await kindOf(b.save(1, [VOLUME], []))).toBe('forbidden');
     reader.projectSave.mockRejectedValueOnce(readerFailure({ kind: 'internal' }));
@@ -140,7 +140,7 @@ const CHECKED: ReaderOutputCheck = { output: '/out/site_masked.bundle', report: 
 function exporting(check: ReaderOutputCheck | { readonly rejected: string } = CHECKED) {
   const reader = fakeReader();
   reader.checkOutput.mockImplementation(async () => check);
-  const bundle: { current: MaskBundle | null } = { current: { handle: 1, path: BUNDLE_PATH, reader, panos: [] } };
+  const bundle: { current: MaskBundle | null } = { current: { handle: 1, path: BUNDLE_PATH, kind: 'bundle', reader, panos: [] } };
   const fakes = exportFakes();
   const b = backend(bundle, fakes);
   return { b, bundle, reader, ...fakes };
@@ -160,16 +160,16 @@ describe('UT-9455 tools: 道具の確かめの成功は { ok: true }、失敗は
 describe('UT-9456 exportPick: 既定のパスは <dir>/<name>_masked.bundle。取りやめは null、checkOutput の値とダイアログの confirmed を返し、断られたら { rejected } で覚えない', () => {
   it('a. 既定のパスと checkOutput の existing', async () => {
     const s = exporting({ ...CHECKED, existing: ['bundle', 'report'] });
-    expect(await s.b.exportPick(1)).toEqual({ output: CHECKED.output, report: CHECKED.report, existing: ['bundle', 'report'], confirmed: true });
+    expect(await s.b.exportPick(1)).toEqual({ output: CHECKED.output, report: CHECKED.report, existing: ['bundle', 'report'], confirmed: true, kind: 'bundle' });
     // ダイアログの confirmed をそのまま返す(偽なら偽)。
     s.picked.confirmed = false;
     expect(await s.b.exportPick(1)).toMatchObject({ confirmed: false });
-    expect(s.pickSave).toHaveBeenCalledWith('/data/site_masked.bundle');
+    expect(s.pickSave).toHaveBeenCalledWith('/data/site_masked.bundle', 'bundle');
     expect(s.reader.checkOutput).toHaveBeenCalledWith('/out/site_masked.bundle');
     // 拡張子が zip でも、拡張子を除いた名前に _masked.bundle を付ける。
-    s.bundle.current = { handle: 1, path: '/d/x.y.zip', reader: s.reader, panos: [] };
+    s.bundle.current = { handle: 1, path: '/d/x.y.zip', kind: 'bundle', reader: s.reader, panos: [] };
     await s.b.exportPick(1);
-    expect(s.pickSave).toHaveBeenLastCalledWith('/d/x.y_masked.bundle');
+    expect(s.pickSave).toHaveBeenLastCalledWith('/d/x.y_masked.bundle', 'bundle');
   });
 
   it('b. 取りやめは null で checkOutput を呼ばない。前に選んだ出力先は残る', async () => {
@@ -330,11 +330,11 @@ describe('UT-9461 registerMaskIpc は書き出しの 6 本を登録し、handle 
 describe('UT-9490 maskOutputDialog: Linux 以外は showOverwriteConfirmation を渡して confirmed 真、Linux は渡さず confirmed 偽(詳細設計 §73.9.2)', () => {
   it('win32・darwin・linux', () => {
     for (const platform of ['win32', 'darwin'] as const) {
-      const d = maskOutputDialog('/d/site_masked.bundle', platform);
+      const d = maskOutputDialog('/d/site_masked.bundle', platform, 'bundle');
       expect(d.confirmed, platform).toBe(true);
       expect(d.options).toEqual({ defaultPath: '/d/site_masked.bundle', filters: [{ name: 'bundle', extensions: ['bundle'] }], properties: ['showOverwriteConfirmation'] });
     }
-    const linux = maskOutputDialog('/d/site_masked.bundle', 'linux');
+    const linux = maskOutputDialog('/d/site_masked.bundle', 'linux', 'bundle');
     expect(linux.confirmed).toBe(false);
     expect(linux.options).toEqual({ defaultPath: '/d/site_masked.bundle', filters: [{ name: 'bundle', extensions: ['bundle'] }] });
     expect(linux.options.properties).toBeUndefined();
@@ -345,12 +345,12 @@ describe('UT-9491 exportPick・exportStart: 待つ間に bundle が替わった�
   it('a. ダイアログの間に替わった exportPick は aborted で覚えない', async () => {
     const s = exporting();
     s.pickSave.mockImplementationOnce(async () => {
-      s.bundle.current = { handle: 2, path: '/data/other.bundle', reader: s.reader, panos: [] };
+      s.bundle.current = { handle: 2, path: '/data/other.bundle', kind: 'bundle', reader: s.reader, panos: [] };
       return { path: '/out/site_masked.bundle', confirmed: true };
     });
     expect(await kindOf(s.b.exportPick(1))).toBe('aborted');
     // 覚えていないので、元の handle でも新しい handle でも exportStart は invalidArgument。
-    s.bundle.current = { handle: 1, path: BUNDLE_PATH, reader: s.reader, panos: [] };
+    s.bundle.current = { handle: 1, path: BUNDLE_PATH, kind: 'bundle', reader: s.reader, panos: [] };
     expect(await kindOf(s.b.exportStart(1, true))).toBe('invalidArgument');
     expect(s.host.start).not.toHaveBeenCalled();
   });
@@ -359,7 +359,7 @@ describe('UT-9491 exportPick・exportStart: 待つ間に bundle が替わった�
     const s = exporting();
     await s.b.exportPick(1);
     s.tools.locate.mockImplementationOnce(async () => {
-      s.bundle.current = { handle: 1, path: BUNDLE_PATH, reader: fakeReader(), panos: [] };
+      s.bundle.current = { handle: 1, path: BUNDLE_PATH, kind: 'bundle', reader: fakeReader(), panos: [] };
       return { ok: true, node: '/n/node', cliEntry: '/c/main.js' };
     });
     expect(await kindOf(s.b.exportStart(1, false))).toBe('aborted');
@@ -383,7 +383,7 @@ describe('UT-9520 extras: 最後の load・reset の区画のほかの中身を�
     const extras = { masks2d: [{ id: 'm1' }], export: { occlusion: { marginPx: 4 } } };
     const data = { version: 3, source: { fileName: 'site.bundle', size: 1, serial: 's' }, volumes: [VOLUME], masks2d: extras.masks2d, export: extras.export };
     const reader = fakeReader({ kind: 'ready', data, migrated: false, extras });
-    const bundle: { current: MaskBundle | null } = { current: { handle: 1, path: '/data/site.bundle', reader, panos: [] } };
+    const bundle: { current: MaskBundle | null } = { current: { handle: 1, path: '/data/site.bundle', kind: 'bundle', reader, panos: [] } };
     const b = backend(bundle);
     expect(b.extras(1)).toBeNull();
     const view = await b.load(1);
@@ -411,7 +411,7 @@ describe('UT-9520 extras: 最後の load・reset の区画のほかの中身を�
     let release!: () => void;
     reader.projectLoad.mockImplementationOnce(() => new Promise((resolve) => (release = () => resolve({ path: PATH, state: { kind: 'ready', data, migrated: false, extras } }))));
     const pending = b.load(1);
-    bundle.current = { handle: 1, path: '/data/other.bundle', reader: fakeReader(), panos: [] };
+    bundle.current = { handle: 1, path: '/data/other.bundle', kind: 'bundle', reader: fakeReader(), panos: [] };
     release();
     await pending;
     expect(b.extras(1)).toBeNull();
@@ -435,7 +435,7 @@ const READ = [
 async function panoWorld(read: readonly unknown[] = READ) {
   const data = { version: 3, source: { fileName: 'site.bundle', size: 1, serial: 's' }, volumes: [VOLUME], masks2d: read, export: { occlusion: { marginPx: 2 } } };
   const reader = fakeReader({ kind: 'ready', data, migrated: false, extras: { masks2d: read, export: data.export as never } });
-  const b = backend({ current: { handle: 1, path: '/data/site.bundle', reader, panos: PANOS } });
+  const b = backend({ current: { handle: 1, path: '/data/site.bundle', kind: 'bundle', reader, panos: PANOS } });
   const view = await b.load(1);
   if (view.kind !== 'ready') throw new Error('ready でない');
   /** 読んだ値をそのまま保存に渡す列。 */
@@ -535,5 +535,44 @@ describe('UT-9644 save: main がレンダラの値を確かめ直す(配列・�
     expect(await kindOf(w.b.save(1, [], [...w.echo, fresh('n1')]))).toBe('forbidden');
     // 書けなかったマスクの target は覚えていない(imageId が合わなければ断る)。
     expect(((await w.b.save(1, [], [...w.echo, { ...fresh('n1'), imageId: null }]).catch((x: unknown) => x)) as MaskPanoRefusal).code).toBe(MASK_PANO_TARGET);
+  });
+});
+
+// ---- NVD の書き出し(詳細設計 §75.2)----
+
+describe('UT-9804 maskOutputDialog: 絞り込みは種類で決める(NVD は .nvd、bundle は .bundle)。confirmed の決まりは種類によらない', () => {
+  it('nvd・bundle × win32・linux', () => {
+    const win = maskOutputDialog('/d/site_masked.nvd', 'win32', 'nvd');
+    expect(win.confirmed).toBe(true);
+    expect(win.options).toEqual({ defaultPath: '/d/site_masked.nvd', filters: [{ name: 'NVD', extensions: ['nvd'] }], properties: ['showOverwriteConfirmation'] });
+    const linux = maskOutputDialog('/d/site_masked.nvd', 'linux', 'nvd');
+    expect(linux.confirmed).toBe(false);
+    expect(linux.options).toEqual({ defaultPath: '/d/site_masked.nvd', filters: [{ name: 'NVD', extensions: ['nvd'] }] });
+    expect(maskOutputDialog('/d/site_masked.bundle', 'win32', 'bundle').options.filters).toEqual([{ name: 'bundle', extensions: ['bundle'] }]);
+  });
+});
+
+describe('UT-9805 exportPick: 既定の名前と絞り込みは中身の種類で決め(拡張子によらない)、答えに kind を入れる', () => {
+  it('a. NVD は <名前>_masked.nvd(.nvd・.zip とも)、bundle は <名前>_masked.bundle', async () => {
+    const s = exporting();
+    s.bundle.current = { handle: 1, path: '/d/site.nvd', kind: 'nvd', reader: s.reader, panos: [] };
+    expect(await s.b.exportPick(1)).toMatchObject({ kind: 'nvd' });
+    expect(s.pickSave).toHaveBeenLastCalledWith('/d/site_masked.nvd', 'nvd');
+    s.bundle.current = { handle: 1, path: '/d/site.zip', kind: 'nvd', reader: s.reader, panos: [] };
+    expect(await s.b.exportPick(1)).toMatchObject({ kind: 'nvd' });
+    expect(s.pickSave).toHaveBeenLastCalledWith('/d/site_masked.nvd', 'nvd');
+    s.bundle.current = { handle: 1, path: '/d/site.bundle', kind: 'bundle', reader: s.reader, panos: [] };
+    expect(await s.b.exportPick(1)).toMatchObject({ kind: 'bundle' });
+    expect(s.pickSave).toHaveBeenLastCalledWith('/d/site_masked.bundle', 'bundle');
+  });
+
+  it('b. NVD で選んだ後に閉じて bundle を開くと、前の種類が残らない', async () => {
+    const s = exporting();
+    s.bundle.current = { handle: 1, path: '/d/site.nvd', kind: 'nvd', reader: s.reader, panos: [] };
+    await s.b.exportPick(1);
+    await s.b.bundleClosed();
+    s.bundle.current = { handle: 2, path: '/d/other.bundle', kind: 'bundle', reader: s.reader, panos: [] };
+    expect(await s.b.exportPick(2)).toMatchObject({ kind: 'bundle' });
+    expect(s.pickSave).toHaveBeenLastCalledWith('/d/other_masked.bundle', 'bundle');
   });
 });

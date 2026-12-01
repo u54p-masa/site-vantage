@@ -24,12 +24,14 @@ export interface MaskToolsStatus {
 /**
  * 選んだ書き出しの出力先(mask:export-pick。§73.8)。output・report は表示のためのパス、existing は既にあるもの。
  * confirmed は、bundle の上書きを OS の保存のダイアログが確かめたと信じてよいか(Linux と試験の口は偽。§73.9.2)。
+ * kind は開いている入力の中身の種類(結果の行の文言と注記を替える。詳細設計 §75.2)。
  */
 export interface MaskExportTarget {
   readonly output: string;
   readonly report: string;
   readonly existing: readonly ('bundle' | 'report')[];
   readonly confirmed: boolean;
+  readonly kind: BundleKind;
 }
 
 /** 選んだ出力先を断ったとき(mask:export-pick。§73.8)。rejected は core の誤りの符号(OUTPUT_SAME_AS_INPUT など)。パスを含まない。 */
