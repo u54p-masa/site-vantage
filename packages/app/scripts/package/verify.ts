@@ -170,13 +170,14 @@ function walk(root: string): { readonly rel: string; readonly abs: string; reado
   return out;
 }
 
-/** app の置き場に在るべきファイル。renderer の 2 つの .wasm は 3D モデルのローダが、main の 2 つはパノラマの worker が読む(詳細設計 §14.1.4・§15.1.4)。bundle-reader.mjs は手元の bundle の読み取りプロセス(§72.6.6)、overlap-worker.mjs はその隣で起こす重なりの整理の worker(§74.2.4)。 */
+/** app の置き場に在るべきファイル。renderer の 2 つの .wasm は 3D モデルのローダが、main の 2 つはパノラマの worker が読む(詳細設計 §14.1.4・§15.1.4)。bundle-reader.mjs は手元の bundle の読み取りプロセス(§72.6.6)、overlap-worker.mjs・top-view-worker.mjs はその隣で起こす重なりの整理・上面図の worker(§74.2.4・§76.1.3)。 */
 export const APP_FILES = [
   'package.json',
   'dist/main/main.mjs',
   'dist/main/pano-worker.mjs',
   'dist/main/bundle-reader.mjs',
   'dist/main/overlap-worker.mjs',
+  'dist/main/top-view-worker.mjs',
   'dist/main/wasm/mozjpeg_dec.wasm',
   'dist/main/wasm/webp_dec.wasm',
   'dist/preload/preload.cjs',

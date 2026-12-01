@@ -1,0 +1,351 @@
+# test-unit.yml の分割パーツ(上面図。統合の手順 4f)。帯は UT-9809 から。前は nvd.yml。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# タスク 1(UT-9809〜UT-9835): 計算・PNG・YAML・点の間隔・worker の起こし方と束(§76.1)。UT-9809〜UT-9824・UT-9829〜UT-9832 は bundle-editor の test-unit/nvd-top-view.yml の試験を移したもの(元の番号は各ケースの note の「移した元」)。
+# 移さない(色): bundle-editor の UT-2067〜UT-2071(色の上面図・色の割る数・白黒の PNG の sha256・colorPng・worker の色の配線)。色の上面図を持ち込まないため(設計 §9)。
+# タスク 1 で書き直した既存の試験: UT-330・UT-9464 a(esbuild の数 6 → 7)、UT-9337(banner を持つ束を bundle-reader・overlap-worker・top-view-worker の 3 つにした)。どれも test/scripts/build.test.ts。
+cases:
+  - id: UT-9809
+    type: blackbox
+    title: "pickTopViewNodes は累計が 500 万点を超えない最も深い段を選び、根の段は超えても使い、点の数 0 を除く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の pickTopViewNodes・TOP_VIEW_MAX_POINTS"
+    design_ref: "detailed-design.md §76.1.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "段ごとの累計が 5,000,000 ちょうど・1 点超え、根だけで 600 万、点の数 0 のノードを混ぜる"
+    expected: "段 2 の r・r0・r00、段 1 の r・r0、段 0 の r、0 点のノードは名前に入らない"
+    note: "移した元: bundle-editor の UT-2011"
+  - id: UT-9810
+    type: whitebox
+    title: "pickTopViewNodes の枝: すべて 0 点・段の抜け・ノード 1 つ"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/top-view.ts の pickTopViewNodes"
+    design_ref: "detailed-design.md §76.1.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "全部 0 点、r だけ、r と r00(段 1 が無い)"
+    expected: "名前が空、段 0 の r、段 2 の r・r00"
+    note: "移した元: bundle-editor の UT-W351"
+  - id: UT-9811
+    type: blackbox
+    title: "topViewFloorZ は footprint の z(無ければ position の z − 1.7)の中央値で、空なら null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の topViewFloorZ・TOP_VIEW_HEAD_HEIGHT_M"
+    design_ref: "detailed-design.md §76.1.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "奇数個・偶数個の footprint、footprint の無い地点、混ぜたもの、空"
+    expected: "2、2.5(中の 2 つの平均)、1、2、null"
+    note: "移した元: bundle-editor の UT-2012"
+  - id: UT-9812
+    type: blackbox
+    title: "TopViewCanvas.add は床の高さ − 0.2 以上 + 2.0 以下の点だけ溜め、点が無ければ finish は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の TopViewCanvas・TOP_VIEW_BELOW_M・TOP_VIEW_ABOVE_M"
+    design_ref: "detailed-design.md §76.1.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "床の高さ 10 で z = 9.8・12(両端)と 9.79・12.01(外)を足す"
+    expected: "両端の点だけで 2 画素、外だけなら null、混ぜても両端だけと同じ図、何も足さなければ null"
+    note: "移した元: bundle-editor の UT-2013"
+  - id: UT-9813
+    type: blackbox
+    title: "図の res は段の間隔の 1.5 倍で、0.02 を下回らず、長い辺が 4096 px に収まるよう広げる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の TopViewCanvas.finish・TOP_VIEW_SPACING_FACTOR・TOP_VIEW_MIN_RESOLUTION・TOP_VIEW_MAX_SIDE"
+    design_ref: "detailed-design.md §76.1.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "spacing・段・外接矩形を替えて finish"
+    expected: "0.12、0.02、0.09375 で幅 4096、384.1 / 4096 に広げる(幅・高さのどちらでも)、4096 × 410"
+    note: "移した元: bundle-editor の UT-2014"
+  - id: UT-9814
+    type: blackbox
+    title: "画素は上の y ほど上の行に入り、丸めの分は端へ寄せ、origin は外接矩形の最小で回転 0。RGB は黒"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の TopViewCanvas.finish"
+    design_ref: "detailed-design.md §76.1.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "2 × 2 の図に点の数 1・4・9・16 を置く、平行移動したもの、1 点"
+    expected: "各画素の α が 64・128・191・255(±1)で RGB は (0, 0, 0)、origin は [0, 0, 0] と [−10, 5, 0] で rgba は同じ、1 点は 1 × 1"
+    note: "移した元: bundle-editor の UT-2015(RGB の期待を白から黒へ替えた)"
+  - id: UT-9815
+    type: blackbox
+    title: "不透明度は 95 パーセンタイル(nearest-rank)を 1 とした比の平方根で頭打ちし、点の入った画素の α は 1 以上、空の画素は 0"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の TopViewCanvas.finish(不透明度)"
+    design_ref: "detailed-design.md §76.1.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "1 px = 1 m の行に点の数 1〜20 の画素と端の 1 点、140 万点の画素と 1 点の画素"
+    expected: "α は 255・255・117・58(±1)、空の画素は 0、1 点の画素は 1"
+    note: "移した元: bundle-editor の UT-2016"
+  - id: UT-9816
+    type: blackbox
+    title: "encodeRgbaPng は 8 ビット RGBA・インターレース無しの正しい PNG を書き、PNG だけの領域を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の encodeRgbaPng"
+    design_ref: "detailed-design.md §76.1.2"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "1 × 1 と 3 × 2 の RGBA を書き、試験の node:zlib の復号(test/main/bundle/rgba-png.ts)で読む"
+    expected: "大きさ・色の型 6・深さ 8・画素が一致、先頭 8 バイトが PNG の印、IHDR の深さ 8・色 6・インターレース 0、各チャンクの CRC が合う、byteOffset 0 で ArrayBuffer の長さが PNG の長さ"
+    note: "移した元: bundle-editor の UT-2017(fast-png の decode を node:zlib の復号に替えた)"
+  - id: UT-9817
+    type: whitebox
+    title: "読み取りプロセスの上面図のコードは sharp を読み込まない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/top-view.ts・src/main/bundle/reader/top-view-host.ts・src/main/bundle/reader/top-view-worker.ts"
+    design_ref: "detailed-design.md §76.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "3 つのファイルの原文を読む(src/main/bundle/reader/ の下)"
+    expected: "from 'sharp' も import('sharp') も無い"
+    note: "移した元: bundle-editor の UT-2018(読むパスを packages/app の src/main/bundle/reader/ へ替えた)"
+  - id: UT-9818
+    type: blackbox
+    title: "scalePositions は整数の座標の軸ごとに scale と offset を当てる"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/top-view.ts の scalePositions"
+    design_ref: "detailed-design.md §76.1.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "2 点と空の配列"
+    expected: "軸ごとの値(±1e-9)、空なら長さ 0"
+    note: "移した元: bundle-editor の UT-2040"
+  - id: UT-9819
+    type: blackbox
+    title: "buildTopView は選んだノードだけを順に読み、高さの範囲の点で図を作って done を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の buildTopView"
+    design_ref: "detailed-design.md §76.1.2"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "r・r0・r00(500 万点)のうち r・r0 を読ませ、scale 0.5・offset [1, 2, 0]・spacing 4/3"
+    expected: "r と r0 だけをこの順に読み、done の項目は t・png・resolution・origin だけ、resolution 1・origin [1, 2, 0]、PNG は 4 × 4 で点の入った画素 3"
+    note: "移した元: bundle-editor の UT-2041(読む口が positions だけを返す形にし、colorPng が無いことを足した)"
+  - id: UT-9820
+    type: blackbox
+    title: "buildTopView は 1 ノードでも読めなければ failed で、後のノードを読まず図を返さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の buildTopView"
+    design_ref: "detailed-design.md §76.1.2"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "r0 の読みが投げる"
+    expected: "{ t: failed }、読んだのは r・r0 だけ"
+    note: "移した元: bundle-editor の UT-2042"
+  - id: UT-9821
+    type: blackbox
+    title: "buildTopView は高さの範囲に点が無ければ empty を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の buildTopView"
+    design_ref: "detailed-design.md §76.1.2"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "高さの外の 1 点だけ、0 点のノードだけ"
+    expected: "どちらも { t: empty }、0 点のノードは読まない"
+    note: "移した元: bundle-editor の UT-2043"
+  - id: UT-9822
+    type: blackbox
+    title: "buildTopView はノードの間で止める印を見て、止めるなら null を返し以後を読まない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の buildTopView"
+    design_ref: "detailed-design.md §76.1.2"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "始めから止める、1 つ読んだ後に止める"
+    expected: "null で何も読まない、null で r だけ読む"
+    note: "移した元: bundle-editor の UT-2044"
+  - id: UT-9823
+    type: whitebox
+    title: "worker の入口は配線だけで、座標の計算とノードの読みの判定を持たず、spacing は cloudSpacing で求める"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/top-view-worker.ts"
+    design_ref: "detailed-design.md §76.1.3"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "原文を読む"
+    expected: "buildTopView( と cloudSpacing(data.metadataText) と from './be-read.ts' があり、TopViewCanvas・scalePositions・pickTopViewNodes・colorPng・colorDivisor が無い"
+    note: "移した元: bundle-editor の UT-2045(cloudSpacing・be-read・色の無いことを足した)"
+  - id: UT-9824
+    type: whitebox
+    title: "TopViewCanvas の枝: 幅 0 の範囲・確保の上限ちょうどの点数・1 点の下限 1 px・縦横どちらで上限に当たるか"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/top-view.ts の TopViewCanvas"
+    design_ref: "detailed-design.md §76.1.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "x が同じ 2 点、y が同じ 2 点、確保 3 に 3 点、同じ位置の 2 点"
+    expected: "幅 1・高さ 1 で α の和が正、点の入った画素 3、1 × 1 で α の和が正"
+    note: "移した元: bundle-editor の UT-W350"
+  - id: UT-9825
+    type: blackbox
+    title: "画素は RGB が黒(0, 0, 0)で、点の入った画素の α は 1 以上、点の無い画素の α は 0"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の TopViewCanvas.finish(画素の色)"
+    design_ref: "detailed-design.md §76.1.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "1 px = 1 m の 1 行に 1 点の画素・空の画素・5 点の画素"
+    expected: "3 × 1 で全画素の RGB が (0, 0, 0)、点の入った 2 画素の α ≥ 1、空の画素の α は 0"
+  - id: UT-9826
+    type: blackbox
+    title: "その rgba を gridmapInk に通すと、点の入った画素の墨は 0 より大きく、点の無い画素は 0"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の TopViewCanvas.finish と src/renderer/view/floor-map-raster.ts の gridmapInk"
+    design_ref: "detailed-design.md §76.1.1"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "UT-9825 の図の rgba を gridmapInk に通す"
+    expected: "点の入った 2 画素の墨は 0 より大きく、空の画素の墨は 0"
+  - id: UT-9827
+    type: blackbox
+    title: "topViewYaml は parseGridmapYaml が読み戻せる 2 行で、負の数・指数の形の数も同じ値に戻る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の topViewYaml と src/main/viewer/gridmap.ts の parseGridmapYaml"
+    design_ref: "detailed-design.md §76.1.2"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "topViewYaml(0.0215, [−12.5, 3.25, 0]) と topViewYaml(1e-7, [−3e-7, 2.5e21, 0])"
+    expected: "文字は 'resolution: 0.0215\\norigin: [-12.5, 3.25, 0]\\n'、parseGridmapYaml で { resolution: 0.0215, origin: [−12.5, 3.25, 0] }、指数の形も同じ値"
+  - id: UT-9828
+    type: blackbox
+    title: "cloudSpacing は metadata.json の spacing が正の有限の数ならそれ、でなければ外接箱の最大の辺 ÷ 128。外接箱が読めなければ投げる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view.ts の cloudSpacing・TOP_VIEW_SPACING_DIVISOR"
+    design_ref: "detailed-design.md §76.1.2"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "外接箱 12.8 × 25.6 × 6.4 で spacing 0.5・無い・0・負・文字・null、外接箱の無いもの・2 要素・有限でない値、配列・null・壊れた JSON"
+    expected: "0.5、ほかは 0.2(25.6 ÷ 128)、外接箱が読めなければ spacing があっても投げ、JSON でない・オブジェクトでないも投げる"
+    note: "spacing の所は bundle-editor の readCloudExtras(cloud-store.ts)と同じ決まり"
+  - id: UT-9829
+    type: blackbox
+    title: "TopViewHost.build は材料を workerData で渡して worker を 1 つ起こし、done の素材を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view-host.ts の TopViewHost.build"
+    design_ref: "detailed-design.md §76.1.3"
+    spec_file: packages/app/test/main/bundle/top-view-host.test.ts
+    implemented: true
+    input: "代役の worker が done を返す"
+    expected: "起こすときの材料が渡した値、結果が done の素材"
+    note: "移した元: bundle-editor の UT-2019"
+  - id: UT-9830
+    type: blackbox
+    title: "TopViewHost.build の empty・failed・先に来た exit・error は作れないものとして返し、例外にしない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view-host.ts の TopViewHost.build"
+    design_ref: "detailed-design.md §76.1.3"
+    spec_file: packages/app/test/main/bundle/top-view-host.test.ts
+    implemented: true
+    input: "empty・failed を返す、exit・error が先に来る、spawn が投げる"
+    expected: "empty、failed、failed、failed、failed"
+    note: "移した元: bundle-editor の UT-2020"
+  - id: UT-9831
+    type: blackbox
+    title: "TopViewHost.shutdown は走っている worker に stop を送って待ち、返らなければ 2,000 ms で打ち切る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view-host.ts の TopViewHost.shutdown・stopped・TOP_VIEW_STOP_TIMEOUT_MS"
+    design_ref: "detailed-design.md §76.1.3"
+    spec_file: packages/app/test/main/bundle/top-view-host.test.ts
+    implemented: true
+    input: "走っていない、stop の後に exit する、exit しない(偽の時計)"
+    expected: "何も送らず stopped が真で以後の build は起こさず failed、stop を 1 度送り terminate しない、1,999 ms では terminate せず 2,000 ms で 1 度"
+    note: "移した元: bundle-editor の UT-2021"
+  - id: UT-9832
+    type: whitebox
+    title: "TopViewHost の枝: 結果の後の exit を無視する・shutdown を 2 回呼んでも 1 回だけ止める・終わった後の shutdown は stop を送らない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/top-view-host.ts の TopViewHost"
+    design_ref: "detailed-design.md §76.1.3"
+    spec_file: packages/app/test/main/bundle/top-view-host.test.ts
+    implemented: true
+    input: "done の後に exit、shutdown を 2 つ同時、終わった後の shutdown"
+    expected: "結果は done のまま、stop は 1 度、stop を送らない"
+    note: "移した元: bundle-editor の UT-W352"
+  - id: UT-9833
+    type: blackbox
+    title: "束ねた実物の worker は、見本の NVD の点群で黒の画素の上面図(done)を作って終わる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view-worker.ts(束ねた top-view-worker.mjs)と src/main/bundle/reader/top-view-host.ts の TopViewHost"
+    design_ref: "detailed-design.md §76.1.3"
+    spec_file: packages/app/test/main/bundle/top-view-host.test.ts
+    implemented: true
+    input: "scripts/build.ts と同じ設定で束ね、makeSampleNvd() の metadata.json・hierarchy.bin・一時フォルダに書いた octree.bin と、info.json の足元からの床の高さで TopViewHost.build"
+    expected: "done で resolution ≥ 0.02・origin の z は 0、PNG は深さ 8・色の型 6、全画素の RGB が 0 で α > 0 の画素がある"
+  - id: UT-9834
+    type: whitebox
+    title: "上面図の worker の入口を束ねられ、束に sharp が入らず、core の点群の読みと復号が入る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/top-view-worker.ts"
+    design_ref: "detailed-design.md §76.1.3"
+    spec_file: packages/app/test/build-reader.test.ts
+    implemented: true
+    input: "top-view-worker.ts を esbuild で束ねる(write: false・metafile)"
+    expected: "誤り 0 件、入力に sharp が無く、potree-cloud.ts・node-codec.ts・top-view.ts があり、出力に buildTopView がある"
+  - id: UT-9835
+    type: blackbox
+    title: "配布物の app の置き場に上面図の worker の束(dist/main/top-view-worker.mjs)が要る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "scripts/build.ts と scripts/package/verify.ts の APP_FILES・verifyUnpacked"
+    design_ref: "detailed-design.md §76.1.3"
+    spec_file: packages/app/test/scripts/package/verify.test.ts
+    implemented: true
+    input: "scripts/build.ts の原文を読み、良い展開物から top-view-worker.mjs を消して verifyUnpacked"
+    expected: "build.ts が reader の隣にその名前で出力し、APP_FILES に在り、消すと app の置き場の問題が 1 件で詳細に top-view-worker.mjs"

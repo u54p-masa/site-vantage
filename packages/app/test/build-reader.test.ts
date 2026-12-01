@@ -1,4 +1,4 @@
-// bundle の読み取りプロセスと重なりの整理の worker の束(詳細設計 §72.2・§72.3・§74.2.4)。実物の esbuild を write: false で流し、metafile の入力を見る。
+// bundle の読み取りプロセスと重なりの整理・上面図の worker の束(詳細設計 §72.2・§72.3・§74.2.4・§76.1.3)。実物の esbuild を write: false で流し、metafile の入力を見る。
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -72,5 +72,18 @@ describe('UT-9756 重なりの整理の worker の入口を束ねられ、束に
     expect(inputs.some((p) => p.endsWith('/packages/core/src/potree/potree-cloud.ts'))).toBe(true);
     expect(inputs.some((p) => p.endsWith('/packages/core/src/potree/node-codec.ts'))).toBe(true);
     expect(r.outputFiles[0]!.text).toContain('OverlapEngine');
+  });
+});
+
+describe('UT-9834 上面図の worker の入口を束ねられ、束に sharp が入らず、core の点群の読みと復号が入る(詳細設計 §76.1.3)', () => {
+  it('top-view-worker.ts を束ねると potree-cloud.ts と node-codec.ts を辿り、sharp を辿らない', { timeout: 60_000 }, async () => {
+    const r = await build({ entryPoints: [join(process.cwd(), 'src/main/bundle/reader/top-view-worker.ts')], bundle: true, write: false, metafile: true, external: ['electron'], platform: 'node', target: 'node24', format: 'esm', logLevel: 'silent' });
+    expect(r.errors).toEqual([]);
+    const inputs = Object.keys(r.metafile.inputs).map((p) => resolve(process.cwd(), p).replaceAll('\\', '/'));
+    expect(inputs.filter((p) => p.includes('sharp'))).toEqual([]);
+    expect(inputs.some((p) => p.endsWith('/packages/core/src/potree/potree-cloud.ts'))).toBe(true);
+    expect(inputs.some((p) => p.endsWith('/packages/core/src/potree/node-codec.ts'))).toBe(true);
+    expect(inputs.some((p) => p.endsWith('/src/main/bundle/reader/top-view.ts'))).toBe(true);
+    expect(r.outputFiles[0]!.text).toContain('buildTopView');
   });
 });

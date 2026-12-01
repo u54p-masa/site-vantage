@@ -364,6 +364,20 @@ describe('UT-9757 配布物の app の置き場に重なりの整理の worker �
   });
 });
 
+describe('UT-9835 配布物の app の置き場に上面図の worker の束(dist/main/top-view-worker.mjs)が要る(詳細設計 §76.1.3)', () => {
+  it('ビルドが読み取りプロセスの隣にその名前で出力し、APP_FILES に在り、無ければ verify が app の置き場の問題にする', async () => {
+    const src = readFileSync(join(process.cwd(), 'scripts/build.ts'), 'utf8');
+    expect(src).toMatch(/entryPoints: \[join\(appRoot, 'src\/main\/bundle\/reader\/top-view-worker\.ts'\)\], outfile: join\(appRoot, 'dist\/main\/top-view-worker\.mjs'\)/);
+    expect(APP_FILES).toContain('dist/main/top-view-worker.mjs');
+    const tree = goodTree();
+    expect(await verifyUnpacked(tree.input)).toEqual([]);
+    unlinkSync(join(tree.unpacked, 'resources/app/dist/main/top-view-worker.mjs'));
+    const missing = await verifyUnpacked(tree.input);
+    expect(missing.map((p) => p.item)).toEqual(['app の置き場']);
+    expect(missing[0]!.detail).toContain('top-view-worker.mjs');
+  });
+});
+
 describe('UT-9483 verify は resources の下の node_modules を resources/bundle-tools/node_modules の 1 か所だけ許し、Electron の束が bundle-tools の中も @img/sharp も指さないことを見る(詳細設計 §73.10)', () => {
   const deps = async (t: ReturnType<typeof goodTree>) => (await verifyUnpacked(t.input)).filter((p) => p.item === '依存');
   it('a resources/bundle-tools/node_modules(入れ子を含む)は通る', async () => {

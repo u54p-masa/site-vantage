@@ -38,7 +38,7 @@ describe('UT-330 --test-hooks を付けたビルドだけ __SV_TEST_HOOKS__ が�
     ['c --production --test-hooks', ['--production', '--test-hooks'], 'true'],
   ] as const)('%s', async (_label, args, expected) => {
     const options = await runBuild(args);
-    expect(options.length).toBe(6);
+    expect(options.length).toBe(7);
     for (const o of options) expect(o.define?.['__SV_TEST_HOOKS__']).toBe(expected);
   });
 });
@@ -147,13 +147,13 @@ describe('UT-1325 --test-hooks なしの束に偽の保存先と失敗の包み�
   });
 });
 
-describe('UT-9337 ビルドは読み取りプロセスと重なりの整理の worker の束の先頭にだけ require を置く(詳細設計 §72.6.6・§74.2.4)', () => {
-  it('bundle-reader.mjs と overlap-worker.mjs の build に ESM_REQUIRE_BANNER があり、ほかの入口には banner が無い', async () => {
+describe('UT-9337 ビルドは読み取りプロセスと重なりの整理・上面図の worker の束の先頭にだけ require を置く(詳細設計 §72.6.6・§74.2.4・§76.1.3)', () => {
+  it('bundle-reader.mjs・overlap-worker.mjs・top-view-worker.mjs の build に ESM_REQUIRE_BANNER があり、ほかの入口には banner が無い', async () => {
     const { ESM_REQUIRE_BANNER } = await import('../../scripts/esm-require.ts');
     const options = await runBuild([]);
     const rel = (p: string): string => p.replaceAll('\\', '/').replace(/^.*\/(src|dist)\//, '$1/');
-    const readers = options.filter((o) => ['dist/main/bundle-reader.mjs', 'dist/main/overlap-worker.mjs'].includes(rel(o.outfile as string)));
-    expect(readers).toHaveLength(2);
+    const readers = options.filter((o) => ['dist/main/bundle-reader.mjs', 'dist/main/overlap-worker.mjs', 'dist/main/top-view-worker.mjs'].includes(rel(o.outfile as string)));
+    expect(readers).toHaveLength(3);
     for (const reader of readers) expect(reader.banner).toEqual({ js: ESM_REQUIRE_BANNER });
     expect(ESM_REQUIRE_BANNER).toContain('createRequire');
     const others = options.filter((o) => !readers.includes(o));
@@ -169,7 +169,7 @@ describe('UT-9464 ビルドは esbuild の前に tsc -b ../cli で CLI(と参照
     expect(calls[0]![1]).toEqual(['tsc', '-b', '../cli']);
     expect(calls[0]![2].cwd?.replaceAll('\\', '/').replace(/\/$/, '')).toMatch(/packages\/app$/);
     expect(calls[0]![2].shell).toBeUndefined();
-    expect(options.length).toBe(6);
+    expect(options.length).toBe(7);
   });
 
   it('b. tsc が失敗したら esbuild も ng build も流さずに終える', async () => {
