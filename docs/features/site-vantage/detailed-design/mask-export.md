@@ -43,7 +43,7 @@
 | `src/main/main.ts` | `MaskTools`(`appRoot: APP_ROOT`・`spawn: spawnChild`)・`ExportHost`(`send` を `mask.exportEvent` へ、`cleanup: cleanupExport`・`tmpDir: os.tmpdir()`)・`MaskBackend` を作り、`Backend` の `bundleClosed` と `before-quit` へつなぐ |
 | `src/main/test-hooks.ts` | `TEST_MASK_OUTPUT_ENV`(`SITE_VANTAGE_TEST_MASK_OUTPUT`) |
 
-`MaskBackendDeps` に足した依存: `tools`(`MaskTools.locate`)、`exportHost`(`start`・`abort`・`busy`・`whenIdle`)、`pickSave(defaultPath, kind)`(`dialog.showSaveDialog`。作りは `maskOutputDialog(defaultPath, platform, kind)`: 絞り込みは `kind` で決め、bundle は `.bundle`、NVD は `.nvd`(§75.2))、Linux 以外は `properties: ['showOverwriteConfirmation']` で `confirmed` 真、Linux は渡さず `confirmed` 偽。値は `{ path, confirmed }`(`PickedOutput`)、取りやめは null。試験の口の `SITE_VANTAGE_TEST_MASK_OUTPUT` は `confirmed` 偽。UT-9490)、`reveal(path)`(`shell.showItemInFolder`)、`addBundle(path)`(`Backend.bundleAddPath`)、`send(event)`(`MASK_EXPORT_EVENT` でレンダラへ)。
+`MaskBackendDeps` に足した依存: `tools`(`MaskTools.locate`)、`exportHost`(`start`・`abort`・`busy`・`whenIdle`)、`pickSave(defaultPath, kind)`(`dialog.showSaveDialog`。作りは `maskOutputDialog(defaultPath, platform, kind)`: 絞り込みは `kind` で決め、bundle は `.bundle`、NVD は `.nvd`(§75.2)、Linux 以外は `properties: ['showOverwriteConfirmation']` で `confirmed` 真、Linux は渡さず `confirmed` 偽。値は `{ path, confirmed }`(`PickedOutput`)、取りやめは null。試験の口の `SITE_VANTAGE_TEST_MASK_OUTPUT` は `confirmed` 偽。UT-9490)、`reveal(path)`(`shell.showItemInFolder`)、`addBundle(path)`(`Backend.bundleAddPath`)、`send(event)`(`MASK_EXPORT_EVENT` でレンダラへ)。
 
 #### 73.8.2. 受け口
 
