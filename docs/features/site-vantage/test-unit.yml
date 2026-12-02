@@ -275,4 +275,4 @@ meta:
     - test-unit/overlap.yml            # 重なりの整理(統合の手順 4d): 数える本体の格子・勝者の表・点数と勝者・段ごとの数え・キャッシュ(bundle-editor から移した。UT-9706 から)
     - test-unit/overlap-2.yml          # 重なりの整理の続き 2(統合の手順 4d): レンダラの点の印・描き分け・当て方・拾い方、サービス・吹き出し・試験の口、E2E の見本(UT-9770 から)
     - test-unit/nvd.yml                # NVD を開く・編集する・書き出す(統合の手順 4e): 見本の NVD・読み取りプロセスの要約の kind・開くダイアログ・開けない理由・プロジェクトのファイル、書き出しの絞り込みと既定の名前・結果の行の文言と注記(UT-9795 から)
-    - test-unit/top-view.yml           # 上面図(統合の手順 4f): bundle-editor から移した計算・PNG・YAML・点の間隔・worker の起こし方と束(UT-9809 から)
+    - test-unit/top-view.yml           # 上面図(統合の手順 4f): bundle-editor から移した計算・PNG・YAML・点の間隔・worker の起こし方と束、作る順・要求・閉じる・main の出し方(UT-9809 から)

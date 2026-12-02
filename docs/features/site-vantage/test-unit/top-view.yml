@@ -4,6 +4,7 @@
 # 移さない(色): bundle-editor の UT-2067〜UT-2071(色の上面図・色の割る数・白黒の PNG の sha256・colorPng・worker の色の配線)。色の上面図を持ち込まないため(設計 §9)。
 # タスク 1 で書き直した既存の試験: UT-330・UT-9464 a(esbuild の数 6 → 7)、UT-9337(banner を持つ束を bundle-reader・overlap-worker・top-view-worker の 3 つにした)。どれも test/scripts/build.test.ts。
 # タスク 2(UT-9836〜UT-9849): 作る順・要求・閉じる・main の出し方(§76.2)。書き直した既存の試験は無い。要約の型に topView を足したので、UT-9290(続き)(bundle-session.test.ts)と UT-9521(mask-panos.test.ts)の固定データに topView: false(と代役の reader に topView)を足した(断言は変えていない)。
+# タスク 3: 単体試験は足していない(E2E の FT-5084〜FT-5087 と FT-5079 の書き直しだけ。本体を直した所が無かった)。設計の段落と試験の対応は機能設計 §76.7。
 cases:
   - id: UT-9809
     type: blackbox

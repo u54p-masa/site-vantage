@@ -34,7 +34,7 @@
 cd /workspace/packages/app && npm run typecheck && npx vitest run && npm run build
 ```
 
-既に揺らぐと分かっている試験と、スペースクリアの E2E で既に落ちているものは、[integration-step4e-plan.md](integration-step4e-plan.md) の Global Constraints の 2 つの段落のまま(UT-2046 b・FT-4445・FT-4845 を含む)。
+既に揺らぐと分かっている試験と、スペースクリアの E2E で既に落ちているものは、[integration-step4e-plan.md](integration-step4e-plan.md) の Global Constraints の 2 つの段落のまま(UT-2046 b・FT-4445・FT-4845 を含む)。段 4f で足した揺らぎ: `plate-store.test.ts:91`(UT-1906。worker の問い合わせが全体の実行の負荷で落ちる。タスク 1 の通しで 1 回落ち、流し直すと通った。段 4c でも 1 回見た)。
 
 ## Review Focus
 
@@ -191,15 +191,15 @@ git commit -m "docs: 段 4f の要件・機能設計 §76・設計の §10・計
 
 ## 設計との対応
 
-単体試験の番号は Task 4 で埋める。
+単体試験の番号は Task 4 で埋めた(`docs/features/site-vantage/test-unit/top-view.yml`)。
 
 | 設計 §5.14 の段落 | タスク | 単体試験 | 機能試験 |
 |---|---|---|---|
-| 決めの元: 値は bundle-editor のまま、sharp を読まない、ファイルに残さない | 1 | 段の選択・床の高さ・高さの範囲・解像度・濃さ・PNG(bundle-editor から移す) | FT-5084 |
-| 決めの元: 作る条件(占有地図なし・点群・パノラマ)、階で決めない | 2 | 要約の `topView` | FT-5084・FT-5086 |
-| 作る所: worker、開いたら 1 つずつ、閉じるまで持つ | 1・2 | host の起こす・止める、列の順、`get` の控え | FT-5087 |
-| 地図は全部を読み終えてから出る | 2・3 | `BundleSession` の `probe` が控えを待つ | FT-5084 |
-| 出し方: 占有地図の道、黒の不透明度、SiteVantage の墨 | 1・2 | 画素の RGB・`gridmapInk`・`topViewYaml` | FT-5084 |
-| 色の上面図は持ち込まない | 1 | (色の試験を移さない) | — |
-| 失敗は地図なし、記録だけ | 1・2 | `empty`・`failed`・`cloud` と `topViewFailed` | — |
-| 守り: IVION と占有地図のあるデータセットを変えない、読みを待たせすぎない、閉じると止める | 2・3 | 作っている間の `read`、close の `stop` | FT-5085・FT-5086・FT-5087、`bundle-open`・`mask`・`overlap`・`pano-map` の E2E |
+| 決めの元: 値は bundle-editor のまま、sharp を読まない、ファイルに残さない | 1 | 段の選択・床の高さ・高さの範囲・解像度・濃さ・PNG(bundle-editor から移す): UT-9809〜UT-9816・UT-9818〜UT-9824・UT-9828。sharp を読まない: UT-9817・UT-9834 | FT-5084 |
+| 決めの元: 作る条件(占有地図なし・点群・パノラマ)、階で決めない | 2 | 要約の `topView`: UT-9839。床の高さはデータセット座標: UT-9844 | FT-5084・FT-5086 |
+| 作る所: worker、開いたら 1 つずつ、閉じるまで持つ | 1・2 | host の起こす・止める: UT-9829〜UT-9832、束ねた実物の worker: UT-9833、配布物: UT-9835。列の順: UT-9836、`get` の控え: UT-9837・UT-9840 | FT-5087 |
+| 地図は全部を読み終えてから出る | 2・3 | `BundleSession` の `probe` が控えを待つ: UT-9848(待ちそのものはこの単体試験と、FT-5084 の `expect.poll` で一緒に見る。FT-5084 だけでは待ちを確かめない) | FT-5084(`expect.poll`) |
+| 出し方: 占有地図の道、黒の不透明度、SiteVantage の墨 | 1・2 | 画素の RGB: UT-9814・UT-9825、`gridmapInk`: UT-9826、`topViewYaml`: UT-9827。占有地図の口: UT-9846・UT-9848 | FT-5084 |
+| 色の上面図は持ち込まない | 1 | (色の試験 UT-2067〜UT-2071 を移さない。色の無いこと: UT-9819・UT-9823) | — |
+| 失敗は地図なし、記録だけ | 1・2 | `empty`: UT-9821、`failed`: UT-9820・UT-9830、`cloud` と `topViewFailed`: UT-9837・UT-9843・UT-9847、`null` は `notFound`: UT-9849 | — |
+| 守り: IVION と占有地図のあるデータセットを変えない、読みを待たせすぎない、閉じると止める | 2・3 | 占有地図のある NVD は作らない: UT-9839。作っている間の `read`: UT-9840。close の `stop`: UT-9838・UT-9842、並べて止める: UT-9845 | FT-5085・FT-5086・FT-5087、`bundle-open`・`mask`・`overlap`・`pano-map` の E2E |

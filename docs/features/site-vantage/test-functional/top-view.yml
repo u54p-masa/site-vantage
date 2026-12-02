@@ -1,0 +1,91 @@
+# test-functional.yml の分割パーツ(上面図(統合の手順 4f)。FT-5084〜FT-5087 の帯。見本は packages/app/e2e/top-view.spec.ts)。
+# ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
+# 共通の手順は ../test-functional.md §2(起動は手順 L、cleanup は §2.6)と bundle-source.yml の手順 BO、nvd.yml の手順 NO。見本と判定は詳細設計 §76.3。
+# 見本は e2e/fake-ivion/sample-bundle.ts の makeSampleNvd()(占有地図なし。gridmap と書いたケースは maps/map.2cm.png・.yaml を足したもの。詳細設計 §75.1.7)と、
+#   makeSampleBundle({ omit })(見本の bundle から map-room/maps/map.2cm.png・.yaml を外したもの。カラーの地図も外すときは bundle_<serial>/maps/building_1/ の 2 つも外す)。
+# 手順 TV(準備): 手順 NO と同じだが、作業フォルダの bundles/ に見本(NVD は sample-site.nvd、bundle は sample-office.bundle)を書く。起こした直後からレンダラのコンソールの error の行と
+#   捕まえられなかった例外を覚え、main の出力(記録)を覚える。
+# 上面図は点群の解凍の後にできるので、地図は口 floorMap() の drawn.maps を expect.poll で待つ。地図の口は地図の画像の範囲と解像度を持たない(レンダラは変えない)ので、
+#   上面図の置き場所は地図の canvas の画素の濃さ(bundle-open.spec.ts の mapColorAt の写し方。部屋の中で印から離した所 (4.5, 6.5) と点群の外 (−3, 4)。データセット座標)で、
+#   占有地図であることは main の口 viewerStats() の map.bytes で見る。記録の topViewFailed は main の出力の行で見る。
+
+cases:
+  - id: FT-5084
+    title: 占有地図の無い NVD を開くと、地図のペインに上面図が 1 つとパノラマの印 3 つが描かれ、部屋の中が点群の外より暗い
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1245、REQ-1246"
+    design_ref: "機能設計 §76、詳細設計 §76.2・§76.3"
+    spec_file: packages/app/e2e/top-view.spec.ts
+    precondition: "手順 TV(見本の NVD)。"
+    steps:
+      - "「bundle を開く」で sample-site.nvd を開き、行が open になるのを待つ。"
+      - "口 floorMap() の drawn.maps が 1 になるのを待って、state・reason・floors・floor・drawn.maps・drawn.tiles・drawn.panos を読む。"
+      - "地図の canvas の、部屋の中で印から離した所と点群の外の所の画素の色を読む。地図を shot で残す。"
+      - "main の口 viewerStats() の map.bytes を読む。覚えたコンソールの error の行と、main の出力の topViewFailed の行を読む。"
+    expected:
+      - "state ready・reason null・drawn.maps 1・drawn.tiles 0、パノラマの印は 3 件。"
+      - "部屋の中の画素は点群の外の画素より暗い(明るさの和で 60 以上)。"
+      - "map.bytes は 0 より大きい。"
+      - "error の行は 0 件、topViewFailed の行は 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-5085
+    title: 占有地図のある NVD では、地図は今のまま占有地図(地図のバイト数が見本の map.2cm.png と map.2cm.yaml の和)で、上面図と同時に出ない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1247"
+    design_ref: "機能設計 §76、詳細設計 §76.3"
+    spec_file: packages/app/e2e/top-view.spec.ts
+    precondition: "手順 TV(gridmap の見本の NVD)。"
+    steps:
+      - "「bundle を開く」で sample-site.nvd を開き、口 floorMap() の drawn.maps が 1 になるのを待つ。"
+      - "さらに 3 秒置いて、reason・drawn.maps を読み、main の口 viewerStats() の map.bytes を読む。"
+      - "覚えたコンソールの error の行を読む。"
+    expected:
+      - "reason は null、drawn.maps は 1 のまま。"
+      - "map.bytes は見本の map.2cm.png と map.2cm.yaml のバイト数の和(NVD はカラーの地図を持たないので、地図のバイトは占有地図だけ)。"
+      - "error の行は 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-5086
+    title: 占有地図を外した bundle では、カラーの地図のある 1F に上面図が描かれず、カラーの地図も外すと上面図がサイト座標の部屋に描かれる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1245、REQ-1247"
+    design_ref: "機能設計 §76、詳細設計 §76.3"
+    spec_file: packages/app/e2e/top-view.spec.ts
+    precondition: "手順 TV(map-room/maps/map.2cm.png・.yaml を外した見本の bundle)。"
+    steps:
+      - "「bundle を開く」で sample-office.bundle を開き、口 floorMap() の drawn.tiles が 1 以上・drawn.pending が 0 になるのを待つ。さらに 8 秒置いて、reason・floor・drawn.maps・drawn.tiles を読む。"
+      - "アプリを閉じ、同じパスの bundle をカラーの地図(bundle_<serial>/maps/building_1/ の 2 つ)も外したものに替えて、起こし直して bundle の行の instance-open で開く(FT-5037 と同じ手順)。drawn.maps が 1 になるのを待って、reason・drawn.maps・drawn.tiles を読む。"
+      - "地図の canvas の、部屋の中で印から離した所と点群の外の所(サイト座標。データセット座標に MAP_SHIFT を足す)の画素の色を読む。"
+      - "覚えたコンソールの error の行と、main の出力の topViewFailed の行を読む。"
+    expected:
+      - "カラーの地図のある 1F では drawn.maps は 0、drawn.tiles は 1 以上(上面図を作っても、カラーの地図のある階では描かない)。"
+      - "カラーの地図も無いときは drawn.maps 1・drawn.tiles 0・reason null。"
+      - "部屋の中の画素は点群の外の画素より暗い(明るさの和で 60 以上)。"
+      - "error の行は 0 件、topViewFailed の行は 0 件。"
+    cleanup: "§2.6"
+
+  - id: FT-5087
+    title: 地図を待っている間に bundle を閉じ、別の見本を開くと、例外なく次の地図が出て、前の上面図が混じらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-1246"
+    design_ref: "機能設計 §76、詳細設計 §76.2.3・§76.3"
+    spec_file: packages/app/e2e/top-view.spec.ts
+    precondition: "手順 TV(見本の NVD)。"
+    steps:
+      - "「bundle を開く」で sample-site.nvd を開き、行が open になったらすぐ口 floorMap() を読む(記録に残すだけ)。"
+      - "入口の行を消して bundle を閉じる(bundle-open.spec.ts の FT-5041 と同じ)。3 秒置いて main の口 viewerStats() の map.bytes を読む。同じパスに gridmap の見本の NVD を書いて「bundle を開く」で開く。"
+      - "口 floorMap() の drawn.maps が 1 になるのを待って reason・drawn.maps を読み、3 秒置いて viewerStats() の map.bytes を読む。"
+      - "覚えたコンソールの error の行と、main の出力の topViewFailed の行を読む。"
+    expected:
+      - "次の地図は drawn.maps 1・reason null。map.bytes の増え方は見本の map.2cm.png と map.2cm.yaml のバイト数の和に等しい(前の上面図が混じらない)。"
+      - "error の行は 0 件、topViewFailed の行は 0 件(閉じて止めたことは記録しない)。"
+    cleanup: "§2.6"
