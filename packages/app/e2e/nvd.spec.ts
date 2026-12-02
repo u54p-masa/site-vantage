@@ -1,6 +1,6 @@
 // NVD を開く・編集する・書き出す(統合の手順 4e、詳細設計 §75、機能試験仕様 test-functional/nvd.yml の FT-5079〜FT-5083)。
 // 見本の NVD(makeSampleNvd。見本の bundle の 1 つ目のデータセットを NVD の形に詰めたもの。詳細設計 §75.1.7)を sample-site.nvd として書き、
-// 「bundle を開く」で開く。階も地図も無いサイトで地図のペイン・クロップ・パノラマが崩れないこと、占有地図があれば出すこと、
+// 「bundle を開く」で開く。階も占有地図も無いサイトで地図のペインに上面図(詳細設計 §76)が出てクロップ・パノラマが崩れないこと、占有地図があれば出すこと、
 // マスクの区画・数え上げ・重なりの整理が bundle と同じに使えること、入力と同じ形の NVD へ書き出して「この NVD を開く」で開けることを見る。
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -71,7 +71,7 @@ async function waitCounted(a: AppHandle, row = 0): Promise<number> {
   return Number(/^写る (\d+) 枚/.exec((await countText(a, row))!)![1]);
 }
 
-test('FT-5079 NVD を「bundle を開く」で開くと、行の名前が sample-site で理由が出ず、データセット 1 つの点群が描かれる。地図のペインは noMap(階 0)で、クロップの吹き出し・ドールハウス・パノラマが例外なく動く', async () => {
+test('FT-5079 NVD を「bundle を開く」で開くと、行の名前が sample-site で理由が出ず、データセット 1 つの点群が描かれる。地図のペインは上面図(階 0)で、クロップの吹き出し・ドールハウス・パノラマが例外なく動く', async () => {
   test.setTimeout(6 * 60_000);
   const { app: a, errors } = await openNvd('FT-5079');
   await expect(bundleRow(a)).toContainText('sample-site');
@@ -87,13 +87,14 @@ test('FT-5079 NVD を「bundle を開く」で開くと、行の名前が sample
   expect(drawn).toBeGreaterThan(0);
   await a.shot('opened');
 
-  // 地図のペイン(中央の下の段。bundle・IVION と同じに出ている)は、階も地図も無いので noMap。
+  // 地図のペイン(中央の下の段。bundle・IVION と同じに出ている)は、階も占有地図も無いので上面図(詳細設計 §76)。上面図は解凍の後にできるので待つ。
   await expect(a.testId('floor-map')).toBeVisible();
-  await expect.poll(async () => (await mapProbe(a)).state, { message: '地図のペインが落ち着かない', timeout: WAIT_MS }).toBe('ready');
+  await expect.poll(async () => (await mapProbe(a)).drawn?.maps ?? 0, { message: '上面図が描かれない', timeout: WAIT_MS }).toBe(1);
   const m = await mapProbe(a);
   console.log(`FT-5079: 地図 ${JSON.stringify({ state: m.state, reason: m.reason, floors: m.floors, floor: m.floor, maps: m.drawn?.maps ?? null })}`);
-  expect(m).toMatchObject({ state: 'ready', floors: 0, floor: null, reason: 'noMap' });
-  await a.shot('no-map');
+  expect(m).toMatchObject({ state: 'ready', floors: 0, floor: null, reason: null });
+  expect(m.drawn!.maps).toBe(1);
+  await a.shot('top-view');
 
   // クロップの吹き出しを開き、階のモードの階の選びが「階なし」で押せず、階の読み込みの失敗が出ない。閉じてクロップを切る。
   await toggleCrop(a.page, true);

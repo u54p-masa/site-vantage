@@ -111,3 +111,17 @@
   - 読み取りプロセスへはデータセットごとに **1 度だけ** `topView` を頼んで `Promise` を控え、閉じるまで使い回す。頼むときの `signal` はセッションの(閉じると切れる)もので、最初の呼び手のものではない(呼び手が切っても控えを壊さない)。
   - `probe` は答えが来るまで待ち(地図は全部を読み終えてから出る)、大きさは控えのバイト列の長さ。`fetchTo` は控えのバイト列の範囲を `sink` へ書く(範囲の検査は読み取りプロセスの `read` と同じで、外・負・整数でないは `invalid`)。待ちは呼び手の `signal` で切れる(`aborted`)。
   - 答えが `null` なら `notFound`(地図の無いデータセットと同じ。UT-9848・UT-9849)。閉じた後は今までどおり `aborted`。
+
+### 76.3. E2E(`e2e/top-view.spec.ts`)
+
+見本の NVD(`makeSampleNvd`。§75.1.7)と、占有地図・カラーの地図を外した見本の bundle(`makeSampleBundle({ omit })`)を「bundle を開く」で開いて見る。上面図は解凍の後にできるので、地図は `expect.poll` で `floorMap()` の `drawn.maps` が 1 になるのを待つ(地図は全部を読み終えてから出る。§76.2.5)。地図の口 `FloorMapProbe` は地図の画像の範囲と解像度を持たず、レンダラは変えないので、上面図の置き場所は画素の濃さで、占有地図であることは main の口 `viewerStats()` の地図のバイト数で見る。
+
+| ID | 見ること | 判定 |
+|---|---|---|
+| FT-5084 | 占有地図の無い NVD の上面図 | `floorMap()` が `state: 'ready'`・`reason: null`・`drawn.maps` が 1・`drawn.tiles` が 0、パノラマの印が `MAP_PANOS.length`(3)件。地図の canvas の、部屋の中で印から離した所(データセット座標 (4.5, 6.5))の画素が、点群の外(−3, 4)の画素より暗い(明るさの和で 60 以上。bundle-open.spec.ts の `mapColorAt` の写し方)。`viewerStats().map.bytes` が 0 より大きい。コンソールに `error` の行が無く、main の記録に `topViewFailed` が無い。地図を `shot` で残す |
+| FT-5085 | 占有地図のある NVD(`gridmap: true`) | `drawn.maps` が 1・`reason` が null、3 秒置いても `drawn.maps` は 1(上面図と同時に出ない)。`viewerStats().map.bytes` が見本の `map.2cm.png` と `map.2cm.yaml` のバイト数の和(NVD はカラーの地図を持たないので、地図のバイトは占有地図だけ。地図の置き方の解像度は `map.2cm.yaml` のもの) |
+| FT-5086 | 占有地図を外した bundle | `map-room/maps/` の 2 つを外した bundle では、カラーの地図のタイルが出そろい、8 秒置いても `drawn.maps` は 0・`drawn.tiles` が 1 以上(カラーの地図のある階では上面図を描かない。§37.4.1 の `#needGrid`)。カラーの地図(`bundle_<serial>/maps/building_1/` の 2 つ)も外して開き直すと `drawn.maps` が 1・`drawn.tiles` が 0 で、部屋の中(サイト座標。`MAP_SHIFT` を足す)が点群の外より暗い。コンソールに `error` の行が無く、`topViewFailed` が無い |
+| FT-5087 | 待っている間に閉じる | NVD の行が開いた直後(地図は `idle` で `drawn.maps` が 0)に入口の行を消して閉じ、同じパスに占有地図のある NVD を書いて開くと、`drawn.maps` が 1・`reason` が null。開き直した後の `viewerStats().map.bytes` の増え方が見本の占有地図の 2 つのファイルのバイト数の和に等しい(前の上面図が混じらない)。コンソールに `error` の行が無く、main の記録に `topViewFailed`(止めたことによる打ち切りの誤り)が無い |
+
+- NVD の E2E の FT-5079(§75.3.2)は、地図のペインの判定を `noMap` から上面図(`reason: null`・`drawn.maps` が 1)に書き直した。ほかの判定は変えない。
+- 守り: `bundle-open`・`mask`・`overlap`・`pano-map`・`cloud-settings` の E2E が今のまま通る(IVION と占有地図のある bundle の地図の見え方は変わらない)。
