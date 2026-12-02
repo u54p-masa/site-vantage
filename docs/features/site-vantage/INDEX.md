@@ -657,11 +657,11 @@
 | | 　59.5. トップバー(`top-bar.ts`) (L47) | 2.2KB | name = displayName(userOf(instances.auth()), i18n.… |
 | | 　59.6. 試験の支え (L62) | 0.9KB | 偽 IVION(e2e/fake-ivion/server.ts)の /api/user は { i… |
 | | 　59.7. 対応関係 (L67) | 0.2KB | 機能設計 | 本書 | 単体試験 | |
-| [detailed-design/top-view.md](detailed-design/top-view.md) | (全体) | 20.1KB | 段 4f(統合の手順 4。設計 docs/integration-step4-design.md §… |
+| [detailed-design/top-view.md](detailed-design/top-view.md) | (全体) | 20.6KB | 段 4f(統合の手順 4。設計 docs/integration-step4-design.md §… |
 | | 76. 上面図(統合の手順 4f) (L3) | 0.6KB |  |
-| | 　76.1. 計算と worker(bundle-editor から移したもの) (L7) | 8.1KB | ファイル(packages/app/src/main/bundle/reader/) | 持つもの … |
-| | 　76.2. 作る順と出し方 (L60) | 7.9KB | 読み取りプロセスが、開いた後に印のあるデータセットの上面図を 1 つずつ作ってメモリに持ち(ファイル… |
-| | 　76.3. E2E(`e2e/top-view.spec.ts`) (L115) | 3.2KB | 見本の NVD(makeSampleNvd。§75.1.7)と、占有地図・カラーの地図を外した見本の… |
+| | 　76.1. 計算と worker(bundle-editor から移したもの) (L7) | 8.2KB | ファイル(packages/app/src/main/bundle/reader/) | 持つもの … |
+| | 　76.2. 作る順と出し方 (L60) | 8.3KB | 読み取りプロセスが、開いた後に印のあるデータセットの上面図を 1 つずつ作ってメモリに持ち(ファイル… |
+| | 　76.3. E2E(`e2e/top-view.spec.ts`) (L117) | 3.2KB | 見本の NVD(makeSampleNvd。§75.1.7)と、占有地図・カラーの地図を外した見本の… |
 | [detailed-design/view-lock.md](detailed-design/view-lock.md) | (全体) | 24.4KB | 機能設計は functional-design.md §60。移植元は無い(BE の視点の欄は向きを… |
 | | 60. ビューの固定(トップ・ボトム・サイド・バード) (L3) | 0.4KB |  |
 | | 　60.1. ファイル構成 (L7) | 2.1KB | ファイル | 区分 | 中身 | |
@@ -1986,7 +1986,7 @@
 | [test-unit/right-toolbar.yml](test-unit/right-toolbar.yml) | 定義 | 22 | UT-3000 〜 UT-3035 |
 | [test-unit/scripts.yml](test-unit/scripts.yml) | 定義 | 14 | UT-330 〜 UT-375 |
 | [test-unit/top-bar.yml](test-unit/top-bar.yml) | 定義 | 10 | UT-6600 〜 UT-6609 |
-| [test-unit/top-view.yml](test-unit/top-view.yml) | 定義 | 41 | UT-9809 〜 UT-9849 |
+| [test-unit/top-view.yml](test-unit/top-view.yml) | 定義 | 42 | UT-9809 〜 UT-9850 |
 | [test-unit/view-lock.yml](test-unit/view-lock.yml) | 定義 | 39 | UT-6700 〜 UT-8672 |
 | [test-unit/view-preset.yml](test-unit/view-preset.yml) | 定義 | 24 | UT-8761 〜 UT-8784 |
 | [test-unit/volume-app.yml](test-unit/volume-app.yml) | 定義 | 35 | UT-964 〜 UT-W525 |

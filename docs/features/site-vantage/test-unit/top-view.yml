@@ -519,3 +519,15 @@ cases:
     implemented: true
     input: "null で答える、topView: false・gridmap: null、待っている fetchTo を呼び手の signal で切ってから答える、待っている probe の途中で close"
     expected: "probe・fetchTo は notFound(頼むのは 1 度)。gridmapPath は null で probe は notFound(頼まない)。切った fetchTo は aborted で、頼んだ signal は切れておらず、後の probe は控えで答える(頼むのは 1 度)。close で待ちは aborted、頼んだ signal も切れ、後の probe・fetchTo も aborted"
+  - id: UT-9850
+    type: blackbox
+    title: "buildTopView は最後のノードを読んだ後も、図を作る前と PNG にする前に止める印を見て、止めるなら null を返す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/bundle/reader/top-view.ts の buildTopView"
+    design_ref: "detailed-design.md §76.1.2"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "最後のノードを読んだ後に止める、finish の後(PNG にする前)に止める"
+    expected: "どちらも null"

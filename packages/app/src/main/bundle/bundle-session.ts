@@ -269,6 +269,7 @@ export class BundleSession implements SiteSource {
     const joined = AbortSignal.any([this.#abort.signal, signal]);
     if (this.#isTopView(datasetId, ref)) {
       try {
+        if (ref.prefixPath !== GRIDMAP_PATH && ref.prefixPath !== gridmapYamlPath(GRIDMAP_PATH)) throw new IvionError('notFound');
         await sink.reset();
         const whole = await this.#topViewFile(datasetId, ref.prefixPath, joined);
         // 範囲の検査は読み取りプロセスの read と同じ(外・負・整数でないは invalid)。

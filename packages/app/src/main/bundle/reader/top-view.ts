@@ -217,8 +217,10 @@ export async function buildTopView(source: TopViewSource): Promise<TopViewOutcom
       if (source.stopping()) return null;
       canvas.add(scalePositions(await source.readNode(name, counts.get(name)!), source.scale, source.offset));
     }
+    if (source.stopping()) return null;
     const image = canvas.finish(source.spacing, level);
     if (image === null) return { t: 'empty' };
+    if (source.stopping()) return null;
     return { t: 'done', png: encodeRgbaPng(image.width, image.height, image.rgba), resolution: image.resolution, origin: image.origin };
   } catch {
     return { t: 'failed' };

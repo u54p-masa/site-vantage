@@ -51,7 +51,7 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-5086
-    title: 占有地図を外した bundle では、カラーの地図のある 1F に上面図が描かれず、カラーの地図も外すと上面図がサイト座標の部屋に描かれる
+    title: 占有地図を外した bundle では、カラーの地図のある 1F に上面図が描かれず、カラーの地図も外すと上面図が描かれる
     origin: agent
     status: active
     priority: normal

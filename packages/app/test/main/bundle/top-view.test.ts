@@ -107,7 +107,7 @@ describe('UT-9813 図の res は段の間隔の 1.5 倍で、0.02 を下回ら�
   });
 });
 
-describe('UT-9814 画素は上の y ほど上の行に入り、丸めの分は端へ寄せ、origin は外接矩形の最小で回転 0', () => {
+describe('UT-9814 画素は上の y ほど上の行に入り、丸めの分は端へ寄せ、origin は外接矩形の最小で回転 0。RGB は黒', () => {
   const PTS = [[0, 0, 1], [3, 0, 4], [0, 3, 9], [1.6, 1.6, 16]] as const;
   it('UT-9814 a〜c', () => {
     const a = image(PTS, 2, 1);
@@ -231,6 +231,17 @@ describe('UT-9822 buildTopView はノードの間で止める印を見て、止�
     const second = vi.fn(async () => (reads++, [0, 0, 0]));
     expect(await buildTopView(source({ nodes: [node('r', 1), node('r0', 1)], readNode: second, stopping: () => reads > 0 }))).toBeNull();
     expect(second.mock.calls.map((c: unknown[]) => c[0])).toEqual(['r']);
+  });
+});
+
+describe('UT-9850 buildTopView は最後のノードを読んだ後も、図を作る前と PNG にする前に止める印を見て、止めるなら null を返す', () => {
+  it('UT-9850 a・b', async () => {
+    let reads = 0;
+    const read = async () => (reads++, [0, 0, 0]);
+    expect(await buildTopView(source({ nodes: [node('r', 1)], readNode: read, stopping: () => reads > 0 }))).toBeNull();
+    let calls = 0;
+    // 1 回目(ノードの前)は通し、2 回目(finish の前)は通し、3 回目(PNG の前)で止める。
+    expect(await buildTopView(source({ nodes: [node('r', 1)], readNode: async () => [0, 0, 0], stopping: () => ++calls > 2 }))).toBeNull();
   });
 });
 

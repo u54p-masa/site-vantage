@@ -351,7 +351,7 @@ describe('UT-9848 要約の topView のデータセットは GRIDMAP_PATH を返
     // 答えが来るまで probe は待つ(地図は全部を読み終えてから出る)。
     let probed = false;
     const probing = session.probe(1, { prefixPath: GRIDMAP_PATH }).then((p) => ((probed = true), p));
-    await Promise.resolve();
+    await new Promise<void>((r) => setTimeout(r, 0));
     expect(probed).toBe(false);
     answer(TOP_VIEW_FILES);
     expect(await probing).toEqual({ size: TOP_VIEW_FILES.png.length, etag: null });

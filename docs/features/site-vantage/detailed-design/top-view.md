@@ -40,7 +40,7 @@
 - `encodeRgbaPng(width, height, rgba)`: 8 ビット RGBA・インターレース無しの PNG(各行のフィルタは 0、IDAT は `node:zlib` の `deflateSync`、CRC は `crc32`)。`sharp` を読み取りプロセスへ持ち込まないため自前で書く。戻りは PNG だけの `ArrayBuffer` を持つ `Uint8Array`(worker から所有権を移せる)。
 - `topViewYaml(resolution, origin)`: `resolution: <数>\norigin: [<x>, <y>, <z>]\n`。数は `String(n)` のまま(負の数・`1e-7` のような指数の形も)。`parseGridmapYaml`(§21.3.2)が読む 2 行だけで、読み戻すと同じ値になる(UT-9827)。
 - `cloudSpacing(metadataText)`: metadata.json の `spacing` が正の有限の数ならそれ、でなければ `boundingBox` の最も長い辺 ÷ `TOP_VIEW_SPACING_DIVISOR`(PotreeConverter 2.0 の決まり)。`boundingBox` の `min`・`max` が 3 つの有限の数でなければ、`spacing` によらず投げる(bundle-editor の `readCloudExtras` と同じ。結果は `failed`)。JSON として読めなくても投げる(UT-9828)。
-- `buildTopView(source: TopViewSource): Promise<TopViewOutcome | null>`: `TopViewSource` は `nodes`(名前と点の数)・`spacing`・`scale`・`offset`・`floorZ`・`readNode(name, pointCount): Promise<ArrayLike<number>>`(ノードの整数の座標)・`stopping()`。`pickTopViewNodes` で選んだノードを順に読み(ノードの間で `stopping()` を見て、真なら `null` を返し以後を読まない)、`TopViewCanvas` に足して `finish` する。
+- `buildTopView(source: TopViewSource): Promise<TopViewOutcome | null>`: `TopViewSource` は `nodes`(名前と点の数)・`spacing`・`scale`・`offset`・`floorZ`・`readNode(name, pointCount): Promise<ArrayLike<number>>`(ノードの整数の座標)・`stopping()`。`pickTopViewNodes` で選んだノードを順に読み(ノードの間と、`finish`・PNG の符号化の前に `stopping()` を見て、真なら `null` を返し以後を読まない)、`TopViewCanvas` に足して `finish` する。
   - `TopViewOutcome` = `{ t: 'done'; png; resolution; origin }` | `{ t: 'empty' }`(高さの範囲に点が無い) | `{ t: 'failed' }`(1 ノードでも読めない・どこかで投げた。欠けた図を出さない)。
 
 #### 76.1.3. worker と束(`top-view-host.ts`・`top-view-worker.ts`)
@@ -69,6 +69,8 @@
 | `src/main/bundle/reader-client.ts` | `BundleReaderClient.topView`、`topViewFailed` を記録へ |
 | `src/main/bundle/bundle-session.ts` | `gridmapPath`・`probe`・`fetchTo` を上面図で答える |
 | `src/main/safe-log.ts` | 記録の事象 `topViewFailed` |
+
+各データセットの上面図の PNG は、読み取りプロセス(`TopViewQueue` の控え)・main(`BundleSession` の控え)・レンダラ側の地図(`viewer-service` の `site.maps`)の 3 か所に、bundle を閉じるまで持たれる。画像は小さいので、読み取りプロセスの控えを手渡しで空けるような手間は掛けない(受け入れたトレードオフ)。
 
 #### 76.2.1. 作る条件・材料と順(`TopViewQueue`)
 

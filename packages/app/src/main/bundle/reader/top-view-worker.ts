@@ -16,7 +16,7 @@ async function main(): Promise<void> {
   let cloud: PotreeCloud | null = null;
   let result: TopViewFromWorker | null;
   try {
-    const opened = await PotreeCloud.open(data.metadataText, Buffer.from(data.hierarchyBytes), data.octreePath);
+    const opened = await PotreeCloud.open(data.metadataText, Buffer.from(data.hierarchyBytes.buffer, data.hierarchyBytes.byteOffset, data.hierarchyBytes.byteLength), data.octreePath);
     cloud = opened;
     result = await buildTopView({
       nodes: opened.nodes,
