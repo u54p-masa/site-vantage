@@ -107,7 +107,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 | `checkOutput`(`id`・`output`) | `outputChecked`(`check: ReaderOutputCheck`)か `failed`。書き出しの出力先の確かめ(§73.2) |
 
 - `BundleFileRef` の位置: `dataset` は `summary.datasets`、`pano` は `datasets[dataset].panoramas`、`map` は `summary.tiledMaps` の位置。
-- 要約: 中身の種類 `kind`(`'bundle' | 'nvd'`。§75.1.1)。データセットの行は `dataset.json` の name(空ならフォルダ名)、`site_transform`(r11…tz)、点群の metadata のバイト列と `hierarchy.bin`・`octree.bin` の解凍後の大きさと解凍済みか(`ready`)、パノラマ(`info.list` の番号・`.nvr` の大きさ・core の `sitePosition`・`siteQuaternion`・`siteFootprint`・hidden。不明は false)、グリッドマップの 2 ファイルの大きさ。階は core の `readSiteModel`(`building` は `buildingName`)、カラーの地図は `readSiteMaps` で階と対応したものだけ(`floor` は階の位置、`size` は `maps-<floor_id>.nvr` の解凍後の大きさ)。
+- 要約: 中身の種類 `kind`(`'bundle' | 'nvd'`。§75.1.1)。データセットの行は `dataset.json` の name(空ならフォルダ名)、`site_transform`(r11…tz)、点群の metadata のバイト列と `hierarchy.bin`・`octree.bin` の解凍後の大きさと解凍済みか(`ready`)、パノラマ(`info.list` の番号・`.nvr` の大きさ・core の `sitePosition`・`siteQuaternion`・`siteFootprint`・hidden。不明は false)、グリッドマップの 2 ファイルの大きさ、上面図を作るか(`topView`。上面図は §76.2)。階は core の `readSiteModel`(`building` は `buildingName`)、カラーの地図は `readSiteMaps` で階と対応したものだけ(`floor` は階の位置、`size` は `maps-<floor_id>.nvr` の解凍後の大きさ)。
 - 警告は文字列で返す: core の警告は `<code> <params の JSON>`、読めない `site_model.json` は `SITE_MODEL_UNREADABLE {"entry":…}`、読めない `info.xml` は `SITE_MAP_INFO_UNREADABLE {"entry":…}`(bundle-editor のアプリと同じ名前)。先頭の語がコードで、main は件数とコードだけを記録に出す(§72.6.4)。
 - 要約は bundle の名前(`bundle_<serial>.json` の `name`)を持たない(main の誰も使わない。入口の行の名前はファイル名。§72.6.2)。
 
@@ -171,7 +171,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 
 #### 72.5.3. `BundleSession` の当てはめ
 
-`new BundleSession({ handle, summary, reader, gate, onDecompressed? })`。`reader` は `BundleReaderClient` の `read`・`close`、`gate` は IVION のサイトと同じ読みの門(`ReadGate`)。ディスクのキャッシュは通さない(手元のファイルを二重に持たない)。
+`new BundleSession({ handle, summary, reader, gate, onDecompressed? })`。`reader` は `BundleReaderClient` の `read`・`close`・`topView`(上面図。§76.2.5)、`gate` は IVION のサイトと同じ読みの門(`ReadGate`)。ディスクのキャッシュは通さない(手元のファイルを二重に持たない)。
 
 | 口 | 動き |
 |---|---|
@@ -182,7 +182,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 | `probe(datasetId, ref)` | `ref` を `BundleFileRef` に引き、`{ size, etag: null }` を返す。引けなければ `notFound` |
 | `fetchTo(datasetId, ref, offset, size, sink, signal)` | `sink.reset()` → `reader.read` → `sink.write`。`{ length, sha256, etag: null, total: ファイルの大きさ }` を返す。門は通さない |
 | `ref` の引き方 | `{ layer: 'cloud', file }` → `cloud`(`datasetId` のデータセット)。`{ storagePath }` → `rows.panoByPath`(行のデータセットと `datasetId` が違えば `notFound`)。`{ prefixPath }` → `GRIDMAP_PATH`(`maps/map.2cm.png`)なら `gridmap` の `png`、`gridmapYamlPath(GRIDMAP_PATH)` なら `yaml`。`{ sitePath }` → `rows.mapByPath` |
-| `gridmapPath(id)` | グリッドマップを持つデータセットは `GRIDMAP_PATH`、ほかは null |
+| `gridmapPath(id)` | グリッドマップを持つデータセットは `GRIDMAP_PATH`、ほかは null。要約の `topView` のデータセットも `GRIDMAP_PATH` で、`probe`・`fetchTo` は上面図で答える(上面図は §76.2) |
 | `readApi(kind)` | `images`・`tiled_maps`・`site_model` は `rows` の本文。`pois`・`poi_types`・`poi_type_groups` は `[]` の本文 |
 | `readSiteModel` | `rows.siteModelBody` を、IVION と同じ `parseSiteModel` で解く |
 | `readGeoRef` | null |

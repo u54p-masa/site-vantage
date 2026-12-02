@@ -56,3 +56,58 @@
 - 束: `scripts/build.ts` が重なりの整理の worker と同じ設定(`ESM_REQUIRE_BANNER`)で `dist/main/top-view-worker.mjs` を作る。`scripts/package/verify.ts` の `APP_FILES` に入れる(UT-9835)。束は `potree-cloud.ts`・`node-codec.ts` を辿り、`sharp` を辿らない(UT-9834)。束ねた実物の worker を見本の NVD の点群で流すと、黒の画素の `done` を返す(UT-9833)。
 
 作る順・結果の持ち方・読み取りプロセスの要求・main の出し方は §76.2、E2E は §76.3。
+
+### 76.2. 作る順と出し方
+
+読み取りプロセスが、開いた後に印のあるデータセットの上面図を 1 つずつ作ってメモリに持ち(ファイルに残さない。作業フォルダにも書かない)、main の要求 `topView` に PNG と YAML のバイト列で答える。main の `BundleSession` はそれを占有地図の口(§72.5.3 の `gridmapPath`・`probe`・`fetchTo`)で返すので、レンダラ・`viewer-service`・`gridmap.ts` は変えない。
+
+| ファイル | 持つもの |
+|---|---|
+| `src/main/bundle/reader/top-view-queue.ts` | `TopViewQueue`(作る順と結果の持ち方)・`TopViewQueueOptions`・`TopViewFailure` |
+| `src/main/bundle/reader-protocol.ts` | `BundleSummaryDataset.topView`・`TopViewFiles`・要求と知らせの型 |
+| `src/main/bundle/reader/bundle-reader.ts` | 要約の印、列を作る(`#topViewQueue`)・`start`、要求 `topView`、`#close` で止める、差し込み口 `BundleReaderDeps.topViewSpawn` |
+| `src/main/bundle/reader-client.ts` | `BundleReaderClient.topView`、`topViewFailed` を記録へ |
+| `src/main/bundle/bundle-session.ts` | `gridmapPath`・`probe`・`fetchTo` を上面図で答える |
+| `src/main/safe-log.ts` | 記録の事象 `topViewFailed` |
+
+#### 76.2.1. 作る条件・材料と順(`TopViewQueue`)
+
+- **作る条件**: 要約の `BundleSummaryDataset.topView` = 占有地図が無い(`gridmap === null`)・点群がある・パノラマが 1 枚以上。階・サイトの地図(カラーの地図)では決めない(設計 §9 の 25)。見本の NVD は真、占有地図のある NVD・見本の bundle・パノラマの無いデータセットは偽(UT-9839)。
+- **列を作る時と始める時**: `BundleReader` は開いた状態(`OpenState`)を組むときに、印のある位置の列で `TopViewQueue` を作る(無ければ作らない。`OpenState.topView` は null)。`opened` を送って解凍を始めた直後に `start()` する。取り消された `open` は始めない。列を先に作るので、`opened` の直後に届いた `topView` の要求も列で待てる。
+- **材料**(`prepare(position)`): 床の高さは core のデータセットの全パノラマ(`bundle.datasets[位置].panoramas` の `position`・`footprint`。**データセット座標**で、点群と同じ座標)の `topViewFloorZ`。要約の `panoramas` はサイト座標(`sitePosition`・`siteFootprint`)なので使わない(UT-9844 は `tz` を 7 に動かした bundle で、床の高さが core のデータセット座標の中央値のままなのを確かめる)。床の高さが `null` なら `null`(記録しない)。そのデータセットの解凍(`cloud.ready`)を待ち、要約の `cloud.metadata` の文字、作業フォルダの `workFileName(位置, 'hierarchy')` の中身、`workFileName(位置, 'octree')` のパスで `TopViewWorkerData` を作る。
+- **`new TopViewQueue({ positions, prepare, host, failed })`**: `host` は `TopViewHost(topViewSpawn)`(§76.1.3)の `build`・`shutdown`・`stopped`。
+  - `start()`: 位置の順に 1 つずつ: `prepare` → `host.build` → 結果をその位置の答えにする。前の位置が終わるまで次の `prepare`・`build` を呼ばない。2 度目からは何もしない(UT-9836)。
+  - 結果: `done` は `{ png, yaml }`(`yaml` は `topViewYaml(resolution, origin)` の UTF-8)。`empty`・`failed` は `null` で `failed(位置, 'empty' | 'failed')`。`prepare` が投げた(解凍の失敗)は `null` で `failed(位置, 'cloud')`、次の位置へ進む。`prepare` の `null` は記録せず `null`(UT-9837)。
+  - `get(position)`: その位置の答えの `Promise`(作り終えるまで待つ。`start` の前に頼んでもよい)。同じ位置は何度頼んでも同じ答え(作り直さない)。列に無い位置は `null`。
+  - `shutdown()`: 止めた印を立て、待っている `get` を全部 `null` で終え、`host.shutdown()` だけを待つ。解凍を待っている `prepare` は待たない(閉じるときに解凍の拒否は bundle を閉じた後に来るので、待つと閉じが止まる)。止めた後は残りを作らず、止めたことによる失敗(後から投げた `prepare`・止めた worker の `failed`)は `failed` に渡さない(UT-9838)。
+
+#### 76.2.2. 読み取りプロセスの要求と知らせ
+
+| main → 読み取り(`ToReader`) | 読み取り → main(`FromReader`) |
+|---|---|
+| `topView`(`id`・`dataset`: 要約の位置) | `topView`(`id`・`files: TopViewFiles \| null`)か `failed` |
+| — | `topViewFailed`(`dataset`・`reason: 'empty' \| 'failed' \| 'cloud'`)。作れなかったときに 1 度だけ、答えより先に送る頼まれない知らせ |
+
+- `TopViewFiles { png: Uint8Array; yaml: Uint8Array }`(占有地図の 2 つのファイルと同じ形)。1 回の往復で両方を返す(`probe` が大きさを知るため)。
+- 答えは作り終えるまで待つ(解凍の後に作るので、点群の大きいデータセットは遅い)。待っている間も、ほかの要求(点群の `read` など)は今までどおり来た順に答える(要求は待ち行列に並べない。§72.3.3。UT-9840)。
+- 開いていない・位置が整数でない・印の無い位置は `failed` の `invalid`(UT-9841)。
+- 作れなかったデータセット(`files: null`)は、地図の無いデータセットと同じ扱い(`noMap`)になり、記録に残すだけで画面の知らせは出さない(UT-9843)。
+
+#### 76.2.3. 閉じる
+
+- `#close` は、重なりの整理(§74.2.5)と上面図の列の `shutdown` を **並べて**(`Promise.all`)待ってから bundle を閉じる。それぞれ止まるのを待つのは `OVERLAP_CLOSE_MS`・`TOP_VIEW_STOP_TIMEOUT_MS`(どちらも 2,000 ms)までなので、両方が止まらなくても main の `READER_CLOSE_TIMEOUT_MS`(3 秒)の内に `closed` を送る(1 つずつ待つと 4 秒になる。UT-9845)。
+- 作っている途中の worker には `stop` が届き、待っている `topView` の要求は今の `#pending` の作りで `failed` の `aborted` になり、止めたことによる `topViewFailed` は送らない(UT-9842)。
+
+#### 76.2.4. main の話し口(`BundleReaderClient`)
+
+- `topView(dataset, signal): Promise<TopViewFiles | null>`: 番号を付けて `topView` を送り、同じ番号の `topView` の `files` を返す。`failed` は `readerFailure` で投げる。`signal` で切ると `cancel` を送り `aborted`(`read` と同じ。UT-9846)。
+- `topViewFailed` は記録に出す: `safeLog('topViewFailed', { datasetId: dataset + 1, codes: [理由の大文字] })`(`[site-vantage] topViewFailed dataset=<ID> codes=EMPTY|FAILED|CLOUD`)。ログの出口は `safeLog` だけ(§5.8)。`close` の後は出さない(`extract`・`overlap` と同じ。UT-9847)。
+
+#### 76.2.5. main の出し方(`BundleSession`)
+
+- `reader` は `BundleReaderClient` の `read`・`close`・`topView`。
+- `gridmapPath(id)`: 占有地図か `topView` のあるデータセットは `GRIDMAP_PATH`、ほかは `null`。
+- `probe`・`fetchTo` の `{ prefixPath }` が `topView` のデータセットのとき: `GRIDMAP_PATH` は上面図の PNG、`gridmapYamlPath(GRIDMAP_PATH)` は YAML で答える(ほかのパスは `notFound`)。
+  - 読み取りプロセスへはデータセットごとに **1 度だけ** `topView` を頼んで `Promise` を控え、閉じるまで使い回す。頼むときの `signal` はセッションの(閉じると切れる)もので、最初の呼び手のものではない(呼び手が切っても控えを壊さない)。
+  - `probe` は答えが来るまで待ち(地図は全部を読み終えてから出る)、大きさは控えのバイト列の長さ。`fetchTo` は控えのバイト列の範囲を `sink` へ書く(範囲の検査は読み取りプロセスの `read` と同じで、外・負・整数でないは `invalid`)。待ちは呼び手の `signal` で切れる(`aborted`)。
+  - 答えが `null` なら `notFound`(地図の無いデータセットと同じ。UT-9848・UT-9849)。閉じた後は今までどおり `aborted`。

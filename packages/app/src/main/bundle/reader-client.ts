@@ -1,8 +1,9 @@
-// main の側の、読み取りプロセスとの話し口(詳細設計 §72.5.1・§73.2)。要求に番号を付けて送り、同じ番号の応答で Promise を終える。
+// main の側の、読み取りプロセスとの話し口(詳細設計 §72.5.1・§73.2・§76.2.4)。要求に番号を付けて送り、同じ番号の応答で Promise を終える。
 // 読み取りプロセスが応答の前に終わったら、待っている要求を invalid で終える(アプリは落とさない)。
 import type { ReaderOverlapMessage } from '../../shared/overlap-api.ts';
 import { IvionError } from '../ivion-client.ts';
-import type { BundleFileRef, BundleSummary, FromReader, ReaderError, ReaderOutputCheck, ReaderProjectState, ToReader } from './reader-protocol.ts';
+import { safeLog } from '../safe-log.ts';
+import type { BundleFileRef, BundleSummary, FromReader, ReaderError, ReaderOutputCheck, ReaderProjectState, ToReader, TopViewFiles } from './reader-protocol.ts';
 
 /** close を送ってから closed か終わりを待つ時間。過ぎたら kill する(§72.5.1)。 */
 export const READER_CLOSE_TIMEOUT_MS = 3000;
@@ -41,7 +42,7 @@ export function readerFailure(error: ReaderError): IvionError {
 }
 
 interface Pending {
-  readonly expect: 'opened' | 'bytes' | 'project' | 'saved' | 'outputChecked';
+  readonly expect: 'opened' | 'bytes' | 'project' | 'saved' | 'outputChecked' | 'topView';
   /** 真なら failed の応答も resolve へ渡す(呼び手が core の符号を読む。checkOutput だけ。§73.2.4)。 */
   readonly acceptFailed: boolean;
   resolve(message: FromReader): void;
@@ -90,6 +91,11 @@ export class BundleReaderClient {
 
   read(file: BundleFileRef, offset: number, length: number, signal: AbortSignal): Promise<Uint8Array> {
     return this.#request('bytes', (id) => ({ t: 'read', id, file, offset, length }), signal).then((m) => (m as Extract<FromReader, { t: 'bytes' }>).bytes);
+  }
+
+  /** データセット(要約の位置)の上面図(§76.2.4)。作り終えるまで待つ。作れなければ null。signal で切ると cancel を送り aborted。 */
+  topView(dataset: number, signal: AbortSignal): Promise<TopViewFiles | null> {
+    return this.#request('topView', (id) => ({ t: 'topView', id, dataset }), signal).then((m) => (m as Extract<FromReader, { t: 'topView' }>).files);
   }
 
   /** 開いている bundle の隣のプロジェクトのファイルを読む(§73.2)。path は表示のためのパス。 */
@@ -208,6 +214,7 @@ export class BundleReaderClient {
       case 'project':
       case 'saved':
       case 'outputChecked':
+      case 'topView':
         this.#settle(message.id, message, null);
         return;
       case 'failed':
@@ -219,6 +226,10 @@ export class BundleReaderClient {
         return;
       case 'overlap':
         if (!this.#closing) this.#onOverlap(message);
+        return;
+      case 'topViewFailed':
+        // 記録に残すだけ(画面には出さない。§76.2.4)。データセットは ID(位置 + 1)、理由はコード。
+        if (!this.#closing) safeLog('topViewFailed', { datasetId: message.dataset + 1, codes: [message.reason.toUpperCase()] });
         return;
       case 'closed':
         this.#clearCloseTimer();

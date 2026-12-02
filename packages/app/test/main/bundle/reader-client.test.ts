@@ -386,3 +386,59 @@ describe('UT-9765 overlapStart・overlapHidden は番号なしで送り、overla
     }).not.toThrow();
   });
 });
+
+describe('UT-9846 topView は番号とデータセットの位置を送り、答えの files を返す。signal で切ると cancel を送り aborted で終わる(詳細設計 §76.2.4)', () => {
+  it('UT-9846 a files と null', async () => {
+    const child = new ManualChild();
+    const client = new BundleReaderClient(child, () => undefined);
+    const asking = client.topView(2, new AbortController().signal);
+    expect(child.sent.at(-1)).toEqual({ t: 'topView', id: expect.any(Number), dataset: 2 });
+    const files = { png: new Uint8Array([0x89, 0x50]), yaml: new TextEncoder().encode('resolution: 0.05\n') };
+    child.emit({ t: 'topView', id: lastId(child), files });
+    expect(await asking).toEqual(files);
+    const none = client.topView(0, new AbortController().signal);
+    child.emit({ t: 'topView', id: lastId(child), files: null });
+    expect(await none).toBeNull();
+    const refused = client.topView(1, new AbortController().signal);
+    child.emit({ t: 'failed', id: lastId(child), error: { kind: 'invalid' } });
+    expect(await kindOf(refused)).toBe('invalid');
+  });
+
+  it('UT-9846 b 切る', async () => {
+    const child = new ManualChild();
+    const client = new BundleReaderClient(child, () => undefined);
+    const controller = new AbortController();
+    const asking = client.topView(0, controller.signal);
+    const id = lastId(child);
+    controller.abort();
+    expect(child.sent.at(-1)).toEqual({ t: 'cancel', id });
+    expect(await kindOf(asking)).toBe('aborted');
+    child.emit({ t: 'topView', id, files: null });
+  });
+});
+
+describe('UT-9847 topViewFailed は記録(safeLog の topViewFailed。データセットの ID と理由のコード)に出し、close の後は出さない(詳細設計 §76.2.4)', () => {
+  it('UT-9847 3 つの理由と close の後', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const child = new ManualChild();
+      const client = new BundleReaderClient(child, () => undefined);
+      child.emit({ t: 'topViewFailed', dataset: 0, reason: 'empty' });
+      child.emit({ t: 'topViewFailed', dataset: 1, reason: 'failed' });
+      child.emit({ t: 'topViewFailed', dataset: 2, reason: 'cloud' });
+      await vi.waitFor(() => expect(errors).toHaveBeenCalledTimes(3));
+      expect(errors.mock.calls.map(([line]) => String(line))).toEqual([
+        '[site-vantage] topViewFailed dataset=1 codes=EMPTY',
+        '[site-vantage] topViewFailed dataset=2 codes=FAILED',
+        '[site-vantage] topViewFailed dataset=3 codes=CLOUD',
+      ]);
+      client.close();
+      child.emit({ t: 'topViewFailed', dataset: 0, reason: 'failed' });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(errors).toHaveBeenCalledTimes(3);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+});

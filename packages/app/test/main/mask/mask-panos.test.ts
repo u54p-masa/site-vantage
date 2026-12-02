@@ -14,6 +14,7 @@ const dataset = (folder: string, panoramaFormat: BundleSummaryDataset['panoramaF
   cloud: cloud ? { metadata: new Uint8Array(), hierarchySize: 1, octreeSize: 1, ready: true } : null,
   panoramas,
   gridmap: null,
+  topView: false,
 });
 
 describe('UT-9521 maskPanosOf は .nvr のある地点を表示の一覧と同じ imageId で並べ、点群の無いデータセットと型の分からないデータセットの地点も入れる', () => {

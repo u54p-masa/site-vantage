@@ -14,6 +14,8 @@ import type { BundleFileRef, BundleSummary, FromReader, ReaderError } from '../.
 import { Bundle } from '../../../src/main/bundle/reader/be-read.ts';
 import { BundleReader, type BundleReaderDeps } from '../../../src/main/bundle/reader/bundle-reader.ts';
 import type { OverlapToWorker, OverlapWorkerData, OverlapWorkerLike } from '../../../src/main/bundle/reader/overlap-host.ts';
+import type { TopViewFromWorker, TopViewToWorker, TopViewWorkerData, TopViewWorkerLike } from '../../../src/main/bundle/reader/top-view-host.ts';
+import { encodeRgbaPng, topViewFloorZ, topViewYaml } from '../../../src/main/bundle/reader/top-view.ts';
 import { BUNDLE_WORK_LIMIT_BYTES, WORK_FREE_MARGIN_BYTES, WorkStore } from '../../../src/main/bundle/reader/work-store.ts';
 import { useTmp } from '../helpers.ts';
 
@@ -562,11 +564,12 @@ describe('UT-9518 要約のデータセットに、bundle の中のフォルダ�
   });
 });
 
-/** 見本のデータセットのフォルダを map-room-b へ写して、点群を 2 つにした bundle(重なりの整理。§74.2)。 */
-function twoClouds(): Buffer {
+/** 見本のデータセットのフォルダを map-room-b へ写して、点群を 2 つにした bundle(重なりの整理。§74.2)。drop が真のエントリ(と写し)は入れない。 */
+function twoClouds(drop: (name: string) => boolean = () => false): Buffer {
   const input: Record<string, Uint8Array> = {};
   const b = `${folder()}-b`;
   for (const [name, bytes] of sample.files) {
+    if (drop(name)) continue;
     input[name] = new Uint8Array(bytes);
     if (name.startsWith(`${folder()}/`)) input[`${b}/${name.slice(folder().length + 1)}`] = new Uint8Array(bytes);
   }
@@ -743,5 +746,242 @@ describe('UT-9758 束ねた実物の worker で数え終え、.overlap.bin を 1
     // キャッシュの全部の段を読んだので、最初の結果から数え終えた段が総数で、書き直さない。
     expect(second.find((m) => m.state === 'counting' || m.state === 'done')!.levelsDone).toBe(total);
     expect(statSync(cache).mtimeMs).toBe(written);
+  });
+});
+
+/** 上面図の worker の同じスレッドの代役(§76.2)。reply で結果を返して終わる。stuck なら stop でも terminate でも終わらない。 */
+class TopViewStub extends EventEmitter {
+  readonly posted: TopViewToWorker[] = [];
+  terminated = false;
+  readonly data: TopViewWorkerData;
+  readonly stuck: boolean;
+  constructor(data: TopViewWorkerData, stuck: boolean) {
+    super();
+    this.data = data;
+    this.stuck = stuck;
+  }
+  postMessage(message: TopViewToWorker): void {
+    this.posted.push(message);
+    if (message.t === 'stop' && !this.stuck) queueMicrotask(() => this.emit('exit', 0));
+  }
+  terminate(): Promise<number> {
+    this.terminated = true;
+    return Promise.resolve(1);
+  }
+  reply(outcome: TopViewFromWorker): void {
+    this.emit('message', outcome);
+    queueMicrotask(() => this.emit('exit', 0));
+  }
+}
+
+/** 代役の PNG(1 画素の黒。PNG の印を確かめるためだけで、図の中身の証にはしない。実物の worker は UT-9833)。 */
+const STUB_DONE: TopViewFromWorker = { t: 'done', png: encodeRgbaPng(1, 1, new Uint8Array([0, 0, 0, 255])), resolution: 0.04, origin: [-2, 3.5, 0] };
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** 上面図の代役を差し込んだ harness。auto を渡せば起こされた代役がすぐ答える。 */
+function topViewHarness(opts: { readonly auto?: TopViewFromWorker; readonly stuck?: boolean; readonly deps?: BundleReaderDeps } = {}) {
+  const workers: TopViewStub[] = [];
+  const h = harness({
+    ...opts.deps,
+    topViewSpawn: (data) => {
+      const worker = new TopViewStub(data, opts.stuck === true);
+      workers.push(worker);
+      if (opts.auto !== undefined) {
+        const outcome = opts.auto;
+        queueMicrotask(() => worker.reply(outcome));
+      }
+      return worker as unknown as TopViewWorkerLike;
+    },
+  });
+  let nextId = 500;
+  const topView = async (dataset: number): Promise<Extract<FromReader, { id: number }>> => {
+    const id = nextId++;
+    void h.reader.handle({ t: 'topView', id, dataset });
+    return h.reply(id);
+  };
+  const spawned = () => vi.waitFor(() => expect(workers).toHaveLength(1), { timeout: 20_000 }).then(() => workers[0]!);
+  return { ...h, workers, topView, spawned };
+}
+
+/** 占有地図を除いた見本の bundle の名前。 */
+const GRIDMAP_ENTRIES = ['map-room/maps/map.2cm.png', 'map-room/maps/map.2cm.yaml'];
+
+describe('UT-9839 要約の topView は、占有地図が無く点群とパノラマがあるデータセットだけ真(詳細設計 §76.2.1)', () => {
+  it('UT-9839 見本の NVD は真、占有地図のある NVD と見本の bundle は偽', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
+    const a = topViewHarness();
+    expect((await a.summaryOf(place(nvd.bytes, 'site.nvd'))).datasets.map((d) => d.topView)).toEqual([true]);
+    await a.close();
+    const withMap = await makeSampleNvd({ gridmap: true });
+    const b = topViewHarness();
+    expect((await b.summaryOf(place(withMap.bytes, 'site.nvd'))).datasets.map((d) => d.topView)).toEqual([false]);
+    await b.extractDone();
+    await b.close();
+    expect(b.workers).toEqual([]);
+    const c = topViewHarness();
+    expect((await c.summaryOf(place())).datasets.map((d) => d.topView)).toEqual([false]);
+    await c.close();
+    // 点群はあるがパノラマの無いデータセット(重なりの 2 つ目)は偽。
+    const overlap = await makeSampleBundle({ overlap: true, omit: GRIDMAP_ENTRIES });
+    const d = topViewHarness();
+    expect((await d.summaryOf(place(overlap.bytes))).datasets.map((x) => x.topView)).toEqual([true, false]);
+    await d.close();
+  });
+});
+
+describe('UT-9840 topView の要求に、解凍が済んでから作った PNG と YAML が届き、作っている間も点群の read は答える(詳細設計 §76.2.2)', () => {
+  it('UT-9840 見本の NVD', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
+    const h = topViewHarness();
+    const where = place(nvd.bytes, 'site.nvd');
+    await h.summaryOf(where);
+    const asking = h.topView(0);
+    const worker = await h.spawned();
+    // 起こすのは解凍が済んだ後で、材料は作業フォルダのファイル。
+    expect(h.messages.some((m) => m.t === 'extract' && m.state === 'done')).toBe(true);
+    expect(worker.data.metadataText).toBe(nvd.files.get(`${SAMPLE_NVD_FOLDER}/cloud/metadata.json`)!.toString('utf8'));
+    expect(Buffer.from(worker.data.hierarchyBytes).equals(nvd.files.get(`${SAMPLE_NVD_FOLDER}/cloud/hierarchy.bin`)!)).toBe(true);
+    expect(worker.data.octreePath.startsWith(where.workRoot)).toBe(true);
+    expect(worker.data.octreePath.endsWith('d0-octree.bin')).toBe(true);
+    // 作っている間(代役が答えない)も点群の読みは答える。
+    expect(await h.bytes({ kind: 'cloud', dataset: 0, file: 'hierarchy' }, 0, 8)).toEqual(nvd.files.get(`${SAMPLE_NVD_FOLDER}/cloud/hierarchy.bin`)!.subarray(0, 8));
+    expect(h.messages.some((m) => m.t === 'topView')).toBe(false);
+    worker.reply(STUB_DONE);
+    const m = await asking;
+    if (m.t !== 'topView' || m.files === null) throw new Error(`上面図でない: ${JSON.stringify(m)}`);
+    expect(Array.from(m.files.png.subarray(0, 8))).toEqual(PNG_SIGNATURE);
+    expect(new TextDecoder().decode(m.files.yaml)).toBe(topViewYaml(0.04, [-2, 3.5, 0]));
+    // 2 度目は作り直さずに同じものを返す。
+    const again = await h.topView(0);
+    expect(again.t === 'topView' && again.files !== null && Buffer.from(again.files.png).equals(Buffer.from(m.files.png))).toBe(true);
+    expect(h.workers).toHaveLength(1);
+    expect(h.messages.some((x) => x.t === 'topViewFailed')).toBe(false);
+    await h.close();
+  });
+});
+
+describe('UT-9841 topView の印の無い位置・知らない位置・開いていないときの topView は failed(invalid)(詳細設計 §76.2.2)', () => {
+  it('UT-9841 見本の bundle の 0・NVD の 1・開く前', { timeout: 120_000 }, async () => {
+    const before = topViewHarness();
+    expect(failedError(await before.topView(0))).toEqual({ kind: 'invalid' });
+    const h = topViewHarness();
+    await h.summaryOf(place());
+    expect(failedError(await h.topView(0))).toEqual({ kind: 'invalid' });
+    await h.close();
+    const nvd = await makeSampleNvd();
+    const n = topViewHarness({ auto: STUB_DONE });
+    await n.summaryOf(place(nvd.bytes, 'site.nvd'));
+    expect(failedError(await n.topView(1))).toEqual({ kind: 'invalid' });
+    expect(failedError(await n.topView(-1))).toEqual({ kind: 'invalid' });
+    expect(failedError(await n.topView(0.5))).toEqual({ kind: 'invalid' });
+    await n.close();
+  });
+});
+
+describe('UT-9842 作っている途中で close すると、代役に stop が届き、待っている topView は failed(aborted)で、closed が届く(詳細設計 §76.2.3)', () => {
+  it('UT-9842 見本の NVD', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
+    const h = topViewHarness();
+    await h.summaryOf(place(nvd.bytes, 'site.nvd'));
+    const asking = h.topView(0);
+    const worker = await h.spawned();
+    await h.close();
+    expect(worker.posted).toEqual([{ t: 'stop' }]);
+    expect(failedError(await asking)).toEqual({ kind: 'aborted' });
+    await settle();
+    expect(h.messages.at(-1)).toEqual({ t: 'closed' });
+    expect(h.messages.some((m) => m.t === 'topViewFailed' || m.t === 'topView')).toBe(false);
+  });
+});
+
+describe('UT-9843 代役が failed・empty を返すと topViewFailed が届き、答えは files: null(詳細設計 §76.2.2)', () => {
+  it.each<[TopViewFromWorker, 'failed' | 'empty']>([
+    [{ t: 'failed' }, 'failed'],
+    [{ t: 'empty' }, 'empty'],
+  ])('UT-9843 %j', { timeout: 120_000 }, async (outcome, reason) => {
+    const nvd = await makeSampleNvd();
+    const h = topViewHarness({ auto: outcome });
+    await h.summaryOf(place(nvd.bytes, 'site.nvd'));
+    const m = await h.topView(0);
+    expect(m).toEqual({ t: 'topView', id: m.id, files: null });
+    const failedAt = h.messages.findIndex((x) => x.t === 'topViewFailed');
+    expect(h.messages[failedAt]).toEqual({ t: 'topViewFailed', dataset: 0, reason });
+    // 記録の知らせは答えより先。
+    expect(failedAt).toBeLessThan(h.messages.indexOf(h.messages.find((x) => x.t === 'topView')!));
+    await h.close();
+  });
+
+  it('UT-9843 解凍に失敗したデータセットは cloud で、worker を起こさない', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
+    const h = topViewHarness({
+      deps: {
+        extract: async (zip, entry, dest) => {
+          if (entry.name.endsWith('octree.bin')) throw new Error('壊れた');
+          return zip.extractToFile(entry, dest);
+        },
+      },
+    });
+    await h.summaryOf(place(nvd.bytes, 'site.nvd'));
+    expect(await h.topView(0)).toMatchObject({ t: 'topView', files: null });
+    expect(h.messages.filter((x) => x.t === 'topViewFailed')).toEqual([{ t: 'topViewFailed', dataset: 0, reason: 'cloud' }]);
+    expect(h.workers).toEqual([]);
+    await h.close();
+  });
+});
+
+describe('UT-9844 床の高さは core のデータセット座標の全パノラマから決め、サイト座標の要約の地点を使わない(詳細設計 §76.2.1)', () => {
+  it('UT-9844 占有地図を除いた見本の bundle と、それを tz = 7 に動かしたもの', { timeout: 120_000 }, async () => {
+    const plain = await makeSampleBundle({ omit: GRIDMAP_ENTRIES });
+    const alignment = `${plain.datasetFolder}/alignment.json`;
+    const shifted = Buffer.from(
+      zipSync(
+        Object.fromEntries(
+          [...plain.files].map(([name, bytes]) => {
+            if (name !== alignment) return [name, new Uint8Array(bytes)];
+            const json = JSON.parse(bytes.toString('utf8')) as { site_transform: Record<string, number> };
+            return [name, new TextEncoder().encode(JSON.stringify({ site_transform: { ...json.site_transform, tz: 7 } }))];
+          }),
+        ),
+      ),
+    );
+    for (const bytes of [plain.bytes, shifted]) {
+      const where = place(bytes);
+      const core = await Bundle.open(where.path);
+      const expected = topViewFloorZ(core.datasets[0]!.panoramas);
+      await core.close();
+      expect(expected).not.toBeNull();
+      const h = topViewHarness({ auto: STUB_DONE });
+      const s = await h.summaryOf(where);
+      expect(s.datasets[0]!.topView).toBe(true);
+      expect(await h.topView(0)).toMatchObject({ t: 'topView', files: { png: expect.any(Uint8Array) } });
+      expect(h.workers[0]!.data.floorZ).toBe(expected);
+      await h.close();
+    }
+    // tz を動かした方は、サイト座標の要約の足元の z がデータセット座標の床の高さと違う(取り違えれば上の断言が落ちる)。
+    const h = topViewHarness();
+    const s = await h.summaryOf(place(shifted));
+    expect(s.datasets[0]!.panoramas.every((p) => p.floor !== null && p.floor[2] === 7)).toBe(true);
+    await h.close();
+  });
+});
+
+describe('UT-9845 close は重なりの整理と上面図の worker を並べて止め、どちらも止まらなくても 3 秒の内に closed を送る(詳細設計 §76.2.3)', () => {
+  it('UT-9845 止まらない 2 つの代役', { timeout: 30_000 }, async () => {
+    const overlapWorker = new StubWorker(true);
+    const spawnedOverlap: OverlapWorkerData[] = [];
+    const h = topViewHarness({ stuck: true, deps: { overlapSpawn: (d) => (spawnedOverlap.push(d), overlapWorker as unknown as OverlapWorkerLike) } });
+    const s = await h.summaryOf(place(twoClouds((name) => name.endsWith('maps/map.2cm.png') || name.endsWith('maps/map.2cm.yaml'))));
+    expect(s.datasets.map((d) => d.topView)).toEqual([true, true]);
+    const topView = await h.spawned();
+    await h.reader.handle({ t: 'overlapStart' });
+    await vi.waitFor(() => expect(spawnedOverlap).toHaveLength(1), { timeout: 20_000 });
+    const at = Date.now();
+    await h.close();
+    // 1 つずつ待てば 2 秒 + 2 秒になる。
+    expect(Date.now() - at).toBeLessThan(3000);
+    expect(topView.posted).toEqual([{ t: 'stop' }]);
+    expect(topView.terminated).toBe(true);
+    expect(overlapWorker.terminated).toBe(true);
+    expect(h.workers).toHaveLength(1);
   });
 });

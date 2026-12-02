@@ -3,6 +3,7 @@
 # タスク 1(UT-9809〜UT-9835): 計算・PNG・YAML・点の間隔・worker の起こし方と束(§76.1)。UT-9809〜UT-9824・UT-9829〜UT-9832 は bundle-editor の test-unit/nvd-top-view.yml の試験を移したもの(元の番号は各ケースの note の「移した元」)。
 # 移さない(色): bundle-editor の UT-2067〜UT-2071(色の上面図・色の割る数・白黒の PNG の sha256・colorPng・worker の色の配線)。色の上面図を持ち込まないため(設計 §9)。
 # タスク 1 で書き直した既存の試験: UT-330・UT-9464 a(esbuild の数 6 → 7)、UT-9337(banner を持つ束を bundle-reader・overlap-worker・top-view-worker の 3 つにした)。どれも test/scripts/build.test.ts。
+# タスク 2(UT-9836〜UT-9849): 作る順・要求・閉じる・main の出し方(§76.2)。書き直した既存の試験は無い。要約の型に topView を足したので、UT-9290(続き)(bundle-session.test.ts)と UT-9521(mask-panos.test.ts)の固定データに topView: false(と代役の reader に topView)を足した(断言は変えていない)。
 cases:
   - id: UT-9809
     type: blackbox
@@ -349,3 +350,171 @@ cases:
     implemented: true
     input: "scripts/build.ts の原文を読み、良い展開物から top-view-worker.mjs を消して verifyUnpacked"
     expected: "build.ts が reader の隣にその名前で出力し、APP_FILES に在り、消すと app の置き場の問題が 1 件で詳細に top-view-worker.mjs"
+  - id: UT-9836
+    type: blackbox
+    title: "TopViewQueue は位置の順に 1 つずつ作り、前が終わるまで次の build を呼ばず、start を 2 度呼んでも 1 度だけ作る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view-queue.ts の TopViewQueue.start・get"
+    design_ref: "detailed-design.md §76.2.1"
+    spec_file: packages/app/test/main/bundle/top-view-queue.test.ts
+    implemented: true
+    input: "位置 [0, 2] の列で start を 2 度、0 の build に答える前と後。start の前の get、列に無い位置の get"
+    expected: "0 に答えるまで build は 0 だけ、答えた後に 2。prepare も 0・2 の 1 度ずつ。start の前の get は作り終えてから答え、列に無い位置は null"
+  - id: UT-9837
+    type: blackbox
+    title: "get は done なら PNG と topViewYaml の UTF-8、empty・failed は null で failed に理由、prepare が投げたら cloud、prepare の null は記録しない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view-queue.ts の TopViewQueue"
+    design_ref: "detailed-design.md §76.2.1"
+    spec_file: packages/app/test/main/bundle/top-view-queue.test.ts
+    implemented: true
+    input: "host の代役が done(resolution 0.05・origin [-1.5, 2, 0])・empty・failed を返す、prepare が 0 で投げる、prepare が null"
+    expected: "done は { png, yaml: 'resolution: 0.05\\norigin: [-1.5, 2, 0]\\n' } で 2 度目も同じもの(build は 1 度)。empty・failed は null と failed(0, 理由)。投げたら null と failed(0, 'cloud') で 2 は作る。null は記録せず build を呼ばない"
+  - id: UT-9838
+    type: blackbox
+    title: "shutdown の後は残りを作らず get が null で failed を呼ばない。解凍を待つ prepare を待たず、host の shutdown だけを待つ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/top-view-queue.ts の TopViewQueue.shutdown"
+    design_ref: "detailed-design.md §76.2.1・§76.2.3"
+    spec_file: packages/app/test/main/bundle/top-view-queue.test.ts
+    implemented: true
+    input: "0 を作っている途中で shutdown、終わらない prepare の途中で shutdown してから prepare を投げさせる、host の shutdown を止めておく・start の前に shutdown"
+    expected: "待っている get は全部 null、2 は prepare も build もしない、failed は空。prepare を待たずに返り、後で投げても記録しない。host の shutdown が終わるまで返らず、止めた後の start は何も作らない"
+  - id: UT-9839
+    type: blackbox
+    title: "要約の topView は占有地図が無く点群とパノラマのあるデータセットだけ真"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の要約"
+    design_ref: "detailed-design.md §76.2.1"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "見本の NVD、makeSampleNvd({ gridmap: true })、見本の bundle、占有地図を除いた makeSampleBundle({ overlap: true })"
+    expected: "[true]、[false](代役を起こさない)、[false]、[true, false](パノラマの無い 2 つ目は偽)"
+  - id: UT-9840
+    type: blackbox
+    title: "topView の要求に、解凍が済んでから作った PNG と YAML が届き、作っている間も点群の read は答える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の topView・#topViewQueue"
+    design_ref: "detailed-design.md §76.2.2"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "見本の NVD を topViewSpawn の同じスレッドの代役で開き、{ t: 'topView', dataset: 0 }。代役は止めておき、その間に点群の read、後で done を返す。もう一度頼む"
+    expected: "代役は解凍の done の後に起こされ、材料は metadata.json の文字・作業フォルダの hierarchy.bin の中身・d0-octree.bin のパス。read は bytes で答え、その間 topView は来ない。files の PNG の先頭 8 バイトが PNG の印(代役の PNG なので図の中身の証にはしない。実物は UT-9833)、YAML は topViewYaml。2 度目は同じもので代役は 1 つだけ。topViewFailed は来ない"
+  - id: UT-9841
+    type: blackbox
+    title: "印の無い位置・知らない位置・開いていないときの topView は failed(invalid)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader/bundle-reader.ts の #topView"
+    design_ref: "detailed-design.md §76.2.2"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "開く前の 0、見本の bundle の 0、見本の NVD の 1・-1・0.5"
+    expected: "どれも failed の { kind: 'invalid' }"
+  - id: UT-9842
+    type: blackbox
+    title: "作っている途中で close すると代役に stop が届き、待っている topView は failed(aborted)で、closed が届く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の #close"
+    design_ref: "detailed-design.md §76.2.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "見本の NVD で topView を頼み、代役が答える前に close"
+    expected: "代役の posted が [{ t: 'stop' }]、要求は failed の aborted、最後が closed、topViewFailed・topView は来ない"
+  - id: UT-9843
+    type: blackbox
+    title: "代役が failed・empty を返すと topViewFailed が答えより先に届き、答えは files: null。解凍に失敗したデータセットは cloud で、worker を起こさない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts と top-view-queue.ts"
+    design_ref: "detailed-design.md §76.2.2"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "見本の NVD で代役が failed・empty を返す。octree.bin の解凍を失敗させる"
+    expected: "{ t: 'topView', files: null } と、その前に { t: 'topViewFailed', dataset: 0, reason: 'failed' | 'empty' }。解凍の失敗は reason 'cloud' だけ 1 つで、代役は起こさない"
+  - id: UT-9844
+    type: blackbox
+    title: "床の高さは core のデータセット座標の全パノラマから決め、サイト座標の要約の地点を使わない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の #topViewQueue の prepare"
+    design_ref: "detailed-design.md §76.2.1"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "makeSampleBundle({ omit: map.2cm.png・map.2cm.yaml })と、その alignment.json の tz を 7 にしたもの"
+    expected: "どちらも topView が真で、代役が受け取る floorZ が core の Bundle.open の datasets[0].panoramas の topViewFloorZ と同じ。tz = 7 の方は要約の足元の z が全部 7(取り違えれば落ちる)"
+  - id: UT-9845
+    type: blackbox
+    title: "close は重なりの整理と上面図の worker を並べて止め、どちらも止まらなくても 3 秒の内に closed を送る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader/bundle-reader.ts の #close"
+    design_ref: "detailed-design.md §76.2.3"
+    spec_file: packages/app/test/main/bundle/bundle-reader.test.ts
+    implemented: true
+    input: "占有地図を除いた点群 2 つの bundle で、止まらない上面図の代役と止まらない重なりの整理の代役を起こしてから close"
+    expected: "3,000 ms より短く(1 つずつ待てば 4 秒)、上面図の代役に stop が届いて terminate され、重なりの整理の代役も terminate される"
+  - id: UT-9846
+    type: blackbox
+    title: "BundleReaderClient.topView は番号とデータセットの位置を送り、答えの files を返す。signal で切ると cancel を送り aborted"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/reader-client.ts の topView"
+    design_ref: "detailed-design.md §76.2.4"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "ManualChild に topView を頼み、files・null・failed(invalid)で答える。切る"
+    expected: "{ t: 'topView', id, dataset: 2 } を送り files を返す、null は null、failed は invalid。切ると { t: 'cancel', id } で aborted、後の答えは捨てる"
+  - id: UT-9847
+    type: blackbox
+    title: "topViewFailed は safeLog の topViewFailed(データセットの ID と理由のコード)に出し、close の後は出さない"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/bundle/reader-client.ts の #receive と src/main/safe-log.ts の topViewFailed"
+    design_ref: "detailed-design.md §76.2.4"
+    spec_file: packages/app/test/main/bundle/reader-client.test.ts
+    implemented: true
+    input: "topViewFailed の empty(0)・failed(1)・cloud(2)、close の後に failed"
+    expected: "console.error に '[site-vantage] topViewFailed dataset=1 codes=EMPTY'・'dataset=2 codes=FAILED'・'dataset=3 codes=CLOUD' の 3 行、close の後は増えない"
+  - id: UT-9848
+    type: blackbox
+    title: "要約の topView のデータセットは GRIDMAP_PATH を返し、probe・fetchTo を読み取りプロセスに 1 度だけ頼んだ上面図で答える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の gridmapPath・probe・fetchTo・#topViewFile"
+    design_ref: "detailed-design.md §76.2.5"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "topView: true の要約と代役の reader。答える前の probe、PNG・YAML の probe、全体と範囲の fetchTo、外の範囲、ほかのパス、onlineGridmapReader"
+    expected: "gridmapPath(1) は GRIDMAP_PATH・(2) は null。probe は答えまで待ち、大きさは控えのバイト列の長さ。fetchTo は同じバイト列と sha256・total、範囲は [1, 2, 3]、外は invalid、ほかのパスは notFound。今の読み手が PNG と YAML を読む。reader.topView は位置 0 で 1 度だけ、切れていないセッションの signal で。read は呼ばない"
+  - id: UT-9849
+    type: blackbox
+    title: "上面図が null なら notFound、topView も占有地図も無ければ gridmapPath は null。呼び手が切っても控えは残り、閉じた後は aborted"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の probe・fetchTo・close"
+    design_ref: "detailed-design.md §76.2.5"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "null で答える、topView: false・gridmap: null、待っている fetchTo を呼び手の signal で切ってから答える、待っている probe の途中で close"
+    expected: "probe・fetchTo は notFound(頼むのは 1 度)。gridmapPath は null で probe は notFound(頼まない)。切った fetchTo は aborted で、頼んだ signal は切れておらず、後の probe は控えで答える(頼むのは 1 度)。close で待ちは aborted、頼んだ signal も切れ、後の probe・fetchTo も aborted"

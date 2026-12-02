@@ -1,4 +1,4 @@
-// bundle 用のサイトの読み込みの口(詳細設計 §72.5.3)。読み取りプロセスへの要求を SiteSource へ当てはめる。
+// bundle 用のサイトの読み込みの口(詳細設計 §72.5.3・§76.2.5)。読み取りプロセスへの要求を SiteSource へ当てはめる。
 // 一覧の本文は bundle-rows.ts が IVION と同じ形に組み直したものを返し、解き方(読み手)と点群の解凍は IVION のサイトと同じ関数を通す。
 // ディスクのキャッシュは通さない(手元のファイルを二重に持たない)。
 import { createHash } from 'node:crypto';
@@ -15,7 +15,7 @@ import { type ApiKind, type ByteSink, type DataRef, type FetchedRange, parseSite
 import { gridmapYamlPath } from '../viewer/gridmap.ts';
 import { BUNDLE_SITE_ID, type BundleRows, buildBundleRows, datasetIdOf } from './bundle-rows.ts';
 import { type BundleReaderClient, type ExtractEvent, readerFailure } from './reader-client.ts';
-import type { BundleFileRef, BundleSummary, BundleSummaryDataset } from './reader-protocol.ts';
+import type { BundleFileRef, BundleSummary, BundleSummaryDataset, TopViewFiles } from './reader-protocol.ts';
 
 /** グリッドマップの画像の、データセットの下のパス(§72.5.3)。置き方は gridmapYamlPath(GRIDMAP_PATH)。 */
 export const GRIDMAP_PATH = 'maps/map.2cm.png';
@@ -23,7 +23,7 @@ export const GRIDMAP_PATH = 'maps/map.2cm.png';
 export interface BundleSessionDeps {
   readonly handle: number;
   readonly summary: BundleSummary;
-  readonly reader: Pick<BundleReaderClient, 'read' | 'close'>;
+  readonly reader: Pick<BundleReaderClient, 'read' | 'close' | 'topView'>;
   readonly gate: ReadGate;
   readonly onDecompressed?: () => void;
 }
@@ -61,6 +61,8 @@ export class BundleSession implements SiteSource {
   readonly #requests = new Map<number, AbortController>();
   /** 点群を持つデータセットの位置 → 解凍の済むのを待つ口。 */
   readonly #extractions = new Map<number, Extraction>();
+  /** 上面図のデータセットの位置 → 読み取りプロセスへの 1 度だけの要求(§76.2.5)。 */
+  readonly #topViews = new Map<number, Promise<TopViewFiles | null>>();
 
   constructor(deps: BundleSessionDeps) {
     this.handle = deps.handle;
@@ -191,10 +193,35 @@ export class BundleSession implements SiteSource {
     return null;
   }
 
-  /** グリッドマップを持つデータセットは GRIDMAP_PATH、ほかは null。 */
+  /** グリッドマップか上面図(§76.2.5)を持つデータセットは GRIDMAP_PATH、ほかは null。 */
   gridmapPath(datasetId: number): string | null {
     const dataset = Number.isSafeInteger(datasetId) ? this.#deps.summary.datasets[datasetId - 1] : undefined;
-    return dataset?.gridmap == null ? null : GRIDMAP_PATH;
+    return dataset?.gridmap != null || dataset?.topView === true ? GRIDMAP_PATH : null;
+  }
+
+  /** 上面図のデータセットの占有地図の口か(§76.2.5)。要約は上面図と占有地図を同じデータセットに持たない。 */
+  #isTopView(datasetId: number, ref: DataRef): ref is { readonly prefixPath: string } {
+    return 'prefixPath' in ref && Number.isSafeInteger(datasetId) && this.#deps.summary.datasets[datasetId - 1]?.topView === true;
+  }
+
+  /**
+   * 上面図の PNG か YAML(§76.2.5)。読み取りプロセスへはデータセットごとに 1 度だけ、セッションの signal で頼み(呼び手が切っても控えを壊さない)、作り終えるまで待つ。
+   * 待ちは signal で切れる。知らないパス・作れなかった(null)は notFound。
+   */
+  async #topViewFile(datasetId: number, prefixPath: string, signal: AbortSignal): Promise<Uint8Array> {
+    const which = prefixPath === GRIDMAP_PATH ? 'png' : prefixPath === gridmapYamlPath(GRIDMAP_PATH) ? 'yaml' : null;
+    if (which === null) throw new IvionError('notFound');
+    const position = datasetId - 1;
+    let request = this.#topViews.get(position);
+    if (request === undefined) {
+      request = this.#deps.reader.topView(position, this.#abort.signal);
+      // 待つ読みが無いまま失敗しても、処理されない拒否にしない。
+      request.catch(() => undefined);
+      this.#topViews.set(position, request);
+    }
+    const files = await untilAborted(request, signal);
+    if (files === null) throw new IvionError('notFound');
+    return files[which];
   }
 
   /** DataRef → 読み取りプロセスのファイルと大きさ。引けなければ notFound。 */
@@ -227,13 +254,33 @@ export class BundleSession implements SiteSource {
 
   async probe(datasetId: number, ref: DataRef): Promise<FileProbe> {
     this.#checkOpen();
+    if (this.#isTopView(datasetId, ref)) {
+      try {
+        return { size: (await this.#topViewFile(datasetId, ref.prefixPath, this.#abort.signal)).byteLength, etag: null };
+      } catch (error) {
+        throw classify(error, this.#abort.signal);
+      }
+    }
     return { size: this.#fileOf(datasetId, ref).size, etag: null };
   }
 
   async fetchTo(datasetId: number, ref: DataRef, offset: number, size: number, sink: ByteSink, signal: AbortSignal): Promise<FetchedRange> {
     this.#checkOpen();
-    const { file, size: total } = this.#fileOf(datasetId, ref);
     const joined = AbortSignal.any([this.#abort.signal, signal]);
+    if (this.#isTopView(datasetId, ref)) {
+      try {
+        await sink.reset();
+        const whole = await this.#topViewFile(datasetId, ref.prefixPath, joined);
+        // 範囲の検査は読み取りプロセスの read と同じ(外・負・整数でないは invalid)。
+        if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(size) || offset < 0 || size < 0 || offset + size > whole.byteLength) throw new IvionError('invalid');
+        const bytes = whole.subarray(offset, offset + size);
+        await sink.write(bytes);
+        return { length: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex'), etag: null, total: whole.byteLength };
+      } catch (error) {
+        throw classify(error, joined);
+      }
+    }
+    const { file, size: total } = this.#fileOf(datasetId, ref);
     try {
       await sink.reset();
       const bytes = await this.#deps.reader.read(file, offset, size, joined);
@@ -281,6 +328,25 @@ export class BundleSession implements SiteSource {
     this.#checkOpen();
     throw new IvionError('notFound');
   }
+}
+
+/** p の結果を返す。先に signal が切れたら aborted(p そのものは止めない)。 */
+function untilAborted<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(aborted());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(aborted());
+    signal.addEventListener('abort', onAbort, { once: true });
+    p.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
 }
 
 /** 読みの失敗を IvionError へ(切られていれば aborted、知らない例外は invalid)。 */

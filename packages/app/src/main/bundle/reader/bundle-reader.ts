@@ -1,14 +1,17 @@
-// bundle の読み取りプロセスの中身(詳細設計 §72.3・§72.4・§72.8・§73.2・§74.2)。Electron に依らず、メッセージを受けて send で返す。
+// bundle の読み取りプロセスの中身(詳細設計 §72.3・§72.4・§72.8・§73.2・§74.2・§76.2)。Electron に依らず、メッセージを受けて send で返す。
 // 要求は待ち行列に並べず、来た順にそれぞれ非同期に処理する(点群のノードの読みが、パノラマの読みや解凍の後ろに並ばない)。
 // handle は例外を外へ投げない(全部 failed にする)。読み取りプロセスを落とさないため。
 import { randomBytes } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import type { BundleFileRef, BundleSummary, BundleSummaryDataset, BundleSummaryMap, FromReader, ReaderError, ReaderErrorKind, ToReader } from '../reader-protocol.ts';
+import type { BundleFileRef, BundleSummary, BundleSummaryDataset, BundleSummaryMap, FromReader, ReaderError, ReaderErrorKind, ToReader, TopViewFiles } from '../reader-protocol.ts';
 import { Bundle, BundleEditorError, ERROR_CODES, type MapEntries, type ZipEntry, type ZipReader, mapEntries, readSiteMaps, readSiteModel } from './be-read.ts';
 import { OverlapHost, readOverlapMaterial, spawnOverlapWorker, type OverlapHostOptions } from './overlap-host.ts';
 import { ProjectFailure, ProjectFile, type BundleIdentity } from './project-ops.ts';
+import { TopViewHost, spawnTopViewWorker, type TopViewSpawn } from './top-view-host.ts';
+import { TopViewQueue } from './top-view-queue.ts';
+import { topViewFloorZ } from './top-view.ts';
 import { WORK_FREE_MARGIN_BYTES, WorkStore, partFileName, workFileName } from './work-store.ts';
 
 /** メモリに持つ .nvr の本数(パノラマとカラーの地図で共通。§72.3)。 */
@@ -18,11 +21,15 @@ export const EXTRACT_NOTIFY_MS = 200;
 
 type CloudFile = 'hierarchy' | 'octree';
 
-/** 差し込み口(§72.3)。store は作業フォルダ、extract は 1 エントリの解凍(試験が解凍を途中で止めるためだけに差し替える)、overlapSpawn は重なりの整理の worker を起こす口(試験が作り物にする。§74.2)。 */
+/**
+ * 差し込み口(§72.3)。store は作業フォルダ、extract は 1 エントリの解凍(試験が解凍を途中で止めるためだけに差し替える)、overlapSpawn は重なりの整理の worker を起こす口(試験が作り物にする。§74.2)、
+ * topViewSpawn は上面図の worker を起こす口(試験が同じスレッドの代役にする。§76.2)。
+ */
 export interface BundleReaderDeps {
   readonly store?: (root: string) => WorkStore;
   readonly extract?: (zip: ZipReader, entry: ZipEntry, destPath: string) => Promise<unknown>;
   readonly overlapSpawn?: OverlapHostOptions['spawn'];
+  readonly topViewSpawn?: TopViewSpawn;
 }
 
 /** 応答にする誤り。 */
@@ -91,6 +98,8 @@ interface OpenState {
   readonly summary: BundleSummary;
   /** 重なりの整理(overlapStart・overlapHidden で作る。§74.2)。 */
   overlap: OverlapHost | null;
+  /** 上面図を作る列(印のある位置が無ければ null。開いた後に start する。§76.2.1)。 */
+  readonly topView: TopViewQueue | null;
   closed: boolean;
   extraction: Promise<void>;
 }
@@ -100,6 +109,7 @@ export class BundleReader {
   readonly #store: (root: string) => WorkStore;
   readonly #extract: (zip: ZipReader, entry: ZipEntry, destPath: string) => Promise<unknown>;
   readonly #overlapSpawn: OverlapHostOptions['spawn'];
+  readonly #topViewSpawn: TopViewSpawn;
   #state: OpenState | null = null;
   /** 応答を待っている要求の番号。取り消し・閉じると外し、後から来た結果は捨てる。 */
   readonly #pending = new Set<number>();
@@ -115,6 +125,7 @@ export class BundleReader {
     this.#store = deps.store ?? ((root) => new WorkStore(root));
     this.#extract = deps.extract ?? ((zip, entry, destPath) => zip.extractToFile(entry, destPath));
     this.#overlapSpawn = deps.overlapSpawn ?? spawnOverlapWorker;
+    this.#topViewSpawn = deps.topViewSpawn ?? spawnTopViewWorker;
   }
 
   /** 1 つのメッセージを処理する。例外は投げない。 */
@@ -137,8 +148,9 @@ export class BundleReader {
             await state.bundle.close().catch(() => undefined);
             return;
           }
-          // opened を送った後に解凍を始める(§72.4)。
+          // opened を送った後に解凍を始め(§72.4)、上面図を作り始める(解凍を待って 1 つずつ。§76.2.1)。
           state.extraction = this.#extractAll(state);
+          state.topView?.start();
           return;
         }
         case 'read':
@@ -180,6 +192,9 @@ export class BundleReader {
           return;
         case 'overlapHidden':
           this.#overlap()?.setHidden(message.datasets);
+          return;
+        case 'topView':
+          await this.#request(message.id, async () => ({ t: 'topView', id: message.id, files: await this.#topView(message.dataset) }));
           return;
       }
     } catch {
@@ -291,6 +306,8 @@ export class BundleReader {
           cloud: ds.cloud === null ? null : { metadata: new Uint8Array(await bundle.reader.readBuffer(ds.cloud.metadata)), hierarchySize: ds.cloud.hierarchy.uncompressedSize, octreeSize: ds.cloud.octree.uncompressedSize, ready: ready[i] === true },
           panoramas: ds.panoramas.map((p) => ({ index: p.index, size: p.nvrEntry === null ? null : p.nvrEntry.uncompressedSize, position: p.sitePosition, quaternion: p.siteQuaternion, hidden: p.hidden === true, floor: p.siteFootprint })),
           gridmap: grid === null ? null : { pngSize: grid.png.uncompressedSize, yamlSize: grid.yaml.uncompressedSize },
+          // 作る条件は占有地図が無い・点群がある・パノラマが 1 枚以上(階・サイトの地図では決めない。§76.2.1)。
+          topView: grid === null && ds.cloud !== null && ds.panoramas.length > 0,
         });
       }
 
@@ -312,13 +329,46 @@ export class BundleReader {
       // プロジェクトの同一性は、ファイル名・開いたときの大きさ・serial(§73.2)。
       const identity: BundleIdentity = { path, fileName: basename(path), size: stat.size, serial: bundle.site.serial };
       const project = new ProjectFile(identity);
-      state = { bundle, dir, clouds, maps, tiledEntries, nvr: new Map(), project, identity, summary, overlap: null, closed: false, extraction: Promise.resolve() };
+      const topView = this.#topViewQueue(bundle, dir, clouds, datasets);
+      state = { bundle, dir, clouds, maps, tiledEntries, nvr: new Map(), project, identity, summary, overlap: null, topView, closed: false, extraction: Promise.resolve() };
       this.#state = state;
       return { summary, state };
     } catch (error) {
       if (state === null) await bundle.close();
       throw error;
     }
+  }
+
+  /**
+   * 上面図を作る列(§76.2.1)。印のある位置が無ければ null。材料は解凍を待ってから、要約の metadata.json と作業フォルダの hierarchy・octree のパス、
+   * 床の高さは core のデータセットの全パノラマ(データセット座標の position・footprint。点群と同じ座標。要約の地点はサイト座標なので使わない)。
+   */
+  #topViewQueue(bundle: Bundle, dir: string, clouds: readonly (CloudState | null)[], datasets: readonly BundleSummaryDataset[]): TopViewQueue | null {
+    const positions = datasets.flatMap((d, position) => (d.topView ? [position] : []));
+    if (positions.length === 0) return null;
+    return new TopViewQueue({
+      positions,
+      prepare: async (position) => {
+        const floorZ = topViewFloorZ(bundle.datasets[position]!.panoramas);
+        if (floorZ === null) return null;
+        await clouds[position]!.ready.promise;
+        return {
+          metadataText: new TextDecoder().decode(datasets[position]!.cloud!.metadata),
+          hierarchyBytes: new Uint8Array(await fsp.readFile(join(dir, workFileName(position, 'hierarchy')))),
+          octreePath: join(dir, workFileName(position, 'octree')),
+          floorZ,
+        };
+      },
+      host: new TopViewHost(this.#topViewSpawn),
+      failed: (dataset, reason) => this.#post({ t: 'topViewFailed', dataset, reason }),
+    });
+  }
+
+  /** 上面図の要求(§76.2.2)。開いていない・印の無い位置は invalid。作り終えるまで待ち、作れなければ null。 */
+  async #topView(dataset: number): Promise<TopViewFiles | null> {
+    const state = this.#state;
+    if (state === null || !Number.isSafeInteger(dataset) || state.summary.datasets[dataset]?.topView !== true || state.topView === null) throw invalid();
+    return state.topView.get(dataset);
   }
 
   /** 開いている bundle のプロジェクトのファイル。開いていなければ invalid(§73.2)。 */
@@ -469,7 +519,7 @@ export class BundleReader {
     return loading;
   }
 
-  /** 閉じる(§72.3・§74.2.5): 重なりの整理を止め、解凍を止めて自分の .part を消し、開いたファイルと bundle を閉じ、待っている要求を aborted にして closed を送る。 */
+  /** 閉じる(§72.3・§74.2.5・§76.2.3): 重なりの整理と上面図を止め、解凍を止めて自分の .part を消し、開いたファイルと bundle を閉じ、待っている要求を aborted にして closed を送る。 */
   async #close(): Promise<void> {
     const state = this.#state;
     this.#state = null;
@@ -478,8 +528,9 @@ export class BundleReader {
     this.#pending.clear();
     if (state !== null) {
       state.closed = true;
-      // 重なりの整理を止めてから bundle を閉じる(保存・止まるのを待つのは OVERLAP_CLOSE_MS まで。解凍を待つ起動は待たない。§74.2.5)。
-      await state.overlap?.shutdown().catch(() => undefined);
+      // 重なりの整理と上面図の worker を止めてから bundle を閉じる(保存・止まるのを待つのはそれぞれ OVERLAP_CLOSE_MS・TOP_VIEW_STOP_TIMEOUT_MS まで。解凍を待つ起動は待たない。§74.2.5)。
+      // 2 つは並べて待つ(1 つずつ待つと main の READER_CLOSE_TIMEOUT_MS を越える。§76.2.3)。
+      await Promise.all([state.overlap?.shutdown().catch(() => undefined), state.topView?.shutdown().catch(() => undefined)]);
       // bundle を閉じると解凍のストリームが壊れ、解凍が止まる。
       await state.bundle.close().catch(() => undefined);
       await state.extraction.catch(() => undefined);

@@ -32,7 +32,9 @@ export type LogEvent =
   | 'storageFailed'
   | 'bundleWarnings'
   /** 読み取りプロセスから届いた重なりの整理の表の形が合わず捨てた(詳細設計 §74.3.2)。 */
-  | 'overlapTableRejected';
+  | 'overlapTableRejected'
+  /** 読み取りプロセスが上面図を作れなかった(codes は理由 EMPTY・FAILED・CLOUD。詳細設計 §76.2.4)。 */
+  | 'topViewFailed';
 
 export interface LogFields {
   readonly kind?: ErrorKind;

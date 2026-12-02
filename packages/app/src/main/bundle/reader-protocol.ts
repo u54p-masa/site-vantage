@@ -40,6 +40,14 @@ export interface BundleSummaryDataset {
   readonly cloud: { readonly metadata: Uint8Array; readonly hierarchySize: number; readonly octreeSize: number; readonly ready: boolean } | null;
   readonly panoramas: readonly BundleSummaryPano[];
   readonly gridmap: { readonly pngSize: number; readonly yamlSize: number } | null;
+  /** 上面図を作るか(占有地図が無く、点群とパノラマがある。詳細設計 §76.2.1)。真なら main は占有地図の口を上面図で答える(§76.2.5)。 */
+  readonly topView: boolean;
+}
+
+/** 上面図(§76.2)。占有地図と同じ 2 つのファイルの形(yaml は topViewYaml の UTF-8)。 */
+export interface TopViewFiles {
+  readonly png: Uint8Array;
+  readonly yaml: Uint8Array;
 }
 
 /** building は core の buildingName。 */
@@ -117,7 +125,9 @@ export type ToReader =
   | { readonly t: 'checkOutput'; readonly id: number; readonly output: string }
   // 重なりの整理(§74.2)。どちらも id を持たない(返事を待たない)。何度送ってもよく、始めるのは 1 度だけ。datasets は要約の位置。
   | { readonly t: 'overlapStart' }
-  | { readonly t: 'overlapHidden'; readonly datasets: readonly number[] };
+  | { readonly t: 'overlapHidden'; readonly datasets: readonly number[] }
+  // 上面図(§76.2.2)。dataset は要約の位置。topView の印の無い位置は failed の invalid。
+  | { readonly t: 'topView'; readonly id: number; readonly dataset: number };
 
 export type FromReader =
   /** 起動の合図。入口が parentPort に聞き手を置いた後に 1 度だけ送る(§72.5.1。main は READER_START_TIMEOUT_MS の間これを待つ)。 */
@@ -131,5 +141,8 @@ export type FromReader =
   | { readonly t: 'project'; readonly id: number; readonly path: string; readonly state: ReaderProjectState }
   | { readonly t: 'saved'; readonly id: number }
   | { readonly t: 'outputChecked'; readonly id: number; readonly check: ReaderOutputCheck }
+  // 上面図(§76.2.2)。作れなかったら files は null で、その前に 1 度だけ topViewFailed(頼まれない知らせ。main は記録に出す)を送る。
+  | { readonly t: 'topView'; readonly id: number; readonly files: TopViewFiles | null }
+  | { readonly t: 'topViewFailed'; readonly dataset: number; readonly reason: 'empty' | 'failed' | 'cloud' }
   // 重なりの整理の知らせ(§74.2。extract と同じ頼まれない知らせ)。
   | ReaderOverlapMessage;

@@ -138,9 +138,9 @@ describe('UT-9290 listDatasets は 1 件。openDataset は解凍が済んでか�
 
 describe('UT-9290(続き)点群の無いデータセット', () => {
   it('openDataset と点群の読みは invalidArgument、グリッドマップも無い。close は読み取りプロセスを 1 度だけ閉じる', async () => {
-    const reader = { read: vi.fn(), close: vi.fn() };
+    const reader = { read: vi.fn(), close: vi.fn(), topView: vi.fn() };
     const transform = { r11: 1, r12: 0, r13: 0, r21: 0, r22: 1, r23: 0, r31: 0, r32: 0, r33: 1, tx: 0, ty: 0, tz: 0 };
-    const summary: BundleSummary = { kind: 'bundle', serial: 's', datasets: [{ name: 'a', folder: 'a', panoramaFormat: 'equirect', siteTransform: transform, cloud: null, panoramas: [], gridmap: null }], floors: [], tiledMaps: [], warnings: [] };
+    const summary: BundleSummary = { kind: 'bundle', serial: 's', datasets: [{ name: 'a', folder: 'a', panoramaFormat: 'equirect', siteTransform: transform, cloud: null, panoramas: [], gridmap: null, topView: false }], floors: [], tiledMaps: [], warnings: [] };
     const session = new BundleSession({ handle: 1, summary, reader, gate: new ReadGate() });
     expect(session.datasetViews()).toEqual([{ id: 1, label: 'a', streamable: false, reason: 'notPotree2' }]);
     expect(await kindOf(session.openDataset(1))).toBe('invalidArgument');
@@ -316,5 +316,104 @@ describe('UT-9297 close すると、待っている openDataset と read が abo
       session.listPois(),
     ];
     for (const p of after) expect(await kindOf(p)).toBe('aborted');
+  });
+});
+
+/** 上面図のデータセットを 1 つ持つ要約(点群は解凍済み)。topView が偽なら占有地図も上面図も無い。 */
+function topViewSummary(topView: boolean): BundleSummary {
+  const transform = { r11: 1, r12: 0, r13: 0, r21: 0, r22: 1, r23: 0, r31: 0, r32: 0, r33: 1, tx: 0, ty: 0, tz: 0 };
+  return {
+    kind: 'nvd',
+    serial: 's',
+    datasets: [{ name: 'a', folder: 'a', panoramaFormat: 'equirect', siteTransform: transform, cloud: { metadata: new Uint8Array(), hierarchySize: 1, octreeSize: 1, ready: true }, panoramas: [], gridmap: null, topView }],
+    floors: [],
+    tiledMaps: [],
+    warnings: [],
+  };
+}
+
+const TOP_VIEW_FILES = { png: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6]), yaml: new TextEncoder().encode('resolution: 0.04\norigin: [-2, 3.5, 0]\n') };
+
+/** 上面図の答えを外から決める読み取りプロセスの代役。 */
+function topViewReader() {
+  let answer!: (files: typeof TOP_VIEW_FILES | null) => void;
+  const answered = new Promise<typeof TOP_VIEW_FILES | null>((resolve) => (answer = resolve));
+  const reader = { read: vi.fn(), close: vi.fn(), topView: vi.fn((_dataset: number, _signal: AbortSignal) => answered) };
+  return { reader, answer };
+}
+
+describe('UT-9848 要約の topView のデータセットは GRIDMAP_PATH を返し、probe・fetchTo を読み取りプロセスに 1 度だけ頼んだ上面図で答える(詳細設計 §76.2.5)', () => {
+  it('UT-9848 大きさ・バイト列・範囲・今の読み手(onlineGridmapReader)', async () => {
+    const { reader, answer } = topViewReader();
+    const session = new BundleSession({ handle: 1, summary: topViewSummary(true), reader, gate: new ReadGate() });
+    expect(session.gridmapPath(1)).toBe(GRIDMAP_PATH);
+    expect(session.gridmapPath(2)).toBeNull();
+    // 答えが来るまで probe は待つ(地図は全部を読み終えてから出る)。
+    let probed = false;
+    const probing = session.probe(1, { prefixPath: GRIDMAP_PATH }).then((p) => ((probed = true), p));
+    await Promise.resolve();
+    expect(probed).toBe(false);
+    answer(TOP_VIEW_FILES);
+    expect(await probing).toEqual({ size: TOP_VIEW_FILES.png.length, etag: null });
+    expect(await session.probe(1, { prefixPath: gridmapYamlPath(GRIDMAP_PATH) })).toEqual({ size: TOP_VIEW_FILES.yaml.length, etag: null });
+    const sink = collect();
+    const got = await session.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 0, TOP_VIEW_FILES.png.length, sink, signal());
+    expect(sink.bytes()).toEqual(Buffer.from(TOP_VIEW_FILES.png));
+    expect(got).toEqual({ length: TOP_VIEW_FILES.png.length, sha256: createHash('sha256').update(TOP_VIEW_FILES.png).digest('hex'), etag: null, total: TOP_VIEW_FILES.png.length });
+    const part = collect();
+    expect((await session.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 4, 3, part, signal())).total).toBe(TOP_VIEW_FILES.png.length);
+    expect(part.bytes()).toEqual(Buffer.from([1, 2, 3]));
+    expect(await kindOf(session.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 8, 3, collect(), signal()))).toBe('invalid');
+    expect(await kindOf(session.probe(1, { prefixPath: 'maps/other.png' }))).toBe('notFound');
+    const read = await onlineGridmapReader(session, signal()).read(1);
+    if (typeof read === 'string') throw new Error(read);
+    expect(Buffer.from(read.png)).toEqual(Buffer.from(TOP_VIEW_FILES.png));
+    expect(Buffer.from(read.yaml)).toEqual(Buffer.from(TOP_VIEW_FILES.yaml));
+    // 位置(0)で 1 度だけ、セッションの signal で頼む(呼び手の signal ではない)。
+    expect(reader.topView).toHaveBeenCalledTimes(1);
+    expect(reader.topView.mock.calls[0]![0]).toBe(0);
+    expect(reader.topView.mock.calls[0]![1].aborted).toBe(false);
+    expect(reader.read).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-9849 上面図が null なら probe は notFound。topView も占有地図も無ければ gridmapPath は null。呼び手が切っても控えは残り、閉じた後は aborted(詳細設計 §76.2.5)', () => {
+  it('UT-9849 a null の答え', async () => {
+    const { reader, answer } = topViewReader();
+    const session = new BundleSession({ handle: 1, summary: topViewSummary(true), reader, gate: new ReadGate() });
+    answer(null);
+    expect(await kindOf(session.probe(1, { prefixPath: GRIDMAP_PATH }))).toBe('notFound');
+    expect(await kindOf(session.fetchTo(1, { prefixPath: gridmapYamlPath(GRIDMAP_PATH) }, 0, 1, collect(), signal()))).toBe('notFound');
+    expect(reader.topView).toHaveBeenCalledTimes(1);
+  });
+
+  it('UT-9849 b topView も占有地図も無い', async () => {
+    const { reader } = topViewReader();
+    const session = new BundleSession({ handle: 1, summary: topViewSummary(false), reader, gate: new ReadGate() });
+    expect(session.gridmapPath(1)).toBeNull();
+    expect(await kindOf(session.probe(1, { prefixPath: GRIDMAP_PATH }))).toBe('notFound');
+    expect(reader.topView).not.toHaveBeenCalled();
+  });
+
+  it('UT-9849 c 待っている fetchTo を呼び手が切ると aborted で、次の読みは同じ控えで答える。閉じると待ちも後も aborted', async () => {
+    const { reader, answer } = topViewReader();
+    const session = new BundleSession({ handle: 1, summary: topViewSummary(true), reader, gate: new ReadGate() });
+    const controller = new AbortController();
+    const cut = session.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 0, 1, collect(), controller.signal);
+    controller.abort();
+    expect(await kindOf(cut)).toBe('aborted');
+    expect(reader.topView.mock.calls[0]![1].aborted).toBe(false);
+    answer(TOP_VIEW_FILES);
+    expect(await session.probe(1, { prefixPath: GRIDMAP_PATH })).toEqual({ size: TOP_VIEW_FILES.png.length, etag: null });
+    expect(reader.topView).toHaveBeenCalledTimes(1);
+
+    const other = topViewReader();
+    const closing = new BundleSession({ handle: 1, summary: topViewSummary(true), reader: other.reader, gate: new ReadGate() });
+    const waiting = closing.probe(1, { prefixPath: GRIDMAP_PATH });
+    closing.close();
+    expect(await kindOf(waiting)).toBe('aborted');
+    expect(other.reader.topView.mock.calls[0]![1].aborted).toBe(true);
+    expect(await kindOf(closing.probe(1, { prefixPath: GRIDMAP_PATH }))).toBe('aborted');
+    expect(await kindOf(closing.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 0, 1, collect(), signal()))).toBe('aborted');
   });
 });
