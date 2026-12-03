@@ -131,7 +131,7 @@ cases:
     expected:
       - "プロジェクトファイルの名前が n.mask.json で、版 3。source がファイル名・バイト数・serial(dataset_uuid)で n.nvd と一致する。"
       - "CLI が元を見つけて終了コード 0 で書き出し、レポートが cli.report.json。"
-      - "other.mask.json では、識別が合わない旨と理由(serial)が日本語で出て、0 以外の終了コードで止まり、other.nvd ができない。"
+      - "other.mask.json では、識別が合わない旨と理由(serial)が日本語で出て、終了コード 2 で止まり、other.nvd も other.report.json もできない(識別の検査は作業領域と一時ファイルを作る前に行う。UT-146 a と同じ)。"
       - "n.nvd の SHA-256・サイズ・更新時刻が記録と一致する。"
     cleanup: "作業フォルダ temp/bundle-editor-st/ST-123/ をフォルダごと消す。"
 

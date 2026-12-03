@@ -146,7 +146,7 @@
 | | 　2.34. NVD (L3) | 5.7KB |  |
 | [functional-design.md](functional-design.md) | (全体) | 2.0KB | feature: bundle-editor |
 | | 本文の分割(目次) (L11) | 1.6KB | 本文は下表のファイルへ分けてある(規約: rvc-dev-model の docs/writing-… |
-| [requirements/s01-s03-core.md](requirements/s01-s03-core.md) | (全体) | 16.8KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
+| [requirements/s01-s03-core.md](requirements/s01-s03-core.md) | (全体) | 17.8KB | NavVis の計測データ(bundle)をそのまま NavVis IVION(クラウド)へ上げると… |
 | | 1. 目的・背景 (L3) | 0.0KB |  |
 | | 　1.1. 目的 (L5) | 0.6KB |  |
 | | 　1.2. 利用の流れ (L12) | 0.6KB | 担当者は現地で計測した bundle を事務所に持ち帰り、事務所の PC(主に Windows)でこ… |
@@ -154,7 +154,7 @@
 | | 　2.1. 対象に含むもの (L21) | 1.2KB | bundle・パノラマ(nvr)・点群(Potree 2.0 の八分木と pointcloud-pc… |
 | | 　2.2. 後続タスクで追記するもの (L30) | 0.1KB | macOS・Linux 向けの配布物と、それらでの確認は、後続のタスクで扱う。 |
 | | 　2.3. 対象に含まないもの (L34) | 0.5KB | wifi/・logs/・maps/ の加工(maps/ は 2D 地図の表示のために読むだけ)。 |
-| | 3. 機能要件 (L44) | 13.3KB | REQ-1 bundle のストリームでの読み書き |
+| | 3. 機能要件 (L44) | 14.3KB | REQ-1 bundle のストリームでの読み書き |
 | [requirements/s04-s06.md](requirements/s04-s06.md) | (全体) | 9.3KB | 性能: 640 MB 級の bundle の roundtrip と、マスクを当てた export … |
 | | 4. 非機能要件 (L3) | 0.8KB |  |
 | | 5. 受入基準 (L12) | 5.6KB | この機能が「完成」と言える条件(総合試験の合格条件)。 |
