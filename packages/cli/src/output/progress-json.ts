@@ -1,5 +1,5 @@
 // --progress-json の行の書き手(詳細設計 §3.5.1)。標準エラーへ 1 行 1 JSON で書き、件数を落とさない(間引きは読み手が行う)。
-// 行の型はアプリの読み手(packages/bundle-editor-app/src/shared/export-lines.ts)にも 1 つ持つ。食い違いは UT-581 が書き手の出力を読み手に通して見る。
+// 行の型は SiteVantage の読み手(packages/app/src/main/mask/export-lines.ts)にも 1 つ持つ。食い違いは UT-9452 が書き手の出力を読み手に通して見る。
 import type { BundleWarning, ErrorParams, ProgressEvent } from '@bundle-editor/core';
 import type { OutputSink } from './json.ts';
 

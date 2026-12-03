@@ -108,7 +108,7 @@ cases:
 
   - id: UT-338
     type: blackbox
-    title: "package.json は bundle-editor の版にそろえ、core の依存を持たない"
+    title: "package.json は core・CLI の版にそろえ、core の依存を持たない"
     origin: agent
     status: active
     priority: normal
@@ -116,8 +116,8 @@ cases:
     design_ref: "detailed-design.md §1.1"
     spec_file: packages/app/test/scripts/package-json.test.ts
     implemented: true
-    input: "join(process.cwd(), 'package.json') と join(process.cwd(), '../packages/bundle-editor-app/package.json') を読む"
-    expected: "1. 名前が site-vantage。2. @bundle-editor/core が無い。3. 共通の依存の版が同じ値。4. scripts に test・test:coverage・build・typecheck・test:e2e・package:win・test:inference がある"
+    input: "join(process.cwd(), 'package.json') と join(process.cwd(), '../../package.json')・'../core/package.json'・'../cli/package.json' を読む"
+    expected: "1. 名前が site-vantage。2. @bundle-editor/core が無い。3. core・CLI と共通の依存(直下の devDependencies と core・cli の依存を合わせたもの。7 つ以上)の版が同じ値。4. scripts に test・test:coverage・build・typecheck・test:e2e・package:win・test:inference がある"
 
   - id: UT-339
     type: blackbox

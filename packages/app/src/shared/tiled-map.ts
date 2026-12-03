@@ -1,5 +1,5 @@
 // カラーの地図(IVION の tiled_maps)の四分木(詳細設計 §21.4.9、機能設計 §20.5.5)。main と renderer が同じ定義を読む。
-// 読み方は bundle-editor の packages/bundle-editor-app/src/shared/site-map.ts の parseQuadtree を写す(写した部分を変えるときは BE の側と一緒に直す)。
+// 読み方は bundle-editor のアプリ(手順 5 で消した)の src/shared/site-map.ts の parseQuadtree を写す。同じ読み方は core の parseQuadtree(@bundle-editor/core/geometry。packages/core/src/site/quadtree.ts)にある。
 
 /** 四分木のノード(幅優先の順の番号 k が .nvr のエントリ k)。 */
 export interface QuadNode {

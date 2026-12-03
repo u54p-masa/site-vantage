@@ -140,7 +140,7 @@ describe('UT-9740 キャッシュは格子ごとの高さの区間のビット�
 });
 
 describe('UT-9742 bundle-editor が書いた .overlap.bin をそのまま読める(互いのキャッシュを使える。設計 §5.12)', () => {
-  // 2026-11-30 に bundle-editor の encodeOverlapCache(packages/bundle-editor-app/src/reader/overlap-cache.ts)で 1 度だけ作った 339 バイトを base64 で写した。
+  // 2026-11-30 に bundle-editor のアプリ(手順 5 で消した)の encodeOverlapCache(src/reader/overlap-cache.ts)で 1 度だけ作った 339 バイトを base64 で写した。
   // 作った値: source = { s.bundle, 123, S1 }・grid = { origin [0.5, −1.25, 3], interval 0.4, dims [100, 100, 10] }・level 2・totalLevels 6・
   // 位置 0 = { 0: 1 点・高さ 1, 5: 128 点・高さ 0x80000001, 99999: 300000 点・高さ 6 }・位置 2 = { 5: 3 点・高さ 2 }。
   const BUNDLE_EDITOR_BYTES =

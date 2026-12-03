@@ -117,7 +117,7 @@ export class ExportHost {
     if (args.force) argv.push('--force');
     let child: ChildLike;
     try {
-      // シェルを通さず、malloc の環境変数は付けない(CLI の入口が付ける。bundle-editor の詳細設計 §3.15)。
+      // シェルを通さず、malloc の環境変数は付けない(CLI の入口が付ける。詳細設計 §73.8.3)。
       child = this.#deps.spawn(node, argv, { windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'], env: this.#deps.env ?? process.env });
     } catch {
       this.#notifyIdle();

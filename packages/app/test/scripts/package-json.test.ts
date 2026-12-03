@@ -11,9 +11,12 @@ interface Pkg {
 }
 const read = (p: string): Pkg => JSON.parse(readFileSync(join(process.cwd(), p), 'utf8')) as Pkg;
 
-describe('UT-338 package.json は bundle-editor の版にそろえ、core の依存を持たない', () => {
+describe('UT-338 package.json は core・CLI の版にそろえ、core の依存を持たない', () => {
   const sv = read('package.json');
-  const be = read('../bundle-editor-app/package.json');
+  // 直下の package.json(devDependencies)と core・CLI の依存を合わせたもの(bundle-editor のアプリは統合の手順 5 で消した)。
+  const rootPkg = read('../../package.json');
+  const core = read('../core/package.json');
+  const cli = read('../cli/package.json');
   const deps = (p: Pkg): Record<string, string> => ({ ...p.dependencies, ...p.devDependencies });
 
   it('1. 名前が site-vantage', () => {
@@ -24,10 +27,10 @@ describe('UT-338 package.json は bundle-editor の版にそろえ、core の依
     expect('@bundle-editor/core' in deps(sv)).toBe(false);
   });
 
-  it('3. 共通の依存の版が同じ値', () => {
+  it('3. core・CLI と共通の依存の版が同じ値', () => {
     const mine = deps(sv);
-    const theirs = Object.entries(deps(be)).filter(([k]) => k in mine);
-    expect(theirs.length).toBeGreaterThan(10);
+    const theirs = Object.entries({ ...deps(rootPkg), ...deps(core), ...deps(cli) }).filter(([k]) => k in mine);
+    expect(theirs.length).toBeGreaterThanOrEqual(7);
     for (const [k, v] of theirs) expect(mine[k], k).toBe(v);
   });
 

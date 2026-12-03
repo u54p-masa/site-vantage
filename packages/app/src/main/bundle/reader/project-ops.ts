@@ -1,4 +1,4 @@
-// bundle の隣のプロジェクトのファイルの読み書き(詳細設計 §73.2)。移植元は bundle-editor の reader/project-ops.ts(bundle-editor の詳細設計 §3.10)。
+// bundle の隣のプロジェクトのファイルの読み書き(詳細設計 §73.2)。移植元は bundle-editor のアプリ(手順 5 で消した)の reader/project-ops.ts。
 // 読み取りプロセスが開いている bundle ごとに 1 つ持つ。パスは bundle のパスから決め、外から受け取らない。
 // 最後に読んだ・書いた MaskProjectData を土台に持ち、保存は土台の volumes と(渡されたときの)masks2d を替えて書く(書き出しの設定・知らない項目は土台のまま)。
 import { promises as fsp } from 'node:fs';

@@ -1,6 +1,6 @@
 // カラーの地図のタイルの置き方・段の選び方・描くタイル・代わりの描き方・範囲(詳細設計 §21.4.9、機能設計 §20.5.5)。純関数。
-// bundle-editor の packages/bundle-editor-app/src/renderer/map/site-map-plan.ts(tilePlacement・chooseLevel・visibleTargets・drawPlan・treeBounds)を、
-// IVION の tiled_maps の諸元(根の中心・根の一辺・タイルの px・z 軸まわりの向き)へ写す(写した部分を変えるときは BE の側と一緒に直す)。
+// bundle-editor のアプリ(手順 5 で消した)の src/renderer/map/site-map-plan.ts(tilePlacement・chooseLevel・visibleTargets・drawPlan・treeBounds)を、
+// IVION の tiled_maps の諸元(根の中心・根の一辺・タイルの px・z 軸まわりの向き)へ写した。
 import type { FloorView } from '../../shared/bridge-api.ts';
 import type { QuadNode } from '../../shared/tiled-map.ts';
 import type { TiledMapInfo } from '../../shared/viewer-api.ts';

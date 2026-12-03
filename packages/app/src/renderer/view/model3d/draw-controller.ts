@@ -221,7 +221,7 @@ export class DrawController implements PointerClaim {
     if (s === null) return;
     if (d !== null) {
       this.#drag = null;
-      // 頂点・中点のドラッグの結果が交わるなら、押した時の形へ戻して知らせる(bundle-editor §2.19)。
+      // 頂点・中点のドラッグの結果が交わるなら、押した時の形へ戻して知らせる(詳細設計 §69.5。bundle-editor のアプリ(手順 5 で消した)の編集から移した)。
       if (s.shape === 'polygon' && (d.handle.kind === 'vertex' || d.handle.kind === 'mid') && selfIntersects(s.points, true)) this.#set(d.start, 'selfIntersect');
       else this.#set(s, null);
       return;

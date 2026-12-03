@@ -11,13 +11,12 @@ rvc リポジトリの `site-vantage` ブランチから、履歴つきで切り
 | [packages/app/](packages/app/) | SiteVantage のアプリ(統合の土台)。IVION のサイトに加えて、手元の bundle を開いて見られる(統合の手順 3。左パネルの「bundle を開く」)。独立した導入で、自分の `package-lock.json` と `node_modules` を持つ |
 | [packages/core/](packages/core/) | bundle-editor の core ライブラリ(`@bundle-editor/core`) |
 | [packages/cli/](packages/cli/) | bundle-editor の CLI(`@bundle-editor/cli`) |
-| [packages/bundle-editor-app/](packages/bundle-editor-app/) | bundle-editor のアプリ(`@bundle-editor/app`)。編集の機能を SiteVantage へ移植し終えたら消す(統合の手順 5) |
 | [tools/](tools/) | bundle-editor の見本のデータを作るスクリプト |
 | [docs/features/](docs/features/) | 2 つの機能の要件・設計・試験の文書 |
 | [docs/tasks/done/](docs/tasks/done/) | rvc での作業の記録(2 つの機能に関わる分) |
 | [ng-apps/](ng-apps/) | rvc の `ng-apps/` から SiteVantage が参照している分だけの写し(CAD 変換の tgz、共有のスタイル、単体試験が期待値として読む mmview2 の辞書とソース)。書き換えない。詳しくは [ng-apps/README.md](ng-apps/README.md) |
 
-core・cli・bundle-editor-app の 3 つは、直下の npm の workspace([package.json](package.json))でまとめて導入する。`packages/app` はこの workspace に入れていない(依存の置き場を `packages/app/node_modules` と決めて読む所が多く、巻き上げると壊れるため)。bundle-editor のコマンドと配布物の使い方は [docs/bundle-editor-usage.md](docs/bundle-editor-usage.md)。
+core・cli の 2 つは、直下の npm の workspace([package.json](package.json))でまとめて導入する。`packages/app` はこの workspace に入れていない(依存の置き場を `packages/app/node_modules` と決めて読む所が多く、巻き上げると壊れるため)。bundle-editor のコマンドの使い方は [docs/bundle-editor-usage.md](docs/bundle-editor-usage.md)。
 
 ## 2. 開発環境
 
@@ -72,12 +71,11 @@ npm run typecheck
 npm test
 npm run build
 
-# bundle-editor の core・CLI・アプリ(リポジトリの直下で)
+# bundle-editor の core・CLI(リポジトリの直下で)
 npm ci
 npm run typecheck
 npm test
 npm run build                          # CLI
-npm run build -w @bundle-editor/app    # アプリ
 ```
 
-コンテナの中でアプリを起こすときは `xvfb-run -a` の下で起こす(詳しくは [docs/bundle-editor-usage.md](docs/bundle-editor-usage.md) §1)。
+コンテナの中でアプリを起こすときは `xvfb-run -a` の下で起こす。

@@ -1,6 +1,6 @@
 # bundle-editor
 
-NavVis bundle 編集ツール(core ライブラリと CLI、デスクトップアプリ)。設計は [docs/features/bundle-editor](features/bundle-editor/README.md)。置き場は `packages/core`・`packages/cli`・`packages/bundle-editor-app` で、下のコマンドはリポジトリの直下で流す。
+NavVis bundle 編集ツール(core ライブラリと CLI)。デスクトップアプリは SiteVantage に統合した(bundle-editor のアプリは統合の手順 5 で消した)。設計は [docs/features/bundle-editor](features/bundle-editor/README.md)。置き場は `packages/core`・`packages/cli` で、下のコマンドはリポジトリの直下で流す。
 
 ## 1. 導入・ビルド・試験
 
@@ -9,19 +9,10 @@ Node 22.18.0 以上が要る。
 ```bash
 npm ci                  # 依存の導入(package-lock.json の版で固定)
 npm run build           # tsc -b(core → cli)で各パッケージの dist/ へ出す
-npm run typecheck       # 型検査(core → cli の tsc -b、試験コード、アプリの 3 つの tsconfig)
+npm run typecheck       # 型検査(core → cli の tsc -b、試験コード)
 npm test                # 単体試験(vitest)
 npm run test:coverage   # カバレッジ付き
 ```
-
-デスクトップアプリ(`packages/bundle-editor-app`。Electron + Angular + three.js)は別にビルドして起こす。
-
-```bash
-npm run build -w @bundle-editor/app      # 辞書の合成 → esbuild(main・preload・reader)→ ng build(production)
-npm start -w @bundle-editor/app          # 開発ビルドの後に electron で起こす
-```
-
-devcontainer では `xvfb-run -a` の下で起こす。環境変数 `ELECTRON_RUN_AS_NODE` が立っていると Electron が Node として動くので外す。WebGL はソフトウェア描画になるので、Chromium に `--no-sandbox --enable-unsafe-swiftshader`(必要なら `--use-gl=angle --use-angle=swiftshader --in-process-gpu --disable-gpu-sandbox --disable-accelerated-2d-canvas --disable-gpu-rasterization`)を渡す。それでも大きなテクスチャで WebGL のコンテキストがときどき失われる(見た目と性能は GPU のある実機で確かめる。詳細設計 §5.18)。
 
 ## 2. コマンドの使い方
 
@@ -63,31 +54,3 @@ node packages/cli/dist/main.js export --project site.mask.json -o out.bundle
 | 1 | `roundtrip` で不一致があった(出力は書き終えている) |
 | 2 | 実行エラー(引数の誤り・ファイルが無い・壊れた入力・出力先が元と同じ・プロジェクトファイルの不一致など) |
 | 130 | 中断(Ctrl+C)。一時ファイルと作業領域を消してから終わる。後片付けの途中でもう一度 Ctrl+C を押すと、自分の一時ファイルと作業領域を消して直ちに終わる |
-
-## 3. Windows の配布物の作り方と使い方
-
-Node・npm・git を入れていない Windows x64 の PC でも、exe 1 本を起こすだけでアプリ(閲覧・編集・重ね表示・数え上げ・プレビュー・書き出し)を使えるようにした配布物。Node(22 系 LTS の固定の版)を中に同梱している。設計は機能設計 §1.6 と、詳細設計の配布物のパーツ `detailed-design/09-package.md`(§1.11〜§5.29)。
-
-### 3.1. 作り方(devcontainer・Linux)
-
-```bash
-npm ci
-npm run package:win                 # release/bundle-editor-<版>-win-x64.exe を作る
-npm run package:win -- --keep-work  # 作業フォルダ .package/work/ を残す(中身を調べるとき)
-```
-
-- 1 コマンドで、本番のビルド → 公式の Electron(win32-x64)と Node(win-x64)の zip の取得と SHASUMS256 での照合 → Windows x64 向けの本番の依存(Windows 用の sharp を含む)の導入 → electron-builder の dir での展開済みフォルダの組み立てと makensis での exe 化 → 出力の確かめ、まで流す。Windows の PC も wine も要らない。
-- ネットワークに出るのは取得(初回)と `npm ci` と electron-builder の道具(NSIS)の初回の取得だけ。取得物は `.package/cache/` に版ごとに残し、次からは照合し直して使う。キャッシュの照合が合わないときは取り直さずに止まるので、案内されたファイル(か版のフォルダ)を消してから流し直す。
-- 確かめ(exe と `node.exe` が Windows x64 の実行形式であること、sharp が Windows x64 用だけであること、Linux・macOS の実行形式が混ざっていないこと、依存の集合、exe に詰めた書庫と展開済みの中身の一致、出自の記録、大きさ)が 1 つでも外れたら、外れた項目を全部並べて止まり、`release/` は変えない。
-- exe の大きさの上限は既定 250 MiB。環境変数 `BUNDLE_EDITOR_PACKAGE_MAX_MB` で変えられる。
-- 中の `resources/build-info.json` に、作ったコミット・bundle-editor の 3 つのパッケージと直下の `package.json`・`package-lock.json` の未コミットの変更の有無・アプリと Electron と Node の版・作った日時を書く。git が使えない所では作れない。
-- `release/` と `.package/` は gitignore してある。
-- 同梱の Node の版を上げるときは `packages/bundle-editor-app/scripts/package/fetch.ts` の `BUNDLED_NODE_VERSION` を変えて流し直す。Electron の版は `packages/bundle-editor-app/package.json` の `devDependencies.electron` を読む。
-
-### 3.2. 使い方(Windows)
-
-1. `bundle-editor-<版>-win-x64.exe` を好きな場所に置いて、ダブルクリックで起こす。インストールは要らない。
-2. 初めて起こしたとき、コード署名をしていないため SmartScreen の「Windows によって PC が保護されました」が出ることがある。その画面の「詳細情報」を押し、出てきた「実行」を押せば起動できる。
-3. その版を初めて起こすときだけ、exe が中身を `%LOCALAPPDATA%\bundle-editor` の下へ展開するので、起動に数秒〜十数秒かかる。同じ版の 2 回目以降は展開せずにすぐ起動する。展開先は残り、新しい版を起こしたときに古い版の分は消える。使わなくなったら `%LOCALAPPDATA%\bundle-editor` をフォルダごと消してよい。
-- bundle を開く前の画面の「bundle を開いてください」の下に、版・作ったコミットの先頭 7 桁・作った日が出る。問い合わせのときはこれを添える。
-- 同梱の Node を使うので、PC に Node を入れる必要はない(入っていても使わない。環境変数 `BUNDLE_EDITOR_NODE` を指定したときだけそちらを使う)。同梱の Node が使えないと知らせが出たら、配布物の exe を置き直してアプリを起動し直す。

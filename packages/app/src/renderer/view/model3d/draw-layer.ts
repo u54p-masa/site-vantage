@@ -1,6 +1,6 @@
 // 描いている立体と取っ手を three で描く層(詳細設計 §69.6、機能設計 §69.6)。描き方はクロップの箱の層(crop-layer.ts)と同じ作法で、
 // 立体の線は点群の手前を LessEqualDepth の実線、点群の裏を GreaterDepth の点線で 2 回描く。面は LessEqualDepth で塗り、点群の裏の面は塗らない。
-// 下書きの線と取っ手は depthTest: false で手前に描く。色は bundle-editor のボリュームの表(bundle-editor 機能設計 §2.19)の値。
+// 下書きの線と取っ手は depthTest: false で手前に描く。色は詳細設計 §69.6 の値(bundle-editor のアプリ(手順 5 で消した)のボリュームの表から移した)。
 import { BufferGeometry, CircleGeometry, Color, DoubleSide, Float32BufferAttribute, GreaterDepth, Group, LessEqualDepth, LineBasicMaterial, LineDashedMaterial, LineSegments, Mesh, MeshBasicMaterial, PlaneGeometry, Quaternion, type Camera, type Material, type Scene } from 'three';
 import type { Vec3 } from '../../../shared/node-box.ts';
 import { frameQuaternion, toWorld, type DrawFrame, type Point2 } from './draw-geometry.ts';
