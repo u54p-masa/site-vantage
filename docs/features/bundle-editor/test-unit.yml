@@ -16,7 +16,7 @@
 meta:
   feature: bundle-editor
   kind: unit
-  updated: 2026-11-02
+  updated: 2026-12-04
   framework: |-
     vitest 5.0.4 + @vitest/coverage-v8(詳細設計 §1.2・§1.3)。実行環境は Node 22(devcontainer)。ルートの vitest.config.ts 1 つで packages/*/test/**/*.test.ts を走らせ、@bundle-editor/core は src/index.ts へ alias する(ビルド不要)。
     1. 入力はすべて packages/core/test/synth/ の合成データ(詳細設計 §5.7)で試験の中で作る。サンプル bundle(temp/ の gitignore 済みのもの)は使わない。ファイルが要る試験は試験ごとの一時フォルダ(os.tmpdir() の下に mkdtemp)に書き、afterEach で消す。
@@ -25,37 +25,25 @@ meta:
     4. CLI はコマンドの関数を、標準出力・標準エラーの受け手を差し替えて呼ぶ(process.exit を呼ばない。詳細設計 §4.11)。時間は vi.useFakeTimers で回す。
     5. ソースの原文を読む試験は join(process.cwd(), '<パス>') を起点にする(import.meta.url を使わない。CLAUDE.md)。cwd は bundle-editor/。
     6. マスクの適用の試験は makeMaskNvr・sceneDepth・makeMaskPotree・makeMaskBundle・makeMaskProject(詳細設計 §5.7)で作る。画像タイルは sharp で本物の jpeg・webp にし、画素の期待値は再符号化する前の RGB で比べる(再符号化は非可逆のため)。方向・画素・柱の期待値は本体の projection.ts・geometry.ts を通さず手で決めるか、試験の中で光線と箱の交差を素朴に解いて作る。
-    7. アプリ(packages/bundle-editor-app)の試験は packages/bundle-editor-app/test/ に src と同じフォルダ分け(shared・reader・main・renderer・scripts)で置き、Node の環境で走らせる。合成データは packages/bundle-editor-app/test/synth/ の makeViewerBundle・makeSiteModel・makeMapYaml・makeDepthScene・connectReader(詳細設計 §5.18)と core の test/synth だけを使う。Electron は起こさず、main・preload は vi.mock('electron')、読み取りプロセスは Node の MessageChannel、レンダラは TestBed・WebGL・DOM の描画を使わずクラスを直接作る。描画そのもの(見た目)と性能は単体で持たない(機能試験・実物レビュー。test-unit.md §3)。
   command_scoped: |-
     cd /workspace/bundle-editor
     npm ci                                                   # 初回のみ
     npx vitest run packages/core/test/<モジュール>.test.ts   # 触ったモジュールの spec だけ(例 records.test.ts writer.test.ts reader.test.ts)
-    # 触った対象ごとの絞り方(略記: A=packages/bundle-editor-app/test R=$A/renderer C=packages/core/test を先に設定して流す)
+    # 触った対象ごとの絞り方(略記: C=packages/core/test を先に設定して流す)
     # マスクの適用: npx vitest run $C/mask- $C/pano-mask $C/cloud-mask $C/depth $C/progress $C/pool
     # CLI : npx vitest run packages/cli/test
-    # アプリ: npx vitest run $A/<shared|reader|main|renderer|scripts>(core の公開 API を足したときは $C/bundle $C/mask-project $C/index も)
-    # 編集: npx vitest run $C/geometry $C/mask-normalize $C/mask-settings $C/mask-pano-session $C/output-guard $C/pano-mask $C/pipeline $C/index $R/edit $R/services $R/view $A/shared $A/main $A/reader $A/scripts
-    # 書き出しの CLI・mask-service : npx vitest run packages/cli/test $A/main/export $A/main/node-locator $A/shared/export-lines $A/reader/mask-service-host $A/reader/hit-
-    # フロアセレクタ・サイト地図・点の大きさ: npx vitest run $C/nvr-archive $A/shared/site-map $A/shared/floors $A/shared/protocol $A/reader/site-map $A/reader/site-model $A/reader/summary-builder $A/reader/cloud-store $R/map $R/view $R/services $R/app/dataset-open $R/app/dataset-list $R/app/panorama-list $R/app/view-bar $R/app/map-panel $A/scripts/merge-i18n
-    # データセットごとの点群の表示: npx vitest run $R/services/dataset-style $R/view/cloud-view $R/view/view-controller $R/app/dataset-list $R/app/viewport-message
-    # 点の色の選び方: npx vitest run $R/services/cloud-settings $R/view/cloud-material $R/view/cloud-view $R/view/view-controller $R/app/viewport-mode
-    # 点群のプレビュー: npx vitest run $C/cloud-preview $C/geometry $C/index packages/cli/test/mask-service-cloud-preview $A/reader/mask-service-host $A/shared/protocol $R/services/cloud-preview $R/services/edit-ports $R/view/cloud-preview-apply $R/view/cloud-material $R/view/cloud-view $R/app/cloud-process-settings
-    # 垂直のボリューム: npx vitest run $C/mask- $C/migrate $C/cloud-mask $C/pano-mask $C/geometry packages/cli/test/init $A/renderer $A/shared/edit-keys
-    # データセットとパノラマの一覧: npx vitest run $R/app/dataset- $R/app/panorama-list $R/app/split-ratio $R/app/app-shell $A/scripts/merge-i18n
-    # 点群表示と 2D 地図の背景色: npx vitest run $R/services/view-background $R/view/view-background $R/map/map-background $R/app/background-color-button $R/app/map-panel
-    # 点群表示のマーカーの遮蔽と高さ: npx vitest run $R/view/marker-occlusion $R/view/marker-layer $R/view/view-controller $R/view/cloud-depth
-    # データセットの色とパノラマの番号: npx vitest run $R/services/dataset-style $R/view/number-label $R/view/marker-layer $R/view/view-controller $R/map $R/app/dataset- $A/scripts/merge-i18n
-    # 点群表示のカメラ・投影・クロップ: npx vitest run $R/view $R/services/cloud-view $R/services/cloud-settings $R/app/view-bar $R/map
-    # パノラマの正距円筒の表示: npx vitest run $R/view $R/edit $R/services/edit-store $R/services/navigation $A/shared/pano-geometry $R/app/viewport-mode $A/scripts/merge-i18n
-    # ぼかしの設定と塗りつぶしの色: npx vitest run $C/mask- $C/migrate $C/pano-mask $C/cloud-mask $C/progress $C/pool $C/errors packages/cli/test $R/edit $R/app/pano-blur-settings $R/app/color-swatch-picker $R/app/mask-attributes $R/app/export-dialog $R/app/dataset-color-picker $R/services $A/reader/project-ops $A/shared/edit-keys $A/scripts/merge-i18n
-    # 配布物: npx vitest run $A/scripts/package $A/shared/build-info $A/shared/protocol $A/main/build-info-reader $A/main/node-locator $A/main/ipc $A/main/preload $R/services/app-info $R/services/export-session $A/scripts/merge-i18n
+    # 編集の core: npx vitest run $C/geometry $C/mask-normalize $C/mask-settings $C/mask-pano-session $C/output-guard $C/pano-mask $C/pipeline $C/index
+    # 書き出しの CLI・mask-service : npx vitest run packages/cli/test
+    # 階とサイト地図の読み手: npx vitest run $C/nvr-archive $C/site-model $C/site-map $C/map-assets $C/read
+    # 点群のプレビュー: npx vitest run $C/cloud-preview $C/geometry $C/index packages/cli/test/mask-service-cloud-preview
+    # 垂直のボリューム: npx vitest run $C/mask- $C/migrate $C/cloud-mask $C/pano-mask $C/geometry packages/cli/test/init
+    # ぼかしの設定と塗りつぶしの色: npx vitest run $C/mask- $C/migrate $C/pano-mask $C/cloud-mask $C/progress $C/pool $C/errors packages/cli/test
   command: |-
     cd /workspace/bundle-editor
     npm ci
-    npm run typecheck                                        # tsc -b --noEmit 相当(core → cli)と、アプリの 3 つの tsconfig(詳細設計 §1.6)
+    npm run typecheck                                        # tsc -b --noEmit 相当(core → cli)
     npm run test:coverage                                    # vitest run --coverage(全パッケージ。カバレッジの実測はこの回)
     npm run build                                            # tsc -b で dist/ を作る
-    npm run build -w @bundle-editor/app                      # 辞書の合成 → esbuild → ng build(テンプレートの型検査を含む。詳細設計 §1.6・§3.11)
     node packages/cli/dist/main.js --help                    # ビルド後の bin が起動して終了コード 0
     cd /workspace
     python3 tests/check_docs_yaml.py --feature bundle-editor
@@ -82,56 +70,20 @@ meta:
     - 点群のマスク §4.17・§5.10: 判定 = UT-280、優先と数 = UT-281 / UT-W86、塗る値 = UT-282、平均色 = UT-283、空のノード = UT-284、変えないノード = UT-285、rgb なし = UT-286、PLY = UT-287、集計 = UT-288 / UT-W85 / UT-W92
     - レポートとマスクの書き出し §4.18・§5.8・§3.3・§3.4: 書き先 = UT-300 / UT-301、形 = UT-302 / UT-303、書き出し = UT-304 / UT-305 / UT-309 / UT-145、警告 = UT-306、進捗 = UT-307、異常と後片付け = UT-308、プール = UT-310 / UT-W91、改名の順 = UT-W90、書き終えたバイト列の解放(§4.19)= UT-W93
     - core に足す口 §3.8: footprint = UT-400 / UT-401、fromValue = UT-402、save の inputPath = UT-403 / UT-W100、defaultProjectPath = UT-404
-    - アプリの shared §2.8・§2.9・§4.21・§4.23・§5.14・§5.15: 方向と画素 = UT-420 / UT-421 / UT-436、区画 = UT-422 / UT-423 / UT-W106、視野の区画 = UT-424 / UT-425 / UT-W105、ノードの箱 = UT-426、階 = UT-427 / UT-428、マーカーの候補 = UT-429 / UT-430、地点の鍵と最初の地点 = UT-433、先読み = UT-434、点群の準備の順 = UT-435
-    - アプリの reader §2.8〜§2.10・§3.10・§4.21: 開く = UT-450 / UT-452、要約 = UT-451、階 = UT-453 / UT-454、地図の素材 = UT-455、タイル = UT-456 / UT-457、隠れ = UT-458 / UT-459 / UT-W115 / UT-W116 / UT-W120 / UT-W127、優先度の列 = UT-460、取り消し = UT-461 / UT-W123 / UT-W124、先読み = UT-462、nvr のキャッシュ = UT-463 / UT-W117、点群 = UT-464〜UT-466 / UT-473 / UT-W118 / UT-W125、作業領域 = UT-467 / UT-471 / UT-W126、止める前の後片付け(点群を閉じてから作業領域を消す) = UT-W128、プロジェクト = UT-468〜UT-470、呼び手の誤り = UT-472、階の形 = UT-W121、エラーの形 = UT-W122
-    - アプリの renderer §3.9・§3.11・§4.22〜§4.24・§5.11〜§5.17: LOD = UT-490 / UT-491、ノードの捨て方 = UT-492、段と区画 = UT-493 / UT-494、地図 = UT-495〜UT-497 / UT-511 / UT-W131、表示の設定 = UT-498 / UT-499、見回しの配線 = UT-508、プロジェクトの状態 = UT-500〜UT-502 / UT-1270 / UT-1271、プロジェクトを開く = UT-509、開く・切り替え = UT-505〜UT-507 / UT-W133、文言のキー = UT-503、文言の差し込みと辞書 = UT-510、要求と応答 = UT-504 / UT-W130 / UT-W132、口 = UT-W134
-    - サイト地図 §2.9・§3.8・§3.10・§4.21・§4.24・§5.16: 四分木 = UT-730 / UT-731、info.xml = UT-732 / UT-733、階との対応 = UT-734 / UT-W231、siteMapTiles = UT-735 / UT-736、SiteMapStore = UT-W230、置き方 = UT-737、段 = UT-738、描くタイル = UT-739、代わりの描き方 = UT-740、木の範囲 = UT-741、要求 = UT-742 / UT-W232、失敗の扱い = UT-743、素材の選び方 = UT-744、扇 = UT-745、core の parseContainer = UT-746 / UT-747
-    - フロアセレクタと点の大きさ §4.22・§4.23・§4.60・§5.12・§5.14: 選択肢 = UT-750、既定と階の数 = UT-751、移動先 = UT-752、選ぶ操作 = UT-753、追従 = UT-754 / UT-W240、表示中の階名 = UT-755、一覧の薄め = UT-756、マーカー = UT-757、点の間隔 = UT-759、アダプティブの px = UT-760、点の間隔と uniform の配線 = UT-762、CloudSettings = UT-498
-    - 階名で選ぶフロアセレクタと複数の階の 2D 地図 §2.23・§4.60〜§4.62・§5.46: 階名の形 = UT-1300、階名の判定 = UT-1301〜UT-1304 / UT-1306、選択肢 = UT-1305、移動先と地点の絞り込み = UT-1307 / UT-1308、FloorService = UT-1309〜UT-1313 / UT-W340、マーカーと先読みの配線 = UT-1315 / UT-1316 / UT-W341、MapModel = UT-1319〜UT-1321、SiteMapLayer = UT-1323〜UT-1325 / UT-W342、保持の数 = UT-1326 / UT-1327、ダブルクリック = UT-1328
-    UT-1314(部品 ViewBar)・UT-1317(部品 Viewport の原文と点群の階の切り取りが無いことの原文照合)・UT-1318(ViewController の配線)・UT-1322(除外した MapRenderer)・UT-1329〜UT-1332(除外した部品 MapPanel)は分母に数えない。
-    - データセットの色とパノラマの番号 §2.17・§4.36・§4.37・§5.33: 既定の色 = UT-830、色の値 = UT-831、覚えた色の読み書き = UT-832 / UT-833、色の解決 = UT-834、番号を出す地点 = UT-835 / UT-W291、画面への写し方 = UT-836 / UT-837、番号の描き方 = UT-838、DatasetStyleService = UT-840〜UT-843 / UT-W290、ビューの配線 = UT-849
-    - アプリの main・preload・scripts §1.6・§2.10・§3.9・§3.11・§4.20・§4.25・§5.18: ウィンドウ = UT-520 / UT-525、ready 前 = UT-521、外へ出る Chromium の機能 = UT-542、外への要求 = UT-522、app:// = UT-523 / UT-524 / UT-W140、試験用の口 = UT-526 / UT-527 / UT-541、ipc = UT-528 / UT-W141、preload = UT-529 / UT-W142、世代と止め方 = UT-530 / UT-531 / UT-W144、spawn で付く pid = UT-540、閉じる確認 = UT-532、前回の残り = UT-533 / UT-W146、ダイアログ = UT-534 / UT-535 / UT-W143、辞書 = UT-536〜UT-538 / UT-W145、ビルド = UT-539
+    - サイト地図の読み手 §2.9: 四分木 = UT-730 / UT-731、info.xml = UT-732 / UT-733 / UT-W241、階との対応 = UT-734 / UT-W231、core の parseContainer = UT-746 / UT-747
+    - 階と地図の素材の読み手 §1.37・§2.9: 階 = UT-453 / UT-454 / UT-W121、階名の形 = UT-1300、地図の素材 = UT-455
     - 編集の core §1.9・§3.12: 正規化 = UT-552、設定 = UT-553、セッションを開く = UT-554、overlay = UT-555 / UT-556、hits = UT-557 / UT-561 / UT-W150、preview = UT-558、checkExportOutput = UT-559、onCommitted = UT-560
     - 編集の CLI §3.5.1・§3.5.2・§4.11・§4.11.1: --progress-json の行 = UT-640〜UT-642、標準入力の中断 = UT-643〜UT-645、隠し = UT-646、mask-service の口 = UT-647 / UT-648、差し替え = UT-649、数え上げ = UT-650、fatal と終わり方 = UT-651 / UT-652、読めない行 = UT-653、worker の作り方と持ち方 = UT-W180 / UT-W181
-    - 編集の shared・main §1.10・§2.11・§3.14・§3.15・§4.29・§5.26: 逆回転 = UT-570、形の鍵 = UT-571、対象と地点の鍵 = UT-572 / UT-W157、書き出しの起こし方 = UT-573、終わりの判定 = UT-574 / UT-579 / UT-W155、中止 = UT-575、後片付け = UT-580、行の読み手 = UT-581 / UT-W156、進捗の間引き = UT-576、閉じる = UT-577、書き出しと Node の口 = UT-578 / UT-587 / UT-W158、Node の見つけ方 = UT-582〜UT-584、前回の残り = UT-533 / UT-585、試験用の口 = UT-586
-    - 編集の reader §2.12・§3.13・§4.28: ヘルパーの起こし方 = UT-660、起こし直しと止める = UT-661、送り直し = UT-662、中継 = UT-663、止め方 = UT-664、HitLedger = UT-665、数えの順 = UT-666、数え上げの中継と読めない地点 = UT-667、残りの枝 = UT-W185
-    - 編集の renderer §2.11・§4.26・§4.27・§5.19〜§5.26: 値の操作 = UT-600〜UT-603 / UT-W170、履歴 = UT-604、編集の状態 = UT-605〜UT-607 / UT-612 / UT-629 / UT-630 / UT-W177、置く = UT-608 / UT-609 / UT-W171、ハンドル = UT-610 / UT-611 / UT-631 / UT-W172、一覧 = UT-613 / UT-614 / UT-W173、書き出しのダイアログの値 = UT-615 / UT-W174、2D マスクの画素 = UT-616 / UT-W175、重ね表示 = UT-617 / UT-669 / UT-672 / UT-673 / UT-W166、数え上げ = UT-618 / UT-W176、プレビュー = UT-619 / UT-W166 / UT-W178、プレビューの差し替え口と段の読み込み(§5.35)= UT-920〜UT-923、書き出しの状態 = UT-620 / UT-623 / UT-624 / UT-W167 / UT-W179、押せる条件 = UT-625、ヘルパーの状態への追従 = UT-626、床の点 = UT-621 / UT-W190、点の強調 = UT-622、キーの止め方 = UT-1280、ポインタ = UT-W165 / UT-W191 / UT-W220、矩形のクリック 2 回(§2.11)= UT-706〜UT-709、置いている途中の図形 = UT-710〜UT-712 / UT-W221、見た目の表と値の札(§3.16)= UT-713 / UT-714 / UT-W222、ReaderClient の知らせの振り分け(§3.13)= UT-627 / UT-W168、マスクの要求の口(§3.13)= UT-628 / UT-W169、誤りのコードと口の形 = UT-W192
-    - 配布物 §1.11・§2.13〜§2.15・§3.17〜§3.19・§4.30・§4.31・§5.28: SHASUMS256 = UT-680 / UT-W210、取得とキャッシュ = UT-681 / UT-682 / UT-W210、PE と ELF・Mach-O = UT-683 / UT-W211、期待する依存 = UT-684 / UT-W212、書庫の位置と一覧 = UT-685 / UT-686、出力の確かめ = UT-687 / UT-688、electron-builder の設定 = UT-689 / UT-690 / UT-704、配置 = UT-691〜UT-693 / UT-705、出自の記録 = UT-694 / UT-696 / UT-697 / UT-W214、入口の読み方 = UT-695、Node の同梱の段 = UT-698 / UT-699 / UT-W213、版の口と表示 = UT-700 / UT-701、Node の知らせの文言 = UT-702、部品の残りの枝(Electron の版の読み方・zip の取り出し・書庫の写しの個数・配置と出自の記録の失敗・期待する依存と書庫の一覧の欄の欠け・確かめの欠けた木)= UT-W215〜UT-W219
-    - 点群表示のカメラ・投影・クロップ §1.13・§2.16・§4.23・§4.24・§4.32〜§4.35・§5.14・§5.30〜§5.32: 割り当てと閾値 = UT-780 / UT-781 / UT-792、修飾キーとクロップの行き先 = UT-782 / UT-W264、見回しと仰角 = UT-783 / UT-784 / UT-W260、1 px の長さ = UT-785、平行移動 = UT-786 / UT-795、オービット = UT-787 / UT-795、ホイール = UT-788〜UT-790 / UT-796、移動のキー = UT-791 / UT-W263、慣性 = UT-793 / UT-794、押した点と止め方 = UT-W261、矢印キーとダブルクリック = UT-797〜UT-799、移動と切り替え = UT-800 / UT-811 / UT-W262、回転の中心・投影・向きのボタン・当て方・回り込み = UT-801〜UT-807 / UT-W270 / UT-W271、オルソのカメラと配線 = UT-809 / UT-810、クロップの箱 = UT-812〜UT-820 / UT-W280 / UT-W281、ハンドルの色 = UT-1053、LOD = UT-822 / UT-823、押した点の取り方 = UT-824、マーカー = UT-825、寿命と配線 = UT-826 / UT-827
-    UT-808(view-bar.ts の原文)・UT-821(シェーダの原文)・UT-828(MapRenderer)・UT-829 と UT-1050〜UT-1052(CropLayer)は除外したクラスと原文の照合なので分母に数えない。
-    - パノラマの正距円筒の表示 §2.18・§4.38〜§4.40・§5.34〜§5.36: 画面と緯度経度 = UT-850 / UT-851、拡大と縦の止まり = UT-852 / UT-853、移動と R = UT-854、窓と描き方の量 = UT-855 / UT-W306、目盛 = UT-856、読む段 = UT-857 / UT-858、見えている区画 = UT-859、折れ線の写し = UT-860、枠 = UT-861、中心の合わせ直し = UT-862、区画の外接 = UT-863〜UT-865、面の基底と区画の判定 = UT-866〜UT-868、続けて読む経度 = UT-869〜UT-872、見せ方の状態 = UT-873、切り替え・地点の移動・入力・2D マスクの経路 = UT-874〜UT-877、段の目標 = UT-W300 / UT-W301
-    - ぼかしの設定と塗りつぶしの色・点群の 4 つの処理 §2.6・§2.19・§3.2〜§3.4・§3.6・§4.12・§4.16〜§4.19・§4.41・§4.42・§5.8〜§5.10・§5.37: スキーマ = UT-880 / UT-881、読み替え = UT-882〜UT-884 / UT-W320、設定 = UT-885 / UT-232、集計の対象 = UT-237 / UT-886、格子と上限 = UT-887 / UT-892、鍵 = UT-888、和と色の表 = UT-889 / UT-890 / UT-W321 / UT-W325、塗り = UT-891 / UT-893 / UT-894 / UT-W322 / UT-W323 / UT-W324 / UT-W326、パノラマの fill = UT-895 / UT-896 / UT-261、レポート = UT-897、読み替えの警告 = UT-898、進捗 = UT-899、CLI = UT-900 / UT-901、強さの読み取り = UT-902 / UT-903、書き込み = UT-904〜UT-906 / UT-W327、見本と押せる条件 = UT-907 / UT-908、ダイアログの値 = UT-909 / UT-615 / UT-W328、読み替えの知らせ = UT-915 / UT-916 / UT-W329、一覧の表記 = UT-918、プレビュー = UT-919
-    - 点群表示のボリュームの見え方 §1.17・§4.43・§5.38: 見た目の表と判定の値 = UT-940、ボリュームの材質と描く順 = UT-941 / UT-942、奥行き = UT-943、広げた深度 = UT-944、裏か(余裕の境目・点なし・オルソ)= UT-945、半径と uniform = UT-946、描画先と描く順(点群表示か・大きさの作り直し・出る・外す)= UT-948 / UT-949、uniform の共有と点線の換算 = UT-950、配線 = UT-951
-    UT-910〜UT-914(除外した renderer/app の部品の振る舞いの固定)と UT-917(辞書の原文)は分母に数えない。
-    UT-925〜UT-927(除外した renderer/app の部品 MaskPanel・MaskListPanel の一覧のクリックとダブルクリックの固定)は分母に数えない。
-    UT-990〜UT-994(除外した renderer/app の部品 MaskPanel・MaskListPanel の一覧の削除のボタンの固定)は分母に数えない。
-    UT-935〜UT-939(除外した renderer/app の BusyClock の経過の秒数と、部品 Viewport・EditToolbar の札と回る印の原文、辞書の原文)は分母に数えない。
-    UT-947(シェーダの原文)は原文の照合なので分母に数えない。
-    - データセットごとの点群の表示 §4.44・§4.45・§5.39: 目を押した後の集合 = UT-995、すべて消えているか = UT-996、DatasetStyleService の状態 = UT-997
-    UT-998〜UT-1003(除外した描画のクラス CloudView の振る舞いの固定)・UT-1004(ViewController の配線)・UT-1005(除外した renderer/app の部品 DatasetList)・UT-1006(部品 Viewport の原文と辞書の照合)は分母に数えない。
-    - データセットとパノラマの一覧 §2.20・§4.46・§4.47: 選ぶデータセット = UT-1010、境目の比率の読み書き = UT-1015、上の枠の比率 = UT-1016
-    UT-1011〜UT-1014(除外した renderer/app の部品 DatasetList・PanoramaList の振る舞いと原文)・UT-1017(部品 AppShell の原文)・UT-1018(辞書の原文)は分母に数えない。
-    - 点群の読み込みを IVION に合わせる §4.22・§5.14: 子を候補にする大きさ = UT-960、重みの 1 ÷ 距離 = UT-961、データセットの重み = UT-962 / UT-963、子孫ごとの破棄 = UT-964、GPU のメモリ不足で上限を下げる = UT-965 / UT-968 / UT-969、読み込みと GPU へ載せる数 = UT-966、重みの配線 = UT-967、上限の選び口の表示 = UT-970(LOD の打ち切りと根の扱いは UT-490 / UT-491 / UT-823、上限の選び口は UT-498 を直した)
-    - 点の色の選び方 §4.48・§5.41: 選択肢と既定 = UT-1030、色の換算と uniform = UT-1031。UT-1032(シェーダの原文)・UT-1033〜UT-1035(除外した描画のクラス CloudView の振る舞いの固定)・UT-1036(ViewController の配線)・UT-1037(部品 Viewport の原文と辞書の照合)は分母に数えない。
-    - 点群の処理の切り替えとプレビュー §4.50〜§4.53・§5.43: 集計の要否と点を見ずに決まる塗り方 = UT-1060、判定 = UT-1061、塗り方の集計 = UT-1062 / UT-1064、書き出しとの一致 = UT-1063、mask-service = UT-1065、中継 = UT-1066、口 = UT-1067、状態 = UT-1068〜UT-1072、ノードへの当て方 = UT-1073。UT-1074(シェーダの原文)・UT-1075(除外した描画のクラス CloudView の振る舞いの固定)・UT-1076・UT-1077(除外した renderer/app の部品と原文・辞書の照合)は分母に数えない。
-    - 垂直のボリューム §2.22・§4.55〜§4.59: UT-1160〜UT-1175・UT-1180〜UT-1203・UT-1208
-    UT-1176・UT-1204〜UT-1207・UT-1209・UT-1210(入口と原文の照合・ViewController の配線・除外した MapRenderer と部品)は分母に数えない。
-    UT-1220〜UT-1222(除外した renderer/app の EditToolbar・Viewport の置き方と原文)は分母に数えない。
-    配布物の届かない防御の分岐は目標の例外にする(ケースを作らない): stage.ts copyTree の「フォルダでもファイルでもリンクでもない」と verify.ts walk の 'other'(ビルドの成果と npm ci の木に FIFO・ソケットは現れず、Node に作る口も無い)、stage.ts readdirSafe の「在るがフォルダでない」(npm ci の木の node_modules とスコープはフォルダ)、verify.ts expectedPackages の link で resolved が文字列でないものと packages[resolved] ?? {}(npm の書くロックの link は必ず在る resolved を持つ)。
-    UT-158・UT-159・UT-160 は定数・公開の入口・原文の照合で分岐を持たないので分母に数えない。UT-703 も辞書の原文の照合なので数えない。UT-761(点の材質とシェーダの原文)・UT-764(辞書の原文)も数えない。UT-431・UT-432・UT-W119・UT-550・UT-551・UT-646 も定数と原文の照合なので数えない。
+    - 塗りつぶしの色・点群の 4 つの処理(core と CLI) §2.6・§2.21・§3.2〜§3.4・§3.6・§4.12・§4.16〜§4.19・§5.8〜§5.10: スキーマ = UT-880 / UT-881、読み替え = UT-882〜UT-884 / UT-W320、設定 = UT-885 / UT-232、集計の対象 = UT-237 / UT-886、格子と上限 = UT-887 / UT-892、鍵 = UT-888、和と色の表 = UT-889 / UT-890 / UT-W321 / UT-W325、塗り = UT-891 / UT-893 / UT-894 / UT-W322 / UT-W323 / UT-W324 / UT-W326、パノラマの fill = UT-895 / UT-896 / UT-261、レポート = UT-897、読み替えの警告 = UT-898、進捗 = UT-899、CLI = UT-900 / UT-901
+    - 点群の処理とプレビュー §4.50・§4.51: 集計の要否と点を見ずに決まる塗り方 = UT-1060、判定 = UT-1061、塗り方の集計 = UT-1062 / UT-1064、書き出しとの一致 = UT-1063、mask-service = UT-1065
+    - 垂直のボリューム §2.22・§3.20・§4.55: UT-1160〜UT-1175
+    UT-158・UT-159・UT-160 は定数・公開の入口・原文の照合で分岐を持たないので分母に数えない。UT-550・UT-551・UT-646 も定数と原文の照合なので数えない。
   coverage_target: |-
     純関数の層(zip/records.ts・nvr/layout.ts・nvr/depth.ts・potree/morton.ts・potree/metadata-text.ts・pipeline/output-guard.ts・pipeline/compare.ts・mask/projection.ts・mask/geometry.ts・mask/report.ts)は分岐 100%。
     packages/core/src 全体は分岐 90% 以上、packages/cli/src 全体は分岐 85% 以上。除外は workers/worker-entry.ts(worker スレッドの中で動き、主スレッドの計測に乗らない。受け渡しは UT-155 / UT-W45 で見る)と test/synth/。計測は meta.command の test:coverage の回で、実測は結果ファイルの meta.coverage_measured。
-    アプリ(packages/bundle-editor-app/src): shared/ は分岐 100%、reader/ は分岐 90% 以上、main/・preload/・scripts/ は分岐 85% 以上。renderer/ は画面を持たない判定のモジュール(view の TileScheduler・LodSelector・NodeCache・LookControls の向きと画角、map の MapModel、services)だけを数えて分岐 85% 以上。除外は renderer/app/(部品)・view と map の描画のクラス(ViewEngine・PanoView・CloudView・MarkerLayer・CloudControls・MapRenderer)・reader/reader-entry.ts と main/main.ts と renderer の起動(renderer/main.ts・app.config.ts)の配線・packages/bundle-editor-app/e2e/・packages/bundle-editor-app/test/synth/(描画と配線は機能試験が持つ。test-unit.md §3)。PanoView・CloudControls の実体は view/view-controller.ts・view/pano-node.ts。scripts/ は packages/bundle-editor-app/scripts(src の外)。除外と計測範囲は vitest.config.ts の coverage.include・exclude。
-    編集(20261029-04)で足すもの: core の mask/normalize.ts・mask/settings.ts は純関数の層に加えて分岐 100%、mask/pano-session.ts は core 全体の 90% に含める。CLI の output/progress-json.ts・mask-service/service.ts・worker.ts は cli 全体の 85% に含め、mask-service/worker-entry.ts は除外(worker スレッドで動く。UT-W180 と機能試験が見る)。アプリの shared/export-lines.ts・edit-keys.ts は shared の 100%、reader/mask-service-host.ts・hit-ledger.ts・hit-counter.ts は reader の 90%、main/export-host.ts・export-cleanup.ts・progress-throttle.ts・node-locator.ts は main の 85% に含める。renderer/edit/ は分岐 100%、renderer/services/ の編集のサービスと view/ の point-pick.ts・highlight-core.ts・edit-pointer.ts は分岐 85% 以上。除外に renderer/app/ の編集の部品・view/edit-layer.ts・overlay-layer.ts・highlight.worker.ts(描画と worker の配線)を足す。
-    配布物(20261031)で足すもの: scripts/package/ の fetch.ts・stage.ts・builder-config.ts・verify.ts・options.ts(入口から切り出した読み方)は scripts の 85% に含め、入口の package-win.ts は除外(配線だけ。詳細設計 §1.11)。shared/build-info.ts は shared の 100%、main/build-info-reader.ts は main の 85%、renderer/services/app-info.service.ts は services の 85% に含める。
-    置いている途中の見え方(20261031)で足すもの: renderer/edit/edit-look.ts は renderer/edit の 100% に含める。view/edit-icons.ts(canvas に形を描く)は描画として除外に足す。UT-715(edit-layer.ts の材質)と UT-716(ViewController のカーソル)は除外したクラスの振る舞いを固定するケースで、分母に数えない。
-    フロアセレクタ・サイト地図・点の大きさ(20261031)で足すもの: shared/site-map.ts は shared の 100%、reader/site-map.ts は reader の 90%、renderer/map/site-map-plan.ts と view/point-size.ts は分岐 100%、services/floor.service.ts と map/site-map-layer.ts は renderer の 85% に含める。core の NvrArchive.parseContainer は core 全体の 90% に含める。view/cloud-material.ts(シェーダの文字列と材質を組む)は描画として除外に足す。
-    データセットの色とパノラマの番号(20261031)で足すもの: renderer/services/dataset-style.ts と view/number-labels.ts は分岐 100%、services/dataset-style.service.ts は renderer の 85% に含める。view/number-label-layer.ts(canvas 2D の重ね)と app/dataset-color-picker.ts は描画と部品として除外に足す。UT-839・UT-845〜UT-847・UT-W292・UT-W293(除外したクラスの振る舞いの固定)と UT-844・UT-848(原文と辞書の照合)は分母に数えない。
-    点群表示のカメラ・投影・クロップ(20261031)で足すもの: view/cloud-camera.ts・cloud-gesture.ts・cloud-preset.ts・cloud-hop.ts・crop-box.ts は分岐 100%、view/cloud-navigator.ts と services/cloud-view.service.ts は renderer の 85% に含める。view/crop-layer.ts(three で描く)は描画として除外に足し、app/view-bar.ts は renderer/app/ の除外に入る。CloudControls(OrbitControls)は撤去したので除外から外す。
-    パノラマの正距円筒の表示(20261031)で足すもの: view/equirect-plane.ts と view/pano-plane.ts(面の基底・区画の判定)は分岐 100%、shared/pano-geometry.ts の区画の外接は shared の 100%、placement.ts・handles.ts の続けて読む経度は renderer/edit の 100%、services/navigation.service.ts は renderer の 85% に含める。view/equirect-view.ts は描画として除外に足す。UT-W302〜UT-W305(除外したクラスの振る舞いの固定)と UT-W307・UT-W308(見た目の値・原文と辞書)は分母に数えない。
-    ぼかしの設定と塗りつぶしの色(20261031)で足すもの: core の project/migrate.ts・mask/voxel.ts は純関数の層に加えて分岐 100%、mask/settings.ts の足した定数と関数は既存の 100% に含める。アプリの renderer/edit/blur-settings.ts は renderer/edit の 100% に含める。app/pano-blur-settings.ts・app/color-swatch-picker.ts は renderer/app/ の除外に入る。
-    点群のプレビュー(20261031)で足すもの: core の mask/cloud-preview.ts は純関数の層に加えて分岐 100%、pipeline/cloud-preview-collect.ts は core の 90% に含める。CLI の mask-service/worker.ts の cloudPreview は cli の 85% に含める。アプリの renderer/view/cloud-preview-apply.ts は分岐 100%、services/cloud-preview.service.ts は renderer の 85% に含める。app/cloud-process-settings.ts は renderer/app の除外に入る。
+    編集(20261029-04)で足すもの: core の mask/normalize.ts・mask/settings.ts は純関数の層に加えて分岐 100%、mask/pano-session.ts は core 全体の 90% に含める。CLI の output/progress-json.ts・mask-service/service.ts・worker.ts は cli 全体の 85% に含め、mask-service/worker-entry.ts は除外(worker スレッドで動く。UT-W180 と機能試験が見る)。
+    塗りつぶしの色(20261031)で足すもの: core の project/migrate.ts・mask/voxel.ts は純関数の層に加えて分岐 100%、mask/settings.ts の足した定数と関数は既存の 100% に含める。
+    点群のプレビュー(20261031)で足すもの: core の mask/cloud-preview.ts は純関数の層に加えて分岐 100%、pipeline/cloud-preview-collect.ts は core の 90% に含める。CLI の mask-service/worker.ts の cloudPreview は cli の 85% に含める。
     加えて coverage_basis に挙げた分岐を受け持つケースが全件 pass であること。
   parts:                          # ケース本体(この順で連結して読む)
     - test-unit/zip.yml           # zip の読み書きと records(UT-1〜UT-17 / UT-W1〜UT-W5。帯は UT-1〜UT-29 / UT-W1〜UT-W9)
@@ -149,49 +101,17 @@ meta:
     - test-unit/mask-pano.yml     # 深度のパレット・パノラマのマスク・タイルのぼかし・nvrMask(UT-250〜UT-265 / UT-W75〜UT-W80。帯は UT-250〜UT-279 / UT-W75〜UT-W84)
     - test-unit/mask-cloud.yml    # 点群のマスク・平均色の集計・PLY(UT-280〜UT-288 / UT-W85・UT-W86。帯は UT-280〜UT-299 / UT-W85〜UT-W89)
     - test-unit/mask-export.yml   # レポート・マスクを当てる書き出しの流れ・警告・進捗・プール・結果の保持(UT-300〜UT-310 / UT-W90〜UT-W93。帯は UT-300〜UT-329 / UT-W90〜UT-W99)
-    - test-unit/app-core.yml      # アプリのために core へ足す口: footprint・fromValue・save の inputPath・defaultProjectPath(UT-400〜UT-404 / UT-W100。帯は UT-400〜UT-419 / UT-W100〜UT-W104)
-    - test-unit/app-shared.yml    # アプリの shared の純関数: 方向と画素・区画・ノードの箱・階・マーカーの候補・口の定義・依存の向き・先読みと点群の準備の順(UT-420〜UT-436 / UT-W105・UT-W106。帯は UT-420〜UT-449 / UT-W105〜UT-W114)
-    - test-unit/app-reader.yml    # 読み取りプロセス: 開く・要約・階と地図の素材・タイル・隠れ・優先度の列・取り消し・nvr のキャッシュ・点群・プロジェクト・作業領域・止める前の後片付け・呼び手の誤り(UT-450〜UT-473 / UT-W115〜UT-W128。帯は UT-450〜UT-489 / UT-W115〜UT-W129)
-    - test-unit/app-renderer.yml  # レンダラの画面を持たない判定: LOD・段と区画・2D 地図・表示の設定・プロジェクトの状態・開く・切り替え・文言のキーと辞書・要求と応答・見回しの配線・背景の球の置き方(UT-490〜UT-513 / UT-W130〜UT-W134。帯は UT-490〜UT-519 / UT-W130〜UT-W139)
-    - test-unit/app-sitemap.yml   # サイト地図(maps-<階>.nvr): 四分木と info.xml の読み方・階との対応・siteMapTiles・タイルの置き方と段の選び方・描くタイルと代わりの描き方・タイルの要求と諦め方・素材の選び方・扇を出す判定(UT-730〜UT-745 / UT-W230〜UT-W232。帯は UT-730〜UT-749 / UT-W230〜UT-W239 と UT-W241・UT-W242。nvr.yml と共有)
-    - test-unit/app-floors.yml    # フロアセレクタと階の絞り込み・点の大きさ: 選択肢・既定・移動先・追従・表示中の階名・一覧の薄め・マーカー・点の間隔・アダプティブの px・点の材質・辞書(UT-750〜UT-764 / UT-W240・UT-W243。UT-758・UT-763 は欠番。帯は UT-750〜UT-779 / UT-W240〜UT-W259)
-    - test-unit/app-floor-names.yml # 階名で選ぶフロアセレクタと複数の階の 2D 地図: 階名のまとめ・FloorService の signal・追従・パノラマ表示の移動・ViewBar の value・マーカーと先読み・点群を階で絞らない・MapModel の複数階・floorLayers・SiteMapLayer.want・解凍の保持の数・ダブルクリック・範囲を取り直す条件(UT-1300〜UT-1332 / UT-W340〜UT-W342。帯は UT-1300〜UT-1339 / UT-W340〜UT-W349)
-    - test-unit/app-main.yml      # メインと preload: 安全の設定・外への要求・app://・試験用の口・ipc・世代と止め方・閉じる確認・前回の残り・ダイアログ・辞書・ビルド・spawn で付く pid・一時作業領域の親フォルダ・外へ出る Chromium の機能(UT-520〜UT-542 / UT-W140〜UT-W146。帯は UT-520〜UT-549 / UT-W140〜UT-W149)
+    - test-unit/app-core.yml      # core へ足した口(もとはアプリのため): footprint・fromValue・save の inputPath・defaultProjectPath(UT-400〜UT-404 / UT-W100。帯は UT-400〜UT-419 / UT-W100〜UT-W104)
+    - test-unit/app-reader.yml    # bundle の階と地図の素材の読み手(core の site/site-model.ts・map-assets.ts。UT-453〜UT-455 / UT-W121。アプリの読み取りプロセスの帯 UT-450〜UT-489 / UT-W115〜UT-W129 の残り)
+    - test-unit/app-sitemap.yml   # サイト地図の読み手(core の site/quadtree.ts・site-map.ts): 四分木と info.xml の読み方・階との対応(UT-730〜UT-734 / UT-W231・UT-W241。帯は UT-730〜UT-749 / UT-W230〜UT-W239 と UT-W241・UT-W242。nvr.yml と共有)
+    - test-unit/app-floors.yml    # core の ㊙の模様(UT-1959。アプリのフロアセレクタの帯 UT-750〜UT-779 / UT-W240〜UT-W259 のパーツに置いたもの)
+    - test-unit/app-floor-names.yml # 階名の形(core の site/site-model.ts。UT-1300。帯は UT-1300〜UT-1339 / UT-W340〜UT-W349)
     - test-unit/app-edit-core.yml # 編集のために core へ足す口: 幾何の入口・正規化と設定・PanoramaMaskSession の 3 段の口と examinedTiles・checkExportOutput・onCommitted(UT-550〜UT-561 / UT-W150。帯は UT-550〜UT-569 / UT-W150〜UT-W154)と、統合の手順 3 の読むだけの入口(UT-2079〜UT-2081)
-    - test-unit/app-edit-process.yml # 編集の shared・main: 再 export・形の鍵・書き出しの CLI の起こし方と終わり・中止・後片付け・行の読み手・閉じる・書き出しと Node の口・Node の見つけ方・前回の残り・試験用の口(UT-570〜UT-587 / UT-W155〜UT-W158。帯は UT-570〜UT-599 / UT-W155〜UT-W164)
-    - test-unit/app-edit-helper.yml # 編集の reader: マスクのヘルパー(MaskServiceHost)・HitLedger・hit-counter(UT-660〜UT-667 / UT-W185。帯は UT-660〜UT-679 / UT-W185〜UT-W189)
-    - test-unit/app-edit.yml      # 編集のレンダラの画面を持たない判定: 値の操作・履歴・置く・ハンドル・一覧・書き出しのダイアログ・編集の状態・重ね表示・数え上げ・プレビュー・書き出しの状態と押せる条件・ヘルパーの状態への追従・床の点・点の強調・キー(UT-600〜UT-626・UT-629〜UT-631・UT-669・UT-670・UT-672・UT-673・UT-1280 / UT-W165〜UT-W167。帯は UT-600〜UT-639・UT-1280〜UT-1289 / UT-W165〜UT-W179・UT-W190〜UT-W199。app-edit-ports.yml・app-edit-branches.yml と共有)
-    - test-unit/app-edit-ports.yml # 編集のレンダラが読み取りプロセスと話す口: ReaderClient の知らせの振り分け・readerMaskRequests・誤りのコードと口の形(UT-627・UT-628 / UT-W168・UT-W169・UT-W192。番号は app-edit.yml の帯から採る)
-    - test-unit/app-edit-branches.yml # 編集のレンダラの分岐の網羅: renderer/edit・編集のサービス・view の床の点とポインタの残りの枝(UT-W170〜UT-W179・UT-W190・UT-W191。番号は app-edit.yml の帯から採る)と、プレビューの差し替え口と段の読み込みの取り合い(UT-920〜UT-923。帯は UT-920〜UT-924)と、マスクの一覧のクリックとダブルクリック(UT-925〜UT-927。帯は UT-925〜UT-929)・削除のボタン(UT-990〜UT-994 で帯も同じ)と、プレビューの作成中の札と回る印(UT-935〜UT-939 で帯も同じ)
-    - test-unit/app-edit-draft.yml # 編集のレンダラの置いている途中の見え方: 矩形のクリック 2 回の遷移・置いている途中の図形・ハンドルの見た目の表・値の札・カーソル・描く材質・クリックの閾値の共有(UT-706〜UT-716 / UT-W220〜UT-W222。帯は UT-706〜UT-729 / UT-W220〜UT-W229)
-    - test-unit/app-cloud-camera.yml # 点群表示のカメラ: 入力の割り当て・ドラッグの始めの閾値・修飾キーの振り分け・見回し・仰角・1 px の長さ・平行移動・オービット・ホイール・移動のキー・キーを受ける条件・慣性・矢印キーの隣・ダブルクリック(UT-780〜UT-799 / UT-W260〜UT-W264。帯は UT-780〜UT-799 / UT-W260〜UT-W269、オルソの視線の起点 UT-1600〜UT-1603)
-    - test-unit/app-cloud-view.yml # 点群表示の投影・向きのボタン・回り込み・表示の切り替え・移動(帯は UT-800〜UT-811・UT-1250・UT-1251・UT-1290〜UT-1299・UT-2065〜 / UT-W270〜)
-    - test-unit/app-cloud-lod.yml # 点群の読み込みを IVION に合わせる: 子を候補にする大きさ・重みの 1 ÷ 距離・データセットの重み・子孫ごとの破棄・読み込みと GPU へ載せる数・重みの配線・GPU のメモリ不足・上限の選び口の表示(UT-960〜UT-970。帯は UT-960〜UT-989)
-    - test-unit/app-cloud-quality.yml # 点群の品質(UT-1520〜UT-1533)
-    - test-unit/app-marker-occlusion.yml # 点群表示のマーカーの遮蔽と高さ(UT-1640〜UT-1646)
-    - test-unit/app-cloud-crop.yml # 点群表示のクロップと押した点: 箱の幾何・ハンドル・ドラッグ・シェーダ・LOD・押した点・マーカー・寿命・配線・地図・CropLayer・ハンドルの色(UT-812〜UT-829・UT-1050〜UT-1053 / UT-W280・UT-W281。帯は UT-812〜UT-829・UT-1050〜UT-1054 / UT-W280〜UT-W289)
-    - test-unit/app-package.yml   # 配布物 Windows x64: 組み立ての部品(取得と照合・配置・electron-builder の設定・出力の確かめ)・入口の読み方・出自の記録・Node の同梱の段・版の表示の口と文言・配布物向けの辞書キー(UT-680〜UT-705 / UT-W210〜UT-W219。帯は UT-680〜UT-705 / UT-W210〜UT-W219)
-    - test-unit/app-dataset-style.yml # データセットの色とパノラマの番号: 既定の色・色の値・覚えた色・色の解決・番号を出す地点・画面への写し方・番号の描き方・地図の描く順・DatasetStyleService・色を選ぶ枠・見出しの行・辞書・ビューの配線(UT-830〜UT-849 / UT-W290〜UT-W293。帯は UT-830〜UT-849 / UT-W290〜UT-W299)
-    - test-unit/app-pano-equirect.yml # パノラマの正距円筒の表示: 平面の純関数(画面と緯度経度・拡大と移動・窓・目盛・読む段・見えている区画・継ぎ目の写し・枠・中心の合わせ直し)・区画の外接・面の基底と区画の判定・続けて読む経度・NavigationService・ViewController の切り替えと入力・段の目標・描画のクラス(UT-850〜UT-879 / UT-W300〜UT-W311。帯は UT-850〜UT-879 / UT-W300〜UT-W319)
-    - test-unit/mask-fill-voxel.yml # 塗りつぶしの色と点群の 4 つの処理の core: 設定の既定値と色の直し方・集計の対象と PLY・ボクセルの格子と鍵・和と色の表・VOXEL_LIMIT・点群とパノラマの fill の色・レポートの settings・読み替えの警告・aggregate の進捗(UT-885〜UT-899 / UT-W321〜UT-W326・UT-W330・UT-W331。帯は UT-880〜UT-919 / UT-W320〜UT-W339 で、project.yml の UT-880〜UT-884 / UT-W320・cli.yml の UT-900・UT-901・app-blur-settings.yml と共有)
-    - test-unit/app-blur-settings.yml # ぼかしの設定と塗りつぶしの色のアプリ: 強さの読み取り・書き出し設定の書き込みと既定に戻す・方式の切り替え・見本の表・押せるかの判定・ダイアログのフォーム・PanoBlurSettings・ColorSwatchPicker・MaskAttributes・ExportDialog・読み替えの知らせ・辞書・一覧の表記・プレビューの作り直し(UT-902〜UT-919 / UT-W327〜UT-W329・UT-1240〜。帯は mask-fill-voxel.yml と共有)
-    - test-unit/app-volume-occlusion.yml # 点群表示のボリュームの見え方: 見た目の表と判定の値・EditLayer のボリュームの材質と描く順・判定の純関数・GLSL の原文・CloudDepthPass の描画先と描く順・ViewController の配線、エッジの強調(UT-940〜UT-951 / UT-1040〜UT-1049。帯は UT-940〜UT-959 / UT-1040〜UT-1049)
-    - test-unit/app-dataset-list.yml # データセットとパノラマの一覧: 選ぶデータセット・上の枠の選ぶ操作と配線・下の枠の並びと配線・境目の比率・AppShell の左の列・辞書(UT-1010〜UT-1018。帯は UT-1010〜UT-1029)
-    - test-unit/app-cloud-dataset-visibility.yml # データセットごとの点群の表示: 目を押した後の集合・すべて消えているか・DatasetStyleService の状態・CloudView の選び直しと重み・隠し方と点数・床の点の候補・点の強調・読み込みと描ける印・控えの捨て方・ViewController の配線・一覧の目のボタン・Viewport の配線と辞書(UT-995〜UT-999 / UT-1000〜UT-1006。帯は UT-995〜UT-999 / UT-1000〜UT-1009)
-    - test-unit/app-cloud-color-mode.yml # 点群の点の色の選び方: 選択肢と既定・色の換算と uniform・頂点シェーダの原文・CloudView の選び方と色の表・強調の印・ViewController の配線・Viewport の選び口と辞書(UT-1030〜UT-1037。帯は UT-1030〜UT-1039)
-    - test-unit/app-cloud-process-preview.yml # 点群の処理とプレビュー(UT-1060〜UT-1077。帯は〜UT-1099)
+    - test-unit/mask-fill-voxel.yml # 塗りつぶしの色と点群の 4 つの処理の core: 設定の既定値と色の直し方・集計の対象と PLY・ボクセルの格子と鍵・和と色の表・VOXEL_LIMIT・点群とパノラマの fill の色・レポートの settings・読み替えの警告・aggregate の進捗(UT-885〜UT-899 / UT-W321〜UT-W326・UT-W330・UT-W331。帯は UT-880〜UT-919 / UT-W320〜UT-W339 で、project.yml の UT-880〜UT-884 / UT-W320・cli.yml の UT-900・UT-901 と共有)
+    - test-unit/app-cloud-process-preview.yml # 点群の処理とプレビューの core と CLI(UT-1060〜UT-1065。帯は〜UT-1099)
     - test-unit/core-vertical-volume.yml # 垂直の core と CLI(UT-1160〜UT-1176。帯は〜UT-1179)
-    - test-unit/app-vertical-volume.yml # 垂直のボリュームのアプリ(UT-1180〜UT-1210。帯は〜UT-1219)
-    - test-unit/per-volume-settings.yml # ボリュームごとの処理(UT-1100〜UT-1108・UT-1110〜UT-1112。帯は〜UT-1159)
-    - test-unit/app-map-rotate.yml # 2D 地図の回転(UT-1700〜UT-1710。帯は〜UT-1719)
-    - test-unit/app-view-background.yml # 点群表示と 2D 地図の背景色(UT-1760〜UT-1771。帯は〜UT-1779)
-    - test-unit/app-panel-layout.yml # 左右の列の大きさとパノラマの全周(帯は〜UT-1799)
-    - test-unit/app-free-volume.yml # 自由の点群マスク(帯は〜UT-1839)
-    - test-unit/app-pano-depth-occlusion.yml # パノラマの遮蔽(UT-1840〜UT-1848。帯は〜UT-1859)
-    - test-unit/app-cloud-overlap-winner.yml # 重なりの整理(UT-1860〜UT-1899)
-    - test-unit/app-mask-thumbnails.yml # サムネイルと名前(帯は〜UT-1939)
-    - test-unit/app-pointer-release.yml # 帯 UT-1950〜1959
-    - test-unit/app-toolbar-layout.yml # 道具の行と右下の欄の置き方(UT-1220〜UT-1222。帯は〜UT-1224)
-    - test-unit/mask2d-process.yml # 2D マスクごとの処理と処理を訊かない書き出し(UT-1650〜UT-1664。帯は〜UT-1669)
-    - test-unit/nvd.yml # NVD
-    - test-unit/nvd-top-view.yml
+    - test-unit/per-volume-settings.yml # ボリュームごとの処理(UT-1100〜UT-1108。帯は〜UT-1159)
+    - test-unit/app-free-volume.yml # 自由の点群マスクの core(UT-1800〜UT-1809。帯は〜UT-1839)
+    - test-unit/app-mask-thumbnails.yml # Panoマスクの名前の core(UT-1929。帯は〜UT-1939)
+    - test-unit/mask2d-process.yml # 2D マスクごとの処理の core と CLI(UT-1650〜UT-1657。帯は〜UT-1669)
+    - test-unit/nvd.yml # NVD の core と CLI(UT-1968〜UT-1983。帯は〜UT-1999)

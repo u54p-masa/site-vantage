@@ -109,7 +109,7 @@ cases:
     status: active
     priority: normal
     target: "mask/pano-session.ts session.overlay の矩形と coarse"
-    design_ref: "detailed-design.md §3.12、functional-design.md §4.19"
+    design_ref: "detailed-design.md §3.12"
     spec_file: packages/core/test/mask-pano-session.test.ts
     implemented: true
     input: |-
@@ -176,7 +176,7 @@ cases:
     status: active
     priority: high
     target: "pipeline/output-guard.ts checkExportOutput"
-    design_ref: "detailed-design.md §3.12、detailed-design.md §4.10、detailed-design.md §3.5.2、functional-design.md §4.22"
+    design_ref: "detailed-design.md §3.12、detailed-design.md §4.10、detailed-design.md §3.5.2"
     spec_file: packages/core/test/output-guard.test.ts
     implemented: true
     input: |-

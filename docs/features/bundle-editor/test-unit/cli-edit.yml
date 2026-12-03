@@ -208,7 +208,7 @@ cases:
     status: active
     priority: normal
     target: "packages/cli/src/mask-service/service.ts の終わり方"
-    design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.28"
+    design_ref: "detailed-design.md §3.5.2、detailed-design.md §4.11.1"
     spec_file: packages/cli/test/mask-service.test.ts
     implemented: true
     input: |-

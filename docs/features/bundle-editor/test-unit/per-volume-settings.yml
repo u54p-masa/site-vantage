@@ -1,7 +1,7 @@
-# test-unit.yml の分割パーツ(ボリュームごとの処理の方式・強さ・色: 値の解決と新しいボリュームの既定・重なりの規則の比較と順位 mask/settings.ts、版 2 の検査 project/schema.ts、パノラマの順位と重なり mask/pano-mask.ts・pano-session.ts、点群の重なり mask/cloud-mask.ts、レポートの版 2 mask/report.ts、CLI のボリュームの表、アプリの強さの入力 StrengthInput・処理の変更 mask-ops.ts・重ね表示の求め直し の UT-1100〜UT-1108・UT-1110〜UT-1112。帯は UT-1100〜UT-1159。詳細設計 §2.6・§2.21・§4.15〜§4.18・§3.6・§3.7・§4.49)。
+# test-unit.yml の分割パーツ(ボリュームごとの処理の方式・強さ・色: 値の解決と新しいボリュームの既定・重なりの規則の比較と順位 mask/settings.ts、版 2 の検査 project/schema.ts、パノラマの順位と重なり mask/pano-mask.ts・pano-session.ts、点群の重なり mask/cloud-mask.ts、レポートの版 2 mask/report.ts、CLI のボリュームの表 UT-1100〜UT-1108。帯は UT-1100〜UT-1159。詳細設計 §2.6・§2.21・§4.15〜§4.18・§3.6・§3.7)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# アプリのケース(強さの入力・処理の変更・重ね表示の求め直し UT-1110〜UT-1112)は統合の手順 5 で消した。
 # 共通: 期待は試験の中で手で書いた表か、同じ入力を単独のマスクで回した結果との画素ごとの照合で作り、mask/settings.ts の比較の式を通さない。
-# 共通: アプリの基準の値 V0 は app-edit.yml の冒頭の定義(A・B は pointCloud { cut, 5, #808080 }・panorama { gaussian, 1, #808080 })。
 cases:
   - id: UT-1100
     type: blackbox
@@ -128,7 +128,7 @@ cases:
     status: active
     priority: normal
     target: "mask/pano-session.ts PanoramaMaskSession.preview"
-    design_ref: "detailed-design.md §4.49.4、detailed-design.md §3.12、functional-design.md §4.21"
+    design_ref: "detailed-design.md §3.12"
     spec_file: packages/core/test/mask-pano-session.test.ts
     implemented: true
     input: |-
@@ -152,52 +152,3 @@ cases:
     expected: |-
       1. a は「ぼかす 1.0°」「モザイク 0.5°」「べた塗り #010203」「べた塗り 平均色」「無し」「切り取り」「ぼかす 12 cm」「モザイク 30 cm」「べた塗り #010203」「べた塗り 平均色」と完全一致する。
       2. b の見出しの 2〜4 列目が export.colOrientation・export.colPanoramaProcess・export.colCloudProcess の文言で、V1〜V4 の行の 1〜4 列目が (柱1, 水平, ぼかす 1.0°, 切り取り)・(柱2, 水平, べた塗り 平均色, べた塗り #010203)・(柱3, 水平, 無し, ぼかす 12 cm)・(柱4, 水平, モザイク 0.5°, モザイク 30 cm)。
-
-  - id: UT-1110
-    type: blackbox
-    title: "be-strength-input はスライダーを離した時点・数値の Enter と blur で確定し、parse が拒む値は渡さずに表示を元の値へ戻す"
-    origin: agent
-    status: active
-    priority: high
-    target: "renderer/app/strength-input.ts StrengthInput"
-    design_ref: "detailed-design.md §4.49.2、functional-design.md §2.21.1"
-    spec_file: packages/bundle-editor-app/test/renderer/app/strength-input.test.ts
-    implemented: true
-    input: |-
-      a. テンプレートの配線を読む b. value 1.0・parse parseStrengthDeg で、draft 2.4 にしてから "1.26"・"9"・"x"・"0.05" で確定する c. value 5・parse parseStrengthCm で "12"・"12.6"・"31"・"0" で確定する
-    expected: |-
-      1. a のスライダーは input で draft を書き、change で確定、数値は Enter で blur、blur で確定。どちらも表示は draft ?? value、disabled を受ける。スライダーだけが slider の条件の中にある。
-      2. b は draft の間は渡さず、"1.26" で 1.3 を渡して表示 1.3・draft 消去、"9"・"x"・"0.05" は渡さずに表示を 1 に戻す。渡した値の列は [1.3]。
-      3. c の表示は 12・13・5・5、渡した値の列は [12, 13]。
-
-  - id: UT-1111
-    type: blackbox
-    title: "処理の変更は変える項目だけを重ね、キーの順と知らない項目を保ち、変わらなければ同じ参照を返す"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/edit/mask-ops.ts の patchPanorama・patchPointCloud・setVolumeAttrs"
-    design_ref: "detailed-design.md §4.49.1、functional-design.md §2.23"
-    spec_file: packages/bundle-editor-app/test/renderer/edit/mask-ops.test.ts
-    implemented: true
-    input: |-
-      a. { gaussian, x: 1, 1, #808080 } に { mosaic }・(強さ 2.5 のもの)に { fill }・{ strengthDeg 3 }・{ fillColor "#ABCDEF" }、{ none } に { gaussian }、同じ値の変更 4 つ b. { cut, 5, #808080, y } に { blur }・{ 12 }・{ average }、同じ値の変更 4 つ c. V0 の A に { panorama: { mosaic }, pointCloud: { 12 } }、変わらない変更
-    expected: |-
-      1. a は { mosaic, x, 1, #808080 }・{ fill, x, 2.5, #808080 }・{ gaussian, x, 3, #808080 }・{ gaussian, x, 1, #abcdef }・{ gaussian, 1 } で、キーの順は入力のまま。同じ値の変更は同じ参照。
-      2. b は { blur, 5, #808080, y }・{ cut, 12, #808080, y }・{ cut, 5, average, y }。同じ値の変更は同じ参照。
-      3. c の A は panorama { mosaic, 1, #808080 }・pointCloud { cut, 12, #808080 } で、B は同じ参照、A のキーの順は元のまま。変わらない変更は同じ値。
-
-  - id: UT-1112
-    type: blackbox
-    title: "重ね表示はパノラマへの処理が「無し」とそれ以外の間で変わったときだけ求め直し、「無し」以外の方式どうし・強さ・色・点群への処理では求め直さない"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/services/overlay.service.ts の求め直しの鍵"
-    design_ref: "detailed-design.md §4.49.4、functional-design.md §2.21"
-    spec_file: packages/bundle-editor-app/test/renderer/services/overlay.service.test.ts
-    implemented: true
-    input: |-
-      地点 P を表示した後、A のパノラマへの処理を mosaic → 強さ 2.5 → fill #ff0000 → none → none の強さ 1 → gaussian、続けて点群への処理を { fill, 12, average } に順に変える。
-    expected: |-
-      1. 変えるたびの重ね表示の要求の数が 1・1・1・2・2・3・3。

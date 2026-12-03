@@ -261,7 +261,7 @@ cases:
     status: active
     priority: medium
     target: "packages/cli/src/commands/export.ts の renderExport と i18n/ja.json の export.colOrientation・export.orientationHorizontal・export.orientationVertical"
-    design_ref: "detailed-design.md §3.20、functional-design.md §2.29.4"
+    design_ref: "detailed-design.md §3.20"
     spec_file: packages/cli/test/init.test.ts
     implemented: true
     input: |-

@@ -1,4 +1,4 @@
-# test-system.yml の分割パーツ(マスクの適用。ST-12〜ST-22・ST-37 /ST-P3・ST-P4 / ST-S2 / ST-O5〜ST-O7。requirements.md REQ-9〜REQ-14・AC-6〜AC-9)。
+# test-system.yml の分割パーツ(マスクの適用。ST-12〜ST-22・ST-37 と、アプリのパーツから移した ST-68〜ST-72・ST-77・ST-100・ST-104・ST-109・ST-111 /ST-P3・ST-P4 / ST-S2 / ST-O5〜ST-O7。requirements.md REQ-6・REQ-9〜REQ-14・AC-6〜AC-9・AC-51〜AC-53・AC-57・AC-59・AC-65)。
 # ケースの正の一部(インデックスは ../test-system.yml の meta.parts)。規約: writing-conventions.md §4
 # 実施環境は、書いていないケースは devcontainer の Node で CLI を実行する(IVION・Windows・macOS は利用者)。
 # 共通: 作業フォルダとサンプルのコピーは test-system.md §2.2、照合 A / B は §2.3、マスクのプロジェクトファイル(標準形・負荷用・隠れのパノラマ Q)は §2.5、
@@ -79,7 +79,7 @@ cases:
     origin: agent
     status: active
     priority: high
-    req_ref: "AC-8, AC-39, REQ-9, REQ-14, REQ-23"
+    req_ref: "AC-8, AC-39, REQ-9, REQ-14"
     precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-15/ を作り、M6・VLX の両サンプルをコピーする。それぞれに init を当て、test-system.md §2.5 の標準形を書き足す。ツールを使わない手段で各コピーの maps/ の下のエントリ名を列挙する(M6 に maps-<階>.nvr と info.xml があることを確かめ、無ければ AC-39 の項を判定せず note に残す)。"
     steps:
       - "両方のコピーに CLI の export --project を、出力先を作業フォルダ内の別ファイルにして実行し、レポートを読む。"
@@ -240,6 +240,185 @@ cases:
       - "サンプルごとに、最大の一致率の中央値が 0.5 以上(照合が成り立っている)。1 枚ごとの最大の一致率の下限は合否に使わない(§2.12)。"
       - "サンプルごとの sh* の範囲・中央値と一致率の範囲を note に残す(合否に使わない)。"
     cleanup: "作業フォルダ temp/bundle-editor-st/ST-37/ をフォルダごと消す。"
+
+  # ── 受入シナリオ(アプリのパーツから移した CLI のケース。統合の手順 5 で、アプリの手順を除いて CLI だけで判定できる形に直した)──
+  - id: ST-68
+    category: acceptance
+    title: べた塗りの色に見本の色・任意の色・平均色を書いたプロジェクトを CLI で書き出すと、対象の画素と点がその色で塗られてレポートに載る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-51, REQ-11, REQ-13, REQ-14"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-68/ を作り、VLX サンプルをコピーし、init と §2.5 の標準形(VA・VB・VC・M1)を書き足す。VA の panorama を {method: fill, fillColor: #1f2a44}(見本の紺)、VB の pointCloud を {method: fill, fillColor: #123456}、VC の panorama を {method: fill, fillColor: average}、M1 の panorama を {method: fill, fillColor: #ffffff}(見本の白)にする。"
+    steps:
+      - "CLI の export --project を出力 cli.bundle で実行し、レポートを読む。"
+      - "cli.bundle の P の最上段で、VA・VC・M1 の差の画素(§2.7)の値を読む。照合 P で VB の中の点の色を読む。VC の差の画素の元の色の平均を出す。"
+    expected:
+      - "VA の差の画素が (31, 42, 68)、M1 の差の画素が (255, 255, 255)、VC の差の画素が 1 色で、どれも各色 12 以内(再符号化の分)。VC の色が、その差の画素の元の色の平均と各色 3 以内。"
+      - "VB の中の点が全データセットの八分木で (18, 52, 86)(機能設計 §3.13 の換算)。"
+      - "レポートの panoramas の P の塗った色に VA の (31, 42, 68)・VC の求めた色・2D マスクの (255, 255, 255) が載り、volumes の VB の点群で塗った色が (18, 52, 86)。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-68/ をフォルダごと消す。"
+
+  - id: ST-69
+    category: acceptance
+    title: ボリュームごとに違うパノラマの方式・強さ・色を当てると、それぞれの範囲がその処理で加工され、重なる所は強い方式と後ろのボリュームが当たる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-10, REQ-13, REQ-14"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-69/ を作り、M6 サンプルをコピーし、init と §2.5 の標準形(VA・VB・VC)を書き足す。VA の panorama を gaussian・strengthDeg 2.0、VB を mosaic・1.5、VC を fill・#000000 にする。VA を P→P2 の向きへ 0.5 m ずらした写し VD(panorama mosaic・1.0)と、VC を同じだけずらした写し VE(panorama fill・#ffffff)を、VC の後ろに足す。書き出し設定は空。"
+    steps:
+      - "CLI の export --project を実行し、レポートを読む。"
+      - "地点を決める: レポートの panoramas[] を並び順に見て、volumes[] に VA と VD の両方があるものについて、最上段で VA・VD の期待範囲(§2.7 の 2 画素広げる前)を求め、VA∩VD から縁 16 画素を除いた部分が 1 画素以上ある最初の地点を p_AD とする。同じく volumes[] に VC と VE の両方がある地点から p_CE を決める。該当が無ければ、P の最上段の VA∩VD(VC∩VE)を求め、1 画素以上あれば fail(レポートが重なる地点を落としている)、0 画素なら blocked とし、各候補の画素数を note に残す。証跡に p_AD・p_CE と各範囲の画素数を残す。"
+      - "P・p_AD・p_CE の最上段で、出力が元と違う画素(各色の差 12 以上)の集合 H(当たった画素。手前の物に隠れた所は入らない)を作る。その地点のレポートの volumes[] に載ったボリュームだけの期待範囲を求め、互いの範囲を 16 画素広げた所を除いた単独の部分と、VA∩VD・VC∩VE の重なりの部分(縁から 16 画素を除く)を作り、それぞれ H との共通部分を以後の範囲とする。ただし重なりの部分 X∩Y は、さらに「単独の X の出力が元と違う画素」と「単独の Y の出力が元と違う画素」の両方に入る所に絞る(片方だけ、または他のボリュームだけが当たる所を除く。そのために単独の X・Y もその地点で書き出す)。元と違うかは各色の差 12 以上で決める。単独の VA・VB・VC は P で読む。"
+      - "単独の VA で参照のぼかし G を σ = 2.0° で作り判定 G(ボリューム)を行う。"
+      - "モザイクの参照: 単独の VB(1.5°)と p_AD の VA∩VD(VD の 1.0°)で、段の画素の格子に揃えたマス(正距円筒は段の左上が原点。一辺は強さ × W / 360 を切り捨てと切り上げにした 2 通り。機能設計 §3.12)を作り、範囲の内側に丸ごと入るマス(当たった画素だけのマス)ごとに元の画素の各色の平均 m_ref を §2.1 の手段で求める。2 通りのうち出力のマスごとの標準偏差の中央値が小さい方を使い、どちらを使ったかを証跡に残す。"
+      - "単独の VC(P)と p_CE の VC∩VE の差の画素の値を読み、レポートのその地点の fills[] を読む。"
+    expected:
+      - "レポートの volumes の VA〜VE の panorama が書いた方式・強さ・色で、settings は機能設計 §3.8 の既定値。p_AD・p_CE が決まる。"
+      - "単独の VA が σ 2.0° の G で判定 G に合格する。"
+      - "単独の VB と VA∩VD で、範囲の内側に丸ごと入るマスごとに、出力の画素の各色の標準偏差が 4 以下で、出力の平均が m_ref と各色 6 以内(重なりは強い方式のモザイクが VD の 1.0° で当たる。機能設計 §3.12)。"
+      - "P の fills[] に VC の (0, 0, 0)、p_CE の fills[] に VE の (255, 255, 255) が載る(p_CE の VC の色は、VC の当たる画素をすべて VE が覆うときは載らなくてよい。機能設計 §3.11・§3.12)。単独の VC の差の画素が fills[] の VC の色、VC∩VE の差の画素が fills[] の VE の色で、どちらも各色 12 以内(べた塗りどうしは後ろの VE)。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-69/ をフォルダごと消す。"
+
+  - id: ST-70
+    category: acceptance
+    title: 点群への処理を切り取り・ぼかす・モザイク・べた塗りにしたボリュームを書き出すと、点が落ち・周りの平均・ボクセルの平均・塗りの色になり、八分木の段と間引き点群で同じ位置の点が同じ色になる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-52, REQ-11, REQ-13"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-70/ を作り、M6 サンプルをコピーして init を当てる。§2.5 の負荷用のボリュームの 1〜4 番目の位置に、点群への処理が cut・blur(strengthCm 10)・mosaic(strengthCm 20)・fill(#ff0000)のボリューム V1〜V4(パノラマは無し)を書き足す。各ボリュームの中に元の点が八分木と PLY の両方にあることを照合 P で確かめる(無ければ負荷用の 5 番目の位置に替える)。"
+    steps:
+      - "CLI の export --project を実行し、レポートを読む。"
+      - "元と出力の点群を照合 P で読み、V1〜V4 の中の点を、八分木の全データセット・全段と PLY について分ける。"
+      - "元の点(全データセット・全段・PLY)から、V2 は 10 cm、V3 は 20 cm のボクセル(機能設計 §3.13 の格子)ごとの色の和と点の数を出し、V2 は 3 × 3 × 3 の周り、V3 はボクセルだけの平均を 8 ビットで求める。"
+    expected:
+      - "V1 の中の点が、レポートで 1 点を残したとされるノードの残した点を除いて 0 点で、レポートの切り取った点の数が減った点の数と一致する。"
+      - "V2・V3・V4 の中の点の位置の集合が元と一致する(点は落ちない)。"
+      - "V2 の各点の色が、手順 3 の V2 の周りの平均と各色 1 以内。V3 の各点の色が、手順 3 のそのボクセルの平均と各色 1 以内。V4 の各点が (255, 0, 0)。"
+      - "V2・V3 で、同じボクセルの点の色が八分木の全段と PLY で同じ(ボクセルごとに色が 1 つ)。"
+      - "レポートの volumes の V2〜V4 の塗った点の数が中の点の数と一致し、V4 の点群で塗った色が (255, 0, 0)、V2・V3 は null。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-70/ をフォルダごと消す。"
+
+  - id: ST-71
+    category: acceptance
+    title: 色のぼかしを持つ前の形のプロジェクトファイルを書き出すと、点群の色の設定どおり灰色か平均色で前と同じ結果になる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-53, REQ-6, REQ-11"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-71/ を作り、VLX サンプルをコピーし、init を当てる。§2.5 の標準形の位置で、版 1 の形(機能設計 §3.8.1)の VA(panorama blur・pointCloud cut)・VB(blur・blurColor)・VC(none・blurColor)を持つ g1.mask.json(export.pointCloud.color gray)・a1.mask.json(average)・n1.mask.json(color 無し)を作る。同じ形を版 2 で書いた g2.mask.json(VB・VC の pointCloud が fill・#808080)と a2.mask.json(fill・average)を作る。"
+    steps:
+      - "5 つのファイルで CLI の export --project を実行し、標準出力と出力を残す。"
+      - "g1 と g2、a1 と a2、n1 と a2 の出力を照合 A で比べる。照合 P で g1・a1 の出力の VB の中の点の色を読む。"
+    expected:
+      - "3 組とも照合 A で不一致 0 件。g1 の VB の点が (128, 128, 128)、a1 の VB の点が 1 色(VB の中の元の点の平均と各色 1 以内)。"
+      - "版 1 の 3 つの export の出力に、前の版のプロジェクトファイルを読み替えた旨の警告(読み替えたボリュームの数 3)が日本語で出る。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-71/ をフォルダごと消す。"
+
+  - id: ST-72
+    category: acceptance
+    title: ボリュームの向きを持たないプロジェクトファイルは、CLI で全ボリュームが水平として扱われ、向きを書いたものと同じ結果になる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "AC-59, REQ-6, REQ-10"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-72/ を作り、M6 サンプルをコピーし、init を当てる。§2.5 の標準形(VA・VB・VC。向きを書かない)を書き足したものを n.mask.json、同じものの各ボリュームに orientation horizontal を書いたものを h.mask.json とする。"
+    steps:
+      - "n・h で CLI の export --project を実行し、出力を照合 A で比べ、レポートの volumes の向きを読む。"
+    expected:
+      - "照合 A で不一致 0 件。2 つのレポートの volumes の向きがすべて horizontal。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-72/ をフォルダごと消す。"
+
+  - id: ST-77
+    category: acceptance
+    title: 垂直のボリュームを書き出すと写るパノラマと中の点群に処理が当たり、範囲の外の画素と点は変わらない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-57, REQ-10, REQ-11"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-77/m6/ と vlx/ を作り、それぞれにサンプルをコピーし、init と §2.5 の VV だけを書き足す。"
+    steps:
+      - "m6 について、CLI の export --project を出力 cli.bundle で実行し、レポートを読む。"
+      - "照合 P で元と出力の点群を読み、機能設計 §3.10 の垂直の局所座標で VV の中と外に分ける。"
+      - "P の最上段で、VV の期待範囲(§2.7。柱の内外は機能設計 §3.10 の垂直の局所座標で決める)の中と外の差の画素を数え、判定 D を当てる。"
+      - "vlx で手順 1〜3 を行う。"
+    expected:
+      - "レポートの volumes の VV の向きが vertical で、panoramas に P が VV の当たったパノラマとして載る。"
+      - "VV の中の点が全データセットの八分木で (31, 42, 68)(機能設計 §3.13 の換算)で、外の点の位置と色の組の集合が元と一致する。"
+      - "P で期待範囲の中に差の画素が 1 個以上あり(ぼかしが当たる)、判定 D に合格する(期待範囲の外を変えていない)。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-77/ をフォルダごと消す。"
+
+  - id: ST-100
+    category: acceptance
+    title: 2D マスク 2 つに別々の処理を持たせると、書き出しの各範囲にそれぞれの処理が当たってレポートに別々に載り、版 2 のファイルは結果を変えずに読み替える
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "AC-65, REQ-13, REQ-6, REQ-14"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-100/ を作り、VLX サンプルをコピーし、init と P の 2D マスク M1・M2(互いに重ならない矩形)を書き足す。M1 の panorama を {method: mosaic, strengthDeg: 3.0}、M2 の panorama を {method: fill, fillColor: #1f2a44} にしたものを v3.mask.json とする。その写しで M1・M2 の panorama をどちらも {method: mosaic, strengthDeg: 3.0} にしたものを m3.mask.json、m3 の panorama を消して version を 2 にし export に同じ値を書いたものを v2.mask.json とする。"
+    steps:
+      - "v3.mask.json で CLI の export --project を出力 out.bundle で実行し、レポートを読む。"
+      - "out.bundle の P の最上段で、M1・M2 の期待範囲(§2.7)の内側(縁から 2 画素を除く)の画素を読む。M1 はモザイクのマス(機能設計 §3.12 の格子)ごとに分ける。"
+      - "m3.mask.json と v2.mask.json で CLI の export --project をそれぞれ実行し、出力の SHA-256 と警告を読む。"
+    expected:
+      - "レポートの masks2d[] の M1 が mosaic・3.0、M2 が fill・#1f2a44 で、fills が M2 の 1 組だけ。"
+      - "M1 の内側に丸ごと入るマスごとの画素の各色の標準偏差が 4 以下のものが 99 % 以上で、M2 の内側の画素が (31, 42, 68) と各色 12 以内。"
+      - "v2 と m3 の出力の SHA-256 が一致し、v2 の警告にだけ前の版を読み替えた旨(2D マスク 2)が日本語で出る。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-100/ をフォルダごと消す。"
+
+  - id: ST-104
+    category: acceptance
+    title: 自由の点群マスクを書き出すと、水平・垂直と同じく写るパノラマと中の点群に処理が当たり、範囲の外の画素と点は変わらない
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-10, REQ-11"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-104/ を作り、M6 サンプルをコピーし、init と §2.5 の VF だけを書き足す。"
+    steps:
+      - "CLI の export --project を出力 cli.bundle で実行し、レポートを読む。"
+      - "照合 P で元と出力の点群を読み、機能設計 §3.10 の自由の局所座標で VF の中と外に分ける。"
+      - "P の最上段で、VF の期待範囲(§2.7。柱の内外は機能設計 §3.10 の自由の局所座標で決める)の中と外の差の画素を数え、判定 D を当てる。"
+    expected:
+      - "レポートの volumes の VF の向きが free で、panoramas に P が VF の当たったパノラマとして載る。"
+      - "VF の中の点が全データセットの八分木で (31, 42, 68)(機能設計 §3.13 の換算)で、外の点の位置と色の組の集合が元と一致する。"
+      - "P で期待範囲の中に差の画素が 1 個以上あり、判定 D に合格する。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-104/ をフォルダごと消す。"
+
+  - id: ST-109
+    category: acceptance
+    title: Panoマスクの名前はレポートに載り、書き出しの処理を変えず、名前の無い古いファイルもそのまま書き出せる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-14"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-109/ を作り、VLX サンプルをコピーし、init と §2.5 の標準形の M1・M2(どちらも名前を書かない)を書き足して base.mask.json とする。その写しで M1 に name「文書 A」を書いたものを named.mask.json とする。"
+    steps:
+      - "base.mask.json で CLI の export --project を出力 base.bundle で、named.mask.json で出力 named.bundle で実行し、2 つのレポートを読む。"
+      - "base.bundle と named.bundle を照合 A で比べる。"
+    expected:
+      - "どちらも終了コード 0。named のレポートの masks2d の M1 に名前「文書 A」が載る。"
+      - "照合 A で不一致 0 件で、2 つのレポートの変えたタイルの一覧が一致する(名前で処理が変わらない)。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-109/ をフォルダごと消す。"
+
+  - id: ST-111
+    category: acceptance
+    title: パノラマのべた塗りの色に白地に赤の㊙を格子に並べた模様を書くと、書き出しで M6・VLX の両方に当たる
+    origin: agent
+    status: active
+    priority: normal
+    req_ref: "REQ-13"
+    precondition: "実施環境: devcontainer(CLI)。作業フォルダ temp/bundle-editor-st/ST-111/m6/ と vlx/ を作り、それぞれにサンプルをコピーし、init と §2.5 の標準形の VA・M1 を書き足す。VA と M1 の panorama を {method: fill, fillColor: secret} にする。"
+    steps:
+      - "m6 で CLI の export --project を出力 cli.bundle で実行し、レポートを読む。"
+      - "cli.bundle の P の最上段を §2.6 で画像にして、M1 と VA の範囲の内側の画素を読む。範囲の外を §2.7 の判定 D で見る。"
+      - "vlx で手順 1・2 を行う。"
+    expected:
+      - "どちらも終了コード 0 で、レポートの masks2d の M1 と volumes の VA の panorama の fillColor が secret。"
+      - "範囲の内側の画素が白(各色 240 以上)と赤の系統だけで、赤の画素が 5 % 以上あり、視角 5° おきに同じ模様が並ぶ(白一色・べた赤でない)。判定 D に合格する。"
+      - "VLX の 6 面でも同じ模様が当たる。"
+    cleanup: "作業フォルダ temp/bundle-editor-st/ST-111/ をフォルダごと消す。"
 
   # ── 性能(category: performance)──
   - id: ST-P3

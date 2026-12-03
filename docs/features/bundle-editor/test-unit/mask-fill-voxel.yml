@@ -10,7 +10,7 @@ cases:
     status: active
     priority: normal
     target: "mask/settings.ts EXPORT_DEFAULTS・resolveExportSettings・強さ(cm)の範囲の定数・fillColor を 8 ビットの色へ直す関数(幾何の入口から)"
-    design_ref: "detailed-design.md §1.16、detailed-design.md §4.12、functional-design.md §3.8"
+    design_ref: "detailed-design.md §2.21、detailed-design.md §4.12、functional-design.md §3.8"
     spec_file: packages/core/test/mask-settings.test.ts
     implemented: true
     input: |-
@@ -362,7 +362,7 @@ cases:
     status: active
     priority: normal
     target: "mask/settings.ts の fillColorRgb(書き方が違うときの枝)"
-    design_ref: "detailed-design.md §1.16、detailed-design.md §4.12"
+    design_ref: "detailed-design.md §2.21、detailed-design.md §4.12"
     spec_file: packages/core/test/mask-settings.test.ts
     implemented: true
     input: |-

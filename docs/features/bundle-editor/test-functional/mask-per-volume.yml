@@ -61,7 +61,7 @@ cases:
     origin: agent
     status: active
     priority: normal
-    design_ref: "functional-design.md §3.7, §3.10, §3.13, §3.14, §2.5, §2.29.4"
+    design_ref: "functional-design.md §3.7, §3.10, §3.13, §3.14, §2.5"
     precondition: "作業フォルダ temp/bundle-editor-ft/FT-159/ を作り、VLX サンプルをコピーする。手順 P で垂直の柱 V1(面の点 (A.x, A.y), 向き 30, 中心 (0, A.z − 1.0), 2.0 × 2.0, 奥 −0.5〜手前 0.5, 点群 cut, パノラマ none)を書く。"
     steps:
       - "手順 X を実行する。"

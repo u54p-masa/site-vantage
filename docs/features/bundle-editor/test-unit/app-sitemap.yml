@@ -1,8 +1,9 @@
-# test-unit.yml の分割パーツ(サイト地図 maps-<階>.nvr: 四分木と info.xml の読み方・階との対応・siteMapTiles・タイルの置き方と段の選び方・描くタイルと代わりの描き方・タイルの要求と諦め方・素材の選び方 UT-730〜UT-745 / UT-W230〜UT-W232。詳細設計 §2.8・§2.9・§3.10・§4.21・§4.24・§5.16)。
+# test-unit.yml の分割パーツ(サイト地図 maps-<階>.nvr の読み手: core の site/quadtree.ts・site/site-map.ts。四分木と info.xml の読み方・階との対応 UT-730〜UT-734 / UT-W231・UT-W241。詳細設計 §1.37・§2.9)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# 共通: bundle は makeViewerBundle のサイト地図の変種(詳細設計 §5.18)で試験ごとの一時フォルダに作り、ReaderService は connectReader でつなぐ。タイルの png は番号 k を埋めた数バイトの任意のバイト列(読み取りプロセスは中身を確かめない)。
-# 木 T: depth 2・quadtree "610"。ノードは幅優先で n0 根(段 0・列 0・行 0)・n1(段 1・列 1・行 0)・n2(段 1・列 0・行 1)・n3(段 2・列 2・行 0)。置き方は offset (0, 0)・tile_size 8・tile_size_px 256・orientation 0(別に書くときを除く)で、n0 は [−4, 4]²、n1 は [0, 4]²、n2 は [−4, 0]²、n3 は [0, 2] × [2, 4]。
-# 座標・範囲の比較は差 1e-9 以内、ノード・階・データセットの比較は集合か列の完全一致。
+# もとはアプリのサイト地図(UT-730〜UT-745 / UT-W230〜UT-W242)のパーツ。アプリは統合の手順 5 で消し、core の決まりのケースを packages/core/test へ移して残した(ファイル名はそのまま)。
+# 共通: bundle は packages/core/test/synth/site.ts の makeSiteBundle・makeSiteModel・makeInfoXml・makeSiteMapNvr で試験ごとの一時フォルダに作り、Bundle.open で開いて readSiteMaps に site_model.json の階(parseSiteModelFloors)を渡す。
+# 木 T: depth 2・quadtree "610"。ノードは幅優先で n0 根(段 0・列 0・行 0)・n1(段 1・列 1・行 0)・n2(段 1・列 0・行 1)・n3(段 2・列 2・行 0)。
+# 座標・範囲の比較は差 1e-9 以内、ノード・階の比較は集合か列の完全一致。
 cases:
   - id: UT-730
     type: blackbox
@@ -10,17 +11,18 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "shared/site-map.ts の parseQuadtree"
-    design_ref: "detailed-design.md §2.9、functional-design.md §2.13.1"
+    target: "core site/quadtree.ts の parseQuadtree"
+    design_ref: "detailed-design.md §2.9"
     spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
-      a. depth 2・"610"(木 T) b. depth 1・"F" c. depth 1・"9" d. depth 1・"0" e. depth 0・""
+      a. depth 2・"610"(木 T) b. depth 1・"F" c. depth 1・"9" d. depth 1・"0" e. depth 0・"" f. depth 1・"f"(小文字)
     expected: |-
       1. a のノードの (段, 列, 行) の列が (0, 0, 0)・(1, 1, 0)・(1, 0, 1)・(2, 2, 0) と一致し、子の番号は n0 が [1, 2]、n1 が [3]、n2・n3 が []。ノードの数は 4。
       2. b の子の (列, 行) は順に (0, 0)・(1, 0)・(0, 1)・(1, 1)(1 = 左上・2 = 右上・4 = 左下・8 = 右下)。ノードの数は 5。
       3. c の子は (0, 0)・(1, 1) の 2 つで、ノードの数は 3(立っているビットの数 + 根 1)。
       4. d・e はノードの数 1(根だけ)。
+      5. f は b と同じ木(16 進の大小を問わない)。
 
   - id: UT-731
     type: blackbox
@@ -28,7 +30,7 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "shared/site-map.ts の parseQuadtree の異常系"
+    target: "core site/quadtree.ts の parseQuadtree の異常系"
     design_ref: "detailed-design.md §2.9"
     spec_file: packages/core/test/site-map.test.ts
     implemented: true
@@ -43,32 +45,32 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "reader/site-map.ts の parseInfoXml"
-    design_ref: "detailed-design.md §2.9、detailed-design.md §4.21"
+    target: "core site/site-map.ts の parseInfoXml"
+    design_ref: "detailed-design.md §2.9"
     spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
       a. 建物 id 1・offset x 10.5・y -1.0E-6・pixel_size 0.01、orientation なし。floor が 2 つ: f1(depth 1・quadtree "9"・tile_size 81.92・tile_size_px 256・floor_id 2・geometry_hash 1319064851)、f2(depth 2・"610"・64・256・floor_id 3・geometry_hash 77。子の要素を floor_id → geometry_hash → quadtree → tile_size_px → tile_size → depth の順に書く) b. a の最上位に orientation 0.25 を足す
     expected: |-
-      1. a は建物 id 1・offset (10.5, −0.000001)・pixel_size 0.01・orientation 0 で、floor の列が f1・f2 の順に書いた値と一致する。
+      1. a は建物 id '1'・offset (10.5, −0.000001)・pixel_size 0.01・orientation 0 で、floor の列が f1・f2 の順に書いた値(floor_id は文字列)と一致し、ノードの数は f1 が 3、f2 が 4。
       2. b は orientation 0.25 で、他は a と同じ。
 
   - id: UT-733
     type: blackbox
-    title: "info.xml の要る値が欠ける・数でない・四分木が読めないときは、その info.xml を使わず SITE_MAP_INFO_UNREADABLE を要約の warnings[] に入れる(.bak は読まない)"
+    title: "info.xml の要る値が欠ける・数でない・四分木が読めないときは、その info.xml を使わず読めなかったエントリ名を返す(.bak は読まない)"
     origin: agent
     status: active
     priority: normal
-    target: "reader/site-map.ts の parseInfoXml と open の警告"
-    design_ref: "detailed-design.md §2.9、detailed-design.md §3.10"
+    target: "core site/site-map.ts の parseInfoXml・readSiteMaps の読めない info.xml"
+    design_ref: "detailed-design.md §2.9"
     spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
-      UT-732 の a を元に、a. offset の y を除く b. pixel_size を abc c. f2 の depth を除く d. f2 の quadtree を "61" e. f1 の tile_size_px を空 を parseInfoXml に渡す。f. d の info.xml と、UT-732 の a の info.xml.bak を同じフォルダに置いた bundle を open する g. UT-732 の a の info.xml と、d の info.xml.bak を置いた bundle を open する
+      UT-732 の a を元に、a. offset の y を除く b. pixel_size を abc c. f2 の depth を除く d. f2 の quadtree を "61" e. f1 の tile_size_px を空 を parseInfoXml に渡す。site_model.json の階 9FL(geometry_hash 1319064851)・10FL(77)と maps-2.nvr・maps-3.nvr を持つ bundle で、f. d の info.xml と、UT-732 の a の info.xml.bak を同じフォルダに置いたもの g. UT-732 の a の info.xml と、d の info.xml.bak を置いたもの を readSiteMaps で読む。
     expected: |-
       1. a〜e はどれも諸元なし(null)。
-      2. f の要約の warnings[] に SITE_MAP_INFO_UNREADABLE(entry は bundle_<serial>/maps/building_1/info.xml)がちょうど 1 件あり、floors[] の siteMap はどれも null。warning のメッセージは届かない。
-      3. g は SITE_MAP_INFO_UNREADABLE を含まず、info.xml に合う階が siteMap を持つ。
+      2. f の unreadable が ['bundle_123/maps/building_1/info.xml'] とちょうど一致し、maps はどの階も null。包む側(SiteVantage の読み手)はこのエントリ名を警告に替える。
+      3. g の unreadable は空で、maps の floor_id が 9FL '2'・10FL '3'。
 
   - id: UT-734
     type: blackbox
@@ -76,201 +78,16 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "reader/site-map.ts の階との対応・要約の floors[].siteMap"
-    design_ref: "detailed-design.md §2.9、detailed-design.md §2.8"
+    target: "core site/site-map.ts の readSiteMaps の階との対応"
+    design_ref: "detailed-design.md §2.9"
     spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
-      site_model.json の FLOOR: F1(id 7・geometry_hash 111)・F2(geometry_hash なし・scs_geometry_hash 222)・F3(id 9・geometry_hash 333)。info.xml の floor: A(floor_id 9・geometry_hash 111・木 T)・B(floor_id 8・222・depth 1・"9")・C(floor_id 7・444)・D(floor_id 10・333。maps-10.nvr を置かない)。A〜C の maps-<floor_id>.nvr は四分木に合う数のエントリで置く。open する。
+      site_model.json の FLOOR: F1(id 7・geometry_hash 111)・F2(geometry_hash なし・scs_geometry_hash 222)・F3(id 9・geometry_hash 333)。info.xml(建物 5・offset (10.5, −1)・pixel_size 0.02・orientation 0.25)の floor: A(floor_id 9・geometry_hash 111・木 T・tile_size 8・tile_size_px 256)・B(floor_id 8・222・depth 1・"9")・C(floor_id 7・444)・D(floor_id 10・333。maps-10.nvr を置かない)。A〜C の maps-<floor_id>.nvr は四分木に合う数のエントリで置く。readSiteMaps で読む。
     expected: |-
-      1. siteMap を持つ階と floor_id の組が {F1: 9, F2: 8} と完全一致し、F3 の siteMap は null(C は対応なし、D は nvr なしで捨てる)。
-      2. F1 の siteMap は建物の offset・orientation・pixel_size と、A の depth 2・quadtree "610"・tile_size・tile_size_px・floor_id 9・ノードの数 4 を持つ。F2 のノードの数は 3。
-      3. 警告は 1 つも無い。
-
-  - id: UT-735
-    type: blackbox
-    title: "siteMapTiles は求めたノードの番号の順に、番号と nvr のエントリ k = 番号の写したバイト列を返し、png の中身は確かめない"
-    origin: agent
-    status: active
-    priority: high
-    target: "ReaderService の siteMapTiles・reader/site-map.ts の SiteMapStore"
-    design_ref: "detailed-design.md §3.10、detailed-design.md §4.21"
-    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
-    implemented: true
-    input: |-
-      木 T の階 F1 の nvr のエントリ k を "tile-k"(png ではない)にした bundle を open し、a. siteMapTiles(F1, [3, 0, 2]) b. siteMapTiles(F1, [])
-    expected: |-
-      1. a は ok で、(番号, バイト列) の列が (3, tile-3)・(0, tile-0)・(2, tile-2) と一致する。
-      2. 各バイト列の ArrayBuffer の byteLength はそのエントリの長さと等しい(nvr 全体を持たない)。
-      3. b は ok で空の列。
-
-  - id: UT-736
-    type: blackbox
-    title: "siteMapTiles はサイト地図の無い階・範囲の外の番号で INTERNAL、容れ物の誤りで NVR_FORMAT・NVR_HASH、エントリ数が合わなければ SITE_MAP_MISMATCH で、後の要求も同じ失敗"
-    origin: agent
-    status: active
-    priority: normal
-    target: "ReaderService の siteMapTiles の異常系"
-    design_ref: "detailed-design.md §3.10、detailed-design.md §4.21"
-    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
-    implemented: true
-    input: |-
-      階 F1(木 T・正しい nvr)・F2(木 T・エントリ 5 の nvr)・F3(木 T・makeNvr の corrupt 'hash' の形)・F4(corrupt 'magic')・F5(siteMap null)の bundle。a. open の前に F1・[0] b. open の後に F1 の [3]・[4]・[−1]・[1.5]・[0, 4] c. F5・[0] と、階の位置 99・[0] d. F2・[0] を 2 回 e. F3・[0] と F4・[0] f. e の後に F1・[0]
-    expected: |-
-      1. a は NOT_OPEN。b の ok は順に [真, 偽, 偽, 偽, 偽] で、偽はどれも INTERNAL。c はどちらも INTERNAL。
-      2. d は 2 回とも SITE_MAP_MISMATCH(params は空)。e は NVR_HASH・NVR_FORMAT。
-      3. f は ok(1 つの階の失敗で他の階は止まらない)。
-
-  - id: UT-737
-    type: blackbox
-    title: "タイルの置き方: 根は offset を中心とする一辺 tile_size の正方形、段 l・列 c・行 r は一辺 tile_size / 2^l で上の行が +y、画素の v は −y 向き、全体を offset のまわりに orientation だけ回す"
-    origin: agent
-    status: active
-    priority: high
-    target: "renderer/map/site-map-plan.ts の tilePlacement"
-    design_ref: "detailed-design.md §2.9、detailed-design.md §4.24"
-    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-plan.test.ts
-    implemented: true
-    input: |-
-      offset (10, 20)・tile_size 8・tile_size_px 256 で、画素 (0, 0)・(256, 256)(と根は (128, 128))をサイト座標へ移す。a. 根 b. 段 1・列 1・行 0 c. 段 1・列 0・行 1 d. 段 2・列 2・行 0 e. orientation π/2 の根
-    expected: |-
-      1. a は (6, 24)・(14, 16)・(10, 20)。
-      2. b は (10, 24)・(14, 20)。c は (6, 20)・(10, 16)。d は (10, 24)・(12, 22)。
-      3. e は (6, 16)・(14, 24)(+x から +y へ回る向き)。
-
-  - id: UT-738
-    type: blackbox
-    title: "段は tile_size / (tile_size_px × 2^l) ≤ 1 / scale となる最も浅い l で、無ければ depth"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/map/site-map-plan.ts の chooseLevel"
-    design_ref: "detailed-design.md §4.24"
-    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-plan.test.ts
-    implemented: true
-    input: |-
-      tile_size 64・tile_size_px 256・depth 3(段ごとの 1 px は 0.25・0.125・0.0625・0.03125 m)で、scale を 0.25・4・4.001・8・8.001・16・32・32.001・1000 にする。
-    expected: |-
-      1. 段は順に 0・0・1・1・2・2・3・3・3。
-
-  - id: UT-739
-    type: blackbox
-    title: "描くタイルは見えている範囲に交わるノードを根から辿り、選んだ段に着いたノードと、それより浅いが子を持たないノード"
-    origin: agent
-    status: active
-    priority: high
-    target: "renderer/map/site-map-plan.ts の visibleTargets"
-    design_ref: "detailed-design.md §4.24"
-    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-plan.test.ts
-    implemented: true
-    input: |-
-      木 T で、見えている範囲(サイト座標の四隅)と選んだ段を a. [−10, 10]²・段 2 b. [−10, 10]²・段 1 c. [−10, 10]²・段 0 d. [−3, −1]²・段 2 e. [2.5, 3] × [0.5, 1]・段 2 f. [5, 6]²・段 2 g. [1, 1.5] × [−3, −2.5]・段 2 h. g を orientation π/2 で
-    expected: |-
-      1. 対象の集合は a {n3, n2}・b {n1, n2}・c {n0}・d {n2} と完全一致する。
-      2. e・f・g は空(e は n1 の中だが n1 は子を持ち、n3 に交わらない。g は根の右下の象限で子が無い)。
-      3. h は {n2}(四隅を offset のまわりに −π/2 回してから交わりを見る)。
-
-  - id: UT-740
-    type: blackbox
-    title: "代わりの描き方は、自分の画像が無ければ画像を持つ最も近い祖先の 1 / 2^(段の差) の正方形を対象の場所に描き、どちらも無ければ描かない"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/map/site-map-plan.ts の drawPlan"
-    design_ref: "detailed-design.md §4.24"
-    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-plan.test.ts
-    implemented: true
-    input: |-
-      木 T の対象 {n3, n2} に、画像を持つノードを a. n3・n2 b. n0 だけ c. n0・n1 d. 無し にする。
-    expected: |-
-      1. a は n3・n2 とも自分の画像の全体 (0, 0, 256)((u, v, 一辺) の px)。
-      2. b は n3 が n0 の (128, 0, 64)、n2 が n0 の (0, 128, 128)。
-      3. c は n3 が n1 の (0, 0, 128)、n2 が n0 の (0, 128, 128)。
-      4. d は描くものが空。どの描き方も描く先は対象のタイルの場所(UT-737 の置き方)。
-
-  - id: UT-741
-    type: blackbox
-    title: "木の範囲は子を持たないノードのタイルの四隅の外接の矩形(orientation で回した後)"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/map/site-map-plan.ts の treeBounds"
-    design_ref: "detailed-design.md §4.24"
-    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-plan.test.ts
-    implemented: true
-    input: |-
-      a. 木 T b. 木 T で orientation π/2 c. depth 1・"0"(根だけ)
-    expected: |-
-      1. a は (−4, −4)〜(2, 4)(n2 と n3 から。n0・n1 は子を持つので数えない)。
-      2. b は (−4, −4)〜(4, 2)。c は (−4, −4)〜(4, 4)。
-
-  - id: UT-742
-    type: blackbox
-    title: "タイルの要求は、画像も要求中も失敗も無い対象を見えている範囲の中心に近い順に最大 32 ノードずつ、同時に 1 本までの siteMapTiles にまとめる"
-    origin: agent
-    status: active
-    priority: high
-    target: "renderer/map/site-map-layer.ts の SiteMapLayer の要求"
-    design_ref: "detailed-design.md §4.24、detailed-design.md §4.62、detailed-design.md §5.16"
-    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
-    implemented: true
-    input: |-
-      depth 3・quadtree "F" + "FFFF" + "F" × 16(段 3 に一辺 1 m のタイル 64 枚、offset (0, 0)・tile_size 8)の 1 階を、段 3・範囲 [−10, 10]² の対象で want に渡す(以下「描き直す」は同じ組で want を呼ぶ)。偽の ReaderClient は応答を試験が出し、偽の createImageBitmap は成功する。a. 最初の描き直し b. 応答の前にもう 1 度描き直す c. 1 本目に応答してから描き直す d. 2 本目に応答してから描き直す
-    expected: |-
-      1. a の siteMapTiles は 1 本で、ノードは 32 個。タイルの中心が範囲の中心から √34 / 2 m 以内のものと完全一致し、近い順に並ぶ。
-      2. b は siteMapTiles を送らない。c は残りの 32 ノードの 1 本を送る。d は何も送らない。
-
-  - id: UT-743
-    type: blackbox
-    title: "siteMapTiles が失敗したらその階のサイト地図を諦めて SITE_MAP_UNREADABLE を 1 回足し、タイルの復号の失敗はそのタイルだけ諦めて階ごとに 1 回だけ TILE_FORMAT で足す"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/map/site-map-layer.ts の SiteMapLayer の失敗の扱い"
-    design_ref: "detailed-design.md §5.16、detailed-design.md §3.10"
-    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
-    implemented: true
-    input: |-
-      木 T の階 F1(floorLabel は 9FL)を段 2 の対象で want に渡す(以下「描き直す」は want を呼ぶ)。a. siteMapTiles を NVR_HASH で失敗させ、続けて 2 回描き直す b. 新しい層で siteMapTiles を ABORTED で失敗させてから描き直す c. 新しい層で n3・n2 の復号を両方失敗させ、n0 は成功させてから、段 0 と段 2 で描き直す
-    expected: |-
-      1. a は F1 を諦めた状態になり、警告の一覧に SITE_MAP_UNREADABLE(floor 9FL・code NVR_HASH)がちょうど 1 件足される。以後 F1 の siteMapTiles を送らない。
-      2. b は諦めず、警告を足さず、描き直しで同じノードを求め直す。
-      3. c の警告は SITE_MAP_UNREADABLE(code TILE_FORMAT)の 1 件だけで、n3・n2 は求め直さない。段 2 の描き方は n3・n2 とも n0 の部分(UT-740 の b)。
-
-  - id: UT-744
-    type: blackbox
-    title: "2D 地図の素材は 1 階ごとに、諦めていないサイト地図を持てばサイト地図、そうでなければその階に置く占有図で、占有図は使えない階の分だけ求める"
-    origin: agent
-    status: active
-    priority: high
-    target: "renderer/map の素材の選び方・占有図を求めるデータセット・サイト地図の階の floorBounds"
-    design_ref: "detailed-design.md §4.24、detailed-design.md §4.62、detailed-design.md §5.16、functional-design.md §2.13"
-    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
-    implemented: true
-    input: |-
-      階 F1(siteMap あり・木 T)・F2(siteMap あり)・F3(siteMap null)。地図を持つデータセット D0(mapFloor F1)・D1(F3)・D3(F1)と、地図の無い D2(F2)。a. 最初に mapAssets を求めるデータセット b. F1 を諦めた後に足して求めるデータセット c. 階 F1・F3・F2 と、F1 を諦めた後の F1、F2 を諦めた後の F2 の素材 d. 階の無い要約(表示中の階 null)の素材 e. 表示中の階 [F1] で F1 のサイト地図の範囲を渡し、F1 の地点 (10, 0)・F2 の地点 (20, 0) を持つ要約の表示の範囲
-    expected: |-
-      1. a は {D1}、b は {D0, D3}。
-      2. c は順に サイト地図・占有図 {D1}・サイト地図・占有図 {D0, D3}・マーカーと輪郭だけ。サイト地図と占有図を同時に選ばない。
-      3. d は占有図 {D0, D1, D3}。
-      4. e は (−4, −4)〜(10, 4)(木の範囲と F1 の出す地点から。F2 の地点を含めない)。
-
-  - id: UT-W230
-    type: whitebox
-    title: "SiteMapStore は最近に使った 2 階を持ち、読み込み中の Promise を共有し、失敗は控えない"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/site-map.ts の SiteMapStore"
-    design_ref: "detailed-design.md §4.21"
-    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
-    implemented: true
-    input: |-
-      サイト地図を持つ階 A・B・C(階名はすべて別で、保持の数は 2)と、corrupt 'hash' の nvr の階 X の bundle で、nvr の解凍の回数を数える。a. A・B・A・C・B の順に siteMapTiles を 1 つずつ待って送る b. 新しいプロセスで A を同時に 2 回 c. X を 2 回続けて
-    expected: |-
-      1. a の解凍は A 1 回・B 2 回・C 1 回(C を足したときに捨てたのは最後に使った時刻の古い B)。
-      2. b の解凍は 1 回で、2 つとも ok。
-      3. c は 2 回とも NVR_HASH で、解凍は 2 回。
+      1. (階, floor_id) の列が (F1, '9')・(F2, '8')・(F3, null) と一致する(C は対応なし、D は nvr なしで捨てる)。
+      2. F1 の諸元は offset (10.5, −1)・orientation 0.25・pixel_size 0.02・depth 2・quadtree "610"・tile_size 8・tile_size_px 256・floor_id '9'・ノードの数 4 とちょうど一致する。F2 のノードの数は 3。
+      3. unreadable は空。
 
   - id: UT-W231
     type: whitebox
@@ -278,31 +95,14 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "reader/site-map.ts の階との対応の枝"
+    target: "core site/site-map.ts の matchInfoFloors"
     design_ref: "detailed-design.md §2.9"
     spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
-      FLOOR と info.xml の floor の組を対応の関数に渡す。a. X・Y とも geometry_hash 5、floor p(hash 5) b. X の geometry_hash 6・Y の scs_geometry_hash 6、floor q(hash 6) c. X・Y とも geometry_hash なしで scs_geometry_hash 7、floor r(hash 7) d. X の geometry_hash 8、floor s(hash 8・floor_id 1)・t(hash 8・floor_id 2)の順
+      FLOOR の hash の組と info.xml の floor の列を matchInfoFloors に渡す。a. X・Y とも geometry_hash 5、floor p(hash 5) b. X の geometry_hash 6・Y の scs_geometry_hash 6、floor q(hash 6) c. X・Y とも geometry_hash なしで scs_geometry_hash 7、floor r(hash 7) d. X の geometry_hash 8、floor s(hash 8)・t(hash 8)の順
     expected: |-
-      1. 対応は a なし・b q → X・c なし・d s → X だけ(t は捨てる)。
-
-  - id: UT-W232
-    type: whitebox
-    title: "SiteMapLayer は ImageBitmap を最近に使った 256 枚まで持って追い出すときに close し、走っている要求の階が want の配列から外れたら取り消す"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/map/site-map-layer.ts の持ち方と取り消し"
-    design_ref: "detailed-design.md §4.24、detailed-design.md §4.62"
-    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
-    implemented: true
-    input: |-
-      偽の createImageBitmap は close を数える偽の ImageBitmap を返す。a. 257 ノードの画像をこの順に受け、最初のノードを描き直しの対象にする b. 階 F1 の siteMapTiles が応答待ちのまま、F2 だけの組で want を呼ぶ c. a の後に層を片付ける
-    expected: |-
-      1. a で close されたのは最初のノードの画像の 1 枚だけで、次の描き直しでそのノードを求め直す。
-      2. b は F1 の要求を取り消し(signal が中断され)、F2 の siteMapTiles を送る。
-      3. c は持っていた 256 枚をどれも 1 回ずつ close する。
+      1. floor ごとの対応の階は a [なし]・b [X]・c [なし]・d [X, なし](t は捨てる)。
 
   - id: UT-W241
     type: whitebox
@@ -310,7 +110,7 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "reader/site-map.ts の parseInfoXml の枝"
+    target: "core site/site-map.ts の parseInfoXml の枝"
     design_ref: "detailed-design.md §2.9"
     spec_file: packages/core/test/site-map.test.ts
     implemented: true
@@ -319,108 +119,3 @@ cases:
     expected: |-
       1. a〜g はどれも諸元なし(null)。
       2. h は諸元を返す。
-
-  - id: UT-W242
-    type: whitebox
-    title: "SiteMapStore は読み込み中に追い出した階の失敗で、後から控えた階を消さない"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/site-map.ts の SiteMapStore の失敗の後始末"
-    design_ref: "detailed-design.md §4.21"
-    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
-    implemented: true
-    input: |-
-      読み込みの関数を試験が決める、保持の数 2 の SiteMapStore で、階 0 の読み込みを応答待ちにしたまま階 1・2 を読み込み(階 0 は追い出される)、a. 階 0 の読み込みを失敗させる b. 続けて階 1・2 を求める
-    expected: |-
-      1. a の階 0 の Promise は失敗で終わる。
-      2. b は階 1・2 を読み直さず、読み込みの関数を呼んだ順は 0・1・2 と完全一致する。
-
-  - id: UT-745
-    type: blackbox
-    title: "2D 地図の扇は、扇の位置の高さの階が表示中の階のどれかのときだけ出す(表示中の階が null なら出す)"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/map の MapModel の扇を出す判定"
-    design_ref: "detailed-design.md §4.24、detailed-design.md §4.62"
-    spec_file: packages/bundle-editor-app/test/renderer/map/map-model.test.ts
-    implemented: true
-    input: |-
-      階 F1 [0, 3)・F2 [3, 6)・F3 [6, 9)。表示中の階 [F1] で、扇の位置の z を a. 0 b. 2.999 c. 3 d. −5 にする。e. 表示中の階 null(階の無い要約)で z 3。表示中の階 [F1, F3] で f. z 7 g. z 4
-    expected: |-
-      1. 扇を出す集合が a・b・d・e・f と完全一致する(c は F2。d はどの階にも入らず最も近い F1。g は F2)。
-
-  - id: UT-2050
-    type: blackbox
-    title: "SiteMapLayer は要求の有無が変わったときだけ busy を知らせる"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/map/site-map-layer.ts #syncBusy"
-    design_ref: "functional-design.md §2.13"
-    spec_file: packages/bundle-editor-app/test/renderer/map/site-map-layer.test.ts
-    implemented: true
-    input: |-
-      a. 要求を出して同じ want を繰り返し、clear する b. 要求が失敗する c. 別の階へ移って取り消す
-    expected: |-
-      a は true、clear で false(同じ値は重ねない)。b は true・false。c は true のまま。
-
-  - id: UT-2051
-    type: blackbox
-    title: "MapPanel は占有図とタイルの要求の間だけ mapLoading が真で、別の要約で 0 に戻る"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/app/map-panel.ts mapLoading"
-    design_ref: "functional-design.md §2.13"
-    spec_file: packages/bundle-editor-app/test/renderer/app/map-panel-top-view.test.ts
-    implemented: true
-    input: |-
-      a. 占有図の要求の前後 b. busy の真偽 c. 応答の前に別の要約を開き、古い応答を返す
-    expected: |-
-      a・b は要求の間だけ真。c は別の要約で偽になり、古い応答の後も偽のまま。
-
-  - id: UT-2052
-    type: blackbox
-    title: "重なりの整理の数えの途中は、ON で点群表示のときだけ札を出す"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/app/viewport.ts cloud-overlap-busy"
-    design_ref: "functional-design.md §2.32.6"
-    spec_file: packages/bundle-editor-app/test/renderer/view/view-controller-overlap.test.ts
-    implemented: true
-    input: |-
-      viewport.ts の原文と ja.json
-    expected: |-
-      札の条件が ON・点群表示・進み具合ありで、文言が「重なりの整理中 ({percent}%)」。
-
-  - id: UT-2053
-    type: blackbox
-    title: "重なりの整理の percent は数え終えたノードの点数の割合で、キャッシュの段を含む"
-    origin: agent
-    status: active
-    priority: normal
-    target: "reader/overlap-engine.ts #percent"
-    design_ref: "functional-design.md §2.32.6"
-    spec_file: packages/bundle-editor-app/test/reader/overlap-engine.test.ts
-    implemented: true
-    input: |-
-      段ごとの点数が分かるノードの木を数える。
-    expected: |-
-      最初の通知は 0、段の終わりの通知はそこまでの点数の割合(切り捨て)、最後は 100。
-  - id: UT-2064
-    type: blackbox
-    title: "カーソルが地図の canvas の外へ出ると吹き出しが消える"
-    origin: agent
-    status: active
-    priority: normal
-    target: "renderer/app/map-panel.ts pointerleave"
-    design_ref: "detailed-design.md §5.48"
-    spec_file: packages/bundle-editor-app/test/renderer/app/map-panel.test.ts
-    implemented: true
-    input: |-
-      マーカーの上へカーソルを動かして吹き出しを出し、canvas に pointerleave を 2 回送る。
-    expected: |-
-      1 回目で吹き出しが消え、2 回目でも吹き出しは無いまま。
