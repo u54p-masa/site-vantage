@@ -156,16 +156,16 @@ describe('UT-W231 階との対応の枝: 同じ hash の FLOOR が 2 つあれ�
 describe('UT-W241 info.xml の読み方の残りの枝: building・offset・floor の要る要素が無い、orientation が数でない・空の要素、タイルの大きさが正でないときは読めない', () => {
   it('UT-W241 a〜h', () => {
     const ok = makeInfoXml(INFO_A);
-    const variants: Record<string, string> = {
-      'a. building が無い': ok.replace(/<building>[\s\S]*<\/building>/, ''),
-      'b. offset が無い': ok.replace(/<offset>[\s\S]*<\/offset>/, ''),
-      'c. orientation が数でない': makeInfoXml({ ...INFO_A, orientation: 'abc' }),
-      'd. orientation が空の要素': ok.replace('</map>', '<orientation/></map>'),
-      'e. quadtree が無い': makeInfoXml({ ...INFO_A, floors: [{ ...INFO_A.floors[0]!, quadtree: null }] }),
-      'f. floor_id が無い': ok.replace('<floor_id>2</floor_id>', ''),
-      'g. tile_size が 0・tile_size_px が負': makeInfoXml({ ...INFO_A, floors: [{ ...INFO_A.floors[0]!, tileSize: 0 }] }) + '|' + makeInfoXml({ ...INFO_A, floors: [{ ...INFO_A.floors[0]!, tileSizePx: -1 }] }),
+    const variants: Record<string, string[]> = {
+      'a. building が無い': [ok.replace(/<building>[\s\S]*<\/building>/, '')],
+      'b. offset が無い': [ok.replace(/<offset>[\s\S]*<\/offset>/, '')],
+      'c. orientation が数でない': [makeInfoXml({ ...INFO_A, orientation: 'abc' })],
+      'd. orientation が空の要素': [ok.replace('</map>', '<orientation/></map>')],
+      'e. quadtree が無い': [makeInfoXml({ ...INFO_A, floors: [{ ...INFO_A.floors[0]!, quadtree: null }] })],
+      'f. floor_id が無い': [ok.replace('<floor_id>2</floor_id>', '')],
+      'g. tile_size が 0・tile_size_px が負': [makeInfoXml({ ...INFO_A, floors: [{ ...INFO_A.floors[0]!, tileSize: 0 }] }), makeInfoXml({ ...INFO_A, floors: [{ ...INFO_A.floors[0]!, tileSizePx: -1 }] })],
     };
-    const read = Object.entries(variants).map(([name, text]) => [name, text.split('|').map((t) => parseInfoXml(t))]);
+    const read = Object.entries(variants).map(([name, texts]) => [name, texts.map((t) => parseInfoXml(t))]);
     for (const [name, results] of read) expect([name, results]).toEqual([name, (results as unknown[]).map(() => null)]);
     // h. 対照: 元の info.xml は読める
     expect(parseInfoXml(ok)).not.toBeNull();

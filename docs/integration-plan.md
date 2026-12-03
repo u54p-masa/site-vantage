@@ -607,7 +607,7 @@ E2E(devcontainer、Electron は SwiftShader、試験の口つきのビルド。�
 | 4 | bundle-editor の試験の文書からアプリの部分を抜き、索引を作り直す。要件 REQ-10・REQ-13 に自由の向きと㊙のべた塗りを足す | `78290551`・`cc951f52` |
 | 5 | SiteVantage の設計書の bundle-editor の消した節・ファイルへの参照を直し、索引を作り直す。この記録と計画の「設計との対応」 | この行を書いたコミット |
 
-確かめたこと: 直下の型検査と単体試験(core・cli)は通る。`npm ci --dry-run` が通り、`npm ls --workspaces` は core・cli だけ。`packages/app` の型検査・単体試験(613 ファイル・9,322 件)・ビルドは通る(タスク 2 の木で)。参照の確かめ(`.superpowers/sdd/integration-step5-plan/check-be-refs.py`。core・CLI・`packages/app` のコメント、bundle-editor の単体試験の `design_ref`、SiteVantage の設計書が指す bundle-editor の節に、残った文書の見出しがあること。SiteVantage の設計書が指す bundle-editor のファイルが在ること)と、試験の文書の確かめ(`check-be-tests.py`。部品・`spec_file`・結果の ID・要件の ID・節)は、どちらも外れ 0 件。E2E は流していない(SiteVantage の動きを変えていない)。
+確かめたこと: 直下の型検査と単体試験(core・cli)は通る。`npm ci --dry-run` が通り、`npm ls --workspaces` は core・cli だけ。`packages/app` の型検査・単体試験(613 ファイル・9,322 件)・ビルドは通る(タスク 2 の木で)。参照の確かめ(使い捨てのスクリプトで、コミットしていない。core・CLI・`packages/app` のコメント、bundle-editor の単体試験の `design_ref`、SiteVantage の設計書が指す bundle-editor の節に、残った文書の見出しがあること。SiteVantage の設計書が指す bundle-editor のファイルが在ること)と、試験の文書の確かめ(これも使い捨てのスクリプトで、コミットしていない。部品・`spec_file`・結果の ID・要件の ID・節)は、どちらも外れ 0 件。E2E は流していない(SiteVantage の動きを変えていない)。
 
 **残したこと**:
 
@@ -637,12 +637,17 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
 - **`ng-apps/` の置き場**: `occt-import-js` の tgz と共有のスタイル(ビルドに要る)、mmview2 の辞書とソースの写し(試験の期待値)は、rvc と同じパスに置いてある。手順 2 の組み替えでは動かさなかった。このリポジトリの中の置き場(例: `vendor/`)へ移すかを決める。移すなら、参照している `package.json`・`styles.scss`・試験のパスを一緒に直す。
 - **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決め、実装した(§4.8・§4.9)。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。Linux の展開済みの配布物と AppImage に `bundle-reader.mjs` が入り、配布物で見本の bundle が開くことは確かめた(§4.9)。.deb(イメージに binutils が無く組み立てられない)と Windows の配布物(`package:win`)では確かめていない。
 - **次**: 手順 5 は済んだ(§4.16)。統合の手順 1〜5 は一区切りついた。次に決めること: (1) rvc の開発の仕組み(この節の最初の項目)の流れに乗せる時期と、検査のスクリプトと規則をどこまで持ってくるか。手順 5 まではプラグインの流れを通さずに進めた。(2) 手順 3 で bundle では押せなくした IVION にしか無い機能(AI のラベル付け・メッシュ・BIM・プレート・3D モデルの配置)を、bundle で使えるようにするか。手順 5 から残したもの(書き直した総合試験 7 件を流す、図の書き出し直しほか)は下の「手順 5 から残したもの」。
-- **手順 5 から残したもの**(§4.16。台帳とレビューは `.superpowers/sdd/integration-step5-plan/`(`progress.md`・`task-1-review.md`〜`task-4-review.md`・`task-5-report.md`)):
+- **手順 5 から残したもの**(§4.16。各タスクと全体のレビューで後に回した小さな指摘を含む):
   - 書き直した総合試験 ST-68・ST-77・ST-100・ST-104・ST-109・ST-111・ST-123 を流していない(結果は `untested`)。
   - bundle-editor の `diagrams/bundle-editor-components.png` は画素を手で直した。drawio のある所で `.drawio` から書き出し直す。
   - bundle-editor の機能試験・総合試験の結果の yml の `last_run`・`common_causes` の文が、消したアプリのケースの名前を含んだまま。
   - アプリの名前のまま残したファイル(`08-app-edit.md`・`01-03-app.md`・`test-unit/app-*.yml` など。core・CLI の部分が混ざる)。名前を変えるなら、core の試験のコメントと `design_ref` を一緒に直す。
   - `packages/app/node_modules` のボリュームが空だった(このコンテナで `post-create.sh` が流れなかった見込み)。devcontainer を作り直すときに、直下と `packages/app` の `npm ci` が流れることを確かめる。
+  - 最終のレビューで後に回した小さな指摘:
+    - `functional-design/04-05-sequence-mapping.md` §5: 機能設計 §3.15・§3.16 に要件の行が無い。詳細設計 §3.8 の一部が、詳細設計の対応表のどの行にも無い。
+    - `packages/core/test/synth/site.ts:1` が §5.7 を指すが、§5.7 の表に site の作り手が無い。
+    - `packages/app/test/scripts/package/bundle-tools.test.ts:130` の見本の `workspaces` に `packages/bundle-editor-app` が残る(害は無い)。
+    - 消した節の番号を持つインラインの参照(「手順 5 で消した」と書いてある)が 3 か所: `03-core.md:157`・`01-03-app.md:19`・`18-per-volume-settings.md:30`。
 - **手順 4 の段 4f から残したもの**(§4.15。各タスクのレビューで後に回した小さな指摘と、確かめていないこと。台帳とレビューは `.superpowers/sdd/integration-step4f-plan/`(`progress.md`・`preflight.md`・`task-1-review.md`〜`task-3-review.md`・`task-4-report.md`)):
   - 実物で確かめていないもの(見本はデータセット 1 つ・段 1 つの小さな点群。手元に実物が無い。利用者に頼む):
     - GB 級の点群・地図の無いデータセットが多い bundle での、作る時間・worker のメモリと、地図が出るまでの待ち(地図は全部の上面図ができてから出る)。

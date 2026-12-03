@@ -25,8 +25,6 @@ export default defineConfig({
       { find: /^@bundle-editor\/core$/, replacement: fileURLToPath(new URL('./packages/core/src/index.ts', import.meta.url)) },
     ],
   },
-  // レンダラのサービスの @Injectable を読めるよう、decorator を変換する(既定の oxc の変換は decorator を残す)。
-  oxc: { decorator: { legacy: true } },
   test: {
     passWithNoTests: true,
     testTimeout: 5_000 * TIMEOUT_SCALE,

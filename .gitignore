@@ -76,7 +76,7 @@ out/
 .vercel/
 .netlify/
 
-# Angular のビルドの作業フォルダ、i18n の生成物、配布物の組み立ての出力(packages/ の下の 2 つのアプリ)
+# Angular のビルドの作業フォルダ、i18n の生成物、配布物の組み立ての出力(packages/app)
 .angular/
 .generated/
 release/

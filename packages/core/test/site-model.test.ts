@@ -99,7 +99,7 @@ describe('UT-454 site_model.json が無ければ階なしで警告なし、読�
 
 describe('UT-W121 site_model.json の形の揺れ: BOM・最上位が 1 つのオブジェクト・名前や識別子の無いノード・崩れた外周を読み、形の崩れは例外にする', () => {
   it('UT-W121 a BOM 付きで最上位が 1 つの BUILDING、名前の無い FLOOR は識別子を名前にする', () => {
-    const text = '﻿' + JSON.stringify({ type: 'BUILDING', children: [{ type: 'FLOOR', id: 3, scs_z_min: 0, scs_z_max: 3 }] });
+    const text = '\uFEFF' + JSON.stringify({ type: 'BUILDING', children: [{ type: 'FLOOR', id: 3, scs_z_min: 0, scs_z_max: 3 }] });
     expect(floorsOf(text)).toEqual([{ id: '3', name: '3', building: null, zMin: 0, zMax: 3, polygon: [] }]);
     expect(parseSiteModelFloors(text).map((f) => [f.geometryHash, f.scsGeometryHash])).toEqual([[null, null]]);
   });

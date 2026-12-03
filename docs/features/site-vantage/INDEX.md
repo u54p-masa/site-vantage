@@ -706,9 +706,9 @@
 | | 　11.14. 対応関係 (L227) | 1.1KB | 機能設計 | 実装対象 | 本章 | |
 | | 　11.15. 既知の制約 (L242) | 0.4KB | 見積もりは外接箱の矩形で柱の中の割合を取るので、データセットが回っていると多めに出る。見積もりで止ま… |
 | | 　11.16. 単体試験の分け方 (L247) | 1.3KB | 単体試験は次の単位で分け、DOM・WebGL・worker の起動を要さずに入力 → 出力で確かめら… |
-| [detailed-design.md](detailed-design.md) | (全体) | 48.3KB | feature: site-vantage |
+| [detailed-design.md](detailed-design.md) | (全体) | 48.4KB | feature: site-vantage |
 | | 1. ファイル構成設計 (L74) | 0.0KB |  |
-| | 　1.1. 全体 (L76) | 1.5KB | packages/app/ は単独の npm パッケージで、bundle-editor のワークスペ… |
+| | 　1.1. 全体 (L76) | 1.6KB | packages/app/ は単独の npm パッケージで、bundle-editor のワークスペ… |
 | | 　1.2. メインプロセス `src/main/` (L95) | 2.5KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　1.3. プリロードと共有 `src/preload/`・`src/shared/` (L119) | 0.6KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　1.4. レンダラ `src/renderer/` (L130) | 4.0KB | ファイル | 移植元 | 変更点・責務 | |

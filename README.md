@@ -78,4 +78,4 @@ npm test
 npm run build                          # CLI
 ```
 
-コンテナの中でアプリを起こすときは `xvfb-run -a` の下で起こす。
+SiteVantage のアプリをコンテナの中で起こす・機能試験を流すときは `xvfb-run -a` の下で起こす(例: [packages/app/e2e/run-ft.sh](packages/app/e2e/run-ft.sh))。
