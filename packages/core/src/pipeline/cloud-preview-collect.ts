@@ -1,4 +1,4 @@
-// 点群のプレビューの塗り方の集計(詳細設計 §4.51・機能設計 §2.21.2)。マスクのヘルパー(CLI の mask-service の worker)が呼ぶ。
+// 点群のプレビューの塗り方の集計(詳細設計 §4.51。使い手は SiteVantage 詳細設計 §73.16)。マスクのヘルパー(CLI の mask-service の worker)が呼ぶ。
 // 書き出しと同じ計画(planMask)と色の集計(aggregateCloudColors)をそのまま通し、ボリュームごとの塗り方(VolumePaint)を返す。
 // 書き出しと違うのは、集計を今のスレッドで行う(InlinePool。ヘルパーの worker がすでに別スレッドのため)ことと、パノラマ・2D マスクを計画に入れないことだけ。
 import type { Bundle } from '../bundle/bundle.ts';

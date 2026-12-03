@@ -66,13 +66,13 @@ export function resolveVolumePointCloud(value: Pick<VolumePointCloud, 'method' |
   };
 }
 
-/** 新しく置くマスク(3D ボリューム・2D マスク)のパノラマへの処理の既定(機能設計 §2.18)。固定の値で、プロジェクトの export を見ない。 */
+/** 新しく置くマスク(3D ボリューム・2D マスク)のパノラマへの処理の既定(詳細設計 §2.21)。固定の値で、プロジェクトの export を見ない。 */
 export function newMaskPanorama(): PanoramaProcess & { readonly method: PanoramaMethod } {
   const { method, fillColor } = EXPORT_DEFAULTS.panorama;
   return { method, strengthDeg: defaultStrengthDeg(method), fillColor };
 }
 
-/** 新しく置くボリュームの処理の既定(機能設計 §2.18): パノラマは newMaskPanorama、点群は切り取りで強さ 5 cm・色は #808080(固定)。 */
+/** 新しく置くボリュームの処理の既定(詳細設計 §2.21): パノラマは newMaskPanorama、点群は切り取りで強さ 5 cm・色は #808080(固定)。 */
 export function newVolumeProcesses(): { readonly panorama: PanoramaProcess; readonly pointCloud: CloudProcessValues } {
   return {
     panorama: newMaskPanorama(),

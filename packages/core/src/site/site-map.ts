@@ -1,4 +1,4 @@
-// サイト地図の諸元と階との対応(bundle-editor の詳細設計 §1.37・§2.9・§4.21)。info.xml は依存を足さず要素ごとに中身を取り出して読む。
+// サイト地図の諸元と階との対応(bundle-editor の詳細設計 §1.37・§2.9)。info.xml は依存を足さず要素ごとに中身を取り出して読む。
 // 警告はアプリの型で返さず、読めなかった info.xml のエントリ名だけを返す。nvr の解凍と控え(SiteMapStore)はアプリに残す。
 import type { Bundle } from '../bundle/bundle.ts';
 import type { ZipEntry } from '../zip/reader.ts';

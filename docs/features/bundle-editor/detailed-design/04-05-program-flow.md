@@ -88,7 +88,7 @@
 - 表は全角を幅 2 として列をそろえる。数の 3 桁区切りは `output/table.ts` の `formatNumber`、警告 1 件を 1 行で書くのは `output/json.ts` の `writeWarning` に寄せる(表示の書式は §3.7)。
 - inspect の警告は結果の表とは別に標準エラーへ出す(表には混ぜない)。
 - 入口(bin)は、Linux で `MALLOC_ENV` の環境変数(`MALLOC_MMAP_THRESHOLD_=262144`)が 1 つも無ければ、それを足した環境で同じ引数のまま自分を `process.execve` し直す(`reexecWithMallocEnv`。pid・標準入出力・SIGINT はそのまま)。glibc は既定で、一度 mmap で取って返した大きさまで mmap に回す閾値を引き上げる(上限 32 MiB)ため、タイル・nvr 級のバイト列がスレッドごとの arena に取られて返した後も RSS に残り、worker・libuv・libvips のスレッドの数だけ育つ。閾値を固定してこれを止める(§4.19)。環境変数は起動時にしか読まれないので execve し直す。既に在れば(利用者が決めた・execve し直した後)・Linux でない・execve が使えない・失敗したら何もしない(結果は変わらず、メモリが増えるだけ)。試験から `main` を呼ぶときは通らない。
-- `mask-service` も `export --progress-json` も同じ入口を通るので、`reexecWithMallocEnv` が当たる(アプリは環境変数を付けない。§3.15)。
+- `mask-service` も `export --progress-json` も同じ入口を通るので、`reexecWithMallocEnv` が当たる(起こす側は環境変数を付けない)。
 - `--progress-json` の行は `output/progress-json.ts` が書き、`exportCommand` は `ProgressPrinter`・`writeWarning` の代わりにそれを使う(§3.5.1)。`main` の `onSigint` の 1 度目の扱いを関数に分け、標準入力の終わりからも呼ぶ。
 
 #### 4.11.1. mask-service の構成
@@ -97,7 +97,7 @@
 - 主スレッドは worker より先に sharp を読み込む(§4.16 と同じく、ネイティブの共有ライブラリを worker より先に載せるため)。worker の V8 の若い世代の上限(16 MB)は core の `WORKER_YOUNG_GENERATION_MB` と同じ値を CLI が定数で持って当てる(core の公開 API に無く、公開の名前の集合を固定する試験があるため足さない)。食い違いは単体試験で core の値と突き合わせて見る。
 - `MaskServiceWorker`(worker の中身)は口の抽象を受け worker_threads に依存しない(core の `tasks.ts` と同じ形。単体試験は主スレッドでつなぐ)。worker の URL は自分のモジュールの拡張子で `worker-entry.ts` / `worker-entry.js` を選ぶ(core の `resolveWorkerEntry` と同じ考え方)。
 - 地点ごとに `PanoramaMaskSession` を作る。急ぐ worker は今の地点の 1 つだけ持ち、見えの段の結果を鍵と精密 / 粗いで控える。後回しの worker は最近の 16 地点を持つ。
-- worker の異常終了・`error` では起こし直さず、`fatal` を出して 2 で終える(起こし直しの判定を読み取りプロセスの 1 か所に置くため。アプリの §4.28)。
+- worker の異常終了・`error` では起こし直さず、`fatal` を出して 2 で終える(起こし直しの判定を呼び手の 1 か所に置くため。SiteVantage の詳細設計 §73.12.3)。
 - 主スレッドの行の読み手は、読めない行(JSON でない・`t` を知らない・`id` が整数でない)を捨てて続ける。
 
 ## 5. 主要な処理のプログラムレベル処理フロー
@@ -139,7 +139,7 @@
 
 - 書き出しの関数は、作業領域を作った後の本体を 1 つの try/finally で包み、finally で worker を止め、ZipWriter を破棄し(一時ファイルを消す)、作業領域を消す。成功時も作業領域は消す。
 - 作業領域の名前と 2 度目の SIGINT: 作業領域は `mkdtemp` で `bundle-editor-<pid>-<乱数>` に作る。後片付けの途中で 2 度目の SIGINT を受けると CLI は finally の完了を待たないので、CLI が名前で自分の pid の `.partial` と作業領域を選んで同期で消す(§2.7・§3.5)。この経路では worker の停止と ZipWriter の破棄を待たない(プロセスの終了で止まる)。
-- `--progress-json` の標準入力の終わりは 1 度目の SIGINT と同じ経路に入る(§3.5.1)。読み手(アプリ)が 10 秒で kill したときは、2 度目の SIGINT の同期の後片付けと同じ規則で読み手が消す(アプリの §4.29)。
+- `--progress-json` の標準入力の終わりは 1 度目の SIGINT と同じ経路に入る(§3.5.1)。読み手(画面の側)が 10 秒で kill したときは、2 度目の SIGINT の同期の後片付けと同じ規則で読み手が消す(SiteVantage の詳細設計 §73.7〜§73.11)。
 - `signal` の中断は worker の結果待ちと各エントリの区切りで見る。中断されたら `ABORTED` を投げ、上の finally を通る。
 - export でレポートの改名に失敗したときは、改名した bundle を消して失敗にする(レポートの無い出力を残さない。`force` で置き換えた元のファイルは戻らない)。それ以外に、改名の後に失敗することは無い。roundtrip の段 5 は一時ファイルに対して行い、終えてから改名する(段 5 の途中の中断・読み取りの失敗では一時ファイルを消し、出力先には何も残さない。機能設計 §4.3)。検証の不一致は例外ではなく結果なので、不一致でも改名して出力を残す。`-o` が無いときは改名せずに消す。
 

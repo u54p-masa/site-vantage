@@ -34,7 +34,7 @@ const V1_VOLUMES: readonly (readonly [string, string, 'blur' | 'none'])[] = [
   ['E', 'mosaic', 'none'],
 ];
 
-describe('UT-882 版 1 の読み替えは方式・強さ・色・color・点群の強さの有無の 72 通りで、ボリュームの値・書き出し設定・migration が §3.8.1 の表と完全一致する', () => {
+describe('UT-882 版 1 の読み替えは方式・強さ・色・color・点群の強さの有無の 72 通りで、ボリュームの値・書き出し設定・migration が機能設計 §3.8.1 の表と完全一致する', () => {
   const cases: { method: string | null; strengthDeg: number | null; fillColor: string | null; color: 'gray' | 'average' | null; strengthCm: number | null }[] = [];
   for (const method of [null, 'mosaic', 'fill'])
     for (const strengthDeg of [null, 2.5])
@@ -53,7 +53,7 @@ describe('UT-882 版 1 の読み替えは方式・強さ・色・color・点群�
       const exportIn: Json = { panorama: panoramaIn, ...(Object.keys(cloudIn).length === 0 ? {} : { pointCloud: cloudIn }) };
       const input = project(V1_VOLUMES.map(([id, cloud, pano]) => volume(id, cloud, pano)), exportIn);
 
-      // §3.8.1 の表を手で書き下した期待。写す元は既定値で埋めた版 1 の書き出し設定(方式 gaussian・強さ 1.0・色 #808080・点群 5 cm)。
+      // 機能設計 §3.8.1 の表を手で書き下した期待。写す元は既定値で埋めた版 1 の書き出し設定(方式 gaussian・強さ 1.0・色 #808080・点群 5 cm)。
       const method = c.method ?? 'gaussian';
       const strengthDeg = c.strengthDeg ?? 1.0;
       const panoColor = c.fillColor === null ? '#808080' : '#abcdef';

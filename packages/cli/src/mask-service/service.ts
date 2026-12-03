@@ -2,7 +2,7 @@
 // 主スレッド(MaskService)は行の読み書きと振り分けだけを行い計算をしない。worker を 2 本(急ぐ・後回し)持つ。
 // 急ぐ worker は同時に 1 つだけ走らせ、着手前は op ごとに最後の 1 つだけを持つ(着手の順は checkOutput → overlay → preview → cloudPreview)。
 // 後回しの worker は count を 1 つずつ走らせ、新しい count が来たら前のものを中断する。差し替え・取り消しは ABORTED。
-// worker の異常終了・error では起こし直さず fatal を出して 2 で終える(起こし直しの判定は読み取りプロセスの 1 か所。アプリの §4.28)。
+// worker の異常終了・error では起こし直さず fatal を出して 2 で終える(起こし直しの判定は呼び手の 1 か所。SiteVantage 詳細設計 §73.12.3)。
 import { StringDecoder } from 'node:string_decoder';
 import { Worker } from 'node:worker_threads';
 import { ERROR_CODES } from '@bundle-editor/core';

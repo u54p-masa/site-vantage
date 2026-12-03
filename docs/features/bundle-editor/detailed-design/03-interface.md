@@ -199,7 +199,7 @@ export: 書き出しのレポート(`<名前>.report.json`)と同じ JSON(機能
 | `panoramas[]` | `dataset`(フォルダ名)・`index`(数)・`entry`・`volumes[]`・`masks2d[]`(当たった id。プロジェクトの並び)・`tiles[]`(`index`・`level`・`face`(正距円筒は null)・`row`・`col`。`index` の昇順)・`fills[]`(べた塗りを当てたマスクと色。1 件は `ids`(ボリュームは 1 つ、2D マスクは同じ色の設定(`fillColor`)で当てた id を並べる)と `rgb`(塗った 8 ビットの `[r, g, b]`。平均色なら求めた色)。ボリュームのプロジェクトの並び、続けて 2D マスクの色の設定の組(最初に現れた順)。当てていなければ空) |
 | `pointClouds[]` | `dataset`・`nodes[]`(`name`・`pointsBefore`・`pointsAfter`・`paintedPoints`・`keptOne`。元の offset の順)・`ply`(`verticesBefore`・`verticesAfter`・`paintedVertices`。PLY が無い・変えなければ null) |
 | `volumes[]` | `id`・`name`・`panorama`(`method`・`strengthDeg`・`fillColor`)・`pointCloud`(`method`・`strengthCm`・`fillColor`。どちらも既定値で埋め、版 1 を読み替えた値。§2.21)・`panoramas`(変えたパノラマの数)・`removedPoints`・`paintedPoints`(八分木の点)・`removedPlyVertices`・`paintedPlyVertices`(PLY の頂点)・`color`(8 ビットの `[r, g, b]`。`fill` だけで、ほかは null) |
-| `masks2d[]` | `id`・`panorama`(`method`・`strengthDeg`・`fillColor`。既定値で埋めた値)・`panoramas`(当たったパノラマの数。対象は 1 枚なので 0 か 1) |
+| `masks2d[]` | `id`・`name`(プロジェクトのマスクが名前を持つときだけ。正規化 `normalizeMask2d` を通して届く)・`panorama`(`method`・`strengthDeg`・`fillColor`。既定値で埋めた値)・`panoramas`(当たったパノラマの数。対象は 1 枚なので 0 か 1) |
 | `warnings[]` | `code`・`params`(export の間に出た全部の警告。01 の警告を含む) |
 
 - 載せるのは変えたものだけ(機能設計 §3.14)。`panoramas[]` は zip の中の nvr の順、`pointClouds[]` はデータセットの並びで、ノードか PLY のどちらかを変えたものだけ。`volumes[]`・`masks2d[]` は全部のボリューム・2D マスクをプロジェクトの並びで載せる。

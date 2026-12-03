@@ -1,4 +1,4 @@
-// 点群のプレビューの判定(詳細設計 §4.50・機能設計 §2.21.2)。描いている点 1 つ(サイト座標)を、書き出しの点の判定(cloud-mask.ts。機能設計 §3.13)と
+// 点群のプレビューの判定(詳細設計 §4.50。使い手は SiteVantage 詳細設計 §73.16)。描いている点 1 つ(サイト座標)を、書き出しの点の判定(cloud-mask.ts。機能設計 §3.13)と
 // 同じ規則で「落とす / 塗る色 / そのまま」に分ける。塗る色は書き出しと同じ塗り方(VolumePaint: べた塗りの 1 色・ボクセルの色の表)から引く。
 // 幾何の入口(geometry.ts)から出す(レンダラが使う)ので、Node の API・zod を値で辿らない。塗り方の集計(全部の点が要るもの)はマスクのヘルパーが
 // pipeline/cloud-preview-collect.ts で行い、ここは引くだけにする。
@@ -62,7 +62,7 @@ export const CLOUD_PREVIEW_KEEP = -1;
 /** 判定の結果: 落とす(切り取り)。塗るときは 0 以上の詰めた色 (r << 16) | (g << 8) | b。 */
 export const CLOUD_PREVIEW_CUT = -2;
 
-/** 塗り方を求めるのに全部の点が要るか(ぼかす・モザイクと、平均色のべた塗り。書き出しの色の集計の対象と同じ。§3.13)。 */
+/** 塗り方を求めるのに全部の点が要るか(ぼかす・モザイクと、平均色のべた塗り。書き出しの色の集計の対象と同じ。機能設計 §3.13)。 */
 export function needsCloudCollect(pointCloud: Pick<CloudProcessValues, 'method' | 'fillColor'>): boolean {
   return pointCloud.method === 'blur' || pointCloud.method === 'mosaic' || (pointCloud.method === 'fill' && fillColorRgb(pointCloud.fillColor) === null);
 }

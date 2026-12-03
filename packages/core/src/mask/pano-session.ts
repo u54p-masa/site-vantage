@@ -1,7 +1,7 @@
 // 編集から使うパノラマのマスクの口(詳細設計 §3.12・機能設計 §3.16)。書き出しと同じ見え・対象・ぼかしの 3 段(pano-mask.ts)を、
 // 重ね表示・当たりの数え上げ・プレビューの 3 つの口に分けて出す。重ね表示と数え上げはパノラマへの処理を見ず、渡されたボリュームを
 // 当てるものとして扱う。プレビューは書き出しと同じく、それぞれのパノラマへの処理で当て、「無し」のボリュームを除く。
-// sharp を辿るので Electron の中では呼ばない(呼ぶのは CLI の mask-service だけ。詳細設計 §1.8 の不変条件)。
+// sharp を辿るので Electron の中では呼ばない(呼ぶのは CLI の mask-service だけ。詳細設計 §3.12)。
 import { throwIfAborted } from '../errors.ts';
 import { NVR_IMAGE_COUNT, slotOf, type NvrFormat } from '../nvr/layout.ts';
 import { inCone, rayEntry } from './geometry.ts';

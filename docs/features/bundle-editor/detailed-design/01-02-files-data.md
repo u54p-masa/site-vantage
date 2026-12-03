@@ -4,7 +4,7 @@
 
 ### 1.1. ワークスペースの構成
 
-リポジトリの直下を npm workspaces のルートにする(rvc では最上位の `bundle-editor/` だった。統合の手順 2 で `packages/` を直下へ上げ、アプリを `packages/bundle-editor-app` に改めた。SiteVantage の `packages/app` はこの workspace に入れない)。ng-apps・srv のビルドと配備には含まれない(機能設計 §1.2)。
+リポジトリの直下を npm workspaces のルートにする(rvc では最上位の `bundle-editor/` だった。統合の手順 2 で `packages/` を直下へ上げ、アプリを `packages/bundle-editor-app` に改めた。統合の手順 5 でアプリを消し、workspace は core と cli の 2 つになった。SiteVantage の `packages/app` はこの workspace に入れない)。ng-apps・srv のビルドと配備には含まれない(機能設計 §1.2)。
 
 ```
 bundle-editor/
@@ -41,7 +41,7 @@ bundle-editor/
       test/*.test.ts
 ```
 
-- core は CLI を知らない。表示文言を持たず、エラーと警告はコードと引数で返す(文言は CLI の辞書が持つ)。後続の UI(`packages/bundle-editor-app`)も同じコードを自前の辞書で引く。
+- core は CLI を知らない。表示文言を持たず、エラーと警告はコードと引数で返す(文言は CLI の辞書が持つ)。画面の側(SiteVantage)も同じコードを自前の辞書で引く。
 - CLI は core の公開 API だけを使う(`src/` の下を直接 import しない)。
 - `mask/` は公開 API に出さない(外から見えるのは `exportBundle` の options・結果とレポートの型だけ)。`Bundle` を受けるのは `mask/plan.ts` だけで、ほかの `mask/` のモジュールは計画が作った値(正規化したボリューム・姿勢・設定)だけを受ける純粋な計算にする(worker へ構造化複製で渡せる形にするため)。sharp に依存するのは `tile-blur.ts` だけ。
 
@@ -72,15 +72,15 @@ bundle-editor/
 - ESM(`"type": "module"`)・`module: nodenext`。相対 import は `.ts` の拡張子付きで書き、`rewriteRelativeImportExtensions` でビルド時に `.js` へ書き換える。`erasableSyntaxOnly`・`verbatimModuleSyntax` を有効にし、enum・名前空間・引数プロパティを使わない(定数の集合は `as const` のオブジェクトと文字列リテラルの合併型で書く)。
 - なぜ: worker スレッドは vitest の変換を通らない素の Node で起動する。Node の型の除去で `.ts` をそのまま読めれば、試験でも開発時の実行でもビルドを挟まずに worker を起動でき、ビルド後は同じ相対参照が `.js` を指す。`pool.ts` は自分の `import.meta.url` の拡張子に合わせて `worker-entry.ts` か `worker-entry.js` を選ぶ。
 - ビルドは `tsc -b`(core → cli のプロジェクト参照)で各パッケージの `dist/` に出す。core の `package.json` の `exports` は `dist/index.js`(型は `dist/index.d.ts`)を指す。
-- 試験コードも型検査の対象にする。ルートの `tsconfig.test.json` が core と CLI の `src` と `test` を出力なし(`noEmit`)で検査し(`@bundle-editor/core` は vitest と同じく `src/index.ts` を指す)、`typecheck` は `tsc -b packages/cli && tsc -p tsconfig.test.json` にアプリの `typecheck`(§1.6)を続けて流す。なぜ: vitest は型を除くだけで検査しないため、試験コードの型の誤り(公開 API の変更への追随漏れなど)が試験の緑に隠れる。
+- 試験コードも型検査の対象にする。ルートの `tsconfig.test.json` が core と CLI の `src` と `test` を出力なし(`noEmit`)で検査し(`@bundle-editor/core` は vitest と同じく `src/index.ts` を指す)、`typecheck` は `tsc -b packages/cli && tsc -p tsconfig.test.json` を流す。なぜ: vitest は型を除くだけで検査しないため、試験コードの型の誤り(公開 API の変更への追随漏れなど)が試験の緑に隠れる。
 - vitest はルートの設定 1 つで `packages/*/test/**/*.test.ts` を走らせ、`@bundle-editor/core` を `packages/core/src/index.ts` へ alias する(試験の前にビルドを要らなくする。clone 直後に `npm ci && npm test` で通ること。ST-9)。
-- 試験は 2 つの project に分ける。worker スレッドのプール・マスクのサービスの子のプロセス・パノラマの全画素の判定を走らせる重い試験(`vitest.config.ts` の `HEAVY`。UT-663・UT-W203・UT-W79・UT-310・UT-W91 のファイル)は `heavy` に置き、ほかの `unit` を流し終えた後で 1 ファイルずつ流す(`sequence.groupOrder`・`fileParallelism: false`)。なぜ: ほかと並べて流すと CPU を取り合って、試験ごとの制限の時間を越える。落ちる試験は流すたびに入れ替わり、制限を延ばしても別の試験で同じことが起きる(2026-11-28 に 12 コアで確かめた)。
+- 試験は 2 つの project に分ける。worker スレッドのプール・マスクのサービスの子のプロセス・パノラマの全画素の判定を走らせる重い試験(`vitest.config.ts` の `HEAVY`。UT-W203・UT-W79・UT-310・UT-W91 のファイル)は `heavy` に置き、ほかの `unit` を流し終えた後で 1 ファイルずつ流す(`sequence.groupOrder`・`fileParallelism: false`)。なぜ: ほかと並べて流すと CPU を取り合って、試験ごとの制限の時間を越える。落ちる試験は流すたびに入れ替わり、制限を延ばしても別の試験で同じことが起きる(2026-11-28 に 12 コアで確かめた)。
 - カバレッジの計測(`npm run test:coverage`)のときだけ、制限の時間を 3 倍にする。`vitest.config.ts` が引数の `--coverage` を見て、既定の制限(`testTimeout`・`hookTimeout`)を延ばし、同じ倍率を環境変数 `BE_TIMEOUT_SCALE` で試験へ渡す。試験の中で数を書く制限(`vi.setConfig` と試験の第 3 引数)は `packages/core/test/timeout.ts` の `timeout()` を通す。なぜ: 計測で試験が遅くなり、ほかを流さず単独でも制限を越える試験がある(UT-663 は 30 秒の制限に 30.4 秒。2026-11-28)。カバレッジ無しの制限は変えないので、ふだんの試験で遅くなったことには気づける。
 
 ### 1.4. 既存コードとの結合点
 
 - コードの結合は無い。mmview2 の `PotreeHierarchyReader`・`morton-decoder.ts` は読み方の規則の写し元で、import しない(機能設計 §1.2)。three.js の `Box3` 等を使わず、ノードの境界箱は 01 では計算しない。
-- 単体試験仕様の `spec_file` はリポジトリ直下からの形で `bundle-editor/packages/...` と書く。
+- 単体試験仕様の `spec_file` はリポジトリ直下からの形で `packages/...` と書く。
 
 ## 2. データ詳細設計(DB / ファイル)
 
@@ -173,7 +173,7 @@ UTF-8・BOM なし・2 字下げ・改行 LF・末尾に改行 1 つで書く。
 | `volumes[].panorama` | オブジェクト | パノラマへの処理。`method`(`gaussian` / `mosaic` / `fill` / `none`。省けない)・`strengthDeg`(数 > 0 かつ ≤ 5。省けば方式ごとの既定で、`fill`・`none` は `gaussian` の既定)・`fillColor`(省けば `#808080`) |
 | `masks2d[]` | 配列 | 2D マスク。`id` は配列の中で重複しない |
 | `masks2d[].id` | 文字列(空でない) | 識別子 |
-| `masks2d[].name` | 文字列(省略可) | 名前(REQ-46)。省いたマスクは表示で並びの番号を使う |
+| `masks2d[].name` | 文字列(省略可) | 名前(アプリの要件 REQ-46 は手順 5 で消した)。省いたマスクは表示で並びの番号を使う |
 | `masks2d[].target` | オブジェクト | `dataset`(データセットのフォルダ名)・`index`(パノラマの番号。整数 ≥ 0) |
 | `masks2d[].shape` | `type` で分ける | `rect`: `latMin` < `latMax`(−90〜90 度)・`lonMin`・`lonMax`(−180〜180 度。`lonMin` > `lonMax` は ±180 をまたぐ範囲)/ `polygon`: `points`(`[lat, lon]` の配列、3 点以上) |
 | `masks2d[].panorama` | オブジェクト | パノラマへの処理。`method`(`gaussian` / `mosaic` / `fill`。省けない。`none` は違反)・`strengthDeg`(数 > 0 かつ ≤ 5。省けば方式ごとの既定で、`fill` は `gaussian` の既定)・`fillColor`(省けば `#808080`) |

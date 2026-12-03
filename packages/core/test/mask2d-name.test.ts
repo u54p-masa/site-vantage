@@ -1,4 +1,4 @@
-// Mask2d の省略できる名前(詳細設計 §4.74.4。test-unit/app-mask-thumbnails.yml の UT-1929)。
+// Mask2d の省略できる名前(詳細設計 §2.6・§3.6。test-unit/app-mask-thumbnails.yml の UT-1929)。
 import { describe, expect, it } from 'vitest';
 import { normalizeMask2d } from '../src/mask/normalize.ts';
 import { buildReport } from '../src/mask/report.ts';

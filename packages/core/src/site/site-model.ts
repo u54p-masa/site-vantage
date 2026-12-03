@@ -26,7 +26,7 @@ function outerRing(node: JsonRecord): [number, number][] {
 /** 階(§2.9)。 */
 export interface SiteFloor {
   readonly id: string;
-  /** 階名(前後の空白を除く。空文字も 1 つの名前。§2.23)。 */
+  /** 階名(前後の空白を除く。空文字も 1 つの名前。§2.9)。 */
   readonly name: string;
   /** 建物名(建物が 2 つ以上の bundle のときだけ。ほかは null)。 */
   readonly building: string | null;

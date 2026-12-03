@@ -1,4 +1,4 @@
-// 階・地図・サイト地図の合成データ(詳細設計 §5.7・§5.18。core の site/ の読み手の試験が使う)。
+// 階・地図・サイト地図の合成データ(詳細設計 §5.7。core の site/ の読み手の試験が使う)。
 // もとはアプリの test/synth/viewer.ts にあったもの。アプリを消すので、core の側を正にした。
 import { encode } from 'fast-png';
 import { makeBundle, type SynthBundle, type SynthDatasetSpec } from './bundle.ts';

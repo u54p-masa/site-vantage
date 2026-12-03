@@ -1,13 +1,15 @@
 ---
 feature: bundle-editor
 title: NavVis bundle 編集ツール
-target: bundle-editor/(Electron + Angular + three.js。Node のコアと CLI)
+target: packages/core・packages/cli(Node のコアと CLI)
 status: 計画中
 ---
 
 # NavVis bundle 編集ツール
 
-NavVis の bundle(zip)を事務所の PC で開き、パノラマと点群に写った機密(文書・機器)を対話操作でぼかす・切り取って、IVION へ上げられる新しい bundle を書き出すデスクトップツール。壁打ちの結論は [idea-navvis-bundle-editor.md](../../idea-navvis-bundle-editor.md)。
+> アプリ(`packages/bundle-editor-app`)は統合の手順 5 で消した。アプリの設計は SiteVantage の設計書(`docs/features/site-vantage/`)にある。この設計書に残るのはコア(`packages/core`)と CLI(`packages/cli`)の所で、節の番号は消す前のまま(番号は詰めない)。
+
+NavVis の bundle(zip)を事務所の PC で開き、パノラマと点群に写った機密(文書・機器)を対話操作でぼかす・切り取って、IVION へ上げられる新しい bundle を書き出すツール。ここではその土台のコアと CLI を扱う(画面は SiteVantage)。壁打ちの結論は [idea-navvis-bundle-editor.md](../../idea-navvis-bundle-editor.md)。
 
 ## 1. ドキュメント
 
