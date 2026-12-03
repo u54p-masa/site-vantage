@@ -32,6 +32,21 @@ describe('UT-2080 buildingName は建物が 1 つでも名前を持ち、floor.b
     );
     expect(f).toMatchObject({ buildingName: 'A 棟', floor: { building: null, id: '2', name: '1F', zMin: 0, zMax: 3 } });
   });
+
+  it('UT-2080 2. 建物が 2 つなら各階の buildingName はそれぞれの建物の名前(floor.building も建物名になる)', () => {
+    const floors = r.parseSiteModelFloors(
+      JSON.stringify([
+        { type: 'BUILDING', id: 1, name: 'A 棟', children: [{ type: 'FLOOR', id: 2, name: '1F', scs_z_min: 0, scs_z_max: 3 }] },
+        { type: 'BUILDING', id: 3, name: 'B 棟', children: [{ type: 'FLOOR', id: 4, name: '1F', scs_z_min: 0.5, scs_z_max: 4 }] },
+      ]),
+    );
+    expect(floors.map((f) => [f.buildingName, f.floor.building])).toEqual([['A 棟', 'A 棟'], ['B 棟', 'B 棟']]);
+  });
+
+  it('UT-2080 3. 建物の無い木(最上位が FLOOR)なら buildingName は null', () => {
+    const [f] = r.parseSiteModelFloors(JSON.stringify([{ type: 'FLOOR', id: 2, name: '1F', scs_z_min: 0, scs_z_max: 3 }]));
+    expect(f).toMatchObject({ buildingName: null, floor: { building: null, id: '2', name: '1F' } });
+  });
 });
 
 /** §1.37 の表の値の名前と元のモジュール。 */

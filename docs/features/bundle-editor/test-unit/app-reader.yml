@@ -64,7 +64,7 @@ cases:
     priority: normal
     target: "reader/site-model.ts"
     design_ref: "detailed-design.md §2.9、detailed-design.md §2.23、detailed-design.md §2.8"
-    spec_file: packages/bundle-editor-app/test/reader/site-model.test.ts
+    spec_file: packages/core/test/site-model.test.ts
     implemented: true
     input: |-
       makeSiteModel で a. 建物 B1 の下に 2F [3, 6)(scs_geometry_hash 22 だけ)・1F [0, 3)(geometry_hash 11・scs_geometry_hash 21)(この順)・範囲の無い RF・入れ子の深い所の B1F [−3, 0)(hash なし) b. 建物 B1(1F [0, 3))と B2(1F [0.5, 4)) c. a と同じ木を bundle_<serial>/site_model.json に、別の木を metadata-backup/ の下に置いた bundle
@@ -81,7 +81,7 @@ cases:
     priority: normal
     target: "reader/site-model.ts の異常系"
     design_ref: "detailed-design.md §2.9、functional-design.md §4.14"
-    spec_file: packages/bundle-editor-app/test/reader/site-model.test.ts
+    spec_file: packages/core/test/site-model.test.ts
     implemented: true
     input: |-
       makeViewerBundle の site_model.json を a. 置かない b. 読めない JSON("{") c. 最上位が配列 [] d. FLOOR がどれも範囲を持たない木 にして open する。
@@ -97,7 +97,7 @@ cases:
     priority: normal
     target: "reader/map-assets.ts・ReaderService の mapAssets"
     design_ref: "detailed-design.md §2.9、detailed-design.md §3.10"
-    spec_file: packages/bundle-editor-app/test/reader/map-assets.test.ts
+    spec_file: packages/core/test/map-assets.test.ts
     implemented: true
     input: |-
       データセットごとに地図を変えた makeViewerBundle: a. makeMapYaml の resolution 0.02・origin [−1.5, 2.25, 0] b. origin の回転 [1, 2, 0.5] c. origin の行が無い d. origin が [1, 2] e. png だけ(yaml なし) f. yaml だけ(png なし)。open の後に各データセットの mapAssets を送る。g. parseMapYaml に origin [1, 2, 0] と resolution 0.02・1e-9・0・−0.02・abc・Infinity の yaml を渡す。
@@ -510,7 +510,7 @@ cases:
     priority: normal
     target: "reader/site-model.ts の parseSiteModel"
     design_ref: "detailed-design.md §2.9、detailed-design.md §2.23"
-    spec_file: packages/bundle-editor-app/test/reader/site-model.test.ts
+    spec_file: packages/core/test/site-model.test.ts
     implemented: true
     input: |-
       parseSiteModel に a. BOM 付きで最上位が 1 つの BUILDING(名前・識別子なし)、その下に名前の無い FLOOR(識別子 3・[0, 3)・scs_polygon なし・hash なし) b. 識別子の無い建物 A(F1: 識別子 1・[0, 3)・外周 [[0,0],[1,"x"],[2,2],7])と B(名前・識別子の無い [0, 2) で coordinates が文字列、G: [−1, 0) で scs_polygon が配列、H: [5, 6) で外周が数) c. 5・"x"・children が文字列の建物・[1]・[[]]・[] と、{} を渡す。

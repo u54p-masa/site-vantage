@@ -11,7 +11,7 @@ cases:
     priority: high
     target: "reader/site-model.ts の階名"
     design_ref: "detailed-design.md §2.23、detailed-design.md §2.8"
-    spec_file: packages/bundle-editor-app/test/reader/site-model.test.ts
+    spec_file: packages/core/test/site-model.test.ts
     implemented: true
     input: |-
       parseSiteModel に 1 つの建物の FLOOR を渡す。name を a. ' 1F ' b. '　1F　' c. '\t1F\n' d. '1 F' e. '' f. ' 　 ' g. 5(識別子 'x')にする。

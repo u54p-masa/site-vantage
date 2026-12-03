@@ -12,7 +12,7 @@ cases:
     priority: high
     target: "shared/site-map.ts の parseQuadtree"
     design_ref: "detailed-design.md §2.9、functional-design.md §2.13.1"
-    spec_file: packages/bundle-editor-app/test/shared/site-map.test.ts
+    spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
       a. depth 2・"610"(木 T) b. depth 1・"F" c. depth 1・"9" d. depth 1・"0" e. depth 0・""
@@ -30,7 +30,7 @@ cases:
     priority: normal
     target: "shared/site-map.ts の parseQuadtree の異常系"
     design_ref: "detailed-design.md §2.9"
-    spec_file: packages/bundle-editor-app/test/shared/site-map.test.ts
+    spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
       a. depth 2・"61"(n1 の桁で尽きる) b. depth 2・"6"(根の桁だけ) c. depth 2・"6100"(1 桁余る) d. depth 2・"6G0" e. depth 1・"" f. depth 0・"0" g. 対照: depth 2・"610"
@@ -45,7 +45,7 @@ cases:
     priority: high
     target: "reader/site-map.ts の parseInfoXml"
     design_ref: "detailed-design.md §2.9、detailed-design.md §4.21"
-    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
+    spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
       a. 建物 id 1・offset x 10.5・y -1.0E-6・pixel_size 0.01、orientation なし。floor が 2 つ: f1(depth 1・quadtree "9"・tile_size 81.92・tile_size_px 256・floor_id 2・geometry_hash 1319064851)、f2(depth 2・"610"・64・256・floor_id 3・geometry_hash 77。子の要素を floor_id → geometry_hash → quadtree → tile_size_px → tile_size → depth の順に書く) b. a の最上位に orientation 0.25 を足す
@@ -61,7 +61,7 @@ cases:
     priority: normal
     target: "reader/site-map.ts の parseInfoXml と open の警告"
     design_ref: "detailed-design.md §2.9、detailed-design.md §3.10"
-    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
+    spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
       UT-732 の a を元に、a. offset の y を除く b. pixel_size を abc c. f2 の depth を除く d. f2 の quadtree を "61" e. f1 の tile_size_px を空 を parseInfoXml に渡す。f. d の info.xml と、UT-732 の a の info.xml.bak を同じフォルダに置いた bundle を open する g. UT-732 の a の info.xml と、d の info.xml.bak を置いた bundle を open する
@@ -78,7 +78,7 @@ cases:
     priority: high
     target: "reader/site-map.ts の階との対応・要約の floors[].siteMap"
     design_ref: "detailed-design.md §2.9、detailed-design.md §2.8"
-    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
+    spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
       site_model.json の FLOOR: F1(id 7・geometry_hash 111)・F2(geometry_hash なし・scs_geometry_hash 222)・F3(id 9・geometry_hash 333)。info.xml の floor: A(floor_id 9・geometry_hash 111・木 T)・B(floor_id 8・222・depth 1・"9")・C(floor_id 7・444)・D(floor_id 10・333。maps-10.nvr を置かない)。A〜C の maps-<floor_id>.nvr は四分木に合う数のエントリで置く。open する。
@@ -280,7 +280,7 @@ cases:
     priority: normal
     target: "reader/site-map.ts の階との対応の枝"
     design_ref: "detailed-design.md §2.9"
-    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
+    spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
       FLOOR と info.xml の floor の組を対応の関数に渡す。a. X・Y とも geometry_hash 5、floor p(hash 5) b. X の geometry_hash 6・Y の scs_geometry_hash 6、floor q(hash 6) c. X・Y とも geometry_hash なしで scs_geometry_hash 7、floor r(hash 7) d. X の geometry_hash 8、floor s(hash 8・floor_id 1)・t(hash 8・floor_id 2)の順
@@ -312,7 +312,7 @@ cases:
     priority: normal
     target: "reader/site-map.ts の parseInfoXml の枝"
     design_ref: "detailed-design.md §2.9"
-    spec_file: packages/bundle-editor-app/test/reader/site-map.test.ts
+    spec_file: packages/core/test/site-map.test.ts
     implemented: true
     input: |-
       UT-732 の a を元に、a. building の要素を除く b. offset の要素を除く c. orientation を abc d. 最上位に空の要素 <orientation/> を足す e. f1 の quadtree の要素を除く f. f1 の floor_id の要素を除く g. f1 の tile_size を 0、別に f1 の tile_size_px を −1 h. 対照: 元の a

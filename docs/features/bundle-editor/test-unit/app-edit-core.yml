@@ -253,7 +253,7 @@ cases:
 
   - id: UT-2080
     type: blackbox
-    title: "buildingName は建物が 1 つでも名前を持ち、floor.building は null のまま"
+    title: "buildingName は建物が 1 つでも名前を持ち(建物が 2 つなら各階はそれぞれの建物の名前、建物の無い木なら null)、floor.building は建物が 1 つなら null のまま"
     origin: agent
     status: active
     priority: normal
@@ -262,9 +262,11 @@ cases:
     spec_file: packages/core/test/read.test.ts
     implemented: true
     input: |-
-      入口の parseSiteModelFloors に、BUILDING(id 1、name 'A 棟')の下に FLOOR(id 2、name '1F'、scs_z_min 0、scs_z_max 3)が 1 つの木を JSON の文字列で渡す。
+      入口の parseSiteModelFloors に、1. BUILDING(id 1、name 'A 棟')の下に FLOOR(id 2、name '1F'、scs_z_min 0、scs_z_max 3)が 1 つの木 2. BUILDING 2 つ(A 棟・B 棟。それぞれの下に FLOOR が 1 つ) 3. 最上位が FLOOR 1 つだけで BUILDING の無い木 を JSON の文字列で渡す。
     expected: |-
       1. 階は 1 つで、buildingName が 'A 棟'、floor が building null・id '2'・name '1F'・zMin 0・zMax 3。
+      2. 階は 2 つで、buildingName が ['A 棟', 'B 棟'] の順。建物が 2 つ以上なので floor.building も同じ名前になる(parseSiteModelFloors の今の動き)。
+      3. 階は 1 つで、buildingName が null、floor.building も null。
 
   - id: UT-2081
     type: blackbox
