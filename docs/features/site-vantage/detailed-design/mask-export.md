@@ -2,7 +2,7 @@
 
 ### 73.7. 書き出しの道具の見つけ方
 
-書き出しは core の `sharp`(native)を使うので、Electron のプロセスでは動かせない。bundle-editor のアプリと同じく、CLI(`packages/cli`)を Electron の外の Node の子プロセスで起こす(統合の設計 §5.4。bundle-editor の機能設計 06 §4.17・§4.22)。その Node と CLI の入口を `MaskTools` が見つける。中身は bundle-editor の `node-locator.ts` を移し、見つけ方の段と結果の形だけを変えた。
+書き出しは core の `sharp`(native)を使うので、Electron のプロセスでは動かせない。bundle-editor のアプリ(手順 5 で消した)と同じく、CLI(`packages/cli`)を Electron の外の Node の子プロセスで起こす(統合の設計 §5.4)。その Node と CLI の入口を `MaskTools` が見つける。中身は bundle-editor の `node-locator.ts` を移し、見つけ方の段と結果の形だけを変えた。
 
 #### 73.7.1. ファイル構成
 

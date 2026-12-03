@@ -75,7 +75,7 @@ updated: 2026-11-22
 
 ### 1.1. 全体
 
-`packages/app/` は単独の npm パッケージで、bundle-editor のワークスペースにも ng-apps にも入れない。略号は BE = `packages/bundle-editor-app/`、MM = `ng-apps/projects/mmview2/src/app/carryin-route/point-cloud-collision/`。
+`packages/app/` は単独の npm パッケージで、bundle-editor のワークスペースにも ng-apps にも入れない。略号は BE = bundle-editor のアプリ(`packages/bundle-editor-app/`。手順 5 で消した。消す前のソースと設計書は git の `cba4f35f` で読める)、MM = `ng-apps/projects/mmview2/src/app/carryin-route/point-cloud-collision/`。
 
 ```text
 site-vantage/

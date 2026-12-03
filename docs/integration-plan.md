@@ -18,7 +18,7 @@ packages/app/    ← SiteVantage(ここへ編集の機能を移植する)
 docs/
 ```
 
-手順 5 までの間は、bundle-editor のアプリを `packages/bundle-editor-app/` に置く(今の構成は [README.md](../README.md) §1)。
+bundle-editor のアプリ(`packages/bundle-editor-app/`)は手順 5 で消した(§4.16)。設計書は、SiteVantage のアプリの設計書(`docs/features/site-vantage/`)と、その下のライブラリの core・CLI の設計書(`docs/features/bundle-editor/`)の 2 つ。今の構成は [README.md](../README.md) §1。
 
 ### 2.1. 操作体系は SiteVantage に合わせる(2026-11-29 に利用者が決めた)
 
@@ -33,12 +33,12 @@ docs/
 | # | 手順 | 状態 |
 |---|---|---|
 | 1 | 履歴つきで切り出し、devcontainer を用意して、2 つのアプリを並べたままビルドと試験を通す | 切り出し・devcontainer・型検査・ビルド・単体試験は済み。E2E はコンテナで動き、480 件が通る。落ちる 56 件は組み替えの前の基準として残した(§4.2。うち 12 件は原因を言い切れていない) |
-| 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 済み。フォルダの組み替え(§4.4)と、core の写しの置き換え(§4.5)。bundle-editor のアプリの写しは手順 5 で無くなる |
+| 2 | `packages/` の構成へ組み替え、SiteVantage が写して持っているコードを core か共有のモジュールの参照に置き換える | 済み。フォルダの組み替え(§4.4)と、core の写しの置き換え(§4.5)。bundle-editor のアプリの写しは手順 5 でアプリごと無くなった |
 | 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 済み(2026-11-29。設計 [integration-step3-design.md](integration-step3-design.md)、計画 [integration-step3-plan.md](integration-step3-plan.md)、ブランチ `integration-step3`)。段 1〜6(§4.6〜§4.9)。左パネルの「bundle を開く」で手元の bundle を開き、点群・パノラマ・フロアマップ・階が IVION のサイトと同じ画面に出る。E2E 9 件(FT-5035〜FT-5043)が通る。ブランチ全体のレビューを受けて直した(§4.9)。残りは、実物の bundle での確かめ(手元に無い。利用者に頼む。§4.9) |
 | 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 段 4a〜4f は済み(4a は 2026-11-29、4b・4c・4d は 2026-11-30、4e は 2026-12-01、4f は 2026-12-02。設計 [integration-step4-design.md](integration-step4-design.md)(了承済み 2026-11-29。4c の画面の §5.11 と 4d の作りの §5.12 は 2026-11-30)、計画 [integration-step4a-plan.md](integration-step4a-plan.md)・[integration-step4b-plan.md](integration-step4b-plan.md)・[integration-step4c-plan.md](integration-step4c-plan.md)・[integration-step4d-plan.md](integration-step4d-plan.md)・[integration-step4e-plan.md](integration-step4e-plan.md)・[integration-step4f-plan.md](integration-step4f-plan.md)、ブランチ `integration-step4`)。6 つの段(4a: 区画の編集と書き出し、4b: プレビューと数え上げ、4c: 2D のマスク、4d: 重なりの整理、4e: NVD、4f: 上面図)に分けた。4a〜4f は済み。4a(§4.10): bundle を開くと右の区画「マスク」で区画を置き・整え・保存し(bundle の隣の `<名前>.mask.json`。bundle-editor と同じ形)、マスクを当てた bundle を同梱の Node と CLI で書き出せる。E2E 12 件(FT-5044〜FT-5055)が通る。4b(§4.11): main が起こすマスクのヘルパー(CLI の `mask-service`)で、行に写るパノラマの数、当たるパノラマの一覧、パノラマのプレビュー(正距円筒・キューブ)、当たる範囲の重ね表示、点群のプレビューを、区画「マスク」を開いている間(とマスクの編集のセッションの間)だけ出す。E2E 9 件(FT-5056〜FT-5064)が通る。ブランチ全体のレビューを受けて直した(§4.11)。Linux の配布物(展開済みのフォルダと AppImage)から、同梱の Node で書き出せること・数えられることを確かめた(`e2e/packaged/mask-export.spec.ts`。Windows の配布物では未。§6)。4c(§4.12): パノラマの表示で「追加 ▾」→「パノラマに描く(矩形・多角形)」からパノラマのマスク(`masks2d`)を描き・整え・保存し、一覧(3D の区画の後の「パノラマのマスク」)から描いたパノラマへ移り、書き出しとプレビュー・当たる範囲に当てる。スペースクリア・3D の区画のセッションと同時に 1 つ。E2E 7 件(FT-5065〜FT-5071)が通る。4d(§4.13): 点群の表示の吹き出しのチェック「重なりの整理」(bundle のときだけ。既定は入、アプリ全体で 1 つ)で、データセットの点群が重なる所を 5 cm の升ごとに 1 つのデータセットに決め、ほかの点を描かない(表示だけ)。数えるのは読み取りプロセスの worker スレッド(bundle-editor から移した本体)、点の印はレンダラ。結果は bundle の隣の `.overlap.bin`(bundle-editor と同じ形)。E2E 7 件(FT-5072〜FT-5078)が通る。段 4e(NVD)・4f(上面図)を 2026-12-01 に足した(設計 §5.13・§5.14)。4e(§4.14): 「bundle を開く」で NVD(`.nvd`。中身で見分ける)を開き、階 0 のサイトとして見せ、マスクと重なりの整理を bundle と同じに使い、`<名前>_masked.nvd` へ書き出す(結果の行に注記と「この NVD を開く」)。E2E 5 件(FT-5079〜FT-5083)が通る。4f(§4.15): 占有地図の無いデータセット(NVD のほとんど、地図の無い bundle のデータセット)で、読み取りプロセスの worker スレッドが開いた後に点群から上面図(白黒。bundle-editor から移した計算)を 1 つずつ作り、占有地図と同じ道で地図のペインに出す(レンダラは変えない。NVD の地図のペインは「地図がありません」から上面図になった)。E2E 4 件(FT-5084〜FT-5087)が通る。残りはブランチ全体の確かめ |
-| 5 | bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる | 未 |
+| 5 | bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる | 済み(2026-12-04。計画 [integration-step5-plan.md](integration-step5-plan.md)、ブランチ `integration-step4`)。§4.16。`packages/bundle-editor-app/` を消し、直下の workspace を core・cli の 2 つにした。階と地図の読み手の試験を core へ移した。設計書は SiteVantage のアプリと、bundle-editor の core・CLI の 2 つにした(bundle-editor の設計書・試験からアプリの部分を抜いた)。残りは、書き直した総合試験 7 件を流すこと(§6) |
 
-## 4. 手順 1〜4 の記録と残り
+## 4. 手順 1〜5 の記録と残り
 
 §4.1〜§4.3 は手順 1 のときの記録で、パスは組み替えの前の名前で書いてある(`site-vantage/` は今の `packages/app/`、`bundle-editor/` は今のリポジトリの直下と `packages/`。§4.4)。
 
@@ -577,6 +577,48 @@ E2E(devcontainer、Electron は SwiftShader、試験の口つきのビルド。�
 
 確かめたこと: `packages/app` の型検査・単体試験・ビルドは通る(タスク 2 の通しで 613 ファイル・9,321 件)。タスク 1 の通しで `plate-store.test.ts:91`(UT-1906)ともう 1 件(出力が切れて名前が読めなかった)が落ち、流し直すと 612 ファイル・9,295 件すべて通った。タスク 2 の通しで UT-2046 b(既知の揺らぎ)が落ち、単独で流すと通った。UT-1906 は既知の揺らぎに足した(計画の Global Constraints)。設計書は、要件 §3.82(`requirements/top-view.md`)、機能設計 §76(`functional-design/top-view.md`)、機能試験 `test-functional/top-view.yml`、索引の §76・§3.82 の行と機能設計の要件の表、NVD の要件 REQ-1242・AC-1876・§6.81、機能設計 §75.1・§75.3・§75.7、機能試験 `test-functional/nvd.yml` の「地図がありません」(`noMap`)を上面図に書き換え(詳細設計 §75 はタスク 3)、設計の状態の行と §10 の「段 4f」の行、計画の「設計との対応」の単体試験の番号を書いた。INDEX.md は `build_doc_index.py` で作り直した。配布物の組み立ては、この段では流していない(配布物の確かめの `APP_FILES` に worker を足し、その試験 UT-9835 は通る)。
 
+### 4.16. 手順 5: bundle-editor のアプリを消し、設計書を 2 つにする(2026-12-04。ブランチ `integration-step4`)
+
+計画 [integration-step5-plan.md](integration-step5-plan.md) の 5 つのタスクで進めた。利用者が 2026-12-04 に案 A を選んだ: bundle-editor の設計書からアプリの部分を抜き、core・CLI の要件・機能設計・詳細設計・試験を残す。残した節の番号と試験・要件の ID は振り直していない。`packages/core`・`packages/cli` のソースの動きと `packages/app` の動きは変えていない(コメント・試験の置き場・UT-338 の 3 番だけ)。
+
+**消したもの**:
+
+- `packages/bundle-editor-app/`(アプリのソース・試験・配布物の手順)と、`tools/make_splash.py`(アプリの配布物の画像を作るもの。SiteVantage は `packages/app/scripts/package/make_splash.py` を持つ)。
+- 直下の `package.json` の workspace のアプリ・`typecheck` のアプリの分・`package:win`、`vitest.config.ts` のアプリの分、`package-lock.json` のアプリの項目。直下の workspace は core・cli の 2 つ。導入は直下と `packages/app` の 2 つのまま(§4.4)。
+- `docs/bundle-editor-usage.md` の §3(Windows の配布物の作り方と使い方)と、§1 のアプリの tsconfig・ビルドの行。§2(CLI の使い方)は残した。
+- bundle-editor の設計書のアプリだけのファイル: 要件 1(`s03-app.md`)、機能設計 17、詳細設計 19、図 5 組(`.drawio` と `.png`)、画面の見本(`ui/`)14。混ざったファイルからはアプリの節だけを抜いた。
+- bundle-editor の試験の文書のアプリの分: 単体試験の部品 32(と、混ざった部品 10 からアプリのケース。合わせて 889 件)、機能試験の部品 13 と `cloud-list-volume.md`、総合試験の部品 10 と `overlay-match.md`・`topview-background.md`。結果の yml から同じ ID の行を消した。
+
+**残した設計書の形**: 設計書は 2 つ。SiteVantage のアプリの設計書(`docs/features/site-vantage/`。アプリの要件・設計・試験の正)と、その下のライブラリの core・CLI の設計書(`docs/features/bundle-editor/`。アプリの部分を抜いたもの。`README.md` の頭に、アプリは手順 5 で消し、アプリの設計は SiteVantage の設計書にあると書いた)。残した試験は単体試験 377 件・機能試験 62 件・総合試験 55 件。アプリの名前のファイル(`08-app-edit.md`・`01-03-app.md`・`test-unit/app-*.yml` など)は、core・CLI の節やケースが混ざっていて、core の試験のコメントがファイル名を指すので、名前を変えずに残した。消した節を指していた参照は、残した core・CLI の節か SiteVantage の節へ指し替え、指す先が無いものは節の番号を外して「bundle-editor のアプリ(手順 5 で消した)の … から移した」と書いた。消す前の文書とソースは git の `cba4f35f` で読める(SiteVantage の詳細設計 §1.1 の略の表に 1 度だけ書いた)。
+
+**移した試験**: 階と地図の読み手の試験(アプリの `test/reader/site-model.test.ts`・`site-map.test.ts`・`map-assets.test.ts`、`test/shared/site-map.test.ts`)を `packages/core/test/` へ移した(UT-453・UT-454・UT-W121・UT-1300・UT-730〜UT-734・UT-W231・UT-W241・UT-455)。アプリの包み(`openViewer` の要約)を外し、core の関数(`parseSiteModelFloors`・`readSiteModel`・`readSiteMaps`・`mapEntries`・`parseMapYaml`・`parseQuadtree`・`matchInfoFloors`)を直接呼ぶ。core の決まりの断言は変えていない。見本を作る関数は `packages/core/test/synth/site.ts` に置いた。アプリの `SiteMapStore` の試験(UT-735・UT-736・UT-W230・UT-W242・UT-1326・UT-1327)はアプリと一緒に消した。
+
+**決めたこと**:
+
+- M2-1(UT-432 が `@bundle-editor/core/read` を見ていない)は、直さずに閉じた。UT-432 はアプリの依存の向きの試験で、アプリと一緒に消えた。SiteVantage は core を読む口を 3 つのファイル(`shared/be-core.ts`・`main/bundle/reader/be-read.ts`・`be-project.ts`)に限っている。
+- M2-2(UT-2080 の場合が 1 通り)は済ませた。`packages/core/test/read.test.ts` に場合 2・3 を足した(建物が 2 つなら建物ごとの `buildingName` と同じ名前の `floor.building`、建物の無い木なら `buildingName` は null)。
+- アプリのケースは「廃止」の印を付けずに消した(アプリのコードが無いため。git に残る)。
+
+| タスク | 中身 | コミット |
+|---|---|---|
+| 1 | 階と地図の読み手の試験を core へ移し、UT-2080 に場合を足す | `f3db9843` |
+| 2 | アプリと `tools/make_splash.py` を消し、直下の workspace・lock・`vitest.config.ts`・README・CLAUDE.md・`bundle-editor-usage.md`・UT-338 とコードのコメントの参照を直す | `b7178063`・`3d16f27f` |
+| 3 | bundle-editor の要件・機能設計・詳細設計・図・画面からアプリの部分を抜く | `814bc837` |
+| 4 | bundle-editor の試験の文書からアプリの部分を抜き、索引を作り直す。要件 REQ-10・REQ-13 に自由の向きと㊙のべた塗りを足す | `78290551`・`cc951f52` |
+| 5 | SiteVantage の設計書の bundle-editor の消した節・ファイルへの参照を直し、索引を作り直す。この記録と計画の「設計との対応」 | この行を書いたコミット |
+
+確かめたこと: 直下の型検査と単体試験(core・cli)は通る。`npm ci --dry-run` が通り、`npm ls --workspaces` は core・cli だけ。`packages/app` の型検査・単体試験(613 ファイル・9,322 件)・ビルドは通る(タスク 2 の木で)。参照の確かめ(`.superpowers/sdd/integration-step5-plan/check-be-refs.py`。core・CLI・`packages/app` のコメント、bundle-editor の単体試験の `design_ref`、SiteVantage の設計書が指す bundle-editor の節に、残った文書の見出しがあること。SiteVantage の設計書が指す bundle-editor のファイルが在ること)と、試験の文書の確かめ(`check-be-tests.py`。部品・`spec_file`・結果の ID・要件の ID・節)は、どちらも外れ 0 件。E2E は流していない(SiteVantage の動きを変えていない)。
+
+**残したこと**:
+
+- 書き直した総合試験 ST-68・ST-77・ST-100・ST-104・ST-109・ST-111・ST-123(アプリの手順を CLI の手順に替えた)は流していない(結果は `untested`)。
+- bundle-editor の `diagrams/bundle-editor-components.png` は、コンテナに drawio が無いので、`.drawio` の直しに合わせて画素を手で直した。drawio のある所で `.drawio` から書き出し直す。
+- 機能試験・総合試験の結果の yml の `last_run` と `common_causes` の文は、アプリのケースの名前を含んだまま(要約の数は直した)。
+- アプリの名前のファイル(上の「残した設計書の形」)の名前は変えていない。
+- このコンテナでは `packages/app/node_modules` のボリュームが空(root の持ち物)だったので、持ち主を直して `npm ci` を流し直した。devcontainer を作ったときに `post-create.sh` が流れなかった見込み。作り直すときに確かめる。
+- 段 4d・4e の「bundle-editor のアプリと `.overlap.bin`・NVD・プロジェクトのファイルを実物で行き来すること」(§6)は、アプリが無くなったので確かめようがない(読む側は固定のバイト列の UT-9742・UT-9799 で見る)。
+- `docs/integration-step*-plan.md`・`docs/integration-step*-design.md`・`docs/tasks/done/` の、消した bundle-editor のファイルへのリンクは、過去の手順の記録なので直していない。
+
 ## 5. 切り出したもの
 
 rvc の `site-vantage` ブランチ(コミット `59b1ebf8d`)から、次のパスに触れた 1,122 コミットを、パスを変えずに取り出した。取り出した 3,108 ファイルが元と同じ中身であることを確かめてある。
@@ -591,11 +633,16 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
 
 ## 6. まだ決めていないこと
 
-- **rvc の開発の仕組み**: 設計書の検査のスクリプト(rvc の `tests/check_*.py`)、rvc の `CLAUDE.md` の規則、開発フローのプラグイン(rvc-dev-model)は持ってきていない。統合の手順 5 まではプラグインの流れを通さずに進め、一区切りついてから流れに乗せる(2026-11-29 に決めた)。検査のスクリプトと規則をどこまで持ってくるかは、そのときに決める。設計書には rvc のほかの文書(`docs/testing/README.md` など)へのリンクが少し残っている。
+- **rvc の開発の仕組み**: 設計書の検査のスクリプト(rvc の `tests/check_*.py`)、rvc の `CLAUDE.md` の規則、開発フローのプラグイン(rvc-dev-model)は持ってきていない。統合の手順 5 まではプラグインの流れを通さずに進め、一区切りついてから流れに乗せる(2026-11-29 に決めた)。手順 5 が済んで一区切りついたので、乗せる時期を決める(「次」)。検査のスクリプトと規則をどこまで持ってくるかは、そのときに決める。設計書には rvc のほかの文書(`docs/testing/README.md` など)へのリンクが少し残っている。
 - **`ng-apps/` の置き場**: `occt-import-js` の tgz と共有のスタイル(ビルドに要る)、mmview2 の辞書とソースの写し(試験の期待値)は、rvc と同じパスに置いてある。手順 2 の組み替えでは動かさなかった。このリポジトリの中の置き場(例: `vendor/`)へ移すかを決める。移すなら、参照している `package.json`・`styles.scss`・試験のパスを一緒に直す。
-- **階と地図の読み手の試験の置き場(手順 5 へ送った)**: 段 2 で本体を core へ移したが、試験(bundle-editor のアプリの `test/reader/site-model.test.ts`・`site-map.test.ts`・`map-assets.test.ts` と `test/shared/site-map.test.ts`)はアプリに残した。core へ移すのは手順 5(アプリを消すとき)。
 - **プロセスの構成**: 手順 3 の設計(§5.3)と計画で決め、実装した(§4.8・§4.9)。bundle の読み込みは main から起こす読み取りプロセス(`utilityProcess`)で動かす。Linux の展開済みの配布物と AppImage に `bundle-reader.mjs` が入り、配布物で見本の bundle が開くことは確かめた(§4.9)。.deb(イメージに binutils が無く組み立てられない)と Windows の配布物(`package:win`)では確かめていない。
-- **次(手順 5)**: 手順 4 は段 4a〜4f まで済んだ(§4.10〜§4.15)。段 4f のブランチ全体の確かめ(全体のレビュー、スペースクリアの E2E を main と比べる)を済ませた後、手順 5(bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる。§3)の計画を書く。§6 の「階と地図の読み手の試験の置き場」も手順 5 で扱う。手順 3 で押せなくした機能(AI のラベル付け・メッシュ・BIM・プレート・3D モデルの配置)を bundle で使えるようにするかは、手順 4 の後で扱う。
+- **次**: 手順 5 は済んだ(§4.16)。統合の手順 1〜5 は一区切りついた。次に決めること: (1) rvc の開発の仕組み(この節の最初の項目)の流れに乗せる時期と、検査のスクリプトと規則をどこまで持ってくるか。手順 5 まではプラグインの流れを通さずに進めた。(2) 手順 3 で bundle では押せなくした IVION にしか無い機能(AI のラベル付け・メッシュ・BIM・プレート・3D モデルの配置)を、bundle で使えるようにするか。手順 5 から残したもの(書き直した総合試験 7 件を流す、図の書き出し直しほか)は下の「手順 5 から残したもの」。
+- **手順 5 から残したもの**(§4.16。台帳とレビューは `.superpowers/sdd/integration-step5-plan/`(`progress.md`・`task-1-review.md`〜`task-4-review.md`・`task-5-report.md`)):
+  - 書き直した総合試験 ST-68・ST-77・ST-100・ST-104・ST-109・ST-111・ST-123 を流していない(結果は `untested`)。
+  - bundle-editor の `diagrams/bundle-editor-components.png` は画素を手で直した。drawio のある所で `.drawio` から書き出し直す。
+  - bundle-editor の機能試験・総合試験の結果の yml の `last_run`・`common_causes` の文が、消したアプリのケースの名前を含んだまま。
+  - アプリの名前のまま残したファイル(`08-app-edit.md`・`01-03-app.md`・`test-unit/app-*.yml` など。core・CLI の部分が混ざる)。名前を変えるなら、core の試験のコメントと `design_ref` を一緒に直す。
+  - `packages/app/node_modules` のボリュームが空だった(このコンテナで `post-create.sh` が流れなかった見込み)。devcontainer を作り直すときに、直下と `packages/app` の `npm ci` が流れることを確かめる。
 - **手順 4 の段 4f から残したもの**(§4.15。各タスクのレビューで後に回した小さな指摘と、確かめていないこと。台帳とレビューは `.superpowers/sdd/integration-step4f-plan/`(`progress.md`・`preflight.md`・`task-1-review.md`〜`task-3-review.md`・`task-4-report.md`)):
   - 実物で確かめていないもの(見本はデータセット 1 つ・段 1 つの小さな点群。手元に実物が無い。利用者に頼む):
     - GB 級の点群・地図の無いデータセットが多い bundle での、作る時間・worker のメモリと、地図が出るまでの待ち(地図は全部の上面図ができてから出る)。
@@ -715,14 +762,12 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
   - 試験の穴: 読み取りプロセスが閉じる・行を外す・アプリを終えるで実際に消えることは手での確かめだけ。プロジェクトの木の絞り込みは E2E に無い。UT-9318 の「閉じた後の通知は入らない」は落ちようがない(M-i)。
   - `fetchTo` が読みの門(`ReadGate`)を通らない。手順 4 で AI・メッシュを bundle で開けるなら通す(M4-1)。`readApi` が同じ `Uint8Array` を返す(M4-2)。
   - 51 本目の bundle を足して選択中の行が押し出されると、選択が消えた行を指したまま残る(M5-1)。`BUNDLE_PROGRESS_EVENT` だけ `CHANNELS` の外にある(M5-5)。
-  - bundle-editor の側: UT-432(依存の向きの試験)が `@bundle-editor/core/read` を見ていない、UT-2080 の場合が 1 通り(どちらも手順 5 で、試験を core へ移すときに直す)(M2-1・M2-2)。
-  - 設計書の大きさ: bundle-editor の `08-app-edit.md` と SiteVantage の `detailed-design/bundle-source.md` が 50 KB を越えている(M2-3・M8-7)。
+  - 設計書の大きさ: SiteVantage の `detailed-design/bundle-source.md` が 50 KB を越えている(M2-3・M8-7。bundle-editor の `08-app-edit.md` は手順 5 でアプリの節を抜いて 11 KB になった)。
   - 試験の小さな直し: UT-9327 b の順への依存、UT-9328 の `vi.waitFor` の時間、UT-9330 の root での動き、UT-9316 の切り替えの場合、E2E の後始末と FT-5043 の正規表現、yml の `spec_file`(M5-3・M5-4・M5-7・M6-3・M8-4・M8-5・M7-4 ほか)。
   - 空きが足りないときの掃除(`reclaim`)と上限の掃除(`evict`)は、閉じる途中のほかの読み取りプロセスの作業フォルダも消しうる。Linux では害は無いが、開いているファイルは消しても場所が空かないので、必要より多く消したり `noSpace` になったりしうる。Windows では削除が失敗して、内部の誤りで開けない見込み(未確認)(N2)。
   - ファイルの確かめを待つ間の「閉じる」は効かず、確かめの後に開く。今の画面からはほぼ届かない。アプリの終了と重なると、終える途中に読み取りプロセスが起きうる(書きかけは次の起動の掃除が消す)(N3)。
   - 応答しない置き場の `stat` は、時間切れの後も Node のスレッドプール(既定で 4 本)を握ったままになる。そういう行が 4 本以上あると、ほかの行の確かめも時間切れになり、在るのに「見つかりません」と出る。main のほかの非同期のファイル操作も詰まりうる。直すなら、同じパスの確かめの Promise を使い回す(N4)。
   - 起動の直後に bundle を開くと、起動のときの掃除が、その読み取りプロセスの書きかけを消しうる(起きにくい)(F7 の残り)。
   - 決めていないこと(全体のレビューが範囲の外とした点): 作業フォルダ(最大 20 GiB)を画面から見る・消す手段、Windows での実行時の動き(`utilityProcess`・開いている `.part` の削除・空きの確かめ)、押せないボタンのツールチップが実際に出ること(確かめたのは `title` 属性だけ)、開いている間に bundle のファイルが書き換えられた場合、古い版のアプリで設定を開くと bundle の鍵の行が落ちること、bundle の鍵の行がサイトごとの行の上限(500)を IVION の行と共有すること。
-- **手順 5 へ送ったもの**: 階と地図の読み手の試験を core へ移す(上の「階と地図の読み手の試験の置き場」)。
 - **別に直すとよいもの**: `packages/app/test/main/ivion-client.test.ts` の UT-18 b は、手順 3 と関係なく main でも 10 回中 2 回ほど落ちるゆらぎ(タスク 6〜8 の確かめで何度か出て、流し直すと通った)。
 - **Mac 向けの配布物**: 今あるのは Windows と Linux の配布物だけ。

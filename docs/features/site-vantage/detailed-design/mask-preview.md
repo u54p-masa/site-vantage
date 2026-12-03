@@ -2,7 +2,7 @@
 
 ### 73.12. マスクのヘルパー(プレビューと数え上げの土台)
 
-パノラマのプレビュー・重ね表示・点群のプレビュー・写るパノラマの数え上げは、どれも core の `sharp` か `.nvr` の深度を辿るので、Electron のプロセスでは動かせない。書き出し(§73.8)と同じく、main が Electron の外の Node で CLI の `mask-service`(マスクのヘルパー)を子プロセスとして起こして任せる(統合の設計 §5.7。bundle-editor の機能設計 06 §4.17〜§4.24)。bundle-editor では読み取りプロセスが持っていたヘルパーのホスト・数え上げの台帳・順を、SiteVantage では main(`src/main/mask/`)に置く。
+パノラマのプレビュー・重ね表示・点群のプレビュー・写るパノラマの数え上げは、どれも core の `sharp` か `.nvr` の深度を辿るので、Electron のプロセスでは動かせない。書き出し(§73.8)と同じく、main が Electron の外の Node で CLI の `mask-service`(マスクのヘルパー)を子プロセスとして起こして任せる(統合の設計 §5.7)。bundle-editor のアプリ(手順 5 で消した)では読み取りプロセスが持っていたヘルパーのホスト・数え上げの台帳・順を、SiteVantage では main(`src/main/mask/`)に置く。
 
 - 行の形は core の `mask/service-protocol.ts` のまま(1 行 1 JSON、バイト列は base64)。使う頼みは `overlay`・`preview`・`cloudPreview`・`count` の 4 つ。出力先の確かめ(`checkOutput`)は、ヘルパーを使わず読み取りプロセスで行う(§73.2.4。4a で要るため)。
 - 地点は main とレンダラの間では `imageId`(`(データセットの位置 + 1) × 1,000,000 + info.list の番号`)で表し、ヘルパーへ渡すときだけ main が `{ dataset: フォルダ名, index }` に直す。bundle の中の名前はレンダラへ出さない。
@@ -80,7 +80,7 @@ host.retry() / host.shutdown() / host.state / host.ledger / host.pid・host.kill
 
 - 状態が変わったときだけ `onState` を呼ぶ。`onState`・`onCounted` が投げても握りつぶす(子の `data`・`close` の聞き手の中で呼ぶので、main の捕まえない例外にしない。UT-9516)。
 - 今の子でなくなった子(`error` で落ちたと数えて起こし直した後の古い子)の標準出力の行は読まない。古い `ready` で状態を替えず、古い応えを頼みに返さない(UT-9517)。
-- 起こし方: `spawn(node, [cliEntry, 'mask-service', bundlePath], { windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'], env })`(`env` は既定で `process.env`。malloc の環境変数は CLI の入口が付ける)。標準出力を `LineSplitter`(§73.8.1)で行に分け、標準エラーは読み捨てる(読まないとパイプが詰まる)。標準入力に `error` の受け手を付ける(子が先に終えたときの EPIPE)。子の終わりは `close` か `error` の早い方で 1 回だけ決める。
+- 起こし方: `spawn(node, [cliEntry, 'mask-service', bundlePath], { windowsHide: true, shell: false, stdio: ['pipe', 'pipe', 'pipe'], env })`(`env` は既定で `process.env`。malloc の環境変数は CLI の入口が付ける)。標準出力を `export-lines.ts` の `LineSplitter`(§73.8.1 のファイルの表)で行に分け、標準エラーは読み捨てる(読まないとパイプが詰まる)。標準入力に `error` の受け手を付ける(子が先に終えたときの EPIPE)。子の終わりは `close` か `error` の早い方で 1 回だけ決める。
 - `ready` の前の頼みは溜め、`ready` で受けた順に送る。`ready` の後の頼みはすぐ送る(UT-9507)。
 
 **落ちたとき**

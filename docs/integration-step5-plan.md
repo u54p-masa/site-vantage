@@ -104,3 +104,18 @@ M2-1(UT-432 が `@bundle-editor/core/read` を見ていない)は、UT-432 が�
 - [ ] **Step 2:** 確かめ: SiteVantage の文書と `packages/app` のコメントが指す bundle-editor の節の番号を全部挙げ、残った bundle-editor の文書に見出しがあること(Task 3 のスクリプトを使い回す)。`build_doc_index.py docs/features/site-vantage` で作り直す。
 - [ ] **Step 3:** `docs/integration-plan.md`: §3 の手順 5 の行を「済」、§2 の構成の表(アプリが残っている書き方があれば)、§4 に §4.16(手順 5 の記録: 消したもの、残した設計書の形、移した試験、決めたこと、残したこと)、§6 の「階と地図の読み手の試験の置き場」「次」「M2-1・M2-2」の行を書き換える。§6 の「rvc の開発の仕組み」の「手順 5 まではプラグインの流れを通さず」の次の動き(一区切りついたので、流れに乗せる時期を決める)を「次」に書く。この計画書の末尾に「設計との対応」の表を足す。
 - [ ] **Step 4:** コミット `docs: SiteVantage の設計書の参照を直し、計画書に手順 5 の記録を書く(統合の手順 5)`。
+
+## 設計との対応
+
+この手順には設計書が無いので、計画の元([integration-plan.md](integration-plan.md) §3 の手順 5 の行と §6 の項目)と Review Focus をタスクと確かめに対応させる。記録は [integration-plan.md](integration-plan.md) §4.16。
+
+| 計画の元 | タスク | 試験・確かめ |
+|---|---|---|
+| §3 の手順 5: bundle-editor のアプリを消す | 2 | 直下の型検査・単体試験、`npm ci --dry-run`・`npm ls --workspaces`(core・cli だけ)、`packages/app` の型検査・単体試験・ビルド。UT-338 の 3 番(`package-json.test.ts`)。`git grep -n 'bundle-editor-app'` が記録と文字列だけの試験のほかに当たらない(Review Focus 1・2) |
+| §3 の手順 5: 設計書を 1 つにまとめる(SiteVantage のアプリと、bundle-editor の core・CLI の 2 つにする) | 3・4・5 | `check-be-refs.py`(core・CLI・`packages/app` のコメント、bundle-editor の単体試験の `design_ref`、SiteVantage の設計書が指す bundle-editor の節に見出しがあり、指すファイルが在る。Review Focus 3・5)。`check-be-tests.py`(部品・`spec_file`・結果の ID・要件の ID・節。残りは単体試験 377・機能試験 62・総合試験 55)。どちらも外れ 0 件 |
+| §6 の「階と地図の読み手の試験の置き場」 | 1 | core へ移した UT-453・UT-454・UT-W121・UT-1300・UT-730〜UT-734・UT-W231・UT-W241・UT-455(断言は core の決まりのまま。Review Focus 4) |
+| §6 の M2-1(UT-432 が core の読む入口を見ていない) | 1・4 | 直さずに閉じた(UT-432 はアプリと一緒に消した。SiteVantage は core を読む口を 3 つのファイルに限る) |
+| §6 の M2-2(UT-2080 の場合が 1 通り) | 1 | UT-2080 の場合 2・3(`packages/core/test/read.test.ts`) |
+| 計画書の記録(§3・§4.16・§6) | 5 | — |
+
+E2E は流していない(`packages/app` の動きを変えていない)。書き直した総合試験 ST-68・ST-77・ST-100・ST-104・ST-109・ST-111・ST-123 は流していない(§6 の「手順 5 から残したもの」)。

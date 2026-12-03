@@ -12,7 +12,7 @@ rvc リポジトリの `site-vantage` ブランチから、履歴つきで切り
 | [packages/core/](packages/core/) | bundle-editor の core ライブラリ(`@bundle-editor/core`) |
 | [packages/cli/](packages/cli/) | bundle-editor の CLI(`@bundle-editor/cli`) |
 | [tools/](tools/) | bundle-editor の見本のデータを作るスクリプト |
-| [docs/features/](docs/features/) | 2 つの機能の要件・設計・試験の文書 |
+| [docs/features/](docs/features/) | 要件・設計・試験の文書。SiteVantage のアプリ(`site-vantage/`)と、その下のライブラリの core・CLI(`bundle-editor/`。bundle-editor のアプリは統合の手順 5 で消した)の 2 つ |
 | [docs/tasks/done/](docs/tasks/done/) | rvc での作業の記録(2 つの機能に関わる分) |
 | [ng-apps/](ng-apps/) | rvc の `ng-apps/` から SiteVantage が参照している分だけの写し(CAD 変換の tgz、共有のスタイル、単体試験が期待値として読む mmview2 の辞書とソース)。書き換えない。詳しくは [ng-apps/README.md](ng-apps/README.md) |
 

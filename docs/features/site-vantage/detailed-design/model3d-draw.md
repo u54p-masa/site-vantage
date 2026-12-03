@@ -2,7 +2,7 @@
 
 ## 69. 3D 表示で描く多角形・矩形の立体
 
-機能設計は functional-design.md §69。描き方の作法の参考は bundle-editor の `packages/bundle-editor-app/src/renderer/edit/placement.ts`(クリックの閾値・閉じる距離・頂点の上限・矩形の置き方)と `view/edit-layer.ts`(実線と点線・取っ手)、保存の形の参考は mmview2 の `ng-apps/projects/mmview2/src/app/cad-draw/cad-draw-json.ts`(`draw.json`)と `cad-draw-geometry.ts`。
+機能設計は functional-design.md §69。描き方の作法の参考は bundle-editor のアプリ(手順 5 で消した)の `src/renderer/edit/placement.ts`(クリックの閾値・閉じる距離・頂点の上限・矩形の置き方)と `view/edit-layer.ts`(実線と点線・取っ手)、保存の形の参考は mmview2 の `ng-apps/projects/mmview2/src/app/cad-draw/cad-draw-json.ts`(`draw.json`)と `cad-draw-geometry.ts`。
 
 ### 69.1. ファイル構成
 

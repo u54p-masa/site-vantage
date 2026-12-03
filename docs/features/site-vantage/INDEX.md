@@ -301,7 +301,7 @@
 | | 　41.5. 単体試験の方針 (L62) | 0.4KB | map-poi.ts の 3 つの関数(階の絞り込み・画面の外・重なりの順・描く順・当たりの重なり)… |
 | | 　41.6. 対応関係 (L67) | 0.4KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
 | [detailed-design/mask-export.md](detailed-design/mask-export.md) | (全体) | 41.9KB | 書き出しは core の sharp(native)を使うので、Electron のプロセスでは動か… |
-| | 　73.7. 書き出しの道具の見つけ方 (L3) | 2.7KB |  |
+| | 　73.7. 書き出しの道具の見つけ方 (L3) | 2.6KB |  |
 | | 　73.8. 書き出し (L28) | 11.1KB | ファイル | 中身 | |
 | | 　73.9. 書き出しの画面(レンダラ) (L110) | 10.6KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
 | | 　73.10. 配布物(書き出しの道具の同梱) (L175) | 9.2KB | 配布物(Windows の exe と Ubuntu の AppImage・.deb)は、§73.7… |
@@ -322,7 +322,7 @@
 | | 　73.16. 点群のプレビュー (L187) | 15.5KB | 入の間、点群の表示で、切り取りの区画の中の点を描かず、ほかの区画(べた塗り・平均色・ぼかす・モザイク… |
 | [detailed-design/mask-preview-3.md](detailed-design/mask-preview-3.md) | (全体) | 10.0KB | 段 4b(§73.12〜§73.16)を、作ったアプリと本物のヘルパー(packages/cli/d… |
 | | 　73.17. プレビューと数え上げの E2E (L3) | 9.7KB |  |
-| [detailed-design/mask-preview.md](detailed-design/mask-preview.md) | (全体) | 39.6KB | パノラマのプレビュー・重ね表示・点群のプレビュー・写るパノラマの数え上げは、どれも core の s… |
+| [detailed-design/mask-preview.md](detailed-design/mask-preview.md) | (全体) | 39.7KB | パノラマのプレビュー・重ね表示・点群のプレビュー・写るパノラマの数え上げは、どれも core の s… |
 | | 　73.12. マスクのヘルパー(プレビューと数え上げの土台) (L3) | 26.3KB |  |
 | | 　73.13. 写るパノラマの数え上げ(レンダラ) (L199) | 12.9KB | §73.12 のヘルパーに数え上げを頼むきっかけと、届いた数の表示(機能設計 §73.8)。プレビュ… |
 | [detailed-design/mask.md](detailed-design/mask.md) | (全体) | 37.6KB | 上位は統合の手順 4 の設計(docs/integration-step4-design.md)の … |
@@ -455,7 +455,7 @@
 | | 　14.13. 既知の制約 (L373) | 1.3KB | 計測との共有: pick.ts・CloudView.drawnNodes・持ち手の口は計測と共有する… |
 | [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 30.8KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
 | | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 30.4KB |  |
-| [detailed-design/model3d-draw.md](detailed-design/model3d-draw.md) | (全体) | 17.6KB | 機能設計は functional-design.md §69。描き方の作法の参考は bundle-e… |
+| [detailed-design/model3d-draw.md](detailed-design/model3d-draw.md) | (全体) | 17.7KB | 機能設計は functional-design.md §69。描き方の作法の参考は bundle-e… |
 | | 69. 3D 表示で描く多角形・矩形の立体 (L3) | 0.4KB |  |
 | | 　69.1. ファイル構成 (L7) | 1.5KB | ファイル | 役割 | |
 | | 　69.2. 描く面と幾何(`draw-geometry.ts`) (L20) | 2.2KB | 型: Point2 = readonly [number, number]、DrawShape = … |
@@ -493,7 +493,7 @@
 | | 　74.1. 数える本体(bundle-editor から移したもの) (L7) | 13.7KB | 数える本体は bundle-editor のアプリから移した。移した先(packages/app)を… |
 | | 　74.2. 読み取りプロセスの数え(worker・キャッシュの書き時・閉じ方) (L83) | 7.8KB | 数えは bundle の読み取りプロセス(§72.3)の中の worker スレッドで行う。読み取り… |
 | | 　74.3. main の中継・IPC・設定・機能の口 (L135) | 6.4KB | main は数えに触れず、読み取りプロセスの知らせを受けて handle ごとに最後の勝ちの表だけを… |
-| | 　74.4. 点の印・描き方・拾い方(レンダラ) (L182) | 8.5KB | 勝ちの表から点ごとの印を求めるのはレンダラ(設計 §5.12)。bundle-editor は読み取… |
+| | 　74.4. 点の印・描き方・拾い方(レンダラ) (L182) | 8.6KB | 勝ちの表から点ごとの印を求めるのはレンダラ(設計 §5.12)。bundle-editor は読み取… |
 | | 　74.5. レンダラのサービス・吹き出しの行・試験の口 (L229) | 7.8KB | 入切・始める・隠したデータセット・表を引く・進み具合と知らせ・吹き出しの行・試験の口を、レンダラのサ… |
 | | 　74.6. 試験の見本と E2E (L285) | 2.8KB | 見本: makeSampleBundle({ overlap: true })(e2e/fake-i… |
 | [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) | (全体) | 19.2KB | 機能設計は functional-design.md §68。移植元は origin/moha-de… |
@@ -706,9 +706,9 @@
 | | 　11.14. 対応関係 (L227) | 1.1KB | 機能設計 | 実装対象 | 本章 | |
 | | 　11.15. 既知の制約 (L242) | 0.4KB | 見積もりは外接箱の矩形で柱の中の割合を取るので、データセットが回っていると多めに出る。見積もりで止ま… |
 | | 　11.16. 単体試験の分け方 (L247) | 1.3KB | 単体試験は次の単位で分け、DOM・WebGL・worker の起動を要さずに入力 → 出力で確かめら… |
-| [detailed-design.md](detailed-design.md) | (全体) | 48.2KB | feature: site-vantage |
+| [detailed-design.md](detailed-design.md) | (全体) | 48.3KB | feature: site-vantage |
 | | 1. ファイル構成設計 (L74) | 0.0KB |  |
-| | 　1.1. 全体 (L76) | 1.4KB | packages/app/ は単独の npm パッケージで、bundle-editor のワークスペ… |
+| | 　1.1. 全体 (L76) | 1.5KB | packages/app/ は単独の npm パッケージで、bundle-editor のワークスペ… |
 | | 　1.2. メインプロセス `src/main/` (L95) | 2.5KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　1.3. プリロードと共有 `src/preload/`・`src/shared/` (L119) | 0.6KB | ファイル | 移植元 | 変更点・責務 | |
 | | 　1.4. レンダラ `src/renderer/` (L130) | 4.0KB | ファイル | 移植元 | 変更点・責務 | |
@@ -896,7 +896,7 @@
 | | 　47.3. 描き方 (L78) | 1.4KB | 点の色: 全ノードで共有する値で「カラー / データセットの色」を選び、ノードごとにそのデータセット… |
 | | 　47.4. 表示クオリティの効き方 (L85) | 1.9KB | 詳細度: 段(ノード名の長さ − 1、根が 0)が詳細度を超えるノードを選ばない。今の上限 8 は既… |
 | | 　47.5. 試験の口 (L93) | 1.0KB | 口 H(cloudDisplay())に、点の色・データセットの色の数・不透明度・エッジの強調を掛け… |
-| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 14.7KB | クロップ中の 3D 表示の見え方を bundle-editor(以下 BE)の点群のクロップ(BE … |
+| [functional-design/crop-view.md](functional-design/crop-view.md) | (全体) | 14.6KB | クロップ中の 3D 表示の見え方を bundle-editor のアプリ(以下 BE。手順 5 で消… |
 | | 45. クロップ中の視点と向きのボタン (L3) | 0.4KB |  |
 | | 　45.1. BE との対応 (L7) | 3.3KB | BE のコード(cloud-preset.ts・view-controller.ts の toggl… |
 | | 　45.2. クロップのオービット (L28) | 4.3KB | クロップとカメラの種類(一人称・オービット。§11.4)は独立に選ぶ(2026-11-06 ユーザー… |
@@ -1145,7 +1145,7 @@
 | | 　69.3. 描画の状態 (L21) | 1.0KB | stateDiagram-v2 |
 | | 　69.4. 描く面 (L40) | 1.0KB | 向き | 面の原点 | 面の軸(u・v) | 高さの向き n | |
 | | 　69.5. 入力の取り合い (L51) | 1.2KB | 描画のコントローラは持ち手の列の先頭(3D モデルのギズモより前)に置く。描画の間は 3D モデルの… |
-| | 　69.6. 見た目 (L59) | 1.5KB | 色は bundle-editor のボリュームの表(bundle-editor 機能設計 §2.19… |
+| | 　69.6. 見た目 (L59) | 1.5KB | 色は bundle-editor のアプリ(手順 5 で消した)のボリュームの表から移した値を使う:… |
 | | 　69.7. 操作パネル (L75) | 0.9KB | 3D 表示の左上(上部の帯の下)に重ねる浮いたパネルとし、描画の間だけ出す。 |
 | | 　69.8. 保存の形 (L90) | 1.8KB | ファイル名は draw.svdraw(拡張子 svdraw)とする。中身は three.js の O… |
 | | 　69.9. 保存と編集の流れ (L107) | 1.4KB | 新しい描画: 「保存」で形の値・位置・向きを作り、配置ダイアログを「描画モデル」の型で開く(題「描画… |
@@ -1303,7 +1303,7 @@
 | | 　63.10. 移植元との対応 (L305) | 7.0KB | 移植元(mmview2) | SiteVantage | 理由 | |
 | | 　63.11. 対応関係 (L339) | 0.6KB | 要件 | 機能設計 | |
 | | 　63.12. 既知の制約 (L364) | 1.1KB | POI の自動の取り込みは一覧の差で見るので、取り込み先があるあいだに他の利用者が IVION で作… |
-| [functional-design/projection.md](functional-design/projection.md) | (全体) | 16.5KB | 点群の表示の投影を、bundle-editor(以下 BE)の視点の欄の「パースペクティブ / オル… |
+| [functional-design/projection.md](functional-design/projection.md) | (全体) | 16.5KB | 点群の表示の投影を、bundle-editor のアプリ(以下 BE。手順 5 で消した)の視点の欄… |
 | | 53. 点群の表示の透視と平行投影の切り替え (L3) | 0.6KB |  |
 | | 　53.1. BE との対応 (L7) | 4.0KB | BE のコード(cloud-camera.ts の CloudProjection・orthoHei… |
 | | 　53.2. 切り替え (L28) | 6.3KB | 投影とカメラの種類は独立(2026-11-06 ユーザー指示。以前は平行投影の間はカメラの種類によら… |
@@ -1397,7 +1397,7 @@
 | | 　1.2. 全体アーキとの関係 (L88) | 1.2KB | ng-apps のワークスペースにも bundle-editor のパッケージにも入れず、依存は p… |
 | | 　1.3. IPC の口 (L95) | 4.1KB | レンダラから呼べる操作はこの表と §8.2 の表と計測の口(§12.10)と 3D モデルの口(§1… |
 | | 　1.4. Electron の守り (L136) | 2.4KB | ウィンドウ: sandbox・contextIsolation を有効にし、nodeIntegrat… |
-| | 　1.5. パッケージ (L147) | 0.8KB | Windows x64 向けに、bundle-editor の package:win と同じ形の手… |
+| | 　1.5. パッケージ (L147) | 0.9KB | Windows x64 向けに、bundle-editor のアプリ(手順 5 で消した)の pac… |
 | | 2. フロントエンド・UI 機能設計 (L153) | 0.0KB |  |
 | | 　2.1. UI イメージ (L155) | 1.1KB | 図は見え方を示すものであり、要素と条件の正は各節の本文とする。丸数字の説明は図内の凡例に置く。 |
 | | 　2.2. 画面の構成 (L185) | 0.5KB | 画面は 1 つで、ルーターを使わない。上からトップバー、その下に左ツールバー(§23)・左パネル・中… |
@@ -1583,7 +1583,7 @@
 | | 　3.81. NVD を開く・編集する・書き出す (L3) | 3.5KB |  |
 | | 　5.81. NVD を開く・編集する・書き出すの受入基準 (L28) | 1.3KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.81. NVD を開く・編集する・書き出すの制約・前提 (L38) | 1.4KB | bundle と NVD の行き来(変換)、複数の NVD をまとめて 1 つのサイトとして開くこと… |
-| [requirements/overlap.md](requirements/overlap.md) | (全体) | 7.2KB | 手元の bundle(§3.78)を開いた画面で、複数のデータセットの点群が重なる所を、1 つのデー… |
+| [requirements/overlap.md](requirements/overlap.md) | (全体) | 7.3KB | 手元の bundle(§3.78)を開いた画面で、複数のデータセットの点群が重なる所を、1 つのデー… |
 | | 　3.80. 重なりの整理(手元の bundle の点群の重なり) (L3) | 3.9KB |  |
 | | 　5.80. 重なりの整理の受入基準 (L41) | 1.7KB | ID | 基準 | 対応する総合試験 | |
 | | 　6.80. 重なりの整理の制約・前提 (L54) | 1.4KB | 決まりと値(升の大きさ・勝ちの決め方・高さの幅・倍率・送る間隔)は bundle-editor のま… |

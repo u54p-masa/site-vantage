@@ -2,11 +2,11 @@
 
 ## 76. 上面図(統合の手順 4f)
 
-段 4f(統合の手順 4。設計 `docs/integration-step4-design.md` §5.14)。占有地図の無いデータセット(NVD のほとんど、地図の無い bundle のデータセット)で、点群を真上から描いた上面図を読み取りプロセスで作り、占有地図と同じ道(`gridmap` の PNG と YAML)で地図のペインに出す。決まりと値は bundle-editor のまま(bundle-editor の機能設計 §2.34.7〜§2.34.13・詳細設計 §4.75.6〜§4.75.9。`docs/features/bundle-editor/detailed-design/33-nvd.md`)。白黒の 1 枚だけで、色の上面図は持ち込まない(設計 §9)。
+段 4f(統合の手順 4。設計 `docs/integration-step4-design.md` §5.14)。占有地図の無いデータセット(NVD のほとんど、地図の無い bundle のデータセット)で、点群を真上から描いた上面図を読み取りプロセスで作り、占有地図と同じ道(`gridmap` の PNG と YAML)で地図のペインに出す。決まりと値は bundle-editor のアプリ(手順 5 で消した)の上面図から変えずに移し、この章(§76.1)を正とする。白黒の 1 枚だけで、色の上面図は持ち込まない(設計 §9)。
 
 ### 76.1. 計算と worker(bundle-editor から移したもの)
 
-| ファイル(`packages/app/src/main/bundle/reader/`) | 持つもの | 移した元(`packages/bundle-editor-app/src/`) |
+| ファイル(`packages/app/src/main/bundle/reader/`) | 持つもの | 移した元(bundle-editor のアプリの `src/`。手順 5 で消した) |
 |---|---|---|
 | `top-view.ts` | 値 `TOP_VIEW_*`・`pickTopViewNodes`・`topViewFloorZ`・`TopViewCanvas`・`encodeRgbaPng`・`scalePositions`・`cloudSpacing`・`topViewYaml`・`buildTopView`・`TopViewOutcome`・`TopViewSource` | `reader/top-view.ts`(色の配列・`colorImage`・`colorPng`・`colorDivisor` を消した)、`reader/cloud-store.ts` の `readCloudExtras` の `spacing` の所 |
 | `top-view-host.ts` | `TopViewHost`・`spawnTopViewWorker`・`TopViewWorkerData`・worker との通信の型・`TOP_VIEW_STOP_TIMEOUT_MS` | `reader/top-view-host.ts` |

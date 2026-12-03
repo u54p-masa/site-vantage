@@ -2,17 +2,17 @@
 
 ## 74. 重なりの整理
 
-段 4d(統合の手順 4。設計 `docs/integration-step4-design.md` §5.12)。bundle を開いた SiteVantage で、複数のデータセットの点群が重なる所を升ごとに 1 つのデータセットに決め、ほかのデータセットの点を描かない(表示だけ。書き出しに効かない)。決まりと値は bundle-editor のまま(bundle-editor の機能設計 §2.32・詳細設計 §4.73。`docs/features/bundle-editor/functional-design/20-cloud-overlap-winner.md`・`detailed-design/31-cloud-overlap-winner.md`)。
+段 4d(統合の手順 4。設計 `docs/integration-step4-design.md` §5.12)。bundle を開いた SiteVantage で、複数のデータセットの点群が重なる所を升ごとに 1 つのデータセットに決め、ほかのデータセットの点を描かない(表示だけ。書き出しに効かない)。決まりと値は bundle-editor のアプリ(手順 5 で消した)の重なりの整理から変えずに移し、この章(§74.1・§74.4)を正とする。
 
 ### 74.1. 数える本体(bundle-editor から移したもの)
 
-数える本体は bundle-editor のアプリから移した。移した先(`packages/app`)を正にし、bundle-editor のアプリの写しは手順 5 でアプリごと消す(それまで bundle-editor のアプリは今のまま動く)。中身は写しで、違うのは置き場と次の 3 つ。
+数える本体は bundle-editor のアプリから移した。移した先(`packages/app`)を正にし、bundle-editor のアプリの写しは手順 5 でアプリごと消した。中身は写しで、違うのは置き場と次の 3 つ。
 
 1. 勝者の表(`WinnerTable`・`WinnerTableWire`)と、番号の開番地の表の探し方(`slotOf`・`shiftOf`・`findSlot`・`newKeys`・`insertKey`)を `overlap-counts.ts` から `shared/overlap-table.ts` へ切り出した。読み取り側(作る)とレンダラ(引く)の両方が使い、レンダラは `main/` を読めないため。探し方は `overlap-counts.ts` が `shared/overlap-table.ts` から読み、写しを持たない。
 2. `plainWinnerWire` を足した(§74.1.2)。
 3. IPC と読み取りプロセスの通信の型を `shared/overlap-api.ts` に置いた(§74.1.2)。
 
-| ファイル(`packages/app/src/`) | 持つもの | 移した元(`packages/bundle-editor-app/src/`) |
+| ファイル(`packages/app/src/`) | 持つもの | 移した元(bundle-editor のアプリの `src/`。手順 5 で消した) |
 |---|---|---|
 | `shared/overlap-grid.ts` | 格子・升の番号・高さの区間・広げ方・印の値・上限(§74.1.1)。型は `shared/node-box.ts` の `Box3`・`Vec3` | `shared/overlap-grid.ts` |
 | `shared/overlap-table.ts` | `WinnerTable`・`WinnerTableWire`・`plainWinnerWire` と探し方(§74.1.2) | `reader/overlap-counts.ts` の一部 |
@@ -84,7 +84,7 @@
 
 数えは bundle の読み取りプロセス(§72.3)の中の worker スレッドで行う。読み取りプロセスの要求(パノラマ・点群の読み)を数えで止めない。main・レンダラは数えに触れず、読み取りプロセスの知らせ(`ReaderOverlapMessage`)を受けるだけ。
 
-| ファイル(`packages/app/src/main/bundle/reader/`) | 持つもの | 移した元(`packages/bundle-editor-app/src/`) |
+| ファイル(`packages/app/src/main/bundle/reader/`) | 持つもの | 移した元(bundle-editor のアプリの `src/`。手順 5 で消した) |
 |---|---|---|
 | `overlap-host.ts` | `OverlapHost`・`spawnOverlapWorker`・`readOverlapMaterial`・worker との通信の型・`OVERLAP_CLOSE_MS` | `reader/overlap-host.ts`(印 `marks`・`warn`・`save` の口は持たない) |
 | `overlap-worker.ts` | worker スレッドの入口(配線だけ。処理は `OverlapEngine`) | `reader/overlap-worker.ts` |
@@ -183,7 +183,7 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
 
 勝ちの表から点ごとの印を求めるのはレンダラ(設計 §5.12)。bundle-editor は読み取り側(`reader/overlap-marks.ts` の `overlapNodeMarks`)で印を作ってノードと一緒に送り、表が替わるたびに読み取り側へ問い直していたが、SiteVantage はレンダラが引いた最後の表(§74.3.1)でノードの位置から印を作る。読み取り側へは問い直さない。
 
-| ファイル(`packages/app/src/renderer/view/`) | 持つもの | 移した元(`packages/bundle-editor-app/src/`) |
+| ファイル(`packages/app/src/renderer/view/`) | 持つもの | 移した元(bundle-editor のアプリの `src/`。手順 5 で消した) |
 |---|---|---|
 | `cloud-overlap.ts` | `OverlapJudge`・`overlapPointMarks`・`OVERLAP_ATTRIBUTE`・`OVERLAP_WINNER_POINT_SCALE`・`OVERLAP_SYNC_POINTS_PER_FRAME`・`OVERLAP_GLSL`・`syncNodeOverlap`・`syncOverlapNodes`・`detachNodeOverlap`・`disposeNodeOverlap`・`nodeOverlapDrops`・`countOverlapMarks`・`OverlapMarker`(§74.4.1〜§74.4.3) | `renderer/view/cloud-overlap.ts`(GLSL・倍率。属性の名前を `aOverlap` から `svOverlap` へ)と `reader/overlap-marks.ts`(`overlapNodeMarks` の式) |
 | `cloud-mask-preview.ts` | 印の付け外しと描画ごとの区切りを属性の名前と鍵の引数にした `NodeMarkKeys`・`syncMarkedNodes`・`setNodeMarks`・`detachNodeMarks`・`disposeNodeMarks` と、`siteTransform` の export(マスクの口 `syncMaskNodes`・`syncNodeMask`・`detachNodeMask`・`disposeNodeMask` はこれを使う薄い口。動きは §73.16.4 のまま) | — |

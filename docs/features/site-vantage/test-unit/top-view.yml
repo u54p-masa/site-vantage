@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(上面図。統合の手順 4f)。帯は UT-9809 から。前は nvd.yml。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# タスク 1(UT-9809〜UT-9835): 計算・PNG・YAML・点の間隔・worker の起こし方と束(§76.1)。UT-9809〜UT-9824・UT-9829〜UT-9832 は bundle-editor の test-unit/nvd-top-view.yml の試験を移したもの(元の番号は各ケースの note の「移した元」)。
+# タスク 1(UT-9809〜UT-9835): 計算・PNG・YAML・点の間隔・worker の起こし方と束(§76.1)。UT-9809〜UT-9824・UT-9829〜UT-9832 は bundle-editor のアプリ(手順 5 で消した)の上面図の試験を移したもの(元の番号は各ケースの note の「移した元」)。
 # 移さない(色): bundle-editor の UT-2067〜UT-2071(色の上面図・色の割る数・白黒の PNG の sha256・colorPng・worker の色の配線)。色の上面図を持ち込まないため(設計 §9)。
 # タスク 1 で書き直した既存の試験: UT-330・UT-9464 a(esbuild の数 6 → 7)、UT-9337(banner を持つ束を bundle-reader・overlap-worker・top-view-worker の 3 つにした)。どれも test/scripts/build.test.ts。
 # タスク 2(UT-9836〜UT-9849): 作る順・要求・閉じる・main の出し方(§76.2)。書き直した既存の試験は無い。要約の型に topView を足したので、UT-9290(続き)(bundle-session.test.ts)と UT-9521(mask-panos.test.ts)の固定データに topView: false(と代役の reader に topView)を足した(断言は変えていない)。

@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(重なりの整理。統合の手順 4d)。帯は UT-9706 から。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# タスク 1(UT-9706〜UT-9742): 数える本体(格子・勝者の表・点数と勝者・段ごとの数え・キャッシュ。§74.1)。UT-9706〜UT-9740 は bundle-editor の overlap-grid・overlap-counts・overlap-engine・overlap-cache の試験を、import の先と番号だけ替えて移したもの(元の番号は各ケースの note)。
+# タスク 1(UT-9706〜UT-9742): 数える本体(格子・勝者の表・点数と勝者・段ごとの数え・キャッシュ。§74.1)。UT-9706〜UT-9740 は bundle-editor のアプリ(手順 5 で消した)の overlap-grid・overlap-counts・overlap-engine・overlap-cache の試験を、import の先と番号だけ替えて移したもの(元の番号は各ケースの note)。
 # タスク 2(UT-9743〜UT-9758): 読み取りプロセスの数え(worker の口・知らせ・キャッシュの書き時・閉じ方・worker の束。§74.2)。UT-9743〜UT-9752 は bundle-editor の UT-1878 を元にし、UT-9753 は UT-1879 を元にした。
 # タスク 3(UT-9759〜UT-9769): main の中継・IPC・設定・機能の口(§74.3)。どれも新しく作った(bundle-editor は main を通さずに表を渡していた)。
 cases:
@@ -16,7 +16,7 @@ cases:
     implemented: true
     input: "箱なし、2 つの箱、大きさ 0 の箱"
     expected: "null、原点は最小の角・間隔 0.05・大きさは floor(辺 ÷ 間隔) + 1、[1, 1, 1]"
-    note: "bundle-editor の UT-1860 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1860 を移した"
   - id: UT-9707
     type: blackbox
     title: "合計が番号の上限(2^32 − 2)を超えると間隔を 2 倍ずつ広げ、実際の間隔を返す。1 軸の上限は無い"
@@ -29,7 +29,7 @@ cases:
     implemented: true
     input: "1 軸だけの長い箱の上限ちょうどと超え、65536 × 65535 と 65536 × 65536 の面"
     expected: "上限ちょうどは広げない。超えると 2 倍。1 軸 1025 格子は広げない"
-    note: "bundle-editor の UT-1861 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1861 を移した"
   - id: UT-9708
     type: blackbox
     title: "overlapCell は floor で番号を求め範囲の外は −1。sameOverlapGrid は全項目を比べる"
@@ -42,7 +42,7 @@ cases:
     implemented: true
     input: "原点・各軸の境の前後の点、範囲の外の 6 点、1 項目ずつ違う格子"
     expected: "番号は x + y × nx + z × nx × ny。外は −1。違う項目があれば偽"
-    note: "bundle-editor の UT-1862 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1862 を移した"
   - id: UT-9709
     type: blackbox
     title: "widenOverlapGrid・widenedCell は同じ原点で 2 倍の間隔の番号へ写す。印の値の集合"
@@ -55,7 +55,7 @@ cases:
     implemented: true
     input: "奇数の大きさの格子の全格子の中心の点、2^31 を超える番号、印の値"
     expected: "点から直接求めた番号と一致し、広げた格子の番号を全部覆う。桁を落とさない。印は { none: 0, winner: 1, drop: 2 }"
-    note: "bundle-editor の UT-1891 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1891 を移した"
   - id: UT-9710
     type: blackbox
     title: "階を渡すと xy の格子と階の四角柱になり、階の外は格子の外になる"
@@ -68,7 +68,7 @@ cases:
     implemented: true
     input: "多角形のある階と無い階。階の中の別の高さ、多角形の外、高さの外。広げた格子、階の無い bundle"
     expected: "同じ階の同じ xy は同じ番号で、外は −1。広げても階の数は保つ。階が無ければ z によらず 1 段"
-    note: "bundle-editor の UT-1961 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1961 を移した"
   - id: UT-9711
     type: blackbox
     title: "SparseCounts は足し上げ・無い格子の 0・広げた後の値を保つ"
@@ -81,7 +81,7 @@ cases:
     implemented: true
     input: "小さい容量で 5,000 件足す。番号 0 も足す"
     expected: "get と forEach が足した集合と完全に一致する"
-    note: "bundle-editor の UT-1863 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1863 を移した"
   - id: UT-9712
     type: blackbox
     title: "decideWinners は最多を勝者にし、同点・3 未満・数えていない格子は勝者なし"
@@ -94,7 +94,7 @@ cases:
     implemented: true
     input: "離れた格子に 10 対 9、5 対 6、5 対 5、2 対 1、3 対 2、100 対 無し。3 つ巴 5・5・6"
     expected: "表の組が完全に一致する。3 ちょうどは勝者。候補が 1 つの格子は載らない。同点の後の最多は勝つ"
-    note: "bundle-editor の UT-1864 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1864 を移した"
   - id: UT-9713
     type: blackbox
     title: "候補から外したデータセットは数えず残りから選び直す"
@@ -107,7 +107,7 @@ cases:
     implemented: true
     input: "10 対 7 対 4 の格子で 3 つ・上位を外した 2 つ・1 つ・候補なし"
     expected: "順に 最多・次点・表が空・表が空"
-    note: "bundle-editor の UT-1865 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1865 を移した"
   - id: UT-9714
     type: whitebox
     title: "LevelCoverage は今の段のノードが残る区画の格子を eligible にしない"
@@ -120,7 +120,7 @@ cases:
     implemented: true
     input: "箱を 2 回足して 1 回ずつ引く。区画の境の両側の格子。範囲の外の箱。Morton の鍵"
     expected: "残っている間は偽、0 になると真。隣の区画は真。外は端へ丸める。鍵は同じ区画で同じ、軸のビットの順"
-    note: "bundle-editor の UT-1866 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1866 を移した"
   - id: UT-9715
     type: blackbox
     title: "多数決は 1 回だけ替える前の格子で数え、勝者なしを埋めず、点のあるデータセットにだけ替える"
@@ -133,7 +133,7 @@ cases:
     implemented: true
     input: "周りが A の斑点(点あり・点なし)、勝者なし・同点の真ん中、票が同数、最多の票が割れる、1 票の近傍、A B A B の並び"
     expected: "点があれば周りへ替わる。点が無い・勝者なし・票が同数・割れるときは替わらない。自分に 1 票。A B A B は A A B B。候補が 1 つの格子は票にだけ数える"
-    note: "bundle-editor の UT-1867 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1867 を移した"
   - id: UT-9716
     type: blackbox
     title: "WinnerTable は載せた組だけを返し、中身を SharedArrayBuffer のまま渡せる。作業の表は広がっても値を保つ"
@@ -146,7 +146,7 @@ cases:
     implemented: true
     input: "3,000 組と番号 0・上限の番号、structuredClone、件数・番号・勝者の違う表、2^31 を超える番号 3,000 件の勝者の決定"
     expected: "組が完全に一致し、ほかの番号は 0。置き場は SharedArrayBuffer で、作り直しても同じ。equals は違いを見分ける。広がった後の勝者も正しい"
-    note: "bundle-editor の UT-1892 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1892 を移した"
   - id: UT-9717
     type: blackbox
     title: "既定は勝者だけを出し、しきい値を渡したときは点数がしきい値以上のデータセットを残す"
@@ -159,7 +159,7 @@ cases:
     implemented: true
     input: "既定のしきい値。格子ごとに N ちょうど・N − 1 の組が逆の 3 データセット、全部の候補が残る格子、同点の格子、多数決で替わる格子、残す格子の受け渡しと比較"
     expected: "既定は無限大。N を渡すとちょうど N は残し N − 1 は消す。全部残る格子は載らない。勝者なしは組を持たない。替わった後の勝者で決まる。組の違いを equals が見分ける"
-    note: "bundle-editor の UT-1893 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1893 を移した"
   - id: UT-9718
     type: blackbox
     title: "四角柱の格子では 1 m² 未満の勝者の塊を周りの勝者へ併合する"
@@ -172,7 +172,7 @@ cases:
     implemented: true
     input: "間隔 0.2 m の 12 × 12 に、9 本の塊・周りの点が無い 9 本の塊・49 本の塊を置く"
     expected: "9 本は周りの勝者へ替わる。周りの点が無ければ替えない。49 本は角の 4 本が多数決で替わるだけで 45 本残す"
-    note: "bundle-editor の UT-1963 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1963 を移した"
   - id: UT-9719
     type: blackbox
     title: "四角柱の格子では競る四角柱の勝者を周りの密度で決める"
@@ -185,7 +185,7 @@ cases:
     implemented: true
     input: "間隔 0.05 m で勝ちが市松に入れ替わる 2 データセット。同点の四角柱。周りに多くの点があるがその四角柱には点が無いデータセット"
     expected: "市松は周りの合計が多い方にそろう。同点も密度で決まる。点の無いデータセットは勝者にならない"
-    note: "bundle-editor の UT-1964 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1964 を移した"
   - id: UT-9720
     type: blackbox
     title: "候補が同じ散らし方の順で番号を渡しても、探索は点数に比例して済む"
@@ -198,7 +198,7 @@ cases:
     implemented: true
     input: "20 万格子の SparseCounts を列挙の順のまま decideWinners の候補にする。同じ順の表を小さい表へ addAll で足す"
     expected: "ずれた回数が 40 万回未満。足した点数は合う。容量は詰まりが 0.7 を超えない最小の 2 のべき乗(下限 1024)"
-    note: "bundle-editor の UT-2054 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-2054 を移した"
   - id: UT-9721
     type: blackbox
     title: "点のある高さの区間のビットを持ち、勝者の分を勝者の表へ渡す"
@@ -211,7 +211,7 @@ cases:
     implemented: true
     input: "同じ格子へ別のビットで足す。広げる・addAll で足す。勝者の決まる 2 つの候補。ビットだけ違う 2 つの表"
     expected: "足すと OR でまとまり、広げても足しても保つ。表は勝者のビットを持つ。ビットが違えば equals は偽"
-    note: "bundle-editor の UT-2061 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-2061 を移した"
   - id: UT-9722
     type: blackbox
     title: "全データセットについて段 d を終えてから段 d+1 へ進み、段の終わりごとに送る"
@@ -224,7 +224,7 @@ cases:
     implemented: true
     input: "段の数の違う 2 データセット。回転と平行移動のあるデータセット、範囲の外の点、点 0 のノード"
     expected: "読む順は段の昇順。通知の段・総数・counting・表の有無の並びが一致する。変換後の格子で数え、外の点は数えず、点 0 は読まない"
-    note: "bundle-editor の UT-1868 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1868 を移した"
   - id: UT-9723
     type: whitebox
     title: "長い段では間隔おきに送り、終わった区画の格子だけ今の段まで数えた値で比べる"
@@ -237,7 +237,7 @@ cases:
     implemented: true
     input: "時計を差し替え、読むたびに進める。区画の違うノード、同じ区画の片方だけ数えた時点"
     expected: "途中の通知で終わった区画だけ替わる。片方だけ数えた区画は前の段までの値のままで、表を送らない"
-    note: "bundle-editor の UT-1869 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1869 を移した"
   - id: UT-9724
     type: blackbox
     title: "setHidden は読み直さず残りから選び直して送る"
@@ -250,7 +250,7 @@ cases:
     implemented: true
     input: "3 データセットを数え終えた後に [0]、[0, 1]、[] を順に渡す"
     expected: "勝者が 次点・無し・最多 になり、読み出しの回数は増えない"
-    note: "bundle-editor の UT-1870 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1870 を移した"
   - id: UT-9725
     type: blackbox
     title: "読めないノードが出たデータセットは候補から外し、残りのノードを読まず、保存にも含めない"
@@ -263,7 +263,7 @@ cases:
     implemented: true
     input: "段 1 のノードで投げるデータセットと健全な 2 データセット"
     expected: "段 2 を読まない。勝者は健全な側。キャッシュのデータセットは健全な側だけ"
-    note: "bundle-editor の UT-1871 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1871 を移した"
   - id: UT-9726
     type: blackbox
     title: "stop の後は次のノードへ進まず、終わりの通知を出さない"
@@ -276,7 +276,7 @@ cases:
     implemented: true
     input: "段 1 の最初のノードを読んでいる間に stop"
     expected: "同じ段の次のノードを読まない。counting が偽の通知が無い"
-    note: "bundle-editor の UT-1872 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1872 を移した"
   - id: UT-9727
     type: blackbox
     title: "合うキャッシュは続きの段から数え、全段終わっていれば読まない。壊れたものは無視して最初から"
@@ -289,7 +289,7 @@ cases:
     implemented: true
     input: "2 データセットで段 1 まで・全段のキャッシュ、壊れた・読めない・段の数が違うファイル"
     expected: "続きの段だけ読む。全段なら読まない。ほかは最初から読み、エラーにしない"
-    note: "bundle-editor の UT-1875 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1875 を移した"
   - id: UT-9728
     type: blackbox
     title: "save は数え終えた段までを書き、今の段の点数を含めない"
@@ -302,7 +302,7 @@ cases:
     implemented: true
     input: "始める前・段の途中・全段の後に保存する"
     expected: "段は −1・前の段・最後。段の途中の点数は前の段までの値"
-    note: "bundle-editor の UT-1876 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1876 を移した"
   - id: UT-9729
     type: blackbox
     title: "siteBoxOf はデータセットの箱の 8 隅を変換した外接箱"
@@ -315,7 +315,7 @@ cases:
     implemented: true
     input: "z 軸まわり 90° の回転と平行移動のある箱"
     expected: "変換後の外接箱"
-    note: "bundle-editor の UT-1860 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1860 を移した"
   - id: UT-9730
     type: blackbox
     title: "勝者が前と同じなら表を送らない"
@@ -328,7 +328,7 @@ cases:
     implemented: true
     input: "候補が 1 つの bundle、数え終えた後の同じ候補・変わる候補の選び直し"
     expected: "候補が 1 つでは一度も送らない。同じなら null。変われば送る"
-    note: "bundle-editor の UT-1894 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1894 を移した"
   - id: UT-9731
     type: whitebox
     title: "点数の表が上限を超えると間隔を 2 倍にしてまとめ直す"
@@ -341,7 +341,7 @@ cases:
     implemented: true
     input: "800 格子へばらまくノードと上限の内外、残りのノードがある段の途中、広げた後の保存と開き直し、上限 1 バイト"
     expected: "上限の内は広げない。点数は足し合わされ総数が保たれる。残りのノードの区画は比べない。通知とキャッシュの格子が広がる。1 格子になったら止まる"
-    note: "bundle-editor の UT-1895 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1895 を移した"
   - id: UT-9732
     type: blackbox
     title: "percent は数え終えたノードの点数の割合で、キャッシュの段を含む"
@@ -354,7 +354,7 @@ cases:
     implemented: true
     input: "5 点の根と 15 点の段 1 の 1 データセット。数え終えたキャッシュから続ける"
     expected: "0・25・100・100 の順。キャッシュから続けると最初の通知が 100"
-    note: "bundle-editor の UT-2053 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-2053 を移した"
   - id: UT-9733
     type: blackbox
     title: "段の途中の勝者は長い間隔でしか決め直さず、進み具合はその間も送る"
@@ -367,7 +367,7 @@ cases:
     implemented: true
     input: "読むたびに 3 秒進む時計で段 1 の 16 ノードを数える。時計を読むたびに 1 秒進み、決めるのに 1 秒かかる場合"
     expected: "段の頭の次の表は 30 秒以上たってからで、その間は進み具合の通知が増える順に届く。決めるのに時間がかかるときは 10 倍以上空ける。段の終わりでは必ず決める"
-    note: "bundle-editor の UT-2055 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-2055 を移した"
   - id: UT-9734
     type: blackbox
     title: "数え終えたキャッシュがあれば、数えずに最初の通知で勝者を送る"
@@ -380,7 +380,7 @@ cases:
     implemented: true
     input: "全段を数え終えたキャッシュ。時計は進めない"
     expected: "ノードを読まず、最初の通知が勝者の表を持つ。次の通知で数えの終わりを知らせる"
-    note: "bundle-editor の UT-2056 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-2056 を移した"
   - id: UT-9735
     type: blackbox
     title: "数えるときに点のサイト座標の高さの区間を記録する"
@@ -393,7 +393,7 @@ cases:
     implemented: true
     input: "z を 1 m 動かすサイトの変換のあるデータセットを数える"
     expected: "表のビットはサイトの z の区間(8)に立つ"
-    note: "bundle-editor の UT-2062 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-2062 を移した"
   - id: UT-9736
     type: blackbox
     title: "符号化と復号の往復で段・格子・点数がそろう"
@@ -406,7 +406,7 @@ cases:
     implemented: true
     input: "点数の大きい値と空の表、段 2 と段 −1"
     expected: "値が完全に一致する。先頭の印は BEOVLAP。版は 4"
-    note: "bundle-editor の UT-1873 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1873 を移した"
   - id: UT-9737
     type: blackbox
     title: "合わない・壊れたファイルは投げずに null"
@@ -419,7 +419,7 @@ cases:
     implemented: true
     input: "空・印・ヘッダ・前の版・次の版・識別 3 項目・格子 3 項目・段の数・段の範囲・データセットの並びと数・切れ・余り・crc32・本体の化け・点数 0・番号の範囲・昇順でない・件数の過不足・高さ 0"
     expected: "すべて null。足場そのものの正しいファイルは読める"
-    note: "bundle-editor の UT-1874 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1874 を移した"
   - id: UT-9738
     type: blackbox
     title: "overlapCachePath は .mask.json を替え、ほかの名前には足す"
@@ -432,7 +432,7 @@ cases:
     implemented: true
     input: "a b.mask.json、p.json、p.mask.json.bak"
     expected: "a b.overlap.bin、p.json.overlap.bin、p.mask.json.bak.overlap.bin"
-    note: "bundle-editor の UT-1877 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1877 を移した"
   - id: UT-9739
     type: blackbox
     title: "広げた格子のキャッシュは計画した格子から辿れるときだけ読める"
@@ -445,7 +445,7 @@ cases:
     implemented: true
     input: "1 回広げた格子、大きさ・原点の違い、2 のべき乗倍でない間隔、計画より細かい間隔"
     expected: "1 回広げた格子は読めて広げた格子を返す。ほかは null"
-    note: "bundle-editor の UT-1899 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1899 を移した"
   - id: UT-9740
     type: blackbox
     title: "キャッシュは格子ごとの高さの区間のビットも往復する"
@@ -458,7 +458,7 @@ cases:
     implemented: true
     input: "区間のビットを持つ表を符号化して復号する"
     expected: "点数とビットがそろう。無い格子のビットは 0"
-    note: "bundle-editor の UT-2060 を移した(test-unit/app-cloud-overlap-winner.yml)"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-2060 を移した"
   - id: UT-9741
     type: blackbox
     title: "plainWinnerWire はどの配列も普通の ArrayBuffer の写しにし、写しから作った表は元と同じ"
