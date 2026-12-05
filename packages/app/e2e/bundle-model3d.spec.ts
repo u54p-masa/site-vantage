@@ -203,7 +203,9 @@ test('FT-5097 bundle で簡易物理の索引を作り、起こし直して同�
   expect(await traffic.offenders(), '索引を作る間の通信').toEqual([]);
   await traffic.stop();
 
-  // 起こし直して同じ bundle を開く。状態行は「構築中」を経ずに同じ点の数の構築済みになり、ファイルは書き直されない(FT-4701 と同じ見方)。
+  // 起こし直して同じ bundle を開く。索引の状態は作る(building)を経ずに同じ点の数の構築済みになり、ファイルは書き直されない(FT-4701 と同じ見方)。
+  // ディスクから読む間(loading)も状態行の文は「構築中 0%」になるので、作り直しは文でなく状態行の data-state で見る。
+  // 見本の索引は数秒で作れて building を見逃しうるので、作り直すと書き直される索引のファイルの時刻と大きさが同じことでも見る。
   await a.close();
   await a.launch();
   await a.setLanguage('ja');
@@ -219,12 +221,12 @@ test('FT-5097 bundle で簡易物理の索引を作り、起こし直して同�
   let st = { state: null as string | null, points: 0, text: '' };
   for (;;) {
     st = await statusOf(a);
-    seen.add(st.text);
+    seen.add(`${st.state}: ${st.text}`);
     if (st.state === 'ready' || Date.now() > deadline) break;
     await a.page.waitForTimeout(100);
   }
   console.log(`FT-5097 seen=${JSON.stringify([...seen])}`);
-  expect([...seen].some((t) => t.includes('構築中')), '索引を作り直した').toBe(false);
+  expect([...seen].filter((t) => t.startsWith('building:')), '索引を作り直した').toEqual([]);
   expect(st.state).toBe('ready');
   expect(readyCount(st.text)).toBe(n0);
   expect(physicsFiles(a), '索引のファイルが書き直された').toEqual(written);
