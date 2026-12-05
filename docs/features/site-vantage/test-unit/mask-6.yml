@@ -3,6 +3,8 @@
 # タスク 6 の続き(UT-9596〜UT-9596): 当たる範囲の重ね表示(§73.15)。
 # タスク 7(UT-9597〜UT-9622): 点群のプレビュー(§73.16)と、パノラマのプレビュー・重ね表示の取りやめの後の 1 回の頼み直し(§73.14.4・§73.15.2)。
 # 全体のレビューの直し(UT-9623〜UT-9639): 子の行の確かめ・重ね表示の大きさ・失敗の印・頼む条件・点群の印の外し・機能をまたぐ sync(§73.12〜§73.16)。
+# 統合の残りの直し(UT-10000〜UT-10009): 応えないヘルパーの時間切れ・unavailable からの「もう一度試す」・「数え中…」の出し方・ok の無い res・同じ id の区画・
+# 形の崩れた viewPano・型付きの配列の守り・送る前の確かめで断ったときのプレビューの覚え(§73.12〜§73.16)、E2E の子プロセスの探し方(§73.17.1)。
 cases:
   - id: UT-9596
     type: blackbox
@@ -338,7 +340,7 @@ cases:
     design_ref: "detailed-design.md §73.12.3"
     spec_file: packages/app/test/main/mask/service-host.test.ts
     implemented: true
-    input: "a. 数え上げの間に pano の無い・null・dataset が数の・hits も error も無い・hits が数の並び・id が文字列の counted b. JSON の素の値・id の無い res・ok の無い res・ok が文字列の res、error の無い失敗の res、error.code が数の失敗の res c. overlay の値が文字列・null・volumes が文字列、cloudPreview の値が配列"
+    input: "a. 数え上げの間に pano の無い・null・dataset が数の・hits も error も無い・hits が数の並び・id が文字列の counted b. JSON の素の値・id の無い res・id が 0 か文字列の res(ok の無い res・ok が文字列の res は UT-10000)、error の無い失敗の res、error.code が数の失敗の res c. overlay の値が文字列・null・volumes が文字列、cloudPreview の値が配列"
     expected: "a. どれも投げず、台帳も onCounted も動かない。その後の形の合う counted は届く b. 捨てた行では頼みは解けず、形の合う応えで解ける。失敗の res の 2 つは INTERNAL c. 4 つとも INTERNAL、状態は ready のまま"
   - id: UT-9624
     type: blackbox
@@ -532,3 +534,123 @@ cases:
     implemented: true
     input: "数え上げ・パノラマのプレビュー・重ね表示・点群のプレビューの頼みを 1 つずつ待つ間に handle を 7 から 8 へ。前の 4 つに aborted で応えて sync と時計"
     expected: "替えたときは何も送らない。その後の送りは maskCloudPreview・maskCount・maskOverlay・maskPreview の 4 つで、どれも handle 8。失敗の印はどれも偽"
+  - id: UT-10000
+    type: blackbox
+    title: "ok の無い・真偽でない res でも、頼みの id があればその頼みを INTERNAL で断る(待たせたままにしない)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost(#dispatch)"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "ready の後に overlay と preview を送り、overlay へ ok の無い res、preview へ ok が文字列の res"
+    expected: "2 つとも INTERNAL。状態は ready のまま"
+  - id: UT-10001
+    type: blackbox
+    title: "起こしてから ready までと、急ぐ頼み(overlay・preview・cloudPreview)の応えの無い間に時間切れを置き、過ぎたら子を SIGKILL して落ちたと数える"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost(#spawn・#armUrgent)"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "偽の時計。a. ready を書かない子 b. overlay の応えの 10 ms 前に cloudPreview を足し、overlay に応えた後は応えない c. 数え上げだけを待つ・overlay を取り消した後"
+    expected: "a. MASK_SERVICE_READY_TIMEOUT_MS の 1 ms 前は kill せず、ちょうどで SIGKILL。起こし直した子は ready の後に時間が過ぎても kill されず、overlay の応えが届く b. overlay の応えから MASK_SERVICE_URGENT_TIMEOUT_MS で SIGKILL(1 ms 前は kill しない)。起こし直した子へ cloudPreview を送り直す c. 3 倍の時間が過ぎても kill しない"
+  - id: UT-10002
+    type: blackbox
+    title: "retry() は unavailable のときも idle に戻し、次の頼みで locate() を確かめ直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/mask/service-host.ts の MaskServiceHost.retry"
+    design_ref: "detailed-design.md §73.12.3"
+    spec_file: packages/app/test/main/mask/service-host.test.ts
+    implemented: true
+    input: "locate() が ok: false で unavailable にした後に retry、locate() を通るようにして overlay"
+    expected: "retry で idle(onState も idle)。次の頼みで locate() を 2 回目に呼び、起こして ready で overlay を送る"
+  - id: UT-10003
+    type: blackbox
+    title: "道具の確かめの IPC が失敗したら block は unavailable。「もう一度試す」は unavailable のときも効き、道具の失敗なら確かめ直し、ヘルパーの unavailable なら maskServiceRetry"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(block・retry)、src/renderer/services/mask.service.ts の MaskService(toolsFailed・retryTools)、src/renderer/app/mask-panel.ts の原文"
+    design_ref: "detailed-design.md §73.13.2・§73.13.3"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts・test/renderer/services/mask.service.test.ts・test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "a. tools が null で toolsFailed を偽→真にして retry b. ヘルパーの unavailable の知らせの後に retry、idle の知らせと時計 c. maskTools が Result の失敗 → reject → 成功の順で、retryTools を 2 回、確かめ終えた後と mask 偽のサイトで retryTools d. 区画の部品の原文と辞書"
+    expected: "a. 偽の間は block が null、真で unavailable。retry は retryTools を 1 回呼び、maskServiceRetry を呼ばない b. block は unavailable、retry で maskServiceRetry(7)、idle で block が null に戻り数え上げを頼む c. toolsFailed は失敗・reject の後に真、成功で偽になり tools は { ok: true }。maskTools は 3 回で、終えた後・mask 偽では引かない d. 知らせの文言は stopped なら mask.service.stopped、ほかは mask.service.unavailable。ja・en に mask.service.unavailable がある"
+  - id: UT-10004
+    type: blackbox
+    title: "数がまだ無く、数え上げが動いていない(道具の確かめの前・区画を閉じた・数え終えた)間は「数え中…」でなく「—」"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/app/mask-count-ui.ts の maskCountText、src/renderer/services/mask-preview.service.ts の MaskPreviewService.countRunning、src/renderer/app/mask-panel.ts の countText"
+    design_ref: "detailed-design.md §73.13.2・§73.13.3"
+    spec_file: packages/app/test/renderer/app/mask-count-ui.test.ts・test/renderer/services/mask-preview.service.test.ts・test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "a. maskCountText に数の無い・数えている・失敗と running の真偽 b. 道具の確かめの前に区画を開き、道具が通る・時計・応え・新しい区画・区画を閉じる c. 区画の部品で数の無い行の countRunning を偽・真"
+    expected: "a. 数が無く running 偽は mask.count.blocked、真は mask.count.waiting。数と失敗は running によらない b. countRunning は確かめの前は偽、間引きと応えを待つ間は真、応えの後は偽、新しい区画で真、閉じると偽 c. 偽は mask.count.blocked、真は mask.count.waiting"
+  - id: UT-10005
+    type: blackbox
+    title: "count は同じ id の区画を最初の 1 つにまとめる(知らせに同じ id の行を 2 つ載せない・ホストへも 1 つだけ渡す)"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.count"
+    design_ref: "detailed-design.md §73.12.5"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "区画 a・形の違う id a・b で count し、地点 P の counted"
+    expected: "ホストへの区画は [a, b]。full と足しの知らせの行の id はどちらも a・b の 1 つずつ。応えは null"
+  - id: UT-10006
+    type: blackbox
+    title: "形の崩れた viewPano(奇数・0 の横・nvr が無い・replace の誤り)は捨てずに failure を返す。requestId が読めない・世代が読めない・古い世代の頼みは何も返さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/pano-protocol.ts の handlePanoMessage"
+    design_ref: "detailed-design.md §73.14.5・§21.3.3"
+    spec_file: packages/app/test/main/ai/pano-view-replace.test.ts
+    implemented: true
+    input: "横 1,023・0・nvr が数の配列・requestId が文字列・世代が 1.5 の viewPano、世代 2 の正しい viewPano、世代 1 の横 3 の viewPano"
+    expected: "requestId 1〜3 に failure(panoCorrupt)、6 に viewPano。ほかは何も返さない"
+  - id: UT-10007
+    type: blackbox
+    title: "守り: 2 のべきの確かめは 2^31 を越えても正しく、型付きの配列は base64 の長さを確かめてから作る"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mask/service-backend.ts の isPowerOfTwo・typedFromBase64"
+    design_ref: "detailed-design.md §73.16.1"
+    spec_file: packages/app/test/main/mask/service-backend-cloud.test.ts
+    implemented: true
+    input: "a. 1〜2^52 の 2 のべきと、0・負・3・6・2^31 + 2^30・3 × 2^31・2^32 + 2^31・1.5・NaN・2^53 b. 16 バイトの base64 を capacity 2^40 と 2 で"
+    expected: "a. 2 のべきだけ真 b. 2^40 は配列を作らずに invalid、2 は [1, 2]"
+  - id: UT-10008
+    type: blackbox
+    title: "preview: 送る前の確かめで断ったときも、その地点の前の覚えを捨てる。host.preview が同期に投げても今の頼みを残さず invalid"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/main/mask/service-backend.ts の MaskServiceBackend.preview"
+    design_ref: "detailed-design.md §73.14.1"
+    spec_file: packages/app/test/main/mask/service-backend.test.ts
+    implemented: true
+    input: "a. Q のプレビューを覚えた後、P の形の読めない区画・Q の id の無い 2D のマスク・(覚え直して)Q の形の読めない区画 b. host.preview を同期に投げるものに替えて頼み、戻して previewClear と次の頼み"
+    expected: "a. どれも invalidArgument。P の断りでは Q の覚えが残り、Q の断りでは捨てる b. invalid。previewClear は null で、前の頼みの取り消しは 1 回のまま。次の頼みは changed 1"
+  - id: UT-10009
+    type: blackbox
+    title: "E2E の子プロセスの探し方(e2e/support/processes.ts): PowerShell の Win32_Process の JSON と pgrep の出力を読み、Windows のパスを逃がした型はそのパスだけに合う"
+    origin: agent
+    status: active
+    priority: normal
+    target: "e2e/support/processes.ts の parseWin32Processes・parsePgrep・escapeRe・processesMatching"
+    design_ref: "detailed-design.md §73.17.1"
+    spec_file: packages/app/test/e2e-support/processes.test.ts
+    implemented: true
+    input: "a. CommandLine が null・ProcessId が文字列・ParentProcessId と CommandLine の無い行を含む配列、1 件のオブジェクト、空白だけ b. 空白と括弧を含む Windows のパスを escapeRe した型 c. pgrep の出力、Linux で合うものの無い型"
+    expected: "a. 整数の ProcessId の行だけを { pid, ppid, command } にし(null・無い CommandLine は空の文字、無い ParentProcessId は 0)、1 件は 1 行、空白は 0 行 b. そのパスのコマンドラインに合い、別のパスには合わない c. [12, 345]、合うもの無しは空"

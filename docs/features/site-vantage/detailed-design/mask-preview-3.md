@@ -15,15 +15,15 @@
 - 見本はどのケースも `makeSampleBundle({ panoLevels: 'doubling' })`(§73.11.1。地点 3 つ、正距円筒、データセット 1 つ)。キューブのパノラマを持たないので、キューブのプレビュー(§73.14.5)とキューブの重ね表示の面(§73.15.4)は単体試験だけで確かめる。
 - 区画はケースの始めに隣の `.mask.json` へ書く(`projectOf(…)`)。パノラマの区画 PW は +x の壁(赤 (220, 40, 40))の一部を包み、パノラマはべた塗りの緑 `#00ff00`(3 つの地点のどれにも写る)。点群の区画 CW は赤い壁を丸ごと包み、点群は切り取り、パノラマは処理なし。
 - 画素はべた塗りの色で見る(見本の壁は単色で、ぼかし・モザイクを当てても色が変わらない)。点が消えたことは、描いた点の数(`drawnPoints`。シェーダが捨てる点も数に入る)でなく、写しの赤い画素の数で見る。
-- プレビューと数え上げは区画「マスク」を開いている間だけ動く(§73.13.2・§73.14.4)。画素を見る間は区画を開いたままにし、閉じるのは右パネルの別の区画を開くことで行う(右パネルを閉じると 3D ビューの幅が替わり、中央の画素が動くため)。
-- 前提は書き出しの E2E と同じ: リポジトリの `packages/cli/dist`(SiteVantage のビルドが作る)と、PATH の Node(22.18 以上)。ヘルパーの子は Linux の `pgrep -f` で、型 `mask-service.*<そのケースの bundle の完全なパス>` で数える(ほかのセッションのヘルパーを数えない)。
+- プレビューと数え上げは区画「マスク」を開いている間と、マスクの編集のセッションの間だけ動く(§73.13.2・§73.14.4)。画素を見る間は区画を開いたままにし、閉じるのは右パネルの別の区画を開くことで行う(右パネルを閉じると 3D ビューの幅が替わり、中央の画素が動くため)。
+- 前提は書き出しの E2E と同じ: リポジトリの `packages/cli/dist`(SiteVantage のビルドが作る)と、PATH の Node(22.18 以上)。ヘルパーの子は `e2e/support/processes.ts` の `processesMatching` で、型 `mask-service.*<そのケースの bundle の完全なパス>` で数える(ほかのセッションのヘルパーを数えない)。書き出しの子(`mask.spec.ts` の FT-5053・FT-5054)も同じ部品で型 `export.*<出力先の完全なパス>` で数える。Linux・macOS は `pgrep -f`、Windows は PowerShell の `Get-CimInstance Win32_Process` の `ProcessId`・`ParentProcessId`・`CommandLine` を JSON で読み、コマンドラインを正規表現で見る(親子の木でなくコマンドラインで探すのは、アプリを終えた後に親を失って残った子も数えるため。UT-10009)。
 
 #### 73.17.2. 試験の部品(`e2e/support/mask.ts`)
 
 | 口 | 中身 |
 |---|---|
 | `maskService(a)`・`maskServiceKill(a)` | main の試験の口(§73.12.6)。状態と子の pid、子の SIGKILL |
-| `helperChildren(bundlePath)`・`escapeRe` | 上の型の `pgrep -f` で見つかる pid |
+| `helperChildren(bundlePath)` | 上の型で `processesMatching`(`e2e/support/processes.ts`。`escapeRe` もそこ)が見つける pid(Windows も数える) |
 | `projectOf(...volumes)` | `launchMaskBundle` の `project` に渡す、区画の列の版 3 のプロジェクト |
 | `countText(a, row)`・`recordCountTexts(a)`・`countTexts(a)`・`countTextTimes(a)` | 行の数の文。「数え中」は 1 秒ほどしか出ないので、ページの中の `MutationObserver` で文の替わりを覚えて後で読む |
 | `panoView(a)`・`enterPano(a)`・`turnTo(a, yaw, pitch)` | パノラマの表示の口(§43)、上部の切り替えで入る、口の向きと画角から割り戻したドラッグで向きを変える |

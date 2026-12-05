@@ -52,7 +52,7 @@ main(台帳・ヘルパーへ渡す区画の鍵)とレンダラ(数の行・点�
 
 #### 73.12.3. ヘルパーのホスト(`MaskServiceHost`)
 
-開いた bundle ごとに 1 つ作る(作るのは §73.12.5 の `MaskServiceBackend`)。ヘルパーを 1 つまで持ち、4 つの頼みを中継する。差し替え(同じ種類の新しい頼みが来たら前のものを `ABORTED` にする)はヘルパーが決め、ホストは取り消しと応えを中継するだけ。頼みごとの時間切れは置かない。
+開いた bundle ごとに 1 つ作る(作るのは §73.12.5 の `MaskServiceBackend`)。ヘルパーを 1 つまで持ち、4 つの頼みを中継する。差し替え(同じ種類の新しい頼みが来たら前のものを `ABORTED` にする)はヘルパーが決め、ホストは取り消しと応えを中継するだけ。頼みごとの時間切れは置かないが、応えないヘルパーから戻れるよう、起こしてから `ready` までと急ぐ頼みの応えの無い間に時間切れを置く(下の「時間切れ」)。
 
 ```ts
 new MaskServiceHost({ locate, spawn, bundlePath, panos, onState, onCounted, env? })
@@ -75,7 +75,7 @@ host.retry() / host.shutdown() / host.state / host.ledger / host.pid・host.kill
 | `idle` | 作った直後、`retry()` の後。子を起こしていない |
 | `starting` | 最初の頼みで `locate()`(`MaskTools`。§73.7)を確かめている間と、子を起こして `ready` の行を待つ間 |
 | `ready` | 子が `{ t: 'ready' }` を書いた(ヘルパーの 2 つの worker が bundle を開けた) |
-| `unavailable` | `locate()` が `ok: false`(か reject)。待っている頼みは `MASK_SERVICE_UNAVAILABLE`。次の頼みで `locate()` を確かめ直す(UT-9506) |
+| `unavailable` | `locate()` が `ok: false`(か reject)。待っている頼みは `MASK_SERVICE_UNAVAILABLE`。次の頼みで `locate()` を確かめ直す(UT-9506)。`retry()` でも `idle` に戻す(UT-10002) |
 | `stopped` | 続けて 2 回落ちた。待っている頼みと以後の頼みは `MASK_SERVICE_UNAVAILABLE` で、子を起こさない(UT-9508) |
 
 - 状態が変わったときだけ `onState` を呼ぶ。`onState`・`onCounted` が投げても握りつぶす(子の `data`・`close` の聞き手の中で呼ぶので、main の捕まえない例外にしない。UT-9516)。
@@ -87,7 +87,13 @@ host.retry() / host.shutdown() / host.state / host.ledger / host.pid・host.kill
 
 - 止めていない子の終わり(`close`・`error`・`spawn` が投げた)は「落ちた」として数を 1 足す。ヘルパーの `res` か `counted` の行を受けるたびに 0 に戻す(`ready` では戻さない)。bundle-editor は `res` だけで戻していたが、長い数え上げの途中に `counted` を受けながら 2 回落ちて止まらないよう、`counted` も数に入れる(UT-9508)。
 - 数が `MASK_SERVICE_MAX_CRASHES`(2)に達したら `stopped`。それ未満なら `starting` にして起こし直し、待っている頼みを新しい子へ送り直す。`count` は送るたびに台帳の残りで組み直し、残りが無ければ送らずに `null` で応える(UT-9510)。
-- `retry()`: `stopped` のときだけ、落ちた数を 0 に戻して `idle` にする(子は起こさない。次の頼みで起こす。UT-9509)。ほかの状態では何もしない。
+- `retry()`: `stopped` か `unavailable` のときだけ、落ちた数を 0 に戻して `idle` にする(子は起こさない。次の頼みで起こす・`locate()` を確かめ直す。レンダラは `unavailable` の間は頼まないので、「もう一度試す」でここへ戻す。UT-9509・UT-10002)。ほかの状態では何もしない。
+
+**時間切れ**(応えないヘルパーから戻る。統合の残りの直し)
+
+- 起こしてから `ready` まで: `MASK_SERVICE_READY_TIMEOUT_MS`(60 秒)の内に `ready` の行が来なければ、その子を `SIGKILL` する。`close` で落ちたと数え、起こし直す(2 回で `stopped`)。
+- 急ぐ頼み(`overlay`・`preview`・`cloudPreview`): 送った急ぐ頼み(取り消していないもの)が残っている間、`res` の行が `MASK_SERVICE_URGENT_TIMEOUT_MS`(60 秒)来なければ、その子を `SIGKILL` する(落ちたと数え、待っている頼みを新しい子へ送り直す)。時計は急ぐ頼みを送ったときに(動いていなければ)始め、`res` の行を受けるたびに測り直し、急ぐ頼みが無くなれば外す。`count` だけを待つ間は測らない(長い数え上げを止めない)。
+- 時計は子の終わり・`shutdown()` で外し、プロセスの終わりを引き留めない(`unref`)(UT-10001)。
 
 **頼みと応え**
 
@@ -104,7 +110,7 @@ host.retry() / host.shutdown() / host.state / host.ledger / host.pid・host.kill
 - `counted` の行: 子の id から頼みを引き、地点(`フォルダ名/番号`)を `imageId` に直して、送った鍵ごとに台帳へ記す(`hits` にあれば `'hit'`、無ければ `'miss'`、`error` なら `'unreadable'`)。頼みが生きていれば `onCounted(頼みの id, [{ key, status: ledger.status(key), hit, unreadable }])` を呼ぶ(`hit` は当たったときだけその `imageId`、ほかは null。`unreadable` はその地点が `error` の行だったとき真)。知らない地点は捨てる(UT-9514)。
 - `cancel()`: まだ送っていなければ捨てる。送っていれば `{ t: 'cancel', id }` を書く。どちらも `ABORTED` で reject する。数え上げは子の id の対を残し、取り消した後に届いた `counted` も台帳に記す(`onCounted` は呼ばない)。応え済みの頼みの `cancel()` は何もしない(UT-9511)。
 - JSON でない行・`fatal` の行は捨てる(`fatal` の後の `close` で落ちたと数える)。数十 MB の 1 行(重ね表示)も `LineSplitter` が塊の数 × 行の長さの写しを作らずに 1 行にする(UT-9512)。
-- 行の形は使う前に確かめ、合わない行は捨てる(古い `packages/cli/dist` を読んだときなど。統合の手順 4 の設計 §5.10 の「子がおかしくても画面を止めない」): `res` は正の整数の `id` と真偽の `ok`、`counted` は `id` と `{ dataset: 文字列, index: 整数 }` の `pano` と、文字列の並びの `hits` か オブジェクトの `error`。捨てた行は落ちた数も 0 に戻さない。ただし `ok: false` の `res` は、`error.code` が文字列でなくても、その頼みを `INTERNAL` で断る(呼ぶ側を待たせたままにしない)。`overlay` の値は `volumes`・`invalid` が配列のオブジェクト、`cloudPreview` の値は `paints`・`invalid` が配列のオブジェクトでなければ `INTERNAL`(中身は §73.15.1・§73.16.1 が確かめる)。JSON を読んだ後の振り分けは try/catch で包み、確かめの漏れも子の聞き手の外へ出さない(UT-9623)。
+- 行の形は使う前に確かめ、合わない行は捨てる(古い `packages/cli/dist` を読んだときなど。統合の手順 4 の設計 §5.10 の「子がおかしくても画面を止めない」): `res` は正の整数の `id`(`ok` が真偽でない行も、`id` があればその頼みを `INTERNAL` で断る。待たせたままにしない。UT-10000)、`counted` は `id` と `{ dataset: 文字列, index: 整数 }` の `pano` と、文字列の並びの `hits` か オブジェクトの `error`。捨てた行は落ちた数も 0 に戻さない。ただし `ok: false` の `res` は、`error.code` が文字列でなくても、その頼みを `INTERNAL` で断る(呼ぶ側を待たせたままにしない)。`overlay` の値は `volumes`・`invalid` が配列のオブジェクト、`cloudPreview` の値は `paints`・`invalid` が配列のオブジェクトでなければ `INTERNAL`(中身は §73.15.1・§73.16.1 が確かめる)。JSON を読んだ後の振り分けは try/catch で包み、確かめの漏れも子の聞き手の外へ出さない(UT-9623)。
 
 **止め方(`shutdown()`)**
 
@@ -159,7 +165,7 @@ backend.probe(): { state, pid } / backend.kill(): boolean   // 試験の口(§73
 |---|---|---|
 | `mask:count` | `maskCount(handle, request, volumes)` | 数え上げ。`request` はレンダラが付ける番号で、知らせに同じ番号が付く。数え終わったら `null` で応え、途中は知らせ |
 | `mask:count-cancel` | `maskCountCancel()` | 今の数え上げを取り消す(数えていなければ何もしない) |
-| `mask:service-retry` | `maskServiceRetry(handle)` | あきらめた(`stopped`)ヘルパーを、次の頼みで起こし直せるようにする(`host.retry()`。ホストが無い・`stopped` でなければ何もしない) |
+| `mask:service-retry` | `maskServiceRetry(handle)` | あきらめた(`stopped`)か道具の無かった(`unavailable`)ヘルパーを、次の頼みで起こし直せるようにする(`host.retry()`。ホストが無い・どちらでもなければ何もしない) |
 | `mask:service-event`(知らせ) | `onMaskService(listener)` | `MaskServiceEvent`。preload が `isMaskServiceEvent` で形を確かめてから渡す(UT-9522) |
 | `mask:preview`・`mask:preview-clear` | `maskPreview(handle, imageId, volumes)`・`maskPreviewClear(handle)` | パノラマのプレビュー(§73.14.1) |
 | `mask:overlay` | `maskOverlay(handle, imageId, volumes, coarse)` | 当たる範囲の重ね表示(§73.15.1) |
@@ -176,11 +182,11 @@ type MaskServiceEvent =
 **数え上げ(`count`)**
 
 1. 守り: `request` が 0 以上の安全な整数でない・区画が配列でない・`MASK_MAX_VOLUMES` を越える・区画が `checkedVolumeKey` を通らないは `invalidArgument`。`checkedVolumeKey(volume, occlusion)` はオブジェクトで `id` が文字列かを見て、ホストが使う計算(`maskShapeKey` と数える順の中心 `volumeCenter`)を先に通し、投げたら `invalidArgument`(鍵は作れても中心で投げる区画、たとえば面の無い垂直の区画もここで断る。UT-9532)。プレビュー・重ね表示・点群のプレビューの頼みも、ホストへ渡す前にこれを通す。区画は全部、前の数え上げの取り消しと知らせの前に確かめる(形の読めない頼みで数えている途中の頼みを取り消さない)。bundle でなければ `unsupported`、handle が今の bundle と違えば `invalidArgument`(4a と同じ。§73.3)。`extras(handle)` が null も `invalidArgument`。どれもホストを作らない(UT-9523)。
-2. 区画ごとに `maskShapeKey(volume, extras.export.occlusion)` を作り、鍵 → id の並びを覚える(1 つの鍵に id が複数あってよい)。
+2. 区画ごとに `maskShapeKey(volume, extras.export.occlusion)` を作り、鍵 → id の並びを覚える(1 つの鍵に id が複数あってよい)。同じ id の区画は最初の 1 つにまとめ、後のものは知らせにもホストへも入れない(同じ id の行を 2 つ載せない。UT-10005)。
 3. 前の数え上げを取り消す(前の頼みは `aborted`。UT-9525)。
 4. 書き出しの間(`exportBusy()`)は、ヘルパーへ送らずに `aborted`(ホストも作らない。UT-9526)。
 5. 今の bundle のホストを引く(無ければ作る)。台帳の今を `full: true` で送る(行は区画の id ごと。鍵が同じ区画は同じ値。UT-9524)。
-6. `host.count({ volumes, occlusion: extras.export.occlusion })` を頼む(鍵でまとめて台帳の残りだけを数えるのはホスト。§73.12.3)。
+6. `host.count({ volumes(id でまとめたもの), occlusion: extras.export.occlusion })` を頼む(鍵でまとめて台帳の残りだけを数えるのはホスト。§73.12.3)。
 7. `onCounted` のたびに、頼みが今のものなら `full: false` の足しを送る: 行は鍵の id ごとに `{ id, done, total, found: 当たったときだけその imageId, unreadable: その地点が読めなかったとき 1、ほかは 0 }`。取り消した頼み・前のホストの知らせは送らない(UT-9524・UT-9525)。
 8. 応え: `null`。`host.count` が同期に投げても(確かめの漏れ)、今の数え上げを残さずに `invalid` で応える(UT-9533)。ホストの誤りは `ABORTED` → `aborted`、`MASK_SERVICE_UNAVAILABLE`(道具が無い・続けて落ちた)→ `unsupported`、ほかのヘルパーの誤り → `invalid`(`toServiceError`。UT-9528)。応えを待つ間にホストが替わった(bundle を閉じた・替えた)ら `aborted`(古い応えを新しい台帳に入れない。統合の計画の Review Focus 1。UT-9527)。
 
@@ -225,13 +231,15 @@ interface MaskPanelSettings { readonly panoPreview: boolean; readonly overlay: b
 
 ```ts
 new MaskPreviewService({ bridge, mask, site, settings, pano, schedule? })
-// bridge: maskCount・maskCountCancel・maskServiceRetry(プレビューの口は §73.14.4・§73.15.2・§73.16.2)。mask: MaskService の status・volumes・tools・exportState・editing(effectiveVolumes・editingId は §73.14.4・§73.15.2)。
+// bridge: maskCount・maskCountCancel・maskServiceRetry(プレビューの口は §73.14.4・§73.15.2・§73.16.2)。mask: MaskService の status・volumes・tools・exportState・editing(effectiveVolumes・editingId は §73.14.4・§73.15.2)、
+// 省ける toolsFailed・retryTools(道具の確かめの IPC の失敗と確かめ直し)。
 // settings: panels.mask の入切(§73.14.4)。pano: 表示しているパノラマと読み直し(§73.14.4)。
 // site: { handle(), mask() }(openHandle と capabilities().mask)。schedule(run, ms): 取り消しの関数を返す時計(既定は setTimeout)
 serviceState: Signal<MaskServiceState>            // main の知らせのまま(bundle を替えると idle)
 block: Signal<MaskPreviewBlock | null>            // 'notReady' | 'stopped' | 'unavailable' | 'nodeNotFound' | 'nodeTooOld' | 'cliNotFound'
 counts: Signal<ReadonlyMap<string, MaskCount>>    // 区画の id → 数
 countFailed: Signal<boolean>
+countRunning: Signal<boolean>                     // 数え上げの頼みの応えか間引きを待っている(§73.13.3)
 setSectionOpen(open) / sync() / retry() / serviceEvent(event)
 type MaskCount =
   | { kind: 'counting'; done; total; found: readonly number[]; unreadable }
@@ -239,7 +247,7 @@ type MaskCount =
 ```
 
 - Angular の effect を持たない素の部品。app.config の工場が作り、`bridge.onMaskService` を `serviceEvent` へつなぎ(解除しない)、`effect(() => preview.sync())` と、右パネルの区画が `mask` で開いているかを `setSectionOpen` へ入れる effect(行のホバーを外す effect と同じ値)を置く。root の始めに作る(`inject(MaskPreviewService)`。UT-9550)。`sync()` は入力の signal(サイト・区画の開閉・`block`・道具・書き出し・区画の列)を読んで頼む・取り消す。何度呼んでもよい。
-- **使えない理由(`block`)**: 機能の口が偽か、状態が `ready`・`none` でなければ `notReady`。道具の確かめ(`MaskService.tools`)が `ok: false` ならその理由(無ければ `nodeNotFound`)。ヘルパーが `stopped` なら `stopped`。`unavailable`(道具の確かめは通った・まだなのに、main がヘルパーを起こせない)なら `unavailable`(理由が分からないので `nodeNotFound` に寄せず、「マスクのヘルパーを使えないため、…」と出す。UT-9565)。理由は状態の知らせと `tools()` から取り、`maskCount` の誤り(ヘルパーが使えないときも IVION のサイトと同じ `unsupported`)からは決めない(UT-9540)。
+- **使えない理由(`block`)**: 機能の口が偽か、状態が `ready`・`none` でなければ `notReady`。道具の確かめ(`MaskService.tools`)が `ok: false` ならその理由(無ければ `nodeNotFound`)。道具の確かめの IPC が失敗・reject した(`tools()` が null で `MaskService.toolsFailed` が真)なら `unavailable`(UT-10003)。ヘルパーが `stopped` なら `stopped`。`unavailable`(道具の確かめは通った・まだなのに、main がヘルパーを起こせない)なら `unavailable`(理由が分からないので `nodeNotFound` に寄せず、「マスクのヘルパーを使えないため、…」と出す。UT-9565)。理由は状態の知らせと `tools()` から取り、`maskCount` の誤り(ヘルパーが使えないときも IVION のサイトと同じ `unsupported`)からは決めない(UT-9540)。
 - **進める条件**: サイトが開いていて機能の口が真・区画「マスク」を開いているか、マスクの編集のセッションの間(`MaskService.editing`。浮かせた編集の枠で右の枠が別の区画でも続け、セッションが終わって区画を開いていなければ止める。全体のレビューの直し。UT-9633)・`block` が null・道具の確かめが `ok: true`(まだ引けていなければ待つ)・書き出していない(`exportState` が `running` でない)。この「開いている」はプレビュー・重ね表示・点群のプレビュー(§73.14.4・§73.15.2・§73.16.2)にも同じく効く。
 - **数える区画**: 保存してある区画(`MaskService.volumes`)のうち、形の読める(`maskShapeOf` が null でない)もの。形の読めない区画はヘルパーも断り、頼みの全体が `invalidArgument` になるので送らない(行に数を出さない)。区画が無ければ頼まない(UT-9536)。
 - **数え直しのきっかけ**: 区画の列を見るたびに、前に見た形(id → `MaskShape`)と `sameMaskShape` で比べ、新しい id か形の違う区画があれば数え直しの印を付けて間引きを始め直す。名前・処理だけの変更では頼まない。消えた区画の数は捨て、形の替わった区画の数もすぐ捨てる(数え直しが届くまで、行は前の形の数でなく「数え中…」。UT-9537・UT-9564)。進める条件が揃っていて印があれば、`MASK_COUNT_DEBOUNCE_MS` の後に(時計が鳴ったときに入力を読み直し、進める条件が崩れていれば頼まずに印を残す。入力が替わった直後で effect がまだ流れていないときのため。UT-9563)、その時の区画の全部を新しい番号で `maskCount(handle, request, volumes)` へ送る(数え終えた形の分は main の台帳が `full` で返す)。数えている途中に新しい形が出ても同じく間引きの後に送り直す(前の頼みは main が取り消す)。番号はアプリの間ずっと増やす。
@@ -247,15 +255,17 @@ type MaskCount =
 - **止めると続き(統合の計画の Review Focus 2)**: 進める条件が崩れたとき(区画を閉じる・書き出しが始まる・使えなくなる)、間引きの待ちを捨て、応えを待つ頼みがあれば `maskCountCancel()` を送って印を残す(待ちだけなら取り消しは送らない)。条件が戻ると、間引きの後に頼み直す(main の台帳が残りだけを数える)。取り消した頼みの後から届く知らせ・応えは捨て、数は残す(UT-9539)。
 - **応え**: 今の頼みの応えだけを採る。成功は何もしない。`aborted` は main が先に取りやめた(書き出しが始まった・bundle が替わった)もので、失敗にせず、進める条件が一度崩れた後に続きを頼む(同じ入力のまま頼み直しを繰り返さない)。ほかの失敗と reject は `countFailed` を真にし、次の新しい形で頼み直す(頼むときに偽へ戻す。UT-9541)。進める条件が崩れた間に `countFailed` が真なら印を付け、次に進められるとき(区画を開き直す・書き出しが終わる)にも試し直す(一時の失敗のまま「数えられません」を残さない。開いたままでは同じ入力で頼み直さない。UT-9634)。
 - **bundle を替える(Review Focus 1)**: handle か機能の口が替わったら、待ち・頼み・前に見た形・数・`countFailed` を捨て、`serviceState` を `idle` に戻してから入力を読み直す(前の bundle の `stopped` で止めたままにしない)。前の頼みの取り消しは送らない(main が bundle を閉じるときに止める。機能の口が偽のサイトへ IPC を出さない。UT-9542)。
-- **`retry()`**: `serviceState` が `stopped` で、機能の口が真のサイトを開いているときだけ、印を付け `countFailed` を偽にして `maskServiceRetry(handle)` を送る(応えは待たず、reject は捨てる)。main が起こし直せるようにすると `idle` を知らせ、`block` が外れて頼む(UT-9543)。
+- **`retry()`**: `block` が `stopped` か `unavailable` で、機能の口が真のサイトを開いているときだけ、印を付け `countFailed` を偽にする。道具の確かめの IPC が失敗していれば `MaskService.retryTools()` で確かめ直す(通れば `block` が外れて頼む)。ほかは `maskServiceRetry(handle)` を送る(応えは待たず、reject は捨てる)。main が起こし直せるようにすると `idle` を知らせ、`block` が外れて頼む(UT-9543・UT-10003)。
+- **`MaskService.toolsFailed`・`retryTools()`**: `maskTools` が Result の失敗か reject なら `toolsFailed` を真にする(引き直しは次の `follow` か `retryTools()`)。`retryTools()` は機能の口が真のサイトで、`tools()` が null で `toolsFailed` が真のときだけ引き直す。引き始めに偽へ戻す(UT-10003 c)。
+- **`countRunning`**: 数え上げの頼みの応えか間引きを待っている間だけ真(`sync()`・時計・応えのたびに合わせる)。道具の確かめの前・区画を閉じた・数え終えた・main の取りやめの続きを待つ間は偽(UT-10004 b)。
 
 #### 73.13.3. 行の数とヘルパーの知らせ
 
-- `maskCountText(count, block, failed)`: `block` があれば `mask.count.blocked`(「—」)、`failed` なら `mask.count.failed`(「数えられません」)、数が無ければ `mask.count.waiting`(「数え中…」)、`counting` は `mask.count.counting`(「数え中 {done} / {total}」)、`done` は写る地点が無ければ `mask.count.none`(「写らない」)、あれば `mask.count.found`(「写る {count} 枚」)。
+- `maskCountText(count, block, failed, running = true)`: `block` があれば `mask.count.blocked`(「—」)、`failed` なら `mask.count.failed`(「数えられません」)、数が無ければ、数え上げが動いている(`running`。区画の行と属性の欄は `countRunning()` を渡す)なら `mask.count.waiting`(「数え中…」)、動いていなければ `mask.count.blocked`(「—」。道具の確かめの前・数え上げを進めるものが無い間に「数え中…」を出し続けない。UT-10004 a)、`counting` は `mask.count.counting`(「数え中 {done} / {total}」)、`done` は写る地点が無ければ `mask.count.none`(「写らない」)、あれば `mask.count.found`(「写る {count} 枚」)。
 - `maskCountNotes(count, block, failed, panorama)`: 添え書きの列。使えない・失敗でなく、読めなかった地点があれば `mask.count.unreadable`(「(読めないパノラマ {count} 枚)」。写らないと見分ける)、パノラマの方式が `none` なら `mask.count.panoramaNone`(「(パノラマ: なし)」)(UT-9544)。
 - 写る地点・読めない地点が 1 つのときは単数の鍵 `mask.count.foundOne`・`mask.count.unreadableOne` を使う(英語の「In 1 panorama」。辞書に複数形のしくみが無いため。UT-9635)。
 - 区画の行(`mask-panel.ts`): 2 行目の処理の要約(`mask-summary`)の下に `mask-count`(文言と添え書きを空白でつなぐ)。形の読めない行には出さない。ツールチップは `block` の理由(`mask.count.block.<理由>`。使えるなら無し)。
-- `block` が `stopped` の間、状態の行の下に `mask-service-notice`(`mask.service.stopped`。「マスクのヘルパーが続けて止まったため、数え上げとプレビューを使えません。」)と `mask-service-retry`(`mask.service.retry`。押すと `retry()`)を出す(UT-9546)。
+- `block` が `stopped` か `unavailable` の間、状態の行の下に `mask-service-notice`(`stopped` は `mask.service.stopped`。「マスクのヘルパーが続けて止まったため、数え上げとプレビューを使えません。」、`unavailable` は `mask.service.unavailable`。「マスクのヘルパーを使えないため、数え上げとプレビューを使えません。」)と `mask-service-retry`(`mask.service.retry`。押すと `retry()`)を出す(UT-9546・UT-10009)。
 
 #### 73.13.4. 当たるパノラマの一覧
 

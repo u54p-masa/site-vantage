@@ -23,7 +23,7 @@ backend.panoPatches(handle, imageId): readonly ViewPanoPatch[] | null      // Vi
 // チャネル mask:preview(handle, imageId, volumes)・mask:preview-clear(handle)。橋の口 maskPreview・maskPreviewClear
 ```
 
-1. 守り: `imageId` が 0 以上の安全な整数でない・今の bundle の地点(`MaskBundle.panos`)に無い、区画が配列でない・`MASK_MAX_VOLUMES` を越える・`extras(handle)` が null は `invalidArgument`。区画は全部 `checkedVolumeKey`(§73.12.5)を通す(パノラマの方式が「なし」の区画も確かめる)。bundle でなければ `unsupported`、handle 違いは `invalidArgument`。どれもホストを作らない(UT-9551)。
+1. 守り: `imageId` が 0 以上の安全な整数でない・今の bundle の地点(`MaskBundle.panos`)に無い、区画が配列でない・`MASK_MAX_VOLUMES` を越える・`extras(handle)` が null は `invalidArgument`。区画は全部 `checkedVolumeKey`(§73.12.5)を通す(パノラマの方式が「なし」の区画も確かめる)。bundle でなければ `unsupported`、handle 違いは `invalidArgument`。どれもホストを作らない(UT-9551)。区画と 2D のマスクの確かめで断ったときは、その地点の前の覚えを捨ててから断る(ヘルパーの失敗と同じく、失敗の印の横に前の結果を残さない。別の地点の断りでは覚えを残す。UT-10008 a)。`host.preview` が同期に投げても、今の頼みを残さずに `invalid`(UT-10008 b)。
 2. 書き出しの間は、ヘルパーへ送らずに `aborted`。覚えはそのまま(今の表示を保つ。統合の計画の Review Focus 2。UT-9554 c)。
 3. 前のプレビューの頼みを取り消す(前の頼みは `aborted`。Review Focus 4)。覚えが別の bundle・別の地点のものなら、ここで捨てる(1 地点ぶんだけ覚える。同じ地点なら、新しい応えが届くまで前の覚えを残す。UT-9553)。
 4. 送るもの: パノラマの方式が `none` でない区画、`extras.masks2d` のうち `target` がその地点(`{ dataset: フォルダ名, index }`)のもの、`extras.export`。区画も 2D のマスクも無ければヘルパーを起こさず、空の覚えにして `changed: 0`(UT-9552)。
@@ -93,7 +93,7 @@ readNvrLevel(bytes, decoder, minWidth?, replace?: readonly LevelReplacement[]): 
 SiteVantage はキューブのパノラマのタイルをレンダラへ渡さず、main のパノラマの worker で 1 枚の正距円筒の JPEG に直して見せている(§21.3.3)。そのためキューブでは、ヘルパーのタイルをレンダラで重ねず、worker が元のタイルと差し替えてから同じ変換を通す(統合の設計 §5.7・統合の計画の決めた値)。
 
 - **main**(`ViewerService.#cubemapImage`): `.nvr` を引いた後に `panoPatches(request.handle, request.imageId)` を引き、空でない列が返れば `#decode` が `replace` として worker の頼みに入れる。段(粗い・中くらい・細かい)によらず同じ列を渡す(正距円筒の §73.14.2 と同じ)。`.nvr` と同じく写し(`bytes.slice()`)を作って transfer する(覚えは後の段の頼みでも使うので、覚えのバッファを手放さない・書き換えない)。null・空の列・deps が無い(IVION のサイト)ときは、頼みに `replace` の鍵を持たず、応えは今と 1 バイトも変わらない(UT-9555 c・UT-9577)。応えは今までどおり `{ kind: 'jpeg', … }` で、`patches` を持たない。
-- **頼みの確かめ**(worker の `isRequest`): `replace` は省くか配列で、要素は `region` が 0〜47(`LEVEL_ENTRIES.cubemap` の内)の整数、`bytes` が `Uint8Array`。どれか違えば頼みごと黙って捨てる(ほかの形の違いと同じ。UT-9573)。AI の写り込みの読み取りの worker(同じコードの別の実体)の頼みは `replace` を持たず、動きは変わらない。
+- **頼みの確かめ**(worker の `isRequest`): `replace` は省くか配列で、要素は `region` が 0〜47(`LEVEL_ENTRIES.cubemap` の内)の整数、`bytes` が `Uint8Array`。どれか違えば復号せずに `failure`(`panoCorrupt`)を返す(main の待ちを残さない。`viewPano` の形の崩れ(奇数・0 の横、`nvr` が無いなど)は同じく `failure`。世代か `requestId` が読めない・世代が古い頼みは何も返さない。ほかの種類の頼みの形の違いは今までどおり黙って捨てる。UT-9573・UT-10006)。AI の写り込みの読み取りの worker(同じコードの別の実体)の頼みは `replace` を持たず、動きは変わらない。
 - **復号**(`readNvrLevel`): `replace` が空でなければ、`minWidth`(頼まれた横)によらず一番細かい段(段 `LEVEL_COUNT − 1`。ヘルパーの返すタイルはこの段のもの)を選び、`decodeLevel` が名指しの m のエントリの代わりに `bytes` を復号する(同じ region が並べば後のもの)。region が型の段の項目の数の外(正距円筒の `.nvr` に 32 以上が来たとき)・整数でないときは null。差し替えのタイルが読めない・大きさが段と違うと、段ごと null(どちらも worker は `panoCorrupt` を返し、レンダラは前の画像のまま。UT-9574・UT-9576 b)。`replace` が無い・空なら、段の選びも復号するバイト列も今と同じ(UT-9575)。
 - **直す**: 差し替えた一番細かい段から `buildEquirect(level, width)` で頼まれた横(粗い 1,024・中くらい 2,048・細かい 4,096)の正距円筒にし、JPEG にする(UT-9576 a)。プレビューを覚えている間は、粗い段・中くらいの段の頼みでも一番細かい段の 48 枚を復号するので、プレビューの無いときより遅い(正距円筒と同じく、どの段にもプレビューを乗せるための引き換え)。
 - **確かめ**: E2E の見本(`e2e/fake-ivion`・見本の bundle)にキューブのパノラマが無いので、キューブのプレビューは単体試験(UT-9555 c・UT-9573〜UT-9577)だけで確かめている。正距円筒は FT-5058(§73.17)。実データ(キューブの bundle)での見え方・速さは確かめていない。
@@ -209,7 +209,7 @@ backend.cloudPreview(handle, volumes: { key: string; volume: Volume }[]): Promis
 
 1. 守り: 列でない・`MASK_MAX_VOLUMES` を越える・要素が `{ key: string(10 万字まで), volume }` でない・区画が `checkedVolumeKey`(§73.12.5)を通らないものは `invalidArgument`。bundle と区画のほかの中身は数え上げと同じ。どれもホストを作らない(UT-9604)。
 2. 書き出しの間は、ヘルパーへ送らずに `aborted`。前の点群のプレビューの頼みを取り消す(前の頼みは `aborted`)。区画が無ければホストを起こさずに空で応える(UT-9605 c・UT-9606)。
-3. 鍵を `id` にしてヘルパーの `cloudPreview`(core の `collectCloudPreview`。bundle の全部の点群のうち区画の中の点を集める)へ渡す。応えの塗り方は `id` を `key` に戻し、ボクセルの表(`keys`・`colors` の base64)を `Float64Array`・`Uint32Array` に直す。表は、長さが `capacity` で、`capacity` が 2 のべきで、空きの鍵(−1)を 1 つ以上持つものだけを通す(core の `lookupVoxelColor` は開番地法で空きに当たるまで回るので、空きの無い表はレンダラを止める)。合わない応えは `invalid`。`invalid`(正規化できなかった区画の鍵)はそのまま返す(UT-9605 a・b)。
+3. 鍵を `id` にしてヘルパーの `cloudPreview`(core の `collectCloudPreview`。bundle の全部の点群のうち区画の中の点を集める)へ渡す。応えの塗り方は `id` を `key` に戻し、ボクセルの表(`keys`・`colors` の base64)を `Float64Array`・`Uint32Array` に直す。表は、長さが `capacity` で、`capacity` が 2 のべき(`isPowerOfTwo`。32 ビットに切るビット演算は使わない)で、空きの鍵(−1)を 1 つ以上持つものだけを通す(core の `lookupVoxelColor` は開番地法で空きに当たるまで回るので、空きの無い表はレンダラを止める)。型付きの配列は、base64 のバイト列の長さが `capacity` × 要素の大きさと合うのを確かめてから作る(`typedFromBase64`。大きな `capacity` で先に確保しない。UT-10007)。合わない応えは `invalid`。`invalid`(正規化できなかった区画の鍵)はそのまま返す(UT-9605 a・b)。
 4. 応え: 取り消した頼み・待つ間にホストか bundle が替わった頼みは `aborted`。ホストの誤りの写しは数え上げと同じ(`toServiceError`)。`bundleClosed` は待っている頼みを取り消す(UT-9606)。覚えない(塗り方の覚えはレンダラが持つ)。
 - `registerMaskServiceIpc` は 7 本目に `mask:cloud-preview` を登録し、handle の形だけを見て区画の列をそのまま渡す(UT-9607)。preload は 2 つの引数だけを渡す(UT-9608)。
 - 取り消しのチャネルは別に持たない。空の列の `cloudPreview` が前の頼みを取り消し(前は `aborted`)、ホストを作らず起こさずに空で応える(UT-9622)。レンダラは頼みを待つ間に当てる条件が崩れたとき、これを取り消しとして送る(§73.16.2)。ヘルパーは頼みを 1 つずつ処理する(checkOutput → overlay → preview → cloudPreview の順に、種類ごとに最後の 1 つを待たせる)ので、bundle の全部の点を集める頼みを走らせたままにすると、パノラマのプレビューと重ね表示がその終わりまで待たされるため。

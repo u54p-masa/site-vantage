@@ -115,7 +115,7 @@ cases:
     expected: "a は starting・ready・starting・ready・stopped で、待っていた頼みと後の overlay・count は MASK_SERVICE_UNAVAILABLE、spawn 2。b は前が stopped(spawn 3)、後が starting。c は stopped。d は starting(spawn 3)"
   - id: UT-9509
     type: blackbox
-    title: "retry() は stopped のときだけ落ちた数を 0 に戻して idle にし、次の頼みでもう一度起こす"
+    title: "retry() は stopped のとき(unavailable も。UT-10002)落ちた数を 0 に戻して idle にし、次の頼みでもう一度起こす"
     origin: agent
     status: active
     priority: high
@@ -523,7 +523,7 @@ cases:
     expected: "数は空・状態は idle・countFailed は偽。前の知らせは捨て、取り消しは送らない。新しい bundle は handle 8・次の番号で頼む。mask 偽では頼みも取り消しも無い。stopped の後の新しい bundle は block が null で頼む"
   - id: UT-9543
     type: blackbox
-    title: "「もう一度試す」は stopped のときだけ maskServiceRetry を呼び、idle の知らせで数え直す。mask 偽では呼ばず、reject を捨てる"
+    title: "「もう一度試す」は stopped のとき maskServiceRetry を呼び(unavailable は UT-10003)、idle の知らせで数え直す。mask 偽では呼ばず、reject を捨てる"
     origin: agent
     status: active
     priority: medium

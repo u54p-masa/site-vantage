@@ -160,7 +160,7 @@ export function pinnedGridmapReader(pinned: ViewerPinStore): GridmapReader;
 #### 21.3.3. worker の `viewPano`
 
 - 要求 `{ type: 'viewPano'; generation; requestId; nvr: Uint8Array; width: number }`、応答 `{ type: 'viewPano'; requestId; jpeg: Uint8Array; width; height }`。
-- 処理: `readNvrLevel(nvr, decoder, width)` → `buildEquirect(level, width)`(段の横が width と同じ正距円筒ならそのまま)→ `encoder.encode(rgb, width, width / 2, JPEG_OPTIONS)`。読めなければ `failure`(`panoCorrupt`)。`nvr` は持ち越さない。
+- 処理: `readNvrLevel(nvr, decoder, width)` → `buildEquirect(level, width)`(段の横が width と同じ正距円筒ならそのまま)→ `encoder.encode(rgb, width, width / 2, JPEG_OPTIONS)`。読めなければ `failure`(`panoCorrupt`)。`nvr` は持ち越さない。形の崩れた要求(横が奇数・0 など)も、復号せずに `failure`(`panoCorrupt`)を返す(main の待ちを残さない。§73.14.5。UT-2914・UT-10006)。
 
 #### 21.3.4. PIN と読み手
 

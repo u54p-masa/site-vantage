@@ -275,7 +275,7 @@ cases:
     expected: "open は reject。refreshImage は今の段(粗い)をすぐ読んで setImage する"
   - id: UT-9573
     type: blackbox
-    title: "worker の viewPano の replace は配列で、region が 0〜47 の整数・bytes が Uint8Array の要素だけを受け、違えば頼みごと捨てる"
+    title: "worker の viewPano の replace は配列で、region が 0〜47 の整数・bytes が Uint8Array の要素だけを受け、違えば復号せずに failure を返す"
     origin: agent
     status: active
     priority: high
@@ -284,7 +284,7 @@ cases:
     spec_file: packages/app/test/main/ai/pano-view-replace.test.ts
     implemented: true
     input: "a. キューブの .nvr の viewPano に、replace が {}・文字列・null・[null]・region が -1・48・1.5・'1'・無い・bytes が数の配列・Uint16Array・2 つ目の要素の bytes が無いもの b. region 0 と 47 の列・空の列・replace の鍵の無い頼み"
-    expected: "a. 何も返さず、復号器を呼ばない b. 3 通とも viewPano を返す"
+    expected: "a. 頼みごとに failure(panoCorrupt)を返し、復号器を呼ばない(UT-10006) b. 3 通とも viewPano を返す"
   - id: UT-9574
     type: blackbox
     title: "readNvrLevel は差し替えがあると minWidth によらず一番細かい段を復号し、名指しのエントリだけを渡されたバイト列に替える。region が型の段の外・整数でない・差し替えの大きさが違うと null"
