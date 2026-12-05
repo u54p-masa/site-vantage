@@ -1,4 +1,4 @@
-// マスクの一覧と編集と書き出し(詳細設計 §73.4・§73.9。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414・UT-9419・UT-9420・UT-9436〜UT-9438・UT-9466〜UT-9473、mask-3.yml の UT-9492〜UT-9496、mask-5.yml の UT-9558、nvd.yml の UT-9807)。
+// マスクの一覧と編集と書き出し(詳細設計 §73.4・§73.9。単体試験仕様 test-unit/mask.yml の UT-9402〜UT-9414・UT-9419・UT-9420・UT-9436〜UT-9438・UT-9466〜UT-9473、mask-3.yml の UT-9492〜UT-9496、mask-5.yml の UT-9558、nvd.yml の UT-9807・UT-9974)。
 // bridge は作り物(応答を試験が返す)。hide は本物の HideVolumeService を、hide-volume-guest.test.ts と同じ組み立て(実物の SettingsService と NoticeService)で使う。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -763,7 +763,7 @@ describe('UT-9467 exportRun は選ぶ → (既にあるものがあれば maskOv
     await h.pick(ok(target()));
     expect(h.confirmOverwrite).not.toHaveBeenCalled();
     expect(h.maskExportStart).toHaveBeenCalledWith(5, false);
-    expect(h.mask.exportState()).toEqual({ kind: 'running', phase: null, done: 0, total: 0, aborting: false });
+    expect(h.mask.exportState()).toEqual({ kind: 'running', phase: null, done: 0, total: 0, aborting: false, format: 'bundle' });
     await h.start(ok('started'));
     expect(h.mask.exportState().kind).toBe('running');
   });
@@ -846,7 +846,7 @@ describe('UT-9470 progress は phase・done・total を写し、warning を 2 �
     const h = harness();
     await running(h);
     h.mask.exportEvent({ kind: 'progress', phase: 'transform', done: 412, total: 980 });
-    expect(h.mask.exportState()).toEqual({ kind: 'running', phase: 'transform', done: 412, total: 980, aborting: false });
+    expect(h.mask.exportState()).toEqual({ kind: 'running', phase: 'transform', done: 412, total: 980, aborting: false, format: 'bundle' });
     h.mask.exportEvent({ kind: 'warning', code: 'VOLUME_NOT_VISIBLE' });
     h.mask.exportEvent({ kind: 'warning', code: 'PROJECT_SOURCE_NAME_DIFFERS' });
     h.mask.exportEvent({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 192000 });
@@ -1336,5 +1336,34 @@ describe('UT-9807 done の format は maskExportPick の答えの kind(NVD は n
     await h.start(ok('started'));
     h.mask.exportEvent({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 1000 });
     expect(h.mask.exportState()).toMatchObject({ kind: 'done', format: 'bundle' });
+  });
+  it('bundle → nvd', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    void h.mask.exportRun();
+    await h.pick(ok(target()));
+    await h.start(ok('started'));
+    h.mask.exportEvent({ kind: 'done', outputName: 'site_masked.bundle', elapsedMs: 1000 });
+    expect(h.mask.exportState()).toMatchObject({ kind: 'done', format: 'bundle' });
+    void h.mask.exportRun();
+    await h.pick(ok({ ...target(), output: '/out/site_masked.nvd', kind: 'nvd' }));
+    await h.start(ok('started'));
+    h.mask.exportEvent({ kind: 'done', outputName: 'site_masked.nvd', elapsedMs: 1000 });
+    expect(h.mask.exportState()).toMatchObject({ kind: 'done', outputName: 'site_masked.nvd', format: 'nvd' });
+  });
+});
+
+describe('UT-9974 running の状態は書き出す入力の種類 format を持ち、done はその format を使う(届かない既定の枝を持たない。詳細設計 §75.2.3)', () => {
+  it('UT-9974 nvd の running → progress → done', async () => {
+    const h = harness();
+    await h.open(ready([hRect()]));
+    void h.mask.exportRun();
+    await h.pick(ok({ ...target(), output: '/out/site_masked.nvd', kind: 'nvd' }));
+    expect(h.mask.exportState()).toEqual({ kind: 'running', phase: null, done: 0, total: 0, aborting: false, format: 'nvd' });
+    await h.start(ok('started'));
+    h.mask.exportEvent({ kind: 'progress', phase: 'transform', done: 1, total: 2 });
+    expect(h.mask.exportState()).toEqual({ kind: 'running', phase: 'transform', done: 1, total: 2, aborting: false, format: 'nvd' });
+    h.mask.exportEvent({ kind: 'done', outputName: 'site_masked.nvd', elapsedMs: 1000 });
+    expect(h.mask.exportState()).toMatchObject({ kind: 'done', format: 'nvd' });
   });
 });

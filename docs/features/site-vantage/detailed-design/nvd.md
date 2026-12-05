@@ -62,7 +62,7 @@ core は NVD を既に読み書きできる(`Bundle.open` が中身で見分け�
 
 #### 75.2.3. 結果の行(レンダラ)
 
-- `MaskExportState` の `done` に `format: BundleKind` を足した(§73.9.1)。`MaskService` は `#exportKind: BundleKind | null` を持ち、`exportRun` の始めに `null` へ戻し、`maskExportPick` の答え(上書きの確かめを通った後)の `kind` を覚える。`exportEvent` の `done` が `format: this.#exportKind ?? 'bundle'` で入れる。`follow`(サイトが替わった)でも `null` へ戻す(前の入力の種類を次の結果の行に残さない。UT-9807)。
+- `MaskExportState` の `running` と `done` に `format: BundleKind` を足した(§73.9.1)。`exportRun` は `maskExportPick` の答え(上書きの確かめを通った後)の `kind` を `running` の `format` に入れ、`exportEvent` の `progress` はそれを残し、`done` は `running` の `format` を写す。種類は書き出しの状態だけが持つので、`follow`(サイトが替わった。`idle` に戻す)や次の `exportRun` の後に前の入力の種類は残らず、届かない既定の枝(前の `#exportKind ?? 'bundle'`)も無い(UT-9807・UT-9974。統合の残りで `#exportKind` を除いた)。
 - `mask-panel.ts` の結果の行は、`done` で `format` が `nvd` のとき(`exportNvd()`):
   - `export-result-line` の下・ボタン(`state-actions`)の前に注記の段落(`data-testid="mask-export-nvd-note"`、`mask.export.nvdNote`)を出す。色は注意の見出し(`.export-warnings summary`)と同じ `var(--muted)` で、新しい色・大きさを足さない。
   - 開くボタン(`mask-export-open`)の文を `mask.export.openNvd`(「この NVD を開く」)に、開けなかったときの知らせ(`mask-export-open-failed`)を `mask.export.openFailedNvd`(「書き出した NVD を開けませんでした」)にする。

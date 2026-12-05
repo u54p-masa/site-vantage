@@ -4,6 +4,7 @@
 # タスク 2(UT-9804〜UT-9808): 書き出しの絞り込みと既定の名前・開いた bundle の kind・結果の行の format と文言と注記(§75.2)。
 # タスク 2 で署名を替えたために書き直した既存の試験: UT-9456(pickSave の 2 つ目の引数と答えの kind)・UT-9465(exportPick の答えの kind)・UT-9490(maskOutputDialog の 3 つ目の引数)・UT-9470(done の format)・UT-9497(DONE の format と、開けなかった文の鍵を種類で替える原文)、
 # 作り物に kind・format を足しただけ(期待は変えない): UT-9397〜UT-9400・UT-9491・UT-9520(mask-backend)、UT-9527・UT-9532・UT-9554・UT-9579・UT-9580・UT-9627 と world()(service-backend・service-backend-cloud)、UT-9477・UT-9539・UT-9561。
+# 統合の残り(タスク 3): UT-9807 に bundle → nvd の向きを足し、UT-9974(running が format を持つ)を足した。running に format を足したので、UT-9467・UT-9470(mask.service)の running の期待と、mask-panel・mask-preview・mask-preview-cloud・mask-preview-cross の試験の作り物に format: 'bundle' を足した(断言の意味は変えていない)。
 # タスク 1 で書き直した既存の試験: UT-9275(NVD を断る → 開く)・UT-9309(NVD の行を外した)・UT-9262(nvd の確かめを UT-9795 へ移した)・UT-9286(unsupported の行を外した)・UT-9334(試験の文だけ)。どれも test-unit/bundle-source.yml の note に書いた。
 cases:
   - id: UT-9795
@@ -157,12 +158,12 @@ cases:
     origin: agent
     status: active
     priority: high
-    target: "src/renderer/services/mask.service.ts の MaskService(exportRun・exportEvent の done・#exportKind)"
+    target: "src/renderer/services/mask.service.ts の MaskService(exportRun・exportEvent の done・running の format)"
     design_ref: "detailed-design.md §75.2.3"
     spec_file: packages/app/test/renderer/services/mask.service.test.ts
     implemented: true
-    input: "maskExportPick が kind nvd を返した書き出しに done を送り、続けて kind bundle を返した書き出しに done を送る"
-    expected: "1 つ目の exportState は kind done・outputName site_masked.nvd・format nvd、2 つ目は format bundle"
+    input: "nvd → bundle: maskExportPick が kind nvd を返した書き出しに done を送り、続けて kind bundle を返した書き出しに done を送る。bundle → nvd: その逆の順"
+    expected: "nvd → bundle は 1 つ目の exportState が kind done・outputName site_masked.nvd・format nvd、2 つ目は format bundle。bundle → nvd は 1 つ目が format bundle、2 つ目が outputName site_masked.nvd・format nvd"
   - id: UT-9808
     type: blackbox
     title: "結果の行は NVD の書き出しなら「この NVD を開く」・開けなかった文・注記を出し、bundle なら今の文言で注記を出さない"
@@ -175,3 +176,16 @@ cases:
     implemented: true
     input: "exportState を done(format nvd)・done(format bundle)・failed にし、原文と ja・en の辞書を読む"
     expected: "exportNvd は nvd の done だけ真。原文は export-result-line の後・state-actions の前に @if (exportNvd()) で mask-export-nvd-note(mask.export.nvdNote)を出し、mask-export-open と mask-export-open-failed の文の鍵を exportNvd() で openNvd・openFailedNvd に替える。.export-nvd-note の色は var(--muted)。ja は「この NVD を開く」「書き出した NVD を開けませんでした」と注記の文、en も 3 つの文があり、mask.export.open は「この bundle を開く」のまま"
+  - id: UT-9974
+    type: blackbox
+    title: "running の状態は書き出す入力の種類 format を持ち、progress はそれを残し、done はその format を使う"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/mask.service.ts の MaskService(exportRun の running・exportEvent の progress・done)"
+    design_ref: "detailed-design.md §75.2.3"
+    spec_file: packages/app/test/renderer/services/mask.service.test.ts
+    implemented: true
+    input: "maskExportPick が kind nvd を返した書き出しで、running になった直後、progress(transform・1・2)の後、done の後の exportState"
+    expected: "running は phase null・0・0・aborting 偽・format nvd、progress の後は phase transform・1・2・format nvd、done は format nvd"
+    note: "統合の残り(段 4e のタスク 2 のレビューで後に回した「done の format: this.#exportKind ?? 'bundle' の届かない枝」を、種類を running の状態に持たせて除いた)"

@@ -249,7 +249,7 @@ describe('UT-9539 区画を閉じる・書き出しが始まると maskCountCanc
     const t = setup();
     t.tick();
     const r1 = t.lastRequest();
-    t.exportState.set({ kind: 'running', phase: null, done: 0, total: 0, aborting: false });
+    t.exportState.set({ kind: 'running', phase: null, done: 0, total: 0, aborting: false, format: 'bundle' });
     t.svc.sync();
     expect(t.bridge.maskCountCancel).toHaveBeenCalledTimes(1);
     // main は取り消した頼みを aborted で応える(数え直しの印は残る)。
@@ -444,7 +444,7 @@ describe('UT-9543 「もう一度試す」は stopped のときだけ maskServic
   });
 });
 
-const RUNNING: MaskExportState = { kind: 'running', phase: null, done: 0, total: 0, aborting: false };
+const RUNNING: MaskExportState = { kind: 'running', phase: null, done: 0, total: 0, aborting: false, format: 'bundle' };
 
 describe('UT-9559 パノラマのプレビューは、パノラマの表示・入切が入・使えるときだけ、区画・地点・入切が変わって 400 ms 静かになったら maskPreview を頼み、応えの後に refreshImage', () => {
   it('UT-9559 a. 点群の表示・入切が切の間は頼まない。パノラマへ入ると 400 ms の後に、形の読める区画だけを送る。応えの後に refreshImage', async () => {

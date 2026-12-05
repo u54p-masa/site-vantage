@@ -22,7 +22,7 @@ const CUT = (x = 0): Volume => vol('cut', x, { method: 'cut' });
 const RED = (x = 10): Volume => vol('red', x, { method: 'fill', fillColor: '#ff0000' });
 const AVG = (x = 20, id = 'avg'): Volume => vol(id, x, { method: 'fill', fillColor: 'average' });
 const BLUR = (x = 30, strengthCm = 5): Volume => vol('blur', x, { method: 'blur', strengthCm });
-const RUNNING: MaskExportState = { kind: 'running', phase: null, done: 0, total: 0, aborting: false };
+const RUNNING: MaskExportState = { kind: 'running', phase: null, done: 0, total: 0, aborting: false, format: 'bundle' };
 const flush = async (): Promise<void> => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };

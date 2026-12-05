@@ -29,6 +29,7 @@ cases:
     implemented: true
     input: "pick が null・existing []・['bundle','report'](confirmed 真)・['report'](確認が真・偽)。start が busy・unavailable・invalidArgument。区画 0 件で exportRun"
     expected: "null は start を呼ばず idle。[] は start(5, false)、['bundle','report'] で confirmed 真は確認なしで start(5, true)、['report'] は確認('report' とレポートのパス)の後、真なら start(5, true)・偽なら呼ばない。failed の code は busy・unavailable・invalidArgument で locked は偽。押せないときは pick を呼ばない"
+    note: "統合の残りで [] の running の期待に format: 'bundle' を足した(UT-9974)"
   - id: UT-9468
     type: blackbox
     title: "pick が { rejected } なら始めず、その符号の failed にする"
@@ -65,7 +66,7 @@ cases:
     implemented: true
     input: "progress(transform・412・980)、warning × 2、done。done の後の progress。次の書き出しで warning × 1 と failed"
     expected: "running の値が写る。done の warnings は届いた順の 2 件。running でない間の出来事は捨てる。次の failed の warnings は次の 1 件だけ"
-    note: "統合の手順 4e で done の期待に format: 'bundle' を足した(詳細設計 §75.2.3。NVD は UT-9807)"
+    note: "統合の手順 4e で done の期待に format: 'bundle' を足した(詳細設計 §75.2.3。NVD は UT-9807)。統合の残りで running の期待にも format: 'bundle' を足した(UT-9974)"
   - id: UT-9471
     type: blackbox
     title: "exportAbort は maskExportAbort を 1 回呼んで aborting を真にし、2 度目は呼ばない"

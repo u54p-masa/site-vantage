@@ -38,10 +38,10 @@ export interface MaskDraft {
   readonly pointCloud: VolumePointCloud;
 }
 
-/** 書き出しの状態(§73.9.1)。warnings は CLI の注意の符号(届いた順)。done の format は入力の中身の種類(結果の行の文言と注記を替える。詳細設計 §75.2)。 */
+/** 書き出しの状態(§73.9.1)。warnings は CLI の注意の符号(届いた順)。running・done の format は入力の中身の種類(running が持ち、done へ写す。結果の行の文言と注記を替える。詳細設計 §75.2)。 */
 export type MaskExportState =
   | { readonly kind: 'idle' }
-  | { readonly kind: 'running'; readonly phase: MaskExportPhase | null; readonly done: number; readonly total: number; readonly aborting: boolean }
+  | { readonly kind: 'running'; readonly phase: MaskExportPhase | null; readonly done: number; readonly total: number; readonly aborting: boolean; readonly format: BundleKind }
   | { readonly kind: 'done'; readonly outputName: string; readonly elapsedMs: number; readonly warnings: readonly string[]; readonly format: BundleKind }
   | { readonly kind: 'aborted' }
   | { readonly kind: 'failed'; readonly code: string; readonly warnings: readonly string[] };
@@ -222,8 +222,6 @@ export class MaskService {
   #warnings: string[] = [];
   /** running に入った回数(取り消しの失敗を、同じ書き出しのときだけ戻すため)。 */
   #exportSeq = 0;
-  /** 今の書き出しの入力の中身の種類(exportRun が maskExportPick の答えから覚え、done に入れる。exportRun の始めとサイトが替わったときに忘れる。詳細設計 §75.2)。 */
-  #exportKind: BundleKind | null = null;
   /** 「書き出し…」を押せない理由(押せれば null。§73.9.1)。 */
   readonly exportBlock: Signal<MaskExportBlock | null>;
   /** 追加・編集・削除を始められるか(status が none か ready、hide.canStart() が真、書き出しの錠が無い。§73.9.1)。 */
@@ -299,9 +297,7 @@ export class MaskService {
     this.#outlined.set(new Set());
     this.#hoverId.set(null);
     // サイトが替わる前に main が書き出しを止めている(§73.8.5)。後から届く出来事は running でないので捨てる。
-    // 前の入力の種類を次の結果の行に残さない(詳細設計 §75.2)。
     this.#setExport({ kind: 'idle' });
-    this.#exportKind = null;
     if (site !== null && site.mask) this.#askTools();
     this.#reload();
   }
@@ -785,7 +781,6 @@ export class MaskService {
     const site = this.#site;
     if (site === null || this.exportBlock() !== null) return;
     const generation = this.#generation;
-    this.#exportKind = null;
     this.#starting.set(true);
     try {
       const picked = await this.#deps.bridge.maskExportPick(site.handle);
@@ -808,9 +803,8 @@ export class MaskService {
         const ok = await this.#deps.confirmOverwrite(ask, paths);
         if (!ok || generation !== this.#generation) return;
       }
-      this.#exportKind = target.kind;
-      // 始める前に running にする(maskExportStart の応えより先に届く出来事を受けるため)。
-      this.#setExport({ kind: 'running', phase: null, done: 0, total: 0, aborting: false });
+      // 始める前に running にする(maskExportStart の応えより先に届く出来事を受けるため)。入力の種類は running が持つ(詳細設計 §75.2)。
+      this.#setExport({ kind: 'running', phase: null, done: 0, total: 0, aborting: false, format: target.kind });
       const started = await this.#deps.bridge.maskExportStart(site.handle, target.existing.length > 0);
       if (generation !== this.#generation || this.#exportState().kind !== 'running') return;
       if (!started.ok) this.#setExport({ kind: 'failed', code: started.error.kind, warnings: [] });
@@ -871,7 +865,7 @@ export class MaskService {
         this.#warnings.push(event.code);
         break;
       case 'done':
-        this.#setExport({ kind: 'done', outputName: event.outputName, elapsedMs: event.elapsedMs, warnings: [...this.#warnings], format: this.#exportKind ?? 'bundle' });
+        this.#setExport({ kind: 'done', outputName: event.outputName, elapsedMs: event.elapsedMs, warnings: [...this.#warnings], format: state.format });
         break;
       case 'aborted':
         this.#setExport({ kind: 'aborted' });
