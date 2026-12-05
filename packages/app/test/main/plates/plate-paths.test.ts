@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { instanceDbDir, instanceIdOfMark, isPlateUuid, removedMarkPath, runWorkDir, siteDbPath, workRoot } from '../../../src/main/plates/plate-paths.ts';
+import { instanceDbDir, instanceIdOfMark, isPlateInstanceId, isPlateUuid, removedMarkPath, runWorkDir, siteDbPath, workRoot } from '../../../src/main/plates/plate-paths.ts';
 import { ALL_FILTER } from '../../../src/main/plates/plate-query.ts';
 import { Core, INSTANCE_ID, useTmp } from './plate-fixture.ts';
 
@@ -54,5 +54,37 @@ describe('UT-W1048 plate-paths.ts の分岐', () => {
     expect(runWorkDir('/u', INSTANCE_ID)).toEqual({ ok: true, value: join(workRoot('/u'), INSTANCE_ID) });
     expect(runWorkDir('/u', '../x').ok).toBe(false);
     expect(isPlateUuid(1)).toBe(false);
+  });
+});
+
+const KEY = `bundle-${'0'.repeat(32)}`;
+const BAD_KEYS = [`bundle-${'A'.repeat(32)}`, `bundle-${'0'.repeat(31)}`, 'bundle-../x', `../${KEY}`, `${KEY}/x`, `bundle-${'0'.repeat(33)}`];
+
+describe('UT-9890 siteDbPath は bundle の記録の鍵を受ける', () => {
+  it('記録の鍵がパスになる', () => {
+    expect(siteDbPath('/u', KEY, 1)).toEqual({ ok: true, value: join('/u', 'plates', 'db', KEY, '1.sqlite') });
+    expect(isPlateInstanceId(KEY)).toBe(true);
+  });
+});
+
+describe('UT-9891 instanceDbDir・removedMarkPath・instanceIdOfMark も記録の鍵を受ける', () => {
+  it('鍵を受け、印から鍵を読み戻す', () => {
+    expect(instanceDbDir('/u', KEY)).toEqual({ ok: true, value: join('/u', 'plates', 'db', KEY) });
+    expect(removedMarkPath('/u', KEY)).toEqual({ ok: true, value: join('/u', 'plates', 'db', `${KEY}.removed`) });
+    expect(instanceIdOfMark(`${KEY}.removed`)).toBe(KEY);
+  });
+});
+
+describe('UT-9892 記録の鍵に似た他の形は拒む', () => {
+  it('大文字・短い・長い・相対パスは invalidArgument(印は null)', () => {
+    for (const id of BAD_KEYS) {
+      const bad = { ok: false, error: { kind: 'invalidArgument' } };
+      expect(siteDbPath('/u', id, 1), id).toEqual(bad);
+      expect(instanceDbDir('/u', id), id).toEqual(bad);
+      expect(removedMarkPath('/u', id), id).toEqual(bad);
+      expect(instanceIdOfMark(`${id}.removed`), id).toBeNull();
+      expect(isPlateInstanceId(id), id).toBe(false);
+    }
+    expect(runWorkDir('/u', KEY).ok).toBe(false);
   });
 });
