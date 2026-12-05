@@ -1,7 +1,11 @@
 // plate-run.ts(詳細設計 §16.12、機能設計 §15.2・§15.12)。偽の bridge・プレートの worker・点の読み取りで段取り・ここまでで終える・取り消し・失敗を見る。
 import { describe, expect, it } from 'vitest';
 import { err, ok } from '../../../src/shared/result.ts';
-import { PLATE_WORKER_GRACE_MS, bothReadersFailed, croppableShape, readFailureOf, shrinkPlateRadius } from '../../../src/renderer/plates/plate-run.ts';
+import { planOverlapGrid } from '../../../src/shared/overlap-grid.ts';
+import type { WinnerTable } from '../../../src/shared/overlap-table.ts';
+import type { OverlapJudge } from '../../../src/renderer/view/cloud-overlap.ts';
+import type { PlateRequest } from '../../../src/renderer/plates/plate-protocol.ts';
+import { PlateRun, PLATE_WORKER_GRACE_MS, bothReadersFailed, croppableShape, readFailureOf, shrinkPlateRadius } from '../../../src/renderer/plates/plate-run.ts';
 import { PLANE, RUN_ID, failed, flush, plateHarness, plateTarget, reading } from './plate-run-fakes.ts';
 
 /** 条件が立つまで待つ(macrotask を挟む)。 */
@@ -428,5 +432,50 @@ describe('UT-W1063 plate-run.ts の分岐', () => {
     const cyl = { kind: 'cylinder' as const, center: [0, 0, 0] as const, n: [1, 0, 0] as const, axis: [0, 0, 1] as const, axisPoint: [0, 0, 0] as const, radius: 0.05, tRange: [0, 0.2] as const, phiRange: [-1, 1] as const, fitted: true };
     expect(croppableShape(cyl)).toBe(true);
     expect(croppableShape({ ...cyl, radius: 3 })).toBe(false);
+  });
+});
+
+// ---- 重なりの整理が入のとき、負けの点は位置の推定に渡さない(統合の手順 6 の設計 §5.2。UT-9863・UT-9864) ----
+
+/** x が 0〜1 の升にある点は、別のデータセット(99)が勝つ升の負けの点になる。 */
+const LOSER_JUDGE: OverlapJudge = {
+  generation: 1,
+  grid: planOverlapGrid([{ min: [0, -1, -1], max: [1, 1, 1] }])!,
+  table: { size: 1, get: () => 99, keeps: () => false, heightsAt: () => 0xffff_ffff } as unknown as WinnerTable,
+};
+
+/** 読んだノードの点を x = 0.2・5.0・0.8・6.0 の 4 点にして実行し、worker へ渡った node の通知を返す。 */
+async function runWithFourPoints(overlapJudge: (() => OverlapJudge | null) | undefined): Promise<Extract<PlateRequest, { type: 'node' }>[]> {
+  const h = plateHarness({ targets: [plateTarget(11)] });
+  h.state.sightings = () => 1;
+  const xs = [0.2, 5.0, 0.8, 6.0];
+  const reader = { ...h.deps.reader, decode: () => Promise.resolve(ok({ points: 4, positions: new Float32Array(xs.flatMap((x) => [x, 0, 0])), colors: new Uint8Array(0), indices: null })) };
+  const deps = { ...h.deps, reader, ...(overlapJudge === undefined ? {} : { overlapJudge }) };
+  await new PlateRun(deps, h.input).run();
+  return h.w.posted.filter((m): m is Extract<PlateRequest, { type: 'node' }> => m.type === 'node');
+}
+
+describe('UT-9863 重なりの整理が入のとき、位置の推定に渡す点から負けの点が除かれ、元の番号が残る', () => {
+  it('4 点のうち負け 2 点(x = 0.2・0.8)を除いた 2 点と、その元の番号 1・3 が worker へ渡る', async () => {
+    const nodes = await runWithFourPoints(() => LOSER_JUDGE);
+    expect(nodes.length).toBeGreaterThan(0);
+    for (const m of nodes) {
+      expect([...m.positions]).toEqual([5, 0, 0, 6, 0, 0]);
+      expect([...m.indices!]).toEqual([1, 3]);
+    }
+  });
+});
+
+describe('UT-9864 重なりの整理が切(判定の口が無い・null)なら、点は全部渡る', () => {
+  it.each([
+    ['判定の口が無い', undefined],
+    ['判定が null', () => null],
+  ])('%s', async (_name, overlapJudge) => {
+    const nodes = await runWithFourPoints(overlapJudge);
+    expect(nodes.length).toBeGreaterThan(0);
+    for (const m of nodes) {
+      expect(m.positions).toHaveLength(12);
+      expect(m.indices).toBeNull();
+    }
   });
 });

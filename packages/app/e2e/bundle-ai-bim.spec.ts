@@ -41,7 +41,6 @@ async function launch(caseId: string, install: (dir: string) => FakeInstall, o: 
   return opened;
 }
 
-/** 同じ bundle の行を開き直して落ち着くのを待つ(起こし直した後)。 */
 /** 部屋のサイト(偽 IVION の BIM の部屋。点の間隔 2 cm)を bundle の zip に詰める(sample-bundle.ts と同じ形。階は 1F の 1 つ)。 */
 function bimRoomBundle(): Buffer {
   const room = bimRoomSite({ objects: false, spacing: 0.02 });
@@ -70,6 +69,7 @@ function bimRoomBundle(): Buffer {
   return Buffer.from(zipSync(input));
 }
 
+/** 同じ bundle の行を開き直して落ち着くのを待つ(起こし直した後)。 */
 async function reopen(a: AppHandle): Promise<void> {
   await a.openLeftSection('site');
   await expect(bundleRow(a)).toHaveCount(1);
@@ -139,6 +139,8 @@ test('FT-5088 b パノラマの無い bundle で AI のラベル付けの区画�
   await expect(a.testId('ai-label-section')).toBeVisible();
   await expect(a.testId('ai-label-list-empty')).toBeVisible({ timeout: WAIT_MS });
   await expect(a.testId('ai-label-row')).toHaveCount(0);
+  await expect(a.testId('ai-label-list-error')).toHaveCount(0);
+  await expect(a.testId('ai-label-section')).toHaveAttribute('data-state', 'usable');
   await expect(a.testId('bundle-open-error')).toHaveCount(0);
   await a.shot('no-pano');
   expect(await watch.offenders()).toEqual([]);

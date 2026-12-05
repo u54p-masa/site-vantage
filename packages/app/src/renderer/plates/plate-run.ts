@@ -23,6 +23,8 @@ import {
 import { nextReadIndex } from '../../shared/plate-cluster.ts';
 import type { PlateRunProbe } from '../../shared/test-probe.ts';
 import type { ErrorKind, Result, ResultError } from '../../shared/result.ts';
+import { withoutOverlapLosers } from '../volume/overlap-drop.ts';
+import type { OverlapJudge } from '../view/cloud-overlap.ts';
 import { FullResReader, failureOf, type FullResDeps, type FullResSource, type PlannedNode } from '../volume/full-res-reader.ts';
 import { HELD_BYTES_PER_POINT } from '../ai/label-core.ts';
 import { orderPanoramas } from '../ai/pano-order.ts';
@@ -49,6 +51,8 @@ export interface PlateRunDeps {
   nextRequestId(): number;
   /** 試験で差し替える(既定は setTimeout)。戻りの関数で止める。 */
   setTimer?(fn: () => void, ms: number): () => void;
+  /** 重なりの整理が入のとき、位置の推定に渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。無ければ除かない。 */
+  overlapJudge?(): OverlapJudge | null;
   /** worker の上限(試験で差し替える)。 */
   readonly limits?: PlateLimits;
   /** 状態と進捗が変わった。 */
@@ -651,8 +655,10 @@ export class PlateRun {
       filter,
       {
         ...this.#deps.reader,
-        sink: (node) => {
+        sink: (read) => {
           if (this.#signal.aborted || this.#worker === null) return Promise.resolve(false);
+          // 重なりの整理が入のとき、負けの点は描かれないので位置の推定にも渡さない(元の番号は保つ)。
+          const node = withoutOverlapLosers(read, sources[read.dataset]!, this.#deps.overlapJudge?.() ?? null);
           const transfer: ArrayBuffer[] = [node.positions.buffer as ArrayBuffer];
           if (node.indices !== null && node.indices.buffer !== node.positions.buffer) transfer.push(node.indices.buffer as ArrayBuffer);
           this.#post({ type: 'node', generation, dataset: sources[node.dataset]!.id, name: node.name, nodeMin: node.nodeMin, positions: node.positions, indices: node.indices }, transfer);

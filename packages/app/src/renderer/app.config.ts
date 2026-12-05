@@ -85,6 +85,10 @@ import { Model3dUiState } from './app/model3d/model3d-ops-panel.ts';
 import { ViewPresetService } from './services/view-preset.service.ts';
 import { viewPresetPort } from './services/view-preset-ports.ts';
 import type { Object3D } from 'three';
+import type { OverlapJudge } from './view/cloud-overlap.ts';
+
+/** 重なりの整理が入のときだけ判定を返す(AI・プレート・BIM・メッシュ・タイル化メッシュが負けの点を除くのに共通で使う。統合の手順 6 の設計 §5.2)。 */
+const overlapJudgeOf = (overlap: CloudOverlapService) => (): OverlapJudge | null => (overlap.enabled() ? overlap.judge() : null);
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -573,7 +577,7 @@ export const appConfig: ApplicationConfig = {
                     }),
                 },
                 // 重なりの整理が入のとき、写しに渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
-                overlapJudge: () => (overlap.enabled() ? overlap.judge() : null),
+                overlapJudge: overlapJudgeOf(overlap),
                 createWorker: () => new Worker(new URL('./ai/label.worker.ts', import.meta.url), { type: 'module' }),
                 workRoot: () => navigator.storage.getDirectory(),
                 zip: streamZip,
@@ -628,7 +632,7 @@ export const appConfig: ApplicationConfig = {
           });
         // 重なりの整理が入のとき、メッシュ化に渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
         const overlap = inject(CloudOverlapService);
-        const overlapJudge = () => (overlap.enabled() ? overlap.judge() : null);
+        const overlapJudge = overlapJudgeOf(overlap);
         const readerDeps = (view: ReaderView): Omit<FullResDeps, 'sink' | 'progress'> => ({
           loadProxy: (d, n, p, s) => site.nodeLoader.loadProxy(d, n, p, s),
           readNodeBytes: (d, n, p, s) => site.readNodeBytes(d, n, p, s),
@@ -728,7 +732,7 @@ export const appConfig: ApplicationConfig = {
                 bridge: api,
                 reader: readerDeps(view),
                 // 重なりの整理が入のとき、当てはめに渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
-                overlapJudge: () => (overlap.enabled() ? overlap.judge() : null),
+                overlapJudge: overlapJudgeOf(overlap),
                 zip: streamZip,
                 createWorker: () => new Worker(new URL('./bim/bim.worker.ts', import.meta.url), { type: 'module' }),
                 newRequestId: () => crypto.randomUUID(),
@@ -784,7 +788,7 @@ export const appConfig: ApplicationConfig = {
           });
         // 重なりの整理が入のとき、メッシュ化に渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
         const overlap = inject(CloudOverlapService);
-        const overlapJudge = () => (overlap.enabled() ? overlap.judge() : null);
+        const overlapJudge = overlapJudgeOf(overlap);
         const readerDeps = (view: ReaderView): Omit<FullResDeps, 'sink' | 'progress'> => ({
           loadProxy: (d, n, p, sg) => site.nodeLoader.loadProxy(d, n, p, sg),
           readNodeBytes: (d, n, p, sg) => site.readNodeBytes(d, n, p, sg),
@@ -876,6 +880,7 @@ export const appConfig: ApplicationConfig = {
         const groups = inject(PlateGroupsService);
         const aiLabel = inject(AiLabelService);
         const instances = inject(InstanceService);
+        const overlap = inject(CloudOverlapService);
         let requestId = 1;
         const service = new PlateService({
           status: () => status.status(),
@@ -904,6 +909,8 @@ export const appConfig: ApplicationConfig = {
                       signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
                     }),
                 },
+                // 重なりの整理が入のとき、位置の推定に渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
+                overlapJudge: overlapJudgeOf(overlap),
                 createWorker: () => new Worker(new URL('./plates/plate.worker.ts', import.meta.url), { type: 'module' }),
                 nextRequestId: () => requestId++,
                 changed,
