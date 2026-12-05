@@ -473,7 +473,7 @@ describe('UT-9477 running → 段の名前・棒・[取り消し]。done → フ
     expect(running).toContain('<div class="bar" [class.indeterminate]="r.total === 0"><div class="fill" [style.width.%]="r.total === 0 ? null : (r.done / r.total) * 100"></div></div>');
     expect(running).toMatch(/@if \(r\.total > 0\) \{\s*<span class="export-count" data-testid="mask-export-count">\{\{ i18n\.t\('mask\.export\.count', \{ done: r\.done, total: r\.total \}\) \}\}<\/span>/);
     expect(running).toContain(`data-testid="mask-export-abort" [disabled]="r.aborting" (click)="mask.exportAbort()">{{ i18n.t('mask.export.abort') }}`);
-    const r = { kind: 'running', phase: 'transform', done: 412, total: 980, aborting: false } as const;
+    const r = { kind: 'running', phase: 'transform', done: 412, total: 980, aborting: false, format: 'bundle' } as const;
     expect(panel.phaseText(r)).toBe('mask.export.runningPhase{"phase":"mask.export.phase.transform"}');
     expect(panel.phaseText({ ...r, phase: null })).toBe('mask.export.running');
     // idle は何も出さない。

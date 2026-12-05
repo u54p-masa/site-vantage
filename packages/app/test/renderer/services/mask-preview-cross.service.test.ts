@@ -346,7 +346,7 @@ describe('UT-9634 失敗した数え上げは、区画を開き直す・書き�
     expect(t.svc.countFailed()).toBe(false);
     t.counts[1]!.resolve(err('invalid'));
     await flush();
-    t.exportState.set({ kind: 'running', phase: null, done: 0, total: 0, aborting: false });
+    t.exportState.set({ kind: 'running', phase: null, done: 0, total: 0, aborting: false, format: 'bundle' });
     t.svc.sync();
     t.exportState.set({ kind: 'idle' });
     t.svc.sync();

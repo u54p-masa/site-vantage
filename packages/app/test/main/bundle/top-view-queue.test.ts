@@ -186,3 +186,42 @@ describe('UT-9838 shutdown の後は残りを作らず get が null で、failed
     expect(await queue.get(0)).toBeNull();
   });
 });
+
+describe('UT-9972 failed が投げても処理されない拒否にせず、次の位置へ進む(詳細設計 §76.2.1)', () => {
+  it('UT-9972 empty と cloud の知らせで投げる', async () => {
+    const rejections: unknown[] = [];
+    const onRejection = (reason: unknown): void => void rejections.push(reason);
+    process.on('unhandledRejection', onRejection);
+    try {
+      const host = new FakeHost();
+      const calls: [number, string][] = [];
+      const queue = new TopViewQueue({
+        positions: [0, 1, 2],
+        prepare: async (p) => {
+          if (p === 1) throw new Error('解凍の失敗');
+          return data(p);
+        },
+        host,
+        failed: (p, reason) => {
+          calls.push([p, reason]);
+          throw new Error('知らせの失敗');
+        },
+      });
+      queue.start();
+      await tick();
+      host.answer({ t: 'empty' });
+      await tick();
+      await tick();
+      host.answer(DONE);
+      expect(await queue.get(0)).toBeNull();
+      expect(await queue.get(1)).toBeNull();
+      expect(await queue.get(2)).not.toBeNull();
+      await tick();
+      await tick();
+      expect(calls).toEqual([[0, 'empty'], [1, 'cloud']]);
+      expect(rejections).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onRejection);
+    }
+  });
+});

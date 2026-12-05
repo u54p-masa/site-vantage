@@ -62,7 +62,7 @@ core は NVD を既に読み書きできる(`Bundle.open` が中身で見分け�
 
 #### 75.2.3. 結果の行(レンダラ)
 
-- `MaskExportState` の `done` に `format: BundleKind` を足した(§73.9.1)。`MaskService` は `#exportKind: BundleKind | null` を持ち、`exportRun` の始めに `null` へ戻し、`maskExportPick` の答え(上書きの確かめを通った後)の `kind` を覚える。`exportEvent` の `done` が `format: this.#exportKind ?? 'bundle'` で入れる。`follow`(サイトが替わった)でも `null` へ戻す(前の入力の種類を次の結果の行に残さない。UT-9807)。
+- `MaskExportState` の `running` と `done` に `format: BundleKind` を足した(§73.9.1)。`exportRun` は `maskExportPick` の答え(上書きの確かめを通った後)の `kind` を `running` の `format` に入れ、`exportEvent` の `progress` はそれを残し、`done` は `running` の `format` を写す。種類は書き出しの状態だけが持つので、`follow`(サイトが替わった。`idle` に戻す)や次の `exportRun` の後に前の入力の種類は残らず、届かない既定の枝(前の `#exportKind ?? 'bundle'`)も無い(UT-9807・UT-9974。統合の残りで `#exportKind` を除いた)。
 - `mask-panel.ts` の結果の行は、`done` で `format` が `nvd` のとき(`exportNvd()`):
   - `export-result-line` の下・ボタン(`state-actions`)の前に注記の段落(`data-testid="mask-export-nvd-note"`、`mask.export.nvdNote`)を出す。色は注意の見出し(`.export-warnings summary`)と同じ `var(--muted)` で、新しい色・大きさを足さない。
   - 開くボタン(`mask-export-open`)の文を `mask.export.openNvd`(「この NVD を開く」)に、開けなかったときの知らせ(`mask-export-open-failed`)を `mask.export.openFailedNvd`(「書き出した NVD を開けませんでした」)にする。
@@ -88,14 +88,15 @@ core は NVD を既に読み書きできる(`Bundle.open` が中身で見分け�
 #### 75.3.1. 見本と起こし方
 
 - 見本の NVD は `makeSampleNvd`(§75.1.7)。E2E(`e2e/nvd.spec.ts`)は作業フォルダの `bundles/sample-site.nvd` に書いて「bundle を開く」で開く(`launchWithBundle` の `fileName`)。
-- マスクを使うケースは `e2e/support/mask.ts` の `launchMaskBundle(caseId, { nvd: {} })`。`MaskBundleOptions.nvd?: { readonly gridmap?: boolean }` を渡すと、見本の bundle の代わりに `makeSampleNvd(nvd)` を `sample-site.nvd` として書き、出力の既定を `out/masked.nvd` にする。見本の NVD のパノラマの段は常に `'doubling'` なので、`nvd` を渡したときは `panoLevels` を見ない。
+- マスクを使うケースは `e2e/support/mask.ts` の `launchMaskBundle(caseId, { nvd: {} })`。`MaskBundleOptions.nvd?: { readonly gridmap?: boolean }` を渡すと、見本の bundle の代わりに `makeSampleNvd(nvd)` を `sample-site.nvd` として書き、出力の既定を `out/masked.nvd` にする。見本の NVD のパノラマの段は常に `'doubling'` なので、`nvd` と `panoLevels` を一緒に渡すと(黙って捨てずに)投げる。
+- コンソールの `error` の行と捕まえられなかった例外は、`AppHandle.consoleErrors`(`e2e/support/app.ts`。起こしている途中のウィンドウが出た時から、起動をまたいで覚える)で見る。地図の口は `e2e/support/floor-map.ts` の `mapProbe`(§76.3)。
 - 同じ所の `maskJsonPath`(隣のプロジェクトのファイルのパス)は、core の `defaultProjectPath` と同じに `.bundle`・`.nvd` を外す(`/\.(?:bundle|nvd)$/i`。§75.1.6)。`sample-site.nvd` → `sample-site.mask.json`。`.bundle` の答えは今までと同じ。
 
 #### 75.3.2. E2E の判定(FT-5079〜FT-5083)
 
 | ID | 見ること | 判定 |
 |---|---|---|
-| FT-5079 | 開く・階 0 のサイト | bundle の行の名前が `sample-site`・開けない理由が出ない・データセットの行が 1 つ(`見本の NVD`)で点群が描かれる。地図のペインの口 `floorMap()` が `state: 'ready'`・`floors: 0`・`floor: null`・`reason: null`・`drawn.maps` が 1(上面図。解凍の後にできるので `drawn.maps` を待つ。§76)。クロップの吹き出しを開いて閉じられ、階のモードの階の選び(`crop-floor`)は選択肢が「階なし」1 つで押せず、階の読み込みの失敗(`crop-floor-failed`)が出ない。ドールハウス表示を入れて切れ、`enterPano` でパノラマへ入れる。レンダラのコンソールに `error` の行と捕まえられなかった例外が無い |
+| FT-5079 | 開く・階 0 のサイト | bundle の行の名前が `sample-site`・開けない理由が出ない・データセットの行が 1 つ(`見本の NVD`)で点群が描かれる。地図のペインの口 `floorMap()` が `state: 'ready'`・`floors: 0`・`floor: null`・`reason: null`・`drawn.maps` が 1(上面図。解凍の後にできるので `drawn.maps` を待つ。§76)。クロップの吹き出しを開いて閉じられ、階のモードの階の選び(`crop-floor`)は選択肢が「階がありません」(`cropMode.noFloors`)1 つで押せず、階の読み込みの失敗(`crop-floor-failed`)が出ない。ドールハウス表示を入れて切れ、`enterPano` でパノラマへ入れる。レンダラのコンソールに `error` の行と捕まえられなかった例外が無い |
 | FT-5080 | 占有地図のある NVD(`gridmap: true`) | `floorMap()` の `reason` が null・`drawn.maps` が 1・`drawn.panos` が 3 件。コンソールに `error` の行が無い |
 | FT-5081 | 編集とプロジェクトのファイル | 区画を 1 つ置いて保存すると `sample-site.mask.json` の `source.serial` が `SAMPLE_NVD_UUID`・`source.fileName` が `sample-site.nvd`。行に「写る N 枚」(N ≥ 1。マスクのヘルパーが NVD で数える)。起こし直して開くと行が残っている |
 | FT-5082 | 重なりの整理 | 吹き出しの `cloud-overlap` が入、口 `overlap()` が `done`・100 %・`dropped` 0(データセット 1 つなので数えない。§74.2)。`.overlap.` を含むファイルを書かない |
@@ -103,4 +104,4 @@ core は NVD を既に読み書きできる(`Bundle.open` が中身で見分け�
 
 #### 75.3.3. 階の無いサイトで直した所
 
-- 直す所は無かった(FT-5079・FT-5080 が確かめ)。階も占有地図も無い NVD で、地図のペインは上面図を出し(段 4e までは `noMap`。上面図は §76)、クロップの階の選び(「階なし」で押せない)・ドールハウス表示・パノラマの印とパノラマの表示は例外なく動いた。占有地図のある NVD では今のまま占有地図とパノラマの印を描いた。
+- 直す所は無かった(FT-5079・FT-5080 が確かめ)。階も占有地図も無い NVD で、地図のペインは上面図を出し(段 4e までは `noMap`。上面図は §76)、クロップの階の選び(選択肢は「階がありません」だけで押せない)・ドールハウス表示・パノラマの印とパノラマの表示は例外なく動いた。占有地図のある NVD では今のまま占有地図とパノラマの印を描いた。

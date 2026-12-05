@@ -127,7 +127,7 @@
 | `kind` | とき | 持つ値 |
 |---|---|---|
 | `idle` | 始める前・× で消した後・サイトが替わった後 | なし |
-| `running` | `maskExportStart` を呼ぶ直前から、`done`・`aborted`・`failed` が届くまで | `phase`(届くまで null)・`done`・`total`・`aborting` |
+| `running` | `maskExportStart` を呼ぶ直前から、`done`・`aborted`・`failed` が届くまで | `phase`(届くまで null)・`done`・`total`・`aborting`・`format`(入力の種類。§75.2) |
 | `done` | `done` の出来事 | `outputName`・`elapsedMs`・`warnings`・`format`(入力の種類。§75.2) |
 | `aborted` | `aborted` の出来事 | なし |
 | `failed` | `failed` の出来事、出力先を断られた(`rejected`)、`maskExportStart` が `'busy'`・`'unavailable'`・失敗 | `code`・`warnings` |

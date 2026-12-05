@@ -1,5 +1,7 @@
 // 簡易物理の機能試験(e2e/model-physics.spec.ts・model-physics-ops.spec.ts・model-physics-ops-2.spec.ts)の共通の補助。
 // 前半は model-physics.spec.ts から切り出した口の読み方・置き方・ドラッグ、後半は機能試験仕様 §2.19 の手順 PH・PC・PD・PS・PR・判定 J・口 PHY。
+import { existsSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { type Locator, expect } from '@playwright/test';
 import { RENDERER_MODEL3D_EXPRESSION, type Model3dProbe, type PhysicsProbe, type PickProbe } from '../src/shared/test-probe.ts';
 import type { FakeIvion } from './fake-ivion/server.ts';
@@ -14,6 +16,28 @@ export interface ProbeCrop {
 }
 export type Px = { x: number; y: number };
 export type Vec3 = readonly [number, number, number];
+
+/**
+ * 簡易物理の索引のファイル(<userData>/model-physics/<インスタンス ID か記録の鍵>/<サイトの鍵>.bin。詳細設計 §65.5.2)の、置き場からの相対パスごとの更新の時刻と大きさ。
+ * under を渡せばその下だけ(bundle の記録の鍵など)。作り直すと書き直されるので、開き直して読んだだけのときは同じになる(FT-4701・FT-5097)。
+ */
+export function physicsIndexFiles(a: AppHandle, under = ''): Record<string, { readonly mtimeMs: number; readonly size: number }> {
+  const root = join(a.userData, 'model-physics', under);
+  const out: Record<string, { readonly mtimeMs: number; readonly size: number }> = {};
+  const walk = (dir: string): void => {
+    if (!existsSync(dir)) return;
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.bin')) {
+        const st = statSync(p);
+        out[relative(root, p).replaceAll('\\', '/')] = { mtimeMs: st.mtimeMs, size: st.size };
+      }
+    }
+  };
+  walk(root);
+  return out;
+}
 
 const pad4 = (b: Buffer, fill = 0): Buffer => (b.length % 4 === 0 ? b : Buffer.concat([b, Buffer.alloc(4 - (b.length % 4), fill)]));
 

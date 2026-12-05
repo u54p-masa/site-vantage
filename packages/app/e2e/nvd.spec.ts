@@ -6,13 +6,14 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { unzipSync } from 'fflate';
-import type { CloudOverlapProbe, FloorMapProbe, PanoViewProbe } from '../src/shared/test-probe.ts';
+import type { CloudOverlapProbe } from '../src/shared/test-probe.ts';
 import { MAP_PANOS } from './fake-ivion/pano-map-site.ts';
 import { SAMPLE_NVD_FOLDER, SAMPLE_NVD_NAME, SAMPLE_NVD_UUID, makeSampleNvd } from './fake-ivion/sample-bundle.ts';
 import { type AppHandle, WAIT_MS } from './support/app.ts';
 import { type BundleApp, bundleRow, launchWithBundle, pressBundleOpen, waitBundleOpened } from './support/bundle.ts';
 import { closeCropSettings, setCropMode, setDollhouse, toggleCrop } from './support/crop.ts';
 import { closeDisplaySettings, openDisplaySettings } from './support/display.ts';
+import { mapProbe } from './support/floor-map.ts';
 import { type MaskBundleApp, addMaskAtCenter, countText, enterPano, launchMaskBundle, maskJsonPath, maskRows, openMaskSection, readMaskJson, runExport } from './support/mask.ts';
 
 let app: AppHandle | null = null;
@@ -31,30 +32,19 @@ const NVD_FILE = 'sample-site.nvd';
 /** 書き出しの結果の注記(ja.json の mask.export.nvdNote。bundle-editor の export.nvdNote のまま。詳細設計 §75.2.3)。 */
 const NVD_NOTE = 'qualitymap.png などの上面の図は元のまま写しました。切り取った物の形が残っていることがあります';
 
-type Probe = { panoView(): PanoViewProbe | null; floorMap(): FloorMapProbe | null };
-const mapProbe = (a: AppHandle): Promise<FloorMapProbe> => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: Probe }).__siteVantageTestRenderer.floorMap()!);
 const overlapProbe = (a: AppHandle): Promise<CloudOverlapProbe | null> =>
   a.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { overlap(): Promise<CloudOverlapProbe | null> } }).__siteVantageTest.overlap());
 const datasetRows = (a: AppHandle) => a.page.locator('[data-testid=dataset-list] [data-testid=dataset-row]');
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/** レンダラのコンソールの error の行と、捕まえられなかった例外(起こした直後から覚える)。 */
-function recordErrors(a: AppHandle): string[] {
-  const errors: string[] = [];
-  a.page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  a.page.on('pageerror', (e) => errors.push(String(e)));
-  return errors;
-}
-
-/** 見本の NVD を sample-site.nvd として書いて起こし、「bundle を開く」で開いて落ち着くまで待つ。 */
-async function openNvd(caseId: string, gridmap = false): Promise<BundleApp & { readonly errors: string[] }> {
+/** 見本の NVD を sample-site.nvd として書いて起こし、「bundle を開く」で開いて落ち着くまで待つ。コンソールの error の行は AppHandle.consoleErrors(起こしている途中から覚える)。 */
+async function openNvd(caseId: string, gridmap = false): Promise<BundleApp> {
   const opened = await launchWithBundle({ caseId, content: (await makeSampleNvd(gridmap ? { gridmap: true } : {})).bytes, fileName: NVD_FILE });
   app = opened.app;
-  const errors = recordErrors(opened.app);
   await opened.app.setLanguage('ja');
   await pressBundleOpen(opened.app);
   await waitBundleOpened(opened.app);
-  return { ...opened, errors };
+  return opened;
 }
 
 /** 見本の NVD をマスクの起こし方(出力先は out/masked.nvd)で開き、区画「マスク」を出す。 */
@@ -73,7 +63,7 @@ async function waitCounted(a: AppHandle, row = 0): Promise<number> {
 
 test('FT-5079 NVD を「bundle を開く」で開くと、行の名前が sample-site で理由が出ず、データセット 1 つの点群が描かれる。地図のペインは上面図(階 0)で、クロップの吹き出し・ドールハウス・パノラマが例外なく動く', async () => {
   test.setTimeout(6 * 60_000);
-  const { app: a, errors } = await openNvd('FT-5079');
+  const { app: a } = await openNvd('FT-5079');
   await expect(bundleRow(a)).toContainText('sample-site');
   await expect(bundleRow(a).getByTestId('bundle-path')).toContainText(NVD_FILE);
   await expect(bundleRow(a)).toHaveAttribute('data-state', 'open');
@@ -96,11 +86,12 @@ test('FT-5079 NVD を「bundle を開く」で開くと、行の名前が sample
   expect(m.drawn!.maps).toBe(1);
   await a.shot('top-view');
 
-  // クロップの吹き出しを開き、階のモードの階の選びが「階なし」で押せず、階の読み込みの失敗が出ない。閉じてクロップを切る。
+  // クロップの吹き出しを開き、階のモードの階の選びが「階がありません」1 つで押せず、階の読み込みの失敗が出ない。閉じてクロップを切る。
   await toggleCrop(a.page, true);
   await setCropMode(a.page, 'floor');
   await expect(a.testId('crop-floor')).toBeDisabled();
   await expect(a.testId('crop-floor').locator('option')).toHaveCount(1);
+  await expect(a.testId('crop-floor').locator('option')).toHaveText('階がありません');
   await expect(a.testId('crop-floor-failed')).toHaveCount(0);
   await a.shot('crop');
   await setCropMode(a.page, 'box');
@@ -118,12 +109,12 @@ test('FT-5079 NVD を「bundle を開く」で開くと、行の名前が sample
   await a.shot('pano');
   await a.testId('view-kind-cloud').click();
   await a.waitSettled();
-  expect(errors, 'コンソールの error の行').toEqual([]);
+  expect(a.consoleErrors, 'コンソールの error の行').toEqual([]);
 });
 
 test('FT-5080 占有地図のある NVD では、地図のペインに占有地図が 1 つとパノラマの印 3 つが描かれる', async () => {
   test.setTimeout(6 * 60_000);
-  const { app: a, errors } = await openNvd('FT-5080', true);
+  const { app: a } = await openNvd('FT-5080', true);
   await expect(a.testId('floor-map')).toBeVisible();
   await expect.poll(async () => (await mapProbe(a)).drawn?.maps ?? 0, { message: '占有地図が描かれない', timeout: WAIT_MS }).toBe(1);
   await expect.poll(async () => (await mapProbe(a)).drawn?.panos.length ?? 0, { message: 'パノラマの印が描かれない', timeout: WAIT_MS }).toBe(MAP_PANOS.length);
@@ -133,7 +124,7 @@ test('FT-5080 占有地図のある NVD では、地図のペインに占有地�
   expect(m.drawn!.maps).toBe(1);
   expect(m.drawn!.panos).toHaveLength(MAP_PANOS.length);
   await a.shot('gridmap');
-  expect(errors, 'コンソールの error の行').toEqual([]);
+  expect(a.consoleErrors, 'コンソールの error の行').toEqual([]);
 });
 
 test('FT-5081 NVD で区画を 1 つ置いて保存すると、隣に sample-site.mask.json ができ(serial は dataset_uuid)、行に「写る N 枚」が出る。開き直すと行が残っている', async () => {

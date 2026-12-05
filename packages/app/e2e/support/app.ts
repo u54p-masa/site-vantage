@@ -54,6 +54,8 @@ export class AppHandle {
   readonly shotDir: string;
   /** レンダラのコンソール(判定 X に使う。起動をまたいで貯める)。 */
   readonly consoleLines: string[] = [];
+  /** レンダラのコンソールの error の行と、捕まえられなかった例外(起こしている途中から覚える。起動をまたいで貯める)。 */
+  readonly consoleErrors: string[] = [];
   /** Electron の標準出力と標準エラー。 */
   readonly processOutput: string[] = [];
   app!: ElectronApplication;
@@ -81,8 +83,14 @@ export class AppHandle {
     child.stdout?.on('data', (d: Buffer) => this.processOutput.push(d.toString('utf8')));
     child.stderr?.on('data', (d: Buffer) => this.processOutput.push(d.toString('utf8')));
     this.page = await this.app.firstWindow({ timeout: WAIT_MS });
-    this.page.on('console', (m) => this.consoleLines.push(m.text()));
-    this.page.on('pageerror', (e) => this.consoleLines.push(String(e)));
+    this.page.on('console', (m) => {
+      this.consoleLines.push(m.text());
+      if (m.type() === 'error') this.consoleErrors.push(m.text());
+    });
+    this.page.on('pageerror', (e) => {
+      this.consoleLines.push(String(e));
+      this.consoleErrors.push(String(e));
+    });
     this.page.setDefaultTimeout(WAIT_MS);
     const hooked = await this.app.evaluate(() => typeof (globalThis as { __siteVantageTest?: unknown }).__siteVantageTest);
     if (hooked !== 'object') throw new Error('試験の口がありません。--test-hooks でビルドしてください');

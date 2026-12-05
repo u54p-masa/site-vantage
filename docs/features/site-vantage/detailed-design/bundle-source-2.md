@@ -53,7 +53,7 @@
 
 - bundle を開いている間、IVION と外のネットワークへは出ない。置き場所の範囲の URL(`bundle.invalid`)へも通信しない(通信する道が無い)。
 - ただし、AI のラベル付け・プレート・メッシュ・BIM が使う手元の推論の部品(127.0.0.1 の推論のポート。`src/main/ai/inference-client.ts`)への通信は許す。推論の部品はアプリの一部で、IVION のサイトでも同じ通信をしており、手元から出ない(作る人の判断。手順 6 の設計 §2.3)。
-- 試験の見方: FT-5043(機能を動かさずに開くだけ)は今のまま 127.0.0.1 を含めて 0 件。機能を動かす E2E(FT-5088・FT-5089〜FT-5094・FT-5096・FT-5097)は `e2e/support/bundle.ts` の `watchTraffic(app, 許さないポート)` で、main の `diagnostics_channel`(`http.client.request.start`・`net.client.socket`・`undici:request:create`)・通信の遮断の数・レンダラの外への要求を見張り、`offenders()` が空であることを見る。許さないのは、宛先が `127.0.0.1`・`localhost` でない・宛先かポートが分からない・ポートが許さないポート(偽 IVION のポート)に入る通信、遮断の増え、レンダラの `app:`・`blob:`・`data:`・`devtools:` 以外の要求。`offenders()` は、つなぐ途中で宛先がまだ分からないソケットがあれば、宛先が埋まるまで少し(3 秒まで)待ち直してから判定する。見張りはアプリのプロセスの中なので、起こし直した後は張り直し、使い終えたら `stop()` で main の購読とレンダラの聞き手を外す。
+- 試験の見方: FT-5043(機能を動かさずに開くだけ)は今のまま 127.0.0.1 を含めて 0 件。機能を動かす E2E(FT-5088・FT-5089〜FT-5094・FT-5096・FT-5097)は `e2e/support/bundle.ts` の `watchTraffic(app, 許さないポート)` で、main の `diagnostics_channel`(`http.client.request.start`・`net.client.socket`・`undici:request:create`)・通信の遮断の数・レンダラの外への要求を見張り、`offenders()` が空であることを見る。許さないのは、宛先が `127.0.0.1`・`localhost` でない・宛先かポートが分からない・ポートが許さないポート(偽 IVION のポート)に入る通信、遮断の増え、レンダラの `app:`・`blob:`・`data:`・`devtools:` 以外の要求。`offenders()` は、つなぐ途中で宛先がまだ分からないソケットがあれば、宛先が埋まるまで少し(3 秒まで)待ち直してから判定する。見張りはアプリのプロセスの中なので、起こし直した後は張り直し、使い終えたら `stop()` で main の購読・追ったソケットに付けた `once` の聞き手(まだ発火していないもの)・レンダラの聞き手を外す。
 
 #### 72.10.5. 気を付ける所
 

@@ -20,6 +20,7 @@ import {
   handle,
   judgement,
   orangePixels,
+  physicsIndexFiles,
   pickAt,
   placeCube,
   probe,
@@ -102,6 +103,10 @@ test('FT-4700〜FT-4705 簡易物理: 索引・クロップなし・床への接
   });
 
   await test.step('FT-4701 クロップの無いサイトでは「クロップなし」、開き直すと作り直さずに構築済み', async () => {
+    // FT-4700 で作った索引のファイル(書き終えるのを待つ)。開き直して読んだだけなら書き直されない(FT-5097 と同じ見方)。
+    await expect.poll(() => Object.keys(physicsIndexFiles(app!)).length, { message: '索引のファイルが書かれない' }).toBe(1);
+    const written = physicsIndexFiles(app!);
+    console.log(`FT-4701 files=${JSON.stringify(written)}`);
     await app!.openSite('Alpha 現場');
     await app!.waitSettled();
     await app!.openSection('models');
@@ -128,6 +133,8 @@ test('FT-4700〜FT-4705 簡易物理: 索引・クロップなし・床への接
     expect([...seen].filter((t) => t.startsWith('building:')), '索引を作り直した').toEqual([]);
     expect(st.state).toBe('ready');
     expect(readyCount(st.text)).toBe(n0);
+    // 見本の索引は数秒で作れて building を見逃しうるので、索引のファイルの時刻と大きさが同じことでも見る。
+    expect(physicsIndexFiles(app!), '索引のファイルが書き直された').toEqual(written);
     await app!.waitSettled();
     const box = (await probeCrop(app!))!.box!;
     for (let k = 0; k < 3; k++) {

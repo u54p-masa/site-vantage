@@ -5,6 +5,7 @@
 # タスク 1 で書き直した既存の試験: UT-330・UT-9464 a(esbuild の数 6 → 7)、UT-9337(banner を持つ束を bundle-reader・overlap-worker・top-view-worker の 3 つにした)。どれも test/scripts/build.test.ts。
 # タスク 2(UT-9836〜UT-9849): 作る順・要求・閉じる・main の出し方(§76.2)。書き直した既存の試験は無い。要約の型に topView を足したので、UT-9290(続き)(bundle-session.test.ts)と UT-9521(mask-panos.test.ts)の固定データに topView: false(と代役の reader に topView)を足した(断言は変えていない)。
 # タスク 3: 単体試験は足していない(E2E の FT-5084〜FT-5087 と FT-5079 の書き直しだけ。本体を直した所が無かった)。設計の段落と試験の対応は機能設計 §76.7。
+# 統合の残り(タスク 3。UT-9970〜UT-9973): 失敗した頼みの頼み直し・fetchTo の sink を空ける順・failed が投げたとき・白黒の PNG のバイト列の固定(§76.1.2・§76.2.1・§76.2.5)。UT-9848 の「答えまで待つ」は 20 ms 置いて見るように強めた。
 cases:
   - id: UT-9809
     type: blackbox
@@ -506,7 +507,7 @@ cases:
     spec_file: packages/app/test/main/bundle/bundle-session.test.ts
     implemented: true
     input: "topView: true の要約と代役の reader。答える前の probe、PNG・YAML の probe、全体と範囲の fetchTo、外の範囲、ほかのパス、onlineGridmapReader"
-    expected: "gridmapPath(1) は GRIDMAP_PATH・(2) は null。probe は答えまで待ち、大きさは控えのバイト列の長さ。fetchTo は同じバイト列と sha256・total、範囲は [1, 2, 3]、外は invalid、ほかのパスは notFound。今の読み手が PNG と YAML を読む。reader.topView は位置 0 で 1 度だけ、切れていないセッションの signal で。read は呼ばない"
+    expected: "gridmapPath(1) は GRIDMAP_PATH・(2) は null。probe は答えまで待ち(答えない間は 20 ms 置いても終わらない)、大きさは控えのバイト列の長さ。fetchTo は同じバイト列と sha256・total、範囲は [1, 2, 3]、外は invalid、ほかのパスは notFound。今の読み手が PNG と YAML を読む。reader.topView は位置 0 で 1 度だけ、切れていないセッションの signal で。read は呼ばない"
   - id: UT-9849
     type: blackbox
     title: "上面図が null なら notFound、topView も占有地図も無ければ gridmapPath は null。呼び手が切っても控えは残り、閉じた後は aborted"
@@ -531,3 +532,55 @@ cases:
     implemented: true
     input: "最後のノードを読んだ後に止める、finish の後(PNG にする前)に止める"
     expected: "どちらも null"
+  - id: UT-9970
+    type: blackbox
+    title: "上面図の頼みが失敗(拒否)したら控えを捨て、次の読みで頼み直す。null の答えは控えたまま"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/bundle/bundle-session.ts の #topViewFile"
+    design_ref: "detailed-design.md §76.2.5"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "1 度目の topView が invalid で拒み、2 度目が上面図で答える代役の reader。probe を 2 度、YAML の probe を 1 度"
+    expected: "1 度目の probe は invalid、2 度目は PNG の大きさ、YAML の probe は YAML の大きさ。reader.topView は 2 度(2 度目の控えを使い回す)"
+    note: "統合の残り(段 4f のタスク 2 のレビューで後に回した「失敗した頼みも閉じるまで控える」を直した)"
+  - id: UT-9971
+    type: blackbox
+    title: "上面図の fetchTo はパスと範囲を確かめてから sink を空ける"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/bundle/bundle-session.ts の fetchTo"
+    design_ref: "detailed-design.md §76.2.5"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "上面図で答えた後に、外の範囲(8, 3)、知らないパス(maps/other.png)、正しい範囲(4, 3)で fetchTo"
+    expected: "外の範囲は invalid・知らないパスは notFound で、どちらも sink.reset を呼ばない。正しい範囲は reset を 1 度呼び、[1, 2, 3] を書く"
+    note: "統合の残り(段 4f のタスク 2 のレビューで後に回した「パスを確かめる前に sink.reset()」を直した)"
+  - id: UT-9972
+    type: blackbox
+    title: "TopViewQueue は failed の知らせが投げても処理されない拒否にせず、次の位置へ進む"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/bundle/reader/top-view-queue.ts の #fail"
+    design_ref: "detailed-design.md §76.2.1"
+    spec_file: packages/app/test/main/bundle/top-view-queue.test.ts
+    implemented: true
+    input: "位置 0・1・2 の列で、failed が毎回投げる。0 は empty、1 は prepare が投げる、2 は done"
+    expected: "get(0)・get(1) は null、get(2) は上面図。failed は (0, empty)・(1, cloud) で 1 度ずつ呼ばれ、unhandledRejection が起きない"
+    note: "統合の残り(段 4f のタスク 2 のレビューで後に回した「failed が投げると捕まえない reject になりうる」を直した)"
+  - id: UT-9973
+    type: blackbox
+    title: "白黒の上面図の PNG のバイト列を固定の値で留める(IHDR・復号した IDAT・IEND)"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/bundle/reader/top-view.ts の encodeRgbaPng・TopViewCanvas.finish"
+    design_ref: "detailed-design.md §76.1.2"
+    spec_file: packages/app/test/main/bundle/top-view.test.ts
+    implemented: true
+    input: "UT-9814 の 2 × 2 の図(点の数 1・4・9・16)を encodeRgbaPng で書く"
+    expected: "チャンクは IHDR・IDAT・IEND の 3 つ。IHDR のチャンクは 0000000d494844520000000200000002080600000072b60d24、IDAT を復号した値は 00000000bf000000ff000000004000000080(行ごとにフィルタ 0、RGB は黒)、IEND は 0000000049454e44ae426082"
+    note: "統合の残り(段 4f のタスク 1 のレビューで後に回した「白黒の PNG のバイト列を固定の値で留める試験が無い」を足した。bundle-editor の UT-2069 は sha256 で色の図を留めたが、圧縮の出力は zlib の作りで替わりうるので IDAT は復号した値で留める)"

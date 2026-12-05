@@ -97,6 +97,15 @@ export async function waitBundleOpened(a: AppHandle): Promise<void> {
   await a.waitSettled();
 }
 
+/** 入口の行を消して bundle を閉じる(bundle-open.spec.ts の FT-5041 と同じ手順。確かめのダイアログの文は見ない)。 */
+export async function removeBundle(a: AppHandle): Promise<void> {
+  await a.openLeftSection('site');
+  await bundleRow(a).getByTestId('instance-menu').click();
+  await a.testId('instance-remove').click();
+  await a.testId('dialog-remove').click();
+  await expect(bundleRow(a)).toHaveCount(0);
+}
+
 /** 左パネルの「bundle を開く」を押し、bundle の行が出るまで待つ(開き終えるのは待たない)。 */
 export async function pressBundleOpen(a: AppHandle): Promise<void> {
   await a.openLeftSection('site');
@@ -211,8 +220,16 @@ export async function watchTraffic(a: AppHandle, forbiddenPorts: readonly number
       dc.subscribe(name, fn);
       listeners.push([name, fn]);
     };
+    // 追ったソケットに付けた once の聞き手(stop で外す。まだ発火していないものが残らないように)。
+    const socketCleanups: (() => void)[] = [];
     const store = ((globalThis as unknown as { __trafficWatch?: Record<string, Watch> }).__trafficWatch ??= {});
-    store[key] = { seen, stop: () => listeners.forEach(([name, fn]) => dc.unsubscribe(name, fn)) };
+    store[key] = {
+      seen,
+      stop: () => {
+        listeners.forEach(([name, fn]) => dc.unsubscribe(name, fn));
+        socketCleanups.splice(0).forEach((cleanup) => cleanup());
+      },
+    };
     const portOf = (text: string | undefined): number | null => (text === undefined || text === '' ? null : Number(text));
     subscribe('http.client.request.start', (message) => {
       const request = (message as { request: { host?: string; protocol?: string; method?: string; path?: string; getHeader(name: string): unknown } }).request;
@@ -225,14 +242,22 @@ export async function watchTraffic(a: AppHandle, forbiddenPorts: readonly number
       const socket = (message as { socket: import('node:net').Socket }).socket;
       const entry: Entry = { channel: 'net.client.socket', host: null, port: null, detail: '' };
       seen.push(entry);
-      socket.once('connectionAttempt', (ip: string, port: number) => {
+      const onAttempt = (ip: string, port: number): void => {
         entry.host ??= ip;
         entry.port ??= port;
-      });
-      socket.once('lookup', (_error: unknown, _address: unknown, _family: unknown, host: string) => void (entry.host = host));
-      socket.once('connect', () => {
+      };
+      const onLookup = (_error: unknown, _address: unknown, _family: unknown, host: string): void => void (entry.host = host);
+      const onConnect = (): void => {
         entry.host ??= socket.remoteAddress ?? null;
         entry.port ??= socket.remotePort ?? null;
+      };
+      socket.once('connectionAttempt', onAttempt);
+      socket.once('lookup', onLookup);
+      socket.once('connect', onConnect);
+      socketCleanups.push(() => {
+        socket.off('connectionAttempt', onAttempt);
+        socket.off('lookup', onLookup);
+        socket.off('connect', onConnect);
       });
     });
     subscribe('undici:request:create', (message) => {

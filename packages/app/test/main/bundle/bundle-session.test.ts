@@ -372,7 +372,8 @@ describe('UT-9848 要約の topView のデータセットは GRIDMAP_PATH を返
     // 答えが来るまで probe は待つ(地図は全部を読み終えてから出る)。
     let probed = false;
     const probing = session.probe(1, { prefixPath: GRIDMAP_PATH }).then((p) => ((probed = true), p));
-    await new Promise<void>((r) => setTimeout(r, 0));
+    // 答えない間は、間を置いても(20 ms)終わらない。
+    await new Promise<void>((r) => setTimeout(r, 20));
     expect(probed).toBe(false);
     answer(TOP_VIEW_FILES);
     expect(await probing).toEqual({ size: TOP_VIEW_FILES.png.length, etag: null });
@@ -436,6 +437,39 @@ describe('UT-9849 上面図が null なら probe は notFound。topView も占�
     expect(other.reader.topView.mock.calls[0]![1].aborted).toBe(true);
     expect(await kindOf(closing.probe(1, { prefixPath: GRIDMAP_PATH }))).toBe('aborted');
     expect(await kindOf(closing.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 0, 1, collect(), signal()))).toBe('aborted');
+  });
+});
+
+describe('UT-9970 上面図の頼みが失敗(拒否)したら控えを捨て、次の読みで頼み直す。null の答えは控えたまま(詳細設計 §76.2.5)', () => {
+  it('UT-9970 invalid の後に頼み直して答える', async () => {
+    const answers: (() => Promise<typeof TOP_VIEW_FILES | null>)[] = [() => Promise.reject(new IvionError('invalid')), () => Promise.resolve(TOP_VIEW_FILES)];
+    const reader = { read: vi.fn(), close: vi.fn(), topView: vi.fn((_dataset: number, _signal: AbortSignal) => answers.shift()!()) };
+    const session = new BundleSession({ handle: 1, summary: topViewSummary(true), reader, gate: new ReadGate() });
+    expect(await kindOf(session.probe(1, { prefixPath: GRIDMAP_PATH }))).toBe('invalid');
+    expect(await session.probe(1, { prefixPath: GRIDMAP_PATH })).toEqual({ size: TOP_VIEW_FILES.png.length, etag: null });
+    expect(await session.probe(1, { prefixPath: gridmapYamlPath(GRIDMAP_PATH) })).toEqual({ size: TOP_VIEW_FILES.yaml.length, etag: null });
+    expect(reader.topView).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('UT-9971 上面図の fetchTo は範囲を確かめてから sink を空ける(外の範囲・知らないパスでは reset を呼ばない。詳細設計 §76.2.5)', () => {
+  it('UT-9971 外の範囲・知らないパス・正しい範囲', async () => {
+    const { reader, answer } = topViewReader();
+    const session = new BundleSession({ handle: 1, summary: topViewSummary(true), reader, gate: new ReadGate() });
+    answer(TOP_VIEW_FILES);
+    const outside = collect();
+    const resetOutside = vi.spyOn(outside, 'reset');
+    expect(await kindOf(session.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 8, 3, outside, signal()))).toBe('invalid');
+    expect(resetOutside).not.toHaveBeenCalled();
+    const unknown = collect();
+    const resetUnknown = vi.spyOn(unknown, 'reset');
+    expect(await kindOf(session.fetchTo(1, { prefixPath: 'maps/other.png' }, 0, 1, unknown, signal()))).toBe('notFound');
+    expect(resetUnknown).not.toHaveBeenCalled();
+    const inside = collect();
+    const resetInside = vi.spyOn(inside, 'reset');
+    await session.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 4, 3, inside, signal());
+    expect(resetInside).toHaveBeenCalledTimes(1);
+    expect(inside.bytes()).toEqual(Buffer.from([1, 2, 3]));
   });
 });
 

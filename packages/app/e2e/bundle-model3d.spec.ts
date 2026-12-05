@@ -1,14 +1,14 @@
 // bundle で 3D モデルの配置と簡易物理が動く(機能設計 §72、詳細設計 §72。詳細設計 §72.10.5〜§72.10.7。FT-5094・FT-5095・FT-5097)。
 // 見本の bundle(e2e/fake-ivion/sample-bundle.ts。偽 IVION の地図棟と同じ部屋: x 50〜62・y 60〜68・床 z = 0)を開き、辺 1 m の立方体を床へ置く。
 // 3D モデルの置き場所は記録の鍵(bundle-<serial の hash>)とサイトの ID 1 で引くので、同じ bundle を別のパスから開いても置いたモデルが残り、IVION のサイトには出ない。
-import { copyFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { copyFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { AppHandle, WAIT_MS } from './support/app.ts';
 import { type BundleApp, TEST_BUNDLE_PICK_ENV, bundleRow, launchWithBundle, pressBundleOpen, reopenBundle, sampleRecordKey, waitBundleOpened, watchTraffic, writeBundleCrop } from './support/bundle.ts';
 import { MAP_SITE_BOX, toggleCrop } from './support/crop.ts';
-import { floorAt, topView, openPhysicsSection, placeCube, pressMove, probe, readyCount, readyGizmo, relocate, row, setMoveStep, statusOf, waitReady } from './physics-helpers.ts';
+import { floorAt, topView, openPhysicsSection, physicsIndexFiles, placeCube, pressMove, probe, readyCount, readyGizmo, relocate, row, setMoveStep, statusOf, waitReady } from './physics-helpers.ts';
 
 let app: AppHandle | null = null;
 let fake: FakeIvion | null = null;
@@ -46,14 +46,7 @@ async function putBundleCrop(a: AppHandle): Promise<void> {
 }
 
 /** 見本の bundle の簡易物理の索引のファイル(<userData>/model-physics/<記録の鍵>/*.bin。詳細設計 §65.5.2)の名前 → 更新の時刻と大きさ。 */
-function physicsFiles(a: AppHandle): Record<string, { readonly mtimeMs: number; readonly size: number }> {
-  const dir = join(a.userData, 'model-physics', sampleRecordKey());
-  if (!existsSync(dir)) return {};
-  return Object.fromEntries(readdirSync(dir).filter((n) => n.endsWith('.bin')).map((n) => {
-    const st = statSync(join(dir, n));
-    return [n, { mtimeMs: st.mtimeMs, size: st.size }];
-  }));
-}
+const physicsFiles = (a: AppHandle): Record<string, { readonly mtimeMs: number; readonly size: number }> => physicsIndexFiles(a, sampleRecordKey());
 
 test('FT-5094 bundle に 3D モデルを置くと、同じ bundle を別のパスから開き直しても残り、通信に出ない', async () => {
   test.setTimeout(8 * 60_000);

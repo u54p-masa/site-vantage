@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(3D モデルの簡易物理の表示を mmview2 にそろえた分: 上掛けと接触点の色の持ち方と灰の値、動けた移動では当たりを出さない、離した後も箱の縁の判定を保つ、節の畳み・「下に落とす」・詳細設定の入切の行・判定の行の色。UT-8791〜UT-8794)と、索引から重なりの整理の負けの点を除き判定の要約を鍵に入れる分(統合の手順 6 の残りの直し。UT-9920〜UT-9929)。
+# test-unit.yml の分割パーツ(3D モデルの簡易物理の表示を mmview2 にそろえた分: 上掛けと接触点の色の持ち方と灰の値、動けた移動では当たりを出さない、離した後も箱の縁の判定を保つ、節の畳み・「下に落とす」・詳細設定の入切の行・判定の行の色。UT-8791〜UT-8794)と、索引から重なりの整理の負けの点を除き判定の要約を鍵に入れる分(統合の手順 6 の残りの直し。UT-9920〜UT-9929。統合の残りの UT-9975 を足した)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: サービスのケースは model-physics-2.yml の UT-7037 と同じ偽の口(箱 中心 (0, 0, 1)・辺 (10, 10, 4)、床 z 0、M は x・y [−0.25, 0.25]・z [0, 0.5]、床に接した M の z は 0.02)。区画のケースは部品の原文と辞書を読む。
 cases:
@@ -175,3 +175,16 @@ cases:
     implemented: true
     input: "UT-9925 の偽の口で a. SHA-256 の 1 回目を失敗させて判定 J で入れ、1 秒進める(偽の時計) b. 作り終えた後に pending 真で rebuild、pending 偽で refresh"
     expected: "a. 失敗の後は読みが無く、1 秒後に SHA-256 が 2 回目で 1 回読む b. pending の間は消さない。偽にすると消してから作り(順は remove → run)、構築は 2 回"
+  - id: UT-9975
+    type: blackbox
+    title: "要約の求め直しの待ちは、切にしたとき・サイトが替わったときに消す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/model-physics.service.ts の #overlapDigest・#dropAll"
+    design_ref: "詳細設計 §65.5.1"
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
+    implemented: true
+    input: "UT-9929 a と同じに SHA-256 の 1 回目を失敗させて入れ(偽の時計)、a. 切にする b. サイト ID を替えて refresh。その後 1 秒進める。c. SHA-256 を求めている途中で切にし、その後に失敗させて 1 秒進める"
+    expected: "失敗の後は待ちのタイマーが 1 つ。切・サイトの替わりの直後は 0。1 秒進めても、a は refresh を呼ばず、b は新しいサイトで求め直した要約の refresh の 1 回だけ。c は失敗の後もタイマーが 0 で、1 秒進めても refresh を呼ばない"
+    note: "統合の残り(手順 6 の残りの直しで後に回した「判定の要約の取り直しの setTimeout をサイトを替えた後・切にした後も消さない」を直した)"

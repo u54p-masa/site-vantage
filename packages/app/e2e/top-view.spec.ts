@@ -9,8 +9,8 @@ import type { FloorMapProbe, ViewerStats } from '../src/shared/test-probe.ts';
 import { MAP_PANOS, MAP_SHIFT } from './fake-ivion/pano-map-site.ts';
 import { SAMPLE_DATASET_FOLDER, SAMPLE_NVD_FOLDER, type SampleBundle, makeSampleBundle, makeSampleNvd } from './fake-ivion/sample-bundle.ts';
 import { type AppHandle, WAIT_MS } from './support/app.ts';
-import { bundleRow, launchWithBundle, pressBundleOpen, waitBundleOpened } from './support/bundle.ts';
-import { decodePng } from './support/pixels.ts';
+import { bundleRow, launchWithBundle, pressBundleOpen, removeBundle, waitBundleOpened } from './support/bundle.ts';
+import { mapColorAt, mapProbe } from './support/floor-map.ts';
 
 let app: AppHandle | null = null;
 
@@ -29,19 +29,9 @@ const NVD_FILE = 'sample-site.nvd';
 const INSIDE: readonly [number, number] = [4.5, 6.5];
 const OUTSIDE: readonly [number, number] = [-3, 4];
 
-type Probe = { floorMap(): FloorMapProbe | null };
-const mapProbe = (a: AppHandle): Promise<FloorMapProbe> => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: Probe }).__siteVantageTestRenderer.floorMap()!);
 const viewerStats = (a: AppHandle): Promise<ViewerStats> => a.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { viewerStats(): ViewerStats } }).__siteVantageTest.viewerStats());
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const brightness = (c: readonly number[]): number => c[0]! + c[1]! + c[2]!;
-
-/** レンダラのコンソールの error の行と、捕まえられなかった例外(起こした直後から覚える)。 */
-function recordErrors(a: AppHandle): string[] {
-  const errors: string[] = [];
-  a.page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  a.page.on('pageerror', (e) => errors.push(String(e)));
-  return errors;
-}
 
 /** main の記録の topViewFailed の行(詳細設計 §76.2.4)。 */
 const topViewFailures = (a: AppHandle): string[] => a.processOutput.join('').split('\n').filter((l) => l.includes('topViewFailed'));
@@ -49,20 +39,6 @@ const topViewFailures = (a: AppHandle): string[] => a.processOutput.join('').spl
 /** 見本の占有地図の 2 つのファイルのバイト数の和(地図の置き方の解像度は map.2cm.yaml のもの)。 */
 const gridmapBytes = (sample: SampleBundle, folder: string): number =>
   sample.files.get(`${folder}/maps/map.2cm.png`)!.byteLength + sample.files.get(`${folder}/maps/map.2cm.yaml`)!.byteLength;
-
-/** 地図の canvas の、サイト座標 (x, y) の画素の色(bundle-open.spec.ts と同じ写し方。外れたら null)。 */
-async function mapColorAt(a: AppHandle, site: readonly [number, number]): Promise<[number, number, number] | null> {
-  const canvas = (await a.testId('floor-map-canvas').boundingBox())!;
-  const v = (await mapProbe(a)).drawn!.view!;
-  const img = decodePng(await a.testId('floor-map-canvas').screenshot());
-  const k = canvas.height / v.height;
-  const sx = img.width / canvas.width;
-  const px = Math.round((canvas.width / 2 + (site[0] - v.cx) * k) * sx);
-  const py = Math.round((canvas.height / 2 - (site[1] - v.cy) * k) * sx);
-  if (px < 0 || py < 0 || px >= img.width || py >= img.height) return null;
-  const at = (py * img.width + px) * 3;
-  return [img.rgb[at]!, img.rgb[at + 1]!, img.rgb[at + 2]!];
-}
 
 /** 部屋の中(印から離した所)が点群の外より暗い(上面図の墨が部屋の中にある)。shift はデータセット座標 → サイト座標。 */
 async function expectRoomInked(a: AppHandle, caseId: string, shift: readonly [number, number] = [0, 0]): Promise<void> {
@@ -80,29 +56,19 @@ async function waitMapDrawn(a: AppHandle, message: string): Promise<FloorMapProb
   return mapProbe(a);
 }
 
-/** content を書いて起こし、「bundle を開く」で開いて落ち着くまで待つ。 */
-async function openContent(caseId: string, content: Buffer, fileName: string): Promise<{ readonly a: AppHandle; readonly path: string; readonly errors: string[] }> {
+/** content を書いて起こし、「bundle を開く」で開いて落ち着くまで待つ。コンソールの error の行は AppHandle.consoleErrors(起こしている途中から覚える)。 */
+async function openContent(caseId: string, content: Buffer, fileName: string): Promise<{ readonly a: AppHandle; readonly path: string }> {
   const opened = await launchWithBundle({ caseId, content, fileName });
   app = opened.app;
-  const errors = recordErrors(opened.app);
   await opened.app.setLanguage('ja');
   await pressBundleOpen(opened.app);
   await waitBundleOpened(opened.app);
-  return { a: opened.app, path: opened.path, errors };
-}
-
-/** 入口の行を消して bundle を閉じる(bundle-open.spec.ts の FT-5041 と同じ)。 */
-async function removeBundle(a: AppHandle): Promise<void> {
-  await a.openLeftSection('site');
-  await bundleRow(a).getByTestId('instance-menu').click();
-  await a.testId('instance-remove').click();
-  await a.testId('dialog-remove').click();
-  await expect(bundleRow(a)).toHaveCount(0);
+  return { a: opened.app, path: opened.path };
 }
 
 test('FT-5084 占有地図の無い NVD を開くと、地図のペインに上面図が 1 つとパノラマの印 3 つが描かれ、部屋の中が点群の外より暗い', async () => {
   test.setTimeout(6 * 60_000);
-  const { a, errors } = await openContent('FT-5084', (await makeSampleNvd()).bytes, NVD_FILE);
+  const { a } = await openContent('FT-5084', (await makeSampleNvd()).bytes, NVD_FILE);
   await expect(a.testId('floor-map')).toBeVisible();
   const m = await waitMapDrawn(a, '上面図が描かれない');
   await expect.poll(async () => (await mapProbe(a)).drawn?.panos.length ?? 0, { message: 'パノラマの印が描かれない', timeout: WAIT_MS }).toBe(MAP_PANOS.length);
@@ -116,14 +82,14 @@ test('FT-5084 占有地図の無い NVD を開くと、地図のペインに上�
   console.log(`FT-5084: viewerStats.map ${JSON.stringify(stats.map)}`);
   expect(stats.map.bytes).toBeGreaterThan(0);
   await a.shot('top-view');
-  expect(errors, 'コンソールの error の行').toEqual([]);
+  expect(a.consoleErrors, 'コンソールの error の行').toEqual([]);
   expect(topViewFailures(a), 'main の記録の topViewFailed').toEqual([]);
 });
 
 test('FT-5085 占有地図のある NVD では、地図は今のまま占有地図(地図のバイト数が見本の map.2cm.png と map.2cm.yaml の和)で、上面図と同時に出ない', async () => {
   test.setTimeout(6 * 60_000);
   const sample = await makeSampleNvd({ gridmap: true });
-  const { a, errors } = await openContent('FT-5085', sample.bytes, NVD_FILE);
+  const { a } = await openContent('FT-5085', sample.bytes, NVD_FILE);
   await waitMapDrawn(a, '占有地図が描かれない');
   await expect.poll(async () => (await mapProbe(a)).drawn?.panos.length ?? 0, { message: 'パノラマの印が描かれない', timeout: WAIT_MS }).toBe(MAP_PANOS.length);
   // 上面図が後から重なって出ないこと(作る条件が偽なので作らない)を、しばらく置いてから見る。
@@ -136,13 +102,13 @@ test('FT-5085 占有地図のある NVD では、地図は今のまま占有地�
   expect(m.drawn!.maps).toBe(1);
   expect(stats.map.bytes).toBe(want);
   await a.shot('gridmap');
-  expect(errors, 'コンソールの error の行').toEqual([]);
+  expect(a.consoleErrors, 'コンソールの error の行').toEqual([]);
 });
 
 test('FT-5086 占有地図を外した bundle では、カラーの地図のある 1F に上面図が描かれず、カラーの地図も外すと上面図が描かれる', async () => {
   test.setTimeout(8 * 60_000);
   const gridmap = [`${SAMPLE_DATASET_FOLDER}/maps/map.2cm.png`, `${SAMPLE_DATASET_FOLDER}/maps/map.2cm.yaml`];
-  const { a, path, errors } = await openContent('FT-5086', (await makeSampleBundle({ omit: gridmap })).bytes, 'sample-office.bundle');
+  const { a, path } = await openContent('FT-5086', (await makeSampleBundle({ omit: gridmap })).bytes, 'sample-office.bundle');
   await expect(a.testId('floor-map')).toBeVisible();
   await expect.poll(async () => { const d = (await mapProbe(a)).drawn; return d !== null && d.tiles > 0 && d.pending === 0; }, { message: 'カラーの地図のタイルが出そろわない', timeout: WAIT_MS }).toBe(true);
   // 上面図は解凍の後にできるので、出来上がるだけの間を置いてもカラーの地図だけのまま。
@@ -161,7 +127,6 @@ test('FT-5086 占有地図を外した bundle では、カラーの地図のあ�
   await a.close();
   writeFileSync(path, (await makeSampleBundle({ omit: [...gridmap, ...tiled] })).bytes);
   await a.launch();
-  const errors2 = recordErrors(a);
   await a.openLeftSection('site');
   await bundleRow(a).getByTestId('instance-open').click();
   await waitBundleOpened(a);
@@ -171,7 +136,7 @@ test('FT-5086 占有地図を外した bundle では、カラーの地図のあ�
   expect(m.drawn!.tiles).toBe(0);
   await expectRoomInked(a, 'FT-5086', [MAP_SHIFT[0], MAP_SHIFT[1]]);
   await a.shot('top-view');
-  expect([...errors, ...errors2], 'コンソールの error の行').toEqual([]);
+  expect(a.consoleErrors, 'コンソールの error の行').toEqual([]);
   expect(topViewFailures(a), 'main の記録の topViewFailed').toEqual([]);
 });
 
@@ -180,7 +145,6 @@ test('FT-5087 地図を待っている間に bundle を閉じ、別の見本を�
   const opened = await launchWithBundle({ caseId: 'FT-5087', content: (await makeSampleNvd()).bytes, fileName: NVD_FILE });
   const a = opened.app;
   app = a;
-  const errors = recordErrors(a);
   await a.setLanguage('ja');
   // 開いた直後(上面図は解凍の後にできるので、まだ地図を待っている)に閉じる。
   await pressBundleOpen(a);
@@ -205,6 +169,6 @@ test('FT-5087 地図を待っている間に bundle を閉じ、別の見本を�
   expect((await mapProbe(a)).drawn!.maps).toBe(1);
   expect(after.map.bytes - before.map.bytes, '開き直した後の地図のバイト数が占有地図のものでない').toBe(want);
   await a.shot('next-map');
-  expect(errors, 'コンソールの error の行').toEqual([]);
+  expect(a.consoleErrors, 'コンソールの error の行').toEqual([]);
   expect(topViewFailures(a), 'main の記録の topViewFailed(打ち切りの誤り)').toEqual([]);
 });

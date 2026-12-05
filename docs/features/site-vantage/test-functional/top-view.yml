@@ -3,10 +3,10 @@
 # 共通の手順は ../test-functional.md §2(起動は手順 L、cleanup は §2.6)と bundle-source.yml の手順 BO、nvd.yml の手順 NO。見本と判定は詳細設計 §76.3。
 # 見本は e2e/fake-ivion/sample-bundle.ts の makeSampleNvd()(占有地図なし。gridmap と書いたケースは maps/map.2cm.png・.yaml を足したもの。詳細設計 §75.1.7)と、
 #   makeSampleBundle({ omit })(見本の bundle から map-room/maps/map.2cm.png・.yaml を外したもの。カラーの地図も外すときは bundle_<serial>/maps/building_1/ の 2 つも外す)。
-# 手順 TV(準備): 手順 NO と同じだが、作業フォルダの bundles/ に見本(NVD は sample-site.nvd、bundle は sample-office.bundle)を書く。起こした直後からレンダラのコンソールの error の行と
-#   捕まえられなかった例外を覚え、main の出力(記録)を覚える。
+# 手順 TV(準備): 手順 NO と同じだが、作業フォルダの bundles/ に見本(NVD は sample-site.nvd、bundle は sample-office.bundle)を書く。起こしている途中(ウィンドウが出た時)からレンダラのコンソールの error の行と
+#   捕まえられなかった例外を起動をまたいで覚え(AppHandle.consoleErrors)、main の出力(記録)を覚える。
 # 上面図は点群の解凍の後にできるので、地図は口 floorMap() の drawn.maps を expect.poll で待つ。地図の口は地図の画像の範囲と解像度を持たない(レンダラは変えない)ので、
-#   上面図の置き場所は地図の canvas の画素の濃さ(bundle-open.spec.ts の mapColorAt の写し方。部屋の中で印から離した所 (4.5, 6.5) と点群の外 (−3, 4)。データセット座標)で、
+#   上面図の置き場所は地図の canvas の画素の濃さ(e2e/support/floor-map.ts の mapColorAt。部屋の中で印から離した所 (4.5, 6.5) と点群の外 (−3, 4)。データセット座標)で、
 #   占有地図であることは main の口 viewerStats() の map.bytes で見る。記録の topViewFailed は main の出力の行で見る。
 
 cases:

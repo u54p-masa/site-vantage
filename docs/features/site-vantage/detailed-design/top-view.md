@@ -37,7 +37,7 @@
 
 #### 76.1.2. PNG・YAML・点の間隔と、図を作る道(`top-view.ts`)
 
-- `encodeRgbaPng(width, height, rgba)`: 8 ビット RGBA・インターレース無しの PNG(各行のフィルタは 0、IDAT は `node:zlib` の `deflateSync`、CRC は `crc32`)。`sharp` を読み取りプロセスへ持ち込まないため自前で書く。戻りは PNG だけの `ArrayBuffer` を持つ `Uint8Array`(worker から所有権を移せる)。
+- `encodeRgbaPng(width, height, rgba)`: 8 ビット RGBA・インターレース無しの PNG(各行のフィルタは 0、IDAT は `node:zlib` の `deflateSync`、CRC は `crc32`)。`sharp` を読み取りプロセスへ持ち込まないため自前で書く。戻りは PNG だけの `ArrayBuffer` を持つ `Uint8Array`(worker から所有権を移せる)。バイト列は IHDR・IDAT 1 つ・IEND の 3 つのチャンクで、白黒の図の値を試験で留める(圧縮の出力は zlib の作りで替わりうるので、IDAT は復号した値で留める。UT-9973)。
 - `topViewYaml(resolution, origin)`: `resolution: <数>\norigin: [<x>, <y>, <z>]\n`。数は `String(n)` のまま(負の数・`1e-7` のような指数の形も)。`parseGridmapYaml`(§21.3.2)が読む 2 行だけで、読み戻すと同じ値になる(UT-9827)。
 - `cloudSpacing(metadataText)`: metadata.json の `spacing` が正の有限の数ならそれ、でなければ `boundingBox` の最も長い辺 ÷ `TOP_VIEW_SPACING_DIVISOR`(PotreeConverter 2.0 の決まり)。`boundingBox` の `min`・`max` が 3 つの有限の数でなければ、`spacing` によらず投げる(bundle-editor の `readCloudExtras` と同じ。結果は `failed`)。JSON として読めなくても投げる(UT-9828)。
 - `buildTopView(source: TopViewSource): Promise<TopViewOutcome | null>`: `TopViewSource` は `nodes`(名前と点の数)・`spacing`・`scale`・`offset`・`floorZ`・`readNode(name, pointCount): Promise<ArrayLike<number>>`(ノードの整数の座標)・`stopping()`。`pickTopViewNodes` で選んだノードを順に読み(ノードの間と、`finish`・PNG の符号化の前に `stopping()` を見て、真なら `null` を返し以後を読まない)、`TopViewCanvas` に足して `finish` する。
@@ -79,7 +79,7 @@
 - **材料**(`prepare(position)`): 床の高さは core のデータセットの全パノラマ(`bundle.datasets[位置].panoramas` の `position`・`footprint`。**データセット座標**で、点群と同じ座標)の `topViewFloorZ`。要約の `panoramas` はサイト座標(`sitePosition`・`siteFootprint`)なので使わない(UT-9844 は `tz` を 7 に動かした bundle で、床の高さが core のデータセット座標の中央値のままなのを確かめる)。床の高さが `null` なら `null`(記録しない)。そのデータセットの解凍(`cloud.ready`)を待ち、要約の `cloud.metadata` の文字、作業フォルダの `workFileName(位置, 'hierarchy')` の中身、`workFileName(位置, 'octree')` のパスで `TopViewWorkerData` を作る。
 - **`new TopViewQueue({ positions, prepare, host, failed })`**: `host` は `TopViewHost(topViewSpawn)`(§76.1.3)の `build`・`shutdown`・`stopped`。
   - `start()`: 位置の順に 1 つずつ: `prepare` → `host.build` → 結果をその位置の答えにする。前の位置が終わるまで次の `prepare`・`build` を呼ばない。2 度目からは何もしない(UT-9836)。
-  - 結果: `done` は `{ png, yaml }`(`yaml` は `topViewYaml(resolution, origin)` の UTF-8)。`empty`・`failed` は `null` で `failed(位置, 'empty' | 'failed')`。`prepare` が投げた(解凍の失敗)は `null` で `failed(位置, 'cloud')`、次の位置へ進む。`prepare` の `null` は記録せず `null`(UT-9837)。
+  - 結果: `done` は `{ png, yaml }`(`yaml` は `topViewYaml(resolution, origin)` の UTF-8)。`empty`・`failed` は `null` で `failed(位置, 'empty' | 'failed')`。`prepare` が投げた(解凍の失敗)は `null` で `failed(位置, 'cloud')`、次の位置へ進む。`prepare` の `null` は記録せず `null`(UT-9837)。`failed` の知らせが投げても捕まえて捨て、処理されない拒否にせずに次の位置へ進む(UT-9972)。
   - `get(position)`: その位置の答えの `Promise`(作り終えるまで待つ。`start` の前に頼んでもよい)。同じ位置は何度頼んでも同じ答え(作り直さない)。列に無い位置は `null`。
   - `shutdown()`: 止めた印を立て、待っている `get` を全部 `null` で終え、`host.shutdown()` だけを待つ。解凍を待っている `prepare` は待たない(閉じるときに解凍の拒否は bundle を閉じた後に来るので、待つと閉じが止まる)。止めた後は残りを作らず、止めたことによる失敗(後から投げた `prepare`・止めた worker の `failed`)は `failed` に渡さない(UT-9838)。
 
@@ -110,8 +110,8 @@
 - `reader` は `BundleReaderClient` の `read`・`close`・`topView`。
 - `gridmapPath(id)`: 占有地図か `topView` のあるデータセットは `GRIDMAP_PATH`、ほかは `null`。
 - `probe`・`fetchTo` の `{ prefixPath }` が `topView` のデータセットのとき: `GRIDMAP_PATH` は上面図の PNG、`gridmapYamlPath(GRIDMAP_PATH)` は YAML で答える(ほかのパスは `notFound`)。
-  - 読み取りプロセスへはデータセットごとに **1 度だけ** `topView` を頼んで `Promise` を控え、閉じるまで使い回す。頼むときの `signal` はセッションの(閉じると切れる)もので、最初の呼び手のものではない(呼び手が切っても控えを壊さない)。
-  - `probe` は答えが来るまで待ち(地図は全部を読み終えてから出る)、大きさは控えのバイト列の長さ。`fetchTo` は控えのバイト列の範囲を `sink` へ書く(範囲の検査は読み取りプロセスの `read` と同じで、外・負・整数でないは `invalid`)。待ちは呼び手の `signal` で切れる(`aborted`)。
+  - 読み取りプロセスへはデータセットごとに **1 度だけ** `topView` を頼んで `Promise` を控え、閉じるまで使い回す。頼むときの `signal` はセッションの(閉じると切れる)もので、最初の呼び手のものではない(呼び手が切っても控えを壊さない)。頼みが失敗(拒否。読み取りプロセスの `invalid` など)したら控えを捨て、次の読みで頼み直す(`null` の答えは控えたまま。UT-9970)。
+  - `probe` は答えが来るまで待ち(地図は全部を読み終えてから出る)、大きさは控えのバイト列の長さ。`fetchTo` は控えのバイト列の範囲を `sink` へ書く(範囲の検査は読み取りプロセスの `read` と同じで、外・負・整数でないは `invalid`)。パスと範囲を確かめてから `sink.reset()` を呼ぶ(`cloud/metadata.json` の枝と同じ。UT-9971)。待ちは呼び手の `signal` で切れる(`aborted`)。
   - 答えが `null` なら `notFound`(地図の無いデータセットと同じ。UT-9848・UT-9849)。閉じた後は今までどおり `aborted`。
 
 ### 76.3. E2E(`e2e/top-view.spec.ts`)
@@ -120,10 +120,11 @@
 
 | ID | 見ること | 判定 |
 |---|---|---|
-| FT-5084 | 占有地図の無い NVD の上面図 | `floorMap()` が `state: 'ready'`・`reason: null`・`drawn.maps` が 1・`drawn.tiles` が 0、パノラマの印が `MAP_PANOS.length`(3)件。地図の canvas の、部屋の中で印から離した所(データセット座標 (4.5, 6.5))の画素が、点群の外(−3, 4)の画素より暗い(明るさの和で 60 以上。bundle-open.spec.ts の `mapColorAt` の写し方)。`viewerStats().map.bytes` が 0 より大きい。コンソールに `error` の行が無く、main の記録に `topViewFailed` が無い。地図を `shot` で残す |
+| FT-5084 | 占有地図の無い NVD の上面図 | `floorMap()` が `state: 'ready'`・`reason: null`・`drawn.maps` が 1・`drawn.tiles` が 0、パノラマの印が `MAP_PANOS.length`(3)件。地図の canvas の、部屋の中で印から離した所(データセット座標 (4.5, 6.5))の画素が、点群の外(−3, 4)の画素より暗い(明るさの和で 60 以上。`e2e/support/floor-map.ts` の `mapColorAt`。bundle-open.spec.ts と共に使う)。`viewerStats().map.bytes` が 0 より大きい。コンソールに `error` の行が無く、main の記録に `topViewFailed` が無い。地図を `shot` で残す |
 | FT-5085 | 占有地図のある NVD(`gridmap: true`) | `drawn.maps` が 1・`reason` が null、3 秒置いても `drawn.maps` は 1(上面図と同時に出ない)。`viewerStats().map.bytes` が見本の `map.2cm.png` と `map.2cm.yaml` のバイト数の和(NVD はカラーの地図を持たないので、地図のバイトは占有地図だけ。地図の置き方の解像度は `map.2cm.yaml` のもの) |
 | FT-5086 | 占有地図を外した bundle | `map-room/maps/` の 2 つを外した bundle では、カラーの地図のタイルが出そろい、8 秒置いても `drawn.maps` は 0・`drawn.tiles` が 1 以上(カラーの地図のある階では上面図を描かない。§37.4.1 の `#needGrid`)。カラーの地図(`bundle_<serial>/maps/building_1/` の 2 つ)も外して開き直すと `drawn.maps` が 1・`drawn.tiles` が 0 で、部屋の中(サイト座標。`MAP_SHIFT` を足す)が点群の外より暗い。コンソールに `error` の行が無く、`topViewFailed` が無い |
 | FT-5087 | 待っている間に閉じる | NVD の行が開いた直後(地図は `idle` で `drawn.maps` が 0)に入口の行を消して閉じ、同じパスに占有地図のある NVD を書いて開くと、`drawn.maps` が 1・`reason` が null。開き直した後の `viewerStats().map.bytes` の増え方が見本の占有地図の 2 つのファイルのバイト数の和に等しい(前の上面図が混じらない)。コンソールに `error` の行が無く、main の記録に `topViewFailed`(止めたことによる打ち切りの誤り)が無い |
 
+- 共通の補助: 地図の口と画素の色は `e2e/support/floor-map.ts` の `mapProbe`・`mapColorAt`(canvas の外は null)、入口の行を消して閉じるのは `e2e/support/bundle.ts` の `removeBundle`。コンソールの `error` の行と捕まえられなかった例外は `AppHandle.consoleErrors`(起こしている途中から、起動をまたいで覚える。FT-5086 の起こし直しの前後もまとめて見る)。統合の残りで、spec ごとの写し(`recordErrors`・`mapColorAt`・`removeBundle`)をここへ移した。
 - NVD の E2E の FT-5079(§75.3.2)は、地図のペインの判定を `noMap` から上面図(`reason: null`・`drawn.maps` が 1)に書き直した。ほかの判定は変えない。
 - 守り: `bundle-open`・`mask`・`overlap`・`pano-map`・`cloud-settings` の E2E が今のまま通る(IVION と占有地図のある bundle の地図の見え方は変わらない)。
