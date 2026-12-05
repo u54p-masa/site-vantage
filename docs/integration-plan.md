@@ -730,8 +730,8 @@ E2E(devcontainer、Electron は SwiftShader、試験の口つきのビルド。�
 
 **試験**:
 
-- 単体試験: <<UNIT_RESULT>>
-- E2E: <<E2E_RESULT>>
+- 単体試験: まとめのブランチ(`c073f213`)で全部を流した。直下(core・cli)は 63 ファイル・1,051 件がすべて通る。`packages/app` は 618 ファイル・9,483 件のうち 9,478 件が通り、5 件が落ちた。落ちた 5 件はどれも作業用のフォルダ(`/home/dev/wt/leftovers`)の環境のせいで、`/workspace` で同じ 4 つのファイルを流し直すとすべて通る: UT-9280・UT-9395(`node_modules` がリンクなので、束ねた入力のパスが直下の `node_modules` で始まらない)、UT-2394・UT-2784(Python の試験が作る見本の IFC が、そのフォルダに無い)、UT-41(一時フォルダの片付けが、重い実行の最中に `ENOTEMPTY` で失敗した)。型の検査は直下・`packages/app` とも通る。
+- E2E: 試験の口を入れて作り直した後、触った所の 16 本(`mask`・`mask-preview`・`mask-pano`・`overlap`・`top-view`・`nvd`・`bundle-open`・`bundle-model3d`・`model-physics`・`hide-volume`・`hide-volume-2`〜`4`・`model3d`・`model3d-floating`・`map-gizmo`)を 1 本ずつ流した。120 件のうち 109 件が通り、11 件が落ちた(47.7 分)。落ちた 11 件はどれも基準([e2e-known-failures.md](e2e-known-failures.md))にある: FT-4414・FT-4415・FT-4417〜FT-4420・FT-4423(落ちた行と受け取った値が §4.12 の表と同じ)、`hide-volume-3` の参考(520 行)、FT-4447(451 行の `aria-disabled`。§4.10 の揺らぎ)、FT-4705(286 行。赤の割合 0.452)、FT-4706〜FT-4709(374 行。赤の割合 0.169)。新しく足した FT-5150 と、直した FT-5079・FT-5097 は通る。直した FT-4701 は FT-4700〜FT-4705 の 1 本の中の段で、その段は通り過ぎている(落ちたのは後ろの FT-4705 の段)。
 - タスクごとに、触った spec とその機能の spec を流した(ほかのタスクと重ならないよう 1 つずつ)。
 
 **確かめていないこと**:
