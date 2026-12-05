@@ -22,6 +22,7 @@ import { err, ok, type ErrorKind, type Result, type ResultError } from '../../sh
 import { buildTileGrid, TILE_RANGE_VERTICAL, type TileBox, type TileFrame } from '../../shared/tile-grid.ts';
 import { pointedFaces } from '../mesh/mesh-pointed.ts';
 import type { MeshRun, MeshRunBridge, MeshRunOptions, MeshRunProgress } from '../mesh/mesh-run.ts';
+import type { OverlapJudge } from '../view/cloud-overlap.ts';
 import type { FullResSource, NodeFilter, PlannedNode } from '../volume/full-res-reader.ts';
 import { ReadFailure } from '../volume/full-res-reader.ts';
 import { affineMatrix, siteBox } from '../view/site-fit.ts';
@@ -42,6 +43,8 @@ export interface TiledRunDeps {
   planNodes(sources: readonly FullResSource[], filter: NodeFilter, signal: AbortSignal): Promise<PlannedNode[]>;
   /** 1 タイルの MeshRun を作る。bridge は mesh:cancel を握り潰し mesh:build を使わない差し替え、options は buildPort を持つ。 */
   createMeshRun(bridge: MeshRunBridge, options: MeshRunOptions): TiledMeshRunPort;
+  /** 重なりの整理が入のときの負けの点の判定(無ければ切)。実行の初めに 1 回だけ取り、全タイルの MeshRun へ同じ判定を渡す。 */
+  overlapJudge?(): OverlapJudge | null;
   /** 指摘の描画(タイルの段 0 の面だけを描く)。無ければ指摘を行わない。 */
   renderTileFaces?(tile: string, glb: MeshTiledTileGlb, position: Vec3): Promise<{ readonly faces: readonly Uint8Array[]; readonly ids: readonly Uint32Array[] }>;
   newRequestId(): string;
@@ -118,6 +121,7 @@ export class TiledRun {
   #generation = 0;
   #runId: string | null = null;
   #sources: readonly FullResSource[] = [];
+  #judge: OverlapJudge | null = null;
   #abort = new AbortController();
   #meshRun: TiledMeshRunPort | null = null;
   #current: string | null = null;
@@ -177,6 +181,7 @@ export class TiledRun {
   start(runId: string, sources: readonly FullResSource[]): Promise<TiledRunOutcome> {
     this.#runId = runId;
     this.#sources = sources;
+    this.#judge = this.#deps.overlapJudge?.() ?? null;
     const done = new Promise<TiledRunOutcome>((resolve) => (this.#resolveDone = resolve));
     void this.#loop(runId, this.#generation);
     return done;
@@ -316,7 +321,7 @@ export class TiledRun {
       meshBuild: async () => err('invalidArgument'),
       meshCancel: async () => ok(undefined),
     };
-    const run = this.#deps.createMeshRun(inner, { buildPort });
+    const run = this.#deps.createMeshRun(inner, { buildPort, overlapJudge: this.#judge });
     this.#meshRun = run;
     const outcome = await run.start({
       runId: tile.tileRunId,

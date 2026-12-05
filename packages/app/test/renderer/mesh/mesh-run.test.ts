@@ -679,3 +679,44 @@ describe('UT-9883 パノラマの奥行きを点群から補うときの点(dept
     }
   });
 });
+
+describe('UT-9933 メッシュ化は重なりの判定を実行の初めに 1 回だけ取り、実行の間は同じ判定を使う', () => {
+  it('判定の口は 1 回だけ呼ばれ、点の段階の 2 つ目のノードも最初の判定で負けの点が除かれる', async () => {
+    let calls = 0;
+    const nodes = [overlapNode(), { ...overlapNode(), name: 'r1' }];
+    const h = harness({ nodes });
+    const run = new MeshRun({ ...h.deps, overlapJudge: () => (++calls === 1 ? LOSER_JUDGE : null) });
+    expect((await run.start(target({ nodes, panoramas: [] }))).kind).toBe('built');
+    const sent = sentNodes(h, 'voxel');
+    expect(sent).toHaveLength(2);
+    expect(calls).toBe(1);
+    for (const m of sent) expect(m.points).toBe(2);
+  });
+});
+
+describe('UT-9934 重なりの整理が入でも、読みの段の進みは読んだ点(負けを含む)を数えて 1 に届く', () => {
+  it('4 点のうち 2 点が負けでも、最後のノードを読んだ時点の進みは 1(パノラマなし)', async () => {
+    const nodes = [overlapNode()];
+    const h = harness({ nodes });
+    const ratios: number[] = [];
+    const holder: { run: MeshRun | null } = { run: null };
+    holder.run = new MeshRun({ ...h.deps, overlapJudge: () => LOSER_JUDGE, changed: () => ratios.push(holder.run!.progress().ratio) });
+    await holder.run.start(target({ nodes, panoramas: [] }));
+    // 最初の changed は読みの段でノードを渡した直後。この時点で読み終わっているので 1。
+    const ratioAfterRead = ratios[0];
+    expect(ratioAfterRead).toBe(1);
+    expect(holder.run.probe()?.readPoints).toBe(2);
+  });
+});
+
+describe('UT-9935 MeshRun は options.overlapJudge があれば deps.overlapJudge を呼ばずそれを使う(タイル化メッシュの全タイルを同じ判定にする)', () => {
+  it('deps の口は 0 回で、options の判定で負けの点が除かれる', async () => {
+    let calls = 0;
+    const nodes = [overlapNode()];
+    const h = harness({ nodes });
+    const run = new MeshRun({ ...h.deps, overlapJudge: () => (++calls, null) }, { overlapJudge: LOSER_JUDGE });
+    expect((await run.start(target({ nodes, panoramas: [] }))).kind).toBe('built');
+    expect(calls).toBe(0);
+    expect(sentNodes(h, 'voxel')[0]!.points).toBe(2);
+  });
+});

@@ -812,6 +812,7 @@ export const appConfig: ApplicationConfig = {
           createRun: (view) =>
             new TiledRun({
               bridge: api,
+              overlapJudge,
               planNodes: (sources, filter, signal) => new FullResReader(sources, filter, { ...readerDeps(view), sink: async () => true, progress: () => undefined }, signal).plan(),
               createMeshRun: (bridge, options) =>
                 new MeshRun(
