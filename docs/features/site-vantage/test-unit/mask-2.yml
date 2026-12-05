@@ -133,8 +133,8 @@ cases:
     design_ref: "detailed-design.md §73.5.4"
     spec_file: packages/app/test/renderer/app/mask-attributes.test.ts
     implemented: true
-    input: "draft のパノラマの方式を gaussian・mosaic・fill・none・null(セッション無し)"
-    expected: "強さと色の出す条件がその通りで、範囲は 0.1・5。テンプレートに type=\"number\" が無い"
+    input: "draft のパノラマの方式を gaussian・mosaic・fill・none・null(セッション無し)。null → 下書き(ぼかす)→ null で点群の欄の出す条件"
+    expected: "強さと色の出す条件がその通りで、範囲は 0.1・5。テンプレートに type=\"number\" が無い。下書きが null の間は出す条件が偽で、パノラマの処理の欄は @if (mask.draft(); as d) の中に置く"
   - id: UT-9432
     type: blackbox
     title: "パノラマの方式・強さ・色の押下は setPanorama へ渡す。強さ 1.26 は 1.3、㊙ の模様はパノラマの見本にある"

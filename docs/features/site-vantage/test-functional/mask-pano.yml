@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(マスク: パノラマの 2D マスク(統合の手順 4c)。FT-5065〜FT-5071 の帯。見本は packages/app/e2e/mask-pano.spec.ts)。
+# test-functional.yml の分割パーツ(マスク: パノラマの 2D マスク(統合の手順 4c)。FT-5065〜FT-5071 の帯と、統合の残りの直しの FT-5150。見本は packages/app/e2e/mask-pano.spec.ts)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は mask.yml の手順 MO(どのケースも D: panoLevels: 'doubling' の見本。.mask.json は置かない)。共通の部品は e2e/support/mask.ts(詳細設計 §73.17・§73.25)。
 # 手順 ML(水平のパノラマ): mask-preview.yml の手順 MP と同じくパノラマの表示に入り、yaw 0°・pitch 0° へ向け、口 panoView() の loading が偽になるのを待つ。currentId を「描く先」とする。
@@ -139,4 +139,25 @@ cases:
       - "mask-add-volume は押せ、パノラマの 2 つは aria-disabled が true。ツールチップは「パノラマの表示で使えます」。"
       - "押しても session は null で、メニューは開いたまま。Esc でメニューが閉じる。"
       - "パノラマの表示では session が { kind: create, tool: rect } になる。"
+    cleanup: "§2.6"
+
+  - id: FT-5150
+    title: 置いた矩形の隅をドラッグすると形が替わり、隅が離した位置に写る。別のパノラマへ移ると「このマスクは別のパノラマにあります」が出て[そのパノラマへ戻る]で戻る。計測の道具を選ぶとセッションが保存せずに閉じる
+    origin: agent
+    status: active
+    priority: medium
+    req_ref: "REQ-1231"
+    design_ref: "機能設計 §73.13、詳細設計 §73.21.2・§73.23.3・§73.25.3、§62.22"
+    spec_file: packages/app/e2e/mask-pano.spec.ts
+    precondition: "手順 MO(D)。手順 ML。"
+    steps:
+      - "手順 MR。口 maskPano() の session の shape の 4 隅を口 maskPanoScreen で画面の px にし、2 回目に押した位置に最も近い隅を選ぶ。"
+      - "その隅から (+40, +30) px へ 8 歩でドラッグし、session の shape・mode・notice・away と、離した位置に最も近い隅までの距離を読む。"
+      - "口 panoOpen で別のパノラマへ移り、session の away・shape と mask-pano-away の文を読む。mask-pano-away-back を押し、口 panoView() の currentId と session の away、mask-pano-away の有無を読む。"
+      - "区画 measure を開いて session を読み、measure-kind-point を押して session と masks を読む。"
+    expected:
+      - "押した位置に最も近い隅は 3 px 以内に写る。"
+      - "shape が替わり、mode は shape・notice は null・away は偽。離した位置はどれかの隅から 3 px 以内。"
+      - "away は真で、文は「このマスクは別のパノラマにあります」、shape はドラッグの後のまま。戻ると currentId が描く先、away は偽で mask-pano-away が無い。"
+      - "区画を替えただけでは session が残り、道具を選ぶと null になり、masks は空(保存しない)。"
     cleanup: "§2.6"

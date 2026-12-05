@@ -389,3 +389,15 @@ cases:
     implemented: true
     input: "部品を注入の文脈で作り、5 つの並び・選んだモード(属性編集 → 形状編集 → 属性編集)・▲▼・押せない姿だけの替わり・すべて表示・3 つの並び。ホイール(上・下・間隔の内・間隔の後・すべて表示)。押せる・押せないボタンの押下。部品と 3 つの操作パネルの原文"
     expected: "a. 1 行 4 つで 2 行・列 4、選んだモードの行へ送り、▲▼ は端より先へ送らず、押せない姿だけの替わりでは送った行を動かさない。すべて表示で全部見える。3 つは 1 行・列 3 b. 送れない向きは止めず、送れる向きは止めて 1 行送り、間隔の内は止めるだけ、すべて表示では何もしない c. pick は押せるものだけ d. testid は <頭>-<id>・-prev・-next・-expand、aria-disabled・svTooltip・viewportTip・viewportTitle の結び付け、並び・CSS の値 e. 3 つの操作パネルは <sv-mode-shortcuts と testIdPrefix・(pick)・[panel]=\"hostEl\" を持ち、modeShortcutWheel・▲▼・すべて表示・格子の CSS を持たない"
+  - id: UT-9999
+    type: whitebox
+    title: "置き方の状態機械の試験の穴: 自己交差かつ極を囲む形は足す途中で受け、閉じるときに pole で断る。矩形の 2 点が幅を満たしても形の確かめに外れればその理由で断る。矩形は onFirst とダブルクリックの間を見ない"
+    origin: agent
+    status: active
+    priority: low
+    target: "src/renderer/view/pano-mask-tool.ts の stepPanoMaskTool(addProblem・close・click の矩形の枝)"
+    design_ref: "detailed-design.md §73.20"
+    spec_file: packages/app/test/renderer/view/pano-mask-tool.test.ts
+    implemented: true
+    input: "a. [80,0]・[70,100]・[80,90]・[80,-120] を順にクリックし、Enter・dblclick・onFirst のクリック b. 隅 [0,0] の後に [95,10] c. onFirst 付きの 1 回目・2 回目 d. 1 回目から 100 ms・1 px の 2 回目、dblclick の事象"
+    expected: "a. 4 点とも受け、閉じる 3 通りとも rejected pole で下書きはそのまま b. rejected tooSmall で corner のまま c. 隅として置き、2 回目で rect(0..10, 0..10) d. 2 回目で rect を置き、dblclick は何もしない"
