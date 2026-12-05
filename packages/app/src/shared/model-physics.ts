@@ -202,8 +202,8 @@ export function findPhysicsMode(rows: readonly PhysicsVoxelRow[], instanceId: st
 
 // ---- 索引のキャッシュの鍵(詳細設計 §65.5.1) ----
 
-/** 索引の形式の版。本体の並びや鍵の項目を変えたら上げる(3: スペースクリアの立体の基準の点と向きを足した。詳細設計 §62.25.7)。 */
-export const PHYSICS_INDEX_FORMAT = 3;
+/** 索引の形式の版。本体の並びや鍵の項目を変えたら上げる(3: スペースクリアの立体の基準の点と向きを足した。詳細設計 §62.25.7。4: 重なりの整理の要約 overlap を足した。§65.5.1)。 */
+export const PHYSICS_INDEX_FORMAT = 4;
 
 /** 鍵のスペースクリアの立体の形(局所座標の頂点・下・上と、基準の点・向き)。 */
 export interface PhysicsKeyHide {
@@ -238,6 +238,8 @@ export interface PhysicsIndexKey {
   readonly datasets: readonly number[];
   readonly hide: readonly PhysicsKeyHide[];
   readonly clouds: readonly PhysicsKeyCloud[];
+  /** 重なりの整理の判定の要約(表と格子の中身の SHA-256 の 16 進 64 字。判定が無ければ null。世代の番号は入れない。§65.5.1)。 */
+  readonly overlap: string | null;
 }
 
 /** 鍵の上限(データセット・立体・頂点の数)。 */
@@ -246,6 +248,7 @@ export const PHYSICS_KEY_LIMITS = { datasets: 256, hide: 64, vertices: 64 } as c
 const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const hasOnly = (o: Record<string, unknown>, keys: readonly string[]): boolean => Object.keys(o).every((k) => keys.includes(k));
 const vec3 = (v: unknown): v is [number, number, number] => Array.isArray(v) && v.length === 3 && v.every(finite);
+const isDigest = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
 
 function parseKeyHide(v: unknown): PhysicsKeyHide | null {
   if (!isRecord(v) || !hasOnly(v, ['vertices', 'bottom', 'top', 'origin', 'orientationDeg'])) return null;
@@ -270,8 +273,9 @@ function parseKeyCloud(v: unknown): PhysicsKeyCloud | null {
 
 /** 鍵の形と大きさ(main の口が確かめる)。合わなければ null。 */
 export function parsePhysicsIndexKey(v: unknown): PhysicsIndexKey | null {
-  if (!isRecord(v) || !hasOnly(v, ['format', 'mode', 'box', 'voxel', 'occupancyMin', 'margin', 'cell', 'datasets', 'hide', 'clouds'])) return null;
-  const { format, mode, voxel, occupancyMin, margin, cell, datasets, hide, clouds } = v;
+  if (!isRecord(v) || !hasOnly(v, ['format', 'mode', 'box', 'voxel', 'occupancyMin', 'margin', 'cell', 'datasets', 'hide', 'clouds', 'overlap'])) return null;
+  const { format, mode, voxel, occupancyMin, margin, cell, datasets, hide, clouds, overlap } = v;
+  if (!(overlap === null || isDigest(overlap))) return null;
   const box = parseCropBox(v['box']);
   if (format !== PHYSICS_INDEX_FORMAT || !isPhysicsIndexMode(mode) || box === null || !isPhysicsVoxel(voxel) || !isOccupancy(occupancyMin) || !finite(margin) || margin < 0 || !finite(cell) || !(cell > 0)) return null;
   if (!Array.isArray(datasets) || datasets.length > PHYSICS_KEY_LIMITS.datasets || !datasets.every(isId)) return null;
@@ -279,5 +283,5 @@ export function parsePhysicsIndexKey(v: unknown): PhysicsIndexKey | null {
   const hs = hide.map(parseKeyHide);
   const cs = clouds.map(parseKeyCloud);
   if (hs.some((h) => h === null) || cs.some((c) => c === null)) return null;
-  return { format, mode, box, voxel, occupancyMin, margin, cell, datasets: [...datasets] as number[], hide: hs as PhysicsKeyHide[], clouds: cs as PhysicsKeyCloud[] };
+  return { format, mode, box, voxel, occupancyMin, margin, cell, datasets: [...datasets] as number[], hide: hs as PhysicsKeyHide[], clouds: cs as PhysicsKeyCloud[], overlap };
 }

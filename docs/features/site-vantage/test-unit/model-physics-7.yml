@@ -1,4 +1,4 @@
-# test-unit.yml の分割パーツ(3D モデルの簡易物理の表示を mmview2 にそろえた分: 上掛けと接触点の色の持ち方と灰の値、動けた移動では当たりを出さない、離した後も箱の縁の判定を保つ、節の畳み・「下に落とす」・詳細設定の入切の行・判定の行の色。UT-8791〜UT-8794)。
+# test-unit.yml の分割パーツ(3D モデルの簡易物理の表示を mmview2 にそろえた分: 上掛けと接触点の色の持ち方と灰の値、動けた移動では当たりを出さない、離した後も箱の縁の判定を保つ、節の畳み・「下に落とす」・詳細設定の入切の行・判定の行の色。UT-8791〜UT-8794)と、索引から重なりの整理の負けの点を除き判定の要約を鍵に入れる分(統合の手順 6 の残りの直し。UT-9920〜UT-9929)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通: サービスのケースは model-physics-2.yml の UT-7037 と同じ偽の口(箱 中心 (0, 0, 1)・辺 (10, 10, 4)、床 z 0、M は x・y [−0.25, 0.25]・z [0, 0.5]、床に接した M の z は 0.02)。区画のケースは部品の原文と辞書を読む。
 cases:
@@ -53,3 +53,125 @@ cases:
     implemented: true
     input: "a. model-physics-panel.ts の原文の expanded と @if (expanded()) とテスト ID の位置 b. model-physics-drop-down の入力 c. slide・stack・target-cloud・target-models の行 d. 判定の行のクラスと styles e. ja.json と en.json の modelPhysics.settings・direction.down"
     expected: "a. expanded は signal(false)、model-physics-collapse が aria-expanded と開閉を持ち、collapse・toggle・need-crop は本文の @if より前、status・rebuild・drop-down・settings は後 b. rebuild の後・settings の前の checkbox・role=\"switch\"・checked・disabled・aria-disabled=\"true\"・aria-labelledby で、ラベルが direction.down を引き、model-physics-direction が無い c. どれも <label class=\"row\"> の中で .name のラベルの後に .switch の role=\"switch\" の入力と .track があり、class=\"check\" が無い d. hit のときクラス hit、.judgement.hit が var(--app-fg)・600・color-mix(in srgb, var(--state-danger-text) 16%, var(--panel-bg))・inset 3px 0 0 var(--state-danger-text) e. ja「詳細設定」「下に落とす」、en「Advanced settings」「Drop down」"
+
+  # 簡易物理の索引から重なりの整理の負けの点を除き、判定の要約を鍵に入れる(統合の手順 6 の残りの直し。UT-9920〜UT-9929)。
+  - id: UT-9920
+    type: blackbox
+    title: "鍵は重なりの整理の要約 overlap(null か SHA-256 の 16 進 64 字)を持ち、欠け・形違いと版 3 の鍵を拒み、physicsIndexKey は overlap を写して無ければ null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/model-physics.ts の PhysicsIndexKey・parsePhysicsIndexKey・PHYSICS_INDEX_FORMAT、src/renderer/physics/index-cache.ts の physicsIndexKey"
+    design_ref: "詳細設計 §65.5.1"
+    spec_file: packages/app/test/shared/model-physics.test.ts
+    implemented: true
+    input: "UT-7001 a の鍵(版 4・overlap null)で a. overlap null と 'ab' × 32 b. overlap を欠かす c. overlap ''・'ab'・大文字 64 字・'g' × 64・65 字・1・{} d. 版 3 で overlap 無し・版 3 で overlap null e. physicsIndexKey の入力に overlap を渡さない・null・'ab' × 32・'cd' × 32"
+    expected: "a. どちらも同じ値で受ける b. null c. どれも null d. どちらも null e. null・null・'ab' × 32 で、'ab' と 'cd' の鍵は JSON が違い、どちらも parsePhysicsIndexKey を通る"
+  - id: UT-9921
+    type: blackbox
+    title: "置き場は鍵の overlap まで照合し、要約が違えば開かず、同じ要約なら開く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/physics-index-store.ts の PhysicsIndexStore.open・beginPut(storedKeyJson)"
+    design_ref: "詳細設計 §65.5.1・§65.5.3"
+    spec_file: packages/app/test/main/physics-index-store.test.ts
+    implemented: true
+    input: "a. 要約 A('ab' × 32)の鍵で書き、A・null・'cd' × 32 の鍵で開く b. 要約 null の鍵で書き、A・null の鍵で開く"
+    expected: "a. A は書いた本体、null と 'cd' は開かない(null) b. A は開かない、null は書いた本体"
+  - id: UT-9922
+    type: blackbox
+    title: "overlapKeyBytes は表(勝ち・高さ・残す格子)と格子の中身だけで決まり、世代と表の作りの順に依らない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/overlap-key.ts の overlapKeyBytes"
+    design_ref: "詳細設計 §65.5.1"
+    spec_file: packages/app/test/renderer/physics/overlap-key.test.ts
+    implemented: true
+    input: "格子 planOverlapGrid([0, 8]³, 4)、表 [(13, 2, 0xff), (0, 1, 全部), (5, 2, 3)]・残す格子 [(0, [7, 2]), (1, [4])]・世代 1 の判定 J に対し a. 世代 9・項目を逆順・残す格子の持ち主と升の順を替えた判定 b. 勝ち・高さ・升を 1 つ替える、項目を 1 つ減らす、残す格子の升・持ち主を替える・持ち主を 1 つ減らす、間隔 8、原点 z 0.5、階 [−∞, ∞)・[0, 3) を足した 11 の判定"
+    expected: "a. どれも J と同じバイト列 b. どれも J と違い、11 個が互いに違う"
+  - id: UT-9923
+    type: blackbox
+    title: "overlapKeyDigest は判定が null なら null、あれば overlapKeyBytes の SHA-256 の 16 進"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/overlap-key.ts の overlapKeyDigest"
+    design_ref: "詳細設計 §65.5.1"
+    spec_file: packages/app/test/renderer/physics/overlap-key.test.ts
+    implemented: true
+    input: "ハッシュは node:crypto の SHA-256。a. null b. UT-9922 の J、世代 5 の J、項目を 1 つ減らした J"
+    expected: "a. null で、ハッシュを呼ばない b. J は 64 字の 16 進で overlapKeyBytes(J) の SHA-256 と同じ。世代 5 は同じ値、項目を減らすと違う値"
+  - id: UT-9924
+    type: blackbox
+    title: "index-run は入力の重なりの整理の判定で負けの点を除いてから worker へ流し、読んだ点の数に負けを数えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/physics/index-run.ts の runPhysicsIndex(IndexRunInput.overlap)"
+    design_ref: "詳細設計 §65.4.1・§72.10.5"
+    spec_file: packages/app/test/renderer/physics/index-run.test.ts
+    implemented: true
+    input: "UT-7007 の入力(r と r0 を読み、どちらも 4 点 (2, 2, 2)・(2, 2, 1.02)・(6, 6, 6)・(2.5, 2, 2))に、格子 planOverlapGrid([0, 8]³, 4) と a. 升 13 の勝ちがデータセット 2 の判定 b. 判定 null・無し c. 升 13 の勝ちがデータセット 1 の判定"
+    expected: "a. node 2 通がどちらも points 3 で位置は (6, 6, 6) を除いた 3 点、統計の点の数 6 b. どちらも points 4・4、点の数 8 c. points 4・4"
+  - id: UT-9925
+    type: blackbox
+    title: "索引の鍵は重なりの整理の判定の要約を持ち、判定の変化は立体の変化と同じく鍵を替え、構築には鍵と同じ判定を渡し、同じ中身の判定は作り直さない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-physics.service.ts の refresh・#desiredKey・#overlapDigest・#prepare(ModelPhysicsDeps.overlap)"
+    design_ref: "詳細設計 §65.5.1・§65.12.3"
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
+    implemented: true
+    input: "UT-7037 の偽の口に判定の口(判定の signal と node:crypto の SHA-256)を足し、判定は格子 planOverlapGrid([0, 8]³, 4) と升 13 の表 a. 判定 null で入れて作り終え、判定 J を入れて refresh、作り終え、判定を null に戻して refresh b. 判定 J(世代 1)で作り終え、世代 2 の同じ中身の判定で refresh、勝ちを替えた判定で refresh c. 要約の 1 回目を止めて判定 J で入れ、refresh、要約を返し、もう一度 refresh"
+    expected: "a. 最初の読みの鍵の overlap は null で構築の判定も null。J の後の読みの鍵の overlap は 64 字の 16 進で、overlap を除けば最初の鍵と同じ。構築に J がそのまま渡り、書きの鍵も同じ。null に戻すと最初の鍵で読む b. 世代だけの違いでは読みも構築も増えず ready のまま、勝ちを替えると構築が 1 回増える c. 要約を返すまで読みも構築も無く、返すと要約の鍵で 1 回読む。要約は 1 度だけ求める"
+  - id: UT-9926
+    type: blackbox
+    title: "CloudOverlapService.pending は入で数え終えていない・表を引いている途中・追い直していない handle の間だけ真で、done・stopped・tooMany・始められなかったとき、切・IVION・閉じているときは偽"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/cloud-overlap.service.ts の pending"
+    design_ref: "詳細設計 §74.5.1・§65.5.1"
+    spec_file: packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    implemented: true
+    input: "UT-9782 の作り物で a. 入で開き、sync・preparing・counting(世代 2)・表 2 を返す・done(世代 3)・表 3 を返す b. done・stopped・tooMany(世代 0) c. done(世代 1)で表の引きが aborted d. 切・機能の口が偽で sync・handle null e. overlapStart が offline f. done の後に handle 8 を開き、sync、handle 8 の done"
+    expected: "a. 表 3 を返すまで真、返すと偽で判定の世代 3 b. どれも偽 c. 引いている間は真、失敗で偽(判定 null) d. どれも偽 e. 応えの前は真、後は偽 f. 偽 → 真 → 真 → 偽"
+  - id: UT-9927
+    type: blackbox
+    title: "重なりの整理の判定が決まっていない(pending)間は鍵を組まず読みも構築もせず、決まった判定の要約の鍵で用意する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-physics.service.ts の refresh・#desiredKey(ModelPhysicsDeps.overlap.pending)"
+    design_ref: "詳細設計 §65.5.1・§65.12.3"
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
+    implemented: true
+    input: "UT-9925 の偽の口で a. pending 真で入れて refresh、判定 J(世代 4)を入れて pending 偽で refresh b. 作り終えた後に pending 真にし、世代 1・2・3 の中身の違う判定で refresh を 3 回、pending 偽で refresh"
+    expected: "a. pending の間は読みも構築も無い。偽にすると要約の鍵で 1 回読み、J で 1 回作る b. pending の間は読み・構築・要約が増えず ready のまま。偽にすると世代 3 の判定で 1 回作る"
+  - id: UT-9928
+    type: blackbox
+    title: "判定が決まっている(切・IVION・数え終えた)なら待たず、判定が無ければ overlap null の鍵ですぐ用意する"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/services/model-physics.service.ts の #desiredKey"
+    design_ref: "詳細設計 §65.5.1"
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
+    implemented: true
+    input: "UT-9925 の偽の口で pending 偽・判定 null のまま入れる"
+    expected: "すぐ 1 回読み、鍵の overlap は null。SHA-256 を呼ばない"
+  - id: UT-9929
+    type: blackbox
+    title: "要約を求められなければ間を置いて求め直し、判定を待つ間の「作り直す」は鍵が組めたときに消してから作り直す"
+    origin: agent
+    status: active
+    priority: normal
+    target: "src/renderer/services/model-physics.service.ts の #overlapDigest・rebuild・refresh"
+    design_ref: "詳細設計 §65.5.1・§65.12.2"
+    spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
+    implemented: true
+    input: "UT-9925 の偽の口で a. SHA-256 の 1 回目を失敗させて判定 J で入れ、1 秒進める(偽の時計) b. 作り終えた後に pending 真で rebuild、pending 偽で refresh"
+    expected: "a. 失敗の後は読みが無く、1 秒後に SHA-256 が 2 回目で 1 回読む b. pending の間は消さない。偽にすると消してから作り(順は remove → run)、構築は 2 回"

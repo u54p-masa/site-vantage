@@ -152,10 +152,10 @@ describe('UT-7069 encodeIndex と decodeIndex は bitmap と points のどちら
   it('c. UT-7009 の a の points の索引を mode points の鍵で戻すと一致', () => {
     expect(decodeIndex(encodeIndex(INDEX), KEY)).toEqual(INDEX);
   });
-  it('d. 版の欄は PHYSICS_INDEX_FORMAT(3。スペースクリアの立体の姿勢を鍵に足して上げた。詳細設計 §62.25.7)、方式の欄は bitmap 1・points 0', () => {
+  it('d. 版の欄は PHYSICS_INDEX_FORMAT(4。重なりの整理の要約を鍵に足して上げた。詳細設計 §65.5.1)、方式の欄は bitmap 1・points 0', () => {
     const b = new DataView(encodeIndex(B1));
     const p = new DataView(encodeIndex(INDEX));
-    expect([b.getUint32(4, true), p.getUint32(4, true)]).toEqual([3, 3]);
+    expect([b.getUint32(4, true), p.getUint32(4, true)]).toEqual([4, 4]);
     expect([b.getUint32(56, true), p.getUint32(56, true)]).toEqual([1, 0]);
   });
 });

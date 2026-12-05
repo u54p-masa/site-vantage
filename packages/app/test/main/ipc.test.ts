@@ -64,7 +64,7 @@ const allHandlers = () => Object.fromEntries(Object.keys(CHANNELS).filter((k) =>
 const validRead = { handle: 1, datasetId: 1, layer: 'cloud', offset: 0, size: 22, requestId: 1 };
 /** 簡易物理の索引のキャッシュの正しい鍵(詳細設計 §65.5.1)。 */
 const physicsKey = (): Record<string, unknown> => ({
-  format: 3,
+  format: 4,
   mode: 'points',
   box: { center: [0, 0, 1], size: [10, 10, 4], yaw: 0 },
   voxel: 0.05,
@@ -74,6 +74,7 @@ const physicsKey = (): Record<string, unknown> => ({
   datasets: [3],
   hide: [],
   clouds: [{ datasetId: 3, points: 10, boundingBox: { min: [0, 0, 0], max: [1, 1, 1] }, firstChunkSize: 22, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], visibilityFirstChunkSize: null }],
+  overlap: null,
 });
 /** どのチャネルも引数としては正しい呼び方にする(送り手の検査で止まることを見るため)。 */
 const validArgs = (channel: string): unknown[] => {

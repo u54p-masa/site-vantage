@@ -73,8 +73,8 @@
 | | 　18.3. I/F (L195) | 9.4KB | 口の一覧と役割の正は機能設計 §17.8。送り手の検査と Result は §3.2・§3.3 のと… |
 | | 　18.4. main (L273) | 8.0KB | 状態は idle・preparing・reading・fitting・fitted(結果を持ち保存を… |
 | | 　18.5. renderer (L315) | 11.0KB | 状態 | 持ち主 | 備考 | |
-| [detailed-design/bundle-source-2.md](detailed-design/bundle-source-2.md) | (全体) | 15.3KB | 上位は統合の手順 6 の設計(docs/integration-step6-design.md)。手… |
-| | 　72.10. IVION にしか無かった機能を bundle で使う (L3) | 15.0KB |  |
+| [detailed-design/bundle-source-2.md](detailed-design/bundle-source-2.md) | (全体) | 16.7KB | 上位は統合の手順 6 の設計(docs/integration-step6-design.md)。手… |
+| | 　72.10. IVION にしか無かった機能を bundle で使う (L3) | 16.4KB |  |
 | [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 62.5KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
 | | 72. 手元の bundle を開く (L3) | 0.4KB |  |
 | | 　72.1. サイトの読み込みの口 `SiteSource` (L7) | 4.7KB | ファイル | 中身 | |
@@ -416,35 +416,35 @@
 | | 　65.21. 当たりが残る水平の移動(`sweep.ts`・`contact.ts`・`drop.ts`) (L39) | 7.5KB | 機能設計 §65.7.2 の「除外しても当たったまま始まる水平の移動」(以下、当たりが残る水平の移動… |
 | | 　65.22. 接地の控え(`model-physics.service.ts`) (L87) | 2.8KB | ModelPhysicsService はモデルの ID ごとに接地の控え(支持の高さのサイト座標の… |
 | | 　65.23. なぜその構造か(接地と当たりが残る移動) (L102) | 3.7KB | 範囲を判定のたびに作る(drop の中の footSkip で置いた位置だけに作る形をやめた): 機… |
-| [detailed-design/model-physics-index.md](detailed-design/model-physics-index.md) | (全体) | 26.2KB | §65 の索引の部分。全体は detailed-design/model-physics.md。 |
+| [detailed-design/model-physics-index.md](detailed-design/model-physics-index.md) | (全体) | 29.5KB | §65 の索引の部分。全体は detailed-design/model-physics.md。 |
 | | 　65.3. データ(占有の索引) (L5) | 6.9KB | 索引の座標 I: 原点 o = クロップの箱の中心(サイト座標)、軸はサイトの軸のまま(重力がサイト… |
-| | 　65.4. 索引の構築 (L32) | 9.1KB | 読み方: 表示の写し(retained)は使わず、共有の予算も持たない(§61.5 と同じ)。可視性… |
-| | 　65.5. キャッシュ(`index-cache.ts`・`physics-index-store.ts`) (L62) | 9.6KB | renderer が組む鍵 PhysicsIndexKey: 形式の版 PHYSICS_INDEX_… |
+| | 　65.4. 索引の構築 (L32) | 9.6KB | 読み方: 表示の写し(retained)は使わず、共有の予算も持たない(§61.5 と同じ)。可視性… |
+| | 　65.5. キャッシュ(`index-cache.ts`・`physics-index-store.ts`) (L63) | 12.4KB | renderer が組む鍵 PhysicsIndexKey: 形式の版 PHYSICS_INDEX_… |
 | [detailed-design/model-physics-ui.md](detailed-design/model-physics-ui.md) | (全体) | 11.3KB | §65 の区画と処理の流れ、判定の表示の残り方と色の部分。全体は detailed-design/m… |
 | | 　65.14. 区画(`model-physics-panel.ts`) (L5) | 6.0KB | 部品 sv-model-physics-panel。入力は無く、ModelPhysicsServic… |
 | | 　65.15. 処理の流れ (L19) | 3.4KB | 置く: 3D 表示のメニューの「3D モデルを追加」「3D モデルライブラリから追加」と、ライブラリ… |
 | | 　65.24. 判定の表示の残り方と色 (L51) | 1.4KB | dragMove(model-physics.service.ts): sweepMove の戻りが… |
-| [detailed-design/model-physics.md](detailed-design/model-physics.md) | (全体) | 49.9KB | 機能設計は functional-design.md §65(functional-design/m… |
+| [detailed-design/model-physics.md](detailed-design/model-physics.md) | (全体) | 50.6KB | 機能設計は functional-design.md §65(functional-design/m… |
 | | 65. 3D モデルの簡易物理 (L3) | 0.8KB |  |
-| | 　65.1. ファイル構成 (L7) | 4.9KB | 置き場 src/renderer/physics/ を新しく起こす。three を知るのは mode… |
-| | 　65.2. 定数と設定の既定値 (L52) | 5.6KB | 既定・範囲・意味の正は機能設計 §65.9.1。読み込みでは範囲の外の値をその項目の既定にし、pat… |
-| | 　65.3. データ(占有の索引) (L111) | 0.1KB | → model-physics-index.md |
-| | 　65.4. 索引の構築 (L115) | 0.1KB | → model-physics-index.md |
-| | 　65.5. キャッシュ(`index-cache.ts`・`physics-index-store.ts`) (L119) | 0.1KB | → model-physics-index.md |
-| | 　65.6. モデルの形(`model-shape.ts`) (L123) | 1.1KB | 構築: 層の collectRootLocalMeshes(outer, 補助の表示) で外側の局所… |
-| | 　65.7. 底面の高さマップ(`height-map.ts`) (L130) | 0.8KB | 形: 今の姿勢と尺度の外接箱の xy を bottomSpacing の格子に切り、格子の中心から上… |
-| | 　65.8. 法線と面の向き(`surface-normal.ts`) (L137) | 0.7KB | 配置のクリックの手がかり(§65.15.1)は当たった点・源(点群かメッシュ)・法線(求まらなければ… |
-| | 　65.9. 当たりの判定(`contact.ts`) (L143) | 4.7KB | 1 つの姿勢について、当たりの有無・種類(cloud・model・edge)・接触点(近い順に PH… |
-| | 　65.10. 落とす(`drop.ts`) (L161) | 4.8KB | 入力は手がかり(無ければ今の位置)・面の向き・高さマップ・索引・相手の形・設定・落下先の高さ、出力は… |
-| | 　65.11. 止まる・滑る(`sweep.ts`) (L177) | 5.9KB | ドラッグの 1 回の移動は、最後に通れた姿勢 from(位置 p0 と四元数)と、ギズモが求めた姿勢… |
-| | 　65.12. 状態のサービス(`model-physics.service.ts`) (L203) | 6.0KB | signal | 中身 | |
-| | 　65.13. 層への表示(`model3d-layer.ts`・`physics-marks.ts`) (L240) | 1.5KB | setPhysicsTint(id, tint): hit は PHYSICS_HIT_COLOR、… |
-| | 　65.14. 区画(`model-physics-panel.ts`) (L248) | 0.0KB | → model-physics-ui.md |
-| | 　65.15. 処理の流れ (L252) | 0.0KB | → model-physics-ui.md |
-| | 　65.16. なぜその構造か (L256) | 4.4KB | 判定を three に依らない純関数にし、BVH を ShapePort で包んだ: 分岐の境界(段… |
-| | 　65.17. 既知の制約 (L274) | 2.4KB | points のタイルの内外は VoxelAccumulator と同じ 0.1 mm に丸めた座標… |
-| | 　65.18. 対応関係 (L287) | 1.9KB | 単体試験の欄は test-unit/model-physics.yml・model-physics-… |
-| | 　65.19. 単体試験の分け方 (L305) | 2.8KB | shared/model-physics.ts・occupancy-index.ts・index-b… |
+| | 　65.1. ファイル構成 (L7) | 5.1KB | 置き場 src/renderer/physics/ を新しく起こす。three を知るのは mode… |
+| | 　65.2. 定数と設定の既定値 (L53) | 5.6KB | 既定・範囲・意味の正は機能設計 §65.9.1。読み込みでは範囲の外の値をその項目の既定にし、pat… |
+| | 　65.3. データ(占有の索引) (L112) | 0.1KB | → model-physics-index.md |
+| | 　65.4. 索引の構築 (L116) | 0.1KB | → model-physics-index.md |
+| | 　65.5. キャッシュ(`index-cache.ts`・`physics-index-store.ts`) (L120) | 0.1KB | → model-physics-index.md |
+| | 　65.6. モデルの形(`model-shape.ts`) (L124) | 1.1KB | 構築: 層の collectRootLocalMeshes(outer, 補助の表示) で外側の局所… |
+| | 　65.7. 底面の高さマップ(`height-map.ts`) (L131) | 0.8KB | 形: 今の姿勢と尺度の外接箱の xy を bottomSpacing の格子に切り、格子の中心から上… |
+| | 　65.8. 法線と面の向き(`surface-normal.ts`) (L138) | 0.7KB | 配置のクリックの手がかり(§65.15.1)は当たった点・源(点群かメッシュ)・法線(求まらなければ… |
+| | 　65.9. 当たりの判定(`contact.ts`) (L144) | 4.7KB | 1 つの姿勢について、当たりの有無・種類(cloud・model・edge)・接触点(近い順に PH… |
+| | 　65.10. 落とす(`drop.ts`) (L162) | 4.8KB | 入力は手がかり(無ければ今の位置)・面の向き・高さマップ・索引・相手の形・設定・落下先の高さ、出力は… |
+| | 　65.11. 止まる・滑る(`sweep.ts`) (L178) | 5.9KB | ドラッグの 1 回の移動は、最後に通れた姿勢 from(位置 p0 と四元数)と、ギズモが求めた姿勢… |
+| | 　65.12. 状態のサービス(`model-physics.service.ts`) (L204) | 6.5KB | signal | 中身 | |
+| | 　65.13. 層への表示(`model3d-layer.ts`・`physics-marks.ts`) (L242) | 1.5KB | setPhysicsTint(id, tint): hit は PHYSICS_HIT_COLOR、… |
+| | 　65.14. 区画(`model-physics-panel.ts`) (L250) | 0.0KB | → model-physics-ui.md |
+| | 　65.15. 処理の流れ (L254) | 0.0KB | → model-physics-ui.md |
+| | 　65.16. なぜその構造か (L258) | 4.4KB | 判定を three に依らない純関数にし、BVH を ShapePort で包んだ: 分岐の境界(段… |
+| | 　65.17. 既知の制約 (L276) | 2.4KB | points のタイルの内外は VoxelAccumulator と同じ 0.1 mm に丸めた座標… |
+| | 　65.18. 対応関係 (L289) | 1.9KB | 単体試験の欄は test-unit/model-physics.yml・model-physics-… |
+| | 　65.19. 単体試験の分け方 (L307) | 2.8KB | shared/model-physics.ts・occupancy-index.ts・index-b… |
 | [detailed-design/model3d-2.md](detailed-design/model3d-2.md) | (全体) | 50.0KB | model-loader.ts の入口は「拡張子とバイト列と取り消しの signal」を受け、{ro… |
 | | 　14.5. ローダの移植の形 (L3) | 5.3KB |  |
 | | 　14.6. 重畳と拾う口 (L38) | 7.2KB | Model3dLayer は ViewEngine.scene に 1 つの Group(名前 sv… |
@@ -490,14 +490,14 @@
 | | 　75.1. 開く (L9) | 5.8KB | bundle-reader.ts の開く道(§72.3.3)から NVD の断り(bundle.ki… |
 | | 　75.2. 書き出し (L46) | 6.1KB | 書き出しの道(§73.7〜§73.9)は bundle と同じ。入力の中身の種類(BundleKin… |
 | | 　75.3. 見本と E2E (L86) | 3.5KB | 見本の NVD は makeSampleNvd(§75.1.7)。E2E(e2e/nvd.spec.… |
-| [detailed-design/overlap.md](detailed-design/overlap.md) | (全体) | 48.3KB | 段 4d(統合の手順 4。設計 docs/integration-step4-design.md §… |
+| [detailed-design/overlap.md](detailed-design/overlap.md) | (全体) | 49.2KB | 段 4d(統合の手順 4。設計 docs/integration-step4-design.md §… |
 | | 74. 重なりの整理 (L3) | 0.5KB |  |
 | | 　74.1. 数える本体(bundle-editor から移したもの) (L7) | 13.7KB | 数える本体は bundle-editor のアプリから移した。移した先(packages/app)を… |
 | | 　74.2. 読み取りプロセスの数え(worker・キャッシュの書き時・閉じ方) (L83) | 7.8KB | 数えは bundle の読み取りプロセス(§72.3)の中の worker スレッドで行う。読み取り… |
 | | 　74.3. main の中継・IPC・設定・機能の口 (L135) | 6.4KB | main は数えに触れず、読み取りプロセスの知らせを受けて handle ごとに最後の勝ちの表だけを… |
-| | 　74.4. 点の印・描き方・拾い方(レンダラ) (L182) | 8.8KB | 勝ちの表から点ごとの印を求めるのはレンダラ(設計 §5.12)。bundle-editor は読み取… |
-| | 　74.5. レンダラのサービス・吹き出しの行・試験の口 (L229) | 7.8KB | 入切・始める・隠したデータセット・表を引く・進み具合と知らせ・吹き出しの行・試験の口を、レンダラのサ… |
-| | 　74.6. 試験の見本と E2E (L285) | 2.8KB | 見本: makeSampleBundle({ overlap: true })(e2e/fake-i… |
+| | 　74.4. 点の印・描き方・拾い方(レンダラ) (L182) | 9.0KB | 勝ちの表から点ごとの印を求めるのはレンダラ(設計 §5.12)。bundle-editor は読み取… |
+| | 　74.5. レンダラのサービス・吹き出しの行・試験の口 (L229) | 8.5KB | 入切・始める・隠したデータセット・表を引く・進み具合と知らせ・吹き出しの行・試験の口を、レンダラのサ… |
+| | 　74.6. 試験の見本と E2E (L286) | 2.8KB | 見本: makeSampleBundle({ overlap: true })(e2e/fake-i… |
 | [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) | (全体) | 19.2KB | 機能設計は functional-design.md §68。移植元は origin/moha-de… |
 | | 68. パノラマの画質調整と切り替えの設定の副ボタン (L3) | 0.3KB |  |
 | | 　68.1. ファイル構成 (L7) | 1.6KB | ファイル | 役割 | |
@@ -1945,7 +1945,7 @@
 | [test-unit/model-physics-4.yml](test-unit/model-physics-4.yml) | 定義 | 21 | UT-7078 〜 UT-7098 |
 | [test-unit/model-physics-5.yml](test-unit/model-physics-5.yml) | 定義 | 17 | UT-7700 〜 UT-7716 |
 | [test-unit/model-physics-6.yml](test-unit/model-physics-6.yml) | 定義 | 25 | UT-7717 〜 UT-7741 |
-| [test-unit/model-physics-7.yml](test-unit/model-physics-7.yml) | 定義 | 4 | UT-8791 〜 UT-8794 |
+| [test-unit/model-physics-7.yml](test-unit/model-physics-7.yml) | 定義 | 14 | UT-8791 〜 UT-9929 |
 | [test-unit/model-physics.yml](test-unit/model-physics.yml) | 定義 | 25 | UT-7000 〜 UT-7024 |
 | [test-unit/model3d-contract.yml](test-unit/model3d-contract.yml) | 定義 | 30 | UT-1200 〜 UT-W802 |
 | [test-unit/model3d-draw.yml](test-unit/model3d-draw.yml) | 定義 | 33 | UT-7600 〜 UT-7653 |

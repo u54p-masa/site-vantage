@@ -89,6 +89,8 @@ import type { OverlapJudge } from './view/cloud-overlap.ts';
 
 /** 重なりの整理が入のときだけ判定を返す(AI・プレート・BIM・メッシュ・タイル化メッシュが負けの点を除くのに共通で使う。詳細設計 §72.10.5)。 */
 const overlapJudgeOf = (overlap: CloudOverlapService) => (): OverlapJudge | null => (overlap.enabled() ? overlap.judge() : null);
+/** バイト列の SHA-256 の 16 進(簡易物理の索引の鍵の重なりの整理の要約。詳細設計 §65.5.1)。 */
+const sha256Hex = async (bytes: Uint8Array): Promise<string> => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>))].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -1029,6 +1031,8 @@ export const appConfig: ApplicationConfig = {
         const hide = inject(HideVolumeService);
         const dollhouse = inject(DollhouseService);
         const decoder = inject(NodeDecoderService);
+        const overlap = inject(CloudOverlapService);
+        const overlapJudge = overlapJudgeOf(overlap);
         const bridge = inject(BridgeService).api;
         const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
           new Promise((resolve) => {
@@ -1058,6 +1062,9 @@ export const appConfig: ApplicationConfig = {
           ready: () => site.volumeReady(),
           // 保存した形で作る(立体のドラッグの間は替えない。詳細設計 §65.12.3)。
           hide: () => hide.volumes().filter((v) => v.enabled).map((v) => ({ origin: v.origin, orientationDeg: v.orientationDeg, vertices: v.vertices, bottom: v.bottom, top: v.top })),
+          // 重なりの整理が入のとき、索引から負けの点を除き、判定の要約を鍵に入れる(詳細設計 §65.5.1・§72.10.5)。
+          // 入で数え終えていない間は判定が決まっていないので索引を作らず待つ(§65.5.1)。
+          overlap: { judge: overlapJudge, pending: () => overlap.pending(), sha256: sha256Hex },
           layer: () => adapter.layer,
           rows: () => scene.rows().map((r) => ({ id: r.id, visible: r.visible, ready: r.load === 'ready' })),
           floors: () => dollhouse.floors() ?? [],
@@ -1083,7 +1090,7 @@ export const appConfig: ApplicationConfig = {
             return buildModelShape(collectRootLocalMeshes(entry.outer, () => false), scale);
           },
         });
-        // 設定・サイト・箱・点群・スペースクリアの変化で索引を合わせる(詳細設計 §65.12.3)。
+        // 設定・サイト・箱・点群・スペースクリア・重なりの整理の判定の変化で索引を合わせる(詳細設計 §65.12.3)。
         effect(() => {
           service.settings();
           site.openHandle();
@@ -1092,6 +1099,8 @@ export const appConfig: ApplicationConfig = {
           crop.settled();
           crop.box();
           hide.volumes();
+          overlapJudge();
+          overlap.pending();
           untracked(() => service.refresh());
         });
         effect(() => {

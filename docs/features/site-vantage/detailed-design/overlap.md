@@ -224,7 +224,7 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
 
 - `DrawnNode.drops?: Uint8Array | null`: `drawnNodes()` は入で表があり印の付いたノードにだけ、そのノードの `svOverlap` の配列(写さず参照)を添える。切・表なし・印なしのノードには添えない。
 - `pickCloudPoint`・平行投影の拾い(`pickCloudPointOrtho`)は `drops[i] === OVERLAP_MARK.drop` の点を飛ばす(なし・勝ちの点は拾う)。描いている印と同じ配列を見るので、当て直しの途中でも描いた通りに拾う。
-- 「拾う所」は点を拾う所(計測の点・クリックで当てる所。`cloudPickable` を通るもの)だけ。`drawnNodes()` を読むほかの所(断面の `SectionScan`、面の当てはめ `fitPlaneAt`、見通し `sightLine`)は負けの点を外さない。マスクの切り取りの点(§73.16.4)もこれらから外していないのと同じ扱い。`volumeDrawnNodes`・`cullNodes`・`drawnNodeEntries` には `drops` を添えない。AI のラベル付け・メッシュ化・タイル化メッシュ・BIM・プレートが全解像度の読みで受け取る点は、拾う所と同じく負けの点を除く(`withoutOverlapLosers`。統合の手順 6。§72.10.5)。
+- 「拾う所」は点を拾う所(計測の点・クリックで当てる所。`cloudPickable` を通るもの)だけ。`drawnNodes()` を読むほかの所(断面の `SectionScan`、面の当てはめ `fitPlaneAt`、見通し `sightLine`)は負けの点を外さない。マスクの切り取りの点(§73.16.4)もこれらから外していないのと同じ扱い。`volumeDrawnNodes`・`cullNodes`・`drawnNodeEntries` には `drops` を添えない。AI のラベル付け・メッシュ化・タイル化メッシュ・BIM・プレート・簡易物理の索引が全解像度の読みで受け取る点は、拾う所と同じく負けの点を除く(`withoutOverlapLosers`。統合の手順 6。§72.10.5。簡易物理は索引の鍵に判定の要約を入れ、入で数え終えるまで(`CloudOverlapService.pending`。§74.5.1)索引を作らず待つ。§65.5.1)。
 
 ### 74.5. レンダラのサービス・吹き出しの行・試験の口
 
@@ -251,6 +251,7 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
   - 応えが失敗(閉じるのと競った `aborted` など)なら捨てる。知らせを出さず、引き直さない(次の知らせで引く)。
   - 応えの表が持っている判定より新しければ、`{ generation, grid, table: new WinnerTable(view.table) }` を判定にする(wire から作るだけ。`build` を呼ばない。§74.1.2)。表が無い(null)なら判定は null のまま。
 - `setEnabled(on)`: 今と違えば設定へ `{ cloudOverlap: on }` を書く(`SettingsService.patch`)。`enabled` は設定の `cloudOverlap` の computed。
+- `pending`(computed。簡易物理の索引が待つ。§65.5.1): 判定がまだ決まっていないか。`overlap()` が偽(IVION)・閉じている・切なら偽。それ以外で、追っている handle が開いている handle と違う(まだ `sync()` で追い直していない)、表を引いている途中、または `overlapStart` が失敗しておらず状態が `done`・`stopped`・`tooMany` のどれでもない(知らせが無い・`preparing`・`counting`)なら真。偽のときの `judge()` が描画と同じ最後の判定(null もある)。`overlapStart` の失敗(`Result` の誤り・例外)は知らせが来ないので待たせない。
 
 #### 74.5.2. 吹き出しの行
 

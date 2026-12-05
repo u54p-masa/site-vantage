@@ -15,6 +15,8 @@
 | `src/main/plates/plate-paths.ts` | `isPlateInstanceId`(UUID か記録の鍵)で、置き場所のパスと削除の印が記録の鍵を受ける(§72.10.2) |
 | `src/renderer/volume/overlap-drop.ts` | `withoutOverlapLosers`(重なりの整理の負けの点を除く共通の helper。§72.10.5) |
 | `src/renderer/ai/ai-run.ts`・`bim/bim-run.ts`・`mesh/mesh-run.ts`・`plates/plate-run.ts`、`src/renderer/app.config.ts` | 読んだ点を渡す `sink` で負けの点を除く。`app.config.ts` は AI・メッシュ・タイル化メッシュ・BIM・プレートの工場に判定(`overlapJudge`)を渡す |
+| `src/renderer/physics/index-run.ts`・`overlap-key.ts`・`index-cache.ts`、`services/model-physics.service.ts`、`src/shared/model-physics.ts` | 簡易物理の索引を作る読みで負けの点を除き、鍵に判定の要約 `overlap` を入れる(`PHYSICS_INDEX_FORMAT` 4。§65.4.1・§65.5.1)。`app.config.ts` は簡易物理の工場に判定・`pending`・SHA-256 を渡す |
+| `src/renderer/services/cloud-overlap.service.ts` | 判定がまだ決まっていないかの `pending`(§74.5.1) |
 | `src/renderer/services/bundle-entry.ts`・`app/viewport.ts` | コメントだけ(`physicsSite`・`canPlace` は旗を見ているので、動きは旗が真になっただけで変わる) |
 
 描画側の入口(右の区画・プロジェクトエクスプローラーの種類・ビューポートの 3D モデル)は旗だけを見ているので、画面のつなぎは変えていない(§72.10.6 の確かめ)。
@@ -61,6 +63,7 @@
   - 除くのは共通の helper `withoutOverlapLosers(node, source, judge)`(`src/renderer/volume/overlap-drop.ts`)。判定は `CloudOverlapService` が入のときの `judge()`(切・表が無ければ null)で、`app.config.ts` が AI・メッシュ・タイル化メッシュ・BIM・プレートの各実行の依存 `overlapJudge()` に渡す。判定が null・負けが無ければノードをそのまま返す。あれば負けの点を位置・色・点の数から除いた新しいノードを返し、元の点の番号(`indices`)は保つ(ラベルの番号と合う)。元のノードの配列は書き換えない(表示が保持している配列を共有しても壊れない)。メッシュ化は点の段階とパノラマの奥行きの補いの両方で除き、読んだ点の数にも負けを数えない。
   - 判定は実行の初めに 1 回だけ取り、実行の間は同じ判定を使う(AI・BIM・メッシュ化・タイル化メッシュ・プレート。タイル化メッシュは `TiledRun.start` で 1 回取り、各タイルの MeshRun へ `MeshRunOptions.overlapJudge` で同じ判定を渡す。ノードごとに取り直すと、1 回の実行の中で表の世代が混ざるため。実行の初めに判定が null なら何も除かない。UT-9930〜UT-9933・UT-9935)。メッシュ化の読みの段の進みは、除いた後の点でなく読んだノードの `points` を数える(重なりの整理が入でも 1 に届く。UT-9934)。
   - プレートも位置の推定に全解像度の点を使うので、同じく負けの点を除く(UT-9863・UT-9864)。重なりの整理を入にすると、プレートの 3D の位置は切のときと違うことがある。
+  - 簡易物理の索引(§65.4.1)も全解像度の読みで作るので、同じ helper で負けの点を除いてから worker へ流す(手順 6 の残りの直し。UT-9924)。判定は `app.config.ts` が `ModelPhysicsDeps.overlap` に渡し、索引の鍵には判定の表と格子の中身の要約 `overlap` を入れる(`PHYSICS_INDEX_FORMAT` 4。§65.5.1。UT-9920〜UT-9923・UT-9925)。重なりの整理の入切・表の更新はスペースクリアの立体の変化と同じく鍵を替えて索引を用意し直す。入で数え終えるまで(`CloudOverlapService.pending`。§74.5.1)は索引を作らず待ち(数えている間の世代ごとに作り直さない。bundle を入のまま開き直したとき、表の届く前に負けを含む索引で置き場を上書きしない)、数え終えた判定で作る(UT-9926〜UT-9929)。
   - 見本の bundle(§72.9)の既定はデータセットが 1 つなので、E2E では負けの点の除きは起きない。除きは単体試験(UT-9863・UT-9864・UT-9870〜UT-9873・UT-9875〜UT-9878・UT-9880〜UT-9883)で見る。
 - **点群の版**: `BundleSession` は、bundle の種(開いたファイルの大きさ・更新の時刻・serial。§72.5.3)から求めたデータセットの版を、点群の 3 つのファイル(`hierarchy`・`octree`・`cloud/metadata.json`)の ETag の代わり(`"bv-" + 版`)として `probe`・`fetchTo` で返す。点群の版(§15.8.3)の覚えは 3 つのファイルの `{etag, length}` を見るので、同じ bundle を開き直すと覚えが効き、hierarchy.bin を読まない。zip を置き換えると(大きさか時刻が変われば)ETag が変わって求め直す(UT-9912・UT-9913)。覚えの鍵は記録の鍵の範囲(`bundleScopeUrl`)とデータセットの ID なので、同じ serial のパスの違う写しを交互に開くと覚えが書き替わり、そのたびに求め直す(正しさは変わらない)。
   - NVD も 1 つの zip のファイルなので bundle と同じく種を持つ。`stat` の失敗では種が null で、`etag` も null のまま(覚えが効かず、開くたびに hierarchy.bin を全部読んで求める。覚えのファイルにも書かない。UT-9862)。
@@ -86,7 +89,7 @@
 |---|---|---|
 | 置き場所の範囲・`Backend` の知らせ・旗 | UT-9851〜UT-9860(と、期待を直した UT-9261・UT-9303・UT-9304・UT-9307・UT-9319・UT-9321・UT-9322・UT-9346・UT-9355) | FT-5040(押せない区画が POI だけ) |
 | AI のサービス・点群の版 | UT-9861・UT-9862・UT-9874・UT-9910〜UT-9914 | FT-5088・FT-5088 b |
-| 重なりの整理の負けの点 | UT-9870〜UT-9873(`withoutOverlapLosers`)・UT-9877・UT-9878(AI のラベル付け)・UT-9875・UT-9876(BIM)・UT-9880〜UT-9883(メッシュ化)・UT-9930〜UT-9935(判定の取り方・進み)・UT-9863・UT-9864(プレート) | — |
+| 重なりの整理の負けの点 | UT-9870〜UT-9873(`withoutOverlapLosers`)・UT-9877・UT-9878(AI のラベル付け)・UT-9875・UT-9876(BIM)・UT-9880〜UT-9883(メッシュ化)・UT-9930〜UT-9935(判定の取り方・進み)・UT-9863・UT-9864(プレート)・UT-9920〜UT-9929(簡易物理の索引と鍵・判定を待つ) | — |
 | BIM | UT-9857 | FT-5089 |
 | メッシュ化・タイル化メッシュ | UT-9880〜UT-9883 | FT-5090・FT-5091 |
 | プレート | UT-9890〜UT-9892 | FT-5092・FT-5093 |

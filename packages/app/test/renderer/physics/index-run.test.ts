@@ -1,4 +1,4 @@
-// 簡易物理の索引の 1 回の構築の実行(詳細設計 §65.4.1。単体試験仕様 test-unit/model-physics.yml・model-physics-4.yml)。偽の木・偽の読み取りの口・偽の worker の口で試す。
+// 簡易物理の索引の 1 回の構築の実行(詳細設計 §65.4.1。単体試験仕様 test-unit/model-physics.yml・model-physics-4.yml・model-physics-7.yml)。偽の木・偽の読み取りの口・偽の worker の口で試す。
 import { describe, expect, it } from 'vitest';
 import type { AffineMatrix12 } from '../../../src/shared/bridge-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
@@ -12,6 +12,9 @@ import type { CropBox } from '../../../src/shared/crop.ts';
 import type { PhysicsRequest, PhysicsResponse } from '../../../src/renderer/physics/physics-protocol.ts';
 import { NodeTree } from '../../../src/renderer/view/node-tree.ts';
 import type { FullResSource } from '../../../src/renderer/volume/full-res-reader.ts';
+import type { OverlapJudge } from '../../../src/renderer/view/cloud-overlap.ts';
+import { planOverlapGrid } from '../../../src/shared/overlap-grid.ts';
+import { WinnerTable } from '../../../src/shared/overlap-table.ts';
 
 const I12: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const NAMES = ['r', 'r0', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7'];
@@ -462,3 +465,34 @@ describe('UT-7088 index-run はタイルの途中と間の取り消しで cancel
   });
 });
 
+
+describe('UT-9924 index-run は入力の重なりの整理の判定で負けの点を除いてから worker へ流し、読んだ点の数に負けを数えない(詳細設計 §65.4.1・§72.10.5)', () => {
+  // 格子の間隔 4 m: 点 (6, 6, 6) だけが升 13 に入る。升 13 の勝ちはデータセット 2 なので、データセット 1 のその点は負け。
+  const grid = planOverlapGrid([{ min: [0, 0, 0], max: [8, 8, 8] }], 4)!;
+  const judge: OverlapJudge = { generation: 3, grid, table: WinnerTable.build([[13, 2]]) };
+  const nodesOf = (w: FakeWorker) => w.posted.flatMap((p) => (p.message.type === 'node' ? [p.message] : []));
+  it('a. 判定があれば各ノードから (6, 6, 6) を除いた 3 点を送り、統計の点の数は 6', async () => {
+    const worker = new FakeWorker();
+    const out = await runPhysicsIndex({ ...input(), overlap: judge }, deps(worker), new AbortController().signal, () => undefined);
+    const nodes = nodesOf(worker);
+    expect(nodes).toHaveLength(2);
+    for (const n of nodes) {
+      expect(n.points).toBe(3);
+      expect([...n.positions]).toEqual([2, 2, 2, 2, 2, 1.02, 2.5, 2, 2].map((v) => Math.fround(v)));
+    }
+    expect(out.ok && out.stats.points).toBe(6);
+  });
+  it('b. 判定が null・無ければ 4 点のまま送る', async () => {
+    for (const overlap of [null, undefined]) {
+      const worker = new FakeWorker();
+      const out = await runPhysicsIndex({ ...input(), overlap }, deps(worker), new AbortController().signal, () => undefined);
+      expect(nodesOf(worker).map((n) => n.points)).toEqual([4, 4]);
+      expect(out.ok && out.stats.points).toBe(8);
+    }
+  });
+  it('c. 升 13 の勝ちがデータセット 1 なら除かない', async () => {
+    const worker = new FakeWorker();
+    await runPhysicsIndex({ ...input(), overlap: { ...judge, table: WinnerTable.build([[13, 1]]) } }, deps(worker), new AbortController().signal, () => undefined);
+    expect(nodesOf(worker).map((n) => n.points)).toEqual([4, 4]);
+  });
+});

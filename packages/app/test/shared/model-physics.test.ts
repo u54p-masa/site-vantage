@@ -72,6 +72,7 @@ const KEY = {
   datasets: [3],
   hide: [{ vertices: [[0, 0], [1, 0], [1, 1]], bottom: 0, top: 1, origin: [10, 20, 3], orientationDeg: [0, 0, 30] }],
   clouds: [{ datasetId: 3, points: 10, boundingBox: { min: [0, 0, 0], max: [1, 1, 1] }, firstChunkSize: 22, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], visibilityFirstChunkSize: null }],
+  overlap: null,
 } as const;
 
 describe('UT-7001 キャッシュの鍵の形の検証と、バイト列の全体の長さ 1 GiB と塊の長さ 32 MiB の上限の境界', () => {
@@ -162,8 +163,8 @@ describe('UT-7071 鍵の検証は mode が points・bitmap の鍵だけを受け
     expect(parsePhysicsIndexKey({ ...KEY, format: 1 })).toBeNull();
     expect(parsePhysicsIndexKey({ ...KEY, format: 2, hide: [{ vertices: KEY.hide[0].vertices, bottom: 0, top: 1 }] })).toBeNull();
   });
-  it('e. PHYSICS_INDEX_FORMAT は 3', () => {
-    expect(PHYSICS_INDEX_FORMAT).toBe(3);
+  it('e. PHYSICS_INDEX_FORMAT は 4(重なりの整理の要約を鍵に足して上げた。UT-9920)', () => {
+    expect(PHYSICS_INDEX_FORMAT).toBe(4);
   });
 });
 
@@ -198,9 +199,9 @@ describe('UT-7072 サイトごとの行の mode は無い・不正なら points 
   });
 });
 
-describe('UT-8641 簡易物理の索引の鍵の立体は局所の形と origin・orientationDeg を持ち、姿勢だけが違っても鍵が別になり、PHYSICS_INDEX_FORMAT は 3', () => {
-  const K = { ...KEY, format: 3 };
-  it('a. 版 3 の鍵を受ける', () => {
+describe('UT-8641 簡易物理の索引の鍵の立体は局所の形と origin・orientationDeg を持ち、姿勢だけが違っても鍵が別になり、PHYSICS_INDEX_FORMAT は今の版', () => {
+  const K = KEY;
+  it('a. 今の版の鍵を受ける', () => {
     expect(parsePhysicsIndexKey(K)).toEqual(K);
   });
   it('b. 立体の姿勢の欠け・2 要素・文字列・知らないキーは null', () => {
@@ -228,6 +229,34 @@ describe('UT-8641 簡易物理の索引の鍵の立体は局所の形と origin�
     expect(JSON.stringify(keyOf({ ...B, orientationDeg: [91, 0, 0] }))).not.toBe(d);
   });
   it('f. PHYSICS_INDEX_FORMAT', () => {
-    expect(PHYSICS_INDEX_FORMAT).toBe(3);
+    expect(PHYSICS_INDEX_FORMAT).toBe(4);
+  });
+});
+
+describe('UT-9920 鍵は重なりの整理の要約 overlap(null か SHA-256 の 16 進 64 字)を持ち、欠け・形違いと版 3 の鍵を拒む(詳細設計 §65.5.1)', () => {
+  const DIGEST = 'ab'.repeat(32);
+  it('a. overlap null と 64 字の小文字の 16 進を受ける', () => {
+    expect(parsePhysicsIndexKey(KEY)).toEqual(KEY);
+    expect(parsePhysicsIndexKey({ ...KEY, overlap: DIGEST })).toEqual({ ...KEY, overlap: DIGEST });
+  });
+  it('b. overlap の欠けは null', () => {
+    const { overlap: _o, ...rest } = KEY;
+    expect(parsePhysicsIndexKey(rest)).toBeNull();
+  });
+  it.each([[''], ['ab'], ['AB'.repeat(32)], ['g'.repeat(64)], ['a'.repeat(65)], [1], [{}]])('c. overlap %j は null', (overlap) => {
+    expect(parsePhysicsIndexKey({ ...KEY, overlap })).toBeNull();
+  });
+  it('d. 版 3 の形の鍵(版 3・overlap 無し)は null', () => {
+    const { overlap: _o, ...rest } = KEY;
+    expect(parsePhysicsIndexKey({ ...rest, format: 3 })).toBeNull();
+    expect(parsePhysicsIndexKey({ ...KEY, format: 3 })).toBeNull();
+  });
+  it('e. physicsIndexKey は overlap を写し、無ければ null。要約だけが違えば鍵が別', () => {
+    const input = { mode: 'points' as const, box: { center: [0, 0, 1] as const, size: [10, 10, 4] as const, yaw: 0 }, voxel: 0.05, occupancyMin: 1, margin: 0.2, cell: 0.25, hide: [], clouds: [] };
+    expect(physicsIndexKey(input).overlap).toBeNull();
+    expect(physicsIndexKey({ ...input, overlap: null }).overlap).toBeNull();
+    expect(physicsIndexKey({ ...input, overlap: DIGEST }).overlap).toBe(DIGEST);
+    expect(JSON.stringify(physicsIndexKey({ ...input, overlap: DIGEST }))).not.toBe(JSON.stringify(physicsIndexKey({ ...input, overlap: 'cd'.repeat(32) })));
+    expect(parsePhysicsIndexKey(physicsIndexKey({ ...input, overlap: DIGEST }))).toEqual(physicsIndexKey({ ...input, overlap: DIGEST }));
   });
 });

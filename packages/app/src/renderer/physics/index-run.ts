@@ -1,15 +1,18 @@
 // 簡易物理の索引の 1 回の構築の実行(詳細設計 §65.4.1)。Angular を知らない。
 // 範囲(箱を広げた有向の箱)の外接箱をタイルに切り、タイルごとに全解像度の読み取り(FullResReader)をタイルの箱と範囲の交わりで走らせ、ノードを worker へ流す。
 // 一度に 1 タイルだけ読む。表示の写しと共有の予算は使わない(§61.5 と同じ)。
+// 重なりの整理が入のときは、読んだノードから負けの点を除いてから流す(§72.10.5)。
 // 読めない・復号できないノードは失敗にせず (データセット, ノードの名) で重ねずに数え、口の包みで点 0 のノードにして流す(collision-run.ts と同じ作り)。
 import type { CropBox } from '../../shared/crop.ts';
 import { PHYSICS_INDEX_MAX_BYTES, type PhysicsIndexMode } from '../../shared/model-physics.ts';
 import type { Result } from '../../shared/result.ts';
 import { COLLISION_BUDGET_BYTES, boxFilter, quaternionMatrix, type JudgeBox } from '../model-collision/collision-judge.ts';
+import type { OverlapJudge } from '../view/cloud-overlap.ts';
 import type { HideShape } from '../view/hide-volume.ts';
 import type { DecodedNode } from '../view/node-decode.ts';
 import type { Box3 } from '../../shared/node-box.ts';
 import { FullResReader, failureOf, type FullResDeps, type FullResSource, type NodeFilter } from '../volume/full-res-reader.ts';
+import { withoutOverlapLosers } from '../volume/overlap-drop.ts';
 import type { PhysicsTileSpec } from './index-build.ts';
 import { type OccupancyIndex, indexRange, rangeVoxels } from './occupancy-index.ts';
 import { PHYSICS_POINTS_MAX, PHYSICS_TILE_M, PHYSICS_VOXEL_TABLE_LIMIT_BYTES } from './physics-constants.ts';
@@ -28,6 +31,8 @@ export interface IndexRunInput {
   readonly voxel: number;
   readonly occupancyMin: number;
   readonly hide: readonly HideShape[];
+  /** 重なりの整理の判定(鍵の overlap を求めたのと同じもの。無い・null なら負けの点を除かない。§65.4.1・§72.10.5)。 */
+  readonly overlap?: OverlapJudge | null;
   /** worker へ送る世代(呼び手が実行ごとに替える)。 */
   readonly generation: number;
   /** タイルの一辺の目安(m。サービスが持つ値。無ければ PHYSICS_TILE_M)。 */
@@ -283,9 +288,11 @@ export async function runPhysicsIndex(input: IndexRunInput, deps: IndexRunDeps, 
             post({ type: 'node', generation, dataset: node.dataset, nodeMin: node.nodeMin, points: 0, positions: new Float32Array(0) });
             return true;
           }
-          post({ type: 'node', generation, dataset: node.dataset, nodeMin: node.nodeMin, points: node.points, positions: node.positions }, [node.positions.buffer]);
+          // 重なりの整理の負けの点を除いてから流す(AI などと同じ helper。読んだ点の数にも負けを数えない。§72.10.5)。
+          const kept = withoutOverlapLosers(node, sources[node.dataset]!, input.overlap ?? null);
+          post({ type: 'node', generation, dataset: kept.dataset, nodeMin: kept.nodeMin, points: kept.points, positions: kept.positions }, [kept.positions.buffer]);
           nodes++;
-          points += node.points;
+          points += kept.points;
           return true;
         },
         progress: (p) => progress(p.stage === 'hierarchy' ? { stage: 'hierarchy', done: p.chunksDone, total: p.chunksTotal, tile: tileProgress } : { stage: 'points', done: p.pointsSent, total: p.estimate, tile: tileProgress }),

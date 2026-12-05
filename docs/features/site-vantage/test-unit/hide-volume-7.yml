@@ -155,7 +155,7 @@ cases:
 
   - id: UT-8641
     type: blackbox
-    title: "簡易物理の索引の鍵の立体は局所の形と origin・orientationDeg を持ち、physicsIndexKey が姿勢を写し、基準の点か向きだけが違っても鍵が別になり、PHYSICS_INDEX_FORMAT は 3 で版 2 の鍵を受けない"
+    title: "簡易物理の索引の鍵の立体は局所の形と origin・orientationDeg を持ち、physicsIndexKey が姿勢を写し、基準の点か向きだけが違っても鍵が別になり、PHYSICS_INDEX_FORMAT は今の版(4。UT-9920)で版 2 の鍵を受けない"
     origin: agent
     status: active
     priority: high
@@ -163,8 +163,8 @@ cases:
     design_ref: "detailed-design.md §62.25.7"
     spec_file: packages/app/test/shared/model-physics.test.ts
     implemented: true
-    input: "K = UT-7001 a の項目の鍵で形式の版 3・立体 1 個 { vertices, bottom, top, origin [10, 20, 3], orientationDeg [0, 0, 30] } a. parsePhysicsIndexKey(K) b. K の立体の origin・orientationDeg を欠かす・2 要素・文字列にする、知らないキーを足す c. K の format を 2 にする d. physicsIndexKey の入力の hide に UT-8638 の B を入れる e. d の B の基準の点の x だけ・向きの X だけを変えた 2 つの鍵を JSON で d と比べる f. PHYSICS_INDEX_FORMAT"
-    expected: "a. K と同じ値 b. どれも null c. null d. 鍵の hide の要素が B の vertices・bottom・top・origin・orientationDeg と同じ値 e. どちらも d の鍵と一致しない f. 3"
+    input: "K = UT-7001 a の項目の鍵で今の形式の版・立体 1 個 { vertices, bottom, top, origin [10, 20, 3], orientationDeg [0, 0, 30] } a. parsePhysicsIndexKey(K) b. K の立体の origin・orientationDeg を欠かす・2 要素・文字列にする、知らないキーを足す c. K の format を 2 にする d. physicsIndexKey の入力の hide に UT-8638 の B を入れる e. d の B の基準の点の x だけ・向きの X だけを変えた 2 つの鍵を JSON で d と比べる f. PHYSICS_INDEX_FORMAT"
+    expected: "a. K と同じ値 b. どれも null c. null d. 鍵の hide の要素が B の vertices・bottom・top・origin・orientationDeg と同じ値 e. どちらも d の鍵と一致しない f. 4"
 
   # ---- 変形(詳細設計 §62.25.5) ----
 
