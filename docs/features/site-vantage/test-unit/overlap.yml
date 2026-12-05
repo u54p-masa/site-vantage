@@ -16,7 +16,7 @@ cases:
     implemented: true
     input: "箱なし、2 つの箱、大きさ 0 の箱"
     expected: "null、原点は最小の角・間隔 0.05・大きさは floor(辺 ÷ 間隔) + 1、[1, 1, 1]"
-    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1860 を移した"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1860 のうち overlap-grid.test.ts の planOverlapGrid の部分を移した(siteBoxOf の部分は UT-9729)"
   - id: UT-9707
     type: blackbox
     title: "合計が番号の上限(2^32 − 2)を超えると間隔を 2 倍ずつ広げ、実際の間隔を返す。1 軸の上限は無い"
@@ -315,7 +315,7 @@ cases:
     implemented: true
     input: "z 軸まわり 90° の回転と平行移動のある箱"
     expected: "変換後の外接箱"
-    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1860 を移した"
+    note: "bundle-editor のアプリ(手順 5 で消した)の UT-1860 のうち overlap-engine.test.ts の siteBoxOf の部分を移した(bundle-editor は 1 つのケースで 2 つのファイルを見ていた。planOverlapGrid の部分は UT-9706)"
   - id: UT-9730
     type: blackbox
     title: "勝者が前と同じなら表を送らない"
@@ -470,7 +470,7 @@ cases:
     spec_file: packages/app/test/shared/overlap-table.test.ts
     implemented: true
     input: "300 組と 2 つの残す格子の組を持つ build の表。写しの置き場・長さ・structuredClone"
-    expected: "元は SharedArrayBuffer、写しのどの配列も SharedArrayBuffer でない。new WinnerTable(写し) は元と equals・組・keeps・heightsAt が一致。置き場を共有せず枠の数は同じ"
+    expected: "元は SharedArrayBuffer、写しのどの配列も SharedArrayBuffer でない。new WinnerTable(写し) は元と equals・組・keeps が一致し、heightsAt は全部の升で build の値(0 でない升 65543 は 37)。置き場を共有せず枠の数は同じ"
   - id: UT-9742
     type: blackbox
     title: "bundle-editor が書いた .overlap.bin(版 4)の固定のバイト列をそのまま読める"
@@ -658,16 +658,17 @@ cases:
     expected: "誤りなし、sharp なし、potree-cloud.ts・node-codec.ts あり、OverlapEngine を含む"
   - id: UT-9757
     type: blackbox
-    title: "配布物の app の置き場に dist/main/overlap-worker.mjs が要る"
+    title: "配布物の app の置き場に dist/main/overlap-worker.mjs が要る(ビルドが出すことは UT-9987)"
     origin: agent
     status: active
     priority: normal
-    target: "scripts/build.ts・scripts/package/verify.ts の APP_FILES"
+    target: "scripts/package/verify.ts の APP_FILES"
     design_ref: "detailed-design.md §74.2.4"
     spec_file: packages/app/test/scripts/package/verify.test.ts
     implemented: true
-    input: "build.ts の文面、APP_FILES、そのファイルを消した展開済みフォルダ"
-    expected: "読み取りプロセスの隣にその名前で出力し、APP_FILES に在り、無ければ app の置き場の問題"
+    input: "APP_FILES、そのファイルを消した展開済みフォルダ"
+    expected: "APP_FILES に在り、無ければ app の置き場の問題"
+    note: "build.ts の原文の正規表現で出力を見ていたのを、統合の残りで UT-9987(esbuild を偽物にしてビルドの設定を見る)へ移した"
   - id: UT-9758
     type: blackbox
     title: "束ねた実物の worker で数え終え、.overlap.bin を 1 度書き、開き直すと全段を読んで書き直さない"

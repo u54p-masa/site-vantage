@@ -1,4 +1,4 @@
-// main/bundle/reader/overlap-cache.ts(詳細設計 §74.1.5。test-unit/overlap.yml の UT-9736〜UT-9740・UT-9742)。bundle-editor の test/reader/overlap-cache.test.ts から移した。
+// main/bundle/reader/overlap-cache.ts(詳細設計 §74.1.5。test-unit/overlap.yml の UT-9736〜UT-9740・UT-9742)。UT-9736〜UT-9740 は bundle-editor の test/reader/overlap-cache.test.ts から移し、UT-9742(bundle-editor が書いたバイト列を読む)は移した後に足した。
 import { describe, expect, it } from 'vitest';
 import { crc32, deflateSync } from 'node:zlib';
 import { SparseCounts } from '../../../src/main/bundle/reader/overlap-counts.ts';

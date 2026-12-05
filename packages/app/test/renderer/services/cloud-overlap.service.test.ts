@@ -1,4 +1,4 @@
-// 重なりの整理のレンダラのサービス(詳細設計 §74.5)。単体試験仕様 test-unit/overlap-2.yml の UT-9782〜UT-9789、model-physics-7.yml の UT-9926。
+// 重なりの整理のレンダラのサービス(詳細設計 §74.5)。単体試験仕様 test-unit/overlap-2.yml の UT-9782〜UT-9789・UT-9980・UT-9981・UT-9986・UT-9988、model-physics-7.yml の UT-9926。
 // bridge は作り物(表は待たせて試験が返す)、サイトと設定は signal の作り物。sync() は app.config の effect の代わりに試験が直に呼ぶ。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -405,6 +405,140 @@ describe('UT-9926 pending は入で数え終えていない・表を引いてい
     t.svc.sync();
     expect(t.svc.pending()).toBe(true);
     t.ev(0, 'done', 100, 8);
+    expect(t.svc.pending()).toBe(false);
+  });
+});
+
+describe('UT-9980 overlapStart が失敗すると行は「止まった」を出し、次の sync(入切・隠し方の替わり)で頼み直す(§74.5.1)', () => {
+  it('a. Result の誤り: 止まったを出し、切 → 入で 1 度だけ送り直す。送り直したら止まったを消し、待つ', async () => {
+    const t = setup();
+    t.bridge.overlapStart.mockResolvedValueOnce(err('offline'));
+    t.svc.sync();
+    await flush();
+    expect(t.svc.row()).toEqual({ on: true, status: { kind: 'stopped' } });
+    expect(t.svc.probe().state).toBe('off');
+    t.svc.setEnabled(false);
+    await flush();
+    t.svc.sync();
+    expect(t.bridge.overlapStart).toHaveBeenCalledTimes(1);
+    t.svc.setEnabled(true);
+    await flush();
+    t.svc.sync();
+    expect(t.bridge.overlapStart).toHaveBeenCalledTimes(2);
+    expect(t.svc.row()?.status).toBeNull();
+    expect(t.svc.pending()).toBe(true);
+    await flush();
+    t.svc.sync();
+    expect(t.bridge.overlapStart).toHaveBeenCalledTimes(2);
+  });
+  it('b. 例外でも同じ。閉じるのと競った前の handle の失敗は今の handle に効かない', async () => {
+    const t = setup();
+    t.bridge.overlapStart.mockRejectedValueOnce(new Error('ipc'));
+    t.svc.sync();
+    await flush();
+    expect(t.svc.row()?.status).toEqual({ kind: 'stopped' });
+    t.svc.sync();
+    expect(t.bridge.overlapStart).toHaveBeenCalledTimes(2);
+    let fail!: (r: Result<null>) => void;
+    t.bridge.overlapStart.mockImplementationOnce(() => new Promise<Result<null>>((r) => (fail = r)));
+    t.handle.set(8);
+    t.svc.sync();
+    t.handle.set(9);
+    t.svc.sync();
+    fail(err('aborted'));
+    await flush();
+    expect(t.svc.row()?.status).toBeNull();
+    t.svc.sync();
+    expect(t.bridge.overlapStart).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('UT-9981 overlapHidden が失敗すると、次の sync で今の隠した列を送り直す(§74.5.1)', () => {
+  it('a. 失敗した列は次の sync で送り直し、届いた列は送り直さない', async () => {
+    const t = setup();
+    t.bridge.overlapHidden.mockResolvedValueOnce(err('offline'));
+    t.datasets.set([
+      { id: 1, visible: true },
+      { id: 2, visible: false },
+    ]);
+    t.svc.sync();
+    await flush();
+    t.svc.sync();
+    expect(t.bridge.overlapHidden).toHaveBeenCalledTimes(2);
+    expect(t.bridge.overlapHidden).toHaveBeenLastCalledWith(7, [2]);
+    await flush();
+    t.svc.sync();
+    expect(t.bridge.overlapHidden).toHaveBeenCalledTimes(2);
+  });
+  it('b. 例外でも送り直す。失敗が返る前に列が替わっていれば、替えた列を送り直さない', async () => {
+    const t = setup();
+    let fail!: (e: Error) => void;
+    t.bridge.overlapHidden.mockImplementationOnce(() => new Promise<Result<null>>((_r, j) => (fail = j)));
+    t.datasets.set([{ id: 1, visible: false }]);
+    t.svc.sync();
+    t.datasets.set([{ id: 2, visible: false }]);
+    t.svc.sync();
+    fail(new Error('ipc'));
+    await flush();
+    t.svc.sync();
+    expect(t.bridge.overlapHidden).toHaveBeenCalledTimes(2);
+    t.bridge.overlapHidden.mockRejectedValueOnce(new Error('ipc'));
+    t.datasets.set([]);
+    t.svc.sync();
+    await flush();
+    t.svc.sync();
+    expect(t.bridge.overlapHidden).toHaveBeenCalledTimes(4);
+    expect(t.bridge.overlapHidden).toHaveBeenLastCalledWith(7, []);
+  });
+});
+
+describe('UT-9986 overlap:table の頼みが拒まれる(IPC の例外)と、引いている印を下ろし、判定を替えず、待っていた世代を引き直さない。次の知らせで引く(§74.5.1)', () => {
+  it('拒まれた後は pending が偽に戻り、次の知らせで 1 度引く。前の handle の拒みは今の handle の引き方を止めない', async () => {
+    const t = setup();
+    t.bridge.overlapTable.mockImplementationOnce(() => Promise.reject(new Error('ipc')));
+    t.svc.sync();
+    t.ev(1, 'done', 100);
+    expect(t.svc.pending()).toBe(true);
+    t.ev(2, 'done', 100);
+    await flush();
+    expect(t.bridge.overlapTable).toHaveBeenCalledTimes(1);
+    expect(t.svc.judge()).toBeNull();
+    expect(t.svc.pending()).toBe(false);
+    t.ev(2, 'done', 100);
+    expect(t.bridge.overlapTable).toHaveBeenCalledTimes(2);
+    t.tables[0]!.resolve(ok(view(2)));
+    await flush();
+    expect(t.svc.judge()?.generation).toBe(2);
+    let reject!: (e: Error) => void;
+    t.bridge.overlapTable.mockImplementationOnce(() => new Promise<TableAnswer>((_r, j) => (reject = j)));
+    t.ev(3, 'done', 100);
+    t.handle.set(8);
+    t.svc.sync();
+    t.ev(1, 'done', 100, 8);
+    reject(new Error('ipc'));
+    await flush();
+    expect(t.svc.pending()).toBe(true);
+    t.tables[1]!.resolve(ok(view(1)));
+    await flush();
+    expect(t.svc.judge()?.generation).toBe(1);
+    expect(t.svc.pending()).toBe(false);
+  });
+});
+
+describe('UT-9988 overlapStart が失敗と応えても、今の handle の知らせが来れば「止まった」を消し、知らせの状態を出す(§74.5.2)', () => {
+  it('失敗の後の counting の知らせで数え中、done で null。前の handle の知らせでは消さない', async () => {
+    const t = setup();
+    t.bridge.overlapStart.mockResolvedValueOnce(err('offline'));
+    t.svc.sync();
+    await flush();
+    expect(t.svc.row()?.status).toEqual({ kind: 'stopped' });
+    t.ev(0, 'counting', 20, 99);
+    expect(t.svc.row()?.status).toEqual({ kind: 'stopped' });
+    t.ev(0, 'counting', 20);
+    expect(t.svc.row()?.status).toEqual({ kind: 'counting', percent: 20 });
+    expect(t.svc.pending()).toBe(true);
+    t.ev(0, 'done', 100);
+    expect(t.svc.row()?.status).toBeNull();
     expect(t.svc.pending()).toBe(false);
   });
 });

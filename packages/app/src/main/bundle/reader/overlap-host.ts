@@ -7,7 +7,7 @@ import type { OverlapState, ReaderOverlapMessage } from '../../../shared/overlap
 import { OVERLAP_MAX_DATASETS, planOverlapGrid, type OverlapFloor, type OverlapGrid } from '../../../shared/overlap-grid.ts';
 import { plainWinnerWire, type WinnerTableWire } from '../../../shared/overlap-table.ts';
 import { defaultProjectPath } from './be-project.ts';
-import { overlapCachePath, type OverlapSourceId } from './overlap-cache.ts';
+import { overlapCachePath, overlapTempPath, type OverlapSourceId } from './overlap-cache.ts';
 import { siteBoxOf, type OverlapUpdate } from './overlap-engine.ts';
 
 /** worker へ渡すデータセットの材料。 */
@@ -225,9 +225,12 @@ export class OverlapHost {
     if (worker === null) return;
     this.#worker = null;
     const exited = new Promise<void>((resolve) => worker.on('exit', () => resolve()));
+    let cut = false;
     const finish = (async (): Promise<'exited'> => {
       // 数え終えたときの保存と閉じるときの保存(要るとき)を待ってから止める(書く途中で worker を終わらせない)。
       await Promise.all([...this.#saving, ...(save ? [this.#save(worker)] : [])]);
+      // 打ち切った後に待ちが解けたなら、止めた worker へは送らない。
+      if (cut) return 'exited';
       worker.postMessage({ t: 'stop' } satisfies OverlapToWorker);
       await exited;
       return 'exited';
@@ -237,10 +240,11 @@ export class OverlapHost {
     const result = await Promise.race([finish, limit]);
     clearTimeout(timer);
     if (result === 'exited') return;
+    cut = true;
     await worker.terminate().catch(() => undefined);
     for (const done of this.#saves.values()) done();
     this.#saves.clear();
     // 打ち切った worker は自分の一時ファイルを消せない。
-    await rm(`${overlapCachePath(this.#projectPath)}.tmp`, { force: true }).catch(() => undefined);
+    await rm(overlapTempPath(overlapCachePath(this.#projectPath)), { force: true }).catch(() => undefined);
   }
 }

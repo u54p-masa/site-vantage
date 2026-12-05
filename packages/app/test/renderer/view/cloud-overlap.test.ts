@@ -1,4 +1,4 @@
-// renderer/view/cloud-overlap.ts の点の印・属性の付け外し・描画ごとの区切りと、頂点のシェーダの描き分け(詳細設計 §74.4。単体試験仕様 test-unit/overlap-2.yml の UT-9770〜UT-9774・UT-9781)。
+// renderer/view/cloud-overlap.ts の点の印・属性の付け外し・描画ごとの区切りと、頂点のシェーダの描き分け(詳細設計 §74.4。単体試験仕様 test-unit/overlap-2.yml の UT-9770〜UT-9774・UT-9781・UT-9985)。
 // UT-9770 は bundle-editor の overlap-marks-height.test.ts(UT-2063)を、UT-9772 は bundle-editor の cloud-overlap.test.ts の UT-1881 を移した。
 // 表はレンダラと同じく wire から new WinnerTable で作る(§74.1.2。build は試験の材料を作るためだけに使う)。
 import { readFileSync, readdirSync } from 'node:fs';
@@ -14,6 +14,7 @@ import {
   OVERLAP_GLSL,
   OVERLAP_SYNC_POINTS_PER_FRAME,
   OVERLAP_WINNER_POINT_SCALE,
+  OverlapMarker,
   detachNodeOverlap,
   disposeNodeOverlap,
   nodeOverlapDrops,
@@ -226,5 +227,37 @@ describe('UT-9781 レンダラのソースは勝ちの表を作らず、SharedAr
       expect(text, f).not.toMatch(/WinnerTable\.build|newKeys\(|SharedArrayBuffer/);
     }
     expect(sources.some(([f]) => f.endsWith('cloud-overlap.ts'))).toBe(true);
+  });
+});
+
+describe('UT-9985 OverlapMarker は要るときだけノードの列と置き場を求める(表を置くときは列を作らず、切・表なしでは置き場を求めない。§74.4.3)', () => {
+  const grid: OverlapGrid = { origin: [0, 0, 0], interval: 1, dims: [4, 1, 1] };
+  const place = { datasetId: 2, min: [0, 0, 0] as const, matrix: IDENTITY };
+  it('a. setJudge は表を置くときノードの列を求めず、null のときだけ求めて全部の印を外す', () => {
+    const m = new OverlapMarker({ value: true }, 10);
+    const p = pointsAt([0.5]);
+    const nodes = vi.fn(() => [p]);
+    const judge = judgeOf(grid, tableOf([[0, 1]]), 1);
+    m.setJudge(judge, nodes);
+    expect(nodes).not.toHaveBeenCalled();
+    m.sync(p, () => place);
+    expect(nodeOverlapDrops(p)).not.toBeNull();
+    m.setJudge(null, nodes);
+    expect(nodes).toHaveBeenCalledTimes(1);
+    expect(nodeOverlapDrops(p)).toBeNull();
+  });
+  it('b. sync は切・表なしでは置き場を求めず、入で表があれば求めて当てる', () => {
+    const on = { value: false };
+    const m = new OverlapMarker(on, 10);
+    const p = pointsAt([0.5]);
+    const placeOf = vi.fn(() => place);
+    m.sync(p, placeOf);
+    m.setJudge(judgeOf(grid, tableOf([[0, 1]]), 1), () => []);
+    m.sync(p, placeOf);
+    expect(placeOf).not.toHaveBeenCalled();
+    on.value = true;
+    m.sync(p, placeOf);
+    expect(placeOf).toHaveBeenCalledTimes(1);
+    expect([...nodeOverlapDrops(p)!]).toEqual([drop]);
   });
 });

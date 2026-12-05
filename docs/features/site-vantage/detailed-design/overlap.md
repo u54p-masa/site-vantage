@@ -100,7 +100,7 @@
 
 #### 74.2.2. 始め方と状態
 
-`OverlapHost(options)`: `bundlePath`・`floors`(要約の `floors` の `zMin`・`zMax`・`polygon`)・`source`(`ProjectFile` と同じ 3 つ: ファイル名・開いたときの大きさ・serial)・`datasetCount`(点群の無いものも数える)・`clouds`(点群を持つデータセットの位置と、要約の `siteTransform` の回転・平行移動)・`prepare(position)`・`send`・`spawn`・`closeMs?`。
+`OverlapHost(options)`: `bundlePath`・`floors`(要約の `floors` の `zMin`・`zMax`・`polygon`)・`source`(`ProjectFile` と同じ 3 つ: ファイル名・開いたときの大きさ・serial)・`datasetCount`(点群の無いものも数える)・`clouds`(点群を持つデータセットの位置と、core の `siteTransform` の行優先の回転・平行移動。要約の `r11`〜`tz` から作り直さない)・`prepare(position)`・`send`・`spawn`・`closeMs?`。
 
 `start()` の順:
 
@@ -117,7 +117,7 @@ worker の `update` を受けると、`winners` が null でなければ世代�
 #### 74.2.3. キャッシュの書き時
 
 - 読んだ段: worker の最初の結果の `levelsDone`(キャッシュを読んだ後に送る。無ければ 0)。worker は最初の結果を送るまで `hidden` を控え、その後に当てる(キャッシュを読む前に隠し方で結果を送ると、読んだ段を 0 と取り違えるため)。
-- 書くのは、数え終えたとき(`counting` が偽の結果)と閉じるとき(§74.2.5)で、どちらも「数え終えた段 > max(読んだ段, 前に書かせた段)」のときだけ。`save { id, path: defaultProjectPath(bundlePath) }` を送る(worker の `OverlapEngine.save` が `overlapCachePath` へ一時ファイル `<名前>.overlap.bin.tmp` を経て置き換え、失敗なら一時ファイルを消す)。数え終えた後の隠し方の替えで来る `done` の結果では書き直さない。
+- 書くのは、数え終えたとき(`counting` が偽の結果)と閉じるとき(§74.2.5)で、どちらも「数え終えた段 > max(読んだ段, 前に書かせた段)」のときだけ。`save { id, path: defaultProjectPath(bundlePath) }` を送る(worker の `OverlapEngine.save` が `overlapCachePath` へ一時ファイル `<名前>.overlap.bin.tmp`(`overlapTempPath`。§74.2.5 の消す側と同じ 1 か所で作る)を経て置き換え、失敗なら一時ファイルを消す)。数え終えた後の隠し方の替えで来る `done` の結果では書き直さない。
 - 書かせた段は送ったときに覚える。書けない(読むだけのフォルダなど。`saved` の `error`)ときも黙って続け(記録・知らせを出さない)、同じ段を書き直さない。
 
 #### 74.2.4. worker と束
@@ -130,7 +130,8 @@ worker の `update` を受けると、`winners` が null でなければ世代�
 
 - 読み取りプロセスの `close`(§72.3)は、待っている要求を `aborted` にした後、bundle を閉じる前に `OverlapHost.shutdown()` を待つ。
 - `shutdown()`(2 度目は同じ終わりを待つ): 閉じ始めの印を立てる。**起動の途中(解凍を待つ `prepare`)は待たない**(`#close` が bundle を閉じた後で `ready` が拒否され、起動は印を見て起こさずに終わる。待つと解凍が済むまで閉じられず、main の `READER_CLOSE_TIMEOUT_MS` = 3,000 ms を越える)。worker があれば、返事を待っている保存と、要るときの閉じるときの保存(§74.2.3)の返事を待ってから `stop` を送り、`exit` を待つ。
-- 全部で `OVERLAP_CLOSE_MS` = 2,000 ms を越えたら `terminate` し、`<bundle の名前>.overlap.bin.tmp` を消す(打ち切った worker は自分の一時ファイルを消せない)。閉じた後は知らせを送らない。
+- 全部で `OVERLAP_CLOSE_MS` = 2,000 ms を越えたら `terminate` し、`<bundle の名前>.overlap.bin.tmp`(`overlapTempPath`)を消す(打ち切った worker は自分の一時ファイルを消せない)。打ち切った後に保存の待ちが解けても、止めた worker へ `stop` を送らない。閉じた後は知らせを送らない。
+- 打ち切った worker の書き込みがファイルの操作の途中(libuv の糸の上)に残っていると、消した後に `.tmp` ができうる(Node は `terminate` で途中のファイルの操作を取り消さない)。残った `.tmp` は次の保存が上書きし、読むのは `.overlap.bin` だけなので、直さない。
 
 ### 74.3. main の中継・IPC・設定・機能の口
 
@@ -169,8 +170,9 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
 
 読み取りプロセスの壊れた値で main とレンダラを落とさないため、届いた表を main が確かめる。合わなければ null(表を捨てる)。
 
+- 表のほかの値(`isReaderOverlapProgress`)は、届いた値を `unknown` で受け、記録で、`generation`・`levelsDone`・`levelsTotal` が 0 以上の整数、`state` が 5 つの状態、`percent` が 0〜100 の有限の数。
 - `generation` は 0 以上の整数。
-- 格子: `origin` は 3 つの有限の数、`interval` は有限で正、`dims` は 3 つの 1 以上の整数で積が `OVERLAP_MAX_CELLS` 以下。`floors` は無いか、各階が有限の `zMin`・`zMax` と、2 つの有限の数の組の列 `polygon`。
+- 格子: `origin` は 3 つの有限の数、`interval` は有限で正、`dims` は 3 つの 1 以上の整数で積が `OVERLAP_MAX_CELLS` 以下。`floors` は無いか、`dims[2]` と同じ数の階(四角柱の格子の z の番号は階の位置)で、各階が NaN でない `zMin`・`zMax`(階の無い bundle の格子は −∞〜+∞ の 1 段。§74.1.1。統合の残りで直す前は有限でないとして表を全部捨て、サイトのモデル・階の無い bundle では重なりの整理が当たらなかった。直した後はそれらの bundle でも当たる、見える変化)と、2 つの有限の数の組の列 `polygon`。
 - 表: `keys`・`heights` は `Uint32Array`、`values` は `Uint8Array` で、3 つの長さが同じ。`keys` の長さは 16 以上の 2 のべき乗で `OVERLAP_TABLE_MAX_SLOTS`(2^26)以下(越えれば中を見ない)。`size` は `keys.length / 2` 以下で、`keys` の 0 でない枠の数と同じ(空きの無い表は引く探索が終わらないので、`size` の値だけを信じない)。`survivors` は配列で、各組は 0 以上の整数の `position` と、同じ決まりの `keys`・`size`。
 - 返すのは知らない項目を落とした写し(配列は写さない)。
 
@@ -213,9 +215,9 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
 
 `CloudView` は口と呼び出しだけを持ち、表・入切・当て直しの区切りは `OverlapMarker`(`cloud-overlap.ts`)が持つ。印はノードの `userData` に世代(`svOverlapGeneration`)を押し、世代ごとに 1 回だけ求める。属性はノードごとに 1 つを使い直す(長さが同じなら書き直すだけ。`deleteAttribute` は GPU の写しを捨てないため)。
 
-- `setOverlapJudge(judge)`: 表を替える。**前の印は外さない**(当て直すまで前の印で描く。30 秒ごとの決め直しでちらつかない)。null は全ノードの印を外して世代を忘れる(handle が替わったとき)。描き直しを求める。マスクの `setMaskJudge` は判定を替えると前の印を外すが、重なりの整理は外さない(ここだけが違う)。
+- `setOverlapJudge(judge)`: 表を替える。**前の印は外さない**(当て直すまで前の印で描く。30 秒ごとの決め直しでちらつかない)。null は全ノードの印を外して世代を忘れる(handle が替わったとき)。ノードの列は null のときだけ作る(`OverlapMarker.setJudge` へ列を求める関数で渡す)。描き直しを求める。マスクの `setMaskJudge` は判定を替えると前の印を外すが、重なりの整理は外さない(ここだけが違う)。
 - `setOverlapOn(on)`: `uOverlapOn` を書き、描き直しを求める。**切の間は印を作らない**。入にすると、今の世代でない見えているノードを次の描画から当てる。切にしても付いている印は外さない(入に戻したとき同じ世代なら求め直さない)。
-- 当てる量: 入で表があるとき、描画の前(`flushUploads`)に、見えているノード(載っている順)のうち今の世代でないものを点の数の和が `OVERLAP_SYNC_POINTS_PER_FRAME`(1,000,000)に届くまで当てる(1 つ目は越えても当てる)。残れば描き直しを求める。マスクの区切りとは別に数える。載せて見せる前のノードは上限によらず必ず当てる。選び直し(`updateViews`)で新しく見えたノードも次の描画の前から当てる。表が来る前に見せていたノードも、来た後の描画で当たる。
+- 当てる量: 入で表があるとき、描画の前(`flushUploads`)に、見えているノード(載っている順)のうち今の世代でないものを点の数の和が `OVERLAP_SYNC_POINTS_PER_FRAME`(1,000,000)に届くまで当てる(1 つ目は越えても当てる)。残れば描き直しを求める。マスクの区切りとは別に数える。載せて見せる前のノードは上限によらず必ず当てる(入で表があるかは `OverlapMarker.sync` の中だけで見て、置き場は当てるときだけ求める)。選び直し(`updateViews`)で新しく見えたノードも次の描画の前から当てる。表が来る前に見せていたノードも、来た後の描画で当たる。
 - ノードの置き場はデータセットの id(`datasetOf` = 表の勝ちの値と同じ「位置 + 1」)・ノードの隅・データセットの `AffineMatrix12`(`addPrepared` の `matrix`)。データセットの木が無ければ印を外す。
 - ノードを捨てる(`#disposePoints`)前に `disposeNodeOverlap` で外してある属性を形に戻し、`geometry.dispose()` で GPU の写しも一緒に捨てる。
 - `overlapStats`(試験の口): `applied` は入で表があるか。`marked` は見えているノード(`drawnNodes` と同じ。隠したデータセット・見えていない Group のノードは数えない)の今付いている印のうち勝ちと負けの点の数、`dropped` は負けの点の数。`applied` が偽なら 0。
@@ -244,14 +246,14 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
 
 - 追う handle は、`overlap()` が真なら `handle()`、偽なら null。**偽のサイト(IVION)では `overlap:` の IPC を 1 つも出さない**(知らせも捨てる)。
 - 追う handle が替わる・閉じる(null)と、判定・状態・進み具合・始めた印・送った隠した列・引いている表を捨てる。引いている途中の表の応えは、追い直すたびに進める番号で見分けて捨てる。
-- 隠す: `datasets()` の `visible` が偽の行の id(昇順)が、この handle で最後に送った列と違えば `overlapHidden(handle, ids)` を送る。**入切によらず**送り、隠すだけでは始めない(main・読み取りプロセスも始めない。§74.3.1)。読み取りプロセスは開くたびに何も隠さずに始まるので、送った列の初めは空(何も隠していなければ送らない)。
-- 始める: **入のときだけ**、handle ごとに 1 度 `overlapStart(handle)` を送る。開いたときに入なら開いてすぐ、切で開いたなら入にしたときに送る。切にしても止めず、入 → 切 → 入でも送り直さない(設計 §5.12「入のときだけ数える」)。
+- 隠す: `datasets()` の `visible` が偽の行の id(昇順)が、この handle で最後に送った列と違えば `overlapHidden(handle, ids)` を送る。**入切によらず**送り、隠すだけでは始めない(main・読み取りプロセスも始めない。§74.3.1)。読み取りプロセスは開くたびに何も隠さずに始まるので、送った列の初めは空(何も隠していなければ送らない)。送りが失敗(`Result` の誤り・例外)し、その後に列が替わっていなければ、送った列を忘れ、次の `sync()`(入切・隠し方の替わり)で今の列を送り直す。
+- 始める: **入のときだけ**、handle ごとに 1 度 `overlapStart(handle)` を送る。開いたときに入なら開いてすぐ、切で開いたなら入にしたときに送る。切にしても止めず、入 → 切 → 入でも送り直さない(設計 §5.12「入のときだけ数える」)。ただし `overlapStart` が失敗(`Result` の誤り・例外)したら、知らせが来ないので行に「止まった」を出し(§74.5.2)、送った印を下ろして次の `sync()`(切 → 入などの入切・隠し方の替わり)で送り直す。送り直すと「止まった」を消す。追い直した後に返った前の handle の失敗は捨てる。
 - 知らせ `event(e)`: 追う handle でなければ捨てる。`state`・`percent` を写し、知らせで見た最も新しい世代を覚える。それが持っている判定の世代(無ければ 0)より新しければ `overlapTable(handle)` で引く。
   - 引いている間に新しい世代が来たら、引き終えた後に**もう 1 度だけ**引く(途中の表は飛ぶ)。引いた表が待っている世代まで届いていれば引き直さない。
   - 応えが失敗(閉じるのと競った `aborted` など)なら捨てる。知らせを出さず、引き直さない(次の知らせで引く)。
   - 応えの表が持っている判定より新しければ、`{ generation, grid, table: new WinnerTable(view.table) }` を判定にする(wire から作るだけ。`build` を呼ばない。§74.1.2)。表が無い(null)なら判定は null のまま。
 - `setEnabled(on)`: 今と違えば設定へ `{ cloudOverlap: on }` を書く(`SettingsService.patch`)。`enabled` は設定の `cloudOverlap` の computed。
-- `pending`(computed。簡易物理の索引が待つ。§65.5.1): 判定がまだ決まっていないか。`overlap()` が偽(IVION)・閉じている・切なら偽。それ以外で、追っている handle が開いている handle と違う(まだ `sync()` で追い直していない)、表を引いている途中、または `overlapStart` が失敗しておらず状態が `done`・`stopped`・`tooMany` のどれでもない(知らせが無い・`preparing`・`counting`)なら真。偽のときの `judge()` が描画と同じ最後の判定(null もある)。`overlapStart` の失敗(`Result` の誤り・例外)は知らせが来ないので待たせない。
+- `pending`(computed。簡易物理の索引が待つ。§65.5.1): 判定がまだ決まっていないか。`overlap()` が偽(IVION)・閉じている・切なら偽。それ以外で、追っている handle が開いている handle と違う(まだ `sync()` で追い直していない)、表を引いている途中、または `overlapStart` が失敗しておらず状態が `done`・`stopped`・`tooMany` のどれでもない(知らせが無い・`preparing`・`counting`)なら真。偽のときの `judge()` が描画と同じ最後の判定(null もある)。`overlapStart` の失敗(`Result` の誤り・例外)は知らせが来ないので、送り直すまで待たせない。
 
 #### 74.5.2. 吹き出しの行
 
@@ -259,12 +261,14 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
 
 | 状態 | `status` | 出す文 |
 |---|---|---|
-| `preparing`・`counting` | `{ kind: 'counting', percent }` | `settings.cloudOverlapCounting`「数え中 {percent} %」 |
+| `preparing`・`counting` | `{ kind: 'counting', percent }` | `settings.cloudOverlapCounting`「数え中 {percent} %」(英語は「Counting {percent}%」。英語のほかの進み具合の文に合わせ、% の前に空白を置かない) |
 | `tooMany` | `{ kind: 'tooMany' }` | `settings.cloudOverlapTooMany` |
-| `stopped` | `{ kind: 'stopped' }` | `settings.cloudOverlapStopped` |
+| `stopped`・`overlapStart` の失敗(§74.5.1) | `{ kind: 'stopped' }` | `settings.cloudOverlapStopped` |
+
+- `overlapStart` が失敗したときは、次の `sync()` で送り直すまで行に「止まった」を出す(統合の残りで足した見える変化。前は何も出さなかった)。このとき試験の口の `state`(§74.5.4)は知らせが無いので `'off'` のままで、口と行の文はわざと違う。失敗と応えても今の handle の知らせが来れば(main の側で始まった後に IPC が誤ったなど)「止まった」を消し、知らせの状態で出す。
 | `done`・まだ知らせが無い | null | 出さない |
 
-- 置き場は点群の表示の吹き出し(`sv-display-panel`)の、ドールハウス表示の行の後・「エッジの強調」の前。`@if (overlap(); as o)` の中の `label.field.check`(エッジの強調のチェックと同じ class。新しい色・大きさを足さない)に、`data-testid="cloud-overlap"` のチェック(`checked` は `o.on`)・名前 `settings.cloudOverlap`・ツールチップ `settings.cloudOverlapTitle`・`status` があるときだけその横に `data-testid="cloud-overlap-status"` の文を置く。右パネルの「表示」の区画は行を渡さないので出さない。
+- 置き場は点群の表示の吹き出し(`sv-display-panel`)の、ドールハウス表示の行の後・「エッジの強調」の前。`@if (overlap(); as o)` の中の `div.field.check`(エッジの強調のチェックと同じ class。新しい色・大きさを足さない。ツールチップ `settings.cloudOverlapTitle`)に、`label.check-label`(`data-testid="cloud-overlap"` のチェック(`checked` は `o.on`)と名前 `settings.cloudOverlap` だけ)と、`status` があるときだけその横に `data-testid="cloud-overlap-status"` の文を置く。文は `<label>` の外に置き、押しても入切が替わらない。右パネルの「表示」の区画は行を渡さないので出さない。
 - 主の画面(`viewport.ts`)とペインの帯(`view-toolbar.ts`)の吹き出しの両方に、同じ `overlap.row()` を渡し、`overlapChange` を `overlap.setEnabled` へつなぐ。設定はアプリ全体で 1 つなので、帯は `CloudOverlapService` を inject し、ペインの状態(`ViewToolbarState`)・操作(`ViewToolbarAction`)に項目を足さない。
 
 #### 74.5.3. 点群へ渡す

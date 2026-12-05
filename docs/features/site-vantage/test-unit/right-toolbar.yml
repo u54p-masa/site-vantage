@@ -175,7 +175,7 @@ cases:
     spec_file: packages/app/test/renderer/app/right-toolbar-sources.test.ts
     implemented: true
     input: "right-toolbar.ts の原文"
-    expected: "'right-tool-' + の testId、[attr.aria-pressed]、[disabled]="disabled().has(item.id)" と [title]・[attr.aria-label] が同じ title(item.id)(区画の名前のキー。押せない区画は unsupportedTitle で「名前 — bundle では使えません」。詳細設計 §72.7.6)、role=\"toolbar\" と aria-orientation=\"vertical\"、right-toolbar-more と 'right-toolbar-more-' + の testId、pressSection と foldTopItems と storage.refreshStatus を使う"
+    expected: "'right-tool-' + の testId、[attr.aria-pressed]、[disabled]=\"disabled().has(item.id)\" と [title]・[attr.aria-label] が同じ title(item.id)(区画の名前のキー。押せない区画は unsupportedTitle で「名前 — bundle では使えません」。詳細設計 §72.7.6)、role=\"toolbar\" と aria-orientation=\"vertical\"、right-toolbar-more と 'right-toolbar-more-' + の testId、pressSection と foldTopItems と storage.refreshStatus を使う"
 
   - id: UT-3021
     type: whitebox
@@ -228,7 +228,7 @@ cases:
     spec_file: packages/app/test/renderer/app/right-split-sources.test.ts
     implemented: true
     input: "display-panel.ts の原文"
-    expected: "settings.displayTitle の見出し、cloud-quality-presets・'cloud-quality-preset-' + p・cloud-quality-more・cloud-quality-panel・q.testId・point-budget・display-presets・'display-preset-' + p・display-more・display-detail-panel・point-color-mode・point-transparency・point-size-mode・point-size・point-size-value・cloud-edl・background-color・'background-preset-' +・background-reset の testId を持ち、settings.qualityTitle → cloud-quality-presets → cloud-quality-more → settings.displayPresetTitle → display-presets → display-more → view-dollhouse-toggle → cloud-overlap → cloud-overlap-status → cloud-edl → background-color の順。view-dollhouse-toggle は @if (dollhouse(); as d) の中のチェックボックス(checked は d.on、disabled は d.disabled)で名前は view.dollhouseDisplay。cloud-overlap は @if (overlap(); as o) の中の、title が settings.cloudOverlapTitle の label.field.check のチェックボックス(checked は o.on)。marker-occlusion と crop-・floor-cut-・show-pois・inference-open・plate・bim- の testId を持たない"
+    expected: "settings.displayTitle の見出し、cloud-quality-presets・'cloud-quality-preset-' + p・cloud-quality-more・cloud-quality-panel・q.testId・point-budget・display-presets・'display-preset-' + p・display-more・display-detail-panel・point-color-mode・point-transparency・point-size-mode・point-size・point-size-value・cloud-edl・background-color・'background-preset-' +・background-reset の testId を持ち、settings.qualityTitle → cloud-quality-presets → cloud-quality-more → settings.displayPresetTitle → display-presets → display-more → view-dollhouse-toggle → cloud-overlap → cloud-overlap-status → cloud-edl → background-color の順。view-dollhouse-toggle は @if (dollhouse(); as d) の中のチェックボックス(checked は d.on、disabled は d.disabled)で名前は view.dollhouseDisplay。cloud-overlap は @if (overlap(); as o) の中の、title が settings.cloudOverlapTitle の div.field.check の中の label.check-label のチェックボックス(checked は o.on)。marker-occlusion と crop-・floor-cut-・show-pois・inference-open・plate・bim- の testId を持たない"
 
   - id: UT-3031
     type: whitebox

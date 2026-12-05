@@ -38,6 +38,11 @@ export function overlapCachePath(projectPath: string): string {
   return projectPath.endsWith('.mask.json') ? `${projectPath.slice(0, -'.mask.json'.length)}.overlap.bin` : `${projectPath}.overlap.bin`;
 }
 
+/** キャッシュのパス → 書くときに経る一時ファイルのパス(worker が書き、打ち切ったときは読み取りプロセスが消す。§74.2.3・§74.2.5)。 */
+export function overlapTempPath(cachePath: string): string {
+  return `${cachePath}.tmp`;
+}
+
 function encodeCounts(counts: SparseCounts): Buffer {
   const cells = new Uint32Array(counts.size);
   let n = 0;

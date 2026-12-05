@@ -1,4 +1,4 @@
-// 重なりの整理の吹き出しの行・配線の原文と辞書(詳細設計 §74.5.2・§74.5.3)。単体試験仕様 test-unit/overlap-2.yml の UT-9790・UT-9791。
+// 重なりの整理の吹き出しの行・配線の原文と辞書(詳細設計 §74.5.2・§74.5.3)。単体試験仕様 test-unit/overlap-2.yml の UT-9790・UT-9791・UT-9982。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -12,9 +12,10 @@ describe('UT-9790 表示設定の吹き出しの「重なりの整理」の行: 
   it('a. display-panel: 行の status があるときだけ cloud-overlap-status を出し、文は辞書の cloudOverlapCounting・TooMany・Stopped', () => {
     const src = read('app/display-panel.ts');
     const tpl = template(src);
-    expect(tpl).toMatch(/<input type="checkbox" data-testid="cloud-overlap" \[checked\]="o\.on" \(change\)="onOverlap\(\$event\)" \/>\s*<span>\{\{ i18n\.t\('settings\.cloudOverlap'\) \}\}<\/span>\s*@if \(o\.status; as st\) \{\s*<span data-testid="cloud-overlap-status">\{\{ overlapStatus\(st\) \}\}<\/span>/);
+    expect(tpl).toMatch(/<input type="checkbox" data-testid="cloud-overlap" \[checked\]="o\.on" \(change\)="onOverlap\(\$event\)" \/>\s*<span>\{\{ i18n\.t\('settings\.cloudOverlap'\) \}\}<\/span>\s*<\/label>\s*@if \(o\.status; as st\) \{\s*<span data-testid="cloud-overlap-status">\{\{ overlapStatus\(st\) \}\}<\/span>/);
     // 見た目はエッジの強調のチェックと同じ class(新しい色・大きさを足さない)。
-    expect(tpl.match(/<label class="field check"/g)?.length).toBe(3);
+    expect(tpl.match(/<label class="field check"/g)?.length).toBe(2);
+    expect(tpl.match(/<div class="field check"/g)?.length).toBe(1);
     expect(src).toContain("readonly overlap = input<OverlapRow | null>(null);");
     expect(src).toContain("readonly overlapChange = output<boolean>();");
     expect(src).toContain("this.i18n.t('settings.cloudOverlapCounting', { percent: st.percent })");
@@ -65,5 +66,18 @@ describe('UT-9791 配線: app.config は CloudOverlapService を作って知ら�
     expect(vp).toContain('readonly #overlapLink = new OverlapJudgeLink();');
     expect(vp).toContain('overlap: () => this.#probeOverlap(),');
     expect(vp).toContain('return { ...this.overlap.probe(), ...c.view.overlapStats };');
+  });
+});
+
+describe('UT-9982 進み具合の文はチェックの <label> の外(文を押しても入切が替わらない)。英語の数え中は % の前に空白を置かない(§74.5.2)', () => {
+  it('a. display-panel: チェックと名前だけを <label> に入れ、status は同じ行の <label> の後', () => {
+    const tpl = template(read('app/display-panel.ts'));
+    const row = tpl.slice(tpl.indexOf('@if (overlap(); as o)'), tpl.indexOf('cloud-edl'));
+    expect(row).toMatch(/<div class="field check" \[title\]="i18n\.t\('settings\.cloudOverlapTitle'\)">\s*<label class="check-label">\s*<input type="checkbox" data-testid="cloud-overlap"[^>]*\/>\s*<span>\{\{ i18n\.t\('settings\.cloudOverlap'\) \}\}<\/span>\s*<\/label>\s*@if \(o\.status; as st\) \{\s*<span data-testid="cloud-overlap-status">/);
+    const label = row.slice(row.indexOf('<label'), row.indexOf('</label>'));
+    expect(label).not.toContain('cloud-overlap-status');
+  });
+  it('b. 英語の cloudOverlapCounting は「Counting {percent}%」(英語のほかの進み具合の文と同じ)', () => {
+    expect((dict('en')['settings'] as Record<string, unknown>)['cloudOverlapCounting']).toBe('Counting {percent}%');
   });
 });

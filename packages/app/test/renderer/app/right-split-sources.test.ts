@@ -26,7 +26,7 @@ describe('区画への振り分け', () => {
     expect(tpl).toMatch(/@if \(dollhouse\(\); as d\) \{\s*<label class="field check">\s*<input type="checkbox" data-testid="view-dollhouse-toggle" \[checked\]="d\.on" \[disabled\]="d\.disabled"/);
     expect(tpl).toContain("{{ i18n.t('view.dollhouseDisplay') }}");
     // 重なりの整理の行は入力 overlap を渡したときだけ(右パネルの「表示」の区画・機能の口が偽のサイトには出さない。詳細設計 §74.5.2)。
-    expect(tpl).toMatch(/@if \(overlap\(\); as o\) \{\s*<label class="field check" \[title\]="i18n\.t\('settings\.cloudOverlapTitle'\)">\s*<input type="checkbox" data-testid="cloud-overlap" \[checked\]="o\.on"/);
+    expect(tpl).toMatch(/@if \(overlap\(\); as o\) \{\s*<div class="field check" \[title\]="i18n\.t\('settings\.cloudOverlapTitle'\)">\s*<label class="check-label">\s*<input type="checkbox" data-testid="cloud-overlap" \[checked\]="o\.on"/);
     const order = ['settings.qualityTitle', 'cloud-quality-presets', 'cloud-quality-more', 'settings.displayPresetTitle', 'display-presets', 'display-more', 'view-dollhouse-toggle', 'data-testid="cloud-overlap"', 'cloud-overlap-status', 'cloud-edl', 'background-color'].map((s) => tpl.indexOf(s));
     expect(order.every((v, i) => v >= 0 && (i === 0 || v > order[i - 1]!))).toBe(true);
     expect(hasForeign(tpl, ['crop-', 'floor-cut-', 'show-pois', 'inference-open', 'plate', 'settings-plate', 'bim-'])).toEqual([]);

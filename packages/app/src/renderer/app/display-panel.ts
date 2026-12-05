@@ -130,15 +130,17 @@ export interface DollhouseRow {
           <span>{{ i18n.t('view.dollhouseDisplay') }}</span>
         </label>
       }
-      <!-- 重なりの整理(アプリ全体で 1 つの設定。行は入力 overlap で受け、null(機能の口が偽のサイト・右パネル)なら出さない。進み具合はチェックの横。詳細設計 §74.5.2)。 -->
+      <!-- 重なりの整理(アプリ全体で 1 つの設定。行は入力 overlap で受け、null(機能の口が偽のサイト・右パネル)なら出さない。進み具合はチェックの横で、<label> の外(文を押しても入切が替わらない)。詳細設計 §74.5.2)。 -->
       @if (overlap(); as o) {
-        <label class="field check" [title]="i18n.t('settings.cloudOverlapTitle')">
-          <input type="checkbox" data-testid="cloud-overlap" [checked]="o.on" (change)="onOverlap($event)" />
-          <span>{{ i18n.t('settings.cloudOverlap') }}</span>
+        <div class="field check" [title]="i18n.t('settings.cloudOverlapTitle')">
+          <label class="check-label">
+            <input type="checkbox" data-testid="cloud-overlap" [checked]="o.on" (change)="onOverlap($event)" />
+            <span>{{ i18n.t('settings.cloudOverlap') }}</span>
+          </label>
           @if (o.status; as st) {
             <span data-testid="cloud-overlap-status">{{ overlapStatus(st) }}</span>
           }
-        </label>
+        </div>
       }
       <label class="field check">
         <input type="checkbox" data-testid="cloud-edl" [checked]="edl()" (change)="onEdl($event)" />
@@ -185,6 +187,7 @@ export interface DollhouseRow {
     input[type='color'] { width: 28px; height: 20px; padding: 0; border: 1px solid var(--border); background: none; cursor: pointer; }
     .swatch { flex: none; width: 18px; height: 18px; padding: 0; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; }
     .field.check input { flex: none; }
+    .check-label { display: flex; align-items: center; gap: 8px; }
     .swatch.on { outline: 2px solid var(--accent); outline-offset: 1px; }
   `,
 })

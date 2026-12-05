@@ -1,6 +1,7 @@
-// shared/overlap-api.ts の形の確かめ(詳細設計 §74.3.2。test-unit/overlap.yml の UT-9759)。main は読み取りプロセスから届いた表をここで確かめ、合わなければ捨てる。
+// shared/overlap-api.ts の形の確かめ(詳細設計 §74.3.2。test-unit/overlap.yml の UT-9759、overlap-2.yml の UT-9983)。main は読み取りプロセスから届いた表をここで確かめ、合わなければ捨てる。
 import { describe, expect, it } from 'vitest';
-import { OVERLAP_TABLE_MAX_SLOTS, isOverlapEvent, parseOverlapTableView } from '../../src/shared/overlap-api.ts';
+import { OVERLAP_TABLE_MAX_SLOTS, isOverlapEvent, isReaderOverlapProgress, parseOverlapTableView } from '../../src/shared/overlap-api.ts';
+import { planOverlapGrid } from '../../src/shared/overlap-grid.ts';
 import { WinnerTable, plainWinnerWire } from '../../src/shared/overlap-table.ts';
 
 /** 正しい表(格子は階 2 つ、残す格子のあるデータセット 1 つ)。 */
@@ -89,5 +90,35 @@ describe('UT-9759 parseOverlapTableView は形の合う表だけを受け、合�
     expect(isOverlapEvent({ ...e, generation: 0.5 })).toBe(false);
     expect(isOverlapEvent({ ...e, levelsTotal: undefined })).toBe(false);
     expect(isOverlapEvent(null)).toBe(false);
+  });
+});
+
+describe('UT-9983 四角柱の格子は dims[2] と階の数が合うものだけを受け、階の無い bundle の格子(高さが無限の 1 段)も受ける。isReaderOverlapProgress は形の分からない値も確かめる(詳細設計 §74.3.2)', () => {
+  it('a dims[2] と階の数が違えば null', () => {
+    for (const nz of [1, 3]) {
+      const v = validView();
+      grid(v)['dims'] = [10, 20, nz];
+      expect(parseOverlapTableView(v)).toBeNull();
+    }
+  });
+  it('b planOverlapGrid が階の無い bundle で作る格子(zMin −∞・zMax +∞ の 1 段)は受ける。NaN の高さは null', () => {
+    const planned = planOverlapGrid([{ min: [0, 0, 0], max: [1, 1, 1] }], 0.05, []);
+    const v = validView();
+    // 読み取りプロセス・worker・IPC はどれも structured clone で運ぶ。±∞ の高さが運んだ後も残ることを押さえる。
+    v['grid'] = structuredClone(planned);
+    expect(parseOverlapTableView(v)?.grid.floors).toEqual([{ zMin: -Infinity, zMax: Infinity, polygon: [] }]);
+    for (const f of [{ zMin: Number.NaN, zMax: 1 }, { zMin: 0, zMax: Number.NaN }]) {
+      grid(v)['floors'] = [{ ...f, polygon: [] }];
+      expect(parseOverlapTableView(v)).toBeNull();
+    }
+  });
+  it('c isReaderOverlapProgress は表のほかの値の形を確かめ、記録でない値では投げずに偽', () => {
+    const m = { t: 'overlap', generation: 1, state: 'counting', percent: 10, levelsDone: 0, levelsTotal: 3, table: null };
+    expect(isReaderOverlapProgress(m)).toBe(true);
+    expect(isReaderOverlapProgress({ ...m, state: 'x' })).toBe(false);
+    expect(isReaderOverlapProgress({ ...m, percent: -1 })).toBe(false);
+    expect(isReaderOverlapProgress({ ...m, levelsDone: 1.5 })).toBe(false);
+    expect(isReaderOverlapProgress(null)).toBe(false);
+    expect(isReaderOverlapProgress('overlap')).toBe(false);
   });
 });
