@@ -4,10 +4,11 @@
 # 読み取りプロセスの試験(UT-9262〜UT-9280・UT-9348〜UT-9352)と BundleSession の試験(UT-9281〜UT-9297。偽の読み取りプロセスは test/main/bundle/reader-harness.ts)と Backend の bundle の入口の試験(UT-9302〜UT-9313・UT-9327〜UT-9329・UT-9347・UT-9353・UT-9356。test/main/backend-harness.ts に偽の読み取りプロセスを渡す)は見本の bundle(e2e/fake-ivion/sample-bundle.ts。§72.9)を一時フォルダへ書いて使い、一時フォルダは試験の後に消す。
 # 画面の試験(UT-9315〜UT-9318・UT-9331〜UT-9335・UT-9341・UT-9342・UT-9344・UT-9346)は test/renderer/services の偽の bridge(service-fakes.ts の instanceHarness・siteHarness)で見る(詳細設計 §72.7)。
 # bundle で使えない機能の試験(UT-9319〜UT-9323・UT-9344〜UT-9346)は、ツールバーの表・プロジェクトの木・計測の書き出しの純関数と、SiteService・ProjectService を偽の口で見る(詳細設計 §72.7.6)。
+# IVION にしか無かった機能を bundle で使う試験(統合の手順 6。UT-9851〜)は bundle-source-2.yml。
 cases:
   - id: UT-9261
     type: blackbox
-    title: "SiteSession は SiteSource を満たし、capabilities は IVION のもの(mask・overlap のほか全部 true)。BUNDLE_CAPABILITIES は同じ項目で mask・overlap のほか全部 false"
+    title: "SiteSession は SiteSource を満たし、capabilities は IVION のもの(mask・overlap のほか全部 true)。BUNDLE_CAPABILITIES は同じ項目で poi・geoRef・cache のほか全部 true"
     origin: agent
     status: active
     priority: high
@@ -16,7 +17,7 @@ cases:
     spec_file: packages/app/test/main/site-source.test.ts
     implemented: true
     input: "siteFixture の SiteSession を SiteSource の型の変数に入れる"
-    expected: "型検査が通り、capabilities は IVION_CAPABILITIES と等しく、その値は mask・overlap(偽)のほか全部 true。BUNDLE_CAPABILITIES は IVION_CAPABILITIES と同じ項目で、値は mask・overlap(真。overlap は詳細設計 §74.3.3)のほか全部 false"
+    expected: "型検査が通り、capabilities は IVION_CAPABILITIES と等しく、その値は mask・overlap(偽)のほか全部 true。BUNDLE_CAPABILITIES は IVION_CAPABILITIES と同じ項目で、値は poi・geoRef・cache(偽)のほか全部 true(mask・overlap は詳細設計 §73.3・§74.3.3、aiLabel・mesh・bim・plate・model3d は §72.10)"
   - id: UT-9262
     type: blackbox
     title: "見本の bundle は core で開けて、階と地図が対応し、パノラマの位置と向きが偽の IVION と一致する"
@@ -550,7 +551,7 @@ cases:
     expected: "null は行を足さずに null。行の InstanceView は kind: bundle・url 空・auth loggedIn・connectivity online・path・missing 偽。一覧は IVION の行の後に bundle の行。中身は確かめない(読み取りプロセスを起こさない)"
   - id: UT-9303
     type: blackbox
-    title: "bundle の行を選んで開くと、サイトは 1 件、datasets 1 件・recordKey・capabilities は mask・overlap のほか全部 false(mask・overlap は真。overlap は詳細設計 §74.3.3)。通信は 0 回"
+    title: "bundle の行を選んで開くと、サイトは 1 件、datasets 1 件・recordKey・capabilities は BUNDLE_CAPABILITIES(poi・geoRef・cache だけ false)。通信は 0 回"
     origin: agent
     status: active
     priority: high
@@ -559,19 +560,19 @@ cases:
     spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
     implemented: true
     input: "見本の行を選び、sitesList・siteOpen(BUNDLE_SITE_ID)・siteOpen(7)・authStart"
-    expected: "選ぶと { state: loggedIn }。サイトは id BUNDLE_SITE_ID・name は行の name の 1 件。recordKey は bundleRecordKey(SAMPLE_SERIAL)、capabilities は BUNDLE_CAPABILITIES。siteOpen(7) と authStart は invalidArgument。偽の通信の呼び出しは 0 回"
+    expected: "選ぶと { state: loggedIn }。サイトは id BUNDLE_SITE_ID・name は行の name の 1 件。recordKey は bundleRecordKey(SAMPLE_SERIAL)、capabilities は BUNDLE_CAPABILITIES で poi・geoRef・cache は false、ほかは true。siteOpen(7) と authStart は invalidArgument。偽の通信の呼び出しは 0 回"
   - id: UT-9304
     type: blackbox
-    title: "bundle を開いた後の読みは見本の値で、サイトを開いた知らせはビューアにだけ届く"
+    title: "bundle を開いた後の読みは見本の値で、サイトを開いた知らせはビューア・AI・メッシュと 3D モデルの聞き手に届く"
     origin: agent
     status: active
     priority: high
     target: "src/main/ipc.ts の Backend(datasetOpen・cloudReadHierarchy・cloudReadNode・siteModel・サイトの知らせ)"
-    design_ref: "detailed-design.md §72.6.4"
+    design_ref: "detailed-design.md §72.6.4、§72.10.3"
     spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
     implemented: true
     input: "開いて datasetOpen・cloudReadHierarchy・cloudReadNode・siteModel を呼び、onSiteChanged の聞き手を付けて siteClose"
-    expected: "階層とノードは見本の hierarchy.bin・octree.bin の範囲(ノードは解凍後)、階は 1F。viewer の siteOpened は 1 回、ai・mesh の siteOpened は 0 回。聞き手は開いたときに呼ばれず、閉じたときに null で 1 回。閉じると読み取りプロセスの close が呼ばれ、閉じた番号の datasetOpen は aborted"
+    expected: "階層とノードは見本の hierarchy.bin・octree.bin の範囲(ノードは解凍後)、階は 1F。viewer・ai・mesh の siteOpened は 1 回ずつ。聞き手は開いたときに { handle, scope: { instanceUrl: bundleScopeUrl(記録の鍵), siteId: BUNDLE_SITE_ID } } で 1 回、閉じたときに null で 1 回。閉じると読み取りプロセスの close が呼ばれ、閉じた番号の datasetOpen は aborted"
   - id: UT-9305
     type: blackbox
     title: "同じ serial の別のパスの bundle は記録を共有する"
@@ -598,16 +599,16 @@ cases:
     expected: "消すとサイトが閉じ(読み取りプロセスの close)、一覧は空で選択は null。measurements/<鍵>/ と作業フォルダは残り、足し直して開くと計測が出る。2 度目の削除は invalidArgument"
   - id: UT-9307
     type: blackbox
-    title: "bundle を開いている間、IVION にしか無い口は unsupported"
+    title: "bundle を開いている間、IVION にしか無い口は unsupported(placementScope は UT-9851)"
     origin: agent
     status: active
     priority: high
-    target: "src/main/ipc.ts の Backend(poisCreate・cachePin・placementScope・poisList・siteGeoRef・cacheDownload・cacheDeleteScope)"
+    target: "src/main/ipc.ts の Backend(poisCreate・cachePin・poisList・siteGeoRef・cacheDownload・cacheDeleteScope)"
     design_ref: "detailed-design.md §72.6.4"
     spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
     implemented: true
-    input: "開いた番号で poisCreate・cachePin・placementScope・poisList・siteGeoRef。行の ID で cacheDownload・cacheDeleteScope。開いていない番号で cachePin"
-    expected: "poisCreate・cachePin・placementScope・cacheDownload・cacheDeleteScope は unsupported、poisList は空、siteGeoRef は null、開いていない番号の cachePin は aborted"
+    input: "開いた番号で poisCreate・cachePin・poisList・siteGeoRef。行の ID で cacheDownload・cacheDeleteScope。開いていない番号で cachePin"
+    expected: "poisCreate・cachePin・cacheDownload・cacheDeleteScope は unsupported、poisList は空、siteGeoRef は null、開いていない番号の cachePin は aborted"
   - id: UT-9308
     type: blackbox
     title: "settingsUpdate のクロップは、開いている bundle の鍵なら受け、開いていない鍵は invalidArgument"
@@ -948,16 +949,16 @@ cases:
     expected: "build.ts は reader-entry.ts を dist/main/bundle-reader.mjs へ出力し、APP_FILES に在り、揃った木は問題 0、消した木は app の置き場の問題で detail に bundle-reader.mjs"
   - id: UT-9319
     type: blackbox
-    title: "disabledRightSections は IVION では空、bundle では poi・models・library・aiLabel・plate・mesh・bim で、計測・体積・スペースクリア・ビュープリセットを含まない。理由の文言 bundle.unsupported が ja と en にある"
+    title: "disabledRightSections は IVION では mask だけ、bundle では poi だけで、3D モデル・ライブラリ・AI ラベル・プレート・メッシュ・BIM・計測・体積・スペースクリア・ビュープリセットを含まない。理由の文言 bundle.unsupported が ja と en にある"
     origin: agent
     status: active
     priority: high
     target: "src/renderer/app/right-toolbar-layout.ts の disabledRightSections、src/renderer/i18n/ja.json・en.json の bundle.unsupported"
-    design_ref: "detailed-design.md §72.7.6"
+    design_ref: "detailed-design.md §72.7.6、§72.10"
     spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
     input: "IVION_CAPABILITIES・BUNDLE_CAPABILITIES・model3d だけ偽・geoRef と cache だけ偽。ja と en の辞書"
-    expected: "IVION は空。bundle は [aiLabel, bim, library, mesh, models, plate, poi](並べ替えて)で measure・volume・hideVolume・viewPreset を含まない。model3d だけ偽は [library, models]、geoRef と cache だけ偽は空。bundle.unsupported は {name} を含み、ja は「{name} — bundle では使えません」"
+    expected: "IVION は [mask]。bundle は [poi] で models・library・aiLabel・plate・mesh・bim・measure・volume・hideVolume・viewPreset を含まない。model3d だけ偽は [library, models]、geoRef と cache だけ偽は空。bundle.unsupported は {name} を含み、ja は「{name} — bundle では使えません」"
   - id: UT-9320
     type: blackbox
     title: "disabledLeftSections は bundle でサイトを開いているとき poi と cache を含み、site・dataset・project を含まない。IVION では今の結果と同じ"
@@ -980,11 +981,11 @@ cases:
     design_ref: "detailed-design.md §72.7.6"
     spec_file: packages/app/test/renderer/app/right-toolbar-layout.test.ts
     implemented: true
-    input: "disabled = disabledRightSections(BUNDLE_CAPABILITIES) で poi・models・plate(hidden にも plate)・volume・viewPreset。disabledRightSections(IVION_CAPABILITIES) で poi・plate(hidden)・bim"
-    expected: "bundle は poi・models・plate が measure、volume・viewPreset はそのまま。IVION は poi・poi・bim(今と同じ)"
+    input: "disabled = disabledRightSections(BUNDLE_CAPABILITIES) で poi・models・plate(hidden にも plate)・plate(hidden なし)・volume・viewPreset。disabledRightSections(IVION_CAPABILITIES) で poi・plate(hidden)・bim"
+    expected: "bundle は poi と hidden の plate が measure、models・hidden でない plate・volume・viewPreset はそのまま。IVION は poi・poi・bim(今と同じ)"
   - id: UT-9322
     type: blackbox
-    title: "プロジェクトの木は、bundle では計測・体積・スペースクリア・ビュープリセットの枝だけになり、IVION では今の木と同じ"
+    title: "プロジェクトの木は、bundle では POI の枝を出さず(3D モデル・計測・体積・スペースクリア・ビュープリセット)、IVION では今の木と同じ"
     origin: agent
     status: active
     priority: high
@@ -993,7 +994,7 @@ cases:
     spec_file: packages/app/test/shared/project-tree.test.ts
     implemented: true
     input: "プロジェクトの直下に 6 種の実体・視点・関連、フォルダ A に POI だけ、フォルダ B に計測。refKindsFor に IVION・bundle・poi だけ偽"
-    expected: "refKindsFor は IVION で REF_ITEM_KINDS、bundle で [hideVolume, viewPreset, measure, volume]、poi だけ偽で POI を除く 5 種。IVION の treeRows は引数なしと同じ。bundle の行は POI と 3D モデルを出さず(視点と関連は残す)、A は子が無い扱い、B は子がある。文書は変えない"
+    expected: "refKindsFor は IVION で REF_ITEM_KINDS、bundle と poi だけ偽で POI を除く 5 種 [model3d, hideVolume, viewPreset, measure, volume]。IVION の treeRows は引数なしと同じ。bundle の行は POI を出さず 3D モデルは出す(視点と関連は残す)、A は子が無い扱い、B は子がある。文書は変えない"
   - id: UT-9323
     type: blackbox
     title: "地理基準が null なら、座標系の設定が geo でも書き出しに地理座標の列を持たない(bundle が通る今の道の確かめ)"
@@ -1041,7 +1042,7 @@ cases:
     spec_file: packages/app/test/renderer/services/project.service.test.ts
     implemented: true
     input: "POI・3D モデル・計測の 3 件を持つ文書を、capabilities の無い sources・IVION・bundle で読む"
-    expected: "capabilities が無い・IVION は今と同じ行(フォルダ 2 つと 3 件)と 6 種類。bundle は計測の行だけ(POI と 3D モデルを出さない)で、種類は [hideVolume, viewPreset, measure, volume]"
+    expected: "capabilities が無い・IVION は今と同じ行(フォルダ 2 つと 3 件)と 6 種類。bundle は 3D モデルと計測の行(POI を出さない)で、種類は [model3d, hideVolume, viewPreset, measure, volume]"
   - id: UT-9347
     type: blackbox
     title: "応答しない置き場の bundle の行があっても、instancesList は時間切れの後に IVION の行と一緒に返り、その行は missing"
@@ -1140,16 +1141,16 @@ cases:
     expected: "'count=3 codes=A,B' の形。パスや形の違う語は落とし codes=OK_1 だけ。codes が配列でなければ何も足さない"
   - id: UT-9355
     type: blackbox
-    title: "簡易物理へ渡すサイトは、3D モデルを使えるサイト(IVION)のときだけで、bundle では null"
+    title: "簡易物理へ渡すサイトは、3D モデルを使えるサイトのときだけ。bundle も記録の鍵で渡す"
     origin: agent
     status: active
     priority: medium
     target: "src/renderer/services/bundle-entry.ts の physicsSite"
-    design_ref: "detailed-design.md §72.7.4、§72.7.6"
+    design_ref: "detailed-design.md §72.7.4、§72.7.6、§72.10"
     spec_file: packages/app/test/renderer/services/bundle-entry.test.ts
     implemented: true
     input: "physicsSite に IVION_CAPABILITIES・BUNDLE_CAPABILITIES・model3d だけ偽と、番号・鍵・サイトのどれかが null の組"
-    expected: "IVION で 3 つがそろえば { handle, instanceId: 鍵, siteId: サイトの ID }(今と同じ値)。bundle・model3d が偽・どれかが null なら null"
+    expected: "IVION で 3 つがそろえば { handle, instanceId: 鍵, siteId: サイトの ID }(今と同じ値)。bundle は { handle, instanceId: 記録の鍵, siteId }。model3d が偽・どれかが null なら null"
   - id: UT-9356
     type: blackbox
     title: "instancesList の IVION の行と選択は、bundle の行の確かめを待った後の状態"

@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(手元の bundle を開く。FT-5035〜FT-5043 の帯。見本は packages/app/e2e/bundle-open.spec.ts)。
+# test-functional.yml の分割パーツ(手元の bundle を開く。FT-5035〜FT-5043 の帯。見本は packages/app/e2e/bundle-open.spec.ts。IVION にしか無かった機能を bundle で使う(統合の手順 6)は FT-5088〜FT-5095 の帯で、見本は bundle-ai-bim.spec.ts・bundle-mesh.spec.ts・bundle-plate.spec.ts・bundle-model3d.spec.ts)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
 # 見本の bundle は e2e/fake-ivion/sample-bundle.ts の makeSampleBundle()(偽 IVION の地図棟と同じ部屋・パノラマ 3 枚・カラーの地図・階 1F。詳細設計 §72.9)。
@@ -97,20 +97,20 @@ cases:
     cleanup: "§2.6"
 
   - id: FT-5040
-    title: bundle を開いている間、右の区画 poi・models・library・aiLabel・plate・mesh・bim と左の節 poi・cache が押せず、ツールチップに理由が出る
+    title: bundle を開いている間、右の区画 poi と左の節 poi・cache が押せず、ツールチップに理由が出る。右の区画 models・library・aiLabel・plate・mesh・bim は押せる
     origin: agent
     status: active
     priority: high
-    req_ref: "REQ-1215"
+    req_ref: "REQ-1215、REQ-1248"
     design_ref: "機能設計 §72.3"
     spec_file: packages/app/e2e/bundle-open.spec.ts
     precondition: "偽の推論の部品を導入済みにする(e2e/fake-inference/install.ts の writeFakeInstall。プレートとメッシュ化の区画を出すため)。手順 BO。"
     steps:
-      - "right-tool-plate と right-tool-mesh が出るのを待ち、right-tool-<区画> の disabled と title を読む(poi・models・library・aiLabel・plate・mesh・bim と、measure・volume・hideVolume・viewPreset)。right-section-poi が見えるかを読む。"
+      - "right-tool-plate と right-tool-mesh が出るのを待ち、right-tool-<区画> の disabled と title を読む(poi と、models・library・aiLabel・plate・mesh・bim・measure・volume・hideVolume・viewPreset)。right-section-poi が見えるかを読む。"
       - "left-tool-<節> の disabled と title を読む(poi・cache と site・dataset・project)。"
       - "計測の区画を出し、measure-coords の geo の選択肢の disabled と、measure-coords の title を読む。"
     expected:
-      - "poi・models・library・aiLabel・plate・mesh・bim は押せず、title は「{名前} — bundle では使えません」。measure・volume・hideVolume・viewPreset は押せ、title にその文は無い。right-section-poi は見えない。"
+      - "poi は押せず、title は「{名前} — bundle では使えません」。models・library・aiLabel・plate・mesh・bim・measure・volume・hideVolume・viewPreset は押せ、title にその文は無い。right-section-poi は見えない。"
       - "poi・cache は押せず、title は「{名前} — bundle では使えません」。site・dataset・project は押せる。"
       - "geo は選べず、title は「… — bundle では使えません」。"
     cleanup: "§2.6。導入の置き場(temp/site-vantage-ft/FT-5040-inference)も消す。"
@@ -166,5 +166,172 @@ cases:
       - "偽 IVION の記録はログインの分があり、main のソケットは 1 件以上、blocked は 1 増え、レンダラの要求の記録は 1 件以上(app: の URL)。"
       - "—"
       - "偽 IVION への要求は 0 件、blocked は増えず、レンダラの要求は 0 件、main の通信は 0 件。読み取りプロセスの束は http・https・http2・net・tls・dgram・dns を読み込まず、fetch(・WebSocket・XMLHttpRequest を含まない。"
-    note: "読み取りプロセス(utilityProcess)の中の通信は main から見えないので、束の中身で見る(実行中の子のソケットは数えていない)。"
+    note: "読み取りプロセス(utilityProcess)の中の通信は main から見えないので、束の中身で見る(実行中の子のソケットは数えていない)。機能(AI のラベル付けなど)を動かすときの推論の部品への通信は FT-5088〜FT-5094 で別に見る(REQ-1216)。"
+    cleanup: "§2.6"
+
+  # ---- IVION にしか無かった機能を bundle で使う(統合の手順 6。詳細設計 §72.10) ----
+  # 手順 BW(通信の見張り): 起こした後に e2e/support/bundle.ts の watchTraffic(app, 許さないポート) を張る。許さないポートは偽 IVION を立てたときその番号、立てないときは無し。
+  # offenders() が許さないものは、main の diagnostics_channel(http.client.request.start・net.client.socket・undici:request:create)の 127.0.0.1・localhost の外・宛先かポートの分からない通信・許さないポートへの通信、通信の遮断の増え、レンダラの app:・blob:・data:・devtools: 以外の要求。
+  # 手元の推論の部品(127.0.0.1)への通信は許す。見張りはアプリのプロセスの中なので、起こし直した後は張り直す。
+
+  - id: FT-5088
+    title: bundle で AI のラベル付けを実行してラベルを保存し、起こし直して同じ bundle を開くとラベルが一覧に残っていて、通信は手元だけ
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1248、REQ-1216"
+    design_ref: "機能設計 §72.3、詳細設計 §72.10"
+    spec_file: packages/app/e2e/bundle-ai-bim.spec.ts
+    precondition: "偽の推論の部品を導入済みにする(writeFakeInstall。語 wall は見本の部屋の +y の青い壁の色で切り出す)。手順 BO で起こし、手順 BW。"
+    steps:
+      - "bundle-open を押して開き終えるのを待ち、aiLabel の区画を出す。ai-label-section の data-state と ai-label-list-empty、ai-label-target-all の文字を読む。"
+      - "ai-label-target-all を選び、ai-label-prompt に wall、ai-label-name に 青い壁 を入れて ai-label-run を押す。ai-label-result の data-kind、口 aiRun の done・pointCount、ai-label-row の数・名前・点数を読む。offenders() を読む。"
+      - "アプリを閉じ、同じ user-data で起こして手順 BW。bundle の行の instance-open を押して開き終えるのを待ち、aiLabel の区画の ai-label-row の数・名前・点数と offenders() を読む。"
+    expected:
+      - "usable で一覧は空。対象は 3 枚。"
+      - "saved。done は 3、pointCount は 0 より多い。行は 1 件で名前は 青い壁、点数は pointCount。offenders() は空。"
+      - "行は 1 件で名前と点数は同じ。offenders() は空。"
+    cleanup: "§2.6"
+
+  - id: FT-5088 b
+    title: パノラマの無い bundle で AI のラベル付けの区画を開くと、誤りが出ず空の一覧になる
+    origin: agent
+    status: active
+    priority: medium
+    req_ref: "REQ-1248"
+    design_ref: "機能設計 §72.3、詳細設計 §72.10.5"
+    spec_file: packages/app/e2e/bundle-ai-bim.spec.ts
+    precondition: "FT-5088 と同じ導入。見本の bundle を別の serial(<SAMPLE_SERIAL>-nopano)で作り、データセットの pano/・info/ のエントリを抜いて手順 BO で起こし、手順 BW。"
+    steps:
+      - "bundle-open を押して開き終えるのを待ち、aiLabel の区画を出す。ai-label-list-empty・ai-label-row の数・bundle-open-error の数と offenders() を読む。"
+    expected:
+      - "一覧は空で行は 0 件、bundle-open-error は無い。offenders() は空。"
+    cleanup: "§2.6"
+
+  - id: FT-5089
+    title: bundle で BIM の当てはめを実行して部材を承認すると一覧と 3D に出て、通信は手元だけ
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1248、REQ-1216"
+    design_ref: "機能設計 §72.3、詳細設計 §72.10"
+    spec_file: packages/app/e2e/bundle-ai-bim.spec.ts
+    precondition: "環境 I(cpu の形で inference/.venv の本物の推論の部品。support/bim.ts の roomInstall)。偽 IVION の BIM の部屋(bim-room.ts、点の間隔 2 cm、パノラマなし、階 1F)を bundle の zip に詰めて手順 BO で起こし、手順 BW。"
+    steps:
+      - "bundle-open を押して開き終えるのを待ち、bim の区画を出す。bim-status と bim-unusable の数を読む。"
+      - "階 1F で当てはめを流す(support/bim.ts の fitFloor)。bim-result の data-kind、user-data の部材の記録、bim-member-row の数、口 bimLayer の members を読む。"
+      - "1 つ目の部材を承認し(approveRows)、記録のその部材の state と offenders() を読む。"
+    expected:
+      - "bim-status は CPU を含み、bim-unusable は無い。"
+      - "committed。記録の部材は 1 件以上で、行の数と 3D の重ねの部材の数は記録と同じ。"
+      - "state は approved。offenders() は空。"
+    cleanup: "§2.6"
+
+  - id: FT-5090
+    title: bundle のメッシュ化を最後まで流し、保存した結果が開き直しても残り、通信が出ない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1248、REQ-1216"
+    design_ref: "機能設計 §72.3、詳細設計 §72.10"
+    spec_file: packages/app/e2e/bundle-mesh.spec.ts
+    precondition: "合成の部屋(mesh-room.ts の single、点の間隔 3 cm。点群・パノラマ・階 1F)を bundle の zip に詰め、推論の部品は inference/.venv の本物の面張り。起こす前に settings.json の crops に bundle の記録の鍵・サイト 1 の箱を書く。手順 BO で起こし、手順 BW。"
+    steps:
+      - "bundle-open を押して開き終えるのを待ち、view-cropping が出ることを確かめて mesh の区画を出す。条件の voxel を 0.05 にして mesh-run を押し、mesh-result か mesh-failure を待つ。口 meshRun の state・readPoints と meshLayer の faces を読む。"
+      - "mesh-save で 見本の部屋 の名前で保存し、mesh-result-name・mesh-op-error・mesh-list-row の数と offenders() を読む。"
+      - "アプリを閉じ、同じ user-data で起こして手順 BW。bundle-open で開き、mesh の区画の mesh-list-row を読み、その行を開いて meshLayer の faces と offenders() を読む。"
+    expected:
+      - "mesh-failure は無い。state は done、readPoints と faces は 0 より多い。"
+      - "名前は 見本の部屋、誤りは無く、行は 1 件。offenders() は空。"
+      - "行は 1 件で 見本の部屋 を含み、faces は保存したときと同じ。offenders() は空。"
+    cleanup: "§2.6"
+
+  - id: FT-5091
+    title: bundle のタイル化メッシュを 2 × 2 で最後まで流し、出来上がり、通信が出ない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1248、REQ-1216"
+    design_ref: "機能設計 §72.3、詳細設計 §72.10"
+    spec_file: packages/app/e2e/bundle-mesh.spec.ts
+    precondition: "FT-5090 と同じ作り(mesh-room.ts の tiled、点の間隔 5 cm)。手順 BO で起こし、手順 BW。"
+    steps:
+      - "bundle-open を押して開き終えるのを待ち、mesh の区画を出す。mesh-tiled-range-box が入であることを確かめ、voxel を 0.05 にして mesh-tiled-run を押す。mesh-tiled-confirm-run の文字を読み、mesh-tiled-confirm-start を押す。"
+      - "口 meshTiledRun が落ち着くのを待ち、state と counts、meshTiledLayer のタイルの段と面の数、offenders() を読む。"
+    expected:
+      - "確かめの数は 4。"
+      - "done:4/0/0。4 タイルとも段があり面は 0 より多い。offenders() は空。"
+    cleanup: "§2.6"
+
+  - id: FT-5092
+    title: bundle でプレートの読み取りを流すと一覧に記録が出て、起こし直して同じ bundle を開いても残る
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1248、REQ-1216"
+    design_ref: "機能設計 §72.3、詳細設計 §72.10"
+    spec_file: packages/app/e2e/bundle-plate.spec.ts
+    precondition: "偽 IVION のプレートの見本(plate-pano.ts)の点群とパノラマを bundle の zip に詰め、偽の推論の部品(プレートの筋書き)を導入済みにする。偽 IVION を立て(要求の記録を見るため)、手順 BO で起こし、手順 BW(許さないポートは偽 IVION のポート)。"
+    steps:
+      - "bundle-open を押して開き終えるのを待ち、plate の区画を出す。筋書きのグループだけを選び、plate-target-all を選んで plate-run を押す。plate-result の data-kind、口 plateRun の panosDone・readFailed、plates の records、plate-row の数と文字を読む。"
+      - "user-data の plates/db/<記録の鍵> があるか、偽 IVION の要求の記録の増えと offenders() を読む。"
+      - "アプリを閉じ、同じ user-data で起こして手順 BW。bundle の行の instance-open で開き、plate の区画の plate-row の数、偽 IVION の要求の増えと offenders() を読む。"
+    expected:
+      - "saved。panosDone は 1、readFailed は 0。records と行の数は筋書きの看板の数で、看板ごとの 1 行目の文字の行が 1 つずつ。"
+      - "フォルダがある。偽 IVION への要求は 0 件、offenders() は空。"
+      - "行の数は同じ。偽 IVION への要求は 0 件、offenders() は空。"
+    cleanup: "§2.6"
+
+  - id: FT-5093
+    title: パノラマの無い bundle でプレートの区画を開いても誤りが出ず、読み取りの対象は 0 件
+    origin: agent
+    status: active
+    priority: medium
+    req_ref: "REQ-1248"
+    design_ref: "機能設計 §72.3、詳細設計 §72.10.5"
+    spec_file: packages/app/e2e/bundle-plate.spec.ts
+    precondition: "FT-5092 の bundle からパノラマを抜いたもの(パノラマ 0 枚)と同じ導入。手順 BO で起こす。"
+    steps:
+      - "bundle-open を押して開き終えるのを待ち、plate の区画を出す。plate-section の data-state、plate-row の数、口 plateRun、レンダラの誤り、口 plates の records を読む。"
+    expected:
+      - "usable。行は 0 件、plateRun は null、レンダラの誤りは無く、records は 0。"
+    cleanup: "§2.6"
+
+  - id: FT-5094
+    title: bundle に 3D モデルを置くと、同じ bundle を別のパスから開き直しても残り、通信に出ない
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1248、REQ-1212、REQ-1216"
+    design_ref: "機能設計 §72.3、詳細設計 §72.10.2"
+    spec_file: packages/app/e2e/bundle-model3d.spec.ts
+    precondition: "偽 IVION を立て、手順 BO で起こし、手順 BW(許さないポートは偽 IVION のポート)。"
+    steps:
+      - "bundle-open を押して開き終えるのを待ち、3D モデルの区画を出す。model3d-row の数を読み、辺 1 m の立方体 box-a を床へ置く。置いた行の位置と id、offenders() を読む。"
+      - "アプリを閉じ、同じ中身を同じフォルダの moved-copy.bundle へ写し、SITE_VANTAGE_TEST_BUNDLE_PICK に写しのパスを入れて同じ user-data で起こし、手順 BW。bundle-open を押し、moved-copy.bundle の行を開く。3D モデルの区画の行の名前を読み、model3d-row-visible を押して box-a の id・位置と offenders() を読む。"
+    expected:
+      - "行は 0 件。置いた位置は床の狙いから xy とも 0.5 m 以内、id は UUID の形。offenders() は空。"
+      - "写しの行は 1 つ(元のパスの行も残る)。行は box-a だけで、id は同じ、位置の差は 1e-6 未満。offenders() は空。"
+    cleanup: "§2.6"
+
+  - id: FT-5095
+    title: bundle の 3D モデルは IVION のサイトに出ず、bundle へ戻すと出る。簡易物理を入れると置いたモデルが床で止まる
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1248"
+    design_ref: "機能設計 §72.3、詳細設計 §72.10.2・§72.10.5"
+    spec_file: packages/app/e2e/bundle-model3d.spec.ts
+    precondition: "偽 IVION を立て、手順 BO で起こして開き終えるのを待つ。settings.json の crops に記録の鍵・サイト 1 の箱を書いて起こし直し、F1 に手順 G を行ってから bundle の行を開き直し、クロップを入にする。"
+    steps:
+      - "3D モデルの区画を出し、行が 0 件なのを確かめて box-a を床へ置く。"
+      - "inst1 を選んでサイト「Alpha 現場」を開き、3D モデルの区画の model3d-row の数と口の rows を読む。"
+      - "bundle の行を開き直し、3D モデルの区画の行の名前と box-a の id を読む。"
+      - "簡易物理の区画で model-physics-toggle を入にし、索引が構築済みになるのを待って点の数を読む。上から見て (54, 62, 0) の床に立方体 box-b を置き、z を読み、0.5 秒後にもう一度読む。"
+    expected:
+      - "—"
+      - "行は 0 件、rows は空。"
+      - "行は box-a だけで、id は置いたものと同じ。"
+      - "索引の点は 1 以上。box-b の z は 0.5 + 0.02 から 0.005 以内で、0.5 秒後も 1e-4 以内で変わらない。"
+    note: "bundle では簡易物理の索引をディスクに残さず開くたびにメモリで作る(詳細設計 §72.10.5)ので、構築済みの索引の使い回し(FT-4701 にあたる)は見ない。"
     cleanup: "§2.6"

@@ -1,0 +1,293 @@
+# test-unit.yml の分割パーツ(手元の bundle を開くの続き: IVION にしか無かった機能を bundle で使う(統合の手順 6)。帯は UT-9851 から。詳細設計 §72.10)。
+# ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
+# Backend の試験(UT-9851〜UT-9858)は backend-bundle.test.ts のハーネス(偽の読み取りプロセスと見本の bundle。bundle-source.yml の頭の決まり)に tiled・bim・plates の偽の口を足して見る。
+# 重なりの整理の負けの点の試験(UT-9870〜UT-9873・UT-9880〜UT-9883)は、x が 0〜1 の升を別のデータセットが勝つ手で作った判定(OverlapJudge)と、x = 0.2・5.0・0.8・6.0 の 4 点のノードで見る(1 つ目と 3 つ目が負け)。
+cases:
+  - id: UT-9851
+    type: blackbox
+    title: "bundle を開くと placementScope が bundle の置き場所の範囲を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.placementScope・#openBundle"
+    design_ref: "detailed-design.md §72.10.2、§72.10.3"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "見本の行を選んで開き、開いた番号と別の番号で placementScope"
+    expected: "開いた番号は { instanceUrl: bundleScopeUrl(recordKey)(https://bundle.invalid/<記録の鍵>), siteId: BUNDLE_SITE_ID }。別の番号は aborted"
+  - id: UT-9852
+    type: blackbox
+    title: "bundle を開くと AI・メッシュ・タイル化メッシュ・BIM に BundleSession と bundle の範囲を知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.#emitSite"
+    design_ref: "detailed-design.md §72.10.3"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "見本の行を選んで開き、ai・mesh・tiled・bim の偽の siteOpened の引数を読む"
+    expected: "どれも 1 回で、handle は開いた番号、scope は UT-9851 と同じ、source は開いた番号の BundleSession で 4 つとも同じ物。偽の通信の呼び出しは 0 回"
+  - id: UT-9853
+    type: blackbox
+    title: "bundle を開くとプレートに記録の鍵をインスタンスの ID として知らせる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.#emitSite(plates)"
+    design_ref: "detailed-design.md §72.10.3"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "見本の行を選んで開き、plates の偽の siteOpened の引数を読む"
+    expected: "1 回で、instanceId は bundleRecordKey(SAMPLE_SERIAL)、scope は UT-9851 と同じ、handle は開いた番号、source は BundleSession"
+  - id: UT-9854
+    type: blackbox
+    title: "bundle を開くとビューアへの知らせは 1 回だけで、PIN・オフライン・ディスクのキャッシュは無い"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.#emitSite(viewer)"
+    design_ref: "detailed-design.md §72.10.3"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "見本の行を選んで開き、viewer の偽の siteOpened の引数を読む"
+    expected: "1 回で { handle, siteId: BUNDLE_SITE_ID, pinned: null, offline: false, disk: null } を含み、source は BundleSession"
+  - id: UT-9855
+    type: blackbox
+    title: "bundle を閉じると全部のサービスの siteClosed が 1 回ずつ呼ばれ、placementScope は aborted"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.siteClose"
+    design_ref: "detailed-design.md §72.10.3"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "見本を開いて siteClose し、閉じた番号で placementScope"
+    expected: "ai・plates・mesh・tiled・bim・viewer の siteClosed は 1 回ずつ。placementScope は aborted"
+  - id: UT-9856
+    type: blackbox
+    title: "bundle の siteOpen の capabilities は新しい BUNDLE_CAPABILITIES で、IVION のサイトの知らせの引数は今と同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.siteOpen・#emitSite"
+    design_ref: "detailed-design.md §72.10.3"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "見本を開いて capabilities を読み、閉じる。ログイン済みの IVION のインスタンスで sitesList の後にサイト 7 を開き、placementScope と各サービスの知らせを読む"
+    expected: "bundle は poi・geoRef・cache が false、ほかは true。IVION の範囲は { instanceUrl: インスタンスの URL, siteId: 7 } で、ai・mesh・tiled・bim・plates・viewer は 1 回ずつ。source は BundleSession でない。plates の instanceId はインスタンスの ID、BIM の siteName() は sites:list の名前、viewer は pinned null・offline false"
+  - id: UT-9857
+    type: blackbox
+    title: "bundle を開くと BIM の siteName は bundle の行の名前"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/ipc.ts の Backend.#emitSite(bim の siteName)"
+    design_ref: "detailed-design.md §72.10.3"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "見本を「現場A.bundle」の名前で置いて行を足し、選んで開く"
+    expected: "行の name は 現場A で、bim の siteName() も 現場A"
+  - id: UT-9858
+    type: blackbox
+    title: "bundle を開いた後に IVION のサイトを開くと、置き場所の範囲は IVION のインスタンスのもの"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.placementScope・#emitSite"
+    design_ref: "detailed-design.md §72.10.2、§72.10.3"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "見本を開いて placementScope を読み、IVION のインスタンスにログインしてサイト 7 を開く"
+    expected: "bundle の範囲は UT-9851 と同じ。IVION を開いた後は { instanceUrl: インスタンスの URL, siteId: 7 }、bundle の番号は aborted。ai の最後の知らせの scope は IVION のもので source は BundleSession でなく、plates の最後の instanceId は bundle の記録の鍵でない"
+  - id: UT-9859
+    type: blackbox
+    title: "bundle の置き場所の範囲の URL は https://bundle.invalid/<記録の鍵> で、インスタンスの URL の正規化を同じ値で通る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-store.ts の bundleScopeUrl"
+    design_ref: "detailed-design.md §72.10.2"
+    spec_file: packages/app/test/main/bundle/bundle-store.test.ts
+    implemented: true
+    input: "bundleRecordKey('sv-sample-0001') の鍵で bundleScopeUrl を求め、normalizeInstanceUrl に true を渡す・渡さないで通す"
+    expected: "URL は https://bundle.invalid/<鍵>。どちらの正規化も { ok: true, url: 同じ値 }"
+  - id: UT-9860
+    type: blackbox
+    title: "BUNDLE_CAPABILITIES は AI のラベル付け・メッシュ・BIM・プレート・3D モデル・マスク・重なりの整理が真で、POI・地理座標・キャッシュが偽"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/bridge-api.ts の BUNDLE_CAPABILITIES・IVION_CAPABILITIES"
+    design_ref: "detailed-design.md §72.1.3、§72.10"
+    spec_file: packages/app/test/shared/bridge-api.test.ts
+    implemented: true
+    input: "BUNDLE_CAPABILITIES と IVION_CAPABILITIES の値"
+    expected: "BUNDLE は { poi: false, geoRef: false, cache: false, aiLabel・mesh・bim・plate・model3d・mask・overlap: true }。IVION は mask・overlap が false、ほかは true(変わらない)"
+  - id: UT-9861
+    type: blackbox
+    title: "BundleSession の形の source で開くと、siteImages がパノラマ 2 枚を返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-service.ts の AiService.siteImages・panoramas"
+    design_ref: "detailed-design.md §72.10.3"
+    spec_file: packages/app/test/main/ai/ai-service-bundle.test.ts
+    implemented: true
+    input: "bundle の範囲(bundleScopeUrl・BUNDLE_SITE_ID)と、bundle-rows.ts の images の行の形(ID は 1 × IMAGE_ID_STRIDE + n、d0/pano/<n>.nvr)のパノラマ 2 枚を持つ偽の source で siteOpened し、siteImages・panoramas"
+    expected: "siteImages は ok で鍵は 1,000,001・1,000,002。panoramas は同じ 2 枚で datasetId は 1"
+  - id: UT-9862
+    type: blackbox
+    title: "ETag の無い source でも点群の版が求まり、覚えのファイルに書かない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ai/ai-service.ts の AiService.cloudVersion、src/main/ai/cloud-version.ts"
+    design_ref: "detailed-design.md §15.8.3、§72.10.5"
+    spec_file: packages/app/test/main/ai/ai-service-bundle.test.ts
+    implemented: true
+    input: "一時フォルダの CloudVersions を渡し、probe・fetchTo の etag が null の偽の source で siteOpened し、cloudVersion(2, [1]) を 2 回"
+    expected: "どちらも { '1': { metadataSha256, hierarchySha256, octreeLength } } で、覚えのファイルと ai のフォルダはできない"
+  - id: UT-9870
+    type: blackbox
+    title: "重なりの整理の判定が無い・負けが無いときは、ノードをそのまま返す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/overlap-drop.ts の withoutOverlapLosers"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/volume/overlap-drop.test.ts
+    implemented: true
+    input: "x = 0.2・5.0・0.8・6.0 の 4 点のノードと判定 null。格子の外の 2 点だけのノードと、x が 0〜1 の升を別のデータセットが勝つ判定"
+    expected: "どちらも渡したノードと同じ物(toBe)"
+  - id: UT-9871
+    type: blackbox
+    title: "負けの点は位置・色・点の数から除かれ、元の番号が残る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/volume/overlap-drop.ts の withoutOverlapLosers"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/volume/overlap-drop.test.ts
+    implemented: true
+    input: "UT-9870 の 4 点(indices が null、色あり)と負けの判定。色の無いノードも"
+    expected: "points 2、位置は x = 5・6、色は 2・4 番目の点の色、indices は [1, 3]。色が無ければ色は無いまま"
+  - id: UT-9872
+    type: blackbox
+    title: "マスクで落とした後のノードでも、残した点の元の番号を保つ"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/volume/overlap-drop.ts の withoutOverlapLosers"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/volume/overlap-drop.test.ts
+    implemented: true
+    input: "UT-9870 の 4 点で indices が [10, 20, 30, 40] のノードと負けの判定"
+    expected: "indices は [20, 40]"
+  - id: UT-9873
+    type: blackbox
+    title: "元のノードの配列は書き換えない(表示が保持している配列を共有しても壊れない)"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/volume/overlap-drop.ts の withoutOverlapLosers"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/volume/overlap-drop.test.ts
+    implemented: true
+    input: "UT-9870 の 4 点のノードと負けの判定で除いた後に、元のノードを読む"
+    expected: "元の positions・colors は 12 要素、points は 4 のまま"
+  - id: UT-9874
+    type: blackbox
+    title: "点群の metadata.json の probe・fetchTo は要約の中身を返す(点群の版の求めが読む)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession.probe・fetchTo(prefixPath cloud/metadata.json)"
+    design_ref: "detailed-design.md §72.5.3、§72.10.5"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "見本のセッションで { prefixPath: 'cloud/metadata.json' } を probe、全体と 2 バイト目から 5 バイトを fetchTo、大きさ + 1 の fetchTo、点群の無いデータセット 2 の probe"
+    expected: "probe は { size: 見本の metadata.json の大きさ, etag: null }。全体は同じバイト列で { length, sha256, etag: null, total }、部分は subarray(2, 7)。範囲の外は invalid、データセット 2 は notFound"
+  - id: UT-9880
+    type: blackbox
+    title: "重なりの整理が入のとき、メッシュ化の点の段階の負けの点は位置・色・点の数から除かれ、読んだ点の数も負けを数えない"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-run.ts の MeshRun(依存 overlapJudge・#sink)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/mesh/mesh-run.test.ts
+    implemented: true
+    input: "x = 0.2・5.0・0.8・6.0 の 4 点(色は点の番号で見分ける)のノードと、x が 0〜1 の升を別のデータセットが勝つ判定で、パノラマなしの実行"
+    expected: "結果は built。worker へ渡る voxel のノードは points 2・位置 x = 5・6・その 2 点の色。probe の readPoints は 2"
+  - id: UT-9881
+    type: blackbox
+    title: "重なりの整理が切(判定が無い・null)なら、メッシュ化に点は全部渡る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-run.ts の MeshRun(依存 overlapJudge)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/mesh/mesh-run.test.ts
+    implemented: true
+    input: "UT-9880 のノードで、overlapJudge の口が無い場合と null を返す場合"
+    expected: "voxel のノードは points 4・位置 12 要素、readPoints は 4"
+  - id: UT-9882
+    type: blackbox
+    title: "表示が保持しているノードを使うときも、負けの点は除かれる(色の並びとそろう)"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-run.ts の MeshRun(retained・retainedColors の経路)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/mesh/mesh-run.test.ts
+    implemented: true
+    input: "UT-9880 のノードの位置と色を reader.retained・retainedColors が返し、負けの判定で実行"
+    expected: "voxel のノードは points 2 で色は 2・4 番目の点の色。保持の元の位置と色は 12 要素のまま"
+  - id: UT-9883
+    type: blackbox
+    title: "パノラマの奥行きを点群から補うときの点(depth)からも、負けの点は除かれる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-run.ts の MeshRun(depth の #sink)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/mesh/mesh-run.test.ts
+    implemented: true
+    input: "UT-9880 のノード、パノラマ 1 枚、全部の段を流す計画と負けの判定で実行"
+    expected: "結果は built。depth のノードは 1 件以上で、どれも色が null・points 2・位置 x = 5・6"
+  - id: UT-9890
+    type: blackbox
+    title: "siteDbPath は bundle の記録の鍵を受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-paths.ts の siteDbPath・isPlateInstanceId"
+    design_ref: "detailed-design.md §72.10.2"
+    spec_file: packages/app/test/main/plates/plate-paths.test.ts
+    implemented: true
+    input: "記録の鍵 bundle- + 0 × 32 とサイト 1 で siteDbPath。isPlateInstanceId に同じ鍵"
+    expected: "{ ok: true, value: <userData>/plates/db/<鍵>/1.sqlite }。isPlateInstanceId は真"
+  - id: UT-9891
+    type: blackbox
+    title: "instanceDbDir・removedMarkPath・instanceIdOfMark も記録の鍵を受ける"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-paths.ts の instanceDbDir・removedMarkPath・instanceIdOfMark"
+    design_ref: "detailed-design.md §72.10.2"
+    spec_file: packages/app/test/main/plates/plate-paths.test.ts
+    implemented: true
+    input: "UT-9890 の鍵で instanceDbDir・removedMarkPath、<鍵>.removed で instanceIdOfMark"
+    expected: "<userData>/plates/db/<鍵> と <userData>/plates/db/<鍵>.removed。印からは鍵が読み戻せる"
+  - id: UT-9892
+    type: blackbox
+    title: "記録の鍵に似た他の形は拒む"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/plates/plate-paths.ts の isPlateInstanceId・siteDbPath・instanceDbDir・removedMarkPath・instanceIdOfMark・runWorkDir"
+    design_ref: "detailed-design.md §72.10.2"
+    spec_file: packages/app/test/main/plates/plate-paths.test.ts
+    implemented: true
+    input: "大文字の 16 進・31 字・33 字・bundle-../x・../<鍵>・<鍵>/x。runWorkDir に正しい記録の鍵"
+    expected: "どれも siteDbPath・instanceDbDir・removedMarkPath は invalidArgument、instanceIdOfMark は null、isPlateInstanceId は偽。runWorkDir は記録の鍵を受けない(UUID のまま)"

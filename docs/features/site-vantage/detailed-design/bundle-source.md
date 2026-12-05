@@ -43,14 +43,15 @@
 | `poi` | POI の表示と書き込み | true | false |
 | `geoRef` | 地理座標 | true | false |
 | `cache` | キャッシュ・PIN・オフライン | true | false |
-| `aiLabel` | AI ラベル | true | false |
-| `mesh` | メッシュ化とタイル化メッシュ | true | false |
-| `bim` | BIM(オブジェクト化) | true | false |
-| `plate` | プレート | true | false |
-| `model3d` | 3D モデルの配置・ライブラリ・簡易物理 | true | false |
+| `aiLabel` | AI ラベル | true | true |
+| `mesh` | メッシュ化とタイル化メッシュ | true | true |
+| `bim` | BIM(オブジェクト化) | true | true |
+| `plate` | プレート | true | true |
+| `model3d` | 3D モデルの配置・ライブラリ・簡易物理 | true | true |
 | `mask` | マスクの編集と書き出し(bundle-editor のプロジェクト。§73.3) | false | true |
+| `overlap` | 重なりの整理(§74.3.3) | false | true |
 
-2 つの値は凍らせた(`Object.freeze`)ものを共有する。
+2 つの値は凍らせた(`Object.freeze`)ものを共有する。bundle で偽なのは `poi`・`geoRef`・`cache` だけ(§72.7.6)。`aiLabel`・`mesh`・`bim`・`plate`・`model3d` は統合の手順 6 で真にした(§72.10)。
 
 #### 72.1.4. `Backend` の持ち方と、IVION にしか無い操作
 
@@ -64,7 +65,7 @@
 | `cache:pin` | 番号の照合(`invalidArgument`)の後に `#openIvion` |
 | オフラインの切り替え(`#evaluate` の `goOffline`・`goOnline`・`offline`) | 選択中の入口がそのインスタンスのときだけ `#ivion` を使う。オフラインへ移るとき `#ivion` が null(サイトを開いていない)か PIN の無いサイトならサイトを閉じる。bundle を選んでいる間は選択中の ID が bundle の行の ID なので、IVION のインスタンスの状態が変わっても bundle は閉じない(UT-9328) |
 | PIN が無くなったときの閉じ(`#closeIfOfflinePinGone`) | `#ivion`(null なら何もしない) |
-| AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM への `siteOpened` | `#ivion` が null なら知らせない |
+| AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM への `siteOpened` | `#session`(出所に依らない。bundle は `BundleSession`。§72.10.3) |
 | ビューア(`ViewerService`)への `siteOpened` | `#session`(出所に依らない) |
 
 ### 72.2. core を読む口
@@ -181,7 +182,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 | `readHierarchy`・`readNode` | `gate.run` の中で `reader.read({ kind: 'cloud', … })`。`readNode` は読んだ後に `decompressNode(bytes, expectedBytes)`(IVION と同じ関数)を通し、`onDecompressed` を呼ぶ。`layer` が `visibility`・点群の無いデータセットは `invalidArgument`。`requestId` ごとに `AbortController` を持ち(重なれば `invalidArgument`)、`cancel` で切る |
 | `probe(datasetId, ref)` | `ref` を `BundleFileRef` に引き、`{ size, etag: null }` を返す。引けなければ `notFound` |
 | `fetchTo(datasetId, ref, offset, size, sink, signal)` | `sink.reset()` → `reader.read` → `sink.write`。`{ length, sha256, etag: null, total: ファイルの大きさ }` を返す。門は通さない |
-| `ref` の引き方 | `{ layer: 'cloud', file }` → `cloud`(`datasetId` のデータセット)。`{ storagePath }` → `rows.panoByPath`(行のデータセットと `datasetId` が違えば `notFound`)。`{ prefixPath }` → `GRIDMAP_PATH`(`maps/map.2cm.png`)なら `gridmap` の `png`、`gridmapYamlPath(GRIDMAP_PATH)` なら `yaml`。`{ sitePath }` → `rows.mapByPath` |
+| `ref` の引き方 | `{ layer: 'cloud', file }` → `cloud`(`datasetId` のデータセット)。`{ storagePath }` → `rows.panoByPath`(行のデータセットと `datasetId` が違えば `notFound`)。`{ prefixPath }` → `cloud/metadata.json` なら要約の `cloud.metadata` の中身をそのまま返す(読み取りプロセスに頼まない。点群の版の求めが読む。点群の無いデータセットは `notFound`、範囲の外は `invalid`。§72.10.5。UT-9874)、`GRIDMAP_PATH`(`maps/map.2cm.png`)なら `gridmap` の `png`、`gridmapYamlPath(GRIDMAP_PATH)` なら `yaml`。`{ sitePath }` → `rows.mapByPath` |
 | `gridmapPath(id)` | グリッドマップを持つデータセットは `GRIDMAP_PATH`、ほかは null。要約の `topView` のデータセットも `GRIDMAP_PATH` で、`probe`・`fetchTo` は上面図で答える(上面図は §76.2) |
 | `readApi(kind)` | `images`・`tiled_maps`・`site_model` は `rows` の本文。`pois`・`poi_types`・`poi_type_groups` は `[]` の本文 |
 | `readSiteModel` | `rows.siteModelBody` を、IVION と同じ `parseSiteModel` で解く |
@@ -202,7 +203,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 
 | ファイル | 中身 |
 |---|---|
-| `src/main/bundle/bundle-store.ts` | `BundleStore`(行の一覧)・`MAX_BUNDLE_ROWS`・`BUNDLE_KEY_PREFIX`・`bundleRecordKey`・`isBundleRecordKey`・`bundleView`(行の `InstanceView`)・`bundleFileExists`・`isRegularFile`・`BUNDLE_STAT_TIMEOUT_MS` |
+| `src/main/bundle/bundle-store.ts` | `BundleStore`(行の一覧)・`MAX_BUNDLE_ROWS`・`BUNDLE_KEY_PREFIX`・`bundleRecordKey`・`isBundleRecordKey`・`bundleScopeUrl`(置き場所の範囲の URL。§72.10.2)・`bundleView`(行の `InstanceView`)・`bundleFileExists`・`isRegularFile`・`BUNDLE_STAT_TIMEOUT_MS` |
 | `src/main/settings-store.ts` | `BundleRecord`・`SettingsStore.bundles`・`setBundles`(§72.6.2) |
 | `src/main/ipc.ts` | `BackendDeps` の bundle の口と、`Backend` の分岐(§72.6.4)。`Backend` の状態に依らない処理は `bundle-store.ts` に置き、ここには分岐と配線だけを置く |
 | `src/shared/bridge-api.ts` | `EntryKind`・`InstanceView.kind`・`path`・`missing`・`SiteOpened.recordKey`・`capabilities`・`BundleProgress`・`isBundleProgress`・`CHANNELS.bundlesAdd`・`BUNDLE_PROGRESS_EVENT` |
@@ -251,7 +252,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 | `settingsUpdate` | サイトごとの設定(`crop`・`paneCrop`・`hideVolume`・`physicsVoxel`・`dollhouse`・`poiFilter`)の `instanceId` は、登録済みの IVION のインスタンスか、今開いている bundle の鍵なら受ける(UT-9308) |
 | `cachePin` | bundle の行を選んでいれば、開いている番号は `unsupported`、ほかは `aborted` |
 | `cacheDownload`・`cacheDeleteScope` | `instanceId` が bundle の行の ID なら `unsupported` |
-| `placementScope(handle)` | 開いている番号でも `unsupported`(3D モデルを持たない) |
+| `placementScope(handle)` | `#scope`(`{ instanceUrl: bundleScopeUrl(記録の鍵), siteId: BUNDLE_SITE_ID }`。§72.10.2)。閉じた番号は `aborted` |
 | `poisCreate` など IVION にしか無い口 | `#openIvion` が `unsupported`(§72.1.4)。`poisList` は空、`siteGeoRef` は null(`BundleSession` の値) |
 
 **bundle を開く**(`#openBundle`):
@@ -262,7 +263,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 4. 開けなければ読み取りプロセスを閉じ、誤りをそのまま返す(`noSpace` の `stats` も IPC の戻りに載る。UT-9329)。読み取りプロセスが起動の合図を返さなければ、`open` は `READER_START_TIMEOUT_MS` の後に `invalid` で返り、子は `kill` されている(§72.5.1)。選び直した別の bundle は開ける(UT-9340)。
 5. 待っている間に別の `siteOpen`・選択・行の削除・`siteClose` が走っていれば(`siteClose` が `#pendingReader` を閉じるので `open` は `aborted` で返る。届いた後でも世代と選択が違えば)読み取りプロセスを閉じて `aborted`(UT-9311)。
 6. 要約から `BundleSession` を作り(門は IVION の表示と同じ `#gate`)、控えた通知を渡す(§72.5.3)。要約に警告があれば、件数と種類(警告の先頭の語のコード。重なりは 1 つ)だけを `safeLog('bundleWarnings', { count, codes })` で 1 行出す(パス・エントリ名を含む params は出さない。§5.8。UT-9353)。`#session`・`#bundle`・`#recordKey`・体積の対象を置く。
-7. ビューアにだけ `siteOpened({ handle, siteId: BUNDLE_SITE_ID, source: session, pinned: null, offline: false, disk: null })` を知らせる。AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM と、`onSiteChanged` の聞き手(3D モデル)には知らせない。閉じた知らせは今と同じに全部へ送る。
+7. `#scope` に `{ instanceUrl: bundleScopeUrl(記録の鍵), siteId: BUNDLE_SITE_ID }` を置き(§72.10.2)、IVION のサイトと同じく `#emitSite({ handle, scope })` で、ビューア・AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM と `onSiteChanged` の聞き手(3D モデル)に知らせる(§72.10.3)。ビューアへの知らせは 1 回で、`{ handle, siteId: BUNDLE_SITE_ID, source: session, pinned: null, offline: false, disk: null }`。閉じた知らせは今と同じに全部へ送る。
 8. `{ handle, datasets, recordKey, capabilities: BUNDLE_CAPABILITIES }` を返す。IVION の `siteOpen`(キャッシュから開くときも)は `recordKey` にインスタンスの ID、`capabilities` に `IVION_CAPABILITIES` を足して返す(UT-9313)。
 
 - 解凍の通知: `openReader` に渡す `onExtract` で、セッションの `noteExtract` を呼び、`sendBundleProgress({ handle, datasetId: datasetIdOf(event.dataset), done, total, state })` を送る(UT-9312)。セッションを作る前に届いた分は、作った後に同じ順で渡す。
@@ -333,7 +334,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 - `SiteService.recordKey`: `site:open` の戻りの `recordKey`。開く前・開いている途中・閉じた後は null(UT-9317)。
 - `SiteService.settingsKey`(computed): 開いている(開いている途中を含む)サイトが無ければ null、あれば `settingsKey(recordKey, 入口)`。`settingsKey` は `recordKey` があればそれ、無ければ IVION の入口はインスタンスの ID、bundle の入口は null(UT-9331)。
 - 今の IVION の画面は、サイトを選んだ時点(`site:open` の戻りの前)にインスタンスの ID とサイトの ID で設定を引いていた。`recordKey` だけを見ると、引く時機が `site:open` の戻りの後へずれるので、IVION の入口では開き終える前もインスタンスの ID を返す(開き終えた後の `recordKey` も同じ値なので、computed の値は変わらず、追従の effect は走り直さない)。bundle の鍵は serial から求めるので開き終えるまで決まらず、その間は null(設定を引かない)。
-- `app.config.ts` の `filter.follow`・`crop.follow`・`hide.follow`・`dollhouse.follow` の `instanceId` と、簡易物理の `site()` の `instanceId` は `site.settingsKey()`。簡易物理の `site()` は `physicsSite(openHandle, settingsKey, selectedSite, capabilities)`(`bundle-entry.ts`)で、`capabilities.model3d` が偽(bundle)なら null にして索引を作らない(3D モデルを置けず区画も押せないので使い道が無く、止める手段も無い。IVION では今と同じ値。UT-9355)。`project-ports.ts` の `instanceId()`(関連の行の鍵)も `site.settingsKey()`。関連の行を押してサイトを開く口(`openSite`)は今のまま選択中の入口の ID と比べる(bundle の関連の行からは開かない)。
+- `app.config.ts` の `filter.follow`・`crop.follow`・`hide.follow`・`dollhouse.follow` の `instanceId` と、簡易物理の `site()` の `instanceId` は `site.settingsKey()`。簡易物理の `site()` は `physicsSite(openHandle, settingsKey, selectedSite, capabilities)`(`bundle-entry.ts`)で、`capabilities.model3d` が偽なら null にして索引を作らない(3D モデルを置けず区画も押せないので使い道が無く、止める手段も無い)。bundle は統合の手順 6 から `model3d` が真なので、IVION と同じく `{ handle, instanceId: 記録の鍵, siteId }` を返す(索引はディスクに残らない。§72.10.5。UT-9355)。`project-ports.ts` の `instanceId()`(関連の行の鍵)も `site.settingsKey()`。関連の行を押してサイトを開く口(`openSite`)は今のまま選択中の入口の ID と比べる(bundle の関連の行からは開かない)。
 
 #### 72.7.5. 開けなかった理由の文言
 
@@ -348,9 +349,11 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 
 #### 72.7.6. bundle で使えない機能を押せなくする
 
-bundle には IVION にしか無い情報・機能(POI、地理座標、キャッシュ、AI のラベル付け、メッシュ、BIM、プレート、3D モデルの配置)が無い。bundle を開いている間は、その入口のボタンを `disabled` にして理由をツールチップに出し、プロジェクトエクスプローラーの木からその枝を外す。IVION のサイトを開いているときと、サイトを開いていないときの画面は変えない(`IVION_CAPABILITIES` は `mask` のほか全部真で、どの関数も今と同じ値を返す。`mask` は bundle だけの機能で §73.3)。main の側は、IVION にしか無い操作を `unsupported` で断る(§72.1.4・§72.6.4)ので、画面の守りが漏れても書き込みは起きない。
+bundle には IVION にしか無い情報・機能(POI、地理座標、キャッシュ)が無い。AI のラベル付け・メッシュ・BIM・プレート・3D モデルの配置は、手順 3 では押せなくしていたが、統合の手順 6 で bundle でも使えるようにした(旗が真。§72.10)。bundle を開いている間は、その入口のボタンを `disabled` にして理由をツールチップに出し、プロジェクトエクスプローラーの木からその枝を外す。IVION のサイトを開いているときと、サイトを開いていないときの画面は変えない(`IVION_CAPABILITIES` は `mask` のほか全部真で、どの関数も今と同じ値を返す。`mask` は bundle だけの機能で §73.3)。main の側は、IVION にしか無い操作を `unsupported` で断る(§72.1.4・§72.6.4)ので、画面の守りが漏れても書き込みは起きない。
 
 - `SiteService.capabilities`(`Signal<SiteCapabilities>`): `siteCapabilities(開いたときの値, 入口, サイトを選んでいるか)`(`bundle-entry.ts`)。`site:open` の戻りの `capabilities` があればそれ。無い間(開く前・開いている途中・閉じた後)は、bundle の入口でサイトを開いている途中なら `BUNDLE_CAPABILITIES`(開き終える前に押せない区画が一瞬押せるようにならないため)、ほかは `IVION_CAPABILITIES`(UT-9344)。
+
+下の表は旗が偽のときに押せなくするもの。bundle で偽なのは `poi`・`cache`・`geoRef` だけ(§72.1.3)で、ほかの行は旗が偽のサイトのための決まりとして残す。
 
 | できること | 偽のときに押せなくするもの |
 |---|---|
@@ -363,12 +366,12 @@ bundle には IVION にしか無い情報・機能(POI、地理座標、キャ�
 | `bim` | 右の区画 `bim` |
 | `geoRef` | 計測の区画の、地理座標への切り替え |
 
-- 右: `disabledRightSections(c)`(UT-9319)。押せない区画のボタン(「⋯」のメニューの項目も)は `disabled`。区画は出したまま(`hiddenSections` のように除かない)。
+- 右: `disabledRightSections(c)`(UT-9319。bundle では `poi` だけ)。押せない区画のボタン(「⋯」のメニューの項目も)は `disabled`。区画は出したまま(`hiddenSections` のように除かない)。
 - 左: `disabledLeftSections(parts, siteOpen, c)` が今の決まりに `unsupportedLeftSections(c)`(`poi`・`cache`)を足す(UT-9320)。ツールチップに理由を出すのは `unsupportedLeftSections` の節だけ(サイトを開いていないことで押せない節には出さない)。
 - ツールチップ: 押せないボタンの `title`(と `aria-label`)は `unsupportedTitle(t, 名前, 押せないか)` で「{name} — bundle では使えません」(辞書の鍵 `bundle.unsupported`。`name` は今の `title` の文言)。押せるボタンは今の文言(UT-9345)。
 - 出す区画・節: 覚えた区画・節(設定の `panels.right.section`・`panels.left.section`)は書き換えない。押せないものなら、出すときだけ寄せる。右は `shownSection(覚えた区画, hidden, disabled)`: 覚えた区画が出せなければ既定の `poi`、それも押せなければ右ツールバーの並びで最初の押せる区画(bundle では `measure`。UT-9321)。左は今の `shownLeftSection`(既定の `site`)。bundle を閉じて IVION のサイトを開けば、覚えた区画に戻る。
 - 計測の座標系: bundle の地理基準は null(`BundleSession.readGeoRef`)なので、今の条件(地理基準が無ければ「地理座標」の選択肢を押せず、設定が `geo` でもサイト座標で出し、書き出しに地理座標の列を持たない。§13.22.4。UT-9323)をそのまま通る。選択のツールチップは `geoCoordsState(c, 地理基準)` が `unsupported` のとき「地理座標(WGS 84) — bundle では使えません」、`unavailable` のとき今の案内(UT-9345)。
-- プロジェクトの木: `refKindsFor(c)` は実体の種類(`REF_ITEM_KINDS`)から、`poi` が偽なら POI、`model3d` が偽なら 3D モデルを除く(bundle では スペースクリア・ビュープリセット・計測・体積)。`treeRows(doc, projectId, c)` はその種類のアイテムだけを出し(文書には残す)、フォルダの「子がある」もそれで数える。視点と関連プロジェクトは機能の一覧ではないので出す(UT-9322)。`ProjectService.rows` と `candidateKinds`(アイテムを足すダイアログの種類のタブ)は `ProjectSources.capabilities`(`project-ports.ts` が `SiteService.capabilities` をつなぐ。無ければ `IVION_CAPABILITIES`)で絞る(UT-9346)。ダイアログの初めのタブは先頭の種類(IVION は今と同じ `poi`)。
+- プロジェクトの木: `refKindsFor(c)` は実体の種類(`REF_ITEM_KINDS`)から、`poi` が偽なら POI、`model3d` が偽なら 3D モデルを除く(bundle では 3D モデル・スペースクリア・ビュープリセット・計測・体積)。`treeRows(doc, projectId, c)` はその種類のアイテムだけを出し(文書には残す)、フォルダの「子がある」もそれで数える。視点と関連プロジェクトは機能の一覧ではないので出す(UT-9322)。`ProjectService.rows` と `candidateKinds`(アイテムを足すダイアログの種類のタブ)は `ProjectSources.capabilities`(`project-ports.ts` が `SiteService.capabilities` をつなぐ。無ければ `IVION_CAPABILITIES`)で絞る(UT-9346)。ダイアログの初めのタブは先頭の種類(IVION は今と同じ `poi`)。
 
 ほかの入口(上端の帯・ビューのツールバー・ペインのメニュー・ショートカット・表示の設定・データセットの一覧とサイトの情報)は、IVION にしか無い機能へ入る道を持たないか、§72.7.1・§72.7.2 で bundle では出さない(サイトの一覧の PIN、サイトの情報のダウンロードとキャッシュ)。
 
