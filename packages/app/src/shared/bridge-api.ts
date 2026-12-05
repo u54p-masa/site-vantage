@@ -691,7 +691,7 @@ export interface SiteCapabilities {
 
 export const IVION_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: true, geoRef: true, cache: true, aiLabel: true, mesh: true, bim: true, plate: true, model3d: true, mask: false, overlap: false });
 
-export const BUNDLE_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: false, geoRef: false, cache: false, aiLabel: false, mesh: false, bim: false, plate: false, model3d: false, mask: true, overlap: true });
+export const BUNDLE_CAPABILITIES: SiteCapabilities = Object.freeze({ poi: false, geoRef: false, cache: false, aiLabel: true, mesh: true, bim: true, plate: true, model3d: true, mask: true, overlap: true });
 
 /** sites:list の値。offline はキャッシュ(PIN)から返したときの理由で、オンラインなら無し。 */
 export interface SiteList {

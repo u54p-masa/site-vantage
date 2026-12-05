@@ -1,7 +1,8 @@
 // bundle の行の一覧と記録の鍵(詳細設計 §72.6.2)。
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { BUNDLE_KEY_PREFIX, BUNDLE_OPEN_FILTERS, BundleStore, MAX_BUNDLE_ROWS, bundleRecordKey, isBundleRecordKey } from '../../../src/main/bundle/bundle-store.ts';
+import { BUNDLE_KEY_PREFIX, BUNDLE_OPEN_FILTERS, BundleStore, MAX_BUNDLE_ROWS, bundleRecordKey, bundleScopeUrl, isBundleRecordKey } from '../../../src/main/bundle/bundle-store.ts';
+import { normalizeInstanceUrl } from '../../../src/main/instance-store.ts';
 import { type BundleRecord, SettingsStore } from '../../../src/main/settings-store.ts';
 import { useTmp } from '../helpers.ts';
 
@@ -85,5 +86,15 @@ describe('UT-9803 開くダイアログの絞り込みは 1 つで、bundle・zi
     expect(BUNDLE_OPEN_FILTERS).toHaveLength(1);
     expect(BUNDLE_OPEN_FILTERS[0]!.extensions).toEqual(['bundle', 'zip', 'nvd']);
     expect(BUNDLE_OPEN_FILTERS[0]!.name).toBe('bundle / NVD');
+  });
+});
+
+describe('UT-9859 bundle の置き場所の範囲の URL は https://bundle.invalid/<記録の鍵> で、インスタンスの URL の正規化を同じ値で通る(詳細設計 §72.10)', () => {
+  it('bundleScopeUrl', () => {
+    const key = bundleRecordKey('sv-sample-0001');
+    const url = bundleScopeUrl(key);
+    expect(url).toBe(`https://bundle.invalid/${key}`);
+    expect(normalizeInstanceUrl(url, true)).toEqual({ ok: true, url });
+    expect(normalizeInstanceUrl(url)).toEqual({ ok: true, url });
   });
 });

@@ -16,6 +16,14 @@ export function bundleRecordKey(serial: string): string {
   return BUNDLE_KEY_PREFIX + createHash('sha256').update(serial, 'utf8').digest('hex').slice(0, 32);
 }
 
+/**
+ * bundle の置き場所の範囲の URL(詳細設計 §72.10)。3D モデル・AI のラベル・メッシュ・BIM の置き場所の鍵(PlacementScope の instanceUrl)にだけ使い、通信しない。
+ * .invalid は名前の引けない予約の名前(RFC 2606)で、normalizeInstanceUrl を同じ値で通り、どの IVION のインスタンスの URL とも重ならない。
+ */
+export function bundleScopeUrl(recordKey: string): string {
+  return `https://bundle.invalid/${recordKey}`;
+}
+
 const RECORD_KEY_RE = new RegExp(`^${BUNDLE_KEY_PREFIX}[0-9a-f]{32}$`);
 
 /** bundleRecordKey の形か(頭は BUNDLE_KEY_PREFIX の 1 か所だけで持つ)。 */

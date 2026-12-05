@@ -156,11 +156,11 @@ describe('UT-9345 計測の地理座標の切り替えと、押せないボタ�
   });
 });
 
-describe('UT-9355 簡易物理へ渡すサイトは、3D モデルを使えるサイト(IVION)のときだけ。bundle では null(詳細設計 §72.7.6)', () => {
-  it('IVION は今と同じ値、bundle・開いていない・鍵が無いときは null', () => {
+describe('UT-9355 簡易物理へ渡すサイトは、3D モデルを使えるサイトのときだけ。bundle も記録の鍵で渡す(詳細設計 §72.7.6・§72.10)', () => {
+  it('IVION は今と同じ値、bundle は記録の鍵の組、3D モデルを使えない・開いていない・鍵が無いときは null', () => {
     const site = { id: 7 };
     expect(physicsSite(3, 'a', site, IVION_CAPABILITIES)).toEqual({ handle: 3, instanceId: 'a', siteId: 7 });
-    expect(physicsSite(3, 'bundle-0123', SITE, BUNDLE_CAPABILITIES)).toBeNull();
+    expect(physicsSite(3, 'bundle-0123', SITE, BUNDLE_CAPABILITIES)).toEqual({ handle: 3, instanceId: 'bundle-0123', siteId: SITE.id });
     expect(physicsSite(3, 'a', site, { ...IVION_CAPABILITIES, model3d: false })).toBeNull();
     expect(physicsSite(null, 'a', site, IVION_CAPABILITIES)).toBeNull();
     expect(physicsSite(3, null, site, IVION_CAPABILITIES)).toBeNull();

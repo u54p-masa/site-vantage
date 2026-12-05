@@ -110,3 +110,92 @@ export async function placeDistance(a: AppHandle): Promise<MeasureItem> {
   await a.page.keyboard.press('Escape');
   return (await measureItems(a)).at(-1)!;
 }
+
+/** watchTraffic の見張り(詳細設計 §72.10)。 */
+export interface TrafficWatch {
+  /** 見張りを始めてからの、許さない通信を 1 件ずつの文字列で返す(無ければ空)。 */
+  offenders(): Promise<string[]>;
+}
+
+/** main の Node の通信の 1 件(宛先が分からなければ host・port は null)。 */
+interface MainTraffic {
+  readonly channel: string;
+  host: string | null;
+  port: number | null;
+  readonly detail: string;
+}
+
+/** 手元で許す宛先の名前(手元の推論の部品は 127.0.0.1 で待つ)。 */
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost']);
+
+let nextWatch = 0;
+
+/**
+ * bundle を開いている間の通信の見張り(詳細設計 §72.10。FT-5043 の記録の口と同じ diagnostics_channel・遮断の数・レンダラの要求)。
+ * main の Node の通信(http.client.request.start・net.client.socket・undici:request:create)は宛先の名前とポートまで控え、
+ * 宛先が 127.0.0.1・localhost でないもの、宛先の分からないもの、ポートが forbiddenPorts(偽 IVION など)に入るものを許さない。
+ * あわせて、遮断の数の増えと、レンダラの app:・blob:・data:・devtools: 以外の要求を許さない。
+ */
+export async function watchTraffic(a: AppHandle, forbiddenPorts: readonly number[]): Promise<TrafficWatch> {
+  const id = `w${++nextWatch}`;
+  const renderer: string[] = [];
+  a.page.on('request', (r) => {
+    const u = r.url();
+    if (!/^(app|blob|data|devtools):/.test(u)) renderer.push(u);
+  });
+  await a.app.evaluate((_e, key) => {
+    const dc = process.getBuiltinModule('node:diagnostics_channel') as typeof import('node:diagnostics_channel');
+    type Entry = { channel: string; host: string | null; port: number | null; detail: string };
+    const seen: Entry[] = [];
+    const store = ((globalThis as unknown as { __trafficWatch?: Record<string, Entry[]> }).__trafficWatch ??= {});
+    store[key] = seen;
+    const portOf = (text: string | undefined): number | null => (text === undefined || text === '' ? null : Number(text));
+    dc.subscribe('http.client.request.start', (message) => {
+      const request = (message as { request: { host?: string; protocol?: string; method?: string; path?: string; getHeader(name: string): unknown } }).request;
+      const header = String(request.getHeader('host') ?? '');
+      const port = /:(\d+)$/.exec(header)?.[1];
+      seen.push({ channel: 'http.client.request.start', host: request.host ?? null, port: port === undefined ? (request.protocol === 'https:' ? 443 : 80) : Number(port), detail: `${request.method ?? ''} ${request.path ?? ''}` });
+    });
+    dc.subscribe('net.client.socket', (message) => {
+      // 知らせの時点ではまだつないでいないので、宛先はつなぐ試み・名前の引き・つないだ後の値から埋める。
+      const socket = (message as { socket: import('node:net').Socket }).socket;
+      const entry: Entry = { channel: 'net.client.socket', host: null, port: null, detail: '' };
+      seen.push(entry);
+      socket.once('connectionAttempt', (ip: string, port: number) => {
+        entry.host ??= ip;
+        entry.port ??= port;
+      });
+      socket.once('lookup', (_error: unknown, _address: unknown, _family: unknown, host: string) => void (entry.host = host));
+      socket.once('connect', () => {
+        entry.host ??= socket.remoteAddress ?? null;
+        entry.port ??= socket.remotePort ?? null;
+      });
+    });
+    dc.subscribe('undici:request:create', (message) => {
+      const request = (message as { request: { origin?: string; method?: string; path?: string } }).request;
+      let host: string | null = null;
+      let port: number | null = null;
+      try {
+        const url = new URL(String(request.origin));
+        host = url.hostname;
+        port = portOf(url.port) ?? (url.protocol === 'https:' ? 443 : 80);
+      } catch {
+        // 宛先の分からない要求として控える。
+      }
+      seen.push({ channel: 'undici:request:create', host, port, detail: `${request.method ?? ''} ${request.path ?? ''}` });
+    });
+  }, id);
+  const blockedBefore = await a.blocked();
+  return {
+    async offenders(): Promise<string[]> {
+      const main = await a.app.evaluate((_e, key) => (globalThis as unknown as { __trafficWatch: Record<string, MainTraffic[]> }).__trafficWatch[key]!.map((x) => ({ ...x })), id);
+      const out = main
+        .filter((x) => x.host === null || x.port === null || !LOCAL_HOSTS.has(x.host) || forbiddenPorts.includes(x.port))
+        .map((x) => `main ${x.channel} ${x.host ?? '?'}:${x.port ?? '?'}${x.detail === '' ? '' : ` ${x.detail}`}`);
+      const blocked = (await a.blocked()) - blockedBefore;
+      if (blocked !== 0) out.push(`遮断 +${blocked}`);
+      for (const u of renderer) out.push(`renderer ${u}`);
+      return out;
+    },
+  };
+}

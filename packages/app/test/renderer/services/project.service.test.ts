@@ -607,7 +607,7 @@ describe('UT-9346 ProjectService は開いているサイトの機能の有無�
     { id: 'i2', nodeId: 'p', kind: 'model3d', ref: 'm', name: 'm', createdAt: 0 },
     measureItem('i3', 'p', 'x'),
   ];
-  it('capabilities が無い・IVION なら今の行と 6 種類、bundle なら計測・体積・スペースクリア・ビュープリセットだけ', async () => {
+  it('capabilities が無い・IVION なら今の行と 6 種類、bundle なら POI のほかの 5 種類', async () => {
     const plain = make({ ...base(), items: items() });
     await plain.s.siteChanged(1, 7);
     expect(plain.s.rows().map((r) => r.id)).toEqual(['f', 'g', 'i1', 'i2', 'i3']);
@@ -619,7 +619,7 @@ describe('UT-9346 ProjectService は開いているサイトの機能の有無�
     caps = BUNDLE_CAPABILITIES;
     const b = make({ ...base(), items: items() }, { sources: { capabilities: () => caps } });
     await b.s.siteChanged(1, 7);
-    expect(b.s.rows().map((r) => r.id)).toEqual(['f', 'g', 'i3']);
-    expect(b.s.candidateKinds()).toEqual(['hideVolume', 'viewPreset', 'measure', 'volume']);
+    expect(b.s.rows().map((r) => r.id)).toEqual(['f', 'g', 'i2', 'i3']);
+    expect(b.s.candidateKinds()).toEqual(['model3d', 'hideVolume', 'viewPreset', 'measure', 'volume']);
   });
 });

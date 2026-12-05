@@ -113,11 +113,11 @@ describe('右ツールバーの並び', () => {
 });
 
 describe('bundle で使えない区画(詳細設計 §72.7.6)', () => {
-  it('UT-9319 disabledRightSections は IVION では mask だけ、bundle では poi・models・library・aiLabel・plate・mesh・bim で、計測・体積・スペースクリア・ビュープリセットを含まない。理由の文言は ja と en にある', () => {
+  it('UT-9319 disabledRightSections は IVION では mask だけ、bundle では poi だけで、3D モデル・ライブラリ・AI ラベル・プレート・メッシュ・BIM・計測・体積・スペースクリア・ビュープリセットを含まない。理由の文言は ja と en にある', () => {
     expect([...disabledRightSections(IVION_CAPABILITIES)]).toEqual(['mask']);
     const off = disabledRightSections(BUNDLE_CAPABILITIES);
-    expect([...off].sort()).toEqual(['aiLabel', 'bim', 'library', 'mesh', 'models', 'plate', 'poi']);
-    for (const id of ['measure', 'volume', 'hideVolume', 'viewPreset'] as const) expect(off.has(id)).toBe(false);
+    expect([...off]).toEqual(['poi']);
+    for (const id of ['models', 'library', 'aiLabel', 'plate', 'mesh', 'bim', 'measure', 'volume', 'hideVolume', 'viewPreset'] as const) expect(off.has(id)).toBe(false);
     // 1 つずつ: その機能だけが偽なら、その区画だけ。
     expect([...disabledRightSections({ ...IVION_CAPABILITIES, mask: true, model3d: false })].sort()).toEqual(['library', 'models']);
     expect([...disabledRightSections({ ...IVION_CAPABILITIES, mask: true, geoRef: false, cache: false })]).toEqual([]);
@@ -132,8 +132,9 @@ describe('bundle で使えない区画(詳細設計 §72.7.6)', () => {
   it('UT-9321 覚えた区画が押せない区画なら、既定の区画、それも押せなければ並びで最初の押せる区画(measure)を出す', () => {
     const off = disabledRightSections(BUNDLE_CAPABILITIES);
     expect(shownSection('poi', set(), off)).toBe('measure');
-    expect(shownSection('models', set(), off)).toBe('measure');
+    expect(shownSection('models', set(), off)).toBe('models');
     expect(shownSection('plate', set('plate'), off)).toBe('measure');
+    expect(shownSection('plate', set(), off)).toBe('plate');
     expect(shownSection('volume', set(), off)).toBe('volume');
     expect(shownSection('viewPreset', set('plate', 'mesh'), off)).toBe('viewPreset');
     // IVION は今と同じ(押せない区画はマスクだけ)。

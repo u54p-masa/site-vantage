@@ -233,7 +233,7 @@ test('FT-5039 計測を 1 本置いてアプリを閉じ、起こし直して同
   await a.shot('restored');
 });
 
-test('FT-5040 bundle を開いている間、右の区画 poi・models・library・aiLabel・plate・mesh・bim と左の節 poi・cache が押せず、ツールチップに理由が出る', async () => {
+test('FT-5040 bundle を開いている間、右の区画 poi と左の節 poi・cache が押せず、ツールチップに理由が出る。右の区画 models・library・aiLabel・plate・mesh・bim は押せる', async () => {
   test.setTimeout(6 * 60_000);
   // プレートとメッシュ化の区画は推論の部品が導入済みのときだけ出るので、偽の推論の部品を導入済みにする(pano-map.spec.ts のプレートと同じ)。
   const workDir = join(REPO_ROOT, 'temp', 'site-vantage-ft', 'FT-5040-inference');
@@ -242,7 +242,7 @@ test('FT-5040 bundle を開いている間、右の区画 poi・models・library
   const install = writeFakeInstall(workDir, { prompts: {}, log: join(workDir, 'fake-inference-requests.log') });
   const { app: a } = await openSample('FT-5040', { extraEnv: install.env });
   const unsupported = / — bundle では使えません$/;
-  const right = ['poi', 'models', 'library', 'aiLabel', 'plate', 'mesh', 'bim'] as const;
+  const right = ['poi'] as const;
   // 推論の部品の状態が分かるまでプレートとメッシュ化のアイコンは出ない。
   await expect.poll(async () => (await a.testId('right-tool-plate').count()) + (await a.testId('right-tool-mesh').count()), { message: 'プレートとメッシュ化のアイコンが出ない', timeout: WAIT_MS }).toBe(2);
   for (const id of right) {
@@ -250,7 +250,8 @@ test('FT-5040 bundle を開いている間、右の区画 poi・models・library
     await expect(b, id).toBeDisabled();
     await expect(b, id).toHaveAttribute('title', unsupported);
   }
-  for (const id of ['measure', 'volume', 'hideVolume', 'viewPreset'] as const) {
+  // AI のラベル付け・プレート・メッシュ・BIM・3D モデルは bundle でも使える(詳細設計 §72.10)。
+  for (const id of ['models', 'library', 'aiLabel', 'plate', 'mesh', 'bim', 'measure', 'volume', 'hideVolume', 'viewPreset'] as const) {
     await expect(a.testId(`right-tool-${id}`), id).toBeEnabled();
     expect(await a.testId(`right-tool-${id}`).getAttribute('title'), id).not.toMatch(unsupported);
   }

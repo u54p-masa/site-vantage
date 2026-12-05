@@ -367,3 +367,10 @@ describe('UT-9768 重なりの整理の機能の口と知らせの名前(詳細�
     expect(Object.values(CHANNELS)).not.toContain(OVERLAP_EVENT);
   });
 });
+
+describe('UT-9860 BUNDLE_CAPABILITIES は AI のラベル付け・メッシュ・BIM・プレート・3D モデル・マスク・重なりの整理が真で、POI・地理座標・キャッシュが偽(詳細設計 §72.10)', () => {
+  it('値', () => {
+    expect(BUNDLE_CAPABILITIES).toEqual({ poi: false, geoRef: false, cache: false, aiLabel: true, mesh: true, bim: true, plate: true, model3d: true, mask: true, overlap: true });
+    expect(IVION_CAPABILITIES).toEqual({ poi: true, geoRef: true, cache: true, aiLabel: true, mesh: true, bim: true, plate: true, model3d: true, mask: false, overlap: false });
+  });
+});

@@ -94,7 +94,7 @@ import type { VolumeStore } from './volume-store.ts';
 import type { ViewerBackendHooks } from './viewer/viewer-service.ts';
 import { BUNDLE_SITE_ID, datasetIdOf } from './bundle/bundle-rows.ts';
 import { BundleSession } from './bundle/bundle-session.ts';
-import { type BundleStore, bundleFileExists, bundleRecordKey, bundleView } from './bundle/bundle-store.ts';
+import { type BundleStore, bundleFileExists, bundleRecordKey, bundleScopeUrl, bundleView } from './bundle/bundle-store.ts';
 import type { BundleReaderClient, ExtractEvent } from './bundle/reader-client.ts';
 import type { BundleSummary } from './bundle/reader-protocol.ts';
 import { BUNDLE_WORK_LIMIT_BYTES } from './bundle/reader/work-store.ts';
@@ -992,8 +992,9 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#recordKey = recordKey;
     this.#sessionSiteId = BUNDLE_SITE_ID;
     this.#volumeTarget = { handle, instanceId: recordKey, siteId: BUNDLE_SITE_ID };
-    // ビューアにだけ知らせる。AI・メッシュ・BIM・プレートと 3D モデルの聞き手には知らせない(§72.6.4)。
-    this.#deps.viewer?.siteOpened({ handle, siteId: BUNDLE_SITE_ID, source: s, pinned: null, offline: false, disk: null });
+    // 置き場所の範囲は記録の鍵から決める(通信しない URL。詳細設計 §72.10)。IVION のサイトと同じく全部のサービスと 3D モデルの聞き手に知らせる。
+    this.#scope = { instanceUrl: bundleScopeUrl(recordKey), siteId: BUNDLE_SITE_ID };
+    this.#emitSite({ handle, scope: this.#scope });
     return { handle, datasets: await s.listDatasets(), recordKey, capabilities: BUNDLE_CAPABILITIES };
   }
 
@@ -1079,15 +1080,19 @@ export class Backend implements IpcHandlers, SiteScopes {
       this.#deps.bim?.siteClosed();
       this.#deps.viewer?.siteClosed();
     } else if (this.#session !== null) {
-      // AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM は IVION のサイトにだけ知らせる(§72.1)。
-      const ivion = this.#ivion;
-      if (ivion !== null) this.#deps.ai?.siteOpened({ ...site, source: ivion });
-      if (this.#selectedId !== null) {
+      // AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM には開いているサイトの読み込みの口(IVION なら SiteSession、bundle なら BundleSession)を渡す(詳細設計 §72.10)。
+      const source = this.#session;
+      this.#deps.ai?.siteOpened({ ...site, source });
+      if (this.#bundle !== null) {
+        // bundle には PIN・オフライン・ディスクのキャッシュが無い。下の枝は #selectedId を IVION のインスタンスとして扱うので通さない(§72.10)。
+        this.#deps.viewer?.siteOpened({ handle: site.handle, siteId: site.scope.siteId, source, pinned: null, offline: false, disk: null });
+      } else if (this.#selectedId !== null) {
         const instanceId = this.#selectedId;
         const pin = this.#deps.cache.offlinePins(instanceId).find((p) => p.siteId === site.scope.siteId);
-        this.#deps.viewer?.siteOpened({ handle: site.handle, siteId: site.scope.siteId, source: this.#session, pinned: pin === undefined ? null : this.#deps.cache.viewerStore(pin), offline: this.#reasonOf(instanceId) !== null, disk: this.#deps.cache.viewerDisk(instanceId, site.scope.siteId) });
+        this.#deps.viewer?.siteOpened({ handle: site.handle, siteId: site.scope.siteId, source, pinned: pin === undefined ? null : this.#deps.cache.viewerStore(pin), offline: this.#reasonOf(instanceId) !== null, disk: this.#deps.cache.viewerDisk(instanceId, site.scope.siteId) });
       }
-      if (ivion !== null && this.#selectedId !== null) this.#deps.plates?.siteOpened({ ...site, instanceId: this.#selectedId, source: ivion });
+      // プレートの置き場所は記録の鍵(IVION はインスタンスの ID、bundle は bundleRecordKey(serial))。
+      if (this.#recordKey !== null) this.#deps.plates?.siteOpened({ ...site, instanceId: this.#recordKey, source });
       const instanceId = this.#volumeTarget?.instanceId ?? null;
       const siteId = site.scope.siteId;
       const crop = (): CropBox | null => (instanceId === null ? null : findCrop(this.#deps.settings.settings.crops, instanceId, siteId));
@@ -1100,13 +1105,13 @@ export class Backend implements IpcHandlers, SiteScopes {
           return { ok: false, error: e instanceof IvionError ? e.toResultError() : { kind: 'network' } };
         }
       };
-      if (ivion !== null) {
-        this.#deps.mesh?.siteOpened({ ...site, source: ivion, crop, readFloors });
-        this.#deps.tiled?.siteOpened({ ...site, source: ivion, crop, readFloors });
-        const selected = this.#selectedId;
-        const siteName = (): string => (selected === null ? undefined : this.#siteRows.get(`${selected}|${siteId}`)?.name) ?? String(siteId);
-        this.#deps.bim?.siteOpened({ ...site, source: ivion, crop, readFloors, siteName });
-      }
+      this.#deps.mesh?.siteOpened({ ...site, source, crop, readFloors });
+      this.#deps.tiled?.siteOpened({ ...site, source, crop, readFloors });
+      const selected = this.#selectedId;
+      // bundle は行の名前(sites:list の 1 件と同じ。§72.6.4)、IVION は sites:list で控えたサイトの名前。
+      const bundleName = this.#bundle === null ? undefined : this.#selectedBundle()?.name;
+      const siteName = (): string => bundleName ?? (selected === null ? undefined : this.#siteRows.get(`${selected}|${siteId}`)?.name) ?? String(siteId);
+      this.#deps.bim?.siteOpened({ ...site, source, crop, readFloors, siteName });
     }
   }
 
@@ -1119,8 +1124,7 @@ export class Backend implements IpcHandlers, SiteScopes {
   /** 開いているサイトの番号を配置の範囲へ引く。閉じた番号は aborted(詳細設計 §14.4.1)。 */
   placementScope(handle: number): PlacementScope {
     this.#open(handle);
-    // bundle のサイトは 3D モデルを持たない(§72.6.4)。
-    if (this.#bundle !== null) throw new IvionError('unsupported');
+    // bundle のサイトも範囲を持つ(https://bundle.invalid/<記録の鍵>。詳細設計 §72.10)。
     return this.#scope as PlacementScope;
   }
 

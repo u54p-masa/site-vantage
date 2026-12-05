@@ -7,7 +7,8 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SAMPLE_NVD_UUID, SAMPLE_SERIAL, type SampleBundle, makeSampleBundle, makeSampleNvd } from '../../../e2e/fake-ivion/sample-bundle.ts';
 import { BUNDLE_SITE_ID } from '../../../src/main/bundle/bundle-rows.ts';
-import { BUNDLE_STAT_TIMEOUT_MS, BundleStore, bundleRecordKey, isRegularFile } from '../../../src/main/bundle/bundle-store.ts';
+import { BundleSession } from '../../../src/main/bundle/bundle-session.ts';
+import { BUNDLE_STAT_TIMEOUT_MS, BundleStore, bundleRecordKey, bundleScopeUrl, isRegularFile } from '../../../src/main/bundle/bundle-store.ts';
 import { BundleReaderClient, type ExtractEvent, READER_START_TIMEOUT_MS } from '../../../src/main/bundle/reader-client.ts';
 import type { BundleSummary } from '../../../src/main/bundle/reader-protocol.ts';
 import { BundleReader, type BundleReaderDeps } from '../../../src/main/bundle/reader/bundle-reader.ts';
@@ -55,7 +56,7 @@ interface Harness extends BackendHarness {
   /** overlapReceived が呼ばれた時の overlapBundle()?.handle(本物の OverlapBackend が受け取る前提。§74.3.1)。 */
   readonly overlapCurrent: (number | null)[];
   readonly connectivity: ConnectivityChanged[];
-  readonly hooks: { readonly viewer: Hook; readonly ai: Hook; readonly mesh: Hook; readonly bundleClosed: ReturnType<typeof vi.fn> };
+  readonly hooks: { readonly viewer: Hook; readonly ai: Hook; readonly mesh: Hook; readonly tiled: Hook; readonly bim: Hook; readonly plates: Hook; readonly bundleClosed: ReturnType<typeof vi.fn> };
   pick: string | null;
   /** 次の openReader で使う子を作る(既定は本物の BundleReader)。 */
   makeChild: () => ReaderBackedChild | ManualChild;
@@ -82,7 +83,7 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
   const overlaps: (readonly [number, ReaderOverlapMessage])[] = [];
   const overlapCurrent: (number | null)[] = [];
   const connectivity: ConnectivityChanged[] = [];
-  const hooks = { viewer: hook(), ai: { ...hook(), instanceRemoved: vi.fn(async () => undefined), settingsChanged: vi.fn() }, mesh: hook(), bundleClosed: vi.fn() };
+  const hooks = { viewer: hook(), ai: { ...hook(), instanceRemoved: vi.fn(async () => undefined), settingsChanged: vi.fn() }, mesh: hook(), tiled: hook(), bim: hook(), plates: hook(), bundleClosed: vi.fn() };
   let bundles!: BundleStore;
   // 試験が後から替える値(openReader と pickBundle はこれを読む)。
   const state = { pick: null as string | null, makeChild: (): ReaderBackedChild | ManualChild => new ReaderBackedChild(options.readerDeps) };
@@ -111,6 +112,9 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
         viewer: hooks.viewer as unknown as NonNullable<BackendDeps['viewer']>,
         ai: hooks.ai as unknown as NonNullable<BackendDeps['ai']>,
         mesh: hooks.mesh as unknown as NonNullable<BackendDeps['mesh']>,
+        tiled: hooks.tiled as unknown as NonNullable<BackendDeps['tiled']>,
+        bim: hooks.bim as unknown as NonNullable<BackendDeps['bim']>,
+        plates: hooks.plates as unknown as NonNullable<BackendDeps['plates']>,
         bundleClosed: hooks.bundleClosed,
       };
     },
@@ -172,7 +176,7 @@ describe('UT-9302 bundlesAdd は pickBundle のパスで行を足し、instances
 });
 
 describe('UT-9303 bundle の行を選んで開く', () => {
-  it('sitesList は 1 件、siteOpen は datasets 1 件・recordKey・capabilities は mask と overlap のほか全部 false。通信は 0 回', T, async () => {
+  it('sitesList は 1 件、siteOpen は datasets 1 件・recordKey・capabilities は BUNDLE_CAPABILITIES(poi・geoRef・cache だけ false)。通信は 0 回', T, async () => {
     const h = harness();
     h.pick = h.place(sample.bytes);
     const view = (await h.b.bundlesAdd())!;
@@ -183,9 +187,9 @@ describe('UT-9303 bundle の行を選んで開く', () => {
     expect(opened.datasets).toHaveLength(1);
     expect(opened.recordKey).toBe(bundleRecordKey(SAMPLE_SERIAL));
     expect(opened.capabilities).toEqual(BUNDLE_CAPABILITIES);
-    const { mask, overlap, ...others } = opened.capabilities;
-    expect([mask, overlap]).toEqual([true, true]);
-    expect(Object.values(others).every((v) => v === false)).toBe(true);
+    const { poi, geoRef, cache, ...others } = opened.capabilities;
+    expect([poi, geoRef, cache]).toEqual([false, false, false]);
+    expect(Object.values(others).every((v) => v === true)).toBe(true);
     // 開く口の誤り: ほかのサイトの ID・認証の口。
     expect(await kindOf(h.b.siteOpen(7))).toBe('invalidArgument');
     expect(await kindOf(() => h.b.authStart())).toBe('invalidArgument');
@@ -194,7 +198,7 @@ describe('UT-9303 bundle の行を選んで開く', () => {
 });
 
 describe('UT-9304 開いた後の読みと、サイトを開いた知らせ', () => {
-  it('datasetOpen・cloudReadHierarchy・cloudReadNode・siteModel が見本の値。viewer にだけ知らせる', T, async () => {
+  it('datasetOpen・cloudReadHierarchy・cloudReadNode・siteModel が見本の値。viewer・AI・メッシュと 3D モデルの聞き手に知らせる', T, async () => {
     const h = harness();
     const changes: unknown[] = [];
     h.b.onSiteChanged((s) => void changes.push(s));
@@ -213,12 +217,13 @@ describe('UT-9304 開いた後の読みと、サイトを開いた知らせ', ()
     expect(h.b.readStatsForTest().decompressedCount).toBe(1);
     expect(h.hooks.viewer.siteOpened).toHaveBeenCalledTimes(1);
     expect(h.hooks.viewer.siteOpened.mock.calls[0]![0]).toMatchObject({ handle, siteId: BUNDLE_SITE_ID, pinned: null, offline: false, disk: null });
-    expect(h.hooks.ai.siteOpened).not.toHaveBeenCalled();
-    expect(h.hooks.mesh.siteOpened).not.toHaveBeenCalled();
-    // 3D モデルの聞き手には開いたことを知らせず、閉じたことは知らせる。
-    expect(changes).toEqual([]);
+    expect(h.hooks.ai.siteOpened).toHaveBeenCalledTimes(1);
+    expect(h.hooks.mesh.siteOpened).toHaveBeenCalledTimes(1);
+    // 3D モデルの聞き手には開いたことと閉じたことを知らせる(詳細設計 §72.10)。
+    const scope = { instanceUrl: bundleScopeUrl(bundleRecordKey(SAMPLE_SERIAL)), siteId: BUNDLE_SITE_ID };
+    expect(changes).toEqual([{ handle, scope }]);
     h.b.siteClose();
-    expect(changes).toEqual([null]);
+    expect(changes).toEqual([{ handle, scope }, null]);
     expect(h.hooks.viewer.siteClosed).toHaveBeenCalledTimes(1);
     expect(h.hooks.ai.siteClosed).toHaveBeenCalledTimes(1);
     expect(h.clients[0]!.close).toHaveBeenCalled();
@@ -267,13 +272,12 @@ describe('UT-9306 bundle の行を消しても記録は残る', () => {
 });
 
 describe('UT-9307 bundle を開いている間の IVION にしか無い口', () => {
-  it('poisCreate・cachePin・placementScope は unsupported、poisList は空、siteGeoRef は null', T, async () => {
+  it('poisCreate・cachePin は unsupported、poisList は空、siteGeoRef は null(placementScope は UT-9851)', T, async () => {
     const h = harness();
     const view = await addAndSelect(h);
     const { handle } = await h.b.siteOpen(BUNDLE_SITE_ID);
     expect(await kindOf(() => h.b.poisCreate(handle, []))).toBe('unsupported');
     expect(await kindOf(() => h.b.cachePin(handle, false))).toBe('unsupported');
-    expect(await kindOf(() => h.b.placementScope(handle))).toBe('unsupported');
     expect((await h.b.poisList(handle)).pois).toEqual([]);
     expect(await h.b.siteGeoRef(handle)).toBeNull();
     // インスタンスの ID を受ける口に bundle の行の ID が来ても落ちない。
@@ -802,5 +806,133 @@ describe('UT-9766 Backend は overlap の知らせに handle を付けて overla
     expect(site.capabilities.overlap).toBe(false);
     expect(h.b.overlapBundle()).toBeNull();
     expect(h.overlaps).toEqual([]);
+  });
+});
+
+/** 開いた bundle と、知らせの 1 回目の引数。 */
+async function openSample(h: Harness) {
+  const view = await addAndSelect(h);
+  const opened = await h.b.siteOpen(BUNDLE_SITE_ID);
+  const scope = { instanceUrl: `https://bundle.invalid/${bundleRecordKey(SAMPLE_SERIAL)}`, siteId: BUNDLE_SITE_ID };
+  return { view, opened, scope };
+}
+
+const firstArg = (hk: Hook): Record<string, unknown> => hk.siteOpened.mock.calls[0]![0] as Record<string, unknown>;
+
+describe('UT-9851 bundle を開くと placementScope が bundle の置き場所の範囲を返す(詳細設計 §72.10)', () => {
+  it('instanceUrl は https://bundle.invalid/<記録の鍵>、siteId は BUNDLE_SITE_ID', T, async () => {
+    const h = harness();
+    const { opened, scope } = await openSample(h);
+    expect(h.b.placementScope(opened.handle)).toEqual(scope);
+    expect(scope.instanceUrl).toBe(bundleScopeUrl(opened.recordKey));
+    expect(await kindOf(() => h.b.placementScope(opened.handle + 1))).toBe('aborted');
+  });
+});
+
+describe('UT-9852 bundle を開くと AI・メッシュ・タイル化メッシュ・BIM に BundleSession と bundle の範囲を知らせる(詳細設計 §72.10)', () => {
+  it('siteOpened が 1 回ずつ、source は開いた BundleSession、scope は UT-9851 と同じ', T, async () => {
+    const h = harness();
+    const { opened, scope } = await openSample(h);
+    let source: unknown = null;
+    for (const name of ['ai', 'mesh', 'tiled', 'bim'] as const) {
+      const hk = h.hooks[name];
+      expect(hk.siteOpened, name).toHaveBeenCalledTimes(1);
+      const arg = firstArg(hk);
+      expect(arg['handle'], name).toBe(opened.handle);
+      expect(arg['scope'], name).toEqual(scope);
+      expect(arg['source'], name).toBeInstanceOf(BundleSession);
+      expect((arg['source'] as BundleSession).handle, name).toBe(opened.handle);
+      source ??= arg['source'];
+      expect(arg['source'], name).toBe(source);
+    }
+    expect(h.f.calls).toHaveLength(0);
+  });
+});
+
+describe('UT-9853 bundle を開くとプレートに記録の鍵をインスタンスの ID として知らせる(詳細設計 §72.10)', () => {
+  it('plates.siteOpened の instanceId は bundleRecordKey(serial)、source は BundleSession', T, async () => {
+    const h = harness();
+    const { opened, scope } = await openSample(h);
+    expect(h.hooks.plates.siteOpened).toHaveBeenCalledTimes(1);
+    const arg = firstArg(h.hooks.plates);
+    expect(arg['instanceId']).toBe(bundleRecordKey(SAMPLE_SERIAL));
+    expect(arg['scope']).toEqual(scope);
+    expect(arg['handle']).toBe(opened.handle);
+    expect(arg['source']).toBeInstanceOf(BundleSession);
+  });
+});
+
+describe('UT-9854 bundle を開くとビューアへの知らせは 1 回だけで、PIN・オフライン・ディスクのキャッシュは無い(詳細設計 §72.10)', () => {
+  it('viewer.siteOpened は 1 回、pinned: null・offline: false・disk: null', T, async () => {
+    const h = harness();
+    const { opened } = await openSample(h);
+    expect(h.hooks.viewer.siteOpened).toHaveBeenCalledTimes(1);
+    const arg = firstArg(h.hooks.viewer);
+    expect(arg).toMatchObject({ handle: opened.handle, siteId: BUNDLE_SITE_ID, pinned: null, offline: false, disk: null });
+    expect(arg['source']).toBeInstanceOf(BundleSession);
+  });
+});
+
+describe('UT-9855 bundle を閉じると全部のサービスの siteClosed が 1 回ずつ呼ばれ、placementScope は aborted(詳細設計 §72.10)', () => {
+  it('ai・plates・mesh・tiled・bim・viewer', T, async () => {
+    const h = harness();
+    const { opened } = await openSample(h);
+    h.b.siteClose();
+    for (const name of ['ai', 'plates', 'mesh', 'tiled', 'bim', 'viewer'] as const) expect(h.hooks[name].siteClosed, name).toHaveBeenCalledTimes(1);
+    expect(await kindOf(() => h.b.placementScope(opened.handle))).toBe('aborted');
+  });
+});
+
+describe('UT-9856 bundle の siteOpen の capabilities は新しい BUNDLE_CAPABILITIES で、IVION のサイトの知らせの引数は今と同じ(詳細設計 §72.10)', () => {
+  it('bundle と IVION', T, async () => {
+    const h = harness();
+    const { opened } = await openSample(h);
+    expect(opened.capabilities).toEqual({ poi: false, geoRef: false, cache: false, aiLabel: true, mesh: true, bim: true, plate: true, model3d: true, mask: true, overlap: true });
+    h.b.siteClose();
+    for (const hk of Object.values(h.hooks)) if ('siteOpened' in hk) hk.siteOpened.mockClear();
+    const v = loggedIn(h);
+    await h.b.sitesList();
+    const site = await h.b.siteOpen(7);
+    const scope = { instanceUrl: 'https://x.example/iv', siteId: 7 };
+    expect(h.b.placementScope(site.handle)).toEqual(scope);
+    for (const name of ['ai', 'mesh', 'tiled', 'bim', 'plates', 'viewer'] as const) expect(h.hooks[name].siteOpened, name).toHaveBeenCalledTimes(1);
+    for (const name of ['ai', 'mesh', 'tiled', 'bim', 'plates'] as const) {
+      const arg = firstArg(h.hooks[name]);
+      expect(arg['scope'], name).toEqual(scope);
+      expect(arg['source'], name).not.toBeInstanceOf(BundleSession);
+    }
+    expect(firstArg(h.hooks.plates)['instanceId']).toBe(v.id);
+    expect((firstArg(h.hooks.bim)['siteName'] as () => string)()).toBe('S');
+    expect(firstArg(h.hooks.viewer)).toMatchObject({ handle: site.handle, siteId: 7, pinned: null, offline: false });
+  });
+});
+
+describe('UT-9857 bundle を開くと BIM の siteName は bundle の行の名前(詳細設計 §72.10)', () => {
+  it('siteName()', T, async () => {
+    const h = harness();
+    h.pick = h.place(sample.bytes, '現場A.bundle');
+    const view = (await h.b.bundlesAdd())!;
+    h.b.instancesSelect(view.id);
+    await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(view.name).toBe('現場A');
+    expect((firstArg(h.hooks.bim)['siteName'] as () => string)()).toBe('現場A');
+  });
+});
+
+describe('UT-9858 bundle を開いた後に IVION のサイトを開くと、置き場所の範囲は IVION のインスタンスのもの(詳細設計 §72.10)', () => {
+  it('placementScope と各サービスの scope が混ざらない', T, async () => {
+    const h = harness();
+    const { opened, scope: bundleScope } = await openSample(h);
+    expect(h.b.placementScope(opened.handle)).toEqual(bundleScope);
+    loggedIn(h);
+    await h.b.sitesList();
+    const site = await h.b.siteOpen(7);
+    const scope = { instanceUrl: 'https://x.example/iv', siteId: 7 };
+    expect(h.b.placementScope(site.handle)).toEqual(scope);
+    expect(await kindOf(() => h.b.placementScope(opened.handle))).toBe('aborted');
+    const last = h.hooks.ai.siteOpened.mock.calls.at(-1)![0] as Record<string, unknown>;
+    expect(last['scope']).toEqual(scope);
+    expect(last['source']).not.toBeInstanceOf(BundleSession);
+    expect((h.hooks.plates.siteOpened.mock.calls.at(-1)![0] as Record<string, unknown>)['instanceId']).not.toBe(opened.recordKey);
   });
 });

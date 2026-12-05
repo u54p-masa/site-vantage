@@ -131,18 +131,18 @@ describe('bundle のプロジェクトの木(詳細設計 §72.7.6)', () => {
     { expanded: ['A', 'B'] },
   );
 
-  it('UT-9322 bundle では計測・体積・スペースクリア・ビュープリセットの枝だけになり、IVION では今の木と同じ', () => {
+  it('UT-9322 bundle では POI の枝を出さず(3D モデル・計測・体積・スペースクリア・ビュープリセット)、IVION では今の木と同じ', () => {
     expect(t.refKindsFor(IVION_CAPABILITIES)).toEqual(REF_ITEM_KINDS);
-    expect(t.refKindsFor(BUNDLE_CAPABILITIES)).toEqual(['hideVolume', 'viewPreset', 'measure', 'volume']);
+    expect(t.refKindsFor(BUNDLE_CAPABILITIES)).toEqual(['model3d', 'hideVolume', 'viewPreset', 'measure', 'volume']);
     expect(t.refKindsFor({ ...IVION_CAPABILITIES, poi: false })).toEqual(['model3d', 'hideVolume', 'viewPreset', 'measure', 'volume']);
     // IVION: 引数を渡しても渡さなくても今の木。
     expect(t.treeRows(d, 'p', IVION_CAPABILITIES)).toEqual(t.treeRows(d, 'p'));
     expect(t.treeRows(d, 'p').map((r) => r.id)).toEqual(['A', 'poi2', 'B', 'me2', 'poi1', 'm3d', 'hv', 'vp', 'me', 'vo', 'v', 'r']);
-    // bundle: POI と 3D モデルの行を出さず、POI だけを持つフォルダは子が無い扱い。視点と関連は機能の一覧ではないので残す。
+    // bundle: POI の行を出さず、POI だけを持つフォルダは子が無い扱い。視点と関連は機能の一覧ではないので残す。
     const rows = t.treeRows(d, 'p', BUNDLE_CAPABILITIES);
-    expect(rows.map((r) => r.id)).toEqual(['A', 'B', 'me2', 'hv', 'vp', 'me', 'vo', 'v', 'r']);
+    expect(rows.map((r) => r.id)).toEqual(['A', 'B', 'me2', 'm3d', 'hv', 'vp', 'me', 'vo', 'v', 'r']);
     const kinds = new Set(rows.flatMap((r) => (r.type === 'item' && r.item.kind !== 'viewpoint' && r.item.kind !== 'related' ? [r.item.kind] : [])));
-    expect([...kinds].sort()).toEqual(['hideVolume', 'measure', 'viewPreset', 'volume']);
+    expect([...kinds].sort()).toEqual(['hideVolume', 'measure', 'model3d', 'viewPreset', 'volume']);
     const a = rows.find((r) => r.id === 'A');
     expect(a?.type === 'node' && a.hasChildren).toBe(false);
     const b = rows.find((r) => r.id === 'B');
