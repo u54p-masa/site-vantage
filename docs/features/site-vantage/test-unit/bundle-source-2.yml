@@ -74,7 +74,7 @@ cases:
     spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
     implemented: true
     input: "見本を開いて capabilities を読み、閉じる。ログイン済みの IVION のインスタンスで sitesList の後にサイト 7 を開き、placementScope と各サービスの知らせを読む"
-    expected: "bundle は poi・geoRef・cache が false、ほかは true。IVION の範囲は { instanceUrl: インスタンスの URL, siteId: 7 } で、ai・mesh・tiled・bim・plates・viewer は 1 回ずつ。source は BundleSession でない。plates の instanceId はインスタンスの ID、BIM の siteName() は sites:list の名前、viewer は pinned null・offline false"
+    expected: "bundle は poi・geoRef・cache が false、ほかは true。IVION の範囲は { instanceUrl: インスタンスの URL, siteId: 7 } で、ai・mesh・tiled・bim・plates・viewer は 1 回ずつ。source は SiteSession で、全部のサービスに同じもの。ai は { handle, scope, source } だけ、plates は { handle, scope, instanceId: インスタンスの ID, source } だけ。mesh・tiled は handle・scope・source・crop・readFloors、bim はそれに siteName を足した項目だけで、crop() は null、BIM の siteName() は sites:list の名前 S。viewer は { handle, siteId: 7, source, pinned: null, offline: false, disk: read・write の口 }"
   - id: UT-9857
     type: blackbox
     title: "bundle を開くと BIM の siteName は bundle の行の名前"
@@ -98,7 +98,7 @@ cases:
     spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
     implemented: true
     input: "見本を開いて placementScope を読み、IVION のインスタンスにログインしてサイト 7 を開く"
-    expected: "bundle の範囲は UT-9851 と同じ。IVION を開いた後は { instanceUrl: インスタンスの URL, siteId: 7 }、bundle の番号は aborted。ai の最後の知らせの scope は IVION のもので source は BundleSession でなく、plates の最後の instanceId は bundle の記録の鍵でない"
+    expected: "bundle の範囲は UT-9851 と同じ。IVION を開いた後は { instanceUrl: インスタンスの URL, siteId: 7 }、bundle の番号は aborted。ai の最後の知らせは { handle: IVION のサイトの番号, scope: IVION の範囲, source: SiteSession } で、plates の最後の知らせは { handle, scope, instanceId: インスタンスの ID, source: 同じ SiteSession }"
   - id: UT-9859
     type: blackbox
     title: "bundle の置き場所の範囲の URL は https://bundle.invalid/<記録の鍵> で、インスタンスの URL の正規化を同じ値で通る"

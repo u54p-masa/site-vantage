@@ -17,6 +17,7 @@ import { type BackendDeps, registerIpc } from '../../../src/main/ipc.ts';
 import { MaskBackend, registerMaskIpc } from '../../../src/main/mask/mask-backend.ts';
 import { MEASURE_DIR } from '../../../src/main/measure-store.ts';
 import { PhysicsIndexStore } from '../../../src/main/physics-index-store.ts';
+import { SiteSession } from '../../../src/main/site-session.ts';
 import { PHYSICS_INDEX_FORMAT, type PhysicsIndexKey } from '../../../src/shared/model-physics.ts';
 import { BUNDLE_CAPABILITIES, type BundleProgress, CHANNELS, type ConnectivityChanged, IVION_CAPABILITIES } from '../../../src/shared/bridge-api.ts';
 import type { ReaderOverlapMessage } from '../../../src/shared/overlap-api.ts';
@@ -899,14 +900,23 @@ describe('UT-9856 bundle の siteOpen の capabilities は新しい BUNDLE_CAPAB
     const scope = { instanceUrl: 'https://x.example/iv', siteId: 7 };
     expect(h.b.placementScope(site.handle)).toEqual(scope);
     for (const name of ['ai', 'mesh', 'tiled', 'bim', 'plates', 'viewer'] as const) expect(h.hooks[name].siteOpened, name).toHaveBeenCalledTimes(1);
-    for (const name of ['ai', 'mesh', 'tiled', 'bim', 'plates'] as const) {
+    // 読み込みの口は開いた IVION のサイトの SiteSession で、全部のサービスに同じものを渡す。
+    const source = firstArg(h.hooks.ai)['source'];
+    expect(source).toBeInstanceOf(SiteSession);
+    expect(firstArg(h.hooks.ai)).toEqual({ handle: site.handle, scope, source });
+    expect(firstArg(h.hooks.plates)).toEqual({ handle: site.handle, scope, instanceId: v.id, source });
+    for (const name of ['mesh', 'tiled', 'bim'] as const) {
       const arg = firstArg(h.hooks[name]);
+      expect(Object.keys(arg).sort(), name).toEqual(name === 'bim' ? ['crop', 'handle', 'readFloors', 'scope', 'siteName', 'source'] : ['crop', 'handle', 'readFloors', 'scope', 'source']);
+      expect(arg['handle'], name).toBe(site.handle);
       expect(arg['scope'], name).toEqual(scope);
-      expect(arg['source'], name).not.toBeInstanceOf(BundleSession);
+      expect(arg['source'], name).toBe(source);
+      // クロップは置いていないので null。
+      expect((arg['crop'] as () => unknown)(), name).toBeNull();
     }
-    expect(firstArg(h.hooks.plates)['instanceId']).toBe(v.id);
     expect((firstArg(h.hooks.bim)['siteName'] as () => string)()).toBe('S');
-    expect(firstArg(h.hooks.viewer)).toMatchObject({ handle: site.handle, siteId: 7, pinned: null, offline: false });
+    // IVION のサイトはディスクのキャッシュの読み書きの口を持つ(bundle は null。UT-9854)。
+    expect(firstArg(h.hooks.viewer)).toEqual({ handle: site.handle, siteId: 7, source, pinned: null, offline: false, disk: { read: expect.any(Function), write: expect.any(Function) } });
   });
 });
 
@@ -927,16 +937,17 @@ describe('UT-9858 bundle を開いた後に IVION のサイトを開くと、置
     const h = harness();
     const { opened, scope: bundleScope } = await openSample(h);
     expect(h.b.placementScope(opened.handle)).toEqual(bundleScope);
-    loggedIn(h);
+    const v = loggedIn(h);
     await h.b.sitesList();
     const site = await h.b.siteOpen(7);
     const scope = { instanceUrl: 'https://x.example/iv', siteId: 7 };
     expect(h.b.placementScope(site.handle)).toEqual(scope);
     expect(await kindOf(() => h.b.placementScope(opened.handle))).toBe('aborted');
     const last = h.hooks.ai.siteOpened.mock.calls.at(-1)![0] as Record<string, unknown>;
-    expect(last['scope']).toEqual(scope);
-    expect(last['source']).not.toBeInstanceOf(BundleSession);
-    expect((h.hooks.plates.siteOpened.mock.calls.at(-1)![0] as Record<string, unknown>)['instanceId']).not.toBe(opened.recordKey);
+    const source = last['source'];
+    expect(source).toBeInstanceOf(SiteSession);
+    expect(last).toEqual({ handle: site.handle, scope, source });
+    expect(h.hooks.plates.siteOpened.mock.calls.at(-1)![0]).toEqual({ handle: site.handle, scope, instanceId: v.id, source });
   });
 });
 
