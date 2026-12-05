@@ -14,6 +14,7 @@
 | `src/renderer/app/model3d/model3d-row.ts` | 行を MM の `.model-row` の構成と CSS に改める(#6〜#12) |
 | `src/renderer/app/model3d/model3d-ops-panel.ts` | 操作パネルを MM `floating-panel/cad-model-float-menu.ts` の構成と CSS に改める(#13〜#24) |
 | `src/renderer/app/model3d/mode-shortcut-layout.ts` | 新規。ショートカットの並べ方の定数と純関数(MM `floating-panel/mode-shortcut-layout.ts` の写し) |
+| `src/renderer/app/mode-shortcuts.ts` | 新規(統合の残りの直し)。`sv-mode-shortcuts`: ショートカットの欄の部品(格子・▲▼・すべて表示・ホイール・区切り線)。3D モデル・スペースクリア・パノラマの 2D マスクの操作パネルが使う(§14.14.7) |
 | `src/renderer/app/model3d/fit-text.ts` | 新規。`svFitText`(文字が 1 行に収まるまで 10 → 7 px へ下げる。MM `floating-panel/fit-text.ts` の写し) |
 | `src/renderer/app/model3d/model3d-head-actions.ts` | 新規。見出しのロック・表示(§64.4) |
 | `src/renderer/app/model3d/library-panel.ts` | ライブラリの区画を MM `right-panel/model3d-library-view.ts` の構成と CSS に改める(#28〜#32) |
@@ -112,7 +113,12 @@ ja / en の値は MM の辞書の値を写す。`{{x}}` は SiteVantage の `{x}
 #### 14.14.7. 操作パネル(`model3d-ops-panel.ts`)
 
 - 見出し(`floating` が偽のときだけ): 題(13 px・太字なし。ダブルクリックで視点を移す)・`<sv-model3d-head-actions>`(ロック(表示中 ∧ 書ける)・表示)・フローティング・閉じる。MM `panel-embed-split.ts` の `.embed-header`(26 px・地 `--surface`・`padding: 0 4px 0 6px`)の写し(§64.4)。
-- ショートカット(MM `.mode-shortcuts` の写し): `.mode-shortcut-viewport`(高さ 44 px で切る)の中の `.mode-shortcut-grid`(列は `shortcutColumns`、`translateY(−行 × 48 px)` で送る)に `shortcuts()` を並べ、`aria-pressed` で選択、`aria-disabled` で選べないことを示す。1 行の数 `shortcutsPerRow` は箱の幅から `modeShortcutsPerRow(箱の幅, ▲▼ を描いているか, ホストの幅)` で求める(`ResizeObserver`)。行が 2 つ以上なら右に `.mode-shortcut-nav`(▲ `model3d-mode-prev`・▼ `model3d-mode-next`、20 px)、下に `.mode-shortcut-expand`(`model3d-mode-expand`。「すべて表示」/「1行に戻す」)。見せる行 `shortcutRow` は選んだモードの行へ追随する(`modeShortcutRowFor`)。ホイールは `modeShortcutWheel` の答えで送る。見えない行のボタンは `tabindex=-1`。文字は `svFitText`。下に区切り線。
+- ショートカット(MM `.mode-shortcuts` の写し): 共有の部品 `sv-mode-shortcuts`(`src/renderer/app/mode-shortcuts.ts`、`ModeShortcuts`)に `[items]="shortcutItems()"`(`shortcuts()` の id・押せない姿に、アイコン `MODE_ICONS[id]`・文言の鍵 `model3d.ops.mode.<id>` を足した `ModeShortcutItem`)・`[active]`(今のモード)・`[viewportTitle]="opModeTooltip()"`・`[panel]="hostEl"`・`testIdPrefix="model3d-mode"` を渡し、`(pick)` を `pickModeShortcut(id)`(並びに無い・押せないモードは捨てる)で受ける。
+- 部品 `sv-mode-shortcuts`(統合の残りの直しで、3D モデル・スペースクリア(§62.20)・パノラマの 2D マスク(§73.22)の 3 つの操作パネルが写して持っていた作りを 1 つにした):
+  - 入力: `items`(`{ id, icon, labelKey, disabled, tip }` の並び)・`active`・`testIdPrefix`・`viewportTip`(包む要素の `svTooltip`)・`viewportTitle`(包む要素の `title`)・`panel`(1 行の数の基準の幅を測る宿の要素)。出力: `pick`(押せるボタンの id だけ)。
+  - `.mode-shortcut-viewport`(高さ 44 px で切る)の中の `.mode-shortcut-grid`(列は `columns`、`translateY(−行 × 48 px)` で送る)に `items` を並べ、`aria-pressed` で選択、`aria-disabled` で選べないこと、`svTooltip` にボタンの `tip` を出す。testid は `<頭>-<id>`。1 行の数 `perRow` は箱の幅から `modeShortcutsPerRow(箱の幅, ▲▼ を描いているか, 宿の幅)` で求める(`ResizeObserver`。箱は `@if` の外なので `ngAfterViewInit` で 1 度 observe する)。行が 2 つ以上なら右に `.mode-shortcut-nav`(▲ `<頭>-prev`・▼ `<頭>-next`、20 px)、下に `.mode-shortcut-expand`(`<頭>-expand`。「すべて表示」/「1行に戻す」)。▲▼・すべて表示はボタンの `disabled` によらずいつも押せる。
+  - 見せる行 `row` は選んだモードの行へ追随する(`modeShortcutRowFor`)。源は 選んだモードの位置・数・1 行の数で、どれかが替わったときだけ決め直す(ボタンの押せる・押せないだけの替わりでは、▲▼ で送った行を動かさない)。ホイールは `modeShortcutWheel` の答えで送る。見えない行のボタンは `tabindex=-1`。文字は `svFitText`。下に区切り線。
+  - 宿の要素は `display: contents`(宿の `.menu-root` の縦並びにそのまま並ぶ)。見た目(`MODE_SHORTCUTS_CSS`)は 3 つの操作パネルが持っていた値のまま(`.mode-shortcut*`・ボタンの `.reloc-btn`・`.icon-btn`)で、宿の CSS からは除いた。
 - 並び `shortcuts()`(`linkedSignal`): `modeShortcuts(movable)` のうち「干渉チェック」は `collisionSelectable`(判定の実行中でない ∧ 同時変形 OFF ∧ 変形できる)か今のモードのときだけ並べ、判定の実行中は直前の顔ぶれを保って全部 `disabled`(MM `blocksAll`)。理由 `opModeTooltip` はビューポートの title(§61.8)。
 - 同時変形を ON にしたとき「干渉チェック」なら「移動」へ移して `movedNotice` を立て、`.row.mode-moved-row`(`model3d-mode-moved`。`#f0b429` の地に `#2b1a00`)を出す。モードが変わる・同時変形 OFF・行が替わると下ろす。
 - ショートカット・座標系・モードごとの入力は `showOps = canEdit ∨ (simultaneous ∧ multiCount > 0)` のときだけ描く(MM `canEdit() || canMoveRotate()`)。描かないときは `.head-row + .action-row`・`.action-row:first-child` で下の段の区切り線を引かない。

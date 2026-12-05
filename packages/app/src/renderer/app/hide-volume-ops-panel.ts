@@ -1,18 +1,17 @@
 // スペースクリアの操作パネル(詳細設計 §62.20、機能設計 §62.4.2〜§62.4.7・§62.4.10)。移植元 mmview2 `pc-hide-volume` の操作パネル(3D モデルの操作パネルと同じ型)。
 // 中身・class・CSS の値は mmview2 の pc-hide-volume-op-body.html・.scss の並びと値(3D モデルの操作パネルと同じ型)。見出し(題・姿の切り替え・閉じる)は宿が持つ(窓は移動ハンドル、埋め込みは区画の .embed-header)。
-// ショートカットの並べ方は mode-shortcut-layout.ts、プリセット・アイコンは model3d-ui.ts を共有する。状態は HideVolumeService の session() を読み、操作はサービスの口を呼ぶ。
-// 部品が持つのはショートカットの行の位置と展開だけ。押せないボタンは aria-disabled で描き、クリックのハンドラの先頭で捨てる。名前と理由の吹き出しは svTooltip、理由の文は .float-btn-reason を aria-describedby で指す。
+// 操作モードのショートカットの欄は共有の部品 sv-mode-shortcuts(mode-shortcuts.ts。▲▼・すべて表示・ホイール)、プリセット・アイコンは model3d-ui.ts を共有する。
+// 状態は HideVolumeService の session() を読み、操作はサービスの口を呼ぶ。押せないボタンは aria-disabled で描き、クリックのハンドラの先頭で捨てる。名前と理由の吹き出しは svTooltip、理由の文は .float-btn-reason を aria-describedby で指す。
 // 客のセッション(詳細設計 §62.28)では、置く前の案内と点の見せ方の 2 つのチェックの文言を hide.textKey で客の鍵に替え、属性編集のモードの名前の欄の下に客の部品を出す(ViewContainerRef で作る)。
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewContainerRef, computed, effect, type Type, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, ViewContainerRef, computed, effect, type Type, inject, untracked, viewChild } from '@angular/core';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { PanoViewService } from '../services/pano-view.service.ts';
 import { SettingsService } from '../services/settings.service.ts';
 import type { RelocationAxisLimit } from '../view/model3d/relocation.ts';
 import { hideSessionGuideKey, nameIssue, pointDisplayBlock, shortcutBlock, spaceShown, type HideNotice, type HideOpMode, type HideSaveBlock } from '../view/hide-volume-session.ts';
-import { FitTextDirective } from './model3d/fit-text.ts';
-import { MODE_SHORTCUT_ROW_STEP, modeShortcutRowFor, modeShortcutVisible, modeShortcutWheel, modeShortcutsPerRow } from './model3d/mode-shortcut-layout.ts';
 import { Model3dIcon } from './model3d/model3d-icon.ts';
+import { ModeShortcuts, type ModeShortcutItem } from './mode-shortcuts.ts';
 import { SvTooltip } from './tooltip.ts';
 import { MOVE_PRESETS, PIVOT_ICONS, PIVOT_LABEL_KEYS, ROTATE_PRESETS, visiblePivots, type M3dIconName, type RelocationAction } from './model3d/model3d-ui.ts';
 
@@ -79,18 +78,7 @@ export const HIDE_OPS_PANEL_CSS = `
     .icon-btn[aria-disabled='true'] { opacity: 0.4; cursor: default; }
     .icon-btn sv-m3d-icon { width: 14px; height: 14px; }
     .float-btn-reason { display: none; }
-    /* 操作モードのショートカット(3D モデルの .mode-shortcuts と同じ値) */
-    .mode-shortcuts { display: flex; gap: 4px; }
-    .mode-shortcut-viewport { flex: 1; min-width: 0; height: 44px; overflow: hidden; }
-    .mode-shortcuts.expanded .mode-shortcut-viewport { height: auto; }
-    .mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; transition: transform 0.15s ease; }
-    .mode-shortcut-nav { flex: none; display: flex; flex-direction: column; justify-content: space-between; height: 44px; }
-    .mode-shortcut-nav .icon-btn { width: 20px; height: 20px; }
-    .mode-shortcut-expand { align-self: stretch; padding: 0; font-size: 12px; color: var(--muted); background: transparent; border: none; cursor: pointer; }
-    .mode-shortcut-expand:hover { color: var(--accent); }
-    .reloc-btn .mode-shortcut-label { width: 100%; white-space: nowrap; overflow: hidden; }
-    .mode-shortcut-divider { width: 100%; margin: 0; border: none; border-top: 1px solid var(--border); }
-    .mode-shortcut[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+    /* 操作モードのショートカットの欄の見た目は共有の部品(mode-shortcuts.ts の MODE_SHORTCUTS_CSS)が持つ */
     /* 案内文(MM pc-hide-volume-op-body.scss の .guide) */
     .guide { margin: 0; font-size: 12px; color: var(--muted); }
     /* 座標系(3D モデルの .coord-row と同じ値) */
@@ -160,7 +148,7 @@ export const HIDE_OPS_PANEL_CSS = `
     .save-btn:hover:not([aria-disabled='true']) { background-image: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%)); }
     .save-btn:active:not([aria-disabled='true']) { transform: scale(0.98); filter: brightness(0.95); }
     .save-btn[aria-disabled='true'] { opacity: 0.6; cursor: default; }
-    .icon-btn:focus-visible, .axis-btn:focus-visible, .reloc-btn:focus-visible, .amount-presets button:focus-visible, .mode-shortcut-expand:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+    .icon-btn:focus-visible, .axis-btn:focus-visible, .reloc-btn:focus-visible, .amount-presets button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
     .amount-presets button.active:focus-visible, .save-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--surface); outline: none; }
     .save-btn.cancel-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
 `;
@@ -168,35 +156,14 @@ export const HIDE_OPS_PANEL_CSS = `
 @Component({
   selector: 'sv-hide-volume-ops-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Model3dIcon, FitTextDirective, SvTooltip],
+  imports: [Model3dIcon, SvTooltip, ModeShortcuts],
   template: `
     @if (hide.session(); as s) {
       @let mode = s.mode;
       @let placed = s.shape !== null;
       <div class="menu-root">
-        <!-- 操作モードのショートカット(3D モデルの .mode-shortcuts の写し)。置く前は 5 つとも押せず、包む要素のツールチップに理由を出す。▲▼・すべて表示は置く前も押せる -->
-        <div class="mode-shortcuts" [class.expanded]="shortcutsExpanded()">
-          <div #shortcutViewport class="mode-shortcut-viewport" [svTooltip]="shortcutReason()" (wheel)="onShortcutWheel($event)">
-            <div class="mode-shortcut-grid" [style.grid-template-columns]="'repeat(' + shortcutColumns() + ', minmax(0, 1fr))'" [style.transform]="shortcutsExpanded() ? null : 'translateY(' + -shortcutRow() * SHORTCUT_ROW_STEP + 'px)'">
-              @for (m of modes; track m) {
-                <button type="button" class="reloc-btn mode-shortcut" [class.active]="mode === m" [attr.aria-pressed]="mode === m" [attr.aria-disabled]="!placed || null" [attr.tabindex]="shortcutVisible($index) ? null : -1" [attr.data-testid]="'hide-volume-mode-' + m" (click)="pickMode(m)">
-                  <sv-m3d-icon class="reloc-icon" [name]="modeIcons[m]" />
-                  <span class="mode-shortcut-label" svFitText>{{ i18n.t(modeLabelKeys[m]) }}</span>
-                </button>
-              }
-            </div>
-          </div>
-          @if (!shortcutsExpanded() && shortcutRowCount() > 1) {
-            <div class="mode-shortcut-nav">
-              <button type="button" class="icon-btn" data-testid="hide-volume-mode-prev" [attr.aria-label]="i18n.t('model3d.ops.shortcutPrev')" [attr.aria-disabled]="shortcutRow() === 0 || null" (click)="moveShortcutRow(-1)"><sv-m3d-icon name="shortcutPrev" /></button>
-              <button type="button" class="icon-btn" data-testid="hide-volume-mode-next" [attr.aria-label]="i18n.t('model3d.ops.shortcutNext')" [attr.aria-disabled]="shortcutRow() >= shortcutRowCount() - 1 || null" (click)="moveShortcutRow(1)"><sv-m3d-icon name="shortcutNext" /></button>
-            </div>
-          }
-        </div>
-        @if (shortcutRowCount() > 1) {
-          <button type="button" class="mode-shortcut-expand" data-testid="hide-volume-mode-expand" [attr.aria-expanded]="shortcutsExpanded()" (click)="shortcutsExpanded.set(!shortcutsExpanded())">{{ i18n.t(shortcutsExpanded() ? 'model3d.ops.shortcutCollapse' : 'model3d.ops.shortcutExpand') }}</button>
-        }
-        <hr class="mode-shortcut-divider" />
+        <!-- 操作モードのショートカット(共有の部品。3D モデルと同じ作り)。置く前は 5 つとも押せず、包む要素のツールチップに理由を出す。▲▼・すべて表示は置く前も押せる -->
+        <sv-mode-shortcuts testIdPrefix="hide-volume-mode" [items]="shortcuts()" [active]="mode" [viewportTip]="shortcutReason()" [panel]="hostEl" (pick)="pickMode($event)" />
 
         <!-- 座標系(置いた後で、移動・回転のときだけ。矩形・多角形とも) -->
         @if (showSpace()) {
@@ -402,15 +369,13 @@ export class HideVolumeOpsPanel {
   protected readonly hide = inject(HideVolumeService);
   readonly #pano = inject(PanoViewService);
   readonly #settings = inject(SettingsService);
-  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** 宿の要素(モードの欄の 1 行の数の基準の幅を測る)。 */
+  protected readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /** 押せない理由の要素の ID の接頭(部品ごとに別。窓と埋め込みが同時に在っても重ならない)。 */
   readonly #reasonPrefix = `sv-hide-reason-${++reasonSeq}`;
 
   protected readonly axes = AXES;
   protected readonly limits = LIMITS;
-  protected readonly modes = HIDE_MODE_SHORTCUTS;
-  protected readonly modeIcons = HIDE_MODE_ICONS;
-  protected readonly modeLabelKeys = HIDE_MODE_LABEL_KEYS;
   protected readonly noticeKeys = HIDE_NOTICE_KEYS;
   protected readonly movePresets = MOVE_PRESETS;
   protected readonly rotatePresets = ROTATE_PRESETS;
@@ -418,11 +383,16 @@ export class HideVolumeOpsPanel {
   protected readonly moveWithRotate = computed(() => this.#settings.settings().model3d.gizmoMoveWithRotate);
   protected readonly pivotIcons = PIVOT_ICONS;
   protected readonly pivotLabelKeys = PIVOT_LABEL_KEYS;
-  protected readonly SHORTCUT_ROW_STEP = MODE_SHORTCUT_ROW_STEP;
 
   protected readonly guideKey = computed(() => {
     const s = this.hide.session();
     return s === null || s.shape === null ? this.hide.textKey('guideBeforePlace') : hideSessionGuideKey(s);
+  });
+  /** モードの欄のボタン(置く前は 5 つとも押せない。理由は包む要素のツールチップ)。 */
+  protected readonly shortcuts = computed<readonly ModeShortcutItem[]>(() => {
+    const s = this.hide.session();
+    const disabled = s === null || shortcutBlock(s) !== null;
+    return HIDE_MODE_SHORTCUTS.map((m) => ({ id: m, icon: HIDE_MODE_ICONS[m], labelKey: HIDE_MODE_LABEL_KEYS[m], disabled, tip: null }));
   });
   /** ショートカットを押せない理由の文(押せれば null)。 */
   protected readonly shortcutReason = computed(() => {
@@ -451,22 +421,8 @@ export class HideVolumeOpsPanel {
   /** 区画「点群の表示」の 2 つのチェックを押せない理由の文(押せれば null。詳細設計 §62.26.6)。 */
   protected readonly pointDisplayReason = computed(() => (pointDisplayBlock(this.#pano.kind()) === null ? null : this.i18n.t('hideVolume.editor.reason.pointDisplayPanorama')));
 
-  /** 1 行に並ぶ数(並べる箱の幅から求める。測れないあいだは 4)。 */
-  protected readonly shortcutsPerRow = signal(4);
-  private readonly shortcutViewport = viewChild<ElementRef<HTMLElement>>('shortcutViewport');
   /** 客の部品の置き場(属性編集のモードで客が部品を渡したときだけある。§62.28.2)。 */
   private readonly guestAttributes = viewChild('guestAttributes', { read: ViewContainerRef });
-  protected readonly shortcutRowCount = computed(() => Math.ceil(HIDE_MODE_SHORTCUTS.length / this.shortcutsPerRow()));
-  protected readonly shortcutColumns = computed(() => Math.min(this.shortcutsPerRow(), HIDE_MODE_SHORTCUTS.length));
-  protected readonly shortcutsExpanded = signal(false);
-  /** 1 行のときに見せている行。選んでいるモードが変わったら、その行が見えるように送る。 */
-  protected readonly shortcutRow = linkedSignal<{ mode: HideOpMode | null; perRow: number }, number>({
-    source: () => ({ mode: this.hide.session()?.mode ?? null, perRow: this.shortcutsPerRow() }),
-    computation: ({ mode, perRow }, previous) =>
-      modeShortcutRowFor(mode === null ? null : HIDE_MODE_SHORTCUTS.indexOf(mode), perRow, previous?.value ?? null, untracked(() => this.shortcutRowCount())),
-  });
-  #wheelAt = 0;
-
   constructor() {
     // 客の部品を置き場に作る(@angular/common の NgComponentOutlet は単体試験の環境で読めないので、ViewContainerRef で作る。§62.28.2)。
     // 置き場は @if の中なので、モードを外れる・客が替わると置き場ごと消え、作った部品も一緒に壊れる。
@@ -475,54 +431,14 @@ export class HideVolumeOpsPanel {
       const type = this.hide.guest()?.attributes ?? null;
       untracked(() => placeGuestAttributes(host, type));
     });
-    // 並べる箱の幅から 1 行の数を求める(窓の伸縮に追随。3D モデルの操作パネルと同じ)。
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.#measureShortcuts());
-    effect(() => {
-      const el = this.shortcutViewport()?.nativeElement ?? null;
-      untracked(() => {
-        observer?.disconnect();
-        if (el !== null) {
-          observer?.observe(el);
-          this.#measureShortcuts();
-        }
-      });
-    });
-    inject(DestroyRef).onDestroy(() => observer?.disconnect());
-  }
-
-  #measureShortcuts(): void {
-    const el = this.shortcutViewport()?.nativeElement;
-    if (el === undefined) return;
-    const navShown = !this.shortcutsExpanded() && this.shortcutRowCount() > 1;
-    const panel = this.#host.nativeElement.getBoundingClientRect().width;
-    const next = modeShortcutsPerRow(el.clientWidth, navShown, panel > 0 ? panel : null);
-    if (next !== this.shortcutsPerRow()) this.shortcutsPerRow.set(next);
-  }
-
-  protected onShortcutWheel(event: WheelEvent): void {
-    const decision = modeShortcutWheel({ expanded: this.shortcutsExpanded(), deltaY: event.deltaY, row: this.shortcutRow(), rowCount: this.shortcutRowCount(), timeStamp: event.timeStamp, lastAt: this.#wheelAt });
-    if (decision.kind === 'ignore') return;
-    event.preventDefault();
-    if (decision.kind === 'move') {
-      this.#wheelAt = decision.at;
-      this.shortcutRow.set(decision.row);
-    }
-  }
-
-  protected moveShortcutRow(delta: number): void {
-    const next = this.shortcutRow() + delta;
-    if (next >= 0 && next < this.shortcutRowCount()) this.shortcutRow.set(next);
-  }
-
-  protected shortcutVisible(index: number): boolean {
-    return modeShortcutVisible(index, this.shortcutsPerRow(), this.shortcutRow(), this.shortcutsExpanded());
   }
 
   /** ショートカット: 置く前は捨てる。 */
-  protected pickMode(mode: HideOpMode): void {
+  protected pickMode(mode: string): void {
     const s = this.hide.session();
-    if (s === null || shortcutBlock(s) !== null) return;
-    this.hide.setMode(mode);
+    const m = HIDE_MODE_SHORTCUTS.find((x) => x === mode);
+    if (s === null || m === undefined || shortcutBlock(s) !== null) return;
+    this.hide.setMode(m);
   }
 
   protected relocate(action: RelocationAction): void {

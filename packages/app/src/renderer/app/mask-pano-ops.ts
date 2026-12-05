@@ -1,19 +1,18 @@
 // パノラマの 2D マスクの操作パネルの中身(詳細設計 §73.22、統合の手順 4 の設計 §5.11)。スペースクリアの操作パネル(hide-volume-ops-panel.ts)の宿に、
 // よそのセッション(HideForeignSession.body。§62.28.7)として置かれる。上から モードの欄・案内文・形の欄・知らせの行・[キャンセル][保存]。
-// 見た目の class と値はスペースクリアの操作パネルと同じ(HIDE_OPS_PANEL_CSS を共有し、新しい色・大きさを足さない)。モードの欄は スペースクリアの並び・アイコン・文言の定数と ▲▼・すべて表示の算出をそのまま使い、
-// 部品として切り出されていないので同じ作りをこの部品が持つ。パノラマの処理の欄は 3D のマスクの属性の欄と共有する部品(mask-panorama-process.ts)に、方式を 3 つ(なし を除く)に絞って渡す。
+// 見た目の class と値はスペースクリアの操作パネルと同じ(HIDE_OPS_PANEL_CSS を共有し、新しい色・大きさを足さない)。モードの欄は スペースクリアの並び・アイコン・文言の定数を
+// 共有の部品 sv-mode-shortcuts(mode-shortcuts.ts。▲▼・すべて表示・ホイール)に渡す。パノラマの処理の欄は 3D のマスクの属性の欄と共有する部品(mask-panorama-process.ts)に、方式を 3 つ(なし を除く)に絞って渡す。
 // 状態は MaskService.panoSession() の MaskPanoSession を読み、操作はその口を呼ぶ。押せないボタンは aria-disabled で描き、クリックのハンドラの先頭で捨てる。
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, linkedSignal, signal, untracked, viewChild, type AfterViewChecked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject } from '@angular/core';
 import type { Mask2dPanorama, VolumePanorama, VolumePanoramaMethod } from '../../shared/be-core.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MaskService } from '../services/mask.service.ts';
 import { type MaskPanoMode, type MaskPanoNotice, type MaskPanoSaveBlock } from '../services/mask-pano-session.ts';
 import { nameIssue, type HideOpMode } from '../view/hide-volume-session.ts';
-import { FitTextDirective } from './model3d/fit-text.ts';
-import { MODE_SHORTCUT_ROW_STEP, modeShortcutRowFor, modeShortcutVisible, modeShortcutWheel, modeShortcutsPerRow } from './model3d/mode-shortcut-layout.ts';
 import { Model3dIcon } from './model3d/model3d-icon.ts';
 import { HIDE_OPS_PANEL_CSS, HIDE_MODE_ICONS, HIDE_MODE_LABEL_KEYS, HIDE_MODE_SHORTCUTS, HIDE_SAVE_BLOCK_KEYS, deletePointReasonKey } from './hide-volume-ops-panel.ts';
 import { MaskPanoramaProcess } from './mask-panorama-process.ts';
+import { ModeShortcuts, type ModeShortcutItem } from './mode-shortcuts.ts';
 import { SvTooltip } from './tooltip.ts';
 
 /** パノラマのマスクで使えないモード(回転・再配置。パノラマの上には 3 次元の位置が無い)。 */
@@ -58,35 +57,14 @@ let reasonSeq = 0;
 @Component({
   selector: 'sv-mask-pano-ops',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Model3dIcon, FitTextDirective, SvTooltip, MaskPanoramaProcess],
+  imports: [Model3dIcon, SvTooltip, MaskPanoramaProcess, ModeShortcuts],
   template: `
     @if (session(); as s) {
       @let mode = s.mode();
       @let placed = s.shape() !== null;
       <div class="menu-root">
-        <!-- 操作モードのショートカット(スペースクリアの操作パネルと同じ並び・アイコン・文言・▲▼・すべて表示)。置く前は 5 つとも押せず、回転・再配置は置いた後も押せない。理由は各ボタンのツールチップ -->
-        <div class="mode-shortcuts" [class.expanded]="shortcutsExpanded()">
-          <div #shortcutViewport class="mode-shortcut-viewport" (wheel)="onShortcutWheel($event)">
-            <div class="mode-shortcut-grid" [style.grid-template-columns]="'repeat(' + shortcutColumns() + ', minmax(0, 1fr))'" [style.transform]="shortcutsExpanded() ? null : 'translateY(' + -shortcutRow() * SHORTCUT_ROW_STEP + 'px)'">
-              @for (m of modes; track m) {
-                <button type="button" class="reloc-btn mode-shortcut" [class.active]="mode === m" [attr.aria-pressed]="mode === m" [attr.aria-disabled]="modeReason(m) !== null || null" [svTooltip]="modeReason(m) === null ? null : i18n.t(modeReason(m)!)" [attr.tabindex]="shortcutVisible($index) ? null : -1" [attr.data-testid]="'mask-pano-mode-' + m" (click)="pickMode(m)">
-                  <sv-m3d-icon class="reloc-icon" [name]="modeIcons[m]" />
-                  <span class="mode-shortcut-label" svFitText>{{ i18n.t(modeLabelKeys[m]) }}</span>
-                </button>
-              }
-            </div>
-          </div>
-          @if (!shortcutsExpanded() && shortcutRowCount() > 1) {
-            <div class="mode-shortcut-nav">
-              <button type="button" class="icon-btn" data-testid="mask-pano-mode-prev" [attr.aria-label]="i18n.t('model3d.ops.shortcutPrev')" [attr.aria-disabled]="shortcutRow() === 0 || null" (click)="moveShortcutRow(-1)"><sv-m3d-icon name="shortcutPrev" /></button>
-              <button type="button" class="icon-btn" data-testid="mask-pano-mode-next" [attr.aria-label]="i18n.t('model3d.ops.shortcutNext')" [attr.aria-disabled]="shortcutRow() >= shortcutRowCount() - 1 || null" (click)="moveShortcutRow(1)"><sv-m3d-icon name="shortcutNext" /></button>
-            </div>
-          }
-        </div>
-        @if (shortcutRowCount() > 1) {
-          <button type="button" class="mode-shortcut-expand" data-testid="mask-pano-mode-expand" [attr.aria-expanded]="shortcutsExpanded()" (click)="shortcutsExpanded.set(!shortcutsExpanded())">{{ i18n.t(shortcutsExpanded() ? 'model3d.ops.shortcutCollapse' : 'model3d.ops.shortcutExpand') }}</button>
-        }
-        <hr class="mode-shortcut-divider" />
+        <!-- 操作モードのショートカット(スペースクリアの操作パネルと同じ並び・アイコン・文言。▲▼・すべて表示・ホイールは共有の部品)。置く前は 5 つとも押せず、回転・再配置は置いた後も押せない。理由は各ボタンのツールチップ -->
+        <sv-mode-shortcuts testIdPrefix="mask-pano-mode" [items]="shortcuts()" [active]="mode" [panel]="hostEl" (pick)="pickMode($event)" />
 
         @if (placed && mode === 'attributes') {
           <!-- 属性編集: 名前とパノラマの処理(方式は なし を除く 3 つ。点群の処理と写るパノラマの一覧は持たない) -->
@@ -153,17 +131,14 @@ let reasonSeq = 0;
   `,
   styles: HIDE_OPS_PANEL_CSS,
 })
-export class MaskPanoOps implements AfterViewChecked {
+export class MaskPanoOps {
   protected readonly i18n = inject(I18nService);
   readonly #mask = inject(MaskService);
-  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
+  /** 宿の要素(モードの欄の 1 行の数の基準の幅を測る)。 */
+  protected readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true })?.nativeElement ?? null;
   readonly #reasonPrefix = `sv-mask-pano-reason-${++reasonSeq}`;
 
-  protected readonly modes = HIDE_MODE_SHORTCUTS;
-  protected readonly modeIcons = HIDE_MODE_ICONS;
-  protected readonly modeLabelKeys = HIDE_MODE_LABEL_KEYS;
   protected readonly methods = MASK_PANO_METHODS;
-  protected readonly SHORTCUT_ROW_STEP = MODE_SHORTCUT_ROW_STEP;
 
   protected readonly session = this.#mask.panoSession;
   protected readonly guideKey = computed(() => {
@@ -199,64 +174,13 @@ export class MaskPanoOps implements AfterViewChecked {
     return b === null ? null : this.i18n.t(MASK_PANO_SAVE_BLOCK_KEYS[b]);
   });
 
-  /** 1 行に並ぶ数(並べる箱の幅から求める。測れないあいだは 4)。 */
-  protected readonly shortcutsPerRow = signal(4);
-  private readonly shortcutViewport = viewChild<ElementRef<HTMLElement>>('shortcutViewport');
-  protected readonly shortcutRowCount = computed(() => Math.ceil(HIDE_MODE_SHORTCUTS.length / this.shortcutsPerRow()));
-  protected readonly shortcutColumns = computed(() => Math.min(this.shortcutsPerRow(), HIDE_MODE_SHORTCUTS.length));
-  protected readonly shortcutsExpanded = signal(false);
-  /** 1 行のときに見せている行。選んでいるモードが変わったら、その行が見えるように送る。 */
-  protected readonly shortcutRow = linkedSignal<{ mode: MaskPanoMode | null; perRow: number }, number>({
-    source: () => ({ mode: this.session()?.mode() ?? null, perRow: this.shortcutsPerRow() }),
-    computation: ({ mode, perRow }, previous) =>
-      modeShortcutRowFor(mode === null ? null : HIDE_MODE_SHORTCUTS.indexOf(mode), perRow, previous?.value ?? null, untracked(() => this.shortcutRowCount())),
-  });
-  #wheelAt = 0;
-
-  /** 並べる箱の幅から 1 行の数を求める(窓の伸縮に追随。スペースクリアの操作パネルと同じ)。箱は @if の中なので、描き直すたびに箱が替わったかを見る。 */
-  readonly #observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.#measureShortcuts());
-  #observed: HTMLElement | null = null;
-
-  constructor() {
-    inject(DestroyRef).onDestroy(() => this.#observer?.disconnect());
-  }
-
-  ngAfterViewChecked(): void {
-    const el = this.shortcutViewport()?.nativeElement ?? null;
-    if (el === this.#observed) return;
-    this.#observed = el;
-    this.#observer?.disconnect();
-    // observe すると 1 度測りの呼び出しが来る。
-    if (el !== null) this.#observer?.observe(el);
-  }
-
-  #measureShortcuts(): void {
-    const el = this.shortcutViewport()?.nativeElement;
-    if (el === undefined) return;
-    const navShown = !this.shortcutsExpanded() && this.shortcutRowCount() > 1;
-    const panel = this.#host?.nativeElement.getBoundingClientRect().width ?? 0;
-    const next = modeShortcutsPerRow(el.clientWidth, navShown, panel > 0 ? panel : null);
-    if (next !== this.shortcutsPerRow()) this.shortcutsPerRow.set(next);
-  }
-
-  protected onShortcutWheel(event: WheelEvent): void {
-    const decision = modeShortcutWheel({ expanded: this.shortcutsExpanded(), deltaY: event.deltaY, row: this.shortcutRow(), rowCount: this.shortcutRowCount(), timeStamp: event.timeStamp, lastAt: this.#wheelAt });
-    if (decision.kind === 'ignore') return;
-    event.preventDefault();
-    if (decision.kind === 'move') {
-      this.#wheelAt = decision.at;
-      this.shortcutRow.set(decision.row);
-    }
-  }
-
-  protected moveShortcutRow(delta: number): void {
-    const next = this.shortcutRow() + delta;
-    if (next >= 0 && next < this.shortcutRowCount()) this.shortcutRow.set(next);
-  }
-
-  protected shortcutVisible(index: number): boolean {
-    return modeShortcutVisible(index, this.shortcutsPerRow(), this.shortcutRow(), this.shortcutsExpanded());
-  }
+  /** モードの欄のボタン(押せない理由は各ボタンのツールチップ)。 */
+  protected readonly shortcuts = computed<readonly ModeShortcutItem[]>(() =>
+    HIDE_MODE_SHORTCUTS.map((m) => {
+      const reason = this.modeReason(m);
+      return { id: m, icon: HIDE_MODE_ICONS[m], labelKey: HIDE_MODE_LABEL_KEYS[m], disabled: reason !== null, tip: reason === null ? null : this.i18n.t(reason) };
+    }),
+  );
 
   /** モードのボタンを押せない理由の鍵(押せれば null)。 */
   protected modeReason(mode: HideOpMode): string | null {
@@ -264,9 +188,10 @@ export class MaskPanoOps implements AfterViewChecked {
   }
 
   /** ショートカット: 押せないモードは捨てる(回転・再配置は MaskPanoMode に無い)。 */
-  protected pickMode(mode: HideOpMode): void {
-    if (this.modeReason(mode) !== null) return;
-    this.session()?.setMode(mode as MaskPanoMode);
+  protected pickMode(mode: string): void {
+    const m = HIDE_MODE_SHORTCUTS.find((x) => x === mode);
+    if (m === undefined || this.modeReason(m) !== null) return;
+    this.session()?.setMode(m as MaskPanoMode);
   }
 
   protected convert(): void {

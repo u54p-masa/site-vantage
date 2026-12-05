@@ -377,3 +377,15 @@ cases:
     implemented: true
     input: "hide-volume.ts・pano-mask-layer.ts・viewport.ts・mask-panorama-process.ts・mask-attributes.ts の原文"
     expected: "0xff8c1a は hide-volume.ts にだけあり、ほかの 2 つは MASK_OUTLINE_COLOR を import して使う(PANO_MASK_OUTLINE_COLOR は無い)。.process は font-size 12px、.mask-attributes も 12px"
+  - id: UT-9998
+    type: blackbox
+    title: "共有の部品 sv-mode-shortcuts が操作モードのショートカットの欄(格子・▲▼・すべて表示・ホイール・見せる行・押下・区切り線)を持ち、3D モデル・スペースクリア・パノラマの 2D マスクの操作パネルはそれを置いて同じ作りを持たない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/mode-shortcuts.ts の ModeShortcuts と、model3d-ops-panel.ts・hide-volume-ops-panel.ts・mask-pano-ops.ts の置き方"
+    design_ref: "detailed-design.md §14.14.7・§62.20.1・§73.22"
+    spec_file: packages/app/test/renderer/app/mode-shortcuts.test.ts
+    implemented: true
+    input: "部品を注入の文脈で作り、5 つの並び・選んだモード(属性編集 → 形状編集 → 属性編集)・▲▼・押せない姿だけの替わり・すべて表示・3 つの並び。ホイール(上・下・間隔の内・間隔の後・すべて表示)。押せる・押せないボタンの押下。部品と 3 つの操作パネルの原文"
+    expected: "a. 1 行 4 つで 2 行・列 4、選んだモードの行へ送り、▲▼ は端より先へ送らず、押せない姿だけの替わりでは送った行を動かさない。すべて表示で全部見える。3 つは 1 行・列 3 b. 送れない向きは止めず、送れる向きは止めて 1 行送り、間隔の内は止めるだけ、すべて表示では何もしない c. pick は押せるものだけ d. testid は <頭>-<id>・-prev・-next・-expand、aria-disabled・svTooltip・viewportTip・viewportTitle の結び付け、並び・CSS の値 e. 3 つの操作パネルは <sv-mode-shortcuts と testIdPrefix・(pick)・[panel]=\"hostEl\" を持ち、modeShortcutWheel・▲▼・すべて表示・格子の CSS を持たない"

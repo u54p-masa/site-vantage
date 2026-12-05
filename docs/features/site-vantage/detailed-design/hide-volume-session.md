@@ -196,10 +196,10 @@ stateDiagram-v2
 
 #### 62.20.1. 構成
 
-- 部品 `sv-hide-volume-ops-panel`(入力なし)。中身・class・CSS の値は mmview2 の `pc-hide-volume-op-body.html`・`.scss` の並びと値に、ショートカットの並べ方は `mode-shortcut-layout.ts`、プリセット・アイコンは `model3d-ui.ts`、アイコンの部品は `Model3dIcon` を共有する。
+- 部品 `sv-hide-volume-ops-panel`(入力なし)。中身・class・CSS の値は mmview2 の `pc-hide-volume-op-body.html`・`.scss` の並びと値に、操作モードのショートカットの欄は共有の部品 `sv-mode-shortcuts`(§14.14.7)、プリセット・アイコンは `model3d-ui.ts`、アイコンの部品は `Model3dIcon` を共有する。
 - 見出し(題・姿の切り替え・閉じる)は宿が持つ: 窓は移動ハンドル(§62.21.2)、埋め込みは区画の `.embed-header`(§62.21.3)。部品はスクロールする中身だけを描く。
 - 3D モデルの操作パネルを入力で切り替えて使い回さない: 行・場面のサービス・干渉チェック・関節に部品全体が結び付いていて、口を足すと両方の試験が絡む。共有するのは純関数・定数・アイコン・見た目だけ。
-- 状態はサービスの `session()` を読み、操作はサービスの口を呼ぶ。部品が持つのはショートカットの行の位置と展開だけ。
+- 状態はサービスの `session()` を読み、操作はサービスの口を呼ぶ。ショートカットの行の位置と展開は `sv-mode-shortcuts` が持ち、この部品は並び(`shortcuts`)・押せない姿・理由(`viewportTip`)を渡して `pick` を `pickMode` で受ける。
 
 #### 62.20.2. 要素と押せる条件
 
@@ -207,7 +207,7 @@ stateDiagram-v2
 
 | 要素(`data-testid`) | 条件と理由 |
 |---|---|
-| ショートカット `hide-volume-mode-<move\|rotate\|relocate\|shape\|attributes>` | 置く前は全部 `aria-disabled`、理由 `hideVolume.editor.reason.notPlaced` |
+| ショートカット `hide-volume-mode-<move\|rotate\|relocate\|shape\|attributes>`(`sv-mode-shortcuts` の `testIdPrefix="hide-volume-mode"`) | 置く前は全部 `aria-disabled`(`disabled = shortcutBlock(s) !== null`)、理由 `hideVolume.editor.reason.notPlaced` は包む要素のツールチップ(`viewportTip`) |
 | `hide-volume-mode-prev`・`-next`・`-expand` | いつも押せる(置く前も)。下に区切り線 |
 | 座標系 `hide-volume-space-site`・`-object` | `spaceShown` のときだけ(矩形・多角形とも) |
 | 移動の欄 `hide-volume-move-step`・`-move-preset`・`hide-volume-move-<x\|y\|z>-<plus\|minus>` | 移動のモード |

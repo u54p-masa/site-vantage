@@ -1,12 +1,12 @@
 // 操作パネル(機能設計 §13.10.2・§13.27、詳細設計 §14.14.7。移植元 MM `floating-panel/cad-model-float-menu.ts` と `cad/cad-model-panel-base.ts`)。モデルを選んでいるあいだ一覧の下に出す。
-// 見出し(題・ロック・表示・フローティング・閉じる。MM の埋め込みの見出し `panel-embed-split.ts` の `.embed-header`)、操作モードのショートカット(1 行に収め、右の ▲▼ と「すべて表示」で行を送る。MM §4.47)、
+// 見出し(題・ロック・表示・フローティング・閉じる。MM の埋め込みの見出し `panel-embed-split.ts` の `.embed-header`)、操作モードのショートカット(1 行に収め、右の ▲▼ と「すべて表示」で行を送る。MM §4.47。共有の部品 sv-mode-shortcuts)、
 // 座標系、モードごとの op-block(「干渉チェック」は model-collision-panel.ts の中身)、下の段(基準・自動実行・エッジ・枠・透過)、基準の知らせ、基準変位、保存の行を MM と同じ class と CSS で並べる。
 // ショートカット・座標系・op-block は変形できる(または同時変形で動かせる)ときだけ描く(MM `@if (canEdit() || canMoveRotate())`)。浮いた窓の中では見出しを窓の移動ハンドルが持つ。
 // 数値の入力は確定ごとに Model3dSceneService.commit へ写し(未保存の印)、3D 表示の外側の行列は Model3dController が場面から当て直す。
 // 再配置の設定とスケールの比の固定は Model3dUiState に置き、3D 表示の Model3dController が読む。無効のボタンは aria-disabled で表し、押下はハンドラの先頭で捨てる。
 // 変形(可動モデルの関節と寸法。詳細設計 §14.8.6)は MM `cad/cad-model-panel-base.ts` の関節の行と `floating-panel/cad-model-float-menu.ts` の変形の区画を写す。
 // 関節の定義は 3D 表示の層のロボットから Model3dUiState.joints で読み、値は記録の属性(JN_・rszeScale*_)へ確定で写す。
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injectable, computed, effect, inject, input, linkedSignal, signal, untracked } from '@angular/core';
 import { Quaternion, Vector3 } from 'three';
 import { I18nService } from '../../services/i18n.service.ts';
 import { ModelCollisionService } from '../../services/model-collision.service.ts';
@@ -20,8 +20,7 @@ import type { RelocationAxisLimit, RelocationSettings } from '../../view/model3d
 import { isUrdfMovableModel, isUrdfPrismaticInMeters, urdfResizableRows } from '../../view/model3d/urdf-attributes.ts';
 import { type UrdfJointInfo, type UrdfJointNotice, type UrdfJointRow, parseFiniteInput, urdfJointFromInput, urdfJointFromPercent, urdfJointPercent, urdfJointRow, urdfResizePatch } from '../../view/model3d/urdf-joints.ts';
 import { ConfirmRequests } from '../confirm-dialog.ts';
-import { FitTextDirective } from './fit-text.ts';
-import { MODE_SHORTCUT_ROW_STEP, modeShortcutRowFor, modeShortcutVisible, modeShortcutWheel, modeShortcutsPerRow } from './mode-shortcut-layout.ts';
+import { ModeShortcuts, type ModeShortcutItem } from '../mode-shortcuts.ts';
 import { ModelCollisionPanel } from './model-collision-panel.ts';
 import { Model3dHeadActions } from './model3d-head-actions.ts';
 import { Model3dIcon } from './model3d-icon.ts';
@@ -92,7 +91,7 @@ interface ModeShortcut {
 @Component({
   selector: 'sv-model3d-ops-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Model3dIcon, Model3dHeadActions, ModelCollisionPanel, FitTextDirective],
+  imports: [Model3dIcon, Model3dHeadActions, ModelCollisionPanel, ModeShortcuts],
   template: `
     @let r = row();
     @let mode = scene.mode();
@@ -110,30 +109,9 @@ interface ModeShortcut {
 
       <!-- 操作モードのショートカット・座標系・モードごとの入力(変形できる、または同時変形で動かせるときだけ描く。MM と同じ条件) -->
       @if (showOps()) {
-      <!-- 操作モードのショートカット(MM .mode-shortcuts)。既定は 1 行(4 つ)だけを見せ、右の ▲▼ で 1 行ずつ送る。下端の切替で全部の行を見せる高さにできる -->
-      <div class="mode-shortcuts" [class.expanded]="shortcutsExpanded()">
-        <!-- 「選べない理由」(干渉チェックの判定中など)はショートカットを包む要素のツールチップに出す -->
-        <div #shortcutViewport class="mode-shortcut-viewport" [title]="opModeTooltip() ?? ''" (wheel)="onShortcutWheel($event)">
-          <div class="mode-shortcut-grid" [style.grid-template-columns]="'repeat(' + shortcutColumns() + ', minmax(0, 1fr))'" [style.transform]="shortcutsExpanded() ? null : 'translateY(' + -shortcutRow() * SHORTCUT_ROW_STEP + 'px)'">
-            @for (m of shortcuts(); track m.id) {
-              <button type="button" class="reloc-btn mode-shortcut" [class.active]="mode === m.id" [attr.aria-pressed]="mode === m.id" [attr.aria-disabled]="m.disabled || null" [attr.tabindex]="shortcutVisible($index) ? null : -1" [attr.data-testid]="'model3d-mode-' + m.id" (click)="pickModeShortcut(m)">
-                <sv-m3d-icon class="reloc-icon" [name]="modeIcons[m.id]" />
-                <span class="mode-shortcut-label" svFitText>{{ i18n.t('model3d.ops.mode.' + m.id) }}</span>
-              </button>
-            }
-          </div>
-        </div>
-        @if (!shortcutsExpanded() && shortcutRowCount() > 1) {
-          <div class="mode-shortcut-nav">
-            <button type="button" class="icon-btn" data-testid="model3d-mode-prev" [attr.aria-label]="i18n.t('model3d.ops.shortcutPrev')" [attr.aria-disabled]="shortcutRow() === 0 || null" (click)="moveShortcutRow(-1)"><sv-m3d-icon name="shortcutPrev" /></button>
-            <button type="button" class="icon-btn" data-testid="model3d-mode-next" [attr.aria-label]="i18n.t('model3d.ops.shortcutNext')" [attr.aria-disabled]="shortcutRow() >= shortcutRowCount() - 1 || null" (click)="moveShortcutRow(1)"><sv-m3d-icon name="shortcutNext" /></button>
-          </div>
-        }
-      </div>
-      @if (shortcutRowCount() > 1) {
-        <button type="button" class="mode-shortcut-expand" data-testid="model3d-mode-expand" [attr.aria-expanded]="shortcutsExpanded()" (click)="shortcutsExpanded.set(!shortcutsExpanded())">{{ i18n.t(shortcutsExpanded() ? 'model3d.ops.shortcutCollapse' : 'model3d.ops.shortcutExpand') }}</button>
-      }
-      <hr class="mode-shortcut-divider" />
+      <!-- 操作モードのショートカット(MM .mode-shortcuts。共有の部品)。既定は 1 行(4 つ)だけを見せ、右の ▲▼ で 1 行ずつ送る。下端の切替で全部の行を見せる高さにできる。
+           「選べない理由」(干渉チェックの判定中など)はショートカットを包む要素の title に出す -->
+      <sv-mode-shortcuts testIdPrefix="model3d-mode" [items]="shortcutItems()" [active]="mode" [viewportTitle]="opModeTooltip()" [panel]="hostEl" (pick)="pickModeShortcut($event)" />
       @if (movedNotice()) {
         <!-- 操作モードが自動で変わったことの通知(同時変形を ON にして「干渉チェック」から「移動」へ)。閉じるボタンを持たず、状況の通知として読ませる -->
         <div class="row mode-moved-row" role="status" data-testid="model3d-mode-moved">{{ i18n.t('model3d.collision.opModeMoved') }}</div>
@@ -397,19 +375,7 @@ interface ModeShortcut {
     .icon-btn sv-m3d-icon { width: 14px; height: 14px; }
     .icon-btn.ghost { border-color: transparent; background: transparent; }
     .icon-btn.ghost.on { background: var(--accent-emphasis); border-color: var(--accent-emphasis); }
-    /* 操作モードのショートカット(MM .mode-shortcuts)。既定は 1 行ぶんの高さで切り、格子を送って見せる行を替える */
-    .mode-shortcuts { display: flex; gap: 4px; }
-    .mode-shortcut-viewport { flex: 1; min-width: 0; height: 44px; overflow: hidden; }
-    .mode-shortcuts.expanded .mode-shortcut-viewport { height: auto; }
-    .mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; transition: transform 0.15s ease; }
-    .mode-shortcut-nav { flex: none; display: flex; flex-direction: column; justify-content: space-between; height: 44px; }
-    .mode-shortcut-nav .icon-btn { width: 20px; height: 20px; }
-    .mode-shortcut-expand { align-self: stretch; padding: 0; font-size: 12px; color: var(--muted); background: transparent; border: none; cursor: pointer; }
-    .mode-shortcut-expand:hover { color: var(--accent); }
-    /* ショートカットの文字は 1 行に収める(収まらなければ svFitText が小さくする) */
-    .reloc-btn .mode-shortcut-label { width: 100%; white-space: nowrap; overflow: hidden; }
-    .mode-shortcut-divider { width: 100%; margin: 0; border: none; border-top: 1px solid var(--border); }
-    .mode-shortcut[aria-disabled='true'] { opacity: 0.4; cursor: default; }
+    /* 操作モードのショートカットの欄の見た目は共有の部品(mode-shortcuts.ts の MODE_SHORTCUTS_CSS)が持つ */
     /* 操作モードが自動で変わったことの通知。色は MM の .list-warn-bar と同じ固定値(ライト・ダークで同じ見え方) */
     .mode-moved-row { align-items: flex-start; padding: 4px 6px; color: #2b1a00; background: #f0b429; border-radius: 4px; line-height: 1.35; }
     .multi-count-row { justify-content: center; padding: 3px 6px; font-size: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); border-radius: 4px; }
@@ -509,7 +475,7 @@ interface ModeShortcut {
     .save-btn:hover:not([aria-disabled='true']) { background-image: linear-gradient(rgb(0 0 0 / 10%), rgb(0 0 0 / 10%)); }
     .save-btn:active:not([aria-disabled='true']) { transform: scale(0.98); filter: brightness(0.95); }
     .save-btn[aria-disabled='true'] { opacity: 0.6; cursor: default; }
-    .icon-btn:focus-visible, .axis-btn:focus-visible, .reloc-btn:focus-visible, .amount-presets button:focus-visible, .unit-toggle button:focus-visible, .mode-shortcut-expand:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
+    .icon-btn:focus-visible, .axis-btn:focus-visible, .reloc-btn:focus-visible, .amount-presets button:focus-visible, .unit-toggle button:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); outline: none; }
     .icon-btn.on:focus-visible, .amount-presets button.active:focus-visible, .unit-toggle button.active:focus-visible, .save-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--surface); outline: none; }
     .save-btn.cancel-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
   `,
@@ -522,7 +488,8 @@ export class Model3dOpsPanel {
   protected readonly ui = inject(Model3dUiState);
   protected readonly collision = inject(ModelCollisionService);
   readonly #storage = inject(Model3dStorageService);
-  readonly #host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** 宿の要素(モードの欄の 1 行の数の基準の幅を測る)。 */
+  protected readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly #settings = inject(SettingsService);
   readonly #confirm = inject(ConfirmRequests);
   readonly row = input.required<SceneRow>();
@@ -534,7 +501,6 @@ export class Model3dOpsPanel {
   protected readonly rotatePresets = ROTATE_PRESETS;
   protected readonly scaleFactorPresets = SCALE_FACTOR_PRESETS;
   protected readonly limits = LIMITS;
-  protected readonly modeIcons = MODE_ICONS;
   protected readonly pivotIcons = PIVOT_ICONS;
   protected readonly pivotLabelKeys = PIVOT_LABEL_KEYS;
   /** 倍率の欄(MM `scaleFactor`)。 */
@@ -572,27 +538,10 @@ export class Model3dOpsPanel {
     if (!this.canEdit()) return this.i18n.t('model3d.collision.modeDisabled');
     return null;
   });
-  protected readonly SHORTCUT_ROW_STEP = MODE_SHORTCUT_ROW_STEP;
-  /** 1 行に並ぶ数(並べる箱の幅から求める。測れないあいだは 4)。 */
-  protected readonly shortcutsPerRow = signal(4);
-  private readonly shortcutViewport = viewChild<ElementRef<HTMLElement>>('shortcutViewport');
-  protected readonly shortcutRowCount = computed(() => Math.ceil(this.shortcuts().length / this.shortcutsPerRow()));
-  /** 格子の列の数: 1 行の数とショートカットの数の小さいほう(1 行に全部が入る幅でも空の列を作らない)。 */
-  protected readonly shortcutColumns = computed(() => Math.min(this.shortcutsPerRow(), Math.max(1, this.shortcuts().length)));
-  /** 全部の行を見せるか(既定は 1 行)。 */
-  protected readonly shortcutsExpanded = signal(false);
-  /** 1 行のときに見せている行。選んでいるモードが変わったら、その行が見えるように送る。 */
-  protected readonly shortcutRow = linkedSignal<{ mode: OperationMode; count: number; perRow: number }, number>({
-    source: () => ({ mode: this.scene.mode(), count: this.shortcuts().length, perRow: this.shortcutsPerRow() }),
-    computation: ({ mode, perRow }, previous) =>
-      modeShortcutRowFor(
-        untracked(() => this.shortcuts()).findIndex((s) => s.id === mode),
-        perRow,
-        previous?.value ?? null,
-        untracked(() => this.shortcutRowCount()),
-      ),
-  });
-  #wheelAt = 0;
+  /** 共有のモードの欄へ渡すボタン(並び・押せない姿は shortcuts のまま。アイコンは MODE_ICONS、文言は model3d.ops.mode.<id>)。 */
+  protected readonly shortcutItems = computed<readonly ModeShortcutItem[]>(() =>
+    this.shortcuts().map((m) => ({ id: m.id, icon: MODE_ICONS[m.id], labelKey: `model3d.ops.mode.${m.id}`, disabled: m.disabled, tip: null })),
+  );
   /** 操作モードが自動で変わったことの通知(同時変形を ON にして「干渉チェック」から「移動」へ)。モードが変わる・同時変形が OFF・行が替わると下ろす。 */
   protected readonly movedNotice = signal(false);
   protected readonly pivots = computed(() => visiblePivots(this.ui.relocation().limit));
@@ -635,57 +584,17 @@ export class Model3dOpsPanel {
       this.row().id;
       untracked(() => this.movedNotice.set(false));
     });
-    // 並べる箱の幅から 1 行の数を求める(窓の伸縮に追随)。
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.#measureShortcuts());
-    effect(() => {
-      const el = this.shortcutViewport()?.nativeElement ?? null;
-      untracked(() => {
-        observer?.disconnect();
-        if (el !== null) {
-          observer?.observe(el);
-          this.#measureShortcuts();
-        }
-      });
-    });
     inject(DestroyRef).onDestroy(() => {
-      observer?.disconnect();
       for (const t of this.#jointNoticeTimers.values()) clearTimeout(t);
       this.#jointNoticeTimers.clear();
       if (this.#baseNoticeTimer !== null) clearTimeout(this.#baseNoticeTimer);
     });
   }
 
-  #measureShortcuts(): void {
-    const el = this.shortcutViewport()?.nativeElement;
-    if (el === undefined) return;
-    const navShown = !this.shortcutsExpanded() && this.shortcutRowCount() > 1;
-    const panel = this.#host.nativeElement.getBoundingClientRect().width;
-    const next = modeShortcutsPerRow(el.clientWidth, navShown, panel > 0 ? panel : null);
-    if (next !== this.shortcutsPerRow()) this.shortcutsPerRow.set(next);
-  }
-
-  /** 1 行表示のときのマウスホイール: 送れる向きのときだけ既定のスクロールを止めて 1 行送る。 */
-  protected onShortcutWheel(event: WheelEvent): void {
-    const decision = modeShortcutWheel({ expanded: this.shortcutsExpanded(), deltaY: event.deltaY, row: this.shortcutRow(), rowCount: this.shortcutRowCount(), timeStamp: event.timeStamp, lastAt: this.#wheelAt });
-    if (decision.kind === 'ignore') return;
-    event.preventDefault();
-    if (decision.kind === 'move') {
-      this.#wheelAt = decision.at;
-      this.shortcutRow.set(decision.row);
-    }
-  }
-
-  protected moveShortcutRow(delta: number): void {
-    const next = this.shortcutRow() + delta;
-    if (next >= 0 && next < this.shortcutRowCount()) this.shortcutRow.set(next);
-  }
-
-  protected shortcutVisible(index: number): boolean {
-    return modeShortcutVisible(index, this.shortcutsPerRow(), this.shortcutRow(), this.shortcutsExpanded());
-  }
-
-  protected pickModeShortcut(shortcut: ModeShortcut): void {
-    if (shortcut.disabled) return;
+  /** ショートカットの押下(共有のモードの欄の pick): 並びに無い・押せないモードは捨てる。 */
+  protected pickModeShortcut(id: string): void {
+    const shortcut = this.shortcuts().find((m) => m.id === id);
+    if (shortcut === undefined || shortcut.disabled) return;
     this.scene.setMode(shortcut.id);
   }
   /** 変形が効かない(表示中でロックを外したモデルだけ効く。REQ-107)。 */
