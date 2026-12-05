@@ -4,6 +4,11 @@ import { err, ok } from '../../../src/shared/result.ts';
 import { BridgeService } from '../../../src/renderer/services/bridge.service.ts';
 import { RADIUS_MIN_M, WORKER_GRACE_MS, lowerTierOf, roundOrigin, shrinkRadius } from '../../../src/renderer/ai/ai-run.ts';
 import type { SiteVantageBridge } from '../../../src/shared/bridge-api.ts';
+import { AiRun } from '../../../src/renderer/ai/ai-run.ts';
+import type { LabelRequest } from '../../../src/renderer/ai/label-protocol.ts';
+import { planOverlapGrid } from '../../../src/shared/overlap-grid.ts';
+import type { WinnerTable } from '../../../src/shared/overlap-table.ts';
+import type { OverlapJudge } from '../../../src/renderer/view/cloud-overlap.ts';
 import { VERSION, flush, runHarness, segmented, source, target } from './ai-run-fakes.ts';
 
 describe('UT-1780 実行の段取りと先読み 1 枚', () => {
@@ -378,5 +383,49 @@ describe('UT-W966 ai-run の段の間の取り消しと失敗の分岐', () => {
     h.w.release();
     expect((await outcome).kind).toBe('saved');
     expect(run.progress).toMatchObject({ done: 1, total: 1, finished: [1], samPrompt: 'fire extinguisher' });
+  });
+});
+
+// ---- 重なりの整理が入のとき、負けの点は写しに渡さない(詳細設計 §72.10.5。UT-9877・UT-9878) ----
+
+/** x が 0〜1 の升にある点は、別のデータセット(99)が勝つ升の負けの点になる。 */
+const LOSER_JUDGE: OverlapJudge = {
+  generation: 1,
+  grid: planOverlapGrid([{ min: [0, -1, -1], max: [1, 1, 1] }])!,
+  table: { size: 1, get: () => 99, keeps: () => false, heightsAt: () => 0xffff_ffff } as unknown as WinnerTable,
+};
+
+/** 読んだノードの点を x = 0.2・5.0・0.8・6.0 の 4 点にして実行し、ラベルの worker へ渡った node の通知を返す。 */
+async function aiNodesWithFourPoints(overlapJudge: (() => OverlapJudge | null) | undefined): Promise<Extract<LabelRequest, { type: 'node' }>[]> {
+  const h = runHarness({ targets: [target(11)] });
+  const xs = [0.2, 5.0, 0.8, 6.0];
+  const reader = { ...h.deps.reader, decode: () => Promise.resolve(ok({ points: 4, positions: new Float32Array(xs.flatMap((x) => [x, 0, 0])), colors: new Uint8Array(0), indices: null })) };
+  const outcome = await new AiRun({ ...h.deps, reader, ...(overlapJudge === undefined ? {} : { overlapJudge }) }, h.input).run();
+  expect(outcome.kind).toBe('saved');
+  return h.w.posted.filter((m): m is Extract<LabelRequest, { type: 'node' }> => m.type === 'node');
+}
+
+describe('UT-9877 重なりの整理が入のとき、写しに渡す点から負けの点が除かれ、元の番号が残る', () => {
+  it('4 点のうち負け 2 点(x = 0.2・0.8)を除いた 2 点と、その元の番号 1・3 が worker へ渡る', async () => {
+    const nodes = await aiNodesWithFourPoints(() => LOSER_JUDGE);
+    expect(nodes.length).toBeGreaterThan(0);
+    for (const m of nodes) {
+      expect([...m.positions]).toEqual([5, 0, 0, 6, 0, 0]);
+      expect([...m.indices!]).toEqual([1, 3]);
+    }
+  });
+});
+
+describe('UT-9878 重なりの整理が切(判定の口が無い・null)なら、AI のラベル付けへ点は全部渡る', () => {
+  it.each([
+    ['判定の口が無い', undefined],
+    ['判定が null', () => null],
+  ])('%s', async (_name, overlapJudge) => {
+    const nodes = await aiNodesWithFourPoints(overlapJudge);
+    expect(nodes.length).toBeGreaterThan(0);
+    for (const m of nodes) {
+      expect(m.positions).toHaveLength(12);
+      expect(m.indices).toBeNull();
+    }
   });
 });

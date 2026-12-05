@@ -15,7 +15,7 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const isPlateUuid = (v: unknown): v is string => typeof v === 'string' && UUID_RE.test(v);
 
 /**
- * インスタンスの ID: IVION のインスタンスの UUID か、bundle の記録の鍵(`bundle-` + 小文字の 16 進 32 字。統合の手順 6 の設計 §4.3)。
+ * インスタンスの ID: IVION のインスタンスの UUID か、bundle の記録の鍵(`bundle-` + 小文字の 16 進 32 字。詳細設計 §72.10.2)。
  * どちらも `[0-9a-f-]` と `bundle-` だけなので、パスに使っても外へ出ない。実行 ID(runWorkDir)は UUID のまま。
  */
 export const isPlateInstanceId = (v: unknown): v is string => typeof v === 'string' && (UUID_RE.test(v) || isBundleRecordKey(v));

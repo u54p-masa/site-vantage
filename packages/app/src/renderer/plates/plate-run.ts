@@ -51,7 +51,7 @@ export interface PlateRunDeps {
   nextRequestId(): number;
   /** 試験で差し替える(既定は setTimeout)。戻りの関数で止める。 */
   setTimer?(fn: () => void, ms: number): () => void;
-  /** 重なりの整理が入のとき、位置の推定に渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。無ければ除かない。 */
+  /** 重なりの整理が入のとき、位置の推定に渡す点から負けの点を除く判定(詳細設計 §72.10.5)。無ければ除かない。 */
   overlapJudge?(): OverlapJudge | null;
   /** worker の上限(試験で差し替える)。 */
   readonly limits?: PlateLimits;

@@ -254,7 +254,7 @@ export class BundleSession implements SiteSource {
     return { file: { kind: 'tiledMap', map }, size: entry.size };
   }
 
-  /** 点群の metadata.json(要約が中身を持つ。点群の版の求めが読む。統合の手順 6 の設計 §5.4)。該当しなければ null。 */
+  /** 点群の metadata.json(要約が中身を持つ。点群の版の求めが読む。詳細設計 §72.10.5)。該当しなければ null。 */
   #cloudMetadata(datasetId: number, ref: DataRef): Uint8Array | null {
     if (!('prefixPath' in ref) || ref.prefixPath !== CLOUD_METADATA_PATH || !Number.isSafeInteger(datasetId)) return null;
     return this.#deps.summary.datasets[datasetId - 1]?.cloud?.metadata ?? null;

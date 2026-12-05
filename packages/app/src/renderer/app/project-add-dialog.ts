@@ -92,9 +92,9 @@ export class ProjectAddDialog {
   readonly nodeId = input.required<string>();
   readonly closed = output<void>();
 
-  /** 種類のタブ。開いているサイトが持たない機能の種類(bundle の POI・3D モデル)は出さない(詳細設計 §72.7.6)。 */
+  /** 種類のタブ。開いているサイトが持たない機能の種類(bundle の POI)は出さない(詳細設計 §72.7.6)。 */
   protected readonly tabs = computed<readonly Tab[]>(() => [...this.#projects.candidateKinds(), 'related']);
-  /** 初めのタブは先頭の種類(IVION は poi。bundle はスペースクリア)。 */
+  /** 初めのタブは先頭の種類(IVION は poi。bundle は 3D モデル)。 */
   protected readonly tab = signal<Tab>(this.tabs()[0] ?? 'related');
   protected readonly filter = signal('');
   protected readonly unassigned = signal(true);

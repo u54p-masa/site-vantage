@@ -14,7 +14,7 @@
 | `src/main/bundle/bundle-session.ts` | 点群の `metadata.json` の `probe`・`fetchTo`(§72.5.3・§72.10.5) |
 | `src/main/plates/plate-paths.ts` | `isPlateInstanceId`(UUID か記録の鍵)で、置き場所のパスと削除の印が記録の鍵を受ける(§72.10.2) |
 | `src/renderer/volume/overlap-drop.ts` | `withoutOverlapLosers`(重なりの整理の負けの点を除く共通の helper。§72.10.5) |
-| `src/renderer/ai/ai-run.ts`・`bim/bim-run.ts`・`mesh/mesh-run.ts`、`src/renderer/app.config.ts` | 読んだ点を渡す `sink` で負けの点を除く。`app.config.ts` は AI・メッシュ・タイル化メッシュ・BIM の工場に判定(`overlapJudge`)を渡す |
+| `src/renderer/ai/ai-run.ts`・`bim/bim-run.ts`・`mesh/mesh-run.ts`・`plates/plate-run.ts`、`src/renderer/app.config.ts` | 読んだ点を渡す `sink` で負けの点を除く。`app.config.ts` は AI・メッシュ・タイル化メッシュ・BIM・プレートの工場に判定(`overlapJudge`)を渡す |
 | `src/renderer/services/bundle-entry.ts`・`app/viewport.ts` | コメントだけ(`physicsSite`・`canPlace` は旗を見ているので、動きは旗が真になっただけで変わる) |
 
 描画側の入口(右の区画・プロジェクトエクスプローラーの種類・ビューポートの 3D モデル)は旗だけを見ているので、画面のつなぎは変えていない(§72.10.6 の確かめ)。
@@ -56,11 +56,11 @@
 #### 72.10.5. 気を付ける所
 
 - **パノラマの無い bundle・NVD**: 区画は押せる。パノラマの一覧が空のとき、AI のラベル付けは空の一覧(FT-5088 b)、プレートは読み取りの対象が 0 件(FT-5093)で、どちらも誤りで止まらない。メッシュ(パノラマの色付け)・BIM(根拠のパノラマ)は、IVION でパノラマの無いサイトを開いたときと同じくパノラマを使う段を飛ばす。
-- **重なりの整理(§74)**: 重なりの整理が入のとき、負けの点は描かれず、計測とクリックの拾いでも飛ばされる(§74.4.4)。AI のラベル付け・メッシュ化・タイル化メッシュ・BIM が描画側の全解像度の読み(`FullResReader`)から受け取る点からも、負けの点を除く(見えている点だけが対象)。
+- **重なりの整理(§74)**: 重なりの整理が入のとき、負けの点は描かれず、計測とクリックの拾いでも飛ばされる(§74.4.4)。AI のラベル付け・メッシュ化・タイル化メッシュ・BIM・プレートが描画側の全解像度の読み(`FullResReader`)から受け取る点からも、負けの点を除く(見えている点だけが対象)。
   - 手順 6 で確かめたとき、これらの読みは負けの点を含んでいた(表示が保持しているノードの写しも、読み直したノードも、`svOverlap` の印を見ていなかった)。直した。
-  - 除くのは共通の helper `withoutOverlapLosers(node, source, judge)`(`src/renderer/volume/overlap-drop.ts`)。判定は `CloudOverlapService` が入のときの `judge()`(切・表が無ければ null)で、`app.config.ts` が各実行の依存 `overlapJudge()` に渡す。判定が null・負けが無ければノードをそのまま返す。あれば負けの点を位置・色・点の数から除いた新しいノードを返し、元の点の番号(`indices`)は保つ(ラベルの番号と合う)。元のノードの配列は書き換えない(表示が保持している配列を共有しても壊れない)。メッシュ化は点の段階とパノラマの奥行きの補いの両方で除き、読んだ点の数にも負けを数えない。
-  - プレートは点群の点を集めない(`.nvr` から探す)ので関わらない。
-  - 見本の bundle(§72.9)の既定はデータセットが 1 つなので、E2E では負けの点の除きは起きない。除きは単体試験(UT-9870〜UT-9873・UT-9880〜UT-9883)で見る。
+  - 除くのは共通の helper `withoutOverlapLosers(node, source, judge)`(`src/renderer/volume/overlap-drop.ts`)。判定は `CloudOverlapService` が入のときの `judge()`(切・表が無ければ null)で、`app.config.ts` が AI・メッシュ・タイル化メッシュ・BIM・プレートの各実行の依存 `overlapJudge()` に渡す。判定が null・負けが無ければノードをそのまま返す。あれば負けの点を位置・色・点の数から除いた新しいノードを返し、元の点の番号(`indices`)は保つ(ラベルの番号と合う)。元のノードの配列は書き換えない(表示が保持している配列を共有しても壊れない)。メッシュ化は点の段階とパノラマの奥行きの補いの両方で除き、読んだ点の数にも負けを数えない。
+  - プレートも位置の推定に全解像度の点を使うので、同じく負けの点を除く(UT-9863・UT-9864)。重なりの整理を入にすると、プレートの 3D の位置は切のときと違うことがある。
+  - 見本の bundle(§72.9)の既定はデータセットが 1 つなので、E2E では負けの点の除きは起きない。除きは単体試験(UT-9863・UT-9864・UT-9870〜UT-9873・UT-9875〜UT-9878・UT-9880〜UT-9883)で見る。
 - **点群の版**: bundle は ETag を返さない(`probe`・`fetchTo` の `etag` が null)ので、点群の版(§15.8.3)は覚えが効かず、開くたびに hierarchy.bin を全部読んで求める(覚えのファイルにも書かない。UT-9862)。正しさは変わらず遅くなるだけで、今の段では直さない(実物の bundle で遅さが問題になれば、`BundleSession` が解凍したファイルの大きさと更新の時刻から ETag の代わりを返す形を考える)。
   - 版の求めは `{ prefixPath: 'cloud/metadata.json' }` を `probe`・`fetchTo` で読む。手順 3 の `BundleSession` はこの形を引けず `notFound` を返していたので、AI のラベル付けが「点群を読めません」で止まっていた。要約が持つ `metadata.json` の中身を返すように直した(§72.5.3。UT-9874)。
 - **簡易物理の索引**: `BundleSession.datasetVersionOf` は常に null(§72.5.3)なので、main の索引の置き場所は開けず(`physicsIndexOpen` が null)書けない(`beginPut` が偽)。描画側の `PhysicsIndexCache`(§65.5.4)は読みの null と書きの偽を黙って受け、索引をディスクに残さずに開くたびにメモリで作り直す。簡易物理は動く(FT-5095)が、構築済みの索引を次に開いたときに使い回すこと(IVION の FT-4701 にあたる)は bundle ではできない。要れば `datasetVersionOf` が bundle の版(serial と zip の大きさ・更新の時刻など)を返す形を考える。
@@ -74,7 +74,7 @@
 |---|---|---|
 | AI のラベル付け・BIM | `src/main/bim/**`・AI ラベルと BIM の描画側 | 範囲は `instanceUrl` の形の鍵で `bundleScopeUrl` を通る。`siteName` は bundle の行。見つけた漏れは点群の `metadata.json`(§72.10.5)と重なりの整理の負けの点(§72.10.5)で、どちらも直した |
 | メッシュ・タイル化メッシュ | `Backend` の知らせ・`MeshService`・タイルの記録の鍵 | IVION 前提の所は無い。重なりの整理の負けの点を直した |
-| プレート | 置き場の meta の `instanceUrl`・描画側のプレートの所 | meta の `instanceUrl` は `bundleScopeUrl` で、同じ bundle なら開き直しても同じなので照らしが通る。描画側に `instanceUrl` や IVION 前提の分岐は無い。置き場所のパスだけ直した(§72.10.2) |
+| プレート | 置き場の meta の `instanceUrl`・描画側のプレートの所 | meta の `instanceUrl` は `bundleScopeUrl` で、同じ bundle なら開き直しても同じなので照らしが通る。描画側に `instanceUrl` や IVION 前提の分岐は無い。置き場所のパス(§72.10.2)と重なりの整理の負けの点(§72.10.5)を直した |
 | 3D モデル・ライブラリ・簡易物理 | main の配置の置き場所・行の ID・簡易物理の索引の置き場所 | `normalizeScopeUrl` は `bundleScopeUrl` をそのまま通し、画面にインスタンスの URL を出す所は無い。コードの直しは要らなかった(コメントだけ) |
 
 #### 72.10.7. 試験
@@ -83,7 +83,7 @@
 |---|---|---|
 | 置き場所の範囲・`Backend` の知らせ・旗 | UT-9851〜UT-9860(と、期待を直した UT-9261・UT-9303・UT-9304・UT-9307・UT-9319・UT-9321・UT-9322・UT-9346・UT-9355) | FT-5040(押せない区画が POI だけ) |
 | AI のサービス・点群の版 | UT-9861・UT-9862・UT-9874 | FT-5088・FT-5088 b |
-| 重なりの整理の負けの点 | UT-9870〜UT-9873(`withoutOverlapLosers`)・UT-9880〜UT-9883(メッシュ化) | — |
+| 重なりの整理の負けの点 | UT-9870〜UT-9873(`withoutOverlapLosers`)・UT-9877・UT-9878(AI のラベル付け)・UT-9875・UT-9876(BIM)・UT-9880〜UT-9883(メッシュ化)・UT-9863・UT-9864(プレート) | — |
 | BIM | UT-9857 | FT-5089 |
 | メッシュ化・タイル化メッシュ | UT-9880〜UT-9883 | FT-5090・FT-5091 |
 | プレート | UT-9890〜UT-9892 | FT-5092・FT-5093 |

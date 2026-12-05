@@ -17,6 +17,9 @@ import {
   type BimWorkerPort,
 } from '../../../src/renderer/bim/bim-run.ts';
 import { type FullResOptions, type FullResSource, type PlannedNode, ReadFailure } from '../../../src/renderer/volume/full-res-reader.ts';
+import { planOverlapGrid } from '../../../src/shared/overlap-grid.ts';
+import type { WinnerTable } from '../../../src/shared/overlap-table.ts';
+import type { OverlapJudge } from '../../../src/renderer/view/cloud-overlap.ts';
 
 const IDENTITY: AffineMatrix12 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const RUN_ID = '00000000-0000-4000-8000-000000000001';
@@ -86,7 +89,7 @@ interface FakeNode {
   readonly fraction: number;
 }
 
-function readerFactory(nodes: readonly FakeNode[], log: { options: FullResOptions[]; reads: number; failRead?: ResultError; holdRead?: Promise<void> }): BimReaderFactory {
+function readerFactory(nodes: readonly FakeNode[], log: { options: FullResOptions[]; reads: number; failRead?: ResultError; holdRead?: Promise<void>; xs?: readonly number[] }): BimReaderFactory {
   return (_sources, _filter, deps, signal, options) => {
     log.options.push(options);
     return {
@@ -98,9 +101,11 @@ function readerFactory(nodes: readonly FakeNode[], log: { options: FullResOption
           if (log.holdRead !== undefined) await log.holdRead;
           if (signal.aborted) throw new ReadFailure({ ok: false, reason: 'aborted' });
           if (log.failRead !== undefined) throw new ReadFailure({ ok: false, reason: 'read', error: log.failRead });
-          const ok = await deps.sink({ node: i, dataset: p.source, name: p.name, nodeMin: [0, 0, 0], points: 2, positions: new Float32Array(6), indices: null });
+          // xs があれば x だけを並べた点(y・z は 0)を渡す(重なりの整理の試験。UT-9875)。
+          const positions = log.xs === undefined ? new Float32Array(6) : new Float32Array(log.xs.flatMap((x) => [x, 0, 0]));
+          const ok = await deps.sink({ node: i, dataset: p.source, name: p.name, nodeMin: [0, 0, 0], points: positions.length / 3, positions, indices: null });
           if (!ok) throw new ReadFailure({ ok: false, reason: 'aborted' });
-          sent += 2;
+          sent += positions.length / 3;
         }
         return sent;
       },
@@ -149,10 +154,13 @@ const plainZip: LabelZip = { deflate: async (d) => d.slice(), inflate: async (d,
 
 type Script = FakeWorker['script'];
 
-function setup(nodes: readonly FakeNode[], over: { bridge?: Partial<{ [K in keyof BimRunBridge]: BimRunBridge[K] }>; input?: Partial<BimRunInput>; log?: Partial<{ failRead: ResultError; holdRead: Promise<void> }>; setTimer?: (fn: () => void, ms: number) => () => void; script?: Script } = {}) {
+function setup(
+  nodes: readonly FakeNode[],
+  over: { bridge?: Partial<{ [K in keyof BimRunBridge]: BimRunBridge[K] }>; input?: Partial<BimRunInput>; log?: Partial<{ failRead: ResultError; holdRead: Promise<void>; xs: readonly number[] }>; setTimer?: (fn: () => void, ms: number) => () => void; script?: Script; overlapJudge?: () => OverlapJudge | null } = {},
+) {
   const { bridge, calls } = makeBridge(over.bridge);
   const workers: FakeWorker[] = [];
-  const log: { options: FullResOptions[]; reads: number; failRead?: ResultError; holdRead?: Promise<void> } = { options: [], reads: 0, ...over.log };
+  const log: { options: FullResOptions[]; reads: number; failRead?: ResultError; holdRead?: Promise<void>; xs?: readonly number[] } = { options: [], reads: 0, ...over.log };
   const changed = vi.fn();
   const run = new BimRun(
     {
@@ -170,6 +178,7 @@ function setup(nodes: readonly FakeNode[], over: { bridge?: Partial<{ [K in keyo
       changed,
       createReader: readerFactory(nodes, log),
       ...(over.setTimer === undefined ? {} : { setTimer: over.setTimer }),
+      ...(over.overlapJudge === undefined ? {} : { overlapJudge: over.overlapJudge }),
     },
     { ...INPUT, ...over.input },
   );
@@ -685,5 +694,44 @@ describe('UT-2701 BimRun(join・split)は objectReadBox を範囲の箱として
     await t.run.start();
     expect(t.calls.find((c) => c.name === 'bimPrepare')!.arg).toEqual({ handle: 1, kind: 'split', id: A, plane, box, estimate: 100_000 });
     expect(t.order().slice(-2)).toEqual(['bimObjectify', 'bimCommit']);
+  });
+});
+
+// ---- 重なりの整理が入のとき、負けの点は当てはめに渡さない(詳細設計 §72.10.5。UT-9875・UT-9876) ----
+
+/** x が 0〜1 の升にある点は、別のデータセット(99)が勝つ升の負けの点になる。 */
+const LOSER_JUDGE: OverlapJudge = {
+  generation: 1,
+  grid: planOverlapGrid([{ min: [0, -1, -1], max: [1, 1, 1] }])!,
+  table: { size: 1, get: () => 99, keeps: () => false, heightsAt: () => 0xffff_ffff } as unknown as WinnerTable,
+};
+
+/** 読んだノードの点を x = 0.2・5.0・0.8・6.0 の 4 点にして実行し、worker へ渡った node の通知を返す。 */
+async function bimNodesWithFourPoints(overlapJudge: (() => OverlapJudge | null) | undefined): Promise<Extract<BimWorkerRequest, { type: 'node' }>[]> {
+  const t = setup(names(1), { log: { xs: [0.2, 5.0, 0.8, 6.0] }, ...(overlapJudge === undefined ? {} : { overlapJudge }) });
+  expect((await t.run.start()).kind).toBe('committed');
+  return t.workers[0]!.sent.filter((m): m is Extract<BimWorkerRequest, { type: 'node' }> => m.type === 'node');
+}
+
+describe('UT-9875 重なりの整理が入のとき、当てはめに渡す点から負けの点が除かれ、元の番号が残る', () => {
+  it('4 点のうち負け 2 点(x = 0.2・0.8)を除いた 2 点と、その元の番号 1・3 が worker へ渡る', async () => {
+    const nodes = await bimNodesWithFourPoints(() => LOSER_JUDGE);
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0]!.points).toBe(2);
+    expect([...nodes[0]!.positions]).toEqual([5, 0, 0, 6, 0, 0]);
+    expect([...nodes[0]!.indices!]).toEqual([1, 3]);
+  });
+});
+
+describe('UT-9876 重なりの整理が切(判定の口が無い・null)なら、BIM へ点は全部渡る', () => {
+  it.each([
+    ['判定の口が無い', undefined],
+    ['判定が null', () => null],
+  ])('%s', async (_name, overlapJudge) => {
+    const nodes = await bimNodesWithFourPoints(overlapJudge);
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0]!.points).toBe(4);
+    expect(nodes[0]!.positions).toHaveLength(12);
+    expect(nodes[0]!.indices).toBeNull();
   });
 });

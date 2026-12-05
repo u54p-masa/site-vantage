@@ -233,7 +233,7 @@ export function refKindsFor(c: SiteCapabilities): readonly RefItemKind[] {
 
 /**
  * 表示行。ノードの直下はフォルダを先、アイテムを後に並べ、展開していないフォルダの下は出さない。深さはプロジェクトの直下を 0 とする。
- * 開いているサイトが持たない機能のアイテム(bundle の POI・3D モデル)は出さない(文書には残す。詳細設計 §72.7.6)。視点と関連は機能の一覧ではないので出す。
+ * 開いているサイトが持たない機能のアイテム(bundle の POI)は出さない(文書には残す。詳細設計 §72.7.6)。視点と関連は機能の一覧ではないので出す。
  */
 export function treeRows(doc: ProjectDoc, projectId: string | null, c: SiteCapabilities = IVION_CAPABILITIES): TreeRow[] {
   if (projectId === null || nodeOf(doc, projectId) === undefined) return [];

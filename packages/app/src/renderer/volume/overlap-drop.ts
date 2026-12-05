@@ -1,5 +1,5 @@
-// 重なりの整理が入のとき、読んだノードから負けの点を除く(統合の手順 6 の設計 §5.2。AI のラベル付け・BIM の読み取りが使う)。
-// 描かない点は AI・BIM にも渡さない。除いても点の元の番号(indices)は保つので、ラベルの番号(元のノードの点の番号)と合う。
+// 重なりの整理が入のとき、読んだノードから負けの点を除く(詳細設計 §72.10.5。AI のラベル付け・BIM・メッシュ化・タイル化メッシュ・プレートが使う)。
+// 描かない点はこれらにも渡さない。除いても点の元の番号(indices)は保つので、ラベルの番号(元のノードの点の番号)と合う。
 import { OVERLAP_MARK } from '../../shared/overlap-grid.ts';
 import { type OverlapJudge, overlapPointMarks } from '../view/cloud-overlap.ts';
 import type { FullResNode, FullResSource } from './full-res-reader.ts';

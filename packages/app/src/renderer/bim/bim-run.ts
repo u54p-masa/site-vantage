@@ -35,7 +35,7 @@ export type BimReaderFactory = (sources: readonly FullResSource[], filter: NodeF
 export interface BimRunDeps {
   readonly bridge: BimRunBridge;
   readonly reader: BimRunReaderDeps;
-  /** 重なりの整理が入のときの勝ち負けの判定(bundle だけ。無い・切なら null)。入のとき、負けの点は当てはめに渡さない(統合の手順 6 の設計 §5.2)。 */
+  /** 重なりの整理が入のときの勝ち負けの判定(bundle だけ。無い・切なら null)。入のとき、負けの点は当てはめに渡さない(詳細設計 §72.10.5)。 */
   overlapJudge?(): OverlapJudge | null;
   readonly zip: LabelZip;
   /** 実行ごとに 1 本。終われば terminate。 */

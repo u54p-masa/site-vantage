@@ -349,7 +349,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 
 #### 72.7.6. bundle で使えない機能を押せなくする
 
-bundle には IVION にしか無い情報・機能(POI、地理座標、キャッシュ)が無い。AI のラベル付け・メッシュ・BIM・プレート・3D モデルの配置は、手順 3 では押せなくしていたが、統合の手順 6 で bundle でも使えるようにした(旗が真。§72.10)。bundle を開いている間は、その入口のボタンを `disabled` にして理由をツールチップに出し、プロジェクトエクスプローラーの木からその枝を外す。IVION のサイトを開いているときと、サイトを開いていないときの画面は変えない(`IVION_CAPABILITIES` は `mask` のほか全部真で、どの関数も今と同じ値を返す。`mask` は bundle だけの機能で §73.3)。main の側は、IVION にしか無い操作を `unsupported` で断る(§72.1.4・§72.6.4)ので、画面の守りが漏れても書き込みは起きない。
+bundle には IVION にしか無い情報・機能(POI、地理座標、キャッシュ)が無い。AI のラベル付け・メッシュ・BIM・プレート・3D モデルの配置は、手順 3 では押せなくしていたが、統合の手順 6 で bundle でも使えるようにした(旗が真。§72.10)。bundle を開いている間は、その入口のボタンを `disabled` にして理由をツールチップに出し、プロジェクトエクスプローラーの木からその枝を外す。IVION のサイトを開いているときと、サイトを開いていないときの画面は変えない(`IVION_CAPABILITIES` は `mask`・`overlap` のほか全部真で、どの関数も今と同じ値を返す。`mask`・`overlap` は bundle だけの機能で §73.3・§74)。main の側は、IVION にしか無い操作を `unsupported` で断る(§72.1.4・§72.6.4)ので、画面の守りが漏れても書き込みは起きない。
 
 - `SiteService.capabilities`(`Signal<SiteCapabilities>`): `siteCapabilities(開いたときの値, 入口, サイトを選んでいるか)`(`bundle-entry.ts`)。`site:open` の戻りの `capabilities` があればそれ。無い間(開く前・開いている途中・閉じた後)は、bundle の入口でサイトを開いている途中なら `BUNDLE_CAPABILITIES`(開き終える前に押せない区画が一瞬押せるようにならないため)、ほかは `IVION_CAPABILITIES`(UT-9344)。
 

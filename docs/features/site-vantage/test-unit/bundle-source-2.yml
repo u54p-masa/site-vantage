@@ -1,7 +1,7 @@
 # test-unit.yml の分割パーツ(手元の bundle を開くの続き: IVION にしか無かった機能を bundle で使う(統合の手順 6)。帯は UT-9851 から。詳細設計 §72.10)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
 # Backend の試験(UT-9851〜UT-9858)は backend-bundle.test.ts のハーネス(偽の読み取りプロセスと見本の bundle。bundle-source.yml の頭の決まり)に tiled・bim・plates の偽の口を足して見る。
-# 重なりの整理の負けの点の試験(UT-9870〜UT-9873・UT-9880〜UT-9883)は、x が 0〜1 の升を別のデータセットが勝つ手で作った判定(OverlapJudge)と、x = 0.2・5.0・0.8・6.0 の 4 点のノードで見る(1 つ目と 3 つ目が負け)。
+# 重なりの整理の負けの点の試験(UT-9863・UT-9864・UT-9870〜UT-9873・UT-9875〜UT-9878・UT-9880〜UT-9883)は、x が 0〜1 の升を別のデータセットが勝つ手で作った判定(OverlapJudge)と、x = 0.2・5.0・0.8・6.0 の 4 点のノードで見る(1 つ目と 3 つ目が負け)。
 cases:
   - id: UT-9851
     type: blackbox
@@ -147,6 +147,30 @@ cases:
     implemented: true
     input: "一時フォルダの CloudVersions を渡し、probe・fetchTo の etag が null の偽の source で siteOpened し、cloudVersion(2, [1]) を 2 回"
     expected: "どちらも { '1': { metadataSha256, hierarchySha256, octreeLength } } で、覚えのファイルと ai のフォルダはできない"
+  - id: UT-9863
+    type: blackbox
+    title: "重なりの整理が入のとき、プレートの位置の推定に渡す点から負けの点が除かれ、元の番号が残る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/plates/plate-run.ts の sink"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/plates/plate-run.test.ts
+    implemented: true
+    input: "x = 0.2・5.0・0.8・6.0 の 4 点のノードと、x が 0〜1 の升を別のデータセットが勝つ判定で、対象 1 件の実行"
+    expected: "worker へ渡る node の位置は x = 5・6 の 2 点、indices は [1, 3]"
+  - id: UT-9864
+    type: blackbox
+    title: "重なりの整理が切(判定の口が無い・null)なら、プレートの位置の推定へ点は全部渡る"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/plates/plate-run.ts の sink"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/plates/plate-run.test.ts
+    implemented: true
+    input: "UT-9863 の 4 点のノードで、判定の口を渡さない実行と、判定が null を返す実行"
+    expected: "worker へ渡る node の位置は 12 要素、indices は null"
   - id: UT-9870
     type: blackbox
     title: "重なりの整理の判定が無い・負けが無いときは、ノードをそのまま返す"
@@ -207,6 +231,54 @@ cases:
     implemented: true
     input: "見本のセッションで { prefixPath: 'cloud/metadata.json' } を probe、全体と 2 バイト目から 5 バイトを fetchTo、大きさ + 1 の fetchTo、点群の無いデータセット 2 の probe"
     expected: "probe は { size: 見本の metadata.json の大きさ, etag: null }。全体は同じバイト列で { length, sha256, etag: null, total }、部分は subarray(2, 7)。範囲の外は invalid、データセット 2 は notFound"
+  - id: UT-9875
+    type: blackbox
+    title: "重なりの整理が入のとき、BIM の当てはめに渡す点から負けの点が除かれ、元の番号が残る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/bim/bim-run.ts の BimRun(依存 overlapJudge・#sink)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/bim/bim-run.test.ts
+    implemented: true
+    input: "x = 0.2・5.0・0.8・6.0 の 4 点のノードと、x が 0〜1 の升を別のデータセットが勝つ判定で、ノード 1 つの実行"
+    expected: "結果は committed。worker へ渡る node は 1 つで points 2、位置は x = 5・6、indices は [1, 3]"
+  - id: UT-9876
+    type: blackbox
+    title: "重なりの整理が切(判定の口が無い・null)なら、BIM の当てはめへ点は全部渡る"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/bim/bim-run.ts の BimRun(依存 overlapJudge・#sink)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/bim/bim-run.test.ts
+    implemented: true
+    input: "UT-9875 の 4 点のノードで、判定の口を渡さない実行と、判定が null を返す実行"
+    expected: "worker へ渡る node は points 4、位置は 12 要素、indices は null"
+  - id: UT-9877
+    type: blackbox
+    title: "重なりの整理が入のとき、AI のラベル付けの写しに渡す点から負けの点が除かれ、元の番号が残る"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/ai-run.ts の AiRun(依存 overlapJudge・#reader の sink)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/ai/ai-run.test.ts
+    implemented: true
+    input: "x = 0.2・5.0・0.8・6.0 の 4 点のノードと、x が 0〜1 の升を別のデータセットが勝つ判定で、パノラマ 1 枚の実行"
+    expected: "結果は saved。ラベルの worker へ渡る node の位置は x = 5・6 の 2 点、indices は [1, 3]"
+  - id: UT-9878
+    type: blackbox
+    title: "重なりの整理が切(判定の口が無い・null)なら、AI のラベル付けへ点は全部渡る"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/ai/ai-run.ts の AiRun(依存 overlapJudge・#reader の sink)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/ai/ai-run.test.ts
+    implemented: true
+    input: "UT-9877 の 4 点のノードで、判定の口を渡さない実行と、判定が null を返す実行"
+    expected: "ラベルの worker へ渡る node の位置は 12 要素、indices は null"
   - id: UT-9880
     type: blackbox
     title: "重なりの整理が入のとき、メッシュ化の点の段階の負けの点は位置・色・点の数から除かれ、読んだ点の数も負けを数えない"

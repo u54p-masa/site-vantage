@@ -73,8 +73,8 @@
 | | 　18.3. I/F (L195) | 9.4KB | 口の一覧と役割の正は機能設計 §17.8。送り手の検査と Result は §3.2・§3.3 のと… |
 | | 　18.4. main (L273) | 8.0KB | 状態は idle・preparing・reading・fitting・fitted(結果を持ち保存を… |
 | | 　18.5. renderer (L315) | 11.0KB | 状態 | 持ち主 | 備考 | |
-| [detailed-design/bundle-source-2.md](detailed-design/bundle-source-2.md) | (全体) | 14.9KB | 上位は統合の手順 6 の設計(docs/integration-step6-design.md)。手… |
-| | 　72.10. IVION にしか無かった機能を bundle で使う (L3) | 14.5KB |  |
+| [detailed-design/bundle-source-2.md](detailed-design/bundle-source-2.md) | (全体) | 15.3KB | 上位は統合の手順 6 の設計(docs/integration-step6-design.md)。手… |
+| | 　72.10. IVION にしか無かった機能を bundle で使う (L3) | 15.0KB |  |
 | [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 62.5KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
 | | 72. 手元の bundle を開く (L3) | 0.4KB |  |
 | | 　72.1. サイトの読み込みの口 `SiteSource` (L7) | 4.7KB | ファイル | 中身 | |
@@ -83,7 +83,7 @@
 | | 　72.4. 作業フォルダ (L124) | 3.9KB | hierarchy.bin・octree.bin を解凍して置く所。workRoot(main が決… |
 | | 　72.5. main の側: `BundleSession` (L138) | 10.7KB | 読み取りプロセス(§72.3)への要求を、サイトの読み込みの口 SiteSource(§72.1)へ… |
 | | 　72.6. 入口の一覧と `Backend` の分岐 (L200) | 14.9KB | bundle を IVION のインスタンスと同じ入口の一覧に並べ、Backend(src/main… |
-| | 　72.7. 画面: 「bundle を開く」と bundle の行 (L287) | 15.7KB | 左パネルの入口の一覧に「bundle を開く」と bundle の行を足し、bundle の行を選ん… |
+| | 　72.7. 画面: 「bundle を開く」と bundle の行 (L287) | 15.8KB | 左パネルの入口の一覧に「bundle を開く」と bundle の行を足し、bundle の行を選ん… |
 | | 　72.8. 守り (L378) | 0.8KB | 読み取りプロセスが開くのは、main が open で渡したパスだけ(パスを決めるのは main。レ… |
 | | 　72.9. 試験用の見本の bundle (L385) | 2.4KB | e2e/fake-ivion/sample-bundle.ts の makeSampleBundle… |
 | [detailed-design/cache-delete.md](detailed-design/cache-delete.md) | (全体) | 13.3KB | 機能設計 §35 を実装の単位へ落とす。要件は §3.35(REQ-600〜REQ-605)。キャッ… |
@@ -804,7 +804,7 @@
 | | 　17.5. 分割と当てはめ (L133) | 10.3KB | 値はどれも仮置きで、§17.14 の合成の部屋と実データの 1 階分で決め直す。値は実行の記録に条件… |
 | | 　17.6. 部材のデータの型 (L215) | 3.0KB | 項目 | 中身 | |
 | | 　17.7. IFC4 と GLB への対応 (L268) | 4.2KB | スキーマは IFC4(ADD2 TC1)、単位はメートルとラジアン、座標はサイト座標とし、地理参照(… |
-| [functional-design/bundle-source.md](functional-design/bundle-source.md) | (全体) | 16.3KB | 要件 §3.78(REQ-1210〜REQ-1216・REQ-1248)を実現する。詳細設計は de… |
+| [functional-design/bundle-source.md](functional-design/bundle-source.md) | (全体) | 16.4KB | 要件 §3.78(REQ-1210〜REQ-1216・REQ-1248)を実現する。詳細設計は de… |
 | | 72. 手元の bundle を開く (L3) | 0.6KB |  |
 | | 　72.1. 構成 (L7) | 2.0KB | レンダラ ──IPC(今のまま + bundles:add・bundle:progress)── m… |
 | | 　72.2. 画面の流れ (L25) | 2.1KB | 1. bundle を開く: 左パネルの接続先とサイトの節の、入口の一覧の見出しに「bundle を… |
@@ -1862,7 +1862,7 @@
 | [test-unit/bim-residual-store.yml](test-unit/bim-residual-store.yml) | 定義 | 19 | UT-2660 〜 UT-W1422 |
 | [test-unit/bim-shared.yml](test-unit/bim-shared.yml) | 定義 | 29 | UT-2200 〜 UT-W1203 |
 | [test-unit/bim-store.yml](test-unit/bim-store.yml) | 定義 | 21 | UT-2260 〜 UT-W1222 |
-| [test-unit/bundle-source-2.yml](test-unit/bundle-source-2.yml) | 定義 | 24 | UT-9851 〜 UT-9892 |
+| [test-unit/bundle-source-2.yml](test-unit/bundle-source-2.yml) | 定義 | 30 | UT-9851 〜 UT-9892 |
 | [test-unit/bundle-source.yml](test-unit/bundle-source.yml) | 定義 | 96 | UT-9261 〜 UT-9356 |
 | [test-unit/cache-delete.yml](test-unit/cache-delete.yml) | 定義 | 11 | UT-4500 〜 UT-4550 |
 | [test-unit/cache-download.yml](test-unit/cache-download.yml) | 定義 | 29 | UT-6100 〜 UT-6155 |

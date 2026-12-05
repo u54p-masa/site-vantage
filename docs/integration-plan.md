@@ -37,7 +37,7 @@ bundle-editor のアプリ(`packages/bundle-editor-app/`)は手順 5 で消し�
 | 3 | データの入口を 2 つにする(IVION のインスタンスと、ローカルの bundle)。ビューアの読み込みの層を抽象化する | 済み(2026-11-29。設計 [integration-step3-design.md](integration-step3-design.md)、計画 [integration-step3-plan.md](integration-step3-plan.md)、ブランチ `integration-step3`)。段 1〜6(§4.6〜§4.9)。左パネルの「bundle を開く」で手元の bundle を開き、点群・パノラマ・フロアマップ・階が IVION のサイトと同じ画面に出る。E2E 9 件(FT-5035〜FT-5043)が通る。ブランチ全体のレビューを受けて直した(§4.9)。残りは、実物の bundle での確かめ(手元に無い。利用者に頼む。§4.9) |
 | 4 | 編集の機能(マスクのぼかし・切り取り、重なりの数え上げ、プレビュー、書き出し)を SiteVantage のビューアへ移植する | 段 4a〜4f は済み(4a は 2026-11-29、4b・4c・4d は 2026-11-30、4e は 2026-12-01、4f は 2026-12-02。設計 [integration-step4-design.md](integration-step4-design.md)(了承済み 2026-11-29。4c の画面の §5.11 と 4d の作りの §5.12 は 2026-11-30)、計画 [integration-step4a-plan.md](integration-step4a-plan.md)・[integration-step4b-plan.md](integration-step4b-plan.md)・[integration-step4c-plan.md](integration-step4c-plan.md)・[integration-step4d-plan.md](integration-step4d-plan.md)・[integration-step4e-plan.md](integration-step4e-plan.md)・[integration-step4f-plan.md](integration-step4f-plan.md)、ブランチ `integration-step4`)。6 つの段(4a: 区画の編集と書き出し、4b: プレビューと数え上げ、4c: 2D のマスク、4d: 重なりの整理、4e: NVD、4f: 上面図)に分けた。4a〜4f は済み。4a(§4.10): bundle を開くと右の区画「マスク」で区画を置き・整え・保存し(bundle の隣の `<名前>.mask.json`。bundle-editor と同じ形)、マスクを当てた bundle を同梱の Node と CLI で書き出せる。E2E 12 件(FT-5044〜FT-5055)が通る。4b(§4.11): main が起こすマスクのヘルパー(CLI の `mask-service`)で、行に写るパノラマの数、当たるパノラマの一覧、パノラマのプレビュー(正距円筒・キューブ)、当たる範囲の重ね表示、点群のプレビューを、区画「マスク」を開いている間(とマスクの編集のセッションの間)だけ出す。E2E 9 件(FT-5056〜FT-5064)が通る。ブランチ全体のレビューを受けて直した(§4.11)。Linux の配布物(展開済みのフォルダと AppImage)から、同梱の Node で書き出せること・数えられることを確かめた(`e2e/packaged/mask-export.spec.ts`。Windows の配布物では未。§6)。4c(§4.12): パノラマの表示で「追加 ▾」→「パノラマに描く(矩形・多角形)」からパノラマのマスク(`masks2d`)を描き・整え・保存し、一覧(3D の区画の後の「パノラマのマスク」)から描いたパノラマへ移り、書き出しとプレビュー・当たる範囲に当てる。スペースクリア・3D の区画のセッションと同時に 1 つ。E2E 7 件(FT-5065〜FT-5071)が通る。4d(§4.13): 点群の表示の吹き出しのチェック「重なりの整理」(bundle のときだけ。既定は入、アプリ全体で 1 つ)で、データセットの点群が重なる所を 5 cm の升ごとに 1 つのデータセットに決め、ほかの点を描かない(表示だけ)。数えるのは読み取りプロセスの worker スレッド(bundle-editor から移した本体)、点の印はレンダラ。結果は bundle の隣の `.overlap.bin`(bundle-editor と同じ形)。E2E 7 件(FT-5072〜FT-5078)が通る。段 4e(NVD)・4f(上面図)を 2026-12-01 に足した(設計 §5.13・§5.14)。4e(§4.14): 「bundle を開く」で NVD(`.nvd`。中身で見分ける)を開き、階 0 のサイトとして見せ、マスクと重なりの整理を bundle と同じに使い、`<名前>_masked.nvd` へ書き出す(結果の行に注記と「この NVD を開く」)。E2E 5 件(FT-5079〜FT-5083)が通る。4f(§4.15): 占有地図の無いデータセット(NVD のほとんど、地図の無い bundle のデータセット)で、読み取りプロセスの worker スレッドが開いた後に点群から上面図(白黒。bundle-editor から移した計算)を 1 つずつ作り、占有地図と同じ道で地図のペインに出す(レンダラは変えない。NVD の地図のペインは「地図がありません」から上面図になった)。E2E 4 件(FT-5084〜FT-5087)が通る。残りはブランチ全体の確かめ |
 | 5 | bundle-editor のアプリの部分を消し、設計書を 1 つにまとめる | 済み(2026-12-04。計画 [integration-step5-plan.md](integration-step5-plan.md)、ブランチ `integration-step4`)。§4.16。`packages/bundle-editor-app/` を消し、直下の workspace を core・cli の 2 つにした。階と地図の読み手の試験を core へ移した。設計書は SiteVantage のアプリと、bundle-editor の core・CLI の 2 つにした(bundle-editor の設計書・試験からアプリの部分を抜いた)。残りは、書き直した総合試験 7 件を流すこと(§6) |
-| 6 | IVION にしか無かった機能のうち、手元で動くもの(AI のラベル付け・メッシュ化とタイル化メッシュ・BIM・プレート・3D モデルの配置とライブラリと簡易物理)を bundle でも使えるようにする | 済み(2026-12-05。設計 [integration-step6-design.md](integration-step6-design.md)、計画 [integration-step6-plan.md](integration-step6-plan.md)、ブランチ `integration-step6`)。§4.17。bundle(NVD を含む)を開いているとき、6 つの機能が IVION のサイトと同じ操作で動き、結果は bundle の記録の鍵ごとに手元に残る。bundle で押せないのは POI・地理座標・キャッシュだけになった。E2E 9 件(FT-5088・FT-5088 b・FT-5089〜FT-5095)と書き直した FT-5040 が通る。残りは、POI と地理座標を bundle で使うか、bundle での簡易物理の索引と点群の版の覚え(§6) |
+| 6 | IVION にしか無かった機能のうち、手元で動くもの(AI のラベル付け・メッシュ化とタイル化メッシュ・BIM・プレート・3D モデルの配置とライブラリと簡易物理)を bundle でも使えるようにする | 済み(2026-12-05。設計 [integration-step6-design.md](integration-step6-design.md)、計画 [integration-step6-plan.md](integration-step6-plan.md)、ブランチ `integration-step6`)。§4.17。bundle(NVD を含む)を開いているとき、6 つの機能が IVION のサイトと同じ操作で動き、結果は bundle の記録の鍵ごとに手元に残る。bundle で押せないのは POI・地理座標・キャッシュだけになった。E2E 9 件(FT-5088・FT-5088 b・FT-5089〜FT-5095)と書き直した FT-5040 が通る。ブランチ全体の最後のレビューの指摘(Important 1 件・Minor 4 件)を直した(§4.17)。残りは、POI と地理座標を bundle で使うか、bundle での簡易物理の索引と点群の版の覚え(§6) |
 
 ## 4. 手順 1〜6 の記録と残り
 
@@ -636,7 +636,15 @@ E2E(devcontainer、Electron は SwiftShader、試験の口つきのビルド。�
 **確かめで見つけて直したもの**(設計 §5.2・§5.4):
 
 - `BundleSession` が点群の `metadata.json`(`{ prefixPath: 'cloud/metadata.json' }`)を引けず `notFound` を返していたので、AI のラベル付けが「点群を読めません」で止まっていた(タスク 1 の偽の source では見えなかった)。要約の中身を返すように直した(UT-9874。タスク 2。`bundle-session.ts` はタスク 2 の範囲の外だが、作る人が受けた)。
-- 重なりの整理が入のとき、AI のラベル付け・メッシュ化・タイル化メッシュ・BIM の全解像度の読みに負けの点が入っていた(表示が保持しているノードの写しも、読み直したノードも、`svOverlap` の印を見ていなかった)。AI・メッシュ・タイル化メッシュ・BIM の点から負けの点を除く。除くのは共通の helper `withoutOverlapLosers`(`packages/app/src/renderer/volume/overlap-drop.ts`)で、点の元の番号は保つ。`app.config.ts` が各工場に判定を渡す(タスク 2・3。UT-9870〜UT-9873・UT-9880〜UT-9883)。タスク 2 と 3 で同じ除き方を 2 か所に書いたので、1 つにまとめる直し(fix round 1)を別に流している。
+- 重なりの整理が入のとき、AI のラベル付け・メッシュ化・タイル化メッシュ・BIM の全解像度の読みに負けの点が入っていた(表示が保持しているノードの写しも、読み直したノードも、`svOverlap` の印を見ていなかった)。AI・メッシュ・タイル化メッシュ・BIM・プレートの点から負けの点を除く。除くのは共通の helper `withoutOverlapLosers`(`packages/app/src/renderer/volume/overlap-drop.ts`)で、点の元の番号は保つ。`app.config.ts` が各工場に判定を渡す(タスク 2・3。UT-9870〜UT-9873・UT-9880〜UT-9883)。タスク 2 と 3 で同じ除き方を 2 か所に書いたので、fix round 1 で 1 つにまとめ、プレートの位置の推定も同じく負けの点を除くようにした(UT-9863・UT-9864)。重なりの整理を入にすると、プレートの 3D の位置は切のときと違うことがある。
+
+**最後のレビューで直したもの**(`.superpowers/sdd/integration-step6-plan/final-review.md`):
+
+- I1: 文書がプレートを負けの点の除きの外としていた(fix round 1 の前のまま)。詳細設計 §72.10.1・§72.10.5・§72.10.6・§72.10.7、§74.4.4、機能設計 §72.3、設計 §9、この節を直し、`test-unit/bundle-source-2.yml` に UT-9863・UT-9864 を足した。
+- M1: 古いコメントと文(「bundle の POI・3D モデル」「bundle はスペースクリア」「簡易物理は bundle で null」「`IVION_CAPABILITIES` は `mask` のほか全部真」)を直した。
+- M2: コードと試験のコメントが `統合の手順 6 の設計 §5.x` を指していたのを、詳細設計 §72.10.2・§72.10.5 に替えた。
+- M3: AiRun・BimRun の `sink` が負けの点を除くことを見る単体試験 UT-9875〜UT-9878 を足した。
+- M4: `#openBundle` は `listDatasets` を読んでからサービスへ知らせる(IVION と同じ順)。
 
 **試験**(作る人の報告のまま。ブランチ全体を通した確かめは fix round 1 の後):
 
@@ -684,8 +692,16 @@ rvc の `main` にだけあるコミット(201 件)は、上のパスに触れ�
   - **bundle での簡易物理の索引と点群の版の覚え**: bundle は点群の版(`datasetVersionOf`)も ETag も返さないので、簡易物理の索引はディスクに残らず開くたびにメモリで作り直し、点群の版は開くたびに hierarchy.bin を全部読んで求める(詳細設計 §72.10.5)。正しさは変わらず遅くなるだけ。実物の bundle で遅さが問題になれば、`BundleSession` が解凍したファイルの大きさと更新の時刻(または serial と zip の大きさ・更新の時刻)から版を返す形を考える。
   - **環境**: `/workspace` の `packages/app/inference/.venv` の editable の `.pth` が、無いパス `/workspace/site-vantage/inference/src` を指している(手順 6 で見つけた)。推論の部品の面張り・BIM が「非対応」になる。`.venv` を作り直す(`npm run test:inference` が作る)か `.pth` を `packages/app/inference/src` へ直す。
   - 実物の bundle(GB 級)で 6 つの機能を流していない(見本の bundle は小さい。データセットが 1 つなので、重なりの整理の負けの点の除きも E2E では起きない)。
-  - 描画側のコードのコメントに、bundle は 3D モデルを使えないという古い文が残る: `src/renderer/app.config.ts` の簡易物理のサイトの鍵の所、`src/shared/project-tree.ts` の `treeRows` の説明、`src/renderer/app/project-add-dialog.ts` の種類のタブの説明(文書だけのタスク 6 では直していない)。
-  - タスクのレビューで後に回した小さな指摘: `watchTraffic` が見張りを外さない・つながる前のソケットも数える、`#openBundle` がサービスへ知らせた後に `try` の外で `listDatasets` を読む、UT-9856・UT-9858 の期待がゆるい、FT-5093 が間接、FT-5095 の「落ちて止まる」が弱い(床 + 0.02 に置いた箱)、重なりの整理が入のときメッシュ化の進み具合が 1 に届かないことがある、1 つの実行の中でノードごとの判定が表の世代を混ぜうる、試験の `plateBundle` が見本の zip の作り方と重なる。
+  - 簡易物理の索引は重なりの整理の負けの点を除かない(索引の鍵に入切が無い)。
+  - タスクのレビューで後に回した小さな指摘: UT-9856・UT-9858 の期待がゆるい。
+  - 最後のレビューで後に回した指摘(`final-review.md` の M5〜M11):
+    - M5: 重なりの整理が入のとき、メッシュ化の読みの段の進みが 1 に届かない(`#readPoints` が残した点だけを数える)。進みには `node.points` を数える。
+    - M6: AI・BIM・メッシュ・プレートの `sink` がノードごとに判定を引き直すので、1 つの実行の中で表の世代が混ざりうる。実行の初めに 1 回だけ取る。
+    - M7: E2E でサイトを bundle の zip に詰める処理(`plateBundle` ほか)が 4 か所に重なり、偽の推論の導入と起こし方が 3 通り、`mainHook` が二重。`sample-bundle.ts` と `support/bundle.ts` にまとめる。
+    - M8: `watchTraffic` がつながる前の(宛先が null の)ソケットも違反に数えうる・見張りを外さない。少し待ち直してから判定し、`stop()` を足す。
+    - M9: FT-5093 が対象 0 件を `plateRun === null` から間接に見るだけで通信も見ない。FT-5095 の「落ちて止まる」が弱い(床 + 0.02 に置いた箱)。`as never` のキャストがある。
+    - M10: `backend-bundle.test.ts` の `not.toBeInstanceOf(BundleSession)` が緩い。`toBeInstanceOf(SiteSession)` にする。
+    - M11: `FT-5088 b`(番号 + b)の id は yml では初めて。道具が嫌うなら FT-5088 の手順へ畳む。
 - **手順 5 から残したもの**(§4.16。各タスクと全体のレビューで後に回した小さな指摘を含む):
   - 書き直した総合試験 ST-68・ST-77・ST-100・ST-104・ST-109・ST-111・ST-123 を流していない(結果は `untested`)。
   - bundle-editor の `diagrams/bundle-editor-components.png` は画素を手で直した。drawio のある所で `.drawio` から書き出し直す。

@@ -87,7 +87,7 @@ import { viewPresetPort } from './services/view-preset-ports.ts';
 import type { Object3D } from 'three';
 import type { OverlapJudge } from './view/cloud-overlap.ts';
 
-/** 重なりの整理が入のときだけ判定を返す(AI・プレート・BIM・メッシュ・タイル化メッシュが負けの点を除くのに共通で使う。統合の手順 6 の設計 §5.2)。 */
+/** 重なりの整理が入のときだけ判定を返す(AI・プレート・BIM・メッシュ・タイル化メッシュが負けの点を除くのに共通で使う。詳細設計 §72.10.5)。 */
 const overlapJudgeOf = (overlap: CloudOverlapService) => (): OverlapJudge | null => (overlap.enabled() ? overlap.judge() : null);
 
 export const appConfig: ApplicationConfig = {
@@ -576,7 +576,7 @@ export const appConfig: ApplicationConfig = {
                       signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
                     }),
                 },
-                // 重なりの整理が入のとき、写しに渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
+                // 重なりの整理が入のとき、写しに渡す点から負けの点を除く判定(詳細設計 §72.10.5)。
                 overlapJudge: overlapJudgeOf(overlap),
                 createWorker: () => new Worker(new URL('./ai/label.worker.ts', import.meta.url), { type: 'module' }),
                 workRoot: () => navigator.storage.getDirectory(),
@@ -630,7 +630,7 @@ export const appConfig: ApplicationConfig = {
             const t = setTimeout(resolve, ms);
             signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
           });
-        // 重なりの整理が入のとき、メッシュ化に渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
+        // 重なりの整理が入のとき、メッシュ化に渡す点から負けの点を除く判定(詳細設計 §72.10.5)。
         const overlap = inject(CloudOverlapService);
         const overlapJudge = overlapJudgeOf(overlap);
         const readerDeps = (view: ReaderView): Omit<FullResDeps, 'sink' | 'progress'> => ({
@@ -731,7 +731,7 @@ export const appConfig: ApplicationConfig = {
               {
                 bridge: api,
                 reader: readerDeps(view),
-                // 重なりの整理が入のとき、当てはめに渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
+                // 重なりの整理が入のとき、当てはめに渡す点から負けの点を除く判定(詳細設計 §72.10.5)。
                 overlapJudge: overlapJudgeOf(overlap),
                 zip: streamZip,
                 createWorker: () => new Worker(new URL('./bim/bim.worker.ts', import.meta.url), { type: 'module' }),
@@ -786,7 +786,7 @@ export const appConfig: ApplicationConfig = {
             const t = setTimeout(resolve, ms);
             signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
           });
-        // 重なりの整理が入のとき、メッシュ化に渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
+        // 重なりの整理が入のとき、メッシュ化に渡す点から負けの点を除く判定(詳細設計 §72.10.5)。
         const overlap = inject(CloudOverlapService);
         const overlapJudge = overlapJudgeOf(overlap);
         const readerDeps = (view: ReaderView): Omit<FullResDeps, 'sink' | 'progress'> => ({
@@ -909,7 +909,7 @@ export const appConfig: ApplicationConfig = {
                       signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
                     }),
                 },
-                // 重なりの整理が入のとき、位置の推定に渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
+                // 重なりの整理が入のとき、位置の推定に渡す点から負けの点を除く判定(詳細設計 §72.10.5)。
                 overlapJudge: overlapJudgeOf(overlap),
                 createWorker: () => new Worker(new URL('./plates/plate.worker.ts', import.meta.url), { type: 'module' }),
                 nextRequestId: () => requestId++,
@@ -1050,7 +1050,7 @@ export const appConfig: ApplicationConfig = {
         const service = new ModelPhysicsService({
           settings: inject(SettingsService),
           crop: { settled: () => crop.settled(), box: () => crop.box() },
-          // 簡易物理のサイトの鍵も記録の鍵(詳細設計 §72.7.4)。3D モデルを使えないサイト(bundle)では null(§72.7.6)。
+          // 簡易物理のサイトの鍵も記録の鍵(詳細設計 §72.7.4)。3D モデルを使えないサイト(旗 `model3d` が偽)では null(§72.7.6)。bundle も使える(§72.10)。
           site: () => physicsSite(site.openHandle(), site.settingsKey(), site.selectedSite(), site.capabilities()),
           sources: () => site.volumeSources(),
           clouds: () => site.physicsClouds(),

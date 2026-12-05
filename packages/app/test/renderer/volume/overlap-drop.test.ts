@@ -1,4 +1,4 @@
-// 重なりの整理が入のとき、AI のラベル付け・BIM の読み取りに渡す点から負けの点を除く(統合の手順 6 の設計 §5.2。UT-9870〜UT-9873)。
+// 重なりの整理が入のとき、AI のラベル付け・BIM・メッシュ化・プレートに渡す点から負けの点を除く(詳細設計 §72.10.5。UT-9870〜UT-9873)。
 import { describe, expect, it } from 'vitest';
 import type { AffineMatrix12 } from '../../../src/shared/bridge-api.ts';
 import { planOverlapGrid } from '../../../src/shared/overlap-grid.ts';

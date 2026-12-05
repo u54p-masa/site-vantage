@@ -136,7 +136,7 @@ describe('UT-9290 listDatasets は 1 件。openDataset は解凍が済んでか�
   });
 });
 
-describe('UT-9874 点群の metadata.json の probe・fetchTo は要約の中身を返す(点群の版の求めが読む。統合の手順 6 の設計 §5.4)', () => {
+describe('UT-9874 点群の metadata.json の probe・fetchTo は要約の中身を返す(点群の版の求めが読む。詳細設計 §72.10.5)', () => {
   it('大きさ・範囲の読み・外の範囲(invalid)・点群の無いデータセット(notFound)', async () => {
     const { session } = await openSession();
     const metadata = file('cloud/metadata.json');

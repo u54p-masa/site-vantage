@@ -994,8 +994,10 @@ export class Backend implements IpcHandlers, SiteScopes {
     this.#volumeTarget = { handle, instanceId: recordKey, siteId: BUNDLE_SITE_ID };
     // 置き場所の範囲は記録の鍵から決める(通信しない URL。詳細設計 §72.10)。IVION のサイトと同じく全部のサービスと 3D モデルの聞き手に知らせる。
     this.#scope = { instanceUrl: bundleScopeUrl(recordKey), siteId: BUNDLE_SITE_ID };
+    // datasets は IVION と同じく、サービスへ知らせる前に得る。
+    const datasets = await s.listDatasets();
     this.#emitSite({ handle, scope: this.#scope });
-    return { handle, datasets: await s.listDatasets(), recordKey, capabilities: BUNDLE_CAPABILITIES };
+    return { handle, datasets, recordKey, capabilities: BUNDLE_CAPABILITIES };
   }
 
   #newSession(client: IvionClient, instanceId: string, siteId: number, gate: ReadGate, openGate: ReadGate, offline: OfflineStore | null): SiteSession {

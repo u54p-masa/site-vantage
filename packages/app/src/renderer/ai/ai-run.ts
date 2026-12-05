@@ -30,7 +30,7 @@ export type AiRunReaderDeps = Omit<FullResDeps, 'sink' | 'progress'>;
 export interface AiRunDeps {
   readonly bridge: AiRunBridge;
   readonly reader: AiRunReaderDeps;
-  /** 重なりの整理が入のときの勝ち負けの判定(bundle だけ。無い・切なら null)。入のとき、負けの点は写しに渡さない(統合の手順 6 の設計 §5.2)。 */
+  /** 重なりの整理が入のときの勝ち負けの判定(bundle だけ。無い・切なら null)。入のとき、負けの点は写しに渡さない(詳細設計 §72.10.5)。 */
   overlapJudge?(): OverlapJudge | null;
   /** 実行ごとに 1 本作り、終われば terminate する。 */
   createWorker(): LabelWorkerPort;
