@@ -2,7 +2,7 @@
 // 式は bundle-editor の placement.ts・handles.ts・mask-ops.ts・pano-mask-raster.ts・mask-list.ts から写し、次の 3 点だけ変える:
 // 経度はドラッグの間ずっと連続の値で読む(継ぎ目で 360° 飛ばない)、矩形の隅・辺は幅 0.2° で止める(反転しない)、
 // 中点の追加は 64 点を守る。形の確かめは maskPanoProblem(§73.18.2)に揃える。
-import type { Mask2dShape, Point2 } from './be-core.ts';
+import { unwrapLongitudes, type Mask2dShape, type Point2 } from './be-core.ts';
 import { MASK_PANO_MAX_POINTS, MASK_PANO_MIN_POINTS, MASK_PANO_MIN_SPAN_DEG, maskPanoProblem, type MaskPanoProblem } from './mask-pano.ts';
 
 type RectShape = Extract<Mask2dShape, { type: 'rect' }>;
@@ -20,9 +20,9 @@ export function wrapLonHigh(lon: number): number {
   return lon - 360 * Math.ceil((lon - 180) / 360);
 }
 
-/** 2 つの経度の差(短い方の弧。−180〜180)。 */
+/** 2 つの経度の差(短い方の弧。(−180, 180])。ちょうど反対の向きは core の wrapDelta と同じく東(+180)に取る(§73.19.1)。 */
 export function lonDelta(from: number, to: number): number {
-  return ((((to - from + 540) % 360) + 360) % 360) - 180;
+  return 180 - ((((from - to + 180) % 360) + 360) % 360);
 }
 
 const clampLat = (lat: number): number => Math.max(-90, Math.min(90, lat));
@@ -156,9 +156,9 @@ function dragPolygon(s: PolygonShape, handle: MaskPanoHandle, dLat: number, dLon
   return 'rejected' in result ? result : { ...result, inserted: handle.index + 1 };
 }
 
-/** 多角形の頂点を除く。3 点なら除けない(tooFew)。矩形はそのまま。 */
+/** 多角形の頂点を除く。3 点なら除けない(tooFew)。矩形と、頂点の番号に無い index(範囲の外・整数でない)は形をそのまま返す。 */
 export function removeVertex(shape: Mask2dShape, index: number): Mask2dShape | { rejected: 'tooFew' } {
-  if (shape.type !== 'polygon') return shape;
+  if (shape.type !== 'polygon' || !Number.isInteger(index) || index < 0 || index >= shape.points.length) return shape;
   if (shape.points.length <= MASK_PANO_MIN_POINTS) return { rejected: 'tooFew' };
   return { type: 'polygon', points: shape.points.filter((_, i) => i !== index) };
 }
@@ -219,22 +219,12 @@ function splitContinuous(p: Point2, q: Point2): Point2[] {
   return out;
 }
 
-/** マスクの中心([緯度, 経度])。±180° を跨ぐ矩形は継ぎ目の側の中心。多角形は経度をほどいてから平均する。 */
+/** マスクの中心([緯度, 経度])。±180° を跨ぐ矩形は継ぎ目の側の中心。多角形は経度を core の unwrapLongitudes でほどいてから平均する。 */
 export function centerOf(shape: Mask2dShape): Point2 {
   if (shape.type === 'rect') return [(shape.latMin + shape.latMax) / 2, wrapLonHigh(shape.lonMin + rectLonSpan(shape) / 2)];
-  let prev = shape.points[0]?.[1] ?? 0;
-  let sumLon = 0;
-  let sumLat = 0;
-  for (const p of shape.points) {
-    let lon = p[1];
-    while (lon - prev > 180) lon -= 360;
-    while (lon - prev < -180) lon += 360;
-    prev = lon;
-    sumLon += lon;
-    sumLat += p[0];
-  }
-  const n = shape.points.length;
-  return [sumLat / n, wrapLonHigh(sumLon / n)];
+  const pts = unwrapLongitudes(shape.points);
+  const n = pts.length;
+  return [pts.reduce((a, p) => a + p[0], 0) / n, wrapLonHigh(pts.reduce((a, p) => a + p[1], 0) / n)];
 }
 
 /** 一覧・名前欄の表示名: 名前があればそれ、無ければ「パノラマのマスク N」(N = 並びの番号 + 1)。 */

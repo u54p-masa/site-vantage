@@ -605,7 +605,7 @@ describe('UT-9646 preview に添える 2D のマスクは main が確かめ直�
       [SENT('m'), SENT('m')],
       [SENT('m', { shape: null })],
       [SENT('m', { panorama: 3 })],
-      [SENT('m', { shape: { type: 'rect', latMin: 0, latMax: 0.1, lonMin: 0, lonMax: 5 } })],
+      [SENT('m', { shape: { type: 'rect', latMin: 1, latMax: 0, lonMin: 0, lonMax: 5 } })],
       [SENT('m', { shape: { type: 'polygon', points: [[0, 0], [1, 1]] } })],
       [SENT('m', { shape: { type: 'polygon', points: [[0, 0], [10, 10], [10, 0], [0, 10]] } })],
       [SENT('m', { panorama: { method: 'nope' } })],
@@ -613,6 +613,13 @@ describe('UT-9646 preview に添える 2D のマスクは main が確かめ直�
     ];
     for (const bad of bads) expect(await kindOf(w.backend.preview(1, P, [A], bad)), JSON.stringify(bad)?.slice(0, 80)).toBe('invalidArgument');
     expect(w.hosts).toHaveLength(0);
+  });
+  it('UT-9994 b. 64 点・0.2° の決まりに外れる古い形(書き出しは当てる)はプレビューにも渡す', async () => {
+    const w = world();
+    const narrow = SENT('n', { shape: { type: 'rect', latMin: 0, latMax: 0.1, lonMin: 0, lonMax: 5 } });
+    const many = SENT('k', { shape: { type: 'polygon', points: Array.from({ length: 65 }, (_, i) => [Math.sin((i / 65) * 2 * Math.PI) * 5, Math.cos((i / 65) * 2 * Math.PI) * 5]) } });
+    void w.backend.preview(1, P, [A], [narrow, many]);
+    expect(w.host().previews[0]!.args.masks2d.map((m) => (m as { id: string }).id)).toEqual(['n', 'k']);
   });
   it('UT-9646 b. 添えた target は無視して地点の target を付ける', () => {
     const w = world();

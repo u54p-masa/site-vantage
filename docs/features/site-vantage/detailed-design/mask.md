@@ -269,7 +269,7 @@ core の局所 (a, b, w)(水平はサイト座標)は、どの向きも「面の
 
 #### 73.6.1. 輪郭の層
 
-- viewport は `HideVolumeLayer` をもう 1 つ持つ: `groupName: MASK_OUTLINE_GROUP_NAME`(`'sv-mask-outline'`)、`fillGroupName: MASK_FILL_GROUP_NAME`(`'sv-mask-fill'`)、`color: MASK_OUTLINE_COLOR`(橙 `0xff8c1a`。スペースクリアの水色・マゼンタ・黄と見分けがつく色)。
+- viewport は `HideVolumeLayer` をもう 1 つ持つ: `groupName: MASK_OUTLINE_GROUP_NAME`(`'sv-mask-outline'`)、`fillGroupName: MASK_FILL_GROUP_NAME`(`'sv-mask-fill'`)、`color: MASK_OUTLINE_COLOR`(橙 `0xff8c1a`。スペースクリアの水色・マゼンタ・黄と見分けがつく色。値は `view/hide-volume.ts` が持ち、写真の上のパノラマのマスクの層(§73.23.5)も同じ定数を読む)。
 - 渡す状態は `maskOutlineState(rows, outlined, hoverId, session, guestKey, fill)`: `volumes` は `rows` のうち `shape` が null でない行(一覧の順。`{ id, 姿勢, vertices, bottom, top }`)、`outlined`・`hoverId` は `MaskService` の値、`session` は客が `'mask'` のときだけ `hideOutlineSession(session, false)`(置いた後の形。置く前・客が別・客がいないなら null)、`fill` はスペースクリアと同じ設定 `panels.hideVolume.fill`。viewport の effect が、これらの signal の変化で `update` して描き直す。
 - 描く直前の `setView`(プライマリの切り取りと線の解像度)と `setTopFill`(高さのドラッグ中の上面)は、スペースクリアの層と同じ値を、別の `beforeEachRender` で当てる。
 - サブの 3D ペイン(`pane-3d.ts`): `Pane3dHost.maskOutline()` を足し、スペースクリアの層と同じく、描く物(`only`)に群を足して `before` で `pushView`、`after` で `popView` する。

@@ -17,15 +17,22 @@ export function screenToLatLon(cam: CloudCamera, pano: PanoPose, x: number, y: n
   return [lat, lon];
 }
 
-/** パノラマの緯度・経度の方向が写る画面の px。カメラの後ろ(奥行き 0 以下)は null。方向だけを使う(視点からその向きの単位の距離の点を写す)。 */
+/** 写す向きの奥行きの下限(単位の距離の点。カメラの面に近い向きは px が桁外れに大きくなるので写さない)。 */
+const LAT_LON_MIN_DEPTH = 1e-3;
+
+/**
+ * パノラマの緯度・経度の方向が写る画面の px。方向だけを使う(視点からその向きの単位の距離の点を写す)。
+ * カメラの後ろとカメラの面に近い向き(奥行き 1e-3 以下)、平行投影のカメラ(方向だけでは位置が決まらない)は null(§73.19.4)。
+ */
 export function latLonToScreen(cam: CloudCamera, pano: PanoPose, p: Point2, w: number, h: number): [number, number] | null {
+  if (cam.orthoMpp !== undefined) return null;
   const lat = p[0] * DEG;
   const lon = p[1] * DEG;
   const local: [number, number, number] = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)];
   const d = rotateByQuat(pano.quaternion, local);
   const site: [number, number, number] = [cam.position[0] + d[0], cam.position[1] + d[1], cam.position[2] + d[2]];
   const s = projectToScreen(cam, site, w, h);
-  return s.depth > 0 ? [s.x, s.y] : null;
+  return s.depth > LAT_LON_MIN_DEPTH ? [s.x, s.y] : null;
 }
 
 /** 撮影位置から緯度・経度の方向へ 1 m の点(サイトの座標)。PanoViewService.open の target に渡し、その向きを見る(詳細設計 §73.21.5)。 */

@@ -1,9 +1,10 @@
-// パノラマの 2D マスクの形の操作(詳細設計 §73.19。単体試験仕様 test-unit/mask-7.yml の UT-9649〜UT-9655)。
+// パノラマの 2D マスクの形の操作(詳細設計 §73.19。単体試験仕様 test-unit/mask-7.yml の UT-9649〜UT-9655、mask-8.yml の UT-9990)。
 import { describe, expect, it } from 'vitest';
 import { MASK_PANO_MAX_POINTS, maskPanoProblem } from '../../src/shared/mask-pano.ts';
 import {
   centerOf,
   dragMaskPano,
+  lonDelta,
   maskPanoDisplayName,
   maskPanoHandles,
   nextMaskPanoNumber,
@@ -12,7 +13,7 @@ import {
   rectToPolygon,
   removeVertex,
 } from '../../src/shared/mask-pano-shape.ts';
-import { mask2dContains, normalizeMask2dShape, type Mask2dShape, type Point2 } from '../../src/shared/be-core.ts';
+import { mask2dContains, normalizeMask2dShape, unwrapLongitudes, type Mask2dShape, type Point2 } from '../../src/shared/be-core.ts';
 
 type Rect = Extract<Mask2dShape, { type: 'rect' }>;
 type Poly = Extract<Mask2dShape, { type: 'polygon' }>;
@@ -205,5 +206,37 @@ describe('UT-9655 名前: maskPanoDisplayName・nextMaskPanoNumber', () => {
     expect(nextMaskPanoNumber([], 'P ')).toBe(1);
     expect(nextMaskPanoNumber(['P 1', ' P 2 ', 'P 4', 'P 03', 'Q 3'], 'P ')).toBe(3);
     expect(nextMaskPanoNumber(['P 1', 'P 2', 'P 3'], 'P ')).toBe(4);
+  });
+});
+
+describe('UT-9990 経度の差がちょうど 180° のときは core と同じく東(+180°)に取る。removeVertex は範囲の外の番号で形を変えない', () => {
+  it('a. lonDelta は (−180, 180] で、ちょうど反対は +180', () => {
+    expect(lonDelta(0, 180)).toBe(180);
+    expect(lonDelta(0, -180)).toBe(180);
+    expect(lonDelta(180, 0)).toBe(180);
+    expect(lonDelta(10, -170)).toBe(180);
+    expect(lonDelta(0, 10)).toBe(10);
+    expect(lonDelta(0, -10)).toBe(-10);
+    expect(lonDelta(170, -170)).toBe(20);
+    expect(lonDelta(-170, 170)).toBe(-20);
+  });
+  it('b. centerOf の多角形の経度は core の unwrapLongitudes でほどいた平均(ちょうど −180° の差を東に取る)', () => {
+    const pts: Point2[] = [[0, 90], [0, -90], [10, 0]];
+    const u = unwrapLongitudes(pts);
+    const mean = u.reduce((a, p) => a + p[1], 0) / u.length;
+    const c = centerOf(poly(pts));
+    expect(c[0]).toBeCloseTo(10 / 3, 9);
+    expect(c[1]).toBeCloseTo(mean - 360 * Math.ceil((mean - 180) / 360), 9);
+    expect(c[1]).toBeCloseTo(-120, 9);
+  });
+  it('c. 多角形の辺がちょうど 180° のとき、輪郭は core と同じく東へ回る', () => {
+    const o = outlineOf(poly([[0, 0], [0, 180], [10, 90]]));
+    expect(o[1]).toEqual([0, 1]);
+  });
+  it('d. removeVertex: 範囲の外・整数でない番号は形をそのまま返す', () => {
+    const sq = poly([[0, 0], [0, 10], [10, 10], [10, 0]]);
+    expect(removeVertex(sq, 4)).toBe(sq);
+    expect(removeVertex(sq, -1)).toBe(sq);
+    expect(removeVertex(sq, 1.5)).toBe(sq);
   });
 });

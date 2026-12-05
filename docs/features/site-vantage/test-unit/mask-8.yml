@@ -3,6 +3,7 @@
 # タスク 6(UT-9683〜UT-9697): 写真の上の見せ方と入力(§73.23)。
 # タスク 7(UT-9698〜UT-9704): 区画「マスク」の追加のメニューとパノラマのマスクの一覧(§73.24。detailed-design/mask-pano-2.md)。
 # 最終レビューの直し(UT-9705): 頂点の除去で形を確かめる(§73.21.3)。
+# 統合の残りの直し(UT-9990〜UT-9999。段 4c から残したもの): 経度の向き・投影の守り・名前の比べ・移りの知らせ・保存の重ね・プレビューの形・メニュー・色と文字の大きさ・モードの欄の部品・試験の穴。
 cases:
   - id: UT-9683
     type: blackbox
@@ -111,7 +112,7 @@ cases:
     spec_file: packages/app/test/renderer/view/pano-mask-layer.test.ts
     implemented: true
     input: "傾いた四元数のパノラマに継ぎ目を跨ぐ矩形、目が切・ホバー・編集中のマスク、同じ状態を 2 回、pano を null"
-    expected: "点が 1e-4 で合い、色は 0xff8c1a(viewport.ts の MASK_OUTLINE_COLOR と同じ)で 1.5 px。並びは e(4 px)→ h(マゼンタ)。depthTest は偽。同じ状態で builds が増えない。null で見えず線が無い"
+    expected: "点が 1e-4 で合い、色は 0xff8c1a(view/hide-volume.ts の MASK_OUTLINE_COLOR。viewport.ts の 3D の区画の輪郭と同じ定数)で 1.5 px。並びは e(4 px)→ h(マゼンタ)。depthTest は偽。同じ状態で builds が増えない。null で見えず線が無い"
   - id: UT-9692
     type: blackbox
     title: "置いている線は置いた辺が実線、最後の点 → カーソル・カーソル → 最初の点が破線で、受け付けない位置は赤。矩形は隅からカーソルまでの破線の矩形。ハンドルはスペースクリアのハンドルの層で出す"
@@ -280,3 +281,123 @@ cases:
     implemented: true
     input: "凹んだ 5 点の多角形 [[0,0],[0,10],[10,10],[1,5],[10,0]] で頂点 0 を選んで removeSelected、続けて頂点 2 を選んで removeSelected"
     expected: "頂点 0 は notice が selfIntersect で形は元のまま(同じ値)・選んだ頂点は 0 のまま。頂点 2 は notice が null で 4 点 [[0,0],[0,10],[1,5],[10,0]]、選びは null"
+  - id: UT-9990
+    type: blackbox
+    title: "経度の差がちょうど 180° のときは core の wrapDelta と同じく東(+180°)に取る(lonDelta・centerOf・輪郭)。removeVertex は範囲の外・整数でない番号で形を変えない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/shared/mask-pano-shape.ts の lonDelta・centerOf・outlineOf・removeVertex"
+    design_ref: "detailed-design.md §73.19.1・§73.19.3"
+    spec_file: packages/app/test/shared/mask-pano-shape.test.ts
+    implemented: true
+    input: "lonDelta(0,180)・(0,-180)・(180,0)・(10,-170) などと ±10°・±20°。多角形 [[0,90],[0,-90],[10,0]] の centerOf。辺が 180° の多角形の outlineOf。4 点の多角形で removeVertex(4・-1・1.5)"
+    expected: "ちょうど反対は 180、ほかは短い弧。centerOf は core の unwrapLongitudes でほどいた平均(経度 -120)。輪郭の 2 点目は [0, 1](東)。removeVertex は同じ形の参照を返す"
+  - id: UT-9991
+    type: blackbox
+    title: "latLonToScreen は平行投影のカメラと、カメラの面に近い向き(奥行き 1e-3 以下)を null にする"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/pano-mask-project.ts の latLonToScreen"
+    design_ref: "detailed-design.md §73.19.4"
+    spec_file: packages/app/test/renderer/view/pano-mask-project.test.ts
+    implemented: true
+    input: "orthoMpp を持つカメラで [0,0]。yaw 0 のカメラで [0,90]・[0,89.99]・[0,80]"
+    expected: "平行投影は null。[0,90]・[0,89.99] は null、[0,80] は px を返す"
+  - id: UT-9992
+    type: blackbox
+    title: "名前の欄は前後の空白を除いて始めの値と比べる(空白だけを足しても name を書かない)。別のパノラマのクリックが移りの effect より先に届いても、点を捨てて新しい 1 点目を置き、知らせは panoChanged のまま(次の点で下ろす)"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/mask.service.ts の #panoValue、mask-pano-session.ts の input"
+    design_ref: "detailed-design.md §73.21.2・§73.21.3"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "名前の無いマスク p1 の欄に空白を足して処理と保存、名前のあるマスク p2 の欄の前に空白を足して保存。多角形の 2 点の後、表示だけを PANO_2 に替えてクリック、遅れた panoMoved、次のクリック"
+    expected: "p1 の mask に name が無い。p2 の name は読んだ値のまま。クリックの後 draft は新しい 1 点・imageId は PANO_2・notice は panoChanged、panoMoved の後も同じ、次のクリックで null"
+  - id: UT-9993
+    type: blackbox
+    title: "2D のマスクの保存とまとめての削除はどちらも savePano を通り、列を書き始めるときの保存した値から作る(削除の書き込みを待つ間に[保存]を押しても消したマスクが戻らない)。関数が null を返せば書かずに偽で saveFailed"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/mask.service.ts の savePano・#write・#savePanoSession・removeMany"
+    design_ref: "detailed-design.md §73.18.5・§73.21.3・§73.24.3"
+    spec_file: packages/app/test/renderer/services/mask-pano-session.test.ts
+    implemented: true
+    input: "p1 を直すセッションの間に removeMany(p2) の書き込みを待たせ、セッションを保存してから 2 つの応え。savePano に列の関数と区画の関数を 2 回続けて渡す。null を返す関数。removeMany の原文"
+    expected: "2 回目の maskSave の 2D のマスクは [p1(名前 受付)] で p2 が戻らない。2 回目の書き込みは 1 回目の結果(p2 を除いた列)と v1 を除いた区画から作る。null は maskSave を呼ばずに偽で notice が saveFailed(other)。removeMany は savePano を呼び #write を直に呼ばない"
+  - id: UT-9994
+    type: blackbox
+    title: "maskPanoReadable は書き出しが当てる形(ファイルの決まりと core の確かめ)を真にし、64 点・0.2° の決まりに外れる古い形も真にする(プレビューに当てるかの確かめだけ。mask.json の読み書きでは使わず、何も落とさない)。main の checkedPanoMasks はそれでプレビューに添えたマスクを受ける"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/shared/mask-pano.ts の maskPanoReadable、src/main/mask/service-backend.ts の checkedPanoMasks(main の側は test/main/mask/service-backend.test.ts の UT-9994 b)"
+    design_ref: "detailed-design.md §73.18.2・§73.18.4"
+    spec_file: packages/app/test/shared/mask-pano.test.ts
+    implemented: true
+    input: "幅 0.1°・0.05° の矩形、経度を一周する矩形、65 点の多角形。latMin = latMax・latMin > latMax・範囲の外・NaN・2 点・91°・無限・蝶・極を囲む形・知らない type。preview に幅 0.1° の矩形と 65 点の多角形を添える"
+    expected: "前の 5 つは真、後のものは偽。preview はホストへ 2 つとも渡す"
+  - id: UT-9995
+    type: blackbox
+    title: "パノラマのプレビューは、64 点・0.2° の決まりに外れる古いマスク(書き出しは当てる)も maskPreview に添え、読めない形は添えない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/mask-preview.service.ts の panoMasks"
+    design_ref: "detailed-design.md §73.18.4"
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
+    implemented: true
+    input: "今のパノラマに幅 0.1° の矩形・65 点の多角形・latMin > latMax の矩形"
+    expected: "maskPreview の 4 つ目の引数の id が [n, k]"
+  - id: UT-9996
+    type: blackbox
+    title: "「追加 ▾」のメニューは、開いている間に canEdit が替わると閉じる(押せるように戻っても開かず、押せば開く)"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/mask-panel.ts の addMenu"
+    design_ref: "detailed-design.md §73.24.2"
+    spec_file: packages/app/test/renderer/app/mask-panel.test.ts
+    implemented: true
+    input: "メニューを開いて canEdit を偽、真へ戻して toggleAddMenu"
+    expected: "偽で閉じ、真へ戻しても閉じたまま、押すと開く"
+  - id: UT-9997
+    type: whitebox
+    title: "マスクの輪郭の橙は view/hide-volume.ts の MASK_OUTLINE_COLOR 1 つだけが持ち、写真の上の層(pano-mask-layer.ts)と 3D の区画の輪郭の層(viewport.ts)が同じ定数を読む。パノラマの処理の欄の文字は 3D の属性の欄と同じ 12 px"
+    origin: agent
+    status: active
+    priority: low
+    target: "src/renderer/view/hide-volume.ts の MASK_OUTLINE_COLOR、pano-mask-layer.ts・viewport.ts の import、mask-panorama-process.ts の MASK_PROCESS_CSS"
+    design_ref: "detailed-design.md §73.23.5・§73.6.1・§73.22"
+    spec_file: packages/app/test/renderer/view/pano-mask-layer.test.ts
+    implemented: true
+    input: "hide-volume.ts・pano-mask-layer.ts・viewport.ts・mask-panorama-process.ts・mask-attributes.ts の原文"
+    expected: "0xff8c1a は hide-volume.ts にだけあり、ほかの 2 つは MASK_OUTLINE_COLOR を import して使う(PANO_MASK_OUTLINE_COLOR は無い)。.process は font-size 12px、.mask-attributes も 12px"
+  - id: UT-9998
+    type: blackbox
+    title: "共有の部品 sv-mode-shortcuts が操作モードのショートカットの欄(格子・▲▼・すべて表示・ホイール・見せる行・押下・区切り線)を持ち、3D モデル・スペースクリア・パノラマの 2D マスクの操作パネルはそれを置いて同じ作りを持たない"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/app/mode-shortcuts.ts の ModeShortcuts と、model3d-ops-panel.ts・hide-volume-ops-panel.ts・mask-pano-ops.ts の置き方"
+    design_ref: "detailed-design.md §14.14.7・§62.20.1・§73.22"
+    spec_file: packages/app/test/renderer/app/mode-shortcuts.test.ts
+    implemented: true
+    input: "部品を注入の文脈で作り、5 つの並び・選んだモード(属性編集 → 形状編集 → 属性編集)・▲▼・押せない姿だけの替わり・すべて表示・3 つの並び。ホイール(上・下・間隔の内・間隔の後・すべて表示)。押せる・押せないボタンの押下。部品と 3 つの操作パネルの原文。f は覚え(ModeShortcutsMemory)を渡して ▲▼・すべて表示・1 行の数 3 にしてから破棄して作り直す(同じモード → 別のモード → 元のモード)、覚えなしで同じことをする"
+    expected: "a. 1 行 4 つで 2 行・列 4、選んだモードの行へ送り、▲▼ は端より先へ送らず、押せない姿だけの替わりでは送った行を動かさない。すべて表示で全部見える。3 つは 1 行・列 3 b. 送れない向きは止めず、送れる向きは止めて 1 行送り、間隔の内は止めるだけ、すべて表示では何もしない c. pick は押せるものだけ d. testid は <頭>-<id>・-prev・-next・-expand、aria-disabled・svTooltip・viewportTip・viewportTitle の結び付け、並び・CSS の値 e. 3 つの操作パネルは <sv-mode-shortcuts と testIdPrefix・(pick)・[panel]=\"hostEl\" と [memory]=\"shortcutMemory\"(new ModeShortcutsMemory())を持ち、modeShortcutWheel・▲▼・すべて表示・格子の CSS を持たない f. 覚えを渡せば作り直してもすべて表示・1 行の数・送った行が残り、隠れている間にモードが替わればその行へ送る。覚えなしなら既定(1 行・4 つ・選んだモードの行)へ戻る。包む要素の title は [attr.title] で null なら出さない"
+  - id: UT-9999
+    type: whitebox
+    title: "置き方の状態機械の試験の穴: 自己交差かつ極を囲む形は足す途中で受け、閉じるときに pole で断る。矩形の 2 点が幅を満たしても形の確かめに外れればその理由で断る。矩形は onFirst とダブルクリックの間を見ない"
+    origin: agent
+    status: active
+    priority: low
+    target: "src/renderer/view/pano-mask-tool.ts の stepPanoMaskTool(addProblem・close・click の矩形の枝)"
+    design_ref: "detailed-design.md §73.20"
+    spec_file: packages/app/test/renderer/view/pano-mask-tool.test.ts
+    implemented: true
+    input: "a. [80,0]・[70,100]・[80,90]・[80,-120] を順にクリックし、Enter・dblclick・onFirst のクリック b. 隅 [0,0] の後に [95,10] c. onFirst 付きの 1 回目・2 回目 d. 1 回目から 100 ms・1 px の 2 回目、dblclick の事象"
+    expected: "a. 4 点とも受け、閉じる 3 通りとも rejected pole で下書きはそのまま b. rejected tooSmall で corner のまま c. 隅として置き、2 回目で rect(0..10, 0..10) d. 2 回目で rect を置き、dblclick は何もしない"

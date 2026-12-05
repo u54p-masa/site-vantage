@@ -91,6 +91,18 @@ function makeProcess(method: VolumePanoramaMethod) {
 }
 
 describe('UT-9431 パノラマ: gaussian は強さ(0.1〜5.0)だけ、fill は色だけ、none はどちらも出さない', () => {
+  it('下書きが null(セッション無し)なら欄を出さず、強さ・色の出す条件も偽。下書きが入れば方式のとおり(統合の残りで、切り出しで失った確かめを戻した)', () => {
+    const { view, d } = make(null);
+    expect([view.cloudStrengthShown(), view.cloudColorShown()]).toEqual([false, false]);
+    d.set(draft('gaussian', 'blur'));
+    expect([view.cloudStrengthShown(), view.cloudColorShown()]).toEqual([true, false]);
+    d.set(null);
+    expect([view.cloudStrengthShown(), view.cloudColorShown()]).toEqual([false, false]);
+    // パノラマの処理の欄(共有の部品)は、下書きのあるときだけ置く。
+    const guard = TPL.indexOf('@if (mask.draft(); as d) {');
+    expect(guard).toBeGreaterThanOrEqual(0);
+    expect(TPL.indexOf('<sv-mask-panorama-process ')).toBeGreaterThan(guard);
+  });
   it('方式ごとの欄', () => {
     const { view, value } = makeProcess('gaussian');
     expect([view.panoramaStrengthShown(), view.panoramaColorShown()]).toEqual([true, false]);

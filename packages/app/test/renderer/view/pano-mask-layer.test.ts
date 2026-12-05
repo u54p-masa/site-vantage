@@ -1,4 +1,4 @@
-// 写真の上のパノラマのマスクの層(詳細設計 §73.23.5・§73.23.6。単体試験仕様 test-unit/mask-8.yml の UT-9691〜UT-9693)。
+// 写真の上のパノラマのマスクの層(詳細設計 §73.23.5・§73.23.6。単体試験仕様 test-unit/mask-8.yml の UT-9691〜UT-9693・UT-9997)。
 // three のオブジェクトは WebGL を持たない Scene で見る。輪郭の点は outlineOf を四元数で回した向き、塗りの画素は core の mask2dContains と照らす。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,9 +9,9 @@ import { outlineOf } from '../../../src/shared/mask-pano-shape.ts';
 import type { ViewPano } from '../../../src/shared/viewer-api.ts';
 import { MASK_OVERLAY_ALPHA, MASK_OVERLAY_EDITING_RGB, MASK_OVERLAY_OTHER_RGB } from '../../../src/renderer/view/pano-overlay-pixels.ts';
 import { PANO_OVERLAY_RENDER_ORDER } from '../../../src/renderer/view/pano-overlay.ts';
-import { HIDE_OUTLINE_HOVER_COLOR, HIDE_OUTLINE_PX, HIDE_PREVIEW_PX } from '../../../src/renderer/view/hide-volume.ts';
+import { HIDE_OUTLINE_HOVER_COLOR, HIDE_OUTLINE_PX, HIDE_PREVIEW_PX, MASK_OUTLINE_COLOR } from '../../../src/renderer/view/hide-volume.ts';
 import { HIDE_HANDLE_STYLE } from '../../../src/renderer/view/hide-volume-handles.ts';
-import { PANO_MASK_FILL_SIZE, PANO_MASK_INVALID_COLOR, PANO_MASK_OUTLINE_COLOR as MASK_OUTLINE_COLOR, PanoMaskLayer, panoMaskFillPixels, type PanoMaskLayerState } from '../../../src/renderer/view/pano-mask-layer.ts';
+import { PANO_MASK_FILL_SIZE, PANO_MASK_INVALID_COLOR, PanoMaskLayer, panoMaskFillPixels, type PanoMaskLayerState } from '../../../src/renderer/view/pano-mask-layer.ts';
 
 const DEG = Math.PI / 180;
 const norm = (q: Quat): Quat => {
@@ -53,8 +53,8 @@ describe('UT-9691 輪郭: outlineOf を四元数で回した向きに、写真�
       w.forEach((x, k) => expect(x).toBeCloseTo(e[k]!, 4));
     });
     expect(line).toMatchObject({ id: 'a', color: MASK_OUTLINE_COLOR, widthPx: HIDE_OUTLINE_PX, dashed: false });
-    // 3D の区画の輪郭の層(viewport.ts の MASK_OUTLINE_COLOR)と同じ橙
-    expect(readFileSync(join(process.cwd(), 'src/renderer/app/viewport.ts'), 'utf8')).toContain(`MASK_OUTLINE_COLOR = 0x${MASK_OUTLINE_COLOR.toString(16)};`);
+    // 3D の区画の輪郭の層(viewport.ts)と同じ橙。値は view/hide-volume.ts の MASK_OUTLINE_COLOR 1 つだけが持つ(UT-9997)。
+    expect(MASK_OUTLINE_COLOR).toBe(0xff8c1a);
   });
   it('b. 輪郭の目が切のマスクは出さず、ホバーはマゼンタで最後(3D の区画と同じ並び)、編集中は輪郭の目によらず橙の太線。奥行きと比べない', () => {
     const t = make();
@@ -170,5 +170,24 @@ describe('UT-9693 塗り: 正距円筒 1,024 × 512 の RGBA を mask2dContains 
     expect(n).toBeGreaterThan(0);
     const only = panoMaskFillPixels([mask('b', bad)], 64, 32);
     expect(only.every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe('UT-9997 マスクの輪郭の橙は view/hide-volume.ts の MASK_OUTLINE_COLOR 1 つだけが持ち、写真の上の層と 3D の区画の輪郭の層が同じ定数を読む。パノラマの処理の欄の文字は 12 px', () => {
+  const src = (p: string): string => readFileSync(join(process.cwd(), 'src/renderer', p), 'utf8');
+  it('a. 色の値を持つのは hide-volume.ts だけ', () => {
+    const layer = src('view/pano-mask-layer.ts');
+    const viewport = src('app/viewport.ts');
+    expect(src('view/hide-volume.ts')).toContain('export const MASK_OUTLINE_COLOR = 0xff8c1a;');
+    expect(layer).not.toContain('0xff8c1a');
+    expect(layer).not.toContain('PANO_MASK_OUTLINE_COLOR');
+    expect(layer).toMatch(/import \{[^}]*\bMASK_OUTLINE_COLOR\b[^}]*\} from '\.\/hide-volume\.ts';/);
+    expect(viewport).not.toContain('0xff8c1a');
+    expect(viewport).toMatch(/import \{[^}]*\bMASK_OUTLINE_COLOR\b[^}]*\} from '\.\.\/view\/hide-volume\.ts';/);
+    expect(viewport).toContain('color: MASK_OUTLINE_COLOR })');
+  });
+  it('b. パノラマの処理の欄(3D の属性の欄と共有)の文字は 12 px(3D の属性の欄 .mask-attributes と同じ)', () => {
+    expect(src('app/mask-panorama-process.ts')).toContain('.process { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }');
+    expect(src('app/mask-attributes.ts')).toContain('.mask-attributes { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; font-size: 12px; }');
   });
 });

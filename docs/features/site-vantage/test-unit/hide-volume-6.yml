@@ -86,7 +86,7 @@ cases:
     spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
     input: "原文"
-    expected: "1. テンプレートの並びがショートカット → 座標系・欄 → hide-volume-guide → hide-volume-convert-polygon → 知らせ → 保存の行 2. .btn.convert-polygon が display inline-flex・align-self flex-start・gap 4px、絵 14px・文字 10px、svTooltip が convertPolygonTip 3. hide-volume-delete-point が .reloc-btn.delete-selected で svg を持たず font-size 13px 4. 名前のラベルの後に <span class=\"required\">*</span> 5. .save-row が padding-top 6px・border-top 1px solid var(--border)・margin-top -3px 6. hide-volume-ops-notice が role=\"status\" で session の notice があるときだけ"
+    expected: "1. テンプレートの並びがショートカット(sv-mode-shortcuts)→ 座標系・欄 → hide-volume-guide → hide-volume-convert-polygon → 知らせ → 保存の行 2. .btn.convert-polygon が display inline-flex・align-self flex-start・gap 4px、絵 14px・文字 10px、svTooltip が convertPolygonTip 3. hide-volume-delete-point が .reloc-btn.delete-selected で svg を持たず font-size 13px 4. 名前のラベルの後に <span class=\"required\">*</span> 5. .save-row が padding-top 6px・border-top 1px solid var(--border)・margin-top -3px 6. hide-volume-ops-notice が role=\"status\" で session の notice があるときだけ"
 
   - id: UT-7473
     type: blackbox
@@ -94,12 +94,12 @@ cases:
     origin: agent
     status: active
     priority: normal
-    target: "src/renderer/app/hide-volume-ops-panel.ts の量の欄・hide-volume-mode-prev・next・expand"
+    target: "src/renderer/app/hide-volume-ops-panel.ts の量の欄、共有のモードの欄(mode-shortcuts.ts)の hide-volume-mode-prev・next・expand"
     design_ref: "detailed-design.md §62.17.2、detailed-design.md §62.20.2"
     spec_file: packages/app/test/renderer/app/hide-volume-sources.test.ts
     implemented: true
-    input: "原文と、記録する偽の HideVolumeService で部品を作り a. 移動量の欄の input に '25'・'0'・'-3'・'abc'・'' b. 回転量の欄の input に '7.5' c. 置く前のセッションで ▲・▼・すべて表示を押す"
-    expected: "1. 量の欄が (input) で値を読み、min・step の属性を持たない a. setMoveStep(25) だけを 1 回 b. setRotateStep(7.5) c. ショートカットの行の位置と展開が替わり、3 つに aria-disabled が無い(モードのボタンは notPlaced で押せない)"
+    input: "原文と、記録する偽の HideVolumeService で部品を作り a. 移動量の欄の input に '25'・'0'・'-3'・'abc'・'' b. 回転量の欄の input に '7.5' c. 共有のモードの欄の原文"
+    expected: "1. 量の欄が (input) で値を読み、min・step の属性を持たない a. setMoveStep(25) だけを 1 回 b. setRotateStep(7.5) c. ▲・▼・すべて表示はボタンの disabled を見ない(モードのボタンだけ m.disabled で aria-disabled。行の送りは UT-9998)"
 
   - id: UT-7474
     type: blackbox

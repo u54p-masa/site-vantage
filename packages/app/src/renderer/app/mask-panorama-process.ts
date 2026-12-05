@@ -18,9 +18,9 @@ import {
   maskSwatches,
 } from './mask-ui.ts';
 
-/** 処理の欄(パノラマ・点群)の見た目。mask-attributes.ts の点群の欄も同じ値を使う。 */
+/** 処理の欄(パノラマ・点群)の見た目。mask-attributes.ts の点群の欄も同じ値を使う。文字は 3D の属性の欄(.mask-attributes)と同じ 12 px(パノラマのマスクの操作パネルの 13 px の中でもそろえる)。 */
 export const MASK_PROCESS_CSS = `
-    .process { display: flex; flex-direction: column; gap: 4px; }
+    .process { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
     .label { color: var(--muted); }
     .methods { display: flex; flex-wrap: wrap; }
     .method { padding: 2px 8px; font-size: 12px; color: var(--app-fg); background: var(--surface); border: 1px solid var(--border); border-radius: 0; cursor: pointer; }

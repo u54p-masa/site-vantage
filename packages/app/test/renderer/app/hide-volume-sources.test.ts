@@ -279,9 +279,10 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
   it('1. 操作パネルは要素の testid を全部持ち、名前の欄は行の名前と別の hide-volume-name-input で maxlength を付けない', () => {
     const s = read('app/hide-volume-ops-panel.ts');
     expect(s).toContain("selector: 'sv-hide-volume-ops-panel'");
-    for (const id of ['mode-prev', 'mode-next', 'mode-expand', 'guide', 'space-site', 'space-object', 'move-step', 'move-preset', 'rotate-step', 'rotate-preset', 'reloc-pivot', 'reloc-level', 'reloc-align', 'delete-point', 'convert-polygon', 'name-input', 'name-error', 'ops-notice', 'cancel', 'save'])
+    for (const id of ['guide', 'space-site', 'space-object', 'move-step', 'move-preset', 'rotate-step', 'rotate-preset', 'reloc-pivot', 'reloc-level', 'reloc-align', 'delete-point', 'convert-polygon', 'name-input', 'name-error', 'ops-notice', 'cancel', 'save'])
       expect(s, id).toContain(`data-testid="hide-volume-${id}"`);
-    expect(s).toContain(`[attr.data-testid]="'hide-volume-mode-' + m"`);
+    // モードの欄(ボタン・▲▼・すべて表示)は共有の部品 sv-mode-shortcuts が hide-volume-mode-* の testid で描く(UT-9998)。
+    expect(s).toContain('<sv-mode-shortcuts testIdPrefix="hide-volume-mode" ');
     expect(s).toContain(`[attr.data-testid]="'hide-volume-move-' + a + '-plus'"`);
     expect(s).toContain(`[attr.data-testid]="'hide-volume-move-' + a + '-minus'"`);
     expect(s).toContain(`[attr.data-testid]="'hide-volume-rotate-' + a + '-plus'"`);
@@ -299,7 +300,7 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
     expect(s).toContain('<input id="sv-hide-move-amount" type="number" data-testid="hide-volume-move-step" [value]="s.moveStepMm" (input)="setMoveStep($event)" />');
     expect(s).toContain('<input id="sv-hide-rotate-amount" type="number" data-testid="hide-volume-rotate-step" [value]="s.rotateStepDeg" (input)="setRotateStep($event)" />');
     // 並び: ショートカット → 座標系 → モードの欄 → 案内文 → ポリゴン化 → 知らせ → 保存の行。
-    const order = ['class="mode-shortcuts"', 'class="mode-shortcut-divider"', '@if (showSpace())', '@switch (mode)', 'data-testid="hide-volume-guide"', 'data-testid="hide-volume-convert-polygon"', 'data-testid="hide-volume-ops-notice"', 'class="save-row"'].map((t) => s.indexOf(t));
+    const order = ['<sv-mode-shortcuts ', '@if (showSpace())', '@switch (mode)', 'data-testid="hide-volume-guide"', 'data-testid="hide-volume-convert-polygon"', 'data-testid="hide-volume-ops-notice"', 'class="save-row"'].map((t) => s.indexOf(t));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(s).toContain('<span class="required">*</span>');
@@ -310,12 +311,11 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
   });
   it('2. 押せる条件: 置く前のショートカット・保存は aria-disabled と理由のツールチップで、ハンドラの先頭で捨てる(回転の 6 つと水平にするは押せる。§62.20.2)', () => {
     const s = read('app/hide-volume-ops-panel.ts');
-    expect(s).toContain(`[attr.aria-disabled]="!placed || null"`);
-    expect(s).toContain('[svTooltip]="shortcutReason()"');
+    // 置く前のモードのボタンは部品へ disabled で渡し(aria-disabled で描く)、理由は包む要素のツールチップ(viewportTip)。
+    expect(s).toContain('const disabled = s === null || shortcutBlock(s) !== null;');
+    expect(s).toContain('[viewportTip]="shortcutReason()"');
     expect(s).toContain("this.i18n.t('hideVolume.editor.reason.notPlaced')");
-    // ▲▼・すべて表示は置く前も押せる。
-    expect(s).toContain(`data-testid="hide-volume-mode-prev" [attr.aria-label]="i18n.t('model3d.ops.shortcutPrev')" [attr.aria-disabled]="shortcutRow() === 0 || null" (click)="moveShortcutRow(-1)"`);
-    expect(s).toContain(`data-testid="hide-volume-mode-expand" [attr.aria-expanded]="shortcutsExpanded()" (click)="shortcutsExpanded.set(!shortcutsExpanded())"`);
+    // ▲▼・すべて表示は置く前も押せる(部品はボタンの disabled を見ない。UT-9998)。
     expect(s).not.toContain('horizontalOnly');
     expect(s).not.toContain('alwaysLevel');
     expect(s).toContain(`data-testid="hide-volume-save" [attr.aria-disabled]="hide.saveBlock() !== null || null" [svTooltip]="saveReason()" svTooltipPosition="above" [attr.aria-describedby]="saveReason() === null ? null : reasonId('save')" (click)="save()"`);
@@ -323,7 +323,7 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
     expect(s).toContain('.float-btn-reason { display: none; }');
     expect(s).not.toMatch(/\[title\]=/);
     expect(s).toMatch(/protected save\(\): void \{\s*if \(this\.hide\.saveBlock\(\) !== null\) return;\s*this\.hide\.save\(\);/);
-    expect(s).toMatch(/protected pickMode\(mode: HideOpMode\): void \{\s*const s = this\.hide\.session\(\);\s*if \(s === null \|\| shortcutBlock\(s\) !== null\) return;/);
+    expect(s).toMatch(/protected pickMode\(mode: string\): void \{\s*const s = this\.hide\.session\(\);\s*const m = HIDE_MODE_SHORTCUTS\.find\(\(x\) => x === mode\);\s*if \(s === null \|\| m === undefined \|\| shortcutBlock\(s\) !== null\) return;/);
     expect(s).toContain(`(click)="hide.nudgeRotate(a, 1)"`);
     expect(s).toMatch(/protected deletePoint\(\): void \{\s*if \(this\.deleteReason\(\) !== null\) return;\s*this\.hide\.removeSelected\(\);/);
     // 座標系は spaceShown のとき、知らせは session.notice のとき、案内文は hideSessionGuideKey。
@@ -335,8 +335,8 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
     // 見出しの行は持たない(宿が持つ)。
     expect(s).not.toContain('head-row');
     expect(s).not.toContain('fitSession');
-    // プリセット・アイコン・並べ方は 3D モデルと共有する。
-    expect(s).toContain("from './model3d/mode-shortcut-layout.ts'");
+    // プリセット・アイコン・モードの欄は 3D モデルと共有する。
+    expect(s).toContain("import { ModeShortcuts, ModeShortcutsMemory, type ModeShortcutItem } from './mode-shortcuts.ts';");
     expect(s).toMatch(/import \{ MOVE_PRESETS, PIVOT_ICONS, PIVOT_LABEL_KEYS, ROTATE_PRESETS, visiblePivots/);
     expect(s).toContain("import { Model3dIcon } from './model3d/model3d-icon.ts';");
     expect(s).not.toContain('Model3dOpsPanel');
@@ -697,7 +697,7 @@ describe('UT-7472 操作パネルは案内文をモードの欄の下、ポリ�
   it('UT-7472 1〜6', () => {
     const s = read('app/hide-volume-ops-panel.ts');
     const tpl = template(s);
-    const at = ['class="mode-shortcuts"', '@if (showSpace())', '@switch (mode)', 'data-testid="hide-volume-guide"', 'data-testid="hide-volume-convert-polygon"', 'data-testid="hide-volume-ops-notice"', 'class="save-row"'].map((t) => tpl.indexOf(t));
+    const at = ['<sv-mode-shortcuts ', '@if (showSpace())', '@switch (mode)', 'data-testid="hide-volume-guide"', 'data-testid="hide-volume-convert-polygon"', 'data-testid="hide-volume-ops-notice"', 'class="save-row"'].map((t) => tpl.indexOf(t));
     expect(at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1]!))).toBe(true);
     expect(s).toContain('.convert-polygon { display: inline-flex; align-items: center; align-self: flex-start; gap: 4px; }');
     expect(s).toContain('.convert-polygon .icon { width: 14px; height: 14px; pointer-events: none; }');
@@ -731,18 +731,15 @@ describe('UT-7473 移動量・回転量の欄は打つたびに有限の正の�
     ]);
   });
   it('UT-7473 c. 置く前も ▲▼ で行を送り、すべて表示を押せる(モードのボタンだけ notPlaced で押せない)', () => {
-    const tpl = template(read('app/hide-volume-ops-panel.ts'));
-    for (const id of ['mode-prev', 'mode-next', 'mode-expand']) {
-      const el = new RegExp(`<button[^>]*data-testid="hide-volume-${id}"[^>]*>`).exec(tpl)![0];
-      expect(el, id).not.toContain('placed');
+    // ▲▼・すべて表示は共有の部品が描き、ボタンの disabled を見ない(行の送りは UT-9998)。
+    const shared = read('app/mode-shortcuts.ts');
+    for (const id of ['prev', 'next', 'expand']) {
+      const el = new RegExp(`<button[^>]*data-testid\\]="testIdPrefix\\(\\) \\+ '-${id}'"[^>]*>`).exec(shared)![0];
+      expect(el, id).not.toContain('disabled ||');
+      expect(el, id).not.toContain('m.disabled');
     }
-    expect(tpl).toContain('[attr.aria-disabled]="!placed || null"');
-    const row = signal(0);
-    const self = { shortcutRow: row, shortcutRowCount: () => 2 };
-    opsProto['moveShortcutRow']!.call(self, 1);
-    expect(row()).toBe(1);
-    opsProto['moveShortcutRow']!.call(self, -1);
-    expect(row()).toBe(0);
+    expect(shared).toContain('[attr.aria-disabled]="m.disabled || null"');
+    expect(read('app/hide-volume-ops-panel.ts')).toContain('[items]="shortcuts()"');
   });
 });
 

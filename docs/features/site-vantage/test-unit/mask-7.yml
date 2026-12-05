@@ -112,7 +112,7 @@ cases:
     design_ref: "detailed-design.md §73.18.4"
     spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
     implemented: true
-    input: "imageId 1000001 の表示で、同じパノラマ・別のパノラマ・imageId が null・0.1° の矩形のマスクを持ち、同じ内容の別配列に替え、形を替える"
+    input: "imageId 1000001 の表示で、同じパノラマ・別のパノラマ・imageId が null・latMin > latMax の矩形(読めない形)のマスクを持ち、同じ内容の別配列に替え、形を替える"
     expected: "maskPreview の第 4 引数は今のパノラマの形の通るマスク 1 つだけ。同じ内容では待ちを始め直さず、形が替われば始め直す"
   - id: UT-9649
     type: blackbox
@@ -461,7 +461,7 @@ cases:
     spec_file: packages/app/test/renderer/app/mask-pano-ops.test.ts
     implemented: true
     input: "置く前・置いた後(矩形)に、modeReason と pickMode。原文"
-    expected: "置く前は全て「形を置くと選べます」で押下は捨てる。置いた後は 回転・再配置 だけ「パノラマのマスクでは使えません」。移動・形状編集・属性編集は setMode へ渡る。panoBody: MaskPanoOps"
+    expected: "置く前は全て「形を置くと選べます」で押下は捨てる。置いた後は 回転・再配置 だけ「パノラマのマスクでは使えません」。移動・形状編集・属性編集は setMode へ渡る(並びに無い id は捨てる)。共有のモードの欄へ渡す shortcuts は HIDE_MODE_SHORTCUTS の並び・アイコン・文言の鍵で、置いた後は回転・再配置だけが disabled と理由の tip を持つ。原文は <sv-mode-shortcuts testIdPrefix=\"mask-pano-mode\">。panoBody: MaskPanoOps"
   - id: UT-9678
     type: blackbox
     title: "案内文は 置く前の矩形・置く前の多角形・置いた後 の 3 つ。知らせは 8 つぶんの文言を持ち、日・英の鍵が揃う"

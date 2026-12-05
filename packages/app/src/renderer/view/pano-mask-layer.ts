@@ -10,7 +10,7 @@ import type { QuatTuple, Vec3Tuple } from '../../shared/ai-api.ts';
 import { mask2dContains, normalizeMask2dShape, type Mask2dShape, type Point2 } from '../../shared/be-core.ts';
 import { outlineOf, splitEdge } from '../../shared/mask-pano-shape.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
-import { HIDE_OUTLINE_HOVER_COLOR, HIDE_OUTLINE_PX, HIDE_PREVIEW_PX } from './hide-volume.ts';
+import { HIDE_OUTLINE_HOVER_COLOR, HIDE_OUTLINE_PX, HIDE_PREVIEW_PX, MASK_OUTLINE_COLOR } from './hide-volume.ts';
 import { HideHandleLayer, type HideHandle } from './hide-volume-handles.ts';
 import type { PanoMaskLayerMask, PanoMaskLayerState } from './pano-mask-input.ts';
 import { PANO_OVERLAY_FRAGMENT, PANO_OVERLAY_RENDER_ORDER, PANO_OVERLAY_VERTEX, equirectSurface, geometryOf, textureOf } from './pano-overlay.ts';
@@ -18,8 +18,6 @@ import { MASK_OVERLAY_ALPHA, MASK_OVERLAY_EDITING_RGB, MASK_OVERLAY_OTHER_RGB } 
 
 export type { PanoMaskLayerState } from './pano-mask-input.ts';
 
-/** 輪郭の色(3D の区画の輪郭の橙。viewport.ts の MASK_OUTLINE_COLOR と同じ値。§73.23.5)。 */
-export const PANO_MASK_OUTLINE_COLOR = 0xff8c1a;
 /** 受け付けない位置のカーソルまでの線の色(赤。設計 §5.11)。 */
 export const PANO_MASK_INVALID_COLOR = 0xff0000;
 /** 置いている途中の破線の刻み(局所の単位球の長さ。おおよそ 1.1°・0.9°)。 */
@@ -63,8 +61,8 @@ const foldedEdge = (p: Point2, q: Point2): [Point2, Point2][] => segmentsOf(spli
 
 /** マスクの輪郭の見た目(3D の区画の輪郭と同じ: 編集中は橙の太線、ホバーはマゼンタ、ほかは橙。§73.23.5)。 */
 function maskStyle(m: PanoMaskLayerMask): { color: number; widthPx: number } {
-  if (m.editing) return { color: PANO_MASK_OUTLINE_COLOR, widthPx: HIDE_PREVIEW_PX.bottom };
-  return { color: m.hover ? HIDE_OUTLINE_HOVER_COLOR : PANO_MASK_OUTLINE_COLOR, widthPx: HIDE_OUTLINE_PX };
+  if (m.editing) return { color: MASK_OUTLINE_COLOR, widthPx: HIDE_PREVIEW_PX.bottom };
+  return { color: m.hover ? HIDE_OUTLINE_HOVER_COLOR : MASK_OUTLINE_COLOR, widthPx: HIDE_OUTLINE_PX };
 }
 
 /** 描く線(§73.23.5): 輪郭の目が入・ホバー・編集中のマスクの輪郭(ホバーは最後)と、置いている途中の線。 */
@@ -82,7 +80,7 @@ export function panoMaskLines(state: PanoMaskLayerState): LineSpec[] {
   if (d !== null) {
     const pts = d.points;
     if (d.kind === 'polygon' && pts.length >= 2) {
-      out.push({ id: 'draft', color: PANO_MASK_OUTLINE_COLOR, widthPx: HIDE_PREVIEW_PX.bottom, dashed: false, segments: pts.slice(1).flatMap((q, i) => foldedEdge(pts[i]!, q)) });
+      out.push({ id: 'draft', color: MASK_OUTLINE_COLOR, widthPx: HIDE_PREVIEW_PX.bottom, dashed: false, segments: pts.slice(1).flatMap((q, i) => foldedEdge(pts[i]!, q)) });
     }
     const c = d.cursor;
     if (c !== null && pts.length > 0) {
@@ -95,7 +93,7 @@ export function panoMaskLines(state: PanoMaskLayerState): LineSpec[] {
         segments = foldedEdge(pts[pts.length - 1]!, c);
         if (pts.length >= 2) segments.push(...foldedEdge(c, pts[0]!));
       }
-      out.push({ id: 'draft-cursor', color: d.invalid ? PANO_MASK_INVALID_COLOR : PANO_MASK_OUTLINE_COLOR, widthPx: HIDE_OUTLINE_PX, dashed: true, segments });
+      out.push({ id: 'draft-cursor', color: d.invalid ? PANO_MASK_INVALID_COLOR : MASK_OUTLINE_COLOR, widthPx: HIDE_OUTLINE_PX, dashed: true, segments });
     }
   }
   return out;

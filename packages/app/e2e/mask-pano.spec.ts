@@ -1,6 +1,7 @@
 // パノラマの 2D マスク(機能設計 §73.12〜、詳細設計 §73.18〜§73.25、統合の手順 4 の設計 §5.11)。見本の bundle(makeSampleBundle({ panoLevels: 'doubling' }))
 // を「bundle を開く」で開き、パノラマの表示で区画「マスク」の「追加 ▾」→「パノラマに描く」から矩形・多角形を置いて保存し、開き直し・行のダブルクリック・
 // 書き出しのレポート・置いている途中のパノラマの移り・スペースクリアとの排他・点群の表示で押せないことを見る(FT-5065〜FT-5071)。
+// 統合の残りの直しで、隅のドラッグ(整える操作)・置いた後の away と「そのパノラマへ戻る」・計測の道具でセッションが閉じることを足した(FT-5150)。
 // 写真の上の位置は、レンダラの口 maskPanoScreen(今のパノラマの緯度・経度 → 描く面の px。§73.25)で読む。画素の色の推測はしない。
 // 置いている間のクリックは印の上でもマスクの点になる(§73.23.2)ので、パノラマを移るのは口 panoOpen(PanoViewService.open)で行う。
 import { readFileSync } from 'node:fs';
@@ -288,4 +289,49 @@ test('FT-5071 点群の表示では「パノラマに描く」の 2 つが押せ
   await enterLevel(a);
   await pickAddMenu(a, 'mask-add-pano-rect');
   await expect.poll(async () => (await maskPano(a)).session, { timeout: 15_000 }).toMatchObject({ kind: 'create', tool: 'rect' });
+});
+
+test('FT-5150 置いた矩形の隅をドラッグすると形が替わり、隅が離した位置に写る。別のパノラマへ移ると「このマスクは別のパノラマにあります」が出て[そのパノラマへ戻る]で戻る。計測の道具を選ぶとセッションが保存せずに閉じる', async () => {
+  test.setTimeout(8 * 60_000);
+  const { app: a } = await openWithMask('FT-5150');
+  const imageId = await enterLevel(a);
+  const [, p2] = await placeRect(a);
+  const before = (await maskPano(a)).session!.shape as Rect;
+  // 2 回目に押した位置に最も近い隅を、右下へ 40 px・30 px ドラッグする(形状編集のまま)。
+  const corners = [[before.latMin, before.lonMin], [before.latMin, before.lonMax], [before.latMax, before.lonMin], [before.latMax, before.lonMax]] as const;
+  let grip: readonly [number, number] | null = null;
+  for (const [lat, lon] of corners) {
+    const at = await panoScreen(a, lat, lon);
+    if (at !== null && (grip === null || dist(at, p2) < dist(grip, p2))) grip = at;
+  }
+  expect(dist(grip, p2), '隅が押した位置に写らない').toBeLessThan(3);
+  const box = (await a.testId('view-canvas').boundingBox())!;
+  const drop = { x: grip![0] + 40, y: grip![1] + 30 };
+  await a.page.mouse.move(box.x + grip![0], box.y + grip![1]);
+  await a.page.mouse.down();
+  for (let i = 1; i <= 8; i++) await a.page.mouse.move(box.x + grip![0] + (40 * i) / 8, box.y + grip![1] + (30 * i) / 8);
+  await a.page.mouse.up();
+  await expect.poll(async () => JSON.stringify((await maskPano(a)).session?.shape ?? null), { message: 'ドラッグで形が替わらない', timeout: 10_000 }).not.toBe(JSON.stringify(before));
+  const after = (await maskPano(a)).session!;
+  expect(after).toMatchObject({ mode: 'shape', notice: null, away: false, imageId });
+  expect(await nearestCorner(a, after.shape as Rect, drop), '隅が離した位置に写らない').toBeLessThan(3);
+  await a.shot('dragged');
+  // 別のパノラマへ移ると away が立ち、形は残る。[そのパノラマへ戻る]で描く先へ戻る。
+  const other = (await maskPano(a)).panos.find((n) => n !== imageId)!;
+  await openPanoById(a, other);
+  await expect.poll(async () => (await maskPano(a)).session?.away ?? null, { timeout: 10_000 }).toBe(true);
+  await expect(op(a, 'mask-pano-away')).toHaveText('このマスクは別のパノラマにあります');
+  expect((await maskPano(a)).session!.shape).toEqual(after.shape);
+  await a.shot('away');
+  await op(a, 'mask-pano-away-back').click();
+  await expect.poll(async () => { const p = await panoView(a); return p.kind === 'pano' && !p.loading ? p.currentId : null; }, { message: '描いたパノラマへ戻らない', timeout: WAIT_MS }).toBe(imageId);
+  await expect.poll(async () => (await maskPano(a)).session?.away ?? null, { timeout: 10_000 }).toBe(false);
+  await expect(op(a, 'mask-pano-away')).toHaveCount(0);
+  // 計測の道具を選ぶと、セッションは保存せずに閉じる(app.config.ts の排他の effect)。
+  await a.openSection('measure');
+  // 区画を替えただけではセッションは続く(閉じたのは道具を選んだから)。
+  expect((await maskPano(a)).session).not.toBeNull();
+  await a.testId('measure-kind-point').click();
+  await expect.poll(async () => (await maskPano(a)).session, { message: '計測の道具でセッションが閉じない', timeout: 10_000 }).toBeNull();
+  expect((await maskPano(a)).masks).toEqual([]);
 });

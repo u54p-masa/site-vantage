@@ -1,5 +1,5 @@
 // 右パネル「マスク」の区画(詳細設計 §73.5・§73.9・§73.13・§73.14。単体試験仕様 test-unit/mask.yml の UT-9424〜UT-9430・UT-9476〜UT-9478・UT-9497、mask-4.yml の UT-9546・UT-9550、
-// mask-5.yml の UT-9566・UT-9568、mask-6.yml の UT-9636、mask-7.yml の UT-9671、mask-8.yml の UT-9699〜UT-9701・UT-9703・UT-9704、nvd.yml の UT-9808)。
+// mask-5.yml の UT-9566・UT-9568、mask-6.yml の UT-9636、mask-7.yml の UT-9671、mask-8.yml の UT-9699〜UT-9701・UT-9703・UT-9704・UT-9996、nvd.yml の UT-9808)。
 // MaskService と HideVolumeService は作り物(signal と記録する関数)。部品は TestBed なしで注入の文脈で作り、押下の口と computed を試験から呼ぶ。
 // テンプレートは起こさないので、出す条件・押せない条件・押下の結び付けは原文で見る(スペースクリアの区画の試験 hide-volume-sources.test.ts と同じ流儀)。
 import { readFileSync } from 'node:fs';
@@ -813,6 +813,19 @@ describe('UT-9699 「追加 ▾」は押すとメニューを開き、区画(3D)
     panel.toggleAddMenu();
     expect(panel.addMenu()).toBe(false);
     expect(panel.panoAddDisabled()).toBe(true);
+  });
+
+  it('UT-9996 開いている間に始められなくなる(canEdit が偽になる。セッションを始めた・書き出しを始めたなど)とメニューを閉じる', () => {
+    const { panel, f } = makePanel();
+    panel.toggleAddMenu();
+    expect(panel.addMenu()).toBe(true);
+    f.canEdit.set(false);
+    expect(panel.addMenu()).toBe(false);
+    // 押せるように戻っても開かない(押せば開く)。
+    f.canEdit.set(true);
+    expect(panel.addMenu()).toBe(false);
+    panel.toggleAddMenu();
+    expect(panel.addMenu()).toBe(true);
   });
 
   it('外の押下でメニューを閉じ、中の押下では閉じない', () => {

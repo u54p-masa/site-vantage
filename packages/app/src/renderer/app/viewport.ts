@@ -30,7 +30,7 @@ import { MaskService } from '../services/mask.service.ts';
 import { MaskPreviewService } from '../services/mask-preview.service.ts';
 import { CloudOverlapService, OverlapJudgeLink } from '../services/cloud-overlap.service.ts';
 import { ViewPresetService } from '../services/view-preset.service.ts';
-import { hideClipPlanes, hideOutlinePoints, hideOutlineSession } from '../view/hide-volume.ts';
+import { MASK_OUTLINE_COLOR, hideClipPlanes, hideOutlinePoints, hideOutlineSession } from '../view/hide-volume.ts';
 import { HideHandleLayer, HideSessionInput } from '../view/hide-volume-handles.ts';
 import { PanoMaskInput } from '../view/pano-mask-input.ts';
 import { latLonToScreen } from '../view/pano-mask-project.ts';
@@ -277,8 +277,6 @@ interface MenuState {
 /** マスクの輪郭の層の群の名前(詳細設計 §73.6.1。スペースクリアの層は HIDE_OUTLINE_GROUP_NAME・HIDE_FILL_GROUP_NAME)。 */
 export const MASK_OUTLINE_GROUP_NAME = 'sv-mask-outline';
 export const MASK_FILL_GROUP_NAME = 'sv-mask-fill';
-/** マスクの輪郭の色(スペースクリアの水色・マゼンタ・黄と見分けがつく橙。§73.6.1)。 */
-export const MASK_OUTLINE_COLOR = 0xff8c1a;
 
 @Component({
   selector: 'sv-viewport',

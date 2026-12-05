@@ -29,6 +29,7 @@ const POLY: Mask2dShape = { type: 'polygon', points: [[0, 30], [0, 40], [10, 35]
 const PANORAMA = { method: 'gaussian' as const };
 
 interface PanelView {
+  shortcuts(): readonly { id: string; icon: string; labelKey: string; disabled: boolean; tip: string | null }[];
   modeReason(mode: string): string | null;
   pickMode(mode: string): void;
   convertShown(): boolean;
@@ -82,16 +83,17 @@ describe('UT-9677 モードの欄: 5 つ(スペースクリアと同じ並び・
     expect(session.mode()).toBe('attributes');
     view.pickMode('move');
     expect(session.mode()).toBe('move');
-    // 並び・アイコン・文言はスペースクリアの定数をそのまま使う。
-    expect(SRC).toContain('modes = HIDE_MODE_SHORTCUTS;');
-    expect(SRC).toContain('modeIcons = HIDE_MODE_ICONS;');
-    expect(SRC).toContain('modeLabelKeys = HIDE_MODE_LABEL_KEYS;');
+    // 並び・アイコン・文言はスペースクリアの定数をそのまま使い、共有のモードの欄へ渡す(押せない理由は各ボタンのツールチップ)。
+    expect(view.shortcuts().map((m) => m.id)).toEqual([...HIDE_MODE_SHORTCUTS]);
+    expect(view.shortcuts().map((m) => m.icon)).toEqual(HIDE_MODE_SHORTCUTS.map((m) => HIDE_MODE_ICONS[m]));
+    expect(view.shortcuts().map((m) => m.labelKey)).toEqual(HIDE_MODE_SHORTCUTS.map((m) => HIDE_MODE_LABEL_KEYS[m]));
+    expect(view.shortcuts().map((m) => [m.disabled, m.tip])).toEqual([[false, null], [true, 'mask.pano.modeUnusable'], [true, 'mask.pano.modeUnusable'], [false, null], [false, null]]);
+    view.pickMode('unknown');
+    expect(session.mode()).toBe('move');
     expect(HIDE_MODE_ICONS.shape).toBe('shapeEdit');
     expect(HIDE_MODE_LABEL_KEYS.attributes).toBe('hideVolume.editor.attributesMode');
-    // 押せないボタンは aria-disabled で描き、行を包む要素と各ボタンの理由はツールチップへ出す。
-    expect(TPL).toMatch(/class="reloc-btn mode-shortcut"[^>]*\[attr\.aria-disabled\]="modeReason\(m\) !== null \|\| null"/);
-    expect(TPL).toContain('data-testid="mask-pano-mode-prev"');
-    expect(TPL).toContain('data-testid="mask-pano-mode-expand"');
+    // ボタン・▲▼・すべて表示は共有の部品が mask-pano-mode-* の testid で描く(UT-9998)。
+    expect(TPL).toContain('<sv-mode-shortcuts testIdPrefix="mask-pano-mode" [items]="shortcuts()" [active]="mode" [panel]="hostEl" [memory]="shortcutMemory" (pick)="pickMode($event)" />');
     // 宿へは app.config から MaskService の panoBody として渡す。
     expect(read('app.config.ts')).toContain('panoBody: MaskPanoOps,');
     expect(SRC).toContain("selector: 'sv-mask-pano-ops'");
@@ -220,6 +222,6 @@ describe('UT-9682 [保存]の押せない理由は 置く前 → 形 → 名前 
     expect(SRC).toContain('styles: HIDE_OPS_PANEL_CSS,');
     expect(read('app/hide-volume-ops-panel.ts')).toContain('styles: HIDE_OPS_PANEL_CSS,');
     expect(HIDE_OPS_PANEL_CSS).toContain('.save-row {');
-    expect(HIDE_OPS_PANEL_CSS).toContain('.mode-shortcut-grid {');
+    expect(read('app/mode-shortcuts.ts')).toContain('.mode-shortcut-grid {');
   });
 });

@@ -182,7 +182,7 @@ cases:
     spec_file: packages/app/test/renderer/app/model3d/model3d-clone-sources.test.ts
     implemented: true
     input: "model3d-ops-panel.ts の原文"
-    expected: "head-row(26px・--surface・13px の太くない題・sv-model3d-head-actions)→ mode-shortcuts → viewport → grid → nav → expand → divider → mode-moved-row → multi-count-row → coord-row → op-block → axis-grid → scale-block → reloc-block → joint-block → sv-model-collision-panel → action-row → port-btn → look-edges → base-notices → disp-block → save-row の順で在り、ショートカットは @if (showOps()) の中、§14.14.7 のテスト ID(mode-prev・next・expand・moved・collision-auto を含む)を持ち、CSS(grid の transition・viewport 44px・nav 20px・mode-moved-row の色・head-row + action-row・port-btn 8px)が MM と同じで、fieldset が無い"
+    expected: "head-row(26px・--surface・13px の太くない題・sv-model3d-head-actions)→ sv-mode-shortcuts(testIdPrefix model3d-mode。格子・▲▼・すべて表示・区切り線は共有の部品)→ mode-moved-row → multi-count-row → coord-row → op-block → axis-grid → scale-block → reloc-block → joint-block → sv-model-collision-panel → action-row → port-btn → look-edges → base-notices → disp-block → save-row の順で在り、ショートカットは @if (showOps()) の中、§14.14.7 のテスト ID(moved・collision-auto を含む)を持ち、CSS(共有の部品の grid の transition・viewport 44px・nav 20px、mode-moved-row の色・head-row + action-row・port-btn 8px)が MM と同じで、fieldset が無い"
 
   - id: UT-1583
     type: blackbox

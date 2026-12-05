@@ -9,7 +9,7 @@ import type { CloudPreviewPaintLine, CloudPreviewValue, Mask2d, Mask2dPanorama, 
 import { CHANNELS, isIntId } from '../../shared/bridge-api.ts';
 import { MASK_MAX_VOLUMES } from '../../shared/mask-api.ts';
 import { maskShapeKey } from '../../shared/mask-keys.ts';
-import { MASK_MAX_MASKS2D, isMaskPanoPanorama, maskPanoProblem } from '../../shared/mask-pano.ts';
+import { MASK_MAX_MASKS2D, isMaskPanoPanorama, maskPanoReadable } from '../../shared/mask-pano.ts';
 import type { MaskCloudPaint, MaskCloudPreviewValue, MaskCountRow, MaskOverlayValue, MaskPreviewResult, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
 import type { ViewPanoPatch } from '../../shared/viewer-api.ts';
 import { IvionError } from '../ivion-client.ts';
@@ -89,7 +89,8 @@ const badArgument = (): IvionError => new IvionError('invalidArgument');
 
 /**
  * プレビューに添えて届いた 2D のマスクを確かめ、その地点を target にした Mask2d へ直す(§73.14.1・§73.18.4)。レンダラの値を信じない:
- * 件数・id(文字列で重ならない)・形(maskPanoProblem)・処理(isMaskPanoPanorama)。1 つでも誤りなら invalidArgument。
+ * 件数・id(文字列で重ならない)・形(maskPanoReadable。書き出しが当てる形で、64 点・0.2° の決まりに外れる古い形も受ける)・処理(isMaskPanoPanorama)。
+ * 1 つでも誤りなら invalidArgument。
  * 添えたマスクは今のパノラマのものとして扱い、target は main が地点の dataset・index から付ける(別の地点の target を受け取らない)。
  */
 export function checkedPanoMasks(masks2d: unknown, pano: MaskHostPano): Mask2d[] {
@@ -102,7 +103,7 @@ export function checkedPanoMasks(masks2d: unknown, pano: MaskHostPano): Mask2d[]
     if (typeof id !== 'string' || seen.has(id) || typeof shape !== 'object' || shape === null || typeof panorama !== 'object' || panorama === null) throw badArgument();
     seen.add(id);
     try {
-      if (maskPanoProblem(shape as Mask2dShape) !== null) throw badArgument();
+      if (!maskPanoReadable(shape as Mask2dShape)) throw badArgument();
       if (!isMaskPanoPanorama(panorama)) throw badArgument();
     } catch {
       throw badArgument();

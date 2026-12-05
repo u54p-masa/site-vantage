@@ -250,6 +250,11 @@ export function hideViewpoint(box: { readonly min: Vec3; readonly max: Vec3 }, c
 export const HIDE_OUTLINE_COLOR = 0x00e5ff;
 /** 行のホバーの枠線の色(マゼンタ。mmview2 PC_HIDE_VOLUME_HOVER_LINE_COLOR)。 */
 export const HIDE_OUTLINE_HOVER_COLOR = 0xff00ff;
+/**
+ * マスクの輪郭の色(スペースクリアの水色・マゼンタ・黄と見分けがつく橙。詳細設計 §73.6.1)。3D の区画の輪郭の層(viewport.ts)と
+ * 写真の上のパノラマのマスクの層(pano-mask-layer.ts。§73.23.5)が同じ値を読む。
+ */
+export const MASK_OUTLINE_COLOR = 0xff8c1a;
 /** 線の太さ(画面の CSS px。どの行も同じ)。 */
 export const HIDE_OUTLINE_PX = 1.5;
 /** プレビューの線の太さ(底面と、上面・縦の辺。画面の CSS px)。 */

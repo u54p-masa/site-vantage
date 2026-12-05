@@ -1,4 +1,4 @@
-// パノラマのマスクの置き方の状態機械(詳細設計 §73.20。単体試験仕様 test-unit/mask-7.yml の UT-9657〜UT-9660)。
+// パノラマのマスクの置き方の状態機械(詳細設計 §73.20。単体試験仕様 test-unit/mask-7.yml の UT-9657〜UT-9660、mask-8.yml の UT-9999)。
 import { describe, expect, it } from 'vitest';
 import type { Point2 } from '../../../src/shared/be-core.ts';
 import { MASK_PANO_MAX_POINTS } from '../../../src/shared/mask-pano.ts';
@@ -133,5 +133,43 @@ describe('UT-9660 Backspace・Esc・panoChanged', () => {
     expect(stepPanoMaskTool({ kind: 'rect', phase: 'corner', first: [1, 1] }, { type: 'panoChanged' }, null)).toEqual({ draft: RECT_BEFORE, discarded: true });
     expect(stepPanoMaskTool(POLY0, { type: 'panoChanged' }, null)).toEqual({ draft: POLY0 });
     expect(stepPanoMaskTool(RECT_BEFORE, { type: 'panoChanged' }, null)).toEqual({ draft: RECT_BEFORE });
+  });
+});
+
+describe('UT-9999 置き方の試験の穴: 自己交差かつ極を囲む形を閉じる・矩形の形の確かめの枝・矩形での onFirst・矩形の 2 回目がダブルクリックの間に入るとき', () => {
+  it('a. 極を囲む並びは足す途中で自己交差を見ずに受け、閉じるときに pole で断る(自己交差でもある形)', () => {
+    let d: PanoMaskDraft = POLY0;
+    for (const p of [[80, 0], [70, 100], [80, 90], [80, -120]] as Point2[]) {
+      const r = stepPanoMaskTool(d, click(p, { time: 0 }), null);
+      expect(r.rejected, JSON.stringify(p)).toBeUndefined();
+      d = r.draft;
+    }
+    expect(d).toEqual(poly([80, 0], [70, 100], [80, 90], [80, -120]));
+    for (const e of [{ type: 'key', code: 'Enter' }, { type: 'dblclick' }, click([80, 0], { onFirst: true, time: 5000 })] as PanoMaskToolEvent[]) {
+      const r = stepPanoMaskTool(d, e, null);
+      expect(r.rejected, e.type).toBe('pole');
+      expect(r.placed).toBeUndefined();
+      expect(r.draft).toBe(d);
+    }
+  });
+  it('b. 矩形の 2 点が幅を満たしても形の確かめ(maskPanoProblem)に外れれば、その理由で corner のまま', () => {
+    const d: PanoMaskDraft = { kind: 'rect', phase: 'corner', first: [0, 0] };
+    const r = stepPanoMaskTool(d, click([95, 10]), null);
+    expect(r.rejected).toBe('tooSmall');
+    expect(r.placed).toBeUndefined();
+    expect(r.draft).toBe(d);
+  });
+  it('c. 矩形は onFirst を見ない(1 点目の印の上の 2 回目も隅として置く)', () => {
+    const d: PanoMaskDraft = { kind: 'rect', phase: 'corner', first: [0, 0] };
+    expect(stepPanoMaskTool(RECT_BEFORE, click([0, 0], { onFirst: true }), null).draft).toEqual(d);
+    expect(stepPanoMaskTool(d, click([10, 10], { onFirst: true }), null).placed).toEqual({ type: 'rect', latMin: 0, latMax: 10, lonMin: 0, lonMax: 10 });
+  });
+  it('d. 矩形の 2 回目がダブルクリックの間(時間・距離)に入っても、ダブルクリックとして扱わず隅として置く', () => {
+    const d: PanoMaskDraft = { kind: 'rect', phase: 'corner', first: [0, 0] };
+    const last = { time: 1000, x: 100, y: 100 };
+    const r = stepPanoMaskTool(d, click([10, 10], { time: 1100, x: 101, y: 100 }), last);
+    expect(r.placed).toEqual({ type: 'rect', latMin: 0, latMax: 10, lonMin: 0, lonMax: 10 });
+    // dblclick の事象も矩形では何もしない。
+    expect(stepPanoMaskTool(d, { type: 'dblclick' }, null)).toEqual({ draft: d });
   });
 });
