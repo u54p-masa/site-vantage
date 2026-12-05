@@ -3,8 +3,7 @@
 // 状態: idle(起こしていない)・starting(道具を確かめている・起こして ready を待つ)・ready・stopped(続けて落ちてあきらめた)・unavailable(道具が無い)。
 // 最初の頼みで起こす。Node と CLI の入口は locate()(MaskTools)で確かめ、ok: false なら unavailable にして、次の頼みで確かめ直す。
 // 落ちた数は落ちるたびに 1 足し、ヘルパーの res か counted の行を受けるたびに 0 に戻す(ready では戻さない。長い数え上げの途中の 2 回で止めないため counted も数える)。
-// 2 で stopped にし、retry() で 0 に戻して idle へ戻す(unavailable も retry() で idle へ戻す)。
-// 応えないヘルパーから戻れるよう、起こしてから ready までと、急ぐ頼み(overlay・preview・cloudPreview)の応えの無い間に時間切れを置き、過ぎたら SIGKILL して落ちたと数える。落ちたら、待っている overlay・preview・cloudPreview を新しい子へ送り直し、count は台帳の残りで組み直す。
+// 2 で stopped にし、retry() で 0 に戻して idle へ戻す(unavailable も retry() で idle へ戻す)。落ちたら、待っている overlay・preview・cloudPreview を新しい子へ送り直し、count は台帳の残りで組み直す。
 // 標準入力の終わりが止める合図(export-host.ts と同じ)。子の終わりは close で決める。
 import type { CloudPreviewValue, Mask2d, OverlayValue, ProjectExport, Volume } from '../../shared/be-core.ts';
 import { maskShapeKey } from '../../shared/mask-keys.ts';
@@ -15,10 +14,6 @@ import type { ChildLike, MaskToolsLocation, SpawnLike } from './mask-tools.ts';
 
 /** 止めるときに標準入力を閉じてから待つ時間(過ぎたら SIGKILL)。 */
 export const MASK_SERVICE_STOP_MS = 2000;
-/** 起こしてから ready の行が来るまでの時間切れ(過ぎたら SIGKILL して落ちたと数える。詳細設計 §73.12.3)。 */
-export const MASK_SERVICE_READY_TIMEOUT_MS = 60_000;
-/** 急ぐ頼み(overlay・preview・cloudPreview)を待つ間に、res の行が 1 つも来ない時間の上限(過ぎたら SIGKILL して落ちたと数える。§73.12.3)。 */
-export const MASK_SERVICE_URGENT_TIMEOUT_MS = 60_000;
 /** 続けて落ちた回数がこれに達したら起こし直しをやめる。 */
 export const MASK_SERVICE_MAX_CRASHES = 2;
 /** 段の中の区画(タイル)の数。ヘルパーの tiles[].index を段の中の番号 region に直す。 */
@@ -115,9 +110,6 @@ export class MaskServiceHost {
   /** 応えを待つ頼み(頼みの id → 頼み。挿入の順 = 受けた順)。 */
   readonly #pending = new Map<number, Pending>();
   readonly #byChild = new Map<number, Pending>();
-  /** ready の時間切れ・急ぐ頼みの時間切れ(§73.12.3。動いていなければ null)。 */
-  #readyTimer: ReturnType<typeof setTimeout> | null = null;
-  #urgentTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(deps: MaskHostDeps) {
     this.#deps = deps;
@@ -226,7 +218,6 @@ export class MaskServiceHost {
   /** 止める: 待っている頼みを ABORTED にし、標準入力を閉じて 2 秒待ち、止まらなければ SIGKILL して close を待つ。以後は起こさない。 */
   async shutdown(): Promise<void> {
     this.#stopping = true;
-    this.#clearTimers();
     for (const p of [...this.#pending.values()]) this.#settleReject(p, error(ABORTED));
     const child = this.#child;
     if (child === null) return;
@@ -282,48 +273,8 @@ export class MaskServiceHost {
     if (p.childId !== null) {
       this.#write({ t: 'cancel', id: p.childId });
       if (p.count === undefined) this.#byChild.delete(p.childId);
-      this.#armUrgent(false);
     }
     p.reject(error(ABORTED));
-  }
-
-  /** 送った急ぐ頼みが残っているか(取り消した頼みは #byChild から外してあるので数えない)。 */
-  #urgentWaiting(): boolean {
-    for (const p of this.#byChild.values()) if (p.op !== 'count' && !p.cancelled) return true;
-    return false;
-  }
-
-  /**
-   * 急ぐ頼みの時間切れを合わせる(§73.12.3)。restart が真なら測り直す(res を受けた・送った)。急ぐ頼みが無ければ外す。
-   * 過ぎたら今の子を SIGKILL する(close で落ちたと数え、起こし直して送り直す)。
-   */
-  #armUrgent(restart: boolean): void {
-    if (!this.#urgentWaiting() || this.#child === null) {
-      this.#clearUrgent();
-      return;
-    }
-    if (this.#urgentTimer !== null && !restart) return;
-    this.#clearUrgent();
-    const child = this.#child;
-    this.#urgentTimer = unrefTimer(setTimeout(() => {
-      this.#urgentTimer = null;
-      if (this.#child === child && !this.#stopping) child.kill('SIGKILL');
-    }, MASK_SERVICE_URGENT_TIMEOUT_MS));
-  }
-
-  #clearUrgent(): void {
-    if (this.#urgentTimer !== null) clearTimeout(this.#urgentTimer);
-    this.#urgentTimer = null;
-  }
-
-  #clearReady(): void {
-    if (this.#readyTimer !== null) clearTimeout(this.#readyTimer);
-    this.#readyTimer = null;
-  }
-
-  #clearTimers(): void {
-    this.#clearReady();
-    this.#clearUrgent();
   }
 
   #settleReject(p: Pending, reason: MaskHostError): void {
@@ -367,12 +318,6 @@ export class MaskServiceHost {
     }
     this.#child = child;
     this.#childPid = child.pid ?? null;
-    // ready が来なければ SIGKILL する(close で落ちたと数える。§73.12.3)。
-    this.#clearReady();
-    this.#readyTimer = unrefTimer(setTimeout(() => {
-      this.#readyTimer = null;
-      if (this.#child === child && this.#state === 'starting' && !this.#stopping) child.kill('SIGKILL');
-    }, MASK_SERVICE_READY_TIMEOUT_MS));
     const lines = new LineSplitter();
     let ended = false;
     let closeResolve!: () => void;
@@ -432,7 +377,6 @@ export class MaskServiceHost {
     switch (m['t']) {
       case 'ready':
         if (this.#state !== 'starting' || this.#stopping) return;
-        this.#clearReady();
         this.#setState('ready');
         for (const p of [...this.#pending.values()]) if (p.childId === null) this.#send(p);
         return;
@@ -458,12 +402,8 @@ export class MaskServiceHost {
   #onResponse(id: number, reply: { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly code: string }): void {
     this.#crashes = 0;
     const p = this.#byChild.get(id);
-    if (p === undefined) {
-      this.#armUrgent(true);
-      return;
-    }
+    if (p === undefined) return;
     this.#byChild.delete(id);
-    this.#armUrgent(true);
     if (p.cancelled || this.#pending.get(p.id) !== p) return;
     if (!reply.ok) {
       this.#settleReject(p, error(reply.code));
@@ -504,7 +444,6 @@ export class MaskServiceHost {
     if (this.#child !== child) return;
     this.#child = null;
     this.#byChild.clear();
-    this.#clearTimers();
     if (this.#stopping) return;
     this.#crashed();
   }
@@ -539,7 +478,6 @@ export class MaskServiceHost {
     p.childId = childId;
     this.#byChild.set(childId, p);
     this.#write({ t: 'req', id: childId, op: p.op, args });
-    if (p.op !== 'count') this.#armUrgent(false);
   }
 }
 
@@ -566,12 +504,6 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /** base64 をバイト列に戻す(Buffer の共有の領域を丸ごと写さないよう、ちょうどの大きさに写す)。 */
 const fromBase64 = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, 'base64'));
-
-/** 時計がプロセスの終わりを引き留めないようにする(main の終了を待たせない)。 */
-function unrefTimer(timer: ReturnType<typeof setTimeout>): ReturnType<typeof setTimeout> {
-  (timer as { unref?: () => void }).unref?.();
-  return timer;
-}
 
 /** done が先に済めば false、ms が先に過ぎれば true(どちらでもタイマーは解く)。 */
 function timedOut(done: Promise<void>, ms: number): Promise<boolean> {

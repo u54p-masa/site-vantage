@@ -43,6 +43,8 @@ interface CountRun {
 /** 今のパノラマのプレビューの頼み(1 つまで)。 */
 interface PreviewRun {
   readonly host: MaskServiceHost;
+  /** 頼んだ地点(送る前の確かめで同じ地点を断ったときに取り消すため)。 */
+  readonly imageId: number;
   call: MaskHostCall<readonly MaskPreviewTile[]> | null;
   /** 取り消した(応えが先に解けていても覚えない)。 */
   cancelled: boolean;
@@ -312,8 +314,9 @@ export class MaskServiceBackend {
       for (const volume of volumes as unknown[]) checkedVolumeKey(volume, extras.export.occlusion);
       sentMasks2d = checkedPanoMasks(masks2d, pano);
     } catch (error) {
-      // 送る前の確かめで断ったときも、その地点の前の覚えを捨てる(ヘルパーの失敗と同じく、失敗の印の横に前の結果を残さない)。
+      // 送る前の確かめで断ったときも、その地点の前の覚えを捨て、同じ地点の待っている頼みを取り消す(後から届く前の結果を、失敗の印の横に覚え直さない)。
       if (this.#remembered?.bundle === bundle && this.#remembered.imageId === pano.imageId) this.#remembered = null;
+      if (this.#preview?.imageId === pano.imageId) this.#cancelPreview();
       throw error;
     }
     if (this.#deps.exportBusy()) throw new IvionError('aborted');
@@ -326,7 +329,7 @@ export class MaskServiceBackend {
       return { changed: 0 };
     }
     const host = this.#hostFor(bundle);
-    const run: PreviewRun = { host, call: null, cancelled: false };
+    const run: PreviewRun = { host, imageId: pano.imageId, call: null, cancelled: false };
     this.#preview = run;
     let tiles: readonly MaskPreviewTile[];
     try {
@@ -450,7 +453,7 @@ export class MaskServiceBackend {
     return r.patches;
   }
 
-  /** あきらめた(stopped)ヘルパーを、次の頼みで起こし直せるようにする(§73.12.5)。ホストが無い・stopped でなければ何もしない。 */
+  /** あきらめた(stopped)か道具の無かった(unavailable)ヘルパーを、次の頼みで起こし直せるようにする(§73.12.5)。ホストが無い・どちらでもなければ何もしない。 */
   async retry(handle: number): Promise<null> {
     const bundle = this.#bundle(handle);
     if (this.#hostBundle === bundle) this.#host?.retry();

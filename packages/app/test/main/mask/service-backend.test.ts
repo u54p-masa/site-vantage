@@ -1001,6 +1001,18 @@ describe('UT-10008 preview: 送る前の確かめで断ったときも、その�
     expect(await kindOf(w.backend.preview(1, Q, [{ ...A, shape: null }]))).toBe('invalidArgument');
     expect(w.backend.panoPatches(1, Q)).toBeNull();
   });
+  it('UT-10008 c. 同じ地点の頼みを待つ間に確かめで断ると、待っている頼みは aborted で、後から届いた前の結果を覚えない。別の地点の頼みは取り消さない', async () => {
+    const w = world();
+    const inflight = w.backend.preview(1, Q, [A]);
+    expect(await kindOf(w.backend.preview(1, P, [{ ...A, shape: null }]))).toBe('invalidArgument');
+    expect(w.host().previews[0]!.cancelled).toBe(0);
+    expect(await kindOf(w.backend.preview(1, Q, [{ ...A, shape: null }]))).toBe('invalidArgument');
+    expect(w.host().previews[0]!.cancelled).toBe(1);
+    w.host().inert = true;
+    w.host().previews[0]!.resolve([tile(3)]);
+    expect(await kindOf(inflight)).toBe('aborted');
+    expect(w.backend.panoPatches(1, Q)).toBeNull();
+  });
   it('UT-10008 b. host.preview が同期に投げる', async () => {
     const w = world();
     void w.backend.preview(1, Q, [A]).catch(() => undefined);
