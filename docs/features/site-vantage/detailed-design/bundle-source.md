@@ -174,7 +174,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 
 `new BundleSession({ handle, summary, reader, gate, onDecompressed?, versionSeed? })`。`reader` は `BundleReaderClient` の `read`・`close`・`topView`(上面図。§76.2.5)、`gate` は IVION のサイトと同じ読みの門(`ReadGate`)。ディスクのキャッシュは通さない(手元のファイルを二重に持たない)。`versionSeed` は bundle の種(`string | null`。無しは null)で、点群の版(`datasetVersionOf`)と点群のファイルの `etag` の元になる。
 
-- **bundle の種** `bundleVersionSeed(kind, serial, stat)`: `Backend.#openBundle`(§72.6.4)が、開いたファイル(bundle も NVD も 1 つの zip のファイル)の `stat` の大きさ・`mtimeMs` と要約の serial から作る文字列(`JSON.stringify([size, mtimeMs, serial])`)。`stat` の失敗(null)は null(版を持たず、今までどおり開くたびに作り直す)。同じ中身のファイルを開き直せば同じ種、置き換えれば(大きさか時刻が変われば)違う種になる。パスの違う写しは時刻が違えば別の種になる(作り直すだけで正しさは変わらない)(UT-9910・UT-9914)。
+- **bundle の種** `bundleVersionSeed(serial, stat)`: `Backend.#openBundle`(§72.6.4)が、開いたファイル(bundle も NVD も 1 つの zip のファイル)の `stat` の大きさ・`mtimeMs` と要約の serial から作る文字列(`JSON.stringify([size, mtimeMs, serial])`)。`stat` の失敗(null)は null(版を持たず、今までどおり開くたびに作り直す)。同じ中身のファイルを開き直せば同じ種、置き換えれば(大きさか時刻が変われば)違う種になる。パスの違う写しは時刻が違えば別の種になる(作り直すだけで正しさは変わらない)(UT-9910・UT-9914)。
 
 | 口 | 動き |
 |---|---|
