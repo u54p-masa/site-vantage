@@ -117,14 +117,15 @@ test('FT-4700〜FT-4705 簡易物理: 索引・クロップなし・床への接
     for (;;) {
       if ((await app!.testId('model-physics-collapse').count()) > 0) {
         st = await statusOf(app!);
-        seen.add(st.text);
+        // ディスクから読む間(loading)も文は「構築中 0%」になるので、作り直しは状態行の data-state(building)で見る。
+        seen.add(`${st.state}: ${st.text}`);
         if (st.state === 'ready') break;
       }
       if (Date.now() > deadline) break;
       await app!.page.waitForTimeout(100);
     }
     console.log(`FT-4701 seen=${JSON.stringify([...seen])}`);
-    expect([...seen].some((t) => t.includes('構築中'))).toBe(false);
+    expect([...seen].filter((t) => t.startsWith('building:')), '索引を作り直した').toEqual([]);
     expect(st.state).toBe('ready');
     expect(readyCount(st.text)).toBe(n0);
     await app!.waitSettled();

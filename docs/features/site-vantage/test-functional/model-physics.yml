@@ -33,10 +33,10 @@ cases:
     precondition: "FT-4700 の後。構築済みの n を n0 と控える。"
     steps:
       - "サイトの一覧で Alpha 現場を開いて落ち着くのを待ち、model-physics-toggle・model-physics-status と節の案内を読む。"
-      - "ドールハウス棟を開き直し、開いた時から 100 ms ごとに model-physics-status を読んで構築済みになるまで待つ(上限 30 秒)。口 C の box を読む。"
+      - "ドールハウス棟を開き直し、開いた時から 100 ms ごとに model-physics-status の data-state と文を読んで構築済みになるまで待つ(上限 30 秒)。口 C の box を読む。"
     expected:
       - "スイッチは入のまま、状態行がクロップなしを示し、「簡易物理にはクロップが必要です。」が節に出る。"
-      - "読んだ状態行に段階付き(階層を読む・点を読む・間引く)の「構築中」が一度も出ず(キャッシュを読む間の段階の無い「構築中 0%」は出てよい。機能設計 §65.4)、main の IPC の記録で `physics:index-open` が値を返し `physics:index-read` が 1 回以上・`physics:index-put-begin` が 0 回で、「索引: 構築済み(n0 点・v 1 cm)」になる。box は B0 と同じ。"
+      - "読んだ状態行の data-state に building(作る)が一度も出ず(キャッシュを読む間の loading は出てよい。その間の文は作るときと同じ「構築中 0%」なので、文でなく data-state で見る。機能設計 §65.4)、main の IPC の記録で `physics:index-open` が値を返し `physics:index-read` が 1 回以上・`physics:index-put-begin` が 0 回で、「索引: 構築済み(n0 点・v 1 cm)」になる。box は B0 と同じ。"
     cleanup: "§2.6"
 
   - id: FT-4702
