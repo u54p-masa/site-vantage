@@ -33,11 +33,11 @@ export interface BundleSessionDeps {
 }
 
 /**
- * bundle の種(詳細設計 §72.5.3)。開いたファイルの大きさ・更新の時刻(mtimeMs)・serial の組。
- * NVD(kind が nvd)と stat の失敗(null)は null(版を持たず、今までどおり開くたびに作り直す)。
+ * bundle の種(詳細設計 §72.5.3)。開いたファイル(bundle も NVD も 1 つの zip)の大きさ・更新の時刻(mtimeMs)・serial の組。
+ * stat の失敗(null)は null(版を持たず、今までどおり開くたびに作り直す)。
  */
-export function bundleVersionSeed(kind: BundleSummary['kind'], serial: string, stat: { readonly size: number; readonly mtimeMs: number } | null): string | null {
-  if (kind === 'nvd' || stat === null) return null;
+export function bundleVersionSeed(serial: string, stat: { readonly size: number; readonly mtimeMs: number } | null): string | null {
+  if (stat === null) return null;
   return JSON.stringify([stat.size, stat.mtimeMs, serial]);
 }
 

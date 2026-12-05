@@ -26,7 +26,7 @@
 - 各サービスの置き場所は IVION と同じ決まりで、この範囲から決まる。
   - AI のラベル・メッシュ・タイル化メッシュ・BIM・3D モデルの配置: `StorageProvider`(ローカル)。鍵は `instanceUrl` の正規化の後の SHA-256 と `siteId`。
   - プレート: `userData/plates/db/<記録の鍵>/<サイト ID>.sqlite`。`plate-paths.ts` の `isPlateInstanceId` が UUID と記録の鍵(`isBundleRecordKey`)だけを受け、ほかの形(記録の鍵に似た形を含む)は `invalidArgument`(UT-9890〜UT-9892)。どちらの形も `[0-9a-f-]` と `bundle-` だけなので、パスにしても外へ出ない。削除の印(`.removed`)の読み戻しも両方の形を受ける。実行の作業の置き場(`runWorkDir`)は UUID のまま。
-  - 簡易物理の索引: `userData/model-physics/<記録の鍵>/…`(§65.5)。NVD では残らない(§72.10.5)。
+  - 簡易物理の索引: `userData/model-physics/<記録の鍵>/…`(§65.5)。bundle の種が作れない(`stat` の失敗)ときは残らない(§72.10.5)。
 - 同じ serial の bundle は同じ記録の鍵になるので、開き直す・置き場所を移す・パスの違う写しを開くと前の結果が出る。パスの違う写しは入口の一覧では別の行になる(行はパスごと。§72.6.2)が、記録は共有する(FT-5094)。違う serial の bundle、IVION のサイトとは混ざらない(UT-9858・FT-5095)。
 - bundle の行を消しても記録は消さない(§72.6.2)。IVION のインスタンスを消したときの AI・プレートの `instanceRemoved` の bundle 版は作らない。画面から bundle の記録を消す手段も無い。
 
@@ -62,10 +62,10 @@
   - プレートも位置の推定に全解像度の点を使うので、同じく負けの点を除く(UT-9863・UT-9864)。重なりの整理を入にすると、プレートの 3D の位置は切のときと違うことがある。
   - 見本の bundle(§72.9)の既定はデータセットが 1 つなので、E2E では負けの点の除きは起きない。除きは単体試験(UT-9863・UT-9864・UT-9870〜UT-9873・UT-9875〜UT-9878・UT-9880〜UT-9883)で見る。
 - **点群の版**: `BundleSession` は、bundle の種(開いたファイルの大きさ・更新の時刻・serial。§72.5.3)から求めたデータセットの版を、点群の 3 つのファイル(`hierarchy`・`octree`・`cloud/metadata.json`)の ETag の代わり(`"bv-" + 版`)として `probe`・`fetchTo` で返す。点群の版(§15.8.3)の覚えは 3 つのファイルの `{etag, length}` を見るので、同じ bundle を開き直すと覚えが効き、hierarchy.bin を読まない。zip を置き換えると(大きさか時刻が変われば)ETag が変わって求め直す(UT-9912・UT-9913)。覚えの鍵は記録の鍵の範囲(`bundleScopeUrl`)とデータセットの ID なので、同じ serial のパスの違う写しを交互に開くと覚えが書き替わり、そのたびに求め直す(正しさは変わらない)。
-  - NVD と `stat` の失敗では種が null で、`etag` も null のまま(覚えが効かず、開くたびに hierarchy.bin を全部読んで求める。覚えのファイルにも書かない。UT-9862)。
+  - NVD も 1 つの zip のファイルなので bundle と同じく種を持つ。`stat` の失敗では種が null で、`etag` も null のまま(覚えが効かず、開くたびに hierarchy.bin を全部読んで求める。覚えのファイルにも書かない。UT-9862)。
   - 版の求めは `{ prefixPath: 'cloud/metadata.json' }` を `probe`・`fetchTo` で読む。手順 3 の `BundleSession` はこの形を引けず `notFound` を返していたので、AI のラベル付けが「点群を読めません」で止まっていた。要約が持つ `metadata.json` の中身を返すように直した(§72.5.3。UT-9874)。
 - **簡易物理の索引**: `BundleSession.datasetVersionOf` が bundle の種からの版を返す(§72.5.3)ので、main の索引の置き場所(§65.5)は bundle でも鍵に版を足して書き、次に同じ bundle を開いたときに読む(IVION の FT-4701 にあたる。UT-9915)。zip を置き換えると版が変わり、照合で外れて作り直す。
-  - NVD と `stat` の失敗では版が null なので、今までどおり main の索引の置き場所は開けず(`physicsIndexOpen` が null)書けない(`beginPut` が偽)。描画側の `PhysicsIndexCache`(§65.5.4)は読みの null と書きの偽を黙って受け、索引をディスクに残さずに開くたびにメモリで作り直す(簡易物理は動く)。
+  - NVD も bundle と同じく索引を残す。`stat` の失敗では版が null なので、今までどおり main の索引の置き場所は開けず(`physicsIndexOpen` が null)書けない(`beginPut` が偽)。描画側の `PhysicsIndexCache`(§65.5.4)は読みの null と書きの偽を黙って受け、索引をディスクに残さずに開くたびにメモリで作り直す(簡易物理は動く)。
 - **3D モデルの行**: 行の ID は置き場所が作る UUID で、記録の鍵を UUID として扱う所は無い。開き直した行は非表示・ロックで始まる(IVION と同じ)。簡易物理には箱のクロップが要る。
 
 #### 72.10.6. IVION を前提にしている所の確かめ

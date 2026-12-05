@@ -943,7 +943,7 @@ describe('UT-9858 bundle を開いた後に IVION のサイトを開くと、置
 /** 開いている bundle の BundleSession(AI の siteOpened の最後の source)。 */
 const lastSession = (h: Harness): BundleSession => (h.hooks.ai.siteOpened.mock.calls.at(-1)![0] as { readonly source: BundleSession }).source;
 
-describe('UT-9914 bundle を開くと BundleSession に bundle の種を渡し、同じファイルなら開き直しても版が同じ、置き換えると違う(詳細設計 §72.10.5)', () => {
+describe('UT-9914 bundle を開くと BundleSession に bundle の種を渡し、同じファイルなら開き直しても版が同じ、置き換えると違う。NVD も同じ(詳細設計 §72.10.5)', () => {
   it('見本の bundle は版を持ち、閉じて開き直すと同じ版、ファイルの更新の時刻が変わると違う版', T, async () => {
     const h = harness();
     await addAndSelect(h);
@@ -964,12 +964,21 @@ describe('UT-9914 bundle を開くと BundleSession に bundle の種を渡し�
     expect(replaced).not.toBe(version);
   });
 
-  it('NVD は版を持たない(種が null)', { timeout: 120_000 }, async () => {
+  it('NVD も版を持ち、開き直すと同じ版、更新の時刻が変わると違う版', { timeout: 120_000 }, async () => {
     const nvd = await makeSampleNvd();
     const h = harness();
     await addAndSelect(h, nvd.bytes, 'site.nvd');
     await h.b.siteOpen(BUNDLE_SITE_ID);
-    expect(lastSession(h).datasetVersionOf(1)).toBeNull();
+    const version = lastSession(h).datasetVersionOf(1);
+    expect(version).toMatch(/^[0-9a-f]{64}$/);
+    h.b.siteClose();
+    await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(lastSession(h).datasetVersionOf(1)).toBe(version);
+    h.b.siteClose();
+    utimesSync(h.pick!, new Date(2_000_000_000_000), new Date(2_000_000_000_000));
+    await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(lastSession(h).datasetVersionOf(1)).toMatch(/^[0-9a-f]{64}$/);
+    expect(lastSession(h).datasetVersionOf(1)).not.toBe(version);
   });
 });
 

@@ -174,7 +174,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 
 `new BundleSession({ handle, summary, reader, gate, onDecompressed?, versionSeed? })`。`reader` は `BundleReaderClient` の `read`・`close`・`topView`(上面図。§76.2.5)、`gate` は IVION のサイトと同じ読みの門(`ReadGate`)。ディスクのキャッシュは通さない(手元のファイルを二重に持たない)。`versionSeed` は bundle の種(`string | null`。無しは null)で、点群の版(`datasetVersionOf`)と点群のファイルの `etag` の元になる。
 
-- **bundle の種** `bundleVersionSeed(kind, serial, stat)`: `Backend.#openBundle`(§72.6.4)が、開いたファイルの `stat` の大きさ・`mtimeMs` と要約の serial から作る文字列(`JSON.stringify([size, mtimeMs, serial])`)。NVD(`kind` が `nvd`)と `stat` の失敗(null)は null(版を持たず、今までどおり開くたびに作り直す。統合の手順 6 の残りの直しの設計 §3.1)。同じ中身のファイルを開き直せば同じ種、置き換えれば(大きさか時刻が変われば)違う種になる。パスの違う写しは時刻が違えば別の種になる(作り直すだけで正しさは変わらない)(UT-9910・UT-9914)。
+- **bundle の種** `bundleVersionSeed(kind, serial, stat)`: `Backend.#openBundle`(§72.6.4)が、開いたファイル(bundle も NVD も 1 つの zip のファイル)の `stat` の大きさ・`mtimeMs` と要約の serial から作る文字列(`JSON.stringify([size, mtimeMs, serial])`)。`stat` の失敗(null)は null(版を持たず、今までどおり開くたびに作り直す)。同じ中身のファイルを開き直せば同じ種、置き換えれば(大きさか時刻が変われば)違う種になる。パスの違う写しは時刻が違えば別の種になる(作り直すだけで正しさは変わらない)(UT-9910・UT-9914)。
 
 | 口 | 動き |
 |---|---|
@@ -264,7 +264,7 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 3. `openReader` で読み取りプロセスを起こし、`#pendingReader` に置いて `open(path, bundleWorkRoot, BUNDLE_WORK_LIMIT_BYTES)` を送る。確かめの後は、ここまで同期で進める(待たない)。同時にファイルの `stat`(大きさと `mtimeMs`)を読み、`open` と一緒に待つ(`stat` の失敗は null。bundle の種に使う。§72.5.3・§72.10.5)。
 4. 開けなければ読み取りプロセスを閉じ、誤りをそのまま返す(`noSpace` の `stats` も IPC の戻りに載る。UT-9329)。読み取りプロセスが起動の合図を返さなければ、`open` は `READER_START_TIMEOUT_MS` の後に `invalid` で返り、子は `kill` されている(§72.5.1)。選び直した別の bundle は開ける(UT-9340)。
 5. 待っている間に別の `siteOpen`・選択・行の削除・`siteClose` が走っていれば(`siteClose` が `#pendingReader` を閉じるので `open` は `aborted` で返る。届いた後でも世代と選択が違えば)読み取りプロセスを閉じて `aborted`(UT-9311)。
-6. 要約から `BundleSession` を作り(門は IVION の表示と同じ `#gate`。`versionSeed` は `bundleVersionSeed(summary.kind, summary.serial, stat)`。§72.5.3)、控えた通知を渡す(§72.5.3)。要約に警告があれば、件数と種類(警告の先頭の語のコード。重なりは 1 つ)だけを `safeLog('bundleWarnings', { count, codes })` で 1 行出す(パス・エントリ名を含む params は出さない。§5.8。UT-9353)。`#session`・`#bundle`・`#recordKey`・体積の対象を置く。
+6. 要約から `BundleSession` を作り(門は IVION の表示と同じ `#gate`。`versionSeed` は `bundleVersionSeed(summary.serial, stat)`。§72.5.3)、控えた通知を渡す(§72.5.3)。要約に警告があれば、件数と種類(警告の先頭の語のコード。重なりは 1 つ)だけを `safeLog('bundleWarnings', { count, codes })` で 1 行出す(パス・エントリ名を含む params は出さない。§5.8。UT-9353)。`#session`・`#bundle`・`#recordKey`・体積の対象を置く。
 7. `#scope` に `{ instanceUrl: bundleScopeUrl(記録の鍵), siteId: BUNDLE_SITE_ID }` を置き(§72.10.2)、IVION のサイトと同じく `#emitSite({ handle, scope })` で、ビューア・AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM と `onSiteChanged` の聞き手(3D モデル)に知らせる(§72.10.3)。ビューアへの知らせは 1 回で、`{ handle, siteId: BUNDLE_SITE_ID, source: session, pinned: null, offline: false, disk: null }`。閉じた知らせは今と同じに全部へ送る。
 8. `{ handle, datasets, recordKey, capabilities: BUNDLE_CAPABILITIES }` を返す。IVION の `siteOpen`(キャッシュから開くときも)は `recordKey` にインスタンスの ID、`capabilities` に `IVION_CAPABILITIES` を足して返す(UT-9313)。
 

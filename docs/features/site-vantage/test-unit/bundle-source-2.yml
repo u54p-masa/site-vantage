@@ -365,7 +365,7 @@ cases:
     expected: "どれも siteDbPath・instanceDbDir・removedMarkPath は invalidArgument、instanceIdOfMark は null、isPlateInstanceId は偽。runWorkDir は記録の鍵を受けない(UUID のまま)"
   - id: UT-9910
     type: blackbox
-    title: "bundleVersionSeed は大きさ・更新の時刻・serial から bundle の種を作り、NVD・stat の失敗は null"
+    title: "bundleVersionSeed は大きさ・更新の時刻・serial から bundle の種を作り、stat の失敗は null"
     origin: agent
     status: active
     priority: high
@@ -373,8 +373,8 @@ cases:
     design_ref: "detailed-design.md §72.5.3、§72.10.5"
     spec_file: packages/app/test/main/bundle/bundle-session.test.ts
     implemented: true
-    input: "kind bundle・serial sv-1・{ size: 1234, mtimeMs: 1700000000123.5 } と、その 1 つずつを替えた組、stat が null、kind nvd"
-    expected: "同じ値は同じ文字列。大きさ・時刻・serial のどれかが違えば違う文字列。stat が null と kind nvd は null"
+    input: "serial sv-1・{ size: 1234, mtimeMs: 1700000000123.5 } と、その 1 つずつを替えた組、stat が null"
+    expected: "同じ値は同じ文字列。大きさ・時刻・serial のどれかが違えば違う文字列。stat が null は null"
   - id: UT-9911
     type: blackbox
     title: "種を渡すと datasetVersionOf は点群のデータセットの版を返し、同じ種なら開き直しても同じ"
@@ -413,7 +413,7 @@ cases:
     expected: "覚えのファイルが書かれる。seed-a の開き直しは同じ版で fetchTo を呼ばない。seed-b は同じ版で hierarchy の fetchTo を呼ぶ"
   - id: UT-9914
     type: blackbox
-    title: "bundle を開くと BundleSession に bundle の種を渡し、同じファイルなら開き直しても版が同じ、置き換えると違う。NVD は null"
+    title: "bundle を開くと BundleSession に bundle の種を渡し、同じファイルなら開き直しても版が同じ、置き換えると違う。NVD も同じ"
     origin: agent
     status: active
     priority: high
@@ -421,8 +421,8 @@ cases:
     design_ref: "detailed-design.md §72.10.5"
     spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
     implemented: true
-    input: "見本の行を開き、閉じて開き直し、同じ中身を書き直して更新の時刻を替えて開き直す。site.nvd の行を開く"
-    expected: "見本の datasetVersionOf(1) は 64 桁の 16 進で、開き直しは同じ、時刻を替えた後は違う 64 桁の 16 進。NVD は null"
+    input: "見本の行を開き、閉じて開き直し、同じ中身を書き直して更新の時刻を替えて開き直す。site.nvd の行で同じく開き、開き直し、時刻を替えて開き直す"
+    expected: "見本の datasetVersionOf(1) は 64 桁の 16 進で、開き直しは同じ、時刻を替えた後は違う 64 桁の 16 進。NVD も同じ"
   - id: UT-9915
     type: blackbox
     title: "bundle でも簡易物理の索引が main の置き場所に書かれ、開き直した同じ bundle で読める"

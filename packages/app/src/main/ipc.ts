@@ -980,7 +980,7 @@ export class Backend implements IpcHandlers, SiteScopes {
       throw new IvionError('aborted');
     }
     this.#pendingReader = null;
-    const s = new BundleSession({ handle, summary, reader, gate: this.#gate, onDecompressed: () => void this.#decompressed++, versionSeed: bundleVersionSeed(summary.kind, summary.serial, fileStat) });
+    const s = new BundleSession({ handle, summary, reader, gate: this.#gate, onDecompressed: () => void this.#decompressed++, versionSeed: bundleVersionSeed(summary.serial, fileStat) });
     session = s;
     // 控えた重なりの整理の知らせは OverlapBackend が current() の handle で受け取るかを決めるので、渡す前に置く(§74.3.1)。
     this.#overlapBundle = { handle, reader, datasetCount: summary.datasets.length };

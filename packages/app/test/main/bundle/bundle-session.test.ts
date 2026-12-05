@@ -439,17 +439,16 @@ describe('UT-9849 上面図が null なら probe は notFound。topView も占�
   });
 });
 
-describe('UT-9910 bundleVersionSeed は大きさ・更新の時刻・serial から種を作り、NVD・stat の失敗は null(詳細設計 §72.5.3)', () => {
+describe('UT-9910 bundleVersionSeed は大きさ・更新の時刻・serial から種を作り、stat の失敗は null(詳細設計 §72.5.3)', () => {
   it('同じ値は同じ種、大きさ・時刻・serial のどれかが違えば違う種', () => {
     const stat = { size: 1234, mtimeMs: 1_700_000_000_123.5 };
-    const seed = bundleVersionSeed('bundle', 'sv-1', stat);
+    const seed = bundleVersionSeed('sv-1', stat);
     expect(typeof seed).toBe('string');
-    expect(bundleVersionSeed('bundle', 'sv-1', { ...stat })).toBe(seed);
-    expect(bundleVersionSeed('bundle', 'sv-1', { ...stat, size: 1235 })).not.toBe(seed);
-    expect(bundleVersionSeed('bundle', 'sv-1', { ...stat, mtimeMs: stat.mtimeMs + 1 })).not.toBe(seed);
-    expect(bundleVersionSeed('bundle', 'sv-2', stat)).not.toBe(seed);
-    expect(bundleVersionSeed('bundle', 'sv-1', null)).toBeNull();
-    expect(bundleVersionSeed('nvd', 'sv-1', stat)).toBeNull();
+    expect(bundleVersionSeed('sv-1', { ...stat })).toBe(seed);
+    expect(bundleVersionSeed('sv-1', { ...stat, size: 1235 })).not.toBe(seed);
+    expect(bundleVersionSeed('sv-1', { ...stat, mtimeMs: stat.mtimeMs + 1 })).not.toBe(seed);
+    expect(bundleVersionSeed('sv-2', stat)).not.toBe(seed);
+    expect(bundleVersionSeed('sv-1', null)).toBeNull();
   });
 });
 
