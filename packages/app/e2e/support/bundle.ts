@@ -97,6 +97,15 @@ export async function waitBundleOpened(a: AppHandle): Promise<void> {
   await a.waitSettled();
 }
 
+/** 入口の行を消して bundle を閉じる(bundle-open.spec.ts の FT-5041 と同じ手順。確かめのダイアログの文は見ない)。 */
+export async function removeBundle(a: AppHandle): Promise<void> {
+  await a.openLeftSection('site');
+  await bundleRow(a).getByTestId('instance-menu').click();
+  await a.testId('instance-remove').click();
+  await a.testId('dialog-remove').click();
+  await expect(bundleRow(a)).toHaveCount(0);
+}
+
 /** 左パネルの「bundle を開く」を押し、bundle の行が出るまで待つ(開き終えるのは待たない)。 */
 export async function pressBundleOpen(a: AppHandle): Promise<void> {
   await a.openLeftSection('site');

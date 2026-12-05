@@ -88,14 +88,15 @@ core は NVD を既に読み書きできる(`Bundle.open` が中身で見分け�
 #### 75.3.1. 見本と起こし方
 
 - 見本の NVD は `makeSampleNvd`(§75.1.7)。E2E(`e2e/nvd.spec.ts`)は作業フォルダの `bundles/sample-site.nvd` に書いて「bundle を開く」で開く(`launchWithBundle` の `fileName`)。
-- マスクを使うケースは `e2e/support/mask.ts` の `launchMaskBundle(caseId, { nvd: {} })`。`MaskBundleOptions.nvd?: { readonly gridmap?: boolean }` を渡すと、見本の bundle の代わりに `makeSampleNvd(nvd)` を `sample-site.nvd` として書き、出力の既定を `out/masked.nvd` にする。見本の NVD のパノラマの段は常に `'doubling'` なので、`nvd` を渡したときは `panoLevels` を見ない。
+- マスクを使うケースは `e2e/support/mask.ts` の `launchMaskBundle(caseId, { nvd: {} })`。`MaskBundleOptions.nvd?: { readonly gridmap?: boolean }` を渡すと、見本の bundle の代わりに `makeSampleNvd(nvd)` を `sample-site.nvd` として書き、出力の既定を `out/masked.nvd` にする。見本の NVD のパノラマの段は常に `'doubling'` なので、`nvd` と `panoLevels` を一緒に渡すと(黙って捨てずに)投げる。
+- コンソールの `error` の行と捕まえられなかった例外は、`AppHandle.consoleErrors`(`e2e/support/app.ts`。起こしている途中のウィンドウが出た時から、起動をまたいで覚える)で見る。地図の口は `e2e/support/floor-map.ts` の `mapProbe`(§76.3)。
 - 同じ所の `maskJsonPath`(隣のプロジェクトのファイルのパス)は、core の `defaultProjectPath` と同じに `.bundle`・`.nvd` を外す(`/\.(?:bundle|nvd)$/i`。§75.1.6)。`sample-site.nvd` → `sample-site.mask.json`。`.bundle` の答えは今までと同じ。
 
 #### 75.3.2. E2E の判定(FT-5079〜FT-5083)
 
 | ID | 見ること | 判定 |
 |---|---|---|
-| FT-5079 | 開く・階 0 のサイト | bundle の行の名前が `sample-site`・開けない理由が出ない・データセットの行が 1 つ(`見本の NVD`)で点群が描かれる。地図のペインの口 `floorMap()` が `state: 'ready'`・`floors: 0`・`floor: null`・`reason: null`・`drawn.maps` が 1(上面図。解凍の後にできるので `drawn.maps` を待つ。§76)。クロップの吹き出しを開いて閉じられ、階のモードの階の選び(`crop-floor`)は選択肢が「階なし」1 つで押せず、階の読み込みの失敗(`crop-floor-failed`)が出ない。ドールハウス表示を入れて切れ、`enterPano` でパノラマへ入れる。レンダラのコンソールに `error` の行と捕まえられなかった例外が無い |
+| FT-5079 | 開く・階 0 のサイト | bundle の行の名前が `sample-site`・開けない理由が出ない・データセットの行が 1 つ(`見本の NVD`)で点群が描かれる。地図のペインの口 `floorMap()` が `state: 'ready'`・`floors: 0`・`floor: null`・`reason: null`・`drawn.maps` が 1(上面図。解凍の後にできるので `drawn.maps` を待つ。§76)。クロップの吹き出しを開いて閉じられ、階のモードの階の選び(`crop-floor`)は選択肢が「階がありません」(`cropMode.noFloors`)1 つで押せず、階の読み込みの失敗(`crop-floor-failed`)が出ない。ドールハウス表示を入れて切れ、`enterPano` でパノラマへ入れる。レンダラのコンソールに `error` の行と捕まえられなかった例外が無い |
 | FT-5080 | 占有地図のある NVD(`gridmap: true`) | `floorMap()` の `reason` が null・`drawn.maps` が 1・`drawn.panos` が 3 件。コンソールに `error` の行が無い |
 | FT-5081 | 編集とプロジェクトのファイル | 区画を 1 つ置いて保存すると `sample-site.mask.json` の `source.serial` が `SAMPLE_NVD_UUID`・`source.fileName` が `sample-site.nvd`。行に「写る N 枚」(N ≥ 1。マスクのヘルパーが NVD で数える)。起こし直して開くと行が残っている |
 | FT-5082 | 重なりの整理 | 吹き出しの `cloud-overlap` が入、口 `overlap()` が `done`・100 %・`dropped` 0(データセット 1 つなので数えない。§74.2)。`.overlap.` を含むファイルを書かない |

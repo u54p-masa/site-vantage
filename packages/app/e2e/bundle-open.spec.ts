@@ -5,13 +5,14 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import type { FloorMapProbe, PanoViewProbe } from '../src/shared/test-probe.ts';
+import type { PanoViewProbe } from '../src/shared/test-probe.ts';
 import { writeFakeInstall } from './fake-inference/install.ts';
 import { MAP_PANOS, MAP_SHIFT, MAP_TILE_FLOOR, ROOM, mapPanoSite, shade } from './fake-ivion/pano-map-site.ts';
 import { SAMPLE_NAME, makeSampleBundle } from './fake-ivion/sample-bundle.ts';
 import { FakeIvion } from './fake-ivion/server.ts';
 import { APP_ROOT, type AppHandle, type LaunchOptions, REPO_ROOT, WAIT_MS } from './support/app.ts';
 import { type BundleApp, bundleRow, launchWithBundle, measureItems, placeDistance, pressBundleOpen, sampleRecordKey, waitBundleOpened } from './support/bundle.ts';
+import { mapColorAt, mapProbe } from './support/floor-map.ts';
 import { decodePng } from './support/pixels.ts';
 
 let app: AppHandle | null = null;
@@ -35,9 +36,8 @@ test.afterEach(async ({}, info) => {
 const BUNDLE_DATASET_ID = 1;
 const imageIdOf = (number: number): number => BUNDLE_DATASET_ID * 1_000_000 + number;
 
-type Probe = { panoView(): PanoViewProbe | null; floorMap(): FloorMapProbe | null };
+type Probe = { panoView(): PanoViewProbe | null };
 const panoProbe = (a: AppHandle): Promise<PanoViewProbe> => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: Probe }).__siteVantageTestRenderer.panoView()!);
-const mapProbe = (a: AppHandle): Promise<FloorMapProbe> => a.page.evaluate(() => (globalThis as unknown as { __siteVantageTestRenderer: Probe }).__siteVantageTestRenderer.floorMap()!);
 
 const colorDistance = (a: readonly number[], b: readonly number[]): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
 
@@ -75,19 +75,6 @@ async function turnTo(a: AppHandle, yaw: number, pitch: number): Promise<void> {
   const k = look.fov / box.height;
   const dyaw = ((yaw - look.yaw + 540) % 360) - 180;
   await drag(a, dyaw / k, (pitch - look.pitch) / k);
-}
-
-/** 地図の canvas の、サイト座標 (x, y) の画素の色(地図の口の view で画面へ写す。floor-map-tiles.ts の向きの 0 のとき)。 */
-async function mapColorAt(a: AppHandle, site: readonly [number, number]): Promise<[number, number, number]> {
-  const canvas = (await a.testId('floor-map-canvas').boundingBox())!;
-  const v = (await mapProbe(a)).drawn!.view!;
-  const img = decodePng(await a.testId('floor-map-canvas').screenshot());
-  const k = canvas.height / v.height;
-  const sx = img.width / canvas.width;
-  const px = Math.round((canvas.width / 2 + (site[0] - v.cx) * k) * sx);
-  const py = Math.round((canvas.height / 2 - (site[1] - v.cy) * k) * sx);
-  const at = (py * img.width + px) * 3;
-  return [img.rgb[at]!, img.rgb[at + 1]!, img.rgb[at + 2]!];
 }
 
 /** 見本の bundle を選んで開き、落ち着くまで待つ。 */
@@ -168,8 +155,8 @@ test('FT-5037 フロアマップにカラーの地図が出て部屋の床の色
   // 画素: 部屋の中(印から離した (4.5, 6.5))は床の色、部屋の外(−3, 4)は床の色でない。
   const inside: [number, number] = [MAP_SHIFT[0] + 4.5, MAP_SHIFT[1] + 6.5];
   const outside: [number, number] = [MAP_SHIFT[0] - 3, MAP_SHIFT[1] + 4];
-  const cIn = await mapColorAt(a, inside);
-  const cOut = await mapColorAt(a, outside);
+  const cIn = (await mapColorAt(a, inside))!;
+  const cOut = (await mapColorAt(a, outside))!;
   console.log(`FT-5037: カラーの地図 中 ${cIn.join(',')} 外 ${cOut.join(',')}`);
   expect(colorDistance(cIn, MAP_TILE_FLOOR)).toBeLessThan(40);
   expect(colorDistance(cOut, MAP_TILE_FLOOR)).toBeGreaterThan(60);
@@ -189,8 +176,8 @@ test('FT-5037 フロアマップにカラーの地図が出て部屋の床の色
   await expect.poll(async () => (await mapProbe(a)).drawn?.maps ?? 0, { message: 'グリッドマップが描かれない' }).toBe(1);
   m = await mapProbe(a);
   expect(m.drawn!.tiles).toBe(0);
-  const gIn = await mapColorAt(a, inside);
-  const gWall = await mapColorAt(a, [MAP_SHIFT[0] + ROOM.x / 2 + 1, MAP_SHIFT[1]]);
+  const gIn = (await mapColorAt(a, inside))!;
+  const gWall = (await mapColorAt(a, [MAP_SHIFT[0] + ROOM.x / 2 + 1, MAP_SHIFT[1]]))!;
   console.log(`FT-5037: グリッドマップ 中 ${gIn.join(',')} 壁 ${gWall.join(',')}`);
   expect(colorDistance(cIn, gIn), 'グリッドマップに替わっても床の色のまま').toBeGreaterThan(30);
   expect(gIn[0]! + gIn[1]! + gIn[2]!, '部屋の中が壁より明るくない').toBeGreaterThan(gWall[0]! + gWall[1]! + gWall[2]! + 60);

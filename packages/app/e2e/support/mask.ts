@@ -37,7 +37,7 @@ export async function readMaskJson(bundlePath: string): Promise<unknown> {
 export interface MaskBundleOptions extends Omit<LaunchOptions, 'caseId'> {
   /** 書き出しの出力先(SITE_VANTAGE_TEST_MASK_OUTPUT)。省けば作業フォルダの out/masked.bundle(nvd のときは out/masked.nvd)。 */
   readonly output?: string;
-  /** 見本のパノラマの段の形(makeSampleBundle の panoLevels)。nvd のときは見ない(見本の NVD は常に 'doubling')。 */
+  /** 見本のパノラマの段の形(makeSampleBundle の panoLevels)。nvd と一緒には渡せない(見本の NVD は常に 'doubling'。黙って捨てずに投げる)。 */
   readonly panoLevels?: 'doubling';
   /** 渡せば見本の bundle の代わりに見本の NVD(makeSampleNvd。gridmap はその引数)を sample-site.nvd として書く(詳細設計 §75.3)。 */
   readonly nvd?: { readonly gridmap?: boolean };
@@ -56,6 +56,7 @@ export interface MaskBundleApp extends BundleApp {
  */
 export async function launchMaskBundle(caseId: string, o: MaskBundleOptions = {}): Promise<MaskBundleApp> {
   const { output: outputOpt, panoLevels, project, nvd, ...launch } = o;
+  if (nvd !== undefined && panoLevels !== undefined) throw new Error('launchMaskBundle: nvd と panoLevels は一緒に渡せません(見本の NVD の段の形は決まっている)');
   const sample = nvd !== undefined ? await makeSampleNvd(nvd) : await makeSampleBundle(panoLevels === undefined ? {} : { panoLevels });
   const content = sample.bytes;
   const output = outputOpt ?? join(new AppHandle({ caseId }).workDir, 'out', nvd !== undefined ? 'masked.nvd' : 'masked.bundle');
