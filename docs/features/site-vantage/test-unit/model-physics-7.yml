@@ -180,11 +180,11 @@ cases:
     title: "要約の求め直しの待ちは、切にしたとき・サイトが替わったときに消す"
     origin: agent
     status: active
-    priority: low
+    priority: normal
     target: "src/renderer/services/model-physics.service.ts の #overlapDigest・#dropAll"
     design_ref: "詳細設計 §65.5.1"
     spec_file: packages/app/test/renderer/services/model-physics.service.test.ts
     implemented: true
-    input: "UT-9929 a と同じに SHA-256 の 1 回目を失敗させて入れ(偽の時計)、a. 切にする b. サイト ID を替えて refresh。その後 1 秒進める"
-    expected: "失敗の後は待ちのタイマーが 1 つ。切・サイトの替わりの直後は 0。1 秒進めても、a は refresh を呼ばず、b は新しいサイトで求め直した要約の refresh の 1 回だけ"
+    input: "UT-9929 a と同じに SHA-256 の 1 回目を失敗させて入れ(偽の時計)、a. 切にする b. サイト ID を替えて refresh。その後 1 秒進める。c. SHA-256 を求めている途中で切にし、その後に失敗させて 1 秒進める"
+    expected: "失敗の後は待ちのタイマーが 1 つ。切・サイトの替わりの直後は 0。1 秒進めても、a は refresh を呼ばず、b は新しいサイトで求め直した要約の refresh の 1 回だけ。c は失敗の後もタイマーが 0 で、1 秒進めても refresh を呼ばない"
     note: "統合の残り(手順 6 の残りの直しで後に回した「判定の要約の取り直しの setTimeout をサイトを替えた後・切にした後も消さない」を直した)"

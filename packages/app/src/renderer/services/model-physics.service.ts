@@ -615,6 +615,8 @@ export class ModelPhysicsService {
     this.#maps.clear();
     this.#grounds.clear();
     this.#drag = null;
+    // 求めている途中の要約が後から失敗・成功しても、捨てた後の待ち・refresh を作らない(求め終えた値は #digests に残る。§65.5.1)。
+    this.#digesting = null;
     this.#clearDigestRetry();
     this.#clearPaint();
   }

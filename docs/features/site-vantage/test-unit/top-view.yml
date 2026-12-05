@@ -550,7 +550,7 @@ cases:
     title: "上面図の fetchTo はパスと範囲を確かめてから sink を空ける"
     origin: agent
     status: active
-    priority: low
+    priority: medium
     target: "src/main/bundle/bundle-session.ts の fetchTo"
     design_ref: "detailed-design.md §76.2.5"
     spec_file: packages/app/test/main/bundle/bundle-session.test.ts

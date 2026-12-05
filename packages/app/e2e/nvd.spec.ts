@@ -86,7 +86,7 @@ test('FT-5079 NVD を「bundle を開く」で開くと、行の名前が sample
   expect(m.drawn!.maps).toBe(1);
   await a.shot('top-view');
 
-  // クロップの吹き出しを開き、階のモードの階の選びが「階なし」で押せず、階の読み込みの失敗が出ない。閉じてクロップを切る。
+  // クロップの吹き出しを開き、階のモードの階の選びが「階がありません」1 つで押せず、階の読み込みの失敗が出ない。閉じてクロップを切る。
   await toggleCrop(a.page, true);
   await setCropMode(a.page, 'floor');
   await expect(a.testId('crop-floor')).toBeDisabled();

@@ -1511,6 +1511,27 @@ describe('UT-9975 要約の求め直しの待ちは、切にしたとき・サ�
       }
     });
   }
+  it('c. 求めている途中で切にし、その後に失敗しても待ちを作らない', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness();
+      let fail: (e: Error) => void = () => undefined;
+      h.sha256.mockImplementationOnce(() => new Promise<string>((_resolve, reject) => (fail = reject)));
+      h.judge.set({ generation: 1, grid, table: WinnerTable.build([[13, 2]]) });
+      h.service.setEnabled(true);
+      await flush();
+      expect(h.sha256).toHaveBeenCalledTimes(1);
+      h.service.setEnabled(false);
+      fail(new Error('x'));
+      await flush();
+      expect(vi.getTimerCount()).toBe(0);
+      const refresh = vi.spyOn(h.service, 'refresh');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(refresh).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('UT-9929 要約を求められなければ間を置いて求め直し、判定を待つ間の「作り直す」は鍵が組めたときに作り直す(詳細設計 §65.5.1・§65.12.2)', () => {
