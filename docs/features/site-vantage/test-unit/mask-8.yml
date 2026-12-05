@@ -331,7 +331,7 @@ cases:
     expected: "2 回目の maskSave の 2D のマスクは [p1(名前 受付)] で p2 が戻らない。2 回目の書き込みは 1 回目の結果(p2 を除いた列)と v1 を除いた区画から作る。null は maskSave を呼ばずに偽で notice が saveFailed(other)。removeMany は savePano を呼び #write を直に呼ばない"
   - id: UT-9994
     type: blackbox
-    title: "maskPanoReadable は書き出しが当てる形(ファイルの決まりと core の確かめ)を真にし、64 点・0.2° の決まりに外れる古い形も読める。main の checkedPanoMasks はそれでプレビューに添えたマスクを受ける"
+    title: "maskPanoReadable は書き出しが当てる形(ファイルの決まりと core の確かめ)を真にし、64 点・0.2° の決まりに外れる古い形も真にする(プレビューに当てるかの確かめだけ。mask.json の読み書きでは使わず、何も落とさない)。main の checkedPanoMasks はそれでプレビューに添えたマスクを受ける"
     origin: agent
     status: active
     priority: medium
@@ -387,8 +387,8 @@ cases:
     design_ref: "detailed-design.md §14.14.7・§62.20.1・§73.22"
     spec_file: packages/app/test/renderer/app/mode-shortcuts.test.ts
     implemented: true
-    input: "部品を注入の文脈で作り、5 つの並び・選んだモード(属性編集 → 形状編集 → 属性編集)・▲▼・押せない姿だけの替わり・すべて表示・3 つの並び。ホイール(上・下・間隔の内・間隔の後・すべて表示)。押せる・押せないボタンの押下。部品と 3 つの操作パネルの原文"
-    expected: "a. 1 行 4 つで 2 行・列 4、選んだモードの行へ送り、▲▼ は端より先へ送らず、押せない姿だけの替わりでは送った行を動かさない。すべて表示で全部見える。3 つは 1 行・列 3 b. 送れない向きは止めず、送れる向きは止めて 1 行送り、間隔の内は止めるだけ、すべて表示では何もしない c. pick は押せるものだけ d. testid は <頭>-<id>・-prev・-next・-expand、aria-disabled・svTooltip・viewportTip・viewportTitle の結び付け、並び・CSS の値 e. 3 つの操作パネルは <sv-mode-shortcuts と testIdPrefix・(pick)・[panel]=\"hostEl\" を持ち、modeShortcutWheel・▲▼・すべて表示・格子の CSS を持たない"
+    input: "部品を注入の文脈で作り、5 つの並び・選んだモード(属性編集 → 形状編集 → 属性編集)・▲▼・押せない姿だけの替わり・すべて表示・3 つの並び。ホイール(上・下・間隔の内・間隔の後・すべて表示)。押せる・押せないボタンの押下。部品と 3 つの操作パネルの原文。f は覚え(ModeShortcutsMemory)を渡して ▲▼・すべて表示・1 行の数 3 にしてから破棄して作り直す(同じモード → 別のモード → 元のモード)、覚えなしで同じことをする"
+    expected: "a. 1 行 4 つで 2 行・列 4、選んだモードの行へ送り、▲▼ は端より先へ送らず、押せない姿だけの替わりでは送った行を動かさない。すべて表示で全部見える。3 つは 1 行・列 3 b. 送れない向きは止めず、送れる向きは止めて 1 行送り、間隔の内は止めるだけ、すべて表示では何もしない c. pick は押せるものだけ d. testid は <頭>-<id>・-prev・-next・-expand、aria-disabled・svTooltip・viewportTip・viewportTitle の結び付け、並び・CSS の値 e. 3 つの操作パネルは <sv-mode-shortcuts と testIdPrefix・(pick)・[panel]=\"hostEl\" と [memory]=\"shortcutMemory\"(new ModeShortcutsMemory())を持ち、modeShortcutWheel・▲▼・すべて表示・格子の CSS を持たない f. 覚えを渡せば作り直してもすべて表示・1 行の数・送った行が残り、隠れている間にモードが替わればその行へ送る。覚えなしなら既定(1 行・4 つ・選んだモードの行)へ戻る。包む要素の title は [attr.title] で null なら出さない"
   - id: UT-9999
     type: whitebox
     title: "置き方の状態機械の試験の穴: 自己交差かつ極を囲む形は足す途中で受け、閉じるときに pole で断る。矩形の 2 点が幅を満たしても形の確かめに外れればその理由で断る。矩形は onFirst とダブルクリックの間を見ない"

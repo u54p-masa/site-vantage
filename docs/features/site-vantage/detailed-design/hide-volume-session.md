@@ -199,7 +199,7 @@ stateDiagram-v2
 - 部品 `sv-hide-volume-ops-panel`(入力なし)。中身・class・CSS の値は mmview2 の `pc-hide-volume-op-body.html`・`.scss` の並びと値に、操作モードのショートカットの欄は共有の部品 `sv-mode-shortcuts`(§14.14.7)、プリセット・アイコンは `model3d-ui.ts`、アイコンの部品は `Model3dIcon` を共有する。
 - 見出し(題・姿の切り替え・閉じる)は宿が持つ: 窓は移動ハンドル(§62.21.2)、埋め込みは区画の `.embed-header`(§62.21.3)。部品はスクロールする中身だけを描く。
 - 3D モデルの操作パネルを入力で切り替えて使い回さない: 行・場面のサービス・干渉チェック・関節に部品全体が結び付いていて、口を足すと両方の試験が絡む。共有するのは純関数・定数・アイコン・見た目だけ。
-- 状態はサービスの `session()` を読み、操作はサービスの口を呼ぶ。ショートカットの行の位置と展開は `sv-mode-shortcuts` が持ち、この部品は並び(`shortcuts`)・押せない姿・理由(`viewportTip`)を渡して `pick` を `pickMode` で受ける。
+- 状態はサービスの `session()` を読み、操作はサービスの口を呼ぶ。ショートカットの行の位置と展開は `sv-mode-shortcuts` が扱い、その覚え(`shortcutMemory`。`ModeShortcutsMemory`)はこの部品が持って `[memory]` で渡す(欄が `@if` で作り直されても残す。§14.14.7)。この部品は並び(`shortcuts`)・押せない姿・理由(`viewportTip`)を渡して `pick` を `pickMode` で受ける。
 
 #### 62.20.2. 要素と押せる条件
 

@@ -11,7 +11,7 @@ import { SettingsService } from '../services/settings.service.ts';
 import type { RelocationAxisLimit } from '../view/model3d/relocation.ts';
 import { hideSessionGuideKey, nameIssue, pointDisplayBlock, shortcutBlock, spaceShown, type HideNotice, type HideOpMode, type HideSaveBlock } from '../view/hide-volume-session.ts';
 import { Model3dIcon } from './model3d/model3d-icon.ts';
-import { ModeShortcuts, type ModeShortcutItem } from './mode-shortcuts.ts';
+import { ModeShortcuts, ModeShortcutsMemory, type ModeShortcutItem } from './mode-shortcuts.ts';
 import { SvTooltip } from './tooltip.ts';
 import { MOVE_PRESETS, PIVOT_ICONS, PIVOT_LABEL_KEYS, ROTATE_PRESETS, visiblePivots, type M3dIconName, type RelocationAction } from './model3d/model3d-ui.ts';
 
@@ -163,7 +163,7 @@ export const HIDE_OPS_PANEL_CSS = `
       @let placed = s.shape !== null;
       <div class="menu-root">
         <!-- 操作モードのショートカット(共有の部品。3D モデルと同じ作り)。置く前は 5 つとも押せず、包む要素のツールチップに理由を出す。▲▼・すべて表示は置く前も押せる -->
-        <sv-mode-shortcuts testIdPrefix="hide-volume-mode" [items]="shortcuts()" [active]="mode" [viewportTip]="shortcutReason()" [panel]="hostEl" (pick)="pickMode($event)" />
+        <sv-mode-shortcuts testIdPrefix="hide-volume-mode" [items]="shortcuts()" [active]="mode" [viewportTip]="shortcutReason()" [panel]="hostEl" [memory]="shortcutMemory" (pick)="pickMode($event)" />
 
         <!-- 座標系(置いた後で、移動・回転のときだけ。矩形・多角形とも) -->
         @if (showSpace()) {
@@ -371,6 +371,8 @@ export class HideVolumeOpsPanel {
   readonly #settings = inject(SettingsService);
   /** 宿の要素(モードの欄の 1 行の数の基準の幅を測る)。 */
   protected readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** モードの欄の覚え(すべて表示・見せる行。欄が @if で作り直されても残す。詳細設計 §14.14.7)。 */
+  protected readonly shortcutMemory = new ModeShortcutsMemory();
   /** 押せない理由の要素の ID の接頭(部品ごとに別。窓と埋め込みが同時に在っても重ならない)。 */
   readonly #reasonPrefix = `sv-hide-reason-${++reasonSeq}`;
 

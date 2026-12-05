@@ -64,7 +64,7 @@ describe('UT-1582 操作パネルの原文は mmview2 の float-menu の区画�
       expect(tpl, id).toContain(`data-testid="${id}"`);
     }
     for (const id of ["'model3d-move-' + a + '-plus'", "'model3d-rotate-' + a + '-minus'", "'model3d-scale-' + a", "'model3d-reloc-limit-' + l"]) expect(tpl, id).toContain(id);
-    expect(tpl).toContain('[items]="shortcutItems()" [active]="mode" [viewportTitle]="opModeTooltip()" [panel]="hostEl" (pick)="pickModeShortcut($event)"');
+    expect(tpl).toContain('[items]="shortcutItems()" [active]="mode" [viewportTitle]="opModeTooltip()" [panel]="hostEl" [memory]="shortcutMemory" (pick)="pickModeShortcut($event)"');
     const shared = read('app/mode-shortcuts.ts');
     expect(shared).toContain('.mode-shortcut-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 44px; gap: 4px; transition: transform 0.15s ease; }');
     expect(shared).toContain('.mode-shortcut-viewport { flex: 1; min-width: 0; height: 44px; overflow: hidden; }');

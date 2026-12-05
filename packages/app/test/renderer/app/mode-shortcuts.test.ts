@@ -6,7 +6,7 @@ import { DestroyRef, Injector, runInInjectionContext, type InputSignal } from '@
 import { SIGNAL } from '@angular/core/primitives/signals';
 import { describe, expect, it, vi } from 'vitest';
 import { MODE_SHORTCUT_ROW_STEP, MODE_SHORTCUT_WHEEL_INTERVAL_MS } from '../../../src/renderer/app/model3d/mode-shortcut-layout.ts';
-import { MODE_SHORTCUTS_CSS, ModeShortcuts, type ModeShortcutItem } from '../../../src/renderer/app/mode-shortcuts.ts';
+import { MODE_SHORTCUTS_CSS, ModeShortcuts, ModeShortcutsMemory, type ModeShortcutItem } from '../../../src/renderer/app/mode-shortcuts.ts';
 import { HIDE_OPS_PANEL_CSS } from '../../../src/renderer/app/hide-volume-ops-panel.ts';
 import { I18nService } from '../../../src/renderer/services/i18n.service.ts';
 
@@ -23,7 +23,7 @@ function setInput<T>(sig: InputSignal<T>, value: T): void {
 const item = (id: string, disabled = false, tip: string | null = null): ModeShortcutItem => ({ id, icon: 'move', labelKey: `k.${id}`, disabled, tip });
 const FIVE = ['move', 'rotate', 'relocate', 'shape', 'attributes'].map((id) => item(id));
 
-function make(items: readonly ModeShortcutItem[] = FIVE, active: string | null = null) {
+function make(items: readonly ModeShortcutItem[] = FIVE, active: string | null = null, memory: ModeShortcutsMemory | null = null) {
   const injector = Injector.create({
     providers: [
       { provide: I18nService, useValue: { t: (k: string) => k } satisfies Pick<I18nService, 't'> },
@@ -33,10 +33,12 @@ function make(items: readonly ModeShortcutItem[] = FIVE, active: string | null =
   const c = runInInjectionContext(injector, () => new ModeShortcuts());
   setInput(c.items, items);
   setInput(c.active, active);
+  setInput(c.memory, memory);
   setInput(c.testIdPrefix, 'x-mode');
   const picked: string[] = [];
   c.pick.subscribe((id) => picked.push(id));
-  return { c, picked };
+  // 注入器の DestroyRef は注入器そのもの(破棄で部品の onDestroy が走る。宿の @if が欄を消したときの代わり)。
+  return { c, picked, destroy: () => (injector as unknown as { destroy(): void }).destroy() };
 }
 
 const wheel = (deltaY: number, timeStamp: number) => {
@@ -112,7 +114,7 @@ describe('UT-9998 sv-mode-shortcuts: ▲▼・すべて表示・ホイール・�
     expect(TPL).toContain(`[attr.data-testid]="testIdPrefix() + '-next'"`);
     expect(TPL).toContain(`[attr.data-testid]="testIdPrefix() + '-expand'"`);
     expect(TPL).toMatch(/class="reloc-btn mode-shortcut"[^>]*\[attr\.aria-pressed\]="active\(\) === m\.id" \[attr\.aria-disabled\]="m\.disabled \|\| null" \[svTooltip\]="m\.tip"[^>]*\(click\)="choose\(m\)"/);
-    expect(TPL).toContain(`[svTooltip]="viewportTip()" [title]="viewportTitle() ?? ''" (wheel)="onWheel($event)"`);
+    expect(TPL).toContain(`[svTooltip]="viewportTip()" [attr.title]="viewportTitle()" (wheel)="onWheel($event)"`);
     expect(TPL).toContain("'translateY(' + -row() * ROW_STEP + 'px)'");
     expect(MODE_SHORTCUT_ROW_STEP).toBe(48);
     const order = ['class="mode-shortcuts"', 'class="mode-shortcut-viewport"', 'class="mode-shortcut-grid"', 'class="mode-shortcut-nav"', 'class="mode-shortcut-expand"', 'class="mode-shortcut-divider"'].map((t) => TPL.indexOf(t));
@@ -134,9 +136,43 @@ describe('UT-9998 sv-mode-shortcuts: ▲▼・すべて表示・ホイール・�
       expect(src, file).toContain('<sv-mode-shortcuts ');
       expect(src, file).toContain(`testIdPrefix="${prefix}"`);
       expect(src, file).toContain('(pick)=');
-      expect(src, file).toContain('[panel]="hostEl"');
+      expect(src, file).toContain('[panel]="hostEl" [memory]="shortcutMemory"');
+      expect(src, file).toContain('protected readonly shortcutMemory = new ModeShortcutsMemory();');
       for (const gone of ['modeShortcutWheel', 'onShortcutWheel', 'moveShortcutRow', 'shortcutsExpanded', 'class="mode-shortcut-nav"', '.mode-shortcut-grid {']) expect(src, `${file}: ${gone}`).not.toContain(gone);
     }
     expect(HIDE_OPS_PANEL_CSS).not.toContain('.mode-shortcut');
+  });
+
+  it('f. 宿が覚え(ModeShortcutsMemory)を渡すと、部品を作り直してもすべて表示・1 行の数・送った行が残り、モードが替わっていればその行へ送る。覚えが無ければ既定へ戻る', () => {
+    const memory = new ModeShortcutsMemory();
+    const first = make(FIVE, 'move', memory);
+    first.c.moveRow(1);
+    first.c.expanded.set(true);
+    first.c.perRow.set(3);
+    expect(first.c.row()).toBe(0); // 1 行の数が替わったので選んでいるモードの行へ送り直す
+    first.c.moveRow(1);
+    expect(first.c.row()).toBe(1);
+    first.destroy();
+    // 作り直し(ロックと解除など): 源が同じなので送った行から始める。
+    const again = make(FIVE, 'move', memory);
+    expect(again.c.expanded()).toBe(true);
+    expect(again.c.perRow()).toBe(3);
+    expect(again.c.row()).toBe(1);
+    again.destroy();
+    // 隠れている間にモードが替わっていれば、その行へ送る。
+    const moved = make(FIVE, 'attributes', memory);
+    expect(moved.c.row()).toBe(1);
+    moved.destroy();
+    const back = make(FIVE, 'move', memory);
+    expect(back.c.row()).toBe(0);
+    // 覚えを渡さなければ、作り直すと既定(1 行・4 つ・選んでいるモードの行)へ戻る。
+    const own = make(FIVE, 'move');
+    own.c.moveRow(1);
+    own.c.expanded.set(true);
+    own.destroy();
+    const fresh = make(FIVE, 'move');
+    expect([fresh.c.expanded(), fresh.c.perRow(), fresh.c.row()]).toEqual([false, 4, 0]);
+    // 包む要素の title は null なら属性ごと出さない(空の title="" を出さない)。
+    expect(TPL).not.toContain("viewportTitle() ?? ''");
   });
 });

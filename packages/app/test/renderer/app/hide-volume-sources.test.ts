@@ -336,7 +336,7 @@ describe('UT-7247 操作パネルと窓のテンプレートの data-testid と�
     expect(s).not.toContain('head-row');
     expect(s).not.toContain('fitSession');
     // プリセット・アイコン・モードの欄は 3D モデルと共有する。
-    expect(s).toContain("import { ModeShortcuts, type ModeShortcutItem } from './mode-shortcuts.ts';");
+    expect(s).toContain("import { ModeShortcuts, ModeShortcutsMemory, type ModeShortcutItem } from './mode-shortcuts.ts';");
     expect(s).toMatch(/import \{ MOVE_PRESETS, PIVOT_ICONS, PIVOT_LABEL_KEYS, ROTATE_PRESETS, visiblePivots/);
     expect(s).toContain("import { Model3dIcon } from './model3d/model3d-icon.ts';");
     expect(s).not.toContain('Model3dOpsPanel');

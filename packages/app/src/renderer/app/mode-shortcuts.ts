@@ -2,7 +2,7 @@
 // パノラマの 2D マスクの操作パネル(mask-pano-ops.ts)が同じ作りで持っていた、ボタンの格子・右の ▲▼・下端の「すべて表示」・ホイールの送り・区切り線を 1 つの部品にした。
 // 並べ方の算出は mode-shortcut-layout.ts、並べる箱の測り(ResizeObserver)・見せる行・ホイールの間隔はこの部品が持つ。どのモードを出し、どれを押せるか・押した後は使う側が決める。
 // 宿の縦並び(.menu-root の flex の列)の中にそのまま並ぶよう、宿の要素は display: contents にする。見た目の値は 3 つの操作パネルが持っていた値のまま。
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, linkedSignal, output, signal, untracked, viewChild, type AfterViewInit } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, input, linkedSignal, output, signal, untracked, viewChild, type AfterViewInit, type WritableSignal } from '@angular/core';
 import { I18nService } from '../services/i18n.service.ts';
 import { FitTextDirective } from './model3d/fit-text.ts';
 import { MODE_SHORTCUT_ROW_STEP, modeShortcutRowFor, modeShortcutVisible, modeShortcutWheel, modeShortcutsPerRow } from './model3d/mode-shortcut-layout.ts';
@@ -21,6 +21,24 @@ export interface ModeShortcutItem {
   readonly disabled: boolean;
   /** ボタンのツールチップ(押せない理由など。無ければ null)。 */
   readonly tip: string | null;
+}
+
+/** 見せる行を決めた源(選んでいるモードの位置・数・1 行の数)。 */
+interface RowSource {
+  readonly index: number;
+  readonly count: number;
+  readonly perRow: number;
+}
+
+/**
+ * 欄の覚え(宿が持つ)。宿の @if で部品が作り直されても(3D モデルのロックと解除など)、すべて表示・1 行の数・見せる行を前のまま残す。
+ * すべて表示と 1 行の数は部品がじかに読み書きし、見せる行は部品が破棄のときに源と一緒に書き、作り直したときに源が同じならその行から始める。
+ */
+export class ModeShortcutsMemory {
+  readonly expanded = signal(false);
+  readonly perRow = signal(4);
+  /** 破棄のときの見せる行と、その源(まだ無ければ null)。 */
+  row: { readonly value: number; readonly source: RowSource } | null = null;
 }
 
 /** 欄の見た目(3 つの操作パネルが持っていた値のまま。ボタンの .reloc-btn・.icon-btn は宿の同じ名前の値と同じ)。 */
@@ -63,7 +81,7 @@ export const MODE_SHORTCUTS_CSS = `
     <!-- 操作モードのショートカット(MM .mode-shortcuts)。既定は 1 行(4 つ)だけを見せ、右の ▲▼ とホイールで 1 行ずつ送る。下端の切替で全部の行を見せる高さにできる。
          「選べない理由」は包む要素のツールチップ(viewportTip。3D モデルは title の viewportTitle)、ボタンごとの理由はボタンのツールチップ(tip) -->
     <div class="mode-shortcuts" [class.expanded]="expanded()">
-      <div #shortcutViewport class="mode-shortcut-viewport" [svTooltip]="viewportTip()" [title]="viewportTitle() ?? ''" (wheel)="onWheel($event)">
+      <div #shortcutViewport class="mode-shortcut-viewport" [svTooltip]="viewportTip()" [attr.title]="viewportTitle()" (wheel)="onWheel($event)">
         <div class="mode-shortcut-grid" [style.grid-template-columns]="'repeat(' + columns() + ', minmax(0, 1fr))'" [style.transform]="expanded() ? null : 'translateY(' + -row() * ROW_STEP + 'px)'">
           @for (m of items(); track m.id) {
             <button type="button" class="reloc-btn mode-shortcut" [class.active]="active() === m.id" [attr.aria-pressed]="active() === m.id" [attr.aria-disabled]="m.disabled || null" [svTooltip]="m.tip" [attr.tabindex]="visible($index) ? null : -1" [attr.data-testid]="testIdPrefix() + '-' + m.id" (click)="choose(m)">
@@ -103,25 +121,39 @@ export class ModeShortcuts implements AfterViewInit {
   readonly viewportTitle = input<string | null>(null);
   /** 宿の外形(1 行の数の基準の幅を測る。測れなければ null)。 */
   readonly panel = input<HTMLElement | null>(null);
+  /** 宿が持つ欄の覚え(無ければ部品が自分で持ち、作り直すと既定へ戻る)。 */
+  readonly memory = input<ModeShortcutsMemory | null>(null);
   /** 押せるショートカットを押した(押せないものは出さない)。 */
   readonly pick = output<string>();
 
-  /** 1 行に並ぶ数(並べる箱の幅から求める。測れないあいだは 4)。 */
-  readonly perRow = signal(4);
+  readonly #ownMemory = new ModeShortcutsMemory();
+  #mem(): ModeShortcutsMemory {
+    return this.memory() ?? this.#ownMemory;
+  }
+  /** 1 行に並ぶ数(並べる箱の幅から求める。測れないあいだは 4。覚えに置く)。 */
+  get perRow(): WritableSignal<number> {
+    return this.#mem().perRow;
+  }
   readonly rowCount = computed(() => Math.ceil(this.items().length / this.perRow()));
   /** 格子の列の数: 1 行の数とショートカットの数の小さいほう(1 行に全部が入る幅でも空の列を作らない)。 */
   readonly columns = computed(() => Math.min(this.perRow(), Math.max(1, this.items().length)));
-  /** 全部の行を見せるか(既定は 1 行)。 */
-  readonly expanded = signal(false);
+  /** 全部の行を見せるか(既定は 1 行。覚えに置く)。 */
+  get expanded(): WritableSignal<boolean> {
+    return this.#mem().expanded;
+  }
   /** 見せる行の源: 選んでいるモードの位置・数・1 行の数(どれかが替わったときだけ見せる行を決め直す。ボタンの押せる・押せないの替わりでは送らない)。 */
   readonly #rowSource = computed(
     () => ({ index: this.items().findIndex((m) => m.id === this.active()), count: this.items().length, perRow: this.perRow() }),
     { equal: (a, b) => a.index === b.index && a.count === b.count && a.perRow === b.perRow },
   );
-  /** 1 行のときに見せている行。選んでいるモードが変わったら、その行が見えるように送る。 */
-  readonly row = linkedSignal<{ index: number; count: number; perRow: number }, number>({
+  /** 1 行のときに見せている行。選んでいるモードが変わったら、その行が見えるように送る。作り直した直後は、覚えの源が今と同じなら覚えの行から始める。 */
+  readonly row = linkedSignal<RowSource, number>({
     source: this.#rowSource,
-    computation: ({ index, perRow }, previous) => modeShortcutRowFor(index, perRow, previous?.value ?? null, untracked(() => this.rowCount())),
+    computation: (source, previous) => {
+      const saved = previous === undefined ? untracked(() => this.#mem().row) : null;
+      if (saved !== null && saved.source.index === source.index && saved.source.count === source.count && saved.source.perRow === source.perRow) return saved.value;
+      return modeShortcutRowFor(source.index, source.perRow, previous?.value ?? saved?.value ?? null, untracked(() => this.rowCount()));
+    },
   });
   #wheelAt = 0;
   private readonly viewport = viewChild<ElementRef<HTMLElement>>('shortcutViewport');
@@ -130,7 +162,11 @@ export class ModeShortcuts implements AfterViewInit {
   readonly #observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.#measure());
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.#observer?.disconnect());
+    inject(DestroyRef).onDestroy(() => {
+      this.#observer?.disconnect();
+      // 見せる行を源と一緒に覚えへ書く(作り直したときに同じ源ならそこから始める)。
+      untracked(() => (this.#mem().row = { value: this.row(), source: this.#rowSource() }));
+    });
   }
 
   ngAfterViewInit(): void {

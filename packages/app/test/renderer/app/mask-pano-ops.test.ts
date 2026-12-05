@@ -93,7 +93,7 @@ describe('UT-9677 モードの欄: 5 つ(スペースクリアと同じ並び・
     expect(HIDE_MODE_ICONS.shape).toBe('shapeEdit');
     expect(HIDE_MODE_LABEL_KEYS.attributes).toBe('hideVolume.editor.attributesMode');
     // ボタン・▲▼・すべて表示は共有の部品が mask-pano-mode-* の testid で描く(UT-9998)。
-    expect(TPL).toContain('<sv-mode-shortcuts testIdPrefix="mask-pano-mode" [items]="shortcuts()" [active]="mode" [panel]="hostEl" (pick)="pickMode($event)" />');
+    expect(TPL).toContain('<sv-mode-shortcuts testIdPrefix="mask-pano-mode" [items]="shortcuts()" [active]="mode" [panel]="hostEl" [memory]="shortcutMemory" (pick)="pickMode($event)" />');
     // 宿へは app.config から MaskService の panoBody として渡す。
     expect(read('app.config.ts')).toContain('panoBody: MaskPanoOps,');
     expect(SRC).toContain("selector: 'sv-mask-pano-ops'");

@@ -38,7 +38,11 @@ interface MaskPanoSave { id: string; mask: MaskPanoValue; imageId: number | null
 | `tooSmall` | 矩形の緯度の幅か経度の幅が 0.2° 未満(`MASK_PANO_MIN_SPAN_DEG`。丸めで 0.2° ちょうどを落とさない)・値が有限でない・緯度が ±90° の外 |
 | `lonSpan` | 矩形の経度の幅が 360° 以上(`lonMin > lonMax` は ±180° を跨ぐので、幅は `lonMax - lonMin + 360`) |
 
-`maskPanoReadable(shape): boolean` は書き出しが当てる形かを返す: ファイルの決まり(緯度 ±90°・経度 ±180° の有限数、矩形は `latMin < latMax`、多角形は 3 点以上)と core の確かめ(自己交差・極)だけを見て、上の表の 64 点・幅 0.2°・経度の幅 < 360° は見ない。プレビューに添えるマスク(§73.18.4)はこれで選ぶ(bundle-editor が作った古いマスクも、書き出しと同じくプレビューに当てる)。
+`maskPanoReadable(shape): boolean` は書き出しが当てる形かを返す: ファイルの決まり(緯度 ±90°・経度 ±180° の有限数、矩形は `latMin < latMax`、多角形は 3 点以上)と core の確かめ(自己交差・極)だけを見て、上の表の 64 点・幅 0.2°・経度の幅 < 360° は見ない。
+
+- 使うのはプレビューの確かめだけ(§73.18.4): main の `checkedPanoMasks`(プレビューの頼みに添えられたマスクを受けるか)と、レンダラの `MaskPreviewService`(保存済みのマスクのうち、どれをプレビューに添えるか)。`mask.json` を読むとき・書くとき(保存の確かめは §73.18.3 のまま)には使わない。
+- 外れたマスクをメモリからもファイルからも落とさない。プレビューに添えないだけで、一覧・書き出しには前のとおり残る。
+- 前のプレビューの確かめ(`maskPanoProblem === null`)より緩い(見た目の変わり): 幅 0.2° 未満の矩形、64 点を越える多角形、経度の幅が 360° の矩形も、書き出しが当てるのと同じくプレビューに当てる(bundle-editor が作った古いマスクを含む)。置き方・保存の確かめ(`maskPanoProblem`)は替えない。
 
 `isMaskPanoPanorama(v)` は処理の値(方式が gaussian・mosaic・fill、強さが 0 < s ≤ `STRENGTH_DEG_MAX`、色が `#rrggbb`・`average`・`secret`。core の `panoFillColor` と同じ)を確かめる。core の `resolveVolumePanorama` は値を検査しないので、main が自分で見る。
 
@@ -202,7 +206,7 @@ test-unit/mask-7.yml の UT-9661〜UT-9676。
 
 | 欄 | 中身 |
 |---|---|
-| モードの欄 | `HIDE_MODE_SHORTCUTS`(移動・回転・再配置・形状編集・属性編集)・`HIDE_MODE_ICONS`・`HIDE_MODE_LABEL_KEYS` をそのまま使う。欄は 3D モデル・スペースクリアと共有の部品 `sv-mode-shortcuts`(§14.14.7。▲▼・すべて表示・ホイール)に `shortcuts()`(`ModeShortcutItem` の並び)を渡す(`testIdPrefix="mask-pano-mode"`)。置く前は 5 つとも押せず、理由「形を置くと選べます」(`hideVolume.editor.reason.notPlaced`)。置いた後は回転・再配置(`MASK_PANO_UNUSABLE_MODES`)だけが押せず、理由「パノラマのマスクでは使えません」(`mask.pano.modeUnusable`)。押せないボタンは `aria-disabled` で描き、理由は各ボタンのツールチップ。押下(部品の `pick`)は押せるときだけ `setMode` へ渡す |
+| モードの欄 | `HIDE_MODE_SHORTCUTS`(移動・回転・再配置・形状編集・属性編集)・`HIDE_MODE_ICONS`・`HIDE_MODE_LABEL_KEYS` をそのまま使う。欄は 3D モデル・スペースクリアと共有の部品 `sv-mode-shortcuts`(§14.14.7。▲▼・すべて表示・ホイール)に `shortcuts()`(`ModeShortcutItem` の並び)と欄の覚え `shortcutMemory`(`ModeShortcutsMemory`。すべて表示・見せる行)を渡す(`testIdPrefix="mask-pano-mode"`)。置く前は 5 つとも押せず、理由「形を置くと選べます」(`hideVolume.editor.reason.notPlaced`)。置いた後は回転・再配置(`MASK_PANO_UNUSABLE_MODES`)だけが押せず、理由「パノラマのマスクでは使えません」(`mask.pano.modeUnusable`)。押せないボタンは `aria-disabled` で描き、理由は各ボタンのツールチップ。押下(部品の `pick`)は押せるときだけ `setMode` へ渡す |
 | 属性の欄(属性編集のときだけ) | 名前(`hideVolume.editor.nameLabel`。空・100 字超の誤りは `nameIssue` の文言を欄の下に出す)と、パノラマの処理(共有の `sv-mask-panorama-process`)。方式は `MASK_PANO_METHODS`(ぼかす・モザイク・べた塗り。なし を出さない)。点群の処理と「写るパノラマ」の一覧は持たない。変えた項目は `session.setPanorama` へ渡す |
 | 案内文 | `maskPanoGuideKey(placed, draft().kind)`: 置く前の矩形 `mask.pano.guide.rect`・置く前の多角形 `mask.pano.guide.polygon`・置いた後 `mask.pano.guide.placed` |
 | 形の欄 | 矩形で形状編集のとき「領域をポリゴンにする」(`toPolygon`。押すと 4 点の多角形)。多角形で形状編集のとき「選んだ点を削除」(`removeSelected`)。押せない理由は `deletePointReasonKey(選んだ点, 頂点の数)`(点を選ぶ・3 点) |

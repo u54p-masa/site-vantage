@@ -20,7 +20,7 @@ import type { RelocationAxisLimit, RelocationSettings } from '../../view/model3d
 import { isUrdfMovableModel, isUrdfPrismaticInMeters, urdfResizableRows } from '../../view/model3d/urdf-attributes.ts';
 import { type UrdfJointInfo, type UrdfJointNotice, type UrdfJointRow, parseFiniteInput, urdfJointFromInput, urdfJointFromPercent, urdfJointPercent, urdfJointRow, urdfResizePatch } from '../../view/model3d/urdf-joints.ts';
 import { ConfirmRequests } from '../confirm-dialog.ts';
-import { ModeShortcuts, type ModeShortcutItem } from '../mode-shortcuts.ts';
+import { ModeShortcuts, ModeShortcutsMemory, type ModeShortcutItem } from '../mode-shortcuts.ts';
 import { ModelCollisionPanel } from './model-collision-panel.ts';
 import { Model3dHeadActions } from './model3d-head-actions.ts';
 import { Model3dIcon } from './model3d-icon.ts';
@@ -111,7 +111,7 @@ interface ModeShortcut {
       @if (showOps()) {
       <!-- 操作モードのショートカット(MM .mode-shortcuts。共有の部品)。既定は 1 行(4 つ)だけを見せ、右の ▲▼ で 1 行ずつ送る。下端の切替で全部の行を見せる高さにできる。
            「選べない理由」(干渉チェックの判定中など)はショートカットを包む要素の title に出す -->
-      <sv-mode-shortcuts testIdPrefix="model3d-mode" [items]="shortcutItems()" [active]="mode" [viewportTitle]="opModeTooltip()" [panel]="hostEl" (pick)="pickModeShortcut($event)" />
+      <sv-mode-shortcuts testIdPrefix="model3d-mode" [items]="shortcutItems()" [active]="mode" [viewportTitle]="opModeTooltip()" [panel]="hostEl" [memory]="shortcutMemory" (pick)="pickModeShortcut($event)" />
       @if (movedNotice()) {
         <!-- 操作モードが自動で変わったことの通知(同時変形を ON にして「干渉チェック」から「移動」へ)。閉じるボタンを持たず、状況の通知として読ませる -->
         <div class="row mode-moved-row" role="status" data-testid="model3d-mode-moved">{{ i18n.t('model3d.collision.opModeMoved') }}</div>
@@ -490,6 +490,8 @@ export class Model3dOpsPanel {
   readonly #storage = inject(Model3dStorageService);
   /** 宿の要素(モードの欄の 1 行の数の基準の幅を測る)。 */
   protected readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** モードの欄の覚え(すべて表示・見せる行。欄が @if で作り直されても残す。詳細設計 §14.14.7)。 */
+  protected readonly shortcutMemory = new ModeShortcutsMemory();
   readonly #settings = inject(SettingsService);
   readonly #confirm = inject(ConfirmRequests);
   readonly row = input.required<SceneRow>();

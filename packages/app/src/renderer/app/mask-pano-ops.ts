@@ -12,7 +12,7 @@ import { nameIssue, type HideOpMode } from '../view/hide-volume-session.ts';
 import { Model3dIcon } from './model3d/model3d-icon.ts';
 import { HIDE_OPS_PANEL_CSS, HIDE_MODE_ICONS, HIDE_MODE_LABEL_KEYS, HIDE_MODE_SHORTCUTS, HIDE_SAVE_BLOCK_KEYS, deletePointReasonKey } from './hide-volume-ops-panel.ts';
 import { MaskPanoramaProcess } from './mask-panorama-process.ts';
-import { ModeShortcuts, type ModeShortcutItem } from './mode-shortcuts.ts';
+import { ModeShortcuts, ModeShortcutsMemory, type ModeShortcutItem } from './mode-shortcuts.ts';
 import { SvTooltip } from './tooltip.ts';
 
 /** パノラマのマスクで使えないモード(回転・再配置。パノラマの上には 3 次元の位置が無い)。 */
@@ -64,7 +64,7 @@ let reasonSeq = 0;
       @let placed = s.shape() !== null;
       <div class="menu-root">
         <!-- 操作モードのショートカット(スペースクリアの操作パネルと同じ並び・アイコン・文言。▲▼・すべて表示・ホイールは共有の部品)。置く前は 5 つとも押せず、回転・再配置は置いた後も押せない。理由は各ボタンのツールチップ -->
-        <sv-mode-shortcuts testIdPrefix="mask-pano-mode" [items]="shortcuts()" [active]="mode" [panel]="hostEl" (pick)="pickMode($event)" />
+        <sv-mode-shortcuts testIdPrefix="mask-pano-mode" [items]="shortcuts()" [active]="mode" [panel]="hostEl" [memory]="shortcutMemory" (pick)="pickMode($event)" />
 
         @if (placed && mode === 'attributes') {
           <!-- 属性編集: 名前とパノラマの処理(方式は なし を除く 3 つ。点群の処理と写るパノラマの一覧は持たない) -->
@@ -136,6 +136,8 @@ export class MaskPanoOps {
   readonly #mask = inject(MaskService);
   /** 宿の要素(モードの欄の 1 行の数の基準の幅を測る)。 */
   protected readonly hostEl = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true })?.nativeElement ?? null;
+  /** モードの欄の覚え(すべて表示・見せる行。欄が @if で作り直されても残す。詳細設計 §14.14.7)。 */
+  protected readonly shortcutMemory = new ModeShortcutsMemory();
   readonly #reasonPrefix = `sv-mask-pano-reason-${++reasonSeq}`;
 
   protected readonly methods = MASK_PANO_METHODS;
