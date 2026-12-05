@@ -3,7 +3,7 @@
 # タスク 4(UT-9770〜UT-9781): レンダラの点の印・描き分け・当て方・拾い方(§74.4)。UT-9770 は bundle-editor の UT-2063、UT-9772 は UT-1881 を移した。
 # UT-9773・UT-9775〜UT-9780 は bundle-editor の UT-1898・UT-1882・UT-1880 を元に新しい口で書き直した。読み取り側への問い直しの UT-1897・UT-2057 と、問い直しを捨てる UT-1882 の 3 つ目は、主題(読み取り側が印を作る)が無くなったので移さない。
 # タスク 5(UT-9782〜UT-9793): レンダラのサービス・吹き出しの行・配線・試験の口(§74.5)。bundle-editor の cloud-overlap.service.test.ts(localStorage の入切)は、入切を設定の cloudOverlap に替えたので移さない。
-# 統合の残りのタスク 4(UT-9980〜UT-9982): 段 4d の残りの直し(overlapStart・overlapHidden の失敗の頼み直し、進み具合の文を <label> の外へ、英語の % の前の空白)。
+# 統合の残りのタスク 4(UT-9980〜): 段 4d の残りの直し(overlapStart・overlapHidden の失敗の頼み直し、進み具合の文を <label> の外へ、英語の % の前の空白、表の格子の階の数の確かめ ほか)。
 # タスク 6(UT-9794): E2E の重なる見本で負けが出ること(§74.6)。
 cases:
   - id: UT-9770
@@ -352,3 +352,16 @@ cases:
     implemented: true
     input: "display-panel.ts の原文と en の辞書"
     expected: "a. title が settings.cloudOverlapTitle の div.field.check の中に、cloud-overlap のチェックと名前だけを持つ label.check-label、その後に @if (o.status; as st) の cloud-overlap-status。label の中に cloud-overlap-status が無い b. en の settings.cloudOverlapCounting は 'Counting {percent}%'"
+  - id: UT-9983
+    type: blackbox
+    title: "四角柱の格子は dims[2] と階の数が合うものだけを受け、階の無い bundle の格子(高さが無限の 1 段)も受ける。isReaderOverlapProgress は形の分からない値も確かめる"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/shared/overlap-api.ts の parseOverlapTableView・isReaderOverlapProgress"
+    design_ref: "detailed-design.md §74.3.2"
+    spec_file: packages/app/test/shared/overlap-api.test.ts
+    implemented: true
+    input: "a. 階 2 つの正しい表の dims[2] を 1・3 に b. planOverlapGrid(箱 1 つ, 0.05, []) の格子の表、その階の zMin・zMax を NaN に c. 正しい知らせ・state 'x'・percent −1・levelsDone 1.5・null・文字列"
+    expected: "a. null b. 受け、floors は [{ zMin: −∞, zMax: +∞, polygon: [] }]。NaN の高さは null c. 正しい知らせだけ真、ほかは投げずに偽"
+    note: "直す前は、階の無い bundle で planOverlapGrid が作る −∞〜+∞ の階を有限でないとして断り、どの表も捨てていた(overlapTableRejected)"

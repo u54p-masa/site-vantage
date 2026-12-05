@@ -48,6 +48,8 @@ const OVERLAP_STATES: readonly string[] = ['preparing', 'counting', 'done', 'sto
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+/** NaN でない数(±∞ を含む)。階の無い bundle の格子は高さが −∞〜+∞ の 1 段(planOverlapGrid)。 */
+const height = (v: unknown): v is number => typeof v === 'number' && !Number.isNaN(v);
 
 export const isOverlapState = (v: unknown): v is OverlapState => typeof v === 'string' && OVERLAP_STATES.includes(v);
 
@@ -58,13 +60,15 @@ export function isOverlapEvent(v: unknown): v is OverlapEvent {
   return isCount(handle) && isCount(generation) && isOverlapState(state) && finite(percent) && percent >= 0 && percent <= 100 && isCount(levelsDone) && isCount(levelsTotal);
 }
 
-/** 読み取りプロセスの知らせの表のほかの値の形(§74.3.2)。表は parseOverlapTableView で別に確かめる。 */
-export function isReaderOverlapProgress(v: ReaderOverlapMessage): boolean {
-  return isCount(v.generation) && isOverlapState(v.state) && finite(v.percent) && v.percent >= 0 && v.percent <= 100 && isCount(v.levelsDone) && isCount(v.levelsTotal);
+/** 読み取りプロセスの知らせの表のほかの値の形(§74.3.2)。表は parseOverlapTableView で別に確かめる。届いた値は形が分からないので unknown で受ける。 */
+export function isReaderOverlapProgress(v: unknown): v is Omit<ReaderOverlapMessage, 't' | 'table'> {
+  if (!isRecord(v)) return false;
+  const { generation, state, percent, levelsDone, levelsTotal } = v;
+  return isCount(generation) && isOverlapState(state) && finite(percent) && percent >= 0 && percent <= 100 && isCount(levelsDone) && isCount(levelsTotal);
 }
 
 function parseFloor(v: unknown): OverlapFloor | null {
-  if (!isRecord(v) || !finite(v['zMin']) || !finite(v['zMax']) || !Array.isArray(v['polygon'])) return null;
+  if (!isRecord(v) || !height(v['zMin']) || !height(v['zMax']) || !Array.isArray(v['polygon'])) return null;
   const polygon: (readonly [number, number])[] = [];
   for (const p of v['polygon'] as unknown[]) {
     if (!Array.isArray(p) || p.length !== 2 || !finite(p[0]) || !finite(p[1])) return null;
@@ -85,6 +89,8 @@ function parseGrid(v: unknown): OverlapGrid | null {
   const grid: OverlapGrid = { origin: [ox, oy, oz], interval, dims: [nx, ny, nz] };
   if (floors === undefined) return grid;
   if (!Array.isArray(floors)) return null;
+  // 四角柱の格子の z の番号は階の位置なので、階の数は dims[2] と同じ。
+  if (floors.length !== nz) return null;
   const parsed = floors.map(parseFloor);
   if (parsed.some((f) => f === null)) return null;
   return { ...grid, floors: parsed as OverlapFloor[] };
@@ -119,7 +125,7 @@ function parseWire(v: unknown): WinnerTableWire | null {
 }
 
 /**
- * 読み取りプロセスから届いた表の形を確かめる(§74.3.2)。格子の値が有限・interval > 0・dims が 1 以上の整数で積が OVERLAP_MAX_CELLS 以下・floors の形、
+ * 読み取りプロセスから届いた表の形を確かめる(§74.3.2)。格子の値が有限・interval > 0・dims が 1 以上の整数で積が OVERLAP_MAX_CELLS 以下・floors の形と数(dims[2])、
  * 配列の型と長さ、keys の長さと入っている数(survivors の keys も同じ決まり)。合わなければ null。知らない項目は落とした写しを返す(配列は写さない)。
  */
 export function parseOverlapTableView(v: unknown): OverlapTableView | null {

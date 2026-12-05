@@ -169,8 +169,9 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
 
 読み取りプロセスの壊れた値で main とレンダラを落とさないため、届いた表を main が確かめる。合わなければ null(表を捨てる)。
 
+- 表のほかの値(`isReaderOverlapProgress`)は、届いた値を `unknown` で受け、記録で、`generation`・`levelsDone`・`levelsTotal` が 0 以上の整数、`state` が 5 つの状態、`percent` が 0〜100 の有限の数。
 - `generation` は 0 以上の整数。
-- 格子: `origin` は 3 つの有限の数、`interval` は有限で正、`dims` は 3 つの 1 以上の整数で積が `OVERLAP_MAX_CELLS` 以下。`floors` は無いか、各階が有限の `zMin`・`zMax` と、2 つの有限の数の組の列 `polygon`。
+- 格子: `origin` は 3 つの有限の数、`interval` は有限で正、`dims` は 3 つの 1 以上の整数で積が `OVERLAP_MAX_CELLS` 以下。`floors` は無いか、`dims[2]` と同じ数の階(四角柱の格子の z の番号は階の位置)で、各階が NaN でない `zMin`・`zMax`(階の無い bundle の格子は −∞〜+∞ の 1 段。§74.1.1)と、2 つの有限の数の組の列 `polygon`。
 - 表: `keys`・`heights` は `Uint32Array`、`values` は `Uint8Array` で、3 つの長さが同じ。`keys` の長さは 16 以上の 2 のべき乗で `OVERLAP_TABLE_MAX_SLOTS`(2^26)以下(越えれば中を見ない)。`size` は `keys.length / 2` 以下で、`keys` の 0 でない枠の数と同じ(空きの無い表は引く探索が終わらないので、`size` の値だけを信じない)。`survivors` は配列で、各組は 0 以上の整数の `position` と、同じ決まりの `keys`・`size`。
 - 返すのは知らない項目を落とした写し(配列は写さない)。
 
