@@ -377,3 +377,15 @@ cases:
     implemented: true
     input: "a. 止まらない worker(exitOnStop 偽)で段 1 まで数えた後、closeMs 50 で shutdown し、数回待つ b. overlapCachePath('/d/s.mask.json') の overlapTempPath"
     expected: "a. terminate し、worker へ送ったのは save だけ(stop を送らない) b. '/d/s.overlap.bin.tmp'"
+  - id: UT-9985
+    type: whitebox
+    title: "OverlapMarker は要るときだけノードの列と置き場を求める(表を置くときは列を作らず、切・表なしでは置き場を求めない)"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/view/cloud-overlap.ts の OverlapMarker.setJudge・sync"
+    design_ref: "detailed-design.md §74.4.3"
+    spec_file: packages/app/test/renderer/view/cloud-overlap.test.ts
+    implemented: true
+    input: "a. 入の OverlapMarker に表を置き、ノードを sync してから null を置く(ノードの列は vi.fn) b. 切で表なし・切で表あり・入で表ありのそれぞれで sync(置き場は vi.fn)"
+    expected: "a. 表を置くときは列を求めず、null で 1 度求めて印を外す b. 切・表なしでは置き場を求めず、入で表があれば 1 度求めて負けの印を当てる"

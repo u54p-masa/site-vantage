@@ -69,6 +69,9 @@ export function overlapPointMarks(judge: OverlapJudge, datasetId: number, matrix
   return any ? marks : null;
 }
 
+/** ノードの置き場(データセットの id・ノードの隅・データセットの行列。データセットが無ければ null)。 */
+export type OverlapPlace = { readonly datasetId: number; readonly min: Vec3; readonly matrix: AffineMatrix12 } | null;
+
 const OVERLAP_KEYS: NodeMarkKeys = { attribute: OVERLAP_ATTRIBUTE, generation: 'svOverlapGeneration', kept: 'svOverlap' };
 
 /** 見えているノードのうち世代 generation の印が済んでいないものを、点の数の和が perFrame に届くまで sync で当てる。まだ残っていれば真(§74.4.3)。 */
@@ -80,7 +83,7 @@ export function syncOverlapNodes<N extends { readonly points: number; readonly v
  * ノードに judge の世代の印を当てる(済んでいれば何もしない。§74.4.3)。place はデータセットの id・ノードの隅(データセットの座標)・データセットの行列
  * (データセットが無ければ null)。どの点もなしなら属性を外す。属性はノードごとに 1 つを使い直す。
  */
-export function syncNodeOverlap(points: Points, judge: OverlapJudge, place: { readonly datasetId: number; readonly min: Vec3; readonly matrix: AffineMatrix12 } | null): void {
+export function syncNodeOverlap(points: Points, judge: OverlapJudge, place: OverlapPlace): void {
   if (points.userData[OVERLAP_KEYS.generation] === judge.generation) return;
   const position = points.geometry.getAttribute('position');
   const marks = place === null || position === undefined ? null : overlapPointMarks(judge, place.datasetId, place.matrix, position.array, place.min);
@@ -112,9 +115,6 @@ export function countOverlapMarks(nodes: Iterable<Points>): { marked: number; dr
   return { marked, dropped };
 }
 
-/** ノードの置き場(データセットの id・ノードの隅・データセットの行列。データセットが無ければ null)。 */
-export type OverlapPlace = { readonly datasetId: number; readonly min: Vec3; readonly matrix: AffineMatrix12 } | null;
-
 /**
  * CloudView の重なりの整理の状態(§74.4.3。cloud-view.ts を 1,000 行に収めるためここに置き、CloudView は口と呼び出しだけを持つ)。
  * 表(judge)・入切(共有の uOverlapOn)と、今の世代でない見えているノードがあるかもしれない印(stale)を持つ。新しい表では前の印を外さず、
@@ -136,11 +136,11 @@ export class OverlapMarker {
     return this.#judge !== null && this.#on.value;
   }
 
-  /** 表を替える。null なら nodes の印を全部外す。 */
-  setJudge(judge: OverlapJudge | null, nodes: Iterable<Points>): void {
+  /** 表を替える。null なら nodes() の印を全部外す(表を置くときは列を求めない)。 */
+  setJudge(judge: OverlapJudge | null, nodes: () => Iterable<Points>): void {
     this.#judge = judge;
     this.#stale = judge !== null;
-    if (judge === null) for (const p of nodes) detachNodeOverlap(p);
+    if (judge === null) for (const p of nodes()) detachNodeOverlap(p);
   }
 
   /** 入切を共有の uniform へ書く。入にすると今の世代でない見えているノードを当て直す。 */
@@ -161,9 +161,9 @@ export class OverlapMarker {
     return (this.#stale = syncOverlapNodes(nodes, judge.generation, this.#perFrame, (n) => syncNodeOverlap(n.value, judge, placeOf(n.key))));
   }
 
-  /** 入の間、ノード 1 つに今の世代の印を当てる(見せる前のノード)。 */
-  sync(points: Points, place: OverlapPlace): void {
-    if (this.applied) syncNodeOverlap(points, this.#judge!, place);
+  /** 入の間、ノード 1 つに今の世代の印を当てる(見せる前のノード)。置き場は当てるときだけ求める。 */
+  sync(points: Points, placeOf: () => OverlapPlace): void {
+    if (this.applied) syncNodeOverlap(points, this.#judge!, placeOf());
   }
 
   /** 拾う所に渡す印(入で印のあるノードだけ)。 */

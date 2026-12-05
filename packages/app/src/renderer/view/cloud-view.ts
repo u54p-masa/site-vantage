@@ -553,7 +553,7 @@ export class CloudView {
 
   /** 重なりの整理の表を替える(§74.4.3)。前の印は外さず、入の間は次の描画から見えているノードを点の上限ずつ当て直す。null は全ノードの印を外す。 */
   setOverlapJudge(judge: OverlapJudge | null): void {
-    this.#overlap.setJudge(judge, [...this.#cache.values()].map((n) => n.value));
+    this.#overlap.setJudge(judge, () => [...this.#cache.values()].map((n) => n.value));
     this.#events.changed();
   }
 
@@ -747,7 +747,7 @@ export class CloudView {
       this.#uploaded.add(u.key);
       n.value.visible = this.#selectedKeys.has(u.key) && !this.#hidden.has(datasetOf(u.key));
       if (n.value.visible) this.#syncMask(u.key, n.value); // 見せる前にマスクの判定を当てる(§73.16.4)。
-      if (n.value.visible && this.#overlap.applied) this.#overlap.sync(n.value, this.#overlapPlace(u.key)); // 重なりの整理の印も(§74.4.3)。
+      if (n.value.visible) this.#overlap.sync(n.value, () => this.#overlapPlace(u.key)); // 重なりの整理の印も(§74.4.3)。
     }
     const maskLeft = this.#syncMaskStep();
     const overlapLeft = this.#overlap.step(this.#cache.values(), (k) => this.#overlapPlace(k));
