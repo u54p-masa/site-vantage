@@ -365,3 +365,15 @@ cases:
     input: "a. 階 2 つの正しい表の dims[2] を 1・3 に b. planOverlapGrid(箱 1 つ, 0.05, []) の格子の表、その階の zMin・zMax を NaN に c. 正しい知らせ・state 'x'・percent −1・levelsDone 1.5・null・文字列"
     expected: "a. null b. 受け、floors は [{ zMin: −∞, zMax: +∞, polygon: [] }]。NaN の高さは null c. 正しい知らせだけ真、ほかは投げずに偽"
     note: "直す前は、階の無い bundle で planOverlapGrid が作る −∞〜+∞ の階を有限でないとして断り、どの表も捨てていた(overlapTableRejected)"
+  - id: UT-9984
+    type: whitebox
+    title: "打ち切った後は、残った続きが止めた worker へ stop を送らない。一時ファイルの名前は overlapTempPath の 1 か所で作る"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/main/bundle/reader/overlap-host.ts の OverlapHost.shutdown、src/main/bundle/reader/overlap-cache.ts の overlapTempPath"
+    design_ref: "detailed-design.md §74.2.3、detailed-design.md §74.2.5"
+    spec_file: packages/app/test/main/bundle/overlap-host.test.ts
+    implemented: true
+    input: "a. 止まらない worker(exitOnStop 偽)で段 1 まで数えた後、closeMs 50 で shutdown し、数回待つ b. overlapCachePath('/d/s.mask.json') の overlapTempPath"
+    expected: "a. terminate し、worker へ送ったのは save だけ(stop を送らない) b. '/d/s.overlap.bin.tmp'"

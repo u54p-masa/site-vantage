@@ -386,10 +386,11 @@ export class BundleReader {
       floors: state.summary.floors,
       source: { fileName: state.identity.fileName, size: state.identity.size, serial: state.identity.serial },
       datasetCount: state.summary.datasets.length,
+      // 置き方は core の行優先の列をそのまま渡す(要約の r11〜tz から作り直さない)。
       clouds: state.summary.datasets.flatMap((d, position) => {
         if (d.cloud === null) return [];
-        const t = d.siteTransform;
-        return [{ position, rotation: [t.r11, t.r12, t.r13, t.r21, t.r22, t.r23, t.r31, t.r32, t.r33], translation: [t.tx, t.ty, t.tz] }];
+        const { rotation, translation } = state.bundle.datasets[position]!.siteTransform;
+        return [{ position, rotation, translation }];
       }),
       prepare: async (position) => {
         await state.clouds[position]!.ready.promise;

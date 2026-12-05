@@ -3,6 +3,7 @@
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { parentPort, workerData } from 'node:worker_threads';
 import { PotreeCloud, decodeNode } from './be-read.ts';
+import { overlapTempPath } from './overlap-cache.ts';
 import { OverlapEngine, type OverlapDataset, type OverlapUpdate } from './overlap-engine.ts';
 import type { OverlapFromWorker, OverlapToWorker, OverlapWorkerData } from './overlap-host.ts';
 
@@ -65,7 +66,7 @@ async function main(): Promise<void> {
     },
     readFile: (path) => readFile(path),
     writeFile: async (path, bytes) => {
-      const temp = `${path}.tmp`;
+      const temp = overlapTempPath(path);
       try {
         await writeFile(temp, bytes);
         await rename(temp, path);

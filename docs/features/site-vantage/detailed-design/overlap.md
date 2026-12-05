@@ -100,7 +100,7 @@
 
 #### 74.2.2. 始め方と状態
 
-`OverlapHost(options)`: `bundlePath`・`floors`(要約の `floors` の `zMin`・`zMax`・`polygon`)・`source`(`ProjectFile` と同じ 3 つ: ファイル名・開いたときの大きさ・serial)・`datasetCount`(点群の無いものも数える)・`clouds`(点群を持つデータセットの位置と、要約の `siteTransform` の回転・平行移動)・`prepare(position)`・`send`・`spawn`・`closeMs?`。
+`OverlapHost(options)`: `bundlePath`・`floors`(要約の `floors` の `zMin`・`zMax`・`polygon`)・`source`(`ProjectFile` と同じ 3 つ: ファイル名・開いたときの大きさ・serial)・`datasetCount`(点群の無いものも数える)・`clouds`(点群を持つデータセットの位置と、core の `siteTransform` の行優先の回転・平行移動。要約の `r11`〜`tz` から作り直さない)・`prepare(position)`・`send`・`spawn`・`closeMs?`。
 
 `start()` の順:
 
@@ -117,7 +117,7 @@ worker の `update` を受けると、`winners` が null でなければ世代�
 #### 74.2.3. キャッシュの書き時
 
 - 読んだ段: worker の最初の結果の `levelsDone`(キャッシュを読んだ後に送る。無ければ 0)。worker は最初の結果を送るまで `hidden` を控え、その後に当てる(キャッシュを読む前に隠し方で結果を送ると、読んだ段を 0 と取り違えるため)。
-- 書くのは、数え終えたとき(`counting` が偽の結果)と閉じるとき(§74.2.5)で、どちらも「数え終えた段 > max(読んだ段, 前に書かせた段)」のときだけ。`save { id, path: defaultProjectPath(bundlePath) }` を送る(worker の `OverlapEngine.save` が `overlapCachePath` へ一時ファイル `<名前>.overlap.bin.tmp` を経て置き換え、失敗なら一時ファイルを消す)。数え終えた後の隠し方の替えで来る `done` の結果では書き直さない。
+- 書くのは、数え終えたとき(`counting` が偽の結果)と閉じるとき(§74.2.5)で、どちらも「数え終えた段 > max(読んだ段, 前に書かせた段)」のときだけ。`save { id, path: defaultProjectPath(bundlePath) }` を送る(worker の `OverlapEngine.save` が `overlapCachePath` へ一時ファイル `<名前>.overlap.bin.tmp`(`overlapTempPath`。§74.2.5 の消す側と同じ 1 か所で作る)を経て置き換え、失敗なら一時ファイルを消す)。数え終えた後の隠し方の替えで来る `done` の結果では書き直さない。
 - 書かせた段は送ったときに覚える。書けない(読むだけのフォルダなど。`saved` の `error`)ときも黙って続け(記録・知らせを出さない)、同じ段を書き直さない。
 
 #### 74.2.4. worker と束
@@ -130,7 +130,8 @@ worker の `update` を受けると、`winners` が null でなければ世代�
 
 - 読み取りプロセスの `close`(§72.3)は、待っている要求を `aborted` にした後、bundle を閉じる前に `OverlapHost.shutdown()` を待つ。
 - `shutdown()`(2 度目は同じ終わりを待つ): 閉じ始めの印を立てる。**起動の途中(解凍を待つ `prepare`)は待たない**(`#close` が bundle を閉じた後で `ready` が拒否され、起動は印を見て起こさずに終わる。待つと解凍が済むまで閉じられず、main の `READER_CLOSE_TIMEOUT_MS` = 3,000 ms を越える)。worker があれば、返事を待っている保存と、要るときの閉じるときの保存(§74.2.3)の返事を待ってから `stop` を送り、`exit` を待つ。
-- 全部で `OVERLAP_CLOSE_MS` = 2,000 ms を越えたら `terminate` し、`<bundle の名前>.overlap.bin.tmp` を消す(打ち切った worker は自分の一時ファイルを消せない)。閉じた後は知らせを送らない。
+- 全部で `OVERLAP_CLOSE_MS` = 2,000 ms を越えたら `terminate` し、`<bundle の名前>.overlap.bin.tmp`(`overlapTempPath`)を消す(打ち切った worker は自分の一時ファイルを消せない)。打ち切った後に保存の待ちが解けても、止めた worker へ `stop` を送らない。閉じた後は知らせを送らない。
+- 打ち切った worker の書き込みがファイルの操作の途中(libuv の糸の上)に残っていると、消した後に `.tmp` ができうる(Node は `terminate` で途中のファイルの操作を取り消さない)。残った `.tmp` は次の保存が上書きし、読むのは `.overlap.bin` だけなので、直さない。
 
 ### 74.3. main の中継・IPC・設定・機能の口
 

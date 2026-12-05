@@ -5,6 +5,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { OverlapHost, type OverlapFromWorker, type OverlapHostOptions, type OverlapToWorker, type OverlapWorkerData, type OverlapWorkerLike } from '../../../src/main/bundle/reader/overlap-host.ts';
+import { overlapCachePath, overlapTempPath } from '../../../src/main/bundle/reader/overlap-cache.ts';
 import type { ReaderOverlapMessage } from '../../../src/shared/overlap-api.ts';
 import { WinnerTable } from '../../../src/shared/overlap-table.ts';
 import { useTmp } from '../helpers.ts';
@@ -304,5 +305,22 @@ describe('UT-9752 worker が起こせない・落ちたら stopped を送り、�
     worker.emit('exit', 1);
     await h.shutdown();
     expect(worker.posted.filter((m) => m.t === 'stop')).toEqual([]);
+  });
+});
+
+describe('UT-9984 打ち切った後は、残った続きが止めた worker へ stop を送らない。一時ファイルの名前は overlapTempPath の 1 か所で作る(§74.2.3・§74.2.5)', () => {
+  it('a. save の返事を待ったまま closeMs で打ち切ると、待ちを解いた後も stop を送らない', async () => {
+    const { h, worker } = host({ closeMs: 50 });
+    await h.start();
+    worker.exitOnStop = false;
+    worker.update({ levelsDone: 0 });
+    worker.update({ levelsDone: 1 });
+    await h.shutdown();
+    for (let i = 0; i < 5; i++) await tick();
+    expect(worker.terminated).toBe(true);
+    expect(worker.posted.map((m) => m.t)).toEqual(['save']);
+  });
+  it('b. overlapTempPath は .overlap.bin の隣の .overlap.bin.tmp', () => {
+    expect(overlapTempPath(overlapCachePath(join('/d', 's.mask.json')))).toBe(join('/d', 's.overlap.bin.tmp'));
   });
 });
