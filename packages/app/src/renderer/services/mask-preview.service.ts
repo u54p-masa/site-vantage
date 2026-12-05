@@ -32,7 +32,7 @@ export type MaskCount =
 
 /**
  * プレビューと数え上げを使えない理由(§73.13.2)。notReady はプロジェクトを読めていない、stopped はヘルパーが続けて落ちてあきらめた、
- * unavailable は道具の確かめは通ったのに main がヘルパーを起こせなかった(理由が分からない)。
+ * unavailable は道具の確かめの IPC が失敗したか、道具の確かめは通ったのに main がヘルパーを起こせなかった(理由が分からない)。
  */
 export type MaskPreviewBlock = 'notReady' | 'stopped' | 'unavailable' | NonNullable<MaskToolsStatus['reason']>;
 
@@ -63,7 +63,8 @@ export interface MaskOverlayLayer {
 
 export interface MaskPreviewDeps {
   readonly bridge: MaskPreviewBridge;
-  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes' | 'editing' | 'editingId' | 'effectiveMasks2d' | 'panoSession'>;
+  readonly mask: Pick<MaskService, 'status' | 'volumes' | 'tools' | 'exportState' | 'effectiveVolumes' | 'editing' | 'editingId' | 'effectiveMasks2d' | 'panoSession'> &
+    Partial<Pick<MaskService, 'toolsFailed' | 'retryTools'>>;
   /** 開いているサイト(handle は openHandle、mask は capabilities().mask)。 */
   readonly site: { handle(): number | null; mask(): boolean };
   /** 設定(panels.mask の入切を読み書きする)。 */
@@ -204,6 +205,9 @@ export class MaskPreviewService {
   readonly #countFailed = signal(false);
   /** 直前の数え上げが失敗した(取り消し・差し替えを除く)。次の頼みで偽に戻す。 */
   readonly countFailed: Signal<boolean> = this.#countFailed.asReadonly();
+  readonly #countRunning = signal(false);
+  /** 数え上げが動いている(頼みの応えか間引きを待っている)。偽の間は、数の無い行に「数え中…」を出さない(§73.13.3)。 */
+  readonly countRunning: Signal<boolean> = this.#countRunning.asReadonly();
   readonly #input: Signal<PreviewInput>;
   /** パノラマのプレビューの入切(設定 panels.mask.panoPreview の値。§73.14.4)。 */
   readonly panoPreview: Signal<boolean>;
@@ -306,6 +310,8 @@ export class MaskPreviewService {
       if (!deps.site.mask() || (s !== 'ready' && s !== 'none')) return 'notReady';
       const tools = deps.mask.tools();
       if (tools !== null && !tools.ok) return tools.reason ?? 'nodeNotFound';
+      // 道具の確かめの IPC が失敗した: 理由が分からないので unavailable(「もう一度試す」で確かめ直す)。
+      if (tools === null && deps.mask.toolsFailed?.() === true) return 'unavailable';
       const state = this.#serviceState();
       if (state === 'stopped') return 'stopped';
       // 道具の確かめ(MaskService.tools)は通ったのに、main がヘルパーを起こせなかった。理由が分からないので、Node が無いとは言わずに出す。
@@ -383,12 +389,20 @@ export class MaskPreviewService {
     untracked(() => this.#apply(input));
   }
 
-  /** 「もう一度試す」(§73.13.3): ヘルパーがあきらめた(stopped)ときだけ、main に起こし直しを頼み、数え直す。 */
+  /**
+   * 「もう一度試す」(§73.13.3): 使えない理由が stopped か unavailable のときだけ。道具の確かめの IPC が失敗していれば確かめ直し、
+   * ヘルパーが stopped・unavailable なら main に起こし直しを頼み、数え直す。
+   */
   retry(): void {
     const handle = this.#deps.site.handle();
-    if (this.#serviceState() !== 'stopped' || handle === null || !this.#deps.site.mask()) return;
+    const block = this.block();
+    if ((block !== 'stopped' && block !== 'unavailable') || handle === null || !this.#deps.site.mask()) return;
     this.#needed = true;
     this.#countFailed.set(false);
+    if (this.#deps.mask.tools() === null && this.#deps.mask.toolsFailed?.() === true) {
+      this.#deps.mask.retryTools?.();
+      return;
+    }
     // 応えは待たない。起こし直せると main が idle を知らせ、block が外れて数え上げが進む。
     this.#deps.bridge.maskServiceRetry(handle).catch(() => undefined);
   }
@@ -423,6 +437,12 @@ export class MaskPreviewService {
     this.#applyPano(input);
     this.#applyOverlay(input);
     this.#applyCloud(input);
+    this.#syncRunning();
+  }
+
+  /** countRunning を今の待ち(応えか間引き)に合わせる。 */
+  #syncRunning(): void {
+    this.#countRunning.set(this.#inflight !== null || this.#cancelTimer !== null);
   }
 
   #applyCount(input: PreviewInput): void {
@@ -509,8 +529,12 @@ export class MaskPreviewService {
       this.#cancelTimer = null;
       // 時計が effect より先に鳴ったとき(入力が替わった直後)は、入力を読み直して、進める条件が崩れていれば頼まずに印を残す。
       const input = untracked(() => this.#input());
-      if (!countActive(input) || input.handle !== this.#site?.handle || input.enabled !== this.#site.enabled) return;
+      if (!countActive(input) || input.handle !== this.#site?.handle || input.enabled !== this.#site.enabled) {
+        this.#syncRunning();
+        return;
+      }
       this.#send();
+      this.#syncRunning();
     }, MASK_COUNT_DEBOUNCE_MS);
   }
 
@@ -534,6 +558,7 @@ export class MaskPreviewService {
       // main が取りやめた(書き出しが始まった・bundle が替わった): 区画を閉じる・書き出しの間を経たら続きから数える(ここで頼み直して繰り返さない)。
       if (aborted) this.#resume = true;
       else if (failed) this.#countFailed.set(true);
+      this.#syncRunning();
     };
     this.#deps.bridge.maskCount(handle, request, this.#targets).then(
       (r) => settle(!r.ok, !r.ok && r.error.kind === 'aborted'),

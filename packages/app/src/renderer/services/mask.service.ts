@@ -214,6 +214,9 @@ export class MaskService {
   /** 書き出しの道具の確かめ(mask が真のサイトを最初に開いたときに 1 度引く。引けるまでは null)。 */
   readonly tools: Signal<MaskToolsStatus | null> = this.#tools.asReadonly();
   #toolsAsked = false;
+  readonly #toolsFailed = signal(false);
+  /** 道具の確かめの IPC が失敗・reject した(tools() は null のまま。プレビューと数え上げの block が unavailable にする。§73.13.2)。確かめ直す間と通った後は偽。 */
+  readonly toolsFailed: Signal<boolean> = this.#toolsFailed.asReadonly();
   readonly #exportState = signal<MaskExportState>({ kind: 'idle' });
   readonly exportState: Signal<MaskExportState> = this.#exportState.asReadonly();
   /** 出力先を選ぶ・上書きを確かめる間(exportRun の始めから maskExportStart の応えまで)。 */
@@ -306,19 +309,25 @@ export class MaskService {
     this.#reload();
   }
 
-  /** 書き出しの道具を 1 度だけ引く(失敗・reject なら次の follow で引き直す)。 */
+  /** 道具の確かめが失敗していれば引き直す(「もう一度試す」。§73.13.3)。mask が真のサイトで、確かめが済んでいないときだけ。 */
+  retryTools(): void {
+    if (this.#site?.mask !== true || this.#tools() !== null || !this.#toolsFailed()) return;
+    this.#askTools();
+  }
+
+  /** 書き出しの道具を 1 度だけ引く(失敗・reject なら toolsFailed を真にし、次の follow か retryTools で引き直す)。 */
   #askTools(): void {
     if (this.#toolsAsked) return;
     this.#toolsAsked = true;
-    this.#deps.bridge.maskTools().then(
-      (r) => {
-        if (r.ok) this.#tools.set(r.value);
-        else this.#toolsAsked = false;
-      },
-      () => {
-        this.#toolsAsked = false;
-      },
-    );
+    this.#toolsFailed.set(false);
+    const failed = (): void => {
+      this.#toolsAsked = false;
+      this.#toolsFailed.set(true);
+    };
+    this.#deps.bridge.maskTools().then((r) => {
+      if (r.ok) this.#tools.set(r.value);
+      else failed();
+    }, failed);
   }
 
   /** 読み直す(世代を進め、前の値を消す)。mask が偽のサイト・閉じている間は off。 */

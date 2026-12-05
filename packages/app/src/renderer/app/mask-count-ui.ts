@@ -9,13 +9,14 @@ export type MaskCountText = { readonly key: string; readonly params?: Readonly<R
 const DATASET_STRIDE = 1_000_000;
 
 /**
- * 行の数の文言(§73.13.3)。使えない → 「—」、失敗 → 「数えられません」、まだ数が無い → 「数え中…」、数えている → 「数え中 k / M」、
+ * 行の数の文言(§73.13.3)。使えない → 「—」、失敗 → 「数えられません」、まだ数が無い → 数え上げが動いていれば(running)「数え中…」、
+ * 動いていなければ(道具の確かめの前・数え上げを進めるものが無い間)「—」、数えている → 「数え中 k / M」、
  * 終わり → 写る地点が無ければ「写らない」、あれば「写る N 枚」(1 枚は mask.count.foundOne。英語の単数のため)。
  */
-export function maskCountText(count: MaskCount | undefined, block: MaskPreviewBlock | null, failed: boolean): MaskCountText {
+export function maskCountText(count: MaskCount | undefined, block: MaskPreviewBlock | null, failed: boolean, running = true): MaskCountText {
   if (block !== null) return { key: 'mask.count.blocked' };
   if (failed) return { key: 'mask.count.failed' };
-  if (count === undefined) return { key: 'mask.count.waiting' };
+  if (count === undefined) return { key: running ? 'mask.count.waiting' : 'mask.count.blocked' };
   if (count.kind === 'counting') return { key: 'mask.count.counting', params: { done: count.done, total: count.total } };
   if (count.found.length === 0) return { key: 'mask.count.none' };
   // 1 枚は別の鍵(英語の単数。辞書に複数形のしくみが無いため)。

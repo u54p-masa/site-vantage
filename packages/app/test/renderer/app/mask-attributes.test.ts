@@ -61,7 +61,7 @@ function make(initial: MaskDraft | null) {
   const injector = Injector.create({
     providers: [
       { provide: MaskService, useValue: { draft: d, setPanorama, setPointCloud } },
-      { provide: MaskPreviewService, useValue: { counts, block, countFailed } },
+      { provide: MaskPreviewService, useValue: { counts, block, countFailed, countRunning: signal(true) } },
       { provide: HideVolumeService, useValue: { session } },
       { provide: SiteService, useValue: { datasets } },
       { provide: PanoViewService, useValue: { panos, open } },

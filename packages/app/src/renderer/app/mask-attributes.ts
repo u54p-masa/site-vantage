@@ -119,7 +119,7 @@ export class MaskAttributes {
     const count = id === null ? undefined : this.#preview.counts().get(id);
     const block = this.#preview.block();
     const failed = this.#preview.countFailed();
-    return [maskCountText(count, block, failed), ...maskCountNotes(count, block, failed, this.mask.draft()?.panorama.method ?? 'gaussian')].map((t) => this.i18n.t(t.key, t.params)).join(' ');
+    return [maskCountText(count, block, failed, this.#preview.countRunning()), ...maskCountNotes(count, block, failed, this.mask.draft()?.panorama.method ?? 'gaussian')].map((t) => this.i18n.t(t.key, t.params)).join(' ');
   });
   /** 写るパノラマの行(§73.13.4)。移れるのは表示しているパノラマだけ。 */
   protected readonly hitRows = computed<MaskHitRow[]>(() => {
