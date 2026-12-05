@@ -1,4 +1,4 @@
-// 自由のボリュームの写像・判定・検査(詳細設計 §2.31・§4.71・機能設計 §3.10。単体試験仕様 test-unit/app-free-volume.yml の UT-1800〜UT-1808)。
+// 自由のボリュームの写像・判定・検査(詳細設計 §2.31・§4.71・機能設計 §3.10。単体試験仕様 test-unit/core-free-volume.yml の UT-1800〜UT-1808)。
 // 期待は frame.ts を通さず、機能設計 §3.10 の式を試験の中で書いた値で持つ。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

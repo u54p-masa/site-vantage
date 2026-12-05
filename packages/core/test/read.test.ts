@@ -1,4 +1,4 @@
-// 読むだけの入口 @bundle-editor/core/read と階の読み手(詳細設計 §1.37。単体試験仕様 test-unit/app-edit-core.yml の UT-2079〜UT-2081)。
+// 読むだけの入口 @bundle-editor/core/read と階の読み手(詳細設計 §1.37。単体試験仕様 test-unit/core-edit-entry.yml の UT-2079〜UT-2081)。
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as r from '../src/read.ts';

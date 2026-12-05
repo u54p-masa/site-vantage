@@ -32,6 +32,7 @@
 | §3.7・§3.8.1・§3.11〜§3.14 ボリュームごとの処理の方式・強さ・色(読み替え・重なりの規則・レポートの形・新しいボリュームの既定) | core の `mask/settings.ts`(`resolveVolumePanorama`・`resolveVolumePointCloud`・`newVolumeProcesses`・`comparePanoramaProcess`・`compareCloudProcess`・`overlapRanks`)・`project/schema.ts`・`project/migrate.ts`・`mask/pano-mask.ts`(`panoRanking`・`panoFillColors`・`blurTile`)・`mask/pano-session.ts`・`mask/cloud-mask.ts`(`cloudRanks`)・`mask/report.ts`・CLI の `commands/export.ts`(本書 §2.6・§2.21・§4.15〜§4.18) | UT-1100〜UT-1108・UT-882・UT-883・UT-W320 |
 | §3.7・§3.8.1・§3.12・§3.14・§2.1 2D マスクごとの処理(版 3・読み替え・レポートの `masks2d[]`) | 本書 §2.6・§3.6 に挙げたファイル | UT-1650〜UT-1657 |
 | §3.2 サイトの構造(footprint) | core の `bundle/bundle.ts`(本書 §3.8) | (同上) |
+| —(core の公開 API に足す口: 機能設計 §3.2 の footprint のほか、`MaskProject.fromValue`・`save` の `inputPath`・`defaultProjectPath`・`NvrArchive.parseContainer`。詳細設計 §3.8 の全部) | core の `bundle/bundle.ts`・`project/mask-project.ts`・`nvr/nvr-archive.ts`(本書 §3.8) | UT-400〜UT-404・UT-W100・UT-746・UT-747 |
 | —(手順 3 で core へ移した階と地図の読み手) | core の `site/`(`site-model.ts`・`site-map.ts`・`map-assets.ts`・`quadtree.ts`)・`read.ts`(本書 §1.37・§2.9) | (同上) |
 | §3.15 幾何の口 | core の `geometry.ts`・`mask/normalize.ts`・`mask/settings.ts`(本書 §1.9) | (同上) |
 | §3.16 パノラマのマスクの分け方 | core の `mask/pano-mask.ts`(3 段)・`mask/pano-session.ts` PanoramaMaskSession・`pipeline/output-guard.ts` checkExportOutput(本書 §3.12) | (同上) |

@@ -1,4 +1,4 @@
-<!-- detailed-design.md の分割パーツ(2. データ詳細設計 / 3. I/F 詳細設計 のうち core の側の 2.9.・3.8.)。デスクトップアプリの所(1.5.〜1.7.・2.8.・2.10.・3.9.〜3.11.)は手順 5 で消した。ファイルの名前は参照を壊さないために残す。目次: ../detailed-design.md -->
+<!-- detailed-design.md の分割パーツ(2. データ詳細設計 / 3. I/F 詳細設計 のうち core の側の 2.9.・3.8.)。デスクトップアプリの所(1.5.〜1.7.・2.8.・2.10.・3.9.〜3.11.)は手順 5 で消した。ファイルの名前は中身に合わせて手順 5 の後に替えた(もとは app の名前)。目次: ../detailed-design.md -->
 
 ### 2.9. 地図の素材と site_model.json の読み方
 
@@ -16,7 +16,7 @@
 - 階との対応: info.xml の `floor` の `geometry_hash` と同じ値の `geometry_hash` を持つ `FLOOR` を対応させ、そういう `FLOOR` が無ければ `scs_geometry_hash` が同じ値の `FLOOR` を対応させる(M6 のサンプルは前者、VLX のサンプルは `FLOOR` が `geometry_hash` を持たず後者で合う)。候補がちょうど 1 つの階だけに対応させ、同じ階に 2 つの `floor` が当たったら先のものを採る。対応する階が無い `floor` と、`maps-<floor_id>.nvr` が無い `floor` は捨てる(警告なし)。`site_model.json` の `id` と `floor_id` の一致は使わない(M6 では別の番号)。
 - yaml は依存を足さず、行頭の `resolution:` と `origin:`(`[a, b, c]`)の 2 行だけを読む。`origin` の 3 つめ(回転)の単位はラジアン。読めなければ地図なし(呼び手が警告 `MAP_UNREADABLE` に替える)。png と yaml の片方でも無ければ警告なしに地図なし。
 - site_model.json が無ければ階なし(警告なし)。読めない・形が崩れていれば階なしにして、そのエントリ名を `unreadable` で返す(呼び手が警告 `SITE_MODEL_UNREADABLE` に替える)。
-- 階(`SiteFloor`)は、高さの範囲(`scs_z_min`・`scs_z_max`)を 2 つとも数で持つ `FLOOR` だけを、`scs_z_min` の昇順(同じなら `site_model.json` の順)に並べる。`name` は階名だけで、前後の空白を `String.prototype.trim` で除いた値(全角の空白も除く)。`name` が文字列でない `FLOOR` は識別子を名前にする。空文字も 1 つの名前。`building` は建物が 2 つ以上の bundle でだけその階の建物名、ほかは null(建物が 1 つでも持つ `buildingName` は §1.37)。アプリの要約の階(手順 5 で消した §2.8・§2.23)はこの値を写していた。
+- 階(`SiteFloor`)は、高さの範囲(`scs_z_min`・`scs_z_max`)を 2 つとも数で持つ `FLOOR` だけを、`scs_z_min` の昇順(同じなら `site_model.json` の順)に並べる。`name` は階名だけで、前後の空白を `String.prototype.trim` で除いた値(全角の空白も除く)。`name` が文字列でない `FLOOR` は識別子を名前にする。空文字も 1 つの名前。`building` は建物が 2 つ以上の bundle でだけその階の建物名、ほかは null(建物が 1 つでも持つ `buildingName` は §1.37)。アプリの要約の階(手順 5 で消した)はこの値を写していた。
 
 サイト地図の読み方(四分木は core の `site/quadtree.ts`。タイルの置き方は呼び手の描き方が当てる。SiteVantage の写しは `packages/app/src/shared/tiled-map.ts`):
 

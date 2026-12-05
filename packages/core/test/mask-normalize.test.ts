@@ -1,4 +1,4 @@
-// ボリュームと 2D マスクの正規化(詳細設計 §1.9・§4.12。単体試験仕様 test-unit/app-edit-core.yml の UT-552、test-unit/core-vertical-volume.yml の UT-1167)。
+// ボリュームと 2D マスクの正規化(詳細設計 §1.9・§4.12。単体試験仕様 test-unit/core-edit-entry.yml の UT-552、test-unit/core-vertical-volume.yml の UT-1167)。
 // 入口の normalizeVolume・normalizeMask2d と、書き出しの計画(mask/plan.ts の planMask)の両方に同じ値を通して比べる。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { normalizeMask2d, normalizeVolume } from '@bundle-editor/core/geometry';

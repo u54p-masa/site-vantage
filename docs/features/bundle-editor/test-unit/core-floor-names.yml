@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(階名の形: core の site/site-model.ts UT-1300。詳細設計 §2.9)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# もとはアプリの階名で選ぶフロアセレクタと複数の階の 2D 地図(UT-1300〜UT-1332 / UT-W340〜UT-W342。帯は UT-1300〜UT-1339 / UT-W340〜UT-W349)のパーツ。アプリは統合の手順 5 で消し、core の階名の形の 1 件を packages/core/test へ移して残した(ファイル名はそのまま)。
+# もとはアプリの階名で選ぶフロアセレクタと複数の階の 2D 地図(UT-1300〜UT-1332 / UT-W340〜UT-W342。帯は UT-1300〜UT-1339 / UT-W340〜UT-W349)のパーツ。アプリは統合の手順 5 で消し、core の階名の形の 1 件を packages/core/test へ移して残した。
 cases:
   - id: UT-1300
     type: blackbox

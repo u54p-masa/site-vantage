@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(サイト地図 maps-<階>.nvr の読み手: core の site/quadtree.ts・site/site-map.ts。四分木と info.xml の読み方・階との対応 UT-730〜UT-734 / UT-W231・UT-W241。詳細設計 §1.37・§2.9)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# もとはアプリのサイト地図(UT-730〜UT-745 / UT-W230〜UT-W242)のパーツ。アプリは統合の手順 5 で消し、core の決まりのケースを packages/core/test へ移して残した(ファイル名はそのまま)。
+# もとはアプリのサイト地図(UT-730〜UT-745 / UT-W230〜UT-W242)のパーツ。アプリは統合の手順 5 で消し、core の決まりのケースを packages/core/test へ移して残した。
 # 共通: bundle は packages/core/test/synth/site.ts の makeSiteBundle・makeSiteModel・makeInfoXml・makeSiteMapNvr で試験ごとの一時フォルダに作り、Bundle.open で開いて readSiteMaps に site_model.json の階(parseSiteModelFloors)を渡す。
 # 木 T: depth 2・quadtree "610"。ノードは幅優先で n0 根(段 0・列 0・行 0)・n1(段 1・列 1・行 0)・n2(段 1・列 0・行 1)・n3(段 2・列 2・行 0)。
 # 座標・範囲の比較は差 1e-9 以内、ノード・階の比較は集合か列の完全一致。

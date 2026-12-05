@@ -1,4 +1,4 @@
-// 編集から使うパノラマのマスクの口 PanoramaMaskSession(詳細設計 §3.12・§5.27。単体試験仕様 test-unit/app-edit-core.yml の UT-554〜UT-558・UT-W150・UT-W203、test-unit/per-volume-settings.yml の UT-1107)。
+// 編集から使うパノラマのマスクの口 PanoramaMaskSession(詳細設計 §3.12・§5.27。単体試験仕様 test-unit/core-edit-entry.yml の UT-554〜UT-558・UT-W150・UT-W203、test-unit/per-volume-settings.yml の UT-1107)。
 // 期待は同じ入力を書き出しの側(nvrMask を InlinePool で回した結果・maskPanoramaWith の段の関数)に通した結果と照らす。
 import { describe, expect, it } from 'vitest';
 import { BundleEditorError } from '../src/errors.ts';

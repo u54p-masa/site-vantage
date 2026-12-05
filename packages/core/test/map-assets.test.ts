@@ -1,4 +1,4 @@
-// site/map-assets.ts(詳細設計 §1.37・§2.9。test-unit/app-reader.yml の UT-455)。
+// site/map-assets.ts(詳細設計 §1.37・§2.9。test-unit/core-site-reader.yml の UT-455)。
 // もとはアプリの test/reader/map-assets.test.ts。アプリの mapAssets(MAP_UNREADABLE の警告・hasMap)は core の外なので、
 // core の mapEntries・parseMapYaml で「png のバイト列と yaml の resolution・origin」「yaml が読めなければ地図なし」を断言する。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

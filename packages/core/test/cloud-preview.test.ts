@@ -1,4 +1,4 @@
-// 点群のプレビューの判定と塗り方の集計(詳細設計 §4.50・§4.51。test-unit/app-cloud-process-preview.yml の UT-1060〜UT-1064)。
+// 点群のプレビューの判定と塗り方の集計(詳細設計 §4.50・§4.51。test-unit/cloud-process-preview.yml の UT-1060〜UT-1064)。
 // 判定は手で組んだボリュームで集合と値を固定し、書き出しとの一致は合成 bundle K の上で planMask・aggregateCloudColors・maskOctreeNode の結果と突き合わせる。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Bundle } from '../src/bundle/bundle.ts';

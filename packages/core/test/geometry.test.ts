@@ -1,4 +1,4 @@
-// 幾何の入口 @bundle-editor/core/geometry(詳細設計 §1.9・§5.27。単体試験仕様 test-unit/app-edit-core.yml の UT-550・UT-551。test-unit/core-vertical-volume.yml の UT-1176)。辿る関数は trace-imports.ts(UT-2079 と共有)。
+// 幾何の入口 @bundle-editor/core/geometry(詳細設計 §1.9・§5.27。単体試験仕様 test-unit/core-edit-entry.yml の UT-550・UT-551。test-unit/core-vertical-volume.yml の UT-1176)。辿る関数は trace-imports.ts(UT-2079 と共有)。
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

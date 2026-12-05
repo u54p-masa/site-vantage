@@ -1,4 +1,4 @@
-// site/site-model.ts(詳細設計 §1.37・§2.9。test-unit/app-reader.yml の UT-453・UT-454、app-floor-names.yml の UT-1300)。
+// site/site-model.ts(詳細設計 §1.37・§2.9。test-unit/core-site-reader.yml の UT-453・UT-454、core-floor-names.yml の UT-1300)。
 // もとはアプリの test/reader/site-model.test.ts。core の関数を直接呼ぶ形に写した(断言の値は変えない)。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Bundle } from '../src/bundle/bundle.ts';

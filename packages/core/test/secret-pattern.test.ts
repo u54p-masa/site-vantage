@@ -1,4 +1,4 @@
-// mask/secret-pattern.ts と fillColor の値 secret(詳細設計 §4.16。test-unit/app-floors.yml の UT-1959・UT-1960)。
+// mask/secret-pattern.ts と fillColor の値 secret(詳細設計 §4.16。test-unit/core-secret-pattern.yml の UT-1959・UT-1960)。
 import { describe, expect, it } from 'vitest';
 import { secretCellPx, secretCoverage, SECRET_CELL_DEG } from '../src/mask/secret-pattern.ts';
 import { fillColorRgb } from '../src/mask/settings.ts';

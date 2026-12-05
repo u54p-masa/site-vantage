@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(bundle の階と地図の素材の読み手: core の site/site-model.ts・site/map-assets.ts。UT-453〜UT-455 / UT-W121。詳細設計 §1.37・§2.9)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# もとはアプリの読み取りプロセス(UT-450〜UT-473 / UT-W115〜UT-W128)のパーツ。アプリは統合の手順 5 で消し、core の読み手の 4 件を packages/core/test へ移して残した(ファイル名はそのまま)。
+# もとはアプリの読み取りプロセス(UT-450〜UT-473 / UT-W115〜UT-W128)のパーツ。アプリは統合の手順 5 で消し、core の読み手の 4 件を packages/core/test へ移して残した。
 # 共通: bundle は packages/core/test/synth/site.ts の makeSiteBundle・makeSiteModel・makeMapYaml で試験ごとの一時フォルダに作り、Bundle.open で開く。
 cases:
   - id: UT-453

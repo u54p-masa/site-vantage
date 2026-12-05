@@ -1,4 +1,4 @@
-// mask-service の点群のプレビューの塗り方 cloudPreview(詳細設計 §3.5.2・§4.51。test-unit/app-cloud-process-preview.yml の UT-1065)。
+// mask-service の点群のプレビューの塗り方 cloudPreview(詳細設計 §3.5.2・§4.51。test-unit/cloud-process-preview.yml の UT-1065)。
 // worker を主スレッドでつなぎ、core の collectCloudPreview に直に通した塗り方と、行の base64 を戻した値を照らす。
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Bundle, collectCloudPreview } from '@bundle-editor/core';

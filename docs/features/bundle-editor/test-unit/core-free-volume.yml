@@ -1,6 +1,6 @@
 # test-unit.yml の分割パーツ(自由の点群マスクの core: 枠の幾何 mask/frame.ts UT-1800〜UT-1809。帯は UT-1800〜UT-1839。詳細設計 §2.31・§4.71)。
 # ケースの正の一部(インデックスは ../test-unit.yml の meta.parts)。規約: writing-conventions.md §4
-# アプリのケースは統合の手順 5 で消した(アプリを消したため)。残るのは core と CLI のケースで、ファイル名はそのまま。
+# アプリのケースは統合の手順 5 で消した(アプリを消したため)。残るのは core と CLI のケースで。ファイル名は中身に合わせて替えた(もとは app- の名前)。
 cases:
   - id: UT-1800
     type: blackbox

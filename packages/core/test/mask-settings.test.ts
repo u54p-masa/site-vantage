@@ -1,4 +1,4 @@
-// 入口の書き出し設定とレポートの置き場(詳細設計 §1.9・§4.12・§4.18。単体試験仕様 test-unit/app-edit-core.yml の UT-553、
+// 入口の書き出し設定とレポートの置き場(詳細設計 §1.9・§4.12・§4.18。単体試験仕様 test-unit/core-edit-entry.yml の UT-553、
 // test-unit/mask-fill-voxel.yml の UT-885、test-unit/per-volume-settings.yml の UT-1100・UT-1101)。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {

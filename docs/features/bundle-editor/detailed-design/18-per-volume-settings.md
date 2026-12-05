@@ -27,7 +27,7 @@
 | `CloudProcessValues` | `method`(`cut` / `blur` / `mosaic` / `fill`)・`strengthCm`・`fillColor` | `resolveVolumePointCloud`: `strengthCm` は省けば 5、`fillColor` は省けば `#808080`。色は小文字 |
 
 - 2D マスクの処理も `resolveVolumePanorama` で埋める(`normalizeMask2d` が呼ぶ)。
-- 色の直し方 `fillColorRgb(fillColor)`: `average` なら null(平均色は集計で決める)、パノラマの模様の `secret` なら地の白 `[255, 255, 255]`、`#rrggbb`(16 進 6 桁。大文字小文字を問わない)なら 8 ビットの `[r, g, b]`、それ以外の書き方は `RangeError` を投げる(検査を通った値しか来ない前提で、来たら呼び手の誤り)。既定値(`fillColor` の `#808080`・`strengthCm` の 5)と強さ(cm)の範囲(1〜30)の定数も `mask/settings.ts` に置き、幾何の入口(§1.9)から出す。もとはアプリの道具の行のパーツ(§1.16。手順 5 で消した)に書いた決まり。
+- 色の直し方 `fillColorRgb(fillColor)`: `average` なら null(平均色は集計で決める)、パノラマの模様の `secret` なら地の白 `[255, 255, 255]`、`#rrggbb`(16 進 6 桁。大文字小文字を問わない)なら 8 ビットの `[r, g, b]`、それ以外の書き方は `RangeError` を投げる(検査を通った値しか来ない前提で、来たら呼び手の誤り)。既定値(`fillColor` の `#808080`・`strengthCm` の 5)と強さ(cm)の範囲(1〜30)の定数も `mask/settings.ts` に置き、幾何の入口(§1.9)から出す。もとはアプリの道具の行のパーツ(手順 5 で消した)に書いた決まり。
 - 新しく置くマスクのパノラマへの処理の既定は `newMaskPanorama()`(`EXPORT_DEFAULTS` の方式 `gaussian`、その既定の強さ、`#808080`)。新しく置くボリュームの既定は `newVolumeProcesses()`: パノラマは同じ値、点群は `cut`・5 cm・`#808080`。どちらも引数を取らず、プロジェクトの `export` を見ない。方式・強さ・色は使わないものも省かずに持たせる(方式を戻したときにその値で当てるため。機能設計 §3.7)。
 - 重なりの規則の比較: `comparePanoramaProcess(a, b)` は方式の強さ(`fill` > `mosaic` > `gaussian`。`none` は最も弱い)、方式が同じなら強さの差を返し、`fill` どうしは 0 を返す。`compareCloudProcess(a, b)` は `cut` > `fill` > `mosaic` > `blur`、同じなら `strengthCm` の差、`cut`・`fill` どうしは 0。
 - 順位: `overlapRanks(items, compare)` は並びの各項目に 1 始まりの順位を振る(大きいほど優先)。比較で 0 の組は並びの後ろを上にする(機能設計 §3.12・§3.13 の「一覧の後ろ」)。全順序なので、画素や点ごとに「当たったものの順位の最大」で 1 つが決まる。パノラマの一覧はボリューム(プロジェクトの並び)→ 2D マスク(`panoRanking`。§4.15)、点群はボリュームの並び(`cloudRanks`。§4.17)。

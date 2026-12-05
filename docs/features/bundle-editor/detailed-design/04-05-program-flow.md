@@ -165,6 +165,7 @@
 | `makeMaskPotree` | 点をデータセット座標で指定して、`boundingBox` と根・子 2 段の木に配った八分木。子の番号のビットと箱の対応(§2.4)に従って振り分ける | `rgb` の `max` が 255 以下(8 ビット)・無い、`boundingBox` が無い、点が 1 つのノード |
 | `makeMaskBundle` | 上の部品で、`site_transform` が回転を持つ 2 データセット、四元数が回転を持つパノラマ、PLY を組んだ bundle | nvr の無いパノラマ、PLY の無いデータセット |
 | `makeMaskProject` | プロジェクトファイルの値(ボリューム・2D マスク・設定)を組む | 自己交差・極を囲む多角形、構造に無い対象 |
+| `makeSiteBundle`・`makeSiteModel`・`makeMapYaml`・`makeMapPng`・`makeInfoXml`・`makeSiteMapNvr`・`siteTile`(`synth/site.ts`) | 階・地図・サイト地図の読み手(§1.37・§2.9)の試験の合成データ。`makeSiteModel` は建物と階の木から `site_model.json`、`makeMapYaml` は `maps/map.2cm.yaml`、`makeInfoXml` は `info.xml`、`makeSiteMapNvr` は `siteTile` のタイルを並べた maps-<floor_id>.nvr、`makeSiteBundle` はそれらを組んだ bundle(建物・データセット・地図の素材の有無を指定) | 要素の欠け・数でない値・四分木の桁の過不足・nvr のエントリ数の食い違い(`NvrCorruption`) |
 | `makeBundleM`・`makeBundleV` | 単体試験仕様(test-unit/pipeline.yml の冒頭)の合成 bundle M・V | M の既定は同名のエントリを持たず、`makeBundleM({ duplicateEntry: true })` で `extra/dup.txt` を 2 件足す |
 
 - 合成データの morton は、本体の `morton.ts` を使わず、BigInt で 1 ビットずつ組む素朴な実装で作る(本体の符号化と復号が同じ誤りを共有しても往復の試験が通ってしまうのを避けるため)。加えて、手で計算した数点のバイト列を固定値として持つ。

@@ -1,4 +1,4 @@
-// site/quadtree.ts・site/site-map.ts(詳細設計 §1.37・§2.9。test-unit/app-sitemap.yml の UT-730〜UT-734・UT-W231・UT-W241)。
+// site/quadtree.ts・site/site-map.ts(詳細設計 §1.37・§2.9。test-unit/core-site-map.yml の UT-730〜UT-734・UT-W231・UT-W241)。
 // もとはアプリの test/shared/site-map.test.ts(UT-730・UT-731)と test/reader/site-map.test.ts の core の決まりの所。
 // アプリの要約(summary.floors[].siteMap・warnings)は core の外なので、readSiteMaps の maps・unreadable で同じ断言をする。
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';

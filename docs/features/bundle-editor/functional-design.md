@@ -20,6 +20,6 @@ updated: 2026-11-02
 | 2. フロントエンド・UI 機能設計のうち CLI(2.1.〜2.5.) | [01-02-architecture-cli.md](functional-design/01-02-architecture-cli.md) |
 | 2. フロントエンド・UI 機能設計のうち NVD(2.34.) | [22-nvd.md](functional-design/22-nvd.md) |
 | 3. サーバサイド機能設計(3.1.〜3.14.) | [03-core.md](functional-design/03-core.md) |
-| 3. サーバサイド機能設計のうち編集から使う core の口(3.15.〜3.16.) | [06-app-edit-flow.md](functional-design/06-app-edit-flow.md) |
+| 3. サーバサイド機能設計のうち編集から使う core の口(3.15.〜3.16.) | [06-core-edit-entry.md](functional-design/06-core-edit-entry.md) |
 | 4. 主要な処理の処理方式・シーケンスのうち書き出し(4.1.〜4.8.) | [04-05-sequence-mapping.md](functional-design/04-05-sequence-mapping.md) |
 | 5. 対応関係 | [04-05-sequence-mapping.md](functional-design/04-05-sequence-mapping.md) |
