@@ -172,7 +172,9 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 
 #### 72.5.3. `BundleSession` の当てはめ
 
-`new BundleSession({ handle, summary, reader, gate, onDecompressed? })`。`reader` は `BundleReaderClient` の `read`・`close`・`topView`(上面図。§76.2.5)、`gate` は IVION のサイトと同じ読みの門(`ReadGate`)。ディスクのキャッシュは通さない(手元のファイルを二重に持たない)。
+`new BundleSession({ handle, summary, reader, gate, onDecompressed?, versionSeed? })`。`reader` は `BundleReaderClient` の `read`・`close`・`topView`(上面図。§76.2.5)、`gate` は IVION のサイトと同じ読みの門(`ReadGate`)。ディスクのキャッシュは通さない(手元のファイルを二重に持たない)。`versionSeed` は bundle の種(`string | null`。無しは null)で、点群の版(`datasetVersionOf`)と点群のファイルの `etag` の元になる。
+
+- **bundle の種** `bundleVersionSeed(kind, serial, stat)`: `Backend.#openBundle`(§72.6.4)が、開いたファイルの `stat` の大きさ・`mtimeMs` と要約の serial から作る文字列(`JSON.stringify([size, mtimeMs, serial])`)。NVD(`kind` が `nvd`)と `stat` の失敗(null)は null(版を持たず、今までどおり開くたびに作り直す。統合の手順 6 の残りの直しの設計 §3.1)。同じ中身のファイルを開き直せば同じ種、置き換えれば(大きさか時刻が変われば)違う種になる。パスの違う写しは時刻が違えば別の種になる(作り直すだけで正しさは変わらない)(UT-9910・UT-9914)。
 
 | 口 | 動き |
 |---|---|
@@ -180,8 +182,8 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 | `listDatasets`・`datasetViews` | `rows.datasets` |
 | `openDataset(id)` | そのデータセットの解凍が済むのを待つ(要約の `ready` が真か、`noteExtract` の `done`。`failed` ならその誤りを `IvionError` にして投げる)。`metadata` は `parseCloudMetadata`(IVION と同じ関数)、`matrix` は `parseSiteTransform({ site_transform })`、`contentBox` は `metadata.boundingBox`、`visibility` は null。知らない ID・点群の無いデータセットは `invalidArgument` |
 | `readHierarchy`・`readNode` | `gate.run` の中で `reader.read({ kind: 'cloud', … })`。`readNode` は読んだ後に `decompressNode(bytes, expectedBytes)`(IVION と同じ関数)を通し、`onDecompressed` を呼ぶ。`layer` が `visibility`・点群の無いデータセットは `invalidArgument`。`requestId` ごとに `AbortController` を持ち(重なれば `invalidArgument`)、`cancel` で切る |
-| `probe(datasetId, ref)` | `ref` を `BundleFileRef` に引き、`{ size, etag: null }` を返す。引けなければ `notFound` |
-| `fetchTo(datasetId, ref, offset, size, sink, signal)` | `sink.reset()` → `reader.read` → `sink.write`。`{ length, sha256, etag: null, total: ファイルの大きさ }` を返す。門は通さない |
+| `probe(datasetId, ref)` | `ref` を `BundleFileRef` に引き、`{ size, etag }` を返す。引けなければ `notFound`。`etag` は点群のファイル(`hierarchy`・`octree`・`cloud/metadata.json`)ならそのデータセットの版から `"bv-" + 版`(版が null なら null)、ほか(占有地図・上面図・パノラマ・カラーの地図)は null(UT-9912) |
+| `fetchTo(datasetId, ref, offset, size, sink, signal)` | `sink.reset()` → `reader.read` → `sink.write`。`{ length, sha256, etag, total: ファイルの大きさ }` を返す(`etag` は `probe` と同じ)。門は通さない |
 | `ref` の引き方 | `{ layer: 'cloud', file }` → `cloud`(`datasetId` のデータセット)。`{ storagePath }` → `rows.panoByPath`(行のデータセットと `datasetId` が違えば `notFound`)。`{ prefixPath }` → `cloud/metadata.json` なら要約の `cloud.metadata` の中身をそのまま返す(読み取りプロセスに頼まない。点群の版の求めが読む。点群の無いデータセットは `notFound`、範囲の外は `invalid`。§72.10.5。UT-9874)、`GRIDMAP_PATH`(`maps/map.2cm.png`)なら `gridmap` の `png`、`gridmapYamlPath(GRIDMAP_PATH)` なら `yaml`。`{ sitePath }` → `rows.mapByPath` |
 | `gridmapPath(id)` | グリッドマップを持つデータセットは `GRIDMAP_PATH`、ほかは null。要約の `topView` のデータセットも `GRIDMAP_PATH` で、`probe`・`fetchTo` は上面図で答える(上面図は §76.2) |
 | `readApi(kind)` | `images`・`tiled_maps`・`site_model` は `rows` の本文。`pois`・`poi_types`・`poi_type_groups` は `[]` の本文 |
@@ -189,7 +191,7 @@ bundle の zip を読むのは、main が Electron の `utilityProcess` で起�
 | `readGeoRef` | null |
 | `listPois` | 行も種類も無い `PoiList` |
 | `readPoiIcon` | `notFound` |
-| `datasetVersionOf` | null |
+| `datasetVersionOf(id)` | 点群の版。種が null・知らない ID・点群の無いデータセットは null。あれば SHA-256(`JSON.stringify([種, データセットの位置, hierarchySize, octreeSize, metadata の SHA-256 の 16 進])`)の 16 進 64 桁(データセットごとに控える)。main の簡易物理の索引の照合(§65.5)と点群の版の覚え(§15.8.3)が使う(UT-9911。§72.10.5) |
 | `close` | 待っている読みと `openDataset` を `aborted` で終わらせ(門の待ちも外れる)、`reader.close()` を呼ぶ。2 度目からは何もしない。閉じた後の非同期の口は全部 `aborted` |
 
 - `noteExtract(event)`: 読み取りプロセスの解凍の通知(`Backend` が `BundleReaderClient` の `onExtract` から渡す)。`done` で待ちを解き、`failed` は以後の `openDataset` をその誤りで失敗させる。ほかの口(パノラマ・地図・グリッドマップ)は使える。
@@ -259,10 +261,10 @@ bundle を IVION のインスタンスと同じ入口の一覧に並べ、`Backe
 
 1. `siteClose()` で前のサイトと開いている途中の読み取りプロセスを閉じ、`site:open` の世代を進める。
 2. ファイルがあるかを `bundleFileExists`(時間切れ付き。§72.6.3)で確かめる。待つ間に別の `siteOpen`・選択が走っていれば(世代と選択が違えば。IVION の `siteOpen` と同じ条件)`aborted`。無ければ(時間切れを含む)`notFound`。どちらも読み取りプロセスを起こさない(UT-9347)。
-3. `openReader` で読み取りプロセスを起こし、`#pendingReader` に置いて `open(path, bundleWorkRoot, BUNDLE_WORK_LIMIT_BYTES)` を送る。確かめの後は、ここまで同期で進める(待たない)。
+3. `openReader` で読み取りプロセスを起こし、`#pendingReader` に置いて `open(path, bundleWorkRoot, BUNDLE_WORK_LIMIT_BYTES)` を送る。確かめの後は、ここまで同期で進める(待たない)。同時にファイルの `stat`(大きさと `mtimeMs`)を読み、`open` と一緒に待つ(`stat` の失敗は null。bundle の種に使う。§72.5.3・§72.10.5)。
 4. 開けなければ読み取りプロセスを閉じ、誤りをそのまま返す(`noSpace` の `stats` も IPC の戻りに載る。UT-9329)。読み取りプロセスが起動の合図を返さなければ、`open` は `READER_START_TIMEOUT_MS` の後に `invalid` で返り、子は `kill` されている(§72.5.1)。選び直した別の bundle は開ける(UT-9340)。
 5. 待っている間に別の `siteOpen`・選択・行の削除・`siteClose` が走っていれば(`siteClose` が `#pendingReader` を閉じるので `open` は `aborted` で返る。届いた後でも世代と選択が違えば)読み取りプロセスを閉じて `aborted`(UT-9311)。
-6. 要約から `BundleSession` を作り(門は IVION の表示と同じ `#gate`)、控えた通知を渡す(§72.5.3)。要約に警告があれば、件数と種類(警告の先頭の語のコード。重なりは 1 つ)だけを `safeLog('bundleWarnings', { count, codes })` で 1 行出す(パス・エントリ名を含む params は出さない。§5.8。UT-9353)。`#session`・`#bundle`・`#recordKey`・体積の対象を置く。
+6. 要約から `BundleSession` を作り(門は IVION の表示と同じ `#gate`。`versionSeed` は `bundleVersionSeed(summary.kind, summary.serial, stat)`。§72.5.3)、控えた通知を渡す(§72.5.3)。要約に警告があれば、件数と種類(警告の先頭の語のコード。重なりは 1 つ)だけを `safeLog('bundleWarnings', { count, codes })` で 1 行出す(パス・エントリ名を含む params は出さない。§5.8。UT-9353)。`#session`・`#bundle`・`#recordKey`・体積の対象を置く。
 7. `#scope` に `{ instanceUrl: bundleScopeUrl(記録の鍵), siteId: BUNDLE_SITE_ID }` を置き(§72.10.2)、IVION のサイトと同じく `#emitSite({ handle, scope })` で、ビューア・AI ラベル・プレート・メッシュ・タイル化メッシュ・BIM と `onSiteChanged` の聞き手(3D モデル)に知らせる(§72.10.3)。ビューアへの知らせは 1 回で、`{ handle, siteId: BUNDLE_SITE_ID, source: session, pinned: null, offline: false, disk: null }`。閉じた知らせは今と同じに全部へ送る。
 8. `{ handle, datasets, recordKey, capabilities: BUNDLE_CAPABILITIES }` を返す。IVION の `siteOpen`(キャッシュから開くときも)は `recordKey` にインスタンスの ID、`capabilities` に `IVION_CAPABILITIES` を足して返す(UT-9313)。
 

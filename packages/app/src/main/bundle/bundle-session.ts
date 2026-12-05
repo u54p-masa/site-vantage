@@ -28,6 +28,17 @@ export interface BundleSessionDeps {
   readonly reader: Pick<BundleReaderClient, 'read' | 'close' | 'topView'>;
   readonly gate: ReadGate;
   readonly onDecompressed?: () => void;
+  /** bundle の種(bundleVersionSeed。§72.5.3)。null・無しなら点群の版を持たない(datasetVersionOf・etag が null)。 */
+  readonly versionSeed?: string | null;
+}
+
+/**
+ * bundle の種(詳細設計 §72.5.3)。開いたファイルの大きさ・更新の時刻(mtimeMs)・serial の組。
+ * NVD(kind が nvd)と stat の失敗(null)は null(版を持たず、今までどおり開くたびに作り直す)。
+ */
+export function bundleVersionSeed(kind: BundleSummary['kind'], serial: string, stat: { readonly size: number; readonly mtimeMs: number } | null): string | null {
+  if (kind === 'nvd' || stat === null) return null;
+  return JSON.stringify([stat.size, stat.mtimeMs, serial]);
 }
 
 const EMPTY_LIST = new TextEncoder().encode('[]');
@@ -65,6 +76,8 @@ export class BundleSession implements SiteSource {
   readonly #extractions = new Map<number, Extraction>();
   /** 上面図のデータセットの位置 → 読み取りプロセスへの 1 度だけの要求(§76.2.5)。 */
   readonly #topViews = new Map<number, Promise<TopViewFiles | null>>();
+  /** データセットの位置 → 点群の版(求めた値の控え。§72.5.3)。 */
+  readonly #versions = new Map<number, string | null>();
 
   constructor(deps: BundleSessionDeps) {
     this.handle = deps.handle;
@@ -191,8 +204,28 @@ export class BundleSession implements SiteSource {
     for (const id of requestIds) this.#requests.get(id)?.abort();
   }
 
-  datasetVersionOf(_datasetId: number): string | null {
-    return null;
+  /**
+   * 点群の版(§72.5.3)。SHA-256(種・データセットの位置・hierarchy と octree の大きさ・metadata.json の SHA-256)の 16 進。
+   * 種が無い・知らない ID・点群の無いデータセットは null。
+   */
+  datasetVersionOf(datasetId: number): string | null {
+    const seed = this.#deps.versionSeed ?? null;
+    const position = datasetId - 1;
+    const cloud = seed !== null && Number.isSafeInteger(datasetId) ? this.#deps.summary.datasets[position]?.cloud : undefined;
+    if (cloud == null) return null;
+    let version = this.#versions.get(position);
+    if (version === undefined) {
+      const metadata = createHash('sha256').update(cloud.metadata).digest('hex');
+      version = createHash('sha256').update(JSON.stringify([seed, position, cloud.hierarchySize, cloud.octreeSize, metadata])).digest('hex');
+      this.#versions.set(position, version);
+    }
+    return version;
+  }
+
+  /** 点群のファイル(hierarchy・octree・cloud/metadata.json)の ETag の代わり(§72.5.3)。版が無ければ null。 */
+  #cloudEtag(datasetId: number): string | null {
+    const version = this.datasetVersionOf(datasetId);
+    return version === null ? null : `bv-${version}`;
   }
 
   /** グリッドマップか上面図(§76.2.5)を持つデータセットは GRIDMAP_PATH、ほかは null。 */
@@ -263,7 +296,7 @@ export class BundleSession implements SiteSource {
   async probe(datasetId: number, ref: DataRef): Promise<FileProbe> {
     this.#checkOpen();
     const metadata = this.#cloudMetadata(datasetId, ref);
-    if (metadata !== null) return { size: metadata.byteLength, etag: null };
+    if (metadata !== null) return { size: metadata.byteLength, etag: this.#cloudEtag(datasetId) };
     if (this.#isTopView(datasetId, ref)) {
       try {
         return { size: (await this.#topViewFile(datasetId, ref.prefixPath, this.#abort.signal)).byteLength, etag: null };
@@ -271,7 +304,8 @@ export class BundleSession implements SiteSource {
         throw classify(error, this.#abort.signal);
       }
     }
-    return { size: this.#fileOf(datasetId, ref).size, etag: null };
+    const { file, size } = this.#fileOf(datasetId, ref);
+    return { size, etag: file.kind === 'cloud' ? this.#cloudEtag(datasetId) : null };
   }
 
   async fetchTo(datasetId: number, ref: DataRef, offset: number, size: number, sink: ByteSink, signal: AbortSignal): Promise<FetchedRange> {
@@ -283,7 +317,7 @@ export class BundleSession implements SiteSource {
       await sink.reset();
       const bytes = metadata.subarray(offset, offset + size);
       await sink.write(bytes);
-      return { length: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex'), etag: null, total: metadata.byteLength };
+      return { length: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex'), etag: this.#cloudEtag(datasetId), total: metadata.byteLength };
     }
     if (this.#isTopView(datasetId, ref)) {
       try {
@@ -305,7 +339,7 @@ export class BundleSession implements SiteSource {
       const bytes = await this.#deps.reader.read(file, offset, size, joined);
       if (joined.aborted) throw aborted();
       await sink.write(bytes);
-      return { length: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex'), etag: null, total };
+      return { length: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex'), etag: file.kind === 'cloud' ? this.#cloudEtag(datasetId) : null, total };
     } catch (error) {
       throw classify(error, joined);
     }

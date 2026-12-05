@@ -1,12 +1,15 @@
 // bundle 用のサイトの読み込み(詳細設計 §72.5.3)。見本の bundle と本物の BundleReader を、偽の ReaderChild で BundleReaderClient につなぐ。
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { brotliDecompressSync } from 'node:zlib';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MAP_PANOS, MAP_TILED } from '../../../e2e/fake-ivion/pano-map-site.ts';
 import { SAMPLE_SERIAL, type SampleBundle, makeSampleBundle } from '../../../e2e/fake-ivion/sample-bundle.ts';
 import { fetchNvr, listPanoramas } from '../../../src/main/ai/pano-source.ts';
 import { BUNDLE_SITE_ID } from '../../../src/main/bundle/bundle-rows.ts';
-import { BundleSession, GRIDMAP_PATH } from '../../../src/main/bundle/bundle-session.ts';
+import { BundleSession, GRIDMAP_PATH, bundleVersionSeed } from '../../../src/main/bundle/bundle-session.ts';
+import { CloudVersions, cloudVersionsFile } from '../../../src/main/ai/cloud-version.ts';
 import { BundleReaderClient, type ExtractEvent } from '../../../src/main/bundle/reader-client.ts';
 import type { BundleSummary } from '../../../src/main/bundle/reader-protocol.ts';
 import type { BundleReaderDeps } from '../../../src/main/bundle/reader/bundle-reader.ts';
@@ -48,7 +51,7 @@ interface Opened {
 }
 
 /** 見本を開いて BundleSession を作る。where を渡せば同じファイルを同じ作業フォルダで開き直す。release は閉じた後に止めた解凍を放す。 */
-async function openSession(opts: { readonly deps?: BundleReaderDeps; readonly where?: Where; readonly release?: () => void; readonly onDecompressed?: () => void } = {}): Promise<Opened & { readonly where: Where }> {
+async function openSession(opts: { readonly deps?: BundleReaderDeps; readonly where?: Where; readonly release?: () => void; readonly onDecompressed?: () => void; readonly versionSeed?: string | null } = {}): Promise<Opened & { readonly where: Where }> {
   const where = opts.where ?? placeSample(tmp(), sample);
   const child = new ReaderBackedChild(opts.deps);
   let session: BundleSession | null = null;
@@ -67,7 +70,7 @@ async function openSession(opts: { readonly deps?: BundleReaderDeps; readonly wh
   });
   const summary = await client.open(where.path, where.workRoot, BUNDLE_WORK_LIMIT_BYTES);
   const gate = new ReadGate();
-  const s = new BundleSession({ handle: 7, summary, reader: client, gate, ...(opts.onDecompressed === undefined ? {} : { onDecompressed: opts.onDecompressed }) });
+  const s = new BundleSession({ handle: 7, summary, reader: client, gate, ...(opts.onDecompressed === undefined ? {} : { onDecompressed: opts.onDecompressed }), ...(opts.versionSeed === undefined ? {} : { versionSeed: opts.versionSeed }) });
   session = s;
   for (const e of early) s.noteExtract(e);
   return { session: s, child, summary, gate, where };
@@ -433,5 +436,92 @@ describe('UT-9849 上面図が null なら probe は notFound。topView も占�
     expect(other.reader.topView.mock.calls[0]![1].aborted).toBe(true);
     expect(await kindOf(closing.probe(1, { prefixPath: GRIDMAP_PATH }))).toBe('aborted');
     expect(await kindOf(closing.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 0, 1, collect(), signal()))).toBe('aborted');
+  });
+});
+
+describe('UT-9910 bundleVersionSeed は大きさ・更新の時刻・serial から種を作り、NVD・stat の失敗は null(詳細設計 §72.5.3)', () => {
+  it('同じ値は同じ種、大きさ・時刻・serial のどれかが違えば違う種', () => {
+    const stat = { size: 1234, mtimeMs: 1_700_000_000_123.5 };
+    const seed = bundleVersionSeed('bundle', 'sv-1', stat);
+    expect(typeof seed).toBe('string');
+    expect(bundleVersionSeed('bundle', 'sv-1', { ...stat })).toBe(seed);
+    expect(bundleVersionSeed('bundle', 'sv-1', { ...stat, size: 1235 })).not.toBe(seed);
+    expect(bundleVersionSeed('bundle', 'sv-1', { ...stat, mtimeMs: stat.mtimeMs + 1 })).not.toBe(seed);
+    expect(bundleVersionSeed('bundle', 'sv-2', stat)).not.toBe(seed);
+    expect(bundleVersionSeed('bundle', 'sv-1', null)).toBeNull();
+    expect(bundleVersionSeed('nvd', 'sv-1', stat)).toBeNull();
+  });
+});
+
+const HEX64 = /^[0-9a-f]{64}$/;
+
+describe('UT-9911 種を渡すと datasetVersionOf は点群のデータセットの版を返し、同じ種なら開き直しても同じ(詳細設計 §72.5.3)', () => {
+  it('64 桁の 16 進。同じ種で開き直すと同じ、違う種は違う、種が null・知らない ID・点群の無いデータセットは null', T, async () => {
+    const first = await openSession({ versionSeed: 'seed-a' });
+    const version = first.session.datasetVersionOf(1);
+    expect(version).toMatch(HEX64);
+    expect(first.session.datasetVersionOf(1)).toBe(version);
+    expect(first.session.datasetVersionOf(0)).toBeNull();
+    expect(first.session.datasetVersionOf(2)).toBeNull();
+    expect(first.session.datasetVersionOf(1.5)).toBeNull();
+    const again = await openSession({ where: first.where, versionSeed: 'seed-a' });
+    expect(again.session.datasetVersionOf(1)).toBe(version);
+    const other = await openSession({ where: first.where, versionSeed: 'seed-b' });
+    expect(other.session.datasetVersionOf(1)).toMatch(HEX64);
+    expect(other.session.datasetVersionOf(1)).not.toBe(version);
+    const none = await openSession({ where: first.where, versionSeed: null });
+    expect(none.session.datasetVersionOf(1)).toBeNull();
+    // 点群の無いデータセット。
+    const reader = { read: vi.fn(), close: vi.fn(), topView: vi.fn() };
+    const noCloud = new BundleSession({ handle: 9, summary: { ...first.summary, datasets: [{ ...first.summary.datasets[0]!, cloud: null }] }, reader, gate: new ReadGate(), versionSeed: 'seed-a' });
+    expect(noCloud.datasetVersionOf(1)).toBeNull();
+  });
+});
+
+describe('UT-9912 版があれば点群の 3 つのファイルの probe・fetchTo の etag は bv-<版>、ほかのファイルは null(詳細設計 §72.5.3)', () => {
+  it('hierarchy・octree・cloud/metadata.json は bv-<版>、グリッドマップ・パノラマは null。種が null なら点群も null', T, async () => {
+    const { session, where } = await openSession({ versionSeed: 'seed-a' });
+    await session.openDataset(1);
+    const etag = `bv-${session.datasetVersionOf(1)!}`;
+    const refs = [{ layer: 'cloud', file: 'hierarchy' }, { layer: 'cloud', file: 'octree' }, { prefixPath: 'cloud/metadata.json' }] as const;
+    for (const ref of refs) {
+      const probe = await session.probe(1, ref);
+      expect(probe.etag, JSON.stringify(ref)).toBe(etag);
+      const got = await session.fetchTo(1, ref, 0, Math.min(probe.size, 16), collect(), signal());
+      expect(got.etag, JSON.stringify(ref)).toBe(etag);
+    }
+    expect((await session.probe(1, { prefixPath: GRIDMAP_PATH })).etag).toBeNull();
+    expect((await session.fetchTo(1, { prefixPath: GRIDMAP_PATH }, 0, 8, collect(), signal())).etag).toBeNull();
+    const listed = await listPanoramas(session);
+    if (!listed.ok) throw new Error(JSON.stringify(listed.error));
+    expect((await session.probe(1, { storagePath: listed.value.images[0]!.storagePath })).etag).toBeNull();
+    const plain = await openSession({ where });
+    for (const ref of refs) expect((await plain.session.probe(1, ref)).etag, JSON.stringify(ref)).toBeNull();
+    expect((await plain.session.fetchTo(1, refs[0], 0, 8, collect(), signal())).etag).toBeNull();
+  });
+});
+
+describe('UT-9913 版のある BundleSession では点群の版の覚え(§15.8.3)が効き、種が変われば求め直す(詳細設計 §72.10.5)', () => {
+  it('同じ種で開き直すと hierarchy.bin を読まずに同じ版、違う種では読み直す。覚えのファイルが書かれる', T, async () => {
+    const userData = tmp();
+    const versions = new CloudVersions(cloudVersionsFile(userData));
+    const scope = { instanceUrl: 'https://bundle.invalid/bundle-x', siteId: BUNDLE_SITE_ID };
+    const first = await openSession({ versionSeed: 'seed-a' });
+    await first.session.openDataset(1);
+    const computed = await versions.compute(scope, first.session, [1], signal());
+    expect(computed['1']).not.toBeNull();
+    expect(existsSync(cloudVersionsFile(userData))).toBe(true);
+    const again = await openSession({ where: first.where, versionSeed: 'seed-a' });
+    const fetchTo = vi.spyOn(again.session, 'fetchTo');
+    // 覚えのファイルから読み直す(別の CloudVersions)。
+    const reread = new CloudVersions(cloudVersionsFile(userData));
+    expect(await reread.compute(scope, again.session, [1], signal())).toEqual(computed);
+    expect(fetchTo).not.toHaveBeenCalled();
+    const other = await openSession({ where: first.where, versionSeed: 'seed-b' });
+    const otherFetch = vi.spyOn(other.session, 'fetchTo');
+    expect(await reread.compute(scope, other.session, [1], signal())).toEqual(computed);
+    expect(otherFetch.mock.calls.some((c) => 'layer' in c[1] && c[1].file === 'hierarchy')).toBe(true);
+    // 覚えのファイルのディレクトリは userData/ai。
+    expect(existsSync(join(userData, 'ai'))).toBe(true);
   });
 });

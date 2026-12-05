@@ -9,9 +9,9 @@
 | ファイル | 中身 |
 |---|---|
 | `src/main/bundle/bundle-store.ts` | `bundleScopeUrl(recordKey)`(§72.10.2) |
-| `src/main/ipc.ts` | `#openBundle` が `#scope` を置いて `#emitSite` を呼ぶ。`#emitSite` が各サービスへ `source: #session` を渡す。`placementScope` が bundle でも `#scope` を返す(§72.10.3) |
+| `src/main/ipc.ts` | `#openBundle` がファイルの `stat` から bundle の種を作って `BundleSession` に渡し(§72.10.5)、`#scope` を置いて `#emitSite` を呼ぶ。`#emitSite` が各サービスへ `source: #session` を渡す。`placementScope` が bundle でも `#scope` を返す(§72.10.3) |
 | `src/shared/bridge-api.ts` | `BUNDLE_CAPABILITIES` の `aiLabel`・`mesh`・`bim`・`plate`・`model3d` を真(§72.1.3) |
-| `src/main/bundle/bundle-session.ts` | 点群の `metadata.json` の `probe`・`fetchTo`(§72.5.3・§72.10.5) |
+| `src/main/bundle/bundle-session.ts` | 点群の `metadata.json` の `probe`・`fetchTo`、bundle の種(`bundleVersionSeed`)からの点群の版(`datasetVersionOf`)と点群のファイルの `etag`(§72.5.3・§72.10.5) |
 | `src/main/plates/plate-paths.ts` | `isPlateInstanceId`(UUID か記録の鍵)で、置き場所のパスと削除の印が記録の鍵を受ける(§72.10.2) |
 | `src/renderer/volume/overlap-drop.ts` | `withoutOverlapLosers`(重なりの整理の負けの点を除く共通の helper。§72.10.5) |
 | `src/renderer/ai/ai-run.ts`・`bim/bim-run.ts`・`mesh/mesh-run.ts`・`plates/plate-run.ts`、`src/renderer/app.config.ts` | 読んだ点を渡す `sink` で負けの点を除く。`app.config.ts` は AI・メッシュ・タイル化メッシュ・BIM・プレートの工場に判定(`overlapJudge`)を渡す |
@@ -26,7 +26,7 @@
 - 各サービスの置き場所は IVION と同じ決まりで、この範囲から決まる。
   - AI のラベル・メッシュ・タイル化メッシュ・BIM・3D モデルの配置: `StorageProvider`(ローカル)。鍵は `instanceUrl` の正規化の後の SHA-256 と `siteId`。
   - プレート: `userData/plates/db/<記録の鍵>/<サイト ID>.sqlite`。`plate-paths.ts` の `isPlateInstanceId` が UUID と記録の鍵(`isBundleRecordKey`)だけを受け、ほかの形(記録の鍵に似た形を含む)は `invalidArgument`(UT-9890〜UT-9892)。どちらの形も `[0-9a-f-]` と `bundle-` だけなので、パスにしても外へ出ない。削除の印(`.removed`)の読み戻しも両方の形を受ける。実行の作業の置き場(`runWorkDir`)は UUID のまま。
-  - 簡易物理の索引: `userData/model-physics/<記録の鍵>/…`(§65.5)。ただし bundle では残らない(§72.10.5)。
+  - 簡易物理の索引: `userData/model-physics/<記録の鍵>/…`(§65.5)。NVD では残らない(§72.10.5)。
 - 同じ serial の bundle は同じ記録の鍵になるので、開き直す・置き場所を移す・パスの違う写しを開くと前の結果が出る。パスの違う写しは入口の一覧では別の行になる(行はパスごと。§72.6.2)が、記録は共有する(FT-5094)。違う serial の bundle、IVION のサイトとは混ざらない(UT-9858・FT-5095)。
 - bundle の行を消しても記録は消さない(§72.6.2)。IVION のインスタンスを消したときの AI・プレートの `instanceRemoved` の bundle 版は作らない。画面から bundle の記録を消す手段も無い。
 
@@ -61,9 +61,11 @@
   - 除くのは共通の helper `withoutOverlapLosers(node, source, judge)`(`src/renderer/volume/overlap-drop.ts`)。判定は `CloudOverlapService` が入のときの `judge()`(切・表が無ければ null)で、`app.config.ts` が AI・メッシュ・タイル化メッシュ・BIM・プレートの各実行の依存 `overlapJudge()` に渡す。判定が null・負けが無ければノードをそのまま返す。あれば負けの点を位置・色・点の数から除いた新しいノードを返し、元の点の番号(`indices`)は保つ(ラベルの番号と合う)。元のノードの配列は書き換えない(表示が保持している配列を共有しても壊れない)。メッシュ化は点の段階とパノラマの奥行きの補いの両方で除き、読んだ点の数にも負けを数えない。
   - プレートも位置の推定に全解像度の点を使うので、同じく負けの点を除く(UT-9863・UT-9864)。重なりの整理を入にすると、プレートの 3D の位置は切のときと違うことがある。
   - 見本の bundle(§72.9)の既定はデータセットが 1 つなので、E2E では負けの点の除きは起きない。除きは単体試験(UT-9863・UT-9864・UT-9870〜UT-9873・UT-9875〜UT-9878・UT-9880〜UT-9883)で見る。
-- **点群の版**: bundle は ETag を返さない(`probe`・`fetchTo` の `etag` が null)ので、点群の版(§15.8.3)は覚えが効かず、開くたびに hierarchy.bin を全部読んで求める(覚えのファイルにも書かない。UT-9862)。正しさは変わらず遅くなるだけで、今の段では直さない(実物の bundle で遅さが問題になれば、`BundleSession` が解凍したファイルの大きさと更新の時刻から ETag の代わりを返す形を考える)。
+- **点群の版**: `BundleSession` は、bundle の種(開いたファイルの大きさ・更新の時刻・serial。§72.5.3)から求めたデータセットの版を、点群の 3 つのファイル(`hierarchy`・`octree`・`cloud/metadata.json`)の ETag の代わり(`"bv-" + 版`)として `probe`・`fetchTo` で返す。点群の版(§15.8.3)の覚えは 3 つのファイルの `{etag, length}` を見るので、同じ bundle を開き直すと覚えが効き、hierarchy.bin を読まない。zip を置き換えると(大きさか時刻が変われば)ETag が変わって求め直す(UT-9912・UT-9913)。覚えの鍵は記録の鍵の範囲(`bundleScopeUrl`)とデータセットの ID なので、同じ serial のパスの違う写しを交互に開くと覚えが書き替わり、そのたびに求め直す(正しさは変わらない)。
+  - NVD と `stat` の失敗では種が null で、`etag` も null のまま(覚えが効かず、開くたびに hierarchy.bin を全部読んで求める。覚えのファイルにも書かない。UT-9862)。
   - 版の求めは `{ prefixPath: 'cloud/metadata.json' }` を `probe`・`fetchTo` で読む。手順 3 の `BundleSession` はこの形を引けず `notFound` を返していたので、AI のラベル付けが「点群を読めません」で止まっていた。要約が持つ `metadata.json` の中身を返すように直した(§72.5.3。UT-9874)。
-- **簡易物理の索引**: `BundleSession.datasetVersionOf` は常に null(§72.5.3)なので、main の索引の置き場所は開けず(`physicsIndexOpen` が null)書けない(`beginPut` が偽)。描画側の `PhysicsIndexCache`(§65.5.4)は読みの null と書きの偽を黙って受け、索引をディスクに残さずに開くたびにメモリで作り直す。簡易物理は動く(FT-5095)が、構築済みの索引を次に開いたときに使い回すこと(IVION の FT-4701 にあたる)は bundle ではできない。要れば `datasetVersionOf` が bundle の版(serial と zip の大きさ・更新の時刻など)を返す形を考える。
+- **簡易物理の索引**: `BundleSession.datasetVersionOf` が bundle の種からの版を返す(§72.5.3)ので、main の索引の置き場所(§65.5)は bundle でも鍵に版を足して書き、次に同じ bundle を開いたときに読む(IVION の FT-4701 にあたる。UT-9915)。zip を置き換えると版が変わり、照合で外れて作り直す。
+  - NVD と `stat` の失敗では版が null なので、今までどおり main の索引の置き場所は開けず(`physicsIndexOpen` が null)書けない(`beginPut` が偽)。描画側の `PhysicsIndexCache`(§65.5.4)は読みの null と書きの偽を黙って受け、索引をディスクに残さずに開くたびにメモリで作り直す(簡易物理は動く)。
 - **3D モデルの行**: 行の ID は置き場所が作る UUID で、記録の鍵を UUID として扱う所は無い。開き直した行は非表示・ロックで始まる(IVION と同じ)。簡易物理には箱のクロップが要る。
 
 #### 72.10.6. IVION を前提にしている所の確かめ
@@ -82,11 +84,11 @@
 | 見るもの | 単体試験 | 機能試験 |
 |---|---|---|
 | 置き場所の範囲・`Backend` の知らせ・旗 | UT-9851〜UT-9860(と、期待を直した UT-9261・UT-9303・UT-9304・UT-9307・UT-9319・UT-9321・UT-9322・UT-9346・UT-9355) | FT-5040(押せない区画が POI だけ) |
-| AI のサービス・点群の版 | UT-9861・UT-9862・UT-9874 | FT-5088・FT-5088 b |
+| AI のサービス・点群の版 | UT-9861・UT-9862・UT-9874・UT-9910〜UT-9914 | FT-5088・FT-5088 b |
 | 重なりの整理の負けの点 | UT-9870〜UT-9873(`withoutOverlapLosers`)・UT-9877・UT-9878(AI のラベル付け)・UT-9875・UT-9876(BIM)・UT-9880〜UT-9883(メッシュ化)・UT-9863・UT-9864(プレート) | — |
 | BIM | UT-9857 | FT-5089 |
 | メッシュ化・タイル化メッシュ | UT-9880〜UT-9883 | FT-5090・FT-5091 |
 | プレート | UT-9890〜UT-9892 | FT-5092・FT-5093 |
-| 3D モデル・簡易物理 | UT-9851・UT-9858 | FT-5094・FT-5095 |
+| 3D モデル・簡易物理 | UT-9851・UT-9858・UT-9915 | FT-5094・FT-5095 |
 
 FT-5088・FT-5088 b・FT-5089〜FT-5092・FT-5094 は、動かしている間の `offenders()` が空であること(§72.10.4)を見る(FT-5093 は区画を開くだけ、FT-5095 は IVION のサイトへ切り替えるので見ない)。結果が残ることは、FT-5088・FT-5090・FT-5092(起こし直して同じ bundle を開く)と FT-5094(同じ serial の別のパスの写しから開く)で見る。

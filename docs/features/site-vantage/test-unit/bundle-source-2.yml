@@ -363,3 +363,75 @@ cases:
     implemented: true
     input: "大文字の 16 進・31 字・33 字・bundle-../x・../<鍵>・<鍵>/x。runWorkDir に正しい記録の鍵"
     expected: "どれも siteDbPath・instanceDbDir・removedMarkPath は invalidArgument、instanceIdOfMark は null、isPlateInstanceId は偽。runWorkDir は記録の鍵を受けない(UUID のまま)"
+  - id: UT-9910
+    type: blackbox
+    title: "bundleVersionSeed は大きさ・更新の時刻・serial から bundle の種を作り、NVD・stat の失敗は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の bundleVersionSeed"
+    design_ref: "detailed-design.md §72.5.3、§72.10.5"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "kind bundle・serial sv-1・{ size: 1234, mtimeMs: 1700000000123.5 } と、その 1 つずつを替えた組、stat が null、kind nvd"
+    expected: "同じ値は同じ文字列。大きさ・時刻・serial のどれかが違えば違う文字列。stat が null と kind nvd は null"
+  - id: UT-9911
+    type: blackbox
+    title: "種を渡すと datasetVersionOf は点群のデータセットの版を返し、同じ種なら開き直しても同じ"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession.datasetVersionOf"
+    design_ref: "detailed-design.md §72.5.3"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "見本を versionSeed seed-a で開き、同じファイルを seed-a・seed-b・null で開き直す。ID 0・2・1.5、点群を null にした要約のセッション"
+    expected: "seed-a は 64 桁の 16 進で、開き直しても同じ。seed-b は違う 64 桁の 16 進。null の種・知らない ID・点群の無いデータセットは null"
+  - id: UT-9912
+    type: blackbox
+    title: "版があれば点群の 3 つのファイルの probe・fetchTo の etag は bv-<版>、ほかのファイルは null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession.probe・fetchTo"
+    design_ref: "detailed-design.md §72.5.3"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "seed-a で開いた見本で hierarchy・octree・cloud/metadata.json・グリッドマップ・パノラマの probe と fetchTo。種なしで開き直して点群の 3 つ"
+    expected: "点群の 3 つは probe・fetchTo とも bv-<datasetVersionOf(1)>。グリッドマップ・パノラマは null。種なしは点群も null"
+  - id: UT-9913
+    type: blackbox
+    title: "版のある BundleSession では点群の版の覚えが効き、種が変われば求め直す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/bundle/bundle-session.ts の BundleSession.probe・fetchTo と src/main/ai/cloud-version.ts の CloudVersions.compute"
+    design_ref: "detailed-design.md §15.8.3、§72.10.5"
+    spec_file: packages/app/test/main/bundle/bundle-session.test.ts
+    implemented: true
+    input: "一時フォルダの CloudVersions で seed-a のセッションの版を求め、別の CloudVersions(同じ覚えのファイル)で seed-a・seed-b で開き直したセッションの版を求める"
+    expected: "覚えのファイルが書かれる。seed-a の開き直しは同じ版で fetchTo を呼ばない。seed-b は同じ版で hierarchy の fetchTo を呼ぶ"
+  - id: UT-9914
+    type: blackbox
+    title: "bundle を開くと BundleSession に bundle の種を渡し、同じファイルなら開き直しても版が同じ、置き換えると違う。NVD は null"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.#openBundle"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "見本の行を開き、閉じて開き直し、同じ中身を書き直して更新の時刻を替えて開き直す。site.nvd の行を開く"
+    expected: "見本の datasetVersionOf(1) は 64 桁の 16 進で、開き直しは同じ、時刻を替えた後は違う 64 桁の 16 進。NVD は null"
+  - id: UT-9915
+    type: blackbox
+    title: "bundle でも簡易物理の索引が main の置き場所に書かれ、開き直した同じ bundle で読める"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/main/ipc.ts の Backend.physicsIndexOpen・physicsIndexPutBegin(#physicsVersions)と #openBundle"
+    design_ref: "detailed-design.md §65.5、§72.10.5"
+    spec_file: packages/app/test/main/bundle/backend-bundle.test.ts
+    implemented: true
+    input: "本物の PhysicsIndexStore で見本を開き、データセット 1 の鍵で 8 バイトを書き、閉じて開き直して physicsIndexOpen・physicsIndexRead。ファイルの時刻を替えて開き直して physicsIndexOpen"
+    expected: "最初の open は null、書きは真。開き直すと 8 を返し、同じバイト列が読める。時刻を替えた後は null"

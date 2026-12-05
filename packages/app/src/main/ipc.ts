@@ -93,7 +93,7 @@ import type { SiteSource } from './site-source.ts';
 import type { VolumeStore } from './volume-store.ts';
 import type { ViewerBackendHooks } from './viewer/viewer-service.ts';
 import { BUNDLE_SITE_ID, datasetIdOf } from './bundle/bundle-rows.ts';
-import { BundleSession } from './bundle/bundle-session.ts';
+import { BundleSession, bundleVersionSeed } from './bundle/bundle-session.ts';
 import { type BundleStore, bundleFileExists, bundleRecordKey, bundleScopeUrl, bundleView } from './bundle/bundle-store.ts';
 import type { BundleReaderClient, ExtractEvent } from './bundle/reader-client.ts';
 import type { BundleSummary } from './bundle/reader-protocol.ts';
@@ -959,9 +959,15 @@ export class Backend implements IpcHandlers, SiteScopes {
       onOverlap: (message) => (session === null ? void early.push(message) : deliver(session, message)),
     });
     this.#pendingReader = reader;
+    // bundle の種(§72.10.5)に使うファイルの大きさと更新の時刻。読み取りプロセスの open と並べて読み、失敗は null(版を持たない)。
+    const statOf = stat(row.path).then(
+      (s) => ({ size: s.size, mtimeMs: s.mtimeMs }),
+      () => null,
+    );
     let summary: BundleSummary;
+    let fileStat: { readonly size: number; readonly mtimeMs: number } | null;
     try {
-      summary = await reader.open(row.path, bundleWorkRoot, BUNDLE_WORK_LIMIT_BYTES);
+      [summary, fileStat] = await Promise.all([reader.open(row.path, bundleWorkRoot, BUNDLE_WORK_LIMIT_BYTES), statOf]);
     } catch (error) {
       reader.close();
       if (this.#pendingReader === reader) this.#pendingReader = null;
@@ -974,7 +980,7 @@ export class Backend implements IpcHandlers, SiteScopes {
       throw new IvionError('aborted');
     }
     this.#pendingReader = null;
-    const s = new BundleSession({ handle, summary, reader, gate: this.#gate, onDecompressed: () => void this.#decompressed++ });
+    const s = new BundleSession({ handle, summary, reader, gate: this.#gate, onDecompressed: () => void this.#decompressed++, versionSeed: bundleVersionSeed(summary.kind, summary.serial, fileStat) });
     session = s;
     // 控えた重なりの整理の知らせは OverlapBackend が current() の handle で受け取るかを決めるので、渡す前に置く(§74.3.1)。
     this.#overlapBundle = { handle, reader, datasetCount: summary.datasets.length };

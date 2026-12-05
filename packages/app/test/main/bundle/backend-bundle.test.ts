@@ -1,7 +1,7 @@
 // Backend の bundle の入口(詳細設計 §72.6)。見本の bundle と本物の BundleReader を、偽の ReaderChild で BundleReaderClient につなぐ。
 import { brotliDecompressSync } from 'node:zlib';
 import { zipSync } from 'fflate';
-import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,8 @@ import { WORK_FREE_MARGIN_BYTES, WorkStore } from '../../../src/main/bundle/read
 import { type BackendDeps, registerIpc } from '../../../src/main/ipc.ts';
 import { MaskBackend, registerMaskIpc } from '../../../src/main/mask/mask-backend.ts';
 import { MEASURE_DIR } from '../../../src/main/measure-store.ts';
+import { PhysicsIndexStore } from '../../../src/main/physics-index-store.ts';
+import { PHYSICS_INDEX_FORMAT, type PhysicsIndexKey } from '../../../src/shared/model-physics.ts';
 import { BUNDLE_CAPABILITIES, type BundleProgress, CHANNELS, type ConnectivityChanged, IVION_CAPABILITIES } from '../../../src/shared/bridge-api.ts';
 import type { ReaderOverlapMessage } from '../../../src/shared/overlap-api.ts';
 import { readHierarchyChunk } from '../../../src/shared/potree-hierarchy.ts';
@@ -75,7 +77,7 @@ afterEach(async () => {
   }
 });
 
-function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly routes?: Parameters<typeof makeBackend>[1]; readonly fileExists?: BackendDeps['fileExists'] } = {}): Harness {
+function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly routes?: Parameters<typeof makeBackend>[1]; readonly fileExists?: BackendDeps['fileExists']; readonly physicsIndex?: BackendDeps['physicsIndex'] } = {}): Harness {
   const dir = tmp();
   const children: Harness['children'] = [];
   const clients: BundleReaderClient[] = [];
@@ -108,6 +110,7 @@ function harness(options: { readonly readerDeps?: BundleReaderDeps; readonly rou
           overlapCurrent.push(m.b.overlapBundle()?.handle ?? null);
         },
         ...(options.fileExists === undefined ? {} : { fileExists: options.fileExists }),
+        ...(options.physicsIndex === undefined ? {} : { physicsIndex: options.physicsIndex }),
         sendConnectivity: (e) => void connectivity.push(e),
         viewer: hooks.viewer as unknown as NonNullable<BackendDeps['viewer']>,
         ai: hooks.ai as unknown as NonNullable<BackendDeps['ai']>,
@@ -934,5 +937,73 @@ describe('UT-9858 bundle を開いた後に IVION のサイトを開くと、置
     expect(last['scope']).toEqual(scope);
     expect(last['source']).not.toBeInstanceOf(BundleSession);
     expect((h.hooks.plates.siteOpened.mock.calls.at(-1)![0] as Record<string, unknown>)['instanceId']).not.toBe(opened.recordKey);
+  });
+});
+
+/** 開いている bundle の BundleSession(AI の siteOpened の最後の source)。 */
+const lastSession = (h: Harness): BundleSession => (h.hooks.ai.siteOpened.mock.calls.at(-1)![0] as { readonly source: BundleSession }).source;
+
+describe('UT-9914 bundle を開くと BundleSession に bundle の種を渡し、同じファイルなら開き直しても版が同じ、置き換えると違う(詳細設計 §72.10.5)', () => {
+  it('見本の bundle は版を持ち、閉じて開き直すと同じ版、ファイルの更新の時刻が変わると違う版', T, async () => {
+    const h = harness();
+    await addAndSelect(h);
+    await h.b.siteOpen(BUNDLE_SITE_ID);
+    const version = lastSession(h).datasetVersionOf(1);
+    expect(version).toMatch(/^[0-9a-f]{64}$/);
+    h.b.siteClose();
+    await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(lastSession(h).datasetVersionOf(1)).toBe(version);
+    h.b.siteClose();
+    // 同じ中身で置き換えた(時刻が変わった)。
+    const path = h.pick!;
+    writeFileSync(path, sample.bytes);
+    utimesSync(path, new Date(2_000_000_000_000), new Date(2_000_000_000_000));
+    await h.b.siteOpen(BUNDLE_SITE_ID);
+    const replaced = lastSession(h).datasetVersionOf(1);
+    expect(replaced).toMatch(/^[0-9a-f]{64}$/);
+    expect(replaced).not.toBe(version);
+  });
+
+  it('NVD は版を持たない(種が null)', { timeout: 120_000 }, async () => {
+    const nvd = await makeSampleNvd();
+    const h = harness();
+    await addAndSelect(h, nvd.bytes, 'site.nvd');
+    await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(lastSession(h).datasetVersionOf(1)).toBeNull();
+  });
+});
+
+describe('UT-9915 bundle でも簡易物理の索引が main の置き場所に書かれ、開き直すと読める(詳細設計 §72.10.5)', () => {
+  it('書いた索引を、閉じて開き直した同じ bundle で physicsIndexOpen が開き、同じバイト列を返す。ファイルを置き換えると開かない', T, async () => {
+    const dir = tmp();
+    const h = harness({ physicsIndex: new PhysicsIndexStore(dir) });
+    await addAndSelect(h);
+    const key: PhysicsIndexKey = {
+      format: PHYSICS_INDEX_FORMAT,
+      mode: 'points',
+      box: { center: [0, 0, 1], size: [10, 10, 4], yaw: 0 },
+      voxel: 0.05,
+      occupancyMin: 1,
+      margin: 0.2,
+      cell: 0.25,
+      datasets: [1],
+      hide: [],
+      clouds: [{ datasetId: 1, points: 10, boundingBox: { min: [0, 0, 0], max: [1, 1, 1] }, firstChunkSize: 22, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], visibilityFirstChunkSize: null }],
+    } as unknown as PhysicsIndexKey;
+    const body = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]);
+    let opened = await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(h.b.physicsIndexOpen(opened.handle, key)).toBeNull();
+    expect(h.b.physicsIndexPutBegin(opened.handle, key, body.byteLength)).toBe(true);
+    expect(h.b.physicsIndexPutChunk(opened.handle, 0, body.slice().buffer)).toBe(true);
+    expect(h.b.physicsIndexPutEnd(opened.handle)).toBe(true);
+    h.b.siteClose();
+    opened = await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(h.b.physicsIndexOpen(opened.handle, key)).toBe(body.byteLength);
+    expect(new Uint8Array(h.b.physicsIndexRead(opened.handle, 0, body.byteLength)!)).toEqual(body);
+    h.b.siteClose();
+    const path = h.pick!;
+    utimesSync(path, new Date(2_000_000_000_000), new Date(2_000_000_000_000));
+    opened = await h.b.siteOpen(BUNDLE_SITE_ID);
+    expect(h.b.physicsIndexOpen(opened.handle, key)).toBeNull();
   });
 });
