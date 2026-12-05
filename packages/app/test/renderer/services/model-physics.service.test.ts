@@ -1484,6 +1484,35 @@ describe('UT-9928 判定が決まっている(切・IVION・数え終えた)な�
   });
 });
 
+describe('UT-9975 要約の求め直しの待ちは、切にしたとき・サイトが替わったときに消す(詳細設計 §65.5.1)', () => {
+  const grid = planOverlapGrid([{ min: [0, 0, 0], max: [8, 8, 8] }], 4)!;
+  for (const [name, leave] of [
+    ['a. 切にする', (h: ReturnType<typeof harness>) => h.service.setEnabled(false)],
+    ['b. サイトが替わる', (h: ReturnType<typeof harness>) => (h.site.set({ ...h.site()!, siteId: 99 }), h.service.refresh())],
+  ] as const) {
+    it(name, async () => {
+      vi.useFakeTimers();
+      try {
+        const h = harness();
+        h.sha256.mockRejectedValueOnce(new Error('x'));
+        h.judge.set({ generation: 1, grid, table: WinnerTable.build([[13, 2]]) });
+        h.service.setEnabled(true);
+        await flush();
+        expect(vi.getTimerCount()).toBe(1);
+        const refresh = vi.spyOn(h.service, 'refresh');
+        leave(h);
+        expect(vi.getTimerCount()).toBe(0);
+        const before = refresh.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(1000);
+        // 切では何も呼ばない。サイトが替わったときは新しいサイトで求め直した要約の refresh だけ(待ちからの refresh は無い)。
+        expect(refresh.mock.calls.length - before).toBe(name.startsWith('a') ? 0 : 1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  }
+});
+
 describe('UT-9929 要約を求められなければ間を置いて求め直し、判定を待つ間の「作り直す」は鍵が組めたときに作り直す(詳細設計 §65.5.1・§65.12.2)', () => {
   const grid = planOverlapGrid([{ min: [0, 0, 0], max: [8, 8, 8] }], 4)!;
   it('a. SHA-256 が 1 度失敗しても 1 秒後に求め直して読む', async () => {

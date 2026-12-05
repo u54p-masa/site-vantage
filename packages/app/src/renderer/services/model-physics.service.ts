@@ -209,6 +209,8 @@ export class ModelPhysicsService {
   readonly #digests = new WeakMap<OverlapJudge, string>();
   /** 要約を求めている判定(求め終えたら refresh し直す)。 */
   #digesting: OverlapJudge | null = null;
+  /** 要約を求められなかったときの求め直しの待ち(切・サイトの替わりで消す。§65.5.1)。 */
+  #digestRetry: ReturnType<typeof setTimeout> | null = null;
   /** 判定を待っている間に「作り直す」が押された(鍵が組めたら作り直す。§65.12.2)。 */
   #rebuildQueued = false;
   #abort: AbortController | null = null;
@@ -530,7 +532,11 @@ export class ModelPhysicsService {
           // 求められなければ間を置いて求め直す(待ったままにしない)。
           if (this.#digesting !== judge) return;
           this.#digesting = null;
-          setTimeout(() => this.refresh(), DIGEST_RETRY_MS);
+          this.#clearDigestRetry();
+          this.#digestRetry = setTimeout(() => {
+            this.#digestRetry = null;
+            this.refresh();
+          }, DIGEST_RETRY_MS);
         },
       );
     }
@@ -609,7 +615,13 @@ export class ModelPhysicsService {
     this.#maps.clear();
     this.#grounds.clear();
     this.#drag = null;
+    this.#clearDigestRetry();
     this.#clearPaint();
+  }
+
+  #clearDigestRetry(): void {
+    if (this.#digestRetry !== null) clearTimeout(this.#digestRetry);
+    this.#digestRetry = null;
   }
 
   #clearPaint(): void {
