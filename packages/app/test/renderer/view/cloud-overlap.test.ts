@@ -1,4 +1,4 @@
-// renderer/view/cloud-overlap.ts の点の印・属性の付け外し・描画ごとの区切りと、頂点のシェーダの描き分け(詳細設計 §74.4。単体試験仕様 test-unit/overlap-2.yml の UT-9770〜UT-9774・UT-9781)。
+// renderer/view/cloud-overlap.ts の点の印・属性の付け外し・描画ごとの区切りと、頂点のシェーダの描き分け(詳細設計 §74.4。単体試験仕様 test-unit/overlap-2.yml の UT-9770〜UT-9774・UT-9781・UT-9985)。
 // UT-9770 は bundle-editor の overlap-marks-height.test.ts(UT-2063)を、UT-9772 は bundle-editor の cloud-overlap.test.ts の UT-1881 を移した。
 // 表はレンダラと同じく wire から new WinnerTable で作る(§74.1.2。build は試験の材料を作るためだけに使う)。
 import { readFileSync, readdirSync } from 'node:fs';

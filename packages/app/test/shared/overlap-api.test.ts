@@ -1,4 +1,4 @@
-// shared/overlap-api.ts の形の確かめ(詳細設計 §74.3.2。test-unit/overlap.yml の UT-9759)。main は読み取りプロセスから届いた表をここで確かめ、合わなければ捨てる。
+// shared/overlap-api.ts の形の確かめ(詳細設計 §74.3.2。test-unit/overlap.yml の UT-9759、overlap-2.yml の UT-9983)。main は読み取りプロセスから届いた表をここで確かめ、合わなければ捨てる。
 import { describe, expect, it } from 'vitest';
 import { OVERLAP_TABLE_MAX_SLOTS, isOverlapEvent, isReaderOverlapProgress, parseOverlapTableView } from '../../src/shared/overlap-api.ts';
 import { planOverlapGrid } from '../../src/shared/overlap-grid.ts';

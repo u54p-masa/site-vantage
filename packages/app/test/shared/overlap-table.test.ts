@@ -23,7 +23,10 @@ describe('UT-9741 plainWinnerWire はどの配列も普通の ArrayBuffer の写
     expect(again.equals(table)).toBe(true);
     expect(table.equals(again)).toBe(true);
     expect(entriesOf(again)).toEqual(entriesOf(table));
-    expect([plain.size, again.size, again.heightsAt(7), again.keeps(1, 65543), again.keeps(4, 0), again.keeps(4, 7)]).toEqual([300, 300, 0, true, true, false]);
+    expect([plain.size, again.size, again.keeps(1, 65543), again.keeps(4, 0), again.keeps(4, 7)]).toEqual([300, 300, true, true, false]);
+    // 高さのビットは 0 でない升でも写る(升 7 は 0 なので、表に無い升と見分けられない。全部の升を見る)。
+    expect(again.heightsAt(65543)).toBe(37);
+    for (const [cell, , bits] of pairs) expect(again.heightsAt(cell)).toBe(bits);
     expect(plain.survivors.map((s) => [s.position, s.size])).toEqual([[1, 2], [4, 1]]);
   });
   it('UT-9741 写しなので元の配列と置き場を共有せず、枠の数(長さ)は同じ', () => {

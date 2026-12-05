@@ -389,3 +389,28 @@ cases:
     implemented: true
     input: "a. 入の OverlapMarker に表を置き、ノードを sync してから null を置く(ノードの列は vi.fn) b. 切で表なし・切で表あり・入で表ありのそれぞれで sync(置き場は vi.fn)"
     expected: "a. 表を置くときは列を求めず、null で 1 度求めて印を外す b. 切・表なしでは置き場を求めず、入で表があれば 1 度求めて負けの印を当てる"
+  - id: UT-9986
+    type: blackbox
+    title: "overlap:table の頼みが拒まれる(IPC の例外)と、引いている印を下ろし、判定を替えず、待っていた世代を引き直さない。次の知らせで引く"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/cloud-overlap.service.ts の CloudOverlapService の #pull"
+    design_ref: "detailed-design.md §74.5.1"
+    spec_file: packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    implemented: true
+    input: "1 度目の overlapTable が投げる。世代 1・2 の done の知らせ、次に世代 2 の知らせ。表を待たせたまま handle 8 へ替え、前の handle の頼みを投げさせる"
+    expected: "拒まれた後は 1 度しか引かず判定は null・pending は偽。次の知らせで 1 度引いて世代 2 の判定。前の handle の拒みは handle 8 の引いている印を下ろさず(pending は真)、handle 8 の表で世代 1 の判定になる"
+  - id: UT-9987
+    type: blackbox
+    title: "ビルドは重なりの整理の worker の入口を束ね、読み取りプロセスの束の隣に overlap-worker.mjs として出す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "scripts/build.ts"
+    design_ref: "detailed-design.md §74.2.4"
+    spec_file: packages/app/test/scripts/build.test.ts
+    implemented: true
+    input: "esbuild を偽物にして build.ts を流し、渡した設定を集める"
+    expected: "出力 dist/main/overlap-worker.mjs の設定があり、入口は src/main/bundle/reader/overlap-worker.ts、platform node・format esm・bundle 真・target は bundle-reader.mjs と同じ。出力のフォルダは bundle-reader.mjs と同じ"
+    note: "UT-9757 の build.ts の原文の正規表現の代わり"

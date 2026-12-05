@@ -1,4 +1,4 @@
-// 重なりの整理のレンダラのサービス(詳細設計 §74.5)。単体試験仕様 test-unit/overlap-2.yml の UT-9782〜UT-9789、model-physics-7.yml の UT-9926。
+// 重なりの整理のレンダラのサービス(詳細設計 §74.5)。単体試験仕様 test-unit/overlap-2.yml の UT-9782〜UT-9789・UT-9980・UT-9981・UT-9986、model-physics-7.yml の UT-9926。
 // bridge は作り物(表は待たせて試験が返す)、サイトと設定は signal の作り物。sync() は app.config の effect の代わりに試験が直に呼ぶ。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -489,5 +489,38 @@ describe('UT-9981 overlapHidden が失敗すると、次の sync で今の隠し
     t.svc.sync();
     expect(t.bridge.overlapHidden).toHaveBeenCalledTimes(4);
     expect(t.bridge.overlapHidden).toHaveBeenLastCalledWith(7, []);
+  });
+});
+
+describe('UT-9986 overlap:table の頼みが拒まれる(IPC の例外)と、引いている印を下ろし、判定を替えず、待っていた世代を引き直さない。次の知らせで引く(§74.5.1)', () => {
+  it('拒まれた後は pending が偽に戻り、次の知らせで 1 度引く。前の handle の拒みは今の handle の引き方を止めない', async () => {
+    const t = setup();
+    t.bridge.overlapTable.mockImplementationOnce(() => Promise.reject(new Error('ipc')));
+    t.svc.sync();
+    t.ev(1, 'done', 100);
+    expect(t.svc.pending()).toBe(true);
+    t.ev(2, 'done', 100);
+    await flush();
+    expect(t.bridge.overlapTable).toHaveBeenCalledTimes(1);
+    expect(t.svc.judge()).toBeNull();
+    expect(t.svc.pending()).toBe(false);
+    t.ev(2, 'done', 100);
+    expect(t.bridge.overlapTable).toHaveBeenCalledTimes(2);
+    t.tables[0]!.resolve(ok(view(2)));
+    await flush();
+    expect(t.svc.judge()?.generation).toBe(2);
+    let reject!: (e: Error) => void;
+    t.bridge.overlapTable.mockImplementationOnce(() => new Promise<TableAnswer>((_r, j) => (reject = j)));
+    t.ev(3, 'done', 100);
+    t.handle.set(8);
+    t.svc.sync();
+    t.ev(1, 'done', 100, 8);
+    reject(new Error('ipc'));
+    await flush();
+    expect(t.svc.pending()).toBe(true);
+    t.tables[1]!.resolve(ok(view(1)));
+    await flush();
+    expect(t.svc.judge()?.generation).toBe(1);
+    expect(t.svc.pending()).toBe(false);
   });
 });

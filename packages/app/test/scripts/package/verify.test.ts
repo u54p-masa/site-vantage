@@ -351,9 +351,7 @@ describe('UT-9343 配布物の app の置き場に bundle の読み取りプロ�
 });
 
 describe('UT-9757 配布物の app の置き場に重なりの整理の worker の束(dist/main/overlap-worker.mjs)が要る(詳細設計 §74.2.4)', () => {
-  it('ビルドが読み取りプロセスの隣にその名前で出力し、APP_FILES に在り、無ければ verify が app の置き場の問題にする', async () => {
-    const src = readFileSync(join(process.cwd(), 'scripts/build.ts'), 'utf8');
-    expect(src).toMatch(/entryPoints: \[join\(appRoot, 'src\/main\/bundle\/reader\/overlap-worker\.ts'\)\], outfile: join\(appRoot, 'dist\/main\/overlap-worker\.mjs'\)/);
+  it('APP_FILES に在り、無ければ verify が app の置き場の問題にする(ビルドが読み取りプロセスの隣に出すことは test/scripts/build.test.ts の UT-9987)', async () => {
     expect(APP_FILES).toContain('dist/main/overlap-worker.mjs');
     const tree = goodTree();
     expect(await verifyUnpacked(tree.input)).toEqual([]);

@@ -161,6 +161,21 @@ describe('UT-9337 ビルドは読み取りプロセスと重なりの整理・�
   });
 });
 
+describe('UT-9987 ビルドは重なりの整理の worker の入口を束ね、読み取りプロセスの束の隣に overlap-worker.mjs として出す(詳細設計 §74.2.4。UT-9757 の原文の正規表現の代わり)', () => {
+  it('入口・出力の名前と置き場・設定', async () => {
+    const options = await runBuild([]);
+    const rel = (p: string): string => p.replaceAll('\\', '/').replace(/^.*\/(src|dist)\//, '$1/');
+    const worker = options.find((o) => rel(o.outfile as string) === 'dist/main/overlap-worker.mjs');
+    const reader = options.find((o) => rel(o.outfile as string) === 'dist/main/bundle-reader.mjs');
+    expect(worker).toBeDefined();
+    expect((worker!.entryPoints as string[]).map(rel)).toEqual(['src/main/bundle/reader/overlap-worker.ts']);
+    expect(worker).toMatchObject({ platform: 'node', format: 'esm', bundle: true, target: reader!.target });
+    // spawnOverlapWorker は bundle-reader.mjs の隣の './overlap-worker.mjs' を起こす。
+    const dir = (p: string): string => p.replaceAll('\\', '/').replace(/\/[^/]*$/, '');
+    expect(dir(worker!.outfile as string)).toBe(dir(reader!.outfile as string));
+  });
+});
+
 describe('UT-9464 ビルドは esbuild の前に tsc -b ../cli で CLI(と参照で core)を作り、失敗したらビルドを止める(詳細設計 §73.7)', () => {
   it('a. 先頭で packages/app から npx tsc -b ../cli をシェルを通さずに流す', async () => {
     const options = await runBuild([]);

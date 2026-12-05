@@ -1,4 +1,4 @@
-// 重なりの整理の吹き出しの行・配線の原文と辞書(詳細設計 §74.5.2・§74.5.3)。単体試験仕様 test-unit/overlap-2.yml の UT-9790・UT-9791。
+// 重なりの整理の吹き出しの行・配線の原文と辞書(詳細設計 §74.5.2・§74.5.3)。単体試験仕様 test-unit/overlap-2.yml の UT-9790・UT-9791・UT-9982。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
