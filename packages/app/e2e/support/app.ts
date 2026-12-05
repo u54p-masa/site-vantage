@@ -10,6 +10,10 @@ export const APP_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..'
 export const REPO_ROOT = resolve(APP_ROOT, '..', '..');
 /** 画面の状態を待つ上限(仕様 §2.1)。 */
 export const WAIT_MS = 120_000;
+
+/** メインの試験の口(__siteVantageTest の名前のもの)を引数なしで呼ぶ。 */
+export const mainHook = <T>(a: AppHandle, name: string): Promise<T> =>
+  a.app.evaluate((_e, n) => (globalThis as unknown as { __siteVantageTest: Record<string, () => unknown> }).__siteVantageTest[n]!(), name) as Promise<T>;
 const CLOSE_TIMEOUT_MS = 10_000;
 
 const CHROMIUM_ARGS = ['--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader', '--disable-dev-shm-usage', '--no-sandbox'];

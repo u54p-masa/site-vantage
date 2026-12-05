@@ -1,9 +1,11 @@
 // bundle を開く E2E の補助(詳細設計 §72.6.6・§72.9)。見本の bundle を作業フォルダへ書き、ファイルを選ぶダイアログの代わりに
 // SITE_VANTAGE_TEST_BUNDLE_PICK でそのパスを返すようにしてアプリを起こす。パスは起動ごとに 1 つなので、中身を替えるときは同じパスへ書き直す。
 import { createHash } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Request } from '@playwright/test';
 import { expect } from '@playwright/test';
+import type { FakeInstall } from '../fake-inference/install.ts';
 import { SAMPLE_SERIAL, makeSampleBundle } from '../fake-ivion/sample-bundle.ts';
 import { AppHandle, type LaunchOptions, WAIT_MS } from './app.ts';
 
@@ -21,21 +23,68 @@ export function sampleRecordKey(serial: string = SAMPLE_SERIAL): string {
   return `bundle-${createHash('sha256').update(serial, 'utf8').digest('hex').slice(0, 32)}`;
 }
 
+/** launchWithBundle の指定。 */
+export interface BundleLaunchOptions extends LaunchOptions {
+  /** 書く bundle の中身(既定は見本の bundle。zip でないファイルも渡せる)。 */
+  readonly content?: Buffer;
+  readonly fileName?: string;
+  /** 推論の部品の導入(writeFakeInstall など)。作業フォルダを消した後にその下へ書き、返した env を起こすときに足す。 */
+  readonly install?: (workDir: string) => FakeInstall;
+  /** 簡易物理・メッシュ化のクロップの箱。起こす前に settings.json の crops に記録の鍵・サイト 1 の行として書く(serial は cropSerial、既定は見本の serial)。 */
+  readonly crop?: unknown;
+  readonly cropSerial?: string;
+  /** bundle を書いた後・起こす前に呼ぶ(隣にファイルを置くなど)。 */
+  readonly beforeLaunch?: (path: string) => void;
+}
+
 /**
- * 作業フォルダを消して作り直し、bundle のファイル(既定は見本の bundle)を書いてから起こす。
- * content を渡せばその中身を書く(zip でないファイルなど)。beforeLaunch は bundle を書いた後・起こす前に呼ぶ(隣にファイルを置くなど)。
+ * 作業フォルダを消して作り直し、bundle のファイル(既定は見本の bundle)を書き、推論の部品の導入とクロップの箱を置いてから起こす。
+ * 導入は作業フォルダの下に置くので、起こし直し(close → launch)でも残る。
  */
-export async function launchWithBundle(options: LaunchOptions & { readonly content?: Buffer; readonly fileName?: string; readonly beforeLaunch?: (path: string) => void }): Promise<BundleApp> {
+export async function launchWithBundle(options: BundleLaunchOptions): Promise<BundleApp> {
   const probe = new AppHandle(options);
   rmSync(probe.workDir, { recursive: true, force: true });
   const dir = join(probe.workDir, 'bundles');
   mkdirSync(dir, { recursive: true });
   const path = join(dir, options.fileName ?? 'sample-office.bundle');
   writeFileSync(path, options.content ?? (await makeSampleBundle()).bytes);
+  const installEnv = options.install?.(probe.workDir).env ?? {};
+  if (options.crop !== undefined) writeBundleCrop(probe.userData, options.crop, options.cropSerial);
   options.beforeLaunch?.(path);
-  const app = new AppHandle({ ...options, extraEnv: { ...options.extraEnv, [TEST_BUNDLE_PICK_ENV]: path } });
+  const app = new AppHandle({ ...options, extraEnv: { ...options.extraEnv, ...installEnv, [TEST_BUNDLE_PICK_ENV]: path } });
   await app.launch();
   return { app, path };
+}
+
+/** bundle の唯一のサイトの番号(src/main/bundle/bundle-rows.ts の BUNDLE_SITE_ID と同じ)。 */
+export const BUNDLE_SITE_ID = 1;
+
+/** settings.json の crops の 1 行(ここで見る項目だけ)。 */
+interface CropRow {
+  readonly instanceId: string;
+  readonly siteId: number;
+  readonly box: unknown;
+}
+
+/**
+ * user-data の settings.json の crops に、bundle の記録の鍵・サイト 1 の箱を置く(同じ組の行は置き換え、ほかの設定は残す)。アプリを閉じている間に呼ぶ。
+ * IVION の手順 CB と同じく、簡易物理・メッシュ化はクロップが要る。
+ */
+export function writeBundleCrop(userData: string, box: unknown, serial: string = SAMPLE_SERIAL): void {
+  const path = join(userData, 'settings.json');
+  const settings = existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as { version?: number; crops?: CropRow[] }) : { version: 1 };
+  const instanceId = sampleRecordKey(serial);
+  const crops: CropRow[] = [...(settings.crops ?? []).filter((r) => !(r.instanceId === instanceId && r.siteId === BUNDLE_SITE_ID)), { instanceId, siteId: BUNDLE_SITE_ID, box }];
+  mkdirSync(userData, { recursive: true });
+  writeFileSync(path, JSON.stringify({ ...settings, crops }, null, 2));
+}
+
+/** 同じ bundle の行を開き直して落ち着くのを待つ(起こし直した後。行は 1 つ)。 */
+export async function reopenBundle(a: AppHandle): Promise<void> {
+  await a.openLeftSection('site');
+  await expect(bundleRow(a)).toHaveCount(1);
+  await bundleRow(a).getByTestId('instance-open').click();
+  await waitBundleOpened(a);
 }
 
 /** bundle の行(左パネルの入口の一覧)。 */
@@ -113,9 +162,17 @@ export async function placeDistance(a: AppHandle): Promise<MeasureItem> {
 
 /** watchTraffic の見張り(詳細設計 §72.10)。 */
 export interface TrafficWatch {
-  /** 見張りを始めてからの、許さない通信を 1 件ずつの文字列で返す(無ければ空)。 */
+  /**
+   * 見張りを始めてからの、許さない通信を 1 件ずつの文字列で返す(無ければ空)。
+   * つなぐ途中のソケット(宛先がまだ分からない)は、宛先が埋まるまで少し(TRAFFIC_SETTLE_MS まで)待ち直してから判定する。
+   */
   offenders(): Promise<string[]>;
+  /** 見張りを外す(main の購読とレンダラの要求の聞き手)。アプリを閉じた後に呼んでもよい。 */
+  stop(): Promise<void>;
 }
+
+/** offenders() が宛先の埋まるのを待つ上限(ms)。 */
+const TRAFFIC_SETTLE_MS = 3_000;
 
 /** main の Node の通信の 1 件(宛先が分からなければ host・port は null)。 */
 interface MainTraffic {
@@ -139,24 +196,31 @@ let nextWatch = 0;
 export async function watchTraffic(a: AppHandle, forbiddenPorts: readonly number[]): Promise<TrafficWatch> {
   const id = `w${++nextWatch}`;
   const renderer: string[] = [];
-  a.page.on('request', (r) => {
+  const onRequest = (r: Request): void => {
     const u = r.url();
     if (!/^(app|blob|data|devtools):/.test(u)) renderer.push(u);
-  });
+  };
+  a.page.on('request', onRequest);
   await a.app.evaluate((_e, key) => {
     const dc = process.getBuiltinModule('node:diagnostics_channel') as typeof import('node:diagnostics_channel');
     type Entry = { channel: string; host: string | null; port: number | null; detail: string };
+    type Watch = { seen: Entry[]; stop(): void };
     const seen: Entry[] = [];
-    const store = ((globalThis as unknown as { __trafficWatch?: Record<string, Entry[]> }).__trafficWatch ??= {});
-    store[key] = seen;
+    const listeners: [string, (message: unknown) => void][] = [];
+    const subscribe = (name: string, fn: (message: unknown) => void): void => {
+      dc.subscribe(name, fn);
+      listeners.push([name, fn]);
+    };
+    const store = ((globalThis as unknown as { __trafficWatch?: Record<string, Watch> }).__trafficWatch ??= {});
+    store[key] = { seen, stop: () => listeners.forEach(([name, fn]) => dc.unsubscribe(name, fn)) };
     const portOf = (text: string | undefined): number | null => (text === undefined || text === '' ? null : Number(text));
-    dc.subscribe('http.client.request.start', (message) => {
+    subscribe('http.client.request.start', (message) => {
       const request = (message as { request: { host?: string; protocol?: string; method?: string; path?: string; getHeader(name: string): unknown } }).request;
       const header = String(request.getHeader('host') ?? '');
       const port = /:(\d+)$/.exec(header)?.[1];
       seen.push({ channel: 'http.client.request.start', host: request.host ?? null, port: port === undefined ? (request.protocol === 'https:' ? 443 : 80) : Number(port), detail: `${request.method ?? ''} ${request.path ?? ''}` });
     });
-    dc.subscribe('net.client.socket', (message) => {
+    subscribe('net.client.socket', (message) => {
       // 知らせの時点ではまだつないでいないので、宛先はつなぐ試み・名前の引き・つないだ後の値から埋める。
       const socket = (message as { socket: import('node:net').Socket }).socket;
       const entry: Entry = { channel: 'net.client.socket', host: null, port: null, detail: '' };
@@ -171,7 +235,7 @@ export async function watchTraffic(a: AppHandle, forbiddenPorts: readonly number
         entry.port ??= socket.remotePort ?? null;
       });
     });
-    dc.subscribe('undici:request:create', (message) => {
+    subscribe('undici:request:create', (message) => {
       const request = (message as { request: { origin?: string; method?: string; path?: string } }).request;
       let host: string | null = null;
       let port: number | null = null;
@@ -186,9 +250,17 @@ export async function watchTraffic(a: AppHandle, forbiddenPorts: readonly number
     });
   }, id);
   const blockedBefore = await a.blocked();
+  const readMain = (): Promise<MainTraffic[]> =>
+    a.app.evaluate((_e, key) => (globalThis as unknown as { __trafficWatch: Record<string, { seen: MainTraffic[] }> }).__trafficWatch[key]!.seen.map((x) => ({ ...x })), id);
+  const pending = (x: MainTraffic): boolean => x.host === null || x.port === null;
   return {
     async offenders(): Promise<string[]> {
-      const main = await a.app.evaluate((_e, key) => (globalThis as unknown as { __trafficWatch: Record<string, MainTraffic[]> }).__trafficWatch[key]!.map((x) => ({ ...x })), id);
+      let main = await readMain();
+      const deadline = Date.now() + TRAFFIC_SETTLE_MS;
+      while (main.some(pending) && Date.now() < deadline) {
+        await a.page.waitForTimeout(100);
+        main = await readMain();
+      }
       const out = main
         .filter((x) => x.host === null || x.port === null || !LOCAL_HOSTS.has(x.host) || forbiddenPorts.includes(x.port))
         .map((x) => `main ${x.channel} ${x.host ?? '?'}:${x.port ?? '?'}${x.detail === '' ? '' : ` ${x.detail}`}`);
@@ -196,6 +268,16 @@ export async function watchTraffic(a: AppHandle, forbiddenPorts: readonly number
       if (blocked !== 0) out.push(`遮断 +${blocked}`);
       for (const u of renderer) out.push(`renderer ${u}`);
       return out;
+    },
+    async stop(): Promise<void> {
+      a.page.off('request', onRequest);
+      await a.app
+        .evaluate((_e, key) => {
+          const store = (globalThis as unknown as { __trafficWatch?: Record<string, { stop(): void }> }).__trafficWatch;
+          store?.[key]?.stop();
+          delete store?.[key];
+        }, id)
+        .catch(() => undefined);
     },
   };
 }

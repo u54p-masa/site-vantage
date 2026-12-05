@@ -8,7 +8,7 @@ import type { BimLayerProbe, BimRunProbe } from '../../src/shared/test-probe.ts'
 import { MESH_SIDECAR_LOG, writeFakeInstall, type FakeInstall } from '../fake-inference/install.ts';
 import { bimRoomSite, type BimRoomSite } from '../fake-ivion/bim-room.ts';
 import { FakeIvion } from '../fake-ivion/server.ts';
-import type { AppHandle } from './app.ts';
+import { type AppHandle, mainHook } from './app.ts';
 
 /** 落ちたときの手がかり: 推論の部品の標準エラーの控えの末尾を出す(作業フォルダは後片付けで消える)。 */
 export function printSidecarLog(workDir: string, lines = 40): void {
@@ -33,9 +33,6 @@ export function roomInstall(workDir: string): FakeInstall {
   return writeFakeInstall(workDir, { prompts: {} }, { variant: 'cpu', inference: 'mesh' });
 }
 
-type MainHooks = Record<string, () => unknown>;
-const mainHook = <T>(a: AppHandle, name: string): Promise<T> =>
-  a.app.evaluate((_e, n) => (globalThis as unknown as { __siteVantageTest: MainHooks }).__siteVantageTest[n]!(), name) as Promise<T>;
 
 /** 口 R。 */
 export const bimRun = (a: AppHandle): Promise<BimRunProbe | null> => mainHook<BimRunProbe | null>(a, 'bimRun');

@@ -6,11 +6,10 @@ import { expect } from '@playwright/test';
 import { MESH_SIDECAR_LOG } from '../fake-inference/install.ts';
 import type { CropBoxDef } from '../fake-ivion/mesh-room.ts';
 import type { FakeIvion } from '../fake-ivion/server.ts';
-import type { AppHandle } from './app.ts';
+import { type AppHandle, mainHook } from './app.ts';
 
-/** メインの試験の口(__siteVantageTest の名前のもの)を引数なしで呼ぶ。 */
-export const mainHook = <T>(a: AppHandle, name: string): Promise<T> =>
-  a.app.evaluate((_e, n) => (globalThis as unknown as { __siteVantageTest: Record<string, () => unknown> }).__siteVantageTest[n]!(), name) as Promise<T>;
+/** メインの試験の口の読み(support/app.ts の mainHook。メッシュの試験はここから読む)。 */
+export { mainHook };
 
 /**
  * 手順 MB: ログイン済みのアプリを閉じ、settings.json の crops に url のインスタンス・siteId の行(箱 box)を足して開き直す(relaunch)。
