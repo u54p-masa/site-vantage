@@ -175,7 +175,7 @@ cases:
     spec_file: packages/app/test/renderer/app/right-toolbar-sources.test.ts
     implemented: true
     input: "right-toolbar.ts の原文"
-    expected: "'right-tool-' + の testId、[attr.aria-pressed]、[disabled]="disabled().has(item.id)" と [title]・[attr.aria-label] が同じ title(item.id)(区画の名前のキー。押せない区画は unsupportedTitle で「名前 — bundle では使えません」。詳細設計 §72.7.6)、role=\"toolbar\" と aria-orientation=\"vertical\"、right-toolbar-more と 'right-toolbar-more-' + の testId、pressSection と foldTopItems と storage.refreshStatus を使う"
+    expected: "'right-tool-' + の testId、[attr.aria-pressed]、[disabled]=\"disabled().has(item.id)\" と [title]・[attr.aria-label] が同じ title(item.id)(区画の名前のキー。押せない区画は unsupportedTitle で「名前 — bundle では使えません」。詳細設計 §72.7.6)、role=\"toolbar\" と aria-orientation=\"vertical\"、right-toolbar-more と 'right-toolbar-more-' + の testId、pressSection と foldTopItems と storage.refreshStatus を使う"
 
   - id: UT-3021
     type: whitebox
