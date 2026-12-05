@@ -1,4 +1,4 @@
-// bundle で 3D モデルの配置と簡易物理が動く(機能設計 §72、詳細設計 §72。手順 6 の設計 §5.4。FT-5094・FT-5095)。
+// bundle で 3D モデルの配置と簡易物理が動く(機能設計 §72、詳細設計 §72。詳細設計 §72.10.6・§72.10.7。FT-5094・FT-5095)。
 // 見本の bundle(e2e/fake-ivion/sample-bundle.ts。偽 IVION の地図棟と同じ部屋: x 50〜62・y 60〜68・床 z = 0)を開き、辺 1 m の立方体を床へ置く。
 // 3D モデルの置き場所は記録の鍵(bundle-<serial の hash>)とサイトの ID 1 で引くので、同じ bundle を別のパスから開いても置いたモデルが残り、IVION のサイトには出ない。
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
