@@ -244,14 +244,14 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
 
 - 追う handle は、`overlap()` が真なら `handle()`、偽なら null。**偽のサイト(IVION)では `overlap:` の IPC を 1 つも出さない**(知らせも捨てる)。
 - 追う handle が替わる・閉じる(null)と、判定・状態・進み具合・始めた印・送った隠した列・引いている表を捨てる。引いている途中の表の応えは、追い直すたびに進める番号で見分けて捨てる。
-- 隠す: `datasets()` の `visible` が偽の行の id(昇順)が、この handle で最後に送った列と違えば `overlapHidden(handle, ids)` を送る。**入切によらず**送り、隠すだけでは始めない(main・読み取りプロセスも始めない。§74.3.1)。読み取りプロセスは開くたびに何も隠さずに始まるので、送った列の初めは空(何も隠していなければ送らない)。
-- 始める: **入のときだけ**、handle ごとに 1 度 `overlapStart(handle)` を送る。開いたときに入なら開いてすぐ、切で開いたなら入にしたときに送る。切にしても止めず、入 → 切 → 入でも送り直さない(設計 §5.12「入のときだけ数える」)。
+- 隠す: `datasets()` の `visible` が偽の行の id(昇順)が、この handle で最後に送った列と違えば `overlapHidden(handle, ids)` を送る。**入切によらず**送り、隠すだけでは始めない(main・読み取りプロセスも始めない。§74.3.1)。読み取りプロセスは開くたびに何も隠さずに始まるので、送った列の初めは空(何も隠していなければ送らない)。送りが失敗(`Result` の誤り・例外)し、その後に列が替わっていなければ、送った列を忘れ、次の `sync()`(入切・隠し方の替わり)で今の列を送り直す。
+- 始める: **入のときだけ**、handle ごとに 1 度 `overlapStart(handle)` を送る。開いたときに入なら開いてすぐ、切で開いたなら入にしたときに送る。切にしても止めず、入 → 切 → 入でも送り直さない(設計 §5.12「入のときだけ数える」)。ただし `overlapStart` が失敗(`Result` の誤り・例外)したら、知らせが来ないので行に「止まった」を出し(§74.5.2)、送った印を下ろして次の `sync()`(切 → 入などの入切・隠し方の替わり)で送り直す。送り直すと「止まった」を消す。追い直した後に返った前の handle の失敗は捨てる。
 - 知らせ `event(e)`: 追う handle でなければ捨てる。`state`・`percent` を写し、知らせで見た最も新しい世代を覚える。それが持っている判定の世代(無ければ 0)より新しければ `overlapTable(handle)` で引く。
   - 引いている間に新しい世代が来たら、引き終えた後に**もう 1 度だけ**引く(途中の表は飛ぶ)。引いた表が待っている世代まで届いていれば引き直さない。
   - 応えが失敗(閉じるのと競った `aborted` など)なら捨てる。知らせを出さず、引き直さない(次の知らせで引く)。
   - 応えの表が持っている判定より新しければ、`{ generation, grid, table: new WinnerTable(view.table) }` を判定にする(wire から作るだけ。`build` を呼ばない。§74.1.2)。表が無い(null)なら判定は null のまま。
 - `setEnabled(on)`: 今と違えば設定へ `{ cloudOverlap: on }` を書く(`SettingsService.patch`)。`enabled` は設定の `cloudOverlap` の computed。
-- `pending`(computed。簡易物理の索引が待つ。§65.5.1): 判定がまだ決まっていないか。`overlap()` が偽(IVION)・閉じている・切なら偽。それ以外で、追っている handle が開いている handle と違う(まだ `sync()` で追い直していない)、表を引いている途中、または `overlapStart` が失敗しておらず状態が `done`・`stopped`・`tooMany` のどれでもない(知らせが無い・`preparing`・`counting`)なら真。偽のときの `judge()` が描画と同じ最後の判定(null もある)。`overlapStart` の失敗(`Result` の誤り・例外)は知らせが来ないので待たせない。
+- `pending`(computed。簡易物理の索引が待つ。§65.5.1): 判定がまだ決まっていないか。`overlap()` が偽(IVION)・閉じている・切なら偽。それ以外で、追っている handle が開いている handle と違う(まだ `sync()` で追い直していない)、表を引いている途中、または `overlapStart` が失敗しておらず状態が `done`・`stopped`・`tooMany` のどれでもない(知らせが無い・`preparing`・`counting`)なら真。偽のときの `judge()` が描画と同じ最後の判定(null もある)。`overlapStart` の失敗(`Result` の誤り・例外)は知らせが来ないので、送り直すまで待たせない。
 
 #### 74.5.2. 吹き出しの行
 
@@ -259,12 +259,12 @@ main は数えに触れず、読み取りプロセスの知らせを受けて **
 
 | 状態 | `status` | 出す文 |
 |---|---|---|
-| `preparing`・`counting` | `{ kind: 'counting', percent }` | `settings.cloudOverlapCounting`「数え中 {percent} %」 |
+| `preparing`・`counting` | `{ kind: 'counting', percent }` | `settings.cloudOverlapCounting`「数え中 {percent} %」(英語は「Counting {percent}%」。英語のほかの進み具合の文に合わせ、% の前に空白を置かない) |
 | `tooMany` | `{ kind: 'tooMany' }` | `settings.cloudOverlapTooMany` |
-| `stopped` | `{ kind: 'stopped' }` | `settings.cloudOverlapStopped` |
+| `stopped`・`overlapStart` の失敗(§74.5.1) | `{ kind: 'stopped' }` | `settings.cloudOverlapStopped` |
 | `done`・まだ知らせが無い | null | 出さない |
 
-- 置き場は点群の表示の吹き出し(`sv-display-panel`)の、ドールハウス表示の行の後・「エッジの強調」の前。`@if (overlap(); as o)` の中の `label.field.check`(エッジの強調のチェックと同じ class。新しい色・大きさを足さない)に、`data-testid="cloud-overlap"` のチェック(`checked` は `o.on`)・名前 `settings.cloudOverlap`・ツールチップ `settings.cloudOverlapTitle`・`status` があるときだけその横に `data-testid="cloud-overlap-status"` の文を置く。右パネルの「表示」の区画は行を渡さないので出さない。
+- 置き場は点群の表示の吹き出し(`sv-display-panel`)の、ドールハウス表示の行の後・「エッジの強調」の前。`@if (overlap(); as o)` の中の `div.field.check`(エッジの強調のチェックと同じ class。新しい色・大きさを足さない。ツールチップ `settings.cloudOverlapTitle`)に、`label.check-label`(`data-testid="cloud-overlap"` のチェック(`checked` は `o.on`)と名前 `settings.cloudOverlap` だけ)と、`status` があるときだけその横に `data-testid="cloud-overlap-status"` の文を置く。文は `<label>` の外に置き、押しても入切が替わらない。右パネルの「表示」の区画は行を渡さないので出さない。
 - 主の画面(`viewport.ts`)とペインの帯(`view-toolbar.ts`)の吹き出しの両方に、同じ `overlap.row()` を渡し、`overlapChange` を `overlap.setEnabled` へつなぐ。設定はアプリ全体で 1 つなので、帯は `CloudOverlapService` を inject し、ペインの状態(`ViewToolbarState`)・操作(`ViewToolbarAction`)に項目を足さない。
 
 #### 74.5.3. 点群へ渡す

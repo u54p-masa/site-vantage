@@ -26,8 +26,9 @@ export interface CloudOverlapDeps {
   readonly settings: Pick<SettingsService, 'settings' | 'patch'>;
 }
 
-/** 状態 → 行の status(§74.5.2)。preparing・counting は入切によらず「数え中」、done は出さない。 */
-function rowStatus(state: OverlapState | null, percent: number): OverlapRow['status'] {
+/** 状態 → 行の status(§74.5.2)。preparing・counting は入切によらず「数え中」、done は出さない。overlapStart が失敗した(知らせが来ない)なら「止まった」。 */
+function rowStatus(state: OverlapState | null, percent: number, startFailed: boolean): OverlapRow['status'] {
+  if (startFailed) return { kind: 'stopped' };
   if (state === 'preparing' || state === 'counting') return { kind: 'counting', percent };
   if (state === 'tooMany') return { kind: 'tooMany' };
   if (state === 'stopped') return { kind: 'stopped' };
@@ -66,8 +67,8 @@ export class CloudOverlapService {
   #epoch = 0;
   /** この handle で overlapStart を送ったか。 */
   #started = false;
-  /** この handle で最後に送った隠した id の列(読み取りプロセスは何も隠さずに始まるので、初めは空)。 */
-  #hiddenKey = '';
+  /** この handle で最後に送った隠した id の列(読み取りプロセスは何も隠さずに始まるので、初めは空)。送れなかったら null(次の sync で送り直す)。 */
+  #hiddenKey: string | null = '';
   /** 知らせで見た最も新しい世代。 */
   #wanted = 0;
   /** overlap:table を待っているか。 */
@@ -81,7 +82,7 @@ export class CloudOverlapService {
   constructor(deps: CloudOverlapDeps) {
     this.#deps = deps;
     this.enabled = computed(() => deps.settings.settings().cloudOverlap);
-    this.row = computed(() => (deps.site.overlap() ? { on: this.enabled(), status: rowStatus(this.#state(), this.#percent()) } : null));
+    this.row = computed(() => (deps.site.overlap() ? { on: this.enabled(), status: rowStatus(this.#state(), this.#percent(), this.#startFailed()) } : null));
     this.pending = computed(() => {
       const handle = deps.site.handle();
       if (!deps.site.overlap() || handle === null || !this.enabled()) return false;
@@ -94,7 +95,7 @@ export class CloudOverlapService {
 
   /**
    * サイト・入切・隠したデータセットに合わせる(§74.5.1)。handle が替われば判定と状態を捨てる。隠した行の id が変わるたび(入切によらず)overlapHidden を送り、
-   * 入のときだけ handle ごとに 1 度 overlapStart を送る(切にしても止めない)。
+   * 入のときだけ handle ごとに 1 度 overlapStart を送る(切にしても止めない)。どちらも失敗(Result の誤り・例外)なら、次の sync(入切・隠し方の替わり)で送り直す。
    */
   sync(): void {
     const handle = this.#deps.site.overlap() ? this.#deps.site.handle() : null;
@@ -108,14 +109,24 @@ export class CloudOverlapService {
     const key = hidden.join(',');
     if (key !== this.#hiddenKey) {
       this.#hiddenKey = key;
-      void this.#deps.bridge.overlapHidden(handle, hidden);
+      const epoch = this.#epoch;
+      // 送れなければ、その後に列が替わっていない限り、次の sync で今の列を送り直す。
+      const failed = (): void => {
+        if (epoch === this.#epoch && this.#hiddenKey === key) this.#hiddenKey = null;
+      };
+      void this.#deps.bridge.overlapHidden(handle, hidden).then((r) => {
+        if (!r.ok) failed();
+      }, failed);
     }
     if (!this.#started && this.enabled()) {
       this.#started = true;
+      this.#startFailed.set(false);
       const epoch = this.#epoch;
-      // 始められなければ知らせは来ないので、判定を待たせない(pending を偽にする)。
+      // 始められなければ知らせは来ないので、判定を待たせず(pending を偽にする)、行に「止まった」を出し、次の sync で送り直す。
       const failed = (): void => {
-        if (epoch === this.#epoch) this.#startFailed.set(true);
+        if (epoch !== this.#epoch) return;
+        this.#startFailed.set(true);
+        this.#started = false;
       };
       void this.#deps.bridge.overlapStart(handle).then((r) => {
         if (!r.ok) failed();
