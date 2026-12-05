@@ -19,6 +19,8 @@ import type {
 } from '../../shared/mesh-api.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { Result, ResultError } from '../../shared/result.ts';
+import { OVERLAP_MARK } from '../../shared/overlap-grid.ts';
+import { overlapPointMarks, type OverlapJudge } from '../view/cloud-overlap.ts';
 import { FullResReader, ReadFailure, sphereFilter, type FullResDeps, type FullResNode, type FullResOptions, type FullResSource, type NodeFilter, type PlannedNode } from '../volume/full-res-reader.ts';
 import type { MeshChunk, MeshDepthGrid, MeshDone, MeshRequest, MeshResponse } from './mesh-protocol.ts';
 import { VOXEL_TABLE_LIMIT_BYTES } from './mesh-protocol.ts';
@@ -48,6 +50,11 @@ export interface MeshRunDeps {
   readonly reader: MeshRunReaderDeps;
   /** 表示が保持しているノードの色(reader.retained の位置と同じ並び)。無ければ null で、そのノードは読み直す。 */
   retainedColors?(dataset: number, name: string): Uint8Array | null;
+  /**
+   * 重なりの整理が入のときの勝ち負けの判定(bundle だけ。無い・切なら null)。入のとき、負けの点は点の段階にも深度の補いにも渡さない
+   * (計測・クリックの拾いと同じく、見えている点だけが対象。統合の手順 6 の設計 §5.2)。
+   */
+  overlapJudge?(): OverlapJudge | null;
   /** 実行ごとに 1 本。終われば terminate。 */
   createWorker(): MeshWorkerPort;
   /** mesh:pano・mesh:compare-pano の要求 ID(小文字の UUID)。 */
@@ -491,18 +498,40 @@ export class MeshRun {
   async #sink(target: MeshRunTarget, node: FullResNode, to: 'voxel' | 'depth'): Promise<boolean> {
     if (this.#cancelled || this.#workerFailure !== null || this.#state === 'failed') return false;
     const source = target.sources[node.dataset]!;
-    const colors = to === 'voxel' ? (this.#colors.get(node.positions) ?? null) : null;
-    if (to === 'voxel' && colors === null) throw new RunFailed({ kind: 'invalid' });
+    const held = to === 'voxel' ? (this.#colors.get(node.positions) ?? null) : null;
+    if (to === 'voxel' && held === null) throw new RunFailed({ kind: 'invalid' });
+    const { positions, colors, points } = this.#withoutLosers(source, node, held);
     const ack = new Promise<void>((resolve, reject) => this.#acks.push({ resolve, reject }));
-    const transfer: ArrayBuffer[] = [node.positions.buffer as ArrayBuffer];
+    const transfer: ArrayBuffer[] = [positions.buffer as ArrayBuffer];
     if (colors !== null) transfer.push(colors.buffer as ArrayBuffer);
-    this.#post({ type: 'node', generation: target.generation, target: to, dataset: source.id, nodeMin: node.nodeMin, points: node.points, positions: node.positions, colors }, transfer);
+    this.#post({ type: 'node', generation: target.generation, target: to, dataset: source.id, nodeMin: node.nodeMin, points, positions, colors }, transfer);
     await this.#step(ack);
     if (to === 'voxel') {
-      this.#readPoints += node.points;
+      this.#readPoints += points;
       this.#readRatio(target);
     }
     return true;
+  }
+
+  /** 重なりの整理が入のとき、負けの点を位置・色から除く(勝ち・なしの点は残す)。判定が無い・負けが無ければそのまま。 */
+  #withoutLosers(source: FullResSource, node: FullResNode, colors: Uint8Array | null): { positions: Float32Array; colors: Uint8Array | null; points: number } {
+    const judge = this.#deps.overlapJudge?.() ?? null;
+    const marks = judge === null ? null : overlapPointMarks(judge, source.id, source.matrix, node.positions, node.nodeMin);
+    if (marks === null || !marks.includes(OVERLAP_MARK.drop)) return { positions: node.positions, colors, points: node.points };
+    let kept = 0;
+    for (const m of marks) if (m !== OVERLAP_MARK.drop) kept++;
+    const positions = new Float32Array(kept * 3);
+    const keptColors = colors === null ? null : new Uint8Array(kept * 3);
+    let k = 0;
+    for (let i = 0; i < marks.length; i++) {
+      if (marks[i] === OVERLAP_MARK.drop) continue;
+      for (let a = 0; a < 3; a++) {
+        positions[k * 3 + a] = node.positions[i * 3 + a]!;
+        if (keptColors !== null) keptColors[k * 3 + a] = colors![i * 3 + a]!;
+      }
+      k++;
+    }
+    return { positions, colors: keptColors, points: kept };
   }
 
   // ---- パノラマの段階(手順 3) ----

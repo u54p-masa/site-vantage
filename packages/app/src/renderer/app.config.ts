@@ -623,6 +623,9 @@ export const appConfig: ApplicationConfig = {
             const t = setTimeout(resolve, ms);
             signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
           });
+        // 重なりの整理が入のとき、メッシュ化に渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
+        const overlap = inject(CloudOverlapService);
+        const overlapJudge = () => (overlap.enabled() ? overlap.judge() : null);
         const readerDeps = (view: ReaderView): Omit<FullResDeps, 'sink' | 'progress'> => ({
           loadProxy: (d, n, p, s) => site.nodeLoader.loadProxy(d, n, p, s),
           readNodeBytes: (d, n, p, s) => site.readNodeBytes(d, n, p, s),
@@ -647,6 +650,7 @@ export const appConfig: ApplicationConfig = {
               bridge: api,
               reader: readerDeps(view),
               retainedColors: (d, n) => view?.retainedColors(d, n) ?? null,
+              overlapJudge,
               createWorker: () => new Worker(new URL('./mesh/mesh.worker.ts', import.meta.url), { type: 'module' }),
               newRequestId: () => crypto.randomUUID(),
               onBuilt: (built) => hooks.onBuilt(built),
@@ -772,6 +776,9 @@ export const appConfig: ApplicationConfig = {
             const t = setTimeout(resolve, ms);
             signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
           });
+        // 重なりの整理が入のとき、メッシュ化に渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
+        const overlap = inject(CloudOverlapService);
+        const overlapJudge = () => (overlap.enabled() ? overlap.judge() : null);
         const readerDeps = (view: ReaderView): Omit<FullResDeps, 'sink' | 'progress'> => ({
           loadProxy: (d, n, p, sg) => site.nodeLoader.loadProxy(d, n, p, sg),
           readNodeBytes: (d, n, p, sg) => site.readNodeBytes(d, n, p, sg),
@@ -802,6 +809,7 @@ export const appConfig: ApplicationConfig = {
                     bridge,
                     reader: readerDeps(view),
                     retainedColors: (d, n) => view?.retainedColors(d, n) ?? null,
+                    overlapJudge,
                     createWorker: () => new Worker(new URL('./mesh/mesh.worker.ts', import.meta.url), { type: 'module' }),
                     newRequestId: () => crypto.randomUUID(),
                   },

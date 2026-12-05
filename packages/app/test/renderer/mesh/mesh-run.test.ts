@@ -5,6 +5,9 @@ import type { AffineMatrix12 } from '../../../src/shared/bridge-api.ts';
 import type { MeshBuilt, MeshPanoPrepared, MeshPanoramaRef, MeshPlanItem, MeshStats } from '../../../src/shared/mesh-api.ts';
 import { MESH_STAGES } from '../../../src/shared/mesh-api.ts';
 import type { Box3, Vec3 } from '../../../src/shared/node-box.ts';
+import { planOverlapGrid } from '../../../src/shared/overlap-grid.ts';
+import type { WinnerTable } from '../../../src/shared/overlap-table.ts';
+import type { OverlapJudge } from '../../../src/renderer/view/cloud-overlap.ts';
 import { type Result, type ResultError, err, ok } from '../../../src/shared/result.ts';
 import { type MeshRequest, type MeshResponse, VOXEL_TABLE_LIMIT_BYTES, handleMeshMessage, newMeshWorkerState } from '../../../src/renderer/mesh/mesh-protocol.ts';
 import {
@@ -591,5 +594,88 @@ describe('MeshRun の指摘の GPU のメモリの不足(§17.4.1)', () => {
     const outcome = await new MeshRun(harness({ nodes, bridge }).deps).start(target({ nodes, panoramas: [] }));
     expect(outcome).toEqual({ kind: 'failed', error: e });
     expect(calls.at(-1)!.name).toBe('meshCancel');
+  });
+});
+
+// ---- 重なりの整理が入のとき、負けの点はメッシュ化に渡さない(統合の手順 6 の設計 §5.2。UT-9880〜) ----
+
+/** x が 0〜1 の升にある点は、別のデータセット(99)が勝つ升の負けの点になる(それより外の点は格子の外でなし)。 */
+const LOSER_JUDGE: OverlapJudge = {
+  generation: 1,
+  grid: planOverlapGrid([{ min: [0, -1, -1], max: [1, 1, 1] }])!,
+  table: { size: 1, get: () => 99, keeps: () => false, heightsAt: () => 0xffff_ffff } as unknown as WinnerTable,
+};
+
+/** x = 0.2・5.0・0.8・6.0 の 4 点(1 つ目と 3 つ目が負け)。色は点の番号で見分ける。 */
+function overlapNode(): FakeNode {
+  const xs = [0.2, 5.0, 0.8, 6.0];
+  const positions = new Float32Array(xs.flatMap((x) => [x, 0, 0]));
+  const colors = Uint8Array.from(xs.flatMap((_, i) => [10 + i, 100, 200]));
+  return { name: 'r0', box: { min: [0, -1, -1], max: [7, 1, 1] }, positions, colors };
+}
+
+const sentNodes = (h: ReturnType<typeof harness>, to: 'voxel' | 'depth') => h.worker.sent.flatMap((m) => (m.type === 'node' && m.target === to ? [m] : []));
+
+describe('UT-9880 重なりの整理が入のとき、点の段階の負けの点は位置・色・点の数から除かれ、読んだ点の数も負けを数えない', () => {
+  it('4 点のうち負け 2 点を除いた 2 点(x = 5.0・6.0)と、その色だけが worker へ渡る', async () => {
+    const nodes = [overlapNode()];
+    const h = harness({ nodes });
+    const run = new MeshRun({ ...h.deps, overlapJudge: () => LOSER_JUDGE });
+    const outcome = await run.start(target({ nodes, panoramas: [] }));
+    expect(outcome.kind).toBe('built');
+    const [m] = sentNodes(h, 'voxel');
+    expect(m!.points).toBe(2);
+    expect([...m!.positions]).toEqual([5, 0, 0, 6, 0, 0]);
+    expect([...m!.colors!]).toEqual([11, 100, 200, 13, 100, 200]);
+    expect(run.probe()?.readPoints).toBe(2);
+  });
+});
+
+describe('UT-9881 重なりの整理が切(判定が無い・null)なら、点は全部渡る', () => {
+  it.each([
+    ['判定の口が無い', undefined],
+    ['判定が null', () => null],
+  ])('%s', async (_name, overlapJudge) => {
+    const nodes = [overlapNode()];
+    const h = harness({ nodes });
+    const run = new MeshRun({ ...h.deps, ...(overlapJudge === undefined ? {} : { overlapJudge }) });
+    await run.start(target({ nodes, panoramas: [] }));
+    const [m] = sentNodes(h, 'voxel');
+    expect(m!.points).toBe(4);
+    expect(m!.positions).toHaveLength(12);
+    expect(run.probe()?.readPoints).toBe(4);
+  });
+});
+
+describe('UT-9882 表示が保持しているノードを使うときも、負けの点は除かれる(色の並びとそろう)', () => {
+  it('保持のノードの位置と色から負けの 2 点が除かれ、保持の元の配列は変わらない', async () => {
+    const nodes = [overlapNode()];
+    const held = { positions: nodes[0]!.positions, colors: nodes[0]!.colors };
+    const reader = readerDeps(nodes, { retained: () => ({ positions: held.positions, indices: null }) });
+    const h = harness({ nodes, reader, retainedColors: () => held.colors });
+    const run = new MeshRun({ ...h.deps, overlapJudge: () => LOSER_JUDGE });
+    await run.start(target({ nodes, panoramas: [] }));
+    const [m] = sentNodes(h, 'voxel');
+    expect(m!.points).toBe(2);
+    expect([...m!.colors!]).toEqual([11, 100, 200, 13, 100, 200]);
+    expect(held.positions).toHaveLength(12);
+    expect(held.colors).toHaveLength(12);
+  });
+});
+
+describe('UT-9883 パノラマの奥行きを点群から補うときの点(depth)からも、負けの点は除かれる', () => {
+  it('depth のノードは位置だけ(色なし)で、負けの 2 点が除かれる', async () => {
+    const nodes = [overlapNode()];
+    const h = harness({ nodes });
+    const run = new MeshRun({ ...h.deps, overlapJudge: () => LOSER_JUDGE });
+    const outcome = await run.start(target({ nodes, panoramas: panoramas(1), plan: PLAN_ALL }));
+    expect(outcome.kind).toBe('built');
+    const depth = sentNodes(h, 'depth');
+    expect(depth.length).toBeGreaterThan(0);
+    for (const m of depth) {
+      expect(m.colors).toBeNull();
+      expect(m.points).toBe(2);
+      expect([...m.positions]).toEqual([5, 0, 0, 6, 0, 0]);
+    }
   });
 });
