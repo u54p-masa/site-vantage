@@ -160,6 +160,8 @@ export class PlateRun {
   readonly #deps: PlateRunDeps;
   readonly #input: PlateRunInput;
   readonly #abort = new AbortController();
+  /** 実行の初めに 1 回取った重なりの判定(実行の間は同じ表を使う。詳細設計 §72.10.5)。 */
+  #judge: OverlapJudge | null = null;
   readonly #setTimer: (fn: () => void, ms: number) => () => void;
   readonly #limits: PlateLimits;
   #state: PlateRunState = 'preparing';
@@ -303,6 +305,7 @@ export class PlateRun {
   }
 
   async #run(): Promise<PlateRunOutcome> {
+    this.#judge = this.#deps.overlapJudge?.() ?? null;
     const input = this.#input;
     const bridge = this.#deps.bridge;
     this.#set('preparing', 'prepare');
@@ -658,7 +661,7 @@ export class PlateRun {
         sink: (read) => {
           if (this.#signal.aborted || this.#worker === null) return Promise.resolve(false);
           // 重なりの整理が入のとき、負けの点は描かれないので位置の推定にも渡さない(元の番号は保つ)。
-          const node = withoutOverlapLosers(read, sources[read.dataset]!, this.#deps.overlapJudge?.() ?? null);
+          const node = withoutOverlapLosers(read, sources[read.dataset]!, this.#judge);
           const transfer: ArrayBuffer[] = [node.positions.buffer as ArrayBuffer];
           if (node.indices !== null && node.indices.buffer !== node.positions.buffer) transfer.push(node.indices.buffer as ArrayBuffer);
           this.#post({ type: 'node', generation, dataset: sources[node.dataset]!.id, name: node.name, nodeMin: node.nodeMin, positions: node.positions, indices: node.indices }, transfer);

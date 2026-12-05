@@ -735,3 +735,15 @@ describe('UT-9876 重なりの整理が切(判定の口が無い・null)なら�
     expect(nodes[0]!.indices).toBeNull();
   });
 });
+
+describe('UT-9930 BIM は重なりの判定を実行の初めに 1 回だけ取り、実行の間は同じ判定を使う', () => {
+  it('判定の口は 1 回だけ呼ばれ、2 つ目のノードも最初の判定で負けの点が除かれる', async () => {
+    let calls = 0;
+    const t = setup(names(2), { log: { xs: [0.2, 5.0, 0.8, 6.0] }, overlapJudge: () => (++calls === 1 ? LOSER_JUDGE : null) });
+    expect((await t.run.start()).kind).toBe('committed');
+    const nodes = t.workers[0]!.sent.filter((m): m is Extract<BimWorkerRequest, { type: 'node' }> => m.type === 'node');
+    expect(nodes).toHaveLength(2);
+    expect(calls).toBe(1);
+    for (const m of nodes) expect(m.points).toBe(2);
+  });
+});

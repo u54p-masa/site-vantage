@@ -327,6 +327,66 @@ cases:
     implemented: true
     input: "UT-9880 のノード、パノラマ 1 枚、全部の段を流す計画と負けの判定で実行"
     expected: "結果は built。depth のノードは 1 件以上で、どれも色が null・points 2・位置 x = 5・6"
+  - id: UT-9930
+    type: blackbox
+    title: "BIMは重なりの判定を実行の初めに 1 回だけ取り、実行の間は同じ判定を使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/bim/bim-run.ts の BimRun(start・#sink)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/bim/bim-run.test.ts
+    implemented: true
+    input: "2 つのノードを読む実行。判定の口は 1 回目だけ負けの判定(UT-9880 の 4 点のうち 2 点が負け)を返し、2 回目からは null を返す"
+    expected: "判定の口の呼び出しは 1 回。どのノードも最初の判定で負けの 2 点が除かれる(途中で判定が替わらない)"
+  - id: UT-9931
+    type: blackbox
+    title: "AI のラベル付けは重なりの判定を実行の初めに 1 回だけ取り、実行の間は同じ判定を使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/ai/ai-run.ts の AiRun(#run・#reader の sink)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/ai/ai-run.test.ts
+    implemented: true
+    input: "2 つの対象(読みの組が 2 つ)を読む実行。判定の口は 1 回目だけ負けの判定(UT-9880 の 4 点のうち 2 点が負け)を返し、2 回目からは null を返す"
+    expected: "判定の口の呼び出しは 1 回。どのノードも最初の判定で負けの 2 点が除かれる(途中で判定が替わらない)"
+  - id: UT-9932
+    type: blackbox
+    title: "プレートは重なりの判定を実行の初めに 1 回だけ取り、実行の間は同じ判定を使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/plates/plate-run.ts の PlateRun(#run・#reader の sink)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/plates/plate-run.test.ts
+    implemented: true
+    input: "2 つの対象(読みの組が 2 つ)を読む実行。判定の口は 1 回目だけ負けの判定(UT-9880 の 4 点のうち 2 点が負け)を返し、2 回目からは null を返す"
+    expected: "判定の口の呼び出しは 1 回。どのノードも最初の判定で負けの 2 点が除かれる(途中で判定が替わらない)"
+  - id: UT-9933
+    type: blackbox
+    title: "メッシュ化は重なりの判定を実行の初めに 1 回だけ取り、実行の間は同じ判定を使う"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-run.ts の MeshRun(start・#withoutLosers)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/mesh/mesh-run.test.ts
+    implemented: true
+    input: "UT-9880 のノード 2 つを読む実行。判定の口は 1 回目だけ負けの判定(UT-9880 の 4 点のうち 2 点が負け)を返し、2 回目からは null を返す"
+    expected: "判定の口の呼び出しは 1 回。どのノードも最初の判定で負けの 2 点が除かれる(途中で判定が替わらない)"
+  - id: UT-9934
+    type: blackbox
+    title: "重なりの整理が入でも、メッシュ化の読みの段の進みは読んだ点(負けを含む)を数えて 1 に届く"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh/mesh-run.ts の MeshRun(#sink・#readRatio)"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/mesh/mesh-run.test.ts
+    implemented: true
+    input: "UT-9880 のノード 1 つ(4 点のうち 2 点が負け)、パノラマなし、負けの判定で実行。changed のたびに progress().ratio を集める"
+    expected: "最初の changed(読みの段のノードを渡した直後)の ratio が 1。読んだ点の数(probe().readPoints)は除いた後の 2 のまま"
   - id: UT-9890
     type: blackbox
     title: "siteDbPath は bundle の記録の鍵を受ける"

@@ -396,8 +396,8 @@ const LOSER_JUDGE: OverlapJudge = {
 };
 
 /** 読んだノードの点を x = 0.2・5.0・0.8・6.0 の 4 点にして実行し、ラベルの worker へ渡った node の通知を返す。 */
-async function aiNodesWithFourPoints(overlapJudge: (() => OverlapJudge | null) | undefined): Promise<Extract<LabelRequest, { type: 'node' }>[]> {
-  const h = runHarness({ targets: [target(11)] });
+async function aiNodesWithFourPoints(overlapJudge: (() => OverlapJudge | null) | undefined, targets = [target(11)]): Promise<Extract<LabelRequest, { type: 'node' }>[]> {
+  const h = runHarness({ targets });
   const xs = [0.2, 5.0, 0.8, 6.0];
   const reader = { ...h.deps.reader, decode: () => Promise.resolve(ok({ points: 4, positions: new Float32Array(xs.flatMap((x) => [x, 0, 0])), colors: new Uint8Array(0), indices: null })) };
   const outcome = await new AiRun({ ...h.deps, reader, ...(overlapJudge === undefined ? {} : { overlapJudge }) }, h.input).run();
@@ -427,5 +427,15 @@ describe('UT-9878 重なりの整理が切(判定の口が無い・null)なら�
       expect(m.positions).toHaveLength(12);
       expect(m.indices).toBeNull();
     }
+  });
+});
+
+describe('UT-9931 AI のラベル付けは重なりの判定を実行の初めに 1 回だけ取り、実行の間は同じ判定を使う', () => {
+  it('判定の口は 1 回だけ呼ばれ、どのノードも最初の判定で負けの点が除かれる', async () => {
+    let calls = 0;
+    const nodes = await aiNodesWithFourPoints(() => (++calls === 1 ? LOSER_JUDGE : null), [target(11), target(12, 5)]);
+    expect(nodes.length).toBeGreaterThan(1);
+    expect(calls).toBe(1);
+    for (const m of nodes) expect([...m.positions]).toEqual([5, 0, 0, 6, 0, 0]);
   });
 });

@@ -153,6 +153,8 @@ export class BimRun {
   readonly #setTimer: (fn: () => void, ms: number) => () => void;
   readonly #createReader: BimReaderFactory;
   #abort = new AbortController();
+  /** 実行の初めに 1 回取った重なりの判定(実行の間は同じ表を使う。詳細設計 §72.10.5)。 */
+  #judge: OverlapJudge | null = null;
   #generation = 0;
   #state: BimRunState = 'estimating';
   #stage: BimRunStage = 'read';
@@ -232,6 +234,7 @@ export class BimRun {
   /** 見積もりから始める。読み込みの失敗の後にもう一度呼ぶとやり直す。 */
   async start(): Promise<BimRunOutcome> {
     this.#reset();
+    this.#judge = this.#deps.overlapJudge?.() ?? null;
     const input = this.#input;
     try {
       // 1. 見積もり。
@@ -586,7 +589,7 @@ export class BimRun {
   async #sink(read: FullResNode): Promise<boolean> {
     if (this.#cancelled || this.#workerFailure !== null || this.#state === 'failed') return false;
     const source = this.#input.sources[read.dataset]!;
-    const node = withoutOverlapLosers(read, source, this.#deps.overlapJudge?.() ?? null);
+    const node = withoutOverlapLosers(read, source, this.#judge);
     const labels = this.nodeLabels(source.id, node.name);
     const ack = new Promise<void>((resolve, reject) => this.#acks.push({ resolve, reject }));
     const transfer: Transferable[] = [node.positions.buffer as ArrayBuffer];

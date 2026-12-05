@@ -170,12 +170,16 @@ export class MeshRun {
   readonly #setTimer: (fn: () => void, ms: number) => () => void;
   readonly #createReader: MeshReaderFactory;
   readonly #abort = new AbortController();
+  /** 実行の初めに 1 回取った重なりの判定(実行の間は同じ表を使う。詳細設計 §72.10.5)。 */
+  #judge: OverlapJudge | null = null;
   #target: MeshRunTarget | null = null;
   #state: MeshRunState = 'reading';
   #stage: MeshProgressStage = 'read';
   #ratio = 0;
   #detail: number | undefined;
   #readPoints = 0;
+  /** 読みの段の進みの分子。重なりの整理で除いた点も数える(見積もりは除く前の点で立てるため。除いた後の数は #readPoints)。 */
+  #readSeen = 0;
   #prepared = 0;
   #skipped = 0;
   #representatives = 0;
@@ -244,6 +248,7 @@ export class MeshRun {
 
   async start(target: MeshRunTarget): Promise<MeshRunOutcome> {
     this.#target = target;
+    this.#judge = this.#deps.overlapJudge?.() ?? null;
     this.#startedAt = Date.now();
     try {
       this.#startWorker(target);
@@ -352,7 +357,7 @@ export class MeshRun {
 
   #readRatio(target: MeshRunTarget): void {
     if (this.#stage !== 'read') return;
-    const points = target.estimate > 0 ? Math.min(1, this.#readPoints / target.estimate) : 1;
+    const points = target.estimate > 0 ? Math.min(1, this.#readSeen / target.estimate) : 1;
     const panos = target.panoramas.length > 0 ? (this.#prepared + this.#skipped) / target.panoramas.length : 1;
     this.#ratio = (points + panos) / 2;
     this.#deps.changed?.();
@@ -508,6 +513,7 @@ export class MeshRun {
     await this.#step(ack);
     if (to === 'voxel') {
       this.#readPoints += points;
+      this.#readSeen += node.points;
       this.#readRatio(target);
     }
     return true;
@@ -515,7 +521,7 @@ export class MeshRun {
 
   /** 重なりの整理が入のとき、負けの点を位置・色から除く(volume/overlap-drop の共通の処理。判定が無い・負けが無ければそのまま)。 */
   #withoutLosers(source: FullResSource, node: FullResNode, colors: Uint8Array | null): { positions: Float32Array; colors: Uint8Array | null; points: number } {
-    const kept = withoutOverlapLosers({ ...node, colors }, source, this.#deps.overlapJudge?.() ?? null);
+    const kept = withoutOverlapLosers({ ...node, colors }, source, this.#judge);
     return { positions: kept.positions, colors: kept.colors ?? null, points: kept.points };
   }
 
