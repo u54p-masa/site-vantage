@@ -545,6 +545,7 @@ export const appConfig: ApplicationConfig = {
         const confirm = inject(ConfirmRequests);
         const i18n = inject(I18nService);
         const instances = inject(InstanceService);
+        const overlap = inject(CloudOverlapService);
         let requestId = 1;
         const service = new AiLabelService({
           bridge: api,
@@ -571,6 +572,8 @@ export const appConfig: ApplicationConfig = {
                       signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
                     }),
                 },
+                // 重なりの整理が入のとき、写しに渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
+                overlapJudge: () => (overlap.enabled() ? overlap.judge() : null),
                 createWorker: () => new Worker(new URL('./ai/label.worker.ts', import.meta.url), { type: 'module' }),
                 workRoot: () => navigator.storage.getDirectory(),
                 zip: streamZip,
@@ -691,6 +694,7 @@ export const appConfig: ApplicationConfig = {
         const crop = inject(CropService);
         const dollhouse = inject(DollhouseService);
         const aiLabel = inject(AiLabelService);
+        const overlap = inject(CloudOverlapService);
         const confirm = inject(ConfirmRequests);
         const i18n = inject(I18nService);
         const instances = inject(InstanceService);
@@ -723,6 +727,8 @@ export const appConfig: ApplicationConfig = {
               {
                 bridge: api,
                 reader: readerDeps(view),
+                // 重なりの整理が入のとき、当てはめに渡す点から負けの点を除く判定(統合の手順 6 の設計 §5.2)。
+                overlapJudge: () => (overlap.enabled() ? overlap.judge() : null),
                 zip: streamZip,
                 createWorker: () => new Worker(new URL('./bim/bim.worker.ts', import.meta.url), { type: 'module' }),
                 newRequestId: () => crypto.randomUUID(),

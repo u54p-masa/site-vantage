@@ -136,6 +136,24 @@ describe('UT-9290 listDatasets は 1 件。openDataset は解凍が済んでか�
   });
 });
 
+describe('UT-9874 点群の metadata.json の probe・fetchTo は要約の中身を返す(点群の版の求めが読む。統合の手順 6 の設計 §5.4)', () => {
+  it('大きさ・範囲の読み・外の範囲(invalid)・点群の無いデータセット(notFound)', async () => {
+    const { session } = await openSession();
+    const metadata = file('cloud/metadata.json');
+    const ref = { prefixPath: 'cloud/metadata.json' };
+    expect(await session.probe(1, ref)).toEqual({ size: metadata.length, etag: null });
+    const whole = collect();
+    const got = await session.fetchTo(1, ref, 0, metadata.length, whole, signal());
+    expect(whole.bytes()).toEqual(metadata);
+    expect(got).toEqual({ length: metadata.length, sha256: createHash('sha256').update(metadata).digest('hex'), etag: null, total: metadata.length });
+    const part = collect();
+    await session.fetchTo(1, ref, 2, 5, part, signal());
+    expect(part.bytes()).toEqual(metadata.subarray(2, 7));
+    expect(await kindOf(session.fetchTo(1, ref, 0, metadata.length + 1, collect(), signal()))).toBe('invalid');
+    expect(await kindOf(session.probe(2, ref))).toBe('notFound');
+  }, T.timeout);
+});
+
 describe('UT-9290(続き)点群の無いデータセット', () => {
   it('openDataset と点群の読みは invalidArgument、グリッドマップも無い。close は読み取りプロセスを 1 度だけ閉じる', async () => {
     const reader = { read: vi.fn(), close: vi.fn(), topView: vi.fn() };

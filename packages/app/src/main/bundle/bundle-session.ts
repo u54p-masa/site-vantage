@@ -19,6 +19,8 @@ import type { BundleFileRef, BundleSummary, BundleSummaryDataset, TopViewFiles }
 
 /** グリッドマップの画像の、データセットの下のパス(§72.5.3)。置き方は gridmapYamlPath(GRIDMAP_PATH)。 */
 export const GRIDMAP_PATH = 'maps/map.2cm.png';
+/** 点群の metadata.json の DataRef の prefixPath(点群の版の求め。cloud-version.ts の FILES と同じ)。 */
+const CLOUD_METADATA_PATH = 'cloud/metadata.json';
 
 export interface BundleSessionDeps {
   readonly handle: number;
@@ -252,8 +254,16 @@ export class BundleSession implements SiteSource {
     return { file: { kind: 'tiledMap', map }, size: entry.size };
   }
 
+  /** 点群の metadata.json(要約が中身を持つ。点群の版の求めが読む。統合の手順 6 の設計 §5.4)。該当しなければ null。 */
+  #cloudMetadata(datasetId: number, ref: DataRef): Uint8Array | null {
+    if (!('prefixPath' in ref) || ref.prefixPath !== CLOUD_METADATA_PATH || !Number.isSafeInteger(datasetId)) return null;
+    return this.#deps.summary.datasets[datasetId - 1]?.cloud?.metadata ?? null;
+  }
+
   async probe(datasetId: number, ref: DataRef): Promise<FileProbe> {
     this.#checkOpen();
+    const metadata = this.#cloudMetadata(datasetId, ref);
+    if (metadata !== null) return { size: metadata.byteLength, etag: null };
     if (this.#isTopView(datasetId, ref)) {
       try {
         return { size: (await this.#topViewFile(datasetId, ref.prefixPath, this.#abort.signal)).byteLength, etag: null };
@@ -267,6 +277,14 @@ export class BundleSession implements SiteSource {
   async fetchTo(datasetId: number, ref: DataRef, offset: number, size: number, sink: ByteSink, signal: AbortSignal): Promise<FetchedRange> {
     this.#checkOpen();
     const joined = AbortSignal.any([this.#abort.signal, signal]);
+    const metadata = this.#cloudMetadata(datasetId, ref);
+    if (metadata !== null) {
+      if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(size) || offset < 0 || size < 0 || offset + size > metadata.byteLength) throw new IvionError('invalid');
+      await sink.reset();
+      const bytes = metadata.subarray(offset, offset + size);
+      await sink.write(bytes);
+      return { length: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex'), etag: null, total: metadata.byteLength };
+    }
     if (this.#isTopView(datasetId, ref)) {
       try {
         if (ref.prefixPath !== GRIDMAP_PATH && ref.prefixPath !== gridmapYamlPath(GRIDMAP_PATH)) throw new IvionError('notFound');

@@ -12,6 +12,8 @@ import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { decodeLabelPoints, type LabelZip } from '../../shared/label-codec.ts';
 import type { Vec3 } from '../../shared/node-box.ts';
 import type { ResultError } from '../../shared/result.ts';
+import { withoutOverlapLosers } from '../volume/overlap-drop.ts';
+import type { OverlapJudge } from '../view/cloud-overlap.ts';
 import { FullResReader, ReadFailure, type FullResDeps, type FullResNode, type FullResOptions, type FullResSource, type NodeFilter, type PlannedNode } from '../volume/full-res-reader.ts';
 import { objectProgress } from './bim-object-progress.ts';
 import type { BimNodeLabel, BimWorkerReply, BimWorkerRequest } from './bim-protocol.ts';
@@ -33,6 +35,8 @@ export type BimReaderFactory = (sources: readonly FullResSource[], filter: NodeF
 export interface BimRunDeps {
   readonly bridge: BimRunBridge;
   readonly reader: BimRunReaderDeps;
+  /** 重なりの整理が入のときの勝ち負けの判定(bundle だけ。無い・切なら null)。入のとき、負けの点は当てはめに渡さない(統合の手順 6 の設計 §5.2)。 */
+  overlapJudge?(): OverlapJudge | null;
   readonly zip: LabelZip;
   /** 実行ごとに 1 本。終われば terminate。 */
   createWorker(): BimWorkerPort;
@@ -579,9 +583,10 @@ export class BimRun {
     };
   }
 
-  async #sink(node: FullResNode): Promise<boolean> {
+  async #sink(read: FullResNode): Promise<boolean> {
     if (this.#cancelled || this.#workerFailure !== null || this.#state === 'failed') return false;
-    const source = this.#input.sources[node.dataset]!;
+    const source = this.#input.sources[read.dataset]!;
+    const node = withoutOverlapLosers(read, source, this.#deps.overlapJudge?.() ?? null);
     const labels = this.nodeLabels(source.id, node.name);
     const ack = new Promise<void>((resolve, reject) => this.#acks.push({ resolve, reject }));
     const transfer: Transferable[] = [node.positions.buffer as ArrayBuffer];

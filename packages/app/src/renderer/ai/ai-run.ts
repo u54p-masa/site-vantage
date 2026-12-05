@@ -8,6 +8,8 @@ import type { AffineMatrix12 } from '../../shared/bridge-api.ts';
 import { encodeLabelPoints, type LabelZip } from '../../shared/label-codec.ts';
 import type { AiRunProbe } from '../../shared/test-probe.ts';
 import type { ErrorKind, Result, ResultError } from '../../shared/result.ts';
+import { withoutOverlapLosers } from '../volume/overlap-drop.ts';
+import type { OverlapJudge } from '../view/cloud-overlap.ts';
 import { FullResReader, failureOf, sphereFilter, type FullResDeps, type FullResSource, type PlannedNode } from '../volume/full-res-reader.ts';
 import { HELD_BYTES_PER_POINT } from './label-core.ts';
 import { DEFAULT_LABEL_LIMITS, type LabelLimits, type LabelNodeRef, type LabelRequest, type LabelResponse, type LabelResult } from './label-protocol.ts';
@@ -28,6 +30,8 @@ export type AiRunReaderDeps = Omit<FullResDeps, 'sink' | 'progress'>;
 export interface AiRunDeps {
   readonly bridge: AiRunBridge;
   readonly reader: AiRunReaderDeps;
+  /** 重なりの整理が入のときの勝ち負けの判定(bundle だけ。無い・切なら null)。入のとき、負けの点は写しに渡さない(統合の手順 6 の設計 §5.2)。 */
+  overlapJudge?(): OverlapJudge | null;
   /** 実行ごとに 1 本作り、終われば terminate する。 */
   createWorker(): LabelWorkerPort;
   /** 作業の置き場の根(OPFS)。 */
@@ -558,8 +562,9 @@ export class AiRun {
       sphereFilter(center, radius),
       {
         ...this.#deps.reader,
-        sink: (node) => {
+        sink: (read) => {
           if (this.#signal.aborted || this.#worker === null) return Promise.resolve(false);
+          const node = withoutOverlapLosers(read, sources[read.dataset]!, this.#deps.overlapJudge?.() ?? null);
           const transfer: ArrayBuffer[] = [node.positions.buffer as ArrayBuffer];
           if (node.indices !== null && node.indices.buffer !== node.positions.buffer) transfer.push(node.indices.buffer as ArrayBuffer);
           this.#post({ type: 'node', generation, dataset: sources[node.dataset]!.id, name: node.name, nodeMin: node.nodeMin, positions: node.positions, indices: node.indices }, transfer);
