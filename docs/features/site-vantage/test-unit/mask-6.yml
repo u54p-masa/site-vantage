@@ -3,7 +3,7 @@
 # タスク 6 の続き(UT-9596〜UT-9596): 当たる範囲の重ね表示(§73.15)。
 # タスク 7(UT-9597〜UT-9622): 点群のプレビュー(§73.16)と、パノラマのプレビュー・重ね表示の取りやめの後の 1 回の頼み直し(§73.14.4・§73.15.2)。
 # 全体のレビューの直し(UT-9623〜UT-9639): 子の行の確かめ・重ね表示の大きさ・失敗の印・頼む条件・点群の印の外し・機能をまたぐ sync(§73.12〜§73.16)。
-# 統合の残りの直し(UT-10000〜UT-10009): 応えないヘルパーの時間切れ・unavailable からの「もう一度試す」・「数え中…」の出し方・ok の無い res・同じ id の区画・
+# 統合の残りの直し(UT-10000〜UT-10009。UT-10001 は欠番): unavailable からの「もう一度試す」・「数え中…」の出し方・ok の無い res・同じ id の区画・
 # 形の崩れた viewPano・型付きの配列の守り・送る前の確かめで断ったときのプレビューの覚え(§73.12〜§73.16)、E2E の子プロセスの探し方(§73.17.1)。
 cases:
   - id: UT-9596
@@ -546,18 +546,6 @@ cases:
     implemented: true
     input: "ready の後に overlay と preview を送り、overlay へ ok の無い res、preview へ ok が文字列の res"
     expected: "2 つとも INTERNAL。状態は ready のまま"
-  - id: UT-10001
-    type: blackbox
-    title: "起こしてから ready までと、急ぐ頼み(overlay・preview・cloudPreview)の応えの無い間に時間切れを置き、過ぎたら子を SIGKILL して落ちたと数える"
-    origin: agent
-    status: active
-    priority: high
-    target: "src/main/mask/service-host.ts の MaskServiceHost(#spawn・#armUrgent)"
-    design_ref: "detailed-design.md §73.12.3"
-    spec_file: packages/app/test/main/mask/service-host.test.ts
-    implemented: true
-    input: "偽の時計。a. ready を書かない子 b. overlay の応えの 10 ms 前に cloudPreview を足し、overlay に応えた後は応えない c. 数え上げだけを待つ・overlay を取り消した後"
-    expected: "a. MASK_SERVICE_READY_TIMEOUT_MS の 1 ms 前は kill せず、ちょうどで SIGKILL。起こし直した子は ready の後に時間が過ぎても kill されず、overlay の応えが届く b. overlay の応えから MASK_SERVICE_URGENT_TIMEOUT_MS で SIGKILL(1 ms 前は kill しない)。起こし直した子へ cloudPreview を送り直す c. 3 倍の時間が過ぎても kill しない"
   - id: UT-10002
     type: blackbox
     title: "retry() は unavailable のときも idle に戻し、次の頼みで locate() を確かめ直す"
@@ -578,7 +566,7 @@ cases:
     priority: high
     target: "src/renderer/services/mask-preview.service.ts の MaskPreviewService(block・retry)、src/renderer/services/mask.service.ts の MaskService(toolsFailed・retryTools)、src/renderer/app/mask-panel.ts の原文"
     design_ref: "detailed-design.md §73.13.2・§73.13.3"
-    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts・test/renderer/services/mask.service.test.ts・test/renderer/app/mask-panel.test.ts
+    spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts・packages/app/test/renderer/services/mask.service.test.ts・packages/app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: "a. tools が null で toolsFailed を偽→真にして retry b. ヘルパーの unavailable の知らせの後に retry、idle の知らせと時計 c. maskTools が Result の失敗 → reject → 成功の順で、retryTools を 2 回、確かめ終えた後と mask 偽のサイトで retryTools d. 区画の部品の原文と辞書"
     expected: "a. 偽の間は block が null、真で unavailable。retry は retryTools を 1 回呼び、maskServiceRetry を呼ばない b. block は unavailable、retry で maskServiceRetry(7)、idle で block が null に戻り数え上げを頼む c. toolsFailed は失敗・reject の後に真、成功で偽になり tools は { ok: true }。maskTools は 3 回で、終えた後・mask 偽では引かない d. 知らせの文言は stopped なら mask.service.stopped、ほかは mask.service.unavailable。ja・en に mask.service.unavailable がある"
@@ -590,7 +578,7 @@ cases:
     priority: high
     target: "src/renderer/app/mask-count-ui.ts の maskCountText、src/renderer/services/mask-preview.service.ts の MaskPreviewService.countRunning、src/renderer/app/mask-panel.ts の countText"
     design_ref: "detailed-design.md §73.13.2・§73.13.3"
-    spec_file: packages/app/test/renderer/app/mask-count-ui.test.ts・test/renderer/services/mask-preview.service.test.ts・test/renderer/app/mask-panel.test.ts
+    spec_file: packages/app/test/renderer/app/mask-count-ui.test.ts・packages/app/test/renderer/services/mask-preview.service.test.ts・packages/app/test/renderer/app/mask-panel.test.ts
     implemented: true
     input: "a. maskCountText に数の無い・数えている・失敗と running の真偽 b. 道具の確かめの前に区画を開き、道具が通る・時計・応え・新しい区画・区画を閉じる c. 区画の部品で数の無い行の countRunning を偽・真"
     expected: "a. 数が無く running 偽は mask.count.blocked、真は mask.count.waiting。数と失敗は running によらない b. countRunning は確かめの前は偽、間引きと応えを待つ間は真、応えの後は偽、新しい区画で真、閉じると偽 c. 偽は mask.count.blocked、真は mask.count.waiting"
@@ -632,7 +620,7 @@ cases:
     expected: "a. 2 のべきだけ真 b. 2^40 は配列を作らずに invalid、2 は [1, 2]"
   - id: UT-10008
     type: blackbox
-    title: "preview: 送る前の確かめで断ったときも、その地点の前の覚えを捨てる。host.preview が同期に投げても今の頼みを残さず invalid"
+    title: "preview: 送る前の確かめで断ったときも、その地点の前の覚えを捨てる。同じ地点の待っている頼みは取り消す。host.preview が同期に投げても今の頼みを残さず invalid"
     origin: agent
     status: active
     priority: normal
@@ -640,11 +628,11 @@ cases:
     design_ref: "detailed-design.md §73.14.1"
     spec_file: packages/app/test/main/mask/service-backend.test.ts
     implemented: true
-    input: "a. Q のプレビューを覚えた後、P の形の読めない区画・Q の id の無い 2D のマスク・(覚え直して)Q の形の読めない区画 b. host.preview を同期に投げるものに替えて頼み、戻して previewClear と次の頼み"
-    expected: "a. どれも invalidArgument。P の断りでは Q の覚えが残り、Q の断りでは捨てる b. invalid。previewClear は null で、前の頼みの取り消しは 1 回のまま。次の頼みは changed 1"
+    input: "a. Q のプレビューを覚えた後、P の形の読めない区画・Q の id の無い 2D のマスク・(覚え直して)Q の形の読めない区画 b. host.preview を同期に投げるものに替えて頼み、戻して previewClear と次の頼み c. Q の頼みを待つ間に P・Q の形の読めない区画で頼み、待っていた頼みに後から応える"
+    expected: "a. どれも invalidArgument。P の断りでは Q の覚えが残り、Q の断りでは捨てる b. invalid。previewClear は null で、前の頼みの取り消しは 1 回のまま。次の頼みは changed 1 c. P の断りでは取り消さず、Q の断りで 1 回取り消す。待っていた頼みは aborted で、Q の覚えは null のまま"
   - id: UT-10009
     type: blackbox
-    title: "E2E の子プロセスの探し方(e2e/support/processes.ts): PowerShell の Win32_Process の JSON と pgrep の出力を読み、Windows のパスを逃がした型はそのパスだけに合う"
+    title: "E2E の子プロセスの探し方(e2e/support/processes.ts): PowerShell の Win32_Process の JSON と pgrep の出力を読み、Windows の問い合わせの失敗・0 件は投げ、型は大文字と小文字を区別しない"
     origin: agent
     status: active
     priority: normal
@@ -652,5 +640,5 @@ cases:
     design_ref: "detailed-design.md §73.17.1"
     spec_file: packages/app/test/e2e-support/processes.test.ts
     implemented: true
-    input: "a. CommandLine が null・ProcessId が文字列・ParentProcessId と CommandLine の無い行を含む配列、1 件のオブジェクト、空白だけ b. 空白と括弧を含む Windows のパスを escapeRe した型 c. pgrep の出力、Linux で合うものの無い型"
-    expected: "a. 整数の ProcessId の行だけを { pid, ppid, command } にし(null・無い CommandLine は空の文字、無い ParentProcessId は 0)、1 件は 1 行、空白は 0 行 b. そのパスのコマンドラインに合い、別のパスには合わない c. [12, 345]、合うもの無しは空"
+    input: "a. CommandLine が null・ProcessId が文字列・ParentProcessId と CommandLine の無い行を含む配列、1 件のオブジェクト、BOM 付きの PowerShell 5.1 の {value, Count} の包み、空白だけ、JSON でない出力 b. 命令を差し替えた win32: 小文字のパスの型、合わない型、命令の失敗(時間切れ)、空の出力、[]、JSON でない出力 c. 空白と括弧を含む Windows のパスを escapeRe した型 d. pgrep の出力、Linux で合うものの無い型、差し替えた pgrep の出力(この試験の pid を含む)と失敗"
+    expected: "a. 整数の ProcessId の行だけを { pid, ppid, command } にし(null・無い CommandLine は空の文字、無い ParentProcessId は 0)、1 件・包みは中身の行、空白は 0 行、JSON でなければ SyntaxError b. powershell.exe を -NoProfile -NonInteractive -Command と UTF-8 に替える頭を付けた命令で呼び、大文字の違うパスにも合って [1200]、合わない型は空。失敗はその誤り、空と [] は「1 つも読めなかった」、JSON でなければ SyntaxError で投げる c. そのパスのコマンドラインに合い、別のパスには合わない d. [12, 345]、合うもの無しは空、この試験の pid を除いた [7]、pgrep の失敗は空"

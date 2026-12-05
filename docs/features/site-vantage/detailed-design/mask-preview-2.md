@@ -23,7 +23,7 @@ backend.panoPatches(handle, imageId): readonly ViewPanoPatch[] | null      // Vi
 // チャネル mask:preview(handle, imageId, volumes)・mask:preview-clear(handle)。橋の口 maskPreview・maskPreviewClear
 ```
 
-1. 守り: `imageId` が 0 以上の安全な整数でない・今の bundle の地点(`MaskBundle.panos`)に無い、区画が配列でない・`MASK_MAX_VOLUMES` を越える・`extras(handle)` が null は `invalidArgument`。区画は全部 `checkedVolumeKey`(§73.12.5)を通す(パノラマの方式が「なし」の区画も確かめる)。bundle でなければ `unsupported`、handle 違いは `invalidArgument`。どれもホストを作らない(UT-9551)。区画と 2D のマスクの確かめで断ったときは、その地点の前の覚えを捨ててから断る(ヘルパーの失敗と同じく、失敗の印の横に前の結果を残さない。別の地点の断りでは覚えを残す。UT-10008 a)。`host.preview` が同期に投げても、今の頼みを残さずに `invalid`(UT-10008 b)。
+1. 守り: `imageId` が 0 以上の安全な整数でない・今の bundle の地点(`MaskBundle.panos`)に無い、区画が配列でない・`MASK_MAX_VOLUMES` を越える・`extras(handle)` が null は `invalidArgument`。区画は全部 `checkedVolumeKey`(§73.12.5)を通す(パノラマの方式が「なし」の区画も確かめる)。bundle でなければ `unsupported`、handle 違いは `invalidArgument`。どれもホストを作らない(UT-9551)。区画と 2D のマスクの確かめで断ったときは、その地点の前の覚えを捨ててから断る(ヘルパーの失敗と同じく、失敗の印の横に前の結果を残さない。同じ地点の頼みを待っていれば取り消す(後から届く前の結果を覚え直さない)。別の地点の断りでは覚えも待っている頼みも残す。UT-10008 a・c)。`host.preview` が同期に投げても、今の頼みを残さずに `invalid`(UT-10008 b)。
 2. 書き出しの間は、ヘルパーへ送らずに `aborted`。覚えはそのまま(今の表示を保つ。統合の計画の Review Focus 2。UT-9554 c)。
 3. 前のプレビューの頼みを取り消す(前の頼みは `aborted`。Review Focus 4)。覚えが別の bundle・別の地点のものなら、ここで捨てる(1 地点ぶんだけ覚える。同じ地点なら、新しい応えが届くまで前の覚えを残す。UT-9553)。
 4. 送るもの: パノラマの方式が `none` でない区画、`extras.masks2d` のうち `target` がその地点(`{ dataset: フォルダ名, index }`)のもの、`extras.export`。区画も 2D のマスクも無ければヘルパーを起こさず、空の覚えにして `changed: 0`(UT-9552)。

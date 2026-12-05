@@ -52,7 +52,7 @@ main(台帳・ヘルパーへ渡す区画の鍵)とレンダラ(数の行・点�
 
 #### 73.12.3. ヘルパーのホスト(`MaskServiceHost`)
 
-開いた bundle ごとに 1 つ作る(作るのは §73.12.5 の `MaskServiceBackend`)。ヘルパーを 1 つまで持ち、4 つの頼みを中継する。差し替え(同じ種類の新しい頼みが来たら前のものを `ABORTED` にする)はヘルパーが決め、ホストは取り消しと応えを中継するだけ。頼みごとの時間切れは置かないが、応えないヘルパーから戻れるよう、起こしてから `ready` までと急ぐ頼みの応えの無い間に時間切れを置く(下の「時間切れ」)。
+開いた bundle ごとに 1 つ作る(作るのは §73.12.5 の `MaskServiceBackend`)。ヘルパーを 1 つまで持ち、4 つの頼みを中継する。差し替え(同じ種類の新しい頼みが来たら前のものを `ABORTED` にする)はヘルパーが決め、ホストは取り消しと応えを中継するだけ。頼みごとの時間切れは置かない(起こしてから `ready` までも置かない。`ready` は 2 つの worker が bundle を開き終えてから出るので、かかる時間が bundle の大きさに依る。急ぐ頼みも、点群のプレビューは bundle の全部の点を集めるので、大きな bundle では長くかかりうる。どちらも測った値が無い)。
 
 ```ts
 new MaskServiceHost({ locate, spawn, bundlePath, panos, onState, onCounted, env? })
@@ -89,11 +89,6 @@ host.retry() / host.shutdown() / host.state / host.ledger / host.pid・host.kill
 - 数が `MASK_SERVICE_MAX_CRASHES`(2)に達したら `stopped`。それ未満なら `starting` にして起こし直し、待っている頼みを新しい子へ送り直す。`count` は送るたびに台帳の残りで組み直し、残りが無ければ送らずに `null` で応える(UT-9510)。
 - `retry()`: `stopped` か `unavailable` のときだけ、落ちた数を 0 に戻して `idle` にする(子は起こさない。次の頼みで起こす・`locate()` を確かめ直す。レンダラは `unavailable` の間は頼まないので、「もう一度試す」でここへ戻す。UT-9509・UT-10002)。ほかの状態では何もしない。
 
-**時間切れ**(応えないヘルパーから戻る。統合の残りの直し)
-
-- 起こしてから `ready` まで: `MASK_SERVICE_READY_TIMEOUT_MS`(60 秒)の内に `ready` の行が来なければ、その子を `SIGKILL` する。`close` で落ちたと数え、起こし直す(2 回で `stopped`)。
-- 急ぐ頼み(`overlay`・`preview`・`cloudPreview`): 送った急ぐ頼み(取り消していないもの)が残っている間、`res` の行が `MASK_SERVICE_URGENT_TIMEOUT_MS`(60 秒)来なければ、その子を `SIGKILL` する(落ちたと数え、待っている頼みを新しい子へ送り直す)。時計は急ぐ頼みを送ったときに(動いていなければ)始め、`res` の行を受けるたびに測り直し、急ぐ頼みが無くなれば外す。`count` だけを待つ間は測らない(長い数え上げを止めない)。
-- 時計は子の終わり・`shutdown()` で外し、プロセスの終わりを引き留めない(`unref`)(UT-10001)。
 
 **頼みと応え**
 
@@ -261,7 +256,7 @@ type MaskCount =
 
 #### 73.13.3. 行の数とヘルパーの知らせ
 
-- `maskCountText(count, block, failed, running = true)`: `block` があれば `mask.count.blocked`(「—」)、`failed` なら `mask.count.failed`(「数えられません」)、数が無ければ、数え上げが動いている(`running`。区画の行と属性の欄は `countRunning()` を渡す)なら `mask.count.waiting`(「数え中…」)、動いていなければ `mask.count.blocked`(「—」。道具の確かめの前・数え上げを進めるものが無い間に「数え中…」を出し続けない。UT-10004 a)、`counting` は `mask.count.counting`(「数え中 {done} / {total}」)、`done` は写る地点が無ければ `mask.count.none`(「写らない」)、あれば `mask.count.found`(「写る {count} 枚」)。
+- `maskCountText(count, block, failed, running = true)`: `block` があれば `mask.count.blocked`(「—」)、`failed` なら `mask.count.failed`(「数えられません」)、数が無ければ、数え上げが動いている(`running`。区画の行と属性の欄は `countRunning()` を渡す)なら `mask.count.waiting`(「数え中…」)、動いていなければ `mask.count.blocked`(「—」。道具の確かめの前・区画を閉じた間・main が先に取りやめた数え上げの続きを待つ間に「数え中…」を出し続けない。このときは `block` が null なのでツールチップは出さない。UT-10004 a)、`counting` は `mask.count.counting`(「数え中 {done} / {total}」)、`done` は写る地点が無ければ `mask.count.none`(「写らない」)、あれば `mask.count.found`(「写る {count} 枚」)。
 - `maskCountNotes(count, block, failed, panorama)`: 添え書きの列。使えない・失敗でなく、読めなかった地点があれば `mask.count.unreadable`(「(読めないパノラマ {count} 枚)」。写らないと見分ける)、パノラマの方式が `none` なら `mask.count.panoramaNone`(「(パノラマ: なし)」)(UT-9544)。
 - 写る地点・読めない地点が 1 つのときは単数の鍵 `mask.count.foundOne`・`mask.count.unreadableOne` を使う(英語の「In 1 panorama」。辞書に複数形のしくみが無いため。UT-9635)。
 - 区画の行(`mask-panel.ts`): 2 行目の処理の要約(`mask-summary`)の下に `mask-count`(文言と添え書きを空白でつなぐ)。形の読めない行には出さない。ツールチップは `block` の理由(`mask.count.block.<理由>`。使えるなら無し)。

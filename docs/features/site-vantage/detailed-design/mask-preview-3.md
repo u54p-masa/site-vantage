@@ -16,7 +16,7 @@
 - 区画はケースの始めに隣の `.mask.json` へ書く(`projectOf(…)`)。パノラマの区画 PW は +x の壁(赤 (220, 40, 40))の一部を包み、パノラマはべた塗りの緑 `#00ff00`(3 つの地点のどれにも写る)。点群の区画 CW は赤い壁を丸ごと包み、点群は切り取り、パノラマは処理なし。
 - 画素はべた塗りの色で見る(見本の壁は単色で、ぼかし・モザイクを当てても色が変わらない)。点が消えたことは、描いた点の数(`drawnPoints`。シェーダが捨てる点も数に入る)でなく、写しの赤い画素の数で見る。
 - プレビューと数え上げは区画「マスク」を開いている間と、マスクの編集のセッションの間だけ動く(§73.13.2・§73.14.4)。画素を見る間は区画を開いたままにし、閉じるのは右パネルの別の区画を開くことで行う(右パネルを閉じると 3D ビューの幅が替わり、中央の画素が動くため)。
-- 前提は書き出しの E2E と同じ: リポジトリの `packages/cli/dist`(SiteVantage のビルドが作る)と、PATH の Node(22.18 以上)。ヘルパーの子は `e2e/support/processes.ts` の `processesMatching` で、型 `mask-service.*<そのケースの bundle の完全なパス>` で数える(ほかのセッションのヘルパーを数えない)。書き出しの子(`mask.spec.ts` の FT-5053・FT-5054)も同じ部品で型 `export.*<出力先の完全なパス>` で数える。Linux・macOS は `pgrep -f`、Windows は PowerShell の `Get-CimInstance Win32_Process` の `ProcessId`・`ParentProcessId`・`CommandLine` を JSON で読み、コマンドラインを正規表現で見る(親子の木でなくコマンドラインで探すのは、アプリを終えた後に親を失って残った子も数えるため。UT-10009)。
+- 前提は書き出しの E2E と同じ: リポジトリの `packages/cli/dist`(SiteVantage のビルドが作る)と、PATH の Node(22.18 以上)。ヘルパーの子は `e2e/support/processes.ts` の `processesMatching` で、型 `mask-service.*<そのケースの bundle の完全なパス>` で数える(ほかのセッションのヘルパーを数えない)。書き出しの子(`mask.spec.ts` の FT-5053・FT-5054)も同じ部品で型 `export.*<出力先の完全なパス>` で数える。Linux・macOS は `pgrep -f`、Windows は PowerShell の `Get-CimInstance Win32_Process` の `ProcessId`・`ParentProcessId`・`CommandLine` を JSON で読み(出力を UTF-8 にする頭を付け、30 秒で時間切れ。PowerShell 5.1 の `{ value, Count }` の包み・1 件のオブジェクト・BOM も読む)、コマンドラインを大文字と小文字を区別しない正規表現で見る。Windows の問い合わせの失敗と 0 件は投げる(空を返すと「子が残らない」の確かめが確かめずに通るため)。親子の木でなくコマンドラインで探すのは、アプリを終えた後に親を失って残った子も数えるため。Windows の枝はまだ実機で流していない(UT-10009 で命令を差し替えて確かめただけ)。
 
 #### 73.17.2. 試験の部品(`e2e/support/mask.ts`)
 
