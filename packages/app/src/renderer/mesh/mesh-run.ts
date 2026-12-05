@@ -250,6 +250,7 @@ export class MeshRun {
 
   async start(target: MeshRunTarget): Promise<MeshRunOutcome> {
     this.#target = target;
+    // options に明示された null は「重なりの整理は切」の意味で、deps の口を取り直さない(タイル化メッシュの全タイルを同じ判定にする)。
     this.#judge = this.#options.overlapJudge !== undefined ? this.#options.overlapJudge : (this.#deps.overlapJudge?.() ?? null);
     this.#startedAt = Date.now();
     try {

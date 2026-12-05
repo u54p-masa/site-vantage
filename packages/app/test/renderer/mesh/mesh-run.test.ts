@@ -699,12 +699,13 @@ describe('UT-9934 重なりの整理が入でも、読みの段の進みは読�
     const nodes = [overlapNode()];
     const h = harness({ nodes });
     const ratios: number[] = [];
-    // eslint-disable-next-line prefer-const
-    let run: MeshRun;
-    run = new MeshRun({ ...h.deps, overlapJudge: () => LOSER_JUDGE, changed: () => ratios.push(run.progress().ratio) });
-    await run.start(target({ nodes, panoramas: [] }));
-    expect(Math.max(...ratios.slice(0, 1))).toBe(1);
-    expect(run.probe()?.readPoints).toBe(2);
+    const holder: { run: MeshRun | null } = { run: null };
+    holder.run = new MeshRun({ ...h.deps, overlapJudge: () => LOSER_JUDGE, changed: () => ratios.push(holder.run!.progress().ratio) });
+    await holder.run.start(target({ nodes, panoramas: [] }));
+    // 最初の changed は読みの段でノードを渡した直後。この時点で読み終わっているので 1。
+    const ratioAfterRead = ratios[0];
+    expect(ratioAfterRead).toBe(1);
+    expect(holder.run.probe()?.readPoints).toBe(2);
   });
 });
 
