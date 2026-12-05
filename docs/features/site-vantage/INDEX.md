@@ -73,8 +73,8 @@
 | | 　18.3. I/F (L195) | 9.4KB | 口の一覧と役割の正は機能設計 §17.8。送り手の検査と Result は §3.2・§3.3 のと… |
 | | 　18.4. main (L273) | 8.0KB | 状態は idle・preparing・reading・fitting・fitted(結果を持ち保存を… |
 | | 　18.5. renderer (L315) | 11.0KB | 状態 | 持ち主 | 備考 | |
-| [detailed-design/bundle-source-2.md](detailed-design/bundle-source-2.md) | (全体) | 19.1KB | 上位は統合の手順 6 の設計(docs/integration-step6-design.md)。手… |
-| | 　72.10. IVION にしか無かった機能を bundle で使う (L3) | 18.7KB |  |
+| [detailed-design/bundle-source-2.md](detailed-design/bundle-source-2.md) | (全体) | 19.5KB | 上位は統合の手順 6 の設計(docs/integration-step6-design.md)。手… |
+| | 　72.10. IVION にしか無かった機能を bundle で使う (L3) | 19.2KB |  |
 | [detailed-design/bundle-source.md](detailed-design/bundle-source.md) | (全体) | 64.2KB | 上位は統合の手順 3 の設計(docs/integration-step3-design.md)の … |
 | | 72. 手元の bundle を開く (L3) | 0.4KB |  |
 | | 　72.1. サイトの読み込みの口 `SiteSource` (L7) | 4.7KB | ファイル | 中身 | |
@@ -218,13 +218,13 @@
 | | 　62.25. 立体の向き(基準の点・向き・局所座標の形) (L3) | 23.5KB |  |
 | [detailed-design/hide-volume-point-display.md](detailed-design/hide-volume-point-display.md) | (全体) | 11.4KB | 機能設計 §62.4.11(パーツ hide-volume-session.md)と、そこから直した… |
 | | 　62.26. 作成・編集中の点群の見せ方 (L3) | 11.1KB |  |
-| [detailed-design/hide-volume-session.md](detailed-design/hide-volume-session.md) | (全体) | 45.2KB | 機能設計 §62.4(パーツ hide-volume-session.md)。移植元は mmview… |
+| [detailed-design/hide-volume-session.md](detailed-design/hide-volume-session.md) | (全体) | 45.7KB | 機能設計 §62.4(パーツ hide-volume-session.md)。移植元は mmview… |
 | | 　62.15. セッションの状態と遷移(`view/hide-volume-session.ts`) (L3) | 5.2KB |  |
 | | 　62.16. 形状編集の幾何(`hide-volume-session.ts`) (L62) | 5.4KB | どの関数も局所の値で受けて返す。ハンドルの持ち手は視線を hideRayToLocal で局所へ戻し… |
 | | 　62.17. 移動・回転・再配置 (L90) | 5.3KB | ギズモは 3D モデルの TransformGizmo(view/model3d/gizmo.ts)… |
 | | 　62.18. 入力の持ち手(`view/hide-volume-handles.ts` の `HideSessionInput`) (L126) | 10.6KB | PointerClaim を実装し、SiteViewController.useHideSessio… |
 | | 　62.19. ハンドルの層(`view/hide-volume-handles.ts` の `HideHandleLayer`) (L178) | 2.4KB | 描くもの | 見た目(HIDE_HANDLE_STYLE。mmview2 pc-hide-volum… |
-| | 　62.20. 操作パネル(`app/hide-volume-ops-panel.ts`) (L195) | 5.6KB | 部品 sv-hide-volume-ops-panel(入力なし)。中身・class・CSS の値は… |
+| | 　62.20. 操作パネル(`app/hide-volume-ops-panel.ts`) (L195) | 6.1KB | 部品 sv-hide-volume-ops-panel(入力なし)。中身・class・CSS の値は… |
 | | 　62.21. 浮く窓と埋め込み (L238) | 4.6KB | HideVolumePanelSettings = dock('embed' \| 'float')… |
 | | 　62.22. メニュー・入口・排他 (L263) | 3.1KB | ViewMenu: ViewMenuItem に 'hideVolume'、入力 clearSpac… |
 | | 　62.23. 試験の口(セッション) (L277) | 2.2KB | HideVolumeProbe のキー: outlines・preview(§62.14.8)・se… |
@@ -302,39 +302,39 @@
 | | 　41.4. `<sv-floor-map>` に足すもの (L52) | 1.6KB | #floorPois = computed(() = floorPois(poi.shownPois… |
 | | 　41.5. 単体試験の方針 (L62) | 0.4KB | map-poi.ts の 3 つの関数(階の絞り込み・画面の外・重なりの順・描く順・当たりの重なり)… |
 | | 　41.6. 対応関係 (L67) | 0.4KB | 要件 | 機能設計 | 詳細設計 | 単体試験 | 機能試験 | |
-| [detailed-design/mask-export.md](detailed-design/mask-export.md) | (全体) | 41.9KB | 書き出しは core の sharp(native)を使うので、Electron のプロセスでは動か… |
+| [detailed-design/mask-export.md](detailed-design/mask-export.md) | (全体) | 42.1KB | 書き出しは core の sharp(native)を使うので、Electron のプロセスでは動か… |
 | | 　73.7. 書き出しの道具の見つけ方 (L3) | 2.6KB |  |
 | | 　73.8. 書き出し (L28) | 11.1KB | ファイル | 中身 | |
-| | 　73.9. 書き出しの画面(レンダラ) (L110) | 10.6KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
+| | 　73.9. 書き出しの画面(レンダラ) (L110) | 10.7KB | 統合の手順 4 の設計 §5.5 の「書き出し」。区画「マスク」に「書き出し…」・進み具合の行・結果… |
 | | 　73.10. 配布物(書き出しの道具の同梱) (L175) | 9.2KB | 配布物(Windows の exe と Ubuntu の AppImage・.deb)は、§73.7… |
-| | 　73.11. 機能試験(E2E)の見本と手順 (L254) | 7.8KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
-| [detailed-design/mask-pano-2.md](detailed-design/mask-pano-2.md) | (全体) | 16.2KB | 段 4c(設計 docs/integration-step4-design.md §5.11 の「入… |
-| | 　73.24. 区画「マスク」の追加のメニューと、パノラマのマスクの一覧 (L3) | 10.2KB |  |
-| | 　73.25. パノラマの 2D マスクの E2E (L89) | 5.6KB | 段 4c(§73.18〜§73.24)を、作ったアプリと本物の CLI で通して見る(機能試験 FT… |
-| [detailed-design/mask-pano.md](detailed-design/mask-pano.md) | (全体) | 43.5KB | 段 4c(統合の手順 4。設計 docs/integration-step4-design.md §… |
-| | 　73.18. パノラマの 2D マスクのデータの通り道 (L3) | 8.7KB |  |
-| | 　73.19. パノラマの 2D マスクの形の操作と、画面 ↔ 緯度・経度 (L73) | 5.4KB | 段 4c の編集の画面が使う、形の操作と投影(純粋な関数。画面にも main にも依らない)。値は … |
-| | 　73.20. パノラマの 2D マスクの置き方(状態機械) (L112) | 2.2KB | 新規 src/renderer/view/pano-mask-tool.ts。計測の step()(… |
-| | 　73.21. パノラマの 2D マスクのセッション (L135) | 8.7KB | 新規 src/renderer/services/mask-pano-session.ts(Mask… |
-| | 　73.22. パノラマの 2D マスクの操作パネル (L194) | 5.6KB | 新規 src/renderer/app/mask-pano-ops.ts(MaskPanoOps、セ… |
-| | 　73.23. 写真の上の見せ方と入力 (L227) | 12.3KB | パノラマの表示の上に、今のパノラマに付いたマスクの輪郭・置いている途中の線・ハンドル・塗りを出し、ポ… |
-| [detailed-design/mask-preview-2.md](detailed-design/mask-preview-2.md) | (全体) | 49.2KB | 区画の処理(ぼかし・モザイク・べた塗り)を、書き出しと同じ計算で今のパノラマに当てて見せる(統合の設… |
-| | 　73.14. パノラマのプレビュー(正距円筒・キューブ) (L3) | 18.3KB |  |
+| | 　73.11. 機能試験(E2E)の見本と手順 (L254) | 8.0KB | 区画「マスク」の E2E(FT-5044〜FT-5055。機能試験の一覧は test-functio… |
+| [detailed-design/mask-pano-2.md](detailed-design/mask-pano-2.md) | (全体) | 18.9KB | 段 4c(設計 docs/integration-step4-design.md §5.11 の「入… |
+| | 　73.24. 区画「マスク」の追加のメニューと、パノラマのマスクの一覧 (L3) | 12.1KB |  |
+| | 　73.25. パノラマの 2D マスクの E2E (L106) | 6.4KB | 段 4c(§73.18〜§73.24)を、作ったアプリと本物の CLI で通して見る(機能試験 FT… |
+| [detailed-design/mask-pano.md](detailed-design/mask-pano.md) | (全体) | 46.5KB | 段 4c(統合の手順 4。設計 docs/integration-step4-design.md §… |
+| | 　73.18. パノラマの 2D マスクのデータの通り道 (L3) | 10.5KB |  |
+| | 　73.19. パノラマの 2D マスクの形の操作と、画面 ↔ 緯度・経度 (L79) | 5.9KB | 段 4c の編集の画面が使う、形の操作と投影(純粋な関数。画面にも main にも依らない)。値は … |
+| | 　73.20. パノラマの 2D マスクの置き方(状態機械) (L119) | 2.2KB | 新規 src/renderer/view/pano-mask-tool.ts。計測の step()(… |
+| | 　73.21. パノラマの 2D マスクのセッション (L142) | 9.1KB | 新規 src/renderer/services/mask-pano-session.ts(Mask… |
+| | 　73.22. パノラマの 2D マスクの操作パネル (L201) | 5.8KB | 新規 src/renderer/app/mask-pano-ops.ts(MaskPanoOps、セ… |
+| | 　73.23. 写真の上の見せ方と入力 (L234) | 12.4KB | パノラマの表示の上に、今のパノラマに付いたマスクの輪郭・置いている途中の線・ハンドル・塗りを出し、ポ… |
+| [detailed-design/mask-preview-2.md](detailed-design/mask-preview-2.md) | (全体) | 50.2KB | 区画の処理(ぼかし・モザイク・べた塗り)を、書き出しと同じ計算で今のパノラマに当てて見せる(統合の設… |
+| | 　73.14. パノラマのプレビュー(正距円筒・キューブ) (L3) | 19.0KB |  |
 | | 　73.15. 当たる範囲の重ね表示 (L101) | 14.9KB | 区画ごとに、今のパノラマの画素のうち区画が当たる所と、当たって見えているか隠れているかを、パノラマの… |
-| | 　73.16. 点群のプレビュー (L187) | 15.5KB | 入の間、点群の表示で、切り取りの区画の中の点を描かず、ほかの区画(べた塗り・平均色・ぼかす・モザイク… |
-| [detailed-design/mask-preview-3.md](detailed-design/mask-preview-3.md) | (全体) | 10.0KB | 段 4b(§73.12〜§73.16)を、作ったアプリと本物のヘルパー(packages/cli/d… |
-| | 　73.17. プレビューと数え上げの E2E (L3) | 9.7KB |  |
-| [detailed-design/mask-preview.md](detailed-design/mask-preview.md) | (全体) | 39.7KB | パノラマのプレビュー・重ね表示・点群のプレビュー・写るパノラマの数え上げは、どれも core の s… |
-| | 　73.12. マスクのヘルパー(プレビューと数え上げの土台) (L3) | 26.3KB |  |
-| | 　73.13. 写るパノラマの数え上げ(レンダラ) (L199) | 12.9KB | §73.12 のヘルパーに数え上げを頼むきっかけと、届いた数の表示(機能設計 §73.8)。プレビュ… |
-| [detailed-design/mask.md](detailed-design/mask.md) | (全体) | 37.6KB | 上位は統合の手順 4 の設計(docs/integration-step4-design.md)の … |
+| | 　73.16. 点群のプレビュー (L187) | 15.8KB | 入の間、点群の表示で、切り取りの区画の中の点を描かず、ほかの区画(べた塗り・平均色・ぼかす・モザイク… |
+| [detailed-design/mask-preview-3.md](detailed-design/mask-preview-3.md) | (全体) | 11.1KB | 段 4b(§73.12〜§73.16)を、作ったアプリと本物のヘルパー(packages/cli/d… |
+| | 　73.17. プレビューと数え上げの E2E (L3) | 10.8KB |  |
+| [detailed-design/mask-preview.md](detailed-design/mask-preview.md) | (全体) | 42.3KB | パノラマのプレビュー・重ね表示・点群のプレビュー・写るパノラマの数え上げは、どれも core の s… |
+| | 　73.12. マスクのヘルパー(プレビューと数え上げの土台) (L3) | 27.2KB |  |
+| | 　73.13. 写るパノラマの数え上げ(レンダラ) (L200) | 14.7KB | §73.12 のヘルパーに数え上げを頼むきっかけと、届いた数の表示(機能設計 §73.8)。プレビュ… |
+| [detailed-design/mask.md](detailed-design/mask.md) | (全体) | 37.8KB | 上位は統合の手順 4 の設計(docs/integration-step4-design.md)の … |
 | | 73. マスク (L3) | 0.4KB |  |
 | | 　73.1. 区画の形の換算 (L7) | 5.9KB | core の区画(Volume)と、スペースクリアと同じ編集の形(姿勢と局所の多角形)を行き来する純… |
 | | 　73.2. 読み取りプロセスのプロジェクトの口 (L61) | 5.8KB | プロジェクトのファイルは、bundle を開いている読み取りプロセス(§72.3)が読み書きする。m… |
 | | 　73.3. 機能の口と IPC (L115) | 3.0KB | ファイル | 中身 | |
 | | 　73.4. `MaskService`(レンダラ) (L146) | 8.6KB | ファイル | 中身 | |
 | | 　73.5. 区画「マスク」と属性の欄(レンダラ) (L210) | 8.8KB | 統合の手順 4 の設計 §5.5 の画面のうち、書き出し(§73.9)を除いたもの。作りはスペースク… |
-| | 　73.6. 輪郭とメニュー(3D 表示) (L268) | 4.5KB | viewport は HideVolumeLayer をもう 1 つ持つ: groupName: M… |
+| | 　73.6. 輪郭とメニュー(3D 表示) (L268) | 4.6KB | viewport は HideVolumeLayer をもう 1 つ持つ: groupName: M… |
 | [detailed-design/measure-2.md](detailed-design/measure-2.md) | (全体) | 22.6KB | 上位は機能設計 §12.4・§12.5・§12.7・§12.8・§12.16。種類を 17 に増やし… |
 | | 　13.16. IVION にそろえた種類とキー操作 (L3) | 9.7KB |  |
 | | 　13.18. 計測の編集と表示の操作 (L62) | 12.5KB | 上位は機能設計 §12.18。編集の計算(移動・回転・複製・色・入力の確かめ・フォルダの並び・補助平… |
@@ -416,10 +416,10 @@
 | | 　65.21. 当たりが残る水平の移動(`sweep.ts`・`contact.ts`・`drop.ts`) (L39) | 7.5KB | 機能設計 §65.7.2 の「除外しても当たったまま始まる水平の移動」(以下、当たりが残る水平の移動… |
 | | 　65.22. 接地の控え(`model-physics.service.ts`) (L87) | 2.8KB | ModelPhysicsService はモデルの ID ごとに接地の控え(支持の高さのサイト座標の… |
 | | 　65.23. なぜその構造か(接地と当たりが残る移動) (L102) | 3.7KB | 範囲を判定のたびに作る(drop の中の footSkip で置いた位置だけに作る形をやめた): 機… |
-| [detailed-design/model-physics-index.md](detailed-design/model-physics-index.md) | (全体) | 29.5KB | §65 の索引の部分。全体は detailed-design/model-physics.md。 |
+| [detailed-design/model-physics-index.md](detailed-design/model-physics-index.md) | (全体) | 29.8KB | §65 の索引の部分。全体は detailed-design/model-physics.md。 |
 | | 　65.3. データ(占有の索引) (L5) | 6.9KB | 索引の座標 I: 原点 o = クロップの箱の中心(サイト座標)、軸はサイトの軸のまま(重力がサイト… |
 | | 　65.4. 索引の構築 (L32) | 9.6KB | 読み方: 表示の写し(retained)は使わず、共有の予算も持たない(§61.5 と同じ)。可視性… |
-| | 　65.5. キャッシュ(`index-cache.ts`・`physics-index-store.ts`) (L63) | 12.4KB | renderer が組む鍵 PhysicsIndexKey: 形式の版 PHYSICS_INDEX_… |
+| | 　65.5. キャッシュ(`index-cache.ts`・`physics-index-store.ts`) (L63) | 12.7KB | renderer が組む鍵 PhysicsIndexKey: 形式の版 PHYSICS_INDEX_… |
 | [detailed-design/model-physics-ui.md](detailed-design/model-physics-ui.md) | (全体) | 11.3KB | §65 の区画と処理の流れ、判定の表示の残り方と色の部分。全体は detailed-design/m… |
 | | 　65.14. 区画(`model-physics-panel.ts`) (L5) | 6.0KB | 部品 sv-model-physics-panel。入力は無く、ModelPhysicsServic… |
 | | 　65.15. 処理の流れ (L19) | 3.4KB | 置く: 3D 表示のメニューの「3D モデルを追加」「3D モデルライブラリから追加」と、ライブラリ… |
@@ -455,8 +455,8 @@
 | | 　14.11. 単体試験の対象とカバレッジの除外 (L314) | 4.1KB | 単体試験しやすい分け方: 保存先は fs を実際の一時フォルダで使い、three を使う部品は We… |
 | | 　14.12. 対応関係 (L352) | 1.6KB | 単体試験のケースは単体試験仕様のパーツ test-unit/model3d.yml の design… |
 | | 　14.13. 既知の制約 (L373) | 1.3KB | 計測との共有: pick.ts・CloudView.drawnNodes・持ち手の口は計測と共有する… |
-| [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 30.8KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
-| | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 30.4KB |  |
+| [detailed-design/model3d-3.md](detailed-design/model3d-3.md) | (全体) | 34.0KB | 機能設計 §13.27 の差分表の段 2・3・5 の作り。差分表の行番号を「#n」で指す。 |
+| | 　14.14. mmview2 の見た目と振る舞いの写し (L3) | 33.7KB |  |
 | [detailed-design/model3d-draw.md](detailed-design/model3d-draw.md) | (全体) | 17.7KB | 機能設計は functional-design.md §69。描き方の作法の参考は bundle-e… |
 | | 69. 3D 表示で描く多角形・矩形の立体 (L3) | 0.4KB |  |
 | | 　69.1. ファイル構成 (L7) | 1.5KB | ファイル | 役割 | |
@@ -485,19 +485,19 @@
 | | 　14.2. 保存先の口の型 (L85) | 7.7KB | storage-provider.ts の契約。保存先の実装はこの形を満たし、メインの他の部品は実装… |
 | | 　14.3. ローカルの保存先 (L199) | 11.3KB | 置き場の並びの正は機能設計 §13.5.1。根は <userData/model3d/。 |
 | | 　14.4. IPC のチャネルと検証 (L281) | 6.7KB | 口の一覧と役割の正は機能設計 §13.7。すべて ipcRenderer.invoke で、戻りは … |
-| [detailed-design/nvd.md](detailed-design/nvd.md) | (全体) | 16.6KB | 段 4e(統合の手順 4。設計 docs/integration-step4-design.md §… |
+| [detailed-design/nvd.md](detailed-design/nvd.md) | (全体) | 17.1KB | 段 4e(統合の手順 4。設計 docs/integration-step4-design.md §… |
 | | 75. NVD を開く・編集する・書き出す (L3) | 0.9KB |  |
 | | 　75.1. 開く (L9) | 5.8KB | bundle-reader.ts の開く道(§72.3.3)から NVD の断り(bundle.ki… |
-| | 　75.2. 書き出し (L46) | 6.1KB | 書き出しの道(§73.7〜§73.9)は bundle と同じ。入力の中身の種類(BundleKin… |
-| | 　75.3. 見本と E2E (L86) | 3.5KB | 見本の NVD は makeSampleNvd(§75.1.7)。E2E(e2e/nvd.spec.… |
-| [detailed-design/overlap.md](detailed-design/overlap.md) | (全体) | 49.2KB | 段 4d(統合の手順 4。設計 docs/integration-step4-design.md §… |
+| | 　75.2. 書き出し (L46) | 6.2KB | 書き出しの道(§73.7〜§73.9)は bundle と同じ。入力の中身の種類(BundleKin… |
+| | 　75.3. 見本と E2E (L86) | 3.9KB | 見本の NVD は makeSampleNvd(§75.1.7)。E2E(e2e/nvd.spec.… |
+| [detailed-design/overlap.md](detailed-design/overlap.md) | (全体) | 51.9KB | 段 4d(統合の手順 4。設計 docs/integration-step4-design.md §… |
 | | 74. 重なりの整理 (L3) | 0.5KB |  |
 | | 　74.1. 数える本体(bundle-editor から移したもの) (L7) | 13.7KB | 数える本体は bundle-editor のアプリから移した。移した先(packages/app)を… |
-| | 　74.2. 読み取りプロセスの数え(worker・キャッシュの書き時・閉じ方) (L83) | 7.8KB | 数えは bundle の読み取りプロセス(§72.3)の中の worker スレッドで行う。読み取り… |
-| | 　74.3. main の中継・IPC・設定・機能の口 (L135) | 6.4KB | main は数えに触れず、読み取りプロセスの知らせを受けて handle ごとに最後の勝ちの表だけを… |
-| | 　74.4. 点の印・描き方・拾い方(レンダラ) (L182) | 9.0KB | 勝ちの表から点ごとの印を求めるのはレンダラ(設計 §5.12)。bundle-editor は読み取… |
-| | 　74.5. レンダラのサービス・吹き出しの行・試験の口 (L229) | 8.5KB | 入切・始める・隠したデータセット・表を引く・進み具合と知らせ・吹き出しの行・試験の口を、レンダラのサ… |
-| | 　74.6. 試験の見本と E2E (L286) | 2.8KB | 見本: makeSampleBundle({ overlap: true })(e2e/fake-i… |
+| | 　74.2. 読み取りプロセスの数え(worker・キャッシュの書き時・閉じ方) (L83) | 8.4KB | 数えは bundle の読み取りプロセス(§72.3)の中の worker スレッドで行う。読み取り… |
+| | 　74.3. main の中継・IPC・設定・機能の口 (L136) | 7.0KB | main は数えに触れず、読み取りプロセスの知らせを受けて handle ごとに最後の勝ちの表だけを… |
+| | 　74.4. 点の印・描き方・拾い方(レンダラ) (L184) | 9.2KB | 勝ちの表から点ごとの印を求めるのはレンダラ(設計 §5.12)。bundle-editor は読み取… |
+| | 　74.5. レンダラのサービス・吹き出しの行・試験の口 (L231) | 9.8KB | 入切・始める・隠したデータセット・表を引く・進み具合と知らせ・吹き出しの行・試験の口を、レンダラのサ… |
+| | 　74.6. 試験の見本と E2E (L290) | 2.8KB | 見本: makeSampleBundle({ overlap: true })(e2e/fake-i… |
 | [detailed-design/pano-adjust.md](detailed-design/pano-adjust.md) | (全体) | 19.2KB | 機能設計は functional-design.md §68。移植元は origin/moha-de… |
 | | 68. パノラマの画質調整と切り替えの設定の副ボタン (L3) | 0.3KB |  |
 | | 　68.1. ファイル構成 (L7) | 1.6KB | ファイル | 役割 | |
@@ -522,11 +522,11 @@
 | | 　43.7. 単体試験の方針 (L151) | 0.9KB | pano-nvr-index.ts の純関数は値を直接渡して分岐 100%(test/main/vi… |
 | | 　43.8. E2E の見本 (L160) | 1.2KB | e2e/pano-fast.spec.ts(偽 IVION の地図棟を panoMapSite({ … |
 | | 　43.9. 計測の結果 (L168) | 1.2KB | 機能設計 §43.8 の表の「後」。計測の手順は §43.8(2026-11-05)。 |
-| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 106.5KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
+| [detailed-design/pano-map.md](detailed-design/pano-map.md) | (全体) | 106.6KB | 機能設計 §20 を実装の単位へ落とす。要件は §3.20(REQ-310〜REQ-323・REQ-… |
 | | 21. パノラマの表示と 2D フロアマップ (L3) | 0.1KB |  |
 | | 　21.1. ファイル構成 (L7) | 6.5KB | ファイル | 新規 / 変更 | 中身 | |
 | | 　21.2. 共有の型(`src/shared/viewer-api.ts`) (L60) | 3.7KB | export const VIEWER_CHANNELS = { panoramas: 'viewe… |
-| | 　21.3. main (L107) | 10.5KB | export interface ViewerPinStore { |
+| | 　21.3. main (L107) | 10.7KB | export interface ViewerPinStore { |
 | | 　21.4. renderer (L201) | 78.9KB | export const PANO_FOV_MIN = 30; export const PANO_… |
 | | 　21.5. 定数 (L738) | 2.2KB | 名前 | 値 | 場所 | |
 | | 　21.6. 単体試験の方針 (L772) | 1.8KB | 純関数(viewer-api.ts・gridmap.ts の gridmapYamlPath・par… |
@@ -659,11 +659,11 @@
 | | 　59.5. トップバー(`top-bar.ts`) (L47) | 2.2KB | name = displayName(userOf(instances.auth()), i18n.… |
 | | 　59.6. 試験の支え (L62) | 0.9KB | 偽 IVION(e2e/fake-ivion/server.ts)の /api/user は { i… |
 | | 　59.7. 対応関係 (L67) | 0.2KB | 機能設計 | 本書 | 単体試験 | |
-| [detailed-design/top-view.md](detailed-design/top-view.md) | (全体) | 20.6KB | 段 4f(統合の手順 4。設計 docs/integration-step4-design.md §… |
+| [detailed-design/top-view.md](detailed-design/top-view.md) | (全体) | 21.7KB | 段 4f(統合の手順 4。設計 docs/integration-step4-design.md §… |
 | | 76. 上面図(統合の手順 4f) (L3) | 0.6KB |  |
-| | 　76.1. 計算と worker(bundle-editor から移したもの) (L7) | 8.2KB | ファイル(packages/app/src/main/bundle/reader/) | 持つもの … |
-| | 　76.2. 作る順と出し方 (L60) | 8.3KB | 読み取りプロセスが、開いた後に印のあるデータセットの上面図を 1 つずつ作ってメモリに持ち(ファイル… |
-| | 　76.3. E2E(`e2e/top-view.spec.ts`) (L117) | 3.2KB | 見本の NVD(makeSampleNvd。§75.1.7)と、占有地図・カラーの地図を外した見本の… |
+| | 　76.1. 計算と worker(bundle-editor から移したもの) (L7) | 8.4KB | ファイル(packages/app/src/main/bundle/reader/) | 持つもの … |
+| | 　76.2. 作る順と出し方 (L60) | 8.7KB | 読み取りプロセスが、開いた後に印のあるデータセットの上面図を 1 つずつ作ってメモリに持ち(ファイル… |
+| | 　76.3. E2E(`e2e/top-view.spec.ts`) (L117) | 3.8KB | 見本の NVD(makeSampleNvd。§75.1.7)と、占有地図・カラーの地図を外した見本の… |
 | [detailed-design/view-lock.md](detailed-design/view-lock.md) | (全体) | 24.4KB | 機能設計は functional-design.md §60。移植元は無い(BE の視点の欄は向きを… |
 | | 60. ビューの固定(トップ・ボトム・サイド・バード) (L3) | 0.4KB |  |
 | | 　60.1. ファイル構成 (L7) | 2.1KB | ファイル | 区分 | 中身 | |
@@ -1009,7 +1009,7 @@
 | | 　41.3. 描き方 (L31) | 1.6KB | 描く順(§20.5.3 に足す): 地 → 地図 → パノラマの印 → POI の印 → 選んだ P… |
 | | 　41.4. 操作と当たり (L40) | 1.1KB | 当たり: 描いた POI の四角(32 px)の中。重なれば上に描いたもの。POI の当たりをパノラ… |
 | | 　41.5. 試験の口 (L48) | 0.3KB | 口 F(floorMap())の drawn に、描いた POI の印の列 pois(ID・画面の中… |
-| [functional-design/mask.md](functional-design/mask.md) | (全体) | 39.3KB | 要件 §3.79(段 4a は REQ-1217〜REQ-1223、段 4b は REQ-1224〜… |
+| [functional-design/mask.md](functional-design/mask.md) | (全体) | 40.0KB | 要件 §3.79(段 4a は REQ-1217〜REQ-1223、段 4b は REQ-1224〜… |
 | | 73. マスク (L3) | 0.5KB |  |
 | | 　73.1. 構成 (L7) | 2.3KB | レンダラ                               main           … |
 | | 　73.2. 区画「マスク」 (L30) | 3.7KB | 右ツールバーのスペースクリアの隣に置く。IVION のサイトでは押せず、ツールチップは「マスク — … |
@@ -1018,7 +1018,7 @@
 | | 　73.5. 書き出し (L86) | 2.3KB | 1. 「書き出し…」を押すと保存のダイアログが出る(既定は <名前_masked.bundle。NV… |
 | | 　73.6. 守り (L104) | 0.5KB | bundle・プロジェクトのファイル・出力先のパスは main だけが持つ。レンダラからパスを受け取… |
 | | 　73.7. 試験 (L110) | 4.9KB | 要件 | 本書 | 機能試験 | |
-| | 　73.8. 写るパノラマの数え上げ (L137) | 3.7KB | 統合の手順 4 の設計 §5.7 のうち、行の数と当たるパノラマの一覧(段 4b)。数えるのは ma… |
+| | 　73.8. 写るパノラマの数え上げ (L137) | 4.3KB | 統合の手順 4 の設計 §5.7 のうち、行の数と当たるパノラマの一覧(段 4b)。数えるのは ma… |
 | | 　73.9. パノラマのプレビュー(正距円筒・キューブ) (L149) | 3.3KB | 統合の手順 4 の設計 §5.7 のうち、パノラマのぼかしのプレビュー(段 4b)。正距円筒とキュー… |
 | | 　73.10. 当たる範囲の重ね表示 (L162) | 2.7KB | 統合の手順 4 の設計 §5.7 のうち、区画が当たる範囲の重ね表示(段 4b)。区画ごとに、今のパ… |
 | | 　73.11. 点群のプレビュー (L174) | 3.6KB | 統合の手順 4 の設計 §5.7 のうち、点群への処理のプレビュー(段 4b)。入の間、点群の表示で… |
@@ -1172,11 +1172,11 @@
 | | 　13.5. ローカルの保存先 (L171) | 6.0KB | userData の下に次の形で置く。placements/<鍵/ が mmview2 の S3 の… |
 | | 　13.6. 将来の保存先の当てはめ (L246) | 4.8KB | !保存先の口と実装 |
 | | 　13.7. IPC の口 (L300) | 3.7KB | §1.3 の受け口の検証(呼び出し元のウィンドウ・主フレーム・URL・引数の型)に加えて、次の検証を… |
-| [functional-design/nvd.md](functional-design/nvd.md) | (全体) | 9.1KB | 要件 §3.81(REQ-1242〜REQ-1244)を実現する。詳細設計は detailed-de… |
+| [functional-design/nvd.md](functional-design/nvd.md) | (全体) | 9.2KB | 要件 §3.81(REQ-1242〜REQ-1244)を実現する。詳細設計は detailed-de… |
 | | 75. NVD を開く・編集する・書き出す (L3) | 0.9KB |  |
 | | 　75.1. 構成 (L9) | 1.3KB | 読み取りプロセス(§72)          main                       … |
 | | 　75.2. 画面 (L27) | 1.5KB | 入口の名前は「bundle を開く」のまま。ファイルを選ぶダイアログの絞り込みは 1 つ(「bund… |
-| | 　75.3. 開く (L44) | 1.1KB | 開く道は bundle と同じ(serial の確かめ → 階と地図の読み → 作業フォルダ → 空… |
+| | 　75.3. 開く (L44) | 1.2KB | 開く道は bundle と同じ(serial の確かめ → 階と地図の読み → 作業フォルダ → 空… |
 | | 　75.4. 編集 (L51) | 0.6KB | マスクの区画・2D のマスク・プレビュー・数え上げ(§73)は bundle と同じ作りのまま動く。… |
 | | 　75.5. 書き出し (L56) | 1.5KB | 書き出しの道(保存のダイアログ → 出力先の確かめ → 上書きの確かめ → CLI の書き出し → … |
 | | 　75.6. 守り (L65) | 0.6KB | IVION のサイトを開く動きは変えない。bundle を開く動きも、NVD の出し分け(開くダイア… |
@@ -1777,7 +1777,7 @@
 | [test-functional/map-fast.yml](test-functional/map-fast.yml) | 定義 | 2 | FT-2400 〜 FT-2401 |
 | [test-functional/map-gizmo.yml](test-functional/map-gizmo.yml) | 定義 | 3 | FT-5015 〜 FT-5017 |
 | [test-functional/map-poi.yml](test-functional/map-poi.yml) | 定義 | 4 | FT-2700 〜 FT-2703 |
-| [test-functional/mask-pano.yml](test-functional/mask-pano.yml) | 定義 | 7 | FT-5065 〜 FT-5071 |
+| [test-functional/mask-pano.yml](test-functional/mask-pano.yml) | 定義 | 8 | FT-5065 〜 FT-5150 |
 | [test-functional/mask-preview.yml](test-functional/mask-preview.yml) | 定義 | 9 | FT-5056 〜 FT-5064 |
 | [test-functional/mask.yml](test-functional/mask.yml) | 定義 | 12 | FT-5044 〜 FT-5055 |
 | [test-functional/measure-coords.yml](test-functional/measure-coords.yml) | 定義 | 4 | FT-5025 〜 FT-5028 |
@@ -1909,9 +1909,9 @@
 | [test-unit/mask-3.yml](test-unit/mask-3.yml) | 定義 | 34 | UT-9466 〜 UT-9499 |
 | [test-unit/mask-4.yml](test-unit/mask-4.yml) | 定義 | 51 | UT-9500 〜 UT-9550 |
 | [test-unit/mask-5.yml](test-unit/mask-5.yml) | 定義 | 45 | UT-9551 〜 UT-9595 |
-| [test-unit/mask-6.yml](test-unit/mask-6.yml) | 定義 | 44 | UT-9596 〜 UT-9639 |
+| [test-unit/mask-6.yml](test-unit/mask-6.yml) | 定義 | 53 | UT-9596 〜 UT-10009 |
 | [test-unit/mask-7.yml](test-unit/mask-7.yml) | 定義 | 43 | UT-9640 〜 UT-9682 |
-| [test-unit/mask-8.yml](test-unit/mask-8.yml) | 定義 | 23 | UT-9683 〜 UT-9705 |
+| [test-unit/mask-8.yml](test-unit/mask-8.yml) | 定義 | 33 | UT-9683 〜 UT-9999 |
 | [test-unit/mask.yml](test-unit/mask.yml) | 定義 | 64 | UT-9357 〜 UT-9420 |
 | [test-unit/measure-coords.yml](test-unit/measure-coords.yml) | 定義 | 20 | UT-9211 〜 UT-9230 |
 | [test-unit/measure-data.yml](test-unit/measure-data.yml) | 定義 | 35 | UT-1150 〜 UT-W711 |
@@ -1945,7 +1945,7 @@
 | [test-unit/model-physics-4.yml](test-unit/model-physics-4.yml) | 定義 | 21 | UT-7078 〜 UT-7098 |
 | [test-unit/model-physics-5.yml](test-unit/model-physics-5.yml) | 定義 | 17 | UT-7700 〜 UT-7716 |
 | [test-unit/model-physics-6.yml](test-unit/model-physics-6.yml) | 定義 | 25 | UT-7717 〜 UT-7741 |
-| [test-unit/model-physics-7.yml](test-unit/model-physics-7.yml) | 定義 | 14 | UT-8791 〜 UT-9929 |
+| [test-unit/model-physics-7.yml](test-unit/model-physics-7.yml) | 定義 | 15 | UT-8791 〜 UT-9975 |
 | [test-unit/model-physics.yml](test-unit/model-physics.yml) | 定義 | 25 | UT-7000 〜 UT-7024 |
 | [test-unit/model3d-contract.yml](test-unit/model3d-contract.yml) | 定義 | 30 | UT-1200 〜 UT-W802 |
 | [test-unit/model3d-draw.yml](test-unit/model3d-draw.yml) | 定義 | 33 | UT-7600 〜 UT-7653 |
@@ -1958,8 +1958,8 @@
 | [test-unit/model3d-local.yml](test-unit/model3d-local.yml) | 定義 | 22 | UT-1240 〜 UT-W812 |
 | [test-unit/model3d-services.yml](test-unit/model3d-services.yml) | 定義 | 48 | UT-1360 〜 UT-W841 |
 | [test-unit/model3d-ui.yml](test-unit/model3d-ui.yml) | 定義 | 23 | UT-1570 〜 UT-1591 |
-| [test-unit/nvd.yml](test-unit/nvd.yml) | 定義 | 14 | UT-9795 〜 UT-9808 |
-| [test-unit/overlap-2.yml](test-unit/overlap-2.yml) | 定義 | 25 | UT-9770 〜 UT-9794 |
+| [test-unit/nvd.yml](test-unit/nvd.yml) | 定義 | 15 | UT-9795 〜 UT-9974 |
+| [test-unit/overlap-2.yml](test-unit/overlap-2.yml) | 定義 | 34 | UT-9770 〜 UT-9988 |
 | [test-unit/overlap.yml](test-unit/overlap.yml) | 定義 | 64 | UT-9706 〜 UT-9769 |
 | [test-unit/package-linux.yml](test-unit/package-linux.yml) | 定義 | 15 | UT-3900 〜 UT-W2900 |
 | [test-unit/pano-adjust.yml](test-unit/pano-adjust.yml) | 定義 | 33 | UT-7300 〜 UT-7332 |
@@ -1989,7 +1989,7 @@
 | [test-unit/right-toolbar.yml](test-unit/right-toolbar.yml) | 定義 | 22 | UT-3000 〜 UT-3035 |
 | [test-unit/scripts.yml](test-unit/scripts.yml) | 定義 | 14 | UT-330 〜 UT-375 |
 | [test-unit/top-bar.yml](test-unit/top-bar.yml) | 定義 | 10 | UT-6600 〜 UT-6609 |
-| [test-unit/top-view.yml](test-unit/top-view.yml) | 定義 | 42 | UT-9809 〜 UT-9850 |
+| [test-unit/top-view.yml](test-unit/top-view.yml) | 定義 | 46 | UT-9809 〜 UT-9973 |
 | [test-unit/view-lock.yml](test-unit/view-lock.yml) | 定義 | 39 | UT-6700 〜 UT-8672 |
 | [test-unit/view-preset.yml](test-unit/view-preset.yml) | 定義 | 24 | UT-8761 〜 UT-8784 |
 | [test-unit/volume-app.yml](test-unit/volume-app.yml) | 定義 | 35 | UT-964 〜 UT-W525 |
