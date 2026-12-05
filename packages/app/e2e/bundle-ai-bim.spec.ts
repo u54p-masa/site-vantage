@@ -1,4 +1,4 @@
-// 手元の bundle で AI のラベル付けと BIM が動く(統合の手順 6 の設計 §5.4・§6。機能試験 FT-5088・FT-5089)。見本の bundle(e2e/fake-ivion/sample-bundle.ts)を
+// 手元の bundle で AI のラベル付けと BIM が動く(詳細設計 §72.10.6・§72.10.7。機能試験 FT-5088・FT-5089)。見本の bundle(e2e/fake-ivion/sample-bundle.ts)を
 // 「bundle を開く」で選び、IVION のサイトの ai-label.spec.ts・bim.spec.ts と同じ流れを最後までなぞる。動かしている間は watchTraffic で
 // 127.0.0.1 の外・宛先の分からない通信・レンダラの外への要求が 0 件であることを見る(手元の推論の部品への 127.0.0.1 の通信は許す)。
 // AI のラベル付けは偽の推論の部品(色で切り出す。見本の部屋の +y の壁は青)、BIM は環境 I(cpu の形で inference/.venv の本物の推論の部品)で流す。
