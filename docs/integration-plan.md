@@ -646,7 +646,7 @@ E2E(devcontainer、Electron は SwiftShader、試験の口つきのビルド。�
 - M3: AiRun・BimRun の `sink` が負けの点を除くことを見る単体試験 UT-9875〜UT-9878 を足した。
 - M4: `#openBundle` は `listDatasets` を読んでからサービスへ知らせる(IVION と同じ順)。
 
-**試験**(作る人の報告のまま。ブランチ全体を通した確かめは fix round 1 の後):
+**試験**(作る人の報告のまま。ブランチ全体を通した確かめは下):
 
 - タスク 1: 型検査は通る。単体試験の全体 9,334 件のうち落ちは 4 件(UT-9280・UT-9395 は作業ツリーの `node_modules` が `/workspace` への symlink のため、UT-2394・UT-2784 は `inference/tests/out/*.ifc` が作業ツリーに無いため。どれも環境による)。E2E `bundle-open.spec.ts` の FT-5035〜FT-5043 の 9 件が通る(FT-5040 は書き直した)。
 - タスク 2: 型検査は通る。単体試験(`test/main/bim`・`test/renderer`・`test/main/bundle`)4,914 件が通る(落ちは環境による UT-9395 だけ)。E2E `bundle-ai-bim.spec.ts` の 3 件が通る。
@@ -654,6 +654,12 @@ E2E(devcontainer、Electron は SwiftShader、試験の口つきのビルド。�
 - タスク 4: 型検査は通る。単体試験(`test/main/plates`・`test/renderer`)340 ファイル・4,572 件が通る。E2E `bundle-plate.spec.ts` の 2 件が通る。
 - タスク 5: 型検査は通る。単体試験(`test/main/model3d`・`test/renderer`)343 ファイル・4,628 件が通る。E2E `bundle-model3d.spec.ts` の 2 件が通る。
 - タスク 6 は文書だけで、試験は流していない。
+
+**ブランチ全体を通した確かめ**(2026-12-05、最後の直しの後):
+
+- 型検査は通る。単体試験の全体 9,358 件のうち落ちは 4 件で、どれも作業ツリーの環境による(UT-9280・UT-9395・UT-2394・UT-2784。上のタスク 1 と同じ理由)。
+- E2E(bundle、`620e3e89`): `bundle-open`・`bundle-ai-bim`・`bundle-mesh`・`bundle-plate`・`bundle-model3d`・`overlap`・`nvd`・`mask` の 42 件が全部通る。
+- E2E(IVION の退行、`9908882f`。最後の直しは bundle の道とコメントだけ): `mesh`・`ft-mesh`・`mesh-tiled`・`ft-mesh-tiled`・`plate`・`pano-map`・`ai-label`・`bim`・`ft-bim`・`model3d`・`model-physics` の 50 件のうち 47 件が通る。落ちた 3 件のうち、`model-physics.spec.ts:57`(FT-4700〜FT-4705)と `:307`(FT-4706〜FT-4709)は既知の一覧([e2e-known-failures.md](e2e-known-failures.md))にある。FT-1201(`ft-bim.spec.ts:110`。画面の写しの大きさが合わない)は、bundle の E2E と同時に流していたときに落ち、最新のビルドで単独に流すと通った。
 
 **決めたこと**(`progress.md` の Ruling):
 
