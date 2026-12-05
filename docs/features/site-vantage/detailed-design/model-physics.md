@@ -17,6 +17,7 @@
 | `src/renderer/physics/physics-protocol.ts`・`physics.worker.ts` | 新規 | worker との受け渡しと 1 通の処理 `handlePhysicsMessage` |
 | `src/renderer/physics/index-run.ts` | 新規 | 1 回の構築の実行(§65.4.1) |
 | `src/renderer/physics/index-cache.ts` | 新規 | 索引とバイト列の変換・鍵・main の口の呼び出し(§65.5)。置き場を知らない |
+| `src/renderer/physics/overlap-key.ts` | 新規 | 鍵の重なりの整理の要約 `overlapKeyBytes`・`overlapKeyDigest`(§65.5.1) |
 | `src/renderer/physics/model-shape.ts` | 新規 | `ShapePort` の BVH による実装(§65.6) |
 | `src/renderer/physics/height-map.ts` | 新規 | 底面の高さマップとそのキャッシュ(§65.7) |
 | `src/renderer/physics/surface-normal.ts` | 新規 | クリックした面の法線の向きの分類(§65.8) |
@@ -104,7 +105,7 @@
 | `PHYSICS_INDEX_MAX_BYTES` | 1 GiB | 1 つの索引のバイト列の上限(`-put-begin` の `bytes` と置き場の本体で確かめる)。`bitmap` の構築は `bits` + `cellBlock` がこれを超えたら `tooLarge`(置き場は `shared/model-physics.ts`) |
 | `PHYSICS_INDEX_CHUNK_BYTES` | 32 MiB | キャッシュを main と受け渡す塊の大きさの既定と、`-read` の `length`・`-put-chunk` の塊が受ける 1 回の長さの上限(置き場は `shared/model-physics.ts`。§65.5.2) |
 | `PHYSICS_TILE_M` | 10 | 構築のタイルの一辺の目安(m)。実の一辺は単位(`points` は v、`bitmap` は cell)の整数倍に丸める(§65.4.1) |
-| `PHYSICS_INDEX_FORMAT` | 3 | キャッシュの鍵と本体の形式の版(`shared/model-physics.ts`。版 2 以下の控えは読まない。§65.5) |
+| `PHYSICS_INDEX_FORMAT` | 4 | キャッシュの鍵と本体の形式の版(`shared/model-physics.ts`。版 3 以下の控えは読まない。§65.5) |
 
 色と大きさの値の正は機能設計 §65.8。タイルの一辺と塊の大きさは試験の口 `physicsTuning`(§65.14)で差し替える(既定はこの表の値)。
 
@@ -229,6 +230,7 @@
 - サイト: サイトが替わったら構築を止め、索引・形・判定の結果を捨て、新しいサイトの v と箱でキャッシュから用意し直す。
 - 点群: 表示しているデータセットの集まりか補助の指紋が替わったら作り直す(版は鍵の照合で main が見る)。
 - スペースクリア: 入っている立体の集まり・形・基準の点・向きが替わったら作り直す(立体のドラッグの間は替わるたびでなく、保存した時点の形で)。
+- 重なりの整理: 入切か判定の表が替わったら、スペースクリアと同じく作り直す(鍵の `overlap` が替わる。中身が同じで世代だけが違う判定では作り直さない。§65.5.1)。`app.config.ts` の `effect` が判定(`CloudOverlapService` が入のときの `judge()`)を見る。
 - 場面: 行が消えたらその形と高さマップを捨てる。行の読み込みが `ready` になったら形を作り、`queueDrop` の待ちがあればコントローラが `takeQueued` で受けて落とす。
 - 新しい契機が来たら走っている構築を中止して始め直す。作り終えたら新しい索引へ一度に入れ替える。
 

@@ -20,6 +20,7 @@ const KEY: PhysicsIndexKey = {
   datasets: [1],
   hide: [],
   clouds: [{ datasetId: 1, points: 10, boundingBox: { min: [0, 0, 0], max: [1, 1, 1] }, firstChunkSize: 22, matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], visibilityFirstChunkSize: null }],
+  overlap: null,
 };
 const BODY = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
 /** 1 塊で書き切る(beginPut → putChunk → endPut)。書けたか。 */
@@ -380,5 +381,22 @@ describe('UT-7092 書きかけは .tmp に置いて endPut で置き換え、長
     } finally {
       logs.mockRestore();
     }
+  });
+});
+
+describe('UT-9921 置き場は鍵の overlap(重なりの整理の要約)まで照合し、要約が違えば開かず、同じ要約なら開く(詳細設計 §65.5.1・§65.5.3)', () => {
+  const A = { ...KEY, overlap: 'ab'.repeat(32) };
+  it('a. 要約 A で書いた索引は、要約 A で開け、null・別の要約では開かない', () => {
+    const s = new PhysicsIndexStore(tmp());
+    expect(put(s, 'i1', 1, A, ['v1'], BODY)).toBe(true);
+    expect(new Uint8Array(get(s, 'i1', 1, A, ['v1'])!)).toEqual(BODY);
+    expect(get(s, 'i1', 1, KEY, ['v1'])).toBeNull();
+    expect(get(s, 'i1', 1, { ...KEY, overlap: 'cd'.repeat(32) }, ['v1'])).toBeNull();
+  });
+  it('b. 要約 null で書いた索引は null で開け、要約 A では開かない', () => {
+    const s = new PhysicsIndexStore(tmp());
+    expect(put(s, 'i1', 1, KEY, ['v1'], BODY)).toBe(true);
+    expect(get(s, 'i1', 1, A, ['v1'])).toBeNull();
+    expect(new Uint8Array(get(s, 'i1', 1, KEY, ['v1'])!)).toEqual(BODY);
   });
 });

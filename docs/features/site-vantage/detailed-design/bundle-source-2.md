@@ -15,6 +15,7 @@
 | `src/main/plates/plate-paths.ts` | `isPlateInstanceId`(UUID か記録の鍵)で、置き場所のパスと削除の印が記録の鍵を受ける(§72.10.2) |
 | `src/renderer/volume/overlap-drop.ts` | `withoutOverlapLosers`(重なりの整理の負けの点を除く共通の helper。§72.10.5) |
 | `src/renderer/ai/ai-run.ts`・`bim/bim-run.ts`・`mesh/mesh-run.ts`・`plates/plate-run.ts`、`src/renderer/app.config.ts` | 読んだ点を渡す `sink` で負けの点を除く。`app.config.ts` は AI・メッシュ・タイル化メッシュ・BIM・プレートの工場に判定(`overlapJudge`)を渡す |
+| `src/renderer/physics/index-run.ts`・`overlap-key.ts`・`index-cache.ts`、`services/model-physics.service.ts`、`src/shared/model-physics.ts` | 簡易物理の索引を作る読みで負けの点を除き、鍵に判定の要約 `overlap` を入れる(`PHYSICS_INDEX_FORMAT` 4。§65.4.1・§65.5.1)。`app.config.ts` は簡易物理の工場に判定と SHA-256 を渡す |
 | `src/renderer/services/bundle-entry.ts`・`app/viewport.ts` | コメントだけ(`physicsSite`・`canPlace` は旗を見ているので、動きは旗が真になっただけで変わる) |
 
 描画側の入口(右の区画・プロジェクトエクスプローラーの種類・ビューポートの 3D モデル)は旗だけを見ているので、画面のつなぎは変えていない(§72.10.6 の確かめ)。
@@ -60,6 +61,7 @@
   - 手順 6 で確かめたとき、これらの読みは負けの点を含んでいた(表示が保持しているノードの写しも、読み直したノードも、`svOverlap` の印を見ていなかった)。直した。
   - 除くのは共通の helper `withoutOverlapLosers(node, source, judge)`(`src/renderer/volume/overlap-drop.ts`)。判定は `CloudOverlapService` が入のときの `judge()`(切・表が無ければ null)で、`app.config.ts` が AI・メッシュ・タイル化メッシュ・BIM・プレートの各実行の依存 `overlapJudge()` に渡す。判定が null・負けが無ければノードをそのまま返す。あれば負けの点を位置・色・点の数から除いた新しいノードを返し、元の点の番号(`indices`)は保つ(ラベルの番号と合う)。元のノードの配列は書き換えない(表示が保持している配列を共有しても壊れない)。メッシュ化は点の段階とパノラマの奥行きの補いの両方で除き、読んだ点の数にも負けを数えない。
   - プレートも位置の推定に全解像度の点を使うので、同じく負けの点を除く(UT-9863・UT-9864)。重なりの整理を入にすると、プレートの 3D の位置は切のときと違うことがある。
+  - 簡易物理の索引(§65.4.1)も全解像度の読みで作るので、同じ helper で負けの点を除いてから worker へ流す(手順 6 の残りの直し。UT-9924)。判定は `app.config.ts` が `ModelPhysicsDeps.overlap` に渡し、索引の鍵には判定の表と格子の中身の要約 `overlap` を入れる(`PHYSICS_INDEX_FORMAT` 4。§65.5.1。UT-9920〜UT-9923・UT-9925)。重なりの整理の入切・表の更新はスペースクリアの立体の変化と同じく鍵を替えて索引を用意し直す。
   - 見本の bundle(§72.9)の既定はデータセットが 1 つなので、E2E では負けの点の除きは起きない。除きは単体試験(UT-9863・UT-9864・UT-9870〜UT-9873・UT-9875〜UT-9878・UT-9880〜UT-9883)で見る。
 - **点群の版**: bundle は ETag を返さない(`probe`・`fetchTo` の `etag` が null)ので、点群の版(§15.8.3)は覚えが効かず、開くたびに hierarchy.bin を全部読んで求める(覚えのファイルにも書かない。UT-9862)。正しさは変わらず遅くなるだけで、今の段では直さない(実物の bundle で遅さが問題になれば、`BundleSession` が解凍したファイルの大きさと更新の時刻から ETag の代わりを返す形を考える)。
   - 版の求めは `{ prefixPath: 'cloud/metadata.json' }` を `probe`・`fetchTo` で読む。手順 3 の `BundleSession` はこの形を引けず `notFound` を返していたので、AI のラベル付けが「点群を読めません」で止まっていた。要約が持つ `metadata.json` の中身を返すように直した(§72.5.3。UT-9874)。
@@ -83,7 +85,7 @@
 |---|---|---|
 | 置き場所の範囲・`Backend` の知らせ・旗 | UT-9851〜UT-9860(と、期待を直した UT-9261・UT-9303・UT-9304・UT-9307・UT-9319・UT-9321・UT-9322・UT-9346・UT-9355) | FT-5040(押せない区画が POI だけ) |
 | AI のサービス・点群の版 | UT-9861・UT-9862・UT-9874 | FT-5088・FT-5088 b |
-| 重なりの整理の負けの点 | UT-9870〜UT-9873(`withoutOverlapLosers`)・UT-9877・UT-9878(AI のラベル付け)・UT-9875・UT-9876(BIM)・UT-9880〜UT-9883(メッシュ化)・UT-9863・UT-9864(プレート) | — |
+| 重なりの整理の負けの点 | UT-9870〜UT-9873(`withoutOverlapLosers`)・UT-9877・UT-9878(AI のラベル付け)・UT-9875・UT-9876(BIM)・UT-9880〜UT-9883(メッシュ化)・UT-9863・UT-9864(プレート)・UT-9920〜UT-9925(簡易物理の索引と鍵) | — |
 | BIM | UT-9857 | FT-5089 |
 | メッシュ化・タイル化メッシュ | UT-9880〜UT-9883 | FT-5090・FT-5091 |
 | プレート | UT-9890〜UT-9892 | FT-5092・FT-5093 |

@@ -8,12 +8,14 @@ import { type ContactModel, type ContactResult, type GroundRef, type Quat, type 
 import { type DropInput, type DropStart, drop } from '../physics/drop.ts';
 import { HeightMapCache } from '../physics/height-map.ts';
 import { physicsIndexKey } from '../physics/index-cache.ts';
+import { overlapKeyDigest } from '../physics/overlap-key.ts';
 import type { IndexRunInput, IndexRunOutcome, IndexRunProgress } from '../physics/index-run.ts';
 import { ShapeCache } from '../physics/model-shape.ts';
 import { type OccupancyIndex, indexCellSize, indexCount } from '../physics/occupancy-index.ts';
 import { PHYSICS_CELL_M, PHYSICS_INDEX_MARGIN_M, PHYSICS_TILE_M } from '../physics/physics-constants.ts';
 import { classifyFace, type DropHint } from '../physics/surface-normal.ts';
 import { type StartContactRule, type SweepSettings, horizontalBase, startContactRule, sweepMove } from '../physics/sweep.ts';
+import type { OverlapJudge } from '../view/cloud-overlap.ts';
 import type { HideShape } from '../view/hide-volume.ts';
 import type { GizmoAxis } from '../view/model3d/gizmo.ts';
 import type { PhysicsTint } from '../view/model3d/physics-marks.ts';
@@ -84,6 +86,11 @@ export interface ModelPhysicsDeps {
   readonly ready: () => boolean;
   /** 入っているスペースクリアの立体(サイト座標)。 */
   readonly hide: () => HideShape[];
+  /**
+   * 重なりの整理の判定(入で表があるときだけ。切・表が無ければ null)と、要約に使う SHA-256(16 進を返す)。無ければ判定は null(§65.5.1・§72.10.5)。
+   * 判定が変わったときは立体が変わったときと同じく鍵が替わる。
+   */
+  readonly overlap?: { readonly judge: () => OverlapJudge | null; readonly sha256: (bytes: Uint8Array) => Promise<string> };
   readonly layer: () => PhysicsLayerPort | null;
   readonly rows: () => readonly PhysicsRow[];
   readonly floors: () => readonly PhysicsFloor[];
@@ -190,6 +197,10 @@ export class ModelPhysicsService {
   #indexKey = '';
   /** 走っている用意(キャッシュ → 構築)の鍵と取り消し。 */
   #pendingKey = '';
+  /** 求め終えた判定の要約(同じ判定の要約は 1 度だけ求める。§65.5.1)。 */
+  readonly #digests = new WeakMap<OverlapJudge, string>();
+  /** 要約を求めている判定(求め終えたら refresh し直す)。 */
+  #digesting: OverlapJudge | null = null;
   #abort: AbortController | null = null;
   #generation = 0;
   #workerGeneration = 0;
@@ -274,12 +285,12 @@ export class ModelPhysicsService {
   /** キャッシュを消してから作り直す。 */
   rebuild(): void {
     const site = this.#deps.site();
-    const key = this.#desiredKey();
-    if (site === null || key === null || !this.settings().enabled) return;
+    const desired = this.#desiredKey();
+    if (site === null || desired === null || !this.settings().enabled) return;
     this.#stop();
     const generation = this.#generation;
     void this.#deps.cache.remove(site.handle).then(() => {
-      if (generation === this.#generation) void this.#prepare(key, false);
+      if (generation === this.#generation) void this.#prepare(desired.key, desired.judge, false);
     });
   }
 
@@ -327,8 +338,9 @@ export class ModelPhysicsService {
       return;
     }
     if (!this.#deps.ready()) return;
-    const key = this.#desiredKey();
-    if (key === null) return;
+    const desired = this.#desiredKey();
+    if (desired === null) return;
+    const { key, judge } = desired;
     const keyText = JSON.stringify(key);
     if (keyText === this.#indexKey && this.#index !== null) {
       if (this.#pendingKey !== '') this.#stop();
@@ -336,7 +348,7 @@ export class ModelPhysicsService {
       return;
     }
     if (keyText === this.#pendingKey) return;
-    void this.#prepare(key, true);
+    void this.#prepare(key, judge, true);
   }
 
   /** 場面の行が変わった: 消えた行の形・高さマップ・上掛け・待ちを捨て、読み込みの済んだ行の形を作る。 */
@@ -463,15 +475,44 @@ export class ModelPhysicsService {
 
   // ---- 中身 ----
 
-  #desiredKey(): PhysicsIndexKey | null {
+  /** 今の条件の鍵と、鍵の要約を求めた判定。箱が無い・判定の要約を求めている途中なら null(求め終えたら refresh し直す)。 */
+  #desiredKey(): { readonly key: PhysicsIndexKey; readonly judge: OverlapJudge | null } | null {
     const box = this.#deps.crop.settled();
     if (box === null) return null;
+    const judge = this.#deps.overlap?.judge() ?? null;
+    const overlap = this.#overlapDigest(judge);
+    if (overlap === undefined) return null;
     const s = this.settings();
-    return physicsIndexKey({ mode: s.mode, box, voxel: s.voxel, occupancyMin: s.occupancyMin, margin: PHYSICS_INDEX_MARGIN_M, cell: indexCellSize(s.mode, s.voxel, PHYSICS_CELL_M), hide: this.#deps.hide(), clouds: this.#deps.clouds() });
+    const key = physicsIndexKey({ mode: s.mode, box, voxel: s.voxel, occupancyMin: s.occupancyMin, margin: PHYSICS_INDEX_MARGIN_M, cell: indexCellSize(s.mode, s.voxel, PHYSICS_CELL_M), hide: this.#deps.hide(), clouds: this.#deps.clouds(), overlap });
+    return { key, judge };
   }
 
-  /** キャッシュ → 構築の順に用意する。作り直しの間も古い索引で判定を続け、作り終えたら一度に入れ替える。 */
-  async #prepare(key: PhysicsIndexKey, useCache: boolean): Promise<void> {
+  /** 判定の要約(§65.5.1)。判定が null なら null、求め終えていればその値、まだなら求め始めて undefined。 */
+  #overlapDigest(judge: OverlapJudge | null): string | null | undefined {
+    const port = this.#deps.overlap;
+    if (judge === null || port === undefined) return null;
+    const known = this.#digests.get(judge);
+    if (known !== undefined) return known;
+    if (this.#digesting !== judge) {
+      this.#digesting = judge;
+      overlapKeyDigest(judge, port.sha256).then(
+        (digest) => {
+          if (digest !== null) this.#digests.set(judge, digest);
+          if (this.#digesting !== judge) return;
+          this.#digesting = null;
+          this.refresh();
+        },
+        () => {
+          // 求められなければ次の refresh で求め直す。
+          if (this.#digesting === judge) this.#digesting = null;
+        },
+      );
+    }
+    return undefined;
+  }
+
+  /** キャッシュ → 構築の順に用意する。作り直しの間も古い索引で判定を続け、作り終えたら一度に入れ替える。judge は鍵の要約を求めた判定(構築で負けの点を除く)。 */
+  async #prepare(key: PhysicsIndexKey, judge: OverlapJudge | null, useCache: boolean): Promise<void> {
     const site = this.#deps.site();
     if (site === null) return;
     this.#stop();
@@ -492,7 +533,7 @@ export class ModelPhysicsService {
     }
     this.indexState.set('building');
     this.progress.set({ stage: 'hierarchy', done: 0, total: 0 });
-    const input: IndexRunInput = { mode: key.mode, sources: this.#deps.sources(), box: key.box, margin: key.margin, cell: key.cell, voxel: key.voxel, occupancyMin: key.occupancyMin, hide: this.#deps.hide(), generation: ++this.#workerGeneration, tileM: this.#tileM };
+    const input: IndexRunInput = { mode: key.mode, sources: this.#deps.sources(), box: key.box, margin: key.margin, cell: key.cell, voxel: key.voxel, occupancyMin: key.occupancyMin, hide: this.#deps.hide(), overlap: judge, generation: ++this.#workerGeneration, tileM: this.#tileM };
     const outcome = await this.#deps.run(input, abort.signal, (p) => {
       if (generation === this.#generation) this.progress.set(p);
     });

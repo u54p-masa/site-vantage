@@ -20,6 +20,8 @@ export interface PhysicsKeyInput {
   readonly cell: number;
   readonly hide: readonly PhysicsKeyHide[];
   readonly clouds: readonly PhysicsKeyCloud[];
+  /** 重なりの整理の判定の要約(overlap-key.ts の overlapKeyDigest。無ければ null)。 */
+  readonly overlap?: string | null;
 }
 
 /** 鍵を組む(詳細設計 §65.5.1)。データセットの ID の列は指紋の順。値は写して持つ(呼び手の配列の変化を持ち込まない)。 */
@@ -35,6 +37,7 @@ export function physicsIndexKey(input: PhysicsKeyInput): PhysicsIndexKey {
     datasets: input.clouds.map((c) => c.datasetId),
     hide: input.hide.map((h) => ({ vertices: h.vertices.map((v) => [v[0], v[1]] as const), bottom: h.bottom, top: h.top, origin: [...h.origin], orientationDeg: [...h.orientationDeg] })),
     clouds: input.clouds.map((c) => ({ ...c, boundingBox: { min: [...c.boundingBox.min], max: [...c.boundingBox.max] }, matrix: [...c.matrix] })),
+    overlap: input.overlap ?? null,
   };
 }
 
