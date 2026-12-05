@@ -967,3 +967,55 @@ describe('UT-9627 取り消しを無視して後から解けるホストでも�
     expect(await next).toBeNull();
   });
 });
+
+describe('UT-10005 count は同じ id の区画を最初の 1 つにまとめる(知らせに同じ id の行を 2 つ載せない・ホストへも 1 つだけ渡す)', () => {
+  it('UT-10005 同じ id で形の違う区画', async () => {
+    const w = world();
+    const dup = { ...B, id: 'a' };
+    const done = w.backend.count(1, 3, [A, dup, B]);
+    const host = w.host();
+    expect(host.counts[0]!.args.volumes).toEqual([A, B]);
+    expect(counts(w.events)[0]!.rows.map((r) => r.id)).toEqual(['a', 'b']);
+    host.counted(host.counts[0]!.call.id, P, { [keyOf(A)]: 'hit', [keyOf(B)]: 'miss' });
+    expect(counts(w.events)[1]!.rows.map((r) => r.id)).toEqual(['a', 'b']);
+    host.counts[0]!.resolve();
+    expect(await done).toBeNull();
+  });
+});
+
+describe('UT-10008 preview: 送る前の確かめで断ったときも、その地点の前の覚えを捨てる。host.preview が同期に投げても今の頼みを残さず invalid', () => {
+  it('UT-10008 a. 確かめで断った地点の覚えは捨て、別の地点の覚えは残す', async () => {
+    const w = world();
+    const first = w.backend.preview(1, Q, [A]);
+    w.host().previews[0]!.resolve([tile(3)]);
+    await first;
+    expect(w.backend.panoPatches(1, Q)).not.toBeNull();
+    // 別の地点の断りでは Q の覚えは残す。
+    expect(await kindOf(w.backend.preview(1, P, [{ ...A, shape: null }]))).toBe('invalidArgument');
+    expect(w.backend.panoPatches(1, Q)).not.toBeNull();
+    expect(await kindOf(w.backend.preview(1, Q, [A], [{ id: 1 }]))).toBe('invalidArgument');
+    expect(w.backend.panoPatches(1, Q)).toBeNull();
+    const again = w.backend.preview(1, Q, [A]);
+    w.host().previews[1]!.resolve([tile(5)]);
+    await again;
+    expect(await kindOf(w.backend.preview(1, Q, [{ ...A, shape: null }]))).toBe('invalidArgument');
+    expect(w.backend.panoPatches(1, Q)).toBeNull();
+  });
+  it('UT-10008 b. host.preview が同期に投げる', async () => {
+    const w = world();
+    void w.backend.preview(1, Q, [A]).catch(() => undefined);
+    const host = w.host();
+    const original = host.preview.bind(host);
+    host.preview = () => {
+      throw new Error('同期の誤り');
+    };
+    expect(await kindOf(w.backend.preview(1, Q, [A]))).toBe('invalid');
+    host.preview = original;
+    // 残った頼みが無いので previewClear は何も取り消さず、次の頼みは普通に通る。
+    expect(await w.backend.previewClear(1)).toBeNull();
+    expect(host.previews[0]!.cancelled).toBe(1);
+    const next = w.backend.preview(1, Q, [A]);
+    host.previews[1]!.resolve([tile(1)]);
+    expect(await next).toEqual({ changed: 1 });
+  });
+});

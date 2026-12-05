@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { KeyStatus } from '../../../src/main/mask/hit-ledger.ts';
 import type { ChildLike, MaskToolsLocation, SpawnOptionsLike } from '../../../src/main/mask/mask-tools.ts';
-import { MASK_SERVICE_STOP_MS, MaskServiceHost, type MaskHostCall, type MaskHostPano, type MaskHostState } from '../../../src/main/mask/service-host.ts';
+import { MASK_SERVICE_READY_TIMEOUT_MS, MASK_SERVICE_STOP_MS, MASK_SERVICE_URGENT_TIMEOUT_MS, MaskServiceHost, type MaskHostCall, type MaskHostPano, type MaskHostState } from '../../../src/main/mask/service-host.ts';
 import type { Volume } from '../../../src/shared/be-core.ts';
 import { maskShapeKey } from '../../../src/shared/mask-keys.ts';
 
@@ -314,7 +314,7 @@ describe('UT-9508 落ちるたびに落ちた数を 1 足し、res か counted �
   });
 });
 
-describe('UT-9509 retry() は stopped のときだけ落ちた数を 0 に戻して idle にし、次の頼みでもう一度起こす', () => {
+describe('UT-9509 retry() は stopped のとき(unavailable も。UT-10002)落ちた数を 0 に戻して idle にし、次の頼みでもう一度起こす', () => {
   it('UT-9509 a・b', async () => {
     const w = world();
     w.host.retry();
@@ -780,14 +780,14 @@ describe('UT-9623 形の合わない子の行は捨てて投げない。頼み�
     await codeOf(count);
   });
 
-  it('UT-9623 b. 失敗の res の error が無い・code が文字列でないときは INTERNAL。id の無い res・ok の無い res・JSON の素の値は捨てる', async () => {
+  it('UT-9623 b. 失敗の res の error が無い・code が文字列でないときは INTERNAL。id の無い res・JSON の素の値は捨てる(ok の無い res は UT-10000)', async () => {
     const w = world();
     const noError = w.host.overlay(overlayArgs());
     const badCode = w.host.preview(previewArgs());
     const waiting = w.host.overlay(overlayArgs());
     await started(w);
     const [c1, c2, c3] = w.child().reqs().map((r) => r['id']);
-    for (const text of ['5', 'null', '[]', '"res"', JSON.stringify({ t: 'res', ok: false }), JSON.stringify({ t: 'res', id: c3, value: overlayValue }), JSON.stringify({ t: 'res', id: c3, ok: 'yes', value: overlayValue })]) {
+    for (const text of ['5', 'null', '[]', '"res"', JSON.stringify({ t: 'res', ok: false }), JSON.stringify({ t: 'res', id: 0, ok: true, value: overlayValue }), JSON.stringify({ t: 'res', id: 'x', ok: true, value: overlayValue })]) {
       expect(() => w.child().stdout.emit('data', `${text}\n`), text).not.toThrow();
     }
     w.child().send({ t: 'res', id: c1, ok: false });
@@ -812,5 +812,101 @@ describe('UT-9623 形の合わない子の行は捨てて投げない。頼み�
     ids.forEach((id, i) => expect(() => w.child().send({ t: 'res', id, ok: true, value: values[i] })).not.toThrow());
     for (const call of calls) expect(await codeOf(call)).toBe('INTERNAL');
     expect(w.host.state).toBe('ready');
+  });
+});
+
+describe('UT-10000 ok の無い・真偽でない res でも、頼みの id があればその頼みを INTERNAL で断る(待たせたままにしない)', () => {
+  it('UT-10000 ok の欠けた res と ok が文字列の res', async () => {
+    const w = world();
+    const missing = w.host.overlay(overlayArgs());
+    const wrong = w.host.preview(previewArgs());
+    await started(w);
+    const [c1, c2] = w.child().reqs().map((r) => r['id']);
+    w.child().send({ t: 'res', id: c1, value: overlayValue });
+    w.child().send({ t: 'res', id: c2, ok: 'yes', value: { tiles: [] } });
+    expect(await codeOf(missing)).toBe('INTERNAL');
+    expect(await codeOf(wrong)).toBe('INTERNAL');
+    expect(w.host.state).toBe('ready');
+  });
+});
+
+describe('UT-10001 起こしてから ready までと、急ぐ頼み(overlay・preview・cloudPreview)の応えの無い間に時間切れを置き、過ぎたら子を SIGKILL して落ちたと数える', () => {
+  it('UT-10001 a. ready が MASK_SERVICE_READY_TIMEOUT_MS の内に来なければ SIGKILL。ready が来れば kill しない', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const w = world();
+    const call = w.host.overlay(overlayArgs());
+    await settle();
+    const child = w.child();
+    await vi.advanceTimersByTimeAsync(MASK_SERVICE_READY_TIMEOUT_MS - 1);
+    expect(child.kills).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(child.kills).toEqual(['SIGKILL']);
+    child.crash();
+    await settle();
+    // 起こし直した子が ready を書けば、時間が過ぎても kill しない。
+    const next = w.child();
+    expect(next).not.toBe(child);
+    next.ready();
+    await settle();
+    expect(next.reqs('overlay')).toHaveLength(1);
+    next.send({ t: 'res', id: next.reqs('overlay')[0]!['id'], ok: true, value: overlayValue });
+    expect(await codeOf(call)).toBeNull();
+    await vi.advanceTimersByTimeAsync(MASK_SERVICE_READY_TIMEOUT_MS * 2);
+    expect(next.kills).toEqual([]);
+  });
+
+  it('UT-10001 b. 急ぐ頼みに応えの行が MASK_SERVICE_URGENT_TIMEOUT_MS 来なければ SIGKILL し、起こし直して送り直す。応えが来れば測り直す', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const w = world();
+    const first = w.host.overlay(overlayArgs());
+    await started(w);
+    const child = w.child();
+    await vi.advanceTimersByTimeAsync(MASK_SERVICE_URGENT_TIMEOUT_MS - 10);
+    const second = w.host.cloudPreview({ volumes: [{ id: 'k', volume: A }] });
+    // 最初の頼みに応える: 時計は応えの時から測り直す。
+    child.send({ t: 'res', id: child.reqs('overlay')[0]!['id'], ok: true, value: overlayValue });
+    expect(await codeOf(first)).toBeNull();
+    await vi.advanceTimersByTimeAsync(MASK_SERVICE_URGENT_TIMEOUT_MS - 1);
+    expect(child.kills).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(child.kills).toEqual(['SIGKILL']);
+    child.crash();
+    await settle();
+    w.child().ready();
+    await settle();
+    expect(w.child().reqs('cloudPreview')).toHaveLength(1);
+    second.cancel();
+    await codeOf(second);
+  });
+
+  it('UT-10001 c. 数え上げだけを待つ間と、急ぐ頼みを取り消した後は時間切れにしない', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const w = world();
+    const count = w.host.count({ volumes: [A], occlusion: {} });
+    const overlay = w.host.overlay(overlayArgs());
+    await started(w);
+    overlay.cancel();
+    expect(await codeOf(overlay)).toBe('ABORTED');
+    await vi.advanceTimersByTimeAsync(MASK_SERVICE_URGENT_TIMEOUT_MS * 3);
+    expect(w.child().kills).toEqual([]);
+    count.cancel();
+    await codeOf(count);
+  });
+});
+
+describe('UT-10002 retry() は unavailable のときも idle に戻し、次の頼みで locate() を確かめ直す', () => {
+  it('UT-10002 unavailable → retry → idle', async () => {
+    let location: MaskToolsLocation = { ok: false, reason: 'nodeNotFound' };
+    const w = world({ locate: async () => location });
+    expect(await codeOf(w.host.overlay(overlayArgs()))).toBe('MASK_SERVICE_UNAVAILABLE');
+    expect(w.host.state).toBe('unavailable');
+    w.host.retry();
+    expect([w.host.state, w.states.at(-1)]).toEqual(['idle', 'idle']);
+    location = OK;
+    const again = w.host.overlay(overlayArgs());
+    await started(w);
+    expect([w.host.state, w.locates, w.child().reqs('overlay').length]).toEqual(['ready', 2, 1]);
+    again.cancel();
+    await codeOf(again);
   });
 });

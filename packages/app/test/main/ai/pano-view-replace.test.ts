@@ -27,8 +27,8 @@ function encoder(): JpegEncoder & { readonly sizes: [number, number][] } {
 
 const view = (requestId: number, extra: Record<string, unknown> = {}) => ({ type: 'viewPano', generation: 0, requestId, nvr: CUBE, width: 1024, ...extra });
 
-describe('UT-9573 viewPano の replace は配列で、region が 0〜47 の整数・bytes が Uint8Array の要素だけを受け、違えば頼みごと捨てる', () => {
-  it('a 形の違う replace は何も返さず、復号もしない', async () => {
+describe('UT-9573 viewPano の replace は配列で、region が 0〜47 の整数・bytes が Uint8Array の要素だけを受け、違えば復号せずに failure を返す(UT-10006)', () => {
+  it('a 形の違う replace は復号せず、頼みごとに failure(panoCorrupt)を返す', async () => {
     const decoder = spyDecoder();
     const state = createPanoWorkerState(async () => decoder, async () => encoder());
     const sent: PanoResponse[] = [];
@@ -47,7 +47,7 @@ describe('UT-9573 viewPano の replace は配列で、region が 0〜47 の整�
       [{ region: 0, bytes: patch(1) }, { region: 0 }],
     ];
     for (const [i, replace] of bad.entries()) await handlePanoMessage(state, view(i + 1, { replace }), (m) => sent.push(m));
-    expect(sent).toEqual([]);
+    expect(sent).toEqual(bad.map((_, i) => ({ type: 'failure', requestId: i + 1, reason: 'panoCorrupt' })));
     expect(decoder.decoded).toEqual([]);
   });
   it('b 0 と 47 の region、空の列、鍵の無い頼みは受ける', async () => {
@@ -148,5 +148,28 @@ describe('UT-9576 worker の viewPano は replace があると一番細かい段
       { type: 'failure', requestId: 4, reason: 'panoCorrupt' },
       { type: 'failure', requestId: 5, reason: 'panoCorrupt' },
     ]);
+  });
+});
+
+describe('UT-10006 形の崩れた viewPano(奇数の幅・nvr が無いなど)は捨てずに failure を返す。requestId が読めない・古い世代の頼みは何も返さない', () => {
+  it('UT-10006', async () => {
+    const decoder = spyDecoder();
+    const state = createPanoWorkerState(async () => decoder, async () => encoder());
+    const sent: PanoResponse[] = [];
+    const post = (m: PanoResponse): void => void sent.push(m);
+    await handlePanoMessage(state, view(1, { width: 1023 }), post);
+    await handlePanoMessage(state, view(2, { width: 0 }), post);
+    await handlePanoMessage(state, view(3, { nvr: [1, 2] }), post);
+    await handlePanoMessage(state, view(4, { requestId: 'x' }), post);
+    await handlePanoMessage(state, view(5, { generation: 1.5 }), post);
+    await handlePanoMessage(state, view(6, { generation: 2 }), post);
+    await handlePanoMessage(state, view(7, { generation: 1, width: 3 }), post);
+    expect(sent.map((m) => [m.type, m.requestId])).toEqual([
+      ['failure', 1],
+      ['failure', 2],
+      ['failure', 3],
+      ['viewPano', 6],
+    ]);
+    expect(sent.filter((m) => m.type === 'failure').every((m) => m.type === 'failure' && m.reason === 'panoCorrupt')).toBe(true);
   });
 });
