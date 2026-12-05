@@ -127,7 +127,7 @@ describe('UT-9486 stageBundleTools は Node・CLI・lockfile の集合の依存�
   function repo(): string {
     const root = tmp();
     writeFileSync(join(root, 'package-lock.json'), readFileSync(REPO_LOCK));
-    put(join(root, 'package.json'), '{"name":"root","workspaces":["packages/core","packages/cli","packages/bundle-editor-app"]}');
+    put(join(root, 'package.json'), '{"name":"root","workspaces":["packages/core","packages/cli"]}');
     for (const p of ['core', 'cli']) {
       put(join(root, 'packages', p, 'package.json'), `{"name":"@bundle-editor/${p}"}`);
       put(join(root, 'packages', p, 'dist', p === 'cli' ? 'main.js' : 'index.js'), `// ${p}`);
