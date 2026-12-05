@@ -49,9 +49,19 @@ export class CloudOverlapService {
   readonly judge: Signal<OverlapJudge | null> = this.#judge.asReadonly();
   /** 吹き出しの行(機能の口が偽なら null で、行を出さない)。 */
   readonly row: Signal<OverlapRow | null>;
+  /**
+   * 判定がまだ決まっていないか(§74.5.1。簡易物理の索引が待つ。§65.5.1)。機能の口が真で開いていて入のとき、追っている handle が開いている handle と違う、
+   * 始められなかったのでない限り数え終えていない(知らせが無い・preparing・counting)、または表を引いている途中なら真。
+   * 数え終えた(done)・止まった(stopped・tooMany)・始められなかった後で表を引いていなければ偽で、そのときの judge() が最後の判定(null もある)。切・IVION では偽。
+   */
+  readonly pending: Signal<boolean>;
 
   /** 追っている handle(機能の口が偽・閉じていれば null)。 */
   #handle: number | null = null;
+  /** pending が見る写し(追っている handle・表を引いているか・overlapStart が失敗したか)。 */
+  readonly #tracked = signal<number | null>(null);
+  readonly #pullingNow = signal(false);
+  readonly #startFailed = signal(false);
   /** handle を追い直すたびに進める番号(前の handle の表の応えを捨てる)。 */
   #epoch = 0;
   /** この handle で overlapStart を送ったか。 */
@@ -72,6 +82,14 @@ export class CloudOverlapService {
     this.#deps = deps;
     this.enabled = computed(() => deps.settings.settings().cloudOverlap);
     this.row = computed(() => (deps.site.overlap() ? { on: this.enabled(), status: rowStatus(this.#state(), this.#percent()) } : null));
+    this.pending = computed(() => {
+      const handle = deps.site.handle();
+      if (!deps.site.overlap() || handle === null || !this.enabled()) return false;
+      if (this.#tracked() !== handle) return true;
+      if (this.#pullingNow()) return true;
+      const state = this.#state();
+      return !this.#startFailed() && state !== 'done' && state !== 'stopped' && state !== 'tooMany';
+    });
   }
 
   /**
@@ -94,7 +112,14 @@ export class CloudOverlapService {
     }
     if (!this.#started && this.enabled()) {
       this.#started = true;
-      void this.#deps.bridge.overlapStart(handle);
+      const epoch = this.#epoch;
+      // 始められなければ知らせは来ないので、判定を待たせない(pending を偽にする)。
+      const failed = (): void => {
+        if (epoch === this.#epoch) this.#startFailed.set(true);
+      };
+      void this.#deps.bridge.overlapStart(handle).then((r) => {
+        if (!r.ok) failed();
+      }, failed);
     }
   }
 
@@ -119,6 +144,11 @@ export class CloudOverlapService {
     return { on: this.enabled(), state: this.#state() ?? 'off', percent: this.#percent(), generation: this.#generation(), resumedLevels: this.#resumedLevels, levelsTotal: this.#levelsTotal };
   }
 
+  #setPulling(on: boolean): void {
+    this.#pulling = on;
+    this.#pullingNow.set(on);
+  }
+
   #generation(): number {
     return this.#judge()?.generation ?? 0;
   }
@@ -126,11 +156,13 @@ export class CloudOverlapService {
   /** 追う handle を替える(判定・状態・始めた印・隠した列・引いている表を捨てる)。 */
   #follow(handle: number | null): void {
     this.#handle = handle;
+    this.#tracked.set(handle);
+    this.#startFailed.set(false);
     this.#epoch++;
     this.#started = false;
     this.#hiddenKey = '';
     this.#wanted = 0;
-    this.#pulling = false;
+    this.#setPulling(false);
     this.#again = false;
     this.#resumedLevels = null;
     this.#levelsTotal = 0;
@@ -150,13 +182,13 @@ export class CloudOverlapService {
       this.#again = true;
       return;
     }
-    this.#pulling = true;
+    this.#setPulling(true);
     this.#again = false;
     const epoch = this.#epoch;
     void this.#deps.bridge.overlapTable(handle).then(
       (r) => {
         if (epoch !== this.#epoch) return;
-        this.#pulling = false;
+        this.#setPulling(false);
         if (!r.ok) {
           this.#again = false;
           return;
@@ -170,7 +202,7 @@ export class CloudOverlapService {
       },
       () => {
         if (epoch !== this.#epoch) return;
-        this.#pulling = false;
+        this.#setPulling(false);
         this.#again = false;
       },
     );

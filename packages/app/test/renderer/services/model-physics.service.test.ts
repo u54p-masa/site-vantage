@@ -56,6 +56,7 @@ function harness(options: { settled?: CropBox | null; cached?: OccupancyIndex | 
   const clouds = signal<PhysicsKeyCloud[]>([CLOUD]);
   const hide = signal<HideShape[]>([]);
   const judge = signal<OverlapJudge | null>(null);
+  const overlapPending = signal(false);
   const sha256 = vi.fn(async (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex'));
   const rows = signal<PhysicsRow[]>([
     { id: 'A', visible: true, ready: true },
@@ -104,7 +105,7 @@ function harness(options: { settled?: CropBox | null; cached?: OccupancyIndex | 
     clouds: () => clouds(),
     ready: () => flags.ready,
     hide: () => hide(),
-    overlap: { judge: () => judge(), sha256 },
+    overlap: { judge: () => judge(), pending: () => overlapPending(), sha256 },
     layer: () => (flags.layerOn ? layer : null),
     rows: () => rows(),
     floors: () => floors,
@@ -125,7 +126,7 @@ function harness(options: { settled?: CropBox | null; cached?: OccupancyIndex | 
     await flush();
     await finish();
   };
-  return { flags, floors, service, settings, settingsPort, patches, settled, box, site, clouds, hide, judge, sha256, rows, poses, revisions, tints, contacts, shapes, buildShape, run, pending, cache, order, finish, ready, index };
+  return { flags, floors, service, settings, settingsPort, patches, settled, box, site, clouds, hide, judge, overlapPending, sha256, rows, poses, revisions, tints, contacts, shapes, buildShape, run, pending, cache, order, finish, ready, index };
 }
 
 describe('UT-7037 setEnabled・active・切ったときの後始末', () => {
@@ -1425,5 +1426,95 @@ describe('UT-9925 索引の鍵は重なりの整理の判定の要約を持ち�
     h.service.refresh();
     await flush();
     expect(h.sha256).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('UT-9927 重なりの整理の判定が決まっていない(pending)間は鍵を組まず読みも構築もせず、決まった判定の要約の鍵で用意する(詳細設計 §65.5.1)', () => {
+  const grid = planOverlapGrid([{ min: [0, 0, 0], max: [8, 8, 8] }], 4)!;
+  const judgeOf = (generation: number, cell = 13): OverlapJudge => ({ generation, grid, table: WinnerTable.build([[cell, 2]]) });
+  const keyOf = (call: unknown[]): PhysicsIndexKey => call[1] as PhysicsIndexKey;
+  it('a. 開き直し(入・表がまだ無い)では読みも構築も無く、数え終えた判定で要約の鍵を読み、その判定で作る', async () => {
+    const h = harness();
+    h.overlapPending.set(true);
+    h.service.setEnabled(true);
+    h.service.refresh();
+    await flush();
+    expect(h.cache.read).not.toHaveBeenCalled();
+    expect(h.run).not.toHaveBeenCalled();
+    const j = judgeOf(4);
+    h.judge.set(j);
+    h.overlapPending.set(false);
+    h.service.refresh();
+    await flush();
+    expect(h.cache.read).toHaveBeenCalledTimes(1);
+    expect(keyOf(h.cache.read.mock.calls[0]!).overlap).toMatch(/^[0-9a-f]{64}$/);
+    expect(h.run).toHaveBeenCalledTimes(1);
+    expect(h.pending[0]!.input.overlap).toBe(j);
+  });
+  it('b. 数えている間に世代ごとの判定が来ても構築を始めず、走っている構築も止めない', async () => {
+    const h = harness();
+    await h.ready();
+    expect(h.run).toHaveBeenCalledTimes(1);
+    h.overlapPending.set(true);
+    for (const g of [1, 2, 3]) {
+      h.judge.set(judgeOf(g, 10 + g));
+      h.service.refresh();
+      await flush();
+    }
+    expect(h.cache.read).toHaveBeenCalledTimes(1);
+    expect(h.run).toHaveBeenCalledTimes(1);
+    expect(h.sha256).not.toHaveBeenCalled();
+    expect(h.service.indexState()).toBe('ready');
+    h.overlapPending.set(false);
+    h.service.refresh();
+    await flush();
+    expect(h.run).toHaveBeenCalledTimes(2);
+    expect(h.pending.at(-1)!.input.overlap?.generation).toBe(3);
+  });
+});
+
+describe('UT-9928 判定が決まっている(切・IVION・数え終えた)なら待たず、判定が無ければ overlap null の鍵ですぐ用意する', () => {
+  it('a. pending 偽・判定 null(切か IVION)では入れてすぐ overlap null の鍵で読む', async () => {
+    const h = harness();
+    h.service.setEnabled(true);
+    await flush();
+    expect(h.cache.read).toHaveBeenCalledTimes(1);
+    expect((h.cache.read.mock.calls[0] as unknown[])[1]).toMatchObject({ overlap: null });
+    expect(h.sha256).not.toHaveBeenCalled();
+  });
+});
+
+describe('UT-9929 要約を求められなければ間を置いて求め直し、判定を待つ間の「作り直す」は鍵が組めたときに作り直す(詳細設計 §65.5.1・§65.12.2)', () => {
+  const grid = planOverlapGrid([{ min: [0, 0, 0], max: [8, 8, 8] }], 4)!;
+  it('a. SHA-256 が 1 度失敗しても 1 秒後に求め直して読む', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness();
+      h.sha256.mockRejectedValueOnce(new Error('x'));
+      h.judge.set({ generation: 1, grid, table: WinnerTable.build([[13, 2]]) });
+      h.service.setEnabled(true);
+      await flush();
+      expect(h.cache.read).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      await flush();
+      expect(h.sha256).toHaveBeenCalledTimes(2);
+      expect(h.cache.read).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('b. 判定を待つ間に rebuild を呼ぶと、その場では消さず、判定が決まったときに消してから作り直す(キャッシュを読まない)', async () => {
+    const h = harness();
+    await h.ready();
+    h.overlapPending.set(true);
+    h.service.rebuild();
+    await flush();
+    expect(h.cache.remove).not.toHaveBeenCalled();
+    h.overlapPending.set(false);
+    h.service.refresh();
+    await flush();
+    expect(h.cache.remove).toHaveBeenCalledTimes(1);
+    expect(h.order.slice(-2)).toEqual(['remove', 'run']);
+    expect(h.run).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,4 +1,4 @@
-// 簡易物理の索引の鍵の重なりの整理の要約(詳細設計 §65.5.1。単体試験仕様 test-unit/bundle-source-2.yml)。表と格子の中身だけで決まり、世代・表の作りの順に依らないことを見る。
+// 簡易物理の索引の鍵の重なりの整理の要約(詳細設計 §65.5.1。単体試験仕様 test-unit/model-physics-7.yml)。表と格子の中身だけで決まり、世代・表の作りの順に依らないことを見る。
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { overlapKeyBytes, overlapKeyDigest } from '../../../src/renderer/physics/overlap-key.ts';

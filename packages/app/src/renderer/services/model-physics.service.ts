@@ -90,7 +90,12 @@ export interface ModelPhysicsDeps {
    * 重なりの整理の判定(入で表があるときだけ。切・表が無ければ null)と、要約に使う SHA-256(16 進を返す)。無ければ判定は null(§65.5.1・§72.10.5)。
    * 判定が変わったときは立体が変わったときと同じく鍵が替わる。
    */
-  readonly overlap?: { readonly judge: () => OverlapJudge | null; readonly sha256: (bytes: Uint8Array) => Promise<string> };
+  readonly overlap?: {
+    readonly judge: () => OverlapJudge | null;
+    /** 判定がまだ決まっていないか(入で数え終えていない・表を引いている途中。CloudOverlapService.pending)。真の間は鍵を組まず待つ。無ければ偽。 */
+    readonly pending?: () => boolean;
+    readonly sha256: (bytes: Uint8Array) => Promise<string>;
+  };
   readonly layer: () => PhysicsLayerPort | null;
   readonly rows: () => readonly PhysicsRow[];
   readonly floors: () => readonly PhysicsFloor[];
@@ -133,6 +138,9 @@ export interface PhysicsTuning {
 
 /** 塊の大きさの下限(試験の口が受ける値。§65.14)。 */
 const TUNING_CHUNK_MIN = 64 * 1024;
+
+/** 要約を求められなかったときに求め直すまでの間(ms。§65.5.1)。 */
+const DIGEST_RETRY_MS = 1000;
 
 /** 離した後の落とし直しで「位置が変わった」とみなす距離(m。これ以下なら箱の縁の判定を保つ)。 */
 const SETTLE_MOVED_EPS = 1e-6;
@@ -201,6 +209,8 @@ export class ModelPhysicsService {
   readonly #digests = new WeakMap<OverlapJudge, string>();
   /** 要約を求めている判定(求め終えたら refresh し直す)。 */
   #digesting: OverlapJudge | null = null;
+  /** 判定を待っている間に「作り直す」が押された(鍵が組めたら作り直す。§65.12.2)。 */
+  #rebuildQueued = false;
   #abort: AbortController | null = null;
   #generation = 0;
   #workerGeneration = 0;
@@ -287,6 +297,12 @@ export class ModelPhysicsService {
     const site = this.#deps.site();
     const desired = this.#desiredKey();
     if (site === null || desired === null || !this.settings().enabled) return;
+    if (desired === 'wait') {
+      // 判定を待っている間は黙って捨てず、鍵が組めたら作り直す(refresh が受ける)。
+      this.#rebuildQueued = true;
+      return;
+    }
+    this.#rebuildQueued = false;
     this.#stop();
     const generation = this.#generation;
     void this.#deps.cache.remove(site.handle).then(() => {
@@ -339,7 +355,11 @@ export class ModelPhysicsService {
     }
     if (!this.#deps.ready()) return;
     const desired = this.#desiredKey();
-    if (desired === null) return;
+    if (desired === null || desired === 'wait') return;
+    if (this.#rebuildQueued) {
+      this.rebuild();
+      return;
+    }
     const { key, judge } = desired;
     const keyText = JSON.stringify(key);
     if (keyText === this.#indexKey && this.#index !== null) {
@@ -475,13 +495,17 @@ export class ModelPhysicsService {
 
   // ---- 中身 ----
 
-  /** 今の条件の鍵と、鍵の要約を求めた判定。箱が無い・判定の要約を求めている途中なら null(求め終えたら refresh し直す)。 */
-  #desiredKey(): { readonly key: PhysicsIndexKey; readonly judge: OverlapJudge | null } | null {
+  /**
+   * 今の条件の鍵と、鍵の要約を求めた判定。箱が無ければ null。重なりの整理の判定がまだ決まっていない(入で数え終えていない・表を引いている途中)か、
+   * 判定の要約を求めている途中なら 'wait'(判定が決まる・求め終えると refresh し直す。§65.5.1)。
+   */
+  #desiredKey(): { readonly key: PhysicsIndexKey; readonly judge: OverlapJudge | null } | 'wait' | null {
     const box = this.#deps.crop.settled();
     if (box === null) return null;
+    if (this.#deps.overlap?.pending?.() === true) return 'wait';
     const judge = this.#deps.overlap?.judge() ?? null;
     const overlap = this.#overlapDigest(judge);
-    if (overlap === undefined) return null;
+    if (overlap === undefined) return 'wait';
     const s = this.settings();
     const key = physicsIndexKey({ mode: s.mode, box, voxel: s.voxel, occupancyMin: s.occupancyMin, margin: PHYSICS_INDEX_MARGIN_M, cell: indexCellSize(s.mode, s.voxel, PHYSICS_CELL_M), hide: this.#deps.hide(), clouds: this.#deps.clouds(), overlap });
     return { key, judge };
@@ -503,8 +527,10 @@ export class ModelPhysicsService {
           this.refresh();
         },
         () => {
-          // 求められなければ次の refresh で求め直す。
-          if (this.#digesting === judge) this.#digesting = null;
+          // 求められなければ間を置いて求め直す(待ったままにしない)。
+          if (this.#digesting !== judge) return;
+          this.#digesting = null;
+          setTimeout(() => this.refresh(), DIGEST_RETRY_MS);
         },
       );
     }
@@ -573,6 +599,7 @@ export class ModelPhysicsService {
   /** 索引・形・高さマップ・判定を捨て、上掛けと接触点を消す。 */
   #dropAll(): void {
     this.#stop();
+    this.#rebuildQueued = false;
     this.#index = null;
     this.#indexKey = '';
     this.progress.set(null);

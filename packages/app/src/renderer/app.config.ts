@@ -1062,7 +1062,8 @@ export const appConfig: ApplicationConfig = {
           // 保存した形で作る(立体のドラッグの間は替えない。詳細設計 §65.12.3)。
           hide: () => hide.volumes().filter((v) => v.enabled).map((v) => ({ origin: v.origin, orientationDeg: v.orientationDeg, vertices: v.vertices, bottom: v.bottom, top: v.top })),
           // 重なりの整理が入のとき、索引から負けの点を除き、判定の要約を鍵に入れる(詳細設計 §65.5.1・§72.10.5)。
-          overlap: { judge: overlapJudge, sha256: sha256Hex },
+          // 入で数え終えていない間は判定が決まっていないので索引を作らず待つ(§65.5.1)。
+          overlap: { judge: overlapJudge, pending: () => overlap.pending(), sha256: sha256Hex },
           layer: () => adapter.layer,
           rows: () => scene.rows().map((r) => ({ id: r.id, visible: r.visible, ready: r.load === 'ready' })),
           floors: () => dollhouse.floors() ?? [],
@@ -1098,6 +1099,7 @@ export const appConfig: ApplicationConfig = {
           crop.box();
           hide.volumes();
           overlapJudge();
+          overlap.pending();
           untracked(() => service.refresh());
         });
         effect(() => {

@@ -1,4 +1,4 @@
-// 重なりの整理のレンダラのサービス(詳細設計 §74.5)。単体試験仕様 test-unit/overlap-2.yml の UT-9782〜UT-9789。
+// 重なりの整理のレンダラのサービス(詳細設計 §74.5)。単体試験仕様 test-unit/overlap-2.yml の UT-9782〜UT-9789、model-physics-7.yml の UT-9926。
 // bridge は作り物(表は待たせて試験が返す)、サイトと設定は signal の作り物。sync() は app.config の effect の代わりに試験が直に呼ぶ。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -339,5 +339,72 @@ describe('UT-9789 setEnabled は設定の cloudOverlap へ書き、probe は試�
     t.tables[0]!.resolve(ok(view(1)));
     await flush();
     expect(t.svc.probe()).toEqual({ on: true, state: 'counting', percent: 70, generation: 1, resumedLevels: 3, levelsTotal: 6 });
+  });
+});
+
+describe('UT-9926 pending は入で数え終えていない・表を引いている途中・追い始めていない handle の間だけ真で、done・stopped・tooMany・始められなかったとき、切・IVION では偽', () => {
+  it('a. 入で開くと知らせの前・preparing・counting は真、done で表を引いている間は真、引き終えると偽', async () => {
+    const t = setup();
+    expect(t.svc.pending()).toBe(true);
+    t.svc.sync();
+    expect(t.svc.pending()).toBe(true);
+    t.ev(1, 'preparing');
+    expect(t.svc.pending()).toBe(true);
+    t.ev(2, 'counting', 40);
+    expect(t.svc.pending()).toBe(true);
+    t.tables[0]!.resolve(ok(view(2)));
+    await flush();
+    expect(t.svc.pending()).toBe(true);
+    t.ev(3, 'done', 100);
+    expect(t.svc.pending()).toBe(true);
+    t.tables[1]!.resolve(ok(view(3)));
+    await flush();
+    expect(t.svc.pending()).toBe(false);
+    expect(t.svc.judge()?.generation).toBe(3);
+  });
+  it('b. done で引く表が無い(世代が同じ)ならすぐ偽、stopped・tooMany も偽', () => {
+    for (const state of ['done', 'stopped', 'tooMany'] as const) {
+      const t = setup();
+      t.svc.sync();
+      t.ev(0, state);
+      expect(t.svc.pending()).toBe(false);
+    }
+  });
+  it('c. 表の引きが失敗しても偽(判定は前のまま)', async () => {
+    const t = setup();
+    t.svc.sync();
+    t.ev(1, 'done', 100);
+    expect(t.svc.pending()).toBe(true);
+    t.tables[0]!.resolve(err('aborted'));
+    await flush();
+    expect(t.svc.pending()).toBe(false);
+    expect(t.svc.judge()).toBeNull();
+  });
+  it('d. 切・機能の口が偽(IVION)・閉じていれば偽', () => {
+    expect(setup({ on: false }).svc.pending()).toBe(false);
+    const ivion = setup({ overlap: false });
+    ivion.svc.sync();
+    expect(ivion.svc.pending()).toBe(false);
+    expect(setup({ handle: null }).svc.pending()).toBe(false);
+  });
+  it('e. overlapStart が失敗すれば偽', async () => {
+    const t = setup();
+    t.bridge.overlapStart.mockResolvedValueOnce(err('offline'));
+    t.svc.sync();
+    expect(t.svc.pending()).toBe(true);
+    await flush();
+    expect(t.svc.pending()).toBe(false);
+  });
+  it('f. 数え終えた後に別の handle を開くと、追い直すまで真', () => {
+    const t = setup();
+    t.svc.sync();
+    t.ev(0, 'done');
+    expect(t.svc.pending()).toBe(false);
+    t.handle.set(8);
+    expect(t.svc.pending()).toBe(true);
+    t.svc.sync();
+    expect(t.svc.pending()).toBe(true);
+    t.ev(0, 'done', 100, 8);
+    expect(t.svc.pending()).toBe(false);
   });
 });

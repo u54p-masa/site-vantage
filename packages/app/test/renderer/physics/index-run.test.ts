@@ -1,4 +1,4 @@
-// 簡易物理の索引の 1 回の構築の実行(詳細設計 §65.4.1。単体試験仕様 test-unit/model-physics.yml・model-physics-4.yml・bundle-source-2.yml)。偽の木・偽の読み取りの口・偽の worker の口で試す。
+// 簡易物理の索引の 1 回の構築の実行(詳細設計 §65.4.1。単体試験仕様 test-unit/model-physics.yml・model-physics-4.yml・model-physics-7.yml)。偽の木・偽の読み取りの口・偽の worker の口で試す。
 import { describe, expect, it } from 'vitest';
 import type { AffineMatrix12 } from '../../../src/shared/bridge-api.ts';
 import { err, ok } from '../../../src/shared/result.ts';
