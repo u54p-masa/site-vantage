@@ -1,0 +1,101 @@
+
+=== ST-68
+  [OK ] export の終了コード 0 — code=0 
+  期待範囲(縁 2 画素を除く)の画素数: VA 6215・VC 6744・M1 482
+  [OK ] VA の範囲の画素が (31,42,68) ±12 — 6215/6215
+  [OK ] M1 の範囲の画素が (255,255,255) ±12 — 482/482
+  [OK ] VC の範囲の画素が 1 色(各色 12 以内) — 6744/6744、色 (128,128,128)
+  [OK ] VC の色が元の画素の平均と各色 3 以内 — 平均 (127.6,127.6,127.6)
+  [OK ] 判定 D(P の最上段: 期待範囲の 16 画素外の差 ≥32 が 0、24〜31 が 3072 以下) — ≥32: 0、24〜31: 0
+  [OK ] 点群: VC(平均色)の中の点が全部 1 色 — 133,133,133
+  [OK ] 点群: 中の点 228 点が期待どおり(外れ 0。)
+  [OK ] 点群: 外の点の (位置, 色) の集合が元と一致(元 26007・出力 26007・欠け 0・余り 0)
+  [OK ] レポート: VB の点群で塗った色が (18,52,86) — {"id":"VB","name":"VB","orientation":"horizontal","panorama":{"method":"gaussian","strengthDeg":1,"fillColor":"#808080"},"pointCloud":{"method":"fill","strengthCm":5,"fillColor":"#123456"},"panoramas":2,"removedPoints":0,"paintedPoints":96,"removedPlyVertices":0,"paintedPlyVertices":0,"color":[18,52
+  [OK ] レポート: P に VA の (31,42,68)・2D マスクの (255,255,255)・VC の求めた色が載る — {"dataset":"v0","index":0,"entry":"v0/pano/00000.nvr","volumes":["VA","VB","VC"],"masks2d":["M1"],"tiles":[{"index":2,"level":0,"face":0,"row":1,"col":0},{"index":3,"level":0,"face":0,"row":1,"col":1},{"index":4,"level":0,"face":0,"row":2,"col":0},{"index":5,"level":0,"face":0,"row":2,"col":1},{"index":6,"level":0,"face":0,"row":3,"col":0},{"index":7,"level":0,"face":0,"row":3,"col":1},{"index":8,
+--- ST-68: PASS
+
+=== ST-77
+-- m6(正距円筒・変換が恒等でない)
+  [OK ] export の終了コード 0 — code=0 
+  [OK ] レポートの volumes の VV の向きが vertical — {"id":"VV","name":"VV","orientation":"vertical","panorama":{"method":"gaussian","strengthDeg":1,"fillColor":"#808080"},"pointCloud":{"method":"fill","strengthCm":5,"fillColor":"#1f2a44"},"panoramas":5
+  [OK ] レポートの panoramas に P が当たったパノラマとして載り、ボリューム VV/VF が当たっている — {"dataset":"d0","index":0,"entry":"d0/pano/00000.nvr","volumes":["VV"],"masks2d":[],"tiles":[{"index":16,"level":0,"face":null,"row":2,"col":0},{"index":23,"lev
+  [OK ] 点群: 中の点 15 点が期待どおり(外れ 0。)
+  [OK ] 点群: 外の点の (位置, 色) の集合が元と一致(元 62411・出力 62411・欠け 0・余り 0)
+  [OK ] P の最上段: 期待範囲の中(縁 2 画素を除く 2274 画素)に差の画素が 1 個以上(ぼかしが当たる) — 2274
+  [OK ] 判定 D(P の最上段: 期待範囲の 16 画素外の差 ≥32 が 0、24〜31 が 512 以下) — ≥32: 0、24〜31: 0
+-- vlx(キューブ)
+  [OK ] export の終了コード 0 — code=0 
+  [OK ] レポートの volumes の VV の向きが vertical — {"id":"VV","name":"VV","orientation":"vertical","panorama":{"method":"gaussian","strengthDeg":1,"fillColor":"#808080"},"pointCloud":{"method":"fill","strengthCm":5,"fillColor":"#1f2a44"},"panoramas":2
+  [OK ] レポートの panoramas に P が当たったパノラマとして載り、ボリューム VV/VF が当たっている — {"dataset":"v0","index":0,"entry":"v0/pano/00000.nvr","volumes":["VV"],"masks2d":[],"tiles":[{"index":12,"level":0,"face":1,"row":2,"col":0},{"index":13,"level"
+  [OK ] 点群: 中の点 15 点が期待どおり(外れ 0。)
+  [OK ] 点群: 外の点の (位置, 色) の集合が元と一致(元 31198・出力 31198・欠け 0・余り 0)
+  [OK ] P の最上段: 期待範囲の中(縁 2 画素を除く 2018 画素)に差の画素が 1 個以上(ぼかしが当たる) — 2018
+  [OK ] 判定 D(P の最上段: 期待範囲の 16 画素外の差 ≥32 が 0、24〜31 が 3072 以下) — ≥32: 0、24〜31: 0
+--- ST-77: PASS
+
+=== ST-100
+  [OK ] v3 の export の終了コード 0 — code=0 
+  [OK ] レポートの masks2d[] の M1 が mosaic・3.0、M2 が fill・#1f2a44 — [{"id":"M1","panorama":{"method":"mosaic","strengthDeg":3,"fillColor":"#808080"},"panoramas":1},{"id":"M2","panorama":{"method":"fill","strengthDeg":1,"fillColor":"#1f2a44"},"panoramas":1}]
+  [OK ] fills が M2 の 1 組だけ — [{"ids":["M2"],"rgb":[31,42,68]}] (キー: version,source,project,output,settings,startedAt,elapsedMs,panoramas,pointClouds,volumes,masks2d,warnings)
+  [OK ] M2 の内側(縁 2 画素を除く)の画素が (31,42,68) と各色 12 以内 — 1440/1440
+    平らでないマス: 面 1・x 69〜71・y 12〜14・標準偏差 4.5
+  [NG ] M1 の内側に丸ごと入る 44 マスのうち各色の標準偏差 4 以下が 99 % 以上(元は 0 マス) — 43/44
+  [OK ] 判定 D(P の最上段: 期待範囲の 16 画素外の差 ≥32 が 0、24〜31 が 3072 以下) — ≥32: 0、24〜31: 0
+  [OK ] m3・v2 の export の終了コード 0 — 0/0 警告: 前の版のプロジェクトファイルを読み替えました: 0 個の点群マスク・2 個の Panoマスク
+
+  [OK ] v2 と m3 の出力の SHA-256 が一致 — 0e2924dab43f / 0e2924dab43f
+  [OK ] v2 の警告にだけ前の版を読み替えた旨(2D マスク 2)が出る — v2 の警告: [{"code":"PROJECT_LEGACY_MIGRATED","params":{"volumes":0,"masks2d":2}}] / m3 の警告: []
+  v2 の標準出力: 
+--- ST-100: FAIL(1)
+
+=== ST-104
+-- m6
+  [OK ] export の終了コード 0 — code=0 
+  [OK ] レポートの volumes の VF の向きが free — {"id":"VF","name":"VF","orientation":"free","panorama":{"method":"gaussian","strengthDeg":1,"fillColor":"#808080"},"pointCloud":{"method":"fill","strengthCm":5,"fillColor":"#1f2a44"},"panoramas":5,"re
+  [OK ] レポートの panoramas に P が当たったパノラマとして載り、ボリューム VV/VF が当たっている — {"dataset":"d0","index":0,"entry":"d0/pano/00000.nvr","volumes":["VF"],"masks2d":[],"tiles":[{"index":16,"level":0,"face":null,"row":2,"col":0},{"index":23,"lev
+  [OK ] 点群: 中の点 25 点が期待どおり(外れ 0。)
+  [OK ] 点群: 外の点の (位置, 色) の集合が元と一致(元 62342・出力 62342・欠け 0・余り 0)
+  [OK ] P の最上段: 期待範囲の中(縁 2 画素を除く 2422 画素)に差の画素が 1 個以上(ぼかしが当たる) — 2422
+  [OK ] 判定 D(P の最上段: 期待範囲の 16 画素外の差 ≥32 が 0、24〜31 が 512 以下) — ≥32: 0、24〜31: 0
+--- ST-104: PASS
+
+=== ST-109
+  [OK ] どちらも終了コード 0 — 0/0
+  [OK ] named のレポートの masks2d の M1 に名前「文書 A」が載る — {"id":"M1","name":"文書 A","panorama":{"method":"gaussian","strengthDeg":1,"fillColor":"#808080"},"panoramas":1}
+  [OK ] base のレポートの M1 に名前が載らない — {"id":"M1","panorama":{"method":"gaussian","strengthDeg":1,"fillColor":"#808080"},"panoramas":1}
+  [OK ] 照合 A: エントリ名の列(順序込み 12 件)と各エントリの SHA-256 が一致(不一致 0 件)
+  [OK ] 2 つのレポートの変えたタイルの一覧が一致
+--- ST-109: PASS
+
+=== ST-111
+-- m6
+  [OK ] export の終了コード 0 — code=0 
+  [OK ] レポートの masks2d の M1 と volumes の VA の panorama の fillColor が secret
+  格子の 1 マス: 5° = 7.11 画素 → 12 画素以上にそろえた 12 画素
+  [OK ] VA の内側 8554 画素: 白 5282・赤 1565・赤の系統(淡い・くすんだ赤。jpeg の色の間引きによる)1677・その他 30(その他 2 % 以下、赤 5 % 以上、白 5 % 以上)
+  VA: 丸ごと内側に入る格子のマス 41 個
+  [OK ] M1 の内側 500 画素: 白 309・赤 85・赤の系統(淡い・くすんだ赤。jpeg の色の間引きによる)104・その他 2(その他 2 % 以下、赤 5 % 以上、白 5 % 以上)
+  M1: 丸ごと内側に入る格子のマス 0 個
+  [OK ] 格子のマス 41 個のうち同じ模様 41 個(80 % 以上。VA と M1 を合わせて数える) — 最頻の模様 0000000001000000
+  [OK ] 判定 D(P の最上段: 期待範囲の 16 画素外の差 ≥32 が 0、24〜31 が 512 以下) — ≥32: 0、24〜31: 0
+-- vlx
+  [OK ] export の終了コード 0 — code=0 
+  [OK ] レポートの masks2d の M1 と volumes の VA の panorama の fillColor が secret
+  格子の 1 マス: 5° = 5.59 画素 → 12 画素以上にそろえた 12 画素
+  [OK ] VA の内側 6215 画素: 白 3817・赤 1172・赤の系統(淡い・くすんだ赤。jpeg の色の間引きによる)1196・その他 30(その他 2 % 以下、赤 5 % 以上、白 5 % 以上)
+  VA: 丸ごと内側に入る格子のマス 22 個
+  [OK ] M1 の内側 482 画素: 白 331・赤 70・赤の系統(淡い・くすんだ赤。jpeg の色の間引きによる)79・その他 2(その他 2 % 以下、赤 5 % 以上、白 5 % 以上)
+  M1: 丸ごと内側に入る格子のマス 2 個
+  [OK ] 格子のマス 24 個のうち同じ模様 24 個(80 % 以上。VA と M1 を合わせて数える) — 最頻の模様 0000010001000000
+  [OK ] 判定 D(P の最上段: 期待範囲の 16 画素外の差 ≥32 が 0、24〜31 が 3072 以下) — ≥32: 0、24〜31: 0
+--- ST-111: PASS
+
+=== ST-123
+  [OK ] init の終了コード 0・できたファイルの名前が n.mask.json — 0 n.mask.json,n.nvd
+  [OK ] 版 3・source がファイル名・バイト数・serial(dataset_uuid)で n.nvd と一致 — {"fileName":"n.nvd","size":33605,"serial":"uuid-1"}
+  [OK ] export(bundle の引数を省略)の終了コード 0・cli.nvd と cli.report.json ができる — code=0  cli.nvd,cli.report.json,n.mask.json,n.nvd
+  cli.nvd のエントリ数 15(元 15)
+  [OK ] other.mask.json: 終了コード 2・識別が合わない旨と理由(serial)が日本語で出る — code=2 エラー: bundle の serial がプロジェクトファイルの記録と違います(記録 other-serial-999・実際 uuid-1)
+  [OK ] other.nvd も other.report.json もできず、ファイルの一覧が前と同じ(一時ファイルも残らない) — cli.nvd,cli.report.json,n.mask.json,n.nvd,other.mask.json
+  [OK ] n.nvd の SHA-256・サイズ・更新時刻が記録と一致
+--- ST-123: PASS

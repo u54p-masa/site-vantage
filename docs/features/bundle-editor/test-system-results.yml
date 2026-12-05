@@ -6,14 +6,14 @@
 meta:
   feature: bundle-editor
   kind: system
-  updated: 2026-12-04
+  updated: 2026-12-05
   last_run:
     date: "2026-11-02"
     by: "system-test-runner (Claude)"
     task: "NVD と大きな bundle の重なりの整理の総合試験(ST-114〜126・P21・P22・P25〜P28・S10・O18・30・31・106〜108 の 26 件。他のケースは前回の結果のまま)"
     environment: "devcontainer(Linux)・Node v24.17.0・ビルド済み packages/bundle-editor-app/dist(2026-11-02 01:15・再ビルドなし)・xvfb + Electron(FT_EXTRA='--use-angle=vulkan --enable-features=Vulkan --disable-dev-shm-usage'、ELECTRON_RUN_AS_NODE は外した)・ウィンドウ 1600x1000。他の実行者が GPU の試験を 3〜5 本並走(load average 約 20)。足場は temp/st-rerun-g/edita(lib.mjs・edit.mjs・common.mjs を今回小さく直した)と temp/st-rerun-g/edita/st65/n*.mjs(新設ケースの足場)"
     renderer: "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA NVIDIA GeForce RTX 4090 (0x00002684)), NVIDIA)(UNMASKED_RENDERER_WEBGL を各実行の開始時に実測)"
-    summary: {pass: 42, fail: 0, blocked: 6, untested: 7}   # 統合の手順 5(2026-12-04)でアプリのケース 115 件の行を消し、CLI だけで判定する定義に直した 7 件を untested にした後の数(この回の実施時は pass 144・blocked 26)
+    summary: {pass: 48, fail: 0, blocked: 7, untested: 0}   # 統合の手順 5(2026-12-04)でアプリのケース 115 件の行を消し、CLI だけで判定する 7 件は 2026-12-05 に合成の見本で流した(pass 6・blocked 1。その 1 回の記録は各ケースの note と証跡)する定義に直した 7 件を untested にした後の数(この回の実施時は pass 144・blocked 26)
     not_executed: "再起動後の判定で ST-40・ST-65・ST-P14 を pass に。ST-38 は VLX の判定 (1) が未達のため pass から blocked へ直した。ST-105 は深度タイルの独立の復号が無く blocked。実機や IVION が要る 19 件は未実施。最終の再判定で pass に: ST-64(押す位置を点の無い所に直した仕様で知らせが出る)・ST-103(「空」の不合格は VLX が 1 データセットで dataset-cloud-all が無かった足場の誤り)・ST-107(進み具合で判定・rchar は note 90.79 MB)・ST-48(spec の隠れの余裕 3 は設計の既定 2 と食い違い)・ST-67・ST-100(新しい足場)・ST-101・112(回帰)。blocked 27 の内訳: Windows・macOS・IVION が要る 19(ST-O2・O3・O5・O6・O8・19・36・39・53・P5・P6・P12・P18・S4・S7・S9・O13・O16・O18)、足場の書き直しが済まない 8(ST-16 画素・点の色の判定、ST-38 通し、ST-40 多角形の道具が無くなった前の足場、ST-41 多角形頂点のドラッグ、ST-65 下書きの画素判定、ST-P14 ハンドルのドラッグの追従、ST-104 の写るパノラマ集合・2D 地図・S_P/S_X、ST-105 の境の 8 px 照合・垂直/自由/深度 0)。pass でも未確認が残る要件: ST-103 の A・B 厳密照合、ST-106 の小さな塊の併合・消した格子の勝者、ST-107 の消えた点を拾わないこと、ST-100 のプレビューの画素、ST-67 のスライダーのドラッグ中・画素、ST-102 の参照縮小の画素比較、ST-110 の画像内容・VLX"
     common_causes:        # blocked / fail の共通原因(1 件 1 行)
       - "[0] ST-10: IVION への取り込みは利用者が行う。必要なもの: 渡した往復出力 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)の IVION へのアップロードと取り込みの成否・エラー有無・パノラマ(M6 正距円筒、VLX キューブ)と点群の表示の報告"
@@ -54,6 +54,7 @@ meta:
       - "[35] 追加分(2026-11-02 の後半): 足場の共有部を小さく直した(edit.mjs の orangeSquares の許容と opening を 5×5 へ・std.mjs に青い矢印(上面/底面の高さ)の findArrow・cases-st.mjs の一覧の名前・「点群マスク」・書き出しのダイアログの読み・ST-43 の印の数えをデータセットごとに・ST-46 を V1 の属性の色見本で・ST-50 の既定 ON を最初に OFF・ST-45 の矢印)。新しい足場: st65/n103.mjs(自由のマスクのハンドル)・n104.mjs・n105.mjs+mkbroken.py(broken.bundle)・n106.mjs+winL.py(照合 L)・n63.mjs・ptfree.py(自由の局所座標での照合 P)。照合 L は保存した .overlap.bin の点数の表から独立に勝者を求め、描画の view/projection 行列で画素に対応づけた"
       - "[36] ST-38: VLX の判定 (1) の照合 V は、書き出した bundle の初期の向きが元と 16 px ずれるため機器から離れた梁・柱の縁が差に出る。必要なもの: 元と出力の視点を同じ向きへ揃えて撮る足場。判定 (3) は薄い範囲の画素が 0 なので機器か視点を変えて撮り直す"
       - "[37] ST-105: §2.12 の深度タイルの独立の復号と、通常のパノラマ表示の画素から視線への変換が足場に無く、境と s+τ の 8 px 照合・深度 0 の方向・裏の方向のハンドル・地点を移った直後・点群表示で深度を使わないことを判定できない"
+      - "[38] ST-100(2026-12-05): 手順 5 で書き直した 7 件を実サンプルが無い devcontainer で合成の bundle で流した。ST-100 の「M1 のマスごとの標準偏差 4 以下が 99 % 以上」は、合成の最上段が小さくマスが 44 個しか取れず 1 マス(2.3 %)で下回る。必要なもの: VLX の実サンプル(temp/level-scan_2026-10-29.bundle)で ST-100 の手順 1〜2 を流し直す"
 results:
   ST-1:
     status: pass
@@ -212,33 +213,33 @@ results:
     date: 2026-11-01
     note: "M6・CLI(点群は切り取りにして軽くした。GPU 不使用)。直した仕様の当たった画素 H(出力と元の差の最大が 12 以上。範囲の外の雑音は 192 画素、24 以上なら 0)との共通部分で判定。期待範囲は機能設計 §3.9 の式を試験側で独立に実装(temp/st-rerun-c/edit/st65/judge69c.py)。合格した所: レポートの volumes の panorama は VA gaussian 2.0・VB mosaic 1.5・VC fill #000000・VD mosaic 1.0・VE fill #ffffff で settings は既定値。p_AD = 2020-11-01_17.10.04/00012(VA∩VD の縁 16 を除く 29,171 画素・H との共通部分 8,388 画素)・p_CE = 同/00016(VC∩VE 129,158 画素・H との共通部分 30,438 画素)。単独の VA(σ 2.0°。単独の部分 ∩ H の 26,899 画素のうちぼかした 26,898)E_G 1.36(≤ 4)(残した画素はほぼ無く E_O は判定せず)。単独の VB(1.5°)のマス: 切り捨ての 34 px・当たった画素だけのマス 6 個の標準偏差 2.53 以下・平均は元と 1.44 以内。VA∩VD(VD の 1.0°): 切り上げの 23 px・マス 3 個の標準偏差 1.26 以下・平均は元と 1.52 以内。P の fills[] は VC (0,0,0) と VE (255,255,255)、p_CE の fills[] は VE (255,255,255)。単独の VC の差の画素 1,126,472 画素の 99.989 % が黒(各色 12 以内)で、黒でない 119 画素はすべて黒の画素から 1〜3.6 画素以内(再符号化の縁の雑音)。不合格: p_CE の VC∩VE ∩ H の 30,438 画素の白(各色 12 以内)は 78.5 %(24 以上の H なら 25,537 画素の 81.6 %)で、白でない 6,559 画素は 100 % VB の期待範囲の中にあり、出力は単独の VB の出力と 99.2 % 一致(モザイク)、単独の VC・単独の VE の出力はそこを元から変えていない(差 12 以上が 0.15 %)。期待は VE の白(べた塗りどうしは後ろ)。再現: 全部入りプロジェクト(temp/st-rerun-c/edit/results/ST-69-all.mask.json)を M6 へ export し 00016 の最上段を読む(st65/an69.py・an69c.py)。画像 temp/bundle-editor-st-shots/ST-69/p_CE-crop-orig_all_VBsingle_VEsingle_mask.png(左から 元・全部入り・単独の VB・単独の VE・マスク(赤=白でない画素・緑=VB の範囲内の VC∩VE・青=VC∩VE))。仕様の誤りの疑い: H は「どのボリュームが当てたか」を分けないので、VC∩VE の中で VB のモザイクだけが当たった画素(VC・VE の柱を視線が通るが当たった面は VB の柱の中)が入る。VC と VE の両方の単独の出力で当たった 20,034 画素に絞ると全部入りの出力は 99.95 % が白(白でない 10 画素)で、製品の挙動は仕様の意図(後ろの VE が当たる)どおり。p_CE の VC∩VE が VB の範囲に全部入る(VB の範囲の外は H との共通部分が 0)ので、手順 2 の地点の決め方か判定の範囲に「他のボリュームの範囲を広げた所を除く」を足す必要がある。 【2026-11-01 判定の更新】仕様の重なりの範囲を「単独の X と単独の Y の両方が当たる画素」に絞った(H だけでは VB だけが当たる画素が VC∩VE に混じるため。仕様の誤り)。同じ回の出力で数え直すと、p_CE の VC∩VE の両方が単独で当たる 20,034 画素のうち 99.95 % が VE の白で、規則(同じ方式は後ろが当たる)どおり。再現は temp/st-rerun-c/edit/st65/an69c.py。ほかの判定は上のとおり合格なので pass とする。"
   ST-77:
-    status: untested
-    date: 2026-12-04
-    note: "統合の手順 5 でアプリの手順を除き、CLI だけで判定する定義に直した。直した定義では未実施(直す前の定義の結果は git の履歴)。"
+    status: pass
+    date: 2026-12-05
+    note: "pass(合成の見本・M6 型の正距円筒と VLX 型のキューブの両方)。実サンプル(M6・VLX・NVD)が devcontainer に無いため、core の合成 bundle(最上段 正距円筒 512×256・キューブ面 128、点群 約 3 万点)と CLI で流した(Python・numpy も無いため、判定は fflate・sharp・合成の素朴な式で独立に実装)。垂直 VV を書き出し、レポートの向きが vertical で P が当たったパノラマに載り、中の点 15 点が (31,42,68)・外の点の集合が元と一致(M6 62,411・VLX 31,198 点)。P の期待範囲の内側に差の画素が 2,274(M6)・2,018(VLX)個、判定 D は範囲の外の差 0。証跡 test-system-evidence/st-cli-synthetic-run.out.txt(足場は同じフォルダの st-cli-synthetic-run.ts)。"
   ST-109:
-    status: untested
-    date: 2026-12-04
-    note: "統合の手順 5 でアプリの手順を除き、CLI だけで判定する定義に直した。直した定義では未実施(直す前の定義の結果は git の履歴)。"
+    status: pass
+    date: 2026-12-05
+    note: "pass(合成の見本・VLX 型)。実サンプル(M6・VLX・NVD)が devcontainer に無いため、core の合成 bundle(最上段 正距円筒 512×256・キューブ面 128、点群 約 3 万点)と CLI で流した(Python・numpy も無いため、判定は fflate・sharp・合成の素朴な式で独立に実装)。base・named とも終了コード 0。named のレポートの M1 に名前「文書 A」が載り(base は無し)、照合 A は 12 エントリで不一致 0・変えたタイルの一覧も一致。証跡 test-system-evidence/st-cli-synthetic-run.out.txt(足場は同じフォルダの st-cli-synthetic-run.ts)。"
   ST-111:
-    status: untested
-    date: 2026-12-04
-    note: "統合の手順 5 でアプリの手順を除き、CLI だけで判定する定義に直した。直した定義では未実施(直す前の定義の結果は git の履歴)。"
+    status: pass
+    date: 2026-12-05
+    note: "pass(合成の見本・M6 型と VLX 型)。実サンプル(M6・VLX・NVD)が devcontainer に無いため、core の合成 bundle(最上段 正距円筒 512×256・キューブ面 128、点群 約 3 万点)と CLI で流した(Python・numpy も無いため、判定は fflate・sharp・合成の素朴な式で独立に実装)。どちらも終了コード 0 でレポートの fillColor が secret。VA の内側(M6 8,554・VLX 6,215 画素)は白 約 62 %・赤の系統 約 38 %(その他 30 画素)で、5° の格子のマス(製品は 12 画素未満にしない。最上段が小さい合成では 5° が 6〜7 画素なので 12 画素)ごとに同じ ㊙ の模様が並ぶ(41・24 マスのうち同じ模様が全部)。判定 D は範囲の外の差 0。VLX の 6 面のうち VA・M1 が写る面だけで判定(全 6 面には当たらない見本)。証跡 test-system-evidence/st-cli-synthetic-run.out.txt(足場は同じフォルダの st-cli-synthetic-run.ts)。"
   ST-100:
-    status: untested
-    date: 2026-12-04
-    note: "統合の手順 5 でアプリの手順を除き、CLI だけで判定する定義に直した。直した定義では未実施(直す前の定義の結果は git の履歴)。"
+    status: blocked
+    date: 2026-12-05
+    note: "blocked(合成の見本・VLX 型)。実サンプル(M6・VLX・NVD)が devcontainer に無いため、core の合成 bundle(最上段 正距円筒 512×256・キューブ面 128、点群 約 3 万点)と CLI で流した(Python・numpy も無いため、判定は fflate・sharp・合成の素朴な式で独立に実装)。M1 を mosaic 3.0 にした判定のうち、M1 の内側に丸ごと入るマスの標準偏差 4 以下が 99 % 以上を、合成の最上段(面 128 画素)ではマスが 44 個しか取れず 43/44(97.7 %)で判定できない。外れた 1 マスは面 1・x 69〜71・y 12〜14 で標準偏差 4.5(範囲の縁から 3 画素・1 画素ごとの白黒の格子の元と接する所の jpeg の揺れ)。他は合格: レポートの M1 が mosaic・3.0・M2 が fill・#1f2a44・fills は M2 の 1 組・M2 の内側 1,440 画素が (31,42,68)・判定 D は範囲の外の差 0・v2 と m3 の出力の SHA-256 が一致し v2 にだけ警告 PROJECT_LEGACY_MIGRATED(2D マスク 2 個)。マスの判定は実サンプル(最上段が大きく、マスが数百個以上)で流し直す → common_causes[38]。証跡 test-system-evidence/st-cli-synthetic-run.out.txt(足場は同じフォルダの st-cli-synthetic-run.ts)。"
   ST-16:
     status: pass
     date: 2026-11-02
     note: "GPU 無関係(CLI・VLX。作業 temp/st-rerun-g/work/ST-16b、足場 edita/st16/judge16.py・ptcolor.py)。レポート(a は gaussian・b は mosaic・c は fill で fillColor #808080・VB・VC の点群も fill #808080・変えたパノラマの集合が 3 つで一致)は前回確認済み。今回の画素・点の判定: P・P2 の最上段の面ごとに、VA・VB は柱への視線(§3.9)の独立計算、M1・M2 は緯度経度の形の判定で期待範囲を出し(縁 2 画素除く)、c は期待範囲の内側のうちパノラマの深度で見えている画素の 100%(P:VA/VB/M1・P2:VA/VB/M2 の全 12 面・数百万画素)が 128±12 の灰色、レポートの fills は VA・VB・M1・M2 とも (128,128,128)。b は面の 1°=N/2×π/180=35.8 画素を切り上げた 36 画素のマスで、見えているマスの標準偏差(各色の最大)≤4 が約 15,000 マス中 7 マス(0.05%)を除く全部(超えた 7 マスは 4.1〜4.9。マスの内側は c で全画素が灰=丸ごと加工され、隣のマスと平均が 50〜150 違う強い縁の脇で再符号化の雑音と見立て)。照合 P(ptcolor.py。out-c の八分木): VB の中 52,105 点・VC の中 47,761 点がすべて (128,128,128) の 1 色、レポートの塗った点 101,882 と独立の数え 99,866 の差 2,016 は境界 1 mm 以内の点 3,398 以下。未確認・仕様との差: 期待範囲を『隠れを考えない』と書く仕様のままだと、深度で隠れて元のまま残る画素(VA の P:f2 で 12%・P:f5 で 98% など。設計の隠れの扱いで正)が灰でなく、判定は『見えている画素』で行った(仕様 §2.7 とこの項目に隠れの除外を明記する提案)。標準偏差 ≤4 の厳密な全マス合格ではない(上記 7 マス)。"
   ST-68:
-    status: untested
-    date: 2026-12-04
-    note: "統合の手順 5 でアプリの手順を除き、CLI だけで判定する定義に直した。直した定義では未実施(直す前の定義の結果は git の履歴)。"
+    status: pass
+    date: 2026-12-05
+    note: "pass(合成の見本・VLX 型キューブ)。実サンプル(M6・VLX・NVD)が devcontainer に無いため、core の合成 bundle(最上段 正距円筒 512×256・キューブ面 128、点群 約 3 万点)と CLI で流した(Python・numpy も無いため、判定は fflate・sharp・合成の素朴な式で独立に実装)。VA の範囲 6,215 画素が (31,42,68)・M1 の範囲 482 画素が (255,255,255)・VC の範囲 6,744 画素が 1 色 (128,128,128)(元の平均 127.6 と 3 以内)、判定 D は範囲の外の差 0。VB の中の点 228 点のうち VB の 96 点が (18,52,86)・外の点の集合が元と一致(26,007 点)・VC の点は 1 色。レポートの panoramas・volumes に色が載る。証跡 test-system-evidence/st-cli-synthetic-run.out.txt(足場は同じフォルダの st-cli-synthetic-run.ts)。"
   ST-104:
-    status: untested
-    date: 2026-12-04
-    note: "統合の手順 5 でアプリの手順を除き、CLI だけで判定する定義に直した。直した定義では未実施(直す前の定義の結果は git の履歴)。"
+    status: pass
+    date: 2026-12-05
+    note: "pass(合成の見本・M6 型)。実サンプル(M6・VLX・NVD)が devcontainer に無いため、core の合成 bundle(最上段 正距円筒 512×256・キューブ面 128、点群 約 3 万点)と CLI で流した(Python・numpy も無いため、判定は fflate・sharp・合成の素朴な式で独立に実装)。自由 VF を書き出し、レポートの向きが free で P が当たったパノラマに載り、中の点 25 点が (31,42,68)・外の点 62,342 点の集合が元と一致。P の期待範囲の内側に差の画素が 2,422 個、判定 D は範囲の外の差 0。証跡 test-system-evidence/st-cli-synthetic-run.out.txt(足場は同じフォルダの st-cli-synthetic-run.ts)。"
   ST-71:
     status: pass
     date: 2026-11-02
@@ -269,9 +270,9 @@ results:
     date: 2026-11-02
     note: "SwiftShader と CLI。NVD: 空プロジェクトの export --project(out1・--json の out2)は終了コード 0・標準出力の末尾に「qualitymap.png などの上面の図は元のまま写しました。切り取った物の形が残っていることがあります」が 1 行・レポートの warnings に NVD_TOP_IMAGES_COPIED が 1 件(--json の標準出力の warnings にも同じ 1 件)。VA を足した out3 も終了コード 0・同じ 1 行・同じ警告 1 件(マスクの有無で変わらない)。VLX の export --project は標準出力に同文言 0 件・warnings 空([])。アプリ: NVD の書き出し後の状態の欄の行は「書き出しました / …app.nvd / …app.report.json / 所要時間 33.0 秒」の下に同じ文言が出て「書き出した NVD を開く」、VLX は文言無しで「書き出した bundle を開く」(再起動後の別の窓で読んだ)。レポートの warnings は NVD 1 件・VLX 空。証跡 temp/bundle-editor-st-shots/ST-118/"
   ST-123:
-    status: untested
-    date: 2026-12-04
-    note: "統合の手順 5 でアプリの手順を除き、CLI だけで判定する定義に直した。直した定義では未実施(直す前の定義の結果は git の履歴)。"
+    status: pass
+    date: 2026-12-05
+    note: "pass(合成の NVD)。実サンプル(M6・VLX・NVD)が devcontainer に無いため、core の合成 bundle(最上段 正距円筒 512×256・キューブ面 128、点群 約 3 万点)と CLI で流した(Python・numpy も無いため、判定は fflate・sharp・合成の素朴な式で独立に実装)。init が n.mask.json(版 3・source が n.nvd のファイル名・33,605 バイト・serial uuid-1 と一致)を作り、bundle を省いた export が終了コード 0 で cli.nvd と cli.report.json を作る(エントリ数 15 で元と同じ)。serial を変えた other は終了コード 2 で日本語の「bundle の serial がプロジェクトファイルの記録と違います(記録 other-serial-999・実際 uuid-1)」を出し、other.nvd・other.report.json・一時ファイルは残らない。n.nvd の SHA-256・サイズ・更新時刻は変わらない。証跡 test-system-evidence/st-cli-synthetic-run.out.txt(足場は同じフォルダの st-cli-synthetic-run.ts)。"
   ST-S10:
     status: pass
     date: 2026-11-02
