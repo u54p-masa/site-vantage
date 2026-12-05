@@ -311,8 +311,8 @@
 | [detailed-design/mask-pano-2.md](detailed-design/mask-pano-2.md) | (全体) | 18.9KB | 段 4c(設計 docs/integration-step4-design.md §5.11 の「入… |
 | | 　73.24. 区画「マスク」の追加のメニューと、パノラマのマスクの一覧 (L3) | 12.1KB |  |
 | | 　73.25. パノラマの 2D マスクの E2E (L106) | 6.4KB | 段 4c(§73.18〜§73.24)を、作ったアプリと本物の CLI で通して見る(機能試験 FT… |
-| [detailed-design/mask-pano.md](detailed-design/mask-pano.md) | (全体) | 46.5KB | 段 4c(統合の手順 4。設計 docs/integration-step4-design.md §… |
-| | 　73.18. パノラマの 2D マスクのデータの通り道 (L3) | 10.5KB |  |
+| [detailed-design/mask-pano.md](detailed-design/mask-pano.md) | (全体) | 46.6KB | 段 4c(統合の手順 4。設計 docs/integration-step4-design.md §… |
+| | 　73.18. パノラマの 2D マスクのデータの通り道 (L3) | 10.6KB |  |
 | | 　73.19. パノラマの 2D マスクの形の操作と、画面 ↔ 緯度・経度 (L79) | 5.9KB | 段 4c の編集の画面が使う、形の操作と投影(純粋な関数。画面にも main にも依らない)。値は … |
 | | 　73.20. パノラマの 2D マスクの置き方(状態機械) (L119) | 2.2KB | 新規 src/renderer/view/pano-mask-tool.ts。計測の step()(… |
 | | 　73.21. パノラマの 2D マスクのセッション (L142) | 9.1KB | 新規 src/renderer/services/mask-pano-session.ts(Mask… |

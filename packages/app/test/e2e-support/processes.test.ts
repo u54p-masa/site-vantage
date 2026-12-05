@@ -45,6 +45,7 @@ describe('UT-10009 E2E の部品 processes.ts: PowerShell の出力・pgrep の�
   });
   it('UT-10009 d. parsePgrep と、Linux の processesMatching(pgrep が見つからないと空。この試験のプロセスは数えない)', () => {
     expect(parsePgrep('12\n345\n\n')).toEqual([12, 345]);
+    // platform を渡さない呼び出しは、この機械の OS の枝を実際に呼ぶ(Linux・macOS は pgrep、Windows は PowerShell。Windows ではここが実機での最初の確かめになる)。
     expect(processesMatching(`no-such-process-${'z'.repeat(20)}-${process.pid}`)).toEqual([]);
     expect(processesMatching('x', { platform: 'linux', run: () => `7\n${process.pid}\n` })).toEqual([7]);
     expect(

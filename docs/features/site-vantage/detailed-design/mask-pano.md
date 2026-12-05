@@ -6,7 +6,7 @@
 
 | ファイル | 中身 |
 |---|---|
-| `src/shared/mask-pano.ts`(新規) | IPC の型(`MaskPanoView`・`MaskPanoSave`・`MaskPanoPreview`)・上限・断りの符号・形の確かめ(`maskPanoProblem`)・処理の確かめ(`isMaskPanoPanorama`)。main とレンダラが同じものを使う |
+| `src/shared/mask-pano.ts`(新規) | IPC の型(`MaskPanoView`・`MaskPanoSave`・`MaskPanoPreview`)・上限・断りの符号・形の確かめ(`maskPanoProblem`)・プレビューに出せる形か(`maskPanoReadable`。§73.18.2)・処理の確かめ(`isMaskPanoPanorama`)。main とレンダラが同じものを使う |
 | `src/shared/be-core.ts` | 幾何の値(`latLonOf`・`normalizeMask2dShape`・`mask2dContains`・`unwrapLongitudes`・`enclosesPole`・`isSelfIntersecting`・`newMaskPanorama`)と型(`Mask2dShape`・`Mask2dPanorama`・`Point2`)を足す |
 | `src/main/mask/mask-backend.ts` | 読むとき `target` を `imageId` へ引く。保存で `MaskPanoSave` を確かめて `Mask2d` に直す(`buildMasks2d`)。`MaskPanoRefusal` |
 | `src/main/bundle/reader/project-ops.ts` ほか | `ProjectFile.save(volumes, masks2d?)`。読み取りプロセスの通信(`projectSave`)に `masks2d` を足す |
