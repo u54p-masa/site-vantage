@@ -75,6 +75,8 @@ export interface MeshRunOptions {
    * 手順 5 の口の差し替え(タイル化メッシュ。§19.5.2)。値が null なら結果を待たずに受け付けたとし、worker を閉じて submitted で終わる
    * (面張りの結果は呼び手が別の口で受ける)。
    */
+  /** 呼び手が実行の初めに取った重なりの判定(null も含む)。あれば deps.overlapJudge を呼ばずこれを使う(タイル化メッシュで全タイルを同じ判定にする。§72.10.5)。 */
+  readonly overlapJudge?: OverlapJudge | null;
   readonly buildPort?: (request: MeshBuildRequest) => Promise<Result<MeshBuilt | null>>;
 }
 
@@ -248,7 +250,7 @@ export class MeshRun {
 
   async start(target: MeshRunTarget): Promise<MeshRunOutcome> {
     this.#target = target;
-    this.#judge = this.#deps.overlapJudge?.() ?? null;
+    this.#judge = this.#options.overlapJudge !== undefined ? this.#options.overlapJudge : (this.#deps.overlapJudge?.() ?? null);
     this.#startedAt = Date.now();
     try {
       this.#startWorker(target);

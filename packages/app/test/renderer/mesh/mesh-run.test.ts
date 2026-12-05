@@ -707,3 +707,15 @@ describe('UT-9934 重なりの整理が入でも、読みの段の進みは読�
     expect(run.probe()?.readPoints).toBe(2);
   });
 });
+
+describe('UT-9935 MeshRun は options.overlapJudge があれば deps.overlapJudge を呼ばずそれを使う(タイル化メッシュの全タイルを同じ判定にする)', () => {
+  it('deps の口は 0 回で、options の判定で負けの点が除かれる', async () => {
+    let calls = 0;
+    const nodes = [overlapNode()];
+    const h = harness({ nodes });
+    const run = new MeshRun({ ...h.deps, overlapJudge: () => (++calls, null) }, { overlapJudge: LOSER_JUDGE });
+    expect((await run.start(target({ nodes, panoramas: [] }))).kind).toBe('built');
+    expect(calls).toBe(0);
+    expect(sentNodes(h, 'voxel')[0]!.points).toBe(2);
+  });
+});

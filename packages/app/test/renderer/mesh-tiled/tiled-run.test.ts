@@ -9,6 +9,7 @@ import { err, ok, type Result, type ResultError } from '../../../src/shared/resu
 import { buildTileGrid, outputOrigin } from '../../../src/shared/tile-grid.ts';
 import { handleMeshMessage, newMeshWorkerState, type MeshRequest, type MeshResponse } from '../../../src/renderer/mesh/mesh-protocol.ts';
 import { MeshRun, type MeshRunBridge, type MeshRunOptions, type MeshRunOutcome, type MeshRunProgress, type MeshRunTarget, type MeshWorkerPort } from '../../../src/renderer/mesh/mesh-run.ts';
+import type { OverlapJudge } from '../../../src/renderer/view/cloud-overlap.ts';
 import { hierarchyBox, TiledRun, type TiledMeshRunPort, type TiledRunBridge, type TiledRunDeps } from '../../../src/renderer/mesh-tiled/tiled-run.ts';
 import { ReadFailure, type FullResSource, type NodeFilter, type PlannedNode } from '../../../src/renderer/volume/full-res-reader.ts';
 
@@ -144,6 +145,7 @@ function setup(opts: {
   planNodes?: TiledRunDeps['planNodes'];
   script?: (run: FakeMeshRun) => Promise<MeshRunOutcome>;
   pointing?: boolean;
+  overlapJudge?: TiledRunDeps['overlapJudge'];
 }) {
   const log: Log = [];
   const runs: FakeMeshRun[] = [];
@@ -160,6 +162,7 @@ function setup(opts: {
     },
     newRequestId: () => '00000000-0000-4000-8000-00000000ffff',
     depthPointsMax: () => 1000,
+    ...(opts.overlapJudge === undefined ? {} : { overlapJudge: opts.overlapJudge }),
     ...(opts.pointing === true
       ? { renderTileFaces: async (tile: string) => (log.push(`render ${tile}`), { faces: [new Uint8Array(3)], ids: [new Uint32Array(1008 * 1008).fill(1)] }) }
       : {}),
@@ -553,5 +556,22 @@ describe('UT-W1343 TiledRun の分岐', () => {
     await flush();
     expect(busy.run.current()?.progress.stage).toBe('read');
     hold.resolve({ kind: 'submitted', readPoints: 0 });
+  });
+});
+
+describe('UT-9935 タイル化メッシュは重なりの判定を実行の初めに 1 回だけ取り、全タイルの MeshRun へ同じ判定を渡す', () => {
+  it('2 タイルでも判定の口は 1 回だけ呼ばれ、どのタイルの options も最初に取った判定(別の物を取り直さない)', async () => {
+    let calls = 0;
+    const first = { generation: 1 } as unknown as OverlapJudge;
+    const { run, runs } = setup({ nexts: [nextTile('A1', 1), nextTile('B1', 2)], overlapJudge: () => (++calls === 1 ? first : null) });
+    expect(await run.start(RUN, [SOURCE])).toEqual({ kind: 'ended' });
+    expect(runs).toHaveLength(2);
+    expect(calls).toBe(1);
+    for (const r of runs) expect(r.options.overlapJudge).toBe(first);
+  });
+  it('判定の口が無い・null のときは null を渡す(MeshRun は判定の口を呼び直さない)', async () => {
+    const { run, runs } = setup({ nexts: [nextTile('A1', 1)] });
+    await run.start(RUN, [SOURCE]);
+    expect(runs[0]!.options.overlapJudge).toBeNull();
   });
 });

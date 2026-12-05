@@ -387,6 +387,18 @@ cases:
     implemented: true
     input: "UT-9880 のノード 1 つ(4 点のうち 2 点が負け)、パノラマなし、負けの判定で実行。changed のたびに progress().ratio を集める"
     expected: "最初の changed(読みの段のノードを渡した直後)の ratio が 1。読んだ点の数(probe().readPoints)は除いた後の 2 のまま"
+  - id: UT-9935
+    type: blackbox
+    title: "タイル化メッシュは重なりの判定を実行の初めに 1 回だけ取り、全タイルの MeshRun へ同じ判定を渡す"
+    origin: agent
+    status: active
+    priority: high
+    target: "src/renderer/mesh-tiled/tiled-run.ts の TiledRun.start・src/renderer/mesh/mesh-run.ts の MeshRunOptions.overlapJudge"
+    design_ref: "detailed-design.md §72.10.5"
+    spec_file: packages/app/test/renderer/mesh-tiled/tiled-run.test.ts、packages/app/test/renderer/mesh/mesh-run.test.ts
+    implemented: true
+    input: "タイル 2 つを流す TiledRun。判定の口は 1 回目だけ判定を返し、2 回目からは null。別に MeshRun へ options.overlapJudge と、呼ばれると数える deps.overlapJudge を渡して実行"
+    expected: "判定の口は 1 回。どのタイルの MeshRun の options も最初に取った判定。判定の口が無いときは null。MeshRun は options があれば deps の口を 0 回しか呼ばず、options の判定で負けの 2 点を除く"
   - id: UT-9890
     type: blackbox
     title: "siteDbPath は bundle の記録の鍵を受ける"
