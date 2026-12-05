@@ -137,6 +137,8 @@ export class CloudOverlapService {
   /** main の知らせ(§74.5.1)。別の handle のものは捨てる。世代が持っている表より新しければ表を引く。 */
   event(e: OverlapEvent): void {
     if (this.#handle === null || e.handle !== this.#handle) return;
+    // 知らせが来たなら数えは始まっている(overlapStart の応えが失敗でも、main の側で始まった後の IPC の誤りなど)。「止まった」を消す。
+    this.#startFailed.set(false);
     this.#state.set(e.state);
     this.#percent.set(e.percent);
     this.#levelsTotal = e.levelsTotal;

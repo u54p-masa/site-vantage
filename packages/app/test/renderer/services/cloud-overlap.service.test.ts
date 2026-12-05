@@ -1,4 +1,4 @@
-// 重なりの整理のレンダラのサービス(詳細設計 §74.5)。単体試験仕様 test-unit/overlap-2.yml の UT-9782〜UT-9789・UT-9980・UT-9981・UT-9986、model-physics-7.yml の UT-9926。
+// 重なりの整理のレンダラのサービス(詳細設計 §74.5)。単体試験仕様 test-unit/overlap-2.yml の UT-9782〜UT-9789・UT-9980・UT-9981・UT-9986・UT-9988、model-physics-7.yml の UT-9926。
 // bridge は作り物(表は待たせて試験が返す)、サイトと設定は signal の作り物。sync() は app.config の effect の代わりに試験が直に呼ぶ。
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
@@ -521,6 +521,24 @@ describe('UT-9986 overlap:table の頼みが拒まれる(IPC の例外)と、引
     t.tables[1]!.resolve(ok(view(1)));
     await flush();
     expect(t.svc.judge()?.generation).toBe(1);
+    expect(t.svc.pending()).toBe(false);
+  });
+});
+
+describe('UT-9988 overlapStart が失敗と応えても、今の handle の知らせが来れば「止まった」を消し、知らせの状態を出す(§74.5.2)', () => {
+  it('失敗の後の counting の知らせで数え中、done で null。前の handle の知らせでは消さない', async () => {
+    const t = setup();
+    t.bridge.overlapStart.mockResolvedValueOnce(err('offline'));
+    t.svc.sync();
+    await flush();
+    expect(t.svc.row()?.status).toEqual({ kind: 'stopped' });
+    t.ev(0, 'counting', 20, 99);
+    expect(t.svc.row()?.status).toEqual({ kind: 'stopped' });
+    t.ev(0, 'counting', 20);
+    expect(t.svc.row()?.status).toEqual({ kind: 'counting', percent: 20 });
+    expect(t.svc.pending()).toBe(true);
+    t.ev(0, 'done', 100);
+    expect(t.svc.row()?.status).toBeNull();
     expect(t.svc.pending()).toBe(false);
   });
 });

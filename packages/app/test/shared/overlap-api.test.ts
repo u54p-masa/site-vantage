@@ -104,7 +104,8 @@ describe('UT-9983 四角柱の格子は dims[2] と階の数が合うものだ�
   it('b planOverlapGrid が階の無い bundle で作る格子(zMin −∞・zMax +∞ の 1 段)は受ける。NaN の高さは null', () => {
     const planned = planOverlapGrid([{ min: [0, 0, 0], max: [1, 1, 1] }], 0.05, []);
     const v = validView();
-    v['grid'] = planned;
+    // 読み取りプロセス・worker・IPC はどれも structured clone で運ぶ。±∞ の高さが運んだ後も残ることを押さえる。
+    v['grid'] = structuredClone(planned);
     expect(parseOverlapTableView(v)?.grid.floors).toEqual([{ zMin: -Infinity, zMax: Infinity, polygon: [] }]);
     for (const f of [{ zMin: Number.NaN, zMax: 1 }, { zMin: 0, zMax: Number.NaN }]) {
       grid(v)['floors'] = [{ ...f, polygon: [] }];

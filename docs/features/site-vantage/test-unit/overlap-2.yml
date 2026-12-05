@@ -362,7 +362,7 @@ cases:
     design_ref: "detailed-design.md §74.3.2"
     spec_file: packages/app/test/shared/overlap-api.test.ts
     implemented: true
-    input: "a. 階 2 つの正しい表の dims[2] を 1・3 に b. planOverlapGrid(箱 1 つ, 0.05, []) の格子の表、その階の zMin・zMax を NaN に c. 正しい知らせ・state 'x'・percent −1・levelsDone 1.5・null・文字列"
+    input: "a. 階 2 つの正しい表の dims[2] を 1・3 に b. planOverlapGrid(箱 1 つ, 0.05, []) の格子を structuredClone で運んだ表、その階の zMin・zMax を NaN に c. 正しい知らせ・state 'x'・percent −1・levelsDone 1.5・null・文字列"
     expected: "a. null b. 受け、floors は [{ zMin: −∞, zMax: +∞, polygon: [] }]。NaN の高さは null c. 正しい知らせだけ真、ほかは投げずに偽"
     note: "直す前は、階の無い bundle で planOverlapGrid が作る −∞〜+∞ の階を有限でないとして断り、どの表も捨てていた(overlapTableRejected)"
   - id: UT-9984
@@ -414,3 +414,15 @@ cases:
     input: "esbuild を偽物にして build.ts を流し、渡した設定を集める"
     expected: "出力 dist/main/overlap-worker.mjs の設定があり、入口は src/main/bundle/reader/overlap-worker.ts、platform node・format esm・bundle 真・target は bundle-reader.mjs と同じ。出力のフォルダは bundle-reader.mjs と同じ"
     note: "UT-9757 の build.ts の原文の正規表現の代わり"
+  - id: UT-9988
+    type: blackbox
+    title: "overlapStart が失敗と応えても、今の handle の知らせが来れば「止まった」を消し、知らせの状態を出す"
+    origin: agent
+    status: active
+    priority: medium
+    target: "src/renderer/services/cloud-overlap.service.ts の CloudOverlapService の event・row"
+    design_ref: "detailed-design.md §74.5.2"
+    spec_file: packages/app/test/renderer/services/cloud-overlap.service.test.ts
+    implemented: true
+    input: "overlapStart が err('offline') を返した後、別の handle 99 の counting、今の handle の counting 20 %、done の知らせ"
+    expected: "失敗の後は stopped。別の handle の知らせでは stopped のまま。今の handle の counting で { counting, 20 }・pending は真、done で status null・pending は偽"
