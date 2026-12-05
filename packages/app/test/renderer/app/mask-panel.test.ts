@@ -108,6 +108,7 @@ interface Fakes {
   counts: WritableSignal<ReadonlyMap<string, MaskCount>>;
   previewBlock: WritableSignal<MaskPreviewBlock | null>;
   countFailed: WritableSignal<boolean>;
+  countRunning: WritableSignal<boolean>;
   panoPreview: WritableSignal<boolean>;
   overlay: WritableSignal<boolean>;
   panoBusy: WritableSignal<boolean>;
@@ -152,6 +153,7 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     counts: signal(new Map()),
     previewBlock: signal(null),
     countFailed: signal(false),
+    countRunning: signal(true),
     panoPreview: signal(true),
     overlay: signal(false),
     panoBusy: signal(false),
@@ -170,6 +172,7 @@ function makePanel(opts: { rows?: readonly MaskRow[]; status?: MaskStatus; dock?
     counts: f.counts,
     block: f.previewBlock,
     countFailed: f.countFailed,
+    countRunning: f.countRunning,
     retry: () => void calls('retry'),
     panoPreview: f.panoPreview,
     panoPreviewBusy: f.panoBusy,
@@ -603,7 +606,7 @@ describe('UT-9546 行の 2 行目の下に写るパノラマの数(mask-count)�
     const li = /<li class="volume-row" data-testid="mask-row"[\s\S]*?<\/li>/.exec(TPL)![0];
     expect(li.indexOf('data-testid="mask-count"')).toBeGreaterThan(li.indexOf('data-testid="mask-summary"'));
     expect(li).toMatch(/@if \(v\.shape !== null\) \{\s*<span class="volume-meta volume-count" data-testid="mask-count" \[svTooltip\]="countBlockText\(\)" svTooltipPosition="left">\{\{ countText\(v\) \}\}<\/span>/);
-    expect(TPL).toMatch(/@if \(preview\.block\(\) === 'stopped'\) \{\s*<div class="state problem" role="alert" data-testid="mask-service-notice">/);
+    expect(TPL).toMatch(/@if \(preview\.block\(\) === 'stopped' \|\| preview\.block\(\) === 'unavailable'\) \{\s*<div class="state problem" role="alert" data-testid="mask-service-notice">/);
     expect(block('mask-service-retry')).toContain('(click)="preview.retry()"');
     expect(lookup(dict('ja'), 'mask.service.stopped')).toBe('マスクのヘルパーが続けて止まったため、数え上げとプレビューを使えません。');
     expect(lookup(dict('ja'), 'mask.service.retry')).toBe('もう一度試す');
@@ -1029,5 +1032,21 @@ describe('UT-9808 結果の行は NVD の書き出しなら「この NVD を開�
     expect(lookup(dict('en'), 'mask.export.openNvd')).toBe('Open this NVD');
     expect(lookup(dict('en'), 'mask.export.openFailedNvd')).toBe('Could not open the exported NVD');
     expect(lookup(dict('en'), 'mask.export.nvdNote')).toBe('Top-view images such as qualitymap.png were copied unchanged. Shapes of removed objects may remain in them.');
+  });
+});
+
+describe('UT-10004 c・UT-10003 d. 区画の部品: 数え上げが動いていなければ数の無い行は「—」。知らせと「もう一度試す」は stopped のほか unavailable でも出し、文言を分ける', () => {
+  it('UT-10004 c. countText', () => {
+    const rows = [row('a', 'A')];
+    const { panel, f } = makePanel({ rows });
+    f.countRunning.set(false);
+    expect(panel.countText(rows[0]!)).toBe('mask.count.blocked');
+    f.countRunning.set(true);
+    expect(panel.countText(rows[0]!)).toBe('mask.count.waiting');
+  });
+  it('UT-10003 d. 原文と辞書', () => {
+    expect(TPL).toContain("<p>{{ i18n.t(preview.block() === 'stopped' ? 'mask.service.stopped' : 'mask.service.unavailable') }}</p>");
+    expect(lookup(dict('ja'), 'mask.service.unavailable')).toBe('マスクのヘルパーを使えないため、数え上げとプレビューを使えません。');
+    expect(lookup(dict('en'), 'mask.service.unavailable')).toBe('The mask helper is not available, so counting and the previews cannot be used.');
   });
 });

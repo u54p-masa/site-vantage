@@ -52,11 +52,14 @@ describe('UT-2914 viewPano は読めない .nvr・符号化の失敗・形の違
       { type: 'failure', requestId: 7, reason: 'panoCorrupt' },
     ]);
   });
-  it('b 横が奇数・0 の要求は受けない', async () => {
+  it('b 横が奇数・0 の要求は復号せずに failure(panoCorrupt。UT-10006。main の待ちを残さない)', async () => {
     const sent: PanoResponse[] = [];
     const state = createPanoWorkerState(async () => spyDecoder(), async () => encoder());
     await handlePanoMessage(state, { type: 'viewPano', generation: 0, requestId: 8, nvr: new Uint8Array(10), width: 1023 }, (m) => sent.push(m));
     await handlePanoMessage(state, { type: 'viewPano', generation: 0, requestId: 9, nvr: new Uint8Array(10), width: 0 }, (m) => sent.push(m));
-    expect(sent).toEqual([]);
+    expect(sent).toEqual([
+      { type: 'failure', requestId: 8, reason: 'panoCorrupt' },
+      { type: 'failure', requestId: 9, reason: 'panoCorrupt' },
+    ]);
   });
 });

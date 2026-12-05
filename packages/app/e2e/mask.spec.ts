@@ -2,7 +2,6 @@
 // 区画「マスク」で追加・編集・削除・プロジェクトのファイルの読み書き、スペースクリアとの排他、bundle-editor の形の読み書き、別の bundle のプロジェクト、
 // 書き出し(本物の CLI を Electron の外の Node で起こす)とその取り消し・アプリの終了・Node が無いときを見る(FT-5044〜FT-5055)。
 // 書き出しのケースは、パノラマの段のタイルが 2 倍ずつの見本(panoLevels: 'doubling')を使う(core はそうでない段を断る)。
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname } from 'node:path';
@@ -14,6 +13,7 @@ import { AppHandle, WAIT_MS } from './support/app.ts';
 import { bundleRow, waitBundleOpened } from './support/bundle.ts';
 import { op, session, tooltip, mode } from './support/hide-volume.ts';
 import { MASK_NODE_ENV, type MaskBundleApp, type MaskBundleOptions, addMaskAtCenter, launchMaskBundle, maskJsonPath, maskProbe, maskRows, openMaskSection, readMaskJson, runExport, saveMaskSession } from './support/mask.ts';
+import { escapeRe, processesMatching } from './support/processes.ts';
 
 let app: AppHandle | null = null;
 let fake: FakeIvion | null = null;
@@ -76,18 +76,8 @@ const reportOf = (output: string): string => output.replace(/\.bundle$/, '.repor
 const workDirs = (): Set<string> => new Set(readdirSync(tmpdir()).filter((n) => n.startsWith('bundle-editor-')));
 /** before の後に増えた作業フォルダ(ほかのセッションの bundle-editor の物は before に入っているか、後から増えても名前の pid が違う)。 */
 const newWorkDirs = (before: ReadonlySet<string>): string[] => [...workDirs()].filter((n) => !before.has(n)).sort();
-/** 正規表現の特別な文字を逃がす(pgrep -f の型に出力先のパスをそのまま入れるため)。 */
-const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** 出力先を引数に持つ書き出しの子(node … export … -o <output>)の pid。型はこのケースの出力先の完全なパス。 */
-function exportChildren(output: string): number[] {
-  let out = '';
-  try {
-    out = execFileSync('pgrep', ['-f', `export.*${escapeRe(output)}`], { encoding: 'utf8' });
-  } catch {
-    return [];
-  }
-  return out.split('\n').filter((l) => l.trim() !== '').map(Number).filter((pid) => pid !== process.pid);
-}
+/** 出力先を引数に持つ書き出しの子(node … export … -o <output>)の pid。型はこのケースの出力先の完全なパス(support/processes.ts。Windows も数える)。 */
+const exportChildren = (output: string): number[] => processesMatching(`export.*${escapeRe(output)}`);
 
 /** 書き出しを始め、進み具合の行が出るまで待つ(結果は待たない)。 */
 async function startExport(a: AppHandle): Promise<void> {

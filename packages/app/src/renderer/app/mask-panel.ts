@@ -200,10 +200,10 @@ type MaskPreviewToggle = 'panoPreview' | 'overlay' | 'cloudPreview';
         }
       }
 
-      <!-- ヘルパーがあきらめた(続けて落ちた)ときの知らせと「もう一度試す」(§73.13.3) -->
-      @if (preview.block() === 'stopped') {
+      <!-- ヘルパーがあきらめた(続けて落ちた)・使えない(道具の確かめの失敗・起こせない)ときの知らせと「もう一度試す」(§73.13.3) -->
+      @if (preview.block() === 'stopped' || preview.block() === 'unavailable') {
         <div class="state problem" role="alert" data-testid="mask-service-notice">
-          <p>{{ i18n.t('mask.service.stopped') }}</p>
+          <p>{{ i18n.t(preview.block() === 'stopped' ? 'mask.service.stopped' : 'mask.service.unavailable') }}</p>
           <div class="state-actions">
             <button type="button" class="btn" data-testid="mask-service-retry" (click)="preview.retry()">{{ i18n.t('mask.service.retry') }}</button>
           </div>
@@ -545,7 +545,7 @@ export class MaskPanel {
     const count = this.preview.counts().get(row.id);
     const block = this.preview.block();
     const failed = this.preview.countFailed();
-    return [maskCountText(count, block, failed), ...maskCountNotes(count, block, failed, row.panorama)].map((t) => this.i18n.t(t.key, t.params)).join(' ');
+    return [maskCountText(count, block, failed, this.preview.countRunning()), ...maskCountNotes(count, block, failed, row.panorama)].map((t) => this.i18n.t(t.key, t.params)).join(' ');
   }
 
   /** 数を出せない理由(ツールチップ。使えるなら null)。 */

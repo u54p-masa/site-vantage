@@ -180,7 +180,7 @@ cases:
     precondition: "手順 MO(D)、手順 MA。"
     steps:
       - "OS の一時フォルダの bundle-editor-* を控える。mask-export を押し、mask-export-progress が出たら mask-export-abort を押す。"
-      - "結果の行の data-kind と文、書き出しの子(pgrep -f 'export.*<このケースの出力先の完全なパス>')、出力・レポート・.partial、OS の一時フォルダで控えから増えた bundle-editor-*、mask-add の aria-disabled を読む。"
+      - "結果の行の data-kind と文、書き出しの子(型 'export.*<このケースの出力先の完全なパス>' のコマンドライン。e2e/support/processes.ts)、出力・レポート・.partial、OS の一時フォルダで控えから増えた bundle-editor-*、mask-add の aria-disabled を読む。"
     expected:
       - "結果の行が出る。"
       - "data-kind は aborted、文は「書き出しを取りやめました」。子は 30 秒以内に 0 件になり、出力・レポート・.partial は無く、増えた作業フォルダ(書き出しの子の bundle-editor-<pid>-*。統合の設計 §2.4)は 30 秒以内に 0 件、追加が押せる。"
@@ -196,7 +196,7 @@ cases:
     spec_file: packages/app/e2e/mask.spec.ts
     precondition: "手順 MO(D)、手順 MA。"
     steps:
-      - "OS の一時フォルダの bundle-editor-* を控える。mask-export を押し、mask-export-progress が出て、書き出しの子(pgrep -f 'export.*<このケースの出力先の完全なパス>')が 1 つ以上になるのを待つ。"
+      - "OS の一時フォルダの bundle-editor-* を控える。mask-export を押し、mask-export-progress が出て、書き出しの子(型 'export.*<このケースの出力先の完全なパス>' のコマンドライン)が 1 つ以上になるのを待つ。"
       - "アプリを閉じる(§2.1 の閉じ方)。書き出しの子、出力、.partial、OS の一時フォルダで控えから増えた bundle-editor-* を読む。"
     expected:
       - "子が見つかる。"

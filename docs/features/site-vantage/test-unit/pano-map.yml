@@ -174,7 +174,7 @@ cases:
 
   - id: UT-2914
     type: blackbox
-    title: "viewPano は読めない .nvr・符号化の失敗・復号器の欠けで panoCorrupt、横が奇数か 0 の要求は受けない"
+    title: "viewPano は読めない .nvr・符号化の失敗・復号器の欠けで panoCorrupt、横が奇数か 0 の要求も復号せずに panoCorrupt"
     origin: agent
     status: active
     priority: normal
@@ -183,7 +183,7 @@ cases:
     spec_file: packages/app/test/main/ai/pano-view-protocol.test.ts
     implemented: true
     input: "a. 10 バイトの .nvr・符号化器の例外・復号器を作れない b. width 1,023 と 0"
-    expected: "a. 3 つとも failure(panoCorrupt) b. 何も返さない"
+    expected: "a. 3 つとも failure(panoCorrupt) b. 2 つとも failure(panoCorrupt)(形の崩れた viewPano は捨てずに断る。UT-10006)"
 
   - id: UT-2915
     type: blackbox

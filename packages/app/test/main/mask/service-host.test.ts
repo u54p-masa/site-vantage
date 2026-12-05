@@ -314,7 +314,7 @@ describe('UT-9508 落ちるたびに落ちた数を 1 足し、res か counted �
   });
 });
 
-describe('UT-9509 retry() は stopped のときだけ落ちた数を 0 に戻して idle にし、次の頼みでもう一度起こす', () => {
+describe('UT-9509 retry() は stopped のとき(unavailable も。UT-10002)落ちた数を 0 に戻して idle にし、次の頼みでもう一度起こす', () => {
   it('UT-9509 a・b', async () => {
     const w = world();
     w.host.retry();
@@ -780,14 +780,14 @@ describe('UT-9623 形の合わない子の行は捨てて投げない。頼み�
     await codeOf(count);
   });
 
-  it('UT-9623 b. 失敗の res の error が無い・code が文字列でないときは INTERNAL。id の無い res・ok の無い res・JSON の素の値は捨てる', async () => {
+  it('UT-9623 b. 失敗の res の error が無い・code が文字列でないときは INTERNAL。id の無い res・JSON の素の値は捨てる(ok の無い res は UT-10000)', async () => {
     const w = world();
     const noError = w.host.overlay(overlayArgs());
     const badCode = w.host.preview(previewArgs());
     const waiting = w.host.overlay(overlayArgs());
     await started(w);
     const [c1, c2, c3] = w.child().reqs().map((r) => r['id']);
-    for (const text of ['5', 'null', '[]', '"res"', JSON.stringify({ t: 'res', ok: false }), JSON.stringify({ t: 'res', id: c3, value: overlayValue }), JSON.stringify({ t: 'res', id: c3, ok: 'yes', value: overlayValue })]) {
+    for (const text of ['5', 'null', '[]', '"res"', JSON.stringify({ t: 'res', ok: false }), JSON.stringify({ t: 'res', id: 0, ok: true, value: overlayValue }), JSON.stringify({ t: 'res', id: 'x', ok: true, value: overlayValue })]) {
       expect(() => w.child().stdout.emit('data', `${text}\n`), text).not.toThrow();
     }
     w.child().send({ t: 'res', id: c1, ok: false });
@@ -812,5 +812,37 @@ describe('UT-9623 形の合わない子の行は捨てて投げない。頼み�
     ids.forEach((id, i) => expect(() => w.child().send({ t: 'res', id, ok: true, value: values[i] })).not.toThrow());
     for (const call of calls) expect(await codeOf(call)).toBe('INTERNAL');
     expect(w.host.state).toBe('ready');
+  });
+});
+
+describe('UT-10000 ok の無い・真偽でない res でも、頼みの id があればその頼みを INTERNAL で断る(待たせたままにしない)', () => {
+  it('UT-10000 ok の欠けた res と ok が文字列の res', async () => {
+    const w = world();
+    const missing = w.host.overlay(overlayArgs());
+    const wrong = w.host.preview(previewArgs());
+    await started(w);
+    const [c1, c2] = w.child().reqs().map((r) => r['id']);
+    w.child().send({ t: 'res', id: c1, value: overlayValue });
+    w.child().send({ t: 'res', id: c2, ok: 'yes', value: { tiles: [] } });
+    expect(await codeOf(missing)).toBe('INTERNAL');
+    expect(await codeOf(wrong)).toBe('INTERNAL');
+    expect(w.host.state).toBe('ready');
+  });
+});
+
+describe('UT-10002 retry() は unavailable のときも idle に戻し、次の頼みで locate() を確かめ直す', () => {
+  it('UT-10002 unavailable → retry → idle', async () => {
+    let location: MaskToolsLocation = { ok: false, reason: 'nodeNotFound' };
+    const w = world({ locate: async () => location });
+    expect(await codeOf(w.host.overlay(overlayArgs()))).toBe('MASK_SERVICE_UNAVAILABLE');
+    expect(w.host.state).toBe('unavailable');
+    w.host.retry();
+    expect([w.host.state, w.states.at(-1)]).toEqual(['idle', 'idle']);
+    location = OK;
+    const again = w.host.overlay(overlayArgs());
+    await started(w);
+    expect([w.host.state, w.locates, w.child().reqs('overlay').length]).toEqual(['ready', 2, 1]);
+    again.cancel();
+    await codeOf(again);
   });
 });

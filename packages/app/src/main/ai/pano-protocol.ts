@@ -215,10 +215,15 @@ function buffersOf(views: readonly Uint8Array[]): ArrayBuffer[] {
 
 /**
  * 1 通の処理。世代は受けた時点ですぐ進め(取り消しを待たせない)、重い処理は鎖で 1 通ずつ行う。
- * 世代が今より古い通知と形の合わない通知は何も返さずに捨てる。
+ * 世代が今より古い通知と形の合わない通知は何も返さずに捨てる(形の崩れた viewPano だけは failure を返す)。
  */
 export function handlePanoMessage(state: PanoWorkerState, message: unknown, post: PanoPost): Promise<void> {
-  if (!isRequest(message)) return Promise.resolve();
+  if (!isRequest(message)) {
+    // 形の崩れた viewPano(奇数の幅・差し替えの列の誤りなど)は、main の待ちを残さないよう failure を返す(詳細設計 §73.14.5)。
+    const requestId = malformedViewPanoId(message, state.generation);
+    if (requestId !== null) post({ type: 'failure', requestId, reason: 'panoCorrupt' }, []);
+    return Promise.resolve();
+  }
   if (message.generation < state.generation) return Promise.resolve();
   state.generation = message.generation;
   // 世代が進めば、古い世代のプレートの .nvr を捨てる。
@@ -227,6 +232,14 @@ export function handlePanoMessage(state: PanoWorkerState, message: unknown, post
   const run = state.queue.then(() => runRequest(state, message, post));
   state.queue = run.catch(() => undefined);
   return run;
+}
+
+/** 形の崩れた viewPano の requestId(世代と requestId が読め、世代が今より古くないときだけ。ほかは null)。 */
+function malformedViewPanoId(m: unknown, generation: number): number | null {
+  if (typeof m !== 'object' || m === null) return null;
+  const r = m as Record<string, unknown>;
+  if (r['type'] !== 'viewPano' || !Number.isSafeInteger(r['generation']) || (r['generation'] as number) < generation) return null;
+  return Number.isSafeInteger(r['requestId']) ? (r['requestId'] as number) : null;
 }
 
 /** 復号器を得る。作れなければ(wasm の欠け・壊れ)次の要求で作り直すよう控えを消して null。 */

@@ -4,7 +4,7 @@
 # 区画 PW: +x の壁(赤)の一部を包む区画(中心 (61.75, 64)・幅 1.5・奥行き 2・z 0.5〜2.5、パノラマはべた塗り #00ff00、点群は切り取り)。3 つの地点のどれにも写る。
 # 区画 CW: 赤い壁を丸ごと包む区画(中心 (62, 64)・幅 1・奥行き 8.6・z −0.3〜3.3、パノラマは処理なし、点群は切り取り)。P(PW) と書いたケースは、その区画 1 つの sample-office.mask.json を起こす前に置く。
 # 手順 MP(パノラマ): 上部の view-kind-pano でパノラマの表示に入り、口 panoView() の向きを見ながらドラッグで yaw 0°・pitch 0°(+x の壁)へ向ける。画素は 3D ビューの写しの中央 5 × 5 の平均で見る(±60)。
-# 口 MS: main の試験の口 maskService()({ state, pid })と maskServiceKill()。ヘルパーの子は pgrep -f の型 mask-service.*<bundle の完全なパス> で数える(Linux)。
+# 口 MS: main の試験の口 maskService()({ state, pid })と maskServiceKill()。ヘルパーの子は型 mask-service.*<bundle の完全なパス> で数える(e2e/support/processes.ts。Linux・macOS は pgrep -f、Windows は Win32_Process のコマンドライン)。
 # プレビューと数え上げは区画「マスク」を開いている間だけ動くので、画素を見る間は区画を開いたままにする(機能設計 §73.8)。
 
 cases:

@@ -1338,3 +1338,25 @@ describe('UT-9807 done の format は maskExportPick の答えの kind(NVD は n
     expect(h.mask.exportState()).toMatchObject({ kind: 'done', format: 'bundle' });
   });
 });
+
+describe('UT-10003 c. 道具の確かめの IPC が失敗・reject したら toolsFailed が真。retryTools で確かめ直し、通れば偽に戻る', () => {
+  it('UT-10003 c', async () => {
+    const h = harness();
+    h.maskTools.mockResolvedValueOnce(err('server'));
+    await h.open(ready([hRect()]));
+    expect([h.mask.tools(), h.mask.toolsFailed()]).toEqual([null, true]);
+    h.maskTools.mockRejectedValueOnce(new Error('ipc'));
+    h.mask.retryTools();
+    await flush();
+    expect([h.maskTools.mock.calls.length, h.mask.toolsFailed()]).toEqual([2, true]);
+    h.mask.retryTools();
+    await flush();
+    expect([h.maskTools.mock.calls.length, h.mask.tools(), h.mask.toolsFailed()]).toEqual([3, { ok: true }, false]);
+    // 確かめ終えた後と、mask が偽のサイトでは引かない。
+    h.mask.retryTools();
+    h.mask.follow({ handle: 6, mask: false });
+    h.mask.retryTools();
+    await flush();
+    expect(h.maskTools).toHaveBeenCalledTimes(3);
+  });
+});

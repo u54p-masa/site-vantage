@@ -1,7 +1,6 @@
 // マスクの機能試験の共通の手順(機能試験仕様 mask.yml、詳細設計 §73)。見本は e2e/mask.spec.ts(FT-5044〜FT-5055)。
 // 区画の編集はスペースクリアのセッションを客として借りるので、操作パネルの data-testid はスペースクリアと同じ hide-volume-*(§62.28)。
 // 書き出しの出力先は、保存のダイアログの代わりに SITE_VANTAGE_TEST_MASK_OUTPUT のパスを使う(main が起動のときに読むので、起動の前に決める)。
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -11,6 +10,7 @@ import { makeSampleBundle, makeSampleNvd } from '../fake-ivion/sample-bundle.ts'
 import { pickAt } from '../physics-helpers.ts';
 import { type Image, type Rect, type Rgb, decodePng } from './pixels.ts';
 import { AppHandle, type LaunchOptions, WAIT_MS } from './app.ts';
+import { escapeRe, processesMatching } from './processes.ts';
 import { type BundleApp, launchWithBundle, pressBundleOpen, waitBundleOpened } from './bundle.ts';
 import { op, session } from './hide-volume.ts';
 
@@ -149,18 +149,9 @@ export function maskServiceKill(a: AppHandle): Promise<boolean> {
   return a.app.evaluate(() => (globalThis as unknown as { __siteVantageTest: { maskServiceKill(): boolean } }).__siteVantageTest.maskServiceKill());
 }
 
-/** 正規表現の特別な文字を逃がす(pgrep -f の型にパスをそのまま入れるため)。 */
-export const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** bundle のパスを引数に持つマスクのヘルパーの子(node <CLI> mask-service <bundle>)の pid。型はこのケースの bundle の完全なパス(Linux の pgrep)。 */
+/** bundle のパスを引数に持つマスクのヘルパーの子(node <CLI> mask-service <bundle>)の pid。型はこのケースの bundle の完全なパス(processes.ts。Windows も数える)。 */
 export function helperChildren(bundlePath: string): number[] {
-  let out = '';
-  try {
-    out = execFileSync('pgrep', ['-f', `mask-service.*${escapeRe(bundlePath)}`], { encoding: 'utf8' });
-  } catch {
-    return [];
-  }
-  return out.split('\n').filter((l) => l.trim() !== '').map(Number).filter((pid) => pid !== process.pid);
+  return processesMatching(`mask-service.*${escapeRe(bundlePath)}`);
 }
 
 /** 区画 1 つの .mask.json(版 3)を書く project の関数を作る(launchMaskBundle の project に渡す)。 */

@@ -4,7 +4,7 @@ import type { WebContents } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { HitLedger } from '../../../src/main/mask/hit-ledger.ts';
 import type { MaskBundle, MaskProjectExtras } from '../../../src/main/mask/mask-backend.ts';
-import { MaskServiceBackend, registerMaskServiceIpc } from '../../../src/main/mask/service-backend.ts';
+import { MaskServiceBackend, isPowerOfTwo, registerMaskServiceIpc, typedFromBase64 } from '../../../src/main/mask/service-backend.ts';
 import type { MaskHostCall, MaskHostDeps, MaskHostError, MaskServiceHost } from '../../../src/main/mask/service-host.ts';
 import type { CloudPreviewValue, Volume, VoxelGrid } from '../../../src/shared/be-core.ts';
 import { CHANNELS } from '../../../src/shared/bridge-api.ts';
@@ -218,5 +218,20 @@ describe('UT-9622 空の列の cloudPreview は走っている点群のプレビ
     const fresh = world();
     expect(await fresh.backend.cloudPreview(1, [])).toEqual({ paints: [], invalid: [] });
     expect(fresh.hosts).toHaveLength(0);
+  });
+});
+
+describe('UT-10007 守り: 2 のべきの確かめは 2^31 を越えても正しく、型付きの配列は base64 の長さを確かめてから作る', () => {
+  it('UT-10007 a. isPowerOfTwo', () => {
+    for (const n of [1, 2, 4, 1024, 2 ** 31, 2 ** 32, 2 ** 40, 2 ** 52]) expect(isPowerOfTwo(n), String(n)).toBe(true);
+    for (const n of [0, -1, -2, 3, 6, 2 ** 31 + 2 ** 30, 3 * 2 ** 31, 2 ** 32 + 2 ** 31, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1, 2 ** 53]) expect(isPowerOfTwo(n), String(n)).toBe(false);
+  });
+  it('UT-10007 b. typedFromBase64 は長さが合わなければ作らずに invalid', () => {
+    const make = vi.fn((n: number) => new Float64Array(n));
+    expect(() => typedFromBase64(b64(new Float64Array(2)), 2 ** 40, make, 8)).toThrow(expect.objectContaining({ kind: 'invalid' }));
+    expect(make).not.toHaveBeenCalled();
+    const out = typedFromBase64(b64(new Float64Array([1, 2])), 2, make, 8);
+    expect([...out]).toEqual([1, 2]);
+    expect(make).toHaveBeenCalledTimes(1);
   });
 });

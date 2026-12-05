@@ -53,6 +53,9 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
   const previews: ((r: Result<{ changed: number }>) => void)[] = [];
   const clears: ((r: Result<null>) => void)[] = [];
   const tools = signal<MaskToolsStatus | null>({ ok: true });
+  /** 道具の確かめの IPC が失敗した(MaskService.toolsFailed)。retryTools は MaskService.retryTools。 */
+  const toolsFailed = signal(false);
+  const retryTools = vi.fn();
   const exportState = signal<MaskExportState>({ kind: 'idle' });
   const handle = signal<number | null>(7);
   const enabled = signal(true);
@@ -70,7 +73,7 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
   const timers: Pending[] = [];
   const svc = new MaskPreviewService({
     bridge,
-    mask: { status, volumes, tools, exportState, effectiveVolumes, editing, editingId, effectiveMasks2d: masks2d, panoSession },
+    mask: { status, volumes, tools, toolsFailed, retryTools, exportState, effectiveVolumes, editing, editingId, effectiveMasks2d: masks2d, panoSession },
     site: { handle, mask: enabled },
     settings: {
       settings,
@@ -118,7 +121,7 @@ function setup(opts: { open?: boolean; volumes?: readonly Volume[]; imageId?: nu
       p.run();
     }
   };
-  return { svc, bridge, status, volumes, masks2d, panoSession, effective, imageId, settings, patches, refreshImage, previews, clears, overlays, editingId, tools, exportState, handle, enabled, answers, timers, tick, tickPreview, tickGate, live, livePreview, lastRequest, count };
+  return { svc, bridge, status, volumes, masks2d, panoSession, effective, imageId, settings, patches, refreshImage, previews, clears, overlays, editingId, tools, toolsFailed, retryTools, exportState, handle, enabled, answers, timers, tick, tickPreview, tickGate, live, livePreview, lastRequest, count };
 }
 
 describe('UT-9536 区画を開いていない間は maskCount を呼ばない。開くと、ready・道具がある・書き出していないときに 500 ms の後で 1 回呼ぶ', () => {
@@ -411,7 +414,7 @@ describe('UT-9542 bundle を替えると、数とヘルパーの状態を捨て�
   });
 });
 
-describe('UT-9543 「もう一度試す」は stopped のときだけ maskServiceRetry を呼び、起こし直せたら(idle の知らせ)数え直す', () => {
+describe('UT-9543 「もう一度試す」は stopped のとき maskServiceRetry を呼び(unavailable は UT-10003)、起こし直せたら(idle の知らせ)数え直す', () => {
   it('stopped の前後', () => {
     const t = setup();
     t.svc.retry();
@@ -1187,5 +1190,53 @@ describe('UT-9695 panoMaskFill はパノラマのマスクの塗りを出すか(
     expect(t.svc.panoMaskFill()).toBe(true);
     t.tools.set({ ok: false, reason: 'nodeNotFound' });
     expect(t.svc.panoMaskFill()).toBe(false);
+  });
+});
+
+describe('UT-10003 道具の確かめの IPC が失敗したら block は unavailable。「もう一度試す」は unavailable のときも効き、道具の失敗なら確かめ直し、ヘルパーの unavailable なら maskServiceRetry', () => {
+  it('UT-10003 a. 道具の確かめの失敗', () => {
+    const t = setup();
+    t.tools.set(null);
+    expect(t.svc.block()).toBeNull();
+    t.toolsFailed.set(true);
+    expect(t.svc.block()).toBe('unavailable');
+    t.svc.retry();
+    expect(t.retryTools).toHaveBeenCalledTimes(1);
+    expect(t.bridge.maskServiceRetry).not.toHaveBeenCalled();
+  });
+  it('UT-10003 b. ヘルパーの unavailable', () => {
+    const t = setup();
+    t.svc.serviceEvent({ kind: 'state', state: 'unavailable' });
+    expect(t.svc.block()).toBe('unavailable');
+    t.svc.retry();
+    expect(t.bridge.maskServiceRetry).toHaveBeenCalledWith(7);
+    expect(t.retryTools).not.toHaveBeenCalled();
+    t.svc.serviceEvent({ kind: 'state', state: 'idle' });
+    expect(t.svc.block()).toBeNull();
+    t.tick();
+    expect(t.bridge.maskCount).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('UT-10004 b. countRunning は数え上げの頼みを待つ・間引きを待つ間だけ真(道具の確かめの前・区画を閉じた・数え終えた間は偽)', () => {
+  it('UT-10004 b', () => {
+    const t = setup({ open: false });
+    t.tools.set(null);
+    t.svc.setSectionOpen(true);
+    expect(t.svc.countRunning()).toBe(false);
+    t.tools.set({ ok: true });
+    t.svc.sync();
+    expect(t.svc.countRunning()).toBe(true);
+    t.tick();
+    expect(t.svc.countRunning()).toBe(true);
+    t.answers.get(t.lastRequest())!(ok(null));
+    return flush().then(() => {
+      expect(t.svc.countRunning()).toBe(false);
+      t.volumes.set([vol('c')]);
+      t.svc.sync();
+      expect(t.svc.countRunning()).toBe(true);
+      t.svc.setSectionOpen(false);
+      expect(t.svc.countRunning()).toBe(false);
+    });
   });
 });

@@ -3,7 +3,7 @@
 // 状態: idle(起こしていない)・starting(道具を確かめている・起こして ready を待つ)・ready・stopped(続けて落ちてあきらめた)・unavailable(道具が無い)。
 // 最初の頼みで起こす。Node と CLI の入口は locate()(MaskTools)で確かめ、ok: false なら unavailable にして、次の頼みで確かめ直す。
 // 落ちた数は落ちるたびに 1 足し、ヘルパーの res か counted の行を受けるたびに 0 に戻す(ready では戻さない。長い数え上げの途中の 2 回で止めないため counted も数える)。
-// 2 で stopped にし、retry() で 0 に戻して idle へ戻す。落ちたら、待っている overlay・preview・cloudPreview を新しい子へ送り直し、count は台帳の残りで組み直す。
+// 2 で stopped にし、retry() で 0 に戻して idle へ戻す(unavailable も retry() で idle へ戻す)。落ちたら、待っている overlay・preview・cloudPreview を新しい子へ送り直し、count は台帳の残りで組み直す。
 // 標準入力の終わりが止める合図(export-host.ts と同じ)。子の終わりは close で決める。
 import type { CloudPreviewValue, Mask2d, OverlayValue, ProjectExport, Volume } from '../../shared/be-core.ts';
 import { maskShapeKey } from '../../shared/mask-keys.ts';
@@ -133,9 +133,9 @@ export class MaskServiceHost {
     return this.#child?.kill('SIGKILL') ?? false;
   }
 
-  /** 止まっている(stopped)ときに、落ちた数を 0 に戻して起こし直せるようにする(次の頼みで起こす)。 */
+  /** 止まっている(stopped)か道具が無かった(unavailable)ときに、落ちた数を 0 に戻して起こし直せるようにする(次の頼みで起こす・確かめ直す)。 */
   retry(): void {
-    if (this.#state !== 'stopped' || this.#stopping) return;
+    if ((this.#state !== 'stopped' && this.#state !== 'unavailable') || this.#stopping) return;
     this.#crashes = 0;
     this.#setState('idle');
   }
@@ -381,8 +381,9 @@ export class MaskServiceHost {
         for (const p of [...this.#pending.values()]) if (p.childId === null) this.#send(p);
         return;
       case 'res':
-        if (!isLineId(m['id']) || typeof m['ok'] !== 'boolean') return;
-        this.#onResponse(m['id'], m['ok'] ? { ok: true, value: m['value'] } : { ok: false, code: errorCodeOf(m['error']) });
+        if (!isLineId(m['id'])) return;
+        // ok が真偽でない行も、頼みの id があればその頼みを INTERNAL で断る(待たせたままにしない)。
+        this.#onResponse(m['id'], m['ok'] === true ? { ok: true, value: m['value'] } : { ok: false, code: m['ok'] === false ? errorCodeOf(m['error']) : 'INTERNAL' });
         return;
       case 'counted': {
         const pano = servicePanoOf(m['pano']);

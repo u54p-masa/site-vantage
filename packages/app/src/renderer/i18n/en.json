@@ -3099,6 +3099,7 @@
     },
     "service": {
       "stopped": "The mask helper stopped repeatedly, so counting and the previews cannot be used.",
+      "unavailable": "The mask helper is not available, so counting and the previews cannot be used.",
       "retry": "Try again"
     },
     "preview": {

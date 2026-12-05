@@ -43,6 +43,8 @@ interface CountRun {
 /** 今のパノラマのプレビューの頼み(1 つまで)。 */
 interface PreviewRun {
   readonly host: MaskServiceHost;
+  /** 頼んだ地点(送る前の確かめで同じ地点を断ったときに取り消すため)。 */
+  readonly imageId: number;
   call: MaskHostCall<readonly MaskPreviewTile[]> | null;
   /** 取り消した(応えが先に解けていても覚えない)。 */
   cancelled: boolean;
@@ -140,13 +142,24 @@ export function checkedVolumeKey(volume: unknown, occlusion: ProjectExport['occl
 /** ヘルパーの base64(区分のバイト列)→ バイト列。 */
 const fromBase64 = (s: string): Uint8Array => new Uint8Array(Buffer.from(s, 'base64'));
 
-/** ヘルパーの base64 → 型付きの配列(長さが count でなければ invalid。バイト列を写して並びを合わせる)。 */
-function typedFromBase64<T extends Float64Array | Uint32Array>(s: string, count: number, make: (n: number) => T): T {
+/**
+ * ヘルパーの base64 → 型付きの配列(§73.16.1)。バイト列の長さが count × 要素の大きさでなければ、配列を作らずに invalid
+ * (大きな capacity の応えで先に大きく確保しない)。バイト列を写して並びを合わせる。
+ */
+export function typedFromBase64<T extends Float64Array | Uint32Array>(s: string, count: number, make: (n: number) => T, bytesPerElement: number): T {
   const bytes = Buffer.from(s, 'base64');
+  if (bytes.byteLength !== count * bytesPerElement) throw new IvionError('invalid');
   const out = make(count);
-  if (bytes.byteLength !== out.byteLength) throw new IvionError('invalid');
   new Uint8Array(out.buffer).set(bytes);
   return out;
+}
+
+/** 2 のべきの正の安全な整数か(§73.16.1。ビット演算は 32 ビットに切るので使わない)。 */
+export function isPowerOfTwo(n: number): boolean {
+  if (!Number.isSafeInteger(n) || n < 1) return false;
+  let v = n;
+  while (v % 2 === 0) v /= 2;
+  return v === 1;
 }
 
 /** ボクセルの表の空きの鍵(core の voxel.ts の EMPTY)。 */
@@ -159,10 +172,10 @@ const VOXEL_EMPTY = -1;
 function cloudPaintOf(line: CloudPreviewPaintLine): MaskCloudPaint {
   if (line.kind === 'color') return { key: line.id, kind: 'color', rgb: line.rgb };
   const capacity = line.capacity;
-  if (!Number.isSafeInteger(capacity) || capacity < 1 || (capacity & (capacity - 1)) !== 0) throw new IvionError('invalid');
-  const keys = typedFromBase64(line.keys, capacity, (n) => new Float64Array(n));
+  if (!isPowerOfTwo(capacity)) throw new IvionError('invalid');
+  const keys = typedFromBase64(line.keys, capacity, (n) => new Float64Array(n), Float64Array.BYTES_PER_ELEMENT);
   if (!keys.includes(VOXEL_EMPTY)) throw new IvionError('invalid');
-  return { key: line.id, kind: 'voxel', grid: line.grid, capacity, keys, colors: typedFromBase64(line.colors, capacity, (n) => new Uint32Array(n)) };
+  return { key: line.id, kind: 'voxel', grid: line.grid, capacity, keys, colors: typedFromBase64(line.colors, capacity, (n) => new Uint32Array(n), Uint32Array.BYTES_PER_ELEMENT) };
 }
 
 /** 重ね表示の応えの大きさ(幅・高さ)が上限に収まるまでに下げる段の数(§73.15.1。段を 1 つ下げると幅と高さは半分。収まっていれば 0)。 */
@@ -242,9 +255,15 @@ export class MaskServiceBackend {
     if (extras === null) throw badArgument();
     const occlusion = extras.export.occlusion;
     // 区画は取り消し・送りの前に全部確かめる(形の読めない頼みで、数えている途中の頼みを取り消さない)。
+    // 同じ id の区画は最初の 1 つにまとめる(知らせに同じ id の行を 2 つ載せない。ホストへも渡さない)。
     const ids = new Map<string, string[]>();
+    const seenIds = new Set<string>();
+    const unique: Volume[] = [];
     for (const volume of volumes as Volume[]) {
       const key = checkedVolumeKey(volume, occlusion);
+      if (seenIds.has(volume.id)) continue;
+      seenIds.add(volume.id);
+      unique.push(volume);
       const list = ids.get(key);
       if (list === undefined) ids.set(key, [volume.id]);
       else list.push(volume.id);
@@ -257,7 +276,7 @@ export class MaskServiceBackend {
     this.#send({ kind: 'count', request: run.request, full: true, rows: [...ids].flatMap(([key, list]) => list.map((id) => rowOf(id, host.ledger.status(key)))) });
     try {
       // ホストが同期に投げても(確かめの漏れ)、今の数え上げを残さない。
-      const call = host.count({ volumes: volumes as Volume[], occlusion });
+      const call = host.count({ volumes: unique, occlusion });
       run.call = call;
       await call.promise;
     } catch (error) {
@@ -290,8 +309,16 @@ export class MaskServiceBackend {
     if (pano === undefined) throw badArgument();
     const extras = this.#deps.extras(handle);
     if (extras === null) throw badArgument();
-    for (const volume of volumes as unknown[]) checkedVolumeKey(volume, extras.export.occlusion);
-    const sentMasks2d = checkedPanoMasks(masks2d, pano);
+    let sentMasks2d: Mask2d[];
+    try {
+      for (const volume of volumes as unknown[]) checkedVolumeKey(volume, extras.export.occlusion);
+      sentMasks2d = checkedPanoMasks(masks2d, pano);
+    } catch (error) {
+      // 送る前の確かめで断ったときも、その地点の前の覚えを捨て、同じ地点の待っている頼みを取り消す(後から届く前の結果を、失敗の印の横に覚え直さない)。
+      if (this.#remembered?.bundle === bundle && this.#remembered.imageId === pano.imageId) this.#remembered = null;
+      if (this.#preview?.imageId === pano.imageId) this.#cancelPreview();
+      throw error;
+    }
     if (this.#deps.exportBusy()) throw new IvionError('aborted');
     this.#cancelPreview();
     if (this.#remembered !== null && (this.#remembered.bundle !== bundle || this.#remembered.imageId !== pano.imageId)) this.#remembered = null;
@@ -302,7 +329,7 @@ export class MaskServiceBackend {
       return { changed: 0 };
     }
     const host = this.#hostFor(bundle);
-    const run: PreviewRun = { host, call: null, cancelled: false };
+    const run: PreviewRun = { host, imageId: pano.imageId, call: null, cancelled: false };
     this.#preview = run;
     let tiles: readonly MaskPreviewTile[];
     try {
@@ -426,7 +453,7 @@ export class MaskServiceBackend {
     return r.patches;
   }
 
-  /** あきらめた(stopped)ヘルパーを、次の頼みで起こし直せるようにする(§73.12.5)。ホストが無い・stopped でなければ何もしない。 */
+  /** あきらめた(stopped)か道具の無かった(unavailable)ヘルパーを、次の頼みで起こし直せるようにする(§73.12.5)。ホストが無い・どちらでもなければ何もしない。 */
   async retry(handle: number): Promise<null> {
     const bundle = this.#bundle(handle);
     if (this.#hostBundle === bundle) this.#host?.retry();

@@ -84,3 +84,13 @@ describe('UT-9635 写るパノラマが 1 枚・読めない地点が 1 つな�
     expect(lookup(ja, 'mask.count.unreadableOne')).toBe('(読めないパノラマ 1 枚)');
   });
 });
+
+describe('UT-10004 a. 数がまだ無く、数え上げが動いていなければ「数え中…」でなく「—」', () => {
+  it('UT-10004 a', () => {
+    expect(maskCountText(undefined, null, false, false)).toEqual({ key: 'mask.count.blocked' });
+    expect(maskCountText(undefined, null, false, true)).toEqual({ key: 'mask.count.waiting' });
+    // 数がある・失敗は動いているかによらない。
+    expect(maskCountText(counting, null, false, false)).toEqual({ key: 'mask.count.counting', params: { done: 2, total: 5 } });
+    expect(maskCountText(undefined, null, true, false)).toEqual({ key: 'mask.count.failed' });
+  });
+});
