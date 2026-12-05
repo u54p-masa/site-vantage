@@ -6,7 +6,7 @@ import { computed, signal, untracked, type Signal } from '@angular/core';
 import { CloudPreviewJudge, localCloudPaint, needsCloudCollect, normalizeVolume, type PlannedVolume, type Volume, type VolumePaint } from '../../shared/be-core.ts';
 import type { SiteVantageBridge } from '../../shared/bridge-api.ts';
 import type { MaskToolsStatus } from '../../shared/mask-api.ts';
-import { isMaskPanoPanorama, maskPanoProblem, type MaskPanoPreview, type MaskPanoView } from '../../shared/mask-pano.ts';
+import { isMaskPanoPanorama, maskPanoReadable, type MaskPanoPreview, type MaskPanoView } from '../../shared/mask-pano.ts';
 import { maskPaintKey, maskShapeKey } from '../../shared/mask-keys.ts';
 import type { MaskCloudPaint, MaskCountRow, MaskOverlayValue, MaskServiceEvent, MaskServiceState } from '../../shared/mask-service-api.ts';
 import { maskShapeOf, sameMaskShape, type MaskShape } from '../../shared/mask-volume.ts';
@@ -114,9 +114,9 @@ interface PanoKey {
   readonly masks2d: readonly MaskPanoPreview[];
 }
 
-/** 今のパノラマ(imageId)に付いた保存済みの 2D のマスク(形と処理の確かめ(main と同じ)を通るものだけ。通らない形は main が断るので送らない)。 */
+/** 今のパノラマ(imageId)に付いた保存済みの 2D のマスク(形(maskPanoReadable。書き出しが当てる形)と処理の確かめ(main と同じ)を通るものだけ。通らない形は main が断るので送らない)。 */
 function panoMasks(masks2d: readonly MaskPanoView[], imageId: number): readonly MaskPanoPreview[] {
-  return masks2d.filter((m) => m.imageId === imageId && maskPanoProblem(m.mask.shape) === null && isMaskPanoPanorama(m.mask.panorama)).map((m) => ({ id: m.id, shape: m.mask.shape, panorama: m.mask.panorama }));
+  return masks2d.filter((m) => m.imageId === imageId && maskPanoReadable(m.mask.shape) && isMaskPanoPanorama(m.mask.panorama)).map((m) => ({ id: m.id, shape: m.mask.shape, panorama: m.mask.panorama }));
 }
 
 const sameMasks2d = (a: readonly MaskPanoPreview[], b: readonly MaskPanoPreview[]): boolean => a.length === b.length && (a.length === 0 || JSON.stringify(a) === JSON.stringify(b));

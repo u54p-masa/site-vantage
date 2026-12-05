@@ -1,6 +1,8 @@
-// パノラマの 2D マスクのセッション(詳細設計 §73.21。単体試験仕様 test-unit/mask-7.yml の UT-9663〜UT-9670)と、区画の一覧の操作(§73.24.3。mask-8.yml の UT-9702)。
+// パノラマの 2D マスクのセッション(詳細設計 §73.21。単体試験仕様 test-unit/mask-7.yml の UT-9663〜UT-9670)と、区画の一覧の操作(§73.24.3。mask-8.yml の UT-9702)、統合の残りの直し(mask-8.yml の UT-9992・UT-9993)。
 // MaskService の startPanoCreate・startPanoEdit・effectiveMasks2d と、MaskPanoSession の置き方・パノラマの移り・保存を、
 // 本物の HideVolumeService(実物の SettingsService と NoticeService)と作り物の bridge・パノラマの表示の上で確かめる。
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { signal } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { Mask2dShape, Point2, Volume } from '../../../src/shared/be-core.ts';
@@ -617,5 +619,96 @@ describe('UT-9702 区画の一覧の操作はパノラマのマスクにも効�
     expect(h.open).toHaveBeenCalledTimes(2);
     h.setOpenResult(false);
     expect(await h.mask.viewPano('p1')).toBe(false);
+  });
+});
+
+describe('UT-9992 名前の欄は前後の空白を除いて比べる(空白だけを足しても名前を書かない)。別のパノラマのクリックが移りの知らせより先に届いても「パノラマを移った」を出したままにする', () => {
+  it('名前の無いマスクの表示の名前の後ろに空白を足しても name を書かない。名前のあるマスクも同じ', async () => {
+    const h = harness();
+    await h.openSite(ready([UNNAMED, NAMED]));
+    await h.mask.startPanoEdit('p1');
+    const s = h.mask.panoSession()!;
+    s.setName(`${s.name()}  `);
+    s.setPanorama({ strengthDeg: 2 });
+    void s.save();
+    await flush();
+    expect('name' in savedPano(h)[0]!.mask).toBe(false);
+    await h.answer(ok(null));
+    await h.mask.startPanoEdit('p2');
+    const t = h.mask.panoSession()!;
+    t.setName(` ${t.name()}`);
+    t.setPanorama({ strengthDeg: 3 });
+    void t.save();
+    await flush();
+    expect(savedPano(h, 1)[1]!.mask.name).toBe('パノラマのマスク 2');
+    expect(savedPano(h, 1)[1]!.mask).toEqual({ ...NAMED.mask, panorama: { ...NAMED.mask.panorama, strengthDeg: 3 } });
+  });
+
+  it('置いている途中で別のパノラマをクリックした(移りの effect より先に届いた)ときも、点を捨てて新しい 1 点目を置き、知らせは panoChanged のまま', async () => {
+    const h = harness();
+    await h.openSite(ready([]));
+    h.mask.startPanoCreate('polygon');
+    const s = h.mask.panoSession()!;
+    s.input(click([0, 0], 0));
+    s.input(click([0, 10], 1000));
+    // effect の前: 表示だけが替わっている。
+    h.currentPano.set(viewPano(PANO_2));
+    s.input(click([5, 5], 5000));
+    expect(s.draft()).toEqual({ kind: 'polygon', points: [[5, 5]] });
+    expect(s.imageId()).toBe(PANO_2);
+    expect(s.notice()).toBe('panoChanged');
+    // 遅れて届いた effect は何もしない(描く先は今のパノラマ)。
+    h.mask.panoMoved();
+    expect(s.notice()).toBe('panoChanged');
+    // 次の点で知らせを下ろす(effect が先に届いたときと同じ)。
+    s.input(click([5, 15], 7000));
+    expect(s.notice()).toBeNull();
+  });
+});
+
+describe('UT-9993 2D のマスクの保存とまとめての削除は、どちらも savePano を通り、書き始めるときの列から作る(削除の書き込みの途中で[保存]を押しても消したマスクが戻らない)', () => {
+  it('削除の書き込みを待つ間にセッションを保存すると、2 回目の書き込みは消した後の列に直したマスクを当てる', async () => {
+    const h = harness();
+    await h.openSite(ready([UNNAMED, NAMED]));
+    expect(await h.mask.startPanoEdit('p1')).toBe(true);
+    const s = h.mask.panoSession()!;
+    s.setName('受付');
+    const removing = h.mask.removeMany(['p2']);
+    await flush();
+    expect(h.maskSave).toHaveBeenCalledTimes(1);
+    void s.save();
+    await flush();
+    await h.answer(ok(null));
+    expect(await removing).toBe(true);
+    expect(h.maskSave).toHaveBeenCalledTimes(2);
+    expect(savedPano(h, 1).map((m) => m.id)).toEqual(['p1']);
+    expect(savedPano(h, 1)[0]!.mask.name).toBe('受付');
+    await h.answer(ok(null));
+    expect(h.mask.masks2d().map((m) => m.id)).toEqual(['p1']);
+    expect(h.mask.panoSession()).toBeNull();
+  });
+
+  it('savePano は列を作る関数と区画を作る関数を受け、書き始めるときの値から作る。関数が null を返せば書かずに偽で saveFailed', async () => {
+    const h = harness();
+    await h.openSite(ready([UNNAMED, NAMED], [VOL('v1'), VOL('v2')]));
+    const first = h.mask.savePano((list) => list.filter((m) => m.id !== 'p1'));
+    const second = h.mask.savePano((list) => list, (vols) => vols.filter((v) => v.id !== 'v1'));
+    await flush();
+    await h.answer(ok(null));
+    await h.answer(ok(null));
+    expect(await first).toBe(true);
+    expect(await second).toBe(true);
+    expect(savedPano(h, 1).map((m) => m.id)).toEqual(['p2']);
+    expect(h.maskSave.mock.calls[1]![1].map((v) => v.id)).toEqual(['v2']);
+    expect(await h.mask.savePano(() => null)).toBe(false);
+    expect(h.maskSave).toHaveBeenCalledTimes(2);
+    expect(h.mask.notice()).toEqual({ kind: 'saveFailed', reason: 'other' });
+  });
+
+  it('removeMany は #write を直に呼ばず savePano を通る(原文)', () => {
+    const src = readFileSync(join(process.cwd(), 'src/renderer/services/mask.service.ts'), 'utf8');
+    const body = /async removeMany\([\s\S]*?\n  \}\n/.exec(src)![0];
+    expect(body).toContain('this.savePano(');
+    expect(body).not.toContain('this.#write(');
   });
 });

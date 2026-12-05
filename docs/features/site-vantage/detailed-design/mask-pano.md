@@ -38,6 +38,8 @@ interface MaskPanoSave { id: string; mask: MaskPanoValue; imageId: number | null
 | `tooSmall` | 矩形の緯度の幅か経度の幅が 0.2° 未満(`MASK_PANO_MIN_SPAN_DEG`。丸めで 0.2° ちょうどを落とさない)・値が有限でない・緯度が ±90° の外 |
 | `lonSpan` | 矩形の経度の幅が 360° 以上(`lonMin > lonMax` は ±180° を跨ぐので、幅は `lonMax - lonMin + 360`) |
 
+`maskPanoReadable(shape): boolean` は書き出しが当てる形かを返す: ファイルの決まり(緯度 ±90°・経度 ±180° の有限数、矩形は `latMin < latMax`、多角形は 3 点以上)と core の確かめ(自己交差・極)だけを見て、上の表の 64 点・幅 0.2°・経度の幅 < 360° は見ない。プレビューに添えるマスク(§73.18.4)はこれで選ぶ(bundle-editor が作った古いマスクも、書き出しと同じくプレビューに当てる)。
+
 `isMaskPanoPanorama(v)` は処理の値(方式が gaussian・mosaic・fill、強さが 0 < s ≤ `STRENGTH_DEG_MAX`、色が `#rrggbb`・`average`・`secret`。core の `panoFillColor` と同じ)を確かめる。core の `resolveVolumePanorama` は値を検査しないので、main が自分で見る。
 
 #### 73.18.3. 保存(`mask:save`)
@@ -59,15 +61,15 @@ interface MaskPanoSave { id: string; mask: MaskPanoValue; imageId: number | null
 `mask:preview(handle, imageId, volumes, masks2d: readonly MaskPanoPreview[])`。`MaskPanoPreview` は `{ id, shape, panorama }`(今のパノラマの分)。
 
 - main の覚えた `#extras.masks2d` はプレビューに使わない(書き出しの設定 `#extras.export` は今までどおり使う)。
-- `checkedPanoMasks` が、配列で `MASK_MAX_MASKS2D` 件まで・`id` が文字列で重ならない・`maskPanoProblem` が `null`・`isMaskPanoPanorama` を確かめ、1 つでも外れれば `invalidArgument`(ホストを起こさない)。通ったものに、地点の `{ dataset, index }` を `target` として付けてヘルパーへ渡す。添えられた `target` は受け取らない(別の地点へ当てられない)。
+- `checkedPanoMasks` が、配列で `MASK_MAX_MASKS2D` 件まで・`id` が文字列で重ならない・`maskPanoReadable` が真(書き出しが当てる形。64 点・0.2° の決まりに外れる古い形も受ける)・`isMaskPanoPanorama` を確かめ、1 つでも外れれば `invalidArgument`(ホストを起こさない)。通ったものに、地点の `{ dataset, index }` を `target` として付けてヘルパーへ渡す。添えられた `target` は受け取らない(別の地点へ当てられない)。
 - 区画(方式「なし」を除く)も 2D のマスクも無ければ、ヘルパーを起こさず `changed: 0`(今までどおり)。
-- レンダラ(`MaskPreviewService`)は、`MaskService.masks2d` のうち `imageId` が今のパノラマで、`maskPanoProblem` が `null` のものを `{ id, shape, panorama }` にして添える。頼みの鍵(`PanoKey`)に含め、内容が替われば 400 ms の待ちを始め直す。形と処理(`isMaskPanoPanorama`)の確かめを通らない保存済みのマスクは添えない(main が頼み全体を断るため)。この段階の源は保存済みの値で、編集のセッションの途中の形は後のタスクが足す。
+- レンダラ(`MaskPreviewService`)は、`MaskService.masks2d` のうち `imageId` が今のパノラマで、`maskPanoReadable` が真のものを `{ id, shape, panorama }` にして添える。頼みの鍵(`PanoKey`)に含め、内容が替われば 400 ms の待ちを始め直す。形と処理(`isMaskPanoPanorama`)の確かめを通らない保存済みのマスクは添えない(main が頼み全体を断るため)。この段階の源は保存済みの値で、編集のセッションの途中の形は後のタスクが足す。
 
 #### 73.18.5. `MaskService`(レンダラ)
 
 - `masks2d: Signal<readonly MaskPanoView[]>`。`mask:load` の `ready` で入り、書き込みの成功で送った列に替わる。`masks2dCount` は `masks2d().length`。区画の下の 2D の件数の行は、§73.24 でパノラマのマスクの一覧に置き換えた。
-- `savePano(next: readonly MaskPanoSave[], volumes?: readonly Volume[]): Promise<boolean>`。`volumes` を省けば今の保存済みの区画。区画と 2D のマスクを 1 回の `mask:save` で書く(書き込みは今までの待ち行列に並ぶ)。失敗(断られた・書けない)は `notice` に `saveFailed` を入れて偽。成功で `volumes`・`masks2d` を替える(読んだ id の `imageId` は前の値を保つ。main は読んだ `target` を使うため)。書き出しの間は偽。
-- 区画だけの保存(追加・編集・削除)は、2D のマスクを書き始めるときの値のまま書き戻す。まとめての削除が 2D のマスクも消すときは、書き始めるときの値から消した列を同じ 1 回で書く(§73.24.3)。
+- `savePano(next, volumes?): Promise<boolean>`。`next` は `MaskPanoSave` の列か、書き始めるときの保存した 2D のマスクの列から作る関数(`null` を返せば書かずに偽で `notice` に `saveFailed`)。`volumes` は区画の列か、書き始めるときの保存した区画から作る関数で、省けば今の保存済みの区画。関数で渡すと、待ち行列で前の書き込みの結果に重ねる(パノラマのマスクのセッションの保存とまとめての削除は関数で渡す。削除の書き込みを待つ間に[保存]を押しても、消したマスクを戻さない)。区画と 2D のマスクを 1 回の `mask:save` で書く(書き込みは今までの待ち行列に並ぶ)。失敗(断られた・書けない)は `notice` に `saveFailed` を入れて偽。成功で `volumes`・`masks2d` を替える(読んだ id の `imageId` は前の値を保つ。main は読んだ `target` を使うため)。書き出しの間は偽。
+- 区画だけの保存(追加・編集)は、2D のマスクを書き始めるときの値のまま書き戻す。まとめての削除は `savePano` に両方の列を関数で渡し、書き始めるときの値から消した列を同じ 1 回で書く(§73.24.3)。
 - `exportBlock` に `'mask2dTarget'`(`imageId === null` のマスクがある)。「空」「編集中」の次、「実行中」の前。文言の鍵は `mask.export.block.mask2dTarget`。
 
 ### 73.19. パノラマの 2D マスクの形の操作と、画面 ↔ 緯度・経度
@@ -81,6 +83,7 @@ interface MaskPanoSave { id: string; mask: MaskPanoValue; imageId: number | null
 
 #### 73.19.1. 矩形の作成とハンドル
 
+- `lonDelta(from, to)`: 経度の差を短い弧で (−180°, 180°] に返す。ちょうど反対の向き(差が ±180°)は core の `wrapDelta` と同じく東(+180°)に取る(輪郭・中点・中心が、core の書き出しと同じ側を通る)。
 - `rectFromCorners(a, b)`: 経度は a から b への短い弧(`lonDelta`)で読み、西の端を `lonMin`、東の端を `lonMax` にする(どちらも (−180, 180] に畳む)。±180° を跨げば `lonMin > lonMax`。緯度か経度の幅が 0.2° 未満(1e-9 の余裕を見る)なら `null`。
 - `maskPanoHandles(shape)`: 矩形は隅 0..3 = (latMin,lonMin)・(latMin,lonMax)・(latMax,lonMax)・(latMax,lonMin)、続けて辺 0..3(辺 i は隅 i と i+1 の間)。多角形は頂点 0..n−1、続けて中点 0..n−1(中点 i は頂点 i と i+1 の間。i = n−1 は閉じる辺)。位置の経度は (−180, 180] に畳み、中点の経度は 2 つの頂点の短い弧の真ん中。
 
@@ -97,17 +100,17 @@ interface MaskPanoSave { id: string; mask: MaskPanoValue; imageId: number | null
 
 #### 73.19.3. 頂点の除去・変換・輪郭・中心・名前
 
-- `removeVertex(shape, index)`: 多角形の頂点を除く。3 点なら `{ rejected: 'tooFew' }`。矩形はそのまま返す。除いた形の確かめは呼ぶ側が `maskPanoProblem` で行い、問題(自己交差など)があれば除くのを断る(§73.21.3 の `removeSelected`)。
+- `removeVertex(shape, index)`: 多角形の頂点を除く。3 点なら `{ rejected: 'tooFew' }`。矩形と、頂点の番号に無い `index`(範囲の外・整数でない)は形をそのまま返す。除いた形の確かめは呼ぶ側が `maskPanoProblem` で行い、問題(自己交差など)があれば除くのを断る(§73.21.3 の `removeSelected`)。
 - `rectToPolygon(shape)`: 矩形を多角形にする。隅 0 を始めに隅 0..3 の順で並べ、core が多角形の辺を短い弧で読む(幅 180° 以上の矩形が補集合になる)のを避けるため、緯度の辺(隅 0→1、隅 2→3)を ceil(幅 ÷ 90°) 個に等分して途中の点を足し、どの辺も経度の差を 180° 未満にする(幅 90° 以下は 4 点のまま)。
 - `outlineOf(shape)`: 閉じた線(始めの点で終わる)。1° ごとに折る(多角形の辺は短い弧、矩形は連続の経度で、経度の辺は `lonMin` から東へ)。
-- `centerOf(shape)`: 矩形は緯度の真ん中と経度の真ん中(±180° を跨げば継ぎ目の側)、多角形は経度をほどいた平均。
+- `centerOf(shape)`: 矩形は緯度の真ん中と経度の真ん中(±180° を跨げば継ぎ目の側)、多角形は経度を core の `unwrapLongitudes` でほどいた平均(ちょうど 180° の差の向きも core と同じ)。
 - `maskPanoDisplayName(index, name, t)`: 名前があればそれ、無ければ `t('mask.pano.defaultName', { n: index + 1 })`(ja 「パノラマのマスク {n}」・en 「Panorama mask {n}」)。
 - `nextMaskPanoNumber(names, prefix)`: 前後の空白を除いた名前のどれとも `prefix + N` が重ならない最小の正の整数 N(スペースクリアの `nextHideName`(§62.28)と同じ規則。`shared` から `renderer` を読まないため、同じ 3 行をここに持つ)。
 
 #### 73.19.4. 画面 ↔ 緯度・経度
 
 - `screenToLatLon(cam, pano, x, y, w, h)`: `screenRayDir` のサイトの視線を、`pano.quaternion`(局所 → サイト、[w,x,y,z])の共役で局所へ回し、`latLonOf` で緯度・経度にする(`pano-surface.ts` と同じ共役)。
-- `latLonToScreen(cam, pano, p, w, h)`: 緯度・経度の局所の方向を `quaternion` でサイトへ回し、視点から単位の距離の点を `projectToScreen` で写す(方向だけを使う)。奥行きが 0 以下(カメラの後ろ)なら `null`。
+- `latLonToScreen(cam, pano, p, w, h)`: 緯度・経度の局所の方向を `quaternion` でサイトへ回し、視点から単位の距離の点を `projectToScreen` で写す(方向だけを使う)。奥行きが 1e-3 以下(カメラの後ろと、カメラの面に近い向き。px が桁外れに大きくなる)なら `null`。平行投影のカメラ(`orthoMpp` あり。方向だけでは位置が決まらない)も `null`。
 
 ### 73.20. パノラマの 2D マスクの置き方(状態機械)
 
@@ -158,7 +161,7 @@ Esc は下書きを捨てて `quit`(道具を外す)。`panoChanged` は点が�
 
 #### 73.21.2. 置き方とパノラマの移り
 
-- `input(event)`: 置く前・置いている途中だけ受ける(置いた後・保存を待つ間は捨てる)。パノラマの表示でないときのクリックは捨てる。描く先と違うパノラマのクリックは、先に `panoChanged()` を当ててから受ける。`stepPanoMaskTool`(§73.20)へ渡す `last` はセッションが持ち、受けたクリックで入れ、受けなかったクリック・キー・置き終えた後は消す。
+- `input(event)`: 置く前・置いている途中だけ受ける(置いた後・保存を待つ間は捨てる)。パノラマの表示でないときのクリックは捨てる。描く先と違うパノラマのクリックは、先に `panoChanged()` を当ててから受ける(移りの effect より先にクリックが届いたとき)。そのクリックで新しい 1 点目を置いても、`panoChanged()` が出した `'panoChanged'` の知らせは下ろさない(effect が先に届いたときと同じく、次の操作で下ろす)。`stepPanoMaskTool`(§73.20)へ渡す `last` はセッションが持ち、受けたクリックで入れ、受けなかったクリック・キー・置き終えた後は消す。
 - 結果: `quit`(Esc)は `cancel()`。`rejected` は `notice` にその理由(下書きは変えない)。`placed` は `shape` に入れてモードを `'shape'`、知らせを消す。下書きが替われば知らせを消し、描く先を決める・外す。
 - `panoChanged()`(`MaskService.panoMoved()` から。app.config.ts の effect が `PanoViewService.kind`・`current` の替わりで呼ぶ): 置いている途中で今のパノラマが描く先でなければ、`panoChanged` の事象で点を捨て、描く先を null にし、捨てた点があれば `notice` を `'panoChanged'` にする。同じパノラマのままなら何もしない。置いた後は何もしない(`away` が追随する)。
 - `view()`(題のダブルクリック・「そのパノラマへ戻る」): 置いた後なら、描く先のパノラマへ移って形の中心を向く。
@@ -167,7 +170,7 @@ Esc は下書きを捨てて `quit`(道具を外す)。`panoChanged` は点が�
 
 - `setShape(shape, notice?)`(持ち手が `dragMaskPano` で受け付けた形。置く前は受けない)・`reject(problem)`・`selectVertex`・`removeSelected()`(多角形の形状編集で選んだ頂点。`removeVertex` が `tooFew` なら知らせだけ。除いた形が `maskPanoProblem` に掛かる(凹んだ多角形で自己交差になるなど)なら除くのを断り、その問題を `notice` にして形と選んだ頂点をそのままにする)・`toPolygon()`(矩形を `rectToPolygon`)・`setName`・`setPanorama(patch)`(`patchMaskPanorama` の規則。§73.4.4)。
 - `save()`: `saveBlock` が null のときだけ `MaskService` の保存を呼び、応えを待つ間の 2 度目と操作は捨てる。真なら終える。偽・失敗(reject は `console.error` に `maskPanoSaveFailed`)なら `notice` を `'saveFailed'` にしてセッションを続ける(もう一度押せる)。
-- 保存の中身(`MaskService`): 追加は `newId()` の id で `{ id, name: 名前の前後の空白を除いた値, shape, panorama }` を描く先の `imageId` と一緒に末尾へ足す。編集は同じ id の行を、読んだ値(知らない項目を含む)に変えた項目だけを当てて置き換える。名前は欄が始めの値(表示の名前)と違うときだけ書く(名前の無いマスクに、触らずに名前を書かない)。形は `start.shape` と別の物のときだけ当てる。処理は始めの値から変わった項目だけを読んだ値へ当てる(`patchChanged`)。`imageId` は読んだ値。対象が消えていれば書かずに `MaskService.notice` を `saveFailed` にして偽。書くのは `savePano`(§73.18.5)。
+- 保存の中身(`MaskService`): 追加は `newId()` の id で `{ id, name: 名前の前後の空白を除いた値, shape, panorama }` を描く先の `imageId` と一緒に末尾へ足す。編集は同じ id の行を、読んだ値(知らない項目を含む)に変えた項目だけを当てて置き換える。名前は欄が始めの値(表示の名前)と、前後の空白を除いて違うときだけ書く(名前の無いマスクに、触らずに、または空白だけを足して名前を書かない)。形は `start.shape` と別の物のときだけ当てる。処理は始めの値から変わった項目だけを読んだ値へ当てる(`patchChanged`)。`imageId` は読んだ値。列は書き始めるときの保存した値から作る(`savePano` に関数で渡す。§73.18.5)。その時に対象が消えていれば書かずに `MaskService.notice` を `saveFailed` にして偽。
 - `cancel()`: 保存せずに終える。終えると `panoSession` を null にし、`hide.endForeign` を呼ぶ。
 
 #### 73.21.4. `effectiveMasks2d`

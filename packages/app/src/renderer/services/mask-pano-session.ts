@@ -125,10 +125,15 @@ export class MaskPanoSession implements HideForeignSession {
       return;
     }
     const now = this.#deps.currentImageId();
+    // 移りの扱いで出した知らせを、このクリックで下ろさない(effect より先にクリックが届いても「パノラマを移った」を見せる。§73.21.2)。
+    let moved = false;
     if (e.type === 'click') {
       if (now === null) return;
       // 描く先と違うパノラマのクリックは、先に移りの扱い(点を捨てる)をしてから受ける。
-      if (this.imageId() !== null && this.imageId() !== now) this.panoChanged();
+      if (this.imageId() !== null && this.imageId() !== now) {
+        this.panoChanged();
+        moved = this.notice() === 'panoChanged';
+      }
     }
     const r = stepPanoMaskTool(this.draft(), e, e.type === 'click' ? this.#last : null);
     if (r.quit) {
@@ -151,7 +156,7 @@ export class MaskPanoSession implements HideForeignSession {
     }
     if (r.draft === this.draft()) return;
     this.draft.set(r.draft);
-    this.notice.set(null);
+    if (!moved) this.notice.set(null);
     // 1 つ目の点で描く先を決め、点が無くなれば外す(置く前に戻る)。
     const empty = r.draft.kind === 'rect' ? r.draft.phase === 'before' : r.draft.points.length === 0;
     if (empty) this.imageId.set(null);

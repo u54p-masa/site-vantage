@@ -88,6 +88,26 @@ export function maskPanoProblem(shape: Mask2dShape): MaskPanoProblem | null {
   return coreProblem(shape);
 }
 
+const inRange = (x: unknown, limit: number): boolean => finite(x) && x >= -limit && x <= limit;
+
+/**
+ * 書き出しが当てる形か(詳細設計 §73.18.4)。ファイルの決まり(緯度 ±90°・経度 ±180°、矩形は latMin < latMax、多角形は 3 点以上)と
+ * core の確かめ(自己交差・極)だけを見て、画面で描くときの決まり(64 点・幅 0.2°・経度の幅 < 360°)は見ない。
+ * bundle-editor の古いマスクも書き出しと同じくプレビューに当てるため、プレビューに添えるマスクはこれで選ぶ(main も同じ確かめで受ける)。
+ */
+export function maskPanoReadable(shape: Mask2dShape): boolean {
+  if (typeof shape !== 'object' || shape === null) return false;
+  if (shape.type === 'rect') {
+    const { latMin, latMax, lonMin, lonMax } = shape;
+    return inRange(latMin, 90) && inRange(latMax, 90) && inRange(lonMin, 180) && inRange(lonMax, 180) && latMin < latMax;
+  }
+  if (shape.type !== 'polygon') return false;
+  const points: unknown = shape.points;
+  if (!Array.isArray(points) || points.length < MASK_PANO_MIN_POINTS) return false;
+  if (!points.every((p: unknown) => Array.isArray(p) && p.length === 2 && inRange(p[0], 90) && inRange(p[1], 180))) return false;
+  return coreProblem(shape) === null;
+}
+
 /** パノラマへの処理の値を確かめる(方式・強さ 0 < s ≤ 5・色 #rrggbb・average・secret。core の panoFillColor と同じ)。core の書き出しがそのまま使う値なので、main が preview の前に見る。 */
 export function isMaskPanoPanorama(v: unknown): v is Mask2dPanorama {
   if (typeof v !== 'object' || v === null) return false;

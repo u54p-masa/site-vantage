@@ -112,7 +112,7 @@ cases:
     design_ref: "detailed-design.md §73.18.4"
     spec_file: packages/app/test/renderer/services/mask-preview.service.test.ts
     implemented: true
-    input: "imageId 1000001 の表示で、同じパノラマ・別のパノラマ・imageId が null・0.1° の矩形のマスクを持ち、同じ内容の別配列に替え、形を替える"
+    input: "imageId 1000001 の表示で、同じパノラマ・別のパノラマ・imageId が null・latMin > latMax の矩形(読めない形)のマスクを持ち、同じ内容の別配列に替え、形を替える"
     expected: "maskPreview の第 4 引数は今のパノラマの形の通るマスク 1 つだけ。同じ内容では待ちを始め直さず、形が替われば始め直す"
   - id: UT-9649
     type: blackbox

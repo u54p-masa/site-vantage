@@ -5,7 +5,7 @@
 // コマンドバーの下にプレビューの入切の行と待ちの印を出す(§73.14.4)。
 // 一覧の状態は MaskService が持ち、この部品はチェック・名前の絞り込み・並べ替え・埋め込みの高さのドラッグの暫定値だけを持つ。
 // 押せないボタンは aria-disabled で淡く描き、押下はハンドラの先頭で捨てる(スペースクリアの区画と同じ)。
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, signal, type Signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, inject, linkedSignal, signal, type Signal } from '@angular/core';
 import { HideVolumeService } from '../services/hide-volume.service.ts';
 import { I18nService } from '../services/i18n.service.ts';
 import { MaskPreviewService } from '../services/mask-preview.service.ts';
@@ -427,8 +427,8 @@ export class MaskPanel {
   protected readonly editingId = computed(() => (this.mask.editing() ? (this.hide.session()?.targetId ?? null) : null));
   /** セッションで直しているパノラマのマスクの ID(追加・セッション無しは null)。 */
   protected readonly panoEditingId = computed(() => this.mask.panoSession()?.start.id ?? null);
-  /** 「追加 ▾」のメニューを開いているか。 */
-  protected readonly addMenu = signal(false);
+  /** 「追加 ▾」のメニューを開いているか。始められる・始められないが替わったら閉じる(開いたまま押せない項目を残さない。§73.24.2)。 */
+  protected readonly addMenu = linkedSignal({ source: () => this.mask.canEdit(), computation: () => false });
   /** パノラマに描く(矩形・多角形)を押せないか(3D の区画と同じ条件に加え、パノラマの表示でないとき。§73.24.2)。 */
   protected readonly panoAddDisabled = computed(() => !this.mask.canEdit() || this.#panoView.kind() !== 'pano');
   /** パノラマに描くのツールチップ(点群の表示では「パノラマの表示で使えます」。ほかは出さない)。 */

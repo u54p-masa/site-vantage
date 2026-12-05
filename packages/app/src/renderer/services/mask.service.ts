@@ -482,7 +482,7 @@ export class MaskService {
    * 列を書く(順に流す)。build は書き始めるときの volumes から列を作る(null なら書かずに偽)。
    * 待つ間・書き始める前に読み直し(サイトの切り替え・reset)が走ったら捨てて偽。失敗(reject を含む)は notice に saveFailed を入れて偽。成功したら volumes を替え(none なら ready にする)、輪郭を残る区画に絞る。
    */
-  #write(site: MaskSite, build: (list: readonly Volume[]) => readonly Volume[] | null, panoNext?: readonly MaskPanoSave[] | ((list: readonly MaskPanoView[]) => readonly MaskPanoSave[])): Promise<boolean> {
+  #write(site: MaskSite, build: (list: readonly Volume[]) => readonly Volume[] | null, panoNext?: (list: readonly MaskPanoView[]) => readonly MaskPanoSave[] | null): Promise<boolean> {
     const generation = this.#generation;
     return this.#enqueue(async () => {
       if (generation !== this.#generation) return false;
@@ -491,9 +491,9 @@ export class MaskService {
       const next = build(this.#volumes());
       if (next === null) return false;
       // 約束そのものの失敗(bridge の reject)も、Result の失敗と同じく saveFailed(other)にする(黙って何もしない姿にしない)。
-      // 2D のマスクは、渡されなければ今の値をそのまま書き戻す(書き始めるときの値。前の書き込みの結果に重ねる)。
-      // 関数なら書き始めるときの値から作る(まとめての削除。§73.24.3)。
-      const masks2d = typeof panoNext === 'function' ? panoNext(this.#masks2d()) : (panoNext ?? this.#masks2d());
+      // 2D のマスクは書き始めるときの値から作る(前の書き込みの結果に重ねる。§73.18.3)。渡されなければ今の値をそのまま書き戻す。null なら書かずに偽。
+      const masks2d = panoNext === undefined ? this.#masks2d() : panoNext(this.#masks2d());
+      if (masks2d === null) return false;
       const r = await this.#deps.bridge.maskSave(site.handle, next, masks2d).catch(() => null);
       if (generation !== this.#generation) return false;
       if (r === null || !r.ok) {
@@ -511,12 +511,22 @@ export class MaskService {
 
   /**
    * パノラマの 2D のマスクの列を保存する(§73.18.3)。3D の区画は volumes(省けば今の保存した値のまま)を一緒に送り、ファイルは 1 回で書く。
-   * 失敗(main の確かめの断り・書けない)は notice に saveFailed を入れて偽。成功したら masks2d(と volumes)を当てる。
+   * next・volumes が関数なら、書き始めるときの保存した値から作る(前の書き込みの結果に重ねる。セッションの保存とまとめての削除が使う)。
+   * next が null を返せば書かずに偽で notice に saveFailed を入れる。失敗(main の確かめの断り・書けない)も notice に saveFailed を入れて偽。
+   * 成功したら masks2d(と volumes)を当てる。
    */
-  savePano(next: readonly MaskPanoSave[], volumes?: readonly Volume[]): Promise<boolean> {
+  savePano(
+    next: readonly MaskPanoSave[] | ((list: readonly MaskPanoView[]) => readonly MaskPanoSave[] | null),
+    volumes?: readonly Volume[] | ((list: readonly Volume[]) => readonly Volume[]),
+  ): Promise<boolean> {
     const site = this.#site;
     if (site === null || !site.mask || this.#busy()) return Promise.resolve(false);
-    return this.#write(site, (list) => volumes ?? list, next);
+    const build = (list: readonly Volume[]): readonly Volume[] => (volumes === undefined ? list : typeof volumes === 'function' ? volumes(list) : volumes);
+    return this.#write(site, build, (list) => {
+      const out = typeof next === 'function' ? next(list) : next;
+      if (out === null) this.#notice.set(saveFailed('other'));
+      return out;
+    });
   }
 
   /** 書けた列を当てる。 */
@@ -626,7 +636,8 @@ export class MaskService {
       return forSave ? { id, name: s.name().trim(), shape, panorama: s.panorama() } : { id, shape, panorama: s.panorama() };
     }
     let v: MaskPanoValue = orig;
-    if (forSave && s.name() !== s.start.name) v = { ...v, name: s.name().trim() };
+    // 名前は前後の空白を除いて比べる(表示の名前に空白だけを足しても、名前の無いマスクに表示の名前を書かない)。
+    if (forSave && s.name().trim() !== s.start.name.trim()) v = { ...v, name: s.name().trim() };
     if (shape !== s.start.shape) v = { ...v, shape };
     const panorama = patchChanged(orig.panorama, s.start.panorama, s.panorama());
     if (panorama !== orig.panorama) v = { ...v, panorama };
@@ -643,29 +654,33 @@ export class MaskService {
     return list.map((m) => (m.id === s.start.id ? { ...m, mask: this.#panoValue(s, m.mask, m.id, shape, false) } : m));
   }
 
-  /** セッションの保存(§73.21.3)。追加は末尾に足し、編集は同じ id の行を置き換える。対象が消えていれば書かずに偽。 */
+  /**
+   * セッションの保存(§73.21.3)。追加は末尾に足し、編集は同じ id の行を置き換える。列は書き始めるときの保存した値から作る
+   * (まとめての削除の書き込みを待つ間に押しても、消したマスクを戻さない)。対象が消えていれば書かずに偽。
+   */
   #savePanoSession(s: MaskPanoSession): Promise<boolean> {
     const shape = s.shape();
     /* v8 ignore next -- saveBlock が null なら形がある */
     if (shape === null) return Promise.resolve(false);
-    const list = this.#masks2d();
     if (s.start.id === null) {
       const id = this.#deps.newId?.() ?? crypto.randomUUID();
-      return this.savePano([...list, { id, mask: this.#panoValue(s, null, id, shape, true), imageId: s.imageId() }]);
+      const value = this.#panoValue(s, null, id, shape, true);
+      const imageId = s.imageId();
+      return this.savePano((list) => [...list, { id, mask: value, imageId }]);
     }
-    const target = list.find((m) => m.id === s.start.id);
-    if (target === undefined) {
-      this.#notice.set(saveFailed('other'));
-      return Promise.resolve(false);
-    }
-    return this.savePano(list.map((m) => (m === target ? { ...m, mask: this.#panoValue(s, m.mask, m.id, shape, true) } : m)));
+    const editId = s.start.id;
+    return this.savePano((list) => {
+      if (!list.some((m) => m.id === editId)) return null;
+      return list.map((m) => (m.id === editId ? { ...m, mask: this.#panoValue(s, m.mask, m.id, shape, true) } : m));
+    });
   }
 
   // ---- 一覧 ----
 
   /**
    * まとめての削除(§73.4.3・§73.24.3)。ids は 3D の区画とパノラマのマスクの id を混ぜてよい。編集中の区画と、セッションで直しているパノラマのマスクは外す。
-   * 確認は両方を合わせた数で 1 回聞き、真なら残りを 1 回の mask:save で書いて真。パノラマのマスクを消さないときは、2D のマスクを今の値のまま書き戻す。
+   * 確認は両方を合わせた数で 1 回聞き、真なら残りを savePano の 1 回の mask:save で書いて真(両方の列を書き始めるときの値から作る)。
+   * パノラマのマスクを消さないときは、2D のマスクを今の値のまま書き戻す。
    */
   async removeMany(ids: readonly string[]): Promise<boolean> {
     const site = this.#site;
@@ -680,8 +695,11 @@ export class MaskService {
     if (generation !== this.#generation || this.#busy()) return false;
     const drop = new Set(this.#removable(new Set(targets)));
     if (drop.size === 0) return false;
-    const panoDrop = this.#masks2d().some((m) => drop.has(m.id));
-    return this.#write(site, (list) => list.filter((v) => !drop.has(v.id)), panoDrop ? (list) => list.filter((m) => !drop.has(m.id)) : undefined);
+    // 2D のマスクも書き始めるときの列から除く(消さないマスクは読んだ値のまま書き戻す)。
+    return this.savePano(
+      (list) => list.filter((m) => !drop.has(m.id)),
+      (list) => list.filter((v) => !drop.has(v.id)),
+    );
   }
 
   /** ids のうち今消せるもの(3D の区画は編集中の区画を、パノラマのマスクはセッションで直しているマスクを除く。一覧の順で、区画が先)。 */

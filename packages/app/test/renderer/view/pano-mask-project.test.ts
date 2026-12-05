@@ -1,4 +1,4 @@
-// 画面の px ↔ パノラマの緯度・経度(詳細設計 §73.19.4。単体試験仕様 test-unit/mask-7.yml の UT-9656)。
+// 画面の px ↔ パノラマの緯度・経度(詳細設計 §73.19.4。単体試験仕様 test-unit/mask-7.yml の UT-9656、mask-8.yml の UT-9991)。
 import { describe, expect, it } from 'vitest';
 import { latLonOf, rotateByQuat, type Quat } from '../../../src/shared/be-core.ts';
 import { screenRayDir, type CloudCamera } from '../../../src/renderer/view/cloud-camera.ts';
@@ -44,5 +44,19 @@ describe('UT-9656 screenToLatLon・latLonToScreen', () => {
     const c = cam(0, 0);
     const [lat, lon] = screenToLatLon(c, { quaternion: IDENT }, 400, 300, 800, 600);
     expect(latLonToScreen(c, { quaternion: IDENT }, [-lat, lon + 180], 800, 600)).toBeNull();
+  });
+});
+
+describe('UT-9991 latLonToScreen は平行投影のカメラとカメラの面に近い向きを null にする', () => {
+  it('a. 平行投影(orthoMpp あり)は null', () => {
+    const c: CloudCamera = { ...cam(0, 0), orthoMpp: 0.01 };
+    expect(latLonToScreen(c, { quaternion: IDENT }, [0, 0], 800, 600)).toBeNull();
+  });
+  it('b. カメラの面にほぼ乗る向き(奥行きが 1e-3 以下)は null、少し前なら写す', () => {
+    const c = cam(0, 0);
+    // 向きなし・yaw 0 の視線は経度 0。経度 90° はカメラの面の上。
+    expect(latLonToScreen(c, { quaternion: IDENT }, [0, 90], 800, 600)).toBeNull();
+    expect(latLonToScreen(c, { quaternion: IDENT }, [0, 89.99], 800, 600)).toBeNull();
+    expect(latLonToScreen(c, { quaternion: IDENT }, [0, 80], 800, 600)).not.toBeNull();
   });
 });

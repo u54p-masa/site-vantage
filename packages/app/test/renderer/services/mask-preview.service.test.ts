@@ -1138,7 +1138,7 @@ describe('UT-9648 パノラマのプレビューは、今のパノラマに付�
   const view = (id: string, imageId: number | null, extra: object = {}): MaskPanoView => ({ id, imageId, mask: { id, shape, panorama: { method: 'fill', fillColor: '#112233' }, 'x-keep': 1, ...extra } });
   it('今のパノラマの分だけを {id, shape, panorama} で送り、別のパノラマ・引けないマスク・形の誤りは送らない。マスクが変われば頼み直す', () => {
     const t = setup({ imageId: 1000001 });
-    t.masks2d.set([view('m1', 1000001), view('m2', 1000002), view('m3', null), view('sec', 1000001, { panorama: { method: 'fill', fillColor: 'secret' } }), view('badp', 1000001, { panorama: { method: 'nope' } }), view('bad', 1000001, { shape: { type: 'rect', latMin: 0, latMax: 0.1, lonMin: 0, lonMax: 5 } })]);
+    t.masks2d.set([view('m1', 1000001), view('m2', 1000002), view('m3', null), view('sec', 1000001, { panorama: { method: 'fill', fillColor: 'secret' } }), view('badp', 1000001, { panorama: { method: 'nope' } }), view('bad', 1000001, { shape: { type: 'rect', latMin: 1, latMax: 0, lonMin: 0, lonMax: 5 } })]);
     t.svc.sync();
     t.tickPreview();
     expect(t.bridge.maskPreview).toHaveBeenCalledTimes(1);
@@ -1150,6 +1150,19 @@ describe('UT-9648 パノラマのプレビューは、今のパノラマに付�
     t.masks2d.set([view('m1', 1000001, { shape: { ...shape, lonMax: 30 } })]);
     t.svc.sync();
     expect(t.livePreview()).toHaveLength(1);
+  });
+});
+
+describe('UT-9995 パノラマのプレビューは、64 点・0.2° の決まりに外れる古いマスク(書き出しは当てる)も添える(詳細設計 §73.18.4)', () => {
+  it('幅 0.1° の矩形と 65 点の多角形を送り、読めない形(latMin > latMax)は送らない', () => {
+    const t = setup({ imageId: 1000001 });
+    const narrow = { type: 'rect', latMin: 0, latMax: 0.1, lonMin: 0, lonMax: 5 } as const;
+    const many = { type: 'polygon', points: Array.from({ length: 65 }, (_, i): [number, number] => [Math.sin((i / 65) * 2 * Math.PI) * 5, Math.cos((i / 65) * 2 * Math.PI) * 5]) } as const;
+    const v = (id: string, s: object): MaskPanoView => ({ id, imageId: 1000001, mask: { id, shape: s as MaskPanoView['mask']['shape'], panorama: { method: 'gaussian' } } });
+    t.masks2d.set([v('n', narrow), v('k', many), v('bad', { type: 'rect', latMin: 1, latMax: 0, lonMin: 0, lonMax: 5 })]);
+    t.svc.sync();
+    t.tickPreview();
+    expect(t.bridge.maskPreview.mock.calls[0]![3].map((m: { id: string }) => m.id)).toEqual(['n', 'k']);
   });
 });
 
