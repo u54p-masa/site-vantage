@@ -105,8 +105,8 @@ export function unsupportedTitle(t: (key: string, params?: Readonly<Record<strin
 }
 
 /**
- * 簡易物理(§65.12)へ渡すサイト。3D モデルを使えないサイト(bundle)では null にして索引を作らない(3D モデルを置けず、区画も押せないので使い道が無い。§72.7.6)。
- * IVION では今までどおり、開いている番号・設定の鍵・選んでいるサイトがそろえばその組。
+ * 簡易物理(§65.12)へ渡すサイト。3D モデルを使えない(旗が偽の)サイトでは null にして索引を作らない。
+ * 開いている番号・設定の鍵・選んでいるサイトがそろえばその組を返す。bundle では鍵が記録の鍵で、サイトは見本の 1 件(BUNDLE_SITE_ID)になる(手順 6 で 3D モデルを使えるようにした。点群の版が無いので索引はディスクに残さず、開くたびに作る)。
  */
 export function physicsSite(handle: number | null, key: string | null, opened: { readonly id: number } | null, c: SiteCapabilities): { readonly handle: number; readonly instanceId: string; readonly siteId: number } | null {
   if (!c.model3d || handle === null || key === null || opened === null) return null;
