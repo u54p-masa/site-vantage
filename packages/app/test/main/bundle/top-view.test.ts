@@ -1,8 +1,8 @@
 // 上面図の計算(詳細設計 §76.1)。bundle-editor の test/reader/top-view.test.ts から白黒の所を移し(色の試験 UT-2067〜UT-2071 は移さない)、
-// 黒の画素・墨・YAML・spacing の試験を足した。test-unit/top-view.yml の UT-9809〜UT-9828。
+// 黒の画素・墨・YAML・spacing の試験を足した。test-unit/top-view.yml の UT-9809〜UT-9828 と UT-9973。
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { crc32 } from 'node:zlib';
+import { crc32, inflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import {
   TOP_VIEW_MAX_SIDE,
@@ -321,5 +321,25 @@ describe('UT-9828 cloudSpacing は metadata.json の spacing が正の有限の�
     // 外接箱が読めなければ spacing があっても投げる(bundle-editor の readCloudExtras と同じ)。
     for (const text of [meta({ spacing: 0.5 }), meta({ spacing: 0.5, boundingBox: { min: [0, 0], max: [1, 1, 1] } }), meta({ boundingBox: { min: [0, 0, 0], max: [1, 1, Infinity] } }), '[]', 'null', '{'])
       expect(() => cloudSpacing(text), text).toThrow();
+  });
+});
+
+describe('UT-9973 白黒の上面図の PNG のバイト列を固定の値で留める(IHDR・復号した IDAT・IEND。詳細設計 §76.1.2)', () => {
+  it('UT-9973 UT-9814 の 2 × 2 の図', () => {
+    const a = image([[0, 0, 1], [3, 0, 4], [0, 3, 9], [1.6, 1.6, 16]], 2, 1);
+    const png = encodeRgbaPng(a.width, a.height, a.rgba);
+    const chunks: { type: string; data: Buffer; raw: Buffer }[] = [];
+    const view = new DataView(png.buffer, png.byteOffset, png.length);
+    for (let at = 8; at < png.length; ) {
+      const len = view.getUint32(at);
+      chunks.push({ type: Buffer.from(png.subarray(at + 4, at + 8)).toString('latin1'), data: Buffer.from(png.subarray(at + 8, at + 8 + len)), raw: Buffer.from(png.subarray(at, at + 12 + len)) });
+      at += 12 + len;
+    }
+    expect(chunks.map((c) => c.type)).toEqual(['IHDR', 'IDAT', 'IEND']);
+    // 圧縮の出力は zlib の作り(機械の SIMD など)で替わりうるので、IDAT は復号した値(行ごとのフィルタ 0 と RGBA)で留める。
+    expect(chunks[0]!.raw.toString('hex')).toBe('0000000d494844520000000200000002080600000072b60d24');
+    // 上の行(y の大きい行)が α 191・255、下の行が 64・128 で、RGB は黒(0, 0, 0)。
+    expect(inflateSync(chunks[1]!.data).toString('hex')).toBe('00000000bf000000ff000000004000000080');
+    expect(chunks[2]!.raw.toString('hex')).toBe('0000000049454e44ae426082');
   });
 });

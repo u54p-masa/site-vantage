@@ -241,7 +241,7 @@ export class BundleSession implements SiteSource {
 
   /**
    * 上面図の PNG か YAML(§76.2.5)。読み取りプロセスへはデータセットごとに 1 度だけ、セッションの signal で頼み(呼び手が切っても控えを壊さない)、作り終えるまで待つ。
-   * 待ちは signal で切れる。知らないパス・作れなかった(null)は notFound。
+   * 待ちは signal で切れる。知らないパス・作れなかった(null)は notFound。頼みが失敗(拒否)したら控えを捨て、次の読みで頼み直す。
    */
   async #topViewFile(datasetId: number, prefixPath: string, signal: AbortSignal): Promise<Uint8Array> {
     const which = prefixPath === GRIDMAP_PATH ? 'png' : prefixPath === gridmapYamlPath(GRIDMAP_PATH) ? 'yaml' : null;
@@ -250,9 +250,12 @@ export class BundleSession implements SiteSource {
     let request = this.#topViews.get(position);
     if (request === undefined) {
       request = this.#deps.reader.topView(position, this.#abort.signal);
-      // 待つ読みが無いまま失敗しても、処理されない拒否にしない。
-      request.catch(() => undefined);
-      this.#topViews.set(position, request);
+      const asked = request;
+      // 失敗したら控えを捨てる(次の読みで頼み直す)。待つ読みが無いまま失敗しても、処理されない拒否にしない。
+      asked.catch(() => {
+        if (this.#topViews.get(position) === asked) this.#topViews.delete(position);
+      });
+      this.#topViews.set(position, asked);
     }
     const files = await untilAborted(request, signal);
     if (files === null) throw new IvionError('notFound');
@@ -321,11 +324,10 @@ export class BundleSession implements SiteSource {
     }
     if (this.#isTopView(datasetId, ref)) {
       try {
-        if (ref.prefixPath !== GRIDMAP_PATH && ref.prefixPath !== gridmapYamlPath(GRIDMAP_PATH)) throw new IvionError('notFound');
-        await sink.reset();
         const whole = await this.#topViewFile(datasetId, ref.prefixPath, joined);
-        // 範囲の検査は読み取りプロセスの read と同じ(外・負・整数でないは invalid)。
+        // 範囲の検査は読み取りプロセスの read と同じ(外・負・整数でないは invalid)。パスと範囲を確かめてから sink を空ける(metadata.json の枝と同じ)。
         if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(size) || offset < 0 || size < 0 || offset + size > whole.byteLength) throw new IvionError('invalid');
+        await sink.reset();
         const bytes = whole.subarray(offset, offset + size);
         await sink.write(bytes);
         return { length: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex'), etag: null, total: whole.byteLength };

@@ -12,7 +12,7 @@ export interface TopViewQueueOptions {
   /** worker へ渡す材料(点群の解凍を待つ)。投げたら cloud、null(床の高さが無い)なら記録せず null。 */
   prepare(position: number): Promise<TopViewWorkerData | null>;
   readonly host: Pick<TopViewHost, 'build' | 'shutdown' | 'stopped'>;
-  /** 作れなかった(止めた後は呼ばない)。 */
+  /** 作れなかった(止めた後は呼ばない)。投げても列は止まらない。 */
   failed(position: number, reason: TopViewFailure): void;
 }
 
@@ -94,6 +94,11 @@ export class TopViewQueue {
 
   #fail(position: number, reason: TopViewFailure): void {
     // 止めたことによる失敗(閉じた後の解凍の拒否・止めた worker の failed)は記録にしない。
-    if (!this.#halted) this.#options.failed(position, reason);
+    if (this.#halted) return;
+    try {
+      this.#options.failed(position, reason);
+    } catch {
+      // 知らせが投げても、処理されない拒否にせず次の位置へ進む(§76.2.1)。
+    }
   }
 }
