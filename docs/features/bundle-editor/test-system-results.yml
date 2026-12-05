@@ -8,12 +8,12 @@ meta:
   kind: system
   updated: 2026-12-05
   last_run:
-    date: "2026-11-02"
+    date: "2026-12-05"
     by: "system-test-runner (Claude)"
-    task: "NVD と大きな bundle の重なりの整理の総合試験(ST-114〜126・P21・P22・P25〜P28・S10・O18・30・31・106〜108 の 26 件。他のケースは前回の結果のまま)"
-    environment: "devcontainer(Linux)・Node v24.17.0・ビルド済み packages/bundle-editor-app/dist(2026-11-02 01:15・再ビルドなし)・xvfb + Electron(FT_EXTRA='--use-angle=vulkan --enable-features=Vulkan --disable-dev-shm-usage'、ELECTRON_RUN_AS_NODE は外した)・ウィンドウ 1600x1000。他の実行者が GPU の試験を 3〜5 本並走(load average 約 20)。足場は temp/st-rerun-g/edita(lib.mjs・edit.mjs・common.mjs を今回小さく直した)と temp/st-rerun-g/edita/st65/n*.mjs(新設ケースの足場)"
-    renderer: "ANGLE (NVIDIA, Vulkan 1.4.312 (NVIDIA NVIDIA GeForce RTX 4090 (0x00002684)), NVIDIA)(UNMASKED_RENDERER_WEBGL を各実行の開始時に実測)"
-    summary: {pass: 48, fail: 0, blocked: 7, untested: 0}   # 統合の手順 5(2026-12-04)でアプリのケース 115 件の行を消し、CLI だけで判定する 7 件は 2026-12-05 に合成の見本で流した(pass 6・blocked 1。その 1 回の記録は各ケースの note と証跡)する定義に直した 7 件を untested にした後の数(この回の実施時は pass 144・blocked 26)
+    task: "統合の手順 5 で CLI だけで判定する定義に直した 7 件(ST-68・77・100・104・109・111・123)を合成の見本で流した。他のケースは前回の結果のまま(統合の残り・タスク 2)"
+    environment: "devcontainer(Linux)・Node v24.17.0・ビルド済み packages/cli/dist・実サンプル無し(core の合成 bundle: 最上段 正距円筒 512×256・キューブ面 128)・Electron・GPU は使わない。足場は test-system-evidence/st-cli-synthetic-run.ts"
+    renderer: "なし(CLI のみ。画面・GPU は使わない)"
+    summary: {pass: 48, fail: 0, blocked: 7, untested: 0}   # 2026-12-05 の実施後の数。統合の手順 5(2026-12-04)でアプリのケース 115 件の行を消し、CLI だけで判定する定義に直した 7 件を 2026-12-05 に合成の見本で流した(pass 6・blocked 1。記録は各ケースの note と証跡)
     not_executed: "再起動後の判定で ST-40・ST-65・ST-P14 を pass に。ST-38 は VLX の判定 (1) が未達のため pass から blocked へ直した。ST-105 は深度タイルの独立の復号が無く blocked。実機や IVION が要る 19 件は未実施。最終の再判定で pass に: ST-64(押す位置を点の無い所に直した仕様で知らせが出る)・ST-103(「空」の不合格は VLX が 1 データセットで dataset-cloud-all が無かった足場の誤り)・ST-107(進み具合で判定・rchar は note 90.79 MB)・ST-48(spec の隠れの余裕 3 は設計の既定 2 と食い違い)・ST-67・ST-100(新しい足場)・ST-101・112(回帰)。blocked 27 の内訳: Windows・macOS・IVION が要る 19(ST-O2・O3・O5・O6・O8・19・36・39・53・P5・P6・P12・P18・S4・S7・S9・O13・O16・O18)、足場の書き直しが済まない 8(ST-16 画素・点の色の判定、ST-38 通し、ST-40 多角形の道具が無くなった前の足場、ST-41 多角形頂点のドラッグ、ST-65 下書きの画素判定、ST-P14 ハンドルのドラッグの追従、ST-104 の写るパノラマ集合・2D 地図・S_P/S_X、ST-105 の境の 8 px 照合・垂直/自由/深度 0)。pass でも未確認が残る要件: ST-103 の A・B 厳密照合、ST-106 の小さな塊の併合・消した格子の勝者、ST-107 の消えた点を拾わないこと、ST-100 のプレビューの画素、ST-67 のスライダーのドラッグ中・画素、ST-102 の参照縮小の画素比較、ST-110 の画像内容・VLX"
     common_causes:        # blocked / fail の共通原因(1 件 1 行)
       - "[0] ST-10: IVION への取り込みは利用者が行う。必要なもの: 渡した往復出力 2 本(temp/kke-ns-test_roundtrip.bundle・temp/level-scan_roundtrip.bundle)の IVION へのアップロードと取り込みの成否・エラー有無・パノラマ(M6 正距円筒、VLX キューブ)と点群の表示の報告"
@@ -54,7 +54,7 @@ meta:
       - "[35] 追加分(2026-11-02 の後半): 足場の共有部を小さく直した(edit.mjs の orangeSquares の許容と opening を 5×5 へ・std.mjs に青い矢印(上面/底面の高さ)の findArrow・cases-st.mjs の一覧の名前・「点群マスク」・書き出しのダイアログの読み・ST-43 の印の数えをデータセットごとに・ST-46 を V1 の属性の色見本で・ST-50 の既定 ON を最初に OFF・ST-45 の矢印)。新しい足場: st65/n103.mjs(自由のマスクのハンドル)・n104.mjs・n105.mjs+mkbroken.py(broken.bundle)・n106.mjs+winL.py(照合 L)・n63.mjs・ptfree.py(自由の局所座標での照合 P)。照合 L は保存した .overlap.bin の点数の表から独立に勝者を求め、描画の view/projection 行列で画素に対応づけた"
       - "[36] ST-38: VLX の判定 (1) の照合 V は、書き出した bundle の初期の向きが元と 16 px ずれるため機器から離れた梁・柱の縁が差に出る。必要なもの: 元と出力の視点を同じ向きへ揃えて撮る足場。判定 (3) は薄い範囲の画素が 0 なので機器か視点を変えて撮り直す"
       - "[37] ST-105: §2.12 の深度タイルの独立の復号と、通常のパノラマ表示の画素から視線への変換が足場に無く、境と s+τ の 8 px 照合・深度 0 の方向・裏の方向のハンドル・地点を移った直後・点群表示で深度を使わないことを判定できない"
-      - "[38] ST-100(2026-12-05): 手順 5 で書き直した 7 件を実サンプルが無い devcontainer で合成の bundle で流した。ST-100 の「M1 のマスごとの標準偏差 4 以下が 99 % 以上」は、合成の最上段が小さくマスが 44 個しか取れず 1 マス(2.3 %)で下回る。必要なもの: VLX の実サンプル(temp/level-scan_2026-10-29.bundle)で ST-100 の手順 1〜2 を流し直す"
+      - "[38] ST-100(2026-12-05): 手順 5 で書き直した 7 件を実サンプルが無い devcontainer で合成の bundle で流した。ST-100 の「M1 のマスごとの標準偏差 4 以下が 99 % 以上」は、合成の最上段が小さくマスが 44 個しか取れず 1 マス(2.3 %)で下回った(実測 43/44 = 97.7 %。外れた 1 マスの原因は jpeg の揺れという未確認の推測)。44 マスでは 99 % の判定ができないので blocked にした。必要なもの: VLX の実サンプル(temp/level-scan_2026-10-29.bundle)で ST-100 の手順 1〜2 を流し直す"
 results:
   ST-1:
     status: pass
@@ -223,11 +223,11 @@ results:
   ST-111:
     status: pass
     date: 2026-12-05
-    note: "pass(合成の見本・M6 型と VLX 型)。実サンプル(M6・VLX・NVD)が devcontainer に無いため、core の合成 bundle(最上段 正距円筒 512×256・キューブ面 128、点群 約 3 万点)と CLI で流した(Python・numpy も無いため、判定は fflate・sharp・合成の素朴な式で独立に実装)。どちらも終了コード 0 でレポートの fillColor が secret。VA の内側(M6 8,554・VLX 6,215 画素)は白 約 62 %・赤の系統 約 38 %(その他 30 画素)で、5° の格子のマス(製品は 12 画素未満にしない。最上段が小さい合成では 5° が 6〜7 画素なので 12 画素)ごとに同じ ㊙ の模様が並ぶ(41・24 マスのうち同じ模様が全部)。判定 D は範囲の外の差 0。VLX の 6 面のうち VA・M1 が写る面だけで判定(全 6 面には当たらない見本)。証跡 test-system-evidence/st-cli-synthetic-run.out.txt(足場は同じフォルダの st-cli-synthetic-run.ts)。"
+    note: "pass(合成の見本・M6 型と VLX 型)。実サンプル(M6・VLX・NVD)が devcontainer に無いため、core の合成 bundle(最上段 正距円筒 512×256・キューブ面 128、点群 約 3 万点)と CLI で流した(Python・numpy も無いため、判定は fflate・sharp・合成の素朴な式で独立に実装)。どちらも終了コード 0 でレポートの fillColor が secret。VA の内側(M6 8,554・VLX 6,215 画素)は白 約 62 %・赤の系統 約 38 %(その他 30 画素)で、5° の格子のマス(製品は 12 画素未満にしない。最上段が小さい合成では 5° が 6〜7 画素なので 12 画素)ごとに同じ ㊙ の模様が並ぶ(M6 型は M1 に丸ごと入るマスが 0 個で、VA の 41 マスだけで判定。VLX 型は VA と M1 の 24 マスのうち全部が同じ模様)。判定 D は範囲の外の差 0。VLX の 6 面のうち VA・M1 が写る面だけで判定(全 6 面には当たらない見本)。証跡 test-system-evidence/st-cli-synthetic-run.out.txt(足場は同じフォルダの st-cli-synthetic-run.ts)。"
   ST-100:
     status: blocked
     date: 2026-12-05
-    note: "blocked(合成の見本・VLX 型)。実サンプル(M6・VLX・NVD)が devcontainer に無いため、core の合成 bundle(最上段 正距円筒 512×256・キューブ面 128、点群 約 3 万点)と CLI で流した(Python・numpy も無いため、判定は fflate・sharp・合成の素朴な式で独立に実装)。M1 を mosaic 3.0 にした判定のうち、M1 の内側に丸ごと入るマスの標準偏差 4 以下が 99 % 以上を、合成の最上段(面 128 画素)ではマスが 44 個しか取れず 43/44(97.7 %)で判定できない。外れた 1 マスは面 1・x 69〜71・y 12〜14 で標準偏差 4.5(範囲の縁から 3 画素・1 画素ごとの白黒の格子の元と接する所の jpeg の揺れ)。他は合格: レポートの M1 が mosaic・3.0・M2 が fill・#1f2a44・fills は M2 の 1 組・M2 の内側 1,440 画素が (31,42,68)・判定 D は範囲の外の差 0・v2 と m3 の出力の SHA-256 が一致し v2 にだけ警告 PROJECT_LEGACY_MIGRATED(2D マスク 2 個)。マスの判定は実サンプル(最上段が大きく、マスが数百個以上)で流し直す → common_causes[38]。証跡 test-system-evidence/st-cli-synthetic-run.out.txt(足場は同じフォルダの st-cli-synthetic-run.ts)。"
+    note: "blocked(合成の見本・VLX 型)。実サンプル(M6・VLX・NVD)が devcontainer に無いため、core の合成 bundle(最上段 正距円筒 512×256・キューブ面 128、点群 約 3 万点)と CLI で流した(Python・numpy も無いため、判定は fflate・sharp・合成の素朴な式で独立に実装)。M1 を mosaic 3.0 にした判定のうち、M1 の内側に丸ごと入るマスの標準偏差 4 以下が 99 % 以上を、合成の最上段(面 128 画素)ではマスが 44 個しか取れず 43/44(97.7 %)で判定できない。判定は 43/44(97.7 %)で 99 % に届かず、外れた 1 マスは面 1・x 69〜71・y 12〜14 で標準偏差 4.5(範囲の縁から 3 画素。原因は 1 画素ごとの白黒の格子の元と接する所の jpeg の揺れという推測で、確かめていない)。44 マスでは 99 % の判定の分解能が足りないため blocked とし、実サンプルでの流し直しが要る。他は合格: レポートの M1 が mosaic・3.0・M2 が fill・#1f2a44・fills は M2 の 1 組・M2 の内側 1,440 画素が (31,42,68)・判定 D は範囲の外の差 0・v2 と m3 の出力の SHA-256 が一致し v2 にだけ警告 PROJECT_LEGACY_MIGRATED(2D マスク 2 個)。マスの判定は実サンプル(最上段が大きく、マスが数百個以上)で流し直す → common_causes[38]。証跡 test-system-evidence/st-cli-synthetic-run.out.txt(足場は同じフォルダの st-cli-synthetic-run.ts)。"
   ST-16:
     status: pass
     date: 2026-11-02

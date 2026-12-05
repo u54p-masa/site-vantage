@@ -885,7 +885,8 @@ async function st100(): Promise<void> {
   const w2 = JSON.stringify(q2.report?.warnings ?? []);
   const w3 = JSON.stringify(q3.report?.warnings ?? []);
   check('v2 の警告にだけ前の版を読み替えた旨(2D マスク 2)が出る', w2 !== w3 && JSON.parse(w2).some((w: any) => w.code === 'PROJECT_LEGACY_MIGRATED' && w.params?.masks2d === 2) && w3 === '[]', `v2 の警告: ${w2.slice(0, 200)} / m3 の警告: ${w3.slice(0, 80)}`);
-  log('  v2 の標準出力: ' + q2.out.split('\n').filter((l) => /読み替|前の版/.test(l)).join(' | '));
+  const stderrLine = q2.err.split('\n').filter((l) => /読み替/.test(l)).join(' | ');
+  check('v2 の標準エラー出力に前の版を読み替えた旨(2 個の Panoマスク)が出て、m3 の標準エラー出力には出ない', /2 個の Panoマスク/.test(q2.err) && !/読み替/.test(q3.err) && !/読み替/.test(q2.out), stderrLine);
 }
 
 async function st123(): Promise<void> {
