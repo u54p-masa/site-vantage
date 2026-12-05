@@ -1,4 +1,4 @@
-# test-functional.yml の分割パーツ(手元の bundle を開く。FT-5035〜FT-5043 の帯。見本は packages/app/e2e/bundle-open.spec.ts。IVION にしか無かった機能を bundle で使う(統合の手順 6)は FT-5088〜FT-5095 の帯で、見本は bundle-ai-bim.spec.ts・bundle-mesh.spec.ts・bundle-plate.spec.ts・bundle-model3d.spec.ts)。
+# test-functional.yml の分割パーツ(手元の bundle を開く。FT-5035〜FT-5043 の帯。見本は packages/app/e2e/bundle-open.spec.ts。IVION にしか無かった機能を bundle で使う(統合の手順 6)は FT-5088〜FT-5097 の帯で、見本は bundle-ai-bim.spec.ts・bundle-mesh.spec.ts・bundle-plate.spec.ts・bundle-model3d.spec.ts)。
 # ケースの正の一部(インデックスは ../test-functional.yml の meta.parts)。規約: writing-conventions.md §4
 # 共通の手順は ../test-functional.md §2(起動は手順 L、ログインは手順 G、cleanup は §2.6)。
 # 見本の bundle は e2e/fake-ivion/sample-bundle.ts の makeSampleBundle()(偽 IVION の地図棟と同じ部屋・パノラマ 3 枚・カラーの地図・階 1F。詳細設計 §72.9)。
@@ -172,7 +172,9 @@ cases:
   # ---- IVION にしか無かった機能を bundle で使う(統合の手順 6。詳細設計 §72.10) ----
   # 手順 BW(通信の見張り): 起こした後に e2e/support/bundle.ts の watchTraffic(app, 許さないポート) を張る。許さないポートは偽 IVION を立てたときその番号、立てないときは無し。
   # offenders() が許さないものは、main の diagnostics_channel(http.client.request.start・net.client.socket・undici:request:create)の 127.0.0.1・localhost の外・宛先かポートの分からない通信・許さないポートへの通信、通信の遮断の増え、レンダラの app:・blob:・data:・devtools: 以外の要求。
-  # 手元の推論の部品(127.0.0.1)への通信は許す。見張りはアプリのプロセスの中なので、起こし直した後は張り直す。
+  # 手元の推論の部品(127.0.0.1)への通信は許す。offenders() は、宛先がまだ分からないつなぐ途中のソケットがあれば、宛先が埋まるまで少し(3 秒まで)待ち直してから判定する。
+# 見張りはアプリのプロセスの中なので、起こし直した後は張り直し、読み終えたら stop() で外す。
+# 偽の推論の部品の導入とクロップの箱は、launchWithBundle の install・crop で作業フォルダ・user-data へ起こす前に置く。見本のほかのサイトは e2e/fake-ivion/sample-bundle.ts の siteBundle で bundle に詰める。
 
   - id: FT-5088
     title: bundle で AI のラベル付けを実行してラベルを保存し、起こし直して同じ bundle を開くとラベルが一覧に残っていて、通信は手元だけ
@@ -191,21 +193,6 @@ cases:
       - "usable で一覧は空。対象は 3 枚。"
       - "saved。done は 3、pointCount は 0 より多い。行は 1 件で名前は 青い壁、点数は pointCount。offenders() は空。"
       - "行は 1 件で名前と点数は同じ。offenders() は空。"
-    cleanup: "§2.6"
-
-  - id: FT-5088 b
-    title: パノラマの無い bundle で AI のラベル付けの区画を開くと、誤りが出ず空の一覧になる
-    origin: agent
-    status: active
-    priority: medium
-    req_ref: "REQ-1248"
-    design_ref: "機能設計 §72.3、詳細設計 §72.10.5"
-    spec_file: packages/app/e2e/bundle-ai-bim.spec.ts
-    precondition: "FT-5088 と同じ導入。見本の bundle を別の serial(<SAMPLE_SERIAL>-nopano)で作り、データセットの pano/・info/ のエントリを抜いて手順 BO で起こし、手順 BW。"
-    steps:
-      - "bundle-open を押して開き終えるのを待ち、aiLabel の区画を出す。ai-label-list-empty・ai-label-row の数・bundle-open-error の数と offenders() を読む。"
-    expected:
-      - "一覧は空で行は 0 件、bundle-open-error は無い。offenders() は空。"
     cleanup: "§2.6"
 
   - id: FT-5089
@@ -290,11 +277,15 @@ cases:
     req_ref: "REQ-1248"
     design_ref: "機能設計 §72.3、詳細設計 §72.10.5"
     spec_file: packages/app/e2e/bundle-plate.spec.ts
-    precondition: "FT-5092 の bundle からパノラマを抜いたもの(パノラマ 0 枚)と同じ導入。手順 BO で起こす。"
+    precondition: "FT-5092 の bundle からパノラマを抜いたもの(パノラマ 0 枚)と同じ導入。偽 IVION を立て、手順 BO で起こし、手順 BW(許さないポートは偽 IVION のポート)。"
     steps:
-      - "bundle-open を押して開き終えるのを待ち、plate の区画を出す。plate-section の data-state、plate-row の数、口 plateRun、レンダラの誤り、口 plates の records を読む。"
+      - "bundle-open を押して開き終えるのを待ち、plate の区画を出す。plate-section の data-state を読む。"
+      - "筋書きのグループ(room-sign・equipment-nameplate)を選び、plate-target-all を選ぶ。plate-target-all と plate-target-selected の文字の枚数、plate-run の押せるか、plate-run-block の data-reason を読む。"
+      - "plate-row の数、口 plateRun、レンダラの誤り、口 plates の records、偽 IVION の要求の増えと offenders() を読む。"
     expected:
-      - "usable。行は 0 件、plateRun は null、レンダラの誤りは無く、records は 0。"
+      - "usable。"
+      - "どちらも 0 枚。plate-run は押せず、data-reason は noTarget。"
+      - "行は 0 件、plateRun は null、レンダラの誤りは無く、records は 0。偽 IVION への要求は 0 件、offenders() は空。"
     cleanup: "§2.6"
 
   - id: FT-5094
@@ -327,11 +318,50 @@ cases:
       - "3D モデルの区画を出し、行が 0 件なのを確かめて box-a を床へ置く。"
       - "inst1 を選んでサイト「Alpha 現場」を開き、3D モデルの区画の model3d-row の数と口の rows を読む。"
       - "bundle の行を開き直し、3D モデルの区画の行の名前と box-a の id を読む。"
-      - "簡易物理の区画で model-physics-toggle を入にし、索引が構築済みになるのを待って点の数を読む。上から見て (54, 62, 0) の床に立方体 box-b を置き、z を読み、0.5 秒後にもう一度読む。"
+      - "簡易物理の区画で model-physics-toggle を入にし、索引が構築済みになるのを待って点の数を読む。上から見て (54, 62, 0) の床に立方体 box-b を置き、z を読む。"
+      - "box-b を選んで移動のモードにし、移動の刻みを 100 mm にして model3d-move-z-plus を 15 回押し、位置を読む。床の (58, 62, 0) を拾い(拾った点 P)、再配置のモードで水平の制限・基準点 origin にして P の px を Ctrl + 左クリックし、位置を読み、0.5 秒後にもう一度読む。"
     expected:
       - "—"
       - "行は 0 件、rows は空。"
       - "行は box-a だけで、id は置いたものと同じ。"
-      - "索引の点は 1 以上。box-b の z は 0.5 + 0.02 から 0.005 以内で、0.5 秒後も 1e-4 以内で変わらない。"
-    note: "bundle では簡易物理の索引をディスクに残さず開くたびにメモリで作る(詳細設計 §72.10.5)ので、構築済みの索引の使い回し(FT-4701 にあたる)は見ない。"
+      - "索引の点は 1 以上。box-b の z は 0.5 + 0.02 から 0.005 以内。"
+      - "持ち上げた z は置いた z より 1.5 − 0.005 以上高い。再配置の後の xy は P から 0.05 以内、z は 0.5 + 0.02 から 0.005 以内(床まで落ちて止まる)。0.5 秒後も x・y・z とも 1e-4 以内で変わらない。"
+    note: "構築済みの索引をディスクから読み直すこと(FT-4701 にあたる)は FT-5097 で見る。"
+    cleanup: "§2.6"
+
+  - id: FT-5096
+    title: パノラマの無い bundle で AI のラベル付けの区画を開くと、誤りが出ず空の一覧になる
+    origin: agent
+    status: active
+    priority: medium
+    req_ref: "REQ-1248"
+    design_ref: "機能設計 §72.3、詳細設計 §72.10.5"
+    spec_file: packages/app/e2e/bundle-ai-bim.spec.ts
+    precondition: "FT-5088 と同じ導入。見本の bundle を別の serial(<SAMPLE_SERIAL>-nopano。記録の鍵が FT-5088 と違う)で作り、データセットの pano/・info/ のエントリを抜いて手順 BO で起こし、手順 BW。"
+    steps:
+      - "bundle-open を押して開き終えるのを待ち、aiLabel の区画を出す。ai-label-list-empty・ai-label-row の数・bundle-open-error の数と offenders() を読む。"
+    expected:
+      - "一覧は空で行は 0 件、bundle-open-error は無い。offenders() は空。"
+    cleanup: "§2.6"
+
+  - id: FT-5097
+    title: bundle で簡易物理の索引を作り、起こし直して同じ bundle を開くと、作り直さずにディスクの索引を読む
+    origin: agent
+    status: active
+    priority: high
+    req_ref: "REQ-1248"
+    design_ref: "機能設計 §72.3、詳細設計 §72.10.5・§65.5"
+    spec_file: packages/app/e2e/bundle-model3d.spec.ts
+    precondition: "起こす前に settings.json の crops に見本の bundle の記録の鍵・サイト 1 の箱(x 50〜62・y 60〜68・z 0〜3)を書き(launchWithBundle の crop)、手順 BO で起こし、手順 BW(許さないポートは無し)。"
+    steps:
+      - "bundle-open を押して開き終えるのを待ち、クロップを入にして view-cropping を確かめる。3D モデルの区画の簡易物理の区画を出し、model-physics-toggle が切で、user-data の model-physics/<記録の鍵>/ に .bin が無いことを確かめる。"
+      - "model-physics-toggle を入にし、索引が構築済みになるのを待って点の数 n0 を読む。model-physics/<記録の鍵>/ の .bin が 1 つ書かれるのを待ち、その名前・更新の時刻・大きさと offenders() を読む。"
+      - "アプリを閉じ、同じ user-data で起こして手順 BW。bundle の行の instance-open で開き、3D モデルの区画を出す(クロップが切なら入にする)。model-physics-toggle を読み、model-physics-status の data-state と文を 0.1 秒ごとに構築済みになるまで(30 秒まで)控える。"
+      - "最後の状態行の点の数、model-physics/<記録の鍵>/ の .bin の名前・更新の時刻・大きさと offenders() を読む。"
+    expected:
+      - "view-cropping が出て、toggle は切、.bin は無い。"
+      - "n0 は 1 以上。.bin は 1 つ。offenders() は空。"
+      - "toggle は入のまま。控えた data-state に building は無く(ディスクから読む間の loading は許す。文はどちらも「構築中 0%」)、ready になる。"
+      - "点の数は n0。.bin は同じ名前の 1 つで、更新の時刻と大きさは 2 段目と同じ(書き直されない)。offenders() は空。"
+    note: "IVION の FT-4701(同じプロセスでサイトを切り替える)と違い、アプリを起こし直すので描画側の索引は残らず、main の置き場所(§65.5.2)から読むことを見る。見本の索引は数秒で作れて building を見逃しうるので、作り直したかはファイルが書き直されないことでも見る。点群の版(§72.10.5)が bundle の種から決まるので、同じ zip なら鍵が合う。"
     cleanup: "§2.6"
