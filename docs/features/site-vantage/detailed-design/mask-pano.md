@@ -212,7 +212,7 @@ test-unit/mask-7.yml の UT-9661〜UT-9676。
 
 押せない操作のハンドラは先頭で捨てる(`aria-disabled` は押下を止めない)。モードの欄の 1 行の数は、並べる箱の幅を `ResizeObserver` で測って決める(箱は `@if` の中なので `ngAfterViewChecked` で箱が替わったかを見て observe し直す。`effect` は単体試験の注入の文脈で動かないため使わない)。
 
-パノラマの処理の欄の共有(`src/renderer/app/mask-panorama-process.ts`、`MaskPanoramaProcess`、セレクタ `sv-mask-panorama-process`): 3D のマスクの属性の欄(`mask-attributes.ts`。§73.5.4)にあった パノラマの方式のボタン・強さのスライダー(ぼかす・モザイク)・色の見本と任意の色(べた塗り)を切り出した部品。入力は `value`(`VolumePanorama`)と `methods`(出す方式。既定は `MASK_PANORAMA_METHODS` の 4 つ)、出力は `patch`(変えた項目だけ)。`data-testid`・class・見た目は切り出す前と同じで、CSS は `MASK_PROCESS_CSS` を 3D の属性の欄(点群の処理の欄が使う)と共有する。3D の属性の欄は `[value]="d.panorama" [methods]="panoramaMethods" (patch)="mask.setPanorama($event)"` で使う。
+パノラマの処理の欄の共有(`src/renderer/app/mask-panorama-process.ts`、`MaskPanoramaProcess`、セレクタ `sv-mask-panorama-process`): 3D のマスクの属性の欄(`mask-attributes.ts`。§73.5.4)にあった パノラマの方式のボタン・強さのスライダー(ぼかす・モザイク)・色の見本と任意の色(べた塗り)を切り出した部品。入力は `value`(`VolumePanorama`)と `methods`(出す方式。既定は `MASK_PANORAMA_METHODS` の 4 つ)、出力は `patch`(変えた項目だけ)。`data-testid`・class・見た目は切り出す前と同じで、CSS は `MASK_PROCESS_CSS` を 3D の属性の欄(点群の処理の欄が使う)と共有する。文字は `.process` が 12 px に決める(3D の属性の欄 `.mask-attributes` と同じ。パノラマのマスクの操作パネルの 13 px の中に置いても 3D と同じ大きさ)。3D の属性の欄は `[value]="d.panorama" [methods]="panoramaMethods" (patch)="mask.setPanorama($event)"` で使う。
 
 #### 73.22.1. 単体試験
 
@@ -290,7 +290,7 @@ interface PanoMaskLayerState {
 #### 73.23.5. 層(`PanoMaskLayer`)
 
 - 置き方は `PanoOverlay`(§73.15.4)と同じ: 群 `sv-mask-pano-layer` をパノラマの向き(`setPano`、`update` が `state.pano.quaternion` の替わりで当てる)で回し、`PanoViewController` が描くたびに `place(視点, (near + far) / 2)` で写真の球の半径の 0.9 倍に置く。線と塗りは群の子で、局所の方向 d = (cos lat cos lon, cos lat sin lon, sin lat) の単位球の上。奥行きと比べず書かない(写真そのものに付く)。
-- 輪郭(`panoMaskLines`): `outlined`・`hover`・`editing` のどれかのマスクだけ(行の目が切のマスクは出さない。編集中は出す)。線は `outlineOf`(1° の折り)。見た目は 3D の区画の輪郭の層と同じ: ほかは橙 `PANO_MASK_OUTLINE_COLOR`(`0xff8c1a`。viewport.ts の `MASK_OUTLINE_COLOR` と同じ)で `HIDE_OUTLINE_PX`(1.5 px)、ホバーはマゼンタ `HIDE_OUTLINE_HOVER_COLOR` で最後に描く、編集中は橙で `HIDE_PREVIEW_PX.bottom`(4 px)。
+- 輪郭(`panoMaskLines`): `outlined`・`hover`・`editing` のどれかのマスクだけ(行の目が切のマスクは出さない。編集中は出す)。線は `outlineOf`(1° の折り)。見た目は 3D の区画の輪郭の層と同じ: ほかは橙 `MASK_OUTLINE_COLOR`(`0xff8c1a`。`view/hide-volume.ts` の 1 つの定数を viewport.ts の 3D の区画の輪郭の層と共有する)で `HIDE_OUTLINE_PX`(1.5 px)、ホバーはマゼンタ `HIDE_OUTLINE_HOVER_COLOR` で最後に描く、編集中は橙で `HIDE_PREVIEW_PX.bottom`(4 px)。
 - 置いている線: 多角形の置いた辺を橙の 4 px の実線(`draft`)、最後の点 → カーソル と(2 点以上で)カーソル → 最初の点 を 1.5 px の破線(`draft-cursor`)。矩形は 1 つ目の隅とカーソルを対角とする 4 辺の破線(経度は短い方の弧)。辺は `splitEdge` で 1° ごとに折る。`invalid` なら破線を赤 `PANO_MASK_INVALID_COLOR`(`0xff0000`)にする。破線の刻みは局所の単位球で 0.02・0.015(`PANO_MASK_DASH`)。線は `LineSegments2`(画面 px の太さ。`resolution` は描く面の大きさ)で、描く順は塗りの後の −8。
 - 線は中身(線の列の JSON)が前と同じなら作り直さない。
 - ハンドル: スペースクリアのハンドルの層(`HideHandleLayer`。§62.19)をそのまま使い、群の名前だけ `sv-mask-pano-handles` に替える(スペースクリアの試験の口と取り違えない)。頂点・隅は `vertex`・`corner`、辺の中点は `mid` で、色・大きさ(16 px・中点は薄く・選んだものは 24 px の白の縁と赤)はスペースクリアと同じ。位置は群の局所の方向をサイトの座標へ写した点(写真の球の内側)。垂直変形・回転の取っ手と頂点の印は出さない。

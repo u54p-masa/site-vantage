@@ -112,7 +112,7 @@ cases:
     spec_file: packages/app/test/renderer/view/pano-mask-layer.test.ts
     implemented: true
     input: "傾いた四元数のパノラマに継ぎ目を跨ぐ矩形、目が切・ホバー・編集中のマスク、同じ状態を 2 回、pano を null"
-    expected: "点が 1e-4 で合い、色は 0xff8c1a(viewport.ts の MASK_OUTLINE_COLOR と同じ)で 1.5 px。並びは e(4 px)→ h(マゼンタ)。depthTest は偽。同じ状態で builds が増えない。null で見えず線が無い"
+    expected: "点が 1e-4 で合い、色は 0xff8c1a(view/hide-volume.ts の MASK_OUTLINE_COLOR。viewport.ts の 3D の区画の輪郭と同じ定数)で 1.5 px。並びは e(4 px)→ h(マゼンタ)。depthTest は偽。同じ状態で builds が増えない。null で見えず線が無い"
   - id: UT-9692
     type: blackbox
     title: "置いている線は置いた辺が実線、最後の点 → カーソル・カーソル → 最初の点が破線で、受け付けない位置は赤。矩形は隅からカーソルまでの破線の矩形。ハンドルはスペースクリアのハンドルの層で出す"
@@ -365,3 +365,15 @@ cases:
     implemented: true
     input: "メニューを開いて canEdit を偽、真へ戻して toggleAddMenu"
     expected: "偽で閉じ、真へ戻しても閉じたまま、押すと開く"
+  - id: UT-9997
+    type: whitebox
+    title: "マスクの輪郭の橙は view/hide-volume.ts の MASK_OUTLINE_COLOR 1 つだけが持ち、写真の上の層(pano-mask-layer.ts)と 3D の区画の輪郭の層(viewport.ts)が同じ定数を読む。パノラマの処理の欄の文字は 3D の属性の欄と同じ 12 px"
+    origin: agent
+    status: active
+    priority: low
+    target: "src/renderer/view/hide-volume.ts の MASK_OUTLINE_COLOR、pano-mask-layer.ts・viewport.ts の import、mask-panorama-process.ts の MASK_PROCESS_CSS"
+    design_ref: "detailed-design.md §73.23.5・§73.6.1・§73.22"
+    spec_file: packages/app/test/renderer/view/pano-mask-layer.test.ts
+    implemented: true
+    input: "hide-volume.ts・pano-mask-layer.ts・viewport.ts・mask-panorama-process.ts・mask-attributes.ts の原文"
+    expected: "0xff8c1a は hide-volume.ts にだけあり、ほかの 2 つは MASK_OUTLINE_COLOR を import して使う(PANO_MASK_OUTLINE_COLOR は無い)。.process は font-size 12px、.mask-attributes も 12px"
